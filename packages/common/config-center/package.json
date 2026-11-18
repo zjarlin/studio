@@ -5,8 +5,8 @@
   "type": "module",
   "description": "运行期应用配置中心：宿主用构建期变量确定身份与地址，品牌、登录页与开关由后端下发，失败时回落内置默认值。",
   "exports": {
-    ".": "./src/index.ts",
-    "./src/*": "./src/*",
+    ".": "./frontend/index.ts",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   }
 }

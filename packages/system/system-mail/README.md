@@ -6,13 +6,13 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| 邮件账号（列表页） | [src/views/system/mail/account/index.vue](src/views/system/mail/account/index.vue) | `system/mail/account/index` |
-| 邮件账号表单 | [MailAccountForm.vue](src/views/system/mail/account/MailAccountForm.vue) | 无（列表页弹窗） |
-| 邮件账号详情 | [MailAccountDetail.vue](src/views/system/mail/account/MailAccountDetail.vue) | 无（列表页弹窗） |
-| 邮件模板（列表页） | [src/views/system/mail/template/index.vue](src/views/system/mail/template/index.vue) | `system/mail/template/index` |
-| 模板表单 / 测试发送 | [MailTemplateForm.vue](src/views/system/mail/template/MailTemplateForm.vue) / [MailTemplateSendForm.vue](src/views/system/mail/template/MailTemplateSendForm.vue) | 无（列表页弹窗） |
-| 邮件日志（列表页） | [src/views/system/mail/log/index.vue](src/views/system/mail/log/index.vue) | `system/mail/log/index` |
-| 邮件日志详情 | [MailLogDetail.vue](src/views/system/mail/log/MailLogDetail.vue) | 无（列表页弹窗） |
+| 邮件账号（列表页） | [frontend/views/system/mail/account/index.vue](frontend/views/system/mail/account/index.vue) | `system/mail/account/index` |
+| 邮件账号表单 | [MailAccountForm.vue](frontend/views/system/mail/account/MailAccountForm.vue) | 无（列表页弹窗） |
+| 邮件账号详情 | [MailAccountDetail.vue](frontend/views/system/mail/account/MailAccountDetail.vue) | 无（列表页弹窗） |
+| 邮件模板（列表页） | [frontend/views/system/mail/template/index.vue](frontend/views/system/mail/template/index.vue) | `system/mail/template/index` |
+| 模板表单 / 测试发送 | [MailTemplateForm.vue](frontend/views/system/mail/template/MailTemplateForm.vue) / [MailTemplateSendForm.vue](frontend/views/system/mail/template/MailTemplateSendForm.vue) | 无（列表页弹窗） |
+| 邮件日志（列表页） | [frontend/views/system/mail/log/index.vue](frontend/views/system/mail/log/index.vue) | `system/mail/log/index` |
+| 邮件日志详情 | [MailLogDetail.vue](frontend/views/system/mail/log/MailLogDetail.vue) | 无（列表页弹窗） |
 
 - 三个列表页都是 `Search` + `Table`（`@zjarlin/ui-kit` 的 schema 驱动表格），
   列、搜索项、详情字段都写在各自的 `allSchemas`（`CrudSchema`）里，不在模板里手写列。
@@ -21,7 +21,7 @@
 
 ## 入口与依赖
 
-[pages.ts](pages.ts)：`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')`。
+[pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
 （`@ui-kit/types/crud` 的 `CrudSchema`、`@ui-kit/utils/format-time`）。
 

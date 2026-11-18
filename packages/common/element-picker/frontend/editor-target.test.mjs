@@ -12,15 +12,15 @@ const ROOT = '/Users/zjarlin/workspace-182/aio/workspace/公司的项目/iot-pla
 test('dev server 相对路径按 ui/ 换算成仓库相对路径', () => {
   assert.equal(repoRelativeFromInspector('src/App.vue', 'ui'), 'ui/src/App.vue')
   assert.equal(
-    repoRelativeFromInspector('../studio/packages/biz/iot/src/x.vue', 'ui'),
-    'studio/packages/biz/iot/src/x.vue'
+    repoRelativeFromInspector('../studio/packages/biz/iot/frontend/x.vue', 'ui'),
+    'studio/packages/biz/iot/frontend/x.vue'
   )
 })
 
 test('跨目录的 dev server 相对路径折掉 ..，落到仓库内真实位置', () => {
   assert.equal(
-    repoRelativeFromInspector('../studio/packages/biz/iot/src/x.vue', 'ui'),
-    'studio/packages/biz/iot/src/x.vue'
+    repoRelativeFromInspector('../studio/packages/biz/iot/frontend/x.vue', 'ui'),
+    'studio/packages/biz/iot/frontend/x.vue'
   )
   assert.equal(repoRelativeFromInspector('../../backend/src/App.kt', 'ui'), '../backend/src/App.kt')
 })
@@ -31,8 +31,8 @@ test('绝对路径优先按已知仓库根剥离前缀', () => {
     'ui/src/App.vue'
   )
   assert.equal(
-    repoRelativeFromInspector(`${ROOT}/studio/packages/biz/iot/src/x.vue`, 'ui', ROOT),
-    'studio/packages/biz/iot/src/x.vue'
+    repoRelativeFromInspector(`${ROOT}/studio/packages/biz/iot/frontend/x.vue`, 'ui', ROOT),
+    'studio/packages/biz/iot/frontend/x.vue'
   )
 })
 

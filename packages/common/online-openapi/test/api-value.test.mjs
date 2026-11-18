@@ -9,7 +9,7 @@ import {
   parseValuePath,
   readValuePath,
   runApiScript
-} from '../src/api-value.mjs'
+} from '../frontend/api-value.mjs'
 
 // 取值路径与字段摊平是纯函数，不依赖宿主；脚本相关用例用一个最小解释器桩，
 // 真正的 VB 风格解释器由宿主注入（组态宿主注入 scada-ui 的 runtime/script.mjs）。

@@ -7,7 +7,7 @@ import { createArchiveReader } from './archive-source.mjs'
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const digest = value => crypto.createHash('sha256').update(value).digest('hex')
-const files = ['studio/packages/biz/iot-workorder/src/assets/imgs/monitoring/Group 1142813267.png', 'studio/packages/common/ui-kit/src/assets/imgs/avatar.gif']
+const files = ['studio/packages/biz/iot-workorder/frontend/assets/imgs/monitoring/Group 1142813267.png', 'studio/packages/common/ui-kit/frontend/assets/imgs/avatar.gif']
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file))
   const module = inlineImageModule(file, { content: bytes.toString('base64'), encoding: 'base64' })

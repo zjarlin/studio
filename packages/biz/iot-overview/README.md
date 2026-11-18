@@ -16,7 +16,7 @@
 
 | 页面 | 组件路径（相对包根） | 路径 | 路由记录名（`defineOptions({ name })`） |
 | --- | --- | --- | --- |
-| 物联网概览 | `src/views/iot/home/index.vue` | `/iot/home` | `IoTHome` |
+| 物联网概览 | `frontend/views/iot/home/index.vue` | `/iot/home` | `IoTHome` |
 
 - 路径**不在页面里写**：`v-meta` 只有 `parentName: '物联网'` + `name: '物联网概览'`，
   目录 URL 由宿主 `ui/pages.config.json` 的 `directories`（`物联网 → /iot`）钉住，
@@ -24,7 +24,7 @@
 - 页面也没有 `v-meta:id`：身份按「包名 + 组件路径」推导（`@zjarlin/iot-overview-ui:iot-home`）。
   不要顺手补 `v-meta:id` 或 `v-meta="{ path: … }"` —— `path` / `hidden` / `disabled` / `button`
   这类功能性字段统一写在包根 `pages.config.json`（机制见
-  `studio/packages/common/permission-meta/src/catalog/page-settings.ts`），本包目前没有需要覆盖的字段。
+  `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`），本包目前没有需要覆盖的字段。
 - 图表是 5 个 ref（设备数量、在线、离线、待激活、上下行消息量），`echarts.use([...])`
   只注册用到的 `Tooltip / Legend / Title / Toolbox / Grid` 组件、`Pie / Line / Gauge` 图表、
   `LabelLayout / UniversalTransition` 特性与 `CanvasRenderer`。**不要改成 `import * as echarts from 'echarts'`**：
@@ -33,9 +33,9 @@
 ## 目录结构
 
 ```
-pages.ts                            页面入口（import.meta.glob('./src/views/**/*.{vue,tsx}')）
-src/views/iot/home/index.vue        概览页：统计卡片 + 四个分布图 + 上下行消息趋势
-src/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` 两个方法）
+pages.ts                            页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
+frontend/views/iot/home/index.vue        概览页：统计卡片 + 四个分布图 + 上下行消息趋势
+frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` 两个方法）
 ```
 
 - 没有 `public.ts`：本包不对外提供 SPI，宿主只按菜单 `component` 解析页面。
@@ -48,7 +48,7 @@ src/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` 两个�
   的深层文件（门禁第 5 条会判跨包直连）。
 - 依赖只声明 `peerDependencies`（`vue`、`element-plus`、`echarts`、`@zjarlin/ui-kit`），
   不自带 `node_modules`；宿主没装 `echarts` 时本包编不过 —— 这是刻意的，体积与版本由宿主决定。
-- 宿主别名 `@iot-overview` 指向本包 `src`（`ui/vite.config.ts`、`ui/tsconfig.json`、
+- 宿主别名 `@iot-overview` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前：字符串前缀相同时短的那条会把
   `@iot-overview/...` 吃掉。
 - 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`，九条判定的口径见
@@ -66,8 +66,8 @@ src/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` 两个�
 
 | 前端文件 | 接口 |
 | --- | --- |
-| `src/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-summary` |
-| `src/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-log-summary?startTime=&endTime=` |
+| `frontend/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-summary` |
+| `frontend/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-log-summary?startTime=&endTime=` |
 
 **本仓后端没有 `/iot/statistics` 路由**：`studio/lib/biz/iot` 下没有该前缀的 Controller
 （全仓 grep 只有这个前端文件）。当前最接近的实现是 `iot-stats` 模块的
@@ -92,7 +92,7 @@ node studio/scripts/feature-package-check/cli.mjs
 
 ```bash
 # echarts 按需注册的静态+构建断言：直接读本包 index.vue 的源码切片，
-# 要求 src/views/iot/home/index.vue 里 import 的是 echarts/core 且含 'echarts/renderers'、
+# 要求 frontend/views/iot/home/index.vue 里 import 的是 echarts/core 且含 'echarts/renderers'、
 # 图表函数里出现 type: 'gauge'
 cd ui && node scripts/verify-source-echarts.mjs
 ```

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/src/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/frontend/catalog/catalog.mjs'
 import {
   draftFromSymbol,
   emptySymbolDraft,

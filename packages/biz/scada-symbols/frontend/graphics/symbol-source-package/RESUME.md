@@ -62,7 +62,7 @@ timeout 120 nice -n 15 ionice -c 3 corepack pnpm --filter @zjarlin/scada-ui inst
 
 ```sh
 cd /opt/symbol-npm-20261113
-node --test studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/*.test.mjs
+node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/*.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/code-in-database/tsconfig.json
 CHROME_EXECUTABLE=/tmp/html-in-canvas-feature-01a1cdfb/browser/chrome-linux64/chrome node scripts/verify-symbol-npm.mjs

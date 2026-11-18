@@ -51,7 +51,7 @@ export function hostSettingsFile(root: string): string {
   return path.resolve(root, 'pages.config.json')
 }
 
-/** 包根：`PagePackage.views` 是 `<包根>/src/views`。 */
+/** 包根：`PagePackage.views` 是 `<包根>/{src,frontend}/views`，两种布局都是两段。 */
 export function packageRootOf(views: string): string {
   return path.resolve(views, '..', '..')
 }
@@ -142,7 +142,7 @@ function readPages(file: string, value: unknown): Map<string, PageOverride> {
     }
     if (component.startsWith('./') || component.startsWith('/') || component.endsWith('.vue')) {
       throw new Error(
-        `${file}: ${where} 的键是组件路径（相对包的 \`src/views\`，不带 \`.vue\`），例如 \`iot/assets/index\``,
+        `${file}: ${where} 的键是组件路径（相对包的 \`src/views\` / \`frontend/views\`，不带 \`.vue\`），例如 \`iot/assets/index\``,
       )
     }
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -258,7 +258,7 @@ function requireComponents(
   }
 }
 
-/** 该组件路径在哪个页面包里存在（`<pkg>/src/views/<component>.vue`）。 */
+/** 该组件路径在哪个页面包里存在（`<pkg>/<viewsDir>/<component>.vue`）。 */
 function ownerPackageOf(component: string, context: CatalogContext): PagePackage | undefined {
   return context.packages.find(
     (pkg) => context.readSource(path.join(pkg.views, `${component}.vue`)) !== undefined,

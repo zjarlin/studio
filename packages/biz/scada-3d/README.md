@@ -11,28 +11,28 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/views/scada/text-to-3d/index.vue` | 「文字生成 3D」页面：默认「工艺 3D」，radio 切「基础几何」（兼容旧 v1 草稿与 GLB） |
-| `src/views/scada/text-to-3d/industrial/compile.mjs` | 工业 DSL → Three.js 对象的确定性编译器（设备族、端口、管线、管廊层、介质色） |
-| `src/views/scada/text-to-3d/industrial/route.mjs` | 管线走向计算：端口对角/正交点、层高、避让规则 |
-| `src/views/scada/text-to-3d/industrial/IndustrialWorkbench.vue` | 工艺 3D 工作台：自然语言输入、DSL 预览、设备树、导出 JSON/GLB |
-| `src/views/scada/text-to-3d/industrial/IndustrialViewport.vue` | 工业场景视口（Three.js 场景、相机、灯光、选中高亮） |
-| `src/views/scada/text-to-3d/protocol.mjs` | 基础几何 `SCENE_SCHEMA`：校验唯一 ID、有限尺寸、路径与容量 |
-| `src/views/scada/text-to-3d/geometry.mjs` | `buildScene(THREE, document)` / `disposeScene`：显式接收宿主 Three，几何可释放 |
-| `src/views/scada/text-to-3d/Text3dWorkbench.vue` `SceneViewport.vue` | 基础几何工作台与视口（撤销 20 步、本地草稿、GLB 导出） |
-| `src/views/scada/text-to-3d/generation.ts` | 智能体传输：`/agent/definitions/{code}`、`/agent/structured-output`、`/agent/settings`、`/agent/models` |
-| `src/graphics/three-bridge/bridge.mjs` | `drawingToIndustrial(drawing, catalog, options)`：2D 图元 → 工业 DSL，含默认设备族映射与尺寸覆盖 |
-| `src/views/scada/text-to-3d/messages.ts` | 本包中英文词条 |
+| `frontend/views/scada/text-to-3d/index.vue` | 「文字生成 3D」页面：默认「工艺 3D」，radio 切「基础几何」（兼容旧 v1 草稿与 GLB） |
+| `frontend/views/scada/text-to-3d/industrial/compile.mjs` | 工业 DSL → Three.js 对象的确定性编译器（设备族、端口、管线、管廊层、介质色） |
+| `frontend/views/scada/text-to-3d/industrial/route.mjs` | 管线走向计算：端口对角/正交点、层高、避让规则 |
+| `frontend/views/scada/text-to-3d/industrial/IndustrialWorkbench.vue` | 工艺 3D 工作台：自然语言输入、DSL 预览、设备树、导出 JSON/GLB |
+| `frontend/views/scada/text-to-3d/industrial/IndustrialViewport.vue` | 工业场景视口（Three.js 场景、相机、灯光、选中高亮） |
+| `frontend/views/scada/text-to-3d/protocol.mjs` | 基础几何 `SCENE_SCHEMA`：校验唯一 ID、有限尺寸、路径与容量 |
+| `frontend/views/scada/text-to-3d/geometry.mjs` | `buildScene(THREE, document)` / `disposeScene`：显式接收宿主 Three，几何可释放 |
+| `frontend/views/scada/text-to-3d/Text3dWorkbench.vue` `SceneViewport.vue` | 基础几何工作台与视口（撤销 20 步、本地草稿、GLB 导出） |
+| `frontend/views/scada/text-to-3d/generation.ts` | 智能体传输：`/agent/definitions/{code}`、`/agent/structured-output`、`/agent/settings`、`/agent/models` |
+| `frontend/graphics/three-bridge/bridge.mjs` | `drawingToIndustrial(drawing, catalog, options)`：2D 图元 → 工业 DSL，含默认设备族映射与尺寸覆盖 |
+| `frontend/views/scada/text-to-3d/messages.ts` | 本包中英文词条 |
 
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` |
 | --- | --- | --- |
-| 文字生成 3D | `src/views/scada/text-to-3d/index.vue`（`defineOptions({ name: 'ScadaTextTo3dIndex' })`） | `parentName: '组态'`、`name: '文字生成 3D'` |
+| 文字生成 3D | `frontend/views/scada/text-to-3d/index.vue`（`defineOptions({ name: 'ScadaTextTo3dIndex' })`） | `parentName: '组态'`、`name: '文字生成 3D'` |
 
 页面锚点只有 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`
 （`组态 → /scada`）；页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
 `pages.config.json`（当前为空对象，即沿用宿主默认）。菜单由 `pages.ts` 的
-`import.meta.glob('./src/views/**/*.{vue,tsx}')` 静态收集，`package.json` 的 `./pages` 导出是发现入口。
+`import.meta.glob('./frontend/views/**/*.{vue,tsx}')` 静态收集，`package.json` 的 `./pages` 导出是发现入口。
 
 ## 智能体与种子
 
@@ -70,8 +70,8 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs \
-           studio/packages/biz/scada-3d/src/views/scada/text-to-3d/industrial/compile.test.mjs
+node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs \
+           studio/packages/biz/scada-3d/frontend/views/scada/text-to-3d/industrial/compile.test.mjs
 ```
 
 本机最近一次实测：`bridge.test.mjs` = `# pass 18 / fail 0`（2D 图元 → 设备族映射、尺寸覆盖、

@@ -14,7 +14,7 @@
 
 ## 页面
 
-| 页面 | 组件路径（相对 `src/views`） | 菜单 | 路由记录名（`defineOptions({ name })`） |
+| 页面 | 组件路径（相对 `frontend/views`） | 菜单 | 路由记录名（`defineOptions({ name })`） |
 | --- | --- | --- | --- |
 | 设备遥测数据 | `IotDeviceData/index` | 无（后端 `menu.enabled: false`） | `IotDeviceData` |
 
@@ -23,14 +23,14 @@
   page-catalog 会把 `v-meta` 采进菜单声明，等于凭空多出一条侧栏菜单。
 - 因此本包也**没有 `pages.config.json`**：没有锚点就没有可覆盖的 `path` / `hidden` 等字段。
 - 组件路径保持生成器固化时的身份 `IotDeviceData/index`，与 `@zjarlin/iot-ui` 时期的
-  `component` 逐字一致；`pages.ts` 用 `import.meta.glob('./src/views/**/*.{vue,tsx}')`
+  `component` 逐字一致；`pages.ts` 用 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`
   收集，宿主不写第二份路由表。
 
 ## 目录结构
 
 ```
 pages.ts                              页面入口（glob 收集，见上）
-src/views/IotDeviceData/
+frontend/views/IotDeviceData/
   index.vue                           单表列表（设备编号查询 + 分页 + 「查看」）
   IotDeviceDataApi.ts                 /iot/device-data/*（页面只接 page / get / list-by-condition）
   IotDeviceDataDetail.vue             只读详情弹窗（无编辑按钮）
@@ -81,7 +81,7 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 - 与 `@zjarlin/iot-ui` **零耦合**：不 import 它的 `public.ts`，也不 import 它任何内部文件；
   反过来 `biz/iot` 也不再引用本包。两个包可以只装一个。
 - 包内不写 `@/`（宿主别名）、不写 `admin-shell:` 前缀、不引用别的切片的内部文件。
-- 宿主别名 `@iot-data` 指向本包 `src`，同前缀的 `@iot` 存在，所以
+- 宿主别名 `@iot-data` 指向本包 `frontend`，同前缀的 `@iot` 存在，所以
   `ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`、`scripts/feature-package-check/aliases.mjs`
   四处都必须把 `@iot-data` 排在 `@iot` **之前**：短别名会把 `@iot-data/...` 吃成 `@iot` 下的子路径。
 - 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`，九条判定的口径见

@@ -41,52 +41,52 @@
       "*": ["../ui/node_modules/*", "../ui/node_modules/@types/*"],
       // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
       // 缺了这三组就会出现「找不到模块 @ui-kit/host」「@zjarlin/system-api/system/llm」。
-      "@ui-kit/*": ["packages/common/ui-kit/src/*"],
-      "@zjarlin/system-api/*": ["packages/system/system-api/src/*"],
-      "@iot-alert/*": ["packages/biz/iot-alert/src/*"],
-      "@iot-rule/*": ["packages/biz/iot-rule/src/*"],
-      "@iot-assembly/*": ["packages/biz/iot-assembly/src/*"],
-      "@iot-overview/*": ["packages/biz/iot-overview/src/*"],
-      "@iot-driver/*": ["packages/biz/iot-driver/src/*"],
-      "@iot-workorder/*": ["packages/biz/iot-workorder/src/*"],
-      "@iot-data/*": ["packages/biz/iot-data/src/*"],
-      "@iot/*": ["packages/biz/iot/src/*"],
+      "@ui-kit/*": ["packages/common/ui-kit/frontend/*"],
+      "@zjarlin/system-api/*": ["packages/system/system-api/frontend/*"],
+      "@iot-alert/*": ["packages/biz/iot-alert/frontend/*"],
+      "@iot-rule/*": ["packages/biz/iot-rule/frontend/*"],
+      "@iot-assembly/*": ["packages/biz/iot-assembly/frontend/*"],
+      "@iot-overview/*": ["packages/biz/iot-overview/frontend/*"],
+      "@iot-driver/*": ["packages/biz/iot-driver/frontend/*"],
+      "@iot-workorder/*": ["packages/biz/iot-workorder/frontend/*"],
+      "@iot-data/*": ["packages/biz/iot-data/frontend/*"],
+      "@iot/*": ["packages/biz/iot/frontend/*"],
       // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
-      "@scada-kernel/*": ["packages/biz/scada-kernel/src/*"],
-      "@scada-host/*": ["packages/biz/scada-host/src/*"],
-      "@scada-widgets/*": ["packages/biz/scada-widgets/src/*"],
-      "@scada-symbols/*": ["packages/biz/scada-symbols/src/*"],
-      "@scada-fbd/*": ["packages/biz/scada-fbd/src/*"],
-      "@scada-cad/*": ["packages/biz/scada-cad/src/*"],
-      "@scada-editor/*": ["packages/biz/scada-editor/src/*"],
-      "@scada-agent/*": ["packages/biz/scada-agent/src/*"],
-      "@scada-3d/*": ["packages/biz/scada-3d/src/*"],
-      "@scada-flow/*": ["packages/biz/scada-flow/src/*"],
-      "@scada-runtime/*": ["packages/biz/scada-runtime/src/*"],
-      "@scada/*": ["packages/biz/scada-ui/src/*"],
+      "@scada-kernel/*": ["packages/biz/scada-kernel/frontend/*"],
+      "@scada-host/*": ["packages/biz/scada-host/frontend/*"],
+      "@scada-widgets/*": ["packages/biz/scada-widgets/frontend/*"],
+      "@scada-symbols/*": ["packages/biz/scada-symbols/frontend/*"],
+      "@scada-fbd/*": ["packages/biz/scada-fbd/frontend/*"],
+      "@scada-cad/*": ["packages/biz/scada-cad/frontend/*"],
+      "@scada-editor/*": ["packages/biz/scada-editor/frontend/*"],
+      "@scada-agent/*": ["packages/biz/scada-agent/frontend/*"],
+      "@scada-3d/*": ["packages/biz/scada-3d/frontend/*"],
+      "@scada-flow/*": ["packages/biz/scada-flow/frontend/*"],
+      "@scada-runtime/*": ["packages/biz/scada-runtime/frontend/*"],
+      "@scada/*": ["packages/biz/scada-ui/frontend/*"],
       // 组态包引用的平台源码浅别名（与 ui/vite.config.ts 同口径）。
-      "@canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
+      "@canvas-kernel/*": ["packages/common/canvas-kernel/frontend/*"],
       "@page-agent": ["packages/common/page-agent/index.ts"],
       "@page-agent/*": ["packages/common/page-agent/*"],
       "@studio/*": ["packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
-      "@zjarlin/column-browser": ["packages/common/column-browser/src/index.ts"],
-      "@zjarlin/column-browser/*": ["packages/common/column-browser/src/*"],
-      "@zjarlin/icon-rail": ["packages/common/icon-rail/src/index.ts"],
-      "@zjarlin/icon-rail/*": ["packages/common/icon-rail/src/*"],
-      "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],
-      "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
+      "@zjarlin/column-browser": ["packages/common/column-browser/frontend/index.ts"],
+      "@zjarlin/column-browser/*": ["packages/common/column-browser/frontend/*"],
+      "@zjarlin/icon-rail": ["packages/common/icon-rail/frontend/index.ts"],
+      "@zjarlin/icon-rail/*": ["packages/common/icon-rail/frontend/*"],
+      "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/frontend/index.ts"],
+      "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
-      "@zjarlin/feature-login": ["packages/common/feature-login/src/index.ts"],
-      "@zjarlin/feature-login/*": ["packages/common/feature-login/src/*"],
-      "@zjarlin/devtools/*": ["packages/common/devtools/src/*"],
-      "@zjarlin/element-picker/*": ["packages/common/element-picker/src/*"],
-      "@zjarlin/permission-meta/*": ["packages/common/permission-meta/src/*"],
-      // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `src/` 前缀，
-      // 直接写一条通配会把 `@zjarlin/scada-ui/src/...` 解析成 src/src/...，要分开写。
+      "@zjarlin/feature-login": ["packages/common/feature-login/frontend/index.ts"],
+      "@zjarlin/feature-login/*": ["packages/common/feature-login/frontend/*"],
+      "@zjarlin/devtools/*": ["packages/common/devtools/frontend/*"],
+      "@zjarlin/element-picker/*": ["packages/common/element-picker/frontend/*"],
+      "@zjarlin/permission-meta/*": ["packages/common/permission-meta/frontend/*"],
+      // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
+      // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。
       "@zjarlin/scada-ui": ["packages/biz/scada-ui/pages.ts"],
-      "@zjarlin/scada-ui/module": ["packages/biz/scada-ui/src/module.ts"],
-      "@zjarlin/scada-ui/src/*": ["packages/biz/scada-ui/src/*"]
+      "@zjarlin/scada-ui/module": ["packages/biz/scada-ui/frontend/module.ts"],
+      "@zjarlin/scada-ui/frontend/*": ["packages/biz/scada-ui/frontend/*"]
     }
   },
   // 注：packages/biz/iot 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
@@ -102,12 +102,16 @@
     // import.meta.glob/env（pages.ts 路由发现用到）。原先写的 ../ui/types/env.d.ts 是死路径
     // （宿主的类型声明在 ui/src/types/），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
     "../ui/node_modules/vite/client.d.ts",
-    "packages/common/ui-kit/src/types/auto-imports.d.ts",
-    "packages/common/ui-kit/src/types/global.d.ts",
-    "packages/common/ui-kit/src/types/vue-shims.d.ts"
+    "packages/common/ui-kit/frontend/types/auto-imports.d.ts",
+    "packages/common/ui-kit/frontend/types/global.d.ts",
+    "packages/common/ui-kit/frontend/types/vue-shims.d.ts"
   ],
   "exclude": [
     "**/node_modules",
+    // PLC 抽象包只有 Node 半边（Cordis 服务 + socket 驱动），依赖 zod / @deepseek-ai/cordis，
+    // 由 studio 的 pnpm workspace 安装、在 182 用 `bun test` 验证；本文件是宿主前端视图，
+    // 把它收进来只会得到一堆「找不到模块 zod」的假错。
+    "packages/common/plc4x-ts",
     // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立）。
     // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
     "packages/biz/scada-kernel",

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 import { CONVERSION_OPTIONS_SCHEMA, drawingToIndustrial, SYMBOL_EQUIPMENT_TYPES, DEFAULT_CONVERSION_OPTIONS } from './bridge.mjs'
-import { EQUIPMENT_TYPES } from '../../../../scada-kernel/src/protocol/industrial-scene-dsl.mjs'
+import { EQUIPMENT_TYPES } from '../../../../scada-kernel/frontend/protocol/industrial-scene-dsl.mjs'
 const EXPECTED_TYPES = EQUIPMENT_TYPES
 const node = (id, symbol, x = 0, y = 0) => ({ id, symbol, x, y, scale: 1, rotation: 0, label: id, state: 'idle' })
 const scene = (nodes, connections = [], shapes = []) => ({ version: 1, width: 1000, height: 800, nodes, connections, shapes })

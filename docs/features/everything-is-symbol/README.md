@@ -15,10 +15,10 @@
 
 | 能力 | 当前入口与边界 | 本主题补齐的部分 |
 | --- | --- | --- |
-| 图元定义 | [SymbolDefinition](../../../packages/common/canvas-kernel/src/catalog/catalog.d.mts) 支持 parts、模板、HTML、SVG、图表、注册组件 | 保存完整子场景及其嵌套引用，保留绑定、事件和装饰 |
-| 导出图元 | [exportSymbol](../../../packages/biz/scada-editor/src/graphics/useDrawingWorkspace.ts) 下载所选符号的 SVG | 将选择集或画面保存为可继续编辑、实例化的图元资产 |
-| 运行状态 | [runtime-state](../../../packages/biz/scada-kernel/src/graphics/runtime-state.mjs) 提供画面实例级标量状态及显示条件 | 实例作用域、显式共享绑定、父子输入与输出契约 |
-| 点击弹窗 | [ProjectDrawing](../../../packages/biz/scada-runtime/src/project-assets/ProjectDrawing.vue) 的 `SHOW_DIALOG` 调用消息框；[配置字段](../../../packages/biz/scada-editor/src/graphics/DialogActionFields.vue) 只有标题和正文 | 弹窗承载任意已保存图元，管理输入、返回事件和生命周期 |
+| 图元定义 | [SymbolDefinition](../../../packages/common/canvas-kernel/frontend/catalog/catalog.d.mts) 支持 parts、模板、HTML、SVG、图表、注册组件 | 保存完整子场景及其嵌套引用，保留绑定、事件和装饰 |
+| 导出图元 | [exportSymbol](../../../packages/biz/scada-editor/frontend/graphics/useDrawingWorkspace.ts) 下载所选符号的 SVG | 将选择集或画面保存为可继续编辑、实例化的图元资产 |
+| 运行状态 | [runtime-state](../../../packages/biz/scada-kernel/frontend/graphics/runtime-state.mjs) 提供画面实例级标量状态及显示条件 | 实例作用域、显式共享绑定、父子输入与输出契约 |
+| 点击弹窗 | [ProjectDrawing](../../../packages/biz/scada-runtime/frontend/project-assets/ProjectDrawing.vue) 的 `SHOW_DIALOG` 调用消息框；[配置字段](../../../packages/biz/scada-editor/frontend/graphics/DialogActionFields.vue) 只有标题和正文 | 弹窗承载任意已保存图元，管理输入、返回事件和生命周期 |
 | 可组合属性 | [浮动属性表单](../../finished/composable-properties-form/README.md) 已有颜色、动画等装饰能力 | 对复合实例复用这些能力，并增加弹窗呈现装饰；编辑器自身的属性表单不因此自动成为资产 |
 
 HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML 光栅化解决呈现；嵌套解析、状态绑定、事件动作与现有业务表达式仍需运行时解释。
@@ -66,7 +66,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 | 标记 | 工作目录与计划命令 | 证明内容 |
 | --- | --- | --- |
-| M | 消费宿主根：`node --test studio/packages/biz/scada-kernel/src/graphics/composition/*.test.mjs studio/packages/biz/scada-editor/src/graphics/composition/*.test.mjs` | 组合/引用、实例状态、绑定、事件、装饰和生命周期纯逻辑；测试可通过公开入口覆盖内核 |
+| M | 消费宿主根：`node --test studio/packages/biz/scada-kernel/frontend/graphics/composition/*.test.mjs studio/packages/biz/scada-editor/frontend/graphics/composition/*.test.mjs` | 组合/引用、实例状态、绑定、事件、装饰和生命周期纯逻辑；测试可通过公开入口覆盖内核 |
 | B | 消费宿主 `ui/`：`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-symbol-composition.mjs` | 真实编辑器选择保存、嵌套交互、属性浮窗与图元弹窗、提交联动、取消及模式切换 |
 | P | Studio 根：`./kotlin test -m iot-scada` | 命令已存在，需新增复合资产的存储、引用版本、拒绝非法依赖、租户隔离及旧文档兼容用例 |
 

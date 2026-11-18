@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CurlError, curlDraft, parseCurl, tokenizeCurl } from '../src/curl.mjs'
+import { CurlError, curlDraft, parseCurl, tokenizeCurl } from '../frontend/curl.mjs'
 
 test('裸 URL 默认 GET', () => {
   const result = parseCurl('curl https://api.example.com/v1/devices')

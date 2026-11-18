@@ -1,15 +1,15 @@
-// 功能包的**包级**边界门禁：清单契约、跨包相对引用、伸手进别人 `src/*`、包级成环。
+// 功能包的**包级**边界门禁：清单契约、跨包相对引用、伸手进别人 `frontend/*`、包级成环。
 //
 // 为什么单列一个文件：`index.mjs` 只管「带 `src/views` 的页面包」——它是靠页面锚点与
 // `pages.ts` 认包的。组态这次拆出来的 11 个能力包里有 6 个完全没有页面（kernel / host /
 // widgets / fbd / cad / editor / agent / flow），页面规则一条都不会看它们，于是最容易坏的
 // 三件事都没人管：
 //
-//   1. 清单漂移：`exports` 指向一个已经改名的文件、`./src/*` 被删、有人图省事写了
+//   1. 清单漂移：`exports` 指向一个已经改名的文件、`./frontend/*` 被删、有人图省事写了
 //      `dependencies`（装一个包就会把它兄弟再装一遍，版本裂开）。
-//   2. 跨包相对路径：`../../scada-kernel/src/graphics/scene.mjs`。文件一搬就断，
+//   2. 跨包相对路径：`../../scada-kernel/frontend/graphics/scene.mjs`。文件一搬就断，
 //      而 `vue-tsc` 只报「找不到模块」，没人知道该连到哪个包。
-//   3. 伸手进别人 `src/*`：`@scada-kernel/src/graphics/scene.mjs` 绕过包导出的
+//   3. 伸手进别人 `frontend/*`：`@scada-kernel/frontend/graphics/scene.mjs` 绕过包导出的
 //      `"." / "./scene"`，等于把「包边界」退回成目录约定——改内部文件名就对外破坏。
 //
 // 第四条是包级成环（`scada-editor → scada-agent → scada-editor`）：成环之后两个包谁也不能
@@ -42,6 +42,19 @@ const RESOLVE_SUFFIXES = [
   '.scss', '.sass', '.less', '.styl', '.html',
   '/index.ts', '/index.tsx', '/index.mjs', '/index.js', '/index.vue', '/index.d.ts'
 ]
+
+/**
+ * 包源码目录：功能包布局是 `frontend/`（包根只有 shared / backend / frontend），
+ * 历史布局是 `src/`。包级边界必须按实际存在的那个算，否则改布局后扫描根变空、
+ * 门禁静默全绿。
+ */
+const SOURCE_DIRS = ['frontend', 'src']
+export function sourceDirOf(pkgDir) {
+  for (const dir of SOURCE_DIRS) {
+    if (existsSync(join(pkgDir, dir))) return dir
+  }
+  return null
+}
 
 const toPosix = (p) => p.split('\\').join('/')
 const isTestFile = (file) => TEST_RE.test(toPosix(file))
@@ -172,13 +185,17 @@ export function checkPackageBoundaries(appRoot, options = {}) {
 
     const exportsMap = m.exports
     if (!exportsMap || typeof exportsMap !== 'object' || Array.isArray(exportsMap)) {
-      problems.push(`${where}（${pkg.name}）：缺少 exports 表；至少要导出 \`"."\` 与 \`"./src/*"\`。`)
+      problems.push(`${where}（${pkg.name}）：缺少 exports 表；至少要导出 \`"."\` 与 \`"./<源码目录>/*"\`。`)
     } else {
       if (!Object.hasOwn(exportsMap, '.')) {
         problems.push(`${where}（${pkg.name}）：exports 缺少 \`"."\` 入口——别的包与宿主只能靠它引用。`)
       }
-      if (exportsMap['./src/*'] !== './src/*') {
-        problems.push(`${where}（${pkg.name}）：exports 必须有 \`"./src/*": "./src/*"\`（宿主脚本按源码路径直引）。`)
+      // 宿主脚本按源码路径直引，必须有一条通配到包源码目录；目录名随布局（frontend / src）。
+      const sourceDir = sourceDirOf(pkg.dir) ?? 'frontend'
+      if (exportsMap[`./${sourceDir}/*`] !== `./${sourceDir}/*`) {
+        problems.push(
+          `${where}（${pkg.name}）：exports 必须有 \`"./${sourceDir}/*": "./${sourceDir}/*"\`（宿主脚本按源码路径直引）。`
+        )
       }
       for (const [key, value] of Object.entries(exportsMap)) {
         if (typeof value !== 'string' || value.includes('*')) continue
@@ -264,7 +281,8 @@ export function checkPackageBoundaries(appRoot, options = {}) {
     // 只对名单内的包报问题：平台包的清单/相对引用归它自己的门禁，这里只看它的依赖方向。
     const report = byKey.has(key)
     const pkgDir = join(packagesRoot, key)
-    const files = [...walk(join(pkgDir, 'src'))]
+    const sourceDir = sourceDirOf(pkgDir)
+    const files = sourceDir ? [...walk(join(pkgDir, sourceDir))] : []
     // 包根文件（`pages.ts` 等）也扫：它们同样参与依赖方向。
     if (existsSync(pkgDir)) {
       for (const entry of readdirSync(pkgDir, { withFileTypes: true })) {
@@ -314,8 +332,12 @@ export function checkPackageBoundaries(appRoot, options = {}) {
           edges.set(`${key} -> ${owner}`, (edges.get(`${key} -> ${owner}`) ?? 0) + 1)
           if (!report) continue
           if (test) {
-            if (!toPosix(target).startsWith(`${packagesRootPosix}${owner}/src/`)) {
-              problems.push(`${at} -> ${spec}：测试只能相对引用对方 \`src/\` 下的实现，不能摸包根的清单/页面配置。`)
+            const ownerSourceDir = sourceDirOf(join(packagesRoot, owner))
+            if (!ownerSourceDir || !toPosix(target).startsWith(`${packagesRootPosix}${owner}/${ownerSourceDir}/`)) {
+              problems.push(
+                `${at} -> ${spec}：测试只能相对引用对方源码目录（\`frontend/\` 或 \`src/\`）下的实现，` +
+                  `不能摸包根的清单/页面配置。`
+              )
             }
             continue
           }
@@ -356,17 +378,17 @@ export function checkPackageBoundaries(appRoot, options = {}) {
         // 自己引用自己（`@zjarlin/ui-kit` 在自己的 `src/` 里用同名入口）不算包级依赖边：
         // Node ESM 允许包自引，它也不是「两个包互相依赖」，进图只会造出一个假的自环。
         if (owner === key) {
-          if (report && /^\/?src\//.test(rest)) {
+          if (report && /^\/?(src|frontend)\//.test(rest)) {
             problems.push(`${at} -> ${spec}：包内引用自己也要走相对路径或包名入口，不要写 \`src/\` 前缀。`)
           }
           continue
         }
         edges.set(`${key} -> ${owner}`, (edges.get(`${key} -> ${owner}`) ?? 0) + 1)
         if (!report) continue
-        if (/^\/?src\//.test(rest)) {
-          if (test) continue // 测试用包名 + `/src/` 深路径：Node 侧没有别名表，已在上一条说明
+        if (/^\/?(src|frontend)\//.test(rest)) {
+          if (test) continue // 测试用包名 + 源码深路径：Node 侧没有别名表，已在上一条说明
           problems.push(
-            `${at} -> ${spec}：伸手进了 ${owner} 的 \`src/\`。` +
+            `${at} -> ${spec}：伸手进了 ${owner} 的源码目录（\`frontend/\` 或 \`src/\`）。` +
               `跨包只能用包导出的具名入口（看对方 package.json 的 exports）；` +
               `缺哪个入口就在对方包里补一个，不要按文件路径穿过去。`
           )
@@ -411,7 +433,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
 /**
  * 「与 JVM 共用同一份运行时源码」的转发文件。
  *
- * `scada-kernel/src/runtime/{assets,script}.mjs` 整个文件只有一行
+ * `scada-kernel/frontend/runtime/{assets,script}.mjs` 整个文件只有一行
  * `export * from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/…'`：
  * 浏览器侧与 Kotlin 侧的取值脚本、资产解析必须**逐字相同**，所以真源码放在
  * `studio/lib/` 下由两半边共同消费，包侧只留一个转发入口。这不是「跨仓库相对路径」
@@ -471,6 +493,6 @@ function stronglyConnected(adjacency) {
 export const BOUNDARY_RULES = {
   manifest: '包清单契约（private / type / exports 目标存在 / 只写 peer）',
   relative: '跨包不得写相对路径',
-  deepSrc: '跨包不得伸手进 src/*',
+  deepSrc: '跨包不得伸手进对方源码目录（frontend/* 或历史 src/*）',
   cycles: '包级依赖必须无环'
 }

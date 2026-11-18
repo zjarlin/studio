@@ -6,4 +6,4 @@
 // 概览是独立包而不是 `iot` 的一个切片：它只依赖 `@ui-kit` 与 `echarts`，与
 // 「产品与设备 / 遥测数据」零代码耦合。合在一起会让「只想用产品与设备」的宿主
 // 白白背上 echarts 的体积。
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

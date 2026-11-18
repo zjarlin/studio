@@ -6,4 +6,4 @@
 
 业务节点字段仍由消费方 scene 适配器验证。`assetVersion` 只验证身份格式，不证明访问权限或版本真实性；资产服务必须在当前租户内核验实际历史内容。
 
-当前消费验收位于 `packages/biz/scada-kernel/src/graphics/composition/*.test.mjs`（模型）与 `packages/biz/scada-editor/src/graphics/composition/*.test.mjs`（渲染副本）；宿主的 `verify:symbol-composition` 运行模型、类型与浏览器切片。固定版本不意味着组件宿主实现被冻结；注册组件仍须由宿主提供。
+当前消费验收位于 `packages/biz/scada-kernel/frontend/graphics/composition/*.test.mjs`（模型）与 `packages/biz/scada-editor/frontend/graphics/composition/*.test.mjs`（渲染副本）；宿主的 `verify:symbol-composition` 运行模型、类型与浏览器切片。固定版本不意味着组件宿主实现被冻结；注册组件仍须由宿主提供。

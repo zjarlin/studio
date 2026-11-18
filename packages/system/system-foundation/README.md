@@ -8,14 +8,14 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| 参数配置（列表页） | [src/views/infra/config/index.vue](src/views/infra/config/index.vue) | `infra/config/index` |
-| 参数配置表单（新增/编辑） | [src/views/infra/config/ConfigForm.vue](src/views/infra/config/ConfigForm.vue) | 无（列表页弹窗） |
-| 字典管理（列表页） | [src/views/system/dict/index.vue](src/views/system/dict/index.vue) | `system/dict/index` |
-| 字典类型表单 | [src/views/system/dict/DictTypeForm.vue](src/views/system/dict/DictTypeForm.vue) | 无（列表页弹窗） |
-| 字典数据（列表页，按类型下钻） | [src/views/system/dict/data/index.vue](src/views/system/dict/data/index.vue) | 无独立菜单（`hidden`，路径 `/dict/type/data/:dictType`） |
-| 字典数据表单 | [src/views/system/dict/data/DictDataForm.vue](src/views/system/dict/data/DictDataForm.vue) | 无（列表页弹窗） |
-| 岗位管理（列表页） | [src/views/system/post/index.vue](src/views/system/post/index.vue) | `system/post/index` |
-| 岗位表单 | [src/views/system/post/PostForm.vue](src/views/system/post/PostForm.vue) | 无（列表页弹窗） |
+| 参数配置（列表页） | [frontend/views/infra/config/index.vue](frontend/views/infra/config/index.vue) | `infra/config/index` |
+| 参数配置表单（新增/编辑） | [frontend/views/infra/config/ConfigForm.vue](frontend/views/infra/config/ConfigForm.vue) | 无（列表页弹窗） |
+| 字典管理（列表页） | [frontend/views/system/dict/index.vue](frontend/views/system/dict/index.vue) | `system/dict/index` |
+| 字典类型表单 | [frontend/views/system/dict/DictTypeForm.vue](frontend/views/system/dict/DictTypeForm.vue) | 无（列表页弹窗） |
+| 字典数据（列表页，按类型下钻） | [frontend/views/system/dict/data/index.vue](frontend/views/system/dict/data/index.vue) | 无独立菜单（`hidden`，路径 `/dict/type/data/:dictType`） |
+| 字典数据表单 | [frontend/views/system/dict/data/DictDataForm.vue](frontend/views/system/dict/data/DictDataForm.vue) | 无（列表页弹窗） |
+| 岗位管理（列表页） | [frontend/views/system/post/index.vue](frontend/views/system/post/index.vue) | `system/post/index` |
+| 岗位表单 | [frontend/views/system/post/PostForm.vue](frontend/views/system/post/PostForm.vue) | 无（列表页弹窗） |
 
 - 字典是「类型 → 数据」两级：`system/dict/index.vue` 的路由记录名是 `SystemDictType`（取同文件 `defineOptions({ name })`，不用写进 `v-meta`），
   行操作跳到隐藏页 `SystemDictData`（`/dict/type/data/:dictType`），两页共用同一个 `dict.type` 接口取类型。
@@ -27,7 +27,7 @@
 [pages.ts](pages.ts)：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`

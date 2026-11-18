@@ -11,11 +11,11 @@ import {
   readIdLiteral,
   readLiteral,
   readObjectLiteral,
-} from '../src/meta.ts'
-import { createPermissionMetaDirective, decide } from '../src/runtime.ts'
+} from '../frontend/meta.ts'
+import { createPermissionMetaDirective, decide } from '../frontend/runtime.ts'
 import type { ObjectDirective } from 'vue'
-import type { DirectiveValue } from '../src/runtime.ts'
-import type { AstNode, MetaNode } from '../src/meta.ts'
+import type { DirectiveValue } from '../frontend/runtime.ts'
+import type { AstNode, MetaNode } from '../frontend/meta.ts'
 
 /** 把一段模板包成 SFC 并取模板 AST（与插件在构建期拿到的是同一种结构）。 */
 function astOf(template: string): AstNode {

@@ -11,8 +11,8 @@
 
 | 页面 | 组件路径（相对包根） | 路径 | 路由记录名（`defineOptions({ name })`） |
 | --- | --- | --- | --- |
-| 驱动插件 | `src/views/iot/plugin/index.vue` | `/iot/plugin` | `IoTPlugin` |
-| 插件详情 | `src/views/iot/plugin/detail/index.vue` | `/iot/plugin/detail/:id`（`hidden: true`） | `IoTPluginDetail` |
+| 驱动插件 | `frontend/views/iot/plugin/index.vue` | `/iot/plugin` | `IoTPlugin` |
+| 插件详情 | `frontend/views/iot/plugin/detail/index.vue` | `/iot/plugin/detail/:id`（`hidden: true`） | `IoTPluginDetail` |
 
 - 两条 `v-meta` 都只写 `parentName: '物联网'` + `name`，没有 `path` / `hidden` / `button`：
   目录 URL 由宿主 `ui/pages.config.json` 的 `directories`（`物联网 → /iot`）钉住，
@@ -22,13 +22,13 @@
   { "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
   ```
 
-  机制见 `studio/packages/common/permission-meta/src/catalog/page-settings.ts`
+  机制见 `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`
   （优先级：`v-meta` 显式值 > 包配置 > 推导）。**不要把这些字段写回 `.vue`**，也不要改包内
-  `pages.config.json` 的键名（键是相对 `src/views` 的组件路径，不带 `.vue`）。
+  `pages.config.json` 的键名（键是相对 `frontend/views` 的组件路径，不带 `.vue`）。
 - `iot/plugin/index` 没写 `path`，由文件位置推导：去掉结尾 `index` → `/iot/plugin`。
 - 插件详情必须 `hidden: true`：它不是列表页的第二份入口，只能从行内「查看」跳入。
 
-包内还有**一个没写 `v-meta` 的页面**：`src/views/IotDriverBinding/index.vue`（连接配置，
+包内还有**一个没写 `v-meta` 的页面**：`frontend/views/IotDriverBinding/index.vue`（连接配置，
 `defineOptions({ name: 'IotDriverBinding' })`）+ `IotDriverBindingDetail.vue` + `IotDriverBindingApi.ts`。
 它是 Studio 生成后固化为源码的单表**只读**页（Studio 的实体页模板，但这里只落成了
 列表 + 详情弹窗：页面只有「查询 / 重置 / 查看」，`IotDriverBindingApi.ts` 也只导出
@@ -40,9 +40,9 @@
 ## 目录结构
 
 ```
-pages.ts                              页面入口（import.meta.glob('./src/views/**/*.{vue,tsx}')）
+pages.ts                              页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
 pages.config.json                     页面覆盖：插件详情的 path / hidden
-src/views/iot/plugin/
+frontend/views/iot/plugin/
   index.vue                           插件列表（卡片/列表两种视图、重新加载、批量上传、测试 curl）
   detail/index.vue                    插件详情（配置项、健康状态、上传 jar、测试）
   api.ts                              `/iot/plugin-config/*`（PluginConfigApi）
@@ -53,7 +53,7 @@ src/views/iot/plugin/
   PluginConfigForm.vue                新建/编辑插件配置表单
   PluginImportForm.vue                单包上传（详情页用）
   PluginBatchImportForm.vue           批量上传（列表页用）
-src/views/IotDriverBinding/           生成后固化的连接配置页（无 v-meta、无菜单入口）
+frontend/views/IotDriverBinding/           生成后固化的连接配置页（无 v-meta、无菜单入口）
 ```
 
 - 本包**没有 `public.ts`**：不对外提供 SPI，宿主只按菜单 `component` 解析页面。
@@ -69,7 +69,7 @@ src/views/IotDriverBinding/           生成后固化的连接配置页（无 v-
 - 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@zjarlin/ui-kit`），
   不自带 `node_modules`。注意**没有** `@zjarlin/system-api`：本包不走 `system-api` 的
   实体 CRUD 客户端，全部接口都直接 `@ui-kit/http`（`IotDriverBinding` 那 4 个读接口也是手写的）。
-- 宿主别名 `@iot-driver` 指向本包 `src`（`ui/vite.config.ts`、`ui/tsconfig.json`、
+- 宿主别名 `@iot-driver` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的

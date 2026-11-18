@@ -1,6 +1,6 @@
 # 示例：首页概览（多文件 Vue 图元）
 
-首页正式入口是 `studio/packages/biz/scada-runtime/src/views/scada/home/index.vue`。页面身份配置为菜单组件
+首页正式入口是 `studio/packages/biz/scada-runtime/frontend/views/scada/home/index.vue`。页面身份配置为菜单组件
 `ApplicationHome`、路径 `/home`、权限 `scada:page:home_overview:view`；页面内容通过 `PublishedPage`
 请求 `GET /iot/scada-asset/pages/home_overview`，优先运行当前租户发布快照、未发布时回退全局默认快照。旧的
 `ui/src/pages/home/index.vue` 已移除。

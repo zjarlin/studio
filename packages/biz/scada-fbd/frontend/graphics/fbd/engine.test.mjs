@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDataflow } from './engine.mjs'
-import { validateDataGraph } from '../../../../scada-kernel/src/graphics/fbd/model.mjs'
+import { validateDataGraph } from '../../../../scada-kernel/frontend/graphics/fbd/model.mjs'
 import { dataflowPresentation } from './presentation.mjs'
 import { FBD_PLUGIN, FBD_SYMBOLS } from './plugin.mjs'
-import { acquirePlugins } from '../../../../../common/canvas-kernel/src/plugin/registry.mjs'
-import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
-import { applyDrawingCommands, validateScene } from '../../../../scada-kernel/src/graphics/scene.mjs'
+import { acquirePlugins } from '../../../../../common/canvas-kernel/frontend/plugin/registry.mjs'
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import { applyDrawingCommands, validateScene } from '../../../../scada-kernel/frontend/graphics/scene.mjs'
 
 const node = (id, type, config = {}) => ({
   id,

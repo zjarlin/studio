@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { discoverPagePackages } from '../src/page-packages.ts'
-import { collectMenuCatalog } from '../src/menu-catalog.ts'
-import { filterInstalledMenus } from '../src/installed-menus.ts'
-import { collectVueFiles } from '../src/vite.ts'
+import { PAGE_VIEWS_DIRS, discoverPagePackages, viewsDirOf } from '../frontend/page-packages.ts'
+import { collectMenuCatalog } from '../frontend/menu-catalog.ts'
+import { filterInstalledMenus } from '../frontend/installed-menus.ts'
+import { collectVueFiles } from '../frontend/vite.ts'
 
 const roots: string[] = []
 function fixture() {
@@ -25,6 +25,54 @@ function fixture() {
   return root
 }
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+describe('页面包的两种目录布局', () => {
+  /** 在 `<root>/node_modules/<name>` 造一个页面包：`viewsDir` 决定页面落在哪种布局下。 */
+  function addPackage(root: string, name: string, viewsDir: string, component = 'index') {
+    const pkg = path.join(root, 'node_modules', name)
+    const pageFile = path.join(pkg, viewsDir, `${component}.vue`)
+    mkdirSync(path.dirname(pageFile), { recursive: true })
+    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { './pages': './pages.ts' } }))
+    writeFileSync(path.join(pkg, 'pages.ts'), `export const pages = import.meta.glob('./${viewsDir}/**/*.vue')`)
+    writeFileSync(
+      pageFile,
+      `<template><div v-meta:id="${name}" v-meta="{ page: true, name: '${name}', parentName: 'Items' }" /></template>`,
+    )
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { [name]: '1' } }))
+    // 目录 URL 归宿主：不依赖 pinyin-pro 推导，测试只关心组件路径与包发现。
+    writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify({ directories: { Items: '/items' } }))
+  }
+
+  it('frontend/views 的功能包布局同样被识别，组件路径不带 src 前缀', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+    roots.push(root)
+    addPackage(root, 'feature-pkg', 'frontend/views', 'water/plant/index')
+    const packages = discoverPagePackages(root)
+    expect(packages).toHaveLength(1)
+    expect(packages[0]?.views.endsWith(path.join('frontend', 'views'))).toBe(true)
+    expect(viewsDirOf(packages[0]!.views)).toBe('frontend/views')
+    // 组件路径相对页面目录推导：`water/plant/index` 与后端菜单 component 逐字一致。
+    expect(collectMenuCatalog(root, packages).menus.find((menu) => menu.type === 2)?.component).toBe('water/plant/index')
+  })
+
+  it('两种布局同时存在时优先 src/views，历史包行为不变', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+    roots.push(root)
+    addPackage(root, 'legacy-pkg', 'src/views')
+    mkdirSync(path.join(root, 'node_modules/legacy-pkg/frontend/views'), { recursive: true })
+    const packages = discoverPagePackages(root)
+    expect(packages[0]?.views.endsWith(path.join('src', 'views'))).toBe(true)
+    expect(viewsDirOf(packages[0]!.views)).toBe('src/views')
+  })
+
+  it('目录段只认白名单，路径里带 views 字样不会误判', () => {
+    expect(PAGE_VIEWS_DIRS).toEqual(['src/views', 'frontend/views'])
+    expect(viewsDirOf('/tmp/x/frontend/views')).toBe('frontend/views')
+    expect(viewsDirOf('/tmp/x/src/views')).toBe('src/views')
+    // 只有一个没有页面目录的包（纯后端包）时不会走到这里；兜底保持历史值。
+    expect(viewsDirOf('/tmp/x/src')).toBe('src/views')
+  })
+})
 
 describe('依赖与菜单声明', () => {
   it('只扫描显式依赖，不因 node_modules 中存在另一个包就安装它', () => {

@@ -34,7 +34,7 @@ export const BATCH4_MIGRATION_NAME = 'V20261119_010000__seed_industrial_symbols_
 export const SEED_BATCHES = [
   {
     id: 1,
-    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json',
+    fixture: 'packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json',
     migration: MIGRATION_NAME,
     idBase: ASSET_ID_BASE,
     tempTable: 'industrial_symbols_seed',
@@ -42,7 +42,7 @@ export const SEED_BATCHES = [
   },
   {
     id: 2,
-    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch2.json',
+    fixture: 'packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch2.json',
     migration: BATCH2_MIGRATION_NAME,
     idBase: BATCH2_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch2',
@@ -50,7 +50,7 @@ export const SEED_BATCHES = [
   },
   {
     id: 3,
-    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch3.json',
+    fixture: 'packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch3.json',
     migration: BATCH3_MIGRATION_NAME,
     idBase: BATCH3_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch3',
@@ -58,7 +58,7 @@ export const SEED_BATCHES = [
   },
   {
     id: 4,
-    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch4.json',
+    fixture: 'packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch4.json',
     migration: BATCH4_MIGRATION_NAME,
     idBase: BATCH4_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch4',

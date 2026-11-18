@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveSymbolParts } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { resolveSymbolParts } from '../../../../common/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { assertTextLayout, assertPaintResolved } from './widget-test-kit.mjs'
 
 // 模板图元跨族契约：所有家族共用一份判定，避免「某个族漏了夹取 / 漏了引号」靠肉眼看。

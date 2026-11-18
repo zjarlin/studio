@@ -5,13 +5,13 @@
   "type": "module",
   "description": "组态场景模型与纯协议：画面数据结构、图元目录接口、运行时状态、绑定校验、FBD 与组合图元模型；零 Vue、零 HTTP、零路由",
   "exports": {
-    ".": "./src/graphics/scene.mjs",
-    "./scene": "./src/graphics/scene.mjs",
-    "./catalog": "./src/graphics/catalog.mjs",
-    "./runtime": "./src/graphics/runtime.mjs",
-    "./protocol": "./src/protocol/industrial-scene-dsl.mjs",
-    "./fbd-model": "./src/graphics/fbd/model.mjs",
-    "./src/*": "./src/*",
+    ".": "./frontend/graphics/scene.mjs",
+    "./scene": "./frontend/graphics/scene.mjs",
+    "./catalog": "./frontend/graphics/catalog.mjs",
+    "./runtime": "./frontend/graphics/runtime.mjs",
+    "./protocol": "./frontend/protocol/industrial-scene-dsl.mjs",
+    "./fbd-model": "./frontend/graphics/fbd/model.mjs",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

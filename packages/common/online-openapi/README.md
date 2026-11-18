@@ -64,7 +64,7 @@ interface ApiLibraryPorts {
 因为本包被 studio 内的 biz 包反向引用，软链展开后子路径导出解析不到：
 
 ```ts
-{ find: '@zjarlin/online-openapi-ui', replacement: pathResolve('../studio/packages/common/online-openapi/src') }
+{ find: '@zjarlin/online-openapi-ui', replacement: pathResolve('../studio/packages/common/online-openapi/frontend') }
 ```
 
 ## 验证

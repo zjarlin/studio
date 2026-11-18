@@ -16,7 +16,7 @@ PG 侧既有等价 schema 实测，也有**生产库真执行**（批 2 / 批 3 
 jar 里还没有这条迁移，下次发布时 Flyway 会重跑幂等 `DO`（零变化）并补记 history 行。
 
 范围：把 578 条工业图元（第一批 254 条：`machines` 34 / `valves` 38 / `vessels` 26 / `treatment` 64 /
-`instruments` 48 / `pipes` 44；第二、三、四批各 108 条：均为六分类各 18）从 `studio/packages/common/canvas-kernel/src/catalog/catalog.mjs`
+`instruments` 48 / `pipes` 44；第二、三、四批各 108 条：均为六分类各 18）从 `studio/packages/common/canvas-kernel/frontend/catalog/catalog.mjs`
 的硬编码字面量，迁成 `iot_scada_asset` 里 `kind='SYMBOL'`、`tenant_id=0` 的全局资产：
 几何由 PostgreSQL 与 SQLite 各**四批项目内迁移脚本**交付，前端与画布内核只按 `code` 引用。
 
@@ -80,7 +80,7 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
-| 事实源（批 1） | `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
+| 事实源（批 1） | `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
 | 事实源（批 2 / 批 3 / 批 4） | `.../fixtures/industrial-symbols-batch{2,3,4}.json` | 各 108 条，由 6 组 SVG 源编译合并生成，**不手改** |
 | SVG 源（批 2 / 批 3 / 批 4） | `.../fixtures/src/batch{2,3,4}/<group>.json` + `README.md` | 每批 6 组 × 18 条标准 SVG（`machines`/`vessels`/`valves`/`pipes`/`instruments`/`treatment`），画法与硬约束见同目录 README |
 | 编译与像素验收 | `scripts/scada-symbols/compile-symbol-sources.mjs` | SVG → parts + Chrome 联系表；`--batch N`（显式传 2/3/4）/ `--all` / `--group <组>` / `--calibrate` |
@@ -97,8 +97,8 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 | 已知问题台账 | `scripts/scada-symbols/known-issues.mjs` | `KNOWN_ISSUES`（历史缺陷的处置结论）+ `revisionCoverageProblems()`（台账 ↔ 修订批次双向对账，纯函数） |
 | 修订声明 | `scripts/scada-symbols/seed-format.mjs` 的 `REVISION_BATCHES` | 已上线图元的缺陷修复：冻结夹具 + 声明式差量（`rename` / `parts[].set`），不手抄几何 |
 | 修订负样本 | `scripts/scada-symbols/check-revision-migrations-selftest.mjs` | 8 条产物篡改 + 基点过期 + 身份段撞车 + 台账三个方向，逐条确认「红的正是期望那条」 |
-| 协议 | `packages/common/canvas-kernel/src/catalog/catalog.mjs` | 只剩常量、校验、查找；**不含几何** |
-| 插件工厂 | `packages/common/canvas-kernel/src/plugin/industrial-symbols.mjs` | `industrialSymbolsPlugin(symbols)`，空数组返回 `undefined` |
+| 协议 | `packages/common/canvas-kernel/frontend/catalog/catalog.mjs` | 只剩常量、校验、查找；**不含几何** |
+| 插件工厂 | `packages/common/canvas-kernel/frontend/plugin/industrial-symbols.mjs` | `industrialSymbolsPlugin(symbols)`，空数组返回 `undefined` |
 | 后端读 | `lib/biz/iot/iot-scada/.../ScadaAssetStore.kt` | `symbols()` 读全部、`symbolAssets(codes)` 按引用补齐 |
 | 后端写 | 同上 + `ScadaAssetValidation.kt` | `requireWritableSymbolCode`：非 `custom_` 前缀只读 |
 | 发布快照 | `.../ScadaPageStore.kt` | `enrichRelease()` 补齐旧快照缺的内置图元，不改写已存 payload |
@@ -132,20 +132,20 @@ node studio/scripts/scada-symbols/check-seed-migrations.mjs --revision 1   # 只
 # 形状（需要本机 Chrome；`--calibrate` 可重标像素阈值）
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 4 --all  # 6 组 108 条 EXIT 0
-node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs   # 13/13
+node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs   # 13/13
 cd ui && ./node_modules/.bin/vue-tsc --noEmit -p tsconfig.symbol-composition.json   # EXIT 0：改到的三处组件类型
 cd ui && ./node_modules/.bin/vitest run --config vitest.catalog.config.ts           # 40/40
 node docs/tools/check-feature-docs.mjs                               # EXIT 0：本文件的结构门禁
 
 # 与 ui 的 `npm test` 同一组 glob（只是把 vitest 换成 node:test 的 .mjs 直跑，仍不构建）
 cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
-  '../studio/packages/common/ui-kit/src/**/*.test.mjs' \
-  '../studio/packages/common/column-browser/src/**/*.test.mjs' \
-  '../studio/packages/common/icon-rail/src/**/*.test.mjs' \
-  '../studio/packages/common/config-center/src/**/*.test.mjs' \
-  '../studio/packages/common/feature-login/src/**/*.test.mjs' \
-  '../studio/packages/system/system-user/src/**/*.test.mjs' \
-  '../studio/packages/biz/scada-*/src/**/*.test.mjs'                   # 592/592
+  '../studio/packages/common/ui-kit/frontend/**/*.test.mjs' \
+  '../studio/packages/common/column-browser/frontend/**/*.test.mjs' \
+  '../studio/packages/common/icon-rail/frontend/**/*.test.mjs' \
+  '../studio/packages/common/config-center/frontend/**/*.test.mjs' \
+  '../studio/packages/common/feature-login/frontend/**/*.test.mjs' \
+  '../studio/packages/system/system-user/frontend/**/*.test.mjs' \
+  '../studio/packages/biz/scada-*/frontend/**/*.test.mjs'              # 592/592
 ```
 
 > `audit-batch-fixture.mjs` 分两层判据：**夹具层**（清单顺序 / 名称 / 生产校验器 / 与批 1 不撞 code）
@@ -209,13 +209,13 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | **Kotlin 单测五例** | **已跑通（2026-11-18，182）**：把 Amper 需要的目录（`kotlin` / `project.yaml` / `libs.versions.toml` / `build-config` / `lib`）同步到独立检出 `/root/wt-kotlin`，不动任何既有检出；`LANG=C.UTF-8 LC_ALL=C.UTF-8 JAVA_TOOL_OPTIONS='-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8' ./kotlin test -m iot-scada` → **176/176 通过、0 失败**（31 容器，178 found / 2 skipped）。`IndustrialSymbolSeedMigrationTest` 五例全绿：各批身份与字节可复算、**四批**共存且身份区间不重叠、重复执行幂等、同 code 保留原图元、内置图元拒绝改写/归档且不进工程包。证据：`artifacts/symbols-batch3/kotlin-test-iot-scada-20261118.log`（批 3 轮，Flyway 真跑 `20261118.010000` + 汇总 176/176）与 **`artifacts/symbols-batch4/kotlin-test-iot-scada-20261118.log`**（批 4 轮，`batches` 已含 `batch4`/`idBase 681511170000003001`/`108`/`72`，Flyway 真跑 `20261119.010000 - seed industrial symbols batch4`，同样 **176/176**）。**原先唯一挂着的 `@implemented-unverified` 已清零** |
 | 后端制品重新构建 / Flyway 记账 | **批 2、批 3 均已自愈，只剩批 4 缺行**（2026-11-18 复核，`flyway_schema_history` 实测 rank 424 `20261118.010000` / `checksum=-69986541` / `execution_time=577` ms / `installed_on=2026-11-17 18:55:29`，rank 425 `20261118.020000` / `checksum=831902954` / `execution_time=209` ms / `installed_on=2026-11-17 20:27:09`，两行 `success=t`，与本机按 Flyway 算法逐行复算的 checksum 一致）。批 2 / 批 3 的 SQL 在容器重启（`water-treatment`，`State.StartedAt 2026-11-17T19:12:04Z` → 本地 03:12）后由 Flyway 当 pending 重跑了一遍幂等 `DO`，库内零变化即写入 history——**两批都早已不需要 `repair`**，此前文档写的「批 3 仍缺行」是过期结论。**批 4**：`V20261119_010000` 是 2026-11-18 用 psql 直执落库的，成品 jar（`application.jar`，2026-11-17 20:37 构建）里没有这条迁移，因此**仍无 history 行**（按同一算法对 `V20261119_010000__seed_industrial_symbols_batch4.sql`（149836 B）复算的 checksum 为 `-836392704`；SQLite 版 149373 B 为 `-807259790`，两者各自独立记账）；下次后端发布（TeamCity 恢复后）会重跑幂等 `DO`、零变化并自动补记，**若届时被 validate 拦停，用 `flyway repair` 语义补行，不要删数据。** |
 | 前端单测 `npm test`（全量 glob） | **本机已跑 2026-11-17：592/592**（与 `npm test` 同一组 glob，`.mjs` 直跑不构建）；批 3 未新增前端用例，同组 glob 结论不变 |
-| `canvas-kernel/src/catalog/catalog.test.mjs` | **本机已跑：13/13**（批 4 后复跑仍 13/13） |
+| `canvas-kernel/frontend/catalog/catalog.test.mjs` | **本机已跑：13/13**（批 4 后复跑仍 13/13） |
 | `vue-tsc -p tsconfig.symbol-composition.json` | **本机已跑 2026-11-17：EXIT 0**（首跑抓出 3 条真实回归并已修） |
 | `test:catalog`（40 条） | **本机已跑 2026-11-17：40/40** |
 | `verify:page-catalog` | **已在 182 跑通（2026-11-18）**：真实工作树 **274** 条（目录 8 / 页面 46 / 按钮 220），诊断 29 条（`el-button` 无静态文案的既有提示），`✓ 页面目录验收通过`。条数从 211 变 274 来自其它后台工作新增的页面，与本规格无关 |
 | `npm run typecheck`（主 `tsconfig.json`） | **本机未通过，与本改动无关**：`ui/src/main.ts` 两处 `TS2307`（`@zjarlin/scada-host/*` 无软链，`main.ts` 本次未改动）；`tsconfig.pages.json` 与 `tsconfig.html-in-canvas.json` 均 EXIT 0 |
 | 批 2 / 批 3 / 批 4 的形状（像素） | **本机已看**：三批各 6 张联系表逐格可辨认、可区分，判据（着色区间、长短边比例、贴边、部件数）脚本自证；批 2 / 批 3 另有生产页面二次确认（见上表浏览器行）。批 4 联系表参数：着色 16.3%–59.1%（`silent-check-valve` / `chemical-precipitation-basin`）、部件 6–14，18 格两两不同（vessels 按「立式 / 卧式 / 锥底 / 三腔 / 拱顶 / 棱锥斗 / 树脂层」区分，instruments 按仪表本体 + 一次元件 + 信号牌区分） |
-| 放置/连线/导出 SVG（批 2） | **已跑（2026-11-18 本机）**：`audit-batch-canvas-export.mjs --batch 2` 走生产导出引擎（`scada-kernel/src/graphics/scene-core.mjs`），不另写几何。108 条单图导出全合法（`data-scada-id` 合计 = 983 个部件：969 path + 14 text）；108 条同进 1500×1800 场景过 `validateScene` 且**无坐标被夹取**；76 条带 in/out 的图元连成 19 条链 / 57 条连线，导出 **803** 个唯一 id；**239 个声明端口逐个求锚点，239 可解析 / 0 失败**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，76 条全部着色（覆盖率最小 0.132、中位 0.327）。产物 `artifacts/symbols-batch2/canvas-export-20261118.json` + `canvas-pipeline.png` |
+| 放置/连线/导出 SVG（批 2） | **已跑（2026-11-18 本机）**：`audit-batch-canvas-export.mjs --batch 2` 走生产导出引擎（`scada-kernel/frontend/graphics/scene-core.mjs`），不另写几何。108 条单图导出全合法（`data-scada-id` 合计 = 983 个部件：969 path + 14 text）；108 条同进 1500×1800 场景过 `validateScene` 且**无坐标被夹取**；76 条带 in/out 的图元连成 19 条链 / 57 条连线，导出 **803** 个唯一 id；**239 个声明端口逐个求锚点，239 可解析 / 0 失败**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，76 条全部着色（覆盖率最小 0.132、中位 0.327）。产物 `artifacts/symbols-batch2/canvas-export-20261118.json` + `canvas-pipeline.png` |
 | 放置/连线/导出 SVG（批 3） | **已跑（2026-11-18 本机，`--batch 3`）**：108 条单图导出全合法（`bytesMin 946` / `bytesMax 2573`，合计 955 path + 18 text = **973** 个部件）；108 条同进 1500×1800 场景过 `validateScene` 且无坐标被夹取；92 条带 in/out 的图元连成 **23 条链 / 69 条连线**，导出 **984** 个唯一 id（163632 B）；**272 个声明端口全部可解析、0 失败**（16 条图元没有 in/out，属设计）；三条负样本均被拒；真实 Chrome 按 bbox 区域采样，92 条全部着色（覆盖率最小 0.165、中位 0.413）。产物 `artifacts/symbols-batch3/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4570） |
 | 放置/连线/导出 SVG（批 4） | **已跑（2026-11-18 本机，`--batch 4`，本轮重跑取新鲜证据）**：`CHROME_PATH=… node studio/scripts/scada-symbols/audit-batch-canvas-export.mjs --batch 4` → `verdict PASS / problems []`。108 条单图导出全合法（`bytesMin 1062` / `bytesMax 5565`，合计 1101 path + 20 text = **1121** 个部件，与库内 `parts` 合计一致）；108 条同进 `1500x1800` 场景过 `validateScene` 且无坐标被夹取；**242 个声明端口全部可解析、0 失败**（15 条图元无 in/out，属设计）；93 条可连接图元连成 **24 条链 / 69 条连线**，导出 **184867 B / 1114 个唯一 `data-scada-id`**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，93 条全部着色（覆盖率最小 0.166、中位 0.391）。产物 `artifacts/symbols-batch4/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4760） |
 | 全库几何 QA（四批 578 条，`audit-symbol-library.mjs`） | **本机已跑 2026-11-18：`verdict PASS`，但这是「0 条新增问题」而非「0 条问题」** —— 3 条历史缺陷已登记进脚本的 `KNOWN_ISSUES` 台账（批 1/批 2/批 4 的迁移已应用，按纪律不可回改）。①`validateSymbolDefinition` 逐条过生产校验器：578/578 合法、0 撞 code、0 名称缺失；②真实 Chrome `getBBox()` 逐部件量几何包围盒（按各部件自己的 `strokeWidth/2` 外扩后求并集）：**0 条几何出画布**、0 条空白、0 条覆盖率 < 1%；③跨条几何指纹：**1 组同壳体**（`ph-meter` / `orp-meter`，ISA-5.1 分析仪惯例，只判位号基线）、**0 组真抄图**（几何与位号都相同）；④条内重复部件 1 条、同分类同名 1 条、位号基线漂移 1 条，均入台账；⑤色标越界 0、端口越界 0；⑥4 条只描边溢出（≤1.5px，几何在界内）记 `strokeBleed` 留证、不判红。**已登记 3 条**：`batch1/orp-meter` 位号基线 y=67 应为 68（与 `ph-meter` 同壳但排版不齐）→ **已由修订批次 1 修复（库内 y=68）**；`batch4/multi-disc-screw-press` 与批 2 `screw-press-dewatering` 同分类同名「叠螺脱水机」→ **已由修订批次 1 改名「多盘式叠螺脱水机」**；`batch2/fine-bubble-aeration` 的 `s1≡s3` 叠画两遍（像素级幂等，无视觉后果）→ **判定不修**。注意体检输入是**冻结夹具**，所以前两条仍会复现 —— 那是「夹具里的历史状态」，不是「还没修」；台账 `disposition` 与实际修订表不一致时体检会直接报红。证据 `artifacts/symbol-library/audit-20261118.json`；负样本自证 `audit-symbol-library-selftest.mjs`（7 条几何判据逐条确认会红 + 1 条描边反向样本确认不误报）

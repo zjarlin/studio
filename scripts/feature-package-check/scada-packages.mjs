@@ -128,7 +128,7 @@ export function scadaPackageByDir(dir) {
 }
 
 /** 源码别名（长别名排在 `@scada/` 之前，前缀相同短的会吃掉长的）。 */
-export const SCADA_ALIASES = SCADA_PACKAGES.map((entry) => [entry.alias, `studio/packages/${entry.dir}/src/`])
+export const SCADA_ALIASES = SCADA_PACKAGES.map((entry) => [entry.alias, `studio/packages/${entry.dir}/frontend/`])
 
 /** 别名前缀 → 包名，供「用了别人的能力就要声明依赖」使用。 */
 export const SCADA_PROVIDERS = SCADA_PACKAGES.map((entry) => [entry.alias, entry.name])

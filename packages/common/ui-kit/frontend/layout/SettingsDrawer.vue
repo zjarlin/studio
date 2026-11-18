@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/host/config'
 import { t } from '@ui-kit/locales/index.ts'
 import LogoPicker from './LogoPicker.vue'
-import DevToolsSection from '@studio/common/devtools/src/DevToolsSection.vue'
+import DevToolsSection from '@studio/common/devtools/frontend/DevToolsSection.vue'
 import { hostComponent } from '@ui-kit/host/components'
 import { devtoolsVisible } from '@ui-kit/utils/devtools'
 

@@ -13,7 +13,7 @@ const outputRoot = resolve(
     join(packageRoot, ".proof-output"),
 );
 const distRoot = join(outputRoot, "dist");
-const componentPath = join(packageRoot, "src", "AxiosConfigPanel.vue");
+const componentPath = join(packageRoot, "frontend", "AxiosConfigPanel.vue");
 const componentSource = await readFile(componentPath);
 const componentSourceSha256 = sha256(componentSource);
 
@@ -54,9 +54,9 @@ await writeFile(
 
 const forbiddenStorageRead = /\b(?:window|globalThis)\.localStorage\b/;
 const sourceFiles = [
-  "src/AxiosConfigPanel.vue",
-  "src/ports.ts",
-  "src/useRequestConfiguration.ts",
+  "frontend/AxiosConfigPanel.vue",
+  "frontend/ports.ts",
+  "frontend/useRequestConfiguration.ts",
 ];
 const storageSourceViolations = [];
 for (const sourceFile of sourceFiles) {

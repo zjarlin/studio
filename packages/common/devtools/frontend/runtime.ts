@@ -15,7 +15,7 @@
 // broadcast 与 iframe 两条通道即可。生产环境没有 dev server，
 // Vite 专属能力（打开源码、Vite Inspect）一律不注册。
 
-import type { EditorLink } from '../../element-picker/src/browser.ts'
+import type { EditorLink } from '../../element-picker/frontend/browser.ts'
 
 /**
  * 开发服务已经由 vite-plugin-vue-devtools 提供整套 DevTools（浮按钮 + `__devtools__/`），
@@ -47,7 +47,7 @@ const BAR_STORAGE_KEY = `zjarlin-devtools-bar:${import.meta.env.BASE_URL || '/'}
 export const DEVTOOLS_CLIENT_PATH = 'devtools/index.html'
 
 /**
- * 编辑器深链配置：**类型本体在拾取器**（`element-picker/src/browser.ts` 的 `EditorLink`），
+ * 编辑器深链配置：**类型本体在拾取器**（`element-picker/frontend/browser.ts` 的 `EditorLink`），
  * 这里只是按 DevTools 的语境换个名字，不维护第二份字段表。
  *
  * 语义只有一条：**永远由当前这台电脑的 VS Code 打开**。浏览器碰不到文件系统，
@@ -155,7 +155,7 @@ export const installDevTools = (options: InstallDevToolsOptions = {}): Promise<b
     if (options.editorLink && !detachInspectorBridge) {
       void (async () => {
         const { installInspectorEditorBridge } = await import(
-          '../../element-picker/src/editor-bridge.ts'
+          '../../element-picker/frontend/editor-bridge.ts'
         )
         detachInspectorBridge = installInspectorEditorBridge({
           editorLink: options.editorLink,
@@ -450,7 +450,7 @@ const ensureIframe = async (state: Overlay, options: DevToolsClientOptions): Pro
 /** 拾取器：懒加载，只有真的点了十字准星才下载这一小块。 */
 const ensurePicker = async (state: Overlay): Promise<SourcePickerLike> => {
   if (picker) return picker
-  const { createSourcePicker } = await import('../../element-picker/src/browser.ts')
+  const { createSourcePicker } = await import('../../element-picker/frontend/browser.ts')
   picker = createSourcePicker({
     // 结果卡片与胶囊同轴，落在「屏幕中央底部」而不是右下角。
     cardPosition: 'bottom-center',

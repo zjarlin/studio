@@ -1,0 +1,65 @@
+@zjarlin/plc4x-ts — 来源与归属声明
+================================
+
+本包（packages/plc4x-ts，私有包名 @zjarlin/plc4x-ts）是下列上游项目的
+TypeScript 重写与衍生实现。协议常量、地址写法、字节序语义与帧结构的
+依据来自上游源码。
+
+上游项目
+--------
+项目名        ts-communication
+npm 包名      ts-communication
+版本          1.1.0
+作者          X Communication
+来源仓库      https://gitee.com/woshixiaoao1/ts-communication.git
+引用 commit   72db3d536146df445b8d3e4c0f239f93ff2262ec
+              （2026-09-07，作者 XIOA）
+上游许可证    Academic Free License v. 3.0（AFL-3.0）
+              原文逐字保存在同目录 LICENSE.upstream
+
+许可证说明
+----------
+- 上游仓库根目录的 LICENSE 为 AFL-3.0，本包按 AFL-3.0 第 1(b) 条
+  「翻译、改编、改动、转换、修改或编排，从而产生衍生作品」使用上游源码，
+  完整保留上游版权与许可声明，不做删改。
+- 上游 npm 包 package.json 里另有 "license": "ISC" 的声明，与仓库根
+  LICENSE 不一致。本包以仓库根 LICENSE（AFL-3.0）为准并从其取文本；
+  若上游日后统一两处声明，以届时上游 LICENSE 文件为准并同步更新
+  LICENSE.upstream。
+- 本仓库对上游所做的修改（架构抽象化：连接 / 点表 / 结构化地址 /
+  质量与时间戳分层；以及若干缺陷修正，逐条见 README「与上游的差异」）
+  以本仓库根目录的 LICENSE（Apache-2.0）发布。
+- AFL-3.0 第 1(c) 条允许以不与本许可冲突的任一许可证分发衍生作品，
+  Apache-2.0 分发即依此条进行。
+
+商标与包名
+----------
+本包不使用上游的 npm 包名、项目名与商标作为自身标识。本包名是
+@zjarlin/plc4x-ts（private: true，不发布到公共 npm registry），
+与上游 ts-communication 包无发布关系，也不代表上游作者的认可。
+
+无担保
+------
+上游与本包均按「现状」提供，不附带任何明示或暗示的担保，包括但不限于
+适销性与特定用途适用性。本包尚未在真实 PLC 上做过现场验证，
+详见 README「限制与未验证项」。
+
+English summary
+---------------
+This package (packages/plc4x-ts, private name @zjarlin/plc4x-ts) is a TypeScript
+rewrite and derivative work of the upstream project "ts-communication"
+(npm package "ts-communication" v1.1.0, author X Communication,
+https://gitee.com/woshixiaoao1/ts-communication.git, commit
+72db3d536146df445b8d3e4c0f239f93ff2262ec), which is licensed under the
+Academic Free License v. 3.0. The upstream license text is reproduced verbatim
+in LICENSE.upstream and its copyright and license notices are retained.
+
+Modifications made in this repository (architectural abstraction into
+connection / tag table / structured address / quality-and-timestamp layers,
+plus the defect fixes listed in README) are distributed under the repository
+root license (Apache-2.0), as permitted by AFL-3.0 section 1(c).
+
+The upstream npm package name and trademarks are not used. This package is
+named @zjarlin/plc4x-ts, is marked private, and is not published to any public
+registry. It is provided "as is", without warranty of any kind, and has not
+yet been validated against real PLC hardware.

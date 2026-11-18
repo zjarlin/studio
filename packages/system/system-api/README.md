@@ -2,7 +2,7 @@
 
 系统管理 / 基础设施 REST 客户端的**唯一实现**：34 个 TS 模块，全部只做「拼 URL + 调请求门面」。
 页面包（`studio/packages/biz|system`）与应用壳都只依赖本包，直接
-`import * as XxxApi from '@zjarlin/system-api/...'`；宿主不再保留 `src/api/**` 转发别名。
+`import * as XxxApi from '@zjarlin/system-api/...'`；宿主不再保留 `frontend/api/**` 转发别名。
 本包无页面、无 `pages.ts`、不进 `pageCatalog()`。
 
 ## 约定
@@ -12,11 +12,11 @@
   （`@ui-kit/http/axios`），本仓库 water-treatment 注入它自己的 fetch 客户端
   （`@ui-kit/config/axios` 的 `createRequestClient`）。未注入时门面直接抛
   `[@ui-kit/http] 未注入请求实现`，不会静默失败。
-- 路径按后端契约分层：`src/system/**`、`src/infra/**`，目录下的 `index.ts` 即模块入口。
+- 路径按后端契约分层：`frontend/system/**`、`frontend/infra/**`，目录下的 `index.ts` 即模块入口。
 - 对外导出：`@zjarlin/system-api/system/user`、`@zjarlin/system-api/infra/file` 等，
   由 [package.json](package.json) 的 `exports` 两条通配（`./infra/*`、`./system/*`）给出。
 - 唯一运行期依赖是 `dayjs`（`peerDependencies`，见 package.json），其余全部来自 `@ui-kit`。
-- 宿主侧**没有** `src/api/**` 转发层：宿主源码直接引用本包，
+- 宿主侧**没有** `frontend/api/**` 转发层：宿主源码直接引用本包，
   **不允许**再复制实现或手写别名。
 
 ## 子路径 → 后端路径
@@ -70,14 +70,14 @@
 - ⚠ 标记的模块在 `studio/lib/**` 与 `backend/src` 里都搜不到对应 `routeKey`，属于上游（iot-platform）
   或尚未落地的后端；前端已按上表路径写死，接后端时不要改前端路径。
 - 运行期数据页（Avue 元数据驱动的 CRUD）**不在本包**，属 `@zjarlin/runtime-crud-ui`；
-  本包只覆盖 `src/system/**` 与 `src/infra/**` 两层，没有 `runtime` 子路径。
+  本包只覆盖 `frontend/system/**` 与 `frontend/infra/**` 两层，没有 `runtime` 子路径。
 
 ## 新增接口
 
 1. 在对应目录加/改 TS 模块，`import request from '@ui-kit/http'`，函数体保持「拼 URL + 返回 `request.x`」，
    不写业务逻辑、不缓存、不弹提示（提示归调用方）。
 2. 页面包直接 `import * as XxxApi from '@zjarlin/system-api/system/xxx'`。
-3. 宿主需要新接口时同样直接 import，不要重建 `src/api` 转发别名。
+3. 宿主需要新接口时同样直接 import，不要重建 `frontend/api` 转发别名。
 
 ## 验证
 
@@ -85,5 +85,5 @@
 cd ui && npm run typecheck
 ```
 
-`vue-tsc` 的 `tsconfig.json` 里把 `@zjarlin/system-api/*` 直接映射到本包 `src/*`，所以类型错误在宿主类型检查里就能暴露。
+`vue-tsc` 的 `tsconfig.json` 里把 `@zjarlin/system-api/*` 直接映射到本包 `frontend/*`，所以类型错误在宿主类型检查里就能暴露。
 本机不做构建：构建在 182 TeamCity 上执行。

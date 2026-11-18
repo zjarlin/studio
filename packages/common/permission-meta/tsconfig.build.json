@@ -6,10 +6,10 @@
     "declarationMap": false,
     "sourceMap": false,
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": "./frontend",
     "allowImportingTsExtensions": false,
     "rewriteRelativeImportExtensions": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.permission-meta.build.tsbuildinfo"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["frontend/**/*.ts"]
 }

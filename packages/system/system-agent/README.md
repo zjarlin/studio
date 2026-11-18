@@ -4,11 +4,11 @@
 
 ## 页面
 
-[pages.ts](pages.ts) 注册 `./src/views/**/*.{vue,tsx}`；当前只有一棵树、一个页面：
+[pages.ts](pages.ts) 注册 `./frontend/views/**/*.{vue,tsx}`；当前只有一棵树、一个页面：
 
 | 页面 | 组件 | 路由 | `v-meta` 组件名 |
 | --- | --- | --- | --- |
-| 模型配置 | [llm/config/index.vue](src/views/system/lm/config/index.vue) | `/system/llm/config` | `SystemLlmConfig` |
+| 模型配置 | [llm/config/index.vue](frontend/views/system/lm/config/index.vue) | `/system/llm/config` | `SystemLlmConfig` |
 
 单文件 576 行，页内两个标签页：
 
@@ -19,7 +19,7 @@
 
 ## 可复用 AI 助手：`components/ai-agent-chat`
 
-包导出 `@zjarlin/system-agent-ui/components/ai-agent-chat`，导出清单见 [index.ts](src/components/ai-agent-chat/index.ts)：
+包导出 `@zjarlin/system-agent-ui/components/ai-agent-chat`，导出清单见 [index.ts](frontend/components/ai-agent-chat/index.ts)：
 
 ```ts
 AiAgentChatLauncher   // 入口按钮（顶栏图标 / 深色胶囊 / 右下悬浮球）+ 面板
@@ -30,13 +30,13 @@ responsesApi          // 浏览器直连 OpenAI Responses 的请求层
 export type * from './types'
 ```
 
-能力（细节、Props 表与完整契约见 [该目录 README](src/components/ai-agent-chat/README.md)，此处不复制）：
+能力（细节、Props 表与完整契约见 [该目录 README](frontend/components/ai-agent-chat/README.md)，此处不复制）：
 
 - 两种传输：默认 `transport="responses"`，**浏览器直连** `${baseUrl}/responses`（`stream:true`，Key 只存 `localStorage`，无后台中转）；`transport="backend"` 则走宿主 `/ai/agent` 契约。
 - SSE 流式渲染、会话历史侧栏、`localStorage` 会话持久化、附件（文本/CSV/JSON/Markdown 内联为 `input_text`，图片内联为 data URL）、模型与思考强度选择、知识库引用（`payloadType: 'knowledge_context'`）、工具调用帧（`tool_started` / `tool_result` / `tool_error`）。
 - **写操作确认**：`payloadType: 'write_operation_review'` 的结构化表格（列类型 `text/textarea/number/boolean/select`，`editable` / `required` 控制），用户确认后才 `POST /write-operations/execute`；业务专属表单不要塞进组件，宿主用通用表格或自己的确认界面。
 - 取消：后台模式 `POST /chat-stream/cancel` 带 `runId`；直连模式靠 AbortController。
-- 协议纯函数在 [protocol.mjs](src/components/ai-agent-chat/protocol.mjs) / [responses.mjs](src/components/ai-agent-chat/responses.mjs)，有独立 `node --test` 单测。
+- 协议纯函数在 [protocol.mjs](frontend/components/ai-agent-chat/protocol.mjs) / [responses.mjs](frontend/components/ai-agent-chat/responses.mjs)，有独立 `node --test` 单测。
 
 组件不读应用壳的 store / router / `@/` 路径，宿主差异全部走 props 与 `@ui-kit/host` 端口。
 
@@ -51,6 +51,6 @@ export type * from './types'
 单测：
 
 ```sh
-node --test studio/packages/system/system-agent/src/components/ai-agent-chat/protocol.test.mjs \
-             studio/packages/system/system-agent/src/components/ai-agent-chat/responses.test.mjs
+node --test studio/packages/system/system-agent/frontend/components/ai-agent-chat/protocol.test.mjs \
+             studio/packages/system/system-agent/frontend/components/ai-agent-chat/responses.test.mjs
 ```

@@ -2,7 +2,7 @@
 // 扩展点：options.extensions 里的 CatalogExtension 会参与同一套构建生命周期。
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import { discoverPagePackages, type PagePackage } from './page-packages.ts'
+import { discoverPagePackages, viewsDirOf, type PagePackage } from './page-packages.ts'
 import { collectCatalogSnapshot } from './menu-catalog.ts'
 import { toMenuCatalog } from './catalog/lifecycle.ts'
 import type { CatalogExtension } from './catalog/contracts.ts'
@@ -13,7 +13,7 @@ const publicId = 'virtual:page-catalog'
 const resolvedId = '\0virtual:page-catalog'
 
 export interface PageCatalogOptions {
-  // 宿主页面目录，相对 Vite root；复用包仍遵守 src/views 契约。
+  // 宿主页面目录，相对 Vite root；复用包的页面目录由包清单决定（`frontend/views`，历史布局是 `src/views`）。
   hostViews?: readonly string[]
   // 宿主显式替换同路径的包页面，其他重复组件仍视为装配错误。
   hostOverrides?: readonly string[]
@@ -49,8 +49,10 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
         const imports = packages.map((pkg, index) =>
           `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
         ).join('\n')
+        // 前缀必须按包自己的页面目录算：`frontend/views` 的包写成 `src/views` 会让
+        // `file.slice(file.lastIndexOf(prefix))` 找不到，组件键变成整条相对路径。
         const registries = packages.map((pkg, index) =>
-          `[${JSON.stringify(pkg.name)}, package${index}, "/src/views/"]`,
+          `[${JSON.stringify(pkg.name)}, package${index}, ${JSON.stringify(`/${viewsDirOf(pkg.views)}/`)}]`,
         ).join(',\n  ')
         return `${imports}
 export const catalog = ${JSON.stringify(catalog)}

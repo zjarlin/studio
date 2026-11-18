@@ -105,7 +105,7 @@ export function createApiAssetMapper({ ts, validateApiContent, readSource }) {
         result.variables[name] = value.getText(ast)
       }
       if (multipart && !uploadData) { throw new Error('multipart-data-required') }
-      if (multipart && mapping.source.path === 'studio/packages/system/system-api/src/infra/file/index.ts' && content.url === '/infra/file/upload') {
+      if (multipart && mapping.source.path === 'studio/packages/system/system-api/frontend/infra/file/index.ts' && content.url === '/infra/file/upload') {
         // 后端receiveSingleUpload仅识别这三个字段，布尔值要求true/false文本。
         uploadData = `((value) => { if (value instanceof FormData) { return value }; if (!value || !(value.file instanceof Blob) || Object.keys(value).some((key) => !['file', 'directory', 'keepOriginalName'].includes(key))) { throw new Error('单文件上传参数不符合后端契约') }; const form = new FormData(); form.append('file', value.file); if (value.directory !== undefined) { form.append('directory', String(value.directory)) }; if (value.keepOriginalName !== undefined) { if (typeof value.keepOriginalName !== 'boolean') { throw new Error('keepOriginalName必须是布尔值') }; form.append('keepOriginalName', String(value.keepOriginalName)) }; return form })(${uploadData})`
         result.multipartObjectSource = 'studio/lib/system/file/src/main/kotlin/site/addzero/biz/system/file/FileUploadSupport.kt#receiveSingleUpload'
@@ -155,7 +155,7 @@ if (cliEntry) {
   const output = path.resolve(process.argv[3])
   const require = createRequire(path.join(root, 'ui/package.json'))
   const ts = require('typescript')
-  const { validateApiContent } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/src/api-content.mjs')))
+  const { validateApiContent } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/frontend/api-content.mjs')))
   const plans = JSON.parse(fs.readFileSync(path.join(output, 'migration-plans.json'), 'utf8'))
   const archivedSource = createArchiveReader(root, output, JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8')))
   const mapper = createApiAssetMapper({ ts, validateApiContent, readSource: (file) => archivedSource(file) })

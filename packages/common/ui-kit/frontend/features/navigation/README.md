@@ -20,11 +20,11 @@
 不必先绕到「系统管理 → 视图管理」找那一行；编辑走的是视图管理同一张表单，名称、图标、
 路由、排序、上级一次改完，不存在第二份菜单编辑器。
 
-- 实现下沉在 `studio/packages/system/system-user/src/components/sidebar-menu-admin`，
+- 实现下沉在 `studio/packages/system/system-user/frontend/components/sidebar-menu-admin`，
   water-treatment 与 iot-platform 共用同一份状态、权限与命令键；
 - `catalog.mjs` 的 `menuData(row)` 给每个导航节点带上 `data.menuId/menuType/menuParentId`，
   只透传、不解释；静态壳路由没有身份，因此右键不出现管理动作；
-- 系统宿主的装配点是 `@zjarlin/system-user-ui/src/components/sidebar-menu-admin/SidebarMenuAdminLayer.vue`；
+- 系统宿主的装配点是 `@zjarlin/system-user-ui/components/sidebar-menu-admin` 的 `SidebarMenuAdminLayer.vue`；
   `AdminLayout` 通过 `sidebarMenuAdmin` 端口接收它，没有系统包时导航保持只读；
 - 验收：`ui/scripts/menu-admin.e2e.mjs`（接口夹具，覆盖三个入口、改名后侧栏即时刷新、
   上级候选不含自己、新建子菜单回填上级）。

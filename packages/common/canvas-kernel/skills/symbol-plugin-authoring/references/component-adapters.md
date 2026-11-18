@@ -1,13 +1,13 @@
 # 已有组件适配
 
-权威类型：`src/plugin/types.d.mts`。具体图库和宿主适配由消费端实现。
+权威类型：`frontend/plugin/types.d.mts`。具体图库和宿主适配由消费端实现。
 
 选择 `component` 时，用一个薄 Vue 适配组件将第三方 props/emits 收口：
 
 ```vue
 <script setup lang="ts">
 import ExistingControl from './ExistingControl.vue'
-import type { EventPayload, SymbolNodeView } from '../../../../ui/src/plugin/types.d.mts'
+import type { EventPayload, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin'
 defineProps<{ node: SymbolNodeView; config: Record<string, unknown>; editing: boolean }>()
 const emit = defineEmits<{ event: [payload: EventPayload] }>()
 </script>

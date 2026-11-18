@@ -7,7 +7,7 @@
 ## 真实入口
 
 - 组件与类型：`@zjarlin/icon-rail`。
-- 组件源码：`src/IconRail.vue`，条目类型：`src/types.ts`。
+- 组件源码：`frontend/IconRail.vue`，条目类型：`frontend/types.ts`。
 
 ## 最小验证
 

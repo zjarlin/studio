@@ -24,20 +24,20 @@
 
 | 页面 | 组件路径（相对包根） | 路径 | 路由记录名（页面无 `defineOptions`，按组件路径推导） |
 | --- | --- | --- | --- |
-| 巡检点 | `src/views/Inspection/dot/index.vue` | `/inspection/dot` | `InspectionDot` |
-| 巡检路线 | `src/views/Inspection/line/index.vue` | `/inspection/line` | `InspectionLine` |
-| 巡检计划 | `src/views/Inspection/plan/index.vue` | `/inspection/plan` | `InspectionPlan` |
-| 巡检任务 | `src/views/Inspection/task/index.vue` | `/inspection/task` | `InspectionTask` |
-| 巡检任务详情 | `src/views/Inspection/task/detail.vue` | `/inspection/task/detail/:id`（包配置） | `InspectionTaskDetail` |
-| 保养计划 | `src/views/Maintenance/planList/index.vue` | `/Maintenance/planList` | `MaintenancePlanList` |
-| 保养任务 | `src/views/Maintenance/taskList/index.vue` | `/Maintenance/taskList` | `MaintenanceTaskList` |
-| 数据入库（抄表） | `src/views/MeterReading/incoming/index.vue` | `/MeterReading/incoming` | `MeterReadingIncoming` |
-| 维修指派 | `src/views/Repair/assign/index.vue` | `/Repair/assign` | `RepairAssign` |
-| 维修指派详情 | `src/views/Repair/assign/detail.vue` | `/Repair/assign/detail` | `RepairAssignDetail` |
-| 故障上报记录 | `src/views/Repair/faultList/index.vue` | `/Repair/faultList` | `RepairFaultList` |
-| 故障详情 | `src/views/Repair/faultList/detail.vue` | `/Repair/faultList/detail` | `RepairFaultListDetail` |
-| 维修任务 | `src/views/Repair/repair-task/index.vue` | `/Repair/repair-task` | `RepairTask` |
-| 维修任务详情 | `src/views/Repair/repair-task/detail.vue` | `/Repair/repair-task/detail` | `RepairTaskDetail` |
+| 巡检点 | `frontend/views/Inspection/dot/index.vue` | `/inspection/dot` | `InspectionDot` |
+| 巡检路线 | `frontend/views/Inspection/line/index.vue` | `/inspection/line` | `InspectionLine` |
+| 巡检计划 | `frontend/views/Inspection/plan/index.vue` | `/inspection/plan` | `InspectionPlan` |
+| 巡检任务 | `frontend/views/Inspection/task/index.vue` | `/inspection/task` | `InspectionTask` |
+| 巡检任务详情 | `frontend/views/Inspection/task/detail.vue` | `/inspection/task/detail/:id`（包配置） | `InspectionTaskDetail` |
+| 保养计划 | `frontend/views/Maintenance/planList/index.vue` | `/Maintenance/planList` | `MaintenancePlanList` |
+| 保养任务 | `frontend/views/Maintenance/taskList/index.vue` | `/Maintenance/taskList` | `MaintenanceTaskList` |
+| 数据入库（抄表） | `frontend/views/MeterReading/incoming/index.vue` | `/MeterReading/incoming` | `MeterReadingIncoming` |
+| 维修指派 | `frontend/views/Repair/assign/index.vue` | `/Repair/assign` | `RepairAssign` |
+| 维修指派详情 | `frontend/views/Repair/assign/detail.vue` | `/Repair/assign/detail` | `RepairAssignDetail` |
+| 故障上报记录 | `frontend/views/Repair/faultList/index.vue` | `/Repair/faultList` | `RepairFaultList` |
+| 故障详情 | `frontend/views/Repair/faultList/detail.vue` | `/Repair/faultList/detail` | `RepairFaultListDetail` |
+| 维修任务 | `frontend/views/Repair/repair-task/index.vue` | `/Repair/repair-task` | `RepairTask` |
+| 维修任务详情 | `frontend/views/Repair/repair-task/detail.vue` | `/Repair/repair-task/detail` | `RepairTaskDetail` |
 
 - 路径没写就按「文件位置去掉父目录前缀」推导：`Inspection/dot/index` 去掉 `/inspection` 前缀、
   去掉结尾 `index` → `/inspection/dot`。只有 `Inspection/task/detail` 在包内
@@ -79,25 +79,25 @@
 ## 目录结构
 
 ```
-pages.ts                              页面入口（import.meta.glob('./src/views/**/*.{vue,tsx}')）
+pages.ts                              页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
 pages.config.json                     14 个页面的 hidden / disabled / button（+ 巡检详情 path）
-src/views/{Inspection,Maintenance,MeterReading,Repair}/   四组页面（含各自的表单 / 详情 / 子组件）
-src/api/iot/work-order/               工单、巡检计划/点/路线/任务、维修任务接口
-src/api/iot/equipment/                设备、设备分类、设备数据/事件/命令、产品下拉、首页状态
-src/assets/imgs/monitoring/           抄表/监控用的位图（Group 1142813267.png）
+frontend/views/{Inspection,Maintenance,MeterReading,Repair}/   四组页面（含各自的表单 / 详情 / 子组件）
+frontend/api/iot/work-order/               工单、巡检计划/点/路线/任务、维修任务接口
+frontend/api/iot/equipment/                设备、设备分类、设备数据/事件/命令、产品下拉、首页状态
+frontend/assets/imgs/monitoring/           抄表/监控用的位图（Group 1142813267.png）
 ```
 
 - 没有 `public.ts`：不对外提供 SPI，宿主只按菜单 `component` 解析页面。
 - 切片内只有一份非页面纯函数：`Inspection/plan/planPayload.mjs`（见下节），**没有测试文件**。
 - `Maintenance/taskList/api/task.ts` 自带 `MaintenanceTask` / `MaintenancePlan` 类型与
-  `taskListPath` / `taskDetailPath` 两个常量，与 `src/api/iot/*` 不重复。
+  `taskListPath` / `taskDetailPath` 两个常量，与 `frontend/api/iot/*` 不重复。
 
 ## 边界与门禁
 
 - 本包不导出组件，其他功能包不得 `import '@iot-workorder/...'` 的深层文件（门禁第 5 条）。
 - 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@zjarlin/system-api`、
   `@zjarlin/ui-kit`），不自带 `node_modules`。
-- 宿主别名 `@iot-workorder` 指向本包 `src`（`ui/vite.config.ts`、`ui/tsconfig.json`、
+- 宿主别名 `@iot-workorder` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
 - **恢复工单能力的前提**：先重建后端模块并在 `backend/module.yaml` 声明，再按三份退役迁移的
   注释把 `system_menu_metadata` 改回来、同时去掉 `pages.config.json` 里的
@@ -144,7 +144,7 @@ src/assets/imgs/monitoring/           抄表/监控用的位图（Group 11428132
 # 提交 ["2"] 会让 Jackson 反序列化 Long 失败 —— buildPlanPayload 统一收敛成单个用户编号，
 # 并按用户资料回填姓名/电话；清空处理人时同步清空冗余字段。
 cd studio/packages/biz/iot-workorder && node -e "
-import('./src/views/Inspection/plan/planPayload.mjs').then((m) => {
+import('./frontend/views/Inspection/plan/planPayload.mjs').then((m) => {
   const p = m.buildPlanPayload({ handlerId: ['2','3'], handlerName: 'x' }, [{ id: 3, nickname: '张三', mobile: '138' }])
   const ok = p.handlerId === 3 && p.handlerName === '张三' && p.handlerMobile === '138'
     && m.normalizeHandlerId('') === undefined

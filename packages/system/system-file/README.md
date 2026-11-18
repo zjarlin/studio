@@ -6,10 +6,10 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| 文件管理（列表页） | [src/views/infra/file/index.vue](src/views/infra/file/index.vue) | `infra/file/index` |
-| 文件表单（上传/编辑弹窗） | [src/views/infra/file/FileForm.vue](src/views/infra/file/FileForm.vue) | 无（由列表页引用） |
-| 文件配置（列表页） | [src/views/infra/fileConfig/index.vue](src/views/infra/fileConfig/index.vue) | `infra/fileConfig/index` |
-| 文件配置表单（新增/编辑弹窗） | [src/views/infra/fileConfig/FileConfigForm.vue](src/views/infra/fileConfig/FileConfigForm.vue) | 无（由列表页引用） |
+| 文件管理（列表页） | [frontend/views/infra/file/index.vue](frontend/views/infra/file/index.vue) | `infra/file/index` |
+| 文件表单（上传/编辑弹窗） | [frontend/views/infra/file/FileForm.vue](frontend/views/infra/file/FileForm.vue) | 无（由列表页引用） |
+| 文件配置（列表页） | [frontend/views/infra/fileConfig/index.vue](frontend/views/infra/fileConfig/index.vue) | `infra/fileConfig/index` |
+| 文件配置表单（新增/编辑弹窗） | [frontend/views/infra/fileConfig/FileConfigForm.vue](frontend/views/infra/fileConfig/FileConfigForm.vue) | 无（由列表页引用） |
 
 - `InfraFile` 支持按文件路径筛选、上传（`upload`/`upload-folder`）、删除单条与批量删除，
   下载走 `presigned-url` + `/infra/file/download`，不把文件内容塞进页面内存。
@@ -23,7 +23,7 @@
 [pages.ts](pages.ts)：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`

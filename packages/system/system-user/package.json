@@ -7,8 +7,8 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./src/*": "./src/*",
-    "./components/sidebar-menu-admin": "./src/components/sidebar-menu-admin/index.ts"
+    "./frontend/*": "./frontend/*",
+    "./components/sidebar-menu-admin": "./frontend/components/sidebar-menu-admin/index.ts"
   },
   "peerDependencies": {
     "vue": "^3.5.0",

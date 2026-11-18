@@ -5,16 +5,16 @@
   "type": "module",
   "description": "接口资产（方法 + URL + 请求头 + 请求体）的编辑、OpenAPI/curl 导入与在线调用能力，任何应用都可复用",
   "exports": {
-    ".": "./src/index.ts",
-    "./src/*": "./src/*",
-    "./components/*": "./src/components/*",
-    "./openapi.mjs": "./src/openapi.mjs",
-    "./curl.mjs": "./src/curl.mjs",
-    "./api-value.mjs": "./src/api-value.mjs",
-    "./api-matrix.mjs": "./src/api-matrix.mjs",
-    "./logic.mjs": "./src/logic.mjs",
-    "./logic-sandbox.mjs": "./src/logic-sandbox.mjs",
-    "./logic-transpile.mjs": "./src/logic-transpile.mjs"
+    ".": "./frontend/index.ts",
+    "./frontend/*": "./frontend/*",
+    "./components/*": "./frontend/components/*",
+    "./openapi.mjs": "./frontend/openapi.mjs",
+    "./curl.mjs": "./frontend/curl.mjs",
+    "./api-value.mjs": "./frontend/api-value.mjs",
+    "./api-matrix.mjs": "./frontend/api-matrix.mjs",
+    "./logic.mjs": "./frontend/logic.mjs",
+    "./logic-sandbox.mjs": "./frontend/logic-sandbox.mjs",
+    "./logic-transpile.mjs": "./frontend/logic-transpile.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

@@ -5,11 +5,11 @@
   "type": "module",
   "description": "组态文字生成三维：工业场景 DSL 编译、three.js 视口与工作台，外加「文字生成 3D」页面；三维呈现的唯一实现",
   "exports": {
-    ".": "./src/views/scada/text-to-3d/index.vue",
+    ".": "./frontend/views/scada/text-to-3d/index.vue",
     "./pages": "./pages.ts",
-    "./bridge": "./src/graphics/three-bridge/bridge.mjs",
-    "./workbench": "./src/views/scada/text-to-3d/Text3dWorkbench.vue",
-    "./src/*": "./src/*",
+    "./bridge": "./frontend/graphics/three-bridge/bridge.mjs",
+    "./workbench": "./frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

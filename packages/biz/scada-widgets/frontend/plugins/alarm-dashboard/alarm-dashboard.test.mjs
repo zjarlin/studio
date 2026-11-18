@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ALARM_DASHBOARD_PLUGIN as plugin } from './index.mjs'
-import { resolveSymbolParts } from '../../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
-import { registerPlugins, unregisterPlugin } from '../../../../../common/canvas-kernel/src/plugin/registry.mjs'
-import { normalizeSymbolConfig } from '../../../../../common/canvas-kernel/src/plugin/config.mjs'
-import { exportSymbolSvg, symbolSvgParts } from '../../../../scada-kernel/src/graphics/scene.mjs'
+import { resolveSymbolParts } from '../../../../../common/canvas-kernel/frontend/template/symbol-runtime.mjs'
+import { registerPlugins, unregisterPlugin } from '../../../../../common/canvas-kernel/frontend/plugin/registry.mjs'
+import { normalizeSymbolConfig } from '../../../../../common/canvas-kernel/frontend/plugin/config.mjs'
+import { exportSymbolSvg, symbolSvgParts } from '../../../../scada-kernel/frontend/graphics/scene.mjs'
 
 const catalog = plugin.symbols.map(s => ({ ...s, code: s.id, signals: [] }))
 test('默认模板与静态预览一致，实例覆盖不污染另一实例或定义', () => {

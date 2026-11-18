@@ -5,12 +5,12 @@
   "type": "module",
   "description": "通用 LeaferJS 画布内核与图元插件契约；零业务认知，供画面/大屏/流程等域复用。",
   "exports": {
-    ".": "./src/index.ts",
-    "./plugin": "./src/plugin/types.d.mts",
-    "./catalog": "./src/catalog/catalog.mjs",
-    "./plugins/industrial-symbols": "./src/plugin/industrial-symbols.mjs",
-    "./layout": "./src/layout/dag-layout.mjs",
-    "./events": "./src/events/event-map.mjs",
-    "./template": "./src/template/symbol-template.mjs"
+    ".": "./frontend/index.ts",
+    "./plugin": "./frontend/plugin/types.d.mts",
+    "./catalog": "./frontend/catalog/catalog.mjs",
+    "./plugins/industrial-symbols": "./frontend/plugin/industrial-symbols.mjs",
+    "./layout": "./frontend/layout/dag-layout.mjs",
+    "./events": "./frontend/events/event-map.mjs",
+    "./template": "./frontend/template/symbol-template.mjs"
   }
 }

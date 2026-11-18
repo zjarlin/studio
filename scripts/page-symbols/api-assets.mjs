@@ -7,7 +7,7 @@ const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const require = createRequire(path.join(root, 'ui/package.json'))
 const ts = require('typescript')
-const { validateApiContent } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/src/api-content.mjs')))
+const { validateApiContent } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/frontend/api-content.mjs')))
 const plans = JSON.parse(fs.readFileSync(path.join(output, 'migration-plans.json'), 'utf8'))
 const assets = []
 const mappings = plans.apiMappings.map((mapping) => {

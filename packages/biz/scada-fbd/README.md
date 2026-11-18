@@ -12,12 +12,12 @@ Leafer 坐标、选择、拖拽、撤销与图纸保存——所以它不是独�
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/graphics/fbd/plugin.mjs` | `FBD_PLUGIN`：把 13 种功能块转成画布图元（`id: fbd-*`、`category: fbd`、静态 `parts`），只贡献定义，不装 BaklavaJS 渲染器 |
-| `src/graphics/fbd/engine.mjs` | `createDataflow(scene)`：用 BaklavaJS `DependencyEngine` 求值；宿主传入只读采样快照，引擎本身不访问 HTTP / DOM / 设备 |
-| `src/graphics/fbd/presentation.mjs` | `dataflowPresentation(scene, result, statusText)`：生成运行态投影，把结果投到显示对象上 |
-| `src/graphics/fbd/useDataflow.ts` | Vue 组合式封装：图或采样变化时重算，旧异步任务作废，不允许覆盖新结果 |
-| `src/graphics/fbd/DataConnections.vue` | 「数据连线」浮层：选来源块、目标对象、输入端口，列出现有数据线并可删除 |
-| `src/graphics/fbd/messages.ts` | 本包中英文词条，只挂在组件内部（`useI18n({ useScope: 'local' })`） |
+| `frontend/graphics/fbd/plugin.mjs` | `FBD_PLUGIN`：把 13 种功能块转成画布图元（`id: fbd-*`、`category: fbd`、静态 `parts`），只贡献定义，不装 BaklavaJS 渲染器 |
+| `frontend/graphics/fbd/engine.mjs` | `createDataflow(scene)`：用 BaklavaJS `DependencyEngine` 求值；宿主传入只读采样快照，引擎本身不访问 HTTP / DOM / 设备 |
+| `frontend/graphics/fbd/presentation.mjs` | `dataflowPresentation(scene, result, statusText)`：生成运行态投影，把结果投到显示对象上 |
+| `frontend/graphics/fbd/useDataflow.ts` | Vue 组合式封装：图或采样变化时重算，旧异步任务作废，不允许覆盖新结果 |
+| `frontend/graphics/fbd/DataConnections.vue` | 「数据连线」浮层：选来源块、目标对象、输入端口，列出现有数据线并可删除 |
+| `frontend/graphics/fbd/messages.ts` | 本包中英文词条，只挂在组件内部（`useI18n({ useScope: 'local' })`） |
 
 块的**模型**（端口、静态类型、环检测、`FBD_BLOCKS`、`dataPorts`）不在本包，在
 `@scada-kernel/graphics/fbd/model.mjs`：保存校验、JVM 侧 `ScadaDrawingFbd.kt` 与前端必须读同一份定义，
@@ -59,7 +59,7 @@ Leafer 坐标、选择、拖拽、撤销与图纸保存——所以它不是独�
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 引擎用例（本机需已安装 @baklavajs/core，本机未装会报 Cannot find package）
-node --test studio/packages/biz/scada-fbd/src/graphics/fbd/engine.test.mjs
+node --test studio/packages/biz/scada-fbd/frontend/graphics/fbd/engine.test.mjs
 ```
 
 本机当前实测：`engine.test.mjs` 报 `Cannot find package '@baklavajs/core'`——本机不安装 `studio` 依赖，

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { importDxf, inspectDxf, validateCadFile, MAX_CAD_FILE_BYTES } from './index.mjs'
-import { validateScene } from '../../../../scada-kernel/src/graphics/scene.mjs'
+import { validateScene } from '../../../../scada-kernel/frontend/graphics/scene.mjs'
 const fixture = readFileSync(new URL('./example.dxf',import.meta.url),'utf8')
 const dxf = (entities, blocks = '') => `0\nSECTION\n2\nBLOCKS\n${blocks}0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${entities}0\nENDSEC\n0\nEOF\n`
 const line = (layer = '0', handle = 'A') => `0\nLINE\n5\n${handle}\n8\n${layer}\n10\n0\n20\n0\n11\n10\n21\n20\n`

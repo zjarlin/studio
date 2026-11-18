@@ -1,1 +1,1 @@
-export const pages = import.meta.glob('./src/views/**/*.vue')
+export const pages = import.meta.glob('./frontend/views/**/*.vue')

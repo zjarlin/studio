@@ -1,0 +1,28 @@
+{
+  "name": "@zjarlin/plc4x-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "统一的 PLC 抽象：连接、点表、结构化地址、质量与时间戳。协议实现与业务解耦；只有 shared + backend 两半，没有前端半边。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts",
+    "./drivers": "./backend/drivers/index.ts",
+    "./debug": "./backend/debug/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e:loopback": "bun scripts/loopback-e2e.ts"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

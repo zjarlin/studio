@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { API_MATRIX_PAGE_SIZE, matrixPage } from '../src/api-matrix.mjs'
+import { API_MATRIX_PAGE_SIZE, matrixPage } from '../frontend/api-matrix.mjs'
 
 const range = (count) => Array.from({ length: count }, (_, index) => index + 1)
 

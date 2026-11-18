@@ -24,7 +24,7 @@ const result = await previewCadFile(source, selectedLayers, controller.signal)
 验收（构建机）：
 
 ```sh
-node --test studio/packages/biz/scada-cad/src/graphics/cad-import/*.test.mjs
+node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/*.test.mjs
 cd ui
 DWG_FIXTURE=/path/to/sample.dwg npm run test:cad:browser
 ```

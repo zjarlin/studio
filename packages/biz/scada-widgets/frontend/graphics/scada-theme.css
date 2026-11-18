@@ -4,7 +4,7 @@
  * - `:root` 是深色基线（与令牌化之前逐值一致，未加 `.light` 时外观不变）；
  * - `.light` 是白天皮肤，由宿主主题（应用的 html.light / html.dark 类）驱动，不新增第二套主题开关；
  * - 画布上的图元与网格由 Leafer 绘制，读不到 CSS 变量，那份取值在
- *   `canvas-kernel/src/theme/canvas-theme.mjs`；两处是同一套皮肤的两半（`--scada-symbol-*` /
+ *   `canvas-kernel/frontend/theme/canvas-theme.mjs`；两处是同一套皮肤的两半（`--scada-symbol-*` /
  *   `--scada-ok` / `--scada-widget-alarm` 对应 `SYMBOL_ACCENTS`），改一边必须同步另一边；
  * - 令牌是给宿主覆盖的公开契约：宿主只改这里的值即可换肤，组件不写死颜色。
  */

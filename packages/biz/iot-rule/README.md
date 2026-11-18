@@ -9,8 +9,8 @@
 
 | 页面 | 组件路径（相对包根） | 路径（不写 `path` 时按文件位置推导） | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- |
-| 规则引擎 | `src/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
-| 数据桥接 | `src/views/iot/rule/databridge/index.vue` | `/iot/rule/databridge` | `IotDataBridge` |
+| 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
+| 数据桥接 | `frontend/views/iot/rule/databridge/index.vue` | `/iot/rule/databridge` | `IotDataBridge` |
 
 两条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`：目录 URL 取宿主
 `ui/pages.config.json` 的 `directories`（`物联网 → /iot`），页面段按文件位置推导，
@@ -26,14 +26,14 @@
 ## 目录结构
 
 ```
-pages.ts                              页面入口（import.meta.glob('./src/views/**')）
-src/views/iot/rule/public.ts          公开入口：默认值工厂 + 两个 Api
-src/views/iot/rule/engine/            规则引擎（列表 + 表单 + 条件/动作/模拟面板 + api.ts）
-src/views/iot/rule/databridge/        数据桥接（列表 + 表单 + 各 MQ/HTTP 配置子表单 + api.ts）
+pages.ts                              页面入口（import.meta.glob('./frontend/views/**')）
+frontend/views/iot/rule/public.ts          公开入口：默认值工厂 + 两个 Api
+frontend/views/iot/rule/engine/            规则引擎（列表 + 表单 + 条件/动作/模拟面板 + api.ts）
+frontend/views/iot/rule/databridge/        数据桥接（列表 + 表单 + 各 MQ/HTTP 配置子表单 + api.ts）
 ```
 
 - `engine/` 明细（`RuleEngineForm` 取数/保存/校验/模拟、`RulePredicateEditor` 的嵌套
-  AND/OR/NOT、集合聚合与周期对比的边界）见 [engine/README.md](src/views/iot/rule/engine/README.md)。
+  AND/OR/NOT、集合聚合与周期对比的边界）见 [engine/README.md](frontend/views/iot/rule/engine/README.md)。
 - `engine/rule-defaults.mjs` + `.d.mts`：`defaultRule()` / `defaultAction(id)` /
   `defaultSimulationRange()` 三个纯函数，没有测试文件也没有副作用，可直接 `node -e` 导入验证。
 - `databridge/config/` 按协议一类一个表单：`HttpConfigForm`、`MqttConfigForm`、
@@ -42,7 +42,7 @@ src/views/iot/rule/databridge/        数据桥接（列表 + 表单 + 各 MQ/HT
 
 ## 边界与门禁
 
-- 对外只认 `src/views/iot/rule/public.ts`：`defaultRule` / `defaultAction` /
+- 对外只认 `frontend/views/iot/rule/public.ts`：`defaultRule` / `defaultAction` /
   `defaultSimulationRange`、`RuleEngineApi`、`DataBridgeApi`，再无别的导出。
 - 其他功能或宿主不得直连 `engine/**`、`databridge/**` 内部文件（含 `api.ts` 之外的子表单与
   `config/`）；需要新能力先加进 `public.ts`。
@@ -73,7 +73,7 @@ src/views/iot/rule/databridge/        数据桥接（列表 + 表单 + 各 MQ/HT
 ```bash
 # 纯函数：默认规则是「设备范围 + CONDITION + 两个动作」，动作类型 CREATE_ALARM / SHOW_POPUP
 cd studio/packages/biz/iot-rule && node -e "
-import('./src/views/iot/rule/engine/rule-defaults.mjs').then((m) => {
+import('./frontend/views/iot/rule/engine/rule-defaults.mjs').then((m) => {
   const r = m.defaultRule()
   const ok = r.ruleCode === '' && r.when.type === 'CONDITION' && r.then.length === 2
   console.log(ok ? 'rule-defaults ok' : 'rule-defaults FAILED'); process.exit(ok ? 0 : 1)

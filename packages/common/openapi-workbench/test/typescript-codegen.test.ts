@@ -1,9 +1,9 @@
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-import { collectApiOperations } from '../src/openapi'
-import { DEFAULT_API_CODE_PREFERENCES, generateTypeScriptRequest } from '../src/typescript-codegen'
-import type { ApiCodePreferences, ApiDocument } from '../src/types'
+import { collectApiOperations } from '../frontend/openapi'
+import { DEFAULT_API_CODE_PREFERENCES, generateTypeScriptRequest } from '../frontend/typescript-codegen'
+import type { ApiCodePreferences, ApiDocument } from '../frontend/types'
 
 const document: ApiDocument = {
   components: {

@@ -12,9 +12,9 @@
 
 | 页面 | 组件路径（相对包根） | 路径（不写 `path` 时按文件位置推导） | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- |
-| 告警配置 | `src/views/iot/alert/config/index.vue` | `/iot/alert/config` | `IotAlertConfig` |
-| 告警记录 | `src/views/iot/alert/record/index.vue` | `/iot/alert/record` | `IotAlertRecord` |
-| 告警接收人 | `src/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
+| 告警配置 | `frontend/views/iot/alert/config/index.vue` | `/iot/alert/config` | `IotAlertConfig` |
+| 告警记录 | `frontend/views/iot/alert/record/index.vue` | `/iot/alert/record` | `IotAlertRecord` |
+| 告警接收人 | `frontend/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
 
 三条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
 这类页面字段（要覆盖就写包根 `pages.config.json` 的 `pages`）。目录 URL 由宿主
@@ -24,11 +24,11 @@
 ## 目录结构
 
 ```
-pages.ts                              页面入口（import.meta.glob('./src/views/**')）
-src/views/iot/alert/public.ts          公开入口：实时提醒挂载点 + socket composable
-src/views/iot/alert/api/               告警配置、记录、推送人、场景规则接口
-src/views/iot/alert/alarm/            实时通道（socket 纯函数 + composable + 宿主挂载点）
-src/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表单/接收方式子组件）
+pages.ts                              页面入口（import.meta.glob('./frontend/views/**')）
+frontend/views/iot/alert/public.ts          公开入口：实时提醒挂载点 + socket composable
+frontend/views/iot/alert/api/               告警配置、记录、推送人、场景规则接口
+frontend/views/iot/alert/alarm/            实时通道（socket 纯函数 + composable + 宿主挂载点）
+frontend/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表单/接收方式子组件）
 ```
 
 - `api/*.ts` 按后端资源拆一份：`alert-config.ts`（`AlertConfigApi`）、`alert-record.ts`
@@ -40,7 +40,7 @@ src/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表�
 
 ## 边界与门禁
 
-- 对外只认 `src/views/iot/alert/public.ts`：目前导出
+- 对外只认 `frontend/views/iot/alert/public.ts`：目前导出
   `AlarmNotificationHost`（宿主 `Layout` 挂一次，无可见 DOM）与 `useAlarmSocket`。
   **没挂就没有实时通知**（也不会报错）：三个页面照常工作，只是不弹提醒。
   `AlarmNotificationHost` 自己读 `appConfig.apiBase`，包内不读路由、不判断展示态。
@@ -49,7 +49,7 @@ src/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表�
   （第 1/2 条包清单契约、第 3 条依赖声明、第 4 条平行目录、第 5 条跨切片直连、第 6 条悬空引用，
   非 0 即断构建）。旧文档里的 `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，
   不要再照着那条命令找脚本。
-- 宿主侧别名 `@iot-alert` 指向本包 `src`（`ui/vite.config.ts` 与 `ui/tsconfig.json`），
+- 宿主侧别名 `@iot-alert` 指向本包 `frontend`（`ui/vite.config.ts` 与 `ui/tsconfig.json`），
   必须排在 `@iot` 之前：字符串前缀相同时短的那条会把 `@iot-alert/...` 吃掉。
 - 包清单只声明 `peerDependencies`（`vue`、`element-plus`、`@zjarlin/system-api`、`@zjarlin/ui-kit`），
   不自带 `node_modules`；宿主没装的依赖在包内也用不了。
@@ -76,7 +76,7 @@ src/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表�
 
 ```bash
 # 纯函数单测（9 个用例：地址拼接、订阅帧、帧解析、级别文案）
-cd studio/packages/biz/iot-alert && node --test src/views/iot/alert/alarm/alarmSocket.test.mjs
+cd studio/packages/biz/iot-alert && node --test frontend/views/iot/alert/alarm/alarmSocket.test.mjs
 
 # 类型（宿主侧，含页面包）
 cd ui && npm run typecheck

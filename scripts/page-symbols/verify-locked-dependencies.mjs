@@ -47,7 +47,7 @@ function fixtureSource(module, file = 'studio/packages/a/Input.vue') {
 
 test('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
   const resolver = createLockedDependencyResolver(root, { yaml, semver })
-  const locked = resolver('qs', source('studio/packages/common/ui-kit/src/http/service.ts', 'qs'))
+  const locked = resolver('qs', source('studio/packages/common/ui-kit/frontend/http/service.ts', 'qs'))
   assert.equal(locked.version, '6.17.1')
   assert.deepEqual(locked.proofs.map((proof) => proof.importer), ['packages/common/ui-kit'])
   assert.equal(new Set(locked.proofs.map((proof) => proof.declared)).size, 1)
@@ -56,7 +56,7 @@ test('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
 
 test('cropperjs 继续按锁定版本解析', () => {
   const resolver = createLockedDependencyResolver(root, { yaml, semver })
-  const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/src/components/Cropper/src/CropperAvatar.vue', 'cropperjs'))
+  const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/frontend/components/Cropper/src/CropperAvatar.vue', 'cropperjs'))
   assert.equal(locked.version, '1.7.0')
   assert.equal(locked.proofs[0].declared, '^1.6.1')
 })
@@ -66,7 +66,7 @@ test('未声明、虚拟模块和 type-only 导入不会被误当成 npm 依赖'
   assert.equal(resolver('virtual:page-catalog', fixtureSource('virtual:page-catalog')), null)
   assert.equal(resolver('@missing/undeclared', fixtureSource('@missing/undeclared')), null)
   assert.equal(resolver('@zjarlin/config-center', fixtureSource('@zjarlin/config-center')), null)
-  assert.equal(resolver('example', source('studio/packages/common/ui-kit/src/http/service.ts', 'example', true)), null)
+  assert.equal(resolver('example', source('studio/packages/common/ui-kit/frontend/http/service.ts', 'example', true)), null)
 })
 
 test('锁定记录缺 integrity 或版本不满足声明时拒绝', () => {

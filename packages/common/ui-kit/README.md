@@ -30,7 +30,7 @@
 | `IconSelect` | `@ui-kit/components/IconSelect` | 图标选择器 |
 | `ImageViewer` | `@ui-kit/components/ImageViewer` | `createImageViewer` |
 | `Map` | `@ui-kit/components/Map/index.vue` | 高德选点 |
-| `NavigationMenu` | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索，见[使用说明](src/components/NavigationMenu/README.md) |
+| `NavigationMenu` | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索，见[使用说明](frontend/components/NavigationMenu/README.md) |
 | `Pagination` | `@ui-kit/components/Pagination` | 分页 |
 | `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
 | `TreeCascader` | `@ui-kit/components/TreeCascader` | 树形下拉（级联）：点名字＝选中该级、点箭头＝展开，选完回显路径面包屑 |
@@ -56,8 +56,8 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 ## 宿主端口
 
 包内代码**不 import 宿主模块**（没有 `@/config`、`@/store`、`@/utils/*`、`@/hooks/*`）。
-需要应用能力时读 `@ui-kit/host` 的端口，由宿主在创建应用前注入一次（宿主侧实现见
-`ui/src/compat/host.ts`，模板同名文件）：
+需要应用能力时读 `@ui-kit/host` 的端口，由宿主在创建应用前注入一次（实现就在本目录
+`frontend/compat/host.ts`，宿主 `ui/src/main.ts` 调 `installHostPorts()` 注入）：
 
 | 注入函数 | 提供的能力 |
 |---|---|
@@ -113,8 +113,7 @@ app.provide(UPLOAD_FILE_API, FileApi)
 | `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
 | `utils/blob` | `dataURLtoBlob` |
 
-`utils/logoFile` 是应用壳 `ui/src/features/settings` 与脚手架生成的宿主 `admin-shell` 共用的唯一实现，
-两边都只保留选择界面（`LogoPicker.vue`），不再各存一份规则代码。
+`utils/logoFile` 是全仓唯一实现，`frontend/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
 
 ## 权限门：`<Auth>` 与 `usePermission()`
 

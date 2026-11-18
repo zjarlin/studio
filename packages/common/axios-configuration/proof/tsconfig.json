@@ -19,5 +19,5 @@
       "element-plus/*": ["node_modules/element-plus/*"]
     }
   },
-  "include": ["main.ts", "env.d.ts", "../src/**/*.ts", "../src/**/*.vue"]
+  "include": ["main.ts", "env.d.ts", "../frontend/**/*.ts", "../frontend/**/*.vue"]
 }

@@ -30,11 +30,11 @@
 ## 页面
 
 一个切片、一个页面，带 `v-meta`（后端菜单 `component` 装载），
-`pages.ts` 用 `import.meta.glob('./src/views/**/*.{vue,tsx}')` 收集，宿主不写第二份路由表：
+`pages.ts` 用 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')` 收集，宿主不写第二份路由表：
 
 | 页面 | 组件路径（相对包根） | 路径 | 路由记录名（`defineOptions({ name })`） |
 | --- | --- | --- | --- |
-| 产品与设备 | `src/views/iot/assets/index.vue` | `/iot/device`（包配置覆盖） | `IotAssets` |
+| 产品与设备 | `frontend/views/iot/assets/index.vue` | `/iot/device`（包配置覆盖） | `IotAssets` |
 
 - 唯一一条 `v-meta` 是 `parentName: '物联网'` + `name: '产品与设备'`，另外带一个
   `v-meta:id="'assets'"`。**这个 id 是历史固定值**：后端 `system_menu` 已存该行
@@ -43,7 +43,7 @@
   （`{"pages":{"iot/assets/index":{"path":"/iot/device"}}}`）。不是 `/iot/assets` 是既有约定，
   改路径等于改所有收藏与外部链接。目录 URL 由宿主 `ui/pages.config.json` 的
   `directories`（`物联网 → /iot`）钉住，机制见
-  `studio/packages/common/permission-meta/src/catalog/page-settings.ts`
+  `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`
   （优先级：`v-meta` 显式值 > 包配置 > 推导）。
 - 路由名来自同文件的 `defineOptions({ name: 'IotAssets' })`。`AssetsWorkspace.vue` 里也写了
   同名 `defineOptions`，那是内部编排容器，不产生第二条路由记录。
@@ -57,7 +57,7 @@
 pages.ts                              页面入口（glob 收集，见上）
 pages.config.json                     页面覆盖：iot/assets/index → /iot/device
 preview.config.ts / preview-wrapper.vue / scripts/link-host-modules.mjs   单组件预览（见后文）
-src/views/iot/assets/                 产品与设备切片
+frontend/views/iot/assets/                 产品与设备切片
   index.vue                           页面锚点（v-meta：物联网 / 产品与设备 + id 'assets'）
   AssetsWorkspace.vue                 左产品树 + 右设备列表的编排容器（分类抽屉、组件库入口、详情弹窗）
   public.ts                           SPI：IotAssets / CategoryManager / ProductDetail / DeviceDetail + 四个 Api
@@ -70,7 +70,7 @@ src/views/iot/assets/                 产品与设备切片
   README.md                           切片实现说明
 ```
 
-- `src/views/` 下只有一个切片目录 `iot/assets/`，公开入口只有 `assets/public.ts`。
+- `frontend/views/` 下只有一个切片目录 `iot/assets/`，公开入口只有 `assets/public.ts`。
 - `public.ts` 的导出面是四个组件 + 四个接口命名空间：
   `IotAssets`、`CategoryManager`、`ProductDetail`、`DeviceDetail`、
   `ProductApi`、`ProductCategoryApi`、`DeviceApi`、`DeviceCategoryApi`。
@@ -95,7 +95,7 @@ src/views/iot/assets/                 产品与设备切片
   详情页签不会注册（别名指向 studio 源码，构建期不会报错，只会在运行期显示「未注册详情面板」—— 静默失败）。
 - 依赖只声明 `peerDependencies`（`vue ^3.5`、`element-plus ^2.9`、`@zjarlin/iot-assembly-ui`、
   `@zjarlin/ui-kit`），不自带 `node_modules`。AG Grid 之类只被装配切片用，不在本包清单里。
-- 宿主别名 `@iot` 指向本包 `src`（`ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`
+- 宿主别名 `@iot` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`
   三份都写了）。同前缀的 `@iot-alert` / `@iot-rule` / `@iot-assembly` / `@iot-overview` /
   `@iot-driver` / `@iot-workorder` 必须全部排在 `@iot` 之前：字符串前缀相同时短的那条会把
   `@iot-assembly/...` 吃成 `@iot` 下的子路径。
@@ -158,7 +158,7 @@ src/views/iot/assets/                 产品与设备切片
 ## 分类筛选约定
 
 - 产品分类与设备分类是同一个控件：`@ui-kit/components/TreeCascader`
-  （`studio/packages/common/ui-kit/src/components/TreeCascader`），两栏只换数据源与筛选归属，
+  （`studio/packages/common/ui-kit/frontend/components/TreeCascader`），两栏只换数据源与筛选归属，
   不得各写一份级联器；组态筛选栏图元 `page-filter-bar` 用的是同一个控件。
 - 分类是树，必须用级联选择器逐级展开，不用「缩进标签」的普通下拉：后者分不清「远程IO / DI」和「DI」。
 - 选中后回显完整路径（`showAllLevels` + `/` 分隔的面包屑），筛选条件与回显是同一条路径。

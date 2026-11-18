@@ -1,4 +1,4 @@
-import type { LoginConfiguration } from '../../config-center/src/login.mjs'
+import type { LoginConfiguration } from '../../config-center/frontend/login.mjs'
 
 export class LoginExportError extends Error {
   readonly field: 'backgroundImage' | 'heroImage'

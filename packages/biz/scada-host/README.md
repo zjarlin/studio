@@ -12,24 +12,24 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/api/http.ts` | **唯一注入点**：`configureCanvasModule({ request, identity, identityRevision, apiBase })`、`canvasRequest()`、`canvasApiBase()` |
-| `src/api/scadaApi.ts` | 租户资产端点：`/iot/scada-asset/{resource,delete-resource,restore-resource,archived,changes,symbols,...}` |
-| `src/host/identity.ts` | 登录身份（租户/用户/令牌）与登录版本号 `canvasIdentityRevision()`，宿主切换租户后重建会话 |
-| `src/host/request.ts` | 包内统一的 `import request from '@scada-host/host/request.ts'` 门面，转给注入的客户端 |
-| `src/host/i18n.ts` | `useI18n()`：所有文案走宿主的 vue-i18n 全局实例，包内不自带第二套 locale |
-| `src/host/source-route.ts` | 源码定位（元素拾取/资产定位）的宿主路由快照与安装器 |
-| `src/workspace/view-store.ts` | 画面存储协议：`CanvasViewStore`、`ScadaView`、`ScadaProjectState` 等类型 + 注入/读取 |
-| `src/workspace/desktop.ts` | 桌面/资产网关会话：`scadaClient`、`desktopState`、身份版本变化时重建 |
-| `src/workspace/asset-client.ts` | `createAssetViewStore()`：把资产接口包成画布要的存储，浏览器宿主用 |
-| `src/workspace/capabilities.ts` | `CanvasWorkspaceCapabilities` + `configureCanvasWorkspace()`：哪些工具/工程包/回收站/图元库真的可用 |
-| `src/workspace/contracts.ts` | 工作台 URL 与能力共用类型（`WorkspaceTool`、`WorkshopTab`、`EditorMode`） |
-| `src/workspace/form-submit.ts` | 表单图元提交：`formSubmitPayload()` 组载荷、`dispatchFormSubmit()` 交给宿主 |
-| `src/workspace/scada-asset-cache.ts` | 资产缓存与 `loadScadaAssets()`（并发去重、强制刷新） |
-| `src/workspace/screen-content.mjs` | 画面内容字节上限与内容规范化（纯函数，有测试） |
-| `src/published-pages/api.ts` | 发布页 API：`readPage` / `pageHistory` / `resolvePage` / `publishPage` / `rollbackPage` |
-| `src/project-assets/api-polling.ts` | 接口资产取数与动作：轮询、超时、`/iot/scada-asset/apis/{code}`、`actions` |
-| `src/project-assets/api-logic.ts` | 接口调用逻辑的编译与执行包装（与 `online-openapi` 同规则） |
-| `src/i18n/messages.ts` | 全模块共用的中文词条包，宿主 `main.ts` 合并进自己的 messages |
+| `frontend/api/http.ts` | **唯一注入点**：`configureCanvasModule({ request, identity, identityRevision, apiBase })`、`canvasRequest()`、`canvasApiBase()` |
+| `frontend/api/scadaApi.ts` | 租户资产端点：`/iot/scada-asset/{resource,delete-resource,restore-resource,archived,changes,symbols,...}` |
+| `frontend/host/identity.ts` | 登录身份（租户/用户/令牌）与登录版本号 `canvasIdentityRevision()`，宿主切换租户后重建会话 |
+| `frontend/host/request.ts` | 包内统一的 `import request from '@scada-host/host/request.ts'` 门面，转给注入的客户端 |
+| `frontend/host/i18n.ts` | `useI18n()`：所有文案走宿主的 vue-i18n 全局实例，包内不自带第二套 locale |
+| `frontend/host/source-route.ts` | 源码定位（元素拾取/资产定位）的宿主路由快照与安装器 |
+| `frontend/workspace/view-store.ts` | 画面存储协议：`CanvasViewStore`、`ScadaView`、`ScadaProjectState` 等类型 + 注入/读取 |
+| `frontend/workspace/desktop.ts` | 桌面/资产网关会话：`scadaClient`、`desktopState`、身份版本变化时重建 |
+| `frontend/workspace/asset-client.ts` | `createAssetViewStore()`：把资产接口包成画布要的存储，浏览器宿主用 |
+| `frontend/workspace/capabilities.ts` | `CanvasWorkspaceCapabilities` + `configureCanvasWorkspace()`：哪些工具/工程包/回收站/图元库真的可用 |
+| `frontend/workspace/contracts.ts` | 工作台 URL 与能力共用类型（`WorkspaceTool`、`WorkshopTab`、`EditorMode`） |
+| `frontend/workspace/form-submit.ts` | 表单图元提交：`formSubmitPayload()` 组载荷、`dispatchFormSubmit()` 交给宿主 |
+| `frontend/workspace/scada-asset-cache.ts` | 资产缓存与 `loadScadaAssets()`（并发去重、强制刷新） |
+| `frontend/workspace/screen-content.mjs` | 画面内容字节上限与内容规范化（纯函数，有测试） |
+| `frontend/published-pages/api.ts` | 发布页 API：`readPage` / `pageHistory` / `resolvePage` / `publishPage` / `rollbackPage` |
+| `frontend/project-assets/api-polling.ts` | 接口资产取数与动作：轮询、超时、`/iot/scada-asset/apis/{code}`、`actions` |
+| `frontend/project-assets/api-logic.ts` | 接口调用逻辑的编译与执行包装（与 `online-openapi` 同规则） |
+| `frontend/i18n/messages.ts` | 全模块共用的中文词条包，宿主 `main.ts` 合并进自己的 messages |
 
 ## 依赖
 
@@ -57,9 +57,9 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 
 | 前端文件 | 接口 |
 | --- | --- |
-| `src/api/scadaApi.ts` | `/iot/scada-asset/{resource,delete-resource,restore-resource,archived,changes,changes/{id}}`、`/iot/scada-asset/symbols{,/delete,/restore,/archived,/changes}` |
-| `src/published-pages/api.ts` | `/iot/scada-asset/pages/{code}`、`.../{code}/history`、`.../resolve`、`...`（POST 发布）、`.../{code}/rollback` |
-| `src/project-assets/api-polling.ts` | `/iot/scada-asset/apis/{code}`、`/iot/scada-asset/actions`（`HTTP_REQUEST`） |
+| `frontend/api/scadaApi.ts` | `/iot/scada-asset/{resource,delete-resource,restore-resource,archived,changes,changes/{id}}`、`/iot/scada-asset/symbols{,/delete,/restore,/archived,/changes}` |
+| `frontend/published-pages/api.ts` | `/iot/scada-asset/pages/{code}`、`.../{code}/history`、`.../resolve`、`...`（POST 发布）、`.../{code}/rollback` |
+| `frontend/project-assets/api-polling.ts` | `/iot/scada-asset/apis/{code}`、`/iot/scada-asset/actions`（`HTTP_REQUEST`） |
 
 管理端 `apiBase` 之后拼接；默认 `/admin-api`，由宿主传入。
 
@@ -68,10 +68,10 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 ```bash
 # 纯函数测试，本机可跑
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-host/src/workspace/screen-content.test.mjs
+node --test studio/packages/biz/scada-host/frontend/workspace/screen-content.test.mjs
 
 # 需要 vue-router 的用例只能在 182 上跑（本机 studio 依赖未安装）
-# studio/packages/biz/scada-host/src/host/source-route.test.mjs
+# studio/packages/biz/scada-host/frontend/host/source-route.test.mjs
 ```
 
 本机最近一次实测：`screen-content.test.mjs` = `# tests 12 / pass 12 / fail 0`；

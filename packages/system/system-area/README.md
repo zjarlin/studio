@@ -6,8 +6,8 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| 地区管理（列表页） | [src/views/system/area/index.vue](src/views/system/area/index.vue) | `system/area/index` |
-| 地区/IP 查询（表单弹窗） | [src/views/system/area/AreaForm.vue](src/views/system/area/AreaForm.vue) | 无（由列表页引用） |
+| 地区管理（列表页） | [frontend/views/system/area/index.vue](frontend/views/system/area/index.vue) | `system/area/index` |
+| 地区/IP 查询（表单弹窗） | [frontend/views/system/area/AreaForm.vue](frontend/views/system/area/AreaForm.vue) | 无（由列表页引用） |
 
 - 列表页只写 `v-meta="{ parentName: '系统管理', name: '地区管理' }"`：路由记录名 `SystemArea` 由同文件
   `defineOptions({ name })` 推导，路径按文件位置推导（`system/area/index.vue` → `/system/area`），
@@ -21,7 +21,7 @@
 [pages.ts](pages.ts) 只有一行：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
 `peerDependencies` 只声明 `vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`，

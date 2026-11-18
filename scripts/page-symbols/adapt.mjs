@@ -20,7 +20,7 @@ const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const dom = require('@vue/compiler-dom')
 const lockedDependency = createLockedDependencyResolver(root, { yaml: require('js-yaml'), semver: require('semver') })
-const { demotePermissionDirectives } = await import(pathToFileURL(path.join(root, 'studio/packages/common/permission-meta/src/directive.ts')))
+const { demotePermissionDirectives } = await import(pathToFileURL(path.join(root, 'studio/packages/common/permission-meta/frontend/directive.ts')))
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8')
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex')
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
@@ -62,7 +62,7 @@ const relativeImport = (file, target) => {
   const relative = path.posix.relative(path.posix.dirname(file), adaptedResourcePath(target))
   return relative.startsWith('.') ? relative : `./${relative}`
 }
-const autoImports = new Map([...read('studio/packages/common/ui-kit/src/types/auto-imports.d.ts').matchAll(/const\s+(\w+):\s*\(typeof import\('([^']+)'\)\)\['([^']+)'\]/g)].map((match) => [match[1], { module: match[2], name: match[3] }]))
+const autoImports = new Map([...read('studio/packages/common/ui-kit/frontend/types/auto-imports.d.ts').matchAll(/const\s+(\w+):\s*\(typeof import\('([^']+)'\)\)\['([^']+)'\]/g)].map((match) => [match[1], { module: match[2], name: match[3] }]))
 // 原页面可能直接调用 ElMessageBox 等服务；按已安装包的真实公开导出补接线，不猜全局函数名。
 const elementExports = ts.createSourceFile('element-plus.mjs', read('ui/node_modules/element-plus/es/index.mjs'), ts.ScriptTarget.Latest, true)
 for (const declaration of elementExports.statements.filter(ts.isExportDeclaration)) {
@@ -71,7 +71,7 @@ for (const declaration of elementExports.statements.filter(ts.isExportDeclaratio
     if (/^El[A-Z]/.test(entry.name.text)) { autoImports.set(entry.name.text, { module: 'element-plus', name: entry.name.text }) }
   }
 }
-const compat = ts.createSourceFile('compat.ts', read('studio/packages/common/ui-kit/src/compat/index.ts'), ts.ScriptTarget.Latest, true)
+const compat = ts.createSourceFile('compat.ts', read('studio/packages/common/ui-kit/frontend/compat/index.ts'), ts.ScriptTarget.Latest, true)
 const globals = new Map()
 for (const statement of compat.statements.filter(ts.isImportDeclaration)) {
   const clause = statement.importClause
@@ -81,7 +81,7 @@ for (const statement of compat.statements.filter(ts.isImportDeclaration)) {
   }
 }
 const publicComponents = new Map()
-const componentRoot = 'studio/packages/common/ui-kit/src/components'
+const componentRoot = 'studio/packages/common/ui-kit/frontend/components'
 for (const directory of fs.readdirSync(path.join(root, componentRoot)).sort()) {
   const index = `${componentRoot}/${directory}/index.ts`
   if (!fs.existsSync(path.join(root, index))) { continue }
@@ -159,7 +159,7 @@ function transform(file) {
       result.changes.push({ kind: 'static-readonly-page-catalog', scope: 'empty-snapshot' })
     }
     const importNodes = ast.statements.filter(ts.isImportDeclaration).filter((node) => !virtualImports.imports.includes(node))
-    if (file === 'studio/packages/common/ui-kit/src/utils/download.ts') {
+    if (file === 'studio/packages/common/ui-kit/frontend/utils/download.ts') {
       const declaration = ast.statements.filter(ts.isVariableStatement).flatMap((statement) => [...statement.declarationList.declarations]).find((item) => ts.isIdentifier(item.name) && item.name.text === 'download0')
       if (!declaration?.initializer || !ts.isArrowFunction(declaration.initializer) || !ts.isBlock(declaration.initializer.body)) { throw new Error('原下载保存函数结构已变化，需要重新审阅适配') }
       const body = declaration.initializer.body
@@ -221,7 +221,7 @@ function transform(file) {
         pending.push({ start: block.offset + node.getStart(ast), end: block.offset + node.end, text: replacement })
       } else {
         const target = resolve(specifier, file)
-        if (target === 'studio/packages/common/ui-kit/src/utils/download.ts' && clause?.name) {
+        if (target === 'studio/packages/common/ui-kit/frontend/utils/download.ts' && clause?.name) {
           const local = clause.name.text
           const visitDownload = (item) => {
             if (ts.isPropertyAccessExpression(item) && item.expression.getText(ast) === local && ['image', 'base64ToFile'].includes(item.name.text)) { result.blockers.push(`generated-file-transport-required:${item.name.text}`) }
@@ -285,7 +285,7 @@ function transform(file) {
           pending.push({ start: template.loc.start.offset + rule.loc.start.offset, end: template.loc.start.offset + rule.loc.end.offset, text: '' })
         }
       }
-      result.changes.push({ kind: 'permission-directive', implementation: 'studio/packages/common/permission-meta/src/directive.ts', nodes: permissions.size })
+      result.changes.push({ kind: 'permission-directive', implementation: 'studio/packages/common/permission-meta/frontend/directive.ts', nodes: permissions.size })
     }
     const components = new Set()
     let loading = false
@@ -354,7 +354,7 @@ function transform(file) {
   const blockedAuthImport = privateContextImportBlocked(result.imports)
   if (result.privateContextAccesses.length || blockedAuthImport) { result.blockers.push('host-private-context-required') }
   // 已映射请求会移除门面导入；仍依赖门面说明下载、上传或其他传输语义尚未接通。
-  if (result.imports.some((item) => !item.typeOnly && item.target === 'studio/packages/common/ui-kit/src/http/index.ts')) {
+  if (result.imports.some((item) => !item.typeOnly && item.target === 'studio/packages/common/ui-kit/frontend/http/index.ts')) {
     result.blockers.push('host-http-provider-required')
   }
   for (const dependency of result.imports) {

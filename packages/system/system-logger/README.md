@@ -9,10 +9,10 @@
 
 | 页面 | 列表组件 | 详情组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
-| API 访问日志 | [apiAccessLog/index.vue](src/views/infra/apiAccessLog/index.vue) | [ApiAccessLogDetail.vue](src/views/infra/apiAccessLog/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
-| API 错误日志 | [apiErrorLog/index.vue](src/views/infra/apiErrorLog/index.vue) | [ApiErrorLogDetail.vue](src/views/infra/apiErrorLog/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |
-| 登录日志 | [loginlog/index.vue](src/views/system/loginlog/index.vue) | [LoginLogDetail.vue](src/views/system/loginlog/LoginLogDetail.vue) | `/system/loginlog` | `SystemLoginLog` |
-| 操作日志 | [operatelog/index.vue](src/views/system/operatelog/index.vue) | [OperateLogDetail.vue](src/views/system/operatelog/OperateLogDetail.vue) | `/system/operatelog` | `SystemOperateLog` |
+| API 访问日志 | [apiAccessLog/index.vue](frontend/views/infra/apiAccessLog/index.vue) | [ApiAccessLogDetail.vue](frontend/views/infra/apiAccessLog/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
+| API 错误日志 | [apiErrorLog/index.vue](frontend/views/infra/apiErrorLog/index.vue) | [ApiErrorLogDetail.vue](frontend/views/infra/apiErrorLog/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |
+| 登录日志 | [loginlog/index.vue](frontend/views/system/loginlog/index.vue) | [LoginLogDetail.vue](frontend/views/system/loginlog/LoginLogDetail.vue) | `/system/loginlog` | `SystemLoginLog` |
+| 操作日志 | [operatelog/index.vue](frontend/views/system/operatelog/index.vue) | [OperateLogDetail.vue](frontend/views/system/operatelog/OperateLogDetail.vue) | `/system/operatelog` | `SystemOperateLog` |
 
 - 四个页面都只写 `v-meta="{ parentName: '系统管理', name: '登录日志' }"`（`infra/*` 的 parentName 为「基础设施」）：
   目录 URL 取宿主 `ui/pages.config.json` 的 `directories`（`基础设施 → /infra`、`系统管理 → /system`），
@@ -50,12 +50,12 @@ REST 客户端不在这里实现，统一 `import * as XxxApi from '@zjarlin/sys
 [pages.ts](pages.ts) 只有一行：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
 `peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
 （见 [package.json](package.json)）。宿主 `ui/package.json` 以 `file:../studio/packages/system/system-logger` 安装本包。
-本包不自己存路由、不发原始 HTTP，也没有 `src/api` 转发层。
+本包不自己存路由、不发原始 HTTP，也没有 `frontend/api` 转发层。
 
 ## 验证
 

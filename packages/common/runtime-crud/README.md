@@ -8,11 +8,11 @@
 
 | 入口 | 内容 |
 | --- | --- |
-| `@zjarlin/runtime-crud-ui` | `src/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
-| `./pages` | `pages.ts`：`import.meta.glob('./src/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。当前只有 `src/views/data/index.vue`（资源选择页，路径 `/infra/data`，组件名 `RuntimeData`）。 |
+| `@zjarlin/runtime-crud-ui` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
+| `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。当前只有 `frontend/views/data/index.vue`（资源选择页，路径 `/infra/data`，组件名 `RuntimeData`）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
-| `src/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`createController(request, state, messages)`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
-| `src/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`）。 |
+| `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`createController(request, state, messages)`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
+| `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`）。 |
 
 ## 安装
 
@@ -30,8 +30,8 @@ installRuntimeCrud(app)
 `app.use(Avue, { axios: client })`，样式来自 `@smallwei/avue/dist/index.css`。
 
 宿主接入点：`ui/src/main.ts` 调 `installRuntimeCrud(app)`，`ui/vite.config.ts` 把
-`@zjarlin/runtime-crud-ui` alias 到本包 `src/`，`pages.ts` 由 page-catalog 插件收集成路由。
-组态侧另有 `studio/packages/biz/scada-runtime/src/project-assets/ResourceBindingEditor.vue` 复用同一批
+`@zjarlin/runtime-crud-ui` alias 到本包 `frontend/`，`pages.ts` 由 page-catalog 插件收集成路由。
+组态侧另有 `studio/packages/biz/scada-runtime/frontend/project-assets/ResourceBindingEditor.vue` 复用同一批
 `/runtime-crud/*` 接口做数据绑定选源。
 
 ## 元数据与接口契约
@@ -60,7 +60,7 @@ installRuntimeCrud(app)
 ## 验证
 
 ```bash
-node --test studio/packages/common/runtime-crud/src/controller.test.mjs   # 仓库根执行，6 条
+node --test studio/packages/common/runtime-crud/frontend/controller.test.mjs   # 仓库根执行，6 条
 cd ui && npm run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
@@ -69,7 +69,7 @@ cd ui && npm run test:runtime-crud:browser                               # Playw
 
 ## 多文件源码图元的固定接口适配
 
-`src/source-assets.mjs` 提供 `RUNTIME_CRUD_SOURCE_APIS` 和 `createRuntimeCrudSourceRequest(invokeApi)`。
+`frontend/source-assets.mjs` 提供 `RUNTIME_CRUD_SOURCE_APIS` 和 `createRuntimeCrudSourceRequest(invokeApi)`。
 五个资产标识固定为 `runtime_crud_metadata/page/create/update/delete`，对应上表五个资源操作；
 URL 模板使用 `/runtime-crud/{{resource}}/<action>`，由宿主再次编码单一路径参数。请求适配器只识别
 原控制器生成的编码路径、正确方法、`params/data/mode/signal`，不接收任意 URL、认证配置或第二套客户端。
@@ -106,11 +106,12 @@ iframe显示宽度与clientWidth不同，夹具将内部DOM坐标按iframe外框
 本机取回证据`/tmp/runtime-crud-evidence/`；原182产物在独立目录的`ui/artifacts/runtime-crud-symbol/`。
 SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资源；部署实际业务时必须配置
 `config.componentProps.resource`，不能把该测试输入当成真实业务资源。该切片覆盖原组件来源
-`source-98381098b48e67dc8a14`，不凭独立示例code额外计算原页面数量。
+`source-77a0bc20dd1b74e84080`（2026-11-18 源码目录由 `frontend/` 迁到 `frontend/` 后按新路径重算；旧值
+`source-98381098b48e67dc8a14` 对应迁移前路径，已不在当前产物中），不凭独立示例code额外计算原页面数量。
 
 ```sh
 # 182隔离仓库根执行
-node --test studio/packages/common/runtime-crud/src/source-assets.test.mjs studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/npm.test.mjs
+node --test studio/packages/common/runtime-crud/frontend/source-assets.test.mjs studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/npm.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/runtime-crud-symbol/tsconfig.json
 node scripts/runtime-crud-symbol/prepare.mjs

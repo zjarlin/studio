@@ -4,7 +4,7 @@
 
 六种能力：颜色、动画、背景、边框、阴影、透明度。能力以 `capabilities.mjs` 的字段装饰器组合，经现有绘图命令更新 `decoration` / `animations`，支持撤销重做、复制及图纸序列化。增删只影响自身配置，不修改图元定义。动画映射已有绑定数据到旋转/缩放/位移；不是自动循环时间线。颜色覆盖调色板强调色或基本形状填充，不自动改变图片、固定色或任意 Vue 组件。
 
-实现说明：[graphics/README.md](../../../packages/biz/scada-editor/src/graphics/README.md)。规格：[form.feature](./form.feature)。
+实现说明：[graphics/README.md](../../../packages/biz/scada-editor/frontend/graphics/README.md)。规格：[form.feature](./form.feature)。
 
 ## 验收证据
 
@@ -18,8 +18,8 @@
 复现（构建机，消费宿主 `ui/`）：
 
 ```sh
-node --test ../studio/packages/biz/scada-kernel/src/graphics/{capabilities,decoration,motion,state-swatches}.test.mjs \
-           ../studio/packages/biz/scada-widgets/src/graphics/symbol-components.test.mjs
+node --test ../studio/packages/biz/scada-kernel/frontend/graphics/{capabilities,decoration,motion,state-swatches}.test.mjs \
+           ../studio/packages/biz/scada-widgets/frontend/graphics/symbol-components.test.mjs
 CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run verify:composable-properties
 ```
 

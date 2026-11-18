@@ -13,29 +13,29 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、模板、HTML、图表、组件、源码包五个页签 + Monaco、草稿模型、Vue 预编译 |
-| `src/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
-| `src/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
-| `src/graphics/symbol-editor/svg-symbol-model.mjs` | 把 SVG 文本规范成图元 `parts`（路径、取色 token、viewBox 换算） |
-| `src/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与白名单清洗入口（实现与 JVM 共用 `canvas-kernel/template`） |
-| `src/graphics/symbol-editor/symbol-template-model.mjs` | 模板图元的源码/参数模型与表达式变量抽取 |
-| `src/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel JSX），产物交给隔离 iframe 执行 |
-| `src/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
-| `src/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
-| `src/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
-| `src/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回 |
-| `src/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元） |
-| `src/graphics/symbol-source-package/` | 源码包编译：`index.mjs` 入口、`compiler.mjs`、`compact.mjs`、`limits.mjs`、npm 依赖解析与完整性校验、props 契约、组件运行时 |
-| `src/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
-| `src/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
-| `src/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、HTML 图元的无脚本沙箱舞台 |
-| `src/views/scada/symbols/index.vue` | 「共享图库」页面（唯一页面） |
+| `frontend/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、模板、HTML、图表、组件、源码包五个页签 + Monaco、草稿模型、Vue 预编译 |
+| `frontend/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
+| `frontend/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
+| `frontend/graphics/symbol-editor/svg-symbol-model.mjs` | 把 SVG 文本规范成图元 `parts`（路径、取色 token、viewBox 换算） |
+| `frontend/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与白名单清洗入口（实现与 JVM 共用 `canvas-kernel/template`） |
+| `frontend/graphics/symbol-editor/symbol-template-model.mjs` | 模板图元的源码/参数模型与表达式变量抽取 |
+| `frontend/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel JSX），产物交给隔离 iframe 执行 |
+| `frontend/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
+| `frontend/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
+| `frontend/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
+| `frontend/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回 |
+| `frontend/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元） |
+| `frontend/graphics/symbol-source-package/` | 源码包编译：`index.mjs` 入口、`compiler.mjs`、`compact.mjs`、`limits.mjs`、npm 依赖解析与完整性校验、props 契约、组件运行时 |
+| `frontend/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
+| `frontend/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
+| `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、HTML 图元的无脚本沙箱舞台 |
+| `frontend/views/scada/symbols/index.vue` | 「共享图库」页面（唯一页面） |
 
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` |
 | --- | --- | --- |
-| 共享图库 | `src/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
+| 共享图库 | `frontend/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
 
 页面锚点只有 `parentName` + `name` 两个字段：目录 URL 归宿主 `ui/pages.config.json` 的
 `directories`（`组态 → /scada`），页面自身的 `path` / `hidden` / `permission` / `keepAlive`
@@ -76,8 +76,8 @@
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 纯模型用例，本机可跑
-node --test studio/packages/biz/scada-symbols/src/graphics/symbol-editor/editor-wrap.test.mjs \
-           studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-draft.test.mjs
+node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/editor-wrap.test.mjs \
+           studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/symbol-draft.test.mjs
 ```
 
 本机最近一次实测：两个文件合计 `# tests 6 / pass 6 / fail 0`。

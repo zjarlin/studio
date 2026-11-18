@@ -1,7 +1,7 @@
 import { appConfig } from '@ui-kit/host/config'
 import { checkRole } from './permission'
 import { getSessionState } from './auth'
-import type { DevToolsEditorLink } from '@studio/common/devtools/src/runtime'
+import type { DevToolsEditorLink } from '@studio/common/devtools/frontend/runtime'
 
 interface DevToolsConfiguration {
   enabled?: boolean

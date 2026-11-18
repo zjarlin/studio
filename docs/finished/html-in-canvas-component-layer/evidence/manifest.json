@@ -8,9 +8,9 @@
   "typecheck": "passed",
   "sourcePathsRelativeTo": "consumer repository root",
   "sha256": {
-    "studio/packages/common/canvas-kernel/src/core/ComponentLayer.vue": "227a019fb1e3833fadfcc4a106645abd86bb17f0cada475fb518d3c65faf02d0",
-    "studio/packages/common/canvas-kernel/src/core/drawable-dom.ts": "e317c09f8c98cd8e85bddd72cd0b0d0bb9e0abd2dc3279aef03fbc1f4fb42936",
-    "studio/packages/common/canvas-kernel/src/core/useDrawableCanvas.ts": "684a47abf374417bc00e87f29940149b6734d7aa4a1e01b9420303376e6b6262",
+    "studio/packages/common/canvas-kernel/frontend/core/ComponentLayer.vue": "227a019fb1e3833fadfcc4a106645abd86bb17f0cada475fb518d3c65faf02d0",
+    "studio/packages/common/canvas-kernel/frontend/core/drawable-dom.ts": "e317c09f8c98cd8e85bddd72cd0b0d0bb9e0abd2dc3279aef03fbc1f4fb42936",
+    "studio/packages/common/canvas-kernel/frontend/core/useDrawableCanvas.ts": "684a47abf374417bc00e87f29940149b6734d7aa4a1e01b9420303376e6b6262",
     "ui/scripts/verify-html-in-canvas.mjs": "13bb30fdf068fcc1c8358ae95e8b9502e62acf461f4b6449f544e998fe104379",
     "ui/tsconfig.html-in-canvas.json": "8fd40ccb7047941ec59662a8aa07bf55eec77ea30ef5442224772f5eaa36c540",
     "ui/scripts/html-in-canvas/Probe.vue": "b4ce5ffe940363368c6405b361497542896df1bf17f1114bcef5b0b5cde451a4",

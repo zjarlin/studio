@@ -12,7 +12,7 @@ DOM 元素对应哪段 JS**。要回答「这块 DOM 写在哪」，必须在元
 
 | 入口 | 职责 | 依赖 |
 | --- | --- | --- |
-| `@zjarlin/element-picker/vite` | 编译期把 `data-source-loc="src/x.vue:12:3"` 写进原生元素；把本地 `.vue` 清单注入 HTML | vite, vue/compiler-sfc（peer） |
+| `@zjarlin/element-picker/vite` | 编译期把 `data-source-loc="frontend/x.vue:12:3"` 写进原生元素；把本地 `.vue` 清单注入 HTML | vite, vue/compiler-sfc（peer） |
 | `@zjarlin/element-picker/location` | 纯函数：解析位置、找最近的带标记祖先、从 Vue 实例读组件链 | 无 |
 | `@zjarlin/element-picker/browser` | Shadow DOM 覆盖层：悬停高亮 + 点击出卡片（位置/组件链/复制/跳编辑器） | 无 |
 | `@zjarlin/element-picker/editor-bridge` | 把 dev 下官方 inspector 的「打开编辑器」改走浏览器侧深链 | 无 |
@@ -71,7 +71,7 @@ prepare 构建，所以产物必须在仓库里就有。
 | `pnpm build` | 重建 `dist/`（ESM + `.d.ts` + CJS + `dist/cjs/package.json`） |
 | `pnpm check:dist` | 在临时目录重建一次，与仓库 `dist/` **逐字节**比对；不一致就失败并提示提交 |
 
-- **改了 `src/` 就必须 `pnpm build` 并一并提交 `dist/`**，否则宿主构建拿到的是新旧混杂的产物。
+- **改了 `frontend/` 就必须 `pnpm build` 并一并提交 `dist/`**，否则宿主构建拿到的是新旧混杂的产物。
   `pnpm check:dist` 就是这条的机器判定，已接进 `studio` 的 `pnpm check`。
 - `dist/cjs/package.json`（`{"type":"commonjs"}`）不是手写的：`build.mjs` 产出它。缺了它
   **不会报错** —— Node 会把 `dist/cjs/*.js` 当 ESM 解析，`require()` 得到**空对象**，
@@ -97,7 +97,7 @@ markSourceElements({ root: repoRoot })
 sourceLocatorPlugin({ root: repoRoot, directories: ['ui/src', 'studio/packages'] })
 ```
 
-否则卡片给出的是 `src/xxx.vue` 这种相对于 `ui/` 的路径，跨包（`studio/packages/**`）时会指错。
+否则卡片给出的是 `frontend/xxx.vue` 这种相对于 `ui/` 的路径，跨包（`studio/packages/**`）时会指错。
 
 ```ts
 // 任意宿主代码（浏览器端）
@@ -116,7 +116,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 
 - `/vite`：`markSourceElements(options)`（交给 `@vitejs/plugin-vue` 的 `nodeTransforms`）、`sourceLocatorPlugin(options)`（Vite 插件，注入 `.vue` 清单）。
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
-宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
+宿主常常直接引用 `frontend/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
 - `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorProject`（记住上次用的工程路径）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
 - `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
@@ -164,7 +164,7 @@ installInspectorEditorBridge({
     { id: 'remote-macmini', base: 'vscode://vscode-remote/ssh-remote+macmini', root: '/repo' },
     { id: 'local', base: 'vscode://file', root: '/repo' },
   ],
-  // dev server 启动目录在仓库内的相对路径；本仓恒为 ui（`ui/src/x.vue` ↔ `src/x.vue`）
+  // dev server 启动目录在仓库内的相对路径；本仓恒为 ui（`ui/src/x.vue` ↔ `frontend/x.vue`）
   viteBase: 'ui',
 })
 ```
@@ -235,9 +235,9 @@ createSourcePicker({
 pnpm install
 pnpm typecheck      # tsc --noEmit
 pnpm build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
-pnpm check:dist     # 改了 src 却没重建 dist 时失败（CI 用同一条）
-node --test src/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
-npm pack            # 检查发布内容：dist + src + README/LICENSE
+pnpm check:dist     # 改了 frontend 却没重建 dist 时失败（CI 用同一条）
+node --test frontend/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
+npm pack            # 检查发布内容：dist + frontend + README/LICENSE
 ```
 
 ## 发布

@@ -135,7 +135,14 @@ for (const pages of pageFiles) {
   const glob = patterns[0]
   const variants = glob.includes('{vue,tsx}') ? ['vue', 'tsx'].map((suffix) => glob.replace('{vue,tsx}', suffix)) : [glob]
   const expressions = variants.map((pattern) => new RegExp('^' + pattern.replace(/^\.\//, '').replace(/[.+^$()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '(?:.*/)?') + '$'))
-  const matches = walk(path.join(path.dirname(pages), 'src/views')).filter((file) => expressions.some((pattern) => pattern.test(path.relative(path.dirname(pages), file))))
+  // 页面目录从 glob 本身推：`./frontend/views/**/*.{vue,tsx}` → `frontend/views`。
+  // 不要写死 `src/views`／`frontend/views`，否则换布局后一个页面都扫不到，
+  // 全被误判成 independent-component（页面符号就不再生成了）。
+  const viewsDir = glob.replace(/^\.\//, '').split('/**')[0]
+  const viewsRoot = path.join(path.dirname(pages), viewsDir)
+  const matches = fs.existsSync(viewsRoot)
+    ? walk(viewsRoot).filter((file) => expressions.some((pattern) => pattern.test(path.relative(path.dirname(pages), file))))
+    : []
   for (const file of matches) {
     const item = inspect(file)
     entries.push({ id: `source-${hash(relative(file)).slice(0, 20)}`, entry: relative(file), pages: relative(pages), glob, role: item.metadata.length ? 'metadata-page' : 'glob-component', metadata: item.metadata })
@@ -145,7 +152,7 @@ const globEntries = entries.length
 const globMetadataPages = entries.filter((entry) => entry.role === 'metadata-page').length
 const knownEntries = new Set(entries.map((entry) => entry.entry))
 const allUi = ['biz', 'system', 'common'].flatMap((group) => walk(path.join(root, 'studio/packages', group))).concat(fs.existsSync(path.join(root, 'ui/src/pages')) ? walk(path.join(root, 'ui/src/pages')) : []).filter((file) => /\.(vue|tsx)$/.test(file) && !relative(file).includes('/src/page-symbols/'))
-const adapterDirectory = path.join(root, 'studio/packages/biz/scada-ui/src/page-symbols')
+const adapterDirectory = path.join(root, 'studio/packages/biz/scada-ui/frontend/page-symbols')
 const generatedAdapters = fs.existsSync(adapterDirectory) ? walk(adapterDirectory).filter((file) => /\.(vue|tsx)$/.test(file)).map(relative) : []
 for (const file of allUi) {
   if (knownEntries.has(relative(file))) { continue }

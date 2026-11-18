@@ -16,7 +16,7 @@
       }
     },
     "pages": {
-      "description": "组件路径（相对所属 src/views，不带 .vue）→ 覆盖字段。",
+      "description": "组件路径（相对所属页面目录 `frontend/views`（历史布局是 `src/views`），不带 .vue）→ 覆盖字段。",
       "type": "object",
       "propertyNames": { "pattern": "^(?!\\.?/)(?!.*\\.vue$)" },
       "additionalProperties": { "$ref": "#/definitions/pageOverride" }

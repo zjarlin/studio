@@ -39,13 +39,13 @@
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
 图元口径：**254 个内置图元的定义已从代码迁到数据库**（2026-11-17）。几何的事实源是
-`packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
+`packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
 生成 iot-scada 的 PostgreSQL + SQLite 两份迁移 `V20261117_010000__seed_industrial_symbols.sql`，
 种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
 `catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
 254 个图元仍是 6 类（machines 34 / valves 38 / vessels 26 / treatment 64 / instruments 48 / pipes 44），
 `validateSymbolDefinition` 对种子里四批共 578 条（批 1 254 / 批 2 108 / 批 3 108 / 批 4 108）全通过、code 唯一。
-`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
+`scada-3d/frontend/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
 第十六轮把图元库从 242 扩到 254（+12，无删除、无改名、无 code 复用）：7 条声明了 3D 设备族
 （`steam-boiler` / `hypochlorite-generator` → `tank`，`plate-heat-exchanger` → `heat-exchanger`，
@@ -60,8 +60,8 @@
 口径验收（仓库根，本机可跑）：
 
 ```bash
-node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs            # 13/13
-node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs       # 19/19
+node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs            # 13/13
+node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs       # 19/19
 ```
 
 254 图元树在 182 上的整链证据（`/root/ci/wt-scada-split-20261117/build`，串行，日志号 108–115）：
@@ -105,7 +105,7 @@ done
 
 ## 页面归属（6 个菜单页面，component 与 URL 逐字未变）
 
-页面的 `component` 由 `src/views/` 之后的文件位置推导，所以「页面在哪个包」只由目录位置决定；
+页面的 `component` 由页面目录（`frontend/views/`，历史布局是 `src/views/`）之后的文件位置推导，所以「页面在哪个包」只由目录位置决定；
 URL 仍由后端 `system_menu` 下发（目录 `/scada` 已在宿主 `ui/pages.config.json` 的 `directories` 登记），
 本轮没有改任何一条 `component` 或 `path`。
 
@@ -123,7 +123,7 @@ URL 仍由后端 `system_menu` 下发（目录 `/scada` 已在宿主 `ui/pages.c
 `permission` / `keepAlive` 一律在包根 `pages.config.json` 里，不写进模板。
 
 四个 `pages.ts`（`scada-ui` / `scada-runtime` / `scada-symbols` / `scada-3d`）都是一行
-`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')`；其余 8 个包没有 `pages.ts`，
+`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`；其余 8 个包没有 `pages.ts`，
 装上也只作为能力库被 import，不参与菜单发现。
 
 ## 拼装口径
@@ -137,10 +137,10 @@ URL 仍由后端 `system_menu` 下发（目录 `/scada` 已在宿主 `ui/pages.c
 
 `studio/scripts/feature-package-check/boundaries.mjs`，由 `cli.mjs` 的第十条调用，五条规则：
 
-1. 包清单契约：`private: true`、`type: module`、`version`、中文 `description`、`exports` 含 `.` 与 `./src/*`
+1. 包清单契约：`private: true`、`type: module`、`version`、中文 `description`、`exports` 含 `.` 与 `./<源码半边>/*`（本仓是 `./frontend/*`，纯后端包是 `./backend/*`）
    且每个目标文件真实存在、只写 `peerDependencies`、`@zjarlin/*` 依赖必须是 `workspace:*`；
 2. 跨包不得写相对路径；
-3. 跨包不得伸手进别人 `src/*`（只能走包导出）；
+3. 跨包不得伸手进别人 `frontend/*` / `backend/*`（历史布局 `src/*` 同样不许；只能走包导出）；
 4. 包级依赖不得成环（Tarjan；平台包也进图，能抓「功能包 → 平台包 → 功能包」的间接环）；
 5. 模板/样式引用必须解析到真实文件：`.vue` 的 `<style src>` / `<script src>` / `<template src>` 与 `.css`
    的 `@import` 与 JS import 走同一套解析与同一条报错（`vite:vue` 会在构建期真的读这个路径，缺文件即 `ENOENT`，
@@ -200,7 +200,7 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 
 ## 一处既有例外：与 Kotlin 共用的运行时脚本
 
-`scada-kernel/src/runtime/assets.mjs` 与 `scada-kernel/src/runtime/script.mjs` 各自只有一行
+`scada-kernel/frontend/runtime/assets.mjs` 与 `scada-kernel/frontend/runtime/script.mjs` 各自只有一行
 `export * from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/<name>.mjs'`。
 真源码放在 `studio/lib/` 下由浏览器侧与 Kotlin 求值器**共用同一份**：资产解析与取值脚本必须逐字相同，
 否则会出现「前端能算、后端算不了」。这不是缺陷，门禁对它单独豁免，且豁免很窄 ——
@@ -243,7 +243,7 @@ npm run format:check                                      # EXIT=0（重排 3 �
 
 这条链是**串行**重跑，日志号 70–77 与上表一一对应、真实存在。
 
-图元库扩到 **209 个**（当时定义还在 `canvas-kernel/src/catalog/catalog.mjs`，含新增 48 个；2026-11-17 已整体迁到 DB 种子）后，又用 `run-round2.sh`
+图元库扩到 **209 个**（当时定义还在迁移前的 `canvas-kernel/src/catalog/catalog.mjs`，即现在的 `canvas-kernel/frontend/catalog/catalog.mjs`，含新增 48 个；2026-11-17 已整体迁到 DB 种子）后，又用 `run-round2.sh`
 在同一台 182 上串行重跑了一轮（日志 `80–86`，`80-chain.out` 为逐步 EXIT 汇总）：
 
 | 步骤 | 结果 | 日志 |
@@ -323,11 +323,11 @@ CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts`
 
 - `scada-widgets` 的生产源码不依赖任何组态功能包，只用平台包 `@zjarlin/canvas-kernel` 与
   `@zjarlin/ui-kit`（后者仅 `FilterBar.vue` 一处 `@ui-kit/components/TreeCascader`）；组态皮肤令牌
-  `src/graphics/scada-theme.css` 由本包**自己持有**（它是这份令牌的最低使用方，editor 反过来按别名引用它）；
+  `frontend/graphics/scada-theme.css` 由本包**自己持有**（它是这份令牌的最低使用方，editor 反过来按别名引用它）；
   它的 12 个测试文件为省别名表用
-  `../../../../scada-kernel/src/graphics/scene.mjs` 这条相对路径引 `scada-kernel`，因此包级图里存在
+  `../../../../scada-kernel/frontend/graphics/scene.mjs` 这条相对路径引 `scada-kernel`，因此包级图里存在
   `scada-widgets → scada-kernel` 的测试边。门禁对测试文件放宽「跨包相对」与「深层 src」两条，
-  但仍要求目标落在对方 `src/` 内。
+  但仍要求目标落在对方源码目录（`frontend/`）内。
 - **宿主验收脚本不能用裸 `node` 起（拆包的连带约束）**：`ui/scripts/verify-*.mjs` 里有 10 条会 import
   studio 源码，而拆包后 studio 内部互引写的是 `@canvas-kernel/*` / `@scada-*` 浅别名，只有加载器能解析。
   裸 `node` 一进 studio 模块就 `ERR_MODULE_NOT_FOUND`，CI 的 `set -eu` 会中断整条 dev/prod 流水线 ——
@@ -346,23 +346,23 @@ CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts`
   含 6 条菜单页面归属、9 个含 `.vue` 包的源码标记、别名与 `file:` 依赖一致性、以及 3 条负样本。
 - `/tmp/scada-split/*` 是本次迁移的临时脚本，不入库；长期可复现的等价检查是
   `node studio/scripts/feature-package-check/cli.mjs`（第十条给出包数、边数与问题列表）。
-- 新增能力包时不要复制 `scada-ui` 的装配逻辑：页面归属靠包根 `pages.config.json`，模块入口靠 `scada-ui/src/module.ts`。
+- 新增能力包时不要复制 `scada-ui` 的装配逻辑：页面归属靠包根 `pages.config.json`，模块入口靠 `scada-ui/frontend/module.ts`。
 - **本轮 182 构建抓到的真实缺陷（已修）**：`scada-widgets` 的 4 个页面控件
-  `src/plugins/page-widgets/{PageCrudLayout,FilterBar,PageSplitLayout,PagePanel}.vue` 末尾写的是
-  `<style src="../../graphics/scada-theme.css" />`，拆包后解析到 `scada-widgets/src/graphics/scada-theme.css`；
-  而拆包时这份主题令牌跟着 `scada-ui/src/graphics/` 的其余文件去了 `scada-editor/src/graphics/`，
+  `frontend/plugins/page-widgets/{PageCrudLayout,FilterBar,PageSplitLayout,PagePanel}.vue` 末尾写的是
+  `<style src="../../graphics/scada-theme.css" />`，拆包后解析到 `scada-widgets/frontend/graphics/scada-theme.css`；
+  而拆包时这份主题令牌跟着 `scada-ui/frontend/graphics/` 的其余文件去了 `scada-editor/frontend/graphics/`，
   widgets 侧解析落空，`vite:vue` 插件直接 `ENOENT: no such file or directory, open '../../graphics/scada-theme.css'`，
   `npm run build` EXIT=1。当时包级边界门禁只解析 JS import、不解析 `<style src>`，所以 `cli.mjs` 一直是绿的 ——
   **静态门禁通过不代表模板引用成立**。这条漏网已补进门禁第五条规则（`collectSpecs` 同时收
   `<style|script|template src>` 与 `.css` 的 `@import`），悬空的模板/样式引用现在会当场报红，
   并补了 7 条夹具（`boundaries.test.mjs` 29/29）。
 - 修法按依赖方向定：`scada-widgets` 是最低使用方（不依赖任何组态功能包），`scada-editor` 本来就 `import`
-  widgets 的实现，所以主题令牌的文件落点必须是 **`scada-widgets/src/graphics/scada-theme.css`**（sha 未变，
+  widgets 的实现，所以主题令牌的文件落点必须是 **`scada-widgets/frontend/graphics/scada-theme.css`**（sha 未变，
   `3ec28daadb1f9b4fb92787afd795a352d4d03d08`，8236 B，仅 `:root` / `.light` 两组 `--scada-*` 令牌，无 `url()`
   相对资源）。4 个页面控件的相对路径因此一行未改；反向（把文件留在 editor）会让 widgets → editor 成环。
   `scada-editor` 侧的唯一引用改成 Vite 别名 `@scada-widgets/graphics/scada-theme.css`，
   `scada-kernel` 下不再留副本，包归属规则 `scada-packages.mjs` 里也把 `graphics/scada-theme.css` 从
   editor 段搬到 widgets 段。
-- `ui/scripts/**/Probe.vue`（14 个浏览器验收宿主页面）原先按绝对相对路径引 `scada-editor/src/graphics/scada-theme.css`，
-  已一并改指 `scada-widgets/src/graphics/scada-theme.css`。这类宿主脚本不进 Vite 生产构建，
+- `ui/scripts/**/Probe.vue`（14 个浏览器验收宿主页面）原先按绝对相对路径引 `scada-editor/frontend/graphics/scada-theme.css`，
+  已一并改指 `scada-widgets/frontend/graphics/scada-theme.css`。这类宿主脚本不进 Vite 生产构建，
   但 `verify:*:browser` 会在 182 上真实加载它们。

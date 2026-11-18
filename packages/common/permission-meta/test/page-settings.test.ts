@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { collectMenuCatalog } from '../src/menu-catalog.ts'
+import { collectMenuCatalog } from '../frontend/menu-catalog.ts'
 import {
   PAGE_OVERRIDE_KEYS,
   hostSettingsFile,
@@ -11,9 +11,9 @@ import {
   packageSettingsFile,
   pageKey,
   type PageSettings,
-} from '../src/catalog/page-settings.ts'
-import type { CatalogContext } from '../src/catalog/contracts.ts'
-import type { PagePackage } from '../src/page-packages.ts'
+} from '../frontend/catalog/page-settings.ts'
+import type { CatalogContext } from '../frontend/catalog/contracts.ts'
+import type { PagePackage } from '../frontend/page-packages.ts'
 
 // 目录/页面中文名转拼音需要宿主的 pinyin-pro；用例里能钉住 URL 的都钉住，
 // 只有「目录靠拼音兜底」的场景才真的去解析它。

@@ -12,26 +12,26 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景 |
-| `src/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
-| `src/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存 |
-| `src/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
-| `src/project-assets/variable-runtime.ts` `pageDataProvider.ts` `layoutWidgets.ts` | 运行读数模型、页面控件取数仓库、布局图元的子请求 |
-| `src/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
-| `src/published-pages/component-events.mjs` | 组件事件：`componentEvent`、`homeOpenTarget`、`homeOverviewRoutes`（纯函数，有本机用例） |
-| `src/capabilities/trend/trend.mjs` | 趋势与历史回放的纯计算（数值/布尔/数字串才可绘，其余视为断点） |
-| `src/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
-| `src/capabilities/security-scope/security-scope.mjs` | 安全域判定与审计留痕（点、电子签名、配方、窗口对象等作用域） |
-| `src/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
-| `src/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` | 三个页面，见下表 |
+| `frontend/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景 |
+| `frontend/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
+| `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存 |
+| `frontend/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
+| `frontend/project-assets/variable-runtime.ts` `pageDataProvider.ts` `layoutWidgets.ts` | 运行读数模型、页面控件取数仓库、布局图元的子请求 |
+| `frontend/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
+| `frontend/published-pages/component-events.mjs` | 组件事件：`componentEvent`、`homeOpenTarget`、`homeOverviewRoutes`（纯函数，有本机用例） |
+| `frontend/capabilities/trend/trend.mjs` | 趋势与历史回放的纯计算（数值/布尔/数字串才可绘，其余视为断点） |
+| `frontend/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
+| `frontend/capabilities/security-scope/security-scope.mjs` | 安全域判定与审计留痕（点、电子签名、配方、窗口对象等作用域） |
+| `frontend/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
+| `frontend/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` | 三个页面，见下表 |
 
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` | 说明 |
 | --- | --- | --- | --- |
-| 首页 | `src/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `PublishedPage` 的快照 `code="home_overview"` |
-| 个人中心 | `src/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
-| 已发布页面 | `src/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
+| 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `PublishedPage` 的快照 `code="home_overview"` |
+| 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
+| 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
 页面锚点只有 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`
 （`组态 → /scada`）；页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
@@ -70,7 +70,7 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-runtime/src/published-pages/component-events.test.mjs
+node --test studio/packages/biz/scada-runtime/frontend/published-pages/component-events.test.mjs
 ```
 
 本机最近一次实测：`# pass 2 / fail 0`。其余能力是纯函数但只在宿主脚本中被断言，

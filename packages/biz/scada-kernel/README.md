@@ -13,22 +13,22 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/graphics/scene-core.mjs` | 场景核心：节点/连线/形状的规范化与校验、命令应用、SVG 导出入口；不感知组合图元 |
-| `src/graphics/scene.mjs` | 场景 facade：在 core 之上注入组合图元递归校验器，对外只认这一个入口 |
-| `src/graphics/catalog.mjs` | 图元目录**兼容入口**，实体在 `common/canvas-kernel/src/catalog/catalog.mjs` |
-| `src/graphics/runtime.mjs` | 运行期读数：工程属性合并、填充比例、数值格式化、外观规则求值、点位绑定 |
-| `src/graphics/runtime-state.mjs` | 运行态状态表与表单仓库：显示条件（`visibleWhen`）解析与匹配 |
-| `src/graphics/decoration.mjs` `state-swatches.mjs` `symbol-label.mjs` `text-fit.mjs` | 装饰件、状态取色、标签默认值、文本换行/溢出/字号自适应 |
-| `src/graphics/input.mjs` `events.mjs` `interaction-events.mjs` `runtime-events.mjs` `keyboard.mjs` | 图元可写输入、事件绑定与动作校验、交互/运行事件类型、快捷键声明 |
-| `src/graphics/capabilities.mjs` `inspector-tabs.mjs` `palette.mjs` `selection-anchor.mjs` `selection-edit.mjs` | 图元能力开关、属性页签注册、调色板分组、选择锚点与编辑补丁 |
-| `src/graphics/fbd/model.mjs` | 功能块图的**模型**：端口、类型、连边与环检测（求值引擎在 `scada-fbd`） |
-| `src/graphics/composition/model.mjs` | 组合图元模型：零件/端口映射与递归校验 |
-| `src/protocol/industrial-scene-dsl.mjs` | 工业三维场景 DSL v1：设备族、端口、管线、体积上限与校验 |
-| `src/runtime/script.mjs` `assets.mjs` | 转发 `lib/biz/scada/src/main/resources/scada-runtime/*.mjs`：JVM 与前端同一份解释器/资产校验 |
-| `src/runtime/html-script-engine.mjs` | 把共用解释器接到 canvas-kernel 的 HTML 图元注入点上 |
-| `src/project-assets/data-binding.mjs` | 业务数据绑定取数：去重、超时、列表/记录/总数三种形态 |
-| `src/flow/flow-graph.mjs` | 流程画布的纯内核：节点目录、图校验、自动布局、不可变编辑操作 |
-| `src/types/scada.ts` | 图元动作等结构类型 |
+| `frontend/graphics/scene-core.mjs` | 场景核心：节点/连线/形状的规范化与校验、命令应用、SVG 导出入口；不感知组合图元 |
+| `frontend/graphics/scene.mjs` | 场景 facade：在 core 之上注入组合图元递归校验器，对外只认这一个入口 |
+| `frontend/graphics/catalog.mjs` | 图元目录**兼容入口**，实体在 `common/canvas-kernel/frontend/catalog/catalog.mjs` |
+| `frontend/graphics/runtime.mjs` | 运行期读数：工程属性合并、填充比例、数值格式化、外观规则求值、点位绑定 |
+| `frontend/graphics/runtime-state.mjs` | 运行态状态表与表单仓库：显示条件（`visibleWhen`）解析与匹配 |
+| `frontend/graphics/decoration.mjs` `state-swatches.mjs` `symbol-label.mjs` `text-fit.mjs` | 装饰件、状态取色、标签默认值、文本换行/溢出/字号自适应 |
+| `frontend/graphics/input.mjs` `events.mjs` `interaction-events.mjs` `runtime-events.mjs` `keyboard.mjs` | 图元可写输入、事件绑定与动作校验、交互/运行事件类型、快捷键声明 |
+| `frontend/graphics/capabilities.mjs` `inspector-tabs.mjs` `palette.mjs` `selection-anchor.mjs` `selection-edit.mjs` | 图元能力开关、属性页签注册、调色板分组、选择锚点与编辑补丁 |
+| `frontend/graphics/fbd/model.mjs` | 功能块图的**模型**：端口、类型、连边与环检测（求值引擎在 `scada-fbd`） |
+| `frontend/graphics/composition/model.mjs` | 组合图元模型：零件/端口映射与递归校验 |
+| `frontend/protocol/industrial-scene-dsl.mjs` | 工业三维场景 DSL v1：设备族、端口、管线、体积上限与校验 |
+| `frontend/runtime/script.mjs` `assets.mjs` | 转发 `lib/biz/scada/src/main/resources/scada-runtime/*.mjs`：JVM 与前端同一份解释器/资产校验 |
+| `frontend/runtime/html-script-engine.mjs` | 把共用解释器接到 canvas-kernel 的 HTML 图元注入点上 |
+| `frontend/project-assets/data-binding.mjs` | 业务数据绑定取数：去重、超时、列表/记录/总数三种形态 |
+| `frontend/flow/flow-graph.mjs` | 流程画布的纯内核：节点目录、图校验、自动布局、不可变编辑操作 |
+| `frontend/types/scada.ts` | 图元动作等结构类型 |
 
 `catalog.mjs` 与 `runtime/script.mjs`、`runtime/assets.mjs` 都是 `export *` 的转发文件：**不要在这里改实现**，
 改 `common/canvas-kernel`（目录/模板）或 `lib/biz/scada`（脚本与资产校验）。转发文件的好处是前端与 Kotlin
@@ -39,7 +39,7 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 | 依赖 | 形式 | 说明 |
 | --- | --- | --- |
 | `@zjarlin/canvas-kernel` | `peerDependencies: workspace:*` | 图元目录实体的唯一事实源；模板/装饰也来自这里 |
-| 仓库内相对路径 `common/canvas-kernel/src/**` | 源码直引 | 目录、模板、事件表、DAG 布局 |
+| 仓库内相对路径 `common/canvas-kernel/frontend/**` | 源码直引 | 目录、模板、事件表、DAG 布局 |
 | 仓库内相对路径 `lib/biz/scada/src/main/resources/scada-runtime/**` | 源码直引 | 与 JVM 共用的脚本与资产校验 |
 
 **只能依赖 `canvas-kernel` 与后端资源目录，不能反向被它们依赖**：kernel 里出现 `vue`、`element-plus`、
@@ -60,9 +60,9 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-kernel/src/graphics/*.test.mjs \
-           studio/packages/biz/scada-kernel/src/project-assets/*.test.mjs \
-           studio/packages/biz/scada-kernel/src/protocol/*.test.mjs
+node --test studio/packages/biz/scada-kernel/frontend/graphics/*.test.mjs \
+           studio/packages/biz/scada-kernel/frontend/project-assets/*.test.mjs \
+           studio/packages/biz/scada-kernel/frontend/protocol/*.test.mjs
 ```
 
 本机最近一次实测：`# tests 72 / pass 72 / fail 0`。全量类型检查与构建在 182 TeamCity 执行

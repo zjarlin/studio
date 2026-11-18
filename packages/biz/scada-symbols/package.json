@@ -5,11 +5,11 @@
   "type": "module",
   "description": "组态图元作者：图元源码包编译、图元编辑器、图元库与资产历史，外加「共享图库」页面；一个依赖装齐图元的读写与预览",
   "exports": {
-    ".": "./src/graphics/symbol-source-package/index.mjs",
+    ".": "./frontend/graphics/symbol-source-package/index.mjs",
     "./pages": "./pages.ts",
-    "./source-package": "./src/graphics/symbol-source-package/index.mjs",
-    "./library": "./src/graphics/symbol-library/GlobalSymbolLibrary.vue",
-    "./src/*": "./src/*",
+    "./source-package": "./frontend/graphics/symbol-source-package/index.mjs",
+    "./library": "./frontend/graphics/symbol-library/GlobalSymbolLibrary.vue",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

@@ -35,7 +35,7 @@ for (const source of overrideSources) {
     apiCalls: extractSourceApiCalls(ts, archived.content, source.path)
   })
 }
-const { emptyScene, validateScene } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-kernel/src/graphics/scene.mjs')))
+const { emptyScene, validateScene } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-kernel/frontend/graphics/scene.mjs')))
 const drawings = manifest.entries.map((entry) => {
   const scene = emptyScene()
   validateScene(scene)
@@ -55,7 +55,7 @@ const apiMappings = sources.flatMap((source) => source.apiCalls.filter((call) =>
   source: { path: source.path, sha256: source.sha256, offset: call.offset, call: call.call },
   method: call.method.toUpperCase(),
   consumerEntries: manifest.entries.filter((entry) => entry.files.some((file) => file.path === source.path)).map((entry) => entry.entry),
-  contract: 'studio/packages/common/online-openapi/src/api-content.mjs#validateApiContent',
+  contract: 'studio/packages/common/online-openapi/frontend/api-content.mjs#validateApiContent',
   transport: 'host-authenticated-request',
   status: 'requires-request-argument-and-response-adapter',
   publishable: false

@@ -276,7 +276,7 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 - **建立自洽验收环境 `/tmp/vify-20261114/{studio,ui}`**（182）：源码用 rsync 从本机工作副本同步（排除 `node_modules`/`build`/`.git`/`dist`），依赖用 `cp -al` 从 `/opt/symbol-final-integration-20261114` 硬链接，`ui/node_modules/@zjarlin/*` 是相对软链 `../../../studio/packages/*`，所以指向同步后的源码而不是旧快照；`permission-meta/dist` 与各包 package-local `node_modules` 一并带入。此前想把 `/opt/runtime-crud-symbol-20261114/ui/node_modules` 软链过来跑构建是错的：那里缺 `@babel/standalone`（`ui/package.json` 声明了它），page-catalog 插件按依赖清单扫描时直接抛「依赖未安装」。
 - **全局验收结果（全部 182 实跑）**：
   - `node --test scripts/page-symbols/*.test.mjs` → **50/50**（须在含 `ui/` 的完整树跑：`source-aliases.test.mjs` 用 `repositoryRoot/ui/package.json` 取 typescript，且要解析 `studio/packages/common/ui-kit`；只同步 `studio/` 子集时报 1 个假失败）。
-  - `node --test packages/common/canvas-kernel/src/template/*.test.mjs` → **83/83**（含 html-symbol 44）。
+  - `node --test packages/common/canvas-kernel/frontend/template/*.test.mjs` → **83/83**（含 html-symbol 44）。
   - `ui/package.json` 里全部 17 个 `*:types` 脚本 → **17/17 通过**。
   - `node --test test/**/*.test.mjs` + ui-kit/config-center/feature-login → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
   - 生产构建 `npx vite build` → **成功 19.9s**，`dist` 51M / 449 个 asset，`dist/devtools/index.html` + `version.json` 都在，`__VUE_PROD_DEVTOOLS__` 与 `data-source-loc` 标记都还在（AGENTS §7.5 四项静态检查全绿）。
@@ -307,12 +307,12 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 - **r2/r3 复跑 + r4 合并**（`/opt/page-api-exec-evidence-20261114-r4`）：255 个 `checks.json`，`withRequests=69`、`totalRequests=75`、`withExternal=1`（只剩 `custom_source_b822b251a82cb4b81b62`，即真实的 AMap 依赖）、**69 个有请求的图元全部 4/4 通过**；186 个仍只有「接口库是唯一入口」一条红，原因是纯展示/编辑器组件 `onMounted` 不发请求，不是接线断裂。
 - **接口闭环 v4**（`/opt/page-symbol-assets-20261113/output/api-closure-255-v4.json`，SHA256 `4f33a1d3c84b35b281ed8cf6002dfc07b9ff44f05c75656687dca3883112a648`）：`calls=529 registered=476(89.9%) executed=24 unregistered=53 bundleApis=415 proofs=259 recordedRequests=115`。executed 由 15 → 24。**注意 v2/v3/v4 的 `totals` 完全一致但文件 SHA 不同，是序列化差异不是数据漂移。**
 - **npm 依赖已真实进入图元**：255 个图元里 **254 个带 `npmDependencies`**，合计 1112 条引用，前几位 `element-plus@254`、`vue-i18n@250`、`@iconify/iconify@249`、`vue-router@246`、`dayjs@39`，另有 `three` / `leafer-ui` / `cropperjs` / `crypto-js` / `dxf-parser` / `@baklavajs/*` / `@amap/amap-jsapi-loader`。多文件源码形态是 `content.html = { source, sourcePackage, parameters }`，**任何按字符串扫 `html` 的统计都会漏掉全部 255 个图元**（本轮踩到并修正）。
-- 8 个无源码调用引用的 API 资产里，5 个是 `runtime_crud_{metadata,page,create,update,delete}`：它们由 `studio/packages/common/runtime-crud/src/source-assets.mjs` 的 `RUNTIME_CRUD_SOURCE_APIS` 声明、经 `invokeApi('runtime_crud_*')` 调用，**不是死资产**；另 3 个（`thing-binding/create`、`thing-binding/update`、`driver-binding/delete`）来自 `useIngestionConfiguration.ts` 的模板字符串 URL（`${base}/create` 之类），属 `dynamic-path-prefix` 已知类，不是漏登记。
+- 8 个无源码调用引用的 API 资产里，5 个是 `runtime_crud_{metadata,page,create,update,delete}`：它们由 `studio/packages/common/runtime-crud/frontend/source-assets.mjs` 的 `RUNTIME_CRUD_SOURCE_APIS` 声明、经 `invokeApi('runtime_crud_*')` 调用，**不是死资产**；另 3 个（`thing-binding/create`、`thing-binding/update`、`driver-binding/delete`）来自 `useIngestionConfiguration.ts` 的模板字符串 URL（`${base}/create` 之类），属 `dynamic-path-prefix` 已知类，不是漏登记。
 - 仍未完成：151 个阻塞入口分片、53 条未登记调用的适配器、Canvas 逐页对等（目前 24 个图元代码有浏览器证据）。未部署、未重启生产、未写生产数据库。
 
 ### 2026-11-14 19:07 首页概览多文件图元样例
 
-- 在 `studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/examples/home-overview/` 完成 7 文件源码包：`Main.vue`、3 个子 Vue 组件、`AppIcon.vue`、`home-content.ts`、`home.css`。设计视口 `1024×640`。
+- 在 `studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/examples/home-overview/` 完成 7 文件源码包：`Main.vue`、3 个子 Vue 组件、`AppIcon.vue`、`home-content.ts`、`home.css`。设计视口 `1024×640`。
 - 图标依赖精确锁定 `@element-plus/icons-vue@2.3.1`；编译期静态内联并写入版本与 SHA256 锁，运行期不发 npm/CDN 请求。
 - 新增 `ui/scripts/home-overview-symbol/` 与 `ui/scripts/verify-home-overview-symbol.mjs`，走真实多文件编译、`DrawingCanvas`、`HtmlLiveLayer` 和沙箱 iframe，不是直接挂载 Vue 源组件。
 - 浏览器验收 6/6：1024×640 沙箱、三卡与 npm 图标、三列布局与无文字重叠、真实点击回传 `CHANGE open`、零页面/console/外网错误、卸载回收 iframe。

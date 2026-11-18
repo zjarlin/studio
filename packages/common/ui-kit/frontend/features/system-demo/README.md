@@ -10,4 +10,4 @@
 
 页面必须展示导出的 `DEMO_NOTICE`。演示数据不能作为真实认证、鉴权或服务端持久化的证据。
 
-验证：`node --test src/features/system-demo/model.test.mjs src/config/axios/transport.test.mjs`。
+验证：`node --test packages/common/ui-kit/frontend/features/system-demo/model.test.mjs packages/common/ui-kit/frontend/config/axios/transport.test.mjs`。

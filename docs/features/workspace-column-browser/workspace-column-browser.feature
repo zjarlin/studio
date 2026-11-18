@@ -23,7 +23,7 @@ Feature: 工作台双栏导航
       When 宿主把 selectedViewId 改成另一张画面
       Then 分栏按该画面的 placement 重新展开目录链
       And 用户自己点目录不触发这条重算
-      # 证据：`node --test studio/packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs`
+      # 证据：`node --test studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs`
 
   Rule: 目录由用户维护，删目录不删内容
     Scenario: E2.1 新建根目录与子目录
@@ -37,7 +37,7 @@ Feature: 工作台双栏导航
       When 再建一个同名目录
       Then 对话框显示"同级已有同名目录"
       And 不发出 update:tree
-      # 证据：`node --test studio/packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs`
+      # 证据：`node --test studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs`
 
     Scenario: E2.3 重命名只改名字
       Given 目录"新目录"下有条目
@@ -87,6 +87,6 @@ Feature: 工作台双栏导航
 
 ```bash
 cd ui && npm run test:workspace-explorer:types && npm run test:workspace-explorer:browser
-node --test studio/packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs
-node --test studio/packages/common/column-browser/src/columns.test.mjs
+node --test studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs
+node --test studio/packages/common/column-browser/frontend/columns.test.mjs
 ```

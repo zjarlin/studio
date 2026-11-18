@@ -6,13 +6,13 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| OAuth2 客户端（列表页） | [src/views/system/oauth2/client/index.vue](src/views/system/oauth2/client/index.vue) | `system/oauth2/client/index` |
-| 客户端表单 | [ClientForm.vue](src/views/system/oauth2/client/ClientForm.vue) | 无（列表页弹窗） |
-| OAuth2 令牌（列表页） | [src/views/system/oauth2/token/index.vue](src/views/system/oauth2/token/index.vue) | `system/oauth2/token/index` |
-| 社交客户端（列表页） | [src/views/system/social/client/index.vue](src/views/system/social/client/index.vue) | `system/social/client/index.vue` |
-| 社交客户端表单 | [SocialClientForm.vue](src/views/system/social/client/SocialClientForm.vue) | 无（列表页弹窗） |
-| 社交用户（列表页） | [src/views/system/social/user/index.vue](src/views/system/social/user/index.vue) | `system/social/user/index.vue` |
-| 社交用户详情 | [SocialUserDetail.vue](src/views/system/social/user/SocialUserDetail.vue) | 无（列表页弹窗） |
+| OAuth2 客户端（列表页） | [frontend/views/system/oauth2/client/index.vue](frontend/views/system/oauth2/client/index.vue) | `system/oauth2/client/index` |
+| 客户端表单 | [ClientForm.vue](frontend/views/system/oauth2/client/ClientForm.vue) | 无（列表页弹窗） |
+| OAuth2 令牌（列表页） | [frontend/views/system/oauth2/token/index.vue](frontend/views/system/oauth2/token/index.vue) | `system/oauth2/token/index` |
+| 社交客户端（列表页） | [frontend/views/system/social/client/index.vue](frontend/views/system/social/client/index.vue) | `system/social/client/index.vue` |
+| 社交客户端表单 | [SocialClientForm.vue](frontend/views/system/social/client/SocialClientForm.vue) | 无（列表页弹窗） |
+| 社交用户（列表页） | [frontend/views/system/social/user/index.vue](frontend/views/system/social/user/index.vue) | `system/social/user/index.vue` |
+| 社交用户详情 | [SocialUserDetail.vue](frontend/views/system/social/user/SocialUserDetail.vue) | 无（列表页弹窗） |
 
 - 令牌页是只读的：按客户端编号、用户编号、过期时间筛选，不能建令牌，只能看。
 - 社交两页在平台种子里登记的 `component` **带 `.vue` 后缀**（`system/social/client/index.vue`），
@@ -22,7 +22,7 @@
 
 ## 入口与依赖
 
-[pages.ts](pages.ts)：`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')`。
+[pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
 （`@ui-kit/host`、`@ui-kit/components/ImageViewer`、`@ui-kit/utils/{constants,format-time}`）。
 

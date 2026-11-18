@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { loadStudioOpenApi, resolveStudioApiBaseUrl } from '../src/studio-openapi'
+import { loadStudioOpenApi, resolveStudioApiBaseUrl } from '../frontend/studio-openapi'
 
 describe('Studio OpenAPI loader', () => {
   it('maps loopback gateway metadata to the LAN host used by Studio', () => {

@@ -12,8 +12,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/flow/FlowEditor.vue` | 对外主组件：调色板 + 画布 + 属性面板；props `{ flowApi }`，emits `dirty` / `saving`，expose `save` / `execute` / `openFlow` |
-| `src/flow/FlowCanvas.vue` | 画布：复用 `CanvasSurface` 的 App/world/editor/缩放/坐标/生命周期，只绘制流程节点与连线 |
+| `frontend/flow/FlowEditor.vue` | 对外主组件：调色板 + 画布 + 属性面板；props `{ flowApi }`，emits `dirty` / `saving`，expose `save` / `execute` / `openFlow` |
+| `frontend/flow/FlowCanvas.vue` | 画布：复用 `CanvasSurface` 的 App/world/editor/缩放/坐标/生命周期，只绘制流程节点与连线 |
 
 流程的**纯内核**不在本包，在 `@scada-kernel/flow/flow-graph.mjs`：`FLOW_NODE_CATALOG`（节点定义与字段）、
 `FLOW_CATEGORIES`、`normalizeFlowDocument`、`validateFlowDocument`、`applyAutoLayout`、
@@ -36,7 +36,7 @@ interface FlowApi {
 ```
 
 `FlowEditor` 只认这个接口，不关心宿主是桌面还是浏览器。浏览器宿主的适配实现
-（打 `/iot/scada-asset/flows`）不属本包，在装配壳的 `src/workspace/flow-api.ts`。
+（打 `/iot/scada-asset/flows`）不属本包，在装配壳的 `frontend/workspace/flow-api.ts`。
 
 ## 依赖
 

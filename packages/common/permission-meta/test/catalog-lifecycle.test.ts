@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { collectCatalog, toMenuCatalog } from '../src/catalog/lifecycle.ts'
-import { menuCatalogExtension } from '../src/catalog/menu-extension.ts'
-import { createCatalogSync } from '../src/sync.ts'
-import { collectCatalogSnapshot } from '../src/menu-catalog.ts'
-import type { CatalogExtension, MenuCatalog, MenuDeclaration } from '../src/catalog/contracts.ts'
+import { collectCatalog, toMenuCatalog } from '../frontend/catalog/lifecycle.ts'
+import { menuCatalogExtension } from '../frontend/catalog/menu-extension.ts'
+import { createCatalogSync } from '../frontend/sync.ts'
+import { collectCatalogSnapshot } from '../frontend/menu-catalog.ts'
+import type { CatalogExtension, MenuCatalog, MenuDeclaration } from '../frontend/catalog/contracts.ts'
 
 const roots: string[] = []
 function fixture(template = `<template><div v-meta:id="home" v-meta="{ page: true, name: 'Home', path: '/home' }" /></template>`) {

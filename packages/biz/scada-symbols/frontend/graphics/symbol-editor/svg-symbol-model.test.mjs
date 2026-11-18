@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/src/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/frontend/catalog/catalog.mjs'
 import { SVG_SYMBOL_PROMPT, symbolContentFromSvg, svgPreview, svgStateFromContent } from './svg-symbol-model.mjs'
 
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

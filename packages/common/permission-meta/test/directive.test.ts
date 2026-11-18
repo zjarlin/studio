@@ -4,7 +4,7 @@
 // 条件为假时组件不创建、setup 不执行、接口不被调用。
 import { describe, expect, it } from 'vitest'
 import { compileTemplate } from 'vue/compiler-sfc'
-import { demotePermissionDirectives } from '../src/directive.ts'
+import { demotePermissionDirectives } from '../frontend/directive.ts'
 
 function compile(source: string, options: { inline?: boolean } = {}) {
   const warnings: string[] = []

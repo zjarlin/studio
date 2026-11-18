@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { validateSymbolDefinition } from '../../packages/biz/scada-kernel/src/graphics/catalog.mjs'
-import { validateScene } from '../../packages/biz/scada-kernel/src/graphics/scene.mjs'
-import { validateApiContent } from '../../packages/common/online-openapi/src/api-content.mjs'
+import { validateSymbolDefinition } from '../../packages/biz/scada-kernel/frontend/graphics/catalog.mjs'
+import { validateScene } from '../../packages/biz/scada-kernel/frontend/graphics/scene.mjs'
+import { validateApiContent } from '../../packages/common/online-openapi/frontend/api-content.mjs'
 
 // 聚合入口重新执行真实模型校验，不能把生产者的成功状态当作资产合法性证明。
 export function validateBundleAssets(assets) {

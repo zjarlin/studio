@@ -6,8 +6,8 @@ import {
   downloadApiResponseFile,
   executeApiRequest,
   isBusinessOperation,
-} from '../src/api-client'
-import type { ApiRequestInput } from '../src/types'
+} from '../frontend/api-client'
+import type { ApiRequestInput } from '../frontend/types'
 
 const input: ApiRequestInput = {
   baseUrl: 'http://localhost:48080',

@@ -7,4 +7,4 @@
 - 属性与双击事件贡献；
 - `inspector`、`rightPanel` 两类界面贡献。
 
-应用壳只在 `src/workspace/symbol-plugins.ts` 装配插件，不复制图元或组件实现。新增行业插件继续放在本目录同级，并遵循 `canvas-kernel/skills/symbol-plugin-authoring/SKILL.md`。
+应用壳只在 `scada-widgets/frontend/workspace/symbol-plugins.ts` 装配插件，不复制图元或组件实现。新增行业插件继续放在本目录同级，并遵循 `canvas-kernel/skills/symbol-plugin-authoring/SKILL.md`。

@@ -11,9 +11,9 @@ import {
   logicScope,
   logicVariables,
   parseApiLogic
-} from '../src/logic.mjs'
-import { LOGIC_CSP, logicDocument } from '../src/logic-sandbox.mjs'
-import { createLogicCompiler } from '../src/logic-transpile.mjs'
+} from '../frontend/logic.mjs'
+import { LOGIC_CSP, logicDocument } from '../frontend/logic-sandbox.mjs'
+import { createLogicCompiler } from '../frontend/logic-transpile.mjs'
 
 // 调用逻辑的规则全部是纯函数：形状校验、作用域、返回值归一都在这里钉住，
 // 沙箱与 TypeScript 只在浏览器/宿主侧，Node 里只验证协议与文案。

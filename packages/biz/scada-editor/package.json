@@ -5,11 +5,11 @@
   "type": "module",
   "description": "组态画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、装饰与运动编辑、组合图元保存；编辑态的唯一实现",
   "exports": {
-    ".": "./src/graphics/DrawingCanvas.vue",
-    "./canvas": "./src/graphics/DrawingCanvas.vue",
-    "./library": "./src/graphics/IndustrialLibrary.vue",
-    "./composition": "./src/graphics/composition/render-scene.mjs",
-    "./src/*": "./src/*",
+    ".": "./frontend/graphics/DrawingCanvas.vue",
+    "./canvas": "./frontend/graphics/DrawingCanvas.vue",
+    "./library": "./frontend/graphics/IndustrialLibrary.vue",
+    "./composition": "./frontend/graphics/composition/render-scene.mjs",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

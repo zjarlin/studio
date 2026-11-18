@@ -5,11 +5,11 @@
   "type": "module",
   "description": "组态宿主端口：画布请求客户端与身份注入、工程资产取数与轮询、能力边界、发布页 API、词条包；只定契约不装界面",
   "exports": {
-    ".": "./src/api/http.ts",
-    "./api": "./src/api/scadaApi.ts",
-    "./i18n": "./src/i18n/messages.ts",
-    "./host": "./src/host/identity.ts",
-    "./src/*": "./src/*",
+    ".": "./frontend/api/http.ts",
+    "./api": "./frontend/api/scadaApi.ts",
+    "./i18n": "./frontend/i18n/messages.ts",
+    "./host": "./frontend/host/identity.ts",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

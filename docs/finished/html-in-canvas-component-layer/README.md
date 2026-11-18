@@ -4,7 +4,7 @@
 
 ## 实现与使用
 
-入口为 `packages/common/canvas-kernel/src/core/ComponentLayer.vue`。`drawable-dom.ts` 收口实验 API、DPR 和几何变换；`useDrawableCanvas.ts` 管理 paint 调度、可见性、ResizeObserver、DPR 监听、KeepAlive 与清理。
+入口为 `packages/common/canvas-kernel/frontend/core/ComponentLayer.vue`。`drawable-dom.ts` 收口实验 API、DPR 和几何变换；`useDrawableCanvas.ts` 管理 paint 调度、可见性、ResizeObserver、DPR 监听、KeepAlive 与清理。
 
 | 选项 | 默认 | 作用 |
 | --- | --- | --- |

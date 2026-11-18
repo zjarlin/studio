@@ -2,21 +2,21 @@
 
 通用 LeaferJS 画布内核，提供画布生命周期、坐标与缩放、图元插件契约、属性/事件/界面贡献、注册表校验和 DAG 自动布局。模块不包含行业业务语义。
 
-仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/canvas-kernel/src/index.ts` 消费。当前未发布为独立 npm 制品。
+仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/canvas-kernel/frontend/index.ts` 消费。当前未发布为独立 npm 制品。
 
-- 公共入口：`src/index.ts`
-- 插件契约：`src/plugin/types.d.mts`
-- 工业图元插件工厂：`src/plugin/industrial-symbols.mjs`（`industrialSymbolsPlugin(symbols)`，图元定义由宿主传入）
+- 公共入口：`frontend/index.ts`
+- 插件契约：`frontend/plugin/types.d.mts`
+- 工业图元插件工厂：`frontend/plugin/industrial-symbols.mjs`（`industrialSymbolsPlugin(symbols)`，图元定义由宿主传入）
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
-- 图元夹具（种子迁移的输入，也是单测数据源）：`src/catalog/fixtures/industrial-symbols.json`（放在 `src/` 内，跨包单测才能按门禁规则相对引用）
+- 图元夹具（种子迁移的输入，也是单测数据源）：`frontend/catalog/fixtures/industrial-symbols.json`（放在 `frontend/` 内，跨包单测才能按门禁规则相对引用）
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
 
 ## 图元模板
 
-`src/template/symbol-template.mjs` 让图元用 Vue 模板语法书写，编译成 catalog 的 `parts`：画布、SVG 导出与缩略图共用同一份产物，不引入第二套图形协议，也不执行 `eval`。
+`frontend/template/symbol-template.mjs` 让图元用 Vue 模板语法书写，编译成 catalog 的 `parts`：画布、SVG 导出与缩略图共用同一份产物，不引入第二套图形协议，也不执行 `eval`。
 
 ```js
-import { renderSymbolTemplate, symbolTemplateSvg } from './src/template/symbol-template.mjs'
+import { renderSymbolTemplate, symbolTemplateSvg } from './frontend/template/symbol-template.mjs'
 
 const template = `<template>
   <rect x="8" y="8" width="112" height="112" rx="12" :fill="state === 'alarm' ? hot : cold"/>
@@ -32,16 +32,16 @@ const svg = symbolTemplateSvg(parts)
 
 ### 模板变量与运行态
 
-`src/template/symbol-runtime.mjs` 是模板变量到画布参数的唯一求值入口：`templateScope(symbol, config)` 合并参数默认值与节点 `config`，`resolveSymbolParts(symbol, config, runtime)` 再把 `value`、`quality`、`state`、`label`、`fillFraction` 注入模板。图元工坊保存的 `template.parameters` 会自动出现在属性面板里，按节点覆盖；失败时回退到静态 `parts`，不会让整张画面渲染失败。
+`frontend/template/symbol-runtime.mjs` 是模板变量到画布参数的唯一求值入口：`templateScope(symbol, config)` 合并参数默认值与节点 `config`，`resolveSymbolParts(symbol, config, runtime)` 再把 `value`、`quality`、`state`、`label`、`fillFraction` 注入模板。图元工坊保存的 `template.parameters` 会自动出现在属性面板里，按节点覆盖；失败时回退到静态 `parts`，不会让整张画面渲染失败。
 - 指令：`v-if / v-else-if / v-else / v-for`；绑定：`:attr="表达式"`；文本：`{{ 表达式 }}`。
 - 表达式是白名单求值器（字面量、成员访问、算术/比较/逻辑/三元），不支持函数调用，拒绝 `constructor/__proto__/prototype`。
 
 ## HTML 图元
 
-`src/template/html-symbol.mjs` 是第二种「图元定义」写法：作者写 HTML + CSS，图元按 128×128 排版后截快照绘制。
+`frontend/template/html-symbol.mjs` 是第二种「图元定义」写法：作者写 HTML + CSS，图元按 128×128 排版后截快照绘制。
 
 ```js
-import { htmlSymbolDataUrl, renderHtmlSymbol, sanitizeHtmlSymbol } from './src/template/html-symbol.mjs'
+import { htmlSymbolDataUrl, renderHtmlSymbol, sanitizeHtmlSymbol } from './frontend/template/html-symbol.mjs'
 
 const html = sanitizeHtmlSymbol(renderHtmlSymbol('<b style="color:var(--sym-accent)">{{ label }}</b>', { label: '1# 泵' }))
 const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPalette('running') })
@@ -59,7 +59,7 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 整段网页（含 `<!doctype>` / `<html>` / `<body>` 外壳）**且带宽度型 `@media`** 时，源码不再按图元盒子尺寸排版，而是固定按桌面设计视口 1440×900 排版，再等比 `contain` 缩放居中到 128×128（或任意图元尺寸）：
 
 ```js
-import { htmlSymbolPageOf, htmlSymbolPageFit } from './src/template/html-symbol.mjs'
+import { htmlSymbolPageOf, htmlSymbolPageFit } from './frontend/template/html-symbol.mjs'
 
 htmlSymbolPageOf(html)                                  // { width: 1440, height: 900 } | null
 htmlSymbolPageFit({ boxW: 128, boxH: 128, pageW: 1440, pageH: 900 })  // { scale, x, y }
@@ -88,7 +88,7 @@ Vue SFC 由宿主 `scada-ui` 按需编译成 HTML，内核不引入 Vue / DOM / 
 矢量描摹（AI 描图、Illustrator 导出后手工删壳）最常见的产物是一串自闭合 `<path>`，
 没有 `<svg>` 根元素。这种片段在 XHTML 里是未知标签，**保存能过、画面全白**。
 
-`src/template/svg-fragment.mjs` 的 `wrapBareSvgFragment()` 在 `htmlSymbolFragment()` 末尾接手：
+`frontend/template/svg-fragment.mjs` 的 `wrapBareSvgFragment()` 在 `htmlSymbolFragment()` 末尾接手：
 
 - 片段里**只有** SVG 图形（path / rect / circle / ellipse / line / polygon / polyline）、没有 `<svg>`、也没有 HTML 块（div / span / table…）时，按图形包围盒补 `<svg viewBox>`，并留 2% 边距；
 - 片段里带 `{{ }}` / `v-*` / `:attr` 时坐标还不是最终值，**不按源码算包围盒**，直接用图元盒子尺寸当 viewBox；
@@ -99,7 +99,7 @@ Vue SFC 由宿主 `scada-ui` 按需编译成 HTML，内核不引入 Vue / DOM / 
 
 ### HTML 里的 Vue 风格指令
 
-`src/template/html-directives.mjs` 在**编辑期**把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 编译成纯 HTML 字符串，再走同一条快照与清洗管线：
+`frontend/template/html-directives.mjs` 在**编辑期**把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 编译成纯 HTML 字符串，再走同一条快照与清洗管线：
 
 ```js
 renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<i>A</i><i>B</i>'
@@ -111,9 +111,9 @@ renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<
 
 ### 取值脚本引擎注入
 
-HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtmlScriptEngine({ name, evaluate, locals })` 注入与项目脚本相同的完整解释器（iot-platform 在 `scada-ui/src/module.ts` 导入时接线）。注入后 `evaluateHtmlSymbolScript`、`htmlScriptLocalNames` 都走同一实现，`canvas-kernel` 本身仍不依赖任何业务包。
+HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtmlScriptEngine({ name, evaluate, locals })` 注入与项目脚本相同的完整解释器（iot-platform 在 `scada-ui/frontend/module.ts` 导入时接线）。注入后 `evaluateHtmlSymbolScript`、`htmlScriptLocalNames` 都走同一实现，`canvas-kernel` 本身仍不依赖任何业务包。
 
-验证：`node --test packages/common/canvas-kernel/src/template/html-symbol.test.mjs`。
+验证：`node --test packages/common/canvas-kernel/frontend/template/html-symbol.test.mjs`。
 
 ### 为什么模板里没有 `h()`、组件和 `@click`
 
@@ -132,7 +132,7 @@ HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtml
 
 ### 组件图元（资产只存键）
 
-图元资产可以声明 `component: { key: 'process-value-display' }`：外观与交互由应用在构建期注册的 Vue 组件决定，资产本身只含标识符，不含源码。`validateSymbolDefinition` 校验键形状（字母开头、≤64 字符）并保证与 `template/html/svg/chart` 互斥；宿主没有注册该键时调用方回退到静态 `parts`。注册表实现在 `scada-ui/src/graphics/symbol-components.mjs`（`register/resolve/list/unregisterSymbolComponents`），`canvas-kernel` 只定义契约。
+图元资产可以声明 `component: { key: 'process-value-display' }`：外观与交互由应用在构建期注册的 Vue 组件决定，资产本身只含标识符，不含源码。`validateSymbolDefinition` 校验键形状（字母开头、≤64 字符）并保证与 `template/html/svg/chart` 互斥；宿主没有注册该键时调用方回退到静态 `parts`。注册表实现在 `scada-widgets/frontend/graphics/symbol-components.mjs`（`register/resolve/list/unregisterSymbolComponents`），`canvas-kernel` 只定义契约。
 
 ### TSX 写图元插件组件
 
@@ -174,7 +174,7 @@ export default defineComponent({
 
 ## ComponentLayer 的 HTML-in-Canvas
 
-`src/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。
+`frontend/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。
 
 可信 Vue 组件无需新增模板解释器或 unsafe-eval。作者 HTML 的 iframe sandbox、图元表达式与业务取值脚本保留；DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
 
@@ -182,4 +182,4 @@ export default defineComponent({
 
 ## 多文件组件源码包
 
-`src/template/source-package.mjs` 维护 `html.sourcePackage` 的数据校验和包内导入解析；编译属于消费方，内核不引入 Vue SFC/TypeScript 编译器。`validateSymbolDefinition` 保留校验后的文件集与入口，运行依旧消费 `html.source` 并保留现有 sandbox。
+`frontend/template/source-package.mjs` 维护 `html.sourcePackage` 的数据校验和包内导入解析；编译属于消费方，内核不引入 Vue SFC/TypeScript 编译器。`validateSymbolDefinition` 保留校验后的文件集与入口，运行依旧消费 `html.source` 并保留现有 sandbox。

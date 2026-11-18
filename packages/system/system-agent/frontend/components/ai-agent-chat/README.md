@@ -125,4 +125,4 @@ const open = ref(false)
 - 组件不读取应用壳的 store、router 或 `@/` 路径；所有宿主差异通过 props 与 `@ui-kit/host` 端口传入。
 - 业务专属写操作表单（例如设备建档）不要复制进本组件；宿主可通过结构化输出的通用表格完成，或在自己的业务包里提供专用确认界面。
 - 协议纯函数在 [protocol.mjs](protocol.mjs) 与 [responses.mjs](responses.mjs)。
-- 单测：`node --test studio/packages/system/system-agent/src/components/ai-agent-chat/protocol.test.mjs studio/packages/system/system-agent/src/components/ai-agent-chat/responses.test.mjs`。
+- 单测：`node --test studio/packages/system/system-agent/frontend/components/ai-agent-chat/protocol.test.mjs studio/packages/system/system-agent/frontend/components/ai-agent-chat/responses.test.mjs`。

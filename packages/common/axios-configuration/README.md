@@ -7,12 +7,12 @@
 
 | 导出 | 内容 |
 | --- | --- |
-| `.` | `src/index.ts` 汇总：`useRequestConfiguration`、`errorKey`、model 全部函数、三个端口类型、消息词条。 |
-| `./model` | `src/model.mjs` 纯函数：`REQUEST_METHODS`、`RequestConfigError`、`createConfigInput`、`createSeedState`、`validateStoredState`、`saveConfig`、`deleteConfig`、`readState`、`writeState`、`buildRequestOptions`。 |
+| `.` | `frontend/index.ts` 汇总：`useRequestConfiguration`、`errorKey`、model 全部函数、三个端口类型、消息词条。 |
+| `./model` | `frontend/model.mjs` 纯函数：`REQUEST_METHODS`、`RequestConfigError`、`createConfigInput`、`createSeedState`、`validateStoredState`、`saveConfig`、`deleteConfig`、`readState`、`writeState`、`buildRequestOptions`。 |
 | `./messages` | `defaultMessages`（`axiosConfig.*` 中文词条）与 `createTranslator(messages)`。 |
 | `./AxiosConfigPanel.vue` | props `t`/`request`/`storageKey`/`storage`/`config?`/`compact?`，事件 `configSave`、`result`。 |
 
-另有 `./src/*` 与 `./package.json` 直通；`KeyValueEditor.vue`、`ResponsePanel.vue` 也从 `src/` 取。
+另有 `./frontend/*` 与 `./package.json` 直通；`KeyValueEditor.vue`、`ResponsePanel.vue` 也从 `frontend/` 取。
 peer 依赖 `vue ^3.5.0`、`element-plus ^2.9.0`（`ElMessageBox` 确认框）。
 
 ## 宿主注入的端口
@@ -75,7 +75,7 @@ const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
 ## 验证
 
 ```bash
-node --test studio/packages/common/axios-configuration/src/model.test.mjs   # 纯函数 5 条
+node --test studio/packages/common/axios-configuration/frontend/model.test.mjs   # 纯函数 5 条
 cd ui && npm run typecheck                                                 # vue-tsc 覆盖本包源码
 ```
 
@@ -86,7 +86,7 @@ cd ui && npm run typecheck                                                 # vue
 cd studio/packages/common/axios-configuration/proof
 pnpm install --no-lockfile
 pnpm run typecheck
-node --test ../src/model.test.mjs
+node --test ../frontend/model.test.mjs
 AXIOS_PROOF_OUTPUT=/tmp/axios-configuration-proof node verify.mjs
 ```
 

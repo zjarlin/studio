@@ -5,9 +5,9 @@
   "type": "module",
   "description": "组态功能块图：块模型求值引擎（BaklavaJS）、连线呈现与插件定义；不含画面编辑器",
   "exports": {
-    ".": "./src/graphics/fbd/plugin.mjs",
-    "./engine": "./src/graphics/fbd/engine.mjs",
-    "./src/*": "./src/*",
+    ".": "./frontend/graphics/fbd/plugin.mjs",
+    "./engine": "./frontend/graphics/fbd/engine.mjs",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

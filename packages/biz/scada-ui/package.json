@@ -7,8 +7,8 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./module": "./src/module.ts",
-    "./src/*": "./src/*",
+    "./module": "./frontend/module.ts",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

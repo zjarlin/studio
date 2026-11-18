@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/src/catalog/catalog.mjs'
-import { resolveSymbolHtml } from '../../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/frontend/catalog/catalog.mjs'
+import { resolveSymbolHtml } from '../../../../../common/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import {
   htmlParameters,
   htmlPreview,
@@ -43,9 +43,9 @@ test('保存的 HTML 图元带 script，并能被运行期与共享校验接受'
 
 test('注入引擎后图元取值脚本与脚本资产同一套语法（可 for 遍历）', async () => {
   const { setHtmlScriptEngine } = await import(
-    '../../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+    '../../../../../common/canvas-kernel/frontend/template/html-symbol.mjs'
   )
-  const { htmlScriptEngine } = await import('../../../../scada-kernel/src/runtime/html-script-engine.mjs')
+  const { htmlScriptEngine } = await import('../../../../scada-kernel/frontend/runtime/html-script-engine.mjs')
   setHtmlScriptEngine(htmlScriptEngine)
   try {
     const html = htmlPreview(

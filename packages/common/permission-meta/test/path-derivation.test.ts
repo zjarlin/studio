@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { collectCatalog } from '../src/catalog/lifecycle.ts'
-import { menuCatalogExtension } from '../src/catalog/menu-extension.ts'
-import { collectMenuCatalog } from '../src/menu-catalog.ts'
-import { pinyinSlug, slugSegment } from '../src/catalog/pinyin-slug.ts'
+import { collectCatalog } from '../frontend/catalog/lifecycle.ts'
+import { menuCatalogExtension } from '../frontend/catalog/menu-extension.ts'
+import { collectMenuCatalog } from '../frontend/menu-catalog.ts'
+import { pinyinSlug, slugSegment } from '../frontend/catalog/pinyin-slug.ts'
 
 // 拼音来自宿主依赖，所以「能解析到」的那组用例必须挂在真实宿主上；
 // 「宿主没装」的那组用一个没有 node_modules 的空目录。

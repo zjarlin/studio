@@ -5,11 +5,11 @@
   "type": "module",
   "description": "组态图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值组件的实现与注册表；不含编辑器命令",
   "exports": {
-    ".": "./src/graphics/symbol-components.mjs",
-    "./symbols": "./src/graphics/symbol-components.mjs",
-    "./plugins": "./src/plugins/widget-kit.mjs",
-    "./workspace": "./src/workspace/symbol-plugins.ts",
-    "./src/*": "./src/*",
+    ".": "./frontend/graphics/symbol-components.mjs",
+    "./symbols": "./frontend/graphics/symbol-components.mjs",
+    "./plugins": "./frontend/plugins/widget-kit.mjs",
+    "./workspace": "./frontend/workspace/symbol-plugins.ts",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

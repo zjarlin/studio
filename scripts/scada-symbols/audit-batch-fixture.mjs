@@ -18,7 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { validateSymbolDefinition } from '../../packages/common/canvas-kernel/src/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '../../packages/common/canvas-kernel/frontend/catalog/catalog.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (relative) => JSON.parse(fs.readFileSync(path.join(repoRoot, relative), 'utf8'))
@@ -39,7 +39,7 @@ if (!Number.isInteger(batchArg) || batchArg < 2) {
   process.exit(2)
 }
 const BATCH = `batch${batchArg}`
-const FIXTURES = 'studio/packages/common/canvas-kernel/src/catalog/fixtures'
+const FIXTURES = 'studio/packages/common/canvas-kernel/frontend/catalog/fixtures'
 
 const batch2 = listOf(read(`${FIXTURES}/industrial-symbols-${BATCH}.json`))
 /** 其它已上线批次的 code：本批与之撞码会让迁移的幂等守卫静默丢掉新图元。 */

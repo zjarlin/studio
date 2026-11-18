@@ -1,16 +1,16 @@
 import { createApp, h, nextTick, type App } from "vue";
 import ElementPlus from "element-plus";
 import "element-plus/dist/index.css";
-import AxiosConfigPanel from "../src/AxiosConfigPanel.vue";
+import AxiosConfigPanel from "../frontend/AxiosConfigPanel.vue";
 import {
   createTranslator,
   defaultMessages,
-} from "../src/messages.ts";
+} from "../frontend/messages.ts";
 import type {
   RequestSender,
   StorageLike,
-} from "../src/ports.ts";
-import { useRequestConfiguration } from "../src/useRequestConfiguration.ts";
+} from "../frontend/ports.ts";
+import { useRequestConfiguration } from "../frontend/useRequestConfiguration.ts";
 
 const STORAGE_KEY = "proof.request-configuration";
 const t = createTranslator(defaultMessages);

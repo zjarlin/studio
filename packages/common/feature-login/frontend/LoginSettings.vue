@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Download, View } from '@element-plus/icons-vue'
 import { appConfig, resolveAssetUrl, settings } from '@ui-kit/host/config'
 import { t } from './i18n'
-import { normalizeLoginConfiguration } from '../../config-center/src/login.mjs'
+import { normalizeLoginConfiguration } from '../../config-center/frontend/login.mjs'
 import { exportLoginConfiguration, LoginExportError } from './export.mjs'
 import ImagePicker from './ImagePicker.vue'
 

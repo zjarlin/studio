@@ -20,20 +20,22 @@ const write = (root, rel, content) => {
 }
 const manifest = (name, extra = {}) =>
   JSON.stringify({ name, version: '0.0.0', exports: { './pages': './pages.ts' }, ...extra })
-const pages = "export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')"
+const pagesIn = (viewsDir) => `export const pages = import.meta.glob('./${viewsDir}/**/*.{vue,tsx}')`
+const pages = pagesIn('frontend/views')
 
 function cleanup() {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 }
 
-// 合规的最小页面包：一个切片的页面、api、公开入口都在 src/views/<切片>/ 内。
-function goodPackage(root, dir, name, slice = 'iot/alert') {
+// 合规的最小页面包：一个切片的页面、api、公开入口都在 `<viewsDir>/<切片>/` 内。
+// 本仓统一为功能包布局 `frontend/views`；历史布局 `src/views` 仍被门禁接受，需要时显式传。
+function goodPackage(root, dir, name, slice = 'iot/alert', viewsDir = 'frontend/views') {
   write(root, `studio/packages/biz/${dir}/package.json`, manifest(name))
-  write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
-  write(root, `studio/packages/biz/${dir}/src/views/${slice}/index.vue`, '<template><div /></template>')
-  write(root, `studio/packages/biz/${dir}/src/views/${slice}/api.ts`, 'export const a = 1')
-  write(root, `studio/packages/biz/${dir}/src/views/${slice}/form.vue`, "import { a } from './api'\n<template><div /></template>")
-  write(root, `studio/packages/biz/${dir}/src/views/${slice}/public.ts`, "export { a } from './api'")
+  write(root, `studio/packages/biz/${dir}/pages.ts`, pagesIn(viewsDir))
+  write(root, `studio/packages/biz/${dir}/${viewsDir}/${slice}/index.vue`, '<template><div /></template>')
+  write(root, `studio/packages/biz/${dir}/${viewsDir}/${slice}/api.ts`, 'export const a = 1')
+  write(root, `studio/packages/biz/${dir}/${viewsDir}/${slice}/form.vue`, "import { a } from './api'\n<template><div /></template>")
+  write(root, `studio/packages/biz/${dir}/${viewsDir}/${slice}/public.ts`, "export { a } from './api'")
 }
 
 test('合规的功能包不报错', () => {
@@ -44,12 +46,43 @@ test('合规的功能包不报错', () => {
   assert.equal(summarize(root).length, 1)
 })
 
-test('半成品包：只有 src/views 没有 package.json', () => {
+test('功能包布局：页面在 frontend/views 同样合规', () => {
   const root = fixture()
-  write(root, 'studio/packages/biz/iot-alert/src/views/iot/alert/index.vue', '<template><div /></template>')
+  goodPackage(root, 'runtime-crud', '@zjarlin/runtime-crud-ui', 'runtime/data', 'frontend/views')
+  const { problems } = checkFeaturePackages(root)
+  assert.deepEqual(problems, [])
+  assert.equal(summarize(root).length, 1)
+  assert.equal(summarize(root)[0].viewsDirective, 'frontend/views')
+})
+
+test('历史布局：页面在 src/views 仍被接受（不因统一迁移而误报）', () => {
+  const root = fixture()
+  goodPackage(root, 'legacy-page', '@zjarlin/legacy-page-ui', 'legacy/demo', 'src/views')
+  const { problems } = checkFeaturePackages(root)
+  assert.deepEqual(problems, [])
+  assert.equal(summarize(root)[0].viewsDirective, 'src/views')
+})
+
+test('纯后端包：没有页面目录、也不导出 ./pages，不算缺陷', () => {
+  const root = fixture()
+  // 功能包的后端半边：shared + backend + tests，没有前端页面。
+  write(root, 'studio/packages/biz/runtime-crud/package.json', JSON.stringify({
+    name: '@zjarlin/runtime-crud',
+    exports: { '.': './backend/index.ts', './backend': './backend/index.ts', './shared': './shared/index.ts' }
+  }))
+  write(root, 'studio/packages/biz/runtime-crud/backend/index.ts', 'export const x = 1')
+  write(root, 'studio/packages/biz/runtime-crud/shared/index.ts', 'export const y = 2')
+  const { problems } = checkFeaturePackages(root)
+  assert.deepEqual(problems, [])
+  assert.equal(summarize(root).length, 0)
+})
+
+test('半成品包：只有 frontend/views 没有 package.json', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/index.vue', '<template><div /></template>')
   const { problems } = checkFeaturePackages(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /只有 src\/views\/ 没有 package\.json/)
+  assert.match(problems[0], /只有 frontend\/views\/ 没有 package\.json/)
 })
 
 test('包清单契约：页面入口必须在包根 pages.ts', () => {
@@ -66,20 +99,20 @@ test('依赖声明：用了 @ui-kit 却没写进 package.json', () => {
   goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
   write(
     root,
-    'studio/packages/biz/iot-alert/src/views/iot/alert/form.vue',
+    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
     "import request from '@ui-kit/http'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
   assert.ok(problems.some((p) => /使用了 @zjarlin\/ui-kit/.test(p)), problems.join('\n'))
 })
 
-test('平行目录：src/api 只服务一个切片 = 功能被拆成两处', () => {
+test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处', () => {
   const root = fixture()
   goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/src/api/alert.ts', 'export const x = 1')
+  write(root, 'studio/packages/biz/iot-alert/frontend/api/alert.ts', 'export const x = 1')
   write(
     root,
-    'studio/packages/biz/iot-alert/src/views/iot/alert/form.vue',
+    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
     "import { x } from '../../../api/alert'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -89,11 +122,11 @@ test('平行目录：src/api 只服务一个切片 = 功能被拆成两处', () 
 test('跨切片直连：只能引对端 public.ts', () => {
   const root = fixture()
   goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/src/views/iot/rule/index.vue', '<template><div /></template>')
-  write(root, 'studio/packages/biz/iot-alert/src/views/iot/rule/inner.ts', 'export const y = 2')
+  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/rule/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/rule/inner.ts', 'export const y = 2')
   write(
     root,
-    'studio/packages/biz/iot-alert/src/views/iot/alert/form.vue',
+    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
     "import { y } from '../rule/inner'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -105,7 +138,7 @@ test('悬空引用：搬家没改完的路径', () => {
   goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
   write(
     root,
-    'studio/packages/biz/iot-alert/src/views/iot/alert/form.vue',
+    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
     "import { z } from '../legacy/gone'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -120,8 +153,8 @@ test('悬空引用：搬家没改完的路径', () => {
 // 一个「宿主 + 一个页面包」的最小夹具：宿主装与不装由 withDependency 决定。
 function hostFixture(root, { withDependency = true } = {}) {
   goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/src/views/iot/alert/config/index.vue', '<template><div /></template>')
-  write(root, 'studio/packages/biz/iot-alert/src/views/iot/alert/record/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/config/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/record/index.vue', '<template><div /></template>')
   const dependencies = withDependency ? { '@zjarlin/iot-alert-ui': 'file:../studio/packages/biz/iot-alert' } : {}
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies }))
   write(root, 'backend/src/main/resources/db/migration/V20260101_000000__seed.sql', [
@@ -284,7 +317,7 @@ function anchorPackage(root, dir, name, entries) {
   write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
   for (const [rel, meta] of entries) {
     const content = meta.includes("v-meta=") || meta.startsWith('<') ? meta : `<template><div v-meta="{ ${meta} }" /></template>`
-    write(root, `studio/packages/biz/${dir}/src/views/${rel}`, content)
+    write(root, `studio/packages/biz/${dir}/frontend/views/${rel}`, content)
   }
 }
 const hostDirectories = (root, directories) =>

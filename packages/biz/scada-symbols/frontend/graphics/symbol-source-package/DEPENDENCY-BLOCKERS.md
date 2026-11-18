@@ -22,6 +22,9 @@
 
 读取位置：`/opt/page-symbol-assets-20261113/output/finite-adaptation/`。
 
+> 本节的路径、`source-<hash>` id 与产物 SHA 都是 2026-11-14 的**历史快照原文**，按「逐字归档 + SHA-256 校验」的纪律不改写。
+> 其中 `runtime-crud/src/…` 对应迁移前的 `src/` 布局，今天的同一文件在 `packages/common/runtime-crud/frontend/…`。
+
 - 本次读取 `adapted-compile-report.json` 时共有 17 项：16 项编译成功，1 项因文件数超过 32 被拒；**没有 AgGrid 或 Avue 的动态求值错误**。这是并行迁移过程中的时间点快照，不是最终全量状态。
 - `adapted-report.json` 中 Avue 两项仍停在宿主适配阶段：
   - `source-281110f7e07fa6d34116`，`runtime-crud/src/views/data/index.vue`：`unknown-global-component:avue-crud`、HTTP provider、route table。

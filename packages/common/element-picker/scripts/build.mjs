@@ -22,9 +22,9 @@ const rewrite = (source) => source.replace(/(from\s+['"]\.\/[^'"]+?)\.ts(['"])/g
 
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(stage, { recursive: true })
-for (const entry of readdirSync(path.join(packageRoot, 'src'))) {
+for (const entry of readdirSync(path.join(packageRoot, 'frontend'))) {
   if (!entry.endsWith('.ts') || entry.endsWith('.test.ts')) continue
-  const source = readFileSync(path.join(packageRoot, 'src', entry), 'utf8')
+  const source = readFileSync(path.join(packageRoot, 'frontend', entry), 'utf8')
   writeFileSync(path.join(stage, entry), rewrite(source))
 }
 

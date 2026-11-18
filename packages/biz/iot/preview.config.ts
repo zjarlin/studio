@@ -47,14 +47,14 @@ export default {
         // 少了这条预览 `AssetsWorkspace.vue` 会解析失败。
         {
           find: '@iot-assembly',
-          replacement: fileURLToPath(new URL('../iot-assembly/src', import.meta.url))
+          replacement: fileURLToPath(new URL('../iot-assembly/frontend', import.meta.url))
         },
-        { find: '@iot', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
-        { find: '@scada', replacement: fileURLToPath(new URL('../scada-ui/src', import.meta.url)) },
-        { find: '@ui-kit', replacement: fileURLToPath(new URL('../../common/ui-kit/src', import.meta.url)) },
+        { find: '@iot', replacement: fileURLToPath(new URL('./frontend', import.meta.url)) },
+        { find: '@scada', replacement: fileURLToPath(new URL('../scada-ui/frontend', import.meta.url)) },
+        { find: '@ui-kit', replacement: fileURLToPath(new URL('../../common/ui-kit/frontend', import.meta.url)) },
         {
           find: '@zjarlin/system-api',
-          replacement: fileURLToPath(new URL('../../system/system-api/src', import.meta.url))
+          replacement: fileURLToPath(new URL('../../system/system-api/frontend', import.meta.url))
         }
       ],
       // 页面包与宿主共用同一份 Vue 生态实例，否则响应式、provide/inject、指令全部失效。

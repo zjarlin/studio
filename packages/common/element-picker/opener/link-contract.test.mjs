@@ -1,9 +1,9 @@
-// 跨包契约：浏览器侧（src/browser.ts）生成的链接，扩展侧（uri-args.js）必须原样解析回来。
+// 跨包契约：浏览器侧（frontend/browser.ts）生成的链接，扩展侧（uri-args.js）必须原样解析回来。
 // 两边各自有测试还不够——参数名、编码方式一改就会静默对不上，这条把它们钉在一起。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { editorLinkUrl } from '../src/browser.ts'
+import { editorLinkUrl } from '../frontend/browser.ts'
 
 const require = createRequire(import.meta.url)
 const { parseQuery, folderSpec } = require('./uri-args.js')

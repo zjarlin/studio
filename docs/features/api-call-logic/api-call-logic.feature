@@ -2,7 +2,7 @@
 Feature: 接口调用逻辑
   接口资产可以带一段 TypeScript：保存前编译，运行期在 opaque origin 的 iframe 里执行，
   产出的变量表取代响应体，成为节点 `path` / `script` 的数据源。
-  规则与常量只有一份，在 `packages/common/online-openapi/src/logic.mjs`；本文件只描述可观察行为。
+  规则与常量只有一份，在 `packages/common/online-openapi/frontend/logic.mjs`；本文件只描述可观察行为。
 
   Rule: 逻辑是资产的一部分，坏逻辑不进库
     Scenario: L1.1 保存前编译，通过才落库
@@ -46,7 +46,7 @@ Feature: 接口调用逻辑
       And 一次执行里 `api()` 最多 `LOGIC_MAX_CALLS`（8）次
       And 日志最多 `LOGIC_LOG_MAX`（20）条、每条截到 500 字符
       And 返回值序列化后不超过 `LOGIC_RESULT_MAX_BYTES`（65536 字节）
-      # 证据：`packages/common/online-openapi/src/logic.mjs` 常量与 `logic.test.mjs`
+      # 证据：`packages/common/online-openapi/frontend/logic.mjs` 常量与 `logic.test.mjs`
       # 对应用例：「logicResultVariables：先按字节数拒绝，再解析、再查层级」
 
     Scenario: L2.3 编译器只去类型，模块语法直接拒绝
@@ -61,7 +61,7 @@ Feature: 接口调用逻辑
       Given 绑定里写了 `logic`，但宿主没注入 `io.logic`
       Then 该节点读数的 `error` 是「当前宿主不支持接口调用逻辑」
       And 不静默退回读响应体（那会让取值看起来成功但全是错的）
-      # 证据：`packages/common/online-openapi/src/runtime/api-polling.ts` 的 `executeLogic`
+      # 证据：`packages/common/online-openapi/frontend/runtime/api-polling.ts` 的 `executeLogic`
 
   Rule: 变量表是节点取值的数据源
     Scenario: L3.1 返回值归一
@@ -81,7 +81,7 @@ Feature: 接口调用逻辑
     Scenario: L3.3 逻辑失败只影响挂它的节点
       Then 逻辑错误写进该节点读数的 `error`，同一轮里其它节点照常出值
       And 同一份「接口 + 源码」在一轮取值里只执行一次，多个节点共享同一份冻结的变量表
-      # 证据：`packages/common/online-openapi/src/runtime/api-polling.ts`（按 `code\0source` 去重）
+      # 证据：`packages/common/online-openapi/frontend/runtime/api-polling.ts`（按 `code\0source` 去重）
 
   Rule: 试运行能在保存前验证草稿
     Scenario: L4.1 草稿试运行回显变量与日志
@@ -96,7 +96,7 @@ Feature: 接口调用逻辑
       Given 接口标识非法、草稿为空，或宿主没注入 `runLogic`
       Then 分别是「接口标识需使用字母、数字和下划线…」「先写一段调用逻辑再试运行」「当前宿主不支持在编辑器里试运行调用逻辑」
       And 三种情况都不发请求
-      # 证据：`packages/common/online-openapi/src/composables/use-api-library.ts` 的 `runLogicTest`
+      # 证据：`packages/common/online-openapi/frontend/composables/use-api-library.ts` 的 `runLogicTest`
 
 ## 验收证据（一次跑完）
 

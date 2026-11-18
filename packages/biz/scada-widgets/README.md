@@ -13,27 +13,27 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/plugins/gauge-widgets/` | 指针表、半圆表、圆环/条形/分段进度、液位、数值卡、计数器等 |
-| `src/plugins/indicator-widgets/` | 单灯、方形、三色塔灯、六路面板、阀位指示等 |
-| `src/plugins/button-widgets/` | 图标/状态/分段按钮、急停、步进、复位、二次确认、长按、锁存 |
-| `src/plugins/switch-widgets/` | 拨动/方形/跷板/滑块/双联/旋钮/刻度旋钮/转换/钥匙/拨码开关 |
-| `src/plugins/control-widgets/` | 小尺寸基础控件：按钮、开关、旋钮、指示灯、数值/趋势、页签 |
-| `src/plugins/input-widgets/` | 文本框、下拉、单选复选、滑块、日期时间、级联、树选择、评分等 |
-| `src/plugins/nav-widgets/` | 侧边导航、顶部菜单、面包屑、树、步骤条、页签、分页、标签栏 |
-| `src/plugins/chart-widgets/` | 折线/面积/柱状/条形排行/堆叠/饼/环/玫瑰/占比条等 |
-| `src/plugins/popup-widgets/` | 确认框、提示、表单弹窗、步骤弹窗、抽屉、气泡确认、通知卡 |
-| `src/plugins/alarm-widgets/` | 报警铃、列表、表格、确认卡、等级灯柱、统计格、时段趋势 |
-| `src/plugins/alarm-dashboard/` | 统计卡、告警信息表、设备排名、趋势柱图与整套组合看板 |
-| `src/plugins/composite-widgets/` | 设备面板、数据表格、启动条件、事件时间轴等「一整块页面内容」 |
-| `src/plugins/process-instruments/` | 生产插件样板：数值显示器 + 组件图元注册示例（`PROCESS_VALUE_COMPONENTS`） |
-| `src/plugins/page-widgets/` | **唯一带 `.vue` 的一组**：分类树、筛选栏、查询栏、按钮、数据表格、资产表单、分栏/CRUD 布局 |
-| `src/plugins/form-widgets/` | 动态表单图元：资产里存 form-create 规则 JSON，值只活在运行态 formStore |
-| `src/plugins/widget-kit.mjs` | 模板图元工具包：`property/text/color/number`、`rect/line/path/label/dot`、极坐标与弧形 |
-| `src/plugins/widget-test-kit.mjs` | 图元测试夹具：`assertTextLayout`、`assertPaintResolved` |
-| `src/graphics/symbol-components.mjs` | 组件图元注册表：`registerSymbolComponents` / `resolveSymbolComponent` / `listSymbolComponents` |
-| `src/graphics/symbol-vue-runtime.mjs` | 图元里跑 Vue SFC 的运行时脚本（供隔离 iframe 使用） |
-| `src/graphics/symbol-echarts-runtime.ts` | 图元里跑 ECharts 的运行时脚本 |
-| `src/workspace/symbol-plugins.ts` | **生产装配清单** `SCADA_SYMBOL_PLUGINS`：16 个插件按顺序注册 |
+| `frontend/plugins/gauge-widgets/` | 指针表、半圆表、圆环/条形/分段进度、液位、数值卡、计数器等 |
+| `frontend/plugins/indicator-widgets/` | 单灯、方形、三色塔灯、六路面板、阀位指示等 |
+| `frontend/plugins/button-widgets/` | 图标/状态/分段按钮、急停、步进、复位、二次确认、长按、锁存 |
+| `frontend/plugins/switch-widgets/` | 拨动/方形/跷板/滑块/双联/旋钮/刻度旋钮/转换/钥匙/拨码开关 |
+| `frontend/plugins/control-widgets/` | 小尺寸基础控件：按钮、开关、旋钮、指示灯、数值/趋势、页签 |
+| `frontend/plugins/input-widgets/` | 文本框、下拉、单选复选、滑块、日期时间、级联、树选择、评分等 |
+| `frontend/plugins/nav-widgets/` | 侧边导航、顶部菜单、面包屑、树、步骤条、页签、分页、标签栏 |
+| `frontend/plugins/chart-widgets/` | 折线/面积/柱状/条形排行/堆叠/饼/环/玫瑰/占比条等 |
+| `frontend/plugins/popup-widgets/` | 确认框、提示、表单弹窗、步骤弹窗、抽屉、气泡确认、通知卡 |
+| `frontend/plugins/alarm-widgets/` | 报警铃、列表、表格、确认卡、等级灯柱、统计格、时段趋势 |
+| `frontend/plugins/alarm-dashboard/` | 统计卡、告警信息表、设备排名、趋势柱图与整套组合看板 |
+| `frontend/plugins/composite-widgets/` | 设备面板、数据表格、启动条件、事件时间轴等「一整块页面内容」 |
+| `frontend/plugins/process-instruments/` | 生产插件样板：数值显示器 + 组件图元注册示例（`PROCESS_VALUE_COMPONENTS`） |
+| `frontend/plugins/page-widgets/` | **唯一带 `.vue` 的一组**：分类树、筛选栏、查询栏、按钮、数据表格、资产表单、分栏/CRUD 布局 |
+| `frontend/plugins/form-widgets/` | 动态表单图元：资产里存 form-create 规则 JSON，值只活在运行态 formStore |
+| `frontend/plugins/widget-kit.mjs` | 模板图元工具包：`property/text/color/number`、`rect/line/path/label/dot`、极坐标与弧形 |
+| `frontend/plugins/widget-test-kit.mjs` | 图元测试夹具：`assertTextLayout`、`assertPaintResolved` |
+| `frontend/graphics/symbol-components.mjs` | 组件图元注册表：`registerSymbolComponents` / `resolveSymbolComponent` / `listSymbolComponents` |
+| `frontend/graphics/symbol-vue-runtime.mjs` | 图元里跑 Vue SFC 的运行时脚本（供隔离 iframe 使用） |
+| `frontend/graphics/symbol-echarts-runtime.ts` | 图元里跑 ECharts 的运行时脚本 |
+| `frontend/workspace/symbol-plugins.ts` | **生产装配清单** `SCADA_SYMBOL_PLUGINS`：16 个插件按顺序注册 |
 
 `plugins/*/index.mjs` 导出 `*_PLUGIN` 与 `*_SYMBOLS`/`*_CODES`；新增插件必须在
 `workspace/symbol-plugins.ts` 里 import 并加入数组，否则编辑器和发布页都看不到。
@@ -67,8 +67,8 @@
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 本机可直接跑的纯模型用例（无 @canvas-kernel 别名依赖的两个）
-node --test studio/packages/biz/scada-widgets/src/plugins/form-widgets/form-widgets.test.mjs \
-           studio/packages/biz/scada-widgets/src/plugins/page-widgets/page-filter-bar.test.mjs
+node --test studio/packages/biz/scada-widgets/frontend/plugins/form-widgets/form-widgets.test.mjs \
+           studio/packages/biz/scada-widgets/frontend/plugins/page-widgets/page-filter-bar.test.mjs
 
 # 其余 14 个 *.test.mjs 走 `@canvas-kernel/template` 别名，本机未装 studio 依赖会报
 # Cannot find package '@canvas-kernel/template'；在 182 上由 ui/package.json 的

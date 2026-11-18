@@ -60,10 +60,10 @@
 
 | 组件性质 | 放置位置 | 说明 |
 |---|---|---|
-| 与领域无关的基础 UI 原子件 | `studio/packages/common/ui-kit/src/components/<Name>/` | 跨应用、跨功能复用；不得 import 宿主 store / 字典 / 用户 API |
-| 与平台契约有关但仍跨业务 | `studio/packages/common/<package>/src/components/` | 依赖元数据、权限等公开契约，不依赖具体业务页面 |
-| 系统域特化 | `studio/packages/system/system-<feature>/src/components/` | 用户、部门、租户、字典、菜单等 |
-| 业务域特化 | `studio/packages/biz/<package>/src/**/components/` | IoT、SCADA、项目业务等 |
+| 与领域无关的基础 UI 原子件 | `studio/packages/common/ui-kit/frontend/components/<Name>/` | 跨应用、跨功能复用；不得 import 宿主 store / 字典 / 用户 API |
+| 与平台契约有关但仍跨业务 | `studio/packages/common/<package>/frontend/components/` | 依赖元数据、权限等公开契约，不依赖具体业务页面 |
+| 系统域特化 | `studio/packages/system/system-<feature>/frontend/components/` | 用户、部门、租户、字典、菜单等 |
+| 业务域特化 | `studio/packages/biz/<package>/frontend/**/components/` | IoT、SCADA、项目业务等 |
 | 单页面局部件 | 所属 feature 的 `components/` | 只有一个真实调用方时不得提前提升 |
 | 应用壳专属 | `ui/src/components/` | 只放布局、登录、壳级装配；不得把事实通用件长期留在这里 |
 
@@ -84,7 +84,7 @@
 3. **原样透传 slots**：默认插槽、具名插槽、作用域插槽全部透传，不得逐个枚举已知插槽。
 4. **不复制模板**：包装层不得重新实现下拉、标签、表格、弹窗等通用组件的模板或交互。
 5. **不重新声明通用组件的全部 props**：只声明本层真正消费的特化 props；其余留在 attrs 中自动透传。若声明了与通用组件同名的 prop，它会被本层消费而不再自动透传，必须显式传给通用组件。
-6. **不 import 通用组件内部文件**：只从包公开入口 import，不越过 `index.ts` 直接引用 `src/.` 实现。
+6. **不 import 通用组件内部文件**：只从包公开入口 import，不越过 `index.ts` 直接引用 `frontend/.` 实现。
 7. **不按页面/宿主分支**：包装层不得出现 `mode="sidebar"`、`variant="page"`、`if (isDesktop)` 这类分支；这些差异属于页面组合。
 8. **体量控制**：包装层通常不超过 60 行；超过 100 行说明它在做业务编排或复制 UI，应拆分或把逻辑下沉为 composable / 纯函数。
 9. **`inheritAttrs: false` 必须显式声明**：既然手动透传 attrs，就关闭自动继承，避免 attrs 被应用两次（重复 class、重复事件）。
@@ -189,7 +189,7 @@ defineOptions({ name: 'DictSelect', inheritAttrs: false })
 
 ```vue
 <!-- 反例 1：通用层出现业务名 -->
-<!-- studio/packages/common/ui-kit/src/components/DictSelect/. -->
+<!-- studio/packages/common/ui-kit/frontend/components/DictSelect/. -->
 ```
 
 ```vue
@@ -239,7 +239,7 @@ defineProps<{ dictType: string; userId?: number }>()
 |---|---|---|---|
 | `DictSelect` | `OptionSelect` | `DictSelect`（system / biz / form-create 适配层） | 通用组件只接收 `options` / `variant`；`dictType` 翻译留在包装层 |
 | `DictTag` | `TagList` / `EnumTag` | `DictTag`（system / biz） | 通用组件只接收 `items` / `separator` / `gutter`；字典匹配留在包装层 |
-| `UserSelect` / `DeptSelect`（`ui/src/plugins/formCreate/index.ts` 内联实例） | `EntitySelect` / `RemoteSelect` | 系统包内 `UserSelect` / `DeptSelect` 包装 | 若只在壳内使用可暂留；一旦被包复用，提升到 `system` 包装 |
+| `UserSelect` / `DeptSelect`（历史：宿主 `ui/src/plugins/formCreate/index.ts` 内联实例，该文件已不存在） | `EntitySelect` / `RemoteSelect` | 系统包内 `UserSelect` / `DeptSelect` 包装 | 若只在壳内使用可暂留；一旦被包复用，提升到 `system` 包装 |
 
 迁移规则：
 
@@ -247,7 +247,7 @@ defineProps<{ dictType: string; userId?: number }>()
 - 先补通用组件与包装层，再切换调用方；迁移期间只允许**一个实现**，不得复制第二份。
 - 旧导出如必须保留，使用 `@deprecated` 兼容导出指向新实现，并注明删除条件；不得保留两套模板。
 - 触碰上述组件的任何改动，必须在同一次提交里至少完成“通用组件 + 包装层”拆分，不能继续在 `DictSelect.vue` 里加通用逻辑。
-- 迁移后同步更新 `ui-kit/README.md`、`ui/src/plugins/formCreate/index.ts`、`ui/src/compat/host.ts` 与 CLI 模板中的引用。
+- 迁移后同步更新 `ui-kit/README.md`、`ui-kit/frontend/components/FormCreate/index.ts`、`ui-kit/frontend/compat/host.ts` 与宿主 `ui/src/main.ts` 的装配处。
 
 ## 6. 提交前检查
 
@@ -258,7 +258,7 @@ rg -n "defineOptions\(\{\s*name:\s*['\"](Dict|User|Dept|Tenant|Role|Iot|Device|P
 
 # 2. 通用组件是否暴露业务 props
 rg -n "dictType|userId|deptId|tenantId|productId|deviceId" \
-  studio/packages/common/ui-kit/src/components
+  studio/packages/common/ui-kit/frontend/components
 
 # 3. 是否还有第二份实现 / 旧路径引用
 rg -n "components/(DictSelect|DictTag)|from ['\"].*DictSelect|from ['\"].*DictTag" \

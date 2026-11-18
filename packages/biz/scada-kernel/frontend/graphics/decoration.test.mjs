@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { decorationBox, decorationSvg, normalizeDecoration } from './decoration.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { anchorFor, worldAabb } from './selection-anchor.mjs'
-import SYMBOLS from '../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import SYMBOLS from '../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 import {
   rotateBy,
   scaleBy,

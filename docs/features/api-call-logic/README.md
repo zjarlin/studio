@@ -13,12 +13,12 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `packages/common/online-openapi/src/logic.mjs` | 纯规则：形状校验、作用域、返回值归一、预算常量、消息通道名 |
-| `packages/common/online-openapi/src/logic-transpile.mjs` | TypeScript → JS：只去类型、语法错误与 `import`/`export` 明确拒绝；编译器由宿主注入 |
-| `packages/common/online-openapi/src/logic-sandbox.mjs` | 浏览器执行器：`sandbox="allow-scripts"` 的 iframe、`input`/`api`/`log` 作用域、有界 postMessage |
-| `packages/common/online-openapi/src/runtime/api-polling.ts` | 三层叠加：响应体 → 调用逻辑（可选）→ 节点 `script` / `path` |
-| `packages/common/online-openapi/src/composables/use-api-library.ts` | 编辑器：保存前 `prepareLogic`、试运行草稿并回显变量表与日志 |
-| `packages/biz/scada-host/src/project-assets/api-logic.ts` | 组态宿主端口：单例沙箱、懒加载 `typescript`、身份变化时作废 |
+| `packages/common/online-openapi/frontend/logic.mjs` | 纯规则：形状校验、作用域、返回值归一、预算常量、消息通道名 |
+| `packages/common/online-openapi/frontend/logic-transpile.mjs` | TypeScript → JS：只去类型、语法错误与 `import`/`export` 明确拒绝；编译器由宿主注入 |
+| `packages/common/online-openapi/frontend/logic-sandbox.mjs` | 浏览器执行器：`sandbox="allow-scripts"` 的 iframe、`input`/`api`/`log` 作用域、有界 postMessage |
+| `packages/common/online-openapi/frontend/runtime/api-polling.ts` | 三层叠加：响应体 → 调用逻辑（可选）→ 节点 `script` / `path` |
+| `packages/common/online-openapi/frontend/composables/use-api-library.ts` | 编辑器：保存前 `prepareLogic`、试运行草稿并回显变量表与日志 |
+| `packages/biz/scada-host/frontend/project-assets/api-logic.ts` | 组态宿主端口：单例沙箱、懒加载 `typescript`、身份变化时作废 |
 | `ui/scripts/verify-api-library.mjs` | 浏览器验收：落库字段、试运行回显、编译失败不落库 |
 
 ## 验收命令

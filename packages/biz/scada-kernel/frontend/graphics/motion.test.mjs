@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyDrawingCommands, validateScene } from './scene.mjs'
 import { evaluateShapeAnimations } from './runtime.mjs'
-import SYMBOLS from '../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import SYMBOLS from '../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 
 const binding = { deviceId: 'dev-1', key: 'level', unit: '', decimals: 1, maxAgeMillis: 30000, runningValue: '', alarmValue: '' }
 const node = (extra = {}) => ({

@@ -9,8 +9,8 @@ import {
   requestBodySample,
   responseDocumentation,
   schemaRows,
-} from '../src/openapi'
-import type { ApiDocument } from '../src/types'
+} from '../frontend/openapi'
+import type { ApiDocument } from '../frontend/types'
 
 describe('api studio OpenAPI projection', () => {
   const document: ApiDocument = {

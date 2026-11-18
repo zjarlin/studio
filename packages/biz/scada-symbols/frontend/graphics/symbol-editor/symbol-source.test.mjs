@@ -3,7 +3,7 @@ import test from 'node:test'
 import { detectSymbolSource, normalizeSymbolSource } from './symbol-source.mjs'
 import { draftFromSymbol } from './symbol-draft.mjs'
 import { symbolContentFromHtml } from './symbol-html-model.mjs'
-import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/src/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '../../../../../common/canvas-kernel/frontend/catalog/catalog.mjs'
 
 test('根级 SVG / Vue 自动识别，HTML 内嵌图形不误判', () => {
   for (const source of [

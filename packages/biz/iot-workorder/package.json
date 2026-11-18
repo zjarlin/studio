@@ -7,7 +7,7 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./src/*": "./src/*"
+    "./frontend/*": "./frontend/*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",

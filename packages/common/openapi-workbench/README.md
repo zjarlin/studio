@@ -4,7 +4,7 @@
 
 ## 导出面
 
-[src/index.ts](src/index.ts) 只有 5 行，全部是 `export *`，因此下面 5 个模块的公开符号都从包根可用：
+[frontend/index.ts](frontend/index.ts) 只有 5 行，全部是 `export *`，因此下面 5 个模块的公开符号都从包根可用：
 
 ```ts
 export * from './api-client'

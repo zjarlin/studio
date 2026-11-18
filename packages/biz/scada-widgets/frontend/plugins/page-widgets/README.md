@@ -50,7 +50,7 @@
 3. 首取时机：平铺（不在布局里）的筛选栏与分类树没有别的地方会调 `ensure`，画面加载时必须由 `seedPageWidgets` 统一登记 + 首次取数，否则下拉永远是空的。
 3. 变更动作：`action` 类请求只应在运行态执行，设计态应忽略，避免误改业务数据。
 
-iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `ProjectDrawing.vue`。
+iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataProvider.ts` 与 `ProjectDrawing.vue`。
 
 ## 设计态与运行态
 
@@ -84,7 +84,7 @@ iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `Pr
   - `input`：目标端口。`params` 合并进目标的取数参数并参与元数据选择，`meta` 只参与元数据选择（例如「点这行 → 那边的列变了」但不想把它当查询条件）；
   - `map`：目标字段 ← 取值表达式。`row.<路径>` 取选中行字段、`value` 取端口标量、其余按常量文本；取不到值的目标字段整条跳过，不会把空值当成一次「清空条件查询」。
 - `metaRules`（配在目标控件上）：`{ when: [{ field, equals }], columns, queryFields }`。首条命中的规则替换该控件自己渲染的列/查询字段；不配置或没命中就回落节点配置（**不配置等于既有行为**）。
-- 宿主（`src/project-assets/pageDataProvider.ts`）：收到行选中后先记选中态（`selectedKey`，控件据此渲染选中行），再按 `binds` 把值写成目标节点的参数/元数据，最后让目标取数（表格与分类树会真的重查）。悬空目标直接忽略，配置错误不升级成运行时异常；「重置」会把绑定写入的条件一起清掉。
+- 宿主（`scada-runtime/frontend/project-assets/pageDataProvider.ts`）：收到行选中后先记选中态（`selectedKey`，控件据此渲染选中行），再按 `binds` 把值写成目标节点的参数/元数据，最后让目标取数（表格与分类树会真的重查）。悬空目标直接忽略，配置错误不升级成运行时异常；「重置」会把绑定写入的条件一起清掉。
 - 数据流向：`DrawingCanvas` 把 `pageData`（含 `meta`、`selectedKey`）注入控件，控件只读消费；取数、绑定与元数据计算全在宿主，控件不访问网络、不认识业务接口。
 - 能力边界：可配的是**编排**（谁触发谁、传什么值、显示什么元数据）；join、聚合、分组统计这类**查询本身**仍由后端接口承担。
 - 尚未实现：目标控件目前要手填节点 ID（没有节点选择器）；只做单跳推送，不做链式传播的显式声明；绑定图尚未在服务端保存边界复验（成环/悬空只在前端忽略）；表单字段暂不随元数据规则变化。

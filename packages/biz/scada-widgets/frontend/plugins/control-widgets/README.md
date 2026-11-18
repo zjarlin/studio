@@ -44,8 +44,8 @@
 ## 本机可执行的验证
 
 ```bash
-node --check studio/packages/biz/scada-widgets/src/plugins/control-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/src/plugins/control-widgets/control-widgets.test.mjs
+node --check studio/packages/biz/scada-widgets/frontend/plugins/control-widgets/index.mjs
+node --test studio/packages/biz/scada-widgets/frontend/plugins/control-widgets/control-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:control-widgets:model
 ```

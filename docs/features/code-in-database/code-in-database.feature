@@ -130,7 +130,7 @@ Feature: 将代码存入数据库
       And 编译失败时不返回可替换已发布版本的部分产物
 
       ```bash
-      node --test studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/*.test.mjsgraphics/symbol-source-package/*.test.mjs
+      node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/*.test.mjsgraphics/symbol-source-package/*.test.mjs
       ```
 
 

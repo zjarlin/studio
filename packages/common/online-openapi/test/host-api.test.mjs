@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hostApiRequest, validateApiVariables } from '../src/host-api.mjs'
-import { validateApiContent } from '../src/api-content.mjs'
+import { hostApiRequest, validateApiVariables } from '../frontend/host-api.mjs'
+import { validateApiContent } from '../frontend/api-content.mjs'
 import { validateApiContent as runtimeValidate } from '../../../../lib/biz/scada/src/main/resources/scada-runtime/assets.mjs'
 const get = { transport: 'host', method: 'GET', url: '/iot/items/{{id}}', params: '{{params}}' }
 test('multipart声明仅宿主POST且不接受data模板或blob响应', () => {

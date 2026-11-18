@@ -299,11 +299,11 @@ pnpm demo:meta
 
 ```
 packages/common/permission-meta/
-  src/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
-  src/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
-  src/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if（只给外来包兜底）
-  src/runtime.ts   # v-permission-meta 指令
-  src/index.ts     # 统一出口
+  frontend/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
+  frontend/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
+  frontend/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if（只给外来包兜底）
+  frontend/runtime.ts   # v-permission-meta 指令
+  frontend/index.ts     # 统一出口
   examples/        # 最小可运行示例
 ```
 
@@ -311,7 +311,7 @@ packages/common/permission-meta/
 
 `./page-catalog-plugin` 的 `pageCatalog()` 将菜单采集和页面发现一起接入 Vite，放在 `vue()` 前。ESM 配置可直接 import；CommonJS 配置用 `await import('@zjarlin/permission-meta/page-catalog-plugin')`。
 
-宿主运行时 `dependencies` 中导出 `./pages` 的包才会贡献页面；包的 `pages.ts` 与 `src/views` 同级。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
+宿主运行时 `dependencies` 中导出 `./pages` 的包才会贡献页面；包的 `pages.ts` 与页面目录（`frontend/views` 或历史 `src/views`）同级。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
 
 ### 只写中文名（推荐）
 
@@ -343,12 +343,12 @@ packages/common/permission-meta/
 | `name` | 菜单名（页面 / 目录必填） | 按钮取插槽文案；裸 `<BizAddBtn v-meta />` 取标签名 |
 | `parentName` | 父级的中文名（**可递归多层**，旧名 `group` 等价） | 不写 = 一级菜单 |
 
-**功能字段不写在 `v-meta` 里**，按归属分两处（机制见 `src/catalog/page-settings.ts`）：
+**功能字段不写在 `v-meta` 里**，按归属分两处（机制见 `frontend/catalog/page-settings.ts`）：
 
 | 写在哪 | 放什么 | 为什么 |
 | --- | --- | --- |
 | 宿主 `ui/pages.config.json` 的 `directories` | 中文目录名 → URL 前缀，如 `{ "物联网": "/iot", "维修管理": "/Repair" }` | 目录属于**应用的路由命名空间**，不归任何页面包；拆包 / 缺包时 URL 不变 |
-| 包根 `pages.config.json` 的 `pages` | `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`，键是相对 `src/views` 的组件路径 | 退役开关与直链形态跟包一起走，仍是「装一个依赖就完整组装」 |
+| 包根 `pages.config.json` 的 `pages` | `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`，键是相对页面目录（`frontend/views` 或历史 `src/views`）的组件路径 | 退役开关与直链形态跟包一起走，仍是「装一个依赖就完整组装」 |
 
 ```json
 // 包根 pages.config.json：只写需要覆盖的页面
@@ -538,7 +538,7 @@ import MenuManagement from './MenuManagement.vue'
 
 `./page-packages` 提供依赖发现，`./menu-catalog` 提供纯构建采集，`./installed-menus` 裁剪未安装组件与空目录。包发布时须携带 pages 入口和 Vue 源文件；`pageCatalog()` 同样处理 node_modules 中显式选装的包。
 
-宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。
+宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和页面目录约定（`frontend/views` 或历史 `src/views`）发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。
 
 宿主已有专用工作台时，可通过 `hostOverrides: ['scada/screen/index']` 显式替换包的同路径页面。未声明的重复路径仍报错，不允许两个包悄悄相互覆盖。
 
@@ -557,7 +557,7 @@ import MenuManagement from './MenuManagement.vue'
 - 页面段由文件位置推导（`Inspection/line/index.vue` → `line`），目录段取宿主 `ui/pages.config.json`
   的 `directories`（`巡检管理` → `/inspection`），没登记才退回中文名拼音。
 - `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
-  **写进包根 `pages.config.json` 的 `pages`**，键是相对 `src/views` 的组件路径。
+  **写进包根 `pages.config.json` 的 `pages`**，键是相对页面目录（`frontend/views` 或历史 `src/views`）的组件路径。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
 
 为什么目录不写在页面里：目录属于**应用的路由命名空间**，不归任何页面包。URL 一旦由某个页面

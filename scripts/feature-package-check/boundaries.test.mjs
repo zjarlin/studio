@@ -141,7 +141,7 @@ test('包内相对路径不报（同一个包内部随便写）', () => {
   assert.deepEqual(check(root, [CORE, UI]).problems, [])
 })
 
-test('测试文件的跨包相对路径放行，但只能落在对方 src/ 内', () => {
+test('测试文件的跨包相对路径放行，但只能落在对方源码目录内', () => {
   const root = fixture()
   goodPair(root)
   write(root, 'studio/packages/biz/foo-ui/src/use.test.mjs', "import { value } from '../../foo-core/src/index.mjs'\n")
@@ -149,7 +149,7 @@ test('测试文件的跨包相对路径放行，但只能落在对方 src/ 内',
   write(root, 'studio/packages/biz/foo-ui/src/leak.test.mjs', "import m from '../../foo-core/package.json'\n")
   const { problems } = check(root, [CORE, UI])
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /测试只能相对引用对方 `src\/`/)
+  assert.match(problems[0], /测试只能相对引用对方源码目录（`frontend\/` 或 `src\/`）/)
 })
 
 test('跨仓库相对路径（落到 studio 之外）一律报错', () => {
@@ -199,13 +199,13 @@ test('转发目标不在 studio/lib（指向宿主 ui/ 或后端）：不豁免'
 
 // —— 第三条：伸手进别人 src/* ——
 
-test('包名 + /src/ 深路径：报「伸手进 src/」，指路 exports', () => {
+test('包名 + 源码目录深路径：报「伸手进源码目录」，指路 exports', () => {
   const root = fixture()
   goodPair(root)
   write(root, 'studio/packages/biz/foo-ui/src/deep.mjs', "import { value } from '@zjarlin/foo-core/src/index.mjs'\nexport const v = value\n")
   const { problems } = check(root, [CORE, UI])
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /伸手进了 biz\/foo-core 的 `src\/`/)
+  assert.match(problems[0], /伸手进了 biz\/foo-core 的源码目录（`frontend\/` 或 `src\/`）/)
   assert.match(problems[0], /exports/)
 })
 

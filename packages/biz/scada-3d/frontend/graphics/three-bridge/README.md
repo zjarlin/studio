@@ -60,5 +60,5 @@ DSL 的每个端口只有一个 `medium`，因此一个端口接了两路不同�
 当前目录测试由构建机执行：
 
 ```sh
-node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/*.test.mjs
+node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/*.test.mjs
 ```

@@ -23,7 +23,7 @@
     "inspect-element"
   ],
   "files": [
-    "src",
+    "frontend",
     "dist",
     "README.md",
     "LICENSE"

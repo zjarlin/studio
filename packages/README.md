@@ -1,6 +1,8 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（47 个里的 25 个）额外带一个 `pages.ts`，其余 22 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**（48 个里的 25 个）额外带一个 `pages.ts`，其余 23 个是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+
+两处约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue），`common/cli` 是脚手架模板目录（`templates/`，本身没有 `package.json`）。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -16,7 +18,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 包 | 目录 | 用途 | 关键入口 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
-| `@zjarlin/column-browser` | `common/column-browser` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`ColumnBrowser`、`ColumnNode`）、`./src/columns.mjs` | ✅ | — |
+| `@zjarlin/column-browser` | `common/column-browser` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`ColumnBrowser`、`ColumnNode`）、`./frontend/columns.mjs` | ✅ | — |
 | `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
 | `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`（`createConfigurationCenter`、`readBuildConfiguration`） | ✅ | — |
@@ -25,11 +27,12 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/element-picker` | `common/element-picker` | 元素拾取 → 源码定位（编译期写 `data-source-loc`，运行期 Chrome 式拾取器） | `./vite`、`./location`、`./browser`、`./editor-bridge` | — | — |
 | `@zjarlin/devtools` | `common/devtools` | 生产构建可用的 Vue DevTools：页内 iframe 面板 + 元素拾取浮条（入口默认隐藏，按浏览器偏好记住） | `./vite`（拷贝官方客户端）、`./runtime`（注册钩子）、`./DevToolsSection.vue` | — | — |
 | `@zjarlin/online-openapi-ui` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
-| `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`src/index.ts`） | — | — |
+| `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`frontend/index.ts`） | — | — |
 | `@zjarlin/runtime-crud-ui` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
 | `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
 | `@zjarlin/axios-configuration` | `common/axios-configuration` | 请求配置面板：路径 + 请求头 + Query + JSON body，经宿主注入的客户端发送 | `.`、`./AxiosConfigPanel.vue`、`./model`、`./messages` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
+| `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
 
 ### system —— 平台系统域
@@ -81,7 +84,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行态，只装 `@zjarlin/scada-editor` +
 `@zjarlin/scada-kernel` 就是可嵌入的画面编辑器。页面 `component`、URL 与 `v-meta` 锚点逐字未变，
 新增门禁是 `studio/scripts/feature-package-check/boundaries.mjs`（包清单契约 / 跨包相对路径 / 伸手进别人
-`src/*` / 包级成环 / 模板与样式引用可解析）。规格见 [Studio 组态功能包](../docs/features/scada-feature-packages/README.md)。
+源码目录（`frontend/*` 或历史 `src/*`）/ 包级成环 / 模板与样式引用可解析）。规格见 [Studio 组态功能包](../docs/features/scada-feature-packages/README.md)。
 `biz/iot-workorder`、`biz/iot-data` 七个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
 不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
 所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
@@ -92,16 +95,34 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
+| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
+| **纯后端包** | `shared/` + `backend/`（+ `tests/`），无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-db`、`platform-http`、`plc4x-ts` |
+
+### 包根只有半边，**没有 `src/` 这一层**
+
+一个功能包根下只放它真正拥有的那几块：`shared/`（Zod 物模型 / DTO / 事件名，Node·Bun·浏览器三边可 import）、
+`backend/`（Cordis 插件入口、`router.ts`、`service.ts`）、`frontend/`（页面与前端实现）、`tests/`、`migrations/`。
+不是每个包都要把这些目录凑齐 —— **纯后端包就到 `backend/` 为止，纯前端包就到 `frontend/` 为止**，
+`package.json` 的 `exports` 也只写真实存在的半边。
+
+带页面的功能包只有一种布局（本仓 47 个包全部如此）：
+
+| 页面位置 | `pages.ts` | `component` 推导 |
+| --- | --- | --- |
+| `<包>/frontend/views/**` | `import.meta.glob('./frontend/views/**/*.{vue,tsx}')` | `frontend/views/` 之后去扩展名 |
+
+`permission-meta/frontend/page-packages.ts` 的 `PAGE_VIEWS_DIRS` 仍按 `['src/views', 'frontend/views']` 顺序探测，
+那是给外部存量项目用的兼容分支；**本仓不要再新开 `src/`**。两种布局对后端菜单完全等价：`component` 都是
+「页面目录之后的相对路径」，所以从 `src/views` 搬到 `frontend/views` **不需要改任何菜单、URL 或 `v-meta:id`**。
 
 ## 宿主怎么消费
 
 三条路径必须同时成立，少一条就 `Cannot find module`：
 
 1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "file:../studio/packages/<group>/<name>"`（pnpm workspace 内部用 `workspace:*`）。
-2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/src`，让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
+2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/*/frontend`（纯后端包指 `backend`），让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
 3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
@@ -111,15 +132,15 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 页面能被菜单发现，缺一不可：
 
 1. **被宿主显式依赖** —— 只有出现在 `ui/package.json` 的 **`dependencies`**（不是 `devDependencies`）里的包才会被 `pageCatalog()` 扫描；而且包清单必须导出 `exports['./pages']`，否则发现不了。
-2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（`src/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
+2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
 
-   **锚点只写两个字段**：`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` 一律不写进模板 —— 页面自己的写包根 `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径），目录 URL 写宿主 `ui/pages.config.json` 的 `directories`。目录属于**应用的路由命名空间**，不归任何页面包：URL 若由某一页的 `parent` 钉住，那一页随它的包下线时目录就退回拼音，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。收进宿主目录表后，拆包 / 缺包只影响「那个包的页面」。机制与优先级（`v-meta` 显式值 > 包配置 > 推导）见 `common/permission-meta/src/catalog/page-settings.ts`。
+   **锚点只写两个字段**：`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` 一律不写进模板 —— 页面自己的写包根 `pages.config.json` 的 `pages`（键是相对页面目录的组件路径：`frontend/views`），目录 URL 写宿主 `ui/pages.config.json` 的 `directories`。目录属于**应用的路由命名空间**，不归任何页面包：URL 若由某一页的 `parent` 钉住，那一页随它的包下线时目录就退回拼音，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。收进宿主目录表后，拆包 / 缺包只影响「那个包的页面」。机制与优先级（`v-meta` 显式值 > 包配置 > 推导）见 `common/permission-meta/frontend/catalog/page-settings.ts`。
 3. **管理员会话同步过一次后端菜单** —— 宿主管员登录时把清单同步到 `/system/menu/metadata/sync`，之后路由与侧栏从后端生效菜单装配。
 
 `pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：
 
-- 25 个页面包里 23 个统一写 `./src/views/**/*.{vue,tsx}`；
-- 两处例外：`system-user` 只 glob `./src/views/system/**/index.vue`（`src/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./src/views/**/*.vue`（没有 tsx 页面）。
+- 25 个页面包里 23 个统一写 `./frontend/views/**/*.{vue,tsx}`；
+- 两处例外：`system-user` 只 glob `./frontend/views/system/**/index.vue`（`frontend/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./frontend/views/**/*.vue`（没有 tsx 页面）。
 
 组件路径与后端菜单 `component` 字段一一对应。
 
@@ -162,7 +183,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 | --- | --- |
 | `ui/.eslintrc.cjs` | `ui/package.json` 是 `type: module`，而 ESLint 8 的配置文件必须是 CJS。写成 `.eslintrc.js` 会被当 ESM 解析，`module.exports` 直接抛错 |
 
-一句话：**包内业务代码一律 ESM（`.mjs` / `.ts` / `.vue`），`.cjs` 只用于「宿主环境强制 CJS」的边界文件**；本目录 `src/` 下没有、也不应该有 `.cjs`。
+一句话：**包内业务代码一律 ESM（`.mjs` / `.ts` / `.vue`），`.cjs` 只用于「宿主环境强制 CJS」的边界文件**；本目录 `frontend/` 下没有、也不应该有 `.cjs`。
 
 ## 验证
 
@@ -175,8 +196,8 @@ pnpm test              # openapi-workbench + permission-meta + cli + feature-pac
 pnpm typecheck         # openapi-workbench + permission-meta
 
 # 单个包的纯函数测试
-node --test packages/common/runtime-crud/src/controller.test.mjs
-node --test packages/biz/scada-kernel/src/graphics/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包内
+node --test packages/common/runtime-crud/frontend/controller.test.mjs
+node --test packages/biz/scada-kernel/frontend/graphics/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包内
 
 # 宿主侧（页面包的真实入口）
 cd ../ui

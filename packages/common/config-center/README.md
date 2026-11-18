@@ -35,7 +35,7 @@
 
 ## 公开导出
 
-裸入口 `@zjarlin/config-center`（`src/index.ts`）实际导出：
+裸入口 `@zjarlin/config-center`（`frontend/index.ts`）实际导出：
 
 | 导出 | 说明 |
 | --- | --- |
@@ -50,7 +50,7 @@
 | `fetchRuntimeConfiguration` / `readEnvelope` / `DEFAULT_TIMEOUT_MS` | 传输层与包络解包 |
 | `RuntimeConfigurationState` / `RuntimeConfigurationOptions` / `ConfigurationNormalizer` / `BuildConfiguration` | 类型 |
 
-子路径 `@zjarlin/config-center/src/*` 可用，例如 `src/env.ts` 供 `vite.config.ts` 复用同一套解析。
+子路径 `@zjarlin/config-center/frontend/*` 可用，例如 `frontend/env.ts` 供 `vite.config.ts` 复用同一套解析。
 
 ## 用法
 
@@ -98,10 +98,10 @@ const center = createConfigurationCenter({
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/index.ts` | 公共入口：组装、归一化、状态机 |
-| `src/env.ts` | 构建期解析（`vite.config.ts` 也复用它） |
-| `src/client.mjs` | 传输：一次带超时的 GET，失败不抛；包络按 `code === 0` 判成功 |
-| `src/normalize.mjs` | 归一化白名单 |
+| `frontend/index.ts` | 公共入口：组装、归一化、状态机 |
+| `frontend/env.ts` | 构建期解析（`vite.config.ts` 也复用它） |
+| `frontend/client.mjs` | 传输：一次带超时的 GET，失败不抛；包络按 `code === 0` 判成功 |
+| `frontend/normalize.mjs` | 归一化白名单 |
 | [`AGENTS.md`](./AGENTS.md) | Agent 使用与验证边界 |
 
 `RuntimeConfigurationState` 的 `source` 只有 `remote` / `fallback` 两种；`error` 仅用于 console 诊断，
@@ -110,7 +110,7 @@ const center = createConfigurationCenter({
 ## 验证
 
 ```bash
-node --test studio/packages/common/config-center/src/config-center.test.mjs
+node --test studio/packages/common/config-center/frontend/config-center.test.mjs
 ```
 
 在仓库根执行；不依赖 `node_modules`。覆盖构建期缺失变量报错、前缀归一化、地址拼接、

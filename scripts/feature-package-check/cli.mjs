@@ -24,13 +24,14 @@ if (!existsSync(resolve(appRoot, 'studio', 'packages'))) {
 const coverage = summarize(appRoot)
 const { problems } = checkFeaturePackages(appRoot)
 
-// `summarize` 覆盖所有带 src/views 的目录，`checkFeaturePackages` 只深入已合规的包；
-// 这里补上「有页面目录但入口不成形」的缺口，避免半成品包静默通过。
+// `summarize` 覆盖所有带页面目录（`src/views` / `frontend/views`）的包，
+// `checkFeaturePackages` 只深入已合规的包；这里补上「有页面目录但入口不成形」的缺口，
+// 避免半成品包静默通过。纯后端包没有页面目录，不会出现在 coverage 里。
 const reported = new Set(problems.map((p) => p.slice(0, p.search(/[：(:]/))))
 for (const item of coverage) {
   if (item.pages !== null || reported.has(item.key)) continue
   const reason = item.name === '(无 package.json)' ? '缺少 package.json' : `package.json 未导出 \`${CONTRACT.pagesExport}\``
-  problems.push(`${item.key}：有 ${CONTRACT.viewsDirective}/ 但${reason}`)
+  problems.push(`${item.key}：有 ${item.viewsDirective}/ 但${reason}`)
 }
 
 // 第七条：后端下发的菜单页面必须来自「宿主真的装了」的功能包，否则点进去是空页
@@ -47,7 +48,7 @@ problems.push(...checkHostDependencies(appRoot).problems)
 // 否则拆包 / 缺包会让目录 URL 退回拼音，旧目录行认不到 → 停用，目录上的角色授权一并丢失。
 problems.push(...checkPageAnchorSettings(appRoot).problems)
 
-// 第十条：包级边界。上面九条都只认「带 src/views 的页面包」，组态的能力包（kernel / host /
+// 第十条：包级边界。上面九条都只认「带页面目录的页面包」，组态的能力包（kernel / host /
 // widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，
 // 而它们正是最容易坏的三处：清单漂移、跨包相对路径、伸手进别人 `src/`，外加包级成环。
 const boundaries = checkPackageBoundaries(appRoot)

@@ -1,6 +1,6 @@
 # 账号会话与个人中心
 
-宿主负责登录页、会话持久化、权限加载和 API 生命周期。个人中心界面来自 `packages/system-user/src/views/Profile/PersonalCenter.vue`，通过属性注入资料、翻译和保存操作，不依赖旧宿主的 Form、Cropper 或用户 Store。
+宿主负责登录页、会话持久化、权限加载和 API 生命周期。个人中心界面来自 `packages/system/system-user/frontend/views/Profile/PersonalCenter.vue`，通过属性注入资料、翻译和保存操作，不依赖旧宿主的 Form、Cropper 或用户 Store。
 
 `utils/auth.ts` 是请求客户端与路由共用的低层会话入口。所有数据模式都通过现有后端 `/system/auth/login` 使用账号密码登录，只接受真实访问令牌，不提供免密入口或独立本地认证。旧版空会话、演示标记与本地认证标记均失效；旧版未声明模式的后端令牌保持兼容。密码仅用于本次登录请求，不进入浏览器存储。
 
@@ -16,4 +16,4 @@
 
 挑战过期、检查失败后需获取新挑战；关闭、刷新和卸载会取消请求，并拒绝迟到响应。滑块支持鼠标、触摸和方向键，点选按 310×155 原图换算手机坐标，也可用方向键及空格选择。crypto-js 是兼容已有服务端 ECB 协议所需的唯一额外运行依赖，不复制旧验证码组件的图标和样式依赖。
 
-验证：在模板目录运行 `node --test src/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`。个人资料图元还要在真实 Canvas 内验收骨架、真实资料、更新后强制重读、密码修改、头像 multipart 上传、会话修订号变化时清空旧资料，并断言无外网请求和 console/pageerror。
+验证：在模板目录运行 `node --test packages/common/ui-kit/frontend/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`。个人资料图元还要在真实 Canvas 内验收骨架、真实资料、更新后强制重读、密码修改、头像 multipart 上传、会话修订号变化时清空旧资料，并断言无外网请求和 console/pageerror。

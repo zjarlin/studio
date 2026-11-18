@@ -5,13 +5,13 @@
   "type": "module",
   "description": "组态运行态：图纸运行器、发布页与组件事件、变量历史与趋势/资产过滤/安全域能力，外加「首页」「个人中心」「已发布页面」三个页面",
   "exports": {
-    ".": "./src/published-pages/PublishedPage.vue",
+    ".": "./frontend/published-pages/PublishedPage.vue",
     "./pages": "./pages.ts",
-    "./published": "./src/published-pages/PublishedPage.vue",
-    "./drawing": "./src/project-assets/ProjectDrawing.vue",
-    "./capabilities": "./src/capabilities/trend/trend.mjs",
-    "./echart": "./src/components/Echart.vue",
-    "./src/*": "./src/*",
+    "./published": "./frontend/published-pages/PublishedPage.vue",
+    "./drawing": "./frontend/project-assets/ProjectDrawing.vue",
+    "./capabilities": "./frontend/capabilities/trend/trend.mjs",
+    "./echart": "./frontend/components/Echart.vue",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

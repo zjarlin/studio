@@ -8,4 +8,4 @@
 //
 // 组件路径保持与后端菜单 component 一致（`iot/assembly/**`、`iot/device` 详情页签），
 // 宿主按菜单 component 解析即可。
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

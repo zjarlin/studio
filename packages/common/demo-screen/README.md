@@ -18,10 +18,10 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `pages.ts` | 包入口：`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')` |
-| `src/views/demo/screen/index.vue` | 页面锚点：`v-meta="{ parentName: '示例', name: '示例屏幕' }"`（只写这两项；目录 URL 在宿主 `directories`，本页没有要覆盖的功能字段） |
-| `src/views/demo/screen/DemoScreen.vue` | 展示组件：进入页面后调用一次后台接口并渲染结果 |
-| `src/views/demo/screen/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层；与该页面同一切片，不放 `src/api/` |
+| `pages.ts` | 包入口：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')` |
+| `frontend/views/demo/screen/index.vue` | 页面锚点：`v-meta="{ parentName: '示例', name: '示例屏幕' }"`（只写这两项；目录 URL 在宿主 `directories`，本页没有要覆盖的功能字段） |
+| `frontend/views/demo/screen/DemoScreen.vue` | 展示组件：进入页面后调用一次后台接口并渲染结果 |
+| `frontend/views/demo/screen/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层；与该页面同一切片，不放 `frontend/api/` |
 
 锚点长这样：
 
@@ -43,12 +43,12 @@ defineOptions({ name: 'DemoScreenPage' })
 | `name` | 菜单显示名；页面**必须**写。它不参与 URL：页面段由文件位置推导（要钉死写包根 `pages.config.json`） |
 | `componentName` | **不用写**：路由记录名取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `icon` / `order` | **不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序）。写了会告警，值只作为库里还没有这条菜单时的首扫默认值 |
-| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | **不写进模板**：页面自己的这些字段写包根 `pages.config.json` 的 `pages`（键 = 相对 `src/views` 的组件路径）。采集器仍兼容锚点里的同名写法（第三方包 / 存量宿主），但本仓这么写时门禁第 9 条会报错并点名劝搬 |
+| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | **不写进模板**：页面自己的这些字段写包根 `pages.config.json` 的 `pages`（键 = 相对 `frontend/views` 的组件路径）。采集器仍兼容锚点里的同名写法（第三方包 / 存量宿主），但本仓这么写时门禁第 9 条会报错并点名劝搬 |
 
 `page: true`、`v-meta:id`、`group` 都不用写：模板最外层第一个 `v-meta` 元素就是页面锚点，
 身份由组件路径推导，`group` 是 `parentName` 的旧别名。
 
-`component` 不由手写：扫描时按 `/src/views/` 之后的相对路径去扩展名得出，示例即 `demo/screen/index`，
+`component` 不由手写：扫描时按 `/frontend/views/` 之后的相对路径去扩展名得出，示例即 `demo/screen/index`，
 它同时是页面注册表的 key。所以**文件放哪，`component` 就定了**。
 
 `parentName` 与目录 URL 的分工：`parentName` 只声明「挂到哪个中文目录」，目录 URL 归**宿主应用**的
@@ -64,7 +64,7 @@ defineOptions({ name: 'DemoScreenPage' })
 
 ```json
 {
-  "exports": { ".": "./pages.ts", "./pages": "./pages.ts", "./src/*": "./src/*" }
+  "exports": { ".": "./pages.ts", "./pages": "./pages.ts", "./frontend/*": "./frontend/*" }
 }
 ```
 
@@ -77,7 +77,7 @@ defineOptions({ name: 'DemoScreenPage' })
 
 ## 接口约定
 
-- 页面包不直接 import 宿主 `@/api`，统一走 `@ui-kit/http` 门面；宿主在 `ui/src/config/axios` 里 `configureHttpClient()` 注入。
+- 页面包不直接 import 宿主 `@/api`，统一走 `@ui-kit/http` 门面；宿主在 `ui/src/main.ts` → `@ui-kit/compat/host.ts` 里 `configureHttpClient()` 注入。
 - 示例用匿名可读的 `/system/captcha/config`，不依赖登录态；换成业务接口时把 `url` 换成 `@zjarlin/system-api/**` 里的模块即可。
 
 ```ts

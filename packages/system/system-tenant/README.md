@@ -7,8 +7,8 @@
 
 | 页面 | 列表组件 | 表单组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
-| 租户管理 | [tenant/index.vue](src/views/system/tenant/index.vue) | [TenantForm.vue](src/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
-| 租户套餐 | [tenantPackage/index.vue](src/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](src/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
+| 租户管理 | [tenant/index.vue](frontend/views/system/tenant/index.vue) | [TenantForm.vue](frontend/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
+| 租户套餐 | [tenantPackage/index.vue](frontend/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](frontend/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
 
 - 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：目录 URL 取宿主
   `ui/pages.config.json` 的 `directories`（`系统管理 → /system`），页面段按文件位置推导
@@ -19,8 +19,8 @@
 - 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
 - 租户套餐表单额外依赖 `@zjarlin/system-api/system/menu`（`getSimpleMenusList()` 拉菜单树）
   与 `@ui-kit/utils/tree`（把菜单树转成 `el-tree` 可用的节点结构）。
-- 另有 [TenantSelect.vue](src/components/TenantSelect.vue)（顶栏全局租户切换），不注册页面，
-  由宿主 `App.vue` 通过 `AdminLayout.tenantSelector` 注入；`src/components/messages.ts` 是它的中文词条。
+- 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），不注册页面，
+  由宿主 `App.vue` 通过 `AdminLayout.tenantSelector` 注入；`frontend/components/messages.ts` 是它的中文词条。
 
 ## 接口
 
@@ -34,7 +34,7 @@
 后端在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在 `studio/lib/system/user`
 的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，所以 `/simple-list` 可用。
 
-## 全局租户切换（已实现：`src/components/TenantSelect.vue`）
+## 全局租户切换（已实现：`frontend/components/TenantSelect.vue`）
 
 租户是**唯一的数据隔离维度**，没有「业务项目」这一层 —— 天津北玻、水处理厂各自就是一个租户。
 因此顶栏只有一个租户选择器，切换后整页按新租户重建，不存在「先切租户再切项目」的两级结构。
@@ -66,7 +66,7 @@
 [pages.ts](pages.ts)：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
 `peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/system-api`、`@zjarlin/ui-kit`

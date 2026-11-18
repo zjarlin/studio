@@ -13,7 +13,7 @@ Vue 3 `<script setup>` 工程的**编译期权限元数据采集器**：扫模�
 - 运行期只需要 `vue`；编译期入口需要 `vite` 与 `vue/compiler-sfc`（由 `vue` 包自带，无额外依赖）。
 - 四个子入口：`.`（全量）、`./vite`（Vite 插件 + 编译器 transform）、`./meta`（纯函数 AST→元树）、
   `./runtime`（`v-permission-meta` 指令）。
-- `exports` 指向 `dist/`（`pnpm build` 产出），仓库内与发布包共用同一份源码 `src/`。
+- `exports` 指向 `dist/`（`pnpm build` 产出），仓库内与发布包共用同一份源码 `frontend/`。
 - 当前未发布 npm 制品；跨仓库接入按下方「跨仓库接入」执行。
 
 ## 最小使用
@@ -66,7 +66,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
     中文名拼音（`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
     页面**不**用中文名：名字会改，URL 不该跟着改。
   - 页面的 `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
-    写包根 `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径）；`v-meta` 只留
+    写包根 `pages.config.json` 的 `pages`（键是相对页面目录的组件路径：`frontend/views` 或历史 `src/views`）；`v-meta` 只留
     `parentName` + `name`。优先级：`v-meta` 显式值 > 包配置 > 推导。
   - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 一旦由某一页的 `parent` 钉住，那一页随
     它的包下线时目录就退回拼音 —— `system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping`
@@ -191,4 +191,4 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 
 模板最外层的 `v-meta` 就是页面锚点，`page: true` 不用写；身份由包名 + 组件路径决定，`v-meta:id` 只在后端已存了该行、需要钉住时才保留。`el-button` 的文案自动成为 `type: 3` 按钮，`v-if="$hasPermi([...])"` / `<Auth permi="...">` 里的权限码落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
 
-宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。
+宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和页面目录约定（`frontend/views` 或历史 `src/views`）发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

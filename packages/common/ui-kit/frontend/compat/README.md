@@ -2,16 +2,16 @@
 
 本层供系统页面包调用，只做**接线**，不提供第二套应用壳，也不保存任何组件或工具的第二份实现。
 
-- 组件唯一实现在 `@ui-kit/components/*`。`src/compat/index.ts` 只负责接线：把
+- 组件唯一实现在 `@ui-kit/components/*`。本目录的 `index.ts` 只负责接线：把
   `<Auth>`/`<ContentWrap>`/`<Dialog>`/`<Drawer>`/`<DictTag>`/`<Icon>`/`<IconSelect>`/`<Pagination>`/`<Tooltip>`
   全局注册，注入权限端口，并保留 `v-hasPermi`/`v-hasRole` 的运行期兜底（已弃用；本仓已于 2026-11-16
   全部迁成 `v-if="$hasPermi([...])"`，构建期的 `demotePermissionDirectives()` 只给外来页面包兜底，见 `ui/AGENTS.md`）。
-- 宿主能力经 `src/compat/host.ts` 的 `installHostPorts()` 注入 `@ui-kit/host` 的端口：
+- 宿主能力经本目录 `host.ts` 的 `installHostPorts()` 注入 `@ui-kit/host` 的端口：
   配置、认证、字典、词条、权限、用户 store、缓存与组件映射、HTTP 客户端。必须在 `createApp()`
   之前（模块顶层或 bootstrap 最前）调用一次；重复调用是幂等的。
-- 上传接口由入口 `app.provide(UPLOAD_FILE_API, FileApi)` 注入（见 `src/main.ts`），包内不 import `@/api`。
-- `useI18n` 的旧页面文案位于本目录 `messages.ts`，其他键交给宿主 `src/locales`；
-  页面 auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`，`src/types/auto-imports.d.ts`
+- 上传接口由入口 `app.provide(UPLOAD_FILE_API, FileApi)` 注入（见宿主 `ui/src/main.ts`），包内不 import `@/api`。
+- `useI18n` 的旧页面文案位于本目录 `messages.ts`，其他键交给宿主 `ui/src/locales`；
+  页面 auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`，`../types/auto-imports.d.ts`
   与 Vite 的 `AutoImport` 配置保持一致，类型检查无需先启动 Vite。
 - Element Plus 由应用入口安装；图标来自 `@element-plus/icons-vue`，图标集与解析在
   `@ui-kit/components/Icon/icons`。

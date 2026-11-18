@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/platform-bus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "进程内业务事件总线（Cordis 服务）：按主题订阅/派发，监听器随插件卸载回收，与服务生命周期事件分离。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

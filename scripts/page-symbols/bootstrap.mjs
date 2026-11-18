@@ -36,7 +36,7 @@ const hostedRoute = routeMode !== 'none' && routeCapabilities.required
 const reports = ['adapted-selected-report.json', 'adapted-report.json'].filter((name) => fs.existsSync(path.join(output, name))).flatMap((name) => JSON.parse(fs.readFileSync(path.join(output, name), 'utf8')))
 const needsPermission = reports.some((record) => record.id === id && record.requiresPermission) || pack.files.some((file) => file.path.endsWith('/host/permission.ts') || /\$hasPermi|\$hasRole/.test(file.content))
 const dataProviders = providerNeeds(pack.files, ts, vue)
-const needsHostAuth = pack.files.some((file) => file.path === 'studio/packages/common/ui-kit/src/host/auth.ts')
+const needsHostAuth = pack.files.some((file) => file.path === 'studio/packages/common/ui-kit/frontend/host/auth.ts')
 const needsReady = needsPermission || dataProviders.dict || dataProviders.user || needsHostAuth
 const apiAssets = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8')).assets
 const permissionApi = apiAssets.find((asset) => asset.content.transport === 'host' && asset.content.method === 'GET' && asset.content.url === '/system/auth/get-permission-info')
@@ -72,19 +72,19 @@ for (const prefix of [...new Set([...iconNames].map((name) => name.split(':')[0]
   icons.push({ url, sha256: crypto.createHash('sha256').update(source).digest('hex'), data })
 }
 const sourcePaths = [
-  'studio/packages/common/ui-kit/src/locales/index.ts',
-  'studio/packages/common/ui-kit/src/locales/zh-CN.ts',
-  'studio/packages/common/ui-kit/src/features/account/messages.ts',
-  'studio/packages/common/ui-kit/src/compat/messages.ts',
-  'studio/packages/common/ui-kit/src/host/i18n.ts',
-  'studio/packages/common/ui-kit/src/host/icon-renderer.ts',
-  ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/src/styles/${name}.css`)
+  'studio/packages/common/ui-kit/frontend/locales/index.ts',
+  'studio/packages/common/ui-kit/frontend/locales/zh-CN.ts',
+  'studio/packages/common/ui-kit/frontend/features/account/messages.ts',
+  'studio/packages/common/ui-kit/frontend/compat/messages.ts',
+  'studio/packages/common/ui-kit/frontend/host/i18n.ts',
+  'studio/packages/common/ui-kit/frontend/host/icon-renderer.ts',
+  ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/frontend/styles/${name}.css`)
 ]
-if (needsPermission) { sourcePaths.push('studio/packages/common/ui-kit/src/host/permission.ts', 'studio/packages/common/ui-kit/src/host/config.ts', 'studio/packages/common/ui-kit/src/host/types.ts', 'studio/packages/common/config-center/src/login.mjs') }
-if (dataProviders.dict) { sourcePaths.push('studio/packages/common/ui-kit/src/host/dict.ts', 'studio/packages/common/ui-kit/src/features/account/dict.mjs') }
-if (dataProviders.user) { sourcePaths.push('studio/packages/common/ui-kit/src/host/user.ts') }
-if (needsHostAuth) { sourcePaths.push('studio/packages/common/ui-kit/src/host/auth.ts') }
-if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-host/src/host/source-route.mjs') }
+if (needsPermission) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/permission.ts', 'studio/packages/common/ui-kit/frontend/host/config.ts', 'studio/packages/common/ui-kit/frontend/host/types.ts', 'studio/packages/common/config-center/frontend/login.mjs') }
+if (dataProviders.dict) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/dict.ts', 'studio/packages/common/ui-kit/frontend/features/account/dict.mjs') }
+if (dataProviders.user) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/user.ts') }
+if (needsHostAuth) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/auth.ts') }
+if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-host/frontend/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
 const compactHostStyles = stylePaths.every((name) => !originals.has(name))
 for (const name of sourcePaths) {
@@ -101,8 +101,8 @@ if (compactHostStyles) {
 }
 if (dataProviders.dict || dataProviders.user) {
   pack.files.push({ path: `${base}/data-providers.ts`, content: `import { shallowRef } from 'vue'
-${dataProviders.dict ? `import { configureHostDict } from '../studio/packages/common/ui-kit/src/host/dict.ts'
-import { parseDictDataList } from '../studio/packages/common/ui-kit/src/features/account/dict.mjs'
+${dataProviders.dict ? `import { configureHostDict } from '../studio/packages/common/ui-kit/frontend/host/dict.ts'
+import { parseDictDataList } from '../studio/packages/common/ui-kit/frontend/features/account/dict.mjs'
 const dictionary = shallowRef<Record<string, any[]>>({})
 let pending: Promise<void> | undefined
 async function loadDictOptions() {
@@ -116,7 +116,7 @@ async function loadDictOptions() {
   try { await pending } finally { pending = undefined }
 }
 configureHostDict({ getDictMap: () => dictionary.value, getDictOptions: (type) => dictionary.value[type], loadDictOptions, resetDict: loadDictOptions })` : ''}
-${dataProviders.user ? `import { configureHostUser } from '../studio/packages/common/ui-kit/src/host/user.ts'
+${dataProviders.user ? `import { configureHostUser } from '../studio/packages/common/ui-kit/frontend/host/user.ts'
 const profile = shallowRef<any>(null)
 configureHostUser({ useUserStore: () => ({
   get user() { if (!profile.value) { throw new Error('用户信息尚未就绪') }; return profile.value },
@@ -149,7 +149,7 @@ export function installPermissionSnapshot(value: unknown) {
 }
 export const clearPermissionSnapshot = () => { snapshot.value = { permissions: [], roles: [] } }
 ` })
-  const permissionSource = 'studio/packages/common/ui-kit/src/utils/permission.ts'
+  const permissionSource = 'studio/packages/common/ui-kit/frontend/utils/permission.ts'
   const original = fs.readFileSync(path.join(root, permissionSource), 'utf8')
   const relative = path.posix.relative(path.posix.dirname(permissionSource), state)
   const ast = ts.createSourceFile(permissionSource, original, ts.ScriptTarget.Latest, true)
@@ -183,17 +183,17 @@ const needsPinia = Boolean(pack.npmDependencies.pinia)
 const source = `<script setup lang="ts">
 import { getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
 ${needsPinia ? "import { createPinia, disposePinia } from 'pinia'" : ''}
-${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/biz/scada-host/src/host/source-route.mjs'" : ''}
+${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/biz/scada-host/frontend/host/source-route.mjs'" : ''}
 import { createI18n } from 'vue-i18n'
 import { addCollection, renderSVG, scan } from '@iconify/iconify'
 import Page from '../${child}'
-import { copyMessages } from '../studio/packages/common/ui-kit/src/locales/index.ts'
-import { messages as compatMessages } from '../studio/packages/common/ui-kit/src/compat/messages.ts'
-import { configureHostI18n, configureHostLocale } from '../studio/packages/common/ui-kit/src/host/i18n.ts'
-import { configureIconRenderer } from '../studio/packages/common/ui-kit/src/host/icon-renderer.ts'
-${needsHostAuth ? "import { configureHostAuth } from '../studio/packages/common/ui-kit/src/host/auth.ts'" : ''}
-${needsPermission ? `import { configureHostPermission } from '../studio/packages/common/ui-kit/src/host/permission.ts'
-import { checkPermi, checkRole } from '../studio/packages/common/ui-kit/src/utils/permission.ts'
+import { copyMessages } from '../studio/packages/common/ui-kit/frontend/locales/index.ts'
+import { messages as compatMessages } from '../studio/packages/common/ui-kit/frontend/compat/messages.ts'
+import { configureHostI18n, configureHostLocale } from '../studio/packages/common/ui-kit/frontend/host/i18n.ts'
+import { configureIconRenderer } from '../studio/packages/common/ui-kit/frontend/host/icon-renderer.ts'
+${needsHostAuth ? "import { configureHostAuth } from '../studio/packages/common/ui-kit/frontend/host/auth.ts'" : ''}
+${needsPermission ? `import { configureHostPermission } from '../studio/packages/common/ui-kit/frontend/host/permission.ts'
+import { checkPermi, checkRole } from '../studio/packages/common/ui-kit/frontend/utils/permission.ts'
 import { installPermissionSnapshot, clearPermissionSnapshot } from './permission-state.ts'` : ''}
 ${dataProviders.dict || dataProviders.user ? "import { loadDataProviders, clearDataProviders } from './data-providers.ts'" : ''}
 import './utilities.css'
@@ -277,5 +277,5 @@ pack.files.push({ path: wrapper, content: source })
 pack.entry = wrapper
 for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules', name, 'package.json'), 'utf8')).version }
 fs.writeFileSync(file, JSON.stringify(pack))
-fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/src/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: 'studio/packages/common/ui-kit/src/utils/permission.ts', initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
+fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/frontend/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: 'studio/packages/common/ui-kit/frontend/utils/permission.ts', initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
 console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: resolvedCssNames.size, icons: iconNames.size }))

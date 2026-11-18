@@ -5,7 +5,7 @@
 **悬浮入口默认隐藏**，不盖业务内容；从「个性化设置 → 开发者工具」打开一次后按当前浏览器记住。胶囊右侧的 `×` 可再次隐藏，与设置里的开关同源。
 
 - 使用与边界：[AGENTS.md](./AGENTS.md)
-- 源码：[`src/vite.ts`](./src/vite.ts)（构建期拷贝客户端）、[`src/runtime.ts`](./src/runtime.ts)（hook + RPC + 悬浮层）、[`src/DevToolsSection.vue`](./src/DevToolsSection.vue)（设置里的说明/开关）
+- 源码：[`frontend/vite.ts`](./frontend/vite.ts)（构建期拷贝客户端）、[`frontend/runtime.ts`](./frontend/runtime.ts)（hook + RPC + 悬浮层）、[`frontend/DevToolsSection.vue`](./frontend/DevToolsSection.vue)（设置里的说明/开关）
 
 ## 形态
 
@@ -47,7 +47,7 @@ vueDevTools(),
 ```
 
 ```ts
-// 2. src/main.ts：mount 之前
+// 2. frontend/main.ts：mount 之前
 await installDevTools({
   enabled: devtoolsAllowed(),
   // 「在 VS Code 打开」的目标：第一个是默认动作，选过即记住。

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateSymbolDefinition } from '../catalog.mjs'
 // 图元定义已迁入数据库；单测用与迁移同源的夹具（fixtures 就是种子迁移的输入）。
-import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 import {
   emptyScene,
   validateScene,
@@ -16,7 +16,7 @@ import {
   createCompositionSymbol,
   validateCompositionScene
 } from './model.mjs'
-import { compositionJson } from '../../../../../common/canvas-kernel/src/composition/definition.mjs'
+import { compositionJson } from '../../../../../common/canvas-kernel/frontend/composition/definition.mjs'
 
 const symbol = INDUSTRIAL_SYMBOLS.find((item) => item.ports.length > 1)
 const node = (id, x = 100, extra = {}) => ({

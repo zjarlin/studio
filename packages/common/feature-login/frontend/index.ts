@@ -15,4 +15,4 @@ export {
   normalizeLoginConfiguration,
   validateLoginConfiguration,
   type LoginConfiguration
-} from '../../config-center/src/login.mjs'
+} from '../../config-center/frontend/login.mjs'

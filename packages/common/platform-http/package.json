@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/platform-http",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "tRPC 接口层（Cordis 服务）：路由同名栈 + 调用上下文 + handleRequest(listen 之前必须 db.ready)，服务端内部直接走 caller 不走网络。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@trpc/server": "11.28.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

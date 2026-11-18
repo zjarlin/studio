@@ -2,9 +2,9 @@
 
 一个功能 = 一个包 = 装一个依赖就完整组装。
 
-应用里的页面功能必须整包交付：`package.json` + `pages.ts` + `src/`。页面、API、类型、
-composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` 内；跨切片与宿主只认
-`views/<切片>/public.ts` 这份导出面。
+应用里的页面功能必须整包交付：`package.json` + `pages.ts` + 对应半边的源码目录。页面、API、类型、
+composable、纯函数与测试都落在同一个包的 `frontend/views/<切片>/` 内（历史布局是 `src/views/<切片>/`，
+门禁仍接受）；跨切片与宿主只认 `views/<切片>/public.ts` 这份导出面。
 
 ## 为什么需要它
 
@@ -12,10 +12,10 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 
 ```
 特效件（历史坏法：改造前；这些目录现在都已各自成包）
-  studio/packages/biz/iot/src/api/iot/alert/{config,record}/index.ts   ← API
-  studio/packages/biz/iot/src/api/iot/push-recipient/index.ts          ← API
-  studio/packages/biz/iot/src/views/iot/alert/**                       ← 页面
-  studio/packages/biz/iot/src/features/alarm/**                        ← 通道/纯函数
+  studio/packages/biz/iot/frontend/api/iot/alert/{config,record}/index.ts   ← API
+  studio/packages/biz/iot/frontend/api/iot/push-recipient/index.ts          ← API
+  studio/packages/biz/iot/frontend/views/iot/alert/**                       ← 页面
+  studio/packages/biz/iot/frontend/features/alarm/**                        ← 通道/纯函数
 ```
 
 装 `@zjarlin/iot-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
@@ -25,16 +25,16 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 
 | # | 规则 | 典型坏法 |
 | --- | --- | --- |
-| 1 | 包清单契约：`exports['./pages']` → 包根 `pages.ts`，页面在 `<包>/src/views` | 入口指到 `src/pages.ts`，`discoverPagePackages` 静默跳过 |
-| 2 | 半成品包：有 `src/views` 就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
+| 1 | 包清单契约：`exports['./pages']` → 包根 `pages.ts`，页面在 `<包>/frontend/views`（历史 `src/views` 也接受） | 入口指到包根之外的 `pages.ts`，`discoverPagePackages` 静默跳过 |
+| 2 | 半成品包：有 `frontend/views`（或历史 `src/views`）就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
 | 3 | 依赖声明：用到 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
-| 4 | 平行目录：`src/views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `src/api/iot/alert` 与 `views/iot/alert` 各一半 |
+| 4 | 平行目录：`views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `frontend/api/iot/alert` 与 `frontend/views/iot/alert` 各一半 |
 | 5 | 跨切片/跨包直连：只能引对方的切片公开入口 `views/<B>/public.ts`（含无切片前缀的 `public.ts`），不能伸手进内部文件 | 伸手进对端内部文件，重排目录就崩 |
 | 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
 | 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
 | 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
 | 9 | 页面锚点只写名字：`v-meta` 只许 `parentName` + `name`；由 ≥2 个包供页面的目录必须在宿主 `ui/pages.config.json` 的 `directories` 登记 | 页面自带 `parent` / `path` → 拆包时目录滑回拼音、旧目录停用、目录授权丢失；共享目录未登记同理 |
-| 10 | 组态能力包的包级边界：清单契约、跨包相对路径、伸手进别人 `src/*`、包级成环、模板/样式引用可解析（`boundaries.mjs`） | 组态的能力包（kernel / host / widgets / fbd / cad / editor / agent / flow）一个页面都没有，前 9 条一条都轮不到它们 |
+| 10 | 组态能力包的包级边界：清单契约、跨包相对路径、伸手进别人 `frontend/*`（或历史 `src/*`）、包级成环、模板/样式引用可解析（`boundaries.mjs`） | 组态的能力包（kernel / host / widgets / fbd / cad / editor / agent / flow）一个页面都没有，前 9 条一条都轮不到它们 |
 | 11 | 宿主验收脚本的别名加载器：裸 `node` 起的脚本，闭包里命中 studio 源码别名就必须带 `--import register-dependencies.mjs`（`host-scripts.mjs`） | 拆包后 studio 内部按 `@canvas-kernel/*` 互引，裸 `node` 一进模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 中断整条流水线 |
 
 ### 第 8 条：装得上才算「装一个依赖」
@@ -79,7 +79,7 @@ component 的现行状态从仓库里两种真实写法合成：
 | 写什么 | 写在哪 | 谁读 |
 | --- | --- | --- |
 | 中文目录名 → URL 前缀（`系统管理: '/system'`） | **宿主** `ui/pages.config.json` 的 `directories` | 应用路由命名空间，不归任何页面包 |
-| 页面覆盖字段（`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`） | **包根** `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径，不带 `.vue`） | 跟着提供页面的包一起走 |
+| 页面覆盖字段（`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`） | **包根** `pages.config.json` 的 `pages`（键是相对页面目录的组件路径，不带 `.vue`） | 跟着提供页面的包一起走 |
 | 这页叫什么、挂在哪个目录下 | 页面 `v-meta` 的 `name` + `parentName` | 页面自己 |
 
 为什么必须分开：目录属于**应用的路由命名空间**。URL 一旦由某个页面上的 `parent` 钉住，
@@ -129,7 +129,8 @@ bash studio/scripts/verify-submodule-pin.sh
 ## 新增功能包
 
 1. 建 `studio/packages/biz/<功能>/`：`package.json`（`exports['./pages'] = './pages.ts'`）+
-   `pages.ts`（`import.meta.glob('./src/views/**/*.{vue,tsx}')`）+ `src/views/<切片>/`；
+   `pages.ts`（`import.meta.glob('./frontend/views/**/*.{vue,tsx}')`）+ `frontend/views/<切片>/`
+   （包根**不要**再套一层 `src/`：前端就是 `frontend/`，后端就是 `backend/`，没有的半边不建）；
 2. 切片内自带 `api.ts`、类型、composable、测试；对外只经 `public.ts` 导出；
 3. 宿主 `ui/package.json` 加一条依赖，`vite.config.ts` / `tsconfig.json` 加一条别名
    （前缀相同的别名必须长的在前，`@iot-alert/` 写在 `@iot/` 之前）；

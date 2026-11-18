@@ -5,8 +5,8 @@
   "type": "module",
   "description": "分栏浏览（Finder 分栏视图）：点一栏展开下一栏，选中路径即数据；只认 id/label/children，不认业务字段",
   "exports": {
-    ".": "./src/index.ts",
-    "./src/*": "./src/*",
+    ".": "./frontend/index.ts",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

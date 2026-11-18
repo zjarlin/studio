@@ -43,7 +43,7 @@ Feature: SCADA 组态按功能拆包
 
     Scenario: R2.2 跨包不得伸手进别人 src
       Given 包清单只导出 `.`、具名入口与 `./src/*` 中的显式文件
-      When 调用方写 `@scada-kernel/src/graphics/scene.mjs` 这类深层路径
+      When 调用方写 `@scada-kernel/frontend/graphics/scene.mjs` 这类深层路径
       Then 门禁报「伸手进别人 src」
       And 正确写法是 `@zjarlin/scada-kernel` 或它的具名导出 `./scene`
 
@@ -86,7 +86,7 @@ Feature: SCADA 组态按功能拆包
 
   Rule: 共用运行时源码保留一份
     Scenario: R5.1 export * 转发只对 studio/lib 豁免
-      Given `scada-kernel/src/runtime/assets.mjs` 与 `script.mjs` 各只有一行 `export *`
+      Given `scada-kernel/frontend/runtime/assets.mjs` 与 `script.mjs` 各只有一行 `export *`
       When 门禁判断该文件是否豁免
       Then 仅当文件内容纯为 `export *` 且每条目标都在 `studio/lib/` 下才放行
       And 目标指向 `studio/lib` 之外、或文件里混入 `import` / 业务代码时一律报错
@@ -143,7 +143,7 @@ Feature: SCADA 组态按功能拆包
   Rule: 图元库扩充必须两侧同源、无族要留痕
     Scenario: R10.1 新增图元同时落 fixture、3D 映射与词条
       Given 图元既是画布素材也是一份「语义声明」（设备族、端口介质与方向）
-      When 向 fixture `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json` 追加 12 个图元（242 → 254）
+      When 向 fixture `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` 追加 12 个图元（242 → 254）
         # 2026-11-17 起图元定义不再写进 `catalog.mjs`：几何随 iot-scada 迁移种入 `iot_scada_asset`（`kind='SYMBOL'`），
         # 代码里只剩协议。改图元 = 改 fixture + 重跑生成器，两份 SQL 不得手改。
       Then 三条事实源必须同步：fixture 的 `equipmentType`、`bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES`、`messages.ts` 的中英文词条
@@ -173,8 +173,8 @@ Feature: SCADA 组态按功能拆包
   node studio/scripts/feature-package-check/cli.mjs
   node --test studio/scripts/feature-package-check/boundaries.test.mjs
   node --test studio/scripts/feature-package-check/host-scripts.test.mjs
-  node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs
-  node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs
+  node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs
+  node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs
   node /tmp/scada-split/graph-after.mjs
   git -C studio diff --check
   ```
@@ -183,7 +183,7 @@ Feature: SCADA 组态按功能拆包
   包级边界门禁最初不解析它们。182 首次构建就是这么抓到第一处真实缺陷的：`scada-widgets` 的 4 个页面控件
   指向 `../../graphics/scada-theme.css`，而该文件拆包时跟着去了 `scada-editor`，
   `vite:vue` 报 `ENOENT`、`build` EXIT=1。缺陷本身修好了（主题令牌落到最低使用方
-  `scada-widgets/src/graphics/scada-theme.css`，editor 侧改走 Vite 别名）；盲区也补上了 ——
+  `scada-widgets/frontend/graphics/scada-theme.css`，editor 侧改走 Vite 别名）；盲区也补上了 ——
   门禁第十条现在解析模板/样式引用，悬空即报红，`boundaries.test.mjs` 29/29。见 README「已知边界与残留」。
 
   运行验收（182 TeamCity，2026-11-17 串行重跑，日志 `logs/70–77`；扩到 209 图元后第二轮 `logs/80–86` 同数复现）：

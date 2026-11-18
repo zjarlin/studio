@@ -27,7 +27,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const sqliteDir = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db/migration-sqlite')
 const { REVISION_BATCHES, SEED_BATCHES, revisionRows } = await import('./seed-format.mjs')
-const { validateSymbolDefinition } = await import(resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/catalog.mjs'))
+const { validateSymbolDefinition } = await import(resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/catalog.mjs'))
 
 const args = process.argv.slice(2)
 const only = (() => {

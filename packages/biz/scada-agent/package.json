@@ -5,9 +5,9 @@
   "type": "module",
   "description": "组态画布 AI 助手：把编辑动作编排成画布工具的 Vue 挂件与词条；模型调用复用宿主 page-agent 端口",
   "exports": {
-    ".": "./src/graphics/agent/CanvasAgentTools.vue",
-    "./tools": "./src/graphics/agent/CanvasAgentTools.vue",
-    "./src/*": "./src/*",
+    ".": "./frontend/graphics/agent/CanvasAgentTools.vue",
+    "./tools": "./frontend/graphics/agent/CanvasAgentTools.vue",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

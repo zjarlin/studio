@@ -12,10 +12,10 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/graphics/agent/CanvasAgentTools.vue` | 唯一对外组件：输入框/对话、CAD 导入面板、图层选择、3D 预览、`preview_industrial_scene` 等工具注册 |
-| `src/graphics/agent/messages.ts` | 中英文词条：导入 CAD、转 3D、归档下载、助手提示等 |
-| `src/graphics/agent/README.md` | 交互与保存语义的详细说明（3D 场景随画面保存、工具不写服务端等） |
-| `src/graphics/agent/AGENTS.md` | 维护者须知：工具边界与不可越权项 |
+| `frontend/graphics/agent/CanvasAgentTools.vue` | 唯一对外组件：输入框/对话、CAD 导入面板、图层选择、3D 预览、`preview_industrial_scene` 等工具注册 |
+| `frontend/graphics/agent/messages.ts` | 中英文词条：导入 CAD、转 3D、归档下载、助手提示等 |
+| `frontend/graphics/agent/README.md` | 交互与保存语义的详细说明（3D 场景随画面保存、工具不写服务端等） |
+| `frontend/graphics/agent/AGENTS.md` | 维护者须知：工具边界与不可越权项 |
 
 ## 对外契约
 

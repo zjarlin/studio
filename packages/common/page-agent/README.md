@@ -28,14 +28,14 @@ DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像
 
 | 导出                    | 类型 | 说明                                                    |
 | ----------------------- | ---- | ------------------------------------------------------- |
-| `PageAgent`             | 组件 | 对话胶囊 + 面板本体（`src/PageAgent.vue`）              |
+| `PageAgent`             | 组件 | 对话胶囊 + 面板本体（`frontend/PageAgent.vue`）              |
 | `providePageAgent()`    | 函数 | 在宿主 layout setup 调一次，建立注册表与响应式 revision |
 | `usePageAgent(options)` | 函数 | 页面/画布组件 setup 里注册能力                          |
 | `PageAgentTool`         | 类型 | `{ name, description, parameters, execute }`            |
 | `PageAgentOptions`      | 类型 | `{ id, prompt, getContext, tools }`                     |
 | `JSONSchema`            | 类型 | `Record<string, unknown>`，工具参数 JSON Schema         |
 
-`src/registry.ts` 里还有一个 `injectPageAgent()`，**不从 `index.ts` 导出**，属于包内部使用
+`frontend/registry.ts` 里还有一个 `injectPageAgent()`，**不从 `index.ts` 导出**，属于包内部使用
 （`PageAgent.vue` 靠它拿注册表）。别在宿主里 import 它。
 
 `PageAgent` 的 props：
@@ -179,10 +179,10 @@ Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse`
 验收由 182 / TeamCity 执行（仓库根目录）：
 
 ```sh
-node --test studio/packages/common/page-agent/src/*.test.mjs
+node --test studio/packages/common/page-agent/frontend/*.test.mjs
 ```
 
-测试入口 `src/runtime.test.mjs`，覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、
+测试入口 `frontend/runtime.test.mjs`，覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、
 迟到响应不执行工具、取消后不再产生副作用、未知工具报模型可见错误、截断/超大流不执行工具、
 轮次与体积上限。不伪造通过结果。
 

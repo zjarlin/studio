@@ -2,7 +2,7 @@
 Feature: 工业图元目录存数据库
   工业图元的几何是数据，不是代码：470 条定义分三批随迁移种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），
   前端与画布内核只按 `code` 引用。代码里只剩协议（分类/状态常量、校验、查找）。
-  事实源是夹具 `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json`（第一批 254 条）
+  事实源是夹具 `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`（第一批 254 条）
   与 `industrial-symbols-batch{2,3}.json`（第二 / 第三批各 108 条，均由 6 组 SVG 源编译合并），
   六份 SQL（三批 × PG/SQLite）由生成器按 `seed-format.mjs` 的 `SEED_BATCHES` 产出。
 
@@ -12,7 +12,7 @@ Feature: 工业图元目录存数据库
       Then 它导出 `SYMBOL_CATEGORIES` / `SYMBOL_STATES` / `validateSymbolDefinition` / `symbolPalette` /
         `validateDefinition` / `EQUIPMENT_TYPES` / `findSymbol`
       And 文件里不存在任何 `parts` 字面量或设备几何；`findSymbol(code, catalog)` 找不到图元或没传 `catalog` 时直接抛错
-      # 证据：`node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs`（13/13，数据全取自夹具）
+      # 证据：`node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs`（13/13，数据全取自夹具）
 
     Scenario: R1.2 插件是工厂，空数组不注册
       Given 宿主拿到图元定义（来自 DB 资产或夹具）
@@ -25,7 +25,7 @@ Feature: 工业图元目录存数据库
       Given `scada-kernel` 里每个接收 `catalog` 的函数
       Then 默认值是 `[]`，不是内置图元
       And 漏注入时引用图元的场景报 `unknownSymbol`，不会静默画出另一套图元
-      # 证据：`node --test studio/packages/biz/scada-kernel/src/graphics/decoration.test.mjs`（显式传夹具）
+      # 证据：`node --test studio/packages/biz/scada-kernel/frontend/graphics/decoration.test.mjs`（显式传夹具）
 
   Rule: 每批迁移由夹具生成，可独立复算
     Scenario: R2.1 生成器与产物字节一致
@@ -113,7 +113,7 @@ Feature: 工业图元目录存数据库
       # 批 2 的同类证据在 `artifacts/symbols-batch2/`；画布放置/连线/导出见 R2.2e
 
     Scenario: R2.2e 第二批进画布：放置、按端口连线、导出 SVG、浏览器成像
-      Given 夹具里的 108 条第二批图元与生产导出引擎 `scada-kernel/src/graphics/scene-core.mjs`
+      Given 夹具里的 108 条第二批图元与生产导出引擎 `scada-kernel/frontend/graphics/scene-core.mjs`
       When 逐条调 `exportSymbolSvg`、再把 108 条一起放进 1500×1800 场景过 `validateScene`
       Then 108 条单图导出全部合法：有 `viewBox`、无 `undefined`/`NaN` 泄漏、path 数 = 几何部件数、
         text 数 = 文本部件数、`data-scada-id` 数 = 部件数（983 个部件对应 969 path + 14 text）
@@ -270,7 +270,7 @@ Feature: 工业图元目录存数据库
   node studio/scripts/scada-symbols/verify-seed-sqlite.mjs
   for B in 2 3; do node studio/scripts/scada-symbols/audit-batch-fixture.mjs --batch $B; done
   # ↑ 两层判据：夹具层永远判；证据层在无 artifacts/symbols-batch<N>/ 时标 `evidence: "skipped"`，不假装验过
-  node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs
+  node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs
   node docs/tools/check-feature-docs.mjs
 
   # 画布装配（放置 → 逐端口连线 → 导出 SVG → Chrome 区域采样），需要本机 Chrome

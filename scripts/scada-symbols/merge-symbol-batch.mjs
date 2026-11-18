@@ -5,7 +5,7 @@
 // 文件被改而整份重写；分开存也便于 git diff 看清「哪一组加了哪条」。合并期做的是**结构校验**：
 // 条数与清单一致、code 全库唯一、category 落在协议枚举、字段只留协议认识的那几个。
 //
-// 输出：packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch<N>.json
+// 输出：packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch<N>.json
 // 清单：studio/scripts/scada-symbols/batch<N>-plan.json（组内顺序 = 资产 id 顺序，绝不重排）
 // 顺序：固定按 GROUPS 顺序（machines → vessels → valves → pipes → instruments → treatment），
 //       组内按该批清单顺序 —— 顺序决定资产 id，必须稳定可复现。
@@ -20,10 +20,10 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
-const FIXTURE_DIR = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures')
+const FIXTURE_DIR = resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/fixtures')
 
 const { SYMBOL_CATEGORIES, validateSymbolDefinition } = await import(
-  resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/catalog.mjs')
+  resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/catalog.mjs')
 )
 
 /** 组顺序即 id 顺序；不要排序，排序会让已分配的资产 id 漂移。 */

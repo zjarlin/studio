@@ -49,13 +49,13 @@ for (const source of storageReads) {
   assert(inspectStorage(source, source.startsWith('<') ? 'input.vue' : 'input.ts').length > 0, source)
 }
 
-const trustedHostAuth = fs.readFileSync(path.join(root, 'studio/packages/common/ui-kit/src/host/auth.ts'), 'utf8')
-assert.deepEqual(inspect(trustedHostAuth, 'studio/packages/common/ui-kit/src/host/auth.ts'), [])
-const tenantSelect = fs.readFileSync(path.join(root, 'studio/packages/system/system-tenant/src/components/TenantSelect.vue'), 'utf8')
-assert.deepEqual(inspect(tenantSelect, 'studio/packages/system/system-tenant/src/components/TenantSelect.vue'), [])
+const trustedHostAuth = fs.readFileSync(path.join(root, 'studio/packages/common/ui-kit/frontend/host/auth.ts'), 'utf8')
+assert.deepEqual(inspect(trustedHostAuth, 'studio/packages/common/ui-kit/frontend/host/auth.ts'), [])
+const tenantSelect = fs.readFileSync(path.join(root, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), 'utf8')
+assert.deepEqual(inspect(tenantSelect, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), [])
 
-const hostAuthTarget = 'studio/packages/common/ui-kit/src/host/auth.ts'
-const legacyAuthTarget = 'studio/packages/common/ui-kit/src/utils/auth.ts'
+const hostAuthTarget = 'studio/packages/common/ui-kit/frontend/host/auth.ts'
+const legacyAuthTarget = 'studio/packages/common/ui-kit/frontend/utils/auth.ts'
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['getVisitTenantId', 'setVisitTenantId'] }]), false)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: true, names: ['HostAuthPort'] }]), false)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['getAccessToken'] }]), true)

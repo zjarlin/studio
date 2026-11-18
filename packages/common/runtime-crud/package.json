@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Avue 原生元数据运行时数据页",
   "exports": {
-    ".": "./src/index.ts",
+    ".": "./frontend/index.ts",
     "./pages": "./pages.ts",
-    "./install": "./src/install.ts"
+    "./install": "./frontend/install.ts"
   },
   "peerDependencies": {
     "@zjarlin/ui-kit": "workspace:*",

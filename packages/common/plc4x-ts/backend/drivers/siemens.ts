@@ -1,0 +1,730 @@
+import { scalarByteWidth } from "../byte-transform.ts"
+import {
+  createAddress,
+  invalidAddress,
+  type PlcAddress,
+  type PlcAddressDefaults,
+} from "../../shared/address.ts"
+import { PlcError, toPlcError } from "../../shared/errors.ts"
+import type { PlcDataType } from "../../shared/types.ts"
+import type {
+  PlcCapabilities,
+  PlcDriver,
+  PlcReadRequest,
+  PlcSession,
+  PlcSessionContext,
+  PlcWriteRequest,
+} from "../contract.ts"
+import { FrameBuilder } from "../frame.ts"
+import type { FrameParser } from "../transport.ts"
+
+/**
+ * 西门子 S7（S7comm over ISO-on-TCP / RFC1006）。
+ *
+ * 这里只做「帧」：地址 → 结构化地址、读/写请求 → TPKT+COTP+S7 报文、
+ * 响应 → 裸字节。数据类型、字节序（S7 恒为 ABCD）、换算都在连接层。
+ *
+ * 与上游 `SiemensS7Net` 的差别（都是修正，不是重写）：
+ * 1. 上游 `Read()` 用「找 0xFF 标记 + 按位换算长度」的启发式解析，读字节时长度会被除以 8；
+ *    这里按 S7 头里的 `dataLength` 与数据项的 transportSize 正规解析；
+ * 2. 上游不校验消息号与功能码，迟到的旧响应会被当成新结果；这里两者都校验；
+ * 3. 上游建链报文里少写了 S7 头的错误类/错误码两字节（参数区起点整体前移 2 字节），
+ *    这里按标准 12 字节头组帧。
+ */
+
+/** 上游 `SiemensPLCS` 枚举，名字保留，数值只用于日志对照。 */
+export const SIEMENS_MODELS = ["S1200", "S300", "S400", "S1500", "S200Smart", "S200"] as const
+
+export type SiemensModel = (typeof SIEMENS_MODELS)[number]
+
+/** 区名 → S7 区码，照抄上游 `parseS7Address`。DB 与 V 同为 0x84，靠报文里的 db 号区分。 */
+export const SIEMENS_AREAS = ["DB", "I", "Q", "M", "V", "SM", "P", "AI", "AQ", "T", "C"] as const
+
+export type SiemensArea = (typeof SIEMENS_AREAS)[number]
+
+const AREA_CODES: Record<SiemensArea, number> = {
+  DB: 0x84,
+  I: 0x81,
+  Q: 0x82,
+  M: 0x83,
+  V: 0x84,
+  SM: 0x05,
+  P: 0x80,
+  AI: 0x06,
+  AQ: 0x07,
+  T: 0x1f,
+  C: 0x1e,
+}
+
+/** TPKT 头 4 字节（03 00 len16）。 */
+const TPKT_HEADER_LENGTH = 4
+/** COTP 数据头 3 字节（02 F0 80：DT + EOT + TPDU 号）。 */
+const COTP_DATA_HEADER_LENGTH = 3
+/** S7 头 12 字节：0x32/ROSCTR/冗余/协议号/消息号/参数长/数据长/错误类/错误码。 */
+const S7_HEADER_LENGTH = 12
+/** 单变量读/写的数据项头：返回码 + transportSize + 长度。 */
+const S7_ITEM_HEADER_LENGTH = 4
+
+/**
+ * 单次报文的数据字节上限。
+ *
+ * 222 = 240 − 18：240 是老 CPU（S7-300 / S7-200 Smart）PDU 的固定值，
+ * 18 = S7 头 12 + 读参数 2 + 数据项头 4，即响应用于装数据的全部空间。
+ * 我们在 Setup Communication 里按机型请求 480（1200/1500），但上限仍按 240 这套保守值声明：
+ * 现场一台柜子里常常 300 与 1200 混用，声明大了会在 300 上整段读失败。
+ */
+const SIEMENS_CAPABILITIES: PlcCapabilities = {
+  read: true,
+  write: true,
+  bitRead: true,
+  bitWrite: true,
+  maxBytesPerRequest: 222,
+}
+
+const S7_FUNCTION_READ = 0x04
+const S7_FUNCTION_WRITE = 0x05
+const S7_FUNCTION_SETUP = 0xf0
+
+/** 数据项 transportSize：0x03 = 按位（长度单位是位），其余一律按字节解释。 */
+const TRANSPORT_SIZE_BIT = 0x03
+
+/**
+ * 解析 S7 地址。
+ *
+ * 写法（与上游一致，大小写不敏感）：
+ * - `DB1.DBD4` / `DB1.DBW0` / `DB1.DBB10` / `DB1.DBX0.3` / `DB1.0`（等价 `DBX`）；
+ * - `I0.0` / `Q0.0` / `M0.0` / `V100` / `SM0.0` / `AI0` / `AQ0` / `T1` / `C1` /
+ *   `P` / `PIW256` / `PQW256`。
+ *
+ * `DBB/DBW/DBD/DBX` 只是可读性后缀，**都按起始字节 + 位号**落到同一个结构上：
+ * 宽度由调用方的 `dataType` 决定，地址只回答「从哪开始」。
+ *
+ * 机型前缀 `model=S1500;`，缺省用 `defaultModel`（`siemens-s7` → S1200，
+ * `siemens-s7-200smart` → S200Smart）。机型必须是已知值，否则现场敲错一个字母
+ * 会静默按错机型解释字符串头，宁可直接报错。
+ */
+export function parseSiemensAddress(
+  raw: string,
+  defaults: PlcAddressDefaults = {},
+  defaultModel: SiemensModel = "S1200",
+  protocol = "siemens-s7",
+): PlcAddress {
+  const { rest, model } = parseModelPrefix(raw, defaultModel)
+  // 上游整串转大写，`db1.dbw0` 这种写法在现场点表里很常见，不能只认大写。
+  const text = rest.trim().toUpperCase()
+  if (text.length === 0) throw invalidAddress(raw, "地址为空")
+
+  const options: Record<string, string | number> = { model }
+
+  const withDb = /^DB(\d+)\.(?:DB([BWDX])?)?(\d+)(?:\.(\d+))?$/u.exec(text)
+  if (withDb !== null) {
+    const db = Number(withDb[1])
+    const byteAddress = Number(withDb[3])
+    const bit = withDb[4] === undefined ? undefined : Number(withDb[4])
+    assertBit(raw, bit)
+    options.areaCode = AREA_CODES.DB
+    return createAddress(
+      {
+        protocol,
+        raw,
+        area: "DB",
+        db,
+        offset: byteAddress,
+        ...(bit === undefined ? {} : { bit }),
+        zeroBased: true,
+        options,
+      },
+      defaults,
+    )
+  }
+
+  // 区名长的排前面：`PIW256` 必须先于 `P` 命中，否则会被拆成 P 区 0 号。
+  const withArea = /^(PIW|PQW|SM|AI|AQ|I|Q|M|V|P|T|C)(\d*)(?:\.(\d+))?$/u.exec(text)
+  if (withArea === null) {
+    throw invalidAddress(raw, "无法识别的 S7 地址，示例：DB1.DBW0 / I0.0 / V100 / PIW256")
+  }
+  // `PIW256` / `PQW256` 是「P 区的字」，区名仍然是 P；把宽度后缀剥掉，否则会拼出一个
+  // 不存在的 PIW 区（AREA_CODES 里没有它，响应会在 areaCodeOf 那里才炸，位置太晚）。
+  const matchedArea = withArea[1] as SiemensArea | "PIW" | "PQW"
+  const area: SiemensArea = matchedArea === "PIW" || matchedArea === "PQW" ? "P" : matchedArea
+  const offset = (withArea[2] ?? "") === "" ? 0 : Number(withArea[2])
+  const bit = withArea[3] === undefined ? undefined : Number(withArea[3])
+  assertBit(raw, bit)
+  options.areaCode = AREA_CODES[area]
+  return createAddress(
+    {
+      protocol,
+      raw,
+      area,
+      offset,
+      ...(bit === undefined ? {} : { bit }),
+      zeroBased: true,
+      options,
+    },
+    defaults,
+  )
+}
+
+/** 位号必须在 0..7：S7 的位地址是「字节内第几位」，不是「第几个位」。 */
+function assertBit(raw: string, bit: number | undefined): void {
+  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > 7)) {
+    throw invalidAddress(raw, "位号必须在 0..7（一个字节内）")
+  }
+}
+
+/** 逐个剥 `model=...;` 前缀。未知前缀直接拒，避免把拼错的机型当成地址正文。 */
+function parseModelPrefix(
+  raw: string,
+  fallback: SiemensModel,
+): { readonly rest: string; readonly model: SiemensModel } {
+  let text = raw.trim()
+  let model = fallback
+  for (;;) {
+    const match = /^([^;=]+)=([^;]+);(.*)$/su.exec(text)
+    if (match === null) break
+    const key = (match[1] ?? "").trim().toLowerCase()
+    const value = (match[2] ?? "").trim()
+    text = match[3] ?? ""
+    if (key !== "model") throw invalidAddress(raw, `未知前缀 ${key}=（S7 只认 model=）`)
+    model = toModel(raw, value)
+  }
+  return { rest: text, model }
+}
+
+function toModel(raw: string, value: string): SiemensModel {
+  const upper = value.toUpperCase()
+  for (const candidate of SIEMENS_MODELS) {
+    if (candidate.toUpperCase() === upper) return candidate
+  }
+  throw invalidAddress(raw, `未知机型 model=${value}，可用：${SIEMENS_MODELS.join(" / ")}`)
+}
+
+/** 会话实际使用的机型：地址前缀优先，其次驱动默认值。 */
+function modelOf(address: PlcAddress, fallback: SiemensModel): SiemensModel {
+  const fromAddress = address.options?.model
+  if (typeof fromAddress !== "string") return fallback
+  return toModel(address.raw, fromAddress)
+}
+
+/**
+ * S7 字符串头长度：S7-200 Smart 只有「当前长度」1 字节，其余机型是「最大长度 + 当前长度」2 字节。
+ *
+ * 会话不解析字符串（字符串是连接层按 `dataType: 'string'` 按字节读的），
+ * 但点表迁移时要按机型算「字符串本体从第几字节开始」，所以这条规则作为模块契约导出。
+ */
+export function s7StringHeaderLength(model: SiemensModel): 1 | 2 {
+  return model === "S200Smart" ? 1 : 2
+}
+
+/**
+ * 机型 → Setup Communication 里请求的 PDU 长度。
+ *
+ * S7-200 / 200 Smart / 300 只到 240，请求 480 会被拒或协商失败；400/1200/1500 支持 480。
+ */
+function requestedPduLength(model: SiemensModel): number {
+  return model === "S200" || model === "S200Smart" || model === "S300" ? 240 : 480
+}
+
+function areaCodeOf(address: PlcAddress): number {
+  const fromOptions = address.options?.areaCode
+  if (typeof fromOptions === "number") return fromOptions
+  const area = address.area
+  if (area === undefined) throw invalidAddress(address.raw, "S7 地址缺少区名")
+  const code = AREA_CODES[area as SiemensArea]
+  if (code === undefined) {
+    throw invalidAddress(address.raw, `S7 没有 ${area} 区，可用：${SIEMENS_AREAS.join(" / ")}`)
+  }
+  return code
+}
+
+/**
+ * TPKT 定长帧切分：`03 00 len16` 里的 len 含这 4 字节本身。
+ *
+ * 返回**整帧**（含 TPKT/COTP 头），由 `s7PayloadStart` 再剥 —— 因为建链应答（COTP CC）
+ * 根本没有 S7 头，一个解析器要同时服务两种帧。
+ */
+export function tpktFrameParser(label: string): FrameParser {
+  return (buffer) => {
+    if (buffer.length < TPKT_HEADER_LENGTH) return undefined
+    if (buffer[0] !== 0x03) {
+      throw new PlcError({
+        code: "PROTOCOL_ERROR",
+        message: `${label} 不是 TPKT 报文（首字节 0x${hex2(buffer[0] ?? 0)}）`,
+      })
+    }
+    const length = ((buffer[2] ?? 0) << 8) | (buffer[3] ?? 0)
+    if (length < TPKT_HEADER_LENGTH + COTP_DATA_HEADER_LENGTH) {
+      throw new PlcError({
+        code: "PROTOCOL_ERROR",
+        message: `${label} 的 TPKT 长度 ${length} 过短`,
+        detail: { length },
+      })
+    }
+    // 数据还没收全：TCP 分段是常态，交给传输层继续等。
+    if (buffer.length < length) return undefined
+    return buffer.slice(0, length)
+  }
+}
+
+/** S7 PDU 在整帧里的起点：TPKT(4) + COTP 头。COTP 头长度由首字节自述（DT 为 3，CC 为 18）。 */
+function s7PayloadStart(frame: Uint8Array): number {
+  if (frame.length < TPKT_HEADER_LENGTH + 2) {
+    throw new PlcError({ code: "PROTOCOL_ERROR", message: "S7 响应短于 TPKT+COTP 头" })
+  }
+  const cotpLength = 1 + (frame[4] ?? 0)
+  return TPKT_HEADER_LENGTH + cotpLength
+}
+
+interface S7Response {
+  readonly parameter: Uint8Array
+  readonly data: Uint8Array
+}
+
+/**
+ * 校验并拆开一条 S7 应答。
+ *
+ * 顺序刻意是「头 → 错误类/错误码 → 消息号 → 功能码 → 长度」：
+ * 先看设备明确的错误，再看是不是我们自己发的那条，最后才谈数据；
+ * 反过来的话一条迟到的旧响应会先被当成「数据错位」报出来，日志全是误导。
+ */
+function parseS7Response(
+  frame: Uint8Array,
+  label: string,
+  expectedMessageId: number,
+  expectedFunction: number,
+): S7Response {
+  const start = s7PayloadStart(frame)
+  const body = frame.subarray(start)
+  if (body.length < S7_HEADER_LENGTH) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `${label} 响应不足 S7 头 12 字节（实际 ${body.length}）`,
+      detail: { label, length: body.length },
+    })
+  }
+  if (body[0] !== 0x32) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `${label} 响应不是 S7 报文（S7 头首字节 0x${hex2(body[0] ?? 0)}）`,
+    })
+  }
+  // 下标已由上面的长度检查保证存在。
+  const messageId = ((body[4] ?? 0) << 8) | (body[5] ?? 0)
+  const parameterLength = ((body[6] ?? 0) << 8) | (body[7] ?? 0)
+  const dataLength = ((body[8] ?? 0) << 8) | (body[9] ?? 0)
+  const errorClass = body[10] ?? 0
+  const errorCode = body[11] ?? 0
+  if (errorClass !== 0 || errorCode !== 0) throw s7DeviceError(errorClass, errorCode, label)
+  if (messageId !== expectedMessageId) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `${label} 消息号不匹配：期望 ${expectedMessageId}，收到 ${messageId}`,
+      detail: { expected: expectedMessageId, received: messageId },
+    })
+  }
+  if (S7_HEADER_LENGTH + parameterLength + dataLength > body.length) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `${label} 长度不符：头声明参数 ${parameterLength} + 数据 ${dataLength}，实际可用 ${body.length - S7_HEADER_LENGTH}`,
+      detail: { parameterLength, dataLength, available: body.length - S7_HEADER_LENGTH },
+    })
+  }
+  const parameter = body.subarray(S7_HEADER_LENGTH, S7_HEADER_LENGTH + parameterLength)
+  const data = body.subarray(
+    S7_HEADER_LENGTH + parameterLength,
+    S7_HEADER_LENGTH + parameterLength + dataLength,
+  )
+  const functionCode = parameter[0]
+  if (functionCode !== expectedFunction) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `${label} 功能码不匹配：期望 0x${hex2(expectedFunction)}，收到 ${
+        functionCode === undefined ? "（缺失）" : `0x${hex2(functionCode)}`
+      }`,
+    })
+  }
+  return { parameter, data }
+}
+
+interface ItemPayload {
+  readonly transportSize: number
+  /** 协议给的原始长度：按位项是位数，按字节项是字节数。 */
+  readonly length: number
+  /** 载荷本身（按位项是打包后的字节）。 */
+  readonly bytes: Uint8Array
+}
+
+/** 取出数据项。返回码不是 0xFF 时 S7 不会给数据，按设备拒绝处理。 */
+function extractItem(data: Uint8Array, raw: string): ItemPayload {
+  if (data.length < S7_ITEM_HEADER_LENGTH) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `S7 数据项头不足 ${S7_ITEM_HEADER_LENGTH} 字节（实际 ${data.length}）`,
+      detail: { raw, length: data.length },
+    })
+  }
+  // 下标已由上面的长度检查保证存在。
+  const returnCode = data[0] ?? 0
+  const transportSize = data[1] ?? 0
+  const length = ((data[2] ?? 0) << 8) | (data[3] ?? 0)
+  if (returnCode !== 0xff) {
+    throw new PlcError({
+      code: "DEVICE_ERROR",
+      message: `S7 数据项返回码 0x${hex2(returnCode)}（${describeReturnCode(returnCode)}）：${raw}`,
+      detail: { returnCode, raw, transportSize, length },
+    })
+  }
+  const payload = data.subarray(S7_ITEM_HEADER_LENGTH)
+  const needed = transportSize === TRANSPORT_SIZE_BIT ? Math.ceil(length / 8) : length
+  if (payload.length < needed) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `S7 数据项被截断：声明 ${needed} 字节，实际 ${payload.length}`,
+      detail: { raw, transportSize, length, available: payload.length },
+    })
+  }
+  return { transportSize, length, bytes: payload.slice(0, needed) }
+}
+
+/** S7 数据项返回码的中文解释（手册 `Data Transport Error Code` 一表）。 */
+function describeReturnCode(code: number): string {
+  switch (code) {
+    case 0x01:
+    case 0x02:
+    case 0x03:
+    case 0x04:
+    case 0x05:
+      return "硬件故障/访问被拒"
+    case 0x06:
+      return "不支持该类型"
+    case 0x0a:
+      return "对象不存在（地址越界或数据块不存在）"
+    case 0xff:
+      return "成功"
+    default:
+      return "未知返回码"
+  }
+}
+
+function s7DeviceError(errorClass: number, errorCode: number, label: string): PlcError {
+  return new PlcError({
+    code: "DEVICE_ERROR",
+    message: `${label} 被设备拒绝：错误类 0x${hex2(errorClass)}，错误码 0x${hex2(errorCode)}`,
+    detail: { errorClass, errorCode },
+  })
+}
+
+function hex2(value: number): string {
+  return (value & 0xff).toString(16).padStart(2, "0").toUpperCase()
+}
+
+interface ItemSpec {
+  readonly areaCode: number
+  readonly db: number
+  readonly byteAddress: number
+  readonly bit: number
+  readonly transportSize: number
+  readonly length: number
+}
+
+/**
+ * S7 地址数据项（12 字节）。`item[3]` 是 transportSize（请求侧 0x01 位 / 0x02 字节），
+ * `item[9..11]` 是 **24 位位地址** = 字节地址 × 8 + 位号 —— S7 的地址域是位，不是字节。
+ */
+function buildItem(spec: ItemSpec): Uint8Array {
+  const bitAddress = spec.byteAddress * 8 + spec.bit
+  return new FrameBuilder()
+    .u8s(0x12, 0x0a, 0x10)
+    .u8(spec.transportSize)
+    .u16be(spec.length)
+    .u16be(spec.db)
+    .u8(spec.areaCode)
+    .u8s((bitAddress >>> 16) & 0xff, (bitAddress >>> 8) & 0xff, bitAddress & 0xff)
+    .toBytes()
+}
+
+/** 组 TPKT + COTP(DT) + S7 作业帧。长度字段全部由实际内容算，不手写常量。 */
+function jobFrame(messageId: number, parameter: Uint8Array, data: Uint8Array): Uint8Array {
+  const total =
+    TPKT_HEADER_LENGTH + COTP_DATA_HEADER_LENGTH + S7_HEADER_LENGTH + parameter.length + data.length
+  const s7 = new FrameBuilder()
+    .u8s(0x32, 0x01, 0x00, 0x00)
+    .u16be(messageId)
+    .u16be(parameter.length)
+    .u16be(data.length)
+    // 请求侧错误类/错误码恒 0。
+    .u8s(0x00, 0x00)
+    .bytes(parameter)
+    .bytes(data)
+    .toBytes()
+  return new FrameBuilder().u8s(0x03, 0x00).u16be(total).u8s(0x02, 0xf0, 0x80).bytes(s7).toBytes()
+}
+
+/**
+ * COTP 连接请求（CR）。
+ *
+ * 参数区：`C0 01 0A`（TPDU 1024）、`C1 02 01 00`（源 TSAP）、`C2 02 01 02`（目标 TSAP = 机架 0 / 槽位 2，
+ * 即 S7-1200/1500 的默认 PG 连接）。上游把「连接类型 2」直接写进源 TSAP 的末字节，
+ * 这里按 ISO 8073 的参数语义写死，语义才对得上。
+ */
+function buildConnectionRequest(): Uint8Array {
+  const total = TPKT_HEADER_LENGTH + 18
+  return new FrameBuilder()
+    .u8s(0x03, 0x00)
+    .u16be(total)
+    .u8s(0x11, 0xe0)
+    .u16be(0x0000)
+    .u16be(0x0001)
+    .u8(0x00)
+    .u8s(0xc0, 0x01, 0x0a)
+    .u8s(0xc1, 0x02, 0x01, 0x00)
+    .u8s(0xc2, 0x02, 0x01, 0x02)
+    .toBytes()
+}
+
+/** S7 Setup Communication：协商 PDU 长度与并行作业数。 */
+function buildSetupCommunication(messageId: number, pduLength: number): Uint8Array {
+  const parameter = new FrameBuilder()
+    .u8s(S7_FUNCTION_SETUP, 0x00)
+    .u16be(0x0001)
+    .u16be(0x0001)
+    .u16be(pduLength)
+    .toBytes()
+  return jobFrame(messageId, parameter, new Uint8Array(0))
+}
+
+interface SiemensSessionOptions {
+  readonly defaultModel: SiemensModel
+}
+
+/**
+ * 一条 S7 会话。
+ *
+ * 握手只做一次（`connect()` 幂等）：COTP CR/CC 建 ISO 连接 → Setup Communication 协商 PDU。
+ * 之后每次读写都是一条 TPKT 帧；消息号自增用于识别迟到的旧响应。
+ */
+export class SiemensSession implements PlcSession {
+  private ready = false
+  private pending: Promise<void> | undefined
+  private messageId = 1
+
+  constructor(
+    private readonly context: PlcSessionContext,
+    private readonly options: SiemensSessionOptions,
+  ) {}
+
+  async connect(): Promise<void> {
+    if (this.ready) return
+    if (this.pending !== undefined) return await this.pending
+    const attempt = this.handshake().then(
+      () => {
+        this.ready = true
+        this.pending = undefined
+      },
+      (error: unknown) => {
+        this.pending = undefined
+        throw error
+      },
+    )
+    this.pending = attempt
+    return await attempt
+  }
+
+  close(): void {
+    // 传输由连接层关闭；这里只标记会话失效，下次 read/write 会重新握手。
+    this.ready = false
+    this.pending = undefined
+  }
+
+  async read(request: PlcReadRequest): Promise<Uint8Array> {
+    if (request.bytes <= 0) return new Uint8Array(0)
+    await this.ensureConnected()
+    const address = request.address
+    const bits = request.bit
+    // 机型这里只用于排障：同一条报文在 200 Smart 与 1200 上的字符串头语义不同，
+    // 现场看到读数偏移时，日志里必须能回答「按哪个机型解释的」。
+    const model = modelOf(address, this.options.defaultModel)
+    this.context.log("debug", `[siemens-s7] 读 ${address.raw}`, {
+      model,
+      area: address.area,
+      db: address.db,
+      offset: address.offset,
+      bit: bits,
+      bytes: request.bytes,
+    })
+    const item = buildItem({
+      areaCode: areaCodeOf(address),
+      db: address.db ?? 0,
+      byteAddress: address.offset,
+      // 位读用地址里的位号；字节/字读一律从字节边界开始，位号被忽略（S7 不接受非对齐字访问）。
+      bit: bits ? (address.bit ?? 0) : 0,
+      transportSize: bits ? 0x01 : 0x02,
+      length: request.bytes,
+    })
+    const parameter = new FrameBuilder().u8s(S7_FUNCTION_READ, 0x01).bytes(item).toBytes()
+    const messageId = this.nextMessageId()
+    const response = await this.exchange(jobFrame(messageId, parameter, new Uint8Array(0)), "S7 读")
+    const parsed = parseS7Response(response, "S7 读", messageId, S7_FUNCTION_READ)
+    const payload = extractItem(parsed.data, address.raw)
+    if (bits) {
+      // 位读：设备回的是打包字节，bit0 是起始位的值；上层要「每字节一个 0/1」，长度 = 位个数。
+      const count = request.bytes
+      if (payload.bytes.length * 8 < count) {
+        throw new PlcError({
+          code: "PROTOCOL_ERROR",
+          message: `S7 位读返回 ${payload.bytes.length} 字节，不够 ${count} 位：${address.raw}`,
+          detail: { raw: address.raw, bits: count, bytes: payload.bytes.length },
+        })
+      }
+      const out = new Uint8Array(count)
+      for (let index = 0; index < count; index += 1) {
+        out[index] = ((payload.bytes[index >> 3] ?? 0) >> (index & 7)) & 1
+      }
+      return out
+    }
+    if (payload.bytes.length < request.bytes) {
+      throw new PlcError({
+        code: "PROTOCOL_ERROR",
+        message: `S7 读返回 ${payload.bytes.length} 字节，少于请求的 ${request.bytes}：${address.raw}`,
+        detail: { raw: address.raw, requested: request.bytes, received: payload.bytes.length },
+      })
+    }
+    return payload.bytes.slice(0, request.bytes)
+  }
+
+  async write(request: PlcWriteRequest): Promise<void> {
+    const payloadBytes = request.payload
+    if (payloadBytes.length === 0) {
+      throw new PlcError({
+        code: "INVALID_VALUE",
+        message: `写入 ${request.address.raw} 需要至少 1 字节`,
+      })
+    }
+    await this.ensureConnected()
+    const address = request.address
+    const model = modelOf(address, this.options.defaultModel)
+    this.context.log("debug", `[siemens-s7] 写 ${address.raw}`, {
+      model,
+      bytes: payloadBytes.length,
+      bit: request.bit,
+    })
+    const item = buildItem({
+      areaCode: areaCodeOf(address),
+      db: address.db ?? 0,
+      byteAddress: address.offset,
+      bit: request.bit ? (address.bit ?? 0) : 0,
+      transportSize: 0x02,
+      length: payloadBytes.length,
+    })
+    // 写数据区头：`00 04 <位长度>`，然后才是值；S7 要求数据区总长为偶数。
+    // 位写也走这条：与上游一致，一次写 8 位（整字节），因此会覆盖同字节内的邻居位。
+    const data = new FrameBuilder()
+      .u8s(0x00, 0x04)
+      .u16be(payloadBytes.length * 8)
+      .bytes(payloadBytes)
+    if (payloadBytes.length % 2 !== 0) data.u8(0x00)
+    const parameter = new FrameBuilder().u8s(S7_FUNCTION_WRITE, 0x01).bytes(item).toBytes()
+    const messageId = this.nextMessageId()
+    const response = await this.exchange(jobFrame(messageId, parameter, data.toBytes()), "S7 写")
+    parseS7Response(response, "S7 写", messageId, S7_FUNCTION_WRITE)
+  }
+
+  private async ensureConnected(): Promise<void> {
+    if (!this.ready) await this.connect()
+  }
+
+  private nextMessageId(): number {
+    const id = this.messageId
+    this.messageId = (this.messageId + 1) & 0xffff
+    return id
+  }
+
+  private async exchange(frame: Uint8Array, label: string): Promise<Uint8Array> {
+    return await this.context.transport.transact(
+      frame,
+      tpktFrameParser(label),
+      this.context.timeoutMs,
+    )
+  }
+
+  /** 两步握手。任一步的传输/格式失败都收敛成 CONNECT_FAILED，设备拒绝则原样抛 DEVICE_ERROR。 */
+  private async handshake(): Promise<void> {
+    const pduLength = requestedPduLength(this.options.defaultModel)
+    try {
+      const cc = await this.exchange(buildConnectionRequest(), "COTP 连接应答")
+      const pduType = cc[5] ?? 0
+      if (cc[4] !== 0x11 || pduType !== 0xd0) {
+        throw new PlcError({
+          code: "CONNECT_FAILED",
+          message: `S7 连接被拒绝：COTP 应答类型 0x${hex2(cc[4] ?? 0)}/0x${hex2(pduType)}${
+            pduType === 0x80 ? "（DR，对端主动断开）" : ""
+          }`,
+          detail: { pduType },
+        })
+      }
+      const setupId = this.nextMessageId()
+      const setup = await this.exchange(
+        buildSetupCommunication(setupId, pduLength),
+        "Setup Communication",
+      )
+      parseS7Response(setup, "Setup Communication", setupId, S7_FUNCTION_SETUP)
+      this.context.log("info", "[siemens-s7] 握手完成", {
+        model: this.options.defaultModel,
+        pduLength,
+      })
+    } catch (error) {
+      const info = toPlcError(error, "CONNECT_FAILED")
+      if (info.code === "DEVICE_ERROR") throw info
+      throw new PlcError({
+        code: "CONNECT_FAILED",
+        message: `S7 握手失败（机型 ${this.options.defaultModel}）：${info.message}`,
+        cause: error,
+      })
+    }
+  }
+}
+
+export interface SiemensDriverOptions {
+  readonly protocol: string
+  readonly defaultModel: SiemensModel
+  readonly defaultPort?: number
+}
+
+/**
+ * 造一个 S7 驱动。
+ *
+ * `siemens-s7` 与 `siemens-s7-200smart` 的差异只有「机型默认值」
+ * （影响 Setup 里请求的 PDU 长度与字符串头长度），所以共用一份会话代码。
+ */
+export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
+  return {
+    protocol: options.protocol,
+    transportKind: "tcp",
+    ...(options.defaultPort === undefined ? {} : { defaultPort: options.defaultPort }),
+    // S7 线上恒为大端，且字不交换：四边形值 `ABCD`。
+    defaultDataFormat: "ABCD",
+    capabilities: SIEMENS_CAPABILITIES,
+    parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress {
+      return parseSiemensAddress(raw, defaults, options.defaultModel, options.protocol)
+    },
+    byteWidth(type: PlcDataType): number {
+      return scalarByteWidth(type)
+    },
+    // S7 的 offset 是字节地址（`DB1.DBB10`），位号另存于 `address.bit`。
+    addressUnit(): "byte" {
+      return "byte"
+    },
+    createSession(context: PlcSessionContext): PlcSession {
+      return new SiemensSession(context, { defaultModel: options.defaultModel })
+    },
+  }
+}
+
+export const siemensDrivers: readonly PlcDriver[] = [
+  createSiemensDriver({ protocol: "siemens-s7", defaultModel: "S1200", defaultPort: 102 }),
+  createSiemensDriver({
+    protocol: "siemens-s7-200smart",
+    defaultModel: "S200Smart",
+    defaultPort: 102,
+  }),
+]

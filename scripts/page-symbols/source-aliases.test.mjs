@@ -38,7 +38,7 @@ test('真实宿主解析到宿主源码根，包内源码可回落到宿主配�
   assert.equal(resolver.resolve('@/config', 'ui/src/pages/home/index.vue'), 'ui/src/config.ts')
   assert.equal(
     resolver.resolve('@ui-kit/locales', 'ui/src/pages/home/index.vue'),
-    'studio/packages/common/ui-kit/src/locales/index.ts',
+    'studio/packages/common/ui-kit/frontend/locales/index.ts',
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
   assert.equal(withHostFallback.resolve('@/config', 'studio/packages/biz/iot/preview-wrapper.vue'), 'ui/src/config.ts')
@@ -65,23 +65,23 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
   try {
     write(path.join(root, 'studio/pnpm-workspace.yaml'), 'packages:\n  - packages/*/*\n')
     write(path.join(root, 'studio/packages/common/ui-kit/package.json'), JSON.stringify({ name: '@scope/ui-kit' }))
-    write(path.join(root, 'studio/packages/common/ui-kit/src/locales/index.ts'), 'export const t = String\n')
+    write(path.join(root, 'studio/packages/common/ui-kit/frontend/locales/index.ts'), 'export const t = String\n')
     write(path.join(root, 'studio/packages/other/ui-kit/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
     write(path.join(root, 'studio/packages/other/ui-kit/src/index.ts'), 'export const value = true\n')
     write(path.join(root, 'studio/packages/biz/iot/tsconfig.json'), JSON.stringify({
       compilerOptions: {
         baseUrl: '.',
         paths: {
-          '@ui-kit/*': ['node_modules/@scope/ui-kit/src/*'],
+          '@ui-kit/*': ['node_modules/@scope/ui-kit/frontend/*'],
           '@missing/*': ['node_modules/@scope/missing/src/*'],
           '@escape/*': ['node_modules/@scope/ui-kit/../../../outside/*'],
         },
       },
     }))
-    write(path.join(root, 'studio/packages/biz/iot/src/page.ts'), 'export const page = true\n')
+    write(path.join(root, 'studio/packages/biz/iot/frontend/page.ts'), 'export const page = true\n')
     const resolver = createSourceAliasResolver(root, { ts })
-    const sourceFile = 'studio/packages/biz/iot/src/page.ts'
-    assert.equal(resolver.resolve('@ui-kit/locales', sourceFile), 'studio/packages/common/ui-kit/src/locales/index.ts')
+    const sourceFile = 'studio/packages/biz/iot/frontend/page.ts'
+    assert.equal(resolver.resolve('@ui-kit/locales', sourceFile), 'studio/packages/common/ui-kit/frontend/locales/index.ts')
     assert.equal(resolver.resolve('@ui-kit/features/missing', sourceFile), null)
     assert.equal(resolver.resolve('@missing/value', sourceFile), null)
     assert.equal(resolver.resolve('@escape/value', sourceFile), null)

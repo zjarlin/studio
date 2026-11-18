@@ -13,19 +13,19 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/graphics/IndustrialLibrary.vue` | **对外主组件**：图库 + 画布 + 属性面板 + 工具栏 + `CanvasAgentTools`，编辑态与 `mode: 'run'` 预览共用 |
-| `src/graphics/DrawingCanvas.vue` | Leafer 画布本体：选择、拖拽、缩放、旋转、连线、HTML 图元快照探测 |
-| `src/graphics/DrawingToolbar.vue` `SelectionToolbar.vue` `DrawingStatusBar.vue` `CanvasNavigation.vue` `PanelRail.vue` | 编辑动作的唯一可见入口：连线、复制/删除、撤销重做、适应画布、状态栏与缩放 |
-| `src/graphics/SelectionInspector.vue` `InspectorTabs.vue` `FloatingPropertyForm.vue` `PropertyListEditor.vue` | 检查器与属性表单（浮动/CAD 布局与固定面板两种形态） |
-| `src/graphics/ShapeProperties.vue` `ShapeInputSection.vue` `ShapeOutput.vue` `ShapeAppearanceRules.vue` `StateSwatches.vue` `VisibilityConditionEditor.vue` | 形状属性、可写输入、输出投影、外观规则、状态取色、显示条件 |
-| `src/graphics/DecorationEditor.vue` `MotionBar.vue` `CapabilityComposer.vue` `SymbolToolbar.vue` `SourceComponentPropsEditor.vue` | 装饰件、运动参数、能力开关组合、图元工具条、组件图元的 props 编辑 |
-| `src/graphics/EventBindingsEditor.vue` `EventBindingRow.vue` `EventActionEditor.vue` `HttpActionFields.vue` `DialogActionFields.vue` | 事件绑定与动作字段（HTTP / 弹窗 / 提示） |
-| `src/graphics/RuntimeReadings.vue` `CanvasDataDialog.vue` | 编辑期的运行读数展示与「数据绑定」预览弹窗 |
-| `src/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` `useSelectionBar.ts` | 工作区状态、交互事件、运行事件、主题与选择条的组合式函数 |
-| `src/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`selection-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
-| `src/graphics/composition/` | 组合图元：`render-scene.mjs`（分层渲染副本与诊断）、`CompositionSaveDialog.vue`、`messages.ts`，契约见该目录 README |
-| `src/graphics/messages.ts` | 本包中英文词条 |
-| `src/graphics/README.md` | 图库/绘图指令/scene API/形状限制的历史说明，与本文件互补 |
+| `frontend/graphics/IndustrialLibrary.vue` | **对外主组件**：图库 + 画布 + 属性面板 + 工具栏 + `CanvasAgentTools`，编辑态与 `mode: 'run'` 预览共用 |
+| `frontend/graphics/DrawingCanvas.vue` | Leafer 画布本体：选择、拖拽、缩放、旋转、连线、HTML 图元快照探测 |
+| `frontend/graphics/DrawingToolbar.vue` `SelectionToolbar.vue` `DrawingStatusBar.vue` `CanvasNavigation.vue` `PanelRail.vue` | 编辑动作的唯一可见入口：连线、复制/删除、撤销重做、适应画布、状态栏与缩放 |
+| `frontend/graphics/SelectionInspector.vue` `InspectorTabs.vue` `FloatingPropertyForm.vue` `PropertyListEditor.vue` | 检查器与属性表单（浮动/CAD 布局与固定面板两种形态） |
+| `frontend/graphics/ShapeProperties.vue` `ShapeInputSection.vue` `ShapeOutput.vue` `ShapeAppearanceRules.vue` `StateSwatches.vue` `VisibilityConditionEditor.vue` | 形状属性、可写输入、输出投影、外观规则、状态取色、显示条件 |
+| `frontend/graphics/DecorationEditor.vue` `MotionBar.vue` `CapabilityComposer.vue` `SymbolToolbar.vue` `SourceComponentPropsEditor.vue` | 装饰件、运动参数、能力开关组合、图元工具条、组件图元的 props 编辑 |
+| `frontend/graphics/EventBindingsEditor.vue` `EventBindingRow.vue` `EventActionEditor.vue` `HttpActionFields.vue` `DialogActionFields.vue` | 事件绑定与动作字段（HTTP / 弹窗 / 提示） |
+| `frontend/graphics/RuntimeReadings.vue` `CanvasDataDialog.vue` | 编辑期的运行读数展示与「数据绑定」预览弹窗 |
+| `frontend/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` `useSelectionBar.ts` | 工作区状态、交互事件、运行事件、主题与选择条的组合式函数 |
+| `frontend/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`selection-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
+| `frontend/graphics/composition/` | 组合图元：`render-scene.mjs`（分层渲染副本与诊断）、`CompositionSaveDialog.vue`、`messages.ts`，契约见该目录 README |
+| `frontend/graphics/messages.ts` | 本包中英文词条 |
+| `frontend/graphics/README.md` | 图库/绘图指令/scene API/形状限制的历史说明，与本文件互补 |
 
 ## 对外契约（改动前必读）
 
@@ -58,7 +58,7 @@
 
 ## 边界
 
-- 不做页面与菜单：没有 `src/views`，不声明 `v-meta`；页面在 `scada-ui` / `scada-runtime` / `scada-symbols`。
+- 不做页面与菜单：没有 `frontend/views`，不声明 `v-meta`；页面在 `scada-ui` / `scada-runtime` / `scada-symbols`。
 - 不做运行器：`mode: 'run'` 只是把同一组件切到只读展示，正式运行在 `scada-runtime/ProjectDrawing.vue`。
 - 不做图元作者：源码编辑器、模板编译、图库管理在 `scada-symbols`；本包只打开它的弹窗。
 - 不做请求与保存：所有读写经上层注入；本包不写后端 URL、不拼租户头。
@@ -69,7 +69,7 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-editor/src/graphics/composition/render-scene.test.mjs
+node --test studio/packages/biz/scada-editor/frontend/graphics/composition/render-scene.test.mjs
 ```
 
 本机最近一次实测：`# tests 7 / pass 7 / fail 0`。

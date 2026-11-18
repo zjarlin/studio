@@ -1,6 +1,6 @@
-import { HOST_BUILD_CONFIG_KEYS, isHostBuildConfigKey } from '../../packages/common/canvas-kernel/src/template/build-config.mjs'
+import { HOST_BUILD_CONFIG_KEYS, isHostBuildConfigKey } from '../../packages/common/canvas-kernel/frontend/template/build-config.mjs'
 
-const HOST_AUTH_IMPLEMENTATION = 'studio/packages/common/ui-kit/src/host/auth.ts'
+const HOST_AUTH_IMPLEMENTATION = 'studio/packages/common/ui-kit/frontend/host/auth.ts'
 const HOST_AUTH_SAFE_EXPORTS = new Set(['getVisitTenantId', 'setVisitTenantId', 'getTenantId', 'hasSession', 'sessionRevision'])
 const AUTH_MODULE_SUFFIX = /\/(?:host|utils)\/auth\.ts$/
 

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
-const { hostApiRequest } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/src/host-api.mjs')))
+const { hostApiRequest } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/frontend/host-api.mjs')))
 const report = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8'))
 const encoded = report.mappings.find((mapping) => mapping.assetCode && mapping.source.call.includes('encodeURIComponent(entry.modelId)') && mapping.variables.url0 === 'entry.modelId')
 assert(encoded, '应包含原有encodeURIComponent(entry.modelId)业务调用')

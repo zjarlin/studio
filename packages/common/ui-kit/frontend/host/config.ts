@@ -1,6 +1,6 @@
 import { reactive, ref } from 'vue'
 import type { AppSettings, AppConfigLike } from './types'
-import { DEFAULT_LOGIN_CONFIGURATION } from '../../../config-center/src/login.mjs'
+import { DEFAULT_LOGIN_CONFIGURATION } from '../../../config-center/frontend/login.mjs'
 
 /**
  * 宿主配置端口。

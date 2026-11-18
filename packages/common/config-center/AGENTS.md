@@ -22,8 +22,8 @@
 
 ## 真实依赖入口
 
-- 裸入口与类型：`@zjarlin/config-center`（`src/index.ts`）。
-- 子路径：`@zjarlin/config-center/src/*`（例如 `src/env.ts` 供 `vite.config.ts` 复用同一套解析）。
+- 裸入口与类型：`@zjarlin/config-center`（`frontend/index.ts`）。
+- 子路径：`@zjarlin/config-center/frontend/*`（例如 `frontend/env.ts` 供 `vite.config.ts` 复用同一套解析）。
 - `package.json` 不声明任何依赖，不产出 `dist/`（源码直出），与 `canvas-kernel` 一致。
 
 ## 契约
@@ -40,7 +40,7 @@
 ## 验证
 
 ```bash
-node --test studio/packages/common/config-center/src/config-center.test.mjs
+node --test studio/packages/common/config-center/frontend/config-center.test.mjs
 ```
 
 在仓库根执行；不依赖 `node_modules`。

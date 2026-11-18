@@ -74,7 +74,7 @@ corepack pnpm build
 corepack pnpm build:official
 ```
 
-纯函数测试也可从 Studio 根执行 `node --test packages/biz/scada-kernel/src/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
+纯函数测试也可从 Studio 根执行 `node --test packages/biz/scada-kernel/frontend/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
 
 浏览器验收脚本原位于宿主的 `scripts/industrial-graphics.e2e.cjs`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览，仅使用隔离登录菜单夹具、不写入业务数据。正式运行仍由宿主后端执行认证授权。
 
@@ -101,7 +101,7 @@ corepack pnpm build:official
 
 `DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量告警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
 
-验证：`node --test packages/biz/scada-kernel/src/graphics/*.test.mjs`（Studio 根目录；场景模型在 `scada-kernel`，绑定/动画相关的协议用例是其中的 `motion.test.mjs`）。
+验证：`node --test packages/biz/scada-kernel/frontend/graphics/*.test.mjs`（Studio 根目录；场景模型在 `scada-kernel`，绑定/动画相关的协议用例是其中的 `motion.test.mjs`）。
 
 ### 基本形状阈值属性
 
@@ -139,7 +139,7 @@ corepack pnpm build:official
 
 - 取色唯一事实源：`scada-theme.css`。`:root` 是深色基线，`.light` 是白天皮肤；两者由宿主主题类（应用 `html.light` / `html.dark`）驱动，组件不写死颜色，也不新增第二套主题开关。
 - `workbench.css` 与页面控件组件全部消费 `--scada-*` 令牌；两处各自 `<style src>` 引入同一份非 scoped 主题文件（Vite 去重），因此页面控件在画布外渲染时同样拿得到令牌。
-- 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/src/theme/canvas-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`CanvasSurface.vue` 的编辑态选框在挂载时按主题取一次色。
+- 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/frontend/theme/canvas-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`CanvasSurface.vue` 的编辑态选框在挂载时按主题取一次色。
 - 网格只画在页面尺寸（默认 1440×900）内；页面外的舞台留白用 `--scada-bg-canvas`，页面底色用 `--scada-canvas`，两者必须不同色，并由 `pageBorder` 画出页面边框。否则同色背景下网格会在页面边缘突然消失，看起来像漏画。
 - 工作台的自动适配默认用 `cover`（从左上对齐铺满可视区），避免页面四周出现大片舞台留白；用户点「适应画布」时仍按 `contain` 展示整页。网格与页面边框始终只画在页面尺寸内，不因为铺满而扩到舞台。
 - 编辑态图元与形状的 `dragBounds` 固定为页面，拖动/缩放时不会进入页面外的留白；数据层 `validateScene` 同样把导入和命令更新产生的越界坐标收敛回页面，页面外不允许留下无网格的图元。
@@ -147,7 +147,7 @@ corepack pnpm build:official
 - 深色/白天两份取值要同步改：`scada-theme.css` 的 `--scada-symbol-*` / `--scada-ok` / `--scada-widget-alarm` 与 `canvas-theme.mjs` 的 `SYMBOL_ACCENTS` 是同一套皮肤的两半，改一边必须改另一边。原先逐值比对两者的 `palette-sync.test.mjs` 已在 `8bc8a307` 随插件目录清理一起删除，当前没有自动门禁，只能靠评审。
 - 状态色块（`StateSwatches.vue`）直接取 `symbolPalette(state, theme).accent`，因此它显示的颜色与画布实际渲染恒等；这份同源关系由 `state-swatches.test.mjs` 钉住。
 
-验证（在 Studio 根）：`node --test packages/biz/scada-kernel/src/graphics/state-swatches.test.mjs`。
+验证（在 Studio 根）：`node --test packages/biz/scada-kernel/frontend/graphics/state-swatches.test.mjs`。
 
 ## 页面设计器工作区（IDE/CAD 布局）
 
@@ -156,7 +156,7 @@ corepack pnpm build:official
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
 - 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
 - 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；图元的状态（idle/running/alarm/offline）是「换哪一档强调色」，落在**颜色**页首行，与工具条共用 `StateSwatches.vue`（色值取 `symbolPalette(state, theme)`，切主题同步变化），不再出现在「元素属性」里；同页的「启用覆盖颜色」开启后会顶掉状态色（`decoration.color` 覆盖 `accent`），运行态则由点位读数改写 `state`；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
-- 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
+- 缩放计算在 `canvas-kernel/frontend/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
 
 
 ## 可组合属性与浮动表单
@@ -190,7 +190,7 @@ corepack pnpm build:official
 
 源码页的 HTML「取值脚本」编辑区与 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
 
-`canvas-kernel` 保持零业务依赖：只暴露 `setHtmlScriptEngine(engine)` 注入点（`engine` 需提供 `evaluate(script, scope)` 与 `locals(script)`），由 `scada-ui/src/module.ts` 在模块导入时接线。`symbol-html-model.mjs` 判断「哪些标识符该进参数表」也走引擎的 `locals()`，不在前端另写一套遍历规则。
+`canvas-kernel` 保持零业务依赖：只暴露 `setHtmlScriptEngine(engine)` 注入点（`engine` 需提供 `evaluate(script, scope)` 与 `locals(script)`），由 `scada-ui/frontend/module.ts` 在模块导入时接线。`symbol-html-model.mjs` 判断「哪些标识符该进参数表」也走引擎的 `locals()`，不在前端另写一套遍历规则。
 
 ### 组件图元（`content.component = { key }`）
 
@@ -207,7 +207,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 - `SVG_SYMBOL_PROMPT` 导出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
 - 颜色沿用图元库的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
 
-验证（Studio 根）：`node --test packages/biz/scada-symbols/src/graphics/symbol-editor/*.test.mjs`。
+验证（Studio 根）：`node --test packages/biz/scada-symbols/frontend/graphics/symbol-editor/*.test.mjs`。
 
 ## 图元库（`symbol-library/`）
 
@@ -217,10 +217,10 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 - `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。**没有独立的「绘制」入口**：编辑即绘制。
 - `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的五种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
 - `SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
-- HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
+- HTTP 统一走 `scada-host/frontend/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。
 
-验证（Studio 根）：`node --test packages/biz/scada-symbols/src/graphics/symbol-editor/*.test.mjs`；浏览器行为测试在 `ui` 根执行 `npm run test:symbol-library:browser`（真实挂载本目录 SFC，夹具写入证据到 `ui/artifacts/symbol-library/`）。
+验证（Studio 根）：`node --test packages/biz/scada-symbols/frontend/graphics/symbol-editor/*.test.mjs`；浏览器行为测试在 `ui` 根执行 `npm run test:symbol-library:browser`（真实挂载本目录 SFC，夹具写入证据到 `ui/artifacts/symbol-library/`）。
 
 ## 页面对话、CAD 与 3D
 

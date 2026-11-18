@@ -33,7 +33,7 @@
 装 `scada-ui` 仍是完整组态（装配壳，peer 依赖其余 11 个），只装 `scada-runtime` 就是运行态，只装
 `scada-editor` + `scada-kernel` 是可嵌入编辑器；6 个菜单页面的 `component`、URL 与 `v-meta` 锚点逐字未变。
 第 10 条门禁 `studio/scripts/feature-package-check/boundaries.mjs` 管包清单契约、跨包相对路径、伸手进别人
-`src/*`、包级成环与模板/样式引用可解析（`.vue` 的 `<style src>` / `.css` 的 `@import` 写错在构建期就是
+`frontend/*`（或历史 `src/*`）、包级成环与模板/样式引用可解析（`.vue` 的 `<style src>` / `.css` 的 `@import` 写错在构建期就是
 `ENOENT`，`vue-tsc` 不报）。规格见 [Studio 组态功能包](../../docs/features/scada-feature-packages/README.md)。
 
 本轮从改造前的单个 `iot` 包拆出五个新包（`iot-data` / `iot-overview` / `iot-assembly` / `iot-driver` / `iot-workorder`），`biz/iot` 自身只剩「产品与设备」；`iot-alert` / `iot-rule` 更早拆出。拆分只搬目录、不改组件路径：
@@ -63,10 +63,16 @@ packages/biz/<feature>/
 ├── package.json                 # 清单：只声明 peerDependencies
 ├── pages.ts                     # 一行 import.meta.glob
 ├── README.md                    # 页面表 + 边界 + 验收命令（功能包必须有）
-└── src/views/<域>/<切片>/
+└── frontend/views/<域>/<切片>/
     ├── index.vue                # 唯一的页面锚点（模板最外层的 v-meta）
-    └── api/<资源>.ts             # 该切片的接口封装，与页面同切片，不放 src/api/
+    └── api/<资源>.ts             # 该切片的接口封装，与页面同切片，不放 frontend/api/
 ```
+
+**包根只有半边，没有 `src/` 这一层**：功能包按能力分 `shared/`（契约） / `backend/`（Cordis 插件、
+router/service） / `frontend/`（页面与前端实现），**不是每个包都要凑齐**——纯前端页面包就到
+`frontend/` 为止，纯后端能力包就到 `backend/` 为止（例：`common/platform-{bus,db,http}`，
+连 `frontend/` 都没有）。页面一律在 `frontend/views`（本仓 47 个包已全部迁完；`permission-meta`
+仍兼容历史 `src/views` 供外部项目过渡），`component` 一律相对页面目录推导，搬目录不改任何菜单 / URL。
 
 `package.json`（照抄 `biz/iot-rule`）：
 
@@ -76,7 +82,7 @@ packages/biz/<feature>/
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./pages.ts", "./pages": "./pages.ts", "./src/*": "./src/*" },
+  "exports": { ".": "./pages.ts", "./pages": "./pages.ts", "./frontend/*": "./frontend/*" },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
@@ -85,7 +91,7 @@ packages/biz/<feature>/
 }
 ```
 
-- `exports['./pages']` 是发现契约（`permission-meta/src/page-packages.ts` 只认这一条），缺了装上也静默不注册。
+- `exports['./pages']` 是发现契约（`permission-meta/frontend/page-packages.ts` 只认这一条），缺了装上也静默不注册。
 - 裸依赖只写 `peerDependencies`（`vue` / `element-plus` / `echarts`…），宿主提供；**不要在包内装第二套 Vue**。
 - 要调系统接口再加 `"@zjarlin/system-api": "workspace:*"`，用到别的功能包能力再加对应条目——
   包内用到的每个别名都必须写进清单，否则「只装这一个包」的宿主装不起来（门禁第 3 条）。
@@ -93,10 +99,13 @@ packages/biz/<feature>/
 `pages.ts`（一行，别改写法）：
 
 ```ts
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-页面锚点（`src/views/<域>/<切片>/index.vue`）：
+> **`pages.ts` 的 glob 与页面目录必须指向同一处**，否则门禁「页面锚点没有通过 /pages 导出」会在构建期直接失败。
+> 本仓不要再写 `'./src/views/**'`（历史布局，仅外部存量项目过渡用）。
+
+页面锚点（`frontend/views/<域>/<切片>/index.vue`）：
 
 ```vue
 <template>
@@ -115,7 +124,7 @@ defineOptions({ name: 'WaterPlantIndex' })
 （存量页面**全部**是这种隐式写法，`grep 'page: true'` 在 `*.vue` 里已经是 0 命中），
 路径由文件位置推导、身份由组件路径推导；`path` 属于页面功能字段，写包根 `pages.config.json`。
 
-锚点规则（`permission-meta/src/catalog/menu-extension.ts` 的硬校验）：
+锚点规则（`permission-meta/frontend/catalog/menu-extension.ts` 的硬校验）：
 
 | 字段 | 规则 |
 | --- | --- |
@@ -125,7 +134,7 @@ defineOptions({ name: 'WaterPlantIndex' })
 | `name` | 必填，菜单显示名 |
 | `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录 |
 | `componentName` | **不用写**：路由记录名取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串时按组件路径推导。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
-| `component` | **不要写**，由文件位置推导（`src/views/` 之后去扩展名），必须被 `pages.ts` 的 glob 命中 |
+| `component` | **不要写**，由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须被 `pages.ts` 的 glob 命中 |
 | `icon` / `order` | **不要写**，以后端菜单配置为准（管理员界面的图标选择器与侧栏拖拽排序）；写了会告警，值只作为首次采集的默认值 |
 
 **锚点只写 `parentName` + `name` 两项**——这就是全部。目录 URL 归宿主 `ui/pages.config.json`
@@ -134,7 +143,7 @@ defineOptions({ name: 'WaterPlantIndex' })
 `pages.config.json` 的 `pages`。两块都不写时才有推导兜底：目录取中文名拼音（需要宿主
 `package.json` 声明 `pinyin-pro`，本仓 `ui/` 已有 `3.29.4`，采集器从**宿主根**解析它，
 缺了在需要推导中文名时直接报错，不会退回英文），页面段取文件位置。上面的例子（文件
-`src/views/water/plant/index.vue` + 宿主 `directories` 里 `水处理 → /shui-chu-li`）实测采集结果：
+`frontend/views/water/plant/index.vue` + 宿主 `directories` 里 `水处理 → /shui-chu-li`）实测采集结果：
 
 ```
 type1  水处理       /shui-chu-li                 directory:/shui-chu-li
@@ -160,14 +169,14 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 | # | 文件 | 改什么 |
 | --- | --- | --- |
 | 1 | `ui/package.json` 的 **`dependencies`** | `"@zjarlin/<feature>-ui": "file:../studio/packages/biz/<feature>"`（不是 devDependencies） |
-| 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/src`；前缀长的排前面（`@iot-alert` 必须在 `@iot` 之前） |
+| 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/frontend`；前缀长的排前面（`@iot-alert` 必须在 `@iot` 之前） |
 | 3 | `ui/tsconfig.json` 的 `paths` | 与 alias 同步一份（Vite 的 alias 对 `vue-tsc` 不可见） |
 
 改完在 `ui/` 跑一次 `npm i`，`node_modules/@zjarlin/<feature>-ui` 应成为指向 studio 的软链。
 
 后端还有两步（不是前端能自动兜住的）：
 
-- 管理员会话登录时才会把页面清单同步进 `system_menu`（`ui-kit/src/features/account/account.ts`
+- 管理员会话登录时才会把页面清单同步进 `system_menu`（`ui-kit/frontend/features/account/account.ts`
   的 `POST /system/menu/metadata/sync`）。**超管之外的普通角色不会自动拿到新菜单**，要在
   「角色管理」里勾选——`MenuCatalogService` 明确「不自动创建角色授权」。
 - 应用若有「停用未支持菜单」的白名单迁移（如
@@ -181,7 +190,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 
 | 菜单字段 | 由什么决定 | 换包后 |
 | --- | --- | --- |
-| `component` | 包内相对 `src/views` 的路径 | 包内路径不变就不变 |
+| `component` | 包内相对页面目录 `frontend/views` 的路径 | 包内路径不变就不变 |
 | `path`（URL） | 宿主 `directories` 的目录前缀 + 包内相对路径 | 不变 |
 | `componentName` | 同文件 `defineOptions` / 包内路径 | 不变（包名后缀不参与推导） |
 | `metaId` | `<包名>:<页内身份>` | **会变**，后端按 `component` 接管原 `menu_id` |
@@ -192,7 +201,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 名称与角色授权都留在原 `menu_id` 上。
 
 **第一条硬约束：包内相对路径必须一比一保留。**
-`src/views/iot/alert/config/index.vue` 搬到新包仍要是 `src/views/iot/alert/config/index.vue`。
+`frontend/views/iot/alert/config/index.vue` 搬到新包仍要是 `frontend/views/iot/alert/config/index.vue`。
 顺手把 `iot/` 或 `alert/` 那一层压掉，`component` 就变了 —— 写了 `v-meta:id` 的页面能认出旧行，
 但 URL 会跟着文件位置变（`/iot/alert/config` → `/alert/config`）；要把 URL 也钉死，给受影响页面在包根
 `pages.config.json` 的 `pages` 里写回原 `path`（实测：只补 `id` 接管 18 行但 URL 变，
@@ -206,11 +215,11 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 **不要再给按钮写权限码来「帮着认领」**：同一页里同文案的按钮（两个 tab 各一个「编辑」）仍然会撞，
 身份只由页内身份 + 父级决定，权限码是属性不是名字。
 
-### 第二条：`component` 是全局键，`src/views/index.vue` 不能跨包复用
+### 第二条：`component` 是全局键，`frontend/views/index.vue` 不能跨包复用
 
-`component`（页面在 `src/views` 下的相对路径）不只是「包内坐标」——它同时是宿主的页面装配键
+`component`（页面在 `frontend/views` 下的相对路径）不只是「包内坐标」——它同时是宿主的页面装配键
 （`page-catalog-plugin.ts` 的 `pages[component]`）与后端菜单的唯一识别特征。所以两个包都写
-`src/views/index.vue` 时：
+`frontend/views/index.vue` 时：
 
 ```
 Error: 页面路径重复: index (@zjarlin/rule-ui)        ← 构建期，宿主 pages 映射键撞车
@@ -220,21 +229,21 @@ Error: 页面路径重复: index (@zjarlin/rule-ui)        ← 构建期，宿�
 （实测 `@x/alert-ui:index` 与 `@x/rule-ui:index` 两个 metaId 不同、component 相同，后端
 `validateCatalog` 的「菜单组件重复」直接 400）。
 
-结论：**「一功能一包 + 每个包一个 `src/views/index.vue`」这个最自然的理想形态，当前不支持。**
+结论：**「一功能一包 + 每个包一个 `frontend/views/index.vue`」这个最自然的理想形态，当前不支持。**
 页面要落在包内带名字的切片目录里：
 
 ```
-packages/biz/iot-alert/src/views/iot/alert/config/index.vue     ✅ component = iot/alert/config
-packages/biz/alert/src/views/index.vue                          ❌ 两个这样的包必然相撞
+packages/biz/iot-alert/frontend/views/iot/alert/config/index.vue     ✅ component = iot/alert/config
+packages/biz/alert/frontend/views/index.vue                     ❌ 两个这样的包必然相撞
 ```
 
-这也正是第 4/5 条门禁与 `src/views/<切片>/**` 契约的既定写法：`<切片>` 那一段是 `component`
+这也正是第 4/5 条门禁与 `frontend/views/<切片>/**` 契约的既定写法：`<切片>` 那一段是 `component`
 命名空间的一部分，不是可有可无的目录层级。
 
 ### 第二条之二：页面文件名要带切片前缀（`detail.vue` 跨包撞车）
 
 页面 URL 默认按「文件位置剥掉父目录段」推导，而剥离是按**段数**做的（不看段名）。于是两个包
-各写 `src/views/<切片>/detail.vue`、又都挂在同一个目录下时：
+各写 `frontend/views/<切片>/detail.vue`、又都挂在同一个目录下时：
 
 ```
 Error: 页面路径重复：「告警详情」与「记录详情」都指向 /iot/detail   ← 构建期硬失败
@@ -296,8 +305,8 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
   跨切片只认对端 `public.ts`（门禁第 5 条）。
 - 与业务数据源无关的通用组件不下沉到 `biz/`，那是 `common/*` 的事；`biz/` 里只放业务特化，
   需要「字典下拉」「字典标签」这类通用件时用 `common/ui-kit` 组件 + 本包薄包装，不复制模板。
-- 一个功能一个包、一个切片自带接口与子组件：不要出现 `src/api/<域>/<切片>` 与
-  `src/views/<域>/<切片>` 各放一半（门禁第 4 条的典型坏法）。
+- 一个功能一个包、一个切片自带接口与子组件：不要出现 `<页面目录上层>/api/<域>/<切片>` 与
+  `frontend/views/<域>/<切片>`（历史包是 `src/api` + `src/views`）各放一半（门禁第 4 条的典型坏法）。
 - 页面目录里**只有一个**文件做页面锚点；子组件、表单、详情页若也要独立路由，
   各自 `index.vue`/`detail.vue` + 自己的锚点（只写 `parentName` + `name`），
   不进侧栏这类开关写包根 `pages.config.json` 的 `pages`（`hidden: true`）。

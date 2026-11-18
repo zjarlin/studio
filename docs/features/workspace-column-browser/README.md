@@ -14,9 +14,9 @@
 | --- | --- |
 | `packages/common/icon-rail/` | 竖向图标栏：选中态、键盘漫游、`#icon` 插槽；不认识业务字段 |
 | `packages/common/column-browser/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
-| `packages/biz/scada-ui/src/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
-| `packages/biz/scada-ui/src/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
-| `packages/biz/scada-host/src/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
+| `packages/biz/scada-ui/frontend/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
+| `packages/biz/scada-ui/frontend/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
+| `packages/biz/scada-host/frontend/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
 
 两个通用包不声明任何依赖（与 `canvas-kernel` 一致），Element Plus 与图标库由宿主提供；
 `packages/common/*` 不出现画面/图元/接口这类业务名或业务参数。
@@ -30,8 +30,8 @@ cd ui && npm ci && npm run typecheck && npm test && npm run build
 npm run test:workspace-explorer:types
 npm run test:workspace-explorer:browser
 cd ../studio && corepack pnpm --filter @zjarlin/scada-ui test
-node --test packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs
-node --test packages/common/column-browser/src/columns.test.mjs
+node --test packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs
+node --test packages/common/column-browser/frontend/columns.test.mjs
 ```
 
 ### 验收结果（2026-11-15，182 隔离检出）
@@ -46,8 +46,8 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 | 全量单测 | `npm test`（`node --test`，含 `column-browser`、`icon-rail`、`ui-kit` 等） | 150 pass / 0 fail |
 | 探索器类型 | `npm run test:workspace-explorer:types` | EXIT=0 |
 | 探索器浏览器 | `xvfb-run -a npm run test:workspace-explorer:browser` | 10/10 PASS，EXIT=0 |
-| 目录树纯函数 | `node --test packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs` | 16/16 pass |
-| 分栏纯函数 | `node --test packages/common/column-browser/src/columns.test.mjs` | 15/15 pass |
+| 目录树纯函数 | `node --test packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs` | 16/16 pass |
+| 分栏纯函数 | `node --test packages/common/column-browser/frontend/columns.test.mjs` | 15/15 pass |
 
 浏览器证据：`build/ui/artifacts/workspace-explorer/{checks.json,explorer.png}`，`checks.json` 里 10 条 `passed: true`、`errors: []`；
 运行日志在 `/root/ci/wt-accept-20261115/logs/{ui-test,workspace-explorer}-20261115.log`，构建日志 `/tmp/wt-build-20261115-api4.log`。

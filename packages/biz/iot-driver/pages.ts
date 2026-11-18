@@ -4,4 +4,4 @@
 // 宿主按菜单 component 解析即可，不需要第二份路由表。
 // `IotDriverBinding/index.vue` 是不带 `v-meta` 的页面（菜单目录里没有这个 component，
 // 只能按 component 直连），不要顺手给它补 `v-meta`。
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

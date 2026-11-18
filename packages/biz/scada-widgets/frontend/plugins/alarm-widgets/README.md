@@ -66,8 +66,8 @@
 ## 本机可执行的验证
 
 ```bash
-node --check studio/packages/biz/scada-widgets/src/plugins/alarm-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/src/plugins/alarm-widgets/alarm-widgets.test.mjs
+node --check studio/packages/biz/scada-widgets/frontend/plugins/alarm-widgets/index.mjs
+node --test studio/packages/biz/scada-widgets/frontend/plugins/alarm-widgets/alarm-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:alarm-widgets:model
 ```

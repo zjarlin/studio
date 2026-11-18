@@ -1,6 +1,6 @@
 # HTML-in-Canvas × Leafer：共存规则
 
-负责人：画布。范围：`packages/common/canvas-kernel/src/core/ComponentLayer.vue`。
+负责人：画布。范围：`packages/common/canvas-kernel/frontend/core/ComponentLayer.vue`。
 
 已交付的形态 A 及原始证据见 [ComponentLayer 叠层](../../finished/html-in-canvas-component-layer/README.md)。它拥有独立 canvas，只在自己的 `paint` 事件中绘制；Leafer 重绘不会擦掉它。DPR、viewport、节点缩放和旋转统一进入绘制矩阵，DOM 回退则使用 CSS transform。
 

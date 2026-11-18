@@ -20,4 +20,4 @@
 //
 // 页面的功能字段（`path` 等）不在 `.vue` 里写：`v-meta` 只有 `parentName` + `name`，
 // 覆盖项写在本包根 `pages.config.json`（`iot/assets/index` → `/iot/device`）。
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

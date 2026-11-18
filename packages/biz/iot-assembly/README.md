@@ -7,14 +7,14 @@
 
 ## 页面
 
-**本包不提供任何菜单页面**：`grep -rl 'v-meta=' src/` 为空，没有页面锚点，也不会在侧栏
+**本包不提供任何菜单页面**：`grep -rl 'v-meta=' frontend/` 为空，没有页面锚点，也不会在侧栏
 长出节点。装配是**详情页签**，由「产品与设备」的详情工作台按 `componentKey` 装载：
 
 | 入口 | 注册键 | 组件 |
 | --- | --- | --- |
-| `installAssemblyPanels()` | `iot.assembly.models` / `components` / `access` / `actions` / `events` / `observations` / `history` | `src/views/iot/assembly/AssemblyWorkspace.vue`（按 `section` 渲染不同面板） |
+| `installAssemblyPanels()` | `iot.assembly.models` / `components` / `access` / `actions` / `events` / `observations` / `history` | `frontend/views/iot/assembly/AssemblyWorkspace.vue`（按 `section` 渲染不同面板） |
 
-`pages.ts` 仍然 `import.meta.glob('./src/views/**/*.{vue,tsx}')`：门禁第 1 条要求
+`pages.ts` 仍然 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`：门禁第 1 条要求
 `exports['./pages']` 存在且指向包根 `pages.ts`，glob 让包内 `.vue` 都能被宿主构建器看见。
 **不要因为「没有页面」就删 `pages.ts` 或改成空 glob** —— 那不是清理，是破契约。
 
@@ -32,7 +32,7 @@
 
 ```
 pages.ts                          页面入口（glob，见上）
-src/views/iot/assembly/
+frontend/views/iot/assembly/
   install.ts                      把 iot.assembly.* 注册进 DetailWorkspacePanel
   public.ts                       公开入口：installAssemblyPanels / ComponentLibraryDrawer / 类型 / 三套文案
   AssemblyWorkspace.vue           唯一的装配工作台（按 section 切面板）
@@ -46,7 +46,7 @@ src/views/iot/assembly/
   observations/                   实时采集、样本展示、值编辑
   shared/                         共享类型、三套文案、总草稿状态（useAssembly）
   thing-model/                    物模型编辑、导入导出、版本库
-src/views/iot/ingestion/
+frontend/views/iot/ingestion/
   ProtocolIngestionPanel.vue      协议接入字段编辑（「接入」页签内嵌）
   SchemaFields / SchemaInput      按 JSON Schema 编辑标量、嵌套对象与数组行
   ProtocolPreview.vue             服务端报文预览
@@ -77,7 +77,7 @@ src/views/iot/ingestion/
 - 依赖只声明 `peerDependencies`（`vue`、`vue-i18n`、`element-plus`、`ag-grid-community` /
   `ag-grid-vue3` 固定 `32.3.9`、`@zjarlin/ui-kit`），不自带 `node_modules`。
   AG Grid 的两个包必须同版本，否则 `ag-grid-vue3` 运行期拿不到 `ag-grid-community` 的 API。
-- 宿主别名 `@iot-assembly` 指向本包 `src`（`ui/vite.config.ts`、`ui/tsconfig.json`、
+- 宿主别名 `@iot-assembly` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的
@@ -85,7 +85,7 @@ src/views/iot/ingestion/
 - 第 9 条现在判两件事，都与本包无关（最近一次实测 `EXIT=0`）：A「页面锚点只写名字」——
   本包没有任何 `v-meta`；B「共享目录须在宿主目录表登记」——`物联网` 已由宿主
   `ui/pages.config.json` 的 `directories` 登记为 `/iot`。本包不供菜单页面，天然不参与这两半。
-  **不要给 `src/` 里的组件补 `v-meta`**：装了锚点就从「详情页签」变成侧栏菜单项。
+  **不要给 `frontend/` 里的组件补 `v-meta`**：装了锚点就从「详情页签」变成侧栏菜单项。
 - 宿主 `pages.config.json` 的 `directories`（`物联网 → /iot`）只影响页面目录 URL，与本包无关：
   这里没有页面，目录表里也不需要为本包加条目。
 
@@ -113,9 +113,9 @@ src/views/iot/ingestion/
 ```bash
 # 纯函数单测（17 个用例：连接校验、实例作用域、物模型文件往返命名）
 cd studio/packages/biz/iot-assembly && node --test \
-  src/views/iot/assembly/access/instanceScope.test.mjs \
-  src/views/iot/assembly/connection/connectionValidation.test.mjs \
-  src/views/iot/assembly/thing-model/modelTransfer.test.mjs
+  frontend/views/iot/assembly/access/instanceScope.test.mjs \
+  frontend/views/iot/assembly/connection/connectionValidation.test.mjs \
+  frontend/views/iot/assembly/thing-model/modelTransfer.test.mjs
 
 # 类型（宿主侧，含页面包）
 cd ui && npm run typecheck

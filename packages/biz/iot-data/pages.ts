@@ -10,4 +10,4 @@
 // 独立成包而不是留在 `@zjarlin/iot-ui`：它与「产品与设备」零共享代码，
 // 只打 `/iot/device-data/{page,get,list-by-condition}` 三个读接口。合在一起会让
 // 「只要产品与设备」的宿主被一张遥测查询页拖住，也让「只读遥测」没法单独装。
-export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

@@ -8,15 +8,17 @@
 //
 // 所以把「完备」定义成可机械判定的九条，逐条必须为 0：
 //
-//   1. 包清单契约：导出 `./pages` → 包根 `pages.ts`，页面落在 `<包>/src/views`。
+//   1. 包清单契约：导出 `./pages` → 包根 `pages.ts`，页面落在 `<包>/frontend/views`（历史布局是 `<包>/src/views`）。
 //      这是 page-packages.ts 的发现契约；破了它，装上了也静默不注册。
-//   2. 半成品包：目录里有 `src/views`，却没有 `package.json` 或没有 pages 入口。
+//   2. 半成品包：目录里有页面目录（`frontend/views` 或历史 `src/views`），却没有 `package.json`
+//      或没有 pages 入口。
 //      这是最危险的一种坏法——文件搬走了、清单没跟着搬，磁盘上看着像功能包，
 //      实际既不能被发现、也没有依赖声明，`git submodule update` 之后宿主直接白屏。
 //   3. 依赖声明：包内用了 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，
 //      就必须写进本包清单；否则「只装这一个包」的宿主装不起来。
-//   4. 平行目录：`src/views/<切片>/**` 引用的同包实现只服务这一个切片 → 功能被拆成两处，
+//   4. 平行目录：`frontend/views/<切片>/**` 引用的同包实现只服务这一个切片 → 功能被拆成两处，
 //      该实现要搬进切片内。被 ≥2 个切片用、或被包外真实调用方用，才算模块级共享。
+//      历史布局同理：`src/views/<切片>/**` + `src/<模块>`，判据一字不差。
 //   5. 跨切片直连：`views/<A>` 只能经 `views/<B>/public.ts` 依赖 B，不能伸手进 B 的内部文件。
 //   6. 悬空引用：包内相对路径 / 别名路径解析不到文件 = 搬家没改完的残留。
 //   7. 宿主菜单可达（`checkInstalledMenus`）：后端下发的菜单页面，必须由宿主真的装了的
@@ -38,8 +40,21 @@ import { DEFAULT_ALIASES, PACKAGE_PROVIDERS } from './aliases.mjs'
 
 export const CONTRACT = {
   pagesExport: './pages.ts',
-  viewsDirective: 'src/views',
+  // 页面目录的两种合法位置，按优先级排列：
+  //   * `src/views`：历史页面包布局（包内 `src/` 下还有 api / components）；
+  //   * `frontend/views`：功能包布局（包根只有 shared / backend / frontend，前端不再套 `src/`）。
+  // 与 `permission-meta/frontend/page-packages.ts` 的 `PAGE_VIEWS_DIRS` 必须逐条一致。
+  viewsDirectives: ['src/views', 'frontend/views'],
   slicePublicEntry: 'public.ts'
+}
+
+/** 包目录里实际存在的页面目录；两种布局都没有时返回 null（纯后端包就是这么长的）。 */
+export function viewsDirOf(pkgDir) {
+  for (const viewsDirective of CONTRACT.viewsDirectives) {
+    const dir = join(pkgDir, viewsDirective)
+    if (existsSync(dir)) return { viewsDirective, dir }
+  }
+  return null
 }
 
 const SOURCE_RE = /\.(vue|ts|tsx|mjs|js)$/
@@ -175,10 +190,14 @@ export function checkFeaturePackages(appRoot, options = {}) {
   const discovered = []
   const seen = new Set()
 
+  // 纯后端包（`biz/runtime-crud` 这类 `shared + backend + tests`）没有页面目录，也不导出 `./pages`：
+  // 它们由各自的门禁（包清单 / 类型 / 测试）负责，这里只是不认成页面包，不是缺陷。
+  const viewsDirs = CONTRACT.viewsDirectives.map((d) => d + '/').join(' 或 ')
+
   for (const { dir, key } of collectPackageDirs(packagesRoot)) {
     const manifest = readManifest(dir)
-    const viewsDir = join(dir, CONTRACT.viewsDirective)
-    const hasViews = existsSync(viewsDir)
+    const views = viewsDirOf(dir)
+    const hasViews = views !== null
     const pagesExport = manifest?.['exports']?.['./pages']
     if (!manifest && !hasViews) continue
     if (manifest && manifest.__error) {
@@ -188,14 +207,14 @@ export function checkFeaturePackages(appRoot, options = {}) {
     // 规则 2：半成品包。搬了目录没搬清单，比「没搬」更危险：看着像包，实际发现不到。
     if (!manifest) {
       problems.push(
-        `${key}：只有 ${CONTRACT.viewsDirective}/ 没有 package.json。` +
-          `功能必须整包搬（package.json + pages.ts + src/），否则宿主装上也不会被发现。`
+        `${key}：只有 ${views.viewsDirective}/ 没有 package.json。` +
+          `功能必须整包搬（package.json + pages.ts + ${views.viewsDirective}/），否则宿主装上也不会被发现。`
       )
       continue
     }
     if (!pagesExport) {
       if (hasViews) {
-        problems.push(`${key}（${manifest.name}）：有 ${CONTRACT.viewsDirective}/ 但没有导出 \`./pages\`，页面不会被装配。`)
+        problems.push(`${key}（${manifest.name}）：有 ${views.viewsDirective}/ 但没有导出 \`./pages\`，页面不会被装配。`)
       }
       continue
     }
@@ -210,10 +229,10 @@ export function checkFeaturePackages(appRoot, options = {}) {
       continue
     }
     if (!hasViews) {
-      problems.push(`${key}（${manifest.name}）：页面必须落在 ${CONTRACT.viewsDirective}/（当前目录没有）`)
+      problems.push(`${key}（${manifest.name}）：页面必须落在 ${viewsDirs}（当前两个目录都没有）`)
       continue
     }
-    discovered.push({ name: manifest.name, dir, key, manifest, viewsDir })
+    discovered.push({ name: manifest.name, dir, key, manifest, viewsDir: views.dir, viewsDirective: views.viewsDirective })
   }
 
   const dirsByName = new Map(discovered.map((p) => [p.dir, p]))
@@ -224,7 +243,9 @@ export function checkFeaturePackages(appRoot, options = {}) {
       ...Object.keys(pkg.manifest.peerDependencies ?? {}),
       ...Object.keys(pkg.manifest.devDependencies ?? {})
     ])
-    const srcDir = join(pkg.dir, 'src')
+    // 「包内实现目录」= 页面目录的上一层：`src/views` → `src/`，`frontend/views` → `frontend/`。
+    // 两种布局下 api / components / utils 都放在同层，规则 4 才有统一判据。
+    const srcDir = dirname(pkg.viewsDir)
     const viewFiles = walk(pkg.viewsDir).filter((f) => SOURCE_RE.test(f))
     const sliceOf = (file) => {
       const parts = toPosix(relative(pkg.viewsDir, file)).split('/')
@@ -309,7 +330,7 @@ export function checkFeaturePackages(appRoot, options = {}) {
         .some((f) => callersOf(f).some((caller) => !caller.startsWith(toPosix(pkg.viewsDir) + '/')))
       if (sharedOutside) continue
       problems.push(
-        `${pkg.name}：${CONTRACT.viewsDirective}/../${root}/ 只服务 views/${[...users][0]}/，功能被拆成两处（应搬进该切片内）`
+        `${pkg.name}：${pkg.viewsDirective}/../${root}/ 只服务 views/${[...users][0]}/，功能被拆成两处（应搬进该切片内）`
       )
     }
   }
@@ -319,15 +340,21 @@ export function checkFeaturePackages(appRoot, options = {}) {
   return { problems, packages: discovered.map((p) => ({ name: p.name, dir: p.dir })) }
 }
 
-/** 找出所有 `src/views` 存在的包目录，用于报告覆盖面。 */
+/** 找出所有带页面目录（`frontend/views` 或历史 `src/views`）的包，用于报告覆盖面。 */
 export function summarize(appRoot) {
   const packagesRoot = join(appRoot, 'studio', 'packages')
   if (!existsSync(packagesRoot)) return []
   return collectPackageDirs(packagesRoot)
-    .filter(({ dir }) => existsSync(join(dir, CONTRACT.viewsDirective)))
-    .map(({ dir, key }) => {
+    .flatMap(({ dir, key }) => {
+      const views = viewsDirOf(dir)
+      if (!views) return []
       const manifest = readManifest(dir)
-      return { key, name: manifest?.name ?? '(无 package.json)', pages: manifest?.['exports']?.['./pages'] ?? null }
+      return [{
+        key,
+        name: manifest?.name ?? '(无 package.json)',
+        viewsDirective: views.viewsDirective,
+        pages: manifest?.['exports']?.['./pages'] ?? null
+      }]
     })
 }
 
@@ -480,8 +507,9 @@ function collectComponentProviders(appRoot) {
   for (const { dir } of collectPackageDirs(packagesRoot)) {
     const manifest = readManifest(dir)
     if (!manifest?.name || manifest.exports?.['./pages'] !== CONTRACT.pagesExport) continue
-    const viewsDir = join(dir, CONTRACT.viewsDirective)
-    if (!existsSync(viewsDir)) continue
+    const views = viewsDirOf(dir)
+    if (!views) continue
+    const viewsDir = views.dir
     const isInstalled = installed === null || installed.has(manifest.name)
     for (const file of walk(viewsDir)) {
       if (!PAGE_RE.test(file)) continue
@@ -575,8 +603,9 @@ export function checkPageAnchorSettings(appRoot) {
 
   const dirs = new Map() // 中文目录名 → { packages:Set<key>, pages:Set<component> }
   for (const { dir, key } of collectPackageDirs(packagesRoot)) {
-    const viewsDir = join(dir, CONTRACT.viewsDirective)
-    if (!existsSync(viewsDir)) continue
+    const views = viewsDirOf(dir)
+    if (!views) continue
+    const viewsDir = views.dir
     for (const file of walk(viewsDir)) {
       if (!PAGE_RE.test(file)) continue
       const text = readFileSync(file, 'utf8')

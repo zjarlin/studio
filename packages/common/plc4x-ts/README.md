@@ -1,0 +1,489 @@
+# @zjarlin/plc4x-ts
+
+统一的 PLC 抽象层：**连接 + 点表 + 结构化地址 + 质量与时间戳**。协议实现与业务解耦，
+业务代码只认「一个点位的一次采样」，不需要知道底下是 Modbus、S7、MC 还是 FINS。
+
+本包是上游 [`ts-communication`](https://gitee.com/woshixiaoao1/ts-communication.git)
+（npm 包 `ts-communication` 1.1.0，作者 X Communication，commit `72db3d5`）的 TypeScript
+重写与衍生实现。上游的 API 是 `ConnectServer` / `ReadInt16` / `WriteFloat` 这类字符串方法，
+每次调用都返回 `OperateResult`，调用方要在业务里反复判 `IsSuccess`、再判 `Content` 空不空。
+本包把它改成**面向点表**的两件事：`read(target)` 与 `write(target, value)`，
+返回值统一是带质量与时间戳的 `PlcSample`。上游版权与许可声明保留在
+[`LICENSE.upstream`](./LICENSE.upstream) 与 [`NOTICE`](./NOTICE)。
+
+## 在 studio 里的位置
+
+本包是 studio 的 `common` 能力包（`studio/packages/common/plc4x-ts`），**只有 `shared` + `backend`
+两半，没有前端半边**。`shared/` 是纯类型与纯函数，浏览器可以直接 import；`backend/` 是 Cordis
+服务与 socket 驱动，只能在 Node / Bun 侧跑。
+
+它不自己产生采集节拍、不落库、不开 HTTP 路由：**什么时候采、采到什么算有效，归调用方**
+（本仓是 `studio/lib/biz/iot` 的采集器与 `IotAssembly` 轮询）。协议之外的调度、告警、
+组态画面一概不认识。
+
+Agent 使用与维护约定（职责边界、最小示例、生命周期、验证命令）见 [`AGENTS.md`](./AGENTS.md)；
+新增协议族见 [`docs/driver-authoring.md`](./docs/driver-authoring.md)。
+
+## 快速开始
+
+### 在 Cordis 里用
+
+```ts
+import { Context } from "@deepseek-ai/cordis"
+import { Plc4x } from "@zjarlin/plc4x-ts"
+
+const ctx = new Context()
+// 插件是异步启动的：不 await 直接读 `ctx.plc` 会拿到 undefined
+// （不是「注册失败」，只是还没起来）。
+await ctx.plugin(Plc4x, { timeoutMs: 3_000 })
+
+const line = await ctx.plc.connect({
+  name: "line1",
+  driver: "modbus-tcp",
+  host: "10.0.0.5",
+  port: 502,
+  station: 1,
+  tags: [
+    { id: "line1.speed", address: "holding:0", dataType: "uint16", scale: 0.1, unit: "m/s" },
+    { id: "line1.run", address: "coil:0", dataType: "bool" },
+    { id: "line1.setpoint", address: "holding:1", dataType: "uint16", access: "readwrite" },
+  ],
+})
+
+const speed = await line.read("line1.speed")
+if (speed.quality !== "good") {
+  console.warn("采集失败", speed.error?.code, speed.error?.message)
+} else {
+  console.log(speed.value, speed.timestamp)
+}
+
+const many = await line.readMany(["line1.speed", "line1.run", "line1.setpoint"])
+
+const written = await line.write("line1.setpoint", 150)
+console.log(written.quality, written.error?.code)
+
+await ctx.plc.close("line1")
+```
+
+`ctx.plc` 上除 `connect()` 外还有：
+
+| 方法                     | 作用                                             |
+| ------------------------ | ------------------------------------------------ |
+| `create(options)`        | 只装配不建链（测试替身、先登记后按需连）         |
+| `get(id)` / `list()`     | 按连接名取 / 列出全部连接名（排序后）            |
+| `registerTags(id, tags)` | 给已有连接补点位                                 |
+| `close(id)`              | 关闭并摘除（不存在时静默返回）                   |
+| `protocols()`            | 当前生效的协议名                                 |
+| `register(driver)`       | 注册驱动，返回退订函数（交给 `ctx.effect`）      |
+| `inspectDrivers()`       | 各协议名的注册层数，排查「谁压了谁」             |
+| `onLog`                  | 可替换的日志出口，默认写 console、`debug` 不输出 |
+
+插件卸载时会把所有连接一起 `close()`，不留半开 socket。
+
+### 不用 Cordis，直接装配
+
+```ts
+import { PlcConnectionImpl, createTransport, BUILTIN_DRIVERS } from "@zjarlin/plc4x-ts/backend"
+
+const driver = BUILTIN_DRIVERS.find((item) => item.protocol === "modbus-tcp")
+if (driver === undefined) throw new Error("缺少 modbus-tcp 驱动")
+
+const connection = new PlcConnectionImpl({
+  id: "line1",
+  driver,
+  transport: createTransport({ kind: driver.transportKind, host: "10.0.0.5", port: 502 }),
+  timeoutMs: 3_000,
+  station: 1,
+  tags: [{ id: "line1.speed", address: "holding:0", dataType: "uint16" }],
+})
+
+await connection.connect()
+const sample = await connection.read("line1.speed")
+await connection.close()
+```
+
+单测里用 `tests/fake-transport.ts` 的 `FakeTransport` 替换 `transport`，
+不需要开 socket，也不需要真设备。
+
+## 点表
+
+`PlcTag` 是「业务身份 + 协议位置 + 解释规则」：
+
+```ts
+interface PlcTag {
+  readonly id: string // 身份
+  readonly address: string // 位置
+  readonly dataType: PlcDataType
+  readonly length?: number // 元素个数：数组长度 / 字符串字节数 / 位个数，默认 1
+  readonly dataFormat?: "ABCD" | "BADC" | "CDAB" | "DCBA"
+  readonly scale?: number // 工程值 = 原始值 * scale + bias
+  readonly bias?: number
+  readonly unit?: string
+  readonly stringReverse?: boolean
+  readonly access?: "read" | "write" | "readwrite" // 默认 read
+  readonly description?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+```
+
+三条必须守住的纪律：
+
+1. **`address` 是位置，`id` 是身份，两者不能互相顶替**。`read("line1.speed")` 查的是点表里的
+   `id`；`read({ address: "40001", dataType: "uint16" })` 才是按地址临时读。历史、告警、
+   工单都只认 `id`，把它换成地址会在设备换型时全线断链。
+2. **写点位必须显式声明 `access: "write" | "readwrite"`**。默认是 `read`，往只读点位写会抛
+   `INVALID_VALUE`，不会「因为地址存在」就放行。
+3. **`length` 必须是正整数**。`length: 0` 或 `"8"` 一律抛 `INVALID_VALUE`，不会静默当成 1 ——
+   静默变 1 会让读回来的值少一截、质量仍是 `good`，这种错在现场极难发现。
+
+## 样本语义
+
+```ts
+interface PlcSample<T> {
+  readonly tagId?: string // 按地址临时读时为 undefined
+  readonly address: string // 地址原文，告警对回点表用
+  readonly dataType: PlcDataType
+  readonly value: T | undefined // 失败时 undefined，绝不填 0 / false 冒充
+  readonly quality: "good" | "uncertain" | "bad"
+  readonly timestamp: string // 本端拿到该值的时刻（ISO 8601）
+  readonly sourceTimestamp?: string // 设备时间，目前所有驱动都不给
+  readonly error?: PlcErrorInfo // 质量非 good 时必有
+}
+```
+
+- **设备失败不抛异常，返回 `bad` 样本**：连不上、超时、协议错、设备明确拒绝（Modbus 异常码、
+  S7 错误类、FINS 结束码）都属于这一类，`value` 为 `undefined`，`error.code` 说明原因。
+  **已经 `close()` 之后的 `read` / `write` / `readMany` 同样走这条**：返回 `quality: "bad"`、
+  `error.code === "CLOSED"` 的样本，不会抛异常（连接关闭是「没有可用会话」的一种，按设备侧失败处理）。
+- **只有用法错误才抛 `PlcError`**：未知 tag（`NOT_FOUND`）、地址语法错（`INVALID_ADDRESS`）、
+  写只读点位或写值类型/范围不符（`INVALID_VALUE`）、单次写超单帧上限（`UNSUPPORTED_OPERATION`）、
+  未知协议（`UNSUPPORTED_OPERATION`），以及 `connect()` 一个已 `close()` 的连接（`CLOSED`）。
+  `connect()` 建链失败同样直接抛 `CONNECT_FAILED`，不会返回样本。
+- 判断可用性统一用 `isGood(sample)`（= `quality === "good" && value !== undefined`，从
+  `@zjarlin/plc4x-ts/shared` 导入），不要自己拼判断，也不要把 `0`/`false` 当成失败信号。
+- `readMany()` 顺序与入参一致，**逐点独立成败**；它是逐条串行下发，不是一条报文批量读。
+- **连接是惰性建立的**：`create()` / `connect()` 只负责装配与握手，处于 `idle` 的连接上直接
+  `read` 也会先补一次建链（`ensureSession()` 内部调 `connect()`），所以「没显式 connect 就以为读不到」
+  是错的。`NOT_CONNECTED` 只出现在「**已经**断链且 `reconnect: false`」这一态，
+  区分方式：`idle` 会自动建链，`degraded` 才会报 `NOT_CONNECTED`，`closed` 报 `CLOSED`。
+
+## 错误码
+
+`PlcError.code` 取自 `PLC_ERROR_CODES`，一共 13 个，判据是「调用方是否需要按类型分支」：
+
+| 码                      | 含义                                                      | 调用方该怎么做                                           |
+| ----------------------- | --------------------------------------------------------- | -------------------------------------------------------- |
+| `INVALID_ADDRESS`       | 地址文本非法：语法错、越界、不支持的区                    | 改点表，重试无用                                         |
+| `UNSUPPORTED_ADDRESS`   | 驱动能读，但这条地址组合不支持（如 GE 的 `R` 区不能位读） | 换 `dataType` 或换区，重试无用                           |
+| `INVALID_VALUE`         | 写入值类型/范围不符，或点位声明为只读                     | 改调用方或改点表，重试无用                               |
+| `UNSUPPORTED_OPERATION` | 驱动不支持该操作（如只读驱动的 `write`、单帧超限的写）    | 拆小、换驱动，重试无用                                   |
+| `CONNECT_FAILED`        | 建链失败：拒绝、DNS 失败、无路由、握手被拒                | 查网络与设备状态；`connect()` 会直接抛                   |
+| `CONNECTION_LOST`       | 已建立的链路被对端关闭或本端重置                          | 通常会因 `reconnect` 自动重连一次，否则重建连接          |
+| `NOT_CONNECTED`         | 当前没有可用会话                                          | 检查 `reconnect: false` 是否关掉了自动重连               |
+| `TIMEOUT`               | 单次往返超时                                              | 可重试；持续超时多半是站号/地址错或设备忙                |
+| `PROTOCOL_ERROR`        | 报文不合法：长度不足、事务号/消息号不匹配、响应类型非法   | 记录日志排查设备固件；盲目重试可能放大问题               |
+| `DEVICE_ERROR`          | 设备明确拒绝：Modbus 异常码、S7 错误类、FINS 结束码       | 按 `detail` 里的码查手册，重试无用                       |
+| `NOT_FOUND`             | 地址语法对但对象不存在；库内也用于「未注册的点位 id」     | 补点表或补注册                                           |
+| `CLOSED`                | 连接已被 `close()`                                        | 重建连接；`read`/`write` 返回 bad 样本，`connect()` 会抛 |
+| `INTERNAL`              | 库内兜底（`toPlcError` 的默认落点）                       | 当 bug 报，带上 `detail`                                 |
+
+`PlcError` 可序列化：`toInfo()` / `toJSON()` 得到 `{ code, message, detail? }`，
+样本里带的就是这个结构而不是 `Error` 实例。`isTransportLoss(error)` 判断「链路断了、需要重连」。
+
+## 协议与传输
+
+下表由 `backend/drivers/*.ts` 的实际注册项导出（15 个），不是设计稿。
+「单帧上限」是驱动 `capabilities.maxBytesPerRequest`，连接层按它切段。
+
+| protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 说明                                |
+| ----------------------- | ---- | -------- | ---------- | ------------------- | ----------------------------------- |
+| `modbus-tcp`            | TCP  | 502      | CDAB       | 240 B（120 寄存器） | MBAP 帧                             |
+| `modbus-udp`            | UDP  | 502      | CDAB       | 240 B               | MBAP 帧                             |
+| `modbus-rtu`            | 串口 | —        | CDAB       | 240 B               | RTU 帧 + CRC16                      |
+| `modbus-rtu-over-tcp`   | TCP  | 502      | CDAB       | 240 B               | TCP 上跑 RTU 帧                     |
+| `modbus-ascii`          | 串口 | —        | CDAB       | 240 B               | ASCII 帧 + LRC                      |
+| `modbus-ascii-over-tcp` | TCP  | 502      | CDAB       | 240 B               | TCP 上跑 ASCII 帧                   |
+| `siemens-s7`            | TCP  | 102      | ABCD       | 222 B               | S7comm / ISO-on-TCP，默认机型 S1200 |
+| `siemens-s7-200smart`   | TCP  | 102      | ABCD       | 222 B               | 同上，默认机型 S200Smart            |
+| `melsec-mc-tcp`         | TCP  | 6000     | CDAB       | 960 B（480 字）     | MC 3E 二进制                        |
+| `melsec-mc-udp`         | UDP  | 6000     | CDAB       | 960 B               | MC 3E 二进制                        |
+| `melsec-mc-ascii-tcp`   | TCP  | 6000     | CDAB       | 960 B               | MC 3E ASCII                         |
+| `melsec-mc-ascii-udp`   | UDP  | 6000     | CDAB       | 960 B               | MC 3E ASCII                         |
+| `omron-fins-tcp`        | TCP  | 9600     | CDAB       | 960 B（480 字）     | FINS/TCP，含节点地址握手            |
+| `omron-fins-udp`        | UDP  | 9600     | CDAB       | 960 B               | FINS/UDP                            |
+| `ge-srtp`               | TCP  | 18245    | DCBA       | 1024 B              | GE SRTP（CCM）                      |
+
+- 全部 15 个驱动都声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；
+  驱动内部仍会按区拒掉不合法的组合（例：GE 的 `R` / `AI` / `AQ` 只能按字访问）。
+- 默认端口只是「不填 `port` 时的取值」，两个串口驱动没有默认端口。
+- 单帧上限是**手册/经验值**：S7 的 222 B 取的是老 CPU（300/200 Smart）PDU 240 减报文头的保守值，
+  尽管握手时按机型请求了更大的 PDU —— 现场常有一柜子混装，声明大了会在 300 上整段读失败。
+- 内置驱动里只有 `modbus-rtu` 与 `modbus-ascii` 走串口（`transportKind: "serial"`）；
+  S7 / MC / FINS / GE 目前都只有 TCP/UDP 形态。串口形态需要可选依赖 `serialport`。
+
+## 字节序
+
+记法沿用上游：字母表示值内**字节的物理顺序**，A 是最先出现在报文里的那个字节。
+读取语义固定为「**先按 `dataFormat` 重排成小端序列，再按小端读**」，与上游 `ByteTransform.order()`
+逐分支等价，所以 `ABCD` = 大端，`DCBA` = 小端，两字节时 `ABCD` 与 `CDAB` 等价（都只交换一半）。
+
+| 协议族     | 默认   | 依据                                                                |
+| ---------- | ------ | ------------------------------------------------------------------- |
+| Modbus     | `CDAB` | 寄存器内高字节在前、双寄存器低字在前                                |
+| Siemens S7 | `ABCD` | 线上恒为大端、字不交换（上游 `new ByteTransform(DataFormat.ABCD)`） |
+| Melsec MC  | `CDAB` | 字内高字节在前、双字低字在前                                        |
+| Omron FINS | `CDAB` | 上游 `new ByteTransform(DataFormat.CDAB)`                           |
+| GE SRTP    | `DCBA` | 上游 `new ByteTransform(DataFormat.DCBA)`，即线上小端               |
+
+取值优先级：点位 `dataFormat` > 地址里的 `format=…`（Modbus 前缀）> 连接级 `dataFormat` >
+驱动默认。**现场若发现双字顺序相反，就在点位或连接上显式写 `dataFormat`**，不要去改驱动默认值
+（那会把所有同族点位一起改坏）。
+
+## 地址写法
+
+**Modbus**（手册写法与显式写法都支持，前缀按 `key=value;` 逐个剥、可任意顺序）
+
+| 写法                          | 解析结果                                                            |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `40001`                       | `holding`，偏移 0（手册一基，内部已减）                             |
+| `30005`                       | `input`，偏移 4                                                     |
+| `10001`                       | `discrete`，偏移 0                                                  |
+| `1`                           | 按默认功能码（3）落到 `holding`，零基，偏移 1                       |
+| `holding:0` / `coil:5`        | 显式区名，零基                                                      |
+| `40001.3`                     | 保持寄存器 0 的 bit3（寄存器内位，0..15）                           |
+| `s=2;x=3;format=DCBA;40001.0` | 站号 2、功能码 3、字节序 DCBA、**偏移 40001** 的 bit0（见下方警告） |
+| `s=2;format=DCBA;40001.0`     | 站号 2、字节序 DCBA、保持寄存器 0 的 bit0（偏移被减成 0）           |
+
+前缀：`s=` 站号、`x=` 读功能码、`w=` 写功能码、`format=` 字节序；支持功能码
+`1/2/3/4/5/6/15/16/22`。区用名字（`coil/discrete/input/holding`）而不是「3 区/4 区」——
+后者的口径在不同厂家手册里是反的。
+
+**⚠️ 一个真实的坑（沿用上游语义）**：一旦写了 `x=`，后面的数字就按**设备侧原值**解释、
+不再套「手册段换算」，所以 `x=3;40001` 的偏移是 **40001**，不是 0；`x=1;40001` 更是
+「按功能码 1（线圈）读第 40001 个位」。要手册写法就**不要**写 `x=`。
+两者混写在点表里是最常见的「读了一块看起来合理但完全错位的数据」的原因。
+
+**Siemens S7**（大小写不敏感；`DBB/DBW/DBD/DBX` 只是可读性后缀，都落到「起始字节 + 位号」）
+
+| 写法                                                      | 含义                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------- |
+| `DB1.DBW10`                                               | DB1 的第 10 字节起（宽度由 `dataType` 决定，不是由 `W` 决定） |
+| `DB1.DBX10.3`                                             | DB1 第 10 字节 bit3                                           |
+| `M10.0` / `I0.0` / `Q0.0`                                 | 位区，位号 0..7                                               |
+| `V100` / `SM0.0` / `AI0` / `AQ0` / `T1` / `C1` / `PIW256` | 其它区                                                        |
+| `model=S1500;DB1.DBW0`                                    | 覆盖机型（未知机型直接报错，不静默按默认走）                  |
+
+**Melsec MC**（`[station=N;]设备名 + 编号`；`X/Y/B/W` 等按十六进制解析，其余十进制）
+
+| 写法             | 含义                                |
+| ---------------- | ----------------------------------- |
+| `D100`           | 数据寄存器 100                      |
+| `M0`             | 内部继电器 0（位设备）              |
+| `X1F`            | 输入 0x1F（十六进制）               |
+| `ZR512`          | 文件寄存器 512                      |
+| `station=2;D100` | 站号 2 的 D100（也接受 `s=2;D100`） |
+
+支持区：`M X Y SM S L F V B SB DX DY D SD W SW R Z ZR TN TS TC SS SC SN CN CS CC`；
+字设备（如 `D`）没有位，用 `dataType: "bool"` 读字设备会抛 `UNSUPPORTED_ADDRESS`。
+
+**GE SRTP**（区名 + 十进制编号，编号 **PLC 侧 1 起**，范围 1..65536）
+
+| 写法                                    | 含义                                                        |
+| --------------------------------------- | ----------------------------------------------------------- |
+| `R1`                                    | 第一个寄存器（报文里是 0）                                  |
+| `I1` / `Q1` / `M1` / `T1` / `S1` / `G1` | 位区，位读与字节读用不同数据码                              |
+| `AI5` / `AQ5`                           | 模拟量输入/输出，只能按字访问，位读抛 `UNSUPPORTED_ADDRESS` |
+| `SA1` / `SB1` / `SC1`                   | 特殊区                                                      |
+
+**Omron FINS**（区名 + 字地址 `[.位号]`，位号 0..15）
+
+| 写法                               | 含义                                  |
+| ---------------------------------- | ------------------------------------- |
+| `D100`                             | DM 区字 100                           |
+| `D100.3`                           | DM 区字 100 的 bit3                   |
+| `CIO10` / `C10`                    | CIO 区（`C` 是别名）                  |
+| `W1.5` / `H100` / `A100` / `EM200` | 工作区 / 保持区 / 辅助区 / 扩展存储区 |
+| `TIM10`                            | 定时器（`TIM` → `T`）                 |
+
+别名：`C→CIO`、`WR→W`、`HR→H`、`AR→A`、`DM→D`、`E→EM`、`TIM→T`。
+目标节点号走连接级 `station`（FINS 的 DA1），**不写进地址文本** —— 换一台 PLC 只改连接配置。
+
+## 传输与依赖
+
+- TCP / UDP 内置（`node:net` / `node:dgram`），无需额外依赖。
+- 串口通过**可选依赖** `serialport`：`open()` 时才 `await import("serialport")`，
+  没装只在真正用串口时报 `CONNECT_FAILED`（消息里给出安装命令），不影响其它协议的加载。
+  本包**不把 `serialport` 写进 `dependencies` / `peerDependencies`**：一旦声明，`pnpm install`
+  就会连它的原生绑定（`@serialport/bindings-cpp`）一起装，而 `--ignore-scripts` 下绑定不编译、
+  无串口的 CI 只是在为一个用不到的能力付代价。真正需要串口的宿主自己 `bun add serialport`，
+  类型由本包内的最小声明 `backend/serialport.d.ts` 提供，不需要 `@types/serialport`。
+- 驱动**不自己建 socket**：一律用 `context.transport`（`open/close/transact/send/onLoss`），
+  所以同一份协议代码能跑 TCP、UDP、串口和测试假传输。
+- 一条连接上的所有往返串行（`AsyncLock`）：PLC 的一问一答不允许并发，并发会让事务号串台。
+- 依赖：`@deepseek-ai/cordis`（服务与插件生命周期）、`zod`（配置与点表校验）。串口另装 `serialport`。
+
+## 现场排障
+
+三个工具都在 `@zjarlin/plc4x-ts/debug`，都不改协议代码：
+
+```ts
+import { createTransport } from "@zjarlin/plc4x-ts/backend"
+import { hexDump, probeTcp, TraceTransport } from "@zjarlin/plc4x-ts/debug"
+
+// 1. 先确认端口通不通（只建链、不发字节，不会让 PLC 报警）
+const probe = await probeTcp({ host: "10.0.0.5", port: 502, timeoutMs: 2_000 })
+console.log(probe.reachable, probe.latencyMs, probe.error?.message)
+
+// 2. 再抓线上原始字节：把它包在真实传输外面，其余代码一行不改
+const transport = new TraceTransport(
+  createTransport({ kind: "tcp", host: "10.0.0.5", port: 502 }),
+  {
+    limit: 256,
+    onEntry: (entry) => console.log(entry.seq, entry.direction, entry.bytes.length),
+  },
+)
+// ……复现问题后
+console.log(transport.dump())
+
+// 3. 手上只有一段裸字节（串口抓包、日志里的 hex 文本）时单独转储
+console.log(hexDump(Uint8Array.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01, 0x03])))
+```
+
+`dump()` 的输出形如：
+
+```text
+#3 rx 11B
+0000  00 01 00 00 00 06 01 03 02 00 2a                 |..........*|
+```
+
+（一行 Modbus TCP 读响应：`TID=0001`、`PROTO=0000`、`LEN=0006`、`UNIT=01`、`FN=03`、
+`BYTECOUNT=02`、数据 `002a` = 42。ASCII 列里 `*` 就是 `0x2a`，其余是不可打印字节。）
+
+排障要点：
+
+- **`probeTcp` 不是 ping**：PLC 的 502/102/6000 端口不回 ICMP，ping 通不代表能连、
+  ping 不通也可能连得上。这里量的是「这个 TCP 端口能不能建链」。
+- **`TraceTransport` 记的是驱动拿到的原始缓冲**（不是已经剥掉协议头的载荷），
+  所以协议头、事务号、长度字段都在里面；`entry.body` 才是解析后的载荷。
+- `limit` 默认 512，超限丢最老的 —— 现场要抓的是「最近这一次失败」，不是完整历史。
+  长连采集时不要把它常开当历史库用。
+- 驱动本身不需要改动：`TraceTransport` 实现的是同一个 `PlcTransport` 接口
+  （`kind` / `label` / `open` / `close` / `send` / `transact` / `onLoss`）。
+
+## 限制与未验证项
+
+**必须读这一段：**
+
+1. **没有连接过任何真实 PLC 硬件做现场验证。上线前必须用真机跑一遍读、写、位读、异常响应
+   四条路径。** 现有证据只有两类：
+   - **模拟报文单测**（`tests/fake-transport.ts` 的假传输）：断言「发出的帧逐字节正确」
+     与「响应能解回正确值」，证明的是代码与规范一致，**不证明某台具体设备会按规范应答**；
+   - **本机回环 socket 的链路级验证**：`tests/transport.test.ts` 真开 TCP/UDP 服务端覆盖
+     分段拼接、粘包、超时、对端关闭、协议错；`scripts/loopback-e2e.ts`（包内
+     `e2e:loopback` 脚本，12 项断言）用本机 Modbus TCP 从站跑通 `TcpTransport` →
+     `PlcConnectionImpl` → 惰性建链 → `read` / `readMany` / `close` / 关闭后读。
+     这证明传输层与连接层在真 socket 上是通的，**与设备侧行为无关**。
+2. `maxBytesPerRequest` 是手册/经验值（S7 222、Modbus 240、MC/FINS 960、GE 1024），
+   不是从设备读出来的 PDU 协商结果。大点表首次联调要留意切段处是否有错位。
+3. 字节序默认值沿用上游驱动的构造参数。现场若发现双字顺序相反，**在点位或连接上显式写
+   `dataFormat`**；本包不改驱动默认值。
+4. **未移植的能力**：上游的汇川、英威腾、台达、信捷（四家都是 Modbus 变体）都没有实现；
+   MC 的「随机读」（一条报文读多个不连续地址）也没有做，需要多点近距离读取请自行按 `readMany`
+   逐点下发。调试工具类 `PingTest` / `TcpClient` / `TcpServer` **同理未移植**：它们靠解析
+   `ping` 的本地化文本（中文 Windows 是 GBK）判在线，而 PLC 的 502/102/6000 根本不回 ICMP，
+   结论既不准又随系统语言漂移。替代品是 `@zjarlin/plc4x-ts/debug` 的 `probeTcp()`（真建一次 TCP
+   连接、不发任何字节）、`TraceTransport`（记录线上原始字节）、`hexDump()`（十六进制转储）。
+5. **旧的字符串方法 API 没有保留**：`ReadInt16` / `WriteFloat` / `ConnectServer` 一律不再提供，
+   也**没有兼容层**（没有 `legacy.ts` 这类适配文件，`contract.ts` 的注释已同步删掉这句）。
+   迁移时把「按方法名调用」改成「按点表 read/write」，不要指望自动适配。
+6. `probeTcp()` 的**超时分支没有自动化覆盖**：本机装了 TUN 代理，会接住 `192.0.2.1` 与不存在的
+   域名（实测返回 `reachable: true`），断言「不可达」只是在描述本机网络环境。用例只覆盖了确定性的
+   「端口被拒」，超时分支要靠真机或关掉代理的环境手工验一次。
+7. 连接级 `reconnect` 只在「读到链路类错误」后惰性重连**一次**，没有指数退避、
+   没有后台心跳、没有断线事件回调（只有日志）。需要长连稳定性请在宿主侧做巡检。
+8. `sourceTimestamp` 字段存在但**所有驱动都不填**：目前没有驱动解析设备时间。
+
+## 与上游的差异
+
+架构层面的改写：
+
+- API 从 `ReadInt16(address)` / `WriteFloat(address, value)` 这类字符串方法，改成面向点表的
+  `read(target)` / `write(target, value)` / `readMany(targets)`，统一返回
+  `PlcSample`（值 + 质量 + ISO 时间戳 + 错误）。
+- 分层：**传输只发字节**、**驱动只管帧**、**连接管语义**（数据类型、字节序、换算、质量、
+  重连）。上游把这三层混在客户端类里，字节序在驱动里排一次、`DataFormat` 又是实例属性，
+  很容易叠两次。
+- 地址从字符串里「就地算偏移」改成结构化 `PlcAddress`：`area` / `db` / `station` / `offset` /
+  `bit` / `zeroBased` / `options`，并保留 `raw` 原文用于回显与告警。
+- 驱动注册表是**同名栈**（后注册者生效、退订只摘自己），不是单值覆盖，插件卸载不会复活旧驱动。
+- 错误从 `OperateResult`（每次调用都返回成功/失败对象）改成：**设备/协议失败返回 `bad` 样本，
+  用法错误抛 `PlcError`**，两者边界写死在 `contract.ts` 的注释里。
+
+行为修正（每个驱动文件头都逐条写了原因）：
+
+- **Modbus**：上游解析了 `40001.3` 的位号却从没用过 → 真正实现寄存器内位读写；
+  读响应补校验字节数、事务号、站号与 CRC/LRC；异常码翻译成中文并带上异常号。
+- **Siemens S7**：上游用「找 0xFF 标记 + 按位换算长度」的启发式解析响应，读字节时长度被除以 8
+  → 改为按 S7 头的 `dataLength` 与数据项 transportSize 正规解析；补校验消息号与功能码
+  （否则迟到响应会被当成新结果）；建链报文补齐 S7 头的错误类/错误码两字节（上游参数区起点前移 2 字节）。
+- **Melsec MC**：上游 UDP 版命令区少一个子命令高字节、长度字段自相矛盾 → UDP 与 TCP 帧逐字节相同；
+  `ReadBool` 把每字节当一位用、`Write` 位写每点发一字节 → 改为「每字节 2 点、高 4 位在前」的半字节打包；
+  结束码非 0 时上游仍把后续字节当值返回 → 改为一律抛 `DEVICE_ERROR`，长度不足抛 `PROTOCOL_ERROR`。
+- **Omron FINS**：上游把位地址算成 `word * 16 + bit` 塞进 3 字节字地址字段（`D100.3` 会变成读 1603 号字）
+  → 位访问改为「字地址 2 字节 + 位号 1 字节 + 点数 2 字节」；补 FINS/TCP 的节点地址握手
+  （不做会被设备直接丢弃后续命令）；结束码位置从 `readUInt32BE(12)` 修正到帧内 12..13；
+  位响应按「每点 1 字节」解释。
+- **GE SRTP**：`Buffer` 换 `Uint8Array` 并补越界检查；数据码选择从「地址解析时写死 `isBit`」
+  改成「解析只认区、位/字由请求决定」（同一个 `I1` 读位与读字节数据码不同）；`0xD4` 响应的固定
+  6 字节不再「补 0 到请求长度」静默掩盖短帧；写应答只认 `0x54`/空的 `0x94`，不再「任何类型 + status=0 都算成功」。
+
+## 目录结构
+
+```text
+studio/packages/common/plc4x-ts/
+├── shared/                 # 浏览器可安全 import 的一半：纯类型、纯函数、Zod schema
+│   ├── types.ts            #   PlcDataType / PlcScalar（int64/uint64 走 bigint）
+│   ├── tag.ts              #   PlcTag、写权限判据、length 校验、scale/bias 换算
+│   ├── address.ts          #   PlcAddress 结构、createAddress、formatAddress
+│   ├── byte-order.ts       #   ABCD/BADC/CDAB/DCBA 与各协议族默认值
+│   ├── quality.ts          #   PlcSample、good/bad 样本、isGood
+│   ├── errors.ts           #   PLC_ERROR_CODES、PlcError、toPlcError
+│   ├── schema.ts           #   点表 / 连接参数 / 样本的 Zod 定义（唯一结构来源）
+│   └── index.ts            #   手动列名的具名导出（禁止 export *）
+├── backend/
+│   ├── index.ts            # Cordis 插件入口：Plc4x 服务（注册表 + 连接池）
+│   ├── contract.ts         # PlcDriver / PlcSession / PlcConnection / PlcTarget 接口
+│   ├── connection.ts       # 连接实现：解析、编解码、切段、质量、重连、串行锁
+│   ├── registry.ts         # 驱动注册表（同名栈）
+│   ├── transport.ts        # TCP / UDP / 串口传输 + createTransport
+│   ├── frame.ts            # FrameBuilder / FrameReader / CRC16 / LRC / hex 工具
+│   ├── byte-transform.ts   # 字节序重排与标量、字符串编解码
+│   ├── lock.ts             # AsyncLock（FIFO 互斥）
+│   ├── log.ts              # PlcLogger 契约
+│   ├── serialport.d.ts     # 可选 peer 依赖的最小类型声明（没装 serialport 也能编译）
+│   ├── debug/index.ts      # TraceTransport / hexDump / probeTcp（现场排障）
+│   └── drivers/
+│       ├── index.ts        # BUILTIN_DRIVERS（15 个）
+│       ├── modbus/         # address.ts / framing.ts / session.ts / index.ts
+│       ├── siemens.ts      # S7comm（含 200 Smart）
+│       ├── melsec.ts       # MC 3E（二进制 / ASCII × TCP / UDP）
+│       ├── omron.ts        # FINS（TCP / UDP）
+│       └── ge.ts           # GE SRTP
+├── docs/driver-authoring.md # 新增一个协议族要做什么、硬约束与可复用工具
+├── scripts/loopback-e2e.ts # 链路级自检：本地起 Modbus 从站，真 socket 跑通读写与关闭
+└── tests/                   # fake-transport.ts / stub-driver.ts + 按协议族、按层分开的测试文件
+```
+
+`exports` 的五个入口：`.` / `./backend`（同一个 Cordis 后端入口）、`./shared`（纯类型与纯函数，
+浏览器可 import）、`./drivers`（`BUILTIN_DRIVERS` 与各驱动的地址解析）、`./debug`（下面这一节）。
+
+## 许可证与来源
+
+本包是上游 `ts-communication` 的衍生作品：
+
+- 上游许可证原文（Academic Free License v3.0，逐字保留）：
+  [`LICENSE.upstream`](./LICENSE.upstream)
+- 来源、commit、修改范围与商标声明：[`NOTICE`](./NOTICE)
+- 本仓库自己的修改以仓库根 `LICENSE`（Apache-2.0）发布
+
+本包名为 `@zjarlin/plc4x-ts`（`private: true`），不发布到公共 registry，也不使用上游的包名与商标。

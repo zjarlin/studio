@@ -1,6 +1,6 @@
 # 插件贡献契约
 
-权威类型位于 `ui/src/plugin/types.d.mts`。
+权威类型位于 `frontend/plugin/types.d.mts`，对外导出为 `@zjarlin/canvas-kernel/plugin`。
 
 ## CanvasPlugin
 

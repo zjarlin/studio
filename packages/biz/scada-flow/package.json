@@ -5,10 +5,10 @@
   "type": "module",
   "description": "组态流程画布：节点式流程的编辑与呈现（基于 canvas-kernel 视口），与画面图纸互不依赖",
   "exports": {
-    ".": "./src/flow/FlowEditor.vue",
-    "./editor": "./src/flow/FlowEditor.vue",
-    "./canvas": "./src/flow/FlowCanvas.vue",
-    "./src/*": "./src/*",
+    ".": "./frontend/flow/FlowEditor.vue",
+    "./editor": "./frontend/flow/FlowEditor.vue",
+    "./canvas": "./frontend/flow/FlowCanvas.vue",
+    "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

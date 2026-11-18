@@ -5,7 +5,7 @@ import {
   type BuildConfiguration,
   type LoginConfiguration,
   type RuntimeConfigurationState
-} from '../../../config-center/src/index.ts'
+} from '../../../config-center/frontend/index.ts'
 import { normalizePreferences, resolveAssetUrl as resolvePreferenceAssetUrl } from '../utils/preferences.ts'
 import { mix } from '../utils/color.ts'
 

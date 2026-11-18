@@ -6,14 +6,14 @@
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
-| 公告管理（列表页） | [src/views/system/notice/index.vue](src/views/system/notice/index.vue) | `system/notice/index` |
-| 公告表单 | [src/views/system/notice/NoticeForm.vue](src/views/system/notice/NoticeForm.vue) | 无（列表页弹窗） |
-| 站内信模板（列表页） | [src/views/system/notify/template/index.vue](src/views/system/notify/template/index.vue) | `system/notify/template/index` |
-| 模板表单 / 测试发送 | [NotifyTemplateForm.vue](src/views/system/notify/template/NotifyTemplateForm.vue) / [NotifyTemplateSendForm.vue](src/views/system/notify/template/NotifyTemplateSendForm.vue) | 无（列表页弹窗） |
-| 站内信消息（列表页） | [src/views/system/notify/message/index.vue](src/views/system/notify/message/index.vue) | `system/notify/message/index` |
-| 消息详情 | [NotifyMessageDetail.vue](src/views/system/notify/message/NotifyMessageDetail.vue) | 无（列表页弹窗） |
-| 我的站内信（下钻页，`hidden`） | [src/views/system/notify/my/index.vue](src/views/system/notify/my/index.vue) | 无独立菜单（`/system/notify/my`） |
-| 我的消息详情 | [MyNotifyMessageDetail.vue](src/views/system/notify/my/MyNotifyMessageDetail.vue) | 无（列表页弹窗） |
+| 公告管理（列表页） | [frontend/views/system/notice/index.vue](frontend/views/system/notice/index.vue) | `system/notice/index` |
+| 公告表单 | [frontend/views/system/notice/NoticeForm.vue](frontend/views/system/notice/NoticeForm.vue) | 无（列表页弹窗） |
+| 站内信模板（列表页） | [frontend/views/system/notify/template/index.vue](frontend/views/system/notify/template/index.vue) | `system/notify/template/index` |
+| 模板表单 / 测试发送 | [NotifyTemplateForm.vue](frontend/views/system/notify/template/NotifyTemplateForm.vue) / [NotifyTemplateSendForm.vue](frontend/views/system/notify/template/NotifyTemplateSendForm.vue) | 无（列表页弹窗） |
+| 站内信消息（列表页） | [frontend/views/system/notify/message/index.vue](frontend/views/system/notify/message/index.vue) | `system/notify/message/index` |
+| 消息详情 | [NotifyMessageDetail.vue](frontend/views/system/notify/message/NotifyMessageDetail.vue) | 无（列表页弹窗） |
+| 我的站内信（下钻页，`hidden`） | [frontend/views/system/notify/my/index.vue](frontend/views/system/notify/my/index.vue) | 无独立菜单（`/system/notify/my`） |
+| 我的消息详情 | [MyNotifyMessageDetail.vue](frontend/views/system/notify/my/MyNotifyMessageDetail.vue) | 无（列表页弹窗） |
 
 - 模板列表页的路由记录名是 `NotifySmsTemplate`（取 `defineOptions({ name })`，历史命名，实际是站内信模板），
   别按名字去 `system-sms` 找。
@@ -24,7 +24,7 @@
 
 ## 入口与依赖
 
-[pages.ts](pages.ts)：`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')`。
+[pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`。
 
 接口子路径：`@zjarlin/system-api/system/notice`、`.../system/notify/template`、

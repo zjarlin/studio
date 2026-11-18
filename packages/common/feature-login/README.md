@@ -10,7 +10,7 @@
 
 | 子路径           | 内容                                                             |
 | ---------------- | ---------------------------------------------------------------- |
-| `.`              | `src/index.ts`，公开组件与配置契约的再导出                       |
+| `.`              | `frontend/index.ts`，公开组件与配置契约的再导出                       |
 | `./page`         | `LoginPage.vue`，路由页（宿主懒加载挂载，不传 props）            |
 | `./presentation` | `LoginPresentation.vue`，纯展示层，接收 `configuration` 与插槽   |
 | `./settings`     | `LoginSettings.vue`，宿主注入给 `SettingsDrawer` 的「登录页」页签 |
@@ -59,6 +59,6 @@
 
 源头就是本包，宿主不再持有副本（CLI 模板改为依赖 `@zjarlin/feature-login`）；改这里所有宿主同时生效，宿主导出面见 `package.json` 的 `exports`（`./page`、`./presentation`、`./settings`、`./preview`、`./messages`、`./export`）。
 
-包内引用 `@zjarlin/config-center` 的配置契约时**必须走相对源码路径** `../../config-center/src/login.mjs`（从 `src/` 出发退两级），因为 `studio/node_modules` 不保证存在，裸包名在 `node --test` 下解析不到。
+包内引用 `@zjarlin/config-center` 的配置契约时**必须走相对源码路径** `../../config-center/frontend/login.mjs`（从 `frontend/` 出发退两级），因为 `studio/node_modules` 不保证存在，裸包名在 `node --test` 下解析不到。
 
-验证包括 `node --test src/export.test.mjs`、生成应用的完整类型检查，以及登录页与设置预览的浏览器工作流。
+验证包括 `node --test frontend/export.test.mjs`、生成应用的完整类型检查，以及登录页与设置预览的浏览器工作流。

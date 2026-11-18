@@ -6,7 +6,7 @@ import {
   openApiContent,
   openApiOperations,
   parseOpenApiDocument
-} from '../src/openapi.mjs'
+} from '../frontend/openapi.mjs'
 
 const DOC = {
   openapi: '3.0.3',

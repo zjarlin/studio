@@ -7,13 +7,13 @@ const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const require = createRequire(path.join(root, 'ui/package.json'))
 const load = (name) => import(pathToFileURL(path.join(root, name)))
-const { compileSourcePackageWithNpm } = await load('studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/index.mjs')
-const { symbolContentFromHtml } = await load('studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-html-model.mjs')
-const { validateSymbolDefinition } = await load('studio/packages/biz/scada-kernel/src/graphics/catalog.mjs')
-const { emptyScene, validateScene } = await load('studio/packages/biz/scada-kernel/src/graphics/scene.mjs')
+const { compileSourcePackageWithNpm } = await load('studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/index.mjs')
+const { symbolContentFromHtml } = await load('studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.mjs')
+const { validateSymbolDefinition } = await load('studio/packages/biz/scada-kernel/frontend/graphics/catalog.mjs')
+const { emptyScene, validateScene } = await load('studio/packages/biz/scada-kernel/frontend/graphics/scene.mjs')
 const pagination = process.argv[4] === 'pagination'
-const entry = pagination ? 'studio/packages/biz/scada-ui/src/page-symbols/PaginationAdapter.vue' : 'studio/packages/biz/scada-ui/src/page-symbols/CanvasNavigationAdapter.vue'
-const child = pagination ? 'studio/packages/common/ui-kit/src/components/Pagination/index.vue' : 'studio/packages/biz/scada-editor/src/graphics/CanvasNavigation.vue'
+const entry = pagination ? 'studio/packages/biz/scada-ui/frontend/page-symbols/PaginationAdapter.vue' : 'studio/packages/biz/scada-ui/frontend/page-symbols/CanvasNavigationAdapter.vue'
+const child = pagination ? 'studio/packages/common/ui-kit/frontend/components/Pagination/index.vue' : 'studio/packages/biz/scada-editor/frontend/graphics/CanvasNavigation.vue'
 const sourcePackage = { version: 1, entry, dependencies: ['vue'], files: [entry, child].map((name) => ({ path: name, content: fs.readFileSync(path.join(root, name), 'utf8') })) }
 if (process.env.PAGE_SYMBOL_NEGATIVE === 'interaction') {
   const adapter = sourcePackage.files.find((file) => file.path === entry)

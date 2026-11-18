@@ -12,12 +12,12 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/graphics/cad-import/index.mjs` | 同步 DXF API：`validateCadFile`、`inspectDxf`（图层与顶层实体数、`$INSUNITS`、警告）、`importDxf`（按有效图层筛选后转场景） |
-| `src/graphics/cad-import/browser.mjs` | 浏览器入口：`readCadFile`（选文件→归一化 DXF）与 `previewCadFile`（按图层出预览结果），均接受 `AbortSignal` |
-| `src/graphics/cad-import/cad.worker.mjs` | 独立 Worker：DWG 用 LibreDWG WASM 转 ASCII DXF，再交给 DXF 解析；任务结束终止 Worker 释放 WASM 内存 |
-| `src/graphics/cad-import/decode.mjs` | 字节解码：`$DWGCODEPAGE` 下的 GBK/Big5 等文本、Unicode 转义还原 |
-| `src/graphics/cad-import/geometry.mjs` | 纯几何：仿射矩阵、块基点、阵列、包围盒、圆弧折线采样 |
-| `src/graphics/cad-import/example.dxf` | 回归夹具 DXF，供 `decode.test.mjs` / `import.test.mjs` 使用 |
+| `frontend/graphics/cad-import/index.mjs` | 同步 DXF API：`validateCadFile`、`inspectDxf`（图层与顶层实体数、`$INSUNITS`、警告）、`importDxf`（按有效图层筛选后转场景） |
+| `frontend/graphics/cad-import/browser.mjs` | 浏览器入口：`readCadFile`（选文件→归一化 DXF）与 `previewCadFile`（按图层出预览结果），均接受 `AbortSignal` |
+| `frontend/graphics/cad-import/cad.worker.mjs` | 独立 Worker：DWG 用 LibreDWG WASM 转 ASCII DXF，再交给 DXF 解析；任务结束终止 Worker 释放 WASM 内存 |
+| `frontend/graphics/cad-import/decode.mjs` | 字节解码：`$DWGCODEPAGE` 下的 GBK/Big5 等文本、Unicode 转义还原 |
+| `frontend/graphics/cad-import/geometry.mjs` | 纯几何：仿射矩阵、块基点、阵列、包围盒、圆弧折线采样 |
+| `frontend/graphics/cad-import/example.dxf` | 回归夹具 DXF，供 `decode.test.mjs` / `import.test.mjs` 使用 |
 
 ## 依赖
 
@@ -58,15 +58,15 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-cad/src/graphics/cad-import/decode.test.mjs \
-           studio/packages/biz/scada-cad/src/graphics/cad-import/import.test.mjs
+node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/decode.test.mjs \
+           studio/packages/biz/scada-cad/frontend/graphics/cad-import/import.test.mjs
 ```
 
 本机当前实测：两个用例都报 `Cannot find package 'dxf-parser'`——本机不安装 `studio` 依赖，
 这是依赖缺失而非用例失败。构建机（182 TeamCity）执行：
 
 ```bash
-node --test studio/packages/biz/scada-cad/src/graphics/cad-import/*.test.mjs
+node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/*.test.mjs
 cd ui && DWG_FIXTURE=/path/to/sample.dwg npm run test:cad:browser
 ```
 

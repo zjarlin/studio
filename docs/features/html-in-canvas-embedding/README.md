@@ -48,7 +48,7 @@ cd /tmp/hice/e46 && ./node_modules/electron/dist/Electron.app/Contents/MacOS/Ele
 - `htmlLiveResourceOrigins()` 做二次校验：必须是纯 origin（不带路径/查询/用户信息）、最多 8 条、结果确定排序，越界直接抛错，避免宿主把整条 URL 或 `*` 传进来；
 - 需要 `allow-forms` 的编辑器分支与只读分支共用同一份来源清单，不各写一套。
 
-验收：`node --test studio/packages/common/canvas-kernel/src/template/html-symbol.test.mjs`（44/44）；真实浏览器侧由 `ui/scripts/verify-profile-canvas.mjs` 的「服务端头像经宿主来源白名单在沙箱内真实加载」一项证明——`PROFILE_NEGATIVE_MODE=omit-resource-origins` 时该项准确变红（`file + CSP` 报错），是这条白名单唯一被需要的证据。
+验收：`node --test studio/packages/common/canvas-kernel/frontend/template/html-symbol.test.mjs`（44/44）；真实浏览器侧由 `ui/scripts/verify-profile-canvas.mjs` 的「服务端头像经宿主来源白名单在沙箱内真实加载」一项证明——`PROFILE_NEGATIVE_MODE=omit-resource-origins` 时该项准确变红（`file + CSP` 报错），是这条白名单唯一被需要的证据。
 
 ## 存储命名空间不能用 `??` 兜空串（2026-11-14）
 

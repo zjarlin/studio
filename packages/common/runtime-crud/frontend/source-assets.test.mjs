@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { RUNTIME_CRUD_SOURCE_APIS, createRuntimeCrudSourceRequest } from './source-assets.mjs'
-import { validateApiContent } from '../../online-openapi/src/api-content.mjs'
+import { validateApiContent } from '../../online-openapi/frontend/api-content.mjs'
 import { createController, initialState } from './controller.mjs'
 
 test('五类声明方法/路径固定，资源只经编码参数传输，响应保持原状', async () => {
