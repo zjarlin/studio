@@ -1,7 +1,36 @@
 <template>
-  <div class="schema-fields">
+  <div v-if="!group && groups.length > 1" class="schema-groups">
+    <section v-for="item in groups" :key="item" class="schema-group">
+      <el-collapse v-if="item === 'command' || item === 'advanced'">
+        <el-collapse-item :title="groupTitle(item)" :name="item">
+          <SchemaFields
+            :schema="schema"
+            :group="item"
+            :model-value="modelValue"
+            :show-errors="showErrors"
+            @update:model-value="emit('update:modelValue', $event)"
+            @validity="groupValid[item] = $event"
+            @draft="emit('draft')"
+          />
+        </el-collapse-item>
+      </el-collapse>
+      <template v-else>
+        <div class="schema-group-title">{{ groupTitle(item) }}</div>
+        <SchemaFields
+          :schema="schema"
+          :group="item"
+          :model-value="modelValue"
+          :show-errors="showErrors"
+          @update:model-value="emit('update:modelValue', $event)"
+          @validity="groupValid[item] = $event"
+          @draft="emit('draft')"
+        />
+      </template>
+    </section>
+  </div>
+  <div v-else class="schema-fields">
     <div
-      v-for="(field, key) in schema.properties"
+      v-for="(field, key) in visibleEntries"
       :key="key"
       class="schema-field"
       :class="{
@@ -61,23 +90,43 @@ import type { JsonSchema } from './types'
 import { schemaIssues, type SchemaValue } from './schema'
 // 与 SchemaInput 互为递归组件，保留这一处有意循环。
 import SchemaInput from './SchemaInput.vue'
+
 const props = defineProps<{
   schema: JsonSchema
   modelValue: SchemaValue
   showErrors?: boolean
+  group?: string
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: SchemaValue]
   validity: [valid: boolean]
   draft: []
 }>()
-const { t, te } = useI18n()
+const { t } = useI18n()
+const GROUP_ORDER = ['connection', 'decode', 'mapping', 'advanced', 'command']
 const helpKey = ref('')
 const invalid = reactive<Record<string, boolean>>({})
+const groupValid = reactive<Record<string, boolean>>({})
 const touched = reactive<Record<string, boolean>>({})
 const issues = computed(() => schemaIssues(props.schema, props.modelValue))
-const label = (key: string, field: JsonSchema) =>
-  te(`iotIngestion.fields.${key}`) ? t(`iotIngestion.fields.${key}`) : field.title || key
+const groups = computed(() => {
+  if (props.group) return []
+  const present = new Set(
+    Object.values(props.schema.properties || {}).map((field) => field['x-group'] || 'connection')
+  )
+  return GROUP_ORDER.filter((item) => present.has(item))
+})
+// 必须返回对象：模板用 v-for="(field, key) in visibleEntries" 取值，若传 entries 数组，
+// field 会变成 [key, schema] 键值对、key 变成数组下标 0/1/2，标签和控件类型都会错。
+const visibleEntries = computed<Record<string, JsonSchema>>(() =>
+  Object.fromEntries(
+    Object.entries(props.schema.properties || {}).filter(([, field]) =>
+      props.group ? (field['x-group'] || 'connection') === props.group : true
+    )
+  )
+)
+const label = (key: string, field: JsonSchema) => field.title || key
+const groupTitle = (key: string) => t(`iotIngestion.groups.${key}`)
 function error(key: string) {
   if (!props.showErrors && !touched[key]) return ''
   // schemaIssues 对嵌套字段返回 out.inner 形式的路径；只匹配顶层键会让对象/数组分组
@@ -105,15 +154,30 @@ watch(
   () => {
     for (const key of Object.keys(invalid)) delete invalid[key]
     for (const key of Object.keys(touched)) delete touched[key]
+    for (const key of Object.keys(groupValid)) delete groupValid[key]
   }
 )
 watch(
-  () => issues.value.length === 0 && !Object.values(invalid).some(Boolean),
+  () =>
+    issues.value.length === 0 &&
+    !Object.values(invalid).some(Boolean) &&
+    !Object.values(groupValid).some((valid) => !valid),
   (valid) => emit('validity', valid),
   { immediate: true }
 )
 </script>
 <style scoped>
+.schema-groups {
+  display: grid;
+  gap: 12px;
+}
+.schema-group-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
 .schema-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));

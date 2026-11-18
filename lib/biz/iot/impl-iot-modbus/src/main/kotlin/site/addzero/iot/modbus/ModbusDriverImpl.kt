@@ -25,6 +25,7 @@ class ModbusDriverImpl(
             configSchema = schema,
             bindingSchema = bindingSchema,
             defaultConfig = objectMapper.readTree("""{"host":"127.0.0.1","port":502,"unitId":1}"""),
+            pushIngestion = false,
         ),
     )
 

@@ -2,6 +2,7 @@ package site.addzero.biz.iot.ingestion
 
 import com.zaxxer.hikari.HikariDataSource
 import org.koin.core.annotation.Single
+import org.slf4j.LoggerFactory
 import site.addzero.biz.iot.assembly.sqlite
 import site.addzero.biz.iot.assembly.jsonParameter
 import site.addzero.biz.iot.driver.DriverCatalog
@@ -56,6 +57,8 @@ class InboundThingModelIngestionService(
     private val catalog: DriverCatalog,
     private val mapper: ObjectMapper,
 ) : InboundIngestionService {
+    private val logger = LoggerFactory.getLogger(javaClass)
+
     override suspend fun ingest(request: InboundIngestionRequest): InboundIngestionResult {
         val routes = findRoutes(request.sourceNodeKey)
         return ingestRoutes(routes, request.channel, request.payload, request.payloadEncoding, request.attributes)
@@ -227,11 +230,16 @@ class InboundThingModelIngestionService(
         }
     }
 
+    /**
+     * 一条网关上报可能携带多台子设备：`sourceNodeKey` 能匹配到 iot_device 时数据落到该设备，
+     * 匹配不到才回退到映射卡所属的 owner（兼容网关本身作为 owner 的存量配置）。
+     */
     private fun persist(route: IngestionRoute, events: List<IotEventEnvelope>) {
         if (events.isEmpty()) return
         dataSource.connection.use { connection ->
             connection.autoCommit = false
             try {
+                val owners = mutableMapOf<String, DeviceOwner?>()
                 events.forEach { event ->
                     val sampledAt = Instant.ofEpochMilli(event.occurredAtEpochMillis.coerceAtLeast(0)).atOffset(ZoneOffset.UTC)
                     if (!connection.sqlite) {
@@ -240,7 +248,9 @@ class InboundThingModelIngestionService(
                             it.execute()
                         }
                     }
-                    write(connection, route, event, sampledAt)
+                    val key = event.sourceNodeKey?.takeIf(String::isNotBlank)
+                    val owner = if (key == null) null else owners.getOrPut(key) { resolveDeviceOwner(connection, key, route) }
+                    write(connection, route, event, sampledAt, owner ?: DeviceOwner(route.deviceId, route.tenantId))
                 }
                 connection.commit()
             } catch (error: Throwable) {
@@ -250,7 +260,33 @@ class InboundThingModelIngestionService(
         }
     }
 
-    private fun write(connection: Connection, route: IngestionRoute, event: IotEventEnvelope, sampledAt: OffsetDateTime) {
+    /** 按 device_key 或数字 id 匹配设备；租户沿用 iot_node 上的归属，与 routesByOwner 同口径。 */
+    private fun resolveDeviceOwner(connection: Connection, sourceNodeKey: String, route: IngestionRoute): DeviceOwner? =
+        connection.prepareStatement("""
+            SELECT id FROM iot_device
+            WHERE (device_key = ? OR CAST(id AS TEXT) = ?) AND deleted = 0
+            ORDER BY id LIMIT 1
+        """.trimIndent()).use { statement ->
+            statement.setString(1, sourceNodeKey)
+            statement.setString(2, sourceNodeKey)
+            statement.executeQuery().use { result ->
+                if (!result.next()) {
+                    logger.warn("上报来源设备 {} 未匹配到 iot_device，归属回退到映射 owner {}", sourceNodeKey, route.deviceId)
+                    null
+                } else {
+                    val deviceId = result.getLong("id")
+                    DeviceOwner(deviceId, tenantOf(connection, deviceId))
+                }
+            }
+        }
+
+    private fun write(
+        connection: Connection,
+        route: IngestionRoute,
+        event: IotEventEnvelope,
+        sampledAt: OffsetDateTime,
+        owner: DeviceOwner,
+    ) {
         val identifier = requireNotNull(event.thingIdentifier)
         val value = event.value?.let(mapper::writeValueAsString)
         connection.prepareStatement("""
@@ -262,8 +298,8 @@ class InboundThingModelIngestionService(
         """.trimIndent()).use { statement ->
             statement.setObject(1, sampledAt)
             statement.setLong(2, route.connectionBindingId)
-            statement.setObject(3, route.tenantId)
-            statement.setLong(4, route.deviceId)
+            statement.setObject(3, owner.tenantId)
+            statement.setLong(4, owner.deviceId)
             statement.setString(5, identifier)
             statement.setString(6, value)
             statement.setString(7, value)
@@ -279,8 +315,8 @@ class InboundThingModelIngestionService(
         """.trimIndent()).use { statement ->
             statement.setObject(1, sampledAt)
             statement.setLong(2, route.connectionBindingId)
-            statement.setObject(3, route.tenantId)
-            statement.setLong(4, route.deviceId)
+            statement.setObject(3, owner.tenantId)
+            statement.setLong(4, owner.deviceId)
             statement.setString(5, identifier)
             statement.setString(6, value)
             statement.setString(7, value)
@@ -299,14 +335,23 @@ internal fun selectDecodeConfiguration(
  * 专有编解码能力按绑定上下文过滤事件：`sourceNodeKey` 限定来源设备，`thingIdentifier` 限定属性标识。
  * 两者都为 null 时不做过滤，兼容连接级整包解码。
  *
- * 通用字段映射（capabilityKey 为空）由 mappings[].identifierPrefix 批量产出属性标识，
- * 单个 thingIdentifier 无法表达多条规则，故跳过精确过滤，统一交给物模型白名单校验；
- * 专有 codec 一次只解一个属性，仍按绑定上下文精确过滤。
+ * 通用字段映射（capabilityKey 为空）既能用 mappings[].identifier 精确标识单个属性，
+ * 也能用前缀+编号区间批量产出多个标识，故跳过按绑定上下文的精确过滤，
+ * 统一交给物模型白名单校验；专有 codec 中：
+ * - 单属性模式按 thingIdentifier 精确放行；
+ * - 按设备模式只按 sourceNodeKey 放行，thingIdentifier 应由界面清空；
+ * - 整包透传两者都为空，全部交给物模型白名单。
  */
 internal fun acceptsDecodedEvent(route: IngestionRoute, event: IotEventEnvelope): Boolean =
     event.eventType == IotEventType.PROPERTY_REPORTED &&
         (route.sourceNodeKey == null || event.sourceNodeKey == route.sourceNodeKey) &&
         (route.capabilityKey == null || route.thingIdentifier == null || event.thingIdentifier == route.thingIdentifier)
+
+/** 遥测落库的设备与租户归属；与绑定 id（连接维度）分离，支持一网关带多设备。 */
+internal data class DeviceOwner(
+    val deviceId: Long,
+    val tenantId: Long?,
+)
 
 internal data class IngestionRoute(
     val deviceId: Long,

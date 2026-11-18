@@ -1,1 +1,36 @@
-{"type":"object","required":["host","port","unitId"],"properties":{"host":{"type":"string"},"port":{"type":"integer"},"unitId":{"type":"integer"},"identifierPrefix":{"type":"string"},"startAddress":{"type":"integer"}}}
+{
+  "type": "object",
+  "required": ["host", "port", "unitId"],
+  "properties": {
+    "host": {
+      "type": "string",
+      "title": "主机地址",
+      "description": "Modbus TCP 服务端的主机名或 IP",
+      "x-group": "connection"
+    },
+    "port": {
+      "type": "integer",
+      "title": "端口",
+      "description": "Modbus TCP 服务端口",
+      "x-group": "connection"
+    },
+    "unitId": {
+      "type": "integer",
+      "title": "从站地址",
+      "description": "默认从站地址，点位绑定可覆盖",
+      "x-group": "connection"
+    },
+    "identifierPrefix": {
+      "type": "string",
+      "title": "属性标识前缀",
+      "description": "批量解码时拼接属性标识的默认前缀",
+      "x-group": "decode"
+    },
+    "startAddress": {
+      "type": "integer",
+      "title": "起始偏移",
+      "description": "批量解码的默认零基起始偏移",
+      "x-group": "decode"
+    }
+  }
+}

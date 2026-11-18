@@ -32,6 +32,13 @@
       :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
       @update:model-value="update"
     />
+    <RangeMappingEditor
+      v-else-if="schema['x-editor'] === 'range-map'"
+      :model-value="modelValue"
+      :titles="itemTitles"
+      @update:model-value="update"
+      @draft="emit('draft')"
+    />
     <div v-else-if="schema.type === 'array'" class="schema-list">
       <div v-for="(value, index) in rows" :key="rowKeys[index]" class="schema-row">
         <span class="row-number">{{ index + 1 }}</span>
@@ -89,14 +96,23 @@
       @update:model-value="update"
     />
     <span v-if="showErrors && scalarError" class="field-error" role="alert">{{ scalarError }}</span>
+    <SamplePathPicker
+      v-if="schema['x-editor'] === 'path-picker' && sample() !== undefined"
+      :sample="sample()"
+      :base-path="schema['x-path-base']"
+      :model-value="typeof modelValue === 'string' ? modelValue : ''"
+      @update:model-value="update"
+    />
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { JsonSchema } from './types'
 import { inferredSchema, isRecord, schemaDefaults, schemaIssues } from './schema'
+import SamplePathPicker from './SamplePathPicker.vue'
+import RangeMappingEditor from './RangeMappingEditor.vue'
 // 对象 schema 需要双向递归渲染；Vue SFC 异步组件解析支持这组有意的递归引用。
 import SchemaFields from './SchemaFields.vue'
 import JsonFieldInput from './JsonFieldInput.vue'
@@ -114,6 +130,15 @@ const emit = defineEmits<{
   draft: []
 }>()
 const { t } = useI18n()
+const sample = inject<() => unknown>('ingestionSample', () => undefined)
+const itemTitles = computed<Record<string, string>>(() =>
+  Object.fromEntries(
+    Object.entries(props.schema.items?.properties || {}).map(([key, child]) => [
+      key,
+      child.title || key
+    ])
+  )
+)
 const nestedValid = ref(true)
 const rowInvalid = ref<boolean[]>([])
 const rowKeys = ref<string[]>([])

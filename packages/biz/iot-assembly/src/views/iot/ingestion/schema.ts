@@ -1,4 +1,4 @@
-import type { JsonSchema } from './types'
+import type { JsonSchema, MappingMode } from './types'
 
 export type SchemaValue = Record<string, unknown>
 export interface SchemaField {
@@ -32,6 +32,69 @@ export interface SchemaIssue {
 
 export function isRecord(value: unknown): value is SchemaValue {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export interface SchemaContext {
+  operations?: string[]
+  transport?: string
+  mode?: MappingMode
+}
+
+function visibleInContext(schema: JsonSchema, context: SchemaContext): boolean {
+  const modes = schema['x-mode']
+  if (schema['x-hidden'] || (modes?.length && context.mode && !modes.includes(context.mode))) {
+    return false
+  }
+  if (
+    schema['x-group'] === 'command' &&
+    context.operations &&
+    !context.operations.includes('ENCODE')
+  ) {
+    return false
+  }
+  const transports = schema['x-transports']
+  if (transports?.length && context.transport && !transports.includes(context.transport)) {
+    return false
+  }
+  return true
+}
+
+/** 按驱动能力与传输方式裁剪 Schema；渲染和校验共用同一份结果，隐藏字段不会阻断保存。 */
+export function schemaForContext(
+  schema: JsonSchema | undefined,
+  context?: SchemaContext
+): JsonSchema | undefined {
+  if (!schema || !context) return schema
+  const entries = Object.entries(schema.properties || {}).filter(([, child]) =>
+    visibleInContext(child, context)
+  )
+  if (entries.length === Object.keys(schema.properties || {}).length && !schema.items) return schema
+  const result: JsonSchema = { ...schema }
+  if (schema.properties) {
+    result.properties = Object.fromEntries(
+      entries.map(([key, child]) => [key, schemaForContext(child, context) || child])
+    )
+  }
+  if (schema.required) {
+    result.required = schema.required.filter((key) => key in (result.properties || {}))
+  }
+  if (schema.items) result.items = schemaForContext(schema.items, context) || schema.items
+  return result
+}
+
+/** 「继承连接」开启时把这些字段从点位表单与必填校验中一并移除。 */
+export function omitSchemaKeys(
+  schema: JsonSchema | undefined,
+  keys: string[]
+): JsonSchema | undefined {
+  if (!schema || !keys.length) return schema
+  const properties = { ...(schema.properties || {}) }
+  for (const key of keys) delete properties[key]
+  return {
+    ...schema,
+    properties,
+    required: schema.required?.filter((key) => key in properties) || []
+  }
 }
 
 /** 仅使用协议声明的默认值，空白数字不能被悄悄改成零或第一个枚举。 */

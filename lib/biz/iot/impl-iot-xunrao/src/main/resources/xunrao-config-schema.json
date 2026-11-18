@@ -1,25 +1,127 @@
 {
   "type": "object",
   "properties": {
-    "devicesField": {"type":"string"},
-    "timestampField": {"type":"string"},
-    "timestampUnit": {"type":"string","enum":["SECONDS","MILLIS"]},
-    "sourceNodeField": {"type":"string"},
-    "dataField": {"type":"string"},
-    "identifierField": {"type":"string"},
-    "valueField": {"type":"string"},
-    "decimalScale": {"type":"integer"},
-    "endpoint": {"type":"string"},
-    "subscribeTopics": {"type":"array","items":{"type":"string"}},
-    "username": {"type":"string"},
-    "password": {"type":"string"},
-    "qos": {"type":"integer"},
-    "commandTopicTemplate": {"type":"string"},
-    "commandRootField": {"type":"string"},
-    "commandSourceNodeField": {"type":"string"},
-    "commandIdentifierField": {"type":"string"},
-    "commandValueField": {"type":"string"},
-    "commandQos": {"type":"integer"}
+    "devicesField": {
+      "type": "string",
+      "title": "设备列表字段",
+      "description": "报文中设备数组所在的字段名",
+      "x-group": "decode"
+    },
+    "timestampField": {
+      "type": "string",
+      "title": "时间字段",
+      "description": "报文根对象中的时间字段名",
+      "x-group": "decode"
+    },
+    "timestampUnit": {
+      "type": "string",
+      "title": "时间单位",
+      "description": "时间字段数值的单位",
+      "enum": ["SECONDS", "MILLIS"],
+      "x-group": "decode"
+    },
+    "sourceNodeField": {
+      "type": "string",
+      "title": "来源设备字段",
+      "description": "设备对象中表示设备键的字段名",
+      "x-group": "decode"
+    },
+    "dataField": {
+      "type": "string",
+      "title": "数据字段",
+      "description": "设备对象中数据数组所在的字段名",
+      "x-group": "decode"
+    },
+    "identifierField": {
+      "type": "string",
+      "title": "属性标识字段",
+      "description": "数据项中属性标识的字段名",
+      "x-group": "decode"
+    },
+    "valueField": {
+      "type": "string",
+      "title": "值字段",
+      "description": "数据项中属性值的字段名",
+      "x-group": "decode"
+    },
+    "decimalScale": {
+      "type": "integer",
+      "title": "小数位数",
+      "description": "上报数值统一保留的小数位",
+      "x-group": "decode"
+    },
+    "endpoint": {
+      "type": "string",
+      "title": "Broker / 服务地址",
+      "description": "MQTT Broker 地址",
+      "x-group": "connection",
+      "x-transports": ["MQTT"]
+    },
+    "subscribeTopics": {
+      "type": "array",
+      "title": "订阅主题",
+      "description": "上报主题，支持 + 和 # 通配符",
+      "items": {"type": "string"},
+      "x-group": "connection",
+      "x-transports": ["MQTT"]
+    },
+    "username": {
+      "type": "string",
+      "title": "用户名",
+      "description": "Broker 用户名，可留空",
+      "x-group": "connection",
+      "x-transports": ["MQTT"]
+    },
+    "password": {
+      "type": "string",
+      "title": "密码",
+      "description": "Broker 密码，可留空",
+      "x-group": "connection",
+      "x-transports": ["MQTT"]
+    },
+    "qos": {
+      "type": "integer",
+      "title": "QoS",
+      "description": "订阅服务质量等级",
+      "x-group": "connection",
+      "x-transports": ["MQTT"]
+    },
+    "commandTopicTemplate": {
+      "type": "string",
+      "title": "命令主题模板",
+      "description": "支持 {gatewayDeviceKey} 占位符",
+      "x-group": "command"
+    },
+    "commandRootField": {
+      "type": "string",
+      "title": "命令根字段",
+      "description": "命令载荷最外层字段名",
+      "x-group": "command"
+    },
+    "commandSourceNodeField": {
+      "type": "string",
+      "title": "命令来源字段",
+      "description": "命令载荷中设备键的字段名",
+      "x-group": "command"
+    },
+    "commandIdentifierField": {
+      "type": "string",
+      "title": "命令标识字段",
+      "description": "命令载荷中属性标识的字段名",
+      "x-group": "command"
+    },
+    "commandValueField": {
+      "type": "string",
+      "title": "命令值字段",
+      "description": "命令载荷中属性值的字段名",
+      "x-group": "command"
+    },
+    "commandQos": {
+      "type": "integer",
+      "title": "命令 QoS",
+      "description": "命令发布的服务质量等级",
+      "x-group": "command"
+    }
   },
-  "required": ["devicesField","timestampField","timestampUnit","sourceNodeField","dataField","identifierField","valueField","decimalScale","commandTopicTemplate","commandRootField","commandSourceNodeField","commandIdentifierField","commandValueField"]
+  "required": ["devicesField", "timestampField", "timestampUnit", "sourceNodeField", "dataField", "identifierField", "valueField", "decimalScale", "commandTopicTemplate", "commandRootField", "commandSourceNodeField", "commandIdentifierField", "commandValueField"]
 }

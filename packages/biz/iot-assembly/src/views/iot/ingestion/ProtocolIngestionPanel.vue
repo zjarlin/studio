@@ -44,10 +44,17 @@
           >
             <el-option :label="t('iotIngestion.generic')" :value="genericKey" />
             <el-option
-              v-for="item in state.capabilities.value"
+              v-for="item in state.selectableCapabilities.value"
               :key="item.capabilityKey"
               :value="item.capabilityKey"
               :label="`${item.displayName} · ${item.transport}`"
+            />
+            <el-option
+              v-if="active.capabilityKey && !state.isSelectableCapability(active.capabilityKey)"
+              :key="active.capabilityKey"
+              :value="active.capabilityKey"
+              :label="`${state.capability(active.capabilityKey)?.displayName || active.capabilityKey} · ${t('iotIngestion.pollingOnly')}`"
+              disabled
             />
           </el-select>
           <el-tag v-if="transport" size="small">{{ transport }}</el-tag>
@@ -81,25 +88,66 @@
         </p>
         <div v-for="thing in state.activeThings.value" :key="thing.key" class="mapping-card">
           <div class="context-bar">
-            <el-select
-              :model-value="String(thing.configuration.thingIdentifier || thing.thingModelId || '') || undefined"
-              filterable
-              :aria-label="t('iotIngestion.model')"
-              :placeholder="t('iotIngestion.selectModel')"
-              @update:model-value="state.selectModel(thing, $event)"
-            >
-              <el-option
-                v-for="model in state.models.value"
-                :key="model.id"
-                :value="model.id"
-                :label="model.name || model.identifier || String(model.id)"
-              />
-            </el-select>
+            <template v-if="state.mappingModes(thing).length > 1">
+              <span>{{ t('iotIngestion.mappingMode') }}</span>
+              <el-select
+                :model-value="state.mappingMode(thing)"
+                :aria-label="t('iotIngestion.mappingMode')"
+                @update:model-value="state.setMappingMode(thing, $event)"
+              >
+                <el-option
+                  v-for="mode in state.mappingModes(thing)"
+                  :key="mode"
+                  :label="t(`iotIngestion.mode.${mode}`)"
+                  :value="mode"
+                />
+              </el-select>
+            </template>
+            <template v-if="state.mappingMode(thing) === 'single'">
+              <el-select
+                :model-value="
+                  String(thing.configuration.thingIdentifier || thing.thingModelId || '') ||
+                  undefined
+                "
+                filterable
+                :aria-label="t('iotIngestion.model')"
+                :placeholder="t('iotIngestion.selectModel')"
+                @update:model-value="state.selectModel(thing, $event)"
+              >
+                <el-option
+                  v-for="model in state.models.value"
+                  :key="model.id"
+                  :value="model.id"
+                  :label="model.name || model.identifier || String(model.id)"
+                />
+              </el-select>
+            </template>
+            <span v-else class="batch-hint">{{
+              t(`iotIngestion.hint.${state.mappingMode(thing)}`)
+            }}</span>
             <el-tag size="small" type="info">{{
               state.capability(thing.capabilityKey)?.displayName ||
               thing.capabilityKey ||
               t('iotIngestion.generic')
             }}</el-tag>
+            <el-tooltip
+              v-if="state.inheritanceKeys(thing).length"
+              :content="t('iotIngestion.inheritHint')"
+            >
+              <span class="inherit-toggle">
+                {{ t('iotIngestion.inheritConnection') }}
+                <el-switch
+                  :model-value="state.isInheriting(thing)"
+                  @update:model-value="state.setInheritConnection(thing, Boolean($event))"
+                />
+              </span>
+            </el-tooltip>
+            <el-button
+              v-if="state.hasSampleMapping.value && state.mappingMode(thing) === 'single'"
+              plain
+              @click="state.useSampleMapping(thing)"
+              >{{ t('iotIngestion.useSampleMapping') }}</el-button
+            >
             <el-switch
               v-model="thing.status"
               :active-value="1"
@@ -111,21 +159,42 @@
             }}</el-button>
           </div>
           <span v-if="showErrors && !state.hasModel(thing)" class="field-error" role="alert">{{
-            t('iotIngestion.selectModel')
+            t(
+              state.mappingMode(thing) === 'device'
+                ? 'iotIngestion.selectSourceNode'
+                : 'iotIngestion.selectModel'
+            )
           }}</span>
-          <el-form v-if="state.bindingSchema(thing)" label-position="top">
+          <el-form
+            v-if="state.bindingSchema(thing) && Object.keys(state.bindingSchema(thing)!.properties || {}).length"
+            label-position="top"
+          >
             <SchemaFields
               :key="`${renderRevision}:${thing.key}:${thing.capabilityKey}`"
               v-model="thing.configuration"
               :schema="state.bindingSchema(thing)!"
               :show-errors="showErrors"
               @validity="invalid[thing.key] = !$event"
-              @draft="draftEdited = true"
+              @draft="onThingDraft(thing)"
             />
           </el-form>
-          <el-alert v-else :title="t('iotIngestion.unavailable')" type="error" :closable="false" />
+          <el-alert
+            v-else-if="!state.bindingSchema(thing)"
+            :title="t('iotIngestion.unavailable')"
+            type="error"
+            :closable="false"
+          />
         </div>
-        <ProtocolPreview :key="active.key" :connection="active" :record="record" />
+        <ProtocolPreview
+          :key="active.key"
+          :connection="active"
+          :record="record"
+          :sample="state.bindingSample.value"
+          :sample-encoding="state.bindingSampleEncoding.value"
+          :config="state.previewConfiguration.value"
+          :context="state.previewContext.value"
+          :can-decode="state.canDecode.value"
+        />
       </template>
     </template>
     <div v-for="thing in state.orphanThings.value" :key="thing.key" class="context-bar">
@@ -150,7 +219,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, provide, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
@@ -165,6 +234,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const genericKey = '__generic_mapping__'
 const state = useIngestionConfiguration(props.owner)
+provide('ingestionSample', () => state.bindingSample.value)
 const active = state.active
 const root = ref<HTMLElement>()
 const renderRevision = ref(0)
@@ -182,6 +252,10 @@ function forgetActiveValidation() {
   showErrors.value = false
   if (active.value) delete invalid[active.value.key]
   for (const item of state.activeThings.value) delete invalid[item.key]
+}
+function onThingDraft(thing: ThingDraft) {
+  draftEdited.value = true
+  state.syncGenericMapping(thing)
 }
 /** 校验覆盖所有连接与映射，但界面只渲染当前选中连接；找出第一个出错项所属的连接。 */
 function firstProblemConnection(): string | null {
@@ -294,6 +368,17 @@ onMounted(load)
 }
 .context-bar > .el-select {
   width: min(320px, 100%);
+}
+.batch-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.inherit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .connection-picker {
   max-width: 480px;

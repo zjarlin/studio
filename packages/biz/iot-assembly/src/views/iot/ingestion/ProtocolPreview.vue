@@ -8,12 +8,20 @@
         <el-form-item :label="t('iotIngestion.encoding')"
           ><el-segmented v-model="encoding" :options="['TEXT', 'HEX', 'BASE64']"
         /></el-form-item>
-        <el-form-item :label="t('iotIngestion.payload')" class="wide"
-          ><el-input v-model="payload" type="textarea" :rows="4"
-        /></el-form-item>
-        <el-button :loading="busy" @click="preview('decode')">{{
+        <el-form-item :label="t('iotIngestion.payload')" class="wide">
+          <el-input v-model="payload" type="textarea" :rows="4" />
+          <el-button
+            v-if="sample !== undefined"
+            text
+            size="small"
+            @click="fillSample"
+            >{{ t('iotIngestion.fillSample') }}</el-button
+          >
+        </el-form-item>
+        <el-button :loading="busy" :disabled="!canDecode" @click="preview('decode')">{{
           t('iotIngestion.decode')
         }}</el-button>
+        <p v-if="!canDecode" class="wide decode-hint">{{ t('iotIngestion.decodeNeedsMapping') }}</p>
         <el-divider class="wide" />
         <el-form-item :label="t('iotIngestion.identifier')"
           ><el-input v-model="identifier"
@@ -44,6 +52,12 @@ import { parseJsonObject } from './schema'
 const props = defineProps<{
   connection: ConnectionDraft
   record?: Record<string, unknown>
+  sample?: unknown
+  sampleEncoding?: string
+  config?: Record<string, unknown>
+  context?: Record<string, unknown> | null
+  /** 通用映射在尚无字段映射配置时不可解码，禁用按钮并提示先配置。 */
+  canDecode?: boolean
 }>()
 const { t } = useI18n()
 const channel = ref(''),
@@ -63,7 +77,29 @@ watch(
     error.value = ''
   }
 )
+/** 从异常文本里取第一条有效信息；去掉 requestId 行和堆栈帧。 */
+function briefError(cause: unknown): string {
+  const raw = cause instanceof Error ? cause.message : String(cause)
+  const line = raw
+    .split('\n')
+    .map((item) => item.trim())
+    .find((item) => item && !/^(at\s|Caused by:|请求标识:)/.test(item))
+  return line || t('iotIngestion.loadFailed')
+}
+function fillSample() {
+  if (props.sample === undefined) return
+  payload.value =
+    typeof props.sample === 'string' ? props.sample : JSON.stringify(props.sample, null, 2)
+  encoding.value = props.sampleEncoding || 'TEXT'
+  result.value = ''
+  error.value = ''
+}
 async function preview(mode: 'decode' | 'encode') {
+  if (mode === 'decode' && props.canDecode === false) {
+    error.value = t('iotIngestion.decodeNeedsMapping')
+    result.value = ''
+    return
+  }
   const current = ++sequence
   busy.value = true
   error.value = ''
@@ -72,7 +108,8 @@ async function preview(mode: 'decode' | 'encode') {
     const key = props.record?.gatewayDeviceKey || props.record?.deviceKey
     const data = {
       capabilityKey: props.connection.capabilityKey || null,
-      config: props.connection.configuration,
+      config: props.config || props.connection.configuration,
+      context: props.context || null,
       attributes: key ? { gatewayDeviceKey: String(key) } : {},
       ...(mode === 'decode'
         ? {
@@ -91,7 +128,8 @@ async function preview(mode: 'decode' | 'encode') {
     })
     if (current === sequence) result.value = JSON.stringify(response, null, 2)
   } catch (cause) {
-    if (current === sequence) error.value = cause instanceof Error ? cause.message : String(cause)
+    // 后端异常可能含完整堆栈，只保留首个有意义的行，避免错误区刷屏。
+    if (current === sequence) error.value = briefError(cause)
   } finally {
     busy.value = false
   }
@@ -115,5 +153,10 @@ async function preview(mode: 'decode' | 'encode') {
   overflow-wrap: anywhere;
   max-height: 320px;
   overflow: auto;
+}
+.decode-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

@@ -23,6 +23,7 @@ class S7DriverImpl(
             configSchema = configSchema,
             bindingSchema = bindingSchema,
             defaultConfig = objectMapper.readTree("""{"host":"127.0.0.1","port":102,"rack":0,"slot":1}"""),
+            pushIngestion = false,
         ),
     )
 

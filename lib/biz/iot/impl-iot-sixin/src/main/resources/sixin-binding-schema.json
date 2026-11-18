@@ -1,1 +1,27 @@
-{"type":"object","properties":{"thingIdentifier":{"type":"string"},"sourceNodeKey":{"type":"string"}},"required":["thingIdentifier"]}
+{
+  "type": "object",
+  "x-mapping-modes": ["single", "device", "passthrough"],
+  "properties": {
+    "thingIdentifier": {
+      "type": "string",
+      "title": "物模型标识",
+      "description": "单属性模式下本映射对应的属性完整标识；按设备或整包透传模式下留空",
+      "x-group": "mapping",
+      "x-mode": ["single"]
+    },
+    "sourceNodeKey": {
+      "type": "string",
+      "title": "来源设备键",
+      "description": "按设备模式填要收的子设备键；单属性模式可留空；整包透传模式下忽略",
+      "x-group": "mapping",
+      "x-mode": ["single", "device"]
+    }
+  },
+  "required": [],
+  "x-sample": {
+    "ctime": "2026/01/01 00:00:00",
+    "subdev": {
+      "01": {"data": {"temperature01": 23.4}}
+    }
+  }
+}

@@ -1,3 +1,9 @@
+/**
+ * single = 一卡一属性；batch = 编号区间批量；
+ * device = 按来源设备放行整台设备的所有属性；passthrough = 整包透传，仅靠物模型白名单。
+ */
+export type MappingMode = 'single' | 'batch' | 'device' | 'passthrough'
+
 export interface Capability {
   capabilityKey: string
   displayName: string
@@ -8,6 +14,8 @@ export interface Capability {
   configSchema: JsonSchema
   bindingSchema: JsonSchema
   defaultConfig?: Record<string, unknown> | null
+  /** false = 轮询型能力（Modbus/S7），只在现场连接配置，不出现在此处下拉。 */
+  pushIngestion?: boolean
 }
 
 export interface JsonSchema {
@@ -27,6 +35,19 @@ export interface JsonSchema {
   maxItems?: number
   format?: string
   writeOnly?: boolean
+  'x-group'?: string
+  'x-editor'?: string
+  /** path-picker 取路径时相对样例的哪一层；缺省为整个样例根。 */
+  'x-path-base'?: string
+  /** 字段只在列出的映射模式下出现；缺省表示所有模式都显示。 */
+  'x-mode'?: MappingMode[]
+  /** Schema 根部声明该协议支持的映射模式；缺省为单属性。 */
+  'x-mapping-modes'?: MappingMode[]
+  'x-hidden'?: boolean
+  'x-transports'?: string[]
+  'x-sample'?: unknown
+  'x-sample-config'?: Record<string, unknown>
+  'x-sample-encoding'?: string
 }
 
 export interface ConnectionBinding {
