@@ -130,7 +130,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
   }
   function setMappingMode(thing: ThingDraft, mode: MappingMode) {
     if (!mappingModes(thing).includes(mode)) return
-    const next = { ...thing.configuration, mappingMode: mode }
+    const next: Record<string, unknown> = { ...thing.configuration, mappingMode: mode }
     if (mode === 'single') {
       const first = Array.isArray(next.mappings) ? next.mappings[0] : undefined
       if (isBatchMapping(first)) {

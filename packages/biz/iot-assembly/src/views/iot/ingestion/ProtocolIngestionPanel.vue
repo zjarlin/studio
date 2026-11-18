@@ -226,6 +226,7 @@ import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/reg
 import SchemaFields from './SchemaFields.vue'
 import ProtocolPreview from './ProtocolPreview.vue'
 import { useIngestionConfiguration } from './useIngestionConfiguration'
+import type { ThingDraft } from './types'
 import { schemaIssues } from './schema'
 const props = defineProps<{
   owner: WorkspaceOwner
