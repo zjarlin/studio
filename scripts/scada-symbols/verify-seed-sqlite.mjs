@@ -9,6 +9,10 @@
 // 多批共存：同一连接里先跑第 1 批再跑第 2 批，用来证明两批的 id 区间、临时表名、迁移互不干扰
 // —— 这正是「加一批图元」在生产上会发生的事（Flyway 顺序执行）。
 //
+// 修订批次（REVISION_BATCHES）在四批种子之后跑：断言「revision 1 → 2、内容换成修订版、
+// 补了一条 UPDATE 历史、重跑不再改动」。修订的幂等性尤其要看**历史条数不变**——
+// 只断言「资产内容没变」抓不到「历史被重复写、撞主键后静默跳过」这种情况。
+//
 // 不连任何真实数据库、不装依赖、不写文件：`:memory:` 用完即弃。Kotlin 侧另有
 // `IndustrialSymbolSeedMigrationTest` 在完整迁移链（含触发器与真实列集）上验同一件事。
 //
@@ -22,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const sqliteDir = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db/migration-sqlite')
-const { SEED_BATCHES } = await import('./seed-format.mjs')
+const { REVISION_BATCHES, SEED_BATCHES, revisionRows } = await import('./seed-format.mjs')
 const { validateSymbolDefinition } = await import(resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/catalog.mjs'))
 
 const args = process.argv.slice(2)
@@ -171,6 +175,113 @@ for (const batch of batches) {
   if (first !== String(batch.idBase)) fail(`第 ${batch.id} 批的首条资产 id 是 ${first}，期望 ${batch.idBase}`)
 }
 
+/**
+ * 修订批次：在四批种子之上真跑一遍修订迁移。
+ *
+ * 三条判据各自对应一种真实故障：
+ * - `revision 1 → 2` + 内容等于修订版：证明 UPDATE 真的命中了（而不是被 base_content 守卫整条跳过）；
+ * - 补一条 UPDATE 历史（快照 = 修订版内容）：证明追溯链没断，回滚还有据可查；
+ * - 重跑零变化（资产 + 历史都算）：证明幂等守卫有效 —— 少了这一条，
+ *   重复执行会拼着撞历史主键，Flyway 直接失败。
+ */
+const revisionFixtureById = new Map()
+for (const seed of SEED_BATCHES) {
+  const fixturePath = resolve(studioRoot, seed.fixture)
+  if (!existsSync(fixturePath)) continue
+  revisionFixtureById.set(seed.id, JSON.parse(readFileSync(fixturePath, 'utf8')))
+}
+for (const batch of REVISION_BATCHES) {
+  if (only && batch.id !== only) continue
+  const seedPath = resolve(sqliteDir, batch.migration)
+  if (!existsSync(seedPath)) {
+    if (only) fail(`修订批次 ${batch.id} 缺少迁移：${batch.migration}`)
+    else console.log(`跳过修订批次 ${batch.id}：迁移不存在`)
+    continue
+  }
+  const rows = revisionRows(batch, revisionFixtureById)
+  const revisionSql = readFileSync(seedPath, 'utf8')
+
+  /** 修订前的快照：只取本次要改的那几条，比对「别的行有没有被顺手改动」。 */
+  const codes = rows.map((row) => row.code)
+  const placeholders = codes.map(() => '?').join(',')
+  const beforeRows = db
+    .prepare(`SELECT CAST(id AS TEXT) id, code, name, content, revision FROM iot_scada_asset WHERE kind='SYMBOL' AND code IN (${placeholders}) ORDER BY code`)
+    .all(...codes)
+  if (beforeRows.length !== rows.length) {
+    fail(`修订批次 ${batch.id} 找到 ${beforeRows.length} 条资产，期望 ${rows.length} 条（种子没跑？）`)
+    continue
+  }
+  const historyBefore = history()
+
+  db.exec(revisionSql)
+
+  const afterRows = db
+    .prepare(`SELECT CAST(id AS TEXT) id, code, name, content, revision FROM iot_scada_asset WHERE kind='SYMBOL' AND code IN (${placeholders}) ORDER BY code`)
+    .all(...codes)
+  if (afterRows.length !== rows.length) fail(`修订批次 ${batch.id} 执行后资产 ${afterRows.length} 条，期望 ${rows.length} 条`)
+  for (const row of rows) {
+    const want = rows.find((candidate) => candidate.code === row.code)
+    const before = beforeRows.find((candidate) => candidate.code === row.code)
+    const after = afterRows.find((candidate) => candidate.code === row.code)
+    if (!after) {
+      fail(`修订批次 ${batch.id} 执行后找不到 ${row.code}`)
+      continue
+    }
+    if (after.revision !== 2) fail(`修订后 ${row.code} 的 revision 是 ${after.revision}，期望 2`)
+    if (after.content !== want.content) fail(`修订后 ${row.code} 的内容不是修订版`)
+    if (after.name !== want.name) fail(`修订后 ${row.code} 的名称是「${after.name}」，期望「${want.name}」`)
+    if (after.id !== before.id) fail(`修订改了 ${row.code} 的身份（${before.id} → ${after.id}）`)
+  }
+  if (history() !== historyBefore + rows.length) {
+    fail(`修订批次 ${batch.id} 补写历史 ${history() - historyBefore} 条，期望 ${rows.length} 条`)
+  }
+  // 历史本身要能复算：快照 = 修订版内容，digest / 字节数由它重算得出。
+  for (const row of rows) {
+    // 历史 id 是 18 位整数，超出 JS 安全整数：一律按文本比较，别让 Number() 把尾巴抹平。
+    const change = db
+      .prepare(
+        `SELECT action, revision, digest, content_bytes, content_snapshot FROM iot_scada_asset_change WHERE CAST(id AS TEXT) = ?`,
+      )
+      .get(row.historyId)
+    if (!change) {
+      fail(`修订批次 ${batch.id} 缺少 ${row.code} 的 UPDATE 历史（id ${row.historyId}）`)
+      continue
+    }
+    if (change.action !== 'UPDATE') fail(`${row.code} 的修订历史 action 是 ${change.action}，期望 UPDATE`)
+    if (change.revision !== 2) fail(`${row.code} 的修订历史 revision 是 ${change.revision}，期望 2`)
+    if (change.content_snapshot !== row.content) fail(`${row.code} 的修订历史快照不是修订版内容`)
+    const bytes = Buffer.from(change.content_snapshot, 'utf8')
+    const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    if (digest !== change.digest || bytes.length !== change.content_bytes) {
+      fail(`${row.code} 的修订历史 digest / 字节数与快照对不上`)
+    }
+  }
+
+  // 幂等：再跑两遍，资产与历史都必须是零变化。
+  const snapshot = () =>
+    JSON.stringify(
+      db
+        .prepare(`SELECT CAST(id AS TEXT) id, code, name, content, revision FROM iot_scada_asset WHERE kind='SYMBOL' AND code IN (${placeholders}) ORDER BY code`)
+        .all(...codes),
+    )
+  const frozen = snapshot()
+  const frozenHistory = history()
+  for (let round = 0; round < 2; round++) db.exec(revisionSql)
+  if (snapshot() !== frozen) fail(`修订批次 ${batch.id} 重复执行改动了资产内容或修订号`)
+  if (history() !== frozenHistory) fail(`修订批次 ${batch.id} 重复执行又写了 ${history() - frozenHistory} 条历史`)
+
+  // 修订后的内容仍要能过画布内核的图元校验（改 y / 改名不该把一条图元改坏）。
+  for (const row of rows) {
+    const stored = db.prepare(`SELECT name, content FROM iot_scada_asset WHERE kind='SYMBOL' AND code = ?`).get(row.code)
+    try {
+      validateSymbolDefinition({ ...JSON.parse(stored.content), code: row.code, name: stored.name })
+    } catch (error) {
+      fail(`修订后 ${row.code} 未通过图元校验：${error.message}`)
+    }
+  }
+  console.log(`修订批次 ${batch.id}：${rows.length} 条已修订（${rows.map((row) => row.code).join('、')}）`)
+}
+
 db.close()
 
 if (problems.length) {
@@ -179,5 +290,5 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(
-  `[seed-sqlite] 通过：${batches.length} 批共 ${expectedAssets} 条图元入库，重复执行幂等，digest/字节数可复算，全部通过图元校验。`
+  `[seed-sqlite] 通过：${batches.length} 批共 ${expectedAssets} 条图元入库、${REVISION_BATCHES.length} 个修订批次已生效，重复执行幂等，digest/字节数可复算，全部通过图元校验。`
 )

@@ -43,7 +43,7 @@ fixtures/industrial-symbols-batch2.json   ← 第二批事实源（108 条，由
 fixtures/industrial-symbols-batch3.json   ← 第三批事实源（108 条，同上，另一份 SVG 源）
 fixtures/industrial-symbols-batch4.json   ← 第四批事实源（108 条，同上，另一份 SVG 源）
         │
-        ├─ scripts/scada-symbols/build-seed-migrations.mjs   → 按 SEED_BATCHES 生成八份迁移（不手改）
+        ├─ scripts/scada-symbols/build-seed-migrations.mjs   → 按 SEED_BATCHES / REVISION_BATCHES 生成十份迁移（不手改）
         │        ├─ db/migration/…/V20261117_010000__seed_industrial_symbols.sql        （PostgreSQL 批 1）
         │        ├─ db/migration-sqlite/…/V20261117_010000__seed_industrial_symbols.sql （SQLite 批 1）
         │        ├─ db/migration/…/V20261118_010000__seed_industrial_symbols_batch2.sql        （PostgreSQL 批 2）
@@ -51,7 +51,9 @@ fixtures/industrial-symbols-batch4.json   ← 第四批事实源（108 条，同
         │        ├─ db/migration/…/V20261118_020000__seed_industrial_symbols_batch3.sql        （PostgreSQL 批 3）
         │        ├─ db/migration-sqlite/…/V20261118_020000__seed_industrial_symbols_batch3.sql （SQLite 批 3）
         │        ├─ db/migration/…/V20261119_010000__seed_industrial_symbols_batch4.sql        （PostgreSQL 批 4）
-        │        └─ db/migration-sqlite/…/V20261119_010000__seed_industrial_symbols_batch4.sql （SQLite 批 4）
+        │        ├─ db/migration-sqlite/…/V20261119_010000__seed_industrial_symbols_batch4.sql （SQLite 批 4）
+        │        ├─ db/migration/…/V20261120_010000__revise_industrial_symbols.sql        （PostgreSQL 修订批次 1）
+        │        └─ db/migration-sqlite/…/V20261120_010000__revise_industrial_symbols.sql （SQLite 修订批次 1）
         │
         └─ 单测与验收 Probe 直接读它（不经过数据库，本地可跑）
 
@@ -85,11 +87,16 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 | 合并 | `scripts/scada-symbols/merge-symbol-batch.mjs` | 6 组编译产物按 `batch<N>-plan.json` 顺序合并；校验条数、code 唯一、设备族规则；旧的 `merge-symbol-batch2.mjs` 仅作历史保留 只是薄壳 |
 | 夹具复核 | `scripts/scada-symbols/audit-batch-fixture.mjs` | 清单顺序 / 名称 / 生产校验器逐条 / 与批 1 撞码；两层判据（夹具层永远跑，证据层见 `artifacts/`） |
 | 画布装配 | `scripts/scada-symbols/audit-batch-canvas-export.mjs` | 放置 → 逐端口连线 → 导出 SVG → Chrome 按 bbox 区域采样；含三条负样本 |
-| 生成器 | `scripts/scada-symbols/build-seed-migrations.mjs` | 夹具 → PG + SQLite 迁移（按 `SEED_BATCHES` 遍历）；`--check` 判过期，`--batch 1\|2\|3\|4` 限定单批 |
+| 生成器 | `scripts/scada-symbols/build-seed-migrations.mjs` | 夹具 → PG + SQLite 迁移（按 `SEED_BATCHES` 遍历）；`--check` 判过期，`--batch 1\|2\|3\|4` 限定单批，`--revision N` 只生成修订批次 |
 | 批次表 | `scripts/scada-symbols/seed-format.mjs` 的 `SEED_BATCHES` | 加一批只改这里（夹具路径 / 迁移名 / 身份起点 / 临时表名） |
 | 格式约定 | `scripts/scada-symbols/seed-format.mjs` | `contentOf` / `digestOf` / `loadRows`，生成期与校验期共用 |
-| 静态复算 | `scripts/scada-symbols/check-seed-migrations.mjs` | 不连库，逐条比对 SQL 字面量与夹具复算值 |
-| 执行复算 | `scripts/scada-symbols/verify-seed-sqlite.mjs` | `node:sqlite` 内存库真跑一遍，验幂等与摘要 |
+| 静态复算 | `scripts/scada-symbols/check-seed-migrations.mjs` | 不连库，逐条比对 SQL 字面量与夹具复算值；判据本体在 `seed-format.mjs`，本文件只做「读文件 → 记问题」 |
+| **全库体检** | `scripts/scada-symbols/audit-symbol-library.mjs` | 四批当**一个库**看：生产校验器 / code 唯一 / 同分类同名 / 跨条几何指纹 / 条内重复部件 / 色标 / 端口 / 真实 Chrome 几何包围盒 |
+| 体检负样本 | `scripts/scada-symbols/audit-symbol-library-selftest.mjs` | 逐条判据造反样本确认会红；含「只描边外溢」反向样本确认不误报 |
+| 执行复算 | `scripts/scada-symbols/verify-seed-sqlite.mjs` | `node:sqlite` 内存库真跑一遍，验幂等与摘要（含修订批次） |
+| 已知问题台账 | `scripts/scada-symbols/known-issues.mjs` | `KNOWN_ISSUES`（历史缺陷的处置结论）+ `revisionCoverageProblems()`（台账 ↔ 修订批次双向对账，纯函数） |
+| 修订声明 | `scripts/scada-symbols/seed-format.mjs` 的 `REVISION_BATCHES` | 已上线图元的缺陷修复：冻结夹具 + 声明式差量（`rename` / `parts[].set`），不手抄几何 |
+| 修订负样本 | `scripts/scada-symbols/check-revision-migrations-selftest.mjs` | 8 条产物篡改 + 基点过期 + 身份段撞车 + 台账三个方向，逐条确认「红的正是期望那条」 |
 | 协议 | `packages/common/canvas-kernel/src/catalog/catalog.mjs` | 只剩常量、校验、查找；**不含几何** |
 | 插件工厂 | `packages/common/canvas-kernel/src/plugin/industrial-symbols.mjs` | `industrialSymbolsPlugin(symbols)`，空数组返回 `undefined` |
 | 后端读 | `lib/biz/iot/iot-scada/.../ScadaAssetStore.kt` | `symbols()` 读全部、`symbolAssets(codes)` 按引用补齐 |
@@ -107,9 +114,20 @@ for B in 2 3 4; do
   node studio/scripts/scada-symbols/audit-batch-fixture.mjs --batch $B           # EXIT 0：顺序/名称/校验器/code 唯一；证据层见下
   node studio/scripts/scada-symbols/audit-batch-canvas-export.mjs --batch $B    # EXIT 0：放置/端口/连线/导出 SVG/Chrome 区域采样
 done
-node studio/scripts/scada-symbols/build-seed-migrations.mjs --check   # EXIT 0：八份迁移与四批夹具同源
-node studio/scripts/scada-symbols/check-seed-migrations.mjs          # EXIT 0：字面量可独立复算（四批 578 条）
-node studio/scripts/scada-symbols/verify-seed-sqlite.mjs             # EXIT 0：内存 SQLite 四批共存 + 幂等
+node studio/scripts/scada-symbols/build-seed-migrations.mjs --check   # EXIT 0：十份迁移与四批夹具 + 修订基点同源
+node studio/scripts/scada-symbols/check-seed-migrations.mjs          # EXIT 0：字面量可独立复算（四批 578 条 + 2 条修订）
+node studio/scripts/scada-symbols/verify-seed-sqlite.mjs             # EXIT 0：内存 SQLite 四批共存 + 修订生效 + 重跑幂等
+node studio/scripts/scada-symbols/check-revision-migrations-selftest.mjs  # EXIT 0：修订判据逐条确认会红（改内容/改基点/删守卫/撞身份/台账三向）
+
+# 全库（四批一起）体检：判「当一个库用时」有没有跨批撞车 / 画到框外 / 互相抄图。
+# EXIT 0 的含义是「没有**新增**问题」—— 已登记的 3 条历史缺陷见 known-issues.mjs 的 KNOWN_ISSUES 台账
+# （2 条已由修订批次修复、1 条判定不修；台账与实际修订表不一致会直接报红）。
+node studio/scripts/scada-symbols/audit-symbol-library.mjs            # 需本机 Chrome；产物 artifacts/symbol-library/audit-<日期>.json
+node studio/scripts/scada-symbols/audit-symbol-library-selftest.mjs   # EXIT 0：7 条几何判据都真的会红 + 描边反向样本不误报
+
+# 只跑修订批次（改了 REVISION_BATCHES 之后）：生成 + 复算
+node studio/scripts/scada-symbols/build-seed-migrations.mjs --revision 1   # 只重写两份修订迁移，不动四批种子
+node studio/scripts/scada-symbols/check-seed-migrations.mjs --revision 1   # 只复算修订批次
 
 # 形状（需要本机 Chrome；`--calibrate` 可重标像素阈值）
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
@@ -183,6 +201,7 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | **生产库落地 · 批 2（182 `water_treatment`）** | **2026-11-18 已应用并验收**。`V20261118_010000` 的 `DO` 块在 `--single-transaction -v ON_ERROR_STOP=1` 下执行（`DO`，4.8s）；`SYMBOL and deleted=0` 从 **269 → 377**（内置 254+108=362、`custom_*` 15）；`id` 落在 `681511170000001001…1215` 的资产 / CREATE 历史 / 图元节点各 **108**；六分类各 18；`count(distinct code)=377`；108 条 `parts` 合计 983；108 条 `digest` 与 `octet_length(content_snapshot)` 逐条复算全对、`content = content_snapshot::jsonb` 全对、历史 id = 资产 id + 1 全对；72 条带设备族；`fill`/`stroke` 越界 token **0** 处；`code` 命名越界 **0** 条。重跑第二轮仍是 377 / 768 / 655（幂等；655 是当轮 `iot_node` 快照，2026-11-18 复核为 736，增量来自其它页面操作）。另有独立一轮「接口内容 ↔ 夹具」复验：108 条 `content` 去掉 `code`/`name` 后与夹具做键序无关深比较 **diff=0 / missing=0**，`name` 也逐条相同。改前备份 `182:/root/backups/wt-symbols-batch2-20261117/{iot_scada_asset,iot_scada_asset_change,iot_node_scada_asset}.csv` |
 | **生产库落地 · 批 3（182 `water_treatment`）** | **2026-11-18 已应用并验收**。终版 `V20261118_020000__seed_industrial_symbols_batch3.sql`（PG md5 `6bcf0294df63fce675176dc2b4bdef29`，SQLite md5 `13077fb70df6426e4bb51409ea360c98`，137927 / 137464 B）以 `--single-transaction -v ON_ERROR_STOP=1` 直执 `DO` 块。`SYMBOL and deleted=0` **377 → 485**（内置 470 = 254+108+108、`custom_*` 15），`count(distinct code)=485`；`id` 落在 `681511170000002001…2215` 的资产 / CREATE 历史各 **108**（历史 id = 资产 id + 1），`iot_node` 的 `kind='SCADA_SYMBOL'` 图元节点 **108** 条、`archived=0`（旧文档写的 `SCADA_API` 是错的）；六分类各 18；108 条 `parts` 合计 **973**；带 `equipmentType` **72** 条；`content = content_snapshot::jsonb` / `content_bytes = octet_length(...)` / `digest = SHA-256 前 16 位` 三项 **108 / 108 / 108**；重跑 `DO` 块仍是 485 / 876 历史 / 844 节点，**幂等零变化**。因几何在合并后被重画过一轮，落库前做过一次重装：同一事务内先 `DELETE iot_scada_asset_change` / `iot_scada_asset` 的该 id 区间再跑终版 `DO` 块。改前备份 `182:/root/backups/wt-symbols-batch3-20261118/{iot_scada_asset.csv 18M, iot_scada_asset_change.csv 25M, iot_node.csv 70K, batch3.sql（旧版 8749dbb5…）, batch3-v2.sql（终版 6bcf0294…）}` |
 | **生产库落地 · 批 4（182 `water_treatment`）** | **2026-11-18 已应用并验收**。`V20261119_010000__seed_industrial_symbols_batch4.sql`（PG md5 `3218ce45432399fdf2246ea0ac20ba14` / 149836 B，SQLite md5 `d2300345fde70d27ee46df8a7cf0df00` / 149373 B，Flyway checksum `-836392704`）以 `--single-transaction -v ON_ERROR_STOP=1` 直执 `DO` 块（0.5s）。`SYMBOL and deleted=0` **485 → 593**（内置 578 = 254+108+108+108、`custom_*` 15），`count(distinct code)=593`（无重码）；`id` 落在 `681511170000003001…3215` 的资产 / CREATE 历史各 **108**（历史 id = 资产 id + 1），`iot_node` 的 `kind='SCADA_SYMBOL'` 图元节点 **108** 条、`archived=false`；六分类各 18；108 条 `parts` 合计 **1121**；带 `equipmentType` **72** 条；`content = content_snapshot::jsonb` / `content_bytes = octet_length(...)` / `digest = SHA-256 前 16 位` 三项 **108 / 108 / 108**；重跑 `DO` 块后仍是 593 / 610 SYMBOL 历史 / 871 节点，**幂等零变化**。改前备份 `182:/root/backups/wt-symbols-batch4-20261118/{iot_scada_asset.csv 18M, iot_scada_asset_change.csv 25M, iot_node_scada_asset.csv 75K, batch4.sql（3218ce45…）}` |
+| **修订批次 1（`V20261120_010000__revise_industrial_symbols.sql`）** | **2026-11-18 已在 182 生产库执行并验收**。先备份 `182:/root/backups/wt-symbols-revision1-20261118/{iot_scada_asset.csv 14M, iot_scada_asset_change.csv 25M, iot_node.csv 91K, revision1.sql}`，再在同一事务里预演三轮后 `ROLLBACK`：①命中 2 条、`revision 1→2`、`orp-meter` 位号部件 `y` 由 67 变 68、`multi-disc-screw-press` 名称改为「多盘式叠螺脱水机」、各补 1 条 `UPDATE` 历史；②连跑三遍仍 `revision=2`、历史各 2 条（幂等）；③模拟业务已改过（`revision=2` 改名 / `revision=1` 改 `width`）→ 修订一条不动（双守卫有效）。正式执行 `docker exec postgres psql -U water_treatment -d water_treatment --single-transaction -v ON_ERROR_STOP=1 -f /tmp/revision1.sql` → `DO`，0.4s。执行后：`SYMBOL and deleted=0` = **593**、`count(distinct code)=593`、`iot_node` 图元节点 **597**；两条均 `revision=2`：`orp-meter`(`681511170000000141`) 的 `parts[name].y` = **68**（`ph-meter` 也是 68，两者同壳对齐），`multi-disc-screw-press`(`681511170000003029`) 的 `name` = **「多盘式叠螺脱水机」**（原名「叠螺脱水机」与批 2 撞名）；历史新增 4 行（2 × `CREATE` rev1 + 2 × `UPDATE` rev2，`snapshot_matches_asset=t`）；**全库 986 条历史 `digest_ok=986 / bytes_ok=986`**；`revision>1` 共 9 条（7 条 `custom_*` + 本轮 2 条）；**重跑幂等** `593/986/952 → 593/986/952`。Flyway：最新 rank 仍 `426 / 20261119.010000`，修订迁移**尚无 history 行**（与批 4 当初同样情形，下次后端发布自动补记）；checksum 已按 CRC32 逐行算法算出并用批 1–4 已知值校验通过：PG `-2106806523` / SQLite `434027150`。接口侧**未复验**（需超管 Bearer，无现成 token）。`IndustrialSymbolSeedMigrationTest.kt` 仍**未编译未运行**（本机不构建、TeamCity server 容器自 2026-11-15 `exited`、182 内存吃紧）；其断言语义已用真库 SQL 逐条验证（`snapshot_assert=2 / update_assert=2 / current_hist_assert=578`），并借此修掉一处真实缺陷：`snapshot = asset` 断言缺 `custom_*` 过滤（真库上会数出 10 而非 2） |
 | 生产库内容与夹具一致性（批 2 / 批 3 / 批 4） | **逐条比对通过**：把接口返回的该批 108 条 `content` 与 `industrial-symbols-batch{2,3,4}.json` 做键序无关的深比较，**diff=0 / missing=0**，`name` 也逐条相同。批 3 证据 `artifacts/symbols-batch3/api-parity-20261118.json`（`apiTotal=485`、`apiDistinctCode=485`、`verdict: PASS`）；批 4 证据 `artifacts/symbols-batch4/api-parity-20261118.json`（`fixture=108`、`apiTotal=593`、`apiDistinctCode=593`、`batch4FromApi=108`、`contentDiff=0`、`nameDiff=0`、`verdict: PASS`） |
 | **浏览器（公网生产）** | **已跑（2026-11-18）**：`https://water-treatment.lyokm.cn/admin/#/scada/symbols` 超管登录后页面显示 **「共 485 个全局图元」**（批 2 时是 377），DOM 卡片 **485** 张、批 3 的 108 条全部在列（0 mismatch）；分类分布 `项目图库 13 / pipes 80 / instruments 84 / vessels 62 / treatment 100 / valves 74 / machines 70 / custom 1 / 页面 1`，内置 470 = 批 1 254 + 批 2 108 + 批 3 108 与库内完全一致。第二批的 45 度弯头、90 度弯头、COD 在线仪、EDI 装置、MBR 膜箱、MVR 蒸发器、ORP 计、SBR 序批池、TOC 分析仪、Y 型过滤器，第三批的鹅颈通气帽、耙式流量计、齿轮传动闸阀、集水坑、锥形底、雷达液位变送器等均正确渲染成图；`noSvg` 只有 10 个 `custom_*`/HTML 图元（预期）。证据：`artifacts/symbols-batch3/live-workshop{,-top,-mid,-bottom}.png` + `live-workshop-cards.json`（`{total, byCategory, items}`） |
 | `check-seed-migrations.mjs` / `verify-seed-sqlite.mjs`（四批） | **本机已跑 2026-11-18：EXIT 0**。`check` → 「8 份迁移的图元内容、摘要、字节数与身份均与夹具一致，幂等守卫齐全」（批 1 254 / 批 2 108 / 批 3 108 / 批 4 108）；`verify-seed-sqlite` → `node:sqlite` 内存库真跑四批 **578 条 + 重跑幂等** 通过 |
@@ -199,9 +218,53 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | 放置/连线/导出 SVG（批 2） | **已跑（2026-11-18 本机）**：`audit-batch-canvas-export.mjs --batch 2` 走生产导出引擎（`scada-kernel/src/graphics/scene-core.mjs`），不另写几何。108 条单图导出全合法（`data-scada-id` 合计 = 983 个部件：969 path + 14 text）；108 条同进 1500×1800 场景过 `validateScene` 且**无坐标被夹取**；76 条带 in/out 的图元连成 19 条链 / 57 条连线，导出 **803** 个唯一 id；**239 个声明端口逐个求锚点，239 可解析 / 0 失败**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，76 条全部着色（覆盖率最小 0.132、中位 0.327）。产物 `artifacts/symbols-batch2/canvas-export-20261118.json` + `canvas-pipeline.png` |
 | 放置/连线/导出 SVG（批 3） | **已跑（2026-11-18 本机，`--batch 3`）**：108 条单图导出全合法（`bytesMin 946` / `bytesMax 2573`，合计 955 path + 18 text = **973** 个部件）；108 条同进 1500×1800 场景过 `validateScene` 且无坐标被夹取；92 条带 in/out 的图元连成 **23 条链 / 69 条连线**，导出 **984** 个唯一 id（163632 B）；**272 个声明端口全部可解析、0 失败**（16 条图元没有 in/out，属设计）；三条负样本均被拒；真实 Chrome 按 bbox 区域采样，92 条全部着色（覆盖率最小 0.165、中位 0.413）。产物 `artifacts/symbols-batch3/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4570） |
 | 放置/连线/导出 SVG（批 4） | **已跑（2026-11-18 本机，`--batch 4`，本轮重跑取新鲜证据）**：`CHROME_PATH=… node studio/scripts/scada-symbols/audit-batch-canvas-export.mjs --batch 4` → `verdict PASS / problems []`。108 条单图导出全合法（`bytesMin 1062` / `bytesMax 5565`，合计 1101 path + 20 text = **1121** 个部件，与库内 `parts` 合计一致）；108 条同进 `1500x1800` 场景过 `validateScene` 且无坐标被夹取；**242 个声明端口全部可解析、0 失败**（15 条图元无 in/out，属设计）；93 条可连接图元连成 **24 条链 / 69 条连线**，导出 **184867 B / 1114 个唯一 `data-scada-id`**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，93 条全部着色（覆盖率最小 0.166、中位 0.391）。产物 `artifacts/symbols-batch4/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4760） |
-| 全库几何 QA（四批 578 条，2026-11-18 本轮新增） | **本机已跑，`verdict PASS`**。①`validateSymbolDefinition` 逐条过生产校验器：578/578 合法、0 撞 code、0 名称缺失；②浏览器 `getBBox()` 实测墨迹包围盒：**0 条出画布**（容差 1.5px，含 `text` 部件按生产口径 `text-anchor="middle"` + `sans-serif` 排版）、0 条空白、0 条覆盖率 < 5%；③**0 组重复几何**（把每条图元的 `d` 集合排序后做全库指纹比对，防复制粘贴串图）；④色标越界 **0**（只允许 `none/body/outline/muted/accent/accentDim/warm`）；⑤端口坐标 100% 落在自身 `width×height` 内。证据 `artifacts/symbols-batch4/qa-all-batches-20261118.json` + `qa-bbox-all-batches-20261118.json`。既有的 `gate-valve`（3 部件）等 18 条属批 1 刻意的简化制图惯例（阀门用符号化简笔、仪表用圆圈 + 位号），不是缺陷 |
+| 全库几何 QA（四批 578 条，`audit-symbol-library.mjs`） | **本机已跑 2026-11-18：`verdict PASS`，但这是「0 条新增问题」而非「0 条问题」** —— 3 条历史缺陷已登记进脚本的 `KNOWN_ISSUES` 台账（批 1/批 2/批 4 的迁移已应用，按纪律不可回改）。①`validateSymbolDefinition` 逐条过生产校验器：578/578 合法、0 撞 code、0 名称缺失；②真实 Chrome `getBBox()` 逐部件量几何包围盒（按各部件自己的 `strokeWidth/2` 外扩后求并集）：**0 条几何出画布**、0 条空白、0 条覆盖率 < 1%；③跨条几何指纹：**1 组同壳体**（`ph-meter` / `orp-meter`，ISA-5.1 分析仪惯例，只判位号基线）、**0 组真抄图**（几何与位号都相同）；④条内重复部件 1 条、同分类同名 1 条、位号基线漂移 1 条，均入台账；⑤色标越界 0、端口越界 0；⑥4 条只描边溢出（≤1.5px，几何在界内）记 `strokeBleed` 留证、不判红。**已登记 3 条**：`batch1/orp-meter` 位号基线 y=67 应为 68（与 `ph-meter` 同壳但排版不齐）→ **已由修订批次 1 修复（库内 y=68）**；`batch4/multi-disc-screw-press` 与批 2 `screw-press-dewatering` 同分类同名「叠螺脱水机」→ **已由修订批次 1 改名「多盘式叠螺脱水机」**；`batch2/fine-bubble-aeration` 的 `s1≡s3` 叠画两遍（像素级幂等，无视觉后果）→ **判定不修**。注意体检输入是**冻结夹具**，所以前两条仍会复现 —— 那是「夹具里的历史状态」，不是「还没修」；台账 `disposition` 与实际修订表不一致时体检会直接报红。证据 `artifacts/symbol-library/audit-20261118.json`；负样本自证 `audit-symbol-library-selftest.mjs`（7 条几何判据逐条确认会红 + 1 条描边反向样本确认不误报）
 | 图元工坊浏览器套件（`test:symbol-library:browser` / `test:global-symbols:browser`） | **已在 182 跑通（2026-11-18，当前源码）**：`verify-symbol-library.mjs` 七条全 PASS、`verify-global-symbols.mjs` 九条全 PASS。修掉两处用例与产品脱节：①编辑器元数据从 3 个输入变成 5 个（新增宽/高）；②夹具仍打旧端点 `/iot/scada-asset/resource`，而产品早已改走 `/iot/scada-asset/symbols*`（整租户端点会连画面与变量一起覆盖）；标题也从「新建项目图元」改为「新建全局图元」。证据 `artifacts/symbols-batch3/browser/{symlib,globalsym,pagecat}-20261118.log` |
-| Flyway 记账 | 见上表「后端制品重新构建 / Flyway 记账」：`20261118.010000`（rank 424，`checksum=-69986541`）与 `20261118.020000`（rank 425，`checksum=831902954`）**都已在 `flyway_schema_history` 里**；`20261119.010000`（批 4）是 psql 直执落库的，jar 里还没有这条迁移，**仍缺行**，下次后端发布时 Flyway 会重跑幂等 `DO`（零变化）并自动补记（按同一算法复算的 checksum 为 `-836392704`） |
+| Flyway 记账 | **四批全部在册（2026-11-18 复查）**：`20261117.010000`（rank 423，`checksum=-1221257554`，2553ms）、`20261118.010000`（rank 424，`-69986541`，577ms）、`20261118.020000`（rank 425，`831902954`，209ms）、`20261119.010000`（rank 426，`-836392704`，261ms，`success=t`）。批 4 那行已由后端发布时的 Flyway 自动补齐（幂等 `DO` 重跑零变化），**不再缺行**；此前文档里「仍缺行 / 待下次发布自愈」的说法已过期 |
+
+## 修订批次：已上线图元怎么改
+
+已应用的迁移不可回改（Flyway checksum + 本仓纪律），所以**改夹具是不允许的**：
+夹具是批 1 / 批 4 迁移的字面量源头，改它会让那两份已上线迁移与夹具永久不一致，
+`check-seed-migrations` 立刻报红。缺陷只能由**新迁移 `UPDATE`** 修，这就是修订批次。
+
+```
+冻结夹具（不动）
+    + REVISION_BATCHES 的声明式差量（rename / parts[].set）
+        → revisionRows() 重新派生 content / digest / 字节数   ← 绝不手抄几何
+        → build-seed-migrations.mjs --revision N 生成 PG + SQLite 两份 UPDATE 迁移
+```
+
+**`base` 是冻结点。** 每条修订登记 `base: { bytes, digest, name }`（= 冻结夹具原文的三项指纹）。
+夹具一旦被改（哪怕只改一个空格），`revisionRows()` 直接抛「基点与冻结夹具不符」，不会悄悄算出新期望。
+所以「基点过期」不是一句注释，是一个会让所有校验命令失败的硬拦。
+
+**迁移侧两道守卫**（缺一条都会被自证脚本抓到）：
+
+| 守卫 | 作用 | 负样本 |
+| --- | --- | --- |
+| `revision = 1 AND content = base_content` | 只改「种下后没人动过」的行，不覆盖业务改动 | 删掉 `AND revision = 1` |
+| 历史侧 `NOT EXISTS` / `ON CONFLICT DO NOTHING` | 重跑不重复写历史、不撞历史主键 | 删掉守卫 |
+| PG 用 `content = base::jsonb` | jsonb 语义相等，不受键序影响 | 手改 `base_content` |
+
+SQLite 侧的历史补写还多一个条件 `content = seed.content`：只看 `revision = 2` 会把「业务自己改过一次」的行
+误认成我们的修订。三者缺一不可。
+
+**身份段 8192 起**：修订历史 id 用独立的 `681511170000009001…` 段（`REVISION_ID_BASE + 2i`，奇数），
+与四批资产区间（`…001–…3215`）完全不重叠。起点落进任何一批资产区间、或不是奇数，都会报红。
+
+**新增一条修订的步骤**：
+
+1. `seed-format.mjs` 的 `REVISION_BATCHES` 里加条目：`code` / `source`（第几批）/ `base`（照夹具填，别猜）/
+   `rename` 或 `parts[].set` / `rule`（对应 `KNOWN_ISSUES` 的判据名）/ `reason`。
+2. `known-issues.mjs` 的 `KNOWN_ISSUES` 里把对应条目的 `disposition` 改成「已由修订批次修复」并加 `revision: { code }`。
+   **两边必须对上**：台账说修了而修订表没有 = `revision-missing`；改了图元却没记账 = `revision-unlogged`。
+3. `node studio/scripts/scada-symbols/build-seed-migrations.mjs --revision N`（只重写修订迁移，不动四批种子）。
+4. 跑本节「验收命令」里的全部六条。
+
+**为什么第 3 条已知缺陷不开修订批次**：`batch2/fine-bubble-aeration` 的 `s1≡s3` 是叠画两遍，
+后画的完全覆盖前画的，像素级幂等。为一个字节都不影响渲染的重复部件开一个迁移批次，
+换来的是一个永久的 UPDATE 历史条目和一份要维护的差量声明 —— 不划算，记为「不修」并写明理由。
 
 ## 明确不做
 

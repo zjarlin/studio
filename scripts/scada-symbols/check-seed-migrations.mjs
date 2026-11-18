@@ -6,7 +6,9 @@
 // 这里用同一份 `seed-format.mjs` 独立重算一遍，再与 SQL 里真实写着的值对比 ——
 // 两边只要有一处漂移就报红，并点名是哪一条图元的哪个字段。
 //
-// 按批次遍历（SEED_BATCHES）：第一批已上线，产物字节必须保持不变；第二批同样逐条复算。
+// 按批次遍历（SEED_BATCHES）：第一批已上线，产物字节必须保持不变；后面几批同样逐条复算。
+// 修订批次（REVISION_BATCHES）另走一段：它的 expected 由「冻结夹具 + 声明式差量」派生，
+// 所以这里额外核对 `base_content` 真的是夹具原文（改夹具 = 基点过期，必须报红）。
 //
 // 用法（仓库根，本机可跑，不连库、不装依赖）：
 //   node studio/scripts/scada-symbols/check-seed-migrations.mjs            # 全部批次
@@ -15,7 +17,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SEED_BATCHES, loadRows } from './seed-format.mjs'
+import {
+  REVISION_BATCHES,
+  SEED_BATCHES,
+  describeContentDiff,
+  loadRows,
+  revisionRows,
+  verifyRevisionText
+} from './seed-format.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
@@ -24,6 +33,15 @@ const moduleRoot = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources
 
 const problems = []
 const fail = (where, message) => problems.push(`${where}: ${message}`)
+
+/**
+ * 一份逻辑迁移对应两个物理文件（PG 用 `$s$` 美元引用、SQLite 用单引号）。
+ * 种子批次与修订批次都按这份清单遍历，避免「加了 SQLite 忘了 PG」这类漏检。
+ */
+const migrationFiles = (batch) => [
+  { path: resolve(moduleRoot, 'migration', batch.migration), quote: 'dollar' },
+  { path: resolve(moduleRoot, 'migration-sqlite', batch.migration), quote: 'single' }
+]
 
 /** 元组形如 `(ord, 'code', 'name', 'digest', bytes, <content>)`；content 用美元引用或单引号包裹。 */
 const TUPLE = /\((\d+), '([^']*)', '([^']*)', '([^']*)', (\d+), /g
@@ -55,28 +73,48 @@ function parseRows(text, quote, where) {
   return rows
 }
 
-/** 第一个差异位置 + 两侧片段，长内容只截到差异点附近。 */
-function describeContentDiff(actual, expected) {
-  const limit = Math.min(actual.length, expected.length)
-  let at = 0
-  while (at < limit && actual[at] === expected[at]) at++
-  if (at === limit) return `长度不同（种子 ${actual.length} / 复算 ${expected.length}），前 ${limit} 字符相同`
-  const from = Math.max(0, at - 24)
-  const slice = (text) => JSON.stringify(text.slice(from, at + 24))
-  return `第 ${at} 个字符起不同：种子 ${slice(actual)} / 复算 ${slice(expected)}`
+/**
+ * 修订批次校验：期望值来自「冻结夹具 + 差量」，所以能顺带证明**夹具没被偷偷改过**。
+ *
+ * 判据本身全在 `verifyRevisionText`（`seed-format.mjs` 的纯函数，可直接喂负样本）；
+ * 这里只负责「找到文件 → 读文本 → 把问题逐条记进 problems」，不再自己实现一份判据。
+ * 两份实现会漂移：改了一处忘了另一处时，负样本只红一边，另一边的检查形同虚设。
+ */
+function checkRevision(batch, fixtureById) {
+  const expected = revisionRows(batch, fixtureById)
+  for (const file of migrationFiles(batch)) {
+    const where = relative(repoRoot, file.path)
+    let text
+    try {
+      text = readFileSync(file.path, 'utf8')
+    } catch {
+      fail(where, '修订迁移不存在，请先跑生成器')
+      continue
+    }
+    for (const problem of verifyRevisionText(text, file.quote, batch, fixtureById)) fail(where, problem)
+    checked++
+  }
+  console.log(
+    `修订批次 ${batch.id}：${expected.length} 条（${expected.map((row) => `${row.code}·${row.rule}`).join('、')}）`
+  )
 }
 
 const args = process.argv.slice(2)
-const only = (() => {
-  const at = args.indexOf('--batch')
+const optionValue = (flag) => {
+  const at = args.indexOf(flag)
   if (at < 0) return null
   const value = Number(args[at + 1])
-  if (!Number.isInteger(value)) throw new Error('--batch 需要一个批次编号（见 seed-format.mjs 的 SEED_BATCHES）')
+  if (!Number.isInteger(value)) throw new Error(`${flag} 需要一个编号（见 seed-format.mjs 的 SEED_BATCHES / REVISION_BATCHES）`)
   return value
-})()
+}
+const only = optionValue('--batch')
+const onlyRevision = optionValue('--revision')
 
-const batches = only ? SEED_BATCHES.filter((batch) => batch.id === only) : SEED_BATCHES
-if (batches.length === 0) throw new Error(`没有第 ${only} 批种子`)
+const batches = only ? SEED_BATCHES.filter((batch) => batch.id === only) : onlyRevision ? [] : SEED_BATCHES
+if (only && batches.length === 0) throw new Error(`没有第 ${only} 批种子`)
+if (onlyRevision && !REVISION_BATCHES.some((batch) => batch.id === onlyRevision)) {
+  throw new Error(`没有第 ${onlyRevision} 个修订批次`)
+}
 
 let checked = 0
 for (const batch of batches) {
@@ -88,12 +126,7 @@ for (const batch of batches) {
   }
   /** 期望行：夹具独立复算（与生成器同一份约定，但这次是校验期重新算）。 */
   const expected = loadRows(JSON.parse(readFileSync(fixturePath, 'utf8')), batch.idBase)
-  const files = [
-    { label: 'PostgreSQL', path: resolve(moduleRoot, 'migration', batch.migration), quote: 'dollar' },
-    { label: 'SQLite', path: resolve(moduleRoot, 'migration-sqlite', batch.migration), quote: 'single' }
-  ]
-
-  for (const file of files) {
+  for (const file of migrationFiles(batch)) {
     const where = relative(repoRoot, file.path)
     const text = (() => {
       try {
@@ -163,9 +196,33 @@ for (const batch of batches) {
   console.log(`第 ${batch.id} 批：${expected.length} 条（${batch.migration}）`)
 }
 
+// 4) 修订批次：解析夹具 → 派生期望 → 与产物逐字段比对。
+for (const batch of REVISION_BATCHES) {
+  if (onlyRevision && batch.id !== onlyRevision) continue
+  if (only && !onlyRevision) continue
+  const fixtureById = new Map()
+  const missing = []
+  for (const batchId of new Set(batch.entries.map((entry) => entry.source))) {
+    const seed = SEED_BATCHES.find((candidate) => candidate.id === batchId)
+    const fixturePath = seed ? resolve(studioRoot, seed.fixture) : null
+    if (!seed || !fixturePath || !existsSync(fixturePath)) {
+      missing.push(`第 ${batchId} 批（${seed?.fixture ?? '未登记'}）`)
+      continue
+    }
+    fixtureById.set(batchId, JSON.parse(readFileSync(fixturePath, 'utf8')))
+  }
+  if (missing.length) {
+    fail(batch.migration, `修订批次 ${batch.id} 依赖的夹具不存在：${missing.join('、')}`)
+    continue
+  }
+  checkRevision(batch, fixtureById)
+}
+
 if (problems.length) {
   console.log(`[seed-check] 失败 ${problems.length} 条：`)
   for (const problem of problems) console.log(`  ✗ ${problem}`)
   process.exit(1)
 }
-console.log(`[seed-check] 通过：${checked} 份迁移的图元内容、摘要、字节数与身份均与夹具一致，幂等守卫齐全。`)
+console.log(
+  `[seed-check] 通过：${checked} 份迁移的图元内容、摘要、字节数与身份均与夹具（含修订基点）一致，幂等守卫齐全。`,
+)

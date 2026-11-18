@@ -48,6 +48,18 @@ class IndustrialSymbolSeedMigrationTest {
         val maxId: Long get() = idBase + 2L * (count - 1)
     }
 
+    /**
+     * 已由修订批次 `V20261120_010000__revise_industrial_symbols.sql` 改过的图元。
+     *
+     * 迁移是历史、不可回改，所以「种下去的这一条有 1px 偏差 / 起名撞车」只能靠新迁移 `UPDATE` 修；
+     * 修完之后，这些行的 `revision` 是 2、当前状态对应的历史是 `UPDATE`，与其余 576 条不同。
+     * 这里把差异显式列出来，而不是把断言放宽成「revision >= 1」——放款就等于放弃「谁改过哪条」的追溯。
+     */
+    private val revisions = mapOf(
+        "orp-meter" to 2,
+        "multi-disc-screw-press" to 2,
+    )
+
     private val batches = listOf(
         Batch(
             label = "batch1",
@@ -266,10 +278,14 @@ class IndustrialSymbolSeedMigrationTest {
         val categories = mutableSetOf<String>()
         connection.createStatement().use { statement ->
             statement.executeQuery(
+                // 关联「与当前状态对应的那一条历史」（`history.revision = asset.revision`），而不是
+                // 按 asset_id 全 JOIN：被修订过的图元有 CREATE + UPDATE 两条历史，全 JOIN 会让同一条资产
+                // 出现两行，条数断言直接翻倍，且 digest 比对会拿旧快照去对新内容。
                 """SELECT asset.id,asset.tenant_id,asset.code,asset.name,asset.kind,asset.content,asset.revision,
                           asset.deleted,history.digest,history.content_bytes,history.action
                    FROM iot_scada_asset asset
-                   JOIN iot_scada_asset_change history ON history.asset_id = asset.id
+                   JOIN iot_scada_asset_change history
+                     ON history.asset_id = asset.id AND history.revision = asset.revision
                    WHERE asset.kind='SYMBOL' AND asset.code NOT LIKE 'custom\_%' ESCAPE '\'
                      AND asset.id BETWEEN ${batch.minId} AND ${batch.maxId}
                    ORDER BY asset.id""",
@@ -279,16 +295,23 @@ class IndustrialSymbolSeedMigrationTest {
                     ids += id
                     assertEquals(0, rows.getLong("tenant_id"), "内置图元必须是 tenant 0 的全局资产")
                     assertEquals("SYMBOL", rows.getString("kind"))
-                    assertEquals(1, rows.getLong("revision"))
-                    assertEquals(0, rows.getInt("deleted"))
                     val code = rows.getString("code")
+                    // 没被修订批次动过的图元是第 1 版、历史为 CREATE；被修订过的是第 2 版、历史为 UPDATE。
+                    val expectedRevision = revisions[code] ?: 1
+                    assertEquals(expectedRevision, rows.getLong("revision"), "修订号应等于修订批次声明的值：$code")
+                    assertEquals(0, rows.getInt("deleted"))
                     assertTrue(code.isNotBlank() && !code.startsWith("custom_"), "内置图元不带 custom_ 前缀：$code")
                     val name = rows.getString("name")
                     assertTrue(name.any { it in '\u4e00'..'\u9fff' }, "内置图元要有中文名：$code")
                     val contentBytes = rows.getBytes("content")
                     val digest = MessageDigest.getInstance("SHA-256").digest(contentBytes)
                         .joinToString("") { "%02x".format(it) }
-                    assertEquals("CREATE", rows.getString("action"), "每条内置图元都要带一条可追溯的 CREATE 历史：$code")
+                    val expectedAction = if (expectedRevision > 1) "UPDATE" else "CREATE"
+                    assertEquals(
+                        expectedAction,
+                        rows.getString("action"),
+                        "当期历史必须是 $expectedAction（修订过的图元当期历史是 UPDATE）：$code",
+                    )
                     assertEquals(rows.getString("digest"), digest.take(16), "摘要必须由入库字节重算得出：$code")
                     assertEquals(rows.getInt("content_bytes"), contentBytes.size, "字节数必须与入库内容一致：$code")
                     val content = mapper.readValue(
@@ -330,11 +353,43 @@ class IndustrialSymbolSeedMigrationTest {
             connection.count("SELECT count(*) FROM iot_scada_asset WHERE kind='SYMBOL' AND code NOT LIKE 'custom\\_%' ESCAPE '\\' AND tenant_id=0"),
         )
         // 一条资产配一条 CREATE 历史：历史是图库的追溯链，缺了就没法回滚到内置版本。
+        // 修订批次只**追加** UPDATE 历史，不删 CREATE，所以 CREATE 条数恒等于资产条数。
         assertEquals(
             count,
             connection.count(
                 "SELECT count(*) FROM iot_scada_asset_change WHERE kind='SYMBOL' AND action='CREATE' AND code NOT LIKE 'custom\\_%' ESCAPE '\\'",
             ),
+        )
+        // 修订历史：每条被修订的图元恰好一条 UPDATE，修订号 2，且带上修订后的快照。
+        assertEquals(
+            revisions.size,
+            connection.count(
+                "SELECT count(*) FROM iot_scada_asset_change WHERE kind='SYMBOL' AND action='UPDATE' AND revision=2 AND code NOT LIKE 'custom\\_%' ESCAPE '\\'",
+            ),
+            "修订批次应只追加 ${revisions.size} 条 UPDATE 历史",
+        )
+        assertEquals(
+            revisions.size,
+            connection.count(
+                // 必须再排掉 `custom_*`：业务自己生成的项目图元也会有「UPDATE 历史 + 快照 = 当前内容」，
+                // 不过滤时这条断言在真实库上数出 10 条（2 条内置修订 + 8 条业务改动），只在全新库上才恰好等于 2。
+                "SELECT count(*) FROM iot_scada_asset_change history JOIN iot_scada_asset asset ON asset.id = history.asset_id "
+                    + "WHERE history.kind='SYMBOL' AND history.action='UPDATE' AND history.content_snapshot IS NOT NULL "
+                    + "AND history.content_snapshot = asset.content "
+                    + "AND history.code NOT LIKE 'custom\\_%' ESCAPE '\\'",
+            ),
+            "修订历史的快照必须等于修订后的资产内容",
+        )
+        // 内置图元整体仍是「一条资产一条当期历史」：当期历史的条数等于资产条数。
+        assertEquals(
+            count,
+            connection.count(
+                """SELECT count(*) FROM iot_scada_asset asset
+                   JOIN iot_scada_asset_change history
+                     ON history.asset_id = asset.id AND history.revision = asset.revision
+                   WHERE asset.kind='SYMBOL' AND asset.code NOT LIKE 'custom\_%' ESCAPE '\'""",
+            ),
+            "每条内置图元都要有且只有一条与当前修订号对应的历史",
         )
         assertEquals(
             count,

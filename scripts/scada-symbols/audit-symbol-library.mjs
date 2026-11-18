@@ -48,6 +48,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { KNOWN_ISSUES, revisionCoverageProblems } from './known-issues.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
@@ -76,33 +77,18 @@ const localDay = (date = new Date()) =>
   `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
 
 /**
- * 已知问题台账：**只收「迁移已应用、按纪律不能回改」的历史缺陷**，不收「懒得修」。
- * 每条都要有 `rule`（哪条判据）、`match`（消息里的特征片段，防止把「同类但更严重」的新问题吞掉）
- * 与 `disposition`（处置结论，写清「要不要修 / 怎么修」）。
+ * 台账与修订批次的一致性：凡 disposition 说「已由修订批次修复」的条目，都必须真的有一条
+ * 修订批次覆盖它 —— 否则台账会变成「声称修好了、实际没人修」的许愿池。反向也查：
+ * 修订批次改了某条图元却没登记，说明有人偷偷改了图元、追溯链上没有理由。
+ *
+ * 判据本体是 `known-issues.mjs` 里的纯函数，负样本自证可以直接喂人造台账（不必跑 Chrome）。
  */
-const KNOWN_ISSUES = [
-  {
-    where: 'batch1/orp-meter',
-    rule: 'text-baseline-drift',
-    match: 'pH',
-    disposition: '待修（修订批次，只调 y）',
-    note: 'ORP 计与 pH 计共用同一个分析仪表壳（ISA-5.1 惯例：分析仪都是同一个圈，靠位号区分），所以「几何相同」本身不是缺陷；真缺陷是两者的位号基线差了 1px（pH y=68 / ORP y=67），排版不齐。批 1 迁移 V20261117_010000 已应用，只能新开修订批次 UPDATE 该条 content 把 y 改成 68。'
-  },
-  {
-    where: 'batch4/multi-disc-screw-press',
-    rule: 'name-dup',
-    match: '叠螺脱水机',
-    disposition: '待修（修订批次，改批 4 名字）',
-    note: '批 2 的 screw-press-dewatering 与批 4 的 multi-disc-screw-press 同名「叠螺脱水机」且同分类 machines。两者画法不同（16 部件螺杆挤压 vs 8 部件多盘），不是重复条目，是批 4 起名时撞了既有名字。批 4 迁移 V20261119_010000 已应用，只能新开修订批次把批 4 那条改名为「多盘式叠螺脱水机」。'
-  },
-  {
-    where: 'batch2/fine-bubble-aeration',
-    rule: 'part-dup',
-    match: 's1 与 s3',
-    disposition: '不修（无视觉后果）',
-    note: 's3 与 s1 同 d / 同配色 / 同线宽，叠画两遍；后画的完全覆盖前画的，像素级幂等。批 2 迁移 V20261118_010000 已应用，为一个字节都不影响渲染的重复部件开修订批次不划算。'
-  },
-]
+async function checkRevisionCoverage() {
+  const { REVISION_BATCHES } = await import('./seed-format.mjs')
+  for (const problem of revisionCoverageProblems(KNOWN_ISSUES, REVISION_BATCHES)) {
+    fail(problem.where, problem.message, problem.rule)
+  }
+}
 
 /** 全部 finding 先收在这里，最后一步才与台账对账分成 problems / known。 */
 const findings = []
@@ -446,6 +432,8 @@ const sameName = [...byName.entries()].filter(([, list]) => list.length > 1).map
  * 台账条目本轮没被命中 ⇒ `stale-baseline`（问题自己好了，或 match 写错了）—— 也要人看一眼，
  * 否则台账会一直挂着早已修好的条目，下次真出问题时被当成「已知」放过去。
  */
+await checkRevisionCoverage()
+
 const hit = new Set()
 const known = []
 const problems = []

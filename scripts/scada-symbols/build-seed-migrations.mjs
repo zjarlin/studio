@@ -20,7 +20,15 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CATALOG_LIMIT, SEED_BATCHES, SQLITE_ROWS_PER_INSERT, loadRows } from './seed-format.mjs'
+import {
+  CATALOG_LIMIT,
+  REVISION_ID_BASE,
+  REVISION_BATCHES,
+  SEED_BATCHES,
+  SQLITE_ROWS_PER_INSERT,
+  loadRows,
+  revisionRows
+} from './seed-format.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
@@ -168,24 +176,193 @@ function buildSqlite(batch, rows) {
   ].join('\n')
 }
 
+
+/**
+ * 修订批次的头部说明：**为什么是 UPDATE 而不是改夹具**要写在产物里，
+ * 否则下一个人看到「迁移里有两条 UPDATE」会以为是谁手工补的补丁。
+ */
+function revisionHeader(batch, rows) {
+  return [
+    `-- 修订内置图元：${rows.length} 条（${rows.map((row) => row.code).join('、')}）。`,
+    '--',
+    '-- 来源：冻结夹具 + `scripts/scada-symbols/seed-format.mjs` 的 `REVISION_BATCHES` 声明式差量。',
+    '-- 生成：scripts/scada-symbols/build-seed-migrations.mjs —— 不要手改本文件。',
+    '--',
+    '-- 为什么不是直接改夹具：这些图元已经随批 1 / 批 4 的迁移上线，`flyway_schema_history` 在册，',
+    '-- 改夹具会让那两份迁移与夹具永久不一致（校验器立刻报红），而 Flyway 的 checksum 也不允许回改。',
+    '-- 所以缺陷只能由新迁移 `UPDATE` 修：内容、摘要、字节数全部由夹具重新派生，不手抄几何。',
+    '--',
+    '-- 幂等与安全：',
+    '--   * 只改「种下后没人动过」的行（`revision = 1` 且 content 仍等于种子原文）；',
+    '--   * 库里已被业务改过的行（revision > 1 或内容不同）一律跳过，不覆盖用户改动；',
+    '--   * 每条修订补一条 `UPDATE` 历史（历史 id 用 6815111700000090xx 段，避开所有资产 id 区间），',
+    '--     重跑时 UPDATE 已经不再命中（revision 已是 2），历史也不会重复写。',
+    ''
+  ].join('\n')
+}
+
+function buildRevisionPostgres(batch, rows) {
+  const values = rows
+    .map(
+      (row) =>
+        `            (${row.ord}, '${row.code}', '${row.name}', '${row.digest}', ${row.bytes}, ${pgQuote(row.content)}, ${pgQuote(row.baseContent)}, ${row.historyId})`
+    )
+    .join(',\n')
+  return [
+    revisionHeader(batch, rows).trimEnd(),
+    '-- PostgreSQL 侧 content 为 jsonb：比对用 `content = base::jsonb`（jsonb 相等是语义相等，不受键序影响），',
+    '-- 写入同样走 jsonb，因此「种子写进去的那一份」与「修订时比对的这一份」是同一套规范化结果。',
+    `DO ${batch.dollarTag}`,
+    'DECLARE',
+    '    item RECORD;',
+    '    updated_rows INTEGER;',
+    'BEGIN',
+    '    FOR item IN',
+    '        SELECT * FROM (VALUES',
+    values,
+    '        ) AS t(ord, code, name, digest, bytes, content, base_content, history_id)',
+    '    LOOP',
+    '        UPDATE iot_scada_asset',
+    '           SET name = item.name,',
+    '               content = item.content::jsonb,',
+    '               revision = revision + 1,',
+    '               update_time = CURRENT_TIMESTAMP',
+    "         WHERE kind = 'SYMBOL' AND deleted = 0",
+    '           AND code = item.code',
+    '           AND revision = 1',
+    '           AND content = item.base_content::jsonb;',
+    '        GET DIAGNOSTICS updated_rows = ROW_COUNT;',
+    '',
+    '        IF updated_rows = 1 THEN',
+    '            INSERT INTO iot_scada_asset_change(',
+    '                id, asset_id, tenant_id, code, name, kind, action, revision,',
+    '                operator_id, changed_at, digest, content_bytes, content_snapshot',
+    '            )',
+    '            SELECT',
+    "                item.history_id, asset.id, asset.tenant_id, item.code, item.name, 'SYMBOL', 'UPDATE',",
+    '                asset.revision, NULL, CURRENT_TIMESTAMP, item.digest, item.bytes, item.content',
+    '            FROM iot_scada_asset asset',
+    "            WHERE asset.kind = 'SYMBOL' AND asset.deleted = 0 AND asset.code = item.code",
+    '            ON CONFLICT DO NOTHING;',
+    '        END IF;',
+    '    END LOOP;',
+    'END',
+    `${batch.dollarTag};`,
+    ''
+  ].join('\n')
+}
+
+function buildRevisionSqlite(batch, rows) {
+  const table = batch.tempTable
+  return [
+    revisionHeader(batch, rows).trimEnd(),
+    '-- SQLite 侧 content 为 TEXT：比对用逐字节相等（种子写进去的就是这段原文）。',
+    `DROP TABLE IF EXISTS ${table};`,
+    `CREATE TEMP TABLE ${table}(`,
+    '    ord INTEGER PRIMARY KEY,',
+    '    code TEXT NOT NULL,',
+    '    name TEXT NOT NULL,',
+    '    digest TEXT NOT NULL,',
+    '    bytes INTEGER NOT NULL,',
+    '    content TEXT NOT NULL,',
+    '    base_content TEXT NOT NULL,',
+    '    history_id INTEGER NOT NULL',
+    ');',
+    `INSERT INTO ${table}(ord, code, name, digest, bytes, content, base_content, history_id) VALUES`,
+    rows
+      .map(
+        (row) =>
+          `    (${row.ord}, '${row.code}', '${row.name}', '${row.digest}', ${row.bytes}, ${sqliteQuote(row.content)}, ${sqliteQuote(row.baseContent)}, ${row.historyId})`
+      )
+      .join(',\n') +
+      ';',
+    '',
+    'UPDATE iot_scada_asset',
+    '   SET name = (SELECT seed.name FROM ' + table + ' seed WHERE seed.code = iot_scada_asset.code),',
+    '       content = (SELECT seed.content FROM ' + table + ' seed WHERE seed.code = iot_scada_asset.code),',
+    '       revision = revision + 1,',
+    '       update_time = CURRENT_TIMESTAMP',
+    " WHERE kind = 'SYMBOL' AND deleted = 0 AND revision = 1 AND EXISTS (",
+    `    SELECT 1 FROM ${table} seed`,
+    '    WHERE seed.code = iot_scada_asset.code AND seed.base_content = iot_scada_asset.content',
+    ');',
+    '',
+    '-- 历史：只给「内容已经是修订后的那一份、修订号恰为 2、且还没有这条修订历史」的行补写。',
+    '-- 三个条件缺一不可：`revision = 2` 单看会把「业务自己改过一次」的行误认成我们的修订，',
+    '-- `content = seed.content` 才是「这条修订真的生效过」的证据。',
+    'INSERT INTO iot_scada_asset_change(',
+    '    id, asset_id, tenant_id, code, name, kind, action, revision,',
+    '    operator_id, changed_at, digest, content_bytes, content_snapshot',
+    ')',
+    'SELECT',
+    "    seed.history_id, asset.id, asset.tenant_id, seed.code, seed.name, 'SYMBOL', 'UPDATE', 2,",
+    '    NULL, CURRENT_TIMESTAMP, seed.digest, seed.bytes, seed.content',
+    `FROM ${table} seed`,
+    'JOIN iot_scada_asset asset ON asset.code = seed.code',
+    " AND asset.kind = 'SYMBOL' AND asset.deleted = 0 AND asset.revision = 2 AND asset.content = seed.content",
+    'WHERE NOT EXISTS (',
+    '    SELECT 1 FROM iot_scada_asset_change history WHERE history.id = seed.history_id',
+    ');',
+    '',
+    `DROP TABLE ${table};`,
+    ''
+  ].join('\n')
+}
+
 const args = process.argv.slice(2)
-const only = (() => {
-  const at = args.indexOf('--batch')
+const optionValue = (flag) => {
+  const at = args.indexOf(flag)
   if (at < 0) return null
   const value = Number(args[at + 1])
-  if (!Number.isInteger(value)) throw new Error('--batch 需要一个批次编号（见 seed-format.mjs 的 SEED_BATCHES）')
+  if (!Number.isInteger(value)) throw new Error(`${flag} 需要一个编号（见 seed-format.mjs 的 SEED_BATCHES / REVISION_BATCHES）`)
   return value
-})()
+}
+const only = optionValue('--batch')
+const onlyRevision = optionValue('--revision')
 const checkOnly = args.includes('--check')
-const batches = only ? SEED_BATCHES.filter((batch) => batch.id === only) : SEED_BATCHES
-if (batches.length === 0) throw new Error(`没有第 ${only} 批种子`)
+
+/** 单个产物「读 → 比 → 写」，`--check` 只比不写；返回是否过期。 */
+function emit(output, check) {
+  const current = (() => {
+    try {
+      return readFileSync(output.path, 'utf8')
+    } catch {
+      return null
+    }
+  })()
+  if (check) {
+    const ok = current === output.text
+    console.log(`${ok ? 'OK   ' : 'STALE'} ${output.path}`)
+    return !ok
+  }
+  if (current === output.text) {
+    console.log(`未变化 ${output.path}`)
+    return false
+  }
+  writeFileSync(output.path, output.text)
+  console.log(`写入 ${output.path}`)
+  return false
+}
 
 let stale = 0
 let grandTotal = { symbols: 0, bytes: 0 }
-for (const batch of batches) {
+
+// `--revision N` 只该动修订产物：种子批次已经上线，不该被顺带重写（虽然结果不变）。
+const seedBatches = only
+  ? SEED_BATCHES.filter((batch) => batch.id === only)
+  : onlyRevision
+    ? []
+    : SEED_BATCHES
+if (only && seedBatches.length === 0) {
+  // 显式指定了一个只存在于修订表里的编号时给出准确提示，而不是笼统说「没有这批种子」。
+  const asRevision = REVISION_BATCHES.some((batch) => batch.id === only)
+  throw new Error(asRevision ? `第 ${only} 号是修订批次，请用 --revision ${only}` : `没有第 ${only} 批种子`)
+}
+
+for (const batch of seedBatches) {
   const fixturePath = resolve(studioRoot, batch.fixture)
   if (!existsSync(fixturePath)) {
-    // 第二批夹具还没生成时不该让第一批的 --check 变红：明确报「本批缺失」，只在显式指定该批时才算失败。
+    // 夹具还没生成时不该让其它批次的 --check 变红：明确报「本批缺失」，只在显式指定该批时才算失败。
     const message = `第 ${batch.id} 批夹具不存在：${batch.fixture}`
     if (only) {
       console.error(message)
@@ -195,30 +372,11 @@ for (const batch of batches) {
     continue
   }
   const rows = loadRows(JSON.parse(readFileSync(fixturePath, 'utf8')), batch.idBase)
-  const outputs = [
+  for (const output of [
     { path: resolve(moduleRoot, 'migration', batch.migration), text: buildPostgres(batch, rows) },
     { path: resolve(moduleRoot, 'migration-sqlite', batch.migration), text: buildSqlite(batch, rows) }
-  ]
-  for (const output of outputs) {
-    const current = (() => {
-      try {
-        return readFileSync(output.path, 'utf8')
-      } catch {
-        return null
-      }
-    })()
-    if (checkOnly) {
-      const ok = current === output.text
-      if (!ok) stale++
-      console.log(`${ok ? 'OK   ' : 'STALE'} ${output.path}`)
-      continue
-    }
-    if (current === output.text) {
-      console.log(`未变化 ${output.path}`)
-      continue
-    }
-    writeFileSync(output.path, output.text)
-    console.log(`写入 ${output.path}`)
+  ]) {
+    if (emit(output, checkOnly)) stale++
   }
   const bytes = rows.reduce((total, row) => total + row.bytes, 0)
   grandTotal = { symbols: grandTotal.symbols + rows.length, bytes: grandTotal.bytes + bytes }
@@ -228,7 +386,50 @@ for (const batch of batches) {
   if (rows.length > CATALOG_LIMIT) throw new Error(`第 ${batch.id} 批 ${rows.length} 条超过图库上限 ${CATALOG_LIMIT}`)
 }
 
-if (!only) console.log(`合计 ${grandTotal.symbols} 条 / 原文 ${grandTotal.bytes} 字节`)
+// 修订批次：输入是「冻结夹具 + 声明式差量」，所以要先按批次号把夹具读成 Map。
+const revisionBatches = onlyRevision
+  ? REVISION_BATCHES.filter((batch) => batch.id === onlyRevision)
+  : only
+    ? []
+    : REVISION_BATCHES
+if (onlyRevision && revisionBatches.length === 0) throw new Error(`没有第 ${onlyRevision} 个修订批次`)
+
+for (const batch of revisionBatches) {
+  const fixtureById = new Map()
+  const missing = []
+  for (const batchId of new Set(batch.entries.map((entry) => entry.source))) {
+    const seed = SEED_BATCHES.find((candidate) => candidate.id === batchId)
+    const fixturePath = seed ? resolve(studioRoot, seed.fixture) : null
+    if (!seed || !existsSync(fixturePath)) {
+      missing.push(`第 ${batchId} 批（${seed?.fixture ?? '未登记'}）`)
+      continue
+    }
+    fixtureById.set(batchId, JSON.parse(readFileSync(fixturePath, 'utf8')))
+  }
+  if (missing.length) {
+    const message = `修订批次 ${batch.id} 依赖的夹具不存在：${missing.join('、')}`
+    if (onlyRevision) {
+      console.error(message)
+      process.exit(1)
+    }
+    console.log(`跳过${message}`)
+    continue
+  }
+  const rows = revisionRows(batch, fixtureById)
+  for (const output of [
+    { path: resolve(moduleRoot, 'migration', batch.migration), text: buildRevisionPostgres(batch, rows) },
+    { path: resolve(moduleRoot, 'migration-sqlite', batch.migration), text: buildRevisionSqlite(batch, rows) }
+  ]) {
+    if (emit(output, checkOnly)) stale++
+  }
+  console.log(
+    `修订批次 ${batch.id}：${rows.length} 条 / ${rows.map((row) => `${row.code}(${row.rule})`).join('、')} / 历史 id 起点 ${REVISION_ID_BASE}`
+  )
+}
+
+if (!only && !onlyRevision) {
+  console.log(`合计 ${grandTotal.symbols} 条 / 原文 ${grandTotal.bytes} 字节`)
+}
 if (checkOnly && stale > 0) {
   console.error(`有 ${stale} 份迁移与 fixture 不一致，请重跑生成器`)
   process.exit(1)
