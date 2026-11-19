@@ -21,9 +21,16 @@ export function failureEnvelope(
   }
 }
 
-/** 输出 JSON 响应并固定字符集，避免浏览器按错误编码读取中文文案。 */
-export function jsonResponse<T>(value: T, status = 200, headers?: HeadersInit): Response {
-  const responseHeaders = new Headers(headers)
+/**
+ * 输出 JSON 响应并固定字符集，避免浏览器按错误编码读取中文文案。
+ *
+ * 不收 `headers` 参数：`HeadersInit` 只在 TS 的 `lib.dom` 里声明，而本包的后端
+ * 半边同时被 `system-area` 这类**只带 `lib: ESNext`** 的包引用（后端不该为了一
+ * 个类型去加载 DOM 全局）。目前没有任何调用方需要追加响应头，多加一个参数只是
+ * 让「谁都能塞头」变成一个迟早会与统一信封冲突的自由度。
+ */
+export function jsonResponse<T>(value: T, status = 200): Response {
+  const responseHeaders = new Headers()
   responseHeaders.set('content-type', 'application/json; charset=utf-8')
   return new Response(JSON.stringify(value), { status, headers: responseHeaders })
 }

@@ -1,8 +1,69 @@
-# 地区管理页面包
+# 系统区域包
 
-包名 `@zjarlin/system-area-ui`：维护地区树（行政区划），并提供按 IP 反查地区的查询弹窗。
+包名 `@zjarlin/system-area-ui`（历史名带 `-ui`，现在同时承载后端半边，包名保持不变以免与
+`ui/package.json`、菜单 `component`、`pages.ts` 的既有接线脱钩）。
 
-## 页面
+职责：地区树（行政区划）的**读取与维护**，以及地区页与 IP 查询弹窗。对应 Kotlin
+`studio/lib/system/area`（`AreaController`，192 行 + 2 个 DTO + `AreaTreeTest`）。
+
+## 后端半边（`backend/`）
+
+| 端点 | 入参 | 语义 |
+| --- | --- | --- |
+| `GET /system/area/tree` | `keyword?` | 整棵树；`keyword` 命中时**保留祖先链**（地区选择器需要可挂载路径） |
+| `GET /system/area/get-by-ip` | `ip`（必填） | 把 `ip` 当**地区编号**查名字；查不到 `data: null` |
+| `GET /system/area/breadcrumb` | `nodeId`（必填） | `{nodeId, nodes, breadcrumbText}`，`breadcrumbText` 用 `" / "` 连接 |
+| `PUT /system/area/change-parent` | `{nodeId, parentId}` | 改父级；`parentId` 为 `0`/`null` 表示置顶 |
+| `PUT /system/area/move` | `{sourceId, targetId, dropType}` | `inner` = 改挂到目标下；`before`/`after` 只允许同级 |
+
+对外两个入口，共享同一份 `AreaService`：
+
+```ts
+import { AreaService, areaRouteModule, createAreaRouter } from '@zjarlin/system-area-ui/backend'
+
+const service = new AreaService(db)              // db 只需满足 AreaDbConnection（query/transaction/dialect）
+const rest = areaRouteModule(service)            // 交给 LegacyHttpApplication 的 modules
+const trpc = createAreaRouter(http, { area: service })
+```
+
+`id` / `parentId` 在协议里**一律是十进制字符串**：Kotlin `BaseSnowflakeId` 与平台 Jackson
+给 `Long` 装了 `ToStringSerializer`，`el-table-v2` 的 `expand-column-key="id"` 也按值比较。
+
+错误文案逐字对齐 Kotlin，前端有按文案分支的历史：
+
+- `请求参数 dropType 只能是 before、after 或 inner`
+- `树节点不存在: <id>`
+- `拖拽排序仅支持同级节点`
+- `不能设置自己为父节点`
+- `不能设置自己的子节点为父节点`
+- `请求参数 <name> 不能为空` / `请求参数 <name> 格式错误`
+
+## 与 Kotlin 的五处差异（都是缺陷修复，不是口味）
+
+1. **只选真实存在的列。** Kotlin 的 `AREA_TREE_FETCHER = FetcherImpl.allScalarFields()` 会去选
+   `create_time / update_time / updater / creator`，但
+   `V1000.151668242__model_jimmer_generated.sql` 只建了 `name / parent_id / id / type`。
+   实测（182 `water-treatment` JVM 容器，生产库 3662 行）`GET /admin-api/system/area/tree`
+   回 `code 500`，`msg` 是 `Cannot execute SQL statement: select tb_1_.ID, tb_1_.create_time, …`。
+   所以这里**显式列名**，不复制那条 SQL。**这条意味着 JVM 侧的该端点本来就是坏的**，
+   TS 迁过来是「新实现可用」，不是「回归」。
+2. **`ip` 按 32 位整数校验。** 表里 `id` 是 PostgreSQL `integer`；Kotlin 的
+   `val ip: Long by call.queryParameters` 会一路打到 `findById`，越界值是 500。这里提前判，
+   得到 400 `请求参数 ip 格式错误`。
+3. **面包屑对不存在的 `nodeId` 返回空链**（`nodes: []`、`breadcrumbText: ""`），与 Kotlin 的
+   `buildAreaBreadcrumb` 一致；父链成环时按 `visited` 截断而不是死循环。
+4. **`before`/`after` 接受但不写库**：`system_area` 没有排序列，Kotlin 也只做同级校验后
+   `respond(true)`。语义保留、不新增迁移列。
+5. **`parent_id = 0` 在 `0` 号节点真实存在时按普通父级处理。** 种子
+   `V20250625_001__crud_base_system_area.sql` 里 `id = 0` 就是「全球」，248 个国家都以它为父；
+   Kotlin 又同时把 `parentId == 0L` 当「无父级」，于是每行国家既挂在「全球」下、又作为独立根
+   出现（`AreaTreeTest` 把这份重复断言成了 `listOf(0L, 1L, 2L)`）。页面用
+   `el-table-v2` + `expand-column-key="id"`，重复 id 让展开状态不可预测，且 3662 行会把
+   248 个国家在顶层再列一遍。TS 侧规则：`0` 是本表真实节点时它就是普通父级；表里没有 `0`
+   时保留旧语义（单测两条分支都钉住）。182 PG 真库实测 `roots=1` / `nodeCount=3662` /
+   `uniqueIds=3662`。
+
+## 前端半边（`frontend/`）
 
 | 页面 | 组件路径 | 后端 component |
 | --- | --- | --- |
@@ -16,32 +77,41 @@
   回填结果，**不写库**，是只读查询而不是地区增删改。
 - 列表页没有新增/编辑/删除入口，地区数据不在这个页面维护。
 
-## 入口与依赖
-
-[pages.ts](pages.ts) 只有一行：
-
-```ts
-export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
-```
-
-`peerDependencies` 只声明 `vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`，
-**不使用 `@zjarlin/ui-kit`**（本包是少数只用 Element Plus 原生组件的页面包）。
-
 接口来自 `@zjarlin/system-api/system/area`：`getAreaTree()` → `GET /system/area/tree`，
-`getAreaByIp(ip)` → `GET /system/area/get-by-ip`。后端在 `studio/lib/system/area`，
-`AreaController.routeKey = "/system/area"`。
+`getAreaByIp(ip)` → `GET /system/area/get-by-ip`。
 
 ## 装配方式
 
 页面由后端菜单的 `component` 字段（`system/area/index`）解析到本包页面；宿主只安装本包依赖，
-不写第二份路由表。本应用（`ui`）当前**没有**安装 `@zjarlin/system-area-ui`，
-平台种子的「地区管理」菜单也在 `V20261031_120000__disable_unsupported_menus.sql` 里被停用；
-需要时先加依赖，再用迁移把菜单 `status/visible` 打开。
+不写第二份路由表。后端半边由宿主显式装配：
+
+```ts
+import { areaRouteModule } from '@zjarlin/system-area-ui/backend'
+new LegacyHttpApplication({ ..., modules: [areaRouteModule(areaService)] })
+http.add('area', createAreaRouter(http, { area: areaService }))
+```
+
+本应用（`ui`）当前**没有**安装 `@zjarlin/system-area-ui`，平台种子的「地区管理」菜单也在
+`V20261031_120000__disable_unsupported_menus.sql` 里被停用；需要时先加依赖，再用迁移把菜单
+`status/visible` 打开。
 
 ## 验证
 
+本机只做编辑与静态核对，构建与测试在 182 执行：
+
 ```bash
+# 后端半边（含方言占位符、错误文案、树/面包屑/移动分支）
+# 本包自己没有 node_modules：tsc 与 bun 都借宿主 workspace 的那一份。
+cd /w/studio/packages/system/system-area
+../../../../backend-ts/node_modules/.bin/tsc --noEmit -p tsconfig.json
+cd /w/backend-ts && bun142 test ../studio/packages/system/system-area/tests
+
+# 前端侧
 cd ui && npm run typecheck
 ```
 
-本仓的构建与测试在 182 TeamCity 执行，本机不做构建。
+真库验收不只是「各跑一次」，已经跑过的清单见仓库
+`docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-23 于 182 取得
+「已验证」的 `system/area`」：PG 的 `tree` / `get-by-ip` / `breadcrumb` / `change-parent` /
+`move` 五个端点、tRPC 五个过程，以及 SQLite 空库跑满 79 条迁移后的同组调用。
+本包单测用的是记录连接，只能证明分支与文案，**不能**证明 SQL 能执行 —— 那部分证据只在台账里。

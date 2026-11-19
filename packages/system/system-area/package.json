@@ -3,15 +3,38 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统区域页面包",
+  "description": "系统区域包：地区树、面包屑与节点移动的后端能力（含 Kotlin AreaController 的五个端点），以及地区页与 IP 查询弹窗页面。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
+    "./backend": "./backend/index.ts",
     "./frontend/*": "./frontend/*"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@trpc/server": "11.28.3",
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/system-api": "workspace:*"
+    "element-plus": "^2.9.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
   }
 }

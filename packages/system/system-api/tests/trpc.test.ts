@@ -111,7 +111,10 @@ function fakeHttp(): SharedHttp & { registered: Array<Record<string, unknown>> }
     },
   }
   return {
-    procedure: procedure as SharedHttp['procedure'],
+    // 真假 procedure 只共享 `input/mutation/query` 三步链，故意用 `unknown` 中转：
+    // 直接断言会让这个夹具在 tRPC 升级加字段时变成编译错误，而它本来就只验证
+    // 「过程名与参数被原样接到同一接口」这一件事。
+    procedure: procedure as unknown as SharedHttp['procedure'],
     router(record) {
       registered.push(record)
       return record as never

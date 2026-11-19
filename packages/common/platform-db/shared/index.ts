@@ -57,6 +57,23 @@ export function isDbKeyType(value: unknown): value is DbKeyType {
   return typeof value === "string" && (DB_KEY_TYPES as readonly string[]).includes(value)
 }
 
+/**
+ * 把轻量 SQL 的 `?` 占位符换成当前方言要求的写法。
+ *
+ * PostgreSQL / node-pg 只认 `$1..$n`，sql.js 只认 `?`。业务 SQL 一律写 `?`，
+ * 由这一个函数在边界上转换 —— 之前这段逻辑在宿主、`runtime-crud` 与每个新功能包里
+ * 各有一份拷贝，第四份出现时必然有一条忘了转，症状是 PG 上 `syntax error at or near "$1"`
+ * 或 sql.js 上「参数个数不符」，而两种方言的报错完全不指向同一个原因。
+ *
+ * 只按出现顺序编号，不解析字符串字面量：本仓的 SQL 里没有带 `?` 的字符串常量，
+ * 真要出现就得改成参数化，而不是让转换器去猜引号边界。
+ */
+export function toDialectPlaceholders(dialect: string, sql: string): string {
+  if (dialect !== "postgres") return sql
+  let index = 0
+  return sql.replace(/\?/g, () => `$${++index}`)
+}
+
 /** 标识符白名单：表名/列名拼进 SQL 之前必须过这一关（参数化绑不了标识符）。 */
 export const DB_IDENTIFIER_PATTERN = "[A-Za-z_][A-Za-z0-9_]*"
 const IDENTIFIER_RE = new RegExp(`^${DB_IDENTIFIER_PATTERN}$`)

@@ -4,19 +4,31 @@ import {
   type CallContext,
   type LoginPrincipal,
 } from '@zjarlin/platform-http/shared'
-import type {
-  SystemAuthApi,
-  SystemRequestContextResolver,
-  SystemRuntimeApi,
+import {
+  NOT_HANDLED,
+  type LegacyRouteModule,
+  type LegacyRouteRequest,
+  type SystemAuthApi,
+  type SystemRequestContextResolver,
+  type SystemRuntimeApi,
 } from '../shared/index.ts'
 import { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 import { normalizeError } from './errors.ts'
+import { decodeResourceCode, jsonObjectBody, recordOf } from './request.ts'
 
 export interface LegacyAppOptions {
   readonly apiPrefix: string
   readonly auth: SystemAuthApi
   readonly runtime: SystemRuntimeApi
   readonly contexts: SystemRequestContextResolver
+  /**
+   * 各功能包提供的旧协议路由模块。
+   *
+   * 适配器本身**不**知道 `/system/area` 有哪些端点：它只做信封、鉴权、错误翻译与分发。
+   * 否则每迁一个模块都要改这个文件，适配器就变成所有业务的路由总表，与「一个功能一个包」
+   * 直接冲突。按 `routeKey` 最长前缀匹配：`/system/menu` 不会吃掉 `/system/menu/metadata`。
+   */
+  readonly modules?: readonly LegacyRouteModule[]
 }
 
 /** 把旧 `/admin-api/**` 请求映射到共享认证与 runtime 能力。 */
@@ -48,6 +60,48 @@ export class LegacyHttpApplication {
 
   private async dispatch(request: Request, context: CallContext, path: string): Promise<unknown> {
     const query = new URL(request.url).searchParams
+    // 内建端点优先：认证与 runtime CRUD 由本包实现，功能包模块不该被允许覆盖它们。
+    const builtin = await this.builtinRequest(request, context, path, query)
+    if (builtin !== NOT_HANDLED) {
+      return builtin
+    }
+    return this.moduleDispatch(request, context, path, query)
+  }
+
+  /**
+   * 分发到功能包模块。
+   *
+   * 最长前缀优先，且必须落在**段边界**上：`/system/area` 不该吃掉 `/system/areas`。
+   * 一个模块返回 `NOT_HANDLED` 就继续试下一个更短的前缀，这样同一 `routeKey` 下的
+   * 不同子路径可以由不同模块各自实现，而它们之间不需要互相知道。
+   */
+  private async moduleDispatch(
+    request: Request,
+    context: CallContext,
+    path: string,
+    query: URLSearchParams,
+  ): Promise<unknown> {
+    const modules = this.options.modules ?? []
+    const candidates = modules
+      .filter((module) => path === module.routeKey || path.startsWith(`${module.routeKey}/`))
+      .sort((left, right) => right.routeKey.length - left.routeKey.length)
+    const input: LegacyRouteRequest = { request, context, path, query }
+    for (const module of candidates) {
+      const result = await module.handle(input)
+      if (result !== NOT_HANDLED) {
+        return result
+      }
+    }
+    throw platformError('notFound', '请求资源不存在')
+  }
+
+  /** 内建端点：认证、个人资料与 runtime CRUD，本仓所有宿主都要有。 */
+  private async builtinRequest(
+    request: Request,
+    context: CallContext,
+    path: string,
+    query: URLSearchParams,
+  ): Promise<unknown> {
     if (request.method === 'GET' && path === '/system/captcha/config') {
       return { enabled: false, type: 'blockPuzzle' }
     }
@@ -93,7 +147,7 @@ export class LegacyHttpApplication {
     }
     const runtime = /^\/runtime-crud\/([^/]+)\/(metadata|page|create|update|delete)$/.exec(path)
     if (runtime === null) {
-      throw platformError('notFound', '请求资源不存在')
+      return NOT_HANDLED
     }
     const code = decodeResourceCode(runtime[1] ?? '')
     const operation = runtime[2]
@@ -118,7 +172,7 @@ export class LegacyHttpApplication {
       }
       return this.options.runtime.delete(code, requirePrincipalContext(context), id)
     }
-    throw platformError('notFound', '请求资源不存在')
+    return NOT_HANDLED
   }
 
   private routePath(request: Request): string {
@@ -149,34 +203,4 @@ function requirePrincipal(context: CallContext): LoginPrincipal {
 function requirePrincipalContext(context: CallContext): CallContext {
   requirePrincipal(context)
   return context
-}
-
-/** 资源编码来自 URL 路径；非法百分号编码属于客户端参数错误。 */
-function decodeResourceCode(encoded: string): string {
-  try {
-    return decodeURIComponent(encoded)
-  } catch {
-    throw platformError('validation', '资源编码非法')
-  }
-}
-
-async function jsonObjectBody(request: Request): Promise<Record<string, unknown>> {
-  let value: unknown
-  try {
-    value = await request.json()
-  } catch {
-    throw platformError('validation', 'JSON 格式非法')
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw platformError('validation', '请求必须是 JSON 对象')
-  }
-  return value as Record<string, unknown>
-}
-
-function recordOf(query: URLSearchParams): Readonly<Record<string, string>> {
-  const result: Record<string, string> = {}
-  for (const [key, value] of query) {
-    result[key] = value
-  }
-  return result
 }
