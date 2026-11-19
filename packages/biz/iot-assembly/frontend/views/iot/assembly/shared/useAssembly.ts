@@ -31,7 +31,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   /** 有效物模型：本体字段 + 各组件实例字段（`组件键.实例键.` 前缀）的并集文档。 */
   const effectiveModel = async () => (await get<{ document: string }>('/effective-model')).document
   function accept(value: AssemblyView) {
-    // The host serializes Long values as strings to protect IDs. Durations are bounded numbers.
+    // 宿主把 Long 值序列化成字符串以保护 ID；时长则是有界数值。
     value.configuration.connections.forEach((c) => { c.timeoutMillis = Number(c.timeoutMillis); c.intervalMillis = Number(c.intervalMillis) })
     // 历史保存精度（白皮书 §5.2.5）：留空表示不压缩，不能把空值强制转换。
     value.configuration.properties.forEach((p) => {

@@ -9,7 +9,7 @@ import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.web.Controller
 
 /**
- * TenantPackage CRUD Controller。
+ * TenantPackage 增删改查控制器。
  *
  * 本文件首次由低代码元数据生成，后续由业务代码维护。
  */

@@ -111,19 +111,19 @@ suite("PostgreSQL 真库", () => {
       await db.query(`INSERT INTO ${parent} (id, code) VALUES (1, 'x')`)
 
       const failures: unknown[] = []
-      // 23505 UNIQUE
+      // 23505 唯一约束冲突
       try {
         await db.query(`INSERT INTO ${parent} (id, code) VALUES (2, 'x')`)
       } catch (error) {
         failures.push(error)
       }
-      // 23502 NOT NULL
+      // 23502 非空约束冲突
       try {
         await db.query(`INSERT INTO ${parent} (id, code) VALUES (3, NULL)`)
       } catch (error) {
         failures.push(error)
       }
-      // 23503 FOREIGN KEY
+      // 23503 外键约束冲突
       try {
         await db.query(`INSERT INTO ${child} (id, pid) VALUES (1, 999)`)
       } catch (error) {

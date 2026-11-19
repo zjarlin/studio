@@ -77,7 +77,7 @@ export const useForm = (props?: FormProps) => {
     },
 
     /**
-     * @returns form data
+     * @returns 表单数据
      */
     getFormData: async <T = Recordable>(): Promise<T> => {
       const form = await getForm()

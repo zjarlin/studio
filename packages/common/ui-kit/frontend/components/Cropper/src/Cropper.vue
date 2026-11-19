@@ -120,12 +120,12 @@ async function init() {
   })
 }
 
-// Real-time display preview
+// 实时显示裁剪预览
 function realTimeCroppered() {
   props.realTimePreview && croppered()
 }
 
-// event: return base64 and width and height information after cropping
+// 事件：裁剪完成后返回 base64 以及宽高信息
 function croppered() {
   if (!cropper.value) {
     return
@@ -150,7 +150,7 @@ function croppered() {
   }, 'image/png')
 }
 
-// Get a circular picture canvas
+// 获取圆形图片画布
 function getRoundedCanvas() {
   const sourceCanvas = cropper.value!.getCroppedCanvas()
   const canvas = document.createElement('canvas')

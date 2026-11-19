@@ -27,8 +27,8 @@
           />
         </el-select>
       </el-form-item>
-      <!-- DB -->
-      <!-- Local / FTP / SFTP -->
+      <!-- 数据库 -->
+      <!-- 本地 / FTP / SFTP -->
       <el-form-item
         v-if="formData.storage >= 10 && formData.storage <= 12"
         label="基础路径"

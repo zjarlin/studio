@@ -26,7 +26,7 @@ internal class BrokerSettings(connection: DeviceConnection) {
         options.apply {
             mqttVersion = MqttConnectOptions.MQTT_VERSION_3_1_1
             isCleanSession = true
-            isAutomaticReconnect = false // Host reconnects subscriptions; writes are never replayed.
+            isAutomaticReconnect = false // 订阅重连由宿主负责；写操作从不重放。
             connectionTimeout = ((timeoutMillis + 999) / 1000).toInt()
             keepAliveInterval = keepAlive
             parameters["username"]?.let { userName = it }

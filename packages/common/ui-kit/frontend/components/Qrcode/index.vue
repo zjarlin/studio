@@ -33,7 +33,7 @@ const props = defineProps({
   },
   // 宽度
   width: { type: Number, default: 200 },
-  // logo
+  // 中心标识图
   logo: {
     type: [String, Object] as PropType<Partial<QrcodeLogo> | string>,
     default: ''
@@ -144,7 +144,7 @@ const createLogoCode = (canvasRef: HTMLCanvasElement) => {
   ctx.fillStyle = bgColor
   ctx.fill()
 
-  // logo
+  // 中心标识图
   const image = new Image()
   if (crossOrigin || logoRadius) {
     image.setAttribute('crossOrigin', crossOrigin)

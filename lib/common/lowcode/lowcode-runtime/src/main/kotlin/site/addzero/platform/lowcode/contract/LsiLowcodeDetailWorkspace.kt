@@ -34,7 +34,7 @@ data class LsiLowcodeDetailTab(
     val filterProperty: String? = null,
     val filterValue: String? = null,
     val columns: List<LsiLowcodeDetailColumn> = emptyList(),
-    /** Key resolved only by the host's registered panel components, never an import path. */
+    /** 该键只会由宿主注册的面板组件解析，绝不会被当成导入路径。 */
     val componentKey: String? = null,
 )
 

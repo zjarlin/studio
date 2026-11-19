@@ -42,7 +42,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
     }
     fun get(owner: AssemblyOwner): AssemblyView = database.read { connection -> view(connection, owner, database.owner(connection, owner)) }
 
-    // The collector follows committed, previously authorized model links; it has no interactive tenant session.
+    // 采集器只沿已提交、此前已授权的模型关联读取；它没有交互式租户会话。
     internal fun runtimeView(asset: ActiveAssembly): AssemblyView = database.read { view(it, asset.owner, asset.nodeId, authorizeModels = false) }
 
     internal fun view(connection: Connection, owner: AssemblyOwner, node: Long, authorizeModels: Boolean = true): AssemblyView {

@@ -139,7 +139,7 @@ describe("S7 会话", () => {
 
     const cr = transport.sent[0]!.frame
     expect(cr[0]).toBe(0x03)
-    expect(cr[5]).toBe(0xe0) // CR
+    expect(cr[5]).toBe(0xe0) // CR（连接请求）
     expect(toHex(cr.subarray(4, 22))).toBe("11e00000000100c0010ac1020100c2020102")
 
     const setup = transport.sent[1]!.frame

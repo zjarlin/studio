@@ -3,7 +3,7 @@ package site.addzero.iot.mqtt
 import tools.jackson.core.JsonPointer
 import tools.jackson.databind.ObjectMapper
 
-/** Exact topic plus optional RFC 6901 pointer, e.g. device/state#/temperature. */
+/** 精确主题加可选的 RFC 6901 指针，例如 device/state#/temperature。 */
 internal data class TopicAddress(val topic: String, val pointer: JsonPointer) {
     companion object {
         private val mapper = ObjectMapper()

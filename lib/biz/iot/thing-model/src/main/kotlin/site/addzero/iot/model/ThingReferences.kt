@@ -4,7 +4,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import java.net.URI
 
-/** The host supplies already authorized, pinned documents; no network IO occurs here. */
+/** 宿主提供已授权且已固定的文档；此处不发生任何网络 IO。 */
 fun interface ThingModelRepository {
     fun document(uri: String): String?
 }

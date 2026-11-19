@@ -22,7 +22,7 @@ class DeviceOperations(private val database: AssemblyDatabase, private val reade
     suspend fun execute(owner: AssemblyOwner, kind: String, input: DeviceOperationInput): DeviceOperationRecord = withContext(Dispatchers.IO) {
         require(owner.kind == AssemblyKind.DEVICE && kind in setOf("WRITE", "INVOKE")) { "只有设备支持执行操作" }
         val view = reader.get(owner)
-        // A replay returns its original record even after configuration changed.
+        // 重放会返回其原始记录，即使配置已经变更。
         val claimed = store.claim(view, kind, input)
         if (!claimed.created) return@withContext claimed.record
         if (!view.configuration.enabled || view.revision != input.expectedRevision) return@withContext store.fail(claimed.record.id, "REJECTED", "设备未启用或配置已修改")

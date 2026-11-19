@@ -1,4 +1,4 @@
-// copy to vben-admin
+// 拷贝至 vben-admin
 
 const toString = Object.prototype.toString
 

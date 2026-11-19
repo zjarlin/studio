@@ -14,7 +14,7 @@ interface UserAuthenticator {
     suspend fun permissionInfo(userId: Long): AuthPermissionInfoResp?
 }
 
-/** Shared selection for login and administrative settings. */
+/** 登录与管理员设置共用的选择逻辑。 */
 fun resolveUserAuthenticator(configuredId: String?, authenticators: List<UserAuthenticator>): UserAuthenticator {
     val id = configuredId ?: if (authenticators.any { it.id == "database" }) "database" else "environment"
     return authenticators.singleOrNull { it.id == id }

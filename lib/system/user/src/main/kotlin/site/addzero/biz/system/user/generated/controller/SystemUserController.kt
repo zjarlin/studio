@@ -30,7 +30,7 @@ import site.addzero.platform.web.Controller
 import site.addzero.platform.web.queryDateTimeRange
 
 /**
- * SystemUser CRUD Controller。
+ * SystemUser 增删改查控制器。
  *
  * 本文件首次由低代码元数据生成，后续由业务代码维护。
  */

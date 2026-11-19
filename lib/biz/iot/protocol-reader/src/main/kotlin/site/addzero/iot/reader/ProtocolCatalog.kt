@@ -37,7 +37,7 @@ private fun OptionMetadata?.options(transport: String?): List<DeviceOption> = th
         option.description, transport, option.isSecret)
 }
 
-/** Examples supplement SDK metadata; they never determine which drivers are installed. */
+/** 示例只补充 SDK 元数据；它们从不决定安装了哪些驱动。 */
 internal val protocolExamples = mapOf(
     "modbus-tcp" to ("modbus-tcp:tcp://127.0.0.1:502?default-unit-identifier=1" to "holding-register:1:INT"),
     "modbus-rtu" to ("modbus-rtu:serial:///dev/ttyUSB0?default-unit-identifier=1" to "holding-register:1:INT"),

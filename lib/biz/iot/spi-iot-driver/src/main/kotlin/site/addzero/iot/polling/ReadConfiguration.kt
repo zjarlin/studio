@@ -1,6 +1,6 @@
 package site.addzero.iot.polling
 
-/** A protocol address maps to one named property. No transport SDK types cross this boundary. */
+/** 一个协议地址映射到一个具名属性。任何传输 SDK 类型都不越过此边界。 */
 data class ReadPoint(
     val identifier: String,
     val address: String,

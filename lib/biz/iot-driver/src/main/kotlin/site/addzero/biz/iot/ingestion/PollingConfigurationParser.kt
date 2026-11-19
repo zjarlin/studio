@@ -4,7 +4,7 @@ import site.addzero.iot.polling.ReadConfiguration
 import site.addzero.iot.polling.ReadPoint
 import tools.jackson.databind.JsonNode
 
-/** Parses the persisted, language-neutral JSON contract at the application boundary. */
+/** 在应用边界解析持久化的、与语言无关的 JSON 契约。 */
 object PollingConfigurationParser {
     fun parse(config: JsonNode): ReadConfiguration {
         require(config.isObject && config["transport"]?.stringValue() == "POLLING") { "请选择轮询采集" }

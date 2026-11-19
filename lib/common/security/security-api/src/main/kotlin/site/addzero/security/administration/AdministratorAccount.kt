@@ -1,6 +1,6 @@
 package site.addzero.security.administration
 
-/** Administrative account settings; never contains a password or its hash. */
+/** 管理员账户设置；从不包含密码或其哈希。 */
 data class AdministratorAccount(
     val username: String,
     val passwordConfigured: Boolean,
@@ -9,7 +9,7 @@ data class AdministratorAccount(
     val restartRequired: Boolean = false,
 )
 
-/** An absent or empty password preserves the existing credential. */
+/** 密码缺省或为空时保留现有凭据。 */
 class AdministratorAccountChange(username: String, password: String? = null) {
     val username: String = username.trim()
     val password: String? = password?.takeIf(String::isNotEmpty)

@@ -1,6 +1,6 @@
 package site.addzero.security.administration
 
-/** The host must authorize administrator access before invoking this capability. */
+/** 调用此能力前，宿主必须先完成管理员权限授权。 */
 interface AdministratorAccountManager {
     val providerId: String
     suspend fun read(): AdministratorAccount

@@ -4,15 +4,15 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Stores binary objects behind a backend-neutral contract.
+ * 以与后端无关的契约存储二进制对象。
  *
- * An object key is assigned by the caller and must be stable within the storage instance.
+ * 对象键由调用方指定，并且必须在存储实例内保持稳定。
  */
 interface ObjectStorage {
-    /** Creates or replaces the object identified by [key]. The caller owns [inputStream]. */
+    /** 创建或替换由 [key] 标识的对象。[inputStream] 由调用方负责管理。 */
     fun put(key: String, contentLength: Long, inputStream: InputStream)
 
-    /** Writes an object to [outputStream] without closing it, returning false when the key does not exist. */
+    /** 把对象写入 [outputStream] 且不关闭它；键不存在时返回 false。 */
     fun writeTo(key: String, outputStream: OutputStream): Boolean
 
     /**
@@ -30,10 +30,10 @@ interface ObjectStorage {
         }
     }
 
-    /** Deletes an object, returning whether an object was removed. */
+    /** 删除对象，并返回是否确实删除了对象。 */
     fun delete(key: String): Boolean
 
-    /** Returns whether an object exists for [key]. */
+    /** 返回 [key] 对应的对象是否存在。 */
     fun exists(key: String): Boolean
 }
 

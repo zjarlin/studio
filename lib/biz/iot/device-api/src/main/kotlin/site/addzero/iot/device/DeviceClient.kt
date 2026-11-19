@@ -2,14 +2,14 @@ package site.addzero.iot.device
 
 import kotlinx.coroutines.flow.Flow
 
-/** Installed capabilities are discoverable without contacting any device. */
+/** 已安装的能力无需联系任何设备即可发现。 */
 interface DeviceClient {
     fun protocols(): List<DeviceProtocol>
     fun validate(connection: DeviceConnection, addresses: List<DeviceAddress> = emptyList())
     suspend fun connect(connection: DeviceConnection): DeviceSession
 }
 
-/** The owner closes the session; collecting an observation must respect cancellation. */
+/** 会话由持有方关闭；采集观测数据时必须响应取消。 */
 interface DeviceSession {
     val capabilities: Set<DeviceOperation>
 
@@ -29,7 +29,7 @@ interface DeviceSession {
     suspend fun close()
 }
 
-/** Optional raw push-frame capability used by protocol-specific ingestion runtimes. */
+/** 可选的原始推送帧能力，供各协议专用的采集运行时使用。 */
 data class DeviceFrame(
     val channel: String,
     val payload: ByteArray,

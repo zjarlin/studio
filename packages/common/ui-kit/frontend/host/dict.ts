@@ -227,7 +227,7 @@ export const DICT_TYPE = {
   PROMOTION_COMBINATION_RECORD_STATUS: 'promotion_combination_record_status',
   PROMOTION_BANNER_POSITION: 'promotion_banner_position',
 
-  // ========== CRM ==========
+  // ========== 客户关系（CRM） ==========
   CRM_AUDIT_STATUS: 'crm_audit_status',
   CRM_BIZ_TYPE: 'crm_biz_type',
   CRM_BUSINESS_END_STATUS_TYPE: 'crm_business_end_status_type',
@@ -240,11 +240,11 @@ export const DICT_TYPE = {
   CRM_PRODUCT_UNIT: 'crm_product_unit',
   CRM_FOLLOW_UP_TYPE: 'crm_follow_up_type',
 
-  // ========== ERP ==========
+  // ========== 企业资源（ERP） ==========
   ERP_AUDIT_STATUS: 'erp_audit_status',
   ERP_STOCK_RECORD_BIZ_TYPE: 'erp_stock_record_biz_type',
 
-  // ========== AI ==========
+  // ========== 人工智能（AI） ==========
   AI_PLATFORM: 'ai_platform',
   AI_MODEL_TYPE: 'ai_model_type',
   AI_IMAGE_STATUS: 'ai_image_status',
@@ -256,7 +256,7 @@ export const DICT_TYPE = {
   AI_WRITE_TONE: 'ai_write_tone',
   AI_WRITE_LANGUAGE: 'ai_write_language',
 
-  // ========== IOT ==========
+  // ========== 物联网（IoT） ==========
   IOT_NET_TYPE: 'iot_net_type',
   IOT_VALIDATE_TYPE: 'iot_validate_type',
   IOT_PRODUCT_STATUS: 'iot_product_status',

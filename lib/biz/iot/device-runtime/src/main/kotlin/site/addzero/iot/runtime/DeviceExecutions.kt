@@ -56,7 +56,7 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
     suspend fun invoke(key: String, input: Any? = null): ActionResult = executeAction(key, input)
     fun events(key: String) = observeThingEvent(key)
 
-    /** Native message ingestion. Host owns reconnect, quality persistence and backpressure. */
+    /** 原生报文采集。重连、质量落库与背压由宿主负责。 */
     fun observe(connectionId: String) = flow {
         val points = configuration.properties.filter { it.connectionId == connectionId && it.readAddress != null }
         val target = connection(connectionId)

@@ -94,7 +94,7 @@ watch(() => [props.connection?.id, props.connection?.driverId, props.connection?
 
 function addressSchema(schema: Record<string, any> | undefined, writable: boolean | undefined) {
   if (!schema) return undefined
-  // The address editor needs value semantics, not just the JSON type.
+  // 地址编辑器需要值语义，仅凭 JSON 类型不够。
   return [
     schema.type,
     schema.format,

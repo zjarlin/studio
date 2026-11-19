@@ -16,7 +16,7 @@ import tools.jackson.databind.ObjectMapper
 
 private val RESPONSE_MAPPER_KEY = AttributeKey<ObjectMapper>("PlatformResponseMapper")
 
-/** Select a schema-specific JSON policy before the shared success envelope and HTTP converter. */
+/** 在共用成功封装与 HTTP 转换器之前，先选择与模式对应的 JSON 策略。 */
 fun ApplicationCall.useResponseMapper(mapper: ObjectMapper) { attributes.put(RESPONSE_MAPPER_KEY, mapper) }
 
 private val RAW_RESPONSE_KEY = AttributeKey<Unit>("PlatformRawResponse")

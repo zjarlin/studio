@@ -49,12 +49,12 @@ internal object Iec61850Frames {
     fun cotpConnectRequest(sourceReference: Int, calledTsap: ByteArray = byteArrayOf(0x00, 0x01)): ByteArray {
         val body = ByteArrayOutputStream()
         body.write(0xE0)
-        body.write(byteArrayOf(0x00, 0x00))                        // DST-REF
-        body.write(byteArrayOf((sourceReference shr 8).toByte(), sourceReference.toByte()))  // SRC-REF
-        body.write(0x00)                                            // class 0
-        body.write(byteArrayOf(0xC0.toByte(), 0x01, 0x0D))          // TPDU size 2^13
-        body.write(byteArrayOf(0xC2.toByte(), 0x02, 0x00, 0x01))    // SRC-TSAP
-        body.write(byteArrayOf(0xC1.toByte(), calledTsap.size.toByte()) + calledTsap)  // DST-TSAP
+        body.write(byteArrayOf(0x00, 0x00))                        // 目标引用（DST-REF）
+        body.write(byteArrayOf((sourceReference shr 8).toByte(), sourceReference.toByte()))  // 源引用（SRC-REF）
+        body.write(0x00)                                            // 类别 0
+        body.write(byteArrayOf(0xC0.toByte(), 0x01, 0x0D))          // TPDU 长度 2^13
+        body.write(byteArrayOf(0xC2.toByte(), 0x02, 0x00, 0x01))    // 源 TSAP
+        body.write(byteArrayOf(0xC1.toByte(), calledTsap.size.toByte()) + calledTsap)  // 目标 TSAP
         val content = body.toByteArray()
         return tpkt(byteArrayOf(content.size.toByte()) + content)
     }

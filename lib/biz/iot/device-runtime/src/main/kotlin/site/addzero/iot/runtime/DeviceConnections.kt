@@ -147,7 +147,7 @@ class DeviceConnections internal constructor(private val registry: DeviceSession
         registry.invalidate(entry, this)
     }
 
-    /** Call after cancelling executions removed by reconfiguration; shared live sessions are retained. */
+    /** 在取消因配置变更而移除的执行项之后调用；共享的在线会话会被保留。 */
     suspend fun retain(configurations: Set<DeviceConnection>) {
         val stale = mutex.withLock { held.keys.filter { it !in configurations }.mapNotNull { held.remove(it) } }
         stale.forEach { registry.release(it, this) }

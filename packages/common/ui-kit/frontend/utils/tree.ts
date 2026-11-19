@@ -19,7 +19,7 @@ export const defaultProps = {
 
 const getConfig = (config: Partial<TreeHelperConfig>) => Object.assign({}, DEFAULT_CONFIG, config)
 
-// tree from list
+// 列表转树形结构
 export const listToTree = <T = any>(list: any[], config: Partial<TreeHelperConfig> = {}): T[] => {
   const conf = getConfig(config) as TreeHelperConfig
   const nodeMap = new Map()
@@ -166,7 +166,7 @@ export const forEach = <T = any>(
 }
 
 /**
- * @description: Extract tree specified structure
+ * @description: 提取树形结构的指定部分
  */
 export const treeMap = <T = any>(
   treeData: T[],
@@ -176,7 +176,7 @@ export const treeMap = <T = any>(
 }
 
 /**
- * @description: Extract tree specified structure
+ * @description: 提取树形结构的指定部分
  */
 export const treeMapEach = (
   data: any,

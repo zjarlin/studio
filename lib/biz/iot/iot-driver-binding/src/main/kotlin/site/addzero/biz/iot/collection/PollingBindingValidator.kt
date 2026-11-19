@@ -14,7 +14,7 @@ class PollingBindingValidator(
 ) {
     fun validate(entity: IotDriverBinding) {
         if (entity.configuration["transport"]?.stringValue() != "POLLING") return
-        // A stale/invalid configuration must always be stoppable without reaching its driver.
+        // 过期或非法的配置必须始终可以停止，且不会触达其驱动。
         if (entity.status != 1) return
         try {
             require(entity.capabilityKey.isNullOrBlank()) { "轮询采集通过连接地址选择协议，无需专有编解码能力" }

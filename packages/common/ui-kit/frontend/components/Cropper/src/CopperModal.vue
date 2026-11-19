@@ -141,7 +141,7 @@ let filename = ''
 let scaleX = 1
 let scaleY = 1
 
-// Block upload
+// 阻止上传
 function handleBeforeUpload(file: File) {
   const reader = new FileReader()
   reader.readAsDataURL(file)

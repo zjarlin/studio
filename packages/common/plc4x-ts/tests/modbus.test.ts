@@ -258,7 +258,7 @@ describe("Modbus TCP 写", () => {
     expect(sample.quality).toBe("good")
     const frame = transport.sent[0]?.frame
     expect(frame).toBeDefined()
-    // MBAP(7) + fc6 + addr(2) + value(2)
+    // MBAP(7) + 功能码 6 + 地址(2) + 值(2)
     expect(toHex(frame!.subarray(7))).toBe("0600021234")
   })
 

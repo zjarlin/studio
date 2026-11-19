@@ -33,6 +33,9 @@ const staleLogicPath = computed(
   () => hasLogic.value && (path.value.trim() === '' || path.value.trim() === 'data')
 )
 const pathInvalid = computed(() => Boolean(path.value) && parseValuePath(path.value) === null)
+/** 刚被拒的非法路径原文：不清空就等于「静默不改」，用户会以为写进去了。 */
+const pathRejected = ref('')
+const pathInput = ref<HTMLInputElement>()
 // 至少一种取值方式：清空路径且没写脚本时给出提示，不让保存后变成「配了却不生效」。
 const incomplete = computed(() => Boolean(api.value) && !path.value.trim() && !script.value.trim())
 
@@ -71,7 +74,13 @@ function chooseMode(value: 'path' | 'script') {
 
 function changePath(value: string) {
   const text = value.trim()
-  if (text && !parseValuePath(text)) return
+  if (text && !parseValuePath(text)) {
+    // 不落库，也不能把非法值留在框里：恢复成已保存的路径并说明原因。
+    pathRejected.value = text
+    if (pathInput.value) pathInput.value.value = path.value
+    return
+  }
+  pathRejected.value = ''
   patch({ path: text })
 }
 
@@ -85,6 +94,7 @@ const scriptError = ref('')
 // 切换接口或绑定被外部替换后，旧的语法错误不再对应当前脚本，先清空再按新内容校验。
 watch(code, () => {
   scriptError.value = ''
+  pathRejected.value = ''
 })
 function changeScript(value: string) {
   scriptError.value = ''
@@ -149,6 +159,7 @@ function changeScript(value: string) {
         <label>
           {{ t('scada.bindingApiPath') }}
           <input
+            ref="pathInput"
             :value="path"
             :disabled="!editing"
             maxlength="200"
@@ -156,6 +167,10 @@ function changeScript(value: string) {
             @change="changePath(($event.target as HTMLInputElement).value)"
           />
           <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
+          <!-- 拒收要显式说一句并保留原路径：静默恢复会让人以为改成功了。 -->
+          <small v-else-if="pathRejected" data-testid="api-path-rejected">
+            {{ t('scada.bindingApiPathRejected', { path: pathRejected }) }}
+          </small>
         </label>
         <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
         <ApiFieldProbe

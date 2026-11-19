@@ -10,7 +10,7 @@ import site.addzero.biz.iot.assembly.*
 import site.addzero.iot.device.DeviceClient
 import java.time.Instant
 
-/** Shared transport installed underneath each existing aggregate Controller. */
+/** 安装在每个既有聚合控制器之下的共享传输层。 */
 @Single(binds = [AssemblyRouteInstaller::class])
 class IotAssemblyController(
     private val reader: AssemblyReader,

@@ -5,7 +5,7 @@ import org.eclipse.ditto.wot.model.ThingDescription
 import org.eclipse.ditto.wot.model.ThingModel
 import tools.jackson.databind.JsonNode
 
-/** Thin standard-model boundary. Original extension fields remain in the stored document. */
+/** 轻量的标准模型边界。原始扩展字段仍保留在已存储的文档中。 */
 object ThingModels {
     fun parse(document: String): ThingDefinition {
         require(document.length <= 2_000_000) { "物模型文档不能超过 2 MB" }

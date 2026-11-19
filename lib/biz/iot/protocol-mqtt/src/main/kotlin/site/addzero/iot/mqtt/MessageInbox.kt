@@ -5,7 +5,7 @@ import site.addzero.iot.device.DeviceReading
 
 internal data class MessageFrame(val topic: String, val payload: ByteArray, val receivedAt: Long, val retained: Boolean)
 
-/** Bounded per-consumer queues: overflow fails the subscription instead of silently losing samples. */
+/** 每个消费者一个队列且有界：溢出时让订阅失败，而不是静默丢弃采样点。 */
 internal class MessageInbox {
     private val latest = mutableMapOf<String, MessageFrame>()
     private val consumers = mutableSetOf<Channel<MessageFrame>>()
@@ -21,7 +21,7 @@ internal class MessageInbox {
 
 internal fun MessageFrame?.reading(key: String, address: TopicAddress, maxAge: Long): DeviceReading {
     if (this == null) return DeviceReading(key, null, "NO_DATA", error = "尚未收到设备报文")
-    // MQTT 3 retained messages carry no source timestamp; receiving them does not prove freshness.
+    // MQTT 3 的保留消息不带源时间戳；收到它们并不能证明数据是新鲜的。
     if (retained) return DeviceReading(key, null, "RETAINED", error = "保留消息时间未知，等待设备实时上报")
     if (System.currentTimeMillis() - receivedAt > maxAge) return DeviceReading(key, null, "STALE", receivedAt, "设备数据已过期")
     return try { DeviceReading(key, address.value(payload), "OK", receivedAt) }

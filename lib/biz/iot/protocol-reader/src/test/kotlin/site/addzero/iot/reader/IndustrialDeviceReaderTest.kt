@@ -54,7 +54,7 @@ class IndustrialDeviceReaderTest {
             val disconnected = CountDownLatch(1)
             thread(isDaemon = true) {
                 server.accept().use { socket ->
-                    while (socket.getInputStream().read() != -1) { /* intentionally no response */ }
+                    while (socket.getInputStream().read() != -1) { /* 故意不响应 */ }
                     disconnected.countDown()
                 }
             }
@@ -95,7 +95,7 @@ private class ModbusFixture(private val exception: Boolean = false) : AutoClosea
                 }
             }
         } catch (_: SocketException) {
-            // Closing the test listener is expected during fixture cleanup.
+            // 在夹具清理阶段关闭测试监听器是预期行为。
         }
     }
     override fun close() {

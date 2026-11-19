@@ -73,7 +73,7 @@
 </template>
 <script setup type="text/babel">
 /**
- * VerifySlide
+ * 滑动验证码
  * @description 滑块
  * */
 import { aesEncrypt } from './ase'

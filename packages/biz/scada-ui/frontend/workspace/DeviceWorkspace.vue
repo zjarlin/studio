@@ -881,7 +881,7 @@ h1 {
   font-size: 12px;
 }
 
-/* ---- runtime status band ---- */
+/* ---- 运行状态带 ---- */
 
 .runtime-band {
   display: grid;
@@ -997,7 +997,7 @@ h1 {
   color: var(--el-color-danger);
 }
 
-/* ---- layout: rail + detail ---- */
+/* ---- 布局：左栏 + 详情 ---- */
 
 .device-layout {
   display: grid;
@@ -1152,7 +1152,7 @@ h1 {
   border-radius: 3px;
 }
 
-/* ---- detail ---- */
+/* ---- 详情 ---- */
 
 .device-detail {
   display: flex;
@@ -1234,7 +1234,7 @@ h1 {
   margin-left: 0;
 }
 
-/* summary strip inside detail: field/value cells, dense */
+/* 详情内的摘要条：字段/取值单元格，紧凑排版 */
 
 .detail-summary {
   display: grid;
@@ -1278,7 +1278,7 @@ h1 {
   white-space: nowrap;
 }
 
-/* ---- tabs ---- */
+/* ---- 页签 ---- */
 
 /* 与 .el-tabs--top 同向：column-reverse 保证页签头在内容上方，写 column 会掉到底部。 */
 .detail-tabs {
@@ -1367,7 +1367,7 @@ h1 {
   font-size: 12px;
 }
 
-/* ---- tables ---- */
+/* ---- 表格 ---- */
 
 .data-table {
   width: 100%;
@@ -1463,7 +1463,7 @@ h1 {
   border-radius: 3px;
 }
 
-/* ---- states / dialogs ---- */
+/* ---- 状态与对话框 ---- */
 
 .detail-state {
   display: flex;
@@ -1506,7 +1506,7 @@ h1 {
   tab-size: 2;
 }
 
-/* ---- responsive ---- */
+/* ---- 响应式 ---- */
 
 @media (max-width: 1180px) {
   .runtime-band {

@@ -145,7 +145,7 @@ function readViewBox(root) {
   return { x: 0, y: 0, width: 128, height: 128 }
 }
 
-// ---------- XML ----------
+// ---------- XML 解析 ----------
 
 function parseXml(source) {
   const root = { type: 'root', children: [] }

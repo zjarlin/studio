@@ -886,7 +886,7 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
   })
 
   return {
-    // state
+    // 状态
     streaming,
     prompt,
     messages,
@@ -904,13 +904,13 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     knowledgeMode,
     thinkingIntensityOptions,
     selectedThinkingIntensity,
-    // transport & settings
+    // 传输与设置
     transport,
     isDirect,
     settings,
     endpointConfigured,
     effectiveModel,
-    // derived
+    // 派生值
     canSend,
     queuedCount,
     queueStatusText,
@@ -922,7 +922,7 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     selectedThinkingIntensityLabel,
     requestThinkingIntensity,
     attachmentAccept,
-    // actions
+    // 操作
     initialize,
     loadConversations,
     loadConversationPage,

@@ -102,7 +102,7 @@ export default {
       }
     })
     /**
-     * refresh
+     * 刷新
      * @description 刷新
      * */
     const refresh = () => {

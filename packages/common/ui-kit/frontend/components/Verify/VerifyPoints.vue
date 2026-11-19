@@ -59,7 +59,7 @@
 </template>
 <script setup type="text/babel">
 /**
- * VerifyPoints
+ * 点选验证码
  * @description 点选
  * */
 import { resetSize } from './util'

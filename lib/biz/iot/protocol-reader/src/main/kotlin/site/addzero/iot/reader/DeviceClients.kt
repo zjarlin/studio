@@ -93,7 +93,7 @@ internal class IndustrialDeviceClient : DeviceClient {
             try {
                 driver.prepareTag(address.address)
             } catch (_: PlcNotImplementedException) {
-                // Some SDK drivers validate addresses only when building a connected request.
+                // 有些 SDK 驱动只在构造已连接的请求时才校验地址。
             }
         }
     }

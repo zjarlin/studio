@@ -98,7 +98,7 @@ internal class MessageDeviceSession(private val settings: BrokerSettings) : Stre
         } finally { inbox.remove(channel); channel.cancel() }
     }
 
-    /** Raw frames are needed by codec-based ingestion, which handles channels itself. */
+    /** 基于编解码器的采集需要原始帧，通道由它自行处理。 */
     override fun frames(topics: List<String>): Flow<DeviceFrame> = flow {
         require(topics.isNotEmpty() && topics.all { it.isNotBlank() && '\u0000' !in it }) { "MQTT 订阅主题不能为空或包含空字符" }
         require(topics.distinct().size == topics.size) { "MQTT 订阅主题不能重复" }

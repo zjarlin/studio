@@ -10,7 +10,7 @@ data class PointReading(
     val error: String? = null,
 )
 
-/** A read opens and always closes its connection; retries are owned by the scheduling runtime. */
+/** 一次读取会打开并始终关闭自己的连接；重试由调度运行时负责。 */
 interface DeviceReader {
     fun protocols(): List<ReadProtocol>
     fun validate(configuration: ReadConfiguration)

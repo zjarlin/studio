@@ -14,7 +14,7 @@ data class ThingEndpoint(
 
 data class ThingInstanceLink(val href: String, val relation: String = "item", val title: String? = null)
 
-/** Instantiate the standard template with endpoints and security supplied by the host. */
+/** 用宿主提供的端点与安全配置实例化标准模板。 */
 object ThingDescriptions {
     fun create(
         model: ThingDefinition,

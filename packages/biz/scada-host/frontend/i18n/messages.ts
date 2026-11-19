@@ -188,6 +188,8 @@ export const messages = {
   'scada.bindingApiEmpty': '当前租户还没有接口资产，请先到「接口库」新建，再回来绑定。',
   'scada.bindingApiPath': '取值路径（响应 JSON，如 data.trend[0].value）',
   'scada.bindingApiPathInvalid': '路径只支持 a.b 与 [0] 下标，不能写表达式',
+  'scada.bindingApiPathRejected':
+    '路径只支持 a.b 与 [0] 下标，不能写表达式；「{path}」未保存，取值路径仍是原值',
   'scada.bindingApiFreshness': '接口取值有效期（毫秒）',
   'scada.bindingApiMode': '取值方式',
   'scada.bindingApiModePath': '按字段路径',
