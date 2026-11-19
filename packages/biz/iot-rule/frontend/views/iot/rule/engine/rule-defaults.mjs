@@ -5,7 +5,7 @@ export function defaultRule() {
     ruleCode: '',
     name: '',
     description: '',
-    scope: { rootFact: 'device' },
+    scope: { rootFact: 'device', targets: { productIds: [], deviceIds: [] } },
     when: {
       type: 'CONDITION',
       source: 'device',

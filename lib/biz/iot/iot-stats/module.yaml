@@ -8,6 +8,8 @@ apply:
 dependencies:
   - ../iot-contracts: exported
   - ../iot-device: exported
+  # 统计查询复用装配库的聚合表 SQL 方言（时间分桶、绑定），避免各写一份 PG/SQLite 分支。
+  - ../iot-assembly: exported
 
 test-dependencies:
   - ../iot-test-support

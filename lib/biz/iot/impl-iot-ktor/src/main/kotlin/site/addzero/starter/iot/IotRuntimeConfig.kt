@@ -10,6 +10,10 @@ interface IotRuntimeConfigSpi {
     /** 推送/订阅型接入总开关；独立于 [collectionEnabled]，默认与数据库可用性一致。 */
     val pushIngestionEnabled: Boolean
     val collectionRetryDelayMillis: Long
+    /** 聚合遥测与告警 outbox 的保留天数；默认 180 天，接口默认值兼容外部实现。 */
+    val retentionDays: Long get() = 180
+    /** 保留期清理间隔；默认 6 小时。 */
+    val retentionSweepIntervalMillis: Long get() = 6 * 60 * 60 * 1000L
 }
 
 /** 模块专属环境变量入口，使扩展无需修改宿主配置模板。 */
@@ -47,6 +51,20 @@ class ApplicationConfigIotRuntimeConfigSpi(
             path = "app.collection.retryDelayMillis",
             environmentName = "IOT_COLLECTION_RETRY_DELAY_MILLIS",
             defaultValue = 1_000,
+        )
+
+    override val retentionDays: Long
+        get() = positiveLong(
+            path = "app.retention.days",
+            environmentName = "IOT_RETENTION_DAYS",
+            defaultValue = 180,
+        )
+
+    override val retentionSweepIntervalMillis: Long
+        get() = positiveLong(
+            path = "app.retention.sweepIntervalMillis",
+            environmentName = "IOT_RETENTION_SWEEP_INTERVAL_MILLIS",
+            defaultValue = 6 * 60 * 60 * 1000L,
         )
 
     private fun valueOrNull(path: String, environmentName: String): String? =

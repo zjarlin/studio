@@ -16,9 +16,9 @@
 | --- | --- | --- | --- |
 | 字段比较、与/或/非 | RuleModels / RuleCompiler / RuleEvaluator | RulePredicateEditor 递归表单 | 条件组合不是对象集合量词 |
 | 规则草稿、版本、校验、模拟、证据 | RuleEngineController / Service / Store | RuleEngineForm / index | 不等于所有动作均执行 |
-| 命中数量、总数、比例 | RuleEvaluator | RuleConditionEditor | 需要运行时提供正确的集合 |
+| 命中数量、总数、比例 | RuleEvaluator + RuleQueryService 的 items | RuleConditionEditor | 成员集合来自 scope.targets；仍是命中统计，不是通用集合量词 |
 | 周期对比 | 当前与历史命中比例的差值/变化率 | 按实际语义标为命中比例对比 | baseline.aggregate 的 AVG/SUM 等尚未用于值聚合，不能宣传成任意数值统计 |
-| 当前来源查询 | RuleQueryService 查询设备基础事实 | 来源/字段目录选择 | 未接入来源明确失败，禁止用设备查询兜底冒充 |
+| 当前来源查询 | RuleQueryService 查询设备基础事实 + 规则引用的物模型遥测值 | 来源/字段目录选择 | 仍非通用变量绑定；未接入来源明确失败，禁止用设备查询兜底冒充 |
 | 算术表达式 | iot-scada 的 ScadaFlowExpression | scada-ui 的 FlowEditor / FlowCanvas | 已有独立流程画布，不是规则 DSL 的可视化前端 |
 | 受控设备动作 | ScadaActionService | SCADA 动作/流程配置 | 规则动作除了创建告警，其余目前仅写 PLANNED |
 | 对象集合 EXISTS/ALL/NONE | 未实现 | 未实现 | 不把 AND/OR 条件组当作集合量词 |
@@ -29,6 +29,48 @@
 本次删除：规则内置的行业事实 Provider、专用拓扑查询与字段兼容分支、行业默认 DSL；
 宿主专用阈值页、接口和对应生成元数据入口一并退役。已发布版本、执行历史与旧阈值业务表保留。
 历史 SQL 不改写；新增迁移停用引用退役来源/字段的规则并结束其活动触发周期。
+
+## 遥测事实与自动执行（2026-11-18 落地口径）
+
+- 事实目录下发自 `GET /admin-api/iot/general-rule-engine/catalog`，含 `facts`、`sources`、`actions`、
+  `targets` 与 `diagnostics`。内核提供设备与产品基础字段；`ThingModelTelemetryFactProvider`
+  从 `iot_node → MODEL/COMPONENT → iot_model_document` 的 WoT 文档与 `iot_aggregate_latest`
+  的已上报标识生成 `device.telemetry.<属性标识>`。
+  该 provider 以 `@Single(binds = [RuleFactProvider::class])` 注册；`RuleFactCatalog` 的集合注入参数
+  不能带默认值（Koin 编译配置 `skipDefaultValues=true` 会跳过它），否则 provider 会静默消失。
+  模型定义与观测表分别兜底且打日志；`diagnostics` 暴露 `providerCount`、每个 provider 的
+  `factCount`/`error` 与物模型的 `definedPropertyCount`/`observedIdentifierCount`/`lastError`，
+  可区分「未注册」和「查不到数据」。每次取目录都会 `refresh()`，新增属性重新打开编辑器即可见。
+- 作用对象：`targets` 是产品→设备两级树，节点 id 为 `iot_node.id` 的字符串形式，并给出每个对象
+  挂载/上报的属性事实编码。规则 `scope.targets.productIds/deviceIds` 保存所选对象（都为空=全部，
+  同时选择取并集）；产品聚合时把成员设备的属性并入产品节点。
+  单事实条件下产品语义为「任一成员设备命中」，聚合语义为「成员设备命中比例」。
+- 运行时 `RuleQueryService` 按 `scope.targets` 过滤设备，只查询 `queryPlan.telemetryFields` 引用到的标识，
+  每个设备每个标识取最新一条非空采样；没有采样时事实缺失，比较为 false，不按零值兜底。
+  AGGREGATE 会为每个成员设备填充 `context.items`（含该设备遥测事实）与基线 items，
+  `MATCH_RATIO`/`MATCHED_COUNT`/`TOTAL_COUNT`/`DELTA_*` 才有真实输入；无成员时不触发。
+  告警的 `device_id` 用 `iot_device.id`，产品节点编号带 `product:` 前缀，不会被误当成设备 id。
+- 自动执行由 `RuleScheduledJob` 每 30 秒驱动，依赖 `app.scheduledJobs.enabled`
+  （`common.yaml` 默认 true，可用 `SCHEDULED_JOBS_ENABLED=false` 关闭）；多实例用数据库锁去重。
+  未开启时只有手动点「运行证据」才会求值，已发布规则不会自动产生告警。
+- 调度线程没有 HTTP 上下文，`current.visitTenantId` 恒为 null；而规则版本、设备、告警都按
+  `database.tenantId` 过滤。因此 `RuleScheduledJob` 先取 `activeTenantIds()`，逐租户用
+  `withCallContext(null, tenantId)` 建立上下文后再 `activeVersions()` 求值。漏掉这一步时，
+  带 `tenant_id` 的规则（如租户 1 的管理员创建）永远不会被调度执行，设备也查不到，表现为
+  「规则已发布、设备存在但不触发告警」。
+
+### 验收步骤（需部署后在执行环境核对）
+
+1. 确认应用启动配置里 `app.scheduledJobs.enabled=true`，日志没有「周期任务执行失败」。
+2. 规则编辑器「作用产品/作用设备」应列出节点；选中对象后「事实字段」下拉只剩该对象挂载的属性。
+   若字段缺失，先看 `/catalog` 的 `diagnostics.providers[].details`（`definedPropertyCount`、
+   `observedIdentifierCount`、`lastError`）判断是模型未挂节点、无遥测数据还是读取失败。
+3. 发布规则后隔 30 秒调用
+   `GET /admin-api/iot/general-rule-engine/executions?id=<规则id>&limit=20`：
+   应出现 `triggerMode=SCHEDULE` 的记录；`evidence.facts` 里能看到 `device.telemetry.<标识>`。
+4. 命中（`matched=true`）后查 `iot_fault_alarm`：`alarm_type=RULE_ENGINE`、
+   `rule_code` 等于规则编码、`alarm_status=ACTIVE`。`SHOW_POPUP` 等动作在未装配消息落点时只记 PLANNED，
+   不影响 `CREATE_ALARM` 落库。
 
 ## 方程模型（待实现契约，不是当前 API）
 

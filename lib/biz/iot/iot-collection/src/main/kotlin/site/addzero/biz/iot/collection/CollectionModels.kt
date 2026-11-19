@@ -1,17 +1,11 @@
 package site.addzero.biz.iot.collection
 
-import site.addzero.iot.polling.PointReading
 import tools.jackson.databind.JsonNode
+import java.sql.ResultSet
 import java.time.Instant
+import java.time.OffsetDateTime
 
-internal data class CollectionBinding(
-    val id: Long,
-    val deviceId: Long,
-    val tenantId: Long?,
-    val configuration: JsonNode,
-    val failures: Int,
-)
-
+/** 采集配置状态；由 [CollectionQueryService] 从绑定与状态表组合得出。 */
 data class CollectionStatus(
     val bindingId: Long,
     val state: String,
@@ -22,6 +16,7 @@ data class CollectionStatus(
     val error: String? = null,
 )
 
+/** 旧采集历史查询模型；写入端已改为装配聚合表，这里只服务历史审计查询。 */
 data class TelemetrySample(
     val sampledAt: Instant,
     val identifier: String,
@@ -31,20 +26,6 @@ data class TelemetrySample(
     val error: String?,
 )
 
-internal data class CollectionBatch(
-    val sampledAt: Instant,
-    val readings: List<PointReading>,
-    val nextPollAt: Instant,
-    val error: String? = null,
-) {
-    /** 至少一个点位读到值就算本轮可用：现场网关会稳定丢某一块，不能把部分成功当整轮失败。 */
-    val healthy: Int get() = readings.count { it.quality == "OK" }
-
-    val successful: Boolean get() = error == null && healthy > 0
-
-    val state: String get() = when {
-        !successful -> "ERROR"
-        healthy == readings.size -> "RUNNING"
-        else -> "DEGRADED"
-    }
-}
+/** PG 返回 timestamptz，SQLite 驱动返回时间戳；统一收敛为 Instant。 */
+internal fun ResultSet.instant(column: String): Instant? =
+    getObject(column, OffsetDateTime::class.java)?.toInstant()

@@ -26,7 +26,7 @@ class AssemblyRuntime(
 ) : DeviceCollectionRuntime {
     private val permits = Semaphore(8)
     private val logger = LoggerFactory.getLogger(javaClass)
-    private data class Running(val revision: String, val job: Job, val connections: Set<DeviceConnection>)
+    private data class Running(val revision: String, val view: AssemblyView, val job: Job, val connections: Set<DeviceConnection>)
 
     override suspend fun run() = withContext(Dispatchers.IO) {
         lock.tryExecute("iot.assembly.runtime") {
@@ -38,7 +38,12 @@ class AssemblyRuntime(
                         val active = store.active()
                         val wanted = active.associate { it.nodeId.toString() to it.revision }
                         jobs.keys.toList().filter { jobs.getValue(it).revision != wanted[it] || !jobs.getValue(it).job.isActive }.forEach {
-                            jobs.remove(it)?.job?.cancelAndJoin()
+                            jobs.remove(it)?.let { running ->
+                                // 先落盘压缩缓冲里残留的尾部样本，再取消任务；改版也不能丢最后一段历史。
+                                runCatching { store.flushHistory(running.view) }
+                                    .onFailure { error -> logger.warn("停止采集时提交压缩缓冲失败，设备 {}", running.view.owner.id, error) }
+                                running.job.cancelAndJoin()
+                            }
                         }
                         active.filter { it.nodeId.toString() !in jobs }.forEach { asset ->
                             val view = reader.runtimeView(asset)
@@ -50,7 +55,7 @@ class AssemblyRuntime(
                                 }
                             }
                             val settings = view.configuration.connections.filter { it.enabled }.map { DeviceConnection(it.connectionString, it.driverId, it.timeoutMillis) }.toSet()
-                            jobs[asset.nodeId.toString()] = Running(asset.revision, job, settings)
+                            jobs[asset.nodeId.toString()] = Running(asset.revision, view, job, settings)
                         }
                         connections.retain(jobs.values.flatMap { it.connections }.toSet())
                         delay(1000)
@@ -61,7 +66,19 @@ class AssemblyRuntime(
         Unit
     }
 
-    private suspend fun collect(view: AssemblyView, connections: DeviceConnections): Unit = supervisorScope {
+    private suspend fun collect(view: AssemblyView, connections: DeviceConnections) {
+        try {
+            collectTasks(view, connections)
+        } finally {
+            // 取消中的协程不能启动新的数据库事务，必须在 NonCancellable 里做最终落盘。
+            withContext(NonCancellable) {
+                runCatching { store.flushHistory(view) }
+                    .onFailure { logger.warn("采集结束时提交压缩缓冲失败，设备 {}", view.owner.id, it) }
+            }
+        }
+    }
+
+    private suspend fun collectTasks(view: AssemblyView, connections: DeviceConnections): Unit = supervisorScope {
         val execution = DeviceExecutions(reader.plan(view), connections)
         view.configuration.events.forEach { binding ->
             launch {

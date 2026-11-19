@@ -97,16 +97,16 @@ class InboundThingModelIngestionService(
             )
             decodedCount += decoded.size
             val properties = decoded.filter { event -> acceptsDecodedEvent(route, event) }
-            val identifiers = propertyIdentifiers(route)
+            val targets = propertyTargets(route)
             val routeResults = properties.map { event ->
                 val identifier = event.thingIdentifier
                 when {
                     identifier.isNullOrBlank() -> InboundEventResult(event.eventType.name, identifier, false, "解码结果缺少属性标识")
-                    identifier !in identifiers -> InboundEventResult(event.eventType.name, identifier, false, "属性不属于绑定物模型")
+                    identifier !in targets -> InboundEventResult(event.eventType.name, identifier, false, "属性不属于绑定物模型")
                     else -> InboundEventResult(event.eventType.name, identifier, true)
                 }
             }
-            persist(route, properties.zip(routeResults).filter { it.second.accepted }.map { it.first })
+            persist(route, properties.zip(routeResults).filter { it.second.accepted }.map { it.first }, targets)
             results += routeResults
         }
         val accepted = results.count { it.accepted }
@@ -181,12 +181,14 @@ class InboundThingModelIngestionService(
         }
 
     /**
-     * 解码属性标识的白名单来源：
+     * 解码属性标识的白名单，同时解析聚合表写入所需的图节点坐标：
      * - 旧绑定 thing_model_id > 0：沿用 iot_thing_model 的属性标识，兼容存量配置。
+     *   这些属性没有 WoT 交互节点，因此只写旧表做审计，不写 iot_aggregate_*。
      * - 新绑定 thing_model_id = 0：目标属性来自当前 owner 的 WoT 物模型，
-     *   白名单取本体 + 组件实例下全部 PROPERTY 交互的完整标识（含组件前缀）。
+     *   白名单取本体 + 组件实例下全部 PROPERTY 交互的完整标识（含组件前缀），
+     *   并带上 property_id / device_node_id / revision 供聚合表写入。
      */
-    private fun propertyIdentifiers(route: IngestionRoute): Set<String> = dataSource.connection.use { connection ->
+    private fun propertyTargets(route: IngestionRoute): Map<String, InboundPropertyTarget> = dataSource.connection.use { connection ->
         if (route.thingModelId > 0) {
             connection.prepareStatement("""
                 SELECT identifier FROM iot_thing_model
@@ -194,7 +196,7 @@ class InboundThingModelIngestionService(
             """.trimIndent()).use { statement ->
                 statement.setLong(1, route.thingModelId)
                 statement.executeQuery().use { result ->
-                    buildSet { while (result.next()) result.getString(1)?.let(::add) }
+                    buildMap { while (result.next()) result.getString(1)?.let { put(it, InboundPropertyTarget(it)) } }
                 }
             }
         } else {
@@ -206,8 +208,9 @@ class InboundThingModelIngestionService(
             """.trimIndent()).use { statement ->
                 statement.setLong(1, route.deviceId)
                 statement.executeQuery().use { result -> if (result.next()) result.getLong("id") else null }
-            } ?: return@use emptySet()
+            } ?: return@use emptyMap()
             // 与 AssemblyReader.interactions 同口径：本体直接标识 + 组件实例「组件键.实例键.」前缀。
+            // device_node_id 取本体节点（与 TelemetryStore.append 一致），property_id 取属性交互节点。
             connection.prepareStatement("""
                 WITH owners AS (
                     SELECT CAST(? AS BIGINT) AS id, CAST('' AS TEXT) AS prefix
@@ -216,15 +219,28 @@ class InboundThingModelIngestionService(
                     FROM base_node_relation l JOIN iot_component_instance c ON c.id = l.to_node_id
                     WHERE l.from_node_id = ? AND l.relation = 'COMPONENT'
                 )
-                SELECT o.prefix || i.identifier AS full_key FROM owners o
+                SELECT o.prefix || i.identifier AS full_key, i.id AS property_id,
+                       (SELECT s.revision FROM iot_assembly_state s WHERE s.owner_id = ?) AS revision
+                FROM owners o
                 JOIN base_node_relation l ON l.from_node_id = o.id AND l.relation = 'PROPERTY'
                 JOIN iot_interaction_instance i ON i.id = l.to_node_id
                 JOIN iot_node n ON n.id = i.id AND n.archived = false
             """.trimIndent()).use { statement ->
                 statement.setLong(1, node)
                 statement.setLong(2, node)
+                statement.setLong(3, node)
                 statement.executeQuery().use { result ->
-                    buildSet { while (result.next()) result.getString("full_key")?.let(::add) }
+                    buildMap {
+                        while (result.next()) {
+                            val fullKey = result.getString("full_key") ?: continue
+                            put(fullKey, InboundPropertyTarget(
+                                identifier = fullKey,
+                                propertyId = result.getLong("property_id"),
+                                deviceNodeId = node,
+                                configurationRevision = result.getObject("revision")?.toString(),
+                            ))
+                        }
+                    }
                 }
             }
         }
@@ -234,23 +250,32 @@ class InboundThingModelIngestionService(
      * 一条网关上报可能携带多台子设备：`sourceNodeKey` 能匹配到 iot_device 时数据落到该设备，
      * 匹配不到才回退到映射卡所属的 owner（兼容网关本身作为 owner 的存量配置）。
      */
-    private fun persist(route: IngestionRoute, events: List<IotEventEnvelope>) {
+    private fun persist(
+        route: IngestionRoute,
+        events: List<IotEventEnvelope>,
+        targets: Map<String, InboundPropertyTarget>,
+    ) {
         if (events.isEmpty()) return
         dataSource.connection.use { connection ->
             connection.autoCommit = false
             try {
                 val owners = mutableMapOf<String, DeviceOwner?>()
                 events.forEach { event ->
-                    val sampledAt = Instant.ofEpochMilli(event.occurredAtEpochMillis.coerceAtLeast(0)).atOffset(ZoneOffset.UTC)
+                    val sourceTime = Instant.ofEpochMilli(event.occurredAtEpochMillis.coerceAtLeast(0)).atOffset(ZoneOffset.UTC)
+                    // 旧表按上报时间分桶；新表与 TelemetryStore 同口径，按接收时间分桶、上报时间放 source_time。
                     if (!connection.sqlite) {
                         connection.prepareStatement("SELECT iot_ensure_telemetry_partition(?)").use {
-                            it.setObject(1, sampledAt)
+                            it.setObject(1, sourceTime)
                             it.execute()
                         }
                     }
                     val key = event.sourceNodeKey?.takeIf(String::isNotBlank)
                     val owner = if (key == null) null else owners.getOrPut(key) { resolveDeviceOwner(connection, key, route) }
-                    write(connection, route, event, sampledAt, owner ?: DeviceOwner(route.deviceId, route.tenantId))
+                    write(
+                        connection, route, event, sourceTime,
+                        owner ?: DeviceOwner(route.deviceId, route.tenantId),
+                        targets.getValue(requireNotNull(event.thingIdentifier)),
+                    )
                 }
                 connection.commit()
             } catch (error: Throwable) {
@@ -284,11 +309,65 @@ class InboundThingModelIngestionService(
         connection: Connection,
         route: IngestionRoute,
         event: IotEventEnvelope,
-        sampledAt: OffsetDateTime,
+        sourceTime: OffsetDateTime,
         owner: DeviceOwner,
+        target: InboundPropertyTarget,
     ) {
         val identifier = requireNotNull(event.thingIdentifier)
         val value = event.value?.let(mapper::writeValueAsString)
+        val receivedAt = Instant.now().atOffset(ZoneOffset.UTC)
+
+        // 聚合表：与 TelemetryStore.append 完全同口径——sampled_at 是接收时间，
+        // 设备侧时间放 source_time；quality/raw_value 原样保留，坏质量不补零。
+        val propertyId = target.propertyId
+        if (propertyId != null) {
+            val deviceNodeId = requireNotNull(target.deviceNodeId) { "WoT 属性缺少所属设备节点" }
+            if (!connection.sqlite) {
+                connection.prepareStatement("SELECT iot_ensure_aggregate_partition(?)").use {
+                    it.setObject(1, receivedAt)
+                    it.execute()
+                }
+            }
+            connection.prepareStatement("""
+                INSERT INTO iot_aggregate_telemetry(property_id,device_node_id,sampled_at,identifier,value,raw_value,quality,source_time,error,configuration_revision,tenant_id)
+                VALUES (?,?,?,?,${connection.jsonParameter},${connection.jsonParameter},?,?,?,?,(SELECT tenant_id FROM iot_node WHERE id=?))
+            """.trimIndent()).use { statement ->
+                statement.setLong(1, propertyId)
+                statement.setLong(2, deviceNodeId)
+                statement.setObject(3, receivedAt)
+                statement.setString(4, identifier)
+                statement.setString(5, value)
+                statement.setString(6, value)
+                statement.setString(7, "OK")
+                statement.setObject(8, sourceTime)
+                statement.setString(9, null)
+                statement.setString(10, target.configurationRevision ?: "0")
+                statement.setLong(11, deviceNodeId)
+                statement.executeUpdate()
+            }
+            connection.prepareStatement("""
+                INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,quality,source_time,error)
+                VALUES (?,?,?,?,${connection.jsonParameter},${connection.jsonParameter},?,?,?)
+                ON CONFLICT(property_id) DO UPDATE SET
+                    sampled_at=EXCLUDED.sampled_at,device_node_id=EXCLUDED.device_node_id,
+                    identifier=EXCLUDED.identifier,value=EXCLUDED.value,raw_value=EXCLUDED.raw_value,
+                    quality=EXCLUDED.quality,source_time=EXCLUDED.source_time,error=EXCLUDED.error
+                WHERE iot_aggregate_latest.sampled_at<=EXCLUDED.sampled_at
+            """.trimIndent()).use { statement ->
+                statement.setLong(1, propertyId)
+                statement.setLong(2, deviceNodeId)
+                statement.setObject(3, receivedAt)
+                statement.setString(4, identifier)
+                statement.setString(5, value)
+                statement.setString(6, value)
+                statement.setString(7, "OK")
+                statement.setObject(8, sourceTime)
+                statement.setString(9, null)
+                statement.executeUpdate()
+            }
+        }
+
+        // 旧表保留一个版本的审计双写：读侧（统计）切换完成后再停写，避免历史查询断档。
         connection.prepareStatement("""
             INSERT INTO iot_telemetry (sampled_at, binding_id, tenant_id, device_id, identifier, value, raw_value, quality, error)
             VALUES (?, ?, ?, ?, ?, ${connection.jsonParameter}, ${connection.jsonParameter}, 'OK', NULL)
@@ -296,7 +375,7 @@ class InboundThingModelIngestionService(
                 tenant_id = EXCLUDED.tenant_id, device_id = EXCLUDED.device_id,
                 value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error
         """.trimIndent()).use { statement ->
-            statement.setObject(1, sampledAt)
+            statement.setObject(1, sourceTime)
             statement.setLong(2, route.connectionBindingId)
             statement.setObject(3, owner.tenantId)
             statement.setLong(4, owner.deviceId)
@@ -313,7 +392,7 @@ class InboundThingModelIngestionService(
                 value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error
             WHERE iot_telemetry_latest.sampled_at <= EXCLUDED.sampled_at
         """.trimIndent()).use { statement ->
-            statement.setObject(1, sampledAt)
+            statement.setObject(1, sourceTime)
             statement.setLong(2, route.connectionBindingId)
             statement.setObject(3, owner.tenantId)
             statement.setLong(4, owner.deviceId)
@@ -324,6 +403,14 @@ class InboundThingModelIngestionService(
         }
     }
 }
+
+/** 上报解码标识对应的落库目标；旧物模型绑定没有 WoT 节点，只能写旧审计表。 */
+internal data class InboundPropertyTarget(
+    val identifier: String,
+    val propertyId: Long? = null,
+    val deviceNodeId: Long? = null,
+    val configurationRevision: String? = null,
+)
 
 internal fun selectDecodeConfiguration(
     capabilityKey: String?,

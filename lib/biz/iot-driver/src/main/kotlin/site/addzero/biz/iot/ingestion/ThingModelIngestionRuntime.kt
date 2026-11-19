@@ -86,6 +86,7 @@ class ThingModelIngestionRuntime(
         val CONNECTION_SCHEMA = """
             {
               "type":"object",
+              "x-schema-version":"1",
               "required":["transport"],
               "properties":{
                 "transport":{"type":"string","title":"传输方式","description":"上报数据的传输方式","x-group":"connection","enum":[${DriverTransport.entries.joinToString(",") { "\"${it.name}\"" }}]},
@@ -101,6 +102,7 @@ class ThingModelIngestionRuntime(
         val BINDING_SCHEMA = """
             {
               "type":"object",
+              "x-schema-version":"1",
               "x-mapping-modes":["single","batch"],
               "required":["recordsPath","sourcePath","sourceIndex","valuePath","sourceNumberPattern"],
               "x-sample":{"ts":"1700000000","records":[{"source":"Device01","value":12.3},{"source":"Device02","value":45.6}]},

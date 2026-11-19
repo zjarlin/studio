@@ -6,6 +6,8 @@ apply:
 
 dependencies:
   - ../device-runtime
+  # 聚合遥测/告警 outbox 的保留期清理任务。
+  - ../iot-assembly
   - ../../../common/core/impl-application-ktor: exported
   - ../../../common/database/impl-database-ktor
   - $libs.kotlinx.coroutines.core

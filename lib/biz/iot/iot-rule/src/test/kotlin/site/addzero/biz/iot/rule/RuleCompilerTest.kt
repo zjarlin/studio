@@ -39,10 +39,13 @@ class RuleCompilerTest {
     private val compiler = RuleCompiler(catalog, platformObjectMapper())
 
     @Test
-    fun `default catalog contains only device facts`() {
-        val snapshot = RuleFactCatalog().snapshot
-        assertEquals(listOf("device"), snapshot.sources.map { it.code })
-        assertTrue(snapshot.facts.all { it.rootFact == "device" })
+    fun `default catalog contains device and product scope sources`() {
+        val snapshot = RuleFactCatalog(emptyList()).snapshot
+        assertEquals(listOf("device", "product"), snapshot.sources.map { it.code })
+        assertTrue(snapshot.facts.any { it.code == "device.status" })
+        assertTrue(snapshot.facts.any { it.code == "product.name" })
+        assertTrue(snapshot.facts.all { it.rootFact in setOf("device", "product") })
+        assertTrue(snapshot.sources.single { it.code == "device" }.aggregateAllowed)
     }
 
     @Test

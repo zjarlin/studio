@@ -1,6 +1,7 @@
 package site.addzero.biz.iot.rule.engine
 
 import org.koin.core.annotation.Single
+import org.slf4j.LoggerFactory
 import site.addzero.biz.iot.assembly.AssemblyDatabase
 import site.addzero.biz.iot.assembly.execute
 import site.addzero.biz.iot.assembly.rows
@@ -23,10 +24,20 @@ class RuleEngineService(
     private val context: CallContextProvider,
     // 宿主未装配 WebSocket 推送实现时为 null：告警照常落库，只是不发实时事件。
     private val alarmEvents: IotAlarmEventPublisher? = null,
+    // 非告警动作的落点；未装配时明确标记 PLANNED，不静默丢弃。
+    private val actionSink: RuleActionSink? = null,
+    // 设备动作必须走宿主网关（委托 ScadaActionService）；未装配时禁止直连设备。
+    private val deviceActions: RuleDeviceActionGateway? = null,
 ) {
     private val ids = SnowflakeIdGenerator()
+    private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun catalog(): RuleFactCatalogView = catalog.snapshot
+    /** 每次取目录都重新合并动态 provider，使新增物模型属性无需重启即可出现在下拉。 */
+    fun catalog(): RuleFactCatalogView {
+        // 刷新失败时退回上一次成功快照，保证规则编辑器仍可打开；失败必须留痕。
+        runCatching { catalog.refresh() }.onFailure { logger.warn("规则事实目录刷新失败，继续使用上次快照", it) }
+        return catalog.snapshot
+    }
 
     fun list(keyword: String?, status: RuleLifecycleState?, pageNo: Int, pageSize: Int) =
         store.pageDefinitions(keyword, status, pageNo, pageSize)
@@ -82,22 +93,28 @@ class RuleEngineService(
 
     fun executions(id: String, limit: Int): List<RuleExecutionView> = store.executionsByRule(id.toLongId(), limit)
 
-    fun run(versionId: String, from: Instant? = null, to: Instant? = null, triggerMode: RuleTriggerMode = RuleTriggerMode.MANUAL): List<RuleExecutionView> {
+    suspend fun run(versionId: String, from: Instant? = null, to: Instant? = null, triggerMode: RuleTriggerMode = RuleTriggerMode.MANUAL): List<RuleExecutionView> {
         val version = store.version(versionId.toLongId())
         val compiled = compiler.compile(version.dsl)
         val end = to ?: Instant.now()
         val start = from ?: end.minusSeconds(60)
         val batch = queries.load(compiled, start, end, 10_000)
-        return batch.contexts.map { context ->
-            evaluateAndRecord(version, compiled, context, triggerMode, end)
+        return buildList {
+            batch.contexts.forEach { context ->
+                add(evaluateAndRecord(version, compiled, context, triggerMode, end))
+            }
         }
     }
 
-    internal fun runPublished(version: RuleVersionView, evaluatedAt: Instant): List<RuleExecutionView> {
+    internal suspend fun runPublished(version: RuleVersionView, evaluatedAt: Instant): List<RuleExecutionView> {
         val compiled = compiler.compile(version.dsl)
         val lookback = version.queryPlan.window?.duration?.let { java.time.Duration.parse(it) } ?: java.time.Duration.ofMinutes(5)
         val batch = queries.load(compiled, evaluatedAt.minus(lookback), evaluatedAt, 10_000)
-        return batch.contexts.map { context -> evaluateAndRecord(version, compiled, context, RuleTriggerMode.SCHEDULE, evaluatedAt) }
+        return buildList {
+            batch.contexts.forEach { context ->
+                add(evaluateAndRecord(version, compiled, context, RuleTriggerMode.SCHEDULE, evaluatedAt))
+            }
+        }
     }
 
     private fun simulate(compiled: CompiledRule, from: Instant, to: Instant, limit: Int): RuleSimulationView {
@@ -116,7 +133,7 @@ class RuleEngineService(
         )
     }
 
-    private fun evaluateAndRecord(
+    private suspend fun evaluateAndRecord(
         version: RuleVersionView,
         compiled: CompiledRule,
         evaluationContext: RuleEvaluationContext,
@@ -125,7 +142,7 @@ class RuleEngineService(
     ): RuleExecutionView {
         val started = System.nanoTime()
         val evaluation = evaluator.evaluate(compiled, evaluationContext)
-        val episode = store.updateEpisode(
+        val transition = store.updateEpisode(
             version,
             evaluation.evidence,
             evaluation.matched,
@@ -134,7 +151,14 @@ class RuleEngineService(
             evaluation.metricValue,
             evaluatedAt,
         )
+        val episode = transition.episode
         val actions = if (evaluation.matched) executeActions(version, compiled, episode, evaluation.evidence) else emptyList()
+        // episode 真正从 ACTIVE 翻到 RECOVERED 时才关告警；后续未命中只刷时间戳，不能重复发恢复事件。
+        val recovery = if (transition.justRecovered && episode != null) {
+            listOf(recoverAlarms(version, episode, evaluation.evidence, evaluatedAt))
+        } else {
+            emptyList()
+        }
         return store.saveExecution(
             version = version,
             episode = episode,
@@ -143,29 +167,114 @@ class RuleEngineService(
             evaluatedAt = evaluatedAt,
             durationMillis = (System.nanoTime() - started) / 1_000_000,
             evidence = evaluation.evidence,
-            actionResults = actions,
+            actionResults = actions + recovery,
         )
     }
 
-    private fun executeActions(
+    private suspend fun executeActions(
         version: RuleVersionView,
         compiled: CompiledRule,
         episode: RuleEpisodeView?,
         evidence: RuleEvidenceView,
     ): List<RuleActionResultView> {
         if (episode == null) return emptyList()
-        return compiled.actionPlan.map { action ->
-            when (action.action) {
+        val results = mutableListOf<RuleActionResultView>()
+        for (action in compiled.actionPlan) {
+            val key = materializeIdempotency(action, episode)
+            results += when (action.action) {
                 RuleActionType.CREATE_ALARM -> createAlarm(version, action, episode, evidence)
-                else -> RuleActionResultView(
-                    actionId = action.id,
-                    action = action.action,
-                    idempotencyKey = materializeIdempotency(action, episode),
-                    state = "PLANNED",
-                    message = "动作已编译并进入受控执行计划",
-                )
+                RuleActionType.SHOW_POPUP, RuleActionType.SEND_NOTIFICATION ->
+                    recordNotification(version, action, episode, evidence, key)
+                RuleActionType.CREATE_WORK_ORDER -> createWorkOrder(version, action, episode, evidence, key)
+                RuleActionType.DEVICE_ACTION -> executeDeviceAction(version, action, episode, evidence, key)
             }
         }
+        return results
+    }
+
+    private fun recordNotification(
+        version: RuleVersionView,
+        action: CompiledActionPlan,
+        episode: RuleEpisodeView,
+        evidence: RuleEvidenceView,
+        key: String,
+    ): RuleActionResultView {
+        val sink = actionSink ?: return RuleActionResultView(action.id, action.action, key, "PLANNED", "未装配消息落点")
+        val message = render(action.params["messageTemplate"]?.toString() ?: "${version.name}触发", evidence.facts).take(500)
+        val recipient = runCatching {
+            database.mapper.writeValueAsString(action.params["recipient"] ?: emptyMap<String, Any?>())
+        }.getOrDefault("{}")
+        val id = sink.recordNotification(
+            RuleNotificationInput(
+                tenantId = database.tenantId,
+                ruleCode = version.ruleCode,
+                episodeId = episode.id,
+                actionId = action.id,
+                kind = if (action.action == RuleActionType.SHOW_POPUP) "POPUP" else "NOTIFICATION",
+                recipient = recipient,
+                message = message,
+            ),
+        )
+        return RuleActionResultView(action.id, action.action, key, "SUCCEEDED", "已登记待投递消息 $id")
+    }
+
+    private fun createWorkOrder(
+        version: RuleVersionView,
+        action: CompiledActionPlan,
+        episode: RuleEpisodeView,
+        evidence: RuleEvidenceView,
+        key: String,
+    ): RuleActionResultView {
+        val sink = actionSink ?: return RuleActionResultView(action.id, action.action, key, "PLANNED", "未装配工单落点")
+        val title = render(action.params["title"]?.toString() ?: "${version.name}待办", evidence.facts).take(255)
+        val description = render(
+            action.params["description"]?.toString() ?: action.params["messageTemplate"]?.toString().orEmpty(),
+            evidence.facts,
+        ).take(2000)
+        val id = sink.createWorkOrder(
+            RuleWorkOrderInput(
+                tenantId = database.tenantId,
+                ruleCode = version.ruleCode,
+                episodeId = episode.id,
+                actionId = action.id,
+                deviceId = evidence.rootObjectId.toLongOrNull(),
+                title = title,
+                description = description,
+                priority = action.params["priority"]?.toString(),
+            ),
+        )
+        return RuleActionResultView(action.id, action.action, key, "SUCCEEDED", "已创建待办工单 $id")
+    }
+
+    private suspend fun executeDeviceAction(
+        version: RuleVersionView,
+        action: CompiledActionPlan,
+        episode: RuleEpisodeView,
+        evidence: RuleEvidenceView,
+        key: String,
+    ): RuleActionResultView {
+        val gateway = deviceActions ?: return RuleActionResultView(
+            action.id, action.action, key, "NOT_CONFIGURED", "未装配设备动作网关，未执行",
+        )
+        val highRisk = action.params["highRisk"] as? Boolean ?: true
+        val confirmed = action.params["confirmed"] as? Boolean ?: false
+        if (highRisk && !confirmed) {
+            return RuleActionResultView(action.id, action.action, key, "PLANNED", "高风险动作需确认后执行")
+        }
+        val result = gateway.execute(
+            RuleDeviceActionInput(
+                target = action.params["target"]?.toString() ?: evidence.rootObjectId,
+                action = action.params["command"]?.toString() ?: "WRITE_INPUT",
+                value = action.params["value"] ?: evidence.facts["value"],
+                highRisk = highRisk,
+                confirmed = confirmed,
+            ),
+        )
+        return RuleActionResultView(
+            action.id, action.action, key,
+            if (result.accepted) "SUCCEEDED" else "FAILED",
+            result.message,
+        )
     }
 
     private fun createAlarm(
@@ -177,7 +286,7 @@ class RuleEngineService(
         val key = materializeIdempotency(action, episode)
         val existing = database.read { connection ->
             connection.rows(
-                "SELECT id FROM iot_fault_alarm WHERE trigger_source=? AND rule_code=? AND device_id=? AND deleted=0 LIMIT 1",
+                "SELECT id FROM iot_fault_alarm WHERE trigger_source=? AND rule_code=? AND device_id=? AND alarm_status='ACTIVE' AND deleted=0 LIMIT 1",
                 key,
                 version.ruleCode,
                 evidence.rootObjectId.toLongOrNull(),
@@ -231,6 +340,65 @@ class RuleEngineService(
             ),
         )
         return RuleActionResultView(action.id, action.action, key, "SUCCEEDED", "已创建告警 $alarmId")
+    }
+
+    /**
+     * episode 从 ACTIVE 翻到 RECOVERED 时关闭同一规则+设备下仍处于 ACTIVE 的告警。
+     * 反复跨越阈值只产生一条 ACTIVE 告警和一次 RECOVERED 事件；抖动抑制由
+     * SCADA 变量运行时的死区回差负责，这里只负责终态闭环。
+     */
+    private fun recoverAlarms(
+        version: RuleVersionView,
+        episode: RuleEpisodeView,
+        evidence: RuleEvidenceView,
+        evaluatedAt: Instant,
+    ): RuleActionResultView {
+        val deviceId = evidence.rootObjectId.toLongOrNull()
+        val key = "recovery:${episode.id}"
+        val alarmIds = database.read { connection ->
+            connection.rows(
+                """SELECT id FROM iot_fault_alarm
+                   WHERE rule_code=? AND alarm_status='ACTIVE' AND deleted=0
+                     AND (CAST(? AS BIGINT) IS NULL OR device_id=CAST(? AS BIGINT))""",
+                version.ruleCode,
+                deviceId,
+                deviceId,
+            ) { it.getLong("id") }
+        }
+        if (alarmIds.isEmpty()) {
+            return RuleActionResultView("recovery", RuleActionType.CREATE_ALARM, key, "IDEMPOTENT", "没有处于告警中的记录")
+        }
+        database.transaction { connection ->
+            alarmIds.forEach { id ->
+                connection.execute(
+                    "UPDATE iot_fault_alarm SET alarm_status='RECOVERED',recover_time=?,update_time=? WHERE id=?",
+                    evaluatedAt.utc(),
+                    evaluatedAt.utc(),
+                    id,
+                )
+            }
+        }
+        // 与创建告警一致：落库提交后再广播，订阅端按 id 查到的是最终状态。
+        alarmIds.forEach { id ->
+            alarmEvents?.publish(
+                IotAlarmEvent(
+                    id = id,
+                    tenantId = database.tenantId,
+                    eventType = IotAlarmEvent.RECOVERED,
+                    alarmLevel = null,
+                    alarmStatus = "RECOVERED",
+                    alarmType = "RULE_ENGINE",
+                    triggerSource = "RULE_ENGINE",
+                    ruleCode = version.ruleCode,
+                    ruleName = version.name,
+                    deviceId = deviceId,
+                    alarmContent = "规则条件已恢复：${version.name}",
+                    alarmTime = evaluatedAt.utc().toString(),
+                    processStatus = "PENDING",
+                ),
+            )
+        }
+        return RuleActionResultView("recovery", RuleActionType.CREATE_ALARM, key, "SUCCEEDED", "已恢复 ${alarmIds.size} 条告警")
     }
 
     private fun materializeIdempotency(action: CompiledActionPlan, episode: RuleEpisodeView): String =

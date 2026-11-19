@@ -22,8 +22,9 @@ export interface AlertConfig {
   smsTemplateCode?: string
   mailTemplateCode?: string
   notifyTemplateCode?: string
-  sceneRules: Array<{ id: EntityId; name?: string }>
-  sceneRuleIds?: EntityId[]
+  /** 兼容旧响应：旧版通过关联对象回传，现已改为规则编号列。 */
+  sceneRules?: Array<{ id: EntityId; name?: string }>
+  sceneRuleIds: EntityId[]
   pushRecipients: PushRecipientRef[]
   pushRecipientIds?: EntityId[]
 }
@@ -39,9 +40,13 @@ export interface AlertConfigPageQuery {
 const normalizeConfig = (config: AlertConfig): AlertConfig => ({
   ...config,
   receiveTypes: config.receiveTypes ?? [],
-  sceneRules: config.sceneRules ?? [],
-  sceneRuleIds:
-    config.sceneRuleIds ?? config.sceneRules?.map((rule) => rule.id!).filter(Boolean) ?? [],
+  sceneRuleIds: [
+    ...new Set(
+      (config.sceneRuleIds ?? config.sceneRules?.map((rule) => rule.id!).filter(Boolean) ?? []).map(
+        (id) => String(id)
+      )
+    )
+  ],
   pushRecipients: config.pushRecipients ?? [],
   pushRecipientIds:
     config.pushRecipientIds ??

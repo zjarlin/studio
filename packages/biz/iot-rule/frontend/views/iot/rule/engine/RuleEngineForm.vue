@@ -28,6 +28,23 @@
           <el-form-item label="规则说明">
             <el-input v-model="formData.description" type="textarea" :rows="3" maxlength="500" show-word-limit />
           </el-form-item>
+          <div class="rule-grid rule-grid--2">
+            <el-form-item label="作用产品（不选表示全部）">
+              <el-select v-model="selectedProductIds" multiple filterable clearable collapse-tags class="w-full"
+                placeholder="可多选，产品维度按成员设备聚合">
+                <el-option v-for="target in productTargets" :key="target.id" :label="target.name" :value="target.id" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="作用设备（不选表示全部）">
+              <el-select v-model="selectedDeviceIds" multiple filterable clearable collapse-tags class="w-full"
+                placeholder="可多选，与产品同时选择时取并集">
+                <el-option v-for="target in deviceTargets" :key="target.id" :label="target.name" :value="target.id" />
+              </el-select>
+            </el-form-item>
+          </div>
+          <div v-if="catalog && (catalog.targets ?? []).length === 0" class="rule-muted mb-18px">
+            目录未返回作用对象：请确认后端已重启到新版本，且产品/设备已建立图节点；可从 /catalog 的 diagnostics 查看读取错误。
+          </div>
           <div class="rule-grid rule-grid--3">
             <el-form-item label="根业务对象">
               <el-select v-model="formData.scope.rootFact" class="w-full" @change="handleRootFactChange">
@@ -54,7 +71,8 @@
         </template>
 
         <RuleConditionEditor v-else-if="activeStep === 1" v-model="formData.when"
-          :root-fact="formData.scope.rootFact" :sources="catalog?.sources ?? []" :facts="catalog?.facts ?? []" />
+          :root-fact="formData.scope.rootFact" :sources="catalog?.sources ?? []" :facts="catalog?.facts ?? []"
+          :catalog-targets="catalog?.targets ?? []" :selected-targets="formData.scope.targets ?? null" />
         <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then" :definitions="catalog?.actions ?? []" />
         <RuleSimulationPanel v-else v-model="simulationRange" :validation="validation" :simulation="simulation"
           :validating="validating" :simulating="simulating" @validate="handleValidate" @simulate="handleSimulate" />
@@ -113,6 +131,30 @@ const formData = reactive<RuleDsl>(defaultRule())
 
 const title = computed(() => (formType.value === 'create' ? '新增通用规则' : '编辑通用规则'))
 const scopeSources = computed(() => (catalog.value?.sources ?? []).filter((source) => source.code === source.rootFact))
+const productTargets = computed(() => (catalog.value?.targets ?? []).filter((target) => target.type === 'product'))
+const deviceTargets = computed(() => (catalog.value?.targets ?? []).filter((target) => target.type === 'device'))
+
+const ensureTargets = () => {
+  if (!formData.scope.targets) formData.scope.targets = { productIds: [], deviceIds: [] }
+  formData.scope.targets.productIds ??= []
+  formData.scope.targets.deviceIds ??= []
+}
+
+const selectedProductIds = computed({
+  get: () => formData.scope.targets?.productIds ?? [],
+  set: (ids: string[]) => {
+    ensureTargets()
+    formData.scope.targets!.productIds = ids
+  }
+})
+
+const selectedDeviceIds = computed({
+  get: () => formData.scope.targets?.deviceIds ?? [],
+  set: (ids: string[]) => {
+    ensureTargets()
+    formData.scope.targets!.deviceIds = ids
+  }
+})
 
 const open = async (type: 'create' | 'update', id?: string) => {
   visible.value = true
@@ -126,6 +168,7 @@ const open = async (type: 'create' | 'update', id?: string) => {
   if (type === 'update' && id) {
     const detail = await RuleEngineApi.get(id)
     Object.assign(formData, detail.dsl)
+    ensureTargets()
     currentVersion.value = detail.version
     validation.value = detail.validation
   } else {

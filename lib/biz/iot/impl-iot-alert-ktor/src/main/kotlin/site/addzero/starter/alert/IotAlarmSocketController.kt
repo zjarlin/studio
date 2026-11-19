@@ -13,39 +13,39 @@ import io.ktor.websocket.send
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import org.koin.core.annotation.Single
 import org.slf4j.LoggerFactory
 import site.addzero.biz.iot.alarm.IotAlarmEvent
 import site.addzero.platform.web.Controller
 import site.addzero.platform.web.JwtTokenService
 import site.addzero.platform.web.allowAnonymous
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 告警实时推送 WebSocket。
  *
- * 只做一件事：把 [IotAlarmBroadcaster] 里的告警事件按租户过滤后，以 app-event 帧推给订阅会话。
- * 协议与天津现场的故障告警通道一致，前端不需要另写一套解析：
+ * 把告警事件按租户过滤后，以 app-event 帧推给订阅会话。协议与现场故障告警通道一致，
+ * 帧构造统一在 [IotAlarmFrames]，实时与断线补发共用同一格式：
  *
- * - 连接：`GET {apiPrefix}/iot/alarm-ws?token=<accessToken>`
+ * - 连接：`GET {apiPrefix}/iot/alarm-ws?token=<accessToken>&lastEventId=<outbox 游标>`
+ *   （也接受 `Last-Event-ID` 请求头）
  * - 订阅：`{"type":"iot.fault-alarm.subscribe","content":"{\"subscribed\":true}"}`
  * - 心跳：文本 `ping` → `pong`
- * - 事件：`{"type":"app-event","content":"{\"topic\":...,\"type\":...,\"payload\":{...}}"}`，
- *   `type` 取值 `iot.fault-alarm.created / updated / recovered`。
+ * - 事件：`{"type":"app-event","content":"{\"topic\":...,\"type\":...,\"payload\":{...}}"}`
  *
- * 令牌走查询参数而不是请求头：浏览器与桌面的 WebSocket 构造函数都无法设置 Authorization。
+ * 重连时先按 lastEventId 从 outbox 补发，再接入本节点热流；
+ * 已补发过的序号在热流里跳过，保证跨节点不重不漏。令牌走查询参数，
+ * 因为浏览器与桌面的 WebSocket 构造函数都无法设置 Authorization。
  */
 @Single
 class IotAlarmSocketController(
     private val broadcaster: IotAlarmBroadcaster,
     private val tokens: JwtTokenService,
     private val config: IotAlarmSocketConfigSpi,
+    private val outbox: AlarmOutboxStore? = null,
 ) : Controller {
     override val routeKey = "/iot/alarm-ws"
 
@@ -62,11 +62,22 @@ class IotAlarmSocketController(
                         return@webSocket
                     }
                     var subscribed = false
+                    val lastSent = AtomicLong(lastEventId(call))
+                    // 补发先于热流接入：这段事件可能来自其它节点，本节点热流里根本没有。
+                    outbox?.let { store ->
+                        store.since(lastSent.get(), session.tenantId).forEach { entry ->
+                            send(Frame.Text(IotAlarmFrames.frameFromPayload(entry.payload)))
+                            lastSent.updateAndGet { current -> maxOf(current, entry.id) }
+                        }
+                    }
                     val relay = launch {
                         broadcaster.events.collect { event ->
                             if (!subscribed || !event.belongsTo(session.tenantId)) return@collect
-                            runCatching { send(Frame.Text(frame(event))) }
-                                .onFailure { logger.debug("告警推送失败，连接可能已关闭", it) }
+                            if (event.sequence > 0L && event.sequence <= lastSent.get()) return@collect
+                            runCatching {
+                                send(Frame.Text(IotAlarmFrames.frame(event)))
+                                if (event.sequence > 0L) lastSent.updateAndGet { maxOf(it, event.sequence) }
+                            }.onFailure { logger.debug("告警推送失败，连接可能已关闭", it) }
                         }
                     }
                     try {
@@ -78,9 +89,9 @@ class IotAlarmSocketController(
                                 continue
                             }
                             val command = runCatching { parseCommand(text) }.getOrNull() ?: continue
-                            if (command.type != SUBSCRIBE_TYPE) continue
+                            if (command.type != IotAlarmFrames.SUBSCRIBE_TYPE) continue
                             subscribed = command.subscribed
-                            send(Frame.Text(subscriptionFrame(subscribed)))
+                            send(Frame.Text(IotAlarmFrames.subscriptionFrame(subscribed)))
                         }
                     } finally {
                         relay.cancel()
@@ -89,6 +100,11 @@ class IotAlarmSocketController(
             }
         }
     }
+
+    private fun lastEventId(call: ApplicationCall): Long =
+        call.request.queryParameters["lastEventId"]?.toLongOrNull()
+            ?: call.request.headers["Last-Event-ID"]?.toLongOrNull()
+            ?: 0L
 
     private fun authenticate(call: ApplicationCall): Session? {
         val token: String? by call.request.queryParameters
@@ -111,61 +127,10 @@ class IotAlarmSocketController(
         return Command(type, subscribed ?: true)
     }
 
-    private fun frame(event: IotAlarmEvent): String = buildJsonObject {
-        put("type", "app-event")
-        put("content", Json.encodeToString(JsonObject.serializer(), eventBody(event)))
-    }.toString()
-
-    private fun eventBody(event: IotAlarmEvent): JsonObject = buildJsonObject {
-        put("topic", TOPIC)
-        put("type", event.eventType)
-        put("createdAt", event.alarmTime.orEmpty())
-        putJsonObject("payload") {
-            put("id", event.id)
-            put("tenantId", event.tenantId)
-            put("alarmLevel", event.alarmLevel)
-            put("alarmStatus", event.alarmStatus)
-            put("alarmType", event.alarmType)
-            put("triggerSource", event.triggerSource)
-            put("ruleCode", event.ruleCode)
-            put("ruleName", event.ruleName)
-            put("deviceId", event.deviceId)
-            put("metricCode", event.metricCode)
-            put("metricName", event.metricName)
-            put("metricValue", event.metricValue)
-            put("thresholdValue", event.thresholdValue)
-            put("alarmContent", event.alarmContent)
-            put("alarmTime", event.alarmTime)
-            put("processStatus", event.processStatus)
-        }
-    }
-
-    private fun subscriptionFrame(subscribed: Boolean): String = buildJsonObject {
-        put("type", "app-event")
-        put(
-            "content",
-            Json.encodeToString(
-                JsonObject.serializer(),
-                buildJsonObject {
-                    put("topic", TOPIC)
-                    put("type", if (subscribed) SUBSCRIBED_TYPE else UNSUBSCRIBED_TYPE)
-                    putJsonObject("payload") { put("subscribed", subscribed) }
-                },
-            ),
-        )
-    }.toString()
-
     private fun IotAlarmEvent.belongsTo(tenantId: Long?): Boolean =
         tenantId == null || this.tenantId == null || this.tenantId == tenantId
 
     private data class Session(val tenantId: Long?)
 
     private data class Command(val type: String, val subscribed: Boolean)
-
-    private companion object {
-        const val TOPIC = "iot.fault-alarm"
-        const val SUBSCRIBE_TYPE = "iot.fault-alarm.subscribe"
-        const val SUBSCRIBED_TYPE = "iot.fault-alarm.subscribed"
-        const val UNSUBSCRIBED_TYPE = "iot.fault-alarm.unsubscribed"
-    }
 }

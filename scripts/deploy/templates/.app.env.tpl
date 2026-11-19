@@ -16,6 +16,8 @@ CAPTCHA_WATER_MARK={{APPLICATION_ID}}
 TOKEN_VALIDATION=true
 REST_PERMISSION_VALIDATION=false
 PUBLIC_BASE_URL=
+# 周期任务总开关（可选，默认 true）：驱动已发布规则每 30 秒自动求值。
+# SCHEDULED_JOBS_ENABLED=true
 # 统一日志采集开关（可选，common.yaml 已给默认值）。生产降采样示例：
 # SYSTEM_LOG_ENABLED=true
 # SYSTEM_LOG_API_LOG_ENABLED=true

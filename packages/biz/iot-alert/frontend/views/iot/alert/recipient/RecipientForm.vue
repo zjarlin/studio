@@ -11,9 +11,10 @@
         <el-input v-model="formData.email" type="email" placeholder="选填，手机号或邮箱至少填写一项" maxlength="100" />
       </el-form-item>
       <el-form-item label="状态" prop="status" :label-width="formLabelWidth">
+        <!-- 与 common_status 字典一致：1=开启/启用，0=关闭/停用 -->
         <el-radio-group v-model="formData.status">
-          <el-radio-button :value="0">启用</el-radio-button>
-          <el-radio-button :value="1">停用</el-radio-button>
+          <el-radio-button :value="1">启用</el-radio-button>
+          <el-radio-button :value="0">停用</el-radio-button>
         </el-radio-group>
       </el-form-item>
     </el-form>
@@ -47,7 +48,7 @@ const formData = ref<PushRecipient>({
   name: '',
   mobile: '',
   email: '',
-  status: 0
+  status: 1
 })
 
 /** 手机号或邮箱至少填一项 */
@@ -75,7 +76,7 @@ const formRules = reactive<FormRules>({
 
 const resetForm = () => {
   editingId.value = undefined
-  formData.value = { name: '', mobile: '', email: '', status: 0 }
+  formData.value = { name: '', mobile: '', email: '', status: 1 }
   formRef.value?.resetFields()
 }
 

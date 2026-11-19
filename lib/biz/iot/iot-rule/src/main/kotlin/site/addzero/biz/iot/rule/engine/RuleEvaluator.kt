@@ -35,8 +35,9 @@ data class RuleEvaluationResult(
 class RuleEvaluator {
     fun evaluate(compiled: CompiledRule, context: RuleEvaluationContext): RuleEvaluationResult {
         val dsl = compiled.dsl
-        val scopeMatched = dsl.scope.filter?.let { matchesCondition(it, context.facts) } ?: true
-        if (!scopeMatched) {
+        val filterMatched = dsl.scope.filter?.let { matchesCondition(it, context.facts) } ?: true
+        val expressionMatched = dsl.scope.filterExpression?.let { evaluateExpression(it, context.facts) } ?: true
+        if (!filterMatched || !expressionMatched) {
             return result(false, context, dsl.scope.rootFact, reason = "未满足根对象过滤条件")
         }
 

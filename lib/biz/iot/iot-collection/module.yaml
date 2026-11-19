@@ -8,12 +8,8 @@ apply:
 dependencies:
   - ../iot-contracts: exported
 
-test-dependencies:
-  # 集成测试要校验绑定记录，main 侧已无反向依赖。
-  - ../iot-driver-binding
-  - ../iot-test-support
-  - ../protocol-reader
-  - $libs.ktor.server.test.host
+# 轮询写入实现（CollectionRuntime/CollectionStore/TelemetryWriter）及其集成测试已移除：
+# 采集统一由 iot-assembly 的 AssemblyRuntime 执行；本模块只保留历史查询与试读。
 
 settings:
   kotlin:

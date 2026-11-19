@@ -50,11 +50,43 @@ export interface RuleActionDefinition {
   parameterSchema: Record<string, string>
 }
 
+export interface RuleCatalogTarget {
+  id: string
+  /** 后端 RuleFactCatalog.PRODUCT / DEVICE 常量为小写，必须与目录返回值一致。 */
+  type: 'product' | 'device'
+  name: string
+  parentId?: string | null
+  properties: string[]
+}
+
+export interface RuleCatalogDiagnostics {
+  providerCount: number
+  commonFactCount: number
+  providerFactCount: number
+  targetCount: number
+  providers: Array<{
+    domain: string
+    sourceCount: number
+    factCount: number
+    actionCount: number
+    targetCount: number
+    error?: string | null
+    details: Record<string, unknown>
+  }>
+}
+
 export interface RuleFactCatalog {
   dslVersion: string
   sources: RuleFactSourceDefinition[]
   facts: RuleFactDefinition[]
   actions: RuleActionDefinition[]
+  targets: RuleCatalogTarget[]
+  diagnostics?: RuleCatalogDiagnostics
+}
+
+export interface RuleScopeTargetSelection {
+  productIds: string[]
+  deviceIds: string[]
 }
 
 export interface RuleExpressionDsl {
@@ -107,6 +139,8 @@ export interface RuleDsl {
   scope: {
     rootFact: string
     filter?: { left: string; operator: RuleComparisonOperator; right?: unknown; values?: unknown[] }
+    filterExpression?: RuleExpressionDsl | null
+    targets?: RuleScopeTargetSelection | null
   }
   when: RuleWhenDsl
   then: RuleActionDsl[]

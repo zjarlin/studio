@@ -202,6 +202,20 @@ class RuleEngineStore(
         """, RuleLifecycleState.PUBLISHED.name, database.tenantId, map = ::version)
     }
 
+    /**
+     * 查出所有存在已发布版本的租户（含 null 表示的平台级）。
+     * 定时任务在调度线程运行、没有 HTTP 请求上下文，必须逐租户建立上下文后调用 activeVersions，
+     * 否则 database.tenantId 恒为 null，带 tenant_id 的规则会被过滤掉而永远不执行。
+     */
+    fun activeTenantIds(): List<Long?> = database.read { connection ->
+        connection.rows("""
+            SELECT DISTINCT v.tenant_id AS tenant_id
+            FROM iot_rule_version v
+            JOIN iot_rule_definition d ON d.id=v.rule_id
+            WHERE d.deleted=0 AND d.status=? AND d.published_version=v.version
+        """, RuleLifecycleState.PUBLISHED.name) { it.nullableLong("tenant_id") }
+    }
+
     fun saveExecution(
         version: RuleVersionView,
         episode: RuleEpisodeView?,
@@ -256,7 +270,7 @@ class RuleEngineStore(
         totalCount: Long?,
         metricValue: Double?,
         evaluatedAt: Instant,
-    ): RuleEpisodeView? = database.transaction { connection ->
+    ): EpisodeTransition = database.transaction { connection ->
         val existing = connection.rows(
             "SELECT * FROM iot_rule_episode WHERE rule_version_id=? AND scope_object_id=? ORDER BY id DESC LIMIT 1",
             version.id.toLong(),
@@ -281,7 +295,7 @@ class RuleEngineStore(
                 totalCount,
                 database.tenantId,
             )
-            connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", id, map = ::episode).single()
+            EpisodeTransition(connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", id, map = ::episode).single(), justStarted = true)
         } else if (!matched && existing?.state == "ACTIVE") {
             connection.execute(
                 """UPDATE iot_rule_episode SET state='RECOVERED',last_evaluated_at=?,ended_at=?,end_reason=?,
@@ -294,7 +308,10 @@ class RuleEngineStore(
                 totalCount,
                 existing.id.toLong(),
             )
-            connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", existing.id.toLong(), map = ::episode).single()
+            EpisodeTransition(
+                connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", existing.id.toLong(), map = ::episode).single(),
+                justRecovered = true,
+            )
         } else if (existing != null) {
             connection.execute(
                 """UPDATE iot_rule_episode SET scope_object_name=?,last_evaluated_at=?,match_ratio=?,matched_count=?,total_count=? WHERE id=?""",
@@ -305,9 +322,9 @@ class RuleEngineStore(
                 totalCount,
                 existing.id.toLong(),
             )
-            connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", existing.id.toLong(), map = ::episode).single()
+            EpisodeTransition(connection.rows("SELECT * FROM iot_rule_episode WHERE id=?", existing.id.toLong(), map = ::episode).single())
         } else {
-            null
+            EpisodeTransition(null)
         }
     }
 

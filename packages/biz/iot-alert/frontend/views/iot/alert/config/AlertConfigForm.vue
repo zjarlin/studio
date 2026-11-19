@@ -24,9 +24,10 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="状态" prop="status">
+            <!-- 与 common_status 字典一致：1=开启/启用，0=关闭/停用 -->
             <el-radio-group v-model="formData.status">
-              <el-radio-button :value="0">启用</el-radio-button>
-              <el-radio-button :value="1">停用</el-radio-button>
+              <el-radio-button :value="1">启用</el-radio-button>
+              <el-radio-button :value="0">停用</el-radio-button>
             </el-radio-group>
           </el-form-item>
         </el-col>
@@ -34,15 +35,19 @@
       <el-form-item label="关联规则" prop="sceneRuleIds">
         <el-select
           v-model="formData.sceneRuleIds"
+          :loading="ruleLoading"
+          :remote-method="searchRules"
           class="w-100%"
           filterable
           multiple
-          placeholder="请选择场景联动规则"
+          remote
+          reserve-keyword
+          placeholder="请选择场景联动规则（规则引擎）"
         >
           <el-option
-            v-for="rule in sceneRules"
+            v-for="rule in allRuleOptions"
             :key="rule.id"
-            :label="rule.name"
+            :label="formatRuleLabel(rule)"
             :value="rule.id"
           />
         </el-select>
@@ -95,8 +100,9 @@ import { AlertConfigApi } from '../api/alert-config'
 import type { AlertConfig } from '../api/alert-config'
 import { PushRecipientApi } from '../api/push-recipient'
 import type { PushRecipient } from '../api/push-recipient'
+import { formatRuleLabel, RuleOptionApi } from '../api/rule-engine'
+import type { RuleOption } from '../api/rule-engine'
 import { SceneRuleApi } from '../api/scene-rule'
-import type { SceneRule } from '../api/scene-rule'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { getMailTemplatePage, type MailTemplateVO } from '@zjarlin/system-api/system/mail/template'
@@ -125,7 +131,10 @@ const visible = ref(false)
 const loading = ref(false)
 const type = ref<'create' | 'update'>('create')
 const formRef = ref()
-const sceneRules = ref<Array<SceneRule & { id: EntityId }>>([])
+const ruleOptions = ref<RuleOption[]>([])
+const resolvedRules = ref<RuleOption[]>([])
+const legacyRuleNames = ref<Record<string, string>>({})
+const ruleLoading = ref(false)
 const recipients = ref<PushRecipient[]>([])
 const smsTemplates = ref<SmsTemplateVO[]>([])
 const mailTemplates = ref<MailTemplateVO[]>([])
@@ -134,7 +143,7 @@ const title = computed(() => (type.value === 'create' ? '新增告警配置' : '
 const emptyForm = (): AlertConfigFormData => ({
   name: '',
   description: '',
-  status: 0,
+  status: 1,
   receiveTypes: [],
   sceneRuleIds: [],
   pushRecipientIds: []
@@ -160,6 +169,48 @@ const formatRecipientLabel = (r: PushRecipient): string => {
   return contact ? `${r.name}（${contact}）` : r.name
 }
 
+// 「场景联动」菜单已指向规则引擎页，关联规则必须取同一份规则数据。
+const searchRules = async (keyword?: string) => {
+  ruleLoading.value = true
+  try {
+    ruleOptions.value = await RuleOptionApi.list(keyword)
+  } finally {
+    ruleLoading.value = false
+  }
+}
+
+// 历史配置里的规则编号来自旧场景联动表，回显名称时补一份旧表数据源。
+const loadLegacyRuleNames = async () => {
+  const rules = await SceneRuleApi.simpleList().catch(() => [])
+  legacyRuleNames.value = Object.fromEntries(
+    rules.filter((rule) => Boolean(rule.id)).map((rule) => [String(rule.id), rule.name])
+  )
+}
+
+// 下拉只以规则引擎规则为准；已关联但不在首屏列表里的规则按编号补查，
+// 查不到的历史编号再用旧场景联动表补名称，最后才显示编号。
+const allRuleOptions = computed<RuleOption[]>(() => {
+  const merged = new Map<string, RuleOption>()
+  for (const rule of [...ruleOptions.value, ...resolvedRules.value]) {
+    merged.set(String(rule.id), rule)
+  }
+  for (const id of formData.value.sceneRuleIds.map(String)) {
+    if (merged.has(id) || !legacyRuleNames.value[id]) continue
+    merged.set(id, { id, name: legacyRuleNames.value[id] })
+  }
+  return [...merged.values()]
+})
+
+const loadSelectedRuleNames = async (ids: EntityId[]) => {
+  const known = new Set([...ruleOptions.value, ...resolvedRules.value].map((rule) => String(rule.id)))
+  const missing = ids.map(String).filter((id) => !known.has(id))
+  if (missing.length === 0) return
+  resolvedRules.value = [
+    ...resolvedRules.value,
+    ...Object.values(await RuleOptionApi.resolve(missing))
+  ]
+}
+
 const loadTemplateOptions = async () => {
   const query = { pageNo: 1, pageSize: -1, status: 1 }
   const [sms, mail, notify] = await Promise.allSettled([
@@ -176,16 +227,15 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
   visible.value = true
   type.value = formType
   formData.value = emptyForm()
+  resolvedRules.value = []
   formRef.value?.clearValidate()
   loading.value = true
   try {
-    const [ruleList, recipientList] = await Promise.all([
-      SceneRuleApi.simpleList(),
-      PushRecipientApi.simpleList()
+    const [recipientList] = await Promise.all([
+      PushRecipientApi.simpleList(),
+      searchRules(),
+      loadLegacyRuleNames()
     ])
-    sceneRules.value = ruleList.filter((rule): rule is SceneRule & { id: EntityId } =>
-      Boolean(rule.id)
-    )
     recipients.value = recipientList
     await loadTemplateOptions()
     if (id) {
@@ -203,6 +253,7 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
         sceneRuleIds: config.sceneRuleIds ?? [],
         pushRecipientIds: config.pushRecipientIds ?? []
       }
+      await loadSelectedRuleNames(formData.value.sceneRuleIds)
     }
   } finally {
     loading.value = false
@@ -225,7 +276,8 @@ const toPayload = (): AlertConfig => ({
   notifyTemplateCode: formData.value.receiveTypes.includes(3)
     ? formData.value.notifyTemplateCode
     : undefined,
-  sceneRules: formData.value.sceneRuleIds.map((id) => ({ id })),
+  // 规则编号是雪花 id，转成 JS Number 会丢精度；保持字符串由后端按 Long 接收。
+  sceneRuleIds: [...new Set(formData.value.sceneRuleIds.map(String))],
   pushRecipients: formData.value.pushRecipientIds.map((id) => ({ id }))
 })
 

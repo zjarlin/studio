@@ -115,7 +115,10 @@ interface IotDevice : BaseNode, BaseCreateTime, BaseUpdateTime, BaseAudit, BaseD
     val ratedCurrent: Double?
 
     /**
-     * 天津规则方案作用域编号
+     * 遗留字段：天津项目的规则方案作用域编号。
+     *
+     * 通用 IoT 平台不再使用该字段；新逻辑应把项目级方案作用域放在宿主扩展表。
+     * 列保留用于历史审计与迁移兼容，不要在通用领域代码中继续读写它。
      */
     @Column(name = "rule_plan_id")
     val rulePlanId: Long?

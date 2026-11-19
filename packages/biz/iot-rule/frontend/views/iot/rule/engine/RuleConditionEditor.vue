@@ -1,11 +1,13 @@
 <template>
           <div class="rule-grid rule-grid--2">
             <el-form-item label="条件类型">
-              <el-radio-group v-model="condition.type" @change="handleTypeChange">
-                <el-radio-button v-for="option in whenTypeOptions" :key="option.value" :value="option.value" :disabled="option.value === 'AGGREGATE' && !aggregateAvailable">
+              <el-radio-group :model-value="condition.type" @update:model-value="handleTypeChange">
+                <el-radio-button v-for="option in whenTypeOptions" :key="option.value" :value="option.value"
+                  :disabled="option.value === 'AGGREGATE' && !aggregateAvailable">
                   {{ option.label }}
                 </el-radio-button>
               </el-radio-group>
+              <div v-if="!aggregateAvailable" class="rule-muted">当前根对象没有支持聚合的事实来源。</div>
             </el-form-item>
             <el-form-item label="事实来源">
               <el-select v-model="condition.source" class="w-full" >
@@ -60,18 +62,50 @@
           </div>
 
           <RulePredicateEditor v-model="condition.predicate" :facts="availableFacts" />
+          <div v-if="targetFiltered" class="rule-muted">触发条件下拉仅显示所选产品/设备挂载的属性。</div>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RuleWhenDsl, RuleFactDefinition, RuleFactSourceDefinition } from './api'
+import type {
+  RuleWhenDsl,
+  RuleWhenType,
+  RuleFactDefinition,
+  RuleFactSourceDefinition,
+  RuleCatalogTarget,
+  RuleScopeTargetSelection
+} from './api'
 import RulePredicateEditor from './RulePredicateEditor.vue'
 const condition = defineModel<RuleWhenDsl>({ required: true })
-const props = defineProps<{ sources: RuleFactSourceDefinition[]; facts: RuleFactDefinition[]; rootFact: string }>()
+const props = defineProps<{
+  sources: RuleFactSourceDefinition[]
+  facts: RuleFactDefinition[]
+  rootFact: string
+  catalogTargets?: RuleCatalogTarget[]
+  selectedTargets?: RuleScopeTargetSelection | null
+}>()
 const availableSources = computed(() => props.sources.filter((source) => source.rootFact === props.rootFact))
 const aggregateAvailable = computed(() => availableSources.value.some((source) => source.aggregateAllowed))
+
+const selectedTargetIds = computed(() => [
+  ...(props.selectedTargets?.productIds ?? []),
+  ...(props.selectedTargets?.deviceIds ?? [])
+])
+const targetFiltered = computed(() => selectedTargetIds.value.length > 0)
+const allowedFactCodes = computed(() => {
+  if (!targetFiltered.value) return null
+  const allowed = new Set<string>()
+  props.catalogTargets?.filter((target) => selectedTargetIds.value.includes(target.id))
+    .forEach((target) => target.properties.forEach((code) => allowed.add(code)))
+  return allowed
+})
 const availableFacts = computed(() => {
   const source = availableSources.value.find((item) => item.code === condition.value.source)
-  return props.facts.filter((fact) => fact.rootFact === source?.code || fact.rootFact === source?.itemFactType)
+  return props.facts.filter((fact) => {
+    if (fact.rootFact !== source?.code && fact.rootFact !== source?.itemFactType) return false
+    // 基础事实与产品事实始终可选；遥测属性按作用对象过滤。
+    if (fact.sourceType === 'TELEMETRY' && allowedFactCodes.value && !allowedFactCodes.value.has(fact.code)) return false
+    return true
+  })
 })
 const baselineEnabled = computed(() => ['DELTA_ABS', 'DELTA_RATIO'].includes(condition.value.having?.metric ?? ''))
 const whenTypeOptions = [{ label: '单事实条件', value: 'CONDITION' }, { label: '聚合事实', value: 'AGGREGATE' }]
@@ -79,16 +113,24 @@ const numericOperators = [
   { label: '大于等于', value: 'GE' }, { label: '大于', value: 'GT' },
   { label: '小于等于', value: 'LE' }, { label: '小于', value: 'LT' }, { label: '等于', value: 'EQ' }
 ]
-const handleTypeChange = () => {
-  if (condition.value.type === 'AGGREGATE') {
-    condition.value.window = { type: 'TUMBLING', duration: 'PT2H' }
-    condition.value.having = { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 }
-    condition.value.source = availableSources.value.find((source) => source.aggregateAllowed)?.code ?? ''
+// 用整对象替换而不是改动 defineModel 的嵌套字段：单选组的 update 事件同步触发，
+// 切换后窗口/阈值必须在同一次赋值里备齐，否则模板访问 window!.duration 会直接渲染失败。
+const handleTypeChange = (raw: string | number | boolean) => {
+  const type: RuleWhenType = raw === 'AGGREGATE' || raw === 'CONDITION' ? raw : condition.value.type
+  if (type === condition.value.type) return
+  const next: RuleWhenDsl = { ...condition.value, type }
+  if (type === 'AGGREGATE') {
+    next.window = { type: 'TUMBLING', duration: 'PT2H' }
+    next.having = { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 }
+    next.source = availableSources.value.find((source) => source.aggregateAllowed)?.code
+      ?? availableSources.value[0]?.code
+      ?? condition.value.source
   } else {
-    delete condition.value.window
-    delete condition.value.having
-    condition.value.baseline = null
+    delete next.window
+    delete next.having
+    next.baseline = null
   }
+  condition.value = next
 }
 const handleMetricChange = () => {
   condition.value.baseline = baselineEnabled.value

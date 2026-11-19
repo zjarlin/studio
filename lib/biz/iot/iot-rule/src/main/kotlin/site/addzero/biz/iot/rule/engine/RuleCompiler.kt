@@ -40,7 +40,7 @@ class RuleCompiler(
         val rootFact = source?.rootFact
         if (dsl.scope.rootFact.isBlank()) {
             error(issues, "SCOPE_REQUIRED", "必须选择根业务对象", "scope.rootFact")
-        } else if (rootFact != null && !compatibleRoot(dsl.scope.rootFact, rootFact)) {
+        } else if (rootFact != null && !compatibleRoot(dsl.scope.rootFact, rootFact, dsl.`when`.type)) {
             error(
                 issues,
                 "SCOPE_MISMATCH",
@@ -55,6 +55,7 @@ class RuleCompiler(
             validateExpression(expression, issues, "scope.filterExpression", rootSource, dependencies)
         }
         validateExpression(dsl.`when`.predicate, issues, "when.predicate", source, dependencies)
+        dsl.scope.targets?.let { validateTargets(it, dependencies, issues) }
         when (dsl.`when`.type) {
             RuleWhenType.CONDITION -> {
                 if (dsl.`when`.window != null || dsl.`when`.having != null) {
@@ -147,6 +148,36 @@ class RuleCompiler(
                 }
             }
         }
+    }
+
+    /** 校验作用对象编号与遥测属性归属，避免"选了 A 的属性却对 B 求值"。 */
+    private fun validateTargets(
+        targets: RuleScopeTargetsDsl,
+        dependencies: Set<String>,
+        issues: MutableList<RuleCompileIssue>,
+    ) {
+        val selectedIds = targets.productIds + targets.deviceIds
+        val invalid = selectedIds.filter { it.toLongOrNull() == null }
+        if (invalid.isNotEmpty()) {
+            error(issues, "SCOPE_TARGET_INVALID", "作用对象编号必须是长整型字符串：${invalid.joinToString()}", "scope.targets")
+            return
+        }
+        if (selectedIds.isEmpty()) return
+        val selected = catalog.snapshot.targets.filter { it.id in selectedIds }
+        val missing = selectedIds - selected.map { it.id }.toSet()
+        if (missing.isNotEmpty()) {
+            warning(issues, "SCOPE_TARGET_UNKNOWN", "部分作用对象不在当前目录中：${missing.joinToString()}", "scope.targets")
+        }
+        if (selected.isEmpty()) {
+            warning(issues, "SCOPE_TARGET_UNVERIFIED", "作用对象目录暂无数据，无法校验属性归属", "scope.targets")
+            return
+        }
+        val availableProperties = selected.flatMap { it.properties }.toSet()
+        dependencies.mapNotNull { runCatching { catalog.findFact(it) }.getOrNull() }
+            .filter { it.sourceType == RuleFactSourceType.TELEMETRY && it.code !in availableProperties }
+            .forEach { fact ->
+                error(issues, "FACT_TARGET_MISMATCH", "遥测属性 ${fact.code} 不属于所选作用对象", "scope.targets")
+            }
     }
 
     private fun validateCondition(
@@ -429,7 +460,12 @@ class RuleCompiler(
             null
         }
 
-    private fun compatibleRoot(scopeRoot: String, sourceRoot: String): Boolean = scopeRoot == sourceRoot
+    /**
+     * 产品根对象没有自己的遥测值：条件语义为"任一成员设备命中"，聚合语义为"成员设备比例"，
+     * 两者都由设备来源取数，因此产品作用域允许搭配 device 来源。
+     */
+    private fun compatibleRoot(scopeRoot: String, sourceRoot: String, whenType: RuleWhenType): Boolean =
+        scopeRoot == sourceRoot || (scopeRoot == RuleFactCatalog.PRODUCT && sourceRoot == RuleFactCatalog.DEVICE)
 
     private fun compatibleFact(fact: RuleFactDefinition, source: RuleFactSourceDefinition): Boolean {
         if (fact.rootFact == source.code) return true

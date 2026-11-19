@@ -5,7 +5,12 @@ import site.addzero.iot.driver.*
 import org.babyfish.jimmer.ImmutableObjects
 import site.addzero.biz.iot.device.generated.entity.IotDevice
 
-/** 供电拓扑设备分类类型。 */
+/**
+ * 供电拓扑设备分类类型（项目定制）。
+ *
+ * 这五类是天津供电项目的现场字典，不是通用 IoT 领域概念。通用能力应读取系统字典；
+ * 本枚举仅为存量拓扑数据保留，不要再据此扩展新的领域规则。
+ */
 enum class PowerTopologyCategoryType(
     val code: String,
     val desc: String,

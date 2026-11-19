@@ -1,38 +1,113 @@
 package site.addzero.biz.iot.rule.engine
 
 import org.koin.core.annotation.Single
+import org.slf4j.LoggerFactory
 
 /**
  * 合并事实来源适配器提供的目录，不通过反射扫描数据库实体。
  *
  * 内核只提供设备基础事实；扩展目录由 [RuleFactProvider] 提供，
  * 编码冲突时直接报错，不允许后注册者静默覆盖。
+ *
+ * [providers] 不能带默认值：Koin 编译器配置了 skipDefaultValues=true，
+ * 带默认值的构造参数会被直接跳过而不做集合注入，导致所有 provider 静默消失。
  */
 @Single
 class RuleFactCatalog(
-    providers: List<RuleFactProvider> = emptyList(),
+    private val providers: List<RuleFactProvider>,
 ) {
-    val snapshot: RuleFactCatalogView = merge(providers)
+    private val logger = LoggerFactory.getLogger(javaClass)
+    /**
+     * 目录原先只在构造时合并一次：provider 在启动期查库失败（例如表尚未迁移）会被
+     * runCatching 退化为空列表并永久固化，导致触发条件下拉始终缺少物模型属性。
+     * 改为可刷新，打开规则编辑器时重取，新增物模型属性也无需重启。
+     */
+    @Volatile
+    var snapshot: RuleFactCatalogView = merge(providers)
+        private set
+
+    @Volatile
+    private var factsByCode: Map<String, RuleFactDefinition> = snapshot.facts.associateBy { it.code }
+
+    @Volatile
+    private var sourcesByCode: Map<String, RuleFactSourceDefinition> = snapshot.sources.associateBy { it.code }
+
+    /** 重新合并所有 provider；目录较小且 provider 内部已隔离异常，重复刷新无副作用。 */
+    fun refresh() {
+        val next = merge(providers)
+        snapshot = next
+        factsByCode = next.facts.associateBy { it.code }
+        sourcesByCode = next.sources.associateBy { it.code }
+    }
 
     fun requireFact(code: String): RuleFactDefinition = factsByCode[code]
         ?: throw IllegalArgumentException("未知事实字段：$code")
 
+    /** 供运行时取数按事实编码反查路径，不存在时返回 null，不能抛错中断求值。 */
+    fun findFact(code: String): RuleFactDefinition? = factsByCode[code]
+
     fun requireSource(code: String): RuleFactSourceDefinition = sourcesByCode[code]
         ?: throw IllegalArgumentException("未知事实来源：$code")
 
-    private val factsByCode = snapshot.facts.associateBy { it.code }
-    private val sourcesByCode = snapshot.sources.associateBy { it.code }
-
     private fun merge(providers: List<RuleFactProvider>): RuleFactCatalogView {
-        val registeredSources = COMMON_SOURCES + providers.flatMap { it.sources() }
-        val registeredFacts = COMMON_FACTS + providers.flatMap { it.facts() }
+        // 逐 provider 隔离异常：一个来源查库失败不再拖垮整个目录，并把失败显示在 /catalog 探针里。
+        val contributions = providers.map { provider ->
+            val sourcesResult = runCatching { provider.sources() }
+            val factsResult = runCatching { provider.facts() }
+            val actionsResult = runCatching { provider.actions() }
+            val targetsResult = runCatching { provider.targets() }
+            val failures = listOfNotNull(
+                sourcesResult.exceptionOrNull(),
+                factsResult.exceptionOrNull(),
+                actionsResult.exceptionOrNull(),
+                targetsResult.exceptionOrNull(),
+            )
+            failures.forEach { logger.warn("事实来源 {} 目录读取失败，已忽略失败部分", provider.domain, it) }
+            ProviderContribution(
+                sources = sourcesResult.getOrDefault(emptyList()),
+                facts = factsResult.getOrDefault(emptyList()),
+                actions = actionsResult.getOrDefault(emptyList()),
+                targets = targetsResult.getOrDefault(emptyList()),
+                diagnostics = RuleFactProviderDiagnostics(
+                    domain = provider.domain,
+                    sourceCount = sourcesResult.getOrDefault(emptyList()).size,
+                    factCount = factsResult.getOrDefault(emptyList()).size,
+                    actionCount = actionsResult.getOrDefault(emptyList()).size,
+                    targetCount = targetsResult.getOrDefault(emptyList()).size,
+                    error = failures.joinToString("; ") { it.message ?: it.javaClass.simpleName }.takeIf { it.isNotEmpty() },
+                    details = runCatching { provider.diagnostics() }.getOrDefault(emptyMap()),
+                ),
+            )
+        }
+        val registeredSources = COMMON_SOURCES + contributions.flatMap { it.sources }
+        val registeredFacts = COMMON_FACTS + contributions.flatMap { it.facts }
         val duplicateSources = registeredSources.groupBy { it.code }.filterValues { it.size > 1 }.keys
         val duplicateFacts = registeredFacts.groupBy { it.code }.filterValues { it.size > 1 }.keys
         check(duplicateSources.isEmpty()) { "事实来源编码重复：${duplicateSources.joinToString()}" }
         check(duplicateFacts.isEmpty()) { "事实字段编码重复：${duplicateFacts.joinToString()}" }
-        val actions = (ACTIONS + providers.flatMap { it.actions() }).distinctBy { it.type }
-        return RuleFactCatalogView(sources = registeredSources, facts = registeredFacts, actions = actions)
+        val actions = (ACTIONS + contributions.flatMap { it.actions }).distinctBy { it.type }
+        return RuleFactCatalogView(
+            sources = registeredSources,
+            facts = registeredFacts,
+            actions = actions,
+            targets = contributions.flatMap { it.targets },
+            diagnostics = RuleCatalogDiagnostics(
+                providerCount = providers.size,
+                commonFactCount = COMMON_FACTS.size,
+                providerFactCount = contributions.sumOf { it.facts.size },
+                targetCount = contributions.sumOf { it.targets.size },
+                providers = contributions.map { it.diagnostics },
+            ),
+        )
     }
+
+    private data class ProviderContribution(
+        val sources: List<RuleFactSourceDefinition>,
+        val facts: List<RuleFactDefinition>,
+        val actions: List<RuleActionDefinition>,
+        val targets: List<RuleCatalogTarget>,
+        val diagnostics: RuleFactProviderDiagnostics,
+    )
 
     companion object {
         const val DEVICE = "device"
@@ -45,6 +120,16 @@ class RuleFactCatalog(
                 description = "单台设备及其装配、分类和产品事实。",
                 rootFact = DEVICE,
                 itemFactType = DEVICE,
+                // 聚合取数已落地：RuleQueryService 为每个成员设备填充 items/having 统计所需事实。
+                aggregateAllowed = true,
+            ),
+            RuleFactSourceDefinition(
+                code = PRODUCT,
+                name = "产品",
+                description = "产品及其下设备成员；单条件表示任一成员命中，聚合表示成员比例。",
+                rootFact = PRODUCT,
+                itemFactType = DEVICE,
+                aggregateAllowed = true,
             ),
         )
 
@@ -69,6 +154,18 @@ class RuleFactCatalog(
             RuleFactCatalogSupport.fact(
                 "device.product.category", "所属产品分类", "设备所属产品分类名称。", RuleFactDataType.STRING,
                 RuleFactSourceType.RELATION_PROPERTY, DEVICE, listOf("product", "category", "name"), RuleFactCatalogSupport.EQUALITY_COMPARISONS,
+            ),
+            RuleFactCatalogSupport.fact(
+                "product.name", "产品名称", "产品展示名称。", RuleFactDataType.STRING,
+                RuleFactSourceType.ENTITY_PROPERTY, PRODUCT, listOf("product.name"), RuleFactCatalogSupport.EQUALITY_COMPARISONS,
+            ),
+            RuleFactCatalogSupport.fact(
+                "product.key", "产品编码", "产品稳定业务编码。", RuleFactDataType.STRING,
+                RuleFactSourceType.ENTITY_PROPERTY, PRODUCT, listOf("product.key"), RuleFactCatalogSupport.EQUALITY_COMPARISONS,
+            ),
+            RuleFactCatalogSupport.fact(
+                "product.category", "产品分类", "产品所属分类名称。", RuleFactDataType.STRING,
+                RuleFactSourceType.RELATION_PROPERTY, PRODUCT, listOf("product.category"), RuleFactCatalogSupport.EQUALITY_COMPARISONS,
             ),
         )
 

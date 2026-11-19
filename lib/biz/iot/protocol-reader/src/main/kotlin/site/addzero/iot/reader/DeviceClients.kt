@@ -10,20 +10,6 @@ import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.device.DeviceProtocol
 import site.addzero.iot.device.DeviceSession
-import site.addzero.iot.opcua.NodeDeviceClients
-import site.addzero.iot.mqtt.MessageDeviceClients
-import site.addzero.iot.http.HttpDeviceClients
-import site.addzero.iot.coap.CoapDeviceClients
-import site.addzero.iot.bacnet.BacnetDeviceClients
-import site.addzero.iot.fins.FinsDeviceClients
-import site.addzero.iot.dlt645.Dlt645DeviceClients
-import site.addzero.iot.cjt188.Cjt188DeviceClients
-import site.addzero.iot.mewtocol.MewtocolDeviceClients
-import site.addzero.iot.mtsics.MtsicsDeviceClients
-import site.addzero.iot.iec61850.Iec61850DeviceClients
-import site.addzero.iot.gb28181.Gb28181DeviceClients
-import site.addzero.iot.custom.CustomDeviceClients
-import site.addzero.iot.modbusstrict.StrictModbusDeviceClients
 import site.addzero.iot.tunnel.TunneledDeviceClient
 
 object DeviceClients {
@@ -52,57 +38,41 @@ internal class DefaultDeviceClient : DeviceClient {
     override suspend fun connect(connection: DeviceConnection) = delegate.connect(connection)
 }
 
-internal class InstalledDeviceClient : DeviceClient {
-    private val industrial = IndustrialDeviceClient()
-    private val nodes = NodeDeviceClients.create()
-    private val messages = MessageDeviceClients.create()
-    private val documents = HttpDeviceClients.create()
-    private val resources = CoapDeviceClients.create()
-    private val buildings = BacnetDeviceClients.create()
-    private val controllers = FinsDeviceClients.create()
-    private val meters = Dlt645DeviceClients.create()
-    private val consumptionMeters = Cjt188DeviceClients.create()
-    private val programmableControllers = MewtocolDeviceClients.create()
-    private val weighingTerminals = MtsicsDeviceClients.create()
-    private val substations = Iec61850DeviceClients.create()
-    private val videoSignaling = Gb28181DeviceClients.create()
-    private val customFrames = CustomDeviceClients.create()
-    private val strictModbus = StrictModbusDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols() + substations.protocols() + videoSignaling.protocols() + customFrames.protocols() + strictModbus.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
-    override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
+/**
+ * 按注册表把连接分派到具体驱动；分派规则集中在 [DeviceClientRegistry]，
+ * 这里只负责「显式 driverId 优先 → 连接串前缀 → PLC4X 兜底」的固定顺序。
+ */
+internal class InstalledDeviceClient(
+    factories: List<DeviceClientFactory> = DeviceClientRegistry.defaults(),
+) : DeviceClient {
+    private val factories = factories
+    private val byDriver: Map<String, DeviceClient> = factories
+        .flatMap { factory -> factory.driverIds.map { it to factory.client } }
+        .toMap()
+    private val byPrefix: List<Pair<String, DeviceClient>> = factories
+        .flatMap { factory -> factory.uriPrefixes.map { it to factory.client } }
+        .sortedByDescending { it.first.length }
+    private val industrial: DeviceClient = DeviceClientRegistry.industrial()
+
+    override fun protocols() = (factories.map { it.client } + industrial)
+        .flatMap(DeviceClient::protocols)
+        .sortedWith(compareBy({ it.code }, { it.driverId }))
+
+    override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) =
+        client(connection).validate(connection, addresses)
+
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
-    private fun client(connection: DeviceConnection): DeviceClient = when {
-        connection.driverId in setOf("custom-tcp", "custom-udp") -> customFrames
-        connection.driverId == "modbus-strict" -> strictModbus
-        connection.driverId == "mtsics" -> weighingTerminals
-        connection.driverId == "iec61850" -> substations
-        connection.driverId == "gb28181" -> videoSignaling
-        connection.driverId == "mewtocol" -> programmableControllers
-        connection.driverId == "cjt188" -> consumptionMeters
-        connection.driverId == "dlt645" -> meters
-        connection.driverId == "fins" -> controllers
-        connection.driverId == "bacnet" -> buildings
-        connection.driverId == "coap" -> resources
-        connection.driverId in setOf("http-json", "mtconnect") -> documents
-        connection.driverId == "mqtt" -> messages
-        connection.driverId == "opcua" -> nodes
-        connection.driverId?.startsWith("plc4x:") == true -> industrial
-        connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
-        connection.connectionString.startsWith("custom:") -> customFrames
-        connection.connectionString.startsWith("mtsics:") -> weighingTerminals
-        connection.connectionString.startsWith("iec61850:") -> substations
-        connection.connectionString.startsWith("gb28181:") -> videoSignaling
-        connection.connectionString.startsWith("mewtocol:") -> programmableControllers
-        connection.connectionString.startsWith("cjt188:") -> consumptionMeters
-        connection.connectionString.startsWith("dlt645:") -> meters
-        connection.connectionString.startsWith("fins:") -> controllers
-        connection.connectionString.startsWith("bacnet:") -> buildings
-        connection.connectionString.startsWith("coap://") -> resources
-        connection.connectionString.startsWith("http-json:") || connection.connectionString.startsWith("mtconnect:") ||
-            connection.connectionString.startsWith("http://") || connection.connectionString.startsWith("https://") -> documents
-        connection.connectionString.startsWith("mqtt:") -> messages
-        connection.connectionString.startsWith("opcua:") || connection.connectionString.startsWith("opc.tcp:") -> nodes
-        else -> industrial
+
+    private fun client(connection: DeviceConnection): DeviceClient {
+        val driverId = connection.driverId
+        if (!driverId.isNullOrBlank()) {
+            byDriver[driverId]?.let { return it }
+            // PLC4X 驱动按 `plc4x:<协议码>` 声明，具体协议码由连接串再解析。
+            if (driverId.startsWith("plc4x:")) return industrial
+            throw IllegalArgumentException("设备驱动未安装")
+        }
+        byPrefix.firstOrNull { connection.connectionString.startsWith(it.first) }?.let { return it.second }
+        return industrial
     }
 }
 

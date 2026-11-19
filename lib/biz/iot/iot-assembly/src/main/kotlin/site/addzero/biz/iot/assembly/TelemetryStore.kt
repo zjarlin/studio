@@ -23,7 +23,10 @@ class TelemetryStore(private val database: AssemblyDatabase) {
     /** 按变量的历史保存精度压缩本批采样；未设精度或非数值的点原样保留。 */
     private fun compressHistory(view: AssemblyView, samples: List<PropertySample>): List<PropertySample> {
         val precision = view.configuration.properties.associate { it.key to it.historyPrecision }
-        return samples.flatMap { sample -> historyBuffer.accept(sample.key, sample, precision[sample.key]) }
+        // key 带视图前缀：单实例缓冲被多个采集任务共用，不能让同名点位跨设备串味。
+        return samples.flatMap { sample ->
+            historyBuffer.accept("${view.nodeId}:${sample.key}", sample, precision[sample.key])
+        }
     }
     internal fun active(): List<ActiveAssembly> = database.read { connection ->
         connection.rows("""SELECT n.id,n.source_id,n.tenant_id,s.revision FROM iot_node n
@@ -44,17 +47,14 @@ class TelemetryStore(private val database: AssemblyDatabase) {
         // 历史数据线性拟合压缩（白皮书 §5.2.5）：按变量设置的历史保存精度在这里生效。
         // 只影响历史表；最新值表始终写入，实时画面不能因为压缩而滞后。
         val retained = compressHistory(view, samples)
+        // 静默超时也强制提交：设备停发且不再来新样本时，尾部点不能一直留在内存里。
+        val expired = historyBuffer.flushExpired(view.nodeId, System.currentTimeMillis()).map { it.second }
+        val history = retained + expired
         database.transaction { connection ->
             if (!connection.isCurrent(view)) return@transaction
             val now = Instant.now()
-            if (retained.isNotEmpty() && !connection.sqlite) connection.rows("SELECT iot_ensure_aggregate_partition(?)", now.utc()) { Unit }
-            retained.forEach { sample ->
-                val values = arrayOf<Any?>(sample.propertyId.nodeId(), view.nodeId.nodeId(), now.utc(), sample.key,
-                    database.mapper.writeValueAsString(sample.value), database.mapper.writeValueAsString(sample.rawValue), sample.quality,
-                    sample.sourceTimeMillis?.let { Instant.ofEpochMilli(it).utc() }, sample.error?.take(1000))
-                connection.execute("""INSERT INTO iot_aggregate_telemetry(property_id,device_node_id,sampled_at,identifier,value,raw_value,quality,source_time,error,configuration_revision,tenant_id)
-                    VALUES (?,?,?,?,${connection.jsonParameter},${connection.jsonParameter},?,?,?,?,(SELECT tenant_id FROM iot_node WHERE id=?))""", *values, view.revision, view.nodeId.nodeId())
-            }
+            if (history.isNotEmpty() && !connection.sqlite) connection.rows("SELECT iot_ensure_aggregate_partition(?)", now.utc()) { Unit }
+            history.forEach { writeHistory(connection, view, it, now) }
             // 最新值不压缩：每个采样都要反映到实时画面。
             samples.forEach { sample ->
                 val values = arrayOf<Any?>(sample.propertyId.nodeId(), view.nodeId.nodeId(), now.utc(), sample.key,
@@ -86,6 +86,27 @@ class TelemetryStore(private val database: AssemblyDatabase) {
                 view.nodeId.nodeId(), connectionId.nodeId(), view.revision, now.utc(), now.takeIf { healthy > 0 }?.utc(), nextPollAt.utc(), failures,
                 state, error?.take(1000))
         }
+    }
+
+    /** 采集任务取消、配置改版或应用关闭时提交该视图残留的待定点。 */
+    internal fun flushHistory(view: AssemblyView) {
+        val pending = historyBuffer.flush(view.nodeId).map { it.second }
+        if (pending.isEmpty()) return
+        database.transaction { connection ->
+            // 刻意不校验 revision：改版时旧版本已非 current，但已采到的历史样本仍应保留。
+            val now = Instant.now()
+            if (!connection.sqlite) connection.rows("SELECT iot_ensure_aggregate_partition(?)", now.utc()) { Unit }
+            pending.forEach { writeHistory(connection, view, it, now) }
+        }
+    }
+
+    private fun writeHistory(connection: Connection, view: AssemblyView, sample: PropertySample, now: Instant) {
+        val values = arrayOf<Any?>(sample.propertyId.nodeId(), view.nodeId.nodeId(), now.utc(), sample.key,
+            database.mapper.writeValueAsString(sample.value), database.mapper.writeValueAsString(sample.rawValue), sample.quality,
+            sample.sourceTimeMillis?.let { Instant.ofEpochMilli(it).utc() }, sample.error?.take(1000))
+        connection.execute("""INSERT INTO iot_aggregate_telemetry(property_id,device_node_id,sampled_at,identifier,value,raw_value,quality,source_time,error,configuration_revision,tenant_id)
+            VALUES (?,?,?,?,${connection.jsonParameter},${connection.jsonParameter},?,?,?,?,(SELECT tenant_id FROM iot_node WHERE id=?))""",
+            *values, view.revision, view.nodeId.nodeId())
     }
 
     internal fun event(view: AssemblyView, event: ThingEvent) = database.transaction { connection ->

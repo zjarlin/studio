@@ -12,6 +12,8 @@ data class DriverCapabilityDescriptor(
     val configSchema: JsonNode,
     val bindingSchema: JsonNode,
     val defaultConfig: JsonNode? = null,
+    /** configSchema/bindingSchema 使用的 x-* 扩展契约版本，见 iot-driver/schema-contract.md。 */
+    val schemaVersion: String = "1",
     /**
      * 是否出现在「上报接入」的能力选择器中。
      *

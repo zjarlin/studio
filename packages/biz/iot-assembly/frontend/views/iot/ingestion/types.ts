@@ -16,6 +16,8 @@ export interface Capability {
   defaultConfig?: Record<string, unknown> | null
   /** false = 轮询型能力（Modbus/S7），只在现场连接配置，不出现在此处下拉。 */
   pushIngestion?: boolean
+  /** configSchema/bindingSchema 中 x-* 扩展的契约版本。 */
+  schemaVersion?: string
 }
 
 export interface JsonSchema {
@@ -35,6 +37,7 @@ export interface JsonSchema {
   maxItems?: number
   format?: string
   writeOnly?: boolean
+  'x-schema-version'?: string
   'x-group'?: string
   'x-editor'?: string
   /** path-picker 取路径时相对样例的哪一层；缺省为整个样例根。 */

@@ -9,6 +9,8 @@ dependencies:
   - ../../../common/web/web-runtime: exported
   - ../../../common/web/impl-web-ktor
   - ../iot-contracts
+  # 告警 outbox 与业务库同事务域，跨节点补发从这里读游标。
+  - ../../../common/database/impl-database-ktor
   - $libs.kotlinx.coroutines.core
 
 test-dependencies:

@@ -25,6 +25,11 @@ data class IotAlarmEvent(
     val alarmContent: String? = null,
     val alarmTime: String? = null,
     val processStatus: String? = null,
+    /**
+     * 跨节点补发序号，来自告警 outbox 表。0 表示没有可靠来源（如进程内测试事件），
+     * WebSocket 只用它做「已发过的不重发」判断，不参与业务语义。
+     */
+    val sequence: Long = 0L,
 ) {
     companion object {
         const val CREATED = "iot.fault-alarm.created"

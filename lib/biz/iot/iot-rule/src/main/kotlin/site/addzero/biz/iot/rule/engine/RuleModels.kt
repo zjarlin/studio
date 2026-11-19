@@ -99,10 +99,20 @@ enum class RuleOnExhausted {
     WAIT_FOR_NEW_EPISODE,
 }
 
+/**
+ * 作用对象：保存界面选中的产品/设备节点编号（字符串，避免前端精度丢失）。
+ * 两者都为空表示全部；同时填写时取并集。节点编号由 /catalog 的 targets 提供。
+ */
+data class RuleScopeTargetsDsl(
+    val productIds: List<String> = emptyList(),
+    val deviceIds: List<String> = emptyList(),
+)
+
 data class RuleScopeDsl(
     val rootFact: String,
     val filter: RuleConditionDsl? = null,
     val filterExpression: RuleExpressionDsl? = null,
+    val targets: RuleScopeTargetsDsl? = null,
 )
 
 data class RuleWhenDsl(
@@ -288,13 +298,49 @@ interface RuleFactProvider {
     fun facts(): List<RuleFactDefinition> = emptyList()
 
     fun actions(): List<RuleActionDefinition> = emptyList()
+
+    /** 可选的作用对象树：产品/设备节点及其挂载的属性事实编码。 */
+    fun targets(): List<RuleCatalogTarget> = emptyList()
+
+    /** 运行时探针：暴露 provider 内部读取行数/最近错误，便于区分"未注册"与"查不到数据"。 */
+    fun diagnostics(): Map<String, Any?> = emptyMap()
 }
+
+/** 规则作用对象：id 为 iot_node.id（字符串），products 与 devices 两级。 */
+data class RuleCatalogTarget(
+    val id: String,
+    val type: String,
+    val name: String,
+    val parentId: String? = null,
+    val properties: List<String> = emptyList(),
+)
+
+/** 单个 provider 的目录加载结果，供 /catalog 直接观察，避免异常被吞后无法定位。 */
+data class RuleFactProviderDiagnostics(
+    val domain: String,
+    val sourceCount: Int = 0,
+    val factCount: Int = 0,
+    val actionCount: Int = 0,
+    val targetCount: Int = 0,
+    val error: String? = null,
+    val details: Map<String, Any?> = emptyMap(),
+)
+
+data class RuleCatalogDiagnostics(
+    val providerCount: Int = 0,
+    val commonFactCount: Int = 0,
+    val providerFactCount: Int = 0,
+    val targetCount: Int = 0,
+    val providers: List<RuleFactProviderDiagnostics> = emptyList(),
+)
 
 data class RuleFactCatalogView(
     val facts: List<RuleFactDefinition>,
     val sources: List<RuleFactSourceDefinition>,
     val actions: List<RuleActionDefinition>,
     val dslVersion: String = RULE_DSL_VERSION,
+    val targets: List<RuleCatalogTarget> = emptyList(),
+    val diagnostics: RuleCatalogDiagnostics = RuleCatalogDiagnostics(),
 )
 
 data class RuleFactSourceDefinition(
@@ -438,6 +484,16 @@ data class RuleEpisodeView(
     val matchRatio: Double? = null,
     val matchedCount: Long? = null,
     val totalCount: Long? = null,
+)
+
+/**
+ * episode 更新结果。[justRecovered] 只在本次评估确实把 ACTIVE 翻成 RECOVERED 时为真，
+ * 用于驱动告警关闭；后续未命中评估只刷新 last_evaluated_at，不能重复发恢复事件。
+ */
+data class EpisodeTransition(
+    val episode: RuleEpisodeView?,
+    val justStarted: Boolean = false,
+    val justRecovered: Boolean = false,
 )
 
 data class RuleExecutionView(

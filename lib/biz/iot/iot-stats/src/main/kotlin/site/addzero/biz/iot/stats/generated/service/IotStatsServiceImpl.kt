@@ -7,7 +7,6 @@ import site.addzero.biz.iot.stats.*
 
 import site.addzero.biz.iot.product.generated.entity.*
 import site.addzero.biz.iot.device.generated.entity.*
-import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.babyfish.jimmer.sql.fetcher.Fetcher
@@ -34,7 +33,6 @@ import site.addzero.biz.iot.stats.generated.dto.DeviceStatusCountView
 import site.addzero.biz.iot.stats.generated.dto.IotDashboardStatsOutput
 import site.addzero.biz.iot.stats.generated.dto.IotDeviceDistributionPointOutput
 import site.addzero.biz.iot.stats.generated.dto.IotDeviceMessageStatsOutput
-import site.addzero.biz.iot.stats.generated.dto.IotDeviceMessageTrendRow
 import site.addzero.biz.iot.stats.generated.dto.IotDeviceStatsOutput
 import site.addzero.biz.iot.stats.generated.dto.IotDeviceStatusCounts
 import site.addzero.biz.iot.stats.generated.dto.IotOnlineStatsOutput
@@ -44,19 +42,18 @@ import site.addzero.biz.iot.stats.generated.dto.IotStatsTimePointOutput
 import site.addzero.biz.iot.stats.generated.dto.IotStatsTimeRange
 import site.addzero.biz.iot.stats.generated.service.IotHomeStatsService
 import site.addzero.biz.iot.stats.generated.service.IotStatsService
-import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 /** 基于 Jimmer 与 JDBC 聚合查询的 IoT 仪表盘统计服务。 */
 @Single
 class IotStatsServiceImpl(
     private val sqlClient: KSqlClient,
-    private val dataSource: HikariDataSource,
+    private val messageStats: AggregateMessageStatsSource,
 ) : IotStatsService, IotHomeStatsService {
     override suspend fun dashboard(
         startTime: Long?,
@@ -156,9 +153,10 @@ class IotStatsServiceImpl(
     }
 
     private fun deviceMessageStats(): IotDeviceMessageStatsOutput {
-        val now = LocalDateTime.now()
-        val todayStart = LocalDate.now().atStartOfDay()
-        val monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay()
+        // 仪表盘时间窗统一按 UTC 解释：聚合表 sampled_at 存 UTC，跨时区运行不应改变统计口径。
+        val now = LocalDateTime.now(ZoneOffset.UTC)
+        val todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay()
+        val monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay()
         return IotDeviceMessageStatsOutput(
             todayCount = countDeviceMessages(todayStart, now),
             monthCount = countDeviceMessages(monthStart, now),
@@ -205,15 +203,7 @@ class IotStatsServiceImpl(
     private fun countDeviceMessages(
         startTime: LocalDateTime,
         endTime: LocalDateTime,
-    ): Long = dataSource.connection.use { connection ->
-        connection.prepareStatement(COUNT_DEVICE_MESSAGES_SQL).use { statement ->
-            statement.setTimestamp(1, Timestamp.valueOf(startTime))
-            statement.setTimestamp(2, Timestamp.valueOf(endTime))
-            statement.executeQuery().use { result ->
-                if (result.next()) result.getLong(1) else 0L
-            }
-        }
-    }
+    ): Long = messageStats.count(startTime.toUtcInstant(), endTime.toUtcInstant())
 
     private fun messageTrendSync(
         startTime: LocalDateTime,
@@ -223,41 +213,19 @@ class IotStatsServiceImpl(
             return emptyList()
         }
         val bucket = resolveBucket(startTime, endTime)
-        val countByBucket = queryMessageTrend(startTime, endTime, bucket)
-            .associate { row -> bucket.truncate(row.time) to row.count }
+        val startInstant = startTime.toUtcInstant()
+        val endInstant = endTime.toUtcInstant()
+        val countByBucket = messageStats.trend(startInstant, endInstant, bucket.sqlPart)
+            .associate { row -> row.start to row.count }
         return generateSequence(bucket.truncate(startTime)) { time -> time.plus(1, bucket.unit) }
             .takeWhile { time -> time.isBefore(endTime) }
-            .map { time -> IotStatsTimePointOutput(time.toEpochMillis(), countByBucket[time] ?: 0L) }
+            .map { time -> IotStatsTimePointOutput(time.toEpochMillis(), countByBucket[time.toUtcInstant()] ?: 0L) }
             .toList()
-    }
-
-    private fun queryMessageTrend(
-        startTime: LocalDateTime,
-        endTime: LocalDateTime,
-        bucket: IotStatsTrendBucket,
-    ): List<IotDeviceMessageTrendRow> = dataSource.connection.use { connection ->
-        val sql = MESSAGE_TREND_SQL.replace(BUCKET_PLACEHOLDER, bucket.sqlPart)
-        connection.prepareStatement(sql).use { statement ->
-            statement.setTimestamp(1, Timestamp.valueOf(startTime))
-            statement.setTimestamp(2, Timestamp.valueOf(endTime))
-            statement.executeQuery().use { result ->
-                buildList {
-                    while (result.next()) {
-                        add(
-                            IotDeviceMessageTrendRow(
-                                time = result.getTimestamp("bucket_time").toLocalDateTime(),
-                                count = result.getLong("message_count"),
-                            ),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 private fun resolveTrendRange(startTime: Long?, endTime: Long?): IotStatsTimeRange {
-    val now = LocalDateTime.now()
+    val now = LocalDateTime.now(ZoneOffset.UTC)
     val end = endTime?.toLocalDateTime() ?: now
     val start = startTime?.toLocalDateTime() ?: end.minusHours(1)
     return IotStatsTimeRange(start, end)
@@ -273,9 +241,12 @@ private fun resolveBucket(startTime: LocalDateTime, endTime: LocalDateTime): Iot
 }
 
 private fun Long.toLocalDateTime(): LocalDateTime =
-    Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    Instant.ofEpochMilli(this).atOffset(ZoneOffset.UTC).toLocalDateTime()
 
-private fun LocalDateTime.toEpochMillis(): Long = atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+/** 本服务内部的 LocalDateTime 一律表示 UTC 墙上时间，只在出接口时换回 epoch 毫秒。 */
+private fun LocalDateTime.toUtcInstant(): Instant = toInstant(ZoneOffset.UTC)
+
+private fun LocalDateTime.toEpochMillis(): Long = toUtcInstant().toEpochMilli()
 
 private enum class IotStatsTrendBucket(
     val sqlPart: String,
@@ -295,22 +266,6 @@ private const val DEVICE_ONLINE = "ONLINE"
 private const val DEVICE_OFFLINE = "OFFLINE"
 private const val DEVICE_HEARTBEAT_LOST = "HEARTBEAT_LOST"
 private const val DEVICE_DATA_ABNORMAL = "DATA_ABNORMAL"
-private const val BUCKET_PLACEHOLDER = "__BUCKET__"
-private const val COUNT_DEVICE_MESSAGES_SQL = """
-    select count(*)
-    from iot_device_data data
-    where data.upload_time >= ?
-      and data.upload_time < ?
-"""
-private const val MESSAGE_TREND_SQL = """
-    select date_trunc('__BUCKET__', data.upload_time) as bucket_time,
-           count(*) as message_count
-    from iot_device_data data
-    where data.upload_time >= ?
-      and data.upload_time < ?
-    group by bucket_time
-    order by bucket_time
-"""
 private val DEVICE_DISTRIBUTION_FETCHER: Fetcher<IotDevice> = newFetcher(IotDevice::class).by {
     allScalarFields()
     product { allScalarFields() }

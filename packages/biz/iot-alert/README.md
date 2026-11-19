@@ -32,11 +32,16 @@ frontend/views/iot/alert/{config,record,recipient}/   三个页面（含各自�
 ```
 
 - `api/*.ts` 按后端资源拆一份：`alert-config.ts`（`AlertConfigApi`）、`alert-record.ts`
-  （`FaultAlarmApi`）、`push-recipient.ts`（`PushRecipientApi`）、`scene-rule.ts`（`SceneRuleApi`）。
+  （`FaultAlarmApi`）、`push-recipient.ts`（`PushRecipientApi`）、`rule-engine.ts`（`RuleOptionApi`）。
+  `scene-rule.ts` 不再用于新增关联：菜单里的「场景联动」即规则引擎页，
+  关联规则下拉、保存与回显统一取 `/iot/general-rule-engine/page`；不在首屏列表里的编号再按
+  id 调 `/iot/general-rule-engine/get` 解析名称，仍查不到才回退旧表 `/iot/scene-rule/simple-list`。
+  规则编号是雪花 id，保存时必须保持字符串，不能用 `Number()` 转换（会丢精度）。
 - `alarm/alarmSocket.mjs` + `.d.mts` 是纯函数（地址拼接、帧解析、级别文案），
   `alarm/useAlarmSocket.ts` 负责连接/重试/心跳，`alarm/AlarmNotificationHost.vue` 是无可见 DOM 的挂载点。
 - 子组件保持切片私有：`config/AlertConfigForm.vue`、`config/AlertReceiveTypes.vue`、
   `recipient/RecipientForm.vue` 不出现在任何公开导出里。
+- 状态值只认 `common_status` 字典口径：`1=开启/启用`、`0=关闭/停用`；列表 `dict-tag`、查询条件与表单 radio 必须同值同义，不要按 `0=启用` 硬编码。
 
 ## 边界与门禁
 
@@ -65,7 +70,8 @@ frontend/views/iot/alert/{config,record,recipient}/   三个页面（含各自�
 | `api/alert-config.ts` | `/iot/alert-config/{page,get,simple-list,create,update,delete,delete-list}` |
 | `api/alert-record.ts` | `GET /iot/fault-alarm/page`、`POST /iot/fault-alarm/process` |
 | `api/push-recipient.ts` | `/iot/push-recipient/{page,get,simple-list,create,update,delete,delete-list}` |
-| `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}` |
+| `api/rule-engine.ts` | `GET /iot/general-rule-engine/page`（告警配置关联规则选项） |
+| `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}`（仅历史关联名称回显用 simple-list） |
 | `alarm/alarmSocket.mjs` | `GET {apiBase}/iot/alarm-ws?token=<accessToken>`（`ws:`/`wss:` 按页面协议切换） |
 
 实时帧的主题与事件名是 `iot.fault-alarm`、`iot.fault-alarm.subscribe` 与

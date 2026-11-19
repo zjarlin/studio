@@ -84,15 +84,15 @@
       <el-table-column label="关联规则" min-width="180">
         <template #default="{ row }">
           <el-tag
-            v-for="rule in row.sceneRules"
-            :key="rule.id"
+            v-for="ruleId in row.sceneRuleIds ?? []"
+            :key="ruleId"
             class="mr-4px mb-4px"
             effect="plain"
             size="small"
           >
-            {{ rule.name }}
+            {{ ruleNames[ruleId] ?? ruleId }}
           </el-tag>
-          <span v-if="row.sceneRules.length === 0">-</span>
+          <span v-if="(row.sceneRuleIds ?? []).length === 0">-</span>
         </template>
       </el-table-column>
       <el-table-column label="接收方式" min-width="150">
@@ -149,6 +149,8 @@
 <script setup lang="ts">
 import { AlertConfigApi } from '../api/alert-config'
 import type { AlertConfig } from '../api/alert-config'
+import { formatRuleLabel, RuleOptionApi } from '../api/rule-engine'
+import { SceneRuleApi } from '../api/scene-rule'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
@@ -161,6 +163,7 @@ const loading = ref(false)
 const list = ref<AlertConfig[]>([])
 const total = ref(0)
 const selectedIds = ref<EntityId[]>([])
+const ruleNames = ref<Record<string, string>>({})
 const queryFormRef = ref()
 const formRef = ref()
 const queryParams = reactive({
@@ -177,6 +180,32 @@ const receiverNames = (config: AlertConfig) =>
     .filter(Boolean)
     .join('、')
 
+// 规则引擎接口单次最多返回 100 条；先把列表里的编号逐条按 id 解析，
+// 仍查不到的再从旧场景联动表补名称，查不到才显示编号。
+const loadRuleNames = async () => {
+  const ruleIds = [...new Set(list.value.flatMap((row) => row.sceneRuleIds ?? []).map(String))]
+  if (ruleIds.length === 0) {
+    ruleNames.value = {}
+    return
+  }
+  const [rules, resolved, legacyRules] = await Promise.all([
+    RuleOptionApi.list(),
+    RuleOptionApi.resolve(ruleIds),
+    SceneRuleApi.simpleList().catch(() => [])
+  ])
+  ruleNames.value = {
+    ...Object.fromEntries(
+      legacyRules
+        .filter((rule) => Boolean(rule.id))
+        .map((rule) => [String(rule.id), rule.name])
+    ),
+    ...Object.fromEntries(
+      Object.entries(resolved).map(([id, rule]) => [id, formatRuleLabel(rule)])
+    ),
+    ...Object.fromEntries(rules.map((rule) => [String(rule.id), formatRuleLabel(rule)]))
+  }
+}
+
 const getList = async () => {
   loading.value = true
   try {
@@ -186,6 +215,7 @@ const getList = async () => {
   } finally {
     loading.value = false
   }
+  await loadRuleNames()
 }
 
 const handleQuery = () => {

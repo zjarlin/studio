@@ -14,7 +14,6 @@ import org.babyfish.jimmer.sql.ManyToMany
 import org.babyfish.jimmer.sql.Serialized
 import org.babyfish.jimmer.sql.Table
 import site.addzero.biz.iot.alarm.generated.entity.IotPushRecipient
-import site.addzero.biz.iot.rule.generated.entity.IotSceneRule
 
 /**
  * IoT 告警配置
@@ -68,11 +67,11 @@ interface IotAlertConfig : BaseEntity, BaseAudit, BaseTenant, BaseDeleted, BaseS
     val notifyTemplateCode: String?
 
     /**
-     * 关联场景联动规则。
+     * 关联规则引擎规则编号（iot_rule_definition.id）。
      */
-    @ManyToMany
-    @JoinTable(name = "iot_alert_config_scene_rule", joinColumnName = "alert_config_id", inverseJoinColumnName = "scene_rule_id")
-    val sceneRules: List<IotSceneRule>
+    @Serialized
+    @Column(name = "scene_rule_ids")
+    val sceneRuleIds: List<Long>
 
     /**
      * 推送人

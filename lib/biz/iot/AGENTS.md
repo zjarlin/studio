@@ -8,6 +8,13 @@
 
 宿主依赖 `//studio/lib/biz/iot`，同时选择 `//studio/lib/biz/iot/protocol-reader` 的实现。设备模拟器统一使用独立部署的 ProtoForge，不再内置模拟协议服务器。业务模块负责资产授权、装配事务、运行调度和 PostgreSQL / SQLite 持久化；协议、模型解析和动作执行复用 `device-api`、`thing-model`、`device-runtime`，禁止在 Controller 中重新实现协议。
 
+### 两层能力 SPI（不要强行合并）
+
+- **连接型能力**：`device-api` 的 `DeviceClient.protocols()` / `DeviceOperation` 描述物理连接能做什么（READ / WRITE / INVOKE / OBSERVE / EVENTS / DISCOVER），由 `protocol-reader` 的 `DeviceClientRegistry` 声明式注册表分发；`/iot/component/protocols` 与装配页取这份数据。新增连接协议只在注册表加一行，**不要改 `InstalledDeviceClient` 的 `when`**；SSH 隧道必须由最外层 `TunneledDeviceClient` 装饰，历史上把裸客户端注册成单例曾导致隧道参数被 PLC4X 静默忽略。
+- **编解码型能力**：`spi-iot-driver` 的 `IotCodecSpi` / `DriverOperation` 描述报文如何解码编码（DECODE / ENCODE / HEALTH_CHECK），由 `iot-driver` 的 `DriverCatalog` 按 Koin 发现；`/iot/driver/capabilities` 与「上报接入」页取这份数据。
+
+两套注册表职责不同，不是上下层替换关系：一个 Modbus 连接可以没有上报编解码能力，一个 HTTP 上报编解码器也不绑定具体设备连接。目录出口分别消费各自数据源，前端需要同时使用两类能力时显式并行读取，不要伪造 driverId 与 capabilityKey 的对应关系。
+
 不在本模块新增规则方案命名空间、拓扑发布版本或自动拓扑切换。`iot_assembly_state.revision` 仅是配置乐观锁与在途结果隔离标记；模型版本是不可变的 WoT TM 发布版本。
 
 ## 聚合入口
