@@ -1,4 +1,4 @@
-# Studio Contract
+# Studio 契约
 
 跨 JVM 与 Wasm 共用的最小 JSON 包络，不含任何元数据编辑命令或目录贡献约定。
 

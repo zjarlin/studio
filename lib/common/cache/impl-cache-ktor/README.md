@@ -1,4 +1,4 @@
-# Cache Starter
+# 缓存启动器
 
 Maven 坐标：`site.addzero:starter-cache`
 

@@ -1,3 +1,3 @@
-# Device polling contracts
+# 设备轮询契约
 
-Protocol-neutral connection settings, property mappings and read results. Hosts own scheduling and persistence; readers own protocol validation and connection cleanup. Values contain scalar values, lists or maps, never SDK objects. A failed property has a null value and an explicit quality code.
+与协议无关的连接设置、属性映射与读取结果。调度与持久化归宿主负责；协议校验与连接清理归读取方负责。取值包含标量值、列表或映射，绝不含 SDK 对象。失败的属性取值为 null，并带有明确的质量码。

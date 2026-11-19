@@ -3,7 +3,7 @@ name: symbol-plugin-authoring
 description: 为 canvas-kernel 新增或迁移图元插件，包括图形、属性、事件和界面插槽贡献；适用于把现有 Vue/Leafer 组件或行业图库暴露到统一画布，不用于创建第二套应用壳或执行任意脚本。
 ---
 
-# Symbol Plugin Authoring
+# 图元插件编写
 
 先读取 `references/contract.md`。涉及事件时再读取 `references/event-catalog.md`。
 

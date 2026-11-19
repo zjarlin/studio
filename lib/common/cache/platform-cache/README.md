@@ -1,4 +1,4 @@
-# Platform Cache
+# 平台缓存
 
 Maven 坐标：`site.addzero:cache`
 

@@ -1,4 +1,4 @@
-# Runtime Contract Snapshot Parser
+# 运行时契约快照解析器
 
-Parses hand-maintained versioned runtime contract snapshots (`R__lowcode_runtime_contract_*.sql`)
-back into `LsiLowcodeRoute` / `LsiLowcodeContract`. No renderer and no generator live here.
+把手工维护的带版本运行时契约快照（`R__lowcode_runtime_contract_*.sql`）解析回
+`LsiLowcodeRoute` / `LsiLowcodeContract`。此处不包含渲染器，也不包含生成器。

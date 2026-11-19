@@ -1,4 +1,4 @@
-# Banner Starter
+# 横幅启动器
 
 Maven 坐标：`site.addzero:starter-banner`
 

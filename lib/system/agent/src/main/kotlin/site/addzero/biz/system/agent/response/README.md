@@ -1,4 +1,4 @@
-# Agent Response
+# 智能体响应
 
 负责 Responses 请求、响应、校验、流事件与后台任务。
 

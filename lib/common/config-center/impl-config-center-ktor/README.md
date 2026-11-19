@@ -1,4 +1,4 @@
-# Config Center Starter（Ktor）
+# 配置中心启动器（Ktor）
 
 运行期应用配置的后端半边：开一个匿名只读端点，把「发版后还想改」的应用配置交给前端。
 前端消费方是 `packages/common/config-center`（`@zjarlin/config-center`）。

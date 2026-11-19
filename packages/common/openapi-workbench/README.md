@@ -1,4 +1,4 @@
-# OpenAPI Workbench
+# OpenAPI 工作台
 
 `@zjarlin/openapi-workbench` 是一个**无框架的纯 TypeScript** 包：把 OpenAPI 3.1 文档投影成可操作的接口模型，并负责请求构造、真实执行、响应解析与 TypeScript 请求代码生成。不含 Vue、Element Plus 或任何 UI 组件，也不读 DOM 之外的宿主状态（只有下载文件和 `window.location` 两处浏览器 API）。
 

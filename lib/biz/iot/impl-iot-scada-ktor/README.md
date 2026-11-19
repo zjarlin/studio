@@ -1,4 +1,4 @@
-# IoT SCADA Ktor Starter
+# IoT SCADA Ktor 启动器
 
 把组态（SCADA）运行态接到 IoT 宿主的两处适配（设备读写、变量运行态），宿主只做装配，不写业务或网络策略代码：
 

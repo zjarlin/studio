@@ -1,4 +1,4 @@
-# Captcha Starter
+# 验证码启动器
 
 Maven 坐标：`site.addzero:starter-captcha`
 

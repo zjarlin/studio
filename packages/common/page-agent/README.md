@@ -1,4 +1,4 @@
-# Page Agent
+# Page Agent（页面代理）
 
 可复用页面助手。仓库源入口 `index.ts`，包名 `@zjarlin/page-agent`，无独立构建步骤。
 

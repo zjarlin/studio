@@ -1,3 +1,3 @@
-# Business Controller Starter
+# 业务控制器启动器
 
 发现并统一安装宿主中的业务 Controller。

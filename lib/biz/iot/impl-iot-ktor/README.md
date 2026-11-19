@@ -1,4 +1,4 @@
-# IoT Ktor Starter
+# IoT Ktor 启动器
 
 该模块封装 IoT 宿主的 Ktor 生命周期与 Koin 装配：
 

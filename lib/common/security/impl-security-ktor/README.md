@@ -1,4 +1,4 @@
-# Security Starter
+# 安全启动器
 
 Maven 坐标：`site.addzero:starter-security`
 

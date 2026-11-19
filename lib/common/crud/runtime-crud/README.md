@@ -1,4 +1,4 @@
-# Runtime CRUD
+# 运行时 CRUD
 
 受信后端登记 Avue 原生配置，宿主使用 Ktor Controller 对已有 PostgreSQL 或 SQLite 表执行 CRUD。
 

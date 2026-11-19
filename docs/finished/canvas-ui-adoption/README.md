@@ -21,8 +21,8 @@
 
 | 项 | 来源/值 |
 |---|---|
-| Registry | `https://canvasui.dev/r/ripple-vue.json`，23,010 字节 |
-| Registry SHA-256 | `e8fba0af5e156dbfc4db6f7db100354c0b220d4b32788e6f0f7708aa5bdd5bef` |
+| 注册表 | `https://canvasui.dev/r/ripple-vue.json`，23,010 字节 |
+| 注册表 SHA-256 | `e8fba0af5e156dbfc4db6f7db100354c0b220d4b32788e6f0f7708aa5bdd5bef` |
 | 组件 | `components/canvasui/Ripple.vue`，21,588 UTF-8 字节，registry dependencies/devDependencies 均为空 |
 | 组件 SHA-256 | `40b059ef118ed1a82eb4cdd530aeeb71d33ffd658c86432300cb7da299ee40a6` |
 | 许可证 | `https://raw.githubusercontent.com/DavidHDev/canvas-ui/main/LICENSE.md` |
@@ -37,7 +37,7 @@
 
 | 证据 | 自动原生分支 | 接口缺失 + 禁 GPU |
 |---|---|---|
-| ComponentLayer renderer reason | native | unsupported |
+| ComponentLayer 渲染器原因 | 原生 | 不支持 |
 | 绿色 bbox 覆盖率 | 0，失败 | 1，通过 |
 | 错误颜色负样本 | 0，正确拒绝 | 0，正确拒绝 |
 | locator 真实点击/输入 | count=1，text=verified input | count=1，text=verified input |

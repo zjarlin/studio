@@ -1,4 +1,4 @@
-# Curl Log Starter
+# Curl 日志启动器
 
 Maven 坐标：`site.addzero:starter-curllog`
 

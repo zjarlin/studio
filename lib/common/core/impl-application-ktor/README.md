@@ -1,4 +1,4 @@
-# Ktor Starter SPI
+# Ktor 启动器 SPI
 
 维护和消费约束见 [AGENTS.md](AGENTS.md)。
 
