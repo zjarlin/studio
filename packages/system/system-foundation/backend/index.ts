@@ -22,9 +22,7 @@ export type {
 export {
   configKeyOf,
   dictionaryTypeOf,
-  identifierOf,
   optionalBooleanOf,
-  optionalIntOf,
   optionalTextOf,
   pageNumberOf,
   pageSizeOf,

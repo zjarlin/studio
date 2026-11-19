@@ -10,3 +10,9 @@ export { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 export { normalizeError } from './errors.ts'
 export type { LegacyCode, NormalizedError } from './errors.ts'
 export { decodeResourceCode, jsonObjectBody, recordOf } from './request.ts'
+export {
+  legacyFirstParameter,
+  legacyIdentifier,
+  legacyOptionalInt,
+  legacySingleParameter,
+} from './legacy-parameters.ts'

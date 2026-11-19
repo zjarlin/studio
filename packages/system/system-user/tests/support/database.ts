@@ -70,15 +70,21 @@ export async function insertMenu(
     readonly parentId?: number | null
     readonly path?: string | null
     readonly component?: string | null
+    /** 组件名；不传就是 `null`（JVM 序列化时该键整个不出现）。 */
+    readonly componentName?: string | null
+    readonly icon?: string | null
     readonly status?: number
     readonly visible?: boolean | null
     readonly permission?: string | null
+    readonly keepAlive?: boolean | null
+    readonly alwaysShow?: boolean | null
   },
 ): Promise<void> {
   await db.query(
     `INSERT INTO system_menu
-      (id, create_time, name, type, sort, parent_id, path, component, status, visible, permission)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, create_time, name, type, sort, parent_id, path, component, component_name,
+       icon, status, visible, permission, keep_alive, always_show)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       '2026-01-01 00:00:00',
@@ -88,9 +94,13 @@ export async function insertMenu(
       input.parentId ?? null,
       input.path ?? null,
       input.component ?? null,
+      input.componentName ?? null,
+      input.icon ?? null,
       input.status ?? 1,
-      input.visible === undefined || input.visible === null ? null : Number(input.visible),
+      input.visible === undefined ? null : Number(input.visible),
       input.permission ?? null,
+      input.keepAlive === undefined ? null : Number(input.keepAlive),
+      input.alwaysShow === undefined ? null : Number(input.alwaysShow),
     ],
   )
 }

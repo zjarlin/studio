@@ -1,25 +1,41 @@
 import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
-import { jsonObjectBody } from '@zjarlin/system-api/backend'
+import {
+  jsonObjectBody,
+  legacyIdentifier,
+  legacyOptionalInt,
+  legacySingleParameter,
+} from '@zjarlin/system-api/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
+import type { MenuReadService } from './menu-read.ts'
 
 /**
  * `/system/menu` 的旧协议路由。
  *
- * 这里只装 `MenuCatalogController` 的三个**目录元数据**端点，它们与 Kotlin
- * `SystemMenuController.installEndpoints` 里那三段一一对应。菜单本身的
- * CRUD / `tree` / `breadcrumb` / `change-parent` / `move` 属于同一个 Controller
- * 的另一半，尚未迁移；打过来回 `NOT_HANDLED`，适配器翻成 HTTP 404 `请求地址不存在`
- * （「路由没注册」，与业务 `请求资源不存在` 是两条不同文案），与迁移前完全一致，
- * 不会变成「看起来能点但结果为空」。
+ * 两半都在这里：
+ *
+ * - **目录元数据**（`metadata/{sync,exists,reset}`）→ `MenuCatalogApi`，对应
+ *   Kotlin `SystemMenuController` 里后加的那三段。
+ * - **读侧**（`list` / `simple-list` / `list-all-simple` / `tree` / `breadcrumb`）→
+ *   `MenuReadService`，对应 `MenuServiceImpl` 的五个读方法加 `MenuHierarchy.kt`。
+ *
+ * 剩下 `change-parent` / `move` 与 CRUD 走的是**写侧**，依赖
+ * `MenuOverrides`（Kotlin `CrudMutationSpi`：把后台表单提交转成人工覆盖）。
+ * TS 侧没有 CRUD 生命周期 SPI，所以这两个端点仍未迁移，回 `NOT_HANDLED`，
+ * 适配器翻成 HTTP 404 `请求地址不存在`（「路由没注册」，与业务
+ * `请求资源不存在` 是两条不同文案）。菜单页的拖拽排序因此暂时不可用，
+ * 但**树能正常显示** —— 这不是「看起来能点但结果为空」。
  *
  * 为什么不把未迁移端点也注册成「空实现」：`/system/menu/tree` 返回 `[]` 与返回 404
  * 在前端是两种完全不同的故障 —— 前者让侧栏安静地变空、排查时先怀疑数据，
  * 后者立刻指向「端点没实现」。
  */
-export function menuRouteModule(catalog: MenuCatalogApi): LegacyRouteModule {
+export function menuRouteModule(
+  read: MenuReadService,
+  catalog: MenuCatalogApi,
+): LegacyRouteModule {
   return {
     routeKey: '/system/menu',
     async handle({ request, context, path, query }: LegacyRouteRequest) {
@@ -37,6 +53,32 @@ export function menuRouteModule(catalog: MenuCatalogApi): LegacyRouteModule {
       if (request.method === 'PUT' && path === '/system/menu/metadata/reset') {
         requireCatalogInstaller(context)
         return catalog.reset(menuIdOf(query.get('id')))
+      }
+      // ---- 读侧 ----
+      //
+      // 不要求 `super_admin`：五个端点都是「登录后当前用户能看什么」，
+      // 准入由 `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，
+      // Kotlin 侧也没有给它们加角色门（只有 `metadata/*` 有）。
+      if (request.method === 'GET' && path === '/system/menu/list') {
+        return read.findList(menuListQueryOf(query))
+      }
+      // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名。
+      // Kotlin 两处都 `service.findSimpleList()`，不是「一个全量一个简化」。
+      if (
+        request.method === 'GET' &&
+        (path === '/system/menu/simple-list' || path === '/system/menu/list-all-simple')
+      ) {
+        return read.findSimpleList()
+      }
+      if (request.method === 'GET' && path === '/system/menu/tree') {
+        return read.findTree(legacySingleParameter(query, 'keyword'))
+      }
+      if (request.method === 'GET' && path === '/system/menu/breadcrumb') {
+        // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
+        // 用 `identifierOf` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
+        // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串，
+        // 正好就是 `buildMenuBreadcrumb` 要的编号形态。
+        return read.findBreadcrumb(legacyIdentifier(legacySingleParameter(query, 'nodeId'), 'nodeId'))
       }
       return NOT_HANDLED
     },
@@ -155,3 +197,23 @@ function boolean(value: unknown): boolean {
   }
   return value
 }
+
+/**
+ * `/system/menu/list` 的两个条件。
+ *
+ * `name` 走 `single`（重复键 → 400）：Kotlin 这里是
+ * `val name: String? by call.queryParameters`，Ktor 对重复参数抛
+ * `ParameterConversionException`，`PlatformWeb.kt` 翻成 `请求参数 name 格式错误`。
+ * 与 CRUD 条件参数的「取第一个」不是同一条路径，不要统一。
+ *
+ * `status` 走 `optionalIntOf`：`?status=`（空串）是 400 `请求参数 status 格式错误`，
+ * 而完全不带 `status` 才是「不过滤」。0 / 1 之外的取值在 service 里再判
+ * （`状态只能是 0 或 1`），因为那是业务规则、文案也不同。
+ */
+function menuListQueryOf(query: URLSearchParams): { name: string | null; status: number | null } {
+  return {
+    name: legacySingleParameter(query, 'name'),
+    status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
+  }
+}
+

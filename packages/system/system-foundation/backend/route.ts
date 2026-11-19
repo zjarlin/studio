@@ -1,13 +1,17 @@
 import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
-import { jsonObjectBody } from '@zjarlin/system-api/backend'
+import {
+  jsonObjectBody,
+  legacyFirstParameter,
+  legacyIdentifier,
+  legacyOptionalInt,
+  legacySingleParameter,
+} from '@zjarlin/system-api/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { ConfigCondition, FoundationApi } from './contract.ts'
 import {
   configKeyOf,
   dictionaryTypeOf,
-  identifierOf,
   optionalBooleanOf,
-  optionalIntOf,
   optionalTextOf,
   pageNumberOf,
   pageSizeOf,
@@ -82,18 +86,18 @@ export function dictDataRouteModule(foundation: FoundationApi): LegacyRouteModul
       }
       if (request.method === 'GET' && path === '/system/dict-data/page') {
         return foundation.dictDataPage({
-          pageNo: pageNumberOf(single(query, 'pageNo'), DEFAULT_PAGE_NO),
-          pageSize: pageSizeOf(single(query, 'pageSize'), DEFAULT_PAGE_SIZE),
-          keyword: optionalTextOf(single(query, 'keyword'), 'keyword'),
-          status: optionalIntOf(single(query, 'status'), 'status'),
-          dictType: optionalTextOf(single(query, 'dictType'), 'dictType'),
+          pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+          pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+          keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
+          status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
+          dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
         })
       }
       if (request.method === 'GET' && path === '/system/dict-data/get') {
-        return foundation.dictDataGet(identifierOf(single(query, 'id')))
+        return foundation.dictDataGet(legacyIdentifier(legacySingleParameter(query, 'id')))
       }
       if (request.method === 'GET' && path === '/system/dict-data/type') {
-        return foundation.dictDataByType(dictionaryTypeOf(single(query, 'type')))
+        return foundation.dictDataByType(dictionaryTypeOf(legacySingleParameter(query, 'type')))
       }
       if (request.method === 'POST' && path === '/system/dict-data/list-by-condition') {
         return foundation.dictDataListByCondition(await jsonObjectBody(request))
@@ -113,15 +117,15 @@ export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModul
       }
       if (request.method === 'GET' && path === '/system/dict-type/page') {
         return foundation.dictTypePage({
-          pageNo: pageNumberOf(single(query, 'pageNo'), DEFAULT_PAGE_NO),
-          pageSize: pageSizeOf(single(query, 'pageSize'), DEFAULT_PAGE_SIZE),
-          keyword: optionalTextOf(single(query, 'keyword'), 'keyword'),
-          status: optionalIntOf(single(query, 'status'), 'status'),
-          dictType: optionalTextOf(single(query, 'dictType'), 'dictType'),
+          pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+          pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+          keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
+          status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
+          dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
         })
       }
       if (request.method === 'GET' && path === '/system/dict-type/get') {
-        return foundation.dictTypeGet(identifierOf(single(query, 'id')))
+        return foundation.dictTypeGet(legacyIdentifier(legacySingleParameter(query, 'id')))
       }
       if (request.method === 'GET' && path === '/system/dict-type/jdbc2enum-options') {
         return foundation.dictJdbc2EnumOptions()
@@ -150,17 +154,17 @@ export function configRouteModule(foundation: FoundationApi): LegacyRouteModule 
       if (request.method === 'GET' && path === '/infra/config/page') {
         return foundation.configPage(
           {
-            pageNo: pageNumberOf(single(query, 'pageNo'), DEFAULT_PAGE_NO),
-            pageSize: pageSizeOf(single(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+            pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+            pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
           },
           configCondition(query),
         )
       }
       if (request.method === 'GET' && path === '/infra/config/get') {
-        return foundation.configGet(identifierOf(single(query, 'id')))
+        return foundation.configGet(legacyIdentifier(legacySingleParameter(query, 'id')))
       }
       if (request.method === 'GET' && path === '/infra/config/get-value-by-key') {
-        return foundation.configValuesByKey(configKeyOf(single(query, 'key')))
+        return foundation.configValuesByKey(configKeyOf(legacySingleParameter(query, 'key')))
       }
       if (request.method === 'POST' && path === '/infra/config/list-by-condition') {
         return foundation.configListByCondition(await jsonObjectBody(request))
@@ -181,7 +185,7 @@ export function configRouteModule(foundation: FoundationApi): LegacyRouteModule 
 function configCondition(query: URLSearchParams): ConfigCondition {
   // 原样透传，**不**在这里解析：逗号切分与类型转换在 `configConditions` 里
   // 按 Kotlin `values()` → `convertTo()` 的同一顺序做（见 `ConfigCondition` 注释）。
-  const raw = (name: string): string | undefined => firstValue(query, name) ?? undefined
+  const raw = (name: string): string | undefined => legacyFirstParameter(query, name) ?? undefined
   return {
     ...(raw('category') === undefined ? {} : { category: raw('category') as string }),
     ...(raw('key') === undefined ? {} : { key: raw('key') as string }),
@@ -207,27 +211,4 @@ function configCondition(query: URLSearchParams): ConfigCondition {
  * 用 `URLSearchParams.get` 会静默取第一个，于是「前端拼 URL 时重复拼了一个参数」
  * 在 JVM 上是 400、在 TS 上是 200 —— 这类分叉只会在切换后端那天暴露。
  */
-function single(query: URLSearchParams, name: string): string | null {
-  const values = query.getAll(name)
-  if (values.length === 0) {
-    return null
-  }
-  if (values.length > 1) {
-    throw platformError('validation', `请求参数 ${name} 格式错误`)
-  }
-  return values[0] ?? null
-}
 
-/**
- * 读一个「CRUD 条件参数」。
- *
- * 与 `single` 的区别不是随手写的：条件走 `crudQueryConditions()`
- * （`request.queryParameters.entries().associate { … }`），重复键是**后覆盖前**，
- * 最终值是一个 `List<String>`，而各运算符取 `firstOrNull()` —— 净效果是
- * **取第一个**且**不报错**。真库实测 `?key=a&key=b` 回 7 行（按 `a` 过滤）、
- * `?visible=true&visible=false` 回 16 行（按 `true` 过滤）。
- */
-function firstValue(query: URLSearchParams, name: string): string | null {
-  const values = query.getAll(name)
-  return values.length === 0 ? null : values[0] ?? null
-}

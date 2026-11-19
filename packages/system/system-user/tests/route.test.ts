@@ -7,6 +7,7 @@ import {
   requireCatalogInstaller,
   type MenuCatalog,
   type MenuCatalogApi,
+  type MenuReadService,
 } from '../backend/index.ts'
 import { button, catalogOf, declaration, directory } from './support/declarations.ts'
 
@@ -95,10 +96,47 @@ async function rejected(run: () => Promise<unknown>): Promise<unknown> {
   throw new Error('期望抛错，但调用成功了')
 }
 
+/**
+ * 读侧的记录实现。
+ *
+ * 与 `recordingApi` 同一手法：要证明的是「五个读端点各自把 query 解析成什么、
+ * 少了参数报哪句文案」，而不是「SQL 取回了哪几行」——
+ * 后者在 `menu-read.test.ts` 用真 sql.js 证明。
+ */
+interface RecordedReads {
+  readonly list: { name: string | null; status: number | null }[]
+  simpleList: number
+  readonly tree: (string | null)[]
+  readonly breadcrumb: string[]
+}
+
+function recordingRead() {
+  const calls: RecordedReads = { list: [], simpleList: 0, tree: [], breadcrumb: [] }
+  const read = {
+    async findList(query: { name: string | null; status: number | null }) {
+      calls.list.push(query)
+      return []
+    },
+    async findSimpleList() {
+      calls.simpleList += 1
+      return []
+    },
+    async findTree(keyword: string | null) {
+      calls.tree.push(keyword)
+      return []
+    },
+    async findBreadcrumb(nodeId: string) {
+      calls.breadcrumb.push(nodeId)
+      return { nodeId, nodes: [], breadcrumbText: '' }
+    },
+  } as unknown as MenuReadService
+  return { read, calls }
+}
+
 describe('菜单目录 REST 端点', () => {
   test('POST /metadata/sync 把载荷交给目录并用返回条数作答', async () => {
     const { api, calls } = recordingApi({ synchronize: 4 })
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const payload = catalogOf([declaration()])
 
     expect(await call(module, {
@@ -109,7 +147,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('GET /metadata/exists 与 PUT /metadata/reset 走 query 里的 id', async () => {
     const { api, calls } = recordingApi({ hasDefaults: true, reset: true })
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
 
     expect(await call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query: 'id=17',
@@ -121,13 +159,14 @@ describe('菜单目录 REST 端点', () => {
     expect(calls.reset).toEqual([17])
   })
 
-  test('未迁移的端点回 NOT_HANDLED，让适配器报 404 而不是空结果', async () => {
+  test('未迁移的写侧端点回 NOT_HANDLED，让适配器报 404 而不是空结果', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
+    // 读侧五个端点已迁（见下一条用例），这里只剩写侧：CRUD 依赖 Kotlin
+    // `MenuOverrides` / `CrudMutationSpi` 的生命周期钩子，TS 侧还没有对应 SPI。
+    // 同时覆盖「方法不对」的组合（`GET metadata/sync` 之类）：它们也不能被
+    // 宽松匹配吃掉，否则前端把 GET 打成 POST 时会拿到一个空结果而不是 404。
     for (const [method, path] of [
-      ['GET', '/system/menu/tree'],
-      ['GET', '/system/menu/list'],
-      ['GET', '/system/menu/simple-list'],
       ['GET', '/system/menu/get'],
       ['POST', '/system/menu/create'],
       ['PUT', '/system/menu/update'],
@@ -141,9 +180,39 @@ describe('菜单目录 REST 端点', () => {
     }
   })
 
+  test('读侧五个端点各自命中，且把 query 原样交给服务', async () => {
+    const { api } = recordingApi()
+    const { read, calls } = recordingRead()
+    const module = menuRouteModule(read, api)
+
+    // `list` 的两个条件都是「可选」：缺键是 `null`，不是 `0` / `''`。
+    expect(await call(module, { method: 'GET', path: '/system/menu/list' })).toEqual([])
+    expect(await call(module, {
+      method: 'GET', path: '/system/menu/list', query: 'name=%E5%8F%B0%E8%B4%A6&status=1',
+    })).toEqual([])
+    expect(calls.list).toEqual([
+      { name: null, status: null },
+      { name: '台账', status: 1 },
+    ])
+
+    // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名，调用两次服务。
+    expect(await call(module, { method: 'GET', path: '/system/menu/simple-list' })).toEqual([])
+    expect(await call(module, { method: 'GET', path: '/system/menu/list-all-simple' })).toEqual([])
+    expect(calls.simpleList).toBe(2)
+
+    // `tree` 的 `keyword` 是委托参数：缺键是 `null`。
+    await call(module, { method: 'GET', path: '/system/menu/tree' })
+    await call(module, { method: 'GET', path: '/system/menu/tree', query: 'keyword=%E5%8F%B0' })
+    expect(calls.tree).toEqual([null, '台'])
+
+    // `breadcrumb` 的 `nodeId` 走 bigint 校验并归一成十进制字符串。
+    await call(module, { method: 'GET', path: '/system/menu/breadcrumb', query: 'nodeId=116' })
+    expect(calls.breadcrumb).toEqual(['116'])
+  })
+
   test('非平台管理员三个端点全拒，且不解析请求体、不碰业务', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
 
     expectRejected(
       await rejected(() => call(module, {
@@ -177,7 +246,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('匿名访问报未登录（401），不是无权限', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     expectRejected(
       await rejected(() => call(module, {
         method: 'POST', path: '/system/menu/metadata/sync', context: {}, body: catalogOf([declaration()]),
@@ -191,7 +260,7 @@ describe('菜单目录 REST 端点', () => {
 describe('载荷形状', () => {
   test('非 JSON、非对象、数组体都是同一句 400', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const sync = (input: { readonly rawBody?: string; readonly body?: unknown }) => rejected(() => call(module, {
       method: 'POST', path: '/system/menu/metadata/sync', ...input,
     }))
@@ -203,7 +272,7 @@ describe('载荷形状', () => {
 
   test('形状不合法的载荷报 Kotlin 的请求体文案，而不是 TypeError → 500', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const sync = (body: unknown) => rejected(() => call(module, {
       method: 'POST', path: '/system/menu/metadata/sync', body,
     }))
@@ -238,7 +307,7 @@ describe('载荷形状', () => {
 
   test('标量字段按 Jackson 的强制转换语义收下', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     // JVM 的 `platformObjectMapper()` 没关 `ALLOW_COERCION_OF_SCALARS`：
     // `{"name": 1}` 在 Kotlin 上读成 `"1"`。只收字符串会让同一份载荷
     // 出现「JVM 收、TS 拒」的分叉，而那类分叉只会在切后端那天暴露。
@@ -258,7 +327,7 @@ describe('载荷形状', () => {
 
   test('parentMetaId 允许 null 与缺省，两者都归一成 null', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const payload = {
       schemaVersion: 1,
       application: 'host',
@@ -284,7 +353,7 @@ describe('载荷形状', () => {
 
   test('目录按钮的完整形状能一路穿过去（不被 zod 以外的形状检查吃掉）', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const page = declaration()
     const add = button(`${page.metaId}#btn-add`, '新增', page.metaId, 'items:add')
     await call(module, {
@@ -297,7 +366,7 @@ describe('载荷形状', () => {
 describe('id 参数', () => {
   test('缺省与非整数分开报，与 Kotlin 的两条文案一致', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(api)
+    const module = menuRouteModule(recordingRead().read, api)
     const exists = (query: string) => rejected(() => call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query,
     }))
