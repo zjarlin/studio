@@ -536,7 +536,7 @@ function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
   }
   switch (field.type) {
     case 'long':
-      return String(value)
+      return longText(value)
     case 'boolean':
       return typeof value === 'boolean' ? value : Number(value) !== 0
     case 'json':
@@ -556,6 +556,25 @@ function countText(value: unknown): string {
     throw platformError('validation', '数据库返回了非法计数')
   }
   return count
+}
+
+/**
+ * bigint 在 PG 是字符串、sql.js 里经 `CAST(... AS TEXT)` 也是字符串。
+ * 读回值必须和写入值同口径规范化：不归一的话，`'"0000000000000000001"'`
+ * 这类驱动原文会原样回给前端，而同一个字段写进去时是 `'1'` —— 前端拿到两种写法。
+ */
+function longText(value: unknown): string {
+  const long = canonicalLong(value)
+  if (long !== null) {
+    return long
+  }
+  if (typeof value === 'number') {
+    throw platformError('validation', '数据库返回了已失真的整数')
+  }
+  if (typeof value !== 'string') {
+    throw platformError('validation', '数据库返回的整数类型非法')
+  }
+  throw platformError('validation', '数据库返回了非法整数')
 }
 
 /** numeric 在 PG 是字符串、sql.js 是 number；统一成十进制原文，避免同资源随方言漂移。 */

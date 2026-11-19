@@ -45,8 +45,12 @@ const RESOURCE_DEFINITION = {
         storage: { type: 'string', nullable: true, create: false, update: false },
       },
       {
+        // 嵌套对象列：Avue 用 `children` 描述子字段，落库只是一个 JSON 列。
+        // 这里同时承担两件事：children 里的 storage 用来验证 metadata 的**递归**剥离，
+        // 列本身的 json 类型用来验证查询筛选里的非法 JSON 被翻成 400。
         prop: 'nestedOwner',
-        type: 'string',
+        type: 'dynamic',
+        storage: { type: 'json', nullable: true },
         children: [
           {
             prop: 'nestedCode',

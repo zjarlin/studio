@@ -43,6 +43,13 @@ metadata 会递归剥离所有层级的 `storage`，包括子表列。资源列�
 
 `tests/canonical.test.ts` 固定 decimal/long 的精确文本规范化与范围边界；`tests/database-runtime.test.ts` 使用可记录的 `RuntimeCrudDbConnection` 检查权限失败顺序、租户注入、分页与排序参数、精确计数、损坏登记隔离、字段白名单、只读字段忽略、递归 metadata 清洗、写接口最小返回、错误映射、方言校验、写入参数及 PostgreSQL 占位符转换。这些单元测试不替代 PostgreSQL/sql.js 的真实方言验收。
 
+读回值走和写入值同一套规范化：`long` 经 `canonicalLong()`（驱动返回 `'0000000000000000001'`
+归一为 `'1'`，已失真的 `number` 与非法词法按类型报校验错误），`decimal` 经 `canonicalDecimal()`。
+不要把驱动原文直接透传给前端 —— 否则同一个字段「刚写进去的」和「读回来的」是两种写法。
+
+合计 30 个用例、102 个断言，在 182 `ts-bun-dev` 执行结果 `30 pass / 0 fail`、
+`bun x tsc --noEmit -p tsconfig.json` 退出码 0。
+
 ## 依赖与验证
 
 运行期依赖 `@zjarlin/platform-db` 与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，连接由宿主提供。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
