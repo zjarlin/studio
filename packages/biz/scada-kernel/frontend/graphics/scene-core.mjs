@@ -97,8 +97,14 @@ export function emptyScene() {
 
 // 接口取值的字段路径：只接受 a.b[0].c 这种点/下标访问，不执行任何表达式。
 // `$` 单独出现表示整个响应体（设备点位接口返回裸标量 777 / true），其余 `$name` 仍是普通键。
-// 因此正则无需改动：`$` 由 parseValuePath 单独识别，不会与普通键冲突。
-const API_VALUE_PATH = /^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*|\[[0-9]{1,4}\])*$/
+// 因此 `$` 由 parseValuePath 单独识别，不会与普通键冲突。
+//
+// 数组根必须放行：`/users` 这类接口的响应根就是数组，试读面板摊平后第一条路径就是
+// `[0].name`；若要求首段是标识符，用户点选字段后保存必然报 invalidBinding。
+// 首段因此是二选一：`[n]` 起始的纯下标，或标识符；后续仍只允许 `.key` 与 `[n]`。
+// 与 `api-value.mjs#parseValuePath`、`assets.mjs#VARIABLE_API_PATH`、Kotlin 侧
+// `drawingApiPathPattern` 是同一套语法，改这里必须四处一起改。
+const API_VALUE_PATH = /^(?:\[[0-9]{1,4}\]|[A-Za-z_$][A-Za-z0-9_$]*)(?:\.[A-Za-z_$][A-Za-z0-9_$]*|\[[0-9]{1,4}\])*$/
 
 /** 接口取值脚本上限：与后端校验一致；脚本只做取值，不做请求。 */
 export const API_SCRIPT_MAX = 8192

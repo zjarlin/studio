@@ -1,5 +1,6 @@
-// curl → 接口资产草稿：纯函数，不碰网络、不猜业务语义。
-// 只做「命令行参数 → 方法 / URL / 请求头 / 请求体」的机械翻译，
+// curl ↔ 接口配方：纯函数，不碰网络、不猜业务语义。
+// 正向只做「命令行参数 → 方法 / URL / 请求头 / 请求体」的机械翻译；
+// 反向（buildCurl）把同一份配方重新渲染成可粘贴、可执行的 curl，供编辑器双向对照。
 // 拿不准的部分（语义化命名、字段补全）交给可选的 AI 结构化输出，不在这里编造。
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
@@ -401,4 +402,63 @@ export function curlDraft(parsed, options = {}) {
     headers: { ...(parsed?.headers ?? {}) },
     body: String(parsed?.body ?? '')
   }
+}
+
+/* ------------------------- 接口配方 → curl（反向） ------------------------- */
+
+/**
+ * 导出 curl 时默认打码的请求头。
+ * 口径与 `packages/common/openapi-workbench` 的 `isSensitiveHeader` 一致：
+ * 两处都是「给人看的 curl 文本」，凭据不该出现在工单、截图和聊天记录里。
+ * 判定只看头名，不看值：值可能本来就写成 `{{token}}`，替换掉反而更难排查。
+ */
+const SENSITIVE_HEADER = /(?:^|[-_])(?:authorization|cookie)(?:$|[-_])/
+export function isSensitiveHeader(name) {
+  const normalized = String(name ?? '').trim().toLowerCase()
+  if (SENSITIVE_HEADER.test(normalized)) return true
+  return normalized.includes('token') || normalized.includes('api-key') || normalized.includes('apikey')
+}
+
+/** POSIX shell 单引号转义：单引号本身要写成 `'\''`，其余字符原样。 */
+function shellQuote(text) {
+  return `'${String(text ?? '').replace(/'/g, "'\\''")}'`
+}
+
+/**
+ * 接口配方 → curl 命令。与 `parseCurl` 互为逆运算（往返一致性见 `test/curl.test.mjs`）：
+ * 同一份「方法 + URL + 头 + 体」既能粘进命令行，也能从命令行粘回来。
+ *
+ * - 方法一律显式写 `--request`，不依赖 curl 的「有请求体就 POST」推断；
+ * - URL 与每个请求头、请求体都用单引号包起来，`{{name}}` 占位符原样保留；
+ * - GET/HEAD 不输出请求体（与 `parseCurl` 丢掉 GET 请求体、与后端校验同一口径）；
+ * - `maskSecrets` 为真时，`Authorization` / `Cookie` / 含 `token`、`api-key` 的头值替换成 `***`。
+ *
+ * @param {{ method?: string, url?: string, headers?: Record<string, unknown>, body?: string }} content
+ * @param {{ maskSecrets?: boolean }} [options]
+ * @returns {string}
+ */
+export function buildCurl(content, options = {}) {
+  const method = String(content?.method ?? 'GET').trim().toUpperCase()
+  if (!HTTP_METHODS.includes(method)) {
+    throw new CurlError(`不支持的请求方法：${method}（只支持 ${HTTP_METHODS.join('、')}）`)
+  }
+  const url = String(content?.url ?? '').trim()
+  if (!url) throw new CurlError('没有接口地址：接口配方里需要有 URL')
+  const mask = options.maskSecrets === true
+  const lines = [`curl --request ${method} ${shellQuote(url)}`]
+  const headers = content?.headers
+  if (headers && typeof headers === 'object' && !Array.isArray(headers)) {
+    for (const [rawName, rawValue] of Object.entries(headers)) {
+      const name = String(rawName ?? '').trim()
+      // 空头名等于没有这个头：与 content() 落库前 `filter(header => header.name.trim())` 对齐。
+      if (!name) continue
+      const value = mask && isSensitiveHeader(name) ? '***' : String(rawValue ?? '')
+      lines.push(`  --header ${shellQuote(`${name}: ${value}`)}`)
+    }
+  }
+  const body = typeof content?.body === 'string' ? content.body : ''
+  if (body.trim() && method !== 'GET' && method !== 'HEAD') {
+    lines.push(`  --data-raw ${shellQuote(body)}`)
+  }
+  return lines.join(' \\\n')
 }

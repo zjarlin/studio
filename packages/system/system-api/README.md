@@ -5,6 +5,16 @@
 `import * as XxxApi from '@zjarlin/system-api/...'`；宿主不再保留 `frontend/api/**` 转发别名。
 本包无页面、无 `pages.ts`、不进 `pageCatalog()`。
 
+## 后端半边
+
+同一包还提供 `@zjarlin/system-api/backend` 与 `@zjarlin/system-api/shared`：前者是
+`/admin-api/**` 兼容信封、认证/runtime tRPC router 与 REST 映射器，后者是供宿主注入的
+认证和 runtime 接口。后端半边不读取数据库、JWT 密钥或宿主环境配置，也不依赖
+`backend-ts`；宿主显式注入 `system-auth`、`system-runtime-crud` 与请求上下文解析器。
+
+数据库迁移、令牌签发和 runtime SQL 分别留在各自的 system 包。所有后端验证在 182
+TeamCity 执行，Mac mini 只做静态检查。
+
 ## 约定
 
 - 请求走 `import request from '@ui-kit/http'`（可注入门面）。宿主启动时用

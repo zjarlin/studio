@@ -3,12 +3,32 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统管理 REST 客户端（按 @ui-kit/http 约定，由宿主注入请求实现）",
+  "description": "系统管理共享 API：前端 REST 客户端与后端 tRPC/REST 协议适配器。",
   "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts",
     "./infra/*": "./frontend/infra/*",
     "./system/*": "./frontend/system/*"
   },
   "peerDependencies": {
     "dayjs": "*"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@trpc/server": "11.28.3",
+    "@zjarlin/platform-http": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  },
+  "engines": {
+    "bun": ">=1.4.0",
+    "node": ">=24.11.0"
   }
 }

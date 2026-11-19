@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { EntitySchema } from "typeorm"
 
 import * as dbPlugin from "../backend/index.ts"
@@ -265,6 +268,32 @@ describe("sql.js 上的真实 SQL 语义", () => {
       expect(inside.rows).toEqual([{ n: 1 }])
     })
     await fiber.dispose()
+  })
+
+  test("SQLite 原子写回失败后，下一次持久化仍可恢复", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "platform-db-persist-"))
+    const location = join(directory, "database.sqlite")
+    try {
+      const { root, fiber } = await bootDb({
+        driver: "sqljs",
+        connect: { location },
+      })
+      const db = root.db
+      await db.ready()
+      // 占住最终路径让原子 rename 失败，模拟一次磁盘持久化故障。
+      await mkdir(location)
+      await expect(
+        db.query("CREATE TABLE widget (id INTEGER PRIMARY KEY, label TEXT)"),
+      ).rejects.toThrow()
+      // 恢复目标路径后用一个新写入验证持久化队列可继续工作。首次 CREATE 已进入内存库，
+      // 若重跑同名 CREATE 会先因「表已存在」失败，反而掩盖持久化队列是否恢复。
+      await rm(location, { recursive: true })
+      await db.query("INSERT INTO widget (id, label) VALUES (?, ?)", [1, "persisted"])
+      expect((await readFile(location)).byteLength).toBeGreaterThan(0)
+      await fiber.dispose()
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   test("约束冲突分类为 conflict，其余为 rejected", async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CardMatrix } from '@ui-kit/components/CardMatrix'
-import { computed, nextTick, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
@@ -25,8 +25,16 @@ const props = withDefaults(
     logicEditor?: Component
     /** 左侧分栏选中的接口标识：矩阵里该条高亮并滚到可见处。 */
     selectedCode?: string
+    /**
+     * 是否接管 Cmd/Ctrl+O。
+     *
+     * 宿主用 `v-show` 切页签时本面板一直是挂载着的：不掌握"我现在是不是当前页签"，
+     * 就会在图元页签里把浏览器的「打开文件」抢走。宿主按当前页签传这个开关，
+     * 默认 true 只是为了让单独使用本面板的容器不必额外接线。
+     */
+    shortcutActive?: boolean
   }>(),
-  { disabled: false, selectedCode: '' }
+  { disabled: false, selectedCode: '', shortcutActive: true }
 )
 const emit = defineEmits<{
   assets: [assets: ApiAsset[]]
@@ -68,6 +76,34 @@ const {
   onSaving: (value) => emit('saving', value),
   ports: props.ports
 })
+/** 面板根节点：快捷键要靠它判断自己现在是不是可见页签（见 `shortcutBlocked`）。 */
+const libraryRoot = ref<HTMLElement | null>(null)
+
+/* --------------------------- Cmd/Ctrl+O 导入 curl ---------------------------
+ * 在线 Postman 的肌肉记忆是「Cmd+O 打开一条请求」，这里落到「粘贴 curl 建接口」：
+ * 只有一条输入框、粘完直接进表单填方法/地址/头/体，比先点按钮再找入口少两步。
+ * 浏览器默认的 Cmd+O 是「打开本地文件」，对本面板没有意义，所以命中时一律 preventDefault；
+ * 但只有真的会响应时才拦——页签不在前台、面板被禁、已有对话框开着，都该把快捷键让出去。
+ */
+function shortcutBlocked() {
+  if (!props.shortcutActive || props.disabled || saving.value) return true
+  if (dialogVisible.value || importVisible.value || curlVisible.value) return true
+  // v-show 隐藏时没有 offsetParent：面板在其它页签上也注册着监听，不能抢快捷键。
+  return libraryRoot.value?.offsetParent === null
+}
+
+function onShortcut(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+  if (event.key.toLowerCase() !== 'o') return
+  if (event.isComposing || event.repeat) return
+  if (shortcutBlocked()) return
+  event.preventDefault()
+  openCurl()
+}
+
+onMounted(() => window.addEventListener('keydown', onShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
+
 const existing = computed(() => Boolean(form.id))
 const existingCodes = computed(() => apis.value.map((asset) => asset.code))
 
@@ -101,13 +137,15 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
 </script>
 
 <template>
-  <section class="api-library">
+  <section ref="libraryRoot" class="api-library">
     <header class="api-library__header">
       <h2>接口库</h2>
       <div class="api-library__actions">
         <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
         <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
-        <ElButton :disabled="disabled || saving" @click="openCurl">粘贴 curl</ElButton>
+        <ElButton :disabled="disabled || saving" title="粘贴 curl 新建接口（⌘O / Ctrl+O）" @click="openCurl"
+          >粘贴 curl<span class="api-library__shortcut" aria-hidden="true">⌘O</span></ElButton
+        >
         <ElButton type="primary" :disabled="disabled || saving" @click="openCreate"
           >新建接口</ElButton
         >
@@ -204,6 +242,15 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
 }
 .api-library__actions .el-button {
   margin-left: 0;
+}
+.api-library__shortcut {
+  margin-left: 6px;
+  padding: 0 3px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.4;
+  opacity: 0.7;
 }
 .api-library__summary {
   display: flex;

@@ -41,6 +41,14 @@ export interface DbConnection {
   setEntities(entities: readonly DbEntityLike[]): Promise<void>
   /** 已注册实体名（诊断用）。 */
   entityNames(): string[]
+  /**
+   * 把当前连接中的可变状态刷入外部存储。
+   *
+   * PostgreSQL 不需要该能力；sql.js 用它把内存数据库原子导出到文件。
+   * 调用方不应依赖方言分支，存在即可在写入事务提交后统一调用。
+   */
+  persist?(): Promise<void>
+  /** 关闭连接；sql.js 配置了文件位置时，关闭前先完成最后一次持久化。 */
   close(): Promise<void>
 }
 

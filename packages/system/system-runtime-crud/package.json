@@ -1,0 +1,24 @@
+{
+  "name": "@zjarlin/system-runtime-crud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "数据库表运行时 CRUD 能力：按受信资源定义提供权限、租户、分页与精确数值约束。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

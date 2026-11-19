@@ -29,7 +29,7 @@ export {
   openApiOperations,
   parseOpenApiDocument
 } from './openapi.mjs'
-export { CurlError, curlDraft, parseCurl } from './curl.mjs'
+export { CurlError, buildCurl, curlDraft, isSensitiveHeader, parseCurl } from './curl.mjs'
 export {
   API_ROOT_PATH,
   apiScriptValue,

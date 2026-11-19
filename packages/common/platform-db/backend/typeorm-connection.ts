@@ -1,5 +1,8 @@
 import "reflect-metadata"
 
+import { mkdir, open, rename, rm } from "node:fs/promises"
+import { dirname } from "node:path"
+
 import { DataSource, type QueryRunner } from "typeorm"
 
 import type {
@@ -92,6 +95,27 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
 
   /** 实体集合是**替换**语义：按 owner 分组后拼成一份完整列表再重建。 */
   let entities: readonly DbEntityLike[] = []
+  // 持久化按提交顺序串行，但队列自身必须始终回到 fulfilled。否则某次磁盘写入失败后，
+  // 后续每次 persist 都会复用同一个 rejected Promise，进程重启前再也不能恢复落盘。
+  let persistTail: Promise<void> = Promise.resolve()
+
+  const persist = options.dialect === "sqljs" && connect.location !== undefined
+    ? async (): Promise<void> => {
+        const location = connect.location as string
+        const write = persistTail.then(async () => {
+          const driver = dataSource.driver as unknown as SqljsDriverLike
+          await writeFileAtomically(location, driver.export())
+        })
+        persistTail = write.catch(() => undefined)
+        await write
+      }
+    : undefined
+
+  const persistIfSqlite = async (): Promise<void> => {
+    if (persist !== undefined) {
+      await persist()
+    }
+  }
 
   const connection: DbConnection = {
     driver: options.name,
@@ -105,6 +129,9 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       try {
         await runner.connect()
         const raw = await runner.query(text, [...params], true)
+        if (!isReadOnlyStatement(text)) {
+          await persistIfSqlite()
+        }
         return toResult<R>(raw)
       } finally {
         await runner.release()
@@ -121,6 +148,7 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       try {
         const value = await fn(sessionOf(runner))
         await runner.commitTransaction()
+        await persistIfSqlite()
         return value
       } catch (error) {
         try {
@@ -148,8 +176,17 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       return entities.map((entity) => entityNameOf(entity)).filter((name): name is string => name !== undefined)
     },
 
+    ...(persist === undefined ? {} : { persist }),
+
     async close(): Promise<void> {
-      if (dataSource.isInitialized) await dataSource.destroy()
+      if (!dataSource.isInitialized) {
+        return
+      }
+      try {
+        await persistIfSqlite()
+      } finally {
+        await dataSource.destroy()
+      }
     },
   }
 
@@ -158,4 +195,35 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
 
 function entityNameOf(entity: DbEntityLike): string | undefined {
   return entity.options?.name ?? entity.name
+}
+
+interface SqljsDriverLike {
+  export(): Uint8Array
+}
+
+function isReadOnlyStatement(sql: string): boolean {
+  const normalized = sql.trimStart().toLowerCase()
+  return normalized.startsWith("select")
+    || normalized.startsWith("pragma")
+    || normalized.startsWith("explain")
+}
+
+async function writeFileAtomically(location: string, bytes: Uint8Array): Promise<void> {
+  const directory = dirname(location)
+  await mkdir(directory, { recursive: true })
+  const temporary = `${location}.${process.pid}.${Date.now()}.tmp`
+  const handle = await open(temporary, "wx")
+  try {
+    await handle.writeFile(bytes)
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+
+  try {
+    await rename(temporary, location)
+  } catch (error) {
+    await rm(temporary, { force: true })
+    throw error
+  }
 }

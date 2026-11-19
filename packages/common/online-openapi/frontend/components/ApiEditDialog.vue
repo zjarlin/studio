@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch, type Component } from 'vue'
+import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
+import { buildCurl, parseCurl } from '../curl.mjs'
 import type { ApiForm, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
 
@@ -71,6 +72,113 @@ function addHeader() {
 function removeHeader(index: number) {
   props.form.headers.splice(index, 1)
 }
+
+/* ------------------------------ 原始 curl 面板 ------------------------------
+ * 与表单是同一份请求的两种写法：表单改 → curl 重算，curl 改 → 点「应用到表单」才回写。
+ * 之所以不做「边打字边回写」，是因为半截 curl（比如刚删掉引号）解析必然失败，
+ * 边写边覆盖会让表单在作者打字时反复被清空；这里只把是否偏离标出来，回写由人确认。
+ * 脱敏开关只影响展示与复制：`***` 不能回填，所以勾选时禁用编辑与回写。
+ */
+const curlOpen = ref(false)
+const curlMask = ref(false)
+const curlText = ref('')
+const curlError = ref('')
+/** 手动改过 curl、还没回写表单：此时表单再变不能把手写内容覆盖掉。 */
+const curlEdited = ref(false)
+
+function headerObject(): Record<string, string> {
+  return Object.fromEntries(
+    props.form.headers
+      .filter((header) => header.name.trim())
+      .map((header) => [header.name.trim(), header.value])
+  )
+}
+
+/** 生成当前请求的 curl 文本；地址或方法还不合法时返回 ''，由调用方决定怎么提示。 */
+function renderCurl(mask = curlMask.value): string {
+  return buildCurl(
+    { method: props.form.method, url: props.form.url, headers: headerObject(), body: props.form.body },
+    { maskSecrets: mask }
+  )
+}
+
+function regenerateCurl() {
+  curlError.value = ''
+  try {
+    curlText.value = renderCurl()
+    curlEdited.value = false
+  } catch (cause) {
+    // 新建表单还没填地址时就属于这一档：面板打开着，只是还没有可展示的 curl。
+    curlText.value = ''
+    curlError.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+function toggleCurl() {
+  curlOpen.value = !curlOpen.value
+  if (curlOpen.value) regenerateCurl()
+}
+
+function onCurlInput() {
+  curlEdited.value = true
+  curlError.value = ''
+}
+
+/** curl → 表单：只覆盖方法/地址/请求头/请求体，名称、标识、说明与逻辑都不动。 */
+async function applyCurl() {
+  if (curlMask.value) return
+  curlError.value = ''
+  try {
+    const parsed = parseCurl(curlText.value)
+    props.form.method = parsed.method
+    props.form.url = parsed.url
+    props.form.headers = Object.entries(parsed.headers).map(([name, value]) => ({
+      name,
+      value: String(value)
+    }))
+    props.form.body = parsed.body
+    curlEdited.value = false
+    await nextTick()
+    regenerateCurl()
+  } catch (cause) {
+    curlError.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+async function copyCurl() {
+  const text = curlText.value || renderCurl()
+  try {
+    await navigator.clipboard.writeText(text)
+    curlError.value = ''
+  } catch {
+    curlError.value = '浏览器拒绝了剪贴板访问，请手动选中文本复制'
+  }
+}
+
+// 表单变了就重算展示文本——除非作者正在改 curl 自己（curlEdited）。
+// 依赖写成显式字段串而不是深监听：请求头数组就地增删，深监听容易漏或抖。
+watch(
+  () => [props.form.method, props.form.url, props.form.body, JSON.stringify(headerObject())],
+  () => {
+    if (!curlOpen.value || curlEdited.value) return
+    regenerateCurl()
+  }
+)
+// 脱敏开关要无条件重算：带着未回写的手改内容切到打码，屏幕上就会是一份旧的明文，
+// 与「隐藏凭据」的承诺正好相反。切一次就等于把文本重新对齐到当前表单。
+watch(curlMask, () => {
+  if (!curlOpen.value) return
+  curlEdited.value = false
+  regenerateCurl()
+})
+// 关掉或换一条资产时收起面板：下一次打开重新按表单生成。
+watch(visible, (open) => {
+  if (!open) {
+    curlOpen.value = false
+    curlEdited.value = false
+    curlError.value = ''
+  }
+})
 </script>
 
 <template>
@@ -203,6 +311,62 @@ function removeHeader(index: number) {
       <div v-if="testResult || testError" class="api-form__wide api-form__result">
         <strong>{{ testError ? '测试失败' : '测试响应' }}</strong>
         <pre>{{ testError || testResult }}</pre>
+      </div>
+
+      <div v-if="form.transport !== 'host'" class="api-form__wide api-curl">
+        <div class="api-form__heading">
+          <button
+            type="button"
+            class="api-curl__toggle"
+            :aria-expanded="curlOpen"
+            aria-controls="api-curl-text"
+            :disabled="saving"
+            @click="toggleCurl"
+          >
+            {{ curlOpen ? '收起原始 curl' : '原始 curl' }}
+          </button>
+          <template v-if="curlOpen">
+            <ElCheckbox v-model="curlMask" :disabled="saving">隐藏凭据</ElCheckbox>
+            <button
+              type="button"
+              class="api-curl__apply"
+              :disabled="saving || curlMask"
+              @click="applyCurl"
+            >
+              应用到表单
+            </button>
+            <button
+              type="button"
+              class="api-curl__apply"
+              :disabled="!curlText && !form.url"
+              @click="copyCurl"
+            >
+              复制
+            </button>
+          </template>
+        </div>
+        <template v-if="curlOpen">
+          <textarea
+            id="api-curl-text"
+            v-model="curlText"
+            aria-label="原始 curl"
+            :readonly="curlMask"
+            :disabled="saving"
+            rows="8"
+            spellcheck="false"
+            @input="onCurlInput"
+          />
+          <p v-if="curlError" class="api-form__hint api-curl__error" role="alert">{{ curlError }}</p>
+          <p v-else-if="curlMask" class="api-form__hint">
+            已隐藏凭据；带 <code>***</code> 的文本不能回写表单，需要回写请先取消勾选。
+          </p>
+          <p v-else-if="curlEdited" class="api-form__hint">
+            已手工修改，还没应用：点「应用到表单」才会覆盖方法、地址、请求头和请求体。
+          </p>
+          <p v-else class="api-form__hint">
+            与上方表单是同一份请求：表单改动会重算这里，改这里再点「应用到表单」回写。
+          </p>
+        </template>
       </div>
     </div>
 
@@ -380,5 +544,58 @@ function removeHeader(index: number) {
   white-space: pre-wrap;
   word-break: break-word;
   background: var(--el-fill-color-light);
+}
+.api-curl {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.api-curl .api-form__heading {
+  flex-wrap: wrap;
+}
+.api-curl textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.api-curl__toggle,
+.api-curl__apply {
+  padding: 3px 8px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.api-curl__toggle:hover:not(:disabled),
+.api-curl__apply:hover:not(:disabled) {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.api-curl__toggle:disabled,
+.api-curl__apply:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.api-curl .el-checkbox {
+  height: auto;
+  font-size: 12px;
+}
+.api-curl__error {
+  color: var(--el-color-danger);
 }
 </style>

@@ -1028,9 +1028,15 @@ private fun validateDrawingVisibility(content: Map<String, Any?>) {
 /**
  * 图元的接口取值：code 指向接口资产，path 只做点/下标访问，不执行表达式。
  * `$` 单独出现表示整个响应体：设备物模型点位接口返回裸标量（777 / true），根就是读数。
+ *
+ * 首段允许 `[n]`：响应根是数组时（列表类接口）字段路径天然从下标开始，试读面板摊平后
+ * 第一条路径就是 `[0].name`；要求首段是标识符会让「点选字段 → 保存」必然失败。
+ * 与前端 `scene-core.mjs#API_VALUE_PATH`、`api-value.mjs#parseValuePath`、
+ * `scada-runtime/assets.mjs#VARIABLE_API_PATH` 是同一套语法，四处必须一起改。
  */
 private val DRAWING_API_CODE = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
-private val DRAWING_API_PATH = Regex("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*|\\[[0-9]{1,4}])*$")
+private val DRAWING_API_PATH =
+    Regex("^(?:\\[[0-9]{1,4}]|[A-Za-z_$][A-Za-z0-9_$]*)(?:\\.[A-Za-z_$][A-Za-z0-9_$]*|\\[[0-9]{1,4}])*$")
 
 /** 接口取值脚本上限，与前端 scene.mjs 的 API_SCRIPT_MAX 一致。 */
 private const val DRAWING_API_SCRIPT_MAX = 8192

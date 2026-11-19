@@ -183,6 +183,7 @@ watch(
         :logic-editor="MonacoTemplateEditor"
         :disabled="disabled || loading"
         :selected-code="selectedCode"
+        :shortcut-active="tab === 'apis'"
         @assets="setAssets"
         @dirty="setDirty('apis', $event)"
         @saving="onSaving"

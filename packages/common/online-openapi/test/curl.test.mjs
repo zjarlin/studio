@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CurlError, curlDraft, parseCurl, tokenizeCurl } from '../frontend/curl.mjs'
+import { CurlError, buildCurl, curlDraft, isSensitiveHeader, parseCurl, tokenizeCurl } from '../frontend/curl.mjs'
 
 test('裸 URL 默认 GET', () => {
   const result = parseCurl('curl https://api.example.com/v1/devices')
@@ -96,4 +96,104 @@ test('curlDraft 生成合法标识与展示名', () => {
 test('不带参数的 curl 片段不会把程序名当 URL', () => {
   assert.deepEqual(tokenizeCurl('  curl   https://a.io/x  '), ['https://a.io/x'])
   assert.deepEqual(tokenizeCurl('$ curl https://a.io/x'), ['https://a.io/x'])
+})
+
+/* ------------------------- 反向：接口配方 → curl ------------------------- */
+
+test('buildCurl 输出的就是用户示例那条 GET', () => {
+  assert.equal(
+    buildCurl({ method: 'get', url: 'https://jsonplaceholder.typicode.com/users' }),
+    "curl --request GET 'https://jsonplaceholder.typicode.com/users'"
+  )
+})
+
+test('GET/HEAD 不输出请求体，其它方法带 --data-raw', () => {
+  const body = '{"a":1}'
+  assert.equal(buildCurl({ method: 'GET', url: 'https://a.io/x', body }), "curl --request GET 'https://a.io/x'")
+  assert.equal(buildCurl({ method: 'HEAD', url: 'https://a.io/x', body }), "curl --request HEAD 'https://a.io/x'")
+  assert.equal(
+    buildCurl({ method: 'POST', url: 'https://a.io/x', body }),
+    "curl --request POST 'https://a.io/x' \\\n  --data-raw '{\"a\":1}'"
+  )
+  // 只有空白的请求体等于没有：不要输出一个空的 --data-raw。
+  assert.equal(
+    buildCurl({ method: 'POST', url: 'https://a.io/x', body: '  ' }),
+    "curl --request POST 'https://a.io/x'"
+  )
+})
+
+test('buildCurl 每个请求头一行并跳过空头名', () => {
+  const text = buildCurl({
+    method: 'POST',
+    url: 'https://a.io/x',
+    headers: { 'Content-Type': 'application/json', '  ': 'dropped', 'X-A': '1' },
+    body: '{}'
+  })
+  assert.equal(
+    text,
+    [
+      "curl --request POST 'https://a.io/x'",
+      "  --header 'Content-Type: application/json'",
+      "  --header 'X-A: 1'",
+      "  --data-raw '{}'"
+    ].join(' \\\n')
+  )
+})
+
+test('buildCurl 与 parseCurl 往返一致（含单引号与占位符）', () => {
+  const content = {
+    method: 'PATCH',
+    url: 'https://a.io/devices/{{deviceId}}/points?k={{key}}',
+    headers: { 'Content-Type': 'application/json', 'X-Note': "it's fine" },
+    body: '{"value":1}'
+  }
+  assert.deepEqual(parseCurl(buildCurl(content)), content)
+})
+
+test('buildCurl 的 GET 往返会丢掉请求体，与解析规则一致', () => {
+  const text = buildCurl({ method: 'GET', url: 'https://a.io/x', body: '{"a":1}' })
+  const parsed = parseCurl(text)
+  assert.equal(parsed.method, 'GET')
+  assert.equal(parsed.body, '')
+})
+
+test('maskSecrets 只打码凭据头，头名与其它值原样保留', () => {
+  const masked = buildCurl(
+    {
+      method: 'GET',
+      url: 'https://a.io/x',
+      headers: {
+        Authorization: 'Bearer secret',
+        Cookie: 'sid=1',
+        'X-Api-Key': 'k',
+        'X-Token': 't',
+        'X-Trace': 'ok'
+      }
+    },
+    { maskSecrets: true }
+  )
+  assert.doesNotMatch(masked, /secret|sid=1|'k'|'t'/)
+  assert.match(masked, /'Authorization: \*\*\*'/)
+  assert.match(masked, /'Cookie: \*\*\*'/)
+  assert.match(masked, /'X-Api-Key: \*\*\*'/)
+  assert.match(masked, /'X-Token: \*\*\*'/)
+  assert.match(masked, /'X-Trace: ok'/)
+  // 打码文本不可回填：解析出来的头值只能是 ***。
+  assert.equal(parseCurl(masked).headers.Authorization, '***')
+})
+
+test('isSensitiveHeader 判定只看头名', () => {
+  for (const name of ['Authorization', 'authorization', 'Cookie', 'set-cookie', 'X-Api-Key', 'apikey', 'X-TOKEN'])
+    assert.equal(isSensitiveHeader(name), true, name)
+  // 含 token / api-key 的整词匹配沿用 openapi-workbench 的口径（子串命名也算敏感）；
+  // 误判只会多打一次码，漏判会把凭据写进工单和截图，代价不对称。
+  assert.equal(isSensitiveHeader('X-Tokenizer'), true)
+  for (const name of ['Content-Type', 'X-Trace', '', undefined])
+    assert.equal(isSensitiveHeader(name), false, String(name))
+})
+
+test('非法方法与空地址抛中文 CurlError', () => {
+  assert.throws(() => buildCurl({ method: 'TRACE', url: 'https://a.io/x' }), CurlError)
+  assert.throws(() => buildCurl({ method: 'GET', url: '   ' }), /没有接口地址/)
+  assert.throws(() => buildCurl({ method: '', url: 'https://a.io/x' }), /不支持的请求方法/)
 })
