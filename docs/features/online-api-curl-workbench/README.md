@@ -105,6 +105,9 @@ Kotlin 日志 `/tmp/iot-scada-test2.log`（`[176 tests successful] [0 tests fail
 | `vue-tsc -p scripts/api-binding/tsconfig.json` | EXIT=0 |
 | `./kotlin test -m iot-scada`（`/root/wt-kotlin-api-20261119`） | 31 containers successful / 176 tests successful / 0 failed |
 
+复跑日志（182）：`/root/ci/wt-curl-20261119/logs/verify-api-{curl-rerun2,binding,curl-negative,binding-negative}-rerun.log`
+与 `tsc-api-{curl,binding}-rerun.log`（两条 tsc 日志为空即无诊断），Kotlin 为 `/tmp/iot-scada-test3.log`。
+
 一条环境注记：`verify-api-curl.mjs` 第一次复跑时 `page.goto` 在 30s 超时——
 那台机器当时 load average 13.5，`/tmp/api-curl-vite` 依赖预打包冷启动吃满了时间，
 `127.0.0.1:5259` 还没起来。缓存预热后原样重跑即 12/12。这不是断言失败，
