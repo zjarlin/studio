@@ -1,6 +1,8 @@
 # 用户与权限页面包
 
-`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件。页面不自己发请求之外的任何宿主假设：接口来自 `@zjarlin/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@zjarlin/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+
+维护、扩展与宿主接入规则（含后端同步的取舍与未迁移项）见 [AGENTS.md](AGENTS.md)。
 
 ## 页面注册
 
@@ -48,6 +50,63 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 | `system/user/profile` | 个人资料读取与更新、改密码 |
 | `system/user/socialUser` | 社交账号绑定（当前入口已注释） |
 
+## 后端半边（`backend/`）：菜单目录同步
+
+包名里的 `-ui` 是历史名，**现在这个包也承载后端半边**（与 `system-area` 同一个做法：包名保持不变，
+免得与 `ui/package.json` 的依赖、后端菜单的 `component`、`pages.ts` 的既有接线脱钩）。
+
+对应 Kotlin `studio/lib/system/user` 的 `menu/` 五个文件（`MenuCatalog.kt` / `MenuCatalogService.kt`
+342 行 / `MenuMetadata.kt` / `MenuOverrides.kt` / `MenuValues.kt`）。职责是：把前端构建产物
+`virtual:page-catalog` 生成的菜单声明**物化**成 `system_menu` 行，并把「源码默认值 / 人工覆盖 /
+上次生效值」三类状态持久化到 `system_menu_metadata`——**不是**菜单 CRUD 页面。
+
+| 端点 | 入参 | 语义 |
+| --- | --- | --- |
+| `POST /system/menu/metadata/sync` | `MenuCatalog` JSON 体 | 物化声明，返回本次声明的条目数（含按钮）；仅平台管理员 |
+| `GET /system/menu/metadata/exists?id=` | `id` 十进制字符串 | 该菜单是否由目录接管（有元数据行） |
+| `PUT /system/menu/metadata/reset?id=` | `id` 十进制字符串 | 清空人工覆盖回到源码默认值；无元数据行时 `false` |
+
+tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（query）/ `menu.reset`（mutation）。
+
+对外两个入口共享同一份 `MenuCatalogService`：
+
+```ts
+import {
+  InProcessMenuCatalogLock, MenuCatalogService, createMenuRouter, menuRouteModule,
+} from '@zjarlin/system-user-ui/backend'
+
+const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
+const rest = menuRouteModule(catalog)                                        // 交给 LegacyHttpApplication 的 modules
+const trpc = createMenuRouter(http, { catalog })                             // http.add('menu', trpc)
+```
+
+`MenuCatalogService` 的三件事，任何一件都不能按「简单」重写：
+
+- **认领**：首次同步按 `component`（页面）/ URL + 根级（目录）/ 页内身份 → 文案 + 权限码 + 同一父级
+  （按钮）认领**已有的**菜单行，保留原 `menu_id`，于是角色授权 `role_menu_mapping` 不用重建。
+  换包（metaId 前缀变了）时接管原元数据行，否则会按新 identity 再插一行撞 `menu_id` 唯一键。
+- **人工覆盖捕获**：只有「当前库值 ≠ 上次生效值」的字段才算人工改过。判据错了会让每次源码升级
+  都吞掉用户的显隐设置，或者永远改不回来。
+- **保活**：声明里消失的菜单只停用（`status=0, visible=false`），不删；目录若还有未声明的旧孩子
+  就继续保活，否则侧栏会留下点不开的空壳。重装时覆盖仍在，`reset` 才清空。
+
+### 与 Kotlin 的三处差异
+
+1. **互斥降级为进程内锁**。Kotlin `DatabaseLock` 在 PostgreSQL 上走会话级 advisory lock（跨进程），
+   单文件 SQLite 走 `ConcurrentHashMap`。TS 侧目前只有后者：`platform-db` 的驱动契约只暴露
+   `query` / `transaction`，没有「拿连接专属锁」这一概念，而 advisory lock 必须绑在同一个会话上
+   （在 `transaction()` 里另开语句去 `pg_try_advisory_lock` 会锁在池化连接上、事务结束不一定释放）。
+   影响仅限多实例共用同一 PostgreSQL 的场景：并发同步不会损坏数据（各自事务里整行覆盖），
+   但后提交者赢、`applied` 可能落后一轮。修法是在 `MenuCatalogDbConnection` 增加
+   `tryAdvisoryLock(key)` 由 postgres 驱动实现，**不要**在服务里分支方言。
+2. **`MenuOverrides`（`CrudMutationSpi`）未迁移**。Kotlin 把后台表单提交转成人工覆盖是靠
+   `afterUpdate` / `afterUpsert` 钩子，挂在 CRUD 事务里。TS 侧没有 CRUD 生命周期 SPI，
+   所以「管理员在视图管理页改一行 → 记成覆盖」这一段仍由 JVM 侧或人工编辑承担；
+   同步侧的「不吃掉已有覆盖」已实现并有用例（`tests/service.test.ts` 头部注释同样写明）。
+3. **`id` 上限是 `Number.MAX_SAFE_INTEGER` 而不是 int32**。菜单主键是 BIGINT，真库里存在
+   `9000000000021`，按 int32 判会把真实菜单报成「格式错误」。超过 2^53 仍报格式错误 ——
+   这是已知协议边界（要让整条链路改 BigInt，会波及 `el-tree` 的 `node-key`）。
+
 ## 侧栏菜单快捷管理（额外导出）
 
 `@zjarlin/system-user-ui/components/sidebar-menu-admin` 不是页面，是一个**可装配到任意宿主导航上的管理件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。
@@ -63,11 +122,18 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 ## 依赖
 
-`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`，全部由宿主提供。
+前端半边：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`，全部由宿主提供
+（`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
+依赖图，实测 bun 1.4.2）。
+
+后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@zjarlin/system-api`
+写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
+`@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
+`error: Workspace dependency "@zjarlin/ui-kit" not found`。
 
 ## 验证
 
-纯逻辑单测（根节点 `parentId` 归一与路径校验）不依赖 Vue / Element Plus：
+前端纯逻辑单测（根节点 `parentId` 归一与路径校验）不依赖 Vue / Element Plus：
 
 ```bash
 node --test 'packages/system/system-user/frontend/**/*.test.mjs'
@@ -75,3 +141,17 @@ node --test 'packages/system/system-user/frontend/**/*.test.mjs'
 
 宿主 `ui/` 的 `npm test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成
 `.mjs` + `.d.mts`（同 `ui-kit/features/account/session.mjs` 的写法），不要把可测逻辑埋在 SFC 里。
+
+后端半边（本机只做编辑与只读静态核对，构建与测试在 182 执行；本包没有自己的 `node_modules`，
+tsc 与 bun 都借宿主 workspace 的那一份）：
+
+```bash
+cd /w/studio/packages/system/system-user && ./node_modules/.bin/tsc --noEmit -p tsconfig.json
+cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
+```
+
+`tests/service.test.ts` 跑的是**真 sql.js 连接**（不是记录式假库），逐条对照 Kotlin
+`MenuCatalogPersistenceTest`；`tests/route.test.ts` / `tests/trpc.test.ts` 覆盖鉴权顺序、错误文案与
+载荷形状；宿主 `backend-ts/tests/contracts/menu.test.ts` 从 REST 一路打到真 SQLite 库。
+真 PostgreSQL 的端到端结论与命令见
+`docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-20 于 182 取得」小节。

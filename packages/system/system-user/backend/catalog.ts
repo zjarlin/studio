@@ -1,0 +1,348 @@
+/**
+ * 菜单目录的纯逻辑半边：校验、稳定编号、字段映射与人工覆盖捕获。
+ *
+ * 与数据库无关，所以能逐条对照 Kotlin `MenuCatalogTest`
+ * （`studio/lib/system/user/src/test/kotlin/.../menu/MenuCatalogTest.kt`）。
+ * 失败一律抛 `platformError('validation', …)`，文案与 Kotlin `require` 的
+ * message 逐字一致 —— 前端 `MenuManagement.vue` 把这些文案直接弹给用户。
+ */
+
+import { createHash } from 'node:crypto'
+import { platformError } from '@zjarlin/platform-http/shared'
+import type { MenuCatalog, MenuDeclaration, MenuRow, MenuValues } from './contract.ts'
+
+/** 声明允许的字段值上限，与 Kotlin `validateCatalog` 的常量一一对应。 */
+const MAX_APPLICATION_LENGTH = 100
+const MAX_MENUS = 10_000
+const MAX_META_ID_LENGTH = 400
+/** `[A-Za-z0-9@/_.-]+`：应用标识会进 `system_menu_metadata.id`，不能带分隔符以外的字符。 */
+const APPLICATION_PATTERN = /^[A-Za-z0-9@/_.-]+$/
+/** 目录 / 页面 / 按钮。 */
+const TYPE_DIRECTORY = 1
+const TYPE_PAGE = 2
+const TYPE_BUTTON = 3
+
+/**
+ * `system_menu_metadata.id` 的稳定编号。
+ *
+ * 取 SHA-256 前 6 字节（48 位）十六进制，取负再减 1：菜单表的历史主键是正数自增，
+ * 负号段留给「源码声明出来、还没被人手改过」的菜单。48 位保证落在
+ * `Number.MAX_SAFE_INTEGER` 内 —— 用完整 64 位会让前端 `JSON.parse` 丢精度，
+ * 而菜单 id 会进 URL 与 `el-tree` 的 `node-key`，丢精度就是「点错节点」。
+ *
+ * 用 `node:crypto` 而不是 `crypto.subtle`：后者是异步的，而建树/认领都要在同步函数里算编号。
+ * 这个 import 只出现在 `backend/`，前端半边的 `pages.ts` 不会解析到它。
+ */
+export function stableMenuId(identity: string): number {
+  const bytes = sha256(identity)
+  let hex = ''
+  for (let index = 0; index < 6; index += 1) {
+    hex += (bytes[index] ?? 0).toString(16).padStart(2, '0')
+  }
+  // 48 位十六进制最大 281474976710655，远小于 2^53，不会丢精度。
+  return -(Number.parseInt(hex, 16) + 1)
+}
+
+function sha256(value: string): Uint8Array {
+  return createHash('sha256').update(value, 'utf8').digest()
+}
+
+/**
+ * 宣告目录的合法性。
+ *
+ * 顺序与 Kotlin 完全一致：先整体（版本、应用标识、规模、重复项），再逐条，
+ * 最后才做成环检测。**顺序是契约**：第一批错误文案会被前端原样弹给用户，
+ * 换顺序会让「既有非法版本又有空名称」的载荷报出不同的话。
+ */
+export function validateCatalog(catalog: MenuCatalog): void {
+  if (catalog.schemaVersion !== 1) {
+    throw platformError('validation', '不支持的菜单目录版本')
+  }
+  if (catalog.application.length > MAX_APPLICATION_LENGTH) {
+    throw platformError('validation', '应用标识过长')
+  }
+  if (!APPLICATION_PATTERN.test(catalog.application)) {
+    throw platformError('validation', '应用标识无效')
+  }
+  if (catalog.menus.length > MAX_MENUS) {
+    throw platformError('validation', '菜单目录过大')
+  }
+  if (new Set(catalog.packages).size !== catalog.packages.length) {
+    throw platformError('validation', '页面包重复')
+  }
+  const byId = new Map(catalog.menus.map((menu) => [menu.metaId, menu]))
+  if (byId.size !== catalog.menus.length) {
+    throw platformError('validation', '菜单稳定标识重复')
+  }
+  const components = catalog.menus.filter((menu) => menu.type === TYPE_PAGE).map((menu) => menu.component)
+  if (new Set(components).size !== components.length) {
+    throw platformError('validation', '菜单组件重复')
+  }
+  const packages = new Set(catalog.packages)
+  for (const menu of catalog.menus) {
+    validateDeclaration(menu, byId, packages)
+  }
+  // 成环检测：父链最长不超过节点数，走到底还回不到 null 就是环。
+  for (const menu of catalog.menus) {
+    let cursor = menu.parentMetaId
+    let hops = 0
+    while (cursor !== null) {
+      hops += 1
+      if (hops > catalog.menus.length) {
+        throw platformError('validation', `菜单父级成环：${menu.metaId}`)
+      }
+      // 父级存在性已在上面逐条校验，这里用 `getValue` 语义即可。
+      cursor = (byId.get(cursor) as MenuDeclaration).parentMetaId
+    }
+  }
+}
+
+function validateDeclaration(
+  menu: MenuDeclaration,
+  byId: ReadonlyMap<string, MenuDeclaration>,
+  packages: ReadonlySet<string>,
+): void {
+  if (menu.name.trim().length === 0) {
+    throw platformError('validation', '菜单名称为空')
+  }
+  // 按钮不参与路由，没有 path；目录与页面必须有。
+  if (menu.type !== TYPE_BUTTON && menu.path.trim().length === 0) {
+    throw platformError('validation', '菜单路径为空')
+  }
+  if (menu.metaId.length < 1 || menu.metaId.length > MAX_META_ID_LENGTH) {
+    throw platformError('validation', '菜单稳定标识无效')
+  }
+  if (!(menu.status >= 0 && menu.status <= 1) || !(menu.type >= 1 && menu.type <= 3)) {
+    throw platformError('validation', '菜单类型或状态无效')
+  }
+  if (menu.type === TYPE_PAGE) {
+    if (!packages.has(menu.packageName)) {
+      throw platformError('validation', '菜单属于未依赖的页面包')
+    }
+    if (!menu.metaId.startsWith(`${menu.packageName}:`)) {
+      throw platformError('validation', '菜单标识不属于声明的包')
+    }
+    if (menu.component.trim().length === 0 || menu.component.includes('..')) {
+      throw platformError('validation', '菜单组件无效')
+    }
+  }
+  if (menu.type === TYPE_BUTTON) {
+    // 按钮挂在页面（或目录）下，路径由父级决定，自己没有路由。
+    if (menu.parentMetaId === null) {
+      throw platformError('validation', '按钮没有所属菜单')
+    }
+    if (menu.component.trim().length !== 0) {
+      throw platformError('validation', '按钮不应声明组件')
+    }
+    if (menu.path.length !== 0) {
+      throw platformError('validation', '按钮不应声明路径')
+    }
+  }
+  if (menu.parentMetaId !== null) {
+    // 目录可以递归嵌套（虚拟父菜单），页面与按钮挂在哪一层都合法；只要求父级存在且不成环。
+    if (!byId.has(menu.parentMetaId)) {
+      throw platformError('validation', `菜单父级不存在：${menu.parentMetaId}`)
+    }
+    if (menu.type !== TYPE_BUTTON && menu.path.startsWith('/')) {
+      throw platformError('validation', '子菜单路径必须相对目录')
+    }
+  } else {
+    if (menu.type === TYPE_BUTTON) {
+      throw platformError('validation', '按钮必须有父级')
+    }
+    if (!menu.path.startsWith('/')) {
+      throw platformError('validation', '顶层菜单路径必须为绝对路径')
+    }
+  }
+}
+
+/**
+ * 人工覆盖的捕获。
+ *
+ * `previous` 是旧覆盖，`applied` 是**上次同步后真正生效**的值，`current` 是现在的库值。
+ * 只有「当前值 ≠ 上次生效值」的字段才算人工改过；否则每次源码升级都会把
+ * 「和旧默认值相同、但与新默认值不同」的字段误判成人工覆盖，用户的显隐设置就永远改不回来。
+ *
+ * 已存在的覆盖**不因新默认值相等而消失**：把 `previous` 原样并进去，
+ * 于是「人工把它改成和源码默认值一样」这种意图也能被记住。
+ */
+export function captureOverrides(
+  previous: MenuValues,
+  applied: MenuValues,
+  current: MenuValues,
+): MenuValues {
+  const overrides: Record<string, string> = { ...previous }
+  for (const [key, value] of Object.entries(current)) {
+    if (applied[key] !== value) {
+      overrides[key] = value
+    }
+  }
+  return overrides
+}
+
+/**
+ * 声明 → 菜单字段。
+ *
+ * 键顺序与 Kotlin `MenuDeclaration.values()` 的 `linkedMapOf` 一致：`defaults` /
+ * `applied` 是会被原样写进 TEXT 列的 JSON，键序影响「同一份声明两次同步是否逐字节相同」
+ * 的判据（`unchanged` 比较用的是对象深比较，但落库后的 JSON 文本也会被人读）。
+ */
+export function declarationValues(menu: MenuDeclaration, parentId: number): Record<string, string> {
+  return {
+    componentName: menu.componentName,
+    name: menu.name,
+    component: menu.component,
+    path: menu.path,
+    parentId: String(parentId),
+    icon: menu.icon,
+    sort: String(menu.sort),
+    type: String(menu.type),
+    visible: String(menu.visible),
+    status: String(menu.status),
+    keepAlive: String(menu.keepAlive),
+    alwaysShow: String(menu.alwaysShow),
+    permission: menu.permission,
+  }
+}
+
+/** 菜单行 → 字段。`null` 的默认值与 Kotlin `values()` 的 `?: 0L` / `?: true` 一一对应。 */
+export function menuRowValues(menu: MenuRow): Record<string, string> {
+  return {
+    componentName: menu.componentName ?? '',
+    name: menu.name,
+    component: menu.component ?? '',
+    path: menu.path ?? '',
+    parentId: String(menu.parentId ?? 0),
+    icon: menu.icon ?? '',
+    sort: String(menu.sort),
+    type: String(menu.type),
+    // 三个布尔列在库里可以为 NULL（早期种子没写），Kotlin 侧一律当 `true`。
+    visible: String(menu.visible ?? true),
+    status: String(menu.status),
+    keepAlive: String(menu.keepAlive ?? true),
+    alwaysShow: String(menu.alwaysShow ?? true),
+    permission: menu.permission ?? '',
+  }
+}
+
+/** 页内身份：`<包名>:<页内身份>` 去掉包名前缀；换包时这一段不变。 */
+export function ownKeyOfDeclaration(menu: MenuDeclaration): string {
+  const prefix = `${menu.packageName}:`
+  return menu.metaId.startsWith(prefix) ? menu.metaId.slice(prefix.length) : menu.metaId
+}
+
+/**
+ * 元数据行 id 是 `<应用>:<包名>:<页内身份>`；应用标识与 npm 包名都不含 `:`，
+ * 所以剥掉前两段就落到页内身份上。
+ *
+ * 冒号不足两段时**原样返回**，与 Kotlin `substringAfter(':').substringAfter(':')` 一致
+ * （`substringAfter` 找不到分隔符就返回整串，不返回空串）。这个差异是实质性的：
+ * 返回空串会让「格式不符合预期的历史 id」全部落到同一个 `''` 页内身份上，
+ * 于是几条无关的旧元数据行互相认领、互相覆盖，而原样返回至少保持它们彼此不同。
+ */
+export function ownKeyOfMetadataRow(metadataId: string): string {
+  // 逐字照 Kotlin 的 `substringAfter`：**找不到分隔符时返回整串**，不是空串。
+  return substringAfter(substringAfter(metadataId, ':'), ':')
+}
+
+/** Kotlin `String.substringAfter(delimiter)`：缺分隔符时返回原串。 */
+function substringAfter(value: string, delimiter: string): string {
+  const index = value.indexOf(delimiter)
+  return index < 0 ? value : value.slice(index + delimiter.length)
+}
+
+/** 目录：URL（去掉首尾斜杠）相同，且都挂在根级。 */
+export function matchesLegacyDirectory(menu: MenuDeclaration, row: MenuRow): boolean {
+  return row.type === TYPE_DIRECTORY
+    && trimSlashes(row.path ?? '') === trimSlashes(menu.path)
+    && (row.parentId === null || row.parentId === 0)
+}
+
+/** 页面：component 相同；`views/` 前缀与 `.vue` 后缀不算差异。 */
+export function matchesLegacyPage(menu: MenuDeclaration, row: MenuRow): boolean {
+  return row.type === TYPE_PAGE && normalizeComponent(row.component ?? '') === menu.component
+}
+
+/**
+ * 没有元数据行的按钮（早期种子数据）：同名 + 同权限码 + **同一父级**。
+ *
+ * 必须带上父级：全站有 35 个页面各有一个「重置」，不限定父级就会一次命中几十行。
+ */
+export function matchesSeededButton(menu: MenuDeclaration, row: MenuRow, parentId: number): boolean {
+  return row.type === TYPE_BUTTON
+    && (row.parentId ?? 0) === parentId
+    && row.name === menu.name
+    && (row.permission ?? '') === menu.permission
+}
+
+/**
+ * 组件路径的规范形：去掉查询串、`.vue` 后缀、开头的斜杠与 `views/` 前缀。
+ *
+ * 这三件事都由**历史数据**逼出来，不是洁癖：种子与旧客户端写入过
+ * `views/system/menu/index.vue`、`/system/menu/index`、`system/menu/index?x=1` 三种写法，
+ * 而声明侧永远是 `system/menu/index`。少归一化一种，那一行就永远认不回来，
+ * 每次同步都会按新编号再插一行重复菜单。
+ *
+ * 导出而不是私有：`service.ts` 的重复行清理要用同一份规则，
+ * 两处各写一遍就会在某个边界（例如大写 `.VUE`）上分叉。
+ */
+export function normalizeComponent(value: string): string {
+  let text = value
+  const query = text.indexOf('?')
+  if (query >= 0) text = text.slice(0, query)
+  if (text.endsWith('.vue')) text = text.slice(0, -'.vue'.length)
+  text = text.replace(/^\/+/, '')
+  if (text.startsWith('views/')) text = text.slice('views/'.length)
+  return text
+}
+
+/** 去掉首尾斜杠。`/items` 与 `items/` 是同一个 URL，种子与声明各写过一种。 */
+export function trimSlashes(value: string): string {
+  return value.replace(/^\/+/, '').replace(/\/+$/, '')
+}
+
+/**
+ * 弱认领只在**唯一**命中时才算数。
+ *
+ * 撞多行说明这几行分不出谁是谁（同名的另一个包、同页两个文案一样的按钮），
+ * 这时宁可当新菜单，也不能让整批同步抛 400 —— 一条认不准的按钮不该拖垮全部菜单。
+ * 强特征（目录 URL、页面 component）撞多行仍是错误，走调用方的 `legacy.length <= 1` 判定。
+ */
+export function uniqueOrNone<TRow>(candidates: readonly TRow[]): readonly TRow[] {
+  return candidates.length === 1 ? candidates : []
+}
+
+/**
+ * 找出这条声明可能对应的旧菜单行。
+ *
+ * 每一类都先用「强特征」精确认领，认不到再退回弱特征；弱特征一旦被拿来当首选，
+ * 「换个包」这种本该无感的操作就会误命中别人的行。
+ *
+ * | 类型 | 首选 | 兜底 |
+ * | --- | --- | --- |
+ * | 目录 | URL 相同且在根级 | 无（URL 就是目录的身份） |
+ * | 页面 | component 相同 | 页内身份相同（包内路径改过、但写了 `v-meta:id`） |
+ * | 按钮 | 页内身份相同 | 文案 + 权限码 + **同一父级**（早期种子数据没有元数据行） |
+ */
+export function legacyMenusOf(
+  menu: MenuDeclaration,
+  existing: ReadonlyMap<number, MenuRow>,
+  ownKeyByMenuId: ReadonlyMap<number, string>,
+  parentId: number,
+): readonly MenuRow[] {
+  const ownKey = ownKeyOfDeclaration(menu)
+  const rows = [...existing.values()]
+  if (menu.type === TYPE_DIRECTORY) {
+    return rows.filter((row) => matchesLegacyDirectory(menu, row))
+  }
+  if (menu.type === TYPE_PAGE) {
+    const strong = rows.filter((row) => matchesLegacyPage(menu, row))
+    if (strong.length > 0) return strong
+    return uniqueOrNone(rows.filter((row) => ownKeyByMenuId.get(row.id) === ownKey))
+  }
+  // 按钮的页内身份 `<页面>#btn-<文案>` 只在包内唯一，跨包的两个 `index` 页会撞，
+  // 所以再叠一次父级；父级已是解析出来的 menu_id，等价于「同一页」。
+  const samePage = rows.filter((row) => ownKeyByMenuId.get(row.id) === ownKey && (row.parentId ?? 0) === parentId)
+  if (samePage.length > 0) return samePage
+  return uniqueOrNone(rows.filter((row) => matchesSeededButton(menu, row, parentId)))
+}

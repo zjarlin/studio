@@ -1,0 +1,449 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import type { DbConnection } from '@zjarlin/platform-db/backend'
+import { isPlatformError } from '@zjarlin/platform-http/shared'
+import {
+  InProcessMenuCatalogLock,
+  MenuCatalogService,
+  stableMenuId,
+  type MenuCatalog,
+} from '../backend/index.ts'
+import { button, catalogOf, declaration, directory } from './support/declarations.ts'
+import {
+  countMenus,
+  insertMenu,
+  openSqlite,
+  readMenu,
+  readMetadata,
+  readMetadataValues,
+  readRoleMappings,
+} from './support/database.ts'
+
+/**
+ * 逐条对照 Kotlin `MenuCatalogPersistenceTest` 的六个场景（真 sql.js 库）。
+ *
+ * 与 Kotlin 的两点差异都写在涉及的那条用例里：
+ * 1. Kotlin 用 Jimmer 的 `client.save()` 模拟「管理员在后台改了一行」；TS 侧没有 ORM，
+ *    直接 `UPDATE system_menu` 写同样的列。效果等价，因为被测代码读的就是这些列。
+ * 2. `MenuOverrides.record()`（把后台表单提交转成人工覆盖）属于 `CrudMutationSpi`，
+ *    不在本服务里；对应用例只覆盖「同步不会吃掉覆盖」的一半，另一半记在台账的
+ *    「未迁移」项里，不假装测过。
+ */
+
+const opened: DbConnection[] = []
+
+afterEach(async () => {
+  while (opened.length > 0) {
+    await opened.pop()?.close()
+  }
+})
+
+/** 开一套真库 + 真 service。 */
+async function harness(): Promise<{
+  readonly db: DbConnection
+  readonly service: MenuCatalogService
+}> {
+  const db = await openSqlite()
+  opened.push(db)
+  return { db, service: new MenuCatalogService(db, new InProcessMenuCatalogLock()) }
+}
+
+/** 后台管理员改了某行（等价 Kotlin 的 `client.save(SystemMenu { … })`）。 */
+async function editMenu(
+  db: DbConnection,
+  id: number,
+  changes: { readonly name?: string; readonly visible?: boolean; readonly path?: string },
+): Promise<void> {
+  if (changes.name !== undefined) {
+    await db.query('UPDATE system_menu SET name = ? WHERE id = ?', [changes.name, id])
+  }
+  if (changes.visible !== undefined) {
+    await db.query('UPDATE system_menu SET visible = ? WHERE id = ?', [Number(changes.visible), id])
+  }
+  if (changes.path !== undefined) {
+    await db.query('UPDATE system_menu SET path = ? WHERE id = ?', [changes.path, id])
+  }
+}
+
+/** 平台校验错误断言：断言 `kind` 与文案，不看异常类名。 */
+function expectValidationError(error: unknown, message: string): void {
+  expect(isPlatformError(error)).toBe(true)
+  expect((error as Error).message).toBe(message)
+}
+
+describe('菜单目录物化', () => {
+  test('物化菜单保留旧 ID 与授权，覆盖在重同步、移除、重装后仍生效', async () => {
+    const { db, service } = await harness()
+    // 种子里已有一条同构菜单（`/items` + `items/index`），同步必须认领它而不是新插一行。
+    await insertMenu(db, { id: 17, name: '现有名称', sort: 7, path: '/items', component: 'items/index' })
+    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
+
+    const manifest = catalogOf([declaration()])
+    expect(await service.synchronize(manifest)).toBe(1)
+
+    // 首次同步认领了 17 号行并把源码默认值写进去，名称仍是库里原来的「现有名称」
+    // （没有元数据行时，与默认值不同的库值一律先当人工覆盖）。
+    expect((await readMenu(db, 17))?.name).toBe('现有名称')
+
+    // 第二次同步不该动这一行：`unchanged` 判定通过时连 `update_time` 都不刷新。
+    // 用一个明显早于当前时间的哨兵值钉住它 —— 判据是「没被重写」，
+    // 而不是「两次 within 同一秒的 nowText() 相等」。
+    await db.query('UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', 17])
+    expect(await service.synchronize(manifest)).toBe(1)
+    expect((await readMenu(db, 17))?.updateTime).toBe('2020-01-01 00:00:00')
+
+    expect(await service.hasDefaults(17)).toBe(true)
+
+    // 管理员改名并隐藏。
+    await editMenu(db, 17, { name: '人工覆盖', visible: false })
+    // 源码升级：名称与图标都变，但人工改过的名称/显隐必须留住，图标跟着源码走。
+    await service.synchronize(catalogOf([declaration({ name: '新默认', icon: 'new' })]))
+    const saved = await readMenu(db, 17)
+    expect(saved?.name).toBe('人工覆盖')
+    expect(saved?.visible).toBe(false)
+
+    // 包被卸载：菜单行停用、隐藏，但元数据保留（否则重装会丢掉全部覆盖）。
+    expect(await service.synchronize(catalogOf([], []))).toBe(0)
+    expect((await readMenu(db, 17))?.status).toBe(0)
+    // 重装：状态回来，人工覆盖仍在。
+    await service.synchronize(manifest)
+    expect((await readMenu(db, 17))?.status).toBe(1)
+    expect((await readMenu(db, 17))?.name).toBe('人工覆盖')
+
+    // 重置：回到源码默认值。
+    expect(await service.reset(17)).toBe(true)
+    expect((await readMenu(db, 17))?.name).toBe('设备')
+    // 没有元数据行的菜单无从重置。
+    expect(await service.reset(99)).toBe(false)
+
+    // 换包（只改 metaId 前缀，component/path 不动）：必须接管原元数据行，
+    // 不能按新 identity 再插一行 —— `system_menu_metadata.menu_id` 上有唯一约束，
+    // 那会撞唯一键、整批同步回滚并 500。
+    const renamed = declaration({
+      name: '设备', icon: 'new',
+      metaId: '@example/items-v2:items', packageName: '@example/items-v2',
+    })
+    expect(await service.synchronize(
+      catalogOf([renamed], ['@example/items-v2']),
+    )).toBe(1)
+    expect((await readMenu(db, 17))?.name).toBe('设备')
+    expect(await readMetadata(db)).toEqual([
+      { id: 'host:@example/items-v2:items', menuId: 17, active: true },
+    ])
+    expect(await service.hasDefaults(17)).toBe(true)
+
+    // 换回原包：同样接管回来。
+    expect(await service.synchronize(manifest)).toBe(1)
+    expect(await readMetadata(db)).toEqual([
+      { id: 'host:@example/items:items', menuId: 17, active: true },
+    ])
+
+    // 角色授权始终指向原 menu_id（换包不新增行）。
+    expect(await readRoleMappings(db)).toEqual([{ roleId: 3, menuId: 17 }])
+    expect(await countMenus(db)).toBe(1)
+
+    // 新增页面：用稳定编号插一行。
+    const fresh = declaration({ metaId: '@example/items:new', component: 'new/index', path: '/new' })
+    const expanded = catalogOf([declaration(), fresh])
+    await service.synchronize(expanded)
+    const freshId = stableMenuId('host:@example/items:new')
+    expect((await readMenu(db, freshId))?.name).toBe('设备')
+
+    // 有人把这条菜单删了：下一次同步把元数据标成 inactive 并写回一行停用的菜单。
+    await db.query('DELETE FROM system_menu WHERE id = ?', [freshId])
+    await service.synchronize(expanded)
+    expect((await readMenu(db, freshId))?.status).toBe(0)
+    // 重置：元数据仍是 active（声明还在，只是这一行被删了），所以回到默认值并重新启用。
+    // inactive 的元数据才会「回到默认值但保持停用」，那条分支在下一段覆盖。
+    expect(await service.reset(freshId)).toBe(true)
+    expect((await readMenu(db, freshId))?.status).toBe(1)
+    expect((await readMenu(db, freshId))?.name).toBe('设备')
+  })
+
+  test('已有元数据时同构旧菜单合并授权后删除', async () => {
+    const { db, service } = await harness()
+    const manifest = catalogOf([declaration()])
+    await service.synchronize(manifest)
+    const keeperId = stableMenuId('host:@example/items:items')
+    expect((await readMenu(db, keeperId))?.status).toBe(1)
+
+    // 种子或外部写入在声明行之外又插了一行同构菜单（同 component、同 path、同父级），
+    // 并带着角色授权。不合并的话它会永久留在侧栏。
+    await insertMenu(db, { id: 17, name: '设备', path: '/items', component: 'items/index' })
+    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
+    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [4, 17])
+
+    expect(await service.synchronize(manifest)).toBe(1)
+    // 重复行已被删除，授权并到保留行上。
+    expect(await readMenu(db, 17)).toBeNull()
+    expect(await readRoleMappings(db)).toEqual([
+      { roleId: 3, menuId: keeperId },
+      { roleId: 4, menuId: keeperId },
+    ])
+    // 元数据只有一行（重复行的清理不该顺手多建一份元数据）。
+    expect(await readMetadata(db)).toHaveLength(1)
+  })
+
+  test('有子菜单的重复行不动：只删授权不删菜单会留下点不开的空壳', async () => {
+    const { db, service } = await harness()
+    const manifest = catalogOf([declaration()])
+    await service.synchronize(manifest)
+    const keeperId = stableMenuId('host:@example/items:items')
+
+    await insertMenu(db, { id: 17, name: '设备', path: '/items', component: 'items/index' })
+    // 重复行自己有孩子：连子树一起删是用户没要求的破坏，保留更安全。
+    await insertMenu(db, { id: 18, name: '子页面', parentId: 17, path: 'child', component: 'items/child' })
+
+    await service.synchronize(manifest)
+    expect((await readMenu(db, 17))?.name).toBe('设备')
+    expect((await readMenu(db, 18))?.name).toBe('子页面')
+    expect((await readMenu(db, keeperId))?.status).toBe(1)
+  })
+
+  test('页面改挂到新目录后旧目录不停留成空壳', async () => {
+    const { db, service } = await harness()
+    const fault = directory('directory:/Fault', '故障管理', '/Fault', null)
+    const page = declaration({
+      metaId: '@example/items:Fault-faultList',
+      name: '故障上报记录',
+      component: 'Fault/faultList/index',
+      path: 'faultList',
+      parentMetaId: fault.metaId,
+    })
+    expect(await service.synchronize(catalogOf([fault, page]))).toBe(2)
+    const faultId = stableMenuId('host:directory:/Fault')
+    const pageId = stableMenuId('host:@example/items:Fault-faultList')
+    expect((await readMenu(db, faultId))?.status).toBe(1)
+    expect((await readMenu(db, pageId))?.parentId).toBe(faultId)
+
+    // 故障记录并入维修管理，/Fault 目录不再声明。
+    // 旧实现读同步前的快照，页面的旧 parent_id 还在，会把 /Fault 判成「还有孩子」并保活，
+    // 结果侧栏留下一个点进去什么都没有的空壳。
+    const repair = directory('directory:/Repair', '维修管理', '/Repair', null)
+    const moved = { ...page, parentMetaId: repair.metaId }
+    expect(await service.synchronize(catalogOf([repair, moved]))).toBe(2)
+    const repairId = stableMenuId('host:directory:/Repair')
+    expect((await readMenu(db, repairId))?.status).toBe(1)
+    expect((await readMenu(db, pageId))?.parentId).toBe(repairId)
+    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
+  })
+
+  test('嵌套目录从里到外逐层保活', async () => {
+    const { db, service } = await harness()
+    const outer = directory('directory:/outer', '运维中心', '/outer', null)
+    const inner = directory('directory:/outer/inner', '巡检管理', 'inner', outer.metaId)
+    expect(await service.synchronize(catalogOf([outer, inner]))).toBe(2)
+    const outerId = stableMenuId('host:directory:/outer')
+    const innerId = stableMenuId('host:directory:/outer/inner')
+
+    // 过渡期：库里有一条不归任何包管的旧页面挂在内层目录下（Flyway 种子 / 外部写入）。
+    await insertMenu(db, { id: 18, name: '旧页面', parentId: innerId, path: 'legacy', component: 'legacy/index' })
+
+    // 两层目录同时退出声明：内层靠那条未声明的旧页面保活，外层只能靠「内层被保活」保活。
+    // 只遍历一轮、并且只看原始状态时，外层会先被判成没人用而停用，把内层一起挂空。
+    expect(await service.synchronize(catalogOf([], []))).toBe(0)
+    expect((await readMenu(db, innerId))?.status).toBe(1)
+    expect((await readMenu(db, outerId))?.status).toBe(1)
+    expect((await readMenu(db, 18))?.status).toBe(1)
+  })
+
+  test('早先版本留下的可见空壳目录会被同步治愈', async () => {
+    const { db, service } = await harness()
+    const fault = directory('directory:/Fault', '故障管理', '/Fault', null)
+    const page = declaration({
+      metaId: '@example/items:Fault-faultList',
+      name: '故障上报记录',
+      component: 'Fault/faultList/index',
+      path: 'faultList',
+      parentMetaId: fault.metaId,
+    })
+    await service.synchronize(catalogOf([fault, page]))
+    const faultId = stableMenuId('host:directory:/Fault')
+
+    // 模拟「旧版本同步过一次」的结果：元数据已是 inactive，但菜单行还亮着、也没有孩子。
+    // 不治的话这个空壳会一直留在侧栏（inactive 的元数据根本进不了 active 分支）。
+    await db.query('UPDATE system_menu SET status = 1, visible = ? WHERE id = ?', [1, faultId])
+    await db.query('UPDATE system_menu_metadata SET active = ? WHERE id = ?', [0, `host:${fault.metaId}`])
+    expect((await readMenu(db, faultId))?.status).toBe(1)
+
+    // 再同步：声明里去掉了 /Fault（页面挂到维修管理下），必须顺手把空壳停掉。
+    const repair = directory('directory:/Repair', '维修管理', '/Repair', null)
+    await service.synchronize(catalogOf([repair, { ...page, parentMetaId: repair.metaId }]))
+    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
+  })
+
+  test('只换包名时两个页面各自的同名按钮不会互相抢行', async () => {
+    const { db, service } = await harness()
+    const items = declaration()
+    const orders = declaration({
+      metaId: '@example/items:orders', name: '订单', component: 'orders/index', path: '/orders',
+    })
+    // 两个页面各有一个「重置」，都没有权限码：早期菜单全站 108/247 个按钮都是这种写法。
+    //
+    // `packageName` 必须跟着页面一起换：`ownKeyOfDeclaration` 靠「去掉包名前缀」得到
+    // 与包名无关的页内身份，换包时若还留着旧包名，前缀剥不下来、身份就对不上了。
+    const resetOf = (page: { readonly metaId: string; readonly packageName: string }) => button(
+      `${page.packageName}:${page.metaId.slice(page.metaId.indexOf(':') + 1)}#btn-zhong-zhi`,
+      '重置',
+      page.metaId,
+      '',
+      page.packageName,
+    )
+    const first = catalogOf([items, orders, resetOf(items), resetOf(orders)])
+    expect(await service.synchronize(first)).toBe(4)
+    const itemsId = stableMenuId(`host:${items.metaId}`)
+    const ordersId = stableMenuId(`host:${orders.metaId}`)
+    const itemsResetId = stableMenuId(`host:${resetOf(items).metaId}`)
+    const ordersResetId = stableMenuId(`host:${resetOf(orders).metaId}`)
+
+    // 管理员在「订单」页给「重置」授了权，换包之后它必须还在原 menu_id 上。
+    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [7, ordersResetId])
+
+    // 拆包：两个页面一起换到新包（只改包名与前缀，包内 component 与按钮文案都不动）。
+    // 旧实现按「文案 + 权限码」在全站认领按钮，`重置|""` 一次命中两行，整批同步 400。
+    const renamed = '@example/items-v2'
+    const movedItems = { ...items, metaId: `${renamed}:items`, packageName: renamed }
+    const movedOrders = { ...orders, metaId: `${renamed}:orders`, packageName: renamed }
+    const moved = catalogOf(
+      [movedItems, movedOrders, resetOf(movedItems), resetOf(movedOrders)],
+      [renamed],
+    )
+    expect(await service.synchronize(moved)).toBe(4)
+
+    // 页面按 component 接管，按钮按页内身份接管：menu_id 一个都不许换。
+    expect((await readMenu(db, itemsId))?.name).toBe('设备')
+    expect((await readMenu(db, ordersId))?.name).toBe('订单')
+    expect((await readMenu(db, itemsResetId))?.parentId).toBe(itemsId)
+    expect((await readMenu(db, ordersResetId))?.parentId).toBe(ordersId)
+    expect((await readMenu(db, itemsResetId))?.status).toBe(1)
+    // 换包不新增行、不停用旧行，角色授权继续指向原 menu_id。
+    expect(await countMenus(db)).toBe(4)
+    expect(await readRoleMappings(db)).toEqual([{ roleId: 7, menuId: ordersResetId }])
+    expect((await readMetadata(db)).filter((row) => row.active)).toHaveLength(4)
+  })
+})
+
+describe('目录校验与并发', () => {
+  test('非法声明在事务外被拒，库里什么都没写', async () => {
+    const { db, service } = await harness()
+    const invalid = catalogOf([declaration({ name: '   ' })])
+    let caught: unknown
+    try {
+      await service.synchronize(invalid)
+    } catch (error) {
+      caught = error
+    }
+    expectValidationError(caught, '菜单名称为空')
+    expect(await countMenus(db)).toBe(0)
+    expect(await readMetadata(db)).toHaveLength(0)
+  })
+
+  test('同步持锁期间第二个请求立刻拿到「正在同步」而不是排队', async () => {
+    const db = await openSqlite()
+    opened.push(db)
+    // 两个 service 共享同一把锁，模拟同一进程里的两个并发请求。
+    const lock = new InProcessMenuCatalogLock()
+    const first = new MenuCatalogService(db, lock)
+    const second = new MenuCatalogService(db, lock)
+
+    let release: () => void = () => {}
+    const holding = lock.tryExecute('system-menu-catalog', () => new Promise<void>((resolve) => {
+      release = resolve
+    }))
+
+    let caught: unknown
+    try {
+      await second.synchronize(catalogOf([declaration()]))
+    } catch (error) {
+      caught = error
+    }
+    // 立刻失败而不是排队：同步要整表读写，排队只会把一次并发变成长事务。
+    expectValidationError(caught, '菜单目录正在同步，请重试')
+    // 被拒的那次没有写任何东西。
+    expect(await countMenus(db)).toBe(0)
+
+    release()
+    await holding
+    expect(await first.synchronize(catalogOf([declaration()]))).toBe(1)
+  })
+
+  test('同一个 menu_id 被两个声明争抢时报冲突，不是静默覆盖', async () => {
+    const { db, service } = await harness()
+    // 先占一行：`menu_id` 恰好等于待写入声明派生出的稳定编号，且没有任何元数据行。
+    const identity = 'host:@example/items:items'
+    const taken = stableMenuId(identity)
+    await insertMenu(db, { id: taken, name: '别人占的', path: '/other', component: 'other/index' })
+
+    let caught: unknown
+    try {
+      await service.synchronize(catalogOf([declaration()]))
+    } catch (error) {
+      caught = error
+    }
+    expectValidationError(caught, `菜单 ID 冲突：${identity}`)
+    // 冲突发生在写之前，那行不能被改动。
+    expect((await readMenu(db, taken))?.name).toBe('别人占的')
+  })
+})
+
+describe('人工覆盖的持久化形状', () => {
+  test('defaults / overrides / applied 三个 JSON 列分别记录源码值、人工值、上次生效值', async () => {
+    const { db, service } = await harness()
+    await service.synchronize(catalogOf([declaration({ componentName: 'ItemsPage' })]))
+    const menuId = stableMenuId('host:@example/items:items')
+
+    const defaults = await readMetadataValues(db, menuId, 'defaults')
+    expect(defaults['name']).toBe('设备')
+    expect(defaults['componentName']).toBe('ItemsPage')
+    expect(defaults['visible']).toBe('true')
+    // 首次同步没有人手改过，覆盖为空，生效值等于默认值。
+    expect(await readMetadataValues(db, menuId, 'overrides')).toEqual({})
+    expect(await readMetadataValues(db, menuId, 'applied')).toEqual(defaults)
+
+    // 管理员改了一行：只有真正变了的字段进 overrides。
+    await editMenu(db, menuId, { name: '人工名' })
+    await service.synchronize(catalogOf([declaration({ componentName: 'ItemsPage' })]))
+    expect(await readMetadataValues(db, menuId, 'overrides')).toEqual({ name: '人工名' })
+    const applied = await readMetadataValues(db, menuId, 'applied')
+    expect(applied['name']).toBe('人工名')
+    expect(applied['sort']).toBe('1')
+
+    // 重置把 overrides 清空、applied 回到 defaults。
+    await service.reset(menuId)
+    expect(await readMetadataValues(db, menuId, 'overrides')).toEqual({})
+    expect(await readMetadataValues(db, menuId, 'applied')).toEqual(defaults)
+  })
+
+  test('unchanged 判定包含 defaults：只改 componentName 也要落库', async () => {
+    const { db, service } = await harness()
+    await service.synchronize(catalogOf([declaration({ componentName: 'ItemsPage' })]))
+    const menuId = stableMenuId('host:@example/items:items')
+    expect((await readMenu(db, menuId))?.componentName).toBe('ItemsPage')
+
+    // `componentName` 是「前端组件名」，改了它必须写库 —— 少了那条比较，
+    // 名字变了但 active/applied/overrides 都没变，`unchanged` 会误判成「不用写」。
+    await service.synchronize(catalogOf([declaration({ componentName: 'RenamedPage' })]))
+    expect((await readMenu(db, menuId))?.componentName).toBe('RenamedPage')
+    expect((await readMetadataValues(db, menuId, 'defaults'))['componentName']).toBe('RenamedPage')
+  })
+
+  test('已停用的行在重同步时不会被反复重写', async () => {
+    const { db, service } = await harness()
+    await service.synchronize(catalogOf([declaration()]))
+    const menuId = stableMenuId('host:@example/items:items')
+    await service.synchronize(catalogOf([], []))
+    const stopped = await readMenu(db, menuId)
+    expect(stopped?.status).toBe(0)
+
+    // 再同步一次空的声明：已经「停用且没有变化」，不该再重写一遍。
+    // 用一个早于当前时间的哨兵钉住「没被重写」，比比较两次 nowText() 更严格
+    // （后者在同一秒内相等，即使真的重写了也看不出来）。
+    await db.query('UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', menuId])
+    await service.synchronize(catalogOf([], []))
+    const again = await readMenu(db, menuId)
+    expect(again?.status).toBe(0)
+    expect(again?.createTime).toBe(stopped?.createTime)
+    expect(again?.updateTime).toBe('2020-01-01 00:00:00')
+  })
+})

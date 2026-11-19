@@ -3,17 +3,43 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "用户权限系统页面包",
+  "description": "用户权限系统页面包：用户、部门、角色、菜单页面，以及菜单目录同步（MenuCatalogService）的后端能力。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
+    "./backend": "./backend/index.ts",
     "./frontend/*": "./frontend/*",
     "./components/sidebar-menu-admin": "./frontend/components/sidebar-menu-admin/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@trpc/server": "11.28.3",
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/system-api": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
   }
 }
