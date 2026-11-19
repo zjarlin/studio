@@ -18,6 +18,11 @@ class ScadaApiVariableValidationTest {
         // 整包与下标路径都合法；数值型接口变量可以配置换算（原始量到工程量）。
         validateResource("VARIABLE", content(mapOf("path" to "$")))
         validateResource("VARIABLE", content(mapOf("path" to "data.trend[0].value", "engineering" to mapOf("scale" to 0.1))))
+        // 响应根是数组时（列表类接口）路径从下标开始，与图元绑定同一套语法。
+        // 这条曾经被拒：试读面板把 `[0].name` 填进路径，保存必然失败。
+        validateResource("VARIABLE", content(mapOf("path" to "[0].name")))
+        validateResource("VARIABLE", content(mapOf("path" to "[0]")))
+        validateResource("VARIABLE", content(mapOf("path" to "[12].addr.city")))
         for (invalid in listOf(
             content(mapOf("api" to "")),
             content(mapOf("api" to "1bad")),

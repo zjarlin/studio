@@ -265,12 +265,31 @@ watch(visible, (open) => {
       <div v-if="form.transport !== 'host'" class="api-form__wide api-form__headers">
         <div class="api-form__heading">
           <strong>请求头</strong>
-          <button type="button" :disabled="saving" @click="addHeader">添加</button>
+          <button type="button" :disabled="saving" aria-label="添加请求头" @click="addHeader">
+            添加
+          </button>
         </div>
         <div v-for="(header, index) in form.headers" :key="headerKey(header)" class="api-form__header">
-          <input v-model="header.name" :disabled="saving" placeholder="Header" />
-          <input v-model="header.value" :disabled="saving" placeholder="Value" />
-          <button type="button" :disabled="saving" @click="removeHeader(index)">删除</button>
+          <input
+            v-model="header.name"
+            :disabled="saving"
+            placeholder="Header"
+            aria-label="请求头名称"
+          />
+          <input
+            v-model="header.value"
+            :disabled="saving"
+            placeholder="Value"
+            aria-label="请求头值"
+          />
+          <button
+            type="button"
+            :disabled="saving"
+            :aria-label="`删除请求头第 ${index + 1} 行`"
+            @click="removeHeader(index)"
+          >
+            删除
+          </button>
         </div>
         <p v-if="!form.headers.length" class="api-form__hint">没有自定义请求头；JSON 请求体会自动带 Content-Type。</p>
       </div>

@@ -41,6 +41,14 @@ class ScadaApiVariableSamplerTest {
         assertEquals(false to null, readApiValuePath(body, "data.trend[x].value"))
         assertEquals(false to null, readApiValuePath(body, "data.trend[0]."))
         assertEquals(false to null, readApiValuePath(null, "data"))
+        // 列表类接口的响应根就是数组：路径直接以下标开头，不写 `$[0]` 也要能取到。
+        val rows = listOf(mapOf("name" to "Ada"), mapOf("name" to null))
+        assertEquals(true to "Ada", readApiValuePath(rows, "[0].name"))
+        assertEquals(true to rows[0], readApiValuePath(rows, "[0]"))
+        assertEquals(true to "Ada", readApiValuePath(rows, "$[0].name"))
+        // 存在但值是 null 同样是合法取值。
+        assertEquals(true to null, readApiValuePath(rows, "[1].name"))
+        assertEquals(false to null, readApiValuePath(rows, "[2].name"))
     }
 
     @Test

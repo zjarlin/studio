@@ -115,6 +115,31 @@ test('设备点位接口返回裸标量：$ 直接取回整个响应体', () => 
   assert.deepEqual(readValuePath({ data: { trend: [{ value: 5 }] } }, '$.data.trend[0].value'), 5)
 })
 
+test('响应根是数组时路径从下标开始，与根前缀写法等价', () => {
+  // 列表类接口（`/users` 这类）的响应体本身就是数组，字段路径天然从 `[0]` 开始。
+  const rows = [{ name: 'Ada' }, { name: null }]
+  assert.deepEqual(parseValuePath('[0].name'), [0, 'name'])
+  assert.deepEqual(parseValuePath('[0]'), [0])
+  assert.equal(readValuePath(rows, '[0].name'), 'Ada')
+  assert.deepEqual(readValuePath(rows, '[0]'), { name: 'Ada' })
+  // `$` 是「根」而不是一个字面键：`$[0]` 必须与 `[0]` 读同一处。
+  // 只剥 `$.` 不剥 `$[` 时，`$[0]` 会通过校验、运行时永远读不到。
+  assert.deepEqual(parseValuePath('$[0].name'), [0, 'name'])
+  assert.equal(readValuePath(rows, '$[0].name'), 'Ada')
+  assert.equal(readValuePath(rows, '[1].name'), null)
+  assert.equal(readValuePath(rows, '[2].name'), undefined)
+})
+
+test('根数组的字段摊平带上行下标', () => {
+  // 摊平只描述「路径长什么样」，不替调用方决定语义；
+  // 试读面板会把它拆成「整包 + 行模板」两层，这里守住路径本身。
+  const entries = flattenPaths([{ id: 1, name: 'Ada' }])
+  assert.deepEqual(
+    entries.map((entry) => entry.path),
+    ['[0].id', '[0].name']
+  )
+})
+
 test('maxEntries 截断而不抛错，最多只收集到上限', () => {
   const wide = Object.fromEntries(Array.from({ length: 50 }, (_, index) => ['k' + index, index]))
   assert.equal(flattenPaths(wide, { maxEntries: 10 }).length, 10)

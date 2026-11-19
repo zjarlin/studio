@@ -8,6 +8,16 @@ const SEGMENT = /([A-Za-z_$][A-Za-z0-9_$]*)|\[([0-9]{1,4})\]/g
 /** 根取值路径：整个响应体就是读数（裸标量或裸数组）。 */
 export const API_ROOT_PATH = '$'
 
+/**
+ * 去掉可选的根前缀：`$.data` → `data`（连点一起去掉），`$[0]` → `[0]`（保留方括号）。
+ * 单独抽出来是因为两种前缀要剥掉的字符数不同，写在一行里很容易漏掉一个点。
+ */
+function stripRootPrefix(text) {
+  if (text.startsWith(API_ROOT_PATH + '.')) return text.slice(API_ROOT_PATH.length + 1)
+  if (text.startsWith(API_ROOT_PATH + '[')) return text.slice(API_ROOT_PATH.length)
+  return text
+}
+
 /** 路径 → 段列表；非法路径返回 null，调用方据此提示配置错误。 */
 export function parseValuePath(path) {
   if (typeof path !== 'string') return null
@@ -15,8 +25,11 @@ export function parseValuePath(path) {
   if (!text || text.length > 200) return null
   // 根路径没有段，单独用一个空段列表表示，读值时原样返回响应体；
   // `$.data` 与 `data` 等价，两种写法都能读同一份响应，避免用户在根路径上写错层级。
+  //
+  // `$[0]` 必须与 `[0]` 等价：`$` 已经是「根」,再让 `$[0]` 去查一个字面叫 `$` 的键，
+  // 就会变成「通过校验、运行时永远读不到」——正是最难查的那类配置错。
   if (text === API_ROOT_PATH) return []
-  const body = text.startsWith(API_ROOT_PATH + '.') ? text.slice(API_ROOT_PATH.length + 1) : text
+  const body = stripRootPrefix(text)
   if (!body) return null
   const segments = []
   let index = 0

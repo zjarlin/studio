@@ -75,7 +75,7 @@ internal fun validateResource(kind: String, content: Map<String, Any?>) {
                         throw ValidationException("接口变量需要选择接口资产")
                     }
                     if (path.isEmpty() || path.length > 200 || !DRAWING_API_PATH.matches(path)) {
-                        throw ValidationException("接口变量的取值路径只支持 a.b 与 [0] 下标")
+                        throw ValidationException("接口变量的取值路径只支持 a.b 与 [0] 下标（可以下标开头，如 [0].name）")
                     }
                     if (maxAge !in 1000..3600000) {
                         throw ValidationException("接口变量的有效期应为 1 秒至 1 小时")

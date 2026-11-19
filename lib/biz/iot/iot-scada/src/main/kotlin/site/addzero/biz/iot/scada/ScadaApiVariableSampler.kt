@@ -113,7 +113,9 @@ class ScadaApiVariableSampler(
 internal fun readApiValuePath(root: Any?, path: String): Pair<Boolean, Any?> {
     val text = path.trim()
     if (text == "$") return true to root
-    val body = if (text.startsWith("$.")) text.substring(2) else text
+    // `$.data` 与 `data` 等价，`$[0]` 与 `[0]` 等价：`$` 是「根」而不是一个字面键。
+    // 只剥前缀、不与普通键冲突，与前端 `api-value.mjs#parseValuePath` 同一套。
+    val body = if (text.startsWith("$.") || text.startsWith("$[")) text.substring(1) else text
     if (body.isEmpty()) return false to null
     var current: Any? = root
     var index = 0
