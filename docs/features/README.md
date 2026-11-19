@@ -25,6 +25,7 @@
 | [`scada-ui-modularization/`](./scada-ui-modularization/) | SCADA UI 可达性聚类与 core / authoring / workspace / runtime 边界 | 画布 | 已被 scada-feature-packages 取代，仅留规划与可达性基线 |
 | [`workspace-column-browser/`](./workspace-column-browser/) | 工作台双栏导航：图标栏 + Finder 分栏，目录跟租户布局落库 | 画布 | 2026-11-15 已在 182 验收：typecheck+build、150 条单测、浏览器 10/10；未部署 |
 | [`api-call-logic/`](./api-call-logic/) | 接口资产内嵌 TypeScript：保存前编译、沙箱执行、变量表喂给节点取值 | 画布 | 2026-11-15 已在 182 验收：浏览器 10/10、纯函数 42 条，验收中修复 2 处缺陷；未部署 |
+| [`online-api-curl-workbench/`](./online-api-curl-workbench/) | 在线接口工作台：⌘O 粘贴 curl 建接口、curl 与表单双向对照、画布图元按响应字段（含根数组 `[0].name`）绑定取值 | 画布 | 2026-11-19 已在 182 隔离检出验收：curl 侧浏览器 12/12 + 负样本 PASS、绑定侧 5/5 + 负样本恰好一条红，两处 `vue-tsc` EXIT=0，`iot-scada` 176/176、包内纯函数 90/90、取值路径对齐 6/6；服务端白名单只做源码口径核对，未部署 |
 
 已完成的首个产品切片与原始证据：[ComponentLayer 独立叠层](../finished/html-in-canvas-component-layer/README.md)。它不代表上面六组研究全部完成。
 
