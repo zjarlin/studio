@@ -11,8 +11,9 @@ import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts
  * 这里只装 `MenuCatalogController` 的三个**目录元数据**端点，它们与 Kotlin
  * `SystemMenuController.installEndpoints` 里那三段一一对应。菜单本身的
  * CRUD / `tree` / `breadcrumb` / `change-parent` / `move` 属于同一个 Controller
- * 的另一半，尚未迁移；打过来会落到适配器的 `请求资源不存在`（404），
- * 与迁移前完全一致，不会变成「看起来能点但结果为空」。
+ * 的另一半，尚未迁移；打过来回 `NOT_HANDLED`，适配器翻成 HTTP 404 `请求地址不存在`
+ * （「路由没注册」，与业务 `请求资源不存在` 是两条不同文案），与迁移前完全一致，
+ * 不会变成「看起来能点但结果为空」。
  *
  * 为什么不把未迁移端点也注册成「空实现」：`/system/menu/tree` 返回 `[]` 与返回 404
  * 在前端是两种完全不同的故障 —— 前者让侧栏安静地变空、排查时先怀疑数据，

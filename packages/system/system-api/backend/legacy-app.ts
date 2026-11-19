@@ -16,6 +16,36 @@ import { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 import { normalizeError } from './errors.ts'
 import { decodeResourceCode, jsonObjectBody, recordOf } from './request.ts'
 
+/**
+ * 「这条路径根本没有对应的路由」—— 与业务里的 `notFound`（资源不存在）是两回事。
+ *
+ * Ktor 侧这张表是由框架自己产生的：
+ *
+ * ```kotlin
+ * status(HttpStatusCode.NotFound) { call, status ->
+ *     call.respond(status, CommonResult.error(status.value, "请求地址不存在"))
+ * }
+ * ```
+ *
+ * 它是 `StatusPages` 里**唯一**真的回非 200 的分支；其余六个
+ * （`PlatformException` / `RequestValidationException` / `IllegalArgumentException` /
+ * 缺参 / 参数格式 / 请求体 / 未处理的 500）全部 `call.respond(HttpStatusCode.OK, …)`。
+ * 182 上逐条实测：缺 token → `http=200 code:401`；`?id=abc` → `http=200 code:400`；
+ * `/system/area/tree` 的 500 → `http=200 code:500`；未注册路径 → `http=404
+ * {"code":404,"msg":"请求地址不存在"}`。
+ *
+ * 用单独的类而不是 `platformError('notFound', …)`：后者的 `msg` 是
+ * `请求资源不存在`（`NotFoundException` 的默认文案，用于「资源查不到」），
+ * 和这里的 `请求地址不存在`（「路由没注册」）是两个不同的用户可见文案。
+ * 前端按文案分支，混成一条会让「端点没迁」看起来像「数据被删了」。
+ */
+class RouteNotRegistered extends Error {
+  constructor() {
+    super('请求地址不存在')
+    this.name = 'RouteNotRegistered'
+  }
+}
+
 export interface LegacyAppOptions {
   readonly apiPrefix: string
   readonly auth: SystemAuthApi
@@ -92,7 +122,8 @@ export class LegacyHttpApplication {
         return result
       }
     }
-    throw platformError('notFound', '请求资源不存在')
+    // 没有模块认领 → 等价于 Ktor 里没注册过这条路由。
+    throw new RouteNotRegistered()
   }
 
   /** 内建端点：认证、个人资料与 runtime CRUD，本仓所有宿主都要有。 */
@@ -179,17 +210,35 @@ export class LegacyHttpApplication {
     const pathname = new URL(request.url).pathname
     const prefix = this.options.apiPrefix.replace(/\/$/, '')
     if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) {
-      throw platformError('notFound', '请求资源不存在')
+      // 连 `API_PREFIX` 都不对：JVM 上就是 Ktor 的路由未命中（实测 `/nope` → 404 `请求地址不存在`）。
+      throw new RouteNotRegistered()
     }
     return pathname.slice(prefix.length) || '/'
   }
 
+  /**
+   * 错误 → 旧信封。
+   *
+   * **HTTP 状态码恒为 200，业务码在 body 的 `code` 里** —— 这不是偷懒，是 JVM 的
+   * 既有协议（`PlatformWeb.kt` 的 `StatusPages` 七个分支里六个都是
+   * `call.respond(HttpStatusCode.OK, CommonResult.error(...))`）。
+   *
+   * 为什么不「顺手改成正确的 HTTP 语义」：`ui-kit` 的 axios 拦截器把非 2xx 走
+   * **另一条分支** —— 那里只弹 `请求失败400` 这类通用文案，body 里的
+   * `msg`（例如 `请求参数 visible 格式错误`）被整个丢掉。182 上实测
+   * `/infra/config/page?visible=1` 是 `http=200 code:400`，前端因此能显示
+   * 「请求参数 visible 格式错误」；如果 TS 回 HTTP 400，同一个筛选框的报错
+   * 会退化成「请求失败400」，用户与排查者都看不出是哪个参数错了。
+   */
   private errorResponse(error: unknown): Response {
+    if (error instanceof RouteNotRegistered) {
+      return jsonResponse(failureEnvelope(404, error.message), 404)
+    }
     if (isPlatformError(error)) {
-      return jsonResponse(failureEnvelope(error.status as 400 | 401 | 403 | 404 | 409 | 500, error.message), error.status)
+      return jsonResponse(failureEnvelope(error.status as 400 | 401 | 403 | 404 | 409 | 500, error.message))
     }
     const normalized = normalizeError(error)
-    return jsonResponse(failureEnvelope(normalized.code, normalized.message), normalized.status)
+    return jsonResponse(failureEnvelope(normalized.code, normalized.message))
   }
 }
 

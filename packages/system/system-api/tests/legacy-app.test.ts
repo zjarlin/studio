@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
+import { NOT_HANDLED } from '../shared/index.ts'
 import type {
+  LegacyRouteModule,
   SystemAuthApi,
   SystemRequestContextResolver,
   SystemRuntimeApi,
@@ -60,7 +62,7 @@ describe('旧管理端 REST 适配器', () => {
     })
   })
 
-  test('reserved runtime 错误保留平台状态码和原始文案', async () => {
+  test('reserved runtime 错误保留平台码和原始文案（HTTP 200）', async () => {
     const contexts = new RecordingContexts()
     const app = createLegacyApp({
       contexts,
@@ -74,7 +76,9 @@ describe('旧管理端 REST 适配器', () => {
 
     const response = await app.handleRequest(new Request('http://example.test/admin-api/runtime-crud/orders/page'))
 
-    expect(response.status).toBe(400)
+    // 业务错误：HTTP 200 + body.code 400（JVM 的信封协议，见 `legacy-app.ts` 的
+    // `errorResponse` 注释）。改成真实 HTTP 400 会让前端丢掉 `msg`。
+    expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       code: 400,
       data: null,
@@ -87,7 +91,7 @@ describe('旧管理端 REST 适配器', () => {
 
     const response = await app.handleRequest(new Request('http://example.test/admin-api/runtime-crud/%E0%A4%A/metadata'))
 
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       code: 400,
       data: null,
@@ -102,12 +106,73 @@ describe('旧管理端 REST 适配器', () => {
       method: 'DELETE',
     }))
 
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       code: 400,
       data: null,
       msg: '缺少主键',
     })
+  })
+
+  /**
+   * 「路由没注册」与「资源查不到」必须是两条不同的结果。
+   *
+   * JVM 上这两个分支分属两处代码：`StatusPages` 的 `status(NotFound)` 真回
+   * HTTP 404 + `请求地址不存在`；而 `NotFoundException`（`请求资源不存在` /
+   * `资源不存在`）被 `exception<PlatformException>` 接住，回 **HTTP 200** + body 里的码。
+   *
+   * 合成一条的代价不是「不够精确」：前端把 404 直接当成「端点没迁」，把 200+404
+   * 当成「数据被删了」，两种故障的排查方向完全不同。
+   */
+  test('没有模块认领的路径是真 HTTP 404 请求地址不存在', async () => {
+    const app = createLegacyApp({ contexts: new RecordingContexts() })
+
+    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/dict-data/simple-list'))
+
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({
+      code: 404,
+      data: null,
+      msg: '请求地址不存在',
+    })
+  })
+
+  test('前缀之外与模块回 NOT_HANDLED 都归为路由未注册', async () => {
+    const unhandled: LegacyRouteModule = {
+      routeKey: '/system/dict-data',
+      async handle() {
+        return NOT_HANDLED
+      },
+    }
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [unhandled] })
+
+    for (const url of [
+      // 模块存在但不认这条子路径
+      'http://example.test/admin-api/system/dict-data/create',
+      // 连 API_PREFIX 都不对
+      'http://example.test/nope',
+    ]) {
+      const response = await app.handleRequest(new Request(url))
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ code: 404, data: null, msg: '请求地址不存在' })
+    }
+  })
+
+  test('业务 notFound 走 HTTP 200：文案与路由未注册不同', async () => {
+    const app = createLegacyApp({
+      contexts: new RecordingContexts(),
+      modules: [{
+        routeKey: '/system/dict-data',
+        async handle() {
+          throw platformError('notFound', '资源不存在')
+        },
+      }],
+    })
+
+    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/dict-data/get'))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ code: 404, data: null, msg: '资源不存在' })
   })
 })
 
@@ -175,11 +240,13 @@ function createLegacyApp(options: {
   readonly contexts: SystemRequestContextResolver
   readonly auth?: SystemAuthApi
   readonly runtime?: SystemRuntimeApi
+  readonly modules?: readonly LegacyRouteModule[]
 }): LegacyHttpApplication {
   return new LegacyHttpApplication({
     apiPrefix: '/admin-api',
     auth: options.auth ?? defaultAuth,
     runtime: options.runtime ?? defaultRuntime,
     contexts: options.contexts,
+    ...(options.modules === undefined ? {} : { modules: options.modules }),
   })
 }
