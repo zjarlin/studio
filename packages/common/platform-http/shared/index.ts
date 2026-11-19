@@ -154,9 +154,19 @@ export interface LoginPrincipal {
  * 带方法的实例在 JSON 里会悄悄丢方法，症状是「本地调用能用、走 HTTP 就报 undefined 不是函数」。
  */
 export interface CallContext {
-  readonly principal?: LoginPrincipal | null
-  readonly visitTenantId?: number | null
-  readonly accessToken?: string | null
+  /**
+   * 三个字段都显式带 `| undefined`。
+   *
+   * 「未登录」有两个自然来源：字段缺失（`{}`）与字段值为 `undefined`
+   * （`{ principal: maybePrincipal }`）。后者在调用点最常见 —— 宿主从
+   * `verifyAccess()` 的 `LoginPrincipal | undefined` 直接往这里传。
+   * 只写 `?` 在开了 `exactOptionalPropertyTypes` 的宿主里会把这种传法判成
+   * TS2379，而本包自身没开这个选项，于是症状只在消费方复现。`??` 判空本来
+   * 就把两者当同一件事（见 `visitTenantIdOf` / `userIdOf`），类型上没必要更严。
+   */
+  readonly principal?: LoginPrincipal | null | undefined
+  readonly visitTenantId?: number | null | undefined
+  readonly accessToken?: string | null | undefined
 }
 
 /** 取本次调用实际访问的租户；两者都没有时返回 `null`（而不是 `undefined`，便于 `=== null` 判断）。 */
@@ -214,4 +224,54 @@ export function hasAnyGrant(principal: LoginPrincipal, required: readonly string
   if (required.length === 0) return true
   const owned = new Set<string>([...principal.permissions, ...principal.roles])
   return required.some((item) => owned.has(item))
+}
+
+/**
+ * 没有装配任何鉴权插件时的上下文：匿名。
+ *
+ * 放在 shared 而不是 backend：它只是三个字段的冻结字面量，不依赖 Cordis/tRPC；
+ * 前端拼「匿名预览」与后端 `ContextRegistry.build()` 的起点要**同一份**语义。
+ */
+export const ANONYMOUS_CONTEXT: CallContext = Object.freeze({
+  principal: null,
+  visitTenantId: null,
+  accessToken: null,
+})
+
+/**
+ * 造一个登录主体。字段顺序与 Kotlin `LoginPrincipal` 一致，便于对照审查。
+ *
+ * `permissions` / `roles` 传数组或 Set 都行：Kotlin 侧是 `Set<String>`，
+ * 后端判断只关心「有没有」，不关心顺序与重复。
+ *
+ * 纯函数、浏览器安全 —— 契约测试与服务端内部调用都要造主体，
+ * 让它只在 `backend/` 里出现会逼测试去 import 带 Cordis 的入口（并因此把
+ * 服务端运行时拖进前端产物的依赖图）。
+ */
+export function principal(input: {
+  userId: number
+  userType?: number
+  tenantId?: number | null
+  permissions?: Iterable<string>
+  roles?: Iterable<string>
+}): LoginPrincipal {
+  return {
+    userId: input.userId,
+    userType: input.userType ?? 0,
+    tenantId: input.tenantId ?? null,
+    permissions: [...(input.permissions ?? [])],
+    roles: [...(input.roles ?? [])],
+  }
+}
+
+/** 造一个已登录的调用上下文（服务端内部调用、测试用）。 */
+export function callContext(
+  principalInput: LoginPrincipal,
+  options: { visitTenantId?: number | null; accessToken?: string | null } = {},
+): CallContext {
+  return {
+    principal: principalInput,
+    visitTenantId: options.visitTenantId ?? principalInput.tenantId ?? null,
+    accessToken: options.accessToken ?? null,
+  }
 }

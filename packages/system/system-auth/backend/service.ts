@@ -265,13 +265,23 @@ function isAvatarReference(value: string): boolean {
   }
 }
 
+// Kotlin `UserConstants.MIN_PASSWORD_LENGTH` / `MAX_PASSWORD_LENGTH` = 4 / 16，
+// 报错文案是 `密码长度为 4-16 位`（`UserServiceImpl.requiredPassword()`）。
+// 之前写成 6-16 会让 4-5 位的旧账号改密码时被拒 —— 那是个存量数据问题，
+// 不靠收紧策略解决；文案也要逐字对齐，前端有按文案做分支的历史。
+const MIN_PASSWORD_LENGTH = 4
+const MAX_PASSWORD_LENGTH = 16
+
 function passwordOf(value: unknown, emptyMessage: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw platformError('validation', emptyMessage)
   }
   const password = value.trim()
-  if (password.length < 6 || password.length > 16) {
-    throw platformError('validation', '密码长度为 6-16 位')
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    throw platformError(
+      'validation',
+      `密码长度为 ${MIN_PASSWORD_LENGTH}-${MAX_PASSWORD_LENGTH} 位`,
+    )
   }
   return password
 }

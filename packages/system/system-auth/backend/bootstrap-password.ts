@@ -111,8 +111,15 @@ function validateBootstrapPassword(password: string): void {
   if (password.length === 0) {
     throw new Error('管理员仍使用公开种子密码，必须通过 ADMIN_BOOTSTRAP_PASSWORD 提供私有初始密码')
   }
-  if (password.length < 6 || password.length > 16) {
-    throw new Error('管理员初始密码长度必须为 6-16 个字符')
+  // 上限是 **72 个 UTF-8 字节**，不是字符数，也不是 16。
+  // Kotlin 的 `AdministratorAccountChange` 写的是
+  // `require(this.password.encodeToByteArray().size in 6..72)`，而 72 正是
+  // BCrypt 的输入上限：超过它的部分会被实现静默忽略，等于「设了 80 位口令，
+  // 实际只有前 72 字节有效」。按字符数算则会放过 24 个汉字的 72 字节口令，
+  // 也会错杀 17 位 ASCII 的合法口令 —— 旧实现正是后者，17 字符直接被拒。
+  const byteLength = new TextEncoder().encode(password).length
+  if (byteLength < 6 || byteLength > 72) {
+    throw new Error('管理员初始密码长度必须为 6 至 72 个 UTF-8 字节')
   }
   if (password === 'admin123') {
     throw new Error('管理员初始密码不能使用公开种子密码')

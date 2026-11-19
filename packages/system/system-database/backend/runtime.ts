@@ -211,15 +211,16 @@ async function statusSqliteFile(
   try {
     const adapter = adaptSqlJsDatabase(database)
     const table = migrationOptions.table ?? DEFAULT_HISTORY_TABLE
-    const exists = await adapter.query?.<{ name: string }>(
+    // `query` 在 `SqliteQueryConnection` 上是必需方法，不需要 `?.`。
+    const exists = await adapter.query<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
       [table],
     )
-    const rows = exists?.length
-      ? await adapter.query?.<Record<string, unknown>>(
+    const rows = exists.length === 0
+      ? []
+      : await adapter.query<Record<string, unknown>>(
         `SELECT * FROM ${quoteIdentifier(table)} ORDER BY installed_rank`,
-      ) ?? []
-      : []
+      )
     return analyzeMigrations(bundle, rows.map(normaliseHistoryRow), migrationOptions)
   } finally {
     database.close()

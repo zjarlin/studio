@@ -79,8 +79,11 @@ export interface HttpRequestContext extends CallContext {
    *
    * 由 `handleRequest` 生成并回写 `x-request-id` 响应头；procedure 里可以直接读它打日志。
    * 内部异常的响应文案固定为 `请求失败（requestId: …）`，用户报障时凭这个号能对上服务端日志。
+   *
+   * `| undefined` 与 `CallContext` 三个字段同理由：测试与内部 caller 常把
+   * `requestIdOf(...)` 的结果原样展开进来。
    */
-  readonly requestId?: string
+  readonly requestId?: string | undefined
 }
 
 /**
@@ -203,6 +206,25 @@ async function readBodyCapped(
     offset += chunk.byteLength
   }
   return { tooLarge: false, body: merged }
+}
+
+/**
+ * 把已读出的字节包成 `BodyInit`。
+ *
+ * 不是多余的转换：DOM 的 `BlobPart` / `BufferSource` 要求底层缓冲区就是
+ * `ArrayBuffer`（`ArrayBufferView<ArrayBuffer>`），而本包读出来的是
+ * `Uint8Array<ArrayBufferLike>` —— 它也可能是 `SharedArrayBuffer` 支撑的。
+ * 宿主把 `lib` 开到 `DOM` 时这层差异是 TS2322，只开 `ESNext` 时又看不出问题，
+ * 典型的「库自己 tsc 过、消费方编译失败」。
+ *
+ * 先复制进一个新的 `ArrayBuffer` 再交给 `Blob`，有两个直接好处：
+ * 1. 类型上确定是 `ArrayBuffer`，不需要 `as`；
+ * 2. `Blob` 持有独立副本，调用方之后改 `read.body` 的缓冲区不会影响已建好的请求。
+ */
+function bodyInitOf(body: Uint8Array): Blob {
+  const copy = new ArrayBuffer(body.byteLength)
+  new Uint8Array(copy).set(body)
+  return new Blob([copy])
 }
 
 /** 413 的唯一响应形状：与 tRPC 的错误体保持同一外形，客户端不必为它写第二套解析。 */
@@ -551,7 +573,7 @@ export class Http extends Service {
     }
     // 重建 Request 携带已读出的字节：tRPC 的 fetch adapter 还要再读一次请求体，
     // 原始流已被消费掉，不重建会拿到空 body（症状是「参数全是 undefined」）。
-    const normalized = read.body === undefined ? request : new Request(request, { body: read.body })
+    const normalized = read.body === undefined ? request : new Request(request, { body: bodyInitOf(read.body) })
     const requestId = crypto.randomUUID()
     const response = await fetchRequestHandler({
       endpoint: this.config.endpoint,

@@ -111,7 +111,9 @@ describe('migratePostgres', () => {
     })
     expect(queries[0]?.sql).toContain('CREATE SCHEMA IF NOT EXISTS "tenant""blue"')
     expect(queries[2]?.sql).toContain('CREATE TABLE IF NOT EXISTS "tenant""blue"."custom history"')
-    expect(queries[2]?.sql).toContain('CREATE INDEX IF NOT EXISTS "tenant""blue"."custom history_s_idx"')
+    // 索引名不带 schema 限定 —— PostgreSQL 的 `CREATE INDEX "schema"."name"` 是
+    // 语法错误（42601），索引随 `ON "schema"."table"` 落在同一 schema。
+    expect(queries[2]?.sql).toContain('CREATE INDEX IF NOT EXISTS "custom history_s_idx" ON "tenant""blue"."custom history"')
     expect(queries.find((query) => query.sql.startsWith('SET LOCAL search_path'))?.sql).toBe('SET LOCAL search_path TO "tenant""blue", pg_catalog')
     expect(queries.filter((query) => query.sql === sql)).toHaveLength(1)
     expect(queryValues(queries, 'INSERT INTO ')[0]?.[0]).toBe(1)

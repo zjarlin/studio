@@ -1,4 +1,14 @@
-import type { CallContext, LoginPrincipal } from "../shared/index.ts"
+import { ANONYMOUS_CONTEXT, type CallContext } from "../shared/index.ts"
+
+/**
+ * 三个上下文明星的**实现**在 `shared/`，这里只转出。
+ *
+ * 放在 shared 的理由是它们不依赖 Cordis/tRPC：契约测试、服务端内部调用、
+ * 甚至前端预览都要造主体。留在 backend 会逼 `tests/` 去 import 带
+ * `@deepseek-ai/cordis` 的入口，于是「只读一个纯函数」变成「把服务端运行时
+ * 拖进依赖图」。backend 保留同名转出只是为了让已有 import 路径不失效。
+ */
+export { ANONYMOUS_CONTEXT, callContext, principal } from "../shared/index.ts"
 
 /**
  * 调用上下文的装配点。
@@ -21,44 +31,6 @@ export interface ContextEntry {
  * 拿 JWT 解出主体是允许的，查库拼权限表会让每个请求多一跳。
  */
 export type ContextFactory = (request: Request) => CallContext | Promise<CallContext>
-
-/** 没有装配任何鉴权插件时的上下文：匿名。 */
-export const ANONYMOUS_CONTEXT: CallContext = Object.freeze({
-  principal: null,
-  visitTenantId: null,
-  accessToken: null,
-})
-
-/**
- * 造一个登录主体。字段顺序与 Kotlin `LoginPrincipal` 一致，便于对照审查。
- *
- * `permissions` / `roles` 传数组或 Set 都行：Kotlin 侧是 `Set<String>`，
- * 后端判断只关心「有没有」，不关心顺序与重复。
- */
-export function principal(input: {
-  userId: number
-  userType?: number
-  tenantId?: number | null
-  permissions?: Iterable<string>
-  roles?: Iterable<string>
-}): LoginPrincipal {
-  return {
-    userId: input.userId,
-    userType: input.userType ?? 0,
-    tenantId: input.tenantId ?? null,
-    permissions: [...(input.permissions ?? [])],
-    roles: [...(input.roles ?? [])],
-  }
-}
-
-/** 造一个已登录的调用上下文（服务端内部调用、测试用）。 */
-export function callContext(p: LoginPrincipal, options: { visitTenantId?: number | null; accessToken?: string | null } = {}): CallContext {
-  return {
-    principal: p,
-    visitTenantId: options.visitTenantId ?? p.tenantId ?? null,
-    accessToken: options.accessToken ?? null,
-  }
-}
 
 export class ContextRegistry {
   private readonly stacks = new Map<string, ContextEntry[]>()

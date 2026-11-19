@@ -607,21 +607,26 @@ export function analyzeMigrations(
     }
   }
 
-  // ignoreMissing 只允许历史库缺少本地脚本；数据库领先于当前代码仍然必须失败。
-  if (future.length > 0) {
-    const firstFuture = future[0]
-    throw createFlywayError('future', '数据库包含比 bundle 更新的迁移版本', {
-      version: firstFuture?.version ?? null,
-      description: firstFuture?.description ?? null,
-      expected: bundleMaximum === null ? 'bundle 为空' : `版本不大于 ${bundleMaximum}`,
-      actual: firstFuture?.version ?? null,
-    })
-  }
+  // `future`（历史里有、bundle 里没有且版本更高）**默认忽略**，不是错误。
+  //
+  // 这是 Flyway 的默认口径：`ignoreMigrationPatterns` 缺省值就是 `*:future`，
+  // Kotlin 宿主 `DatabaseRuntime.migrate()` 只在 `migrationIgnoreMissing=true` 时
+  // 显式把它和 `*:missing` 一起写进配置 —— 也就是说无论在哪个分支，reference
+  // 实现都不会因为「数据库比当前制品新」而拒绝启动。
+  //
+  // 直接抛 `future` 会把退版路径变成不可用：生产库已被新版本迁移过（或同库被热修
+  // 分支迁移过），再部署一个版本号更低的制品就再也起不来，而它的待执行迁移完全合法。
+  // 更糟的是这会把 `outOfOrder` 开关架空 —— 只要历史里存在更高版本，乱序迁移
+  // 根本没机会被判定，而宿主默认 `migrationOutOfOrder=true` 正是为了跑这类迁移。
+  //
+  // 忽略历史行不等于放过它：这些版本仍要计入「已应用最高版本」，乱序判定照样生效
+  // （见下面的 `maximumApplied`）。想确认「我是否落后于数据库」请读返回的 `future`。
 
   if (options.outOfOrder !== true) {
-    const futureRanks = new Set(future.map((row) => row.installedRank))
-    const nonFutureRows = rows.filter((row) => !futureRanks.has(row.installedRank))
-    const maximumApplied = maxVersion(nonFutureRows)
+    // 乱序比较必须包含 `future` 行：Flyway 判乱序看的是历史表里已应用的最高版本，
+    // 而不是「本地能解析的最高版本」。把 future 排除掉会让「库已到 V10、制品只到
+    // V1」这类真实退版/热修场景静默通过乱序检查。
+    const maximumApplied = maxVersion(rows)
     if (maximumApplied !== null) {
       const outOfOrder = pending.find(
         (migration) =>
@@ -708,8 +713,14 @@ export function createHistoryTableSql(
 ): string {
   assertMigrationDatabase(database)
   const qualifiedTable = historyTableIdentifier(database, table, schema)
-  const indexSchema = database === 'postgres' && schema !== undefined ? quoteIdentifier(schema, 'schema') : ''
-  const indexName = `${indexSchema.length > 0 ? `${indexSchema}.` : ''}${quoteIdentifier(`${table}_s_idx`, '历史表索引')}`
+  // 索引名**不能**带 schema 限定。PostgreSQL 的 `CREATE INDEX` 语法里
+  // `index_name` 只能是标识符，不接受 `schema.name`：
+  //   CREATE INDEX IF NOT EXISTS "public"."flyway_schema_history_s_idx" ON ...
+  //   → ERROR: syntax error at or near "." (SQLSTATE 42601)
+  // 索引本来就会自动建在表所在的 schema 里，所以 `ON "public"."t"` 已经决定了位置。
+  // 之前拼成 schema 限定，只要 `DB_SCHEMA` 非空（默认就是 `public`）就必然失败 ——
+  // 而单元测试只比对 SQL 文本、不真正执行，所以一直没暴露。
+  const indexName = quoteIdentifier(`${table}_s_idx`, '历史表索引')
   const primaryKeyName = quoteIdentifier(`${table}_pk`, '历史表主键')
 
   return [

@@ -12,6 +12,27 @@ import type {
 } from "./contract.ts"
 
 /**
+ * 驱动契约的公开面。
+ *
+ * 业务插件只从 `@zjarlin/platform-db/backend` 取 `DbConnection` / `DbSession` 做参数
+ * 与事务回调的类型标注，不该再知道契约文件落在哪一层。之前这两个名字只在
+ * `backend/contract.ts` 里 export，宿主按 `import type { DbConnection } from
+ * "@zjarlin/platform-db/backend"` 写就得到 TS2614 —— 名字在包里、入口却不转出，
+ * 是最容易在「包自身 tsc 通过、消费方编译失败」时才暴露的一类缺口。
+ *
+ * 只转出**类型**：契约里没有任何运行时值，写 `export type` 才能保证 Bun 在打包
+ * 浏览器产物时不会因为它产生一次运行时 import。
+ */
+export type {
+  DbConnectOptions,
+  DbConnection,
+  DbEntityLike,
+  DbDriver,
+  DbQueryResult,
+  DbSession,
+} from "./contract.ts"
+
+/**
  * 连接参数。
  *
  * 刻意**不**把 `url` 与 `host/port/...` 做成二选一的联合类型：宿主往往既有完整

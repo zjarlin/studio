@@ -53,14 +53,21 @@ export interface DbConnection {
 }
 
 export interface DbConnectOptions {
-  readonly url?: string
+  /**
+   * 完整连接串；与拆开的 host/port 同时存在时由驱动决定用哪个。
+   *
+   * 显式带 `| undefined`：宿主可能开 `exactOptionalPropertyTypes`，那种模式下
+   * `{ url: maybeUndefined }` 不能赋给 `url?: string`。库侧把「缺省」写成
+   * `T | undefined` 才能在两种编译设置下都被消费，而不是要求宿主关掉严格项。
+   */
+  readonly url?: string | undefined
   readonly host: string
   readonly port: number
   readonly database: string
   readonly user: string
   readonly password: string
-  /** sqljs 专用：内存库导出成文件时用；`undefined` = 纯内存、进程退出即消失。 */
-  readonly location?: string
+  /** sqljs 专用：内存库导出成文件时用；`undefined` = 纯内存、进程退出即消失。理由同 `url`。 */
+  readonly location?: string | undefined
   readonly logging: boolean
   /** 连接建立失败就抛错的时限（毫秒）。 */
   readonly connectTimeoutMillis: number

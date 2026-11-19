@@ -164,6 +164,7 @@ function historyRowFor(
   rank: number,
   migration: MigrationDefinition,
   executionTime: number,
+  installedBy: string,
 ): HistoryRow {
   return {
     installedRank: rank,

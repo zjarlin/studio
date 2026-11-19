@@ -3,6 +3,7 @@ import {
   adaptSqlJsDatabase,
   migrateSqlite,
   persistSqliteFileAtomically,
+  type SqlJsBindParams,
 } from '../../backend/sqlite.ts'
 import { checksumFlyway } from '../../backend/flyway.ts'
 import type { HistoryRow, MigrationBundle } from '../../backend/types.ts'
@@ -32,8 +33,11 @@ class FakeSqlJsDatabase {
     return []
   }
 
-  run(statement: string, params?: readonly unknown[]): unknown {
-    this.runCalls.push({ sql: statement, params })
+  // 参数类型跟随 `SqlJsBindParams`：假实现要能被当成 sql.js 的 `Database`
+  // 传进去，所以不能只写 `readonly unknown[]`（只在内部流转的容器才用只读形态）。
+  run(statement: string, params?: SqlJsBindParams): unknown {
+    // 测试只走位置参数（数组）形态；具名参数由 sql.js 自己展开，假实现不模拟。
+    this.runCalls.push({ sql: statement, params: Array.isArray(params) ? [...params] : undefined })
     return { changes: 1 }
   }
 
@@ -50,7 +54,15 @@ class FakeSqlJsDatabase {
   }
 }
 
-function history(overrides: Partial<HistoryRow> = {}): Record<string, unknown> {
+/**
+ * 历史表行的**列名**快照。
+ *
+ * 刻意用列名而不是 `HistoryRow` 的驼峰字段：假数据库收到的就是 SQL 结果集，
+ * `normaliseHistoryRow()` 正是要把这种形状转成 `HistoryRow`。标成
+ * `Partial<HistoryRow>` 会把 `installed_rank` 判成非法键 —— 那是把「输入形状」
+ * 与「规范化后的形状」混成了一个类型。
+ */
+function history(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     installed_rank: 1,
     version: '1',

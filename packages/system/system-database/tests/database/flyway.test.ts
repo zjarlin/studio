@@ -264,7 +264,7 @@ describe('迁移分析', () => {
     expect(analysis.pending.map((migration) => migration.script)).toEqual(['V2__orders.sql'])
   })
 
-  test('future 无论 ignoreMissing 是否开启都必须失败', () => {
+  test('future 默认被忽略，但仍计入已应用最高版本', () => {
     const versionTwo = createMigration('V2__orders.sql', 'select 2;')
     const history = [
       createHistoryRow({
@@ -275,11 +275,38 @@ describe('迁移分析', () => {
       }),
     ]
 
-    expectFlywayError(() => analyzeMigrations(createBundle(versionTwo), history), 'future')
+    // Flyway 的默认 `ignoreMigrationPatterns` 就是 `*:future`，Kotlin 宿主
+    // `DatabaseRuntime.migrate()` 无论在 `migrationIgnoreMissing` 的哪个分支都不会
+    // 因「数据库比制品新」而失败。这里对齐：future 进返回值供调用方观测，不抛错。
+    //
+    // 带 `outOfOrder: true` 是为了把「future 不再是错误」与「乱序仍被拒绝」分开验证；
+    // 乱序这条语义由下一个用例单独覆盖。
+    for (const options of [{ outOfOrder: true }, { outOfOrder: true, ignoreMissing: true }]) {
+      const analysis = analyzeMigrations(createBundle(versionTwo), history, options)
+      expect(analysis.future.map((row) => row.version)).toEqual(['3'])
+      expect(analysis.missing).toEqual([])
+      expect(analysis.pending.map((migration) => migration.script)).toEqual(['V2__orders.sql'])
+    }
+  })
+
+  test('future 行参与乱序判定，退版部署仍被拒绝', () => {
+    const versionTwo = createMigration('V2__orders.sql', 'select 2;')
+    const history = [
+      createHistoryRow({
+        version: '3',
+        description: 'future orders',
+        script: 'V3__future_orders.sql',
+        checksum: 345,
+      }),
+    ]
+
+    // 忽略 future **不等于**放过它：已应用最高版本是 3，V2 低于它就属于乱序。
     expectFlywayError(
-      () => analyzeMigrations(createBundle(versionTwo), history, { ignoreMissing: true }),
-      'future',
+      () => analyzeMigrations(createBundle(versionTwo), history),
+      'validation',
     )
+    const analysis = analyzeMigrations(createBundle(versionTwo), history, { outOfOrder: true })
+    expect(analysis.pending.map((migration) => migration.script)).toEqual(['V2__orders.sql'])
   })
 
   test('versioned checksum 不一致时即使 ignoreMissing 也必须失败', () => {
@@ -431,7 +458,12 @@ describe('历史表兼容', () => {
     expect(postgresSql).toContain('"installed_rank" INT NOT NULL')
     expect(postgresSql).toContain('"success" BOOLEAN NOT NULL')
     expect(postgresSql).toContain('"installed_on" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP')
-    expect(postgresSql).toContain('CREATE INDEX IF NOT EXISTS "tenant""one"."audit""history_s_idx"')
+    // 索引名**不带** schema 限定：`CREATE INDEX "schema"."name"` 在 PostgreSQL 是
+    // 语法错误（42601），而索引本来就会随 `ON "schema"."table"` 建在同一 schema 里。
+    // 这条断言之前把非法 SQL 当成正确输出固化了下来 —— 单测只比文本、不执行 SQL，
+    // 所以只有真的连库跑迁移才会暴露。
+    expect(postgresSql).toContain('CREATE INDEX IF NOT EXISTS "audit""history_s_idx"')
+    expect(postgresSql).not.toContain('"tenant""one"."audit""history_s_idx"')
     expect(sqliteSql).toContain('CREATE TABLE IF NOT EXISTS "flyway_schema_history"')
     expect(sqliteSql).toContain('"installed_rank" INT NOT NULL')
     expect(quoteIdentifier('a"b')).toBe('"a""b"')
