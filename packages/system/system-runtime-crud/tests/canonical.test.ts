@@ -24,6 +24,13 @@ describe('精确小数规范化', () => {
     expect(canonicalDecimal('-12.30e-30')).toBe('-1.23e-29')
   })
 
+  test('省略整数位、保留极长整数部分，并接受有限 number', () => {
+    expect(canonicalDecimal('.5')).toBe('0.5')
+    expect(canonicalDecimal('-123.4500e2')).toBe('-12345')
+    expect(canonicalDecimal('900719925474099312345.000')).toBe('900719925474099312345')
+    expect(canonicalDecimal(12.5)).toBe('12.5')
+  })
+
   test('拒绝非有限 JavaScript 数值与非法十进制文本', () => {
     expect(canonicalDecimal(Number.NaN)).toBeNull()
     expect(canonicalDecimal(Number.POSITIVE_INFINITY)).toBeNull()
@@ -32,6 +39,9 @@ describe('精确小数规范化', () => {
     expect(canonicalDecimal('1,2')).toBeNull()
     expect(canonicalDecimal('1e')).toBeNull()
     expect(canonicalDecimal(1n)).toBeNull()
+    // 前后空白不做宽容处理：查询参数里的空格是用户输入错误，静默裁剪会掩盖它。
+    expect(canonicalDecimal(' 1')).toBeNull()
+    expect(canonicalDecimal('NaN')).toBeNull()
   })
 })
 
@@ -50,5 +60,19 @@ describe('64 位整数规范化', () => {
     expect(canonicalLong('1.0')).toBeNull()
     expect(canonicalLong('')).toBeNull()
     expect(canonicalLong(true)).toBeNull()
+    expect(canonicalLong(null)).toBeNull()
+    expect(canonicalLong(Number.NaN)).toBeNull()
+    expect(canonicalLong(Number.POSITIVE_INFINITY)).toBeNull()
+    expect(canonicalLong(Number.MAX_VALUE)).toBeNull()
+    expect(canonicalLong('1e3')).toBeNull()
+    // 空白同样不裁剪：`' 1'` 与 `'1 '` 都不是十进制整数词法。
+    expect(canonicalLong(' 1')).toBeNull()
+    expect(canonicalLong('1 ')).toBeNull()
+  })
+
+  test('负零与正零归一到同一个零', () => {
+    expect(canonicalLong(-0)).toBe('0')
+    expect(canonicalLong('+0009007199254740993')).toBe('9007199254740993')
+    expect(canonicalLong('-0000')).toBe('0')
   })
 })
