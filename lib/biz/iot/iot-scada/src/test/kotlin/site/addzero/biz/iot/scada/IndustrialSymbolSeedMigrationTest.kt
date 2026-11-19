@@ -297,7 +297,9 @@ class IndustrialSymbolSeedMigrationTest {
                     assertEquals("SYMBOL", rows.getString("kind"))
                     val code = rows.getString("code")
                     // 没被修订批次动过的图元是第 1 版、历史为 CREATE；被修订过的是第 2 版、历史为 UPDATE。
-                    val expectedRevision = revisions[code] ?: 1
+                    // `expectedRevision` 与列值都用 Long：`getLong` 返回 Long，用 Int 字面量比对上
+                    // `assertEquals` 会推不出类型参数而编译失败。
+                    val expectedRevision = revisions[code]?.toLong() ?: 1L
                     assertEquals(expectedRevision, rows.getLong("revision"), "修订号应等于修订批次声明的值：$code")
                     assertEquals(0, rows.getInt("deleted"))
                     assertTrue(code.isNotBlank() && !code.startsWith("custom_"), "内置图元不带 custom_ 前缀：$code")
