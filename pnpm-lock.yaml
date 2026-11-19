@@ -538,6 +538,15 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
 
+  packages/common/json-kit:
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.4
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+
   packages/common/online-openapi:
     dependencies:
       '@zjarlin/ui-kit':
@@ -932,6 +941,9 @@ importers:
 
   packages/system/system-runtime-crud:
     dependencies:
+      '@zjarlin/json-kit':
+        specifier: workspace:*
+        version: link:../../common/json-kit
       '@zjarlin/platform-db':
         specifier: workspace:*
         version: link:../../common/platform-db

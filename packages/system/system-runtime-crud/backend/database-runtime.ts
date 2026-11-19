@@ -1,3 +1,4 @@
+import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
 import {
   isPlatformError,
   platformError,
@@ -85,7 +86,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     return rows.flatMap((definition) => {
       let resource: RuntimeResourceDefinition
       try {
-        resource = parseResource(parseJson(definition))
+        resource = parseResource(parseJsonText(definition))
       } catch {
         // 单个损坏登记不能遮住其它可用资源；管理端仍可通过单资源接口看到其校验错误。
         return []
@@ -107,8 +108,8 @@ export class RuntimeCrud implements RuntimeCrudApi {
     stripStorage(option)
     const columns = Array.isArray(option.column) ? option.column : []
     for (const field of resource.fields) {
-      const column = columns.find((item) => isObject(item) && item.prop === field.prop)
-      if (!isObject(column)) {
+      const column = columns.find((item) => isJsonObject(item) && item.prop === field.prop)
+      if (!isJsonObject(column)) {
         continue
       }
       if (!field.create) {
@@ -290,7 +291,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (raw === undefined) {
       throw platformError('notFound', '资源不存在')
     }
-    const resource = parseResource(parseJson(raw))
+    const resource = parseResource(parseJsonText(raw))
     if (!allowed(resource, context, operation)) {
       throw platformError('authorization')
     }
@@ -309,7 +310,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
 }
 
 function parseResource(value: unknown): RuntimeResourceDefinition {
-  if (!isObject(value)) {
+  if (!isJsonObject(value)) {
     throw platformError('validation', '资源定义必须是对象')
   }
   const code = requiredIdentifier(value.code, '资源编码')
@@ -352,11 +353,11 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
 }
 
 function parseField(value: unknown): RuntimeField {
-  if (!isObject(value)) {
+  if (!isJsonObject(value)) {
     throw platformError('validation', '资源字段必须是对象')
   }
   const prop = requiredIdentifier(value.prop, '字段 prop')
-  const storage = isObject(value.storage) ? value.storage : {}
+  const storage = isJsonObject(value.storage) ? value.storage : {}
   const column = storage.column === undefined
     ? prop
     : requiredIdentifier(storage.column, '字段列名')
@@ -474,7 +475,7 @@ function parseWriteValue(field: RuntimeField, value: unknown): unknown {
       }
       return value
     case 'json':
-      return JSON.stringify(cleanJson(value))
+      return JSON.stringify(stripJsonDirectives(value))
     case 'string':
     case 'datetime':
       if (typeof value !== 'string') {
@@ -505,7 +506,7 @@ function parseQueryValue(field: RuntimeField, value: string): unknown {
       return value === 'true'
     case 'json':
       try {
-        return JSON.stringify(parseJson(value))
+        return JSON.stringify(parseJsonText(value))
       } catch {
         throw platformError('validation', `${field.prop} 必须是合法 JSON`)
       }
@@ -539,7 +540,7 @@ function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
     case 'boolean':
       return typeof value === 'boolean' ? value : Number(value) !== 0
     case 'json':
-      return typeof value === 'string' ? parseJson(value) : value
+      return typeof value === 'string' ? parseJsonText(value) : value
     case 'decimal':
       return decimalText(value)
     case 'datetime':
@@ -620,15 +621,13 @@ function assertUnique(values: readonly string[], label: string): void {
   }
 }
 
+// 以下三个是资源定义校验，不是通用 JSON 能力：报错文案带资源字段名、默认值按登记语义取，
+// 因此留在本文件。通用 JSON 能力（解析、判形、剥离 $ 指令键）一律用 @zjarlin/json-kit。
 function objectOf(value: unknown, label: string): Record<string, unknown> {
-  if (!isObject(value)) {
+  if (!isJsonObject(value)) {
     throw platformError('validation', `${label}必须是对象`)
   }
   return value
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function optionalText(value: unknown): string | undefined {
@@ -647,7 +646,7 @@ function stripStorage(value: unknown): void {
     }
     return
   }
-  if (!isObject(value)) {
+  if (!isJsonObject(value)) {
     return
   }
   delete value.storage
@@ -666,26 +665,6 @@ function writtenResult(
     return row
   }
   return { [resource.id]: row[resource.id] }
-}
-
-function cleanJson(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(cleanJson)
-  }
-  if (!isObject(value)) {
-    return value
-  }
-  return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !key.startsWith('$'))
-    .map(([key, item]) => [key, cleanJson(item)]))
-}
-
-function parseJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch (error) {
-    throw new Error('JSON 数据格式非法', { cause: error })
-  }
 }
 
 function databaseError(error: unknown): unknown {

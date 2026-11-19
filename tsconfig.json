@@ -112,6 +112,9 @@
     // 由 studio 的 pnpm workspace 安装、在 182 用 `bun test` 验证；本文件是宿主前端视图，
     // 把它收进来只会得到一堆「找不到模块 zod」的假错。
     "packages/common/plc4x-ts",
+    // JSON 工具包同样只有 Node 半边（纯函数、零运行时依赖），`types: ["bun"]` 与本文件的
+    // `types: ["node"]` 不同；本文件是宿主前端视图，收进来只会得到无关的假错。
+    "packages/common/json-kit",
     // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立）。
     // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
     "packages/biz/scada-kernel",
