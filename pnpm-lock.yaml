@@ -783,9 +783,25 @@ importers:
 
   packages/system/system-api:
     dependencies:
+      '@trpc/server':
+        specifier: 11.28.3
+        version: 11.28.3(typescript@6.0.3)
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
       dayjs:
         specifier: '*'
         version: 1.11.23
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.4
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
 
   packages/system/system-area:
     dependencies:
@@ -798,6 +814,31 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
+
+  packages/system/system-database:
+    dependencies:
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../../common/platform-db
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.4
+      '@types/pg':
+        specifier: ^8.16.0
+        version: 8.23.1
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.4.11
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.16.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
 
   packages/system/system-file:
     dependencies:
@@ -888,6 +929,22 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
+
+  packages/system/system-runtime-crud:
+    dependencies:
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../../common/platform-db
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.4
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
 
   packages/system/system-sms:
     dependencies:
@@ -1809,6 +1866,9 @@ packages:
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
+  '@types/emscripten@1.41.6':
+    resolution: {integrity: sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg==}
+
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
 
@@ -1826,6 +1886,12 @@ packages:
 
   '@types/node@24.19.2':
     resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+
+  '@types/pg@8.23.1':
+    resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
+
+  '@types/sql.js@1.4.11':
+    resolution: {integrity: sha512-QXIx38p2ZThJaK9vP5ZdqdlRe1FG9I8SmCZOS7FHfB/2qPAjZwkL7/vlfPg6N/oWHuuOaGg/P/IRwfP2W0kWVQ==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -4354,6 +4420,8 @@ snapshots:
 
   '@types/deep-eql@4.0.2': {}
 
+  '@types/emscripten@1.41.6': {}
+
   '@types/estree@1.0.9': {}
 
   '@types/event-emitter@0.3.5': {}
@@ -4371,6 +4439,17 @@ snapshots:
   '@types/node@24.19.2':
     dependencies:
       undici-types: 7.24.6
+
+  '@types/pg@8.23.1':
+    dependencies:
+      '@types/node': 24.19.2
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
+
+  '@types/sql.js@1.4.11':
+    dependencies:
+      '@types/emscripten': 1.41.6
+      '@types/node': 24.19.2
 
   '@types/trusted-types@2.0.7':
     optional: true
