@@ -98,6 +98,7 @@ class RuleFactCatalog(
                 targetCount = contributions.sumOf { it.targets.size },
                 providers = contributions.map { it.diagnostics },
             ),
+            templateVariables = templateVariables(registeredFacts),
         )
     }
 
@@ -108,6 +109,35 @@ class RuleFactCatalog(
         val targets: List<RuleCatalogTarget>,
         val diagnostics: RuleFactProviderDiagnostics,
     )
+
+    /**
+     * 模板变量清单，包含固定上下文字段、聚合专有字段，以及目录中注册的遥测事实编码。
+     * 必须与 RuleEngineService.actionRenderContext 注入的 context 键保持一致。
+     */
+    private fun templateVariables(facts: List<RuleFactDefinition>): List<RuleTemplateVariableDefinition> {
+        val context = listOf(
+            RuleTemplateVariableDefinition("rootObjectName", "作用对象名称", "命中的设备或产品名称", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("name", "规则名称", "当前规则的名称", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("ruleCode", "规则编码", "当前规则的稳定编码", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("device.name", "设备名称", "设备展示名称", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("device.code", "设备编码", "设备稳定业务编码", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("device.status", "设备状态", "ONLINE / OFFLINE / UNKNOWN", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("device.product.name", "所属产品", "设备所属产品名称", RuleTemplateVariableScope.CONTEXT),
+            RuleTemplateVariableDefinition("rootFact", "根对象类型", "device 或 product", RuleTemplateVariableScope.CONTEXT),
+        )
+        val dynamic = facts
+            .filter { it.sourceType == RuleFactSourceType.TELEMETRY }
+            .map { RuleTemplateVariableDefinition(it.code, it.name, it.description, RuleTemplateVariableScope.CONTEXT) }
+        val aggregate = listOf(
+            RuleTemplateVariableDefinition("matchedCount", "命中数", "聚合窗口内命中的成员数，仅聚合规则可用", RuleTemplateVariableScope.AGGREGATE),
+            RuleTemplateVariableDefinition("totalCount", "总数", "聚合窗口内的成员总数，仅聚合规则可用", RuleTemplateVariableScope.AGGREGATE),
+            RuleTemplateVariableDefinition("matchRatio", "命中比例", "命中数 / 总数，仅聚合规则可用", RuleTemplateVariableScope.AGGREGATE),
+            RuleTemplateVariableDefinition("windowHours", "窗口小时数", "聚合窗口换算的小时数，仅聚合规则可用", RuleTemplateVariableScope.AGGREGATE),
+            RuleTemplateVariableDefinition("baselineRatio", "基线比例", "历史周期命中比例，仅差值/变化率规则可用", RuleTemplateVariableScope.AGGREGATE),
+            RuleTemplateVariableDefinition("baselineKind", "基线类型", "PREVIOUS_PERIOD / SAME_PERIOD_LAST_YEAR / FIXED_PERIOD", RuleTemplateVariableScope.AGGREGATE),
+        )
+        return context + dynamic + aggregate
+    }
 
     companion object {
         const val DEVICE = "device"
@@ -176,24 +206,30 @@ class RuleFactCatalog(
                 parameterSchema = mapOf("level" to "告警等级", "messageTemplate" to "消息模板"),
             ),
             RuleActionDefinition(
-                RuleActionType.SHOW_POPUP, "弹窗提醒", "向指定接收人展示可重复的规则提醒。",
+                RuleActionType.SHOW_POPUP, "弹窗提醒（已弃用）", "已弃用：弹窗提醒由通知策略的站内信/WebSocket 渠道承载，历史规则运行时跳过。",
                 highRisk = false, supportsRepeat = true,
                 parameterSchema = mapOf("alarmRef" to "关联告警结果", "messageTemplate" to "消息模板"),
             ),
             RuleActionDefinition(
                 RuleActionType.CREATE_WORK_ORDER, "创建工单", "在当前触发周期内创建唯一工单。",
                 highRisk = false, supportsRepeat = false,
-                parameterSchema = mapOf("type" to "工单类型", "titleTemplate" to "标题模板"),
+                parameterSchema = mapOf(
+                    "title" to "标题模板", "description" to "描述模板", "priority" to "优先级",
+                ),
             ),
             RuleActionDefinition(
-                RuleActionType.SEND_NOTIFICATION, "发送通知", "发送站内、短信或邮件通知。",
+                RuleActionType.SEND_NOTIFICATION, "发送通知（已弃用）", "已弃用：发送通知由通知策略承载，历史规则运行时跳过。",
                 highRisk = false, supportsRepeat = true,
                 parameterSchema = mapOf("channel" to "通知渠道", "messageTemplate" to "消息模板"),
             ),
             RuleActionDefinition(
-                RuleActionType.DEVICE_ACTION, "设备动作", "调用受控设备动作。",
+                RuleActionType.DEVICE_ACTION, "设备动作", "经时段/在线/确认门禁后委托 SCADA 下发。",
                 highRisk = true, supportsRepeat = false,
-                parameterSchema = mapOf("deviceRef" to "目标设备", "action" to "动作标识", "params" to "动作参数"),
+                parameterSchema = mapOf(
+                    "target" to "目标设备（默认作用对象）", "command" to "动作标识（默认 WRITE_INPUT）",
+                    "value" to "写入值（支持模板）", "highRisk" to "高风险需确认", "confirmed" to "已人工确认",
+                    "requireOnline" to "要求设备在线", "startHour" to "生效起始小时(UTC)", "endHour" to "生效结束小时(UTC)",
+                ),
             ),
         )
     }

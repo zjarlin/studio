@@ -83,7 +83,7 @@ class RuleCompiler(
 
         val actionIds = mutableSetOf<String>()
         val actions = dsl.then.mapIndexed { index, action ->
-            validateAction(action, index, actionIds, issues)
+            validateAction(action, index, dsl.`when`.type, actionIds, issues)
         }
         if (actions.isEmpty()) {
             error(issues, "ACTION_REQUIRED", "规则至少需要一个动作", "then")
@@ -336,17 +336,23 @@ class RuleCompiler(
     private fun validateAction(
         action: RuleActionDsl,
         index: Int,
+        whenType: RuleWhenType,
         actionIds: MutableSet<String>,
         issues: MutableList<RuleCompileIssue>,
     ): CompiledActionPlan {
         val path = "then[$index]"
+        // 依赖只允许指向"之前"声明的动作：先校验依赖，再把自身加入集合，
+        // 否则动作依赖自身会因为自身已在集合中而被误判为合法。
+        if (action.dependsOn != null && action.dependsOn !in actionIds) {
+            error(issues, "ACTION_DEPENDENCY_INVALID", "动作依赖 ${action.dependsOn} 不存在或尚未声明", "$path.dependsOn")
+        }
+        if (action.dependsOn == action.id) {
+            error(issues, "ACTION_DEPENDENCY_SELF", "动作不能依赖自身", "$path.dependsOn")
+        }
         if (!ACTION_ID.matches(action.id)) {
             error(issues, "ACTION_ID_INVALID", "动作 ID 只能包含字母、数字、下划线和短横线", "$path.id")
         } else if (!actionIds.add(action.id)) {
             error(issues, "ACTION_ID_DUPLICATE", "动作 ID ${action.id} 重复", "$path.id")
-        }
-        if (action.dependsOn != null && action.dependsOn !in actionIds) {
-            error(issues, "ACTION_DEPENDENCY_INVALID", "动作依赖 ${action.dependsOn} 不存在或尚未声明", "$path.dependsOn")
         }
         val definition = catalog.snapshot.actions.firstOrNull { it.type == action.action }
         if (definition == null) {
@@ -354,6 +360,30 @@ class RuleCompiler(
         }
         if (action.repeat != null && definition?.supportsRepeat != true) {
             error(issues, "ACTION_REPEAT_UNSUPPORTED", "动作 ${action.action} 不支持 repeat 配置", "$path.repeat")
+        }
+        // 检测规则只描述告警本身（级别/内容），不再持有收件人、渠道、模板编码——
+        // 这些由通知策略统一定义。对历史 DSL  tolerate 旧字段但给出告警，不阻断编译。
+        val templateKeys = when (action.action) {
+            RuleActionType.CREATE_ALARM -> listOf("messageTemplate")
+            RuleActionType.CREATE_WORK_ORDER -> listOf("title", "description")
+            RuleActionType.DEVICE_ACTION -> listOf("value")
+            else -> emptyList()
+        }
+        templateKeys.forEach { key ->
+            val template = action.params[key]?.toString()
+            if (!template.isNullOrBlank()) validateTemplateVariables(template, whenType, issues, "$path.params.$key")
+        }
+        if (action.action == RuleActionType.CREATE_ALARM) {
+            val notificationOnly = action.params.keys.filter { it in setOf("recipient", "channel", "templateCode") }
+            if (notificationOnly.isNotEmpty()) {
+                warning(issues, "ACTION_NOTIFICATION_PARAM_DEPRECATED",
+                    "参数 ${notificationOnly.joinToString()} 已由通知策略承载，规则侧不再生效", "$path.params")
+            }
+            val template = action.params["messageTemplate"]?.toString()
+            if (template.isNullOrBlank()) {
+                warning(issues, "ACTION_TEMPLATE_EMPTY",
+                    "未提供消息模板，将使用默认告警内容；消息内容由通知策略模板最终决定", "$path.params.messageTemplate")
+            }
         }
         action.repeat?.let { repeat ->
             repeat.total?.let { total ->
@@ -379,6 +409,32 @@ class RuleCompiler(
             repeat = action.repeat,
             idempotencyKey = idempotency,
         )
+    }
+
+    /**
+     * 模板占位符静态校验：未知变量在编译期告警，避免运行时原样输出 `${xxx}` 才发现配错。
+     * 聚合专有变量用于单条件规则时也告警——此类变量不会注入上下文，渲染结果会是空串。
+     */
+    private fun validateTemplateVariables(
+        template: String,
+        whenType: RuleWhenType,
+        issues: MutableList<RuleCompileIssue>,
+        path: String,
+    ) {
+        val declared = catalog.snapshot.templateVariables.associateBy { it.code }
+        val used = extractTemplateVariables(template)
+        val unknown = used - declared.keys
+        if (unknown.isNotEmpty()) {
+            warning(issues, "TEMPLATE_VARIABLE_UNKNOWN",
+                "模板变量 ${unknown.joinToString()} 不在可用变量清单中，将按空串渲染", path)
+        }
+        if (whenType != RuleWhenType.AGGREGATE) {
+            val aggregateOnly = used.filter { declared[it]?.scope == RuleTemplateVariableScope.AGGREGATE }
+            if (aggregateOnly.isNotEmpty()) {
+                warning(issues, "TEMPLATE_VARIABLE_AGGREGATE_ONLY",
+                    "模板变量 ${aggregateOnly.joinToString()} 仅聚合规则可用，当前为单条件规则", path)
+            }
+        }
     }
 
     private fun validateSample(sample: RuleTestSampleDsl, index: Int, issues: MutableList<RuleCompileIssue>) {
@@ -488,6 +544,22 @@ class RuleCompiler(
     companion object {
         private val RULE_CODE = Regex("^[a-z][a-z0-9_]{2,63}$")
         private val ACTION_ID = Regex("^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+        /** 提取 ${name} 形式的占位符名称，名字只含字母数字点下划线。 */
+        internal fun extractTemplateVariables(template: String): Set<String> {
+            val result = linkedSetOf<String>()
+            var cursor = 0
+            while (true) {
+                val start = template.indexOf("\${", cursor)
+                if (start < 0) break
+                val end = template.indexOf('}', start + 2)
+                if (end < 0) break
+                val name = template.substring(start + 2, end)
+                if (name.isNotEmpty() && name.all { it.isLetterOrDigit() || it == '_' || it == '.' }) result += name
+                cursor = end + 1
+            }
+            return result
+        }
         private val MAX_WINDOW = Duration.ofDays(31)
         private val MAX_REPEAT_DELAY = Duration.ofDays(7)
         private const val MAX_REPEAT_TOTAL = 100

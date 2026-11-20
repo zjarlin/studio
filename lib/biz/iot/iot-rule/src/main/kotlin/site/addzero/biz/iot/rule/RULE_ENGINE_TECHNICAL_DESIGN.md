@@ -20,7 +20,7 @@
 | 周期对比 | 当前与历史命中比例的差值/变化率 | 按实际语义标为命中比例对比 | baseline.aggregate 的 AVG/SUM 等尚未用于值聚合，不能宣传成任意数值统计 |
 | 当前来源查询 | RuleQueryService 查询设备基础事实 + 规则引用的物模型遥测值 | 来源/字段目录选择 | 仍非通用变量绑定；未接入来源明确失败，禁止用设备查询兜底冒充 |
 | 算术表达式 | iot-scada 的 ScadaFlowExpression | scada-ui 的 FlowEditor / FlowCanvas | 已有独立流程画布，不是规则 DSL 的可视化前端 |
-| 受控设备动作 | ScadaActionService | SCADA 动作/流程配置 | 规则动作除了创建告警，其余目前仅写 PLANNED |
+| 受控设备动作 | ScadaActionService（经 RuleDeviceActionGateway） | SCADA 动作/流程配置 | 经时间窗/在线门禁 + 高风险人工确认后委托执行，返回"已受理"而非现场已完成；不再有只写 PLANNED 的伪动作 |
 | 对象集合 EXISTS/ALL/NONE | 未实现 | 未实现 | 不把 AND/OR 条件组当作集合量词 |
 | 通用变量绑定与关系选择 | 未完成 | 未完成 | 需要将元数据、权限与真实取数连接起来 |
 | 基础结果与多约束合并、自动撤销 | 未实现 | 未实现 | 现有 episode 是触发周期，不是设备操作许可状态机 |
@@ -69,8 +69,9 @@
    `GET /admin-api/iot/general-rule-engine/executions?id=<规则id>&limit=20`：
    应出现 `triggerMode=SCHEDULE` 的记录；`evidence.facts` 里能看到 `device.telemetry.<标识>`。
 4. 命中（`matched=true`）后查 `iot_fault_alarm`：`alarm_type=RULE_ENGINE`、
-   `rule_code` 等于规则编码、`alarm_status=ACTIVE`。`SHOW_POPUP` 等动作在未装配消息落点时只记 PLANNED，
-   不影响 `CREATE_ALARM` 落库。
+   `rule_code` 等于规则编码、`alarm_status=ACTIVE`。`SHOW_POPUP` / `SEND_NOTIFICATION` 已弃用：
+   历史规则仍可编译发布，运行时执行结果记 `SKIPPED`（不再写 `iot_rule_notification`），
+   不影响 `CREATE_ALARM` 落库；收件人、渠道与模板统一由告警通知策略承载。
 
 ## 方程模型（待实现契约，不是当前 API）
 

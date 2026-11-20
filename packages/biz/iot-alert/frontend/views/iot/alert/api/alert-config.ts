@@ -10,6 +10,12 @@ export interface PushRecipientRef {
   status?: number
 }
 
+/**
+ * 告警配置（历史兼容）。
+ *
+ * 收件人、渠道、模板已迁移到通知策略（见 notify-policy.ts）；本 API 仅为存量数据与
+ * 尚未迁移的调用方保留读写能力，新功能不要再用它配置通知。菜单入口已在 N9 停用。
+ */
 export interface AlertConfig {
   id?: EntityId
   createTime?: string

@@ -72,9 +72,21 @@ enum class RuleBaselineAggregate {
 
 enum class RuleActionType {
     CREATE_ALARM,
+
+    /**
+     * 已弃用：弹窗提醒由通知策略的站内/WebSocket 渠道承载，不再是规则动作。
+     * 保留枚举值仅为兼容历史 DSL；运行时不再投递，执行结果记 SKIPPED。
+     */
     SHOW_POPUP,
+
     CREATE_WORK_ORDER,
+
+    /**
+     * 已弃用：发送通知由通知策略承载，不再是规则动作。
+     * 保留枚举值仅为兼容历史 DSL；运行时不再投递，执行结果记 SKIPPED。
+     */
     SEND_NOTIFICATION,
+
     DEVICE_ACTION,
 }
 
@@ -341,7 +353,26 @@ data class RuleFactCatalogView(
     val dslVersion: String = RULE_DSL_VERSION,
     val targets: List<RuleCatalogTarget> = emptyList(),
     val diagnostics: RuleCatalogDiagnostics = RuleCatalogDiagnostics(),
+    val templateVariables: List<RuleTemplateVariableDefinition> = emptyList(),
 )
+
+/**
+ * 消息模板可用占位符的声明，随 /catalog 返回给界面展示与提示。
+ *
+ * [code] 不含 `${}` 包裹；渲染时以 `${code}` 精确匹配。[scope] 区分通用上下文与
+ * 仅聚合规则可用的变量，前端据此提示，避免用户填了永不生效的占位符。
+ */
+data class RuleTemplateVariableDefinition(
+    val code: String,
+    val label: String,
+    val description: String,
+    val scope: RuleTemplateVariableScope,
+)
+
+enum class RuleTemplateVariableScope {
+    CONTEXT,
+    AGGREGATE,
+}
 
 data class RuleFactSourceDefinition(
     val code: String,
