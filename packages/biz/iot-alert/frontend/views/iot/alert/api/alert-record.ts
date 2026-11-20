@@ -54,6 +54,55 @@ interface FaultAlarmEntity extends Omit<FaultAlarmRecord, 'categoryIds' | 'categ
   } | null
 }
 
+/** 状态机一次转换，用于告警记录页的轨迹展示。 */
+export interface LifecycleEventView {
+  id: EntityId
+  eventType: string
+  fromState?: string | null
+  toState: string
+  actorId?: EntityId | null
+  note?: string | null
+  occurredAt?: string | null
+}
+
+/** 一条通知投递回执；后端以告警 id 作为 event_id 关联。 */
+export interface DeliveryReceiptView {
+  id: EntityId
+  eventId: string
+  channel: number
+  recipient?: string | null
+  state: string
+  attempts: number
+  sentAt?: string | null
+  error?: string | null
+  createdAt?: string | null
+}
+
+export interface AlarmLifecycleDetail {
+  alarmId: EntityId
+  lifecycleState?: string | null
+  firingSince?: string | null
+  clearSince?: string | null
+  ackBy?: EntityId | null
+  ackAt?: string | null
+  lastNotifiedAt?: string | null
+  recoverTime?: string | null
+  events: LifecycleEventView[]
+  deliveries: DeliveryReceiptView[]
+}
+
+export const AlarmLifecycleApi = {
+  detail(id: EntityId): Promise<AlarmLifecycleDetail> {
+    return request.get({ url: '/iot/alarm-lifecycle/detail', params: { alarmId: id } })
+  },
+  acknowledge(id: EntityId): Promise<boolean> {
+    return request.post({ url: '/iot/alarm-lifecycle/acknowledge', data: { alarmId: id } })
+  },
+  recover(id: EntityId): Promise<boolean> {
+    return request.post({ url: '/iot/alarm-lifecycle/recover', data: { alarmId: id } })
+  }
+}
+
 export const FaultAlarmApi = {
   async getPage(params: FaultAlarmPageQuery): Promise<PageResult<FaultAlarmRecord>> {
     const page = await request.get<{

@@ -75,6 +75,13 @@ export interface RuleCatalogDiagnostics {
   }>
 }
 
+export interface RuleTemplateVariableDefinition {
+  code: string
+  label: string
+  description: string
+  scope: 'CONTEXT' | 'AGGREGATE'
+}
+
 export interface RuleFactCatalog {
   dslVersion: string
   sources: RuleFactSourceDefinition[]
@@ -82,6 +89,7 @@ export interface RuleFactCatalog {
   actions: RuleActionDefinition[]
   targets: RuleCatalogTarget[]
   diagnostics?: RuleCatalogDiagnostics
+  templateVariables?: RuleTemplateVariableDefinition[]
 }
 
 export interface RuleScopeTargetSelection {

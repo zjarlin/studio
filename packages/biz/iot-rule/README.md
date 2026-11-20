@@ -71,11 +71,11 @@ frontend/views/iot/rule/databridge/        数据桥接（列表 + 表单 + 各 
 ## 验证
 
 ```bash
-# 纯函数：默认规则是「设备范围 + CONDITION + 两个动作」，动作类型 CREATE_ALARM / SHOW_POPUP
+# 纯函数：默认规则是「设备范围 + CONDITION + 一个 CREATE_ALARM 动作」；弹窗/通知动作已弃用
 cd studio/packages/biz/iot-rule && node -e "
 import('./frontend/views/iot/rule/engine/rule-defaults.mjs').then((m) => {
   const r = m.defaultRule()
-  const ok = r.ruleCode === '' && r.when.type === 'CONDITION' && r.then.length === 2
+  const ok = r.ruleCode === '' && r.when.type === 'CONDITION' && r.then.length === 1 && r.then[0].action === 'CREATE_ALARM'
   console.log(ok ? 'rule-defaults ok' : 'rule-defaults FAILED'); process.exit(ok ? 0 : 1)
 })"
 

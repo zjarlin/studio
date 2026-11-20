@@ -229,6 +229,70 @@ class RuleCompilerTest {
     }
 
     @Test
+    fun `rejects self dependency and accepts prior action dependency`() {
+        val base = ruleDsl()
+        val selfDepends = base.copy(
+            then = listOf(
+                site.addzero.biz.iot.rule.engine.RuleActionDsl(
+                    id = "first",
+                    action = site.addzero.biz.iot.rule.engine.RuleActionType.CREATE_ALARM,
+                    dependsOn = "first",
+                    params = mapOf("messageTemplate" to "命中"),
+                ),
+            ),
+        )
+        val selfResult = compiler.validate(selfDepends)
+        assertFalse(selfResult.valid)
+        assertTrue(selfResult.issues.any { it.code == "ACTION_DEPENDENCY_SELF" })
+
+        val valid = base.copy(
+            then = listOf(
+                site.addzero.biz.iot.rule.engine.RuleActionDsl(
+                    id = "first",
+                    action = site.addzero.biz.iot.rule.engine.RuleActionType.CREATE_ALARM,
+                    params = mapOf("messageTemplate" to "命中"),
+                ),
+                site.addzero.biz.iot.rule.engine.RuleActionDsl(
+                    id = "second",
+                    action = site.addzero.biz.iot.rule.engine.RuleActionType.CREATE_WORK_ORDER,
+                    dependsOn = "first",
+                    params = mapOf("title" to "待办"),
+                ),
+            ),
+        )
+        val validResult = compiler.validate(valid)
+        assertTrue(validResult.valid, validResult.issues.joinToString { it.message })
+        assertTrue(validResult.issues.none { it.code.startsWith("ACTION_DEPENDENCY") })
+    }
+
+    @Test
+    fun `warns on unknown template variables and aggregate only variables in condition rules`() {
+        val result = compiler.validate(
+            ruleDsl().copy(
+                `when` = RuleWhenDsl(
+                    type = RuleWhenType.CONDITION,
+                    source = RuleFactCatalog.DEVICE,
+                    predicate = RuleExpressionDsl(
+                        type = RuleExpressionType.CONDITION,
+                        left = "device.status",
+                        operator = RuleComparisonOperator.EQ,
+                        right = "ONLINE",
+                    ),
+                ),
+                then = listOf(
+                    site.addzero.biz.iot.rule.engine.RuleActionDsl(
+                        id = "alarm",
+                        action = site.addzero.biz.iot.rule.engine.RuleActionType.CREATE_ALARM,
+                        params = mapOf("messageTemplate" to "\${rootObjectName} \${notExists} \${matchedCount}"),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(result.issues.any { it.code == "TEMPLATE_VARIABLE_UNKNOWN" })
+        assertTrue(result.issues.any { it.code == "TEMPLATE_VARIABLE_AGGREGATE_ONLY" })
+    }
+
+    @Test
     fun `evaluates aggregate per device continuity before ratio`() {
         val compiled: CompiledRule = compiler.compile(ruleDsl())
         val context = RuleEvaluationContext(

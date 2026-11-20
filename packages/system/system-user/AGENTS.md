@@ -3,15 +3,18 @@
 ## 适用场景与职责边界
 
 系统管理域的用户、部门、角色、菜单**页面**，个人中心组件，可跨宿主装配的侧栏菜单快捷管理件，
-以及**后端半边的菜单目录同步与菜单读侧**（`MenuCatalogService` + `MenuReadService`）。
-对应 Kotlin `studio/lib/system/user`（`SystemMenuController`、`MenuService`、
-`MenuHierarchy.kt`、`menu/` 五个文件）。
+以及**后端半边的菜单目录同步、菜单读侧与部门读侧**（`MenuCatalogService` + `MenuReadService`
++ `DeptReadService`）。对应 Kotlin `studio/lib/system/user`（`SystemMenuController`、
+`MenuService`、`MenuHierarchy.kt`、`SystemDeptController`、`DepartmentServiceImpl`、
+`DepartmentHierarchy.kt`、`menu/` 五个文件）。
 
 **不含**：用户/部门/角色/菜单的 CRUD 服务端实现（那些走 `system-runtime-crud` 与
 `@zjarlin/system-api` 的既有端点）、认证与会话、迁移与建表、HTTP 服务与响应信封。
 菜单目录同步只处理「声明 → 菜单行」的物化与人工覆盖持久化，**不是**菜单编辑页的后端。
-菜单**写侧**（`change-parent` / `move` / CRUD）仍未迁移：它依赖 Kotlin `MenuOverrides`
-（`CrudMutationSpi`）的生命周期钩子，而 TS 侧还没有 CRUD 生命周期 SPI。
+菜单**写侧**（`change-parent` / `move` / CRUD）与部门**写侧**
+（`create` / `upsert` / `update` / `delete` / `delete-list` / `change-parent` / `move` /
+`export-excel`）仍未迁移：两者都依赖 Kotlin `CrudMutationSpi` 的生命周期钩子
+（`MenuOverrides` / `SystemDeptCrudMutationImpl`），而 TS 侧还没有 CRUD 生命周期 SPI。
 
 ## 真实入口与依赖
 
@@ -25,7 +28,10 @@
   「视图 ≠ 侧栏菜单」、根节点 `parentId` 两套标记与 `menu-parent.mjs` 的纯函数边界。
 - [frontend/components/sidebar-menu-admin/README.md](frontend/components/sidebar-menu-admin/README.md)：
   侧栏右键与拖拽排序的装配端口。
-- 接口一律来自 `@zjarlin/system-api` 的子路径，通用组件来自 `@zjarlin/ui-kit`；两者都是
+- 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices(inject)`，
+  传输与实现都来自宿主注入的 `SystemServices`。从 `@zjarlin/system-api/system/**` 只允许
+  `import type` 与纯常量；门禁 `system-api-autonomy` 会拦运行期直引。
+- 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自 `@zjarlin/system-api/services`；两者都是
   `peerDependencies` 且标了 `optional`（**不要**挪进 `dependencies`，见下）。
 
 后端半边（`backend/`）：
@@ -44,8 +50,18 @@
 - [backend/menu-read.ts](backend/menu-read.ts)：`MenuReadService` —— `/system/menu` 读侧
   （`list` / `simple-list` / `list-all-simple` / `tree` / `breadcrumb`），对齐
   Kotlin `MenuServiceImpl` 的五个读方法 + `MenuHierarchy.kt`。
-- [backend/route.ts](backend/route.ts)：`menuRouteModule(read, catalog)` —— 旧 `/admin-api/**`
-  适配器的模块，装 `metadata/{sync,exists,reset}` 三个端点与读侧五个端点。
+- [backend/dept-read.ts](backend/dept-read.ts)：`DeptReadService` —— `/system/dept` 读侧
+  （六个 `SIMPLE_LIST` 别名、`page`、`get`、`tree`、`breadcrumb`、`POST list-by-condition`），
+  对齐 Kotlin `PersistentCrudOperations` 的四个读方法 + `DepartmentServiceImpl` 的
+  `findTree` / `findBreadcrumb` + 契约 `MODEL:systemDept` 的 `fetchPaths` / `queryFields`。
+- [backend/dept-hierarchy.ts](backend/dept-hierarchy.ts)：纯逻辑——`buildDeptTree`、
+  `buildDeptBreadcrumb`、`validateDeptParentChange`。逐条对齐 Kotlin
+  `DepartmentHierarchy.kt` 与 `DepartmentServiceImpl.validateDepartmentParentChange`，
+  **不碰数据库**（输入已按 `sort ASC, id ASC` 排好）。
+- [backend/route.ts](backend/route.ts)：两个模块 —— `menuRouteModule(read, catalog)` 装
+  `metadata/{sync,exists,reset}` 三个端点与读侧五个端点；`deptRouteModule(read)` 装部门读侧
+  十个端点。两者 `routeKey` 不同（`/system/menu` 对 `/system/dept`），**不要合并**：
+  合了之后任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
 - [backend/trpc.ts](backend/trpc.ts)：`createMenuRouter` —— 新页面的主入口。
 - [backend/access.ts](backend/access.ts) / [backend/parameters.ts](backend/parameters.ts)：
   两条入口共用的准入判定与入参解析（文案是契约，两处各写一遍必然漏改）。
@@ -76,6 +92,32 @@
 - **未迁移端点回 `NOT_HANDLED`（→ 404），不要注册空实现。** 写侧现在仍是这样：
   `change-parent` / `move` / CRUD 回 404（`请求地址不存在`），而不是返回 `false` 或 `[]` ——
   前者让拖拽「安静地无效」，后者让侧栏安静地变空，两种都会把排查引向数据。
+- **部门读侧有三份 `parent` 形状，比菜单更绕，更不要「顺手统一」。** 同一个
+  `parent_id` 在三条序列化路径上给出三种结果，全部 182 实测：
+  | 端点 | `parent` | `parentId`（`parent_id = 0` 那行） |
+  | --- | --- | --- |
+  | 六个别名 / `page` / `get` / `POST lbc` | **内联对象**（标量 + `status_dictText`） | `null`，且 `parent` 键**缺失** |
+  | `tree` / `breadcrumb` | **裸 id 字符串**（`"0"` 原样） | `"0"` |
+  根因是两条序列化路径：`buildResponseFetcher` 把 `fetchPaths` 的 `parentId` 规范化成
+  `parent.id` 但父级同时带 `allScalarFields()`，于是 `parent` 是对象；`tree` 走
+  `findAllBlocking()` + `withChildren`（`Internal.produce` **重建**实体），父级退化成
+  只剩外键值，于是 `parent` 直出字符串。`parentId` / `personInChargeId` 两个 id 视图
+  **恒在**（值可为 `null`），这是 `AssociationIdPropertyWriter` 总写；其余可空列是
+  `NON_NULL` 语义、`null` 时整个键不出现。两套规则并存，别把 `<name>Id` 也判成「null 即缺键」。
+- **`tree` / `breadcrumb` 的 `leafFlag` 是算出来的。** `withChildren` 会把它覆写成
+  `children.isEmpty()`，不再读库里那一列。所以 `breadcrumb` 的每个节点都是 `true`
+  （`children` 清空），`tree?keyword=` 剪枝后链上节点反映的是**剪枝后**有没有子节点。
+  用库里那一列会让「加了下级但没人回写 `leaf_flag`」的部门在树上画成叶子、再也展不开。
+- **`page` 的四个分支顺序就是契约。** `pageSize ∈ {-1, 0, 2147483647}` → `pageNo < 1`
+  → `pageSize < -1` → offset 越界。换顺序就换结果：`pageSize=0&pageNo=-5` 回 12 行
+  （先命中 1），`pageSize=-2&pageNo=0` 回 `{list:[],total:"0"}` 不报错（先命中 2），
+  `pageSize=-2&pageNo=1` 才是 400。`2147483647` 单独一支是因为 Jimmer 拿 `Int.MAX_VALUE`
+  表示「不限」——`2147483646` 就是正常分页，差一就不同。
+- **`POST list-by-condition` 与参数条件走的是两条不同路径。** `buildCondition`（实体当条件）
+  里字符串属性一律 `ilike '%v%'`、`parentId` / `personInChargeId` 被
+  `supportsEntityCondition()` 跳过（**给了也不过滤**，实测 `{"parentId":101}` 回全表）；
+  `buildParameterCondition`（按 `queryFields`）里 `email` / `phone` 是 `EQ`、`parentId`
+  真的过滤、报错名是 `id` 而不是参数名。两套语义写在一份实现里必然有一半对不上。
 - **菜单读侧有三份形状，不要「顺手统一」。** 这是 182 真库上逐行数出来的：
   `list` 是**纯标量**（没有 `children` / `childrenIds`）；`tree` / `breadcrumb` 的节点
   两者都有、空也算 `[]`（`childrenIds` 是 `children` 的 id 视图，前端按需加载读它）；
@@ -120,7 +162,7 @@
 ```bash
 cd /w/studio/packages/system/system-user && ./node_modules/.bin/tsc --noEmit -p tsconfig.json
 cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
-cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/menu.test.ts
+cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}.test.ts
 ```
 
 - `tests/service.test.ts` 跑**真 sql.js 连接**，逐条对照 Kotlin `MenuCatalogPersistenceTest` 六个场景
@@ -128,6 +170,14 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/menu.test.t
 - `tests/catalog.test.ts` 对照 `MenuCatalogTest` 的校验顺序与逐字文案。
 - `tests/route.test.ts` / `tests/trpc.test.ts` 覆盖鉴权顺序、`NOT_HANDLED`、载荷形状错误与
   `id` 解析；`menuIdOf` 的 2^53 边界有意义，别把它改成 int32。
+- `tests/dept-read.test.ts` 跑真 sql.js，夹具逐字照抄 182 真库的 12 行部门 + 1 行 admin
+  （`tests/support/dept.ts`）。断言里的 `10 行 / 9 行 / 3 行` 与 JVM 探针是同一个口径，
+  换一份自造夹具就等于换了一套期望值 —— 「测试全绿但线上分叉」的经典来源。
+- `tests/dept-hierarchy.test.ts` 是纯逻辑（分组、剪枝、成环、环校验），**完全不碰库**：
+  真库里不存在的历史脏数据（孤儿、成环、`name` 为 null）在这里构造才有意义。
+- `backend-ts/tests/contracts/dept.test.ts` 走真 sql.js + 完整 HTTP 装配，证明的是
+  协议层：六个别名逐字节相同、`page` 四分支、`POST lbc` 的四种请求体边界、参数文案、
+  租户与准入、写侧 404。与功能包那一份**不重复**——那边看不到信封与鉴权顺序。
 - 真 PostgreSQL 的端到端（三个 REST 端点 + 三个 tRPC 过程 + 幂等 + 覆盖捕获 + 空声明停用 +
   测后清理回 `system_menu` 951 行 / `system_menu_metadata` 0 行）只在
   `docs/features/ts-backend-migration/migration-ledger.md` 的记录里有证据；探针是
@@ -138,5 +188,10 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/menu.test.t
 - `MenuOverrides`（Kotlin `CrudMutationSpi`）：把后台表单提交转成人工覆盖的钩子，挂在 CRUD
   事务的 `afterUpdate` / `afterUpsert` 上。TS 侧没有 CRUD 生命周期 SPI，尚未迁移；
   `tests/service.test.ts` 头部注释同样写明。同步侧的「不吃掉已有覆盖」已实现并有用例。
-- 菜单的另一半端点（`tree` / `list` / `simple-list` / `list-all-simple` / `breadcrumb` /
-  `change-parent` / `move`）与 `MenuHierarchy.kt` 的树/面包屑/环校验，打过来仍是 404。
+- 菜单的写侧端点（`change-parent` / `move` / CRUD）与 `MenuOverrides`，打过来仍是 404。
+- 部门的写侧八个端点（`create` / `upsert` / `update` / `delete` / `delete-list` /
+  `change-parent` / `move` / `export-excel`），打过来仍是 404。
+  `dept-hierarchy.ts` 的 `validateDeptParentChange` **已实现并有用例**，但暂时没有线上
+  调用方：迁移写侧时要复用它，两处各写一遍必然对同一份数据给出不同结论。
+- **`tree` / `breadcrumb` 不吃条件参数**（`?status=0` 无效果，182 实测）：它们走的是
+  `findAllBlocking()`，与 `queryFields` 无关。别因为「看起来该筛」而补上。
