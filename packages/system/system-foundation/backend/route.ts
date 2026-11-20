@@ -1,5 +1,12 @@
-import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
 import {
+  NOT_HANDLED,
+  type LegacyRouteModule,
+  type LegacyRouteRequest,
+  type LegacyRouteSpec,
+} from '@zjarlin/system-api/shared'
+import {
+  SIMPLE_LIST_ALIASES,
+  crudRouteSpecs,
   jsonObjectBody,
   legacyFirstParameter,
   legacyIdentifier,
@@ -20,22 +27,15 @@ import {
 /**
  * `SIMPLE_LIST` 的六个别名路径。
  *
- * 逐字对齐 `CrudController.registerCrudOperations` 的 `SIMPLE_LIST_PATHS`。
- * 六个都要装：`/list` 是旧 Avue 页面用的、`/list-all-simple` 是选择器用的，
- * 少装一个的症状是「某个下拉框安静地变空」—— 请求 404 被 `request.ts` 的
- * 错误处理吞成空数组，页面照常渲染。
+ * 从 `@zjarlin/system-api/backend` 引入而不是本地抄一份：同一份
+ * `CrudController.SIMPLE_LIST_PATHS` 现在有三个消费方（本包的路由匹配表、
+ * `crudRouteSpecs` 生成的声明、以及各功能包的 `handle`），三份副本必然漂移。
+ * 少一个的症状是「某个下拉框安静地变空」—— 请求被 `request.ts` 吞成空数组，
+ * 页面照常渲染。
  *
  * `/list-by-condition` 同时出现在这里和写侧：`GET` 走 `simpleList`，
  * `POST` 走 `listByCondition`（Kotlin 两处各注册一次，路径相同、方法不同）。
  */
-const SIMPLE_LIST_ALIASES: readonly string[] = [
-  '/simple-list',
-  '/list',
-  '/list-all',
-  '/list-simple',
-  '/list-all-simple',
-  '/list-by-condition',
-]
 
 /**
  * 把相对别名展开成绝对路径。
@@ -50,6 +50,24 @@ const SIMPLE_LIST_ALIASES: readonly string[] = [
  */
 function simpleListPaths(routeKey: string): ReadonlySet<string> {
   return new Set(SIMPLE_LIST_ALIASES.map((alias) => `${routeKey}${alias}`))
+}
+
+/**
+ * 三个模块共用的 CRUD 端点声明。
+ *
+ * 三者契约的 `enabledOperations` 完全一样（`CREATE` / `UPSERT` / `UPDATE` /
+ * `DELETE` / `DELETE_LIST` / `GET` / `PAGE` / `SIMPLE_LIST` /
+ * `LIST_BY_CONDITION`），**都没有** Excel 能力（182 实测三个模块的
+ * `/export-excel` 全是 404）。逐模块重复一遍只会制造「改了其中一个漏掉另两个」
+ * 的机会。
+ */
+function foundationRoutes(routeKey: string): readonly LegacyRouteSpec[] {
+  return crudRouteSpecs(routeKey, {
+    operations: [
+      'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
+      'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
+    ],
+  })
 }
 
 /** 三个模块的 `routeKey`；与 Kotlin `Controller.routeKey` 逐字一致。 */
@@ -80,6 +98,17 @@ const DEFAULT_PAGE_SIZE = 10
 export function dictDataRouteModule(foundation: FoundationApi): LegacyRouteModule {
   return {
     routeKey: DICT_DATA_ROUTE_KEY,
+    routes: [
+      ...foundationRoutes(DICT_DATA_ROUTE_KEY),
+      // `DictDataController` 手写的第六个读端点。
+      //
+      // 这一条曾经漏登记：`handle` 里明明实现了，但 `routes` 只列了 CRUD 那九个，
+      // 于是适配器在**匹配阶段**就 404 了 —— `handle` 根本没被调用。症状是
+      // 「端点写了、单测直接调 `handle` 也过、打真宿主却 404」，比「没实现」
+      // 难查得多：两者的响应逐字相同（都是 `请求地址不存在`）。
+      // 所以每个手写端点都必须同时出现在 `routes` 与 `handle` 两处。
+      { method: 'GET', path: '/system/dict-data/type' },
+    ],
     async handle({ request, path, query }: LegacyRouteRequest) {
       if (request.method === 'GET' && DICT_DATA_SIMPLE_LIST_PATHS.has(path)) {
         return foundation.dictDataSimpleList()
@@ -111,6 +140,11 @@ export function dictDataRouteModule(foundation: FoundationApi): LegacyRouteModul
 export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModule {
   return {
     routeKey: DICT_TYPE_ROUTE_KEY,
+    routes: [
+      ...foundationRoutes(DICT_TYPE_ROUTE_KEY),
+      // `DictTypeController` 手写的第六个读端点（其余五个由 CRUD/别名派生）。
+      { method: 'GET', path: '/system/dict-type/jdbc2enum-options' },
+    ],
     async handle({ request, path, query }: LegacyRouteRequest) {
       if (request.method === 'GET' && DICT_TYPE_SIMPLE_LIST_PATHS.has(path)) {
         return foundation.dictTypeSimpleList()
@@ -147,6 +181,12 @@ export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModul
 export function configRouteModule(foundation: FoundationApi): LegacyRouteModule {
   return {
     routeKey: CONFIG_ROUTE_KEY,
+    routes: [
+      ...foundationRoutes(CONFIG_ROUTE_KEY),
+      // `SystemConfigController` 手写的第六个读端点：宿主读系统参数的官方入口
+      // （前端 `getConfigKey`），回**数组**而不是单值。
+      { method: 'GET', path: '/infra/config/get-value-by-key' },
+    ],
     async handle({ request, path, query }: LegacyRouteRequest) {
       if (request.method === 'GET' && CONFIG_SIMPLE_LIST_PATHS.has(path)) {
         return foundation.configSimpleList(configCondition(query))

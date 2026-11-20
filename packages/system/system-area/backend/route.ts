@@ -1,4 +1,9 @@
-import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
+import {
+  NOT_HANDLED,
+  type LegacyRouteModule,
+  type LegacyRouteRequest,
+  type LegacyRouteSpec,
+} from '@zjarlin/system-api/shared'
 import { jsonObjectBody } from '@zjarlin/system-api/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { AreaApi } from './contract.ts'
@@ -23,6 +28,17 @@ const IP_PARAMETER = 'ip'
 export function areaRouteModule(area: AreaApi): LegacyRouteModule {
   return {
     routeKey: '/system/area',
+    // 整只 Controller 就是一个 `route("/system/area")` 块，没有 CRUD 派生端点，
+    // 所以这张表就是 Kotlin 里那段 `installAreaEndpoints` 的逐条转写。
+    // 182 逐个方法探过：五个端点各自只认一个方法，其余方法 405 空体；
+    // `create` / `page` / `simple-list` 这类没挂的路径连静态前缀都不存在 → 404。
+    routes: [
+      { method: 'GET', path: '/system/area/tree' },
+      { method: 'GET', path: '/system/area/get-by-ip' },
+      { method: 'GET', path: '/system/area/breadcrumb' },
+      { method: 'PUT', path: '/system/area/change-parent' },
+      { method: 'PUT', path: '/system/area/move' },
+    ],
     async handle({ request, path, query }: LegacyRouteRequest) {
       if (request.method === 'GET' && path === '/system/area/tree') {
         return area.tree(query.get('keyword'))

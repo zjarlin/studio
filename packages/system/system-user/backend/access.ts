@@ -22,11 +22,17 @@ export const SUPER_ADMIN_ROLE = 'super_admin'
  *
  * 抛 `authorization`（403）而不是 `authentication`（401）：已登录但不是管理员
  * 与未登录是两件事，前端对 401 的处理是清会话跳登录，对 403 才是提示无权限。
+ *
+ * 401 的文案用平台默认的 `未登录`，**不是**旧协议那句 `未登录或令牌已失效`：
+ * 本函数同时被 tRPC router 调用，而 tRPC 没有 JVM 对应物、所有入口共用
+ * `platform-http` 的默认文案。旧协议的文案差异由适配器网关统一给
+ * （它在调用本函数之前就把匿名请求挡掉了），所以 REST 上永远看不到这一支。
+ * 若在这里改用旧文案，tRPC 内部就会同时出现两种 401 说法。
  */
 export function requireCatalogInstaller(context: CallContext): LoginPrincipal {
   const principal = context.principal
   if (principal === undefined || principal === null) {
-    throw platformError('authentication', '未登录')
+    throw platformError('authentication')
   }
   if (!principal.roles.includes(SUPER_ADMIN_ROLE)) {
     throw platformError('authorization', '只有平台管理员可以安装菜单声明')

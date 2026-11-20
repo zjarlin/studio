@@ -247,6 +247,10 @@ describe('菜单目录 REST 端点', () => {
   test('匿名访问报未登录（401），不是无权限', async () => {
     const { api } = recordingApi()
     const module = menuRouteModule(recordingRead().read, api)
+    // 这里是**平台**文案（`未登录`）而不是旧协议的 `未登录或令牌已失效`：
+    // 直接调 `handle` 不经过适配器，走到的是 `requireCatalogInstaller` ——
+    // 它同时服务 tRPC，必须用平台默认文案。适配器那一层的文案在
+    // `legacy-app.test.ts` 与 `menu.test.ts` 的 HTTP 用例里守（那两条才是 JVM 口径）。
     expectRejected(
       await rejected(() => call(module, {
         method: 'POST', path: '/system/menu/metadata/sync', context: {}, body: catalogOf([declaration()]),

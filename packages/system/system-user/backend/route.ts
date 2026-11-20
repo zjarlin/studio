@@ -1,12 +1,19 @@
-import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
 import {
+  NOT_HANDLED,
+  type LegacyRouteModule,
+  type LegacyRouteRequest,
+  type LegacyRouteSpec,
+} from '@zjarlin/system-api/shared'
+import {
+  crudRouteSpecs,
   jsonObjectBody,
+  requireLegacyPrincipal,
   legacyFirstParameter,
   legacyIdentifier,
   legacyOptionalInt,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
-import { platformError, requirePrincipal, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
@@ -20,10 +27,15 @@ import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read
  *
  * 装的是**读侧**：六个 `SIMPLE_LIST` 别名、`page`、`get`、`tree`、`breadcrumb`、
  * `POST list-by-condition`。写侧（`create` / `upsert` / `update` / `delete` /
- * `delete-list` / `change-parent` / `move` / `export-excel`）依赖 Kotlin
+ * `delete-list` / `change-parent` / `move`）依赖 Kotlin
  * `CrudMutationSpi` 的生命周期钩子（部门这边是 `SystemDeptCrudMutationImpl`
  * 的父级成环校验与 `sort` 重排），TS 侧还没有对应 SPI，所以这些路径回
- * `NOT_HANDLED` → 适配器翻成 HTTP 404 `请求地址不存在`。
+ * `NOT_HANDLED`。
+ *
+ * **它们的 404 只在「方法也对」时可见**：`routes` 里照样声明了（匿名探测必须
+ * 是 401，不能靠 401/404 的差别把端点表读出来），而 `GET /system/dept/create`
+ * 在适配器层就是 405 空体了，走不到这里。这正是「路由匹配 → 鉴权 → 参数」
+ * 与「实现有没有」三件事互不干扰的体现。
  *
  * **不注册空实现**：`/system/dept/tree` 回 `[]` 与回 404 在前端是两种故障 ——
  * 前者会让用户页左栏的部门树安静地变空、排查时先怀疑数据，后者立刻指向
@@ -38,6 +50,26 @@ import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read
 export function deptRouteModule(read: DeptReadService): LegacyRouteModule {
   return {
     routeKey: DEPT_ROUTE_KEY,
+    routes: [
+      ...crudRouteSpecs(DEPT_ROUTE_KEY, {
+        // 按 Kotlin `MODEL:systemDept` 的 `enabledOperations` 展开：
+        // `CREATE` / `UPSERT` / `UPDATE` / `DELETE` / `DELETE_LIST` / `GET` /
+        // `PAGE` / `SIMPLE_LIST` / `LIST_BY_CONDITION`。
+        //
+        // **没有 Excel 能力**：182 实测 `/system/dept/export-excel` 与
+        // `/get-import-template` 都是 404，而 role 的同名路径是 401 ——
+        // 三个模块在这一点上确实不同，不能按「都是 CRUD」推断。
+        operations: [
+          'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
+          'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
+        ],
+      }),
+      // `SystemDeptController.installDepartmentEndpoints` 手写的两个树端点。
+      { method: 'GET', path: `${DEPT_ROUTE_KEY}/tree` },
+      { method: 'GET', path: `${DEPT_ROUTE_KEY}/breadcrumb` },
+      { method: 'PUT', path: `${DEPT_ROUTE_KEY}/change-parent` },
+      { method: 'PUT', path: `${DEPT_ROUTE_KEY}/move` },
+    ],
     async handle({ request, context, path, query }: LegacyRouteRequest) {
       const tenant = visitTenantIdOf(context)
       if (request.method === 'GET' && DEPT_SIMPLE_LIST_PATHS.has(path)) {
@@ -70,7 +102,10 @@ export function deptRouteModule(read: DeptReadService): LegacyRouteModule {
       if (request.method === 'POST' && path === `${DEPT_ROUTE_KEY}/list-by-condition`) {
         // 鉴权在解析请求体**之前**，与 JVM 一致：无令牌打 `POST` 带坏 JSON 回 401
         // 而不是 400（182 实测），否则错误文案会泄露「这个端点存在」。
-        requirePrincipal(context)
+        //
+        // 适配器已经拦过一次，这里是与 role 一致的**兜底**：功能包的用例直接调
+        // `handle`（不经过适配器），不能假设上游一定先过了鉴权。
+        requireLegacyPrincipal(context)
         return read.findListByCondition(await deptConditionBody(request), tenant)
       }
       return NOT_HANDLED
@@ -216,60 +251,50 @@ async function deptConditionBody(request: Request): Promise<Readonly<Record<stri
  * `?status=0,1&sort=abc` 报 `status`（`0,1` 不是 Int）。所以这里的求值顺序
  * 必须与 Kotlin 一致，**不能**为了「先拿到分页参数」把它提到前面。
  *
- * ## 三段次序：**路由匹配 → 鉴权 → 参数解析**
+ * ## 三段次序由适配器保证，本模块只补兜底
  *
- * 182 上逐条探过（都是匿名请求，因为只有匿名的响应才能看出「哪一段先跑」）：
+ * 次序是 **路由匹配 → 鉴权 → 参数解析**。182 上逐条探过（全是匿名请求 ——
+ * 只有匿名响应才能看出「哪一段先跑」）：
  *
  * | 请求 | JVM | 说明 |
  * | --- | --- | --- |
- * | `GET /system/role/list` | 401 `未登录或令牌已失效` | 路由命中 → 鉴权拦住 |
- * | `GET /system/role/list?status=abc` | **401**（不是 400） | 鉴权早于参数解析 |
- * | `GET /system/role/get?id=abc` | **401** | 同上 |
- * | `GET /system/role/no-such` | **404** `请求地址不存在` | **路由没命中，鉴权根本没跑** |
- * | `GET /system/role` `/` `/tree` | 404 | role 没有 `TREE` 能力，这三条不是路由 |
- * | `GET /system/role/create` | **405 空体** | 路径存在但 method 不匹配，Ktor 抢在 `StatusPages` 之前 |
- * | `POST /system/role/create` `PUT /update` `DELETE /delete` … | 401 | 未迁移的写侧**已注册**，只是没实现 |
+ * | `GET /system/role/no-such` | 404 | 路由没命中，拦截器根本没跑 |
+ * | `GET /system/role/tree` | 404 | role 契约没有 `TREE` 能力 |
+ * | `GET /system/role/list?status=abc` | 401 | 路由命中，鉴权先于参数 |
+ * | `POST /system/role/create` | 401 | 写侧**已注册**，只是 TS 还没实现 |
+ * | `GET /system/role/create` | 405 空体 | 路径存在、方法不对 |
  *
- * 一开始我把 `requirePrincipal` 放在函数**第一句**，于是 `GET /system/role/no-such`
- * 匿名也回 401 —— 与 JVM 的 404 不符。错在把「鉴权在路由之前」当成了结论：
- * Ktor 里 `RestPermissionAuthorization` 挂的是 `AuthenticationChecked`，它发生在
- * **路由树选中叶子之后**，所以未知路径压根走不到拦截器。正确次序反过来：
+ * 一开始把 `requirePrincipal` 放在函数**第一句**，于是 `/no-such` 匿名也回 401 ——
+ * 与 JVM 的 404 不符。错在把「鉴权在路由之前」当成了结论：Ktor 里
+ * `RestPermissionAuthorization` 挂的是 `AuthenticationChecked`，发生在**路由树
+ * 选中叶子之后**。
  *
- * 1. **路由匹配**：method + path 命中已注册的 17 条之一？不命中就 `NOT_HANDLED`
- *    → 适配器翻成 404。这一步**不看令牌**。
- * 2. **鉴权**：命中之后一律 `requirePrincipal` —— 含未迁移的写侧与 Excel 三端点，
- *    所以匿名连「这个端点存不存在」都探不到（401 与 401 之间无差别）。
- * 3. **参数解析 / 读请求体**：要先通过第 2 步，否则 `?status=abc` 会先报 400。
- *
- * ### 仍然偏离的一处：405
- *
- * `GET /system/role/create` 在 JVM 上是 **HTTP 405 + 空体**（Ktor 的 method 不匹配，
- * 连 `StatusPages` 都没进，所以没有信封）。TS 适配器只有「`NOT_HANDLED` → 404」
- * 一种出口，表达不了「路径存在、方法不对」。这是**适配器级**缺口（`/system/dept`
- * 的 `GET /create` 同样），记在迁移台账「有意偏离」里，不在 role 这一轮补 ——
- * 补它要给 `LegacyRouteModule` 加第三种返回值，会同时动全部已迁模块。
- *
- * ### 这一轮**只**修了 role 的匿名放行
- *
- * 在此之前 role 的读端点对匿名请求全放行：适配器 `contextOf()` 把无令牌的请求
- * 当「无租户上下文」，客户端只要自己带 `visit-tenant-id` 头就能拿到整张表。
- * `/system/dept`、`/system/menu`、`/system/foundation`、`/system/area` 目前**仍然**
- * 如此 —— 正解在适配器的 `contextOf()`（按 Kotlin 的四个公开路径放行、其余一律
- * `requirePrincipal`），单独排一轮。
+ * 第一段（路由匹配、405/404 分流）现在由适配器按下面的 `routes` 表完成。
+ * 搬上去的理由不是「更整齐」：`POST /system/role/create` 这类**未实现**的写侧
+ * 也必须先被 401 挡住；若让 `handle` 自己先返回 `NOT_HANDLED`，适配器只能看到
+ * 「没命中」，于是匿名探测靠 401/404 的差别就能把端点表读出来。
  */
 export function roleRouteModule(read: RoleReadService): LegacyRouteModule {
   return {
     routeKey: ROLE_ROUTE_KEY,
+    routes: [
+      ...crudRouteSpecs(ROLE_ROUTE_KEY, {
+        // 角色是唯一带 Excel 能力的模块：`export-excel`、`get-import-template`、
+        // `import` 三条在 182 上匿名都是 401（dept / menu / foundation / config 的
+        // 同名路径是 404）。
+        operations: [
+          'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
+          'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
+        ],
+        excel: { exportEnabled: true, importEnabled: true },
+      }),
+    ],
     async handle({ request, context, path, query }: LegacyRouteRequest) {
-      // ① 路由匹配（不看令牌）：未知路径在 JVM 上是 404，不是 401。
-      if (!ROLE_ROUTES.has(path)) {
-        return NOT_HANDLED
-      }
-      // ② 鉴权：放在**全部**分支之前。命中路由就一定有主体要求，
-      // 包括未迁移的写侧（`create`/`upsert`/`update`/`delete`/`delete-list`）与
-      // Excel 三端点，以及 GET 版别名 —— 匿名一律 401，不区分是否已实现。
-      requirePrincipal(context)
-      // ③ 到这里才开始解析参数 / 读请求体。
+      // ① 鉴权：适配器已经按 `routes` 匹配过、并按 `anonymous` 收过主体。
+      // 这里保留一次兜底判断 —— 功能包的用例直接调 `handle`（不经过适配器），
+      // 不能靠上游保证「一定先过了鉴权」。
+      requireLegacyPrincipal(context)
+      // ② 到这里才开始解析参数 / 读请求体。
       const tenant = visitTenantIdOf(context)
       if (request.method === 'GET' && ROLE_SIMPLE_LIST_PATHS.has(path)) {
         // ⚠️ 别名里的 `list-by-condition` 是 **GET** 版，与下面那个 POST 同路径不同方法。
@@ -315,42 +340,6 @@ const ROLE_SIMPLE_LIST_PATHS: ReadonlySet<string> = new Set(
   ['/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition']
     .map((alias) => `${ROLE_ROUTE_KEY}${alias}`),
 )
-
-/**
- * JVM 上 `SystemRoleController` **真正注册过**的路径全集。
- *
- * 这是「路由匹配在鉴权之前」这条次序的实现依据：命中集合之外的路径在 Ktor 上是
- * 404 `请求地址不存在`（根本没走到权限拦截器），集合之内的**全部**要 401 ——
- * 包括未迁移的写侧。写侧路径之所以要列出来，是因为 Kotlin 侧它们是
- * `CrudController` 按 `enabledOperations` 装上的真实路由，只是 TS 还没有实现；
- * 把它们也算「不存在」会让匿名探针把「端点没迁」和「路径打错」看成同一件事。
- *
- * 来源（逐条核对过 `lib/system/user/.../generated/controller/SystemRoleController.kt`
- * 与 `platform-crud` 的 `CrudController` / `CrudExcelController`）：
- * - `installRoleEndpoints`：`create`(POST) / `upsert`(POST) / `update`(PUT) /
- *   `delete`(DELETE) / `delete-list`(DELETE) / `page`(GET)
- * - `registerCrudOperations` 按契约 `enabledOperations = [GET, LIST_BY_CONDITION,
- *   SIMPLE_LIST]`：`get`(GET) / `list-by-condition`(POST) / 六个 `SIMPLE_LIST` 别名(GET)
- * - `CrudExcelController`：`export-excel`(GET) / `get-import-template`(GET) / `import`(POST)
- *
- * **不要**往里加 `/tree`：role 的契约没有 `TREE` 能力，JVM 上 `/system/role/tree`
- * 是 404（实测），照抄这个 404。
- */
-const ROLE_ROUTES: ReadonlySet<string> = new Set([
-  `${ROLE_ROUTE_KEY}/create`,
-  `${ROLE_ROUTE_KEY}/upsert`,
-  `${ROLE_ROUTE_KEY}/update`,
-  `${ROLE_ROUTE_KEY}/delete`,
-  `${ROLE_ROUTE_KEY}/delete-list`,
-  `${ROLE_ROUTE_KEY}/page`,
-  `${ROLE_ROUTE_KEY}/get`,
-  `${ROLE_ROUTE_KEY}/list-by-condition`,
-  `${ROLE_ROUTE_KEY}/export-excel`,
-  `${ROLE_ROUTE_KEY}/get-import-template`,
-  `${ROLE_ROUTE_KEY}/import`,
-  // 六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`，它在上面已出现过一次）。
-  ...ROLE_SIMPLE_LIST_PATHS,
-])
 
 /** `CrudController` 的 `pageNo ?: 1` / `toRolePageQuery()` 的 `DEFAULT_ROLE_PAGE_SIZE = 10`。 */
 const ROLE_DEFAULT_PAGE_NO = 1
@@ -498,6 +487,50 @@ export function menuRouteModule(
 ): LegacyRouteModule {
   return {
     routeKey: '/system/menu',
+    /**
+     * 菜单的端点集合**不完全等于** CRUD 派生集合，所以整张表手写。
+     *
+     * Kotlin `SystemMenuController` 同时装了两种东西：手写的读端点
+     * （`list` / `list-all-simple` / `simple-list` / `tree` / `breadcrumb`）与
+     * `CrudController` 按 `enabledOperations` 导出的 CRUD 端点。
+     *
+     * 照抄 `crudRouteSpecs` 会在三处造出 JVM 上不存在的路由（182 逐个方法探过）：
+     *
+     * | 路径 | JVM | 为什么 |
+     * | --- | --- | --- |
+     * | `GET /system/menu/list-all` | **404** | 菜单没有这个别名 |
+     * | `GET /system/menu/list-simple` | **404** | 同上 |
+     * | `GET /system/menu/list-by-condition` | **405** | 只有 `POST`；`GET` 落到静态节点上但没有 method 叶子 |
+     *
+     * 最后一条正好说明「405 是路径性质的」：`/list-by-condition` 这个**静态**路径
+     * 在路由树里因为挂了 `POST` 而存在，所以 `GET` 是 405 不是 404 ——
+     * 与 `DELETE /runtime-crud/orders/page`（动态段没有 `DELETE` 叶子 → 404）
+     * 是同一套规则的两个方向。
+     */
+    routes: [
+      // 手写的五个读端点（`simple-list` 与 `list-all-simple` 是同一份实现）。
+      { method: 'GET', path: '/system/menu/list' },
+      { method: 'GET', path: '/system/menu/simple-list' },
+      { method: 'GET', path: '/system/menu/list-all-simple' },
+      { method: 'GET', path: '/system/menu/tree' },
+      { method: 'GET', path: '/system/menu/breadcrumb' },
+      // CRUD 派生：五个写端点 + `get` / `page`，外加 `POST list-by-condition`。
+      { method: 'POST', path: '/system/menu/create' },
+      { method: 'POST', path: '/system/menu/upsert' },
+      { method: 'PUT', path: '/system/menu/update' },
+      { method: 'DELETE', path: '/system/menu/delete' },
+      { method: 'DELETE', path: '/system/menu/delete-list' },
+      { method: 'GET', path: '/system/menu/get' },
+      { method: 'GET', path: '/system/menu/page' },
+      { method: 'POST', path: '/system/menu/list-by-condition' },
+      // Controller 里后加的三段，只有它们要求 `super_admin`。
+      { method: 'POST', path: '/system/menu/metadata/sync' },
+      { method: 'GET', path: '/system/menu/metadata/exists' },
+      { method: 'PUT', path: '/system/menu/metadata/reset' },
+      // 两个树操作：Kotlin 侧手写，TS 侧尚未迁移（依赖 `MenuOverrides`）。
+      { method: 'PUT', path: '/system/menu/change-parent' },
+      { method: 'PUT', path: '/system/menu/move' },
+    ],
     async handle({ request, context, path, query }: LegacyRouteRequest) {
       if (request.method === 'POST' && path === '/system/menu/metadata/sync') {
         // 鉴权在解析请求体**之前**：非管理员不该触发一次 JSON 解析，
