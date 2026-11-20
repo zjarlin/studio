@@ -10,6 +10,7 @@ import {
   requireLegacyPrincipal,
   legacyFirstParameter,
   legacyIdentifier,
+  legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
@@ -21,6 +22,7 @@ import type { DeptConditions, DeptReadService } from './dept-read.ts'
 import { queryDateTimeRange } from './legacy-conditions.ts'
 import type { MenuReadService } from './menu-read.ts'
 import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
+import type { RoleWriteService } from './role-write.ts'
 
 /**
  * `/system/dept` 的旧协议路由。
@@ -222,12 +224,18 @@ async function deptConditionBody(request: Request): Promise<Readonly<Record<stri
 /**
  * `/system/role` 的旧协议路由。
  *
- * 装的是**读侧**：六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`）、`page`、
- * `get`、`POST list-by-condition`。写侧（`create` / `upsert` / `update` / `delete` /
- * `delete-list` / `export-excel`）依赖 Kotlin `CrudMutationSpi` 的钩子与
- * `RoleServiceImpl.validateAndNormalize` 的业务校验（超管不可改/删、已授权菜单或
- * 用户的角色不可删），TS 侧还没有对应 SPI，所以这些路径回 `NOT_HANDLED`
- * → 适配器翻成 HTTP 404 `请求地址不存在`。
+ * **两半都装**：
+ *
+ * - 读侧：六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`）、`page`、`get`、
+ *   `POST list-by-condition` → {@link RoleReadService}；
+ * - 写侧：`create` / `upsert` / `update` / `delete` / `delete-list` →
+ *   {@link RoleWriteService}（`RoleServiceImpl` 的逐条翻译，含超管保护、业务码与
+ *   `menus` 三态；细节在那个文件的头部）。
+ *
+ * 仍然**没有** Excel（`export-excel` / `get-import-template` / `import`）：
+ * 那三条在 182 上与写侧一样是已注册的（匿名 401），但实现要走 POI 层的导入导出，
+ * 与角色语义无关，属于独立一轮工作。它们继续回 `NOT_HANDLED` → 404
+ * `请求地址不存在`，台账已记账。
  *
  * ## 两个入口的参数语义**不一样**，这是最容易写错的一处
  *
@@ -274,7 +282,10 @@ async function deptConditionBody(request: Request): Promise<Readonly<Record<stri
  * 也必须先被 401 挡住；若让 `handle` 自己先返回 `NOT_HANDLED`，适配器只能看到
  * 「没命中」，于是匿名探测靠 401/404 的差别就能把端点表读出来。
  */
-export function roleRouteModule(read: RoleReadService): LegacyRouteModule {
+export function roleRouteModule(
+  read: RoleReadService,
+  write: RoleWriteService,
+): LegacyRouteModule {
   return {
     routeKey: ROLE_ROUTE_KEY,
     routes: [
@@ -317,8 +328,25 @@ export function roleRouteModule(read: RoleReadService): LegacyRouteModule {
       if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/list-by-condition`) {
         return read.findListByCondition(await roleConditionBody(request), tenant)
       }
-      // 路径命中但 method 不匹配（或落在未迁移的写侧）：JVM 分别是 405 / 已注册的
-      // 401 之后 200。这里统一 `NOT_HANDLED` → 404，见上面「仍然偏离的一处：405」。
+      // ③ 写侧：先读请求体，再交给服务。读请求体放在鉴权之后 —— 无令牌打
+      // `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），而不是 400。
+      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/create`) {
+        return write.create(context, await jsonObjectBody(request))
+      }
+      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/upsert`) {
+        return write.upsert(context, await jsonObjectBody(request))
+      }
+      if (request.method === 'PUT' && path === `${ROLE_ROUTE_KEY}/update`) {
+        return write.update(context, await jsonObjectBody(request))
+      }
+      if (request.method === 'DELETE' && path === `${ROLE_ROUTE_KEY}/delete`) {
+        return write.delete(context, legacyIdentifier(legacySingleParameter(query, 'id')))
+      }
+      if (request.method === 'DELETE' && path === `${ROLE_ROUTE_KEY}/delete-list`) {
+        return write.deleteList(context, legacyIdentifiers(query, 'ids'))
+      }
+      // 路径命中但 method 不匹配（或落在未迁移的 Excel 侧）：JVM 分别是 405 /
+      // 已注册的 401 之后 200。这里统一 `NOT_HANDLED` → 404，见上面「仍然偏离的一处：405」。
       return NOT_HANDLED
     },
   }

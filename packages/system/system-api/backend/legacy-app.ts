@@ -14,6 +14,7 @@ import {
   type SystemRuntimeApi,
 } from '../shared/index.ts'
 import { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
+import { isBusinessError } from './legacy-business-error.ts'
 import { requireLegacyPrincipal } from './legacy-principal.ts'
 import { normalizeError } from './errors.ts'
 import { decodeResourceCode, jsonObjectBody, recordOf } from './request.ts'
@@ -355,6 +356,14 @@ export class LegacyHttpApplication {
     }
     if (error instanceof RouteNotRegistered) {
       return jsonResponse(failureEnvelope(404, error.message), 404)
+    }
+    if (isBusinessError(error)) {
+      // 业务码（`BusinessException`）：HTTP 200 + `body.code` 是那个具体数字。
+      // 必须在 `isPlatformError` **之前**判 —— 业务码错误不是平台错误，
+      // 但它俩都是「有 `status`/`code` 形状的对象」，顺序写反会让
+      // `1002002005` 被 `normalizeError` 归一成 500「服务器内部错误」，
+      // 前端就再也分不出「超管不可改」和「服务崩了」。
+      return jsonResponse(failureEnvelope(error.code, error.message))
     }
     if (isPlatformError(error)) {
       return jsonResponse(failureEnvelope(error.status as 400 | 401 | 403 | 404 | 409 | 500, error.message))

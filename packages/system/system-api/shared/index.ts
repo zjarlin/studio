@@ -72,9 +72,24 @@ export interface SystemRequestContextResolver {
   anonymous(headers: Headers): CallContext
 }
 
-/** 旧管理端统一响应信封，成功码固定为零。 */
+/**
+ * 旧管理端统一响应信封。
+ *
+ * `code` 是 `number` 而不是窄联合：除了平台那七个码（0 / 400 / 401 / 403 / 404 /
+ * 409 / 500），JVM 的 `BusinessException` 还会把它设成**业务码**
+ * （`1002002000` 这类，见 `UserConstants.kt`），HTTP 仍是 200。
+ *
+ * 曾经写成 `0 | 400 | … | 500`，那时所有端点都只回平台码，联合还能当文档用。
+ * 角色写侧一接上就露馅了：`ROLE_NOT_EXISTS = 1002002000` 既不在联合里、也
+ * 不该被它拦住 —— 前端就是按这些具体数字分支的（`code === 1002002005` 提示
+ * 「超管不能改」）。窄联合挡住的不是错误用法，而是**契约本身**。
+ *
+ * 类型放宽后靠两件事守住形状：`failureEnvelope()` 是唯一的构造入口（只收
+ * `number` + 文案），`errors.ts` 的 `LegacyCode` 仍是七个平台码的穷尽联合
+ * —— 平台错误到信封的映射依旧受编译器检查，放宽只影响业务码那一侧的注入点。
+ */
 export interface LegacyEnvelope<T> {
-  readonly code: 0 | 400 | 401 | 403 | 404 | 409 | 500
+  readonly code: number
   readonly data: T | null
   readonly msg: string
 }

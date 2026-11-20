@@ -68,6 +68,7 @@ export type {
   QueryFieldSpec,
 } from './legacy-conditions.ts'
 export { RoleReadService } from './role-read.ts'
+export { RoleWriteService, javaHashSetOrder } from './role-write.ts'
 export type {
   RoleConditions,
   RoleMenuView,

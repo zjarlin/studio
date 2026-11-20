@@ -105,6 +105,40 @@ export function legacyIdentifier(
 }
 
 /**
+ * 多值主键列表（`val ids: List<Long> by call.queryParameters`）。
+ *
+ * Ktor 对这个委托的语义是「`getAll(name)` 的每个值各转一个 `Long`」，三条实测
+ * 边界都与单值版**不同**：
+ *
+ * | 请求 | JVM |
+ * | --- | --- |
+ * | 完全不带 `ids` | 400 `请求参数 ids 不能为空` |
+ * | `?ids=`（空串） | 400 `请求参数 ids 格式错误` |
+ * | `?ids=abc` | 400 `请求参数 ids 格式错误` |
+ * | `?ids=3,155` | 400 `请求参数 ids 格式错误`（**逗号不是分隔符**） |
+ * | `?ids=3&ids=155` | 合法，两个 |
+ * | `?ids=3&ids=3` | 合法，两个（由 service 的 `distinct()` 去重） |
+ *
+ * 逗号那条最容易踩：前端的 `deleteRoleList()` 就是
+ * `params: { ids: ids.join(',') }`，于是**批量删除在 JVM 上从来没成功过**。
+ * 这里照抄服务端的判定（400），不改前端 —— 改前端是另一个仓库的发布节奏，
+ * 而迁移的判据是「同一请求两端同结果」。台账记了这条偏差的影响面。
+ *
+ * `BigInt` 校验与 {@link legacyIdentifier} 相同：按 64 位判，不经 `number`，
+ * 否则 19 位主键会丢精度。
+ */
+export function legacyIdentifiers(
+  query: URLSearchParams,
+  name = 'ids',
+): readonly string[] {
+  const values = query.getAll(name)
+  if (values.length === 0) {
+    throw platformError('validation', `请求参数 ${name} 不能为空`)
+  }
+  return values.map((value) => legacyIdentifier(value, name))
+}
+
+/**
  * 可选的整数条件（`?status=`）。
  *
  * **空串是 400**（`?status=` 给了键却没给值），完全没有这个键才是 `null`。

@@ -229,8 +229,12 @@ export interface RoleView {
   readonly dataScope?: number
   readonly name?: string
   readonly remark?: string
-  /** `@Serialized Set<Long>` → 十进制字符串数组；`NULL` 时键缺失。 */
-  readonly dataScopeDeptIds?: readonly string[]
+  /**
+   * `@Serialized Set<Long>` → 十进制字符串数组；`NULL` 时键缺失。
+   *
+   * 元素可以是 `null`（Java 的 `HashSet` 允许一个 `null`，写侧 `[null]` 会原样落库）。
+   */
+  readonly dataScopeDeptIds?: readonly (string | null)[]
   readonly sort?: number
   readonly status: number
   readonly tenantId?: string
@@ -674,11 +678,19 @@ function roleMenuViewOf(row: RoleMenuRow, labels: ReadonlyMap<string, string>): 
  * `node-key`（字符串）直接比，回 number 会让 `112 === '112'` 为假 ——
  * `el-tree` 的 `setCheckedKeys` 于是静默地勾不上。
  *
+ * ## 元素可以是 `null`
+ *
+ * `HashSet<Long>` 允许一个 `null`：写侧收到 `dataScopeDeptIds: [null]` 时
+ * Jackson 会把它收进集合、Jimmer 原样落库成 `[null]`（实测 `wp50-B`）。
+ * 读回时 JVM 回的是 `[null]` —— **不是** `["null"]`，所以这里不能用
+ * `String(element)`（那会把 `null` 变成字符串 `"null"`，前端就会去勾一个
+ * id 叫 `null` 的节点）。
+ *
  * 解析失败不做容错：真库这一列是 `jsonb`（PG 侧不可能有坏值），sql.js 只有夹具
  * 会造这一列，坏值应该让测试炸而不是静默回空数组（那种「静默回空」会让
  * 「数据权限全丢」看起来像「这个角色确实没有数据权限」）。
  */
-function deptIdsOf(value: unknown): readonly string[] | undefined {
+function deptIdsOf(value: unknown): readonly (string | null)[] | undefined {
   if (value === null || value === undefined) {
     return undefined
   }
@@ -688,7 +700,9 @@ function deptIdsOf(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(raw)) {
     return undefined
   }
-  return raw.map((element) => String(element))
+  // `null` 元素保持 `null`（见上），其余走 `String` —— PG 驱动交回 number，
+  // sql.js 的 TEXT 列交回 number 或 string，两种都归一到十进制字符串。
+  return raw.map((element) => (element === null ? null : String(element)))
 }
 
 /** 三态布尔：`null` 即缺键，其余按方言差异归一（PG 给 boolean，sql.js 给 0/1）。 */
