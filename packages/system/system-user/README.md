@@ -50,7 +50,7 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 | `system/user/profile` | 个人资料读取与更新、改密码 |
 | `system/user/socialUser` | 社交账号绑定（当前入口已注释） |
 
-## 后端半边（`backend/`）：菜单目录同步
+## 后端半边（`backend/`）：菜单目录同步、菜单读侧与部门读侧
 
 包名里的 `-ui` 是历史名，**现在这个包也承载后端半边**（与 `system-area` 同一个做法：包名保持不变，
 免得与 `ui/package.json` 的依赖、后端菜单的 `component`、`pages.ts` 的既有接线脱钩）。
@@ -68,15 +68,38 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（query）/ `menu.reset`（mutation）。
 
-对外两个入口共享同一份 `MenuCatalogService`：
+### 读侧（`/system/menu` 与 `/system/dept`）
+
+两个 `routeKey` 各自一个模块，**不要合并**（合了之后任一侧的 `NOT_HANDLED` 都会落到
+另一侧的兜底上）。
+
+| 端点（前缀省略） | 语义 |
+| --- | --- |
+| `GET /system/menu/{list,simple-list,list-all-simple,tree,breadcrumb}` | 菜单读侧，对齐 `MenuServiceImpl` 五个读方法 + `MenuHierarchy.kt` |
+| `GET /system/dept/{simple-list,list,list-all,list-simple,list-all-simple,list-by-condition}` | 六个别名，同一个 `simpleList(conditions)` |
+| `GET /system/dept/page` | 分页；`pageSize ∈ {-1,0,2147483647}` 是「不限」 |
+| `GET /system/dept/get?id=` | 单行；不存在回 `data:null`（不是 404） |
+| `GET /system/dept/tree?keyword=` | 树；`keyword` 是**剪枝**不是过滤 |
+| `GET /system/dept/breadcrumb?nodeId=` | 根 → 叶，`children` 清空，另有 `breadcrumbText` |
+| `POST /system/dept/list-by-condition` | 实体当条件；空体 / `null` / 空白体都是「不带条件」 |
+
+**写侧未迁**：`/system/dept` 的 `create` / `upsert` / `update` / `delete` / `delete-list` /
+`change-parent` / `move` / `export-excel` 与 `/system/menu` 的 `change-parent` / `move` / CRUD
+都回 `NOT_HANDLED` → HTTP 404 `请求地址不存在`。它们共同卡在 `CrudMutationSpi`。
+
+对外入口共享同一份 `MenuCatalogService`，读侧各自一份 service：
 
 ```ts
 import {
-  InProcessMenuCatalogLock, MenuCatalogService, createMenuRouter, menuRouteModule,
+  DeptReadService, InProcessMenuCatalogLock, MenuCatalogService, MenuReadService,
+  createMenuRouter, deptRouteModule, menuRouteModule,
 } from '@zjarlin/system-user-ui/backend'
 
 const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
-const rest = menuRouteModule(catalog)                                        // 交给 LegacyHttpApplication 的 modules
+const rest = [
+  menuRouteModule(new MenuReadService(db), catalog),                          // 交给 LegacyHttpApplication 的 modules
+  deptRouteModule(new DeptReadService(db)),
+]
 const trpc = createMenuRouter(http, { catalog })                             // http.add('menu', trpc)
 ```
 
@@ -106,6 +129,12 @@ const trpc = createMenuRouter(http, { catalog })                             // 
 3. **`id` 上限是 `Number.MAX_SAFE_INTEGER` 而不是 int32**。菜单主键是 BIGINT，真库里存在
    `9000000000021`，按 int32 判会把真实菜单报成「格式错误」。超过 2^53 仍报格式错误 ——
    这是已知协议边界（要让整条链路改 BigInt，会波及 `el-tree` 的 `node-key`）。
+4. **`POST /system/dept/list-by-condition` 的形状错误文案是中文**。JVM 那边是 Jackson 的
+   英文栈（`Cannot construct instance of …$Builder`），前端没有任何分支按它分类。TS 统一成
+   `请求参数 <name> 格式错误` / `请求必须是 JSON 对象` / `JSON 格式非法` 三句。
+5. **`pageSize <= -2` 的文案是 `分页范围非法`**，JVM 是 `offset is too big`（Jimmer 内部守卫的
+   英文）。与 `system-foundation` / `system-runtime-crud` 的既有一致 —— 三个模块各回一种文案
+   比偏离本身更难排查。
 
 ## 侧栏菜单快捷管理（额外导出）
 
@@ -152,6 +181,11 @@ cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
 
 `tests/service.test.ts` 跑的是**真 sql.js 连接**（不是记录式假库），逐条对照 Kotlin
 `MenuCatalogPersistenceTest`；`tests/route.test.ts` / `tests/trpc.test.ts` 覆盖鉴权顺序、错误文案与
-载荷形状；宿主 `backend-ts/tests/contracts/menu.test.ts` 从 REST 一路打到真 SQLite 库。
+载荷形状；宿主 `backend-ts/tests/contracts/{menu,dept}.test.ts` 从 REST 一路打到真 SQLite 库。
+
+部门读侧三份用例分工：`tests/dept-read.test.ts`（真 sql.js，库里的行怎么变视图）、
+`tests/dept-hierarchy.test.ts`（纯逻辑，分组/剪枝/成环，构造真库里不存在的脏数据）、
+`backend-ts/tests/contracts/dept.test.ts`（协议层，六别名逐字节相同 + `page` 四分支 +
+`POST lbc` 边界 + 租户准入 + 写侧 404）。三份**互不重复**，各自覆盖对方看不到的那一段。
 真 PostgreSQL 的端到端结论与命令见
 `docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-20 于 182 取得」小节。

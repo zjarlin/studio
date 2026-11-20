@@ -38,7 +38,23 @@ export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
 export { InProcessMenuCatalogLock, supportsRowLock } from './lock.ts'
 export type { MenuCatalogLock } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
-export { menuRouteModule } from './route.ts'
+export { deptRouteModule, menuRouteModule } from './route.ts'
+export { DeptReadService, deptTreeRowOf } from './dept-read.ts'
+export type {
+  DeptBreadcrumb,
+  DeptConditions,
+  DeptPage,
+  DeptParentView,
+  DeptPersonInCharge,
+  DeptTreeNode,
+  DeptView,
+} from './dept-read.ts'
+export {
+  buildDeptBreadcrumb,
+  buildDeptTree,
+  validateDeptParentChange,
+} from './dept-hierarchy.ts'
+export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
 export { MenuReadService } from './menu-read.ts'
 export type { MenuBreadcrumb, MenuListQuery, MenuNodeView, MenuSimpleView, MenuView } from './menu-read.ts'
 export { MenuCatalogService } from './service.ts'

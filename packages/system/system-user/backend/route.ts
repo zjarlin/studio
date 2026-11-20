@@ -1,15 +1,186 @@
 import { NOT_HANDLED, type LegacyRouteModule, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
 import {
   jsonObjectBody,
+  legacyFirstParameter,
   legacyIdentifier,
   legacyOptionalInt,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError, requirePrincipal, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
+import type { DeptConditions, DeptReadService } from './dept-read.ts'
 import type { MenuReadService } from './menu-read.ts'
+
+/**
+ * `/system/dept` 的旧协议路由。
+ *
+ * 装的是**读侧**：六个 `SIMPLE_LIST` 别名、`page`、`get`、`tree`、`breadcrumb`、
+ * `POST list-by-condition`。写侧（`create` / `upsert` / `update` / `delete` /
+ * `delete-list` / `change-parent` / `move` / `export-excel`）依赖 Kotlin
+ * `CrudMutationSpi` 的生命周期钩子（部门这边是 `SystemDeptCrudMutationImpl`
+ * 的父级成环校验与 `sort` 重排），TS 侧还没有对应 SPI，所以这些路径回
+ * `NOT_HANDLED` → 适配器翻成 HTTP 404 `请求地址不存在`。
+ *
+ * **不注册空实现**：`/system/dept/tree` 回 `[]` 与回 404 在前端是两种故障 ——
+ * 前者会让用户页左栏的部门树安静地变空、排查时先怀疑数据，后者立刻指向
+ * 「端点没实现」。
+ *
+ * ## 与 `/system/menu` 是两个模块
+ *
+ * 两者 `routeKey` 不同（`/system/dept` 对 `/system/menu`），适配器按最长前缀分发，
+ * 所以可以各自实现、互不知道对方。**不要**为了「省一个模块」把它们并在一个
+ * `routeKey` 下：那样任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
+ */
+export function deptRouteModule(read: DeptReadService): LegacyRouteModule {
+  return {
+    routeKey: DEPT_ROUTE_KEY,
+    async handle({ request, context, path, query }: LegacyRouteRequest) {
+      const tenant = visitTenantIdOf(context)
+      if (request.method === 'GET' && DEPT_SIMPLE_LIST_PATHS.has(path)) {
+        return read.findSimpleList(deptConditionsOf(query), tenant)
+      }
+      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/page`) {
+        // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
+        // 实测 `?pageNo=abc&status=abc` 报 `pageNo`、`?status=abc&pageSize=abc`
+        // 报 `pageSize`，而 `?pageSize=-2&status=abc` 报 `status`
+        // （条件在 service 里、`pageSize<-1` 的判定在条件之后）。
+        const pageNo = legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo')
+          ?? DEFAULT_PAGE_NO
+        const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
+          ?? DEFAULT_PAGE_SIZE
+        return read.findPage(pageNo, pageSize, deptConditionsOf(query), tenant)
+      }
+      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/get`) {
+        return read.findOne(legacyIdentifier(legacySingleParameter(query, 'id')), tenant)
+      }
+      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/tree`) {
+        // `keyword` 是「剪枝」不是过滤，空白等于没给（service 里判）。
+        return read.findTree(legacySingleParameter(query, 'keyword'), tenant)
+      }
+      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/breadcrumb`) {
+        return read.findBreadcrumb(
+          legacyIdentifier(legacySingleParameter(query, 'nodeId'), 'nodeId'),
+          tenant,
+        )
+      }
+      if (request.method === 'POST' && path === `${DEPT_ROUTE_KEY}/list-by-condition`) {
+        // 鉴权在解析请求体**之前**，与 JVM 一致：无令牌打 `POST` 带坏 JSON 回 401
+        // 而不是 400（182 实测），否则错误文案会泄露「这个端点存在」。
+        requirePrincipal(context)
+        return read.findListByCondition(await deptConditionBody(request), tenant)
+      }
+      return NOT_HANDLED
+    },
+  }
+}
+
+const DEPT_ROUTE_KEY = '/system/dept'
+
+/**
+ * `SIMPLE_LIST_PATHS` 的六个别名，展开成绝对路径。
+ *
+ * Kotlin 里它们是挂在 `route("/system/dept")` 内部的**相对**路径，所以照抄成
+ * `'/list'` 再与 `path`（绝对）比较会全部静默不命中 —— `system-foundation` 与
+ * `/system/menu` 都在这个坑上踩过一次。
+ */
+const DEPT_SIMPLE_LIST_PATHS: ReadonlySet<string> = new Set(
+  ['/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition']
+    .map((alias) => `${DEPT_ROUTE_KEY}${alias}`),
+)
+
+/** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`。 */
+const DEFAULT_PAGE_NO = 1
+const DEFAULT_PAGE_SIZE = 10
+
+/**
+ * 把 `queryFields` 的八个参数原样带出去。
+ *
+ * **不在这里解析**：`values()` 的逗号切分、`name[]` 回退与「丢空段」都在 service 里，
+ * 与 Kotlin `crudQueryConditions` → `values()` 的同一顺序。这里若先 `?? undefined`
+ * 把空串压没，`?status=`（等于没给）与 `?status=,`（也等于没给）就分不出来了 ——
+ * 它们碰巧结果相同，但 `?status=,0` 必须按 `0` 过滤，压掉就变成不过滤。
+ *
+ * **取第一个而不是最后一个**：Kotlin 用
+ * `request.queryParameters.entries().associate { … }`，同键多次时后覆盖前 ——
+ * 净效果是第一个（`values()` 再 `firstOrNull()`）。实测
+ * `?sort=1&sort=2` 按 1、`?leafFlag=false&leafFlag=true` 按 false。
+ */
+function deptConditionsOf(query: URLSearchParams): DeptConditions {
+  const conditions: Record<string, readonly string[]> = {}
+  for (const { parameter } of DEPT_QUERY_PARAMETERS) {
+    const value = legacyFirstParameter(query, parameter)
+    if (value !== null) {
+      conditions[parameter] = [value]
+    }
+    // `name[]` 是 Kotlin `values()` 的第二候选，同样只取第一个。
+    const bracketed = legacyFirstParameter(query, `${parameter}[]`)
+    if (bracketed !== null) {
+      conditions[`${parameter}[]`] = [bracketed]
+    }
+  }
+  return conditions
+}
+
+/**
+ * `queryFields` 的八个参数名，与契约 `MODEL:systemDept` 逐字一致。
+ *
+ * `pageNo` / `pageSize` **不在**这里：Kotlin 的 `PAGE_QUERY_PARAMETERS` 把它们从
+ * 条件里排除（`page` 专属），六个别名上它们被完全忽略（实测
+ * `?pageNo=abc&pageSize=abc` 在 `/list` 上回 12 行、不报错）。
+ */
+const DEPT_QUERY_PARAMETERS: readonly { readonly parameter: string }[] = [
+  { parameter: 'email' },
+  { parameter: 'leafFlag' },
+  { parameter: 'name' },
+  { parameter: 'parentId' },
+  { parameter: 'personInChargeId' },
+  { parameter: 'phone' },
+  { parameter: 'sort' },
+  { parameter: 'status' },
+]
+
+/**
+ * 读 `POST list-by-condition` 的请求体。
+ *
+ * 不能直接用 `jsonObjectBody`：那一条把 `null` 判成「请求必须是 JSON 对象」，
+ * 而 Kotlin 这边是 `receiveText()` + `readValue<E?>` ——
+ * **空体 / 全空白 / 字面量 `null` 都是「不带条件」**（182 逐条实测都回 12 行）。
+ *
+ * 其余边界照抄实测：
+ * - 空体、空白体、`null` → `{}`（无条件，`ORDER BY id DESC`）；
+ * - 非对象（`[]` / `123` / `"str"` / `true`）→ 400 `请求必须是 JSON 对象`；
+ * - 坏 JSON（尾随垃圾、截断）→ 400 `JSON 格式非法`；
+ * - **Content-Type 不参与判定**（`text/plain` 与完全不带都能正常读）。
+ */
+async function deptConditionBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
+  let text: string
+  try {
+    text = await request.text()
+  } catch {
+    throw platformError('validation', 'JSON 格式非法')
+  }
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || trimmed === 'null') {
+    return {}
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(trimmed)
+  } catch {
+    throw platformError('validation', 'JSON 格式非法')
+  }
+  // 只拦「解析出来不是对象」：`null` 已经在上面的文本分支处理掉了
+  // （`JSON.parse("null")` 也是 `null`，两条路径给同一个结果）。
+  if (value === null) {
+    return {}
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw platformError('validation', '请求必须是 JSON 对象')
+  }
+  return value as Readonly<Record<string, unknown>>
+}
 
 /**
  * `/system/menu` 的旧协议路由。
