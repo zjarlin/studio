@@ -3,18 +3,21 @@
 ## 适用场景与职责边界
 
 系统管理域的用户、部门、角色、菜单**页面**，个人中心组件，可跨宿主装配的侧栏菜单快捷管理件，
-以及**后端半边的菜单目录同步、菜单读侧与部门读侧**（`MenuCatalogService` + `MenuReadService`
-+ `DeptReadService`）。对应 Kotlin `studio/lib/system/user`（`SystemMenuController`、
-`MenuService`、`MenuHierarchy.kt`、`SystemDeptController`、`DepartmentServiceImpl`、
-`DepartmentHierarchy.kt`、`menu/` 五个文件）。
+以及**后端半边的菜单目录同步、菜单读侧、部门读侧与角色读侧**（`MenuCatalogService`
++ `MenuReadService` + `DeptReadService` + `RoleReadService`）。对应 Kotlin
+`studio/lib/system/user`（`SystemMenuController`、`MenuService`、`MenuHierarchy.kt`、
+`SystemDeptController`、`DepartmentServiceImpl`、`DepartmentHierarchy.kt`、
+`SystemRoleController`、`RoleServiceImpl`、`menu/` 五个文件）。
 
 **不含**：用户/部门/角色/菜单的 CRUD 服务端实现（那些走 `system-runtime-crud` 与
-`@zjarlin/system-api` 的既有端点）、认证与会话、迁移与建表、HTTP 服务与响应信封。
+`@zjarlin/ui-kit/system-api` 的既有端点）、认证与会话、迁移与建表、HTTP 服务与响应信封。
 菜单目录同步只处理「声明 → 菜单行」的物化与人工覆盖持久化，**不是**菜单编辑页的后端。
-菜单**写侧**（`change-parent` / `move` / CRUD）与部门**写侧**
+菜单**写侧**（`change-parent` / `move` / CRUD）、部门**写侧**
 （`create` / `upsert` / `update` / `delete` / `delete-list` / `change-parent` / `move` /
-`export-excel`）仍未迁移：两者都依赖 Kotlin `CrudMutationSpi` 的生命周期钩子
-（`MenuOverrides` / `SystemDeptCrudMutationImpl`），而 TS 侧还没有 CRUD 生命周期 SPI。
+`export-excel`）与角色**写侧**（`create` / `upsert` / `update` / `delete` / `delete-list` /
+`export-excel`）仍未迁移：三者都依赖 Kotlin `CrudMutationSpi` 的生命周期钩子
+（`MenuOverrides` / `SystemDeptCrudMutationImpl` / `RoleServiceImpl.validateAndNormalize`），
+而 TS 侧还没有 CRUD 生命周期 SPI。
 
 ## 真实入口与依赖
 
@@ -29,9 +32,9 @@
 - [frontend/components/sidebar-menu-admin/README.md](frontend/components/sidebar-menu-admin/README.md)：
   侧栏右键与拖拽排序的装配端口。
 - 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices(inject)`，
-  传输与实现都来自宿主注入的 `SystemServices`。从 `@zjarlin/system-api/system/**` 只允许
+  传输与实现都来自宿主注入的 `SystemServices`。从 `@zjarlin/ui-kit/system-api/system/**` 只允许
   `import type` 与纯常量；门禁 `system-api-autonomy` 会拦运行期直引。
-- 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自 `@zjarlin/system-api/services`；两者都是
+- 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自 `@zjarlin/ui-kit/system-api/services`；两者都是
   `peerDependencies` 且标了 `optional`（**不要**挪进 `dependencies`，见下）。
 
 后端半边（`backend/`）：
@@ -58,9 +61,22 @@
   `buildDeptBreadcrumb`、`validateDeptParentChange`。逐条对齐 Kotlin
   `DepartmentHierarchy.kt` 与 `DepartmentServiceImpl.validateDepartmentParentChange`，
   **不碰数据库**（输入已按 `sort ASC, id ASC` 排好）。
-- [backend/route.ts](backend/route.ts)：两个模块 —— `menuRouteModule(read, catalog)` 装
+- [backend/role-read.ts](backend/role-read.ts)：`RoleReadService` —— `/system/role` 读侧
+  （六个 `SIMPLE_LIST` 别名含 GET 版 `list-by-condition`、`page`、`get`、
+  `POST list-by-condition`），对齐 Kotlin `PersistentCrudOperations` 的四个读方法 +
+  `RoleServiceImpl.findPage` + `SystemRoleController.toRolePageQuery()` + 契约
+  `MODEL:systemRole` 的 `fetchPaths = ['menuIds']` / `queryFields`。
+- [backend/legacy-conditions.ts](backend/legacy-conditions.ts)：入参转换的**共用**规则 ——
+  `queryFields` 的 `parameterConditions` / `parameterValues`（逗号切分、`name[]` 回退）、
+  `buildCondition` 的 `entityConditions`（`ilike` 不转义、`Set<Long>` 集合相等）、
+  `queryDateTimeRange`（`createTime` 区间）。部门与角色共用一份，**改一处两边一起变是故意的**。
+- [backend/legacy-rows.ts](backend/legacy-rows.ts)：出参序列化的共用规则 ——
+  `optional`（`undefined` → 键缺失）、`optionalText` / `optionalInt` / `boolOf` /
+  `dateTimeText`（截到秒、按本地墙钟）。部门与角色共用。
+- [backend/route.ts](backend/route.ts)：三个模块 —— `menuRouteModule(read, catalog)` 装
   `metadata/{sync,exists,reset}` 三个端点与读侧五个端点；`deptRouteModule(read)` 装部门读侧
-  十个端点。两者 `routeKey` 不同（`/system/menu` 对 `/system/dept`），**不要合并**：
+  十个端点；`roleRouteModule(read)` 装角色读侧九个端点（六个别名 + `page` + `get` + POST）。
+  三者 `routeKey` 不同（`/system/menu` / `/system/dept` / `/system/role`），**不要合并**：
   合了之后任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
 - [backend/trpc.ts](backend/trpc.ts)：`createMenuRouter` —— 新页面的主入口。
 - [backend/access.ts](backend/access.ts) / [backend/parameters.ts](backend/parameters.ts)：
@@ -82,6 +98,20 @@
   `只有平台管理员可以安装菜单声明`」的文案差异探出端点的存在性。判据是**角色**
   （`super_admin`）而不是权限码：权限码来自这次同步要写的菜单集合，用它做门槛会形成
   「没有菜单就装不了菜单」的死锁。
+- **角色模块的次序是「路由匹配 → 鉴权 → 参数解析」，三段缺一不可。**
+  `handle()` 第一步判 `path` 是否在 `ROLE_ROUTES`（17 条：写侧 5 + `get` / `page` /
+  POST `lbc` / Excel 3 + 6 别名）里，不在就 `NOT_HANDLED` → 404；命中之后**一律**
+  `requirePrincipal(context)`；然后才解析参数、读请求体。
+  ⚠️ 「Ktor 的鉴权拦截器在 `routing` 之前跑」是**错的**：`RestPermissionAuthorization`
+  挂的是 `AuthenticationChecked`，发生在**路由树选中叶子之后**。182 实测两条对照：
+  `GET /system/role/no-such` 匿名是 **404**（没命中路由，拦截器根本没跑），而
+  `GET /system/role/list?status=abc` 是 **401**（鉴权早于参数）。我一开始按错误结论
+  把 `requirePrincipal` 放函数第一句，对拍立刻打出 `/no-such` 401 vs JVM 404。
+  未迁移的写侧**要**列进 `ROLE_ROUTES`：它们在 Kotlin 侧是按 `enabledOperations`
+  真装上的路由，匿名打过去是 401 —— 让人靠 401/404 差别探出「哪个端点还没迁」就是泄露。
+  ⚠️ 适配器 `LegacyHttpApplication.contextOf()` 目前**只**对四个公开路径放行、其余不校验主体，
+  所以 `/system/dept`、`/system/menu`、`/system/foundation`、`/system/area` 的匿名读仍然通。
+  正解是在适配器里统一收紧，单独排一轮；在那之前别把角色这一处的做法当成全仓已有。
 - **REST 载荷要做运行时形状校验。** `as MenuCatalog` 在类型上成立、运行时不检查，
   `{"menus": {}}` 会一路走到 `.map()` 上炸成 TypeError → 500，而它本该是 400。
   形状错误统一 `请求体缺失、格式错误或 Content-Type 不受支持`（Kotlin 侧由 Ktor
@@ -108,6 +138,26 @@
   `children.isEmpty()`，不再读库里那一列。所以 `breadcrumb` 的每个节点都是 `true`
   （`children` 清空），`tree?keyword=` 剪枝后链上节点反映的是**剪枝后**有没有子节点。
   用库里那一列会让「加了下级但没人回写 `leaf_flag`」的部门在树上画成叶子、再也展不开。
+- **角色读侧有两条互不相同的条件路径，同一个参数名在两个入口上的语义相反。**
+  `RoleServiceImpl.findPage` 只认 `name` / `code`(**ilike**) / `status` / `createTime` 四组，
+  契约 `queryFields` 里的 `dataScope` / `remark` / `sort` / `type` 在 `page` 上**完全被忽略**；
+  而六个别名走 `buildParameterCondition`，七个条件全生效、`code` 是 **EQ**。
+  182 实测：`/list?code=super` 回 `[]`，`/page?code=super` 回 `['1']`；
+  `/list?dataScope=1` 回 `['1','3']`，`/page?dataScope=1` 回全 4 行。
+  写成「page 少写了几行」去补全，两侧会一起错。
+- **角色 `page` 的排序是 `sort ASC, id ASC`**，与部门的 `id DESC` 相反；
+  `POST list-by-condition` **仍是** `id DESC`（那条走通用实现）；`simple-list` 一族**没有
+  `ORDER BY`**。三处分页/排序列各不同，其中只有 `simple-list` 的行序不是契约（见下）。
+- **`menus` 的数组顺序是物理堆顺序，不是契约也不是授权顺序。** 实现照抄 Jimmer：
+  一条 `IN` 查 `role_menu_mapping`、一条 `IN` 查 `system_menu`（**不带 `ORDER BY`**），
+  然后按**菜单查询返回的顺序**过滤每个角色的子集。182 上 PG 堆顺序与 `ctid` 逐行相同，
+  SQLite 上是 rowid 序（`id INTEGER PRIMARY KEY` 是 rowid 别名），两者不同但各自稳定。
+  所以测试的期望值要取「同一条 SELECT 在这个连接上的输出」，**不能写死数组**；
+  加 `ORDER BY` 会让「与 JVM 逐字节相同」在别的库上立刻不成立。
+- **`dataScopeDeptIds` 的相等判定是集合相等**（`legacy-conditions.ts` 的
+  `canonicalLongSet`：元素截断 → 去重 → 升序 → 逗号连接）。182 实测换序、带重复、
+  字符串元素、`112.9` 都命中；多一个 / 少一个 / 空数组都是 0 行。用 PG 原生的
+  `jsonb =` 或 `@>` + `<@` 互含都会给出不同结论。
 - **`page` 的四个分支顺序就是契约。** `pageSize ∈ {-1, 0, 2147483647}` → `pageNo < 1`
   → `pageSize < -1` → offset 越界。换顺序就换结果：`pageSize=0&pageNo=-5` 回 12 行
   （先命中 1），`pageSize=-2&pageNo=0` 回 `{list:[],total:"0"}` 不报错（先命中 2），
@@ -175,9 +225,17 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
   换一份自造夹具就等于换了一套期望值 —— 「测试全绿但线上分叉」的经典来源。
 - `tests/dept-hierarchy.test.ts` 是纯逻辑（分组、剪枝、成环、环校验），**完全不碰库**：
   真库里不存在的历史脏数据（孤儿、成环、`name` 为 null）在这里构造才有意义。
+- `tests/role-read.test.ts` 跑真 sql.js，夹具逐字照抄 182 真库的 4 行角色 + 3 行菜单 +
+  `role_menu_mapping`（`tests/support/role.ts`）。断言里的 `4 行`、`11 / 204 / 0 / 37 条授权`、
+  `?name=管理` 回 `1,3` 与 JVM 探针同一个口径。**`menus` 的期望值必须现取不写死** ——
+  它服从存储的物理顺序，PG 与 SQLite 不同（见维护规则里那条）。
 - `backend-ts/tests/contracts/dept.test.ts` 走真 sql.js + 完整 HTTP 装配，证明的是
   协议层：六个别名逐字节相同、`page` 四分支、`POST lbc` 的四种请求体边界、参数文案、
   租户与准入、写侧 404。与功能包那一份**不重复**——那边看不到信封与鉴权顺序。
+- `backend-ts/tests/contracts/role.test.ts` 同一套分层，31 条用例。它专门钉住三件功能包
+  层看不见的事：GET 版 `list-by-condition` 与 POST 版同路径不同方法（行序相反）、
+  `page` 与 `/list` 对同一参数名的相反语义、以及**匿名请求一律 401**（含未迁移的写侧
+  与未知子路径）。
 - 真 PostgreSQL 的端到端（三个 REST 端点 + 三个 tRPC 过程 + 幂等 + 覆盖捕获 + 空声明停用 +
   测后清理回 `system_menu` 951 行 / `system_menu_metadata` 0 行）只在
   `docs/features/ts-backend-migration/migration-ledger.md` 的记录里有证据；探针是
@@ -193,5 +251,11 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
   `change-parent` / `move` / `export-excel`），打过来仍是 404。
   `dept-hierarchy.ts` 的 `validateDeptParentChange` **已实现并有用例**，但暂时没有线上
   调用方：迁移写侧时要复用它，两处各写一遍必然对同一份数据给出不同结论。
+- 角色的写侧六个端点（`create` / `upsert` / `update` / `delete` / `delete-list` /
+  `export-excel`），已登录调用打过来是 404，匿名是 401。前置缺口与上面相同：
+  `CrudMutationSpi` 的十一个钩子在 `system-runtime-crud` 的 `RuntimeCrud.{create,update,delete}`
+  里**没有挂点**，要迁写侧得先在那里加一张按 `code` 注册的钩子表 —— 架构决策，动手前先确认。
+  另外 `RoleServiceImpl` 自带三条业务校验（编码去空白、超管不可改不可删、已授权菜单或用户的
+  角色不可删），也不能靠通用 CRUD 兜住。
 - **`tree` / `breadcrumb` 不吃条件参数**（`?status=0` 无效果，182 实测）：它们走的是
   `findAllBlocking()`，与 `queryFields` 无关。别因为「看起来该筛」而补上。

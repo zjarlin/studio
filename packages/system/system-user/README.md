@@ -1,6 +1,6 @@
 # 用户与权限页面包
 
-`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@zjarlin/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@zjarlin/ui-kit/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
 
 维护、扩展与宿主接入规则（含后端同步的取舍与未迁移项）见 [AGENTS.md](AGENTS.md)。
 
@@ -32,12 +32,12 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 `frontend/views/Profile/` 是**给宿主装配的两份实现**，都要求宿主注入能力，不绑定认证 Store：
 
-- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，直接用 `@zjarlin/system-api/system/user/profile`。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
-- [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。装配示例与约束见 [Profile/README.md](frontend/views/Profile/README.md)。
+- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，直接用 `@zjarlin/ui-kit/system-api/system/user/profile`。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
+- [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。固定路由页由 `@zjarlin/system-user-profile-ui` 装配，组件约束见 [Profile/README.md](frontend/views/Profile/README.md)。
 
 ## 后端接口
 
-按子路径从 `@zjarlin/system-api` 引入，无自带 HTTP 客户端：
+按子路径从 `@zjarlin/ui-kit/system-api` 引入，无自带 HTTP 客户端：
 
 | 子路径 | 使用方 |
 | --- | --- |
@@ -68,9 +68,9 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（query）/ `menu.reset`（mutation）。
 
-### 读侧（`/system/menu` 与 `/system/dept`）
+### 读侧（`/system/menu`、`/system/dept` 与 `/system/role`）
 
-两个 `routeKey` 各自一个模块，**不要合并**（合了之后任一侧的 `NOT_HANDLED` 都会落到
+三个 `routeKey` 各自一个模块，**不要合并**（合了之后任一侧的 `NOT_HANDLED` 都会落到
 另一侧的兜底上）。
 
 | 端点（前缀省略） | 语义 |
@@ -82,26 +82,49 @@ tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（qu
 | `GET /system/dept/tree?keyword=` | 树；`keyword` 是**剪枝**不是过滤 |
 | `GET /system/dept/breadcrumb?nodeId=` | 根 → 叶，`children` 清空，另有 `breadcrumbText` |
 | `POST /system/dept/list-by-condition` | 实体当条件；空体 / `null` / 空白体都是「不带条件」 |
+| `GET /system/role/{simple-list,list,list-all,list-simple,list-all-simple,list-by-condition}` | 六个别名，同一个 `simpleList(conditions)`；**含 GET 版 `list-by-condition`** |
+| `GET /system/role/page` | 只认 `name`/`code`(ilike)/`status`/`createTime`，排序 `sort ASC, id ASC` |
+| `GET /system/role/get?id=` | 单行；不存在回 `data:null`（不是 404） |
+| `POST /system/role/list-by-condition` | 实体当条件；`ORDER BY id DESC`，与 GET 版行序相反 |
+
+角色读侧有三处与部门**相反**、`不要顺手统一`：`page` 的排序（`sort ASC, id ASC` 对
+`id DESC`）、`code` 的运算符（`page` 上 `ilike`、别名的 `queryFields` 上是 `EQ`）、
+以及 `page` 只认四个条件（`dataScope`/`remark`/`sort`/`type` 在 `page` 上被忽略）。
 
 **写侧未迁**：`/system/dept` 的 `create` / `upsert` / `update` / `delete` / `delete-list` /
-`change-parent` / `move` / `export-excel` 与 `/system/menu` 的 `change-parent` / `move` / CRUD
-都回 `NOT_HANDLED` → HTTP 404 `请求地址不存在`。它们共同卡在 `CrudMutationSpi`。
+`change-parent` / `move` / `export-excel`、`/system/menu` 的 `change-parent` / `move` / CRUD、
+以及 `/system/role` 的 `create` / `upsert` / `update` / `delete` / `delete-list` /
+`export-excel` 都回 `NOT_HANDLED` → HTTP 404 `请求地址不存在`。它们共同卡在
+`CrudMutationSpi`。
+
+⚠️ 三个模块里只有角色做了完整的三段次序：**路由匹配（不在 `ROLE_ROUTES` 就 404）→
+`requirePrincipal`（命中就一律 401）→ 参数解析**。这对应 Ktor 的
+`RestPermissionAuthorization`（挂在 `AuthenticationChecked`，即**路由树选中叶子之后**）：
+`GET /system/role/no-such` 匿名是 404，`GET /system/role/list?status=abc` 匿名是 401。
+`/system/dept` 与 `/system/menu` 的读端点目前对匿名请求仍会放行 —— 正解是在适配器
+`LegacyHttpApplication` 里统一收紧，单独一轮。
 
 对外入口共享同一份 `MenuCatalogService`，读侧各自一份 service：
 
 ```ts
 import {
   DeptReadService, InProcessMenuCatalogLock, MenuCatalogService, MenuReadService,
-  createMenuRouter, deptRouteModule, menuRouteModule,
+  RoleReadService, createMenuRouter, deptRouteModule, menuRouteModule, roleRouteModule,
 } from '@zjarlin/system-user-ui/backend'
 
 const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
 const rest = [
   menuRouteModule(new MenuReadService(db), catalog),                          // 交给 LegacyHttpApplication 的 modules
   deptRouteModule(new DeptReadService(db)),
+  roleRouteModule(new RoleReadService(db)),
 ]
 const trpc = createMenuRouter(http, { catalog })                             // http.add('menu', trpc)
 ```
+
+三个读侧 service **各自一份**、不合并：它们的条件表、行序与形状都不同（部门 `page` 是
+`id DESC` + 八个 `queryFields`；角色 `page` 是 `sort ASC, id ASC` + 只认四个条件，
+`code` 还是 `ilike`；菜单只有两个条件、三份固定 fetcher）。合成一个服务会让这边的
+fetcher 判据污染那边，而症状是「某个字段多了一个键」，只有对拍才发现。
 
 `MenuCatalogService` 的三件事，任何一件都不能按「简单」重写：
 
@@ -138,7 +161,7 @@ const trpc = createMenuRouter(http, { catalog })                             // 
 
 ## 侧栏菜单快捷管理（额外导出）
 
-`@zjarlin/system-user-ui/components/sidebar-menu-admin` 不是页面，是一个**可装配到任意宿主导航上的管理件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。
+`@zjarlin/system-user-ui` 的 `layout-plugin` 不是页面，而是一个**可自动装配到任意宿主导航上的管理插件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。宿主只需把包列入直接依赖，Vite 会发现 `./layout-plugin`；不再由 `App.vue` 手工传组件和排序工厂。
 
 导出内容（[frontend/components/sidebar-menu-admin/index.ts](frontend/components/sidebar-menu-admin/index.ts)）：
 
@@ -151,11 +174,11 @@ const trpc = createMenuRouter(http, { catalog })                             // 
 
 ## 依赖
 
-前端半边：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`，全部由宿主提供
+前端半边：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/ui-kit/system-api`、`@zjarlin/ui-kit`，全部由宿主提供
 （`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
 依赖图，实测 bun 1.4.2）。
 
-后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@zjarlin/system-api`
+后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@zjarlin/ui-kit/system-api`
 写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
 `@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
 `error: Workspace dependency "@zjarlin/ui-kit" not found`。
@@ -187,5 +210,10 @@ cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
 `tests/dept-hierarchy.test.ts`（纯逻辑，分组/剪枝/成环，构造真库里不存在的脏数据）、
 `backend-ts/tests/contracts/dept.test.ts`（协议层，六别名逐字节相同 + `page` 四分支 +
 `POST lbc` 边界 + 租户准入 + 写侧 404）。三份**互不重复**，各自覆盖对方看不到的那一段。
+
+角色读侧同一套分层，两份用例：`tests/role-read.test.ts`（真 sql.js，4 行角色 + 3 行菜单 +
+授权的形状与 `menus` 的物理堆顺序）、`backend-ts/tests/contracts/role.test.ts`（协议层
+31 条，含 `page` 与 `/list` 的语义不对称、GET 版 `list-by-condition`、
+匿名命中路由一律 401 而未知路径 404）。
 真 PostgreSQL 的端到端结论与命令见
 `docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-20 于 182 取得」小节。

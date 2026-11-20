@@ -11,7 +11,9 @@ import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
 import type { DeptConditions, DeptReadService } from './dept-read.ts'
+import { queryDateTimeRange } from './legacy-conditions.ts'
 import type { MenuReadService } from './menu-read.ts'
+import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
 
 /**
  * `/system/dept` 的旧协议路由。
@@ -173,6 +175,293 @@ async function deptConditionBody(request: Request): Promise<Readonly<Record<stri
   }
   // 只拦「解析出来不是对象」：`null` 已经在上面的文本分支处理掉了
   // （`JSON.parse("null")` 也是 `null`，两条路径给同一个结果）。
+  if (value === null) {
+    return {}
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw platformError('validation', '请求必须是 JSON 对象')
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+/**
+ * `/system/role` 的旧协议路由。
+ *
+ * 装的是**读侧**：六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`）、`page`、
+ * `get`、`POST list-by-condition`。写侧（`create` / `upsert` / `update` / `delete` /
+ * `delete-list` / `export-excel`）依赖 Kotlin `CrudMutationSpi` 的钩子与
+ * `RoleServiceImpl.validateAndNormalize` 的业务校验（超管不可改/删、已授权菜单或
+ * 用户的角色不可删），TS 侧还没有对应 SPI，所以这些路径回 `NOT_HANDLED`
+ * → 适配器翻成 HTTP 404 `请求地址不存在`。
+ *
+ * ## 两个入口的参数语义**不一样**，这是最容易写错的一处
+ *
+ * | 入口 | 参数读法 | 重复键 | 空串 |
+ * | --- | --- | --- | --- |
+ * | 六个别名（`queryFields`） | `queryParameters.entries().associate{…}` + `values()` | **取第一个，不报错** | 等于没给 |
+ * | `page`（`toRolePageQuery()`） | `val x: T? by call.queryParameters` | **400 `请求参数 x 格式错误`** | `name`/`code` 等于没给；`status`/`pageNo`/`pageSize` 是 **400** |
+ *
+ * 实测：`/system/role/list?status=0&status=1` 按 `0` 过滤回 `[]`，而
+ * `/system/role/page?pageNo=1&pageNo=2` 是 400；`/system/role/list?status=` 回全 4 行，
+ * 而 `/system/role/page?status=` 是 400 `请求参数 status 格式错误`。
+ * 所以别名用 `legacyFirstParameter`、`page` 用 `legacySingleParameter` —— 两个函数
+ * 并存就是为这两条路径，不要统一。
+ *
+ * ## `page` 的参数**解析顺序**也是契约
+ *
+ * `toRolePageQuery()` 逐行委托：`createTime` → `name` → `code` → `status` →
+ * `pageNo` → `pageSize`。两处都非法时先出现的先报错，实测
+ * `?createTime=bad&name=x&name=y` 报 `createTime`（哪怕 `name` 重复也该报 name）、
+ * `?name=x&name=y&status=abc` 报 `name`、`?status=abc&pageNo=abc` 报 `status`、
+ * `?status=0,1&sort=abc` 报 `status`（`0,1` 不是 Int）。所以这里的求值顺序
+ * 必须与 Kotlin 一致，**不能**为了「先拿到分页参数」把它提到前面。
+ *
+ * ## 三段次序：**路由匹配 → 鉴权 → 参数解析**
+ *
+ * 182 上逐条探过（都是匿名请求，因为只有匿名的响应才能看出「哪一段先跑」）：
+ *
+ * | 请求 | JVM | 说明 |
+ * | --- | --- | --- |
+ * | `GET /system/role/list` | 401 `未登录或令牌已失效` | 路由命中 → 鉴权拦住 |
+ * | `GET /system/role/list?status=abc` | **401**（不是 400） | 鉴权早于参数解析 |
+ * | `GET /system/role/get?id=abc` | **401** | 同上 |
+ * | `GET /system/role/no-such` | **404** `请求地址不存在` | **路由没命中，鉴权根本没跑** |
+ * | `GET /system/role` `/` `/tree` | 404 | role 没有 `TREE` 能力，这三条不是路由 |
+ * | `GET /system/role/create` | **405 空体** | 路径存在但 method 不匹配，Ktor 抢在 `StatusPages` 之前 |
+ * | `POST /system/role/create` `PUT /update` `DELETE /delete` … | 401 | 未迁移的写侧**已注册**，只是没实现 |
+ *
+ * 一开始我把 `requirePrincipal` 放在函数**第一句**，于是 `GET /system/role/no-such`
+ * 匿名也回 401 —— 与 JVM 的 404 不符。错在把「鉴权在路由之前」当成了结论：
+ * Ktor 里 `RestPermissionAuthorization` 挂的是 `AuthenticationChecked`，它发生在
+ * **路由树选中叶子之后**，所以未知路径压根走不到拦截器。正确次序反过来：
+ *
+ * 1. **路由匹配**：method + path 命中已注册的 17 条之一？不命中就 `NOT_HANDLED`
+ *    → 适配器翻成 404。这一步**不看令牌**。
+ * 2. **鉴权**：命中之后一律 `requirePrincipal` —— 含未迁移的写侧与 Excel 三端点，
+ *    所以匿名连「这个端点存不存在」都探不到（401 与 401 之间无差别）。
+ * 3. **参数解析 / 读请求体**：要先通过第 2 步，否则 `?status=abc` 会先报 400。
+ *
+ * ### 仍然偏离的一处：405
+ *
+ * `GET /system/role/create` 在 JVM 上是 **HTTP 405 + 空体**（Ktor 的 method 不匹配，
+ * 连 `StatusPages` 都没进，所以没有信封）。TS 适配器只有「`NOT_HANDLED` → 404」
+ * 一种出口，表达不了「路径存在、方法不对」。这是**适配器级**缺口（`/system/dept`
+ * 的 `GET /create` 同样），记在迁移台账「有意偏离」里，不在 role 这一轮补 ——
+ * 补它要给 `LegacyRouteModule` 加第三种返回值，会同时动全部已迁模块。
+ *
+ * ### 这一轮**只**修了 role 的匿名放行
+ *
+ * 在此之前 role 的读端点对匿名请求全放行：适配器 `contextOf()` 把无令牌的请求
+ * 当「无租户上下文」，客户端只要自己带 `visit-tenant-id` 头就能拿到整张表。
+ * `/system/dept`、`/system/menu`、`/system/foundation`、`/system/area` 目前**仍然**
+ * 如此 —— 正解在适配器的 `contextOf()`（按 Kotlin 的四个公开路径放行、其余一律
+ * `requirePrincipal`），单独排一轮。
+ */
+export function roleRouteModule(read: RoleReadService): LegacyRouteModule {
+  return {
+    routeKey: ROLE_ROUTE_KEY,
+    async handle({ request, context, path, query }: LegacyRouteRequest) {
+      // ① 路由匹配（不看令牌）：未知路径在 JVM 上是 404，不是 401。
+      if (!ROLE_ROUTES.has(path)) {
+        return NOT_HANDLED
+      }
+      // ② 鉴权：放在**全部**分支之前。命中路由就一定有主体要求，
+      // 包括未迁移的写侧（`create`/`upsert`/`update`/`delete`/`delete-list`）与
+      // Excel 三端点，以及 GET 版别名 —— 匿名一律 401，不区分是否已实现。
+      requirePrincipal(context)
+      // ③ 到这里才开始解析参数 / 读请求体。
+      const tenant = visitTenantIdOf(context)
+      if (request.method === 'GET' && ROLE_SIMPLE_LIST_PATHS.has(path)) {
+        // ⚠️ 别名里的 `list-by-condition` 是 **GET** 版，与下面那个 POST 同路径不同方法。
+        // 这一支必须排在 POST 判定之外，否则同一个 path 会被 POST 那条吃掉。
+        return read.findSimpleList(roleConditionsOf(query), tenant)
+      }
+      if (request.method === 'GET' && path === `${ROLE_ROUTE_KEY}/page`) {
+        // ⚠️ 四条 `const` 的顺序就是 `toRolePageQuery()` 的解析顺序，**不要**把它们
+        // 内联进下面的调用：JS 的实参求值顺序是从左到右，而 `findPage(pageNo,
+        // pageSize, query)` 的形参顺序是分页在前。内联之后 `?createTime=bad&pageNo=abc`
+        // 会报 `pageNo`，而 JVM 报 `createTime` —— 这类分叉在正常输入下永远看不见。
+        const pageQuery = rolePageQueryOf(query)
+        const pageNo = rolePageNoOf(query)
+        const pageSize = rolePageSizeOf(query)
+        return read.findPage(pageNo, pageSize, pageQuery, tenant)
+      }
+      if (request.method === 'GET' && path === `${ROLE_ROUTE_KEY}/get`) {
+        return read.findOne(legacyIdentifier(legacySingleParameter(query, 'id')), tenant)
+      }
+      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/list-by-condition`) {
+        return read.findListByCondition(await roleConditionBody(request), tenant)
+      }
+      // 路径命中但 method 不匹配（或落在未迁移的写侧）：JVM 分别是 405 / 已注册的
+      // 401 之后 200。这里统一 `NOT_HANDLED` → 404，见上面「仍然偏离的一处：405」。
+      return NOT_HANDLED
+    },
+  }
+}
+
+const ROLE_ROUTE_KEY = '/system/role'
+
+/**
+ * `SIMPLE_LIST_PATHS` 的六个别名，展开成绝对路径。
+ *
+ * Kotlin 里它们是挂在 `route("/system/role")` 内部的**相对**路径，照抄成
+ * `'/list'` 再与 `path`（绝对）比较会全部静默不命中 —— 部门与菜单都在这个坑上
+ * 踩过一次。
+ *
+ * 六条而不是五条：`list-by-condition` **同时**是 GET 别名与 POST 端点
+ * （`CrudController.SIMPLE_LIST_PATHS` 里它就在列表里）。它出现在两处不是笔误。
+ */
+const ROLE_SIMPLE_LIST_PATHS: ReadonlySet<string> = new Set(
+  ['/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition']
+    .map((alias) => `${ROLE_ROUTE_KEY}${alias}`),
+)
+
+/**
+ * JVM 上 `SystemRoleController` **真正注册过**的路径全集。
+ *
+ * 这是「路由匹配在鉴权之前」这条次序的实现依据：命中集合之外的路径在 Ktor 上是
+ * 404 `请求地址不存在`（根本没走到权限拦截器），集合之内的**全部**要 401 ——
+ * 包括未迁移的写侧。写侧路径之所以要列出来，是因为 Kotlin 侧它们是
+ * `CrudController` 按 `enabledOperations` 装上的真实路由，只是 TS 还没有实现；
+ * 把它们也算「不存在」会让匿名探针把「端点没迁」和「路径打错」看成同一件事。
+ *
+ * 来源（逐条核对过 `lib/system/user/.../generated/controller/SystemRoleController.kt`
+ * 与 `platform-crud` 的 `CrudController` / `CrudExcelController`）：
+ * - `installRoleEndpoints`：`create`(POST) / `upsert`(POST) / `update`(PUT) /
+ *   `delete`(DELETE) / `delete-list`(DELETE) / `page`(GET)
+ * - `registerCrudOperations` 按契约 `enabledOperations = [GET, LIST_BY_CONDITION,
+ *   SIMPLE_LIST]`：`get`(GET) / `list-by-condition`(POST) / 六个 `SIMPLE_LIST` 别名(GET)
+ * - `CrudExcelController`：`export-excel`(GET) / `get-import-template`(GET) / `import`(POST)
+ *
+ * **不要**往里加 `/tree`：role 的契约没有 `TREE` 能力，JVM 上 `/system/role/tree`
+ * 是 404（实测），照抄这个 404。
+ */
+const ROLE_ROUTES: ReadonlySet<string> = new Set([
+  `${ROLE_ROUTE_KEY}/create`,
+  `${ROLE_ROUTE_KEY}/upsert`,
+  `${ROLE_ROUTE_KEY}/update`,
+  `${ROLE_ROUTE_KEY}/delete`,
+  `${ROLE_ROUTE_KEY}/delete-list`,
+  `${ROLE_ROUTE_KEY}/page`,
+  `${ROLE_ROUTE_KEY}/get`,
+  `${ROLE_ROUTE_KEY}/list-by-condition`,
+  `${ROLE_ROUTE_KEY}/export-excel`,
+  `${ROLE_ROUTE_KEY}/get-import-template`,
+  `${ROLE_ROUTE_KEY}/import`,
+  // 六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`，它在上面已出现过一次）。
+  ...ROLE_SIMPLE_LIST_PATHS,
+])
+
+/** `CrudController` 的 `pageNo ?: 1` / `toRolePageQuery()` 的 `DEFAULT_ROLE_PAGE_SIZE = 10`。 */
+const ROLE_DEFAULT_PAGE_NO = 1
+const ROLE_DEFAULT_PAGE_SIZE = 10
+
+/**
+ * 六个别名的七个条件参数，与契约 `MODEL:systemRole` 逐字一致。
+ *
+ * `pageNo` / `pageSize` **不在**这里：Kotlin 的 `PAGE_QUERY_PARAMETERS` 把它们从
+ * 条件里排除（`page` 专属），六个别名上它们被完全忽略（实测
+ * `?pageNo=abc&pageSize=abc` 在 `/list` 上回 4 行、不报错）。
+ */
+const ROLE_QUERY_PARAMETERS: readonly string[] = [
+  'code',
+  'dataScope',
+  'name',
+  'remark',
+  'sort',
+  'status',
+  'type',
+]
+
+/**
+ * 六个别名的条件：**每个参数取第一个出现的值**，`name[]` 作为第二候选。
+ *
+ * 不做逗号切分 —— 那是 service 里 `values()` 的事（`?status=0,1` 按 `0` 过滤），
+ * 放到这里会让「逗号切分」与「重复键取第一个」两条规则各实现一遍。
+ */
+function roleConditionsOf(query: URLSearchParams): RoleConditions {
+  const conditions: Record<string, readonly string[]> = {}
+  for (const parameter of ROLE_QUERY_PARAMETERS) {
+    const value = legacyFirstParameter(query, parameter)
+    if (value !== null) {
+      conditions[parameter] = [value]
+    }
+    // `name[]` 是 Kotlin `values()` 的第二候选，同样只取第一个。
+    const bracketed = legacyFirstParameter(query, `${parameter}[]`)
+    if (bracketed !== null) {
+      conditions[`${parameter}[]`] = [bracketed]
+    }
+  }
+  return conditions
+}
+
+/**
+ * `page` 的四组条件（`createTime` / `name` / `code` / `status`）。
+ *
+ * **求值顺序是契约**：`createTime` 最先、`status` 最后，与 `toRolePageQuery()`
+ * 的逐行委托一致。写成「先构造对象再逐个赋值」会让顺序依赖属性书写顺序，
+ * 而 JS 对象字面量的求值顺序恰好是书写顺序 —— 但那是**巧合**，不是保证：
+ * 有人把 `status` 挪到 `createTime` 上面就静默改了错误优先级。
+ * 所以这里用显式 `const` 逐条求值。
+ */
+function rolePageQueryOf(query: URLSearchParams): RolePageQuery {
+  const createTime = queryDateTimeRange(query, 'createTime')
+  const name = legacySingleParameter(query, 'name')
+  const code = legacySingleParameter(query, 'code')
+  const status = legacyOptionalInt(legacySingleParameter(query, 'status'), 'status')
+  return {
+    name,
+    code,
+    status,
+    createTimeStart: createTime[0] ?? null,
+    createTimeEnd: createTime[1] ?? null,
+  }
+}
+
+/** `toRolePageQuery()` 的 `pageNo ?: 1`；重复键 / 空串 / 越界都是 400。 */
+function rolePageNoOf(query: URLSearchParams): number {
+  return legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo')
+    ?? ROLE_DEFAULT_PAGE_NO
+}
+
+/**
+ * `toRolePageQuery()` 的 `pageSize ?: DEFAULT_ROLE_PAGE_SIZE`。
+ *
+ * 单独一个函数是为了让它**排在** {@link rolePageQueryOf} 之后求值：Kotlin 里
+ * `pageNo` / `pageSize` 在 `status` 之后解析，实测 `?status=abc&pageSize=abc`
+ * 报 `status`。若把两个分页参数提到前面，这一条会变成报 `pageSize`。
+ */
+function rolePageSizeOf(query: URLSearchParams): number {
+  return legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
+    ?? ROLE_DEFAULT_PAGE_SIZE
+}
+
+/**
+ * 读 `POST list-by-condition` 的请求体。
+ *
+ * 与部门那份**逐字相同**的判据（空体 / 空白体 / 字面量 `null` 都是「不带条件」，
+ * 非对象是 400 `请求必须是 JSON 对象`，坏 JSON 是 400 `JSON 格式非法`），
+ * 但**不去共享**：两份各自对应一个 Kotlin 控制器方法，将来一边改成 `receive<T>()`
+ * 另一边保持 `receiveText()` 时，共享函数会让两条路径一起变，而分叉恰恰是要被看见的。
+ * 真正该共享的是「怎么解析 JSON」这一层，那是 `system-api` 的 `jsonObjectBody`。
+ */
+async function roleConditionBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
+  let text: string
+  try {
+    text = await request.text()
+  } catch {
+    throw platformError('validation', 'JSON 格式非法')
+  }
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || trimmed === 'null') {
+    return {}
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(trimmed)
+  } catch {
+    throw platformError('validation', 'JSON 格式非法')
+  }
   if (value === null) {
     return {}
   }
