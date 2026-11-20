@@ -6,6 +6,10 @@
  * 做一次」的事必须在这里补：全局组件、全局指令、路由、i18n、以及 @ui-kit 的宿主端口。
  * 清单与 ui/src/main.ts + ui/src/compat/index.ts + ui/src/compat/host.ts 同源，
  * 实现一律取 ui-kit / 仓库既有模块，不在这个文件里重写。
+ *
+ * 词条只走 `@ui-kit/locales`：`studio/packages` 不得反向 import 宿主（`@/...`），
+ * 而且宿主根本没有 `ui/src/locales/index.ts`（只有 en.ts / zh-CN.ts），写成 `@/locales` 连解析都过不去。
+ * 预览里只会命中壳自带词条，包内专有词的键名原样显示——预览没有后端，也不该伪造宿主词条。
  */
 import { getCurrentInstance } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -33,7 +37,7 @@ import {
   configureHostPermission
 } from '@ui-kit/host'
 import { configureHttpClient, type RequestClient } from '@ui-kit/http'
-import { copyMessages, t as translate } from '@/locales'
+import { copyMessages, t as translate } from '@ui-kit/locales'
 
 const app = getCurrentInstance()!.appContext.app
 
