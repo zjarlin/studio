@@ -180,3 +180,76 @@ export function validateDeptParentChange(
     current = isRootParent(next) ? undefined : byId.get(next as string)
   }
 }
+
+/**
+ * 同级拖拽重排：把 `sourceId` 插到 `targetId` 的 `before` / `after` 位置，
+ * 然后把该层**全部**兄弟重新编号成 `1..n`。
+ *
+ * 逐条对齐 Kotlin `DepartmentServiceImpl.reorderSiblings`（182 真库实测确认，
+ * 见下面四组）。它只算「要写哪些 `{id, sort}`」，不碰数据库 —— 写与事务在
+ * `dept-tree-write.ts`，与 `validateDeptParentChange` 的分工一致。
+ *
+ * ## 算法（四个易错点，全部来自实测）
+ *
+ * 1. **兄弟集合拿 `target.parentId` 筛**（严格相等，**不做 `0` / `NULL` 归一**），
+ *    不是 `source.parentId`。同级时两者相等，所以这一条只在「调用方没先验同级」
+ *    时才看得出区别 —— 但 `move` 已经在上面用 `拖拽排序仅支持同级节点` 拦住了，
+ *    这里照抄是为了与 Kotlin 同构。**`0` 与 `NULL` 是两个不同的层**：
+ *    实测 `parent_id = 0` 与 `parent_id = NULL` 的行不能一起重排（`wp-roots.py`）。
+ * 2. **先把 `source` 从兄弟里排掉**再找 `target` 的位置。否则 `source` 在
+ *    `target` 前面时 `indexOf(target)` 会多算一位，`before` 变成不动。
+ * 3. **`after` 是 `targetIndex + 1`**，插在 `target` 后面。
+ * 4. **全部重编号成 `1..n`**，不是「只挪 source 一个」。实测 `112` 的 `sort`
+ *    从 `100` 变成 `6`：Kotlin 把整层压实，`sort` 的大值不会保留。
+ *
+ * ## 实测四组（干净库，`101` 的子按 `sort` 是 103=1 104=2 105=3 106=4 107=5 112=100）
+ *
+ * 每一组都在**独立干净库**上跑（`wp-dept4.py`，读 `tree` 的 `sort` 序），
+ * 不是在同一库上连续叠做 —— 叠做会让第二组的基线是上一次的结果，结论不可复现。
+ *
+ * | 操作 | 结果（干净库上按 sort 读） |
+ * | --- | --- |
+ * | `105 after 106`（source 在 target 前） | `103=1 104=2 106=3 105=4 107=5 112=6` |
+ * | `105 before 104`（source 在 target 后） | `103=1 105=2 104=3 106=4 107=5 112=6` |
+ * | `106 after 104`（source 在 target 后，不紧邻） | `103=1 104=2 106=3 105=4 107=5 112=6` |
+ * | `104 before 107`（source 在 target 前，不紧邻） | `103=1 105=2 106=3 104=4 107=5 112=6` |
+ *
+ * ⚠️ **不要把 `GET /system/dept/list?parentId=X` 的输出顺序当成 `sort` 序**：
+ * 那个端点走 `ORDER BY id DESC`（读侧的六个别名共用它），所以 `list` 回的是
+ * `106,105,104,103…`。我第一版就是照 `list` 的顺序推算法，结论全错了一轮。
+ * 要比 `sort` 就显式 `ORDER BY sort ASC, id ASC`（或用 `tree`）。
+ *
+ * ## 找不到目标
+ *
+ * `target` 不在同一层时抛 `目标节点不在当前层级`（Kotlin 同文案）。实测走到它的是
+ * **`source == target` 的 `before` / `after`**：同级判定成立，但 source 被剔除出
+ * 兄弟集合后 `indexOf(target)` 落空。`move` 已先比过 `parentId`，别的路径走不到。
+ */
+export function reorderDeptSiblings(
+  departments: readonly DeptHierarchyRow[],
+  sourceId: string,
+  targetId: string,
+  dropType: 'before' | 'after',
+): readonly (readonly [string, number])[] {
+  const source = departments.find((department) => department.id === sourceId)
+  const target = departments.find((department) => department.id === targetId)
+  if (source === undefined || target === undefined) {
+    throw platformError('validation', `树节点不存在: ${source === undefined ? sourceId : targetId}`)
+  }
+  // 兄弟集合用 **target** 的父级筛，且先把 source 排掉（见上面第 1、2 条）。
+  const siblings = departments.filter(
+    (department) => department.parentId === target.parentId && department.id !== sourceId,
+  )
+  const targetIndex = siblings.findIndex((department) => department.id === targetId)
+  if (targetIndex < 0) {
+    throw platformError('validation', '目标节点不在当前层级')
+  }
+  const insertAt = dropType === 'after' ? targetIndex + 1 : targetIndex
+  const ordered = [
+    ...siblings.slice(0, insertAt),
+    source,
+    ...siblings.slice(insertAt),
+  ]
+  // 整层压实成 1..n：`sort` 的旧大值（种子里 `112` 是 `100`）不保留。
+  return ordered.map((department, index) => [department.id, index + 1] as const)
+}

@@ -52,6 +52,7 @@ export type {
 export {
   buildDeptBreadcrumb,
   buildDeptTree,
+  reorderDeptSiblings,
   validateDeptParentChange,
 } from './dept-hierarchy.ts'
 export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
@@ -69,6 +70,7 @@ export type {
 } from './legacy-conditions.ts'
 export { RoleReadService } from './role-read.ts'
 export { RoleWriteService, javaHashSetOrder } from './role-write.ts'
+export { DeptTreeWriteService } from './dept-tree-write.ts'
 export type {
   RoleConditions,
   RoleMenuView,

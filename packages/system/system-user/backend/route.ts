@@ -13,12 +13,14 @@ import {
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
+  LEGACY_BODY_SHAPE_ERROR,
 } from '@zjarlin/system-api/backend'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
 import type { DeptConditions, DeptReadService } from './dept-read.ts'
+import type { DeptTreeWriteService } from './dept-tree-write.ts'
 import { queryDateTimeRange } from './legacy-conditions.ts'
 import type { MenuReadService } from './menu-read.ts'
 import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
@@ -28,11 +30,19 @@ import type { RoleWriteService } from './role-write.ts'
  * `/system/dept` 的旧协议路由。
  *
  * 装的是**读侧**：六个 `SIMPLE_LIST` 别名、`page`、`get`、`tree`、`breadcrumb`、
- * `POST list-by-condition`。写侧（`create` / `upsert` / `update` / `delete` /
- * `delete-list` / `change-parent` / `move`）依赖 Kotlin
- * `CrudMutationSpi` 的生命周期钩子（部门这边是 `SystemDeptCrudMutationImpl`
- * 的父级成环校验与 `sort` 重排），TS 侧还没有对应 SPI，所以这些路径回
- * `NOT_HANDLED`。
+ * `POST list-by-condition`，加上两个**手写树写端点** `change-parent` / `move`
+ * （→ {@link DeptTreeWriteService}，逐条翻译 `DepartmentServiceImpl`）。
+ *
+ * 通用 CRUD 写侧（`create` / `upsert` / `update` / `delete` / `delete-list`）仍回
+ * `NOT_HANDLED`。它卡在一条**不是本模块的**前置上：Kotlin 的
+ * `LowcodeRouteRuntime.mutationHook(entityClass, modelCode)` 把每个实体的
+ * `CrudMutationSpi` 包进 `MetadataValidatedCrudMutationImpl`，在钩子外面套一层
+ * `LowcodeRuntimeValidator.validateModel(code, phase, entity)` —— 于是
+ * `POST /system/dept/create` 缺 `leafFlag` 回 `400 字段 leafFlag 不能为空`，
+ * 而**不是**像 role 那样撞 NOT NULL 得 500。那份校验读的是
+ * `lowcode_runtime_contract` 表（86 行契约快照，`R__lowcode_runtime_contract_*.sql`
+ * 灌的），TS 侧一行都没有。先把它做出来再谈 CRUD 写侧，否则只能硬编码字段表，
+ * 那会与契约表分叉（`fetchPaths` / `required` / `maxLength` / `enumValues` 四处都要跟）。
  *
  * **它们的 404 只在「方法也对」时可见**：`routes` 里照样声明了（匿名探测必须
  * 是 401，不能靠 401/404 的差别把端点表读出来），而 `GET /system/dept/create`
@@ -49,7 +59,10 @@ import type { RoleWriteService } from './role-write.ts'
  * 所以可以各自实现、互不知道对方。**不要**为了「省一个模块」把它们并在一个
  * `routeKey` 下：那样任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
  */
-export function deptRouteModule(read: DeptReadService): LegacyRouteModule {
+export function deptRouteModule(
+  read: DeptReadService,
+  write: DeptTreeWriteService,
+): LegacyRouteModule {
   return {
     routeKey: DEPT_ROUTE_KEY,
     routes: [
@@ -109,6 +122,17 @@ export function deptRouteModule(read: DeptReadService): LegacyRouteModule {
         // `handle`（不经过适配器），不能假设上游一定先过了鉴权。
         requireLegacyPrincipal(context)
         return read.findListByCondition(await deptConditionBody(request), tenant)
+      }
+      // 两个手写树写端点。次序与 role 的写侧一致：**先过鉴权，再读请求体** ——
+      // 无令牌打 `PUT /change-parent` 带坏 JSON 在 JVM 上是 401 而不是 400
+      // （182 实测），否则错误文案会泄露「这个端点存在」。
+      if (request.method === 'PUT' && path === `${DEPT_ROUTE_KEY}/change-parent`) {
+        requireLegacyPrincipal(context)
+        return write.changeParent(context, await deptCommandBody(request))
+      }
+      if (request.method === 'PUT' && path === `${DEPT_ROUTE_KEY}/move`) {
+        requireLegacyPrincipal(context)
+        return write.move(context, await deptCommandBody(request))
       }
       return NOT_HANDLED
     },
@@ -179,6 +203,79 @@ const DEPT_QUERY_PARAMETERS: readonly { readonly parameter: string }[] = [
   { parameter: 'sort' },
   { parameter: 'status' },
 ]
+
+/**
+ * 读 `change-parent` / `move` 的请求体（两个 `call.receive<T>()` 端点）。
+ *
+ * **不能用 `jsonObjectBody`**：那条给的是 `JSON 格式非法` / `请求必须是 JSON 对象`
+ * 两句，而 `receive<T>()` 这条路径的失败在 JVM 上**只有一句**
+ * `请求体缺失、格式错误或 Content-Type 不受支持`（`PlatformWeb.kt` 把
+ * `ContentTransformationException` 统一翻成它）。
+ *
+ * 182 干净库实测（`wp-body.py`，两个端点逐条同结果）：
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | 空体 / 全空白 | 那一句 |
+ * | 截断 JSON（`{"nodeId":`） | 那一句 |
+ * | 尾随垃圾（`{"nodeId":105}x`） | 那一句 |
+ * | 字面量 `null` | **那一句**（不是「不带条件」—— 与 `list-by-condition` 相反） |
+ * | `[]` / `123` / `"str"` / `true` | 那一句 |
+ * | `{}`（缺必填键） | 那一句（必填键由服务层按同文案再判一次） |
+ * | `content-type: text/plain` + 合法 JSON 体 | **那一句** |
+ *
+ * 最后一行是这条路径与 `list-by-condition` 的第二个反例：那边 `receiveText()`
+ * 完全不看 Content-Type，这边 `receive<T>()` 只认 JSON。
+ *
+ * 但它**不做字段校验** —— 「形状对、字段缺」由 `DeptTreeWriteService` 的
+ * `requiredLongOf` / `requiredTextOf` 报同一句，那是 Jackson 构造 DTO 的阶段。
+ */
+async function deptCommandBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
+  // **Content-Type 必须显式判**：`request.json()` 自己完全不看它，
+  // 于是 `text/plain` + 合法 JSON 体会照常解析成功 —— 而 JVM 拒。
+  //
+  // 接受面实测（`wp-ctype.py`，两个端点同结果）：
+  //
+  // | `Content-Type` | JVM |
+  // | --- | --- |
+  // | `application/json` | 接受 |
+  // | `application/json;charset=UTF-8` / `; charset=utf-8` | 接受（参数与大小写都容忍） |
+  // | 不带 | 形状那一句 |
+  // | `text/plain` / `text/json` / `application/vnd.api+json` / `application/x-www-form-urlencoded` | 形状那一句 |
+  //
+  // 注意 `text/json` 与 `+json` 后缀**都不接受** —— 别按 RFC 6839 的
+  // 「`+json` 也算 JSON」去放宽，Ktor 没有那条。
+  if (!isJsonContentType(request.headers.get('content-type'))) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  let value: unknown
+  try {
+    value = await request.json()
+  } catch {
+    // 到这里就只剩「不是 JSON」、「被截断」与「尾随垃圾」三种。
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+/**
+ * `Content-Type` 是不是 Ktor 认的 JSON：媒体类型必须**正好**是 `application/json`。
+ *
+ * 容忍的只有参数段（`; charset=...`）与大小写；`text/json`、`+json` 后缀与缺省
+ * 都不算（实测见 `deptCommandBody` 的表）。缺省也拒是要点 —— 脚本与探针很容易忘，
+ * 两边在这件事上必须一致，否则会出现「本地通、线上 400」。
+ */
+function isJsonContentType(value: string | null): boolean {
+  if (value === null) {
+    return false
+  }
+  const mediaType = value.split(';')[0]?.trim().toLowerCase() ?? ''
+  return mediaType === 'application/json'
+}
+
 
 /**
  * 读 `POST list-by-condition` 的请求体。
