@@ -2,7 +2,7 @@
 import { ElBacktop } from 'element-plus'
 import { useDesign } from '../../utils/design'
 
-defineOptions({ name: 'BackTop' })
+defineOptions({ name: 'Backtop' })
 
 const { getPrefixCls, variables } = useDesign()
 

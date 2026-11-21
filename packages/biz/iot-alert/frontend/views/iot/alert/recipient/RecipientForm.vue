@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import Drawer from '@ui-kit/components/Drawer/index.vue'
+import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 import { PushRecipientApi } from '../api/push-recipient'
 import type { PushRecipient } from '../api/push-recipient'
 import type { EntityId } from '@ui-kit/types'

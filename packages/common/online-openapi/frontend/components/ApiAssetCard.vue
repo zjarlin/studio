@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ContentCard } from '@ui-kit/components/ContentCard'
+import ContentCard from '@ui-kit/components/ContentCard/ContentCard.vue'
 import type { ApiAsset } from '../types'
 
 // 一个接口资产在矩阵里的一张卡片：方法、名称/标识、URL、说明与行内动作。

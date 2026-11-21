@@ -1,7 +1,7 @@
 import { h, reactive } from 'vue'
 import { merge, cloneDeep } from 'lodash-es'
 
-import { DictTag } from '../components/DictTag'
+import DictTag from '../components/DictTag/DictTag.vue'
 import { getBoolDictOptions, getDictOptions, getIntDictOptions, useI18n } from '../host'
 import type {
   ComponentOptions,

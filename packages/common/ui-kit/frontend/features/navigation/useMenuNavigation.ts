@@ -178,6 +178,7 @@ export function useMenuNavigation() {
     failedBySession = false
     // 装配期间兜底路由只显示加载态：此时「没有匹配路由」= 路由还没注册。
     beginMenuAssembly()
+    let failureKey = 'app.navigationPermissionFailed'
     try {
       // 资料与字典互不依赖：并行取，减少「菜单还没出来」的窗口。
       const [runtimeResources] = await Promise.all([
@@ -189,6 +190,7 @@ export function useMenuNavigation() {
         appConfig.dataMode === 'demo'
           ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
           : accountState.permissionInfo?.menus ?? []
+      failureKey = 'app.navigationRoutesFailed'
       const menus = appendRuntimeResourceMenus(
         markDeprecatedSystemMenus(baseMenus),
         runtimeResources,
@@ -213,7 +215,12 @@ export function useMenuNavigation() {
       installMenuRoutes([])
       applyMenuAccess([], [])
       navigation.value = []
-      navigationError.value = t('app.navigationFailed')
+      const failure = error as { status?: number; code?: number | string } | null
+      const code = failure?.status ?? failure?.code
+      const detail = typeof code === 'number' || (typeof code === 'string' && /^\d+$/.test(code))
+        ? ` (${code})` : ''
+      navigationError.value = t(failureKey) + detail
+      console.error(navigationError.value, error instanceof Error ? error.message : '')
       failMenuAssembly(navigationError.value)
       failedBySession = sessionExpired(error)
     } finally {

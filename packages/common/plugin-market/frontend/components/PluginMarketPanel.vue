@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { CardMatrix } from "@zjarlin/ui-kit/components/CardMatrix";
+import CardMatrix from "@zjarlin/ui-kit/components/CardMatrix";
 import {
   PLUGIN_CATEGORY_LABELS,
   PLUGIN_MARKET_KEY,

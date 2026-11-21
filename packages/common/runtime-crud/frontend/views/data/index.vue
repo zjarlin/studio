@@ -24,7 +24,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ContentWrap } from '@ui-kit/components/ContentWrap'
+import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
 import request from '@ui-kit/http'
 import RuntimeCrud from '../../RuntimeCrud.vue'
 import { messages } from '../../messages'

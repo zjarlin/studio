@@ -5,6 +5,8 @@ import { iconOptions } from '../Icon/icons'
 // 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
 import { useI18n } from '@ui-kit/host'
 
+defineOptions({ name: 'IconSelect' })
+
 withDefaults(defineProps<{ modelValue?: string; clearable?: boolean }>(), {
   modelValue: '',
   clearable: false

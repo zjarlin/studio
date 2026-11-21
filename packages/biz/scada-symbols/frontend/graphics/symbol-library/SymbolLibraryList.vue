@@ -2,8 +2,8 @@
 import { nextTick, ref, watch } from 'vue'
 import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
 import type { SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
-import { CardMatrix } from '@ui-kit/components/CardMatrix'
-import { ContentCard } from '@ui-kit/components/ContentCard'
+import CardMatrix from '@ui-kit/components/CardMatrix/CardMatrix.vue'
+import ContentCard from '@ui-kit/components/ContentCard/ContentCard.vue'
 import SymbolPreview from '../SymbolPreview.vue'
 
 // 只展示与发事件：排序、分类和保存规则都在 use-symbol-library 里。

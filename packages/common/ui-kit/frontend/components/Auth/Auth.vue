@@ -13,6 +13,8 @@
 import { computed } from 'vue'
 import { allows } from '../../host/permission'
 
+defineOptions({ name: 'Auth' })
+
 const props = defineProps<{
   /** 需要的权限，任一命中即可；与 `role` 同时出现时两者都要满足。 */
   permi?: string | string[]

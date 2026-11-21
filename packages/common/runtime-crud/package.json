@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Avue 原生元数据运行时数据页",
   "exports": {
-    ".": "./frontend/index.ts",
+    ".": "./frontend/RuntimeCrud.vue",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./pages": "./pages.ts",
     "./install": "./frontend/install.ts"

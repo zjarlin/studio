@@ -1,8 +1,10 @@
 export const messages: Record<string, string> = {
   'app.navigationFailed': '菜单加载失败',
+  'app.navigationPermissionFailed': '读取账号权限或同步菜单失败',
+  'app.navigationRoutesFailed': '菜单路由装配失败',
   // 装配失败不是 404：兜底路由用它说明「没取到菜单」而不是「页面不存在」。
   'app.navigationFailedHint':
-    '菜单没有加载成功（网络或服务暂时不可用）。点下方按钮重试，或稍后刷新页面。',
+    '请重新加载菜单。若仍然失败，请将上方的错误信息反馈给管理员。',
   'app.retryNavigation': '重新加载菜单',
   'tabs.scrollLeft': '向左滚动页签',
   'tabs.scrollRight': '向右滚动页签',

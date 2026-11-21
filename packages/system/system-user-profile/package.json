@@ -5,7 +5,7 @@
   "type": "module",
   "description": "系统用户个人中心固定路由页：装配账号资料、密码与头像操作。",
   "exports": {
-    ".": "./frontend/index.ts",
+    ".": "./frontend/ProfilePage.vue",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },

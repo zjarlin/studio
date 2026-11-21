@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { Picture } from '@element-plus/icons-vue'
 
+defineOptions({ name: 'BrandIcon' })
+
 /**
  * 品牌图：按候选顺序逐个尝试，全部失败时显示占位图标而不是破图。
  *

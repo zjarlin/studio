@@ -19,7 +19,7 @@ import {
   ElAutocomplete,
   ElDivider
 } from 'element-plus'
-import { InputPassword } from '../../InputPassword'
+import InputPassword from '../../InputPassword/InputPassword.vue'
 import { Editor } from '../../Editor'
 import { UploadImg, UploadImgs, UploadFile } from '../../UploadFile'
 import { ComponentName } from '../../../types/schema'

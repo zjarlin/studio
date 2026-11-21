@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Loading, Picture, Plus, Search, StarFilled } from '@element-plus/icons-vue'
-import { CardMatrix } from '@ui-kit/components/CardMatrix'
-import { ContentCard } from '@ui-kit/components/ContentCard'
+import CardMatrix from '@ui-kit/components/CardMatrix/CardMatrix.vue'
+import ContentCard from '@ui-kit/components/ContentCard/ContentCard.vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import type { ScadaView } from '@scada-host/workspace/view-store.ts'
 import { scadaClient } from '@scada-host/workspace/desktop.ts'

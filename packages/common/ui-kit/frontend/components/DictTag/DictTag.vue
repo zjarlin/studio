@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import { ElTag } from 'element-plus'
 // 字典读模型走宿主端口：包内不 import 应用壳的 `@/utils/dict`。
 import { getDictOptions } from '@ui-kit/host'
-import { isArray, isBoolean, isNumber, isString } from '../../../utils/is'
-import { isHexColor } from '../../../utils/color'
+import { isArray, isBoolean, isNumber, isString } from '../../utils/is'
+import { isHexColor } from '../../utils/color'
 
 defineOptions({ name: 'DictTag' })
 

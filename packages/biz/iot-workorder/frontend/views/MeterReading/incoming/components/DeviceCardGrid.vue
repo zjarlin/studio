@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { DictTag } from '@ui-kit/components/DictTag'
+import DictTag from '@ui-kit/components/DictTag/DictTag.vue'
 import { DICT_TYPE } from '@ui-kit/host'
 import DeviceCategoryTag from './DeviceCategoryTag.vue'
 import monitorIcon from '@iot-workorder/assets/imgs/monitoring/Group 1142813267.png'

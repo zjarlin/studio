@@ -175,7 +175,7 @@ import CategoryManager from './category/CategoryManager.vue'
 
 import IotDeviceDetail from './device/DeviceDetail.vue'
 import { ComponentLibraryDrawer } from '@iot-assembly/views/iot/assembly/public'
-import { TreeCascader } from '@ui-kit/components/TreeCascader'
+import TreeCascader from '@ui-kit/components/TreeCascader/TreeCascader.vue'
 import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'

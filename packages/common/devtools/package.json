@@ -5,7 +5,7 @@
   "type": "module",
   "description": "生产构建可用的 Vue DevTools：Vite 插件把官方客户端拷进 dist，运行期注册钩子并经同源 broadcast 提供组件树。宿主管后台只放一个受控入口。",
   "exports": {
-    ".": "./frontend/index.ts",
+    ".": "./frontend/runtime.ts",
     "./runtime": "./frontend/runtime.ts",
     "./vite": "./frontend/vite.ts",
     "./DevToolsSection.vue": "./frontend/DevToolsSection.vue",

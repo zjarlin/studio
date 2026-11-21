@@ -71,7 +71,7 @@ import { getIntDictOptions } from '@ui-kit/host'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
-import AMap from '@ui-kit/components/Map/index.vue'
+import AMap from '@ui-kit/components/Map/Map.vue'
 import {
     IOT_DEVICE_SERVICE_TOKEN,
     type EntityId,

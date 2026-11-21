@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { hostComponent } from '@ui-kit/host'
-import { ContentWrap } from '@ui-kit/components/ContentWrap'
+import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
 
 // 访问租户切换器绑定宿主路由与标签页行为，由宿主通过组件端口注入。
 const TenantVisit = hostComponent('TenantVisit')

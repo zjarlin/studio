@@ -65,7 +65,7 @@ import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
 import '../detail-workspace.css'
-import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/index.vue'
+import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/DetailWorkspacePanel.vue'
 import IotProductForm from './ProductForm.vue'
 import {
   IOT_DEVICE_SERVICE_TOKEN,

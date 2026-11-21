@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElButton, ElInput } from 'element-plus'
 import { Setting } from '@element-plus/icons-vue'
-import { TreeCascader } from '@ui-kit/components/TreeCascader'
+import TreeCascader from '@ui-kit/components/TreeCascader/TreeCascader.vue'
 import type { NodeDataRequest, SymbolNodeView } from '@canvas-kernel/plugin/types.d.mts'
 import { normalizeCategoryTreeOptions, resolveFilterBarConfig } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'

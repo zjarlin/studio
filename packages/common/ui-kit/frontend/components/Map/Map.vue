@@ -40,6 +40,8 @@ import AMapLoader from '@amap/amap-jsapi-loader';
 import { ElMessage } from 'element-plus';
 import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
+defineOptions({ name: 'Map' })
+
 
 const props = defineProps({
     active: { type: Boolean, default: true },

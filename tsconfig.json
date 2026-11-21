@@ -109,6 +109,10 @@
       "@zjarlin/ui-kit/*": ["packages/common/ui-kit/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
       "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],
+      "@zjarlin/login-ui/page": ["packages/biz/login-ui/frontend/LoginPage.vue"],
+      "@zjarlin/login-ui/presentation": ["packages/biz/login-ui/frontend/LoginPresentation.vue"],
+      "@zjarlin/login-ui/settings": ["packages/biz/login-ui/frontend/LoginSettings.vue"],
+      "@zjarlin/login-ui/preview": ["packages/biz/login-ui/frontend/LoginPreviewDialog.vue"],
       "@zjarlin/login-ui/*": ["packages/biz/login-ui/frontend/*"],
       "@zjarlin/devtools/*": ["packages/common/devtools/frontend/*"],
       "@zjarlin/element-picker/*": [

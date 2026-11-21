@@ -27,6 +27,8 @@
 import { CloseBold } from '@element-plus/icons-vue'
 import { computed } from 'vue'
 
+defineOptions({ name: 'Drawer' })
+
 
 const props = defineProps({
     modelValue: Boolean,

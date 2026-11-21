@@ -84,7 +84,7 @@ const showNavigationAlert = computed(
     () =>
         Boolean(navigationError.value) &&
         !menuAccessPending.value &&
-        !(route.name === 'not-found' && menuAssemblyError.value)
+        !((route.name === 'not-found' || route.name === 'app-entry') && menuAssemblyError.value)
 )
 const title = computed(() => settings.title.trim() || appConfig.title)
 // 兜底路由在菜单装配完成前只是占位：标题不能先写「页面未找到」，

@@ -5,6 +5,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { resolveWorkspacePanel, type WorkspaceOwner } from './registry'
+
+defineOptions({ name: 'DetailWorkspacePanel' })
 const props = defineProps<{ panelKey: string; owner: WorkspaceOwner; record?: Record<string, unknown> }>()
 defineEmits<{ refresh: [] }>()
 const content = ref<{ beforeLeave?: () => Promise<boolean> }>()

@@ -29,8 +29,8 @@
 
 <script lang="ts" setup>
 import { ElTable } from 'element-plus'
-import { Dialog } from '../../Dialog'
-import { Pagination } from '../../Pagination'
+import Dialog from '../../Dialog/Dialog.vue'
+import Pagination from '../../Pagination/Pagination.vue'
 
 defineOptions({ name: 'TableSelectForm' })
 withDefaults(
