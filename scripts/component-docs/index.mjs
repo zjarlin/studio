@@ -15,6 +15,8 @@
 //   4. 不许没有交代：既没有图、也没写「没有截图 / 为什么没有」的组件视为未完成。
 //      依赖外部密钥、真实后端、硬件的组件可以没有图，但必须说清原因。
 //   5. 链接可达：README 里指向本仓的相对链接必须能解析到真实文件。
+//   6. 索引完整：包级 `README.md` 必须链接到每个组件自己的 README。
+//      没有这一条，新组件会「有文档但进不去」——人从包首页根本发现不了它。
 //
 // 只查结构与归属，不判断文档质量——那是评审的事。
 
@@ -127,6 +129,48 @@ export function checkLinks(dir, problems = []) {
   return problems
 }
 
+/**
+ * 方向 6：包级 README 的组件索引必须覆盖全部组件。
+ *
+ * 只要求「每个组件至少在索引里出现一次」，不校验列顺序、描述文字：
+ * 那是排版偏好，用门禁管排版只会让人去改措辞而不是修文档。
+ */
+export function checkIndexes(studioRoot, problems = []) {
+  for (const rel of COMPONENT_DIRS) {
+    const base = join(studioRoot, rel)
+    if (!isDir(base) || !rel.includes('/components')) continue
+    // 包级 README 在 `frontend/` 的上一层：components 目录位于
+    // `<pkg>/frontend/components/`，索引在 `<pkg>/README.md`。
+    const indexFile = join(studioRoot, rel, '../../README.md')
+    if (!existsSync(indexFile)) {
+      problems.push(`缺少包级 README（${relative(studioRoot, indexFile)}），组件索引无从登记`)
+      continue
+    }
+    const text = read(indexFile)
+    const linked = new Set(
+      [...text.matchAll(/\[`([A-Za-z]+)`\]\((\.\/frontend\/components\/[^)]+)\)/g)].map((m) => m[1])
+    )
+    // 只有 docs/ 没有源码的目录不是组件（例如历史残留），与 checkComponentDocs 的判定保持一致。
+    const components = readdirSync(base)
+      .filter((name) => isDir(join(base, name)))
+      .filter((name) =>
+        readdirSync(join(base, name)).some(
+          (f) => f.endsWith('.vue') || f.endsWith('.ts') || f.endsWith('.tsx')
+        )
+      )
+    for (const name of components) {
+      if (!linked.has(name)) {
+        problems.push(
+          `包级 README 没有登记组件 ${name}：` +
+            `在组件表里加一行 \`[\`${name}\`](./frontend/components/${name}/README.md)\`。` +
+            `有文档但索引里点不到，等于没有。`
+        )
+      }
+    }
+  }
+  return problems
+}
+
 /** 全量检查。 */
 export function checkComponentDocs({ studioRoot }) {
   const problems = []
@@ -148,6 +192,7 @@ export function checkComponentDocs({ studioRoot }) {
       withShots += 1
     }
   }
+  checkIndexes(studioRoot, problems)
   return { problems, units, withShots }
 }
 

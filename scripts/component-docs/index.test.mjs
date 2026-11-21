@@ -18,7 +18,25 @@ const write = (root, rel, content = '') => {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, content)
 }
-/** 一个合规组件：源码 + README + 被引用的截图。 */
+/**
+ * 补齐包级 README 的组件索引行。
+ *
+ * 索引完整性是独立的一条规则，只关心「有没有登记」：夹具里每加一个组件就顺手登记，
+ * 免得每条用例先在「索引缺一行」上红一次，把真正的断言埋掉。
+ *
+ * 用 Map 按 root 分桶而不是模块级 Set：node:test 里多条用例跑在同一进程，
+ * 全局累加会把上一条的组件带进下一条的索引，测试就会互相污染。
+ */
+const indexState = new Map()
+const indexInto = (root, name) => {
+  const names = indexState.get(root) ?? new Set()
+  names.add(name)
+  indexState.set(root, names)
+  const rows = [...names].map((n) => `[\`${n}\`](./frontend/components/${n}/README.md)`).join('\n')
+  write(root, 'packages/common/ui-kit/README.md', `# ui-kit\n\n${rows}\n`)
+}
+
+/** 一个合规组件：源码 + README + 被引用的截图 + 已登记进索引。 */
 const good = (root, name = 'Widget') => {
   write(
     root,
@@ -31,10 +49,17 @@ const good = (root, name = 'Widget') => {
     `packages/common/ui-kit/frontend/components/${name}/README.md`,
     `# ${name}\n\n![${name}](./docs/${name}.png)\n`
   )
+  indexInto(root, name)
 }
 
+/** 只登记索引、不建组件的用例（比如文档本身有问题的坏夹具）用这个。 */
+const onlyIndex = (root, name) => indexInto(root, name)
+
 function cleanup() {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) {
+    indexState.delete(root)
+    rmSync(root, { recursive: true, force: true })
+  }
 }
 
 test('合规组件不报错，并统计到截图数', () => {
@@ -54,6 +79,8 @@ test('没有 README 的组件被点名', () => {
     'packages/common/ui-kit/frontend/components/Widget/Widget.vue',
     '<template><div /></template>'
   )
+  // 索引照登记：本条要钉的是「缺 README」，不是「索引漏登记」。
+  onlyIndex(root, 'Widget')
   const { problems } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.equal(problems.length, 1)
@@ -66,6 +93,7 @@ test('截图放在集中目录（../ 指向别处）被拒', () => {
   write(root, `${base}/Widget.vue`, '<template><div /></template>')
   write(root, 'packages/common/ui-kit/docs/components/Widget.png', 'png')
   write(root, `${base}/README.md`, '# Widget\n\n![Widget](../../../docs/components/Widget.png)\n')
+  onlyIndex(root, 'Widget')
   const { problems } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.ok(
@@ -81,6 +109,7 @@ test('docs 里有图但 README 没引用 → 死文件', () => {
   write(root, `${base}/docs/Widget.png`, 'png')
   write(root, `${base}/docs/orphan.png`, 'png')
   write(root, `${base}/README.md`, '# Widget\n\n![Widget](./docs/Widget.png)\n')
+  onlyIndex(root, 'Widget')
   const { problems } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.equal(problems.length, 1)
@@ -92,6 +121,7 @@ test('既没有截图也没有说明 → 未完成', () => {
   const base = 'packages/common/ui-kit/frontend/components/Widget'
   write(root, `${base}/Widget.vue`, '<template><div /></template>')
   write(root, `${base}/README.md`, '# Widget\n\n一句话说明。\n')
+  onlyIndex(root, 'Widget')
   const { problems } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.equal(problems.length, 1)
@@ -103,6 +133,7 @@ test('写明「为什么没有截图」可以放行（依赖外部密钥的组�
   const base = 'packages/common/ui-kit/frontend/components/Widget'
   write(root, `${base}/Widget.vue`, '<template><div /></template>')
   write(root, `${base}/README.md`, '# Widget\n\n> 没有截图：需要真实后端与外部密钥。\n')
+  onlyIndex(root, 'Widget')
   const { problems } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.deepEqual(problems, [])
@@ -132,4 +163,34 @@ test('独立组件包（icon-rail / column-browser）同样受约束', () => {
   assert.equal(units, 1)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /icon-rail: 缺少 README\.md/)
+})
+
+test('组件没登记进包级 README 索引 → 点名（有文档但点不到）', () => {
+  const root = fixture()
+  good(root, 'Widget')
+  good(root, 'Gadget')
+  // 索引只登记了 Widget，Gadget 的 README 在但点不到。
+  write(
+    root,
+    'packages/common/ui-kit/README.md',
+    '# ui-kit\n\n[`Widget`](./frontend/components/Widget/README.md)\n'
+  )
+  const { problems } = checkComponentDocs({ studioRoot: root })
+  cleanup()
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /没有登记组件 Gadget/)
+})
+
+test('索引登记齐全时不报错', () => {
+  const root = fixture()
+  good(root, 'Widget')
+  good(root, 'Gadget')
+  write(
+    root,
+    'packages/common/ui-kit/README.md',
+    '# ui-kit\n\n[`Widget`](./frontend/components/Widget/README.md)\n[`Gadget`](./frontend/components/Gadget/README.md)\n'
+  )
+  const { problems } = checkComponentDocs({ studioRoot: root })
+  cleanup()
+  assert.deepEqual(problems, [])
 })
