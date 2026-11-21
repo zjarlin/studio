@@ -113,8 +113,8 @@ export function ensureScadaConnection(force = false, preserveEditor = false): Pr
   return connection
 }
 
-export function connectDesktop() {
-  watch(
+export function connectDesktop(): () => void {
+  return watch(
     () => canvasIdentityRevision().value,
     async (value, previousValue) => {
       if (!requested) return

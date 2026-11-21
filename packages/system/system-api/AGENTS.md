@@ -4,7 +4,6 @@
 
 本包承载系统管理的共享 API 契约与传输适配：
 
-- `frontend/`：可被 Vue 宿主复用的 REST 客户端。
 - `shared/`：认证、运行时和请求上下文的最小接口，可由前端与后端共同读取类型。
 - `backend/`：`/admin-api/**` 兼容信封、tRPC 认证/runtime router 和 REST 映射。
 - `tests/`：协议映射与错误语义测试。
@@ -20,8 +19,7 @@ import type { SystemAuthApi, SystemRuntimeApi } from '@zjarlin/system-api/shared
 ```
 
 宿主把认证服务、runtime facade、API 前缀和上下文解析器显式注入。REST 适配器不自行读取
-环境变量、数据库或 JWT 密钥。前端子路径继续通过 `@zjarlin/system-api/system/*` 和
-`@zjarlin/system-api/infra/*` 导入。
+环境变量、数据库或 JWT 密钥。本包不提供前端客户端。
 
 ## 鉴权与错误
 

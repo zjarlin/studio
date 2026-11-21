@@ -2,9 +2,10 @@
 
 一个功能 = 一个包 = 装一个依赖就完整组装。
 
-应用里的页面功能必须整包交付：`package.json` + `pages.ts` + 对应半边的源码目录。页面、API、类型、
-composable、纯函数与测试都落在同一个包的 `frontend/views/<切片>/` 内（历史布局是 `src/views/<切片>/`，
-门禁仍接受）；跨切片与宿主只认 `views/<切片>/public.ts` 这份导出面。
+应用里的页面功能必须整包交付：`package.json` + `pages.ts` + 对应半边的源码目录。页面、composable、
+纯函数与测试落在同一个包的 `frontend/views/<切片>/` 内，接口和模型落在包根 `shared/`，实现落在
+`backend/`（历史布局是 `src/views/<切片>/`，门禁仍接受）；跨切片与宿主只认
+`views/<切片>/public.ts` 这份导出面。
 
 ## 为什么需要它
 
@@ -18,16 +19,16 @@ composable、纯函数与测试都落在同一个包的 `frontend/views/<切片>
   studio/packages/biz/iot/frontend/features/alarm/**                        ← 通道/纯函数
 ```
 
-装 `@zjarlin/iot-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
+装 `@zjarlin/iot-device-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
 再拼一遍，拼错一处就是白屏或静默不注册。
 
-## 十一条判定
+## 十二条判定
 
 | # | 规则 | 典型坏法 |
 | --- | --- | --- |
 | 1 | 包清单契约：`exports['./pages']` → 包根 `pages.ts`，页面在 `<包>/frontend/views`（历史 `src/views` 也接受） | 入口指到包根之外的 `pages.ts`，`discoverPagePackages` 静默跳过 |
 | 2 | 半成品包：有 `frontend/views`（或历史 `src/views`）就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
-| 3 | 依赖声明：用到 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
+| 3 | 依赖声明：用到 `@ui-kit/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
 | 4 | 平行目录：`views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `frontend/api/iot/alert` 与 `frontend/views/iot/alert` 各一半 |
 | 5 | 跨切片/跨包直连：只能引对方的切片公开入口 `views/<B>/public.ts`（含无切片前缀的 `public.ts`），不能伸手进内部文件 | 伸手进对端内部文件，重排目录就崩 |
 | 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
@@ -49,7 +50,7 @@ studio 的 pin 却停在该包合入之前（包只在另一条分支上）。�
 
 ### 第 7 条为什么不能按「菜单前缀」判
 
-前缀太粗：`iot/` 会被 `@zjarlin/iot-ui` 覆盖，所以 `iot-alert`、`iot-rule` 整个包都没装，
+前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device-ui` 覆盖，所以 `iot-alert`、`iot-rule` 整个包都没装，
 「前缀下有没有页面」照样通过——这条判定对 water-treatment 那次事故完全失效。
 
 改成按 component 判：先算出「最终仍下发」的 component，再看它由谁提供。
@@ -126,14 +127,16 @@ bash studio/scripts/verify-submodule-pin.sh
 `git submodule update --init` 直接失败；本地则因为工作树里留着上一轮的文件，看起来「一切正常」。
 推送顺序有硬要求：**先推 studio，再推父仓的 gitlink**。
 
+
 ## 新增功能包
 
 1. 建 `studio/packages/biz/<功能>/`：`package.json`（`exports['./pages'] = './pages.ts'`）+
    `pages.ts`（`import.meta.glob('./frontend/views/**/*.{vue,tsx}')`）+ `frontend/views/<切片>/`
    （包根**不要**再套一层 `src/`：前端就是 `frontend/`，后端就是 `backend/`，没有的半边不建）；
-2. 切片内自带 `api.ts`、类型、composable、测试；对外只经 `public.ts` 导出；
+2. 切片内自带 `shared/` 契约、`backend/` 实现、`frontend/views/` 页面与测试；对外只经
+   `public.ts` 导出页面能力，前端通过 DI 使用 shared 服务；
 3. 宿主 `ui/package.json` 加一条依赖，`vite.config.ts` / `tsconfig.json` 加一条别名
-   （前缀相同的别名必须长的在前，`@iot-alert/` 写在 `@iot/` 之前）；
+   （前缀相同的别名必须长的在前；当前产品与设备包别名是 `@iot-device/`）。
 4. 跑一次本门禁：0 项才算「装一个依赖就完备组装」。
 
 ## 宿主别名依赖声明

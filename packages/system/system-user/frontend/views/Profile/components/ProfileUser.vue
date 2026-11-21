@@ -47,17 +47,22 @@
   </div>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { formatDate } from '@ui-kit/utils/format-time'
 import UserAvatar from './UserAvatar.vue'
 
-import { getUserProfile, ProfileVO } from '@zjarlin/system-api/system/user/profile'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { profile } = resolveSystemServices(inject)
 
 defineOptions({ name: 'ProfileUser' })
 
 const { t } = useI18n()
 const userInfo = ref({} as ProfileVO)
 const getUserInfo = async () => {
-  const users = await getUserProfile()
+  const users = await profile.getUserProfile()
   userInfo.value = users
 }
 

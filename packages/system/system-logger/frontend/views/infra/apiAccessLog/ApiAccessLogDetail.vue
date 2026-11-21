@@ -59,10 +59,13 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import * as ApiAccessLog from '@zjarlin/system-api/infra/apiAccessLog'
+import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/apiAccessLog'
 
+const { apiAccessLog } = resolveSystemServices(inject)
 defineOptions({ name: 'ApiAccessLogDetail' })
 
 /** 请求参数与请求结果是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */
@@ -77,10 +80,10 @@ const formattedJson = (text?: string) => {
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单地加载中
-const detailData = ref({} as ApiAccessLog.ApiAccessLogVO) // 详情数据
+const detailData = ref({} as ApiAccessLogVO) // 详情数据
 
 /** 打开弹窗 */
-const open = async (data: ApiAccessLog.ApiAccessLogVO) => {
+const open = async (data: ApiAccessLogVO) => {
   dialogVisible.value = true
   // 设置数据
   detailLoading.value = true

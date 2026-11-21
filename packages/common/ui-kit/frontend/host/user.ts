@@ -42,13 +42,18 @@ const fallbackStore: HostUserStoreLike = {
   }
 }
 
-let port: HostUserPort = {
+const fallback: HostUserPort = {
   useUserStore: () => fallbackStore
 }
 
+let port = fallback
+
 /** 宿主启动时注入自己的用户 store（`useUserStore` 直接传宿主的同名函数）。 */
-export function configureHostUser(next: HostUserPort): void {
+export function configureHostUser(next: HostUserPort): () => void {
   port = next
+  return () => {
+    if (port === next) port = fallback
+  }
 }
 
 export const useUserStore = (): HostUserStoreLike => port.useUserStore()

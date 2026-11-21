@@ -122,11 +122,15 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as SocialUserApi from '@zjarlin/system-api/system/social/user'
 import SocialUserDetail from './SocialUserDetail.vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { socialUser } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SocialUser' })
 
@@ -147,7 +151,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await SocialUserApi.getSocialUserPage(queryParams)
+    const data = await socialUser.getSocialUserPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {

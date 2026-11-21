@@ -51,16 +51,21 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
+import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notifyTemplate } = resolveSystemServices(inject)
 const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型
-const formData = ref<NotifyTemplateApi.NotifyTemplateVO>({
+const formData = ref<NotifyTemplateVO>({
   id: undefined,
   name: '',
   nickname: '',
@@ -91,7 +96,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await NotifyTemplateApi.getNotifyTemplate(id)
+      formData.value = await notifyTemplate.getNotifyTemplate(id)
     } finally {
       formLoading.value = false
     }
@@ -108,12 +113,12 @@ const submitForm = async () => {
   if (!valid) return
   formLoading.value = true
   try {
-    const data = formData.value as unknown as NotifyTemplateApi.NotifyTemplateVO
+    const data = formData.value as unknown as NotifyTemplateVO
     if (formType.value === 'create') {
-      await NotifyTemplateApi.createNotifyTemplate(data)
+      await notifyTemplate.createNotifyTemplate(data)
       message.success('新增成功')
     } else {
-      await NotifyTemplateApi.updateNotifyTemplate(data)
+      await notifyTemplate.updateNotifyTemplate(data)
       message.success('修改成功')
     }
     dialogVisible.value = false

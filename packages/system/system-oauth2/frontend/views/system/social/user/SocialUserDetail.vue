@@ -39,19 +39,24 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE } from '@ui-kit/host'
-import * as SocialUserApi from '@zjarlin/system-api/system/social/user'
+import type { SocialUserVO } from '@ui-kit/system-services/system/social/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { socialUser } = resolveSystemServices(inject)
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中
-const detailData = ref({} as SocialUserApi.SocialUserVO) // 详情数据
+const detailData = ref({} as SocialUserVO) // 详情数据
 
 /** 打开弹窗 */
 const open = async (id: number) => {
   dialogVisible.value = true
   // 设置数据
   try {
-    detailData.value = await SocialUserApi.getSocialUser(id)
+    detailData.value = await socialUser.getSocialUser(id)
   } finally {
     detailLoading.value = false
   }

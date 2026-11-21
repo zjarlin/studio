@@ -11,8 +11,7 @@
 | 文件配置（列表页） | [frontend/views/infra/fileConfig/index.vue](frontend/views/infra/fileConfig/index.vue) | `infra/fileConfig/index` |
 | 文件配置表单（新增/编辑弹窗） | [frontend/views/infra/fileConfig/FileConfigForm.vue](frontend/views/infra/fileConfig/FileConfigForm.vue) | 无（由列表页引用） |
 
-- `InfraFile` 支持按文件路径筛选、上传（`upload`/`upload-folder`）、删除单条与批量删除，
-  下载走 `presigned-url` + `/infra/file/download`，不把文件内容塞进页面内存。
+- `InfraFile` 支持按文件路径筛选、上传、删除单条与批量删除。预览和下载使用文件记录返回的内容地址，不把文件内容塞进页面内存。
 - `InfraFileConfig` 是本包**唯一有争议的页面**：接口为 `GET /infra/file-config/page` 等，
   但后端没有 `infra/file-config` 控制器，点进去必然 404。
   应用侧已在 `V20261105_120000__disable_file_config_menu.sql` 停用其菜单；
@@ -26,12 +25,9 @@
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
-（`@ui-kit/host` 的 `useMessage`，`@ui-kit/utils/file-path`，`@ui-kit/utils/format-time`）。
+页面通过 `requireService` 读取 [共享契约](shared/index.ts)：`FileLibraryService` 管文件列表、删除和目录上传，`FileConfigService` 管存储配置。通用上传控件单独消费 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`，无需依赖管理页面。
 
-接口按子路径引入：`@zjarlin/system-api/infra/file`（`/infra/file/*`）、
-`@zjarlin/system-api/infra/fileConfig`（`/infra/file-config/*`）。
-后端 `studio/lib/system/file` 的 `StoredFileController.routeKey = "/infra/file"`。
+本包的 [`./di` 入口](backend/di.ts) 注册这三个实现；由宿主依赖发现装载，每个实现使用所在容器的 `HOST_REQUEST_CLIENT`。`/infra/file/*` 和 `/infra/file-config/*` 不暴露给页面；单文件和目录上传均发送 multipart 表单。
 
 ## 装配方式
 
@@ -40,8 +36,4 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 ## 验证
 
-```bash
-cd ui && npm run typecheck
-```
-
-本仓构建与测试在 182 TeamCity 执行，本机不做构建。
+182 TeamCity 中，在本包执行 `bun run test` 检查上传表单、预签名流程与宿主隔离；在宿主 `ui` 执行 `npm run typecheck`。本机不执行测试或构建。

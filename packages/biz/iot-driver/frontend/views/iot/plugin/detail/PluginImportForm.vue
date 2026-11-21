@@ -24,7 +24,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { getAccessToken, getTenantId } from '@ui-kit/host'
+import { appConfig, getAccessToken, getTenantId } from '@ui-kit/host'
 
 defineOptions({ name: 'PluginImportForm' })
 
@@ -35,8 +35,7 @@ const message = useMessage() // 消息弹窗
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中
 const uploadRef = ref()
-const importUrl =
-  import.meta.env.VITE_BASE_URL + import.meta.env.VITE_API_URL + '/iot/plugin-config/upload-file'
+const importUrl = `${appConfig.apiBase.replace(/\/+$/, '')}/iot/plugin-config/upload-file`
 const uploadHeaders = ref() // 上传 Header 头
 const fileList = ref([]) // 文件列表
 

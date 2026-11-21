@@ -5,8 +5,9 @@
 // - 不 import vue / element-plus / 任何宿主代码，宿主自己决定怎么放进响应式系统；
 // - 不判断「谁能看」，权限门控在宿主（例如 DevTools 只给超管）。
 //
-// 与构建期配置的分工见 `env.ts`：`appId` / `basePath` / `apiBase` / `dataMode` 进 Vite 变量，
-// 其余（标题、logo、主题色、登录页、开关、DevTools 角色）一律由后端下发。
+// 与构建期配置的分工见 `env.ts`：构建覆盖仍可进 Vite 变量，公开启动默认值由宿主的
+// `public/runtime-config.js` 提供；业务 `apiBase`、标题、logo、主题色、登录页、开关、
+// DevTools 角色由后端下发或回落到这份公开默认值。
 
 import { fetchRuntimeConfiguration, DEFAULT_TIMEOUT_MS } from './client.mjs'
 import {
@@ -66,7 +67,7 @@ export function withRuntimeDefaults(
 // 主题色只认六位十六进制；DevTools 段整体校验，写坏一段就回落默认。
 //
 // `login` 是内置的：它的契约同时被 `@zjarlin/ui-kit`（配置端口的形状）与
-// `@zjarlin/feature-login`（页面与设置面板）使用，落在 UI 包里会让 ui-kit 依赖功能包成环。
+// `@zjarlin/login-ui`（页面与设置面板）使用，落在 UI 包里会让 ui-kit 依赖功能包成环。
 // 宿主不再需要自己传一个 `normalizers.login`（传了会覆盖这里的实现，仍然支持）。
 const BASE_NORMALIZERS: Record<string, ConfigurationNormalizer> = {
   themeColor: (value, fallback) =>
@@ -112,9 +113,10 @@ export function createConfigurationCenter(
   return state
 }
 
-export type { BuildConfiguration } from './env.ts'
+export type { BuildConfiguration, RuntimeBootstrapConfiguration } from './env.ts'
 export {
   normalizeBasePath,
+  normalizeApiBase,
   normalizePath,
   readBuildConfiguration,
   resolveRuntimeConfigUrl
@@ -132,3 +134,14 @@ export {
   validateLoginConfiguration,
   type LoginConfiguration
 } from './login.mjs'
+
+export {
+  CONFIGURATION_CENTER_INPUT,
+  type ConfigurationCenterInput,
+  type ConfigurationCenterRuntime,
+  type ConfigurationCenterService,
+  type ConfigurationCenterValue,
+  type CustomConfig,
+  type CustomConfigHandle,
+  type SessionRevisionSource,
+} from '../shared/index.ts'

@@ -1,0 +1,66 @@
+import type { EntityId, PageResult } from '@ui-kit/types/api'
+
+export interface FileRecord {
+  id: EntityId
+  name?: string | null
+  path: string
+  url: string
+  size: number
+  type?: string | null
+  createTime: string | number
+}
+
+export interface FileClientConfig {
+  basePath?: string
+  host?: string
+  port?: number
+  username?: string
+  password?: string
+  mode?: string
+  endpoint?: string
+  bucket?: string
+  accessKey?: string
+  accessSecret?: string
+  enablePathStyleAccess?: boolean
+  domain?: string
+}
+
+export interface FileConfigInput {
+  id?: EntityId
+  name: string
+  storage?: number
+  config: FileClientConfig
+  remark: string
+}
+
+export interface FileConfigVO extends FileConfigInput {
+  id: EntityId
+  master: boolean
+  visible: boolean
+  createTime: string | number
+}
+
+export interface FilePageFilter {
+  pageNo: number
+  pageSize: number
+  name?: string
+  createTime?: string[]
+}
+
+export abstract class FileLibraryService {
+  abstract getFilePage(params: FilePageFilter & { path?: string; type?: string }): Promise<PageResult<FileRecord>>
+  abstract deleteFile(id: EntityId): Promise<unknown>
+  abstract deleteFileList(ids: EntityId[]): Promise<unknown>
+  abstract uploadFolder(data: FormData): Promise<unknown>
+}
+
+export abstract class FileConfigService {
+  abstract getFileConfigPage(params: FilePageFilter & { storage?: number }): Promise<PageResult<FileConfigVO>>
+  abstract getFileConfig(id: EntityId): Promise<FileConfigVO>
+  abstract updateFileConfigMaster(id: EntityId): Promise<unknown>
+  abstract createFileConfig(data: FileConfigInput): Promise<unknown>
+  abstract updateFileConfig(data: FileConfigInput): Promise<unknown>
+  abstract deleteFileConfig(id: EntityId): Promise<unknown>
+  abstract deleteFileConfigList(ids: EntityId[]): Promise<unknown>
+  abstract testFileConfig(id: EntityId): Promise<string>
+}

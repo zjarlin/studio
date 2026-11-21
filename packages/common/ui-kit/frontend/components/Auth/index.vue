@@ -11,7 +11,7 @@
 //   <Auth role="super_admin">...</Auth>
 //   <Auth permi="x"><template #fallback>无权限</template></Auth>
 import { computed } from 'vue'
-import { checkPermi, checkRole } from '@ui-kit/host'
+import { allows } from '../../host/permission'
 
 const props = defineProps<{
   /** 需要的权限，任一命中即可；与 `role` 同时出现时两者都要满足。 */
@@ -20,18 +20,7 @@ const props = defineProps<{
   role?: string | string[]
 }>()
 
-const toList = (value: string | string[] | undefined): string[] =>
-  value === undefined ? [] : Array.isArray(value) ? value : [value]
-
-const allowed = computed(() => {
-  const permi = toList(props.permi)
-  const role = toList(props.role)
-  if (permi.length === 0 && role.length === 0) {
-    return true
-  }
-  // 读的是宿主注入的响应式会话（shallowRef），权限刷新后这里会重新求值。
-  return (permi.length === 0 || checkPermi(permi)) && (role.length === 0 || checkRole(role))
-})
+const allowed = computed(() => allows(props))
 </script>
 
 <template>

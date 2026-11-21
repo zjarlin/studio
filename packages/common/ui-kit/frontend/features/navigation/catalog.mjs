@@ -67,6 +67,82 @@ function menuData(row) {
   }
 }
 
+const DEPRECATED_SYSTEM_SUFFIX = '（已弃用）'
+
+function normalizedMenuPath(path) {
+  return String(path ?? '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+}
+
+function flattenMenuRecords(menus) {
+  const rows = new Map()
+  const collect = (items, parentId = 0) => {
+    for (const row of items ?? []) {
+      const id = String(row.id)
+      if (rows.has(id)) continue
+      rows.set(id, { ...row, parentId: row.parentId ?? parentId })
+      collect(row.children, row.id)
+    }
+  }
+  collect(menus)
+  return rows
+}
+
+function isPageMenu(row) {
+  const type = menuType(row)
+  // 权限接口不返回 type 时，有 component 的菜单仍然是页面；按钮不会带 component。
+  return type === 2 || (type === null && Boolean(row.component))
+}
+
+function isMenuManagementPage(row) {
+  return row.name === '视图管理'
+    || normalizedMenuPath(row.path) === 'menu'
+    || String(row.component ?? '').startsWith('system/menu/')
+}
+
+/**
+ * 给可由运行期 CRUD 替代的旧系统页面追加「（已弃用）」标记。
+ *
+ * 这里只改登录态内存中的菜单副本，不写回 system_menu，确保旧页面仍可继续对照验证；
+ * 运行期资源在调用方追加到结果之后才会进入菜单，因此不会被误标记。
+ */
+export function markDeprecatedSystemMenus(menus) {
+  if (!Array.isArray(menus) || menus.length === 0) return [...(menus ?? [])]
+
+  const rows = flattenMenuRecords(menus)
+  const deprecatedIds = new Set()
+  for (const row of rows.values()) {
+    if (row.runtimeResource || !isPageMenu(row) || isMenuManagementPage(row)) continue
+    const visited = new Set()
+    let current = row
+    while (current) {
+      const id = String(current.id)
+      if (visited.has(id)) break
+      visited.add(id)
+      if (normalizedMenuPath(current.path) === 'system' || current.name === '系统管理') {
+        deprecatedIds.add(String(row.id))
+        break
+      }
+      current = rows.get(String(current.parentId))
+    }
+  }
+
+  const clone = (items) =>
+    items.map((row) => {
+      const next = { ...row }
+      if (Array.isArray(row.children)) next.children = clone(row.children)
+      if (deprecatedIds.has(String(row.id))) {
+        const name = String(row.name ?? '')
+        if (!name.endsWith(DEPRECATED_SYSTEM_SUFFIX)) {
+          next.name = `${name}${DEPRECATED_SYSTEM_SUFFIX}`
+        }
+      }
+      return next
+    })
+  return clone(menus)
+}
+
 export function buildNavigation(menus, availablePaths) {
   const available = new Set(availablePaths)
   const branch = (entries) =>

@@ -63,13 +63,16 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import type { ElTree, FormInstance } from 'element-plus'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
 import { SystemDataScopeEnum } from '@ui-kit/utils/constants'
-import * as RoleApi from '@zjarlin/system-api/system/role'
-import * as DeptApi from '@zjarlin/system-api/system/dept'
-import * as PermissionApi from '@zjarlin/system-api/system/permission'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { dept, permission } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemRoleDataPermissionForm' })
 
@@ -101,13 +104,13 @@ const treeNodeAll = ref(false) // 全选/全不选
 const checkStrictly = ref(true) // 是否严格模式，即父子不关联
 
 /** 打开弹窗 */
-const open = async (row: RoleApi.RoleVO) => {
+const open = async (row: RoleVO) => {
   dialogVisible.value = true
   resetForm()
   formLoading.value = true
   try {
     // 先加载部门，再等待自定义权限范围的树组件渲染。
-    deptOptions.value = handleTree(await DeptApi.getSimpleDeptList())
+    deptOptions.value = handleTree(await dept.getSimpleDeptList())
     formData.id = row.id
     formData.name = row.name
     formData.code = row.code
@@ -148,7 +151,7 @@ const submitForm = async () => {
       dataScope,
       dataScopeDeptIds
     }
-    await PermissionApi.assignRoleDataScope(data)
+    await permission.assignRoleDataScope(data)
     message.success(t('common.updateSuccess'))
     dialogVisible.value = false
     // 发送操作成功的事件

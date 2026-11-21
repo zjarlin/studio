@@ -143,7 +143,7 @@ cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
   '../studio/packages/common/column-browser/frontend/**/*.test.mjs' \
   '../studio/packages/common/icon-rail/frontend/**/*.test.mjs' \
   '../studio/packages/common/config-center/frontend/**/*.test.mjs' \
-  '../studio/packages/common/feature-login/frontend/**/*.test.mjs' \
+  '../studio/packages/biz/login-ui/frontend/**/*.test.mjs' \
   '../studio/packages/system/system-user/frontend/**/*.test.mjs' \
   '../studio/packages/biz/scada-*/frontend/**/*.test.mjs'              # 592/592
 ```

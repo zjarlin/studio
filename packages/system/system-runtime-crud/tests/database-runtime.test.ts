@@ -317,9 +317,11 @@ describe('运行时 CRUD 权限与租户边界', () => {
       context(['GET:/example-record']),
     ) as {
       readonly option: { readonly column: readonly Record<string, unknown>[] }
+      readonly metadataEditable: boolean
       readonly permissions: Record<'read' | 'create' | 'update' | 'delete', boolean>
     }
 
+    expect(metadata.metadataEditable).toBe(false)
     expect(metadata.permissions).toEqual({
       read: true,
       create: false,
@@ -405,13 +407,23 @@ describe('运行时 CRUD 资源登记与方言', () => {
     db.invalidResource = true
     db.invalidAlongsideValid = true
     const resources = await runtime.resources(context(['GET:/example-record'])) as readonly unknown[]
-    expect(resources).toEqual([{ code: 'ExampleRecord', label: '示例记录' }])
+    expect(resources).toEqual([{
+      code: 'ExampleRecord',
+      label: '示例记录',
+      menu: { name: '示例记录', path: 'ExampleRecord', sort: 0, visible: true },
+      metadataEditable: false,
+    }])
   })
 
   test('资源列表跳过畸形 JSON 登记，不遮蔽其它可用资源', async () => {
     db.malformedResource = true
     const resources = await runtime.resources(context(['GET:/example-record'])) as readonly unknown[]
-    expect(resources).toEqual([{ code: 'ExampleRecord', label: '示例记录' }])
+    expect(resources).toEqual([{
+      code: 'ExampleRecord',
+      label: '示例记录',
+      menu: { name: '示例记录', path: 'ExampleRecord', sort: 0, visible: true },
+      metadataEditable: false,
+    }])
   })
 
   test('分页计数保留安全整数之外的精确字符串', async () => {
@@ -520,6 +532,16 @@ describe('运行时 CRUD 分页校验', () => {
     expect(listCall?.sql).toContain('LIMIT ? OFFSET ?')
     expect(listCall?.sql).toContain('CAST("serial" AS TEXT) AS "serial"')
     expect(listCall?.params.slice(-2)).toEqual([10, 0])
+  })
+
+  test('资源定义读取命中缓存，宿主清理后重新读取数据库', async () => {
+    await runtime.page('ExampleRecord', allowed(), {})
+    await runtime.page('ExampleRecord', allowed(), {})
+    expect(db.calls.filter((call) => call.sql.includes('runtime_resource'))).toHaveLength(1)
+
+    runtime.clearCache('ExampleRecord')
+    await runtime.page('ExampleRecord', allowed(), {})
+    expect(db.calls.filter((call) => call.sql.includes('runtime_resource'))).toHaveLength(2)
   })
 
   test('页大小上限、非正整数与未登记排序字段均为 400', async () => {

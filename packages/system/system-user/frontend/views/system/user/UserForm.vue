@@ -124,13 +124,22 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PostService } from '@zjarlin/system-post-ui/shared'
+import { inject } from 'vue'
+import type { PostVO } from '@zjarlin/system-post-ui/shared'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
 import { CommonStatusEnum } from "@ui-kit/utils/constants";
 import { defaultProps, handleTree } from "@ui-kit/utils/tree";
-import * as PostApi from "@zjarlin/system-api/system/post";
-import * as DeptApi from "@zjarlin/system-api/system/dept";
-import * as UserApi from "@zjarlin/system-api/system/user";
+
+
+
 import { FormRules } from "element-plus";
+
+const { dept, user } = resolveSystemServices(inject)
+const post = requireService(PostService)
 
 defineOptions({ name: "SystemUserForm" });
 
@@ -177,7 +186,7 @@ const formRules = reactive<FormRules>({
 });
 const formRef = ref(); // 表单 Ref
 const deptList = ref<Tree[]>([]); // 树形结构
-const postList = ref([] as PostApi.PostVO[]); // 岗位列表
+const postList = ref([] as PostVO[]); // 岗位列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -189,15 +198,15 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true;
     try {
-      formData.value = await UserApi.getUser(id);
+      formData.value = await user.getUser(id);
     } finally {
       formLoading.value = false;
     }
   }
   // 加载部门树
-  deptList.value = handleTree(await DeptApi.getSimpleDeptList());
+  deptList.value = handleTree(await dept.getSimpleDeptList());
   // 加载岗位列表
-  postList.value = await PostApi.getSimplePostList();
+  postList.value = await post.getSimplePostList();
 };
 defineExpose({ open }); // 提供 open 方法，用于打开弹窗
 
@@ -211,12 +220,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true;
   try {
-    const data = formData.value as unknown as UserApi.UserVO;
+    const data = formData.value as unknown as UserVO;
     if (formType.value === "create") {
-      await UserApi.createUser(data);
+      await user.createUser(data);
       message.success(t("common.createSuccess"));
     } else {
-      await UserApi.updateUser(data);
+      await user.updateUser(data);
       message.success(t("common.updateSuccess"));
     }
     dialogVisible.value = false;

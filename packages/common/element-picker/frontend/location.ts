@@ -61,7 +61,7 @@ export function normalizeFile(file: string | undefined): string | null {
 
 /**
  * 官方 `vite-plugin-vue-inspector` 给出的 `file` 是**相对 dev server 启动目录**的路径：
- * `src/App.vue`、`../studio/packages/biz/iot/frontend/x.vue`；跨目录时可能已经是绝对路径。
+ * `src/App.vue`、`../studio/packages/biz/iot-device/frontend/x.vue`；跨目录时可能已经是绝对路径。
  * 编辑器深链要的是**仓库内相对路径**，两边基准不同，必须显式换算。
  *
  * `viteBase` 是 dev server 启动目录在仓库内的相对路径（本仓恒为 `ui`）。

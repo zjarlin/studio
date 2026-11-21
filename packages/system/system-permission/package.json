@@ -1,0 +1,20 @@
+{
+  "name": "@zjarlin/system-permission",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./shared": "./shared/index.ts",
+    "./gates": "./frontend/host/permission.ts"
+  },
+  "dependencies": {
+    "@zjarlin/plugin-market": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "vue": "^3.5.0"
+  }
+}

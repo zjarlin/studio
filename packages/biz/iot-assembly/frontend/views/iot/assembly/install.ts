@@ -7,6 +7,7 @@ import { registerWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/
  * `iot.assembly.*` 有几个 section，也不直接 import 切片内部的 `register.ts`。
  */
 export function installAssemblyPanels() {
+  const disposers: Array<() => void> = []
   // 每个页签都是同一套装配工作台（取数、保存、启用采集），只是渲染的 section 面板不同。
   // 「接入」把连接与点位合到同一个实例视角：组件再多只是实例列表多一行，不新增页签。
   for (const section of [
@@ -18,8 +19,7 @@ export function installAssemblyPanels() {
     'observations',
     'history'
   ]) {
-    registerWorkspacePanel(`iot.assembly.${section}`, () => import('./AssemblyWorkspace.vue'), {
-      section
-    })
+    disposers.push(registerWorkspacePanel(`iot.assembly.${section}`, () => import('./AssemblyWorkspace.vue'), { section }))
   }
+  return () => disposers.reverse().forEach((dispose) => dispose())
 }

@@ -12,7 +12,7 @@
 
 `LoginForm.vue` 提供独立账号密码表单，`showTenant` 默认关闭，`rememberAccount` 默认允许展示“记住账号”；浏览器仅按应用保存用户名，不保存密码或验证码证明。页面布局负责品牌与标题。验证码重试和取消保留表单输入，实际登录尝试结束后清空密码。
 
-登录页读取 `/system/captcha/config` 的服务端开关和 `blockPuzzle`／`clickWord` 类型；配置读取失败时显示重试并阻止登录，不接受本地安全开关。字段校验通过后自动弹出 `CaptchaChallenge.vue`。`captcha.mjs` 复用原 Anji 验证码的 crypto-js AES-ECB/PKCS7 协议，检查与登录证明使用同一份坐标明文。`/system/captcha/get`、`/system/captcha/check` 保留原始 `repCode` 信封，所有验证码请求始终走真实 API。
+登录页不预取服务端验证码配置。宿主在编译时装入 `@zjarlin/captcha` 后，表单通过 `CaptchaService` 显示离线滑块；完成只触发账号登录，不会生成 `captchaVerification` 或本地会话。仅在认证 API 明确返回 `1002000004` 时，再加载 `ServerCaptcha.vue` 请求服务器自己的验证；同一表单后续重试直接使用服务器验证，不重复本地交互。`captcha.mjs` 只用于这条 Anji 兼容路径。
 
 挑战过期、检查失败后需获取新挑战；关闭、刷新和卸载会取消请求，并拒绝迟到响应。滑块支持鼠标、触摸和方向键，点选按 310×155 原图换算手机坐标，也可用方向键及空格选择。crypto-js 是兼容已有服务端 ECB 协议所需的唯一额外运行依赖，不复制旧验证码组件的图标和样式依赖。
 

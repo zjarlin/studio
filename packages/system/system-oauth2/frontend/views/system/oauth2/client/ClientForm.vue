@@ -144,9 +144,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getDictOptions, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import * as ClientApi from '@zjarlin/system-api/system/oauth2/client'
+import type { OAuth2ClientVO } from '@ui-kit/system-services/system/oauth2/client'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { oAuth2Client } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemOAuth2ClientForm' })
 
@@ -202,7 +207,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await ClientApi.getOAuth2Client(id)
+      formData.value = await oAuth2Client.getOAuth2Client(id)
     } finally {
       formLoading.value = false
     }
@@ -220,12 +225,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as ClientApi.OAuth2ClientVO
+    const data = formData.value as unknown as OAuth2ClientVO
     if (formType.value === 'create') {
-      await ClientApi.createOAuth2Client(data)
+      await oAuth2Client.createOAuth2Client(data)
       message.success(t('common.createSuccess'))
     } else {
-      await ClientApi.updateOAuth2Client(data)
+      await oAuth2Client.updateOAuth2Client(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

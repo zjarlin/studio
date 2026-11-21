@@ -49,7 +49,7 @@ export default defineComponent({
       default: () => []
     }
   },
-  emits: ['update:pageSize', 'update:currentPage', 'register'],
+  emits: ['update:pageSize', 'update:currentPage', 'register', 'selectionChange'],
   setup(props, { attrs, slots, emit, expose }) {
     const elTableRef = ref<ComponentRef<typeof ElTable>>()
 
@@ -96,6 +96,8 @@ export default defineComponent({
 
     const selectionChange = (selection: Recordable[]) => {
       selections.value = selection
+      // 透传给页面：Table 是壳组件，页面不应再靠 ref 反向抓内部实例。
+      emit('selectionChange', selection)
     }
 
     expose({

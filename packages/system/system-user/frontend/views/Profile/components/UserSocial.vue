@@ -22,9 +22,13 @@
   </el-table>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { SystemUserSocialTypeEnum } from '@ui-kit/utils/constants'
-import { getUserProfile, ProfileVO } from '@zjarlin/system-api/system/user/profile'
-import { socialAuthRedirect, socialBind, socialUnbind } from '@zjarlin/system-api/system/user/socialUser'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { profile, userSocial } = resolveSystemServices(inject)
 
 defineOptions({ name: 'UserSocial' })
 defineProps<{
@@ -36,7 +40,7 @@ const userInfo = ref<ProfileVO>()
 
 const initSocial = async () => {
   socialUsers.value = [] // 重置避免无限增长
-  const res = await getUserProfile()
+  const res = await profile.getUserProfile()
   userInfo.value = res
   for (const i in SystemUserSocialTypeEnum) {
     const socialUser = { ...SystemUserSocialTypeEnum[i] }
@@ -57,13 +61,13 @@ const emit = defineEmits<{
 }>()
 const bindSocial = () => {
   // 社交绑定
-  const type = getUrlValue('type')
+  const type = Number(getUrlValue('type'))
   const code = route.query.code
   const state = route.query.state
-  if (!code) {
+  if (!code || !Number.isFinite(type)) {
     return
   }
-  socialBind(type, code, state).then(() => {
+  userSocial.socialBind(type, String(code), String(state ?? '')).then(() => {
     message.success('绑定成功')
     emit('update:activeName', 'userSocial')
   })
@@ -79,12 +83,12 @@ const bind = (row) => {
   // 双层 encode 解决钉钉回调 type 参数丢失的问题
   const redirectUri = location.origin + '/user/profile?' + encodeURIComponent(`type=${row.type}`)
   // 进行跳转
-  socialAuthRedirect(row.type, encodeURIComponent(redirectUri)).then((res) => {
+  userSocial.socialAuthRedirect(row.type, encodeURIComponent(redirectUri)).then((res) => {
     window.location.href = res
   })
 }
 const unbind = async (row) => {
-  const res = await socialUnbind(row.type, row.openid)
+  const res = await userSocial.socialUnbind(Number(row.type), String(row.openid ?? ''))
   if (res) {
     row.openid = undefined
   }

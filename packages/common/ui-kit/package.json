@@ -24,6 +24,8 @@
     "./components/UploadFile": "./frontend/components/UploadFile/index.ts",
     "./host": "./frontend/host/index.ts",
     "./http": "./frontend/http/index.ts",
+    "./shared/http": "./shared/http.ts",
+    "./shared/upload": "./shared/upload.ts",
     "./http/*": "./frontend/http/*",
     "./types": "./frontend/types/index.ts",
     "./types/*": "./frontend/types/*",
@@ -53,10 +55,10 @@
     "./config/application": "./frontend/config/application.ts",
     "./config/axios": "./frontend/config/axios/index.ts",
     "./config/axios/*": "./frontend/config/axios/*",
-    "./compat": "./frontend/compat/index.ts",
-    "./compat/*": "./frontend/compat/*",
+    "./system-services": "./frontend/system-services/services.ts",
+    "./system-services/*": "./frontend/system-services/*",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./features/*": "./frontend/features/*",
-    "./layout/*": "./frontend/layout/*",
     "./locales": "./frontend/locales/index.ts",
     "./locales/*": "./frontend/locales/*",
     "./styles/theme.css": "./frontend/styles/theme.css",
@@ -64,15 +66,20 @@
     "./host/router": "./frontend/host/router.ts"
   },
   "peerDependencies": {
+    "@zjarlin/captcha": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@zjarlin/plugin-market": "workspace:*",
     "@amap/amap-jsapi-loader": "^1.0.1",
     "@element-plus/icons-vue": "^2.3.1",
     "@vueuse/core": "^10.9.0",
     "@wangeditor/editor": "^5.1.23",
     "@wangeditor/editor-for-vue": "^5.1.10",
     "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/system-permission": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/page-agent": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
     "@zxcvbn-ts/core": "^3.0.4",
     "axios": "^1.9.0",
     "cropperjs": "^1.6.1",
@@ -85,6 +92,7 @@
     "qs": "^6.13.0",
     "vue": "^3.5.0",
     "vue-router": "^4.4.5",
-    "vue-types": "^5.1.1"
+    "vue-types": "^5.1.1",
+    "@zjarlin/ui-kit": "workspace:*"
   }
 }

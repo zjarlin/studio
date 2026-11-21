@@ -137,10 +137,15 @@
   <FileConfigForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import * as FileConfigApi from '@zjarlin/system-api/infra/fileConfig'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { FileConfigService, type FileConfigVO } from '@zjarlin/system-file-ui/shared'
+import type { EntityId } from '@ui-kit/types/api'
+
 import FileConfigForm from './FileConfigForm.vue'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const fileConfig = requireService(FileConfigService)
 
 defineOptions({ name: 'InfraFileConfig' })
 
@@ -149,7 +154,7 @@ const { t } = useI18n() // 国际化
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<FileConfigVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -163,7 +168,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await FileConfigApi.getFileConfigPage(queryParams)
+    const data = await fileConfig.getFileConfigPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -185,17 +190,17 @@ const resetQuery = () => {
 
 /** 添加/修改操作 */
 const formRef = ref()
-const openForm = (type: string, id?: number) => {
+const openForm = (type: string, id?: EntityId) => {
   formRef.value.open(type, id)
 }
 
 /** 删除按钮操作 */
-const handleDelete = async (id: number) => {
+const handleDelete = async (id: EntityId) => {
   try {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await FileConfigApi.deleteFileConfig(id)
+    await fileConfig.deleteFileConfig(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -203,8 +208,8 @@ const handleDelete = async (id: number) => {
 }
 
 /** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows) => {
+const checkedIds = ref<EntityId[]>([])
+const handleRowCheckboxChange = (rows: FileConfigVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -213,7 +218,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await FileConfigApi.deleteFileConfigList(checkedIds.value)
+    await fileConfig.deleteFileConfigList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -221,19 +226,19 @@ const handleDeleteBatch = async () => {
 }
 
 /** 主配置按钮操作 */
-const handleMaster = async (id) => {
+const handleMaster = async (id: EntityId) => {
   try {
     await message.confirm('是否确认修改配置编号为"' + id + '"的数据项为主配置?')
-    await FileConfigApi.updateFileConfigMaster(id)
+    await fileConfig.updateFileConfigMaster(id)
     message.success(t('common.updateSuccess'))
     await getList()
   } catch {}
 }
 
 /** 测试按钮操作 */
-const handleTest = async (id) => {
+const handleTest = async (id: EntityId) => {
   try {
-    const response = await FileConfigApi.testFileConfig(id)
+    const response = await fileConfig.testFileConfig(id)
     await message.confirm('是否要访问该文件？', '测试上传成功')
     window.open(response, '_blank')
   } catch {}

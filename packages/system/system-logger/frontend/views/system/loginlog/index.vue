@@ -105,11 +105,16 @@
   <LoginLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as LoginLogApi from '@zjarlin/system-api/system/loginLog'
+import type { LoginLogVO } from '@ui-kit/system-services/system/loginLog'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import LoginLogDetail from './LoginLogDetail.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { loginLog } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemLoginLog' })
 
@@ -132,7 +137,7 @@ const exportLoading = ref(false) // 导出的加载中
 const getList = async () => {
   loading.value = true
   try {
-    const data = await LoginLogApi.getLoginLogPage(queryParams)
+    const data = await loginLog.getLoginLogPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -154,7 +159,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: LoginLogApi.LoginLogVO) => {
+const openDetail = (data: LoginLogVO) => {
   detailRef.value.open(data)
 }
 
@@ -165,7 +170,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await LoginLogApi.exportLoginLog(queryParams)
+    const data = await loginLog.exportLoginLog(queryParams)
     download.excel(data, '登录日志.xls')
   } catch {
   } finally {

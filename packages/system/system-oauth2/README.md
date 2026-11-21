@@ -23,10 +23,10 @@
 ## 入口与依赖
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
 （`@ui-kit/host`、`@ui-kit/components/ImageViewer`、`@ui-kit/utils/{constants,format-time}`）。
 
-接口子路径：`@zjarlin/system-api/system/oauth2/client`（`/system/oauth2-client/*`）、
+接口子路径：`@ui-kit/system-services/system/oauth2/client`（`/system/oauth2-client/*`）、
 `.../system/oauth2/token`（`/system/oauth2-token/*`）、`.../system/social/client`（`/system/social-client/*`）、
 `.../system/social/user`（`/system/social-user/*`）。
 后端 `studio/lib/system/oauth2` 只有 `/system/oauth2-client`、`/system/oauth2-token` 与开放端点

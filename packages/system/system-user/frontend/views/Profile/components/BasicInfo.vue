@@ -13,15 +13,15 @@
   </div>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import type { FormRules } from 'element-plus'
-import { FormSchema } from '@ui-kit/types'
-import type { FormExpose } from '@ui-kit/types'
-import {
-  getUserProfile,
-  updateUserProfile,
-  UserProfileUpdateReqVO
-} from '@zjarlin/system-api/system/user/profile'
+import type { FormExpose, FormSchema } from '@ui-kit/types'
+import type { UserProfileUpdateReqVO } from '@ui-kit/system-services/system/user/profile'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useUserStore } from '@ui-kit/host'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { profile } = resolveSystemServices(inject)
 
 defineOptions({ name: 'BasicInfo' })
 
@@ -79,22 +79,25 @@ const schema = reactive<FormSchema[]>([
 ])
 const formRef = ref<FormExpose>() // 表单 Ref
 const submit = () => {
-  const elForm = unref(formRef)?.getElFormRef()
-  if (!elForm) return
+  const currentForm = unref(formRef)
+  const elForm = currentForm?.getElFormRef()
+  if (!currentForm || !elForm) return
   elForm.validate(async (valid) => {
     if (valid) {
-      const data = unref(formRef)?.formModel as UserProfileUpdateReqVO
-      await updateUserProfile(data)
+      const data = currentForm.formModel as UserProfileUpdateReqVO
+      await profile.updateUserProfile(data)
       message.success(t('common.updateSuccess'))
-      const profile = await init()
-      userStore.setUserNicknameAction(profile.nickname)
+      const updatedProfile = await init()
+      if (updatedProfile.nickname) {
+        await userStore.setUserNicknameAction?.(updatedProfile.nickname)
+      }
       // 发送成功事件
       emit('success')
     }
   })
 }
 const init = async () => {
-  const res = await getUserProfile()
+  const res = await profile.getUserProfile()
   unref(formRef)?.setValues(res)
   return res
 }

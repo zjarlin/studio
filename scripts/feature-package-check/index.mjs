@@ -3,7 +3,7 @@
 //
 // 这条规则以前只写在文档里，唯一的技术约束是「页面目录要叫对」，于是同一份代码被拆成
 // 平行目录各放一半：`src/api/iot/alert/**` + `src/api/iot/push-recipient` +
-// `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-ui`
+// `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-device-ui`
 // 并不等于装上告警，因为告警的 API 在别的目录、样式在别的地方，换一个宿主就得再拼一遍。
 //
 // 所以把「完备」定义成可机械判定的九条，逐条必须为 0：
@@ -14,7 +14,7 @@
 //      或没有 pages 入口。
 //      这是最危险的一种坏法——文件搬走了、清单没跟着搬，磁盘上看着像功能包，
 //      实际既不能被发现、也没有依赖声明，`git submodule update` 之后宿主直接白屏。
-//   3. 依赖声明：包内用了 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，
+//   3. 依赖声明：包内用了 `@ui-kit/*`、别的功能包别名，
 //      就必须写进本包清单；否则「只装这一个包」的宿主装不起来。
 //   4. 平行目录：`frontend/views/<切片>/**` 引用的同包实现只服务这一个切片 → 功能被拆成两处，
 //      该实现要搬进切片内。被 ≥2 个切片用、或被包外真实调用方用，才算模块级共享。
@@ -366,7 +366,7 @@ export function summarize(appRoot) {
 // 只有线上点菜单时才是空页。water-treatment 就是这样丢了 5 个页面
 // （iot/alert/{config,record,recipient}、iot/rule/{engine,databridge}）。
 //
-// 为什么不能只按「菜单前缀」判定：`iot/` 这种宽前缀会被 `@zjarlin/iot-ui` 覆盖，
+// 为什么不能只按「菜单前缀」判定：`iot-device/` 这种宽前缀会被 `@zjarlin/iot-device-ui` 覆盖，
 // 告警/规则整个包都没装，前缀判定照样绿——它对本次事故完全失效。
 //
 // 所以按 component 判定。component 的「现行」状态由仓库里写下的两种事实合成：

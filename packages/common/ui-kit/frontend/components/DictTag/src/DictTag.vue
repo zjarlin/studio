@@ -11,7 +11,7 @@ defineOptions({ name: 'DictTag' })
 const props = withDefaults(
   defineProps<{
     type: string
-    value?: string | number | boolean | Array<unknown>
+    value?: string | number | boolean | Array<unknown> | null
     /** 字符串分隔符，仅当 value 是字符串时生效。 */
     separator?: string
     /** 每个 tag 之间的间隔。 */

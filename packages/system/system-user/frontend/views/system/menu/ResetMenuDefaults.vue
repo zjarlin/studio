@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import * as MenuApi from '@zjarlin/system-api/system/menu'
+
+import { ref, inject } from 'vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useI18n, useMessage } from '@ui-kit/host'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { menu } = resolveSystemServices(inject)
 
 const props = defineProps<{ menuId: number }>()
 const emit = defineEmits<{ restored: [] }>()
@@ -12,7 +15,7 @@ const { t } = useI18n()
 async function restore() {
   busy.value = true
   try {
-    const restored = await MenuApi.resetMenuDefaults(props.menuId)
+    const restored = await menu.resetMenuDefaults(props.menuId)
     if (restored) {
       message.success(t('common.updateSuccess'))
       emit('restored')

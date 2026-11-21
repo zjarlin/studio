@@ -81,5 +81,10 @@ export type {
 export { MenuReadService } from './menu-read.ts'
 export type { MenuBreadcrumb, MenuListQuery, MenuNodeView, MenuSimpleView, MenuView } from './menu-read.ts'
 export { MenuCatalogService } from './service.ts'
+export {
+  normalizeApplication,
+  parsePreferenceValue,
+  UserPreferenceService,
+} from './preference-service.ts'
 export { createMenuRouter } from './trpc.ts'
 export type { MenuRouterDependencies, MenuSharedHttp } from './trpc.ts'

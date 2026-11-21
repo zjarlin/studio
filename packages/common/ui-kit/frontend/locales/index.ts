@@ -14,6 +14,11 @@ export const configureMessages = (...sources: Record<string, string>[]): void =>
   Object.assign(messages, defaults, ...sources)
 }
 
+/** 由自注册功能插件追加自己的扁平词条，不覆盖其他功能包。 */
+export const mergeMessages = (...sources: Record<string, string>[]): void => {
+  Object.assign(messages, ...sources)
+}
+
 /** vue-i18n 的 flatJson 会改写入参，必须给它副本。 */
 export const copyMessages = (): Record<string, string> => ({ ...messages })
 

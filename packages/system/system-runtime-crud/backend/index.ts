@@ -4,6 +4,7 @@ export type {
   RuntimeCrudDbConnection,
   RuntimeCrudDbQueryResult,
   RuntimeCrudDbSession,
+  RuntimeResourceMenu,
 } from './database-runtime.ts'
 export { canonicalDecimal } from './decimal.ts'
 export { canonicalLong } from './long.ts'

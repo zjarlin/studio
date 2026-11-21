@@ -1,4 +1,3 @@
-import type { AxiosPromise } from 'axios'
 import type { DescriptionsSchema, FormSchema, Recordable, TableColumn } from './schema'
 
 /**
@@ -29,9 +28,9 @@ export type CrudSchema = Omit<TableColumn, 'children'> & {
 
 export type CrudSearchParams = {
   show?: boolean
-  api?: () => Promise<unknown>
+  api?: () => unknown
   field?: string
-} & Omit<FormSchema, 'field'>
+} & Omit<FormSchema, 'field' | 'api'>
 
 export type CrudTableParams = {
   show?: boolean
@@ -41,8 +40,8 @@ export type CrudTableParams = {
 
 export type CrudFormParams = {
   show?: boolean
-  api?: () => AxiosPromise
-} & Omit<FormSchema, 'field'>
+  api?: () => unknown
+} & Omit<FormSchema, 'field' | 'api'>
 
 export type CrudDescriptionsParams = {
   show?: boolean

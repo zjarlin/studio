@@ -1,5 +1,4 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import request from '@ui-kit/http'
 import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
 import {
   normalizeChatOptions,
@@ -14,6 +13,26 @@ import type {
   ModelOption,
   WriteOperationReview,
 } from './types'
+
+/** 本组件需要的后台传输能力；实现由宿主经 `createAiAgentServices()` 注入。 */
+export interface AiAgentTransport {
+  get<T = any>(options: AiAgentRequestOptions): Promise<T>
+  post<T = any>(options: AiAgentRequestOptions): Promise<T>
+  delete<T = any>(options: AiAgentRequestOptions): Promise<T>
+  upload<T = any>(options: AiAgentRequestOptions): Promise<T>
+}
+
+export interface AiAgentRequestOptions {
+  url: string
+  params?: Record<string, unknown> | object
+  data?: unknown
+  headers?: HeadersInit
+  responseType?: string
+  method?: string
+  signal?: AbortSignal
+  timeout?: number
+  [key: string]: unknown
+}
 
 const joinUrl = (base: string, path: string): string =>
   `${(base || '').replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
@@ -41,7 +60,10 @@ export interface ChatStreamHandlers {
   apiBase?: string
 }
 
-export const aiAgentApi = {
+export function createAiAgentApi(transport: AiAgentTransport) {
+  const request = transport
+
+  return {
   async getConversationPage(
     params: { pageNo: number; pageSize: number },
     basePath?: string,
@@ -149,4 +171,5 @@ export const aiAgentApi = {
       },
     })
   },
+  }
 }

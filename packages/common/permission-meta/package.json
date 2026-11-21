@@ -39,6 +39,14 @@
       "types": "./dist/page-catalog-plugin.d.ts",
       "import": "./dist/page-catalog-plugin.js"
     },
+    "./layout-plugins": {
+      "types": "./dist/layout-plugins.d.ts",
+      "import": "./dist/layout-plugins.js"
+    },
+    "./cordis-plugins": {
+      "types": "./dist/cordis-plugins.d.ts",
+      "import": "./dist/cordis-plugins.js"
+    },
     "./page-packages": {
       "types": "./dist/page-packages.d.ts",
       "import": "./dist/page-packages.js"

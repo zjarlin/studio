@@ -81,7 +81,7 @@
         type="warning"
         plain
         @click="handleImport"
-        v-if="checkPermi(['iot:plugin-config:update'])"
+        v-if="$hasPermi(['iot:plugin-config:update'])"
       >
         <Icon icon="ep:upload" /> 上传驱动 jar
       </el-button>
@@ -90,7 +90,7 @@
         plain
         :disabled="pluginConfig.id <= 0"
         @click="handleStatusChange(pluginConfig.status === 1 ? 0 : 1)"
-        v-if="checkPermi(['iot:plugin-config:update'])"
+        v-if="$hasPermi(['iot:plugin-config:update'])"
       >
         <Icon :icon="pluginConfig.status === 1 ? 'ep:remove' : 'ep:circle-check'" />
         {{ pluginConfig.status === 1 ? '禁用驱动' : '启用驱动' }}
@@ -101,7 +101,7 @@
         :disabled="!pluginConfig.pluginKey"
         :loading="testingDriver"
         @click="handleDriverTest"
-        v-if="checkPermi(['iot:plugin-config:query'])"
+        v-if="$hasPermi(['iot:plugin-config:query'])"
       >
         <Icon icon="ep:connection" /> 测试驱动
       </el-button>
@@ -110,7 +110,7 @@
         plain
         :disabled="!pluginConfig.pluginKey"
         @click="handleOpenTestCurl"
-        v-if="checkPermi(['iot:plugin-config:query'])"
+        v-if="$hasPermi(['iot:plugin-config:query'])"
       >
         <Icon icon="ep:document-copy" /> 测试 curl
       </el-button>
@@ -131,13 +131,6 @@ import { IotDriverApi, type IotDriverTestCurlVO } from '../driver-api'
 import { PluginConfigApi, PluginConfigVO } from '../api'
 import { useRoute } from 'vue-router'
 import { onMounted, ref } from 'vue'
-// 与 `system/user/index.vue`、`PublishPageDialog.vue` 同一写法：模板里直接用宿主注入的
-// `checkPermi`，不用 `$hasPermi`。宿主虽然注册了 `app.config.globalProperties.$hasPermi`，
-// 但本页根节点是原生 `<div>`，模板上下文退化成 `{ $, $data, $props, ... }`，拿不到
-// `ComponentCustomProperties` 的增强，`$hasPermi` 在 vue-tsc 里报 TS2339（其余 33 个
-// 用 `$hasPermi` 的页面根节点是组件，不会退化）。改成直接调用后行为完全一致：
-// main.ts 里 `globalProperties.$hasPermi = checkPermi` 与这里 import 的是同一个函数。
-import { checkPermi } from '@ui-kit/host'
 import PluginImportForm from './PluginImportForm.vue'
 import DriverTestCurlDialog from '../DriverTestCurlDialog.vue'
 import { getLoadedDriverTestCurls } from '../driverTestCurl'
@@ -174,7 +167,7 @@ const pluginConfig = ref<PluginConfigVO>({
 
 /** 获取驱动包配置 */
 const getPluginConfig = async (id: number) => {
-  pluginConfig.value = await PluginConfigApi.getPluginConfig(id)
+  pluginConfig.value = await PlugingetPluginConfig(id)
 }
 
 /** 测试驱动运行状态 */
@@ -212,7 +205,7 @@ const handleStatusChange = async (status: number) => {
     const text = status === 1 ? '启用' : '禁用'
     await message.confirm('确认要"' + text + '"驱动包吗?')
     const testCurls = status === 1 ? [] : await getLoadedDriverTestCurls(pluginConfig.value.pluginKey)
-    await PluginConfigApi.updatePluginStatus({
+    await PluginupdatePluginStatus({
       id: pluginConfig.value.id,
       status
     })

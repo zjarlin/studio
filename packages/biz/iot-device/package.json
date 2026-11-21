@@ -1,0 +1,27 @@
+{
+  "name": "@zjarlin/iot-device-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 产品与设备功能包：产品与设备（左产品树 / 右设备列表、分类维护、详情工作台）的唯一实现；装配、协议接入、驱动插件、遥测数据、概览、告警、规则、工单均已拆成独立功能包",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./backend/di.ts",
+    "./backend/*": "./backend/*",
+    "./shared/*": "./shared/*",
+    "./frontend/*": "./frontend/*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@zjarlin/plc4x-ts": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/iot-assembly-ui": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*"
+  }
+}

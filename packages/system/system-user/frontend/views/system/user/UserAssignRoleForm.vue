@@ -20,9 +20,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as PermissionApi from '@zjarlin/system-api/system/permission'
-import * as UserApi from '@zjarlin/system-api/system/user'
-import * as RoleApi from '@zjarlin/system-api/system/role'
+import { inject } from 'vue'
+
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { permission, role } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemUserAssignRoleForm' })
 
@@ -38,10 +42,10 @@ const formData = ref({
   roleIds: []
 })
 const formRef = ref() // 表单 Ref
-const roleList = ref([] as RoleApi.RoleVO[]) // 角色的列表
+const roleList = ref([] as RoleVO[]) // 角色的列表
 
 /** 打开弹窗 */
-const open = async (row: UserApi.UserVO) => {
+const open = async (row: UserVO) => {
   dialogVisible.value = true
   resetForm()
   // 设置数据
@@ -51,12 +55,12 @@ const open = async (row: UserApi.UserVO) => {
   // 获得角色拥有的菜单集合
   formLoading.value = true
   try {
-    formData.value.roleIds = await PermissionApi.getUserRoleList(row.id)
+    formData.value.roleIds = await permission.getUserRoleList(row.id)
   } finally {
     formLoading.value = false
   }
   // 获得角色列表
-  roleList.value = await RoleApi.getSimpleRoleList()
+  roleList.value = await role.getSimpleRoleList()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
@@ -70,7 +74,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    await PermissionApi.assignUserRole({
+    await permission.assignUserRole({
       userId: formData.value.id,
       roleIds: formData.value.roleIds
     })

@@ -56,8 +56,8 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 ## 宿主端口
 
 包内代码**不 import 宿主模块**（没有 `@/config`、`@/store`、`@/utils/*`、`@/hooks/*`）。
-需要应用能力时读 `@ui-kit/host` 的端口，由宿主在创建应用前注入一次（实现就在本目录
-`frontend/compat/host.ts`，宿主 `ui/src/main.ts` 调 `installHostPorts()` 注入）：
+旧页面仍可读 `@ui-kit/host` 的兼容端口。配置由 `config-center/di` 先行初始化，会话由
+`system-auth/di` 提供；权限、字典、用户资料与登录设置分别由各功能包注册，没有统一安装函数。
 
 | 注入函数 | 提供的能力 |
 |---|---|
@@ -74,15 +74,8 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 | `configureHostMessage` | 可选；不注入时 `useMessage()` 直接落到 Element Plus |
 | `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |
 
-上传组件同理：文件接口由宿主在创建应用时 `app.provide`，未注入时组件会给出明确报错。
+上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `app.provide(UPLOAD_FILE_API, previewUploadApi)` 显式覆盖。
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
-
-```ts
-import * as FileApi from '@zjarlin/system-api/infra/file/index' // 或宿主的同级转发别名
-import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
-
-app.provide(UPLOAD_FILE_API, FileApi)
-```
 
 提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案。
 `useMessage()` 比 Element Plus 多 `alertSuccess`/`alertError`/`alertWarning` 三个便捷方法。
@@ -113,7 +106,10 @@ app.provide(UPLOAD_FILE_API, FileApi)
 | `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
 | `utils/blob` | `dataURLtoBlob` |
 
-`utils/logoFile` 是全仓唯一实现，`frontend/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
+`utils/logoFile` 是全仓唯一实现，`@zjarlin/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
+
+管理后台布局已独立为 `@zjarlin/layout`，本包只提供布局依赖的基础组件、工具和宿主端口；不要再从
+旧的 `@ui-kit/layout/*` 路径已移除，布局组件统一从 `@zjarlin/layout/*` 引用。
 
 ## 权限门：`<Auth>` 与 `usePermission()`
 

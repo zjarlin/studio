@@ -53,7 +53,7 @@ root 已经在真实 Controller/SQLite 路径保存并重开原 68 项，但规�
 ## 本地新写、尚未远程验证
 
 1. `adapt.mjs` 权限扩展：调用原 `permission-meta/src/directive.ts` 的 demotePermissionDirectives；保留已有 if/else-if/else 合并语义，原稿不变。
-2. `bootstrap.mjs` 权限 provider：复用原 utils/permission.ts，仅 AST 重接 getSessionState 到只含 roles/permissions 的私有快照；初始拒绝，GET 权限信息成功后才挂载业务页面。身份变化依赖 HtmlLiveLayer.contextKey 强制重建 sandbox。禁止传令牌或读父存储。
+2. `bootstrap.mjs` 权限 provider：使用 `system-permission/shared` 的同一套判断规则，只注入 roles/permissions 私有快照；初始拒绝，GET 权限信息成功后才挂载业务页面。身份变化依赖 HtmlLiveLayer.contextKey 强制重建 sandbox。禁止传令牌或读父存储。
 3. `host-api-assets.mjs` 新增局部变量遮蔽保护、稳定字段顺序去重；原 encodeURIComponent(id) 只提取 id，由宿主编码一次。
 4. `verify-api-mapping.mjs` 中文/空格一次编码、双编码负样本与 JSON 请求体形状检查：182 失联前发起任务未拿到完成结果，不计通过。
 5. `build.mjs` 单列迁移器自建适配器，防止吞入自己的输出扩大 405 基线。
@@ -278,7 +278,7 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
   - `node --test scripts/page-symbols/*.test.mjs` → **50/50**（须在含 `ui/` 的完整树跑：`source-aliases.test.mjs` 用 `repositoryRoot/ui/package.json` 取 typescript，且要解析 `studio/packages/common/ui-kit`；只同步 `studio/` 子集时报 1 个假失败）。
   - `node --test packages/common/canvas-kernel/frontend/template/*.test.mjs` → **83/83**（含 html-symbol 44）。
   - `ui/package.json` 里全部 17 个 `*:types` 脚本 → **17/17 通过**。
-  - `node --test test/**/*.test.mjs` + ui-kit/config-center/feature-login → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
+  - `node --test test/**/*.test.mjs` + ui-kit/config-center/login-ui → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
   - 生产构建 `npx vite build` → **成功 19.9s**，`dist` 51M / 449 个 asset，`dist/devtools/index.html` + `version.json` 都在，`__VUE_PROD_DEVTOOLS__` 与 `data-source-loc` 标记都还在（AGENTS §7.5 四项静态检查全绿）。
   - `scripts/verify-devtools-bar.mjs` 在**新构建产物**上 **7/7 通过**（182 只有 `chromium_headless_shell`，脚本写死 `headless:false`，本次用 `sed` 换成 `headless:true` 的临时副本跑，断言内容不变）。
 - **修掉一个既有缺陷（非本轮引入）**：`ui/scripts/runtime-fullscreen/main.ts:110` 把 `savedIndustrial` 声明成 `unknown`，`structuredClone` 出来是 `{}`，与 `ScadaViewState.industrialScene: IndustrialScene` 不兼容 → `test:runtime-fullscreen:types` 一直红。**已证既有**：把本轮改动的 7 个文件换成 git HEAD 版本（`/tmp/verify-head-20261114`）复跑同一 tsconfig，报错逐字相同；改为 `let savedIndustrial = store.industrial as IndustrialScene | undefined` 后转绿。

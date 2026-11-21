@@ -11,6 +11,13 @@ export function cleanRow(value) {
   return value
 }
 
+function cleanSearch(value) {
+  const row = cleanRow(value)
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return {}
+  return Object.fromEntries(Object.entries(row).filter(([, entry]) =>
+    entry !== undefined && entry !== null && entry !== ''))
+}
+
 export const initialState = () => ({
   code: '', metadata: null, rows: [], loading: false, error: '',
   page: { currentPage: 1, pageSize: 10, total: 0 }, search: {}, sort: {}
@@ -91,7 +98,7 @@ export function createController(request, state, messages) {
     update: (row, _index, done, stop) => mutate('update', row, done, stop),
     remove: (row, _index, done) => mutate('delete', row, done),
     async search(value, done) {
-      state.search = cleanRow(value)
+      state.search = cleanSearch(value)
       state.page.currentPage = 1
       try { await load() } finally { done?.() }
     },

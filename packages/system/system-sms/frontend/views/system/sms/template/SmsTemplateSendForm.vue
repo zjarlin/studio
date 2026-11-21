@@ -37,7 +37,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as SmsTemplateApi from '@zjarlin/system-api/system/sms/smsTemplate'
+import { inject } from 'vue'
+
+import type { SendSmsReqVO } from '@ui-kit/system-services/system/sms/smsTemplate'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { smsTemplate } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemSmsTemplateSendForm' })
 
@@ -67,7 +72,7 @@ const open = async (id: number) => {
   // 设置数据
   formLoading.value = true
   try {
-    const data = await SmsTemplateApi.getSmsTemplate(id)
+    const data = await smsTemplate.getSmsTemplate(id)
     // 设置动态表单
     formData.value.content = data.content
     formData.value.params = data.params
@@ -95,8 +100,8 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as SmsTemplateApi.SendSmsReqVO
-    const logId = await SmsTemplateApi.sendSms(data)
+    const data = formData.value as SendSmsReqVO
+    const logId = await smsTemplate.sendSms(data)
     if (logId) {
       message.success('提交发送成功！发送结果，见发送日志编号：' + logId)
     }

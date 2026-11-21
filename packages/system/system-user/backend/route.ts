@@ -834,4 +834,3 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null; status:
     status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
   }
 }
-

@@ -37,7 +37,7 @@
           class="!w-240px"
         >
           <el-option
-            v-for="item in NotifyMessageApi.NOTIFY_MESSAGE_TYPE_OPTIONS"
+            v-for="item in NOTIFY_MESSAGE_TYPE_OPTIONS"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -110,7 +110,7 @@
       </el-table-column>
       <el-table-column label="消息类型" align="center" prop="type" width="120">
         <template #default="scope">
-          {{ NotifyMessageApi.getNotifyMessageTypeLabel(scope.row.type) }}
+          {{ notifyMessage.getNotifyMessageTypeLabel(scope.row.type) }}
         </template>
       </el-table-column>
       <el-table-column label="是否已读" align="center" prop="readStatus" width="100">
@@ -158,16 +158,22 @@
   <NotifyMessageDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as NotifyMessageApi from '@zjarlin/system-api/system/notify/message'
+import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
+import { NOTIFY_MESSAGE_TYPE_OPTIONS } from '@ui-kit/system-services/system/notify/message'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import NotifyMessageDetail from './NotifyMessageDetail.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notifyMessage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemNotifyMessage' })
 
 const loading = ref(true)
 const total = ref(0)
-const list = ref<NotifyMessageApi.NotifyMessageVO[]>([])
+const list = ref<NotifyMessageVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -183,7 +189,7 @@ const queryFormRef = ref()
 const getList = async () => {
   loading.value = true
   try {
-    const data = await NotifyMessageApi.getNotifyMessagePage(queryParams)
+    const data = await notifyMessage.getNotifyMessagePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -205,7 +211,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: NotifyMessageApi.NotifyMessageVO) => {
+const openDetail = (data: NotifyMessageVO) => {
   detailRef.value.open(data)
 }
 

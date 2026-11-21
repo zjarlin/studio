@@ -93,11 +93,11 @@
 
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,scada}`；前端 `packages/biz/{iot,iot-data,iot-overview,iot-assembly,iot-driver,iot-alert,iot-rule,iot-workorder,scada-ui}` —— 一个功能一个包，`iot-*` 七个包同源于单个 `iot`（`iot` 自身只余「产品与设备」），拆分只搬目录不改组件路径。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,scada}`；前端 `packages/biz/{iot-device,iot-data,iot-overview,iot-assembly,iot-driver,iot-alert,iot-rule,iot-workorder,scada-ui,login-ui}` —— 一个功能一个包，`iot-device` 只承载产品与设备，其他 IoT 能力各自独立成包，拆分只搬目录不改组件路径。
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
-- **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
-- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,feature-login,online-openapi,axios-configuration,page-agent}`；`packages/common/plc4x-ts` 是同一归属下的 **Node 半边**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件），PLC 协议底层只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/json-kit` 同样是 Node 侧通用能力（只有 `shared/`，纯函数、零运行时依赖，JSON 解析与 `$` 指令键剥离只此一份）。
+- **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent}`，系统服务契约由 `common/ui-kit/system-services` 提供。
+- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`；`packages/common/plc4x-ts` 是同一归属下的 **Node 半边**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件），PLC 协议底层只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/json-kit` 同样是 Node 侧通用能力（只有 `shared/`，纯函数、零运行时依赖，JSON 解析与 `$` 指令键剥离只此一份）。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -115,7 +115,39 @@
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + 页面目录，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
 - **包根按半边分，不按「每个包都要有一份齐全的目录」分**：一个功能包根下只有它真正拥有的那几块 —— `shared/`（三边可 import 的契约）、`backend/`（Cordis 插件、router/service）、`frontend/`（页面与前端实现）、`tests/`、`migrations/`。**没有 `src/` 这一层**。
+  - 功能包的 `frontend/` 只能依赖本包 `shared/` 和通用前端包；页面通过 `injectService(sharedToken)` 取实现，禁止直接 import 本包 `backend/`、Cordis、HTTP 适配器或 PLC 实现。
   - 纯后端包 = `shared/ + backend/ + tests/`（例：`common/platform-{bus,db,http}`、`common/plc4x-ts`）；没有 `pages.ts`、没有 `frontend/`，也不导出 `./pages`，门禁不认成页面包，这不是缺陷。
+  - `packages/common/cordis-ext` 是通用 Cordis/Inversify DI 桥接包，采用 `backend/` + `frontend/` + `tests/` 布局。`backend/` 负责 Cordis 生命周期，`frontend/` 只把唯一解析器接入 Vue；它不替代 Cordis 插件系统，也不允许业务服务逐个调用 Vue `app.provide()`。
+  - `cordis-ext` 为每个 Cordis 根 Context 创建独立的 Inversify `Container`，通过 `static provide = 'di'` 暴露 `ctx.di.get(token)` 与 `ctx.di.getAll(token)`。token 优先使用抽象类；接口契约必须导出 `symbol`，禁止业务代码散落弱类型字符串。
+  - Cordis 负责插件装载与 Fiber 卸载，Inversify 负责构造函数注入和多绑定解析。`bindInstance` / `bindClass` 只返回当前 binding 的精确 disposer；注册插件必须用当前 Fiber 的 `ctx.effect(() => ctx.di.bindClass(...))` 托管它，在卸载时按 binding id `unbind`；不得把实例偷偷放入全局数组。
+  - `getAll()` 无绑定返回空数组，适合实时读取驱动、协议等多实现目录；不要把结果缓存成跨插件生命周期的单例。`get()` 遇到多个绑定应保留歧义错误，不按注册顺序选第一个。模块不会扫描磁盘，宿主仍需显式 `root.plugin(InversifyBridge)` 并 import 启用功能包的 `./di` 入口。
+  - `cordis-ext` 内部依赖和装饰器约定固定为 `@deepseek-ai/cordis@4.1.0`、`inversify@8.3.0`、`@inversifyjs/binding-decorators@3.0.1`、`reflect-metadata@0.2.2`；实现包保持 `experimentalDecorators: true` 与 `emitDecoratorMetadata: true`。消费方只在自己的 `package.json` 依赖 `@zjarlin/cordis-ext: workspace:*`，只使用桥接包导出的 API，不复制 Container、Service、Context augmentation 或 disposer 实现。
+  - **普通业务服务必须使用注解注册**：实现类在功能包的 `backend/di.ts` 中显式 import，并用 `@Single(sharedToken)` / `@Provides(sharedToken)` 声明绑定；桥接层装载注解元数据后统一 `getAll` provider 注册项，再逐项调用 `ctx.provide`。服务名默认取 `Symbol.for(serviceName)` 的 key；只有需要特殊 Cordis 名称时才声明 `static provide`。
+  - **功能包导出 `./di` 只是显式入口，不是文件系统扫描**。宿主 Vite 依赖发现器可以读取直接依赖包的 `package.json`，只导入其 `./di`；禁止 `import.meta.glob` 扫描 provider、遍历源码目录、维护每个服务的宿主 import 清单，或为每个 DI 服务写一个空 `./cordis-plugin` 只为触发 import。
+  - **真正的 Cordis 业务插件与 DI 入口分开**：有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；仅提供注解 provider 的功能包只导出 `./di`。两者都存在时分别装载，不要把 DI provider 包装成空 Cordis 插件。
+  - **普通服务的最小消费代码必须长这样**：
+    ```ts
+    import { Single } from "@zjarlin/cordis-ext/frontend"
+    import { DeviceDriver } from "../shared/index.ts"
+
+    @Single(DeviceDriver)
+    export class ModbusDriver extends DeviceDriver {
+      readonly protocol = "modbus"
+      readonly label = "Modbus"
+    }
+    ```
+  - 组合根必须显式装载桥接，并在需要目录时即时读取：
+    ```ts
+    const root = new Context()
+    await root.plugin(InversifyBridge)
+
+    const options = root.di.getAll(DeviceDriver).map((driver) => ({
+      label: driver.label,
+      value: driver.protocol,
+    }))
+    ```
+  - 构造函数注入必须使用运行时存在的 token：抽象类直接用 `@multiInject(DeviceDriver)`；接口要同时导出 `interface` 和 `const DeviceLabeler = Symbol("DeviceLabeler")`，再用 `ctx.di.get(DeviceLabeler)`。不要写 `ctx.di.get<SomeInterface>()`，泛型不会生成运行时 token。
+  - `@Component` / `@Single` / `@Provides` 只产生 Inversify 元数据，不会扫描磁盘；功能包必须提供显式 `backend/di.ts`，由宿主导入 `./di` 后再初始化桥接。动态运行期 provider 若确实不是静态注解类，才使用 `ctx.di.bindClass` / `ctx.di.bindInstance`，并必须交给当前 Cordis Fiber 的 disposer；这不是普通业务服务的默认注册方式。
   - 纯前端包 = `frontend/`（例：`common/ui-kit`、`biz/scada-kernel`）。
   - 带页面的包 = `pages.ts`（包根）+ `frontend/views/**`。`permission-meta` 的 `discoverPagePackages` 仍兼容历史布局 `src/views/**`（存量项目迁移期），但**本仓 47 个包已全部是 `frontend/views`，不要再新开 `src/`**；`component` 一律相对页面目录推导，与后端菜单 `component` 逐字对应。
 - 与业务数据源无关的通用组件必须下沉 `packages/common/*`，不得在宿主 `ui/` 与 Studio 各留一份；业务特化接口不修改通用组件，按 `packages/vue-component-convention.md` 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。

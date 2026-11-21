@@ -387,7 +387,7 @@ const testingDriverKeys = ref<string[]>([])
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PluginConfigApi.getPluginConfigPage(queryParams)
+    const data = await PlugingetPluginConfigPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -430,7 +430,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await PluginConfigApi.deletePluginConfig(id)
+    await PlugindeletePluginConfig(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -441,7 +441,7 @@ const handleDelete = async (id: number) => {
 const handleReload = async () => {
   try {
     await message.confirm('确认要重新加载已启用驱动包吗?')
-    await PluginConfigApi.reloadPluginConfig()
+    await PluginreloadPluginConfig()
     message.success('重新加载成功')
     await getList()
   } catch {}
@@ -476,7 +476,7 @@ const handleStatusChange = async (row: PluginConfigVO, status: number) => {
     const text = status === 1 ? '启用' : '禁用'
     await message.confirm('确认要"' + text + '"驱动包吗?')
     const testCurls = status === 1 ? [] : await getLoadedDriverTestCurls(row.pluginKey)
-    await PluginConfigApi.updatePluginStatus({
+    await PluginupdatePluginStatus({
       id: row.id,
       status
     })

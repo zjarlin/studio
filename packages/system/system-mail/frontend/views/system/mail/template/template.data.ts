@@ -1,11 +1,10 @@
 import type { CrudSchema } from '@ui-kit/types/crud'
+import { DICT_TYPE } from '@ui-kit/host'
+import { useCrudSchemas } from '@ui-kit/hooks/useCrudSchemas'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { TableColumn } from '@ui-kit/types'
-import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
-
-// 邮箱账号的列表
-const accountList = await MailAccountApi.getSimpleMailAccountList()
-
+import { required } from '@ui-kit/utils/formRules'
+import type { MailAccountVO } from '@ui-kit/system-services/system/mail/account'
+import type { TableColumn } from '@ui-kit/types'
 // 表单校验
 export const rules = reactive({
   name: [required],
@@ -17,7 +16,8 @@ export const rules = reactive({
   status: [required]
 })
 
-const crudSchemas = reactive<CrudSchema[]>([
+function createCrudSchemas(accountList: MailAccountVO[]) {
+  return reactive<CrudSchema[]>([
   {
     label: '模板编码',
     field: 'code',
@@ -67,7 +67,7 @@ const crudSchemas = reactive<CrudSchema[]>([
     search: {
       show: true,
       component: 'Select',
-      api: () => accountList,
+      api: async () => accountList,
       componentProps: {
         optionsAlias: {
           labelField: 'mail',
@@ -80,7 +80,7 @@ const crudSchemas = reactive<CrudSchema[]>([
     },
     form: {
       component: 'Select',
-      api: () => accountList,
+      api: async () => accountList,
       componentProps: {
         optionsAlias: {
           labelField: 'mail',
@@ -135,5 +135,9 @@ const crudSchemas = reactive<CrudSchema[]>([
     field: 'action',
     isForm: false
   }
-])
-export const { allSchemas } = useCrudSchemas(crudSchemas)
+  ])
+}
+
+export function createAllSchemas(accountList: MailAccountVO[]) {
+  return useCrudSchemas(createCrudSchemas(accountList))
+}

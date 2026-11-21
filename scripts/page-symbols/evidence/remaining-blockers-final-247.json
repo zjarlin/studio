@@ -45962,7 +45962,7 @@
       "npmLockSources": {}
     },
     {
-      "entry": "studio/packages/common/feature-login/src/LoginPage.vue",
+      "entry": "studio/packages/biz/login-ui/src/LoginPage.vue",
       "id": "source-527f06fd66a72aa96335",
       "requiresPermission": false,
       "dataProviders": {
@@ -46016,22 +46016,22 @@
           "changes": []
         },
         {
-          "path": "studio/packages/common/feature-login/src/LoginPage.vue",
+          "path": "studio/packages/biz/login-ui/src/LoginPage.vue",
           "originalSha256": "abba41f14f0493bdc45c585fe7fd0d91e91a76ef1cc166d4c5103e8092e7e479",
           "changes": []
         },
         {
-          "path": "studio/packages/common/feature-login/src/LoginPresentation.vue",
+          "path": "studio/packages/biz/login-ui/src/LoginPresentation.vue",
           "originalSha256": "84ac26c1fc4e37abe7fc8edd2fbd68d2feb904de52a193175b637098754973e5",
           "changes": []
         },
         {
-          "path": "studio/packages/common/feature-login/src/i18n.ts",
+          "path": "studio/packages/biz/login-ui/src/i18n.ts",
           "originalSha256": "068b928b83ae72e428a0847d0b3f228eccdc87461104b71111e000f4a3eef035",
           "changes": []
         },
         {
-          "path": "studio/packages/common/feature-login/src/messages.ts",
+          "path": "studio/packages/biz/login-ui/src/messages.ts",
           "originalSha256": "0ede7589e5aad6ac5b511a6aff9a359e0f51d8eee3979c8c0a1567ba896a7661",
           "changes": []
         },

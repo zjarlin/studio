@@ -17,19 +17,20 @@
   角色对目录的授权一并失效。功能字段真要覆盖时写包根 `pages.config.json` 的 `pages`。
   表单是列表页内的弹窗，不是独立路由。
 - 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
-- 租户套餐表单额外依赖 `@zjarlin/system-api/system/menu`（`getSimpleMenusList()` 拉菜单树）
+- 租户套餐表单额外依赖 `@ui-kit/system-services/system/menu`（`getSimpleMenusList()` 拉菜单树）
   与 `@ui-kit/utils/tree`（把菜单树转成 `el-tree` 可用的节点结构）。
-- 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），不注册页面，
-  由宿主 `App.vue` 通过 `AdminLayout.tenantSelector` 注入；`frontend/components/messages.ts` 是它的中文词条。
+- 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），通过
+  [layout-plugin.ts](frontend/layout-plugin.ts) 自动注册到 `@zjarlin/layout` 顶栏扩展点；宿主不再手工 import 或传参。
+  `frontend/components/messages.ts` 是它的中文词条。
 
 ## 接口
 
 | 用途 | 前端子路径 | 后端 `routeKey` |
 | --- | --- | --- |
-| 租户 CRUD + 导出 | `@zjarlin/system-api/system/tenant` | `/system/tenant` |
-| 租户下拉（切换器） | `@zjarlin/system-api/system/tenant` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
-| 租户套餐 CRUD | `@zjarlin/system-api/system/tenantPackage` | `/system/tenant-package` |
-| 套餐可选菜单树 | `@zjarlin/system-api/system/menu` | `/system/menu` |
+| 租户 CRUD + 导出 | `@ui-kit/system-services/system/tenant` | `/system/tenant` |
+| 租户下拉（切换器） | `@ui-kit/system-services/system/tenant` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
+| 租户套餐 CRUD | `@ui-kit/system-services/system/tenantPackage` | `/system/tenant-package` |
+| 套餐可选菜单树 | `@ui-kit/system-services/system/menu` | `/system/menu` |
 
 后端在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在 `studio/lib/system/user`
 的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，所以 `/simple-list` 可用。
@@ -45,7 +46,7 @@
    `setVisitTenantId(id)`，它走 `writeSession()` 使 `sessionRevision++`；
    读侧 `getVisitTenantId()` 缺省回落 `tenantId`。经 `@ui-kit/host` 暴露给本包，本包不自己存状态
    （组件注释写明：真相源始终是宿主会话，否则刷新页面、跨标签页切换后两处会不一致）。
-2. 数据源：`@zjarlin/system-api/system/tenant` 的 `getTenantList()` 打 `GET /system/tenant/simple-list`
+2. 数据源：`@ui-kit/system-services/system/tenant` 的 `getTenantList()` 打 `GET /system/tenant/simple-list`
    （后端 `TenantController` 的 `enabledOperations` 含 `SIMPLE_LIST`）。
 3. 传输：传输层 `visit-tenant-id` 头已经接通，切换器只是写这个值。
 4. 权限：跨租户代访问要求登录主体持有 `GET:/system/tenant/**` 或 `*:*`
@@ -69,7 +70,7 @@
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
 （见 [package.json](package.json)）。宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 
 ## 验证

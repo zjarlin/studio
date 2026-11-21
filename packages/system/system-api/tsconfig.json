@@ -1,5 +1,4 @@
 {
-  // 本包前端与后端共用类型检查；运行时依赖由消费工作区安装。
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "target": "ESNext",
@@ -17,5 +16,5 @@
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "frontend"]
+  "exclude": ["node_modules"]
 }

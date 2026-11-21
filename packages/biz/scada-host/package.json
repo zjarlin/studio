@@ -8,11 +8,13 @@
     ".": "./frontend/api/http.ts",
     "./api": "./frontend/api/scadaApi.ts",
     "./i18n": "./frontend/i18n/messages.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./host": "./frontend/host/identity.ts",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",

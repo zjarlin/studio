@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import {
   HOST_BUILD_CONFIG_KEYS,
+  HOST_AUTH_IMPLEMENTATION,
   privateContextAccesses,
   storageContextAccesses,
   privateContextImportBlocked,
@@ -49,12 +50,13 @@ for (const source of storageReads) {
   assert(inspectStorage(source, source.startsWith('<') ? 'input.vue' : 'input.ts').length > 0, source)
 }
 
-const trustedHostAuth = fs.readFileSync(path.join(root, 'studio/packages/common/ui-kit/frontend/host/auth.ts'), 'utf8')
-assert.deepEqual(inspect(trustedHostAuth, 'studio/packages/common/ui-kit/frontend/host/auth.ts'), [])
+const trustedHostAuth = fs.readFileSync(path.join(root, HOST_AUTH_IMPLEMENTATION), 'utf8')
+assert.deepEqual(inspect(trustedHostAuth, HOST_AUTH_IMPLEMENTATION), [])
 const tenantSelect = fs.readFileSync(path.join(root, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), 'utf8')
 assert.deepEqual(inspect(tenantSelect, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), [])
 
-const hostAuthTarget = 'studio/packages/common/ui-kit/frontend/host/auth.ts'
+const hostAuthTarget = HOST_AUTH_IMPLEMENTATION
+assert.equal(privateContextImportBlocked([{ target: 'studio/packages/system/system-auth/frontend/session.ts', names: ['getSessionState'] }]), true)
 const legacyAuthTarget = 'studio/packages/common/ui-kit/frontend/utils/auth.ts'
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['getVisitTenantId', 'setVisitTenantId'] }]), false)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: true, names: ['HostAuthPort'] }]), false)

@@ -3,16 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统管理共享 API：前端 REST 客户端与后端 tRPC/REST 协议适配器。",
+  "description": "系统管理后端 tRPC 与旧 REST 协议适配器。",
   "exports": {
     ".": "./backend/index.ts",
     "./backend": "./backend/index.ts",
-    "./shared": "./shared/index.ts",
-    "./infra/*": "./frontend/infra/*",
-    "./system/*": "./frontend/system/*"
-  },
-  "peerDependencies": {
-    "dayjs": "*"
+    "./shared": "./shared/index.ts"
   },
   "scripts": {
     "test": "bun test tests",

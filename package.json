@@ -9,9 +9,10 @@
   "scripts": {
     "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
-    "test": "pnpm run test:ui-kit && pnpm run test:column-browser && pnpm run test:config-center && pnpm run test:feature-login && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols && pnpm run test:system-user",
+    "test": "pnpm run test:ui-kit && pnpm run test:layout && pnpm run test:column-browser && pnpm run test:config-center && pnpm run test:login-ui && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols && pnpm run test:system-user",
     "test:config-center": "node --test 'packages/common/config-center/frontend/**/*.test.mjs'",
-    "test:feature-login": "node --test 'packages/common/feature-login/frontend/**/*.test.mjs'",
+    "test:login-ui": "node --test 'packages/biz/login-ui/frontend/**/*.test.mjs'",
+    "test:layout": "node --test 'packages/common/layout/frontend/**/*.test.mjs'",
     "test:openapi-workbench": "pnpm --dir packages/common/openapi-workbench test",
     "typecheck": "pnpm --dir packages/common/openapi-workbench typecheck && pnpm --dir packages/common/permission-meta typecheck",
     "test:permission-meta": "pnpm --dir packages/common/permission-meta test",

@@ -43,8 +43,11 @@ const fallback: HostDictPort = {
 let port: HostDictPort = fallback
 
 /** 宿主启动时注入字典读模型。 */
-export function configureHostDict(next: HostDictPort): void {
-  port = { ...fallback, ...next }
+export function configureHostDict(next: HostDictPort): () => void {
+  port = next
+  return () => {
+    if (port === next) port = fallback
+  }
 }
 
 export const loadDictOptions = async (): Promise<void> => {

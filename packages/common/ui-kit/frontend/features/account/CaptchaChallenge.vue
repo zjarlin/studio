@@ -23,7 +23,9 @@ const busy = ref(false)
 const errorMessage = ref('')
 const session = createCaptchaSession({
     type: props.type,
-    post: (url, data, signal) => request.postOriginal({ url, data, signal })
+    post: (url, data, signal) => request.postOriginal({
+        url, data, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+    })
 })
 const canVerify = computed(
     () =>
@@ -180,7 +182,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <el-dialog :model-value="true" :title="t('account.captchaTitle')" width="min(390px, calc(100vw - 32px))"
+    <el-dialog :model-value="true" :title="t('account.serverCaptchaTitle')" width="min(390px, calc(100vw - 32px))"
         align-center append-to-body :close-on-click-modal="false" @update:model-value="close">
         <div class="captcha-challenge" :aria-busy="busy">
             <el-alert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" role="alert" />

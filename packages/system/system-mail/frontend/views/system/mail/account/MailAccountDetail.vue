@@ -4,8 +4,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
+import { inject } from 'vue'
+
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { allSchemas } from './account.data'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMailAccountDetail' })
 
@@ -19,7 +23,7 @@ const open = async (id: number) => {
   // 设置数据
   detailLoading.value = true
   try {
-    detailData.value = await MailAccountApi.getMailAccount(id)
+    detailData.value = await mailAccount.getMailAccount(id)
   } finally {
     detailLoading.value = false
   }

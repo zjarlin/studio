@@ -310,10 +310,14 @@
 </template>
 
 <script setup lang="ts">
+import { inject } from 'vue'
+
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { LlmConfigApi, LlmPromptApi } from '@zjarlin/system-api/system/llm'
-import type { LlmConfigVO, LlmPromptVO } from '@zjarlin/system-api/system/llm'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { LlmConfigVO, LlmPromptVO } from '@ui-kit/system-services/system/llm'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { llm } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemLlmConfig' })
 
@@ -340,7 +344,7 @@ const configQueryParams = reactive({
 const getConfigList = async () => {
   configLoading.value = true
   try {
-    const data = await LlmConfigApi.getPage(configQueryParams)
+    const data = await llm.config.getPage(configQueryParams)
     configList.value = data.list
     configTotal.value = data.total
   } finally {
@@ -392,7 +396,7 @@ const openConfigForm = async (type: 'create' | 'update', id?: number) => {
   if (id) {
     configFormLoading.value = true
     try {
-      configFormData.value = await LlmConfigApi.get(id)
+      configFormData.value = await llm.config.get(id)
     } finally {
       configFormLoading.value = false
     }
@@ -429,10 +433,10 @@ const submitConfigForm = async () => {
   configFormLoading.value = true
   try {
     if (configFormType.value === 'create') {
-      await LlmConfigApi.create(configFormData.value)
+      await llm.config.create(configFormData.value)
       message.success(t('common.createSuccess'))
     } else {
-      await LlmConfigApi.update(configFormData.value)
+      await llm.config.update(configFormData.value)
       message.success(t('common.updateSuccess'))
     }
     configFormVisible.value = false
@@ -445,20 +449,20 @@ const submitConfigForm = async () => {
 const handleDeleteConfig = async (id: number) => {
   try {
     await message.delConfirm()
-    await LlmConfigApi.delete(id)
+    await llm.config.delete(id)
     message.success(t('common.delSuccess'))
     await getConfigList()
   } catch {}
 }
 
 const handleTestConfig = async (row: LlmConfigVO) => {
-  await LlmConfigApi.test({ id: row.id })
+  await llm.config.test({ id: row.id })
   message.success('测试通过')
 }
 
 const handleCopyApiKey = async (row: LlmConfigVO) => {
   await message.confirm('确定复制该配置的 API Key？')
-  const apiKey = await LlmConfigApi.revealApiKey(row.id!)
+  const apiKey = await llm.config.revealApiKey(row.id!)
   await navigator.clipboard.writeText(apiKey)
   message.success('已复制')
 }
@@ -477,7 +481,7 @@ const promptQueryParams = reactive({
 const getPromptList = async () => {
   promptLoading.value = true
   try {
-    const data = await LlmPromptApi.getPage(promptQueryParams)
+    const data = await llm.prompt.getPage(promptQueryParams)
     promptList.value = data.list
     promptTotal.value = data.total
   } finally {
@@ -524,7 +528,7 @@ const openPromptForm = async (type: 'create' | 'update', id?: number) => {
   if (id) {
     promptFormLoading.value = true
     try {
-      promptFormData.value = await LlmPromptApi.get(id)
+      promptFormData.value = await llm.prompt.get(id)
     } finally {
       promptFormLoading.value = false
     }
@@ -548,10 +552,10 @@ const submitPromptForm = async () => {
   promptFormLoading.value = true
   try {
     if (promptFormType.value === 'create') {
-      await LlmPromptApi.create(promptFormData.value)
+      await llm.prompt.create(promptFormData.value)
       message.success(t('common.createSuccess'))
     } else {
-      await LlmPromptApi.update(promptFormData.value)
+      await llm.prompt.update(promptFormData.value)
       message.success(t('common.updateSuccess'))
     }
     promptFormVisible.value = false
@@ -564,7 +568,7 @@ const submitPromptForm = async () => {
 const handleDeletePrompt = async (id: number) => {
   try {
     await message.delConfirm()
-    await LlmPromptApi.delete(id)
+    await llm.prompt.delete(id)
     message.success(t('common.delSuccess'))
     await getPromptList()
   } catch {}

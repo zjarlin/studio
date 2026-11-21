@@ -16,10 +16,14 @@
   </el-form>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import type { FormInstance, FormRules } from 'element-plus'
 
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { hostComponent } from '@ui-kit/host'
-import { updateUserPassword } from '@zjarlin/system-api/system/user/profile'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { profile } = resolveSystemServices(inject)
 
 defineOptions({ name: 'ResetPwd' })
 
@@ -63,7 +67,7 @@ const submit = (formEl: FormInstance | undefined) => {
   if (!formEl) return
   formEl.validate(async (valid) => {
     if (valid) {
-      await updateUserPassword(password.oldPassword, password.newPassword)
+      await profile.updateUserPassword(password.oldPassword, password.newPassword)
       message.success(t('common.updateSuccess'))
     }
   })

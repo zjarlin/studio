@@ -3,12 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统基础页面包（参数配置、字典、岗位）：页面，以及字典与系统参数读侧的后端能力。",
+  "description": "字典与系统参数的后端读服务及旧 REST 路由。",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
-    "./backend": "./backend/index.ts",
-    "./frontend/*": "./frontend/*"
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts"
   },
   "scripts": {
     "test": "bun test tests",
@@ -18,22 +16,6 @@
     "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
-  },
-  "peerDependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
-  },
-  "peerDependenciesMeta": {
-    "vue": {
-      "optional": true
-    },
-    "element-plus": {
-      "optional": true
-    },
-    "@zjarlin/ui-kit": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",

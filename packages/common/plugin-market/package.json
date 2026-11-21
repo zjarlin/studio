@@ -1,0 +1,22 @@
+{
+  "name": "@zjarlin/plugin-market",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cordis 前端插件市场与 Vue 应用生命周期桥接。",
+  "exports": {
+    ".": "./frontend/index.ts",
+    "./shared": "./shared/index.ts",
+    "./pages": "./pages.ts",
+    "./frontend/*": "./frontend/*",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "peerDependencies": {
+    "@zjarlin/ui-kit": "workspace:*",
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5"
+  }
+}

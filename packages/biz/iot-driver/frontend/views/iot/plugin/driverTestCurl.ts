@@ -3,19 +3,16 @@ import {
   type IotDriverVO,
   type IotDriverTestCurlVO
 } from './driver-api'
-import { getAccessToken } from '@ui-kit/host'
+import { appConfig, getAccessToken } from '@ui-kit/host'
 
 const apiBaseUrl = () => {
-  const baseUrl = import.meta.env.VITE_BASE_URL || ''
-  if (baseUrl && baseUrl !== '/') {
-    return baseUrl.replace(/\/$/, '')
-  }
-  return window.location.origin
+  const parsed = new URL(appConfig.apiBase, window.location.origin)
+  return parsed.origin
 }
 
 const adminApiPrefix = () => {
-  const prefix = import.meta.env.VITE_API_URL || '/admin-api'
-  return prefix.replace(/\/$/, '')
+  const parsed = new URL(appConfig.apiBase, window.location.origin)
+  return parsed.pathname.replace(/\/$/, '') || '/'
 }
 
 export const getLoadedDriverTestCurls = async (pluginKey?: string) => {

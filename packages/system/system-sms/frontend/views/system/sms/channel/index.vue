@@ -148,10 +148,15 @@
   <SmsChannelForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SmsChannelForm from './SmsChannelForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { smsChannel } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemSmsChannel' })
 
@@ -174,7 +179,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await SmsChannelApi.getSmsChannelPage(queryParams)
+    const data = await smsChannel.getSmsChannelPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -206,7 +211,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await SmsChannelApi.deleteSmsChannel(id)
+    await smsChannel.deleteSmsChannel(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -215,7 +220,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: SmsChannelApi.SmsChannelVO[]) => {
+const handleRowCheckboxChange = (rows: SmsChannelVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -224,7 +229,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await SmsChannelApi.deleteSmsChannelList(checkedIds.value)
+    await smsChannel.deleteSmsChannelList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

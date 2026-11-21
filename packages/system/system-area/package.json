@@ -23,13 +23,17 @@
   },
   "peerDependencies": {
     "vue": "^3.5.0",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
       "optional": true
     },
     "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
       "optional": true
     }
   },

@@ -5,7 +5,12 @@ import request from '@ui-kit/config/axios'
 import { accountState, loadProfile } from '@ui-kit/features/account/account'
 import { setDictMap } from '@ui-kit/utils/dict'
 import { t } from '@ui-kit/locales'
-import { buildNavigation, type MenuRecord, type NavigationItem } from './catalog.mjs'
+import {
+  buildNavigation,
+  markDeprecatedSystemMenus,
+  type MenuRecord,
+  type NavigationItem
+} from './catalog.mjs'
 import {
   applyMenuAccess,
   beginMenuAssembly,
@@ -31,6 +36,105 @@ const sessionExpired = (error: unknown): boolean => {
   return failure?.status === 401 || Number(failure?.code) === 401
 }
 
+interface RuntimeResourceEntry {
+  code: string
+  label: string
+  metadataEditable?: boolean
+  menu?: {
+    name?: string
+    path?: string
+    parent?: string
+    icon?: string
+    sort?: number
+    visible?: boolean
+  }
+}
+
+const flattenMenus = (menus: readonly MenuRecord[]): MenuRecord[] => {
+  const rows: MenuRecord[] = []
+  const visit = (items: readonly MenuRecord[], parentId?: string | number) => {
+    for (const item of items) {
+      const row = item.parentId === undefined && parentId !== undefined ? { ...item, parentId } : { ...item }
+      rows.push(row)
+      visit(item.children ?? [], item.id)
+    }
+  }
+  visit(menus)
+  return rows
+}
+
+/** 运行期资源就是菜单声明，页面组件统一复用 RuntimeData。 */
+const appendRuntimeResourceMenus = (
+  menus: readonly MenuRecord[],
+  resources: readonly RuntimeResourceEntry[],
+): MenuRecord[] => {
+  const usable = resources.filter((resource) => resource.code && resource.menu?.visible !== false)
+  if (!usable.length) return [...menus]
+
+  const rows = flattenMenus(menus)
+  const result = [...menus]
+  const syntheticParents = new Map<string, string>()
+  const findParent = (name: string): MenuRecord | undefined =>
+    rows.find((row) => {
+      if (row.name !== name) return false
+      const type = Number(row.type)
+      return type === 1 || (!Number.isFinite(type) && !row.component)
+    })
+  const usedPaths = new Set(rows.map((row) => row.path))
+  const parentIds = new Map<string, string | number>()
+
+  for (const resource of usable) {
+    const parentName = resource.menu?.parent?.trim() || '基础设施'
+    const parent = findParent(parentName)
+    let parentId = parent?.id
+    if (parentId === undefined) {
+      const syntheticId = syntheticParents.get(parentName) ?? `runtime-directory:${parentName}`
+      syntheticParents.set(parentName, syntheticId)
+      parentId = syntheticId
+      if (!rows.some((row) => String(row.id) === syntheticId)) {
+        const synthetic: MenuRecord = {
+          id: syntheticId,
+          parentId: 0,
+          name: parentName,
+          path: parentName === '基础设施' ? 'runtime-data' : `runtime-${resource.code}`,
+          icon: 'ep:collection',
+          type: 1,
+          status: 1,
+          visible: true,
+          sort: 9000,
+          alwaysShow: true,
+        }
+        rows.push(synthetic)
+        result.push(synthetic)
+      }
+    }
+    parentIds.set(parentName, parentId)
+  }
+
+  for (const resource of usable) {
+    const menu = resource.menu ?? {}
+    const basePath = menu.path?.trim() || resource.code
+    const path = usedPaths.has(basePath) ? `resource-${resource.code}` : basePath
+    usedPaths.add(path)
+    result.push({
+      id: `runtime-resource:${resource.code}`,
+      parentId: parentIds.get(menu.parent?.trim() || '基础设施'),
+      name: menu.name?.trim() || resource.label || resource.code,
+      path,
+      icon: menu.icon || 'ep:grid',
+      sort: Number.isFinite(menu.sort) ? menu.sort : 0,
+      type: 2,
+      status: 1,
+      visible: menu.visible !== false,
+      keepAlive: true,
+      component: 'data/index',
+      componentName: 'RuntimeData',
+      runtimeResource: resource.code,
+    })
+  }
+  return result
+}
+
 // 导航取数与路由装配归状态层，布局只负责展示与触发刷新。
 export function useMenuNavigation() {
   const navigation = ref<NavigationItem[]>([])
@@ -50,6 +154,17 @@ export function useMenuNavigation() {
       console.error('字典加载失败，保留默认枚举。', error)
     }
   }
+  const loadRuntimeResources = async (): Promise<RuntimeResourceEntry[]> => {
+    if (appConfig.dataMode === 'demo') return []
+    try {
+      const result = await request.get<RuntimeResourceEntry[]>({ url: '/runtime-crud/resources', mode: 'api' })
+      return Array.isArray(result) ? result : []
+    } catch (error) {
+      // 老后端没有运行期资源端点时，不应让已有系统菜单整体失效。
+      console.warn('运行期资源菜单加载失败，保留系统菜单。', error)
+      return []
+    }
+  }
   /**
    * 重新装配导航。
    *
@@ -65,11 +180,19 @@ export function useMenuNavigation() {
     beginMenuAssembly()
     try {
       // 资料与字典互不依赖：并行取，减少「菜单还没出来」的窗口。
-      await Promise.all([loadProfile({ force: options.reload }), loadDictionaries()])
-      const menus =
+      const [runtimeResources] = await Promise.all([
+        loadRuntimeResources(),
+        loadProfile({ force: options.reload }),
+        loadDictionaries(),
+      ])
+      const baseMenus =
         appConfig.dataMode === 'demo'
           ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
           : accountState.permissionInfo?.menus ?? []
+      const menus = appendRuntimeResourceMenus(
+        markDeprecatedSystemMenus(baseMenus),
+        runtimeResources,
+      )
       installMenuRoutes(menus)
       applyMenuAccess(menus, availablePagePaths)
       // 先等首帧导航落定，再按「用户真正打开的那个地址」重解析。

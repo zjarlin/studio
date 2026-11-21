@@ -76,7 +76,7 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
   不要再照着那条命令找脚本。
 - 宿主侧别名 `@iot-alert` 指向本包 `frontend`（`ui/vite.config.ts` 与 `ui/tsconfig.json`），
   必须排在 `@iot` 之前：字符串前缀相同时短的那条会把 `@iot-alert/...` 吃掉。
-- 包清单只声明 `peerDependencies`（`vue`、`element-plus`、`@zjarlin/system-api`、`@zjarlin/ui-kit`），
+- 包清单只声明 `peerDependencies`（`vue`、`element-plus`、`@zjarlin/ui-kit`），
   不自带 `node_modules`；宿主没装的依赖在包内也用不了。
 
 ## 接口

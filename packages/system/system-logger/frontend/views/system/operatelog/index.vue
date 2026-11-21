@@ -131,12 +131,17 @@
   <OperateLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as OperateLogApi from '@zjarlin/system-api/system/operatelog'
 import OperateLogDetail from './OperateLogDetail.vue'
-import * as UserApi from '@zjarlin/system-api/system/user'
-const userList = ref<UserApi.UserVO[]>([]) // 用户列表
+import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { operateLog, user } = resolveSystemServices(inject)
+const userList = ref<UserVO[]>([]) // 用户列表
 
 defineOptions({ name: 'SystemOperateLog' })
 
@@ -177,7 +182,7 @@ const operateTypeDescOf = (extra?: string) => {
 const getList = async () => {
   loading.value = true
   try {
-    const data = await OperateLogApi.getOperateLogPage(queryParams)
+    const data = await operateLog.getOperateLogPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -199,7 +204,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: OperateLogApi.OperateLogVO) => {
+const openDetail = (data: OperateLogVO) => {
   detailRef.value.open({ ...data, userName: usernameOf(data.userId) })
 }
 
@@ -210,7 +215,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await OperateLogApi.exportOperateLog(queryParams)
+    const data = await operateLog.exportOperateLog(queryParams)
     download.excel(data, '操作日志.xls')
   } catch {
   } finally {
@@ -221,7 +226,7 @@ const handleExport = async () => {
 /** 初始化 **/
 onMounted(async () => {
   // 获得用户列表（先加载，保证列表首屏就能显示操作人名称）
-  userList.value = await UserApi.getSimpleUserList()
+  userList.value = await user.getSimpleUserList()
   await getList()
 })
 </script>

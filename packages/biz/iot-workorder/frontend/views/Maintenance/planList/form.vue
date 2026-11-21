@@ -43,6 +43,8 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
 import { getAccessToken } from '@ui-kit/host';
@@ -52,7 +54,10 @@ import {
 } from '@element-plus/icons-vue'
 import * as RepairApi from '@iot-workorder/api/iot/work-order/repair'
 import * as equipmentApi from '@iot-workorder/api/iot/equipment/equipmentx'
-import * as RoleApi from '@zjarlin/system-api/system/role'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { role } = resolveSystemServices(inject)
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -84,7 +89,7 @@ const deviceList: any = ref([])
 async function getDeviceList() {
   deviceList.value = await equipmentApi.getSimpleDeviceList()
 }
-const roleList = ref<RoleApi.RoleVO[]>([]) // 角色列表
+const roleList = ref<RoleVO[]>([]) // 角色列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -154,7 +159,7 @@ const resetForm = () => {
 
 const loadScopeOptions = async () => {
   const [roles] = await Promise.all([
-    RoleApi.getSimpleRoleList(),
+    role.getSimpleRoleList(),
   ])
   roleList.value = roles
 }

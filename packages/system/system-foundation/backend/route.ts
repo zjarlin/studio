@@ -251,4 +251,3 @@ function configCondition(query: URLSearchParams): ConfigCondition {
  * 用 `URLSearchParams.get` 会静默取第一个，于是「前端拼 URL 时重复拼了一个参数」
  * 在 JVM 上是 400、在 TS 上是 200 —— 这类分叉只会在切换后端那天暴露。
  */
-

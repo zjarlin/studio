@@ -1,0 +1,5 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": { "ignoreDeprecations": "6.0" },
+  "include": ["pages.ts", "shared/**/*.ts", "backend/**/*.ts", "frontend/**/*.ts", "frontend/**/*.vue", "../../../../ui/node_modules/vite/client.d.ts"]
+}

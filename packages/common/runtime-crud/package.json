@@ -6,10 +6,12 @@
   "description": "Avue 原生元数据运行时数据页",
   "exports": {
     ".": "./frontend/index.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./pages": "./pages.ts",
     "./install": "./frontend/install.ts"
   },
   "peerDependencies": {
+    "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@smallwei/avue": "3.9.5",
     "axios": "1.9.0",

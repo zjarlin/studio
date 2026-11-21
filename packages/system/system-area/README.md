@@ -22,7 +22,7 @@
 import { AreaService, areaRouteModule, createAreaRouter } from '@zjarlin/system-area-ui/backend'
 
 const service = new AreaService(db)              // db 只需满足 AreaDbConnection（query/transaction/dialect）
-const rest = areaRouteModule(service)            // 交给 LegacyHttpApplication 的 modules
+const rest = areaRouteModule(service)
 const trpc = createAreaRouter(http, { area: service })
 ```
 
@@ -77,7 +77,7 @@ const trpc = createAreaRouter(http, { area: service })
   回填结果，**不写库**，是只读查询而不是地区增删改。
 - 列表页没有新增/编辑/删除入口，地区数据不在这个页面维护。
 
-接口来自 `@zjarlin/system-api/system/area`：`getAreaTree()` → `GET /system/area/tree`，
+接口来自 `@ui-kit/system-services/system/area`：`getAreaTree()` → `GET /system/area/tree`，
 `getAreaByIp(ip)` → `GET /system/area/get-by-ip`。
 
 ## 装配方式

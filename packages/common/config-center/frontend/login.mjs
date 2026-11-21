@@ -2,8 +2,8 @@
 //
 // 放在配置中心而不是登录页包里，是因为它同时被两处使用：
 // - `@zjarlin/ui-kit` 的宿主配置端口（`AppConfigLike.login` / `DEFAULT_SETTINGS.login`）只需要形状；
-// - `@zjarlin/feature-login` 的登录页与设置面板需要归一化和校验。
-// 契约若跟着 UI 包走，ui-kit 就要反向依赖功能包（ui-kit ← feature-login 的环）。
+// - `@zjarlin/login-ui` 的登录页与设置面板需要归一化和校验。
+// 契约若跟着 UI 包走，ui-kit 就要反向依赖功能包（ui-kit ← login-ui 的环）。
 //
 // 纯数据 + 纯函数：不 import vue / element-plus，能被宿主、包、CLI（`node --test`）三边直接用。
 

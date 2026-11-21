@@ -1,0 +1,23 @@
+{
+  "name": "@zjarlin/layout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "可复用的管理后台布局：侧栏、顶栏、页签、设置抽屉与页面缓存",
+  "exports": {
+    ".": "./frontend/index.ts",
+    "./sidebar-menu-admin": "./frontend/sidebar-menu-admin/index.ts"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "peerDependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@zjarlin/devtools": "workspace:*",
+    "@zjarlin/page-agent": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5"
+  }
+}

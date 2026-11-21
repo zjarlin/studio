@@ -1,4 +1,4 @@
-import { fetchEventSource } from '@microsoft/fetch-event-source'
+import { fetchEventSource, type FetchEventSourceInit } from '@microsoft/fetch-event-source'
 import { parseResponsesEvent, responsesEndpoint } from './responses.mjs'
 import type { ResponsesEvent } from './responses.mjs'
 
@@ -23,14 +23,22 @@ const messageFromBody = (text: string): string => {
 }
 
 /** 浏览器直连 `${baseUrl}/responses`，不经过任何后台中转。 */
-export const responsesApi = {
-  endpoint(baseUrl: string): string {
-    return responsesEndpoint(baseUrl, 'responses')
-  },
+export interface ResponsesApiFetcher {
+  (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
+  eventSource: typeof fetchEventSource
+}
 
-  async stream({ baseUrl, apiKey, body, signal, onEvent, onError, onClose }: ResponsesStreamOptions): Promise<void> {
-    const url = this.endpoint(baseUrl)
-    await fetchEventSource(url, {
+export function createResponsesApi(fetcher: ResponsesApiFetcher) {
+  const endpoint = (baseUrl: string): string => responsesEndpoint(baseUrl, 'responses')
+
+  const api = {
+    endpoint(baseUrl: string): string {
+      return endpoint(baseUrl)
+    },
+
+    async stream({ baseUrl, apiKey, body, signal, onEvent, onError, onClose }: ResponsesStreamOptions): Promise<void> {
+      const url = endpoint(baseUrl)
+      const options: FetchEventSourceInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -57,19 +65,23 @@ export const responsesApi = {
         onError?.(error)
         throw error
       },
-    })
-  },
+      }
+      await fetcher.eventSource(url, options)
+    },
 
-  /** 设置面板里的连通性检查：只读取 `/models`，不发送对话内容。 */
-  async testConnection(baseUrl: string, apiKey: string): Promise<number> {
-    const response = await fetch(responsesEndpoint(baseUrl, 'models'), {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    })
-    if (!response.ok) {
-      const text = await response.text().catch(() => '')
-      throw new Error(messageFromBody(text) || `连接失败（${response.status}）`)
+    /** 设置面板里的连通性检查：只读取 `/models`，不发送对话内容。 */
+    async testConnection(baseUrl: string, apiKey: string): Promise<number> {
+      const response = await fetcher(responsesEndpoint(baseUrl, 'models'), {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      if (!response.ok) {
+        const text = await response.text().catch(() => '')
+        throw new Error(messageFromBody(text) || `连接失败（${response.status}）`)
+      }
+      const payload = (await response.json().catch(() => ({}))) as { data?: unknown[] }
+      return Array.isArray(payload.data) ? payload.data.length : 0
     }
-    const payload = (await response.json().catch(() => ({}))) as { data?: unknown[] }
-    return Array.isArray(payload.data) ? payload.data.length : 0
-  },
+  }
+
+  return api
 }

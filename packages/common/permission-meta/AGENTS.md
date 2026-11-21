@@ -164,6 +164,10 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 
 页面装配使用 `./page-catalog-plugin` 的 `pageCatalog()`（已包含 `permissionMeta()`，不要重复安装）。只发现宿主运行时 `dependencies` 中的 `/pages` 导出。诊断工具共用 `./page-packages` 和 `./menu-catalog`，不得恢复全仓扫描或另写正则解析菜单。
 
+布局插件使用 `layoutPlugins()` 发现宿主直接依赖导出的 `./layout-plugin`，生成 `virtual:layout-plugins`。布局插件自身通过 `@zjarlin/layout` 的 Symbol 扩展点注册，宿主只调用通用的 `installLayoutPlugins()`，不要恢复 `App.vue` 手工组件参数装配。
+
+Cordis 业务插件使用 `cordisPlugins()` 发现宿主直接依赖导出的 `./cordis-plugin`，生成 `virtual:cordis-plugins`；同一入口也会导入直接依赖导出的 `./di`，确保注解 provider 在 DI 桥接初始化前进入元数据。DI 不扫描源码目录，不为每个服务恢复空的 Cordis 插件清单；实现类由桥接层统一 `getAll` 后转成 `ctx.provide`。
+
 ### 扩展点（不要改采集器）
 
 菜单只是内置的 `CatalogExtension`（`name: 'menu'`, `provides: ['menu']`）。动作、接口、字典等资源一律实现 `CatalogExtension`，通过 `pageCatalog({ extensions })` 注册；不要在 `menu-catalog.ts` 里继续加资源类型分支。

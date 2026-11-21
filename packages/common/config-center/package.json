@@ -6,7 +6,15 @@
   "description": "运行期应用配置中心：宿主用构建期变量确定身份与地址，品牌、登录页与开关由后端下发，失败时回落内置默认值。",
   "exports": {
     ".": "./frontend/index.ts",
+    "./di": "./frontend/di.ts",
+    "./application": "./frontend/application.ts",
+    "./active": "./frontend/active.ts",
     "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
     "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@zjarlin/cordis-ext": "workspace:*"
   }
 }

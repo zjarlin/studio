@@ -22,9 +22,13 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { ElTree } from 'element-plus'
-import * as DeptApi from '@zjarlin/system-api/system/dept'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { dept } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemUserDeptTree' })
 
@@ -34,15 +38,15 @@ const treeRef = ref<InstanceType<typeof ElTree>>()
 
 /** 获得部门树 */
 const getTree = async () => {
-  const res = await DeptApi.getSimpleDeptList()
+  const res = await dept.getSimpleDeptList()
   deptList.value = []
   deptList.value.push(...handleTree(res))
 }
 
 /** 基于名字过滤 */
-const filterNode = (name: string, data: Tree) => {
+const filterNode = (name: string, data: Record<string, any>) => {
   if (!name) return true
-  return data.name.includes(name)
+  return String(data.name ?? '').includes(name)
 }
 
 /** 处理部门被点击 */

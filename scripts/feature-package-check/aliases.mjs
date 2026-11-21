@@ -1,6 +1,5 @@
 // 别名来源与各应用的 `vite.config.ts` / `tsconfig.json` 一致；换宿主只需换这张表。
-// 顺序有意义：字符串前缀相同的别名必须长的在前（`@iot-alert/` 先于 `@iot/`），
-// 否则 `@iot-alert/...` 会被 `@iot/` 抢先匹配成 `iot-alert/...` 的相对路径。
+// 顺序有意义：字符串前缀相同的别名必须长的在前（`@iot-alert/` 先于 `@iot-device/`）。
 export const DEFAULT_ALIASES = [
   // 功能包源码别名（一个功能一个包）
   ['@iot-alert/', 'studio/packages/biz/iot-alert/frontend/'],
@@ -10,7 +9,7 @@ export const DEFAULT_ALIASES = [
   ['@iot-driver/', 'studio/packages/biz/iot-driver/frontend/'],
   ['@iot-workorder/', 'studio/packages/biz/iot-workorder/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot-data/frontend/'],
-  ['@iot/', 'studio/packages/biz/iot/frontend/'],
+  ['@iot-device/', 'studio/packages/biz/iot-device/frontend/'],
   // 组态功能包：11 个能力包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
   ['@scada-kernel/', 'studio/packages/biz/scada-kernel/frontend/'],
   ['@scada-host/', 'studio/packages/biz/scada-host/frontend/'],
@@ -33,7 +32,6 @@ export const DEFAULT_ALIASES = [
   ['@page-agent', 'studio/packages/common/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/frontend/'],
-  ['@zjarlin/system-api/', 'studio/packages/system/system-api/frontend/'],
   ['@zjarlin/online-openapi-ui/', 'studio/packages/common/online-openapi/frontend/'],
   ['@zjarlin/online-openapi-ui', 'studio/packages/common/online-openapi/frontend/index.ts'],
   ['@studio/', 'studio/packages/'],
@@ -48,7 +46,6 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/devtools/', '@zjarlin/devtools'],
   ['@zjarlin/element-picker/', '@zjarlin/element-picker'],
   ['@ui-kit/', '@zjarlin/ui-kit'],
-  ['@zjarlin/system-api/', '@zjarlin/system-api'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],
@@ -58,7 +55,7 @@ export const PACKAGE_PROVIDERS = [
   ['@iot-driver/', '@zjarlin/iot-driver-ui'],
   ['@iot-workorder/', '@zjarlin/iot-workorder-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],
-  ['@iot/', '@zjarlin/iot-ui'],
+  ['@iot-device/', '@zjarlin/iot-device-ui'],
   ['@scada-kernel/', '@zjarlin/scada-kernel'],
   ['@scada-host/', '@zjarlin/scada-host'],
   ['@scada-widgets/', '@zjarlin/scada-widgets'],

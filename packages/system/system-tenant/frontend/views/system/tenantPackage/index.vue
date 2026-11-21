@@ -119,10 +119,15 @@
   <TenantPackageForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
+import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import TenantPackageForm from './TenantPackageForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { tenantPackage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemTenantPackage' })
 
@@ -146,7 +151,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await TenantPackageApi.getTenantPackagePage(queryParams)
+    const data = await tenantPackage.getTenantPackagePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -178,7 +183,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await TenantPackageApi.deleteTenantPackage(id)
+    await tenantPackage.deleteTenantPackage(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -187,7 +192,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: TenantPackageApi.TenantPackageVO[]) => {
+const handleRowCheckboxChange = (rows: TenantPackageVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -196,7 +201,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await TenantPackageApi.deleteTenantPackageList(checkedIds.value)
+    await tenantPackage.deleteTenantPackageList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

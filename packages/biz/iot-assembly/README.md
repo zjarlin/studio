@@ -70,7 +70,7 @@ frontend/views/iot/ingestion/
 - 唯一跨包引用点：`biz/iot` 的 `AssetsWorkspace.vue` 从
   `@iot-assembly/views/iot/assembly/public` 取 `ComponentLibraryDrawer`（产品栏上方的「组件库」
   图标）。**这是设计好的单向依赖**（`iot` → `iot-assembly`），反向不允许：`iot-assembly`
-  不得 import `@iot/*`，否则两个包成环。`biz/iot` 的 `peerDependencies` 里那条
+  不得 import `@iot-device/*`，否则两个包成环。`biz/iot-device` 的 `peerDependencies` 里那条
   `"@zjarlin/iot-assembly-ui": "workspace:*"` 就是为了它。
 - 跨切片只认 `public.ts`：`assembly/**`、`ingestion/**` 内部文件（含 `api`、`useAssembly.ts`
   之外的子组件）不得被其他切片或宿主直连，门禁第 5 条会判。

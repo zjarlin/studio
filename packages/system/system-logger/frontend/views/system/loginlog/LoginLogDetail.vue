@@ -26,18 +26,21 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+import type { LoginLogVO } from '@ui-kit/system-services/system/loginLog'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import * as LoginLogApi from '@zjarlin/system-api/system/loginLog'
 
+const { loginLog } = resolveSystemServices(inject)
 defineOptions({ name: 'SystemLoginLogDetail' })
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中
-const detailData = ref({} as LoginLogApi.LoginLogVO) // 详情数据
+const detailData = ref({} as LoginLogVO) // 详情数据
 
 /** 打开弹窗 */
-const open = async (data: LoginLogApi.LoginLogVO) => {
+const open = async (data: LoginLogVO) => {
   dialogVisible.value = true
   // 设置数据
   detailLoading.value = true

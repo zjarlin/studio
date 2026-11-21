@@ -8,8 +8,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
+import { inject } from 'vue'
+
+import type { MailAccountVO } from '@ui-kit/system-services/system/mail/account'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { allSchemas, rules } from './account.data'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMailAccountForm' })
 
@@ -31,7 +36,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const data = await MailAccountApi.getMailAccount(id)
+      const data = await mailAccount.getMailAccount(id)
       formRef.value.setValues(data)
     } finally {
       formLoading.value = false
@@ -50,12 +55,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formRef.value.formModel as MailAccountApi.MailAccountVO
+    const data = formRef.value.formModel as MailAccountVO
     if (formType.value === 'create') {
-      await MailAccountApi.createMailAccount(data)
+      await mailAccount.createMailAccount(data)
       message.success(t('common.createSuccess'))
     } else {
-      await MailAccountApi.updateMailAccount(data)
+      await mailAccount.updateMailAccount(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

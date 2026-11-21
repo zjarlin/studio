@@ -70,7 +70,7 @@
       />
       <el-table-column label="类型" align="center" prop="type" width="140">
         <template #default="scope">
-          {{ NotifyMessageApi.getNotifyMessageTypeLabel(scope.row.type) }}
+          {{ notifyMessage.getNotifyMessageTypeLabel(scope.row.type) }}
         </template>
       </el-table-column>
       <el-table-column label="标题" align="center" prop="title" min-width="180" show-overflow-tooltip />
@@ -119,10 +119,15 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as NotifyMessageApi from '@zjarlin/system-api/system/notify/message'
+import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import MyNotifyMessageDetail from './MyNotifyMessageDetail.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notifyMessage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMyNotify' })
 
@@ -130,7 +135,7 @@ const message = useMessage() // 消息
 
 const loading = ref(true)
 const total = ref(0)
-const list = ref<NotifyMessageApi.NotifyMessageVO[]>([])
+const list = ref<NotifyMessageVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -145,7 +150,7 @@ const selectedIds = ref<number[]>([])
 const getList = async () => {
   loading.value = true
   try {
-    const data = await NotifyMessageApi.getMyNotifyMessagePage(queryParams)
+    const data = await notifyMessage.getMyNotifyMessagePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -168,7 +173,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = async (data: NotifyMessageApi.NotifyMessageVO) => {
+const openDetail = async (data: NotifyMessageVO) => {
   const detailData = { ...data }
   if (!data.readStatus) {
     await handleReadOne(data.id)
@@ -180,13 +185,13 @@ const openDetail = async (data: NotifyMessageApi.NotifyMessageVO) => {
 
 /** 标记一条站内信已读 */
 const handleReadOne = async (id: number) => {
-  await NotifyMessageApi.updateNotifyMessageRead(id)
+  await notifyMessage.updateNotifyMessageRead(id)
   await getList()
 }
 
 /** 标记全部站内信已读 **/
 const handleUpdateAll = async () => {
-  await NotifyMessageApi.updateAllNotifyMessageRead()
+  await notifyMessage.updateAllNotifyMessageRead()
   message.success('全部已读成功！')
   tableRef.value.clearSelection()
   await getList()
@@ -197,19 +202,19 @@ const handleUpdateList = async () => {
   if (selectedIds.value.length === 0) {
     return
   }
-  await NotifyMessageApi.updateNotifyMessageRead(selectedIds.value)
+  await notifyMessage.updateNotifyMessageRead(selectedIds.value)
   message.success('批量已读成功！')
   tableRef.value.clearSelection()
   await getList()
 }
 
 /** 某一行，是否允许选中 */
-const selectable = (row: NotifyMessageApi.NotifyMessageVO) => {
+const selectable = (row: NotifyMessageVO) => {
   return !row.readStatus
 }
 
 /** 当表格选择项发生变化时会触发该事件  */
-const handleSelectionChange = (array: NotifyMessageApi.NotifyMessageVO[]) => {
+const handleSelectionChange = (array: NotifyMessageVO[]) => {
   selectedIds.value = []
   if (!array) {
     return

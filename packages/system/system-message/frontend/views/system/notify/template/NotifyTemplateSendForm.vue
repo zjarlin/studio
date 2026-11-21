@@ -58,9 +58,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as UserApi from '@zjarlin/system-api/system/user'
-import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
+import { inject } from 'vue'
+
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import type { NotifySendReqVO } from '@ui-kit/system-services/system/notify/template'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { user, notifyTemplate } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemNotifyTemplateSendForm' })
 
@@ -82,7 +87,7 @@ const formRules = reactive({
   templateParams: {}
 })
 const formRef = ref() // 表单 Ref
-const userOption = ref<UserApi.UserVO[]>([])
+const userOption = ref<UserVO[]>([])
 
 const open = async (id: number) => {
   dialogVisible.value = true
@@ -90,7 +95,7 @@ const open = async (id: number) => {
   // 设置数据
   formLoading.value = true
   try {
-    const data = await NotifyTemplateApi.getNotifyTemplate(id)
+    const data = await notifyTemplate.getNotifyTemplate(id)
     // 设置动态表单
     formData.value.content = data.content
     formData.value.params = data.params
@@ -107,7 +112,7 @@ const open = async (id: number) => {
     formLoading.value = false
   }
   // 加载用户列表
-  userOption.value = await UserApi.getSimpleUserList()
+  userOption.value = await user.getSimpleUserList()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
@@ -120,8 +125,8 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as NotifyTemplateApi.NotifySendReqVO
-    const logId = await NotifyTemplateApi.sendNotify(data)
+    const data = formData.value as unknown as NotifySendReqVO
+    const logId = await notifyTemplate.sendNotify(data)
     if (logId) {
       message.success('提交发送成功！发送结果，见发送日志编号：' + logId)
     }

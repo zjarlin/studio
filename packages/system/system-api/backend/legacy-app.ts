@@ -469,4 +469,3 @@ function decodePath(path: string): string {
     })
     .join('/')
 }
-

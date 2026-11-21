@@ -4,6 +4,11 @@
 
 本包是「运行期应用配置」的唯一前端实现，供所有 Vue 3 + Vite 管理后台宿主复用。
 
+本包同时自治提供配置中心 Cordis 插件：`./di` 导出注解注册的
+`ConfigurationCenterCompiletimePlugin`。它使用宿主注入的启动参数和平台适配创建 `host:configuration`、
+初始化运行期配置、监听会话修订并在 Fiber 卸载时释放资源。宿主只提供
+`ConfigurationCenterInput`，不能再在 `ui/src` 里维护 `HostConfigurationRuntime` 或手工安装配置服务。
+
 它做三件事：解析构建期变量、按超时拉一次后端配置、把结果按**白名单**收敛成稳定形状。
 它**不做**：不 import `vue` / `element-plus` / 任何宿主代码（响应式由宿主自己决定）、
 不判断「谁能看」（角色门控在宿主）、不写 localStorage、不发第二次请求。
@@ -15,7 +20,7 @@
 
 | 进 `VITE_*`（构建期） | 走后端（运行期） |
 |---|---|
-| `appId`、`basePath`、`apiBase`、`dataMode`、端点路径 | 标题、logo、主题色、locale、页签/页脚、`login`、`devtools` |
+| `appId`、`basePath`、`dataMode` 等构建覆盖；公开启动默认值来自宿主的 `public/runtime-config.js` | 业务 `apiBase`、标题、logo、主题色、locale、页签/页脚、`login`、`devtools` |
 
 判据是「浏览器发出任何请求之前是否必须已知，或者是否决定产物结构」。
 新增字段时先问这句；答「否」就必须走后端，否则等于把运营改动变回发版改动。
@@ -23,8 +28,11 @@
 ## 真实依赖入口
 
 - 裸入口与类型：`@zjarlin/config-center`（`frontend/index.ts`）。
+- 插件入口：`@zjarlin/config-center/di`；由宿主依赖发现器显式导入，不扫描源码目录。
+- 共享契约与 token：`@zjarlin/config-center/shared`，包括 `CONFIGURATION_CENTER_INPUT`、
+  `ConfigurationCenterInput`、`ConfigurationCenterRuntime` 和 `ConfigurationCenterService`。
 - 子路径：`@zjarlin/config-center/frontend/*`（例如 `frontend/env.ts` 供 `vite.config.ts` 复用同一套解析）。
-- `package.json` 不声明任何依赖，不产出 `dist/`（源码直出），与 `canvas-kernel` 一致。
+- `package.json` 只声明 Cordis 与 `@zjarlin/cordis-ext` 这两个插件基础依赖，不产出 `dist/`（源码直出）。
 
 ## 契约
 

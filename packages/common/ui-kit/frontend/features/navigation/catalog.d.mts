@@ -10,6 +10,8 @@ export interface MenuRecord {
   visible?: boolean
   icon?: string
   component?: string
+  componentName?: string
+  runtimeResource?: string
   keepAlive?: boolean
   alwaysShow?: boolean
   createTime?: string
@@ -30,6 +32,11 @@ export interface NavigationItem {
   data?: MenuNodeData
   children?: NavigationItem[]
 }
+
+/** 给旧系统页面追加「（已弃用）」标记，不修改菜单存储。 */
+export function markDeprecatedSystemMenus(
+  menus: readonly MenuRecord[] | null | undefined
+): MenuRecord[]
 
 export function buildNavigation(
   menus: readonly MenuRecord[],

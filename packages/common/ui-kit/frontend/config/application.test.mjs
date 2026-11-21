@@ -51,7 +51,22 @@ const create = (overrides = {}) => {
   return instance
 }
 
-test('配置加载单飞并保持端口对象身份，远端不能改变构建期寻址', async () => {
+test('跨域后端没有配置行时保留部署文件的外观与 API 地址', async () => {
+  const apiBase = 'https://api.example.test/v2'
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, `${apiBase}/system/app-config`)
+    assert.equal(init.credentials, 'omit')
+    return Response.json({})
+  }
+  const config = create({ apiBase, runtimeDefaults: { showFooter: true, themeColor: '#112233' } })
+  await config.initializeConfigurationCenter()
+  assert.equal(config.configurationCenterState().loaded, true)
+  assert.equal(config.appConfig.apiBase, apiBase)
+  assert.equal(config.settings.themeColor, '#112233')
+  assert.equal(config.settings.showFooter, true)
+})
+
+test('配置加载单飞并保持端口对象身份，远端可以更新业务 API 地址', async () => {
   let calls = 0
   globalThis.fetch = async () => {
     calls += 1
@@ -66,11 +81,11 @@ test('配置加载单飞并保持端口对象身份，远端不能改变构建�
   assert.equal(config.appConfig, original)
   assert.equal(config.appConfig.title, 'Remote')
   assert.equal(config.appConfig.appId, 'example')
-  assert.equal(config.appConfig.apiBase, '/admin-api')
+  assert.equal(config.appConfig.apiBase, '/foreign')
 })
 
 test('偏好按应用隔离，历史脏类型和未知键不进入配置', async () => {
-  stored.set('admin-shell:example:settings:v1', JSON.stringify({
+  stored.set('admin-shell:example:settings:v1:shared', JSON.stringify({
     title: 'Preferred', dark: true, showLogo: 'false', unknown: 'discard', login: {}
   }))
   const first = create()
@@ -108,10 +123,10 @@ test('恢复默认采用已加载远端值，dispose停止后续持久化', asyn
   config.settings.title = 'Edited'
   config.resetSettings()
   assert.equal(config.settings.title, 'Remote')
-  const snapshot = stored.get('admin-shell:example:settings:v1')
+  const snapshot = stored.get('admin-shell:example:settings:v1:shared')
   config.dispose()
   config.settings.title = 'Disposed'
-  assert.equal(stored.get('admin-shell:example:settings:v1'), snapshot)
+  assert.equal(stored.get('admin-shell:example:settings:v1:shared'), snapshot)
 })
 
 test('存储失败保留内存设置并暴露错误，恢复后可再次保存', async (t) => {
@@ -127,4 +142,108 @@ test('存储失败保留内存设置并暴露错误，恢复后可再次保存',
   globalThis.localStorage.setItem = save
   config.settings.title = 'Saved'
   assert.equal(config.settingsSaveState.value, 'saved')
+})
+
+test('插件配置按命名空间注册、参与远端快照并可从远端恢复', async () => {
+  const saved = []
+  const config = createShellConfiguration(build, {
+    async load() {
+      return { title: 'Remote', custom: { demo: { density: 'compact' } } }
+    },
+    async save(value, identity) {
+      saved.push({ value, identity })
+    },
+    cacheKey: () => 'user-7'
+  })
+  instances.push(config)
+  const demo = config.customConfig({
+    id: 'demo',
+    defaults: { density: 'comfortable', enabled: true }
+  })
+  assert.throws(() => config.customConfig({ id: 'demo', defaults: {} }), /设置命名空间重复注册/)
+  await config.initializeConfigurationCenter()
+  assert.deepEqual({ ...demo.value }, { density: 'compact', enabled: true })
+  demo.update({ density: 'cozy', enabled: 'invalid', unknown: 'discard' })
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  const snapshot = saved.at(-1)
+  assert.equal(snapshot.identity, 'user-7')
+  assert.deepEqual(snapshot.value.custom.demo, { density: 'cozy', enabled: true })
+  assert.equal(snapshot.value.title, 'Remote')
+})
+
+test('配置中心先初始化时仍能接管后到插件的配置，卸载后注销但保留快照', async () => {
+  const saved = []
+  const config = createShellConfiguration(build, {
+    async load() {
+      return { custom: { late: { density: 'compact', enabled: false } } }
+    },
+    async save(value) {
+      saved.push(value)
+    },
+    cacheKey: () => 'user-late'
+  })
+  instances.push(config)
+  await config.initializeConfigurationCenter()
+
+  const late = config.customConfig({
+    id: 'late',
+    defaults: { density: 'comfortable', enabled: true }
+  })
+  assert.deepEqual({ ...late.value }, { density: 'compact', enabled: false })
+
+  late.dispose()
+  late.update({ density: 'ignored' })
+  config.settings.title = 'after-uninstall'
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  assert.deepEqual(saved.at(-1).custom.late, { density: 'compact', enabled: false })
+
+  const restored = config.customConfig({
+    id: 'late',
+    defaults: { density: 'comfortable', enabled: true }
+  })
+  assert.deepEqual({ ...restored.value }, { density: 'compact', enabled: false })
+})
+
+test('登录身份变化后重新加载对应账号的远端偏好', async () => {
+  let identity = 'user-1'
+  const config = createShellConfiguration(build, {
+    async load() {
+      return { title: identity === 'user-1' ? '甲' : '乙' }
+    },
+    async save() {},
+    cacheKey: () => identity
+  })
+  instances.push(config)
+  await config.initializeConfigurationCenter()
+  assert.equal(config.settings.title, '甲')
+  identity = 'user-2'
+  await config.reloadSettings()
+  assert.equal(config.settings.title, '乙')
+})
+
+test('账号切换期间忽略旧身份迟到的远端偏好', async () => {
+  let identity = 'user-1'
+  let releaseOld
+  const config = createShellConfiguration(build, {
+    async load() {
+      if (identity === 'user-1') {
+        return new Promise((resolve) => {
+          releaseOld = () => resolve({ title: '旧账号' })
+        })
+      }
+      return { title: '新账号' }
+    },
+    async save() {},
+    cacheKey: () => identity,
+  })
+  instances.push(config)
+
+  const oldLoad = config.reloadSettings()
+  identity = 'user-2'
+  await config.reloadSettings()
+  assert.equal(config.settings.title, '新账号')
+
+  releaseOld()
+  await oldLoad
+  assert.equal(config.settings.title, '新账号')
 })

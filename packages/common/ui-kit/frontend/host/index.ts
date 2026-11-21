@@ -3,6 +3,7 @@ export {
   settings,
   settingsSaveState,
   resetSettings,
+  reloadSettings,
   resolveAssetUrl,
   configureHostConfig,
   DEFAULT_APP_CONFIG,

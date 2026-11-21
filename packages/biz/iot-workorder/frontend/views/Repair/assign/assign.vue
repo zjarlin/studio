@@ -20,9 +20,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import * as OrderApi from '@iot-workorder/api/iot/work-order/index'
-import * as RoleApi from '@zjarlin/system-api/system/role'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { role } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemNoticeForm' })
 
@@ -50,7 +55,7 @@ const formRules = reactive({
   content: [{ required: true, message: '公告内容不能为空', trigger: 'blur' }]
 })
 const formRef = ref() // 表单 Ref
-const roleList = ref<RoleApi.RoleVO[]>([]) // 角色列表
+const roleList = ref<RoleVO[]>([]) // 角色列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -118,7 +123,7 @@ const resetForm = () => {
 }
 
 const loadRoleOptions = async () => {
-  roleList.value = await RoleApi.getSimpleRoleList()
+  roleList.value = await role.getSimpleRoleList()
 }
 
 const normalizeNoticeFormData = (notice: any) => {

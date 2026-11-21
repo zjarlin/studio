@@ -176,7 +176,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    // await NoticeApi.deleteNotice(id)
+    // await deleteNotice(id)
     message.success('删除成功')
     // 刷新列表
     await getList()
@@ -194,7 +194,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    // await NoticeApi.deleteNoticeList(checkedIds.value)
+    // await deleteNoticeList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

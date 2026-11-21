@@ -39,7 +39,7 @@ export interface CanvasModuleHost {
    * 只有既没有 sidecar 又需要统一页面的宿主才注入（如 `createAssetViewStore()`）。
    */
   views?: CanvasViewStore
-  /** 运行态 WebSocket 基地址，默认读取 VITE_API_URL。 */
+  /** 运行态 WebSocket/API 基地址；宿主应传入运行时配置的 apiBase。 */
   apiBase?: string
   /** 宿主实际具备的工作台能力；只传差异项，未声明的保持全开。 */
   workspace?: CanvasWorkspaceCapabilities

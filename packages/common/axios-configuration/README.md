@@ -72,6 +72,11 @@ const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
 它供开发者工具类页面（图纸节点 `config.request`、接口调试）复用；接入时宿主声明 `file:` 依赖 +
 `vite.config.ts` alias，包内代码无需改动。
 
+`proof/` 不是应用启动入口，也不会在启动时弹出配置界面。它是一个隔离的浏览器验收夹具，
+只用内存 `StorageLike` 验证面板的渲染、保存、重开和卸载行为；生产宿主是否展示它、把它放进
+哪个设置页，必须由宿主插件显式装配。应用壳的个性化设置统一走
+`@ui-kit/config/application` 的设置中心，修改后的完整快照由宿主序列化后保存到用户偏好后台。
+
 ## 验证
 
 ```bash

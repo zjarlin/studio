@@ -58,12 +58,17 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
-import * as DeptApi from '@zjarlin/system-api/system/dept'
-import * as UserApi from '@zjarlin/system-api/system/user'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import type { DeptVO } from '@ui-kit/system-services/system/dept'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { FormRules } from 'element-plus'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { dept, user } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemDeptForm' })
 
@@ -97,7 +102,7 @@ const formRules = reactive<FormRules>({
 })
 const formRef = ref() // 表单 Ref
 const deptTree = ref() // 树形结构
-const userList = ref<UserApi.UserVO[]>([]) // 用户列表
+const userList = ref<UserVO[]>([]) // 用户列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -109,13 +114,13 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await DeptApi.getDept(id)
+      formData.value = await dept.getDept(id)
     } finally {
       formLoading.value = false
     }
   }
   // 获得用户列表
-  userList.value = await UserApi.getSimpleUserList()
+  userList.value = await user.getSimpleUserList()
   // 获得部门树
   await getTree()
 }
@@ -131,12 +136,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as DeptApi.DeptVO
+    const data = formData.value as unknown as DeptVO
     if (formType.value === 'create') {
-      await DeptApi.createDept(data)
+      await dept.createDept(data)
       message.success(t('common.createSuccess'))
     } else {
-      await DeptApi.updateDept(data)
+      await dept.updateDept(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
@@ -166,9 +171,10 @@ const resetForm = () => {
 /** 获得部门树 */
 const getTree = async () => {
   deptTree.value = []
-  const data = await DeptApi.getSimpleDeptList()
-  let dept: Tree = { id: 0, name: '顶级部门', children: [] }
-  dept.children = handleTree(data)
-  deptTree.value.push(dept)
+  const data = await dept.getSimpleDeptList()
+  // 变量名不要用 `dept`：会遮蔽注入的 dept service，触发 TDZ。
+  const rootNode: Tree = { id: 0, name: '顶级部门', children: [] }
+  rootNode.children = handleTree(data)
+  deptTree.value.push(rootNode)
 }
 </script>

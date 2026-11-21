@@ -40,6 +40,7 @@
       v-model:pageSize="tableObject.pageSize"
       v-model:currentPage="tableObject.currentPage"
       :selection="true"
+      @selection-change="syncSelections"
     >
       <template #action="{ row }">
         <el-button
@@ -77,18 +78,25 @@
   <MailTemplateSendForm ref="sendFormRef" />
 </template>
 <script lang="ts" setup>
-import { allSchemas } from './template.data'
-import * as MailTemplateApi from '@zjarlin/system-api/system/mail/template'
+import { inject } from 'vue'
+
+import { createAllSchemas } from './template.data'
 import MailTemplateForm from './MailTemplateForm.vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import MailTemplateSendForm from './MailTemplateSendForm.vue'
+import { useTable } from '@ui-kit/hooks/useTable'
+import type { MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount, mailTemplate } = resolveSystemServices(inject)
+const { allSchemas } = createAllSchemas(await mailAccount.getSimpleMailAccountList())
 
 defineOptions({ name: 'SystemMailTemplate' })
 
 // tableObject：表格的属性对象，可获得分页大小、条数等属性
 // tableMethods：表格的操作对象，可进行获得分页、删除记录等操作
-const { tableObject, tableMethods } = useTable({
-  getListApi: MailTemplateApi.getMailTemplatePage, // 分页接口
-  delListApi: MailTemplateApi.deleteMailTemplate // 删除接口
+const { tableObject, tableMethods } = useTable<MailTemplateVO>({
+  getListApi: mailTemplate.getMailTemplatePage, // 分页接口
+  delListApi: mailTemplate.deleteMailTemplate // 删除接口
 })
 // 获得表格的各种操作
 const { getList, setSearchParams } = tableMethods
@@ -106,15 +114,22 @@ const handleDelete = (id: number) => {
 
 /** 是否有选中行 */
 const isSelected = computed(() => {
-  return tableObject.selections && tableObject.selections.length > 0
+  return selectedRows.value.length > 0
 })
 
 /** 批量删除按钮操作 */
 const handleDeleteBatch = async () => {
-  const ids = tableObject.selections.map(item => item.id)
+  const ids = selectedRows.value.map(item => item.id)
   if (ids.length === 0) return
-  await MailTemplateApi.deleteMailTemplateList(ids)
+  await mailTemplate.deleteMailTemplateList(ids)
   tableMethods.getList()
+}
+
+/** 表格当前勾选行；选择状态由 Table 实例持有，不能从分页对象里取。 */
+const selectedRows = ref<MailTemplateVO[]>([])
+
+const syncSelections = (rows: MailTemplateVO[]) => {
+  selectedRows.value = rows
 }
 
 /** 发送测试操作 */

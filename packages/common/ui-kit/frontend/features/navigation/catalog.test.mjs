@@ -5,7 +5,8 @@ import {
   collectAccessiblePaths,
   collectCatalogDrift,
   collectNoCachePaths,
-  declaredComponentsByPath
+  declaredComponentsByPath,
+  markDeprecatedSystemMenus
 } from './catalog.mjs'
 import { createDefaultMenus } from './defaults.mjs'
 
@@ -141,6 +142,34 @@ test('导航节点携带菜单身份，供侧栏右键管理回读', () => {
   const [dir] = buildNavigation(menus, paths)
   assert.deepEqual(dir.data, { menuId: 1, menuType: 1, menuParentId: 0 })
   assert.deepEqual(dir.children[0].data, { menuId: 2, menuType: 2, menuParentId: 1 })
+})
+
+test('旧系统页面保留原路由并追加已弃用标记，目录和运行期资源不标记', () => {
+  const marked = markDeprecatedSystemMenus([
+    {
+      id: 10,
+      type: 1,
+      path: '/system',
+      name: '系统管理',
+      children: [
+        { id: 11, type: 2, path: 'user', name: '用户管理', component: 'system/user/index' },
+        { id: 12, type: 3, path: 'user/create', name: '新增用户' },
+        { id: 13, type: 2, path: 'menu', name: '视图管理', component: 'system/menu/index' },
+        { id: 14, type: 2, path: 'runtime', name: '运行期用户', runtimeResource: 'system_users' }
+      ]
+    }
+  ])
+  assert.equal(marked[0].name, '系统管理')
+  assert.equal(marked[0].children[0].name, '用户管理（已弃用）')
+  assert.equal(marked[0].children[1].name, '新增用户')
+  assert.equal(marked[0].children[2].name, '视图管理')
+  assert.equal(marked[0].children[3].name, '运行期用户')
+
+  const flat = markDeprecatedSystemMenus([
+    { id: 20, parentId: 0, type: 1, path: '/system', name: '系统管理' },
+    { id: 21, parentId: 20, type: 2, path: 'role', name: '角色管理', component: 'system/role/index' }
+  ])
+  assert.equal(flat[1].name, '角色管理（已弃用）')
 })
 
 // 线上实例：页面从 `Fault/faultList` 移到 `Repair/faultList`，数据库 `component` 仍是旧值。

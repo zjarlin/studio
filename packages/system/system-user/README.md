@@ -1,6 +1,6 @@
 # 用户与权限页面包
 
-`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@zjarlin/ui-kit/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@ui-kit/system-services`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
 
 维护、扩展与宿主接入规则（含后端同步的取舍与未迁移项）见 [AGENTS.md](AGENTS.md)。
 
@@ -32,12 +32,12 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 `frontend/views/Profile/` 是**给宿主装配的两份实现**，都要求宿主注入能力，不绑定认证 Store：
 
-- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，直接用 `@zjarlin/ui-kit/system-api/system/user/profile`。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
+- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，直接用 `@ui-kit/system-services/system/user/profile`。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
 - [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。固定路由页由 `@zjarlin/system-user-profile-ui` 装配，组件约束见 [Profile/README.md](frontend/views/Profile/README.md)。
 
 ## 后端接口
 
-按子路径从 `@zjarlin/ui-kit/system-api` 引入，无自带 HTTP 客户端：
+按子路径从 `@ui-kit/system-services` 引入，无自带 HTTP 客户端：
 
 | 子路径 | 使用方 |
 | --- | --- |
@@ -91,32 +91,29 @@ tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（qu
 `id DESC`）、`code` 的运算符（`page` 上 `ilike`、别名的 `queryFields` 上是 `EQ`）、
 以及 `page` 只认四个条件（`dataScope`/`remark`/`sort`/`type` 在 `page` 上被忽略）。
 
-**写侧未迁**：`/system/dept` 的 `create` / `upsert` / `update` / `delete` / `delete-list` /
-`change-parent` / `move` / `export-excel`、`/system/menu` 的 `change-parent` / `move` / CRUD、
-以及 `/system/role` 的 `create` / `upsert` / `update` / `delete` / `delete-list` /
-`export-excel` 都回 `NOT_HANDLED` → HTTP 404 `请求地址不存在`。它们共同卡在
-`CrudMutationSpi`。
+**写侧范围**：部门已接入 `change-parent` / `move`；角色已接入 `create` / `upsert` /
+`update` / `delete` / `delete-list`。菜单写侧、部门通用 CRUD 和角色 Excel 端点仍未迁移。
 
-⚠️ 三个模块里只有角色做了完整的三段次序：**路由匹配（不在 `ROLE_ROUTES` 就 404）→
-`requirePrincipal`（命中就一律 401）→ 参数解析**。这对应 Ktor 的
+旧协议适配器统一执行**路由匹配 → 鉴权 → 参数解析**。这对应 Ktor 的
 `RestPermissionAuthorization`（挂在 `AuthenticationChecked`，即**路由树选中叶子之后**）：
 `GET /system/role/no-such` 匿名是 404，`GET /system/role/list?status=abc` 匿名是 401。
-`/system/dept` 与 `/system/menu` 的读端点目前对匿名请求仍会放行 —— 正解是在适配器
-`LegacyHttpApplication` 里统一收紧，单独一轮。
 
 对外入口共享同一份 `MenuCatalogService`，读侧各自一份 service：
 
 ```ts
 import {
-  DeptReadService, InProcessMenuCatalogLock, MenuCatalogService, MenuReadService,
-  RoleReadService, createMenuRouter, deptRouteModule, menuRouteModule, roleRouteModule,
+  DeptReadService, DeptTreeWriteService, InProcessMenuCatalogLock, MenuCatalogService,
+  MenuReadService, RoleReadService, RoleWriteService, createMenuRouter,
+  deptRouteModule, menuRouteModule, roleRouteModule,
 } from '@zjarlin/system-user-ui/backend'
 
 const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
+const dept = new DeptReadService(db)
+const roles = new RoleReadService(db)
 const rest = [
-  menuRouteModule(new MenuReadService(db), catalog),                          // 交给 LegacyHttpApplication 的 modules
-  deptRouteModule(new DeptReadService(db)),
-  roleRouteModule(new RoleReadService(db)),
+  menuRouteModule(new MenuReadService(db), catalog),
+  deptRouteModule(dept, new DeptTreeWriteService(db, dept)),
+  roleRouteModule(roles, new RoleWriteService(db, roles)),
 ]
 const trpc = createMenuRouter(http, { catalog })                             // http.add('menu', trpc)
 ```
@@ -174,11 +171,11 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 ## 依赖
 
-前端半边：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/ui-kit/system-api`、`@zjarlin/ui-kit`，全部由宿主提供
+前端半边：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`，全部由宿主提供
 （`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
 依赖图，实测 bun 1.4.2）。
 
-后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@zjarlin/ui-kit/system-api`
+后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
 写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
 `@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
 `error: Workspace dependency "@zjarlin/ui-kit" not found`。

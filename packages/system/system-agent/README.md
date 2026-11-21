@@ -1,6 +1,6 @@
 # 智能体系统页面包
 
-`@zjarlin/system-agent-ui` 有两部分职责：一是系统管理域的**模型/提示词配置页面**，二是仓库里唯一一份**可复用 AI 助手聊天组件**。接口来自 `@zjarlin/system-api`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+`@zjarlin/system-agent-ui` 有两部分职责：一是系统管理域的**模型/提示词配置页面**，二是仓库里唯一一份**可复用 AI 助手聊天组件**。接口来自 `@ui-kit/system-services`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
 
 ## 页面
 
@@ -15,7 +15,7 @@
 - **LLM 配置**：服务商/名称/状态检索，分页表格，新建-编辑-删除，`test` 连通性测试，以及 `revealApiKey` 显式取回明文 Key（默认不回显）。
 - **提示词配置**：同一套检索 + 分页 + CRUD 骨架。
 
-接口只来自 `@zjarlin/system-api/system/llm`（`LlmConfigApi`、`LlmPromptApi` 及 `LlmConfigVO` / `LlmPromptVO` 类型）。
+接口只来自 `@ui-kit/system-services/system/llm`（`LlmConfigApi`、`LlmPromptApi` 及 `LlmConfigVO` / `LlmPromptVO` 类型）。
 
 ## 可复用 AI 助手：`components/ai-agent-chat`
 
@@ -46,7 +46,7 @@ export type * from './types'
 
 ## 依赖
 
-`vue@^3.5`、`element-plus@^2.9`、`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@zjarlin/system-api`、`@zjarlin/ui-kit`。直连模式不需要 `@ui-kit/http` / `@ui-kit/host`；后台模式需要宿主注入。
+`vue@^3.5`、`element-plus@^2.9`、`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@ui-kit/system-services`、`@zjarlin/ui-kit`。直连模式不需要 `@ui-kit/http` / `@ui-kit/host`；后台模式需要宿主注入。
 
 单测：
 

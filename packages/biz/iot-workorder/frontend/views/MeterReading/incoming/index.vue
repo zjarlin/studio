@@ -159,6 +159,8 @@
 </template>
 
 <script setup lang="ts">
+import { inject } from 'vue'
+
 // 租户切换权限
 const hasTenantVisitPermission = computed(
   () => import.meta.env.VITE_APP_TENANT_ENABLE === 'true' && checkPermi(['system:tenant:visit'])
@@ -172,7 +174,7 @@ import { ref } from "vue";
 import { useRouter } from 'vue-router'
 import { Search, Grid, Expand, CirclePlus } from '@element-plus/icons-vue';
 import * as equipmentApi from '@iot-workorder/api/iot/equipment/equipmentx'
-import { getUserProfile, ProfileVO } from '@zjarlin/system-api/system/user/profile'
+import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 
 import DrawerForm from './drawerForm.vue'
 import UserInfoPanel from './components/UserInfoPanel.vue'
@@ -180,7 +182,10 @@ import DeviceCardGrid from './components/DeviceCardGrid.vue';
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import DeviceCategoryTag from './components/DeviceCategoryTag.vue'
 import { getDeviceSendCommand } from '@iot-workorder/api/iot/equipment/device-data';
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useFixedDeviceCategory } from './device-category/useFixedDeviceCategory'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { profile } = resolveSystemServices(inject)
 
 
 const message = useMessage()
@@ -189,7 +194,7 @@ const message = useMessage()
 // 获取用户信息
 const userInfo = ref({} as ProfileVO)
 const getUserInfo = async () => {
-  const users = await getUserProfile()
+  const users = await profile.getUserProfile()
   userInfo.value = users
 
 }

@@ -2,9 +2,9 @@
 
 ## 适用场景与职责边界
 
-参数配置、字典（类型 + 数据）、岗位三个基础域的**页面**，以及**后端半边的字典与系统参数读侧**
+本包承载字典（类型 + 数据）与系统参数的后端读侧
 （Kotlin `studio/lib/system/foundation` 的 `DictDataController` / `DictTypeController` /
-`SystemConfigController` 读端点）。岗位（`/system/post`）只有前端页面，后端未迁移。
+`SystemConfigController` 读端点）。岗位（`/system/post`）后端未迁移；本包不提供页面。
 
 **不含**：写侧 CRUD（`create` / `update` / `delete` / `delete-list` / `upsert` / `export-excel`）、
 `/system/post` 后端、认证与会话、迁移与建表、HTTP 服务与响应信封（那三样在
@@ -15,18 +15,12 @@ CRUD 语义逐条对齐。
 
 本包未发布，以仓库路径 `packages/system/system-foundation` 和 workspace 依赖使用。
 
-前端半边：
-
-- [pages.ts](pages.ts)：`import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-- [frontend/views/](frontend/views/)：四个列表页 + 三个弹窗表单。字典是「类型 → 数据」两级，
-  数据页是唯一「有页面、无菜单」的入口（`hidden: true` + 带参 `path`，写在包根 `pages.config.json`）。
-
 后端半边（`backend/`）：
 
 - [backend/contract.ts](backend/contract.ts)：`FoundationDb{Connection,Session,QueryResult}` 结构类型、
   三张表的行类型、五个视图类型（`DictDataView` / `DictDataAuditedView` / `DictTypeView` /
   `DictTypeAuditedView` / `ConfigView`）、`FoundationPage<T>`、`FoundationApi`。
-  **不 import ORM** —— 本包还有 `frontend/` 半边，前端类型检查不该去解析 TypeORM 的 `fs` / `net`。
+  **不 import ORM**：通过结构类型接入宿主的数据库连接。
 - [backend/rows.ts](backend/rows.ts)：`dateTimeText` / `longText` / `intOf` / `boolOf` / `optionalText`
   与五个 view 映射。**两套形状各写一遍**（`simple-list` 精简形状与分页/`type` 的审计形状键顺序不同），
   键顺序照抄 JVM —— 比对脚本会按字节比。

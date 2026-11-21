@@ -1,13 +1,16 @@
 <script setup lang="ts">
+
 // 全局租户切换器：租户是唯一的数据隔离维度（后端按 `visit-tenant-id` 头校验权限）。
 //
 // 只做三件事：读可切换租户列表、把选择写回会话、由会话修订号触发整页重建。
 // 不在这里存第二份「当前租户」状态 —— 真相源始终是宿主会话（`getVisitTenantId`），
 // 否则刷新页面、跨标签页切换后两处会不一致。
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, inject } from 'vue'
 import { checkPermi, checkRole, createTranslator, getVisitTenantId, setVisitTenantId } from '@ui-kit/host'
-import { getTenantList } from '@zjarlin/system-api/system/tenant'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { tenantSelectMessages } from './messages'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { tenant } = resolveSystemServices(inject)
 
 interface TenantOption {
   id: string
@@ -43,7 +46,7 @@ async function load(force = false) {
   loading.value = true
   error.value = ''
   try {
-    const result = await getTenantList()
+    const result = await tenant.getTenantList()
     const list = Array.isArray(result) ? result : []
     tenants.value = list.map((item: Record<string, unknown>) => ({
       id: String(item.id ?? ''),

@@ -77,8 +77,8 @@ defineOptions({ name: 'DemoScreenPage' })
 
 ## 接口约定
 
-- 页面包不直接 import 宿主 `@/api`，统一走 `@ui-kit/http` 门面；宿主在 `ui/src/main.ts` → `@ui-kit/compat/host.ts` 里 `configureHttpClient()` 注入。
-- 示例用匿名可读的 `/system/captcha/config`，不依赖登录态；换成业务接口时把 `url` 换成 `@zjarlin/system-api/**` 里的模块即可。
+- 页面包不直接 import 宿主 `@/api`，统一走 `@ui-kit/http` 门面；宿主的请求插件绑定同一份 `host:request` 客户端。
+- 示例用匿名可读的 `/system/captcha/config`，不依赖登录态；换成业务接口时把 `url` 换成 `@ui-kit/system-services/**` 里的模块即可。
 
 ```ts
 import request from '@ui-kit/http'
