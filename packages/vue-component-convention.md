@@ -39,7 +39,7 @@
 2. **通用层禁止出现业务域名词**：`Dict`、`User`、`Dept`、`Tenant`、`Role`、`Iot`、`Device`、`Product`、`Scada`、`Alarm`、`Report`、`Order` 等。它们只能出现在特化包装层。`Menu` 作为通用导航形态可以使用（如 `NavigationMenu`），但 `SystemMenu`、`MenuManagement` 这类系统域语义不得进入通用层。
 3. **通用层禁止出现页面名、宿主名、位置名**：`Login`、`Dashboard`、`Sidebar`、`Fullscreen`、`Mobile`、`Web`、`Desktop` 不得作为通用组件的区分词；位置差异用插槽、页面组合或语义化 props（`dense`、`readonly`）表达。
 4. **props / events / slots 同样必须泛化**：用 `options`、`modelValue`、`labelKey`、`valueKey`、`disabledKey`、`load`、`loading`、`search`、`clear`，不得用 `dictType`、`userId`、`deptId`、`tenantId`、`productId`。
-5. **文件名、目录名、导出名、`defineOptions({ name })` 四处必须一致**，避免同一个组件在 import、DevTools 和文档里出现三个名字。
+5. **文件名、目录名、导出名、`defineOptions({ name })` 四处必须一致**，避免同一个组件在 import、DevTools 和文档里出现三个名字。 普通组件用 `<Name>/<Name>.vue`（PascalCase），不使用 `index.vue`；文件式路由的 `views/**/index.vue` 保持路由约定。
 6. **一个名字只表达一个职责**：不要用 `And`、`With`、`Manager`、`Helper` 把多个职责塞进一个名字；出现组合词时优先拆分组件。
 7. **禁止在通用层用别名把业务名指向通用组件**：例如在 `common` 里写 `export { OptionSelect as DictSelect }`。迁移期确实需要兼容旧导出时，只能保留**一个实现**，并在 JSDoc 上标 `@deprecated`，注明迁移目标与删除条件。
 8. **不把“模式”写进名字**：不要 `DictSelectForForm`、`UserSelectInDialog`；特化场景用包装层或页面组合解决。
@@ -55,6 +55,8 @@
 | 租户表格 | `TenantTable` | `DataTable` | `TenantTable` |
 | 设备卡片 | `IotDeviceCard` | `SummaryCard` / `EntityCard` | `DeviceCard` |
 | 组态工具条 | `ScadaToolbar` | `ActionBar` / `Toolbar` | `ScadaToolbar` |
+
+**导出入口**：只暴露一个实现模块时，不另建只做转导出的文件。包的 `exports` 直接映射到实现；单个 Vue 组件默认导入。需要从多个实现模块聚合有意公开的组件、类型或工具时，可以保留真实的聚合入口。
 
 ### 3.2 放置位置
 
@@ -84,7 +86,7 @@
 3. **原样透传 slots**：默认插槽、具名插槽、作用域插槽全部透传，不得逐个枚举已知插槽。
 4. **不复制模板**：包装层不得重新实现下拉、标签、表格、弹窗等通用组件的模板或交互。
 5. **不重新声明通用组件的全部 props**：只声明本层真正消费的特化 props；其余留在 attrs 中自动透传。若声明了与通用组件同名的 prop，它会被本层消费而不再自动透传，必须显式传给通用组件。
-6. **不 import 通用组件内部文件**：只从包公开入口 import，不越过 `index.ts` 直接引用 `frontend/.` 实现。
+6. **不 import 通用组件内部文件**：只从包公开入口 import，单组件使用在 `exports` 中声明的子路径；宿主源码别名只指向公开组件文件，不跨包引用私有 `src/` 实现。
 7. **不按页面/宿主分支**：包装层不得出现 `mode="sidebar"`、`variant="page"`、`if (isDesktop)` 这类分支；这些差异属于页面组合。
 8. **体量控制**：包装层通常不超过 60 行；超过 100 行说明它在做业务编排或复制 UI，应拆分或把逻辑下沉为 composable / 纯函数。
 9. **`inheritAttrs: false` 必须显式声明**：既然手动透传 attrs，就关闭自动继承，避免 attrs 被应用两次（重复 class、重复事件）。

@@ -185,6 +185,9 @@ importers:
 
   packages/biz/scada-agent:
     dependencies:
+      '@zjarlin/canvas-kernel':
+        specifier: workspace:*
+        version: link:../../common/canvas-kernel
       '@zjarlin/page-agent':
         specifier: workspace:*
         version: link:../../common/page-agent

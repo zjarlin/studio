@@ -13,34 +13,34 @@
 
 | 组件 | 入口 | 说明 |
 |---|---|---|
-| [`Auth`](./frontend/components/Auth/README.md) | `@ui-kit/components/Auth` | 权限门，不满足时**不创建**插槽内容 |
-| [`Backtop`](./frontend/components/Backtop/README.md) | `@ui-kit/components/Backtop` | 回到顶部（绑定应用壳滚动容器） |
-| [`BrandIcon`](./frontend/components/BrandIcon/README.md) | `@ui-kit/components/BrandIcon` | 品牌标识；候选图全失败时回落占位图标 |
-| [`CardMatrix`](./frontend/components/CardMatrix/README.md) | `@ui-kit/components/CardMatrix` | 自适应集合矩阵，渲染交给作用域插槽 |
-| [`ContentCard`](./frontend/components/ContentCard/README.md) | `@ui-kit/components/ContentCard` | 统一卡片外壳：预览 / 正文 / 操作栏 |
-| [`ContentWrap`](./frontend/components/ContentWrap/README.md) | `@ui-kit/components/ContentWrap` | 内容卡片 |
+| [`Auth`](./frontend/components/Auth/README.md) | `@zjarlin/ui-kit/components/Auth` | 权限门，不满足时**不创建**插槽内容 |
+| [`Backtop`](./frontend/components/Backtop/README.md) | `@zjarlin/ui-kit/components/Backtop` | 回到顶部（绑定应用壳滚动容器） |
+| [`BrandIcon`](./frontend/components/BrandIcon/README.md) | `@zjarlin/ui-kit/components/BrandIcon` | 品牌标识；候选图全失败时回落占位图标 |
+| [`CardMatrix`](./frontend/components/CardMatrix/README.md) | `@zjarlin/ui-kit/components/CardMatrix` | 自适应集合矩阵，渲染交给作用域插槽 |
+| [`ContentCard`](./frontend/components/ContentCard/README.md) | `@zjarlin/ui-kit/components/ContentCard` | 统一卡片外壳：预览 / 正文 / 操作栏 |
+| [`ContentWrap`](./frontend/components/ContentWrap/README.md) | `@zjarlin/ui-kit/components/ContentWrap` | 内容卡片 |
 | [`Cropper`](./frontend/components/Cropper/README.md) | `@ui-kit/components/Cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
 | [`Descriptions`](./frontend/components/Descriptions/README.md) | `@ui-kit/components/Descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
-| [`DetailWorkspacePanel`](./frontend/components/DetailWorkspacePanel/README.md) | `@ui-kit/components/DetailWorkspacePanel` | 详情面板注册表；按 `componentKey` 解析面板 |
-| [`Dialog`](./frontend/components/Dialog/README.md) | `@ui-kit/components/Dialog` | 受控弹窗 |
-| [`DictTag`](./frontend/components/DictTag/README.md) | `@ui-kit/components/DictTag` | 字典标签（历史特化名，迁移中；通用目标 `TagList` / `EnumTag`） |
-| [`Drawer`](./frontend/components/Drawer/README.md) | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
+| [`DetailWorkspacePanel`](./frontend/components/DetailWorkspacePanel/README.md) | `@zjarlin/ui-kit/components/DetailWorkspacePanel` | 详情面板注册表；按 `componentKey` 解析面板 |
+| [`Dialog`](./frontend/components/Dialog/README.md) | `@zjarlin/ui-kit/components/Dialog` | 受控弹窗 |
+| [`DictTag`](./frontend/components/DictTag/README.md) | `@zjarlin/ui-kit/components/DictTag` | 字典标签（历史特化名，迁移中；通用目标 `TagList` / `EnumTag`） |
+| [`Drawer`](./frontend/components/Drawer/README.md) | `@zjarlin/ui-kit/components/Drawer` | 抽屉 |
 | [`Editor`](./frontend/components/Editor/README.md) | `@ui-kit/components/Editor` | 富文本编辑器（wangEditor）；语言与上传令牌走宿主端口 |
-| [`Error`](./frontend/components/Error/README.md) | `@ui-kit/components/Error` | 403/404/500 错误页视觉 |
+| [`Error`](./frontend/components/Error/README.md) | `@zjarlin/ui-kit/components/Error` | 403/404/500 错误页视觉 |
 | [`Form`](./frontend/components/Form/README.md) | `@ui-kit/components/Form` | 声明式表单容器（schema → Element Plus） |
 | [`FormCreate`](./frontend/components/FormCreate/README.md) | `@ui-kit/components/FormCreate` | form-create 自定义字段：`useApiSelect` 与 `DictSelect` |
 | [`Icon`](./frontend/components/Icon/README.md) | `@ui-kit/components/Icon` | 图标组件；图标集与解析在 `@ui-kit/components/Icon/icons` |
-| [`IconSelect`](./frontend/components/IconSelect/README.md) | `@ui-kit/components/IconSelect` | 图标选择器 |
+| [`IconSelect`](./frontend/components/IconSelect/README.md) | `@zjarlin/ui-kit/components/IconSelect` | 图标选择器 |
 | [`ImageViewer`](./frontend/components/ImageViewer/README.md) | `@ui-kit/components/ImageViewer` | `createImageViewer` 全屏预览 |
-| [`InputPassword`](./frontend/components/InputPassword/README.md) | `@ui-kit/components/InputPassword` | 密码输入，可切明文，`strength` 打开强度打分 |
-| [`Map`](./frontend/components/Map/README.md) | `@ui-kit/components/Map/index.vue` | 高德选点 |
+| [`InputPassword`](./frontend/components/InputPassword/README.md) | `@zjarlin/ui-kit/components/InputPassword` | 密码输入，可切明文，`strength` 打开强度打分 |
+| [`Map`](./frontend/components/Map/README.md) | `@zjarlin/ui-kit/components/Map` | 高德选点 |
 | [`NavigationMenu`](./frontend/components/NavigationMenu/README.md) | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索 |
-| [`Pagination`](./frontend/components/Pagination/README.md) | `@ui-kit/components/Pagination` | 分页 |
-| [`Qrcode`](./frontend/components/Qrcode/README.md) | `@ui-kit/components/Qrcode` | 二维码渲染（canvas / img、中心 logo、过期遮罩） |
-| [`Search`](./frontend/components/Search/README.md) | `@ui-kit/components/Search` | 基于 Form 的查询表单 |
+| [`Pagination`](./frontend/components/Pagination/README.md) | `@zjarlin/ui-kit/components/Pagination` | 分页 |
+| [`Qrcode`](./frontend/components/Qrcode/README.md) | `@zjarlin/ui-kit/components/Qrcode` | 二维码渲染（canvas / img、中心 logo、过期遮罩） |
+| [`Search`](./frontend/components/Search/README.md) | `@zjarlin/ui-kit/components/Search` | 基于 Form 的查询表单 |
 | [`Table`](./frontend/components/Table/README.md) | `@ui-kit/components/Table` | 声明式表格 + 分页 |
-| [`Tooltip`](./frontend/components/Tooltip/README.md) | `@ui-kit/components/Tooltip` | 提示 |
-| [`TreeCascader`](./frontend/components/TreeCascader/README.md) | `@ui-kit/components/TreeCascader` | 树形下拉（级联）：点名字＝选中该级、点箭头＝展开 |
+| [`Tooltip`](./frontend/components/Tooltip/README.md) | `@zjarlin/ui-kit/components/Tooltip` | 提示 |
+| [`TreeCascader`](./frontend/components/TreeCascader/README.md) | `@zjarlin/ui-kit/components/TreeCascader` | 树形下拉（级联）：点名字＝选中该级、点箭头＝展开 |
 | [`UploadFile`](./frontend/components/UploadFile/README.md) | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 | [`Verify`](./frontend/components/Verify/README.md) | `@ui-kit/components/Verify` | 滑块 / 点选验证码 |
 | [`XButton`](./frontend/components/XButton/README.md) | `@ui-kit/components/XButton` | 带前后图标的按钮与 `XTextButton` |（点组件名进各自 README：props、用法与真实渲染截图都在组件目录里。）
@@ -49,17 +49,17 @@
 `hooks/useForm`、`hooks/useTable`（壳只保留同名转发入口）、
 `types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
 
-引用方式（包内统一走 `@ui-kit/*`）：
+单组件入口直接导出 `.vue`，用默认导入；聚合组件和工具仍按名导入。宿主源码别名 `@ui-kit` 不读取包的 `exports`，使用 `@ui-kit/components/<Name>/<Name>.vue`：
 
 ```ts
 import { UploadImg } from '@ui-kit/components/UploadFile'
-import { ContentWrap } from '@ui-kit/components/ContentWrap'
-import { Pagination } from '@ui-kit/components/Pagination'
-import { Tooltip } from '@ui-kit/components/Tooltip'
+import ContentWrap from '@zjarlin/ui-kit/components/ContentWrap'
+import Pagination from '@zjarlin/ui-kit/components/Pagination'
+import Tooltip from '@zjarlin/ui-kit/components/Tooltip'
 import { Icon, resolveIcon } from '@ui-kit/components/Icon'
 import { NavigationMenu, type NavigationItem } from '@ui-kit/components/NavigationMenu'
-import AMap from '@ui-kit/components/Map/index.vue'
-import Drawer from '@ui-kit/components/Drawer/index.vue'
+import AMap from '@ui-kit/components/Map/Map.vue'
+import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 ```
 
 ## 宿主端口

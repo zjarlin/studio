@@ -66,6 +66,3 @@ interface FlowApi {
 ```bash
 cd ui && npm run typecheck && npm test
 ```
-
-流程编辑的浏览器操作路径属于装配壳工作台的 `?tool=flows`，由 `ui/scripts` 下的工作台脚本覆盖。
-安装、类型检查、构建与浏览器验证**仅在 182 TeamCity 执行**，本机不安装、不构建，因此本机没有实测输出。
