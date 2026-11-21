@@ -194,3 +194,40 @@ test('索引登记齐全时不报错', () => {
   cleanup()
   assert.deepEqual(problems, [])
 })
+
+test('README 表格里的 prop 在源码中不存在 → 文档腐化被点名', () => {
+  const root = fixture()
+  const base = 'packages/common/ui-kit/frontend/components/Widget'
+  write(
+    root,
+    `${base}/Widget.vue`,
+    '<script setup>const props = defineProps({ size: Number })</script>'
+  )
+  write(root, `${base}/docs/Widget.png`, 'png')
+  write(
+    root,
+    `${base}/README.md`,
+    '# Widget\n\n![Widget](./docs/Widget.png)\n\n| prop | 说明 |\n| --- | --- |\n| `size` | 尺寸 |\n| `renamedAway` | 已改名 |\n'
+  )
+  onlyIndex(root, 'Widget')
+  const { problems } = checkComponentDocs({ studioRoot: root })
+  cleanup()
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /renamedAway.*在源码里找不到/)
+})
+
+test('插槽名（default/footer）不当成 prop 报错', () => {
+  const root = fixture()
+  const base = 'packages/common/ui-kit/frontend/components/Widget'
+  write(root, `${base}/Widget.vue`, '<template><slot name="footer" /></template>')
+  write(root, `${base}/docs/Widget.png`, 'png')
+  write(
+    root,
+    `${base}/README.md`,
+    '# Widget\n\n![Widget](./docs/Widget.png)\n\n| 插槽 | 说明 |\n| --- | --- |\n| `default` | 正文 |\n| `footer` | 底部 |\n'
+  )
+  onlyIndex(root, 'Widget')
+  const { problems } = checkComponentDocs({ studioRoot: root })
+  cleanup()
+  assert.deepEqual(problems, [])
+})

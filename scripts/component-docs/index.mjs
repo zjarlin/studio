@@ -16,6 +16,9 @@
 //      依赖外部密钥、真实后端、硬件的组件可以没有图，但必须说清原因。
 //   5. 链接可达：README 里指向本仓的相对链接必须能解析到真实文件。
 //   6. 索引完整：包级 `README.md` 必须链接到每个组件自己的 README。
+//   7. 表不对空：README 表格里写的 prop / 事件名必须在源码里真的存在。
+//      改名、删 prop 时最容易漏掉文档；这种错读者按文档写代码会直接不生效，
+//      而作者看 diff 只会看到「改了一个 props」。
 //      没有这一条，新组件会「有文档但进不去」——人从包首页根本发现不了它。
 //
 // 只查结构与归属，不判断文档质量——那是评审的事。
@@ -171,6 +174,61 @@ export function checkIndexes(studioRoot, problems = []) {
   return problems
 }
 
+/**
+ * 方向 7：README 表格里的 prop / 事件名必须出现在源码里。
+ *
+ * 只查「名字是否存在」，不比对类型与默认值：那需要真正的类型信息，
+ * 正则做不准，做不准的检查只会产生噪音。名字对不上是文档腐化里最常见、
+ * 也最容易自动抓的一种。
+ *
+ * 表格里第一列是 `default` / `footer` 这类插槽名时跳过：插槽不进 props 定义。
+ */
+const SLOT_NAMES = new Set([
+  'default',
+  'footer',
+  'header',
+  'icon',
+  'actions',
+  'preview',
+  'fallback',
+  'empty',
+  'title'
+])
+export function checkPropTables(dir, problems = []) {
+  const readmeFile = join(dir, 'README.md')
+  if (!existsSync(readmeFile)) return problems
+  const text = read(readmeFile)
+  const mentioned = [...text.matchAll(/^\| `([A-Za-z][\w]*)`/gm)].map((m) => m[1])
+  if (!mentioned.length) return problems
+
+  // 组件目录里的全部源码（含 src/ 与子目录实现）。
+  const sources = []
+  const walk = (current) => {
+    for (const entry of readdirSync(current)) {
+      if (entry === 'docs' || entry === 'node_modules') continue
+      const full = join(current, entry)
+      if (isDir(full)) walk(full)
+      else if (/\.(vue|ts|tsx)$/.test(entry) && entry !== 'README.md') sources.push(read(full))
+    }
+  }
+  walk(dir)
+  const body = sources.join('\n')
+  const name = dir.split('/').slice(-1)[0]
+
+  for (const prop of new Set(mentioned)) {
+    if (SLOT_NAMES.has(prop)) continue
+    // prop 名既可能出现在 props 定义里，也可能出现在 emits / 插槽作用域里（如 `data`）。
+    // 用词边界匹配，避免 `title` 命中 `titleText` 之类的巧合。
+    if (!new RegExp(`\\b${prop}\\b`).test(body)) {
+      problems.push(
+        `${name}: README 表格里的 \`${prop}\` 在源码里找不到同名 prop / 事件。` +
+          `改名或删除 prop 时请同步文档，否则读者按文档写代码不会生效。`
+      )
+    }
+  }
+  return problems
+}
+
 /** 全量检查。 */
 export function checkComponentDocs({ studioRoot }) {
   const problems = []
@@ -185,6 +243,7 @@ export function checkComponentDocs({ studioRoot }) {
     units += 1
     checkUnit(dir, problems)
     checkLinks(dir, problems)
+    checkPropTables(dir, problems)
     if (
       isDir(join(dir, 'docs')) &&
       readdirSync(join(dir, 'docs')).some((f) => f.endsWith('.png'))
