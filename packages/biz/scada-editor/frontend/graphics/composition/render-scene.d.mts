@@ -1,5 +1,5 @@
 import type { DrawingScene, DrawingNode } from '@scada-kernel/graphics/scene.mjs'
-import type { SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 export function compositionLayers(
   scene: DrawingScene,
   catalog: SymbolDefinition[],

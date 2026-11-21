@@ -313,7 +313,7 @@ packages/common/permission-meta/
 
 宿主运行时 `dependencies` 中导出 `./pages` 的包才会贡献页面；包的 `pages.ts` 与页面目录（`frontend/views` 或历史 `src/views`）同级。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
 
-布局插件使用同一条直接依赖边界：功能包导出 `./layout-plugin`，宿主安装 `layoutPlugins()` 后由 `virtual:layout-plugins` 自动导入。宿主只把虚拟模块交给 `installLayoutPlugins(app, layoutPlugins)`，不再手工 import 业务组件或向 `AdminLayout` 传业务参数。
+布局插件使用同一条直接依赖边界：功能包导出 `./layout-plugin`，宿主安装 `layoutPlugins()` 后由 `virtual:layout-plugins` 自动导入，再由宿主的 `layout/contribution-*` 插件在当前 Cordis 根下逐项装载；注册表经 `layout/vue-host` 注入 Vue。宿主不再手工 import 业务组件或向 `AdminLayout` 传业务参数，也不另起 Context。
 
 Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-plugin`，宿主安装 `cordisPlugins()` 后由 `virtual:cordis-plugins` 自动导入。该入口同时导入功能包导出的 `./di`，让注解 provider 在 DI 桥接初始化前进入元数据；桥接层统一用 `getAll` 遍历并转成 `ctx.provide`，不为每个服务恢复空插件。插件需要配置、路由、国际化、请求或身份时，通过 `inject` 声明 `host:*` 服务，不能回到宿主路径或集中式 `builtinPlugins` 清单。
 

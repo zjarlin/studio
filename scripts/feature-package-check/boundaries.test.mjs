@@ -163,31 +163,17 @@ test('跨仓库相对路径（落到 studio 之外）一律报错', () => {
   assert.match(problems[0], /跨仓库相对路径/)
 })
 
-test('与 JVM 共用源码的纯 export * 转发（落到 studio/lib）放行', () => {
+test('与 JVM 共用源码也不能用跨目录转发模块', () => {
   const root = fixture()
   goodPair(root)
-  // 真源码放 studio/lib 由浏览器侧与 Kotlin 侧共同消费，包侧只留一行转发。
   write(root, 'studio/lib/biz/demo/src/main/resources/demo-runtime/assets.mjs', 'export const assets = 1\n')
   write(root, 'studio/packages/biz/foo-core/src/runtime/assets.mjs', "export * from '../../../../../lib/biz/demo/src/main/resources/demo-runtime/assets.mjs'\n")
-  assert.deepEqual(check(root, [CORE, UI]).problems, [])
-})
-
-test('转发文件里掺了业务代码：仍然报跨仓库相对路径', () => {
-  const root = fixture()
-  goodPair(root)
-  write(root, 'studio/lib/biz/demo/src/main/resources/demo-runtime/assets.mjs', 'export const assets = 1\n')
-  write(
-    root,
-    'studio/packages/biz/foo-core/src/runtime/assets.mjs',
-    "export * from '../../../../../lib/biz/demo/src/main/resources/demo-runtime/assets.mjs'\n" +
-      "export const mine = (x) => x + 1\n"
-  )
   const { problems } = check(root, [CORE, UI])
   assert.equal(problems.length, 1)
   assert.match(problems[0], /跨仓库相对路径/)
 })
 
-test('转发目标不在 studio/lib（指向宿主 ui/ 或后端）：不豁免', () => {
+test('转发到宿主后端源码同样不能跨目录', () => {
   const root = fixture()
   goodPair(root)
   write(root, 'backend/src/shared.mjs', 'export const shared = 1\n')

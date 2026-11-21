@@ -1,5 +1,5 @@
 import { canvasRequest, type CanvasRequestOptions } from './http'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 
 const request = {
   get: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().get<T>(option),

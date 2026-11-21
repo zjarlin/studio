@@ -1,7 +1,7 @@
 import { dataPorts, validateDataGraph } from './fbd/model.mjs'
 import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { normalizeSymbolConfig } from '@canvas-kernel/plugin/config.mjs'
-import { SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from './catalog.mjs'
+import { SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 
 // 图元定义存数据库（iot_scada_asset, kind='SYMBOL'），内核不内置任何几何：
 // 各入口的 catalog 默认空数组，调用方必须注入宿主拿到的图元库；

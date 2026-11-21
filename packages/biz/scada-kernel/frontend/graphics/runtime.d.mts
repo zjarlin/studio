@@ -7,8 +7,8 @@ import type {
   ShapeOutputMode,
   ShapeTextAlignment
 } from './scene.mjs'
-import type { SymbolState } from './catalog.mjs'
-import type { VariableReading } from '../runtime/assets.mjs'
+import type { SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
+import type { VariableReading } from '@zjarlin/scada-evaluator/assets.mjs'
 export interface DrawingObservation {
   sampledAt: string
   sample: {

@@ -1,0 +1,11 @@
+{
+  "name": "@zjarlin/scada-evaluator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "浏览器与 Kotlin 共用的画面资产求值和受限脚本解释器",
+  "exports": {
+    "./assets.mjs": "./assets.mjs",
+    "./script.mjs": "./script.mjs"
+  }
+}

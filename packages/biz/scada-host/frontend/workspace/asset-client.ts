@@ -11,7 +11,7 @@ import { canvasIdentity } from '../host/identity'
 import { emptyScene, type DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import { withDrawingContent } from './screen-content.mjs'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import type {
   CanvasViewStore,
   ScadaProjectState,

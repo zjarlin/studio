@@ -5,7 +5,7 @@ import { watch } from 'vue'
 import { canvasRequest } from '../api/http'
 import { canvasIdentityRevision } from '../host/identity'
 import { hostApiRequest, validateApiVariables } from '@zjarlin/online-openapi-ui'
-import { run } from '@scada-kernel/runtime/script.mjs'
+import { run } from '@zjarlin/scada-evaluator/script.mjs'
 import { HTML_DOWNLOAD_MAX_BYTES } from '@canvas-kernel/core/html-api-bridge'
 import {
   fetchApiValues as fetchValues,

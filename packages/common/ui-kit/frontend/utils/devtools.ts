@@ -1,6 +1,6 @@
 import { appConfig } from '@ui-kit/host/config'
 import { checkRole } from './permission'
-import { getSessionState } from './auth'
+import { getSessionState } from '@zjarlin/system-auth/session'
 import type { DevToolsEditorLink } from '@studio/common/devtools/frontend/runtime'
 
 interface DevToolsConfiguration {

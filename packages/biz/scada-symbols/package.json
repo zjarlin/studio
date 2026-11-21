@@ -13,6 +13,7 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@zjarlin/scada-evaluator": "workspace:*",
     "@babel/standalone": "7.29.7",
     "@vue/babel-plugin-jsx": "2.0.1",
     "@zjarlin/canvas-kernel": "workspace:*",

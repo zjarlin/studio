@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SYMBOL_STATES, symbolPalette } from './catalog.mjs'
+import { SYMBOL_STATES, symbolPalette } from '@canvas-kernel/catalog/catalog.mjs'
 import { stateSwatches } from './state-swatches.mjs'
 
 test('状态色块与画布调色板同源，四个状态各一档强调色', () => {

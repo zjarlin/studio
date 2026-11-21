@@ -1,4 +1,4 @@
-import type { SymbolState } from './catalog.mjs'
+import type { SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import type { CanvasTheme } from '@canvas-kernel/theme/canvas-theme.d.mts'
 export interface StateSwatch {
   state: SymbolState

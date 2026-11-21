@@ -4,7 +4,7 @@ import { useI18n } from '@scada-host/host/i18n.ts'
 import type { DrawingBinding } from '@scada-kernel/graphics/scene.mjs'
 import { parseValuePath } from '@zjarlin/online-openapi-ui/api-value.mjs'
 import { API_SCRIPT_MAX } from '@scada-kernel/graphics/scene.mjs'
-import { parse } from '@scada-kernel/runtime/script.mjs'
+import { parse } from '@zjarlin/scada-evaluator/script.mjs'
 import { ApiFieldProbe } from '@zjarlin/online-openapi-ui'
 import { invokeProjectApi } from '@scada-host/project-assets/api-polling.ts'
 

@@ -34,16 +34,17 @@
 
 ## 自动装配
 
-宿主只需在挂载前安装虚拟模块发现的插件：
+布局不使用独立的 Cordis 根，注册表挂在宿主同一棵 `Context` 上，由三个宿主插件按序装配：
 
-```ts
-import { installLayoutPlugins } from '@zjarlin/layout'
-import { layoutPlugins } from 'virtual:layout-plugins'
-
-await installLayoutPlugins(app, layoutPlugins)
-```
+| 插件（定义在宿主 `ui/src/cordis-plugins/definitions/`） | 作用 |
+| --- | --- |
+| `layout/runtime` | 装载 `LayoutRegistry` 服务，提供 `ctx.layout` |
+| `layout/contribution-N` | 把 `virtual:layout-plugins` 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
+| `layout/vue-host` | 把 `ctx.get('layout')` 通过 `app.provide(LAYOUT_REGISTRY_KEY)` 交给 Vue |
 
 功能包导出 `./layout-plugin`，在插件里使用 `registerLayout(ctx, SLOT, contribution)`。注册动作归 Cordis Fiber 管理，插件卸载后扩展自动回收；`AdminLayout` 不接收业务组件 props。
+
+宿主不得另起 `new Context()` 装载布局插件：那样会得到第二个注册表，`inject` 拿到哪一个取决于时序。
 
 ## 多页签与页面缓存
 

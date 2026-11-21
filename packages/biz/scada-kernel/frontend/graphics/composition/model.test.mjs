@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateSymbolDefinition } from '../catalog.mjs'
+import { validateSymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 // 图元定义已迁入数据库；单测用与迁移同源的夹具（fixtures 就是种子迁移的输入）。
 import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 import {

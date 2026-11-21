@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import SymbolLibraryList from './SymbolLibraryList.vue'
 import SymbolEditorDialog from './SymbolEditorDialog.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'

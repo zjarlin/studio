@@ -4,7 +4,7 @@ import { usePermission } from '@ui-kit/host'
 import { useI18n } from 'vue-i18n'
 import { getGlobalSymbols } from '@scada-host/api/scadaApi.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import ProjectSymbolLibrary from './ProjectSymbolLibrary.vue'
 import { mergeGlobalSymbols } from './global-symbols'
 

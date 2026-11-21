@@ -6,7 +6,7 @@ import { getGlobalSymbolChanges } from '@scada-host/api/scadaApi.ts'
 import AssetReferences from '../asset-history/AssetReferences.vue'
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import type { SymbolDraftForm } from './symbol-library-types'
 
 // 全局图元的唯一编辑入口：元数据、绘制（静态/模板/HTML/图表/组件/SVG）和引用历史同在一个对话框。

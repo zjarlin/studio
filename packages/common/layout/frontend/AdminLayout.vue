@@ -38,7 +38,7 @@ interface SidebarMenuAdminHandle {
 
 const layoutRegistry = inject(LAYOUT_REGISTRY_KEY)
 if (!layoutRegistry) {
-    throw new Error('布局注册表未安装：请先调用 installLayoutPlugins()')
+    throw new Error('布局注册表未安装：需先装载 layout/runtime 与 layout/vue-host 插件')
 }
 
 const { navigation, navigationError, refreshNavigation } = useMenuNavigation()

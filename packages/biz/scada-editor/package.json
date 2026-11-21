@@ -13,6 +13,7 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-agent": "workspace:*",
     "@zjarlin/scada-fbd": "workspace:*",

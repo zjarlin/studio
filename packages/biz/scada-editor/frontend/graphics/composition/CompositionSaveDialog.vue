@@ -6,7 +6,7 @@ import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import { nodeSymbol } from '@scada-kernel/graphics/scene.mjs'
 import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import { saveGlobalSymbol } from '@scada-host/api/scadaApi.ts'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { compositionDependencies, createCompositionSymbol } from '@scada-kernel/graphics/composition/model.mjs'
 import { compositionMessages } from './messages'
 

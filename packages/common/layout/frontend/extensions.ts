@@ -1,4 +1,4 @@
-import type { App, Component, InjectionKey } from 'vue'
+import type { Component, InjectionKey } from 'vue'
 import { Context, Service, type Plugin } from '@deepseek-ai/cordis'
 import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
 
@@ -163,40 +163,3 @@ export function registerSettingsTab(ctx: Context, config: SettingsTabContributio
 
 /** 业务布局插件的最小公共入口类型。 */
 export type LayoutPlugin = Plugin
-
-export interface LayoutRuntime {
-  readonly context: Context
-  readonly registry: LayoutRegistry
-  dispose(): Promise<void>
-}
-
-/**
- * 创建前端 Cordis 根上下文并把自动发现的布局插件装载进去。
- * 宿主只调用这个通用入口，不感知任何 system 包名。
- */
-export async function installLayoutPlugins(
-  app: App,
-  plugins: readonly LayoutPlugin[],
-): Promise<LayoutRuntime> {
-  const context = new Context()
-  await context.plugin(layoutRuntime)
-  const fibers: Array<{ dispose(): Promise<void> }> = []
-  for (const plugin of plugins) {
-    fibers.push(await context.plugin(plugin))
-  }
-  const registry = context.get('layout')
-  if (!(registry instanceof LayoutRegistry)) {
-    throw new Error('布局插件运行时未提供 layout 注册表')
-  }
-  app.provide(LAYOUT_REGISTRY_KEY, registry)
-  return {
-    context,
-    registry,
-    async dispose() {
-      for (const fiber of fibers.reverse()) {
-        await fiber.dispose()
-      }
-      await context.fiber.dispose()
-    },
-  }
-}

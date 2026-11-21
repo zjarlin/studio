@@ -1,5 +1,5 @@
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import type { SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import type { Equipment, EquipmentType, IndustrialScene, Vector } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 export interface ConversionOptions {
   layout?: 'schematic' | 'plan'

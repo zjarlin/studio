@@ -198,14 +198,12 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 > 顺带说明：手写 Vite config 的 2 条脚本还有第二处要补，即 `resolve.alias` 铺 `...studioAliases()`。
 > 那是运行期解析，静态闭包看不见，由 `ui/scripts/verify-scada-feature-packages.mjs` 在 182 上按产物断言。
 
-## 一处既有例外：与 Kotlin 共用的运行时脚本
+## 与 Kotlin 共用的运行时脚本
 
-`scada-kernel/frontend/runtime/assets.mjs` 与 `scada-kernel/frontend/runtime/script.mjs` 各自只有一行
-`export * from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/<name>.mjs'`。
-真源码放在 `studio/lib/` 下由浏览器侧与 Kotlin 求值器**共用同一份**：资产解析与取值脚本必须逐字相同，
-否则会出现「前端能算、后端算不了」。这不是缺陷，门禁对它单独豁免，且豁免很窄 ——
-只有「文件内容纯粹是 `export *` 转发」且「每个目标都落在 `studio/lib/` 下」才放行；
-任何 `import`、任何业务代码、任何指向 `studio/lib` 之外的目标都不豁免。
+`@zjarlin/scada-evaluator/assets.mjs` 和 `@zjarlin/scada-evaluator/script.mjs` 直接导出
+`lib/biz/scada/src/main/resources/scada-runtime/` 下的实际实现。浏览器通过包子路径消费，
+Kotlin 仍从 `/scada-runtime/` 加载同一份源码，两个运行时不用各维护一份。业务包须声明该依赖；
+包边界检查不再豁免跨目录相对转发。
 
 ## 验收命令
 

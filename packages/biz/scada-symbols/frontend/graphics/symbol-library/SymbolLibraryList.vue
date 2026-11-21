@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import CardMatrix from '@ui-kit/components/CardMatrix/CardMatrix.vue'
 import ContentCard from '@ui-kit/components/ContentCard/ContentCard.vue'

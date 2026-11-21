@@ -85,11 +85,11 @@ Feature: SCADA 组态按功能拆包
       And 第八条确认每条宿主依赖都能解析到真实目录与同名包
 
   Rule: 共用运行时源码保留一份
-    Scenario: R5.1 export * 转发只对 studio/lib 豁免
-      Given `scada-kernel/frontend/runtime/assets.mjs` 与 `script.mjs` 各只有一行 `export *`
-      When 门禁判断该文件是否豁免
-      Then 仅当文件内容纯为 `export *` 且每条目标都在 `studio/lib/` 下才放行
-      And 目标指向 `studio/lib` 之外、或文件里混入 `import` / 业务代码时一律报错
+    Scenario: R5.1 Kotlin 与浏览器直接消费同一份运行时源码
+      Given Kotlin 从 `/scada-runtime/` 加载资源，浏览器从 `@zjarlin/scada-evaluator` 导入
+      When 核对包的两条公开子路径与调用方依赖
+      Then 资产求值与脚本解释器都直接指向 Kotlin 所用的同一份实现
+      And 使用相对路径跨到 `studio/lib` 的转发模块不再豁免
 
   Rule: CI 必须跑到「页面真的来自新包」
     Scenario: R7.1 宿主验收脚本能解析 studio 源码别名

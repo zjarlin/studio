@@ -15,6 +15,7 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
     "@zjarlin/scada-editor": "workspace:*",

@@ -1,4 +1,4 @@
-import { validateSymbolDefinition } from '../catalog.mjs'
+import { validateSymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import {
   configureSceneCompositionValidator,
   validateScene,

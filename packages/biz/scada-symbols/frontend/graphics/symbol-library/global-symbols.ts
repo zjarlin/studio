@@ -1,4 +1,4 @@
-import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 
 /** 图元接口仅拥有 SYMBOL 分区，画面、变量及接口资产由原租户数据源维护。 */
 export function mergeGlobalSymbols(assets: ScadaResource[], symbols: ScadaResource[]): ScadaResource[] {

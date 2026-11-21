@@ -6,7 +6,7 @@
 // - 其他宿主（例如 Rust 后端）只要实现同一组方法，就能复用同一套页面。
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
-import type { ScadaResource, VariableReading } from '@scada-kernel/runtime/assets.mjs'
+import type { ScadaResource, VariableReading } from '@zjarlin/scada-evaluator/assets.mjs'
 export type { ScadaResource, VariableReading }
 
 export type ScadaResourceInput = Omit<ScadaResource, 'id' | 'revision'> & {

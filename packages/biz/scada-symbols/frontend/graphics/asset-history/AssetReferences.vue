@@ -7,7 +7,7 @@ import {
   analyzeAssetReferences,
   traceAssetReferences,
   type ScadaResource
-} from '@scada-kernel/runtime/assets.mjs'
+} from '@zjarlin/scada-evaluator/assets.mjs'
 import { assetQuery } from './asset-navigation'
 
 const props = defineProps<{ assets: ScadaResource[]; assetId: string; disabled?: boolean }>()

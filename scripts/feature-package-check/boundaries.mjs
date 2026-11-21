@@ -149,7 +149,6 @@ export function checkPackageBoundaries(appRoot, options = {}) {
   const packages = options.packages ?? SCADA_PACKAGES
   const aliases = aliasTable(appRoot, options.aliases ?? DEFAULT_ALIASES)
   const packagesRoot = join(appRoot, 'studio', 'packages')
-  const studioLibRoot = join(appRoot, 'studio', 'lib')
   if (!existsSync(packagesRoot)) return { problems: [`找不到包目录：${toPosix(relative(appRoot, packagesRoot))}`], packages: 0, edges: 0 }
 
   const byKey = new Map()
@@ -317,7 +316,6 @@ export function checkPackageBoundaries(appRoot, options = {}) {
           }
           const owner = keyOfFile(target)
           if (!owner) {
-            if (isSharedRuntimeForwarder(text, target, studioLibRoot)) continue
             if (!report) continue
             // 解析到了 studio/packages 之外（后端资源目录、宿主 ui/…）：跨仓库相对路径。
             problems.push(
@@ -428,29 +426,6 @@ export function checkPackageBoundaries(appRoot, options = {}) {
   }
 
   return { problems, packages: byKey.size, edges: edges.size }
-}
-
-/**
- * 「与 JVM 共用同一份运行时源码」的转发文件。
- *
- * `scada-kernel/frontend/runtime/{assets,script}.mjs` 整个文件只有一行
- * `export * from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/…'`：
- * 浏览器侧与 Kotlin 侧的取值脚本、资产解析必须**逐字相同**，所以真源码放在
- * `studio/lib/` 下由两半边共同消费，包侧只留一个转发入口。这不是「跨仓库相对路径」
- * ——`studio/lib` 与本包同一个仓库、同一份源码树，删掉它 JVM 侧就没人共享了。
- *
- * 豁免必须窄，否则门禁会变成摆设：只有①文件内容纯粹是 `export *` 转发、
- * ②每一条目标都落在 `studio/lib/` 下，才放行。任何 `import`、任何业务代码、
- * 任何指向 `studio/lib` 之外的目标都不豁免。
- */
-function isSharedRuntimeForwarder(text, target, libRoot) {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('//') && !line.startsWith('*') && !line.startsWith('/*'))
-  if (!lines.length) return false
-  if (!lines.every((line) => /^export\s+(\*|\{[^}]*\})\s+from\s+['"][^'"]+['"];?$/.test(line))) return false
-  return `${toPosix(target)}`.startsWith(`${toPosix(libRoot)}/`)
 }
 
 /** Tarjan 强连通分量；只返回长度 >1 的分量与自环。 */

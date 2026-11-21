@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import request from '@scada-host/host/request.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import type { ResourcePreview } from '@scada-kernel/runtime/assets.mjs'
+import type { ResourcePreview } from '@zjarlin/scada-evaluator/assets.mjs'
 import type { ScadaResourceInput } from '@scada-host/workspace/desktop.ts'
 
 const props = defineProps<{ resource: ScadaResourceInput; disabled?: boolean }>()

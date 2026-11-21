@@ -13,6 +13,7 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
     "three": "0.186.1",

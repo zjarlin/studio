@@ -1,4 +1,4 @@
-import type { SymbolDefinition } from '../catalog.mjs'
+import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import type { CompositionPortMapping } from '@canvas-kernel/catalog/catalog.mjs'
 import type { DrawingScene } from '../scene.mjs'
 

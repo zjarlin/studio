@@ -8,6 +8,8 @@ importers:
 
   .: {}
 
+  lib/biz/scada/src/main/resources/scada-runtime: {}
+
   packages/biz/iot-alert:
     dependencies:
       '@zjarlin/ui-kit':
@@ -167,6 +169,9 @@ importers:
 
   packages/biz/scada-3d:
     dependencies:
+      '@zjarlin/canvas-kernel':
+        specifier: workspace:*
+        version: link:../../common/canvas-kernel
       '@zjarlin/scada-host':
         specifier: workspace:*
         version: link:../scada-host
@@ -221,6 +226,9 @@ importers:
 
   packages/biz/scada-editor:
     dependencies:
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
@@ -302,6 +310,9 @@ importers:
 
   packages/biz/scada-host:
     dependencies:
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
@@ -329,12 +340,18 @@ importers:
 
   packages/biz/scada-kernel:
     dependencies:
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
 
   packages/biz/scada-runtime:
     dependencies:
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
@@ -371,6 +388,9 @@ importers:
 
   packages/biz/scada-symbols:
     dependencies:
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@babel/standalone':
         specifier: 7.29.7
         version: 7.29.7

@@ -1,6 +1,6 @@
 // 状态色块：直接取画布同一份调色板（canvas-theme 的 SYMBOL_ACCENTS），
 // 让「色块显示的颜色」与「选中后图元实际渲染的颜色」是同一个值，不另写一份色表。
-import { SYMBOL_STATES, symbolPalette } from './catalog.mjs'
+import { SYMBOL_STATES, symbolPalette } from '@canvas-kernel/catalog/catalog.mjs'
 
 /**
  * 状态 → 强调色。四个状态之间只有 accent 不同（body/outline/muted 由主题决定），

@@ -1,4 +1,4 @@
-import type { SymbolDefinition, SymbolState } from './catalog.mjs'
+import type { SymbolDefinition, SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import type { DrawingEventBinding } from './events.mjs'
 import type { VisibleWhen } from './runtime-state.d.mts'
 import type { ShapeInput } from './input.mjs'

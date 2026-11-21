@@ -37,7 +37,7 @@ scada/symbols/index
 
 ## 不可破坏的约束
 
-- `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，`packages/biz/scada-kernel/src/runtime/*` 只重导出该源码，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责租户授权、持久化与调用频率；本包不创建租户或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
+- `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，浏览器通过 `@zjarlin/scada-evaluator` 直接使用同一份源码，不另建转导出文件，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责租户授权、持久化与调用频率；本包不创建租户或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
 - 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留执行时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
 - 变量来源只有四种：`INTERNAL`（保存值）、`DEVICE`（设备点位）、`API`（接口取值）、`EXPRESSION`（计算）。接口变量用 `api` + `path` + `maxAgeMillis` 声明，值来自宿主预取的 `apis` 快照（按变量代码索引），解释器不发请求；`evaluateAssets` 第五参数、`previewResource` 第六参数、`previewControl` 第八参数传这份快照。质量与新鲜度与设备点位同一套：无快照 MISSING、过期 STALE、请求失败 BAD，不能用常量兜底。宿主接口与带调用逻辑的接口只能在浏览器取值，JVM 侧显式返回错误。
 - `analyzeAssetReferences(assets)` 从同一语法树和画面的稳定 `variableId` 推导引用及缺失/语法错误，`traceAssetReferences(analysis, assetId)` 返回直接依赖、直接使用方和间接受影响资产 ID。分析不执行脚本，不持久化关系；传入范围必须已由宿主按租户授权。宿主负责链接、未保存修改保护和重新加载，不能把不完整的静态分析当成服务端删除授权或运行成功证明。
