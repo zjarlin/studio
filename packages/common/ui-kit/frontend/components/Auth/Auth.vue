@@ -11,7 +11,7 @@
 //   <Auth role="super_admin">...</Auth>
 //   <Auth permi="x"><template #fallback>无权限</template></Auth>
 import { computed } from 'vue'
-import { allows } from '../../host/permission'
+import { allows } from '../../host'
 
 defineOptions({ name: 'Auth' })
 

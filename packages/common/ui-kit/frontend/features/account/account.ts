@@ -9,7 +9,7 @@ import {
   sessionRevision,
   updateSessionPermissions,
   updateSessionTenant
-} from '@ui-kit/utils/auth'
+} from '@zjarlin/system-auth/session'
 import { t } from '@ui-kit/locales'
 import { collectCatalogDrift } from '@ui-kit/features/navigation/catalog.mjs'
 import {

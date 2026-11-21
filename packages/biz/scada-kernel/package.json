@@ -7,7 +7,6 @@
   "exports": {
     ".": "./frontend/graphics/scene.mjs",
     "./scene": "./frontend/graphics/scene.mjs",
-    "./catalog": "./frontend/graphics/catalog.mjs",
     "./runtime": "./frontend/graphics/runtime.mjs",
     "./protocol": "./frontend/protocol/industrial-scene-dsl.mjs",
     "./fbd-model": "./frontend/graphics/fbd/model.mjs",

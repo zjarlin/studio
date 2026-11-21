@@ -1,6 +1,5 @@
 import { reactive, ref } from 'vue'
-import type { AppSettings, AppConfigLike } from './types'
-import type { ShellSettingsPort } from '../../../config-center/shared/settings.ts'
+import type { AppSettings, AppConfigLike, ShellSettingsPort } from '../../../config-center/shared/settings.ts'
 import { DEFAULT_LOGIN_CONFIGURATION } from '../../../config-center/frontend/login.mjs'
 import { DEFAULT_APP_CONFIG, publishAppConfig } from '../../../config-center/frontend/active.ts'
 export { appConfig, DEFAULT_APP_CONFIG } from '../../../config-center/frontend/active.ts'

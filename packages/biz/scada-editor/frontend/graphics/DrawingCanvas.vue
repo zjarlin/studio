@@ -51,7 +51,7 @@ import type {
   NodeDataRequest
 } from '@canvas-kernel/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
-import { symbolPalette, type SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import { symbolPalette, type SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import { resolveSymbolComponent } from '@scada-widgets/graphics/symbol-components.mjs'
 import { decorationBox, decoratePalette, decoratedFill } from '@scada-kernel/graphics/decoration.mjs'
 import type { DrawingDecoration } from '@scada-kernel/graphics/decoration.d.mts'

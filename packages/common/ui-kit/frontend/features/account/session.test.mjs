@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sameSessionIdentity, sessionIsActive, sessionWithTenant } from './session.mjs'
+import { sameSessionIdentity, sessionIsActive, sessionWithTenant } from '../../../../../system/system-auth/shared/session.mjs'
 
 test('任意数据模式只接受后端令牌，拒绝旧免密和本地认证标记', () => {
   for (const mode of ['api', 'demo']) {

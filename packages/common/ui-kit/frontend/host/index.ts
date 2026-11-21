@@ -10,7 +10,7 @@ export {
   DEFAULT_SETTINGS,
   type HostConfigPort
 } from './config'
-export type { AppConfigLike, AppSettings } from './types'
+export type { AppConfigLike, AppSettings } from '../../../config-center/shared/settings.ts'
 export {
   configureHostAuth,
   getAccessToken,
@@ -22,7 +22,7 @@ export {
   isHostAuthConfigured,
   sessionRevision,
   type HostAuthPort
-} from './auth'
+} from '../../../../system/system-auth/frontend/host/auth.ts'
 export {
   configureHostDict,
   getDictLabel,
@@ -53,7 +53,7 @@ export {
   type PermissionGate,
   type PermissionHooks,
   type PermissionValues
-} from './permission'
+} from '../../../../system/system-permission/frontend/host/permission.ts'
 export {
   configureHostMessage,
   message,

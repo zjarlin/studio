@@ -2,7 +2,7 @@
 
 宿主负责登录页、会话持久化、权限加载和 API 生命周期。个人中心界面来自 `packages/system/system-user/frontend/views/Profile/PersonalCenter.vue`，通过属性注入资料、翻译和保存操作，不依赖旧宿主的 Form、Cropper 或用户 Store。
 
-`utils/auth.ts` 是请求客户端与路由共用的低层会话入口。所有数据模式都通过现有后端 `/system/auth/login` 使用账号密码登录，只接受真实访问令牌，不提供免密入口或独立本地认证。旧版空会话、演示标记与本地认证标记均失效；旧版未声明模式的后端令牌保持兼容。密码仅用于本次登录请求，不进入浏览器存储。
+`@zjarlin/system-auth/session` 是请求客户端与路由共用的低层会话入口。所有数据模式都通过现有后端 `/system/auth/login` 使用账号密码登录，只接受真实访问令牌，不提供免密入口或独立本地认证。旧版空会话、演示标记与本地认证标记均失效；旧版未声明模式的后端令牌保持兼容。密码仅用于本次登录请求，不进入浏览器存储。
 
 `profileAccount.ts` 从 `/system/user/profile/get` 和 `/system/auth/get-permission-info` 加载真实个人资料与权限，并只依赖宿主配置、请求端口与只读会话修订号；个人中心源码图元不再闭包账号令牌、菜单声明同步或 Vite 虚拟 catalog。`account.ts` 继续负责登录、退出、菜单声明同步和宿主权限刷新，登录完成后才进入应用。`dataMode` 仅影响业务演示数据，认证、个人资料与权限端点始终由请求边界发送到 `apiBase`，不回退本地集合。会话切换立即清空旧资料，并阻止尚未结束的旧请求覆盖新身份。退出调用 `/system/auth/logout`；退出失败保留会话并显示错误，401 表示会话已失效并清除本地状态。
 

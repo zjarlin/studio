@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { validateSymbolDefinition, type SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import { validateSymbolDefinition, type SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import type { ScadaResource } from '@scada-kernel/runtime/assets.mjs'
 import {
   archiveGlobalSymbol,

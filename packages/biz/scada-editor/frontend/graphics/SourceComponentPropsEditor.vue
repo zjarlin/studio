@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DrawingNode } from '@scada-kernel/graphics/scene.mjs'
-import type { SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import { normalizeSymbolConfig } from '@canvas-kernel/plugin/config.mjs'
 
 // 组件参数面板：先给「作者声明过的字段」直接渲染输入框，再留一段 JSON 兜底。

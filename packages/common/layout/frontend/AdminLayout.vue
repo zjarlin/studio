@@ -2,7 +2,7 @@
 import { computed, inject, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig, settings } from '@ui-kit/host/config'
-import { getVisitTenantId, getSessionState } from '@ui-kit/utils/auth'
+import { getVisitTenantId, getSessionState } from '@zjarlin/system-auth/session'
 import { t } from '@ui-kit/locales/index.ts'
 import { homePage } from '@ui-kit/host/router'
 import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'

@@ -1,6 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { findSymbol, type SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import { findSymbol, type SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import { defaultSymbolLabel, repairSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
 import {
   DrawingError,

@@ -1,4 +1,4 @@
-import type { RequestClient, RequestOptions } from './types'
+import type { RequestClient, RequestOptions } from '../../shared/http.ts'
 
 /**
  * 页面包可见的请求门面。
@@ -30,4 +30,4 @@ const facade: RequestClient = {
 }
 
 export default facade
-export type { RequestClient, RequestOptions } from './types'
+export type { RequestClient, RequestOptions } from '../../shared/http.ts'

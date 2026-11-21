@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
-const { validateSymbolDefinition } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-kernel/frontend/graphics/catalog.mjs')))
+const { validateSymbolDefinition } = await import(pathToFileURL(path.join(root, 'studio/packages/common/canvas-kernel/frontend/catalog/catalog.mjs')))
 const { validateScene } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-kernel/frontend/graphics/scene.mjs')))
 const files = ['compiled-artifacts.json', 'navigation-artifacts.json', 'pagination-artifacts.json', ...fs.readdirSync(path.join(output, 'compiled')).map((name) => `compiled/${name}`)]
 const code = (value) => value.startsWith('custom_') ? value : value.startsWith('source-') ? `custom_source_${value.slice(7)}` : `custom_${value}`

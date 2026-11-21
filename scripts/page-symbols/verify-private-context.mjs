@@ -57,12 +57,12 @@ assert.deepEqual(inspect(tenantSelect, 'studio/packages/system/system-tenant/fro
 
 const hostAuthTarget = HOST_AUTH_IMPLEMENTATION
 assert.equal(privateContextImportBlocked([{ target: 'studio/packages/system/system-auth/frontend/session.ts', names: ['getSessionState'] }]), true)
-const legacyAuthTarget = 'studio/packages/common/ui-kit/frontend/utils/auth.ts'
+const sessionAuthTarget = 'studio/packages/system/system-auth/frontend/session.ts'
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['getVisitTenantId', 'setVisitTenantId'] }]), false)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: true, names: ['HostAuthPort'] }]), false)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['getAccessToken'] }]), true)
 assert.equal(privateContextImportBlocked([{ target: hostAuthTarget, typeOnly: false, names: ['*'] }]), true)
-assert.equal(privateContextImportBlocked([{ target: legacyAuthTarget, typeOnly: false, names: ['getVisitTenantId'] }]), true)
+assert.equal(privateContextImportBlocked([{ target: sessionAuthTarget, typeOnly: false, names: ['getVisitTenantId'] }]), true)
 
 const environment = (source, file = 'input.ts') => buildEnvironmentTransform(source, file, ts, vue, dom)
 const apply = (source, plan) => plan.edits

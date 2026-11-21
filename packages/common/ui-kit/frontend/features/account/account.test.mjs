@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { safeRedirect, sameSessionIdentity, sessionIsActive } from './session.mjs'
+import { safeRedirect, sameSessionIdentity, sessionIsActive } from '../../../../../system/system-auth/shared/session.mjs'
 
 test('跨标签权限刷新保留当前身份，退出或租户切换产生新身份', () => {
   const session = { mode: 'api', accessToken: 'token', tenantId: '1', userId: 1, permissions: [] }

@@ -42,7 +42,7 @@
 
 实现要点：
 
-1. 会话端口：会话实现是 `@ui-kit/utils/auth.ts`（宿主内以 `@/utils/auth` 别名引用）的
+1. 会话端口：会话实现是 `@zjarlin/system-auth/session`的
    `setVisitTenantId(id)`，它走 `writeSession()` 使 `sessionRevision++`；
    读侧 `getVisitTenantId()` 缺省回落 `tenantId`。经 `@ui-kit/host` 暴露给本包，本包不自己存状态
    （组件注释写明：真相源始终是宿主会话，否则刷新页面、跨标签页切换后两处会不一致）。
@@ -56,7 +56,7 @@
 6. 词条：走 `@ui-kit/host` 的 `createTranslator()`，包内不直接 import `vue-i18n`，缺失词条回落到本包文案。
 
 顺序铁律：切租户 → `sessionRevision++` → 页面缓存键变化 → 已缓存页面按新租户重建。
-`sameSessionIdentity`（`@ui-kit/features/account/session.mjs`）已把 `visitTenantId` 算进身份键，
+`sameSessionIdentity`（`@zjarlin/system-auth/shared`）已把 `visitTenantId` 算进身份键，
 所以跨标签页切租户同样会作废旧上下文。
 
 数据隔离的数据库侧保障：设备/产品/巡检计划与任务、组态资产全部带 `tenant_id`；

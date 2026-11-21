@@ -5,7 +5,7 @@ import { appConfig } from '@ui-kit/host/config'
 import { CaptchaService } from '@zjarlin/captcha/shared'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@ui-kit/locales/index.ts'
-import { safeRedirect } from '@ui-kit/utils/auth'
+import { safeRedirect } from '@zjarlin/system-auth/session'
 import { login } from './account.ts'
 const ServerCaptcha = defineAsyncComponent(() => import('./ServerCaptcha.vue'))
 const captcha = injectService(CaptchaService)

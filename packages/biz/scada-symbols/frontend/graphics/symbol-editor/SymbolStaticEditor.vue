@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import SymbolParts from '../SymbolParts.vue'
-import type { SymbolPart } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolPart } from '@canvas-kernel/catalog/catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import { imageFileSource } from './image-source.mjs'
 

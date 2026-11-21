@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import SymbolParts from '../SymbolParts.vue'
-import type { SymbolPart } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolPart } from '@canvas-kernel/catalog/catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'

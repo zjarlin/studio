@@ -2,7 +2,7 @@
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PropertyContribution } from '@canvas-kernel/plugin/types.d.mts'
-import type { SymbolDefinition, SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolDefinition, SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import StateSwatches from './StateSwatches.vue'
 import type { DrawingNode, DrawingShape } from '@scada-kernel/graphics/scene.mjs'
 import type { DrawingDecoration } from '@scada-kernel/graphics/decoration.d.mts'

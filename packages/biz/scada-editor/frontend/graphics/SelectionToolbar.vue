@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import StateSwatches from './StateSwatches.vue'
 import {
   decorationSectionOn,

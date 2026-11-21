@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import { stateSwatches } from '@scada-kernel/graphics/state-swatches.mjs'
 import { useCanvasTheme } from './useCanvasTheme'
 import { graphicsMessages } from './messages'

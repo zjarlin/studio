@@ -1,6 +1,6 @@
 import type { I18n } from 'vue-i18n'
 import type { Router } from 'vue-router'
-import type { RequestClient } from '../http/types.ts'
+import type { RequestClient } from '../../shared/http.ts'
 import type {} from '@zjarlin/config-center/application'
 import type {} from '@zjarlin/system-auth/di'
 

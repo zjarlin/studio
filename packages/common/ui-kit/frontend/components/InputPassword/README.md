@@ -7,9 +7,9 @@
 <InputPassword v-model="form.password" strength />
 ```
 
-`size` 从宿主的 `configGlobal` 注入（`ElConfigProvider`）继承，独立使用时回落 `default`。
-未消费的 attrs 直接落到 `el-input` 上，所以 `placeholder` / `disabled` / `show-word-limit`
-等照常可用。
+尺寸（`size`）直接传给 `el-input`，或在 `el-form` / `el-config-provider` 下由 Element Plus 继承；
+组件自身不再维护尺寸类名。未消费的 attrs 直接落到 `el-input` 上，所以 `placeholder` /
+`disabled` / `show-word-limit` 等照常可用。
 
 | prop         | 类型      | 默认  | 说明                         |
 | ------------ | --------- | ----- | ---------------------------- |

@@ -9,7 +9,7 @@ import {
 } from '@canvas-kernel/template/html-symbol.mjs'
 import { hostBuildConfiguration, hostResourceOrigins } from '@canvas-kernel/template/build-config.mjs'
 import { appConfig } from '@ui-kit/host'
-import { symbolPalette, type SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import { symbolPalette, type SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
 
 // HTML 图元的所见即所得预览。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, unref, watch } from 'vue'
+import { computed, ref, unref, watch } from 'vue'
 import { ElInput } from 'element-plus'
 import type { ZxcvbnResult } from '@zxcvbn-ts/core'
 import { zxcvbn } from '@zxcvbn-ts/core'
@@ -22,9 +22,6 @@ watch(
     valueRef.value = val
   }
 )
-
-// 全局组件尺寸由宿主的 ElConfigProvider 通过 `configGlobal` 提供；独立使用时回落到 default。
-const configGlobal = inject<{ size?: string } | null>('configGlobal', null)
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
@@ -56,7 +53,7 @@ const getIconName = computed(() => (unref(textType) === 'password' ? 'ep:hide' :
 </script>
 
 <template>
-  <div :class="[prefixCls, `${prefixCls}--${configGlobal?.size}`]">
+  <div :class="prefixCls">
     <ElInput v-model="valueRef" :type="textType" v-bind="$attrs">
       <template #suffix>
         <Icon :icon="getIconName" class="el-input__icon cursor-pointer" @click="changeTextType" />
@@ -141,10 +138,6 @@ $prefix-cls: v-input-password;
         background-color: var(--el-color-success);
       }
     }
-  }
-
-  &--mini > &__bar {
-    border-radius: var(--el-border-radius-small);
   }
 }
 </style>

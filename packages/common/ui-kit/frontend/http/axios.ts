@@ -2,7 +2,7 @@
 // 这是唯一会引入 axios + qs 的入口；不装 axios 的宿主只 import '@ui-kit/http' 即可。
 import { service } from './service'
 import { config } from './config'
-import type { RequestClient, RequestOptions } from './types'
+import type { RequestClient, RequestOptions } from '../../shared/http.ts'
 
 const { default_headers } = config
 

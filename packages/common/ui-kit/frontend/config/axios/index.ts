@@ -14,10 +14,10 @@ import {
   invalidateSession,
   sessionRevision,
   updateSessionTokens
-} from '@ui-kit/utils/auth'
+} from '@zjarlin/system-auth/session'
 import { createSessionRefresher } from '@ui-kit/features/account/refresh.mjs'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
-export { sessionStorageKey } from '@ui-kit/utils/auth'
+export { sessionStorageKey } from '@zjarlin/system-auth/session'
 
 /**
  * 请求客户端**首次用到时才建**，不能在模块求值期建。

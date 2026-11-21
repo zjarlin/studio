@@ -1,7 +1,7 @@
 import { reactive, watch } from 'vue'
 import request from '@ui-kit/config/axios'
 import { appConfig } from '@ui-kit/host/config'
-import { hasSession, sessionRevision } from '@ui-kit/host/auth'
+import { hasSession, sessionRevision } from '@ui-kit/host'
 import { t } from '@ui-kit/locales'
 import { buildAvatarUploadForm, withResolvedAvatar } from '@ui-kit/features/account/profileUpload.mjs'
 import type { MenuRecord } from '@ui-kit/features/navigation/catalog.mjs'

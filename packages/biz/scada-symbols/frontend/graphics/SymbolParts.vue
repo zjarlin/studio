@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { symbolPalette, type SymbolPart, type SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import { symbolPalette, type SymbolPart, type SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 
 // 单一渲染实现：图库缩略图、模板预览与实时图元都走这里，避免出现第二份 SVG 模板。
 const props = withDefaults(

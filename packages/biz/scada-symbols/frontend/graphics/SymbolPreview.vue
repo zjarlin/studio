@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { findSymbol, type SymbolDefinition, type SymbolState } from '@scada-kernel/graphics/catalog.mjs'
+import { findSymbol, type SymbolDefinition, type SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import {
   isHtmlSymbol,
   resolveSymbolHtml,

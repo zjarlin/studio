@@ -11,7 +11,7 @@ import {
 import { useI18n } from 'vue-i18n'
 import { usePageAgent } from '@page-agent'
 import { applyDrawingCommands, exportSceneSvg, type DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import type { SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import {
   CONVERSION_OPTIONS_SCHEMA,
   SYMBOL_EQUIPMENT_TYPES,

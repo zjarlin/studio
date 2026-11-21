@@ -12,7 +12,7 @@ import request from '@scada-host/host/request.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import IndustrialLibrary from '@scada-editor/graphics/IndustrialLibrary.vue'
 import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
-import { validateSymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import { validateSymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import {
   drawingReadings,
   mergeEngineering,

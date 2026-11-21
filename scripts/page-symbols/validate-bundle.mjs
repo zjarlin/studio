@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { validateSymbolDefinition } from '../../packages/biz/scada-kernel/frontend/graphics/catalog.mjs'
+import { validateSymbolDefinition } from '../../packages/common/canvas-kernel/frontend/catalog/catalog.mjs'
 import { validateScene } from '../../packages/biz/scada-kernel/frontend/graphics/scene.mjs'
 import { validateApiContent } from '../../packages/common/online-openapi/frontend/api-content.mjs'
 
