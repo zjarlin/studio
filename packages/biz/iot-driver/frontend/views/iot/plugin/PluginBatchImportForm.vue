@@ -60,7 +60,7 @@ const submitForm = async () => {
     const formData = new FormData()
     formData.append('enable', String(enableAfterUpload.value))
     files.forEach((item) => formData.append('files', item.raw as Blob, item.name))
-    const response = (await PluginConfigApi.uploadPluginFiles(formData)) as any
+    const response = (await PluginuploadPluginFiles(formData)) as any
     handleUploadSuccess(response)
   } catch {
     message.error('批量上传失败')

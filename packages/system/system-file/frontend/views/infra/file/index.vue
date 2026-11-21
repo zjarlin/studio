@@ -147,11 +147,15 @@
   <FileForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { fileSizeFormatter } from '@ui-kit/utils/format-time'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
-import * as FileApi from '@zjarlin/system-api/infra/file'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import FileForm from './FileForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { file } = resolveSystemServices(inject)
 
 defineOptions({ name: 'InfraFile' })
 
@@ -178,7 +182,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await FileApi.getFilePage(queryParams)
+    const data = await file.getFilePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -217,7 +221,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await FileApi.deleteFile(id)
+    await file.deleteFile(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -235,7 +239,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await FileApi.deleteFileList(checkedIds.value)
+    await file.deleteFileList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

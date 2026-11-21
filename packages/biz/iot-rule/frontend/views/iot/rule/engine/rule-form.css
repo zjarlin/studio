@@ -70,33 +70,6 @@
   margin-bottom: 14px;
 }
 
-.rule-action-deprecated {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 4px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
-  background: var(--el-fill-color-light);
-}
-
-.rule-template-variables {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.rule-variable-tag {
-  cursor: pointer;
-}
-
-.rule-template-warning {
-  color: var(--el-color-warning);
-  font-size: 12px;
-  line-height: 20px;
-  margin-top: 4px;
-}
-
 .rule-muted {
   color: var(--el-text-color-secondary);
   font-size: 12px;

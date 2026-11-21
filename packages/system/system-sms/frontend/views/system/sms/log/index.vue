@@ -184,12 +184,17 @@
   <SmsLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
 import { dateFormatter, formatDate } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
-import * as SmsLogApi from '@zjarlin/system-api/system/sms/smsLog'
+import type { SmsLogVO } from '@ui-kit/system-services/system/sms/smsLog'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SmsLogDetail from './SmsLogDetail.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { smsLog, smsChannel } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemSmsLog' })
 
@@ -197,7 +202,7 @@ const message = useMessage() // 消息弹窗
 
 const loading = ref(false) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<SmsLogVO[]>([]) // 列表的数据
 const queryFormRef = ref() // 搜索的表单
 const queryParams = reactive({
   pageNo: 1,
@@ -211,13 +216,13 @@ const queryParams = reactive({
   receiveTime: []
 })
 const exportLoading = ref(false) // 导出的加载中
-const channelList = ref([]) // 短信渠道列表
+const channelList = ref<SmsChannelVO[]>([]) // 短信渠道列表
 
 /** 查询列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await SmsLogApi.getSmsLogPage(queryParams)
+    const data = await smsLog.getSmsLogPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -244,7 +249,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await SmsLogApi.exportSmsLog(queryParams)
+    const data = await smsLog.exportSmsLog(queryParams)
     download.excel(data, '短信日志.xls')
   } catch {
   } finally {
@@ -254,7 +259,7 @@ const handleExport = async () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: SmsLogApi.SmsLogVO) => {
+const openDetail = (data: SmsLogVO) => {
   detailRef.value.open(data)
 }
 
@@ -262,6 +267,6 @@ const openDetail = (data: SmsLogApi.SmsLogVO) => {
 onMounted(async () => {
   await getList()
   // 加载渠道列表
-  channelList.value = await SmsChannelApi.getSimpleSmsChannelList()
+  channelList.value = await smsChannel.getSimpleSmsChannelList()
 })
 </script>

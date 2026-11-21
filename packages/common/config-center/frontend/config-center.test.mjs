@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_LOGIN_CONFIGURATION,
+  normalizeApiBase,
   normalizeLoginConfiguration,
   readEnvelope,
   normalizeBasePath,
@@ -23,13 +24,20 @@ const build = {
   title: ''
 }
 
-test('构建期缺 VITE_APP_ID / VITE_API_BASE 直接报错，不产生 undefined 地址', () => {
+test('构建期缺 VITE_APP_ID 直接报错，API 地址缺省为同源前缀', () => {
   assert.throws(() => readBuildConfiguration({ VITE_API_BASE: '/admin-api' }), /VITE_APP_ID/)
-  assert.throws(() => readBuildConfiguration({ VITE_APP_ID: 'app' }), /VITE_API_BASE/)
+  assert.equal(readBuildConfiguration({ VITE_APP_ID: 'app' }).apiBase, '/admin-api')
   assert.throws(
     () => readBuildConfiguration({ VITE_APP_ID: 'has space', VITE_API_BASE: '/admin-api' }),
     /只能包含/
   )
+})
+
+test('静态部署文件可替换构建时的 API 地址，留空沿用构建值', () => {
+  const env = { VITE_APP_ID: 'example', VITE_API_BASE: '/admin-api' }
+  assert.equal(readBuildConfiguration(env, { apiBase: '' }).apiBase, '/admin-api')
+  const apiBase = 'https://api.example.test/v2'
+  assert.equal(readBuildConfiguration(env, { apiBase }).apiBase, apiBase)
 })
 
 test('构建期解析：默认值与部署前缀归一化', () => {
@@ -53,6 +61,15 @@ test('配置地址拼接同时支持根相对与绝对 apiBase', () => {
     resolveRuntimeConfigUrl('https://example.com/admin-api/', 'system/app-config'),
     'https://example.com/admin-api/system/app-config'
   )
+})
+
+test('运行期 apiBase 只接受安全的同源路径或 http/https 地址', () => {
+  assert.equal(normalizeApiBase('/admin-api/', '/fallback'), '/admin-api')
+  assert.equal(normalizeApiBase('https://example.com/admin-api/', '/fallback'), 'https://example.com/admin-api')
+  assert.equal(normalizeApiBase('//example.com/admin-api', '/fallback'), '/fallback')
+  assert.equal(normalizeApiBase('https://user:pass@example.com/admin-api', '/fallback'), '/fallback')
+  assert.equal(normalizeApiBase('https://example.com/admin-api?token=secret', '/fallback'), '/fallback')
+  assert.equal(normalizeApiBase('javascript:alert(1)', '/fallback'), '/fallback')
 })
 
 test('归一化只认白名单里的键，多余字段与脏类型全部落回默认值', () => {
@@ -182,7 +199,7 @@ test('包络 code 非 0 时配置中心落回默认值而不是声称 remote', a
 // —— 登录页展示配置（`login.mjs`）——
 //
 // 契约放在配置中心而不是登录页包里：`@zjarlin/ui-kit` 的配置端口只需要形状，
-// `@zjarlin/feature-login` 需要归一化与校验；两边共用同一份，避免 ui-kit 反向依赖功能包。
+// `@zjarlin/login-ui` 需要归一化与校验；两边共用同一份，避免 ui-kit 反向依赖功能包。
 // 这三条对应真实事故：历史偏好写坏一个字段导致整页回默认值、`javascript:` 图片地址被当资源、
 // CLI 参数拼写错误静默进入生成结果。
 

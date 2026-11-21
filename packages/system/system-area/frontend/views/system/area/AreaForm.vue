@@ -21,7 +21,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as AreaApi from '@zjarlin/system-api/system/area'
+import { inject } from 'vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { area } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemAreaForm' })
 
@@ -54,7 +58,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    formData.value.result = await AreaApi.getAreaByIp(formData.value.ip!.trim())
+    formData.value.result = await area.getAreaByIp(formData.value.ip!.trim())
     message.success('查询成功')
   } finally {
     formLoading.value = false

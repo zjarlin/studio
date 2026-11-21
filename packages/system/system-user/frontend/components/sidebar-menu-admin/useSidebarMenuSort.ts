@@ -1,11 +1,13 @@
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
 import { checkPermi, createTranslator, message } from '@ui-kit/host'
 import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
-import { moveMenu } from '@zjarlin/system-api/system/menu'
-import type { SidebarMenuRef } from './types'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { SidebarMenuRef } from '@zjarlin/layout/sidebar-menu-admin'
 
 /** 保存成功才重取导航；失败保持原顺序，不留下仅浏览器可见的排序。 */
 export function useSidebarMenuSort(onSaved: () => void | Promise<void>) {
+  // 菜单排序走注入的 service：`ui-kit` 只提供展示组件，接口实现始终在宿主系统服务。
+  const { menu } = resolveSystemServices(inject)
   const saving = ref(false)
   const tr = createTranslator()
   const dataOf = (item: NavigationItem) => item.data as SidebarMenuRef | undefined
@@ -30,7 +32,7 @@ export function useSidebarMenuSort(onSaved: () => void | Promise<void>) {
     if (!canDrop(change) || sourceId === undefined || targetId === undefined) return
     saving.value = true
     try {
-      const saved = await moveMenu({
+      const saved = await menu.moveMenu({
         sourceId,
         targetId,
         dropType: change.position

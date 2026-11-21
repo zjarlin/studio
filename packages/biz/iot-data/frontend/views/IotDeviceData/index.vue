@@ -25,7 +25,7 @@
         <el-table-column align="center" :formatter="dateFormatter" label="采集时间" prop="uploadTime" width="180" />
         <el-table-column align="center" fixed="right" label="操作" width="160">
           <template #default="scope">
-            <el-button link type="primary" @click="openDetail(scope.row.id)">查看</el-button>
+            <el-button link type="primary" @click="detailRef?.open(scope.row.id)">查看</el-button>
           </template>
         </el-table-column>
     </el-table>
@@ -37,11 +37,14 @@
 
 <script setup lang="ts">
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as IotDeviceDataApi from './IotDeviceDataApi'
+import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import IotDeviceDataDetail from './IotDeviceDataDetail.vue'
+import {
+  IOT_DEVICE_DATA_SERVICE,
+  type IotDeviceDataService,
+} from '../../../shared/index.ts'
 
-type IotDeviceDataRow = Awaited<ReturnType<typeof IotDeviceDataApi.getIotDeviceDataPage>>['list'][number]
-type EntityId = string | number
+type IotDeviceDataRow = Awaited<ReturnType<IotDeviceDataService['getIotDeviceDataPage']>>['list'][number]
 
 defineOptions({ name: 'IotDeviceData' })
 
@@ -56,13 +59,15 @@ const queryParams = reactive({
   pageSize: 10,
   deviceId: ''
 })
+const service = injectService(IOT_DEVICE_DATA_SERVICE)
 
 
 
 const getList = async () => {
+  if (!service) return
   loading.value = true
   try {
-    const data = await IotDeviceDataApi.getIotDeviceDataPage(queryParams)
+    const data = await service.getIotDeviceDataPage(queryParams)
     rows.value = data.list
     total.value = Number(data.total)
   } finally {
@@ -86,16 +91,6 @@ const resetQuery = () => {
 
 
 const detailRef = ref()
-const openDetail = (id: EntityId) => {
-  detailRef.value?.open(id)
-}
-
-
-
-
-
-
-
 
 onMounted(getList)
 </script>

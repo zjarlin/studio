@@ -51,9 +51,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@ui-kit/host'
-import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { smsChannel } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemSmsChannelForm' })
 
@@ -92,7 +97,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await SmsChannelApi.getSmsChannel(id)
+      formData.value = await smsChannel.getSmsChannel(id)
       console.log(formData)
     } finally {
       formLoading.value = false
@@ -111,12 +116,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as SmsChannelApi.SmsChannelVO
+    const data = formData.value as unknown as SmsChannelVO
     if (formType.value === 'create') {
-      await SmsChannelApi.createSmsChannel(data)
+      await smsChannel.createSmsChannel(data)
       message.success(t('common.createSuccess'))
     } else {
-      await SmsChannelApi.updateSmsChannel(data)
+      await smsChannel.updateSmsChannel(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'vue'
-import type { AxiosPromise } from 'axios'
 
 /** 通用字典/记录行：页面包的表格与表单频繁使用。 */
 export type Recordable<T = any, K = string> = Record<K extends null | undefined ? string : K, T>
@@ -89,7 +88,7 @@ export type FormSchema = {
   component?: ComponentName
   value?: FormValueType
   hidden?: boolean
-  api?: <T = any>() => AxiosPromise<T>
+  api?: <T = any>() => Promise<T> | T
 }
 
 export type TableColumn = {

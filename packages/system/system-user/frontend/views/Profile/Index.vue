@@ -27,7 +27,10 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { BasicInfo, ProfileUser, ResetPwd, UserSocial } from './components'
+import BasicInfo from './components/BasicInfo.vue'
+import ProfileUser from './components/ProfileUser.vue'
+import ResetPwd from './components/ResetPwd.vue'
+import UserSocial from './components/UserSocial.vue'
 
 const { t } = useI18n()
 defineOptions({ name: 'Profile' })

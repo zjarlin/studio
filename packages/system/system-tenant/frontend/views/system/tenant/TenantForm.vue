@@ -76,10 +76,15 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import * as TenantApi from '@zjarlin/system-api/system/tenant'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
+import type { TenantVO } from '@ui-kit/system-services/system/tenant'
+import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { tenant, tenantPackage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemTenantForm' })
 
@@ -115,7 +120,7 @@ const formRules = reactive({
   password: [{ required: true, message: '用户密码不能为空', trigger: 'blur' }]
 })
 const formRef = ref() // 表单 Ref
-const packageList = ref([] as TenantPackageApi.TenantPackageVO[]) // 租户套餐
+const packageList = ref([] as TenantPackageVO[]) // 租户套餐
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -127,13 +132,13 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await TenantApi.getTenant(id)
+      formData.value = await tenant.getTenant(id)
     } finally {
       formLoading.value = false
     }
   }
   // 加载套餐列表
-  packageList.value = await TenantPackageApi.getTenantPackageList()
+  packageList.value = await tenantPackage.getTenantPackageList()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
@@ -147,12 +152,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as TenantApi.TenantVO
+    const data = formData.value as unknown as TenantVO
     if (formType.value === 'create') {
-      await TenantApi.createTenant(data)
+      await tenant.createTenant(data)
       message.success(t('common.createSuccess'))
     } else {
-      await TenantApi.updateTenant(data)
+      await tenant.updateTenant(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

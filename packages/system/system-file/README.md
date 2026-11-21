@@ -26,11 +26,11 @@
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
 （`@ui-kit/host` 的 `useMessage`，`@ui-kit/utils/file-path`，`@ui-kit/utils/format-time`）。
 
-接口按子路径引入：`@zjarlin/system-api/infra/file`（`/infra/file/*`）、
-`@zjarlin/system-api/infra/fileConfig`（`/infra/file-config/*`）。
+接口按子路径引入：`@ui-kit/system-services/infra/file`（`/infra/file/*`）、
+`@ui-kit/system-services/infra/fileConfig`（`/infra/file-config/*`）。
 后端 `studio/lib/system/file` 的 `StoredFileController.routeKey = "/infra/file"`。
 
 ## 装配方式

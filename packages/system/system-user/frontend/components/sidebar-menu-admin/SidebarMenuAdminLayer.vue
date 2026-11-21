@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
-import SidebarContextMenu from './SidebarContextMenu.vue'
-import { useSidebarMenuAdmin } from './useSidebarMenuAdmin'
+import { SidebarContextMenu, useSidebarMenuAdmin } from '@zjarlin/layout/sidebar-menu-admin'
 import MenuForm from '../../views/system/menu/MenuForm.vue'
 
 /**
  * 侧栏右键管理层的唯一装配点：右键弹层 + 视图管理同一张表单。
  *
- * 本组件、状态、权限与命令键都归 system-user 页面包；
+ * 表单装配归 system-user 页面包；通用右键状态与展示件归 layout；
  * 宿主只需注入「保存后重取导航树」回调。
  */
 const props = defineProps<{ onSaved: () => void | Promise<void> }>()

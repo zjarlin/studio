@@ -73,9 +73,7 @@
         <RuleConditionEditor v-else-if="activeStep === 1" v-model="formData.when"
           :root-fact="formData.scope.rootFact" :sources="catalog?.sources ?? []" :facts="catalog?.facts ?? []"
           :catalog-targets="catalog?.targets ?? []" :selected-targets="formData.scope.targets ?? null" />
-        <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then"
-          :definitions="catalog?.actions ?? []" :template-variables="catalog?.templateVariables ?? []"
-          :when-type="formData.when.type" />
+        <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then" :definitions="catalog?.actions ?? []" />
         <RuleSimulationPanel v-else v-model="simulationRange" :validation="validation" :simulation="simulation"
           :validating="validating" :simulating="simulating" @validate="handleValidate" @simulate="handleSimulate" />
       </el-form>

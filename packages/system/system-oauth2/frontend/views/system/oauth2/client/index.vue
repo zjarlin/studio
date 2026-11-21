@@ -133,10 +133,15 @@
   <ClientForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as ClientApi from '@zjarlin/system-api/system/oauth2/client'
+import type { OAuth2ClientVO } from '@ui-kit/system-services/system/oauth2/client'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import ClientForm from './ClientForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { oAuth2Client } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemOAuth2Client' })
 
@@ -158,7 +163,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await ClientApi.getOAuth2ClientPage(queryParams)
+    const data = await oAuth2Client.getOAuth2ClientPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -190,7 +195,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await ClientApi.deleteOAuth2Client(id)
+    await oAuth2Client.deleteOAuth2Client(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -199,7 +204,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: ClientApi.OAuth2ClientVO[]) => {
+const handleRowCheckboxChange = (rows: OAuth2ClientVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -208,7 +213,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await ClientApi.deleteOAuth2ClientList(checkedIds.value)
+    await oAuth2Client.deleteOAuth2ClientList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

@@ -22,10 +22,10 @@
 ## 入口与依赖
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
 （`@ui-kit/types/crud` 的 `CrudSchema`、`@ui-kit/utils/format-time`）。
 
-接口子路径：`@zjarlin/system-api/system/mail/account`（`/system/mail-account/*`）、
+接口子路径：`@ui-kit/system-services/system/mail/account`（`/system/mail-account/*`）、
 `.../system/mail/template`（`/system/mail-template/*`）、`.../system/mail/log`（`/system/mail-log/*`）。
 后端 `studio/lib/system/mail` 的三个 `routeKey` 与之一一对应。
 

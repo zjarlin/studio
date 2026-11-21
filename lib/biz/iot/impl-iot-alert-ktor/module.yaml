@@ -11,8 +11,6 @@ dependencies:
   - ../iot-contracts
   # 告警 outbox 与业务库同事务域，跨节点补发从这里读游标。
   - ../../../common/database/impl-database-ktor
-  # 告警落库后自动触发通知策略投递（站内信/WebSocket 由通知层闭环）。
-  - ../iot-alarm
   - $libs.kotlinx.coroutines.core
 
 test-dependencies:

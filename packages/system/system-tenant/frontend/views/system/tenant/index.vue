@@ -182,12 +182,17 @@
   <TenantForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as TenantApi from '@zjarlin/system-api/system/tenant'
-import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
+import type { TenantVO } from '@ui-kit/system-services/system/tenant'
+import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import TenantForm from './TenantForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { tenant, tenantPackage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemTenant' })
 
@@ -208,13 +213,13 @@ const queryParams = reactive({
 })
 const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
-const packageList = ref([] as TenantPackageApi.TenantPackageVO[]) //租户套餐列表
+const packageList = ref([] as TenantPackageVO[]) //租户套餐列表
 
 /** 查询列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await TenantApi.getTenantPage(queryParams)
+    const data = await tenant.getTenantPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -246,7 +251,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await TenantApi.deleteTenant(id)
+    await tenant.deleteTenant(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -255,7 +260,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: TenantApi.TenantVO[]) => {
+const handleRowCheckboxChange = (rows: TenantVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -264,7 +269,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await TenantApi.deleteTenantList(checkedIds.value)
+    await tenant.deleteTenantList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -278,7 +283,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await TenantApi.exportTenant(queryParams)
+    const data = await tenant.exportTenant(queryParams)
     download.excel(data, '租户列表.xls')
   } catch {
   } finally {
@@ -290,6 +295,6 @@ const handleExport = async () => {
 onMounted(async () => {
   await getList()
   // 获取租户套餐列表
-  packageList.value = await TenantPackageApi.getTenantPackageList()
+  packageList.value = await tenantPackage.getTenantPackageList()
 })
 </script>

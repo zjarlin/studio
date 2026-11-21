@@ -1,4 +1,7 @@
 import type { CrudSchema } from '@ui-kit/types/crud'
+import { DICT_TYPE } from '@ui-kit/host'
+import { useCrudSchemas } from '@ui-kit/hooks/useCrudSchemas'
+import { required } from '@ui-kit/utils/formRules'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 const { t } = useI18n() // 国际化
 

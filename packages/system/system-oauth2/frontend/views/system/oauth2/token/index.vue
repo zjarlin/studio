@@ -100,9 +100,13 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as OAuth2AccessTokenApi from '@zjarlin/system-api/system/oauth2/token'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { oAuth2Token } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemTokenClient' })
 
@@ -125,7 +129,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await OAuth2AccessTokenApi.getAccessTokenPage(queryParams)
+    const data = await oAuth2Token.getAccessTokenPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -151,7 +155,7 @@ const handleForceLogout = async (accessToken: string) => {
     // 删除的二次确认
     await message.confirm('是否要强制退出用户')
     // 发起删除
-    await OAuth2AccessTokenApi.deleteAccessToken(accessToken)
+    await oAuth2Token.deleteAccessToken(accessToken)
     message.success(t('common.success'))
     // 刷新列表
     await getList()

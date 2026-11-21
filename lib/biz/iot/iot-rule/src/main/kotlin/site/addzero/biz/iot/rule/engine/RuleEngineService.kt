@@ -152,12 +152,7 @@ class RuleEngineService(
             evaluatedAt,
         )
         val episode = transition.episode
-        val actionContext = buildActionContext(version, evaluation)
-        val actions = if (evaluation.matched) {
-            executeActions(version, compiled, episode, evaluation.evidence, actionContext)
-        } else {
-            emptyList()
-        }
+        val actions = if (evaluation.matched) executeActions(version, compiled, episode, evaluation.evidence) else emptyList()
         // episode 真正从 ACTIVE 翻到 RECOVERED 时才关告警；后续未命中只刷时间戳，不能重复发恢复事件。
         val recovery = if (transition.justRecovered && episode != null) {
             listOf(recoverAlarms(version, episode, evaluation.evidence, evaluatedAt))
@@ -176,77 +171,66 @@ class RuleEngineService(
         )
     }
 
-    /**
-     * 按 dependsOn 拓扑顺序执行动作。编译器已保证依赖只指向更早声明的动作，因此
-     * [actionPlan] 本身即是合法拓扑序；这里仍按 id 维护已完成的动作状态，前序未成功时
-     * 后续动作标记 BLOCKED 而不执行，避免"告警没建成却已经下发设备动作"这类级联副作用。
-     */
     private suspend fun executeActions(
         version: RuleVersionView,
         compiled: CompiledRule,
         episode: RuleEpisodeView?,
         evidence: RuleEvidenceView,
-        actionContext: Map<String, Any?>,
     ): List<RuleActionResultView> {
         if (episode == null) return emptyList()
         val results = mutableListOf<RuleActionResultView>()
-        val stateById = mutableMapOf<String, String>()
         for (action in compiled.actionPlan) {
             val key = materializeIdempotency(action, episode)
-            val dependency = action.dependsOn
-            if (dependency != null && stateById[dependency] !in successfulActionStates) {
-                val upstreamState = stateById[dependency] ?: "NOT_EXECUTED"
-                val blocked = RuleActionResultView(
-                    action.id, action.action, key, "BLOCKED",
-                    "依赖动作 $dependency 未成功（$upstreamState），本动作未执行",
-                )
-                results += blocked
-                stateById[action.id] = blocked.state
-                continue
-            }
-            val result = when (action.action) {
-                RuleActionType.CREATE_ALARM -> createAlarm(version, action, episode, evidence, actionContext)
+            results += when (action.action) {
+                RuleActionType.CREATE_ALARM -> createAlarm(version, action, episode, evidence)
                 RuleActionType.SHOW_POPUP, RuleActionType.SEND_NOTIFICATION ->
-                    skippedNotification(action, key)
-                RuleActionType.CREATE_WORK_ORDER -> createWorkOrder(version, action, episode, evidence, actionContext, key)
-                RuleActionType.DEVICE_ACTION -> executeDeviceAction(version, action, episode, evidence, actionContext, key)
+                    recordNotification(version, action, episode, evidence, key)
+                RuleActionType.CREATE_WORK_ORDER -> createWorkOrder(version, action, episode, evidence, key)
+                RuleActionType.DEVICE_ACTION -> executeDeviceAction(version, action, episode, evidence, key)
             }
-            results += result
-            stateById[action.id] = result.state
         }
         return results
     }
 
-    /**
-     * 弹窗提醒与发送通知已弃用：收件人、渠道与模板统一由通知策略承载。
-     * 历史规则仍可编译发布，但运行时不再写 iot_rule_notification，明确记 SKIPPED，
-     * 避免"配置成功却永远不投递"的误导。存量 PENDING 记录由后续数据迁移任务评估处置。
-     */
-    private fun skippedNotification(
+    private fun recordNotification(
+        version: RuleVersionView,
         action: CompiledActionPlan,
+        episode: RuleEpisodeView,
+        evidence: RuleEvidenceView,
         key: String,
-    ): RuleActionResultView = RuleActionResultView(
-        action.id,
-        action.action,
-        key,
-        "SKIPPED",
-        "弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道",
-    )
+    ): RuleActionResultView {
+        val sink = actionSink ?: return RuleActionResultView(action.id, action.action, key, "PLANNED", "未装配消息落点")
+        val message = render(action.params["messageTemplate"]?.toString() ?: "${version.name}触发", evidence.facts).take(500)
+        val recipient = runCatching {
+            database.mapper.writeValueAsString(action.params["recipient"] ?: emptyMap<String, Any?>())
+        }.getOrDefault("{}")
+        val id = sink.recordNotification(
+            RuleNotificationInput(
+                tenantId = database.tenantId,
+                ruleCode = version.ruleCode,
+                episodeId = episode.id,
+                actionId = action.id,
+                kind = if (action.action == RuleActionType.SHOW_POPUP) "POPUP" else "NOTIFICATION",
+                recipient = recipient,
+                message = message,
+            ),
+        )
+        return RuleActionResultView(action.id, action.action, key, "SUCCEEDED", "已登记待投递消息 $id")
+    }
 
     private fun createWorkOrder(
         version: RuleVersionView,
         action: CompiledActionPlan,
         episode: RuleEpisodeView,
         evidence: RuleEvidenceView,
-        actionContext: Map<String, Any?>,
         key: String,
     ): RuleActionResultView {
         val sink = actionSink ?: return RuleActionResultView(action.id, action.action, key, "PLANNED", "未装配工单落点")
-        val title = render(action.params["title"]?.toString() ?: "${version.name}待办", actionContext).take(255)
-        // 历史 DSL 用 messageTemplate 承载工单描述，继续兼容读取。
-        val descriptionTemplate = action.params["description"]?.toString()
-            ?: action.params["messageTemplate"]?.toString().orEmpty()
-        val description = render(descriptionTemplate, actionContext).take(2000)
+        val title = render(action.params["title"]?.toString() ?: "${version.name}待办", evidence.facts).take(255)
+        val description = render(
+            action.params["description"]?.toString() ?: action.params["messageTemplate"]?.toString().orEmpty(),
+            evidence.facts,
+        ).take(2000)
         val id = sink.createWorkOrder(
             RuleWorkOrderInput(
                 tenantId = database.tenantId,
@@ -267,35 +251,21 @@ class RuleEngineService(
         action: CompiledActionPlan,
         episode: RuleEpisodeView,
         evidence: RuleEvidenceView,
-        actionContext: Map<String, Any?>,
         key: String,
     ): RuleActionResultView {
         val gateway = deviceActions ?: return RuleActionResultView(
             action.id, action.action, key, "NOT_CONFIGURED", "未装配设备动作网关，未执行",
         )
-        // 条件门控：动作前检查生效时段与设备状态，避免在不允许的时刻/离线设备上执行。
-        if (!actionTimeAllowed(action)) {
-            return RuleActionResultView(action.id, action.action, key, "GATED", "当前时段不允许执行该动作")
-        }
-        if (action.params["requireOnline"] == true) {
-            val status = evidence.facts["device.status"]?.toString()
-            if (status == "OFFLINE" || status == "UNKNOWN") {
-                return RuleActionResultView(action.id, action.action, key, "GATED", "设备不在线（$status），动作未执行")
-            }
-        }
         val highRisk = action.params["highRisk"] as? Boolean ?: true
         val confirmed = action.params["confirmed"] as? Boolean ?: false
         if (highRisk && !confirmed) {
             return RuleActionResultView(action.id, action.action, key, "PLANNED", "高风险动作需确认后执行")
         }
-        val rawValue = action.params["value"] ?: evidence.facts["value"]
-        // 写入值可以是字符串模板（例如 ${device.telemetry.foo}），渲染后再下发。
-        val value = if (rawValue is String) render(rawValue, actionContext) else rawValue
         val result = gateway.execute(
             RuleDeviceActionInput(
                 target = action.params["target"]?.toString() ?: evidence.rootObjectId,
                 action = action.params["command"]?.toString() ?: "WRITE_INPUT",
-                value = value,
+                value = action.params["value"] ?: evidence.facts["value"],
                 highRisk = highRisk,
                 confirmed = confirmed,
             ),
@@ -307,22 +277,11 @@ class RuleEngineService(
         )
     }
 
-    /** 动作生效时段：startHour/endHour 为 UTC 小时（半开区间），跨零点用 startHour>endHour 表示。 */
-    private fun actionTimeAllowed(action: CompiledActionPlan): Boolean {
-        val start = (action.params["startHour"] as? Number)?.toInt()
-        val end = (action.params["endHour"] as? Number)?.toInt()
-        // 只填一端视为未配置时段，避免"填了起始小时却全天可执行"的错觉。
-        if (start == null || end == null) return true
-        val hour = java.time.Instant.now().atZone(java.time.ZoneOffset.UTC).hour
-        return if (start <= end) hour in start until end else hour >= start || hour < end
-    }
-
     private fun createAlarm(
         version: RuleVersionView,
         action: CompiledActionPlan,
         episode: RuleEpisodeView,
         evidence: RuleEvidenceView,
-        actionContext: Map<String, Any?>,
     ): RuleActionResultView {
         val key = materializeIdempotency(action, episode)
         val existing = database.read { connection ->
@@ -338,7 +297,7 @@ class RuleEngineService(
         }
         val level = action.params["level"]?.toString() ?: "NORMAL"
         val template = action.params["messageTemplate"]?.toString() ?: "${version.name}触发"
-        val message = render(template, actionContext).take(255)
+        val message = render(template, evidence.facts).take(255)
         val alarmId = ids.generate(null)
         database.transaction { connection ->
             connection.execute(
@@ -442,31 +401,10 @@ class RuleEngineService(
         return RuleActionResultView("recovery", RuleActionType.CREATE_ALARM, key, "SUCCEEDED", "已恢复 ${alarmIds.size} 条告警")
     }
 
-    /**
-     * 构造动作模板的渲染上下文。事实目录里的设备/遥测字段直接来自 evidence.facts，
-     * 这里补齐 evidence 与规则自身的上下文字段——此前 rootObjectName / name 不在 facts 中，
-     * 导致默认模板输出原样占位符；单条件规则没有 matchedCount/totalCount，也在此兜底为 1/1。
-     */
-    private fun buildActionContext(
-        version: RuleVersionView,
-        evaluation: RuleEvaluationResult,
-    ): Map<String, Any?> = buildMap {
-        putAll(evaluation.evidence.facts)
-        put("rootObjectName", evaluation.evidence.rootObjectName)
-        put("rootObjectId", evaluation.evidence.rootObjectId)
-        put("name", version.name)
-        put("ruleCode", version.ruleCode)
-        put("matchedCount", evaluation.matchedCount ?: 1L)
-        put("totalCount", evaluation.totalCount ?: 1L)
-    }
-
     private fun materializeIdempotency(action: CompiledActionPlan, episode: RuleEpisodeView): String =
         action.idempotencyKey
             .replace("{tenantId}", (database.tenantId ?: 0).toString())
             .replace("{episodeId}", episode.id)
-
-    /** 依赖判定：SKIPPED 是弃用动作的主动跳过，视为已满足；PLANNED/GATED/FAILED/BLOCKED 都会阻断后续动作。 */
-    private val successfulActionStates = setOf("SUCCEEDED", "IDEMPOTENT", "SKIPPED")
 
     private fun render(template: String, facts: Map<String, Any?>): String {
         var result = template

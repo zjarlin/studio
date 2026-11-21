@@ -55,11 +55,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import type { ElTree, FormInstance } from 'element-plus'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
-import * as RoleApi from '@zjarlin/system-api/system/role'
-import * as MenuApi from '@zjarlin/system-api/system/menu'
-import * as PermissionApi from '@zjarlin/system-api/system/permission'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { menu, permission } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemRoleAssignMenuForm' })
 
@@ -88,17 +91,17 @@ const treeRef = ref<InstanceType<typeof ElTree>>() // 菜单树组件 Ref
 const treeNodeAll = ref(false) // 全选/全不选
 
 /** 打开弹窗 */
-const open = async (row: RoleApi.RoleVO) => {
+const open = async (row: RoleVO) => {
   dialogVisible.value = true
   resetForm()
   formLoading.value = true
   try {
     // 先加载菜单并等待树组件渲染，再恢复选中状态。
-    menuOptions.value = handleTree(await MenuApi.getSimpleMenusList())
+    menuOptions.value = handleTree(await menu.getSimpleMenusList())
     formData.id = row.id
     formData.name = row.name
     formData.code = row.code
-    formData.menuIds = await PermissionApi.getRoleMenuList(row.id)
+    formData.menuIds = await permission.getRoleMenuList(row.id)
     await nextTick()
     // 仅恢复叶子权限，父节点的半选状态由树组件推导，避免扩大权限范围。
     const selectedLeafIds = formData.menuIds.filter(
@@ -139,7 +142,7 @@ const submitForm = async () => {
       roleId,
       menuIds
     }
-    await PermissionApi.assignRoleMenu(data)
+    await permission.assignRoleMenu(data)
     message.success(t('common.updateSuccess'))
     dialogVisible.value = false
     // 发送操作成功的事件

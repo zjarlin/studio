@@ -7,7 +7,7 @@
 // 页面没有 `v-meta`：**不要顺手补**。page-catalog 会把 `v-meta` 采进菜单声明，
 // 等于凭空多出一条侧栏菜单。本包也因此没有 `pages.config.json`（无锚点、无覆盖字段）。
 //
-// 独立成包而不是留在 `@zjarlin/iot-ui`：它与「产品与设备」零共享代码，
+// 独立成包而不是留在 `@zjarlin/iot-device-ui`：它与「产品与设备」零共享代码，
 // 只打 `/iot/device-data/{page,get,list-by-condition}` 三个读接口。合在一起会让
 // 「只要产品与设备」的宿主被一张遥测查询页拖住，也让「只读遥测」没法单独装。
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

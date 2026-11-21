@@ -63,8 +63,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import * as SocialClientApi from '@zjarlin/system-api/system/social/client'
+import type { SocialClientVO } from '@ui-kit/system-services/system/social/client'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { socialClient } = resolveSystemServices(inject)
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -103,7 +108,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await SocialClientApi.getSocialClient(id)
+      formData.value = await socialClient.getSocialClient(id)
     } finally {
       formLoading.value = false
     }
@@ -121,12 +126,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as SocialClientApi.SocialClientVO
+    const data = formData.value as unknown as SocialClientVO
     if (formType.value === 'create') {
-      await SocialClientApi.createSocialClient(data)
+      await socialClient.createSocialClient(data)
       message.success(t('common.createSuccess'))
     } else {
-      await SocialClientApi.updateSocialClient(data)
+      await socialClient.updateSocialClient(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

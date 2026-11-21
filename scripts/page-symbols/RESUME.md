@@ -278,7 +278,7 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
   - `node --test scripts/page-symbols/*.test.mjs` → **50/50**（须在含 `ui/` 的完整树跑：`source-aliases.test.mjs` 用 `repositoryRoot/ui/package.json` 取 typescript，且要解析 `studio/packages/common/ui-kit`；只同步 `studio/` 子集时报 1 个假失败）。
   - `node --test packages/common/canvas-kernel/frontend/template/*.test.mjs` → **83/83**（含 html-symbol 44）。
   - `ui/package.json` 里全部 17 个 `*:types` 脚本 → **17/17 通过**。
-  - `node --test test/**/*.test.mjs` + ui-kit/config-center/feature-login → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
+  - `node --test test/**/*.test.mjs` + ui-kit/config-center/login-ui → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
   - 生产构建 `npx vite build` → **成功 19.9s**，`dist` 51M / 449 个 asset，`dist/devtools/index.html` + `version.json` 都在，`__VUE_PROD_DEVTOOLS__` 与 `data-source-loc` 标记都还在（AGENTS §7.5 四项静态检查全绿）。
   - `scripts/verify-devtools-bar.mjs` 在**新构建产物**上 **7/7 通过**（182 只有 `chromium_headless_shell`，脚本写死 `headless:false`，本次用 `sed` 换成 `headless:true` 的临时副本跑，断言内容不变）。
 - **修掉一个既有缺陷（非本轮引入）**：`ui/scripts/runtime-fullscreen/main.ts:110` 把 `savedIndustrial` 声明成 `unknown`，`structuredClone` 出来是 `{}`，与 `ScadaViewState.industrialScene: IndustrialScene` 不兼容 → `test:runtime-fullscreen:types` 一直红。**已证既有**：把本轮改动的 7 个文件换成 git HEAD 版本（`/tmp/verify-head-20261114`）复跑同一 tsconfig，报错逐字相同；改为 `let savedIndustrial = store.industrial as IndustrialScene | undefined` 后转绿。

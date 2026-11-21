@@ -61,7 +61,7 @@
           <Icon class="mr-5px" icon="ep:search" />查询
         </el-button>
         <el-button @click="resetQuery"> <Icon class="mr-5px" icon="ep:refresh" />重置 </el-button>
-
+      
         <el-button link @click="queryExpanded = !queryExpanded">
           {{ queryExpanded ? '收起' : '展开' }}
           <Icon :icon="queryExpanded ? 'ep:arrow-up' : 'ep:arrow-down'" />
@@ -113,9 +113,8 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column fixed="right" label="操作" width="180">
+      <el-table-column fixed="right" label="操作" width="90">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">轨迹</el-button>
           <el-button
             v-if="(row.processStatus !== 'PROCESSED') && ($hasPermi(['POST:/iot/fault-alarm/**']))"
             link
@@ -123,7 +122,7 @@
             @click="handleProcess(row)"
             >处理</el-button
           >
-          <span v-else-if="row.processStatus === 'PROCESSED'" class="text-gray-400">已完成</span>
+          <span v-else class="text-gray-400">已完成</span>
         </template>
       </el-table-column>
     </el-table>
@@ -134,83 +133,11 @@
       @pagination="getList"
     />
   </ContentWrap>
-
-  <Dialog v-model="detailVisible" title="告警详情与轨迹" width="920px">
-    <div v-loading="detailLoading">
-      <div class="mb-10px flex flex-wrap gap-x-30px gap-y-4px text-13px">
-        <div>告警 ID：{{ detail?.alarmId ?? '-' }}</div>
-        <div>
-          生命周期：
-          <el-tag v-if="detail?.lifecycleState" :type="lifecycleTagType(detail.lifecycleState)" size="small">
-            {{ lifecycleLabel(detail.lifecycleState) }}
-          </el-tag>
-          <span v-else>-</span>
-        </div>
-        <div>触发时间：{{ formatInstant(detail?.firingSince) }}</div>
-        <div>确认时间：{{ formatInstant(detail?.ackAt) }}</div>
-        <div>清除观察：{{ formatInstant(detail?.clearSince) }}</div>
-        <div>最近通知：{{ formatInstant(detail?.lastNotifiedAt) }}</div>
-      </div>
-
-      <div class="mb-8px font-bold">状态轨迹</div>
-      <el-table :data="detail?.events ?? []" border size="small">
-        <el-table-column label="时间" width="180">
-          <template #default="{ row }">{{ formatInstant(row.occurredAt) }}</template>
-        </el-table-column>
-        <el-table-column label="事件" width="150">
-          <template #default="{ row }">{{ eventLabel(row.eventType) }}</template>
-        </el-table-column>
-        <el-table-column label="状态变化" min-width="180">
-          <template #default="{ row }">
-            {{ lifecycleLabel(row.fromState) }} → {{ lifecycleLabel(row.toState) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="说明" min-width="200" prop="note" />
-      </el-table>
-
-      <div class="mt-15px mb-8px font-bold">投递回执</div>
-      <el-table :data="detail?.deliveries ?? []" border size="small">
-        <el-table-column label="时间" width="180">
-          <template #default="{ row }">{{ formatInstant(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="渠道" width="140">
-          <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
-        </el-table-column>
-        <el-table-column label="收件人" min-width="180" prop="recipient" show-overflow-tooltip />
-        <el-table-column label="状态" width="100" prop="state" />
-        <el-table-column label="次数" width="80" prop="attempts" />
-        <el-table-column label="错误" min-width="200" prop="error" show-overflow-tooltip />
-      </el-table>
-    </div>
-    <template #footer>
-      <el-button @click="detailVisible = false">关闭</el-button>
-      <el-button
-        v-if="detail?.lifecycleState === 'FIRING'"
-        type="primary"
-        :loading="detailLoading"
-        @click="handleAcknowledge"
-        >确认告警</el-button
-      >
-      <el-button
-        v-if="detail && detail.lifecycleState && detail.lifecycleState !== 'RECOVERED'"
-        type="success"
-        :loading="detailLoading"
-        @click="handleRecover"
-        >人工恢复</el-button
-      >
-    </template>
-  </Dialog>
 </template>
 
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
-import { AlarmLifecycleApi, FaultAlarmApi } from '../api/alert-record'
-import type {
-  AlarmLifecycleDetail,
-  FaultAlarmProcessStatus,
-  FaultAlarmRecord
-} from '../api/alert-record'
-import { NOTIFY_CHANNELS } from '../api/notify-policy'
+import { FaultAlarmApi } from '../api/alert-record'
+import type { FaultAlarmProcessStatus, FaultAlarmRecord } from '../api/alert-record'
 import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '../alarm/alarmSocket.mjs'
 import { formatTime } from '@ui-kit/utils/format-time'
 
@@ -222,9 +149,6 @@ const list = ref<FaultAlarmRecord[]>([])
 const total = ref(0)
 const queryFormRef = ref()
 const queryExpanded = ref(false)
-const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detail = ref<AlarmLifecycleDetail | null>(null)
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -243,75 +167,6 @@ const processStatusType = (status?: FaultAlarmProcessStatus) =>
     | 'danger'
     | 'warning'
     | 'success'
-
-const LIFECYCLE_LABELS: Record<string, string> = {
-  PENDING: '去抖中',
-  FIRING: '已触发',
-  ACKNOWLEDGED: '已确认',
-  RECOVERING: '恢复观察中',
-  RECOVERED: '已恢复'
-}
-
-const EVENT_LABELS: Record<string, string> = {
-  DEBOUNCE: '进入去抖',
-  BREACH: '确认触发',
-  ACK: '人工确认',
-  CLEAR_WATCH: '进入恢复观察',
-  CLEAR_RESET: '清除观察',
-  RECOVER: '自动恢复',
-  MANUAL_RECOVER: '人工恢复',
-  STATE_CHANGE: '状态变化'
-}
-
-const lifecycleLabel = (state?: string | null) => (state ? (LIFECYCLE_LABELS[state] ?? state) : '-')
-
-const lifecycleTagType = (state?: string | null): 'info' | 'danger' | 'warning' | 'success' =>
-  ({ PENDING: 'info', FIRING: 'danger', ACKNOWLEDGED: 'warning', RECOVERING: 'warning', RECOVERED: 'success' })[
-    state ?? 'PENDING'
-  ] as 'info' | 'danger' | 'warning' | 'success'
-
-const eventLabel = (type: string) => EVENT_LABELS[type] ?? type
-
-const channelLabel = (channel: number) =>
-  NOTIFY_CHANNELS.find((item) => item.value === channel)?.label ?? String(channel)
-
-const formatInstant = (value?: string | null) => (value ? formatTime(value, 'yyyy-MM-dd HH:mm:ss') : '-')
-
-const openDetail = async (row: FaultAlarmRecord) => {
-  detailVisible.value = true
-  detailLoading.value = true
-  detail.value = null
-  try {
-    detail.value = await AlarmLifecycleApi.detail(row.id)
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-const handleAcknowledge = async () => {
-  if (!detail.value) return
-  detailLoading.value = true
-  try {
-    await AlarmLifecycleApi.acknowledge(detail.value.alarmId)
-    message.success('已确认')
-    detail.value = await AlarmLifecycleApi.detail(detail.value.alarmId)
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-const handleRecover = async () => {
-  if (!detail.value) return
-  detailLoading.value = true
-  try {
-    await AlarmLifecycleApi.recover(detail.value.alarmId)
-    message.success('已恢复')
-    detail.value = await AlarmLifecycleApi.detail(detail.value.alarmId)
-    await getList()
-  } finally {
-    detailLoading.value = false
-  }
-}
 
 const getList = async () => {
   loading.value = true

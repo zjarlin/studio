@@ -25,7 +25,7 @@ interface DevToolsConfiguration {
   editorLink?: DevToolsEditorLink | DevToolsEditorLink[]
 }
 
-// `src/config.ts` 里的 devtools 段只做透传（editorLink 的形状由本文件校验），
+// 宿主配置实现里的 devtools 段只做透传（editorLink 的形状由本文件校验），
 // 所以这里读出来要断言成本文件的窄类型 —— 归一化时已保证不是对象就回落默认值。
 const devtoolsConfig = (): DevToolsConfiguration =>
   (appConfig.devtools ?? {}) as DevToolsConfiguration

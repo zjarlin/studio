@@ -1,11 +1,11 @@
 import type { CrudSchema } from '@ui-kit/types/crud'
+import { DICT_TYPE } from '@ui-kit/host'
+import { useCrudSchemas } from '@ui-kit/hooks/useCrudSchemas'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
+import type { MailAccountVO } from '@ui-kit/system-services/system/mail/account'
 
-// 邮箱账号的列表
-const accountList = await MailAccountApi.getSimpleMailAccountList()
-
-const crudSchemas = reactive<CrudSchema[]>([
+function createCrudSchemas(accountList: MailAccountVO[]) {
+  return reactive<CrudSchema[]>([
   {
     label: '编号',
     field: 'id'
@@ -97,7 +97,7 @@ const crudSchemas = reactive<CrudSchema[]>([
     search: {
       show: true,
       component: 'Select',
-      api: () => accountList,
+      api: async () => accountList,
       componentProps: {
         optionsAlias: {
           labelField: 'mail',
@@ -162,5 +162,9 @@ const crudSchemas = reactive<CrudSchema[]>([
     field: 'action',
     isDetail: false
   }
-])
-export const { allSchemas } = useCrudSchemas(crudSchemas)
+  ])
+}
+
+export function createAllSchemas(accountList: MailAccountVO[]) {
+  return useCrudSchemas(createCrudSchemas(accountList))
+}

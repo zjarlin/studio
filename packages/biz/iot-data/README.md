@@ -6,11 +6,11 @@
 
 ## 为什么独立成包
 
-改造前它和「产品与设备」同在 `studio/packages/biz/iot`。两者**没有任何共享代码**：
+改造前它和「产品与设备」同在一个功能包。两者**没有任何共享代码**：
 产品与设备走 `product` / `device` / `product-category` / `device-category` 四组读写接口与
 装配页签 SPI，遥测数据只打 `/iot/device-data` 的三个读接口，一行代码都不互相 import。
 放在同一个包里，「只想用产品与设备」的宿主被迫多带一张遥测查询页，「只读遥测」也没法单独装。
-独立后 `biz/iot` 只剩一个功能，「装不装遥测」是一个明确的决定。
+独立后产品与设备归 `iot-device`，本包只负责遥测；「装不装遥测」是一个明确的决定。
 
 ## 页面
 
@@ -22,7 +22,7 @@
   菜单目录里找不到这个 component，页面只能按 component 直连。**不要顺手补 `v-meta`**：
   page-catalog 会把 `v-meta` 采进菜单声明，等于凭空多出一条侧栏菜单。
 - 因此本包也**没有 `pages.config.json`**：没有锚点就没有可覆盖的 `path` / `hidden` 等字段。
-- 组件路径保持生成器固化时的身份 `IotDeviceData/index`，与 `@zjarlin/iot-ui` 时期的
+- 组件路径保持生成器固化时的身份 `IotDeviceData/index`，与 `@zjarlin/iot-device-ui` 时期的
   `component` 逐字一致；`pages.ts` 用 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`
   收集，宿主不写第二份路由表。
 
@@ -32,12 +32,13 @@
 pages.ts                              页面入口（glob 收集，见上）
 frontend/views/IotDeviceData/
   index.vue                           单表列表（设备编号查询 + 分页 + 「查看」）
-  IotDeviceDataApi.ts                 /iot/device-data/*（页面只接 page / get / list-by-condition）
   IotDeviceDataDetail.vue             只读详情弹窗（无编辑按钮）
   README.md                           生成器固化说明
+shared/index.ts                         泛型服务契约与 DI token
 ```
 
-- 三个文件都是「Studio 生成后固化为源码」，生成链已退役，人工维护。
+- 页面文件都是「Studio 生成后固化为源码」，生成链已退役，人工维护；接口契约与 DI token 在 `shared/`。
+- `backend/di.ts` 是唯一的注解 provider 入口；宿主只显式导入包的 `./di`，由 `cordis-ext` 统一 `getAll` provider 并调用 `ctx.provide`。不要扫描源码目录、为服务维护宿主 import 清单或新增空 Cordis 插件。
 - 没有 `public.ts`：单页切片，外部只看页面锚点，不导出任何 API 或组件。
 - 详情弹窗只在页面内部用相对路径引入，不经别名。
 
@@ -49,12 +50,12 @@ frontend/views/IotDeviceData/
 | --- | --- |
 | `vue` `^3.5.0` | 框架 |
 | `element-plus` `^2.9.0` | `el-form` / `el-table` / `el-descriptions` / `el-button` |
-| `@zjarlin/ui-kit` `workspace:*` | `@ui-kit/http`（请求）、`@ui-kit/utils/format-time`（`dateFormatter` / `formatDate`） |
+| `@zjarlin/ui-kit` `workspace:*` | `@ui-kit/utils/format-time`（`dateFormatter` / `formatDate`） |
 
 `ref` / `reactive` / `onMounted` 与 `ContentWrap` / `Pagination` / `Dialog` / `Icon` 来自宿主的
-AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单（与 `biz/iot` 的处理一致）。
+AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单（与 `iot-device` 的处理一致）。
 
-不声明 `echarts` / `ag-grid` / `@zjarlin/iot-assembly-ui` / `@zjarlin/system-api`：本包一个都不用。
+不声明 `echarts` / `ag-grid` / `@zjarlin/iot-assembly-ui` / `@ui-kit/system-services`：本包一个都不用。
 
 ## 接口
 
@@ -66,7 +67,13 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 
 | 前端文件 | 接口 |
 | --- | --- |
-| `IotDeviceDataApi.ts` | `/iot/device-data/{page,get?id,list-by-condition}` |
+| `IotDeviceDataService` | `/iot/device-data/{page,get?id,list-by-condition}` |
+
+宿主的 `cordisPlugins()` 会自动加载本包导出的 `./di`。HTTP 实现通过
+`@Single(IOT_DEVICE_DATA_SERVICE)` 注册 `IotDeviceDataService<T>`，再由 `InversifyBridge` 转成 Cordis 服务。页面直接在
+`<script setup>` 中调用通用 `injectService(IOT_DEVICE_DATA_SERVICE)`；缺少宿主服务时保持
+空数据，不在共享 resolver 中统一抛异常。Vue 只接入一次通用 resolver，业务服务不调用
+`app.provide()`。
 
 - 契约 `enabledOperations` 是 `["GET","LIST_BY_CONDITION","PAGE"]`，前端也只接这三个读接口，
   所以页面没有新增/编辑/删除按钮 —— 这是契约定死的，不是前端漏写。
@@ -78,12 +85,12 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 
 ## 边界与门禁
 
-- 与 `@zjarlin/iot-ui` **零耦合**：不 import 它的 `public.ts`，也不 import 它任何内部文件；
-  反过来 `biz/iot` 也不再引用本包。两个包可以只装一个。
+- 与 `@zjarlin/iot-device-ui` **零耦合**：不 import 它的 `public.ts`，也不 import 它任何内部文件；
+  反过来 `iot-device` 也不再引用本包。两个包可以只装一个。
 - 包内不写 `@/`（宿主别名）、不写 `admin-shell:` 前缀、不引用别的切片的内部文件。
-- 宿主别名 `@iot-data` 指向本包 `frontend`，同前缀的 `@iot` 存在，所以
-  `ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`、`scripts/feature-package-check/aliases.mjs`
-  四处都必须把 `@iot-data` 排在 `@iot` **之前**：短别名会把 `@iot-data/...` 吃成 `@iot` 下的子路径。
+- 宿主别名 `@iot-data` 指向本包 `frontend`；IoT 页面别名必须按宿主现有顺序登记，具体功能别名排在
+  `@iot-device` **之前**。`ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`、
+  `scripts/feature-package-check/aliases.mjs` 四处保持一致，避免别名解析到错误的功能包。
 - 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`，九条判定的口径见
   `studio/scripts/feature-package-check/README.md`。本包满足第 1、2、3、4、6 条；
   第 7 条不涉及（无菜单 component）；第 9 条不涉及（无锚点）。旧文档里的

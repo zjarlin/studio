@@ -26,7 +26,7 @@ export { sessionStorageKey } from '@ui-kit/utils/auth'
  * （没有 `dataMode` / 只有默认 `apiBase`）。那时建 client 会直接
  * `createRequestClient` 抛「dataMode 必须为 demo 或 api」，而且是 import 阶段抛，
  * 整个应用起不来；即使不抛，`apiBase` 与演示存储的 `appId` 也会被固化成默认命名空间。
- * 改成惰性单例后，读到的是注入后的宿主对象；它在启动期只建一次，运行中不再重建。
+ * 改成惰性单例后，读到的是注入后的宿主对象；配置签名变化时会自动重建。
  */
 const createClient = () =>
   createRequestClient({
@@ -48,7 +48,21 @@ const createClient = () =>
   })
 
 let client: RequestClient | undefined
-const getClient = (): RequestClient => (client ??= createClient())
+let clientSignature: string | undefined
+
+/** 配置中心更新 apiBase 或 dataMode 后，下一次请求自动切换传输客户端。 */
+const getClient = (): RequestClient => {
+  const signature = JSON.stringify({
+    appId: appConfig.appId,
+    apiBase: appConfig.apiBase,
+    dataMode: appConfig.dataMode,
+  })
+  if (client === undefined || clientSignature !== signature) {
+    client = createClient()
+    clientSignature = signature
+  }
+  return client
+}
 
 const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): Promise<T> => {
   const requestSession = sessionRevision.value

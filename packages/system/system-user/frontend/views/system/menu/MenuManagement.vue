@@ -84,15 +84,19 @@
   <MenuForm ref="formRef" @success="getList" />
 </template>
 <script lang="tsx" setup>
+import { inject } from 'vue'
+
 import type { VNode } from 'vue'
 import { DICT_TYPE, checkPermi, getIntDictOptions, hostComponent } from '@ui-kit/host'
 import { handleTree } from '@ui-kit/utils/tree'
-import * as MenuApi from '@zjarlin/system-api/system/menu'
-import { MenuVO } from '@zjarlin/system-api/system/menu'
+import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import MenuForm from './MenuForm.vue'
 import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CACHE_KEY, useCache } from '@ui-kit/host'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { menu: menuService } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMenu' })
 
@@ -257,7 +261,7 @@ const expandedRowKeys = ref<number[]>([])
 const getList = async () => {
   loading.value = true
   try {
-    const data = await MenuApi.getMenuList(queryParams)
+    const data = await menuService.getMenuList(queryParams)
     list.value = handleTree(data)
   } finally {
     loading.value = false
@@ -311,7 +315,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await MenuApi.deleteMenu(id)
+  await menuService.deleteMenu(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -320,17 +324,17 @@ const handleDelete = async (id: number) => {
 
 /** 开启/关闭视图的状态 */
 const menuStatusUpdating = ref({}) // 视图状态更新中的 menu 映射。key：视图编号，value：是否更新中
-const handleStatusChanged = async (menu: MenuVO, val: number) => {
+const handleStatusChanged = async (row: MenuVO, val: number) => {
   // 1. 标记 menu.id 更新中
-  menuStatusUpdating.value[menu.id] = true
+  menuStatusUpdating.value[row.id] = true
   try {
     // 2. 发起更新状态
-    await MenuApi.updateMenu({ id: menu.id, status: val })
-    menu.status = val
+    await menuService.updateMenu({ id: row.id, status: val })
+    row.status = val
     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   } finally {
     // 3. 标记 menu.id 更新完成
-    menuStatusUpdating.value[menu.id] = false
+    menuStatusUpdating.value[row.id] = false
   }
 }
 

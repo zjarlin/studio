@@ -154,10 +154,14 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as SocialClientApi from '@zjarlin/system-api/system/social/client'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SocialClientForm from './SocialClientForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { socialClient } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SocialClient' })
 
@@ -182,7 +186,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await SocialClientApi.getSocialClientPage(queryParams)
+    const data = await socialClient.getSocialClientPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -214,7 +218,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await SocialClientApi.deleteSocialClient(id)
+    await socialClient.deleteSocialClient(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

@@ -40,9 +40,8 @@
       // 包内裸依赖（qs / axios / echarts / monaco-editor 等）回落到宿主 node_modules。
       "*": ["../ui/node_modules/*", "../ui/node_modules/@types/*"],
       // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
-      // 缺了这三组就会出现「找不到模块 @ui-kit/host」「@zjarlin/system-api/system/llm」。
+      // 缺少 ui-kit 别名会让页面包无法解析宿主端口。
       "@ui-kit/*": ["packages/common/ui-kit/frontend/*"],
-      "@zjarlin/system-api/*": ["packages/system/system-api/frontend/*"],
       "@iot-alert/*": ["packages/biz/iot-alert/frontend/*"],
       "@iot-rule/*": ["packages/biz/iot-rule/frontend/*"],
       "@iot-assembly/*": ["packages/biz/iot-assembly/frontend/*"],
@@ -50,7 +49,7 @@
       "@iot-driver/*": ["packages/biz/iot-driver/frontend/*"],
       "@iot-workorder/*": ["packages/biz/iot-workorder/frontend/*"],
       "@iot-data/*": ["packages/biz/iot-data/frontend/*"],
-      "@iot/*": ["packages/biz/iot/frontend/*"],
+      "@iot-device/*": ["packages/biz/iot-device/frontend/*"],
       // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
       "@scada-kernel/*": ["packages/biz/scada-kernel/frontend/*"],
       "@scada-host/*": ["packages/biz/scada-host/frontend/*"],
@@ -70,18 +69,38 @@
       "@page-agent/*": ["packages/common/page-agent/*"],
       "@studio/*": ["packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
-      "@zjarlin/column-browser": ["packages/common/column-browser/frontend/index.ts"],
-      "@zjarlin/column-browser/*": ["packages/common/column-browser/frontend/*"],
+      "@zjarlin/column-browser": [
+        "packages/common/column-browser/frontend/index.ts"
+      ],
+      "@zjarlin/column-browser/*": [
+        "packages/common/column-browser/frontend/*"
+      ],
       "@zjarlin/icon-rail": ["packages/common/icon-rail/frontend/index.ts"],
       "@zjarlin/icon-rail/*": ["packages/common/icon-rail/frontend/*"],
-      "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/frontend/index.ts"],
+      "@zjarlin/canvas-kernel": [
+        "packages/common/canvas-kernel/frontend/index.ts"
+      ],
       "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/frontend/*"],
+      "@zjarlin/cordis-ext": ["packages/common/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/*": ["packages/common/cordis-ext/frontend/*"],
+      "@zjarlin/plugin-market": [
+        "packages/common/plugin-market/frontend/index.ts"
+      ],
+      "@zjarlin/plugin-market/*": ["packages/common/plugin-market/frontend/*"],
+      "@zjarlin/plugin-market/shared": [
+        "packages/common/plugin-market/shared/index.ts"
+      ],
+      "@zjarlin/ui-kit/*": ["packages/common/ui-kit/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
-      "@zjarlin/feature-login": ["packages/common/feature-login/frontend/index.ts"],
-      "@zjarlin/feature-login/*": ["packages/common/feature-login/frontend/*"],
+      "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],
+      "@zjarlin/login-ui/*": ["packages/biz/login-ui/frontend/*"],
       "@zjarlin/devtools/*": ["packages/common/devtools/frontend/*"],
-      "@zjarlin/element-picker/*": ["packages/common/element-picker/frontend/*"],
-      "@zjarlin/permission-meta/*": ["packages/common/permission-meta/frontend/*"],
+      "@zjarlin/element-picker/*": [
+        "packages/common/element-picker/frontend/*"
+      ],
+      "@zjarlin/permission-meta/*": [
+        "packages/common/permission-meta/frontend/*"
+      ],
       // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
       // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。
       "@zjarlin/scada-ui": ["packages/biz/scada-ui/pages.ts"],
@@ -89,7 +108,7 @@
       "@zjarlin/scada-ui/frontend/*": ["packages/biz/scada-ui/frontend/*"]
     }
   },
-  // 注：packages/biz/iot 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
+  // 注：packages/biz/iot-device 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
   // 本地 tsconfig 不检查它们（由各自宿主的 typecheck 负责）。
   "include": [
     "packages/**/*.ts",
@@ -128,7 +147,7 @@
     "packages/biz/scada-3d",
     "packages/biz/scada-flow",
     "packages/biz/scada-runtime",
-    "packages/biz/iot",
+    "packages/biz/iot-device",
     "packages/biz/iot-alert",
     "packages/biz/iot-rule",
     "packages/biz/iot-assembly",

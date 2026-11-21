@@ -40,7 +40,7 @@
             >
               <!-- level 是字符串字典值：后端实体是 String，传数字会被反序列化拒绝 -->
               <el-option
-                v-for="item in NoticeApi.NOTICE_LEVEL_OPTIONS"
+                v-for="item in NOTICE_LEVEL_OPTIONS"
                 :key="item.value"
                 :label="item.label"
                 :value="item.value"
@@ -56,7 +56,7 @@
               placeholder="请选择发布状态"
             >
               <el-option
-                v-for="item in NoticeApi.NOTICE_PUBLISH_STATUS_OPTIONS"
+                v-for="item in NOTICE_PUBLISH_STATUS_OPTIONS"
                 :key="item.value"
                 :label="item.label"
                 :value="item.value"
@@ -132,13 +132,20 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@ui-kit/system-services/system/notice'
+import type { NoticeVO } from '@ui-kit/system-services/system/notice'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getStrDictOptions, loadDictOptions } from "@ui-kit/host";
-import * as NoticeApi from "@zjarlin/system-api/system/notice";
-import * as RoleApi from "@zjarlin/system-api/system/role";
+
+const { notice: noticeService, role } = resolveSystemServices(inject)
+
+
 
 defineOptions({ name: "SystemNoticeForm" });
 
-type NoticeFormData = NoticeApi.NoticeVO;
+type NoticeFormData = NoticeVO;
 
 const { t } = useI18n(); // 国际化
 const message = useMessage(); // 消息弹窗
@@ -163,6 +170,7 @@ const defaultNoticeFormData = (): NoticeFormData => ({
   roleIds: [] as number[],
   deptIds: [] as number[],
   userIds: [] as number[],
+  remark: "",
 });
 
 const formData = ref<NoticeFormData>(defaultNoticeFormData());
@@ -174,7 +182,7 @@ const formRules = reactive({
   content: [{ required: true, message: "公告内容不能为空", trigger: "blur" }],
 });
 const formRef = ref(); // 表单 Ref
-const roleList = ref<RoleApi.RoleVO[]>([]); // 角色列表
+const roleList = ref<RoleVO[]>([]); // 角色列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -193,7 +201,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true;
     try {
-      const notice = await NoticeApi.getNotice(id);
+      const notice = await noticeService.getNotice(id);
       formData.value = normalizeNoticeFormData(notice);
     } finally {
       formLoading.value = false;
@@ -215,10 +223,10 @@ const submitForm = async () => {
   try {
     const data = toSubmitPayload(normalizeNoticeFormData(formData.value));
     if (formType.value === "create") {
-      await NoticeApi.createNotice(data);
+      await noticeService.createNotice(data);
       message.success(t("common.createSuccess"));
     } else if (formType.value === "update") {
-      await NoticeApi.updateNotice(data);
+      await noticeService.updateNotice(data);
       message.success(t("common.updateSuccess"));
     }
     dialogVisible.value = false;
@@ -239,7 +247,7 @@ const resetForm = () => {
 };
 
 const loadRoleOptions = async () => {
-  roleList.value = await RoleApi.getSimpleRoleList();
+  roleList.value = await role.getSimpleRoleList();
 };
 
 const normalizeNoticeFormData = (

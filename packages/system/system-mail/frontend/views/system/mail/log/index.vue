@@ -36,16 +36,22 @@
   <mail-log-detail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { allSchemas } from './log.data'
-import * as MailLogApi from '@zjarlin/system-api/system/mail/log'
+import { inject } from 'vue'
+
+import { createAllSchemas } from './log.data'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import MailLogDetail from './MailLogDetail.vue'
+import { useTable } from '@ui-kit/hooks/useTable'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount, mailLog } = resolveSystemServices(inject)
+const { allSchemas } = createAllSchemas(await mailAccount.getSimpleMailAccountList())
 
 defineOptions({ name: 'SystemMailLog' })
 
 // tableObject：表格的属性对象，可获得分页大小、条数等属性
 // tableMethods：表格的操作对象，可进行获得分页、删除记录等操作
 const { tableObject, tableMethods } = useTable({
-  getListApi: MailLogApi.getMailLogPage // 分页接口
+  getListApi: mailLog.getMailLogPage // 分页接口
 })
 // 获得表格的各种操作
 const { getList, setSearchParams } = tableMethods

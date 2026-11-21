@@ -63,7 +63,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await PluginConfigApi.getPluginConfig(id)
+      formData.value = await PlugingetPluginConfig(id)
     } finally {
       formLoading.value = false
     }
@@ -81,10 +81,10 @@ const submitForm = async () => {
   try {
     const data = formData.value as unknown as PluginConfigVO
     if (formType.value === 'create') {
-      await PluginConfigApi.createPluginConfig(data)
+      await PlugincreatePluginConfig(data)
       message.success(t('common.createSuccess'))
     } else {
-      await PluginConfigApi.updatePluginConfig(data)
+      await PluginupdatePluginConfig(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

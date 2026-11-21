@@ -14,8 +14,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailTemplateApi from '@zjarlin/system-api/system/mail/template'
-import { allSchemas, rules } from './template.data'
+import { inject } from 'vue'
+
+import type { MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { createAllSchemas, rules } from './template.data'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount, mailTemplate } = resolveSystemServices(inject)
+const { allSchemas } = createAllSchemas(await mailAccount.getSimpleMailAccountList())
 
 defineOptions({ name: 'SystemMailTemplateForm' })
 
@@ -37,7 +43,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const data = await MailTemplateApi.getMailTemplate(id)
+      const data = await mailTemplate.getMailTemplate(id)
       formRef.value.setValues(data)
     } finally {
       formLoading.value = false
@@ -56,12 +62,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formRef.value.formModel as MailTemplateApi.MailTemplateVO
+    const data = formRef.value.formModel as MailTemplateVO
     if (formType.value === 'create') {
-      await MailTemplateApi.createMailTemplate(data)
+      await mailTemplate.createMailTemplate(data)
       message.success(t('common.createSuccess'))
     } else {
-      await MailTemplateApi.updateMailTemplate(data)
+      await mailTemplate.updateMailTemplate(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

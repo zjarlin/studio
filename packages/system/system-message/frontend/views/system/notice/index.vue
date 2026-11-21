@@ -25,7 +25,7 @@
           class="!w-240px"
         >
           <el-option
-            v-for="item in NoticeApi.NOTICE_PUBLISH_STATUS_OPTIONS"
+            v-for="item in NOTICE_PUBLISH_STATUS_OPTIONS"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -44,7 +44,7 @@
       <el-form-item label="级别" prop="level">
         <el-select v-model="queryParams.level" placeholder="请选择级别" clearable class="!w-160px">
           <el-option
-            v-for="item in NoticeApi.NOTICE_LEVEL_OPTIONS"
+            v-for="item in NOTICE_LEVEL_OPTIONS"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -104,8 +104,8 @@
       </el-table-column>
       <el-table-column label="级别" align="center" prop="level" width="90">
         <template #default="scope">
-          <el-tag :type="NoticeApi.getNoticeLevelTagType(scope.row.level)" effect="light">
-            {{ NoticeApi.getNoticeLevelLabel(scope.row.level) }}
+          <el-tag :type="noticeService.getNoticeLevelTagType(scope.row.level)" effect="light">
+            {{ noticeService.getNoticeLevelLabel(scope.row.level) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -199,10 +199,16 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as NoticeApi from '@zjarlin/system-api/system/notice'
+import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@ui-kit/system-services/system/notice'
+import type { NoticeReadStatsVO, NoticeRowVO, NoticeVO } from '@ui-kit/system-services/system/notice'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import NoticeForm from './NoticeForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notice: noticeService } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemNotice' })
 
@@ -210,8 +216,8 @@ const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
 const loading = ref(true) // 列表的加载中
-const total = ref<number | string>(0) // 列表的总条数（后端可能返回字符串）
-const list = ref<NoticeApi.NoticeRowVO[]>([]) // 列表的数据
+const total = ref(0) // 列表的总条数；接口契约已统一成 number，仍在赋值处做数值归一化
+const list = ref<NoticeRowVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -228,7 +234,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await NoticeApi.getNoticePage(queryParams)
+    const data = await noticeService.getNoticePage(queryParams)
     list.value = data.list ?? []
     total.value = Number(data.total ?? 0)
   } finally {
@@ -260,7 +266,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await NoticeApi.deleteNotice(id)
+    await noticeService.deleteNotice(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -274,7 +280,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: NoticeApi.NoticeVO[]) => {
+const handleRowCheckboxChange = (rows: NoticeVO[]) => {
   checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
 }
 
@@ -283,7 +289,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await NoticeApi.deleteNoticeList(checkedIds.value)
+    await noticeService.deleteNoticeList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -296,7 +302,7 @@ const handlePush = async (id: number) => {
     // 推送的二次确认
     await message.confirm('是否推送所选中通知？')
     // 发起推送
-    await NoticeApi.pushNotice(id)
+    await noticeService.pushNotice(id)
     message.success(t('推送成功'))
   } catch {}
 }
@@ -304,24 +310,24 @@ const handlePush = async (id: number) => {
 const readStatsVisible = ref(false)
 const readStatsLoading = ref(false)
 const readStatsTitle = ref('阅读统计')
-const readStatsList = ref<NoticeApi.NoticeReadStatsVO[]>([])
+const readStatsList = ref<NoticeReadStatsVO[]>([])
 
 const openReadStats = async (id: number) => {
   readStatsVisible.value = true
   readStatsTitle.value = `公告 ${id} 阅读统计`
   readStatsLoading.value = true
   try {
-    readStatsList.value = await NoticeApi.getNoticeReadStats(id)
+    readStatsList.value = await noticeService.getNoticeReadStats(id)
   } finally {
     readStatsLoading.value = false
   }
 }
 
-const handleRemind = async (row: NoticeApi.NoticeVO) => {
+const handleRemind = async (row: NoticeVO) => {
   if (!row.id) return
   try {
     await message.confirm(`确认对「${row.title}」触发二次提醒？`)
-    await NoticeApi.remindNotice({
+    await noticeService.remindNotice({
       noticeId: row.id,
       channel: 'WS'
     })

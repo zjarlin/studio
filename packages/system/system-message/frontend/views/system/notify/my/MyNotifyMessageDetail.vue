@@ -8,7 +8,7 @@
         {{ formatDate(detailData.createTime) }}
       </el-descriptions-item>
       <el-descriptions-item label="消息类型">
-        {{ NotifyMessageApi.getNotifyMessageTypeLabel(detailData.type) }}
+        {{ notifyMessage.getNotifyMessageTypeLabel(detailData.type) }}
       </el-descriptions-item>
       <el-descriptions-item label="标题">
         {{ detailData.title }}
@@ -26,18 +26,23 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import * as NotifyMessageApi from '@zjarlin/system-api/system/notify/message'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notifyMessage } = resolveSystemServices(inject)
 
 defineOptions({ name: 'MyNotifyMessageDetailDetail' })
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中
-const detailData = ref({} as NotifyMessageApi.NotifyMessageVO) // 详情数据
+const detailData = ref({} as NotifyMessageVO) // 详情数据
 
 /** 打开弹窗 */
-const open = async (data: NotifyMessageApi.NotifyMessageVO) => {
+const open = async (data: NotifyMessageVO) => {
   dialogVisible.value = true
   detailLoading.value = true
   try {

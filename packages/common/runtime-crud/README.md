@@ -40,8 +40,8 @@ installRuntimeCrud(app)
 
 | 方法 + 路径 | 用途 |
 | --- | --- |
-| `GET /runtime-crud/resources` | 资源选择页取 `{ code, label }[]`。 |
-| `GET /runtime-crud/{code}/metadata` | 取 `{ code, option, permissions }`；`code` 必须回显同一值，缺 `option`/`permissions` 视为无效元数据。 |
+| `GET /runtime-crud/resources` | 资源菜单与选择页取 `{ code, label, menu, metadataEditable }[]`；宿主会把 `menu` 遍历成侧边菜单。 |
+| `GET /runtime-crud/{code}/metadata` | 取 `{ code, menu, option, metadataEditable, permissions }`；`code` 必须回显同一值，缺 `option`/`permissions` 视为无效元数据。 |
 | `GET /runtime-crud/{code}/page` | 列表：`params = { ...search, orderBy, orderDirection, pageNo, pageSize }`，返回 `{ list, total }`。排序字段是 `orderBy` + `orderDirection`（`asc`/`desc`）。 |
 | `POST /runtime-crud/{code}/create` | 新增，body 为整行（`cleanRow` 后）。 |
 | `PUT /runtime-crud/{code}/update` | 修改，body 同上；主键取 `option.rowKey ?? 'id'`。 |
@@ -56,6 +56,18 @@ installRuntimeCrud(app)
   删除当前页最后一条且 `currentPage > 1` 时自动回退一页；组件 `onBeforeUnmount` 调 `dispose()`。
 - `initialState()` 给出完整状态：`code`、`metadata`、`rows`、`loading`、`error`、`page{currentPage,pageSize,total}`、
   `search`、`sort`。
+
+资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页仍复用本包的 `RuntimeData`。
+其中 `runtime_resource` 是内置的“元数据管理”资源，编辑它的 `definition` 就能注册新资源；保存时
+后端会先校验 JSON、资源编码、表名、字段和权限，避免写入无法被运行时解释的登记。
+
+资源页面右上角的“元数据”按钮只对拥有 `runtime_resource:update`（或超管通配权限）的用户显示，
+它直接编辑当前资源的 `definition`；“基础设施 → 元数据管理”是总入口，列出全部资源登记。
+查询条件配置在 `option.column` 的字段上，例如 `{"prop":"status","search":true}`；
+Avue 会据此生成查询栏，当前运行时查询按登记字段做精确匹配，排序仍使用 `orderBy` / `orderDirection`。
+
+资源定义会在进程内缓存。通过运行时 CRUD 修改 `runtime_resource.definition` 时，事务提交后会立即推送新定义，
+不会继续使用旧字段；宿主若直接执行 SQL 修改登记表，提交后调用 `RuntimeCrud.clearCache(code)`（或清空全部缓存）。
 
 ## 验证
 

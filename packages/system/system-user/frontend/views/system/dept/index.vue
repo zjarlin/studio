@@ -116,12 +116,17 @@
   <DeptForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import { handleTree } from '@ui-kit/utils/tree'
-import * as DeptApi from '@zjarlin/system-api/system/dept'
 import DeptForm from './DeptForm.vue'
-import * as UserApi from '@zjarlin/system-api/system/user'
+import type { DeptVO } from '@ui-kit/system-services/system/dept'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { dept, user } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemDept' })
 
@@ -139,13 +144,13 @@ const queryParams = reactive({
 const queryFormRef = ref() // 搜索的表单
 const isExpandAll = ref(true) // 是否展开，默认全部展开
 const refreshTable = ref(true) // 重新渲染表格状态
-const userList = ref<UserApi.UserVO[]>([]) // 用户列表
+const userList = ref<UserVO[]>([]) // 用户列表
 
 /** 查询部门列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await DeptApi.getDeptPage(queryParams)
+    const data = await dept.getDeptPage(queryParams)
     list.value = handleTree(data)
   } finally {
     loading.value = false
@@ -185,7 +190,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await DeptApi.deleteDept(id)
+    await dept.deleteDept(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -194,7 +199,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: DeptApi.DeptVO[]) => {
+const handleRowCheckboxChange = (rows: DeptVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -203,7 +208,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await DeptApi.deleteDeptList(checkedIds.value)
+    await dept.deleteDeptList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -214,6 +219,6 @@ const handleDeleteBatch = async () => {
 onMounted(async () => {
   await getList()
   // 获取用户列表
-  userList.value = await UserApi.getSimpleUserList()
+  userList.value = await user.getSimpleUserList()
 })
 </script>

@@ -173,13 +173,18 @@
   <RoleDataPermissionForm ref="dataPermissionFormRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as RoleApi from '@zjarlin/system-api/system/role'
 import RoleForm from './RoleForm.vue'
 import RoleAssignMenuForm from './RoleAssignMenuForm.vue'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import RoleDataPermissionForm from './RoleDataPermissionForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { role } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemRole' })
 
@@ -204,7 +209,7 @@ const exportLoading = ref(false) // 导出的加载中
 const getList = async () => {
   loading.value = true
   try {
-    const data = await RoleApi.getRolePage(queryParams)
+    const data = await role.getRolePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -232,13 +237,13 @@ const openForm = (type: string, id?: number) => {
 
 /** 数据权限操作 */
 const dataPermissionFormRef = ref()
-const openDataPermissionForm = async (row: RoleApi.RoleVO) => {
+const openDataPermissionForm = async (row: RoleVO) => {
   dataPermissionFormRef.value.open(row)
 }
 
 /** 视图权限操作 */
 const assignMenuFormRef = ref()
-const openAssignMenuForm = async (row: RoleApi.RoleVO) => {
+const openAssignMenuForm = async (row: RoleVO) => {
   assignMenuFormRef.value.open(row)
 }
 
@@ -248,7 +253,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await RoleApi.deleteRole(id)
+    await role.deleteRole(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -257,7 +262,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: RoleApi.RoleVO[]) => {
+const handleRowCheckboxChange = (rows: RoleVO[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 
@@ -266,7 +271,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await RoleApi.deleteRoleList(checkedIds.value)
+    await role.deleteRoleList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -280,7 +285,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await RoleApi.exportRole(queryParams)
+    const data = await role.exportRole(queryParams)
     download.excel(data, '角色数据.xls')
   } catch {
   } finally {

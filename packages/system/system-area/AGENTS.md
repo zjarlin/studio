@@ -14,9 +14,9 @@
 - [backend/contract.ts](backend/contract.ts)：`AreaApi` 与 `AreaDbConnection`（结构类型，不 import ORM）。
 - [backend/service.ts](backend/service.ts)：`AreaService`、`buildAreaTree`、`buildAreaBreadcrumb`、
   `validateParentChange`、`areaIdOf`。
-- [backend/route.ts](backend/route.ts)：`areaRouteModule` —— 旧 `/admin-api/**` 适配器的模块。
+- `backend-ts/src/legacy/system-area-routes.ts`：`areaRouteModule` —— 宿主旧 `/admin-api/**` 适配器模块；不再属于本功能包。
 - [backend/trpc.ts](backend/trpc.ts)：`createAreaRouter` —— 新页面的主入口。
-- `@zjarlin/system-api/backend` 的 `jsonObjectBody`：请求体解析与两条固定文案的唯一实现。
+- `@ui-kit/system-services/backend` 的 `jsonObjectBody`：请求体解析与两条固定文案的唯一实现。
 - `@zjarlin/platform-db/shared` 的 `toDialectPlaceholders`：`?` → `$n` 的唯一转换点。
 
 `peerDependencies` 里的 `vue` / `element-plus` 是**前端页面**用的，且标了

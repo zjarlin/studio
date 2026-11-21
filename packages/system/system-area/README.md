@@ -19,11 +19,11 @@
 对外两个入口，共享同一份 `AreaService`：
 
 ```ts
-import { AreaService, areaRouteModule, createAreaRouter } from '@zjarlin/system-area-ui/backend'
+import { AreaService, createAreaRouter } from '@zjarlin/system-area-ui/backend'
 
 const service = new AreaService(db)              // db 只需满足 AreaDbConnection（query/transaction/dialect）
-const rest = areaRouteModule(service)            // 交给 LegacyHttpApplication 的 modules
 const trpc = createAreaRouter(http, { area: service })
+// 旧 `/admin-api` 兼容模块位于 backend-ts/src/legacy，由宿主从 ctx.system.area 装配。
 ```
 
 `id` / `parentId` 在协议里**一律是十进制字符串**：Kotlin `BaseSnowflakeId` 与平台 Jackson
@@ -77,7 +77,7 @@ const trpc = createAreaRouter(http, { area: service })
   回填结果，**不写库**，是只读查询而不是地区增删改。
 - 列表页没有新增/编辑/删除入口，地区数据不在这个页面维护。
 
-接口来自 `@zjarlin/system-api/system/area`：`getAreaTree()` → `GET /system/area/tree`，
+接口来自 `@ui-kit/system-services/system/area`：`getAreaTree()` → `GET /system/area/tree`，
 `getAreaByIp(ip)` → `GET /system/area/get-by-ip`。
 
 ## 装配方式
@@ -86,8 +86,8 @@ const trpc = createAreaRouter(http, { area: service })
 不写第二份路由表。后端半边由宿主显式装配：
 
 ```ts
-import { areaRouteModule } from '@zjarlin/system-area-ui/backend'
-new LegacyHttpApplication({ ..., modules: [areaRouteModule(areaService)] })
+// backend-ts/src/legacy/system-area-routes.ts
+areaRouteModule(ctx.system.area)
 http.add('area', createAreaRouter(http, { area: areaService }))
 ```
 

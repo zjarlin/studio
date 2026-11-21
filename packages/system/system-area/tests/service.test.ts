@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   AreaService,
-  areaRouteModule,
   type AreaDbConnection,
   type AreaDbSession,
   type AreaDbQueryResult,
   type AreaNode,
 } from '../backend/index.ts'
-import { NOT_HANDLED, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
 
 /**
  * 记录连接的夹具：只回答被测 SQL，不去证明 SQL 真能跑（那是 182 真库的事）。
@@ -159,96 +156,3 @@ describe('AreaService 写入', () => {
   })
 })
 
-describe('areaRouteModule', () => {
-  const route = areaRouteModule({
-    async tree(keyword) {
-      return [{ id: '0', name: String(keyword ?? ''), type: 0, parentId: null, leafFlag: true, children: [] }]
-    },
-    async nameByIp(ip) {
-      return ip === '11' ? '北京市' : null
-    },
-    async breadcrumb(nodeId) {
-      return { nodeId, nodes: [], breadcrumbText: '' }
-    },
-    async changeParent(command) {
-      return command.parentId === null
-    },
-    async move() {
-      return true
-    },
-  })
-
-  const call = (
-    path: string,
-    method = 'GET',
-    options: { query?: string; body?: unknown } = {},
-  ): LegacyRouteRequest => {
-    const url = `http://example.test/admin-api${path}${options.query === undefined ? '' : `?${options.query}`}`
-    const init: RequestInit = { method }
-    if (options.body !== undefined) {
-      init.body = JSON.stringify(options.body)
-      init.headers = { 'content-type': 'application/json' }
-    }
-    const request = new Request(url, init)
-    return { request, context: { principal: null }, path, query: new URL(request.url).searchParams }
-  }
-
-  test('未登记的路径返回 NOT_HANDLED，交给下一个模块', async () => {
-    expect(await route.handle(call('/system/area/page'))).toBe(NOT_HANDLED)
-    expect(await route.handle(call('/system/area/tree', 'POST'))).toBe(NOT_HANDLED)
-  })
-
-  test('tree 透传 keyword，get-by-ip 缺失时是空串而不是 500', async () => {
-    const tree = await route.handle(call('/system/area/tree', 'GET', { query: 'keyword=%E4%B8%9C%E5%9F%8E' }))
-    expect((tree as AreaNode[])[0]?.name).toBe('东城')
-    expect(await route.handle(call('/system/area/get-by-ip'))).toBeNull()
-    expect(await route.handle(call('/system/area/get-by-ip', 'GET', { query: 'ip=11' }))).toBe('北京市')
-  })
-
-  test('change-parent 接受数字与字符串两种编号形状', async () => {
-    expect(await route.handle(call('/system/area/change-parent', 'PUT', {
-      body: { nodeId: 11, parentId: 0 },
-    }))).toBe(false)
-    expect(await route.handle(call('/system/area/change-parent', 'PUT', {
-      body: { nodeId: '11', parentId: null },
-    }))).toBe(true)
-  })
-
-  test('change-parent 缺字段报「不能为空」，对象值不静默字符串化', async () => {
-    await expect(route.handle(call('/system/area/change-parent', 'PUT', { body: { parentId: 0 } })))
-      .rejects.toThrow('请求参数 nodeId 不能为空')
-    await expect(route.handle(call('/system/area/change-parent', 'PUT', {
-      body: { nodeId: { $gt: 0 }, parentId: 0 },
-    }))).rejects.toThrow('请求参数 nodeId 不能为空')
-  })
-
-  test('move 缺 dropType 时是参数错误，不是内部错误', async () => {
-    await expect(route.handle(call('/system/area/move', 'PUT', { body: { sourceId: 1, targetId: 2 } })))
-      .rejects.toThrow('请求参数 dropType 不能为空')
-  })
-
-  test('非 JSON 请求体返回「JSON 格式非法」', async () => {
-    const request = new Request('http://example.test/admin-api/system/area/move', {
-      method: 'PUT',
-      body: 'not-json',
-      headers: { 'content-type': 'application/json' },
-    })
-    await expect(route.handle({
-      request,
-      context: { principal: null },
-      path: '/system/area/move',
-      query: new URL(request.url).searchParams,
-    })).rejects.toThrow('JSON 格式非法')
-  })
-
-  test('错误都是平台 validation（400），不会被包成 500', async () => {
-    try {
-      await route.handle(call('/system/area/move', 'PUT', { body: { sourceId: 1 } }))
-    } catch (error) {
-      expect(isPlatformError(error)).toBe(true)
-      if (isPlatformError(error)) expect(error.status).toBe(400)
-      return
-    }
-    throw new Error('预期抛错但没有')
-  })
-})

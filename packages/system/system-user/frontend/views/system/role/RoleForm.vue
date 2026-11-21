@@ -37,9 +37,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import * as RoleApi from '@zjarlin/system-api/system/role'
+import type { RoleVO } from '@ui-kit/system-services/system/role'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { role } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemRoleForm' })
 
@@ -77,7 +82,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await RoleApi.getRole(id)
+      formData.value = await role.getRole(id)
     } finally {
       formLoading.value = false
     }
@@ -108,12 +113,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as RoleApi.RoleVO
+    const data = formData.value as unknown as RoleVO
     if (formType.value === 'create') {
-      await RoleApi.createRole(data)
+      await role.createRole(data)
       message.success(t('common.createSuccess'))
     } else {
-      await RoleApi.updateRole(data)
+      await role.updateRole(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

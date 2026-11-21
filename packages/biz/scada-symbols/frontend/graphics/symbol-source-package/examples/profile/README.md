@@ -1,6 +1,6 @@
 # 个人中心多文件源码图元
 
-这个源码包把旧 `ui/src/pages/user/profile.vue` 与受控组件外壳迁入 Canvas。入口 `Main.vue` 只通过
+这个源码包把个人中心页面包 `@zjarlin/system-user-profile-ui` 与受控组件外壳迁入 Canvas。入口 `Main.vue` 只通过
 `globalThis.scada` 的宿主接口读取资料、读取权限、上传头像、保存资料和修改密码，不接触访问令牌、
 `localStorage` 或任意 URL。`@element-plus/icons-vue` 固定为 `2.3.1`，编译时由宿主下载并静态内联。
 

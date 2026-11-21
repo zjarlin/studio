@@ -17,40 +17,40 @@ declare module 'vue-router' {
     /**
      * 壳外页面：不套 `AdminLayout`、不挂租户切换器，也不做登录拦截。
      * 读：`ui/src/App.vue`（`RouterView v-if="route.meta.public"`）、
-     * `ui/src/router.ts` 的 `beforeEach`、`ui-kit/layout/AdminLayout.vue` 的 `showTenantSelect`。
+     * `ui/src/router.ts` 的 `beforeEach`、`@zjarlin/layout/AdminLayout.vue` 的 `showTenantSelect`。
      */
     public?: boolean
     /**
      * 不进页签栏。**侧栏菜单不看这个字段** —— 侧栏由菜单记录（`MenuRecord.visible`）算出来，
      * 这里只管页签。配 `showTab: true` 可让 hidden 页面仍然开页签。
-     * 读：`ui-kit/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`@zjarlin/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     hidden?: boolean
     /**
      * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
-     * 读：`ui-kit/layout/AdminLayout.vue` 的 `pageTitle`、`ui-kit/layout/usePageTabs.ts`、
+     * 读：`@zjarlin/layout/AdminLayout.vue` 的 `pageTitle`、`@zjarlin/layout/usePageTabs.ts`、
      * `ui/src/router.ts` 的 `homePage`。
      */
     titleKey?: string
     /**
      * 页签图标名（Iconify 名；缺省时 `usePageTabs` 回落成 `'page'`）。
-     * 读：`ui-kit/layout/usePageTabs.ts`、`ui/src/router.ts` 的 `homePage`。
+     * 读：`@zjarlin/layout/usePageTabs.ts`、`ui/src/router.ts` 的 `homePage`。
      */
     icon?: string
     /**
      * 页面被标了 `hidden` 时，仍允许出现在页签栏（与 `hidden` 成对使用）。
-     * 读：`ui-kit/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`@zjarlin/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     showTab?: boolean
     /**
      * 参与 KeepAlive 缓存身份的 query 键（典型场景：详情页 `['id']`）。
      * 页面侧等价写法：`defineOptions({ cacheQueryKeys: ['id'] })`。
-     * 读：`ui-kit/layout/pageTabs.mjs` 的 `cacheQueryKeysOf(route.meta, component)`。
+     * 读：`@zjarlin/layout/pageTabs.mjs` 的 `cacheQueryKeysOf(route.meta, component)`。
      */
     cacheQuery?: string[]
     /**
      * 菜单 `keepAlive === false` 的落点。**目前布局并不读它**：
-     * `ui-kit/layout/AdminLayout.vue` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
+     * `@zjarlin/layout/AdminLayout.vue` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
      * 菜单装配时算好的 path 集合。这里只是把菜单字段原样带到路由对象上，
      * 别指望改它能关缓存（要关缓存得改菜单的 keepAlive）。
      */
@@ -61,6 +61,8 @@ declare module 'vue-router' {
      * 读：`biz/scada-runtime/frontend/published-pages/PublishedPage.vue`（发布页跨图纸导航）。
      */
     pageComponent?: string
+    /** 运行期资源编码；动态 Avue 页面由 `RuntimeData` 读取。 */
+    runtimeResource?: string
   }
 }
 

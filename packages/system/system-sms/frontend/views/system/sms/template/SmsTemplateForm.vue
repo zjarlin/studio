@@ -64,10 +64,15 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getDictLabel, getIntDictOptions } from '@ui-kit/host'
-import * as SmsTemplateApi from '@zjarlin/system-api/system/sms/smsTemplate'
-import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/smsTemplate'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { smsTemplate, smsChannel } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemSmsTemplateForm' })
 
@@ -78,7 +83,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型
-const formData = ref<SmsTemplateApi.SmsTemplateVO>({
+const formData = ref<SmsTemplateVO>({
   id: undefined,
   type: undefined,
   status: CommonStatusEnum.ENABLE,
@@ -99,7 +104,7 @@ const formRules = reactive({
   channelId: [{ required: true, message: '短信渠道编号不能为空', trigger: 'change' }]
 })
 const formRef = ref() // 表单 Ref
-const channelList = ref<SmsChannelApi.SmsChannelVO[]>([]) // 短信渠道列表
+const channelList = ref<SmsChannelVO[]>([]) // 短信渠道列表
 
 const open = async (type: string, id?: number) => {
   dialogVisible.value = true
@@ -110,13 +115,13 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await SmsTemplateApi.getSmsTemplate(id)
+      formData.value = await smsTemplate.getSmsTemplate(id)
     } finally {
       formLoading.value = false
     }
   }
   // 加载渠道列表
-  channelList.value = await SmsChannelApi.getSimpleSmsChannelList()
+  channelList.value = await smsChannel.getSimpleSmsChannelList()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
@@ -129,12 +134,12 @@ const submitForm = async () => {
   if (!valid) return
   formLoading.value = true
   try {
-    const data = formData.value as SmsTemplateApi.SmsTemplateVO
+    const data = formData.value as SmsTemplateVO
     if (formType.value === 'create') {
-      await SmsTemplateApi.createSmsTemplate(data)
+      await smsTemplate.createSmsTemplate(data)
       message.success(t('common.createSuccess'))
     } else {
-      await SmsTemplateApi.updateSmsTemplate(data)
+      await smsTemplate.updateSmsTemplate(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

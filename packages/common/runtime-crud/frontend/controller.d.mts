@@ -1,7 +1,9 @@
 export type Row = Record<string, unknown>
 export interface Metadata {
   code: string
-  option: Record<string, any>
+  menu?: Record<string, unknown>
+  option: Record<string, unknown>
+  metadataEditable?: boolean
   permissions: { read: boolean; create: boolean; update: boolean; delete: boolean }
 }
 export interface State {

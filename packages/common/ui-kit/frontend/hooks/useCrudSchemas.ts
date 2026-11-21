@@ -1,5 +1,4 @@
 import { h, reactive } from 'vue'
-import type { AxiosPromise } from 'axios'
 import { merge, cloneDeep } from 'lodash-es'
 
 import { DictTag } from '../components/DictTag'
@@ -112,7 +111,7 @@ const filterSearchSchema = (
 
     if (searchSchemaItem.api) {
       searchRequestTask.push(async () => {
-        const res = await (searchSchemaItem.api as () => AxiosPromise)()
+        const res = await searchSchemaItem.api()
         if (res) {
           applyRemoteOptions(
             allSchemas.searchSchema,
@@ -210,7 +209,7 @@ const filterFormSchema = (
 
     if (formSchemaItem.api) {
       formRequestTask.push(async () => {
-        const res = await (formSchemaItem.api as () => AxiosPromise)()
+        const res = await formSchemaItem.api()
         if (res) {
           applyRemoteOptions(
             allSchemas.formSchema,

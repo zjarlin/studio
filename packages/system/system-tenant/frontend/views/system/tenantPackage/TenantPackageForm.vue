@@ -62,12 +62,16 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
-import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
-import * as MenuApi from '@zjarlin/system-api/system/menu'
+import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { ElTree } from 'element-plus'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { tenantPackage, menu } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemTenantPackageForm' })
 
@@ -103,12 +107,12 @@ const open = async (type: string, id?: number) => {
   formType.value = type
   resetForm()
   // 加载 Menu 列表。注意，必须放在前面，不然下面 setChecked 没数据节点
-  menuOptions.value = handleTree(await MenuApi.getSimpleMenusList())
+  menuOptions.value = handleTree(await menu.getSimpleMenusList())
   // 修改时，设置数据
   if (id) {
     formLoading.value = true
     try {
-      const res = await TenantPackageApi.getTenantPackage(id)
+      const res = await tenantPackage.getTenantPackage(id)
       // 设置选中
       formData.value = res
       // 设置选中
@@ -132,16 +136,16 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as TenantPackageApi.TenantPackageVO
+    const data = formData.value as unknown as TenantPackageVO
     data.menuIds = [
       ...(treeRef.value!.getCheckedKeys(false) as unknown as Array<number>), // 获得当前选中节点
       ...(treeRef.value!.getHalfCheckedKeys() as unknown as Array<number>) // 获得半选中的父节点
     ]
     if (formType.value === 'create') {
-      await TenantPackageApi.createTenantPackage(data)
+      await tenantPackage.createTenantPackage(data)
       message.success(t('common.createSuccess'))
     } else {
-      await TenantPackageApi.updateTenantPackage(data)
+      await tenantPackage.updateTenantPackage(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

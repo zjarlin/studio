@@ -95,7 +95,7 @@ frontend/assets/imgs/monitoring/           抄表/监控用的位图（Group 114
 ## 边界与门禁
 
 - 本包不导出组件，其他功能包不得 `import '@iot-workorder/...'` 的深层文件（门禁第 5 条）。
-- 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@zjarlin/system-api`、
+- 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@ui-kit/system-services`、
   `@zjarlin/ui-kit`），不自带 `node_modules`。
 - 宿主别名 `@iot-workorder` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。

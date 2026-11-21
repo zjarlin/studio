@@ -40,9 +40,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import type { UploadRequestOptions } from 'element-plus'
-import * as UserApi from '@zjarlin/system-api/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import download from '@ui-kit/utils/download'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { user } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemUserImportForm' })
 
@@ -68,7 +72,7 @@ defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 const uploadUsers = (options: UploadRequestOptions) => {
   const data = new FormData()
   data.append('file', options.file)
-  return UserApi.importUsers(data, updateSupport.value)
+  return user.importUsers(data, updateSupport.value)
 }
 
 /** 提交表单 */
@@ -132,7 +136,7 @@ const handleExceed = (): void => {
 
 /** 下载模板操作 */
 const importTemplate = async () => {
-  const res = await UserApi.importUserTemplate()
+  const res = await user.importUserTemplate()
   download.excel(res, '用户导入模版.xls')
 }
 </script>

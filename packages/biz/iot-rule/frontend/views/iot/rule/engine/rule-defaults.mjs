@@ -16,48 +16,33 @@ export function defaultRule() {
       },
       baseline: null
     },
-    then: [defaultAction('create_alarm')],
+    then: [defaultAction('create_alarm'), defaultAction('show_popup')],
     triggerModes: ['SCHEDULE', 'MANUAL'],
     testSamples: []
   }
 }
 
-export function defaultParamsFor(action) {
-  switch (action) {
-    case 'CREATE_ALARM':
-      return {
-        level: 'NORMAL',
-        messageTemplate: '${rootObjectName}满足规则 ${name}，命中 ${matchedCount}/${totalCount}'
-      }
-    case 'CREATE_WORK_ORDER':
-      return {
-        priority: 'NORMAL',
-        title: '${rootObjectName} 待处理告警',
-        description: ''
-      }
-    case 'DEVICE_ACTION':
-      return {
-        target: '',
-        command: 'WRITE_INPUT',
-        value: '',
-        requireOnline: true,
-        highRisk: true,
-        confirmed: false,
-        startHour: null,
-        endHour: null
-      }
-    default:
-      return {}
-  }
-}
-
 export function defaultAction(id) {
-  // 新增动作默认用 CREATE_ALARM（唯一完整闭环且按 trigger_source 幂等）。
-  // SHOW_POPUP / SEND_NOTIFICATION 已弃用，仅用于回显历史 DSL，不再由默认值工厂产出。
   return {
     id,
-    action: 'CREATE_ALARM',
-    params: defaultParamsFor('CREATE_ALARM')
+    action: id === 'create_alarm' ? 'CREATE_ALARM' : 'SHOW_POPUP',
+    params: {
+      level: 'NORMAL',
+      messageTemplate: '${rootObjectName}满足规则 ${name}，命中 ${matchedCount}/${totalCount}'
+    },
+    ...(id === 'show_popup'
+      ? {
+          repeat: {
+            total: 3,
+            next: 'AFTER_CLOSE',
+            delay: 'PT5M',
+            counterScope: 'RECIPIENT',
+            stopOn: ['RECOVERED', 'PROCESSED', 'RULE_DISABLED'],
+            onExhausted: 'WAIT_FOR_NEW_EPISODE',
+            recheckBeforeDelivery: true
+          }
+        }
+      : {})
   }
 }
 

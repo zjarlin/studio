@@ -114,12 +114,17 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
-import * as MenuApi from '@zjarlin/system-api/system/menu'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
 import { defaultProps, handleTree, withoutSubtree } from '@ui-kit/utils/tree'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import { menuPathError, resolveParentId } from './menu-parent.mjs'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { menu } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMenuForm' })
 
@@ -133,7 +138,7 @@ const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
 // 侧栏可见性由包根 pages.config.json 的 pages.hidden 维护，表单模型里刻意不含 visible。
-type MenuFormModel = Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'>
+type MenuFormModel = Omit<Partial<MenuVO>, 'visible' | 'createTime'>
 const formData = ref<MenuFormModel>({
   id: undefined,
   name: '',
@@ -174,13 +179,13 @@ const open = async (type: string, id?: number, parentId?: number) => {
     try {
       // 侧栏可见性由包根 pages.config.json 的 pages.hidden 决定：编辑器既不回填也不提交，
       // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
-      const detail: Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'> =
-        await MenuApi.getMenu(id)
+      const detail: Omit<Partial<MenuVO>, 'visible' | 'createTime'> =
+        await menu.getMenu(id)
       // 种子与恢复库里根节点的 parent_id 是 NULL，表单用 0 表示「主类目」：
       // 不回填 0 时树选择器是空白，且提交前的根节点路径校验会把 null 当成子节点，
       // 根视图（path 以 / 开头）永远报「路径不能以 / 开头」而存不下来。
       formData.value = { ...detail, parentId: resolveParentId(detail.parentId) }
-      hasSourceDefaults.value = await MenuApi.hasMenuDefaults(id)
+      hasSourceDefaults.value = await menu.hasMenuDefaults(id)
     } finally {
       formLoading.value = false
     }
@@ -219,12 +224,12 @@ const submitForm = async () => {
       message.error(pathError)
       return
     }
-    const data = formData.value as unknown as MenuApi.MenuVO
+    const data = formData.value as unknown as MenuVO
     if (formType.value === 'create') {
-      await MenuApi.createMenu(data)
+      await menu.createMenu(data)
       message.success(t('common.createSuccess'))
     } else {
-      await MenuApi.updateMenu(data)
+      await menu.updateMenu(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
@@ -241,11 +246,12 @@ const submitForm = async () => {
 const menuTree = ref<Tree[]>([]) // 树形结构
 const getTree = async () => {
   menuTree.value = []
-  const res = await MenuApi.getSimpleMenusList()
+  const res = await menu.getSimpleMenusList()
   // 编辑时把自己及整棵子树从候选里去掉：否则只能靠提交后的后端报错发现「挂到自己下面」。
   const candidates = withoutSubtree(handleTree(res), formData.value.id)
-  const menu: Tree = { id: 0, name: '主类目', children: candidates }
-  menuTree.value.push(menu)
+  // 变量名不要用 `menu`：会遮蔽上面注入的 menu service，触发 TDZ。
+  const rootNode: Tree = { id: 0, name: '主类目', children: candidates }
+  menuTree.value.push(rootNode)
 }
 
 /** 重置表单 */

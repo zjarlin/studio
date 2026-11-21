@@ -18,12 +18,15 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 包 | 目录 | 用途 | 关键入口 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
+| `@zjarlin/layout` | `common/layout` | 管理后台布局：侧栏、顶栏、页签、设置抽屉、首页装配态与页面缓存 | `.`、`./*` | ✅ | — |
+| `@zjarlin/not-found-ui` | `common/not-found` | 应用壳 404、菜单装配等待态与装配失败重试 | `.` | ✅ | — |
 | `@zjarlin/column-browser` | `common/column-browser` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`ColumnBrowser`、`ColumnNode`）、`./frontend/columns.mjs` | ✅ | — |
 | `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
-| `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`（`createConfigurationCenter`、`readBuildConfiguration`） | ✅ | — |
-| `@zjarlin/feature-login` | `common/feature-login` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |
+| `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心与自治 Cordis 插件：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`、`./di`、`./shared` | ✅ | — |
+| `@zjarlin/login-ui` | `biz/login-ui` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |
 | `@zjarlin/permission-meta` | `common/permission-meta` | 编译期采集 `v-meta` 生成权限元树、注入 `v-permission-meta`；`pageCatalog()` 做页面发现与菜单采集 | `./vite`、`./meta`、`./runtime`、`./page-catalog-plugin`、`./menu-catalog` | ✅ | — |
+| `@zjarlin/plugin-market` | `common/plugin-market` | Cordis 前端微内核、Vue 生命周期桥接与 VS Code 风格内置插件市场 | `.`、`./pages`、`./frontend/*` | — | ✅ |
 | `@zjarlin/element-picker` | `common/element-picker` | 元素拾取 → 源码定位（编译期写 `data-source-loc`，运行期 Chrome 式拾取器） | `./vite`、`./location`、`./browser`、`./editor-bridge` | — | — |
 | `@zjarlin/devtools` | `common/devtools` | 生产构建可用的 Vue DevTools：页内 iframe 面板 + 元素拾取浮条（入口默认隐藏，按浏览器偏好记住） | `./vite`（拷贝官方客户端）、`./runtime`（注册钩子）、`./DevToolsSection.vue` | — | — |
 | `@zjarlin/online-openapi-ui` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
@@ -32,6 +35,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
 | `@zjarlin/axios-configuration` | `common/axios-configuration` | 请求配置面板：路径 + 请求头 + Query + JSON body，经宿主注入的客户端发送 | `.`、`./AxiosConfigPanel.vue`、`./model`、`./messages` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
+| `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
 
@@ -39,31 +43,30 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 职责 / 页面 | 接口来源 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/system-api` | `system/system-api` | 无页面：系统/基础设施 REST 客户端的**唯一实现** | `@zjarlin/system-api/{system,infra}/*` | ✅ | — |
-| `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `system-api/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
-| `@zjarlin/system-foundation-ui` | `system/system-foundation` | 参数配置、字典类型/数据、岗位 | `system-api/infra/config`、`system-api/system/{dict,post}` | ✅ | ✅ |
-| `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `system-api/system/tenant*` | ✅ | ✅ |
-| `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `system-api/infra/{apiAccessLog,apiErrorLog}`、`system-api/system/{loginLog,operatelog}` | ✅ | ✅ |
-| `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | `system-api/system/{notice,notify/*}` | — | ✅ |
-| `@zjarlin/system-mail-ui` | `system/system-mail` | 邮件账号、模板、发送日志 | `system-api/system/mail/*` | — | ✅ |
-| `@zjarlin/system-sms-ui` | `system/system-sms` | 短信渠道、模板、发送日志 | `system-api/system/sms/*` | — | ✅ |
-| `@zjarlin/system-oauth2-ui` | `system/system-oauth2` | OAuth2 客户端/令牌、第三方登录绑定 | `system-api/system/{oauth2,social}/*` | — | ✅ |
-| `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | `system-api/infra/{file,fileConfig}` | ✅ | ✅ |
-| `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | `system-api/system/area` | — | ✅ |
-| `@zjarlin/system-agent-ui` | `system/system-agent` | 模型配置页；另可复用 `components/ai-agent-chat` 聊天面板 | `system-api/system/llm` | — | ✅ |
+| `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `@ui-kit/system-services/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
+| `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@ui-kit/features/account`、`@zjarlin/system-user-ui` | ✅ | — |
+| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典类型与字典数据 | `@ui-kit/system-services/system/dict/*` | — | ✅ |
+| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理 | `@ui-kit/system-services/system/post` | — | ✅ |
+| `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `@ui-kit/system-services/system/tenant*` | ✅ | ✅ |
+| `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `@ui-kit/system-services/infra/*`、`@ui-kit/system-services/system/{loginLog,operatelog}` | ✅ | ✅ |
+| `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | `@ui-kit/system-services/system/{notice,notify/*}` | — | ✅ |
+| `@zjarlin/system-mail-ui` | `system/system-mail` | 邮件账号、模板、发送日志 | `@ui-kit/system-services/system/mail/*` | — | ✅ |
+| `@zjarlin/system-sms-ui` | `system/system-sms` | 短信渠道、模板、发送日志 | `@ui-kit/system-services/system/sms/*` | — | ✅ |
+| `@zjarlin/system-oauth2-ui` | `system/system-oauth2` | OAuth2 客户端/令牌、第三方登录绑定 | `@ui-kit/system-services/system/{oauth2,social}/*` | — | ✅ |
+| `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | `@ui-kit/system-services/infra/{file,fileConfig}` | ✅ | ✅ |
+| `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | `@ui-kit/system-services/system/area` | — | ✅ |
+| `@zjarlin/system-agent-ui` | `system/system-agent` | 模型配置页；另可复用 `components/ai-agent-chat` 聊天面板 | `@ui-kit/system-services/system/llm` | — | ✅ |
 
 ### biz —— 业务域
 
 | 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/iot-ui` | `biz/iot` | 产品与设备（左产品右设备，含分类维护与详情工作台） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-device-ui` | `biz/iot-device` | 产品与设备（左产品右设备，含分类维护与详情工作台；契约在 `shared`，实现分 `backend`，前端只走 DI） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-data-ui` | `biz/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点） | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-overview-ui` | `biz/iot-overview` | 物联网概览（统计数字 + 趋势图表，按需注册 echarts） | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-assembly-ui` | `biz/iot-assembly` | 装配工作台（模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）+ 协议接入字段编辑 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动插件列表/详情（上传、重载、试读）+ 驱动连接配置 | `@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/iot-alert-ui` | `biz/iot-alert` | 告警配置/记录/推送人 + 实时告警通道（含宿主挂载点） | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-rule-ui` | `biz/iot-rule` | 规则引擎（条件/动作/模拟）+ 数据桥接 | `@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/iot-workorder-ui` | `biz/iot-workorder` | 工单历史资产（维修/保养/巡检/抄表页面与接口）；后端已退役、菜单已停用 | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/scada-kernel` | `biz/scada-kernel` | 组态场景模型、图元目录与纯协议（零 Vue / 零 HTTP / 零路由） | `@zjarlin/canvas-kernel` | ✅ | — |
 | `@zjarlin/scada-host` | `biz/scada-host` | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | — |
 | `@zjarlin/scada-widgets` | `biz/scada-widgets` | 组态图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值 | `@zjarlin/canvas-kernel`、`@zjarlin/ui-kit` | ✅ | — |
@@ -95,10 +98,11 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
-| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
+| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除已归入 ui-kit 的系统客户端外的 12 个 |
+| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`layout`、`not-found`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 | **纯后端包** | 只有 `shared/`（需要 Node 服务时再加 `backend/`）与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-db`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`） |
+| **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
 ### 包根只有半边，**没有 `src/` 这一层**
 

@@ -38,7 +38,7 @@
       <el-row>
         <el-col :span="24">
           <el-form-item label="故障图片" prop="deviceImage">
-            <el-upload class="avatar-uploader" :action="WsUrlApi + '/infra/file/upload'" :show-file-list="false"
+            <el-upload class="avatar-uploader" :action="uploadUrl" :show-file-list="false"
               :on-success="handleAvatarSuccess" :headers="uploadHeaders" :before-upload="beforeAvatarUpload">
               <div style="width: 190px;">
                 <img v-if="formData.deviceImage" :src="formData.deviceImage" width="178px" height="178px" />
@@ -59,8 +59,7 @@
 </template>
 <script lang="ts" setup>
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
-import { getAccessToken } from '@ui-kit/host';
+import { appConfig, DICT_TYPE, getAccessToken, getDictOptions } from '@ui-kit/host'
 import type { UploadProps } from 'element-plus'
 import {
   Plus
@@ -166,7 +165,7 @@ const resetForm = () => {
 
 // 上传图片
 const uploadHeaders = ref()
-const WsUrlApi = import.meta.env.VITE_BASE_URL + import.meta.env.VITE_API_URL // websocket地址
+const uploadUrl = `${appConfig.apiBase.replace(/\/+$/, '')}/infra/file/upload`
 const handleAvatarSuccess: UploadProps['onSuccess'] = (
   response
 ) => {

@@ -67,7 +67,7 @@ frontend/views/IotDriverBinding/           生成后固化的连接配置页（�
 - 本包不导出组件，其他功能包不得 `import '@iot-driver/...'` 的深层文件（门禁第 5 条判跨包直连）。
   某天别的包要用健康标签，先在包内加 `public.ts`，而不是让对方伸手进来。
 - 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@zjarlin/ui-kit`），
-  不自带 `node_modules`。注意**没有** `@zjarlin/system-api`：本包不走 `system-api` 的
+  不自带 `node_modules`。注意**没有** `@ui-kit/system-services`：本包不走系统服务的
   实体 CRUD 客户端，全部接口都直接 `@ui-kit/http`（`IotDriverBinding` 那 4 个读接口也是手写的）。
 - 宿主别名 `@iot-driver` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。

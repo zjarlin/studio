@@ -38,6 +38,8 @@ export type {
   MetaNode,
 } from './meta.ts'
 export { collectVueFiles, markPermissionMeta, permissionMeta } from './vite.ts'
+export { discoverLayoutPluginPackages, layoutPlugins } from './layout-plugins.ts'
+export { discoverCordisPluginPackages, cordisPlugins } from './cordis-plugins.ts'
 export {
   PERMISSION_DIRECTIVES,
   demotePermissionDirectives,

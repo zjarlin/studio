@@ -15,7 +15,6 @@
     "element-plus": "^2.9.0",
     "@microsoft/fetch-event-source": "^2.0.1",
     "markdown-it": "^14.1.0",
-    "@zjarlin/system-api": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*"
   }
 }

@@ -239,16 +239,21 @@
   <UserAssignRoleForm ref="assignRoleFormRef" @success="getList" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
 import { checkPermi } from "@ui-kit/host";
 import { dateFormatter } from "@ui-kit/utils/format-time";
 import download from "@ui-kit/utils/download";
 import { CommonStatusEnum } from "@ui-kit/utils/constants";
-import * as UserApi from "@zjarlin/system-api/system/user";
+
 import UserForm from "./UserForm.vue";
 import UserImportForm from "./UserImportForm.vue";
 import UserAssignRoleForm from "./UserAssignRoleForm.vue";
 import DeptTree from "./DeptTree.vue";
+
+const { user } = resolveSystemServices(inject)
 
 defineOptions({ name: "SystemUser" });
 
@@ -273,7 +278,7 @@ const queryFormRef = ref(); // 搜索的表单
 const getList = async () => {
   loading.value = true;
   try {
-    const data = await UserApi.getUserPage(queryParams);
+    const data = await user.getUserPage(queryParams);
     list.value = data.list;
     total.value = Number(data.total ?? 0);
   } finally {
@@ -317,13 +322,13 @@ const handleImport = () => {
 };
 
 /** 修改用户状态 */
-const handleStatusChange = async (row: UserApi.UserVO) => {
+const handleStatusChange = async (row: UserVO) => {
   try {
     // 修改状态的二次确认
     const text = row.status === CommonStatusEnum.ENABLE ? "启用" : "停用";
     await message.confirm('确认要"' + text + '""' + row.username + '"用户吗?');
     // 发起修改状态
-    await UserApi.updateUserStatus(row.id, row.status);
+    await user.updateUserStatus(row.id, row.status);
     // 刷新列表
     await getList();
   } catch {
@@ -343,7 +348,7 @@ const handleExport = async () => {
     await message.exportConfirm();
     // 发起导出
     exportLoading.value = true;
-    const data = await UserApi.exportUser(queryParams);
+    const data = await user.exportUser(queryParams);
     download.excel(data, "用户数据.xls");
   } catch {
   } finally {
@@ -352,7 +357,7 @@ const handleExport = async () => {
 };
 
 /** 操作分发 */
-const handleCommand = (command: string, row: UserApi.UserVO) => {
+const handleCommand = (command: string, row: UserVO) => {
   switch (command) {
     case "handleResetPwd":
       handleResetPwd(row);
@@ -371,7 +376,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm();
     // 发起删除
-    await UserApi.deleteUser(id);
+    await user.deleteUser(id);
     message.success(t("common.delSuccess"));
     // 刷新列表
     await getList();
@@ -380,7 +385,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([]);
-const handleRowCheckboxChange = (rows: UserApi.UserVO[]) => {
+const handleRowCheckboxChange = (rows: UserVO[]) => {
   checkedIds.value = rows.map((row) => row.id);
 };
 
@@ -389,7 +394,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm();
     // 发起批量删除
-    await UserApi.deleteUserList(checkedIds.value);
+    await user.deleteUserList(checkedIds.value);
     message.success(t("common.delSuccess"));
     // 刷新列表
     await getList();
@@ -397,7 +402,7 @@ const handleDeleteBatch = async () => {
 };
 
 /** 重置密码 */
-const handleResetPwd = async (row: UserApi.UserVO) => {
+const handleResetPwd = async (row: UserVO) => {
   try {
     // 重置的二次确认
     const result = await message.prompt(
@@ -406,14 +411,14 @@ const handleResetPwd = async (row: UserApi.UserVO) => {
     );
     const password = result.value;
     // 发起重置
-    await UserApi.resetUserPassword(row.id, password);
+    await user.resetUserPassword(row.id, password);
     message.success("修改成功，新密码是：" + password);
   } catch {}
 };
 
 /** 分配角色 */
 const assignRoleFormRef = ref();
-const handleRole = (row: UserApi.UserVO) => {
+const handleRole = (row: UserVO) => {
   assignRoleFormRef.value.open(row);
 };
 

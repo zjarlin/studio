@@ -139,12 +139,17 @@
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import * as ApiErrorLogApi from '@zjarlin/system-api/infra/apiErrorLog'
 import ApiErrorLogDetail from './ApiErrorLogDetail.vue'
+import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { InfraApiErrorLogProcessStatusEnum } from '@ui-kit/utils/constants'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { apiErrorLog } = resolveSystemServices(inject)
 
 defineOptions({ name: 'InfraApiErrorLog' })
 
@@ -168,7 +173,7 @@ const exportLoading = ref(false) // 导出的加载中
 const getList = async () => {
   loading.value = true
   try {
-    const data = await ApiErrorLogApi.getApiErrorLogPage(queryParams)
+    const data = await apiErrorLog.getApiErrorLogPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -190,7 +195,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: ApiErrorLogApi.ApiErrorLogVO) => {
+const openDetail = (data: ApiErrorLogVO) => {
   detailRef.value.open(data)
 }
 
@@ -201,7 +206,7 @@ const handleProcess = async (id: number, processStatus: number) => {
     const type = processStatus === InfraApiErrorLogProcessStatusEnum.DONE ? '已处理' : '已忽略'
     await message.confirm('确认标记为' + type + '?')
     // 执行操作
-    await ApiErrorLogApi.updateApiErrorLogPage(id, processStatus)
+    await apiErrorLog.updateApiErrorLogPage(id, processStatus)
     await message.success(type)
     // 刷新列表
     await getList()
@@ -215,7 +220,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await ApiErrorLogApi.exportApiErrorLog(queryParams)
+    const data = await apiErrorLog.exportApiErrorLog(queryParams)
     download.excel(data, '异常日志.xls')
   } catch {
   } finally {

@@ -54,10 +54,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import * as ApiErrorLog from '@zjarlin/system-api/infra/apiErrorLog'
+import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
 
+const { apiErrorLog } = resolveSystemServices(inject)
 defineOptions({ name: 'ApiErrorLogDetail' })
 
 /** 请求参数是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */
@@ -72,10 +75,10 @@ const formattedJson = (text?: string) => {
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中
-const detailData = ref({} as ApiErrorLog.ApiErrorLogVO) // 详情数据
+const detailData = ref({} as ApiErrorLogVO) // 详情数据
 
 /** 打开弹窗 */
-const open = async (data: ApiErrorLog.ApiErrorLogVO) => {
+const open = async (data: ApiErrorLogVO) => {
   dialogVisible.value = true
   // 设置数据
   detailLoading.value = true

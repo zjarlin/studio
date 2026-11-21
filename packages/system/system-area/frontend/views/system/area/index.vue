@@ -31,11 +31,15 @@
   <AreaForm ref="formRef" />
 </template>
 <script setup lang="tsx">
+import { inject } from 'vue'
 import { Column } from 'element-plus'
 import AreaForm from './AreaForm.vue'
-import * as AreaApi from '@zjarlin/system-api/system/area'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { area } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemArea' })
+
 
 // 表格的 column 字段
 const columns: Column[] = [
@@ -59,7 +63,7 @@ const list = ref([]) // 表格的数据
 const getList = async () => {
   loading.value = true
   try {
-    list.value = await AreaApi.getAreaTree()
+    list.value = await area.getAreaTree()
   } finally {
     loading.value = false
   }

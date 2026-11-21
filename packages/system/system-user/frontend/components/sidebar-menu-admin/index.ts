@@ -1,4 +1,2 @@
-export { default as SidebarContextMenu } from './SidebarContextMenu.vue'
-export { useSidebarMenuAdmin, type SidebarMenuAdminOptions } from './useSidebarMenuAdmin'
+export { default as SidebarMenuAdminLayer } from './SidebarMenuAdminLayer.vue'
 export { useSidebarMenuSort } from './useSidebarMenuSort'
-export type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from './types'

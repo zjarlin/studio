@@ -39,7 +39,7 @@ export const messages: Record<string, string> = {
   'app.home': '首页',
   'app.menu': '切换菜单',
   'app.closeMenu': '关闭菜单',
-  'app.settings': '个性化设置',
+  'app.settings': '设置中心',
   'app.fullscreen': '全屏',
   'app.exitFullscreen': '退出全屏',
   'app.tabs': '已打开页面',
@@ -63,10 +63,10 @@ export const messages: Record<string, string> = {
   'home.preferenceTitle': '记住你的偏好',
   'home.preferenceDescription': '界面设置会自动保存，下次打开继续使用。',
   // 设置抽屉的「登录页」页签标题属于本包（`SettingsDrawer` 自己渲染它）；
-  // 页签里的表单文案随组件在 `@zjarlin/feature-login` 里，不在这里。
+  // 页签里的表单文案随组件在 `@zjarlin/login-ui` 里，不在这里。
   'login.tab': '登录页',
-  'settings.title': '个性化设置',
-  'settings.description': '调整当前应用的显示与操作习惯，修改即时生效。',
+  'settings.title': '设置中心',
+  'settings.description': '调整当前账号的显示与操作习惯，修改会自动保存。',
   'settings.brand': '应用标识',
   'settings.appTitle': '应用名称',
   'settings.logo': '应用图标',
@@ -103,9 +103,9 @@ export const messages: Record<string, string> = {
     '开发环境由 vite-plugin-vue-devtools 提供底部浮条：⌥⇧D 切换面板，面板自带元素检查。',
   'settings.devtoolsNotReady': '本页加载时还没有你的身份信息（或未启用），刷新页面后即可打开。',
   'settings.devtoolsReload': '刷新页面后打开',
-  'settings.saved': '偏好已自动保存在当前浏览器',
-  'settings.saveFailed':
-    '无法保存到当前浏览器，设置仅在当前页面生效。请检查浏览器存储空间或隐私设置。',
+  'settings.saving': '正在保存设置…',
+  'settings.saved': '设置已保存',
+  'settings.saveFailed': '设置保存失败，已保留本次更改。请检查网络后重试。',
   'error.title': '页面未找到',
   'error.description': '这个页面可能已被移动，或访问地址有误。',
   'error.backHome': '返回首页',

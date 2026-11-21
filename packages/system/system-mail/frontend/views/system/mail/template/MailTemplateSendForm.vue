@@ -32,7 +32,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailTemplateApi from '@zjarlin/system-api/system/mail/template'
+import { inject } from 'vue'
+
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { MailSendReqVO } from '@ui-kit/system-services/system/mail/template'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailTemplate } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMailTemplateSendForm' })
 
@@ -61,7 +66,7 @@ const open = async (id: number) => {
   // 设置数据
   formLoading.value = true
   try {
-    const data = await MailTemplateApi.getMailTemplate(id)
+    const data = await mailTemplate.getMailTemplate(id)
     // 设置动态表单
     formData.value.content = data.content
     formData.value.params = data.params
@@ -89,8 +94,8 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as MailTemplateApi.MailSendReqVO
-    const logId = await MailTemplateApi.sendMail(data)
+    const data = formData.value as MailSendReqVO
+    const logId = await mailTemplate.sendMail(data)
     if (logId) {
       message.success('提交发送成功！发送结果，见发送日志编号：' + logId)
     }

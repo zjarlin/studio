@@ -118,11 +118,16 @@
   <ApiAccessLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import download from '@ui-kit/utils/download'
 import { formatDate } from '@ui-kit/utils/format-time'
-import * as ApiAccessLogApi from '@zjarlin/system-api/infra/apiAccessLog'
+import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/apiAccessLog'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import ApiAccessLogDetail from './ApiAccessLogDetail.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { apiAccessLog } = resolveSystemServices(inject)
 
 defineOptions({ name: 'InfraApiAccessLog' })
 
@@ -146,7 +151,7 @@ const exportLoading = ref(false) // 导出的加载中
 const getList = async () => {
   loading.value = true
   try {
-    const data = await ApiAccessLogApi.getApiAccessLogPage(queryParams)
+    const data = await apiAccessLog.getApiAccessLogPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -168,7 +173,7 @@ const resetQuery = () => {
 
 /** 详情操作 */
 const detailRef = ref()
-const openDetail = (data: ApiAccessLogApi.ApiAccessLogVO) => {
+const openDetail = (data: ApiAccessLogVO) => {
   detailRef.value.open(data)
 }
 
@@ -179,7 +184,7 @@ const handleExport = async () => {
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await ApiAccessLogApi.exportApiAccessLog(queryParams)
+    const data = await apiAccessLog.exportApiAccessLog(queryParams)
     download.excel(data, 'API 访问日志.xls')
   } catch {
   } finally {

@@ -78,10 +78,10 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
 
 ```ts
-import * as FileApi from '@zjarlin/system-api/infra/file/index' // 或宿主的同级转发别名
 import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
 
-app.provide(UPLOAD_FILE_API, FileApi)
+// services 由宿主经 createSystemServices({ transport }) 装配一次，ui-kit 不依赖后端协议包。
+app.provide(UPLOAD_FILE_API, services.file)
 ```
 
 提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案。
@@ -113,7 +113,10 @@ app.provide(UPLOAD_FILE_API, FileApi)
 | `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
 | `utils/blob` | `dataURLtoBlob` |
 
-`utils/logoFile` 是全仓唯一实现，`frontend/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
+`utils/logoFile` 是全仓唯一实现，`@zjarlin/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
+
+管理后台布局已独立为 `@zjarlin/layout`，本包只提供布局依赖的基础组件、工具和宿主端口；不要再从
+旧的 `@ui-kit/layout/*` 路径已移除，布局组件统一从 `@zjarlin/layout/*` 引用。
 
 ## 权限门：`<Auth>` 与 `usePermission()`
 

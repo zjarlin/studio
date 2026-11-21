@@ -58,8 +58,18 @@ interface RuntimeResourceDefinition {
   readonly idField: RuntimeField
   readonly tenantColumn?: string
   readonly permissions: Readonly<Record<'read' | 'create' | 'update' | 'delete', string>>
+  readonly menu: RuntimeResourceMenu
   readonly fields: readonly RuntimeField[]
   readonly option: Record<string, unknown>
+}
+
+export interface RuntimeResourceMenu {
+  readonly name: string
+  readonly path: string
+  readonly parent?: string
+  readonly icon?: string
+  readonly sort: number
+  readonly visible: boolean
 }
 
 /** 运行时 CRUD 的宿主无关能力契约。 */
@@ -74,35 +84,56 @@ export interface RuntimeCrudApi {
 
 /** 从 runtime_resource 登记表执行受权限与租户约束的 CRUD。 */
 export class RuntimeCrud implements RuntimeCrudApi {
+  private readonly resourceCache = new Map<string, RuntimeResourceDefinition>()
+  private resourceListCache: readonly RuntimeResourceDefinition[] | undefined
+
   constructor(private readonly db: RuntimeCrudDbConnection) {
     if (!isDbDialect(db.dialect)) {
       throw platformError('validation', '不支持的数据库方言')
     }
   }
 
+  /**
+   * 清理运行期资源元数据缓存。
+   *
+   * 正常修改会经过本类的 runtime_resource CRUD，并在事务提交后主动回写缓存；
+   * 宿主若直接执行 SQL 修改登记表，必须在提交后调用这个方法，不能等进程重启。
+   */
+  clearCache(code?: string): void {
+    if (code === undefined) {
+      this.resourceCache.clear()
+    } else {
+      this.resourceCache.delete(code)
+    }
+    this.resourceListCache = undefined
+  }
+
   async resources(context: CallContext): Promise<unknown> {
     requirePrincipal(context)
-    const rows = await this.resourceRows()
-    return rows.flatMap((definition) => {
-      let resource: RuntimeResourceDefinition
-      try {
-        resource = parseResource(parseJsonText(definition))
-      } catch {
-        // 单个损坏登记不能遮住其它可用资源；管理端仍可通过单资源接口看到其校验错误。
-        return []
-      }
+    const resources = await this.resourceDefinitions()
+    const metadataResource = resources.find((resource) => resource.code === 'runtime_resource')
+    const metadataEditable = metadataResource !== undefined
+      && allowed(metadataResource, context, 'read')
+      && allowed(metadataResource, context, 'update')
+    return resources.flatMap((resource) => {
       if (!allowed(resource, context, 'read')) {
         return []
       }
       const title = typeof resource.option.title === 'string' && resource.option.title.length > 0
         ? resource.option.title
         : resource.code
-      return [{ code: resource.code, label: title }]
+      return [{
+        code: resource.code,
+        label: title,
+        menu: resource.menu,
+        metadataEditable,
+      }]
     })
   }
 
   async metadata(code: string, context: CallContext): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'read')
+    const metadataResource = await this.findResource('runtime_resource')
     const option = structuredClone(resource.option)
     option.rowKey = resource.id
     stripStorage(option)
@@ -121,7 +152,11 @@ export class RuntimeCrud implements RuntimeCrudApi {
     }
     return {
       code: resource.code,
+      menu: resource.menu,
       option,
+      metadataEditable: metadataResource !== undefined
+        && allowed(metadataResource, context, 'read')
+        && allowed(metadataResource, context, 'update'),
       permissions: {
         read: allowed(resource, context, 'read'),
         create: allowed(resource, context, 'create'),
@@ -188,6 +223,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (!selected.some(({ field }) => field.prop === resource.id) && resource.idField.type === 'string') {
       selected.push({ field: resource.idField, value: crypto.randomUUID() })
     }
+    validateResourceRegistration(resource, selected)
     const columns = selected.map(({ field }) => identifier(field.column))
     const values = selected.map(({ value }) => value)
     if (resource.tenantColumn !== undefined) {
@@ -198,7 +234,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
       ? 'DEFAULT VALUES'
       : `(${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
     try {
-      return await this.db.transaction(async (session) => {
+      const created = await this.db.transaction(async (session) => {
         const rows = await selectRows(
           this.db,
           session,
@@ -210,8 +246,10 @@ export class RuntimeCrud implements RuntimeCrudApi {
         if (created === undefined) {
           throw new Error('新增后未返回记录')
         }
-        return writtenResult(resource, context, created)
+        return created
       })
+      this.pushResourceCache(resource, created)
+      return writtenResult(resource, context, created)
     } catch (error) {
       throw databaseError(error)
     }
@@ -232,11 +270,15 @@ export class RuntimeCrud implements RuntimeCrudApi {
     }
     const assignments = fields.map((field) => `${identifier(field.column)} = ?`)
     const values: unknown[] = fields.map((field) => parseWriteValue(field, input[field.prop]))
+    validateResourceRegistration(resource, [
+      { field: resource.idField, value: parseWriteValue(resource.idField, input[resource.id]) },
+      ...fields.map((field, index) => ({ field, value: values[index] })),
+    ])
     const conditions = [`${identifier(resource.idField.column)} = ?`]
     values.push(parseWriteValue(resource.idField, input[resource.id]))
     appendTenant(resource, context, conditions, values)
     try {
-      return await this.db.transaction(async (session) => {
+      const updated = await this.db.transaction(async (session) => {
         const rows = await selectRows(
           this.db,
           session,
@@ -249,8 +291,10 @@ export class RuntimeCrud implements RuntimeCrudApi {
         if (updated === undefined) {
           throw platformError('notFound')
         }
-        return writtenResult(resource, context, updated)
+        return updated
       })
+      this.pushResourceCache(resource, updated)
+      return writtenResult(resource, context, updated)
     } catch (error) {
       throw databaseError(error)
     }
@@ -262,7 +306,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     const values: unknown[] = [parseWriteValue(resource.idField, id)]
     appendTenant(resource, context, conditions, values)
     try {
-      return await this.db.transaction(async (session) => {
+      const deleted = await this.db.transaction(async (session) => {
         const result = await session.query(
           sqlForDialect(this.db, `DELETE FROM ${identifier(resource.table)} WHERE ${conditions.join(' AND ')}`),
           values,
@@ -270,8 +314,12 @@ export class RuntimeCrud implements RuntimeCrudApi {
         if (result.affected === 0) {
           throw platformError('notFound')
         }
-        return true
+        return result.affected > 0
       })
+      if (resource.table === 'runtime_resource') {
+        this.clearCache(id)
+      }
+      return deleted
     } catch (error) {
       throw databaseError(error)
     }
@@ -283,15 +331,10 @@ export class RuntimeCrud implements RuntimeCrudApi {
     operation: keyof RuntimeResourceDefinition['permissions'],
   ): Promise<RuntimeResourceDefinition> {
     requirePrincipal(context)
-    const result = await this.db.query<{ definition: string }>(
-      sqlForDialect(this.db, 'SELECT definition FROM runtime_resource WHERE code = ? LIMIT 1'),
-      [code],
-    )
-    const raw = result.rows[0]?.definition
-    if (raw === undefined) {
+    const resource = await this.findResource(code)
+    if (resource === undefined) {
       throw platformError('notFound', '资源不存在')
     }
-    const resource = parseResource(parseJsonText(raw))
     if (!allowed(resource, context, operation)) {
       throw platformError('authorization')
     }
@@ -301,11 +344,72 @@ export class RuntimeCrud implements RuntimeCrudApi {
     return resource
   }
 
-  private async resourceRows(): Promise<string[]> {
+  private async findResource(code: string): Promise<RuntimeResourceDefinition | undefined> {
+    const cached = this.resourceCache.get(code)
+    if (cached !== undefined) {
+      return cached
+    }
+    const result = await this.db.query<{ definition: string }>(
+      sqlForDialect(this.db, 'SELECT definition FROM runtime_resource WHERE code = ? LIMIT 1'),
+      [code],
+    )
+    const raw = result.rows[0]?.definition
+    if (raw === undefined) {
+      return undefined
+    }
+    const resource = parseResource(parseJsonText(raw))
+    this.resourceCache.set(resource.code, resource)
+    return resource
+  }
+
+  private async resourceDefinitions(): Promise<readonly RuntimeResourceDefinition[]> {
+    if (this.resourceListCache !== undefined) {
+      return this.resourceListCache
+    }
     const result = await this.db.query<{ definition: string }>(
       'SELECT definition FROM runtime_resource ORDER BY code',
     )
-    return result.rows.map((row) => row.definition)
+    const resources: RuntimeResourceDefinition[] = []
+    for (const row of result.rows) {
+      try {
+        const resource = parseResource(parseJsonText(row.definition))
+        this.resourceCache.set(resource.code, resource)
+        resources.push(resource)
+      } catch {
+        // 单个损坏登记不能遮住其它可用资源；单资源接口仍会返回校验错误。
+      }
+    }
+    this.resourceListCache = resources
+    return resources
+  }
+
+  /** runtime_resource 写入提交后立即推送新定义，避免下一次请求再读旧字段。 */
+  private pushResourceCache(
+    resource: RuntimeResourceDefinition,
+    row: Record<string, unknown>,
+  ): void {
+    if (resource.table !== 'runtime_resource') {
+      return
+    }
+    const definition = row.definition
+    if (typeof definition !== 'string') {
+      this.clearCache()
+      return
+    }
+    try {
+      const next = parseResource(parseJsonText(definition))
+      this.resourceCache.set(next.code, next)
+      if (this.resourceListCache !== undefined) {
+        const replaced = this.resourceListCache.some((item) => item.code === next.code)
+        this.resourceListCache = (replaced
+          ? this.resourceListCache.map((item) => item.code === next.code ? next : item)
+          : [...this.resourceListCache, next]
+        ).sort((left, right) => left.code.localeCompare(right.code))
+      }
+    } catch {
+      // 数据已经提交时不能把写请求伪装成失败；清空后让下一次请求重新从库校验。
+      this.clearCache()
+    }
   }
 }
 
@@ -321,6 +425,20 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
     : requiredIdentifier(value.tenantColumn, '租户列')
   const permissions = objectOf(value.permissions, '资源权限')
   const option = objectOf(value.option, '资源选项')
+  const title = typeof option.title === 'string' && option.title.trim().length > 0
+    ? option.title.trim()
+    : code
+  const menuValue = value.menu === undefined || value.menu === null ? {} : objectOf(value.menu, '资源菜单')
+  const menuName = optionalText(menuValue.name)?.trim() || title
+  const menuPath = optionalText(menuValue.path)?.trim() || code
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(menuPath)) {
+    throw platformError('validation', '资源菜单路径非法')
+  }
+  const parent = optionalText(menuValue.parent)?.trim()
+  const icon = optionalText(menuValue.icon)?.trim()
+  const sortValue = menuValue.sort
+  const sort = typeof sortValue === 'number' && Number.isFinite(sortValue) ? sortValue : 0
+  const visible = menuValue.visible === undefined ? true : booleanValue(menuValue.visible, true)
   const columns = Array.isArray(option.column) ? option.column : []
   if (columns.length === 0) {
     throw platformError('validation', 'option.column 不能为空')
@@ -347,8 +465,38 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
       update: optionalText(permissions.update) ?? '',
       delete: optionalText(permissions.delete) ?? '',
     },
+    menu: {
+      name: menuName,
+      path: menuPath,
+      ...(parent ? { parent } : {}),
+      ...(icon ? { icon } : {}),
+      sort,
+      visible,
+    },
     fields,
     option: structuredClone(option),
+  }
+}
+
+/** 登记表由 RuntimeCrud 自己写时，先校验 definition，避免产生「列表可见但编码找不到」的孤儿行。 */
+function validateResourceRegistration(
+  resource: RuntimeResourceDefinition,
+  selected: readonly { field: RuntimeField; value: unknown }[],
+): void {
+  if (resource.table !== 'runtime_resource') return
+  const code = selected.find(({ field }) => field.prop === resource.id)?.value
+  const definition = selected.find(({ field }) => field.prop === 'definition')?.value
+  if (typeof code !== 'string' || typeof definition !== 'string') {
+    throw platformError('validation', '资源登记必须包含编码和定义')
+  }
+  try {
+    const parsed = parseResource(parseJsonText(definition))
+    if (parsed.code !== code) {
+      throw platformError('validation', '资源定义编码必须与资源编码一致')
+    }
+  } catch (error) {
+    if (isPlatformError(error)) throw error
+    throw platformError('validation', '资源定义无效')
   }
 }
 

@@ -1,4 +1,4 @@
-import { config } from '../http/config'
+import { appConfig } from '@ui-kit/host'
 import { isInsecureAssetUrl } from './insecure-asset'
 
 /** 将文件内容 API 的相对路径解析为当前宿主可访问地址。 */
@@ -22,7 +22,7 @@ export const resolveApiFileUrl = (value?: string | null): string => {
   }
   const suffixIndex = source.search(/[?#]/)
   const suffix = suffixIndex < 0 ? '' : source.substring(suffixIndex)
-  const baseUrl = config.base_url.replace(/\/+$/, '')
+  const baseUrl = appConfig.apiBase.replace(/\/+$/, '')
   return `${baseUrl}/${match[1]}${suffix}`
 }
 

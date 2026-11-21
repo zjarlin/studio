@@ -40,8 +40,9 @@ export interface HostPortBindings {
   config: {
     appConfig: AppConfigLike
     settings: AppSettings
-    settingsSaveState: { value: 'saved' | 'error' }
+    settingsSaveState: { value: 'saved' | 'saving' | 'error' }
     resetSettings: () => void
+    reloadSettings: () => Promise<void>
     resolveAssetUrl: (value: string) => string
   }
   auth: {
@@ -71,7 +72,7 @@ export interface HostPortBindings {
   /**
    * 功能包提供的组件端口（目前是登录页的 `LoginSettings` / `LoginPreview`）。
    *
-   * `SettingsDrawer` 属于共享壳，它需要「登录页」页签，但不能 import `@zjarlin/feature-login`
+   * `SettingsDrawer` 属于共享壳，它需要「登录页」页签，但不能 import `@zjarlin/login-ui`
    * —— 那会让 ui-kit 依赖功能包成环。所以实现由宿主传进来；没装的宿主拿到占位组件。
    */
   components?: Partial<HostComponentMap>
@@ -119,6 +120,7 @@ export const installHostPorts = (bindings: HostPortBindings): void => {
     settings: bindings.config.settings,
     settingsSaveState: bindings.config.settingsSaveState,
     resetSettings: bindings.config.resetSettings,
+    reloadSettings: bindings.config.reloadSettings,
     resolveAssetUrl: bindings.config.resolveAssetUrl
   })
   configureHostAuth({

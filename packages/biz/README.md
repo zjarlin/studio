@@ -8,7 +8,7 @@
 
 | 包 | 页面锚点数 | 说明 |
 | --- | --- | --- |
-| `iot` | 1 | 产品与设备（左产品右设备、分类维护、详情工作台）；装配/接入能力从 `iot-assembly` 取 |
+| `iot-device` | 1 | 产品与设备（左产品右设备、分类维护、详情工作台）；装配/接入能力从 `iot-assembly` 取 |
 | `iot-data` | 0（1 个无锚点页面） | 设备遥测数据（单表查询 + 只读详情），无菜单锚点、按 component 直连 |
 | `iot-overview` | 1 | 物联网概览 |
 | `iot-assembly` | 0 | 装配工作台 + 协议接入字段编辑（不提供菜单页面，由产品详情装配） |
@@ -36,7 +36,7 @@
 `frontend/*`（或历史 `src/*`）、包级成环与模板/样式引用可解析（`.vue` 的 `<style src>` / `.css` 的 `@import` 写错在构建期就是
 `ENOENT`，`vue-tsc` 不报）。规格见 [Studio 组态功能包](../../docs/features/scada-feature-packages/README.md)。
 
-本轮从改造前的单个 `iot` 包拆出五个新包（`iot-data` / `iot-overview` / `iot-assembly` / `iot-driver` / `iot-workorder`），`biz/iot` 自身只剩「产品与设备」；`iot-alert` / `iot-rule` 更早拆出。拆分只搬目录、不改组件路径：
+本轮已把产品与设备、遥测、概览、装配、驱动、告警、规则和工单拆成独立功能包，其中产品与设备唯一归属 `iot-device`；拆分只搬目录、不改组件路径：
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
 不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
 「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记），
@@ -74,6 +74,13 @@ router/service） / `frontend/`（页面与前端实现），**不是每个包�
 连 `frontend/` 都没有）。页面一律在 `frontend/views`（本仓 47 个包已全部迁完；`permission-meta`
 仍兼容历史 `src/views` 供外部项目过渡），`component` 一律相对页面目录推导，搬目录不改任何菜单 / URL。
 
+### 功能包 DI 红线
+
+- 具备三边的功能包固定为 `<feature>/{shared,backend,frontend}`。`shared/` 只放接口、模型、传输契约和运行时 token；`backend/` 放 HTTP、Elysia、PLC 等实现；`frontend/` 放 Vue 页面和前端适配。UI 只能依赖 `shared`，不能直接 import `backend`。
+- Inversify provider 一律用 `@Component` / `@Single` / `@Provides` 注解声明，功能包从 `package.json` 导出 `./di` 作为唯一 provider 入口。`./di` 是显式 import 入口，不是源码目录扫描。
+- 宿主只需让依赖发现器导入直接依赖包的 `./di`；`cordis-ext` 统一用 `getAll` 遍历注解 provider，再按 `Symbol.for(serviceName)` 或特殊 `static provide` 调用 `ctx.provide`。禁止宿主手工维护服务 import 清单、用 `import.meta.glob` 扫 provider、逐服务 `app.provide()`，或为每个 DI 服务写空 `./cordis-plugin`。
+- 真正具有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；它和 `./di` 是两条不同的契约。普通服务不需要手写 Cordis 插件，页面通过 `injectService(sharedToken)` 解析服务。
+
 `package.json`（照抄 `biz/iot-rule`）：
 
 ```json
@@ -93,7 +100,7 @@ router/service） / `frontend/`（页面与前端实现），**不是每个包�
 
 - `exports['./pages']` 是发现契约（`permission-meta/frontend/page-packages.ts` 只认这一条），缺了装上也静默不注册。
 - 裸依赖只写 `peerDependencies`（`vue` / `element-plus` / `echarts`…），宿主提供；**不要在包内装第二套 Vue**。
-- 要调系统接口再加 `"@zjarlin/system-api": "workspace:*"`，用到别的功能包能力再加对应条目——
+- 要调系统接口再加 `"@zjarlin/ui-kit": "workspace:*"`，用到别的功能包能力再加对应条目——
   包内用到的每个别名都必须写进清单，否则「只装这一个包」的宿主装不起来（门禁第 3 条）。
 
 `pages.ts`（一行，别改写法）：
@@ -169,7 +176,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 | # | 文件 | 改什么 |
 | --- | --- | --- |
 | 1 | `ui/package.json` 的 **`dependencies`** | `"@zjarlin/<feature>-ui": "file:../studio/packages/biz/<feature>"`（不是 devDependencies） |
-| 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/frontend`；前缀长的排前面（`@iot-alert` 必须在 `@iot` 之前） |
+| 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/frontend`；存在前缀重叠时长别名排前面（当前 IoT 页面别名统一使用 `@iot-*`，产品与设备为 `@iot-device`） |
 | 3 | `ui/tsconfig.json` 的 `paths` | 与 alias 同步一份（Vite 的 alias 对 `vue-tsc` 不可见） |
 
 改完在 `ui/` 跑一次 `npm i`，`node_modules/@zjarlin/<feature>-ui` 应成为指向 studio 的软链。

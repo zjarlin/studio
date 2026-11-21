@@ -1,11 +1,11 @@
 # Config Center（前端）
 
-运行期应用配置中心：宿主用 Vite 环境变量确定「应用是谁、后端在哪」，其余所有
-「发版之后还想改」的内容（标题、logo、主题色、语言、页签/页脚、登录页展示、DevTools 门控）
+运行期应用配置中心：宿主用构建覆盖与 `public/runtime-config.js` 确定启动身份和跨域配置接口，
+其余所有「发版之后还想改」的内容（标题、logo、主题色、语言、页签/页脚、登录页展示、DevTools 门控）
 都在 `mount()` 之前从后端取一次。
 
-仓库内通过 `@zjarlin/config-center` 消费；未发布为独立 npm 制品。`package.json` 不声明任何依赖，
-不产出 `dist/`（源码直出），与 `canvas-kernel` 一致。
+仓库内通过 `@zjarlin/config-center` 消费；未发布为独立 npm 制品。包内同时提供自治的
+Cordis 配置插件，源码直出，不产出 `dist/`。
 
 ## 是什么 / 解决什么问题
 
@@ -17,21 +17,19 @@
 **不要**在宿主里另写一份 `fetch('/system/app-config')` 或再实现一遍字段校验：白名单不一致时
 会出现「后端改了 logo，这个主题生效那个主题不生效」这类无法复现的问题。
 
-## 为什么不再用 app.config.json
+## 启动配置文件
 
-静态 JSON 有两类字段混在一起：`appId` / `basePath` / `apiBase` / `dataMode` 是**部署事实**，
-构建时就写进了资源路径和请求客户端；而 `title` / `themeColor` / `login` / `devtools` 是**运营内容**，
-放在产物里就意味着「改一句品牌文案要重新构建发版」。
-
-所以按判据拆开：**浏览器发出任何请求之前就必须确定的，进 `VITE_*`；其余全部走后端。**
-后端的存放位置是 `infra_config` 的 `category='ui'` 若干行，见宿主仓的种子迁移。
+宿主可以在静态产物旁放置一个 `public/runtime-config.js`，由它写入公开的
+启动参数，由宿主作为 `readBuildConfiguration(env, bootstrap)` 的第二个参数传入。部署时只替换这个文件，就能切换跨域后端地址，
+不需要重新构建，也不需要给数据库增加首批 `ui` 配置行。它只允许放公开启动值，数据库连接、JWT
+等私密配置仍留在后端；后端 `infra_config` 的 `category='ui'` 只是可选的运行期覆盖。
 
 判据是「浏览器发出任何请求之前是否必须已知，或者是否决定产物结构」。新增字段时先问这句；
 答「否」就必须走后端，否则等于把运营改动变回发版改动。
 
 | 进 `VITE_*`（构建期） | 走后端（运行期） |
 | --- | --- |
-| `appId`、`basePath`、`apiBase`、`dataMode`、端点路径 | 标题、logo、主题色、locale、页签/页脚、`login`、`devtools` |
+| `appId`、`basePath`、`dataMode` 等构建覆盖；公开启动默认值来自宿主的 `public/runtime-config.js` | 业务 `apiBase`、标题、logo、主题色、locale、页签/页脚、`login`、`devtools` |
 
 ## 公开导出
 
@@ -40,7 +38,7 @@
 | 导出 | 说明 |
 | --- | --- |
 | `createConfigurationCenter(options)` | 创建实例，返回 `RuntimeConfigurationState` |
-| `readBuildConfiguration(import.meta.env)` | 解析构建期变量，缺 `VITE_APP_ID` / `VITE_API_BASE` 直接报错 |
+| `readBuildConfiguration(import.meta.env)` | 合并构建覆盖与宿主 `runtime-config.js` 的公开启动默认值；缺 API 地址时使用同源 `/admin-api` 引导 |
 | `withRuntimeDefaults(overrides?)` | 在 `DEFAULT_RUNTIME_CONFIGURATION` 上补宿主自己的段（如 `login`） |
 | `resolveRuntimeConfigUrl(apiBase, path)` | 拼接配置端点地址，兼容根相对与绝对 `apiBase` |
 | `normalizeBasePath` / `normalizePath` | 部署前缀归一化 |
@@ -48,9 +46,24 @@
 | `DEFAULT_LOGIN_CONFIGURATION` / `normalizeLoginConfiguration` / `validateLoginConfiguration` / `LoginConfiguration` | 登录页配置契约；`login` 归一化器已内置 |
 | `DEFAULT_RUNTIME_CONFIGURATION` | 内置默认值（冻结对象） |
 | `fetchRuntimeConfiguration` / `readEnvelope` / `DEFAULT_TIMEOUT_MS` | 传输层与包络解包 |
-| `RuntimeConfigurationState` / `RuntimeConfigurationOptions` / `ConfigurationNormalizer` / `BuildConfiguration` | 类型 |
+| `RuntimeConfigurationState` / `RuntimeConfigurationOptions` / `ConfigurationNormalizer` / `BuildConfiguration` / `RuntimeBootstrapConfiguration` | 类型 |
 
 子路径 `@zjarlin/config-center/frontend/*` 可用，例如 `frontend/env.ts` 供 `vite.config.ts` 复用同一套解析。
+
+### 自治插件入口
+
+`@zjarlin/config-center/di` 是配置中心的唯一 Cordis 装配入口。它通过
+`@Single(CompiletimePlugin)` 注册 `ConfigurationCenterCompiletimePlugin`，由宿主的
+`getAll(CompiletimePlugin)` 统一执行。宿主只通过
+`@Single(CONFIGURATION_CENTER_INPUT)` 提供自己的配置实现与会话修订订阅；插件负责：
+
+- 提供 `host:configuration`；
+- 在 Vue 应用创建前初始化配置；
+- 监听登录、退出和租户切换后的会话修订；
+- 当前 Cordis Fiber 卸载时注销配置贡献并释放配置实现。
+
+这条边界不扫描源码目录，也不允许宿主恢复 `HostConfigurationRuntime`、`root.plugin(...)`
+或逐服务手工注册。共享接口和 token 位于 `@zjarlin/config-center/shared`。
 
 ## 用法
 

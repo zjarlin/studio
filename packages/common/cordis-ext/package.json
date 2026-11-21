@@ -1,0 +1,31 @@
+{
+  "name": "@zjarlin/cordis-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cordis 生命周期与 InversifyJS 类型化依赖注入桥接。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./frontend": "./frontend/index.ts",
+    "./frontend/vue": "./frontend/vue.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@inversifyjs/binding-decorators": "3.0.1",
+    "inversify": "8.3.0",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}

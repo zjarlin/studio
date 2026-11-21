@@ -41,7 +41,7 @@ test('真实宿主解析到宿主源码根，包内源码可回落到宿主配�
     'studio/packages/common/ui-kit/frontend/locales/index.ts',
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
-  assert.equal(withHostFallback.resolve('@/config', 'studio/packages/biz/iot/preview-wrapper.vue'), 'ui/src/config.ts')
+  assert.equal(withHostFallback.resolve('@/config', 'studio/packages/biz/iot-device/preview-wrapper.vue'), 'ui/src/config.ts')
 })
 
 test('越界、缺失文件和无别名配置都返回空', () => {
@@ -68,7 +68,7 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
     write(path.join(root, 'studio/packages/common/ui-kit/frontend/locales/index.ts'), 'export const t = String\n')
     write(path.join(root, 'studio/packages/other/ui-kit/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
     write(path.join(root, 'studio/packages/other/ui-kit/src/index.ts'), 'export const value = true\n')
-    write(path.join(root, 'studio/packages/biz/iot/tsconfig.json'), JSON.stringify({
+    write(path.join(root, 'studio/packages/biz/iot-device/tsconfig.json'), JSON.stringify({
       compilerOptions: {
         baseUrl: '.',
         paths: {
@@ -78,9 +78,9 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
         },
       },
     }))
-    write(path.join(root, 'studio/packages/biz/iot/frontend/page.ts'), 'export const page = true\n')
+    write(path.join(root, 'studio/packages/biz/iot-device/frontend/page.ts'), 'export const page = true\n')
     const resolver = createSourceAliasResolver(root, { ts })
-    const sourceFile = 'studio/packages/biz/iot/frontend/page.ts'
+    const sourceFile = 'studio/packages/biz/iot-device/frontend/page.ts'
     assert.equal(resolver.resolve('@ui-kit/locales', sourceFile), 'studio/packages/common/ui-kit/frontend/locales/index.ts')
     assert.equal(resolver.resolve('@ui-kit/features/missing', sourceFile), null)
     assert.equal(resolver.resolve('@missing/value', sourceFile), null)

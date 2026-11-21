@@ -209,7 +209,7 @@ const loadRuleNames = async () => {
 const getList = async () => {
   loading.value = true
   try {
-    const page = await AlertConfigApi.getPage(queryParams)
+    const page = await AlertgetPage(queryParams)
     list.value = page.list
     total.value = page.total
   } finally {
@@ -237,7 +237,7 @@ const handleSelectionChange = (rows: AlertConfig[]) => {
 const handleDelete = async (id: EntityId) => {
   try {
     await message.delConfirm()
-    await AlertConfigApi.delete(id)
+    await Alertdelete(id)
     message.success('删除成功')
     await getList()
   } catch {}
@@ -246,7 +246,7 @@ const handleDelete = async (id: EntityId) => {
 const handleBatchDelete = async () => {
   try {
     await message.delConfirm()
-    await AlertConfigApi.deleteList(selectedIds.value)
+    await AlertdeleteList(selectedIds.value)
     selectedIds.value = []
     message.success('删除成功')
     await getList()

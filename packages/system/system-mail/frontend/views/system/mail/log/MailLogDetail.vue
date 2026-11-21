@@ -9,8 +9,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailLogApi from '@zjarlin/system-api/system/mail/log'
-import { allSchemas } from './log.data'
+import { inject } from 'vue'
+
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { createAllSchemas } from './log.data'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailAccount, mailLog } = resolveSystemServices(inject)
+const { allSchemas } = createAllSchemas(await mailAccount.getSimpleMailAccountList())
 
 defineOptions({ name: 'SystemMailLogDetail' })
 
@@ -24,7 +29,7 @@ const open = async (id: number) => {
   // 设置数据
   detailLoading.value = true
   try {
-    detailData.value = await MailLogApi.getMailLog(id)
+    detailData.value = await mailLog.getMailLog(id)
   } finally {
     detailLoading.value = false
   }

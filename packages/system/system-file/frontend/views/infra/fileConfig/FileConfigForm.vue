@@ -109,9 +109,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
-import * as FileConfigApi from '@zjarlin/system-api/infra/fileConfig'
+import type { FileClientConfig, FileConfigVO } from '@ui-kit/system-services/infra/fileConfig'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { FormRules } from 'element-plus'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { fileConfig } = resolveSystemServices(inject)
 
 defineOptions({ name: 'InfraFileConfigForm' })
 
@@ -127,7 +132,7 @@ const formData = ref({
   name: '',
   storage: 0,
   remark: '',
-  config: {} as FileConfigApi.FileClientConfig
+  config: {} as FileClientConfig
 })
 const formRules = reactive<FormRules>({
   name: [{ required: true, message: '配置名不能为空', trigger: 'blur' }],
@@ -161,7 +166,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await FileConfigApi.getFileConfig(id)
+      formData.value = await fileConfig.getFileConfig(id)
     } finally {
       formLoading.value = false
     }
@@ -179,12 +184,12 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as FileConfigApi.FileConfigVO
+    const data = formData.value as unknown as FileConfigVO
     if (formType.value === 'create') {
-      await FileConfigApi.createFileConfig(data)
+      await fileConfig.createFileConfig(data)
       message.success(t('common.createSuccess'))
     } else {
-      await FileConfigApi.updateFileConfig(data)
+      await fileConfig.updateFileConfig(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
@@ -202,7 +207,7 @@ const resetForm = () => {
     name: '',
     storage: undefined!,
     remark: '',
-    config: {} as FileConfigApi.FileClientConfig
+    config: {} as FileClientConfig
   }
   formRef.value?.resetFields()
 }

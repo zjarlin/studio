@@ -167,11 +167,16 @@
   <NotifyTemplateSendForm ref="sendFormRef" />
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
+import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import NotifyTemplateForm from './NotifyTemplateForm.vue'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import NotifyTemplateSendForm from './NotifyTemplateSendForm.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { notifyTemplate } = resolveSystemServices(inject)
 
 defineOptions({ name: 'NotifySmsTemplate' })
 
@@ -195,7 +200,7 @@ const queryFormRef = ref() // 搜索的表单
 const getList = async () => {
   loading.value = true
   try {
-    const data = await NotifyTemplateApi.getNotifyTemplatePage(queryParams)
+    const data = await notifyTemplate.getNotifyTemplatePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -227,7 +232,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await NotifyTemplateApi.deleteNotifyTemplate(id)
+    await notifyTemplate.deleteNotifyTemplate(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -236,7 +241,7 @@ const handleDelete = async (id: number) => {
 
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: NotifyTemplateApi.NotifyTemplateVO[]) => {
+const handleRowCheckboxChange = (rows: NotifyTemplateVO[]) => {
   checkedIds.value = rows.map((row) => row.id!)
 }
 
@@ -245,7 +250,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await NotifyTemplateApi.deleteNotifyTemplateList(checkedIds.value)
+    await notifyTemplate.deleteNotifyTemplateList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -254,7 +259,7 @@ const handleDeleteBatch = async () => {
 
 /** 发送站内信按钮 */
 const sendFormRef = ref() // 表单 Ref
-const openSendForm = (row: NotifyTemplateApi.NotifyTemplateVO) => {
+const openSendForm = (row: NotifyTemplateVO) => {
   sendFormRef.value.open(row.id)
 }
 

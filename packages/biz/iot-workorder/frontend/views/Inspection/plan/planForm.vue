@@ -75,13 +75,18 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { inject } from 'vue'
+
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { DICT_TYPE, getDictOptions, getIntDictOptions } from '@ui-kit/host'
 import * as LineApi from '@iot-workorder/api/iot/work-order/patrol-route'
 import * as PlanApi from '@iot-workorder/api/iot/work-order/patrol-plan'
 
-import * as UserApi from '@zjarlin/system-api/system/user'
+import type { UserVO } from '@ui-kit/system-services/system/user'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { buildPlanPayload } from './planPayload.mjs'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { user } = resolveSystemServices(inject)
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -113,7 +118,7 @@ const formRules = reactive({
   status: [{ required: true, message: '开启状态不能为空', trigger: 'change' }],
 })
 const formRef = ref() // 表单 Ref
-const userList = ref<UserApi.UserVO[]>([]) // 用户列表
+const userList = ref<UserVO[]>([]) // 用户列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -184,7 +189,7 @@ const resetForm = () => {
 }
 
 const loadScopeOptions = async () => {
-  userList.value = await UserApi.getSimpleUserList()
+  userList.value = await user.getSimpleUserList()
 }
 
 /** 选择处理人时同步冗余的处理人姓名/电话，生成巡检任务时一并带出 */

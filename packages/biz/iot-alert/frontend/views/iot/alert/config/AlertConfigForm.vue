@@ -96,6 +96,8 @@
 </template>
 
 <script setup lang="ts">
+import { inject } from 'vue'
+
 import { AlertConfigApi } from '../api/alert-config'
 import type { AlertConfig } from '../api/alert-config'
 import { PushRecipientApi } from '../api/push-recipient'
@@ -105,11 +107,14 @@ import type { RuleOption } from '../api/rule-engine'
 import { SceneRuleApi } from '../api/scene-rule'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { getMailTemplatePage, type MailTemplateVO } from '@zjarlin/system-api/system/mail/template'
-import { getNotifyTemplatePage, type NotifyTemplateVO } from '@zjarlin/system-api/system/notify/template'
-import { getSmsTemplatePage, type SmsTemplateVO } from '@zjarlin/system-api/system/sms/smsTemplate'
+import { type MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
+import { type NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
+import { type SmsTemplateVO } from '@ui-kit/system-services/system/sms/smsTemplate'
 import type { FormRules } from 'element-plus'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const { mailTemplate, notifyTemplate, smsTemplate } = resolveSystemServices(inject)
 
 interface AlertConfigFormData {
   id?: EntityId
@@ -214,9 +219,9 @@ const loadSelectedRuleNames = async (ids: EntityId[]) => {
 const loadTemplateOptions = async () => {
   const query = { pageNo: 1, pageSize: -1, status: 1 }
   const [sms, mail, notify] = await Promise.allSettled([
-    getSmsTemplatePage(query),
-    getMailTemplatePage(query),
-    getNotifyTemplatePage(query)
+    smsTemplate.getSmsTemplatePage(query),
+    mailTemplate.getMailTemplatePage(query),
+    notifyTemplate.getNotifyTemplatePage(query)
   ])
   smsTemplates.value = sms.status === 'fulfilled' ? (sms.value?.list ?? []) : []
   mailTemplates.value = mail.status === 'fulfilled' ? (mail.value?.list ?? []) : []
@@ -239,7 +244,7 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
     recipients.value = recipientList
     await loadTemplateOptions()
     if (id) {
-      const config = await AlertConfigApi.get(id)
+      const config = await Alertget(id)
       formData.value = {
         id: config.id,
         name: config.name,
@@ -287,10 +292,10 @@ const submit = async () => {
   try {
     const payload = toPayload()
     if (type.value === 'create') {
-      await AlertConfigApi.create(payload)
+      await Alertcreate(payload)
       message.success('创建成功')
     } else {
-      await AlertConfigApi.update(payload)
+      await Alertupdate(payload)
       message.success('修改成功')
     }
     visible.value = false

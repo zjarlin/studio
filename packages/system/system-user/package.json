@@ -7,20 +7,22 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
+    "./layout-plugin": "./frontend/layout-plugin.ts",
     "./backend": "./backend/index.ts",
-    "./frontend/*": "./frontend/*",
-    "./components/sidebar-menu-admin": "./frontend/components/sidebar-menu-admin/index.ts"
+    "./frontend/*": "./frontend/*"
   },
   "scripts": {
     "test": "bun test tests",
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@trpc/server": "11.28.3",
+    "@zjarlin/layout": "workspace:*",
     "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@zjarlin/ui-kit": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",

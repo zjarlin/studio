@@ -49,13 +49,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export interface HostConfigPort {
   appConfig: AppConfigLike
   settings: AppSettings
-  settingsSaveState: { value: 'saved' | 'error' }
+  settingsSaveState: { value: 'saved' | 'saving' | 'error' }
   resetSettings: () => void
+  reloadSettings: () => Promise<void>
   resolveAssetUrl: (value: string) => string
 }
 
 const fallbackSettings = reactive<AppSettings>({ ...DEFAULT_SETTINGS })
-const fallbackSaveState = ref<'saved' | 'error'>('saved')
+const fallbackSaveState = ref<'saved' | 'saving' | 'error'>('saved')
 const fallbackAppConfig: AppConfigLike = { ...DEFAULT_APP_CONFIG }
 
 let port: HostConfigPort = {
@@ -65,6 +66,7 @@ let port: HostConfigPort = {
   resetSettings: () => {
     Object.assign(fallbackSettings, DEFAULT_SETTINGS)
   },
+  reloadSettings: async () => {},
   resolveAssetUrl: (value: string) => value
 }
 
@@ -82,9 +84,11 @@ export let appConfig: AppConfigLike = fallbackAppConfig
 /** 当前应用设置（宿主响应式对象）。 */
 export let settings: AppSettings = fallbackSettings
 
-/** 应用设置的保存状态：宿主持久化失败时置为 error。 */
-export let settingsSaveState: { value: 'saved' | 'error' } = fallbackSaveState
+/** 应用设置的保存状态：写本地缓存与服务器时分别进入 saving / error。 */
+export let settingsSaveState: { value: 'saved' | 'saving' | 'error' } = fallbackSaveState
 
 export const resetSettings = (): void => port.resetSettings()
+
+export const reloadSettings = (): Promise<void> => port.reloadSettings()
 
 export const resolveAssetUrl = (value: string): string => port.resolveAssetUrl(value)

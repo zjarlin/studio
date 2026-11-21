@@ -35,6 +35,12 @@ test('分页查询排序与新增更新删除共用固定接口，主键尊重ro
   assert.deepEqual(calls.find((call) => call.method === 'delete').params, { id: 0 })
   assert.equal(state.page.currentPage, 1)
 })
+test('查询会忽略空筛选值，避免空输入变成等值条件', async () => {
+  const { controller: c, calls } = setup()
+  await c.select('records')
+  await c.search({ name: '', status: null, enabled: false })
+  assert.deepEqual(calls.at(-1).params, { enabled: false, pageNo: 1, pageSize: 10 })
+})
 test('写操作失败释放按钮但不关闭表单；权限拒绝不发写请求', async () => {
   const { controller: c, state, calls } = setup({ post: async () => { throw new Error('conflict') } })
   await c.select('records')

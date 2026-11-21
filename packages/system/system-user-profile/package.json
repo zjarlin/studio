@@ -1,0 +1,18 @@
+{
+  "name": "@zjarlin/system-user-profile-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "系统用户个人中心固定路由页：装配账号资料、密码与头像操作。",
+  "exports": {
+    ".": "./frontend/index.ts",
+    "./frontend/*": "./frontend/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0",
+    "@zjarlin/system-user-ui": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

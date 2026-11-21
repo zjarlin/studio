@@ -13,6 +13,9 @@
 
 `RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，通过 `RuntimeCrudDbConnection` 消费数据库参数化查询与事务，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。支持的数据库方言为 `postgres` 与 `sqljs`；宿主既有的数据库连接可结构化传入，无需依赖本包修改连接实现。
 
+资源定义按 code 做进程内缓存。通过 `runtime_resource` 资源自身修改 definition 后，事务提交会主动回写缓存；
+宿主若绕过运行时 CRUD 直接写登记表，必须在提交后调用 `RuntimeCrud.clearCache(code)`，否则新字段不会立即生效。
+
 ```ts
 import {
   RuntimeCrud,
@@ -25,7 +28,9 @@ const resources = await runtime.resources(context)
 
 ## 资源约束
 
-资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`；它不会出现在 metadata 响应里。
+资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions`、`menu` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`；它不会出现在 metadata 响应里。资源列表和 metadata 会返回 `metadataEditable`，表示当前调用方是否能修改 `runtime_resource.definition`。
+
+`menu` 用于运行期菜单遍历：`name`、`path`、`parent`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
 
 `storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。查询与写入只接受已登记字段，表名、列名先通过标识符白名单校验。租户资源要求调用上下文显式提供 `visitTenantId`；服务端只用这个访问租户填充和限定查询、写入、更新与删除。
 
