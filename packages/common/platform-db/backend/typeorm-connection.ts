@@ -3,7 +3,7 @@ import "reflect-metadata"
 import { mkdir, open, rename, rm } from "node:fs/promises"
 import { dirname } from "node:path"
 
-import { DataSource, type QueryRunner } from "typeorm"
+import { DataSource, type EntityManager, type ObjectLiteral, type QueryRunner, type Repository } from "typeorm"
 
 import type {
   DbConnectOptions,
@@ -41,6 +41,7 @@ function sessionOf(runner: QueryRunner): DbSession {
       const raw = await runner.query(text, [...params], true)
       return toResult<R>(raw)
     },
+    manager: (): EntityManager => runner.manager,
   }
 }
 
@@ -136,6 +137,15 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       } finally {
         await runner.release()
       }
+    },
+
+    manager(): EntityManager {
+      // 池上的 manager：不绑 QueryRunner，TypeORM 为每条语句自己借还连接。
+      return dataSource.manager
+    },
+
+    repository<Entity extends ObjectLiteral>(name: string): Repository<Entity> {
+      return dataSource.getRepository<Entity>(name)
     },
 
     async transaction<T>(fn: (session: DbSession) => Promise<T>): Promise<T> {

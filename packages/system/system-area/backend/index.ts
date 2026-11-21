@@ -4,7 +4,6 @@ export type {
   AreaBreadcrumb,
   AreaChangeParentCommand,
   AreaDbConnection,
-  AreaDbQueryResult,
   AreaDbSession,
   AreaMoveCommand,
   AreaNode,

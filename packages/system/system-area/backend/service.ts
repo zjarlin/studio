@@ -1,4 +1,3 @@
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type {
   AreaApi,
@@ -25,11 +24,28 @@ const INTEGER_PATTERN = /^[+-]?\d+$/
 const INT32_MIN = -2147483648
 const INT32_MAX = 2147483647
 
+/**
+ * 实体元数据名（`@zjarlin/entity-model` 的 `Area`）。
+ *
+ * 用**元数据名**而不是 import 那个 `EntitySchema` 常量：本包的后端要能独立编译
+ * （`system-area` 不依赖 `entity-model`，只依赖 `platform-db` 的形状），
+ * 而实体注册是宿主的责任 —— 宿主 `db.registerEntities('entity-model', SYSTEM_ENTITIES)`。
+ * 名字打错会在第一次查询时报 `No metadata for "X"`，这是可诊断的失败。
+ */
+const AREA_ENTITY = 'Area'
+
+/**
+ * 实体属性名 → 本包的行形状。
+ *
+ * 走实体之后读回来的是**属性名**（`parentId`）而不是列名（`parent_id`），
+ * 所以这一层映射必须存在 —— 但不要把它省掉改成直接用实体：`AreaNode`
+ * 的 `id` / `parentId` 是**十进制字符串**（协议契约），而实体给的是 number。
+ */
 interface AreaRow {
   readonly id: number | string
   readonly name: string | null
   readonly type: number | string
-  readonly parent_id: number | string | null
+  readonly parentId: number | string | null
 }
 
 /**
@@ -65,12 +81,14 @@ export class AreaService implements AreaApi {
 
   async nameByIp(ip: string): Promise<string | null> {
     const id = areaIdOf(ip, 'ip')
-    const result = await this.db.query<{ name: string | null }>(
-      toDialectPlaceholders(this.db.dialect, 'SELECT name FROM system_area WHERE id = ? LIMIT 1'),
-      [id],
-    )
-    const row = result.rows[0]
-    return row === undefined ? null : row.name
+    const manager = this.db.manager()
+    const row = await manager.getRepository(AREA_ENTITY).findOne({
+      select: ['name'],
+      where: { id },
+    })
+    // `name` 可空：Kotlin 的 `findById(...)?.name` 在行存在但名字为 NULL 时给 `null`，
+    // 与「行不存在」同样是 `null`。两者都映射成协议里的 `data: null`。
+    return row === null ? null : (row.name as string | null)
   }
 
   async breadcrumb(nodeId: string): Promise<AreaBreadcrumb> {
@@ -92,9 +110,11 @@ export class AreaService implements AreaApi {
     const areas = await this.findAll()
     validateParentChange(areas, nodeId, parentId)
     await this.db.transaction(async (session) => {
-      await session.query(
-        toDialectPlaceholders(this.db.dialect, 'UPDATE system_area SET parent_id = ? WHERE id = ?'),
-        [parentId === null || parentId === 0 ? null : parentId, nodeId],
+      // `parentId === 0` 写成 NULL 是 Kotlin 的既有语义（`0` = 无父级），
+      // 保留它 —— 树里有真实的 `id = 0`（全球）时 `buildAreaTree` 另行处理根判定。
+      await session.manager().getRepository(AREA_ENTITY).update(
+        { id: nodeId },
+        { parentId: parentId === null || parentId === 0 ? null : parentId },
       )
     })
     return true
@@ -127,11 +147,21 @@ export class AreaService implements AreaApi {
     return true
   }
 
+  /**
+   * 全量读取（`ORDER BY id ASC`）。
+   *
+   * 只 `select` 四列：`system_area` 建表时也只建了这四列，多选一个
+   * `create_time` 就会在真库上 `no such column`（这条是 Kotlin 侧的既有缺陷，
+   * 见类注释第 1 条）。用实体的 `select` 而不是 `SELECT *`：后者跟着**实体声明**
+   * 走，将来谁给实体补一列，这里就静默多查一列 —— 那时缺陷才在真库上暴露。
+   */
   private async findAll(): Promise<readonly AreaNode[]> {
-    const result = await this.db.query<AreaRow>(
-      'SELECT id, name, type, parent_id FROM system_area ORDER BY id ASC',
-    )
-    return result.rows.map(rowToNode)
+    const manager = this.db.manager()
+    const rows = await manager.getRepository(AREA_ENTITY).find({
+      select: ['id', 'name', 'type', 'parentId'],
+      order: { id: 'ASC' },
+    })
+    return rows.map((row) => rowToNode(row as unknown as AreaRow))
   }
 }
 
@@ -242,9 +272,9 @@ export function validateParentChange(
 
 function rowToNode(row: AreaRow): AreaNode {
   const id = String(requiredInteger(row.id, '地区编号'))
-  const parentId = row.parent_id === null || row.parent_id === undefined
+  const parentId = row.parentId === null || row.parentId === undefined
     ? null
-    : String(requiredInteger(row.parent_id, '上级地区编号'))
+    : String(requiredInteger(row.parentId, '上级地区编号'))
   return {
     id,
     name: row.name ?? '',

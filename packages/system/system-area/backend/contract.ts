@@ -1,35 +1,34 @@
 /**
- * 地区树消费的最小数据库契约。
+ * 地区树消费的数据库契约。
  *
- * 刻意不 import `@zjarlin/platform-db`：这一半与 `system-runtime-crud` 同一手法，
- * 用结构类型描述「能跑参数化 SQL」即可。原因是本包同时有 `frontend/` 半边，
- * 前端的类型检查与打包不该为了一个后端类型去解析 TypeORM 的 `fs` / `net`。
+ * 本包**不手写 SQL**：地区只有四个列，TypeORM 生成的
+ * `SELECT ... FROM "system_area" "Area" WHERE ...` 已经够了。`id` / `parent_id` 是
+ * 32 位 `integer` 而不是雪花 `bigint`，所以**不需要** `CAST`（`entity-model` 的
+ * `column.ts` 记录了「为什么 19 位 bigint 必须 CAST」）。
+ *
+ * 类型直接取 `DbConnection` 的子集，而不是手写一份「结构类型」：
+ * 之前那版手抄了 `find` / `findOne` / `update` 的签名，于是 `select?: readonly string[]`
+ * 与 TypeORM 真实的 `FindOptionsSelectByString<T>`（可变 `string[]`）不兼容 ——
+ * 真 `DbConnection` 传不进来，而错的地方是一份**与实现无关的副本**。
+ * 契约要么指向真实类型，要么就会随库升级悄悄失真。
+ *
+ * 为什么可以 import `@zjarlin/platform-db/backend`（会带进 typeorm 的类型）：
+ * `frontend/` 从不 import `backend/`——它只 import `@zjarlin/system-api/system/area`
+ * 走 HTTP。`system-auth`、`system-database` 早已按同样方式取 `DbConnection` 类型。
+ * `import type` 在 `verbatimModuleSyntax` 下被完全擦除，不会进前端产物。
  */
+import type { DbConnection, DbSession } from '@zjarlin/platform-db/backend'
 
-/** 单次参数化查询的返回。 */
-export interface AreaDbQueryResult<R extends object = Record<string, unknown>> {
-  readonly rows: R[]
-  /** 实际影响行数；`update` 用它判断命中没有，不是看 `rows.length`。 */
-  readonly affected: number
-}
+/** 同一事务会话内的能力（`manager()` 与池上那次调用**同一会话**）。 */
+export type AreaDbSession = DbSession
 
-/** 同一事务会话内的参数化查询。 */
-export interface AreaDbSession {
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<AreaDbQueryResult<R>>
-}
-
-export interface AreaDbConnection {
-  /** 方言标识：`postgres` 用 `$1..$n`，`sqljs` 用 `?`。 */
-  readonly dialect: string
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<AreaDbQueryResult<R>>
-  transaction<T>(fn: (session: AreaDbSession) => Promise<T>): Promise<T>
-}
+/**
+ * 本包需要的连接表面。
+ *
+ * `Pick` 三项而不是 `DbConnection` 整体：`query` / `setEntities` 不该出现在
+ * 地区的实现里 —— 少了这把刀，就没人会「顺手」再写一条 SQL 绕过实体。
+ */
+export type AreaDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
 
 /**
  * 树节点。

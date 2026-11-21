@@ -1,4 +1,5 @@
 import { Context, Service } from "@deepseek-ai/cordis"
+import type { EntityManager, ObjectLiteral, Repository } from "typeorm"
 import { z } from "zod"
 
 import { BUILTIN_DRIVERS, builtinDriver } from "./drivers/index.ts"
@@ -233,9 +234,43 @@ export class Db extends Service {
   }
 
   /**
+   * 主驱动连接上的 `EntityManager`。
+   *
+   * 这是**业务读写的默认入口**：`ctx.db.manager().getRepository(SystemDept).find(...)`。
+   * 注意它不在任何事务里（每次调用可能借到不同连接），要原子就包 `transaction()`，
+   * 在回调里用 `session.manager()`。
+   */
+  async manager(): Promise<EntityManager> {
+    const connection = await this.connection()
+    return connection.manager()
+  }
+
+  /**
+   * 主驱动连接上按实体名取 `Repository`。
+   *
+   * 实体必须先 `registerEntities()` 才有元数据；否则报 `No metadata for "X"`。
+   * 与 `manager()` 一样不在事务里。
+   */
+  async repository<Entity extends ObjectLiteral>(name: string): Promise<Repository<Entity>> {
+    const connection = await this.connection()
+    return connection.repository<Entity>(name)
+  }
+
+  /**
    * 以 owner 为单位登记实体，**替换**该 owner 的上一份声明。
    *
    * 允许在 `ready()` 之前调用：声明会被记住，首连时一并应用。
+   *
+   * **这是按 owner 分组的入口**，与 `connection.setEntities()` 不同：后者是
+   * 单连接的「整体替换」，直接调它会把别的 owner 的实体一起冲掉。宿主在 `createApp()`
+   * 里要登记实体时用这个（不经过 Cordis 的插件生命周期），别去 `db.setEntities()`：
+   * `Db` 上没有那个方法，而 `db.connection()` 之后调 `setEntities` 会静默丢掉
+   * 其他插件已登记的实体。
+   *
+   * 进程内没有 Cordis 上下文（`createApp` 直接持 `DbConnection`）时的等价做法见
+   * 宿主 `backend-ts/src/index.ts`：那里只有一个 owner，所以直接
+   * `connection.setEntities()` 是全量，没有「冲掉别人」的风险 —— 一旦有第二个
+   * owner，就必须改成走这里。
    */
   async registerEntities(owner: string, entities: readonly DbEntityLike[]): Promise<void> {
     if (owner.length === 0) throw new Error("db: 实体 owner 不能为空")

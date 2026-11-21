@@ -1,10 +1,21 @@
 /**
  * 驱动契约。
  *
- * 为什么不是「TypeORM 专属接口」：ORM 是可换的实现细节（本次偏离基线选了 TypeORM，
- * 见 `docs/features/ts-backend-migration`）。业务只认这三件事 ——
- * 跑参数化 SQL、开事务、注册实体 —— 换成别的 ORM 只需新增一个 driver。
+ * 分两层，**业务默认只用第二层**：
+ *
+ * 1. **ORM 无关层**（`query` / `transaction` / `setEntities` / `persist`）：
+ *    迁移引擎、动态表 CRUD、方言诊断这些「没有静态实体」的场景走这里。
+ * 2. **实体层**（`manager` / `repository`）：业务读写走这里 —— 实体用 `EntitySchema`
+ *    声明，SQL 由 ORM 生成。这是业务代码的默认路径，不要退回 `query` 手写 SQL。
+ *
+ * 为什么实体层直接暴露 TypeORM 类型而不是再包一层「ORM 无关仓库契约」：
+ * 把 `insert/update/delete/find/count` 再抽象一遍，等于手写一个只覆盖本仓用到的子集
+ * 的半成品 ORM —— 调用方拿不到 `QueryBuilder` 的表达式能力，每次多一个需求就要改契约；
+ * 而换 ORM 的真实成本本来就在**方言映射**（bigint 精度、ILIKE、upsert 冲突键）上，
+ * 不在类型名上。这条偏离记录在 `docs/features/ts-backend-migration` 的选型章节。
  */
+
+import type { EntityManager, ObjectLiteral, Repository } from "typeorm"
 
 /** 一次查询的返回。**两个字段都有语义**，不要只看其中一个。 */
 export interface DbQueryResult<R = Record<string, unknown>> {
@@ -20,12 +31,19 @@ export interface DbEntityLike {
   readonly name?: string
 }
 
-/** 驱动在事务里看到的东西：`query` 与池上那次调用**同一会话**。 */
+/** 驱动在事务里看到的东西：`query` / `manager` 与池上那次调用**同一会话**。 */
 export interface DbSession {
   query<R extends object = Record<string, unknown>>(
     text: string,
     params?: readonly unknown[],
   ): Promise<DbQueryResult<R>>
+  /**
+   * 绑在这条会话上的 `EntityManager`：用它发出的每条语句都落在当前事务里。
+   *
+   * 与 `connection.manager()` 的区别不是「哪个更方便」，而是**正确性**：
+   * 事务内用池上的 manager 等于另开一条连接，看不到未提交的行，写进去的也回滚不掉。
+   */
+  manager(): EntityManager
 }
 
 /** 一条已打开的连接（连接池 + ORM 容器）。 */
@@ -37,6 +55,22 @@ export interface DbConnection {
     params?: readonly unknown[],
   ): Promise<DbQueryResult<R>>
   transaction<T>(fn: (session: DbSession) => Promise<T>): Promise<T>
+  /**
+   * 池上的 `EntityManager`（不在任何事务里）。
+   *
+   * **每次调用都可能拿到不同的底层连接**：TypeORM 的 `QueryRunner` 是按语句借还的。
+   * 需要「多语句同会话」时必须走 `transaction(fn => fn.manager())`，不要把这里的
+   * manager 抓出事务外连发几条再指望它们原子。
+   */
+  manager(): EntityManager
+  /**
+   * 按实体名取 `Repository`。
+   *
+   * 走 `manager().getRepository(name)` 同一张元数据表，所以**实体必须先注册**
+   * （`setEntities`）。没注册时报 `No metadata for "X"`，不是静默返回空 —— 这个
+   * 错误比「查出来 0 行」更容易定位。
+   */
+  repository<Entity extends ObjectLiteral>(name: string): Repository<Entity>
   /** 注册/替换实体集合。`apply` 不调它，装配层在 `ready()` 前调。 */
   setEntities(entities: readonly DbEntityLike[]): Promise<void>
   /** 已注册实体名（诊断用）。 */

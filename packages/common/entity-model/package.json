@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/entity-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "系统域实体模型：TypeORM EntitySchema 与方言安全的读写辅助（CAST 投影、字段转换、upsert 冲突键），供各功能包的后端共享。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/platform-db": "workspace:*",
+    "typeorm": "^0.3.31"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

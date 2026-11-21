@@ -1,7 +1,17 @@
 # platform-db Agent 使用指南
 
 `@zjarlin/platform-db` 是 studio 的**数据库能力服务**：驱动注册表（同名栈）+ 连接池 + 实体注册表。
-业务只认「跑参数化 SQL、开事务、登记实体」三件事，ORM（当前 TypeORM）是可替换的实现细节。
+对外分两层，**业务默认只用第二层**：
+
+1. **ORM 无关层**（`query` / `transaction` / `setEntities` / `persist`）—— 迁移引擎、
+   动态表 CRUD、方言诊断这些「没有静态实体」的场景走这里；
+2. **实体层**（`manager()` / `repository(name)`）—— 业务读写走这里，实体用 `EntitySchema`
+   声明、SQL 由 ORM 生成。实体声明与方言归一在 `@zjarlin/entity-model`。
+
+为什么不把实体层再包一层「ORM 无关仓库契约」：把 `insert/update/delete/find/count` 再抽象
+一遍等于手写一个只覆盖本仓用到的子集，调用方拿不到 `QueryBuilder` 的表达式能力，每多一个需求
+就要改契约；而换 ORM 的真实成本本来在**方言映射**（bigint 精度、`ILIKE`、upsert 冲突键）上，
+不在类型名上。这条偏离记录在 `docs/features/ts-backend-migration` 的选型章节。
 
 ## 职责边界
 
@@ -53,6 +63,25 @@ await ctx.db.transaction(async (session) => {
 })
 ```
 
+实体层的用法（**业务默认走这条**）：
+
+```ts
+const manager = await ctx.db.manager()                           // 池上，不在事务里
+const repo = await ctx.db.repository<Widget>("Widget")           // 按元数据名取仓库
+
+await ctx.db.transaction(async (session) => {
+  // session.manager() 的每条语句都落在当前事务里；用池上的 manager 等于另开连接
+  await session.manager().getRepository("Widget").update({ id: "1" }, { label: "y" })
+})
+```
+
+两条**正确性**规则，不是风格问题：
+
+- 事务里必须用 `session.manager()`，不能用 `connection.manager()` —— 后者每次借一条新连接，
+  看不到未提交的行，写进去的也回滚不掉。
+- 池上的 `manager()` **不保证多条语句同一会话**：TypeORM 的 `QueryRunner` 按语句借还。
+  需要原子就包 `transaction()`。
+
 实体用 `EntitySchema`（**不需要装饰器**，因此也不需要 `experimentalDecorators` 与
 `emitDecoratorMetadata`）。完整方言差异、类型映射、诊断字段见 [`README.md`](./README.md)。
 
@@ -66,6 +95,10 @@ await ctx.db.transaction(async (session) => {
 - 驱动注册表是**同名栈**：后注册者生效，退订只摘自己（幂等），栈空回落到内置。
   不是「单值 + previous 快照」——快照式回退会让后注册者的 disposer 复活已卸载的实现。
 - 实体注册表**按 owner 替换**，不是累加：同一插件热重载后不能留两份同名元数据。
+  **`registerEntities(owner, …)` 与 `connection.setEntities(…)` 语义不同**：前者按 owner
+  分组替换（多插件共存的安全入口），后者是单连接的**整体替换** —— 直接调它会把别的 owner
+  的实体一起冲掉。宿主 `backend-ts/src/index.ts` 在 `createApp()` 里用的是后者，因为那里只有
+  一个实体 owner；**一旦出现第二个 owner，必须改走 `registerEntities`**。
   多个 owner 声明同一实体时按元数据名去重（复用是常态，不是配置错误）。
 - 连接池不归 fiber 管：插件卸载时由 `ctx.effect` 里的 disposer 逐个 `close()`，
   不会留半开的池。
@@ -75,21 +108,25 @@ await ctx.db.transaction(async (session) => {
 
 ## 验证
 
-本机只做编辑与只读静态核对，**不装依赖、不跑测试**；测试在 182 执行。
+本机只做编辑与只读静态核对，**不装依赖、不跑测试**；测试在 okm252 执行
+（252 上 bun 在 `/tmp/bun142/bun-linux-x64/bun`，v1.4.2，不在 `$PATH`）。
 
 ```bash
-# 182 容器内（宿主机没有 bun）
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/platform-db && bun install"
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/platform-db && bun test tests"
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/platform-db && bun x tsc --noEmit -p tsconfig.json"
+# 只 sql.js（PostgreSQL 用例自动 skip）
+cd studio/packages/common/platform-db && bun test tests
+cd studio/packages/common/platform-db && bun x tsc --noEmit -p tsconfig.json
 
-# PostgreSQL 真库用例（ts-pg 容器；不给 TS_PG_URL 时这 5 条自动 skip）
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/platform-db && \
-  TS_PG_URL=postgresql://u:pw@ts-pg:5432/d bun test tests"
+# PostgreSQL 真库用例（不给 TS_PG_URL 时这 5 条自动 skip）
+docker run -d --name pg-orm-probe -e POSTGRES_USER=u -e POSTGRES_PASSWORD=pw \
+  -e POSTGRES_DB=d -p 127.0.0.1:55432:5432 postgres:15-alpine
+cd studio/packages/common/platform-db && \
+  TS_PG_URL=postgresql://u:pw@127.0.0.1:55432/d bun test tests
 ```
 
-2026-11-18 于 182 实测读数：`bun test tests` = **18 pass / 5 skip / 0 fail**（不给 URL）；
-给 URL 时 **23 pass / 0 fail / 92 expect**；`bun x tsc --noEmit -p tsconfig.json` exit 0。
+2026-11-24 于 okm252 实测读数：`bun test tests` = **19 pass / 5 skip / 0 fail / 70 expect**
+（不给 `TS_PG_URL`；比 11-18 多 1 条，是实体层 `manager()` / `repository()` 的用例）；
+给 URL 时 **24 pass / 0 fail / 94 expect**；`bun x tsc --noEmit -p tsconfig.json` exit 0。
+bun 在 `/tmp/bun142/bun-linux-x64/bun`（v1.4.2），不在 `$PATH`。
 
 ## 不能做的事
 
