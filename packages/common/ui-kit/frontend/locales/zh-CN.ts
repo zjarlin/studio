@@ -64,7 +64,6 @@ export const messages: Record<string, string> = {
   'home.preferenceDescription': '界面设置会自动保存，下次打开继续使用。',
   // 设置抽屉的「登录页」页签标题属于本包（`SettingsDrawer` 自己渲染它）；
   // 页签里的表单文案随组件在 `@zjarlin/login-ui` 里，不在这里。
-  'login.tab': '登录页',
   'settings.title': '设置中心',
   'settings.description': '调整当前账号的显示与操作习惯，修改会自动保存。',
   'settings.brand': '应用标识',

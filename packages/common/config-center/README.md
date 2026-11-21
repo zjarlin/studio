@@ -55,7 +55,7 @@ Cordis 配置插件，源码直出，不产出 `dist/`。
 `@zjarlin/config-center/di` 是配置中心的唯一 Cordis 装配入口。它通过
 `@Single(CompiletimePlugin)` 注册 `ConfigurationCenterCompiletimePlugin`，由宿主的
 `getAll(CompiletimePlugin)` 统一执行。宿主只通过
-`@Single(CONFIGURATION_CENTER_INPUT)` 提供自己的配置实现与会话修订订阅；插件负责：
+`@Single(CONFIGURATION_CENTER_INPUT)` 提供引导参数、响应式与主题适配、偏好存储端口及会话订阅。`./application` 拥有偏好归一化、`CustomConfig` 注册和按账号串行保存的实现。插件负责：
 
 - 提供 `host:configuration`；
 - 在 Vue 应用创建前初始化配置；

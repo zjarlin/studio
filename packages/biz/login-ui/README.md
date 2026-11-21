@@ -13,16 +13,17 @@
 | `.`              | `frontend/index.ts`，公开组件与配置契约的再导出                       |
 | `./page`         | `LoginPage.vue`，路由页（宿主懒加载挂载，不传 props）            |
 | `./presentation` | `LoginPresentation.vue`，纯展示层，接收 `configuration` 与插槽   |
-| `./settings`     | `LoginSettings.vue`，宿主注入给 `SettingsDrawer` 的「登录页」页签 |
-| `./preview`      | `LoginPreviewDialog.vue`，宿主注入给 `SettingsDrawer` 的预览弹窗  |
+| `./cordis-plugin` | 内置插件 `login-ui/settings`，注册「登录页」设置页签            |
+| `./settings`     | `LoginSettings.vue`，可独立使用的编辑器                          |
+| `./preview`      | `LoginPreviewDialog.vue`，可独立使用的预览弹窗                   |
 | `./messages`     | `messages.ts`，登录页词条（由宿主 locales 合并）                  |
 | `./export`       | `export.mjs`，把展示配置导出为可复用 JSON（内嵌本地图片）         |
 
-`./settings` 与 `./preview` 之所以走 `@ui-kit/host` 的组件端口，是因为 `SettingsDrawer` 属于共享壳：它需要「登录页」页签，但不能 import 功能包，否则 `ui-kit ← login-ui` 成环。
+插件在布局就绪后通过 `registerSettingsTab()` 贡献公开页签，自己组合编辑器与预览。设置抽屉只消费注册表，不依赖登录包；插件卸载后页签随之移除。
 
 ## 配置与预览
 
-`login` 是应用默认配置的一部分：默认值来自后端运行期配置（`infra_config` 里 `category='ui'`、`config_key='login'`，值是 JSON 字符串），拿不到时回落到 `DEFAULT_LOGIN_CONFIGURATION`。运行时通过 `settings.login` 读取和修改，沿用应用的本地偏好保存机制 —— 用户改过的值存浏览器，恢复默认回到后端下发值。登录页右上角设置按钮直接打开登录页设置；进入应用后，可从设置抽屉的「登录页」页签编辑并打开预览。预览使用禁用的示例表单，不创建登录表单实例。
+`login` 的部署默认值来自后端运行期配置（`infra_config` 中 `category='ui'`、`config_key='login'`），缺失时使用 `DEFAULT_LOGIN_CONFIGURATION`。编辑器修改 `settings.login`；设置中心把已登录用户的偏好序列化到后台，并按应用与身份缓存到浏览器。未登录时仅写匿名缓存。恢复默认使用部署值。登录页右上角可直接打开这个页签；应用内的预览使用禁用的示例表单，不创建真实登录表单。
 
 | 字段                                        | 作用                                           |
 | ------------------------------------------- | ---------------------------------------------- |

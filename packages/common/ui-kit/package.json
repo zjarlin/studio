@@ -55,8 +55,6 @@
     "./config/axios/*": "./frontend/config/axios/*",
     "./system-services": "./frontend/system-services/services.ts",
     "./system-services/*": "./frontend/system-services/*",
-    "./compat": "./frontend/compat/index.ts",
-    "./compat/*": "./frontend/compat/*",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./features/*": "./frontend/features/*",
     "./locales": "./frontend/locales/index.ts",
@@ -66,6 +64,8 @@
     "./host/router": "./frontend/host/router.ts"
   },
   "peerDependencies": {
+    "@zjarlin/captcha": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
     "@zjarlin/plugin-market": "workspace:*",
     "@amap/amap-jsapi-loader": "^1.0.1",
@@ -74,6 +74,8 @@
     "@wangeditor/editor": "^5.1.23",
     "@wangeditor/editor-for-vue": "^5.1.10",
     "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/system-permission": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/page-agent": "workspace:*",
     "@zxcvbn-ts/core": "^3.0.4",

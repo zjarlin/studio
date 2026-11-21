@@ -1,4 +1,5 @@
 export const messages = {
+  'login.tab': '登录页',
   'login.settings': '登录页设置',
   'login.description': '调整布局与展示内容，修改即时生效。',
   'login.layout': '页面布局',

@@ -71,7 +71,7 @@ for (const declaration of elementExports.statements.filter(ts.isExportDeclaratio
     if (/^El[A-Z]/.test(entry.name.text)) { autoImports.set(entry.name.text, { module: 'element-plus', name: entry.name.text }) }
   }
 }
-const compat = ts.createSourceFile('compat.ts', read('studio/packages/common/ui-kit/frontend/compat/index.ts'), ts.ScriptTarget.Latest, true)
+const compat = ts.createSourceFile('page-components.ts', read('studio/packages/common/ui-kit/frontend/page-components.ts'), ts.ScriptTarget.Latest, true)
 const globals = new Map()
 for (const statement of compat.statements.filter(ts.isImportDeclaration)) {
   const clause = statement.importClause

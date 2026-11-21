@@ -56,8 +56,8 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 ## 宿主端口
 
 包内代码**不 import 宿主模块**（没有 `@/config`、`@/store`、`@/utils/*`、`@/hooks/*`）。
-需要应用能力时读 `@ui-kit/host` 的端口，由宿主在创建应用前注入一次（实现就在本目录
-`frontend/compat/host.ts`，宿主 `ui/src/main.ts` 调 `installHostPorts()` 注入）：
+旧页面仍可读 `@ui-kit/host` 的兼容端口。配置由 `config-center/di` 先行初始化，会话由
+`system-auth/di` 提供；权限、字典、用户资料与登录设置分别由各功能包注册，没有统一安装函数。
 
 | 注入函数 | 提供的能力 |
 |---|---|

@@ -4,8 +4,7 @@
  *
  * Preview.js 只挂载单个 .vue，不会执行宿主 ui/src/main.ts，所以那些「宿主在启动时
  * 做一次」的事必须在这里补：全局组件、全局指令、路由、i18n、以及 @ui-kit 的宿主端口。
- * 清单与 ui/src/main.ts + ui/src/compat/index.ts + ui/src/compat/host.ts 同源，
- * 实现一律取 ui-kit / 仓库既有模块，不在这个文件里重写。
+ * 预览只装当前页面需要的组件和端口，不启动生产宿主的插件市场或真实会话。
  */
 import { getCurrentInstance } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -58,7 +57,7 @@ app.use(
   })
 )
 
-// ---- 3. 全局组件：与 ui/src/compat/index.ts 的 installPageHost 同一份实现 ----
+// ---- 3. 全局组件：复用 ui-kit 的基础组件 ----
 const components = {
   Auth,
   ContentWrap,
@@ -167,7 +166,7 @@ app.use(
 
 // ---- 6. 权限门：页面现在写 v-if="$hasPermi(...)"，这两个全局方法必须在这里补上 ----
 // 不补的话预览直接渲染失败（`_ctx.$hasPermi is not a function`），不是「少个权限判断」而已。
-// 端口默认恒真（`host/permission.ts` 的初始值），预览没有后端会话，效果就是全放行。
+// 真实端口默认拒绝；只有这个无后端预览显式放行。
 configureHostPermission({ checkPermi: () => true, checkRole: () => true })
 app.config.globalProperties.$hasPermi = checkPermi
 app.config.globalProperties.$hasRole = checkRole

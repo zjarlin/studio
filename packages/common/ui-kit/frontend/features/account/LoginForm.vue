@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig } from '@ui-kit/host/config'
-import request from '@ui-kit/config/axios/index.ts'
+import { CaptchaService } from '@zjarlin/captcha/shared'
+import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@ui-kit/locales/index.ts'
 import { safeRedirect } from '@ui-kit/utils/auth'
 import { login } from './account.ts'
-import { parseCaptchaConfig, type CaptchaConfig } from './captcha.mjs'
-import CaptchaChallenge from './CaptchaChallenge.vue'
+const ServerCaptcha = defineAsyncComponent(() => import('./ServerCaptcha.vue'))
+const captcha = injectService(CaptchaService)
 
 const props = withDefaults(defineProps<{ showTenant?: boolean; rememberAccount?: boolean }>(), {
     showTenant: false,
@@ -30,11 +31,8 @@ const credentials = reactive({ username: readUsername(), password: '', tenantId:
 const remember = ref(Boolean(credentials.username))
 const busy = ref(false)
 const errorMessage = ref('')
-const captchaConfig = ref<CaptchaConfig | null>(null)
-const configLoading = ref(true)
-const configError = ref('')
-const captchaVisible = ref(false)
-let configController: AbortController | undefined
+const challenge = ref<'local' | 'server' | null>(null)
+let serverRequiresProof = false
 let mounted = true
 
 const saveUsername = () => {
@@ -60,41 +58,11 @@ watch(
     { immediate: true }
 )
 
-const loadCaptchaConfig = async () => {
-    configController?.abort()
-    const controller = new AbortController()
-    configController = controller
-    configLoading.value = true
-    configError.value = ''
-    captchaConfig.value = null
-    try {
-        const result = await request.get<unknown>({
-            url: '/system/captcha/config',
-            signal: controller.signal
-        })
-        if (!controller.signal.aborted) {
-            captchaConfig.value = parseCaptchaConfig(result)
-        }
-    } catch (error) {
-        if (!controller.signal.aborted) {
-            console.warn('无法加载服务端验证码配置。', error)
-            configError.value = t('account.captchaConfigFailed')
-        }
-    } finally {
-        if (configController === controller) {
-            configLoading.value = false
-        }
-    }
-}
-
 const performLogin = async (captchaVerification?: string) => {
-    if (busy.value || !captchaConfig.value) {
+    if (busy.value || !mounted) {
         return
     }
-    if (captchaConfig.value.enabled && !captchaVerification) {
-        return
-    }
-    captchaVisible.value = false
+    challenge.value = null
     busy.value = true
     errorMessage.value = ''
     try {
@@ -109,16 +77,23 @@ const performLogin = async (captchaVerification?: string) => {
             await router.replace(safeRedirect(route.query.redirect))
         }
     } catch (error) {
+        // 只在认证端明确要求自己的凭证时加载旧协议；本地交互不能签发它。
+        if (mounted && Number((error as { code?: unknown })?.code) === 1_002_000_004) {
+            serverRequiresProof = true
+            challenge.value = 'server'
+            return
+        }
         errorMessage.value = error instanceof Error ? error.message : t('account.loginFailed')
     } finally {
-        // 验证码取消和重试保留输入；真正尝试账号认证后才清空密码。
-        credentials.password = ''
+        if (challenge.value !== 'server') {
+            credentials.password = ''
+        }
         busy.value = false
     }
 }
 
 const submit = () => {
-    if (busy.value || captchaVisible.value || !captchaConfig.value) {
+    if (busy.value || challenge.value) {
         return
     }
     errorMessage.value = ''
@@ -128,17 +103,17 @@ const submit = () => {
         )
         return
     }
-    if (captchaConfig.value.enabled) {
-        captchaVisible.value = true
+    if (serverRequiresProof) {
+        challenge.value = 'server'
+    } else if (captcha) {
+        challenge.value = 'local'
     } else {
         void performLogin()
     }
 }
 
-onMounted(loadCaptchaConfig)
 onBeforeUnmount(() => {
     mounted = false
-    configController?.abort()
     credentials.password = ''
 })
 </script>
@@ -146,14 +121,8 @@ onBeforeUnmount(() => {
 <template>
     <div class="account-login-form">
         <el-alert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" show-icon role="alert" />
-        <el-alert v-if="configError" type="error" :closable="false" show-icon role="alert">
-            <p>{{ configError }}</p>
-            <el-button :loading="configLoading" @click="loadCaptchaConfig">
-                {{ t('account.retry') }}
-            </el-button>
-        </el-alert>
         <el-alert v-if="storageMessage" :title="storageMessage" type="warning" :closable="false" show-icon />
-        <el-form label-position="top" :disabled="busy || captchaVisible" @submit.prevent="submit">
+        <el-form label-position="top" :disabled="busy || !!challenge" @submit.prevent="submit">
             <el-form-item :label="t('account.username')" required>
                 <el-input v-model="credentials.username" :aria-label="t('account.username')" autocomplete="username"
                     autofocus />
@@ -169,12 +138,13 @@ onBeforeUnmount(() => {
                 {{ t('account.rememberAccount') }}
             </el-checkbox>
             <el-button class="login-submit" native-type="submit" type="primary" size="large"
-                :disabled="!captchaConfig || captchaVisible" :loading="busy || configLoading">
-                {{ configLoading ? t('account.captchaLoadingConfig') : t('account.login') }}
+                :disabled="!!challenge" :loading="busy">
+                {{ t('account.login') }}
             </el-button>
         </el-form>
-        <CaptchaChallenge v-if="captchaVisible && captchaConfig?.enabled" :type="captchaConfig.type"
-            @verified="performLogin" @cancel="captchaVisible = false" />
+        <component :is="captcha.dialog" v-if="challenge === 'local' && captcha"
+            @verified="performLogin()" @cancel="challenge = null" />
+        <ServerCaptcha v-if="challenge === 'server'" @verified="performLogin" @cancel="challenge = null" />
     </div>
 </template>
 

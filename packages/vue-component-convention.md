@@ -247,7 +247,7 @@ defineProps<{ dictType: string; userId?: number }>()
 - 先补通用组件与包装层，再切换调用方；迁移期间只允许**一个实现**，不得复制第二份。
 - 旧导出如必须保留，使用 `@deprecated` 兼容导出指向新实现，并注明删除条件；不得保留两套模板。
 - 触碰上述组件的任何改动，必须在同一次提交里至少完成“通用组件 + 包装层”拆分，不能继续在 `DictSelect.vue` 里加通用逻辑。
-- 迁移后同步更新 `ui-kit/README.md`、`ui-kit/frontend/components/FormCreate/index.ts`、`ui-kit/frontend/compat/host.ts` 与宿主 `ui/src/main.ts` 的装配处。
+- 迁移后同步更新 `ui-kit/README.md`、`ui-kit/frontend/components/FormCreate/index.ts` 和拥有该能力的插件入口，不在宿主组合根增加功能清单。
 
 ## 6. 提交前检查
 

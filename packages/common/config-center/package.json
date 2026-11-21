@@ -7,6 +7,8 @@
   "exports": {
     ".": "./frontend/index.ts",
     "./di": "./frontend/di.ts",
+    "./application": "./frontend/application.ts",
+    "./active": "./frontend/active.ts",
     "./frontend/*": "./frontend/*",
     "./shared": "./shared/index.ts",
     "./package.json": "./package.json"

@@ -17,6 +17,7 @@ export const messages = {
   'account.rememberAccount': '记住账号',
   'account.rememberAccountFailed': '无法保存账号偏好，本次登录不受影响。',
   'account.captchaTitle': '安全验证',
+  'account.serverCaptchaTitle': '账号服务验证',
   'account.captchaConfigFailed': '无法加载安全验证配置，请重试后登录。',
   'account.captchaConfigInvalid': '安全验证配置无效，请联系管理员。',
   'account.captchaLoadingConfig': '正在加载安全验证',

@@ -34,15 +34,23 @@ const fallbackCacheKey = Object.freeze({
   ROLE_ROUTERS: 'roleRouters'
 })
 
-let port: HostStoragePort = {
+const fallback: HostStoragePort = {
   useCache: () => ({ wsCache: fallbackWsCache }),
   CACHE_KEY: fallbackCacheKey
 }
 
+let port = fallback
+
 /** 宿主启动时注入自己的缓存实现与键名表。 */
-export function configureHostStorage(next: HostStoragePort): void {
+export function configureHostStorage(next: HostStoragePort): () => void {
   port = next
   CACHE_KEY = next.CACHE_KEY
+  return () => {
+    if (port === next) {
+      port = fallback
+      CACHE_KEY = fallback.CACHE_KEY
+    }
+  }
 }
 
 /** 当前宿主的缓存键名表（宿主未注入时是 iot 的默认键名）。 */

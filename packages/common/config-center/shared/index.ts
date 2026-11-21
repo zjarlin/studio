@@ -1,5 +1,8 @@
 import { createToken } from '@zjarlin/cordis-ext/frontend'
 import type { Context } from '@deepseek-ai/cordis'
+import type { SettingsPersistencePort, ShellSettingsPort, ShellPlatform } from './settings.ts'
+export type { AppConfigLike, AppSettings, SettingsPersistencePort, ShellSettingsPort, ShellPlatform } from './settings.ts'
+import type { BuildConfiguration } from '../frontend/env.ts'
 
 /** 业务插件贡献给配置中心的命名配置。 */
 export interface CustomConfig<T extends Record<string, unknown>> {
@@ -53,7 +56,10 @@ export interface SessionRevisionSource {
 
 /** 宿主只提供配置实现和会话变化输入，配置中心插件负责其余生命周期。 */
 export interface ConfigurationCenterInput {
-  readonly service: ConfigurationCenterRuntime
+  readonly build: BuildConfiguration
+  readonly platform: ShellPlatform
+  readonly persistence?: SettingsPersistencePort
+  bind?(service: ShellSettingsPort): () => void
   readonly sessionRevision: SessionRevisionSource
 }
 

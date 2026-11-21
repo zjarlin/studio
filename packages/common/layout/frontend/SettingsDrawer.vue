@@ -4,19 +4,12 @@ import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/h
 import { t } from '@ui-kit/locales/index.ts'
 import LogoPicker from './LogoPicker.vue'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
-import { hostComponent } from '@ui-kit/host/components'
 import { devtoolsVisible } from '@ui-kit/utils/devtools'
 import {
     LAYOUT_REGISTRY_KEY,
     LAYOUT_SETTINGS_SLOT,
     type SettingsTabContribution,
 } from './extensions.ts'
-
-// 登录页的设置面板与预览弹窗属于功能包 `@zjarlin/login-ui`，宿主在
-// `installHostPorts` 时注册成这两个组件端口。这里只用端口取用、不 import 功能包：
-// 反过来会让 ui-kit 依赖功能包（ui-kit ← login-ui 成环）。
-const LoginSettings = hostComponent('LoginSettings')
-const LoginPreview = hostComponent('LoginPreview')
 
 const props = withDefaults(
     defineProps<{ initialSection?: string; loginPage?: boolean }>(),
@@ -36,25 +29,28 @@ onUnmounted(() => stopLayoutWatch?.())
 const settingsTabs = computed<SettingsTabContribution[]>(() => {
     // 注册表不是 Vue 响应式对象；subscribe 递增版本号驱动这里重新取快照。
     void layoutRevision.value
-    if (!layoutRegistry || props.loginPage) return []
-    return [...layoutRegistry.getAll<SettingsTabContribution>(LAYOUT_SETTINGS_SLOT)].sort(
-        (left, right) => (left.order ?? 0) - (right.order ?? 0),
-    )
+    if (!layoutRegistry) return []
+    return layoutRegistry.getAll<SettingsTabContribution>(LAYOUT_SETTINGS_SLOT)
+        .filter(tab => !props.loginPage || tab.public === true)
+        .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
 })
-const previewVisible = ref(false)
-const loginImageLoading = ref(false)
+const tabLoading = ref(false)
+const saveState = computed(() => settingsSaveState.value)
 const saveMessageKey = computed(() => {
-    if (settingsSaveState.value === 'error') return 'settings.saveFailed'
-    if (settingsSaveState.value === 'saving') return 'settings.saving'
+    if (saveState.value === 'error') return 'settings.saveFailed'
+    if (saveState.value === 'saving') return 'settings.saving'
     return 'settings.saved'
 })
 watch(visible, (open) => {
-    if (open) section.value = props.initialSection
+    if (open) section.value = settingsTabs.value.some(tab => tab.id === props.initialSection) ? props.initialSection : 'appearance'
+})
+watch(settingsTabs, tabs => {
+    if (section.value !== 'appearance' && !tabs.some(tab => tab.id === section.value)) section.value = 'appearance'
 })
 const logoLoading = ref(false)
 watch(section, () => {
     logoLoading.value = false
-    loginImageLoading.value = false
+    tabLoading.value = false
 })
 const colors = ['#409eff', '#3b82f6', '#6366f1', '#8b5cf6', '#14b8a6', '#f59e0b']
 
@@ -119,30 +115,25 @@ const updateThemeColor = (color: string | null) => {
                     </ElForm>
                 </template>
             </ElTabPane>
-            <ElTabPane :label="t('login.tab')" name="login" lazy>
-                <component :is="LoginSettings" v-if="section === 'login'" :preview-available="!loginPage"
-                    @preview="previewVisible = true" @loading="loginImageLoading = $event" />
-            </ElTabPane>
             <ElTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title"
                 :name="tab.id" lazy>
-                <component :is="tab.component" v-if="section === tab.id" />
+                <component :is="tab.component" v-if="section === tab.id" v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
             </ElTabPane>
         </ElTabs>
         <p class="settings-hint" :class="{
-            'settings-error': settingsSaveState.value === 'error',
-            'settings-saving': settingsSaveState.value === 'saving',
+            'settings-error': saveState === 'error',
+            'settings-saving': saveState === 'saving',
         }" role="status"
             aria-live="polite">
             {{ t(saveMessageKey) }}
         </p>
         <template #footer>
-            <ElButton :disabled="logoLoading || loginImageLoading" @click="resetSettings">{{
+            <ElButton :disabled="logoLoading || tabLoading" @click="resetSettings">{{
                 t('settings.reset')
                 }}</ElButton>
             <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
         </template>
     </ElDrawer>
-    <component :is="LoginPreview" v-model="previewVisible" />
 </template>
 
 <style scoped>

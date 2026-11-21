@@ -44,13 +44,15 @@ export interface SidebarMenuSort {
  * 设置中心的页签贡献。
  *
  * 这里只描述「页签如何出现」；插件配置的默认值、归一化与命名空间由
- * `@ui-kit/config/application` 的 `CustomConfig<T>` 描述。拆开两种类型是为了
+ * `@zjarlin/config-center/shared` 的 `CustomConfig<T>` 描述。拆开两种类型是为了
  * 避免业务包既导入同名接口又导入了另一个同名接口时，只能靠来源路径猜语义。
  */
 export interface SettingsTabContribution {
   readonly id: string
   readonly title: string
   readonly description?: string
+  /** 登录前也允许展示。没有显式声明的业务设置仅在登录后的抽屉中出现。 */
+  readonly public?: boolean
   readonly order?: number
   readonly component: Component
 }

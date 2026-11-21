@@ -5,7 +5,7 @@
 本包是「运行期应用配置」的唯一前端实现，供所有 Vue 3 + Vite 管理后台宿主复用。
 
 本包同时自治提供配置中心 Cordis 插件：`./di` 导出注解注册的
-`ConfigurationCenterCompiletimePlugin`。它负责把宿主注入的实现转换成 `host:configuration`、
+`ConfigurationCenterCompiletimePlugin`。它使用宿主注入的启动参数和平台适配创建 `host:configuration`、
 初始化运行期配置、监听会话修订并在 Fiber 卸载时释放资源。宿主只提供
 `ConfigurationCenterInput`，不能再在 `ui/src` 里维护 `HostConfigurationRuntime` 或手工安装配置服务。
 

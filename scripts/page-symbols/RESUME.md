@@ -53,7 +53,7 @@ root 已经在真实 Controller/SQLite 路径保存并重开原 68 项，但规�
 ## 本地新写、尚未远程验证
 
 1. `adapt.mjs` 权限扩展：调用原 `permission-meta/src/directive.ts` 的 demotePermissionDirectives；保留已有 if/else-if/else 合并语义，原稿不变。
-2. `bootstrap.mjs` 权限 provider：复用原 utils/permission.ts，仅 AST 重接 getSessionState 到只含 roles/permissions 的私有快照；初始拒绝，GET 权限信息成功后才挂载业务页面。身份变化依赖 HtmlLiveLayer.contextKey 强制重建 sandbox。禁止传令牌或读父存储。
+2. `bootstrap.mjs` 权限 provider：使用 `system-permission/shared` 的同一套判断规则，只注入 roles/permissions 私有快照；初始拒绝，GET 权限信息成功后才挂载业务页面。身份变化依赖 HtmlLiveLayer.contextKey 强制重建 sandbox。禁止传令牌或读父存储。
 3. `host-api-assets.mjs` 新增局部变量遮蔽保护、稳定字段顺序去重；原 encodeURIComponent(id) 只提取 id，由宿主编码一次。
 4. `verify-api-mapping.mjs` 中文/空格一次编码、双编码负样本与 JSON 请求体形状检查：182 失联前发起任务未拿到完成结果，不计通过。
 5. `build.mjs` 单列迁移器自建适配器，防止吞入自己的输出扩大 405 基线。

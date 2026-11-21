@@ -7,6 +7,7 @@
   "exports": {
     ".": "./frontend/index.ts",
     "./page": "./frontend/page.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./presentation": "./frontend/presentation.ts",
     "./settings": "./frontend/settings.ts",
     "./preview": "./frontend/preview.ts",
@@ -19,6 +20,7 @@
     "@element-plus/icons-vue": "^2.3.1",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/layout": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0"

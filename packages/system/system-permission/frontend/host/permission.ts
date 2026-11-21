@@ -1,0 +1,81 @@
+/**
+ * 宿主权限端口。
+ *
+ * 页面包不得 import 应用壳的 `@/utils/permission` 或 `vue-router` 的权限守卫；
+ * 宿主在启动时注入自己的 `checkPermi` / `checkRole`。
+ *
+ * 判定函数本身是同步的：它在渲染 / 计算属性里被调用时会读到宿主会话的响应式状态
+ * （会话是 `shallowRef`），所以权限刷新后模板会重新求值。
+ */
+import { computed, shallowRef, type ComputedRef } from 'vue'
+
+type PermissionCheck = (values: string[]) => boolean
+
+const denied = { checkPermi: () => false, checkRole: () => false }
+const port = shallowRef<{ checkPermi: PermissionCheck; checkRole: PermissionCheck }>(denied)
+
+export function configureHostPermission(options: {
+  checkPermi: PermissionCheck
+  checkRole: PermissionCheck
+}): () => void {
+  port.value = options
+  return () => {
+    if (port.value === options) port.value = denied
+  }
+}
+
+export const checkPermi = (values: string[]): boolean => port.value.checkPermi(values)
+
+export const checkRole = (values: string[]): boolean => port.value.checkRole(values)
+
+/** 单个值或数组都接受；模板里 `permi="a"` 与 `:permi="['a','b']"` 等价。 */
+export type PermissionValues = string | string[]
+
+export interface PermissionGate {
+  /** 需要的权限，任一命中即可。 */
+  permi?: PermissionValues
+  /** 需要的角色，任一命中即可（超管始终放行）。 */
+  role?: PermissionValues
+}
+
+const toList = (value: PermissionValues | undefined): string[] =>
+  value === undefined ? [] : Array.isArray(value) ? value : [value]
+
+/** 与 `<Auth>` 组件同一套判定规则：`permi` / `role` 都写时两者都要满足。 */
+export const allows = (gate: PermissionGate): boolean => {
+  const permi = toList(gate.permi)
+  const role = toList(gate.role)
+  if (permi.length === 0 && role.length === 0) {
+    return true
+  }
+  return (permi.length === 0 || checkPermi(permi)) && (role.length === 0 || checkRole(role))
+}
+
+/**
+ * 响应式权限判定（`useRole()` 这一类 hook 的统一入口）。
+ *
+ * ```ts
+ * const { hasPermi, hasRole } = usePermission()
+ * const canEdit = hasPermi('system:user:update') // ComputedRef<boolean>
+ * ```
+ * 模板里直接 `v-if="canEdit"`（ref 自动解包），脚本里用 `canEdit.value`。
+ */
+export interface PermissionHooks {
+  hasPermi: (values: PermissionValues) => ComputedRef<boolean>
+  hasRole: (values: PermissionValues) => ComputedRef<boolean>
+  can: (gate: PermissionGate) => ComputedRef<boolean>
+}
+
+export function usePermission(): PermissionHooks {
+  return {
+    hasPermi: (values) => computed(() => checkPermi(toList(values))),
+    hasRole: (values) => computed(() => checkRole(toList(values))),
+    can: (gate) => computed(() => allows(gate))
+  }
+}
+
+/**
+ * `useRole()` 是 `usePermission()` 的别名，只为沿用它处模板的写法：
+ * 两者返回同一组判定，`hasRole` 只是更贴合「按角色放行」的读法。
+ */
+export const useRole = usePermission

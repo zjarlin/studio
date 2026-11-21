@@ -11,7 +11,7 @@
 
 ## 生命周期
 
-宿主必须先调用 `installHostPorts()`，再调用 `installLayoutPlugins(app, plugins)`，最后挂载 `AdminLayout`。插件由 Vite 的 `virtual:layout-plugins` 按宿主直接依赖自动发现；布局负责在组件卸载时清理窗口、全屏和页签相关监听器。
+宿主先初始化配置中心，再发现各功能包的 Cordis 服务和布局扩展，最后挂载 `AdminLayout`。布局插件由 `virtual:layout-plugins` 按直接依赖发现；布局负责在组件卸载时清理窗口、全屏和页签监听器。
 
 ## 验证
 

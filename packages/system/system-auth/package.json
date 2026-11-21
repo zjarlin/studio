@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/system-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "浏览器会话、租户身份与 Cordis 认证插件。",
+  "files": [
+    "frontend",
+    "shared"
+  ],
+  "exports": {
+    "./di": "./frontend/di.ts",
+    "./session": "./frontend/session.ts",
+    "./port": "./frontend/host/auth.ts",
+    "./shared": "./shared/session.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/config-center": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}
