@@ -7,6 +7,7 @@
 | `deploy/` | 发布套件的**唯一实现**：发行引擎 `deploy.sh`、宿主初始化 `bootstrap.sh`、运行编排 `docker-compose.yml`、站点模板 `nginx.conf`、`host-deploy.sh.tpl`、`templates/` 两个 env 模板、回归测试 `deploy.test.sh` |
 | `feature-package-check/` | 功能包自包含门禁：一个功能 = 一个包 = 装一个依赖就完整组装（入口契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用），见该目录 README |
 | `scada-symbols/` | 工业图元种子生成器：读 fixture `canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`（批 1，254 条）、`industrial-symbols-batch2.json`（批 2，108 条）与 `industrial-symbols-batch3.json`（批 3，108 条），按 `seed-format.mjs` 的 `SEED_BATCHES` 生成 iot-scada 的 PostgreSQL + SQLite 迁移（`iot_scada_asset`，`kind='SYMBOL'`，tenant 0）；`--check` 判定产物是否过期（EXIT 1），`--batch 1\|2\|3` 限定单批。批 2 / 批 3 的源是 `compile-symbol-sources.mjs --batch N`（SVG→parts+像素验收）与 `merge-symbol-batch.mjs --batch N`（按 `batch<N>-plan.json` 合并；`merge-symbol-batch2.mjs` 只是薄壳）。**所有 SQL 不得手改**；`audit-batch-fixture.mjs --batch N` 独立复核合并产物（清单顺序、名称、生产校验器逐条、与批 1 无撞码、验收证据齐，证据路径按批次解析）；`audit-batch-canvas-export.mjs --batch N` 走生产导出引擎 `scada-kernel/frontend/graphics/scene-core.mjs` 复核「放置 → 逐端口连线（批 2：239 端口、批 3：272 端口全解析）→ 导出 SVG → Chrome 按 bbox 区域采样」，含三条负样本；必须复用 `ui/scripts/scada/resolve-dependencies.mjs` 别名钩子，不要另写几何实现 |
+| `component-docs/` | 组件文档门禁：每个 `frontend/components/<Name>/` 必须有 README，截图必须是组件自己 `docs/*.png` 且被 README 引用，不许有死图、不许图片指向集中目录，没有图必须写明原因。挂进 `pnpm test`（`test:component-docs`）；回归测试 `index.test.mjs` 给每条规则配了坏样例 |
 | `verify-submodule-pin.sh` | 父仓 `studio` gitlink 必须已推送到共享远端；否则干净 agent 的 `git submodule update` 直接失败 |
 
 应用仓库的 `scripts/` 只需薄封装（`deploy.sh` / `bootstrap.sh` / `host-deploy.sh`），照本目录的

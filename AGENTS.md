@@ -29,6 +29,7 @@
 - 禁止 `docs/components/`、`docs/screenshots/`、`assets/gallery/` 这类跨组件聚合图片目录。图片唯一副本必须和它描述的组件同目录，否则组件包被单独复用/搬走时文档立刻失效，同时两份文件会在不同时间点各自更新。
 - 截图产物路径写在生成工具的用例清单里（`ui/scripts/component-shots/cases/catalog.mjs`），一律指向组件自己的 `docs/`；工具集中，产物不集中。
 - 新增 UI 组件时同时补它的 `README.md` 与至少一张真实渲染截图；无法截图（依赖外部密钥、真实后端、硬件）的组件，在 README 里写明**为什么没有**，不留空占位。
+- 这条约束**已由门禁强制**，不要只当作风格建议：`pnpm test:component-docs` 会检查每个组件都有 README、截图落在自己 `docs/` 且被 README 引用、无死图、无图必须写明原因。新增组件时它会直接红，比事后补文档省事。
 - 组件 `README.md` 是给人读的，**不参与** Prettier 文档格式化：本仓没有 markdown 格式门禁（`pnpm check` 只跑 kotlin / test / typecheck）。不要为对齐表格跑 `prettier --write **/*.md`，那会重排中文段落与实际表格列宽，让 diff 失去可读性。
 
 ## 依赖约束
