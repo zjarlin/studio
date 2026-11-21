@@ -1,4 +1,4 @@
-import type { SystemPageParam, SystemTransport } from '../transport.ts'
+import type { SystemPageParam, SystemTransport } from '../../transport.ts'
 
 /**
  * 通知公告。字段名必须与后端实体一致：

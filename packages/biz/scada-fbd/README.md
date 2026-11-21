@@ -62,8 +62,14 @@ cd /Users/zjarlin/projects/water-treatment
 node --test studio/packages/biz/scada-fbd/frontend/graphics/fbd/engine.test.mjs
 ```
 
-本机当前实测：`engine.test.mjs` 报 `Cannot find package '@baklavajs/core'`——本机不安装 `studio` 依赖，
-这是依赖缺失而非用例失败。完整验证在 182 TeamCity 的消费仓库执行：
+`node --test` 直跑会报 `Cannot find package '@baklavajs/core'`——那是别名未注册，不是用例失败。
+走宿主钩子本地可跑：
+
+```bash
+cd ui && node scripts/scada/run-tests.mjs ../studio/packages/biz/scada-fbd/frontend/graphics/fbd/engine.test.mjs
+```
+
+2026-11-21 本地实测 `# tests 8 / pass 8 / fail 0`。含浏览器与负样本的完整验证在 182 TeamCity 的消费仓库执行：
 
 ```bash
 cd ui && npm run verify:fbd
@@ -71,4 +77,4 @@ cd ui && npm run verify:fbd
 
 浏览器脚本用真实 `IndustrialLibrary`、`DrawingCanvas` 与 BaklavaJS，通过 Playwright 真实输入操作，
 负样本 `FBD_NEGATIVE=calculation|runtime|quality|render` 必须让对应检查变红；后端由
-`ScadaDrawingFbdTest` 验证保存边界。本机不安装、不构建。
+`ScadaDrawingFbdTest` 验证保存边界。浏览器与生产打包在 182 TeamCity 执行。

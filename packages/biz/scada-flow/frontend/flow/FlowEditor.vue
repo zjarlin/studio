@@ -22,53 +22,13 @@ import {
   type FlowNode,
   type FlowNodeType
 } from '@scada-kernel/flow/flow-graph.mjs'
+import type { FlowApi, FlowAsset, FlowSummary, ArchivedFlow } from './types.ts'
 
 /**
  * 流程编辑器：左侧调色板、中间 LeaferJS 画布、右侧属性面板。
- * 数据访问全部经注入的 flowApi，编辑器本身不关心宿主是桌面还是浏览器。
+ * 数据访问全部经注入的 flowApi，编辑器本身不关心宿主是桌面还是浏览器；
+ * 端口与载荷形状见同切片的 `types.ts`（组态工作台的 HTTP 实现也在用）。
  */
-interface FlowSummary {
-  id: string
-  code: string
-  name: string
-  revision: string
-  nodeCount: number
-}
-
-interface ArchivedFlow {
-  id: string
-  code: string
-  name: string
-  revision: string
-}
-
-interface FlowAsset {
-  id: string
-  code: string
-  name: string
-  revision: string
-  content: FlowDocument
-}
-
-interface FlowApi {
-  list(): Promise<FlowSummary[]>
-  get(code: string): Promise<FlowAsset>
-  save(payload: {
-    id?: string
-    code: string
-    name: string
-    revision: string
-    document: FlowDocument
-  }): Promise<{ id: string; revision: string }>
-  archive(id: string, revision: string): Promise<void>
-  archived(page: number): Promise<{ list: ArchivedFlow[]; total: number | string }>
-  restore(id: string, revision: string): Promise<FlowAsset>
-  run(
-    code: string,
-    input: Record<string, unknown>
-  ): Promise<{ outputs?: Record<string, unknown> }>
-}
-
 const props = defineProps<{
   flowApi: FlowApi
 }>()

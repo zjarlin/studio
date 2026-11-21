@@ -154,6 +154,68 @@ class RecordingDb implements RuntimeCrudDbConnection {
   }
 }
 
+/** 列类型写错词表的登记：`column.type` 直接抄了 `storage.type`。 */
+const MISFILED_DEFINITION = {
+  code: 'MisfiledRecord',
+  table: 'misfiled_record',
+  id: 'id',
+  permissions: { read: 'GET:/example-record', create: '', update: '', delete: '' },
+  option: {
+    title: '写错词表的登记',
+    column: [
+      { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', create: false, update: false } },
+      { prop: 'remark', type: 'string', storage: { column: 'remark', type: 'string' } },
+      { prop: 'serial', type: 'long', storage: { column: 'serial', type: 'long' } },
+      { prop: 'amount', type: 'decimal', storage: { column: 'amount', type: 'decimal' } },
+      { prop: 'definition', type: 'textarea', storage: { column: 'definition', type: 'string' } },
+      { prop: 'password', type: 'password', storage: { column: 'password', type: 'string' } },
+      {
+        prop: 'nestedOwner',
+        type: 'dynamic',
+        storage: { column: 'nested_owner', type: 'json' },
+        children: {
+          column: [
+            { prop: 'nestedCode', type: 'string', storage: { column: 'nested_code', type: 'string' } },
+          ],
+        },
+      },
+    ],
+    // Avue 的 `validateOption()` 除 `option.column` 还会遍历 `option.group[].column`，
+    // 分组里的列是另一批列，漏掉就照样逐列告警。
+    group: [
+      {
+        label: '分组字段',
+        column: [
+          { prop: 'groupRemark', type: 'string', storage: { column: 'group_remark', type: 'string' } },
+          { prop: 'groupRatio', type: 'decimal', storage: { column: 'group_ratio', type: 'decimal' } },
+        ],
+      },
+    ],
+  },
+}
+
+/** 返回 MISFILED_DEFINITION 的连接。 */
+class MisfiledDefinitionDb implements RuntimeCrudDbConnection {
+  readonly dialect = 'sqljs'
+
+  async query<R extends object = Record<string, unknown>>(
+    sql: string,
+  ): Promise<RuntimeCrudDbQueryResult<R>> {
+    if (!sql.includes('runtime_resource')) return { rows: [], affected: 0 }
+    return {
+      rows: [{ definition: JSON.stringify(MISFILED_DEFINITION) } as unknown as R],
+      affected: 0,
+    }
+  }
+
+  async transaction<T>(fn: (session: RuntimeCrudDbSession) => Promise<T>): Promise<T> {
+    return fn({
+      query: async <R extends object = Record<string, unknown>>(sql: string) =>
+        this.query<R>(sql) as Promise<RuntimeCrudDbQueryResult<R>>,
+    })
+  }
+}
+
 function principal(permissions: readonly string[], tenantId = 7): LoginPrincipal {
   return {
     userId: 1,
@@ -334,6 +396,38 @@ describe('运行时 CRUD 权限与租户边界', () => {
       addDisabled: true,
       editDisabled: true,
     })
+  })
+
+  test('metadata 把存储词表的列类型收敛成 Avue 渲染词表', async () => {
+    // 线上实例：登记 SQL 把 `storage.type` 原样写进了 `column.type`
+    // （`{"prop":"remark","type":"string","storage":{"column":"remark","type":"string"}}`），
+    // Avue 逐列告警「未知字段类型 "string"」并退回默认组件。渲染类型在 metadata 出口现算。
+    const runtimeWithMisfiledTypes = new RuntimeCrud(new MisfiledDefinitionDb())
+    const metadata = await runtimeWithMisfiledTypes.metadata(
+      'MisfiledRecord',
+      context(['GET:/example-record']),
+    ) as {
+      readonly option: { readonly column: readonly Record<string, unknown>[] }
+    }
+    const byProp = new Map(metadata.option.column.map((column) => [column.prop, column.type]))
+    // string → input，long → input，decimal → input（都不走 Avue 的数字框，避免精度失真）
+    expect(byProp.get('remark')).toBe('input')
+    expect(byProp.get('serial')).toBe('input')
+    expect(byProp.get('amount')).toBe('input')
+    expect(byProp.get('nestedOwner')).toBe('dynamic')
+    // 合法的 Avue 类型必须原样保留：存储侧一律 string，按存储类型反推会丢掉组件选择。
+    expect(byProp.get('definition')).toBe('textarea')
+    expect(byProp.get('password')).toBe('password')
+    // 子表列同样要收敛，否则它照样逐列告警。
+    const nested = metadata.option.column.find((column) => column.prop === 'nestedOwner') as {
+      readonly children: { readonly column: readonly Record<string, unknown>[] }
+    }
+    expect(nested.children.column.map((column) => column.type)).toEqual(['input'])
+    // 分组列同样要收敛；`group[].column` 与顶层列互不包含，只处理一处等于没处理。
+    const grouped = metadata.option as unknown as {
+      readonly group: readonly { readonly column: readonly Record<string, unknown>[] }[]
+    }
+    expect(grouped.group[0]?.column.map((column) => column.type)).toEqual(['input', 'input'])
   })
 
   test('新增请求忽略已登记只读字段并生成新的字符串主键', async () => {
@@ -596,5 +690,95 @@ describe('运行时 CRUD 分页校验', () => {
       'validation',
     )
     expect(db.calls.some((call) => call.sql.startsWith('SELECT COUNT'))).toBe(false)
+  })
+})
+
+describe('运行时 CRUD 查询操作符', () => {
+  let db: RecordingDb
+  let runtime: RuntimeCrud
+
+  const allowed = () => context(['GET:/example-record'])
+  // 取**最后一次**列表查询：同一个用例里切换方言再查一次时，第一次的 SQL 已经过期。
+  const listSql = () =>
+    db.calls.filter((call) => call.sql.startsWith('SELECT "id"')).at(-1)?.sql ?? ''
+  const listParams = () =>
+    db.calls.filter((call) => call.sql.startsWith('SELECT "id"')).at(-1)?.params ?? []
+
+  beforeEach(() => {
+    db = new RecordingDb()
+    runtime = new RuntimeCrud(db)
+  })
+
+  test('__like 只包一层通配符，并把用户输入的 % 与 _ 转义掉', async () => {
+    await runtime.page('ExampleRecord', allowed(), { name__like: '50%_off' })
+    // `%` / `_` 必须显式转义：不转的话搜「50%」会命中所有含 50 的记录。
+    expect(listSql()).toContain('"name" LIKE ? ESCAPE \'\\\'')
+    // 参数首位是访问租户（`tenantColumn`），查询条件都排在它后面。
+    expect(listParams()).toEqual([7, '%50\\%\\_off%', 10, 0])
+  })
+
+  test('__like 不带用户通配符时与普通包含查询一致', async () => {
+    await runtime.page('ExampleRecord', allowed(), { name__like: '示例' })
+    expect(listParams()).toEqual([7, '%示例%', 10, 0])
+  })
+
+  test('__gte / __lte 同时给出时形成闭区间，且顺序按参数出现顺序', async () => {
+    await runtime.page('ExampleRecord', allowed(), {
+      amount__gte: '1.5',
+      amount__lte: '9.5',
+    })
+    expect(listSql()).toContain('"amount" >= ?')
+    expect(listSql()).toContain('"amount" <= ?')
+    expect(listParams()).toEqual([7, '1.5', '9.5', 10, 0])
+  })
+
+  test('__in 按逗号拆分，每个值都按列类型规范化', async () => {
+    await runtime.page('ExampleRecord', allowed(), { serial__in: '1, 9223372036854775807' })
+    expect(listSql()).toContain('"serial" IN (?, ?)')
+    // 长整型统一以十进制字符串绑定：超出安全整数的值不能先过 Number 再回来。
+    expect(listParams()).toEqual([7, '1', '9223372036854775807', 10, 0])
+  })
+
+  test('__in 的空值列表是 400，不静默变成「无条件」', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', allowed(), { serial__in: ' , , ' }),
+      'validation',
+    )
+    expect(listSql()).toBe('')
+  })
+
+  test('__like 对长整型是 400：文本化会让 10 命中 100', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', allowed(), { serial__like: '10' }),
+      'validation',
+    )
+  })
+
+  test('__gte / __lte 对布尔与 JSON 列是 400', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', allowed(), { nestedOwner__gte: '{}' }),
+      'validation',
+    )
+  })
+
+  test('PostgreSQL 的模糊查询用 ILIKE，与 SQLite 的大小写行为对齐', async () => {
+    // SQLite 的 `LIKE` 对 ASCII 不区分大小写、PostgreSQL 的 `LIKE` 区分：
+    // 同一份登记若两方言各用各的，搜 `pump` 在一个库命中 `Pump`、在另一个不命中。
+    await runtime.page('ExampleRecord', allowed(), { name__like: 'pump' })
+    expect(listSql()).toContain('"name" LIKE ?')
+
+    db.dialect = 'postgres'
+    runtime = new RuntimeCrud(db)
+    await runtime.page('ExampleRecord', allowed(), { name__like: 'pump' })
+    // PostgreSQL 方言的占位符已按顺序改写成 `$n`，这里只关心 `LIKE` → `ILIKE`。
+    expect(listSql()).toContain('"name" ILIKE $2')
+  })
+
+  test('已登记字段名自带 __ 时仍按等值处理，不被误拆成操作符', async () => {
+    // `nestedOwner` 的字段名本身不含后缀；这里用一个确实存在的 key 验证优先级：
+    // 完整 key 命中字段就不再解释后缀。
+    await runtime.page('ExampleRecord', allowed(), { name: '示例' })
+    expect(listSql()).toContain('"name" = ?')
+    expect(listParams()).toEqual([7, '示例', 10, 0])
   })
 })

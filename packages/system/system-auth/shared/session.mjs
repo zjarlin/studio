@@ -1,3 +1,5 @@
+export const HOST_AUTH = Symbol.for('host:auth')
+
 // 登录回跳只允许应用内的绝对路径。
 export function safeRedirect(value, fallback = '/') {
   if (typeof value !== 'string' || !value.startsWith('/') || /[\\\u0000-\u0020]/.test(value)) {

@@ -1,3 +1,9 @@
+// 源码图元沙箱的适配层：把「五条固定资源接口」接到 RuntimeCrudService 契约上。
+//
+// 沙箱里没有宿主容器，但**不该**因此给控制器留一条「自己发请求」的后门：
+// 控制器只认服务契约，沙箱只是换一份实现——这就是这份文件存在的全部理由。
+// 作者仍然不能提供 URL：所有调用都必须落在下面五条登记过的能力上。
+
 const actions = Object.freeze({ metadata: 'get', page: 'get', create: 'post', update: 'put', delete: 'delete' })
 
 /** 只声明五条固定资源接口；宿主按路径参数编码resource，不接受作者提供URL。 */
@@ -20,25 +26,51 @@ function assertDictionaries(option) {
   }
 }
 
-/** 将原controller与install请求形状接到显式能力；不改控制器、权限或请求结果。 */
-export function createRuntimeCrudSourceRequest(invokeApi) {
+/**
+ * 资源标识只接受「裸值」：编码由这里统一做。
+ *
+ * 挡住 `/`、`%`（已编码成分会二次编码成 `%25`）、控制字符与 `.` / `..`，
+ * 保证它永远只占 URL 的一个路径段，作者无法用它做路径穿越或注入查询串。
+ */
+function encodeResource(code) {
+  if (typeof code !== 'string' || !code || code.length > 128 || /[\\/%\x00-\x1f\x7f]/.test(code)
+    || ['.', '..'].includes(code)) {
+    throw new Error('资源必须是单一、未编码的路径段')
+  }
+  return encodeURIComponent(code)
+}
+
+/**
+ * 用「按 code 调用登记能力」的函数构造一份 `RuntimeCrudService`。
+ *
+ * `invokeApi(code, variables)` 由宿主提供（图元里是 `scada.invokeApi`）。
+ * 返回的对象形状与 `shared/index.ts` 里的抽象类一致，所以控制器、页面、
+ * 权限判断、cleanRow、并发代数全部原样复用，没有第二套 CRUD 实现。
+ */
+export function createRuntimeCrudSourceService(invokeApi, signal) {
   if (typeof invokeApi !== 'function') throw new Error('源码图元缺少invokeApi能力')
-  const send = async (method, config) => {
-    if (!config || typeof config !== 'object' || Object.keys(config).some(key => !['url', 'params', 'data', 'mode', 'signal'].includes(key))) throw new Error('源码CRUD请求只允许固定接口参数')
-    const match = typeof config.url === 'string' && /^\/runtime-crud\/([^/?#]+)\/(metadata|page|create|update|delete)$/.exec(config.url)
-    if (!match || actions[match[2]] !== method) throw new Error('源码CRUD接口或动态字典未登记API映射')
-    let resource
-    try { resource = decodeURIComponent(match[1]) } catch { throw new Error('资源编码无效') }
-    if (!resource || resource.length > 128 || /[\\/%\x00-\x1f\x7f]/.test(resource) || ['.', '..'].includes(resource) || encodeURIComponent(resource) !== match[1]) throw new Error('资源必须是编码后的单一路径参数')
-    config.signal?.throwIfAborted()
-    const action = match[2]
-    const variables = { resource,
-      ...(['page', 'delete'].includes(action) ? { params: config.params ?? {} } : {}),
-      ...(['create', 'update'].includes(action) ? { data: config.data ?? {} } : {}) }
-    const result = await invokeApi(`runtime_crud_${action}`, variables)
-    config.signal?.throwIfAborted()
+  const call = async (action, code, variables) => {
+    signal?.throwIfAborted()
+    const result = await invokeApi(`runtime_crud_${action}`, { resource: encodeResource(code), ...variables })
+    signal?.throwIfAborted()
     if (action === 'metadata') assertDictionaries(result?.option)
     return result
   }
-  return Object.freeze(Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, config => send(method, config)])))
+  return {
+    // 沙箱的页面是装配给定的，不提供资源选择；返回空清单即可。
+    async listResources() { return [] },
+    metadata: (code) => call('metadata', code, {}),
+    page: (code, params) => call('page', code, { params: params ?? {} }),
+    async create(code, data) { await call('create', code, { data: data ?? {} }) },
+    async update(code, data) { await call('update', code, { data: data ?? {} }) },
+    async remove(code, id) { await call('delete', code, { params: { id } }) },
+    // 资源定义就是 `runtime_resource` 这条资源的一行：读走 page，写走 update。
+    async definition(code) {
+      const page = await call('page', 'runtime_resource', { params: { code, pageNo: 1, pageSize: 1 } })
+      return page?.list?.[0] ?? {}
+    },
+    async saveDefinition(code, definition) {
+      await call('update', 'runtime_resource', { data: { code, definition: JSON.stringify(definition) } })
+    }
+  }
 }

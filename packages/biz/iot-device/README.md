@@ -1,6 +1,6 @@
 # 产品与设备功能包（@zjarlin/iot-device-ui）
 
-本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 和传输契约只在 `shared/`；Cordis、HTTP、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
+本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 只在 `shared/`；HTTP 传输契约复用 `@zjarlin/ui-kit/shared/http` 的 `RequestClient`，不在包内镜像；Cordis、HTTP、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-device-ui": "file:../studio/packages/biz/iot-device"`，
@@ -12,7 +12,7 @@
 
 ## 采集边界
 
-`shared/index.ts` 定义 `IotDeviceService`、产品/设备/分类模型、请求传输契约、`PointRef`、
+`shared/index.ts` 定义 `IotDeviceService`、产品/设备/分类模型、`PointRef`、
 `PlcSample` 和服务 token。宿主实现通过 `@Single(token)` 注册，Vue 页面使用
 `injectService(token)` 解析；前端不引入 `@deepseek-ai/cordis`、`@ui-kit/http` 或任何
 `backend/*`。
@@ -73,7 +73,7 @@
 pages.ts                              页面入口（glob 收集，见上）
 pages.config.json                     页面覆盖：iot/assets/index → /iot/device
 preview.config.ts / preview-wrapper.vue / link-host-modules.mjs   单组件预览（见后文）
-shared/index.ts                       产品/设备/分类模型、服务接口、HTTP 传输与采集契约
+shared/index.ts                       产品/设备/分类模型、服务接口与采集契约（传输契约取 ui-kit）
 backend/                              Cordis、HTTP/gRPC、PLC 实现
 frontend/views/iot/assets/                 产品与设备切片
   index.vue                           页面锚点（v-meta：物联网 / 产品与设备 + id 'assets'）
@@ -234,7 +234,7 @@ cd ui && npm run typecheck
 node studio/scripts/feature-package-check/cli.mjs
 ```
 
-182 上另跑（本机只编辑与只读静态检查，不构建、不安装）：
+182 上另跑（本地可跑静态门禁与类型检查；需要页面目录扫描与真实菜单的部分在 182）：
 
 ```bash
 cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（permission-meta + 导航鉴权）
@@ -252,6 +252,9 @@ cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
 - 界面验收在 182 流水线部署后做：产品与设备能建产品/设备并维护分类树（新建、改名、拖拽换父级、
   批量删除）、设备详情能进七个页签、筛选命中 0 与「真的没有」两种空态给出不同提示、
   组件库抽屉能打开。（设备遥测数据的界面验收在 `@zjarlin/iot-data-ui`，不在本包。）
-- 未验收项如实记：本机没跑过 `typecheck`（本机只做编辑与只读静态核对），本包也没有
-  浏览器端自动化脚本 —— 界面结论只能来自 182 上的部署产物，不要在这里写成「已验收」。
-  门禁（`feature-package-check`）是纯静态判定，本机可跑，不代替界面验收。
+- 本包的 `frontend/views/**` 与 `backend/**` 都不在任何 tsconfig 的 include 内（`ui/tsconfig.json`
+  只覆盖 `ui/src`，`studio/tsconfig.json` 明确 exclude 了 `packages/biz/iot-device`），所以
+  `npm run typecheck` 不检查本包源码。改本包时先按 `docs/features/frontend-layering` 的约定自检，
+  再把 `ui` 下的 `npm run typecheck` 当回归跑——它绿不代表本包通过了类型检查。
+- 界面结论只能来自 182 上的部署产物，本包也没有浏览器端自动化脚本；不要在这里写成「已验收」。
+  门禁（`feature-package-check`、`frontend-architecture-check`）是纯静态判定，不代替界面验收。

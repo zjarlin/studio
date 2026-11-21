@@ -106,6 +106,6 @@ node studio/scripts/feature-package-check/cli.mjs
 
 - 本包没有 `*.test.mjs`：三个纯函数（`driver-health`、`driverTestCurl`、健康标签映射）都没有测试文件，
   想单测先补 `*.test.mjs` 再写进这里，不要凭空引用不存在的脚本。
-- 界面验收在 182 流水线部署后做（本机只编辑与只读静态检查，不构建、不安装）：
+- 界面验收在 182 流水线部署后做（本地可跑静态门禁与类型检查）：
   插件列表能在卡片/列表视图切换、能批量上传并「重新加载」、健康标签随 `/iot/driver/test` 结果变化、
   详情页能上传单个 jar 并看到 `artifact-list`、测试 curl 弹窗里复制出的命令能直接跑。

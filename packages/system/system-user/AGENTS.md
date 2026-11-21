@@ -18,12 +18,16 @@
 
 前端半边：
 
+- `@zjarlin/system-user-ui/shared` 导出 `HOST_USER` 与 `HostUserPort`；`./cordis-plugin` 提供实现。
+
 - [pages.ts](pages.ts)：`import.meta.glob('./frontend/views/system/**/index.vue')`，只覆盖
   `system/<模块>/index.vue`；`frontend/views/Profile/` 不进入页面表（宿主用 props 装配）。
 - [frontend/views/system/menu/README.md](frontend/views/system/menu/README.md)：视图管理页的
   「视图 ≠ 侧栏菜单」、根节点 `parentId` 两套标记与 `menu-parent.mjs` 的纯函数边界。
 - [frontend/components/sidebar-menu-admin/README.md](frontend/components/sidebar-menu-admin/README.md)：
-  侧栏右键与拖拽排序的装配端口。
+  侧栏右键与拖拽排序的**装配端口**（`SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts`），
+  由 `frontend/layout-plugin.ts` 注册到 `@zjarlin/layout` 的两个扩展点。右键状态机、展示件与
+  `SidebarMenuRef` 类型在布局层 `@zjarlin/layout/sidebar-menu-admin`，**不要**在本包复制第二份或另建转导出入口。
 - 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices(inject)`，
   传输与实现都来自宿主注入的 `SystemServices`。从 `@ui-kit/system-services/system/**` 只允许
   `import type` 与纯常量；运行期调用统一经注入的 service。
@@ -196,8 +200,7 @@
 
 ## 验证与证据边界
 
-本机只做编辑与只读静态核对，构建、测试与数据库在 182 执行。本包没有自己的 `node_modules`，
-`tsc` 与 `bun` 都借宿主 workspace 的那一份（**用 `./node_modules/.bin/tsc`，不要 `bun x tsc`**）：
+本包没有自己的 `node_modules`，`tsc` 与 `bun` 都借宿主 workspace 的那一份（**用 `./node_modules/.bin/tsc`，不要 `bun x tsc`**）。需要 Bun 与数据库的用例在 182 执行：
 
 ```bash
 cd /w/studio/packages/system/system-user && ./node_modules/.bin/tsc --noEmit -p tsconfig.json

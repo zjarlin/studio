@@ -16,7 +16,9 @@
 | `frontend/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
 | `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存 |
 | `frontend/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
-| `frontend/project-assets/variable-runtime.ts` `pageDataProvider.ts` `layoutWidgets.ts` | 运行读数模型、页面控件取数仓库、布局图元的子请求 |
+| `frontend/project-assets/pageDataProvider.ts` `layoutWidgets.ts` | 页面控件取数仓库（经 `ScadaPageDataService` 取数）、布局图元的子请求 |
+| `shared/index.ts` | 服务契约与模型：`ScadaRuntimeService` / `ScadaPageDataService` / `ScadaAssetService` 三个抽象类 token，以及读数、历史、资产分页等类型 |
+| `backend/di.ts` | 三个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）；宿主装上本包即得实现 |
 | `frontend/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
 | `frontend/published-pages/component-events.mjs` | 组件事件：`componentEvent`、`homeOpenTarget`、`homeOverviewRoutes`（纯函数，有本机用例） |
 | `frontend/capabilities/trend/trend.mjs` | 趋势与历史回放的纯计算（数值/布尔/数字串才可绘，其余视为断点） |
@@ -52,6 +54,8 @@
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产的变量校验规则 |
 | `echarts` `element-plus` | `peerDependencies` | 图表与界面 |
 | `vue` `vue-router` | `peerDependencies` | 组件与路由（`PublishedPage` 按已注册路由跳转） |
+| `@zjarlin/cordis-ext` | `peerDependencies` | `requireService` 取服务、`@Single`/`@inject` 装配默认实现 |
+| `@zjarlin/ui-kit` | `peerDependencies` | `HOST_REQUEST_CLIENT` 传输契约与通用组件 |
 
 方向：**只能依赖 `scada-editor` / `scada-host` / `scada-kernel` / `scada-widgets` / `scada-symbols`**。
 `scada-editor` 不依赖本包；`scada-ui` 依赖本包但不反向。
@@ -59,7 +63,8 @@
 ## 边界
 
 - 不做编辑：不出现属性面板、图元编译器、撤销栈；编辑在 `scada-editor` / `scada-symbols`。
-- 不做存储：读数、历史、发布快照全部经 `scada-host` 的端点，本包不写 URL 常量（`code` 由路由给出）。
+- 不做存储：读数、历史、发布快照全部经 `shared/index.ts` 的服务契约，端点只在 `backend/di.ts` 出现一次
+  （`code` 由路由给出）。页面里既没有 URL 也没有 `request.xxx` 调用。
 - 不做第二个执行引擎：运行事件与脚本执行沿用 kernel 的解释器与服务端 `RUN_SCRIPT`。
 - 不写数据副本：图纸只保存绑定的资源编码、记录主键、字段与时间范围，不保存数据值、地址或凭据。
 - 不做菜单拼接：`OPEN_SCREEN` 只按**已注册路由**跳转，不拼 `/scada/published/<code>`；未授权/未发布/歧义/无菜单
@@ -84,4 +89,16 @@ node --test studio/packages/biz/scada-runtime/frontend/published-pages/component
 | 个人中心 | `cd ui && npm run test:profile-canvas:browser` |
 | 数据绑定 | `cd ui && npm run test:data-binding && npm run verify:data-binding` |
 
-本机不安装 `studio` 依赖、不构建，因此只有上表的纯函数结果可贴。
+### 验收脚本要装 DI 容器
+
+组件现在用 `requireService(...)` 取运行态服务，而 `ui/scripts/**` 里的验收脚本没有 Cordis 根。
+脚本的 `main.ts` 必须调 `ui/scripts/scada-di/fixture.ts` 的 `installScadaFixture({ request })`：
+它用 `createDecoratedContainer()` 建容器、绑 `HOST_REQUEST_CLIENT`，再显式 `get` 三个 token
+各一次。绑的是**生产 HTTP 实现**，只换传输层——这样验收同时覆盖「服务方法 → 端点」映射，
+而不只是「页面能渲染」。
+
+已接入：`data-binding`、`api-binding`、`page-filter-bar`、`canvas-form-state`、`runtime-fullscreen`、
+`published-pages`、`home-overview-symbol`。`home-overview-symbol` 的传输层用裸 `prefix: ''`，
+故意不进 `requests` 计数（否则同一请求记两遍，「首页只取一次数」的断言失效）。
+
+上表的纯函数用例本地实测 `# tests 2 / pass 2 / fail 0`；其余是浏览器与接口契约验证，需 182 TeamCity 的产物。

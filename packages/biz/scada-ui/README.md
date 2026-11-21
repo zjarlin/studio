@@ -40,7 +40,9 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | `frontend/workspace/drawing-preview.mjs` | 画面缩略图：与画布共用目录与 SVG 导出器，只读静态内容，不启运行态 |
 | `frontend/workspace/screen-navigation.mjs` | `openDrawingScreen`：按 key 找到画面并切到运行态，找不到即回调 |
 | `frontend/workspace/runtime-presentation.mjs` | 独立运行态 URL 契约：`mode=run` + `standalone=1` 可分享 |
-| `frontend/workspace/flow-api.ts` | 流程宿主适配：把租户流程资产接口包成 `FlowEditor` 的 `FlowApi`（打 `/iot/scada-asset/flows`） |
+| `shared/index.ts` | 服务契约与模型：`ScadaWorkspaceService` / `ScadaDeviceWorkspaceService` / `ScadaFlowService` / `ScadaWorkshopService` 四个抽象类 token，以及归档视图、设备/采样/工单、bundle 计划等类型 |
+| `backend/di.ts` | 四个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）。`ScadaFlowService` 的 `api()` 直接把租户流程资产接口包成 `FlowEditor` 的 `FlowApi`（打 `/iot/scada-asset/flows`），原先的 `frontend/workspace/flow-api.ts` 已并入这里 |
+| `frontend/workspace/types.ts` | 切片私有类型（`CollectionState`、`NodeData`）：依赖切片内组件形状，不放包级 `shared` |
 | `frontend/workspace/ProjectWorkspace.css` | 工作台布局样式 |
 | `frontend/published-pages/PublishPageDialog.vue` | 发布对话框：选目标页、版本历史、发布与回滚（走 `scada-host/published-pages/api.ts`） |
 | `frontend/capabilities/query-guide/` | 内置 SQL 查询向导纯逻辑（`QUERY_CATEGORIES`）+ `QueryGuidePanel.vue` |
@@ -124,6 +126,7 @@ createCanvasModule({
 | `@zjarlin/ui-kit` `@zjarlin/icon-rail` `@zjarlin/column-browser` | `peerDependencies` | 卡片矩阵、内容容器、图标导轨、列浏览器、权限判定 |
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产 |
 | `vue` `vue-router` `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 界面、路由、控件与图标 |
+| `@zjarlin/cordis-ext` | `peerDependencies` | `requireService` 取服务、`@Single`/`@inject` 装配默认实现 |
 
 方向：**装配壳依赖所有功能包，任何功能包都不得反向依赖 `scada-ui`**。功能包之间也不通过本包互引。
 `fbd` / `cad` / `agent` / `3d` 由编辑器或工具页在需要时按需引用，壳不为它们额外做一层包装。
@@ -135,7 +138,8 @@ createCanvasModule({
 - 不做图元编译：模板/HTML/SVG/源码包编译在 `scada-kernel` + `scada-symbols`。
 - 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`。
 - 不做设备/流程引擎：设备页只调接口，流程执行在服务端。
-- 不做请求注入实现：端点集中在 `scada-host`，本包只调用 `request` 门面。
+- 不做请求注入实现：端点集中在 `backend/di.ts` 的四个服务实现里，页面只 `requireService(token)`；
+  页面里既没有 URL 常量也没有 `request.xxx` 调用。传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。
 - 不写数据库：资产、状态、变更历史、变量读数都在后端；前端不把图元或画面写进 localStorage。
 
 ## 验收
@@ -167,5 +171,5 @@ node docs/tools/check-feature-docs.mjs
 ```
 
 本机最近一次实测：功能包门禁通过（25 个页面包，包清单契约 / 半成品包 / 依赖声明 / 平行目录 /
-跨切片引用 / 悬空引用 / 页面锚点与目录登记 全部为 0）。安装、类型检查、构建与浏览器验证仍只在
-182 TeamCity 执行，本机不安装、不构建。
+跨切片引用 / 悬空引用 / 页面锚点与目录登记 全部为 0）；本包 4 个测试文件 2026-11-21 本地实测
+`# tests 28 / pass 28 / fail 0`。生产打包与浏览器验证在 182 TeamCity 执行。

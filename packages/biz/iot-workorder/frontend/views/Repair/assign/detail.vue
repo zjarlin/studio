@@ -59,16 +59,19 @@
 
 <script setup lang="ts">
 import { formatTime } from '@ui-kit/utils/format-time'
-import * as OrderApi from '@iot-workorder/api/iot/work-order/index'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { WorkOrderService } from '../../../../shared/index.ts'
 import { useRouter, useRoute } from 'vue-router'
 const router = useRouter()
 const route: any = useRoute()
 import { ref, onMounted } from 'vue'
 
+const orderService = requireService(WorkOrderService)
+
 let productData: any = ref([])
 
 const getEquipment = async () => {
-  productData.value = await OrderApi.getOrder(Number(route.query.id))
+  productData.value = await orderService.getOrder(Number(route.query.id))
 }
 
 onMounted(async () => {

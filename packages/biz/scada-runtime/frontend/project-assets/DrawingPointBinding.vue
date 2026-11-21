@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import type { ScadaResource } from '@scada-host/workspace/desktop.ts'
+import { ScadaRuntimeService, type DeviceOptionView, type ScadaResource } from '../../shared/index.ts'
 import { assetQuery } from '@scada-symbols/graphics/asset-history/asset-navigation.ts'
 import type {
   DrawingBinding,
@@ -25,11 +25,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
 const route = useRoute()
 const boundVariable = computed(() =>
   props.variables.find((variable) => variable.id === props.node.binding?.variableId)
 )
-const devices = ref<{ id: string | number; name: string }[]>([])
+const devices = ref<DeviceOptionView[]>([])
 const deviceId = ref('')
 const points = ref<{ key: string }[]>([])
 const loading = ref(false)
@@ -39,12 +40,9 @@ let disposed = false
 
 async function searchDevices(keyword = '') {
   try {
-    const result = await request.get<{ list: { id: string | number; name: string }[] }>({
-      url: '/iot/device/page',
-      params: { pageNo: 1, pageSize: 50, deviceName: keyword || undefined }
-    })
+    const result = await runtimeService.devices(keyword)
     if (!disposed) {
-      devices.value = result.list
+      devices.value = result
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -71,12 +69,9 @@ watch(
     }
     loading.value = true
     try {
-      const assembly = await request.get<{ configuration: { properties: { key: string }[] } }>({
-        url: '/iot/device/assembly',
-        params: { id }
-      })
+      const properties = await runtimeService.devicePoints(id)
       if (current === sequence && !disposed) {
-        points.value = assembly.configuration.properties
+        points.value = properties
       }
     } catch (cause) {
       if (current === sequence) {

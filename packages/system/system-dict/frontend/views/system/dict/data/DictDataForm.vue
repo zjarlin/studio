@@ -62,7 +62,7 @@ import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DictDataService } from '@zjarlin/system-dict-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import type { DictDataSaveVO } from '@zjarlin/system-dict-ui/shared'
+import type { DictDataFormData, DictDataSaveVO } from '@zjarlin/system-dict-ui/shared'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const dictData = requireService(DictDataService)
@@ -72,9 +72,6 @@ defineOptions({ name: 'SystemDictDataForm' })
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
-interface DictDataFormData extends Omit<DictDataSaveVO, 'sort'> {
-  sort?: number
-}
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题

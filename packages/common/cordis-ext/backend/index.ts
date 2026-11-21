@@ -1,5 +1,4 @@
 import "reflect-metadata"
-
 import { buildProviderModule, provide as inversifyProvide } from "@inversifyjs/binding-decorators"
 import { Context, Service } from "@deepseek-ai/cordis"
 import {
@@ -15,11 +14,56 @@ import {
   type ServiceIdentifier,
 } from "inversify"
 
-/** 不依赖字符串的服务标识符；接口契约请使用抽象类或 createToken 创建的 symbol。 */
-export type Token<T> = symbol & { readonly __serviceType?: T }
-export type ServiceToken<T> = Newable<T> | AbstractNewable<T> | Token<T>
+import type { ServiceToken, Token } from './tokens.ts'
+import { installServiceResolver, notifyResolverChange } from './resolver.ts'
+import type { ResolvableToken } from './resolver.ts'
+export type { ServiceToken, Token } from './tokens.ts'
+export type { ResolvableToken } from './resolver.ts'
+export {
+  activeResolver,
+  installServiceResolver,
+  notifyResolverChange,
+  onResolverChange,
+  requireService,
+  resolveService,
+  subscribeResolverChange,
+  type ServiceResolver,
+} from './resolver.ts'
 
 type DecoratedClass = Newable<unknown>
+
+/**
+ * `bindInstance` / `bindClass` 的发布选项。
+ *
+ * 泛型参数是绑定值的类型：投影函数必须能读到端口字段（`port.router`），
+ * 写成 `(value: never)` 会让调用方拿到 `never`，参数一访问属性就报「不存在于 never」。
+ */
+export interface BindOptions<T = unknown> {
+  /** 覆盖 Cordis 服务名；默认取 token 的 `Symbol.keyFor()`。 */
+  cordisName?: string
+  /**
+   * 发布到 Cordis 时包装绑定值。
+   *
+   * 业务插件长期按 `ctx.get('host:xxx')!.value` 取值，而容器里存的是端口对象本身；
+   * 默认投影成 `{ value }`，需要原样暴露时传 `(value) => value`。
+   */
+  cordisValue?: (value: T) => unknown
+}
+
+/**
+ * 装饰器求值时拿到的类名。
+ *
+ * 不能事后再读 `ctor.name`：生产压缩会把类名改写成 `p`、`e` 这类单字母名
+ * （`keepNames` 保得住，但实测让产物 gzip +1.2MB）。装饰器收到的类名是**字面量**，
+ * 压缩器会原样保留（实测 `p = G(h, 0, "FooCompiletimePlugin", ...)`），
+ * 所以「派生 id」这类需要可读名字的地方必须从这里取。
+ */
+const declaredNames = new WeakMap<Function, string>()
+
+/** 取装饰器求值时的类名；没有装饰器（如纯测试类）时返回 undefined。 */
+export function declaredClassName(target: unknown): string | undefined {
+  return typeof target === 'function' ? declaredNames.get(target) : undefined
+}
 
 interface DecoratedProviderRegistration {
   readonly implementation: DecoratedClass
@@ -38,14 +82,17 @@ function registerProvider(
   target: Function,
   token: ServiceIdentifier<unknown> | undefined,
   configure?: (syntax: BindInWhenOnFluentSyntax<unknown>) => void,
+  defaultCordisName?: string,
 ): void {
+  // 类名在此刻还是字面量；晚一步读 `ctor.name` 就会拿到压缩后的短名。
+  declaredNames.set(target, target.name)
   decorateInjectable(target)
   const implementation = target as DecoratedClass & { provide?: string }
   inversifyProvide(implementation, configure)(implementation)
   decoratedProviderRegistrations.push({
     implementation,
     contract: token,
-    cordisName: implementation.provide ?? cordisNameOf(token),
+    cordisName: implementation.provide ?? cordisNameOf(token) ?? defaultCordisName,
   })
 }
 
@@ -68,10 +115,10 @@ export function createToken<T>(description: string): Token<T> {
 export function Single(): ClassDecorator
 export function Single<T>(token: ServiceToken<T>): ClassDecorator
 export function Single<T>(token?: ServiceToken<T>): ClassDecorator {
-  return (target) =>
-    registerProvider(target, token, (syntax) => {
-      syntax.inSingletonScope()
-    })
+  return (target) => {
+    const defaultName = token === undefined ? target.name.charAt(0).toLowerCase() + target.name.slice(1) : undefined
+    registerProvider(target, token, (syntax) => syntax.inSingletonScope(), defaultName)
+  }
 }
 
 /** 只声明服务 token 的 provider，生命周期由 Inversify 默认规则决定。 */
@@ -103,7 +150,16 @@ export function decoratedProviderModule(): ContainerModule {
   })
 }
 
-/** Cordis Fiber 与 Inversify Container 的桥接服务。 */
+/**
+ * Cordis Fiber 与 Inversify Container 的桥接服务。
+ *
+ * 它是全仓**唯一**的注册表：装饰器 provider、宿主端口绑定和宿主自身服务都进这一个
+ * 容器。构造时把容器安装成 `resolver.ts` 的全局解析器，端口模块据此在模块顶层读到
+ * 宿主实现，不需要 `configureHostXxx()` 之类的第二套 setter。
+ *
+ * 每次绑定 / 解绑后广播 `notifyResolverChange()`，让端口模块把新实现重新赋给
+ * `export let` 的 live binding。
+ */
 export class InversifyBridge extends Service {
   static provide = "di"
 
@@ -111,50 +167,122 @@ export class InversifyBridge extends Service {
 
   constructor(ctx: Context) {
     super(ctx, InversifyBridge.provide)
+    const container = this.container
+    ctx.effect(() =>
+      installServiceResolver({
+        getAll: <T>(token: ResolvableToken<T>) =>
+          container.getAll<T>(token as ServiceIdentifier<T>, { optional: true }),
+      }),
+    )
     this.load(decoratedProviderModule())
     for (const registration of this.container.getAll<DecoratedProviderRegistration>(DECORATED_PROVIDER, { optional: true })) {
       if (!registration.cordisName) continue
-      const service = this.container.get(registration.implementation)
+      // 桥接构造发生在所有 CompiletimePlugin 之前：此时宿主端口
+      // （`HOST_REQUEST_CLIENT`、`HOST_AUTH` 这些）还没 `bindInstance`，凡是构造参数里
+      // 注入端口的实现都解析不了。这属于正常时序，不能让它把宿主启动搞失败——
+      // 绑定本身就在容器里，消费方照旧 `injectService(token)` / `root.di.get()` 取到；
+      // 端口自己那批服务名由 `bindInstance` 负责投影。
+      // 除「缺绑定」以外的解析失败仍是装配错误，照常抛出。
+      let service: unknown
+      try {
+        service = this.container.get(registration.implementation)
+      } catch (error) {
+        // Inversify 的 `BINDING_NOT_FOUND`（`kind === 2`）。
+        if ((error as { kind?: number }).kind === 2) continue
+        throw error
+      }
       ctx.provide(registration.cordisName, service)
     }
   }
 
   /** 按 token 解析单个服务；多个绑定时沿用 Inversify 的歧义错误。 */
-  get<T>(token: Token<T>): T
-  get<T>(token: Newable<T> | AbstractNewable<T>): T
-  get<T>(token: ServiceToken<T>): T {
-    return this.container.get(token)
+  get<T>(token: ResolvableToken<T>): T {
+    return this.container.get<T>(token as ServiceIdentifier<T>)
+  }
+
+  /** 缺少可选契约返回 undefined；实现冲突或其依赖缺失仍是装配错误。 */
+  getOptional<T>(token: ResolvableToken<T>): T | undefined {
+    return this.container.get<T>(token as ServiceIdentifier<T>, { optional: true })
   }
 
   /** 按 token 解析全部服务；没有绑定时返回空数组，便于直接驱动目录和下拉框。 */
-  getAll<T>(token: Token<T>): T[]
-  getAll<T>(token: Newable<T> | AbstractNewable<T>): T[]
-  getAll<T>(token: ServiceToken<T>): T[] {
-    return this.container.getAll(token, { optional: true })
+  getAll<T>(token: ResolvableToken<T>): T[] {
+    return this.container.getAll<T>(token as ServiceIdentifier<T>, { optional: true })
   }
 
-  /** 注册一个已有实例，并把解绑动作绑定到当前 Cordis Fiber。 */
-  bindInstance<T>(token: ServiceToken<T>, value: T): void {
-    const container = this.container
-    this.ctx.effect(
-      () => {
-        const binding = container.bind(token).toConstantValue(value).getIdentifier()
-        return () => container.unbind(binding)
-      },
-      `di.bindInstance(${describeToken(token)})`,
-    )
+  /**
+   * 注册一个已有实例，并把解绑动作绑定到当前 Cordis Fiber。
+   *
+   * 端口绑定统一走这里：`root.di.bindInstance(HOST_CONFIG, service)`。
+   * 重复绑定同一 token（例如独立预览覆盖宿主实现）会先解绑旧绑定，不做静默累加。
+   */
+  bindInstance<T>(token: ResolvableToken<T>, value: T, options: BindOptions<T> = {}): void {
+    return this.bindValue(token, value, `di.bindInstance(${describeToken(token)})`, options)
   }
 
   /** 注册一个 singleton class，并把解绑动作绑定到当前 Cordis Fiber。 */
-  bindClass<T>(token: ServiceToken<T>, implementation: Newable<T>): void {
+  bindClass<T>(token: ResolvableToken<T>, implementation: Newable<T>, options: BindOptions<T> = {}): void {
     const container = this.container
+    const identifier = token as ServiceIdentifier<T>
     this.ctx.effect(
       () => {
-        const binding = container.bind(token).to(implementation).inSingletonScope().getIdentifier()
-        return () => container.unbind(binding)
+        if (container.isBound(identifier)) container.unbind(identifier)
+        const binding = container.bind(identifier).to(implementation).inSingletonScope().getIdentifier()
+        const releaseCordis = this.publishToCordis(token, container.get<T>(identifier), options)
+        notifyResolverChange()
+        return () => {
+          releaseCordis()
+          container.unbind(binding)
+          notifyResolverChange()
+        }
       },
       `di.bindClass(${describeToken(token)})`,
     )
+  }
+
+  /**
+   * 绑定一个常量，并按 token 名自动发布成 Cordis 服务。
+   *
+   * Cordis 侧不需要再手写 `ctx.provide('host:xxx', ...)`：同一个对象既进容器，
+   * 又以 `Symbol.keyFor(token)`（或 `options.cordisName`）为名出现在 `ctx.get()` 上。
+   * 这正是「一套注册表」的落点 —— 容器是唯一事实源，Cordis 只是它的投影。
+   */
+  private bindValue<T>(
+    token: ResolvableToken<T>,
+    value: T,
+    label: string,
+    options: BindOptions<T>,
+  ): void {
+    const container = this.container
+    const identifier = token as ServiceIdentifier<T>
+    this.ctx.effect(
+      () => {
+        if (container.isBound(identifier)) container.unbind(identifier)
+        const binding = container.bind(identifier).toConstantValue(value).getIdentifier()
+        const releaseCordis = this.publishToCordis(token, value, options)
+        notifyResolverChange()
+        return () => {
+          releaseCordis()
+          container.unbind(binding)
+          notifyResolverChange()
+        }
+      },
+      label,
+    )
+  }
+
+  /** 把绑定对象发布到 Cordis；名字已占用时跳过（另一个插件负责那个名字）。 */
+  private publishToCordis<T>(token: ResolvableToken<T>, value: T, options: BindOptions<T>): () => void {
+    const name = options.cordisName ?? cordisNameOf(token as ServiceIdentifier<unknown>)
+    if (!name) return () => {}
+    if (this.ctx.get(name, false) !== undefined) return () => {}
+    const project: (value: T) => unknown = options.cordisValue ?? ((next) => ({ value: next }))
+    try {
+      return this.ctx.provide(name, project(value))
+    } catch {
+      // 同 scope 内已由别的 fiber 提供：容器绑定仍然生效，Cordis 侧沿用现有实现。
+      return () => {}
+    }
   }
 
   /** 装载显式 ContainerModule，并把模块卸载绑定到当前 Cordis Fiber。 */
@@ -163,17 +291,21 @@ export class InversifyBridge extends Service {
     this.ctx.effect(
       () => {
         container.load(module)
-        return () => container.unload(module)
+        notifyResolverChange()
+        return () => {
+          container.unload(module)
+          notifyResolverChange()
+        }
       },
       "di.load()",
     )
   }
-
 }
 
-function describeToken(token: ServiceToken<unknown>): string {
+function describeToken(token: unknown): string {
   if (typeof token === "symbol") return token.toString()
-  return (token as Function).name || "anonymous"
+  if (typeof token === "function") return token.name || "anonymous"
+  return "anonymous"
 }
 
 declare module "@deepseek-ai/cordis" {

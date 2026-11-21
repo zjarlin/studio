@@ -49,6 +49,60 @@ export function dbFieldTypeOf(avueType: string | undefined | null): DbFieldType 
   }
 }
 
+/**
+ * 存储字段类型 → Avue 列类型（`dbFieldTypeOf()` 的反向映射）。
+ *
+ * 为什么必须有这一层：`column.type` 是**渲染词表**（Avue 只认 `input` / `number` / `dynamic` …），
+ * 而 `storage.type` 是**存储词表**（`string` / `long` / `decimal` …）。两者只共享
+ * `datetime` 一个词，`string` / `long` / `boolean` / `json` 在 Avue 里全是**未知类型**：
+ * `validateOption()` 会逐列打一条「未知字段类型」告警，列还会退回
+ * `getComponent()` 的默认分支 —— 看上去能渲染，其实组件与格式化都不是登记人想要的那个。
+ *
+ * 登记 SQL 曾经把存储词表直接写进 `column.type`（`"type":"string","storage":{"type":"string"}`），
+ * 那是登记数据缺陷而不是渲染逻辑缺陷；这里的归一化是第二道防线：只要 `storage.type` 是确定的，
+ * 渲染类型就一定能算出来，不再依赖登记人手写正确。
+ */
+export function avueTypeOf(field: DbFieldType): string {
+  switch (field) {
+    // `long` / `decimal` 刻意映射成 `input` 而不是 `number`：Avue 的数字框提交 JSON number，
+    // 64 位整数与高精度小数一来一回就失真（大整数直接越过 2^53）。字符串形态由
+    // `canonicalLong()` / `canonicalDecimal()` 在写入侧精确校验，与既有登记口径一致。
+    case "long":
+    case "decimal":
+      return "input"
+    case "boolean":
+      return "switch"
+    case "json":
+      return "dynamic"
+    case "datetime":
+      return "datetime"
+    case "string":
+      return "input"
+  }
+}
+
+/**
+ * 登记里的列类型 → 真正交给 Avue 渲染的类型。
+ *
+ * 只改写「明显写错词表」的三种情况，其余一律原样返回：
+ *
+ * 1. 没写（`undefined` / 空串）：用存储类型反推，登记人省一次手写；
+ * 2. 写了**存储词表**里的词（`string` / `long` / `decimal` / `boolean` / `json`）：
+ *    这些在 Avue 里全是未知类型，`validateOption()` 会逐列告警、`getComponent()` 会退回
+ *    默认分支。这是登记数据缺陷（写成了 `"type":"string","storage":{"type":"string"}`），
+ *    按存储类型改写；
+ * 3. `datetime` 两种词表同名同义，改写与不改写结果相同。
+ *
+ * 合法的 Avue 类型（`textarea` / `password` / `select` / `upload` …）必须保留：它们在存储侧
+ * 一律是 `string`，按存储类型反推会丢掉「用哪个组件」这条唯一信息。自定义组件注册的
+ * `type` 同理，不能把它们的名字抹掉。
+ */
+export function avueRenderTypeOf(declared: unknown, field: DbFieldType): string {
+  if (declared === undefined || declared === null || declared === "") return avueTypeOf(field)
+  if (typeof declared === "string" && isDbFieldType(declared)) return avueTypeOf(field)
+  return typeof declared === "string" ? declared : avueTypeOf(field)
+}
+
 /** 主键只能是这两种：`string`（UUID）或 `long`（自增序列，序列化成字符串传输）。 */
 export const DB_KEY_TYPES = ["string", "long"] as const
 export type DbKeyType = (typeof DB_KEY_TYPES)[number]

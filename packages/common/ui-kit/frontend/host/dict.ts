@@ -1,5 +1,5 @@
-
-
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_DICT, type DictDataType, type NumberDictDataType, type StringDictDataType, type HostDictPort } from '@zjarlin/system-dict-ui/shared'
 /**
  * 宿主数据字典端口。
  *
@@ -7,32 +7,7 @@
  * 会话缓存和宿主 HTTP 客户端一起拖进来。宿主在这里注入同一份字典读模型，
  * 包内拿到稳定的空数组引用（避免渲染期反复触发更新）。
  */
-export interface DictDataType {
-  dictType: string
-  label: string
-  value: string | number | boolean
-  colorType: string
-  cssClass: string
-}
-
-export interface NumberDictDataType extends DictDataType {
-  value: number
-}
-
-export interface StringDictDataType extends DictDataType {
-  value: string
-}
-
-export interface HostDictPort {
-  /** 读取某个字典类型的原始选项；未加载时返回 undefined。 */
-  getDictOptions: (dictType: string) => DictDataType[] | undefined
-  /** 读取整份字典表（dictType -> 选项），供需要枚举全部字典类型的表单使用。 */
-  getDictMap?: () => Record<string, DictDataType[]> | undefined
-  /** 确保字典已加载（命令式调用，等于宿主 `loadDictOptions`）。 */
-  loadDictOptions?: () => Promise<void>
-  /** 强制刷新字典（宿主可选能力）。 */
-  resetDict?: () => Promise<void>
-}
+export type { DictDataType, NumberDictDataType, StringDictDataType, HostDictPort } from '@zjarlin/system-dict-ui/shared'
 
 const EMPTY: DictDataType[] = []
 
@@ -40,15 +15,7 @@ const fallback: HostDictPort = {
   getDictOptions: () => undefined
 }
 
-let port: HostDictPort = fallback
-
-/** 宿主启动时注入字典读模型。 */
-export function configureHostDict(next: HostDictPort): () => void {
-  port = next
-  return () => {
-    if (port === next) port = fallback
-  }
-}
+let port: HostDictPort = resolveService(HOST_DICT) ?? fallback
 
 export const loadDictOptions = async (): Promise<void> => {
   await port.loadDictOptions?.()
@@ -297,4 +264,15 @@ export const useDictStore = (): HostDictStoreLike => ({
   },
   getDictByType: (dictType: string) => getDictOptions(dictType),
   setDictMap: () => loadDictOptions()
+})
+
+/**
+ * 宿主字典实现更换后重新指向新对象（`HOST_DICT` 绑定由 system-dict 插件完成）。
+ * 订阅放在文件末尾：派生缓存都在上面声明，避免 TDZ。
+ */
+onResolverChange(() => {
+  port = resolveService(HOST_DICT) ?? fallback
+  intCache.clear()
+  strCache.clear()
+  boolCache.clear()
 })

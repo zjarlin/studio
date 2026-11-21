@@ -1,7 +1,21 @@
 import { computed, ref, toRaw } from 'vue'
-import request from '@ui-kit/http'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
-import type { AssemblyConfiguration, AssemblyView, ModelDocument, DriverDescriptor, Affordance, ComponentDefinition } from './types'
+import {
+  IotAssemblyService,
+  IotComponentLibraryService,
+  type AssemblyConfiguration,
+  type AssemblyHistoryQuery,
+  type AssemblyModelQuery,
+  type AssemblyOperationInput,
+  type AssemblyOperationKind,
+  type AssemblyTarget,
+  type AssemblyView,
+  type ModelDocument,
+  type DriverDescriptor,
+  type Affordance,
+  type ComponentDefinition
+} from '../../../../../shared/index.ts'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thing-model/modelLibrary.mjs'
 
 /**
@@ -14,9 +28,10 @@ import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thin
 const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value))) as T
 
 export function useAssembly(owner: WorkspaceOwner) {
-  const kind = owner.modelCode === 'iotProduct' ? 'product' : 'device'
-  const prefix = `/iot/${kind}/assembly`
-  const params = { id: String(owner.id) }
+  const kind: AssemblyTarget['kind'] = owner.modelCode === 'iotProduct' ? 'product' : 'device'
+  const target: AssemblyTarget = { kind, id: String(owner.id) }
+  // 页面只拿 token：传输（宿主 API / 内存桩 / 演示数据）由装配决定。
+  const service = requireService(IotAssemblyService)
   const busy = ref(false)
   const view = ref<AssemblyView>()
   const configuration = ref<AssemblyConfiguration>()
@@ -25,11 +40,9 @@ export function useAssembly(owner: WorkspaceOwner) {
   /** 下拉选项池：load 时是整库，搜索时收窄成搜索结果 + 当前已选项。 */
   const modelOptions = ref<ModelDocument[]>([])
   const drivers = ref<DriverDescriptor[]>([])
-  const get = <T>(path: string, query = {}) => request.get<T>({ url: prefix + path, params: { ...params, ...query } })
-  const post = <T>(path: string, data?: unknown) => request.post<T>({ url: prefix + path, params, data })
-  const describe = () => request.download<Blob>({ url: prefix + '/description', params })
+  const describe = () => service.describe(target)
   /** 有效物模型：本体字段 + 各组件实例字段（`组件键.实例键.` 前缀）的并集文档。 */
-  const effectiveModel = async () => (await get<{ document: string }>('/effective-model')).document
+  const effectiveModel = () => service.effectiveModel(target)
   function accept(value: AssemblyView) {
     // 宿主把 Long 值序列化成字符串以保护 ID；时长则是有界数值。
     value.configuration.connections.forEach((c) => { c.timeoutMillis = Number(c.timeoutMillis); c.intervalMillis = Number(c.intervalMillis) })
@@ -48,13 +61,10 @@ export function useAssembly(owner: WorkspaceOwner) {
   async function load() {
     busy.value = true
     try {
-      const [assembly, documents, capabilities] = await Promise.all([
-        get<AssemblyView>(''), get<ModelDocument[]>('/models'),
-        get<{ drivers: DriverDescriptor[] }>('/capabilities')
-      ])
+      const { assembly, models: documents, drivers: capabilities } = await service.load(target)
       models.value = documents
       modelOptions.value = documents
-      drivers.value = capabilities.drivers
+      drivers.value = capabilities
       accept(assembly)
     } finally { busy.value = false }
   }
@@ -67,7 +77,7 @@ export function useAssembly(owner: WorkspaceOwner) {
       data.productId = data.productId || undefined
       data.properties = data.properties.map((p) => ({ ...p, readAddress: p.readAddress?.trim() || undefined, writeAddress: p.writeAddress?.trim() || undefined }))
       data.actions = data.actions.map((a) => ({ ...a, steps: a.steps.map((step) => ({ ...step, inputKey: step.inputKey?.trim() || undefined })) }))
-      accept(await request.put<AssemblyView>({ url: prefix, params, data }))
+      accept(await service.save(target, data, enabled))
     } finally { busy.value = false }
   }
   /**
@@ -77,13 +87,16 @@ export function useAssembly(owner: WorkspaceOwner) {
   let modelSearchToken = 0
   async function searchModels(keyword: string) {
     const token = ++modelSearchToken
-    const found = await get<ModelDocument[]>('/models', modelSearchParams(keyword))
+    const found = await service.listModels(target, modelSearchParams(keyword) as AssemblyModelQuery)
     if (token !== modelSearchToken) return
     // 选项池换成搜索结果：搜索的意义就是收窄候选，合并回去等于没过滤。
     // 当前装配已选中的模型必须并回，否则它们会从选项里消失、显示成裸 id。
     models.value = mergeModels(models.value, found)
     modelOptions.value = modelOptionsAfterSearch(found, selectedModels())
   }
+
+  /** 物模型库列表：关键词/最新版/条数由调用方声明，服务端过滤。 */
+  const listModels = (query: AssemblyModelQuery = {}) => service.listModels(target, query)
 
   /** 当前装配引用到的模型版本（主模型 + 各组件），搜索后需要保住在选项里。 */
   function selectedModels() {
@@ -95,18 +108,18 @@ export function useAssembly(owner: WorkspaceOwner) {
       .map((id) => models.value.find((model) => model.id === id))
       .filter((model): model is ModelDocument => Boolean(model))
   }
-  async function stop() { accept(await post<AssemblyView>('/stop')) }
+  async function stop() { accept(await service.stop(target)) }
   async function applyProduct(productId: string) {
-    accept(await post<AssemblyView>('/apply-product', { productId, expectedRevision: configuration.value?.expectedRevision }))
+    accept(await service.applyProduct(target, productId, configuration.value?.expectedRevision))
   }
   async function publish(key: string, document: string) {
-    const result = await post<ModelDocument>('/models', { key, document })
+    const result = await service.publishModel(target, key, document)
     models.value = [...models.value, result]
     modelOptions.value = [...modelOptions.value, result]
     return result
   }
   async function removeModel(id: string) {
-    await request.delete({ url: `${prefix}/models/${encodeURIComponent(id)}`, params })
+    await service.removeModel(target, id)
     models.value = models.value.filter(model => model.id !== id)
     modelOptions.value = modelOptions.value.filter(model => model.id !== id)
   }
@@ -129,11 +142,32 @@ export function useAssembly(owner: WorkspaceOwner) {
    * 组件库是租户级共享的：组件 = 一种协议 + 一个物模型，不挂在当前产品/设备下，
    * 所以走 `/iot/component` 而不是装配前缀。
    */
-  const listComponents = (keyword?: string) =>
-    request.get<ComponentDefinition[]>({ url: '/iot/component', params: { keyword } })
+  const listComponents = (keyword?: string): Promise<ComponentDefinition[]> =>
+    requireService(IotComponentLibraryService).list(keyword)
+
+  /**
+   * 采集面板要的那几个只读端点包成具名方法，而不是把 HTTP 动词漏到页面：
+   * 页面写 `context.latest()`，不写 `context.get('/latest')`——后者等于让页面
+   * 自己拼端点，换数据传输方式就要改页面。
+   */
+  const latest = () => service.latest(target)
+  const status = () => service.status(target)
+  const operations = () => service.operations(target)
+  const events = (after?: string) => service.events(target, after)
+  const history = (query: AssemblyHistoryQuery) => service.history(target, query)
+  const readPoints = (component?: string) => service.readPoints(target, component)
+  const listConnections = () => service.listConnections(target)
+  /** 机型下拉：套用成套清单时选择来源产品。 */
+  const productOptions = () => service.productOptions()
+  const operate = (kind: AssemblyOperationKind, input: AssemblyOperationInput) =>
+    kind === 'write' ? service.write(target, input) : service.invoke(target, input)
 
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
-  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe, effectiveModel, listComponents }
+  return {
+    kind, owner, target, busy, view, configuration, models, modelOptions, drivers, affordances, dirty,
+    load, save, stop, applyProduct, publish, removeModel, searchModels, listModels, describe, effectiveModel, listComponents,
+    latest, status, operations, events, history, readPoints, listConnections, productOptions, operate
+  }
 }
 
 export type AssemblyContext = ReturnType<typeof useAssembly>

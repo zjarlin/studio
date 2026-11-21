@@ -1,0 +1,415 @@
+/**
+ * IoT 装配功能包的对外契约。
+ *
+ * 这里回答三个问题：
+ *   1. 装配域的对象长什么样（`AssemblyView` / `AssemblyConfiguration` / 物模型文档 …）；
+ *   2. 协议接入域的对象长什么样（`Capability` / `JsonSchema` / 绑定与映射 …）；
+ *   3. 页面能向服务要什么（`IotAssemblyService` / `IotIngestionService` /
+ *      `IotComponentLibraryService` 三个抽象类 token）。
+ *
+ * 切片目录里的 `assembly/shared/types.ts` 与 `ingestion/types.ts` 只是再导出，
+ * 定义只有这一份：同一个后端契约不允许在两个切片各镜像一遍。
+ */
+
+// ---------------------------------------------------------------------------
+// 装配域（物模型、组件实例、连接、点位、动作、事件）
+// ---------------------------------------------------------------------------
+
+export interface ModelDocument { id: string; key: string; version: number; title: string; document: string; referenceCount?: number }
+/**
+ * 组件库条目：组件就是「一种协议 + 一个物模型」（如 Modbus 电表、Modbus 三色灯）。
+ * 组件属于租户、不绑定现场连接；键与标题由服务端派生，向导只让用户选协议和物模型。
+ */
+export interface ComponentDefinition {
+  id: string
+  key: string
+  title: string
+  modelId: string
+  protocol: ComponentProtocol
+}
+/**
+ * 装配里的组件实例：这台设备装了哪一个组件、第几个、接哪条现场连接。
+ * `key`/`title`/`modelId`/`protocol` 由组件库回填，前端只提交 `catalogId` 与 `instanceKey`。
+ */
+export interface ComponentInstance {
+  id?: string; catalogId?: string | null
+  key: string; instanceKey: string; title: string; modelId: string
+  protocol?: ComponentProtocol | null; connectionId?: string | null
+}
+export interface ComponentProtocol {
+  driverId: string; protocolCode: string; properties: ComponentProperty[]
+}
+export interface ComponentProperty {
+  key: string; readAddress?: string; writeAddress?: string; scale: number; offset: number
+}
+export interface ConnectionConfiguration {
+  id?: string; name: string; protocolCode: string; driverId: string; connectionString: string
+  timeoutMillis: number; intervalMillis: number; enabled: boolean
+}
+export interface PropertyConfiguration {
+  id?: string; key: string; connectionId: string; readAddress?: string; writeAddress?: string; scale: number; offset: number; quadratic: number
+  /** 自定义点类型（白皮书 §5.7.7）；默认 NUMERIC。 */
+  pointType?: string
+  /**
+   * 自定义点参数（白皮书 §5.7.7）。当前用于挂字典绑定：
+   * `dictType` 引用系统字典，`valueMap` 为内联「值→含义」映射。
+   */
+  parameters?: Record<string, any>
+  /** 历史保存精度（百分数，白皮书 §5.2.5）；空表示不压缩。 */
+  historyPrecision?: number | null
+}
+export interface ActionStep { kind: 'WRITE' | 'WAIT' | 'DELAY'; propertyKey?: string; value?: unknown; inputKey?: string; timeoutMillis: number; delayMillis: number }
+export interface ActionBinding { key: string; connectionId?: string; objectAddress?: string; methodAddress?: string; argumentKeys: string[]; steps: ActionStep[] }
+export interface EventBinding { key: string; connectionId?: string; subscription?: { address: string; fields: string[] }; condition?: { propertyKey: string; operator: string; value: unknown }; intervalMillis: number }
+export interface AssemblyConfiguration {
+  expectedRevision: string; modelId?: string; productId?: string; components: ComponentInstance[]
+  connections: ConnectionConfiguration[]; properties: PropertyConfiguration[]; actions: ActionBinding[]; events: EventBinding[]; enabled: boolean
+  /** 本体协议：装配自身的协议与型号点位模板；点位键不带组件前缀。 */
+  protocol?: ComponentProtocol | null
+  /** 设备本体绑定的现场连接；产品模板为空。 */
+  connectionId?: string | null
+}
+export interface AssemblyView {
+  owner: { kind: 'DEVICE' | 'PRODUCT'; id: string }
+  nodeId: string; revision: string; configuration: AssemblyConfiguration; models: ModelDocument[]
+  interactions: { id: string; key: string; kind: string }[]
+}
+export interface DriverDescriptor {
+  code: string; name: string; driverId: string; operations: string[]; connectionExample?: string; addressExample?: string
+  transports?: string[]; defaultTransport?: string
+  subscriptionBased?: boolean
+  options: { name: string; type: string; required: boolean; defaultValue?: string; description?: string; secret: boolean; transport?: string }[]
+}
+export interface Affordance { key: string; title: string; kind: 'PROPERTY' | 'ACTION' | 'EVENT'; schema: Record<string, any> }
+export interface PropertySample { propertyId: string; key: string; value: unknown; rawValue: unknown; quality: string; sourceTimeMillis?: number; error?: string }
+export interface Observation { id: string; sampledAt: string; sample: PropertySample }
+export interface OperationRecord { id: string; requestKey: string; kind: string; key: string; state: string; input: unknown; result: unknown; createdAt: string; completedAt?: string }
+
+// ---------------------------------------------------------------------------
+// 协议接入域（能力、schema、连接绑定、点位绑定、映射）
+// ---------------------------------------------------------------------------
+
+/**
+ * single = 一卡一属性；batch = 编号区间批量；
+ * device = 按来源设备放行整台设备的所有属性；passthrough = 整包透传，仅靠物模型白名单。
+ */
+export type MappingMode = 'single' | 'batch' | 'device' | 'passthrough'
+
+export interface Capability {
+  capabilityKey: string
+  displayName: string
+  vendor: string
+  version: string
+  transport: string
+  operations: string[]
+  configSchema: JsonSchema
+  bindingSchema: JsonSchema
+  defaultConfig?: Record<string, unknown> | null
+  /** false = 轮询型能力（Modbus/S7），只在现场连接配置，不出现在此处下拉。 */
+  pushIngestion?: boolean
+  /** configSchema/bindingSchema 中 x-* 扩展的契约版本。 */
+  schemaVersion?: string
+}
+
+export interface JsonSchema {
+  type?: string
+  title?: string
+  description?: string
+  required?: string[]
+  enum?: unknown[]
+  properties?: Record<string, JsonSchema>
+  items?: JsonSchema
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  minLength?: number
+  maxLength?: number
+  minItems?: number
+  maxItems?: number
+  format?: string
+  writeOnly?: boolean
+  'x-schema-version'?: string
+  'x-group'?: string
+  'x-editor'?: string
+  /** path-picker 取路径时相对样例的哪一层；缺省为整个样例根。 */
+  'x-path-base'?: string
+  /** 字段只在列出的映射模式下出现；缺省表示所有模式都显示。 */
+  'x-mode'?: MappingMode[]
+  /** Schema 根部声明该协议支持的映射模式；缺省为单属性。 */
+  'x-mapping-modes'?: MappingMode[]
+  'x-hidden'?: boolean
+  'x-transports'?: string[]
+  'x-sample'?: unknown
+  'x-sample-config'?: Record<string, unknown>
+  'x-sample-encoding'?: string
+}
+
+export interface ConnectionBinding {
+  id?: string | number
+  status: number
+  capabilityKey?: string | null
+  capabilityVersion?: string | null
+  configuration: Record<string, unknown>
+}
+
+export interface ThingBinding {
+  id?: string | number
+  status: number
+  thingModelId: string | number
+  connectionBindingId?: string | number | null
+  capabilityKey?: string | null
+  capabilityVersion?: string | null
+  configuration: Record<string, unknown>
+  localConnectionKey?: string
+}
+
+/** 映射目标：当前产品/设备有效物模型里的一个属性项。 */
+export interface ThingModel {
+  /** 属性的完整标识（本体为 identifier，组件为 组件键.实例键.identifier）。 */
+  id: string
+  identifier: string
+  name?: string
+  kind: 'PROPERTY'
+}
+
+export interface DecodedEvent {
+  eventType: string
+  sourceNodeKey?: string
+  thingIdentifier: string
+  value?: unknown
+  occurredAtEpochMillis?: number
+  attributes?: Record<string, string>
+}
+
+export interface OutboundPreview {
+  channel: string
+  payload: string
+  payloadEncoding: string
+  attributes: Record<string, string>
+}
+
+export type ConnectionDraft = ConnectionBinding & { key: string }
+export type ThingDraft = ThingBinding & { key: string }
+
+
+/** 接入绑定分两类：现场连接绑定与点位绑定，接口前缀与字段集都不同。 */
+export type IngestionBindingKind = 'connection' | 'thing'
+
+/** 接入面板首屏：装配交互项 + 两类绑定 + 通用 schema。 */
+export interface IngestionBootstrap {
+  assembly: AssemblyView
+  connections: ConnectionBinding[]
+  things: ThingBinding[]
+  connectionSchema: JsonSchema
+  bindingSchema: JsonSchema
+}
+
+// ---------------------------------------------------------------------------
+// 服务的入参与出参补充类型（只描述契约形状，不含实现）
+// ---------------------------------------------------------------------------
+
+/** 装配的所有者：产品模板或设备实例。 */
+export type AssemblyOwnerKind = 'device' | 'product'
+
+/** 装配工作台的寻址：所有者类型 + 业务 id（`/iot/{kind}/assembly?id=`） 。 */
+export interface AssemblyTarget {
+  kind: AssemblyOwnerKind
+  id: string
+}
+
+/** 物模型库检索：关键词、是否只要最新版、条数上限都由服务端过滤。 */
+export interface AssemblyModelQuery {
+  keyword?: string
+  latestOnly?: boolean
+  limit?: number
+}
+
+/** 单条现场连接的运行状态；`state` 是后端枚举（RUNNING / DEGRADED / DISABLED …）。 */
+export interface ConnectionStatusView {
+  connectionId: string
+  state: string
+  lastSuccessAt?: string
+  error?: string
+}
+
+/** 装配事件流：`id` 递增，客户端用 `after` 做增量拉取。 */
+export interface AssemblyEventView {
+  id: string
+  key: string
+  source: string
+  data: unknown
+  receivedAt: string
+}
+
+/** 采集历史的一页；`total` 可能是 Long 序列化后的字符串。 */
+export interface AssemblyHistoryPage {
+  list: Observation[]
+  total: number | string
+}
+
+/** 采集历史查询参数：时间窗、分页与点位筛选同进同出，翻页不会串点位。 */
+export interface AssemblyHistoryQuery {
+  pageNo: number
+  pageSize: number
+  from: string
+  to: string
+  propertyKey?: string
+}
+
+/** 写点位 / 调用动作；`requestKey` 让重复提交在服务端幂等。 */
+export type AssemblyOperationKind = 'write' | 'invoke'
+
+export interface AssemblyOperationInput {
+  expectedRevision?: string
+  key: string
+  value: unknown
+  requestKey: string
+}
+
+/** 机型下拉项：设备只关心 id 与名字。 */
+export interface ProductOptionView {
+  id: string
+  name: string
+}
+
+/** 证书上传：`kind` 决定落哪个证书槽位（client-certificate / trust-certificates …）。 */
+export interface CertificateUploadInput {
+  kind: string
+  file: Blob
+  signal?: AbortSignal
+}
+
+/** 证书上传结果：后端返回 `cert://<文件名>` 逻辑引用，`path` 只作旧版本兼容回退。 */
+export interface CertificateUploadResult {
+  data?: { reference?: string; path?: string }
+  reference?: string
+  path?: string
+}
+
+/** 协议预览的两种方向。 */
+export type IngestionPreviewMode = 'decode' | 'encode'
+
+/** 协议预览入参：解码看原始报文，编码看目标属性与参数。 */
+export interface IngestionPreviewInput {
+  capabilityKey: string | null
+  config: Record<string, unknown>
+  context: Record<string, unknown> | null
+  attributes: Record<string, string>
+  channel?: string
+  payload?: string
+  payloadEncoding?: string
+  thingIdentifier?: string
+  parameters?: Record<string, unknown>
+}
+
+/** 新建资源接口返回主键；后端可能直接返回 id，也可能返回 `{ id }`。 */
+export type SavedId = string | number | { id: string | number }
+
+
+
+// ---------------------------------------------------------------------------
+// 服务契约（抽象类即运行时 token）
+// ---------------------------------------------------------------------------
+
+/**
+ * 装配工作台的数据入口。
+ *
+ * 所有方法都带 `target`：页面知道自己正在编辑哪个产品/设备，服务不需要
+ * 记住「当前是谁」，因此同一个页面可以并行打开两个所有者而不串数据。
+ */
+export abstract class IotAssemblyService {
+  /** 一次取齐工作台首屏：装配视图、模型库、协议能力。 */
+  abstract load(target: AssemblyTarget): Promise<{
+    assembly: AssemblyView
+    models: ModelDocument[]
+    drivers: DriverDescriptor[]
+  }>
+
+  /** 保存装配配置（`enabled` 决定这次保存是否同时启用采集）。 */
+  abstract save(target: AssemblyTarget, configuration: AssemblyConfiguration, enabled: boolean): Promise<AssemblyView>
+
+  /** 停止采集：连接与点位配置保留，只是不再轮询。 */
+  abstract stop(target: AssemblyTarget): Promise<AssemblyView>
+
+  /** 把机型的成套清单整份套到这台设备上。 */
+  abstract applyProduct(target: AssemblyTarget, productId: string, expectedRevision?: string): Promise<AssemblyView>
+
+  /** 装配描述文件（供排障与导出）。 */
+  abstract describe(target: AssemblyTarget): Promise<Blob>
+
+  /** 有效物模型：本体字段 + 各组件实例字段（键已带组件前缀）。 */
+  abstract effectiveModel(target: AssemblyTarget): Promise<string>
+
+  /** 物模型库分页/检索：关键词、最新版过滤与条数上限都由服务端处理。 */
+  abstract listModels(target: AssemblyTarget, query?: AssemblyModelQuery): Promise<ModelDocument[]>
+
+  /** 发布一个物模型版本到租户模型库。 */
+  abstract publishModel(target: AssemblyTarget, key: string, document: string): Promise<ModelDocument>
+
+  /** 删除物模型版本；仍有装配引用时由后端拒绝。 */
+  abstract removeModel(target: AssemblyTarget, id: string): Promise<void>
+
+  /** 装配已声明的现场连接（接入向导里复用的那批）。 */
+  abstract listConnections(target: AssemblyTarget): Promise<ConnectionConfiguration[]>
+
+  /** 读一次点位实时值（不依赖采集是否启用）。 */
+  abstract readPoints(target: AssemblyTarget, component?: string): Promise<PropertySample[]>
+
+  /** 最近一次采样。 */
+  abstract latest(target: AssemblyTarget): Promise<Observation[]>
+
+  /** 各现场连接的运行状态。 */
+  abstract status(target: AssemblyTarget): Promise<ConnectionStatusView[]>
+
+  /** 最近的写/调用操作记录。 */
+  abstract operations(target: AssemblyTarget): Promise<OperationRecord[]>
+
+  /** 增量事件流：`after` 是上一批最后一条的 id。 */
+  abstract events(target: AssemblyTarget, after?: string): Promise<AssemblyEventView[]>
+
+  /** 采集历史一页。 */
+  abstract history(target: AssemblyTarget, query: AssemblyHistoryQuery): Promise<AssemblyHistoryPage>
+
+  /** 写点位。 */
+  abstract write(target: AssemblyTarget, input: AssemblyOperationInput): Promise<OperationRecord>
+
+  /** 调用动作。 */
+  abstract invoke(target: AssemblyTarget, input: AssemblyOperationInput): Promise<OperationRecord>
+
+  /** 机型下拉：设备套用成套清单时选择来源产品。 */
+  abstract productOptions(): Promise<ProductOptionView[]>
+
+  /** OPC UA 证书上传；返回 `cert://<文件名>` 逻辑引用。 */
+  abstract uploadCertificate(input: CertificateUploadInput): Promise<CertificateUploadResult>
+}
+
+/**
+ * 组件库（租户级共享）：组件 = 一种协议 + 一个物模型，不挂在具体产品/设备下。
+ */
+export abstract class IotComponentLibraryService {
+  abstract list(keyword?: string): Promise<ComponentDefinition[]>
+  abstract drivers(): Promise<DriverDescriptor[]>
+  abstract models(query?: { keyword?: string }): Promise<ModelDocument[]>
+  abstract model(id: string): Promise<ModelDocument>
+  abstract publishModel(key: string, document: string): Promise<ModelDocument>
+  abstract save(definition: ComponentDefinition): Promise<ComponentDefinition>
+  abstract remove(id: string): Promise<void>
+}
+
+/** 协议接入（连接绑定 + 点位绑定 + 报文预览）。 */
+export abstract class IotIngestionService {
+  abstract listCapabilities(): Promise<Capability[]>
+
+  /** 接入面板首屏：装配交互项、两类绑定、两份通用 schema。 */
+  abstract bootstrap(target: AssemblyTarget): Promise<IngestionBootstrap>
+
+  /** 新建绑定；后端可能直接回主键，也可能回 `{ id }`。 */
+  abstract createBinding(kind: IngestionBindingKind, payload: Record<string, unknown>): Promise<SavedId>
+
+  abstract updateBinding(kind: IngestionBindingKind, payload: Record<string, unknown>): Promise<void>
+
+  abstract deleteBinding(kind: IngestionBindingKind, id: string | number): Promise<void>
+
+  /** 解码/编码预览：不落库，只回答「这包报文会解成什么」。 */
+  abstract preview(mode: IngestionPreviewMode, input: IngestionPreviewInput): Promise<unknown>
+}

@@ -23,9 +23,12 @@
 import { inject } from 'vue'
 
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import * as OrderApi from '@iot-workorder/api/iot/work-order/index'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { WorkOrderService } from '../../../../shared/index.ts'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
+
+const orderService = requireService(WorkOrderService)
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { role } = resolveSystemServices(inject)
 
@@ -73,7 +76,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const notice = await OrderApi.getOrder(id)
+      const notice = await orderService.getOrder(id)
       formData.value = normalizeNoticeFormData(notice)
     } finally {
       formLoading.value = false
@@ -94,10 +97,10 @@ const submitForm = async () => {
   formLoading.value = true
   try {
     if (formType.value === 'create') {
-      // await OrderApi.createOrder(formData.value)
+      // await orderService.createOrder(formData.value)
       message.success(t('common.createSuccess'))
     } else {
-      // await OrderApi.updateNotice(formData.value)
+      // await orderService.updateNotice(formData.value)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

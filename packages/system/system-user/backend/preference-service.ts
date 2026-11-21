@@ -4,7 +4,7 @@ import type { DbConnection } from '@zjarlin/platform-db/backend'
 // 设置里可以带 1 MB 的 logo 或背景图，base64 后膨胀到约 4 MB；再留出 JSON 字段开销。
 const MAX_VALUE_BYTES = 4 * 1024 * 1024
 
-type PreferenceStore = Pick<DbConnection, 'dialect' | 'query'>
+type PreferenceDb = Pick<DbConnection, 'dialect' | 'query'>
 
 /**
  * 登录用户偏好的领域服务。
@@ -14,12 +14,12 @@ type PreferenceStore = Pick<DbConnection, 'dialect' | 'query'>
  * 不直接依赖 `system_user_preference` 表，也不接受客户端传入 userId。
  */
 export class UserPreferenceService {
-  constructor(private readonly store: PreferenceStore) {}
+  constructor(private readonly db: PreferenceDb) {}
 
   /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
   async load(context: CallContext, application: string): Promise<Record<string, unknown> | null> {
     const userId = requirePrincipal(context).userId
-    const result = await this.store.query<{ value: unknown }>(this.sql(`
+    const result = await this.db.query<{ value: unknown }>(this.sql(`
       SELECT value
         FROM system_user_preference
        WHERE user_id = ? AND application = ?
@@ -44,7 +44,7 @@ export class UserPreferenceService {
     if (Buffer.byteLength(serialized, 'utf8') > MAX_VALUE_BYTES) {
       throw platformError('validation', '设置内容过大，请缩小图片或减少自定义背景')
     }
-    const sql = this.store.dialect === 'postgres'
+    const sql = this.db.dialect === 'postgres'
       ? `
         INSERT INTO system_user_preference (user_id, application, value, update_time)
         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
@@ -59,12 +59,12 @@ export class UserPreferenceService {
           value = excluded.value,
           update_time = CURRENT_TIMESTAMP
       `
-    await this.store.query(this.sql(sql), [userId, normalizedApplication, serialized])
+    await this.db.query(this.sql(sql), [userId, normalizedApplication, serialized])
     return true
   }
 
   private sql(sql: string): string {
-    if (this.store.dialect !== 'postgres') {
+    if (this.db.dialect !== 'postgres') {
       return sql
     }
     let index = 0

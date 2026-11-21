@@ -7,11 +7,14 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
+    "./di": "./backend/di.ts"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*"
   }
 }

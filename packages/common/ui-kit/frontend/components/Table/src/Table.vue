@@ -6,6 +6,7 @@ import { setIndex } from './helper'
 import { getSlot } from '../../../utils/tsxHelper'
 import type { TableProps } from './types'
 import { set } from 'lodash-es'
+import { pageTotal } from '../../../utils/paging'
 import { Pagination, TableColumn, TableSetPropsType, TableSlotDefault } from '../../../types/schema'
 
 export default defineComponent({
@@ -108,7 +109,7 @@ export default defineComponent({
 
     const pagination = computed(() => {
       // update by 芋艿：保持和 Pagination 组件的逻辑一致
-      return Object.assign(
+      const merged = Object.assign(
         {
           small: false,
           background: true,
@@ -121,6 +122,10 @@ export default defineComponent({
         },
         unref(getProps).pagination
       )
+      // 页面常把后端 `total`（字符串）直接塞进 pagination；本组件的 `total` 会原样进
+      // `ElPagination`，而它用 `typeof total !== 'number'` 判「没传」，收到字符串会
+      // 打一条「已废弃用法」警告并吞掉整条分页栏。收敛口径与 `Pagination.vue` 一致。
+      return { ...merged, total: pageTotal(merged.total) }
     })
 
     watch(

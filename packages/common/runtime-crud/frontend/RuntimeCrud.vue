@@ -63,32 +63,19 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Setting } from '@element-plus/icons-vue'
-import request from '@ui-kit/http'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
+import type { MetadataDocument, MetadataField } from '../shared/index.ts'
 import { createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages'
-
-interface MetadataField {
-  prop: string
-  label?: string
-  search?: boolean
-  [key: string]: unknown
-}
-
-interface MetadataDocument {
-  code?: unknown
-  option?: {
-    column?: MetadataField[]
-    [key: string]: unknown
-  }
-  [key: string]: unknown
-}
+import { useRuntimeCrudService } from './service'
 
 const props = defineProps<{ resource: string; metadataEditable?: boolean }>()
 const { t } = useI18n({ useScope: 'local', messages })
 const state = reactive(initialState())
 const form = ref<Row>({})
-const controller = createController(request, state, {
+// 页面只拿 token：资源端点与传输形态都由 backend 实现决定。
+const service = useRuntimeCrudService()
+const controller = createController(service, state, {
   failed: t('failed'), invalid: t('invalid'), denied: t('denied'), missingId: t('missingId')
 })
 const metadataEditable = computed(() => props.metadataEditable === true && state.metadata?.metadataEditable !== false)
@@ -98,7 +85,7 @@ const metadataSaving = ref(false)
 const metadataError = ref('')
 const metadataText = ref('')
 const metadataDocument = ref<MetadataDocument | null>(null)
-const queryFields = computed(() => {
+const queryFields = computed<MetadataField[]>(() => {
   const columns = metadataDocument.value?.option?.column
   if (!Array.isArray(columns)) return []
   return columns
@@ -124,12 +111,7 @@ async function openMetadataEditor() {
   metadataLoading.value = true
   metadataError.value = ''
   try {
-    const result = await request.get<{ list?: Array<{ code?: string; definition?: string }> }>({
-      url: '/runtime-crud/runtime_resource/page',
-      params: { code: props.resource, pageNo: 1, pageSize: 1 },
-      mode: 'api',
-    })
-    const row = result.list?.[0]
+    const row = await service.definition(props.resource)
     if (row?.code !== props.resource || typeof row.definition !== 'string') {
       throw new Error(t('metadataMissing'))
     }
@@ -170,11 +152,7 @@ async function saveMetadata() {
     if (definition.code !== props.resource) {
       throw new Error(t('metadataCodeMismatch'))
     }
-    await request.put({
-      url: '/runtime-crud/runtime_resource/update',
-      data: { code: props.resource, definition: JSON.stringify(definition) },
-      mode: 'api',
-    })
+    await service.saveDefinition(props.resource, definition)
     metadataDialogVisible.value = false
     ElMessage.success(t('saved'))
     await controller.select(props.resource)

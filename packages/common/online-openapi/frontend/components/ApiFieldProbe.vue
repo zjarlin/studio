@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { API_ROOT_PATH, flattenPaths, parseValuePath } from '../api-value.mjs'
-import type { ApiInvocation } from '../types'
+import type { ApiInvocation, ProbeField } from '../types.ts'
 
 // 接口试读：把一次真实响应的字段摊平成可点选的路径清单。
 // 试读与运行态走宿主注入的同一个调用端口，所以这里看到的字段就是运行时会拿到的结构；
@@ -14,15 +14,6 @@ const props = defineProps<{
   invoke: (input: { code: string; variables: Record<string, unknown> }) => Promise<ApiInvocation | undefined>
 }>()
 const emit = defineEmits<{ pick: [path: string] }>()
-
-/** 一条可点选路径；`scope` 标记它取的是整包还是某一行的字段。 */
-interface ProbeField {
-  path: string
-  type: string
-  preview: string
-  bindable: boolean
-  scope: 'root' | 'row'
-}
 
 const probing = ref(false)
 const error = ref('')

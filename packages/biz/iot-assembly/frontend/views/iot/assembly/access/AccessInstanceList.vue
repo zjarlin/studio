@@ -21,14 +21,7 @@
 </template>
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-
-interface AccessSlotView {
-  slot: string
-  title: string
-  subtitle: string
-  connectionId: string | null
-  connectionName?: string
-}
+import type { AccessSlotView } from './instanceScope.mjs'
 
 defineProps<{ slots: AccessSlotView[]; modelValue: string; label: string }>()
 const emit = defineEmits<{ 'update:modelValue': [slot: string] }>()

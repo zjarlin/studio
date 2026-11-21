@@ -15,9 +15,9 @@
 declare module 'vue-router' {
   interface RouteMeta {
     /**
-     * 壳外页面：不套 `AdminLayout`、不挂租户切换器，也不做登录拦截。
+     * 公开页面：不挂登录后的会话壳，也不做登录拦截。移动业务布局本身不表示公开。
      * 读：`ui/src/App.vue`（`RouterView v-if="route.meta.public"`）、
-     * `ui/src/router.ts` 的 `beforeEach`、`@zjarlin/layout/AdminLayout.vue` 的 `showTenantSelect`。
+     * `ui/src/router.ts` 的 `beforeEach`。
      */
     public?: boolean
     /**
@@ -28,7 +28,7 @@ declare module 'vue-router' {
     hidden?: boolean
     /**
      * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
-     * 读：`@zjarlin/layout/AdminLayout.vue` 的 `pageTitle`、`@zjarlin/layout/usePageTabs.ts`、
+     * 读：`@zjarlin/layout/useShellLayout.ts` 的 `useLayoutSession`、`@zjarlin/layout/usePageTabs.ts`、
      * `ui/src/router.ts` 的 `homePage`。
      */
     titleKey?: string

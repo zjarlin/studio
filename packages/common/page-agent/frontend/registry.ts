@@ -20,6 +20,17 @@ function makeRegistry() {
   return { revision, registry }
 }
 const key: InjectionKey<ReturnType<typeof makeRegistry>> = Symbol('page-agent')
+/**
+ * deep-chat 的连接回调信号：面板只用到「开流 / 关流 / 回填 / 停止」四个钩子。
+ * 形状由 deep-chat 的 `connect.handler` 决定，单独放这里供页面与后续自定义渠道复用。
+ */
+export interface ChatSignals {
+  onOpen: () => void
+  onClose: () => void
+  onResponse: (response: { text?: string; error?: string }) => Promise<void>
+  stopClicked: { listener: () => void }
+}
+
 export function providePageAgent() {
   const value = makeRegistry()
   provide(key, value)

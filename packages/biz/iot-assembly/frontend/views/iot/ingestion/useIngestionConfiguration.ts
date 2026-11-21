@@ -1,8 +1,14 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import request from '@ui-kit/http'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import {
+  IotIngestionService,
+  type AssemblyTarget,
+  type IngestionBindingKind,
+  type SavedId
+} from '../../../../shared/index.ts'
 import type {
   Capability,
   ConnectionDraft,
@@ -32,6 +38,12 @@ function propertyTitle(documents: ModelDocument[], fullKey: string): string {
 
 export function useIngestionConfiguration(owner: WorkspaceOwner) {
   const { t } = useI18n()
+  // 页面只拿 token：绑定端点的前缀、批大小与传输形态都由 backend 实现决定。
+  const service = requireService(IotIngestionService)
+  const target: AssemblyTarget = {
+    kind: owner.modelCode === 'iotProduct' ? 'product' : 'device',
+    id: String(owner.id)
+  }
   const capabilities = ref<Capability[]>([])
   const models = ref<ThingModel[]>([])
   const connections = ref<ConnectionDraft[]>([])
@@ -221,31 +233,17 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     capability(item.capabilityKey)?.displayName || item.capabilityKey || t('iotIngestion.generic')
   const modelTitle = (id: string | number) =>
     models.value.find((model) => String(model.id) === String(id))?.name || String(id)
-  /** 当前 owner 是所有者的产品/设备：装配以业务 id 为键，模型库挂在它的图节点下。 */
-  const assemblyKind = owner.modelCode === 'iotProduct' ? 'product' : 'device'
-
   async function load() {
     busy.value = true
     ready.value = false
     failure.value = ''
     try {
-      const [drivers, assembly, connectionPage, bindingPage, config, binding] = await Promise.all([
-        request.get<Capability[]>({ url: '/iot/driver/capabilities' }),
-        request.get<AssemblyView>({
-          url: `/iot/${assemblyKind}/assembly`,
-          params: { id: String(owner.id) }
-        }),
-        request.get<{ list: ConnectionBinding[] }>({
-          url: '/iot/driver-binding/page',
-          params: { pageNo: 1, pageSize: 500, ownerNodeId: String(owner.id) }
-        }),
-        request.get<{ list: ThingBinding[] }>({
-          url: '/iot/thing-binding/page',
-          params: { pageNo: 1, pageSize: 500, ownerNodeId: String(owner.id) }
-        }),
-        request.get<JsonSchema>({ url: '/iot/ingestion/connection-schema' }),
-        request.get<JsonSchema>({ url: '/iot/ingestion/binding-schema' })
+      const [drivers, bootstrap] = await Promise.all([
+        service.listCapabilities(),
+        service.bootstrap(target)
       ])
+      const { assembly, connections: connectionPage, things: bindingPage } = bootstrap
+      const { connectionSchema: config, bindingSchema: binding } = bootstrap
       capabilities.value = drivers
       // 下拉只列当前产品/设备有效物模型的属性项（本体 + 组件实例，键已带组件前缀）。
       models.value = (assembly.interactions || [])
@@ -258,11 +256,11 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
         }))
       genericConnection.value = config
       genericBinding.value = binding
-      connections.value = (connectionPage.list || []).map((item) => ({
+      connections.value = (connectionPage || []).map((item) => ({
         ...item,
         key: String(item.id)
       }))
-      things.value = (bindingPage.list || []).map((item) => {
+      things.value = (bindingPage || []).map((item) => {
         const thing: ThingDraft = {
           ...item,
           key: String(item.id),
@@ -448,19 +446,17 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
       )
     )
   }
+  /** 新建/更新一条绑定；后端的 `SavedId` 可能是裸主键，也可能是 `{ id }`。 */
   async function persist(
     item: ConnectionDraft | ThingDraft,
     data: Record<string, unknown>,
-    base: string
+    kind: IngestionBindingKind
   ) {
     if (item.id !== undefined) {
-      await request.put({ url: `${base}/update`, data })
+      await service.updateBinding(kind, data)
       return
     }
-    const result = await request.post<{ id: string | number } | string | number>({
-      url: `${base}/create`,
-      data
-    })
+    const result: SavedId = await service.createBinding(kind, data)
     item.id = typeof result === 'object' ? result.id : result
     if (item.id === undefined || item.id === null) throw new Error(t('iotIngestion.saveFailed'))
   }
@@ -482,7 +478,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
             ownerNodeId: String(owner.id),
             configuration: item.configuration
           },
-          '/iot/driver-binding'
+          'connection'
         )
       }
       for (const item of things.value) {
@@ -501,19 +497,16 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
             ownerNodeId: String(owner.id),
             configuration: item.configuration
           },
-          '/iot/thing-binding'
+          'thing'
         )
       }
       // 先删除映射再删除连接，成功项立即出队；失败重试不会重建已保存的草稿。
-      for (const [queue, base] of [
-        [removedThings, '/iot/thing-binding'],
-        [removedConnections, '/iot/driver-binding']
+      for (const [queue, kind] of [
+        [removedThings, 'thing'],
+        [removedConnections, 'connection']
       ] as const) {
         while (queue.value.length) {
-          await request.delete({
-            url: `${base}/delete`,
-            params: { id: queue.value[0] }
-          })
+          await service.deleteBinding(kind, queue.value[0])
           queue.value.shift()
         }
       }

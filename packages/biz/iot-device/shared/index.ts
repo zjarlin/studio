@@ -74,19 +74,6 @@ export interface CategorySource {
   changeParent(input: TreeParentInput): Promise<unknown>
 }
 
-export interface IotDeviceRequestOptions {
-  readonly url: string
-  readonly params?: Readonly<Record<string, unknown>> | object
-  readonly data?: unknown
-}
-
-export interface IotDeviceTransport {
-  get<T = any>(options: IotDeviceRequestOptions): Promise<T>
-  post<T = any>(options: IotDeviceRequestOptions): Promise<T>
-  put<T = any>(options: IotDeviceRequestOptions): Promise<T>
-  delete<T = any>(options: IotDeviceRequestOptions): Promise<T>
-}
-
 export interface IotDeviceAssemblyView {
   revision: string
 }
@@ -147,6 +134,49 @@ export interface IotDeviceService {
   getIotDeviceAssembly(id: EntityId): Promise<IotDeviceAssemblyView>
   applyIotDeviceProduct(data: IotDeviceProductAssignment): Promise<unknown>
 }
+
+/**
+ * 树形侧栏的一行：产品 / 设备分类树在前端只用到 id、name 与子节点。
+ *
+ * 与后端 `TreeNode` 的区别是「可选 children」：前端把叶子节点的 `children` 当作
+ * 未加载而不是空数组，避免树组件画出一个空展开箭头。
+ */
+export interface AssetTreeRow {
+  id: string
+  name: string
+  children?: AssetTreeRow[]
+}
+
+/** 资产工作台的三种形态：只读、新建、编辑。 */
+export type WorkspaceMode = 'view' | 'create' | 'update'
+
+/** 关联选择器里的候选（分类 / 分组等）：只要 id 与展示名。 */
+export interface RelationOption {
+  id: EntityId
+  name?: string
+}
+
+/** 设备表单的分类关联：提交 `categoryIds`，回显 `categories` 对象列表。 */
+export interface DeviceRelationFormValues {
+  categoryIds?: EntityId[]
+  categories?: RelationOption[]
+}
+
+/**
+ * 设备表单模型。
+ *
+ * 设备字段本身是开放的（`EntityInput`，后端按元数据校验），表单额外携带的是
+ * 「分类关联」这两种表达：平铺 ID 用于提交，对象列表用于回显。
+ */
+export type IotDeviceFormData = EntityInput & DeviceRelationFormValues
+
+/** 产品表单的分类关联：产品只有一个所属分类，提交 `categoryId`。 */
+export interface ProductRelationFormValues {
+  categoryId?: EntityId
+  category?: RelationOption
+}
+
+export type IotProductFormData = EntityInput & ProductRelationFormValues
 
 export const IOT_DEVICE_SERVICE = "iot.device.service" as const
 

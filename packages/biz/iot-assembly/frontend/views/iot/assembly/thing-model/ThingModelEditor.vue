@@ -79,25 +79,21 @@ import {
   parseThingModelRows,
   uniqueKey,
   validateThingModelRows,
+  type ThingModelGridHandle,
   type ThingModelRows
 } from './thingModelDocument'
 
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-interface GridHandle {
-  stopEditing: () => void
-  refreshCells: () => void
-}
-
 const rows = ref<ThingModelRows>(emptyThingModelRows())
 const parseError = ref('')
 const activeTab = ref('properties')
 let emitted = ''
 
-const propertyGrid = ref<GridHandle>()
-const actionGrid = ref<GridHandle>()
-const eventGrid = ref<GridHandle>()
+const propertyGrid = ref<ThingModelGridHandle>()
+const actionGrid = ref<ThingModelGridHandle>()
+const eventGrid = ref<ThingModelGridHandle>()
 
 watch(
   () => props.modelValue,

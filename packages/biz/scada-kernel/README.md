@@ -65,5 +65,5 @@ node --test studio/packages/biz/scada-kernel/frontend/graphics/*.test.mjs \
            studio/packages/biz/scada-kernel/frontend/protocol/*.test.mjs
 ```
 
-本机最近一次实测：`# tests 72 / pass 72 / fail 0`。全量类型检查与构建在 182 TeamCity 执行
-（`cd ui && npm run typecheck`、`npm run build`），本机不安装、不构建。
+2026-11-21 本地实测（走宿主别名钩子，11 个文件）：`# tests 89 / pass 89 / fail 0`。
+类型检查本地可跑（`cd ui && npm run typecheck`），生产打包（`npm run build`）在 182 TeamCity 执行。

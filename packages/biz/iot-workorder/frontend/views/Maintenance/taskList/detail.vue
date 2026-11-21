@@ -54,16 +54,17 @@ import TaskForm from './addForm.vue'
 import TaskDetailCard from './components/TaskDetailCard.vue'
 import HistoryCard from './components/HistoryCard.vue'
 import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
+import { pageTotal } from '@ui-kit/utils/paging'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
-  deleteTask,
-  deleteTasks,
-  getHistory,
-  getTask,
+  MaintenanceTaskService,
   statusType,
   taskDetailPath,
-  taskListPath
-} from './api/task'
-import type { MaintenanceTask } from './api/task'
+  taskListPath,
+  type MaintenanceTask
+} from '../../../../shared/index.ts'
+
+const taskService = requireService(MaintenanceTaskService)
 
 const route = useRoute()
 const router = useRouter()
@@ -106,7 +107,7 @@ const load = async () => {
   }
   loading.value = true
   try {
-    const result = await getTask(id.value)
+    const result = await taskService.getTask(id.value)
     if (requestGeneration !== generation) return
     task.value = result
     await loadHistory()
@@ -127,11 +128,12 @@ const loadHistory = async () => {
   historyError.value = ''
   selected.value = []
   try {
-    const result = await getHistory({ id: taskId, pageNo: pageNo.value, pageSize })
+    const result = await taskService.getHistory({ id: taskId, pageNo: pageNo.value, pageSize })
     if (requestGeneration !== historyGeneration || taskId !== id.value) return
     history.value = result.list
-    total.value = result.total
-    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    const count = pageTotal(result.total)
+    total.value = count
+    const lastPage = Math.max(1, Math.ceil(count / pageSize))
     if (pageNo.value > lastPage) await changePage(lastPage, true)
   } catch (reason) {
     if (requestGeneration !== historyGeneration || taskId !== id.value) return
@@ -160,7 +162,7 @@ const removeCurrent = async () => {
   if (!task.value || deleting.value || !(await confirmDelete())) return
   deleting.value = true
   try {
-    if (!(await deleteTask(task.value.id))) {
+    if (!(await taskService.deleteTask(task.value.id))) {
       message.warning('任务未删除，请刷新后重试')
       return
     }
@@ -174,7 +176,7 @@ const removeHistory = async (taskId: string) => {
   if (deleting.value || !(await confirmDelete())) return
   deleting.value = true
   try {
-    if (!(await deleteTask(taskId))) {
+    if (!(await taskService.deleteTask(taskId))) {
       message.warning('任务未删除，请刷新后重试')
       return
     }
@@ -188,7 +190,7 @@ const removeSelected = async () => {
   if (!selected.value.length || deleting.value || !(await confirmDelete())) return
   deleting.value = true
   try {
-    if (!(await deleteTasks([...selected.value]))) {
+    if (!(await taskService.deleteTasks([...selected.value]))) {
       message.warning('任务未删除，请刷新后重试')
       return
     }

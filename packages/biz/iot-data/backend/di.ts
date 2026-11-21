@@ -1,5 +1,5 @@
-import { Single } from '@zjarlin/cordis-ext/frontend'
-import request from '@ui-kit/http'
+import { inject, Single } from '@zjarlin/cordis-ext/frontend'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'
 import {
   IOT_DEVICE_DATA_SERVICE,
   IOT_DEVICE_DATA_SERVICE_NAME,
@@ -9,18 +9,20 @@ import {
   type IotDeviceDataService,
 } from '../shared/index.ts'
 
-/** 设备遥测 HTTP 实现，传输由宿主配置。 */
+/** 设备遥测 HTTP 实现；传输从容器取宿主绑定的那一份。 */
 @Single(IOT_DEVICE_DATA_SERVICE)
 export class HttpIotDeviceDataService implements IotDeviceDataService<IotDeviceDataRecord> {
+  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {}
+
   getIotDeviceDataPage(params: Record<string, unknown>) {
-    return request.get({ url: '/iot/device-data/page', params })
+    return this.request.get({ url: '/iot/device-data/page', params })
   }
 
   getIotDeviceData(id: EntityId) {
-    return request.get({ url: '/iot/device-data/get', params: { id } })
+    return this.request.get({ url: '/iot/device-data/get', params: { id } })
   }
 
   listIotDeviceDataByCondition(data?: EntityInput) {
-    return request.post({ url: '/iot/device-data/list-by-condition', data })
+    return this.request.post({ url: '/iot/device-data/list-by-condition', data })
   }
 }

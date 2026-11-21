@@ -64,7 +64,7 @@ else console.log(sample.value, sample.timestamp)
 
 ## 验证
 
-本机只做编辑与只读静态核对，**不装依赖、不跑测试**；测试在 182 TeamCity 执行。
+本地可做编辑、静态核对与 `node --test` 纯函数用例；本包测试要跑 `bun` 与真实 socket，本地没有 `bun`（`bun: command not found`），这部分在容器或 182 TeamCity 执行。
 
 ```bash
 # 182，容器内（宿主机没有 bun）

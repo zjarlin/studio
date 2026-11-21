@@ -9,7 +9,9 @@
     ".": "./backend/index.ts",
     "./backend": "./backend/index.ts",
     "./frontend": "./frontend/index.ts",
-    "./frontend/vue": "./frontend/vue.ts"
+    "./frontend/vue": "./frontend/vue.ts",
+    "./resolver": "./resolver.ts",
+    "./container": "./container.ts"
   },
   "scripts": {
     "test": "bun test tests",

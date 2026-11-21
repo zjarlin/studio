@@ -98,13 +98,18 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 
-import { AlertConfigApi } from '../api/alert-config'
-import type { AlertConfig } from '../api/alert-config'
-import { PushRecipientApi } from '../api/push-recipient'
-import type { PushRecipient } from '../api/push-recipient'
-import { formatRuleLabel, RuleOptionApi } from '../api/rule-engine'
-import type { RuleOption } from '../api/rule-engine'
-import { SceneRuleApi } from '../api/scene-rule'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  AlertConfigService,
+  PushRecipientService,
+  RuleOptionService,
+  SceneRuleService,
+  formatRuleLabel,
+  type AlertConfig,
+  type AlertConfigFormData,
+  type PushRecipient,
+  type RuleOption
+} from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import type { MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
@@ -115,20 +120,10 @@ import type { FormRules } from 'element-plus'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
 
 const { mailTemplate, notifyTemplate, smsTemplate } = resolveSystemServices(inject)
-
-interface AlertConfigFormData {
-  id?: EntityId
-  name: string
-  description?: string
-  level?: number
-  status: number
-  receiveTypes: number[]
-  smsTemplateCode?: string
-  mailTemplateCode?: string
-  notifyTemplateCode?: string
-  sceneRuleIds: EntityId[]
-  pushRecipientIds: EntityId[]
-}
+const configService = requireService(AlertConfigService)
+const recipientService = requireService(PushRecipientService)
+const ruleOptionService = requireService(RuleOptionService)
+const sceneRuleService = requireService(SceneRuleService)
 
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
@@ -178,7 +173,7 @@ const formatRecipientLabel = (r: PushRecipient): string => {
 const searchRules = async (keyword?: string) => {
   ruleLoading.value = true
   try {
-    ruleOptions.value = await RuleOptionApi.list(keyword)
+    ruleOptions.value = await ruleOptionService.list(keyword)
   } finally {
     ruleLoading.value = false
   }
@@ -186,7 +181,7 @@ const searchRules = async (keyword?: string) => {
 
 // 历史配置里的规则编号来自旧场景联动表，回显名称时补一份旧表数据源。
 const loadLegacyRuleNames = async () => {
-  const rules = await SceneRuleApi.simpleList().catch(() => [])
+  const rules = await sceneRuleService.simpleList().catch(() => [])
   legacyRuleNames.value = Object.fromEntries(
     rules.filter((rule) => Boolean(rule.id)).map((rule) => [String(rule.id), rule.name])
   )
@@ -212,7 +207,7 @@ const loadSelectedRuleNames = async (ids: EntityId[]) => {
   if (missing.length === 0) return
   resolvedRules.value = [
     ...resolvedRules.value,
-    ...Object.values(await RuleOptionApi.resolve(missing))
+    ...Object.values(await ruleOptionService.resolve(missing))
   ]
 }
 
@@ -237,14 +232,14 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
   loading.value = true
   try {
     const [recipientList] = await Promise.all([
-      PushRecipientApi.simpleList(),
+      recipientService.simpleList(),
       searchRules(),
       loadLegacyRuleNames()
     ])
     recipients.value = recipientList
     await loadTemplateOptions()
     if (id) {
-      const config = await AlertConfigApi.get(id)
+      const config = await configService.get(id)
       formData.value = {
         id: config.id,
         name: config.name,
@@ -292,10 +287,10 @@ const submit = async () => {
   try {
     const payload = toPayload()
     if (type.value === 'create') {
-      await AlertConfigApi.create(payload)
+      await configService.create(payload)
       message.success('创建成功')
     } else {
-      await AlertConfigApi.update(payload)
+      await configService.update(payload)
       message.success('修改成功')
     }
     visible.value = false

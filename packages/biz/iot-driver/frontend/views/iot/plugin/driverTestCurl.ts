@@ -1,8 +1,5 @@
-import {
-  IotDriverApi,
-  type IotDriverVO,
-  type IotDriverTestCurlVO
-} from './driver-api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { IotDriverService, type IotDriverTestCurlVO, type IotDriverVO } from '../../../../shared/index.ts'
 import { appConfig, getAccessToken } from '@ui-kit/host'
 
 const apiBaseUrl = () => {
@@ -19,7 +16,7 @@ export const getLoadedDriverTestCurls = async (pluginKey?: string) => {
   if (!pluginKey) {
     return [] as IotDriverTestCurlVO[]
   }
-  const drivers = await IotDriverApi.getDriverList()
+  const drivers = await requireService(IotDriverService).getDriverList()
   const driver = drivers.find((item) => item.driverKey === pluginKey)
   if (!driver) {
     return []

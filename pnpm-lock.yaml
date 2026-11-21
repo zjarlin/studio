@@ -10,8 +10,38 @@ importers:
 
   lib/biz/scada/src/main/resources/scada-runtime: {}
 
+  packages/biz/database-settings:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.1
+        version: 2.3.2(vue@3.5.44(typescript@6.0.3))
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
+      '@zjarlin/layout':
+        specifier: workspace:*
+        version: link:../../common/layout
+      '@zjarlin/plugin-market':
+        specifier: workspace:*
+        version: link:../../common/plugin-market
+      '@zjarlin/system-auth':
+        specifier: workspace:*
+        version: link:../../system/system-auth
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@6.0.3)
+
   packages/biz/iot-alert:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -85,9 +115,18 @@ importers:
       '@zjarlin/plc4x-ts':
         specifier: workspace:*
         version: link:../../common/plc4x-ts
+      '@zjarlin/system-dict-ui':
+        specifier: workspace:*
+        version: link:../../system/system-dict
+      '@zjarlin/system-permission':
+        specifier: workspace:*
+        version: link:../../system/system-permission
 
   packages/biz/iot-driver:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -103,6 +142,9 @@ importers:
 
   packages/biz/iot-overview:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -118,6 +160,9 @@ importers:
 
   packages/biz/iot-rule:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -130,6 +175,12 @@ importers:
 
   packages/biz/iot-workorder:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
+      '@zjarlin/system-tenant-ui':
+        specifier: workspace:*
+        version: link:../../system/system-tenant
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -598,6 +649,9 @@ importers:
 
   packages/common/demo-screen:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
@@ -869,9 +923,15 @@ importers:
       '@zjarlin/system-auth':
         specifier: workspace:*
         version: link:../../system/system-auth
+      '@zjarlin/system-dict-ui':
+        specifier: workspace:*
+        version: link:../../system/system-dict
       '@zjarlin/system-permission':
         specifier: workspace:*
         version: link:../../system/system-permission
+      '@zjarlin/system-user-ui':
+        specifier: workspace:*
+        version: link:../../system/system-user
       '@amap/amap-jsapi-loader':
         specifier: ^1.0.1
         version: 1.0.1
@@ -1171,6 +1231,9 @@ importers:
       '@zjarlin/config-center':
         specifier: workspace:*
         version: link:../../common/config-center
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../../common/plugin-market
@@ -1260,6 +1323,9 @@ importers:
       '@trpc/server':
         specifier: 11.28.3
         version: 11.28.3(typescript@6.0.3)
+      '@zjarlin/config-center':
+        specifier: workspace:*
+        version: link:../../common/config-center
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
@@ -1275,6 +1341,9 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      '@zjarlin/system-auth':
+        specifier: workspace:*
+        version: link:../system-auth
       '@zjarlin/system-post-ui':
         specifier: workspace:*
         version: link:../system-post

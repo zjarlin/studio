@@ -17,6 +17,8 @@
     "typecheck": "pnpm --dir packages/common/openapi-workbench typecheck && pnpm --dir packages/common/permission-meta typecheck",
     "test:permission-meta": "pnpm --dir packages/common/permission-meta test",
     "test:feature-package": "node --test scripts/feature-package-check/index.test.mjs && node --test scripts/feature-package-check/boundaries.test.mjs && node --test scripts/feature-package-check/host-scripts.test.mjs",
+    "test:frontend-architecture": "node --test scripts/frontend-architecture-check/index.test.mjs",
+    "check:frontend-architecture": "node scripts/frontend-architecture-check/cli.mjs",
     "test:system-user": "node --test 'packages/system/system-user/frontend/**/*.test.mjs'",
     "test:page-symbols": "node --test scripts/page-symbols/virtual-page-catalog.test.mjs && node --test scripts/page-symbols/source-aliases.test.mjs && node --test scripts/page-symbols/archive-source.test.mjs && node --test scripts/page-symbols/source-api-calls.test.mjs && node --test scripts/page-symbols/verify-locked-dependencies.mjs",
     "test:ui-kit": "node --test 'packages/common/ui-kit/frontend/**/*.test.mjs'",

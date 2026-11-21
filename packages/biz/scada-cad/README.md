@@ -62,14 +62,19 @@ node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/decode.te
            studio/packages/biz/scada-cad/frontend/graphics/cad-import/import.test.mjs
 ```
 
-本机当前实测：两个用例都报 `Cannot find package 'dxf-parser'`——本机不安装 `studio` 依赖，
-这是依赖缺失而非用例失败。构建机（182 TeamCity）执行：
+`node --test` 直跑会报 `Cannot find package 'dxf-parser'`——那是依赖解析未经过宿主别名钩子，不是用例失败。
+用宿主的钩子入口即可在本地跑：
 
 ```bash
-node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/*.test.mjs
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-cad/frontend/graphics/cad-import/*.test.mjs'
+```
+
+2026-11-21 本地实测 `# tests 13 / pass 13 / fail 0`。真实 DWG 的浏览器用例需要样本文件与 Playwright，在 182 TeamCity 执行：
+
+```bash
 cd ui && DWG_FIXTURE=/path/to/sample.dwg npm run test:cad:browser
 ```
 
 真实 DWG 样本由环境变量提供，客户原图不入库；浏览器证据写入宿主 `ui/artifacts/cad-import/`。
 **第三方许可**：`@mlightcad/libredwg-web` 与 LibreDWG 为 GPL-3.0，分发含该解码器的产物须遵守其许可
-并提供对应源码与许可文本，不能把第三方库宣称为 MIT。本机不安装、不构建。
+并提供对应源码与许可文本，不能把第三方库宣称为 MIT。生产打包在 182 TeamCity 执行。

@@ -1,39 +1,50 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ConfigurationCenterInput,
-  SessionRevisionSource,
+  SettingsPersistencePort,
   ConfigurationCenterService,
   CustomConfig,
   CustomConfigHandle
 } from '../shared/index.ts'
 import { createShellConfiguration, type ShellConfiguration } from './application.ts'
 import { publishAppConfig, DEFAULT_APP_CONFIG, appConfig } from './active.ts'
+import { HOST_CONFIG, HOST_CONFIGURATION } from '../shared/index.ts'
 
 /** 把配置中心实现接入 Cordis，并绑定会话刷新与 Fiber 清理。 */
 export async function installConfigurationCenter(
   root: Context,
-  input: ConfigurationCenterInput
+  input: ConfigurationCenterInput,
+  persistence?: SettingsPersistencePort
 ): Promise<void> {
-  const runtime = createShellConfiguration(input.build, input.platform, input.persistence)
+  const runtime = createShellConfiguration(input.build, input.platform, persistence)
   root.effect(() => {
     publishAppConfig(runtime.appConfig)
     return () => {
+      runtime.dispose()
       if (appConfig === runtime.appConfig) publishAppConfig(DEFAULT_APP_CONFIG)
     }
   })
-  const bind = input.bind
-  if (bind) root.effect(() => bind(runtime))
-  const service = createCordisConfigurationService(root, runtime, input.sessionRevision)
-  root.provide('host:configuration', service)
+  const service = createCordisConfigurationService(runtime)
+  // 唯一注册表：容器绑定 `HOST_CONFIG`（端口对象）与 `HOST_CONFIGURATION`（Cordis 服务）。
+  // `bind` 回调不再需要 —— 端口模块直接从容器读同一份 `runtime`。
+  root.di.bindInstance(HOST_CONFIG, {
+    appConfig: runtime.appConfig,
+    settings: runtime.settings,
+    settingsSaveState: runtime.settingsSaveState,
+    resetSettings: runtime.resetSettings,
+    reloadSettings: runtime.reloadSettings,
+    resolveAssetUrl: runtime.resolveAssetUrl
+  })
+  root.di.bindInstance(HOST_CONFIGURATION, service, {
+    cordisValue: (value) => value
+  })
   await runtime.initializeConfigurationCenter()
 }
 
 function createCordisConfigurationService(
-  owner: Context,
-  runtime: ShellConfiguration,
-  sessionRevision: SessionRevisionSource
+  runtime: ShellConfiguration
 ): ConfigurationCenterService<ShellConfiguration> {
-  const service: ConfigurationCenterService<ShellConfiguration> = {
+  return {
     value: runtime,
     registerCustomConfig<T extends Record<string, unknown>>(
       fiber: Context,
@@ -44,15 +55,4 @@ function createCordisConfigurationService(
       return handle
     }
   }
-
-  owner.effect(() => {
-    const unsubscribe = sessionRevision.subscribe(() => {
-      void runtime.reloadSettings()
-    })
-    return () => {
-      unsubscribe()
-      runtime.dispose()
-    }
-  }, 'host:configuration.lifecycle')
-  return service
 }

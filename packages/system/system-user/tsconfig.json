@@ -1,5 +1,5 @@
 {
-  // 本包的后端半边（菜单目录同步）；前端页面由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  // 服务端可以不装浏览器 peer；页面与浏览器 DI 适配器由 ui 的 vue-tsc 检查。
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ES2022",
@@ -17,5 +17,5 @@
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "backend/di.ts"]
 }

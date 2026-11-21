@@ -57,20 +57,9 @@ import { generateUUID } from '@ui-kit/utils/id'
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'
 import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
+import type { UploadImageFileType } from './types'
 
 defineOptions({ name: 'UploadImg' })
-
-type FileTypes =
-  | 'image/apng'
-  | 'image/bmp'
-  | 'image/gif'
-  | 'image/jpeg'
-  | 'image/pjpeg'
-  | 'image/png'
-  | 'image/svg+xml'
-  | 'image/tiff'
-  | 'image/webp'
-  | 'image/x-icon'
 
 // 接受父组件参数
 const props = defineProps({
@@ -113,10 +102,10 @@ const editImg = () => {
 const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
   const imgSize = rawFile.size / 1024 / 1024 < props.fileSize
   const imgType = props.fileType
-  if (!imgType.includes(rawFile.type as FileTypes))
+  if (!imgType.includes(rawFile.type as UploadImageFileType))
     ElNotification.warning('上传图片不符合所需的格式！')
   if (!imgSize) ElNotification.warning(`上传图片大小不能超过 ${props.fileSize}M！`)
-  return imgType.includes(rawFile.type as FileTypes) && imgSize
+  return imgType.includes(rawFile.type as UploadImageFileType) && imgSize
 }
 
 // 图片上传成功提示

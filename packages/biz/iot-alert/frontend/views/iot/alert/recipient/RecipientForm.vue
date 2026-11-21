@@ -28,11 +28,12 @@
 
 <script setup lang="ts">
 import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
-import { PushRecipientApi } from '../api/push-recipient'
-import type { PushRecipient } from '../api/push-recipient'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import type { FormInstance, FormRules } from 'element-plus'
 
+const recipient = requireService(PushRecipientService)
 const message = useMessage()
 const emit = defineEmits<{ success: [] }>()
 
@@ -111,10 +112,10 @@ const submitForm = async () => {
       email: formData.value.email?.trim() || undefined
     }
     if (formType.value === 'create') {
-      await PushRecipientApi.create(payload)
+      await recipient.create(payload)
       message.success('创建成功')
     } else {
-      await PushRecipientApi.update({ ...payload, id: editingId.value })
+      await recipient.update({ ...payload, id: editingId.value })
       message.success('修改成功')
     }
     drawerVisible.value = false

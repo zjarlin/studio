@@ -153,7 +153,7 @@ import type {
   RuleActionDefinition,
   RuleTemplateVariableDefinition,
   RuleWhenType,
-} from './api'
+} from '../../../../../shared/index.ts'
 import { defaultAction, defaultParamsFor } from './rule-defaults.mjs'
 import TemplateField from './TemplateField.vue'
 

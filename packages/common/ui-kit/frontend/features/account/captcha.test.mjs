@@ -31,6 +31,18 @@ const pending = () => {
   return { promise, resolve }
 }
 
+/**
+ * 把「按 URL 分派的桩」包成服务端口。
+ *
+ * 组件现在通过 `ServerCaptchaService` 取挑战与作答，端点映射归 `backend/di.ts`；
+ * 这里仍然按 URL 分派，是为了让「哪一步打哪个端点」这件事继续被断言到——
+ * 映射一旦改错，这些用例会立刻红。
+ */
+const port = (post) => ({
+  challenge: (payload, signal) => post('/system/captcha/get', payload, signal),
+  check: (payload, signal) => post('/system/captcha/check', payload, signal)
+})
+
 test('验证码配置由后端决定；未知、缺失或伪造配置不得当作关闭验证码', () => {
   assert.deepEqual(parseCaptchaConfig({ enabled: false, type: 'clickWord' }), {
     enabled: false,
@@ -59,7 +71,7 @@ test('滑块检查与登录证明使用同一明文，并兼容原 AES-ECB/PKCS7
   const session = createCaptchaSession({
     type: 'blockPuzzle',
     clientUid: 'client',
-    post: async (url, data) => {
+    port: port(async (url, data) => {
       calls.push(url)
       if (url.endsWith('/get')) {
         assert.deepEqual(data, { captchaType: 'blockPuzzle', clientUid: 'client' })
@@ -69,7 +81,7 @@ test('滑块检查与登录证明使用同一明文，并兼容原 AES-ECB/PKCS7
       assert.equal(data.captchaType, 'blockPuzzle')
       assert.equal(decrypt(data.pointJson), pointText)
       return { repCode: '0000' }
-    }
+    })
   })
   await session.load()
   assert.equal(decrypt(await session.verify(points)), `challenge-token---${pointText}`)
@@ -86,14 +98,14 @@ test('无密钥点选模式保留原明文协议，只在所有文字选完后�
   ]
   const session = createCaptchaSession({
     type: 'clickWord',
-    post: async (url, data) => {
+    port: port(async (url, data) => {
       if (url.endsWith('/get')) {
         return challenge('word-token', '')
       }
       checks += 1
       assert.equal(data.pointJson, JSON.stringify(points))
       return { repCode: '0000' }
-    }
+    })
   })
   await session.load()
   await assert.rejects(session.verify(points.slice(0, 1)), {
@@ -112,13 +124,13 @@ test('服务器拒绝和伪成功响应都不产生证明，失败挑战不能�
     let checks = 0
     const session = createCaptchaSession({
       type: 'blockPuzzle',
-      post: async (url) => {
+      port: port(async (url) => {
         if (url.endsWith('/get')) {
           return challenge()
         }
         checks += 1
         return response
-      }
+      })
     })
     await session.load()
     await assert.rejects(session.verify({ x: 80, y: 5 }))
@@ -130,12 +142,12 @@ test('服务器拒绝和伪成功响应都不产生证明，失败挑战不能�
 test('网络失败也消耗本地挑战，不产生可复用证明', async () => {
   const session = createCaptchaSession({
     type: 'blockPuzzle',
-    post: async (url) => {
+    port: port(async (url) => {
       if (url.endsWith('/get')) {
         return challenge()
       }
       throw new Error('offline')
-    }
+    })
   })
   await session.load()
   await assert.rejects(session.verify({ x: 80, y: 5 }), /offline/)
@@ -148,7 +160,10 @@ test('失效或不完整的图片响应不能建立可验证挑战', async () =>
     { repCode: '0000' },
     { repCode: '0000', repData: { token: 'token' } }
   ]) {
-    const session = createCaptchaSession({ type: 'blockPuzzle', post: async () => response })
+    const session = createCaptchaSession({
+      type: 'blockPuzzle',
+      port: port(async () => response)
+    })
     await assert.rejects(session.load())
     await assert.rejects(session.verify({ x: 80, y: 5 }))
   }
@@ -160,7 +175,7 @@ test('刷新后旧图片响应即使忽略 AbortSignal 也不能覆盖新挑战'
   let oldSignal
   const session = createCaptchaSession({
     type: 'blockPuzzle',
-    post: async (url, data, signal) => {
+    port: port(async (url, data, signal) => {
       if (url.endsWith('/check')) {
         assert.equal(data.token, 'fresh-token')
         return { repCode: '0000' }
@@ -171,7 +186,7 @@ test('刷新后旧图片响应即使忽略 AbortSignal 也不能覆盖新挑战'
         return oldRequest.promise
       }
       return challenge('fresh-token')
-    }
+    })
   })
   const oldLoad = session.load()
   const rejected = assert.rejects(oldLoad, { name: 'AbortError' })
@@ -191,14 +206,14 @@ test('过期挑战不再请求检查；取消后到达的成功响应不能产�
   const session = createCaptchaSession({
     type: 'blockPuzzle',
     now: () => time,
-    post: async (url, _data, signal) => {
+    port: port(async (url, _data, signal) => {
       if (url.endsWith('/get')) {
         return challenge()
       }
       checks += 1
       checkSignal = signal
       return check.promise
-    }
+    })
   })
   await session.load()
   time = CAPTCHA_LIFETIME

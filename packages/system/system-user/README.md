@@ -4,6 +4,11 @@
 
 维护、扩展与宿主接入规则（含后端同步的取舍与未迁移项）见 [AGENTS.md](AGENTS.md)。
 
+浏览器宿主依赖本包后，通过 `./di` 自动获得用户偏好存储。它实现配置中心的
+`SettingsPersistencePort`，从当前容器注入 `HOST_AUTH` 和 `HOST_REQUEST_CLIENT`；
+认证身份只用于缓存分区和发送前校验，接口不接收客户端指定的用户 ID。
+只使用服务端 `./backend` 的宿主不会加载浏览器实现。
+
 ## 页面注册
 
 [pages.ts](pages.ts) 只做一件事：
@@ -156,18 +161,18 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
    英文）。与 `system-foundation` / `system-runtime-crud` 的既有一致 —— 三个模块各回一种文案
    比偏离本身更难排查。
 
-## 侧栏菜单快捷管理（额外导出）
+## 侧栏菜单快捷管理（`./layout-plugin`）
 
 `@zjarlin/system-user-ui` 的 `layout-plugin` 不是页面，而是一个**可自动装配到任意宿主导航上的管理插件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。宿主只需把包列入直接依赖，Vite 会发现 `./layout-plugin`；不再由 `App.vue` 手工传组件和排序工厂。
 
-导出内容（[frontend/components/sidebar-menu-admin/index.ts](frontend/components/sidebar-menu-admin/index.ts)）：
+装配点只有两处（[frontend/components/sidebar-menu-admin](frontend/components/sidebar-menu-admin/README.md) 本身不含状态机）：
 
-- `SidebarContextMenu`：纯展示件，只管定位、Esc 关闭、把命令键回传，不碰接口/权限/路由。
-- `useSidebarMenuAdmin({ onEditMenu, onCreateMenu, onSaved })`：右键状态机 + 权限判定（`@ui-kit/host` 的 `checkPermi`，编辑 `system:menu:update`、新建 `system:menu:create`，两者皆无则不弹菜单）。
-- `useSidebarMenuSort(onSaved)`：拖拽排序，只接受同级前后移动，走 `PUT /system/menu/move`（`moveMenu`）。
-- 类型 `SidebarContextMenuItem` / `SidebarMenuRef` / `SidebarMenuTarget`。
+- `SidebarMenuAdminLayer.vue`：右键弹层 + 视图管理同一张 `MenuForm.vue`，对外只暴露 `open(item, event)`；`onSaved` 由 `AdminLayout` 注入 `reloadNavigation`。
+- `useSidebarMenuSort(onSaved)`：拖拽排序工厂，只接受同级前后移动，走注入的 `menu.moveMenu`（`PUT /system/menu/move`）。
 
-设计边界（详见 [该目录 README](frontend/components/sidebar-menu-admin/README.md)）：菜单身份由宿主塞进 `NavigationItem.data`（`menuId/menuType/menuParentId`），静态路由没有身份就没有右键菜单；表单一律复用视图管理的 `MenuForm.vue`；保存后怎么刷新由宿主 `onSaved` 决定（重取权限快照重建动态路由 / 重拉导航树）。
+右键状态机与展示件属于布局层，在 `@zjarlin/layout/sidebar-menu-admin`（`studio/packages/common/layout/frontend/sidebar-menu-admin`）：`SidebarContextMenu`、`useSidebarMenuAdmin({ onEditMenu, onCreateMenu, onSaved })`（权限走 `@ui-kit/host` 的 `checkPermi`，编辑 `system:menu:update`、新建 `system:menu:create`，两者皆无则不弹菜单）与类型 `SidebarContextMenuItem` / `SidebarMenuRef` / `SidebarMenuTarget`。本包不复制一份，也不为它们另建转导出入口。
+
+设计边界：菜单身份由宿主塞进 `NavigationItem.data`（`menuId/menuType/menuParentId`），静态路由没有身份就没有右键菜单；表单一律复用视图管理的 `MenuForm.vue`；保存后怎么刷新由 `AdminLayout` 决定（重取菜单与权限身份 / 重拉导航树）。
 
 ## 依赖
 
@@ -191,8 +196,7 @@ node --test 'packages/system/system-user/frontend/**/*.test.mjs'
 宿主 `ui/` 的 `npm test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成
 `.mjs` + `.d.mts`（同 `system-auth/shared/session.mjs` 的写法），不要把可测逻辑埋在 SFC 里。
 
-后端半边（本机只做编辑与只读静态核对，构建与测试在 182 执行；本包没有自己的 `node_modules`，
-tsc 与 bun 都借宿主 workspace 的那一份）：
+后端半边（本包没有自己的 `node_modules`，tsc 与 bun 都借宿主 workspace 的那一份；需要 Bun 的用例在 182 执行）：
 
 ```bash
 cd /w/studio/packages/system/system-user && ./node_modules/.bin/tsc --noEmit -p tsconfig.json

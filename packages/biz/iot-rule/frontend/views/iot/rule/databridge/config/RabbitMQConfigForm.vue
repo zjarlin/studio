@@ -31,7 +31,7 @@
   </el-form-item>
 </template>
 <script lang="ts" setup>
-import { IoTDataBridgeConfigType, RabbitMQConfig } from '../api'
+import { IoTDataBridgeConfigType, RabbitMQConfig } from '../../../../../../shared/index.ts'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@ui-kit/utils/is'
 

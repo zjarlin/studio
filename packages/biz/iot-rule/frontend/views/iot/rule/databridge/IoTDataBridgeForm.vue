@@ -73,7 +73,12 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getDictObj, getIntDictOptions } from '@ui-kit/host'
-import { DataBridgeApi, DataBridgeVO, IoTDataBridgeConfigType } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  DataBridgeService,
+  IoTDataBridgeConfigType,
+  type DataBridgeVO
+} from '../../../../../shared/index.ts'
 import {
   HttpConfigForm,
   KafkaMQConfigForm,
@@ -87,6 +92,7 @@ import {
 defineOptions({ name: 'IoTDataBridgeForm' })
 
 const { t } = useI18n() // 国际化
+const bridgeService = requireService(DataBridgeService)
 const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
@@ -154,7 +160,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await DataBridgeApi.getDataBridge(id)
+      formData.value = await bridgeService.getDataBridge(id)
     } finally {
       formLoading.value = false
     }
@@ -172,10 +178,10 @@ const submitForm = async () => {
   try {
     const data = formData.value as unknown as DataBridgeVO
     if (formType.value === 'create') {
-      await DataBridgeApi.createDataBridge(data)
+      await bridgeService.createDataBridge(data)
       message.success(t('common.createSuccess'))
     } else {
-      await DataBridgeApi.updateDataBridge(data)
+      await bridgeService.updateDataBridge(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

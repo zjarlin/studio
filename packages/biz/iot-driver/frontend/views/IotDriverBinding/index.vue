@@ -38,19 +38,19 @@
 </template>
 
 <script setup lang="ts">
-import * as IotDriverBindingApi from './IotDriverBindingApi'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DriverBindingService, type EntityId, type EntityRecord } from '../../../shared/index.ts'
 import IotDriverBindingDetail from './IotDriverBindingDetail.vue'
 
-type IotDriverBindingRow = Awaited<ReturnType<typeof IotDriverBindingApi.getIotDriverBindingPage>>['list'][number]
-type EntityId = string | number
-
 defineOptions({ name: 'IotDriverBinding' })
+
+const bindingService = requireService(DriverBindingService)
 
 
 
 const loading = ref(false)
 const total = ref(0)
-const rows = ref<IotDriverBindingRow[]>([])
+const rows = ref<EntityRecord[]>([])
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
@@ -63,7 +63,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await IotDriverBindingApi.getIotDriverBindingPage(queryParams)
+    const data = await bindingService.getIotDriverBindingPage(queryParams)
     rows.value = data.list
     total.value = Number(data.total)
   } finally {

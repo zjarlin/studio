@@ -3,7 +3,7 @@ import {
   type CallContext,
   type LoginPrincipal,
 } from '@zjarlin/platform-http/shared'
-import type { AuthStore, SessionClaims } from './types.ts'
+import type { AuthRepository, SessionClaims } from './types.ts'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'
@@ -25,7 +25,7 @@ export interface RequestContextResolver {
 export class AuthenticationContextResolver implements RequestContextResolver {
   constructor(
     private readonly tokens: Pick<JwtTokenService, 'verifyAccess'>,
-    private readonly store: Pick<AuthStore, 'assertSession'>,
+    private readonly repository: Pick<AuthRepository, 'assertSession'>,
   ) {}
 
   async authenticated(headers: Headers): Promise<CallContext> {
@@ -52,7 +52,7 @@ export class AuthenticationContextResolver implements RequestContextResolver {
 
   private async assertActive(claims: SessionClaims): Promise<void> {
     try {
-      await this.store.assertSession(claims, Math.floor(Date.now() / 1000))
+      await this.repository.assertSession(claims, Math.floor(Date.now() / 1000))
     } catch {
       throw platformError('authentication', '未登录')
     }

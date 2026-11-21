@@ -101,7 +101,7 @@ npm run test:widget-contract:model
 浏览器会把整条文字填充丢掉。**颜色表达式里的参数名一律不加引号**；跨族契约测试会在任意数值档位下
 逐个 `fill`/`stroke` 校验「必须是 `#hex` / `rgb()` / `rgba()` / `none` / `transparent`」。
 
-按仓库约束，本机只做代码编辑与只读静态核对；依赖安装、类型检查、前端构建与浏览器验收需在 182 TeamCity 执行：
+本地可做代码编辑、静态门禁与类型检查；浏览器验收与前端打包需在 182 TeamCity 执行：
 
 ```bash
 cd ui

@@ -14,7 +14,7 @@ export interface TokenConfiguration {
   readonly refreshTokenSeconds: number
 }
 
-/** 只负责 HS256 令牌签名与声明校验；注销状态由 AuthStore 持久化。 */
+/** 只负责 HS256 令牌签名与声明校验；注销状态由 `AuthRepository` 持久化。 */
 export class JwtTokenService {
   private readonly key: Uint8Array
 

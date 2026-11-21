@@ -98,13 +98,14 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
-  RuleEngineApi,
+  RuleEngineService,
   type RuleCompileResult,
   type RuleDsl,
   type RuleFactCatalog,
   type RuleSimulation
-} from './api'
+} from '../../../../../shared/index.ts'
 
 import RuleConditionEditor from './RuleConditionEditor.vue'
 import RuleActionsEditor from './RuleActionsEditor.vue'
@@ -114,6 +115,7 @@ import { defaultRule, defaultSimulationRange } from './rule-defaults.mjs'
 defineOptions({ name: 'RuleEngineForm' })
 
 const emit = defineEmits<{ success: [] }>()
+const engineService = requireService(RuleEngineService)
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
@@ -166,9 +168,9 @@ const open = async (type: 'create' | 'update', id?: string) => {
   activeStep.value = 0
   validation.value = undefined
   simulation.value = undefined
-  catalog.value = await RuleEngineApi.catalog()
+  catalog.value = await engineService.catalog()
   if (type === 'update' && id) {
-    const detail = await RuleEngineApi.get(id)
+    const detail = await engineService.get(id)
     Object.assign(formData, detail.dsl)
     ensureTargets()
     currentVersion.value = detail.version
@@ -197,7 +199,7 @@ const handleNext = async () => {
 const handleValidate = async () => {
   validating.value = true
   try {
-    validation.value = await RuleEngineApi.validateDraft(formData)
+    validation.value = await engineService.validateDraft(formData)
     if (!validation.value.valid) message.warning('DSL 校验未通过')
   } finally {
     validating.value = false
@@ -207,7 +209,7 @@ const handleValidate = async () => {
 const handleSimulate = async () => {
   simulating.value = true
   try {
-    simulation.value = await RuleEngineApi.simulate({
+    simulation.value = await engineService.simulate({
       dsl: formData,
       ruleId: currentId.value,
       from: simulationRange.value[0],
@@ -223,8 +225,8 @@ const handleSave = async () => {
   saving.value = true
   try {
     const draft = currentId.value
-      ? await RuleEngineApi.update(currentId.value, formData, currentVersion.value)
-      : await RuleEngineApi.create(formData)
+      ? await engineService.update(currentId.value, formData, currentVersion.value)
+      : await engineService.create(formData)
     currentId.value = draft.id
     currentVersion.value = draft.version
     message.success('规则草稿已保存')

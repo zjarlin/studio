@@ -20,13 +20,9 @@
 <script lang="ts" setup>
 import { Delete, Plus } from '@element-plus/icons-vue'
 import { isEmpty } from '@ui-kit/utils/is'
+import type { KeyValueItem } from '../../../../../../../shared/index.ts'
 
 defineOptions({ name: 'KeyValueEditor' })
-
-interface KeyValueItem {
-  key: string
-  value: string
-}
 
 const props = defineProps<{
   modelValue: Record<string, string>

@@ -81,14 +81,6 @@ const formRules = reactive({
 
 
 
-declare global {
-    interface Window {
-        _AMapSecurityConfig: {
-            securityJsCode: string;
-        };
-    }
-}
-
 window._AMapSecurityConfig = {
     securityJsCode: '8fbaac82ecd3daac9b0bf2440633c577' // 请替换为您的安全密钥
 };

@@ -4,17 +4,12 @@ import { useI18n } from 'vue-i18n'
 import type { DrawingNode } from '@scada-kernel/graphics/scene.mjs'
 import type { SymbolDefinition } from '@canvas-kernel/catalog/catalog.mjs'
 import { normalizeSymbolConfig } from '@canvas-kernel/plugin/config.mjs'
+import type { Field } from './types.ts'
 
 // 组件参数面板：先给「作者声明过的字段」直接渲染输入框，再留一段 JSON 兜底。
 // 字段表来自图元入口 SFC 的 defineProps / withDefaults（props-contract.mjs），
 // 与运行时 iframe 里那份契约同源；解析不出来的复杂类型（对象、数组、外部类型）
 // 仍然只能走 JSON，但简单标量不该逼用户手写 JSON。
-interface Field {
-  name: string
-  type: 'string' | 'number' | 'boolean' | 'unknown'
-  required: boolean
-  default?: string | number | boolean | null
-}
 
 const props = defineProps<{ node: DrawingNode; editing: boolean; definition?: SymbolDefinition }>()
 const emit = defineEmits<{ update: [patch: Partial<DrawingNode>] }>()

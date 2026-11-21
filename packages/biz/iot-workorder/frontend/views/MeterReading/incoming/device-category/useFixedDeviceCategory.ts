@@ -23,21 +23,25 @@ export const useFixedDeviceCategory = (legacyFamily: string, fallbackLabel = '')
     return categoryId.value
   }
 
-  const applyCategoryFilter = async <T extends Record<string, any>>(target: T) => {
-    target.categoryId = await ensureCategory()
-    if ('deviceFamily' in target) {
-      delete target.deviceFamily
+  // 目标对象是页面自己的查询/表单模型（`Record<string, any>` 的自有字段），
+  // 这里只补分类相关的两个键，不引入第二份模型定义。
+  const applyCategoryFilter = async <T extends Record<string, any>>(target: T): Promise<T> => {
+    const patched = target as Record<string, any>
+    patched.categoryId = await ensureCategory()
+    if ('deviceFamily' in patched) {
+      delete patched.deviceFamily
     }
     return target
   }
 
-  const applyLegacyFamily = async <T extends Record<string, any>>(target: T) => {
-    if (!target.categoryId) {
-      target.categoryId = await ensureCategory()
+  const applyLegacyFamily = async <T extends Record<string, any>>(target: T): Promise<T> => {
+    const patched = target as Record<string, any>
+    if (!patched.categoryId) {
+      patched.categoryId = await ensureCategory()
     } else {
-      categoryId.value = target.categoryId
+      categoryId.value = patched.categoryId as number | string
     }
-    target.deviceFamily = getLegacyDeviceFamilyByCategory(target) || legacyFamily
+    patched.deviceFamily = getLegacyDeviceFamilyByCategory(patched) || legacyFamily
     return target
   }
 

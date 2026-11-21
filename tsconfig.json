@@ -88,6 +88,7 @@
       "@zjarlin/cordis-ext/frontend": ["packages/common/cordis-ext/frontend/index.ts"],
       "@zjarlin/cordis-ext/frontend/*": ["packages/common/cordis-ext/frontend/*"],
       "@zjarlin/system-dict-ui/shared": ["packages/system/system-dict/shared/index.ts"],
+      "@zjarlin/system-user-ui/shared": ["packages/system/system-user/shared/index.ts"],
       "@zjarlin/system-auth/session": ["packages/system/system-auth/frontend/session.ts"],
       "@zjarlin/system-auth/di": ["packages/system/system-auth/frontend/di.ts"],
       "@zjarlin/system-permission/shared": ["packages/system/system-permission/shared/index.ts"],
@@ -98,6 +99,8 @@
       "@zjarlin/config-center/shared": ["packages/common/config-center/shared/index.ts"],
       "@zjarlin/system-post-ui/shared": ["packages/system/system-post/shared/index.ts"],
       "@zjarlin/system-file-ui/shared": ["packages/system/system-file/shared/index.ts"],
+      "@zjarlin/cordis-ext/resolver": ["packages/common/cordis-ext/resolver.ts"],
+      "@zjarlin/cordis-ext/container": ["packages/common/cordis-ext/container.ts"],
       "@zjarlin/cordis-ext/*": ["packages/common/cordis-ext/frontend/*"],
       "@zjarlin/plugin-market": [
         "packages/common/plugin-market/frontend/index.ts"

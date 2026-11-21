@@ -64,8 +64,11 @@ import type { UploadProps } from 'element-plus'
 import {
   Plus
 } from '@element-plus/icons-vue'
-import * as RepairApi from '@iot-workorder/api/iot/work-order/repair'
-import * as equipmentApi from '@iot-workorder/api/iot/equipment/equipmentx'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { EquipmentService, RepairTaskService, type RepairTaskVO } from '../../../../shared/index.ts'
+
+const equipmentService = requireService(EquipmentService)
+const repairService = requireService(RepairTaskService)
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -75,7 +78,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const formData = ref<RepairTaskVO>({
   type: 2,
   deviceId: '',
   faultType: '',
@@ -95,7 +98,7 @@ const formRef = ref() // 表单 Ref
 // 设备列表
 const deviceList: any = ref([])
 async function getDeviceList() {
-  deviceList.value = await equipmentApi.getSimpleDeviceList()
+  deviceList.value = await equipmentService.getSimpleDeviceList()
 }
 
 /** 打开弹窗 */
@@ -115,7 +118,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const notice = await RepairApi.getRepair(id)
+      const notice = await repairService.getRepair(id)
       formData.value = notice
     } finally {
       formLoading.value = false
@@ -134,12 +137,11 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    // const data = normalizeNoticeFormData(formData.value) as unknown as OrderApi.NoticeVO
+    // 提交暂不启用（历史行为）：维修/保养/故障三张表单共用维修任务表，
+    // 重建时走 `repairService.createRepair` / `repairService.updateRepair`。
     if (formType.value === 'create') {
-      // await OrderApi.createOrder(formData.value)
       message.success(t('common.createSuccess'))
     } else {
-      // await OrderApi.updateNotice(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

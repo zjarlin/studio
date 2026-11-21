@@ -127,8 +127,13 @@
 </template>
 
 <script lang="ts" setup>
-import { IotDriverApi, type IotDriverTestCurlVO } from '../driver-api'
-import { PluginConfigApi, PluginConfigVO } from '../api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  IotDriverService,
+  PluginConfigService,
+  type IotDriverTestCurlVO,
+  type PluginConfigVO
+} from '../../../../../shared/index.ts'
 import { useRoute } from 'vue-router'
 import { onMounted, ref } from 'vue'
 import PluginImportForm from './PluginImportForm.vue'
@@ -145,6 +150,8 @@ import {
 
 defineOptions({ name: 'IoTPluginDetail' })
 
+const pluginService = requireService(PluginConfigService)
+const driverService = requireService(IotDriverService)
 const message = useMessage()
 const route = useRoute()
 const testCurlDialogRef = ref()
@@ -167,7 +174,7 @@ const pluginConfig = ref<PluginConfigVO>({
 
 /** 获取驱动包配置 */
 const getPluginConfig = async (id: number) => {
-  pluginConfig.value = await PlugingetPluginConfig(id)
+  pluginConfig.value = await pluginService.getPluginConfig(id)
 }
 
 /** 测试驱动运行状态 */
@@ -178,7 +185,7 @@ const handleDriverTest = async () => {
   }
   testingDriver.value = true
   try {
-    const health = await IotDriverApi.testDriver(pluginConfig.value.pluginKey)
+    const health = await driverService.testDriver(pluginConfig.value.pluginKey)
     pluginConfig.value.health = health
     if (health.status === 'DOWN' && health.message?.includes('未注册')) {
       pluginConfig.value.registered = false
@@ -205,7 +212,7 @@ const handleStatusChange = async (status: number) => {
     const text = status === 1 ? '启用' : '禁用'
     await message.confirm('确认要"' + text + '"驱动包吗?')
     const testCurls = status === 1 ? [] : await getLoadedDriverTestCurls(pluginConfig.value.pluginKey)
-    await PluginupdatePluginStatus({
+    await pluginService.updatePluginStatus({
       id: pluginConfig.value.id,
       status
     })

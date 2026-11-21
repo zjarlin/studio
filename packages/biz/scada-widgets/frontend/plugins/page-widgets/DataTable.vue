@@ -10,6 +10,7 @@ import {
   resolveRowActions
 } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
+import type { ColumnMeta } from './types.ts'
 
 // 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
 // 只渲染宿主给的 rows，动作上抛给宿主执行。
@@ -22,13 +23,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
-interface ColumnMeta {
-  key: string
-  label: string
-  width?: number
-  options?: string[]
-  emptyText?: string
-}
 
 const source = computed(() => String(props.config.source ?? 'product'))
 // 列既是渲染依据也是行归一化依据：宿主下发的运行期元数据优先，未命中回落节点配置。

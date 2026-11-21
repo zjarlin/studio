@@ -15,7 +15,9 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/plc4x-ts": "workspace:*"
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-permission": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",

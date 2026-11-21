@@ -1,27 +1,28 @@
 import type { Context } from "@deepseek-ai/cordis"
+import type { RequestClient } from "@zjarlin/ui-kit/shared/http"
 import { HttpIotDeviceService } from "./http-service.ts"
 import {
   ACQUISITION,
   IOT_DEVICE_SERVICE,
   type AcquisitionService,
   type IotDeviceService,
-  type IotDeviceTransport,
   type PlcSample,
   type PointRef,
 } from "../shared/index.ts"
 
-/** 用宿主注入的 HTTP 传输实现产品、设备与分类接口。 */
-export function createHttpIotDeviceService(transport: IotDeviceTransport): IotDeviceService {
-  return new HttpIotDeviceService(transport)
+/** 用宿主绑定的请求客户端实现产品、设备与分类接口。 */
+export function createHttpIotDeviceService(request: RequestClient): IotDeviceService {
+  return new HttpIotDeviceService(request)
 }
 
 export interface HttpIotDeviceConfig {
-  readonly transport: IotDeviceTransport
+  /** 宿主绑定的请求客户端；与 `@inject(HOST_REQUEST_CLIENT)` 拿到的是同一份实例。 */
+  readonly request: RequestClient
 }
 
 /** 把 HTTP 适配器注册到当前 Cordis 作用域，供宿主转交给 Vue 注入。 */
 export function httpIotDevice(ctx: Context, config: HttpIotDeviceConfig): void {
-  ctx.provide(IOT_DEVICE_SERVICE, createHttpIotDeviceService(config.transport))
+  ctx.provide(IOT_DEVICE_SERVICE, createHttpIotDeviceService(config.request))
 }
 
 export interface HttpAcquisitionConfig {

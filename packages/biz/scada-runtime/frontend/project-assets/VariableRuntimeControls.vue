@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import type { VariableRuntime } from './variable-runtime'
+import { ScadaRuntimeService, type VariableRuntime } from '../../shared/index.ts'
 
 const props = defineProps<{ state?: VariableRuntime; disabled: boolean }>()
 const emit = defineEmits<{
@@ -11,6 +11,7 @@ const emit = defineEmits<{
   saving: [value: boolean]
 }>()
 const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
 const saving = ref(false)
 const edited = ref(false)
 const error = ref('')
@@ -40,15 +41,12 @@ async function save(enabled: boolean) {
   saving.value = true
   error.value = ''
   try {
-    const state = await request.put<VariableRuntime>({
-      url: '/iot/scada-asset/runtime',
-      data: {
-        expectedRevision: revision.value,
-        enabled,
-        intervalMillis: form.intervalMillis,
-        historyEnabled: form.historyEnabled,
-        retentionDays: form.retentionDays
-      }
+    const state = await runtimeService.saveRuntime({
+      expectedRevision: revision.value,
+      enabled,
+      intervalMillis: form.intervalMillis,
+      historyEnabled: form.historyEnabled,
+      retentionDays: form.retentionDays
     })
     edited.value = false
     revision.value = state.revision

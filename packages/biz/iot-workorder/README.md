@@ -162,7 +162,6 @@ node studio/scripts/feature-package-check/cli.mjs
   就是它的验收（实测 `planPayload ok`）。
 - 退役口径的浏览器回归是 `ui/scripts/verify-retired-route.mjs`：它用夹具菜单（含
   `Repair/faultList/index` 这条已停用的 component）验证「旧收藏 / 老链接进来不落 404 卡片」，
-  证据落 `artifacts/retired-route/*.png`。这条脚本**在 182 上跑**（需要 `ui/dist` 产物，
-  本机不构建）。
+  证据落 `artifacts/retired-route/*.png`。这条脚本需要 `ui/dist` 产物，在 182 上跑。
 - 界面验收（恢复功能后才有意义）在 182 流水线部署后做：四组页面能从侧栏进入、列表能查能筛、
   详情能打开、抄表入库能选设备并提交。

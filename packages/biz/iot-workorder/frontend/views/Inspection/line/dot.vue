@@ -12,8 +12,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as LineApi from '@iot-workorder/api/iot/work-order/patrol-route'
-import * as PointApi from '@iot-workorder/api/iot/work-order/patrol-point'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolPointService, PatrolRouteService, type EntityId } from '../../../../shared/index.ts'
+
+const routeService = requireService(PatrolRouteService)
+const pointService = requireService(PatrolPointService)
 
 defineOptions({ name: 'SystemNoticeForm' })
 
@@ -24,7 +27,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
 const lineList: any = ref([])
-const checkedList = ref([])
+const checkedList = ref<EntityId[]>([])
 let lineId = 0;
 
 /** 打开弹窗 */
@@ -36,8 +39,10 @@ const open = async (type: string, id: number) => {
   // 修改时，设置数据
   formLoading.value = true
   try {
-    const res = await LineApi.getPoints(id)
-    checkedList.value = res.map(item => item.id)
+    const res = await routeService.getPoints(id)
+    checkedList.value = res
+      .map((item) => item.id)
+      .filter((id): id is Exclude<EntityId, undefined> => id !== undefined && id !== null)
     console.log('111', checkedList.value)
   } finally {
     formLoading.value = false
@@ -55,7 +60,7 @@ const submitForm = async () => {
       routeId: lineId,
       pointIds: checkedList.value
     }
-    await LineApi.updatePoints(formData)
+    await routeService.updatePoints(formData)
     message.success(t('common.updateSuccess'))
 
     dialogVisible.value = false
@@ -68,7 +73,7 @@ const submitForm = async () => {
 
 // 开局获取所有点位
 async function getAllPoints() {
-  const res = await PointApi.getPointAll()
+  const res = await pointService.getPointAll()
   console.log('dot', res)
   lineList.value = res;
 }

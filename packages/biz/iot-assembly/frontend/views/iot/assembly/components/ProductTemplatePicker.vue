@@ -35,19 +35,15 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
-import request from '@ui-kit/http'
 import type { AssemblyContext } from '../shared/useAssembly'
+import type { ProductOptionView } from '../../../../../shared/index.ts'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
 const config = computed(() => props.context.configuration.value)
-const products = ref<{ id: string; name: string }[]>([])
+const products = ref<ProductOptionView[]>([])
 const applying = ref(false)
 onMounted(async () => {
-  const response = await request.get<{ list: typeof products.value }>({
-    url: '/iot/product/page',
-    params: { pageNo: 1, pageSize: 100 }
-  })
-  products.value = response.list
+  products.value = await props.context.productOptions()
 })
 async function applyProduct() {
   if (!config.value?.productId) return

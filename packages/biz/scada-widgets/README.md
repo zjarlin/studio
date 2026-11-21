@@ -75,5 +75,11 @@ node --test studio/packages/biz/scada-widgets/frontend/plugins/form-widgets/form
 # test:*:model 脚本逐个跑（test:widget-contract:model 等）。
 ```
 
-本机最近一次实测：`form-widgets.test.mjs` = `pass 9 / fail 0`，`page-filter-bar.test.mjs` = `pass 12 / fail 0`。
-全量类型检查、构建与其余插件用例在 182 TeamCity 执行。本机不安装、不构建。
+2026-11-21 本地实测：整包 16 个文件 `# tests 195 / pass 195 / fail 0`
+（`form-widgets.test.mjs` 9 条、`page-filter-bar.test.mjs` 12 条都在其中），入口：
+
+```bash
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-widgets/frontend/**/*.test.mjs'
+```
+
+全量类型检查与生产打包在 182 TeamCity 执行。

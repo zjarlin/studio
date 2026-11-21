@@ -16,7 +16,7 @@ import {
 } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElDrawer, ElMessage } from 'element-plus'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { desktopState } from '@scada-host/workspace/desktop.ts'
 import { useProjectWorkspace } from './useProjectWorkspace'
@@ -27,7 +27,6 @@ import { SCADA_SYMBOL_PLUGINS } from '@scada-widgets/workspace/symbol-plugins.ts
 import DeviceWorkspace from './DeviceWorkspace.vue'
 import ViewMatrix from './ViewMatrix.vue'
 import FlowEditor from '@scada-flow/flow/FlowEditor.vue'
-import { flowApi } from './flow-api'
 import { openDrawingScreen as navigateDrawingScreen } from './screen-navigation.mjs'
 import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
@@ -36,8 +35,17 @@ import WorkshopPanel from './WorkshopPanel.vue'
 import WorkspaceExplorer from './WorkspaceExplorer.vue'
 import { loadScadaAssets, scadaAssetsState } from '@scada-host/workspace/scada-asset-cache.ts'
 import PublishPageDialog from '../published-pages/PublishPageDialog.vue'
+import {
+  ScadaFlowService,
+  ScadaWorkspaceService,
+  type BundleDocument,
+  type BundlePlanView
+} from '../../shared/index.ts'
 
 const { t } = useI18n()
+// 工程包与流程端口都由装配壳服务给：页面只说「导入/导出」，端点归 backend。
+const workspaceService = requireService(ScadaWorkspaceService)
+const flowApi = requireService(ScadaFlowService).api()
 // 宽屏用左侧双栏（IconRail + 分栏）；窄屏放不下两栏，退回顶部的紧凑页签。
 // 两套入口操作的是同一份 tool/workshopTab 状态，不存在第二个导航来源。
 // 所有集合入口共用现有工具状态与 URL，画面卡片进入同一编辑器。
@@ -283,33 +291,15 @@ const bundleInput = ref<HTMLInputElement>()
 const bundleBusy = ref(false)
 // 导入前先出差异计划：看清将新建/更新/跳过/冲突什么，再决定是否提交。
 const bundlePlanVisible = ref(false)
-const bundlePlan = ref<{
-  revision: string
-  items: {
-    code: string
-    name: string
-    kind: string
-    action: string
-    reason?: string | null
-  }[]
-  creates: number
-  updates: number
-  skipped: number
-  conflicts: { code: string; name: string; reason: string }[]
-  canImport: boolean
-}>()
+const bundlePlan = ref<BundlePlanView>()
 const bundleOverwrite = ref(false)
-let pendingBundle: Record<string, unknown> | null = null
+let pendingBundle: BundleDocument | null = null
 
 async function previewBundle() {
   if (!pendingBundle) return
   bundleBusy.value = true
   try {
-    bundlePlan.value = await request.post({
-      url: '/iot/scada-asset/bundle/preview',
-      params: { overwrite: bundleOverwrite.value },
-      data: pendingBundle
-    })
+    bundlePlan.value = await workspaceService.previewBundle(pendingBundle, bundleOverwrite.value)
     bundlePlanVisible.value = true
   } catch (cause) {
     operationError.value = String((cause as Error).message ?? cause)
@@ -322,11 +312,7 @@ async function applyBundle() {
   if (!pendingBundle) return
   bundleBusy.value = true
   try {
-    const result = await request.post<{ created: number; skipped: number }>({
-      url: '/iot/scada-asset/bundle',
-      params: { overwrite: bundleOverwrite.value },
-      data: pendingBundle
-    })
+    const result = await workspaceService.importBundle(pendingBundle, bundleOverwrite.value)
     ElMessage.success(
       t('scada.bundleImported', {
         created: result.created,
@@ -359,9 +345,7 @@ async function exportBundle() {
   if (bundleBusy.value) return
   bundleBusy.value = true
   try {
-    const bundle = await request.get<Record<string, unknown>>({
-      url: '/iot/scada-asset/bundle'
-    })
+    const bundle = await workspaceService.exportBundle()
     const blob = new Blob([JSON.stringify(bundle, null, 2)], {
       type: 'application/json'
     })
@@ -390,7 +374,7 @@ async function importBundle(event: Event) {
     return
   }
   try {
-    pendingBundle = JSON.parse(await file.text())
+    pendingBundle = JSON.parse(await file.text()) as BundleDocument
   } catch {
     ElMessage.error(t('scada.bundleFileInvalidContent'))
     return

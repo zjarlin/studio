@@ -19,8 +19,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
+// 装饰段取值就地内联：它依赖这一行常量，属于组件私有派生类型，不值得单开一份类型文件。
 const sections = ['background', 'border', 'shadow'] as const
-type Section = (typeof sections)[number]
 
 const current = computed(() => props.decoration)
 const enabled = computed(() => current.value?.enabled !== false)
@@ -31,16 +31,16 @@ function commit(next: DrawingDecoration | undefined) {
 }
 
 /** 开关一段：开就落默认值，关就删掉该段（与工具条共用同一份默认值）。 */
-function toggle(section: Section, on: boolean) {
+function toggle(section: (typeof sections)[number], on: boolean) {
   commit(toggleDecorationSection(current.value, section, on))
 }
 
-function patchSection(section: Section, patch: Record<string, unknown>) {
+function patchSection(section: (typeof sections)[number], patch: Record<string, unknown>) {
   const base = current.value?.[section] ?? DECORATION_DEFAULTS[section]
   commit({ ...(current.value ?? {}), [section]: { ...base, ...patch } })
 }
 
-function number(section: Section, key: string, event: Event) {
+function number(section: (typeof sections)[number], key: string, event: Event) {
   const input = event.target as HTMLInputElement
   const [min, max] = DECORATION_LIMITS[key] ?? [-1e9, 1e9]
   const value = Number(input.value)
@@ -50,7 +50,7 @@ function number(section: Section, key: string, event: Event) {
   patchSection(section, { [key]: next })
 }
 
-function color(section: Section, key: string, event: Event) {
+function color(section: (typeof sections)[number], key: string, event: Event) {
   const value = (event.target as HTMLInputElement).value.trim()
   if (!/^(none|#[0-9a-fA-F]{6})$/.test(value)) return
   patchSection(section, { [key]: value })

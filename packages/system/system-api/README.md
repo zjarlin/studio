@@ -28,4 +28,4 @@ cd ui && npm run typecheck
 ```
 
 `vue-tsc` 的 `tsconfig.json` 里把 `@zjarlin/system-api/*` 直接映射到本包 `frontend/*`，所以类型错误在宿主类型检查里就能暴露。
-本机不做构建：构建在 182 TeamCity 上执行。
+本包测试与类型检查走 `bun`，本地没有 `bun`，在容器或 182 TeamCity 执行。

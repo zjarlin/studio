@@ -257,6 +257,33 @@ export function checkPackageBoundaries(appRoot, options = {}) {
     return existsSync(file) ? readJson(file) : null
   }
 
+  /**
+   * `rest`（包名之后的部分，如 `/frontend/vue`）是否是对方清单里的**具名**导出键。
+   *
+   * 只看非通配键：`"./frontend/*"` 这种通配等于「整目录都是公开 API」，
+   * 那正是这条规则要拒绝的「目录即边界」。带扩展名的写法（`…/vue.ts`）按无扩展名再查一次，
+   * 让 `allowImportingTsExtensions` 下的显式后缀写法也走同一条判定。
+   */
+  const isNamedExport = (manifest, rest) => {
+    const exportsMap = manifest?.exports
+    if (!exportsMap || typeof exportsMap !== 'object') return false
+    const candidates = new Set()
+    const add = (spec) => {
+      if (!spec) return
+      const key = spec.startsWith('/') ? `.${spec}` : `./${spec}`
+      candidates.add(key)
+      candidates.add(key.replace(/\.(ts|mts|tsx|js|mjs)$/, ''))
+    }
+    add(rest)
+    for (const key of [...candidates]) candidates.add(key.replace(/\/(index)$/, ''))
+    for (const key of candidates) {
+      const value = exportsMap[key]
+      if (typeof value !== 'string' || value.includes('*')) continue
+      return true
+    }
+    return false
+  }
+
   // 扫描队列：先扫本次判定名单里的功能包；一旦某条引用指向名单外的包（平台包
   // `canvas-kernel` / `ui-kit` / `page-agent`…），就把它也加进队列——只收它的边，
   // 不对它报问题（那是平台包自己的门禁范围）。这样「功能包 → 平台包 → 功能包」
@@ -385,12 +412,18 @@ export function checkPackageBoundaries(appRoot, options = {}) {
         if (!report) continue
         if (/^\/?(src|frontend)\//.test(rest)) {
           if (test) continue // 测试用包名 + 源码深路径：Node 侧没有别名表，已在上一条说明
-          problems.push(
-            `${at} -> ${spec}：伸手进了 ${owner} 的源码目录（\`frontend/\` 或 \`src/\`）。` +
-              `跨包只能用包导出的具名入口（看对方 package.json 的 exports）；` +
-              `缺哪个入口就在对方包里补一个，不要按文件路径穿过去。`
-          )
-          continue
+          // 「形如源码目录」不等于「绕过 exports」：清单里显式写出的非通配子路径就是
+          // 对方主动公开的具名入口（`cordis-ext` 的 `./frontend/vue` 是最典型的一个——
+          // 它的物理目录恰好叫 frontend/，但语义是包名入口，不是按文件路径穿过去）。
+          // 判据只看 exports：通配 `./frontend/*` 不算公开，那等于「目录即边界」。
+          if (!isNamedExport(manifestOf(owner), rest)) {
+            problems.push(
+              `${at} -> ${spec}：伸手进了 ${owner} 的源码目录（\`frontend/\` 或 \`src/\`）。` +
+                `跨包只能用包导出的具名入口（看对方 package.json 的 exports）；` +
+                `缺哪个入口就在对方包里补一个，不要按文件路径穿过去。`
+            )
+            continue
+          }
         }
         // 用了别人的能力就要在清单里声明依赖（页面规则只查 views，这里补全所有源码）。
         const providerName = manifestOf(owner)?.name

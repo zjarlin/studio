@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { Group, Line, Path, Rect, Text } from 'leafer-ui'
 import CanvasSurface from '@canvas-kernel/core/CanvasSurface.vue'
+import type { CanvasSurfaceHandle } from '@canvas-kernel/core/types.ts'
 import {
   FLOW_NODE_CATALOG,
   FLOW_NODE_SIZE,
@@ -13,7 +14,7 @@ import {
 
 // 流程画布：复用组态画布底座（App/world/editor/缩放/坐标/生命周期），
 // 只在这里绘制流程节点与连线。底座不认识流程语义，与画面/大屏共用同一份实现。
-type CanvasSurfaceHandle = InstanceType<typeof CanvasSurface>
+// 句柄形状由内核 `core/types.ts` 公开，不从组件反推。
 
 const props = withDefaults(
   defineProps<{

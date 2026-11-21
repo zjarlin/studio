@@ -60,6 +60,7 @@ import { inject } from 'vue'
 import type { ElTree, FormInstance } from 'element-plus'
 import { defaultProps, handleTree } from '@ui-kit/utils/tree'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
+import type { RoleMenuFormData } from '../../../../shared/index.ts'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { menu, permission } = resolveSystemServices(inject)
@@ -68,13 +69,6 @@ defineOptions({ name: 'SystemRoleAssignMenuForm' })
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
-interface RoleMenuFormData {
-  id?: number
-  name: string
-  code: string
-  menuIds: number[]
-}
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用

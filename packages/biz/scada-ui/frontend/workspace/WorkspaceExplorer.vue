@@ -24,6 +24,7 @@ import { ColumnBrowser, type ColumnNode } from '@zjarlin/column-browser'
 import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
+import type { NodeData } from './types.ts'
 import type { ContextMenuItem } from './context-menu'
 import type { WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 import type { ScadaResource, ScadaView } from '@scada-host/workspace/view-store.ts'
@@ -189,14 +190,6 @@ function onRootSelect(item: IconRailEntry) {
     return
   }
   emit('selectTool', 'workshop', item.id as WorkshopTab)
-}
-
-interface NodeData {
-  root: ExplorerRoot
-  kind: 'folder' | 'category' | 'item'
-  folderId?: string
-  category?: string
-  code?: string
 }
 
 const dataOf = (node: ColumnNode): NodeData | null =>

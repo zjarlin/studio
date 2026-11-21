@@ -66,18 +66,17 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ComponentProperty, DriverDescriptor, ModelDocument } from '../shared/types'
+import type { ComponentPointRow, ComponentPointSchema } from '../assetTypes'
 const props = defineProps<{
   document?: ModelDocument
   driver?: DriverDescriptor
 }>()
 const model = defineModel<ComponentProperty[]>({ required: true })
 const { t } = useI18n()
-type Schema = { title?: string; readOnly?: boolean; writeOnly?: boolean }
-type Row = Schema & { key: string; title: string }
-const rows = computed<Row[]>(() => {
+const rows = computed<ComponentPointRow[]>(() => {
   if (!props.document) return []
   const document = JSON.parse(props.document.document) as {
-    properties?: Record<string, Schema>
+    properties?: Record<string, ComponentPointSchema>
   }
   return Object.entries(document.properties || {}).map(([key, schema]) => ({
     key,
@@ -88,10 +87,10 @@ const rows = computed<Row[]>(() => {
 const mapping = (key: string) => model.value.find((point) => point.key === key)
 
 /** 禁用原因同时充当 placeholder，避免灰框看起来像“坏了”却没有任何说明。 */
-function readDisabledReason(row: Row) {
+function readDisabledReason(row: ComponentPointRow) {
   return row.writeOnly ? t('iotSetup.writeOnlyProperty') : ''
 }
-function writeDisabledReason(row: Row) {
+function writeDisabledReason(row: ComponentPointRow) {
   if (row.readOnly) return t('iotSetup.readOnlyProperty')
   if (!props.driver?.operations.includes('WRITE')) return t('iotSetup.writeUnsupported')
   return ''

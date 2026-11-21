@@ -5,15 +5,13 @@ import SymbolComponentEditor from './SymbolComponentEditor.vue'
 import SymbolHtmlEditor from './SymbolHtmlEditor.vue'
 import SymbolStaticEditor from './SymbolStaticEditor.vue'
 import SymbolTemplateEditor from './SymbolTemplateEditor.vue'
-import type { SymbolDraft as Draft } from './symbol-draft-types'
+import type { SymbolDraft as Draft, SymbolDraftMode as DraftMode } from './symbol-draft-types'
 
 // 图元的五种编辑方式是同一份草稿上的模式切换，不是五个入口。
 // 保存按钮只在宿主对话框里有一个：这里只负责把当前模式的内容收集出来。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
 
-type Mode = 'static' | 'template' | 'html' | 'chart' | 'component'
-
-const mode = ref<Mode>('static')
+const mode = ref<DraftMode>('static')
 const staticEditor = ref<InstanceType<typeof SymbolStaticEditor>>()
 const templateEditor = ref<InstanceType<typeof SymbolTemplateEditor>>()
 const htmlEditor = ref<InstanceType<typeof SymbolHtmlEditor>>()

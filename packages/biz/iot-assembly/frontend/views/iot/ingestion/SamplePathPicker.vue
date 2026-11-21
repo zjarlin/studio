@@ -16,15 +16,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { PathOption } from './pickerTypes'
 
 const props = defineProps<{ sample: unknown; basePath?: string; modelValue?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()
-
-interface PathOption {
-  path: string
-  label: string
-}
 
 /** 记录内字段要相对样例的单条记录取路径，否则会把 records.0.xxx 这种根路径写进运行时配置。 */
 const base = computed<unknown>(() => {

@@ -1,13 +1,9 @@
 <script setup lang="ts">
+import type { SymbolTemplateParameter } from './symbol-draft-types'
 // 只展示参数表：名字来自模板变量，类型与默认值由用户调整，改动整体回抛给容器。
-interface Parameter {
-  name: string
-  type: 'number' | 'string' | 'boolean'
-  value: number | string | boolean
-}
-
-const props = defineProps<{ parameters: Parameter[]; disabled?: boolean }>()
-const emit = defineEmits<{ change: [parameters: Parameter[]] }>()
+// 形状复用草稿契约里的 `SymbolTemplateParameter`，不与容器各写一份。
+const props = defineProps<{ parameters: SymbolTemplateParameter[]; disabled?: boolean }>()
+const emit = defineEmits<{ change: [parameters: SymbolTemplateParameter[]] }>()
 
 function patch(name: string, key: 'type' | 'value', value: string | number | boolean) {
   emit(
@@ -15,7 +11,7 @@ function patch(name: string, key: 'type' | 'value', value: string | number | boo
     props.parameters.map((item) => {
       if (item.name !== name) return item
       if (key === 'type') {
-        const type = value as Parameter['type']
+        const type = value as SymbolTemplateParameter['type']
         return { ...item, type, value: type === 'boolean' ? false : type === 'number' ? 0 : '' }
       }
       return { ...item, value }

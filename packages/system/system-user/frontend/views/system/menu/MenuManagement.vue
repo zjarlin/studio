@@ -87,7 +87,7 @@
 import { inject } from 'vue'
 
 import type { VNode } from 'vue'
-import { DICT_TYPE, checkPermi, getIntDictOptions, hostComponent } from '@ui-kit/host'
+import { DICT_TYPE, checkPermi, getIntDictOptions } from '@ui-kit/host'
 import { handleTree } from '@ui-kit/utils/tree'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import MenuForm from './MenuForm.vue'
@@ -95,14 +95,13 @@ import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CACHE_KEY, useCache } from '@ui-kit/host'
+import { Icon } from '@ui-kit/components/Icon'
+import DictTag from '@ui-kit/components/DictTag/DictTag.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { menu: menuService } = resolveSystemServices(inject)
 
 defineOptions({ name: 'SystemMenu' })
 
-// 图标与字典标签由宿主注册（见 @ui-kit/host 的 components 端口）。
-const Icon = hostComponent('Icon')
-const DictTag = hostComponent('DictTag')
 
 // 虚拟列表表格
 const columns = [

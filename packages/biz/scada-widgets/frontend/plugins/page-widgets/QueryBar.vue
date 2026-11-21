@@ -4,6 +4,7 @@ import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'eleme
 import type { NodeDataRequest, SymbolNodeView } from '@canvas-kernel/plugin/types.d.mts'
 import { effectiveQueryFields } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
+import type { QueryFieldMeta } from './types.ts'
 
 // 查询栏控件：查询区域是按配置循环渲染出来的，字段顺序、标签、占位与控件类型都来自节点配置；
 // 未配置时回落到数据来源的默认字段。查询/重置只上抛给宿主，不自行取数。
@@ -17,13 +18,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
-interface QueryFieldMeta {
-  key: string
-  label: string
-  placeholder?: string
-  type?: string
-  options?: Array<{ label: string; value: string }>
-}
 
 const source = computed(() => String(props.config.source ?? 'product'))
 // 查询字段同样接受运行期元数据：绑定把值传进来后，筛选条件可以整组替换。

@@ -1,0 +1,47 @@
+{
+  "name": "@zjarlin/database-settings",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./shared": "./shared/index.ts",
+    "./backend": "./backend/connection-settings-service.ts",
+    "./di": "./di.ts"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@element-plus/icons-vue": "^2.3.1",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/layout": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    },
+    "@zjarlin/system-auth": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@element-plus/icons-vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

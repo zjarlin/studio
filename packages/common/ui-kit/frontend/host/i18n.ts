@@ -1,31 +1,32 @@
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_I18N, type HostI18nPort } from '../../shared/i18n.ts'
+
 /**
  * 宿主 i18n 端口。
  *
- * 页面包不再 import 应用壳的 `@/locales`：宿主把翻译函数注入进来。
+ * 页面包不再 import 应用壳的 `@/locales`：宿主把翻译函数绑定到 `HOST_I18N`。
  * 未注入时 `t(key)` 原样返回 key，`createTranslator()` 返回内置兜底文案，
  * 这样组件在独立预览或单元测试里也不会崩。
  */
-type Translate = (key: string) => string
+export type { HostI18nPort } from '../../shared/i18n.ts'
 
-let translate: Translate = (key: string) => key
-
-/**
- * 宿主当前语言（如 `zh-CN` / `en-US`）。
- *
- * 富文本编辑器需要在初始化时把语言交给 wangEditor；页面包不能读宿主的 locale store，
- * 所以由宿主注入一个只读取值函数，未注入时按中文。
- */
-let readLocale: () => string = () => 'zh-CN'
-
-export function configureHostLocale(read: () => string): void {
-  readLocale = read
+const fallbackPort: HostI18nPort = {
+  translate: (key: string) => key,
+  locale: () => 'zh-CN'
 }
 
-export const getLocale = (): string => readLocale() || 'zh-CN'
+const current = (): HostI18nPort => resolveService(HOST_I18N) ?? fallbackPort
 
-export function configureHostI18n(next: Translate): void {
-  translate = next
-}
+/** 宿主当前语言；未注入时按中文。 */
+export let getLocale = (): string => current().locale()
+
+let translate = (key: string): string => current().translate(key)
+
+onResolverChange(() => {
+  const port = current()
+  getLocale = () => port.locale()
+  translate = (key) => port.translate(key)
+})
 
 export const t = (key: string): string => translate(key)
 
@@ -48,7 +49,7 @@ const getKey = (namespace: string | undefined, key: string): string => {
 
 /**
  * 与宿主 `@/hooks/web/useI18n` 同形的 hook：`const { t } = useI18n()`。
- * 词条仍由 `configureHostI18n()` 注入，包内不接触 vue-i18n 实例。
+ * 词条仍由 `HOST_I18N` 绑定提供，包内不接触 vue-i18n 实例。
  */
 export const useI18n = (namespace?: string): { t: (key: string) => string } => ({
   t: (key: string) => translate(getKey(namespace, key))

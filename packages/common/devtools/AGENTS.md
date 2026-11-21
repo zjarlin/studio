@@ -188,7 +188,7 @@ dev 由 `vite-plugin-vue-devtools` 提供服务，但它的元素检查器（`__
 
 ## 验证
 
-本包无构建产物，验证随宿主执行。按宿主约定在 182 TeamCity 跑：
+本包无构建产物，验证随宿主执行。需要真实浏览器与完整打包的验证在 182 TeamCity 跑：
 
 ```bash
 npm ci

@@ -64,7 +64,33 @@ installRuntimeCrud(app)
 资源页面右上角的“元数据”按钮只对拥有 `runtime_resource:update`（或超管通配权限）的用户显示，
 它直接编辑当前资源的 `definition`；“基础设施 → 元数据管理”是总入口，列出全部资源登记。
 查询条件配置在 `option.column` 的字段上，例如 `{"prop":"status","search":true}`；
-Avue 会据此生成查询栏，当前运行时查询按登记字段做精确匹配，排序仍使用 `orderBy` / `orderDirection`。
+Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
+
+### 查询操作符
+
+Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该等值还是模糊。
+在列上声明 `searchOperator` 即可，控制器按元数据把键改写成 `name__like`：
+
+```json
+{ "prop": "name",       "search": true, "searchOperator": "like" }
+{ "prop": "createTime", "search": true, "searchOperator": "gte"  }
+{ "prop": "status",     "search": true, "searchOperator": "in"   }
+```
+
+| 操作符 | 语义 | 允许的列类型 |
+| --- | --- | --- |
+| （不写） | `=` 精确匹配 | 全部 |
+| `like` | `%值%` 包含匹配 | `string` / `datetime` |
+| `gte` / `lte` | `>=` / `<=` 闭区间 | 除 `json` / `boolean` 外 |
+| `in` | 逗号分隔集合 | 全部 |
+
+**没声明 `searchOperator` 的列一律保持等值**，老登记不需要任何改动，升级不会悄悄改变已登记资源的查询结果。
+
+三个必须知道的边界：
+
+- `like` 不给 `long` / `decimal` 用。把数字列文本化后 `10` 会命中 `100`，也走不了索引，所以直接回 400。
+- 用户输入里的 `%` 与 `_` 会被转义并显式 `ESCAPE`。不转义时搜 `50%` 会命中全表，搜 `水泵_` 会命中所有「水泵X」。
+- 两个方言的 `LIKE` 大小写行为不同（PostgreSQL 区分、SQLite 对 ASCII 不区分）。运行时在 PostgreSQL 上用 `ILIKE`，保证同一份登记在两种库上搜出同一批行。
 
 资源定义会在进程内缓存。通过运行时 CRUD 修改 `runtime_resource.definition` 时，事务提交后会立即推送新定义，
 不会继续使用旧字段；宿主若直接执行 SQL 修改登记表，提交后调用 `RuntimeCrud.clearCache(code)`（或清空全部缓存）。
@@ -77,7 +103,7 @@ cd ui && npm run test:runtime-crud                                       # 同�
 cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-本机只跑单测与类型检查（`cd ui && npm run typecheck`），构建在 182 TeamCity 执行。
+单测（实测 10 条全绿）与类型检查（`cd ui && npm run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配
 

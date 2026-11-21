@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
-import request from '@scada-host/host/request.ts'
 import type { NodeDataRequest } from '@canvas-kernel/plugin/types.d.mts'
+import type { PageDataSourceKind, ScadaPageDataService } from '../../shared/index.ts'
 import {
   PAGE_WIDGET_CODES,
   PAGE_LAYOUT_CODES,
@@ -97,8 +97,11 @@ function message(cause: unknown) {
 /**
  * 一张画面内的页面控件状态机。
  * 分类选中按数据来源共享（同来源的表格一起联动），查询条件与分页按节点独立。
+ *
+ * 取数与写入全部经注入的 `service`：树、分页、分类下拉与表单增删改都不在这里拼 URL，
+ * 换宿主（演示数据、只读大屏）只换 provider，状态机一行不改。
  */
-export function createPageDataStore() {
+export function createPageDataStore(service: ScadaPageDataService) {
   const byNode = reactive<Record<string, PageWidgetState>>({})
   const nodes = new Map<string, PageWidgetNode>()
   const categoryBySource = new Map<string, unknown>()
@@ -176,6 +179,14 @@ export function createPageDataStore() {
     return String(nodes.get(nodeId)?.config?.source ?? 'product')
   }
 
+  /**
+   * 画布配置里的来源是自由字符串（历史画面可能写了别的值），数据面只认产品/设备两种；
+   * 收窄只做一次，免得每个调用点各写一遍三元表达式。
+   */
+  function sourceOfKind(source: string): PageDataSourceKind {
+    return source === 'device' ? 'device' : 'product'
+  }
+
   async function fetchTree(_nodeId: string, current: PageWidgetState) {
     // 左侧树只列业务产品本身，不再引入产品/设备分类。
     // 配了静态树数据就不再请求接口：配置是唯一数据源。
@@ -184,10 +195,7 @@ export function createPageDataStore() {
       current.tree = configured
       return
     }
-    const payload = await request.get({
-      url: '/iot/product/page',
-      params: { pageNo: 1, pageSize: 200 }
-    })
+    const payload = await service.page('product', { pageNo: 1, pageSize: 200 })
     current.tree = normalizeProductNodes(payload)
   }
 
@@ -204,13 +212,9 @@ export function createPageDataStore() {
       current.categories = []
       return
     }
-    const url =
-      settings.categorySource === 'product'
-        ? '/iot/product-category/tree'
-        : '/iot/device-category/tree'
     // 存接口原树，不在宿主这层转 value/label：归一化只有一处（筛选栏控件调
     // `normalizeCategoryTreeOptions`），宿主多转一遍会让「空分类」判定出现两套口径。
-    current.categories = await request.get({ url })
+    current.categories = await service.categories(sourceOfKind(settings.categorySource))
   }
 
   async function fetchList(
@@ -236,10 +240,7 @@ export function createPageDataStore() {
     delete params.source
     // 产品分类在后端是单选 `EQ`（product.category_id），选父分类不会自动含子分类；
     // 设备分类同理。要「选父含子」必须前端展开子分类多次查询或改后端，这一版不做。
-    const payload =
-      source === 'device'
-        ? await request.get({ url: '/iot/device/page', params })
-        : await request.get({ url: '/iot/product/page', params })
+    const payload = await service.page(sourceOfKind(source), params)
     // 列由节点配置决定，行归一化跟着同一份列定义走，配置出来的列才能取到值。
     const nodeConfig = nodes.get(_nodeId)?.config ?? {}
     const normalized = normalizePagePayload(source, payload, resolveColumns(source, nodeConfig))
@@ -489,16 +490,16 @@ export function createPageDataStore() {
         if (productId) context.productId = productId
       }
       if (mode === 'edit' && id !== null) {
-        await request.put({ url: '/iot/device/update', data: { ...values, ...context, id } })
+        await service.update('device', { ...values, ...context, id })
       } else {
-        await request.post({ url: '/iot/device/create', data: { ...values, ...context } })
+        await service.create('device', { ...values, ...context })
       }
       return
     }
     if (mode === 'edit' && id !== null) {
-      await request.put({ url: '/iot/product/update', data: { ...values, id } })
+      await service.update('product', { ...values, id })
     } else {
-      await request.post({ url: '/iot/product/create', data: values })
+      await service.create('product', values)
     }
   }
 
@@ -506,8 +507,7 @@ export function createPageDataStore() {
     if (id === null || id === '') {
       throw new Error('删除缺少资产标识')
     }
-    const url = source === 'device' ? '/iot/device/delete' : '/iot/product/delete'
-    await request.delete({ url, params: { id } })
+    await service.remove(sourceOfKind(source), id)
   }
 
   /**

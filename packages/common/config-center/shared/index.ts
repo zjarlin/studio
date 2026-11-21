@@ -1,7 +1,8 @@
-import { createToken } from '@zjarlin/cordis-ext/frontend'
+import type { Token } from '@zjarlin/cordis-ext/resolver'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SettingsPersistencePort, ShellSettingsPort, ShellPlatform } from './settings.ts'
-export type { AppConfigLike, AppSettings, SettingsPersistencePort, ShellSettingsPort, ShellPlatform } from './settings.ts'
+import type { ShellPlatform, ShellSettingsPort } from './settings.ts'
+export { SettingsPersistencePort } from './settings.ts'
+export type { AppConfigLike, AppSettings, ShellSettingsPort, ShellPlatform } from './settings.ts'
 import type { BuildConfiguration } from '../frontend/env.ts'
 
 /** 业务插件贡献给配置中心的命名配置。 */
@@ -49,20 +50,12 @@ export interface ConfigurationCenterService<
   ): CustomConfigHandle<T>
 }
 
-/** 与具体响应式库无关的会话修订订阅端口。 */
-export interface SessionRevisionSource {
-  subscribe(listener: () => void): () => void
-}
-
-/** 宿主只提供配置实现和会话变化输入，配置中心插件负责其余生命周期。 */
+/** 宿主只提供启动配置与平台能力。 */
 export interface ConfigurationCenterInput {
   readonly build: BuildConfiguration
   readonly platform: ShellPlatform
-  readonly persistence?: SettingsPersistencePort
-  bind?(service: ShellSettingsPort): () => void
-  readonly sessionRevision: SessionRevisionSource
 }
 
-export const CONFIGURATION_CENTER_INPUT = createToken<ConfigurationCenterInput>(
-  'configuration-center-input',
-)
+export const CONFIGURATION_CENTER_INPUT: Token<ConfigurationCenterInput> = Symbol('configuration-center-input')
+export const HOST_CONFIG: Token<ShellSettingsPort> = Symbol.for('host:config')
+export const HOST_CONFIGURATION: Token<ConfigurationCenterService> = Symbol.for('host:configuration')

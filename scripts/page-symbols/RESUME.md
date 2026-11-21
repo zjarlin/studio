@@ -1,6 +1,6 @@
 # 全量源码图元迁移续跑断点
 
-记录时间：2026-11-15。全量目标保持进行中，未完成。当前构建机通过隔离目录验收；后文保留早期网络故障与中间批次历史，最新断点见文首。没有重启生产服务或修改生产数据库，本机只做编辑与静态核对。
+记录时间：2026-11-15。全量目标保持进行中，未完成。当前构建机通过隔离目录验收；后文保留早期网络故障与中间批次历史，最新断点见文首。没有重启生产服务或修改生产数据库；该轮只做了编辑与静态核对。
 
 ## 2026-11-16 宿主兜底页更名：`[...path].vue` → `not-found.vue`
 
@@ -9,7 +9,7 @@
 - 重跑 `build.mjs` 时按磁盘 `ui/src/pages` 扫描，条目自然变成 `ui/src/pages/not-found.vue`，id 随之变为 `source-e13135169953504a4641`（id = `source-` + sha256(仓库相对路径) 前 20 位）。旧 id 只留在历史证据里，不需要也不会被回改。
 - `scripts/page-symbols/audit-summary.json` 是 `verify.mjs` 写到**输出目录**的产物，仓库内副本同样是快照；未在 182 重跑前不手改（其中的 `[...path].vue` 条目属于 `studio/packages/common/cli/templates/admin-shell/`，与宿主兜底页无关）。
 - `studio/packages/common/cli/templates/admin-shell/src/pages/[...path].vue` 这条指向的文件早已不存在（`templates/` 下当前没有被 git 跟踪的文件），属既有问题，本次不处理。
-- 本次未在 182 重跑 page-symbol build，也没有新增浏览器证据；本机只做编辑与静态核对。
+- 本次未在 182 重跑 page-symbol build，也没有新增浏览器证据；只有编辑与静态核对。
 
 ## 2026-11-15 最新断点：首页源码退役，Profile 继续迁移
 

@@ -1,20 +1,13 @@
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_STORAGE, type HostWsCache, type HostStoragePort } from '../../shared/storage.ts'
+
 /**
  * 宿主本地缓存端口。
  *
- * 两个应用壳的缓存实现与键名不同（iot 用 web-storage-cache 的命名空间键，
- * 水处理用 `${appId}:page-cache:` 前缀），因此页面包不能自己 new 一个缓存。
- * 宿主注入自己的 `useCache()` 结果与 `CACHE_KEY` 常量，包内只按语义键删除。
+ * 页面包不能自己 new 一个缓存：键名前缀、介质与命名空间属于宿主。
+ * 宿主把 `useCache()` 与 `CACHE_KEY` 常量绑定到 `HOST_STORAGE`，包内只按语义键删除。
  */
-export interface HostWsCache {
-  get<T = any>(key: string): T | null | undefined
-  set(key: string, value: unknown, options?: unknown): void
-  delete(key: string): void
-}
-
-export interface HostStoragePort {
-  useCache: () => { wsCache: HostWsCache }
-  CACHE_KEY: Readonly<Record<string, string>>
-}
+export type { HostWsCache, HostStoragePort } from '../../shared/storage.ts'
 
 const memory = new Map<string, unknown>()
 
@@ -29,7 +22,7 @@ const fallbackWsCache: HostWsCache = {
 }
 
 /** 页面包只用 USER / ROLE_ROUTERS 两个语义键；具体键名与命名空间由宿主注入。 */
-const fallbackCacheKey = Object.freeze({
+const fallbackCacheKey: Readonly<Record<string, string>> = Object.freeze({
   USER: 'user',
   ROLE_ROUTERS: 'roleRouters'
 })
@@ -39,22 +32,17 @@ const fallback: HostStoragePort = {
   CACHE_KEY: fallbackCacheKey
 }
 
-let port = fallback
+const current = (): HostStoragePort => resolveService(HOST_STORAGE) ?? fallback
 
-/** 宿主启动时注入自己的缓存实现与键名表。 */
-export function configureHostStorage(next: HostStoragePort): () => void {
-  port = next
-  CACHE_KEY = next.CACHE_KEY
-  return () => {
-    if (port === next) {
-      port = fallback
-      CACHE_KEY = fallback.CACHE_KEY
-    }
-  }
-}
+let port: HostStoragePort = current()
 
-/** 当前宿主的缓存键名表（宿主未注入时是 iot 的默认键名）。 */
-export let CACHE_KEY: Readonly<Record<string, string>> = fallbackCacheKey
+/** 当前宿主的缓存键名表（宿主未注入时是包内默认键名）。 */
+export let CACHE_KEY: Readonly<Record<string, string>> = port.CACHE_KEY
+
+onResolverChange(() => {
+  port = current()
+  CACHE_KEY = port.CACHE_KEY
+})
 
 /** 与宿主 `useCache()` 同形：`const { wsCache } = useCache()`。 */
 export const useCache = (): { wsCache: HostWsCache } => port.useCache()

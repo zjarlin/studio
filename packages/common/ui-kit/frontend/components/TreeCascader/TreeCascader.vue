@@ -33,19 +33,11 @@
   </span>
 </template>
 
-<script lang="ts">
-/** 级联选项：编号统一按字符串给出，只有存在子节点时才带 `children`。 */
-export interface TreeCascaderOption {
-  value: string
-  label: string
-  children?: TreeCascaderOption[]
-}
-</script>
-
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElCascader } from 'element-plus'
 import type { CascaderOption, CascaderProps } from 'element-plus'
+import type { TreeCascaderOption } from './types'
 
 defineOptions({ name: 'TreeCascader' })
 

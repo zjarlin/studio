@@ -188,7 +188,6 @@ function transform(file) {
         if (target) { pending.push({ start: block.offset + argument.getStart(ast) + 1, end: block.offset + argument.end - 1, text: relativeImport(file, target) }) }
       }
       if (ts.isCallExpression(node) && node.expression.getText(ast).startsWith('import.meta.glob')) { result.blockers.push('nested-glob-expansion-required') }
-      if (ts.isCallExpression(node) && node.expression.getText(ast) === 'hostComponent') { result.blockers.push(`host-component-provider-required:${node.arguments[0]?.getText(ast) ?? 'dynamic'}`) }
       ts.forEachChild(node, dynamicImports)
     }
     dynamicImports(ast)

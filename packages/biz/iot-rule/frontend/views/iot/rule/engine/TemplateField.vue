@@ -26,7 +26,7 @@
   </el-form-item>
 </template>
 <script setup lang="ts">
-import type { RuleTemplateVariableDefinition } from './api'
+import type { RuleTemplateVariableDefinition } from '../../../../../shared/index.ts'
 
 const props = defineProps<{
   label: string

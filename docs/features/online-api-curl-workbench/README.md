@@ -30,7 +30,7 @@
 
 ## 验收命令
 
-在 182 的隔离检出执行（本机只编辑、只跑 `node --test` 静态用例，不装依赖、不起 dev server）：
+本地可跑 `node --test` 静态用例；浏览器与需要隔离检出的部分在 182 执行：
 
 ```bash
 # 纯函数（本机也能跑）
@@ -39,7 +39,7 @@ node --test studio/packages/common/online-openapi/test/api-value.test.mjs
 node --test studio/packages/common/online-openapi/test/*.test.mjs
 cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-kernel/frontend/graphics/api-binding.test.mjs'
 
-# 浏览器（必须在 182，本机没有 Chrome 依赖）
+# 浏览器（必须在 182，本地没有 Chrome 依赖）
 cd ui
 npx vue-tsc --noEmit -p scripts/api-curl/tsconfig.json
 npx vue-tsc --noEmit -p scripts/api-binding/tsconfig.json

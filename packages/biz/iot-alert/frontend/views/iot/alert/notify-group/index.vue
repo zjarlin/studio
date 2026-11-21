@@ -115,11 +115,18 @@
 <script setup lang="ts">
 import { DICT_TYPE } from '@ui-kit/host'
 import type { EntityId } from '@ui-kit/types'
-import { MEMBER_TYPES, NotifyGroupApi } from '../api/notify-group'
-import type { NotifyGroup, NotifyGroupMember, NotifyMemberType } from '../api/notify-group'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  MEMBER_TYPES,
+  NotifyGroupService,
+  type NotifyGroup,
+  type NotifyGroupMember,
+  type NotifyMemberType
+} from '../../../../../shared/index.ts'
 
 defineOptions({ name: 'NotifyGroupPage' })
 
+const groupService = requireService(NotifyGroupService)
 const message = useMessage()
 const loading = ref(false)
 const memberLoading = ref(false)
@@ -178,7 +185,7 @@ function memberLabel(row: NotifyGroupMember): string {
 async function loadList() {
   loading.value = true
   try {
-    list.value = await NotifyGroupApi.list()
+    list.value = await groupService.list()
   } finally {
     loading.value = false
   }
@@ -187,8 +194,8 @@ async function loadList() {
 async function loadMemberOptions() {
   try {
     const [users, roles] = await Promise.all([
-      NotifyGroupApi.userOptions(),
-      NotifyGroupApi.roleOptions()
+      groupService.userOptions(),
+      groupService.roleOptions()
     ])
     userOpts.value = users ?? []
     roleOpts.value = roles ?? []
@@ -209,7 +216,7 @@ async function submitGroup() {
   }
   loading.value = true
   try {
-    await NotifyGroupApi.save({ ...form.value, name: form.value.name.trim() })
+    await groupService.save({ ...form.value, name: form.value.name.trim() })
     message.success('保存成功')
     formVisible.value = false
     await loadList()
@@ -228,7 +235,7 @@ async function handleDelete(row: NotifyGroup) {
     return
   }
   if (!confirmed) return
-  await NotifyGroupApi.delete(row.id)
+  await groupService.delete(row.id)
   message.success('删除成功')
   await loadList()
 }
@@ -260,7 +267,7 @@ async function loadMembers() {
   if (!currentGroup.value?.id) return
   memberLoading.value = true
   try {
-    members.value = await NotifyGroupApi.members(currentGroup.value.id)
+    members.value = await groupService.members(currentGroup.value.id)
   } finally {
     memberLoading.value = false
   }
@@ -285,7 +292,7 @@ async function submitMember() {
   }
   memberLoading.value = true
   try {
-    await NotifyGroupApi.saveMember({
+    await groupService.saveMember({
       id: editingMemberId.value,
       groupId,
       memberType: memberForm.value.memberType,
@@ -311,7 +318,7 @@ async function handleDeleteMember(row: NotifyGroupMember) {
     return
   }
   if (!confirmed) return
-  await NotifyGroupApi.deleteMember(row.id)
+  await groupService.deleteMember(row.id)
   message.success('已移除')
   await loadMembers()
 }

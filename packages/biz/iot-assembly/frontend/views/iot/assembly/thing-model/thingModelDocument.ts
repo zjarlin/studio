@@ -9,6 +9,18 @@ export const thingModelDictExtension = 'x-dict-type'
 
 export const propertyTypes = ['', 'number', 'integer', 'string', 'boolean', 'object', 'array', 'null']
 
+/** EL 表格/网格的句柄：提交 pending 输入与刷新派生单元格。 */
+export interface ThingModelGridHandle {
+  stopEditing: () => void
+  refreshCells: () => void
+}
+
+/** 下拉候选项：枚举列与字典列共用的最小形状。 */
+export interface ThingSelectOption {
+  label: string
+  value: string
+}
+
 export interface ThingPropertyRow {
   rid: string
   key: string

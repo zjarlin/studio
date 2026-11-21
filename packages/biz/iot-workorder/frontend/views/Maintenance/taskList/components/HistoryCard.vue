@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MaintenanceTask } from '../api/task'
+import type { MaintenanceTask } from '../../../../../shared/index.ts'
 
 defineProps<{
   history: MaintenanceTask[]

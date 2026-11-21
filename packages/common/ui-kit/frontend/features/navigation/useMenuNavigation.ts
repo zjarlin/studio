@@ -199,7 +199,7 @@ export function useMenuNavigation() {
       applyMenuAccess(menus, availablePagePaths)
       // 先等首帧导航落定，再按「用户真正打开的那个地址」重解析。
       //
-      // ADMINLAYOUT 在首次导航完成之前就挂载并触发这里，此时 `currentRoute` 还是初始的
+      // 会话壳可能在首次导航完成前就触发装配，此时 `currentRoute` 还是初始的
       // `/`（`name === undefined`）。直接拿它 replace 会把正在进行的深层地址导航
       // 以 `NAVIGATION_ABORTED` 中止，随后入口门把用户送去首页 ——
       // 表现就是「刚进 app 打开 #/iot/device 却被弹回 #/home」，且只在首屏慢

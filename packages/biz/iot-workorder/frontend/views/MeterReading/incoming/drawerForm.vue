@@ -34,9 +34,12 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import * as equipmentApi from '@iot-workorder/api/iot/equipment/equipmentx'
-import { getProductData } from '@iot-workorder/api/iot/equipment/product-select';
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DeviceDataService, EquipmentService } from '../../../../shared/index.ts'
 import { useFixedDeviceCategory } from './device-category/useFixedDeviceCategory'
+
+const equipmentService = requireService(EquipmentService)
+const deviceDataService = requireService(DeviceDataService)
 
 
 const message = useMessage() // 消息弹窗
@@ -79,7 +82,7 @@ const productChange = async (id: any) => {
 // 监听产品选择 网关
 let productList: any = ref([])
 const productListFn = async () => {
-  const res = await equipmentApi.getEquipmentPage({
+  const res = await equipmentService.getEquipmentPage({
     deviceType: 2
   })
   productList.value = res.list
@@ -88,7 +91,7 @@ const productListFn = async () => {
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
-  const res = await getProductData('/iot/product/page', { pageNo: 1, pageSize: 20, })
+  const res = await deviceDataService.getProductData('/iot/product/page', { pageNo: 1, pageSize: 20, })
   productData.value = res.list || []
   drawerVisible.value = true
   drawerTitle.value = type
@@ -99,7 +102,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await equipmentApi.getEquipment(id)
+      formData.value = await equipmentService.getEquipment(id)
       await applyLegacyFamily(formData.value)
     } finally {
       formLoading.value = false
@@ -134,12 +137,12 @@ const submitForm = async () => {
   formLoading.value = true
   try {
     await applyLegacyFamily(formData.value)
-    const data = formData.value as unknown
+    const data = formData.value
     if (formType.value === '新增') {
-      await equipmentApi.createEquipment(data)
+      await equipmentService.createEquipment(data)
       message.success('创建成功')
     } else {
-      await equipmentApi.updateEquipment(data)
+      await equipmentService.updateEquipment(data)
       message.success('修改成功')
     }
     drawerVisible.value = false

@@ -64,6 +64,8 @@ import {
   watchCanvasTheme
 } from '@canvas-kernel/theme/canvas-theme.mjs'
 import CanvasSurface from '@canvas-kernel/core/CanvasSurface.vue'
+import type { CanvasSurfaceHandle } from '@canvas-kernel/core/types.ts'
+import type { LiveFrame } from './types.ts'
 import {
   nodeSymbol,
   connectionPath,
@@ -75,8 +77,7 @@ import {
 } from '@scada-kernel/graphics/scene.mjs'
 
 // 画布底座只提供 App/world/editor/缩放/坐标与生命周期；图元与连线语义全部留在这里。
-// 这是底座的第一个消费者，公开 props/emits/expose 与底座抽取前完全一致。
-type CanvasSurfaceHandle = InstanceType<typeof CanvasSurface>
+// 句柄形状由内核 `core/types.ts` 公开，组件只用 `InstanceType` 之外的显式契约。
 
 const props = withDefaults(
   defineProps<{
@@ -345,12 +346,6 @@ function probeSnapshot(nodeId: string, url: string) {
   probe.onerror = () => settle('failed')
   probe.src = url
 }
-
-/**
- * 实时 iframe 的框：整页源码按设计视口开框（`width/height`）再缩进图元盒子
- * （`scale/x/y`）；普通片段就是图元盒子本身。
- */
-type LiveFrame = { width: number; height: number; scale: number; x: number; y: number }
 
 function liveDocumentFor(
   node: DrawingNode,

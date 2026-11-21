@@ -71,7 +71,7 @@ export function useConnectionSetup(context: AssemblyContext) {
     visible.value = true
     existing.value = config.connections
     try {
-      existing.value = await context.get<ConnectionConfiguration[]>('/connections')
+      existing.value = await context.listConnections()
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
     }
@@ -115,9 +115,7 @@ export function useConnectionSetup(context: AssemblyContext) {
     reading.value = true
     error.value = ''
     try {
-      const result = await context.post<PropertySample[]>(
-        `/read?component=${encodeURIComponent(slot)}`
-      )
+      const result = await context.readPoints(slot)
       if (token === readToken) samples.value = result
     } catch (cause) {
       if (token === readToken) error.value = cause instanceof Error ? cause.message : String(cause)

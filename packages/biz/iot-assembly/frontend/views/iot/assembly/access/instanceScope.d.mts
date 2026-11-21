@@ -40,3 +40,17 @@ export function pointKeysOfConnection<T extends { key: string; connectionId?: st
   properties: T[] | undefined,
   connectionId: string | null | undefined
 ): string[]
+
+/**
+ * 实例导航的展示行：只带渲染要用的字段。
+ *
+ * 不 `extends AccessSlot`：导航不该知道 `prefix` / `core` / `protocol`，
+ * 多一个字段就多一处「模板能拿到但用不上」的耦合。
+ */
+export interface AccessSlotView {
+  slot: string
+  title: string
+  subtitle: string
+  connectionId: string | null
+  connectionName?: string
+}

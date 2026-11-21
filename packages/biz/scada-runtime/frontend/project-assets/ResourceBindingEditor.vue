@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { resourceFields, type DataSource } from '@scada-kernel/project-assets/data-binding.mjs'
+import { ScadaRuntimeService } from '../../shared/index.ts'
 
 const props = defineProps<{ source?: DataSource }>()
 const emit = defineEmits<{ change: [source: DataSource] }>()
 const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
 const resources = ref<{ code: string; label: string }[]>([])
 const code = ref(props.source?.kind === 'resource' ? props.source.code : '')
 const mode = ref(props.source?.kind === 'resource' ? props.source.mode : 'field')
@@ -40,15 +42,18 @@ async function load() {
   busy.value = Boolean(code.value)
   if (!code.value) { return }
   try {
-    const base = `/runtime-crud/${encodeURIComponent(code.value)}`
-    const metadata = await request.get<{ option: { rowKey?: string }; permissions: { read: boolean } }>({ url: `${base}/metadata`, mode: 'api' })
+    const selectedCode = code.value
+    const metadata = await runtimeService.resourceMetadata(selectedCode)
     if (!metadata.permissions.read) { throw new Error(t('scada.dataBindingDenied')) }
-    const result = await request.get<{ list: Record<string, unknown>[]; total: number }>({ url: `${base}/page`, mode: 'api', params: { pageNo: page.value, pageSize: 20 } })
+    const result = await runtimeService.resourcePage(selectedCode, {
+      pageNo: page.value,
+      pageSize: 20
+    })
     if (disposed || current !== generation) { return }
     fields.value = resourceFields(metadata)
-    primaryKey.value = metadata.option.rowKey || 'id'
-    rows.value = result.list
-    total.value = result.total
+    primaryKey.value = String(metadata.option.rowKey ?? 'id')
+    rows.value = result.list as Record<string, unknown>[]
+    total.value = Number(result.total ?? 0)
   } catch (cause) {
     if (!disposed && current === generation) { error.value = String(cause instanceof Error ? cause.message : cause) }
   } finally {
@@ -60,7 +65,7 @@ function rowLabel(row: Record<string, unknown>) {
     .filter((value) => value !== undefined && value !== null).map(String).join(' · ')
 }
 watch([code, page], load, { immediate: true })
-request.get<{ code: string; label: string }[]>({ url: '/runtime-crud/resources', mode: 'api' })
+runtimeService.resources()
   .then((value) => { if (!disposed) { resources.value = value } })
   .catch((cause) => { if (!disposed) { error.value = String(cause.message ?? cause) } })
 onBeforeUnmount(() => { disposed = true; generation++ })

@@ -130,7 +130,10 @@ import Assign from './assign.vue'
 import { useRouter } from 'vue-router'
 import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
-import * as OrderApi from '@iot-workorder/api/iot/work-order/index'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { WorkOrderService } from '../../../../shared/index.ts'
+
+const orderService = requireService(WorkOrderService)
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
@@ -155,7 +158,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await OrderApi.getOrderPage(queryParams)
+    const data = await orderService.getOrderPage(queryParams)
     console.log('111', data)
     list.value = data.list
     total.value = data.total

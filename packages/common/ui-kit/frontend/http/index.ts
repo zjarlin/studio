@@ -1,22 +1,23 @@
-import type { RequestClient, RequestOptions } from '../../shared/http.ts'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_REQUEST_CLIENT, type RequestClient, type RequestOptions } from '../../shared/http.ts'
 
 /**
  * 页面包可见的请求门面。
  *
- * 页面包统一 `import request from '@ui-kit/http'`；宿主在启动时用 `configureHttpClient`
- * 注入自己的传输层（iot 用 axios 实现 `@ui-kit/http/axios`，水处理用 fetch）。
- * 这个入口不 import axios/qs：没有装 axios 的宿主也能复用页面包。
+ * 传输实现**只**来自 DI 容器的 `HOST_REQUEST_CLIENT` 绑定：宿主在自己的 CompiletimePlugin
+ * 里 `root.di.bindInstance(HOST_REQUEST_CLIENT, client)`，页面图元沙箱与截图夹具在
+ * 各自的容器里绑同样的键。这里不再保留 `configureHttpClient()` 那套模块级 setter ——
+ * 两套入口会让「页面到底拿到哪个 client」有两个真相源，且没有卸载语义。
+ *
+ * 每次调用都重新解析、不缓存 client：宿主可能在启动后替换传输（重新登录换 apiBase、
+ * 预览态换成内存桩），缓存在模块作用域就等于把那一次替换吞掉。
  */
-let injected: RequestClient | undefined
-
-export function configureHttpClient(client: RequestClient | undefined): void {
-  injected = client
-}
-
-/** 未注入任何客户端时抛错，避免静默失败。 */
 const resolve = (): RequestClient => {
-  if (injected) return injected
-  throw new Error('[@ui-kit/http] 未注入请求实现：宿主需先调用 configureHttpClient()')
+  const client = resolveService(HOST_REQUEST_CLIENT)
+  if (!client) {
+    throw new Error('[@ui-kit/http] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT 到 DI 容器')
+  }
+  return client
 }
 
 const facade: RequestClient = {

@@ -1,7 +1,8 @@
-import type { Token } from '@zjarlin/cordis-ext/frontend'
+import type { Token } from '@zjarlin/cordis-ext/resolver'
 
-/** 当前宿主的请求客户端。功能包通过容器取得，不捕获其他宿主配置的全局门面。 */
-export const HOST_REQUEST_CLIENT = Symbol.for('zjarlin.http.client') as Token<RequestClient>
+export const HOST_REQUEST_CLIENT: Token<RequestClient> = Symbol.for('zjarlin.http.client')
+/** Cordis 上沿用的服务名，与容器键的历史名称不同。 */
+export const HOST_REQUEST_CLIENT_NAME = 'host:request'
 
 /** 页面包使用的 HTTP 请求选项；与宿主 `@/config/axios` 的调用约定一致。 */
 export interface RequestOptions {

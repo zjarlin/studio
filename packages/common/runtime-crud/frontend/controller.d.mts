@@ -12,7 +12,7 @@ export interface State {
 }
 export function cleanRow<T>(value: T): T
 export function initialState(): State
-export function createController(request: import('@ui-kit/http').RequestClient, state: State, messages: Record<string, string>): {
+export function createController(service: import('../shared/index.ts').RuntimeCrudService, state: State, messages: Record<string, string>): {
   select(code: string): Promise<void>; load(): Promise<void>; dispose(): void
   save(row: Row, done?: () => void, stop?: () => void): Promise<void>
   update(row: Row, index: number, done?: () => void, stop?: () => void): Promise<void>

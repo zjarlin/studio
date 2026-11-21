@@ -42,11 +42,11 @@
 </template>
 
 <script setup lang="ts">
-import { hostComponent } from '@ui-kit/host'
 import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
-
-// 访问租户切换器绑定宿主路由与标签页行为，由宿主通过组件端口注入。
-const TenantVisit = hostComponent('TenantVisit')
+// 访问租户切换器的唯一实现就是租户包的 `TenantSelect`（它自己按权限决定是否渲染），
+// 不再经 `hostComponent('TenantVisit')` 那套组件注册表兜一圈 —— 那条链路在宿主里
+// 从来没有注册点，取到的是渲染空 span 的占位组件。
+import TenantVisit from '@zjarlin/system-tenant-ui/frontend/components/TenantSelect.vue'
 
 defineProps<{
   userInfo: Record<string, any>

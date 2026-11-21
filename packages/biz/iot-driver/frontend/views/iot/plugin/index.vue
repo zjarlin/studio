@@ -348,8 +348,8 @@
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { IotDriverApi } from './driver-api'
-import { PluginConfigApi, PluginConfigVO } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { IotDriverService, PluginConfigService, type PluginConfigVO } from '../../../../shared/index.ts'
 import PluginConfigForm from './PluginConfigForm.vue'
 import PluginBatchImportForm from './PluginBatchImportForm.vue'
 import DriverTestCurlDialog from './DriverTestCurlDialog.vue'
@@ -364,6 +364,8 @@ import {
 /** IoT 驱动包配置 列表 */
 defineOptions({ name: 'IoTPlugin' })
 
+const pluginService = requireService(PluginConfigService)
+const driverService = requireService(IotDriverService)
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
@@ -387,7 +389,7 @@ const testingDriverKeys = ref<string[]>([])
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PlugingetPluginConfigPage(queryParams)
+    const data = await pluginService.getPluginConfigPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -430,7 +432,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await PlugindeletePluginConfig(id)
+    await pluginService.deletePluginConfig(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
@@ -441,7 +443,7 @@ const handleDelete = async (id: number) => {
 const handleReload = async () => {
   try {
     await message.confirm('确认要重新加载已启用驱动包吗?')
-    await PluginreloadPluginConfig()
+    await pluginService.reloadPluginConfig()
     message.success('重新加载成功')
     await getList()
   } catch {}
@@ -455,7 +457,7 @@ const handleDriverTest = async (row: PluginConfigVO) => {
   }
   setDriverTesting(row.pluginKey, true)
   try {
-    const health = await IotDriverApi.testDriver(row.pluginKey)
+    const health = await driverService.testDriver(row.pluginKey)
     row.health = health
     if (health.status === 'UP') {
       message.success(health.message || '驱动自检通过')
@@ -476,7 +478,7 @@ const handleStatusChange = async (row: PluginConfigVO, status: number) => {
     const text = status === 1 ? '启用' : '禁用'
     await message.confirm('确认要"' + text + '"驱动包吗?')
     const testCurls = status === 1 ? [] : await getLoadedDriverTestCurls(row.pluginKey)
-    await PluginupdatePluginStatus({
+    await pluginService.updatePluginStatus({
       id: row.id,
       status
     })

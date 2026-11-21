@@ -54,6 +54,26 @@
    不满足时选择器整体不渲染（`visible` 计算属性同时判 `checkPermi` 与 `checkRole(['super_admin'])`）。
 5. 落点：`AdminLayout` 的顶栏 `header-actions`，受 `route.meta.public` 控制不显示在登录页。
 6. 词条：走 `@ui-kit/host` 的 `createTranslator()`，包内不直接 import `vue-i18n`，缺失词条回落到本包文案。
+7. 加载态语义：`loading` 只允许表示**一条租户都还没拿到**，刷新期间必须沿用已有列表
+   （`computed(() => busy.value && tenants.value.length === 0)`）。`busy` 只用于挡并发，不直接接到 `ElSelect`。
+
+### `loading` 不能当「正在刷新」用（2026-11-21 线上故障）
+
+Element Plus 的 `select2.mjs` 里 `loading` 为真时先隐藏整个选项列表
+（`v-show` 条件 `states.options.size > 0 && !loading`），再走
+`$slots.loading && loading ? 渲染 loading 插槽 : loading || filteredOptionsCount === 0 ? 渲染 empty 插槽`。
+也就是说 `loading = true` 的那一刻，缓存里的选项会从屏幕上消失：有 loading 插槽时看到「正在加载」，
+没有时直接就是 `empty` 插槽的「没有可切换的租户」。
+
+线上症状正是这个：顶栏输入框写着「天津北玻」（说明列表早就取到过），点开下拉却只剩
+「没有可切换的租户」。同期 `/admin-api/system/tenant/simple-list` 在 182 上偶发
+5913ms / 9011ms / 19897ms / 24136ms / 33392ms / 42169ms / 45136ms / 50757ms
+（`docker logs water-treatment`），而 `@visible-change` 每次点开都强制刷新，假空态就跟着停留十几秒，
+看起来像租户被删了。实际库里 `system_tenant` 两行都在（`2001 天津北玻` / `2002 水处理厂`，`status=0`）。
+
+改法：请求在途记在 `busy` 上，`loading` 由 `busy && !tenants.length` 派生，有缓存时刷新沿用旧列表；
+`error` 只在真失败时进 `empty` 插槽，成功后清空。静态依据是 `element-plus@2.14.6` 的
+`es/components/select/src/select2.mjs` 第 336–343 行，浏览器侧复现/验证见本节末尾的慢网自检。
 
 顺序铁律：切租户 → `sessionRevision++` → 页面缓存键变化 → 已缓存页面按新租户重建。
 `sameSessionIdentity`（`@zjarlin/system-auth/shared`）已把 `visitTenantId` 算进身份键，
@@ -81,3 +101,15 @@ cd ui && npm run typecheck
 
 本机不做构建：构建在 182 TeamCity 上执行。切换器的挂载点由 `@zjarlin/ui-kit` 的 `AdminLayout` 提供，
 验证时除了类型检查，还需在跑起来的站点上确认顶栏出现下拉、切换后列表按新租户重取数。
+
+### 慢网自检（改切换器必跑）
+
+「下拉画成空态」只在慢响应下现形，网速正常时看不到。最小复现：脚手架里注入一个 `getTenantList()` 桩，
+**首次立即返回两条租户、之后每次延迟 9~12 秒**，然后在页面里点开下拉并断言：
+
+| 时刻 | 修复前的表现（缺陷） | 修复后应满足 |
+| --- | --- | --- |
+| 点开后 1.2s | `.el-select-dropdown__list` 不可见，`.el-select-dropdown__empty` = 「没有可切换的租户」 | 列表**可见**，选项为「天津北玻」「水处理厂」，`empty` 为空 |
+| 延迟结束后 | 列表恢复，选项两条 | 不变，且接口调用次数仍为 2（没有重复刷新） |
+
+关键在「首屏已拿到列表、点开时再刷新」——只测首次加载发现不了问题：首次加载本来就该显示加载态。

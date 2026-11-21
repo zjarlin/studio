@@ -5,6 +5,7 @@
 ## 职责边界
 
 - 只提供 DI 桥接、装饰器别名、注解 provider 聚合和 Fiber 生命周期清理，不负责业务服务源码扫描、HTTP 路由或业务配置。
+- 服务键与端口类型由功能包的 `shared` 一起导出，例如 `@zjarlin/system-dict-ui/shared`；桥不再提供集中端口入口。
 - `frontend/` 只提供通用 Vue resolver 桥接；业务服务仍由 `@Component` / `@Single` 装饰器注册，不为业务 token 增加 Vue `app.provide()`。
 - token 优先使用抽象类或 `createToken<T>(description)` 创建的类型化 `symbol`；公共 `get`、`getAll`、`bindClass`、`bindInstance` API 不接受弱类型字符串。
 - Inversify 不扫描磁盘。带 `@Component`、`@Single`、`@Provides` 的模块必须在装载 DI 插件之前显式 import。
@@ -19,7 +20,7 @@
 ## 公共 API
 
 - `InversifyBridge`：Cordis service，提供 `ctx.di.get(token)`、`ctx.di.getAll(token)`、`bindClass`、`bindInstance`、`load`。
-- `CompiletimePlugin` / `resolveCompiletimePluginOrder`：宿主编译期生命周期契约；插件用 `@Single(CompiletimePlugin)` 注册，组合根只统一 `getAll()` 后按 `dependsOn` 拓扑执行 `apply()`。
+- `CompiletimePlugin` / `resolveCompiletimePluginOrder`：宿主编译期生命周期契约；插件用 `@Single(CompiletimePlugin)` 注册，组合根只统一 `getAll()` 后按 `dependsOn` 拓扑执行 `apply()`。子类必须声明 `manifest`（`name` / `description` + 可选分类等），这就是插件市场的唯一清单来源；`id` 可省略，省略时由装饰器求值时捕获的类名派生（`VueCompiletimePlugin` → `vue`），需要 `域/名字` 分组或跨构建稳定身份时显式写 `manifest.id`。`dependsOn` 保持实例字段（写成 getter 会与子类字段覆盖冲突）。
 - 使用 `Symbol.for('业务服务名')` 作为 token 的注解类会被桥接层自动收集；特殊名称才声明可选的 `static provide`。桥接层用 DI 的 `getAll` 遍历注册项，再逐项调用 `ctx.provide(name, instance)`；业务包不再手写逐服务转发插件。
 - `ctx.provide` 是桥接层的统一转发动作；普通业务 provider 不得自己逐个调用它。只有确实是运行期动态创建、无法用注解表达的外部实例，才使用 `bindClass` / `bindInstance`，并由当前 Fiber 管理 disposer。
 - `Component()`：self binding，默认 transient。
@@ -41,4 +42,4 @@ pnpm typecheck
 pnpm test
 ```
 
-仓库根目录当前约束是本机不安装依赖、不运行构建和测试；交付验收应在 182 TeamCity 执行上述命令。
+本地可做编辑与静态核对；上面的 `pnpm test` / `pnpm typecheck` 主要覆盖前端，bun 用例与发布验收在容器或 182 TeamCity 执行。

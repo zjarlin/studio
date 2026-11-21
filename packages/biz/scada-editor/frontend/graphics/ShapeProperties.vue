@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DrawingPoint, DrawingShape } from '@scada-kernel/graphics/scene.mjs'
+import type { GeometryKey } from './types.ts'
 defineProps<{
   shape: DrawingShape
   section?: 'appearance' | 'geometry'
@@ -9,8 +10,8 @@ defineProps<{
 const emit = defineEmits<{
   update: [patch: Partial<Omit<DrawingShape, 'id' | 'kind'>>]
 }>()
-const geometry = ['x', 'y', 'width', 'height', 'scale', 'rotation', 'strokeWidth'] as const
-type GeometryKey = (typeof geometry)[number]
+// 几何字段清单：类型与清单同源于 `types.ts`，不在组件里另立一份枚举。
+const geometry: GeometryKey[] = ['x', 'y', 'width', 'height', 'scale', 'rotation', 'strokeWidth']
 const geometryUnits: Partial<Record<GeometryKey, string>> = {
   x: 'px',
   y: 'px',

@@ -82,5 +82,6 @@ node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.t
 cd ui && npm run typecheck && npm test
 ```
 
-浏览器验证由 `ui/scripts/verify-web.mjs`（画布与 AI 挂件）与页面手工路径覆盖；
-本机不安装、不构建，因此没有本机浏览器证据。
+浏览器验证由 `ui/scripts/verify-web.mjs`（画布与 AI 挂件）与页面手工路径覆盖。
+本包 2 个测试文件 2026-11-21 本地实测 `# tests 24 / pass 24 / fail 0`，但本地没有浏览器证据：
+Playwright 的 Chromium 缺 `libglib-2.0.so.0`，浏览器验证在 182 TeamCity 执行。

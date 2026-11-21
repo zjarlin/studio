@@ -5,10 +5,12 @@ import {
   type CallContext,
 } from '@zjarlin/platform-http/shared'
 import {
+  avueRenderTypeOf,
   classifyDbWriteFailure,
   dbFieldTypeOf,
-  isDbIdentifier,
   isDbDialect,
+  isDbFieldType,
+  isDbIdentifier,
   type DbFieldType,
 } from '@zjarlin/platform-db/shared'
 import { canonicalDecimal } from './decimal.ts'
@@ -138,6 +140,17 @@ export class RuntimeCrud implements RuntimeCrudApi {
     option.rowKey = resource.id
     stripStorage(option)
     const columns = Array.isArray(option.column) ? option.column : []
+    // 登记里的 `type` 是**渲染词表**，`storage.type` 是**存储词表**，两者只共享 `datetime`。
+    // 历史登记把存储词表直接写进了渲染位（`"type":"string","storage":{"type":"string"}`），
+    // 于是 Avue 逐列告警「未知字段类型」并退回默认组件。storage 已经被解析成 `field.type`，
+    // 渲染类型在出口现算，登记人写错词表也不会漏到浏览器。子表列（`children`）同样处理：
+    // 它们不在 `fields` 里，但写错的词表会以同样的方式告警。
+    normalizeColumnTypes(columns, resource.fields)
+    // `option.group[].column` 与顶层列是两批互不包含的列，Avue 一样会逐列校验。
+    for (const group of Array.isArray(option.group) ? option.group : []) {
+      if (!isJsonObject(group) || !Array.isArray(group.column)) continue
+      normalizeColumnTypes(group.column, resource.fields)
+    }
     for (const field of resource.fields) {
       const column = columns.find((item) => isJsonObject(item) && item.prop === field.prop)
       if (!isJsonObject(column)) {
@@ -182,10 +195,8 @@ export class RuntimeCrud implements RuntimeCrudApi {
     const conditions: string[] = []
     const values: unknown[] = []
     appendTenant(resource, context, conditions, values)
-    for (const [prop, raw] of filters) {
-      const field = fieldOf(resource, prop, '未登记查询字段')
-      conditions.push(`${identifier(field.column)} = ?`)
-      values.push(parseQueryValue(field, raw))
+    for (const [key, raw] of filters) {
+      appendFilter(this.db.dialect, resource, conditions, values, key, raw)
     }
     const order = fieldOf(resource, query.orderBy ?? resource.id, '排序字段非法')
     const direction = (query.orderDirection ?? 'asc').toLowerCase()
@@ -569,6 +580,90 @@ function appendTenant(
   values.push(visitTenantOf(context))
 }
 
+/**
+ * 查询操作符：`prop` 等值，`prop__like` / `prop__gte` / `prop__lte` / `prop__in` 带后缀。
+ *
+ * 不带后缀时先按完整 key 找字段，所以 `storage.column` 或 `prop` 里自带 `__` 的登记
+ * 仍然走等值 —— 后缀只在该 key 不是已登记字段时才解释，不需要给字段名加约束。
+ */
+const QUERY_OPERATORS = ['like', 'gte', 'lte', 'in'] as const
+type QueryOperator = (typeof QUERY_OPERATORS)[number]
+
+/** 解析 `prop` / `prop__op`；未知后缀按「整串就是字段名」处理，由 fieldOf 决定是否合法。 */
+function splitFilterKey(resource: RuntimeResourceDefinition, key: string): {
+  readonly prop: string
+  readonly operator?: QueryOperator
+} {
+  if (resource.fields.some((field) => field.prop === key)) {
+    return { prop: key }
+  }
+  const index = key.lastIndexOf('__')
+  if (index > 0) {
+    const suffix = key.slice(index + 2) as QueryOperator
+    if ((QUERY_OPERATORS as readonly string[]).includes(suffix)) {
+      return { prop: key.slice(0, index), operator: suffix }
+    }
+  }
+  return { prop: key }
+}
+
+/**
+ * 把一个查询参数折成 SQL 条件。
+ *
+ * `like` 只对文本列开放：给长整型做模糊匹配要先把列转成文本，既走不了索引，
+ * 也会让 `10` 命中 `100`。`gte` / `lte` 对应 Avue 的日期区间与数值区间。
+ * 用户输入里的 `%` / `_` 一律转义并显式声明 `ESCAPE`，否则搜 `50%` 会命中全表。
+ */
+function appendFilter(
+  dialect: string,
+  resource: RuntimeResourceDefinition,
+  conditions: string[],
+  values: unknown[],
+  key: string,
+  raw: string,
+): void {
+  const { prop, operator } = splitFilterKey(resource, key)
+  const field = fieldOf(resource, prop, '未登记查询字段')
+  const column = identifier(field.column)
+  if (operator === undefined) {
+    conditions.push(`${column} = ?`)
+    values.push(parseQueryValue(field, raw))
+    return
+  }
+  if (operator === 'like') {
+    if (field.type !== 'string' && field.type !== 'datetime') {
+      throw platformError('validation', `${prop} 不支持模糊查询`)
+    }
+    // 两个方言的 `LIKE` 大小写行为不同：PostgreSQL 区分，SQLite 对 ASCII 不区分。
+    // 同一份资源登记要给出同样的结果，所以 PostgreSQL 用 `ILIKE`，与 SQLite 对齐。
+    const like = dialect === 'postgres' ? 'ILIKE' : 'LIKE'
+    conditions.push(`${column} ${like} ? ESCAPE '\\'`)
+    values.push(`%${escapeLike(raw)}%`)
+    return
+  }
+  if (operator === 'in') {
+    const parts = raw.split(',').map((item) => item.trim()).filter((item) => item.length > 0)
+    if (parts.length === 0) {
+      throw platformError('validation', `${prop} 的 in 查询至少需要一个值`)
+    }
+    conditions.push(`${column} IN (${parts.map(() => '?').join(', ')})`)
+    for (const part of parts) {
+      values.push(parseQueryValue(field, part))
+    }
+    return
+  }
+  if (field.type === 'json' || field.type === 'boolean') {
+    throw platformError('validation', `${prop} 不支持范围查询`)
+  }
+  conditions.push(`${column} ${operator === 'gte' ? '>=' : '<='} ?`)
+  values.push(parseQueryValue(field, raw))
+}
+
+/** LIKE 的通配符转义：`\\` 先转，否则会把后面补的转义符再转一次。 */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`)
+}
+
 function writableFields(
   resource: RuntimeResourceDefinition,
   input: Readonly<Record<string, unknown>>,
@@ -819,6 +914,34 @@ function stripStorage(value: unknown): void {
   delete value.storage
   for (const item of Object.values(value)) {
     stripStorage(item)
+  }
+}
+
+/**
+ * 把列（含子表列、分组列）的 `type` 从存储词表收敛成 Avue 说的渲染词表。
+ *
+ * 顶层列能从已解析的 `fields` 拿到 `storage.type`；子表列与 `group[].column` 没有解析结果，
+ * 此时登记值只要本身就是存储词表里的词，就按它自己反推（`"type":"string"` 的列本来也只想
+ * 表达字符串）。
+ *
+ * 三处都要走：Avue 的 `validateOption()` 除 `option.column` 之外还会遍历
+ * `option.group[].column` 与列的 `children.column`，漏掉哪一处，哪一处就照样逐列告警。
+ */
+function normalizeColumnTypes(
+  columns: readonly unknown[],
+  fields: readonly RuntimeField[],
+): void {
+  for (const item of columns) {
+    if (!isJsonObject(item)) continue
+    const field = fields.find((candidate) => candidate.prop === item.prop)
+    const inferred = field === undefined
+      ? isDbFieldType(item.type) ? item.type : undefined
+      : field.type
+    if (inferred !== undefined) {
+      item.type = avueRenderTypeOf(item.type ?? inferred, inferred)
+    }
+    const children = isJsonObject(item.children) ? item.children.column : undefined
+    if (Array.isArray(children)) normalizeColumnTypes(children, fields)
   }
 }
 

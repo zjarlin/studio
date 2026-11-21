@@ -7,10 +7,9 @@ import { isNumber } from '../../../utils/is'
 import { ElMessage } from 'element-plus'
 import { getRefreshToken, getTenantId, getLocale } from '../../../host'
 import { getUploadUrl } from '../../UploadFile/src/useUpload'
+import type { EditorInsertFn } from './types'
 
 defineOptions({ name: 'Editor' })
-
-type InsertFnType = (url: string, alt: string, href: string) => void
 
 i18nChangeLanguage(getLocale())
 
@@ -127,7 +126,7 @@ const editorConfig = computed((): IEditorConfig => {
             console.error('onError', file, err, res)
           },
           // 自定义插入图片
-          customInsert(res: any, insertFn: InsertFnType) {
+          customInsert(res: any, insertFn: EditorInsertFn) {
             insertFn(res.data, 'image', res.data)
           }
         },
@@ -175,7 +174,7 @@ const editorConfig = computed((): IEditorConfig => {
             console.error('onError', file, err, res)
           },
           // 自定义插入图片
-          customInsert(res: any, insertFn: InsertFnType) {
+          customInsert(res: any, insertFn: EditorInsertFn) {
             insertFn(res.data, 'mp4', res.data)
           }
         }

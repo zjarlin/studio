@@ -29,11 +29,13 @@
 </template>
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { PluginConfigApi, PluginConfigVO } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PluginConfigService, type PluginConfigFormData as PluginConfigFormValues, type PluginConfigVO } from '../../../../shared/index.ts'
 
 /** IoT 驱动包配置 表单 */
 defineOptions({ name: 'PluginConfigForm' })
 
+const pluginService = requireService(PluginConfigService)
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
@@ -41,8 +43,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-type PluginConfigFormData = Partial<Pick<PluginConfigVO, 'id' | 'name' | 'deployType'>>
-const formData = ref<PluginConfigFormData>({
+const formData = ref<Partial<PluginConfigFormValues>>({
   id: undefined,
   name: undefined,
   deployType: undefined
@@ -63,7 +64,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await PlugingetPluginConfig(id)
+      formData.value = await pluginService.getPluginConfig(id)
     } finally {
       formLoading.value = false
     }
@@ -81,10 +82,10 @@ const submitForm = async () => {
   try {
     const data = formData.value as unknown as PluginConfigVO
     if (formType.value === 'create') {
-      await PlugincreatePluginConfig(data)
+      await pluginService.createPluginConfig(data)
       message.success(t('common.createSuccess'))
     } else {
-      await PluginupdatePluginConfig(data)
+      await pluginService.updatePluginConfig(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

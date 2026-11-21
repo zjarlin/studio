@@ -1,5 +1,6 @@
 import { computed, nextTick, reactive, ref, unref, watch } from 'vue'
 import download from '../utils/download'
+import { pageTotal } from '../utils/paging'
 import { Table, TableExpose } from '../components/Table'
 import { ElMessage, ElMessageBox, ElTable } from 'element-plus'
 import type { TableProps } from '../components/Table/src/types'
@@ -137,7 +138,9 @@ export const useTable = <T = any>(config?: UseTableConfig<T>) => {
       })
       if (res) {
         tableObject.tableList = (res as unknown as ResponseType).list
-        tableObject.total = (res as unknown as ResponseType).total ?? 0
+        // 后端 `total` 是字符串（Kotlin Long）；`Table` 会把它原样交给 `ElPagination`，
+        // 而 Element Plus 只认 number，收到字符串就吞掉整条分页栏。这里按同一口径收敛。
+        tableObject.total = pageTotal((res as unknown as ResponseType).total)
       }
     },
     setProps: async (props: TableProps = {}) => {

@@ -19,23 +19,23 @@
 </template>
 
 <script setup lang="ts">
-import * as IotDriverBindingApi from './IotDriverBindingApi'
-
-type IotDriverBindingDetail = Awaited<ReturnType<typeof IotDriverBindingApi.getIotDriverBinding>>
-type EntityId = string | number
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DriverBindingService, type EntityId, type EntityRecord } from '../../../shared/index.ts'
 
 defineOptions({ name: 'IotDriverBindingDetail' })
 
+const bindingService = requireService(DriverBindingService)
+
 const dialogVisible = ref(false)
 const loading = ref(false)
-const detail = ref<IotDriverBindingDetail>()
+const detail = ref<EntityRecord>()
 
 const open = async (id: EntityId) => {
   detail.value = undefined
   dialogVisible.value = true
   loading.value = true
   try {
-    detail.value = await IotDriverBindingApi.getIotDriverBinding(id)
+    detail.value = await bindingService.getIotDriverBinding(id)
   } finally {
     loading.value = false
   }

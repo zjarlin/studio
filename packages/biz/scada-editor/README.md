@@ -74,7 +74,7 @@ node --test studio/packages/biz/scada-editor/frontend/graphics/composition/rende
 
 本机最近一次实测：`# tests 7 / pass 7 / fail 0`。
 
-其余验证只能在 182 TeamCity 的消费仓库执行（本机不安装 `studio` 依赖、不构建）：
+以下验证需要宿主完整依赖与浏览器，在 182 TeamCity 的消费仓库执行：
 
 | 内容 | 命令 |
 | --- | --- |

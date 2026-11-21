@@ -1,3 +1,14 @@
+import type { Token } from '@zjarlin/cordis-ext/resolver'
+
+export const HOST_PERMISSION: Token<HostPermissionPort> = Symbol.for('host:permission')
+
+type PermissionCheck = (values: string[]) => boolean
+
+export interface HostPermissionPort {
+  checkPermi: PermissionCheck
+  checkRole: PermissionCheck
+}
+
 export interface PermissionSnapshot {
   readonly permissions?: readonly string[]
   readonly roles?: readonly string[]

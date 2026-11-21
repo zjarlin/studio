@@ -1,21 +1,10 @@
 import { computed, readonly, ref } from 'vue'
-import { getDeviceCategorySimpleList } from '@iot-workorder/api/iot/equipment/device-category'
-
-export interface DeviceCategoryItem {
-  id: number | string
-  name: string
-  parentId?: number | string | null
-  type?: string | null
-  status?: number
-  description?: string | null
-  children?: DeviceCategoryItem[]
-}
-
-export interface LegacyDeviceCategoryOption {
-  label: string
-  value: string
-  categoryId?: number | string
-}
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  DeviceCategoryService,
+  type DeviceCategoryItem,
+  type LegacyDeviceCategoryOption
+} from '../../../../../shared/index.ts'
 
 const LEGACY_DEVICE_CATEGORY_NAME_MAP: Record<string, string[]> = {
   smokeDetector: ['烟感', '烟感设备', '烟雾报警器', '独立烟感'],
@@ -81,7 +70,7 @@ export const ensureDeviceCategoryList = async (force = false) => {
     return flatDeviceCategoryList.value
   }
   if (!loadingPromise || force) {
-    loadingPromise = Promise.resolve(getDeviceCategorySimpleList())
+    loadingPromise = Promise.resolve(requireService(DeviceCategoryService).getDeviceCategorySimpleList())
       .then((list) => {
         deviceCategorySource.value = Array.isArray(list) ? list : []
         return deviceCategorySource.value

@@ -26,12 +26,7 @@
 import { computed, ref } from 'vue'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { useDictStore } from '@ui-kit/host'
-import type { ThingPropertyRow } from './thingModelDocument'
-
-interface DictOption {
-  label: string
-  value: string
-}
+import type { ThingPropertyRow, ThingSelectOption } from './thingModelDocument'
 
 const props = defineProps<{ params: ICellRendererParams }>()
 const dictStore = useDictStore()
@@ -47,7 +42,7 @@ const splitEnumText = (text: unknown): string[] =>
 
 const values = ref<string[]>(splitEnumText(props.params.value))
 
-const options = computed<DictOption[]>(() => {
+const options = computed<ThingSelectOption[]>(() => {
   const dictType = (props.params.data as ThingPropertyRow | undefined)?.dictType
   if (!dictType) return []
   const entries = (dictStore.getDictMap?.[dictType] || []) as { label?: unknown; value?: unknown }[]

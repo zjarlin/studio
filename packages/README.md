@@ -191,7 +191,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 ## 验证
 
-本机不构建、不安装、不跑测试；构建与验收在 182 TeamCity 执行。
+下面的命令在装好依赖后本地可跑（`ui/node_modules`、`studio/node_modules`）；需要真实浏览器、`bun` 或生产打包的验收在 182 TeamCity 执行。
 
 ```bash
 # Studio 自身的测试与类型检查（仓库根 studio/）

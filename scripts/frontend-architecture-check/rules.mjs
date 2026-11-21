@@ -1,0 +1,317 @@
+// 前端分层门禁的三条硬规则。
+//
+// 背景：页面里各写各的类型与请求，看起来「只是省一次抽文件」，实际代价是
+//   1. 类型定义散在 74 个 `.vue` 里，跨页面复用时只能靠复制，改一处要全仓 grep；
+//   2. 同一份后端契约被镜像成 3 份局部 interface，字段一改就有两份是错的，
+//      而 `vue-tsc` 因为返回 `any` 不会报错；
+//   3. 页面直接 `import request from '@ui-kit/http'` 意味着「这个页面只能用装了
+//      axios/fetch 门面的宿主」，换宿主或换数据源（演示数据、Electron sidecar）
+//      就得改页面，注入点也就退化成摆设。
+//
+// 所以规则是可机械判定的三条：
+//   A. `.vue` 的 `<script lang="ts">` 里不得出现模块级类型/模型/接口定义；
+//   B. `.vue` 不得自己声明接口调用（API 模块）或直接持有传输层；
+//   C. 每个功能包对外调用必须经 `shared` 里的服务契约 + `backend` 里的 HTTP 默认实现，
+//      页面用 `injectService` 取实现。
+//
+// 例外必须写进 `baseline.json` 的 `exceptions`，带「为什么」与「何时该消失」——
+// 例外是债务台账，不是开关。
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { readTypeScriptBlocks, loadTypeScript } from './sfc.mjs'
+import { readImports, readCallNames } from './imports.mjs'
+
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifacts', 'public'])
+/**
+ * 宿主装配入口：这些 `.vue` 不是页面，而是「第二个宿主」的 `main.ts`。
+ *
+ * 预览（Preview.js）、截图夹具、独立演示都必须自己装 Element Plus、路由、i18n 与宿主端口，
+ * 并且要往容器里绑一份内存传输层与桩服务——它们扮演的就是宿主自己的角色。
+ * 要求它们「把类型搬进 shared」会把宿主的装配知识塞回被预览的业务包，方向正好相反。
+ * 判定按文件名与位置，不是按包名：真正的页面不放包根，也不叫 preview-wrapper。
+ */
+const HOST_BOOTSTRAP_FILES = new Set(['preview-wrapper.vue'])
+const HOST_BOOTSTRAP_DIRS = ['/examples/', '/scripts/fixtures/']
+function isHostBootstrap(file) {
+  const posix = toPosix(file)
+  if (HOST_BOOTSTRAP_FILES.has(posix.slice(posix.lastIndexOf('/') + 1))) return true
+  return HOST_BOOTSTRAP_DIRS.some((dir) => posix.includes(dir))
+}
+const SOURCE_RE = /\.(vue|ts|tsx|mts|mjs|js)$/
+/**
+ * 测试文件不是交付物：它们会故意写出被拒绝的 import 说明符（`'axios'`、URL、`?raw`）
+ * 来断言校验器拦得住，不能当成「这个包在用传输层」。
+ */
+const isTestFile = (file) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(toPosix(file))
+const PAGE_RE = /\.(vue|tsx)$/
+
+/** 直接持有传输层的写法：页面不该知道宿主是 axios、fetch 还是内存桩。 */
+const TRANSPORT_SPECS = new Set([
+  '@ui-kit/http',
+  '@ui-kit/http/axios',
+  '@ui-kit/config/axios',
+  'axios',
+  'ofetch',
+  'ky'
+])
+/** 传输层方法名：`request.get(...)` / `$http.post(...)` 这类直接调用。 */
+const TRANSPORT_CALL_RE = /^(request|http|\$http|client|axios)\.(get|post|put|patch|delete|download|upload|postOriginal|request)$/
+/** 裸 `fetch(url, ...)`：返回类型本身就是 `any`，同样绕过了服务契约。 */
+const RAW_FETCH = 'fetch'
+
+const toPosix = (p) => p.split('\\').join('/')
+const posixRelative = (from, to) => toPosix(relative(from, to))
+const lineAt = (text, index) => text.slice(0, index).split('\n').length
+
+function walk(dir, acc = []) {
+  if (!existsSync(dir)) return acc
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name)) continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) walk(full, acc)
+    else acc.push(full)
+  }
+  return acc
+}
+
+/** 功能包根目录：`studio/packages/<bucket>/<name>`。 */
+export function packageOf(file) {
+  const hit = /studio\/packages\/([^/]+)\/([^/]+)\//.exec(toPosix(file))
+  return hit ? `${hit[1]}/${hit[2]}` : null
+}
+
+/**
+ * 一条规则的结果：
+ *   { rule, file, line, package, message, scope }
+ * `scope` 用来让 baseline 例外能只放行某一处，而不是整条规则。
+ */
+function problem(rule, file, appRoot, message, extra = {}) {
+  return {
+    rule,
+    file: posixRelative(appRoot, file),
+    package: packageOf(file) ?? 'host',
+    message,
+    ...extra
+  }
+}
+
+/** 功能包拥有服务键；容器桥只允许使用自身命名空间的全局 symbol。 */
+export function checkHostTokenOwnership(appRoot, options = {}) {
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const dir = join(appRoot, 'studio/packages/common/cordis-ext')
+  const findings = []
+  for (const file of walk(dir)) {
+    if (!SOURCE_RE.test(file) || posixRelative(dir, file).startsWith('tests/')) continue
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+    const visit = (node) => {
+      if (ts.isIdentifier(node) && /^(?:HOST_[A-Z\d_]+|Host\w+Port)$/.test(node.text)) return node
+      if (ts.isStringLiteralLike(node)) {
+        if (ts.isCallExpression(node.parent) && node.parent.expression.getText(source) === 'Symbol.for' &&
+            !node.text.startsWith('zjarlin.di.')) return node
+        // 通配转导不出现 token 名；桥既不依赖其他功能包，也不跨相对路径取它们的契约。
+        if (node.parent.moduleSpecifier === node) {
+          if (/^@zjarlin\/(?!cordis-ext(?:\/|$))/.test(node.text) || node.text.startsWith('@ui-kit/')) return node
+          if (node.text.startsWith('.') && posixRelative(dir, resolve(dirname(file), node.text)).startsWith('../')) return node
+        }
+      }
+      return ts.forEachChild(node, visit)
+    }
+    const hit = ts.forEachChild(source, visit)
+    if (hit) {
+      findings.push(problem('host-token-ownership', file, appRoot,
+        '服务 token 及端口契约属于功能包的 shared，cordis-ext 不得定义、导入或转导。', {
+          line: source.getLineAndCharacterOfPosition(hit.getStart(source)).line + 1
+        }))
+    }
+  }
+  return findings
+}
+
+/**
+ * 规则 A：`.vue` 的 `<script lang="ts">` 里不得声明类型/模型/接口。
+ *
+ * 判定的是「模块级语句」：`interface` / `type` / `enum` / `class` / `namespace`。
+ * 函数体内部的局部类型不在此列（那是实现细节，不是跨页面契约），
+ * 但同样的局部类型如果表达的是后端契约，仍应下沉——这条由评审把握，门禁只管得住
+ * 可机械判定的那部分。
+ */
+export function checkVueTypes(appRoot, options = {}) {
+  const tsCache = new Map()
+  const problems = []
+  const files = options.files ?? [join(appRoot, 'ui/src'), join(appRoot, 'studio/packages')].flatMap((d) => walk(d))
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const TYPE_KINDS = new Set(['InterfaceDeclaration', 'TypeAliasDeclaration', 'EnumDeclaration', 'ClassDeclaration', 'ModuleDeclaration'])
+  for (const file of files) {
+    if (!file.endsWith('.vue')) continue
+    if (isHostBootstrap(file)) continue
+    const text = readFileSync(file, 'utf8')
+    for (const block of readTypeScriptBlocks(text)) {
+      if (!tsCache.has(block.code)) {
+        tsCache.set(block.code, ts.createSourceFile('block.ts', block.code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX))
+      }
+      const source = tsCache.get(block.code)
+      for (const statement of source.statements) {
+        if (!TYPE_KINDS.has(ts.SyntaxKind[statement.kind])) continue
+        const pos = source.getLineAndCharacterOfPosition(statement.getStart(source))
+        // `declare module 'x'` 的名字是字符串字面量，不是标识符；直接取值才能报出模块名。
+        const name = statement.name?.text ?? statement.name?.escapedText ?? '(global)'
+        problems.push(
+          problem('vue-type-declaration', file, appRoot, `页面内声明了 ${ts.SyntaxKind[statement.kind]} ${name}；类型/模型/接口必须放到 shared`, {
+            line: block.line + pos.line,
+            symbol: String(name)
+          })
+        )
+      }
+    }
+  }
+  return dedupe(problems)
+}
+
+/**
+ * 规则 D：功能包的 `backend/di.ts` 从容器取传输层，不 import 模块级请求门面。
+ *
+ * `import request from '@ui-kit/http'` 在 `backend/di.ts` 里意味着「这个包只认进程里
+ * 那一份门面单例」：应用壳与独立预览会互相覆盖，桩实现也只能靠全局开关切换。
+ * 唯一的注入点是宿主绑定的 `HOST_REQUEST_CLIENT`（`@zjarlin/ui-kit/shared/http`）。
+ *
+ * 传输层自己（提供 `./http` 或 `./shared/http` 导出的包）不受这条约束。
+ */
+export function checkTransportInjection(appRoot, options = {}) {
+  const packagesRoot = join(appRoot, 'studio/packages')
+  const problems = []
+  const manifests = options.manifests ?? collectManifests(packagesRoot)
+  for (const manifest of manifests) {
+    const dir = dirname(manifest.file)
+    const diFile = join(dir, 'backend/di.ts')
+    if (!existsSync(diFile)) continue
+    // 提供传输门面的包本身就是「请求实现」，它当然可以直接持有门面。
+    if (manifest.exports?.['./http'] || manifest.exports?.['./shared/http']) continue
+    const code = readFileSync(diFile, 'utf8')
+    for (const im of readImports(appRoot, code, { file: diFile, ts: options.ts })) {
+      if (!TRANSPORT_SPECS.has(im.spec)) continue
+      if (im.typeOnly) continue
+      problems.push(
+        problem('di-transport-import', diFile, appRoot, `backend/di.ts 直接 import 了请求门面 ${im.spec}；传输层必须用 @inject(HOST_REQUEST_CLIENT) 从容器取`, {
+          line: im.line,
+          package: `${manifest.bucket}/${manifest.name}`
+        })
+      )
+    }
+  }
+  return dedupe(problems)
+}
+
+/**
+ * 规则 B：`.vue` 不得直接持有传输层、也不得自己声明 API 模块调用。
+ */
+export function checkVueTransport(appRoot, options = {}) {
+  const files = options.files ?? [join(appRoot, 'ui/src'), join(appRoot, 'studio/packages')].flatMap((d) => walk(d))
+  const problems = []
+  for (const file of files) {
+    if (!file.endsWith('.vue')) continue
+    if (isHostBootstrap(file)) continue
+    const text = readFileSync(file, 'utf8')
+    for (const block of readTypeScriptBlocks(text)) {
+      for (const im of readImports(appRoot, block.code, { line: block.line, file, ts: options.ts })) {
+        if (!TRANSPORT_SPECS.has(im.spec)) continue
+        problems.push(
+          problem('vue-transport-import', file, appRoot, `页面直接引用了传输层 ${im.spec}；接口必须经 shared 服务契约 + backend 默认实现`, {
+            line: im.line
+          })
+        )
+      }
+      for (const call of readCallNames(appRoot, block.code, { line: block.line, file, ts: options.ts })) {
+        if (TRANSPORT_CALL_RE.test(call.name) || call.name === RAW_FETCH) {
+          problems.push(
+            problem('vue-direct-request', file, appRoot, `页面直接调用了 ${call.name}；请求必须收敛到 backend 的 HTTP 实现`, {
+              line: call.line
+            })
+          )
+        }
+      }
+    }
+  }
+  return dedupe(problems)
+}
+
+/**
+ * 规则 C：功能包的对外调用必须先有 `shared` 契约，再有 `backend` 实现。
+ *
+ * 判据：包内出现 `@ui-kit/http` 等传输引用时，该包必须同时存在
+ *   - `shared/index.ts`（或 `shared/` 下任一入口导出）里的服务契约；
+ *   - `backend/di.ts`（`./di` 导出）里的 `@Single(...)` 默认实现。
+ * 页面里的直接调用由规则 B 拦；这里拦「契约根本不存在」的包——否则页面只能退回直连。
+ */
+export function checkPackageServiceContract(appRoot, options = {}) {
+  const packagesRoot = join(appRoot, 'studio/packages')
+  const problems = []
+  const manifests = options.manifests ?? collectManifests(packagesRoot)
+  for (const manifest of manifests) {
+    const dir = dirname(manifest.file)
+    const pkg = `${manifest.bucket}/${manifest.name}`
+    const sources = walk(dir).filter((f) => SOURCE_RE.test(f) && !isTestFile(f))
+    // 判据是「真的 import 了请求门面」，不是「文件里出现了 'axios' 这个词」：
+    // 校验器自己的测试用例就是靠一串被拒绝的合格标识符（`'axios'`、`'https://…'`）
+    // 来断言的，正则口径会把那份测试当成传输层使用者，再要求它配 shared/di。
+    const hasTransport = sources.some((f) =>
+      readImports(appRoot, readFileSync(f, 'utf8'), { file: f, ts: options.ts })
+        .some((im) => TRANSPORT_SPECS.has(im.spec))
+    )
+    if (!hasTransport) continue
+    const sharedEntry = ['shared/index.ts', 'shared/index.tsx', 'shared/http.ts'].find((p) => existsSync(join(dir, p)))
+    const hasSharedExport = Boolean(manifest.exports?.['./shared'])
+    const hasDi = Boolean(manifest.exports?.['./di']) && existsSync(join(dir, 'backend/di.ts'))
+    // 传输层自己就是「HTTP 默认实现」：ui-kit 提供 `@ui-kit/http` 门面，它不可能是
+    // 「一个消费方」。判定口径是清单里导出了请求门面（`./http` 或 `./shared/http`）。
+    const providesTransport = Boolean(manifest.exports?.['./http'] || manifest.exports?.['./shared/http'])
+    if (providesTransport) continue
+    if (!sharedEntry || !hasSharedExport) {
+      problems.push(
+        problem('package-missing-shared', manifest.file, appRoot, `${pkg} 发起了 HTTP 请求但没有 shared 服务契约（缺 shared/index.ts 或 exports['./shared']）`, {
+          line: 1
+        })
+      )
+    }
+    if (!hasDi) {
+      problems.push(
+        problem('package-missing-di', manifest.file, appRoot, `${pkg} 有 HTTP 实现但没有 ./di 默认实现（缺 backend/di.ts 或 exports['./di']）`, {
+          line: 1
+        })
+      )
+    }
+  }
+  return dedupe(problems)
+}
+
+function collectManifests(packagesRoot) {
+  const out = []
+  if (!existsSync(packagesRoot)) return out
+  for (const bucket of readdirSync(packagesRoot, { withFileTypes: true })) {
+    if (!bucket.isDirectory()) continue
+    const bucketDir = join(packagesRoot, bucket.name)
+    for (const entry of readdirSync(bucketDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const file = join(bucketDir, entry.name, 'package.json')
+      if (!existsSync(file)) continue
+      try {
+        out.push({ bucket: bucket.name, name: entry.name, file, ...JSON.parse(readFileSync(file, 'utf8')) })
+      } catch {
+        // 清单解析失败由 feature-package-check 报，这里跳过。
+      }
+    }
+  }
+  return out
+}
+
+/** 同一个位置可能被两条规则同时抓到（例如 import 与调用），去重后仍保留规则名。 */
+function dedupe(problems) {
+  const seen = new Set()
+  return problems.filter((p) => {
+    const key = `${p.rule}|${p.file}|${p.line}|${p.message}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+export { walk as walkSourceFiles, toPosix, posixRelative, isHostBootstrap }

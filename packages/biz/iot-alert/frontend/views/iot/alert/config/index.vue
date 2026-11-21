@@ -147,10 +147,14 @@
 </template>
 
 <script setup lang="ts">
-import { AlertConfigApi } from '../api/alert-config'
-import type { AlertConfig } from '../api/alert-config'
-import { formatRuleLabel, RuleOptionApi } from '../api/rule-engine'
-import { SceneRuleApi } from '../api/scene-rule'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  AlertConfigService,
+  RuleOptionService,
+  SceneRuleService,
+  formatRuleLabel,
+  type AlertConfig
+} from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
@@ -158,6 +162,9 @@ import AlertConfigForm from './AlertConfigForm.vue'
 
 defineOptions({ name: 'IotAlertConfig' })
 
+const configService = requireService(AlertConfigService)
+const ruleOptionService = requireService(RuleOptionService)
+const sceneRuleService = requireService(SceneRuleService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<AlertConfig[]>([])
@@ -189,9 +196,9 @@ const loadRuleNames = async () => {
     return
   }
   const [rules, resolved, legacyRules] = await Promise.all([
-    RuleOptionApi.list(),
-    RuleOptionApi.resolve(ruleIds),
-    SceneRuleApi.simpleList().catch(() => [])
+    ruleOptionService.list(),
+    ruleOptionService.resolve(ruleIds),
+    sceneRuleService.simpleList().catch(() => [])
   ])
   ruleNames.value = {
     ...Object.fromEntries(
@@ -209,7 +216,7 @@ const loadRuleNames = async () => {
 const getList = async () => {
   loading.value = true
   try {
-    const page = await AlertConfigApi.getPage(queryParams)
+    const page = await configService.getPage(queryParams)
     list.value = page.list
     total.value = page.total
   } finally {
@@ -237,7 +244,7 @@ const handleSelectionChange = (rows: AlertConfig[]) => {
 const handleDelete = async (id: EntityId) => {
   try {
     await message.delConfirm()
-    await AlertConfigApi.delete(id)
+    await configService.delete(id)
     message.success('删除成功')
     await getList()
   } catch {}
@@ -246,7 +253,7 @@ const handleDelete = async (id: EntityId) => {
 const handleBatchDelete = async () => {
   try {
     await message.delConfirm()
-    await AlertConfigApi.deleteList(selectedIds.value)
+    await configService.deleteList(selectedIds.value)
     selectedIds.value = []
     message.success('删除成功')
     await getList()

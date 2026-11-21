@@ -204,18 +204,22 @@
 
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
-import { AlarmLifecycleApi, FaultAlarmApi } from '../api/alert-record'
-import type {
-  AlarmLifecycleDetail,
-  FaultAlarmProcessStatus,
-  FaultAlarmRecord
-} from '../api/alert-record'
-import { NOTIFY_CHANNELS } from '../api/notify-policy'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  AlarmLifecycleService,
+  FaultAlarmService,
+  NOTIFY_CHANNELS,
+  type AlarmLifecycleDetail,
+  type FaultAlarmProcessStatus,
+  type FaultAlarmRecord
+} from '../../../../../shared/index.ts'
 import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '../alarm/alarmSocket.mjs'
 import { formatTime } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })
 
+const lifecycleService = requireService(AlarmLifecycleService)
+const faultAlarmService = requireService(FaultAlarmService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<FaultAlarmRecord[]>([])
@@ -282,7 +286,7 @@ const openDetail = async (row: FaultAlarmRecord) => {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await AlarmLifecycleApi.detail(row.id)
+    detail.value = await lifecycleService.detail(row.id)
   } finally {
     detailLoading.value = false
   }
@@ -292,9 +296,9 @@ const handleAcknowledge = async () => {
   if (!detail.value) return
   detailLoading.value = true
   try {
-    await AlarmLifecycleApi.acknowledge(detail.value.alarmId)
+    await lifecycleService.acknowledge(detail.value.alarmId)
     message.success('已确认')
-    detail.value = await AlarmLifecycleApi.detail(detail.value.alarmId)
+    detail.value = await lifecycleService.detail(detail.value.alarmId)
   } finally {
     detailLoading.value = false
   }
@@ -304,9 +308,9 @@ const handleRecover = async () => {
   if (!detail.value) return
   detailLoading.value = true
   try {
-    await AlarmLifecycleApi.recover(detail.value.alarmId)
+    await lifecycleService.recover(detail.value.alarmId)
     message.success('已恢复')
-    detail.value = await AlarmLifecycleApi.detail(detail.value.alarmId)
+    detail.value = await lifecycleService.detail(detail.value.alarmId)
     await getList()
   } finally {
     detailLoading.value = false
@@ -316,7 +320,7 @@ const handleRecover = async () => {
 const getList = async () => {
   loading.value = true
   try {
-    const page = await FaultAlarmApi.getPage(queryParams)
+    const page = await faultAlarmService.getPage(queryParams)
     list.value = page.list
     total.value = page.total
   } finally {
@@ -343,7 +347,7 @@ const handleProcess = async (row: FaultAlarmRecord) => {
       inputType: 'textarea',
       inputValidator: (text) => Boolean(text?.trim()) || '处理说明不能为空'
     })
-    await FaultAlarmApi.process(row.id, value.trim())
+    await faultAlarmService.process(row.id, value.trim())
     message.success('处理成功')
     await getList()
   } catch {}

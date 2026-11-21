@@ -73,7 +73,7 @@ import type {
   RuleFactSourceDefinition,
   RuleCatalogTarget,
   RuleScopeTargetSelection
-} from './api'
+} from '../../../../../shared/index.ts'
 import RulePredicateEditor from './RulePredicateEditor.vue'
 const condition = defineModel<RuleWhenDsl>({ required: true })
 const props = defineProps<{

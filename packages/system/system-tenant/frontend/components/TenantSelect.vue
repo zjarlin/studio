@@ -9,13 +9,9 @@ import { computed, ref, watch, inject } from 'vue'
 import { checkPermi, checkRole, createTranslator, getVisitTenantId, setVisitTenantId } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { tenantSelectMessages } from './messages'
+import type { TenantOption } from '../../shared/index.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { tenant } = resolveSystemServices(inject)
-
-interface TenantOption {
-  id: string
-  name: string
-}
 
 // 词条走宿主 i18n 端口（`@ui-kit/host` 的 createTranslator）：包内不直接 import vue-i18n，
 // 否则换宿主时要额外声明一份 i18n 依赖；缺失的词条自动回落到本包自带的文案。
@@ -24,9 +20,21 @@ const zh = tenantSelectMessages['zh-CN'] as Record<string, string>
 const t = (key: string): string => tr(key, zh[key] ?? key)
 
 const tenants = ref<TenantOption[]>([])
-const loading = ref(false)
+// 请求是否在途：既用来挡住并发，也用来决定下拉框该显示「加载中」还是「一条都没有」。
+const busy = ref(false)
 const error = ref('')
 let loaded = false
+
+// 只有「一条租户都还没拿到」才算 loading。
+//
+// 这条不是措辞偏好，是 Element Plus 的渲染约定：`loading` 为真时它会隐藏整个选项列表、
+// 改渲染 `empty` 插槽（`select2.mjs`：`loading || filteredOptionsCount === 0 ? 渲染 empty`）。
+// 于是「刷新」会变成「没有可切换的租户」——2026-11-21 用户在顶栏看到的就是这个：
+// 输入框里明明写着「天津北玻」（说明列表早就取到了），点开下拉却只剩一句
+// 「没有可切换的租户」。生产上 `/system/tenant/simple-list` 慢到 9~20 秒，
+// 这段假空态就会**停留十几秒**，看起来就像租户被删了。
+// 有缓存时刷新沿用旧列表，只有首次取数（或取数失败后重试）才显示加载态。
+const loading = computed(() => busy.value && tenants.value.length === 0)
 
 // 跨租户代访问只对持有 `GET:/system/tenant/**` 的主体开放（与后端 TENANT_VISIT_PERMISSION 对齐），
 // 超管由 `checkRole` 自身兜底放行。没有权限时整个选择器不渲染。
@@ -42,8 +50,8 @@ const currentTenantLabel = computed(
 )
 
 async function load(force = false) {
-  if (loading.value || (loaded && !force)) return
-  loading.value = true
+  if (busy.value || (loaded && !force)) return
+  busy.value = true
   error.value = ''
   try {
     const result = await tenant.getTenantList()
@@ -56,7 +64,7 @@ async function load(force = false) {
   } catch (cause) {
     error.value = String((cause as Error).message ?? cause)
   } finally {
-    loading.value = false
+    busy.value = false
   }
 }
 
@@ -89,6 +97,9 @@ watch(visible, (value) => value && void load(), { immediate: true })
       :label="tenant.name"
       :value="tenant.id"
     />
+    <template #loading>
+      <span>{{ t('tenant.loading') }}</span>
+    </template>
     <template #empty>
       <span v-if="error">{{ errorText }}</span>
       <span v-else>{{ t('tenant.empty') }}</span>

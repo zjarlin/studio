@@ -1,9 +1,16 @@
 import type { Plugin } from '@deepseek-ai/cordis'
+import { HOST_USER, type HostUserPort } from '../shared/index.ts'
 import { accountState } from '@ui-kit/features/account/profileAccount'
-import { configureHostUser } from '@ui-kit/host/user'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    'host:user': { readonly value: HostUserPort }
+  }
+}
 
 export default {
   name: 'system-user/profile-port',
+  inject: ['di'],
   apply(ctx) {
     const useUserStore = () => ({
       get user() {
@@ -23,6 +30,6 @@ export default {
         if (accountState.profile) accountState.profile.avatar = avatar
       }
     })
-    ctx.effect(() => configureHostUser({ useUserStore }))
+    ctx.di.bindInstance(HOST_USER, { useUserStore })
   }
 } satisfies Plugin
