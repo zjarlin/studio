@@ -1,50 +1,15 @@
 import axios from 'axios'
 import { inject, type InjectionKey } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { UploadFileApi, type FilePresignedUrlResult } from '../../../../shared/upload.ts'
 import { appConfig } from '@ui-kit/host'
 import type {
   UploadRawFile,
   UploadRequestOptions
 } from 'element-plus/es/components/upload/src/upload'
+export type { FilePresignedUrlResult, UploadFileApi, UploadResponse } from '../../../../shared/upload.ts'
 
-/**
- * 文件预签名结果：字段与后端 `/infra/file/presigned-url` 契约一致。
- */
-export interface FilePresignedUrlResult {
-  configId: number
-  uploadUrl: string
-  url: string
-  path: string
-}
-
-/**
- * 上传接口返回：`code === 0` 表示成功，`data` 为文件地址。
- */
-export interface UploadResponse {
-  code?: number
-  data?: string
-}
-
-/**
- * 上传组件需要的文件接口。
- *
- * ui-kit 只声明契约，不 import 任何应用壳的 API 模块；
- * 由宿主在创建应用时通过 `UPLOAD_FILE_API` 注入自己的实现。
- */
-export interface UploadFileApi {
-  getFilePresignedUrl(
-    name: string,
-    directory?: string,
-    keepOriginalName?: boolean
-  ): Promise<FilePresignedUrlResult>
-  updateFile(data: {
-    file: UploadRawFile
-    directory?: string
-    keepOriginalName?: boolean
-  }): Promise<UploadResponse>
-  createFile?(data: Record<string, unknown>): unknown
-}
-
-/** 宿主注入上传接口的键：`app.provide(UPLOAD_FILE_API, fileApi)`。 */
+/** 无 DI 的独立预览或其他 Vue 宿主可显式覆盖上传实现。 */
 export const UPLOAD_FILE_API: InjectionKey<UploadFileApi> = Symbol(
   'ui-kit:upload-file-api'
 )
@@ -62,12 +27,7 @@ export const useUpload = (
   directory?: string,
   keepOriginalName: boolean | (() => boolean) = false
 ) => {
-  const fileApi = inject(UPLOAD_FILE_API)
-  if (!fileApi) {
-    throw new Error(
-      '[ui-kit] 上传组件缺少文件接口：请在宿主创建应用时执行 app.provide(UPLOAD_FILE_API, 文件 API)'
-    )
-  }
+  const fileApi = inject<UploadFileApi | undefined>(UPLOAD_FILE_API, undefined) ?? requireService(UploadFileApi)
 
   // 后端上传地址
   const uploadUrl = getUploadUrl()

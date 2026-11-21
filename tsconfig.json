@@ -96,6 +96,7 @@
       "@zjarlin/captcha/shared": ["packages/common/captcha/shared/index.ts"],
       "@zjarlin/config-center/shared": ["packages/common/config-center/shared/index.ts"],
       "@zjarlin/system-post-ui/shared": ["packages/system/system-post/shared/index.ts"],
+      "@zjarlin/system-file-ui/shared": ["packages/system/system-file/shared/index.ts"],
       "@zjarlin/cordis-ext/*": ["packages/common/cordis-ext/frontend/*"],
       "@zjarlin/plugin-market": [
         "packages/common/plugin-market/frontend/index.ts"
@@ -104,6 +105,7 @@
       "@zjarlin/plugin-market/shared": [
         "packages/common/plugin-market/shared/index.ts"
       ],
+      "@zjarlin/ui-kit/shared/*": ["packages/common/ui-kit/shared/*"],
       "@zjarlin/ui-kit/*": ["packages/common/ui-kit/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
       "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],

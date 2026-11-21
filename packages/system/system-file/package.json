@@ -7,9 +7,15 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./backend/di.ts",
     "./frontend/*": "./frontend/*"
   },
+  "scripts": {
+    "test": "bun test tests"
+  },
   "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*"

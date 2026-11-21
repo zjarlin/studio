@@ -37,12 +37,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
-
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { FileLibraryService } from '@zjarlin/system-file-ui/shared'
 import type { UploadFile, UploadInstance, UploadRawFile, UploadUserFile } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { file } = resolveSystemServices(inject)
+const file = requireService(FileLibraryService)
 
 defineOptions({ name: 'InfraFileForm' })
 

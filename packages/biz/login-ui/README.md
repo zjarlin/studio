@@ -11,7 +11,7 @@
 | 子路径           | 内容                                                             |
 | ---------------- | ---------------------------------------------------------------- |
 | `.`              | `frontend/index.ts`，公开组件与配置契约的再导出                       |
-| `./page`         | `LoginPage.vue`，路由页（宿主懒加载挂载，不传 props）            |
+| `./page`         | `LoginPage.vue`，路由页（可选 `initialAccount` 传入开发预览表单初值） |
 | `./presentation` | `LoginPresentation.vue`，纯展示层，接收 `configuration` 与插槽   |
 | `./cordis-plugin` | 内置插件 `login-ui/settings`，注册「登录页」设置页签            |
 | `./settings`     | `LoginSettings.vue`，可独立使用的编辑器                          |

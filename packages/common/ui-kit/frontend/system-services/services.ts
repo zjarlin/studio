@@ -1,9 +1,6 @@
 import type { SystemTransport } from './transport.ts'
 import { createApiAccessLogApi } from './infra/apiAccessLog/index.ts'
 import { createApiErrorLogApi } from './infra/apiErrorLog/index.ts'
-import { createConfigApi } from './infra/config/index.ts'
-import { createFileApi } from './infra/file/index.ts'
-import { createFileConfigApi } from './infra/fileConfig/index.ts'
 import { createAreaApi } from './system/area/index.ts'
 import { createDeptApi } from './system/dept/index.ts'
 import { createLoginLogApi } from './system/loginLog/index.ts'
@@ -38,9 +35,6 @@ export interface SystemServiceOptions {
 
 export type ApiAccessLogService = ReturnType<typeof createApiAccessLogApi>
 export type ApiErrorLogService = ReturnType<typeof createApiErrorLogApi>
-export type ConfigService = ReturnType<typeof createConfigApi>
-export type FileService = ReturnType<typeof createFileApi>
-export type FileConfigService = ReturnType<typeof createFileConfigApi>
 export type AreaService = ReturnType<typeof createAreaApi>
 export type DeptService = ReturnType<typeof createDeptApi>
 export type LoginLogService = ReturnType<typeof createLoginLogApi>
@@ -68,13 +62,10 @@ export type UserService = ReturnType<typeof createUserApi>
 export type ProfileService = ReturnType<typeof createProfileApi>
 export type UserSocialService = ReturnType<typeof createUserSocialApi>
 
-/** 前端全部可注入服务的能力面：页面只认接口，不认 URL 与传输实现。 */
+/** 尚未迁入自治功能包的旧页面接口。 */
 export interface SystemServices {
   readonly apiAccessLog: ApiAccessLogService
   readonly apiErrorLog: ApiErrorLogService
-  readonly config: ConfigService
-  readonly file: FileService
-  readonly fileConfig: FileConfigService
   readonly area: AreaService
   readonly dept: DeptService
   readonly loginLog: LoginLogService
@@ -103,14 +94,11 @@ export interface SystemServices {
   readonly userSocial: UserSocialService
 }
 
-/** 一次性装配全部服务；所有模块共享本次传入的 transport。 */
+/** 仅为旧页面装配服务，复用本次传入的 transport。 */
 export function createSystemServices(options: SystemServiceOptions): SystemServices {
   return {
     apiAccessLog: createApiAccessLogApi(options.transport),
     apiErrorLog: createApiErrorLogApi(options.transport),
-    config: createConfigApi(options.transport),
-    file: createFileApi(options.transport),
-    fileConfig: createFileConfigApi(options.transport),
     area: createAreaApi(options.transport),
     dept: createDeptApi(options.transport),
     loginLog: createLoginLogApi(options.transport),

@@ -24,6 +24,8 @@
     "./components/UploadFile": "./frontend/components/UploadFile/index.ts",
     "./host": "./frontend/host/index.ts",
     "./http": "./frontend/http/index.ts",
+    "./shared/http": "./shared/http.ts",
+    "./shared/upload": "./shared/upload.ts",
     "./http/*": "./frontend/http/*",
     "./types": "./frontend/types/index.ts",
     "./types/*": "./frontend/types/*",

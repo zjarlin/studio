@@ -1038,6 +1038,9 @@ importers:
 
   packages/system/system-file:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit

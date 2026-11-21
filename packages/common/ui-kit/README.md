@@ -74,15 +74,8 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 | `configureHostMessage` | 可选；不注入时 `useMessage()` 直接落到 Element Plus |
 | `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |
 
-上传组件同理：文件接口由宿主在创建应用时 `app.provide`，未注入时组件会给出明确报错。
+上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `app.provide(UPLOAD_FILE_API, previewUploadApi)` 显式覆盖。
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
-
-```ts
-import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
-
-// services 由宿主经 createSystemServices({ transport }) 装配一次，ui-kit 不依赖后端协议包。
-app.provide(UPLOAD_FILE_API, services.file)
-```
 
 提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案。
 `useMessage()` 比 Element Plus 多 `alertSuccess`/`alertError`/`alertWarning` 三个便捷方法。

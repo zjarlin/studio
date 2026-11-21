@@ -53,7 +53,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/system-mail-ui` | `system/system-mail` | 邮件账号、模板、发送日志 | `@ui-kit/system-services/system/mail/*` | — | ✅ |
 | `@zjarlin/system-sms-ui` | `system/system-sms` | 短信渠道、模板、发送日志 | `@ui-kit/system-services/system/sms/*` | — | ✅ |
 | `@zjarlin/system-oauth2-ui` | `system/system-oauth2` | OAuth2 客户端/令牌、第三方登录绑定 | `@ui-kit/system-services/system/{oauth2,social}/*` | — | ✅ |
-| `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | `@ui-kit/system-services/infra/{file,fileConfig}` | ✅ | ✅ |
+| `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
 | `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | `@ui-kit/system-services/system/area` | — | ✅ |
 | `@zjarlin/system-agent-ui` | `system/system-agent` | 模型配置页；另可复用 `components/ai-agent-chat` 聊天面板 | `@ui-kit/system-services/system/llm` | — | ✅ |
 

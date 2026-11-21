@@ -30,35 +30,35 @@
       <!-- 数据库 -->
       <!-- 本地 / FTP / SFTP -->
       <el-form-item
-        v-if="formData.storage >= 10 && formData.storage <= 12"
+        v-if="formData.storage === 10 || isFtpStorage"
         label="基础路径"
         prop="config.basePath"
       >
         <el-input v-model="formData.config.basePath" placeholder="请输入基础路径" />
       </el-form-item>
       <el-form-item
-        v-if="formData.storage >= 11 && formData.storage <= 12"
+        v-if="isFtpStorage"
         label="主机地址"
         prop="config.host"
       >
         <el-input v-model="formData.config.host" placeholder="请输入主机地址" />
       </el-form-item>
       <el-form-item
-        v-if="formData.storage >= 11 && formData.storage <= 12"
+        v-if="isFtpStorage"
         label="主机端口"
         prop="config.port"
       >
         <el-input-number v-model="formData.config.port" :min="0" placeholder="请输入主机端口" />
       </el-form-item>
       <el-form-item
-        v-if="formData.storage >= 11 && formData.storage <= 12"
+        v-if="isFtpStorage"
         label="用户名"
         prop="config.username"
       >
         <el-input v-model="formData.config.username" placeholder="请输入密码" />
       </el-form-item>
       <el-form-item
-        v-if="formData.storage >= 11 && formData.storage <= 12"
+        v-if="isFtpStorage"
         label="密码"
         prop="config.password"
       >
@@ -109,14 +109,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { FileConfigService, type FileConfigInput } from '@zjarlin/system-file-ui/shared'
+import type { EntityId } from '@ui-kit/types/api'
 
 import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
-import type { FileClientConfig, FileConfigVO } from '@ui-kit/system-services/infra/fileConfig'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { FormRules } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { fileConfig } = resolveSystemServices(inject)
+const fileConfig = requireService(FileConfigService)
 
 defineOptions({ name: 'InfraFileConfigForm' })
 
@@ -127,13 +127,14 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const formData = ref<FileConfigInput>({
   id: undefined,
   name: '',
   storage: 0,
   remark: '',
-  config: {} as FileClientConfig
+  config: {}
 })
+const isFtpStorage = computed(() => formData.value.storage === 11 || formData.value.storage === 12)
 const formRules = reactive<FormRules>({
   name: [{ required: true, message: '配置名不能为空', trigger: 'blur' }],
   storage: [{ required: true, message: '存储器不能为空', trigger: 'change' }],
@@ -157,13 +158,13 @@ const formRules = reactive<FormRules>({
 const formRef = ref() // 表单 Ref
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: string, id?: EntityId) => {
   dialogVisible.value = true
   dialogTitle.value = t('action.' + type)
   formType.value = type
   resetForm()
   // 修改时，设置数据
-  if (id) {
+  if (id !== undefined) {
     formLoading.value = true
     try {
       formData.value = await fileConfig.getFileConfig(id)
@@ -184,7 +185,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as FileConfigVO
+    const data = formData.value
     if (formType.value === 'create') {
       await fileConfig.createFileConfig(data)
       message.success(t('common.createSuccess'))
@@ -205,9 +206,9 @@ const resetForm = () => {
   formData.value = {
     id: undefined,
     name: '',
-    storage: undefined!,
+    storage: undefined,
     remark: '',
-    config: {} as FileClientConfig
+    config: {}
   }
   formRef.value?.resetFields()
 }

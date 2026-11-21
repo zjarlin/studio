@@ -10,7 +10,11 @@ import { login } from './account.ts'
 const ServerCaptcha = defineAsyncComponent(() => import('./ServerCaptcha.vue'))
 const captcha = injectService(CaptchaService)
 
-const props = withDefaults(defineProps<{ showTenant?: boolean; rememberAccount?: boolean }>(), {
+const props = withDefaults(defineProps<{
+    showTenant?: boolean
+    rememberAccount?: boolean
+    initialAccount?: { username: string; password: string } | null
+}>(), {
     showTenant: false,
     rememberAccount: true
 })
@@ -27,8 +31,16 @@ const readUsername = () => {
         return ''
     }
 }
-const credentials = reactive({ username: readUsername(), password: '', tenantId: '' })
-const remember = ref(Boolean(credentials.username))
+const rememberedUsername = readUsername()
+const username = rememberedUsername || props.initialAccount?.username || ''
+const initialPassword = props.initialAccount?.username === username ? props.initialAccount.password : ''
+const credentials = reactive({ username, password: initialPassword, tenantId: '' })
+const remember = ref(Boolean(rememberedUsername))
+watch(() => credentials.username, () => {
+    if (credentials.password === initialPassword) {
+        credentials.password = ''
+    }
+}, { once: true })
 const busy = ref(false)
 const errorMessage = ref('')
 const challenge = ref<'local' | 'server' | null>(null)

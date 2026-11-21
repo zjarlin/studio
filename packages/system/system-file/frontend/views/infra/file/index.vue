@@ -84,7 +84,7 @@
       <el-table-column label="文件内容" align="center" prop="url" width="110px">
         <template #default="{ row }">
           <el-image
-            v-if="row.type.includes('image')"
+            v-if="row.type?.includes('image')"
             class="h-80px w-80px"
             lazy
             :src="contentUrl(row.url)"
@@ -93,7 +93,7 @@
             fit="cover"
           />
           <el-link
-            v-else-if="row.type.includes('pdf')"
+            v-else-if="row.type?.includes('pdf')"
             type="primary"
             :href="contentUrl(row.url)"
             :underline="false"
@@ -147,15 +147,16 @@
   <FileForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { FileLibraryService, type FileRecord } from '@zjarlin/system-file-ui/shared'
+import type { EntityId } from '@ui-kit/types/api'
 
 import { fileSizeFormatter } from '@ui-kit/utils/format-time'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import FileForm from './FileForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { file } = resolveSystemServices(inject)
+const file = requireService(FileLibraryService)
 
 defineOptions({ name: 'InfraFile' })
 
@@ -167,7 +168,7 @@ const { t } = useI18n() // 国际化
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<FileRecord[]>([])
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -216,7 +217,7 @@ const copyToClipboard = (text: string) => {
 }
 
 /** 删除按钮操作 */
-const handleDelete = async (id: number) => {
+const handleDelete = async (id: EntityId) => {
   try {
     // 删除的二次确认
     await message.delConfirm()
@@ -229,8 +230,8 @@ const handleDelete = async (id: number) => {
 }
 
 /** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows) => {
+const checkedIds = ref<EntityId[]>([])
+const handleRowCheckboxChange = (rows: FileRecord[]) => {
   checkedIds.value = rows.map((row) => row.id)
 }
 

@@ -7,14 +7,15 @@ import SettingsDrawer from '@zjarlin/layout/SettingsDrawer.vue'
 import { t } from './i18n'
 import LoginPresentation from './LoginPresentation.vue'
 
-// 路由页：宿主以 `component: () => import('@zjarlin/login-ui/page')` 挂载，不传 props。
 // 展示层（布局/品牌/背景/欢迎区）归本包，真实账号表单与验证码交互归 `@ui-kit/features/account`。
+defineProps<{ initialAccount?: { username: string; password: string } | null }>()
 const settingsVisible = ref(false)
 </script>
 
 <template>
   <LoginPresentation :configuration="settings.login">
     <LoginForm
+      :initial-account="initialAccount"
       :show-tenant="settings.login.showTenant"
       :remember-account="settings.login.rememberAccount"
     />
