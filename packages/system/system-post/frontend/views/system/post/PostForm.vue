@@ -37,14 +37,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PostService, type PostVO } from '@zjarlin/system-post-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import type { PostVO } from '@zjarlin/system-post-ui/api/post'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { post } = resolveSystemServices(inject)
+const post = requireService(PostService)
 
 defineOptions({ name: 'SystemPostForm' })
 
@@ -55,7 +54,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const formData = ref<PostVO>({
   id: undefined,
   name: '',
   code: '',
@@ -99,7 +98,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    const data = formData.value as unknown as PostVO
+    const data = formData.value
     if (formType.value === 'create') {
       await post.createPost(data)
       message.success(t('common.createSuccess'))

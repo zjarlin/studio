@@ -34,6 +34,15 @@ export function injectService<T>(token: ServiceToken<T> | Token<T>): T | undefin
   return services[0]
 }
 
+/** 必选服务未装配时提示具体 token。 */
+export function requireService<T>(token: ServiceToken<T> | Token<T>): T {
+  const service = injectService(token)
+  if (service === undefined) {
+    throw new Error(`未装配服务：${describeToken(token)}`)
+  }
+  return service
+}
+
 function describeToken(token: ServiceToken<unknown> | Token<unknown>): string {
   if (typeof token === 'symbol') return token.toString()
   return (token as Function).name || 'anonymous'

@@ -127,17 +127,18 @@
   <DictDataForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DictDataService, DictTypeService } from '@zjarlin/system-dict-ui/shared'
 
 import { getIntDictOptions, DICT_TYPE } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import type { DictDataVO } from '@zjarlin/system-dict-ui/api/dict/dict.data'
-import type { DictTypeVO } from '@zjarlin/system-dict-ui/api/dict/dict.type'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { DictDataVO } from '@zjarlin/system-dict-ui/shared'
+import type { DictTypeVO } from '@zjarlin/system-dict-ui/shared'
 import DictDataForm from './DictDataForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dictData, dictType } = resolveSystemServices(inject)
+const dictData = requireService(DictDataService)
+const dictType = requireService(DictTypeService)
 
 defineOptions({ name: 'SystemDictData' })
 

@@ -19,7 +19,6 @@ import { createOperateLogApi } from './system/operatelog/index.ts'
 import { createOAuth2ClientApi } from './system/oauth2/client.ts'
 import { createOAuth2TokenApi } from './system/oauth2/token.ts'
 import { createPermissionApi } from './system/permission/index.ts'
-import { createPostApi } from './system/post/index.ts'
 import { createRoleApi } from './system/role/index.ts'
 import { createSmsChannelApi } from './system/sms/smsChannel/index.ts'
 import { createSmsLogApi } from './system/sms/smsLog/index.ts'
@@ -31,8 +30,6 @@ import { createTenantPackageApi } from './system/tenantPackage/index.ts'
 import { createUserApi } from './system/user/index.ts'
 import { createProfileApi } from './system/user/profile.ts'
 import { createUserSocialApi } from './system/user/socialUser.ts'
-import { createDictTypeApi } from './system/dict/dict.type.ts'
-import { createDictDataApi } from './system/dict/dict.data.ts'
 
 /** 装配参数：传输实例由宿主显式提供，服务不读取全局单例。 */
 export interface SystemServiceOptions {
@@ -59,7 +56,6 @@ export type OperateLogService = ReturnType<typeof createOperateLogApi>
 export type OAuth2ClientService = ReturnType<typeof createOAuth2ClientApi>
 export type OAuth2TokenService = ReturnType<typeof createOAuth2TokenApi>
 export type PermissionService = ReturnType<typeof createPermissionApi>
-export type PostService = ReturnType<typeof createPostApi>
 export type RoleService = ReturnType<typeof createRoleApi>
 export type SmsChannelService = ReturnType<typeof createSmsChannelApi>
 export type SmsLogService = ReturnType<typeof createSmsLogApi>
@@ -71,8 +67,6 @@ export type TenantPackageService = ReturnType<typeof createTenantPackageApi>
 export type UserService = ReturnType<typeof createUserApi>
 export type ProfileService = ReturnType<typeof createProfileApi>
 export type UserSocialService = ReturnType<typeof createUserSocialApi>
-export type DictTypeService = ReturnType<typeof createDictTypeApi>
-export type DictDataService = ReturnType<typeof createDictDataApi>
 
 /** 前端全部可注入服务的能力面：页面只认接口，不认 URL 与传输实现。 */
 export interface SystemServices {
@@ -96,7 +90,6 @@ export interface SystemServices {
   readonly oAuth2Client: OAuth2ClientService
   readonly oAuth2Token: OAuth2TokenService
   readonly permission: PermissionService
-  readonly post: PostService
   readonly role: RoleService
   readonly smsChannel: SmsChannelService
   readonly smsLog: SmsLogService
@@ -108,8 +101,6 @@ export interface SystemServices {
   readonly user: UserService
   readonly profile: ProfileService
   readonly userSocial: UserSocialService
-  readonly dictType: DictTypeService
-  readonly dictData: DictDataService
 }
 
 /** 一次性装配全部服务；所有模块共享本次传入的 transport。 */
@@ -135,7 +126,6 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     oAuth2Client: createOAuth2ClientApi(options.transport),
     oAuth2Token: createOAuth2TokenApi(options.transport),
     permission: createPermissionApi(options.transport),
-    post: createPostApi(options.transport),
     role: createRoleApi(options.transport),
     smsChannel: createSmsChannelApi(options.transport),
     smsLog: createSmsLogApi(options.transport),
@@ -147,8 +137,6 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     user: createUserApi(options.transport),
     profile: createProfileApi(options.transport),
     userSocial: createUserSocialApi(options.transport),
-    dictType: createDictTypeApi(options.transport),
-    dictData: createDictDataApi(options.transport),
   }
 }
 

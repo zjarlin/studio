@@ -112,7 +112,7 @@ export class InversifyBridge extends Service {
   constructor(ctx: Context) {
     super(ctx, InversifyBridge.provide)
     this.load(decoratedProviderModule())
-    for (const registration of this.container.getAll(DECORATED_PROVIDER, { optional: true })) {
+    for (const registration of this.container.getAll<DecoratedProviderRegistration>(DECORATED_PROVIDER, { optional: true })) {
       if (!registration.cordisName) continue
       const service = this.container.get(registration.implementation)
       ctx.provide(registration.cordisName, service)

@@ -169,16 +169,16 @@
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DictTypeService } from '@zjarlin/system-dict-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import type { DictTypeVO } from '@zjarlin/system-dict-ui/api/dict/dict.type'
+import type { DictTypeVO } from '@zjarlin/system-dict-ui/shared'
 import DictTypeForm from './DictTypeForm.vue'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import download from '@ui-kit/utils/download'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dictType } = resolveSystemServices(inject)
+const dictType = requireService(DictTypeService)
 
 defineOptions({ name: 'SystemDictType' })
 

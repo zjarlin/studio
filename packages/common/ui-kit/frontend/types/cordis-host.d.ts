@@ -1,8 +1,6 @@
-import type { Plugin as CordisPlugin } from '@deepseek-ai/cordis'
 import type { I18n } from 'vue-i18n'
 import type { Router } from 'vue-router'
 import type { RequestClient } from '../http/types.ts'
-import type { SystemServices } from '../system-services/services.ts'
 import type { ConfigurationCenterService, ShellConfiguration } from '../config/application.ts'
 
 /** 宿主向构建期与运行期功能插件公开的最小 Cordis 服务契约。 */
@@ -24,10 +22,6 @@ declare module '@deepseek-ai/cordis' {
     hostRequest: { readonly value: RequestClient }
     'host:auth': { readonly value: CordisHostAuth }
     hostAuth: { readonly value: CordisHostAuth }
-    'host:system-services': { readonly value: SystemServices }
-    hostSystemServices: { readonly value: SystemServices }
-    'host:layout-plugins': { readonly value: readonly CordisPlugin[] }
-    hostLayoutPlugins: { readonly value: readonly CordisPlugin[] }
     'host:configuration': ConfigurationCenterService<ShellConfiguration>
     hostConfiguration: ConfigurationCenterService<ShellConfiguration>
   }

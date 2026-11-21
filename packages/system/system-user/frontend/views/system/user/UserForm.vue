@@ -124,8 +124,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PostService } from '@zjarlin/system-post-ui/shared'
 import { inject } from 'vue'
-import type { PostVO } from '@ui-kit/system-services/system/post'
+import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
@@ -136,7 +138,8 @@ import { defaultProps, handleTree } from "@ui-kit/utils/tree";
 
 import { FormRules } from "element-plus";
 
-const { dept, post, user } = resolveSystemServices(inject)
+const { dept, user } = resolveSystemServices(inject)
+const post = requireService(PostService)
 
 defineOptions({ name: "SystemUserForm" });
 

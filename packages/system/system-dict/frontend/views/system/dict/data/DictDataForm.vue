@@ -58,14 +58,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DictDataService } from '@zjarlin/system-dict-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import type { DictDataSaveVO } from '@zjarlin/system-dict-ui/api/dict/dict.data'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { DictDataSaveVO } from '@zjarlin/system-dict-ui/shared'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dictData } = resolveSystemServices(inject)
+const dictData = requireService(DictDataService)
 
 defineOptions({ name: 'SystemDictDataForm' })
 

@@ -45,8 +45,8 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `@ui-kit/system-services/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
 | `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@ui-kit/features/account`、`@zjarlin/system-user-ui` | ✅ | — |
-| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典类型与字典数据 | `@ui-kit/system-services/system/dict/*` | — | ✅ |
-| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理 | `@ui-kit/system-services/system/post` | — | ✅ |
+| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典类型与字典数据 | `@zjarlin/system-dict-ui/shared` | — | ✅ |
+| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理 | `@zjarlin/system-post-ui/shared` | — | ✅ |
 | `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `@ui-kit/system-services/system/tenant*` | ✅ | ✅ |
 | `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `@ui-kit/system-services/infra/*`、`@ui-kit/system-services/system/{loginLog,operatelog}` | ✅ | ✅ |
 | `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | `@ui-kit/system-services/system/{notice,notify/*}` | — | ✅ |

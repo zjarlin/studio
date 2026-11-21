@@ -1,4 +1,4 @@
-import { normalizeLoginConfiguration } from '../../config-center/frontend/login.mjs'
+import { normalizeLoginConfiguration } from '../../../common/config-center/frontend/login.mjs'
 
 const imageFields = ['backgroundImage', 'heroImage']
 const maxImageBytes = 5 * 1024 * 1024

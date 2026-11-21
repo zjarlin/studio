@@ -46,14 +46,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DictTypeService, type DictTypeSaveVO } from '@zjarlin/system-dict-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import type { DictTypeSaveVO } from '@zjarlin/system-dict-ui/api/dict/dict.type'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dictType } = resolveSystemServices(inject)
+const dictType = requireService(DictTypeService)
 
 defineOptions({ name: 'SystemDictTypeForm' })
 
@@ -66,7 +65,7 @@ const formLoading = ref(false) // 表单的加载中：1）修改时的数据加
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
 const ownerPackagePattern =
   /^\s*$|^\s*[A-Za-z_][A-Za-z0-9_.-]*(\s*,\s*[A-Za-z_][A-Za-z0-9_.-]*)*\s*$/
-const formData = ref({
+const formData = ref<DictTypeSaveVO>({
   id: undefined,
   name: '',
   type: '',

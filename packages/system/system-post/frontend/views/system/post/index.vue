@@ -123,16 +123,16 @@
   <PostForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PostService } from '@zjarlin/system-post-ui/shared'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import type { PostVO } from '@zjarlin/system-post-ui/api/post'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import PostForm from './PostForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { post } = resolveSystemServices(inject)
+const post = requireService(PostService)
 
 defineOptions({ name: 'SystemPost' })
 

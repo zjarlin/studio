@@ -965,6 +965,9 @@ importers:
 
   packages/system/system-dict:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -1044,6 +1047,9 @@ importers:
 
   packages/system/system-post:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -1118,6 +1124,9 @@ importers:
       '@trpc/server':
         specifier: 11.28.3
         version: 11.28.3(typescript@6.0.3)
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
@@ -1127,6 +1136,9 @@ importers:
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
+      '@zjarlin/system-post-ui':
+        specifier: workspace:*
+        version: link:../system-post
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit

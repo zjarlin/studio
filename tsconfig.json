@@ -21,6 +21,8 @@
     // studio 源码里有 `./x.ts` 显式扩展名（Vite 8 的 configLoader 要求），不加这条会报 TS5097。
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "types": ["node"],
     "typeRoots": ["../ui/node_modules/@types"],
     "baseUrl": ".",
@@ -82,6 +84,10 @@
       ],
       "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/frontend/*"],
       "@zjarlin/cordis-ext": ["packages/common/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend": ["packages/common/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend/*": ["packages/common/cordis-ext/frontend/*"],
+      "@zjarlin/system-dict-ui/shared": ["packages/system/system-dict/shared/index.ts"],
+      "@zjarlin/system-post-ui/shared": ["packages/system/system-post/shared/index.ts"],
       "@zjarlin/cordis-ext/*": ["packages/common/cordis-ext/frontend/*"],
       "@zjarlin/plugin-market": [
         "packages/common/plugin-market/frontend/index.ts"
