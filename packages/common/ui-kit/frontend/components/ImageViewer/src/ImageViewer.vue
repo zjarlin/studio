@@ -1,9 +1,13 @@
 <script lang="ts" setup>
 import { computed, ref, type PropType } from 'vue'
+import { ElImageViewer } from 'element-plus'
 import { propTypes } from '@ui-kit/utils/propTypes'
 
 defineOptions({ name: 'ImageViewer' })
 
+// 显式 import 而不是靠全局注册：`app.use(ElementPlus)` 只注册常规组件，
+// `ElImageViewer` 不在那份清单里（Element Plus 把它归为「需按需引入」）。
+// 依赖全局名会让组件在宿主上渲染成一个未解析的 <elimageviewer> 空标签 —— 不报错，只是不出图。
 const props = defineProps({
   urlList: {
     type: Array as PropType<string[]>,

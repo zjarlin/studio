@@ -123,3 +123,13 @@ node --test studio/packages/common/column-browser/frontend/columns.test.mjs
 ```
 
 组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && npm run typecheck && npm run build`。
+
+## 形态
+
+三个状态分别对应「正常三层展开」「`trailing` 插槽接详情区」「展开到空层」：
+
+![三层展开](./docs/default.png)
+![trailing 插槽](./docs/trailing.png)
+![空层](./docs/empty.png)
+
+截图由 `cd ui && node scripts/component-shots/shoot.mjs column-browser-default column-browser-trailing column-browser-empty` 生成。

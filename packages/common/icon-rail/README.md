@@ -46,3 +46,13 @@ const active = ref('symbols')
 | `icon` | `{ item, active }`，缺省显示名称首字 |
 
 `↑ ↓ / Home / End` 在条目间移动焦点（跳过禁用项），窄宽度用 `--icon-rail-width` 覆盖（默认 68px）。
+
+## 形态
+
+默认形态与两个变体，各自钉住一种状态，不是同一张图改宽度：
+
+![默认形态](./docs/default.png)
+![仅图标](./docs/icons-only.png)
+![整栏禁用](./docs/disabled.png)
+
+截图由 `cd ui && node scripts/component-shots/shoot.mjs icon-rail-default icon-rail-icons-only icon-rail-disabled` 生成（默认选中态 / `showLabel=false` 只剩图标 / 整栏 `disabled`）。
