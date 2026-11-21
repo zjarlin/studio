@@ -151,9 +151,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
   inset: 0;
   z-index: 3000;
   display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
-  padding: calc(var(--top-tool-height, 50px) + 12px) 16px 16px;
+  /* 居中而不是贴右上角：市场是「看一眼清单、开关某个插件」的浏览型面板，
+     贴着触发它的图标会让人以为它是顶栏的延伸（顶栏菜单）而不是模态框；
+     居中 + 遮罩才和「先做决定再关掉」的语义对得上。 */
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
   background: rgb(0 0 0 / 35%);
 }
 
@@ -162,8 +165,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
   flex-direction: column;
   /* 760px 时两列卡片的内容列只剩 160px：标题与徽标互相挤，描述也只剩窄条。
      880px 是「两列卡片仍读得下」的最小值，再窄就该让 CardMatrix 掉成一列。 */
-  width: min(880px, calc(100vw - 32px));
-  max-height: 100%;
+  width: min(880px, 100%);
+  /* 视口高度减掉遮罩上下各 24px：居中时 `max-height: 100%` 会顶到边缘，
+     圆角与阴影都被裁掉，看起来像贴边而不是浮起来的对话框。 */
+  max-height: calc(100vh - 48px);
   border: 1px solid var(--el-border-color, #d5dbe5);
   border-radius: 12px;
   background: var(--el-bg-color-overlay, #fff);
@@ -213,7 +218,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
 
 @media (max-width: 767px) {
   .market-launcher-overlay {
-    padding: calc(var(--top-tool-height, 50px) + 8px) 8px 8px;
+    padding: 12px 8px;
+  }
+  .market-launcher-dialog {
+    max-height: calc(100vh - 24px);
   }
 }
 </style>

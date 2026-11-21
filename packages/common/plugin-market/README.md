@@ -9,7 +9,7 @@
 | 入口 | 归属 | 形态 |
 | --- | --- | --- |
 | 侧栏「扩展 → 插件市场」 | 本包的 `./pages`（`market/index.vue`） | 整页，筛选状态写进 URL query，可分享 |
-| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由**宿主**注册进 `LAYOUT_HEADER_SLOT` | 抽屉内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
+| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由**宿主**注册进 `LAYOUT_HEADER_SLOT` | **居中**模态抽屉，内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
 
 接线在宿主 `ui/src/cordis-plugins/plugin-market-header.ts`（类 `PluginMarketHeaderCompiletimePlugin`），不在本包：
 
@@ -39,6 +39,19 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 
 浏览器证据在宿主：`cd ui && npm run test:plugin-market-header:browser`。夹具不重画顶栏，
 用的是真实 `ShellHeader` 与真实 `LayoutRegistry`，所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
+
+## 内置插件默认隐藏
+
+市场的默认视图是**「可安装的东西」**，不是「所有注册过的东西」：
+
+- `builtIn`（宿主编译期插件与各包 starter）默认**不显示**。它们由宿主生命周期管理，
+  既不能装卸也不能授权，列在这里只会把真正可安装的条目挤到几十屏之后。
+- 工具栏的「显示内置」开关切换它，**开关默认关**，且不写进持久化偏好 —— 这是一次
+  「翻看一下」的临时动作，不是长期设置。整页形态下它进 URL（`?builtin=1`），
+  与其它筛选一样可分享；抽屉形态不碰地址栏。
+- 空态分两种：开关关着且剩下的**全是**内置项时，给出「显示内置插件」的出口；
+  其余情况仍然是「没有匹配的插件」。两者共用同一份筛选判定（`recordsMatchingFilters`），
+  不各写一套条件。
 
 ## 写一个 Starter
 

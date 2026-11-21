@@ -1,5 +1,4 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { declaredClassName } from '../backend/index.ts'
 
 const phases = ['provide', 'before-app', 'after-app'] as const
 export type CompiletimePluginPhase = typeof phases[number]
@@ -15,10 +14,13 @@ export type CompiletimePluginType = abstract new (...args: any[]) => Compiletime
  */
 export interface CompiletimePluginManifest {
   /**
-   * 稳定身份，跨构建不变；市场记录、诊断输出都用它。
+   * 稳定身份；市场记录、诊断输出都用它。
    *
-   * 省略时由类名派生（`VueCompiletimePlugin` → `vue`）：写清单时不用把类名再抄一遍。
-   * 需要跨构建稳定、或想用 `域/名字` 分组（`host/request`）时显式声明。
+   * 省略时等于 `name`：`name` 本来就必填，市场卡片也只认它，再抄一遍 `id` 只是重复。
+   * 需要机器可读、跟显示文案解耦的键（`host/request`）时显式声明。
+   *
+   * 不能拿类名当默认值：生产构建会把类名压成 `vo`、`SH` 这类短名（实测），
+   * 派出来的 id 既不可读也不跨构建稳定，不同 chunk 之间还可能撞成同一个短名。
    */
   readonly id?: string
   readonly name: string
@@ -28,21 +30,6 @@ export interface CompiletimePluginManifest {
   readonly version?: string
   /** 内置插件由宿主生命周期管理，用户不能在市场里装卸。 */
   readonly builtIn?: boolean
-}
-
-/**
- * 把类名收敛成稳定标识：`VueCompiletimePlugin` → `vue`，
- * `LayoutVueHostCompiletimePlugin` → `layout-vue-host`，`BrowserAuthPlugin` → `browser-auth`。
- *
- * 只在省略 `manifest.id` 时使用，结果要能当市场键用：小写、`-` 分隔，无路径分隔符。
- */
-function idFromClassName(className: string): string {
-  return className
-    .replace(/CompiletimePlugin$/, '')
-    .replace(/Plugin$/, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-    .toLowerCase()
 }
 
 /**
@@ -68,17 +55,24 @@ export abstract class CompiletimePlugin {
   abstract readonly manifest: CompiletimePluginManifest
 
   /**
-   * 身份：优先 `manifest.id`，否则由类名派生（`VueCompiletimePlugin` → `vue`）。
+   * 身份：优先 `manifest.id`，否则就是 `manifest.name`。
    *
-   * 类名必须用装饰器求值时捕获的那份（`declaredClassName`）：事后读 `this.constructor.name`
-   * 拿到的是压缩后的短名（实测 `class e extends`）。用 `keepNames` 保住原名的代价是
-   * 产物 gzip +1.2MB（+16%），不值得为一个标识付这份体积。
+   * 默认值必须来自字符串字面量。类名、`constructor.name`、`Function#toString` 在生产
+   * 构建里都被压成 `vo`、`SH`（实测 `IDS ["vo","yo"]`）：派生出的 id 不可读、不跨构建
+   * 稳定，不同 chunk 还可能撞成同一个短名，让启动直接报 id 冲突。
    */
   get id(): string {
-    const explicit = this.manifest.id
-    if (explicit) return explicit
-    const declared = declaredClassName(this.constructor)
-    return idFromClassName(declared ?? this.constructor.name)
+    return this.manifest.id ?? this.manifest.name
+  }
+
+  /**
+   * 带已解析 `id` 的清单，给市场之类需要完整身份的消费方。
+   *
+   * 宿主投影和夹具都取这一份：任何地方自己 `{ ...manifest, id: plugin.id }` 都会在
+   * 忘记补 `id` 时静默产出一条 `id: undefined` 的市场记录，而 `id` 现在默认省略。
+   */
+  get resolvedManifest(): CompiletimePluginManifest & { readonly id: string } {
+    return { ...this.manifest, id: this.id }
   }
 
   abstract apply(root: Context): void | Promise<void>
@@ -87,13 +81,12 @@ export abstract class CompiletimePlugin {
 /**
  * 报错用：说清是哪个插件。
  *
- * 两个插件抢同一个 id 时，光报 id 没用——省略 `manifest.id` 的两个插件可能派生出同一个 id，
- * 显式声明时又可能把同一个字符串抄了两遍。带上类名才能一眼看出该改哪边。
+ * 默认 id 就是 `name`，所以冲突要么是两个插件重名，要么是显式 `id` 抄了两遍；
+ * 带上「名字 + 显式 id」才能一眼看出该改哪边。类名在这里帮不上忙——生产构建里它是短名。
  */
 function describePlugin(plugin: CompiletimePlugin): string {
-  const className = declaredClassName(plugin.constructor) ?? plugin.constructor.name
-  const explicit = plugin.manifest.id
-  return explicit ? `${className}（id=${explicit}）` : `${className}（id 由类名派生）`
+  const { name, id } = plugin.manifest
+  return id === undefined ? `name=${name}` : `name=${name}（id=${id}）`
 }
 
 /** 按启用状态和依赖关系解析插件顺序；无依赖插件保持 DI getAll() 的稳定顺序。 */
@@ -102,8 +95,8 @@ export function resolveCompiletimePluginOrder<P extends CompiletimePlugin>(
 ): P[] {
   const enabled = [...plugins].filter((plugin) => plugin.enabled)
   const pluginsByType = new Map<CompiletimePluginType, P>()
-  // `id` 省略时由类名派生，所以还要防「两个插件派生出同一个 id」：
-  // 那会让市场记录和诊断输出互相覆盖，而报错里只出现一个名字时极难查。
+  // `id` 省略时等于 `name`，所以重名和显式 id 撞车是同一个问题：
+  // 市场记录和诊断输出会互相覆盖，而只报一个名字时极难查。
   const ids = new Map<string, P>()
   for (const plugin of enabled) {
     const type = plugin.constructor as CompiletimePluginType
@@ -114,7 +107,8 @@ export function resolveCompiletimePluginOrder<P extends CompiletimePlugin>(
     const existing = ids.get(plugin.id)
     if (existing && existing !== plugin) {
       throw new Error(
-        `编译时插件 id 冲突: ${plugin.id}，来自 ${describePlugin(existing)} 和 ${describePlugin(plugin)}`,
+        `编译时插件 id 冲突: ${plugin.id}，来自 ${describePlugin(existing)} 和 ${describePlugin(plugin)}。` +
+          '默认 id 就是 manifest.name，重名的插件请显式写 manifest.id。',
       )
     }
     ids.set(plugin.id, plugin)

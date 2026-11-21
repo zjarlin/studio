@@ -50,21 +50,6 @@ export interface BindOptions<T = unknown> {
   cordisValue?: (value: T) => unknown
 }
 
-/**
- * 装饰器求值时拿到的类名。
- *
- * 不能事后再读 `ctor.name`：生产压缩会把类名改写成 `p`、`e` 这类单字母名
- * （`keepNames` 保得住，但实测让产物 gzip +1.2MB）。装饰器收到的类名是**字面量**，
- * 压缩器会原样保留（实测 `p = G(h, 0, "FooCompiletimePlugin", ...)`），
- * 所以「派生 id」这类需要可读名字的地方必须从这里取。
- */
-const declaredNames = new WeakMap<Function, string>()
-
-/** 取装饰器求值时的类名；没有装饰器（如纯测试类）时返回 undefined。 */
-export function declaredClassName(target: unknown): string | undefined {
-  return typeof target === 'function' ? declaredNames.get(target) : undefined
-}
-
 interface DecoratedProviderRegistration {
   readonly implementation: DecoratedClass
   readonly contract?: ServiceIdentifier<unknown>
@@ -84,8 +69,6 @@ function registerProvider(
   configure?: (syntax: BindInWhenOnFluentSyntax<unknown>) => void,
   defaultCordisName?: string,
 ): void {
-  // 类名在此刻还是字面量；晚一步读 `ctor.name` 就会拿到压缩后的短名。
-  declaredNames.set(target, target.name)
   decorateInjectable(target)
   const implementation = target as DecoratedClass & { provide?: string }
   inversifyProvide(implementation, configure)(implementation)

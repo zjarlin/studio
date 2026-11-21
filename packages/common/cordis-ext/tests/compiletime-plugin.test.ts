@@ -84,36 +84,18 @@ describe('CompiletimePlugin', () => {
 })
 
 describe('CompiletimePlugin.id', () => {
-  test('省略 manifest.id 时由类名派生', () => {
+  test('省略 manifest.id 时等于 manifest.name', () => {
     @Single(CompiletimePlugin)
     class VueCompiletimePlugin extends CompiletimePlugin {
-      readonly manifest = { name: 'Vue 应用', description: '派生 id' }
+      readonly manifest = { name: 'Vue 应用', description: '省略 id' }
 
       override apply(): void {}
     }
 
-    expect(new VueCompiletimePlugin().id).toBe('vue')
+    expect(new VueCompiletimePlugin().id).toBe('Vue 应用')
   })
 
-  test('派生规则去掉插件后缀并转 kebab-case', () => {
-    @Single(CompiletimePlugin)
-    class LayoutVueHostCompiletimePlugin extends CompiletimePlugin {
-      readonly manifest = { name: '布局 Vue 适配', description: '派生 id' }
-
-      override apply(): void {}
-    }
-    @Single(CompiletimePlugin)
-    class BrowserAuthPlugin extends CompiletimePlugin {
-      readonly manifest = { name: '认证会话', description: '派生 id' }
-
-      override apply(): void {}
-    }
-
-    expect(new LayoutVueHostCompiletimePlugin().id).toBe('layout-vue-host')
-    expect(new BrowserAuthPlugin().id).toBe('browser-auth')
-  })
-
-  test('显式 manifest.id 优先于类名', () => {
+  test('显式 manifest.id 覆盖 name', () => {
     @Single(CompiletimePlugin)
     class HostRequestCompiletimePlugin extends CompiletimePlugin {
       readonly manifest = { id: 'host/request', name: '请求客户端', description: '显式 id' }
@@ -124,34 +106,66 @@ describe('CompiletimePlugin.id', () => {
     expect(new HostRequestCompiletimePlugin().id).toBe('host/request')
   })
 
-  // 生产构建会把 `constructor.name` 压成 `p`、`e` 这类短名，而传给装饰器的类名字面量会被保留。
-  // 把 `name` 改短就等于复现压缩后的可观测状态：派生 id 仍须是原来那个。
-  test('类名被压缩后仍派生出原 id', () => {
+  // 这条是防回归的核心：类名、`constructor.name`、`Function#toString` 在生产构建里都被压成
+  // `vo`、`SH` 这类短名（实测 `IDS ["vo","yo"]`）。把它们改短就等于复现压缩后的可观测状态，
+  // 默认 id 仍必须来自字符串字面量，不能跟着类名漂移。
+  test('类名被压缩后默认 id 不变', () => {
     @Single(CompiletimePlugin)
     class MangledCompiletimePlugin extends CompiletimePlugin {
-      readonly manifest = { name: '压缩类名', description: '派生 id' }
+      readonly manifest = { name: '压缩类名', description: '省略 id' }
 
       override apply(): void {}
     }
-    Object.defineProperty(MangledCompiletimePlugin, 'name', { value: 'p' })
-
-    expect(new MangledCompiletimePlugin().id).toBe('mangled')
+    const original = MangledCompiletimePlugin.name
+    Object.defineProperty(MangledCompiletimePlugin, 'name', { value: 'vo' })
+    try {
+      expect(new MangledCompiletimePlugin().id).toBe('压缩类名')
+    } finally {
+      Object.defineProperty(MangledCompiletimePlugin, 'name', { value: original })
+    }
   })
 
-  test('没有装饰器的类退回 constructor.name', () => {
+  test('没有装饰器的类同样用 manifest.name', () => {
     class PlainPlugin extends CompiletimePlugin {
-      readonly manifest = { name: '无装饰器', description: '退回运行时类名' }
+      readonly manifest = { name: '无装饰器', description: '省略 id' }
 
       override apply(): void {}
     }
 
-    expect(new PlainPlugin().id).toBe('plain')
+    expect(new PlainPlugin().id).toBe('无装饰器')
   })
 
-  test('两个插件派生出同一个 id 时直接失败', () => {
+  test('resolvedManifest 带回已解析的 id，市场投影不再自己拼', () => {
+    @Single(CompiletimePlugin)
+    class ManifestCompiletimePlugin extends CompiletimePlugin {
+      readonly manifest = { name: '清单投影', description: '省略 id' }
+
+      override apply(): void {}
+    }
+    @Single(CompiletimePlugin)
+    class ExplicitCompiletimePlugin extends CompiletimePlugin {
+      readonly manifest = { id: 'explicit/id', name: '显式清单', description: '显式 id' }
+
+      override apply(): void {}
+    }
+
+    const derived = new ManifestCompiletimePlugin().resolvedManifest
+    expect(derived.id).toBe('清单投影')
+    expect(derived.name).toBe('清单投影')
+    expect(derived.description).toBe('省略 id')
+    expect(new ExplicitCompiletimePlugin().resolvedManifest.id).toBe('explicit/id')
+  })
+
+  test('两个插件同 id（默认即重名）时直接失败，并指出该改哪边', () => {
     @Single(CompiletimePlugin)
     class DuplicatedCompiletimePlugin extends CompiletimePlugin {
-      readonly manifest = { name: '第一个', description: '抢占 id' }
+      readonly manifest = { name: '重名插件', description: '第一个' }
+
+      override apply(): void {}
+    }
+    @Single(CompiletimePlugin)
+    class AnotherCompiletimePlugin extends CompiletimePlugin {
+      readonly manifest = { name: '重名插件', description: '第二个' }
 
       override apply(): void {}
     }
@@ -159,20 +173,33 @@ describe('CompiletimePlugin.id', () => {
     expect(() =>
       resolveCompiletimePluginOrder([
         new DuplicatedCompiletimePlugin(),
-        new DuplicatedCompiletimePlugin(),
+        new AnotherCompiletimePlugin(),
       ]),
-    ).toThrow('编译时插件重复注册: duplicated')
+    ).toThrow(
+      '编译时插件 id 冲突: 重名插件，来自 name=重名插件 和 name=重名插件。' +
+        '默认 id 就是 manifest.name，重名的插件请显式写 manifest.id。',
+    )
+  })
 
-    // 不同类、同 id：报错要带类名，否则两个插件看起来一模一样。
+  test('显式 id 撞上别人的默认 name 也会失败，并报出显式 id', () => {
     @Single(CompiletimePlugin)
-    class AnotherCompiletimePlugin extends CompiletimePlugin {
-      readonly manifest = { id: 'duplicated', name: '第二个', description: '同 id' }
+    class DefaultNameCompiletimePlugin extends CompiletimePlugin {
+      readonly manifest = { name: 'shared', description: '省略 id' }
+
+      override apply(): void {}
+    }
+    @Single(CompiletimePlugin)
+    class ExplicitClaimCompiletimePlugin extends CompiletimePlugin {
+      readonly manifest = { id: 'shared', name: '显式抢注', description: '显式 id' }
 
       override apply(): void {}
     }
 
     expect(() =>
-      resolveCompiletimePluginOrder([new DuplicatedCompiletimePlugin(), new AnotherCompiletimePlugin()]),
-    ).toThrow('编译时插件 id 冲突: duplicated，来自 DuplicatedCompiletimePlugin（id 由类名派生） 和 AnotherCompiletimePlugin（id=duplicated）')
+      resolveCompiletimePluginOrder([
+        new DefaultNameCompiletimePlugin(),
+        new ExplicitClaimCompiletimePlugin(),
+      ]),
+    ).toThrow('来自 name=shared 和 name=显式抢注（id=shared）')
   })
 })

@@ -7,7 +7,8 @@
 - `.`：`frontend/index.ts`，导出 `vueAppPlugin`、`createVuePlugin`、`createVueEffectPlugin`、`vueMountPlugin`、`pluginMarketRuntime`、`createPluginMarketRegistration`、`createInjectedPluginMarketRegistration`、`PluginMarket`、`PLUGIN_MARKET_KEY` 与两个组件 `PluginMarketPanel` / `PluginMarketLauncher`。
 - `./pages`：页面目录入口，供宿主 `pageCatalog()` 收集插件市场页面。
 - `./frontend/components/PluginMarketPanel.vue`：VS Code 风格的插件市场面板；`embedded` 形态供抽屉复用（不写路由 query、不重复标题行）。
-- `./frontend/components/PluginMarketLauncher.vue`：顶栏入口按钮 + 抽屉；宿主把它注册进 `LAYOUT_HEADER_SLOT`。
+- `./frontend/components/PluginMarketLauncher.vue`：顶栏入口按钮 + **居中模态**抽屉；宿主把它注册进 `LAYOUT_HEADER_SLOT`。抽屉不是贴右上的侧边栏——市场是「看完再决定」的浏览型面板，居中 + 遮罩才对得上模态语义。
+- **内置条目默认隐藏**：`builtIn` 由宿主生命周期管理，既不能装卸也不能授权，默认不出现在列表里；工具栏「显示内置」开关默认关、不持久化。不要把它改成默认显示——那会把真正可安装的插件挤到几十屏之后。空态在「全部被内置过滤掉」时要给出打开开关的出口，与「搜索没命中」区分开。
 - `./shared`：插件清单、分类、授权和 Cordis Fiber 状态模型；UI 不在页面里重复定义状态码或分类文案。
 
 ## 生命周期
@@ -26,7 +27,7 @@
 `PluginMarketLauncher` 是本包提供的组件，但**注册顶栏槽位的是宿主**（`ui/src/cordis-plugins/plugin-market-header.ts` 的 `PluginMarketHeaderCompiletimePlugin`）。
 本包不 import `@zjarlin/layout`：市场包与布局包互相引用会在 `feature-package-check` 里变成包级成环，
 而且「布局必须存在」会变成市场包的隐藏前提（独立挂载与测试都用不上）。宿主侧用
-`root.get('layout')!.register(LAYOUT_HEADER_SLOT, { id: this.id, order: 120 })` 接上（槽位条目的 id 就用插件自己的 `this.id`，省略 `manifest.id` 时它由类名派生，别在 manifest 之外再起第二个名字），
+`root.get('layout')!.register(LAYOUT_HEADER_SLOT, { id: this.id, order: 120 })` 接上（槽位条目的 id 就用插件自己的 `this.id`，省略 `manifest.id` 时它等于 `manifest.name`，别在 manifest 之外再起第二个名字），
 `dependsOn: [LayoutRuntimeCompiletimePlugin, PluginMarketCompiletimePlugin]` 保证两个服务都就绪后才 `apply`。
 入口的浏览器证据在宿主 `ui/scripts/verify-plugin-market-header.mjs`（`npm run test:plugin-market-header:browser`）：
 几何、抽屉、Esc、URL 隔离与「普通角色看不到」都在那里断言，包内不重复一份夹具。

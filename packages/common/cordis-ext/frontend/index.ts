@@ -3,7 +3,6 @@
 // 后端契约（Container / Single / createToken / resolver）与前端生命周期插件在这里汇合，
 // 避免每个调用点自己决定该引哪个文件。
 export * from '../backend/index.ts'
-export { declaredClassName } from '../backend/index.ts'
 export {
   CompiletimePlugin,
   resolveCompiletimePluginOrder,

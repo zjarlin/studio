@@ -47,12 +47,17 @@ const selected = root.di.getAll(Catalog)
 投影它渲染卡片，宿主**不再**另写 `definitions/*.ts` 之类第二份清单，也不要在 `providers.ts`
 里重复描述同一个插件。
 
-`id` 省略时由**类名**派生（`VueCompiletimePlugin` → `vue`，`LayoutVueHostCompiletimePlugin` →
-`layout-vue-host`）：去掉 `CompiletimePlugin` / `Plugin` 后缀，驼峰转 `kebab-case`。类名不是
-`constructor.name`，而是装饰器求值时记下的字面量——生产压缩后 `constructor.name` 是 `p`、`e`
-这类短名（`keepNames` 能保住原名，但实测让产物 gzip +1.2MB，不划算）。需要跨构建稳定、或想用
-`域/名字` 分组（`host/request`）时显式写 `id`。两个插件派生出同一个 `id` 会在
-`resolveCompiletimePluginOrder()` 阶段直接报错，不会静默覆盖市场记录。
+`id` 省略时等于 `manifest.name`：`name` 是必填的字面量，市场卡片也只认它，再抄一遍 `id`
+只是重复。需要与显示文案解耦的机器键（`host/request`）时显式写 `id`。两个插件解析出同一个
+`id` 会在 `resolveCompiletimePluginOrder()` 阶段直接报错，不会静默覆盖市场记录。
+
+**不要从类名派生 id。** 生产构建会改写类名，装饰器收到的也是压缩后的变量名——实测产物里是
+`var SH=class extends V{...}; SH=U([H(V)],SH)`，一个最小复现跑出来的派生结果是 `["vo","yo"]`。
+所以类名派生出来的 id 既不可读、也不跨构建稳定，不同 chunk 之间还可能撞成同一个短名。
+（`output.keepNames` 能保住原名，但实测让产物 gzip +1.2MB / +16%，不值得为一个标识付这份体积。）
+
+`resolvedManifest` 是「清单 + 已解析 id」，宿主投影与验收夹具都取它，避免各自拼 `{ ...manifest, id }`
+时漏补 `id`，静默产出一条 `id: undefined` 的市场记录。
 
 `dependsOn` 是实例字段而不是 getter：子类用 `override readonly dependsOn = [...]` 覆盖，
 基类写成 getter 会让每个子类的字段覆盖都被 TypeScript 判定为不兼容（TS2610），

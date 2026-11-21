@@ -78,8 +78,8 @@ export interface HostPluginManifest {
   /**
    * 已解析好的身份。
    *
-   * 宿主投影时传 `plugin.id`（`CompiletimePlugin` 已经处理了「省略则按 name 派生」），
-   * 所以市场这边保持必填：派生规则只存在于 `cordis-ext` 一处，市场不复制第二份。
+   * 宿主投影时传 `plugin.resolvedManifest`（`CompiletimePlugin` 已经把省略的 `id` 解析成
+   * `manifest.name`），所以市场这边保持必填：默认值规则只存在于 `cordis-ext` 一处，市场不复制第二份。
    */
   readonly id: string;
   readonly name: string;
