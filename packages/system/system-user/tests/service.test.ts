@@ -183,6 +183,32 @@ describe('菜单目录物化', () => {
     expect(await readMetadata(db)).toHaveLength(1)
   })
 
+  test('页面换包后旧种子行按「同地址」清理：否则同一路径两份菜单会让路由两边都停用', async () => {
+    const { db, service } = await harness()
+    // 实测场景（2026-11-22，本机空库跑完 90 条 SQLite 迁移）：首页页面的 component
+    // 从种子里的 `home/index` 换成了 `scada/home/index`（页面搬进 scada-runtime 包），
+    // path 仍是 `/home`。旧判据要求 component 相同才算重复，于是种子行既没被认领、
+    // 也没被清理，与声明行一起留在侧栏；而 `ui/src/router.ts` 发现同址会把**两边都停用**，
+    // 用户看到的是「首页打不开」，不是「多了一条菜单」。
+    await insertMenu(db, { id: 9000000000005, name: '首页', path: '/home', component: 'home/index' })
+    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 9000000000005])
+
+    const manifest = catalogOf([
+      declaration({ metaId: '@example/items:home', component: 'scada/home/index', path: '/home', name: '首页' }),
+    ], ['@example/items'])
+    await service.synchronize(manifest)
+    const keeperId = stableMenuId('host:@example/items:home')
+
+    // 旧行被清理（不是只停用），授权并到保留行上：否则同一地址会有两份，路由两边都不挂。
+    expect(await readMenu(db, 9000000000005)).toBeNull()
+    expect((await readMenu(db, keeperId))?.component).toBe('scada/home/index')
+    expect(await readRoleMappings(db)).toEqual([{ roleId: 3, menuId: keeperId }])
+    // 同址页面只剩一行，这是「路由能挂上」的充要条件。
+    expect(
+      await countMenus(db, "type = 2 AND trim(path, '/') = 'home'"),
+    ).toBe(1)
+  })
+
   test('有子菜单的重复行不动：只删授权不删菜单会留下点不开的空壳', async () => {
     const { db, service } = await harness()
     const manifest = catalogOf([declaration()])
@@ -445,5 +471,82 @@ describe('人工覆盖的持久化形状', () => {
     expect(again?.status).toBe(0)
     expect(again?.createTime).toBe(stopped?.createTime)
     expect(again?.updateTime).toBe('2020-01-01 00:00:00')
+  })
+
+  /**
+   * 2026-11-21：`studio/packages/biz/iot-workorder` 整包删除（维修 / 保养 / 巡检 / 抄表 14 个页面）。
+   *
+   * 删包前 README 里写着「保留这个包是为了现有菜单行有人接管，否则同步会把目录判成无人声明」。
+   * 这条用例钉住删包之后真正的行为：声明消失 ⇒ 页面行停用、目录行跟着停用、
+   * 元数据保留且不再 active，而且**人工覆盖层一条不动** —— 覆盖层正是「不会被复活」的依据。
+   *
+   * 反向保护：如果哪天同步改成「声明消失就删行」，这里会因为读不到行而红；
+   * 如果真的删了行，下一次同步会按 metaId upsert 回 `status=1`，与迁移里
+   * 「停用不删行」的口径冲突。
+   */
+  test('页面包整体删除后：页面与目录一起停用，停留停用态，人工覆盖原样保留', async () => {
+    const { db, service } = await harness()
+    const repair = directory('directory:/Repair', '维修管理', '/Repair', null)
+    const faultList = declaration({
+      metaId: '@example/workorder:Repair-faultList',
+      packageName: '@example/workorder',
+      name: '故障上报记录',
+      component: 'Repair/faultList/index',
+      path: 'faultList',
+      parentMetaId: repair.metaId,
+    })
+    const repairTask = declaration({
+      metaId: '@example/workorder:Repair-repair-task',
+      packageName: '@example/workorder',
+      name: '维修任务',
+      component: 'Repair/repair-task/index',
+      path: 'repair-task',
+      parentMetaId: repair.metaId,
+    })
+    const withWorkorder = catalogOf([repair, faultList, repairTask], ['@example/workorder'])
+    expect(await service.synchronize(withWorkorder)).toBe(3)
+
+    const repairId = stableMenuId('host:directory:/Repair')
+    const faultId = stableMenuId('host:@example/workorder:Repair-faultList')
+    const taskId = stableMenuId('host:@example/workorder:Repair-repair-task')
+    expect((await readMenu(db, repairId))?.status).toBe(1)
+    expect((await readMenu(db, faultId))?.status).toBe(1)
+
+    // 退役迁移在这里做过的事：把停用状态钉进 overrides（模拟 `V20261113_180000` 的覆盖层）。
+    for (const id of [repairId, faultId, taskId]) {
+      await db.query(
+        'UPDATE system_menu_metadata SET overrides = ? WHERE menu_id = ?',
+        [JSON.stringify({ status: '0', visible: 'false' }), id],
+      )
+      await db.query(
+        'UPDATE system_menu SET status = 0, visible = ? WHERE id = ?',
+        [0, id],
+      )
+    }
+    const overridesBefore = await readMetadataValues(db, faultId, 'overrides')
+
+    // 整包删除：声明里一条都不剩。
+    expect(await service.synchronize(catalogOf([], []))).toBe(0)
+
+    // 页面：仍然停用，行还在（没被删）。
+    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
+    expect((await readMenu(db, taskId))?.status).toBe(0)
+    // 目录：子页面全停用，所以目录也停用，不留空壳。
+    expect((await readMenu(db, repairId))?.status).toBe(0)
+    expect((await readMenu(db, repairId))?.visible).toBe(false)
+
+    // 覆盖层原样保留：这是「删行必复活、钉住才安全」里钉住的那一半。
+    expect(await readMetadataValues(db, faultId, 'overrides')).toEqual(overridesBefore)
+
+    // 重复同步若干次仍然停用 —— 不会因为「已移除」分支被反复翻回。
+    await service.synchronize(catalogOf([], []))
+    await service.synchronize(catalogOf([], []))
+    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, repairId))?.status).toBe(0)
+    // 元数据仍在（否则重装会丢掉全部覆盖），但已标成 inactive。
+    const metadata = await readMetadata(db)
+    expect(metadata.length).toBe(3)
+    expect(metadata.every((row) => row.active === false)).toBe(true)
   })
 })

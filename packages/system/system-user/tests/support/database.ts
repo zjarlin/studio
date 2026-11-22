@@ -1,5 +1,6 @@
 import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
 
 /**
  * 真 sql.js 连接上的三张表。
@@ -56,6 +57,10 @@ export async function openSqlite(): Promise<DbConnection> {
       await db.query(trimmed)
     }
   }
+  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
+  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
+  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
+  await db.setEntities([...SYSTEM_ENTITIES])
   return db
 }
 
@@ -154,9 +159,17 @@ export async function readMenu(
   }
 }
 
-/** 菜单表行数。 */
-export async function countMenus(db: DbConnection): Promise<number> {
-  const result = await db.query<{ total: number | string }>('SELECT COUNT(*) AS total FROM system_menu')
+/**
+ * 菜单表行数；`where` 可选，用于「某类菜单还剩几条」这类断言。
+ *
+ * `where` 是**测试自写的 SQL 片段**，不是用户输入：只接受字面量条件，
+ * 不接参数绑定。需要绑定时直接在用例里写 `db.query`，不要把它扩成半个查询构造器。
+ */
+export async function countMenus(db: DbConnection, where?: string): Promise<number> {
+  const suffix = where === undefined ? '' : ` WHERE ${where}`
+  const result = await db.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total FROM system_menu${suffix}`,
+  )
   return Number(result.rows[0]?.total ?? 0)
 }
 
