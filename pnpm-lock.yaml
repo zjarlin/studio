@@ -828,13 +828,13 @@ importers:
     devDependencies:
       jsdom:
         specifier: 27.4.0
-        version: 27.4.0
+        version: 27.4.0(@noble/hashes@2.4.0)
       typescript:
         specifier: 5.8.3
         version: 5.8.3
       vitest:
         specifier: 4.1.0
-        version: 4.1.0(@types/node@24.19.2)(jsdom@27.4.0)(vite@8.3.6(@types/node@24.19.2))
+        version: 4.1.0(@types/node@24.19.2)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.6(@types/node@24.19.2))
 
   packages/common/page-agent: {}
 
@@ -845,7 +845,7 @@ importers:
         version: 24.1.0
       jsdom:
         specifier: 27.4.0
-        version: 27.4.0
+        version: 27.4.0(@noble/hashes@2.4.0)
       typescript:
         specifier: 5.8.3
         version: 5.8.3
@@ -854,7 +854,7 @@ importers:
         version: 8.2.2(@types/node@24.1.0)
       vitest:
         specifier: 4.1.0
-        version: 4.1.0(@types/node@24.1.0)(jsdom@27.4.0)(vite@8.2.2(@types/node@24.1.0))
+        version: 4.1.0(@types/node@24.1.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@24.1.0))
       vue:
         specifier: 3.5.44
         version: 3.5.44(typescript@5.8.3)
@@ -1112,9 +1112,6 @@ importers:
 
   packages/system/system-area:
     dependencies:
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
@@ -1136,9 +1133,6 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
@@ -1266,6 +1260,9 @@ importers:
 
   packages/system/system-foundation:
     dependencies:
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/platform-db':
         specifier: workspace:*
         version: link:../../common/platform-db
@@ -1275,10 +1272,19 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1480,15 +1486,18 @@ importers:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@zjarlin/config-center':
         specifier: workspace:*
         version: link:../../common/config-center
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
@@ -1513,16 +1522,22 @@ importers:
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -2016,6 +2031,10 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
@@ -2155,27 +2174,6 @@ packages:
 
   '@transloadit/prettier-bytes@0.0.7':
     resolution: {integrity: sha512-VeJbUb0wEKbcwaSlj5n+LscBl9IPgLPkHVGBkh00cztv6X4L/TJXK58LzFuBKX7/GAfiGhIwH67YTLTlzvIzBA==}
-
-  '@trpc/server@11.28.3':
-    resolution: {integrity: sha512-os9o1enNvbcSSyn9agxsYPkIE8kWK7IJbkD5/ySCCApsdM58cFZ5IF410G9Q0k3RwKfsM2Q/GbGp1rbgCWLp5Q==}
-    peerDependencies:
-      '@types/aws-lambda': '*'
-      '@types/express': '*'
-      '@types/ws': '*'
-      fastify: '*'
-      next: '*'
-      typescript: '>=5.7.2'
-    peerDependenciesMeta:
-      '@types/aws-lambda':
-        optional: true
-      '@types/express':
-        optional: true
-      '@types/ws':
-        optional: true
-      fastify:
-        optional: true
-      next:
-        optional: true
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -4158,7 +4156,9 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@exodus/bytes@1.16.0': {}
+  '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
+    optionalDependencies:
+      '@noble/hashes': 2.4.0
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -4604,6 +4604,8 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
+  '@noble/hashes@2.4.0': {}
+
   '@oxc-project/types@0.156.0': {}
 
   '@pkgjs/parseargs@0.11.0':
@@ -4696,10 +4698,6 @@ snapshots:
   '@tokenizer/token@0.3.0': {}
 
   '@transloadit/prettier-bytes@0.0.7': {}
-
-  '@trpc/server@11.28.3(typescript@6.0.3)':
-    dependencies:
-      typescript: 6.0.3
 
   '@tybys/wasm-util@0.10.5':
     dependencies:
@@ -5558,9 +5556,9 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  html-encoding-sniffer@6.0.0:
+  html-encoding-sniffer@6.0.0(@noble/hashes@2.4.0):
     dependencies:
-      '@exodus/bytes': 1.16.0
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -5662,15 +5660,15 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  jsdom@27.4.0:
+  jsdom@27.4.0(@noble/hashes@2.4.0):
     dependencies:
       '@acemir/cssom': 0.9.33
       '@asamuzakjp/dom-selector': 6.8.1
-      '@exodus/bytes': 1.16.0
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
       cssstyle: 5.3.7
       data-urls: 6.0.1
       decimal.js: 10.6.0
-      html-encoding-sniffer: 6.0.0
+      html-encoding-sniffer: 6.0.0(@noble/hashes@2.4.0)
       http-proxy-agent: 7.0.2
       https-proxy-agent: 7.0.6
       is-potential-custom-element-name: 1.0.1
@@ -6293,7 +6291,7 @@ snapshots:
       '@types/node': 24.19.2
       fsevents: 2.3.3
 
-  vitest@4.1.0(@types/node@24.1.0)(jsdom@27.4.0)(vite@8.2.2(@types/node@24.1.0)):
+  vitest@4.1.0(@types/node@24.1.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@24.1.0)):
     dependencies:
       '@vitest/expect': 4.1.0
       '@vitest/mocker': 4.1.0(vite@8.2.2(@types/node@24.1.0))
@@ -6317,11 +6315,11 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.1.0
-      jsdom: 27.4.0
+      jsdom: 27.4.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - msw
 
-  vitest@4.1.0(@types/node@24.19.2)(jsdom@27.4.0)(vite@8.3.6(@types/node@24.19.2)):
+  vitest@4.1.0(@types/node@24.19.2)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.6(@types/node@24.19.2)):
     dependencies:
       '@vitest/expect': 4.1.0
       '@vitest/mocker': 4.1.0(vite@8.3.6(@types/node@24.19.2))
@@ -6345,7 +6343,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.2
-      jsdom: 27.4.0
+      jsdom: 27.4.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - msw
 
