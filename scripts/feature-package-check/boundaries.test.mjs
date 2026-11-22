@@ -205,6 +205,29 @@ test('包名 + 具名导出入口：合规', () => {
   assert.deepEqual(check(root, [CORE, UI]).problems, [])
 })
 
+test('包名 + 具名入口恰好落在源码目录名下：合规（exports 里显式声明就是公开 API）', () => {
+  // `@zjarlin/cordis-ext/frontend/vue` 是最典型的反例：它的物理目录叫 `frontend/`，
+  // 但清单里 `"./frontend/vue": "./frontend/vue.ts"` 是对方主动公开的具名入口。
+  // 判据只能是 exports，不能是「路径里出现 frontend/ 就当伸手」。
+  const root = fixture()
+  goodPair(root)
+  pkg(root, 'biz/foo-core', '@zjarlin/foo-core', { exports: { './frontend/vue': './src/vue.ts' } })
+  write(root, 'studio/packages/biz/foo-core/src/vue.ts', 'export const scene = 1\n')
+  write(root, 'studio/packages/biz/foo-ui/src/ok.mjs', "import { scene } from '@zjarlin/foo-core/frontend/vue'\nexport const v = scene\n")
+  assert.deepEqual(check(root, [CORE, UI]).problems, [])
+})
+
+test('包名 + 通配到源码目录：仍报「伸手进源码目录」（通配等于目录即边界）', () => {
+  const root = fixture()
+  goodPair(root)
+  pkg(root, 'biz/foo-core', '@zjarlin/foo-core', { exports: { './frontend/*': './src/*' } })
+  write(root, 'studio/packages/biz/foo-core/src/vue.ts', 'export const scene = 1\n')
+  write(root, 'studio/packages/biz/foo-ui/src/bad.mjs', "import { scene } from '@zjarlin/foo-core/frontend/vue'\nexport const v = scene\n")
+  const { problems } = check(root, [CORE, UI])
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /伸手进了 biz\/foo-core 的源码目录/)
+})
+
 test('用了别人的能力却没写 peer：报出提供方与包名', () => {
   const root = fixture()
   pkg(root, 'biz/foo-core', '@zjarlin/foo-core')

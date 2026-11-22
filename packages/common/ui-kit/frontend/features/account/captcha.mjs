@@ -49,9 +49,15 @@ function encrypt(value, secretKey) {
   }).toString()
 }
 
+/**
+ * 建一次验证码交互。
+ *
+ * `port` 是 `ServerCaptchaService` 的子集（只要 `challenge` / `check` 两步）：端点、
+ * 超时与鉴权都在 `backend/di.ts` 的实现里，这里只做协议校验与本地挑战状态机。
+ */
 export function createCaptchaSession({
   type,
-  post,
+  port,
   now = Date.now,
   clientUid = globalThis.crypto?.randomUUID?.()
 }) {
@@ -73,11 +79,7 @@ export function createCaptchaSession({
     cancel()
     const requestRevision = revision
     controller = new AbortController()
-    const response = await post(
-      '/system/captcha/get',
-      { captchaType: type, clientUid },
-      controller.signal
-    )
+    const response = await port.challenge({ captchaType: type, clientUid }, controller.signal)
     if (requestRevision !== revision) {
       throw cancelled()
     }
@@ -131,8 +133,7 @@ export function createCaptchaSession({
     challenge = undefined
     const requestRevision = revision
     const pointText = JSON.stringify(points)
-    const response = await post(
-      '/system/captcha/check',
+    const response = await port.check(
       {
         captchaType: type,
         pointJson: encrypt(pointText, current.secretKey),

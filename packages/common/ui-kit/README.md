@@ -97,6 +97,18 @@ import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 端口模块只做「从容器取 → 维护 live binding」（`resolveService` + `onResolverChange`），
 所以绑定顺序无关：先绑后绑都能读到，解绑即回落包内默认值。
 
+服务契约（与端口键不同：它没有 `HOST_` 前缀，因为实现是本包自己的 HTTP 默认实现，不是宿主能力）：
+
+| 服务 | 契约 | 默认实现 |
+|---|---|---|
+| 服务端验证码（取配置 / 取挑战 / 交作答） | `@zjarlin/ui-kit/shared/captcha` 的 `ServerCaptchaService` | 本包 `./di` 的 `HttpServerCaptchaService`（`@inject(HOST_REQUEST_CLIENT)`） |
+| 文件上传 | `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi` | `@zjarlin/system-file-ui/di` 的 `HttpFileUpload` |
+
+登录页的验证码走第一条：页面 `requireService(ServerCaptchaService)`，端点与超时都在
+`backend/di.ts`，Anji 协议的 `repCode` / `repData` 校验仍留在 `features/account/captcha.mjs`
+的纯函数里。页面不再 `import request from '@ui-kit/config/axios'`，独立预览换一个
+`@Single(ServerCaptchaService)` 实现即可换数据源。
+
 上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `app.provide(UPLOAD_FILE_API, previewUploadApi)` 显式覆盖。
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
 

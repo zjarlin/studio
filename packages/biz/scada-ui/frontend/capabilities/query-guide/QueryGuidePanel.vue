@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Refresh } from '@element-plus/icons-vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import request from '@scada-host/host/request.ts'
 import {
   buildQueryRequest,
   buildQuerySql,
@@ -11,9 +11,12 @@ import {
   validateRange
 } from './query-guide.mjs'
 import { CELL_FORMATS, formatCell, REPORT_FUNCTIONS } from '../report-table/report-table.mjs'
+import { ScadaWorkshopService } from '../../../shared/index.ts'
 
 const props = defineProps<{ deviceId: string }>()
 const { t } = useI18n()
+// 查询向导把「类别 → 端点」的映射留在纯函数里，真正发请求的是注入的服务。
+const workshopService = requireService(ScadaWorkshopService)
 
 const LEVELS = [
   { value: 'NORMAL', label: '一般' },
@@ -73,12 +76,7 @@ async function run() {
   loading.value = true
   error.value = ''
   try {
-    const { path, query } = requestPreview.value
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(query)) {
-      if (value) params.set(key, String(value))
-    }
-    const result = await request.get<unknown>({ url: `${path}?${params.toString()}` })
+    const result = await workshopService.query(requestPreview.value)
     rows.value = normalize(result)
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : String(failure)

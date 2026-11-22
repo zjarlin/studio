@@ -130,3 +130,40 @@ test('删除当前页最后一条且不在第一页时自动回退一页', async
   await c.remove({ key: 1 }, 0)
   assert.equal(state.page.currentPage, 1)
 })
+
+test('按元数据的 searchOperator 改写查询键，未声明的一律保持等值', async () => {
+  const withOperators = {
+    code: 'records',
+    option: {
+      rowKey: 'key',
+      column: [
+        { prop: 'name', search: true, searchOperator: 'like' },
+        { prop: 'createTime', search: true, searchOperator: 'gte' },
+        { prop: 'status', search: true },
+        { prop: 'broken', search: true, searchOperator: 'drop table' }
+      ]
+    },
+    permissions: { read: true, create: true, update: true, delete: true }
+  }
+  const { controller: c, calls } = stubService({ metadata: async () => withOperators })
+  await c.select('records')
+  await c.search({ name: 'pump', createTime: '2026-01-01', status: 1, broken: 'x', unknown: 'y' })
+  assert.deepEqual(calls.at(-1).params, {
+    // 声明的后缀生效；未声明的保持原名，交给后端按等值处理；
+    // 拼错（`drop table`）不猜、不改写，仍然是普通键名。
+    name__like: 'pump',
+    createTime__gte: '2026-01-01',
+    status: 1,
+    broken: 'x',
+    unknown: 'y',
+    pageNo: 1,
+    pageSize: 10
+  })
+})
+
+test('没有声明任何操作符时，查询键与旧行为逐字一致', async () => {
+  const { controller: c, calls } = stubService()
+  await c.select('records')
+  await c.search({ name: 'pump' })
+  assert.deepEqual(calls.at(-1).params, { name: 'pump', pageNo: 1, pageSize: 10 })
+})

@@ -16,12 +16,11 @@ import Cropper from 'cropperjs'
 import 'cropperjs/dist/cropper.css'
 import { useDebounceFn } from '@vueuse/core'
 import { propTypes } from '../../../utils/propTypes'
+import type { CropperOptions } from './types'
 
 defineOptions({ name: 'Cropper' })
 
-type Options = Cropper.Options
-
-const defaultOptions: Options = {
+const defaultOptions: CropperOptions = {
   aspectRatio: 1,
   zoomable: true,
   zoomOnTouch: true,
@@ -55,7 +54,7 @@ const props = defineProps({
     default: undefined
   },
   imageStyle: { type: Object as PropType<CSSProperties>, default: () => ({}) },
-  options: { type: Object as PropType<Options>, default: () => ({}) }
+  options: { type: Object as PropType<CropperOptions>, default: () => ({}) }
 })
 
 const emit = defineEmits(['cropend', 'ready', 'cropendError'])

@@ -139,6 +139,26 @@ bash studio/scripts/verify-submodule-pin.sh
    （前缀相同的别名必须长的在前；当前产品与设备包别名是 `@iot-device/`）。
 4. 跑一次本门禁：0 项才算「装一个依赖就完备组装」。
 
+## 具名入口与「源码目录同名」的区别
+
+第 10 条拦的是「绕过 exports 按文件路径穿过去」。但「路径里出现 `frontend/` 或 `src/`」本身
+不是判据：清单里**显式写出的非通配子路径**就是对方主动公开的具名入口。
+
+最典型的是 `@zjarlin/cordis-ext/frontend/vue`——`cordis-ext` 的物理目录叫 `frontend/`，而它的
+`exports` 里写着 `"./frontend/vue": "./frontend/vue.ts"`。按目录名判会把它当成违规，实际它比
+任何别名都更稳定：改内部文件名，`exports` 是唯一需要同步的地方。
+
+判据只看清单（`isNamedExport`）：
+
+| 清单写法 | 判定 | 理由 |
+| --- | --- | --- |
+| `"./frontend/vue": "./frontend/vue.ts"` | 合规 | 具名入口：对方承诺了这个公开名字 |
+| `"./frontend/*": "./frontend/*"` | 违规 | 通配等于「整个目录都是 API」，即「目录即边界」 |
+| 完全没有对应键 | 违规 | 真的按文件路径穿过去了 |
+
+带扩展名的写法（`…/frontend/vue.ts`）会按无扩展名再查一次，让 `allowImportingTsExtensions`
+下的显式后缀走同一条判定；夹具在 `boundaries.test.mjs`（合规 + 通配两个负例）。
+
 ## 宿主别名依赖声明
 
 `checkHostDependencies` 同时扫描 `ui/src` 与 `ui/vite.config.ts`。

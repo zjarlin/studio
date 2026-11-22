@@ -19,7 +19,8 @@ import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/index.ts'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import {
   desktopState,
@@ -60,6 +61,8 @@ export function useProjectWorkspace(
   saveDrawing?: () => Promise<boolean>
 ) {
   const { t } = useI18n()
+  // 回收站与版本恢复都归装配壳服务：状态机只关心「恢复成功没成功」。
+  const workspaceService = requireService(ScadaWorkspaceService)
   const capabilities = canvasWorkspaceCapabilities()
   const tools = capabilities.tools.length ? capabilities.tools : allTools
   // 旧页面的 initialTool 仍可能是 symbols / apis，统一落到工作台入口。
@@ -73,7 +76,7 @@ export function useProjectWorkspace(
   // 运行态全屏的申请/回收；手势判断与浏览器拒绝都收敛在这个 composable 里。
   const { requestRuntimeFullscreen, leaveRuntimeFullscreen } = useRuntimeFullscreen(workspace)
   const views = ref<ScadaView[]>([])
-  const archivedViews = ref<{ id: string; code: string; name: string; revision: string }[]>([])
+  const archivedViews = ref<ArchivedAssetView[]>([])
   const archivedViewsTotal = ref(0)
   const archivedViewsPage = ref(1)
   const archivedViewsLoading = ref(false)
@@ -198,13 +201,7 @@ export function useProjectWorkspace(
     archivedViewsLoading.value = true
     archivedViewsError.value = ''
     try {
-      const result = await request.get<{
-        list: { id: string; code: string; name: string; revision: string }[]
-        total: number | string
-      }>({
-        url: '/iot/scada-asset/archived',
-        params: { kind: 'SCREEN', pageNo: page, pageSize: 20 }
-      })
+      const result = await workspaceService.archivedViews(page, 20)
       if (current !== archivedViewsRequest) return
       archivedViews.value = result.list ?? []
       archivedViewsTotal.value = Number(result.total ?? 0)
@@ -234,10 +231,7 @@ export function useProjectWorkspace(
     if (controlsDisabled.value) return
     const restored = await performChange(
       async () => {
-        const state = await request.post<{ assets: { id: string; kind: string; code: string }[] }>({
-          url: '/iot/scada-asset/restore-resource',
-          data: { id: asset.id, expectedRevision: asset.revision }
-        })
+        const state = await workspaceService.restoreView(asset.id, asset.revision)
         if (!state.assets?.some((item) => item.id === asset.id && item.kind === 'SCREEN')) {
           throw new Error(t('scada.assetUnavailable'))
         }

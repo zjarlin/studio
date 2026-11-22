@@ -21,6 +21,18 @@ declare global {
     parentId?: number | string
     children?: Tree[]
   }
+
+  interface Window {
+    /**
+     * 高德 JSAPI 2.0 的安全密钥。
+     *
+     * SDK 在 `AMapLoader.load()` 之前从这个全局读它，不是我们自己的可配项；
+     * 写在组件里会让每个引用 `Map.vue` 的 `.vue` 都被迫带一条全局类型声明。
+     */
+    _AMapSecurityConfig: {
+      securityJsCode: string
+    }
+  }
 }
 
 declare module 'vue' {

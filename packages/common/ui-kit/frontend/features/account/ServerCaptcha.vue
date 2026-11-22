@@ -1,21 +1,21 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import request from '@ui-kit/config/axios'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@ui-kit/locales'
+import { ServerCaptchaService, type CaptchaType } from '../../../shared/captcha.ts'
 import CaptchaChallenge from './CaptchaChallenge.vue'
-import { parseCaptchaConfig, type CaptchaType } from './captcha.mjs'
+import { parseCaptchaConfig } from './captcha.mjs'
 
 const emit = defineEmits<{ verified: [proof: string]; cancel: [] }>()
 const type = ref<CaptchaType>()
 const failed = ref(false)
 const controller = new AbortController()
+const captchaPort = requireService(ServerCaptchaService)
 
 async function load() {
     failed.value = false
     try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
-        const data = await request.get({ url: '/system/captcha/config', signal })
-        const config = parseCaptchaConfig(data)
+        const config = parseCaptchaConfig(await captchaPort.config(controller.signal))
         if (!config.enabled) {
             failed.value = true
             return
