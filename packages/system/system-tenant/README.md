@@ -32,8 +32,46 @@
 | 租户套餐 CRUD | `@ui-kit/system-services/system/tenantPackage` | `/system/tenant-package` |
 | 套餐可选菜单树 | `@ui-kit/system-services/system/menu` | `/system/menu` |
 
-后端在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在 `studio/lib/system/user`
-的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，所以 `/simple-list` 可用。
+Kotlin 基准在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在
+`studio/lib/system/user` 的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，
+所以 `/simple-list` 可用。
+
+## 后端半边（已迁到 TS）
+
+`./backend` 导出本包自己的旧协议实现，宿主 `backend-ts` 只负责装配：
+
+| 导出 | 承担 |
+| --- | --- |
+| `TenantReadService` | `/system/tenant` 的四个读端点：六个别名、`page`、`get`、`POST list-by-condition` |
+| `TenantPackageReadService` | `/system/tenant-package` 的同四个读端点 |
+| `TenantSiteService` | `/system/tenant/get-by-website`（**匿名**，登录页按域名找租户） |
+| `tenantRouteApp` / `tenantPackageRouteApp` | 两条 `routeKey` 的路由（`defineRouteApp` 内部就是 `new Elysia`） |
+| `SYSTEM_TENANT_ENTITIES` | `system_tenant` / `system_tenant_package` 两张表的实体声明 |
+
+两个 Controller 在 Kotlin 侧都是**纯** `CrudController<T>`（无 `ServiceImpl` 覆盖、无树能力、
+契约 `tree` 是 `null`），所以这里复刻的是平台通用实现 `PersistentCrudOperations` 的可观测行为 ——
+与 `system-post` 同形、与角色/部门不同。
+
+**零手写 SQL**：`TenantDbConnection` 只收 `dialect` / `manager` / `transaction`（连 `query` 都不给），
+读写全走 `repoOf` + `QueryBuilder`。`websites` / `menuIds` 的「有序、含重复」等值是共享层
+（`@zjarlin/system-api/backend`）的 `jsonArray` 谓词：PG 两侧 `::jsonb`、sql.js 走 `json_each`
+编的规范签名。
+
+写侧五个端点（`create` / `upsert` / `update` / `delete` / `delete-list`）**没迁**：它们要
+`lowcode_runtime_contract` 的校验、`DraftInterceptor` 的审计列填充与逻辑删除语义，TS 侧这套 SPI
+还没建。这五条在路由表里是 `reserved`（匿名 401、带令牌 404），不注册会让匿名探测拿到 404、
+把「哪些端点还没迁」泄露出去。三个 Excel 端点**完全不注册**：两个契约的 `excel` 都是 `null`，
+JVM 上四个方法全 404（与岗位相反，岗位的 Excel 全开）。
+
+```bash
+cd studio/packages/system/system-tenant
+bun test tests                 # 68 pass / 321 expect()
+bun x tsc --noEmit -p tsconfig.json
+```
+
+响应形状、键序与四条「按源码写就会错」的口径（`contactUser` 22 个标量、`menuIds` 是字符串数组、
+字典查不到时整个键消失、`contactUserId` 条件走原列而视图取关联 id）见
+[`shared/index.ts`](shared/index.ts) 与 [`backend/tenant-read.ts`](backend/tenant-read.ts) 的文件头。
 
 ## 全局租户切换（已实现：`frontend/components/TenantSelect.vue`）
 
@@ -90,8 +128,10 @@ Element Plus 的 `select2.mjs` 里 `loading` 为真时先隐藏整个选项列�
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
-（见 [package.json](package.json)）。宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
+`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/ui-kit`、`@zjarlin/layout`、
+`@zjarlin/cordis-ext`（全部 optional，见 [package.json](package.json)）；后端依赖
+`@zjarlin/entity-model` / `platform-db` / `platform-http` / `system-api` / `typeorm`。
+宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 
 ## 验证
 
