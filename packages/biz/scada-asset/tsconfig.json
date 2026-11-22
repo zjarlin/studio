@@ -1,0 +1,24 @@
+{
+  // 只有 Node 半边：这个包没有 `frontend/`、没有 `pages.ts`。页面侧的发布页组件
+  // 在 `@zjarlin/scada-runtime`，它通过宿主请求客户端拿同一批数据。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 与宿主 `backend-ts` 一致：不开这一条会「包内干净、装配处报 TS2379」。
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

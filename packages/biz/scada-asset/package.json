@@ -1,0 +1,29 @@
+{
+  "name": "@zjarlin/scada-asset",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态资产后端：发布页读取（快照、历史、按图纸解析）走 TypeORM 实体，端点由 Elysia 路由表达。",
+  "exports": {
+    "./shared": "./shared/index.ts",
+    "./backend": "./backend/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "typeorm": "0.3.31"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  }
+}
