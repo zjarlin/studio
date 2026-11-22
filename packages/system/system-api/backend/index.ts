@@ -2,17 +2,22 @@ export { LegacyHttpApplication } from './legacy-app.ts'
 export type { LegacyAppOptions } from './legacy-app.ts'
 export { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 export { requireLegacyPrincipal } from './legacy-principal.ts'
+export { currentTimestamp } from './legacy-clock.ts'
 export { crudRouteSpecs, SIMPLE_LIST_ALIASES } from './legacy-routes.ts'
 export type { CrudOperation, LegacyExcelSpec } from './legacy-routes.ts'
 export { LegacyIdGenerator, legacyBodyId, legacyIdGenerator } from './legacy-ids.ts'
 export {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyBool,
+  legacyBodyDateTime,
   legacyBodyInt,
+  legacyBodyLocalDate,
   legacyBodyLong,
+  legacyBodyLongArray,
   legacyBodyLongStrict,
   legacyBodyRef,
   legacyBodyText,
+  legacyBodyTextArray,
 } from './legacy-body.ts'
 export {
   isWritable,

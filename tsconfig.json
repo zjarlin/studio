@@ -49,7 +49,6 @@
       "@iot-assembly/*": ["packages/biz/iot-assembly/frontend/*"],
       "@iot-overview/*": ["packages/biz/iot-overview/frontend/*"],
       "@iot-driver/*": ["packages/biz/iot-driver/frontend/*"],
-      "@iot-workorder/*": ["packages/biz/iot-workorder/frontend/*"],
       "@iot-data/*": ["packages/biz/iot-data/frontend/*"],
       "@iot-device/*": ["packages/biz/iot-device/frontend/*"],
       // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
@@ -151,6 +150,13 @@
   ],
   "exclude": [
     "**/node_modules",
+    // 构建产物与一次性校验脚本不该进任何 program：dist 是 tsc 输出，proof 是手工
+    // 浏览器校验脚本（会拖进 playwright-core 的 1.9MB 类型），fixtures 是大体积 JSON 夹具。
+    // 它们都不被源码 import，只有 include 通配会把它们捞进来。
+    "packages/**/dist",
+    "packages/**/proof",
+    "packages/**/fixtures",
+    "packages/**/vitest.config.ts",
     // PLC 抽象包只有 Node 半边（Cordis 服务 + socket 驱动），依赖 zod / @deepseek-ai/cordis，
     // 由 studio 的 pnpm workspace 安装、在 182 用 `bun test` 验证；本文件是宿主前端视图，
     // 把它收进来只会得到一堆「找不到模块 zod」的假错。
@@ -177,7 +183,6 @@
     "packages/biz/iot-assembly",
     "packages/biz/iot-overview",
     "packages/biz/iot-driver",
-    "packages/biz/iot-workorder",
     "packages/biz/iot-data",
     "packages/**/examples"
   ]

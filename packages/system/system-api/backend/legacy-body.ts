@@ -64,6 +64,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
+import { coerceDateTime } from './legacy-conditions.ts'
 
 /**
  * Kotlin `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字。
@@ -348,4 +349,251 @@ export function legacyBodyRef(
     throw new Error(`请求体 ${key} 的 id 读不出主键，无法构造关联实体`)
   }
   return legacyBodyLong({ id }, 'id') ?? null
+}
+
+/**
+ * `LocalDateTime?` 属性（`expireTime` / `loginDate` / `createTime` / `updateTime`）。
+ *
+ * Jackson 的 `LocalDateTimeDeserializer` 分两支，两支的判据**不同**（182 实测，
+ * `/system/tenant/create` 与 `/system/tenant/update` 逐条对拍）：
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | `"2099-01-01 00:00:00"` / 前后带空白 | 原值 |
+ * | `"2099-01-01T00:00:00"` / `t` 分隔 | `2099-01-01 00:00:00` |
+ * | `"2099-01-01T00:00"`（ISO 省秒） | `2099-01-01 00:00:00` |
+ * | `"2099-01-01 00:00"`（**空格**省秒） | **400** |
+ * | `"2099-01-01 00:00:00.5"`（空格 + 小数） | **400** |
+ * | `"2099-01-01T00:00:00."`（尾点） | 收（整秒） |
+ * | `"2099-01-01T00:00:00.123456789"` | 落库 `…00.123457`（PG 微秒 + 四舍五入） |
+ * | `"2099-02-31 10:00:00"`（空格，越界日） | `2099-02-28 10:00:00`（**钳位**） |
+ * | `"2099-02-29T10:00:00"`（ISO，越界日） | **400**（ISO 支是 strict） |
+ * | `""` / `"abc"` / `"2099-01-01"`（纯日期） / 数字 / 数组 / 布尔 | 400 |
+ * | 显式 `null` | `null`（写 SQL NULL） |
+ *
+ * 判据本体已经在 {@link coerceDateTime} 里（查询串与请求体走同一套 SMART/ISO 规则，
+ * 那边的注释逐条记着实测）。这里只多做一件事：**小数秒四舍五入到 6 位**。
+ *
+ * 为什么不能直接用 `coerceDateTime` 的输出：它的 `microsecondsOf()` 是**截断**
+ * （那是查询串对拍的需要 —— PostgreSQL 把第 7 位之后截掉，`.000000001` 命中
+ * 整秒那一行）。写库不同：PG 的 `timestamp` 是微秒精度且**四舍五入**，
+ * 实测写入 `.123456789` 落库是 `.123457`。截断会得到 `.123456`，
+ * 两种方言从此给出不同的字节。
+ */
+export function legacyBodyDateTime(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+): string | null | undefined {
+  if (!present(body, key)) {
+    return undefined
+  }
+  const raw = body[key]
+  if (raw === null) {
+    return null
+  }
+  const parsed = coerceDateTime(raw)
+  if (parsed === null) {
+    throw bodyShapeError()
+  }
+  return roundToMicroseconds(parsed)
+}
+
+/**
+ * `LocalDate?` 属性（`entryDate`）。
+ *
+ * 与 {@link legacyBodyDateTime} **不是**同一条通道（182 实测）
+ * ：
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | `"2020-01-02"` | 原值 |
+ * | `"2020-1-2"`（月/日不补零） | **400** |
+ * | `"2020-02-31"`（越界） | **400**（`LocalDate` 不走 SMART 钳位） |
+ * | `"2020-01-02 03:04:05"` / `"2020-01-02T03:04:05"` | **400**（不接受时间部分） |
+ * | 数字 `0` / `12345` / `-12345` | **epoch 毫秒**（`0` → `1970-01-01`、`12345` → `2003-10-20`、`-1` → `1969-12-31`） |
+ * | 数字 `1.5` / `12345.9` | **400**（`Expected array or string.`） |
+ * | `""` / `"  "` | `null`（写 NULL） |
+ * | 显式 `null` | `null` |
+ *
+ * 那条「数字是 epoch 毫秒」最容易漏：Jackson 对 `LocalDate` 的默认反序列化把数字
+ * 当毫秒时间戳（`DeserializationFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS` 关着），
+ * 于是 `entryDate: 0` 落库是 `1970-01-01` 而不是 400。
+ */
+export function legacyBodyLocalDate(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+): string | null | undefined {
+  if (!present(body, key)) {
+    return undefined
+  }
+  const raw = body[key]
+  if (raw === null) {
+    return null
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
+      throw bodyShapeError()
+    }
+    return dateTextOfEpochMillis(raw)
+  }
+  if (typeof raw !== 'string') {
+    throw bodyShapeError()
+  }
+  const text = raw.trim()
+  if (text.length === 0) {
+    return null
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (match === null) {
+    throw bodyShapeError()
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonthOf(year, month)) {
+    throw bodyShapeError()
+  }
+  return text
+}
+
+/**
+ * `@Serialized List<String>?` 属性（`websites`）。
+ *
+ * Jackson 只接受真数组：字符串（`"a.test"`）、数字（`5`）、对象、数组里套数组
+ * 全是 400。元素按 `String` 反序列化，所以布尔与数字都收 —— **数字保留 token 原文**
+ * （`1.0` → `"1.0"`、`1e30` → `"1e+30"`），`null` 元素原样留在数组里。
+ *
+ * TS 侧的已知偏离：`JSON.parse` 已经把 token 变成 `number`，原文丢了。
+ * `String(1.0)` 是 `"1"` 而 JVM 是 `"1.0"`。这是 `legacyBodyText` 里那条
+ * 「数字 token 原文」偏离的同一族，台账已记账，不为它去改写 JSON 解析器。
+ */
+export function legacyBodyTextArray(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+): readonly (string | null)[] | null | undefined {
+  if (!present(body, key)) {
+    return undefined
+  }
+  const raw = body[key]
+  if (raw === null) {
+    return null
+  }
+  if (!Array.isArray(raw)) {
+    throw bodyShapeError()
+  }
+  return raw.map((element) => {
+    if (element === null) {
+      return null
+    }
+    if (typeof element === 'string') {
+      return element
+    }
+    // 布尔与数字走 `String.valueOf`；容器抛（Jackson 无法把对象读成 String）。
+    if (typeof element === 'number' || typeof element === 'boolean') {
+      return String(element)
+    }
+    throw bodyShapeError()
+  })
+}
+
+/**
+ * `@Serialized List<Long>?` 属性（`menuIds` / `roleIds` / `deptIds` / `postIds`）。
+ *
+ * 元素走 `Long?` 的宽松语义：`1.0` → `"1"`（截断）、`"3"` → `"3"`、
+ * `null` → 留在数组里（不是 400）、`""` / `"null"` → 也是 `null`
+ * （182 实测 `menuIds:[""]` 与 `["null"]` 都落库成 `[null]`）。
+ * 数组位置给字符串（`"1,2"`）、对象、布尔都是 400。
+ *
+ * 返回 `null` 元素的数组，调用方决定怎么落库：`@Serialized List` 允许 `null` 元素
+ * （实测 `menu_ids` 是 `[1, 2, 3, null]`），这与「显式 `null` 表示清空整个属性」是
+ * 两件事，所以这里不折叠。
+ */
+export function legacyBodyLongArray(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+): readonly (string | null)[] | null | undefined {
+  if (!present(body, key)) {
+    return undefined
+  }
+  const raw = body[key]
+  if (raw === null) {
+    return null
+  }
+  if (!Array.isArray(raw)) {
+    throw bodyShapeError()
+  }
+  return raw.map((element) => {
+    // 复用 `Long?` 那一整套（截断 / trim / 范围 / null 字面量）：包成 `{value}` 再取。
+    const parsed = legacyBodyLong({ value: element }, 'value')
+    return parsed ?? null
+  })
+}
+
+/**
+ * epoch 毫秒 → `yyyy-MM-dd`（**本地时区**）。
+ *
+ * 用本地 getter 而不是 `toISOString().slice(0, 10)`：后者是 UTC，东八区里
+ * `entryDate: 0` 会变成 `1970-01-01`（巧合相同），但 `epoch = -1` 就分叉成
+ * `1969-12-31`（本地）与 `1969-12-31`（UTC 也是这个值，因为 0 点前后相差 8 小时
+ * 恰好跨日）—— 两个例子都恰好碰对，换成 `epoch = 3600000`（本地 01:00、
+ * UTC 前一天 17:00）就会一天之隔。182 实测 `-1` → `1969-12-31`、
+ * `86400000` → `238525-03-02`（`Date` 能表示到 27 万年），所以不能按 int32 截。
+ */
+function dateTextOfEpochMillis(millis: number): string {
+  const date = new Date(millis)
+  if (Number.isNaN(date.getTime())) {
+    throw bodyShapeError()
+  }
+  const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
+  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** 某年某月的天数（格里高利历；`month` 从 1 起）。与 `legacy-conditions` 同一份判据。 */
+function daysInMonthOf(year: number, month: number): number {
+  if (month === 2) {
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+    return leap ? 29 : 28
+  }
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+/**
+ * 小数秒**四舍五入**到微秒（6 位），并去掉尾零。
+ *
+ * 与 `coerceDateTime` 的 `microsecondsOf()` 不同（那个是**截断**，见其注释）：
+ * 写库要的是 PostgreSQL `timestamp` 的真实落库值，而它的第 7 位会**进位**。
+ * 182 实测（探针 `p69`）：提交 `2099-01-01T00:00:00.123456789`，
+ * 库里是 `2099-01-01 00:00:00.123457`。截断会得到 `.123456`。
+ *
+ * 进位溢出到整秒的情况（`.9999999`）也要跟着把秒上加一 —— 否则会写出
+ * `…:59.1000000` 这种不存在的时刻，PostgreSQL 会直接报错。
+ */
+function roundToMicroseconds(text: string): string {
+  const dot = text.indexOf('.')
+  if (dot < 0) {
+    return text
+  }
+  const fraction = text.slice(dot + 1)
+  if (fraction.length <= 6) {
+    return fraction.length === 0 ? text.slice(0, dot) : text
+  }
+  const keep = fraction.slice(0, 6)
+  const roundUp = Number(fraction[6]) >= 5
+  let micros = Number(keep) + (roundUp ? 1 : 0)
+  const base = text.slice(0, dot)
+  if (micros < 1_000_000) {
+    const padded = String(micros).padStart(6, '0').replace(/0+$/, '')
+    return padded.length === 0 ? base : `${base}.${padded}`
+  }
+  // 进位到整秒：把 `yyyy-MM-dd HH:mm:ss` 的秒 +1。日历进位交给 `Date`
+  // （`Date.parse` 认可 `YYYY-MM-DDTHH:mm:ss` 这种定宽文本，且不做时区换算）。
+  const advanced = new Date(`${base.replace(' ', 'T')}Z`)
+  if (Number.isNaN(advanced.getTime())) {
+    throw bodyShapeError()
+  }
+  advanced.setUTCSeconds(advanced.getUTCSeconds() + 1)
+  const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
+  return `${pad(advanced.getUTCFullYear(), 4)}-${pad(advanced.getUTCMonth() + 1)}`
+    + `-${pad(advanced.getUTCDate())} ${pad(advanced.getUTCHours())}`
+    + `:${pad(advanced.getUTCMinutes())}:${pad(advanced.getUTCSeconds())}`
 }

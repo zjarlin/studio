@@ -7,7 +7,7 @@ import { saveScadaAsset, archiveScadaAsset } from '@scada-host/api/scadaApi.ts'
 import { invokeProjectApi } from '@scada-host/project-assets/api-polling.ts'
 import { prepareApiLogic, runApiLogic } from '@scada-host/project-assets/api-logic.ts'
 import MonacoTemplateEditor from '@scada-symbols/graphics/symbol-editor/MonacoTemplateEditor.vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { canvasIdentity, canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import type { ScadaResource } from '@scada-host/workspace/view-store.ts'
 import {
@@ -17,6 +17,7 @@ import {
   scadaAssetsState
 } from '@scada-host/workspace/scada-asset-cache.ts'
 import type { WorkshopTab } from '@scada-host/workspace/contracts.ts'
+import { ScadaWorkshopService } from '../../shared/index.ts'
 
 // 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏，
 // 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。
@@ -36,6 +37,8 @@ const emit = defineEmits<{
   dirty: [value: boolean]
   saving: [value: boolean]
 }>()
+// AI 整理是宿主能力：agentCode 与端点都归 backend，页面只说「把这段 curl 变结构化」。
+const workshopService = requireService(ScadaWorkshopService)
 
 /** 接口库草稿的上下文：租户切换（登录/切换租户）时自动关闭对话框并清空草稿。 */
 const contextId = computed(() => {
@@ -64,14 +67,7 @@ const apiPorts: ApiLibraryPorts = {
       setAssets(state.assets ?? [])
       return scadaAssetsState.assets
     }),
-  refineCurl: async (curl) => {
-    const response = await request.post<Record<string, unknown>>({
-      url: '/agent/structured-output',
-      timeout: 180000,
-      data: { agentCode: 'scadaApiCurl', input: { curl } }
-    })
-    return response
-  }
+  refineCurl: (curl) => workshopService.refineCurl(curl)
 }
 
 const assets = computed(() => scadaAssetsState.assets)

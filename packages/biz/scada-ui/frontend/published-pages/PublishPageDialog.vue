@@ -11,10 +11,11 @@ import {
   ElSelect
 } from 'element-plus'
 import { checkPermi } from '@ui-kit/host'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
+import { ScadaWorkshopService } from '../../shared/index.ts'
 
 const props = defineProps<{
   screenCode: string
@@ -23,6 +24,8 @@ const props = defineProps<{
   disabled: boolean
 }>()
 const { t } = useI18n()
+// 菜单登记是工作台的小动作之一：端点与字段归 backend，页面只关心「是新建还是已存在」。
+const workshopService = requireService(ScadaWorkshopService)
 const visible = ref(false)
 const code = ref('')
 const name = ref('')
@@ -111,34 +114,15 @@ async function addMenu() {
   if (!selected || busy.value || !canCreateMenu.value) return
   const path = `/scada/published/${selected.code}`
   await perform(async (isCurrent) => {
-    const menus = await request.get<Array<{ path: string }>>({
-      url: '/system/menu/list'
-    })
-    if (!isCurrent()) return
-    if (menus.some((menu) => menu.path === path)) {
-      notice.value = t('scada.pageMenuExists')
-      return
-    }
     // 菜单只登记入口，后续名称、排序、目录和角色授权沿用现有视图管理。
-    await request.post({
-      url: '/system/menu/create',
-      data: {
-        name: selected.name,
-        type: 2,
-        sort: 0,
-        parentId: 0,
-        path,
-        component: 'scada/published/index',
-        permission: `scada:page:${selected.code}:view`,
-        status: 1,
-        visible: true,
-        keepAlive: false,
-        alwaysShow: true,
-        icon: 'ep:document'
-      }
+    const created = await workshopService.ensurePageMenu({
+      name: selected.name,
+      path,
+      component: 'scada/published/index',
+      permission: `scada:page:${selected.code}:view`
     })
     if (!isCurrent()) return
-    notice.value = t('scada.pageMenuCreated')
+    notice.value = created ? t('scada.pageMenuCreated') : t('scada.pageMenuExists')
   })
 }
 </script>

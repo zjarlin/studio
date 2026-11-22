@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
+import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
   menuIdOf,
-  menuRouteModule,
+  menuRouteApp,
   requireCatalogInstaller,
   type MenuCatalog,
   type MenuCatalogApi,
@@ -52,9 +53,18 @@ function contextOf(roles: readonly string[]): CallContext {
 const ADMIN = contextOf(['super_admin'])
 const VIEWER = contextOf(['viewer'])
 
-/** 打一次 route module。`body` 为 `undefined` 表示不带请求体。 */
+/**
+ * 打一次 Elysia 路由。
+ *
+ * `body` 是「想提交的 JSON 值」，`rawBody` 是「想提交的原始字节」——
+ * 两者都变成真实请求体。这一层**不做**任何解析：判据由处理器按所属路径
+ * （`receiveJsonBody` / `receiveTextBody`）决定，与生产一致。
+ *
+ * `contentType` 可以显式覆盖，用来测「体是好的但头不对」那类边界；
+ * 传 `null` 表示不带该头。
+ */
 async function call(
-  module: ReturnType<typeof menuRouteModule>,
+  module: RouteApp<CallContext>,
   input: {
     readonly method: string
     readonly path: string
@@ -62,10 +72,14 @@ async function call(
     readonly query?: string
     readonly body?: unknown
     readonly rawBody?: string
+    readonly contentType?: string | null
   },
 ): Promise<unknown> {
   const url = `http://route.test${input.path}${input.query === undefined ? '' : `?${input.query}`}`
-  const init: RequestInit = { method: input.method, headers: { 'content-type': 'application/json' } }
+  const headers = new Headers()
+  const contentType = input.contentType === undefined ? 'application/json' : input.contentType
+  if (contentType !== null) headers.set('content-type', contentType)
+  const init: RequestInit = { method: input.method, headers }
   if (input.rawBody !== undefined) {
     init.body = input.rawBody
   } else if (input.body !== undefined) {
@@ -136,7 +150,7 @@ function recordingRead() {
 describe('菜单目录 REST 端点', () => {
   test('POST /metadata/sync 把载荷交给目录并用返回条数作答', async () => {
     const { api, calls } = recordingApi({ synchronize: 4 })
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     const payload = catalogOf([declaration()])
 
     expect(await call(module, {
@@ -147,7 +161,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('GET /metadata/exists 与 PUT /metadata/reset 走 query 里的 id', async () => {
     const { api, calls } = recordingApi({ hasDefaults: true, reset: true })
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
 
     expect(await call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query: 'id=17',
@@ -161,7 +175,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('未迁移的写侧端点回 NOT_HANDLED，让适配器报 404 而不是空结果', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     // 读侧五个端点已迁（见下一条用例），这里只剩写侧：CRUD 依赖 Kotlin
     // `MenuOverrides` / `CrudMutationSpi` 的生命周期钩子，TS 侧还没有对应 SPI。
     // 同时覆盖「方法不对」的组合（`GET metadata/sync` 之类）：它们也不能被
@@ -183,7 +197,7 @@ describe('菜单目录 REST 端点', () => {
   test('读侧五个端点各自命中，且把 query 原样交给服务', async () => {
     const { api } = recordingApi()
     const { read, calls } = recordingRead()
-    const module = menuRouteModule(read, api)
+    const module = menuRouteApp(read, api)
 
     // `list` 的两个条件都是「可选」：缺键是 `null`，不是 `0` / `''`。
     expect(await call(module, { method: 'GET', path: '/system/menu/list' })).toEqual([])
@@ -212,7 +226,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('非平台管理员三个端点全拒，且不解析请求体、不碰业务', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
 
     expectRejected(
       await rejected(() => call(module, {
@@ -246,10 +260,10 @@ describe('菜单目录 REST 端点', () => {
 
   test('匿名访问报未登录（401），不是无权限', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     // 这里是**平台**文案（`未登录`）而不是旧协议的 `未登录或令牌已失效`：
     // 直接调 `handle` 不经过适配器，走到的是 `requireCatalogInstaller` ——
-    // 它同时服务 tRPC，必须用平台默认文案。适配器那一层的文案在
+    // 它直接服务所有调用方，必须用平台默认文案。适配器那一层的文案在
     // `legacy-app.test.ts` 与 `menu.test.ts` 的 HTTP 用例里守（那两条才是 JVM 口径）。
     expectRejected(
       await rejected(() => call(module, {
@@ -264,19 +278,41 @@ describe('菜单目录 REST 端点', () => {
 describe('载荷形状', () => {
   test('非 JSON、非对象、数组体都是同一句 400', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
-    const sync = (input: { readonly rawBody?: string; readonly body?: unknown }) => rejected(() => call(module, {
+    const module = menuRouteApp(recordingRead().read, api)
+    const sync = (input: {
+      readonly rawBody?: string
+      readonly body?: unknown
+      readonly contentType?: string | null
+    }) => rejected(() => call(module, {
       method: 'POST', path: '/system/menu/metadata/sync', ...input,
     }))
 
-    expectRejected(await sync({ rawBody: '{oops' }), 'validation', 'JSON 格式非法')
-    expectRejected(await sync({ body: [1, 2, 3] }), 'validation', '请求必须是 JSON 对象')
-    expectRejected(await sync({ rawBody: 'null' }), 'validation', '请求必须是 JSON 对象')
+    // `SystemMenuController.kt` 这里是 `call.receive<MenuCatalog>()`，走
+    // `ContentTransformationException` → `respondRequestBodyError()`，所以**三种
+    // 形状给同一句**，没有 `JSON 格式非法` / `请求必须是 JSON 对象` 这两条
+    // （那两句属于 `receiveText()` + 手写 `readTree` 的另一条路径）。
+    const shape = '请求体缺失、格式错误或 Content-Type 不受支持'
+    expectRejected(await sync({ rawBody: '{oops' }), 'validation', shape)
+    expectRejected(await sync({ body: [1, 2, 3] }), 'validation', shape)
+    expectRejected(await sync({ rawBody: 'null' }), 'validation', shape)
+    expectRejected(await sync({ rawBody: '   ' }), 'validation', shape)
+    expectRejected(await sync({ body: {} }), 'validation', shape)
+    // 体是好的、头不对：`receive<T>()` 先看头。
+    expectRejected(
+      await sync({ rawBody: '{"schemaVersion":1}', contentType: 'text/plain' }),
+      'validation',
+      shape,
+    )
+    expectRejected(
+      await sync({ rawBody: '{"schemaVersion":1}', contentType: null }),
+      'validation',
+      shape,
+    )
   })
 
   test('形状不合法的载荷报 Kotlin 的请求体文案，而不是 TypeError → 500', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     const sync = (body: unknown) => rejected(() => call(module, {
       method: 'POST', path: '/system/menu/metadata/sync', body,
     }))
@@ -311,7 +347,7 @@ describe('载荷形状', () => {
 
   test('标量字段按 Jackson 的强制转换语义收下', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     // JVM 的 `platformObjectMapper()` 没关 `ALLOW_COERCION_OF_SCALARS`：
     // `{"name": 1}` 在 Kotlin 上读成 `"1"`。只收字符串会让同一份载荷
     // 出现「JVM 收、TS 拒」的分叉，而那类分叉只会在切后端那天暴露。
@@ -331,7 +367,7 @@ describe('载荷形状', () => {
 
   test('parentMetaId 允许 null 与缺省，两者都归一成 null', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     const payload = {
       schemaVersion: 1,
       application: 'host',
@@ -355,9 +391,9 @@ describe('载荷形状', () => {
     expect(menus[2]?.parentMetaId).toBeNull()
   })
 
-  test('目录按钮的完整形状能一路穿过去（不被 zod 以外的形状检查吃掉）', async () => {
+  test('目录按钮的完整形状能一路穿过去（不被形状校验吃掉）', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     const page = declaration()
     const add = button(`${page.metaId}#btn-add`, '新增', page.metaId, 'items:add')
     await call(module, {
@@ -370,7 +406,7 @@ describe('载荷形状', () => {
 describe('id 参数', () => {
   test('缺省与非整数分开报，与 Kotlin 的两条文案一致', async () => {
     const { api } = recordingApi()
-    const module = menuRouteModule(recordingRead().read, api)
+    const module = menuRouteApp(recordingRead().read, api)
     const exists = (query: string) => rejected(() => call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query,
     }))

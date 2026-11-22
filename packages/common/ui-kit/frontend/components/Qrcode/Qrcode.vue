@@ -5,16 +5,7 @@ import { cloneDeep } from 'lodash-es'
 import { Icon } from '../Icon'
 import { isString } from '../../utils/is'
 import { getPrefixCls } from '../../utils/design'
-
-interface QrcodeLogo {
-  src?: string
-  logoSize?: number
-  bgColor?: string
-  borderSize?: number
-  crossOrigin?: string
-  borderRadius?: number
-  logoRadius?: number
-}
+import type { QrcodeLogo } from './types'
 
 defineOptions({ name: 'Qrcode' })
 

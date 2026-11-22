@@ -31,7 +31,7 @@
             />
           </div>
         </el-tab-pane>
-        <el-tab-pane label="实时数据" name="observations" :disabled="detail?.id == null">
+        <el-tab-pane v-if="observationsPanel" label="实时数据" name="observations" :disabled="detail?.id == null">
           <template v-if="activeTab === 'observations'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -43,7 +43,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="模型" name="models" :disabled="detail?.id == null">
+        <el-tab-pane v-if="modelsPanel" label="模型" name="models" :disabled="detail?.id == null">
           <template v-if="activeTab === 'models'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -55,7 +55,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="组件" name="components" :disabled="detail?.id == null">
+        <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -69,7 +69,7 @@
         </el-tab-pane>
         <!-- 连接与点位按实例合并为「接入」：一个实例只有一条连接，点位就挂在这条连接下，
              拆成两个页签等于让人来回跳着确认自己配的是同一台表。 -->
-        <el-tab-pane label="接入" name="access" :disabled="detail?.id == null">
+        <el-tab-pane v-if="accessPanel" label="接入" name="access" :disabled="detail?.id == null">
           <template v-if="activeTab === 'access'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -81,7 +81,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="动作" name="actions" :disabled="detail?.id == null">
+        <el-tab-pane v-if="actionsPanel" label="动作" name="actions" :disabled="detail?.id == null">
           <template v-if="activeTab === 'actions'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -93,7 +93,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="事件" name="events" :disabled="detail?.id == null">
+        <el-tab-pane v-if="eventsPanel" label="事件" name="events" :disabled="detail?.id == null">
           <template v-if="activeTab === 'events'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -105,7 +105,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="采集历史" name="history" :disabled="detail?.id == null">
+        <el-tab-pane v-if="historyPanel" label="采集历史" name="history" :disabled="detail?.id == null">
           <template v-if="activeTab === 'history'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -123,11 +123,13 @@
 </template>
 
 <script setup lang="ts">
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ref, computed, nextTick } from 'vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
 import '../detail-workspace.css'
 import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/DetailWorkspacePanel.vue'
+import { useWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/registry'
 import IotDeviceForm from './DeviceForm.vue'
 import {
   IOT_DEVICE_SERVICE_TOKEN,
@@ -141,18 +143,31 @@ defineOptions({ name: 'IotDeviceDetailWorkspace' })
 const dialogVisible = ref(false)
 const loading = ref(false)
 const detail = ref<EntityRecord>()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+// 服务可装卸：用会重算的 `useService`（`injectService` 只读一次，卸载后仍握旧实例）。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN)
 const activeTab = ref('basic')
+// 页签由注册表决定：提供方（装配包）装着才有这些标签页，卸掉就整组消失。
+// 不能写成静态 v-if="false" 或干脆常显空白面板 —— 前者让功能装不上，后者让人以为页面坏了。
+// 每个页签的开关都是**顶层** `const`，不能收进一个普通对象再 `panels.models`：
+// `<script setup>` 只自动解包顶层 ref，对象里的 ref 在模板里是「真值对象」，
+// `v-if` 永远成立 —— 页签装上就再也去不掉（卸载后点开是空白面板）。
+const observationsPanel = useWorkspacePanel('iot.assembly.observations')
+const modelsPanel = useWorkspacePanel('iot.assembly.models')
+const componentsPanel = useWorkspacePanel('iot.assembly.components')
+const accessPanel = useWorkspacePanel('iot.assembly.access')
+const actionsPanel = useWorkspacePanel('iot.assembly.actions')
+const eventsPanel = useWorkspacePanel('iot.assembly.events')
+const historyPanel = useWorkspacePanel('iot.assembly.history')
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()
 const mode = ref<WorkspaceMode>('view')
 const formRef = ref()
 
 const loadDetail = async (id: EntityId) => {
-  if (!service) return
+  if (!service.value) return
   loading.value = true
   try {
-    detail.value = await service.getIotDevice(id)
+    detail.value = await service.value.getIotDevice(id)
   } finally {
     loading.value = false
   }
@@ -193,8 +208,8 @@ const closeWorkspace = async (done: () => void) => {
   done()
 }
 const refreshPanel = async () => {
-  if (!detail.value || !service) return
-  detail.value = await service.getIotDevice(detail.value.id)
+  if (!detail.value || !service.value) return
+  detail.value = await service.value.getIotDevice(detail.value.id)
   emit('success')
 }
 

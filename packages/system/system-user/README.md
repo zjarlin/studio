@@ -71,7 +71,7 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 | `GET /system/menu/metadata/exists?id=` | `id` 十进制字符串 | 该菜单是否由目录接管（有元数据行） |
 | `PUT /system/menu/metadata/reset?id=` | `id` 十进制字符串 | 清空人工覆盖回到源码默认值；无元数据行时 `false` |
 
-tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（query）/ `menu.reset`（mutation）。
+三条端点都在 `POST/PUT/GET /system/menu/metadata/**`，没有第二套协议入口。
 
 ### 读侧（`/system/menu`、`/system/dept` 与 `/system/role`）
 
@@ -96,8 +96,16 @@ tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（qu
 `id DESC`）、`code` 的运算符（`page` 上 `ilike`、别名的 `queryFields` 上是 `EQ`）、
 以及 `page` 只认四个条件（`dataScope`/`remark`/`sort`/`type` 在 `page` 上被忽略）。
 
-**写侧范围**：部门已接入 `change-parent` / `move`；角色已接入 `create` / `upsert` /
-`update` / `delete` / `delete-list`。菜单写侧、部门通用 CRUD 和角色 Excel 端点仍未迁移。
+**写侧范围**：部门已接入 `change-parent` / `move`，以及通用 CRUD 五端点
+（`create` / `upsert` / `update` / `delete` / `delete-list`，落 [dept-write.ts](backend/dept-write.ts)
+的 `DeptWriteService`，字段校验读 `lowcode_runtime_contract` 的 `MODEL:systemDept`）；
+角色的 `create` / `upsert` / `update` / `delete` / `delete-list` 也已接入。
+菜单写侧与角色 Excel 端点仍未迁移。
+
+部门 CRUD 写侧已过 182 上的 **JVM ⇄ TS 对拍**（67 条：54 一致、13 条分叉全部落在
+已记账的 500/400 文案与 `system_area` 缺审计列三条偏离上）。对拍在真 PostgreSQL 上抓出
+三处 sql.js 测不到的缺陷并已修：写响应时间戳被 `String(Date)`、`update`/`upsert` 漏了
+`tenant_id`/`updater`/`creator` 三列覆盖、`updaterId`/`creatorId` 平铺 id 视图未解析。
 
 旧协议适配器统一执行**路由匹配 → 鉴权 → 参数解析**。这对应 Ktor 的
 `RestPermissionAuthorization`（挂在 `AuthenticationChecked`，即**路由树选中叶子之后**）：
@@ -107,20 +115,26 @@ tRPC 侧同名同参：`menu.synchronize`（mutation）/ `menu.hasDefaults`（qu
 
 ```ts
 import {
-  DeptReadService, DeptTreeWriteService, InProcessMenuCatalogLock, MenuCatalogService,
-  MenuReadService, RoleReadService, RoleWriteService, createMenuRouter,
-  deptRouteModule, menuRouteModule, roleRouteModule,
+  DeptReadService, DeptTreeWriteService, DeptWriteService, InProcessMenuCatalogLock,
+  MenuCatalogService, MenuReadService, RoleReadService, RoleWriteService,
+  deptRouteApp, menuRouteApp, roleRouteApp,
 } from '@zjarlin/system-user-ui/backend'
 
 const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
 const dept = new DeptReadService(db)
 const roles = new RoleReadService(db)
-const rest = [
-  menuRouteModule(new MenuReadService(db), catalog),
-  deptRouteModule(dept, new DeptTreeWriteService(db, dept)),
-  roleRouteModule(roles, new RoleWriteService(db, roles)),
+const modules = [
+  menuRouteApp(new MenuReadService(db), catalog),
+  // 第三个参数是通用 CRUD 写侧，可选：不传时那五条路由**仍然存在**（`app.routes`
+  // 反查得到），只是调用即抛 —— 比「路由悄悄消失」好，后者会让匿名探测靠
+  // 404/401 的差别把端点表读出来。
+  //
+  // 实例必须与 `Application` 同生命周期：`LowcodeContractResolver` 自带
+  // `lowcode_runtime_contract` 的进程级缓存，每次请求 new 一个会让每条
+  // `create` 多一次契约查询。
+  deptRouteApp(dept, new DeptTreeWriteService(db, dept), new DeptWriteService(db, dept)),
+  roleRouteApp(roles, new RoleWriteService(db, roles)),
 ]
-const trpc = createMenuRouter(http, { catalog })                             // http.add('menu', trpc)
 ```
 
 三个读侧 service **各自一份**、不合并：它们的条件表、行序与形状都不同（部门 `page` 是
@@ -180,7 +194,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 （`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
 依赖图，实测 bun 1.4.2）。
 
-后端半边：`@trpc/server`、`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
+后端半边：`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
 写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
 `@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
 `error: Workspace dependency "@zjarlin/ui-kit" not found`。
@@ -204,8 +218,7 @@ cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
 ```
 
 `tests/service.test.ts` 跑的是**真 sql.js 连接**（不是记录式假库），逐条对照 Kotlin
-`MenuCatalogPersistenceTest`；`tests/route.test.ts` / `tests/trpc.test.ts` 覆盖鉴权顺序、错误文案与
-载荷形状；宿主 `backend-ts/tests/contracts/{menu,dept}.test.ts` 从 REST 一路打到真 SQLite 库。
+`MenuCatalogPersistenceTest`；`tests/route.test.ts` 覆盖鉴权顺序、错误文案与载荷形状；宿主 `backend-ts/tests/contracts/{menu,dept}.test.ts` 从 REST 一路打到真 SQLite 库。
 
 部门读侧三份用例分工：`tests/dept-read.test.ts`（真 sql.js，库里的行怎么变视图）、
 `tests/dept-hierarchy.test.ts`（纯逻辑，分组/剪枝/成环，构造真库里不存在的脏数据）、

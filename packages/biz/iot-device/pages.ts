@@ -12,11 +12,10 @@
 //   * 驱动插件/连接    → `@zjarlin/iot-driver-ui`（`iot/plugin/index`、`iot/plugin/detail/index`）
 //   * 告警配置/记录/接收人 → `@zjarlin/iot-alert-ui`
 //   * 规则引擎/数据桥接     → `@zjarlin/iot-rule-ui`
-//   * 维修/保养/巡检/抄表   → `@zjarlin/iot-workorder-ui`（历史资产，菜单已停用）
 //
-// 唯一的跨包引用是 `views/iot/assets/DeviceWorkspace.vue`，它从
-// `@iot-assembly/views/iot/assembly/public` 取组件库抽屉 —— 走的是对方切片公开入口，
-// 门禁第 5 条允许的唯一形态。
+// 本包不 import 任何其它功能包：装配页签与「组件库」按钮都由 `iot-assembly` 注册进
+// `DetailWorkspacePanel/registry`，这里只查表渲染。装了就多两个东西，卸了就少两个 ——
+// 不需要门禁第 5 条的跨切片例外。
 //
 // 页面的功能字段（`path` 等）不在 `.vue` 里写：`v-meta` 只有 `parentName` + `name`，
 // 覆盖项写在本包根 `pages.config.json`（`iot/assets/index` → `/iot/device`）。

@@ -1,12 +1,5 @@
 import {
-  NOT_HANDLED,
-  type LegacyRouteModule,
-  type LegacyRouteRequest,
-  type LegacyRouteSpec,
-} from '@zjarlin/system-api/shared'
-import {
   crudRouteSpecs,
-  jsonObjectBody,
   requireLegacyPrincipal,
   legacyFirstParameter,
   legacyIdentifier,
@@ -14,17 +7,33 @@ import {
   legacyOptionalInt,
   legacySingleParameter,
   LEGACY_BODY_SHAPE_ERROR,
+  queryDateTimeRange,
 } from '@zjarlin/system-api/backend'
-import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+
+import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
+import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import {
+  defineRouteApp,
+  queryFirst,
+  queryText,
+  receiveJsonBody,
+  receiveObjectBody,
+  receiveTextBody,
+  requirePrincipalOf,
+  type AnyElysia,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
 import type { DeptConditions, DeptReadService } from './dept-read.ts'
 import type { DeptTreeWriteService } from './dept-tree-write.ts'
-import { queryDateTimeRange } from './legacy-conditions.ts'
+import { receiveDeptWriteBody, type DeptWriteService } from './dept-write.ts'
+
 import type { MenuReadService } from './menu-read.ts'
 import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
 import type { RoleWriteService } from './role-write.ts'
+import { normalizeApplication, type UserPreferenceService } from './preference-service.ts'
 
 /**
  * `/system/dept` 的旧协议路由。
@@ -33,21 +42,16 @@ import type { RoleWriteService } from './role-write.ts'
  * `POST list-by-condition`，加上两个**手写树写端点** `change-parent` / `move`
  * （→ {@link DeptTreeWriteService}，逐条翻译 `DepartmentServiceImpl`）。
  *
- * 通用 CRUD 写侧（`create` / `upsert` / `update` / `delete` / `delete-list`）仍回
- * `NOT_HANDLED`。它卡在一条**不是本模块的**前置上：Kotlin 的
- * `LowcodeRouteRuntime.mutationHook(entityClass, modelCode)` 把每个实体的
- * `CrudMutationSpi` 包进 `MetadataValidatedCrudMutationImpl`，在钩子外面套一层
- * `LowcodeRuntimeValidator.validateModel(code, phase, entity)` —— 于是
- * `POST /system/dept/create` 缺 `leafFlag` 回 `400 字段 leafFlag 不能为空`，
- * 而**不是**像 role 那样撞 NOT NULL 得 500。那份校验读的是
- * `lowcode_runtime_contract` 表（86 行契约快照，`R__lowcode_runtime_contract_*.sql`
- * 灌的），TS 侧一行都没有。先把它做出来再谈 CRUD 写侧，否则只能硬编码字段表，
- * 那会与契约表分叉（`fetchPaths` / `required` / `maxLength` / `enumValues` 四处都要跟）。
+ * 通用 CRUD 写侧（`create` / `upsert` / `update` / `delete` / `delete-list`）走
+ * {@link DeptWriteService}，翻译 `PersistentCrudOperations` 的五个方法，外面套两层
+ * 钩子（`SystemDeptCrudMutationImpl.beforeDelete` 的级联删用户 + 契约校验）。
  *
- * **它们的 404 只在「方法也对」时可见**：`routes` 里照样声明了（匿名探测必须
- * 是 401，不能靠 401/404 的差别把端点表读出来），而 `GET /system/dept/create`
- * 在适配器层就是 405 空体了，走不到这里。这正是「路由匹配 → 鉴权 → 参数」
- * 与「实现有没有」三件事互不干扰的体现。
+ * 那条「卡在 `LowcodeRuntimeValidator` 未迁」的前置**已经解掉**：
+ * `@zjarlin/system-api` 的 `LowcodeContractResolver` 现在直接读
+ * `lowcode_runtime_contract` 的 86 行快照，`validateModelValues` 逐条翻译
+ * `LowcodeRuntimeValidation.kt`，所以 `POST /system/dept/create` 缺 `leafFlag`
+ * 回的是 `400 字段 leafFlag 不能为空`，而**不是**像 role 那样撞 NOT NULL 得 500。
+ * `MODEL:systemDept` 的 18 个契约属性全部来自那张表，没有一处硬编码字段表。
  *
  * **不注册空实现**：`/system/dept/tree` 回 `[]` 与回 404 在前端是两种故障 ——
  * 前者会让用户页左栏的部门树安静地变空、排查时先怀疑数据，后者立刻指向
@@ -59,103 +63,190 @@ import type { RoleWriteService } from './role-write.ts'
  * 所以可以各自实现、互不知道对方。**不要**为了「省一个模块」把它们并在一个
  * `routeKey` 下：那样任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
  */
-export function deptRouteModule(
+export function deptRouteApp(
   read: DeptReadService,
   write: DeptTreeWriteService,
-): LegacyRouteModule {
-  return {
-    routeKey: DEPT_ROUTE_KEY,
-    routes: [
-      ...crudRouteSpecs(DEPT_ROUTE_KEY, {
-        // 按 Kotlin `MODEL:systemDept` 的 `enabledOperations` 展开：
-        // `CREATE` / `UPSERT` / `UPDATE` / `DELETE` / `DELETE_LIST` / `GET` /
-        // `PAGE` / `SIMPLE_LIST` / `LIST_BY_CONDITION`。
-        //
-        // **没有 Excel 能力**：182 实测 `/system/dept/export-excel` 与
-        // `/get-import-template` 都是 404，而 role 的同名路径是 401 ——
-        // 三个模块在这一点上确实不同，不能按「都是 CRUD」推断。
-        operations: [
-          'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
-          'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
-        ],
-      }),
-      // `SystemDeptController.installDepartmentEndpoints` 手写的两个树端点。
-      { method: 'GET', path: `${DEPT_ROUTE_KEY}/tree` },
-      { method: 'GET', path: `${DEPT_ROUTE_KEY}/breadcrumb` },
-      { method: 'PUT', path: `${DEPT_ROUTE_KEY}/change-parent` },
-      { method: 'PUT', path: `${DEPT_ROUTE_KEY}/move` },
-    ],
-    async handle({ request, context, path, query }: LegacyRouteRequest) {
-      const tenant = visitTenantIdOf(context)
-      if (request.method === 'GET' && DEPT_SIMPLE_LIST_PATHS.has(path)) {
-        return read.findSimpleList(deptConditionsOf(query), tenant)
-      }
-      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/page`) {
-        // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
-        // 实测 `?pageNo=abc&status=abc` 报 `pageNo`、`?status=abc&pageSize=abc`
-        // 报 `pageSize`，而 `?pageSize=-2&status=abc` 报 `status`
-        // （条件在 service 里、`pageSize<-1` 的判定在条件之后）。
-        const pageNo = legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo')
-          ?? DEFAULT_PAGE_NO
-        const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
-          ?? DEFAULT_PAGE_SIZE
-        return read.findPage(pageNo, pageSize, deptConditionsOf(query), tenant)
-      }
-      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/get`) {
-        return read.findOne(legacyIdentifier(legacySingleParameter(query, 'id')), tenant)
-      }
-      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/tree`) {
-        // `keyword` 是「剪枝」不是过滤，空白等于没给（service 里判）。
-        return read.findTree(legacySingleParameter(query, 'keyword'), tenant)
-      }
-      if (request.method === 'GET' && path === `${DEPT_ROUTE_KEY}/breadcrumb`) {
-        return read.findBreadcrumb(
-          legacyIdentifier(legacySingleParameter(query, 'nodeId'), 'nodeId'),
-          tenant,
-        )
-      }
-      if (request.method === 'POST' && path === `${DEPT_ROUTE_KEY}/list-by-condition`) {
-        // 鉴权在解析请求体**之前**，与 JVM 一致：无令牌打 `POST` 带坏 JSON 回 401
-        // 而不是 400（182 实测），否则错误文案会泄露「这个端点存在」。
-        //
-        // 适配器已经拦过一次，这里是与 role 一致的**兜底**：功能包的用例直接调
-        // `handle`（不经过适配器），不能假设上游一定先过了鉴权。
-        requireLegacyPrincipal(context)
-        return read.findListByCondition(await deptConditionBody(request), tenant)
-      }
-      // 两个手写树写端点。次序与 role 的写侧一致：**先过鉴权，再读请求体** ——
-      // 无令牌打 `PUT /change-parent` 带坏 JSON 在 JVM 上是 401 而不是 400
-      // （182 实测），否则错误文案会泄露「这个端点存在」。
-      if (request.method === 'PUT' && path === `${DEPT_ROUTE_KEY}/change-parent`) {
-        requireLegacyPrincipal(context)
-        return write.changeParent(context, await deptCommandBody(request))
-      }
-      if (request.method === 'PUT' && path === `${DEPT_ROUTE_KEY}/move`) {
-        requireLegacyPrincipal(context)
-        return write.move(context, await deptCommandBody(request))
-      }
-      return NOT_HANDLED
-    },
+  /**
+   * 通用 CRUD 写侧五个端点（`create` / `upsert` / `update` / `delete` /
+   * `delete-list`）。与树写侧分成两个服务：前者是平台通用实现
+   * `PersistentCrudOperations` 的翻译（含低代码契约校验），后者是
+   * `DepartmentServiceImpl` 里手写的树操作，两者的钩子与次序都不同。
+   */
+  crud?: DeptWriteService,
+): RouteApp<CallContext> {
+  /**
+   * 六个别名共用一份实现。
+   *
+   * 循环注册而不是抄六遍：Kotlin 那六条是 `SIMPLE_LIST_PATHS` 里的同一个 lambda，
+   * 手抄之后「改了一处漏了五处」不会报错、只会让某个别名悄悄走旧逻辑。
+   * `app.routes` 反查出来的仍然是六条独立路由（Elysia 按 `(方法, 完整路径)` 登记），
+   * 所以对外的端点表与手写完全一致。
+   */
+  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
+    let configured = app
+    for (const alias of DEPT_SIMPLE_LIST_ALIASES) {
+      configured = configured.get(alias, ({ request, context }) =>
+        read.findSimpleList(deptConditionsOf(searchParamsOf(request)), tenantOf(context)))
+    }
+    return configured
   }
+
+  return defineRouteApp<CallContext>(
+    DEPT_ROUTE_KEY,
+    (app) =>
+      installSimpleListAliases(app)
+        .get('/page', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
+          // 实测 `?pageNo=abc&status=abc` 报 `pageNo`、`?status=abc&pageSize=abc`
+          // 报 `pageSize`，而 `?pageSize=-2&status=abc` 报 `status`
+          // （条件在 service 里、`pageSize<-1` 的判定在条件之后）。
+          const pageNo = legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo')
+            ?? DEFAULT_PAGE_NO
+          const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
+            ?? DEFAULT_PAGE_SIZE
+          return read.findPage(
+            pageNo,
+            pageSize,
+            deptConditionsOf(query),
+            tenantOf(context),
+          )
+        })
+        .get('/get', ({ request, context }) =>
+          read.findOne(
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+            tenantOf(context),
+          ))
+        .get('/tree', ({ request, context }) =>
+          // `keyword` 是「剪枝」不是过滤，空白等于没给（service 里判）。
+          read.findTree(
+            legacySingleParameter(searchParamsOf(request), 'keyword'),
+            tenantOf(context),
+          ))
+        .get('/breadcrumb', ({ request, context }) =>
+          read.findBreadcrumb(
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
+            tenantOf(context),
+          ))
+        // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
+        //
+        // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
+        // （182 实测），否则错误文案会泄露「这个端点存在」。适配器已经拦过一次，
+        // 这里是与 role 一致的**兜底** —— 功能包的用例会直接调 `handle`。
+        .post('/list-by-condition', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return read.findListByCondition(deptConditionBody(rawBody), tenantOf(context))
+        })
+        // 两个手写树写端点，走 `receive<T>()` 路径（只认 `application/json`）。
+        // 次序与 role 的写侧一致：**先过鉴权，再解析请求体**。
+        .put('/change-parent', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return write.changeParent(
+            context,
+            receiveJsonBody(rawBody, request.headers.get('content-type')),
+          )
+        })
+        .put('/move', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return write.move(
+            context,
+            receiveJsonBody(rawBody, request.headers.get('content-type')),
+          )
+        })
+        // 通用 CRUD 写侧：`receiveText()` 通道（**不看** `Content-Type`，
+        // 空体/坏 JSON/字面量 `null` 一律 400），与上面两条 `receive<T>()`
+        // 不是同一条路径 —— 见 `dept-write.ts` 第九节。
+        //
+        // 次序与 role 一致：**先鉴权，再解析请求体**。无令牌打 `POST /create`
+        // 带坏 JSON 在 JVM 上是 401（不是 400），否则错误文案会泄露「端点存在」。
+        .post('/create', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireCrudWrite(crud).create(context, receiveDeptWriteBody(rawBody))
+        })
+        .post('/upsert', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireCrudWrite(crud).upsert(context, receiveDeptWriteBody(rawBody))
+        })
+        .put('/update', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireCrudWrite(crud).update(context, receiveDeptWriteBody(rawBody))
+        })
+        .delete('/delete', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return requireCrudWrite(crud).delete(
+            context,
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+          )
+        })
+        .delete('/delete-list', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return requireCrudWrite(crud).deleteList(
+            context,
+            legacyIdentifiers(searchParamsOf(request), 'ids'),
+          )
+        }),
+  )
 }
 
 const DEPT_ROUTE_KEY = '/system/dept'
 
 /**
- * `SIMPLE_LIST_PATHS` 的六个别名，展开成绝对路径。
+ * 通用 CRUD 写侧的服务实例。
  *
- * Kotlin 里它们是挂在 `route("/system/dept")` 内部的**相对**路径，所以照抄成
- * `'/list'` 再与 `path`（绝对）比较会全部静默不命中 —— `system-foundation` 与
- * `/system/menu` 都在这个坑上踩过一次。
+ * 声明成可选参数而不是必填：功能包的 `dept-role-route.test.ts` 只测读侧与树写侧的
+ * 路由形状，不必为了「构造得出实例」去造一个真库。缺省时那五条路由**仍然存在**
+ * （`app.routes` 反查得到），只是调用即抛 —— 那比「路由悄悄消失」好：
+ * 后者会让匿名探测靠 404/401 的差别把端点表读出来。
  */
-const DEPT_SIMPLE_LIST_PATHS: ReadonlySet<string> = new Set(
-  ['/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition']
-    .map((alias) => `${DEPT_ROUTE_KEY}${alias}`),
-)
+function requireCrudWrite(crud: DeptWriteService | undefined): DeptWriteService {
+  if (crud === undefined) {
+    throw new Error('部门通用 CRUD 写侧未装配：请在 deptRouteApp 传入 DeptWriteService')
+  }
+  return crud
+}
+
+/**
+ * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `DEPT_ROUTE_KEY`。
+ *
+ * 改成相对路径是本轮 `new Elysia()` 改造的直接结果：`defineRouteApp` 建实例时
+ * 已经带了 `prefix: routeKey`，注册用相对路径、`app.routes` 反查出来是绝对路径。
+ *
+ * 旧实现是手写模块，`handle` 拿到的是**绝对** path，所以必须自己把别名拼成绝对
+ * 再比较 —— 一旦忘了拼就全部静默不命中（`system-foundation` 与 `/system/menu`
+ * 都在这个坑上踩过一次）。现在这个坑从结构上消失了：没有第二份绝对路径。
+ */
+const DEPT_SIMPLE_LIST_ALIASES: readonly string[] = [
+  '/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition',
+]
 
 /** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`。 */
 const DEFAULT_PAGE_NO = 1
 const DEFAULT_PAGE_SIZE = 10
+
+/**
+ * 处理器里取 `URLSearchParams`。
+ *
+ * 不用 Elysia 的 `query` 对象：旧协议对**重复键**有硬语义
+ * （`legacySingleParameter` 在 `?pageNo=2&pageNo=1` 时抛 400，`legacyFirstParameter`
+ * 则在 `?sort=1&sort=2` 时取第一个），而 Elysia 的 query 对象在重复键时给数组 ——
+ * 「出现了几次」在它上面只能靠 `Array.isArray` 间接推断，且 `?a` 与 `?a=` 都给空串，
+ * 分不出「键存在但值为空」与「键不存在」这两条在旧协议里结果不同的形状。
+ *
+ * `request.url` 里的原始串是唯一无损来源，`defineRouteApp` 已保证它未被重新编码。
+ */
+function searchParamsOf(request: Request): URLSearchParams {
+  return new URL(request.url).searchParams
+}
+
+/**
+ * 本次调用实际访问的租户；两者都没有时是 `null`。
+ *
+ * `context` 可能整个缺失（功能包的用例直接调 `handle` 时只传一部分字段），
+ * `visitTenantIdOf` 对 `undefined` 与 `null` 一视同仁。
+ */
+function tenantOf(context: CallContext | undefined): number | null {
+  return visitTenantIdOf(context ?? {})
+}
 
 /**
  * 把 `queryFields` 的八个参数原样带出去。
@@ -229,93 +320,31 @@ const DEPT_QUERY_PARAMETERS: readonly { readonly parameter: string }[] = [
  *
  * 但它**不做字段校验** —— 「形状对、字段缺」由 `DeptTreeWriteService` 的
  * `requiredLongOf` / `requiredTextOf` 报同一句，那是 Jackson 构造 DTO 的阶段。
- */
-async function deptCommandBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
-  // **Content-Type 必须显式判**：`request.json()` 自己完全不看它，
-  // 于是 `text/plain` + 合法 JSON 体会照常解析成功 —— 而 JVM 拒。
-  //
-  // 接受面实测（`wp-ctype.py`，两个端点同结果）：
-  //
-  // | `Content-Type` | JVM |
-  // | --- | --- |
-  // | `application/json` | 接受 |
-  // | `application/json;charset=UTF-8` / `; charset=utf-8` | 接受（参数与大小写都容忍） |
-  // | 不带 | 形状那一句 |
-  // | `text/plain` / `text/json` / `application/vnd.api+json` / `application/x-www-form-urlencoded` | 形状那一句 |
-  //
-  // 注意 `text/json` 与 `+json` 后缀**都不接受** —— 别按 RFC 6839 的
-  // 「`+json` 也算 JSON」去放宽，Ktor 没有那条。
-  if (!isJsonContentType(request.headers.get('content-type'))) {
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  let value: unknown
-  try {
-    value = await request.json()
-  } catch {
-    // 到这里就只剩「不是 JSON」、「被截断」与「尾随垃圾」三种。
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  return value as Readonly<Record<string, unknown>>
-}
-
-/**
- * `Content-Type` 是不是 Ktor 认的 JSON：媒体类型必须**正好**是 `application/json`。
  *
- * 容忍的只有参数段（`; charset=...`）与大小写；`text/json`、`+json` 后缀与缺省
- * 都不算（实测见 `deptCommandBody` 的表）。缺省也拒是要点 —— 脚本与探针很容易忘，
- * 两边在这件事上必须一致，否则会出现「本地通、线上 400」。
+ * ## 判据实现放在平台层
+ *
+ * 上面这张表的每一行都只依赖于「原字节 + Content-Type」，与 dept 无关；
+ * `system/area` 的两个端点用的是**完全相同**的 `receive<T>()` 形态。
+ * 四处各写一份必然分叉，而「哪个端点回哪句文案」是前端按文案分支的地方，
+ * 所以实现收敛到 `@zjarlin/platform-http/backend` 的 `receiveJsonBody`，
+ * 这里只留这张表作为它的实测依据。
  */
-function isJsonContentType(value: string | null): boolean {
-  if (value === null) {
-    return false
-  }
-  const mediaType = value.split(';')[0]?.trim().toLowerCase() ?? ''
-  return mediaType === 'application/json'
-}
-
-
 /**
  * 读 `POST list-by-condition` 的请求体。
  *
- * 不能直接用 `jsonObjectBody`：那一条把 `null` 判成「请求必须是 JSON 对象」，
- * 而 Kotlin 这边是 `receiveText()` + `readValue<E?>` ——
- * **空体 / 全空白 / 字面量 `null` 都是「不带条件」**（182 逐条实测都回 12 行）。
+ * 判据由 `@zjarlin/platform-http/backend` 的 `receiveTextBody` 提供，三个模块
+ * （dept / role / foundation）共用同一份 —— 这一层只留实测表作为依据：
  *
- * 其余边界照抄实测：
  * - 空体、空白体、`null` → `{}`（无条件，`ORDER BY id DESC`）；
  * - 非对象（`[]` / `123` / `"str"` / `true`）→ 400 `请求必须是 JSON 对象`；
  * - 坏 JSON（尾随垃圾、截断）→ 400 `JSON 格式非法`；
  * - **Content-Type 不参与判定**（`text/plain` 与完全不带都能正常读）。
+ *
+ * 四条都与 `receive<T>()` 那条路径（{@link receiveJsonBody}）**相反**，
+ * 不要因为「都是读 JSON」就把两个函数合成一个。
  */
-async function deptConditionBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
-  let text: string
-  try {
-    text = await request.text()
-  } catch {
-    throw platformError('validation', 'JSON 格式非法')
-  }
-  const trimmed = text.trim()
-  if (trimmed.length === 0 || trimmed === 'null') {
-    return {}
-  }
-  let value: unknown
-  try {
-    value = JSON.parse(trimmed)
-  } catch {
-    throw platformError('validation', 'JSON 格式非法')
-  }
-  // 只拦「解析出来不是对象」：`null` 已经在上面的文本分支处理掉了
-  // （`JSON.parse("null")` 也是 `null`，两条路径给同一个结果）。
-  if (value === null) {
-    return {}
-  }
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw platformError('validation', '请求必须是 JSON 对象')
-  }
-  return value as Readonly<Record<string, unknown>>
+function deptConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
+  return receiveTextBody(rawBody)
 }
 
 /**
@@ -379,92 +408,119 @@ async function deptConditionBody(request: Request): Promise<Readonly<Record<stri
  * 也必须先被 401 挡住；若让 `handle` 自己先返回 `NOT_HANDLED`，适配器只能看到
  * 「没命中」，于是匿名探测靠 401/404 的差别就能把端点表读出来。
  */
-export function roleRouteModule(
+export function roleRouteApp(
   read: RoleReadService,
   write: RoleWriteService,
-): LegacyRouteModule {
-  return {
-    routeKey: ROLE_ROUTE_KEY,
-    routes: [
-      ...crudRouteSpecs(ROLE_ROUTE_KEY, {
-        // 角色是唯一带 Excel 能力的模块：`export-excel`、`get-import-template`、
-        // `import` 三条在 182 上匿名都是 401（dept / menu / foundation / config 的
-        // 同名路径是 404）。
-        operations: [
-          'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
-          'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
-        ],
-        excel: { exportEnabled: true, importEnabled: true },
-      }),
-    ],
-    async handle({ request, context, path, query }: LegacyRouteRequest) {
-      // ① 鉴权：适配器已经按 `routes` 匹配过、并按 `anonymous` 收过主体。
-      // 这里保留一次兜底判断 —— 功能包的用例直接调 `handle`（不经过适配器），
-      // 不能靠上游保证「一定先过了鉴权」。
-      requireLegacyPrincipal(context)
-      // ② 到这里才开始解析参数 / 读请求体。
-      const tenant = visitTenantIdOf(context)
-      if (request.method === 'GET' && ROLE_SIMPLE_LIST_PATHS.has(path)) {
-        // ⚠️ 别名里的 `list-by-condition` 是 **GET** 版，与下面那个 POST 同路径不同方法。
-        // 这一支必须排在 POST 判定之外，否则同一个 path 会被 POST 那条吃掉。
-        return read.findSimpleList(roleConditionsOf(query), tenant)
-      }
-      if (request.method === 'GET' && path === `${ROLE_ROUTE_KEY}/page`) {
-        // ⚠️ 四条 `const` 的顺序就是 `toRolePageQuery()` 的解析顺序，**不要**把它们
-        // 内联进下面的调用：JS 的实参求值顺序是从左到右，而 `findPage(pageNo,
-        // pageSize, query)` 的形参顺序是分页在前。内联之后 `?createTime=bad&pageNo=abc`
-        // 会报 `pageNo`，而 JVM 报 `createTime` —— 这类分叉在正常输入下永远看不见。
-        const pageQuery = rolePageQueryOf(query)
-        const pageNo = rolePageNoOf(query)
-        const pageSize = rolePageSizeOf(query)
-        return read.findPage(pageNo, pageSize, pageQuery, tenant)
-      }
-      if (request.method === 'GET' && path === `${ROLE_ROUTE_KEY}/get`) {
-        return read.findOne(legacyIdentifier(legacySingleParameter(query, 'id')), tenant)
-      }
-      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/list-by-condition`) {
-        return read.findListByCondition(await roleConditionBody(request), tenant)
-      }
-      // ③ 写侧：先读请求体，再交给服务。读请求体放在鉴权之后 —— 无令牌打
-      // `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），而不是 400。
-      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/create`) {
-        return write.create(context, await jsonObjectBody(request))
-      }
-      if (request.method === 'POST' && path === `${ROLE_ROUTE_KEY}/upsert`) {
-        return write.upsert(context, await jsonObjectBody(request))
-      }
-      if (request.method === 'PUT' && path === `${ROLE_ROUTE_KEY}/update`) {
-        return write.update(context, await jsonObjectBody(request))
-      }
-      if (request.method === 'DELETE' && path === `${ROLE_ROUTE_KEY}/delete`) {
-        return write.delete(context, legacyIdentifier(legacySingleParameter(query, 'id')))
-      }
-      if (request.method === 'DELETE' && path === `${ROLE_ROUTE_KEY}/delete-list`) {
-        return write.deleteList(context, legacyIdentifiers(query, 'ids'))
-      }
-      // 路径命中但 method 不匹配（或落在未迁移的 Excel 侧）：JVM 分别是 405 /
-      // 已注册的 401 之后 200。这里统一 `NOT_HANDLED` → 404，见上面「仍然偏离的一处：405」。
-      return NOT_HANDLED
-    },
+): RouteApp<CallContext> {
+  /**
+   * 六个 `SIMPLE_LIST` 别名，**相对**路径（`defineRouteApp` 已带前缀）。
+   *
+   * 其中 `list-by-condition` 是 **GET** 版，与下面那个 POST 同路径不同方法 ——
+   * 两者在 Elysia 里是两条独立路由（按 `(方法, 完整路径)` 登记），不存在
+   * 「POST 那条把 GET 吃掉」的问题。旧实现靠 `handle` 里的分支顺序保证这件事，
+   * 现在从结构上消失了。
+   */
+  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
+    let configured = app
+    for (const alias of ROLE_SIMPLE_LIST_ALIASES) {
+      configured = configured.get(alias, ({ request, context }) => {
+        // ① 鉴权：适配器已经按路由表匹配过、并按 `anonymous` 收过主体。这里保留
+        // 一次兜底判断 —— 功能包的用例直接调 `handle`（不经过适配器），
+        // 不能靠上游保证「一定先过了鉴权」。
+        requireLegacyPrincipal(context)
+        return read.findSimpleList(roleConditionsOf(searchParamsOf(request)), tenantOf(context))
+      })
+    }
+    return configured
   }
+
+  return defineRouteApp<CallContext>(
+    ROLE_ROUTE_KEY,
+    (app) =>
+      installSimpleListAliases(app)
+        .get('/page', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          const query = searchParamsOf(request)
+          // ⚠️ 四条 `const` 的顺序就是 `toRolePageQuery()` 的解析顺序，**不要**把它们
+          // 内联进下面的调用：JS 的实参求值顺序是从左到右，而 `findPage(pageNo,
+          // pageSize, query)` 的形参顺序是分页在前。内联之后 `?createTime=bad&pageNo=abc`
+          // 会报 `pageNo`，而 JVM 报 `createTime` —— 这类分叉在正常输入下永远看不见。
+          const pageQuery = rolePageQueryOf(query)
+          const pageNo = rolePageNoOf(query)
+          const pageSize = rolePageSizeOf(query)
+          return read.findPage(pageNo, pageSize, pageQuery, tenantOf(context))
+        })
+        .get('/get', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return read.findOne(
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+            tenantOf(context),
+          )
+        })
+        // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
+        .post('/list-by-condition', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return read.findListByCondition(roleConditionBody(rawBody), tenantOf(context))
+        })
+        // ③ 写侧：先鉴权，再读请求体。无令牌打 `POST /create` 带坏 JSON 在 JVM 上
+        // 是 401（182 实测），而不是 400 —— 否则错误文案泄露「这个端点存在」。
+        //
+        // 请求体走 `receive<SystemRole>()`（`SystemRoleController.kt` 逐条可见），
+        // 所以判据是 {@link receiveJsonBody}，不是宽容的 `receiveTextBody`。
+        .post('/create', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
+        })
+        .post('/upsert', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
+        })
+        .put('/update', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
+        })
+        .delete('/delete', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return write.delete(
+            context,
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+          )
+        })
+        .delete('/delete-list', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return write.deleteList(context, legacyIdentifiers(searchParamsOf(request), 'ids'))
+        }),
+    // Excel 三条在 182 上与写侧一样是**已注册**的（匿名 401），但实现要走 POI 层
+    // 的导入导出，与角色语义无关，属于独立一轮工作。它们继续回 `NOT_HANDLED`
+    // → 404 `请求地址不存在`，台账已记账。
+    roleExcelReserved(),
+  )
 }
 
 const ROLE_ROUTE_KEY = '/system/role'
 
 /**
- * `SIMPLE_LIST_PATHS` 的六个别名，展开成绝对路径。
- *
- * Kotlin 里它们是挂在 `route("/system/role")` 内部的**相对**路径，照抄成
- * `'/list'` 再与 `path`（绝对）比较会全部静默不命中 —— 部门与菜单都在这个坑上
- * 踩过一次。
+ * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `ROLE_ROUTE_KEY`。
  *
  * 六条而不是五条：`list-by-condition` **同时**是 GET 别名与 POST 端点
- * （`CrudController.SIMPLE_LIST_PATHS` 里它就在列表里）。它出现在两处不是笔误。
+ * （`CrudController.SIMPLE_LIST_PATHS` 里它就在列表里）。它出现在两处不是笔误 ——
+ * 在 Elysia 里它们是两条独立路由（方法不同），所以不需要任何顺序豁免。
  */
-const ROLE_SIMPLE_LIST_PATHS: ReadonlySet<string> = new Set(
-  ['/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition']
-    .map((alias) => `${ROLE_ROUTE_KEY}${alias}`),
-)
+const ROLE_SIMPLE_LIST_ALIASES: readonly string[] = [
+  '/simple-list', '/list', '/list-all', '/list-simple', '/list-all-simple', '/list-by-condition',
+]
+
+/**
+ * 角色是唯一带 Excel 能力的模块：`export-excel`、`get-import-template`、`import`
+ * 三条在 182 上匿名都是 401（dept / menu / foundation / config 的同名路径是 404）。
+ * 所以它们要进路由表（匿名探测必须拿到 401），但实现尚未迁移。
+ */
+function roleExcelReserved(): readonly LegacyRouteSpec[] {
+  return crudRouteSpecs(ROLE_ROUTE_KEY, {
+    operations: [],
+    excel: { exportEnabled: true, importEnabled: true },
+  })
+}
 
 /** `CrudController` 的 `pageNo ?: 1` / `toRolePageQuery()` 的 `DEFAULT_ROLE_PAGE_SIZE = 10`。 */
 const ROLE_DEFAULT_PAGE_NO = 1
@@ -551,39 +607,34 @@ function rolePageSizeOf(query: URLSearchParams): number {
 }
 
 /**
- * 读 `POST list-by-condition` 的请求体。
+ * 读 `POST list-by-condition` 的请求体（`receiveText()` 路径）。
  *
- * 与部门那份**逐字相同**的判据（空体 / 空白体 / 字面量 `null` 都是「不带条件」，
- * 非对象是 400 `请求必须是 JSON 对象`，坏 JSON 是 400 `JSON 格式非法`），
- * 但**不去共享**：两份各自对应一个 Kotlin 控制器方法，将来一边改成 `receive<T>()`
- * 另一边保持 `receiveText()` 时，共享函数会让两条路径一起变，而分叉恰恰是要被看见的。
- * 真正该共享的是「怎么解析 JSON」这一层，那是 `system-api` 的 `jsonObjectBody`。
+ * 与部门那份**逐字相同**，判据在 `@zjarlin/platform-http/backend` 的
+ * {@link receiveTextBody}。上一版把两份各写一遍，理由是「将来一边改成
+ * `receive<T>()` 另一边保持 `receiveText()`，共享会让两条一起变」——
+ * 但那个担心指错了层：**分叉的是「哪条端点用哪个判据」，不是「判据怎么实现」**。
+ * 判据本身由 Kotlin 的 `receiveText()` / `receive<T>()` 两个基础函数决定，
+ * 与端点无关；各抄一份只会让修文案时漏掉一处。
+ *
+ * 这里保留一个转发函数而不是直接调 `receiveTextBody`，是为了让上面那张实测表
+ * 还挂在「role 的这条端点」上 —— 将来 role 改成 `receive<T>()` 时，改的是这个
+ * 函数体（换成 `receiveJsonBody`），而不是要去翻三个模块的调用点。
  */
-async function roleConditionBody(request: Request): Promise<Readonly<Record<string, unknown>>> {
-  let text: string
-  try {
-    text = await request.text()
-  } catch {
-    throw platformError('validation', 'JSON 格式非法')
-  }
-  const trimmed = text.trim()
-  if (trimmed.length === 0 || trimmed === 'null') {
-    return {}
-  }
-  let value: unknown
-  try {
-    value = JSON.parse(trimmed)
-  } catch {
-    throw platformError('validation', 'JSON 格式非法')
-  }
-  if (value === null) {
-    return {}
-  }
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw platformError('validation', '请求必须是 JSON 对象')
-  }
-  return value as Readonly<Record<string, unknown>>
+function roleConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
+  return receiveTextBody(rawBody)
 }
+
+/**
+ * 写侧三个端点的请求体判据说明。
+ *
+ * `SystemRoleController.kt` 的 `create` / `upsert` / `update` 三处都是
+ * `call.receive<SystemRole>()`，所以判据是严格的 `receiveJsonBody`
+ * （只认 `application/json`、字面量 `null` 也拒），**不是**宽松的
+ * `receiveTextBody`。两者对同一个请求体给不同结果，见那两个函数的对照表。
+ *
+ * 不在这里再包一层转发函数：判据已经完全由平台层的一个函数表达，
+ * 中间那层只会让人以为「这里有 role 专属逻辑」。
+ */
 
 /**
  * `/system/menu` 的旧协议路由。
@@ -606,17 +657,57 @@ async function roleConditionBody(request: Request): Promise<Readonly<Record<stri
  * 在前端是两种完全不同的故障 —— 前者让侧栏安静地变空、排查时先怀疑数据，
  * 后者立刻指向「端点没实现」。
  */
-export function menuRouteModule(
+export function menuRouteApp(
   read: MenuReadService,
   catalog: MenuCatalogApi,
-): LegacyRouteModule {
-  return {
-    routeKey: '/system/menu',
+): RouteApp<CallContext> {
+  return defineRouteApp<CallContext>(
+    MENU_ROUTE_KEY,
+    (app) =>
+      app
+        // ---- 目录元数据：只有这三段要求 `super_admin` ----
+        //
+        // 鉴权在解析请求体**之前**：非管理员不该触发一次 JSON 解析，更不该借
+        // 错误文案差异（`请求体缺失…` vs `只有平台管理员…`）判断出「这个端点存在、
+        // 只是我没权限」之外的任何东西。
+        .post('/metadata/sync', ({ context, rawBody, request }) => {
+          requireCatalogInstaller(context)
+          return catalog.synchronize(
+            catalogBody(rawBody, request.headers.get('content-type')),
+          )
+        })
+        .get('/metadata/exists', ({ context, request }) => {
+          requireCatalogInstaller(context)
+          return catalog.hasDefaults(menuIdOf(searchParamsOf(request).get('id')))
+        })
+        .put('/metadata/reset', ({ context, request }) => {
+          requireCatalogInstaller(context)
+          return catalog.reset(menuIdOf(searchParamsOf(request).get('id')))
+        })
+        // ---- 读侧 ----
+        //
+        // 不要求 `super_admin`：五个端点都是「登录后当前用户能看什么」，准入由
+        // `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，Kotlin 侧
+        // 也没有给它们加角色门（只有 `metadata/*` 有）。
+        .get('/list', ({ request }) => read.findList(menuListQueryOf(searchParamsOf(request))))
+        // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名。
+        // Kotlin 两处都 `service.findSimpleList()`，不是「一个全量一个简化」。
+        .get('/simple-list', () => read.findSimpleList())
+        .get('/list-all-simple', () => read.findSimpleList())
+        .get('/tree', ({ request }) =>
+          read.findTree(legacySingleParameter(searchParamsOf(request), 'keyword')))
+        .get('/breadcrumb', ({ request }) =>
+          // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
+          // 用 `legacyIdentifier` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
+          // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串，
+          // 正好就是 `buildMenuBreadcrumb` 要的编号形态。
+          read.findBreadcrumb(
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
+          )),
     /**
-     * 菜单的端点集合**不完全等于** CRUD 派生集合，所以整张表手写。
+     * 菜单的端点集合**不完全等于** CRUD 派生集合，所以这份预留清单是手写的。
      *
-     * Kotlin `SystemMenuController` 同时装了两种东西：手写的读端点
-     * （`list` / `list-all-simple` / `simple-list` / `tree` / `breadcrumb`）与
+     * Kotlin `SystemMenuController` 同时装了两种东西：手写的读端点（上面五条）与
      * `CrudController` 按 `enabledOperations` 导出的 CRUD 端点。
      *
      * 照抄 `crudRouteSpecs` 会在三处造出 JVM 上不存在的路由（182 逐个方法探过）：
@@ -631,77 +722,31 @@ export function menuRouteModule(
      * 在路由树里因为挂了 `POST` 而存在，所以 `GET` 是 405 不是 404 ——
      * 与 `DELETE /runtime-crud/orders/page`（动态段没有 `DELETE` 叶子 → 404）
      * 是同一套规则的两个方向。
+     *
+     * 写侧（CRUD 五个 + `POST list-by-condition`）与两个树操作都在这里：它们依赖
+     * `MenuOverrides` 的 CRUD 生命周期 SPI，TS 侧一行都没有。**不注册空实现** ——
+     * `/system/menu/tree` 返回 `[]` 与返回 404 在前端是两种完全不同的故障：
+     * 前者让侧栏安静地变空、排查时先怀疑数据，后者立刻指向「端点没实现」。
      */
-    routes: [
-      // 手写的五个读端点（`simple-list` 与 `list-all-simple` 是同一份实现）。
-      { method: 'GET', path: '/system/menu/list' },
-      { method: 'GET', path: '/system/menu/simple-list' },
-      { method: 'GET', path: '/system/menu/list-all-simple' },
-      { method: 'GET', path: '/system/menu/tree' },
-      { method: 'GET', path: '/system/menu/breadcrumb' },
-      // CRUD 派生：五个写端点 + `get` / `page`，外加 `POST list-by-condition`。
-      { method: 'POST', path: '/system/menu/create' },
-      { method: 'POST', path: '/system/menu/upsert' },
-      { method: 'PUT', path: '/system/menu/update' },
-      { method: 'DELETE', path: '/system/menu/delete' },
-      { method: 'DELETE', path: '/system/menu/delete-list' },
-      { method: 'GET', path: '/system/menu/get' },
-      { method: 'GET', path: '/system/menu/page' },
-      { method: 'POST', path: '/system/menu/list-by-condition' },
-      // Controller 里后加的三段，只有它们要求 `super_admin`。
-      { method: 'POST', path: '/system/menu/metadata/sync' },
-      { method: 'GET', path: '/system/menu/metadata/exists' },
-      { method: 'PUT', path: '/system/menu/metadata/reset' },
+    [
+      // `POST list-by-condition` 在 JVM 上是注册过的（与 `GET` 同路径不同方法），
+      // 所以 `GET` 才是 405 —— 它必须留在表里，否则 `GET` 会变成 404。
+      { method: 'POST', path: `${MENU_ROUTE_KEY}/list-by-condition` },
+      { method: 'POST', path: `${MENU_ROUTE_KEY}/create` },
+      { method: 'POST', path: `${MENU_ROUTE_KEY}/upsert` },
+      { method: 'PUT', path: `${MENU_ROUTE_KEY}/update` },
+      { method: 'DELETE', path: `${MENU_ROUTE_KEY}/delete` },
+      { method: 'DELETE', path: `${MENU_ROUTE_KEY}/delete-list` },
+      { method: 'GET', path: `${MENU_ROUTE_KEY}/get` },
+      { method: 'GET', path: `${MENU_ROUTE_KEY}/page` },
       // 两个树操作：Kotlin 侧手写，TS 侧尚未迁移（依赖 `MenuOverrides`）。
-      { method: 'PUT', path: '/system/menu/change-parent' },
-      { method: 'PUT', path: '/system/menu/move' },
+      { method: 'PUT', path: `${MENU_ROUTE_KEY}/change-parent` },
+      { method: 'PUT', path: `${MENU_ROUTE_KEY}/move` },
     ],
-    async handle({ request, context, path, query }: LegacyRouteRequest) {
-      if (request.method === 'POST' && path === '/system/menu/metadata/sync') {
-        // 鉴权在解析请求体**之前**：非管理员不该触发一次 JSON 解析，
-        // 更不该借错误文案差异（`JSON 格式非法` vs `只有平台管理员…`）
-        // 判断出「这个端点存在、只是我没权限」之外的任何东西。
-        requireCatalogInstaller(context)
-        return catalog.synchronize(await catalogBody(request))
-      }
-      if (request.method === 'GET' && path === '/system/menu/metadata/exists') {
-        requireCatalogInstaller(context)
-        return catalog.hasDefaults(menuIdOf(query.get('id')))
-      }
-      if (request.method === 'PUT' && path === '/system/menu/metadata/reset') {
-        requireCatalogInstaller(context)
-        return catalog.reset(menuIdOf(query.get('id')))
-      }
-      // ---- 读侧 ----
-      //
-      // 不要求 `super_admin`：五个端点都是「登录后当前用户能看什么」，
-      // 准入由 `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，
-      // Kotlin 侧也没有给它们加角色门（只有 `metadata/*` 有）。
-      if (request.method === 'GET' && path === '/system/menu/list') {
-        return read.findList(menuListQueryOf(query))
-      }
-      // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名。
-      // Kotlin 两处都 `service.findSimpleList()`，不是「一个全量一个简化」。
-      if (
-        request.method === 'GET' &&
-        (path === '/system/menu/simple-list' || path === '/system/menu/list-all-simple')
-      ) {
-        return read.findSimpleList()
-      }
-      if (request.method === 'GET' && path === '/system/menu/tree') {
-        return read.findTree(legacySingleParameter(query, 'keyword'))
-      }
-      if (request.method === 'GET' && path === '/system/menu/breadcrumb') {
-        // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
-        // 用 `identifierOf` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
-        // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串，
-        // 正好就是 `buildMenuBreadcrumb` 要的编号形态。
-        return read.findBreadcrumb(legacyIdentifier(legacySingleParameter(query, 'nodeId'), 'nodeId'))
-      }
-      return NOT_HANDLED
-    },
-  }
+  )
 }
+
+const MENU_ROUTE_KEY = '/system/menu'
 
 /** 声明里每个字段的类型，与 Kotlin `MenuDeclaration` 的属性声明一致。 */
 const DECLARATION_TEXT_FIELDS = [
@@ -721,8 +766,11 @@ const DECLARATION_BOOLEAN_FIELDS = ['visible', 'keepAlive', 'alwaysShow'] as con
  * 由 Ktor 包成 `ContentTransformationException`，`PlatformWeb.kt` 把它翻成这一句。
  * 换一句新话会让前端「按文案分类」的地方多出一个无分支的值。
  */
-async function catalogBody(request: Request): Promise<MenuCatalog> {
-  const body = await jsonObjectBody(request)
+function catalogBody(rawBody: string, contentType: string | null): MenuCatalog {
+  // 请求体层先按 `receive<MenuCatalog>()` 的判据读（只认 `application/json`，
+  // 字面量 `null` 也拒），**再**校验形状。两层错误给同一句文案，因为 Kotlin 侧
+  // 它们都落在 `ContentTransformationException` → `respondRequestBodyError()` 上。
+  const body = receiveJsonBody(rawBody, contentType)
   try {
     return parseCatalog(body)
   } catch (error) {
@@ -833,4 +881,86 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null; status:
     name: legacySingleParameter(query, 'name'),
     status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
   }
+}
+
+/**
+ * `/system/user/preferences` 的旧协议路由（设置中心偏好，两条）。
+ *
+ * ## 为什么在 `system-user` 而不是宿主
+ *
+ * 上一版这两个端点是宿主 `backend-ts/src/legacy/preferences.ts` 里的一个手写
+ * `LegacyRouteModule`：`if (request.method === 'GET' && path === …)`。它写的是
+ * **用户的**偏好（`system_user_preference` 表，主键 `(user_id, application)`），
+ * 数据访问已经在本包的 `UserPreferenceService` 里 —— 路由却留在宿主，
+ * 于是「一个功能的全部代码住在同一个包」这条被打破，而宿主多了一份与业务无关的
+ * 路径知识。
+ *
+ * ## 与 `get` 的 `application` 参数
+ *
+ * 走**查询参数**而不是请求体（Kotlin `call.request.queryParameters["application"]`），
+ * 而 `update` 的两个字段在请求体里。两者不能统一：`get` 是没有请求体的 `GET`。
+ *
+ * ## `save` 的请求体判据
+ *
+ * 用 `receiveObjectBody`（`request.json()` 那一套）：`application` / `value` 的
+ * 形状校验留给 Service 与这里的两条文案，因为它们是**业务**文案
+ * （`应用标识不能为空` / `设置必须是 JSON 对象`），不是协议层的
+ * `JSON 格式非法` / `请求必须是 JSON 对象`。
+ */
+export function userPreferenceRouteApp(preferences: UserPreferenceService): RouteApp<CallContext> {
+  return defineRouteApp<CallContext>(PREFERENCE_ROUTE_KEY, (app) =>
+    app
+      .get('/get', ({ context, query }) =>
+        preferences.load(context, normalizeApplication(queryText(query, 'application'))))
+      .put('/update', ({ context, rawBody }) => {
+        // 先要主体，再解析请求体 —— 顺序在这里显式写出来，不靠 `save()` 内部那一步。
+        //
+        // 真实链路上适配器已经挡过匿名请求（本路由没标 `anonymous`），所以这条
+        // 在线上永远不触发；它服务的是**直接调处理器**的调用方（用例、进程内全栈装配）。
+        // 少了它，`POST` 空体对匿名者是
+        // `400 JSON 格式非法` —— 一句话就能探出「这条端点读请求体」。
+        // `profileRouteApp` 的几个端点也是这个形状（`requirePrincipalOf` 放在最前）。
+        requirePrincipalOf(context)
+        const body = receiveObjectBody(rawBody)
+        return preferences.save(
+          context,
+          preferenceTextField(body, 'application', '应用标识'),
+          preferenceObjectField(body, 'value', '设置'),
+        )
+      }))
+}
+
+/** `/system/user/preferences`，与 Kotlin `UserPreferenceController` 的 `routeKey` 一致。 */
+const PREFERENCE_ROUTE_KEY = '/system/user/preferences'
+
+/**
+ * 文本字段：非空、最长 128 字符。
+ *
+ * 上限与 `normalizeApplication` 一致 —— 两处都判不是重复，而是**不同阶段**：
+ * 这里判「客户端给了个像样的值」，`normalizeApplication` 判「落库用的键合法」。
+ * 少掉这里的上限，一个 1 MB 的 `application` 会先被序列化进错误消息。
+ */
+function preferenceTextField(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+  label: string,
+): string {
+  const value = body[key]
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > 128) {
+    throw platformError('validation', `${label}不能为空`)
+  }
+  return value
+}
+
+/** 对象字段：`null` / 数组 / 标量都不是「一份设置」。 */
+function preferenceObjectField(
+  body: Readonly<Record<string, unknown>>,
+  key: string,
+  label: string,
+): Record<string, unknown> {
+  const value = body[key]
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw platformError('validation', `${label}必须是 JSON 对象`)
+  }
+  return value as Record<string, unknown>
 }

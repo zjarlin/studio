@@ -20,7 +20,7 @@
 ## 公共 API
 
 - `InversifyBridge`：Cordis service，提供 `ctx.di.get(token)`、`ctx.di.getAll(token)`、`bindClass`、`bindInstance`、`load`。
-- `CompiletimePlugin` / `resolveCompiletimePluginOrder`：宿主编译期生命周期契约；插件用 `@Single(CompiletimePlugin)` 注册，组合根只统一 `getAll()` 后按 `dependsOn` 拓扑执行 `apply()`。子类必须声明 `manifest`（`id` / `name` / `description` + 可选分类等），这就是插件市场的唯一清单来源；`id` 取 `manifest.id` 而不是类名。`dependsOn` 保持实例字段（写成 getter 会与子类字段覆盖冲突）。
+- `CompiletimePlugin` / `resolveCompiletimePluginOrder`：宿主编译期生命周期契约；插件用 `@Single(CompiletimePlugin)` 注册，组合根只统一 `getAll()` 后按 `dependsOn` 拓扑执行 `apply()`。子类必须声明 `manifest`（`name` / `description` + 可选分类等），这就是插件市场的唯一清单来源；`id` 可省略，省略时等于 `manifest.name`；需要与显示文案解耦的机器键（`host/request`）时显式写 `manifest.id`。**不要从类名派生 id**：生产构建会改写类名，装饰器收到的也是压缩后的变量名（实测产物里是 `var SH=class extends V{...}`，最小复现跑出的 id 是 `vo`/`yo`）。`dependsOn` 保持实例字段（写成 getter 会与子类字段覆盖冲突）。
 - 使用 `Symbol.for('业务服务名')` 作为 token 的注解类会被桥接层自动收集；特殊名称才声明可选的 `static provide`。桥接层用 DI 的 `getAll` 遍历注册项，再逐项调用 `ctx.provide(name, instance)`；业务包不再手写逐服务转发插件。
 - `ctx.provide` 是桥接层的统一转发动作；普通业务 provider 不得自己逐个调用它。只有确实是运行期动态创建、无法用注解表达的外部实例，才使用 `bindClass` / `bindInstance`，并由当前 Fiber 管理 disposer。
 - `Component()`：self binding，默认 transient。

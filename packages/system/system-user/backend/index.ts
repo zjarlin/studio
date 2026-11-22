@@ -38,7 +38,7 @@ export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
 export { InProcessMenuCatalogLock, supportsRowLock } from './lock.ts'
 export type { MenuCatalogLock } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
-export { deptRouteModule, menuRouteModule, roleRouteModule } from './route.ts'
+export { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from './route.ts'
 export { DeptReadService, deptTreeRowOf } from './dept-read.ts'
 export type {
   DeptBreadcrumb,
@@ -56,21 +56,21 @@ export {
   validateDeptParentChange,
 } from './dept-hierarchy.ts'
 export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
-export {
-  entityConditions,
-  likeClause,
-  parameterConditions,
-  queryDateTimeRange,
-} from './legacy-conditions.ts'
-export type {
-  EntityConditionSpec,
-  EntityScalar,
-  ParameterConditions,
-  QueryFieldSpec,
-} from './legacy-conditions.ts'
 export { RoleReadService } from './role-read.ts'
 export { RoleWriteService, javaHashSetOrder } from './role-write.ts'
 export { DeptTreeWriteService } from './dept-tree-write.ts'
+export {
+  DeptWriteService,
+  childrenOf,
+  parseDeptBody,
+  receiveDeptWriteBody,
+  snapshotOf,
+  associationOf,
+  REF_WRITABLE,
+  USER_WRITABLE,
+} from './dept-write.ts'
+export type { DeptWriteViewInput, DeptWriteRefView } from './dept-write-view.ts'
+export { DEPT_WRITE_SCALARS, USER_WRITE_SCALARS, deptWriteViewOf, userWriteViewOf } from './dept-write-view.ts'
 export type {
   RoleConditions,
   RoleMenuView,
@@ -86,5 +86,3 @@ export {
   parsePreferenceValue,
   UserPreferenceService,
 } from './preference-service.ts'
-export { createMenuRouter } from './trpc.ts'
-export type { MenuRouterDependencies, MenuSharedHttp } from './trpc.ts'

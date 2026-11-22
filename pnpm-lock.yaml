@@ -21,6 +21,9 @@ importers:
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../../common/plugin-market
@@ -42,6 +45,9 @@ importers:
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
+      '@zjarlin/runtime-crud-ui':
+        specifier: workspace:*
+        version: link:../../common/runtime-crud
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -54,6 +60,9 @@ importers:
 
   packages/biz/iot-assembly:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../../common/plugin-market
@@ -93,21 +102,36 @@ importers:
 
   packages/biz/iot-device:
     dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.1
+        version: 2.3.2(vue@3.5.44(typescript@6.0.3))
+      '@vueuse/core':
+        specifier: ^10.9.0
+        version: 10.11.1(vue@3.5.44(typescript@6.0.3))
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
-      '@zjarlin/iot-assembly-ui':
+      '@zjarlin/plugin-market':
         specifier: workspace:*
-        version: link:../iot-assembly
+        version: link:../../common/plugin-market
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      pinyin-pro:
+        specifier: ^3.29.4
+        version: 3.29.5
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
+      vue-i18n:
+        specifier: ^9.10.2
+        version: 9.14.5(vue@3.5.44(typescript@6.0.3))
+      vue-router:
+        specifier: ^4.4.5
+        version: 4.6.5(vue@3.5.44(typescript@6.0.3))
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
@@ -308,15 +332,15 @@ importers:
 
   packages/biz/scada-editor:
     dependencies:
-      '@zjarlin/scada-evaluator':
-        specifier: workspace:*
-        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
       '@zjarlin/scada-agent':
         specifier: workspace:*
         version: link:../scada-agent
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/scada-fbd':
         specifier: workspace:*
         version: link:../scada-fbd
@@ -392,9 +416,6 @@ importers:
 
   packages/biz/scada-host:
     dependencies:
-      '@zjarlin/scada-evaluator':
-        specifier: workspace:*
-        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
@@ -404,6 +425,9 @@ importers:
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../../common/plugin-market
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/scada-kernel':
         specifier: workspace:*
         version: link:../scada-kernel
@@ -422,27 +446,30 @@ importers:
 
   packages/biz/scada-kernel:
     dependencies:
-      '@zjarlin/scada-evaluator':
-        specifier: workspace:*
-        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
 
   packages/biz/scada-runtime:
     dependencies:
-      '@zjarlin/scada-evaluator':
-        specifier: workspace:*
-        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/online-openapi-ui':
         specifier: workspace:*
         version: link:../../common/online-openapi
       '@zjarlin/scada-editor':
         specifier: workspace:*
         version: link:../scada-editor
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/scada-host':
         specifier: workspace:*
         version: link:../scada-host
@@ -455,6 +482,9 @@ importers:
       '@zjarlin/scada-widgets':
         specifier: workspace:*
         version: link:../scada-widgets
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       echarts:
         specifier: ^5.5.0
         version: 5.6.0
@@ -470,9 +500,6 @@ importers:
 
   packages/biz/scada-symbols:
     dependencies:
-      '@zjarlin/scada-evaluator':
-        specifier: workspace:*
-        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@babel/standalone':
         specifier: 7.29.7
         version: 7.29.7
@@ -482,6 +509,9 @@ importers:
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../../../lib/biz/scada/src/main/resources/scada-runtime
       '@zjarlin/scada-host':
         specifier: workspace:*
         version: link:../scada-host
@@ -530,6 +560,9 @@ importers:
       '@zjarlin/column-browser':
         specifier: workspace:*
         version: link:../../common/column-browser
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/icon-rail':
         specifier: workspace:*
         version: link:../../common/icon-rail
@@ -715,6 +748,28 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  packages/common/entity-model:
+    dependencies:
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../platform-db
+      typeorm:
+        specifier: ^0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+
   packages/common/icon-rail:
     dependencies:
       vue:
@@ -788,13 +843,13 @@ importers:
     devDependencies:
       jsdom:
         specifier: 27.4.0
-        version: 27.4.0
+        version: 27.4.0(@noble/hashes@2.4.0)
       typescript:
         specifier: 5.8.3
         version: 5.8.3
       vitest:
         specifier: 4.1.0
-        version: 4.1.0(@types/node@24.19.2)(jsdom@27.4.0)(vite@8.3.6(@types/node@24.19.2))
+        version: 4.1.0(@types/node@24.19.2)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.6(@types/node@24.19.2))
 
   packages/common/page-agent: {}
 
@@ -805,7 +860,7 @@ importers:
         version: 24.1.0
       jsdom:
         specifier: 27.4.0
-        version: 27.4.0
+        version: 27.4.0(@noble/hashes@2.4.0)
       typescript:
         specifier: 5.8.3
         version: 5.8.3
@@ -814,7 +869,7 @@ importers:
         version: 8.2.2(@types/node@24.1.0)
       vitest:
         specifier: 4.1.0
-        version: 4.1.0(@types/node@24.1.0)(jsdom@27.4.0)(vite@8.2.2(@types/node@24.1.0))
+        version: 4.1.0(@types/node@24.1.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@24.1.0))
       vue:
         specifier: 3.5.44
         version: 3.5.44(typescript@5.8.3)
@@ -865,15 +920,9 @@ importers:
 
   packages/common/platform-http:
     dependencies:
-      '@deepseek-ai/cordis':
-        specifier: 4.1.0
-        version: 4.1.0
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
+      elysia:
+        specifier: 1.4.32
+        version: 1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3)(typescript@6.0.3)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
@@ -918,6 +967,9 @@ importers:
       '@smallwei/avue':
         specifier: 3.9.5
         version: 3.9.5(@element-plus/icons-vue@2.3.2(vue@3.5.44(typescript@6.0.3)))(element-plus@2.14.8(vue@3.5.44(typescript@6.0.3)))(vue@3.5.44(typescript@6.0.3))
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../cordis-ext
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../plugin-market
@@ -945,24 +997,6 @@ importers:
 
   packages/common/ui-kit:
     dependencies:
-      '@zjarlin/captcha':
-        specifier: workspace:*
-        version: link:../captcha
-      '@zjarlin/cordis-ext':
-        specifier: workspace:*
-        version: link:../cordis-ext
-      '@zjarlin/system-auth':
-        specifier: workspace:*
-        version: link:../../system/system-auth
-      '@zjarlin/system-dict-ui':
-        specifier: workspace:*
-        version: link:../../system/system-dict
-      '@zjarlin/system-permission':
-        specifier: workspace:*
-        version: link:../../system/system-permission
-      '@zjarlin/system-user-ui':
-        specifier: workspace:*
-        version: link:../../system/system-user
       '@amap/amap-jsapi-loader':
         specifier: ^1.0.1
         version: 1.0.1
@@ -981,9 +1015,15 @@ importers:
       '@wangeditor/editor-for-vue':
         specifier: ^5.1.10
         version: 5.1.12(@wangeditor/editor@5.1.23)(vue@3.5.44(typescript@6.0.3))
+      '@zjarlin/captcha':
+        specifier: workspace:*
+        version: link:../captcha
       '@zjarlin/config-center':
         specifier: workspace:*
         version: link:../config-center
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../cordis-ext
       '@zjarlin/devtools':
         specifier: workspace:*
         version: link:../devtools
@@ -993,6 +1033,18 @@ importers:
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../plugin-market
+      '@zjarlin/system-auth':
+        specifier: workspace:*
+        version: link:../../system/system-auth
+      '@zjarlin/system-dict-ui':
+        specifier: workspace:*
+        version: link:../../system/system-dict
+      '@zjarlin/system-permission':
+        specifier: workspace:*
+        version: link:../../system/system-permission
+      '@zjarlin/system-user-ui':
+        specifier: workspace:*
+        version: link:../../system/system-user
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: 'link:'
@@ -1056,15 +1108,15 @@ importers:
 
   packages/system/system-api:
     dependencies:
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
@@ -1075,9 +1127,9 @@ importers:
 
   packages/system/system-area:
     dependencies:
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/platform-db':
         specifier: workspace:*
         version: link:../../common/platform-db
@@ -1096,13 +1148,62 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+
+  packages/system/system-auth:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
+      '@zjarlin/config-center':
+        specifier: workspace:*
+        version: link:../../common/config-center
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../../common/platform-db
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      jose:
+        specifier: 6.1.3
+        version: 6.1.3
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@6.0.3)
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1131,21 +1232,6 @@ importers:
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
-
-  packages/system/system-auth:
-    dependencies:
-      '@deepseek-ai/cordis':
-        specifier: 4.1.0
-        version: 4.1.0
-      '@zjarlin/config-center':
-        specifier: workspace:*
-        version: link:../../common/config-center
-      '@zjarlin/cordis-ext':
-        specifier: workspace:*
-        version: link:../../common/cordis-ext
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
 
   packages/system/system-dict:
     dependencies:
@@ -1189,6 +1275,9 @@ importers:
 
   packages/system/system-foundation:
     dependencies:
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/platform-db':
         specifier: workspace:*
         version: link:../../common/platform-db
@@ -1198,10 +1287,19 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1280,12 +1378,27 @@ importers:
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../../common/platform-db
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
@@ -1293,6 +1406,12 @@ importers:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -1308,10 +1427,22 @@ importers:
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1333,33 +1464,64 @@ importers:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
+      '@zjarlin/platform-db':
+        specifier: workspace:*
+        version: link:../../common/platform-db
+      '@zjarlin/platform-http':
+        specifier: workspace:*
+        version: link:../../common/platform-http
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
 
   packages/system/system-user:
     dependencies:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0
-      '@trpc/server':
-        specifier: 11.28.3
-        version: 11.28.3(typescript@6.0.3)
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@zjarlin/config-center':
         specifier: workspace:*
         version: link:../../common/config-center
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
@@ -1384,16 +1546,22 @@ importers:
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1523,6 +1691,9 @@ packages:
 
   '@baklavajs/events@2.8.0':
     resolution: {integrity: sha512-dPl2Z8p7o9HwEOd3TclnHMQTSCuGyUcHyzAxijuQI13LTWUMbtyHl1yBMH5wuy+yUsR6/NQnH//4+rDCyiFoJw==}
+
+  '@borewit/text-codec@0.2.3':
+    resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
 
   '@csstools/color-helpers@6.1.3':
     resolution: {integrity: sha512-c6CpX5G1pvuOKTXiRFJ54Lzc8zQrZ3qUjp44QC5DJNt1OmA1vmfUxOMCcKdDqsvffVDG0/MHnY63J+Mn0nmdUg==}
@@ -1884,6 +2055,10 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
@@ -1995,6 +2170,9 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
+  '@sinclair/typebox@0.34.52':
+    resolution: {integrity: sha512-XiMQh7qqVlxZzcVD+kkGMNGMzcTrDMLWI7S4x7z1MkCkbDPrekpZXEUK0eZqZFMuHQg2a2DZOcDIh9o5v3Gonw==}
+
   '@smallwei/avue@3.9.5':
     resolution: {integrity: sha512-Zn3kJ5LsKz2nyAPDlOp1SAasUszWef8ufB9jiMg3X2kIR6KQcmeweUFPYyYkRA/YTF+G1Hf7hmHTiDu9tsYmRQ==}
     peerDependencies:
@@ -2011,29 +2189,15 @@ packages:
   '@sxzz/popperjs-es@2.11.8':
     resolution: {integrity: sha512-wOwESXvvED3S8xBmcPWHs2dUuzrE4XiZeFu7e1hROIJkm02a49N120pmOXxY33sBb6hArItm5W5tcg1cBtV+HQ==}
 
+  '@tokenizer/inflate@0.6.1':
+    resolution: {integrity: sha512-EuqSyHdOXN61cc5/rsW6uUn1TJZJGZr56jlkUbsLwVJ6uHgvwQyFkYfOCf+zzPFAYjftPk1WeJnEhpLVvzbm1A==}
+    engines: {node: '>=18'}
+
+  '@tokenizer/token@0.3.0':
+    resolution: {integrity: sha512-OvjF+z51L3ov0OyAU0duzsYuvO01PH7x4t6DJx+guahgTnBHkhJdG7soQeTSFLWN3efnHyibZ4Z8l2EuWwJN3A==}
+
   '@transloadit/prettier-bytes@0.0.7':
     resolution: {integrity: sha512-VeJbUb0wEKbcwaSlj5n+LscBl9IPgLPkHVGBkh00cztv6X4L/TJXK58LzFuBKX7/GAfiGhIwH67YTLTlzvIzBA==}
-
-  '@trpc/server@11.28.3':
-    resolution: {integrity: sha512-os9o1enNvbcSSyn9agxsYPkIE8kWK7IJbkD5/ySCCApsdM58cFZ5IF410G9Q0k3RwKfsM2Q/GbGp1rbgCWLp5Q==}
-    peerDependencies:
-      '@types/aws-lambda': '*'
-      '@types/express': '*'
-      '@types/ws': '*'
-      fastify: '*'
-      next: '*'
-      typescript: '>=5.7.2'
-    peerDependenciesMeta:
-      '@types/aws-lambda':
-        optional: true
-      '@types/express':
-        optional: true
-      '@types/ws':
-        optional: true
-      fastify:
-        optional: true
-      next:
-        optional: true
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -2450,6 +2614,10 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
+  cookie@1.1.1:
+    resolution: {integrity: sha512-ei8Aos7ja0weRpFzJnEA9UHJ/7XQmqglbRwnf2ATjcB9Wq874VKH9kfjjirM6UhU2/E5fFYadylyhFldcqSidQ==}
+    engines: {node: '>=18'}
+
   countup.js@1.9.3:
     resolution: {integrity: sha512-UHf2P/mFKaESqdPq+UdBJm/1y8lYdlcDd0nTZHNC8cxWoJwZr1Eldm1PpWui446vDl5Pd8PtRYkr3q6K4+Qa5A==}
 
@@ -2560,6 +2728,21 @@ packages:
     peerDependencies:
       vue: ^3.3.7
 
+  elysia@1.4.32:
+    resolution: {integrity: sha512-pSWBPKJe0t24r6oQydL8xmFnbOOVs0bXN1ShIwSPxXJbE/z9NRRXs8FigQRhXyjdbi3YSuJgEKe22BVx4cU99w==}
+    peerDependencies:
+      '@sinclair/typebox': '>= 0.34.0 < 1'
+      '@types/bun': '>= 1.2.0'
+      exact-mirror: '>= 0.2.9 < 1'
+      file-type: '>= 20.0.0'
+      openapi-types: '>= 12.0.0'
+      typescript: '>= 5.0.0'
+    peerDependenciesMeta:
+      '@types/bun':
+        optional: true
+      typescript:
+        optional: true
+
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
 
@@ -2626,12 +2809,23 @@ packages:
     resolution: {integrity: sha512-R9h/VgWniW4ZRqx3Pd2/n3aGGbPmWilvHwzgrc6YQcFd2HzwPsIFLbrtfoU0hWorKUowd5Iqr5x3ZNv5H6bP+w==}
     engines: {node: '>=0.12'}
 
+  exact-mirror@0.2.9:
+    resolution: {integrity: sha512-7+ecLdWdlY0Br1E1Fax2Pss5VU3b1WQwJ8bdyt5azPNdhKHuivjQlV8baXF9NkQwlvnyOwaM6ITBiuK43PQ4wg==}
+    peerDependencies:
+      '@sinclair/typebox': ^0.34.15
+    peerDependenciesMeta:
+      '@sinclair/typebox':
+        optional: true
+
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
   ext@1.7.0:
     resolution: {integrity: sha512-6hxeJYaL110a9b5TEJSj0gojyHQAmA2ch5Os+ySCiA1QGdS697XWY1pzsrSjqA9LDEEgdB/KypIlR59RcLuHYw==}
+
+  fast-decode-uri-component@1.0.1:
+    resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
 
   fastest-levenshtein@1.0.16:
     resolution: {integrity: sha512-eRnCtTTtGZFpQCwhJiUOuxPQWRXVKYDn0b2PeHfXL6/Zi53SLAzAHfVhVWK2AryC/WH05kGfxhFIPvTF0SXQzg==}
@@ -2645,6 +2839,10 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  file-type@22.3.0:
+    resolution: {integrity: sha512-PrPedgnnWl5bWz3JHgar0QSzRvzeyFh7dZ9JpYOgcPZu4KALS9zw4MMa6qXRYyjeBsAlpaWB2boLuG991+0HIQ==}
+    engines: {node: '>=22'}
 
   find-up@4.1.0:
     resolution: {integrity: sha512-PpOwAdQ/YlXQ2vj8a3h8IipDuYRi3wceVQQGYWxNINccq40Anw7BlsEXCMbt1Zt+OLA6Fq9suIpIWD0OsnISlw==}
@@ -2810,6 +3008,9 @@ packages:
 
   jackspeak@3.4.3:
     resolution: {integrity: sha512-OGlZQpz2yfahA/Rd1Y8Cd9SIEsqvXkLVoSw/cgwhnhFMDbsQFeZYoJJ7bIZBS9BcamUW96asq/npPWugM+RQBw==}
+
+  jose@6.1.3:
+    resolution: {integrity: sha512-0TpaTfihd4QMNwrz/ob2Bp7X04yuxJkjRGi4aKmOqwhov54i6u79oCv7T+C7lo70MKH6BesI3vscD1yb/yzKXQ==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -2988,6 +3189,9 @@ packages:
   mdurl@2.1.0:
     resolution: {integrity: sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==}
 
+  memoirist@0.4.0:
+    resolution: {integrity: sha512-zxTgA0mSYELa66DimuNQDvyLq36AwDlTuVRbnQtB+VuTcKWm5Qc4z3WkSpgsFWHNhexqkIooqpv4hdcqrX5Nmg==}
+
   memoize-one@6.0.0:
     resolution: {integrity: sha512-rkpe71W0N0c0Xz6QD0eJETuWAJGnJ9afsl1srmwPrI+yBCkge5EycXXbYRyvL29zZVUWQCY7InPRCv3GDXuZNw==}
 
@@ -3056,6 +3260,9 @@ packages:
   obug@2.2.1:
     resolution: {integrity: sha512-XrsrhT5sybtKI6wakr2SPOlGZWWYbUXZ7a0jT8/QOeAPau+1X/bSegNe5YR75oJmEZQbKningirmGOEJCIk61Q==}
     engines: {node: '>=12.20.0'}
+
+  openapi-types@12.1.3:
+    resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
 
   p-limit@2.3.0:
     resolution: {integrity: sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==}
@@ -3130,6 +3337,9 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  pinyin-pro@3.29.5:
+    resolution: {integrity: sha512-Fk5YoRmtdHqJWqAuzYVG/NzvzeCbaG+ZEwbY6Nbps3QAIrvQQEtcm49frcyCM8i2b5najnzPDtYqrHRYTTiuwQ==}
 
   pngjs@5.0.0:
     resolution: {integrity: sha512-40QW5YalBNfQo5yRYmiw7Yz6TKKVr3h6970B2YE+3fQpsWcrbj1PzJgxeJ19DRQjhMbKPIuMY8rFaXc8moolVw==}
@@ -3333,6 +3543,10 @@ packages:
     resolution: {integrity: sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==}
     engines: {node: '>=12'}
 
+  strtok3@10.8.0:
+    resolution: {integrity: sha512-e6bW3fD6V01DPmcbLfNtn0cjsiHvTKS/hivgbzqYMfHb/nLes4QQ0H5QBxlkPQayF4xv08AvlSgptGwN86Eemw==}
+    engines: {node: '>=18'}
+
   symbol-tree@3.2.4:
     resolution: {integrity: sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==}
 
@@ -3367,6 +3581,10 @@ packages:
   to-buffer@1.2.2:
     resolution: {integrity: sha512-db0E3UJjcFhpDhAF4tLo03oli3pwl3dbnzXOUIlRKrp+ldk/VUxzpWYZENsw2SZiuBjHAk7DfB0VU7NKdpb6sw==}
     engines: {node: '>= 0.4'}
+
+  token-types@6.2.0:
+    resolution: {integrity: sha512-s9euYHM//T3loJtbNUYdbAzsMlvKBeRS+XCLFy+UGosMQH19Hwjap5k19i4PPAEJJBsVIpMpVTxl4fIqCuNfUg==}
+    engines: {node: '>=14.16'}
 
   tough-cookie@6.1.0:
     resolution: {integrity: sha512-FTxc8u8Kl2tz0Lat1u8ksvcy8bwHRyEMawwTWybo51JqaC6O7SvfuhAKg+Ld6VqyIe2QRJBzY9HA7y2WyFRT2w==}
@@ -3461,6 +3679,10 @@ packages:
 
   uc.micro@2.1.0:
     resolution: {integrity: sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==}
+
+  uint8array-extras@1.6.0:
+    resolution: {integrity: sha512-8iAasVS4wUx0gPLjH8Xtz2PeDzTSiy8QiLGu2DT3X5GU+egFEQhpnbtkehbAwjvDcxIERmCYcysiODFmE3Ud0Q==}
+    engines: {node: '>=18'}
 
   undici-types@7.24.6:
     resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
@@ -3906,6 +4128,8 @@ snapshots:
 
   '@baklavajs/events@2.8.0': {}
 
+  '@borewit/text-codec@0.2.3': {}
+
   '@csstools/color-helpers@6.1.3': {}
 
   '@csstools/css-calc@3.4.4(@csstools/css-parser-algorithms@4.0.3(@csstools/css-tokenizer@4.0.3))(@csstools/css-tokenizer@4.0.3)':
@@ -3959,7 +4183,9 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@exodus/bytes@1.16.0': {}
+  '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
+    optionalDependencies:
+      '@noble/hashes': 2.4.0
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -4405,6 +4631,8 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
+  '@noble/hashes@2.4.0': {}
+
   '@oxc-project/types@0.156.0': {}
 
   '@pkgjs/parseargs@0.11.0':
@@ -4464,6 +4692,8 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
+  '@sinclair/typebox@0.34.52': {}
+
   '@smallwei/avue@3.9.5(@element-plus/icons-vue@2.3.2(vue@3.5.44(typescript@6.0.3)))(element-plus@2.14.8(vue@3.5.44(typescript@6.0.3)))(vue@3.5.44(typescript@6.0.3))':
     dependencies:
       '@element-plus/icons-vue': 2.3.2(vue@3.5.44(typescript@6.0.3))
@@ -4484,11 +4714,17 @@ snapshots:
 
   '@sxzz/popperjs-es@2.11.8': {}
 
-  '@transloadit/prettier-bytes@0.0.7': {}
-
-  '@trpc/server@11.28.3(typescript@6.0.3)':
+  '@tokenizer/inflate@0.6.1':
     dependencies:
-      typescript: 6.0.3
+      debug: 4.4.3
+      strtok3: 10.8.0
+      token-types: 6.2.0
+    transitivePeerDependencies:
+      - supports-color
+
+  '@tokenizer/token@0.3.0': {}
+
+  '@transloadit/prettier-bytes@0.0.7': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:
@@ -5047,6 +5283,8 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
+  cookie@1.1.1: {}
+
   countup.js@1.9.3: {}
 
   cropperjs@1.7.0: {}
@@ -5161,6 +5399,19 @@ snapshots:
       vue: 3.5.44(typescript@6.0.3)
       vue-component-type-helpers: 3.3.14
 
+  elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3)(typescript@6.0.3):
+    dependencies:
+      '@sinclair/typebox': 0.34.52
+      cookie: 1.1.1
+      exact-mirror: 0.2.9(@sinclair/typebox@0.34.52)
+      fast-decode-uri-component: 1.0.1
+      file-type: 22.3.0
+      memoirist: 0.4.0
+      openapi-types: 12.1.3
+    optionalDependencies:
+      '@types/bun': 1.4.5
+      typescript: 6.0.3
+
   emoji-regex@8.0.0: {}
 
   emoji-regex@9.2.2: {}
@@ -5227,17 +5478,32 @@ snapshots:
       es5-ext: 0.10.64
       type: 2.7.3
 
+  exact-mirror@0.2.9(@sinclair/typebox@0.34.52):
+    optionalDependencies:
+      '@sinclair/typebox': 0.34.52
+
   expect-type@1.4.0: {}
 
   ext@1.7.0:
     dependencies:
       type: 2.7.3
 
+  fast-decode-uri-component@1.0.1: {}
+
   fastest-levenshtein@1.0.16: {}
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  file-type@22.3.0:
+    dependencies:
+      '@tokenizer/inflate': 0.6.1
+      strtok3: 10.8.0
+      token-types: 6.2.0
+      uint8array-extras: 1.6.0
+    transitivePeerDependencies:
+      - supports-color
 
   find-up@4.1.0:
     dependencies:
@@ -5317,9 +5583,9 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  html-encoding-sniffer@6.0.0:
+  html-encoding-sniffer@6.0.0(@noble/hashes@2.4.0):
     dependencies:
-      '@exodus/bytes': 1.16.0
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -5417,17 +5683,19 @@ snapshots:
     optionalDependencies:
       '@pkgjs/parseargs': 0.11.0
 
+  jose@6.1.3: {}
+
   js-tokens@4.0.0: {}
 
-  jsdom@27.4.0:
+  jsdom@27.4.0(@noble/hashes@2.4.0):
     dependencies:
       '@acemir/cssom': 0.9.33
       '@asamuzakjp/dom-selector': 6.8.1
-      '@exodus/bytes': 1.16.0
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
       cssstyle: 5.3.7
       data-urls: 6.0.1
       decimal.js: 10.6.0
-      html-encoding-sniffer: 6.0.0
+      html-encoding-sniffer: 6.0.0(@noble/hashes@2.4.0)
       http-proxy-agent: 7.0.2
       https-proxy-agent: 7.0.6
       is-potential-custom-element-name: 1.0.1
@@ -5576,6 +5844,8 @@ snapshots:
 
   mdurl@2.1.0: {}
 
+  memoirist@0.4.0: {}
+
   memoize-one@6.0.0: {}
 
   mime-db@1.52.0: {}
@@ -5632,6 +5902,8 @@ snapshots:
       object-keys: 1.1.1
 
   obug@2.2.1: {}
+
+  openapi-types@12.1.3: {}
 
   p-limit@2.3.0:
     dependencies:
@@ -5698,6 +5970,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  pinyin-pro@3.29.5: {}
 
   pngjs@5.0.0: {}
 
@@ -5896,6 +6170,10 @@ snapshots:
     dependencies:
       ansi-regex: 6.6.0
 
+  strtok3@10.8.0:
+    dependencies:
+      '@tokenizer/token': 0.3.0
+
   symbol-tree@3.2.4: {}
 
   three@0.186.1: {}
@@ -5924,6 +6202,12 @@ snapshots:
       isarray: 2.0.5
       safe-buffer: 5.2.1
       typed-array-buffer: 1.0.3
+
+  token-types@6.2.0:
+    dependencies:
+      '@borewit/text-codec': 0.2.3
+      '@tokenizer/token': 0.3.0
+      ieee754: 1.2.1
 
   tough-cookie@6.1.0:
     dependencies:
@@ -5976,6 +6260,8 @@ snapshots:
   typescript@6.0.3: {}
 
   uc.micro@2.1.0: {}
+
+  uint8array-extras@1.6.0: {}
 
   undici-types@7.24.6: {}
 
@@ -6034,7 +6320,7 @@ snapshots:
       '@types/node': 24.19.2
       fsevents: 2.3.3
 
-  vitest@4.1.0(@types/node@24.1.0)(jsdom@27.4.0)(vite@8.2.2(@types/node@24.1.0)):
+  vitest@4.1.0(@types/node@24.1.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@24.1.0)):
     dependencies:
       '@vitest/expect': 4.1.0
       '@vitest/mocker': 4.1.0(vite@8.2.2(@types/node@24.1.0))
@@ -6058,11 +6344,11 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.1.0
-      jsdom: 27.4.0
+      jsdom: 27.4.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - msw
 
-  vitest@4.1.0(@types/node@24.19.2)(jsdom@27.4.0)(vite@8.3.6(@types/node@24.19.2)):
+  vitest@4.1.0(@types/node@24.19.2)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.6(@types/node@24.19.2)):
     dependencies:
       '@vitest/expect': 4.1.0
       '@vitest/mocker': 4.1.0(vite@8.3.6(@types/node@24.19.2))
@@ -6086,7 +6372,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.2
-      jsdom: 27.4.0
+      jsdom: 27.4.0(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - msw
 

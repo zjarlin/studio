@@ -40,18 +40,48 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 浏览器证据在宿主：`cd ui && npm run test:plugin-market-header:browser`。夹具不重画顶栏，
 用的是真实 `ShellHeader` 与真实 `LayoutRegistry`，所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
 
-## 内置插件默认隐藏
+## 默认隐藏的是内核接线，不是业务功能
 
-市场的默认视图是**「可安装的东西」**，不是「所有注册过的东西」：
+市场的默认视图是**「这个应用有哪些功能」**，不是「宿主开机用了哪些零件」。
+分界线是**分类**（`KERNEL_PLUGIN_CATEGORIES = ['platform','layout','developer']`），
+不是 `builtIn`：
 
-- `builtIn`（宿主编译期插件与各包 starter）默认**不显示**。它们由宿主生命周期管理，
-  既不能装卸也不能授权，列在这里只会把真正可安装的条目挤到几十屏之后。
-- 工具栏的「显示内置」开关切换它，**开关默认关**，且不写进持久化偏好 —— 这是一次
+| 分类 | 举例 | 默认 | 为什么 |
+| --- | --- | --- | --- |
+| `platform` | Cordis/Vue 运行时、路由、请求端口 | 隐藏 | 卸掉就是白屏，装卸与授权都无意义 |
+| `layout` | 顶栏/侧栏扩展点 | 隐藏 | 同上，且是宿主的结构前提 |
+| `developer` | 排查工具 | 隐藏 | 不是给最终用户看的 |
+| `system` / `business` / `integration` | 产品与设备、装配页签、数据库设置 | **显示** | 用户找不到它们只会以为功能没装 |
+
+`builtIn` 只回答「构建期装没装」，**不**回答「它是不是功能」——用 `builtIn` 当隐藏条件，
+会把「物联网产品与设备」这类真正的业务功能一起藏掉（真实事故：市场里找不到它）。
+所以判定统一走 `isKernelPluginCategory(manifest.category)`（在 `./shared`，面板、空态、
+文档共用同一份），面板里的 `showBuiltIn` 只是变量名沿用历史，语义是「显示内核条目」。
+
+- 工具栏的「显示内核条目」开关**默认关**，且不写进持久化偏好 —— 这是一次
   「翻看一下」的临时动作，不是长期设置。整页形态下它进 URL（`?builtin=1`），
   与其它筛选一样可分享；抽屉形态不碰地址栏。
-- 空态分两种：开关关着且剩下的**全是**内置项时，给出「显示内置插件」的出口；
+- 空态分两种：开关关着且剩下的**全是**内核项时，给出「显示内核条目」的出口；
   其余情况仍然是「没有匹配的插件」。两者共用同一份筛选判定（`recordsMatchingFilters`），
   不各写一套条件。
+
+## `builtIn` 与 `defaultEnabled`：能不能卸，和默认开不开
+
+两个字段说的是不同的两件事，别合并：
+
+| 字段 | 含义 | 市场里能装卸吗 | 启动时装吗 |
+| --- | --- | --- | --- |
+| `builtIn: true` | 宿主开机接线（Vue、路由、端口绑定） | **不能**，按钮显示「内置」 | 装（`installBuiltIns()`） |
+| `defaultEnabled: true` | 构建期就带上的**业务功能** | **能**，按钮是正常的安装/卸载 | 装（`installBuiltIns()`） |
+| 都不写 | 用户主动安装的功能 | 能 | 不装 |
+
+`defaultEnabled` 存在的理由是「热插拔」：业务功能应该默认开着（不该让用户开箱后
+先去点一次安装），但它卸掉之后应用仍然可用，所以必须留一个卸载按钮。
+把它错标成 `builtIn`，入口会永久锁死在「内置」上、用户再也关不掉；
+反过来给内核插件标 `defaultEnabled`，就是把「卸掉就白屏」的东西变成可卸的。
+
+条目卡片的徽标也跟着分开：`builtIn` 显示「内置」（实心主色，表示不可动），
+`defaultEnabled` 显示「默认启用」（虚线中性色，表示构建期就开着、但你能关）。
 
 ## 写一个 Starter
 
@@ -59,7 +89,7 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 
 1. 功能包把类放在或导出自 `package.json` 的 `exports["./di"]`，宿主直接依赖这个包。发现器导入模块时装饰器才生效，不会扫描磁盘。无需修改 `main.ts`，也不要为同一个 starter 再导出 `./cordis-plugin` 或 `./layout-plugin`。
 2. `main.ts` 批量应用宿主的 `CompiletimePlugin`。其中的市场发现步骤用 `root.di.getAll(MarketPluginStarter)` 收集功能，统一转换为 Cordis 注册插件。此时只有清单，构造函数不得操作 UI、请求接口或注册监听器。
-3. `builtIn: true` 在 `installBuiltIns()` 时安装，由宿主管理；省略则在用户点击安装时启动。Cordis 等 `inject` 声明的服务就绪后才执行 `apply(ctx)`。用这个 `ctx` 注册插槽和 effect，不用 `root`。等待 `uninstall()` 或宿主释放对应 Fiber 后，注册随之移除。
+3. `builtIn: true` 或 `defaultEnabled: true` 都会在 `installBuiltIns()` 时安装；两者的区别只在市场里能不能卸（见上一节）。都不写则在用户点击安装时启动。Cordis 等 `inject` 声明的服务就绪后才执行 `apply(ctx)`。用这个 `ctx` 注册插槽和 effect，不用 `root`。等待 `uninstall()` 或宿主释放对应 Fiber 后，注册随之移除。
 
 只需要在宿主启动期间执行，而不需要市场条目的类用 `@Single(CompiletimePlugin)`，不走市场安装流程。
 这类插件把 `id` / `name` / `description` / `category` 直接写在自己类的 `manifest` 上（`CompiletimePlugin`

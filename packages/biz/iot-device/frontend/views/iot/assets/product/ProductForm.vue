@@ -32,6 +32,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, reactive, computed, watch, nextTick } from 'vue'
+import { useMessage, useI18n } from '@ui-kit/host'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
@@ -77,7 +79,14 @@ const formRules = reactive({
 const categoryOptions = ref<TreeNode[]>([])
 
 const categoryOptionsProps = { children: 'children', label: 'name' }
-const filterCategoryIdTreeNode = (value: string, data: RelationTreeNode) => {
+/**
+ * 分类选择器的过滤谓词。
+ *
+ * 参数类型用 `RelationOption`（只有 id + name 的候选）：这是选择器真正需要的东西，
+ * 而 `el-tree-select` 传进来的就是分类树节点。此前这里写的是一个全局不存在的
+ * `RelationTreeNode`，仅因宿主 tsconfig 把本包排除才没报错。
+ */
+const filterCategoryIdTreeNode = (value: string, data: RelationOption) => {
   return !value || String(data.name ?? '').includes(value)
 }
 

@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 产品与设备功能包：产品与设备（左产品树 / 右设备列表、分类维护、详情工作台）的唯一实现；装配、协议接入、驱动插件、遥测数据、概览、告警、规则、工单均已拆成独立功能包",
+  "description": "IoT 产品与设备功能包：产品与设备（左产品树 / 右设备列表、分类维护、详情工作台）的唯一实现；可装进宿主市场热插拔，也可 `app.use(createIotDeviceWorkspace())` 独立消费（无后端）",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./di": "./backend/di.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./standalone": "./standalone/index.ts",
     "./backend/*": "./backend/*",
     "./shared/*": "./shared/*",
     "./frontend/*": "./frontend/*"
@@ -21,9 +23,14 @@
   },
   "peerDependencies": {
     "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "vue-router": "^4.4.5",
     "element-plus": "^2.9.0",
-    "@zjarlin/iot-assembly-ui": "workspace:*",
+    "@element-plus/icons-vue": "^2.3.1",
+    "@vueuse/core": "^10.9.0",
+    "pinyin-pro": "^3.29.4",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*"
   }
 }

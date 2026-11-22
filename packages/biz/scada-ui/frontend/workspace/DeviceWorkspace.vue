@@ -10,11 +10,22 @@ import {
   Setting,
   VideoPause
 } from '@element-plus/icons-vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import QueryGuidePanel from '../capabilities/query-guide/QueryGuidePanel.vue'
+import {
+  ScadaDeviceWorkspaceService,
+  type AssemblyView,
+  type AssemblyOperationView,
+  type DeviceAssetView,
+  type DeviceObservationView,
+  type DeviceSampleView
+} from '../../shared/index.ts'
+import type { CollectionState } from './types.ts'
 
 const { t } = useI18n()
+// 设备装配与观测全部经注入的服务：端点归 backend，页面只负责渲染与交互。
+const deviceService = requireService(ScadaDeviceWorkspaceService)
 const props = defineProps<{
   initialDeviceId?: string
   initialTab?: string
@@ -24,58 +35,16 @@ const emit = defineEmits<{
 }>()
 const tabs = ['live', 'history', 'query', 'operations']
 
-interface Asset {
-  id: string | number
-  name: string
-}
-
-interface Sample {
-  key: string
-  value: unknown
-  quality: string
-  sourceTimeMillis?: number
-}
-
-interface Observation {
-  id: string
-  sampledAt: string
-  sample: Sample
-}
-
-interface Operation {
-  id: string
-  requestKey: string
-  key: string
-  state: string
-  kind: string
-  createdAt: string
-}
-
-interface AssemblyConfiguration {
-  enabled: boolean
-  [key: string]: unknown
-}
-
-interface Assembly {
-  revision: string
-  configuration: AssemblyConfiguration
-}
-
-interface CollectionState {
-  label: string
-  tone: 'neutral' | 'pending' | 'running' | 'stopped'
-}
-
-const devices = ref<Asset[]>([])
+const devices = ref<DeviceAssetView[]>([])
 const selected = ref(props.initialDeviceId ?? '')
 
 const total = ref(0)
 const page = ref(1)
 const deviceKeyword = ref('')
-const assembly = ref<Assembly>()
-const latest = ref<Observation[]>([])
-const history = ref<Observation[]>([])
-const operations = ref<Operation[]>([])
+const assembly = ref<AssemblyView>()
+const latest = ref<DeviceObservationView[]>([])
+const history = ref<DeviceObservationView[]>([])
+const operations = ref<AssemblyOperationView[]>([])
 const historyTotal = ref(0)
 const historyPage = ref(1)
 const busy = ref(false)
@@ -136,9 +105,6 @@ const qualitySummary = computed(() => {
   return `${abnormalPointCount.value} ${t('scada.qualityAbnormal')}`
 })
 
-const endpoint = (suffix = '') =>
-  `/iot/device/assembly${suffix}?id=${encodeURIComponent(selected.value)}`
-
 function qualityLevel(quality: unknown): 'good' | 'bad' | 'unknown' {
   const value = String(quality ?? '').toLowerCase()
   if (['good', 'ok', 'normal'].includes(value)) return 'good'
@@ -190,13 +156,10 @@ async function run(action: () => Promise<unknown>) {
 async function loadDevices() {
   devicesLoading.value = true
   try {
-    const result = await request.get<{ list: Asset[]; total: number }>({
-      url: '/iot/device/page',
-      params: {
-        pageNo: page.value,
-        pageSize: 20,
-        deviceName: deviceKeyword.value.trim() || undefined
-      }
+    const result = await deviceService.devices({
+      pageNo: page.value,
+      pageSize: 20,
+      keyword: deviceKeyword.value
     })
     devices.value = result.list
     total.value = Number(result.total)
@@ -217,12 +180,10 @@ async function refresh() {
   if (!selected.value) return
   const id = selected.value
   const [view, samples, logs, historyResult] = await Promise.all([
-    request.get<Assembly>({ url: endpoint() }),
-    request.get<Observation[]>({ url: endpoint('/latest') }),
-    request.get<Operation[]>({ url: endpoint('/operations') }),
-    request.get<{ list: Observation[]; total: number }>({
-      url: endpoint('/history-page') + `&pageNo=${historyPage.value}&pageSize=10`
-    })
+    deviceService.assembly(id),
+    deviceService.latest(id),
+    deviceService.operations(id),
+    deviceService.history(id, historyPage.value, 10)
   ])
   if (id !== selected.value || disposed) return
   assembly.value = view
@@ -251,10 +212,7 @@ async function create() {
   const { value } = await ElMessageBox.prompt(t('scada.name'), t('scada.create'), {
     inputValidator: (value) => Boolean(value?.trim())
   })
-  const asset = await request.post<Asset>({
-    url: '/iot/device/create',
-    data: { name: value.trim(), status: 1, deviceStatus: 0 }
-  })
+  const asset = await deviceService.createDevice(value.trim())
   page.value = 1
   deviceKeyword.value = ''
   await loadDevices()
@@ -272,8 +230,8 @@ function configure() {
 }
 
 async function save() {
-  const data = JSON.parse(configText.value)
-  await request.put({ url: endpoint(), data })
+  // 配置整段保存：`expectedRevision` 随内容一起提交，后端据此做乐观锁。
+  await deviceService.saveAssembly(selected.value, JSON.parse(configText.value))
   configVisible.value = false
   ElMessage.success(t('scada.saved'))
   await refresh()
@@ -282,48 +240,37 @@ async function save() {
 async function publish() {
   if (!modelKey.value.trim()) throw new Error(t('scada.modelKeyRequired'))
   const document = JSON.stringify(JSON.parse(modelText.value))
-  const model = await request.post<{ id: string }>({
-    url: '/iot/device/assembly/models',
-    data: { key: modelKey.value.trim(), document }
-  })
+  const model = await deviceService.publishModel(modelKey.value.trim(), document)
   ElMessage.success(t('scada.modelPublished') + model.id)
   modelVisible.value = false
 }
 
 async function read() {
-  await request.post({ url: endpoint('/read') })
+  await deviceService.read(selected.value)
   await refresh()
 }
 
 async function stop() {
   await ElMessageBox.confirm(t('scada.stopConfirm'), selectedName.value, { type: 'warning' })
-  await request.post({ url: endpoint('/stop') })
+  await deviceService.stop(selected.value)
   ElMessage.success(t('scada.stopped'))
   await refresh()
 }
 
-async function write(sample: Sample) {
+async function write(sample: DeviceSampleView) {
   const { value } = await ElMessageBox.prompt(t('scada.writeValue'), sample.key, {
     inputValue: JSON.stringify(sample.value)
   })
   const input = JSON.parse(value)
   await ElMessageBox.confirm(t('scada.writeConfirm'), sample.key, { type: 'warning' })
-  const result = await request.post<Operation>({
-    url: endpoint('/write'),
-    data: {
-      requestKey: crypto.randomUUID(),
-      expectedRevision: assembly.value?.revision,
-      key: sample.key,
-      value: input
-    }
-  })
+  const result = await deviceService.write(selected.value, sample, input)
   ElMessage.info(result.state)
   await refresh()
 }
 
 async function remove() {
   await ElMessageBox.confirm(t('scada.deleteConfirm'), selectedName.value, { type: 'warning' })
-  await request.delete({ url: '/iot/device/delete?id=' + selected.value })
+  await deviceService.removeDevice(selected.value)
   clearSelection()
   await loadDevices()
 }

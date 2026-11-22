@@ -31,7 +31,7 @@
             />
           </div>
         </el-tab-pane>
-        <el-tab-pane label="模型" name="models" :disabled="detail?.id == null">
+        <el-tab-pane v-if="modelsPanel" label="模型" name="models" :disabled="detail?.id == null">
           <template v-if="activeTab === 'models'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -43,7 +43,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="组件" name="components" :disabled="detail?.id == null">
+        <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -61,11 +61,13 @@
 </template>
 
 <script setup lang="ts">
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ref, computed, nextTick } from 'vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
 import '../detail-workspace.css'
 import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/DetailWorkspacePanel.vue'
+import { useWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/registry'
 import IotProductForm from './ProductForm.vue'
 import {
   IOT_DEVICE_SERVICE_TOKEN,
@@ -79,18 +81,23 @@ defineOptions({ name: 'IotProductDetailWorkspace' })
 const dialogVisible = ref(false)
 const loading = ref(false)
 const detail = ref<EntityRecord>()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+// 服务可装卸：用会重算的 `useService`（`injectService` 只读一次，卸载后仍握旧实例）。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN)
 const activeTab = ref('basic')
+// 产品详情的两个页签同样由注册表决定：装配包没装时不该出现两个点开是空白的标签页。
+// 顶层 ref 才会被 `<script setup>` 自动解包；收进对象里 `v-if` 永远为真（见设备详情同一处注释）。
+const modelsPanel = useWorkspacePanel('iot.assembly.models')
+const componentsPanel = useWorkspacePanel('iot.assembly.components')
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()
 const mode = ref<WorkspaceMode>('view')
 const formRef = ref()
 
 const loadDetail = async (id: EntityId) => {
-  if (!service) return
+  if (!service.value) return
   loading.value = true
   try {
-    detail.value = await service.getIotProduct(id)
+    detail.value = await service.value.getIotProduct(id)
   } finally {
     loading.value = false
   }
@@ -131,8 +138,8 @@ const closeWorkspace = async (done: () => void) => {
   done()
 }
 const refreshPanel = async () => {
-  if (!detail.value || !service) return
-  detail.value = await service.getIotProduct(detail.value.id)
+  if (!detail.value || !service.value) return
+  detail.value = await service.value.getIotProduct(detail.value.id)
   emit('success')
 }
 

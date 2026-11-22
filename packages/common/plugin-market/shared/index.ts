@@ -28,6 +28,39 @@ export const PLUGIN_CATEGORY_LABELS: Readonly<Record<PluginCategory, string>> =
     developer: "开发工具",
   };
 
+/**
+ * 内核装配类：**默认隐藏**的分类。
+ *
+ * 这三个分类下不出现「可安装的东西」——它们描述的是宿主自己的开机接线：
+ * `platform` 是 Cordis/Vue/路由/请求端口，`layout` 是顶栏与侧栏扩展点，
+ * `developer` 是排查工具。用户既不能卸载也不能授权，把它们摆在默认视图里，
+ * 只会把「物联网产品与设备」这类真正需要用户决定的功能挤到几十屏之后。
+ *
+ * `system` / `business` / `integration` 不算内核：即便是 `builtIn` 的条目
+ * （构建期就装进去的业务功能）也默认显示——它们在界面上就是「这个应用有哪些功能」，
+ * 用户找不到它们时只会以为功能没装。
+ */
+export const KERNEL_PLUGIN_CATEGORIES = [
+  "platform",
+  "layout",
+  "developer",
+] as const;
+
+/**
+ * 该分类是否属于「内核装配项」。
+ *
+ * 放在 `shared` 而不在面板里：默认显示什么、空态怎么解释、文档怎么描述必须是同一份判定；
+ * 三处各写一遍条件，改一处就会让空态开始说谎。
+ */
+export function isKernelPluginCategory(
+  category: PluginCategory | undefined,
+): boolean {
+  return (
+    category !== undefined &&
+    (KERNEL_PLUGIN_CATEGORIES as readonly string[]).includes(category)
+  );
+}
+
 export type PluginEntitlementStatus = "active" | "missing" | "expired";
 
 export interface PluginEntitlement {
@@ -56,6 +89,18 @@ export interface PluginMarketManifest {
   readonly rating?: number;
   readonly tags?: readonly string[];
   readonly builtIn?: boolean;
+  /**
+   * 构建期就存在，但**默认开着、用户可关**的功能条目。
+   *
+   * `builtIn` 回答的是「能不能卸」：宿主开机接线（Vue、路由、端口绑定）卸掉就是坏状态，
+   * 所以它是内置的、市场不给装卸按钮。但业务功能是另一回事 —— 它本来就该能被关掉，
+   * 只是「刚装好这个应用时不想让人先去点一下安装」。两者混在一个字段里，结果只有
+   * 「永远开着」和「永远关着」，热插拔就无从谈起。
+   *
+   * 所以：`defaultEnabled: true` + `builtIn: false` = 启动时自动安装，市场里可装卸。
+   * 别用它给内核插件开后门（那会把「卸掉就白屏」的条目变成可卸的）。
+   */
+  readonly defaultEnabled?: boolean;
   /**
    * 由宿主编译期生命周期管理：条目只是 `getAll(CompiletimePlugin)` 的投影，
    * 不是市场 Fiber，安装/卸载/授权都无意义。

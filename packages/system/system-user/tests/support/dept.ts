@@ -1,5 +1,6 @@
 import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
 
 /**
  * 部门读侧用的真 sql.js 夹具。
@@ -64,6 +65,21 @@ CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
   value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE lowcode_runtime_contract (
+  contract_key TEXT PRIMARY KEY,
+  target_module TEXT NOT NULL,
+  route_config TEXT,
+  contract_config TEXT
+);
+CREATE TABLE system_user_dept (
+  user_id INTEGER NOT NULL, dept_id INTEGER NOT NULL, PRIMARY KEY (user_id, dept_id)
+);
+CREATE TABLE system_user_role (
+  user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id)
+);
+CREATE TABLE system_user_post (
+  user_id INTEGER NOT NULL, post_id INTEGER NOT NULL, PRIMARY KEY (user_id, post_id)
+);
 `
 
 /** 纯内存 sql.js 连接（不挂 `location`），并建好三张表。 */
@@ -85,6 +101,10 @@ export async function openDeptSqlite(): Promise<DbConnection> {
       await db.query(trimmed)
     }
   }
+  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
+  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
+  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
+  await db.setEntities([...SYSTEM_ENTITIES])
   return db
 }
 
@@ -247,4 +267,31 @@ export async function seedDeptDatabase(db: DbConnection): Promise<void> {
   await insertCommonStatus(db)
   await insertDeptSeed(db)
   await insertAdminUser(db)
+}
+
+/** 一行普通用户（非 admin）：级联删除的另一半。 */
+export async function insertUser(
+  db: DbConnection,
+  row: { readonly id: number; readonly username: string; readonly tenantId?: number },
+): Promise<void> {
+  await db.query(
+    `INSERT INTO system_users
+      (create_time, update_time, id, updater, creator, tenant_id, remark, status, username,
+       password, nickname, dept_id, email, mobile, sex, avatar, login_ip, login_date,
+       current_area_id, detail_address, entry_date, id_card, nation, native_place,
+       realname, work_no, user_type)
+      VALUES (?, ?, ?, NULL, NULL, ?, NULL, 1, ?,
+       NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+       NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 2)`,
+    ['2026-10-30 07:44:55', '2026-11-11 06:00:45', row.id, row.tenantId ?? 2002, row.username],
+  )
+}
+
+/** 一行 `system_user_dept`：`delete` 的级联删用户靠这张表认人。 */
+export async function insertUserDept(
+  db: DbConnection,
+  userId: number,
+  deptId: number,
+): Promise<void> {
+  await db.query('INSERT INTO system_user_dept (user_id, dept_id) VALUES (?, ?)', [userId, deptId])
 }

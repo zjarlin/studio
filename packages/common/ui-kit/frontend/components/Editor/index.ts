@@ -5,4 +5,5 @@ export interface EditorExpose {
   getEditorRef: () => Promise<IDomEditor>
 }
 
+export type { EditorInsertFn } from './src/types'
 export { Editor }

@@ -8,14 +8,12 @@ import {
   type DictDataView,
   type DictTypeAuditedView,
   type DictTypeView,
-  type FoundationDbConnection,
-  type FoundationDbQueryResult,
-  type FoundationDbSession,
 } from '../backend/index.ts'
 import {
   insertConfig,
   insertDictData,
   insertDictType,
+  openPostgres,
   openSqlite,
 } from './support/database.ts'
 
@@ -507,73 +505,109 @@ describe('系统参数读取', () => {
   })
 })
 
-describe('方言分支', () => {
+describe('方言分支：真库对拍而不是「SQL 文本」', () => {
   /**
-   * 记录连接：只证明「方言怎么影响 SQL 文本」。
+   * 换 ORM 之后**不再有「可以断言的 SQL 文本」**。
    *
-   * `ILIKE` 是 PostgreSQL 专有、`?` 与 `$n` 是两种占位符约定 —— 这些是**文本**上的
-   * 分叉，用真实数据库证不了（sql.js 根本不接受 `$1`，PG 不接受 `?`）。
-   * 真库上的行为由本文件其它用例（sql.js）与 182 的 PG 端到端分别覆盖。
+   * 旧版这一节用 `RecordingDb` 记录语句、再断言里面有 `label ILIKE $1 ESCAPE`
+   * 与 `LIMIT $6 OFFSET $7`。换 TypeORM 后那两段文本由 `QueryBuilder` 生成：
+   * 占位符变成 `:orm_param_0` 这种具名参数（由驱动再翻成 `$n` / `?`），
+   * `ESCAPE '\'` 出现在 `andWhere` 里，`COUNT(*)` 是 `getCount()` 内部拼的。
+   * 继续断言文本等于「把实现抄一遍」，拦不住任何缺陷 —— 与旧版
+   * `RecordingDb` 的注释里自己写的批评是同一件事。
+   *
+   * 改成**双方言真库对拍**，只断言「同一批输入在两种方言上给出同一份结果」：
+   *
+   * - sql.js：每次 `bun test` 都跑（内存库，已在别处覆盖 30 余条语义用例）；
+   * - PostgreSQL：只有显式给了 `TS_PG_URL` 才跑（本机
+   *   `docker run -e POSTGRES_USER=tst -p 127.0.0.1:55432:5432 postgres:15-alpine`）。
+   *
+   * 这条对拍要防的正是「同一句在两种方言上语义不同」那类缺陷。已经实测到的
+   * 两条都归到这里：`ILIKE` 的 `ESCAPE`（TypeORM 的 `ILike()` 会丢掉它）、
+   * 以及 `bigint` 的 `CAST`（sql.js 给已丢精度的 number）。
    */
-  class RecordingDb implements FoundationDbConnection {
-    readonly statements: { readonly text: string; readonly params: readonly unknown[] }[] = []
-    rows: readonly Record<string, unknown>[] = []
+  const pgUrl = process.env.TS_PG_URL
+  const pgSuite = pgUrl === undefined ? describe.skip : describe
 
-    constructor(readonly dialect: string) {}
-
-    async query<R extends object = Record<string, unknown>>(
-      text: string,
-      params: readonly unknown[] = [],
-    ): Promise<{ rows: R[]; affected: number }> {
-      this.statements.push({ text, params })
-      return { rows: this.rows as unknown as R[], affected: this.rows.length }
-    }
-
-    async transaction<T>(fn: (session: FoundationDbSession) => Promise<T>): Promise<T> {
-      return fn({
-        query: <R extends object = Record<string, unknown>>(
-          text: string,
-          params: readonly unknown[] = [],
-        ): Promise<FoundationDbQueryResult<R>> => this.query<R>(text, params),
-      })
-    }
-  }
-
-  test('postgres 用 ILIKE 与 $n，sqljs 用 LOWER(...) LIKE 与 ?', async () => {
-    const postgres = new RecordingDb('postgres')
-    await new FoundationService(postgres).dictDataPage({
-      pageNo: 2, pageSize: 10, keyword: '产品', status: 1, dictType: 'node_type',
+  /** 双方言都要跑的那批断言；`db` 已准备好同样的 5 行字典数据。 */
+  async function expectSameAcrossDialects(service: FoundationService): Promise<void> {
+    // `keyword` 命中 2 行（`产品分类` sort=20 / `产品` sort=30），排序是
+    // `sort ASC, id ASC`；取第 2 页、每页 1 行应拿到 `产品`。
+    const page = await service.dictDataPage({
+      pageNo: 2, pageSize: 1, keyword: '产品', status: null, dictType: null,
     })
-    // 必须按 `LIMIT` 找那条：`COUNT(*) AS total` 也含 `SELECT`，用 `includes('SELECT')`
-    // 会先命中计数语句，于是断言「带 LIMIT」的那句永远失败。
-    const pgSelect = postgres.statements.find((statement) => statement.text.includes('LIMIT'))
-    expect(pgSelect?.text).toContain('label ILIKE $1 ESCAPE')
-    expect(pgSelect?.text).toContain('LIMIT $6 OFFSET $7')
-    // COUNT 用的是同一套 WHERE，参数只有 5 个（不带 `LIMIT`/`OFFSET` 参数）。
-    const pgCount = postgres.statements.find((statement) => statement.text.includes('COUNT(*)'))
-    expect(pgCount?.params).toEqual(['%产品%', '%产品%', '%产品%', 1, 'node_type'])
-    expect(pgSelect?.params).toEqual(['%产品%', '%产品%', '%产品%', 1, 'node_type', 10, 10])
-
-    const sqljs = new RecordingDb('sqljs')
-    await new FoundationService(sqljs).dictDataPage({
+    expect(page.total).toBe('2')
+    expect(page.list.length).toBe(1)
+    // 19 位编号在两种方言上都是精确的十进制字符串：第 2 页是 `产品`（sort=30）。
+    expect(page.list[0]?.id).toBe('2080523674778288136')
+    // 第 1 页是 `产品分类`（sort=20）。两者都是 19 位，任何一步经过 number 都会
+    // 变成 `...288000` 这类形状。
+    const firstPage = await service.dictDataPage({
       pageNo: 1, pageSize: 1, keyword: '产品', status: null, dictType: null,
     })
-    const sqljsSelect = sqljs.statements.find((statement) => statement.text.includes('LIMIT'))
-    expect(sqljsSelect?.text).toContain('LOWER(label) LIKE LOWER(?) ESCAPE')
-    expect(sqljsSelect?.text).not.toContain('$1')
-    expect(sqljsSelect?.text).toContain('LIMIT ? OFFSET ?')
+    expect(firstPage.list[0]?.id).toBe('2080523674778288135')
+
+    // `%` / `_` **不转义**：`keyword=%` 与 `keyword=_` 都回全量。
+    for (const keyword of ['%', '_']) {
+      const all = await service.dictDataPage({ pageNo: 1, pageSize: -1, keyword, status: null, dictType: null })
+      expect(`${keyword}:${all.total}`).toBe(`${keyword}:5`)
+    }
+
+    // `\` 是 LIKE 的转义符（两种方言都写出显式 `ESCAPE '\\'` 才会一致）。
+    // 夹具里没有含反斜杠的行，所以 `keyword=\\` 必须回 0 行而不是「回全量」：
+    // 若 ESCAPE 被丢掉，PostgreSQL 会把 `\\` 当「转义一个空」从而回全量。
+    const backslash = await service.dictDataPage({
+      pageNo: 1, pageSize: -1, keyword: '\\', status: null, dictType: null,
+    })
+    expect(backslash.total).toBe('0')
+
+    // `pageSize=0` 是「全量」（Jimmer `limit <= 0` 跳过 LIMIT）。
+    const unlimited = await service.dictDataPage({
+      pageNo: 2, pageSize: 0, keyword: null, status: null, dictType: null,
+    })
+    expect(unlimited.total).toBe('5')
+    expect(unlimited.list.length).toBe(5)
+
+    // `pageNo < 1` → 空页 + `total: "0"`（不是全表数）。
+    expect(await service.dictDataPage({ pageNo: 0, pageSize: 10, keyword: null, status: null, dictType: null }))
+      .toEqual({ list: [], total: '0' })
+
+    // `pageSize < -1` → 400 `分页范围非法`（有意偏离 Kotlin 的 500）。
+    const invalid = await service
+      .dictDataPage({ pageNo: 1, pageSize: -2, keyword: null, status: null, dictType: null })
+      .catch((caught: unknown) => caught)
+    expect(isPlatformError(invalid) && invalid.message).toBe('分页范围非法')
+
+    // 布尔条件：`infra_config.visible` 在两种方言上一个给 boolean、一个给 0/1
+    // （夹具里 2 / 7 / 2120… 三行中两行 `visible=true`）。
+    const visibleOnly = await service.configPage(
+      { pageNo: 1, pageSize: -1 },
+      { visible: 'true' },
+    )
+    expect(visibleOnly.total).toBe('2')
+    expect(visibleOnly.list.every((row) => row.visible === true)).toBe(true)
+    const hiddenOnly = await service.configPage(
+      { pageNo: 1, pageSize: -1 },
+      { visible: 'false' },
+    )
+    expect(hiddenOnly.total).toBe('1')
+    expect(hiddenOnly.list[0]?.visible).toBe(false)
+  }
+
+  test('sql.js', async () => {
+    const { db, service } = await fresh()
+    await seedDictData(db)
+    await seedConfig(db)
+    await expectSameAcrossDialects(service)
   })
 
-  test('size 兜底分支在 postgres 上也走同一段代码', async () => {
-    const postgres = new RecordingDb('postgres')
-    const page = await new FoundationService(postgres).dictTypePage({
-      pageNo: 1, pageSize: -1, keyword: null, status: null, dictType: null,
+  pgSuite('postgres', () => {
+    test('同一批断言在 PostgreSQL 上给出同一份结果', async () => {
+      const db = await openPostgres(pgUrl as string)
+      opened.push(db)
+      await seedDictData(db)
+      await seedConfig(db)
+      await expectSameAcrossDialects(new FoundationService(db))
     })
-    expect(page).toEqual({ list: [], total: '0' })
-    // `-1` 走全量分支：只有一条 SELECT，没有 COUNT、没有 LIMIT。
-    expect(postgres.statements.length).toBe(1)
-    expect(postgres.statements[0]?.text).not.toContain('LIMIT')
-    // 表限定列名：`ORDER BY id` 会被解析成输出别名 `CAST(id AS TEXT) AS id`（文本列）。
-    expect(postgres.statements[0]?.text).toContain('ORDER BY system_dict_type.id DESC')
   })
 })

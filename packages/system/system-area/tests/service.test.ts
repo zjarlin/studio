@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   AreaService,
-  areaRouteModule,
+  areaRouteApp,
   type AreaApi,
   type AreaDbConnection,
   type AreaNode,
 } from '../backend/index.ts'
-import { NOT_HANDLED, type LegacyRouteRequest } from '@zjarlin/system-api/shared'
+import { NOT_HANDLED } from '@zjarlin/system-api/shared'
+import type { RouteApp } from '@zjarlin/platform-http/backend'
 import { Area } from '@zjarlin/entity-model/backend'
 import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { sqljsDriver } from '@zjarlin/platform-db/drivers'
@@ -265,75 +266,161 @@ function stubArea(overrides: Partial<AreaApi> = {}): AreaApi {
 }
 
 describe('area 路由', () => {
-  function call(path: string, method = 'GET', init: { query?: string; body?: unknown } = {}): LegacyRouteRequest {
-    const url = `http://example.test/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
+  /**
+   * 直接打 Elysia 应用，**不经过** `system-api` 适配器。
+   *
+   * 这样这一层测的就是「Controller 有哪些端点、每个端点做什么」，而
+   * 信封 / 404 与 405 的区别 / 错误翻译由适配器自己的用例守 —— 两边的
+   * 职责边界与生产装配一致。
+   */
+  function call(
+    app: RouteApp,
+    path: string,
+    method = 'GET',
+    init: { query?: string; body?: unknown; rawBody?: string } = {},
+  ): Promise<unknown | typeof NOT_HANDLED> {
+    const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
+    const body = init.rawBody ?? (init.body === undefined ? undefined : JSON.stringify(init.body))
     const request = new Request(url, {
       method,
-      ...(init.body === undefined
+      ...(body === undefined
         ? {}
-        : { body: JSON.stringify(init.body), headers: { 'content-type': 'application/json' } }),
+        : { body, headers: { 'content-type': 'application/json' } }),
     })
-    return { request, context: { principal: null }, path, query: new URL(request.url).searchParams }
+    // `context` 必填：路由层不再自己从 `Authorization` 解令牌（鉴权是适配器的职责，
+    // 见 `RouteAppRequest.context` 的说明）。这组用例只证明协议与参数解析，给空上下文。
+    return app.handle({ request, path, query: new URL(request.url).searchParams, context: {} })
   }
 
-  test('未登记的路径返回 NOT_HANDLED，交给下一个模块', async () => {
-    const route = areaRouteModule(stubArea())
-    expect(await route.handle(call('/system/area/page'))).toBe(NOT_HANDLED)
-    expect(await route.handle(call('/system/area/tree', 'POST'))).toBe(NOT_HANDLED)
+  test('路由表由实现反查：五个端点各一个方法，不多不少', () => {
+    const app = areaRouteApp(stubArea())
+    expect(app.routes).toEqual([
+      { method: 'GET', path: '/system/area/tree' },
+      { method: 'GET', path: '/system/area/get-by-ip' },
+      { method: 'GET', path: '/system/area/breadcrumb' },
+      { method: 'PUT', path: '/system/area/change-parent' },
+      { method: 'PUT', path: '/system/area/move' },
+    ])
+  })
+
+  test('未登记的路径与方法都交回 NOT_HANDLED', async () => {
+    const app = areaRouteApp(stubArea())
+    expect(await call(app, '/system/area/page')).toBe(NOT_HANDLED)
+    expect(await call(app, '/system/area/tree', 'POST')).toBe(NOT_HANDLED)
   })
 
   test('tree 透传 keyword，get-by-ip 缺失时是空串而不是 500', async () => {
-    const route = areaRouteModule(stubArea())
-    const tree = await route.handle(call('/system/area/tree', 'GET', { query: 'keyword=%E4%B8%9C%E5%9F%8E' }))
+    const app = areaRouteApp(stubArea())
+    const tree = await call(app, '/system/area/tree', 'GET', { query: 'keyword=%E4%B8%9C%E5%9F%8E' })
     expect((tree as AreaNode[])[0]?.name).toBe('东城')
-    expect(await route.handle(call('/system/area/get-by-ip'))).toBeNull()
-    expect(await route.handle(call('/system/area/get-by-ip', 'GET', { query: 'ip=11' }))).toBe('北京市')
+    expect(await call(app, '/system/area/get-by-ip')).toBeNull()
+    expect(await call(app, '/system/area/get-by-ip', 'GET', { query: 'ip=11' })).toBe('北京市')
   })
 
   test('change-parent 接受数字与字符串两种编号形状', async () => {
-    const route = areaRouteModule(stubArea())
-    expect(await route.handle(call('/system/area/change-parent', 'PUT', {
+    const app = areaRouteApp(stubArea())
+    expect(await call(app, '/system/area/change-parent', 'PUT', {
       body: { nodeId: 11, parentId: 0 },
-    }))).toBe(false)
-    expect(await route.handle(call('/system/area/change-parent', 'PUT', {
+    })).toBe(false)
+    expect(await call(app, '/system/area/change-parent', 'PUT', {
       body: { nodeId: '11', parentId: null },
-    }))).toBe(true)
+    })).toBe(true)
   })
 
   test('change-parent 缺字段报「不能为空」，对象值不静默字符串化', async () => {
-    const route = areaRouteModule(stubArea())
-    await expect(route.handle(call('/system/area/change-parent', 'PUT', { body: { parentId: 0 } })))
+    const app = areaRouteApp(stubArea())
+    await expect(call(app, '/system/area/change-parent', 'PUT', { body: { parentId: 0 } }))
       .rejects.toThrow('请求参数 nodeId 不能为空')
-    await expect(route.handle(call('/system/area/change-parent', 'PUT', {
+    await expect(call(app, '/system/area/change-parent', 'PUT', {
       body: { nodeId: { $gt: 0 }, parentId: 0 },
-    }))).rejects.toThrow('请求参数 nodeId 不能为空')
+    })).rejects.toThrow('请求参数 nodeId 不能为空')
   })
 
   test('move 缺 dropType 时是参数错误，不是内部错误', async () => {
-    const route = areaRouteModule(stubArea())
-    await expect(route.handle(call('/system/area/move', 'PUT', { body: { sourceId: 1, targetId: 2 } })))
+    const app = areaRouteApp(stubArea())
+    await expect(call(app, '/system/area/move', 'PUT', { body: { sourceId: 1, targetId: 2 } }))
       .rejects.toThrow('请求参数 dropType 不能为空')
   })
 
-  test('非 JSON 请求体返回「JSON 格式非法」', async () => {
-    const route = areaRouteModule(stubArea())
-    const request = new Request('http://example.test/admin-api/system/area/move', {
+  /**
+   * `call.receive<T>()` 的失败文案**只有一句**。
+   *
+   * 这里是本轮改掉的一处**既有偏离**，不是放松断言：两个端点用的都是
+   * `call.receive<AreaChangeParentCommand>()`，与 `dept` 的 `change-parent` /
+   * `move` 逐字相同的调用形态，在 `PlatformWeb.kt` 里走同一个
+   * `exception<ContentTransformationException> { respondRequestBodyError() }` 分支
+   * → 只剩 `请求体缺失、格式错误或 Content-Type 不受支持`。
+   *
+   * 旧用例断言的是 `JSON 格式非法` / `请求必须是 JSON 对象` 两句。那两句属于
+   * `receiveText()` 风格的手写解析（`RuntimeCrudController` 里逐字可见），
+   * Kotlin 的 area 控制器里一处都没有。来源是台账第 220 行的写侧实测表 ——
+   * 那一轮打的是 TS 宿主 `:49082` 而不是 JVM 容器，于是把 TS 当时的实现
+   * 当成了「JVM 的答案」，用例与实现互相印证、一起错。
+   */
+  test('非 JSON 请求体给「请求体缺失、格式错误或 Content-Type 不受支持」', async () => {
+    const app = areaRouteApp(stubArea())
+    await expect(call(app, '/system/area/move', 'PUT', { rawBody: 'not-json' }))
+      .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
+  })
+
+  test('JSON 解析成功但不是对象时给同一句（receive<T> 不区分）', async () => {
+    const app = areaRouteApp(stubArea())
+    await expect(call(app, '/system/area/move', 'PUT', { rawBody: '[1,2]' }))
+      .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
+  })
+
+  test('字面量 null 也是那一句（与 list-by-condition 的「不带条件」相反）', async () => {
+    const app = areaRouteApp(stubArea())
+    await expect(call(app, '/system/area/move', 'PUT', { rawBody: 'null' }))
+      .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
+  })
+
+  test('Content-Type 必须是 application/json：text/plain + 合法 JSON 也拒', async () => {
+    const app = areaRouteApp(stubArea())
+    // 这条是 receive<T>() 与 receiveText() 最关键的分叉：体是好的，头不对。
+    const body = JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' })
+    const request = new Request('http://localhost/admin-api/system/area/move', {
       method: 'PUT',
-      body: 'not-json',
-      headers: { 'content-type': 'application/json' },
+      body,
+      headers: { 'content-type': 'text/plain' },
     })
-    await expect(route.handle({
+    await expect(app.handle({
       request,
-      context: { principal: null },
       path: '/system/area/move',
       query: new URL(request.url).searchParams,
-    })).rejects.toThrow('JSON 格式非法')
+      context: {},
+    })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
+    // 参数段与大小写都容忍（Ktor 的行为）。
+    for (const contentType of ['application/json;charset=UTF-8', 'APPLICATION/JSON']) {
+      const ok = new Request('http://localhost/admin-api/system/area/move', {
+        method: 'PUT', body, headers: { 'content-type': contentType },
+      })
+      expect(await app.handle({
+        request: ok,
+        path: '/system/area/move',
+        query: new URL(ok.url).searchParams,
+        context: {},
+      })).toBe(true)
+    }
+  })
+
+  test('缺 Content-Type 也是那一句（脚本与探针最容易忘的一条）', async () => {
+    const app = areaRouteApp(stubArea())
+    const request = new Request('http://localhost/admin-api/system/area/move', {
+      method: 'PUT', body: JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' }),
+    })
+    await expect(app.handle({
+      request,
+      path: '/system/area/move',
+      query: new URL(request.url).searchParams,
+      context: {},
+    })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 
   test('错误都是平台 validation（400），不会被包成 500', async () => {
-    const route = areaRouteModule(stubArea())
+    const app = areaRouteApp(stubArea())
     try {
-      await route.handle(call('/system/area/move', 'PUT', { body: { sourceId: 1 } }))
+      await call(app, '/system/area/move', 'PUT', { body: { sourceId: 1 } })
     } catch (error) {
       expect(isPlatformError(error)).toBe(true)
       if (isPlatformError(error)) expect(error.status).toBe(400)
@@ -345,11 +432,11 @@ describe('area 路由', () => {
   test('真实 service：get-by-ip 缺参数是 400（Kotlin 是 NullBody），这一层由 service 决定', async () => {
     const db = await seeded()
     try {
-      const route = areaRouteModule(new AreaService(db))
+      const app = areaRouteApp(new AreaService(db))
       // 走 stub 时 `get-by-ip` 无参数回 null；走真 service 时 `areaIdOf('')` 直接 400。
       // 两者都是「当前实现的真相」—— 前者是路由层契约，后者是 Kotlin
       // `CommonResultResponseTest` 钉住的「请求参数 ip 不能为空」。
-      await expect(route.handle(call('/system/area/get-by-ip'))).rejects.toThrow('请求参数 ip 不能为空')
+      await expect(call(app, '/system/area/get-by-ip')).rejects.toThrow('请求参数 ip 不能为空')
     } finally {
       await db.close()
     }
@@ -358,10 +445,10 @@ describe('area 路由', () => {
   test('真实 service：change-parent 指向不存在的节点是 400，不静默返回 false', async () => {
     const db = await seeded()
     try {
-      const route = areaRouteModule(new AreaService(db))
-      await expect(route.handle(call('/system/area/change-parent', 'PUT', {
+      const app = areaRouteApp(new AreaService(db))
+      await expect(call(app, '/system/area/change-parent', 'PUT', {
         body: { nodeId: 999, parentId: 0 },
-      }))).rejects.toThrow('树节点不存在: 999')
+      })).rejects.toThrow('树节点不存在: 999')
     } finally {
       await db.close()
     }

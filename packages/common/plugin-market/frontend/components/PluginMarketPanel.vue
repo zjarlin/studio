@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import CardMatrix from "@zjarlin/ui-kit/components/CardMatrix";
 import {
+  isKernelPluginCategory,
   PLUGIN_CATEGORY_LABELS,
   PLUGIN_MARKET_KEY,
   pluginRuntimeStateLabel,
@@ -31,12 +32,17 @@ const keyword = ref(
 );
 const showInstalled = ref(urlState.value && route.query.installed === "1");
 /**
- * 内置插件默认**隐藏**。
+ * 内核装配条目默认**隐藏**（`showBuiltIn` 命名沿用历史，语义是「显示内核条目」）。
  *
- * 内置条目（`builtIn`）是宿主自己编译进去的 `CompiletimePlugin` 与各包的 starter：
- * 用户既不能卸载也不能授权，它们只会把真正可安装的插件挤到几十屏之后。所以默认按
- * 「市场 = 可安装的东西」来呈现，需要排查或看全貌时再手动打开开关。
- * 开关本身也**默认关**，并且不写进持久化偏好：这是一次「翻看一下」的临时动作。
+ * `platform` / `layout` / `developer` 三类是宿主自己的开机接线：Cordis、Vue、路由、
+ * 顶栏扩展点、排查工具。用户既不能卸载也不能授权，它们只会把「物联网产品与设备」
+ * 这类真正要用户决定的功能挤到几十屏之后。
+ *
+ * 判定只按分类，不按 `builtIn`：`builtIn` 只说明「构建期就装好了」，不说明
+ * 「它不是功能」。业务类的内置条目在界面上就是「这个应用有什么」，
+ * 藏起来会让用户以为功能没装（真实案例：市场里找不到「物联网产品与设备」）。
+ *
+ * 开关**默认关**，且不写进持久化偏好：这是一次「翻看一下」的临时动作。
  */
 const showBuiltIn = ref(urlState.value && route.query.builtin === "1");
 const categoryFilter = ref<PluginCategory | "all">(
@@ -106,9 +112,9 @@ watch(
 );
 
 /**
- * 除「内置」之外的筛选条件。
+ * 除「内核条目」之外的筛选条件。
  *
- * 单独拆出来是为了让「被隐藏内置筛掉了多少条」复用同一份判定：
+ * 单独拆出来是为了让「被内核规则筛掉了多少条」复用同一份判定：
  * 空态文案要区分「打开开关就能看到」和「搜索真的没命中」，
  * 两处各写一遍条件迟早会漂。
  */
@@ -135,17 +141,19 @@ const recordsMatchingFilters = computed(() => {
   });
 });
 
-/** 内置插件默认隐藏：`showBuiltIn` 关闭时把它们从结果里摘掉。 */
+/** 内核装配条目默认隐藏：`showBuiltIn` 关闭时把 `platform`/`layout`/`developer` 摘掉。 */
 const records = computed(() =>
   showBuiltIn.value
     ? recordsMatchingFilters.value
-    : recordsMatchingFilters.value.filter((record) => !record.manifest.builtIn),
+    : recordsMatchingFilters.value.filter(
+        (record) => !isKernelPluginCategory(record.manifest.category),
+      ),
 );
 
 /**
- * 被「隐藏内置」筛掉的条目数。
+ * 被内核规则筛掉的条目数。
  *
- * 只用来区分两种空态：开关关着且剩下的全是内置项时，给出「打开开关」的出口。
+ * 只用来区分两种空态：开关关着且剩下的全是内核项时，给出「打开开关」的出口。
  */
 const hiddenBuiltInCount = computed(
   () => recordsMatchingFilters.value.length - records.value.length,
@@ -168,11 +176,24 @@ const categoryGroups = computed(() => {
     .filter((group) => group.records.length > 0);
 });
 
+/**
+ * 这个条目能不能装卸。
+ *
+ * 只有 `builtIn` 锁死：它们是宿主开机接线（Vue、路由、端口绑定、布局扩展点），
+ * 卸掉之后页面还在但取不到服务，属于坏状态而不是「功能被关掉」。
+ * `defaultEnabled` 的业务功能是**开着默认值**，不是锁 —— 它必须能关。
+ */
+function isLockedRecord(record: { manifest: { builtIn?: boolean } }): boolean {
+  return record.manifest.builtIn === true;
+}
+
 async function toggle(recordId: string, installed: boolean): Promise<void> {
   const record = market.records.value.find(
     (entry) => entry.manifest.id === recordId,
   );
-  if (record?.manifest.builtIn) return;
+  // `builtIn` 才是「不可装卸」：宿主开机接线卸掉就是白屏。
+  // `defaultEnabled` 的业务功能只是「默认开着」，市场里必须能关掉。
+  if (!record || isLockedRecord(record)) return;
   busy.value = recordId;
   try {
     if (installed) await market.uninstall(recordId);
@@ -248,19 +269,22 @@ function refresh(): void {
       >
         {{ showInstalled ? "全部插件" : "已安装" }}
       </button>
-      <!-- 内置插件默认隐藏：它们由宿主生命周期管理，既不能装卸也不能授权，
-           摆在这里只会把真正可安装的插件挤到后面。想看全貌时手动打开。 -->
+      <!-- 内核装配条目默认隐藏：平台/布局/开发工具是宿主开机接线，既不能装卸也不能
+           授权，摆在这里只会把真正可安装的功能挤到后面。业务功能（含内置的业务包）
+           默认就在列表里，不需要先打开这个开关。 -->
       <button
         class="filter-button built-in-toggle"
         :class="{ active: showBuiltIn }"
         type="button"
         :aria-pressed="showBuiltIn"
         :title="
-          showBuiltIn ? '隐藏宿主内置插件' : '显示宿主内置插件（不可装卸）'
+          showBuiltIn
+            ? '隐藏宿主内核条目（平台 / 布局 / 开发工具）'
+            : '显示宿主内核条目（平台 / 布局 / 开发工具，不可装卸）'
         "
         @click="showBuiltIn = !showBuiltIn"
       >
-        {{ showBuiltIn ? "隐藏内置" : "显示内置" }}
+        {{ showBuiltIn ? "隐藏内核条目" : "显示内核条目" }}
       </button>
       <!-- 抽屉形态没有页面标题栏，刷新按钮跟着筛选条走；页面形态仍留在标题行右侧。 -->
       <button
@@ -321,8 +345,16 @@ function refresh(): void {
             <div class="plugin-content">
               <div class="plugin-title-row">
                 <h2>{{ record.manifest.name }}</h2>
+                <!-- 「内置」= 开机接线，不可装卸；「默认启用」= 构建期就带上但能关掉。
+                     两个徽标说的是不同的东西，不要合并成一个「内置」——
+                     用户看到「内置」会以为点不动，而它其实正是可以关掉的那个。 -->
                 <span v-if="record.manifest.builtIn" class="built-in"
                   >内置</span
+                >
+                <span
+                  v-else-if="record.manifest.defaultEnabled"
+                  class="default-enabled"
+                  >默认启用</span
                 >
                 <span
                   v-else-if="record.manifest.pricing?.type === 'paid'"
@@ -403,7 +435,7 @@ function refresh(): void {
                 :class="{ installed: record.state === 'installed' }"
                 type="button"
                 :disabled="
-                  record.manifest.builtIn ||
+                  isLockedRecord(record) ||
                   record.state === 'installing' ||
                   record.state === 'checking' ||
                   busy === record.manifest.id
@@ -413,7 +445,7 @@ function refresh(): void {
                 "
               >
                 {{
-                  record.manifest.builtIn && record.state === "installed"
+                  isLockedRecord(record) && record.state === "installed"
                     ? "内置"
                     : record.state === "checking"
                       ? "检查授权"
@@ -431,15 +463,15 @@ function refresh(): void {
         </CardMatrix>
       </section>
     </div>
-    <!-- 空态要分清两件事：被「隐藏内置」筛没了（只需打开开关），和搜索真的没命中。 -->
+    <!-- 空态要分清两件事：被内核规则筛没了（只需打开开关），和搜索真的没命中。 -->
     <p v-else-if="!showBuiltIn && hiddenBuiltInCount > 0" class="empty-state">
-      全部 {{ hiddenBuiltInCount }} 个插件都是宿主内置项（不可装卸）。
+      这里的 {{ hiddenBuiltInCount }} 项都是宿主内核装配项，不可装卸。
       <button
         class="empty-state-action"
         type="button"
         @click="showBuiltIn = true"
       >
-        显示内置插件
+        显示内核条目
       </button>
     </p>
     <p v-else class="empty-state">没有匹配的插件</p>
@@ -545,7 +577,7 @@ h1 {
   border-color: var(--el-color-primary, #409eff);
   color: var(--el-color-primary, #409eff);
 }
-/* 内置开关默认关：关闭态用虚线边框说明「这是可选的额外范围」，
+/* 内核条目开关默认关：关闭态用虚线边框说明「这是可选的额外范围」，
    与「已安装」那种实际生效的筛选条件区分开。 */
 .filter-button.built-in-toggle:not(.active) {
   border-style: dashed;
@@ -603,6 +635,7 @@ h1 {
 }
 /* 徽标是固定词条，折行只会变成「运行 / 中」，一律不参与收缩。 */
 .plugin-title-row .built-in,
+.plugin-title-row .default-enabled,
 .plugin-title-row .paid,
 .plugin-title-row .runtime-status {
   flex: 0 0 auto;
@@ -617,6 +650,15 @@ h1 {
     transparent
   );
   color: var(--el-color-primary, #409eff);
+  font-size: 11px;
+}
+/* 「默认启用」用中性色：它不是付费也不是内核，只是一句「构建期就开着了」，
+   用主色会让人误以为和「内置」同义、点不动。 */
+.default-enabled {
+  padding: 2px 6px;
+  border: 1px dashed var(--el-border-color, #3b4350);
+  border-radius: 4px;
+  color: var(--el-text-color-secondary, #9ca3af);
   font-size: 11px;
 }
 .paid {

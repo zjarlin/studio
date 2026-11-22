@@ -277,7 +277,7 @@ export class PluginMarket extends Service {
       this.bindRegistrationOwner(normalizedManifest.id, owner);
       if (
         wasPlaceholder &&
-        normalizedManifest.builtIn &&
+        (normalizedManifest.builtIn || normalizedManifest.defaultEnabled) &&
         !normalizedManifest.hostManaged &&
         (normalizedManifest.plugin || normalizedManifest.load)
       ) {
@@ -426,12 +426,21 @@ export class PluginMarket extends Service {
     );
   }
 
-  /** 按注册顺序安装所有内置插件；依赖顺序由发现器的文件名决定。 */
+  /**
+   * 按注册顺序安装「启动即启用」的插件；依赖顺序由发现器的目录顺序决定。
+   *
+   * 两类都算启动即启用，差别只在用户能不能关掉它：
+   *   * `builtIn`：宿主开机接线（Vue、路由、端口绑定）。卸掉就是白屏，市场不给按钮。
+   *   * `defaultEnabled`：构建期就带上的**业务功能**。刚装好这个应用时不该让用户先去
+   *     点一次安装，但它是功能、不是接线，所以市场里必须能关掉 —— 这就是热插拔。
+   *
+   * `hostManaged` 的条目已经由宿主启动流程应用过，这里只负责真正需要装 Fiber 的项。
+   */
   async installBuiltIns(): Promise<void> {
     for (const id of [...this.registrationOrder]) {
       const manifest = this.manifests.get(id);
-      // `hostManaged` 的条目已经由宿主启动流程应用过，这里只负责真正需要装 Fiber 的内置项。
-      if (manifest?.builtIn && !manifest.hostManaged) await this.install(id);
+      if (!manifest || manifest.hostManaged) continue;
+      if (manifest.builtIn || manifest.defaultEnabled) await this.install(id);
     }
   }
 

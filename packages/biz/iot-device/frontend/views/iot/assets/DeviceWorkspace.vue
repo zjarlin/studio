@@ -10,7 +10,20 @@
 -->
 
 <template>
-    <div class="assets-layout">
+    <!--
+      服务没装配时（市场里把「物联网产品与设备」卸掉）必须明说，不能画空态。
+      空态说的是「你还没有数据」——那句话在这里是假的：数据在，只是取数的实现被卸了。
+      用户看到「还没有产品」会去建产品，建完还是空的，只会以为数据丢了。
+    -->
+    <div v-if="!service" class="assets-unavailable">
+        <el-empty description="「物联网产品与设备」未启用" :image-size="96">
+            <span class="assets-pane__hint">
+                这个页面的取数与保存由该功能包提供，它当前没有装配。
+            </span>
+            <span class="assets-pane__hint">请在右上角「插件市场」里装上它，再回到这一页。</span>
+        </el-empty>
+    </div>
+    <div v-else class="assets-layout">
         <section class="assets-pane assets-pane--products">
             <header class="assets-pane__head">
                 <div class="assets-pane__title">
@@ -18,11 +31,11 @@
                     <span v-if="productCountText" class="assets-pane__count">{{ productCountText }}</span>
                 </div>
                 <div class="assets-pane__head-actions">
-                    <!-- 组件库是租户级复用资产，不挂在产品下：产品栏上方单独一个图标入口。 -->
-                    <el-tooltip content="组件库" placement="bottom">
-                        <el-button class="assets-pane__library" :icon="Box" circle size="small" aria-label="打开组件库"
-                            @click="componentLibraryVisible = true" />
-                    </el-tooltip>
+                    <!--
+              工具按钮由别的功能包注册（组件库属于「装配」包）：装上去就有，卸掉就消失，
+              本包不需要 import 它，也就不再被它绑死。渲染顺序由注册时的 `order` 决定。
+            -->
+                    <component :is="tool.component" v-for="tool in workspaceTools" :key="tool.key" />
                     <el-button type="primary" plain size="small" @click="openProduct('create')">
                         <el-icon class="mr-5px">
                             <Plus />
@@ -151,8 +164,6 @@
         </section>
 
 
-        <ComponentLibraryDrawer v-model="componentLibraryVisible" />
-
         <IotProductDetail ref="productDetailRef" @success="loadProducts" />
         <IotDeviceDetail ref="deviceDetailRef" @success="handleDeviceSaved" />
 
@@ -174,11 +185,11 @@ import IotProductDetail from './product/ProductDetail.vue'
 import CategoryManager from './category/CategoryManager.vue'
 
 import IotDeviceDetail from './device/DeviceDetail.vue'
-import { ComponentLibraryDrawer } from '@iot-assembly/views/iot/assembly/public'
 import TreeCascader from '@ui-kit/components/TreeCascader/TreeCascader.vue'
-import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
-import { IOT_DEVICE_SERVICE_TOKEN, type AssetTreeRow, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
+import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useWorkspaceTools } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
 import {
     categoryIdsOf,
     categoryTreeOptions,
@@ -192,6 +203,10 @@ import {
     selectionWhenFiltered,
     toRows
 } from './asset-tree.mjs'
+// 产品树的一行就是产品本身（分类只是筛选字段）：行结构由 `asset-tree` 的规则声明，
+// 页面不再自己拼一个同形的 `TreeRow` 类型 —— 那种「页面里另起一个没有来源的接口」
+// 在宿主 tsconfig 把本包排除时不会报错，只有独立消费方编译才炸。
+import type { ProductNode } from './asset-tree.mjs'
 
 defineOptions({ name: 'IotAssets' })
 
@@ -209,16 +224,20 @@ const productId = ref<string>('')
 const deviceTotal = ref(0)
 const deviceQuery = reactive({ pageNo: 1, pageSize: 10 })
 const productTreeRef = ref()
-const componentLibraryVisible = ref(false)
 const productDetailRef = ref()
 const deviceDetailRef = ref()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+// 服务是**可装卸**的：市场里装上/卸掉提供方时，容器里的绑定随之变化。
+// `injectService()` 只在 setup 读一次，拿到的实现会在卸载后失效而页面察觉不到，
+// 所以这里用会重算的 `useService`；每次生效变化都重新走一遍取数。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN)
+// 工具栏由注册表驱动：装配包装上去，组件库按钮立刻出现；卸掉立刻消失。
+const workspaceTools = useWorkspaceTools()
 
 // 级联器要带层级的选项：父分类也能选（筛整支），选完回显完整路径。
 const productCategoryTree = computed(() => categoryTreeOptions(productCategories.value))
 const deviceCategoryTree = computed(() => categoryTreeOptions(deviceCategories.value))
 
-const productRows = computed<TreeRow[]>(() => {
+const productRows = computed<ProductNode[]>(() => {
     const scope = categoryScope(productCategories.value, productCategoryId.value)
     const text = productKeyword.value.trim().toLowerCase()
     return toRows(products.value)
@@ -243,10 +262,10 @@ const deviceCountOf = (row: Record<string, any>) => {
 }
 
 async function loadProducts() {
-    if (!service) return
+    if (!service.value) return
     productLoading.value = true
     try {
-        const page = await service.getIotProductPage({ pageNo: 1, pageSize: 200 })
+        const page = await service.value.getIotProductPage({ pageNo: 1, pageSize: 200 })
         products.value = page.list ?? []
         // 只有产品真的不在了才丢弃选中；重新载入不该把用户当前看的设备列表清空。
         const kept = selectionWhenFiltered(products.value, productId.value)
@@ -261,7 +280,7 @@ async function loadProducts() {
 }
 
 async function loadDevices() {
-    if (!service) return
+    if (!service.value) return
     const query = buildDeviceQuery({
         productId: productId.value,
         categoryId: deviceCategoryId.value,
@@ -276,7 +295,7 @@ async function loadDevices() {
     }
     deviceLoading.value = true
     try {
-        const page = await service.getIotDevicePage(query)
+        const page = await service.value.getIotDevicePage(query)
         devices.value = page.list ?? []
         deviceTotal.value = Number(page.total ?? 0)
     } finally {
@@ -300,7 +319,7 @@ function scheduleDeviceReload() {
     deviceKeywordTimer = setTimeout(reloadDevices, 300)
 }
 
-function selectProduct(row: TreeRow) {
+function selectProduct(row: ProductNode) {
     const state = nextProductSelection(
         { productId: productId.value, deviceKeyword: deviceKeyword.value, deviceCategoryId: deviceCategoryId.value },
         row.id
@@ -340,11 +359,11 @@ function clearDeviceFilters() {
  * 这两个按钮就在产品行上，行本身就指明了目标；不需要先把产品切成当前选中
  * （那会连带清空右栏的设备筛选），副作用比动作本身还大。
  */
-function editProductNode(row: TreeRow) {
+function editProductNode(row: ProductNode) {
     productDetailRef.value?.open('update', row.id)
 }
 
-function removeProductNode(row: TreeRow) {
+function removeProductNode(row: ProductNode) {
     removeProduct({ id: String(row.id), name: row.name })
 }
 
@@ -378,13 +397,13 @@ function createDeviceUnderProduct(target?: EntityId) {
 }
 
 async function handleDeviceSaved(savedId?: EntityId) {
-    if (!service) return
+    if (!service.value) return
     if (savedId !== undefined && pendingProductId.value) {
         const product = pendingProductId.value
         pendingProductId.value = ''
         try {
-            const view = await service.getIotDeviceAssembly(savedId)
-            await service.applyIotDeviceProduct({
+            const view = await service.value.getIotDeviceAssembly(savedId)
+            await service.value.applyIotDeviceProduct({
                 deviceId: savedId,
                 productId: product,
                 expectedRevision: view.revision
@@ -398,26 +417,26 @@ async function handleDeviceSaved(savedId?: EntityId) {
 }
 
 async function removeProduct(subject: { id: string; name: string }) {
-    if (!service) return
+    if (!service.value) return
     // 取消确认不是失败：吞掉 MessageBox 的 reject，避免按钮直连时抛未处理异常。
     const confirmed = await ElMessageBox.confirm(
         `删除产品“${subject.name}”？其下的设备会保留。`,
         '删除产品'
     ).then(() => true, () => false)
     if (!confirmed) return
-    await service.deleteIotProduct(subject.id)
+    await service.value.deleteIotProduct(subject.id)
     ElMessage.success('产品已删除')
     await loadProducts()
 }
 
 async function removeDevice(row: Record<string, any>) {
-    if (!service) return
+    if (!service.value) return
     const confirmed = await ElMessageBox.confirm(
         `删除设备“${row.name}”？历史数据保留。`,
         '删除设备'
     ).then(() => true, () => false)
     if (!confirmed) return
-    await service.deleteIotDevice(row.id)
+    await service.value.deleteIotDevice(row.id)
     ElMessage.success('设备已删除')
     await loadDevices()
 }
@@ -435,10 +454,10 @@ function openCategory(kind: 'product' | 'device') {
 }
 
 async function reloadCategories() {
-    if (!service) return
+    if (!service.value) return
     const [productTree, deviceTree] = await Promise.all([
-        service.getIotProductCategoryTree(),
-        service.getIotDeviceCategoryTree()
+        service.value.getIotProductCategoryTree(),
+        service.value.getIotDeviceCategoryTree()
     ])
     productCategories.value = productTree ?? []
     deviceCategories.value = deviceTree ?? []
@@ -449,7 +468,7 @@ function openProduct(mode: 'create' | 'update', id?: EntityId) {
 }
 
 async function bootstrap() {
-    if (!service) return
+    if (!service.value) return
     await reloadCategories()
     await loadProducts()
     // 首个产品自动选中，用户打开页面即看到可操作的设备列表。
@@ -461,6 +480,15 @@ async function bootstrap() {
 }
 
 onMounted(bootstrap)
+
+// 装上之后要立刻有数据，不能等用户手动刷新：热插拔的「装」必须等价于「重开这一页」。
+watch(service, (next) => {
+    if (!next) return
+    productId.value = ''
+    devices.value = []
+    deviceTotal.value = 0
+    bootstrap()
+})
 </script>
 
 <style scoped>

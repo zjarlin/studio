@@ -7,7 +7,6 @@ export const DEFAULT_ALIASES = [
   ['@iot-assembly/', 'studio/packages/biz/iot-assembly/frontend/'],
   ['@iot-overview/', 'studio/packages/biz/iot-overview/frontend/'],
   ['@iot-driver/', 'studio/packages/biz/iot-driver/frontend/'],
-  ['@iot-workorder/', 'studio/packages/biz/iot-workorder/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot-data/frontend/'],
   ['@iot-device/', 'studio/packages/biz/iot-device/frontend/'],
   // 组态功能包：11 个能力包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
@@ -54,7 +53,6 @@ export const PACKAGE_PROVIDERS = [
   ['@iot-assembly/', '@zjarlin/iot-assembly-ui'],
   ['@iot-overview/', '@zjarlin/iot-overview-ui'],
   ['@iot-driver/', '@zjarlin/iot-driver-ui'],
-  ['@iot-workorder/', '@zjarlin/iot-workorder-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],
   ['@iot-device/', '@zjarlin/iot-device-ui'],
   ['@zjarlin/scada-evaluator/', '@zjarlin/scada-evaluator'],

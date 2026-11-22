@@ -12,7 +12,9 @@ export type { HostI18nPort } from '../../shared/i18n.ts'
 
 const fallbackPort: HostI18nPort = {
   translate: (key: string) => key,
-  locale: () => 'zh-CN'
+  locale: () => 'zh-CN',
+  // 没有宿主词表可合并：独立预览 / 单元测试里词条就是键名本身。
+  registerMessages: () => {}
 }
 
 const current = (): HostI18nPort => resolveService(HOST_I18N) ?? fallbackPort

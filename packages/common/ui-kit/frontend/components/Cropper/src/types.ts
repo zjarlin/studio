@@ -6,3 +6,6 @@ export interface CropendResult {
 }
 
 export type { Cropper }
+
+/** `cropperjs` 的初始化选项；组件默认值覆盖了其中的常用项。 */
+export type CropperOptions = Cropper.Options

@@ -1,31 +1,31 @@
 /**
  * 字典与系统参数读侧的协议契约。
  *
- * 与 `system-area` 同一手法：**结构类型**描述数据库能力，不 import ORM。
- * 本包同时有 `frontend/` 半边（参数配置、字典、岗位三个页面），前端的类型检查
- * 不该为了一个后端类型去解析 TypeORM 的 `fs` / `net`。
+ * 与 `system-area` 同一手法：**结构类型**描述数据库能力。区别是这里**直接指向
+ * 真实类型**（`Pick<DbConnection, …>`）而不是手抄一份子集 —— 第一版手抄的
+ * `FoundationDbConnection` 只声明了 `query` / `transaction`，于是读取路径永远是
+ * 手写 SQL；而 TypeORM 的 `find` / `QueryBuilder` 签名（例如
+ * `FindOptionsSelectByString<T>` 是可变 `string[]`）一旦手抄就会失真，
+ * 真连接传不进来。契约要么指向真实类型，要么就会随库升级悄悄漂。
+ *
+ * 为什么可以 import `@zjarlin/platform-db/backend`（会带进 typeorm 的类型）：
+ * `frontend/` 从不 import `backend/` —— 三个页面（参数配置、字典、岗位）只 import
+ * `@zjarlin/system-api/system/…` 走 HTTP。`import type` 在 `verbatimModuleSyntax`
+ * 下被完全擦除，不会进前端产物。
  */
+import type { DbConnection, DbSession } from '@zjarlin/platform-db/backend'
 
-/** 单次参数化查询的返回。 */
-export interface FoundationDbQueryResult<R extends object = Record<string, unknown>> {
-  readonly rows: R[]
-  /** 实际影响行数；读侧不用它，保留是为了与其它包的连接契约同形。 */
-  readonly affected: number
-}
+/** 同一事务会话内的能力（`manager()` 与池上那次调用**同一会话**）。 */
+export type FoundationDbSession = DbSession
 
-/** 同一事务会话内的参数化查询。 */
-export interface FoundationDbSession {
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<FoundationDbQueryResult<R>>
-}
-
-export interface FoundationDbConnection extends FoundationDbSession {
-  /** 方言标识：`postgres` 用 `$1..$n`，`sqljs` 用 `?`。 */
-  readonly dialect: string
-  transaction<T>(fn: (session: FoundationDbSession) => Promise<T>): Promise<T>
-}
+/**
+ * 本包需要的连接表面。
+ *
+ * `Pick` 三项而不是 `DbConnection` 整体：`query` / `setEntities` 不该出现在
+ * 字典读侧的实现里 —— 少了这把刀，就没人会「顺手」再写一条 SQL 绕过实体。
+ * （`system-user` 的写侧仍需 `query`，那里显式 `Pick` 上了。）
+ */
+export type FoundationDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
 
 /**
  * `system_dict_data` 的一行（原始列名）。

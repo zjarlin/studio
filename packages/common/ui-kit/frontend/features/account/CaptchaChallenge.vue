@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import request from '@ui-kit/config/axios'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@ui-kit/locales'
+import {
+    ServerCaptchaService,
+    type CaptchaChallenge,
+    type CaptchaPoint,
+    type CaptchaType
+} from '../../../shared/captcha.ts'
 import {
     CAPTCHA_HEIGHT,
     CAPTCHA_WIDTH,
     createCaptchaSession,
-    scaleCaptchaPoint,
-    type CaptchaChallenge,
-    type CaptchaPoint,
-    type CaptchaType
+    scaleCaptchaPoint
 } from './captcha.mjs'
 
 const props = defineProps<{ type: CaptchaType }>()
@@ -21,12 +24,8 @@ const cursor = ref({ x: CAPTCHA_WIDTH / 2, y: CAPTCHA_HEIGHT / 2 })
 const keyboardCursor = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
-const session = createCaptchaSession({
-    type: props.type,
-    post: (url, data, signal) => request.postOriginal({
-        url, data, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-    })
-})
+const captchaPort = requireService(ServerCaptchaService)
+const session = createCaptchaSession({ type: props.type, port: captchaPort })
 const canVerify = computed(
     () =>
         challenge.value &&

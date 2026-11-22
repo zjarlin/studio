@@ -2,8 +2,28 @@
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot-assembly"`，
-产品/设备详情页的七个装配页签（模型、组件、接入、动作、事件、实时数据、采集历史）
-与「接入」里用的协议接入面板就同时到位，不需要再引用包内任何深层文件。
+产品/设备详情页的七个装配页签（模型、组件、接入、动作、事件、实时数据、采集历史）、
+产品栏上的「组件库」按钮与「接入」里用的协议接入面板就同时到位，不需要再引用包内任何深层文件。
+
+## 在市场里是热插拔条目
+
+市场条目 `iot/assembly-panels`（`defaultEnabled: true`，**不是** `builtIn`）：它是**功能**
+不是接线，卸掉之后「产品与设备」页面仍然完整可读，只是少了七个页签和组件库入口 ——
+那正是用户可能想关掉的东西。
+
+装/卸之所以真的生效，靠的是「页面不 import 本包」这条线：
+
+| 提供物 | 注册表 | 页面侧 |
+| --- | --- | --- |
+| 七个页签 | `registerWorkspacePanel('iot.assembly.<section>', loader, { section })` | `useWorkspacePanel(key)` → `ComputedRef<boolean>`，装上有页签、卸掉没页签 |
+| 组件库入口 | `registerWorkspaceTool('iot.assembly.component-library', { title, order: 60, loader })` | `useWorkspaceTools()` → 按 `order` 排好的按钮列表 |
+
+两者都在 `installAssemblyPanels()` 里注册、在返回的清理函数里回收，`cordis-plugin.ts`
+把它交给 `ctx.effect(...)`，所以 Fiber 释放即撤销注册。
+
+⚠️ 页面侧模板里**不要**写成 `panels.models` 这种「把 `ComputedRef` 收进普通对象」的形态：
+`<script setup>` 只解包顶层 ref，对象里的 ref 恒为真，页签就再也卸不掉（真实缺陷）。
+每个页签各用一个顶层 `const xxxPanel = useWorkspacePanel(...)`。
 
 ## 页面
 
@@ -13,18 +33,24 @@
 | 入口 | 注册键 | 组件 |
 | --- | --- | --- |
 | `installAssemblyPanels()` | `iot.assembly.models` / `components` / `access` / `actions` / `events` / `observations` / `history` | `frontend/views/iot/assembly/AssemblyWorkspace.vue`（按 `section` 渲染不同面板） |
+| `installAssemblyPanels()` | 工具 `iot.assembly.component-library` | `frontend/views/iot/assembly/authoring/ComponentLibraryTool.vue`（图标按钮 + 抽屉，整块归本包） |
 
 `pages.ts` 仍然 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`：门禁第 1 条要求
 `exports['./pages']` 存在且指向包根 `pages.ts`，glob 让包内 `.vue` 都能被宿主构建器看见。
 **不要因为「没有页面」就删 `pages.ts` 或改成空 glob** —— 那不是清理，是破契约。
 
-宿主必须做的两件事（`ui/src/main.ts` 已具备）：
+宿主**不需要**在 `main.ts` 里手写任何装配代码：`virtual:cordis-plugins` 会发现本包的
+`./cordis-plugin` 入口并登记成市场条目，`apply(ctx)` 负责两件事 ——
 
-1. mount 之前调一次 `installAssemblyPanels()`：不调时注册表为空，产品/设备详情除「基本信息」
-   外的每个页签都显示「未注册详情面板」；
-2. 把三条文案并进全局 i18n：`assemblyMessages` → `iotAssembly`、`modelMessages` → `iotModels`、
-   `setupMessages` → `iotSetup`，接入面板文案 `ingestionMessages` → `iotIngestion`
-   （走 `configureMessages(..., flattenMessages(x, '<前缀>'))`）。
+1. `ctx.effect(() => installAssemblyPanels(), 'iot.assembly-panels')`：注册七个页签与组件库入口，
+   Fiber 释放时回收。**不要再在 `main.ts` 里调一次 `installAssemblyPanels()`** —— 那会让
+   `registerWorkspacePanel` 撞「详情面板已注册」的重复键错误，也让卸载变成假动作；
+2. 把四条文案并进全局 i18n：`assemblyMessages` → `iotAssembly`、`modelMessages` → `iotModels`、
+   `setupMessages` → `iotSetup`、`ingestionMessages` → `iotIngestion`
+   （走 `i18n.registerMessages(flattenMessages(x, '<前缀>'))`）。
+
+`inject: ['host:i18n']` 保证文案端口就绪后才 `apply`；`ctx.get('host:i18n')!` 的 `!` 只是
+让 TS 与契约对齐（Cordis 的 `ctx.get` 类型区分不了「已 inject」）。
 
 ## 目录结构
 
@@ -37,7 +63,7 @@ frontend/views/iot/assembly/
   public.ts                       公开入口：installAssemblyPanels / ComponentLibraryDrawer / 类型 / 三套文案
   AssemblyWorkspace.vue           唯一的装配工作台（按 section 切面板）
   access/                         本体 + 组件实例的接入编排、连接/点位聚合、隔离范围
-  authoring/                      组件创建向导、组件库抽屉、协议选择
+  authoring/                      组件创建向导、组件库抽屉与工具栏入口、协议选择
   components/                     组件库表格、成套清单、实例只读列表
   connection/                     连接向导、端点字段、SSH 隧道、连接校验
   control/                        动作与事件编辑
@@ -67,11 +93,12 @@ frontend/views/iot/ingestion/
 
 ## 边界与门禁
 
-- 唯一跨包引用点：`biz/iot` 的 `AssetsWorkspace.vue` 从
-  `@iot-assembly/views/iot/assembly/public` 取 `ComponentLibraryDrawer`（产品栏上方的「组件库」
-  图标）。**这是设计好的单向依赖**（`iot` → `iot-assembly`），反向不允许：`iot-assembly`
-  不得 import `@iot-device/*`，否则两个包成环。`biz/iot-device` 的 `peerDependencies` 里那条
-  `"@zjarlin/iot-assembly-ui": "workspace:*"` 就是为了它。
+- **本包与 `iot-device` 之间已没有跨包 import**：组件库入口（`ComponentLibraryTool.vue`
+  = 图标按钮 + 抽屉 + 打开状态）整块归本包，由 `installAssemblyPanels()` 注册进工作台的工具栏
+  注册表；`iot-device` 只渲染注册表里拿到的组件，不认识本包。方向仍是单向
+  （`iot-device` 消费 `iot-assembly` 的注册结果，不是 import 它），反向依旧不允许：
+  `iot-assembly` 不得 import `@iot-device/*`，否则两个包成环。
+  以前的 `peerDependencies` 里那条 `"@zjarlin/iot-assembly-ui": "workspace:*"` 已随编译期引用一起删除。
 - 跨切片只认 `public.ts`：`assembly/**`、`ingestion/**` 内部文件（含 `api`、`useAssembly.ts`
   之外的子组件）不得被其他切片或宿主直连，门禁第 5 条会判。
 - 依赖只声明 `peerDependencies`（`vue`、`vue-i18n`、`element-plus`、`ag-grid-community` /
@@ -129,6 +156,10 @@ node studio/scripts/feature-package-check/cli.mjs
   `ui/scripts/{access-instances,protocol-setup,ingestion-fields,modbus-configuration}.e2e.mjs`、
   `ui/scripts/{connection-endpoint,product-template,modbus-mapping,connection-parameters,protocol-address,assembly-i18n}.test.mjs`、
   `./studio/kotlin test -m iot-assembly` —— **这些文件在当前仓库里都不存在**，不要照着跑。
+- 「装上/卸掉」的机器判据在宿主夹具：`cd ui && npm run test:iot-hotplug:browser`
+  （7 项，含「卸掉本包 → 组件库按钮消失、七个页签只剩基本信息、产品数据不受影响」与
+  「再装回来不刷新即复原」）。这条已经接进 182 流水线，本地也能跑。
 - 界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：产品/设备详情能进
-  七个页签、组件库能建「协议 + 物模型」组件、接入页能加连接并试读、保存后重进数据一致、
-  未调 `installAssemblyPanels()` 时页签显示「未注册详情面板」（负样本）。
+  七个页签、组件库能建「协议 + 物模型」组件、接入页能加连接并试读、保存后重进数据一致。
+  负样本不是「显示未注册详情面板」——提供方没装时那七个页签**根本不渲染**（见上文热插拔一节）。
+  真正会显示「未注册详情面板」的是另一种情况：注册表说有这个 key、但 loader 解析不到组件。

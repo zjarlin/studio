@@ -26,20 +26,13 @@
 <script lang="ts" setup>
 import { computed, useAttrs } from 'vue'
 import { getBoolDictOptions, getIntDictOptions, getStrDictOptions } from '../../../host'
+import type { DictSelectProps } from './types'
 
 defineOptions({ name: 'DictSelect' })
 
 const attrs = useAttrs()
 
-// 接受父组件参数
-interface Props {
-  dictType: string // 字典类型
-  valueType?: 'str' | 'int' | 'bool' // 字典值类型
-  selectType?: 'select' | 'radio' | 'checkbox' // 选择器类型，下拉框 select、多选框 checkbox、单选框 radio
-  formCreateInject?: any
-}
-
-const props = withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<DictSelectProps>(), {
   valueType: 'str',
   selectType: 'select'
 })

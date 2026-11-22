@@ -21,7 +21,6 @@ export class LocalCaptchaService extends CaptchaService {
 @Single(CompiletimePlugin)
 export class CaptchaCompiletimePlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
-    id: 'host/captcha',
     name: '行为验证码',
     description: '提供滑块校验与本地挑战签发。',
     category: 'platform',

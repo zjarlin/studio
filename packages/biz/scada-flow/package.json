@@ -8,6 +8,7 @@
     ".": "./frontend/flow/FlowEditor.vue",
     "./editor": "./frontend/flow/FlowEditor.vue",
     "./canvas": "./frontend/flow/FlowCanvas.vue",
+    "./types": "./frontend/flow/types.ts",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },

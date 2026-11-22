@@ -19,6 +19,45 @@ function cleanSearch(value) {
 }
 
 /**
+ * 元数据里声明的查询操作符：`column[].searchOperator`。
+ *
+ * Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该等值还是模糊。
+ * 让页面去改 Avue 的行为会变成「每个资源都要写一段胶水」；这里按元数据把键改写成
+ * `name__like`，后端 `page()` 的后缀解析接住它。没声明的一律保持等值，与既有资源
+ * 语义完全一致 —— 升级不会悄悄改变任何已登记资源的查询结果。
+ */
+const SEARCH_OPERATORS = new Set(['like', 'gte', 'lte', 'in'])
+
+function searchOperators(metadata) {
+  const columns = metadata?.option?.column
+  if (!Array.isArray(columns)) return new Map()
+  const operators = new Map()
+  for (const column of columns) {
+    if (!column || typeof column !== 'object') continue
+    const { prop, searchOperator } = column
+    if (typeof prop === 'string' && SEARCH_OPERATORS.has(searchOperator)) {
+      operators.set(prop, searchOperator)
+    }
+  }
+  return operators
+}
+
+/**
+ * 把 Avue 的 `{ name: 'x' }` 按元数据改写成 `{ name__like: 'x' }`。
+ *
+ * 只在列自己声明了操作符时改写；未声明的键原样保留，所以后端仍然按等值处理，
+ * 旧登记不需要任何改动。
+ */
+export function applySearchOperators(search, metadata) {
+  const operators = searchOperators(metadata)
+  if (operators.size === 0) return search
+  return Object.fromEntries(Object.entries(search).map(([key, value]) => {
+    const operator = operators.get(key)
+    return operator ? [`${key}__${operator}`, value] : [key, value]
+  }))
+}
+
+/**
  * 后端分页计数收敛成 number。
  *
  * `page.total` 经 `avue-crud` 的 `defaultPage.total` 直接进 `ElPagination`，而 Element Plus
@@ -119,7 +158,7 @@ export function createController(service, state, messages) {
     update: (row, _index, done, stop) => mutate('update', row, done, stop),
     remove: (row, _index, done) => mutate('delete', row, done),
     async search(value, done) {
-      state.search = cleanSearch(value)
+      state.search = applySearchOperators(cleanSearch(value), state.metadata)
       state.page.currentPage = 1
       try { await load() } finally { done?.() }
     },

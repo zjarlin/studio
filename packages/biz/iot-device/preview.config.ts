@@ -43,8 +43,9 @@ export default {
         { find: /^@\//, replacement: hostSrc + '/' },
         { find: '@studio', replacement: studioPackages },
         // 与 ui/vite.config.ts 同一顺序：`@iot-assembly` 必须排在 `@iot-device` 之前。
-        // 产品与设备（本包）从 `@iot-assembly/views/iot/assembly/public` 取组件库抽屉，
-        // 少了这条预览 `DeviceWorkspace.vue` 会解析失败。
+        // 本包已经不 import `@iot-assembly`（组件库入口改成注册表驱动，见 README「边界与门禁」），
+        // 这条别名留着是因为预览还兼作 out-of-tree 的 iot-assembly 组件的宿主——
+        // 它自己的切片内部 import 走 `@iot-assembly/...`，少了就会解析失败。
         {
           find: '@iot-assembly',
           replacement: fileURLToPath(new URL('../iot-assembly/frontend', import.meta.url))

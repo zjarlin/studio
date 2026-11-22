@@ -50,6 +50,7 @@ import { createImageViewer } from '@ui-kit/components/ImageViewer'
 
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
+import type { UploadImageFileType, UploadImgsEmits } from './types'
 
 defineOptions({ name: 'UploadImgs' })
 
@@ -60,18 +61,6 @@ const imagePreview = (imgUrl: string) => {
     urlList: [imgUrl]
   })
 }
-
-type FileTypes =
-  | 'image/apng'
-  | 'image/bmp'
-  | 'image/gif'
-  | 'image/jpeg'
-  | 'image/pjpeg'
-  | 'image/png'
-  | 'image/svg+xml'
-  | 'image/tiff'
-  | 'image/webp'
-  | 'image/x-icon'
 
 const props = defineProps({
   modelValue: propTypes.oneOfType<string | string[]>([String, Array<String>]).isRequired,
@@ -98,7 +87,7 @@ const uploadList = ref<UploadUserFile[]>([])
 const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
   const imgSize = rawFile.size / 1024 / 1024 < props.fileSize
   const imgType = props.fileType
-  if (!imgType.includes(rawFile.type as FileTypes))
+  if (!imgType.includes(rawFile.type as UploadImageFileType))
     ElNotification({
       title: '温馨提示',
       message: '上传图片不符合所需的格式！',
@@ -111,15 +100,10 @@ const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
       type: 'warning'
     })
   uploadNumber.value++
-  return imgType.includes(rawFile.type as FileTypes) && imgSize
+  return imgType.includes(rawFile.type as UploadImageFileType) && imgSize
 }
 
-// 图片上传成功
-interface UploadEmits {
-  (e: 'update:modelValue', value: string[]): void
-}
-
-const emit = defineEmits<UploadEmits>()
+const emit = defineEmits<UploadImgsEmits>()
 const uploadSuccess: UploadProps['onSuccess'] = (res: any): void => {
   ElMessage.success('上传成功')
   // 删除自身

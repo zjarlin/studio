@@ -1,12 +1,12 @@
 /**
  * 协议入参的解析与文案。
  *
- * 单独一个文件而不是留在 `route.ts`：REST（`?id=…`）与 tRPC（`input.id`）都要解析
- * 同一批参数，而失败文案是**用户可见的契约** —— Kotlin 侧
+ * 单独一个文件而不是留在 `route.ts`：同一批参数被多条端点（query / 请求体）反复解析，
+ * 而失败文案是**用户可见的契约** —— Kotlin 侧
  * `val id: Long by call.queryParameters` 由 Ktor 抛
  * `MissingRequestParameterException` / `ParameterConversionException`，
  * `PlatformWeb.kt` 把它们翻成 `请求参数 <name> 不能为空` 与 `请求参数 <name> 格式错误`。
- * 两处各写一遍，改文案时必然漏一处，于是同一次操作经两条入口给出两句不同的话。
+ * 各端点各写一遍，改文案时必然漏一处，于是同一次操作经两条入口给出两句不同的话。
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'

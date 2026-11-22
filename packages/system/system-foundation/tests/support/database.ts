@@ -1,5 +1,22 @@
 import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
+import { postgresDriver, sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+
+/**
+ * 夹具专用的写入口：`?` 占位符按方言翻译成 `$n`。
+ *
+ * `DbConnection.query()` **不做**这层翻译（它是驱动原语，PostgreSQL 只认 `$n`），
+ * 生产代码也不该直接用它拼 SQL —— 业务读写走实体层。夹具要往两张方言的同一批表
+ * 里灌数据，所以在这里做一次翻译，免得每个 `insert*` 各写一份双方言 SQL。
+ */
+function execute(
+  db: DbConnection,
+  text: string,
+  params: readonly unknown[],
+): Promise<unknown> {
+  return db.query(toDialectPlaceholders(db.dialect, text), params)
+}
 
 /**
  * 真 sql.js 连接上的三张表。
@@ -55,6 +72,10 @@ export async function openSqlite(): Promise<DbConnection> {
       await db.query(trimmed)
     }
   }
+  // **实体元数据必须先于任何 read 注册**：`FoundationService` 走 `manager()` /
+  // `Repository`，没注册时报 `No metadata for "DictData"`。生产宿主在
+  // `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
+  await db.setEntities([...SYSTEM_ENTITIES])
   return db
 }
 
@@ -86,7 +107,8 @@ export interface DictDataInput {
 
 /** 直接写一行字典数据，避免用被测接口准备夹具。 */
 export async function insertDictData(db: DbConnection, input: DictDataInput): Promise<void> {
-  await db.query(
+  await execute(
+    db,
     `INSERT INTO system_dict_data
       (id, create_time, update_time, updater, creator, deleted, color_type, css_class,
        dict_type, label, remark, sort, status, value)
@@ -128,7 +150,8 @@ export interface DictTypeInput {
 
 /** 直接写一行字典类型。 */
 export async function insertDictType(db: DbConnection, input: DictTypeInput): Promise<void> {
-  await db.query(
+  await execute(
+    db,
     `INSERT INTO system_dict_type
       (id, create_time, update_time, updater, creator, deleted, enum_output_mode,
        enum_output_package, enum_target_module, name, owner_package, remark, status, type)
@@ -166,7 +189,8 @@ export interface ConfigInput {
 
 /** 直接写一行系统参数。 */
 export async function insertConfig(db: DbConnection, input: ConfigInput): Promise<void> {
-  await db.query(
+  await execute(
+    db,
     `INSERT INTO infra_config
       (id, create_time, update_time, category, config_key, name, remark, type, visible, value)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -183,4 +207,65 @@ export async function insertConfig(db: DbConnection, input: ConfigInput): Promis
       input.value,
     ],
   )
+}
+
+/**
+ * PostgreSQL 夹具。
+ *
+ * 只有显式给了 `TS_PG_URL` 才会被调用（`tests/service.test.ts` 的
+ * `describe.skip` 分支保证这一点）。建表语句与 sql.js 那份**同列集合**，
+ * 只是类型换成 PG 的类型：
+ *
+ * - `id BIGINT`：协议里是 19 位雪花编号，`INTEGER` 装不下；
+ * - `visible BOOLEAN`：sql.js 那份写 `INTEGER`（sql.js 不做类型校验），
+ *   PG 上必须是真 `boolean`，否则「`visible = true` 传布尔参数」会报
+ *   `column is boolean but expression is integer`（`entity-model/write.ts` 记了这一条）；
+ * - `create_time TIMESTAMP`：`pg` 会把它解析成 `Date`，而 `rows.ts` 的
+ *   `dateTimeText()` 对 `Date` 与字符串都接得住 —— 这条路径因此两侧都覆盖到。
+ *
+ * 每个用例前都 `DROP TABLE`：PG 是**持久**的，不清表会让重复跑测试的行数翻倍。
+ * 反过来说 sql.js 那份不需要（每次都是新的内存库）。
+ */
+export async function openPostgres(url: string): Promise<DbConnection> {
+  const db = await postgresDriver.connect({
+    url,
+    host: '127.0.0.1',
+    port: 5432,
+    database: 'postgres',
+    user: 'postgres',
+    password: '',
+    logging: false,
+    connectTimeoutMillis: 10_000,
+  })
+  const statements = [
+    'DROP TABLE IF EXISTS system_dict_data',
+    'DROP TABLE IF EXISTS system_dict_type',
+    'DROP TABLE IF EXISTS infra_config',
+    `CREATE TABLE system_dict_data (
+      id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+      updater BIGINT, creator BIGINT, deleted INTEGER NOT NULL DEFAULT 0,
+      color_type VARCHAR(255), css_class VARCHAR(255), dict_type VARCHAR(255) NOT NULL,
+      label VARCHAR(255) NOT NULL, remark VARCHAR(255), sort INTEGER,
+      status INTEGER NOT NULL, value VARCHAR(255) NOT NULL
+    )`,
+    `CREATE TABLE system_dict_type (
+      id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+      updater BIGINT, creator BIGINT, deleted INTEGER NOT NULL DEFAULT 0,
+      enum_output_mode VARCHAR(255), enum_output_package VARCHAR(255),
+      enum_target_module VARCHAR(255), name VARCHAR(255) NOT NULL,
+      owner_package VARCHAR(255), remark VARCHAR(255), status INTEGER NOT NULL,
+      type VARCHAR(255) NOT NULL
+    )`,
+    `CREATE TABLE infra_config (
+      id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+      updater BIGINT, creator BIGINT, category VARCHAR(255) NOT NULL,
+      config_key VARCHAR(255) NOT NULL, name VARCHAR(255) NOT NULL, remark VARCHAR(255),
+      type INTEGER NOT NULL, visible BOOLEAN NOT NULL, value VARCHAR(255) NOT NULL
+    )`,
+  ]
+  for (const statement of statements) {
+    await db.query(statement)
+  }
+  await db.setEntities([...SYSTEM_ENTITIES])
+  return db
 }

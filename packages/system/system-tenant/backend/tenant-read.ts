@@ -52,6 +52,7 @@ import {
   type QueryFieldSpec,
   readRows,
 } from '@zjarlin/system-api/backend'
+import { commonStatusLabels, userSexLabels } from './tenant-dictionary.ts'
 import type {
   TenantContactUser,
   TenantPackagePage,
@@ -68,20 +69,14 @@ import type {
  */
 export type TenantDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
 
-/** 两个字典码：租户/套餐的 `status` 与联系人用户的 `sex`。 */
-const COMMON_STATUS_DICT = 'common_status'
-const USER_SEX_DICT = 'system_user_sex'
-
 /** 实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`），不是表名。 */
 const TENANT_ENTITY = 'SystemTenant'
 const TENANT_PACKAGE_ENTITY = 'SystemTenantPackage'
 const USER_ENTITY = 'SystemUser'
-const DICT_DATA_ENTITY = 'DictData'
 
 const TENANT_ALIAS = 't'
 const PACKAGE_ALIAS = 'tp'
 const USER_ALIAS = 'u'
-const DICT_ALIAS = 'dd'
 
 /**
  * `system_tenant` 的投影。
@@ -396,10 +391,12 @@ export class TenantReadService {
       return []
     }
     // 两张字典各查一次（不是每行一次）：`common_status` 与 `system_user_sex`。
-    // 静态目录兜底在 `statusLabels` / `sexLabels` 内部完成。
+    // 静态目录兜底在 `commonStatusLabels` / `userSexLabels` 内部完成，判据在
+    // `tenant-dictionary.ts` 与写侧共用一份。
+    const manager = this.db.manager()
     const [statusLabels, sexLabels, contactUsers, packages] = await Promise.all([
-      this.statusLabels(),
-      this.sexLabels(),
+      commonStatusLabels(manager),
+      userSexLabels(manager),
       this.contactUsersOf(rows),
       this.packagesOf(rows),
     ])
@@ -448,62 +445,7 @@ export class TenantReadService {
     }).then((rows) => new Map(rows.map((row) => [String(row.id), row])))
   }
 
-  /**
-   * 解析一批字典码的 `value → label`，**库优先、静态目录兜底**。
-   *
-   * 静态目录不能省：`system_user_sex` 在真库里**一行都没有**（实测
-   * `SELECT * FROM system_dict_data WHERE dict_type LIKE 'system_user%'` 回 0 行），
-   * 它的 `男/女` 来自 `DictionaryCatalog.kt` 的硬编码。JVM 的
-   * `DictionaryLabelProviderImpl` 是两个来源合并（`staticLabels + databaseLabels`，
-   * 库覆盖静态），只查库会让真实用户行缺 `sex_dictText`。
-   *
-   * `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件。
-   */
-  private async dictionaryLabels(
-    dictType: string,
-    fallback: ReadonlyMap<string, string>,
-  ): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager: this.db.manager(),
-      entity: DICT_DATA_ENTITY,
-      alias: DICT_ALIAS,
-      columns: [
-        { select: `${DICT_ALIAS}.value`, as: 'value' },
-        { select: `${DICT_ALIAS}.label`, as: 'label' },
-      ],
-      where: (qb) => qb
-        .where(`${DICT_ALIAS}.dictType = :dictType`, { dictType })
-        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
-    })
-    return new Map([...fallback, ...rows.map((row) => [String(row.value), String(row.label)] as const)])
-  }
-
-  private statusLabels(): Promise<ReadonlyMap<string, string>> {
-    return this.dictionaryLabels(COMMON_STATUS_DICT, COMMON_STATUS_STATIC_LABELS)
-  }
-
-  private sexLabels(): Promise<ReadonlyMap<string, string>> {
-    return this.dictionaryLabels(USER_SEX_DICT, USER_SEX_STATIC_LABELS)
-  }
 }
-
-/**
- * `common_status` 的静态目录（`DictionaryCatalog.kt` 逐字）。
- *
- * 库里通常有这两行（`V2026…__system_dict_initial_data.sql`），但兜底不能省：
- * 迁移顺序、逻辑删除、或用户在字典管理页删掉一条之后，静态目录仍然给出中文。
- * 库里有值时**覆盖**这里（JVM 是 `staticLabels + databaseLabels`）。
- */
-const COMMON_STATUS_STATIC_LABELS: ReadonlyMap<string, string> = new Map([
-  ['0', '关闭'],
-  ['1', '开启'],
-])
-
-/** `system_user_sex` 的静态目录：真库里 0 行，`男/女` 只在这里。 */
-const USER_SEX_STATIC_LABELS: ReadonlyMap<string, string> = new Map([
-  ['1', '男'],
-  ['2', '女'],
-])
 
 /**
  * 套餐的投影。`page` / 六别名 / `get` / 关联装配共用这一份。
@@ -852,35 +794,11 @@ export class TenantPackageReadService {
     })
   }
 
-  /**
-   * 字典查询与租户共用同一段实现，但**实例不同**：两个 Service 各自持有
-   * `TenantDbConnection`，共用私有方法需要把其中一个做成另一个的字段 ——
-   * 那会让「套餐不依赖租户」这条边消失。这里只复制 8 行查询，不复制判据。
-   */
-  private async dictionaryLabels(
-    dictType: string,
-    fallback: ReadonlyMap<string, string>,
-  ): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager: this.db.manager(),
-      entity: DICT_DATA_ENTITY,
-      alias: DICT_ALIAS,
-      columns: [
-        { select: `${DICT_ALIAS}.value`, as: 'value' },
-        { select: `${DICT_ALIAS}.label`, as: 'label' },
-      ],
-      where: (qb) => qb
-        .where(`${DICT_ALIAS}.dictType = :dictType`, { dictType })
-        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
-    })
-    return new Map([...fallback, ...rows.map((row) => [String(row.value), String(row.label)] as const)])
-  }
-
   private async packageViewsOf(rows: readonly PackageRow[]): Promise<readonly TenantPackageView[]> {
     if (rows.length === 0) {
       return []
     }
-    const statusLabels = await this.dictionaryLabels(COMMON_STATUS_DICT, COMMON_STATUS_STATIC_LABELS)
+    const statusLabels = await commonStatusLabels(this.db.manager())
     return rows.map((row) => packageViewOf(row, statusLabels))
   }
 }

@@ -59,6 +59,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, computed, nextTick } from 'vue'
+import { useMessage, useI18n } from '@ui-kit/host'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import { categorySource, excludeSubtree, filterCategoryNode, findParentId } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'

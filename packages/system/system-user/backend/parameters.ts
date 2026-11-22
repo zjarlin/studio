@@ -1,8 +1,8 @@
 /**
  * 协议入参的解析与文案。
  *
- * 单独一个文件而不是留在 `route.ts`：REST（`?id=…`）与 tRPC（`input.id`）都要解析
- * 同一个菜单编号，而两条失败文案是用户可见的契约 —— Kotlin
+ * 单独一个文件而不是留在 `route.ts`：同一个菜单编号要被多条端点从 query 或请求体里
+ * 反复解析，而那两条失败文案是用户可见的契约 —— Kotlin
  * `val id: Long by call.queryParameters` 由 Ktor 抛 `MissingRequestParameterException`
  * / `ParameterConversionException`，`PlatformWeb.kt` 把它们翻成
  * `请求参数 id 不能为空` 与 `请求参数 id 格式错误`。两处各写一遍，改文案时必然漏一处。
