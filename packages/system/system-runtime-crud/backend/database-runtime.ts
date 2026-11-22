@@ -1,9 +1,67 @@
+/**
+ * `runtime_resource` 登记表驱动的运行期 CRUD。
+ *
+ * ## 这一层为什么用「运行期实体」而不是手写 SQL
+ *
+ * 资源定义里只有**字符串**表名、列名与类型（低代码编辑器里人可以直接改），没有静态实体。
+ * 上一版因此退回手写 SQL，代价是三件事各自要维护两份：标识符引号、占位符风格
+ * （`?` / `$n`）、`CAST` 策略。现在按定义在运行期构造 `EntitySchema`，把这三件事交回 ORM：
+ *
+ * | 关注点 | 上一版（手写 SQL） | 现在 |
+ * | --- | --- | --- |
+ * | 标识符引号 | 自己 `"${value}"` 拼 | `EntitySchema.columns[].name`，ORM 负责引号 |
+ * | 占位符 | `sqlForDialect()` 把 `?` 转 `$n` | 具名参数 `:p0`，两个方言同一份写法 |
+ * | 分页 / 计数 / 排序 | 手拼 `LIMIT ? OFFSET ?` 与 `COUNT(*)` | `.limit()` / `.offset()` / `addOrderBy()` |
+ * | 参数错位 | 靠 `values` 数组顺序 | 具名参数，漏传会报「缺少参数」而不是错位 |
+ *
+ * ## 逐条实测（2026-11-22，`okm252`；Bun 1.4.2 + typeorm 0.3.31 + sql.js 1.16 + pg 15.19）
+ *
+ * 1. **`RETURNING` 在 sql.js 上不能用**：`InsertQueryBuilder.returning()` 抛
+ *    `OUTPUT or RETURNING clause only supported by PostgreSQL, MariaDB, Microsoft SqlServer or Google Spanner`。
+ *    底层 SQLite 支持 `RETURNING`（直连 `INSERT … RETURNING id` 能过），是 ORM 按驱动类型拦掉的。
+ *    所以写入统一改成「先写、再按主键回读」：多一次 `SELECT`，但两个方言**同一条路径**。
+ *    唯一例外的「主键由数据库生成」那条路见 {@link insertRow}。
+ * 2. **每列必须显式写 `name`**：不写时 ORM 用 `namingStrategy.columnName(prop)`，
+ *    而登记里的列名是人填的（`create_time`），不是从属性名推的。漏写 `name` 的症状是
+ *    `table x has no column named tenantId` —— 元数据构建期不校验列是否存在，只在真库上炸。
+ * 3. **主键不能声明 `generated: true`**：实测 `insert({ id: 77 })` 在 sql.js 上保留 77，
+ *    在 PostgreSQL 上**把 77 整列丢掉**、改用序列值（回填 `identifiers` 是 2）。
+ *    资源登记允许显式主键（`iot_simulator.id` 由应用赋值），所以主键按普通列声明。
+ * 4. **`bigint` 在 sql.js 上必须 `CAST(… AS TEXT)`**：驱动把 `bigint` 列 parse 成 JS
+ *    `number`（实测 `9223372036854775807` 读回 `9223372036854776000`），精度在驱动层
+ *    就没了，事后 `String()` 补救不回来。PostgreSQL 侧本来就交文本。
+ * 5. **`numeric` 不要 CAST**：sql.js 上 `CAST(amount AS TEXT)` 交
+ *    `'1.2345678901234567e+19'`（先失精度再科学计数），比裸列的 `1.23`（JS number）更糟。
+ *    这一列在 sql.js 上本来只有 double 精度，两种取法等价，取更短的那条。
+ * 6. **`datetime` 列声明成 `varchar`**：声明成 `timestamp` / `datetime` 时 sql.js 会把
+ *    写入的 `'2026-11-22 11:00:00'` 读成 `'2026-11-22 03:00:00.000'`（折了一次时区，
+ *    写入值是按本地时间解释的）。声明 `varchar` 则原样存取；PostgreSQL 侧驱动仍按
+ *    列类型交回 `Date`，由 {@link dateTimeOf} / {@link dateOf} / {@link timeOf} 归一 ——
+ *    两个方言同一个出口，顺带修掉了「PG 上时间字段回 ISO 串」这条既有偏差。
+ * 7. **同一张表可以有多个 `EntitySchema`**：`RuntimeTable:a` 与 `RuntimeTable:b` 指向
+ *    同一张表时两个方言都能共存、各查各的。登记允许「同一张表登记两次（不同列子集）」
+ *    这条是它能成立的前提。
+ * 8. **列类型只能取两个驱动 `supportedDataTypes` 的交集**：`timestamp` 在 sql.js 上
+ *    元数据构建期就抛 `Data type "timestamp" … is not supported`。本文件只用
+ *    `varchar` / `bigint` / `numeric` / `boolean` / `text` 五个（实测都在两个驱动里）。
+ * 9. **`LIKE` 要显式 `ESCAPE '\'`**：SQLite 的 `LIKE` **没有**默认转义符，PostgreSQL
+ *    的默认是反斜杠。不写 `ESCAPE` 时同一个模式 `%a\%b%` 在两边命中不同行。
+ * 10. **`LIKE` 不能直接作用在 `timestamp` 列上**：PostgreSQL 报
+ *    `operator does not exist: timestamp without time zone ~~ text`。所以模糊匹配
+ *    datetime 时先 `CAST(列 AS TEXT)`（实测两边都通；sql.js 上该列本来就是 TEXT）。
+ * 11. **比较参数不需要 `CAST`**：`t.serial = :p` 传字符串在两种方言上都命中
+ *    （PostgreSQL 按列类型推断参数类型，SQLite 按列的 NUMERIC/INTEGER 亲和性转换），
+ *    与迁移前「位置参数绑字符串」同口径。显式 `CAST(:p AS BIGINT)` 也通，但字符串主键
+ *    （`runtime_resource.code`）不能这么写，于是干脆统一不 CAST。
+ *
+ * ## 权限 / 租户 / 白名单口径一条没动
+ *
+ * 这一层只换了「怎么发 SQL」：租户只认 `visitTenantId`、租户列不能登记成用户字段、
+ * 未登记字段拒绝、只读字段随整表单提交时忽略、写成功但无读权限时只回主键 ——
+ * 逐条仍在 {@link RuntimeCrud} 的方法体里。
+ */
 import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
-import {
-  isPlatformError,
-  platformError,
-  type CallContext,
-} from '@zjarlin/platform-http/shared'
+import type { DbConnection, DbSession } from '@zjarlin/platform-db/backend'
 import {
   avueRenderTypeOf,
   classifyDbWriteFailure,
@@ -13,6 +71,19 @@ import {
   isDbIdentifier,
   type DbFieldType,
 } from '@zjarlin/platform-db/shared'
+import {
+  isPlatformError,
+  platformError,
+  type CallContext,
+} from '@zjarlin/platform-http/shared'
+import {
+  EntitySchema,
+  type EntitySchemaColumnOptions,
+  type InsertResult,
+  type ObjectLiteral,
+  type Repository,
+  type SelectQueryBuilder,
+} from 'typeorm'
 import { canonicalDecimal } from './decimal.ts'
 import { canonicalLong } from './long.ts'
 
@@ -20,34 +91,53 @@ const SUPER_ADMIN_ROLE = 'super_admin'
 const WILDCARD_PERMISSION = '*:*'
 const QUERY_DIRECTIVES = new Set(['pageNo', 'pageSize', 'orderBy', 'orderDirection'])
 
-/** 单次参数化查询返回的行与实际影响行数。 */
-export interface RuntimeCrudDbQueryResult<R extends object = Record<string, unknown>> {
-  readonly rows: R[]
-  readonly affected: number
-}
+/** 本文件内部的三个别名；都不出现在任何输出键里。 */
+const TABLE_ALIAS = 't'
+const REGISTRY_ALIAS = 'r'
+/** 常量派生表的别名，只用于「读 `last_insert_rowid()`」那一条（见 {@link insertRow}）。 */
+const ROWID_ALIAS = 'rowid_probe'
 
-/** 同一事务会话内的参数化查询能力。 */
-export interface RuntimeCrudDbSession {
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<RuntimeCrudDbQueryResult<R>>
-}
+/** 登记表自身的实体名。与宿主的 `RuntimeResource`（`@zjarlin/entity-model`）同一张表、两个元数据。 */
+const REGISTRY_ENTITY = 'RuntimeResourceRow'
 
-/** 运行时 CRUD 消费的最小数据库契约；platform-db 连接可结构化传入。 */
-export interface RuntimeCrudDbConnection {
-  readonly dialect: string
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<RuntimeCrudDbQueryResult<R>>
-  transaction<T>(fn: (session: RuntimeCrudDbSession) => Promise<T>): Promise<T>
-}
+/** 动态实体名前缀。与系统域实体（`SystemDept` 之类）刻意分开，避免撞名覆盖。 */
+const DYNAMIC_ENTITY_PREFIX = 'RuntimeTable:'
+
+/**
+ * 租户列的**内部属性名**。
+ *
+ * 不能拿列名当属性名：登记对「字段 prop」与「租户列」各自做了唯一性校验，但**交叉**
+ * 没校验，允许「某个字段的 prop 恰好等于租户列名」这种组合 —— 那样一个属性名会同时
+ * 指向两个列。这里用固定前缀，并在 {@link parseResource} 里拒绝该前缀，冲突就变成
+ * 一条 400 而不是一条随机命中的错误条件。
+ */
+const TENANT_PROP = '__tenant'
+
+/**
+ * 运行时 CRUD 消费的连接能力。
+ *
+ * 收窄成 `Pick` 而不是整个 `DbConnection`：`query()` / `setEntities()` 出现在签名上，
+ * 下一个人就会「顺手」写一条裸 SQL 或整体替换实体 —— 前者是本轮要消掉的东西，
+ * 后者会把这之前宿主注册的系统域实体一起冲掉。
+ * `addEntities()` / `removeEntities()` 是运行期表的**唯一**入口：它们是增量语义。
+ */
+export type RuntimeCrudDbConnection = Pick<
+  DbConnection,
+  'dialect' | 'manager' | 'transaction' | 'addEntities' | 'removeEntities'
+>
 
 interface RuntimeField {
   readonly prop: string
   readonly column: string
   readonly type: DbFieldType
+  /**
+   * 登记里的**渲染类型**（`option.column[].type`：`datetime` / `date` / `time` / `input` …）。
+   *
+   * 只为一件事存在：`storage.type` 把 `date` / `time` 列也归成 `datetime`，而它们读回来
+   * 的文本**形状不同**。没有这一位就只能一律按 datetime 格式化，于是 `start_date`
+   * 在 PostgreSQL 上变成 `2026-01-02 00:00:00`、在 sql.js 上还是 `2026-01-02`。
+   */
+  readonly render: string | undefined
   readonly nullable: boolean
   readonly create: boolean
   readonly update: boolean
@@ -84,10 +174,40 @@ export interface RuntimeCrudApi {
   delete(code: string, context: CallContext, id: string): Promise<unknown>
 }
 
+/**
+ * `storage.type` → TypeORM 列类型。五个词都在两个驱动的 `supportedDataTypes` 里（见文件头第 8 条）。
+ *
+ * `datetime` 落成 `varchar` 而不是 `timestamp` 的理由见文件头第 6 条。
+ */
+const COLUMN_TYPE_OF: Readonly<Record<DbFieldType, EntitySchemaColumnType>> = {
+  string: 'varchar',
+  long: 'bigint',
+  decimal: 'numeric',
+  boolean: 'boolean',
+  json: 'text',
+  datetime: 'varchar',
+}
+
+/** `EntitySchemaColumnOptions['type']` 的别名：列类型只能是 ORM 认的词，不是任意字符串。 */
+type EntitySchemaColumnType = NonNullable<EntitySchemaColumnOptions['type']>
+
+/** 登记表实体：`code` 是主键，整段定义放在 `definition`。 */
+const REGISTRY_SCHEMA = new EntitySchema({
+  name: REGISTRY_ENTITY,
+  tableName: 'runtime_resource',
+  columns: {
+    code: { type: 'varchar', name: 'code', primary: true },
+    definition: { type: 'text', name: 'definition' },
+  },
+})
+
 /** 从 runtime_resource 登记表执行受权限与租户约束的 CRUD。 */
 export class RuntimeCrud implements RuntimeCrudApi {
   private readonly resourceCache = new Map<string, RuntimeResourceDefinition>()
   private resourceListCache: readonly RuntimeResourceDefinition[] | undefined
+  /** 已注册的动态实体：实体名 → 列指纹。指纹变了就重新注册（登记被改过）。 */
+  private readonly registered = new Map<string, string>()
+  private registryReady: Promise<void> | undefined
 
   constructor(private readonly db: RuntimeCrudDbConnection) {
     if (!isDbDialect(db.dialect)) {
@@ -100,12 +220,17 @@ export class RuntimeCrud implements RuntimeCrudApi {
    *
    * 正常修改会经过本类的 runtime_resource CRUD，并在事务提交后主动回写缓存；
    * 宿主若直接执行 SQL 修改登记表，必须在提交后调用这个方法，不能等进程重启。
+   *
+   * 只清**内存缓存**：动态实体留在连接的元数据里（同名再注册会覆盖，见
+   * {@link ensureTableEntity}），所以这里可以是同步的 —— 宿主可能在任意位置调用它。
    */
   clearCache(code?: string): void {
     if (code === undefined) {
       this.resourceCache.clear()
+      this.registered.clear()
     } else {
       this.resourceCache.delete(code)
+      this.registered.delete(dynamicEntityNameOf(code))
     }
     this.resourceListCache = undefined
   }
@@ -192,31 +317,42 @@ export class RuntimeCrud implements RuntimeCrudApi {
     }
     const filters = Object.entries(query).filter(([key]) =>
       !QUERY_DIRECTIVES.has(key) && !key.startsWith('$'))
-    const conditions: string[] = []
-    const values: unknown[] = []
-    appendTenant(resource, context, conditions, values)
-    for (const [prop, raw] of filters) {
-      const field = fieldOf(resource, prop, '未登记查询字段')
-      conditions.push(`${identifier(field.column)} = ?`)
-      values.push(parseQueryValue(field, raw))
+    const conditions = new Conditions()
+    appendTenant(resource, context, conditions)
+    for (const [key, raw] of filters) {
+      appendFilter(this.db.dialect, resource, conditions, key, raw)
     }
     const order = fieldOf(resource, query.orderBy ?? resource.id, '排序字段非法')
-    const direction = (query.orderDirection ?? 'asc').toLowerCase()
-    if (direction !== 'asc' && direction !== 'desc') {
+    const direction = (query.orderDirection ?? 'asc').toUpperCase()
+    if (direction !== 'ASC' && direction !== 'DESC') {
       throw platformError('validation', '排序方向非法')
     }
-    const where = conditions.length === 0 ? '' : ` WHERE ${conditions.join(' AND ')}`
+    const offset = (pageNo - 1) * pageSize
+    if (!Number.isSafeInteger(offset)) {
+      // 两个页码各自限在 int32，乘积却能到 2^62：JS number 到这里已经四舍五入过，
+      // 下发一个错位的 offset 会静默返回「别人的第二页」。
+      throw platformError('validation', '分页范围非法')
+    }
     try {
+      const entity = await this.ensureTableEntity(resource)
       return await this.db.transaction(async (session) => {
-        const totalResult = await session.query<{ total: number | string }>(
-          sqlForDialect(this.db, `SELECT COUNT(*) AS total FROM ${identifier(resource.table)}${where}`),
-          values,
-        )
-        const offset = (pageNo - 1) * pageSize
-        const sql = `SELECT ${projection(this.db, resource)} FROM ${identifier(resource.table)}${where}`
-          + ` ORDER BY ${identifier(order.column)} ${direction.toUpperCase()} LIMIT ? OFFSET ?`
-        const list = await selectRows(this.db, session, resource, sql, [...values, pageSize, offset])
-        return { list, total: countText(totalResult.rows[0]?.total) }
+        const repository = session.manager().getRepository<ObjectLiteral>(entity)
+        // `COUNT(*)` 而不是 `getCount()`：后者把结果转成 JS number，大表计数越过 2^53
+        // 就不再精确，而 `total` 是协议里的十进制字符串。
+        const total = await conditions
+          .apply(repository.createQueryBuilder(TABLE_ALIAS))
+          .select('COUNT(*)', 'total')
+          .getRawOne<{ total: unknown }>()
+        const rows = await conditions
+          .apply(projectRows(this.db.dialect, repository, resource))
+          .addOrderBy(`${TABLE_ALIAS}.${order.prop}`, direction)
+          .limit(pageSize)
+          .offset(offset)
+          .getRawMany<Record<string, unknown>>()
+        return {
+          list: rows.map((row) => normalizeRow(resource, row)),
+          total: countText(total?.total),
+        }
       })
     } catch (error) {
       throw databaseError(error)
@@ -233,33 +369,28 @@ export class RuntimeCrud implements RuntimeCrudApi {
       field,
       value: parseWriteValue(field, input[field.prop]),
     }))
+    // 字符串主键在服务端生成：登记里的 `id` 是 `create: false` 时客户端根本提交不了它，
+    // 不生成就会写进 NULL 主键。long 主键不在这里补 —— 那由数据库序列 / rowid 负责。
     if (!selected.some(({ field }) => field.prop === resource.id) && resource.idField.type === 'string') {
       selected.push({ field: resource.idField, value: crypto.randomUUID() })
     }
     validateResourceRegistration(resource, selected)
-    const columns = selected.map(({ field }) => identifier(field.column))
-    const values = selected.map(({ value }) => value)
+    const values: Record<string, unknown> = Object.fromEntries(
+      selected.map(({ field, value }) => [field.prop, value]),
+    )
     if (resource.tenantColumn !== undefined) {
-      columns.push(identifier(resource.tenantColumn))
-      values.push(visitTenantOf(context))
+      values[TENANT_PROP] = visitTenantOf(context)
     }
-    const insert = columns.length === 0
-      ? 'DEFAULT VALUES'
-      : `(${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
     try {
+      const entity = await this.ensureTableEntity(resource)
       const created = await this.db.transaction(async (session) => {
-        const rows = await selectRows(
-          this.db,
-          session,
-          resource,
-          `INSERT INTO ${identifier(resource.table)} ${insert} RETURNING ${projection(this.db, resource)}`,
-          values,
-        )
-        const created = rows[0]
-        if (created === undefined) {
+        const repository = session.manager().getRepository<ObjectLiteral>(entity)
+        const key = await insertRow(this.db.dialect, session, repository, resource, values)
+        const row = await readRow(this.db.dialect, repository, resource, context, key)
+        if (row === undefined) {
           throw new Error('新增后未返回记录')
         }
-        return created
+        return row
       })
       this.pushResourceCache(resource, created)
       return writtenResult(resource, context, created)
@@ -281,30 +412,30 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (fields.length === 0) {
       throw platformError('validation', '没有可更新字段')
     }
-    const assignments = fields.map((field) => `${identifier(field.column)} = ?`)
-    const values: unknown[] = fields.map((field) => parseWriteValue(field, input[field.prop]))
+    const patch = Object.fromEntries(
+      fields.map((field) => [field.prop, parseWriteValue(field, input[field.prop])]),
+    )
+    const key = parseWriteValue(resource.idField, input[resource.id])
     validateResourceRegistration(resource, [
-      { field: resource.idField, value: parseWriteValue(resource.idField, input[resource.id]) },
-      ...fields.map((field, index) => ({ field, value: values[index] })),
+      { field: resource.idField, value: key },
+      ...fields.map((field) => ({ field, value: patch[field.prop] })),
     ])
-    const conditions = [`${identifier(resource.idField.column)} = ?`]
-    values.push(parseWriteValue(resource.idField, input[resource.id]))
-    appendTenant(resource, context, conditions, values)
     try {
+      const entity = await this.ensureTableEntity(resource)
       const updated = await this.db.transaction(async (session) => {
-        const rows = await selectRows(
-          this.db,
-          session,
-          resource,
-          `UPDATE ${identifier(resource.table)} SET ${assignments.join(', ')}`
-            + ` WHERE ${conditions.join(' AND ')} RETURNING ${projection(this.db, resource)}`,
-          values,
-        )
-        const updated = rows[0]
-        if (updated === undefined) {
+        const repository = session.manager().getRepository<ObjectLiteral>(entity)
+        // 主键 + 访问租户共同限定：`update(criteria, patch)` 生成
+        // `UPDATE … SET <只有提交的列> WHERE id = … AND tenant_id = …`。
+        // 不用 `save()`：那是整行覆盖语义（没提交的列会被写成 NULL）。
+        const result = await repository.update(criteriaOf(resource, context, key), patch)
+        if (affectedOf(result) === 0) {
           throw platformError('notFound')
         }
-        return updated
+        const row = await readRow(this.db.dialect, repository, resource, context, key)
+        if (row === undefined) {
+          throw platformError('notFound')
+        }
+        return row
       })
       this.pushResourceCache(resource, updated)
       return writtenResult(resource, context, updated)
@@ -315,22 +446,19 @@ export class RuntimeCrud implements RuntimeCrudApi {
 
   async delete(code: string, context: CallContext, id: string): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'delete')
-    const conditions = [`${identifier(resource.idField.column)} = ?`]
-    const values: unknown[] = [parseWriteValue(resource.idField, id)]
-    appendTenant(resource, context, conditions, values)
+    const key = parseWriteValue(resource.idField, id)
     try {
+      const entity = await this.ensureTableEntity(resource)
       const deleted = await this.db.transaction(async (session) => {
-        const result = await session.query(
-          sqlForDialect(this.db, `DELETE FROM ${identifier(resource.table)} WHERE ${conditions.join(' AND ')}`),
-          values,
-        )
-        if (result.affected === 0) {
+        const repository = session.manager().getRepository<ObjectLiteral>(entity)
+        const result = await repository.delete(criteriaOf(resource, context, key))
+        if (affectedOf(result) === 0) {
           throw platformError('notFound')
         }
-        return result.affected > 0
+        return true
       })
       if (resource.table === 'runtime_resource') {
-        this.clearCache(id)
+        await this.forgetResource(String(key))
       }
       return deleted
     } catch (error) {
@@ -362,15 +490,18 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (cached !== undefined) {
       return cached
     }
-    const result = await this.db.query<{ definition: string }>(
-      sqlForDialect(this.db, 'SELECT definition FROM runtime_resource WHERE code = ? LIMIT 1'),
-      [code],
-    )
-    const raw = result.rows[0]?.definition
-    if (raw === undefined) {
+    const repository = await this.registry()
+    const row = await repository
+      .createQueryBuilder(REGISTRY_ALIAS)
+      .select([])
+      .addSelect(`${REGISTRY_ALIAS}.definition`, 'definition')
+      .where(`${REGISTRY_ALIAS}.code = :code`, { code })
+      .limit(1)
+      .getRawOne<{ definition: unknown }>()
+    if (typeof row?.definition !== 'string') {
       return undefined
     }
-    const resource = parseResource(parseJsonText(raw))
+    const resource = parseResource(parseJsonText(row.definition))
     this.resourceCache.set(resource.code, resource)
     return resource
   }
@@ -379,11 +510,16 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (this.resourceListCache !== undefined) {
       return this.resourceListCache
     }
-    const result = await this.db.query<{ definition: string }>(
-      'SELECT definition FROM runtime_resource ORDER BY code',
-    )
+    const repository = await this.registry()
+    const rows = await repository
+      .createQueryBuilder(REGISTRY_ALIAS)
+      .select([])
+      .addSelect(`${REGISTRY_ALIAS}.definition`, 'definition')
+      .orderBy(`${REGISTRY_ALIAS}.code`, 'ASC')
+      .getRawMany<{ definition: unknown }>()
     const resources: RuntimeResourceDefinition[] = []
-    for (const row of result.rows) {
+    for (const row of rows) {
+      if (typeof row.definition !== 'string') continue
       try {
         const resource = parseResource(parseJsonText(row.definition))
         this.resourceCache.set(resource.code, resource)
@@ -394,6 +530,50 @@ export class RuntimeCrud implements RuntimeCrudApi {
     }
     this.resourceListCache = resources
     return resources
+  }
+
+  /**
+   * 登记表仓库。
+   *
+   * 用池上的 `manager()`（不在任何事务里）：登记表读一次就进缓存，不需要跨语句原子性。
+   * 塞进业务事务反而会让「读登记」和「写业务表」共享一个会话，事务回滚时缓存已经填好。
+   */
+  private async registry(): Promise<Repository<ObjectLiteral>> {
+    this.registryReady ??= this.db.addEntities([REGISTRY_SCHEMA])
+    await this.registryReady
+    return this.db.manager().getRepository<ObjectLiteral>(REGISTRY_ENTITY)
+  }
+
+  /**
+   * 把资源对应的动态表注册成实体，返回**实体名**（不是表名）。
+   *
+   * 按指纹判重：登记改了列（低代码编辑器能改）就重新注册同名实体 —— `addEntities()`
+   * 是按名字合并的，后一份定义直接覆盖前一份，不需要先 `removeEntities()`
+   * （那会多一次元数据重建，中间还有一个「实体不存在」的窗口）。
+   */
+  private async ensureTableEntity(resource: RuntimeResourceDefinition): Promise<string> {
+    const name = dynamicEntityNameOf(resource.code)
+    const fingerprint = fingerprintOf(resource)
+    if (this.registered.get(name) === fingerprint) {
+      return name
+    }
+    await this.db.addEntities([tableSchemaOf(resource, name)])
+    this.registered.set(name, fingerprint)
+    return name
+  }
+
+  /** 登记行被删除后把它留下的动态实体摘掉，避免元数据里堆着已不存在的表。 */
+  private async forgetResource(code: string): Promise<void> {
+    const name = dynamicEntityNameOf(code)
+    // 先取「登记过没有」再清缓存：`clearCache()` 自己也会删 `registered` 里的同名项，
+    // 顺序反过来就永远读到 false，实体留在元数据里而登记已经没了 —— 下一次同编码
+    // 登记会被静默当成「已注册」而复用旧列集合。
+    const registered = this.registered.delete(name)
+    this.clearCache(code)
+    if (!registered) {
+      return
+    }
+    await this.db.removeEntities([name])
   }
 
   /** runtime_resource 写入提交后立即推送新定义，避免下一次请求再读旧字段。 */
@@ -424,6 +604,215 @@ export class RuntimeCrud implements RuntimeCrudApi {
       this.clearCache()
     }
   }
+}
+
+function dynamicEntityNameOf(code: string): string {
+  return `${DYNAMIC_ENTITY_PREFIX}${code}`
+}
+
+/** 登记里决定「实体长什么样」的那几位；任何一位变了都要重建元数据。 */
+function fingerprintOf(resource: RuntimeResourceDefinition): string {
+  return JSON.stringify([
+    resource.table,
+    resource.id,
+    resource.tenantColumn ?? null,
+    resource.fields.map((field) => [
+      field.prop,
+      field.column,
+      field.type,
+      field.render,
+      field.nullable,
+    ]),
+  ])
+}
+
+/**
+ * 按登记构造动态实体。
+ *
+ * 三处必须显式写：`name`（属性名 → 列名，见文件头第 2 条）、`tableName`、主键 `primary`。
+ * 主键**不写 `generated`**，理由见文件头第 3 条。
+ */
+function tableSchemaOf(resource: RuntimeResourceDefinition, name: string): EntitySchema {
+  const columns: Record<string, EntitySchemaColumnOptions> = {}
+  for (const field of resource.fields) {
+    const primary = field.prop === resource.id
+    columns[field.prop] = {
+      type: COLUMN_TYPE_OF[field.type],
+      name: field.column,
+      ...(primary ? { primary: true } : {}),
+      // 主键永远非空；其余列按登记的 `nullable`（缺省 true，与既有登记语义一致）。
+      ...(primary ? {} : { nullable: field.nullable }),
+    }
+  }
+  if (resource.tenantColumn !== undefined) {
+    columns[TENANT_PROP] = { type: 'bigint', name: resource.tenantColumn, nullable: true }
+  }
+  return new EntitySchema({ name, tableName: resource.table, columns })
+}
+
+/**
+ * 命名的条件片段拼装器。
+ *
+ * 与 `@zjarlin/entity-model` 的 `ConditionBuilder` 同构，但那段代码按位置参数（`?`）
+ * 设计，而这里走 TypeORM 的具名参数：漏传一个参数会得到「缺少参数」的明确错误，
+ * 位置参数只会让后面所有值错位一格（PostgreSQL 不报错，它拿错的值去比另一列）。
+ */
+class Conditions {
+  private readonly clauses: string[] = []
+  private readonly parameters: Record<string, unknown> = {}
+  private next = 0
+
+  /** 追加一条条件；片段里的 `@@` 会被替换成本次的参数名。 */
+  push(clause: string, value: unknown): void {
+    const name = this.fresh()
+    this.clauses.push(clause.replaceAll('@@', `:${name}`))
+    this.parameters[name] = value
+  }
+
+  /** 追加一条 `IN (:...pN)`；调用方保证集合非空（空集合在两种方言上行为不同）。 */
+  pushIn(column: string, values: readonly unknown[]): void {
+    const name = this.fresh()
+    this.clauses.push(`${column} IN (:...${name})`)
+    this.parameters[name] = [...values]
+  }
+
+  get isEmpty(): boolean {
+    return this.clauses.length === 0
+  }
+
+  apply<Entity extends ObjectLiteral>(qb: SelectQueryBuilder<Entity>): SelectQueryBuilder<Entity> {
+    if (this.clauses.length === 0) {
+      return qb
+    }
+    return qb.where(this.clauses.join(' AND '), { ...this.parameters })
+  }
+
+  private fresh(): string {
+    const name = `p${this.next}`
+    this.next += 1
+    return name
+  }
+}
+
+/**
+ * 列投影。
+ *
+ * **`select([])` 起手**：不丢弃默认投影的话，`addSelect` 出来的键会变成 `t_id` 这种
+ * 前缀形状，而所有归一函数都按属性名取值。`bigint` 在 sql.js 上要 CAST（文件头第 4 条），
+ * `numeric` 不 CAST（第 5 条）。
+ */
+function projectRows(
+  dialect: string,
+  repository: Repository<ObjectLiteral>,
+  resource: RuntimeResourceDefinition,
+): SelectQueryBuilder<ObjectLiteral> {
+  const qb = repository.createQueryBuilder(TABLE_ALIAS).select([])
+  for (const field of resource.fields) {
+    qb.addSelect(
+      dialect === 'sqljs' && field.type === 'long'
+        ? `CAST(${TABLE_ALIAS}.${field.prop} AS TEXT)`
+        : `${TABLE_ALIAS}.${field.prop}`,
+      field.prop,
+    )
+  }
+  return qb
+}
+
+/** 主键 +（有租户列时）访问租户。**写与读回读都用它**，避免两条路径各漏一次租户限定。 */
+function criteriaOf(
+  resource: RuntimeResourceDefinition,
+  context: CallContext,
+  key: unknown,
+): Record<string, unknown> {
+  return resource.tenantColumn === undefined
+    ? { [resource.id]: key }
+    : { [resource.id]: key, [TENANT_PROP]: visitTenantOf(context) }
+}
+
+/**
+ * 写一行，返回它的主键。
+ *
+ * 主键在 `values` 里（字符串 UUID、或客户端提交的 long）时直接用。否则它由数据库生成，
+ * 而**取回生成值两个方言没有共同手法**（见文件头第 1 条与第 3 条）：
+ *
+ * - PostgreSQL：主键不能声明 `generated: true`（否则提交值被整列丢掉），所以显式加
+ *   `.returning('CAST(id AS TEXT) AS id')` —— 实测 `identifiers[0].id` 拿得到，
+ *   且 CAST 保证超出 2^53 的编号仍是精确文本；
+ * - sql.js：`InsertQueryBuilder.returning()` 直接抛（底层 SQLite 支持，是 ORM 拦的），
+ *   只能读 `last_insert_rowid()`。它同样 CAST 成文本，避免大 rowid 过一遍 double。
+ *
+ * sql.js 那条也走 `createQueryBuilder()` 而不是 `manager().query()`：`last_insert_rowid()`
+ * 没有对应的 ORM API，但它可以作为一个普通 `select()` 表达式挂在**常量派生表**上 ——
+ * 实测 `from('(SELECT 1)', 'x')` 在 sql.js 上生成 `FROM (SELECT 1) "x"`、稳定回 1 行
+ * （`from('g', 't')` 在空表上回 `undefined`，那是「按 rowid 取主键」唯一会错的地方）；
+ * 同一条语句在事务内拿到的是本会话的 rowid（实测插入两行依次得 `'1'`、`'2'`）。
+ * 写成裸 `query()` 会让这一层重新出现一条手写 SQL，而它正是本轮要消掉的东西。
+ *
+ * 这条分支只在「主键由数据库生成」时走到：本仓现有登记里只有 `runtime_resource`
+ * （字符串主键，服务端生成）与 `iot_simulator`（long 主键、客户端必填）两类，
+ * 其余 IoT 资源都没有 create 权限 —— 也就是说它是一条防御性分支，不是主路径。
+ */
+async function insertRow(
+  dialect: string,
+  session: DbSession,
+  repository: Repository<ObjectLiteral>,
+  resource: RuntimeResourceDefinition,
+  values: Record<string, unknown>,
+): Promise<unknown> {
+  const supplied = values[resource.id]
+  const builder = repository.createQueryBuilder().insert().into(repository.target)
+  const inserted: InsertResult = await (
+    supplied === undefined && dialect === 'postgres'
+      ? builder
+        .values(values)
+        .returning(`CAST("${resource.idField.column}" AS TEXT) AS "${resource.idField.column}"`)
+      : builder.values(values)
+  ).execute()
+  if (supplied !== undefined) {
+    return supplied
+  }
+  if (dialect === 'postgres') {
+    const generated = inserted.identifiers[0]?.[resource.idField.column]
+      ?? inserted.identifiers[0]?.[resource.id]
+    if (generated === undefined) {
+      throw new Error('新增后未返回主键')
+    }
+    return generated
+  }
+  const rowid = await session
+    .manager()
+    .createQueryBuilder()
+    .select('CAST(last_insert_rowid() AS TEXT)', 'id')
+    .from('(SELECT 1)', ROWID_ALIAS)
+    .getRawOne<{ id?: unknown }>()
+  const generated = rowid?.id
+  if (generated === undefined) {
+    throw new Error('新增后未返回主键')
+  }
+  return generated
+}
+
+/** 按主键读回整行（写接口的响应就是它）。命中不到回 `undefined`。 */
+async function readRow(
+  dialect: string,
+  repository: Repository<ObjectLiteral>,
+  resource: RuntimeResourceDefinition,
+  context: CallContext,
+  key: unknown,
+): Promise<Record<string, unknown> | undefined> {
+  const conditions = new Conditions()
+  conditions.push(`${TABLE_ALIAS}.${resource.id} = @@`, key)
+  appendTenant(resource, context, conditions)
+  const raw = await conditions
+    .apply(projectRows(dialect, repository, resource))
+    .limit(1)
+    .getRawOne<Record<string, unknown>>()
+  return raw === undefined ? undefined : normalizeRow(resource, raw)
+}
+
+/** TypeORM 的 `affected` 可能是 `null`（驱动没回 rowCount 时），归一成 0。 */
+function affectedOf(result: { readonly affected?: number | null }): number {
+  return typeof result.affected === 'number' ? result.affected : 0
 }
 
 function parseResource(value: unknown): RuntimeResourceDefinition {
@@ -459,6 +848,10 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
   const fields = columns.map(parseField)
   assertUnique(fields.map((field) => field.prop), '字段 prop')
   assertUnique(fields.map((field) => field.column), '字段 column')
+  if (fields.some((field) => field.prop === TENANT_PROP)) {
+    // 这个属性名是租户列的保留位（见 TENANT_PROP）：撞上之后条件会指向错的列。
+    throw platformError('validation', '字段 prop 使用了保留名')
+  }
   const idField = fields.find((field) => field.prop === id)
   if (idField === undefined || (idField.type !== 'string' && idField.type !== 'long')) {
     throw platformError('validation', '主键必须是 string 或 long 字段')
@@ -529,6 +922,7 @@ function parseField(value: unknown): RuntimeField {
     prop,
     column,
     type,
+    render: typeof value.type === 'string' && value.type.length > 0 ? value.type : undefined,
     nullable: booleanValue(storage.nullable, true),
     create: booleanValue(storage.create, true),
     update: booleanValue(storage.update, true),
@@ -572,14 +966,91 @@ function visitTenantOf(context: CallContext): number | null {
 function appendTenant(
   resource: RuntimeResourceDefinition,
   context: CallContext,
-  conditions: string[],
-  values: unknown[],
+  conditions: Conditions,
 ): void {
   if (resource.tenantColumn === undefined) {
     return
   }
-  conditions.push(`${identifier(resource.tenantColumn)} = ?`)
-  values.push(visitTenantOf(context))
+  conditions.push(`${TABLE_ALIAS}.${TENANT_PROP} = @@`, visitTenantOf(context))
+}
+
+/**
+ * 查询操作符：`prop` 等值，`prop__like` / `prop__gte` / `prop__lte` / `prop__in` 带后缀。
+ *
+ * 不带后缀时先按完整 key 找字段，所以 `storage.column` 或 `prop` 里自带 `__` 的登记
+ * 仍然走等值 —— 后缀只在该 key 不是已登记字段时才解释，不需要给字段名加约束。
+ */
+const QUERY_OPERATORS = ['like', 'gte', 'lte', 'in'] as const
+type QueryOperator = (typeof QUERY_OPERATORS)[number]
+
+/** 解析 `prop` / `prop__op`；未知后缀按「整串就是字段名」处理，由 fieldOf 决定是否合法。 */
+function splitFilterKey(resource: RuntimeResourceDefinition, key: string): {
+  readonly prop: string
+  readonly operator?: QueryOperator
+} {
+  if (resource.fields.some((field) => field.prop === key)) {
+    return { prop: key }
+  }
+  const index = key.lastIndexOf('__')
+  if (index > 0) {
+    const suffix = key.slice(index + 2) as QueryOperator
+    if ((QUERY_OPERATORS as readonly string[]).includes(suffix)) {
+      return { prop: key.slice(0, index), operator: suffix }
+    }
+  }
+  return { prop: key }
+}
+
+/**
+ * 把一个查询参数折成条件。
+ *
+ * `like` 只对文本与时间列开放：给长整型做模糊匹配要先把列转成文本，既走不了索引，
+ * 也会让 `10` 命中 `100`。`gte` / `lte` 对应 Avue 的日期区间与数值区间。
+ * 用户输入里的 `%` / `_` 一律转义并显式声明 `ESCAPE`，否则搜 `50%` 会命中全表。
+ */
+function appendFilter(
+  dialect: string,
+  resource: RuntimeResourceDefinition,
+  conditions: Conditions,
+  key: string,
+  raw: string,
+): void {
+  const { prop, operator } = splitFilterKey(resource, key)
+  const field = fieldOf(resource, prop, '未登记查询字段')
+  const column = `${TABLE_ALIAS}.${field.prop}`
+  if (operator === undefined) {
+    conditions.push(`${column} = @@`, parseQueryValue(field, raw))
+    return
+  }
+  if (operator === 'like') {
+    if (field.type !== 'string' && field.type !== 'datetime') {
+      throw platformError('validation', `${prop} 不支持模糊查询`)
+    }
+    // 两个方言的 `LIKE` 大小写行为不同：PostgreSQL 区分，SQLite 对 ASCII 不区分。
+    // 同一份资源登记要给出同样的结果，所以 PostgreSQL 用 `ILIKE`，与 SQLite 对齐。
+    // datetime 列要先 CAST（文件头第 10 条）：PostgreSQL 上 `timestamp ~~ text` 直接报错。
+    const target = field.type === 'datetime' ? `CAST(${column} AS TEXT)` : column
+    const like = dialect === 'postgres' ? 'ILIKE' : 'LIKE'
+    conditions.push(`${target} ${like} @@ ESCAPE '\\'`, `%${escapeLike(raw)}%`)
+    return
+  }
+  if (operator === 'in') {
+    const parts = raw.split(',').map((item) => item.trim()).filter((item) => item.length > 0)
+    if (parts.length === 0) {
+      throw platformError('validation', `${prop} 的 in 查询至少需要一个值`)
+    }
+    conditions.pushIn(column, parts.map((part) => parseQueryValue(field, part)))
+    return
+  }
+  if (field.type === 'json' || field.type === 'boolean') {
+    throw platformError('validation', `${prop} 不支持范围查询`)
+  }
+  conditions.push(`${column} ${operator === 'gte' ? '>=' : '<='} @@`, parseQueryValue(field, raw))
+}
+
+/** LIKE 的通配符转义：`\\` 先转，否则会把后面补的转义符再转一次。 */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`)
 }
 
 function writableFields(
@@ -677,18 +1148,28 @@ function parseQueryValue(field: RuntimeField, value: string): unknown {
   }
 }
 
-async function selectRows(
-  db: RuntimeCrudDbConnection,
-  session: RuntimeCrudDbSession,
+/**
+ * 原始行（键是属性名）→ 协议行。
+ *
+ * 每种列类型在两种方言上的形状都不同，出口在这里统一（见文件头「逐条实测」）：
+ *
+ * | 列类型 | sql.js | PostgreSQL | 出口 |
+ * | --- | --- | --- | --- |
+ * | `long` | `CAST` 后的文本 | 文本 | 十进制原文 |
+ * | `decimal` | JS number | 文本 | 十进制原文 |
+ * | `boolean` | `0` / `1` | `true` / `false` | 布尔 |
+ * | `json` | TEXT | TEXT | 解析后的值 |
+ * | `datetime` | 原文文本 | `Date` | `yyyy-MM-dd HH:mm:ss` / `yyyy-MM-dd` / `HH:mm:ss` |
+ */
+function normalizeRow(
   resource: RuntimeResourceDefinition,
-  sql: string,
-  values: readonly unknown[],
-): Promise<Record<string, unknown>[]> {
-  const result = await session.query<Record<string, unknown>>(sqlForDialect(db, sql), values)
-  return result.rows.map((row) => Object.fromEntries(resource.fields.map((field) => [
-    field.prop,
-    normalizeRowValue(field, row[field.column]),
-  ])))
+  row: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const field of resource.fields) {
+    result[field.prop] = normalizeRowValue(field, row[field.prop])
+  }
+  return result
 }
 
 function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
@@ -705,12 +1186,19 @@ function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
     case 'decimal':
       return decimalText(value)
     case 'datetime':
+      // `render` 决定文本长度：`date` 只到日、`time` 只到时，其余到秒。
+      // 一律按 datetime 格式化会让 DATE 列在 PostgreSQL 上多出 ` 00:00:00`。
+      return field.render === 'date'
+        ? dateOf(value)
+        : field.render === 'time'
+          ? timeOf(value)
+          : dateTimeOf(value)
     case 'string':
       return value
   }
 }
 
-/** COUNT(*) 在 PG 是字符串、sql.js 是 number；保留十进制原文，避免大表计数越过安全整数后失真。 */
+/** COUNT(*) 在 PostgreSQL 是字符串、sql.js 是 number；保留十进制原文，避免大表计数越过安全整数后失真。 */
 function countText(value: unknown): string {
   const count = canonicalLong(value)
   if (count === null || count.startsWith('-')) {
@@ -720,8 +1208,8 @@ function countText(value: unknown): string {
 }
 
 /**
- * bigint 在 PG 是字符串、sql.js 里经 `CAST(... AS TEXT)` 也是字符串。
- * 读回值必须和写入值同口径规范化：不归一的话，`'"0000000000000000001"'`
+ * bigint 在 PostgreSQL 是字符串、sql.js 里经 `CAST(... AS TEXT)` 也是字符串。
+ * 读回值必须和写入值同口径规范化：不归一的话，`'0000000000000000001'`
  * 这类驱动原文会原样回给前端，而同一个字段写进去时是 `'1'` —— 前端拿到两种写法。
  */
 function longText(value: unknown): string {
@@ -738,7 +1226,7 @@ function longText(value: unknown): string {
   throw platformError('validation', '数据库返回了非法整数')
 }
 
-/** numeric 在 PG 是字符串、sql.js 是 number；统一成十进制原文，避免同资源随方言漂移。 */
+/** numeric 在 PostgreSQL 是字符串、sql.js 是 number；统一成十进制原文，避免同资源随方言漂移。 */
 function decimalText(value: unknown): string {
   const decimal = canonicalDecimal(value)
   if (decimal !== null) {
@@ -753,20 +1241,54 @@ function decimalText(value: unknown): string {
   throw platformError('validation', '数据库返回了非法小数')
 }
 
-function projection(db: Pick<RuntimeCrudDbConnection, 'dialect'>, resource: RuntimeResourceDefinition): string {
-  return resource.fields.map((field) => {
-    const column = identifier(field.column)
-    return db.dialect === 'sqljs' && field.type === 'long'
-      ? `CAST(${column} AS TEXT) AS ${column}`
-      : column
-  }).join(', ')
+/**
+ * `timestamp` → `yyyy-MM-dd HH:mm:ss`。
+ *
+ * PostgreSQL 的交回 `Date`（`pg` 按字面量当**本地**时间解释），sql.js 交回文本。
+ * 用本地 getter 而不是 `toISOString()`：后者在东八区会把 `2026-01-02 00:00` 退成
+ * 前一天（`+08:00` 的零点 = 前一日 `16:00Z`）。sql.js 的原文可能带毫秒，截到秒即可
+ * —— JVM 的格式化器不带小数秒。
+ */
+function dateTimeOf(value: unknown): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return ''
+    }
+    return `${pad(value.getFullYear())}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+  }
+  const text = String(value)
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
+  return match === null ? text : `${match[1]} ${match[2]}`
 }
 
-function identifier(value: string): string {
-  if (!isDbIdentifier(value)) {
-    throw platformError('validation', '非法标识符')
+/** `date` → `yyyy-MM-dd`；理由同 {@link dateTimeOf}（不能用 `toISOString()`）。 */
+function dateOf(value: unknown): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return ''
+    }
+    return `${pad(value.getFullYear())}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
   }
-  return `"${value}"`
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value))
+  return match === null ? String(value) : (match[1] ?? String(value))
+}
+
+/** `time` → `HH:mm:ss`。PostgreSQL 把它解析成 `1970-01-01` 那天的 `Date`。 */
+function timeOf(value: unknown): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return ''
+    }
+    return `${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+  }
+  const text = String(value)
+  const match = /(\d{2}:\d{2}:\d{2})/.exec(text)
+  return match === null ? text : match[1] ?? text
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
 }
 
 function requiredIdentifier(value: unknown, label: string): string {
@@ -883,20 +1405,4 @@ function databaseError(error: unknown): unknown {
     return platformError('conflict', '数据约束冲突')
   }
   return error instanceof Error ? error : new Error('数据库操作失败', { cause: error })
-}
-
-
-/**
- * 把轻量 SQL 的 `?` 占位符转换为当前数据库方言要求的格式。
- * PostgreSQL 使用 `$1..$n`，sql.js 保持问号占位符。
- */
-function sqlForDialect(
-  db: Pick<RuntimeCrudDbConnection, 'dialect'>,
-  sql: string,
-): string {
-  if (db.dialect !== 'postgres') {
-    return sql
-  }
-  let index = 0
-  return sql.replace(/\?/g, () => `$${++index}`)
 }

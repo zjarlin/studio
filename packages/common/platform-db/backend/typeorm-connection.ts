@@ -73,7 +73,12 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
                 port: connect.port,
                 username: connect.user,
                 password: connect.password,
-                database: connect.database,
+                // Postgres 只认库名字符串：`DbConnectOptions.database` 放宽成
+                // `string | Uint8Array` 是为了 sqljs（浏览器里没有文件系统，
+                // 内存库只能从字节恢复）。这里把 sqljs 那半边明确排除，
+                // 而不是在契约上把两个方言的类型搅在一起 —— 传字节给 postgres
+                // 是调用方的缺陷，应当在装配处就炸，不能静默 `String(bytes)`。
+                database: postgresDatabaseNameOf(connect.database),
               }
             : {}),
           entities: [],
@@ -86,6 +91,15 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
           // 不自动落盘：内存库的生命周期与进程一致，落盘由宿主显式决定。
           autoSave: false,
           ...(connect.location === undefined ? {} : { location: connect.location }),
+          // 从已有字节恢复内存库。
+          //
+          // Node 侧靠 `location`（文件路径）恢复；浏览器侧没有文件系统，
+          // TypeORM 的 sqljs 驱动会退回 `window.SQL` 建一个**空库**。单机不分离的
+          // 启动顺序是「先把已迁移/已持久化的字节准备好，再交给驱动」，所以这里必须
+          // 能把字节直接灌进去，否则业务表全是「no such table」。
+          //
+          // 与 `location` 互斥：两者同时给时 `location` 优先（驱动内部就是先看 location）。
+          ...(connect.database instanceof Uint8Array ? { database: connect.database } : {}),
           entities: [],
           synchronize: false,
           logging: connect.logging,
@@ -99,6 +113,24 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
   // 持久化按提交顺序串行，但队列自身必须始终回到 fulfilled。否则某次磁盘写入失败后，
   // 后续每次 persist 都会复用同一个 rejected Promise，进程重启前再也不能恢复落盘。
   let persistTail: Promise<void> = Promise.resolve()
+
+  /**
+   * 实体集合的**整体替换**：改 `dataSource.options.entities` 再重建元数据。
+   *
+   * 写成模块内的局部函数而不是对象上的方法，是为了让 `addEntities` / `removeEntities`
+   * 能直接调到它 —— 在对象字面量里用 `this.setEntities()` 会在调用方解构
+   * （`const { addEntities } = db`）时丢掉接收者，报「this is undefined」，
+   * 而那是一次运行期才暴露、且只在某种调用风格下出现的缺陷。
+   */
+  const replaceEntities = async (next: readonly DbEntityLike[]): Promise<void> => {
+    entities = [...next]
+    // `DataSourceOptions.entities` 在类型上是 `readonly`，但运行时是可替换的普通字段：
+    // 实测原地赋值后 `buildMetadatas()` 会按新列表重建元数据，池对象身份不变。
+    // 这里必须走一次显式断言 —— 不是绕过校验，而是这条路径 TypeORM 没有给公开 API。
+    ;(dataSource.options as { entities?: unknown }).entities = entities
+    // 池不重建：实测池对象身份不变，加实体立即可用、删实体后旧句柄报 No metadata。
+    await dataSource.rebuildMetadatas()
+  }
 
   const persist = options.dialect === "sqljs" && connect.location !== undefined
     ? async (): Promise<void> => {
@@ -172,14 +204,52 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       }
     },
 
-    async setEntities(next: readonly DbEntityLike[]): Promise<void> {
-      entities = [...next]
-      // `DataSourceOptions.entities` 在类型上是 `readonly`，但运行时是可替换的普通字段：
-      // 实测原地赋值后 `buildMetadatas()` 会按新列表重建元数据，池对象身份不变。
-      // 这里必须走一次显式断言 —— 不是绕过校验，而是这条路径 TypeORM 没有给公开 API。
-      ;(dataSource.options as { entities?: unknown }).entities = entities
-      // 池不重建：实测池对象身份不变，加实体立即可用、删实体后旧句柄报 No metadata。
-      await dataSource.rebuildMetadatas()
+    setEntities(next: readonly DbEntityLike[]): Promise<void> {
+      return replaceEntities(next)
+    },
+
+    /**
+     * 增量追加：先按名字合并再一次性重建元数据。
+     *
+     * 一次重建而不是逐条重建：逐条会让「追 20 张运行期表」变成 20 次全量元数据校验，
+     * 而每次校验都要过一遍所有实体（运行期表越多越慢，且中途失败会留下半套元数据）。
+     */
+    async addEntities(next: readonly DbEntityLike[]): Promise<void> {
+      const merged = new Map<string, DbEntityLike>()
+      const anonymous: DbEntityLike[] = []
+      for (const entity of entities) {
+        const name = entityNameOf(entity)
+        if (name === undefined) {
+          anonymous.push(entity)
+          continue
+        }
+        merged.set(name, entity)
+      }
+      for (const entity of next) {
+        const name = entityNameOf(entity)
+        if (name === undefined) {
+          // 没有名字的实体原样留给 ORM 报错，不静默丢弃（与 setEntities 同一条口径）。
+          anonymous.push(entity)
+          continue
+        }
+        merged.set(name, entity)
+      }
+      await replaceEntities([...merged.values(), ...anonymous])
+    },
+
+    async removeEntities(names: readonly string[]): Promise<void> {
+      const removed = new Set(names)
+      if (removed.size === 0) {
+        return
+      }
+      const kept = entities.filter((entity) => {
+        const name = entityNameOf(entity)
+        return name === undefined || !removed.has(name)
+      })
+      if (kept.length === entities.length) {
+        return
+      }
+      await replaceEntities(kept)
     },
 
     entityNames(): string[] {
@@ -236,4 +306,17 @@ async function writeFileAtomically(location: string, bytes: Uint8Array): Promise
     await rm(temporary, { force: true })
     throw error
   }
+}
+
+/**
+ * `DbConnectOptions.database` → PostgreSQL 库名。
+ *
+ * 契约上这个字段是 `string | Uint8Array`，因为 sqljs 方言要能直接从字节恢复
+ * 内存库（浏览器侧没有文件系统）。PostgreSQL 没有「从字节建库」这回事，
+ * 拿到 `Uint8Array` 说明装配错了方言 —— 当场抛，不 `String(bytes)`
+ * 拼出一串乱码库名去连。
+ */
+function postgresDatabaseNameOf(database: string | Uint8Array): string {
+  if (typeof database === "string") return database
+  throw new Error("platform-db: postgres 方言的 database 必须是库名字符串，不接受字节（那是 sqljs 的恢复格式）")
 }

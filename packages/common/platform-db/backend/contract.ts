@@ -73,6 +73,24 @@ export interface DbConnection {
   repository<Entity extends ObjectLiteral>(name: string): Repository<Entity>
   /** 注册/替换实体集合。`apply` 不调它，装配层在 `ready()` 前调。 */
   setEntities(entities: readonly DbEntityLike[]): Promise<void>
+  /**
+   * **增量**追加实体：与已注册集合合并，同名的后者覆盖前者。
+   *
+   * 与 `setEntities()` 的差别只有一个，但那是致命的：`setEntities()` 是整体替换，
+   * 后调的一方会把先前注册的实体一起冲掉。运行期才出现的实体（`runtime_resource`
+   * 定义出来的动态表）必须走这里 —— 宿主在 `createApp()` 里注册的系统域实体
+   * 不该因为「某个业务插件登记了一张运行期表」而消失。
+   *
+   * 幂等：同一份实体重复追加不会产生重复元数据（按名字去重）。
+   */
+  addEntities(entities: readonly DbEntityLike[]): Promise<void>
+  /**
+   * 按元数据名**增量**摘除实体；名字不存在的项忽略。
+   *
+   * 摘掉之后旧 `Repository` / `QueryBuilder` 句柄报 `No metadata for "X"`
+   * （不是静默返回空），所以「卸了还在查」是可诊断的错误。
+   */
+  removeEntities(names: readonly string[]): Promise<void>
   /** 已注册实体名（诊断用）。 */
   entityNames(): string[]
   /**
@@ -97,10 +115,19 @@ export interface DbConnectOptions {
   readonly url?: string | undefined
   readonly host: string
   readonly port: number
-  readonly database: string
+  /**
+   * 库名（postgres）。**sqljs 方言还接受已有字节**：浏览器侧没有文件系统，
+   * 内存库只能靠「先把字节准备好、再交给驱动」来恢复（见 `typeorm-connection.ts`
+   * 的 `sqljs` 分支）。给字节时该值就是 `Database` 的初始内容，不再当库名用。
+   */
+  readonly database: string | Uint8Array
   readonly user: string
   readonly password: string
-  /** sqljs 专用：内存库导出成文件时用；`undefined` = 纯内存、进程退出即消失。理由同 `url`。 */
+  /**
+   * sqljs 专用：内存库导出到文件时用；`undefined` = 纯内存、进程退出即消失。
+   *
+   * 与 `database` 传字节互斥：给 `location` 时驱动读文件，字节被忽略。
+   */
   readonly location?: string | undefined
   readonly logging: boolean
   /** 连接建立失败就抛错的时限（毫秒）。 */

@@ -8,18 +8,35 @@
 
 本包尚未发布，以仓库路径 `packages/system/system-runtime-crud` 和 workspace 依赖使用。[backend/index.ts](backend/index.ts) 是 `.` 与 `./backend` 的公共入口，[README.md](README.md) 提供 API 表与最小接入示例。
 
-- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection`、`RuntimeCrudDbSession`、`RuntimeCrudDbQueryResult` 最小结构契约。
+- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection` 连接能力契约（对 `DbConnection` 的 `Pick`，只留 `dialect` / `manager` / `transaction` / `addEntities` / `removeEntities`）。
+- [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，旧 `/admin-api/runtime-crud/**` 六端点；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
 - `@zjarlin/platform-db/shared`：复用字段推断、标识符校验与写失败分类，不重复实现驱动规则。
 - `@zjarlin/platform-http/shared`：复用调用上下文与平台错误；认证上下文由宿主可信解析。
 
-宿主传入已打开、方言为 `postgres` 或 `sqljs` 的连接，并提供 `runtime_resource(code, definition)` 登记表及目标业务表。`definition` 为 JSON 文本，包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions` 和 Avue 原生 `option`；本包只读登记表。运行时需支持 `structuredClone`、`crypto.randomUUID` 和 SQL `RETURNING`。
+宿主传入已打开、方言为 `postgres` 或 `sqljs` 的 `DbConnection`，并提供 `runtime_resource(code, definition)` 登记表及目标业务表。`definition` 为 JSON 文本，包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions` 和 Avue 原生 `option`。
+
+运行期实体由本包自己注册，所以连接必须支持 **`addEntities()` / `removeEntities()`（增量）**：
+`setEntities()` 是整体替换，会把宿主在 `createApp()` 里注册的系统域实体一起冲掉。另外需要
+`structuredClone` 与 `crypto.randomUUID`。**不需要**连接支持 `RETURNING`：写入是「先写、再按主键回读」，
+sql.js 上 TypeORM 的 `.returning()` 直接被拒（见 `database-runtime.ts` 文件头第 1 条）。
 
 ## 维护规则
 
 `RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`；数据库连接可结构化满足最小接口，无需复制驱动或引入私有驱动入口。
 
-- 表、列、字段名必须通过标识符白名单，值必须参数化。
+路由在本包，**不要**再往 `@zjarlin/system-api` 加 router 或接口镜像：
+那个包是协议适配层（信封、错误翻译、404/405 判定），它不该知道运行时 CRUD 有哪些操作。
+动态段 `code` 必须从 URL 原文取（Elysia 的 `params` 对非法百分号给 `undefined`，
+会让 `400 资源编码非法` 退化成「资源不存在」）。
+
+- 表、列、字段名必须通过标识符白名单，值必须参数化。**不要在业务代码里退回 `db.query()` 手写 SQL**：
+  这一层存在的意义就是把引号/占位符/CAST 交给 ORM；动态实体名是 `RuntimeTable:<code>`，按列指纹判重注册。
+- **不要出现裸 `db.query()`**：这一层是零手写 SQL 的，连 `last_insert_rowid()` 都挂在
+  `createQueryBuilder().select(…).from('(SELECT 1)', 'rowid_probe')` 上执行。
+- 方言差异只允许出现在三处：`projectRows()` 的 `bigint` CAST、`appendFilter()` 的 `ILIKE`/`LIKE`、
+  `insertRow()` 的生成主键取回。新增方言分支前先补 `tests/dialect-parity.test.ts` 的断言 ——
+  那条对拍是唯一能证明「两个方言语义一致」的东西。
 - 租户资源只取 `visitTenantId` 并在缺失时 403；不得回退主体 `tenantId`。跨租户访问授权由宿主负责。租户列不能登记为用户字段，查询与写操作均按访问租户限定。
 - `storage.create/update=false` 的已登记字段随整表单提交时忽略；未登记字段拒绝。metadata 递归剥离所有层级的 `storage`，并转换成 `addDisabled/editDisabled`。
 - 资源列表跳过损坏的登记定义，避免单条配置遮蔽其它资源；单资源调用仍会返回定义校验错误。分页 `total` 是精确十进制字符串，不能为了 JavaScript 方便转成 `number`。
@@ -38,7 +55,10 @@
 
 ## 验证与证据边界
 
-[tests/canonical.test.ts](tests/canonical.test.ts) 覆盖数值边界；[tests/database-runtime.test.ts](tests/database-runtime.test.ts) 用记录连接检查权限、租户、递归 metadata 清洗、写接口最小返回、分页、精确计数、损坏登记隔离、字段白名单、只读字段忽略、错误映射、方言校验与 PostgreSQL 占位符转换。假连接不能证明 SQL 真能执行或数据能持久化。
+[tests/canonical.test.ts](tests/canonical.test.ts) 覆盖数值边界；[tests/database-runtime.test.ts](tests/database-runtime.test.ts) 在**真 sql.js 库**上断「库里留下了什么 + 返回了什么 + 抛了哪类错误」（权限、租户、递归 metadata 清洗与列类型词表归一、写接口最小返回、分页与查询操作符、精确计数、损坏登记隔离、字段白名单、只读字段忽略、错误映射、方言校验、动态实体增摘）；[tests/dialect-parity.test.ts](tests/dialect-parity.test.ts) 是双方言对拍，只在给了 `TS_PG_URL` 时跑 PostgreSQL 一侧。
+
+假连接、以及「只跑 sql.js」，都不能证明另一个方言的语义一致。要断言跨方言一致就放进对拍文件；
+方言专属的事实（sql.js 的 `numeric` 只有 double 精度、`COUNT(*)` 的类型）留在 `database-runtime.test.ts`。
 
 需要 Bun 与 workspace 依赖；没有这两样时不能执行测试或构建，在 182 已安装 workspace 依赖的环境以本包目录为工作目录执行：
 
@@ -47,4 +67,6 @@ bun run typecheck
 bun run test
 ```
 
-交付时记录实际环境、命令和结果。还需分别通过真实 PostgreSQL 与 sql.js 检查占位符、RETURNING 列映射、事务回滚、Long/decimal 精度及文件关闭重开；未执行时明确标记未验收。
+交付时记录实际环境、命令和结果。两方言的 SQL 执行与事务回滚已由 `dialect-parity` 覆盖；
+**未覆盖**的是 sql.js 的文件持久化（`close()` 后重开）与 sql.js 的 decimal 存储精度
+（后者是驱动的 double 限制，不是本包可选的事）。未执行时明确标记未验收。

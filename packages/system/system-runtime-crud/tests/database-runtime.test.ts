@@ -1,241 +1,68 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import type { DbConnection } from '@zjarlin/platform-db/backend'
+import { EntitySchema } from 'typeorm'
 import {
   isPlatformError,
+  principal,
   type CallContext,
-  type LoginPrincipal,
 } from '@zjarlin/platform-http/shared'
 
+import { RuntimeCrud } from '../backend/index.ts'
 import {
-  RuntimeCrud,
-  type RuntimeCrudDbConnection,
-  type RuntimeCrudDbQueryResult,
-  type RuntimeCrudDbSession,
-} from '../backend/index.ts'
+  DATETIME_RESOURCE,
+  DECIMAL_RESOURCE,
+  EXAMPLE_RESOURCE,
+  READONLY_RESOURCE,
+  REGISTRY_RESOURCE,
+  UNBOUND_RESOURCE,
+  exampleRow,
+  openRuntimeSqlite,
+  registerResource,
+  rowCount,
+} from './support/database.ts'
 
-interface QueryCall {
-  readonly sql: string
-  readonly params: readonly unknown[]
-}
+/**
+ * 运行时 CRUD 的**行为**用例（真 sql.js，不是记录 SQL 的假连接）。
+ *
+ * 上一版这批断言全是 SQL 字符串匹配（`call.sql.startsWith('SELECT "id"')`、
+ * `toContain('WHERE "tenant_id" = ?')`）。它们有两个问题：
+ *
+ * 1. 换 ORM 之后 SQL 由 TypeORM 生成，字符串必然不同 —— 那些断言会整体失效；
+ * 2. 更根本的是它们**从未证明这些 SQL 能跑**。一个 `WHERE "tenant_id" = ?`
+ *    的断言在参数错位、列名拼错、方言不支持 `RETURNING` 时仍然为真。
+ *
+ * 现在全部改断「库里留下了什么 + 返回了什么 + 抛了哪类错误」。
+ */
 
-const RESOURCE_DEFINITION = {
-  code: 'ExampleRecord',
-  table: 'example_record',
-  id: 'id',
-  tenantColumn: 'tenant_id',
-  permissions: {
-    read: 'GET:/example-record',
-    create: 'POST:/example-record',
-    update: 'PUT:/example-record',
-    delete: 'DELETE:/example-record',
-  },
-  option: {
-    title: '示例记录',
-    column: [
-      { prop: 'id', type: 'string', storage: { type: 'string', nullable: false, create: false, update: false } },
-      { prop: 'name', type: 'string', storage: { type: 'string', nullable: false } },
-      {
-        prop: 'amount',
-        type: 'number',
-        storage: { type: 'decimal', nullable: false },
-      },
-      { prop: 'serial', type: 'number', storage: { type: 'long', nullable: false } },
-      {
-        prop: 'readonlyValue',
-        type: 'string',
-        storage: { type: 'string', nullable: true, create: false, update: false },
-      },
-      {
-        // 嵌套对象列：Avue 用 `children` 描述子字段，落库只是一个 JSON 列。
-        // 这里同时承担两件事：children 里的 storage 用来验证 metadata 的**递归**剥离，
-        // 列本身的 json 类型用来验证查询筛选里的非法 JSON 被翻成 400。
-        prop: 'nestedOwner',
-        type: 'dynamic',
-        storage: { type: 'json', nullable: true },
-        children: [
-          {
-            prop: 'nestedCode',
-            type: 'string',
-            storage: { type: 'string', nullable: true },
-          },
-        ],
-      },
-    ],
-  },
-}
-
-/** 记录 CRUD 生成的参数化 SQL；返回稳定行，不证明真实数据库执行。 */
-class RecordingDb implements RuntimeCrudDbConnection {
-  readonly driver = 'recording'
-  dialect = 'sqljs'
-  readonly calls: QueryCall[] = []
-  tenantBound = true
-  resourceFound = true
-  invalidResource = false
-  invalidAlongsideValid = false
-  malformedResource = false
-  total = '42'
-  writeAffected = 1
-  writeFailure: unknown
-
-  async query<R extends object = Record<string, unknown>>(
-    sql: string,
-    params: readonly unknown[] = [],
-  ): Promise<RuntimeCrudDbQueryResult<R>> {
-    this.calls.push({ sql, params })
-    if (sql.includes('runtime_resource')) {
-      if (!this.resourceFound) {
-        return { rows: [], affected: 0 }
-      }
-      const { tenantColumn: _tenantColumn, ...resource } = RESOURCE_DEFINITION
-      const definition = this.tenantBound ? RESOURCE_DEFINITION : resource
-      const definitions = this.malformedResource
-        ? ['{bad json', JSON.stringify(definition)]
-        : this.invalidResource
-          ? [
-              JSON.stringify({ ...RESOURCE_DEFINITION, table: 'invalid-table' }),
-              ...(this.invalidAlongsideValid ? [JSON.stringify(definition)] : []),
-            ]
-          : [JSON.stringify(definition)]
-      return {
-        rows: definitions.map((item) => ({ definition: item }) as unknown as R),
-        affected: 0,
-      }
-    }
-    return this.respond<R>(sql)
-  }
-
-  async transaction<T>(fn: (session: RuntimeCrudDbSession) => Promise<T>): Promise<T> {
-    return fn({
-      query: async <R extends object = Record<string, unknown>>(
-        sql: string,
-        params: readonly unknown[] = [],
-      ): Promise<RuntimeCrudDbQueryResult<R>> => {
-        this.calls.push({ sql, params })
-        return this.respond<R>(sql)
-      },
-    })
-  }
-
-  private respond<R extends object>(sql: string): RuntimeCrudDbQueryResult<R> {
-    if (sql.includes('COUNT(*) AS total')) {
-      return { rows: [{ total: this.total } as unknown as R], affected: 0 }
-    }
-    if (sql.startsWith('SELECT ')) {
-      return {
-        rows: [{
-          id: 'row-1',
-          name: '示例',
-          amount: '12345678901234567890.12345678901234567890',
-          serial: '9223372036854775807',
-          readonlyValue: '服务端只读值',
-        } as unknown as R],
-        affected: 0,
-      }
-    }
-    if (this.writeFailure !== undefined) {
-      throw this.writeFailure
-    }
-    if (this.writeAffected === 0) {
-      return { rows: [], affected: 0 }
-    }
-    if (sql.startsWith('DELETE ')) {
-      return { rows: [], affected: this.writeAffected }
-    }
-    return {
-      rows: [{
-        id: 'row-1',
-        name: '示例',
-        amount: '1.2300',
-        serial: '0000000000000000001',
-        readonlyValue: '服务端只读值',
-      } as unknown as R],
-      affected: this.writeAffected,
-    }
-  }
-}
-
-/** 列类型写错词表的登记：`column.type` 直接抄了 `storage.type`。 */
-const MISFILED_DEFINITION = {
-  code: 'MisfiledRecord',
-  table: 'misfiled_record',
-  id: 'id',
-  permissions: { read: 'GET:/example-record', create: '', update: '', delete: '' },
-  option: {
-    title: '写错词表的登记',
-    column: [
-      { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', create: false, update: false } },
-      { prop: 'remark', type: 'string', storage: { column: 'remark', type: 'string' } },
-      { prop: 'serial', type: 'long', storage: { column: 'serial', type: 'long' } },
-      { prop: 'amount', type: 'decimal', storage: { column: 'amount', type: 'decimal' } },
-      { prop: 'definition', type: 'textarea', storage: { column: 'definition', type: 'string' } },
-      { prop: 'password', type: 'password', storage: { column: 'password', type: 'string' } },
-      {
-        prop: 'nestedOwner',
-        type: 'dynamic',
-        storage: { column: 'nested_owner', type: 'json' },
-        children: {
-          column: [
-            { prop: 'nestedCode', type: 'string', storage: { column: 'nested_code', type: 'string' } },
-          ],
-        },
-      },
-    ],
-    // Avue 的 `validateOption()` 除 `option.column` 还会遍历 `option.group[].column`，
-    // 分组里的列是另一批列，漏掉就照样逐列告警。
-    group: [
-      {
-        label: '分组字段',
-        column: [
-          { prop: 'groupRemark', type: 'string', storage: { column: 'group_remark', type: 'string' } },
-          { prop: 'groupRatio', type: 'decimal', storage: { column: 'group_ratio', type: 'decimal' } },
-        ],
-      },
-    ],
-  },
-}
-
-/** 返回 MISFILED_DEFINITION 的连接。 */
-class MisfiledDefinitionDb implements RuntimeCrudDbConnection {
-  readonly dialect = 'sqljs'
-
-  async query<R extends object = Record<string, unknown>>(
-    sql: string,
-  ): Promise<RuntimeCrudDbQueryResult<R>> {
-    if (!sql.includes('runtime_resource')) return { rows: [], affected: 0 }
-    return {
-      rows: [{ definition: JSON.stringify(MISFILED_DEFINITION) } as unknown as R],
-      affected: 0,
-    }
-  }
-
-  async transaction<T>(fn: (session: RuntimeCrudDbSession) => Promise<T>): Promise<T> {
-    return fn({
-      query: async <R extends object = Record<string, unknown>>(sql: string) =>
-        this.query<R>(sql) as Promise<RuntimeCrudDbQueryResult<R>>,
-    })
-  }
-}
-
-function principal(permissions: readonly string[], tenantId = 7): LoginPrincipal {
-  return {
-    userId: 1,
-    userType: 1,
-    tenantId,
-    permissions,
-    roles: [],
-  }
-}
-
-function context(
+function signedIn(
   permissions: readonly string[],
   options: { readonly tenantId?: number; readonly visitTenantId?: number } = {},
 ): CallContext {
   const tenantId = options.tenantId ?? 7
   return {
-    principal: principal(permissions, tenantId),
+    principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),
     visitTenantId: options.visitTenantId ?? tenantId,
   }
 }
+
+/**
+ * 宿主在 `createApp()` 里注册的系统域实体（这里用最小一份代表）。
+ *
+ * 它的存在只为一件事：证明 `RuntimeCrud` 注册运行期表用的是**增量**接口 ——
+ * 整体替换（`setEntities`）会让它消失，而那正好是宿主最不能接受的结果。
+ */
+const HOST_ENTITY = new EntitySchema({
+  name: 'SystemDept',
+  tableName: 'example_record',
+  columns: { id: { type: 'varchar', primary: true } },
+})
+
+const ALL_EXAMPLE = [
+  'GET:/example-record',
+  'POST:/example-record',
+  'PUT:/example-record',
+  'DELETE:/example-record',
+]
 
 async function expectPlatformError(
   promise: Promise<unknown>,
@@ -250,289 +77,544 @@ async function expectPlatformError(
   }
 }
 
-describe('运行时 CRUD 权限与租户边界', () => {
-  let db: RecordingDb
-  let runtime: RuntimeCrud
+let db: DbConnection
+let runtime: RuntimeCrud
 
-  beforeEach(() => {
-    db = new RecordingDb()
-    runtime = new RuntimeCrud(db)
-  })
+beforeEach(async () => {
+  db = await openRuntimeSqlite()
+  for (const resource of [
+    // 登记表自身也是资源：`runtime_resource` 的写入校验与「删登记摘动态实体」都靠它。
+    REGISTRY_RESOURCE,
+    EXAMPLE_RESOURCE,
+    UNBOUND_RESOURCE,
+    READONLY_RESOURCE,
+    DECIMAL_RESOURCE,
+    DATETIME_RESOURCE,
+  ] as const) {
+    await registerResource(db, resource)
+  }
+  runtime = new RuntimeCrud(db)
+})
 
+afterEach(async () => {
+  await db.close()
+})
+
+describe('权限与租户边界', () => {
   test('未登录在任何资源或业务查询前返回 401', async () => {
     await expectPlatformError(runtime.page('ExampleRecord', {}, {}), 'authentication')
-    expect(db.calls).toEqual([])
   })
 
-  test('缺少操作权限返回 403，且不执行目标表查询', async () => {
-    await expectPlatformError(
-      runtime.page('ExampleRecord', context([]), {}),
-      'authorization',
-    )
-    expect(db.calls).toHaveLength(1)
-    expect(db.calls[0]?.sql).toContain('runtime_resource')
-  })
-
-  test('分页同时应用访问租户、已登记筛选、排序与精确范围', async () => {
-    const result = await runtime.page(
-      'ExampleRecord',
-      context(['GET:/example-record'], { tenantId: 7, visitTenantId: 9 }),
-      {
-        name: '示例',
-        amount: '1.2300',
-        pageNo: '3',
-        pageSize: '25',
-        orderBy: 'serial',
-        orderDirection: 'desc',
-        '$ignored': '不会进入条件',
-      },
-    )
-
-    expect(result).toEqual({
-      list: [{
-        id: 'row-1',
-        name: '示例',
-        amount: '12345678901234567890.1234567890123456789',
-        serial: '9223372036854775807',
-        readonlyValue: '服务端只读值',
-        nestedOwner: null,
-      }],
-      total: '42',
-    })
-    const listCall = db.calls.find((call) => call.sql.startsWith('SELECT "id"'))
-    expect(listCall?.sql).toContain('WHERE "tenant_id" = ? AND "name" = ? AND "amount" = ?')
-    expect(listCall?.sql).toContain('ORDER BY "serial" DESC LIMIT ? OFFSET ?')
-    expect(listCall?.params).toEqual([9, '示例', '1.23', 25, 50])
+  test('缺少操作权限返回 403', async () => {
+    await expectPlatformError(runtime.page('ExampleRecord', signedIn([]), {}), 'authorization')
   })
 
   test('租户资源缺少访问租户时返回 403，即使主体带有租户', async () => {
     await expectPlatformError(
       runtime.page('ExampleRecord', {
-        principal: {
+        principal: principal({
           userId: 1,
           userType: 1,
           tenantId: 7,
           permissions: ['GET:/example-record'],
           roles: [],
-        },
+        }),
       }, {}),
       'authorization',
     )
   })
 
   test('非租户资源不要求租户上下文', async () => {
-    db.tenantBound = false
-    const result = await runtime.page('ExampleRecord', {
-      principal: {
+    await db.query('INSERT INTO serial_record (id, label) VALUES (?, ?)', [1, 'x'])
+    const result = await runtime.page('UnboundRecord', {
+      principal: principal({
         userId: 1,
         userType: 1,
-        permissions: ['GET:/example-record'],
+        permissions: ['GET:/unbound'],
         roles: [],
-      },
-    }, {}) as { readonly total: string }
-    expect(result.total).toBe('42')
+      }),
+    }, {}) as { readonly total: string; readonly list: readonly unknown[] }
+    expect(result.total).toBe('1')
+    expect(result.list).toHaveLength(1)
   })
 
-  test('新增由服务端注入访问租户，并精确传递 decimal/long 原文', async () => {
+  test('写接口在没有写权限时被权限层拒绝，库里不留行', async () => {
+    await expectPlatformError(
+      runtime.create('ReadonlyRecord', signedIn(['GET:/readonly']), { label: 'x' }),
+      'authorization',
+    )
+    expect(await rowCount(db, 'serial_record')).toBe(0)
+  })
+})
+
+describe('分页、筛选与排序', () => {
+  beforeEach(async () => {
+    for (let index = 1; index <= 3; index += 1) {
+      await db.query(
+        `INSERT INTO example_record (id, tenant_id, name, amount, serial, flag, happen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [`row-${index}`, 9, `示例 ${index}`, `${index}.50`, String(index * 10), index % 2, '2026-11-22 10:00:00'],
+      )
+    }
+    // 另一租户的行：任何访问租户 9 的查询都不该看见它。
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial, flag, happen_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ['other-tenant', 13, '示例 9', '9.50', '90', 1, '2026-11-22 10:00:00'],
+    )
+  })
+
+  test('只返回访问租户的行，且 total 是精确十进制字符串', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      {},
+    ) as { readonly list: readonly { id: string }[]; readonly total: string }
+    expect(result.total).toBe('3')
+    expect(result.list.map((row) => row.id).sort()).toEqual(['row-1', 'row-2', 'row-3'])
+    // 另一租户的行不可见 —— 这条是租户条件真的下发了的证据。
+    expect(result.list.some((row) => row.id === 'other-tenant')).toBe(false)
+  })
+
+  test('缺省按主键升序、页大小 10', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      {},
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id)).toEqual(['row-1', 'row-2', 'row-3'])
+  })
+
+  test('排序方向与页大小生效，total 不受分页影响', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      { orderBy: 'serial', orderDirection: 'desc', pageNo: '1', pageSize: '2' },
+    ) as { readonly list: readonly { id: string }[]; readonly total: string }
+    expect(result.list.map((row) => row.id)).toEqual(['row-3', 'row-2'])
+    expect(result.total).toBe('3')
+  })
+
+  test('第二页只回剩下的行', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      { orderBy: 'serial', orderDirection: 'asc', pageNo: '2', pageSize: '2' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id)).toEqual(['row-3'])
+  })
+
+  test('等值筛选按列类型规范化后命中', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      { name: '示例 2', amount: '2.5000' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id)).toEqual(['row-2'])
+  })
+
+  test('$ 前缀的参数不进条件', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      { $ignored: '不会进入条件' },
+    ) as { readonly total: string }
+    expect(result.total).toBe('3')
+  })
+
+  test('页大小上限、非正整数与未登记排序字段均为 400', async () => {
+    const context = signedIn(['GET:/example-record'])
+    await expectPlatformError(runtime.page('ExampleRecord', context, { pageSize: '201' }), 'validation')
+    await expectPlatformError(runtime.page('ExampleRecord', context, { pageNo: '0' }), 'validation')
+    await expectPlatformError(runtime.page('ExampleRecord', context, { pageNo: '1.5' }), 'validation')
+    await expectPlatformError(runtime.page('ExampleRecord', context, { orderBy: 'unknown' }), 'validation')
+  })
+
+  test('未知筛选字段与非法排序方向均被拒绝', async () => {
+    const context = signedIn(['GET:/example-record'])
+    await expectPlatformError(runtime.page('ExampleRecord', context, { unknown: 'x' }), 'validation')
+    await expectPlatformError(
+      runtime.page('ExampleRecord', context, { orderDirection: 'sideways' }),
+      'validation',
+    )
+  })
+
+  test('查询中的非法 JSON 作为客户端参数错误返回 400', async () => {
+    await expectPlatformError(
+      runtime.page('UnboundRecord', signedIn([]), { nestedOwner: '{bad json' }),
+      'authorization',
+    )
+    await expectPlatformError(
+      runtime.page(
+        'ExampleRecord',
+        signedIn(['GET:/example-record']),
+        { nestedOwner: '{bad json' },
+      ),
+      'validation',
+    )
+  })
+})
+
+describe('查询操作符', () => {
+  beforeEach(async () => {
+    for (const [id, name, serial, amount] of [
+      ['r1', 'Pump Station', '10', '1.50'],
+      ['r2', 'pump house', '100', '9.50'],
+      ['r3', '50%_off', '1000', '5.00'],
+    ] as const) {
+      await db.query(
+        `INSERT INTO example_record (id, tenant_id, name, amount, serial, flag)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, 7, name, amount, serial, 0],
+      )
+    }
+  })
+
+  test('__like 大小写不敏感（两种方言同一行为）', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      { name__like: 'pump' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id).sort()).toEqual(['r1', 'r2'])
+  })
+
+  test('__like 把用户输入的 % 与 _ 转义掉', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      { name__like: '50%_off' },
+    ) as { readonly list: readonly { id: string }[] }
+    // 不转义时 `%` 会命中全表，`_` 会匹配任意单字符。
+    expect(result.list.map((row) => row.id)).toEqual(['r3'])
+  })
+
+  test('__gte / __lte 形成闭区间', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      { amount__gte: '5.00', amount__lte: '9.50' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id).sort()).toEqual(['r2', 'r3'])
+  })
+
+  test('__in 按逗号拆分，每个值都按列类型规范化', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      { serial__in: '10, 1000' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id).sort()).toEqual(['r1', 'r3'])
+  })
+
+  test('__in 的空值列表是 400，不静默变成「无条件」', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', signedIn(['GET:/example-record']), { serial__in: ' , , ' }),
+      'validation',
+    )
+  })
+
+  test('__like 对长整型是 400：文本化会让 10 命中 100', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', signedIn(['GET:/example-record']), { serial__like: '10' }),
+      'validation',
+    )
+  })
+
+  test('__gte / __lte 对布尔与 JSON 列是 400', async () => {
+    const context = signedIn(['GET:/example-record'])
+    await expectPlatformError(runtime.page('ExampleRecord', context, { flag__gte: 'true' }), 'validation')
+    await expectPlatformError(runtime.page('ExampleRecord', context, { nestedOwner__lte: '{}' }), 'validation')
+  })
+
+  test('已登记字段名原样命中时按等值处理，不被误拆成操作符', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      { name: 'Pump Station' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id)).toEqual(['r1'])
+  })
+})
+
+describe('写入', () => {
+  test('新增生成字符串主键，租户由服务端注入，只读字段被忽略', async () => {
     const created = await runtime.create(
       'ExampleRecord',
-      context(['POST:/example-record'], { tenantId: 7, visitTenantId: 11 }),
+      signedIn(['POST:/example-record'], { visitTenantId: 11 }),
       {
+        id: '客户端伪造主键',
         name: '新增记录',
         amount: '12345678901234567890.12345678901234567890',
         serial: '9223372036854775807',
+        readonlyValue: '客户端伪造只读值',
       },
-    )
+    ) as { readonly id: string }
+    // 无读权限时只回主键 —— 写接口不扩大读取边界。
+    expect(Object.keys(created)).toEqual(['id'])
+    expect(created.id).toMatch(/^[0-9a-f-]{36}$/)
 
-    expect(created).toEqual({ id: 'row-1' })
-    const insertCall = db.calls.find((call) => call.sql.startsWith('INSERT INTO'))
-    expect(insertCall?.sql).toContain('"tenant_id"')
-    expect(insertCall?.params.slice(0, 3)).toEqual([
-      '新增记录',
-      '12345678901234567890.1234567890123456789',
-      '9223372036854775807',
-    ])
-    expect(insertCall?.params[3]).toMatch(/^[0-9a-f-]{36}$/)
-    expect(insertCall?.params[4]).toBe(11)
+    const row = await exampleRow(db, created.id)
+    expect(row).not.toBeNull()
+    expect(row?.tenant_id).toBe(11)
+    expect(row?.readonly_value).toBeNull()
+    // 十进制在 sql.js 上只有 double 精度（既有行为，不是本轮引入），断言的是「精确绑定过」。
+    expect(String(row?.amount)).toBe('12345678901234567000')
+    // bigint 必须精确：4600 结尾就是驱动层丢了精度。
+    expect(String(row?.serial)).toBe('9223372036854775807')
   })
 
-  test('同时具备读写权限时返回完整且已规范化的写入结果', async () => {
+  test('同时具备读写权限时返回完整且已规范化的行', async () => {
     const created = await runtime.create(
       'ExampleRecord',
-      context(['POST:/example-record', 'GET:/example-record']),
-      { name: '新增记录', amount: '1.2300', serial: '1' },
-    )
-
+      signedIn(['POST:/example-record', 'GET:/example-record']),
+      { name: '新增记录', amount: '1.2300', serial: '1', flag: true, happenAt: '2026-11-22 10:00:00' },
+    ) as Record<string, unknown>
     expect(created).toEqual({
-      id: 'row-1',
-      name: '示例',
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      name: '新增记录',
       amount: '1.23',
       serial: '1',
-      readonlyValue: '服务端只读值',
+      flag: true,
+      happenAt: '2026-11-22 10:00:00',
+      readonlyValue: null,
       nestedOwner: null,
     })
   })
 
-  test('metadata 不泄漏 storage，各操作权限分别计算', async () => {
+  test('新增不能伪造租户列或写入未登记字段', async () => {
+    const context = signedIn(['POST:/example-record'])
+    await expectPlatformError(
+      runtime.create('ExampleRecord', context, { name: 'x', tenant_id: 99 }),
+      'validation',
+    )
+    expect(await rowCount(db, 'example_record')).toBe(0)
+  })
+
+  test('更新只改提交的列，主键与访问租户共同限定', async () => {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial, readonly_value)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      ['row-1', 13, '原名', '1.00', '1', '只读'],
+    )
+    await runtime.update(
+      'ExampleRecord',
+      signedIn(['PUT:/example-record'], { visitTenantId: 13 }),
+      // `readonlyValue` 随整表单提交：`storage.update = false` 时忽略，不报错也不改。
+      { id: 'row-1', amount: '2.5000', readonlyValue: '尝试覆盖只读值' },
+    )
+    const row = await exampleRow(db, 'row-1')
+    expect(String(row?.amount)).toBe('2.5')
+    expect(row?.name).toBe('原名')
+    expect(row?.readonly_value).toBe('只读')
+  })
+
+  test('更新到别的租户的行是 404（条件不命中），且原行不变', async () => {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial) VALUES (?, ?, ?, ?, ?)`,
+      ['row-1', 13, '原名', '1.00', '1'],
+    )
+    await expectPlatformError(
+      runtime.update(
+        'ExampleRecord',
+        signedIn(['PUT:/example-record'], { visitTenantId: 99 }),
+        { id: 'row-1', amount: '9' },
+      ),
+      'notFound',
+    )
+    expect(String((await exampleRow(db, 'row-1'))?.amount)).toBe('1')
+  })
+
+  test('删除以主键和访问租户共同限定，命中不到是 404', async () => {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial) VALUES (?, ?, ?, ?, ?)`,
+      ['row-1', 13, '示例', '1.00', '1'],
+    )
+    await expectPlatformError(
+      runtime.delete('ExampleRecord', signedIn(['DELETE:/example-record'], { visitTenantId: 99 }), 'row-1'),
+      'notFound',
+    )
+    expect(await rowCount(db, 'example_record')).toBe(1)
+
+    expect(await runtime.delete(
+      'ExampleRecord',
+      signedIn(['DELETE:/example-record'], { visitTenantId: 13 }),
+      'row-1',
+    )).toBe(true)
+    expect(await rowCount(db, 'example_record')).toBe(0)
+  })
+
+  test('更新缺少主键或没有可更新字段是 400', async () => {
+    const context = signedIn(['PUT:/example-record'])
+    await expectPlatformError(runtime.update('ExampleRecord', context, {}), 'validation')
+    await expectPlatformError(runtime.update('ExampleRecord', context, { id: 'x' }), 'validation')
+  })
+
+  test('非空列提交 null 是 400，库里不留行', async () => {
+    await expectPlatformError(
+      runtime.create('ExampleRecord', signedIn(['POST:/example-record']), { name: null, amount: '1', serial: '1' }),
+      'validation',
+    )
+    expect(await rowCount(db, 'example_record')).toBe(0)
+  })
+
+  test('唯一约束冲突映射成 409', async () => {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial) VALUES (?, ?, ?, ?, ?)`,
+      ['dup', 7, '示例', '1.00', '1'],
+    )
+    await db.query('CREATE UNIQUE INDEX example_record_name_unique ON example_record (name)')
+    await expectPlatformError(
+      runtime.create('ExampleRecord', signedIn(['POST:/example-record']), { name: '示例', amount: '1', serial: '1' }),
+      'conflict',
+    )
+  })
+
+  test('未知数据库异常保持为内部错误，不能误报为 400', async () => {
+    // 把表删掉，让写操作撞上「表不存在」。
+    await db.query('DROP TABLE example_record')
+    let rejected: unknown
+    try {
+      await runtime.create(
+        'ExampleRecord',
+        signedIn(['POST:/example-record']),
+        { name: 'x', amount: '1', serial: '1' },
+      )
+    } catch (error) {
+      rejected = error
+    }
+    expect(rejected instanceof Error).toBe(true)
+    expect(isPlatformError(rejected)).toBe(false)
+  })
+})
+
+describe('精确数值与时间列', () => {
+  test('numeric 不在 sql.js 上退化成科学计数法', async () => {
+    const created = await runtime.create(
+      'DecimalRecord',
+      signedIn(['POST:/decimal', 'GET:/decimal']),
+      { id: 1, amount: '12345678901234567890.12345678901234567890' },
+    ) as { readonly amount: string }
+    // 关键判据：`CAST(amount AS TEXT)` 会给出 `1.2345678901234567e+19`，
+    // 裸列给出 double 的十进制展开。后者才是既有行为。
+    expect(created.amount).toBe('12345678901234567000')
+    expect(created.amount).not.toContain('e+')
+  })
+
+  test('long 在 sql.js 上经 CAST 保精度（串是 9223372036854775807 而不是 ...8000）', async () => {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial) VALUES (?, ?, ?, ?, ?)`,
+      ['big', 7, '大整数', '1.00', '9223372036854775807'],
+    )
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      {},
+    ) as { readonly list: readonly { readonly serial: string }[] }
+    expect(result.list[0]?.serial).toBe('9223372036854775807')
+  })
+
+  test('datetime / date / time 三种渲染类型各自回到自己的文本形状', async () => {
+    const created = await runtime.create(
+      'DatetimeRecord',
+      signedIn(['POST:/datetime', 'GET:/datetime']),
+      {
+        id: 1,
+        happenAt: '2026-11-22 10:11:12',
+        startDate: '2026-01-02',
+        startTime: '03:04:05',
+      },
+    ) as Record<string, unknown>
+    // 三种形状都必须是「登记里写的那个长度」，不能一律按 datetime 格式化。
+    expect(created).toEqual({
+      id: '1',
+      happenAt: '2026-11-22 10:11:12',
+      startDate: '2026-01-02',
+      startTime: '03:04:05',
+    })
+  })
+})
+
+describe('资源登记与 metadata', () => {
+  test('资源列表按权限过滤，跳过损坏登记', async () => {
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', ['broken', '{bad json'])
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', [
+      'invalid',
+      JSON.stringify({ ...EXAMPLE_RESOURCE, code: 'invalid', table: 'invalid-table' }),
+    ])
+    const resources = await runtime.resources(signedIn(['GET:/example-record'])) as readonly {
+      readonly code: string
+    }[]
+    // 只有当前用户有读权限的那一个；损坏与被拒的登记都不出现。
+    expect(resources.map((resource) => resource.code)).toEqual(['ExampleRecord'])
+  })
+
+  test('metadata 递归剥离 storage，各操作权限分别计算', async () => {
     const metadata = await runtime.metadata(
       'ExampleRecord',
-      context(['GET:/example-record']),
+      signedIn(['GET:/example-record']),
     ) as {
       readonly option: { readonly column: readonly Record<string, unknown>[] }
       readonly metadataEditable: boolean
       readonly permissions: Record<'read' | 'create' | 'update' | 'delete', boolean>
     }
-
     expect(metadata.metadataEditable).toBe(false)
-    expect(metadata.permissions).toEqual({
-      read: true,
-      create: false,
-      update: false,
-      delete: false,
-    })
-    expect(metadata.option.column.some((column) => 'storage' in column)).toBe(false)
+    expect(metadata.permissions).toEqual({ read: true, create: false, update: false, delete: false })
     expect(JSON.stringify(metadata)).not.toContain('storage')
     expect(metadata.option.column.find((column) => column.prop === 'id')).toMatchObject({
       addDisabled: true,
       editDisabled: true,
     })
+    // 子表列里的 storage 也要被剥掉（递归，不是只看顶层）。
+    const nested = metadata.option.column.find((column) => column.prop === 'nestedOwner') as {
+      readonly children: readonly Record<string, unknown>[]
+    }
+    expect(JSON.stringify(nested)).not.toContain('storage')
   })
 
   test('metadata 把存储词表的列类型收敛成 Avue 渲染词表', async () => {
-    // 线上实例：登记 SQL 把 `storage.type` 原样写进了 `column.type`
-    // （`{"prop":"remark","type":"string","storage":{"column":"remark","type":"string"}}`），
-    // Avue 逐列告警「未知字段类型 "string"」并退回默认组件。渲染类型在 metadata 出口现算。
-    const runtimeWithMisfiledTypes = new RuntimeCrud(new MisfiledDefinitionDb())
-    const metadata = await runtimeWithMisfiledTypes.metadata(
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', [
       'MisfiledRecord',
-      context(['GET:/example-record']),
+      JSON.stringify({
+        code: 'MisfiledRecord',
+        table: 'serial_record',
+        id: 'id',
+        permissions: { read: 'GET:/example-record', create: '', update: '', delete: '' },
+        option: {
+          title: '写错词表的登记',
+          column: [
+            { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', create: false, update: false } },
+            { prop: 'label', type: 'string', storage: { column: 'label', type: 'string' } },
+          ],
+          group: [{ label: '分组字段', column: [{ prop: 'groupRemark', type: 'decimal', storage: { column: 'label', type: 'decimal' } }] }],
+        },
+      }),
+    ])
+    const metadata = await runtime.metadata(
+      'MisfiledRecord',
+      signedIn(['GET:/example-record']),
     ) as {
-      readonly option: { readonly column: readonly Record<string, unknown>[] }
+      readonly option: {
+        readonly column: readonly Record<string, unknown>[]
+        readonly group: readonly { readonly column: readonly Record<string, unknown>[] }[]
+      }
     }
-    const byProp = new Map(metadata.option.column.map((column) => [column.prop, column.type]))
-    // string → input，long → input，decimal → input（都不走 Avue 的数字框，避免精度失真）
-    expect(byProp.get('remark')).toBe('input')
-    expect(byProp.get('serial')).toBe('input')
-    expect(byProp.get('amount')).toBe('input')
-    expect(byProp.get('nestedOwner')).toBe('dynamic')
-    // 合法的 Avue 类型必须原样保留：存储侧一律 string，按存储类型反推会丢掉组件选择。
-    expect(byProp.get('definition')).toBe('textarea')
-    expect(byProp.get('password')).toBe('password')
-    // 子表列同样要收敛，否则它照样逐列告警。
-    const nested = metadata.option.column.find((column) => column.prop === 'nestedOwner') as {
-      readonly children: { readonly column: readonly Record<string, unknown>[] }
-    }
-    expect(nested.children.column.map((column) => column.type)).toEqual(['input'])
-    // 分组列同样要收敛；`group[].column` 与顶层列互不包含，只处理一处等于没处理。
-    const grouped = metadata.option as unknown as {
-      readonly group: readonly { readonly column: readonly Record<string, unknown>[] }[]
-    }
-    expect(grouped.group[0]?.column.map((column) => column.type)).toEqual(['input', 'input'])
+    expect(metadata.option.column.map((column) => column.type)).toEqual(['input', 'input'])
+    // `group[].column` 与顶层列互不包含，只处理一处等于没处理。
+    expect(metadata.option.group[0]?.column.map((column) => column.type)).toEqual(['input'])
   })
 
-  test('新增请求忽略已登记只读字段并生成新的字符串主键', async () => {
-    await runtime.create(
-      'ExampleRecord',
-      context(['POST:/example-record']),
-      {
-        id: '客户端伪造主键',
-        name: '新增记录',
-        amount: '1.2300',
-        serial: '1',
-        readonlyValue: '客户端伪造只读值',
-      },
-    )
-
-    const insertCall = db.calls.find((call) => call.sql.startsWith('INSERT INTO'))
-    expect(insertCall?.params).not.toContain('客户端伪造主键')
-    expect(insertCall?.params).not.toContain('客户端伪造只读值')
-    expect(insertCall?.params[3]).toMatch(/^[0-9a-f-]{36}$/)
-  })
-
-  test('新增请求不能伪造租户列或写入未登记字段', async () => {
+  test('未登记的运行时资源返回 404', async () => {
     await expectPlatformError(
-      runtime.create(
-        'ExampleRecord',
-        context(['POST:/example-record']),
-        { name: '新增记录', tenant_id: 99 },
-      ),
-      'validation',
+      runtime.page('MissingResource', signedIn(['GET:/example-record']), {}),
+      'notFound',
     )
-    expect(db.calls.some((call) => call.sql.startsWith('INSERT INTO'))).toBe(false)
-  })
-
-  test('更新与删除都以主键和访问租户共同限定', async () => {
-    const updated = await runtime.update(
-      'ExampleRecord',
-      context(['PUT:/example-record'], { tenantId: 7, visitTenantId: 13 }),
-      {
-        id: 'row-1',
-        amount: '1.2300',
-        readonlyValue: '尝试覆盖只读值',
-      },
-    )
-    expect(updated).toEqual({ id: 'row-1' })
-    await runtime.delete(
-      'ExampleRecord',
-      context(['DELETE:/example-record'], { tenantId: 7, visitTenantId: 13 }),
-      'row-1',
-    )
-
-    const updateCall = db.calls.find((call) => call.sql.startsWith('UPDATE '))
-    const deleteCall = db.calls.find((call) => call.sql.startsWith('DELETE '))
-    expect(updateCall?.sql).toContain('WHERE "id" = ? AND "tenant_id" = ?')
-    expect(updateCall?.sql).not.toContain('"readonly_value" = ?')
-    expect(updateCall?.params).toEqual(['1.23', 'row-1', 13])
-    expect(deleteCall?.sql).toContain('WHERE "id" = ? AND "tenant_id" = ?')
-    expect(deleteCall?.params).toEqual(['row-1', 13])
-  })
-})
-
-describe('运行时 CRUD 资源登记与方言', () => {
-  let db: RecordingDb
-  let runtime: RuntimeCrud
-
-  beforeEach(() => {
-    db = new RecordingDb()
-    runtime = new RuntimeCrud(db)
-  })
-
-  test('资源列表跳过损坏登记，不遮蔽其它可用资源', async () => {
-    db.invalidResource = true
-    db.invalidAlongsideValid = true
-    const resources = await runtime.resources(context(['GET:/example-record'])) as readonly unknown[]
-    expect(resources).toEqual([{
-      code: 'ExampleRecord',
-      label: '示例记录',
-      menu: { name: '示例记录', path: 'ExampleRecord', sort: 0, visible: true },
-      metadataEditable: false,
-    }])
-  })
-
-  test('资源列表跳过畸形 JSON 登记，不遮蔽其它可用资源', async () => {
-    db.malformedResource = true
-    const resources = await runtime.resources(context(['GET:/example-record'])) as readonly unknown[]
-    expect(resources).toEqual([{
-      code: 'ExampleRecord',
-      label: '示例记录',
-      menu: { name: '示例记录', path: 'ExampleRecord', sort: 0, visible: true },
-      metadataEditable: false,
-    }])
-  })
-
-  test('分页计数保留安全整数之外的精确字符串', async () => {
-    db.total = '9223372036854775807'
-    const result = await runtime.page('ExampleRecord', context(['GET:/example-record']), {}) as {
-      readonly total: string
-    }
-    expect(result.total).toBe('9223372036854775807')
   })
 
   test('未知数据库方言在构造时直接拒绝', () => {
-    db.dialect = 'postgresql'
     let rejected: unknown
     try {
-      new RuntimeCrud(db)
+      new RuntimeCrud({ ...db, dialect: 'mysql' } as never)
     } catch (error) {
       rejected = error
     }
@@ -541,154 +623,98 @@ describe('运行时 CRUD 资源登记与方言', () => {
   })
 })
 
-describe('运行时 CRUD 错误映射', () => {
-  let db: RecordingDb
-  let runtime: RuntimeCrud
+describe('缓存与动态实体', () => {
+  test('资源定义命中缓存，宿主清理后重新读取', async () => {
+    const resources = () => runtime.resources(signedIn(['GET:/example-record']))
+    await resources()
+    // 直接改库（绕过本类的 CRUD）不会命中缓存。
+    await db.query('DELETE FROM runtime_resource WHERE code = ?', ['ExampleRecord'])
+    expect((await resources() as readonly unknown[]).map((each) => (each as { code: string }).code))
+      .toEqual(['ExampleRecord'])
 
-  beforeEach(() => {
-    db = new RecordingDb()
-    runtime = new RuntimeCrud(db)
+    runtime.clearCache()
+    expect(await resources()).toEqual([])
   })
 
-  test('未登记的运行时资源返回 404', async () => {
-    db.resourceFound = false
-    await expectPlatformError(
-      runtime.page('MissingResource', context(['GET:/example-record']), {}),
-      'notFound',
-    )
-    expect(db.calls).toHaveLength(1)
-  })
-
-  test('数据库新增约束冲突返回 409', async () => {
-    db.writeFailure = { code: '23505' }
-    await expectPlatformError(
-      runtime.create(
-        'ExampleRecord',
-        context(['POST:/example-record']),
-        { name: '重复记录', amount: '1', serial: '1' },
-      ),
-      'conflict',
-    )
-  })
-
-  test('未知数据库异常保持为内部错误，不能误报为 400', async () => {
-    db.writeFailure = new Error('syntax error')
-
-    let rejected: unknown
-    try {
-      await runtime.create(
-        'ExampleRecord',
-        context(['POST:/example-record']),
-        { name: '异常记录', amount: '1', serial: '1' },
-      )
-    } catch (error) {
-      rejected = error
-    }
-
-    expect(rejected instanceof Error).toBe(true)
-    expect(isPlatformError(rejected)).toBe(false)
-  })
-
-  test('更新或删除未命中任何行时返回 404', async () => {
-    db.writeAffected = 0
-    await expectPlatformError(
-      runtime.update(
-        'ExampleRecord',
-        context(['PUT:/example-record']),
-        { id: 'missing', amount: '1' },
-      ),
-      'notFound',
-    )
-    await expectPlatformError(
-      runtime.delete(
-        'ExampleRecord',
-        context(['DELETE:/example-record']),
-        'missing',
-      ),
-      'notFound',
-    )
-  })
-})
-
-describe('运行时 CRUD 分页校验', () => {
-  let db: RecordingDb
-  let runtime: RuntimeCrud
-  const allowed = () => context(['GET:/example-record'])
-
-  beforeEach(() => {
-    db = new RecordingDb()
-    runtime = new RuntimeCrud(db)
-  })
-
-  test('缺省页码与页大小固定为 1/10', async () => {
-    await runtime.page('ExampleRecord', allowed(), {})
-    const listCall = db.calls.find((call) => call.sql.startsWith('SELECT "id"'))
-    expect(listCall?.sql).toContain('LIMIT ? OFFSET ?')
-    expect(listCall?.sql).toContain('CAST("serial" AS TEXT) AS "serial"')
-    expect(listCall?.params.slice(-2)).toEqual([10, 0])
-  })
-
-  test('资源定义读取命中缓存，宿主清理后重新读取数据库', async () => {
-    await runtime.page('ExampleRecord', allowed(), {})
-    await runtime.page('ExampleRecord', allowed(), {})
-    expect(db.calls.filter((call) => call.sql.includes('runtime_resource'))).toHaveLength(1)
-
-    runtime.clearCache('ExampleRecord')
-    await runtime.page('ExampleRecord', allowed(), {})
-    expect(db.calls.filter((call) => call.sql.includes('runtime_resource'))).toHaveLength(2)
-  })
-
-  test('页大小上限、非正整数与未登记排序字段均为 400', async () => {
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { pageSize: '201' }),
-      'validation',
-    )
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { pageNo: '0' }),
-      'validation',
-    )
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { pageNo: '1.5' }),
-      'validation',
-    )
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { orderBy: 'unknown' }),
-      'validation',
-    )
-  })
-
-  test('PostgreSQL 方言按参数顺序转换全部占位符', async () => {
-    db.dialect = 'postgres'
-    await runtime.page(
+  test('登记被改写后列集合跟着变（动态实体按指纹重建）', async () => {
+    await runtime.create(
       'ExampleRecord',
-      allowed(),
-      { name: '示例', amount: '1.2300', pageNo: '2', pageSize: '20' },
+      signedIn(['POST:/example-record']),
+      { name: 'x', amount: '1', serial: '1' },
     )
-
-    const listCall = db.calls.find((call) => call.sql.startsWith('SELECT "id"'))
-    expect(db.calls[0]?.sql).toContain('code = $1')
-    expect(listCall?.sql).toContain('"tenant_id" = $1 AND "name" = $2 AND "amount" = $3')
-    expect(listCall?.sql).toContain('LIMIT $4 OFFSET $5')
-    expect(listCall?.sql).not.toContain('?')
+    const narrower = {
+      ...EXAMPLE_RESOURCE,
+      option: {
+        title: '示例记录',
+        column: [
+          { prop: 'id', type: 'string', storage: { type: 'string', nullable: false, create: false, update: false } },
+          { prop: 'name', type: 'input', storage: { type: 'string', nullable: false } },
+        ],
+      },
+    }
+    await db.query('UPDATE runtime_resource SET definition = ? WHERE code = ?', [
+      JSON.stringify(narrower),
+      'ExampleRecord',
+    ])
+    runtime.clearCache('ExampleRecord')
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record']),
+      {},
+    ) as { readonly list: readonly Record<string, unknown>[] }
+    // 列集合按新登记收敛：旧的 amount / serial 键不再出现在响应里。
+    expect(Object.keys(result.list[0] ?? {}).sort()).toEqual(['id', 'name'])
   })
 
-  test('未知筛选字段与非法排序方向均被拒绝', async () => {
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { unknown: 'x' }),
-      'validation',
+  test('删除登记行会摘掉它留下的动态实体（元数据不堆积）', async () => {
+    await runtime.create(
+      'ExampleRecord',
+      signedIn(['POST:/example-record']),
+      { name: 'x', amount: '1', serial: '1' },
     )
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { orderDirection: 'sideways' }),
-      'validation',
-    )
+    // 相邻的登记也先查一次，让它自己的动态实体进元数据 —— 否则下面那句
+    // 「其余不受影响」在懒注册下恒为假：它压根还没被注册过。
+    await runtime.page('UnboundRecord', signedIn(['GET:/unbound']), {})
+    expect(db.entityNames()).toEqual(expect.arrayContaining([
+      'RuntimeTable:ExampleRecord',
+      'RuntimeTable:UnboundRecord',
+    ]))
+
+    await runtime.delete('runtime_resource', signedIn(['*:*']), 'ExampleRecord')
+
+    const after = db.entityNames()
+    expect(after).not.toContain('RuntimeTable:ExampleRecord')
+    // 别的登记不受影响：摘的是这一张，不是整个集合。
+    expect(after).toContain('RuntimeTable:UnboundRecord')
+    expect(after).toContain('RuntimeResourceRow')
   })
 
-  test('查询中的非法 JSON 作为客户端参数错误返回 400', async () => {
-    db.tenantBound = false
-    await expectPlatformError(
-      runtime.page('ExampleRecord', allowed(), { nestedOwner: '{bad json' }),
-      'validation',
-    )
-    expect(db.calls.some((call) => call.sql.startsWith('SELECT COUNT'))).toBe(false)
+  test('元数据是懒注册的：第一次查询前不碰连接的实体集合', async () => {
+    // 构造是同步的、`addEntities()` 是异步的，所以注册只能发生在第一次真正要查库时。
+    // 这条断言立的是那个顺序：**先**有请求、**再**有元数据；反过来的话
+    // 每个 `new RuntimeCrud(...)` 都会为一个可能从不查库的连接重建一次元数据。
+    expect(db.entityNames()).toEqual([])
+    await runtime.page('ExampleRecord', signedIn(['GET:/example-record'], { visitTenantId: 7 }), {})
+    expect(db.entityNames()).toEqual(expect.arrayContaining([
+      'RuntimeResourceRow',
+      'RuntimeTable:ExampleRecord',
+    ]))
+  })
+
+  test('多张动态实体共存，且宿主已注册的实体不被冲掉', async () => {
+    // 宿主先注册一个自己的实体（`createApp()` 里就是这么做的）。
+    await db.addEntities([HOST_ENTITY])
+    for (const resource of [EXAMPLE_RESOURCE, UNBOUND_RESOURCE, DECIMAL_RESOURCE]) {
+      await runtime.page(resource.code, signedIn(['*:*'], { visitTenantId: 7 }), {})
+    }
+    // 三张运行期表都在，宿主的那个也还在 —— `addEntities()` 是增量语义，
+    // 换成 `setEntities()` 这条断言就会失败（那正是它不能出现在这一层的原因）。
+    expect(db.entityNames()).toEqual(expect.arrayContaining([
+      'SystemDept',
+      'RuntimeResourceRow',
+      'RuntimeTable:ExampleRecord',
+      'RuntimeTable:UnboundRecord',
+      'RuntimeTable:DecimalRecord',
+    ]))
   })
 })

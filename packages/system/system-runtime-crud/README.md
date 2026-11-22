@@ -9,9 +9,39 @@
 | `.`、`./backend` | `RuntimeCrud` | CRUD 实现类，可注入 `RuntimeCrudApi` 契约 |
 | `.`、`./backend` | `RuntimeCrudApi` | CRUD 宿主无关能力契约 |
 | `.`、`./backend` | `canonicalDecimal`、`canonicalLong` | 小数与 64 位整数的精确规范化函数 |
-| `.`、`./backend` | `RuntimeCrudDbConnection`、`RuntimeCrudDbSession`、`RuntimeCrudDbQueryResult` | CRUD 消费的最小数据库连接、事务会话与查询结果契约 |
+| `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`dialect` / `manager` / `transaction` / `addEntities` / `removeEntities`） |
+| `.`、`./backend` | `runtimeCrudRouteApp` | 旧 `/admin-api/runtime-crud/**` 六端点（`defineRouteApp` → `new Elysia()`） |
 
-`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，通过 `RuntimeCrudDbConnection` 消费数据库参数化查询与事务，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。支持的数据库方言为 `postgres` 与 `sqljs`；宿主既有的数据库连接可结构化传入，无需依赖本包修改连接实现。
+`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，用 TypeORM 消费数据库，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。支持的数据库方言为 `postgres` 与 `sqljs`；宿主既有的 `DbConnection` 直接结构化传入，无需包装。
+
+## 运行期实体，而不是手写 SQL
+
+资源登记里只有**字符串**表名、列名与类型（低代码编辑器里人可以直接改），所以没有静态实体。
+本包按登记在运行期构造 TypeORM `EntitySchema`（实体名 `RuntimeTable:<code>`），把标识符引号、
+占位符风格与 `CAST` 策略交回 ORM：
+
+| 关注点 | 手写 SQL | 现在 |
+| --- | --- | --- |
+| 标识符引号 | 自己 `"${name}"` 拼 | `EntitySchema.columns[].name` |
+| 占位符 | `?` 转 `$n` | 具名参数 `:p0`，两方言同一份写法 |
+| 分页 / 计数 / 排序 | 手拼 `LIMIT ? OFFSET ?` | `.limit()` / `.offset()` / `addOrderBy()` |
+| 参数错位 | 靠数组顺序 | 缺参数直接报错，不会静默错位一格 |
+
+因此本包要求连接支持 **`addEntities()` / `removeEntities()`（增量）**，而不是 `setEntities()`
+（整体替换会冲掉宿主注册的系统域实体）。动态实体按**列指纹**登记：登记被改过就同名重建，
+登记行被删掉就把实体摘掉；两者都不重建连接池。
+
+实体只在第一次真正要查库时注册（构造是同步的），所以一个从不查库的连接不会被改元数据。
+
+**本包后端没有任何直接 `query()` 调用**：唯一没有 ORM API 的 `last_insert_rowid()`，
+也是作为普通 `select()` 表达式挂在常量派生表 `from('(SELECT 1)', 'rowid_probe')` 上执行的
+（实测 `from('<表>', …)` 在空表上回 `undefined`，那是这条路径唯一会错的地方）。
+
+方言差异逐条实测后固定在 `backend/database-runtime.ts` 文件头，不要在别处各自判断：
+`RETURNING` 在 sql.js 上被 ORM 拒绝（写入改成「先写、再按主键回读」，唯「主键由库生成」
+那条路分方言：PostgreSQL 用 `.returning()`、sql.js 用 `last_insert_rowid()`）、主键不能声明
+`generated: true`（PostgreSQL 会把提交值整列丢掉）、`bigint` 在 sql.js 上必须 `CAST(... AS TEXT)`、
+`numeric` 不要 CAST、`datetime` 列声明成 `varchar`、`LIKE` 要显式 `ESCAPE '\'` 且 PostgreSQL 侧用 `ILIKE`。
 
 资源定义按 code 做进程内缓存。通过 `runtime_resource` 资源自身修改 definition 后，事务提交会主动回写缓存；
 宿主若绕过运行时 CRUD 直接写登记表，必须在提交后调用 `RuntimeCrud.clearCache(code)`，否则新字段不会立即生效。
@@ -69,15 +99,28 @@ Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`
 
 ## 测试覆盖
 
-`tests/canonical.test.ts` 固定 decimal/long 的精确文本规范化与范围边界；`tests/database-runtime.test.ts` 使用可记录的 `RuntimeCrudDbConnection` 检查权限失败顺序、租户注入、分页与排序参数、精确计数、损坏登记隔离、字段白名单、只读字段忽略、递归 metadata 清洗、写接口最小返回、错误映射、方言校验、写入参数及 PostgreSQL 占位符转换。这些单元测试不替代 PostgreSQL/sql.js 的真实方言验收。
+`tests/canonical.test.ts` 固定 decimal/long 的精确文本规范化与范围边界；
+`tests/database-runtime.test.ts` 在**真 sql.js 库**上断「库里留下了什么 + 返回了什么 + 抛了哪类错误」
+（权限顺序、租户注入、分页排序、查询操作符、精确计数、字段白名单、只读字段忽略、递归 metadata 清洗、
+写接口最小返回、错误映射、方言校验、动态实体增摘）；
+`tests/dialect-parity.test.ts` 是**双方言对拍**：同一批输入在 sql.js 与 PostgreSQL 上必须给出同一份结果。
+
+```bash
+bun run test                                                    # sql.js 一侧，随时可跑
+TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun run test  # 加上 PostgreSQL 一侧
+```
+
+对拍只放**必须一致**的语义。方言专属的事实（`numeric` 在 sql.js 上只有 double 精度、
+`COUNT(*)` 一边给字符串一边给 number）留在 `database-runtime.test.ts`，搬进对拍会以「更精确」的形式假失败。
 
 读回值走和写入值同一套规范化：`long` 经 `canonicalLong()`（驱动返回 `'0000000000000000001'`
 归一为 `'1'`，已失真的 `number` 与非法词法按类型报校验错误），`decimal` 经 `canonicalDecimal()`。
 不要把驱动原文直接透传给前端 —— 否则同一个字段「刚写进去的」和「读回来的」是两种写法。
 
-合计 34 个用例、129 个断言：`34 pass / 0 fail` 在 2026-11-21 于本机 `bun 1.4.2` 复跑确认
-（`bun test tests`），同一轮 `bun x tsc --noEmit -p tsconfig.json` 退出码 0。
-此前 30 个用例那一轮在 182 `ts-bun-dev` 执行，`30 pass / 0 fail`。
+`bun test tests` 在 `okm252`（Bun 1.4.2）于 2026-11-22 复跑为 `62 pass / 0 fail`
+（8 `canonical` + 45 `database-runtime` + 8 `route` + 1 `dialect-parity` 的 sql.js 一侧）；
+加上 `TS_PG_URL` 后为 `63 pass / 0 fail`，同一轮 `bun x tsc --noEmit -p tsconfig.json` 退出码 0。
+用例数不是稳定数字：本包正在被逐条补用例，引用具体条数时以当轮输出为准，不要把它当作固定基线。
 
 ## 依赖与验证
 
@@ -90,4 +133,30 @@ bun run typecheck
 bun run test
 ```
 
-假连接单元测试不能证明 PostgreSQL/sql.js 的 SQL 执行、事务回滚和文件持久化。真实双方言验收仍需分别进行，尤其是 sql.js decimal 存储精度与 Long 投影列映射；未执行前不能声称已支持完整运行链路。
+两方言的 SQL 执行与事务回滚已由 `dialect-parity` 覆盖。未覆盖的是**文件持久化**（`close()` 后重开）
+与 sql.js 的 decimal 存储精度（那是驱动的 double 限制，不是本包的选择）；未执行前不能声称这两项已验收。
+
+## 一条入口，一个契约来源
+
+REST（`runtimeCrudRouteApp`）直接消费 `RuntimeCrudApi`，本包是唯一契约来源。它们曾经分居两处 —— 实现在这里、
+契约接口在 `@zjarlin/system-api`、REST 分支在 `system-api` 的 `legacy-app.ts` —— 于是「加一个运行时操作」
+要改三个包的三份签名。
+
+宿主装配长这样（`backend-ts/src/index.ts`）：
+
+```ts
+import { runtimeCrudRouteApp } from '@zjarlin/system-runtime-crud/backend'
+
+const legacy = new LegacyHttpApplication({
+  apiPrefix: config.API_PREFIX,
+  contexts,
+  modules: [runtimeCrudRouteApp(runtime) /* … 其它功能包的 RouteApp */],
+})
+```
+
+### 动态段为什么不读 Elysia 的 `params`
+
+`params.code` 对非法百分号是 `undefined`（实测 bun 1.4.2 + elysia），而旧协议回的是
+`400 资源编码非法`。直接读 `params` 会让那条 400 静默变成「资源不存在」或 500，
+所以处理器从转发请求的 URL 原文取第 3 段再自己解码 —— 与迁移前 `matchRoute`
+的取值逐字等价。`tests/route.test.ts` 用 `%E0%A4%A` 与 `%zz` 钉住这条。
