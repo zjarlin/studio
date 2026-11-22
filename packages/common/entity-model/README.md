@@ -1,6 +1,12 @@
 # @zjarlin/entity-model
 
 系统域实体模型：16 张系统表的 TypeORM `EntitySchema`，加上方言安全的读写辅助。
+
+实体按**列能力（trait）组合**声明，而不是继承一份固定的 `BaseEntity`：
+`SNOWFLAKE_ID` / `CREATE_TIME` / `UPDATE_TIME` / `AUDIT_STAFF` / `TENANT` / `LOGICAL_DELETED`
+各自是一项纯数据能力，「有些表只要创建时间」「有些表只要 id」都是按需取子集。
+整份模型可 JSON 往返（`descriptorOf()` / `entityFromDescriptor()`），供低代码侧编辑。
+本包是**持久化工具层**：不含 relations 加载、Unit of Work 与 DDL 生成。
 **后端业务访问数据库的唯一入口** —— 功能包不再手写 `SELECT` / `INSERT` 字符串。
 维护与扩展规则见 [AGENTS.md](AGENTS.md)。
 

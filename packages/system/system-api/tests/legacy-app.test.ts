@@ -1,13 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
 import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
-import type {
-  LegacyRouteModule,
-  SystemAuthApi,
-  SystemRequestContextResolver,
-  SystemRuntimeApi,
-} from '../shared/index.ts'
+import type { LegacyRouteModule, SystemRequestContextResolver } from '../shared/index.ts'
 
 const ANONYMOUS: CallContext = {
   principal: null,
@@ -28,89 +24,43 @@ const AUTHENTICATED: CallContext = {
 }
 
 describe('旧管理端 REST 适配器', () => {
-  test('公共登录忽略认证头并使用统一信封', async () => {
-    const contexts = new RecordingContexts()
-    const app = createLegacyApp({ contexts })
-
-    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/auth/login', {
-      method: 'POST',
-      headers: { authorization: 'Bearer malformed' },
-      body: JSON.stringify({ username: 'operator', password: 'secret' }),
-    }))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
-      code: 0,
-      data: { userId: 7 },
-      msg: '',
-    })
-    expect(contexts.anonymousCalls).toBe(1)
-    expect(contexts.authenticatedCalls).toBe(0)
-  })
-
-  test('受保护请求通过上下文解析器读取认证状态', async () => {
-    const contexts = new RecordingContexts()
-    const app = createLegacyApp({ contexts })
-
-    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/user/profile/get'))
-
-    expect(response.status).toBe(200)
-    expect(contexts.authenticatedCalls).toBe(1)
-    expect(await response.json()).toMatchObject({
-      code: 0,
-      data: { id: 7 },
-    })
-  })
-
-  test('reserved runtime 错误保留平台码和原始文案（HTTP 200）', async () => {
-    const contexts = new RecordingContexts()
+  /**
+   * 「公开端点用 `anonymous()`」的契约留在这里，但**测试对象换成了功能包路由**。
+   *
+   * 上一版测的是 `/system/captcha/config` —— 那条内建端点已经搬进
+   * `@zjarlin/system-auth`，内建表里只剩 runtime CRUD（六条全部受保护）。
+   * 如果继续照着旧路径断言，这条用例会在适配器删干净的将来「通过但什么也没测」。
+   *
+   * 现在测的是适配器自己的职责：`RouteApp` 在注册那一行写的
+   * `detail: { anonymous: true }` 必须被它读到并据此走 `anonymous()`
+   * 而不是 `authenticated()`。端点内容无关 —— 那属于功能包自己的用例。
+   */
+  /**
+   * 适配器对**功能包抛出的平台错误**只做信封映射，不改文案、不改 HTTP 语义。
+   *
+   * 这条曾经借用 runtime CRUD 的 stub 来触发，现在 runtime CRUD 也是
+   * `RouteApp` 了，所以直接用一条会抛 `validation` 的路由 —— 测的是适配器，
+   * 不该依赖某个业务包的错误分支。
+   *
+   * 业务错误：HTTP 200 + body.code 400（JVM 的信封协议，见 `legacy-app.ts` 的
+   * `errorResponse` 注释）。改成真实 HTTP 400 会让前端丢掉 `msg`。
+   */
+  test('功能包抛的平台错误映射成 HTTP 200 + body.code，文案原样', async () => {
     const app = createLegacyApp({
-      contexts,
-      runtime: {
-        ...defaultRuntime,
-        async page() {
+      contexts: new RecordingContexts(),
+      modules: [defineRouteApp('/runtime-crud', (router) => router
+        .get('/:code/page', () => {
           throw platformError('validation', '分页范围非法')
-        },
-      },
+        }))],
     })
 
     const response = await app.handleRequest(new Request('http://example.test/admin-api/runtime-crud/orders/page'))
 
-    // 业务错误：HTTP 200 + body.code 400（JVM 的信封协议，见 `legacy-app.ts` 的
-    // `errorResponse` 注释）。改成真实 HTTP 400 会让前端丢掉 `msg`。
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       code: 400,
       data: null,
       msg: '分页范围非法',
-    })
-  })
-
-  test('资源编码非法百分号时返回参数错误而不是内部错误', async () => {
-    const app = createLegacyApp({ contexts: new RecordingContexts() })
-
-    const response = await app.handleRequest(new Request('http://example.test/admin-api/runtime-crud/%E0%A4%A/metadata'))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
-      code: 400,
-      data: null,
-      msg: '资源编码非法',
-    })
-  })
-
-  test('删除缺少主键时在路由边界直接拒绝', async () => {
-    const app = createLegacyApp({ contexts: new RecordingContexts() })
-
-    const response = await app.handleRequest(new Request('http://example.test/admin-api/runtime-crud/orders/delete', {
-      method: 'DELETE',
-    }))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
-      code: 400,
-      data: null,
-      msg: '缺少主键',
     })
   })
 
@@ -219,7 +169,13 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
   })
 
   test('动态路径的方法不匹配是 404：叶子根本不存在', async () => {
-    const app = createLegacyApp({ contexts: new RecordingContexts() })
+    // 用一条**动态**的 `RouteApp`：声明里带 `:code` 段，`DELETE` 时叶子不存在。
+    // 判据仍是适配器的 `matchRoute`（`spec.path.includes(':')`），与具体模块无关。
+    const app = createLegacyApp({
+      contexts: new RecordingContexts(),
+      modules: [defineRouteApp('/runtime-crud', (router) => router
+        .get('/:code/page', () => ({})))],
+    })
 
     // 静态路径的 `GET /create` 是 405，但 `/runtime-crud/orders/page` 的 method
     // 选择器挂在叶子上，`DELETE` 时叶子不存在 → Ktor 落回 404。
@@ -266,16 +222,27 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
     })
   })
 
-  test('公开路由用 anonymous()，不读 Authorization', async () => {
+  test('RouteApp 标注 anonymous 的路由走 anonymous()，且不读 Authorization', async () => {
     const contexts = new RecordingContexts()
-    const app = createLegacyApp({ contexts })
+    // `Bearer garbage` 在真实解析器里会让 `authenticated()` 抛 401；这里用
+    // 记录器把它记下来即可 —— 关键在于 `authenticated()` **一次都没被调**。
+    const app = createLegacyApp({
+      contexts,
+      modules: [anonymousRouteApp(), protectedRouteApp()],
+    })
 
-    await app.handleRequest(new Request('http://example.test/admin-api/system/captcha/config', {
+    const anonymousResponse = await app.handleRequest(new Request('http://example.test/admin-api/system/public/ping', {
       headers: { authorization: 'Bearer garbage' },
     }))
-
+    expect(await anonymousResponse.json()).toEqual({ code: 0, data: 'pong', msg: '' })
     expect(contexts.anonymousCalls).toBe(1)
     expect(contexts.authenticatedCalls).toBe(0)
+
+    // 对照组：同一个 `new Elysia()` 里**没标** anonymous 的那条必须走 authenticated()。
+    // 少了它，这条用例无法排除「适配器一律走 anonymous」这个更糟的实现。
+    await app.handleRequest(new Request('http://example.test/admin-api/system/private/ping'))
+    expect(contexts.anonymousCalls).toBe(1)
+    expect(contexts.authenticatedCalls).toBe(1)
   })
 })
 
@@ -315,40 +282,6 @@ describe('路径归一：斜杠与百分号编码', () => {
       expect(await response.json()).toEqual({ code: 0, data: [], msg: '' })
     })
   }
-})
-
-describe('内建路由声明与实现必须一致', () => {
-  test('声明的每条内建路由都能被 builtinRequest 认领', async () => {
-    // 声明表（`BUILTIN_ROUTES`）与分支（`builtinRequest`）是两份代码，靠人同步
-    // 一定会漏。这条用例把「声明了但没人处理」变成红灯：那种情况下请求会
-    // 通过鉴权、再落到 `moduleDispatch`，最终 404 —— 前端看到「端点没迁」。
-    const app = createLegacyApp({ contexts: new RecordingContexts() })
-    const probes: Record<string, string> = {
-      '/system/captcha/config': 'GET',
-      '/system/auth/login': 'POST',
-      '/system/auth/refresh-token': 'POST',
-      '/system/auth/logout': 'POST',
-      '/system/auth/get-permission-info': 'GET',
-      '/system/user/profile/get': 'GET',
-      '/system/user/profile/update': 'PUT',
-      '/system/user/profile/update-password': 'PUT',
-      '/runtime-crud/resources': 'GET',
-      '/runtime-crud/orders/metadata': 'GET',
-      '/runtime-crud/orders/page': 'GET',
-      '/runtime-crud/orders/create': 'POST',
-      '/runtime-crud/orders/update': 'PUT',
-      '/runtime-crud/orders/delete': 'DELETE',
-    }
-    for (const [path, method] of Object.entries(probes)) {
-      const response = await app.handleRequest(new Request(`http://example.test/admin-api${path}`, {
-        method,
-        ...(method === 'GET' ? {} : { body: '{}' }),
-      }))
-      // 只要不是 404「路由不存在」就说明声明与实现接上了。具体状态码由
-      // 各自的端点决定（`/auth/logout` 会成功、`/profile/update` 会缺参 400）。
-      expect({ path, status: response.status }).not.toEqual({ path, status: 404 })
-    }
-  })
 })
 
 /**
@@ -403,61 +336,29 @@ class RecordingContexts implements SystemRequestContextResolver {
   }
 }
 
-const defaultAuth: SystemAuthApi = {
-  async login() {
-    return { userId: 7 }
-  },
-  async refresh() {
-    return { userId: 7 }
-  },
-  async revoke() {
-    return true
-  },
-  async permissionInfo() {
-    return { permissions: ['orders:read'] }
-  },
-  async profile() {
-    return { id: 7 }
-  },
-  async updateProfile() {
-    return true
-  },
-  async updatePassword() {
-    return true
-  },
+/**
+ * 一条标注了匿名的 `new Elysia()` 路由（`routeKey: /system/public`）。
+ *
+ * 用真 `defineRouteApp` 而不是手写 `LegacyRouteModule`：这条用例要证明的正是
+ * 「`detail.anonymous` → `RouteSpec.anonymous` → 适配器走 `anonymous()`」这条链路，
+ * 手写模块会绕过它、让整条链路上游缺失也照样绿。
+ */
+function anonymousRouteApp(): RouteApp {
+  return defineRouteApp('/system/public', (app) =>
+    app.get('/ping', () => 'pong', { detail: { anonymous: true } }))
 }
 
-const defaultRuntime: SystemRuntimeApi = {
-  async resources() {
-    return []
-  },
-  async metadata(code) {
-    return { code }
-  },
-  async page() {
-    return { list: [], total: 0 }
-  },
-  async create() {
-    return null
-  },
-  async update() {
-    return true
-  },
-  async delete() {
-    return true
-  },
+/** 对照组的受保护路由：同一个工厂、**没有** anonymous 标注。 */
+function protectedRouteApp(): RouteApp {
+  return defineRouteApp('/system/private', (app) => app.get('/ping', () => 'pong'))
 }
 
 function createLegacyApp(options: {
   readonly contexts: SystemRequestContextResolver
-  readonly auth?: SystemAuthApi
-  readonly runtime?: SystemRuntimeApi
-  readonly modules?: readonly LegacyRouteModule[]
+  readonly modules?: readonly (LegacyRouteModule | RouteApp)[]
 }): LegacyHttpApplication {
   return new LegacyHttpApplication({
     apiPrefix: '/admin-api',
-    auth: options.auth ?? defaultAuth,
-    runtime: options.runtime ?? defaultRuntime,
     contexts: options.contexts,
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   })

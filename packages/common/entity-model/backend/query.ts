@@ -128,6 +128,54 @@ export class ConditionBuilder {
 }
 
 /**
+ * 大小写不敏感的 `%value%` 匹配子句；`?` 位置由条件名占位（`:name`）。
+ *
+ * **为什么不用 TypeORM 的 `ILike()` 查找运算符**：实测（`okm252`，typeorm 0.3.31，
+ * sql.js 1.16 + pg 15.19）它生成的 SQL 是
+ *
+ * | 方言 | `ILike` 生成的条件 |
+ * | --- | --- |
+ * | sql.js | `UPPER("p"."label") LIKE UPPER(:orm_param_0)` |
+ * | postgres | `"p"."label" ILIKE :orm_param_0` |
+ *
+ * 两支都**没有 `ESCAPE`**，而 PostgreSQL 的 `LIKE` / `ILIKE` 默认转义符是反斜杠、
+ * SQLite 的 `LIKE` **没有**默认转义符。于是同一个模式 `%a\b%`：
+ *
+ * - `ILIKE` 在 PostgreSQL 上把 `\b` 当转义序列 → 命中 `a\b`；
+ * - `UPPER(...) LIKE UPPER(...)` 在 sql.js 上把 `\` 当普通字符 → 只命中真的含 `\` 的行。
+ *
+ * 两个方言会给出**不同行数**，而这段行为是从 Kotlin 逐字搬过来的既有语义
+ * （真库实测 `keyword=%` 回全表、`keyword=_` 回全表 —— 即模式里的 `%` / `_`
+ * **不转义**）。所以这里显式写出 `ESCAPE '\\'` 让两边对齐，而不是用 `ILike`。
+ *
+ * `column` 必须是「实体别名.属性名」形式（`p.label`）：`ESCAPE` 是**字面量**，
+ * 不能参数化，所以整段条件是常量字符串 + 一个 `:name` 占位，列名不允许来自请求。
+ */
+export function ilikeClause(column: string, dialect: string, name: string): string {
+  return dialect === "postgres"
+    ? `${column} ILIKE :${name} ESCAPE '\\'`
+    : `LOWER(${column}) LIKE LOWER(:${name}) ESCAPE '\\'`
+}
+
+/**
+ * 逻辑删除的过滤条件（Jimmer `@LogicalDeleted("1")` 的等价物）。
+ *
+ * 写成 `<> 1` 而不是 `= 0`：Kotlin 对显式 `@LogicalDeleted("1")` 生成的是
+ * 「不等于已删除值」；当前库取值只有 0/1，两者等价，但 `<> 1` 在出现其它历史
+ * 取值时不会把行漏掉。
+ *
+ * **为什么不声明成 TypeORM 的 `@DeleteDateColumn`**：那会让 `find()` 默认带上
+ * 「未删除」并让 `softDelete()` 改写该列，而本仓的删除是**物理** `delete()`
+ * （Kotlin 侧同样是物理删，`deleted` 只由迁移脚本维护）。默认过滤看起来省事，
+ * 但会让人以为「`deleted` 是框架在管」，一旦某个读路径需要看已删行（诊断、
+ * 复算）就得绕开框架 —— 不如把谓词写在一处、显式挂上去。
+ */
+export const NOT_DELETED_CLAUSE = "deleted <> :notDeleted"
+
+/** {@link NOT_DELETED_CLAUSE} 需要的参数。 */
+export const NOT_DELETED_PARAMETER: Readonly<Record<string, unknown>> = { notDeleted: 1 }
+
+/**
  * 一条 `IN` 查询的批量取回：**空集合直接回空数组**，不发 SQL。
  *
  * 抽出来是因为空集合的两种语义在这里可以一次性定死：本函数回答的是

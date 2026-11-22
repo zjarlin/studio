@@ -72,7 +72,7 @@ export function legacyFirstParameter(
 }
 
 /**
- * 主键形态的入参（`get?id=`、`breadcrumb?nodeId=`、tRPC 的 `id`）。
+ * 主键形态的入参（`get?id=`、`breadcrumb?nodeId=`）。
  *
  * 与 Kotlin 逐字对齐的四条（真库逐条实测）：
  * - **完全没有这个参数** → `请求参数 <name> 不能为空`；

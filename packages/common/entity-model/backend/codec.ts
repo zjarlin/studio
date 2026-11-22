@@ -203,3 +203,21 @@ export function longSetOf(value: unknown): readonly (string | null)[] | null {
         : String(element),
   )
 }
+
+/**
+ * `Set<Long>` → **数字字面量**的 JSON 文本（`[112,100]`，不是 `["112","100"]`）。
+ *
+ * JVM 的 `@Serialized Set<Long>` 交给 Jackson 序列化成数字数组，`data_scope_dept_ids::text`
+ * 在真库里就是 `[112, 100]` 这种形状。存成字符串数组也能被 Jackson 的标量强转读回来，
+ * 但任何 `jsonb_typeof(...) = 'number'` 的查询都会漏行，而这一列是**两端共读**的。
+ *
+ * 为什么手写而不用 `JSON.stringify`：`JSON.stringify([9223372036854775807])` 会输出
+ * `[9223372036854776000]` —— JS 的 double 只有 53 位尾数。元素在这里已经是**十进制
+ * 字符串**（写侧用 `legacyBodyLong` 规范化过），直接拼进去就是任意精度的数字字面量，
+ * PostgreSQL 的 `jsonb` 走 `numeric` 不丢位，sql.js 的 TEXT 原样保存。
+ *
+ * `null` 元素输出 `null` 字面量：`Set<Long>` 允许一个 `null`（写侧 `[null]` 会原样落库）。
+ */
+export function longSetLiteralOf(values: readonly (string | number | null)[]): string {
+  return `[${values.map((value) => (value === null ? 'null' : String(value))).join(',')}]`
+}

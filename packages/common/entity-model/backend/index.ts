@@ -34,11 +34,31 @@ export {
   decimalText,
   intOf,
   jsonOf,
+  longSetLiteralOf,
   longSetOf,
   longText,
   optionalText,
   textOf,
 } from "./codec.ts"
+export { columnNameOf, defineEntity, traitsOf } from "./define.ts"
+export {
+  AUDIT_STAFF,
+  allTraits,
+  BASE_AUDIT,
+  BASE_ENTITY,
+  CREATE_TIME,
+  LOGICAL_DELETED,
+  SNOWFLAKE_ID,
+  TENANT,
+  UPDATE_TIME,
+} from "./traits.ts"
+export type {
+  ColumnDefault,
+  ColumnSpec,
+  ColumnTrait,
+  ColumnType,
+  TraitCode,
+} from "./traits.ts"
 export {
   Area,
   DictData,
@@ -55,14 +75,19 @@ export {
   SystemUser,
   SystemUserDept,
   SystemUserPost,
+  SystemUserPreference,
   SystemUserRole,
   SYSTEM_ENTITIES,
+  SYSTEM_ENTITY_TRAITS,
 } from "./entities.ts"
 export {
   applyPage,
   ConditionBuilder,
+  ilikeClause,
   isUnlimitedPageSize,
   NO_MATCH,
+  NOT_DELETED_CLAUSE,
+  NOT_DELETED_PARAMETER,
   rowsIn,
 } from "./query.ts"
 export {

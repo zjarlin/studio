@@ -37,10 +37,34 @@ export const INTEGER_TEXT = /^[+-]?\d+$/
  *
  * 单层 `ESCAPE '\'` 而不是双层：双层在 sql.js 直接报错。
  */
-export function likeClause(column: string, dialect: string): string {
+export function likeClause(column: string, dialect: string, parameter: string): string {
   return dialect === 'postgres'
-    ? `${column} ILIKE ? ESCAPE '\\'`
-    : `LOWER(${column}) LIKE LOWER(?) ESCAPE '\\'`
+    ? `${column} ILIKE :${parameter} ESCAPE '\\'`
+    : `LOWER(${column}) LIKE LOWER(:${parameter}) ESCAPE '\\'`
+}
+
+/**
+ * 一条条件片段 + 它的命名参数。
+ *
+ * **参数名而不是位置 `?`**：这三张字段表（部门 / 角色 / 菜单）的条件都是「按顺序
+ * 追加若干片段」，用位置占位符时只要有一处「加了片段忘了加参数」就会把后面所有
+ * 参数整体错位一格 —— PostgreSQL 不报错，它拿错的值去比另一列，条件悄悄变形。
+ * 具名参数让 TypeORM 按名字取值，漏一个只会得到 `缺少参数` 的明确错误。
+ *
+ * `isEmpty` 必须随包给出：`where("")` 会生成 `WHERE  AND …`（两种方言都是语法错）。
+ */
+export interface ConditionClause {
+  readonly clause: string
+  readonly params: Readonly<Record<string, unknown>>
+  readonly isEmpty: boolean
+}
+
+/** 把若干片段与参数拼成一条 AND 条件。 */
+export function conditionClauseOf(
+  clauses: readonly string[],
+  params: Readonly<Record<string, unknown>>,
+): ConditionClause {
+  return { clause: clauses.join(' AND '), params, isEmpty: clauses.length === 0 }
 }
 /**
  * 抛「参数格式错误」并返回 `never`。
@@ -236,9 +260,9 @@ export function entityConditions(
   condition: Readonly<Record<string, unknown>>,
   spec: EntityConditionSpec,
   dialect: string,
-): { readonly conditions: readonly string[]; readonly values: readonly unknown[] } {
+): ConditionClause {
   const clauses: string[] = []
-  const values: unknown[] = []
+  const params: Record<string, unknown> = {}
   for (const [name, raw] of Object.entries(condition)) {
     if (raw === null || raw === undefined) {
       continue
@@ -248,7 +272,7 @@ export function entityConditions(
       const predicate = entityScalarPredicate(scalar, name, raw, dialect)
       if (predicate !== null) {
         clauses.push(predicate.sql)
-        values.push(predicate.value)
+        params[`entity_${name}`] = predicate.value
       }
       continue
     }
@@ -257,7 +281,7 @@ export function entityConditions(
       assertIgnoredShape(ignored, name, raw)
     }
   }
-  return { conditions: clauses, values }
+  return conditionClauseOf(clauses, params)
 }
 
 export function entityScalarPredicate(
@@ -266,6 +290,8 @@ export function entityScalarPredicate(
   raw: unknown,
   dialect: string,
 ): EntityPredicate | null {
+  /** 这一条条件的参数名：用属性名，重复属性不会出现（`Object.entries` 的键唯一）。 */
+  const parameter = `entity_${name}`
   switch (scalar.kind) {
     case 'text': {
       const text = textOf(raw) ?? invalidParameter(name)
@@ -273,7 +299,7 @@ export function entityScalarPredicate(
       if (text.trim().length === 0) {
         return null
       }
-      return { sql: likeClause(scalar.column, dialect), value: `%${text}%` }
+      return { sql: likeClause(scalar.column, dialect, parameter), value: `%${text}%` }
     }
     case 'int':
     case 'long': {
@@ -282,7 +308,7 @@ export function entityScalarPredicate(
         return null
       }
       const value = coerced.kind === 'value' ? coerced.text : invalidParameter(name)
-      return { sql: `${scalar.column} = ?`, value }
+      return { sql: `${scalar.column} = :${parameter}`, value }
     }
     case 'boolean': {
       const coerced = coerceBoolean(raw)
@@ -290,16 +316,16 @@ export function entityScalarPredicate(
         return null
       }
       const value = coerced.kind === 'value' ? coerced.value : invalidParameter(name)
-      return { sql: `${scalar.column} = ?`, value }
+      return { sql: `${scalar.column} = :${parameter}`, value }
     }
     case 'datetime': {
       const value = coerceDateTime(raw) ?? invalidParameter(name)
-      return { sql: `${scalar.column} = ?`, value }
+      return { sql: `${scalar.column} = :${parameter}`, value }
     }
     case 'longset': {
       const canonical = canonicalLongSet(raw, name)
       return {
-        sql: `${scalar.column} IS NOT NULL AND ${canonicalLongSetSql(scalar.column, dialect)} = ?`,
+        sql: `${scalar.column} IS NOT NULL AND ${canonicalLongSetSql(scalar.column, dialect)} = :${parameter}`,
         value: canonical,
       }
     }
@@ -443,48 +469,48 @@ export function parameterConditions(
   visitTenantId: number | null,
   dialect: string,
   tenantColumn: string,
-): { readonly where: string; readonly values: readonly unknown[] } {
+): ConditionClause {
   const clauses: string[] = []
-  const values: unknown[] = []
+  const params: Record<string, unknown> = {}
   for (const field of fields) {
     const first = parameterValues(conditions, field.parameter)[0]
     if (first === undefined) {
       continue
     }
+    // 参数名带上来源前缀：租户条件与 `queryFields` 共用 `:status` 这类名字时，
+    // TypeORM 会静默用后者盖掉前者（不报错，条件变形）。
+    const parameter = `query_${field.parameter}`
     switch (field.kind) {
       case 'text':
-        clauses.push(`${field.column} = ?`)
-        values.push(first)
+        clauses.push(`${field.column} = :${parameter}`)
+        params[parameter] = first
         break
       case 'like':
         // `ilike(value, LikeMode.ANYWHERE)`：大小写不敏感、两侧加 `%`、**不转义** `%`/`_`。
-        clauses.push(likeClause(field.column, dialect))
-        values.push(`%${first}%`)
+        clauses.push(likeClause(field.column, dialect, parameter))
+        params[parameter] = `%${first}%`
         break
       case 'int':
-        clauses.push(`${field.column} = ?`)
+        clauses.push(`${field.column} = :${parameter}`)
         // Kotlin 侧是 `Int?`：`queryParam` 越界同样是参数格式错误。
-        values.push(convertToInt32(first, field.errorName))
+        params[parameter] = convertToInt32(first, field.errorName)
         break
       case 'long':
         // 走字符串不经过 `Number`：19 位主键转成 double 就再也比不回同一行。
-        clauses.push(`${field.column} = ?`)
-        values.push(convertToInt64(first, field.errorName))
+        clauses.push(`${field.column} = :${parameter}`)
+        params[parameter] = convertToInt64(first, field.errorName)
         break
       case 'boolean':
-        clauses.push(`${field.column} = ?`)
-        values.push(convertToStrictBoolean(first, field.errorName))
+        clauses.push(`${field.column} = :${parameter}`)
+        params[parameter] = convertToStrictBoolean(first, field.errorName)
         break
     }
   }
   if (visitTenantId !== null) {
-    clauses.push(`${tenantColumn} = ?`)
-    values.push(visitTenantId)
+    clauses.push(`${tenantColumn} = :tenantId`)
+    params.tenantId = visitTenantId
   }
-  return {
-    where: clauses.length === 0 ? '' : ` WHERE ${clauses.join(' AND ')}`,
-    values,
-  }
+  return conditionClauseOf(clauses, params)
 }
 
 /**

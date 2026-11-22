@@ -17,8 +17,8 @@
  * ## 为什么不塞进 `platformError`
  *
  * `PlatformErrorKind` 是**闭集**（`PLATFORM_ERROR_STATUS` 决定 HTTP 码），
- * 往里加一个「任意码」的 kind 会让 `trpcCodeOfKind()` 这类穷尽映射失去意义，
- * 而且这些码只在旧 `/admin-api/**` 协议里有意义 —— tRPC 那一侧不认。
+ * 往里加一个「任意码」的 kind 会让 `kind → status` 的穷尽映射失去意义，
+ * 而且这些码只在旧 `/admin-api/**` 协议里有意义 —— 它们不是平台语义。
  * 所以业务码只活在适配层：{@link LegacyBusinessError} 由
  * `LegacyHttpApplication.errorResponse()` 单独分支处理。
  *
@@ -30,14 +30,43 @@
  * `body.code` 变成 `23505`）。
  */
 
+/**
+ * 跨包认「业务码错误」的标记。
+ *
+ * 与 `@zjarlin/platform-http/backend` 的 `ROUTE_BUSINESS_CODE` 是**同一个符号**
+ * （`Symbol.for("zjarlin.platform-http.business-code")`）。为什么需要它：
+ *
+ * Elysia 只回 `Response`，错误对象必然被序列化。功能包的路由在
+ * `platform-http` 的 `onError` 里被拦下时，`LegacyBusinessError` 的
+ * `instanceof` 身份已经在**跨包边界**上失效了 —— 若只靠 `instanceof`，
+ * `1002002005` 会被归一成 500「服务器内部错误」，前端就再也分不出
+ * 「超管不可改」和「服务崩了」（实测：`PUT /system/role/update {id:1}`）。
+ *
+ * 所以错误对象上同时打这个符号，两层各自用自己的判据认它：
+ * - `platform-http` 的 `onError`：符号 → 序列化进载荷的 `businessCode`；
+ * - 本包的 `errorResponse`：适配器重建时按符号还原成 `LegacyBusinessError`。
+ */
+export const LEGACY_BUSINESS_CODE: unique symbol = Symbol.for(
+  'zjarlin.platform-http.business-code',
+)
+
 /** Kotlin `BaseException` 的 `code`：32 位有符号整数。 */
 export class LegacyBusinessError extends Error {
+  /**
+   * 与 {@link code} 同值，但用符号承载。
+   *
+   * 两个都留：`code` 是对外协议字段（`body.code`），符号是**层间标识**。
+   * 合成一个字段会让「碰巧带 `code` 的第三方错误」被误判成业务码。
+   */
+  readonly [LEGACY_BUSINESS_CODE]: number
+
   constructor(
     readonly code: number,
     message: string,
   ) {
     super(message)
     this.name = 'LegacyBusinessError'
+    this[LEGACY_BUSINESS_CODE] = code
   }
 }
 

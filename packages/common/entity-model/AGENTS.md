@@ -4,6 +4,35 @@
 声明，加上方言安全的读写辅助（CAST 投影、值归一、部分更新、关联查询守卫）。
 **功能包的后端访问数据库走这里，不再手写 `SELECT` / `INSERT` 字符串。**
 
+它是**持久化工具层，不是 ORM**：没有 relations 加载、没有 identity map / Unit of Work、
+不生成 DDL 与迁移。TypeORM 在本仓被降级成「连接池 + 参数化绑定」，实体只承担
+「列名映射 + 类型词表」。这不是缺陷，是有意的边界 —— 本仓的读侧为了 `CAST` 精度
+与键序全部手写投影，ORM 的加载能力一次都用不上。
+
+## 列能力（trait）与可序列化声明
+
+公共列不是一份固定的 `BaseEntity`，而是**按需组合的 trait**（`traits.ts`）：
+
+```ts
+export const SystemDept = defineEntity("SystemDept", "system_dept", [...BASE_AUDIT, TENANT], {
+  leafFlag: { type: "boolean" },   // 列名由属性名推导，不必写 name
+})
+export const Area = defineEntity("Area", "system_area", [], { id: { type: "integer", primary: true }, ... })
+```
+
+- `BASE_ENTITY` = `[SNOWFLAKE_ID, CREATE_TIME, UPDATE_TIME]`、`BASE_AUDIT` 再加 `AUDIT_STAFF`。
+  这只是**排好的序列**，不是基类：只要创建时间就写 `[SNOWFLAKE_ID, CREATE_TIME]`，
+  只要主键就写 `[SNOWFLAKE_ID]`（复合主键映射表连主键 trait 都不套）。
+- trait 是**纯数据**（`ColumnSpec.default` 只允许字面量），所以整份模型可以
+  `JSON.stringify` 往返；`descriptorOf()` / `entityFromDescriptor()` 是这条保证的入口。
+- `traitsOf()` 能从列定义反推「这张表有哪些能力」。低代码编辑器据此决定
+  「更新时间这一列能不能关掉」—— 关不掉就说明模型里没有这个可寻址概念。
+- 逻辑删除的 `readFilter` 挂在 `LOGICAL_DELETED` 上：列和「读侧必须补 `deleted <> 1`」
+  是同一份声明，不会有人只加了列。
+- 新增 trait 必须经 `trait(...)` 工厂定义（自动登记），否则 `traitsOf()` 反查不到。
+- **能力共享的前提是列定义逐字相同**：`SystemMenu.name` 是 `NOT NULL`、
+  `SystemDept.name` 可空，两者不做成同一个 name trait —— 那只会把差异藏进参数。
+
 ## 职责边界
 
 - **只有 Node 半边**：没有 `frontend/`、没有 `pages.ts`。前端不得 import ——

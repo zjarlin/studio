@@ -12,6 +12,7 @@ import {
   decimalText,
   intOf,
   jsonOf,
+  longSetLiteralOf,
   longSetOf,
   longText,
   metadataOf,
@@ -35,7 +36,7 @@ const pgSuite = PG_URL === undefined ? describe.skip : describe
  */
 function run(label: string, open: () => Promise<DbConnection>, suite: typeof describe = describe) {
   suite(label, () => {
-    test("实体元数据全部注册：16 张表，属性名与列名映射正确", async () => {
+    test("实体元数据全部注册：元数据条数与 SYSTEM_ENTITIES 一致，属性名与列名映射正确", async () => {
       const db = await open()
       try {
         expect(db.entityNames().length).toBe(SYSTEM_ENTITIES.length)
@@ -192,12 +193,14 @@ function run(label: string, open: () => Promise<DbConnection>, suite: typeof des
       try {
         await truncateAll(db)
         const manager = await db.manager()
+        // **写侧传的是已经拼好的 JSON 文本**（`longSetLiteralOf` 的产物），不是 JS 数组：
+        // 数组元素只能是 `number`，19 位编号会在 `JSON.stringify` 里被 double 舍入。
         await manager.getRepository("SystemRole").insert({
           id: "700",
           createTime: "2026-11-24 10:00:00",
           code: "common",
           status: 1,
-          dataScopeDeptIds: [112, 100],
+          dataScopeDeptIds: longSetLiteralOf(["112", "100"]),
         })
         const row = await manager
           .getRepository("SystemRole")

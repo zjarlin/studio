@@ -16,28 +16,6 @@ export interface SystemAuthApi {
   ): Promise<boolean>
 }
 
-/** runtime CRUD 只暴露 API 适配所需的语义，不泄漏数据库实现。 */
-export interface SystemRuntimeApi {
-  resources(context: CallContext): Promise<unknown>
-  metadata(code: string, context: CallContext): Promise<unknown>
-  page(
-    code: string,
-    context: CallContext,
-    query: Readonly<Record<string, string>>,
-  ): Promise<unknown>
-  create(
-    code: string,
-    context: CallContext,
-    input: Readonly<Record<string, unknown>>,
-  ): Promise<unknown>
-  update(
-    code: string,
-    context: CallContext,
-    input: Readonly<Record<string, unknown>>,
-  ): Promise<unknown>
-  delete(code: string, context: CallContext, id: string): Promise<unknown>
-}
-
 /**
  * 旧管理端「没有可用身份」的统一文案。
  *
@@ -102,7 +80,7 @@ export interface LegacyEnvelope<T> {
  * （Kotlin `NullBody` → `data: null`）。用同一个值表达「没命中」和「命中但没有值」，
  * 会让路由层把 404 和 200 混成一条不可诊断的分支。
  */
-export const NOT_HANDLED: unique symbol = Symbol('system-api.NOT_HANDLED')
+export const NOT_HANDLED: unique symbol = Symbol.for('zjarlin.platform-http.not-handled')
 
 /** 交给旧协议路由模块的一次请求。`path` 已去掉 API 前缀。 */
 export interface LegacyRouteRequest {

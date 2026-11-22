@@ -5,7 +5,7 @@
 本包承载系统管理的共享 API 契约与传输适配：
 
 - `shared/`：认证、运行时和请求上下文的最小接口，可由前端与后端共同读取类型。
-- `backend/`：`/admin-api/**` 兼容信封、tRPC 认证/runtime router 和 REST 映射。
+- `backend/`：`/admin-api/**` 兼容信封与 REST 映射。
 - `tests/`：协议映射与错误语义测试。
 
 数据库迁移、JWT 签发、密码校验、runtime SQL 和宿主配置不属于本包。它们分别由
@@ -14,11 +14,12 @@
 ## 公共入口
 
 ```ts
-import { LegacyHttpApplication, createAuthRouter, createRuntimeRouter } from '@zjarlin/system-api/backend'
-import type { SystemAuthApi, SystemRuntimeApi } from '@zjarlin/system-api/shared'
+import { LegacyHttpApplication } from '@zjarlin/system-api/backend'
+import type { SystemAuthApi } from '@zjarlin/system-api/shared'
 ```
 
-宿主把认证服务、runtime facade、API 前缀和上下文解析器显式注入。REST 适配器不自行读取
+宿主把认证服务、API 前缀和上下文解析器显式注入，并把各功能包的 `RouteApp` 放进
+`modules: [...]`。REST 适配器不自行读取
 环境变量、数据库或 JWT 密钥。本包不提供前端客户端。
 
 ## 鉴权与错误
@@ -57,8 +58,8 @@ import type { SystemAuthApi, SystemRuntimeApi } from '@zjarlin/system-api/shared
 编码斜杠（`%2F`）不造段边界。
 
 失败响应保持 `{ code, data, msg }`（键序与 JVM 的 `{code,msg,data}` 不同，记账未修），
-runtime CRUD 的既定错误文案不得改写。tRPC 是主 API，REST 是兼容适配器，两边的业务调用
-都落到同一认证服务和 runtime facade。
+runtime CRUD 的既定错误文案不得改写。本包只有 REST 一条协议；业务调用统一落到
+同一认证服务和 runtime facade，不维护第二套协议入口。
 
 ## 验证
 

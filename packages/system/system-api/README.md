@@ -3,8 +3,7 @@
 本包提供共享的系统管理协议适配，不提供页面或前端 REST 客户端。
 
 对外入口为 `@zjarlin/system-api/backend` 与 `@zjarlin/system-api/shared`：前者是
-`/admin-api/**` 兼容信封、认证/runtime tRPC router 与 REST 映射器，后者是供宿主注入的
-认证和 runtime 接口。后端半边不读取数据库、JWT 密钥或宿主环境配置，也不依赖
+`/admin-api/**` 兼容信封与 REST 映射器，后者是供宿主注入的认证和 runtime 接口。后端半边不读取数据库、JWT 密钥或宿主环境配置，也不依赖
 `backend-ts`；宿主显式注入 `system-auth`、`system-runtime-crud` 与请求上下文解析器。
 
 数据库迁移、令牌签发和 runtime SQL 分别留在各自的 system 包。所有后端验证在 182

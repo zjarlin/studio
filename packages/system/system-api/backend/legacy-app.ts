@@ -3,21 +3,23 @@ import {
   platformError,
   type CallContext,
 } from '@zjarlin/platform-http/shared'
+import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   NOT_HANDLED,
   type LegacyRouteModule,
   type LegacyRouteRequest,
   type LegacyRouteSpec,
-  type SystemAuthApi,
   type SystemRequestContextResolver,
-  type SystemRuntimeApi,
 } from '../shared/index.ts'
 import { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
-import { isBusinessError } from './legacy-business-error.ts'
-import { requireLegacyPrincipal } from './legacy-principal.ts'
+import type { LegacyBusinessError } from './legacy-business-error.ts'
+import {
+  businessError,
+  isBusinessError,
+  LEGACY_BUSINESS_CODE,
+} from './legacy-business-error.ts'
 import { normalizeError } from './errors.ts'
-import { decodeResourceCode, jsonObjectBody, recordOf } from './request.ts'
 
 /**
  * 「这条路径根本没有对应的路由」—— 与业务里的 `notFound`（资源不存在）是两回事。
@@ -71,8 +73,6 @@ class MethodNotAllowed extends Error {
 
 export interface LegacyAppOptions {
   readonly apiPrefix: string
-  readonly auth: SystemAuthApi
-  readonly runtime: SystemRuntimeApi
   readonly contexts: SystemRequestContextResolver
   /**
    * 各功能包提供的旧协议路由模块。
@@ -81,8 +81,23 @@ export interface LegacyAppOptions {
    * 否则每迁一个模块都要改这个文件，适配器就变成所有业务的路由总表，与「一个功能一个包」
    * 直接冲突。按 `routeKey` 最长前缀匹配：`/system/menu` 不会吃掉 `/system/menu/metadata`。
    */
-  readonly modules?: readonly LegacyRouteModule[]
+  readonly modules?: readonly LegacyRouteSource[]
 }
+
+/**
+ * 适配器接受两种路由来源。
+ *
+ * - {@link LegacyRouteModule}：早期手写的「声明表 + `if (method && path)` 分支」。
+ *   现在所有功能包都已改成 {@link RouteApp}，这条形状只剩测试夹具在用；
+ *   保留类型是为了让「按声明表分发」这条路径仍被用例钉住。
+ * - {@link RouteApp}：`new Elysia()` 实现的路由。声明表由实现反查得到，
+ *   `handle` 只把命中结果或 {@link NOT_HANDLED} 交回来。
+ *
+ * 两者在适配器里被归一成同一个内部形状（{@link NormalizedModule}），
+ * 所以分发逻辑只有一份 —— 不存在「Elysia 路由走一条、手写路由走另一条」
+ * 的双份 404/405/鉴权判定。
+ */
+export type LegacyRouteSource = LegacyRouteModule | RouteApp
 
 /** 把旧 `/admin-api/**` 请求映射到共享认证与 runtime 能力。 */
 export class LegacyHttpApplication {
@@ -164,11 +179,16 @@ export class LegacyHttpApplication {
     throw new RouteNotRegistered()
   }
 
-  /** 全部已注册路由：内建端点 + 各功能包声明，去重后供匹配使用。 */
+  /** 全部已注册路由：各功能包声明，供匹配使用。 */
   private routes(): readonly LegacyRouteSpec[] {
-    const specs: LegacyRouteSpec[] = [...BUILTIN_ROUTES]
+    const specs: LegacyRouteSpec[] = []
     for (const module of this.options.modules ?? []) {
-      specs.push(...module.routes)
+      for (const route of module.routes) {
+        // `RouteApp.routes` 的字段比 `LegacyRouteSpec` 少一个 `anonymous?`，
+        // 形状已经兼容；这里只做一次显式转换，让「Elysia detail 上的匿名标注
+        // 是否真的被适配器读到」在类型上可见，而不是靠结构化子类型悄悄通过。
+        specs.push({ method: route.method, path: route.path, ...(route.anonymous === true ? { anonymous: true } : {}) })
+      }
     }
     return specs
   }
@@ -198,14 +218,20 @@ export class LegacyHttpApplication {
     return context
   }
 
+  /**
+   * 全部分发交给功能包。
+   *
+   * 这里**没有**内建端点表了：认证、个人中心、设置中心偏好与 runtime CRUD 都已
+   * 各自成为 `RouteApp`（`system-auth` / `system-user` / `system-runtime-crud`）。
+   * 适配器只剩四件事 —— 信封、错误翻译、鉴权次序、404/405 判定。
+   *
+   * 为什么这件事重要而不只是「搬得干净」：`builtinRequest` 曾经是一串
+   * `if (path === … && method === …)`，也就是适配器**知道业务路径**。那让
+   * 「一个功能一个包」在此失效，也让 404/405 的判据分裂成两份
+   * （`BUILTIN_ROUTES` 静态声明 + 分支实现），只能靠一条用例守同步。
+   */
   private async dispatch(request: Request, context: CallContext, path: string): Promise<unknown> {
-    const query = new URL(request.url).searchParams
-    // 内建端点优先：认证与 runtime CRUD 由本包实现，功能包模块不该被允许覆盖它们。
-    const builtin = await this.builtinRequest(request, context, path, query)
-    if (builtin !== NOT_HANDLED) {
-      return builtin
-    }
-    return this.moduleDispatch(request, context, path, query)
+    return this.moduleDispatch(request, context, path, new URL(request.url).searchParams)
   }
 
   /**
@@ -225,99 +251,27 @@ export class LegacyHttpApplication {
     const candidates = modules
       .filter((module) => path === module.routeKey || path.startsWith(`${module.routeKey}/`))
       .sort((left, right) => right.routeKey.length - left.routeKey.length)
-    const input: LegacyRouteRequest = { request, context, path, query }
+    // `context` 两种来源都要传，但传法不同：
+    // - 手写模块（`LegacyRouteModule`）直接放进入参对象；
+    // - Elysia 应用（`RouteApp`）交给 `defineRouteApp`，由它挂到转发的 `Request`
+    //   符号上再 `.derive()` 出来（`app.handle(request, extra)` 的第二个参数
+    //   不会出现在处理器里 —— 实测过，那条通道是静默失效的）。
+    //
+    // 为什么必须传：Elysia 的 `beforeHandle` 排在请求体解析**之后**（实测无令牌 +
+    // 坏 JSON 得到 `JSON Parse error`），所以鉴权不能放进路由内部；它在这里做完，
+    // 路由只消费结果。少了这一步，`requirePrincipalOf` 永远拿到空主体，
+    // 每个受保护端点都会变成 401。
+    const legacyInput: LegacyRouteRequest = { request, context, path, query }
     for (const module of candidates) {
-      const result = await module.handle(input)
+      const result = isRouteApp(module)
+        ? await module.handle({ request, path, query, context })
+        : await module.handle(legacyInput)
       if (result !== NOT_HANDLED) {
         return result
       }
     }
     // 没有模块认领 → 等价于 Ktor 里没注册过这条路由。
     throw new RouteNotRegistered()
-  }
-
-  /**
-   * 内建端点：认证、个人资料与 runtime CRUD，本仓所有宿主都要有。
-   *
-   * 这里**不再**逐个端点判登录：鉴权已由 {@link contextOf} 在路由命中
-   * 之后统一做完。两处各判一次的问题不是性能，而是文案 —— 下面的
-   * `updatePassword` 曾经自己再判一次并抛 `未登录`，与适配器的
-   * `未登录或令牌已失效` 在同一个请求上给出两句不同的话。
-   */
-  private async builtinRequest(
-    request: Request,
-    context: CallContext,
-    path: string,
-    query: URLSearchParams,
-  ): Promise<unknown> {
-    if (request.method === 'GET' && path === '/system/captcha/config') {
-      return { enabled: false, type: 'blockPuzzle' }
-    }
-    if (request.method === 'POST' && path === '/system/auth/login') {
-      const body = await jsonObjectBody(request)
-      return this.options.auth.login(body.username, body.password)
-    }
-    if (request.method === 'POST' && path === '/system/auth/refresh-token') {
-      return this.options.auth.refresh(query.get('refreshToken'))
-    }
-    if (request.method === 'POST' && path === '/system/auth/logout') {
-      return this.options.auth.revoke(context.accessToken ?? null)
-    }
-    if (request.method === 'GET' && path === '/system/auth/get-permission-info') {
-      return this.options.auth.permissionInfo(requireLegacyPrincipal(context).userId)
-    }
-    if (request.method === 'GET' && path === '/system/user/profile/get') {
-      return this.options.auth.profile(requireLegacyPrincipal(context).userId)
-    }
-    if (request.method === 'PUT' && path === '/system/user/profile/update') {
-      const principal = requireLegacyPrincipal(context)
-      const body = await jsonObjectBody(request)
-      return this.options.auth.updateProfile(principal.userId, body)
-    }
-    if (request.method === 'PUT' && path === '/system/user/profile/update-password') {
-      const principal = requireLegacyPrincipal(context)
-      const body = await jsonObjectBody(request)
-      // 走到这里 `accessToken` 一定非空：`contextOf` 要求主体，而主体只能由令牌解出。
-      // 仍然显式判一次并把 `null` 挡在 facade 之外，是因为 `SystemAuthApi` 的签名
-      // 允许 `null`（tRPC 一侧确实可能没有令牌），把这个不变量写死在边界上比
-      // 让两边的实现各自猜更省事。
-      return this.options.auth.updatePassword(
-        principal.userId,
-        body.oldPassword,
-        body.newPassword,
-        context.accessToken ?? null,
-      )
-    }
-    if (path === '/runtime-crud/resources' && request.method === 'GET') {
-      return this.options.runtime.resources(context)
-    }
-    const runtime = /^\/runtime-crud\/([^/]+)\/(metadata|page|create|update|delete)$/.exec(path)
-    if (runtime === null) {
-      return NOT_HANDLED
-    }
-    const code = decodeResourceCode(runtime[1] ?? '')
-    const operation = runtime[2]
-    if (operation === 'metadata' && request.method === 'GET') {
-      return this.options.runtime.metadata(code, context)
-    }
-    if (operation === 'page' && request.method === 'GET') {
-      return this.options.runtime.page(code, context, recordOf(query))
-    }
-    if ((operation === 'create' && request.method === 'POST') || (operation === 'update' && request.method === 'PUT')) {
-      const input = await jsonObjectBody(request)
-      if (operation === 'create') {
-        return this.options.runtime.create(code, context, input)
-      }
-      return this.options.runtime.update(code, context, input)
-    }
-    if (operation === 'delete' && request.method === 'DELETE') {
-      const id = query.get('id')?.trim() ?? ''
-      if (id.length === 0) {
-        throw platformError('validation', '缺少主键')
-      }
-      return this.options.runtime.delete(code, context, id)
-    }
-    return NOT_HANDLED
   }
 
   private routePath(request: Request): string {
@@ -357,6 +311,14 @@ export class LegacyHttpApplication {
     if (error instanceof RouteNotRegistered) {
       return jsonResponse(failureEnvelope(404, error.message), 404)
     }
+    // 从 Elysia 路由回来的业务码错误：那边只回 `Response`，`instanceof` 身份
+    // 已经失效，所以按 `LEGACY_BUSINESS_CODE` 符号**重建**一个真正的
+    // `LegacyBusinessError`。不重建的后果是 `1002002005` 被下面的
+    // `normalizeError` 归一成 500「服务器内部错误」（实测过）。
+    const reconstructed = businessErrorOf(error)
+    if (reconstructed !== undefined) {
+      return jsonResponse(failureEnvelope(reconstructed.code, reconstructed.message))
+    }
     if (isBusinessError(error)) {
       // 业务码（`BusinessException`）：HTTP 200 + `body.code` 是那个具体数字。
       // 必须在 `isPlatformError` **之前**判 —— 业务码错误不是平台错误，
@@ -375,29 +337,21 @@ export class LegacyHttpApplication {
 
 
 /**
- * 内建端点：认证、个人资料与 runtime CRUD。
+ * 把「带业务码符号的普通 Error」还原成 {@link LegacyBusinessError}。
  *
- * 这张表与 {@link LegacyHttpApplication.builtinRequest} 的分支必须同步。分开写而不是
- * 从分支里推导，是因为「匹配」发生在解析与读库**之前**，而分支执行在其后；
- * 用一个函数的副作用去算另一件事，会让「先匹配后鉴权」这条次序不可静态核对。
- * 一致性由 `tests/legacy-app.test.ts` 的「声明集合 = 实际能认领的集合」用例守住。
+ * 这条路径只有一处来源：功能包用 `new Elysia()` 实现的路由在抛业务码错误时，
+ * 错误对象要穿过 `platform-http` 的 `onError`（序列化进响应载荷）再回来，
+ * 原来的类身份丢了，只剩符号。
+ *
+ * 只认符号、不认 `code` 字段：`pg` 的 `error.code = '23505'` 是 SQLSTATE，
+ * 按字段判会把它塞进 `body.code` 变成 `23505` —— 一个数据库错误变成了业务码。
  */
-const BUILTIN_ROUTES: readonly LegacyRouteSpec[] = [
-  { method: 'GET', path: '/system/captcha/config', anonymous: true },
-  { method: 'POST', path: '/system/auth/login', anonymous: true },
-  { method: 'POST', path: '/system/auth/refresh-token', anonymous: true },
-  { method: 'POST', path: '/system/auth/logout' },
-  { method: 'GET', path: '/system/auth/get-permission-info' },
-  { method: 'GET', path: '/system/user/profile/get' },
-  { method: 'PUT', path: '/system/user/profile/update' },
-  { method: 'PUT', path: '/system/user/profile/update-password' },
-  { method: 'GET', path: '/runtime-crud/resources' },
-  { method: 'GET', path: '/runtime-crud/:code/metadata' },
-  { method: 'GET', path: '/runtime-crud/:code/page' },
-  { method: 'POST', path: '/runtime-crud/:code/create' },
-  { method: 'PUT', path: '/runtime-crud/:code/update' },
-  { method: 'DELETE', path: '/runtime-crud/:code/delete' },
-]
+function businessErrorOf(error: unknown): LegacyBusinessError | undefined {
+  if (error === null || typeof error !== 'object') return undefined
+  const code = (error as Record<symbol, unknown>)[LEGACY_BUSINESS_CODE]
+  if (typeof code !== 'number') return undefined
+  return businessError(code, error instanceof Error ? error.message : String(error))
+}
 
 /**
  * 段边界上的匹配，`:` 前缀的段是单段通配。
@@ -468,4 +422,21 @@ function decodePath(path: string): string {
       return decoded.includes('/') ? decoded.split('/').join('%2F') : decoded
     })
     .join('/')
+}
+
+/**
+ * 判一个来源是不是 `RouteApp`。
+ *
+ * 判据是 `handle` 的**声明**而不是 instanceof：适配器在 `system-api`（下层），
+ * `RouteApp` 是 `platform-http` 的接口，两者都不该互相 import 实现类。
+ * 用 `routes` 是不是数组来判：手写模块的 `routes` 也有，但它的 `routeKey`
+ * 与 `handle` 签名不同 —— 真正能区分的是 `handle` 的参数个数（`RouteApp` 收
+ * 一个对象，手写模块也收一个对象），所以取「有没有 `routeKey` 且 `routes`
+ * 元素带 `method`/`path`」并不够。
+ *
+ * 唯一稳定的判据是对象上有没有 `isRouteApp` 标记 —— 由 `defineRouteApp`
+ * 写入。缺了它就只能靠 `instanceof` 或参数形状猜，两者都会在某一侧静默失效。
+ */
+function isRouteApp(module: LegacyRouteSource): module is RouteApp {
+  return (module as { __routeApp?: unknown }).__routeApp === true
 }
