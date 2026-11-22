@@ -1,0 +1,29 @@
+{
+  // 本包的后端半边；前端页面（`frontend/**`）、`shared/index.ts` 与
+  // `backend/entities.ts` 之外的浏览器侧入口由宿主 `ui` 的 `vue-tsc` 检查。
+  //
+  // `shared/` 也在 include 里：它是后端与页面共用的契约（`TenantView` 等），
+  // 后端要在 `tenant-read.ts` 里实现它，绕过类型检查会让「契约改了实现没跟」
+  // 只在页面渲染时才发现。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

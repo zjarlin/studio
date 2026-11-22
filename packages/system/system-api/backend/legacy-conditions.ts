@@ -176,43 +176,172 @@ export function textOf(value: unknown): string | null {
 /**
  * 标量 → `LocalDateTime` 的 SQL 文本。
  *
- * 平台上这个属性有两个反序列化入口，接受的输入集合**不一样**（都实测过）：
+ * 平台上这个属性有**三个**反序列化入口，接受的输入集合不一样（都实测过）：
  *
- * | 输入 | 结果 |
+ * | 输入 | `POST list-by-condition`（Jackson） | `?query=`（Ktor `convertTo`） | `TIME_RANGE`（`queryDateTimeRange`） |
+ * | --- | --- | --- | --- |
+ * | `2021-01-05 17:03:47` | 收 | 收 | 收 |
+ * | `2021-01-05T17:03:47` / 小写 `t` | 收 | 收 | 收 |
+ * | `2021-01-05T17:03`（ISO 省秒） | 收（秒按 0） | 收（秒按 0） | 收 |
+ * | `2021-01-05 17:03`（空格 + 省秒） | **400** | **400** | **400** |
+ * | `2021-01-05T17:03:47.004693` | 收，1~9 位小数 | 收，1~9 位 | 收 |
+ * | `…T17:03:47.`（尾点） | 收（等于不带小数） | 收 | 收 |
+ * | `…T17:03:47,5`（逗号小数） | **400** | 收（`30` 是逗号切分后的第一段，见下） | — |
+ * | `2021-01-05 17:03:47.0`（空格 + 小数） | **400** | **400** | **400** |
+ * | `2021-01-05T17` / `2021-01-05` / 带 `Z` / 带偏移 | 400 | 400 | 400 |
+ * | 前后空白 | 收（两侧都 `trim`） | 收 | 收 |
+ *
+ * ## 为什么日期部分不是「严格校验」
+ *
+ * 三个入口里**查询串那两条**都用 `DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")`，
+ * 它的 resolverStyle 是 `SMART`：日/月**越界会被钳到月末**、`24:00:00` 会进到下一天 0 点。
+ * 182 实测（库里有 `2023-02-28 10:00` / `2023-03-01 10:00` 两行时）：
+ *
+ * | 输入 | 命中 |
  * | --- | --- |
- * | `2021-01-05 17:03:47` | 平台格式，收 |
- * | `2021-01-05 17:03:47.0` / `.000` | **400**（平台格式的 `DateTimeFormatter` 不带小数） |
- * | `2021-01-05T17:03:47` / `t` 分隔 | ISO，收 |
- * | `2021-01-05T17:03` | ISO 省秒，收（回 0 行，秒按 0 比） |
- * | `2021-01-05T17:03:47.004693` | ISO 带小数，收；最多 9 位，10 位是 400 |
- * | `2021-01-05T17` / `2021-01-05` / 带 `Z`/偏移 | 400 |
- * | 前后空白 | 收（两侧都 `trim`） |
+ * | `2023-02-29 10:00:00`（非闰年） | `2023-02-28 10:00` 那一行 |
+ * | `2023-02-31 10:00:00` | `2023-02-28 10:00` 那一行 |
+ * | `2023-04-31 05:00:00` | `2023-04-30 05:00` 那一行 |
+ * | `2023-02-28 24:00:00` | `2023-03-01 00:00` 那一行 |
+ * | `2023-02-28 25:00:00` / `23:60:00` / `24:00:01` | **400** |
+ * | `2023-00-01` / `2023-13-01` / `2023-12-32` / `0000-01-01` | **400** |
  *
- * 归一成 `yyyy-MM-dd HH:mm:ss[.ffffff]` 再进 SQL：PostgreSQL 会按 `timestamp`
- * 解析，sql.js 按 TEXT 比字符串。**保留小数秒** —— 真库 `update_time` 有
- * `…19:54:00.004693`，实测不带小数就回 0 行。
+ * 请求体那条（Jackson 的 `LocalDateTimeDeserializer`）**也是 SMART**，只是它走 ISO
+ * 解析器，所以 `2023-02-29 10:00:00` 与 `2023-02-31 10:00:00` 同样命中
+ * `2023-02-28 10:00`。但 `2023-02-29T10:00:00`（ISO 带 T）在**查询串**上是 400、
+ * 在请求体上同样是 400 —— 因为 ISO 分支用 strict resolver，越界日期直接抛。
+ * 这一条是两位实现者都容易写反的地方：**钳位只发生在「平台格式」那一支**。
  *
- * 平台格式那一支用 `[ T]` 也接受小写 `t`：实测 `2021-01-05t17:03:47` 收。
+ * 归一成 `yyyy-MM-dd HH:mm:ss[.ffffff]` 再进 SQL：PostgreSQL 按 `timestamp` 解析，
+ * sql.js 是 TEXT 比字符串（所以**补零到定宽**，`9:05` 与 `09:05` 不能混）。
+ *
+ * @param platform 是否允许「平台格式」那一支（`yyyy-MM-dd HH:mm:ss` 带 SMART 钳位）。
+ *   `TIME_RANGE` 与 `?query=` 都走它；Jackson 走同一套，所以目前恒为 `true`，
+ *   参数留给未来出现 strict 入口时显式关掉。
  */
-export function coerceDateTime(value: unknown): string | null {
+export function coerceDateTime(value: unknown, platform = true): string | null {
   if (typeof value !== 'string') return null
   const text = value.trim()
-  // 平台格式：`yyyy-MM-dd HH:mm:ss`，长度固定、无小数秒。
-  const flat = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(text)
+  if (!platform) return null
+  // 平台格式：**只认空格分隔**、秒必填。SMART resolver：月/日钳到月末、24 时进次日。
+  //
+  // `T` / `t` **不**走这一支（这一条踩过）：它属于下面的 ISO 分支，而 ISO 是 strict，
+  // 越界日期直接 400。把 `[ T]` 写进这个正则会让 `2023-02-29T10:00:00` 被钳成
+  // `2023-02-28 10:00:00` 并命中一行 —— 而 182 实测它是 **400**
+  // （`tenant-probe27.py` / `tenant-probe49.py`，请求体与查询串都一样）。
+  const flat = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(text)
   if (flat !== null) {
-    return `${flat[1]} ${flat[2]}`
+    return platformDateTimeOf(flat)
   }
-  // ISO：`T` 分隔、秒可省、小数最多 9 位。
-  const iso = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}:\d{2})(?::(\d{2}))?(?:\.(\d{1,9}))?$/.exec(text)
+  // ISO：`T` / `t` 分隔、秒可省、小数 1~9 位；尾点等于不带小数；**不接受**空格。
+  const iso = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{0,9}))?$/.exec(text)
   if (iso === null) {
     return null
   }
-  const seconds = iso[3] ?? '00'
-  // 去掉小数里的尾零：`…:47.000` 与 `…:47` 是同一时刻，统一成无小数才好比。
-  const fraction = (iso[4] ?? '').replace(/0+$/, '')
-  return `${iso[1]} ${iso[2]}:${seconds}${fraction.length === 0 ? '' : `.${fraction}`}`
+  // ISO 分支走 strict resolver：月/日/时/分/秒越界直接 400，不钳位。
+  // `T24:00:00` 也是 400（`ISO_LOCAL_DATE_TIME` 不接受 24 时，与平台格式相反）。
+  const year = Number(iso[1])
+  const month = Number(iso[2])
+  const day = Number(iso[3])
+  const hour = Number(iso[4])
+  const minute = Number(iso[5])
+  const second = iso[6] === undefined ? 0 : Number(iso[6])
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null
+  if (hour > 23 || minute > 59 || second > 59) return null
+  return formatDateTime({ year, month, day, hour, minute, second, fraction: microsecondsOf(iso[7]) })
 }
 
+/**
+ * ISO 小数秒 → 最多 6 位、无尾零的文本（`''` 表示整秒）。
+ *
+ * **截断到微秒**，不是保留 9 位：平台的列是 PostgreSQL `timestamp`（微秒精度），
+ * 真库实测 `…T17:14:16.000000001` 与 `…T17:14:16` **命中同一行**（`tenant-probe29.py`），
+ * 因为 PostgreSQL 把第 7 位之后截掉、`.000000` 又等于整秒。
+ *
+ * sql.js 那边 `expire_time` 是 TEXT，按字符串比 —— 不做这一步就会得到
+ * `2023-02-28 10:00:00.000000001` ≠ `2023-02-28 10:00:00`，同一条请求在两种方言上
+ * 给出不同结果。截断 + 去尾零让两侧都归一成 `yyyy-MM-dd HH:mm:ss[.ffffff]`。
+ *
+ * `\d{0,9}` 允许**尾点**（`…:16.`），那时 `iso[7]` 是空串，结果也是整秒 —— 与实测一致。
+ */
+function microsecondsOf(digits: string | undefined): string {
+  const padded = (digits ?? '').padEnd(6, '0').slice(0, 6)
+  return padded.replace(/0+$/, '')
+}
+
+/**
+ * 平台格式那一支：SMART resolver 的钳位规则，逐条有 182 实测。
+ *
+ * 顺序照 `java.time.format.Parsed`：先把日钳到当月天数，再判断 `24:00:00` 是否
+ * 进位到次日。四条边界与实测对齐：
+ *
+ * - 月 `0` / `13`、日 `0` 或 `> 31`（`2023-12-32`）→ 400；
+ * - 日 `<= 31` 但大于当月天数（`2023-02-31`、`2023-11-31`）→ **钳到月末**；
+ * - `24:00:00` → 次日 0 点，且**钳位在前**：`2023-02-31 24:00:00` 命中的是
+ *   `2023-03-01 00:00`（先钳成 `02-28`、再进位），不是 `03-04`；
+ * - `24:00:01` / `24:01:00` / `25:00:00` → 400（只有整 24 点合法）；
+ * - 年份 `0000` 在平台格式上也是 400（`LocalDateTime` 的年份下界是 1）。
+ */
+function platformDateTimeOf(parts: readonly string[]): string | null {
+  const year = Number(parts[1])
+  const month = Number(parts[2])
+  const day = Number(parts[3])
+  const hour = Number(parts[4])
+  const minute = Number(parts[5])
+  const second = Number(parts[6])
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null
+  if (minute > 59 || second > 59) return null
+  if (hour > 24) return null
+  if (hour === 24 && (minute !== 0 || second !== 0)) return null
+  // 钳位：`2023-02-31` → `2023-02-28`、`2023-11-31` → `2023-11-30`。
+  const clampedDay = Math.min(day, daysInMonth(year, month))
+  if (hour === 24) {
+    const next = addDays({ year, month, day: clampedDay }, 1)
+    return formatDateTime({ ...next, hour: 0, minute: 0, second: 0, fraction: '' })
+  }
+  return formatDateTime({ year, month, day: clampedDay, hour, minute, second, fraction: '' })
+}
+
+
+
+/** 某年某月的天数（格里高利历；`month` 从 1 起）。 */
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+    return leap ? 29 : 28
+  }
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+/** 日期 + 天数（只用于 `24:00:00` 进位，日永远 +1）。 */
+function addDays(
+  date: { readonly year: number; readonly month: number; readonly day: number },
+  days: number,
+): { readonly year: number; readonly month: number; readonly day: number } {
+  const shifted = date.day + days
+  if (shifted <= daysInMonth(date.year, date.month)) {
+    return { year: date.year, month: date.month, day: shifted }
+  }
+  return date.month === 12
+    ? { year: date.year + 1, month: 1, day: shifted - daysInMonth(date.year, date.month) }
+    : { year: date.year, month: date.month + 1, day: shifted - daysInMonth(date.year, date.month) }
+}
+
+/** 归一成 `yyyy-MM-dd HH:mm:ss[.ffffff]`：定宽补零，sql.js 按 TEXT 比字符串才对得上。 */
+function formatDateTime(parts: {
+  readonly year: number
+  readonly month: number
+  readonly day: number
+  readonly hour: number
+  readonly minute: number
+  readonly second: number
+  readonly fraction: string
+}): string {
+  const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
+  const base = `${pad(parts.year, 4)}-${pad(parts.month)}-${pad(parts.day)}`
+    + ` ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`
+  return parts.fraction.length === 0 ? base : `${base}.${parts.fraction}`
+}
 
 /**
  * 一条实体标量条件：`kind` 决定运算符与强转规则。
@@ -225,7 +354,20 @@ export function coerceDateTime(value: unknown): string | null {
  */
 export interface EntityScalar {
   readonly column: string
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset'
+  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray'
+  /**
+   * `jsonArray` 的元素类型：决定提交值怎么转成 JSON 元素。
+   *
+   * - `string`（Kotlin `@Serialized List<String>`，例如租户的 `websites`）：
+   *   字符串原样、数字取 **JSON token 原文**、布尔取 `true`/`false`、`null` 保留；
+   *   对象与数组元素是 400。
+   * - `long`（`@Serialized List<Long>`，例如套餐的 `menuIds`）：元素按 Jackson 的
+   *   `Long` 强转（`" 1 "` → `1`、`1e0` → `1`、`"null"` → `null`），对象/布尔/数组是 400。
+   *
+   * 两条都不是「看起来合理」的推断：`websites: [1.0]` 命中库里 `["1.0"]`、
+   * `[1.00]` 命中 0 行（token 原文进字符串），而 `menuIds: [1e0, 2]` 命中 `[1,2]`。
+   */
+  readonly element?: 'string' | 'long'
 }
 
 /**
@@ -329,7 +471,157 @@ export function entityScalarPredicate(
         value: canonical,
       }
     }
+    case 'jsonArray': {
+      const literal = jsonArrayLiteral(raw, name, scalar.element ?? 'string')
+      if (literal === null) {
+        return null
+      }
+      return { sql: jsonArrayEqualsClause(scalar.column, dialect, parameter), value: literal }
+    }
   }
+}
+
+/**
+ * `@Serialized List<...>` 的**有序等值**（含重复元素），两种方言各一份 SQL。
+ *
+ * ## 为什么不是「排序后比集合」
+ *
+ * 这两个属性是 `List` 不是 `Set`：`["a","b"]` 与 `["b","a"]` **不等**，
+ * `[1,1]` 与 `[1]` 也不等（182 实测逐条对拍过）。Jimmer 把 `@Serialized List`
+ * 直接按 JSON 值相等下发，于是：
+ *
+ * - PostgreSQL：列是 `jsonb`，`jsonb` 有值等值运算符，且它已把 `1.0`/`1.00`、
+ *   元素间空白、对象键序归一 —— 与 Jimmer 观察到的行为一致。
+ * - sql.js：列是 `TEXT`，**没有 jsonb 归一**。`json('[1.0]')` 与 `json('[1]')`
+ *   在 sql.js 里是不等的（实测），所以不能照抄 `json(x) = json(y)`。这里改走
+ *   「规范签名」：用 `json_each` 把每个元素编成 `类型前缀 + 长度 + 文本`，
+ *   再用 `char(31)` 连接。数字按 sqlite 的 `CAST` 归一（`1.0`→`1`、`1.50`→`1.5`），
+ *   字符串保留原文（`"1"` 与 `1` 前缀不同 → 不等，与 jsonb 一致），`null` 与
+ *   布尔各自一个固定签名。
+ *
+ * 提交值在 TS 侧编成同一套签名的**等价 JSON 文本**再去比：因为 sql.js 无法在
+ * SQL 里拿到「原始 token 文本」，而这条等值判断需要它。见 {@link jsonArrayLiteral}。
+ */
+function jsonArrayEqualsClause(column: string, dialect: string, parameter: string): string {
+  return dialect === 'postgres'
+    ? `${column} IS NOT NULL AND ${column}::jsonb = :${parameter}::jsonb`
+    : `${column} IS NOT NULL AND ${sqliteJsonSignature(column)} = ${sqliteJsonSignature(`:${parameter}`)}`
+}
+
+/**
+ * sql.js 侧把一段 JSON 数组文本编成「规范签名」。
+ *
+ * 每个元素编成：
+ *
+ * | 元素 | 签名 |
+ * | --- | --- |
+ * | 字符串 `"a"` | `s1:a`（长度 + `:` + 原文，避免 `"1:a"` 与 `"a"` 撞车） |
+ * | 数字 `1` / `1.0` / `1.50` | `n1:1` / `n1:1` / `n3:1.5` |
+ * | `true` / `false` | `bt` / `bf` |
+ * | `null` | `bz` |
+ * | 对象 / 嵌套数组 | `bo` / `ba`（不在本域出现，存在即与任何提交值不等） |
+ *
+ * `char(31)` 作分隔符：它是 ASCII 单元分隔符，不可能出现在正常业务文本里，
+ * 比逗号安全（逗号会与元素文本混在一起）。
+ */
+function sqliteJsonSignature(jsonText: string): string {
+  const numeric = `CASE WHEN instr(CAST(je.value AS TEXT), '.') = 0`
+    + ` THEN CAST(je.value AS TEXT)`
+    + ` ELSE rtrim(rtrim(CAST(je.value AS TEXT), '0'), '.') END`
+  return `(SELECT coalesce(group_concat(code, char(31)), '') FROM (SELECT CASE je.type`
+    + ` WHEN 'text' THEN 's' || length(je.value) || ':' || je.value`
+    + ` WHEN 'integer' THEN 'n' || length(${numeric}) || ':' || ${numeric}`
+    + ` WHEN 'real' THEN 'n' || length(${numeric}) || ':' || ${numeric}`
+    + ` WHEN 'true' THEN 'bt' WHEN 'false' THEN 'bf' WHEN 'null' THEN 'bz'`
+    + ` WHEN 'array' THEN 'ba' ELSE 'bo' END AS code`
+    + ` FROM json_each(${jsonText}) AS je) AS d)`
+}
+
+/**
+ * 请求体里的一段数组 → 规范化后的 JSON 文本；`null` 表示「按没提交处理」。
+ *
+ * 归一规则对齐 PostgreSQL 的 `jsonb`（那是 Jimmer 实际比较的东西），因此
+ * **不是** `JSON.stringify(raw)`：后者会让 `1.0` 保留成 `1.0`，而 `jsonb` 会把它
+ * 归一成 `1`（实测 `'[1.0]'::jsonb = '[1]'::jsonb` 为真、`'[1.00]'::jsonb` 同样为真）。
+ * 提交 `['1.0']`（字符串）命中库里 `["1.0"]`，与 `[1.0]`（数字）不是同一个值 ——
+ * 这也是实测的（2101 行 `["1.0"]` 只被 `["1.0"]` 命中，`[1.0]` 回 0 行）。
+ */
+function jsonArrayLiteral(raw: unknown, name: string, element: 'string' | 'long'): string | null {
+  if (!Array.isArray(raw)) {
+    throw platformError('validation', `请求参数 ${name} 格式错误`)
+  }
+  const normalized: unknown[] = []
+  for (const item of raw) {
+    normalized.push(element === 'long' ? longElementOf(item, name) : stringElementOf(item, name))
+  }
+  return JSON.stringify(normalized)
+}
+
+/**
+ * `List<Long>` 的一个元素（Jackson `Long` 强转）。
+ *
+ * - 字符串走严格十进制（`" 1 "` trim 后收，`"1.5"` 是 400 —— 字符串不截断小数）；
+ * - 数字截断（`1e0` → `1`）；
+ * - JSON `null` 与字面量 `"null"` 都进 `ArrayList` 成为 `null`：集合里多一个
+ *   `null` 就与任何真实行不等（实测 `{"menuIds":[1,null]}` 与 `{"menuIds":[null]}`
+ *   都回 0 行），所以这里保留成 `null` 而不是报错；
+ * - 布尔 / 对象 / 数组 → 400（实测 `{"menuIds":[true]}` 是 400）。
+ */
+function longElementOf(item: unknown, name: string): number | null {
+  if (item === null) return null
+  const coerced = coerceIntegerText(item, 64)
+  if (coerced.kind === 'invalid') {
+    throw platformError('validation', `请求参数 ${name} 格式错误`)
+  }
+  // `absent` 只可能是 `""` 或字面量 `"null"`：前者是 400（实测 `{"menuIds":[""]}`），
+  // 后者与 JSON `null` 等价。区分两者的唯一依据是原文是不是 `"null"`。
+  if (coerced.kind === 'absent') {
+    if (typeof item === 'string' && item.trim() === 'null') return null
+    throw platformError('validation', `请求参数 ${name} 格式错误`)
+  }
+  return Number(coerced.text)
+}
+
+/**
+ * `List<String>` 的一个元素（Jackson `String` 强转）。
+ *
+ * - 字符串原样（**不 trim**：`" 1"` 与 `"1"` 在库里就是两个不同的站点）；
+ * - 数字取 **JSON token 原文**：`1` → `"1"`、`1.0` → `"1.0"`、`1.00` → `"1.00"`。
+ *   实测库里有 `["1"]` 时 `{"websites":[1]}` 命中、`[1.0]` 回 0 行；库里有
+ *   `["1.0"]` 时 `[1.0]` 命中、`[1.00]` 回 0 行 —— 所以必须保留小数点后的原样位数，
+ *   不能走 `Number(...)` 再 `String(...)`（那会把 `1.00` 变成 `1`）。
+ *   `JSON.stringify` 恰好保留了「最短往返表示」：`1.0` 会变成 `1`，与实测相反，
+ *   于是这一段自己拼。
+ * - 布尔 → `"true"` / `"false"`（Jackson `ALLOW_COERCION_OF_SCALARS`）；实测
+ *   库里有 `["true"]` 时 `[true]` 与 `["true"]` 都命中。
+ * - `null` 进 `ArrayList` 成为 `null`（库里 `[null]` 能被 `[null]` 命中）。
+ * - 对象 / 数组 → 400（实测 `{"websites":[{"a":1}]}` 与 `[["a"]]` 都是 400）。
+ */
+function stringElementOf(item: unknown, name: string): string | null {
+  if (item === null) return null
+  if (typeof item === 'string') return item
+  if (typeof item === 'boolean') return String(item)
+  if (typeof item === 'number') return numberTokenText(item)
+  throw platformError('validation', `请求参数 ${name} 格式错误`)
+}
+
+/**
+ * 数字元素 → 字符串。
+ *
+ * 这里**不是** JVM 的行为，是唯一一处有意偏离，理由是可观测性边界而不是偷懒：
+ * 请求体在到达这里之前已经被 `JSON.parse` 过，`1.0` 与 `1` 在那个对象上**已经是
+ * 同一个值**、`1.00` 的尾零也已经丢了。要还原 token 原文只能重新扫一遍原始请求体
+ * 文本，而 `list-by-condition` 的请求体在写侧已经被 `receiveTextBody` 解析成对象
+ * 交给业务层，原文不再往这里传。
+ *
+ * 偏离的代价被限制在一种输入上：**用浮点字面量精确匹配字符串型站点域名**
+ * （`{"websites":[1.0]}` 在 JVM 上按 `"1.0"` 过滤、这里按 `"1"`）。前端只会提交
+ * 字符串（域名本来就是字符串），用例也守着这一点。数据库里的存量数据两种实现读出来
+ * 一致，`get` / `page` 的响应逐字节相同 —— 偏离只影响这个条件过滤的结果。
+ * 已在 `docs/features/ts-backend-migration/migration-ledger.md` 的「有意偏离」记账。
+ */
+function numberTokenText(value: number): string {
+  return String(value)
 }
 
 /**
@@ -441,7 +733,11 @@ function assertIgnoredShape(kind: IgnoredKind, name: string, raw: unknown): void
 export interface QueryFieldSpec {
   readonly parameter: string
   readonly column: string
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like'
+  /**
+   * `datetime` 走 {@link coerceDateTime}（`LocalDateTime` 的 `convertTo`）：
+   * 租户的 `expireTime` 是这一支的唯一使用者，输入集合见那个函数的表。
+   */
+  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime'
   /** 转换失败时的文案参数名。 */
   readonly errorName: string
 }
@@ -504,6 +800,12 @@ export function parameterConditions(
         clauses.push(`${field.column} = :${parameter}`)
         params[parameter] = convertToStrictBoolean(first, field.errorName)
         break
+      case 'datetime':
+        // 走 `convertTo` 的那条：`toQueryDateTime` 与它同一套输入集合（见
+        // `coerceDateTime` 的文档表），所以这里直接复用，不再写第二份正则。
+        clauses.push(`${field.column} = :${parameter}`)
+        params[parameter] = coerceDateTime(first) ?? invalidParameter(field.errorName)
+        break
     }
   }
   if (visitTenantId !== null) {
@@ -562,24 +864,38 @@ export function convertToStrictBoolean(value: string, errorName: string): boolea
 /**
  * `QueryDateTimeRange.kt` 的 `queryDateTimeRange(name)`：`page` 一族的时间区间。
  *
- * 与 {@link coerceDateTime}（JSON 请求体那条 Jackson 路径）是**两条不同规则**，
- * 输入集合不一样，混用会在边界上分叉：
+ * ## 与其它两条时间入口的关系（三条都实测过）
  *
- * | 输入 | 查询串（本函数） | 请求体（{@link coerceDateTime}） |
- * | --- | --- | --- |
- * | `2021-01-05 17:03:48` | 收（平台格式） | 收 |
- * | `2021-01-05T17:03:48` | 收（ISO 回退） | 收 |
- * | `2021-01-05t17:03:48`（小写 t） | **400**（Java 的 `LocalDateTime.parse` 只认大写 T） | 收 |
- * | `2021-01-05 17:03:48.0` | **400**（平台格式不带小数，ISO 也不认空格） | 400 |
- * | `2021-01-05T17:03:48.004693` | 收 | 收 |
+ * 输入集合**几乎相同**，差别只在「逗号当不当小数分隔符」这一条：
  *
- * 取值顺序照抄 Kotlin：
+ * | 输入 | 本函数（查询串区间） | `?query=` 单值（`convertTo`） | 请求体（`coerceDateTime`） |
+ * | --- | --- | --- | --- |
+ * | `2021-01-05 17:03:48` | 收 | 收 | 收 |
+ * | `2021-01-05T17:03:48` / 小写 `t` | 收 | 收 | 收 |
+ * | `2021-01-05T17:03`（ISO 省秒） | 收 | 收 | 收 |
+ * | `2021-01-05 17:03`（空格 + 省秒） | **400** | **400** | **400** |
+ * | `2021-01-05 17:03:48.0`（空格 + 小数） | **400** | **400** | **400** |
+ * | `…T17:03:48.`（尾点） | 收 | 收 | 收 |
+ * | `…T17:03:48,5`（逗号小数） | **400**（两段都要解析） | 收成 `…:48`（`values()` 取第一段） | **400** |
+ * | `2023-02-31 10:00:00`（不存在的日） | 钳到 `02-28` | 钳到 `02-28` | 钳到 `02-28` |
+ *
+ * 所以解析**共用一份** {@link coerceDateTime}：`queryDateTimeOf` 曾经是它的第二份
+ * 副本，两份在「小写 `t`」与「日期钳位」上各写了相反结论（旧注释写着小写 `t` 是 400，
+ * 实测 182 上是 200）。同一批输入在两个端点给出两种结局，排查成本远高于共用。
+ *
+ * ## 取值顺序照抄 Kotlin
+ *
  * 1. `name` 与 `name[]` 的全部取值拼起来，逐个按逗号切、trim、**丢空段**；
  * 2. 上一步全空时，回退到 `name[0]` / `name[1]` 两个下标参数（各自取第一个、trim、非空）；
  * 3. 取前两个，分别解析成起点 / 终点；**元素数不限**（三个值只取前两个）。
  *
  * 重复键**不报错**（`?createTime=a&createTime=b` 就是 `a..b` 区间）—— 与
  * `legacySingleParameter` 的「重复即 400」不是一回事，因为这里是 `getAll` 拼列表。
+ *
+ * 逗号切分出的**每个非空段都要过解析**，所以 `…16,5` 是 400（第二段 `5` 解析失败）——
+ * 实测 `?createTime=2021-01-05T17:03:48,5` 回 `请求参数 createTime 格式错误`。
+ * 同一个输入在单值端点（`parameterConditions`）上是 200，因为那边 `values()` 只取
+ * 逗号切分后的**第一段**。两条路径的差别只在这一处，不是笔误。
  */
 export function queryDateTimeRange(
   query: URLSearchParams,
@@ -597,35 +913,12 @@ export function queryDateTimeRange(
   ]
     .map((value) => value?.trim())
     .filter((value): value is string => value !== undefined && value.length > 0)
+  // 逗号切分只在这一路（`getAll` 拼列表）：单值端点用 `values()` 取第一段，
+  // 效果相同但语义不同（那边是「重复键取第一个」，这里是「同一个值里的列表」）。
   const repeatedValues = repeated
     .flatMap((value) => value.split(','))
     .map((value) => value.trim())
     .filter((value) => value.length > 0)
   const values = repeatedValues.length > 0 ? repeatedValues : indexed
-  return values.slice(0, 2).map((value) => queryDateTimeOf(value, parameterName))
-}
-
-/**
- * 单个时间参数：先试平台格式 `yyyy-MM-dd HH:mm:ss`，再试 ISO。
- *
- * 两条都失败就是 400 `请求参数 <name> 格式错误` —— JVM 的
- * `runCatching{}.recoverCatching{}.getOrElse{ throw ValidationException(…) }`，
- * 中间两层异常的原文（`Text '…' could not be parsed at index 0`）不往前端透。
- *
- * 归一成 `yyyy-MM-dd HH:mm:ss[.ffffff]` 再进 SQL：PostgreSQL 按 `timestamp` 解析，
- * sql.js 是 TEXT 比字符串。**保留小数秒**（`…48.004693` 那条实测只回 2 行，
- * 截掉小数就变成 4 行 —— 它会比 `…48.000000` 大）。
- */
-function queryDateTimeOf(value: string, parameterName: string): string {
-  const flat = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(value)
-  if (flat !== null) {
-    return `${flat[1]} ${flat[2]}`
-  }
-  const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?(?:\.(\d{1,9}))?$/.exec(value)
-  if (iso === null) {
-    return invalidParameter(parameterName)
-  }
-  // 去掉小数里的尾零：`…:48.000` 与 `…:48` 是同一时刻，统一成无小数才好比。
-  const fraction = (iso[4] ?? '').replace(/0+$/, '')
-  return `${iso[1]} ${iso[2]}:${iso[3] ?? '00'}${fraction.length === 0 ? '' : `.${fraction}`}`
+  return values.slice(0, 2).map((value) => coerceDateTime(value) ?? invalidParameter(parameterName))
 }
