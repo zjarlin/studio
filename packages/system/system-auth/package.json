@@ -3,23 +3,55 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "浏览器会话、租户身份与 Cordis 认证插件。",
+  "description": "浏览器会话、租户身份与 Cordis 认证插件；`backend/` 是认证编排、持久化与旧协议路由（Elysia）。",
   "files": [
     "frontend",
     "shared"
   ],
   "exports": {
+    ".": "./frontend/session.ts",
     "./di": "./frontend/di.ts",
     "./session": "./frontend/session.ts",
     "./port": "./frontend/host/auth.ts",
-    "./shared": "./shared/session.mjs"
+    "./shared": "./shared/session.mjs",
+    "./backend": "./backend/index.ts"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/config-center": "workspace:*"
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "jose": "6.1.3",
+    "typeorm": "0.3.31"
   },
   "peerDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
     "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": ">=6.0.3 <6.1.0"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@zjarlin/config-center": {
+      "optional": true
+    },
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
   }
 }

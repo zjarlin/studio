@@ -1,7 +1,20 @@
+import { affectedOf, repoOf } from '@zjarlin/entity-model/backend'
 import type { DbConnection } from '@zjarlin/platform-db/backend'
-import type { RuntimeConfig } from '../config.ts'
-import { sqlForDialect } from '../database/sql.ts'
-import { hashPassword } from './password.ts'
+import { In, type EntityManager } from 'typeorm'
+import type { PasswordHasher } from './types.ts'
+
+/** 管理员账号的登录名（`system_users.username`）。 */
+const ADMIN_USERNAME = 'admin'
+
+/**
+ * `system_users` 的实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`）。
+ *
+ * 用元数据名而不是 import 实体常量：本模块只需要「名字 + 属性」，实体注册是
+ * 宿主 `createApp()` 的责任。名字打错会在第一次查询时报
+ * `No metadata for "SystemUser"` —— 可诊断的失败。
+ */
+const USER_ENTITY = 'SystemUser'
+const USER_ALIAS = 'u'
 
 /** 历史迁移中出现过的、可被公开发布文档推导出的管理员摘要。 */
 export const PUBLIC_ADMIN_PASSWORD_HASHES = Object.freeze([
@@ -13,20 +26,19 @@ export const PUBLIC_ADMIN_PASSWORD_HASHES = Object.freeze([
 
 export type BootstrapAdminResult = 'preserved' | 'replaced'
 
-interface BootstrapDatabase {
-  readonly dialect: string
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<{ readonly rows: R[]; readonly affected: number }>
-  transaction<T>(fn: (session: {
-    query<R extends object = Record<string, unknown>>(
-      text: string,
-      params?: readonly unknown[],
-    ): Promise<{ readonly rows: R[]; readonly affected: number }>
-  }) => Promise<T>): Promise<T>
-  persist?(): Promise<void>
+/** 门禁只读这一项配置。 */
+export interface BootstrapConfig {
+  readonly ADMIN_BOOTSTRAP_PASSWORD?: string | undefined
 }
+
+/**
+ * 本模块需要的连接表面。
+ *
+ * **只有实体层**（`manager` / `transaction`）：密码门禁是纯读写两列，没有任何
+ * 需要手写 SQL 的地方。收窄到这三项而不是整个 `DbConnection`，是为了让「顺手
+ * 再写一条 SQL」在这份签名上直接编译不过。
+ */
+type BootstrapDatabase = Pick<DbConnection, 'manager' | 'transaction' | 'persist'>
 
 interface AdminPasswordRow {
   readonly id: number | string
@@ -34,7 +46,11 @@ interface AdminPasswordRow {
 }
 
 interface BootstrapDependencies {
-  readonly hash?: (plain: string) => Promise<string>
+  /**
+   * 摘要端口。**必须注入**：本包里没有 `Bun.password`（会打进浏览器产物），
+   * 而启动门禁是宿主进程独有能力 —— 由 `backend-ts` 装配时传入。
+   */
+  readonly hasher: PasswordHasher
 }
 
 /**
@@ -43,8 +59,8 @@ interface BootstrapDependencies {
  */
 export async function ensureBootstrapAdminPassword(
   db: BootstrapDatabase,
-  config: Pick<RuntimeConfig, 'ADMIN_BOOTSTRAP_PASSWORD'>,
-  dependencies: BootstrapDependencies = {},
+  config: BootstrapConfig,
+  dependencies: BootstrapDependencies,
 ): Promise<BootstrapAdminResult> {
   const admin = await findAdmin(db)
   if (!isPublicPassword(admin.password)) {
@@ -53,30 +69,27 @@ export async function ensureBootstrapAdminPassword(
 
   const bootstrapPassword = config.ADMIN_BOOTSTRAP_PASSWORD?.trim() ?? ''
   validateBootstrapPassword(bootstrapPassword)
-  const encoded = await (dependencies.hash ?? hashPassword)(bootstrapPassword)
-  const sessionSelect = sqlForDialect(db, "SELECT id, password FROM system_users WHERE username = 'admin' LIMIT 1")
-  const update = sqlForDialect(
-    db,
-    `UPDATE system_users
-        SET password = ?, update_time = CURRENT_TIMESTAMP
-      WHERE username = 'admin'
-        AND password IN (?, ?)`,
-  )
+  const encoded = await dependencies.hasher.hash(bootstrapPassword)
 
   const affected = await db.transaction(async (session) => {
     // 事务内再读一次，避免等待 hash 期间另一实例已经完成替换。
-    const current = (await session.query<AdminPasswordRow>(sessionSelect)).rows[0]
+    const manager = session.manager()
+    const current = await findAdminIn(manager)
     if (current === undefined) {
       throw new Error('管理员账号不存在，拒绝启动')
     }
     if (!isPublicPassword(current.password)) {
       return 0
     }
-    return (await session.query(update, [
-      encoded,
-      PUBLIC_ADMIN_PASSWORD_HASHES[0],
-      PUBLIC_ADMIN_PASSWORD_HASHES[1],
-    ])).affected
+    // `WHERE username = 'admin' AND password IN (公开摘要们)` 是**乐观锁**：
+    // 「读到的还是公开种子」与「写进去时还是公开种子」之间若被别人改过，
+    // 这条 UPDATE 的 `affected` 就是 0，调用方随后复查并拒绝启动。
+    // 换成「按 id 直接写」会静默覆盖别人刚设好的密码。
+    const updated = await repoOf(manager, USER_ENTITY).update(
+      { username: ADMIN_USERNAME, password: In([...PUBLIC_ADMIN_PASSWORD_HASHES]) },
+      { password: encoded, updateTime: nowText() },
+    )
+    return affectedOf(updated)
   })
 
   if (affected === 0) {
@@ -93,14 +106,31 @@ export async function ensureBootstrapAdminPassword(
 }
 
 async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow> {
-  const result = await db.query<AdminPasswordRow>(
-    sqlForDialect(db, "SELECT id, password FROM system_users WHERE username = 'admin' LIMIT 1"),
-  )
-  const row = result.rows[0]
+  const row = await findAdminIn(db.manager())
   if (row === undefined) {
     throw new Error('管理员账号不存在，拒绝启动')
   }
-  return { ...row, password: row.password ?? '' }
+  return row
+}
+
+/**
+ * 读管理员那两列（`id` + `password`）。
+ *
+ * 只取两列：这是启动门禁，读全行没有意义，而 `system_users` 有 25 列。
+ * `select([])` 起手让 `addSelect` 的别名原样成为键（不加时键会变成 `u_id`）。
+ */
+async function findAdminIn(
+  manager: EntityManager,
+): Promise<(Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow) | undefined> {
+  const row = await repoOf(manager, USER_ENTITY)
+    .createQueryBuilder(USER_ALIAS)
+    .select([])
+    .addSelect(`${USER_ALIAS}.id`, 'id')
+    .addSelect(`${USER_ALIAS}.password`, 'password')
+    .where(`${USER_ALIAS}.username = :username`, { username: ADMIN_USERNAME })
+    .limit(1)
+    .getRawOne<AdminPasswordRow>()
+  return row === undefined ? undefined : { ...row, password: row.password ?? '' }
 }
 
 function isPublicPassword(password: string | null): boolean {
@@ -127,4 +157,17 @@ function validateBootstrapPassword(password: string): void {
 }
 
 // 导出数据库结构便于类型层确认生产连接可满足门禁输入。
-export type BootstrapPasswordDatabase = Pick<DbConnection, 'dialect' | 'query' | 'transaction' | 'persist'>
+export type BootstrapPasswordDatabase = BootstrapDatabase
+
+/**
+ * `update_time` 的字面量：`yyyy-MM-dd HH:mm:ss` 的本地墙钟文本。
+ *
+ * 不用 SQL 的 `CURRENT_TIMESTAMP`：`pg` 读回时给的是带时区的 `Date`，而本仓所有
+ * 时间列都是「不带时区的墙钟文本」；用同一个函数生成，写进去与读回来逐字相同。
+ */
+function nowText(): string {
+  const now = new Date()
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
+    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+}

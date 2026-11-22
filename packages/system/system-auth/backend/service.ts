@@ -1,54 +1,51 @@
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
-import type { AuthProfileUpdate, AuthRepository, AuthUser, UserProfileResponse } from '../../app/contracts.ts'
-import type { RuntimeConfig } from '../../config.ts'
-import { BcryptPasswordVerifier, hashPassword } from '../../auth/password.ts'
-import { JwtTokenService } from '../../auth/tokens.ts'
+import type {
+  AuthConfig,
+  AuthProfileUpdate,
+  AuthRepository,
+  AuthUser,
+  LoginResponse,
+  PasswordHasher,
+  PasswordVerifier,
+  PermissionInfoResponse,
+  UserProfileResponse,
+} from './types.ts'
+import { lenientVerifier } from './password.ts'
+import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
 const LEGACY_CLIENT_WILDCARD = '*:*:*'
 const LEGACY_LOGIN_WILDCARD = '*:*'
 
-/** 登录响应字段与旧管理端逐字对齐。 */
-export interface LoginResponse {
-  readonly userId: number
-  readonly accessToken: string
-  readonly refreshToken: string
-  readonly expiresTime: number
-}
-
-/** 权限信息响应字段与旧管理端逐字对齐。 */
-export interface PermissionInfoResponse {
-  readonly user: {
-    readonly id: number
-    readonly username: string
-    readonly nickname: string
-    readonly email?: string
-    readonly avatar: string
-    readonly depts: string[]
-    readonly deptIds: string[]
-    readonly tenantId: number
-  }
-  readonly roles: string[]
-  readonly permissions: string[]
-  readonly menus: NonNullable<AuthUser['menus']>
-}
-
-/** 宿主认证服务集中处理密码、令牌、用户刷新和权限快照。 */
+/**
+ * 宿主认证服务实现：集中处理密码、令牌、用户刷新和权限快照。
+ *
+ * 认证是复杂业务（口令校验、JWT 签发/撤销、会话回查、权限快照），所以
+ * Service 只做编排，用户与会话的持久化交给注入的 `AuthRepository`。
+ *
+ * **不 `implements SystemAuthApi`**：那个接口在 `@zjarlin/system-api/shared`，
+ * 属于旧协议适配层；功能包反向依赖它会把「协议」变成「业务的前置条件」。
+ * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/index.ts` 里
+ * `const auth: SystemAuthApi = new AuthenticationServiceImpl(...)`），
+ * 少一个方法就在那里编译不过，而不是在运行时才发现。
+ */
 export class AuthenticationServiceImpl {
-  private readonly password = new BcryptPasswordVerifier()
+  private readonly password: PasswordVerifier
+  private readonly hasher: PasswordHasher
   readonly tokens: JwtTokenService
 
   constructor(
     private readonly repository: AuthRepository,
-    config: Pick<RuntimeConfig,
-      'JWT_SECRET'
-      | 'JWT_ISSUER'
-      | 'JWT_AUDIENCE'
-      | 'JWT_ACCESS_TOKEN_SECONDS'
-      | 'JWT_REFRESH_TOKEN_SECONDS'
-    >,
+    config: AuthConfig,
+    /**
+     * BCrypt 能力由宿主注入（`Bun.password` 在浏览器里是 `undefined`，
+     * 而本包的后端半边会被打进不分离产物 —— 见 `password.ts` 的说明）。
+     */
+    crypto: { readonly verifier: PasswordVerifier; readonly hasher: PasswordHasher },
   ) {
     this.tokens = new JwtTokenService(config)
+    this.password = lenientVerifier(crypto.verifier)
+    this.hasher = crypto.hasher
   }
 
   async login(username: unknown, password: unknown): Promise<LoginResponse> {
@@ -138,7 +135,7 @@ export class AuthenticationServiceImpl {
     if (!await this.password.verify(oldPassword, user.password)) {
       throw platformError('validation', '用户密码校验失败')
     }
-    const updated = await this.repository.updatePassword(userId, await hashPassword(newPassword))
+    const updated = await this.repository.updatePassword(userId, await this.hasher.hash(newPassword))
     if (!updated) {
       throw platformError('notFound', '用户不存在')
     }
@@ -292,4 +289,3 @@ function requiredText(value: unknown, message: string): string {
   }
   return value.trim()
 }
-

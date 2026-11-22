@@ -1,88 +1,80 @@
 import { jwtVerify, SignJWT } from 'jose'
-import type { LoginPrincipal } from '@zjarlin/platform-http/shared'
-import type { AuthenticatedContext, SessionClaims, TokenPair } from './types.ts'
+import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import type { AuthTokenConfig, SessionClaims, TokenPair } from './types.ts'
 
 const ACCESS = 'access'
 const REFRESH = 'refresh'
 const encoder = new TextEncoder()
 
-export interface TokenConfiguration {
-  readonly secret: string
-  readonly issuer: string
-  readonly audience: string
-  readonly accessTokenSeconds: number
-  readonly refreshTokenSeconds: number
+interface VerifiedPayload {
+  readonly principal: LoginPrincipal
+  readonly tokenType: typeof ACCESS | typeof REFRESH
+  readonly sessionId: string
+  readonly sessionExpiresAt: number
 }
 
-/** 只负责 HS256 令牌签名与声明校验；注销状态由 `AuthRepository` 持久化。 */
+/**
+ * 与 Kotlin `JwtTokenService` 对齐的 HS256 令牌与按会话撤销实现。
+ *
+ * 校验失败一律抛**平台认证错误**，与 Kotlin 侧 `verifiedClaims()` 抛
+ * `AuthenticationException` 同构。这不是风格问题：旧协议的
+ * `/system/auth/refresh-token` 会把未知异常一律当 **500 服务器内部错误**，
+ * 于是同一枚已注销令牌在别处是 401、在这条路径上是「后端崩了」。
+ * 把「令牌无效 / 已注销」在服务内就判成认证错误，所有入口才对同一枚令牌说同一句话。
+ */
 export class JwtTokenService {
   private readonly key: Uint8Array
+  private readonly revokedSessions = new Map<string, number>()
 
-  constructor(private readonly config: TokenConfiguration) {
-    if (config.secret.length === 0) {
-      throw new Error('JWT_SECRET 不能为空')
-    }
-    this.key = encoder.encode(config.secret)
+  constructor(private readonly config: AuthTokenConfig) {
+    this.key = encoder.encode(config.JWT_SECRET)
   }
 
-  issue(
-    principal: LoginPrincipal,
-    sessionVersion: number,
-    sessionId: string = crypto.randomUUID(),
-    sessionExpiresAt?: number,
-  ): Promise<TokenPair> {
+  async issue(principal: LoginPrincipal): Promise<TokenPair> {
     if (principal.tenantId === undefined || principal.tenantId === null) {
-      return Promise.reject(new Error('登录主体缺少租户'))
+      throw new Error('登录主体缺少租户')
     }
     const now = Math.floor(Date.now() / 1000)
-    const accessExpiresAt = now + this.config.accessTokenSeconds
-    const refreshExpiresAt = now + this.config.refreshTokenSeconds
-    const persistedExpiresAt = sessionExpiresAt ?? Math.max(accessExpiresAt, refreshExpiresAt)
-    return Promise.all([
-      this.sign(principal, ACCESS, sessionId, sessionVersion, accessExpiresAt, persistedExpiresAt),
-      this.sign(principal, REFRESH, sessionId, sessionVersion, refreshExpiresAt, persistedExpiresAt),
-    ]).then(([accessToken, refreshToken]) => ({
+    const accessExpiresAt = now + this.config.JWT_ACCESS_TOKEN_SECONDS
+    const refreshExpiresAt = now + this.config.JWT_REFRESH_TOKEN_SECONDS
+    const sessionId = crypto.randomUUID()
+    const sessionExpiresAt = Math.max(accessExpiresAt, refreshExpiresAt)
+    const [accessToken, refreshToken] = await Promise.all([
+      this.sign(principal, ACCESS, sessionId, accessExpiresAt, sessionExpiresAt),
+      this.sign(principal, REFRESH, sessionId, refreshExpiresAt, sessionExpiresAt),
+    ])
+    return {
       accessToken,
       refreshToken,
-      sessionId,
-      userId: principal.userId,
-      sessionVersion,
-      expiresAt: persistedExpiresAt,
-      accessExpiresAt,
       expiresTime: accessExpiresAt * 1000,
-    }))
+    }
   }
 
-  verifyAccess(token: string): Promise<SessionClaims> {
+  async verifyAccess(token: string): Promise<SessionClaims> {
     return this.verify(token, ACCESS)
   }
 
-  verifyRefresh(token: string): Promise<SessionClaims> {
+  async verifyRefresh(token: string): Promise<SessionClaims> {
     return this.verify(token, REFRESH)
   }
 
-  /** 认证记录只提供调用上下文，不携带业务用户详情。 */
-  contextOf(claims: SessionClaims, accessToken: string): AuthenticatedContext {
-    return {
-      principal: claims.principal,
-      visitTenantId: claims.principal.tenantId ?? null,
-      accessToken,
-      tenantId: claims.principal.tenantId ?? null,
-    }
+  /** 注销访问令牌所属整套会话，使共享 `sid` 的刷新令牌同时失效。 */
+  async revokeAccessToken(token: string): Promise<void> {
+    const claims = await this.verify(token, ACCESS, false)
+    this.pruneRevoked()
+    this.revokedSessions.set(claims.sessionId, claims.sessionExpiresAt)
   }
 
   private async sign(
     principal: LoginPrincipal,
     tokenType: typeof ACCESS | typeof REFRESH,
     sessionId: string,
-    sessionVersion: number,
     expiresAt: number,
     sessionExpiresAt: number,
   ): Promise<string> {
     return new SignJWT({
       type: tokenType,
       sid: sessionId,
-      sv: sessionVersion,
       sessionExpiresAt,
       userId: principal.userId,
       userType: principal.userType,
@@ -91,33 +83,45 @@ export class JwtTokenService {
       roles: [...principal.roles],
     })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-      .setIssuer(this.config.issuer)
-      .setAudience(this.config.audience)
+      .setIssuer(this.config.JWT_ISSUER)
+      .setAudience(this.config.JWT_AUDIENCE)
       .setIssuedAt()
       .setExpirationTime(expiresAt)
       .setJti(crypto.randomUUID())
       .sign(this.key)
   }
 
-  private async verify(token: string, expectedType: typeof ACCESS | typeof REFRESH): Promise<SessionClaims> {
-    if (token.trim().length === 0) {
-      throw new Error('令牌不能为空')
-    }
+  private async verify(
+    token: string,
+    expectedType: typeof ACCESS | typeof REFRESH,
+    rejectRevoked = true,
+  ): Promise<SessionClaims> {
+    if (token.trim().length === 0) throw platformError('authentication', '令牌不能为空')
     let payload
     try {
       const verified = await jwtVerify(token, this.key, {
-        issuer: this.config.issuer,
-        audience: this.config.audience,
+        issuer: this.config.JWT_ISSUER,
+        audience: this.config.JWT_AUDIENCE,
         algorithms: ['HS256'],
       })
       payload = verified.payload
     } catch (error) {
       const message = expectedType === REFRESH ? '刷新令牌无效' : '访问令牌无效'
-      throw new Error(message, { cause: error })
+      // 原始 jose 异常挂在 `cause` 上供日志排查；对外只暴露稳定文案。
+      throw Object.assign(platformError('authentication', message), { cause: error })
     }
 
     if (payload.type !== expectedType) {
-      throw new Error(expectedType === REFRESH ? '刷新令牌类型错误' : '访问令牌类型错误')
+      throw platformError(
+        'authentication',
+        expectedType === REFRESH ? '刷新令牌类型错误' : '访问令牌类型错误',
+      )
+    }
+    const sessionId = requiredString(payload.sid, '令牌缺少会话编号')
+    const sessionExpiresAt = requiredSafeInteger(payload.sessionExpiresAt, '令牌缺少过期时间')
+    if (rejectRevoked) {
+      this.pruneRevoked()
+      if (this.revokedSessions.has(sessionId)) throw platformError('authentication', '令牌已注销')
     }
     return {
       principal: {
@@ -128,38 +132,40 @@ export class JwtTokenService {
         roles: requiredStringArray(payload.roles),
       },
       tokenType: expectedType,
-      sessionId: requiredString(payload.sid, '令牌缺少会话编号'),
-      sessionVersion: requiredSafeInteger(payload.sv, '令牌缺少会话版本'),
-      sessionExpiresAt: requiredSafeInteger(payload.sessionExpiresAt, '令牌缺少过期时间'),
+      sessionId,
+      sessionExpiresAt,
+    }
+  }
+
+  private pruneRevoked(): void {
+    const now = Math.floor(Date.now() / 1000)
+    for (const [sessionId, expiresAt] of this.revokedSessions) {
+      if (expiresAt <= now) this.revokedSessions.delete(sessionId)
     }
   }
 }
 
 function requiredString(value: unknown, message: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new Error(message)
+    throw platformError('authentication', message)
   }
   return value
 }
 
 function requiredSafeInteger(value: unknown, message: string): number {
   const number = typeof value === 'number' ? value : Number.NaN
-  if (!Number.isSafeInteger(number)) {
-    throw new Error(message)
-  }
+  if (!Number.isSafeInteger(number)) throw platformError('authentication', message)
   return number
 }
 
 function optionalSafeInteger(value: unknown): number | null {
-  if (value === undefined || value === null) {
-    return null
-  }
+  if (value === undefined || value === null) return null
   return requiredSafeInteger(value, '令牌租户编号无效')
 }
 
 function requiredStringArray(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw new Error('令牌权限或角色载荷无效')
+    throw platformError('authentication', '令牌权限或角色载荷无效')
   }
   return [...value]
 }

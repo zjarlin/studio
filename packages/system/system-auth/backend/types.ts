@@ -1,6 +1,6 @@
 import type { LoginPrincipal } from '@zjarlin/platform-http/shared'
 
-/** 权限树节点保持旧管理端字段。 */
+/** 权限树节点，字段与旧管理端协议逐字一致（`MenuNode` 的 `id` 是字符串）。 */
 export interface MenuNode {
   readonly id: string
   readonly parentId?: string
@@ -18,14 +18,14 @@ export interface MenuNode {
   readonly children?: readonly MenuNode[]
 }
 
-/** 资料中的角色或岗位摘要。 */
+/** 个人资料里的角色或岗位摘要。 */
 export interface AuthProfileRelation {
   readonly id: number | string
   readonly name: string
   readonly code?: string
 }
 
-/** 资料修改允许写回的字段。 */
+/** 个人中心允许自助写回的字段（已规范化）。 */
 export interface AuthProfileUpdate {
   readonly nickname: string
   readonly email: string
@@ -34,7 +34,7 @@ export interface AuthProfileUpdate {
   readonly avatar: string
 }
 
-/** 个人中心响应。 */
+/** 个人中心响应，字段与旧管理端逐字对齐。 */
 export interface UserProfileResponse {
   readonly id: number
   readonly username: string
@@ -50,7 +50,12 @@ export interface UserProfileResponse {
   readonly posts: readonly AuthProfileRelation[]
 }
 
-/** 认证来源返回的完整用户快照。 */
+/**
+ * 认证来源返回的用户快照。
+ *
+ * 是**认证聚合的读模型**而不是数据库行：角色码、菜单树、权限码都已解析完，
+ * 协议层拿到的就是可以直接拼响应的形状。
+ */
 export interface AuthUser {
   readonly userId: number
   readonly username: string
@@ -66,17 +71,22 @@ export interface AuthUser {
   readonly tenantId: number
   readonly userType: number
   readonly status: number
-  readonly sessionVersion: number
+  /** 认证与权限计算使用的角色编码。 */
   readonly roles: readonly string[]
+  /** 个人资料展示使用的完整角色对象。 */
   readonly profileRoles?: readonly AuthProfileRelation[]
+  /** 个人资料展示使用的所属岗位。 */
   readonly posts?: readonly AuthProfileRelation[]
+  /** 权限信息快照中的有效权限。 */
   readonly permissions: readonly string[]
+  /** 旧管理端本地权限通配码；协议层只在超级管理员快照中追加。 */
   readonly clientPermissions?: readonly string[]
+  /** 签发登录令牌使用的权限；超级管理员保留旧协议的 `*:*` 登录码。 */
   readonly tokenPermissions?: readonly string[]
   readonly menus?: readonly MenuNode[]
 }
 
-/** 登录响应。 */
+/** 登录响应，字段与旧管理端逐字对齐。 */
 export interface LoginResponse {
   readonly userId: number
   readonly accessToken: string
@@ -84,19 +94,28 @@ export interface LoginResponse {
   readonly expiresTime: number
 }
 
-/** 持久会话记录；时间使用 Unix 秒，双方言无需时区转换。 */
-export interface AuthSession {
-  readonly sessionId: string
-  readonly userId: number
-  readonly sessionVersion: number
-  readonly expiresAt: number
+/** 权限信息响应，字段与旧管理端逐字对齐。 */
+export interface PermissionInfoResponse {
+  readonly user: {
+    readonly id: number
+    readonly username: string
+    readonly nickname: string
+    readonly email?: string
+    readonly avatar: string
+    readonly depts: string[]
+    readonly deptIds: string[]
+    readonly tenantId: number
+  }
+  readonly roles: string[]
+  readonly permissions: string[]
+  readonly menus: readonly MenuNode[]
 }
 
-/** JWT 签发结果携带会话编号，供服务层立即持久化。 */
-export interface TokenPair extends AuthSession {
+/** 一对已签发令牌。 */
+export interface TokenPair {
   readonly accessToken: string
   readonly refreshToken: string
-  readonly accessExpiresAt: number
+  /** 访问令牌到期时刻（epoch 毫秒），旧协议 `expiresTime` 用的就是它。 */
   readonly expiresTime: number
 }
 
@@ -105,24 +124,48 @@ export interface SessionClaims {
   readonly principal: LoginPrincipal
   readonly tokenType: 'access' | 'refresh'
   readonly sessionId: string
-  readonly sessionVersion: number
   readonly sessionExpiresAt: number
 }
 
+/** 口令校验端口。BCrypt 等具体算法由宿主注入（见 `password.ts` 的理由）。 */
+export interface PasswordVerifier {
+  verify(plain: string, encoded: string): Promise<boolean>
+}
+
+/** 口令摘要端口（新写入口令用）。新摘要统一 cost 12，与 Kotlin `BCryptPasswordHasher` 一致。 */
+export interface PasswordHasher {
+  hash(plain: string): Promise<string>
+}
+
 /**
- * 认证的持久化仓储：用户快照、资料/密码写回与持久会话。
+ * 认证的持久化端口：用户快照读写、资料与密码写回。
  *
- * 认证是复杂业务（口令、令牌、会话撤销、权限快照），由 `AuthenticationServiceImpl`
- * 注入本 Repository；命名统一用 `Repository`，不要再新增 `*Store`。
+ * 认证是复杂业务（口令校验、JWT 签发/撤销、会话回查、权限快照），
+ * `AuthenticationServiceImpl` 只做编排，持久化交给注入的本接口。
+ * 命名一律 `Repository` —— 不再新增 `*Store`。
  */
 export interface AuthRepository {
   findByUsername(username: string): Promise<AuthUser | null>
   findById(userId: number): Promise<AuthUser | null>
   updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean>
-  changePassword(userId: number, passwordHash: string): Promise<boolean>
-  createSession(session: AuthSession): Promise<void>
-  renewSession(session: AuthSession): Promise<boolean>
-  revokeSession(sessionId: string, revokedAt: number): Promise<void>
-  assertSession(claims: SessionClaims, now: number): Promise<void>
+  updatePassword(userId: number, passwordHash: string): Promise<boolean>
 }
 
+/**
+ * 认证服务需要的那部分运行期配置。
+ *
+ * 只声明真的读到的五项 —— 收窄到这些而不是整个宿主 `RuntimeConfig`，
+ * 是为了让「顺手读一个 `API_PREFIX`」在这份签名上直接编译不过。
+ */
+export interface AuthTokenConfig {
+  readonly JWT_SECRET: string
+  readonly JWT_ISSUER: string
+  readonly JWT_AUDIENCE: string
+  readonly JWT_ACCESS_TOKEN_SECONDS: number
+  readonly JWT_REFRESH_TOKEN_SECONDS: number
+}
+
+/** 认证服务编排所需配置：令牌五项 + 缺租户时的回落值。 */
+export interface AuthConfig extends AuthTokenConfig {
+  readonly DEFAULT_TENANT_ID: number
+}

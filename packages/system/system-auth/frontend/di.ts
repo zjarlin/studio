@@ -38,7 +38,6 @@ declare module '@deepseek-ai/cordis' {
 @Single(CompiletimePlugin)
 class BrowserAuthPortPlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
-    id: 'host/auth-port',
     name: '会话端口',
     description: '把浏览器会话与租户身份发布为宿主端口。',
     category: 'system',
@@ -57,7 +56,6 @@ class BrowserAuthPortPlugin extends CompiletimePlugin {
 @Single(CompiletimePlugin)
 export class BrowserAuthPlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
-    id: 'host/auth',
     name: '认证会话',
     description: '监听浏览器会话变化并刷新应用身份。',
     category: 'system',

@@ -1,71 +1,40 @@
-import {
-  platformError,
-  type CallContext,
-  type LoginPrincipal,
-} from '@zjarlin/platform-http/shared'
-import type { AuthRepository, SessionClaims } from './types.ts'
+import { platformError, type CallContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'
 const WILDCARD_PERMISSION = '*:*'
 const LEGACY_CLIENT_WILDCARD = '*:*:*'
 
-export interface ParsedTenantHeaders {
+/** 在业务处理前解析两个租户请求头，非法值立即收敛为 400。 */
+export function parseTenantHeaders(headers: Headers): {
   readonly tenantId: number | null
   readonly visitTenantId: number | null
-}
-
-/** 请求级认证解析器，REST 与 tRPC 共用。 */
-export interface RequestContextResolver {
-  authenticated(headers: Headers): Promise<CallContext>
-  anonymous(headers: Headers): CallContext
-}
-
-/** 每次受保护请求都回查持久会话，避免注销、禁用和改密后的旧令牌继续工作。 */
-export class AuthenticationContextResolver implements RequestContextResolver {
-  constructor(
-    private readonly tokens: Pick<JwtTokenService, 'verifyAccess'>,
-    private readonly repository: Pick<AuthRepository, 'assertSession'>,
-  ) {}
-
-  async authenticated(headers: Headers): Promise<CallContext> {
-    const token = bearerToken(headers)
-    if (token === null) {
-      return this.anonymous(headers)
-    }
-    const claims = await this.verify(token)
-    await this.assertActive(claims)
-    return buildCallContext(headers, claims.principal, token)
-  }
-
-  anonymous(headers: Headers): CallContext {
-    return buildCallContext(headers, null, null)
-  }
-
-  private async verify(token: string): Promise<SessionClaims> {
-    try {
-      return await this.tokens.verifyAccess(token)
-    } catch {
-      throw platformError('authentication', '未登录')
-    }
-  }
-
-  private async assertActive(claims: SessionClaims): Promise<void> {
-    try {
-      await this.repository.assertSession(claims, Math.floor(Date.now() / 1000))
-    } catch {
-      throw platformError('authentication', '未登录')
-    }
-  }
-}
-
-export function parseTenantHeaders(headers: Headers): ParsedTenantHeaders {
+} {
   return {
     tenantId: parseIntegerHeader(headers, 'tenant-id'),
     visitTenantId: parseIntegerHeader(headers, 'visit-tenant-id'),
   }
 }
 
+/** 从 Bearer 令牌恢复登录主体，并合并同一套租户边界规则。 */
+export async function buildAuthenticatedCallContext(
+  headers: Headers,
+  tokens: Pick<JwtTokenService, 'verifyAccess'>,
+): Promise<CallContext> {
+  const token = bearerToken(headers)
+  if (token === null) {
+    return buildCallContext(headers, null, null)
+  }
+  let principal: LoginPrincipal
+  try {
+    principal = (await tokens.verifyAccess(token)).principal
+  } catch {
+    throw platformError('authentication', '未登录')
+  }
+  return buildCallContext(headers, principal, token)
+}
+
+/** 应用与 Kotlin 拦截器一致的租户边界判断，并生成后续业务共用上下文。 */
 export function buildCallContext(
   headers: Headers,
   principal: LoginPrincipal | null,
@@ -74,11 +43,12 @@ export function buildCallContext(
   return buildCallContextFromTenant(headers, principal, accessToken, parseTenantHeaders(headers))
 }
 
+/** 使用调用方已解析的租户请求头构造上下文，避免每次请求重复解析。 */
 export function buildCallContextFromTenant(
   headers: Headers,
   principal: LoginPrincipal | null,
   accessToken: string | null,
-  tenant: ParsedTenantHeaders,
+  tenant: ReturnType<typeof parseTenantHeaders>,
 ): CallContext {
   if (principal !== null && tenant.tenantId !== null && tenant.tenantId !== principal.tenantId) {
     throw platformError('authorization', '您无权访问该租户的数据')
@@ -95,6 +65,7 @@ export function buildCallContextFromTenant(
   }
 }
 
+/** 从请求头读取 Bearer 令牌；缺失时返回 null 交给匿名路由判断。 */
 export function bearerToken(headers: Headers): string | null {
   const authorization = headers.get('authorization')?.trim()
   if (authorization === undefined || authorization.length === 0) {
