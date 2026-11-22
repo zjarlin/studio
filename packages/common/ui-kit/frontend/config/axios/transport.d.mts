@@ -1,4 +1,5 @@
 import type { DemoTransport } from '../../features/system-demo/model.mjs'
+import type { RequestFetcher } from '../../../shared/http.ts'
 export interface RequestOptions {
   url: string
   mode?: 'api'
@@ -24,5 +25,10 @@ export function createRequestClient(options: {
   session: () => Session
   demo: DemoTransport
   refreshSession?: () => Promise<boolean>
-  fetcher?: typeof fetch
+  /**
+   * 「网络那一跳」。收窄成 `(string, RequestInit)` 而不是 `typeof fetch`：
+   * 全部调用点传的都是拼好的字符串 url，宿主实现（进程内传输）也就不必伪造
+   * `RequestInfo | URL` 的另外两个分支 —— 声称支持却没有用例，比不收窄更危险。
+   */
+  fetcher?: RequestFetcher
 }): RequestClient

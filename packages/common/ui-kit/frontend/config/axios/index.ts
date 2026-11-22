@@ -5,6 +5,8 @@ import { createDefaultMenus } from '@ui-kit/features/navigation/defaults.mjs'
 import { ElMessage } from 'element-plus'
 import { appConfig } from '@ui-kit/host/config'
 import { createDemoTransport } from '@ui-kit/features/system-demo/model.mjs'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_NETWORK_FETCH } from '../../../shared/http.ts'
 import { createRequestClient, type RequestClient, type RequestOptions } from './transport.mjs'
 
 import {
@@ -28,6 +30,22 @@ export { sessionStorageKey } from '@zjarlin/system-auth/session'
  * 整个应用起不来；即使不抛，`apiBase` 与演示存储的 `appId` 也会被固化成默认命名空间。
  * 改成惰性单例后，读到的是注入后的宿主对象；配置签名变化时会自动重建。
  */
+/**
+ * 「网络那一跳」：**每次调用都重新解析**，不缓存。
+ *
+ * 这是本模块与「前后端不分离」之间**唯一**的接缝。策略（演示数据路由、401 无感
+ * 刷新、错误文案、菜单变更事件、`apiBase` 拼接）在下面一行不改；换掉的只是把
+ * `(url, init)` 变成 `Response` 的那一步 —— 分离部署时是浏览器 `fetch`，
+ * 单机不分离时是本页内存里的 `LegacyHttpApplication.handleRequest`。
+ *
+ * 为什么不做成构造期参数：容器绑定晚于本模块求值（`provide` 阶段才
+ * `bindInstance`），在求值期取一次会固化成 `undefined` → 静默回落到 `fetch`，
+ * 症状正是「开关开了，Network 里照样有 XHR」。也不缓存解析结果：宿主可以在启动后
+ * 替换这一跳（重新登录换 apiBase、预览态换内存桩），缓存等于把那一次替换吞掉。
+ */
+const fetcher = (input: string, init: RequestInit): Promise<Response> =>
+  (resolveService(HOST_NETWORK_FETCH) ?? globalThis.fetch)(input, init)
+
 const createClient = () =>
   createRequestClient({
     // 端口类型允许宿主扩展自定义模式（`AppConfigLike.dataMode`），但传输层只认这两种；
@@ -38,8 +56,12 @@ const createClient = () =>
     refreshSession: createSessionRefresher({
       apiBase: appConfig.apiBase,
       getRefreshToken,
+      // 刷新令牌也必须走同一跳：否则「不分离」时它会成为唯一还在发 HTTP 的调用点，
+      // 而它只在 401 之后触发，验收时极易漏过。
+      fetcher,
       onRefreshed: (accessToken, refreshToken) => updateSessionTokens(accessToken, refreshToken)
     }),
+    fetcher,
     demo: createDemoTransport({
       menus: createDefaultMenus(catalog),
       storage: localStorage,

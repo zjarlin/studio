@@ -56,11 +56,17 @@ export function registerCustomConfig<T extends Record<string, unknown>>(
   return center.registerCustomConfig(ctx, config)
 }
 
-/** 创建独立应用壳配置；宿主注入端口后再初始化，卸载时停止偏好监听。 */
+/**
+ * 创建独立应用壳配置；宿主注入端口后再初始化，卸载时停止偏好监听。
+ *
+ * `fetcher` 是「网络那一跳」，透传给运行期配置的那一次 GET：
+ * 不传就回落到 `globalThis.fetch`（分离部署、纯 Node 用例都是这个形状）。
+ */
 export function createShellConfiguration(
   build: BuildConfiguration,
   platform: ShellPlatform,
   persistence?: SettingsPersistencePort,
+  fetcher?: (input: string, init: RequestInit) => Promise<Response>,
 ) {
   const { reactive, ref, toRaw, observe } = platform
   const configuredDefaults = build.runtimeDefaults ?? {}
@@ -386,7 +392,15 @@ export function createShellConfiguration(
   /** 同一份启动 Promise 覆盖远端配置、身份订阅与首批偏好，Vue 挂载前等待它。 */
   const initializeConfigurationCenter = (): Promise<AppConfig & Record<string, unknown>> => {
     initialization ??= (async () => {
-      center = createConfigurationCenter({ build, defaults: runtimeDefaults() })
+      center = createConfigurationCenter({
+        build,
+        defaults: runtimeDefaults(),
+        // 运行期配置本身也是「一条请求」：不分离时它必须打到本页内存里的后端，
+        // 否则标题/logo/登录页会静默回落到构建期默认值 —— 而那看起来像「配置没下发」。
+        // 这一跳由宿主经 `CONFIGURATION_CENTER_INPUT` 注入，本包不 import ui-kit：
+        // 那会与 `ui-kit → config-center` 形成依赖环。
+        ...(fetcher === undefined ? {} : { fetcher })
+      })
       await center.load()
       if (disposed) return appConfig
       if (center.source === 'fallback') {

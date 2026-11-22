@@ -4,6 +4,41 @@ export const HOST_REQUEST_CLIENT: Token<RequestClient> = Symbol.for('zjarlin.htt
 /** Cordis 上沿用的服务名，与容器键的历史名称不同。 */
 export const HOST_REQUEST_CLIENT_NAME = 'host:request'
 
+/**
+ * 「网络那一跳」的端口：`fetch` 的形状，可被宿主整体替换。
+ *
+ * ## 为什么在 `HOST_REQUEST_CLIENT` 之外还要这一个
+ *
+ * `HOST_REQUEST_CLIENT` 是**策略层**：演示数据路由、401 无感刷新、错误文案、
+ * 菜单变更事件、`apiBase` 拼接。这些在任何部署形态下都必须**逐字相同**，
+ * 而且已经由 `transport.mjs` 的用例钉住。
+ *
+ * `HOST_NETWORK_FETCH` 是**物理层**：把 (url, init) 变成 `Response`。
+ * 分离部署时它就是浏览器自带的 `fetch`；「前后端不分离」时它是
+ * 「构造 `Request` 交给本页内存里的 `LegacyHttpApplication.handleRequest`」。
+ *
+ * 实测教训（2026-11-22，本机 Chromium）：一开始的做法是让宿主**整体替换**
+ * `HOST_REQUEST_CLIENT`，结果 6 条请求仍然打到远端域名 ——
+ * `ui-kit` 自己的 `features/account/account.ts`、`profileAccount.ts`、
+ * `useMenuNavigation.ts` 用的是模块级单例 `@ui-kit/config/axios`，
+ * 配置中心读 `/system/app-config` 用 `globalThis.fetch`，
+ * 刷新令牌用 `features/account/refresh.mjs` 的默认 `fetcher`。
+ * 这三处**都不经过** `HOST_REQUEST_CLIENT`，替换它对它们完全不可见。
+ *
+ * 反过来只替换这一跳就没有这个漏洞：上述三处本来就已经/应当从同一个
+ * 解析器取 `fetch`，而策略层一行不改，也就不会出现「单机与分离部署行为不同」。
+ */
+export const HOST_NETWORK_FETCH: Token<RequestFetcher> = Symbol.for('zjarlin.http.fetch')
+
+/**
+ * 与 `fetch` 同形但**只接受字符串 url**。
+ *
+ * 收窄 `RequestInfo | URL` 是为了让实现方不必处理 `Request` 对象入参：
+ * 全部调用点（`transport.mjs`、`client.mjs`、`refresh.mjs`）传的都是拼好的字符串。
+ * 放宽成 `RequestInfo` 会变成「声称支持、实际没有用例」，比不收窄更危险。
+ */
+export type RequestFetcher = (input: string, init: RequestInit) => Promise<Response>
+
 /** 页面包使用的 HTTP 请求选项；与宿主 `@/config/axios` 的调用约定一致。 */
 export interface RequestOptions {
   url: string

@@ -13,8 +13,16 @@ export type CompiletimePluginType = abstract new (...args: any[]) => Compiletime
  * `category` 用字符串而不是联合类型：市场包拥有分类词表，生命周期契约不反向依赖它。
  */
 export interface CompiletimePluginManifest {
-  /** 稳定身份，跨构建不变；市场记录、诊断输出都用它。 */
-  readonly id: string
+  /**
+   * 稳定身份；市场记录、诊断输出都用它。
+   *
+   * 省略时等于 `name`：`name` 本来就必填，市场卡片也只认它，再抄一遍 `id` 只是重复。
+   * 需要机器可读、跟显示文案解耦的键（`host/request`）时显式声明。
+   *
+   * 不能拿类名当默认值：生产构建会把类名压成 `vo`、`SH` 这类短名（实测），
+   * 派出来的 id 既不可读也不跨构建稳定，不同 chunk 之间还可能撞成同一个短名。
+   */
+  readonly id?: string
   readonly name: string
   readonly description: string
   readonly category?: string
@@ -31,7 +39,16 @@ export interface CompiletimePluginManifest {
  * 不再维护一个聚合式 host runtime 或逐项插件清单。
  */
 export abstract class CompiletimePlugin {
-  readonly enabled = true
+  /**
+   * 是否参与装配；`resolveCompiletimePluginOrder` 先按它过滤。
+   *
+   * 注解写成 `boolean` 而不是让 TS 推断：字段初始化为 `true` 时推断结果是**字面量类型**
+   * `true`，任何子类再写 `override readonly enabled = <表达式>` 都会被判 TS2416
+   * （`boolean` 不可赋给 `true`）。宿主里确实存在「按构建期开关决定装不装」的插件
+   * （`ui/src/cordis-plugins/local-backend-plugin.ts`，实测 `vue-tsc` 报 TS2416），
+   * 所以这里必须显式放宽。
+   */
+  readonly enabled: boolean = true
   readonly phase: CompiletimePluginPhase = 'after-app'
   /**
    * 依赖的其它编译期插件。
@@ -43,14 +60,42 @@ export abstract class CompiletimePlugin {
    */
   readonly dependsOn: readonly CompiletimePluginType[] = []
 
-  /** 市场条目与启动诊断共用的身份；子类必须声明，不要靠类名或定义文件序号。 */
+  /** 市场条目与启动诊断共用的身份；`id` 与 `name` 至少要有一个。 */
   abstract readonly manifest: CompiletimePluginManifest
 
+  /**
+   * 身份：优先 `manifest.id`，否则就是 `manifest.name`。
+   *
+   * 默认值必须来自字符串字面量。类名、`constructor.name`、`Function#toString` 在生产
+   * 构建里都被压成 `vo`、`SH`（实测 `IDS ["vo","yo"]`）：派生出的 id 不可读、不跨构建
+   * 稳定，不同 chunk 还可能撞成同一个短名，让启动直接报 id 冲突。
+   */
   get id(): string {
-    return this.manifest.id
+    return this.manifest.id ?? this.manifest.name
+  }
+
+  /**
+   * 带已解析 `id` 的清单，给市场之类需要完整身份的消费方。
+   *
+   * 宿主投影和夹具都取这一份：任何地方自己 `{ ...manifest, id: plugin.id }` 都会在
+   * 忘记补 `id` 时静默产出一条 `id: undefined` 的市场记录，而 `id` 现在默认省略。
+   */
+  get resolvedManifest(): CompiletimePluginManifest & { readonly id: string } {
+    return { ...this.manifest, id: this.id }
   }
 
   abstract apply(root: Context): void | Promise<void>
+}
+
+/**
+ * 报错用：说清是哪个插件。
+ *
+ * 默认 id 就是 `name`，所以冲突要么是两个插件重名，要么是显式 `id` 抄了两遍；
+ * 带上「名字 + 显式 id」才能一眼看出该改哪边。类名在这里帮不上忙——生产构建里它是短名。
+ */
+function describePlugin(plugin: CompiletimePlugin): string {
+  const { name, id } = plugin.manifest
+  return id === undefined ? `name=${name}` : `name=${name}（id=${id}）`
 }
 
 /** 按启用状态和依赖关系解析插件顺序；无依赖插件保持 DI getAll() 的稳定顺序。 */
@@ -59,12 +104,23 @@ export function resolveCompiletimePluginOrder<P extends CompiletimePlugin>(
 ): P[] {
   const enabled = [...plugins].filter((plugin) => plugin.enabled)
   const pluginsByType = new Map<CompiletimePluginType, P>()
+  // `id` 省略时等于 `name`，所以重名和显式 id 撞车是同一个问题：
+  // 市场记录和诊断输出会互相覆盖，而只报一个名字时极难查。
+  const ids = new Map<string, P>()
   for (const plugin of enabled) {
     const type = plugin.constructor as CompiletimePluginType
     if (pluginsByType.has(type)) {
       throw new Error(`编译时插件重复注册: ${plugin.id}`)
     }
     pluginsByType.set(type, plugin)
+    const existing = ids.get(plugin.id)
+    if (existing && existing !== plugin) {
+      throw new Error(
+        `编译时插件 id 冲突: ${plugin.id}，来自 ${describePlugin(existing)} 和 ${describePlugin(plugin)}。` +
+          '默认 id 就是 manifest.name，重名的插件请显式写 manifest.id。',
+      )
+    }
+    ids.set(plugin.id, plugin)
   }
 
   for (const plugin of enabled) {

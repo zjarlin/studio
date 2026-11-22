@@ -6,7 +6,6 @@ import { installConfigurationCenter } from './runtime.ts'
 @Single(CompiletimePlugin)
 export class ConfigurationCenterCompiletimePlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
-    id: 'host/configuration',
     name: '运行期配置中心',
     description: '装配应用身份、品牌、偏好与主题。',
     category: 'platform',

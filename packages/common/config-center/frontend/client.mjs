@@ -42,13 +42,29 @@ const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && 
 export const DEFAULT_TIMEOUT_MS = 4000
 
 /**
+ * 「网络那一跳」。
+ *
+ * 收窄成 `(string, RequestInit) => Promise<Response>` 而不是 `typeof fetch`：
+ * 全部调用点传的都是拼好的字符串 url。写成 `typeof fetch` 会连
+ * `fetch.preconnect` 这类静态方法一起要求，宿主实现（进程内那一跳）就得伪造
+ * 一堆没人调用的成员 —— 而且 `typeof fetch` 还允许 `Request` 入参，
+ * 那条分支本仓一次都没有用例。
+ *
+ * @typedef {(input: string, init: RequestInit) => Promise<Response>} NetworkFetch
+ */
+
+/**
  * 读取运行期配置。
  *
  * @param {object} options
  * @param {string} options.url 绝对地址或根相对地址（`/admin-api/system/app-config`）
  * @param {string} [options.method] 默认 GET
  * @param {number} [options.timeoutMs] 默认 `DEFAULT_TIMEOUT_MS`
- * @param {typeof fetch} [options.fetcher] 便于测试注入
+ * @param {(input: string, init: RequestInit) => Promise<Response>} [options.fetcher]
+ *   便于测试注入，也是「前后端不分离」时宿主替换那一跳的接缝。
+ *   **缺省值是 `globalThis.fetch`，不是容器里的 `HOST_NETWORK_FETCH`**：
+ *   本文件是 `.mjs`，不引入 Cordis 解析器依赖（它要能在纯 Node 用例里直接跑）；
+ *   由调用方 `createConfigurationCenter` 决定传哪一份。
  * @returns {Promise<{ value: unknown, ok: boolean, error?: unknown }>}
  *   `ok: false` 表示这次没拿到可用配置（超时 / 网络错误 / 非 2xx / 响应体不是平台包络），
  *   调用方应当原样使用默认值。
@@ -57,6 +73,7 @@ export async function fetchRuntimeConfiguration({
   url,
   method = 'GET',
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  /** @type {NetworkFetch} */
   fetcher = globalThis.fetch
 }) {
   const controller = new AbortController()

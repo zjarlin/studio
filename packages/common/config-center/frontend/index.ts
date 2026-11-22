@@ -37,7 +37,16 @@ export interface RuntimeConfigurationOptions {
   /** 覆盖完整地址；用于测试或同源静态 JSON。 */
   url?: string
   timeoutMs?: number
-  fetcher?: typeof fetch
+  /**
+   * 「网络那一跳」。
+   *
+   * 缺省 `undefined` 表示「由宿主在装配时决定」：
+   * `createShellConfiguration` 会传容器里的 `HOST_NETWORK_FETCH`，
+   * 拿不到时回落到 `globalThis.fetch`。这里**不写死** `globalThis.fetch` ——
+   * 写死会让「前后端不分离」漏掉这条请求（运行期配置是本页后端提供的），
+   * 症状是标题/logo/登录页配置偷偷回落到构建期默认值，看起来像「配置没生效」。
+   */
+  fetcher?: (input: string, init: RequestInit) => Promise<Response>
 }
 
 export interface RuntimeConfigurationState {

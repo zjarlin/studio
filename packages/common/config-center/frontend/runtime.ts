@@ -16,7 +16,14 @@ export async function installConfigurationCenter(
   input: ConfigurationCenterInput,
   persistence?: SettingsPersistencePort
 ): Promise<void> {
-  const runtime = createShellConfiguration(input.build, input.platform, persistence)
+  const runtime = createShellConfiguration(
+    input.build,
+    input.platform,
+    persistence,
+    // 运行期配置的那一次 GET 也走宿主的「网络那一跳」：不分离时它必须打到本页
+    // 内存里的后端。不传就是浏览器 fetch —— 分离部署逐字不变。
+    input.fetcher
+  )
   root.effect(() => {
     publishAppConfig(runtime.appConfig)
     return () => {
