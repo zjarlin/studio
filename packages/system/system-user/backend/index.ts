@@ -57,7 +57,8 @@ export {
 } from './dept-hierarchy.ts'
 export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
 export { RoleReadService } from './role-read.ts'
-export { RoleWriteService, javaHashSetOrder } from './role-write.ts'
+export { RoleWriteService } from './role-write.ts'
+export { javaHashSetOrder } from '@zjarlin/entity-model/backend'
 export { DeptTreeWriteService } from './dept-tree-write.ts'
 export {
   DeptWriteService,

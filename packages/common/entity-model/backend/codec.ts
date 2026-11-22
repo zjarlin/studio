@@ -221,3 +221,80 @@ export function longSetOf(value: unknown): readonly (string | null)[] | null {
 export function longSetLiteralOf(values: readonly (string | number | null)[]): string {
   return `[${values.map((value) => (value === null ? 'null' : String(value))).join(',')}]`
 }
+
+/**
+ * 复刻 Java `HashSet<Long>` 的**遍历顺序**（Jimmer 用 `HashSet` 存 `Set<Long>`，
+ * 序列化时按它的迭代序写出）。
+ *
+ * `HashSet` 是「数组 + 链表」的开链哈希：容量 16 起、装载因子 0.75，
+ * 元素落在 `hash & (capacity - 1)` 这个桶里，遍历时**按桶号升序、桶内按插入序**。
+ * `Long.hashCode()` 是 `(int)(value ^ (value >>> 32))`。
+ *
+ * 为什么值得照抄：`role 155` 的 8 个编号在真库里就是 `["112","100",…]` 这个
+ * 非升序，前端把它直接渲染成多选框的选中值，对拍按字节比。写成升序会让
+ * 「保存一次数据权限」在两端产生不同的库内容 —— 而这在页面上看不出来。
+ *
+ * 元素数超过 `capacity * 0.75` 时扩容（翻倍并重排所有元素），最多到 `1 << 30`。
+ *
+ * ## `null` 元素的哈希是 0
+ *
+ * `HashSet` 允许一个 `null`，它的桶号按 `0` 算（`HashMap.hash(null) = 0`）。
+ * 实测（`wp50-B`）：`[null,100,112]` → `[null,'112','100']`（`null` 在 0 号桶、
+ * 最先）、`[16,0,null]` → `['16','0',null]`（`0` 的哈希是 0，也在 0 号桶，
+ * 但比 `null` 后插入，所以排它后面）。这两条一起证明「null 与 0 同桶、桶内按插入序」。
+ */
+export function javaHashSetOrder(
+  values: readonly (string | null)[],
+): readonly (string | null)[] {
+  /** 去重但保留首次出现的位置（`HashSet.add` 对重复元素不改变结构）。 */
+  const unique: (bigint | null)[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    const parsed = value === null ? null : BigInt(value)
+    const key = parsed === null ? '\u0000null' : parsed.toString()
+    if (!seen.has(key)) {
+      seen.add(key)
+      unique.push(parsed)
+    }
+  }
+  let capacity = 16
+  // `HashMap` 的扩容条件：`size > capacity * 0.75`（且已有冲突才真的翻倍）。
+  // 这里不模拟「无冲突不扩容」那条优化：它只在 `size == 12` 且无冲突时省一次
+  // 翻倍，而那次翻倍**不改变**遍历序（桶号会重排但相对顺序不变），所以省掉安全。
+  while (unique.length > capacity * 0.75 && capacity < 1 << 30) {
+    capacity <<= 1
+  }
+  const buckets = new Map<number, (bigint | null)[]>()
+  for (const value of unique) {
+    // `null` 的桶号是 0（`HashMap.hash(null) === 0`）。
+    const index = value === null ? 0 : (longHashCode(value) & (capacity - 1)) >>> 0
+    const bucket = buckets.get(index)
+    if (bucket === undefined) {
+      buckets.set(index, [value])
+    } else {
+      bucket.push(value)
+    }
+  }
+  const ordered: (string | null)[] = []
+  for (const index of [...buckets.keys()].sort((left, right) => left - right)) {
+    for (const value of buckets.get(index)!) {
+      ordered.push(value === null ? null : value.toString())
+    }
+  }
+  return ordered
+}
+
+/**
+ * Java `Long.hashCode()`：`(int)(value ^ (value >>> 32))`。
+ *
+ * `>>> 32` 是**逻辑**右移（高 32 位补零），负数的低 32 位因此保持不变 ——
+ * 所以 `-1` 的哈希是 `0xFFFFFFFF`（有符号 `-1`），桶号是 `capacity - 1`。
+ * 实测 `[-1, 1]` 的落库序是 `["-1","1"]`（`-1` 在最后一个桶，但只有两个元素时
+ * 它就是最后），与这条算法一致。
+ */
+function longHashCode(value: bigint): number {
+  const low = Number(BigInt.asUintN(32, value))
+  const high = Number(BigInt.asUintN(32, value >> 32n))
+  // `| 0` 把结果收成有符号 32 位，与 Java 的 `(int)` 强转一致。
+  return (low ^ high) | 0
+}

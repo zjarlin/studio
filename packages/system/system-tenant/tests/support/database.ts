@@ -93,6 +93,107 @@ CREATE TABLE system_users (
   user_type INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
+CREATE TABLE system_role (
+  id INTEGER NOT NULL,
+  create_time TEXT NOT NULL,
+  update_time TEXT,
+  updater INTEGER,
+  creator INTEGER,
+  code TEXT NOT NULL,
+  sort INTEGER,
+  name TEXT,
+  tenant_id INTEGER,
+  remark TEXT,
+  status INTEGER NOT NULL,
+  type INTEGER,
+  data_scope INTEGER,
+  data_scope_dept_ids TEXT,
+  PRIMARY KEY (id)
+);
+CREATE TABLE system_dept (
+  id INTEGER NOT NULL,
+  create_time TEXT NOT NULL,
+  update_time TEXT,
+  updater INTEGER,
+  creator INTEGER,
+  name TEXT,
+  tenant_id INTEGER,
+  sort INTEGER,
+  parent_id INTEGER,
+  status INTEGER NOT NULL,
+  leaf_flag INTEGER NOT NULL DEFAULT 0,
+  leader_user_id INTEGER,
+  phone TEXT,
+  email TEXT,
+  PRIMARY KEY (id)
+);
+CREATE TABLE system_post (
+  id INTEGER NOT NULL,
+  create_time TEXT NOT NULL,
+  update_time TEXT,
+  updater INTEGER,
+  creator INTEGER,
+  code TEXT NOT NULL,
+  name TEXT,
+  remark TEXT,
+  sort INTEGER,
+  status INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+CREATE TABLE system_menu (
+  id INTEGER NOT NULL,
+  create_time TEXT NOT NULL,
+  update_time TEXT,
+  updater INTEGER,
+  creator INTEGER,
+  always_show INTEGER,
+  component TEXT,
+  component_name TEXT,
+  icon TEXT,
+  keep_alive INTEGER,
+  name TEXT NOT NULL,
+  path TEXT,
+  permission TEXT,
+  sort INTEGER NOT NULL,
+  status INTEGER NOT NULL,
+  type INTEGER NOT NULL,
+  visible INTEGER,
+  parent_id INTEGER,
+  PRIMARY KEY (id)
+);
+CREATE TABLE system_user_role (
+  user_id INTEGER NOT NULL,
+  role_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, role_id)
+);
+CREATE TABLE system_user_dept (
+  user_id INTEGER NOT NULL,
+  dept_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, dept_id)
+);
+CREATE TABLE system_user_post (
+  user_id INTEGER NOT NULL,
+  post_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE TABLE role_menu_mapping (
+  role_id INTEGER NOT NULL,
+  menu_id INTEGER NOT NULL,
+  PRIMARY KEY (role_id, menu_id)
+);
+CREATE TABLE system_area (
+  id INTEGER NOT NULL,
+  name TEXT,
+  type INTEGER,
+  parent_id INTEGER,
+  PRIMARY KEY (id)
+);
+CREATE TABLE lowcode_runtime_contract (
+  contract_key TEXT PRIMARY KEY,
+  target_module TEXT NOT NULL,
+  route_config TEXT NOT NULL,
+  contract_config TEXT
+);
 CREATE TABLE system_dict_data (
   id INTEGER NOT NULL,
   create_time TEXT NOT NULL,
@@ -417,6 +518,115 @@ export async function seedTenantDatabase(db: DbConnection): Promise<void> {
     await insertUser(db, row)
   }
   await seedCommonStatus(db)
+}
+
+// ---------------------------------------------------------------------------
+// 写侧夹具：角色 / 部门 / 岗位 / 菜单 / 四张边表 / 区域 / 契约
+// ---------------------------------------------------------------------------
+
+/**
+ * `MODEL:tenant` / `MODEL:tenantPackage` 的**真契约快照**。
+ *
+ * 从 Flyway 迁移里读原 JSON，而不是在测试里手写属性表：`required` /
+ * `createWritable` 抄错一位的后果是「测试全绿、真库 400」。契约一变测试就跟着变。
+ */
+const TENANT_CONTRACT_MIGRATION = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../../lib/system/tenant/src/main/resources/db/migration'
+    + '/R__lowcode_runtime_contract_lib_biz_system_tenant.sql',
+)
+
+/** 从迁移 SQL 里取出某个 `contract_key` 的 `route_config` 原文。 */
+export function lowcodeContractJsonOf(contractKey: string): string {
+  const sql = readFileSync(TENANT_CONTRACT_MIGRATION, 'utf8')
+  const marker = `('${contractKey}',`
+  const tupleStart = sql.indexOf(marker)
+  if (tupleStart < 0) {
+    throw new Error(`迁移里找不到契约 ${contractKey}`)
+  }
+  const open = sql.indexOf('$lowcode$', tupleStart)
+  if (open < 0) {
+    throw new Error(`契约 ${contractKey} 的 route_config 不是 dollar-quoted 串`)
+  }
+  const close = sql.indexOf('$lowcode$', open + '$lowcode$'.length)
+  if (close < 0) {
+    throw new Error(`契约 ${contractKey} 的 route_config 没有闭合`)
+  }
+  return sql.slice(open + '$lowcode$'.length, close)
+}
+
+/** 写入一行契约（`target_module` 取真迁移里的 `:lib:system:tenant`）。 */
+export async function insertTenantContract(
+  db: DbConnection,
+  contractKey = 'MODEL:tenant',
+): Promise<void> {
+  await db.query(
+    `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config, contract_config)
+     VALUES (?, ?, ?, NULL)`,
+    [contractKey, ':lib:system:tenant', lowcodeContractJsonOf(contractKey)],
+  )
+}
+
+/**
+ * 写侧夹具的种子：一行角色、三个部门、一个岗位、两个菜单。
+ *
+ * 编号照抄 182 真库（`wt_dept_cmp`）的在用行 —— `role 2` / `dept 100/103` /
+ * 菜单 `2`（`menu 2` 是 `system_user_role` 与 `role_menu_mapping` 都指向的那一行）。
+ * 断言里的数字因此与探针同一个口径。
+ */
+export async function seedWriteDatabase(db: DbConnection): Promise<void> {
+  await seedTenantDatabase(db)
+  await insertTenantContract(db, 'MODEL:tenant')
+  await insertTenantContract(db, 'MODEL:tenantPackage')
+  await db.query(
+    `INSERT INTO system_role
+      (id, create_time, update_time, updater, creator, code, sort, name, tenant_id, remark,
+       status, type, data_scope, data_scope_dept_ids)
+     VALUES (2, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, 'role2', 1, 'ROLE2',
+       2002, NULL, 0, 2, 1, NULL)`,
+  )
+  await db.query(
+    `INSERT INTO system_dept
+      (id, create_time, update_time, updater, creator, name, tenant_id, sort, parent_id, status,
+       leaf_flag, leader_user_id, phone, email)
+     VALUES (100, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'D100', 2002, 1, NULL,
+       0, 0, NULL, NULL, NULL),
+            (103, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'D103', 2002, 2, 100,
+       0, 1, 3, NULL, NULL),
+            (104, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'D104', 2002, 3, 100,
+       0, 1, NULL, NULL, NULL)`,
+  )
+  await db.query(
+    `INSERT INTO system_post
+      (id, create_time, update_time, updater, creator, code, name, remark, sort, status)
+     VALUES (1, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'post1', 'P1', NULL, 1, 0)`,
+  )
+  await db.query(
+    `INSERT INTO system_menu
+      (id, create_time, update_time, updater, creator, always_show, component, component_name, icon,
+       keep_alive, name, path, permission, sort, status, type, visible, parent_id)
+     VALUES (2, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL, NULL,
+       NULL, 'M2', NULL, NULL, 1, 0, 2, NULL, NULL),
+            (3, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL, NULL,
+       NULL, 'M3', NULL, NULL, 2, 0, 2, NULL, NULL)`,
+  )
+  await db.query('INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')
+  await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (2, 2)')
+}
+
+/** 一张边表里的编号（升序）；断言「哪些边真的写了」用。 */
+export async function edgeIdsOf(
+  db: DbConnection,
+  table: 'system_user_role' | 'system_user_dept' | 'system_user_post' | 'role_menu_mapping',
+  ownerColumn: 'user_id' | 'role_id',
+  ownerId: number,
+  targetColumn: 'role_id' | 'dept_id' | 'post_id' | 'menu_id',
+): Promise<readonly number[]> {
+  const result = await db.query<{ id: unknown }>(
+    `SELECT ${targetColumn} AS id FROM ${table} WHERE ${ownerColumn} = ? ORDER BY ${targetColumn}`,
+    [ownerId],
+  )
+  return result.rows.map((row) => Number(row.id))
 }
 
 /** 某行的原始列（断言「落库到底是什么」用，不经过被测代码）。 */

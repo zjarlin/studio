@@ -227,6 +227,7 @@ import {
   legacyBodyRef,
   legacyBodyText,
   legacyIdGenerator,
+  receiveCrudWriteBody,
   validateModelValues,
   optionalText,
   readRows,
@@ -1196,28 +1197,12 @@ export class DeptWriteService {
 /**
  * `receiveText()` + `readValue` 的请求体判据（文件头第九节）。
  *
- * 与 `receiveJsonBody`（`receive<T>()`）和 `receiveTextBody`（`readTree`）都不同：
- * **不看** `Content-Type`、空体与坏 JSON 是 400、字面量 `null` 也是 400
- * （JVM 那一支是 500 `getOrElse(...) must not be null`，已记账）。
- *
- * 文案统一成 `请求体缺失、格式错误或 Content-Type 不受支持`：JVM 这里回的是
- * Jackson 的英文栈，而本仓既有纪律是把它归一成中文（`legacy-body.ts` 那四条的同一句）。
+ * 判据本体在 `@zjarlin/system-api/backend` 的 `receiveCrudWriteBody`：租户写侧是
+ * **同一条通道**（三个 Controller 的写端点都走 `PersistentCrudOperations` 的
+ * `receiveCrudEntity`），各写一份会让「空体算不算 400」在两个模块上分叉。
  */
 export function receiveDeptWriteBody(raw: string): Readonly<Record<string, unknown>> {
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) {
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  let value: unknown
-  try {
-    value = JSON.parse(trimmed)
-  } catch {
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  return value as Readonly<Record<string, unknown>>
+  return receiveCrudWriteBody(raw)
 }
 
 /**

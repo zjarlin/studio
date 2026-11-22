@@ -282,6 +282,109 @@ function appendUserAssociation(
   }
 }
 
+/**
+ * 集合元素的内联节点：角色 / 部门 / 岗位 / 菜单四个实体各一份标量序。
+ *
+ * 键序来自各自实体的属性声明序（`BaseEntity.id` → 两个时间 → `BaseAudit` 的
+ * 两个审计人 → 自己的标量 → 关联 → 关联 id 视图 → 字典翻译）。182 实测
+ * （`pc14`）一次提交全部标量拿到的逐字节顺序：
+ *
+ * ```
+ * 系统角色  id, createTime, updateTime, updater, creator, code, dataScope, name,
+ *           remark, dataScopeDeptIds, sort, status, tenantId, type,
+ *           updaterId, creatorId, menus, menuIds, status_dictText
+ * 系统部门  id, createTime, updateTime, updater, creator, email, leafFlag, name,
+ *           phone, sort, status, tenantId, parent, children, personInCharge,
+ *           updaterId, creatorId, parentId, childrenIds, personInChargeId, status_dictText
+ * 岗位      id, createTime, updateTime, updater, creator, code, name, remark,
+ *           sort, status, updaterId, creatorId, status_dictText
+ * 系统菜单  id, createTime, updateTime, updater, creator, alwaysShow, component,
+ *           componentName, icon, keepAlive, name, path, permission, sort,
+ *           status, type, visible, parent, children,
+ *           updaterId, creatorId, parentId, childrenIds, status_dictText
+ * ```
+ *
+ * `menus` / `children` 出现在 **id 视图之前**（关联按声明序排在标量之后），
+ * 两处都不是字母序 —— 照抄声明序。
+ */
+export const ROLE_WRITE_SCALARS = [
+  'code', 'dataScope', 'name', 'remark', 'dataScopeDeptIds', 'sort', 'status', 'tenantId', 'type',
+] as const
+
+/** 部门元素（`SystemDept` 的 7 个业务标量）。 */
+export const DEPT_ELEMENT_SCALARS = [
+  'email', 'leafFlag', 'name', 'phone', 'sort', 'status', 'tenantId',
+] as const
+
+/** 岗位元素（`Post` 的 5 个）。 */
+export const POST_ELEMENT_SCALARS = ['code', 'name', 'remark', 'sort', 'status'] as const
+
+/** 菜单元素（`SystemMenu` 的 13 个；`parent` / `children` 是关联，不在这张表）。 */
+export const MENU_ELEMENT_SCALARS = [
+  'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name', 'path',
+  'permission', 'sort', 'status', 'type', 'visible',
+] as const
+
+/**
+ * 关联目标行在响应里的内联对象：标量序 + 「提交过的关联」两个槽。
+ *
+ * 六个关联共用它（租户的 `contactUser` / `tenantPackage`、用户的 `roles` /
+ * `depts` / `posts` / `currentArea`、元素的 `updater` / `creator` / `menus` /
+ * `children` / `parent` / `personInCharge`）。差异只有三处：标量序、关联在
+ * 「值 → id 视图」里的位置、字典键。
+ *
+ * 为什么把它做成一共有四个字段的记录而不是每种实体一个接口：键序是**数据**，
+ * 不是类型 —— 声明成接口会逼着每次加一个可写列都改两个文件的类型与实现。
+ */
+export interface TenantNodeViewInput {
+  readonly id: string
+  readonly createTime: string
+  readonly updateTime: string
+  /** 提交过的标量（键是属性名，值已是响应里的形状）。 */
+  readonly scalars: ReadonlyMap<string, unknown>
+  /** 标量序。 */
+  readonly scalarOrder: readonly string[]
+  /** `updater` / `creator` 两个审计关联（`BaseAudit`，排在内联对象最前面）。 */
+  readonly updater?: TenantWriteRefView | undefined
+  readonly creator?: TenantWriteRefView | undefined
+  /** 业务关联：集合关联给 `values`，单值关联给 `node`；键序按提交时的**声明序**。 */
+  readonly associations?: readonly TenantUserAssociationView[] | undefined
+  readonly statusDictText?: string | undefined
+  readonly sexDictText?: string | undefined
+}
+
+/**
+ * 一个内联节点 → JSON 对象。
+ *
+ * 一定要用 `Object.assign` 风格逐个写而不是先造一个带全部键再删：`JSON.stringify`
+ * 保序、对拍按字节比，键的**插入顺序**就是契约。
+ */
+export function tenantNodeViewOf(input: TenantNodeViewInput): Record<string, unknown> {
+  const view: Record<string, unknown> = {
+    id: input.id,
+    createTime: input.createTime,
+    updateTime: input.updateTime,
+  }
+  appendRef(view, 'updater', input.updater)
+  appendRef(view, 'creator', input.creator)
+  appendScalars(view, input.scalars, input.scalarOrder)
+  for (const association of input.associations ?? []) {
+    appendUserAssociation(view, association)
+  }
+  appendRefId(view, 'updater', input.updater)
+  appendRefId(view, 'creator', input.creator)
+  for (const association of input.associations ?? []) {
+    view[association.idName] = association.id
+  }
+  if (input.sexDictText !== undefined) {
+    view.sex_dictText = input.sexDictText
+  }
+  if (input.statusDictText !== undefined) {
+    view.status_dictText = input.statusDictText
+  }
+  return view
+}
+
 function appendScalars(
   view: Record<string, unknown>,
   scalars: ReadonlyMap<string, unknown>,

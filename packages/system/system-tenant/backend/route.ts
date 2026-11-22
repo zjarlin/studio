@@ -10,14 +10,15 @@
  * | `list-by-condition` | POST | 读侧 |
  * | `get-by-website`（**只有租户有**） | GET（匿名） | {@link TenantSiteService} |
  *
- * ## 写侧不在这条路由里
+ * ## 写侧
  *
- * Kotlin 两个 Controller 都是纯 `CrudController<T>`：`create` / `upsert` / `update` /
- * `delete` / `delete-list` 走平台的 `PersistentCrudOperations`，写侧需要
- * `lowcode_runtime_contract` 的校验、`DraftInterceptor` 的审计列填充与逻辑删除
- * 语义 —— TS 侧这套 SPI 还没建。它们在这里是 `reserved`（`NOT_HANDLED` → 404
- * `请求地址不存在`），但**必须在路由表里**：匿名探测在 JVM 上回 401、去掉声明
- * 就会变成 404，等于把「哪些端点还没迁」泄露给未授权调用方。
+ * Kotlin 两个 Controller 都是纯 `CrudController<T>`，写侧走平台的
+ * `PersistentCrudOperations`。TS 侧对应 {@link TenantWriteService} /
+ * {@link TenantPackageWriteService}（`tenant-write.ts`）：契约校验、审计列、
+ * 关联 upsert 与 `data` 计数都在那里，路由只做「鉴权 → 收请求体 → 交给 Service」。
+ *
+ * 五条端点的方法与参数形态照平台：`POST /create`、`POST /upsert`、
+ * `PUT /update`（JSON 体）、`DELETE /delete?id=`、`DELETE /delete-list?ids=`。
  *
  * ## Excel 三端点：JVM 上不存在
  *
@@ -40,12 +41,11 @@
  *
  * 这张表由宿主 `backend-ts/tests/contracts/anonymous-matrix.test.ts` 逐格回放。
  */
-import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import {
   SIMPLE_LIST_ALIASES,
-  crudRouteSpecs,
   legacyFirstParameter,
   legacyIdentifier,
+  legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
   requireLegacyPrincipal,
@@ -59,6 +59,11 @@ import {
 } from '@zjarlin/platform-http/backend'
 import type { TenantConditions, TenantPackageReadService, TenantReadService } from './tenant-read.ts'
 import type { TenantSiteService } from './tenant-site.ts'
+import {
+  receiveTenantWriteBody,
+  type TenantPackageWriteService,
+  type TenantWriteService,
+} from './tenant-write.ts'
 
 /** `/system/tenant`，与 Kotlin `TenantController.routeKey` 一致。 */
 const TENANT_ROUTE_KEY = '/system/tenant'
@@ -100,10 +105,11 @@ const TENANT_QUERY_PARAMETERS: readonly string[] = [
  */
 const PACKAGE_QUERY_PARAMETERS: readonly string[] = ['name', 'remark', 'status']
 
-/** `/system/tenant` 的读侧 + 站点解析。 */
+/** `/system/tenant` 的读侧 + 站点解析 + 写侧。 */
 export function tenantRouteApp(
   read: TenantReadService,
   site: TenantSiteService,
+  write: TenantWriteService,
 ): RouteApp<CallContext> {
   /**
    * 六个 `SIMPLE_LIST` 别名。
@@ -167,13 +173,38 @@ export function tenantRouteApp(
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(receiveTextBody(rawBody))
+        })
+        // 写侧：先鉴权，再读请求体（无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400）。
+        .post('/create', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.create(context, receiveTenantWriteBody(rawBody))
+        })
+        .post('/upsert', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.upsert(context, receiveTenantWriteBody(rawBody))
+        })
+        .put('/update', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.update(context, receiveTenantWriteBody(rawBody))
+        })
+        .delete('/delete', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
+        })
+        .delete('/delete-list', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          // `?ids=1,2` 是 **400**（`List<Long>` 逐值转 Long，逗号不是分隔符），
+          // 只有 `?ids=1&ids=2` 合法 —— 与岗位、角色同一条判据。
+          return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
         }),
-    writeRouteSpecs(TENANT_ROUTE_KEY),
   )
 }
 
-/** `/system/tenant-package` 的读侧（写侧与 Excel 同上：写侧 reserved、Excel 不存在）。 */
-export function tenantPackageRouteApp(read: TenantPackageReadService): RouteApp<CallContext> {
+/** `/system/tenant-package` 的读侧 + 写侧（Excel 不存在：两端契约的 `excel` 都是 `null`）。 */
+export function tenantPackageRouteApp(
+  read: TenantPackageReadService,
+  write: TenantPackageWriteService,
+): RouteApp<CallContext> {
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
@@ -203,28 +234,28 @@ export function tenantPackageRouteApp(read: TenantPackageReadService): RouteApp<
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(receiveTextBody(rawBody))
+        })
+        .post('/create', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.create(context, receiveTenantWriteBody(rawBody))
+        })
+        .post('/upsert', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.upsert(context, receiveTenantWriteBody(rawBody))
+        })
+        .put('/update', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return write.update(context, receiveTenantWriteBody(rawBody))
+        })
+        .delete('/delete', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
+        })
+        .delete('/delete-list', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
         }),
-    writeRouteSpecs(TENANT_PACKAGE_ROUTE_KEY),
   )
-}
-
-/**
- * 两个 Controller 的写侧五个端点：**存在但没迁**。
- *
- * 用 `crudRouteSpecs` 拼而不是手抄 —— 手抄一次就是一遍「增删端点时忘同步」的机会，
- * 而这张表是匿名矩阵的唯一来源（多一条就让某格从 405 变 401，少一条变 404）。
- *
- * - `operations` 只要五个写操作，六个读别名由 `defineRouteApp` 的前两个参数负责；
- * - **不传 `excel`**：两个契约的 `excel` 都是 `null`，JVM 上那三条路径四个方法全 404
- *   （182 实测），传了 `excel` 反而会凭空多出三条匿名 401。
- *
- * 这五条必须进路由表（匿名探测回 401、与 JVM 一致），但 `NOT_HANDLED` 让带令牌
- * 访问得到 404 `请求地址不存在` —— 也就是「端点认得出、逻辑还没迁」。
- */
-function writeRouteSpecs(routeKey: string): readonly LegacyRouteSpec[] {
-  return crudRouteSpecs(routeKey, {
-    operations: ['CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST'],
-  })
 }
 
 function searchParamsOf(request: Request): URLSearchParams {

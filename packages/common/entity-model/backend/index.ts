@@ -33,6 +33,7 @@ export {
   dateTimeText,
   decimalText,
   intOf,
+  javaHashSetOrder,
   jsonOf,
   longSetLiteralOf,
   longSetOf,

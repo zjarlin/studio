@@ -18,6 +18,7 @@ export {
   legacyBodyRef,
   legacyBodyText,
   legacyBodyTextArray,
+  receiveCrudWriteBody,
 } from './legacy-body.ts'
 export {
   isWritable,

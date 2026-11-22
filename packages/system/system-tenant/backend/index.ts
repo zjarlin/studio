@@ -11,10 +11,10 @@
  * `system-api` 的 `readRows`），本包没有一行手写 SQL。唯一的字符串拼接是
  * `system-api` 里的方言表达式（`jsonb` / sqlite 规范签名），那不是本包的事。
  *
- * 写侧（`create` / `upsert` / `update` / `delete` / `delete-list`）**没有**服务：
- * 它们要 `lowcode_runtime_contract` 的校验、`DraftInterceptor` 的审计列填充与
- * 逻辑删除语义，TS 侧这套 SPI 还没建。路由表里仍然声明这五条（匿名 401），
- * 带令牌访问回 404 `请求地址不存在` —— 见 `route.ts` 的 `writeRouteSpecs`。
+ * 写侧五端点（`create` / `upsert` / `update` / `delete` / `delete-list`）归
+ * {@link TenantWriteService} / {@link TenantPackageWriteService}：契约校验、
+ * 审计列、关联 upsert 与 `data` 计数都在 `tenant-write.ts`，判据逐格来自 182 探针
+ * （`pc43`~`pca`）。
  *
  * 前端半边（`frontend/` 的页面、`pages.ts` 的清单）由宿主 `ui` 的 `vue-tsc`
  * 与 Vite 检查，本包的 tsconfig 只含后端与 `shared/`。
@@ -27,4 +27,12 @@ export type { TenantConditions, TenantDbConnection } from './tenant-read.ts'
 export { normalizeTenantWebsite, TenantSiteService } from './tenant-site.ts'
 export type { TenantSiteDbConnection } from './tenant-site.ts'
 export { tenantPackageRouteApp, tenantRouteApp } from './route.ts'
+export {
+  TenantPackageWriteService,
+  TenantWriteService,
+  parsePackageBody,
+  parseTenantBody,
+  receiveTenantWriteBody,
+} from './tenant-write.ts'
+export type { ParsedPackageBody, ParsedTenantBody } from './tenant-write.ts'
 export { SYSTEM_TENANT_ENTITIES, SystemTenant, SystemTenantPackage } from './entities.ts'

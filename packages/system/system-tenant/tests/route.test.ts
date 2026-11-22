@@ -4,16 +4,18 @@ import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
   TenantPackageReadService,
+  TenantPackageWriteService,
   TenantReadService,
   TenantSiteService,
+  TenantWriteService,
   tenantPackageRouteApp,
   tenantRouteApp,
 } from '../backend/index.ts'
 
 /**
  * 两条 `/system/*` 路由的**协议**契约：鉴权先于解析、六个别名各自命中、
- * 派发参数（`pageNo` / `pageSize` / `id`）的边界文案、以及写侧五条必须是
- * `NOT_HANDLED`（让适配器回 404 而不是空结果）。
+ * 派发参数（`pageNo` / `pageSize` / `id`）的边界文案、以及写侧五条怎么把
+ * 请求翻成服务调用（写库语义在 `tenant-write.test.ts`）。
  *
  * 这里用**记录实现**而不是真库：要证明的是「协议怎么翻成语义」，
  * 而「语义怎么落库」在 `tenant-read.test.ts` / `tenant-site.test.ts` 用真 sql.js
@@ -54,6 +56,48 @@ function recordingRead() {
     },
   }
   return { calls, read }
+}
+
+/** 写侧被调用的参数（每次调用一行；`context` 只看 `userId`）。 */
+interface RecordedWrite {
+  readonly create: string[]
+  readonly upsert: string[]
+  readonly update: string[]
+  readonly delete: string[]
+  readonly deleteList: string[][]
+}
+
+/**
+ * 记录型写侧：只把入参折成可断言的字符串，不落库。
+ *
+ * 路由层的判据是「鉴权先于解析、请求体怎么交出去、查询参数怎么转 id」，
+ * 「写库语义」在 `tenant-write.test.ts` 用真 sql.js 证明。
+ */
+function recordingWrite(calls: RecordedWrite): object {
+  const note = (body: Readonly<Record<string, unknown>>, context: CallContext): string =>
+    `${Object.keys(body).join(',')}|${context.principal?.userId ?? 'anon'}`
+  return {
+    async create(context: CallContext, body: Readonly<Record<string, unknown>>) {
+      calls.create.push(note(body, context))
+      return {}
+    },
+    async upsert(context: CallContext, body: Readonly<Record<string, unknown>>) {
+      calls.upsert.push(note(body, context))
+      return {}
+    },
+    async update(context: CallContext, body: Readonly<Record<string, unknown>>) {
+      calls.update.push(note(body, context))
+      return 1
+    },
+    async delete(id: string) {
+      calls.delete.push(id)
+      return true
+    },
+    async deleteList(ids: readonly string[]) {
+      calls.deleteList.push([...ids])
+      return true
+    },
+  }
 }
 
 /** 造一个只带 principal 的上下文；`authorization` 与令牌内容无关，只读角色。 */
@@ -119,23 +163,40 @@ async function expectRejected(
 function tenantModule() {
   const { calls, read } = recordingRead()
   const site = { resolve: read.resolve }
+  const wrote: RecordedWrite = {
+    create: [], upsert: [], update: [], delete: [], deleteList: [],
+  }
+  const write = recordingWrite(wrote)
   return {
     calls,
     read,
-    module: tenantRouteApp(read as unknown as TenantReadService, site as unknown as TenantSiteService),
+    wrote,
+    module: tenantRouteApp(
+      read as unknown as TenantReadService,
+      site as unknown as TenantSiteService,
+      write as unknown as TenantWriteService,
+    ),
   }
 }
 
 function packageModule() {
   const { calls, read } = recordingRead()
+  const wrote: RecordedWrite = {
+    create: [], upsert: [], update: [], delete: [], deleteList: [],
+  }
+  const write = recordingWrite(wrote)
   return {
     calls,
-    module: tenantPackageRouteApp(read as unknown as TenantPackageReadService),
+    wrote,
+    module: tenantPackageRouteApp(
+      read as unknown as TenantPackageReadService,
+      write as unknown as TenantPackageWriteService,
+    ),
   }
 }
 
 describe('路由表：端点集合与匿名标注', () => {
-  test('`/system/tenant` 共 15 条：6 别名 + get-by-website + page + get + POST list-by-condition + 5 写侧 reserved', () => {
+  test('`/system/tenant` 共 15 条：6 别名 + get-by-website + page + get + POST list-by-condition + 5 写侧', () => {
     const { module } = tenantModule()
     // Excel 三端点在 JVM 上**四个方法全 404**（两个契约的 `excel` 都是 `null`），
     // 所以这里**一条都不能有** —— 不是用 reserved 补，那会让它们变成 405。
@@ -149,7 +210,8 @@ describe('路由表：端点集合与匿名标注', () => {
       expect(paths).toContain(`GET /system/tenant/${alias}`)
     }
     expect(paths).toContain('POST /system/tenant/list-by-condition')
-    // 写侧五条必须在表里（匿名探测回 401 而不是 404，否则等于泄露「哪些还没迁」）。
+    // 写侧五条必须**真实注册**（不再走 reserved）：端点表与实现同源，匿名探测
+    // 仍回 401（与 JVM 一致），带令牌则是真实行为。
     expect(paths).toContain('POST /system/tenant/create')
     expect(paths).toContain('POST /system/tenant/upsert')
     expect(paths).toContain('PUT /system/tenant/update')
@@ -363,24 +425,75 @@ describe('`/system/tenant-package` 的读侧', () => {
   })
 })
 
-describe('写侧五条：`reserved` 让适配器回 404（不是空结果）', () => {
-  test('十个写端点（两个模块 × 五条）都回 `NOT_HANDLED`', async () => {
-    const { module } = tenantModule()
-    const { module: packages } = packageModule()
-    const cases: readonly { readonly module: RouteApp<CallContext>; readonly method: string; readonly path: string }[] = [
-      { module, method: 'POST', path: '/system/tenant/create' },
-      { module, method: 'POST', path: '/system/tenant/upsert' },
-      { module, method: 'PUT', path: '/system/tenant/update' },
-      { module, method: 'DELETE', path: '/system/tenant/delete' },
-      { module, method: 'DELETE', path: '/system/tenant/delete-list' },
-      { module: packages, method: 'POST', path: '/system/tenant-package/create' },
-      { module: packages, method: 'POST', path: '/system/tenant-package/upsert' },
-      { module: packages, method: 'PUT', path: '/system/tenant-package/update' },
-      { module: packages, method: 'DELETE', path: '/system/tenant-package/delete' },
-      { module: packages, method: 'DELETE', path: '/system/tenant-package/delete-list' },
+describe('写侧五条：真实实现（不再是 `NOT_HANDLED`）', () => {
+  test('十条写端点（两个模块 × 五条）各自命中自己的服务方法', async () => {
+    const { module, wrote } = tenantModule()
+    const { module: packages, wrote: wrotePackages } = packageModule()
+    const cases: readonly {
+      readonly module: RouteApp<CallContext>
+      readonly wrote: RecordedWrite
+      readonly method: string
+      readonly path: string
+      readonly body?: string
+      readonly query?: string
+      readonly into: 'create' | 'upsert' | 'update' | 'delete' | 'deleteList'
+    }[] = [
+      { module, wrote, method: 'POST', path: '/system/tenant/create', body: '{"name":"a","status":0}', into: 'create' },
+      { module, wrote, method: 'POST', path: '/system/tenant/upsert', body: '{"name":"a","status":0}', into: 'upsert' },
+      { module, wrote, method: 'PUT', path: '/system/tenant/update', body: '{"id":121}', into: 'update' },
+      { module, wrote, method: 'DELETE', path: '/system/tenant/delete', query: 'id=121', into: 'delete' },
+      { module, wrote, method: 'DELETE', path: '/system/tenant/delete-list', query: 'ids=121&ids=122', into: 'deleteList' },
+      { module: packages, wrote: wrotePackages, method: 'POST', path: '/system/tenant-package/create', body: '{"name":"a","status":0}', into: 'create' },
+      { module: packages, wrote: wrotePackages, method: 'POST', path: '/system/tenant-package/upsert', body: '{"name":"a","status":0}', into: 'upsert' },
+      { module: packages, wrote: wrotePackages, method: 'PUT', path: '/system/tenant-package/update', body: '{"id":111}', into: 'update' },
+      { module: packages, wrote: wrotePackages, method: 'DELETE', path: '/system/tenant-package/delete', query: 'id=111', into: 'delete' },
+      { module: packages, wrote: wrotePackages, method: 'DELETE', path: '/system/tenant-package/delete-list', query: 'ids=111', into: 'deleteList' },
     ]
-    for (const { module: target, method, path } of cases) {
-      expect(await call(target, { method, path })).toBe(NOT_HANDLED)
+    for (const one of cases) {
+      const result = await call(one.module, {
+        method: one.method,
+        path: one.path,
+        ...(one.body === undefined ? {} : { rawBody: one.body }),
+        ...(one.query === undefined ? {} : { query: one.query }),
+      })
+      // 不再是 `NOT_HANDLED`（那让适配器回 404）；返回值来自服务本身。
+      expect(result).not.toBe(NOT_HANDLED)
+      expect(one.wrote[one.into]).toHaveLength(1)
     }
+    // 请求体原样交给服务：键集与顺序不变（`receiveCrudWriteBody` 不做归一）。
+    expect(wrote.create).toEqual(['name,status|1'])
+    expect(wrote.delete).toEqual(['121'])
+    expect(wrote.deleteList).toEqual([['121', '122']])
+    expect(wrotePackages.deleteList).toEqual([['111']])
+  })
+
+  test('写侧先鉴权：无令牌时不碰服务（坏请求体也回 401）', async () => {
+    const { module, wrote } = tenantModule()
+    const anonymous = { principal: null, visitTenantId: null, accessToken: null } as unknown as CallContext
+    await expectRejected(
+      async () => await call(module, {
+        method: 'POST',
+        path: '/system/tenant/create',
+        context: anonymous,
+        rawBody: 'not-json',
+      }),
+      'authentication',
+      '未登录或令牌已失效',
+    )
+    expect(wrote.create).toHaveLength(0)
+  })
+
+  test('`delete-list` 的 `?ids=1,2` 是 400（逗号不是分隔符，与岗位、角色同一条判据）', async () => {
+    const { module, wrote } = tenantModule()
+    await expectRejected(
+      async () => await call(module, {
+        method: 'DELETE',
+        path: '/system/tenant/delete-list',
+        query: 'ids=1,2',
+      }),
+      'validation',
+      '请求参数 ids 格式错误',
+    )
+    expect(wrote.deleteList).toHaveLength(0)
   })
 })

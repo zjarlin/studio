@@ -86,6 +86,57 @@ function bodyShapeError(): Error {
   return platformError('validation', LEGACY_BODY_SHAPE_ERROR)
 }
 
+/**
+ * 旧协议**写端点**的请求体判据：`call.receiveCrudEntity<T>()`。
+ *
+ * 这是第三条通道（另两条是 {@link receiveJsonBody} 的 `receive<T>()` 与
+ * `receiveTextBody` 的 `receiveText()` + `readTree`），判据是
+ * `receiveText()` + `objectMapper.readValue`：
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | `text/plain` + 合法 JSON 对象 | **200**（`receiveText()` 不看 `Content-Type`） |
+ * | 不带 `Content-Type` | **200** |
+ * | 空体 / 全空白 | 400 |
+ * | 坏 JSON / 截断 / 尾随垃圾 | 400 |
+ * | `[]` / `123` / `"str"` / `true` | 400 |
+ * | 字面量 `null` | **500**（JVM 是 `getOrElse(...) must not be null`） |
+ * | JSON 对象 + 未知键 | 200（未知键由实体层忽略） |
+ *
+ * 182 实测三组（`/system/tenant` `pb19`/`pb28`、`/system/dept` 文件头第九节、
+ * `/system/post` 同通道），三组逐格一致 —— 所以判据放在共用层，不再各抄一份。
+ *
+ * ## 为什么字面量 `null` 在本函数里也归成 400
+ *
+ * JVM 的那条 500 是 `readValue<XxxDraft>("null")` 在 Kotlin 侧 `!!` 上炸的
+ * 实现细节，不是契约：同一个前端提交 `null` 在 `list-by-condition`（读）上是
+ * 「不带条件」。把它复刻成 500 会让「客户端发了坏形状」在监控里与真正的服务端
+ * 异常混成一类。台账按「有意偏离」记账。
+ *
+ * ## 文案
+ *
+ * JVM 这里回的是 Jackson 的英文栈（`Unrecognized token …` /
+ * `No content to map due to end-of-input…`），前端没有按它分类的分支。本仓既有
+ * 纪律是归一成 {@link LEGACY_BODY_SHAPE_ERROR} 一句中文 —— 与
+ * `receiveDeptWriteBody`（部门写侧）此前的口径完全相同。
+ */
+export function receiveCrudWriteBody(raw: string): Readonly<Record<string, unknown>> {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    throw bodyShapeError()
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(trimmed)
+  } catch {
+    throw bodyShapeError()
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw bodyShapeError()
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
 /** 键是否**出现过**：`undefined` 与缺键都算「没给」，显式 `null` 算「给了空」。 */
 function present(body: Readonly<Record<string, unknown>>, key: string): boolean {
   return key in body
