@@ -126,6 +126,66 @@ export type RuntimeCrudDbConnection = Pick<
   'dialect' | 'manager' | 'transaction' | 'addEntities' | 'removeEntities'
 >
 
+/**
+ * 宿主注入的主键发号器。
+ *
+ * 只为「long 主键、库侧没有默认值」的表存在：`system_mail_account.id` 这类列是
+ * `BIGINT NOT NULL` 且**没有** DEFAULT 或 sequence（Kotlin 侧靠 `BaseSnowflakeId`
+ * 的应用层发号）。`RuntimeCrud` 自己不能造这个值 —— 位布局是平台契约（要落在
+ * 安全整数内、要单调），这份知识在宿主（`legacy-ids.ts`）。
+ *
+ * 返回**十进制字符串**：19 位主键过一遍 `number` 就丢精度（见 `legacy-ids.ts` 的注释）。
+ *
+ * 不注入时，声明 `storage.generate: true` 的 long 主键会落回「库侧生成」分支 ——
+ * 在 PostgreSQL 上那是一条 NOT NULL 报错（宿主配置缺失就该响亮失败，而不是静默改成
+ * 客户端必填）。`iot_simulator` 那条既有登记是客户端显式提交，与发号器无关。
+ */
+export interface RuntimeCrudIdGenerator {
+  next(): string
+}
+
+/**
+ * 本包对主键生成的**唯一**用法：登记声明「这一列的值由服务端补」而客户端又没给值时补一个。
+ *
+ * - `string` 主键：`crypto.randomUUID()`。与迁移前逐字一致，故意不看 `create`：
+ *   字符串主键在本仓的既有登记只有两种形态 —— 客户端显式给（`runtime_resource.code`
+ *   是资源编码，`create: true`，根本走不到这里）与服务端补 UUID（`example_record.id`，
+ *   `create: false`）；没有任何一例是「由库 DEFAULT 生成」。给字符串主键加声明开关
+ *   只会让已有登记静默少一个主键来源（漏写就撞 NOT NULL），收益为零。
+ * - `long` 主键：宿主发号器（`system_mail_account` 这类雪花号表），**必须**显式声明
+ *   `storage.generate: true`。
+ *
+ * ## long 为什么必须显式声明，不能从 `create: false` 推
+ *
+ * `create: false` 只说「客户端提交不了这个值」，它对「值由谁补」**没有**结论：
+ * - 库侧补：`orders.id` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`，`create: false` 是因为
+ *   它本来就该自增，提交 99 会被忽略；
+ * - 应用补：`system_mail_account.id` 是 `BIGINT NOT NULL` 且无 DEFAULT/sequence，
+ *   不补就是撞 NOT NULL。
+ *
+ * 两种表在登记里长得一模一样，只有登记人知道是哪种。早先按 `create: false` 推断，
+ * 宿主一注入发号器，前者就被静默改成应用发号（实测 `orders` 的新行主键从 `'1'`
+ * 变成 `'912203418959872'`）—— 库自增那条路（{@link insertRow}）永远走不到。
+ * 所以判据收敛成一句可核对的声明：`generate: true` 才补，缺省 `false` 一律交回库。
+ *
+ * 主键**可写**时同样不补：那是客户端显式指定的值（`iot_simulator.id` 由应用赋值），
+ * 覆盖它会静默改掉调用方的意图。没有发号器时也不补（`generate: true` 但宿主没接
+ * 发号器 = 宿主配置缺失，`insertRow` 走「库生成」分支，在 PG 上会以 NOT NULL 报错）。
+ */
+function generatedKeyOf(
+  resource: RuntimeResourceDefinition,
+  ids: RuntimeCrudIdGenerator | undefined,
+): string | undefined {
+  const field = resource.idField
+  if (field.type === 'string') {
+    return crypto.randomUUID()
+  }
+  if (!field.generate || field.create || ids === undefined) {
+    return undefined
+  }
+  return ids.next()
+}
+
 interface RuntimeField {
   readonly prop: string
   readonly column: string
@@ -141,6 +201,27 @@ interface RuntimeField {
   readonly nullable: boolean
   readonly create: boolean
   readonly update: boolean
+  /**
+   * 读侧是否出现在响应里。缺省 true。
+   *
+   * 与 `create` / `update` 是**两条轴**：那两个管「能不能写进去」，这一位管
+   * 「能不能读出来」。口令、密钥这类列必须能写（新建账号时要提交）但**永不回显** ——
+   * 只有写白名单时无解：不回显就只能连写入一起关掉。
+   *
+   * `false` 的列从投影里摘掉，于是 `page` / `readRow` / 写接口的响应里都没有这个键；
+   * `metadata` 里列本身保留（表单要能填），但打上 Avue 的 `showColumn: false`，
+   * 表格不会给它留一列。
+   */
+  readonly read: boolean
+  /**
+   * 主键列是否**由服务端补值**（缺省 `false`）。只对 `long` 主键有意义，见
+   * {@link generatedKeyOf}。
+   *
+   * 与 `create` 是两条轴：`create: false` 只表示「客户端提交不了」，值仍可能由库
+   * 自增（`orders.id`）；`generate: true` 才是「库侧不生成，请宿主发号器补」
+   * （`system_mail_account.id`）。这一位必须显式写，不能反推。
+   */
+  readonly generate: boolean
 }
 
 interface RuntimeResourceDefinition {
@@ -209,7 +290,15 @@ export class RuntimeCrud implements RuntimeCrudApi {
   private readonly registered = new Map<string, string>()
   private registryReady: Promise<void> | undefined
 
-  constructor(private readonly db: RuntimeCrudDbConnection) {
+  /**
+   * @param db 已打开的连接（`addEntities` / `removeEntities` 是运行期表的唯一入口）。
+   * @param ids 宿主的主键发号器；只在「long 主键 + 登记 `storage.generate: true` +
+   *   客户端未提交」时被调用，见 {@link RuntimeCrudIdGenerator} 与 {@link generatedKeyOf}。
+   */
+  constructor(
+    private readonly db: RuntimeCrudDbConnection,
+    private readonly ids?: RuntimeCrudIdGenerator,
+  ) {
     if (!isDbDialect(db.dialect)) {
       throw platformError('validation', '不支持的数据库方言')
     }
@@ -286,6 +375,11 @@ export class RuntimeCrud implements RuntimeCrudApi {
       }
       if (!field.update) {
         column.editDisabled = true
+      }
+      if (!field.read) {
+        // 列本身要留在 `option.column` 里（表单得能填、能提交），但表格不该给它留一列。
+        // `showColumn: false` 是 Avue 的表格列开关；`disabled` 不行，那会连表单一起禁掉。
+        column.showColumn = false
       }
     }
     return {
@@ -369,10 +463,19 @@ export class RuntimeCrud implements RuntimeCrudApi {
       field,
       value: parseWriteValue(field, input[field.prop]),
     }))
-    // 字符串主键在服务端生成：登记里的 `id` 是 `create: false` 时客户端根本提交不了它，
-    // 不生成就会写进 NULL 主键。long 主键不在这里补 —— 那由数据库序列 / rowid 负责。
-    if (!selected.some(({ field }) => field.prop === resource.id) && resource.idField.type === 'string') {
-      selected.push({ field: resource.idField, value: crypto.randomUUID() })
+    // 客户端没提交主键时才谈「补值」，判据全在 {@link generatedKeyOf}：
+    //
+    // 1. `string`：UUID（既有行为）；
+    // 2. `long` + 登记显式 `storage.generate: true` + 宿主注入了发号器：
+    //    `system_mail_account.id` 这类列是 `BIGINT NOT NULL` 且没有 DEFAULT/sequence。
+    //
+    // 其余情况一律不补，交回「库侧序列 / rowid」那条路（{@link insertRow}）：
+    // `orders.id` 这种 `create: false` 的库自增列就靠这条走得通。
+    if (!selected.some(({ field }) => field.prop === resource.id)) {
+      const generated = generatedKeyOf(resource, this.ids)
+      if (generated !== undefined) {
+        selected.push({ field: resource.idField, value: generated })
+      }
     }
     validateResourceRegistration(resource, selected)
     const values: Record<string, unknown> = Object.fromEntries(
@@ -708,6 +811,11 @@ function projectRows(
 ): SelectQueryBuilder<ObjectLiteral> {
   const qb = repository.createQueryBuilder(TABLE_ALIAS).select([])
   for (const field of resource.fields) {
+    // `storage.read: false` 的列**不进投影**：它在 SQL 层就不被选中，所以 `page`、
+    // `readRow` 与写接口的响应里都不存在这个键 —— 不是取回来再删，是根本没取。
+    // 口令、密钥列必须是这个形状：脱敏（`****`）仍把长度与是否为空泄漏出去，
+    // 而「不返回」是唯一不泄漏的答案。
+    if (!field.read) continue
     qb.addSelect(
       dialect === 'sqljs' && field.type === 'long'
         ? `CAST(${TABLE_ALIAS}.${field.prop} AS TEXT)`
@@ -748,9 +856,13 @@ function criteriaOf(
  * 同一条语句在事务内拿到的是本会话的 rowid（实测插入两行依次得 `'1'`、`'2'`）。
  * 写成裸 `query()` 会让这一层重新出现一条手写 SQL，而它正是本轮要消掉的东西。
  *
- * 这条分支只在「主键由数据库生成」时走到：本仓现有登记里只有 `runtime_resource`
- * （字符串主键，服务端生成）与 `iot_simulator`（long 主键、客户端必填）两类，
- * 其余 IoT 资源都没有 create 权限 —— 也就是说它是一条防御性分支，不是主路径。
+ * 这条分支在「主键由数据库生成」时走到，三种登记都会命中：
+ *
+ * - 库侧自增：`orders.id`（`INTEGER PRIMARY KEY AUTOINCREMENT`，登记 `create: false`）；
+ * - 客户端必填：`iot_simulator.id`（long 主键、客户端提交，`values` 里已有值，直接返回）；
+ * - 服务端发号：`runtime_resource.code` / `example_record.id`（补值后 `values` 里也有）。
+ *
+ * 前两类是本方法存在的理由：只有它们真的把主键交给库。
  */
 async function insertRow(
   dialect: string,
@@ -845,7 +957,7 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
   if (columns.length === 0) {
     throw platformError('validation', 'option.column 不能为空')
   }
-  const fields = columns.map(parseField)
+  const fields = columns.map((column) => parseField(column, id))
   assertUnique(fields.map((field) => field.prop), '字段 prop')
   assertUnique(fields.map((field) => field.column), '字段 column')
   if (fields.some((field) => field.prop === TENANT_PROP)) {
@@ -906,11 +1018,15 @@ function validateResourceRegistration(
   }
 }
 
-function parseField(value: unknown): RuntimeField {
+function parseField(value: unknown, idProp: string): RuntimeField {
   if (!isJsonObject(value)) {
     throw platformError('validation', '资源字段必须是对象')
   }
   const prop = requiredIdentifier(value.prop, '字段 prop')
+  // 主键永远可读：它是 `rowKey`，也是删除/编辑的入参。摘掉它前端认不出行，
+  // 而「登记人把主键设成不读」没有任何正当场景，所以这里直接钉住而不是报错 ——
+  // 报错会让整条资源（含列表）一起失效，代价远大于收益。
+  const isId = prop === idProp
   const storage = isJsonObject(value.storage) ? value.storage : {}
   const column = storage.column === undefined
     ? prop
@@ -926,6 +1042,12 @@ function parseField(value: unknown): RuntimeField {
     nullable: booleanValue(storage.nullable, true),
     create: booleanValue(storage.create, true),
     update: booleanValue(storage.update, true),
+    // 主键永远可读（理由见上面的 `isId`）：登记写成 `read: false` 也不算数。
+    read: isId || booleanValue(storage.read, true),
+    // 缺省 false：既有登记里没有一例声明过它，必须逐字保持「库侧生成」的旧行为。
+    // 主键可写时这一位无意义（客户端给值），但不去改写登记值 —— `generatedKeyOf`
+    // 会在写入前再看一眼 `create`。
+    generate: booleanValue(storage.generate, false),
   }
 }
 
@@ -1167,6 +1289,10 @@ function normalizeRow(
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const field of resource.fields) {
+    // 不可读列连**键**都不出现：写成 `{ password: null }` 仍然是「这个字段存在」的信号，
+    // 前端 `'password' in row` 会为真。投影已经摘掉它，这里再摘一次键，
+    // 两条出口（`projectRows` / `normalizeRow`）任一条被改坏都还剩下另一条。
+    if (!field.read) continue
     result[field.prop] = normalizeRowValue(field, row[field.prop])
   }
   return result

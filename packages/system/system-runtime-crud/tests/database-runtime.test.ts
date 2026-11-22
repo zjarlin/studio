@@ -14,6 +14,7 @@ import {
   EXAMPLE_RESOURCE,
   READONLY_RESOURCE,
   REGISTRY_RESOURCE,
+  SNOWFLAKE_RESOURCE,
   UNBOUND_RESOURCE,
   exampleRow,
   openRuntimeSqlite,
@@ -716,5 +717,162 @@ describe('缓存与动态实体', () => {
       'RuntimeTable:UnboundRecord',
       'RuntimeTable:DecimalRecord',
     ]))
+  })
+})
+
+describe('读侧隐藏与主键发号', () => {
+  /**
+   * 这两件事从前都表达不了，而它们是同一个真实问题的两半：
+   * `system_mail_account` 的主键是 `BIGINT NOT NULL` 且没有 DEFAULT，口令列能写不能读。
+   */
+  async function withSnowflake(
+    ids: { next(): string } | undefined,
+  ): Promise<RuntimeCrud> {
+    await registerResource(db, SNOWFLAKE_RESOURCE)
+    return new RuntimeCrud(db, ids)
+  }
+
+  test('storage.read:false 的列不进列表、不进详情、也不进写接口响应', async () => {
+    let next = 0
+    const runtime = await withSnowflake({
+      next: () => `90${++next}`,
+    })
+    const context = signedIn(['GET:/snowflake', 'POST:/snowflake'])
+
+    const created = await runtime.create('SnowflakeRecord', context, {
+      host: 'smtp.example.com',
+      password: 's3cret',
+      createTime: '2026-11-22 10:00:00',
+    }) as Record<string, unknown>
+
+    // 写进去了（能写），但响应里连**键**都没有（不能读）。
+    expect(created).not.toHaveProperty('password')
+    expect(Object.keys(created)).not.toContain('password')
+    // 库里确实存了值：这条与上一条一起才证明是「不回显」而不是「没写」。
+    const stored = await db.query<{ password: string }>(
+      'SELECT password FROM snowflake_record WHERE id = ?',
+      [created.id],
+    )
+    expect(stored.rows[0]?.password).toBe('s3cret')
+
+    const page = await runtime.page('SnowflakeRecord', context, {}) as {
+      readonly list: readonly Record<string, unknown>[]
+      readonly total: string
+    }
+    expect(page.total).toBe('1')
+    expect(page.list[0]).not.toHaveProperty('password')
+  })
+
+  test('metadata 保留隐藏列（表单要能填），但打上 showColumn:false', async () => {
+    const runtime = await withSnowflake({ next: () => '1' })
+    const metadata = await runtime.metadata('SnowflakeRecord', signedIn(['GET:/snowflake'])) as {
+      readonly option: { readonly column: readonly Record<string, unknown>[] }
+    }
+    const password = metadata.option.column.find((column) => column.prop === 'password')
+    // 列必须在：`addDisabled` 之类只表达「不可写」，把列整个删掉表单就没法提交口令了。
+    expect(password).toBeDefined()
+    expect(password?.showColumn).toBe(false)
+    // 内部写入策略不能泄漏到浏览器（`storage` 一律剥离）。
+    expect(password).not.toHaveProperty('storage')
+  })
+
+  test('long 主键登记为不可写时用注入器补号，且只补一次', async () => {
+    // `system_mail_account` 就是这一格：主键 `BIGINT NOT NULL`、无 DEFAULT/sequence，
+    // 客户端又因为 `create: false` 提交不了它。
+    let called = 0
+    const runtime = await withSnowflake({ next: () => { called += 1; return '9001' } })
+    const created = await runtime.create(
+      'SnowflakeRecord',
+      signedIn(['GET:/snowflake', 'POST:/snowflake']),
+      { host: 'h', createTime: '2026-11-22 10:00:00' },
+    ) as Record<string, unknown>
+    expect(created.id).toBe('9001')
+    expect(called).toBe(1)
+  })
+
+  test('long 主键登记为可写时注入器不被调用，客户端给什么就是什么', async () => {
+    // `iot_simulator.id` 就是这么用的：应用层赋值，服务端覆盖它等于改掉调用方意图。
+    let called = 0
+    const runtime = await withSnowflake({ next: () => { called += 1; return '9999' } })
+    await db.query(
+      'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+      ['WritableKeyRecord', JSON.stringify({
+        ...SNOWFLAKE_RESOURCE,
+        code: 'WritableKeyRecord',
+        option: {
+          ...SNOWFLAKE_RESOURCE.option,
+          column: SNOWFLAKE_RESOURCE.option.column.map((column) =>
+            column.prop === 'id'
+              ? { ...column, storage: { ...column.storage, create: true } }
+              : column),
+        },
+      })],
+    )
+    await runtime.create(
+      'WritableKeyRecord',
+      signedIn(['GET:/snowflake', 'POST:/snowflake']),
+      { id: '4242', host: 'h', createTime: '2026-11-22 10:00:00' },
+    )
+    expect(called).toBe(0)
+    const rows = await db.query<{ id: unknown }>('SELECT CAST(id AS TEXT) AS id FROM snowflake_record')
+    expect(rows.rows[0]?.id).toBe('4242')
+  })
+
+  test('create:false 但没声明 storage.generate 时不补号：主键仍由库生成', async () => {
+    // 这条是「按 create 反推补值」那个回归的守门用例。`generated_record.id` 是
+    // `INTEGER PRIMARY KEY AUTOINCREMENT`：登记 `create: false` 只表示客户端提交不了它，
+    // 值该由库自增。宿主注入发号器之后，若判据退回 `create: false`，这里会变成 `'9012'`。
+    await db.query(
+      'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+      ['AutoKeyRecord', JSON.stringify({
+        code: 'AutoKeyRecord',
+        table: 'generated_record',
+        id: 'id',
+        permissions: {
+          read: 'GET:/generated', create: 'POST:/generated', update: '', delete: '',
+        },
+        option: {
+          title: '自增主键记录',
+          column: [
+            { prop: 'id', type: 'number', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false } },
+            { prop: 'label', type: 'input', storage: { column: 'label', type: 'string', nullable: true } },
+          ],
+        },
+      })],
+    )
+    let called = 0
+    const withIds = new RuntimeCrud(db, { next: () => { called += 1; return '9012' } })
+    const created = await withIds.create(
+      'AutoKeyRecord',
+      signedIn(['GET:/generated', 'POST:/generated']),
+      { label: '一' },
+    ) as Record<string, unknown>
+    expect(called).toBe(0)
+    expect(created.id).toBe('1')
+  })
+
+  test('没有注入器时不补号：交给数据库，sql.js 上落成 rowid', async () => {
+    // 这条 fixture **不能**复现 PostgreSQL 的失败：SQLite 里 `INTEGER PRIMARY KEY`
+    // 是 rowid 的别名，即使写了 `NOT NULL`，不交值也会自增（实测 `id` 得 1）。
+    // 所以这里断言的是「本包没有插手」，而不是「写入失败」——
+    // 「PG 上这张表不交主键会撞 NOT NULL」由同一份夹具的 pg 版本验证：
+    // 那里 `snowflake_record.id` 是 `BIGINT PRIMARY KEY` 且没有序列。
+    const runtime = await withSnowflake(undefined)
+    const attempt = runtime.create(
+      'SnowflakeRecord',
+      signedIn(['GET:/snowflake', 'POST:/snowflake']),
+      { host: 'h', createTime: '2026-11-22 10:00:00' },
+    )
+    if (db.dialect === 'postgres') {
+      // 方言差异在这里落地：不交主键在 PG 上是错误，在 SQLite 上是 rowid 自增。
+      let failed: unknown
+      await attempt.catch((error: unknown) => { failed = error })
+      expect(failed).toBeDefined()
+      expect(await rowCount(db, 'snowflake_record')).toBe(0)
+      return
+    }
+    const created = await attempt as Record<string, unknown>
+    expect(created.id).toBeDefined()
+    expect(await rowCount(db, 'snowflake_record')).toBe(1)
   })
 })

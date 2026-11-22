@@ -67,6 +67,18 @@ CREATE TABLE generated_record (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   label TEXT
 );
+
+-- 对齐生产 system_mail_account 的形状：BIGINT 主键没有 DEFAULT 也没有
+-- AUTOINCREMENT（Kotlin 侧靠应用层雪花号发号），外加一个「能写不能读」的口令列。
+-- 这两条正是运行期 CRUD 之前表达不了的两件事。
+-- 注意：本段在模板字符串里，不要写反引号。
+CREATE TABLE snowflake_record (
+  id INTEGER NOT NULL,
+  host TEXT NOT NULL,
+  password TEXT,
+  create_time TIMESTAMP NOT NULL,
+  PRIMARY KEY (id)
+);
 `
 
 /**
@@ -167,6 +179,35 @@ export const GENERATED_RESOURCE = {
     column: [
       { prop: 'id', type: 'number', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false } },
       { prop: 'label', type: 'input', storage: { column: 'label', type: 'string', nullable: true } },
+    ],
+  },
+} as const
+
+/**
+ * 「long 主键 + 无默认值 + 隐藏列」的资源，对齐 `system_mail_account`。
+ *
+ * 三件事必须同时成立才能复现生产形状：主键是 `long`（不是 string，所以走不到 UUID
+ * 那条补号分支）、登记为 `create: false`（客户端提交不了）、库里没有 DEFAULT/自增
+ * （所以不补就是撞 NOT NULL）。`password` 则是「能写不能读」那一轴。
+ */
+export const SNOWFLAKE_RESOURCE = {
+  code: 'SnowflakeRecord',
+  table: 'snowflake_record',
+  id: 'id',
+  permissions: {
+    read: 'GET:/snowflake',
+    create: 'POST:/snowflake',
+    update: 'PUT:/snowflake',
+    delete: 'DELETE:/snowflake',
+  },
+  option: {
+    title: '发号主键记录',
+    column: [
+      { prop: 'id', type: 'number', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+      { prop: 'host', type: 'input', storage: { column: 'host', type: 'string', nullable: false } },
+      // 能写（新建账号要提交口令）但永不回显。
+      { prop: 'password', type: 'password', storage: { column: 'password', type: 'string', nullable: true, read: false } },
+      { prop: 'createTime', type: 'datetime', storage: { column: 'create_time', type: 'datetime', nullable: false } },
     ],
   },
 } as const
@@ -396,6 +437,17 @@ export async function openRuntimePostgres(url: string): Promise<DbConnection> {
     `CREATE TABLE generated_record (
       id BIGSERIAL PRIMARY KEY,
       label VARCHAR(255)
+    )`,
+    // 与 SQLite 侧同名同形，但主键**没有**序列：PostgreSQL 里 `BIGINT PRIMARY KEY`
+    // 不会自增，不交值就撞 NOT NULL —— 这正是 `system_mail_account` 的行为，
+    // 与 SQLite 的 rowid 别名语义形成对照（那是一处真实方言差异，不是夹具缺陷）。
+    `DROP TABLE IF EXISTS snowflake_record`,
+    `CREATE TABLE snowflake_record (
+      id BIGINT NOT NULL,
+      host VARCHAR(255) NOT NULL,
+      password VARCHAR(255),
+      create_time TIMESTAMP NOT NULL,
+      PRIMARY KEY (id)
     )`,
   ]
   for (const statement of statements) {

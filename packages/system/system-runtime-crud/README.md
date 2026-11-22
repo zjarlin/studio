@@ -11,6 +11,7 @@
 | `.`、`./backend` | `canonicalDecimal`、`canonicalLong` | 小数与 64 位整数的精确规范化函数 |
 | `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`dialect` / `manager` / `transaction` / `addEntities` / `removeEntities`） |
 | `.`、`./backend` | `runtimeCrudRouteApp` | 旧 `/admin-api/runtime-crud/**` 六端点（`defineRouteApp` → `new Elysia()`） |
+| `.`、`./backend` | `RuntimeCrudIdGenerator` | 宿主主键发号器：`next(): string`，只在「long 主键 + 登记 `storage.generate: true` + 客户端未提交」时被调用 |
 
 `RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，用 TypeORM 消费数据库，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。支持的数据库方言为 `postgres` 与 `sqljs`；宿主既有的 `DbConnection` 直接结构化传入，无需包装。
 
@@ -50,19 +51,37 @@
 import {
   RuntimeCrud,
   type RuntimeCrudDbConnection,
+  type RuntimeCrudIdGenerator,
 } from '@zjarlin/system-runtime-crud/backend'
 
-const runtime = new RuntimeCrud(db satisfies RuntimeCrudDbConnection)
+// 第二个参数只在「long 主键、库侧没有 DEFAULT/sequence」时才需要：
+// 那种主键客户端提交不了（`storage.create: false`），只能由宿主按自己的位布局补值，
+// 所以登记里必须同时写 `storage.generate: true` —— 光凭 `create: false` 推不出来，
+// 库自增主键（`orders.id`）也长这个样子。
+const ids: RuntimeCrudIdGenerator = { next: () => legacyIdGenerator.next() }
+
+const runtime = new RuntimeCrud(db satisfies RuntimeCrudDbConnection, ids)
 const resources = await runtime.resources(context)
 ```
 
 ## 资源约束
 
-资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions`、`menu` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`；它不会出现在 metadata 响应里。资源列表和 metadata 会返回 `metadataEditable`，表示当前调用方是否能修改 `runtime_resource.definition`。
+资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions`、`menu` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`、`read`、`generate`；它不会出现在 metadata 响应里。资源列表和 metadata 会返回 `metadataEditable`，表示当前调用方是否能修改 `runtime_resource.definition`。
 
 `menu` 用于运行期菜单遍历：`name`、`path`、`parent`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
 
-`storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。查询与写入只接受已登记字段，表名、列名先通过标识符白名单校验。租户资源要求调用上下文显式提供 `visitTenantId`；服务端只用这个访问租户填充和限定查询、写入、更新与删除。
+`storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。
+`storage.read` 是**另一条轴**（缺省 `true`）：`false` 表示这一列能写不能读 —— 口令、密钥这类列必须能提交，
+但永不回显。它在两处同时生效：`projectRows()` 不 SELECT 这一列，`normalizeRow()` 连键都不产生
+（写成 `{ password: null }` 仍然是「这个字段存在」的信号）。`metadata` 里该列**保留**（表单要能填），
+只是打上 Avue 的 `showColumn: false`，表格不给它留一列；主键永远可读，因为它是 `rowKey`。
+`storage.generate`（缺省 `false`）只对 `long` 主键有意义：`true` 表示「库侧不生成，请宿主的
+`RuntimeCrudIdGenerator` 补值」。它**不**能从 `create: false` 推出 —— 那一句只表示「客户端提交不了」，
+库自增主键（`orders.id` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`）同样 `create: false`，
+多补一个值会把主键从 `1` 变成雪花号，并且让「库生成」那条方言分支永远走不到。
+`string` 主键没有这一位：一律 `crypto.randomUUID()`，与迁移前逐字一致。
+
+查询与写入只接受已登记字段，表名、列名先通过标识符白名单校验。租户资源要求调用上下文显式提供 `visitTenantId`；服务端只用这个访问租户填充和限定查询、写入、更新与删除。
 
 metadata 会递归剥离所有层级的 `storage`，包括子表列。资源列表会跳过损坏的登记项，其它可用资源仍可列出；直接访问损坏资源时仍返回明确的校验错误。分页 `total` 使用精确十进制字符串，避免大表计数越过 JavaScript 安全整数后失真。
 
@@ -117,9 +136,11 @@ TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun run test  # 加上 Postgr
 归一为 `'1'`，已失真的 `number` 与非法词法按类型报校验错误），`decimal` 经 `canonicalDecimal()`。
 不要把驱动原文直接透传给前端 —— 否则同一个字段「刚写进去的」和「读回来的」是两种写法。
 
-`bun test tests` 在 `okm252`（Bun 1.4.2）于 2026-11-22 复跑为 `62 pass / 0 fail`
-（8 `canonical` + 45 `database-runtime` + 8 `route` + 1 `dialect-parity` 的 sql.js 一侧）；
-加上 `TS_PG_URL` 后为 `63 pass / 0 fail`，同一轮 `bun x tsc --noEmit -p tsconfig.json` 退出码 0。
+`bun test tests` 在 `okm252`（Bun 1.4.2）于 2026-11-22 复跑为 `68 pass / 1 skip / 0 fail / 202 expect`
+（其中 `1 skip` 是 `dialect-parity` 的 PostgreSQL 一侧，本机没有 PG 时跳过的既有形态）；
+加上 `TS_PG_URL` 后 skip 会变成实跑，同一轮 `node node_modules/.bin/tsc --noEmit` 退出码 0。
+本轮为「读侧隐藏与主键发号」补了 4 条用例，并做了 4 次变异验证（分别移除 `projectRows` 的排除、
+`normalizeRow` 的排除、注入器调用、以及恢复后全绿）—— 每条都能让对应断言变红，不是「写了就绿」。
 用例数不是稳定数字：本包正在被逐条补用例，引用具体条数时以当轮输出为准，不要把它当作固定基线。
 
 ## 依赖与验证
