@@ -51,23 +51,29 @@
  * 时**整个键不出现**（`NON_NULL` 序列化）。
  */
 
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
+  type ConditionClause,
   type EntityConditionSpec,
   type EntityScalar,
   entityConditions,
   parameterConditions,
   type ParameterConditions,
   type QueryFieldSpec,
-} from './legacy-conditions.ts'
-import {
   boolOf,
   dateTimeText,
   optional,
   optionalInt,
   optionalText,
-} from './legacy-rows.ts'
+  andCondition,
+  countRows,
+  EMPTY_CLAUSE,
+  type Ordering,
+  type ProjectionColumn,
+  readRows,
+} from '@zjarlin/system-api/backend'
+
 import type { MenuCatalogDbConnection } from './contract.ts'
 import {
   buildDeptBreadcrumb,
@@ -80,61 +86,75 @@ import {
 const COMMON_STATUS_DICT = 'common_status'
 
 /**
- * 部门列的投影。
+ * 部门列的投影：**别名限定的属性名 + 原始列名做输出键**。
  *
  * 编号列走 `CAST(... AS TEXT)`，与菜单读侧同一纪律：`pg` 会把 `int8` 交给驱动时
  * 保持字符串，而 sql.js 会交成 JS `number` —— 一旦编号越过 2^53，`String(row.id)`
  * 拿到的已经是舍入过的值，`parent` 认错亲、`breadcrumb?nodeId=` 再也查不回同一行。
  * 在 SQL 侧就 CAST 掉，两种方言给出同一份精确原文。
  *
+ * 输出键（`as`）保留**原始列名**（`leaf_flag` / `parent_id`…）：本文件下面所有
+ * `deptViewOf` / `deptTreeRowOf` 都按列名键取值，那是协议形状的唯一事实源。
+ * `select` 里写的是**实体属性名**（`d.leafFlag`），由 TypeORM 翻成真实列名 ——
+ * 实体属性改名时这里会跟着报错，而写列名只会在真库上静默返回 `undefined`。
+ *
  * 不选 `updater` / `creator`：`buildResponseFetcher` 的 `fetchPaths` 里没有它们，
  * `allScalarFields()` 也不覆盖关联，实测响应里确实没有这两个键。
  */
-const DEPT_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'create_time',
-  'update_time',
-  'email',
-  'leaf_flag',
-  'name',
-  'phone',
-  'sort',
-  'status',
-  'CAST(tenant_id AS TEXT) AS tenant_id',
-  'CAST(parent_id AS TEXT) AS parent_id',
-  'CAST(leader_user_id AS TEXT) AS leader_user_id',
-].join(', ')
+const DEPT_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(d.id AS TEXT)', as: 'id' },
+  { select: 'd.createTime', as: 'create_time' },
+  { select: 'd.updateTime', as: 'update_time' },
+  { select: 'd.email', as: 'email' },
+  { select: 'd.leafFlag', as: 'leaf_flag' },
+  { select: 'd.name', as: 'name' },
+  { select: 'd.phone', as: 'phone' },
+  { select: 'd.sort', as: 'sort' },
+  { select: 'd.status', as: 'status' },
+  { select: 'CAST(d.tenantId AS TEXT)', as: 'tenant_id' },
+  { select: 'CAST(d.parentId AS TEXT)', as: 'parent_id' },
+  { select: 'CAST(d.leaderUserId AS TEXT)', as: 'leader_user_id' },
+]
 
 /**
  * `system_users` 的投影：`allScalarFields()` 减去 `excludePaths` 里的 `password`。
  *
- * 二十个标量一个不能少 —— 负责人的形状是「全标量、null 即缺键」，少投影一列
+ * 十九个标量一个不能少 —— 负责人的形状是「全标量、null 即缺键」，少投影一列
  * 不会报错，只会让某个真实用户填过的字段在响应里静默消失。
  */
-const USER_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'create_time',
-  'update_time',
-  'avatar',
-  'detail_address',
-  'email',
-  'entry_date',
-  'id_card',
-  'login_date',
-  'login_ip',
-  'mobile',
-  'nation',
-  'native_place',
-  'nickname',
-  'realname',
-  'remark',
-  'sex',
-  'status',
-  'CAST(tenant_id AS TEXT) AS tenant_id',
-  'user_type',
-  'username',
-  'work_no',
-].join(', ')
+const USER_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(u.id AS TEXT)', as: 'id' },
+  { select: 'u.createTime', as: 'create_time' },
+  { select: 'u.updateTime', as: 'update_time' },
+  { select: 'u.avatar', as: 'avatar' },
+  { select: 'u.detailAddress', as: 'detail_address' },
+  { select: 'u.email', as: 'email' },
+  { select: 'u.entryDate', as: 'entry_date' },
+  { select: 'u.idCard', as: 'id_card' },
+  { select: 'u.loginDate', as: 'login_date' },
+  { select: 'u.loginIp', as: 'login_ip' },
+  { select: 'u.mobile', as: 'mobile' },
+  { select: 'u.nation', as: 'nation' },
+  { select: 'u.nativePlace', as: 'native_place' },
+  { select: 'u.nickname', as: 'nickname' },
+  { select: 'u.realname', as: 'realname' },
+  { select: 'u.remark', as: 'remark' },
+  { select: 'u.sex', as: 'sex' },
+  { select: 'u.status', as: 'status' },
+  { select: 'CAST(u.tenantId AS TEXT)', as: 'tenant_id' },
+  { select: 'u.userType', as: 'user_type' },
+  { select: 'u.username', as: 'username' },
+  { select: 'u.workNo', as: 'work_no' },
+]
+
+/** 实体元数据名；宿主的 `db.setEntities` 负责注册（`@zjarlin/entity-model`）。 */
+const DEPT_ENTITY = 'SystemDept'
+const USER_ENTITY = 'SystemUser'
+const DICT_DATA_ENTITY = 'DictData'
+
+/** 部门读侧统一用 `d` 作别名，用户用 `u`。 */
+const DEPT_ALIAS = 'd'
+const USER_ALIAS = 'u'
 
 /**
  * 排序子句必须写表限定的**原始列名**。
@@ -143,8 +163,11 @@ const USER_COLUMNS = [
  * 解析成那个文本别名，数值序会变成字典序（`'9…'` 落在 `'101…'` 后面）。
  * 同一个坑在 `system-foundation` 与菜单读侧都踩过。
  */
-const DEPT_ORDER_BY_ID_DESC = 'ORDER BY system_dept.id DESC'
-const DEPT_ORDER_BY_SORT = 'ORDER BY system_dept.sort ASC, system_dept.id ASC'
+const DEPT_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'd.id', direction: 'DESC' }]
+const DEPT_ORDER_BY_SORT: readonly Ordering[] = [
+  { column: 'd.sort', direction: 'ASC' },
+  { column: 'd.id', direction: 'ASC' },
+]
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」，见 {@link DeptReadService.findPage}。 */
 const NO_LIMIT = 2147483647
@@ -318,17 +341,14 @@ export class DeptReadService {
     conditions: DeptConditions = {},
     visitTenantId: number | null = null,
   ): Promise<readonly DeptView[]> {
-    const { where, values } = parameterConditions(
+    const built = parameterConditions(
       conditions,
       DEPT_QUERY_FIELDS,
       visitTenantId,
       this.db.dialect,
-      'system_dept.tenant_id',
+      `${DEPT_ALIAS}.tenantId`,
     )
-    const rows = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept${where}`,
-      values,
-    )
+    const rows = await this.deptRows((qb) => andCondition(qb, built))
     return this.viewsOf(rows)
   }
 
@@ -362,18 +382,15 @@ export class DeptReadService {
     conditions: DeptConditions = {},
     visitTenantId: number | null = null,
   ): Promise<DeptPage> {
-    const { where, values } = parameterConditions(
+    const built = parameterConditions(
       conditions,
       DEPT_QUERY_FIELDS,
       visitTenantId,
       this.db.dialect,
-      'system_dept.tenant_id',
+      `${DEPT_ALIAS}.tenantId`,
     )
     if (pageSize === -1 || pageSize === 0 || pageSize === NO_LIMIT) {
-      const rows = await this.rows(
-        `SELECT ${DEPT_COLUMNS} FROM system_dept${where} ${DEPT_ORDER_BY_ID_DESC}`,
-        values,
-      )
+      const rows = await this.deptRows((qb) => andCondition(qb, built), DEPT_ORDER_BY_ID_DESC)
       return { list: await this.viewsOf(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -383,14 +400,15 @@ export class DeptReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = await this.count(where, values)
+    const total = String(await this.deptCount(built))
     if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
       // 这一页不可能有数据，但 `total` 仍要真实：前端拿它算总页数。
       return { list: [], total }
     }
-    const rows = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept${where} ${DEPT_ORDER_BY_ID_DESC} LIMIT ? OFFSET ?`,
-      [...values, pageSize, offset],
+    const rows = await this.deptRows(
+      (qb) => andCondition(qb, built),
+      DEPT_ORDER_BY_ID_DESC,
+      { limit: pageSize, offset },
     )
     return { list: await this.viewsOf(rows), total }
   }
@@ -416,30 +434,28 @@ export class DeptReadService {
     condition: Readonly<Record<string, unknown>>,
     visitTenantId: number | null = null,
   ): Promise<readonly DeptView[]> {
-    const { conditions, values } = entityConditions(condition, DEPT_ENTITY_SPEC, this.db.dialect)
-    const where = [...conditions]
-    const params = [...values]
-    if (visitTenantId !== null) {
-      where.push('system_dept.tenant_id = ?')
-      params.push(visitTenantId)
-    }
-    const clause = where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`
-    const rows = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept${clause} ${DEPT_ORDER_BY_ID_DESC}`,
-      params,
+    const built = entityConditions(condition, DEPT_ENTITY_SPEC, this.db.dialect)
+    const tenant: ConditionClause = visitTenantId === null
+      ? EMPTY_CLAUSE
+      : { clause: `${DEPT_ALIAS}.tenantId = :deptTenantId`, params: { deptTenantId: visitTenantId }, isEmpty: false }
+    const rows = await this.deptRows(
+      (qb) => andCondition(andCondition(qb, built), tenant),
+      DEPT_ORDER_BY_ID_DESC,
     )
     return this.viewsOf(rows)
   }
 
   /** `get?id=`：形状与 `list` 的行相同；不存在时回 `null`（不是 404）。 */
   async findOne(id: string, visitTenantId: number | null = null): Promise<DeptView | null> {
-    const where = visitTenantId === null
-      ? 'system_dept.id = ?'
-      : 'system_dept.id = ? AND system_dept.tenant_id = ?'
-    const values = visitTenantId === null ? [id] : [id, visitTenantId]
-    const rows = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept WHERE ${where} LIMIT 1`,
-      values,
+    const rows = await this.deptRows(
+      (qb) => {
+        const byId = qb.where('CAST(d.id AS TEXT) = :deptId', { deptId: id })
+        return visitTenantId === null
+          ? byId
+          : byId.andWhere('d.tenantId = :deptTenantId', { deptTenantId: visitTenantId })
+      },
+      [],
+      { limit: 1 },
     )
     const [view] = await this.viewsOf(rows)
     return view ?? null
@@ -485,11 +501,11 @@ export class DeptReadService {
    * 「`tree` 的 `status_dictText` 是空串」成为一个只在改字段顺序时才暴露的缺陷。
    */
   private async treeRows(visitTenantId: number | null): Promise<readonly DeptTreeRow[]> {
-    const where = visitTenantId === null ? '' : ' WHERE system_dept.tenant_id = ?'
-    const values = visitTenantId === null ? [] : [visitTenantId]
-    const rows = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept${where} ${DEPT_ORDER_BY_SORT}`,
-      values,
+    const rows = await this.deptRows(
+      (qb) => (visitTenantId === null
+        ? qb
+        : qb.where('d.tenantId = :deptTenantId', { deptTenantId: visitTenantId })),
+      DEPT_ORDER_BY_SORT,
     )
     if (rows.length === 0) {
       return []
@@ -530,10 +546,8 @@ export class DeptReadService {
     if (ids.length === 0) {
       return new Map()
     }
-    const found = await this.rows(
-      `SELECT ${DEPT_COLUMNS} FROM system_dept
-       WHERE system_dept.id IN (${ids.map(() => '?').join(', ')})`,
-      ids,
+    const found = await this.deptRows(
+      (qb) => qb.where('CAST(d.id AS TEXT) IN (:...deptIds)', { deptIds: ids }),
     )
     return new Map(found.map((row) => [String(row.id), row]))
   }
@@ -548,10 +562,8 @@ export class DeptReadService {
       return new Map()
     }
     const labels = await this.statusLabels()
-    const users = await this.rowsGeneric<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM system_users
-       WHERE system_users.id IN (${ids.map(() => '?').join(', ')})`,
-      ids,
+    const users = await this.userRows(
+      (qb) => qb.where('CAST(u.id AS TEXT) IN (:...userIds)', { userIds: ids }),
     )
     return new Map(users.map((user) => [String(user.id), personInChargeOf(user, labels)]))
   }
@@ -563,34 +575,80 @@ export class DeptReadService {
    * 管理页改这两条文案，写死会让「改了字典但部门标签没变」。菜单读侧同一份判据。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await this.rowsGeneric<{ value: unknown; label: unknown }>(
-      `SELECT value, label FROM system_dict_data WHERE dict_type = ? AND deleted = 0`,
-      [COMMON_STATUS_DICT],
+    const rows = await this.dictionaryRows(
+      [
+        { select: 'dd.value', as: 'value' },
+        { select: 'dd.label', as: 'label' },
+      ],
+      (qb) => qb
+        .where('dd.dictType = :statusDict', { statusDict: COMMON_STATUS_DICT })
+        // `deleted = 0`（**精确等于**，不是 `<> 1`）：这条判据是从 Kotlin 侧照抄的
+        // 既有条件，字典表取值只有 0/1，两种写法结果相同；保持原样是为了让
+        // 「这一条与 `@LogicalDeleted` 无关」这件事一眼可见。
+        .andWhere('dd.deleted = :notDeleted', { notDeleted: 0 }),
     )
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 
-  private async count(where: string, values: readonly unknown[]): Promise<string> {
-    const rows = await this.rowsGeneric<{ total: unknown }>(
-      `SELECT COUNT(*) AS total FROM system_dept${where}`,
-      values,
-    )
-    const raw = rows[0]?.total
-    // PostgreSQL 的 `COUNT(*)` 是 `int8`（驱动给字符串），sql.js 给 number。
-    return raw === null || raw === undefined ? '0' : String(raw)
+  /**
+   * 部门行的唯一读入口。
+   *
+   * **所有部门读都从这里出**：投影、条件、排序、分页只有这一份实现，于是
+   * 「`COUNT(*)` 与列表用了不同的 WHERE」「某个端点忘了 CAST id」这类缺陷
+   * 在结构上不可能发生 —— 它们以前是五个各自拼 SQL 的方法。
+   */
+  private deptRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+    order: readonly Ordering[] = [],
+    page?: { readonly limit: number; readonly offset?: number },
+  ): Promise<DeptRow[]> {
+    return readRows<DeptRow>({
+      manager: this.db.manager(),
+      entity: DEPT_ENTITY,
+      alias: DEPT_ALIAS,
+      columns: DEPT_COLUMNS,
+      where,
+      order,
+      ...(page === undefined ? {} : { page }),
+    })
   }
 
-  private rows(text: string, values: readonly unknown[] = []): Promise<DeptRow[]> {
-    return this.rowsGeneric<DeptRow>(text, values)
+  /** 与 {@link deptRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
+  private deptCount(built: ConditionClause): Promise<number> {
+    return countRows({
+      manager: this.db.manager(),
+      entity: DEPT_ENTITY,
+      alias: DEPT_ALIAS,
+      where: (qb) => andCondition(qb, built),
+    })
   }
 
-  private async rowsGeneric<R extends object>(
-    text: string,
-    values: readonly unknown[] = [],
-  ): Promise<R[]> {
-    const result = await this.db.query<R>(toDialectPlaceholders(this.db.dialect, text), values)
-    return result.rows
+  private userRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+  ): Promise<UserRow[]> {
+    return readRows<UserRow>({
+      manager: this.db.manager(),
+      entity: USER_ENTITY,
+      alias: USER_ALIAS,
+      columns: USER_COLUMNS,
+      where,
+    })
   }
+
+  /** 字典表的小读：投影 + 条件，无排序无分页。 */
+  private dictionaryRows(
+    columns: readonly ProjectionColumn[],
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+  ): Promise<{ value: unknown; label: unknown }[]> {
+    return readRows<{ value: unknown; label: unknown }>({
+      manager: this.db.manager(),
+      entity: DICT_DATA_ENTITY,
+      alias: 'dd',
+      columns,
+      where,
+    })
+  }
+
 }
 
 /** 树 / 面包屑节点在纯逻辑层的形状：标量 + 裸外键。 */
@@ -766,19 +824,19 @@ function withDeptChildren(
  * - 重复键取第一个（`?status=0&status=1` 按 `0`），与委托参数的「重复即 400」不同。
  */
 const DEPT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'email', column: 'system_dept.email', kind: 'text', errorName: 'email' },
-  { parameter: 'leafFlag', column: 'system_dept.leaf_flag', kind: 'boolean', errorName: 'leafFlag' },
-  { parameter: 'name', column: 'system_dept.name', kind: 'like', errorName: 'name' },
-  { parameter: 'parentId', column: 'system_dept.parent_id', kind: 'long', errorName: 'id' },
+  { parameter: 'email', column: 'd.email', kind: 'text', errorName: 'email' },
+  { parameter: 'leafFlag', column: 'd.leafFlag', kind: 'boolean', errorName: 'leafFlag' },
+  { parameter: 'name', column: 'd.name', kind: 'like', errorName: 'name' },
+  { parameter: 'parentId', column: 'd.parentId', kind: 'long', errorName: 'id' },
   {
     parameter: 'personInChargeId',
-    column: 'system_dept.leader_user_id',
+    column: 'd.leaderUserId',
     kind: 'long',
     errorName: 'id',
   },
-  { parameter: 'phone', column: 'system_dept.phone', kind: 'text', errorName: 'phone' },
-  { parameter: 'sort', column: 'system_dept.sort', kind: 'int', errorName: 'sort' },
-  { parameter: 'status', column: 'system_dept.status', kind: 'int', errorName: 'status' },
+  { parameter: 'phone', column: 'd.phone', kind: 'text', errorName: 'phone' },
+  { parameter: 'sort', column: 'd.sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', column: 'd.status', kind: 'int', errorName: 'status' },
 ]
 
 /**
@@ -791,16 +849,16 @@ const DEPT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * 它们走 {@link ENTITY_IGNORED}。
  */
 const ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
-  createTime: { column: 'system_dept.create_time', kind: 'datetime' },
-  email: { column: 'system_dept.email', kind: 'text' },
-  id: { column: 'system_dept.id', kind: 'long' },
-  leafFlag: { column: 'system_dept.leaf_flag', kind: 'boolean' },
-  name: { column: 'system_dept.name', kind: 'text' },
-  phone: { column: 'system_dept.phone', kind: 'text' },
-  sort: { column: 'system_dept.sort', kind: 'int' },
-  status: { column: 'system_dept.status', kind: 'int' },
-  tenantId: { column: 'system_dept.tenant_id', kind: 'long' },
-  updateTime: { column: 'system_dept.update_time', kind: 'datetime' },
+  createTime: { column: 'd.createTime', kind: 'datetime' },
+  email: { column: 'd.email', kind: 'text' },
+  id: { column: 'd.id', kind: 'long' },
+  leafFlag: { column: 'd.leafFlag', kind: 'boolean' },
+  name: { column: 'd.name', kind: 'text' },
+  phone: { column: 'd.phone', kind: 'text' },
+  sort: { column: 'd.sort', kind: 'int' },
+  status: { column: 'd.status', kind: 'int' },
+  tenantId: { column: 'd.tenantId', kind: 'long' },
+  updateTime: { column: 'd.updateTime', kind: 'datetime' },
 }
 
 /** 部门这张表的完整 `buildCondition` 判据表。 */

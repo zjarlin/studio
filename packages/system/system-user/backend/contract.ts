@@ -6,6 +6,8 @@
  * 前端把构建产物直接 POST 上来，任何一处改名都会让字段静默变成 `null`。
  */
 
+import type { DbConnection, DbQueryResult, DbSession } from '@zjarlin/platform-db/backend'
+
 /** 一条菜单/目录/按钮声明。 */
 export interface MenuDeclaration {
   readonly metaId: string
@@ -73,31 +75,25 @@ export interface MenuMetadataRow {
 }
 
 /**
- * 同步所需的数据库能力。
+ * 本包需要的数据库能力。
  *
- * 与 `system-area` 同一手法：结构类型，不 import ORM。菜单同步要用到事务内的
- * 语句级操作（`INSERT ... SELECT`、`DELETE ... WHERE`），所以直接把 `query` 暴露出来，
- * 而不是在这里为每条 SQL 造一个方法 —— 那样类会变成 SQL 目录的镜像。
+ * 与 `system-area` 同一手法：**直接指向真实类型**（`Pick<DbConnection, …>`），
+ * 不手抄一份子集。手抄的版本（上一版就是）只能声明 `query` / `transaction`，
+ * 于是读侧永远走手写 SQL、写侧永远自己拼占位符 —— 而 ORM 的 `manager()` 才是
+ * 业务读写的默认路径。`query` 仍保留：菜单目录同步要做
+ * `INSERT … SELECT`（跨行复制 `role_menu_mapping`）与 `ON CONFLICT DO UPDATE`，
+ * 这两类语句用 `QueryBuilder` 写出来是一大段 `addUpdateClause` 式代码，不比 SQL 更安全。
  */
-export interface MenuCatalogDbQueryResult<R extends object = Record<string, unknown>> {
-  readonly rows: R[]
-  readonly affected: number
-}
+export type MenuCatalogDbQueryResult<R extends object = Record<string, unknown>> = DbQueryResult<R>
 
-export interface MenuCatalogDbSession {
-  query<R extends object = Record<string, unknown>>(
-    text: string,
-    params?: readonly unknown[],
-  ): Promise<MenuCatalogDbQueryResult<R>>
-}
+export type MenuCatalogDbSession = DbSession
 
-export interface MenuCatalogDbConnection extends MenuCatalogDbSession {
-  /** `postgres` 用 `$1..$n`，`sqljs` 用 `?`。 */
-  readonly dialect: string
-  transaction<T>(fn: (session: MenuCatalogDbSession) => Promise<T>): Promise<T>
-}
+export type MenuCatalogDbConnection = Pick<
+  DbConnection,
+  'dialect' | 'query' | 'transaction' | 'manager' | 'persist'
+>
 
-/** 菜单目录同步能力。宿主与 REST/tRPC 只依赖这三个语义。 */
+/** 菜单目录同步能力。宿主与路由端点只依赖这三个语义。 */
 export interface MenuCatalogApi {
   /** 物化声明，返回本次声明的条目数（含按钮）。 */
   synchronize(catalog: MenuCatalog): Promise<number>

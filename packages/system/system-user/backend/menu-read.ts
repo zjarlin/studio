@@ -29,7 +29,16 @@
  * 不做这一步，前端 `el-tag` 会显示 `1` 而不是「开启」。
  */
 
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
+import {
+  type ConditionClause,
+  likeClause,
+  andCondition,
+  type Ordering,
+  type ProjectionColumn,
+  readRows,
+} from '@zjarlin/system-api/backend'
+
 import type { MenuCatalogDbConnection } from './contract.ts'
 import {
   assertMenuStatus,
@@ -56,24 +65,24 @@ const COMMON_STATUS_DICT = 'common_status'
  * 真库里 `9000000000021` 这种 13 位编号已经在用，离 2^53 只差三次幂；
  * 在 SQL 侧就 CAST 掉，两种方言给出同一份精确原文，且不依赖驱动行为。
  */
-const MENU_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'create_time',
-  'update_time',
-  'name',
-  'permission',
-  'type',
-  'sort',
-  'CAST(parent_id AS TEXT) AS parent_id',
-  'path',
-  'icon',
-  'component',
-  'component_name',
-  'status',
-  'visible',
-  'keep_alive',
-  'always_show',
-].join(', ')
+const MENU_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(m.id AS TEXT)', as: 'id' },
+  { select: 'm.createTime', as: 'create_time' },
+  { select: 'm.updateTime', as: 'update_time' },
+  { select: 'm.name', as: 'name' },
+  { select: 'm.permission', as: 'permission' },
+  { select: 'm.type', as: 'type' },
+  { select: 'm.sort', as: 'sort' },
+  { select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' },
+  { select: 'm.path', as: 'path' },
+  { select: 'm.icon', as: 'icon' },
+  { select: 'm.component', as: 'component' },
+  { select: 'm.componentName', as: 'component_name' },
+  { select: 'm.status', as: 'status' },
+  { select: 'm.visible', as: 'visible' },
+  { select: 'm.keepAlive', as: 'keep_alive' },
+  { select: 'm.alwaysShow', as: 'always_show' },
+]
 
 /**
  * 排序子句**必须写表限定的原始列名**。
@@ -84,7 +93,22 @@ const MENU_COLUMNS = [
  * `el-tree` 每次刷新都可能换位置。写成 `system_menu.id` 就没有这个歧义。
  * 同一个坑在 `system-foundation` 的读侧已经踩过并留了注释。
  */
-const MENU_ORDER_BY_SORT = 'ORDER BY system_menu.sort ASC, system_menu.id ASC'
+const MENU_ORDER_BY_SORT: readonly Ordering[] = [
+  { column: 'm.sort', direction: 'ASC' },
+  { column: 'm.id', direction: 'ASC' },
+]
+
+/**
+ * 两张表的实体元数据名与 SQL 别名。
+ *
+ * 实体名是 `EntitySchema.name`（TypeORM 认这个名字），不是表名；别名必须与
+ * `MENU_COLUMNS` 里 `m.` 前缀、`MENU_ORDER_BY_SORT` 里的 `m.` 一致，否则
+ * TypeORM 的列名翻译找不到别名，属性名会被原样拼进 SQL。
+ */
+const MENU_ENTITY = 'SystemMenu'
+const MENU_ALIAS = 'm'
+const DICT_DATA_ENTITY = 'DictData'
+const DICT_ALIAS = 'dd'
 
 interface MenuReadRow {
   readonly id: unknown
@@ -175,24 +199,25 @@ export class MenuReadService {
       assertMenuStatus(query.status)
     }
     const conditions: string[] = []
-    const values: unknown[] = []
+    const params: Record<string, unknown> = {}
     if (query.name !== null) {
       // `optionalTrim()?.let` —— 空白名字等于没给条件，不是「搜空串」。
       const name = query.name.trim()
       if (name.length > 0) {
-        conditions.push(this.likeClause('name'))
-        values.push(`%${name}%`)
+        conditions.push(likeClause(`${MENU_ALIAS}.name`, this.db.dialect, 'listName'))
+        params.listName = `%${name}%`
       }
     }
     if (query.status !== null) {
-      conditions.push('status = ?')
-      values.push(query.status)
+      conditions.push(`${MENU_ALIAS}.status = :listStatus`)
+      params.listStatus = query.status
     }
-    const where = conditions.length === 0 ? '' : ` WHERE ${conditions.join(' AND ')}`
-    const rows = await this.rows(
-      `SELECT ${MENU_COLUMNS} FROM system_menu${where} ${MENU_ORDER_BY_SORT}`,
-      values,
-    )
+    const built: ConditionClause = {
+      clause: conditions.join(' AND '),
+      params,
+      isEmpty: conditions.length === 0,
+    }
+    const rows = await this.menuRows((qb) => andCondition(qb, built), MENU_ORDER_BY_SORT)
     // `list` 是**纯标量**形状：不补 `children`。
     return this.scalarViews(rows)
   }
@@ -204,16 +229,17 @@ export class MenuReadService {
    * （`visible = false`）也要能被授权，否则改回可见时授权已经丢了。
    */
   async findSimpleList(): Promise<readonly MenuSimpleView[]> {
-    const all = await this.rows(`SELECT ${MENU_COLUMNS} FROM system_menu ${MENU_ORDER_BY_SORT}`)
+    const all = await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT)
     const ids = enabledMenuIds(all.map(menuHierarchyRowOf))
     if (ids.length === 0) {
       return []
     }
-    const placeholders = ids.map(() => '?').join(', ')
-    const rows = await this.rows(
-      `SELECT ${MENU_COLUMNS} FROM system_menu
-       WHERE system_menu.id IN (${placeholders}) ${MENU_ORDER_BY_SORT}`,
-      ids,
+    // `IN (:...ids)` 的空集守卫在上一行：`ids.length === 0` 已经提前返回，
+    // 于是这里永远不会生成 `IN ()`（PostgreSQL 在那种写法上是语法错误，
+    // sql.js 静默回空集 —— 同一份代码在两种方言上语义不同）。
+    const rows = await this.menuRows(
+      (qb) => qb.where(`${MENU_ALIAS}.id IN (:...menuIds)`, { menuIds: ids }),
+      MENU_ORDER_BY_SORT,
     )
     return rows.map(menuSimpleViewOf)
   }
@@ -223,7 +249,7 @@ export class MenuReadService {
     const trimmed = keyword === null ? null : keyword.trim()
     const needle = trimmed !== null && trimmed.length > 0 ? trimmed : null
     const views = await this.scalarViews(
-      await this.rows(`SELECT ${MENU_COLUMNS} FROM system_menu ${MENU_ORDER_BY_SORT}`),
+      await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT),
     )
     // 纯逻辑层只认 `id/name/parentId/status`，其余字段靠交叉类型原样带出去。
     return withChildrenIds(buildMenuTree(views, needle))
@@ -231,7 +257,7 @@ export class MenuReadService {
 
   async findBreadcrumb(nodeId: string): Promise<MenuBreadcrumb> {
     const views = await this.scalarViews(
-      await this.rows(`SELECT ${MENU_COLUMNS} FROM system_menu ${MENU_ORDER_BY_SORT}`),
+      await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT),
     )
     const nodes = withChildrenIds(buildMenuBreadcrumb(views, nodeId))
     return {
@@ -259,10 +285,20 @@ export class MenuReadService {
    * Kotlin 的 `DictionaryLabelProviderImpl` 也是查库（静态类目后叠加数据库行）。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await this.rowsGeneric<{ value: unknown; label: unknown }>(
-      `SELECT value, label FROM system_dict_data WHERE dict_type = ? AND deleted = 0`,
-      [COMMON_STATUS_DICT],
-    )
+    const rows = await readRows<{ value: unknown; label: unknown }>({
+      manager: this.db.manager(),
+      entity: DICT_DATA_ENTITY,
+      alias: DICT_ALIAS,
+      columns: [
+        { select: `${DICT_ALIAS}.value`, as: 'value' },
+        { select: `${DICT_ALIAS}.label`, as: 'label' },
+      ],
+      where: (qb) => qb
+        .where(`${DICT_ALIAS}.dictType = :statusDict`, { statusDict: COMMON_STATUS_DICT })
+        // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，
+        // 与部门 / 角色读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
+        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
+    })
     const labels = new Map<string, string>()
     for (const row of rows) {
       labels.set(String(row.value), String(row.label))
@@ -270,22 +306,25 @@ export class MenuReadService {
     return labels
   }
 
-  private likeClause(column: string): string {
-    return this.db.dialect === 'postgres'
-      ? `${column} ILIKE ? ESCAPE '\\'`
-      : `LOWER(${column}) LIKE LOWER(?) ESCAPE '\\'`
-  }
-
-  private rows(text: string, values: readonly unknown[] = []): Promise<MenuReadRow[]> {
-    return this.rowsGeneric<MenuReadRow>(text, values)
-  }
-
-  private async rowsGeneric<R extends object>(
-    text: string,
-    values: readonly unknown[] = [],
-  ): Promise<R[]> {
-    const result = await this.db.query<R>(toDialectPlaceholders(this.db.dialect, text), values)
-    return result.rows
+  /**
+   * 菜单行的唯一读入口。
+   *
+   * **五个读方法都从这里出**：投影、排序只有这一份实现，于是「某个端点忘了
+   * `CAST(id AS TEXT)`」「`ORDER BY` 解析成文本别名」这类缺陷在结构上不可能
+   * 只发生在其中一条路径上 —— 它们以前是五条各自拼 SQL 的语句。
+   */
+  private menuRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+    order: readonly Ordering[] = [],
+  ): Promise<MenuReadRow[]> {
+    return readRows<MenuReadRow>({
+      manager: this.db.manager(),
+      entity: MENU_ENTITY,
+      alias: MENU_ALIAS,
+      columns: MENU_COLUMNS,
+      where,
+      order,
+    })
   }
 }
 

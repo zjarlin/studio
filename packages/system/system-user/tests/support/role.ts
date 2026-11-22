@@ -1,5 +1,6 @@
 import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
 
 /**
  * 角色读侧用的真 sql.js 夹具。
@@ -88,6 +89,10 @@ export async function openRoleSqlite(): Promise<DbConnection> {
       await db.query(trimmed)
     }
   }
+  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
+  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
+  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
+  await db.setEntities([...SYSTEM_ENTITIES])
   return db
 }
 

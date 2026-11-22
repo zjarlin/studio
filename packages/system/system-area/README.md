@@ -19,11 +19,10 @@
 对外两个入口，共享同一份 `AreaService`：
 
 ```ts
-import { AreaService, areaRouteModule, createAreaRouter } from '@zjarlin/system-area-ui/backend'
+import { AreaService, areaRouteApp } from '@zjarlin/system-area-ui/backend'
 
-const service = new AreaService(db)              // db 只需满足 AreaDbConnection（query/transaction/dialect）
-const rest = areaRouteModule(service)
-const trpc = createAreaRouter(http, { area: service })
+const service = new AreaService(db)   // db 只需满足 AreaDbConnection（dialect/manager/transaction）
+const rest = areaRouteApp(service)
 ```
 
 `id` / `parentId` 在协议里**一律是十进制字符串**：Kotlin `BaseSnowflakeId` 与平台 Jackson
@@ -86,9 +85,8 @@ const trpc = createAreaRouter(http, { area: service })
 不写第二份路由表。后端半边由宿主显式装配：
 
 ```ts
-import { areaRouteModule } from '@zjarlin/system-area-ui/backend'
-new LegacyHttpApplication({ ..., modules: [areaRouteModule(areaService)] })
-http.add('area', createAreaRouter(http, { area: areaService }))
+import { areaRouteApp } from '@zjarlin/system-area-ui/backend'
+new LegacyHttpApplication({ ..., modules: [areaRouteApp(areaService)] })
 ```
 
 本应用（`ui`）当前**没有**安装 `@zjarlin/system-area-ui`，平台种子的「地区管理」菜单也在
@@ -113,5 +111,5 @@ cd ui && npm run typecheck
 真库验收不只是「各跑一次」，已经跑过的清单见仓库
 `docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-23 于 182 取得
 「已验证」的 `system/area`」：PG 的 `tree` / `get-by-ip` / `breadcrumb` / `change-parent` /
-`move` 五个端点、tRPC 五个过程，以及 SQLite 空库跑满 79 条迁移后的同组调用。
+`move` 五个端点，以及 SQLite 空库跑满 79 条迁移后的同组调用。
 本包单测用的是记录连接，只能证明分支与文案，**不能**证明 SQL 能执行 —— 那部分证据只在台账里。

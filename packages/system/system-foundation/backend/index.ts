@@ -14,7 +14,6 @@ export type {
   DictTypeView,
   FoundationApi,
   FoundationDbConnection,
-  FoundationDbQueryResult,
   FoundationDbSession,
   FoundationPage,
   FoundationPageQuery,
@@ -40,8 +39,8 @@ export {
   optionalText,
 } from './rows.ts'
 export {
-  configRouteModule,
-  dictDataRouteModule,
-  dictTypeRouteModule,
+  configRouteApp,
+  dictDataRouteApp,
+  dictTypeRouteApp,
 } from './route.ts'
 export { FoundationService } from './service.ts'

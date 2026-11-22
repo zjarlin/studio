@@ -70,13 +70,24 @@
 - [backend/legacy-rows.ts](backend/legacy-rows.ts)：出参序列化的共用规则 ——
   `optional`（`undefined` → 键缺失）、`optionalText` / `optionalInt` / `boolOf` /
   `dateTimeText`（截到秒、按本地墙钟）。部门与角色共用。
-- [backend/route.ts](backend/route.ts)：`menuRouteModule(read, catalog)` 装菜单读侧与目录同步；
-  `deptRouteModule(read, write)` 装部门读侧与树移动；`roleRouteModule(read, write)` 装角色读写。
+- [backend/dept-write.ts](backend/dept-write.ts)：`DeptWriteService` —— `/system/dept` 的
+  **通用 CRUD 写侧**（`create` / `upsert` / `update` / `delete` / `delete-list`），翻译
+  Kotlin `PersistentCrudOperations` 的五个方法 + `MetadataValidatedCrudMutationImpl`
+  的契约校验 + `SystemDeptCrudMutationImpl.beforeDelete` 的级联删用户。字段表**不硬编码**：
+  读 `lowcode_runtime_contract` 的 `MODEL:systemDept`（`LowcodeContractResolver`）。
+  响应是 `modifiedEntity`（草稿）而**不是**回读整行，`data` 是整棵对象图的 DML 行数之和。
+  `update` / `upsert`(已有行) 的三列覆盖与直觉相反，改它之前先看 `deptPatchOf` 的注释表：
+  `tenant_id` / `updater` 被 `withWriteContext` 恒覆盖成上下文、`creator` 只在 `create`
+  被覆盖（所以 `update` 上 `creator` / `creatorId` 会写进主行）。
+- [backend/route.ts](backend/route.ts)：`menuRouteApp(read, catalog)` 装菜单读侧与目录同步；
+  `deptRouteApp(read, treeWrite, crud?)` 装部门读侧、树移动与通用 CRUD 写侧；
+  `roleRouteApp(read, write)` 装角色读写。
   三者 `routeKey` 不同（`/system/menu` / `/system/dept` / `/system/role`），**不要合并**：
   合了之后任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
-- [backend/trpc.ts](backend/trpc.ts)：`createMenuRouter` —— 新页面的主入口。
+  `deptRouteApp` 的第三个参数**可选**：不传时那五条路由仍然注册（`app.routes` 反查得到），
+  只是调用即抛 —— 比「路由悄悄消失」好，后者会让匿名探测靠 404/401 的差别把端点表读出来。
 - [backend/access.ts](backend/access.ts) / [backend/parameters.ts](backend/parameters.ts)：
-  两条入口共用的准入判定与入参解析（文案是契约，两处各写一遍必然漏改）。
+  REST 路由共用的准入判定与入参解析（文案是契约，分散写必然漏改）。
 - [backend/lock.ts](backend/lock.ts)：`MenuCatalogLock` 与 `InProcessMenuCatalogLock`。
 
 ## 维护规则
@@ -111,7 +122,7 @@
   形状错误统一 `请求体缺失、格式错误或 Content-Type 不受支持`（Kotlin 侧由 Ktor
   `ContentTransformationException` 翻成这句）。标量字段按 Jackson `ALLOW_COERCION_OF_SCALARS`
   收下（`{"name": 1}` → `"1"`），否则 JVM/TS 两侧在同一份载荷上会分叉。
-- **tRPC 的声明形状不用 `.passthrough()`。** 多出来的键会被原样写进 `defaults` JSON，
+- **同步载荷要做形状校验，不要放过多余键。** 多出来的键会被原样写进 `defaults` JSON，
   下次同步就当成「人工覆盖」，一份前端升级能让全站菜单显隐错乱。
 - **未迁移端点回 `NOT_HANDLED`（→ 404），不要注册空实现。** 菜单的
   `change-parent` / `move` / CRUD 回 404（`请求地址不存在`），而不是返回 `false` 或 `[]` ——
@@ -211,8 +222,8 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
 - `tests/service.test.ts` 跑**真 sql.js 连接**，逐条对照 Kotlin `MenuCatalogPersistenceTest` 六个场景
   （认领旧 ID 与授权、换包接管、重复行合并、有孩子的重复行不动、移除只停用、重装保留覆盖、reset）。
 - `tests/catalog.test.ts` 对照 `MenuCatalogTest` 的校验顺序与逐字文案。
-- `tests/route.test.ts` / `tests/trpc.test.ts` 覆盖鉴权顺序、`NOT_HANDLED`、载荷形状错误与
-  `id` 解析；`menuIdOf` 的 2^53 边界有意义，别把它改成 int32。
+- `tests/route.test.ts` 覆盖鉴权顺序、`NOT_HANDLED`、载荷形状错误与 `id` 解析；
+  `menuIdOf` 的 2^53 边界有意义，别把它改成 int32。
 - `tests/dept-read.test.ts` 跑真 sql.js，夹具逐字照抄 182 真库的 12 行部门 + 1 行 admin
   （`tests/support/dept.ts`）。断言里的 `10 行 / 9 行 / 3 行` 与 JVM 探针是同一个口径，
   换一份自造夹具就等于换了一套期望值 —— 「测试全绿但线上分叉」的经典来源。
@@ -222,14 +233,24 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
   `role_menu_mapping`（`tests/support/role.ts`）。断言里的 `4 行`、`11 / 204 / 0 / 37 条授权`、
   `?name=管理` 回 `1,3` 与 JVM 探针同一个口径。**`menus` 的期望值必须现取不写死** ——
   它服从存储的物理顺序，PG 与 SQLite 不同（见维护规则里那条）。
+- `tests/dept-write.test.ts` 跑真 sql.js，52 条：契约校验的属性次序、`modifiedEntity`
+  的键集与键序、`parent` / `parentId` 的「后出现的赢」、`children` 的三种 500、
+  `data` 的行数算法（0/1/2/7/8）、`UPDATE` 阶段的 `null` 折叠、级联删用户与整批回滚，
+  以及两组**只有真 PostgreSQL 才现形**的回归钉：`withWriteContext` 的三列覆盖
+  （`tenant_id` / `updater` 恒取上下文、`creator` 反过来不被覆盖，`creatorId` 等平铺
+  形态同权）与写响应快照的时间戳格式（`Date` → `yyyy-MM-dd HH:mm:ss`，直接测导出的
+  `snapshotOf`，因为 sql.js 永远只给文本）。
+  契约**不手写**：`tests/support/lowcode.ts` 从 Flyway 迁移里读出 `MODEL:systemDept` 的真 JSON。
 - `backend-ts/tests/contracts/dept.test.ts` 走真 sql.js + 完整 HTTP 装配，证明的是
   协议层：六个别名逐字节相同、`page` 四分支、`POST lbc` 的四种请求体边界、参数文案、
-  租户与准入、写侧 404。与功能包那一份**不重复**——那边看不到信封与鉴权顺序。
+  租户与准入，以及写侧五端点已注册（不再 404）+ 方法不对仍 405 + 匿名 401 先于读体 +
+  `receiveText()` 不看 `Content-Type` + 契约快照缺失是 500。
+  与功能包那一份**不重复**——那边看不到信封与鉴权顺序。
 - `backend-ts/tests/contracts/role.test.ts` 同一套分层，31 条用例。它专门钉住三件功能包
   层看不见的事：GET 版 `list-by-condition` 与 POST 版同路径不同方法（行序相反）、
   `page` 与 `/list` 对同一参数名的相反语义、以及**匿名请求一律 401**（含未迁移的写侧
   与未知子路径）。
-- 真 PostgreSQL 的端到端（三个 REST 端点 + 三个 tRPC 过程 + 幂等 + 覆盖捕获 + 空声明停用 +
+- 真 PostgreSQL 的端到端（三个 REST 端点 + 幂等 + 覆盖捕获 + 空声明停用 +
   测后清理回 `system_menu` 951 行 / `system_menu_metadata` 0 行）只在
   `docs/features/ts-backend-migration/migration-ledger.md` 的记录里有证据；探针是
   `/w/probe/e2e-menu-pg.ts` + 容器内 `/tmp/run-menu-pg.sh`。**sql.js 单测不能证明 PG 能执行**。

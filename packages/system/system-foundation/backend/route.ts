@@ -1,19 +1,10 @@
 import {
-  NOT_HANDLED,
-  type LegacyRouteModule,
-  type LegacyRouteRequest,
-  type LegacyRouteSpec,
-} from '@zjarlin/system-api/shared'
-import {
-  SIMPLE_LIST_ALIASES,
-  crudRouteSpecs,
-  jsonObjectBody,
   legacyFirstParameter,
   legacyIdentifier,
   legacyOptionalInt,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { defineRouteApp, receiveTextBody, type RouteApp } from '@zjarlin/platform-http/backend'
 import type { ConfigCondition, FoundationApi } from './contract.ts'
 import {
   configKeyOf,
@@ -24,60 +15,10 @@ import {
   pageSizeOf,
 } from './parameters.ts'
 
-/**
- * `SIMPLE_LIST` 的六个别名路径。
- *
- * 从 `@zjarlin/system-api/backend` 引入而不是本地抄一份：同一份
- * `CrudController.SIMPLE_LIST_PATHS` 现在有三个消费方（本包的路由匹配表、
- * `crudRouteSpecs` 生成的声明、以及各功能包的 `handle`），三份副本必然漂移。
- * 少一个的症状是「某个下拉框安静地变空」—— 请求被 `request.ts` 吞成空数组，
- * 页面照常渲染。
- *
- * `/list-by-condition` 同时出现在这里和写侧：`GET` 走 `simpleList`，
- * `POST` 走 `listByCondition`（Kotlin 两处各注册一次，路径相同、方法不同）。
- */
-
-/**
- * 把相对别名展开成绝对路径。
- *
- * Kotlin 侧这六个串是**挂在 `route(spec.path)` 内部**注册的（`get(path)` 相对于
- * 该 Route 节点），所以源码里是 `"/list"` 这种相对写法；一旦照抄成常量再和
- * `path`（适配器给的绝对路径，如 `/system/dict-data/list`）比较，六个别名**全部
- * 静默不命中** —— 请求落到路由的兜底 `NOT_HANDLED`，宿主再翻成 404。
- * 症状是「下拉框安静地变空」（`request.ts` 把 404 吞成空数组），比报错更难查。
- * 这一条是跑 `route.test.ts` 时暴露出来的：`get('/system/dict-data/simple-list')`
- * 回 `NOT_HANDLED`。
- */
-function simpleListPaths(routeKey: string): ReadonlySet<string> {
-  return new Set(SIMPLE_LIST_ALIASES.map((alias) => `${routeKey}${alias}`))
-}
-
-/**
- * 三个模块共用的 CRUD 端点声明。
- *
- * 三者契约的 `enabledOperations` 完全一样（`CREATE` / `UPSERT` / `UPDATE` /
- * `DELETE` / `DELETE_LIST` / `GET` / `PAGE` / `SIMPLE_LIST` /
- * `LIST_BY_CONDITION`），**都没有** Excel 能力（182 实测三个模块的
- * `/export-excel` 全是 404）。逐模块重复一遍只会制造「改了其中一个漏掉另两个」
- * 的机会。
- */
-function foundationRoutes(routeKey: string): readonly LegacyRouteSpec[] {
-  return crudRouteSpecs(routeKey, {
-    operations: [
-      'CREATE', 'UPSERT', 'UPDATE', 'DELETE', 'DELETE_LIST',
-      'GET', 'PAGE', 'SIMPLE_LIST', 'LIST_BY_CONDITION',
-    ],
-  })
-}
-
 /** 三个模块的 `routeKey`；与 Kotlin `Controller.routeKey` 逐字一致。 */
 const DICT_DATA_ROUTE_KEY = '/system/dict-data'
 const DICT_TYPE_ROUTE_KEY = '/system/dict-type'
 const CONFIG_ROUTE_KEY = '/infra/config'
-
-const DICT_DATA_SIMPLE_LIST_PATHS = simpleListPaths(DICT_DATA_ROUTE_KEY)
-const DICT_TYPE_SIMPLE_LIST_PATHS = simpleListPaths(DICT_TYPE_ROUTE_KEY)
-const CONFIG_SIMPLE_LIST_PATHS = simpleListPaths(CONFIG_ROUTE_KEY)
 
 /** 分页端点的默认值，与 `CrudController` 的 `?: 1` / `?: 10` 一致。 */
 const DEFAULT_PAGE_NO = 1
@@ -87,33 +28,27 @@ const DEFAULT_PAGE_SIZE = 10
  * `/system/dict-data` 的旧协议路由。
  *
  * 只装**读**端点。写侧（`create` / `upsert` / `update` / `delete` / `delete-list` /
- * `export-excel`）与 `/system/post` 尚未迁移，打过来回 `NOT_HANDLED`，适配器翻成
- * HTTP 404 `请求地址不存在`（Ktor `StatusPages` 里唯一真 404 的分支），与迁移前完全一致。
+ * `export-excel`）与 `/system/post` 尚未迁移，打过来由适配器按「路由没注册」处理
+ * （HTTP 404 `请求地址不存在`，Ktor `StatusPages` 里唯一真 404 的分支），与迁移前一致。
  *
  * 为什么不先装半个写侧：`/infra/config/create` 依赖
  * `SystemConfigCrudMutationImpl`（`type` 未提交时补 2）与审计字段填充，两件事都在
  * CRUD 事务里；只搬 `INSERT` 会让「新增成功但 `type` 是 NULL」——而 `type` 列是
  * `NOT NULL DEFAULT 2`，于是失败变成 500 而不是 400。**半搬比不搬更难排查。**
  */
-export function dictDataRouteModule(foundation: FoundationApi): LegacyRouteModule {
-  return {
-    routeKey: DICT_DATA_ROUTE_KEY,
-    routes: [
-      ...foundationRoutes(DICT_DATA_ROUTE_KEY),
-      // `DictDataController` 手写的第六个读端点。
-      //
-      // 这一条曾经漏登记：`handle` 里明明实现了，但 `routes` 只列了 CRUD 那九个，
-      // 于是适配器在**匹配阶段**就 404 了 —— `handle` 根本没被调用。症状是
-      // 「端点写了、单测直接调 `handle` 也过、打真宿主却 404」，比「没实现」
-      // 难查得多：两者的响应逐字相同（都是 `请求地址不存在`）。
-      // 所以每个手写端点都必须同时出现在 `routes` 与 `handle` 两处。
-      { method: 'GET', path: '/system/dict-data/type' },
-    ],
-    async handle({ request, path, query }: LegacyRouteRequest) {
-      if (request.method === 'GET' && DICT_DATA_SIMPLE_LIST_PATHS.has(path)) {
-        return foundation.dictDataSimpleList()
-      }
-      if (request.method === 'GET' && path === '/system/dict-data/page') {
+export function dictDataRouteApp(foundation: FoundationApi): RouteApp {
+  return defineRouteApp(DICT_DATA_ROUTE_KEY, (app) =>
+    app
+      // 六个 `simple-list` 别名：Kotlin `CrudController` 在 `route(path)` 内部
+      // 逐个 `get(alias)` 注册，所以它们与 `/page` 是**并列**的三条真实路由。
+      .get('/simple-list', () => foundation.dictDataSimpleList())
+      .get('/list', () => foundation.dictDataSimpleList())
+      .get('/list-all', () => foundation.dictDataSimpleList())
+      .get('/list-simple', () => foundation.dictDataSimpleList())
+      .get('/list-all-simple', () => foundation.dictDataSimpleList())
+      .get('/list-by-condition', () => foundation.dictDataSimpleList())
+      .get('/page', ({ request }) => {
+        const query = searchParamsOf(request)
         return foundation.dictDataPage({
           pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
           pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
@@ -121,35 +56,31 @@ export function dictDataRouteModule(foundation: FoundationApi): LegacyRouteModul
           status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
           dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
         })
-      }
-      if (request.method === 'GET' && path === '/system/dict-data/get') {
-        return foundation.dictDataGet(legacyIdentifier(legacySingleParameter(query, 'id')))
-      }
-      if (request.method === 'GET' && path === '/system/dict-data/type') {
-        return foundation.dictDataByType(dictionaryTypeOf(legacySingleParameter(query, 'type')))
-      }
-      if (request.method === 'POST' && path === '/system/dict-data/list-by-condition') {
-        return foundation.dictDataListByCondition(await jsonObjectBody(request))
-      }
-      return NOT_HANDLED
-    },
-  }
+      })
+      .get('/get', ({ request }) =>
+        foundation.dictDataGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
+      // `DictDataController` 手写的第六个读端点。它曾经漏在声明表里，于是
+      // 「端点写了、单测直接调 handle 也过、打真宿主却 404」—— 两者的响应逐字相同。
+      // 现在声明由 `app.routes` 反查，这一类不会再发生。
+      .get('/type', ({ request }) =>
+        foundation.dictDataByType(dictionaryTypeOf(legacySingleParameter(searchParamsOf(request), 'type'))))
+      .post('/list-by-condition', ({ rawBody }) => foundation.dictDataListByCondition(receiveTextBody(rawBody))),
+    CRUD_RESERVED(DICT_DATA_ROUTE_KEY),
+  )
 }
 
 /** `/system/dict-type` 的旧协议路由。 */
-export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModule {
-  return {
-    routeKey: DICT_TYPE_ROUTE_KEY,
-    routes: [
-      ...foundationRoutes(DICT_TYPE_ROUTE_KEY),
-      // `DictTypeController` 手写的第六个读端点（其余五个由 CRUD/别名派生）。
-      { method: 'GET', path: '/system/dict-type/jdbc2enum-options' },
-    ],
-    async handle({ request, path, query }: LegacyRouteRequest) {
-      if (request.method === 'GET' && DICT_TYPE_SIMPLE_LIST_PATHS.has(path)) {
-        return foundation.dictTypeSimpleList()
-      }
-      if (request.method === 'GET' && path === '/system/dict-type/page') {
+export function dictTypeRouteApp(foundation: FoundationApi): RouteApp {
+  return defineRouteApp(DICT_TYPE_ROUTE_KEY, (app) =>
+    app
+      .get('/simple-list', () => foundation.dictTypeSimpleList())
+      .get('/list', () => foundation.dictTypeSimpleList())
+      .get('/list-all', () => foundation.dictTypeSimpleList())
+      .get('/list-simple', () => foundation.dictTypeSimpleList())
+      .get('/list-all-simple', () => foundation.dictTypeSimpleList())
+      .get('/list-by-condition', () => foundation.dictTypeSimpleList())
+      .get('/page', ({ request }) => {
+        const query = searchParamsOf(request)
         return foundation.dictTypePage({
           pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
           pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
@@ -157,19 +88,13 @@ export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModul
           status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
           dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
         })
-      }
-      if (request.method === 'GET' && path === '/system/dict-type/get') {
-        return foundation.dictTypeGet(legacyIdentifier(legacySingleParameter(query, 'id')))
-      }
-      if (request.method === 'GET' && path === '/system/dict-type/jdbc2enum-options') {
-        return foundation.dictJdbc2EnumOptions()
-      }
-      if (request.method === 'POST' && path === '/system/dict-type/list-by-condition') {
-        return foundation.dictTypeListByCondition(await jsonObjectBody(request))
-      }
-      return NOT_HANDLED
-    },
-  }
+      })
+      .get('/get', ({ request }) =>
+        foundation.dictTypeGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
+      .get('/jdbc2enum-options', () => foundation.dictJdbc2EnumOptions())
+      .post('/list-by-condition', ({ rawBody }) => foundation.dictTypeListByCondition(receiveTextBody(rawBody))),
+    CRUD_RESERVED(DICT_TYPE_ROUTE_KEY),
+  )
 }
 
 /**
@@ -178,20 +103,17 @@ export function dictTypeRouteModule(foundation: FoundationApi): LegacyRouteModul
  * `get-value-by-key` 是宿主读系统参数的官方入口（前端 `getConfigKey`），
  * 它回**数组**而不是单值 —— 保留这个形状是协议的一部分。
  */
-export function configRouteModule(foundation: FoundationApi): LegacyRouteModule {
-  return {
-    routeKey: CONFIG_ROUTE_KEY,
-    routes: [
-      ...foundationRoutes(CONFIG_ROUTE_KEY),
-      // `SystemConfigController` 手写的第六个读端点：宿主读系统参数的官方入口
-      // （前端 `getConfigKey`），回**数组**而不是单值。
-      { method: 'GET', path: '/infra/config/get-value-by-key' },
-    ],
-    async handle({ request, path, query }: LegacyRouteRequest) {
-      if (request.method === 'GET' && CONFIG_SIMPLE_LIST_PATHS.has(path)) {
-        return foundation.configSimpleList(configCondition(query))
-      }
-      if (request.method === 'GET' && path === '/infra/config/page') {
+export function configRouteApp(foundation: FoundationApi): RouteApp {
+  return defineRouteApp(CONFIG_ROUTE_KEY, (app) =>
+    app
+      .get('/simple-list', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/list', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/list-all', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/list-simple', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/list-all-simple', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/list-by-condition', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
+      .get('/page', ({ request }) => {
+        const query = searchParamsOf(request)
         return foundation.configPage(
           {
             pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
@@ -199,19 +121,27 @@ export function configRouteModule(foundation: FoundationApi): LegacyRouteModule 
           },
           configCondition(query),
         )
-      }
-      if (request.method === 'GET' && path === '/infra/config/get') {
-        return foundation.configGet(legacyIdentifier(legacySingleParameter(query, 'id')))
-      }
-      if (request.method === 'GET' && path === '/infra/config/get-value-by-key') {
-        return foundation.configValuesByKey(configKeyOf(legacySingleParameter(query, 'key')))
-      }
-      if (request.method === 'POST' && path === '/infra/config/list-by-condition') {
-        return foundation.configListByCondition(await jsonObjectBody(request))
-      }
-      return NOT_HANDLED
-    },
-  }
+      })
+      .get('/get', ({ request }) =>
+        foundation.configGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
+      .get('/get-value-by-key', ({ request }) =>
+        foundation.configValuesByKey(configKeyOf(legacySingleParameter(searchParamsOf(request), 'key'))))
+      .post('/list-by-condition', ({ rawBody }) => foundation.configListByCondition(receiveTextBody(rawBody))),
+    CRUD_RESERVED(CONFIG_ROUTE_KEY),
+  )
+}
+
+/**
+ * 处理器里取 `URLSearchParams`。
+ *
+ * 用 `request.url` 而不是 Elysia 的 `query` 对象：旧协议对**重复键**有硬语义
+ * （`legacySingleParameter` 在 `?pageNo=2&pageNo=1` 时抛 400，182 逐条实测），
+ * 而 Elysia 的 query 对象在重复键时给的是数组、`?a` 与 `?a=` 都给空串 ——
+ * 部分语义相同但拿不到「出现了几次」。`request.url` 里的原始串是唯一无损来源，
+ * 且 `defineRouteApp` 已保证它未被重新编码。
+ */
+function searchParamsOf(request: Request): URLSearchParams {
+  return new URL(request.url).searchParams
 }
 
 /**
@@ -251,3 +181,35 @@ function configCondition(query: URLSearchParams): ConfigCondition {
  * 用 `URLSearchParams.get` 会静默取第一个，于是「前端拼 URL 时重复拼了一个参数」
  * 在 JVM 上是 400、在 TS 上是 200 —— 这类分叉只会在切换后端那天暴露。
  */
+
+/**
+ * 三个模块**尚未实现**的写侧端点。
+ *
+ * 它们必须出现在路由表里：旧协议里「路由匹配 → 鉴权 → 参数解析 → 实现」是四个
+ * 独立步骤，未实现的端点仍是一条真实路由 —— 匿名访问得 401，带令牌访问得
+ * 「端点没迁」的 404。若干脆不声明，匿名探测会拿到 404，外部就能靠 401/404 的
+ * 差别把「哪些端点没迁」读出来。
+ *
+ * 三个模块的清单完全一样（`enabledOperations` 相同），所以写成一处；逐个手工
+ * 重复只会制造「改了其中一个漏掉另两个」。
+ *
+ * ## `export-excel` **不在**这里，它是真 404
+ *
+ * 上一版把它当「已注册、未实现」列了进来，于是 `/infra/config/export-excel`
+ * 的匿名 GET 从 JVM 的 `404|404` 变成 `200|401` —— `tests/contracts/anonymous-matrix.test.ts`
+ * 的 204 × 4 逐格矩阵当场抓出 12 处错位（三个模块 × 4 方法）。
+ *
+ * 这三个模块的契约里没有 `EXPORT` 能力（Kotlin `enabledOperations` 不导出它，
+ * 与 role 相反：role 的 `export-excel` 匿名是 401）。「预留」只适用于
+ * **路由树里真实存在**的端点，路径根本不存在时补进路由表就是凭空造端点 ——
+ * 而且造出来的是一条匿名可见的端点，方向正好反了。
+ */
+function CRUD_RESERVED(routeKey: string): readonly { method: string; path: string }[] {
+  return [
+    { method: 'POST', path: `${routeKey}/create` },
+    { method: 'POST', path: `${routeKey}/upsert` },
+    { method: 'PUT', path: `${routeKey}/update` },
+    { method: 'DELETE', path: `${routeKey}/delete` },
+    { method: 'DELETE', path: `${routeKey}/delete-list` },
+  ]
+}

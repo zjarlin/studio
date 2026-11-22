@@ -101,14 +101,21 @@
  * `createTime` / `creator` 也不动。
  */
 
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
+import { bindId, repoOf } from '@zjarlin/entity-model/backend'
 import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyLong,
   legacyBodyText,
+  andCondition,
+  type Ordering,
+  type ProjectionColumn,
+  readRows,
 } from '@zjarlin/system-api/backend'
+
+import type { EntityManager } from 'typeorm'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+
 import {
   reorderDeptSiblings,
   validateDeptParentChange,
@@ -122,16 +129,29 @@ const VALID_DROP_TYPES = new Set(['before', 'after', 'inner'])
 /** `ROOT_TREE_NODE_ID`：`parent_id = 0` 与 `NULL` 都表示「挂到根」。 */
 const ROOT_PARENT_ID = '0'
 
-/** 树校验用到的三列。故意不带 `email` / `phone` 等 —— 重排不需要它们。 */
-const TREE_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'name',
-  'CAST(parent_id AS TEXT) AS parent_id',
-  'sort',
-].join(', ')
+/** `system_dept` 的实体元数据名与别名（`EntitySchema.name`，不是表名）。 */
+const DEPT_ENTITY = 'SystemDept'
+const DEPT_ALIAS = 'd'
+
+/**
+ * 树校验用到的三列。故意不带 `email` / `phone` 等 —— 重排不需要它们。
+ *
+ * 编号列走 `CAST(... AS TEXT)`：`sort` / `parent_id` 是 `BIGINT`/`INTEGER`，
+ * sql.js 交回 `number`、`pg` 交回字符串，而这一列的语义是「按字符串比较」
+ * （呼叫方全程用 `string`，`'0'` 与 `0` 是两件事）。
+ */
+const TREE_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(d.id AS TEXT)', as: 'id' },
+  { select: 'd.name', as: 'name' },
+  { select: 'CAST(d.parentId AS TEXT)', as: 'parent_id' },
+  { select: 'd.sort', as: 'sort' },
+]
 
 /** `findAllBlocking()` 的 `ORDER BY`：`sort ASC, id ASC`。 */
-const TREE_ORDER_BY = 'ORDER BY system_dept.sort ASC, system_dept.id ASC'
+const TREE_ORDER_BY: readonly Ordering[] = [
+  { column: 'd.sort', direction: 'ASC' },
+  { column: 'd.id', direction: 'ASC' },
+]
 
 /**
  * 非空 `Long` 字段（命令 DTO 上的 `nodeId` / `sourceId` / `targetId`）。
@@ -260,13 +280,14 @@ export class DeptTreeWriteService {
       //    `before` / `after` 下都是这一句（`inner` 才是 `不能设置自己为父节点`）。
       //    早先按「先拦自指」写会让这两条文案分叉 —— 这是被 `wp-selfref.py` 抓到的。
       // ⑦ 重排：整层压实成 1..n，逐行 UPDATE。
+      //
+      //    逐行而不是一条 `CASE`：不同行的 `sort` 各不相同，拼 `CASE` 会让参数
+      //    个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
+      const repo = repoOf(session.manager(), DEPT_ENTITY)
       for (const [id, sort] of reorderDeptSiblings(rows, sourceId, targetId, dropType as 'before' | 'after')) {
-        await session.query(
-          toDialectPlaceholders(
-            this.db.dialect,
-            'UPDATE system_dept SET sort = ?, update_time = ? WHERE id = ?',
-          ),
-          [sort, currentTimestamp(), id],
+        await repo.update(
+          { id: bindId(id) ?? id },
+          { sort, updateTime: currentTimestamp() },
         )
       }
       return true
@@ -282,23 +303,19 @@ export class DeptTreeWriteService {
   ): Promise<void> {
     // 租户条件必须带上：`visit-tenant-id: 2001` 打 2002 的行在 JVM 上是
     // `树节点不存在`（校验阶段就查不到），但这里的 UPDATE 也不该跨租户改行。
-    const where = tenant === null
-      ? 'CAST(id AS TEXT) = ?'
-      : 'CAST(id AS TEXT) = ? AND tenant_id = ?'
-    const values: unknown[] = parentId === null || parentId === ROOT_PARENT_ID
-      ? [currentTimestamp(), nodeId]
-      : [parentId, currentTimestamp(), nodeId]
-    // `parent_id` 在最前，`update_time` 次之 —— 列序不是契约，但这一条只在
-    // 「归根」时缺第一个占位符，拼错会让参数错位成 `update_time = <id>`。
-    const sql = parentId === null || parentId === ROOT_PARENT_ID
-      ? 'UPDATE system_dept SET parent_id = NULL, update_time = ? WHERE '
-      : 'UPDATE system_dept SET parent_id = ?, update_time = ? WHERE '
-    if (tenant !== null) {
-      values.push(tenant)
+    //
+    // `parent_id` 是**可空**列，所以「归根」写的是 `null`（→ SQL NULL），
+    // 「挂到 0」也是 `null`（`ROOT_PARENT_ID` 是低代码侧「没有上级」的约定值）。
+    const patch: Record<string, unknown> = {
+      parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
+      updateTime: currentTimestamp(),
     }
-    await session.query(
-      toDialectPlaceholders(this.db.dialect, sql + where),
-      values,
+    await repoOf(session.manager(), DEPT_ENTITY).update(
+      {
+        id: bindId(nodeId) ?? nodeId,
+        ...(tenant === null ? {} : { tenantId: String(tenant) }),
+      },
+      patch,
     )
   }
 
@@ -311,16 +328,18 @@ export class DeptTreeWriteService {
     session: MenuCatalogDbSession,
     tenant: number | null,
   ): Promise<readonly DeptHierarchyRow[]> {
-    const where = tenant === null ? '' : ' WHERE system_dept.tenant_id = ?'
-    const values: readonly unknown[] = tenant === null ? [] : [tenant]
-    const result = await session.query<Record<string, unknown>>(
-      toDialectPlaceholders(
-        this.db.dialect,
-        `SELECT ${TREE_COLUMNS} FROM system_dept${where} ${TREE_ORDER_BY}`,
-      ),
-      values,
-    )
-    return result.rows.map((row) => ({
+    const rows = await readRows<Record<string, unknown>>({
+      // 事务里的 manager：池上的 manager 等于另开一条连接，看不到未提交的写。
+      manager: session.manager(),
+      entity: DEPT_ENTITY,
+      alias: DEPT_ALIAS,
+      columns: TREE_COLUMNS,
+      where: (qb) => andCondition(qb, tenant === null
+        ? { clause: '', params: {}, isEmpty: true }
+        : { clause: `${DEPT_ALIAS}.tenantId = :deptTenantId`, params: { deptTenantId: String(tenant) }, isEmpty: false }),
+      order: TREE_ORDER_BY,
+    })
+    return rows.map((row) => ({
       id: String(row.id),
       name: row.name === null || row.name === undefined ? null : String(row.name),
       parentId: row.parent_id === null || row.parent_id === undefined

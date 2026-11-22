@@ -14,8 +14,7 @@
 - [backend/contract.ts](backend/contract.ts)：`AreaApi` 与 `AreaDbConnection`（结构类型，不 import ORM）。
 - [backend/service.ts](backend/service.ts)：`AreaService`、`buildAreaTree`、`buildAreaBreadcrumb`、
   `validateParentChange`、`areaIdOf`。
-- [backend/route.ts](backend/route.ts)：`areaRouteModule` —— 旧 `/admin-api/**` 适配器的模块。
-- [backend/trpc.ts](backend/trpc.ts)：`createAreaRouter` —— 新页面的主入口。
+- [backend/route.ts](backend/route.ts)：`areaRouteApp` —— 唯一的协议入口，五个端点。
 - `@zjarlin/system-api/backend` 的 `jsonObjectBody`：请求体解析与两条固定文案的唯一实现。
 - `@zjarlin/platform-db/shared` 的 `toDialectPlaceholders`：`?` → `$n` 的唯一转换点。
 
@@ -34,8 +33,8 @@
 - **`parent_id = 0` 不要无条件当「无父级」。** 表里 `id = 0` 是真实节点（全球）时，`0` 是普通
   父级；判成根会让每个国家在顶层重复一遍。判据写在 `buildAreaTree` 的 `zeroIsParentless`，
   两个分支各有一条单测，改之前先读那两条。
-- **tRPC 的 `tree` 入参整体可选。** `TreeInput` 是 `.optional()` 包着的对象；去掉 `.optional()`
-  会让不带 input 的调用回 400（实测过）。
+- **`tree` 的 `keyword` 是可选的单个查询参数。** 缺省等于不筛；把它写成必填会让
+  `/system/area/tree` 无参请求回 400。
 - 错误文案是契约（前端按文案分支），改动前先确认没有页面依赖。
 
 ## 验证与证据边界
@@ -50,5 +49,5 @@ bun142 test tests
 根判定与由此消除的重复行，各有单测钉住）；`tests/service.test.ts` 用记录连接覆盖方言占位符、
 `UPDATE` 参数形状、`NOT_HANDLED` 与全部错误文案。**记录连接不能证明 SQL 能执行**：真库证据在
 `docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-23 于 182 取得」小节，
-含 PG 五端点 + 五 tRPC 过程 + SQLite 79 条迁移后的同组调用。新增端点或改 SQL 时同步更新那张表，
+含 PG 五端点 + SQLite 79 条迁移后的同组调用。新增端点或改 SQL 时同步更新那张表，
 没在 182 跑过就写「未验收」。

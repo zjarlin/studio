@@ -54,23 +54,30 @@
  * 在别的库上立刻不成立，而排查时第一反应会是「数据不同」。
  */
 
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
+  type ConditionClause,
   type EntityConditionSpec,
   type EntityScalar,
   entityConditions,
+  likeClause,
   parameterConditions,
   type ParameterConditions,
   type QueryFieldSpec,
-} from './legacy-conditions.ts'
-import {
   boolOf,
   dateTimeText,
   optional,
   optionalInt,
   optionalText,
-} from './legacy-rows.ts'
+  andCondition,
+  countRows,
+  EMPTY_CLAUSE,
+  type Ordering,
+  type ProjectionColumn,
+  readRows,
+} from '@zjarlin/system-api/backend'
+
 import type { MenuCatalogDbConnection } from './contract.ts'
 
 /** `common_status` 字典码。角色状态与菜单状态、部门状态共用同一份字典。 */
@@ -86,20 +93,20 @@ const COMMON_STATUS_DICT = 'common_status'
  * 不选 `updater` / `creator`：`fetchPaths` 只有 `menuIds`，`allScalarFields()`
  * 不覆盖关联，实测响应里确实没有这两个键。
  */
-const ROLE_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'create_time',
-  'update_time',
-  'code',
-  'data_scope',
-  'name',
-  'remark',
-  'data_scope_dept_ids',
-  'sort',
-  'status',
-  'CAST(tenant_id AS TEXT) AS tenant_id',
-  'type',
-].join(', ')
+const ROLE_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(r.id AS TEXT)', as: 'id' },
+  { select: 'r.createTime', as: 'create_time' },
+  { select: 'r.updateTime', as: 'update_time' },
+  { select: 'r.code', as: 'code' },
+  { select: 'r.dataScope', as: 'data_scope' },
+  { select: 'r.name', as: 'name' },
+  { select: 'r.remark', as: 'remark' },
+  { select: 'r.dataScopeDeptIds', as: 'data_scope_dept_ids' },
+  { select: 'r.sort', as: 'sort' },
+  { select: 'r.status', as: 'status' },
+  { select: 'CAST(r.tenantId AS TEXT)', as: 'tenant_id' },
+  { select: 'r.type', as: 'type' },
+]
 
 /**
  * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 15 个标量。
@@ -112,23 +119,23 @@ const ROLE_COLUMNS = [
  *   keep_alive, name, path, permission, sort, status, type, visible`，
  *   前面三个是 `id / create_time / update_time`（`BaseEntity` 的）。
  */
-const ROLE_MENU_COLUMNS = [
-  'CAST(id AS TEXT) AS id',
-  'create_time',
-  'update_time',
-  'always_show',
-  'component',
-  'component_name',
-  'icon',
-  'keep_alive',
-  'name',
-  'path',
-  'permission',
-  'sort',
-  'status',
-  'type',
-  'visible',
-].join(', ')
+const ROLE_MENU_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(m.id AS TEXT)', as: 'id' },
+  { select: 'm.createTime', as: 'create_time' },
+  { select: 'm.updateTime', as: 'update_time' },
+  { select: 'm.alwaysShow', as: 'always_show' },
+  { select: 'm.component', as: 'component' },
+  { select: 'm.componentName', as: 'component_name' },
+  { select: 'm.icon', as: 'icon' },
+  { select: 'm.keepAlive', as: 'keep_alive' },
+  { select: 'm.name', as: 'name' },
+  { select: 'm.path', as: 'path' },
+  { select: 'm.permission', as: 'permission' },
+  { select: 'm.sort', as: 'sort' },
+  { select: 'm.status', as: 'status' },
+  { select: 'm.type', as: 'type' },
+  { select: 'm.visible', as: 'visible' },
+]
 
 /**
  * 排序子句必须写表限定的**原始列名**。
@@ -137,8 +144,40 @@ const ROLE_MENU_COLUMNS = [
  * 解析成那个文本别名，数值序会变成字典序（`'9…'` 落在 `'101…'` 后面）。
  * 同一个坑在部门、菜单、`system-foundation` 的读侧都踩过。
  */
-const ROLE_ORDER_BY_SORT = 'ORDER BY system_role.sort ASC, system_role.id ASC'
-const ROLE_ORDER_BY_ID_DESC = 'ORDER BY system_role.id DESC'
+/**
+ * `role_menu_mapping` 的授权对投影。
+ *
+ * 两列都 `CAST(... AS TEXT)`：编号是 `bigint`，`pg` 交字符串、sql.js 交 number，
+ * 而这里要拿它们当 Map 的键做集合运算 —— 不 CAST 的话同一个菜单在两种方言上
+ * 会得到 `"6201"` 与 `6201` 两个键，`menus` 分组在 sql.js 上静默错位。
+ */
+const MAPPING_COLUMNS: readonly ProjectionColumn[] = [
+  { select: 'CAST(rm.roleId AS TEXT)', as: 'role_id' },
+  { select: 'CAST(rm.menuId AS TEXT)', as: 'menu_id' },
+]
+
+const ROLE_ORDER_BY_SORT: readonly Ordering[] = [
+  { column: 'r.sort', direction: 'ASC' },
+  { column: 'r.id', direction: 'ASC' },
+]
+const ROLE_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'r.id', direction: 'DESC' }]
+
+/**
+ * 四张表的实体元数据名与 SQL 别名。
+ *
+ * 实体名是 `@zjarlin/entity-model` 里 `EntitySchema.name`（TypeORM 记的是这个名字，
+ * 不是表名）—— 写表名会得到 `EntityMetadataNotFoundError`。别名与投影常量里
+ * 前缀（`r.` / `m.` / `rm.` / `dd.`）必须一致，否则 TypeORM 的列名翻译找不到别名，
+ * 属性名会被原样拼进 SQL，只有真库才会报 `column "roleId" does not exist`。
+ */
+const ROLE_ENTITY = 'SystemRole'
+const ROLE_ALIAS = 'r'
+const MENU_ENTITY = 'SystemMenu'
+const MENU_ALIAS = 'm'
+const MAPPING_ENTITY = 'RoleMenuMapping'
+const MAPPING_ALIAS = 'rm'
+const DICT_DATA_ENTITY = 'DictData'
+const DICT_ALIAS = 'dd'
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」，见 {@link RoleReadService.findPage}。 */
 const NO_LIMIT = 2147483647
@@ -293,17 +332,14 @@ export class RoleReadService {
     conditions: RoleConditions = {},
     visitTenantId: number | null = null,
   ): Promise<readonly RoleView[]> {
-    const { where, values } = parameterConditions(
+    const built = parameterConditions(
       conditions,
       ROLE_QUERY_FIELDS,
       visitTenantId,
       this.db.dialect,
-      'system_role.tenant_id',
+      `${ROLE_ALIAS}.tenantId`,
     )
-    const rows = await this.rows(
-      `SELECT ${ROLE_COLUMNS} FROM system_role${where}`,
-      values,
-    )
+    const rows = await this.roleRows((qb) => andCondition(qb, built))
     return this.viewsOf(rows)
   }
 
@@ -342,11 +378,11 @@ export class RoleReadService {
     query: RolePageQuery,
     visitTenantId: number | null = null,
   ): Promise<RolePage> {
-    const { where, values } = this.pageConditions(query, visitTenantId)
+    const built = this.pageConditions(query, visitTenantId)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.rows(
-        `SELECT ${ROLE_COLUMNS} FROM system_role${where} ${ROLE_ORDER_BY_SORT}`,
-        values,
+      const rows = await this.roleRows(
+        (qb) => andCondition(qb, built),
+        ROLE_ORDER_BY_SORT,
       )
       return { list: await this.viewsOf(rows), total: String(rows.length) }
     }
@@ -357,14 +393,15 @@ export class RoleReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = await this.count(where, values)
+    const total = String(await this.roleCount(built))
     if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
       // 这一页不可能有数据，但 `total` 仍要真实：前端拿它算总页数。
       return { list: [], total }
     }
-    const rows = await this.rows(
-      `SELECT ${ROLE_COLUMNS} FROM system_role${where} ${ROLE_ORDER_BY_SORT} LIMIT ? OFFSET ?`,
-      [...values, pageSize, offset],
+    const rows = await this.roleRows(
+      (qb) => andCondition(qb, built),
+      ROLE_ORDER_BY_SORT,
+      { limit: pageSize, offset },
     )
     return { list: await this.viewsOf(rows), total }
   }
@@ -389,30 +426,32 @@ export class RoleReadService {
     condition: Readonly<Record<string, unknown>>,
     visitTenantId: number | null = null,
   ): Promise<readonly RoleView[]> {
-    const { conditions, values } = entityConditions(condition, ROLE_ENTITY_SPEC, this.db.dialect)
-    const where = [...conditions]
-    const params = [...values]
-    if (visitTenantId !== null) {
-      where.push('system_role.tenant_id = ?')
-      params.push(visitTenantId)
-    }
-    const clause = where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`
-    const rows = await this.rows(
-      `SELECT ${ROLE_COLUMNS} FROM system_role${clause} ${ROLE_ORDER_BY_ID_DESC}`,
-      params,
+    const built = entityConditions(condition, ROLE_ENTITY_SPEC, this.db.dialect)
+    const tenant: ConditionClause = visitTenantId === null
+      ? EMPTY_CLAUSE
+      : {
+          clause: `${ROLE_ALIAS}.tenantId = :roleTenantId`,
+          params: { roleTenantId: visitTenantId },
+          isEmpty: false,
+        }
+    const rows = await this.roleRows(
+      (qb) => andCondition(andCondition(qb, built), tenant),
+      ROLE_ORDER_BY_ID_DESC,
     )
     return this.viewsOf(rows)
   }
 
   /** `get?id=`：形状与 `list` 的行相同；不存在时回 `null`（不是 404）。 */
   async findOne(id: string, visitTenantId: number | null = null): Promise<RoleView | null> {
-    const where = visitTenantId === null
-      ? 'system_role.id = ?'
-      : 'system_role.id = ? AND system_role.tenant_id = ?'
-    const values = visitTenantId === null ? [id] : [id, visitTenantId]
-    const rows = await this.rows(
-      `SELECT ${ROLE_COLUMNS} FROM system_role WHERE ${where} LIMIT 1`,
-      values,
+    const rows = await this.roleRows(
+      (qb) => {
+        const byId = qb.where('CAST(r.id AS TEXT) = :roleId', { roleId: id })
+        return visitTenantId === null
+          ? byId
+          : byId.andWhere('r.tenantId = :roleTenantId', { roleTenantId: visitTenantId })
+      },
+      [],
+      { limit: 1 },
     )
     const [view] = await this.viewsOf(rows)
     return view ?? null
@@ -435,42 +474,39 @@ export class RoleReadService {
   private pageConditions(
     query: RolePageQuery,
     visitTenantId: number | null,
-  ): { readonly where: string; readonly values: readonly unknown[] } {
+  ): ConditionClause {
     const clauses: string[] = []
-    const values: unknown[] = []
+    const params: Record<string, unknown> = {}
     const name = trimmedOrNull(query.name)
     if (name !== null) {
-      clauses.push(likeClauseOf('system_role.name', this.db.dialect))
-      values.push(`%${name}%`)
+      clauses.push(likeClause(`${ROLE_ALIAS}.name`, this.db.dialect, 'pageName'))
+      params.pageName = `%${name}%`
     }
     const code = trimmedOrNull(query.code)
     if (code !== null) {
       // `code` 在 `findPage` 里是 **ilike**（不是 `queryFields` 的 EQ）：
       // 实测 `?code=SUPER_ADMIN` 与 `?code=super` 都回 `['1']`。
-      clauses.push(likeClauseOf('system_role.code', this.db.dialect))
-      values.push(`%${code}%`)
+      clauses.push(likeClause(`${ROLE_ALIAS}.code`, this.db.dialect, 'pageCode'))
+      params.pageCode = `%${code}%`
     }
     if (query.status !== null) {
-      clauses.push('system_role.status = ?')
-      values.push(query.status)
+      clauses.push(`${ROLE_ALIAS}.status = :pageStatus`)
+      params.pageStatus = query.status
     }
     // `ge` / `le`，两侧各自可选：只给起点是「>= 起点」，只给终点是「<= 终点」。
     if (query.createTimeStart !== null) {
-      clauses.push('system_role.create_time >= ?')
-      values.push(query.createTimeStart)
+      clauses.push(`${ROLE_ALIAS}.createTime >= :pageCreateFrom`)
+      params.pageCreateFrom = query.createTimeStart
     }
     if (query.createTimeEnd !== null) {
-      clauses.push('system_role.create_time <= ?')
-      values.push(query.createTimeEnd)
+      clauses.push(`${ROLE_ALIAS}.createTime <= :pageCreateTo`)
+      params.pageCreateTo = query.createTimeEnd
     }
     if (visitTenantId !== null) {
-      clauses.push('system_role.tenant_id = ?')
-      values.push(visitTenantId)
+      clauses.push(`${ROLE_ALIAS}.tenantId = :pageTenantId`)
+      params.pageTenantId = visitTenantId
     }
-    return {
-      where: clauses.length === 0 ? '' : ` WHERE ${clauses.join(' AND ')}`,
-      values,
-    }
+    return { clause: clauses.join(' AND '), params, isEmpty: clauses.length === 0 }
   }
 
   /** 原始行 → 行形状（补 `status_dictText`、`menus`、`menuIds`）。 */
@@ -509,10 +545,8 @@ export class RoleReadService {
     labels: ReadonlyMap<string, string>,
   ): Promise<ReadonlyMap<string, readonly RoleMenuView[]>> {
     const roleIds = rows.map((row) => String(row.id))
-    const mappings = await this.rowsGeneric<{ role_id: unknown; menu_id: unknown }>(
-      `SELECT CAST(role_id AS TEXT) AS role_id, CAST(menu_id AS TEXT) AS menu_id
-       FROM role_menu_mapping WHERE role_id IN (${roleIds.map(() => '?').join(', ')})`,
-      roleIds,
+    const mappings = await this.mappingRows(
+      (qb) => qb.where(`${MAPPING_ALIAS}.roleId IN (:...roleIds)`, { roleIds }),
     )
     if (mappings.length === 0) {
       return new Map()
@@ -528,10 +562,8 @@ export class RoleReadService {
       }
     }
     const menuIds = [...new Set(mappings.map((mapping) => String(mapping.menu_id)))]
-    const menus = await this.rowsGeneric<RoleMenuRow>(
-      `SELECT ${ROLE_MENU_COLUMNS} FROM system_menu
-       WHERE system_menu.id IN (${menuIds.map(() => '?').join(', ')})`,
-      menuIds,
+    const menus = await this.menuRows(
+      (qb) => qb.where(`${MENU_ALIAS}.id IN (:...menuIds)`, { menuIds }),
     )
     const ordered = menus.map((menu) => roleMenuViewOf(menu, labels))
     const grouped = new Map<string, readonly RoleMenuView[]>()
@@ -551,33 +583,91 @@ export class RoleReadService {
    * 是同一个 `common_status`，所以只查一次、两处共用。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await this.rowsGeneric<{ value: unknown; label: unknown }>(
-      `SELECT value, label FROM system_dict_data WHERE dict_type = ? AND deleted = 0`,
-      [COMMON_STATUS_DICT],
+    const rows = await this.dictionaryRows(
+      [
+        { select: `${DICT_ALIAS}.value`, as: 'value' },
+        { select: `${DICT_ALIAS}.label`, as: 'label' },
+      ],
+      (qb) => qb
+        .where(`${DICT_ALIAS}.dictType = :statusDict`, { statusDict: COMMON_STATUS_DICT })
+        // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，与
+        // 部门读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
+        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
     )
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 
-  private async count(where: string, values: readonly unknown[]): Promise<string> {
-    const rows = await this.rowsGeneric<{ total: unknown }>(
-      `SELECT COUNT(*) AS total FROM system_role${where}`,
-      values,
-    )
-    const raw = rows[0]?.total
-    // PostgreSQL 的 `COUNT(*)` 是 `int8`（驱动给字符串），sql.js 给 number。
-    return raw === null || raw === undefined ? '0' : String(raw)
+  /**
+   * 角色行的唯一读入口。
+   *
+   * **所有角色读都从这里出**：投影、条件、排序、分页只有这一份实现，于是
+   * 「`COUNT(*)` 与列表用了不同的 WHERE」「某个端点忘了 CAST id」这类缺陷
+   * 在结构上不可能发生 —— 它们以前是六条各自拼 SQL 的语句。
+   */
+  private roleRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+    order: readonly Ordering[] = [],
+    page?: { readonly limit: number; readonly offset?: number },
+  ): Promise<RoleRow[]> {
+    return readRows<RoleRow>({
+      manager: this.db.manager(),
+      entity: ROLE_ENTITY,
+      alias: ROLE_ALIAS,
+      columns: ROLE_COLUMNS,
+      where,
+      order,
+      ...(page === undefined ? {} : { page }),
+    })
   }
 
-  private rows(text: string, values: readonly unknown[] = []): Promise<RoleRow[]> {
-    return this.rowsGeneric<RoleRow>(text, values)
+  /** 与 {@link roleRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
+  private roleCount(built: ConditionClause): Promise<number> {
+    return countRows({
+      manager: this.db.manager(),
+      entity: ROLE_ENTITY,
+      alias: ROLE_ALIAS,
+      where: (qb) => andCondition(qb, built),
+    })
   }
 
-  private async rowsGeneric<R extends object>(
-    text: string,
-    values: readonly unknown[] = [],
-  ): Promise<R[]> {
-    const result = await this.db.query<R>(toDialectPlaceholders(this.db.dialect, text), values)
-    return result.rows
+  /** `role_menu_mapping` 的两列投影（授权对）。 */
+  private mappingRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+  ): Promise<{ role_id: unknown; menu_id: unknown }[]> {
+    return readRows<{ role_id: unknown; menu_id: unknown }>({
+      manager: this.db.manager(),
+      entity: MAPPING_ENTITY,
+      alias: MAPPING_ALIAS,
+      columns: MAPPING_COLUMNS,
+      where,
+    })
+  }
+
+  /** 角色行里内联的菜单：投影固定为 {@link ROLE_MENU_COLUMNS}，**不排序**（见文件头「坑 3」）。 */
+  private menuRows(
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+  ): Promise<RoleMenuRow[]> {
+    return readRows<RoleMenuRow>({
+      manager: this.db.manager(),
+      entity: MENU_ENTITY,
+      alias: MENU_ALIAS,
+      columns: ROLE_MENU_COLUMNS,
+      where,
+    })
+  }
+
+  /** 字典表的小读：投影 + 条件，无排序无分页。 */
+  private dictionaryRows(
+    columns: readonly ProjectionColumn[],
+    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+  ): Promise<{ value: unknown; label: unknown }[]> {
+    return readRows<{ value: unknown; label: unknown }>({
+      manager: this.db.manager(),
+      entity: DICT_DATA_ENTITY,
+      alias: DICT_ALIAS,
+      columns,
+      where,
+    })
   }
 }
 
@@ -596,13 +686,6 @@ function trimmedOrNull(value: string | null): string | null {
   }
   const trimmed = value.trim()
   return trimmed.length === 0 ? null : trimmed
-}
-
-/** 大小写不敏感的 `%value%`；与 `legacy-conditions.ts` 的 `likeClause` 同一写法。 */
-function likeClauseOf(column: string, dialect: string): string {
-  return dialect === 'postgres'
-    ? `${column} ILIKE ? ESCAPE '\\'`
-    : `LOWER(${column}) LIKE LOWER(?) ESCAPE '\\'`
 }
 
 /**
@@ -723,14 +806,14 @@ function optionalBool(value: unknown): boolean | undefined {
  * - `code` 是 **EQ**（`?code=super` 回 0 行），而 `page` 上同一个 `code` 是 ilike。
  */
 const ROLE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'code', column: 'system_role.code', kind: 'text', errorName: 'code' },
-  { parameter: 'dataScope', column: 'system_role.data_scope', kind: 'int', errorName: 'dataScope' },
+  { parameter: 'code', column: 'r.code', kind: 'text', errorName: 'code' },
+  { parameter: 'dataScope', column: 'r.dataScope', kind: 'int', errorName: 'dataScope' },
   // `like` 而不是 `text`：`name` 是 LIKE(ANYWHERE)，`?name=管理` 回 2 行。
-  { parameter: 'name', column: 'system_role.name', kind: 'like', errorName: 'name' },
-  { parameter: 'remark', column: 'system_role.remark', kind: 'text', errorName: 'remark' },
-  { parameter: 'sort', column: 'system_role.sort', kind: 'int', errorName: 'sort' },
-  { parameter: 'status', column: 'system_role.status', kind: 'int', errorName: 'status' },
-  { parameter: 'type', column: 'system_role.type', kind: 'int', errorName: 'type' },
+  { parameter: 'name', column: 'r.name', kind: 'like', errorName: 'name' },
+  { parameter: 'remark', column: 'r.remark', kind: 'text', errorName: 'remark' },
+  { parameter: 'sort', column: 'r.sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', column: 'r.status', kind: 'int', errorName: 'status' },
+  { parameter: 'type', column: 'r.type', kind: 'int', errorName: 'type' },
 ]
 
 /**
@@ -746,18 +829,18 @@ const ROLE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * - `updater` / `creator` 是 `BaseAudit` 的关联 → 不参与，形状仍要校验。
  */
 const ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
-  code: { column: 'system_role.code', kind: 'text' },
-  createTime: { column: 'system_role.create_time', kind: 'datetime' },
-  dataScope: { column: 'system_role.data_scope', kind: 'int' },
-  dataScopeDeptIds: { column: 'system_role.data_scope_dept_ids', kind: 'longset' },
-  id: { column: 'system_role.id', kind: 'long' },
-  name: { column: 'system_role.name', kind: 'text' },
-  remark: { column: 'system_role.remark', kind: 'text' },
-  sort: { column: 'system_role.sort', kind: 'int' },
-  status: { column: 'system_role.status', kind: 'int' },
-  tenantId: { column: 'system_role.tenant_id', kind: 'long' },
-  type: { column: 'system_role.type', kind: 'int' },
-  updateTime: { column: 'system_role.update_time', kind: 'datetime' },
+  code: { column: 'r.code', kind: 'text' },
+  createTime: { column: 'r.createTime', kind: 'datetime' },
+  dataScope: { column: 'r.dataScope', kind: 'int' },
+  dataScopeDeptIds: { column: 'r.dataScopeDeptIds', kind: 'longset' },
+  id: { column: 'r.id', kind: 'long' },
+  name: { column: 'r.name', kind: 'text' },
+  remark: { column: 'r.remark', kind: 'text' },
+  sort: { column: 'r.sort', kind: 'int' },
+  status: { column: 'r.status', kind: 'int' },
+  tenantId: { column: 'r.tenantId', kind: 'long' },
+  type: { column: 'r.type', kind: 'int' },
+  updateTime: { column: 'r.updateTime', kind: 'datetime' },
 }
 
 /** 角色这张表的完整 `buildCondition` 判据表。 */
