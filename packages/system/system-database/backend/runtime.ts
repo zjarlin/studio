@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { Client } from 'pg'
 import initSqlJs from 'sql.js'
 import { postgresDriver, sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { nodeSqliteFileWriter } from '@zjarlin/platform-db/drivers/sqlite-file-writer'
 import type {
   DbConnectOptions,
   DbConnection,
@@ -17,11 +18,8 @@ import {
   quoteIdentifier,
 } from './flyway.ts'
 import { migratePostgres } from './postgres.ts'
-import {
-  adaptSqlJsDatabase,
-  migrateSqlite,
-  persistSqliteFileAtomically,
-} from './sqlite.ts'
+import { adaptSqlJsDatabase, migrateSqlite } from './sqlite.ts'
+import { persistSqliteFileAtomically } from './sqlite-file.ts'
 import type {
   MigrationBundle,
   MigrationOptions,
@@ -130,6 +128,11 @@ function platformConnectOptions(options: DatabaseConnectionOptions): DbConnectOp
     return {
       ...common,
       location: resolve(options.location),
+      // 有文件就要有写入能力。驱动不再自己 import `node:fs`（那会让浏览器产物拿到
+      // undefined，缺陷只在写盘那一刻才炸），改由这里显式提供 Node 实现。
+      // 本模块只被服务端路径引用；浏览器走 `backend-ts/src/browser-runtime.ts`，
+      // 它直接连 `sqljsDriver` 并传 `database: bytes`，不经过这里。
+      persistWriter: nodeSqliteFileWriter,
     }
   }
   return common

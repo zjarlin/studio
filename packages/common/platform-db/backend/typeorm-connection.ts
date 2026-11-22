@@ -1,8 +1,5 @@
 import "reflect-metadata"
 
-import { mkdir, open, rename, rm } from "node:fs/promises"
-import { dirname } from "node:path"
-
 import { DataSource, type EntityManager, type ObjectLiteral, type QueryRunner, type Repository } from "typeorm"
 
 import type {
@@ -132,12 +129,26 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
     await dataSource.rebuildMetadatas()
   }
 
-  const persist = options.dialect === "sqljs" && connect.location !== undefined
+  /**
+   * 落盘只用**注入的**端口，绝不在这里 import `node:fs`。
+   *
+   * 本文件整体进浏览器产物（见文件头「单机不分离」），静态 import 一个 Node 内置
+   * 会让 Vite 把它标成 externalized、把调用点变成 `undefined` —— 缺陷只在真正写盘时
+   * 才炸，且堆栈指向 ORM。`location` 在浏览器侧恒为 undefined，所以这段不会执行。
+   */
+  const persistWriter = connect.persistWriter
+  if (options.dialect === "sqljs" && connect.location !== undefined && persistWriter === undefined) {
+    // 静默不落盘会让「写进去了、重启就没了」变成隐蔽的数据丢失，所以装配期就炸。
+    throw new Error(
+      "sql.js 给了 location 却没有注入 persistWriter：Node / Bun 形态请传 SqliteFileWriter（见 sqlite-file-writer.ts），浏览器形态不要传 location。",
+    )
+  }
+  const persist = options.dialect === "sqljs" && connect.location !== undefined && persistWriter !== undefined
     ? async (): Promise<void> => {
         const location = connect.location as string
         const write = persistTail.then(async () => {
           const driver = dataSource.driver as unknown as SqljsDriverLike
-          await writeFileAtomically(location, driver.export())
+          await persistWriter.write(location, driver.export())
         })
         persistTail = write.catch(() => undefined)
         await write
@@ -286,26 +297,6 @@ function isReadOnlyStatement(sql: string): boolean {
   return normalized.startsWith("select")
     || normalized.startsWith("pragma")
     || normalized.startsWith("explain")
-}
-
-async function writeFileAtomically(location: string, bytes: Uint8Array): Promise<void> {
-  const directory = dirname(location)
-  await mkdir(directory, { recursive: true })
-  const temporary = `${location}.${process.pid}.${Date.now()}.tmp`
-  const handle = await open(temporary, "wx")
-  try {
-    await handle.writeFile(bytes)
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
-
-  try {
-    await rename(temporary, location)
-  } catch (error) {
-    await rm(temporary, { force: true })
-    throw error
-  }
 }
 
 /**

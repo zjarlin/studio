@@ -1,5 +1,3 @@
-import { basename } from 'node:path'
-
 import { FlywayError } from './errors.ts'
 import type {
   FlywayErrorCode,
@@ -139,6 +137,25 @@ export function versionsEqual(left: string, right: string): boolean {
   return compareVersions(left, right) === 0
 }
 
+/**
+ * 取路径最后一段。
+ *
+ * 不用 `node:path` 的 `basename`：本文件在**单机不分离**交付时会打进浏览器产物
+ * （`backend-ts/src/browser-runtime.ts` → `migrateSqlite` → 本模块），而 Vite 会把
+ * `node:path` 标注成「externalized for browser compatibility」，调用点变成
+ * `undefined(...)`——症状是打开页面就抛 `basename is not a function`，且堆栈指向
+ * 迁移引擎，看起来像「SQLite 迁移坏了」。
+ *
+ * 迁移脚本名只可能是 POSIX 形态（打包器给的是仓库内路径，`parseMigrationFilename`
+ * 的另一半输入就是 `V1__x.sql` 这样的裸文件名），所以只需认 `/`。反斜杠**故意**不当
+ * 分隔符：Windows 下的 Bun 打包器传入的也是 `/`，把 `\` 当分隔符反而会把
+ * 文件名里合法的反斜杠吃掉。
+ */
+function basenameOf(filepath: string): string {
+  const index = filepath.lastIndexOf('/')
+  return index === -1 ? filepath : filepath.slice(index + 1)
+}
+
 // 解析 V/R 迁移脚本名，并规范化版本与描述。
 export function parseMigrationFilename(filepath: string): ParsedMigrationFilename {
   if (typeof filepath !== 'string' || filepath.length === 0) {
@@ -149,7 +166,7 @@ export function parseMigrationFilename(filepath: string): ParsedMigrationFilenam
   }
 
   // 打包器传入绝对路径，只解析文件名；错误仍保留完整路径便于定位当前源文件。
-  const filename = basename(filepath)
+  const filename = basenameOf(filepath)
   const repeatableMatch = /^R__(.+)\.sql$/i.exec(filename)
   if (repeatableMatch !== null) {
     const parsedDescription = repeatableMatch[1]

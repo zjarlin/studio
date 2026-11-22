@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import { BUILTIN_DRIVERS, builtinDriver } from "./drivers/index.ts"
 import type {
+  SqliteFileWriter,
   DbConnectOptions,
   DbConnection,
   DbDriver,
@@ -25,6 +26,7 @@ import type {
  * 浏览器产物时不会因为它产生一次运行时 import。
  */
 export type {
+  SqliteFileWriter,
   DbConnectOptions,
   DbConnection,
   DbEntityLike,
@@ -95,6 +97,17 @@ export class Db extends Service {
   private readonly connections = new Map<string, DbConnection>()
   private readonly models = new Map<string, readonly DbEntityLike[]>()
   private readyPromise: Promise<void> | undefined
+  /**
+   * sql.js 落盘端口；只有「配了 `location` 的 Node 形态」才需要。
+   *
+   * 为什么不放进 `Config`：`Config` 是 zod schema，职责是把**环境变量**这种字符串
+   * 来源校验成结构化配置 —— 函数不来自环境，也不该被 schema 序列化规则约束。
+   * 更要紧的是浏览器：`typeorm-connection.ts` 整个进浏览器产物，它必须能在
+   * **没有**写入实现的情况下装配（浏览器不给 `location`）。做成注入点后，
+   * 「谁提供文件系统」由装配处显式回答，而不是模块顶层一句
+   * `import { writeFile } from "node:fs/promises"` 把 Vite 逼成 externalized。
+   */
+  private sqliteFileWriter: SqliteFileWriter | undefined
 
   constructor(ctx: Context, config: DbConfig) {
     super(ctx, "db")
@@ -312,13 +325,28 @@ export class Db extends Service {
   }
 
   /**
+   * 注入 sql.js 落盘端口。
+   *
+   * 必须在 `ready()` 之前调用：连接建好后再注入，那条连接就没有写入能力。
+   * 只有 Node / Bun 形态需要它；浏览器形态不传 `location`，也不需要本方法。
+   */
+  useSqliteFileWriter(writer: SqliteFileWriter): void {
+    this.sqliteFileWriter = writer
+  }
+
+  /**
    * 组装连接参数。
    *
    * 目前驱动不需要按方言改写参数，所以只是把配置摊平 —— 留着这个方法是给
    * 「同一份配置 = 不同方言的连接参数」留一个唯一改写点（例如 sqljs 忽略 host/port）。
    */
   private connectOptionsFor(): DbConnectOptions {
-    return { ...this.config.connect }
+    const options = this.config.connect
+    // 只有 sqljs + 有文件位置时才有落盘这回事；其它方言给了 writer 也不该被传下去。
+    if (options.location !== undefined && this.sqliteFileWriter !== undefined) {
+      return { ...options, persistWriter: this.sqliteFileWriter }
+    }
+    return { ...options }
   }
 
   /**

@@ -7,6 +7,7 @@ import { EntitySchema } from "typeorm"
 
 import * as dbPlugin from "../backend/index.ts"
 import type { DbConnection, DbDriver, DbQueryResult } from "../backend/contract.ts"
+import { nodeSqliteFileWriter } from "../backend/sqlite-file-writer.ts"
 import { classifyDbWriteFailure, dbFieldTypeOf, isDbDialect, isDbIdentifier } from "../shared/index.ts"
 
 /**
@@ -24,6 +25,9 @@ async function bootDb(config: Record<string, unknown> = {}) {
   const root = new Context()
   root.baseUrl = import.meta.url
   const fiber = await root.plugin(dbPlugin, dbPlugin.Config.parse(config))
+  // 配了 `location` 就是要写文件；写入实现在服务端才有，所以由装配处注入。
+  // 浏览器形态不给 `location`，也就不需要这一句（见 `sqlite-file-writer.ts` 的文件头）。
+  root.db.useSqliteFileWriter(nodeSqliteFileWriter)
   return { root, fiber, db: root.db }
 }
 

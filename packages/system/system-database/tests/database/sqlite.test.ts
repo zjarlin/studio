@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   adaptSqlJsDatabase,
   migrateSqlite,
-  persistSqliteFileAtomically,
   type SqlJsBindParams,
 } from '../../backend/sqlite.ts'
+import { persistSqliteFileAtomically } from '../../backend/sqlite-file.ts'
 import { checksumFlyway } from '../../backend/flyway.ts'
 import type { HistoryRow, MigrationBundle } from '../../backend/types.ts'
 
@@ -103,6 +103,22 @@ describe('adaptSqlJsDatabase', () => {
   })
 })
 
+/**
+ * 造一行「库已应用 V10、当前 bundle 只到 V1」的历史行。
+ *
+ * 三处断言（out-of-order 开/关、future 不阻止启动）都用它：这三条的分叉点
+ * 只在策略参数上，历史形状必须逐字相同，否则比的不是策略。
+ */
+function currentTableRow(): Record<string, unknown> {
+  return history({
+    installed_rank: 1,
+    version: '10',
+    description: 'current table',
+    script: 'V10__current_table.sql',
+    checksum: checksumFlyway('CREATE TABLE current_table (id INTEGER);'),
+  })
+}
+
 describe('migrateSqlite', () => {
   test('空历史执行完整版本迁移并写入 rank 1', async () => {
     const database = new FakeSqlJsDatabase()
@@ -152,14 +168,7 @@ describe('migrateSqlite', () => {
 
   test('out-of-order 打开时执行低于已应用最高版本的迁移', async () => {
     const database = new FakeSqlJsDatabase()
-    const currentSql = 'CREATE TABLE current_table (id INTEGER);'
-    database.rows = [history({
-      installed_rank: 1,
-      version: '10',
-      description: 'current table',
-      script: 'V10__current_table.sql',
-      checksum: checksumFlyway(currentSql),
-    })]
+    database.rows = [currentTableRow()]
 
     const result = await migrateSqlite(database, bundle, { outOfOrder: true })
 
@@ -168,16 +177,29 @@ describe('migrateSqlite', () => {
 
   test('out-of-order 关闭时拒绝乱序迁移', async () => {
     const database = new FakeSqlJsDatabase()
-    const currentSql = 'CREATE TABLE current_table (id INTEGER);'
-    database.rows = [history({
-      installed_rank: 1,
-      version: '10',
-      description: 'current table',
-      script: 'V10__current_table.sql',
-      checksum: checksumFlyway(currentSql),
-    })]
+    database.rows = [currentTableRow()]
 
     await expect(migrateSqlite(database, bundle)).rejects.toThrow('乱序')
+  })
+
+  /**
+   * 「库比制品新」不是错误。
+   *
+   * Flyway 默认 `ignoreMigrationPatterns = [*:future]`：退版部署与热修分支都会
+   * 造出「库里有 V10、制品只到 V1」的库。把 future 判成失败会让**降低版本部署
+   * 直接起不来**，而它的待执行迁移其实是合法的。这条用例从宿主
+   * `backend-ts/tests/database/sqlite.test.ts` 搬来 —— 那份是引擎的旧副本，
+   * 副本删除时这条断言不能跟着消失（它守的是 `outOfOrder` 这个开关的意义）。
+   */
+  test('历史比 bundle 新时 future 行不阻止启动，但参与乱序判定', async () => {
+    const database = new FakeSqlJsDatabase()
+    database.rows = [currentTableRow()]
+
+    const result = await migrateSqlite(database, bundle, { outOfOrder: true })
+
+    expect(result.executed).toEqual(['1'])
+    expect(result.initialVersion).toBe('10')
+    expect(result.targetVersion).toBe('10')
   })
 })
 

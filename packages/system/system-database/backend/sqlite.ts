@@ -1,5 +1,3 @@
-import { mkdir, open, rename, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { analyzeMigrations, createHistoryTableSql, maxVersion, normaliseHistoryRow } from './flyway.ts'
 import type {
   HistoryRow,
@@ -240,32 +238,4 @@ function nextInstalledRank(history: readonly HistoryRow[]): number {
 export function exportSqliteDatabase(database: SqlJsDatabaseLike): Uint8Array {
   if (!database.export) throw new Error('sql.js 数据库未提供 export')
   return database.export()
-}
-
-/**
- * 原子写回 sql.js 数据库文件。
- * 导出或写入失败不会覆盖原文件，成功后才用临时文件替换目标。
- */
-export async function persistSqliteFileAtomically(
-  database: SqlJsDatabaseLike,
-  location: string,
-): Promise<void> {
-  const bytes = exportSqliteDatabase(database)
-  const directory = dirname(location)
-  await mkdir(directory, { recursive: true })
-  const temporaryFile = `${location}.${process.pid}.${Date.now()}.tmp`
-  const handle = await open(temporaryFile, 'wx')
-  try {
-    await handle.writeFile(bytes)
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
-
-  try {
-    await rename(temporaryFile, location)
-  } catch (error) {
-    await rm(temporaryFile, { force: true })
-    throw error
-  }
 }

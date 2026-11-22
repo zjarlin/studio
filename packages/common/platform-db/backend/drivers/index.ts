@@ -23,6 +23,13 @@ export const postgresDriver: DbDriver = {
   connect: connectWith("postgres", "postgres"),
 }
 
+/**
+ * sql.js 方言驱动。
+ *
+ * 本文件会被浏览器代码静态 import（`backend-ts/src/browser-runtime.ts` 用它在页面里建库），
+ * 所以这里**不能**出现 `node:fs`：文件落盘实现在 `sqlite-file-writer.ts`，由装配处
+ * 通过 `Db.useSqliteFileWriter()` 显式注入。浏览器不传 `location`，因此也不需要它。
+ */
 export const sqljsDriver: DbDriver = {
   name: "sqljs",
   dialect: "sqljs",

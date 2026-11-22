@@ -1,21 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  HTTP_ENDPOINT,
   PLATFORM_ERROR_MESSAGES,
   PLATFORM_ERROR_STATUS,
-  PROCEDURE_SEPARATOR,
   hasAnyGrant,
   isPlatformError,
-  isProcedureName,
-  isProcedureSegment,
   platformError,
-  procedureName,
-  procedureNameStartsWith,
-  procedureSegments,
   requirePrincipal,
-  trpcCodeOfKind,
-  trpcCodeOfStatus,
   userIdOf,
   visitTenantIdOf,
   type CallContext,
@@ -23,13 +14,13 @@ import {
 } from "../shared/index.ts"
 
 /**
- * `shared/` 是浏览器也会 import 的那一半，它的两类缺陷都不会在编译期暴露：
+ * `shared/` 是浏览器也会 import 的那一半，它的缺陷不会在编译期暴露：
  *
- * 1. **错误码映射错**：`conflict` 映射成 400，前端就不再弹「记录已存在」；
- * 2. **拼名字的规则与 tRPC 不一致**：多拼一个点或少一个点，运行时是 404，
- *    症状看起来像「没数据」「没权限」，跟拼写完全无关。
+ * **错误码映射错** —— `conflict` 映射成 400，前端就不再弹「记录已存在」。
+ * 判据表只有这一份，功能包与前端都读它，所以这里逐条钉死。
  *
- * 所以这里既断言映射表，也逐条钉死拼名字的边界（空段、前后缀、非法字符）。
+ * 后端只有 REST：语义错误的状态码由 `platformError` 直接写在 `status` 上，
+ * 这一层不提供任何协议级编码（过程命名、RPC 错误码表）。
  */
 
 const principal: LoginPrincipal = {
@@ -39,53 +30,6 @@ const principal: LoginPrincipal = {
   permissions: ["iot:read"],
   roles: ["operator"],
 }
-
-describe("procedure 命名", () => {
-  test("默认端点与分隔符是和客户端约定的一部分", () => {
-    expect(HTTP_ENDPOINT).toBe("/trpc")
-    expect(PROCEDURE_SEPARATOR).toBe(".")
-  })
-
-  test("procedureName 拼段并丢掉空段", () => {
-    expect(procedureName("iot", "assembly", "latest")).toBe("iot.assembly.latest")
-    expect(procedureName("iot", "", "latest")).toBe("iot.latest")
-    expect(procedureName("iot", false, null, undefined, "latest")).toBe("iot.latest")
-    expect(procedureName()).toBe("")
-  })
-
-  test("procedureSegments 把空名拆成空数组，不是 [\"\"]", () => {
-    expect(procedureSegments("")).toEqual([])
-    expect(procedureSegments("a.b")).toEqual(["a", "b"])
-  })
-
-  test("procedureNameStartsWith 按整段比较，不做字符串前缀", () => {
-    expect(procedureNameStartsWith("iot.a.b", "iot.a")).toBe(true)
-    expect(procedureNameStartsWith("iot.a", "iot.a")).toBe(true)
-    expect(procedureNameStartsWith("iot.a.b", "")).toBe(true)
-    // 关键负样本：`iot.ab` 不能被当成 `iot.a` 的子路径。
-    expect(procedureNameStartsWith("iot.ab", "iot.a")).toBe(false)
-    expect(procedureNameStartsWith("iot.ab.c", "iot.a")).toBe(false)
-  })
-
-  test("段合法性：中文允许，斜杠与空白不允许", () => {
-    expect(isProcedureSegment("latest")).toBe(true)
-    expect(isProcedureSegment("iot-assembly_2")).toBe(true)
-    expect(isProcedureSegment("设备")).toBe(true)
-    expect(isProcedureSegment("")).toBe(false)
-    expect(isProcedureSegment("a/b")).toBe(false)
-    expect(isProcedureSegment("a b")).toBe(false)
-    expect(isProcedureSegment(1)).toBe(false)
-  })
-
-  test("整名合法性逐段校验", () => {
-    expect(isProcedureName("iot.assembly.latest")).toBe(true)
-    expect(isProcedureName("iot..latest")).toBe(false)
-    expect(isProcedureName(".iot")).toBe(false)
-    expect(isProcedureName("iot.")).toBe(false)
-    expect(isProcedureName("")).toBe(false)
-    expect(isProcedureName(undefined)).toBe(false)
-  })
-})
 
 describe("平台错误", () => {
   test("状态码表与 Kotlin PlatformException 对齐", () => {
@@ -103,27 +47,6 @@ describe("平台错误", () => {
     expect(PLATFORM_ERROR_MESSAGES.authorization).toBe("没有该操作权限")
     expect(PLATFORM_ERROR_MESSAGES.notFound).toBe("请求资源不存在")
     expect(PLATFORM_ERROR_MESSAGES.conflict).toBe("数据约束冲突")
-  })
-
-  test("trpcCodeOfStatus 覆盖全部业务状态码与 5xx", () => {
-    expect(trpcCodeOfStatus(400)).toBe("BAD_REQUEST")
-    expect(trpcCodeOfStatus(401)).toBe("UNAUTHORIZED")
-    expect(trpcCodeOfStatus(403)).toBe("FORBIDDEN")
-    expect(trpcCodeOfStatus(404)).toBe("NOT_FOUND")
-    expect(trpcCodeOfStatus(409)).toBe("CONFLICT")
-    expect(trpcCodeOfStatus(412)).toBe("PRECONDITION_FAILED")
-    expect(trpcCodeOfStatus(500)).toBe("INTERNAL_SERVER_ERROR")
-    expect(trpcCodeOfStatus(503)).toBe("INTERNAL_SERVER_ERROR")
-    // 未列出的 4xx 落到 BAD_REQUEST，不能变成 500（否则客户端不会提示「参数不对」）。
-    expect(trpcCodeOfStatus(418)).toBe("BAD_REQUEST")
-  })
-
-  test("trpcCodeOfKind 与状态码表一致", () => {
-    expect(trpcCodeOfKind("validation")).toBe("BAD_REQUEST")
-    expect(trpcCodeOfKind("authentication")).toBe("UNAUTHORIZED")
-    expect(trpcCodeOfKind("authorization")).toBe("FORBIDDEN")
-    expect(trpcCodeOfKind("notFound")).toBe("NOT_FOUND")
-    expect(trpcCodeOfKind("conflict")).toBe("CONFLICT")
   })
 
   test("platformError 带上 kind 与 status，文案可覆盖", () => {

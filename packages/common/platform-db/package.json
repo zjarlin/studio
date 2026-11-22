@@ -9,7 +9,8 @@
     ".": "./backend/index.ts",
     "./backend": "./backend/index.ts",
     "./shared": "./shared/index.ts",
-    "./drivers": "./backend/drivers/index.ts"
+    "./drivers": "./backend/drivers/index.ts",
+    "./drivers/sqlite-file-writer": "./backend/sqlite-file-writer.ts"
   },
   "scripts": {
     "test": "bun test tests",

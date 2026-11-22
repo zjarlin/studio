@@ -104,6 +104,26 @@ export interface DbConnection {
   close(): Promise<void>
 }
 
+/**
+ * sql.js 内存库写回文件的端口。
+ *
+ * ## 为什么是端口而不是直接 `import { writeFile } from "node:fs/promises"`
+ *
+ * `typeorm-connection.ts` 会整个进浏览器产物：`backend-ts/src/browser-runtime.ts`
+ * 调 `sqljsDriver.connect` 在页面里建库。它唯一碰文件系统的地方就是「把内存库写回
+ * `location`」，而 `location` 在浏览器侧**恒为 undefined**（浏览器传 `database: bytes`）。
+ * 把实现做成注入端口后，浏览器图里不再出现 `node:fs/promises`；而「谁提供文件系统」
+ * 变成装配处显式回答的问题，而不是模块顶层的一句 import。
+ *
+ * 实测口径（okm252，Vite 8 / rolldown）：注入前 `vite build` 对
+ * `platform-db/backend/typeorm-connection.ts` 报 `node:fs/promises`、`node:path` 两条
+ * externalized（打包能过、调用点变 `undefined`）；改为端口后该文件 0 条。
+ */
+export interface SqliteFileWriter {
+  /** 原子写入：失败不得破坏已存在的目标文件。 */
+  write(location: string, bytes: Uint8Array): Promise<void>
+}
+
 export interface DbConnectOptions {
   /**
    * 完整连接串；与拆开的 host/port 同时存在时由驱动决定用哪个。
@@ -129,6 +149,13 @@ export interface DbConnectOptions {
    * 与 `database` 传字节互斥：给 `location` 时驱动读文件，字节被忽略。
    */
   readonly location?: string | undefined
+  /**
+   * 给 `location` 落盘时用的写入端口；只有 Node / Bun 形态需要。
+   *
+   * 不提供而给了 `location` 是装配缺陷（会抛错说明该给哪个实现），
+   * 因为「静默不落盘」会让数据看起来写进去了、重启就消失。
+   */
+  readonly persistWriter?: SqliteFileWriter | undefined
   readonly logging: boolean
   /** 连接建立失败就抛错的时限（毫秒）。 */
   readonly connectTimeoutMillis: number
