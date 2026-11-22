@@ -47,6 +47,36 @@ CREATE TABLE iot_scada_asset (
 );
 CREATE UNIQUE INDEX uk_iot_scada_global_symbol_code ON iot_scada_asset(code)
 WHERE kind='SYMBOL' AND deleted=0;
+-- 运行态两张表：列序与形状取自 V20261011_234000__scada_variable_runtime.sql
+-- 经 V20261111_180000__retire_project_dimension.sql（摘 project_id、state 整表重建）
+-- 与 V20261012_140000__scada_variable_alarm.sql（补三个告警列）之后的最终形态。
+CREATE TABLE iot_scada_state (
+  tenant_id INTEGER NOT NULL PRIMARY KEY,
+  revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+  layout TEXT NOT NULL DEFAULT '{}',
+  enabled BOOLEAN NOT NULL DEFAULT false,
+  interval_millis BIGINT NOT NULL DEFAULT 1000,
+  history_enabled BOOLEAN NOT NULL DEFAULT true,
+  retention_days INTEGER NOT NULL DEFAULT 30,
+  next_run_at BIGINT NOT NULL DEFAULT 0,
+  run_token VARCHAR(36),
+  lease_until BIGINT NOT NULL DEFAULT 0,
+  last_run_at BIGINT,
+  last_error TEXT
+);
+CREATE TABLE iot_scada_variable_latest (
+  asset_id BIGINT PRIMARY KEY,
+  tenant_id BIGINT NOT NULL,
+  configuration_revision BIGINT NOT NULL,
+  sampled_at BIGINT,
+  recorded_at BIGINT NOT NULL,
+  value TEXT,
+  quality VARCHAR(32) NOT NULL,
+  error TEXT,
+  alarm VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
+  alarm_limit REAL,
+  alarm_level VARCHAR(16)
+);
 `
 
 /** 纯内存 sql.js 连接；不挂 `location`，不会落盘。 */
@@ -213,5 +243,91 @@ export function releaseOf(row: ReleaseSeedRow): ScadaPageRelease {
     stateRevision: row.stateRevision ?? '1',
     publishedAt: row.publishedAt,
     assets: row.assets,
+  }
+}
+
+/** `iot_scada_state` 一行（运行配置 + 租约）。 */
+export interface StateSeedRow {
+  readonly tenantId: number
+  readonly revision?: number
+  readonly enabled?: boolean
+  readonly intervalMillis?: number
+  readonly historyEnabled?: boolean
+  readonly retentionDays?: number
+  readonly lastRunAt?: number | null
+  readonly lastError?: string | null
+}
+
+/** 直接写一行运行配置。默认值照迁移里的 `DEFAULT`，不照 Kotlin 的 `?: 1000` 兜底。 */
+export async function insertState(db: DbConnection, row: StateSeedRow): Promise<void> {
+  await db.query(
+    `INSERT INTO iot_scada_state
+      (tenant_id, revision, layout, enabled, interval_millis, history_enabled,
+       retention_days, next_run_at, run_token, lease_until, last_run_at, last_error)
+     VALUES (?, ?, '{}', ?, ?, ?, ?, 0, NULL, 0, ?, ?)`,
+    [
+      row.tenantId,
+      row.revision ?? 0,
+      row.enabled ?? false ? 1 : 0,
+      row.intervalMillis ?? 1000,
+      row.historyEnabled ?? true ? 1 : 0,
+      row.retentionDays ?? 30,
+      row.lastRunAt ?? null,
+      row.lastError ?? null,
+    ],
+  )
+}
+
+/** `iot_scada_variable_latest` 一行。`value` 用 JSON 原文写入（与生产写侧一致）。 */
+export interface LatestSeedRow {
+  readonly assetId: string
+  readonly tenantId: number
+  readonly configurationRevision: number
+  readonly value?: unknown
+  readonly quality?: string
+  readonly sampledAt?: number | null
+  readonly recordedAt?: number
+  readonly error?: string | null
+  readonly alarm?: string
+  readonly alarmLimit?: number | null
+  readonly alarmLevel?: string | null
+}
+
+export async function insertLatest(db: DbConnection, row: LatestSeedRow): Promise<void> {
+  await db.query(
+    `INSERT INTO iot_scada_variable_latest
+      (asset_id, tenant_id, configuration_revision, sampled_at, recorded_at,
+       value, quality, error, alarm, alarm_limit, alarm_level)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      row.assetId,
+      row.tenantId,
+      row.configurationRevision,
+      row.sampledAt ?? null,
+      row.recordedAt ?? 1_700_000_000_000,
+      row.value === undefined ? null : JSON.stringify(row.value),
+      row.quality ?? 'GOOD',
+      row.error ?? null,
+      row.alarm ?? 'NORMAL',
+      row.alarmLimit ?? null,
+      row.alarmLevel ?? null,
+    ],
+  )
+}
+
+/** 一个位号资产（`kind='VARIABLE'`）。 */
+export function variableAsset(
+  code: string,
+  id: string,
+  content: Record<string, unknown> = { unit: 'mg/L' },
+  revision = 1,
+): ScadaAssetView {
+  return {
+    id,
+    code,
+    name: code,
+    kind: 'VARIABLE',
+    revision: String(revision),
+    content,
   }
 }

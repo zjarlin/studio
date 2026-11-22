@@ -249,4 +249,5 @@ const KNOWN_COLUMN_TYPES: ReadonlySet<string> = new Set([
   "integer",
   "boolean",
   "simple-json",
+  "double precision",
 ])

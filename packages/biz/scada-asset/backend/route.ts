@@ -18,7 +18,9 @@
  * | `GET /pages/{code}/history` | `GET /pages/:code/history` | 实现 |
  * | `POST /pages` | `POST /pages` | **reserved**（发布，写侧未迁） |
  * | `POST /pages/{code}/rollback` | `POST /pages/:code/rollback` | **reserved** |
- * | `GET/PUT/POST /symbols…`、`/state`、`/drawings`、`/bundle`、`/flows`、`/runtime`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/archived`、`/delete-resource`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `GET /runtime` | `GET /runtime` | 实现 |
+ * | `PUT /runtime` | `PUT /runtime` | **reserved**（配置提交，写侧未迁） |
+ * | `GET/PUT/POST /symbols…`、`/state`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/archived`、`/delete-resource`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -42,6 +44,7 @@ import {
 import type { CallContext } from '@zjarlin/platform-http/shared'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import type { ScadaPageService } from './page-service.ts'
+import type { ScadaRuntimeService } from './runtime-service.ts'
 
 /** 与 Kotlin `IotScadaAssetController.routeKey` 逐字一致。 */
 const ROUTE_KEY = '/iot/scada-asset'
@@ -82,7 +85,10 @@ function segmentOf(request: Request, index: number): string {
  * 在前会把 `GET /pages/resolve` 当成 `code = "resolve"` 吃掉，于是首页跳转
  * 拿到的是一个「页面 resolve 尚未发布」的 404，而不是解析结果。
  */
-export function scadaAssetRouteApp(pages: ScadaPageService): RouteApp<CallContext> {
+export function scadaAssetRouteApp(
+  pages: ScadaPageService,
+  runtime: ScadaRuntimeService,
+): RouteApp<CallContext> {
   return defineRouteApp<CallContext>(
     ROUTE_KEY,
     (app) =>
@@ -101,6 +107,12 @@ export function scadaAssetRouteApp(pages: ScadaPageService): RouteApp<CallContex
         .get('/pages/:code/history', ({ request, context }) => {
           requirePrincipalOf(context)
           return pages.history(context, segmentOf(request, PAGE_CODE_SEGMENT))
+        })
+        // 运行态视图：画布登录后轮询这一条（实测首页 7 次）。
+        // 只要求租户上下文、**不要求工程权限** —— 普通账号要能在画布上看到读数。
+        .get('/runtime', ({ context }) => {
+          requirePrincipalOf(context)
+          return runtime.view(context)
         }),
     SCADA_PAGE_RESERVED,
   )
@@ -171,8 +183,8 @@ const SCADA_PAGE_RESERVED: readonly LegacyRouteSpec[] = [
   // 变更历史与版本。
   { method: 'GET', path: `${ROUTE_KEY}/changes` },
   { method: 'GET', path: `${ROUTE_KEY}/changes/:changeId` },
-  // 运行时视图、配置与采样历史。
-  { method: 'GET', path: `${ROUTE_KEY}/runtime` },
+  // 运行时配置与采样历史（`GET /runtime` 已实现，见上面；
+  // `PUT /runtime` 是写侧配置提交，依赖 `lockAggregate` 与乐观锁，本轮未迁）。
   { method: 'PUT', path: `${ROUTE_KEY}/runtime` },
   { method: 'GET', path: `${ROUTE_KEY}/history` },
   // 流程。

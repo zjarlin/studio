@@ -19,8 +19,24 @@
  * 定义完全一致，否则共享就是掩盖。
  */
 
-/** 本域用到的列类型。**字符串字面量**，不是构造函数（`Number` 之类不可 JSON 化）。 */
-export type ColumnType = "bigint" | "varchar" | "integer" | "boolean" | "simple-json"
+/**
+ * 本域用到的列类型。**字符串字面量**，不是构造函数（`Number` 之类不可 JSON 化）。
+ *
+ * `double precision` 而不是 `float`：`float` 在 TypeORM 里是「按方言猜一个浮点」
+ * （SQLite 侧落成 `float`，PostgreSQL 侧落成 `double precision` 的同义词），
+ * 而我们声明列类型只为建元数据、不生成 DDL，猜出来的名字会与真表的
+ * `DOUBLE PRECISION`（`iot_scada_variable_latest.alarm_limit`）对不上，
+ * 于是「元数据类型 = 真表类型」这条可核对性就没了。实测（2026-11-25，
+ * typeorm 0.3.31 + sqljs）：元数据里 `float` 存成 `"float"`、`double precision`
+ * 存成 `"double precision"`，两者都能建 schema 成功。
+ */
+export type ColumnType =
+  | "bigint"
+  | "varchar"
+  | "integer"
+  | "boolean"
+  | "simple-json"
+  | "double precision"
 
 /** 列默认值：只能是字面量。写成 `() => "0"` 在这里编译不过。 */
 export type ColumnDefault = string | number | boolean

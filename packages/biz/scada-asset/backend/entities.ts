@@ -73,5 +73,73 @@ export const IotScadaAsset = defineEntity(
   },
 )
 
+/**
+ * `iot_scada_state` —— 每租户一份组态运行配置 + 运行租约。
+ *
+ * 列形状取自 `V20261011_230000__scada_project_assets.sql`（建表）+
+ * `V20261011_234000__scada_variable_runtime.sql`（补运行列）+
+ * `V20261111_180000__retire_project_dimension.sql`（整表重建成 `tenant_id` 单主键，
+ * 并补上 `enabled` / `interval_millis` / `lease_until` 等列的最终顺序）。
+ *
+ * 三个「布尔」列在 SQLite 是 `BOOLEAN`（0/1），在 PostgreSQL 是 `boolean`。
+ * 声明成 `boolean` 让 TypeORM 在 PG 上正确走 `WHERE enabled = true`，而在 sql.js 上
+ * 由驱动把 `true`/`false` 折成 1/0 —— 本包只在 `view()` 里读，写侧未迁。
+ */
+export const IotScadaState = defineEntity(
+  'IotScadaState',
+  'iot_scada_state',
+  [],
+  {
+    tenantId: { type: 'bigint', primary: true },
+    revision: { type: 'bigint' },
+    layout: { type: 'varchar' },
+    enabled: { type: 'boolean' },
+    intervalMillis: { type: 'bigint' },
+    historyEnabled: { type: 'boolean' },
+    retentionDays: { type: 'integer' },
+    nextRunAt: { type: 'bigint' },
+    runToken: { type: 'varchar', nullable: true },
+    leaseUntil: { type: 'bigint' },
+    lastRunAt: { type: 'bigint', nullable: true },
+    lastError: { type: 'varchar', nullable: true },
+  },
+)
+
+/**
+ * `iot_scada_variable_latest` —— 每个位号最后一次采样的结果。
+ *
+ * `alarm` / `alarm_limit` / `alarm_level` 是 `V20261012_140000__scada_variable_alarm.sql`
+ * 补的。它们**由计算提交时判定并持久化**，读侧只取值、不重算 ——
+ * Kotlin `view()` 的注释写着同一条理由：回差要以上一次持久化的状态为基准，
+ * 查询时重算会得到与提交时不同的结论。
+ *
+ * `value` 是 `TEXT`（存 JSON 原文）：PG 侧同名表列是 `JSONB`，但**这一列在两个方言上
+ * 都以字符串进实体**，因为读侧要交给 service 显式 `JSON.parse` —— 让驱动自动解
+ * 会让「`"1"` 与 `1` 谁是数字」变成方言差异。
+ */
+export const IotScadaVariableLatest = defineEntity(
+  'IotScadaVariableLatest',
+  'iot_scada_variable_latest',
+  [],
+  {
+    assetId: { type: 'bigint', primary: true },
+    tenantId: { type: 'bigint' },
+    configurationRevision: { type: 'bigint' },
+    sampledAt: { type: 'bigint', nullable: true },
+    recordedAt: { type: 'bigint' },
+    value: { type: 'varchar', nullable: true },
+    quality: { type: 'varchar' },
+    error: { type: 'varchar', nullable: true },
+    alarm: { type: 'varchar' },
+    alarmLimit: { type: 'double precision', nullable: true },
+    alarmLevel: { type: 'varchar', nullable: true },
+  },
+)
+
 /** 本包要注册进连接的实体。宿主把它拼进自己的 `setEntities` 列表。 */
-export const SCADA_ASSET_ENTITIES = [IotScadaPageRelease, IotScadaAsset] as const
+export const SCADA_ASSET_ENTITIES = [
+  IotScadaPageRelease,
+  IotScadaAsset,
+  IotScadaState,
+  IotScadaVariableLatest,
+] as const

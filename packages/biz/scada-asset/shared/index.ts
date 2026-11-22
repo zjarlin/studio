@@ -102,3 +102,69 @@ export const GLOBAL_PAGE_CODES: readonly string[] = ['home_overview', 'profile']
 
 /** 全局版本所在的租户号。 */
 export const GLOBAL_TENANT_ID = 0
+
+/**
+ * 一个位号的运行读数。
+ *
+ * 形状对齐 Kotlin `ScadaVariableReading` **和**前端 `VariableReading`
+ * （`@zjarlin/scada-evaluator/assets.mjs` 的 16–31 行）。两边字段名必须一致，
+ * 因为这个对象要么被宿主直接回给画布，要么被画布按 `reading.value` 取值。
+ *
+ * `sampledAt` 与 `alarm` 的「可缺省」是**有语义**的：`sampledAt` 缺省 = 从没采到过；
+ * `alarm` 缺省在这份契约里不出现（Kotlin 默认 `NORMAL`），所以它总在。
+ */
+export interface ScadaVariableReading {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly value: unknown
+  readonly quality: string
+  readonly sampledAt?: number
+  readonly message?: string
+  readonly alarm: string
+  readonly alarmLimit?: number
+  readonly alarmLevel?: string
+}
+
+/** 一次采样在库里的原始形状（`iot_scada_variable_latest` 的一行）。 */
+export interface ScadaVariableSample {
+  readonly id: string
+  readonly value: unknown
+  readonly quality: string
+  readonly sampledAt?: number
+  readonly message?: string
+  readonly alarm: string
+  readonly alarmLimit?: number
+  readonly alarmLevel?: string
+}
+
+/** `iot_scada_state` 的运行配置部分（`layout` 不在运行态视图里）。 */
+export interface ScadaRuntimeSettings {
+  readonly revision: string
+  readonly enabled: boolean
+  readonly intervalMillis: number
+  readonly historyEnabled: boolean
+  readonly retentionDays: number
+  readonly lastRunAt?: number
+  readonly error?: string
+}
+
+/**
+ * 运行态视图：`GET /iot/scada-asset/runtime` 的响应。
+ *
+ * `status` 是**五态**，不是布尔：`DISABLED`（未启用）/ `WAITING`（启用了但还没跑过）/
+ * `STALE`（跑过但超过两个周期没更新）/ `ERROR`（上次提交带错误）/ `RUNNING`。
+ * 前端只按值渲染文案，所以这里是 `string` —— 但判定次序在服务端是有语义的，
+ * 换成「先判 error」会让「配置了错误周期 + 从未跑过」的租户显示 `ERROR` 而不是 `WAITING`。
+ */
+export interface ScadaRuntimeView {
+  readonly revision: string
+  readonly enabled: boolean
+  readonly intervalMillis: number
+  readonly historyEnabled: boolean
+  readonly retentionDays: number
+  readonly lastRunAt?: number
+  readonly status: string
+  readonly values: readonly ScadaVariableReading[]
+  readonly errors: readonly string[]
+}
