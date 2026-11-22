@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import type { DbConnection } from '@zjarlin/platform-db/backend'
+import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+
+import { RuntimeCrud } from '../backend/index.ts'
+import {
+  DATETIME_RESOURCE,
+  DECIMAL_RESOURCE,
+  EXAMPLE_RESOURCE,
+  GENERATED_RESOURCE,
+  REGISTRY_RESOURCE,
+  UNBOUND_RESOURCE,
+  openRuntimePostgres,
+  openRuntimeSqlite,
+  registerResource,
+} from './support/database.ts'
+
+/**
+ * **双方言对拍**：同一批输入在 sql.js 与 PostgreSQL 上必须给出同一份结果。
+ *
+ * 为什么不把 `database-runtime.test.ts` 直接跑两遍：那个文件里有若干
+ * **方言专属**的断言（`numeric` 在 sql.js 上只有 double 精度、`COUNT(*)` 一边给
+ * 字符串一边给 number、`bigint` 必须 CAST 才不丢精度），跑在 PostgreSQL 上会以
+ * 「更精确」的形式失败 —— 那不是缺陷。这里只放**必须一致**的那部分语义。
+ *
+ * 门控方式与 `system-foundation` 的对拍相同：只有显式给了 `TS_PG_URL` 才跑
+ * PostgreSQL 一侧。本机起库（`okm252` 上已在跑）：
+ *
+ * ```
+ * TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun test tests
+ * ```
+ *
+ * 这条对拍要防的正是「同一句在两种方言上语义不同」：`LIKE` 的大小写与 `ESCAPE`、
+ * `bigint` 的精度、`timestamp` 的时区折叠、布尔列的 0/1 与 true/false、
+ * `numeric` 的文本形状、约束冲突的错误码。每一条都在
+ * `backend/database-runtime.ts` 文件头的实测表里，也都在下面的断言里。
+ */
+
+const pgUrl = process.env.TS_PG_URL
+
+const opened: DbConnection[] = []
+
+afterEach(async () => {
+  while (opened.length > 0) {
+    await opened.pop()?.close()
+  }
+})
+
+function signedIn(permissions: readonly string[], tenantId = 7): CallContext {
+  return {
+    principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),
+    visitTenantId: tenantId,
+  }
+}
+
+/** 夹具的六行：两个租户、大小写与通配符、闭区间两端、`__in` 的两个命中项、一个超出 int53 的序列号。 */
+const ROWS = [
+  ['r1', 7, 'Pump Station', '1.50', '10', true],
+  ['r2', 7, 'pump house', '9.50', '100', false],
+  ['r3', 7, '50%_off', '5.00', '1000', true],
+  ['r4', 7, '大整数', '1.00', '9223372036854775807', null],
+  ['r5', 9, '别的租户', '2.00', '20', true],
+] as const
+
+async function prepare(db: DbConnection): Promise<RuntimeCrud> {
+  for (const resource of [
+    REGISTRY_RESOURCE,
+    EXAMPLE_RESOURCE,
+    UNBOUND_RESOURCE,
+    DECIMAL_RESOURCE,
+    DATETIME_RESOURCE,
+    GENERATED_RESOURCE,
+  ] as const) {
+    await registerResource(db, resource)
+  }
+  // 夹具直接写库：`?` 与 `$n` 只在驱动原语上有差别，夹具不做翻译层，两边各写一份
+  // 反而更难在语法上出错（一份占位符风格，一条 INSERT）。
+  const placeholders = db.dialect === 'postgres' ? '$1, $2, $3, $4, $5, $6' : '?, ?, ?, ?, ?, ?'
+  for (const [id, tenant, name, amount, serial, flag] of ROWS) {
+    await db.query(
+      `INSERT INTO example_record (id, tenant_id, name, amount, serial, flag)
+       VALUES (${placeholders})`,
+      [id, tenant, name, amount, serial, flag],
+    )
+  }
+  return new RuntimeCrud(db)
+}
+
+/** 两个方言都要跑的那批断言。`db` 已装好同一份夹具。 */
+async function expectSameAcrossDialects(db: DbConnection, runtime: RuntimeCrud): Promise<void> {
+  const reader = signedIn(['GET:/example-record'])
+  const idOf = (page: unknown): string[] =>
+    (page as { readonly list: readonly { readonly id: string }[] }).list.map((row) => row.id)
+
+  // 租户限定 + 精确计数：`total` 是十进制字符串，且只数访问租户 7 的行。
+  const page = await runtime.page('ExampleRecord', reader, {}) as { readonly total: string }
+  expect(page.total).toBe('4')
+  expect(idOf(page)).toEqual(['r1', 'r2', 'r3', 'r4'])
+
+  // `LIKE` 在 PostgreSQL 上区分大小写、在 SQLite 上不区分（ASCII）。这条要求两边都
+  // 按「不区分」给出 r1/r2 —— PostgreSQL 侧必须走 `ILIKE`，否则只会命中 r2。
+  expect(idOf(await runtime.page('ExampleRecord', reader, { name__like: 'PUMP' })).sort())
+    .toEqual(['r1', 'r2'])
+
+  // `%` / `_` 转义：不转义时 `%` 会命中全表、`_` 会匹配任意单字符。
+  expect(idOf(await runtime.page('ExampleRecord', reader, { name__like: '50%_off' })))
+    .toEqual(['r3'])
+
+  // 反斜杠是 LIKE 的转义符，两个方言都要显式 `ESCAPE '\'` 才会一致。
+  // 夹具里没有含反斜杠的行，所以它在两边都必须回 0 行，而不是「回全量」。
+  expect(await runtime.page('ExampleRecord', reader, { name__like: '\\' }))
+    .toEqual({ list: [], total: '0' })
+
+  // 闭区间两端都含。
+  expect(idOf(await runtime.page('ExampleRecord', reader, { amount__gte: '5.00', amount__lte: '9.50' })).sort())
+    .toEqual(['r2', 'r3'])
+
+  // `__in` 的每个值都按列类型规范化后再比（`serial` 是 bigint，按文本比会漏掉 r1）。
+  expect(idOf(await runtime.page('ExampleRecord', reader, { serial__in: '10, 1000' })).sort())
+    .toEqual(['r1', 'r3'])
+
+  const all = await runtime.page('ExampleRecord', reader, {}) as {
+    readonly list: readonly { readonly id: string; readonly serial: string; readonly flag: unknown }[]
+  }
+  // bigint 保精度：两方言都必须回 `...807`，出现 `...000` 就是中途过了一遍 double。
+  expect(all.list.find((row) => row.id === 'r4')?.serial).toBe('9223372036854775807')
+  // 布尔列：sql.js 上是 0/1、PostgreSQL 上是 true/false，出口必须统一成布尔。
+  expect(all.list.map((row) => [row.id, row.flag]))
+    .toEqual([['r1', true], ['r2', false], ['r3', true], ['r4', null]])
+
+  // 写入：字符串主键由服务端生成、租户由服务端注入、只读列随整表单提交时被忽略、
+  // JSON 列原样存取（PostgreSQL 上落 text，sql.js 上也是 text）。
+  const created = await runtime.create(
+    'ExampleRecord',
+    signedIn(['POST:/example-record', 'GET:/example-record']),
+    {
+      id: '客户端伪造主键',
+      name: '新增记录',
+      amount: '1.25',
+      serial: '42',
+      readonlyValue: '客户端伪造只读值',
+      nestedOwner: { nestedCode: 'n-1' },
+    },
+  )
+  expect(created).toEqual({
+    id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown as string,
+    name: '新增记录',
+    amount: '1.25',
+    serial: '42',
+    flag: null,
+    happenAt: null,
+    readonlyValue: null,
+    nestedOwner: { nestedCode: 'n-1' },
+  })
+  const createdId = String((created as { readonly id: string }).id)
+
+  // 更新只改提交的列；未提交的列保持原值（`save()` 的整行覆盖语义会把它们写成 NULL）。
+  const updated = await runtime.update(
+    'ExampleRecord',
+    signedIn(['PUT:/example-record', 'GET:/example-record']),
+    { id: createdId, amount: '2.5000' },
+  ) as Record<string, unknown>
+  expect(updated.name).toBe('新增记录')
+  expect(updated.amount).toBe('2.5')
+  expect(updated.readonlyValue).toBeNull()
+
+  // 别的租户改不动这一行：条件是主键 + 访问租户，不命中就是 404。
+  const crossTenant = await runtime
+    .update('ExampleRecord', signedIn(['PUT:/example-record'], 9), { id: createdId, amount: '9' })
+    .catch((error: unknown) => error)
+  expect(isPlatformError(crossTenant) && crossTenant.kind).toBe('notFound')
+
+  // 删除同样带租户限定：删得掉自己的，第二次就是 404。
+  expect(await runtime.delete('ExampleRecord', signedIn(['DELETE:/example-record']), createdId)).toBe(true)
+  const gone = await runtime
+    .delete('ExampleRecord', signedIn(['DELETE:/example-record']), createdId)
+    .catch((error: unknown) => error)
+  expect(isPlatformError(gone) && gone.kind).toBe('notFound')
+
+  // 唯一约束冲突：PostgreSQL `23505`、SQLite `UNIQUE constraint failed`，两边都必须
+  // 归成 409 而不是 400（前端对冲突要提示「已存在」并允许原地改）。
+  await db.query('CREATE UNIQUE INDEX example_record_name_unique ON example_record (name)')
+  const conflict = await runtime.create(
+    'ExampleRecord',
+    signedIn(['POST:/example-record']),
+    { name: 'Pump Station', amount: '1', serial: '1' },
+  ).catch((error: unknown) => error)
+  expect(isPlatformError(conflict) && conflict.kind).toBe('conflict')
+
+  // 时间列三种形状：`date` 不带 ` 00:00:00`、`time` 不带日期、`datetime` 到秒。
+  // PostgreSQL 把这些列交回 `Date`（本地时区），sql.js 交回原文本 —— 出口必须同一份文本。
+  expect(await runtime.create(
+    'DatetimeRecord',
+    signedIn(['POST:/datetime', 'GET:/datetime']),
+    { id: 1, happenAt: '2026-11-22 10:11:12', startDate: '2026-01-02', startTime: '03:04:05' },
+  )).toEqual({
+    id: '1',
+    happenAt: '2026-11-22 10:11:12',
+    startDate: '2026-01-02',
+    startTime: '03:04:05',
+  })
+
+  // 主键由数据库生成：PostgreSQL 走 `.returning()`、sql.js 走 `last_insert_rowid()`。
+  // 两条分支都要回同一份「精确十进制文本」，且必须是 **1 和 2**（sql.js 的 rowid 是
+  // 全局自增，一旦实现里混用了别处的 rowid，这里会直接给出别的数字）。
+  const first = await runtime.create('GeneratedRecord', signedIn(['POST:/generated', 'GET:/generated']), { label: '一' })
+  const second = await runtime.create('GeneratedRecord', signedIn(['POST:/generated', 'GET:/generated']), { label: '二' })
+  expect([first, second]).toEqual([
+    { id: '1', label: '一' },
+    { id: '2', label: '二' },
+  ])
+
+  // `numeric` 的文本形状：sql.js 上只有 double 精度（方言限制），所以这里只对拍
+  // **能精确表示**的值，两边都必须是 `1.234568`，不能一边给科学计数法。
+  expect(await runtime.create(
+    'DecimalRecord',
+    signedIn(['POST:/decimal', 'GET:/decimal']),
+    { id: 7, amount: '1.234568' },
+  )).toEqual({ id: '7', amount: '1.234568' })
+}
+
+const pgSuite = pgUrl === undefined ? describe.skip : describe
+
+describe('sql.js', () => {
+  test('同一批断言在 sql.js 上成立', async () => {
+    const db = await openRuntimeSqlite()
+    opened.push(db)
+    await expectSameAcrossDialects(db, await prepare(db))
+  })
+})
+
+pgSuite('postgres', () => {
+  test('同一批断言在 PostgreSQL 上给出同一份结果', async () => {
+    const db = await openRuntimePostgres(pgUrl as string)
+    opened.push(db)
+    await expectSameAcrossDialects(db, await prepare(db))
+  })
+})
