@@ -1,0 +1,475 @@
+/**
+ * 告警功能包对外契约。
+ *
+ * 这里回答两个问题：「告警这个业务对象长什么样」与「页面能向它要什么」。
+ * 页面只从这里取类型与 token，`backend/` 里的 HTTP 实现在另一个半边——
+ * 换数据源（演示数据、sidecar、测试桩）只换 provider，页面一行不改。
+ */
+import type { EntityId, PageResult } from '@ui-kit/types'
+
+// ---------------------------------------------------------------------------
+// 推送人（告警接收人）
+// ---------------------------------------------------------------------------
+
+/** 推送人：不要求是系统用户，有手机号或邮箱就能接到通知。 */
+export interface PushRecipient {
+  id?: EntityId
+  name: string
+  email?: string
+  mobile?: string
+  status?: number
+  createTime?: string
+  updateTime?: string
+}
+
+export interface PushRecipientPageQuery {
+  pageNo: number
+  pageSize: number
+  name?: string
+  email?: string
+  mobile?: string
+  status?: number
+  createTime?: string[]
+}
+
+export abstract class PushRecipientService {
+  abstract getPage(params: PushRecipientPageQuery): Promise<PageResult<PushRecipient>>
+  abstract get(id: EntityId): Promise<PushRecipient>
+  abstract simpleList(params?: Record<string, unknown>): Promise<PushRecipient[]>
+  abstract create(data: PushRecipient): Promise<EntityId>
+  abstract update(data: PushRecipient): Promise<number>
+  abstract delete(id: EntityId): Promise<number>
+  abstract deleteList(ids: EntityId[]): Promise<number>
+}
+
+// ---------------------------------------------------------------------------
+// 告警配置（历史兼容；新功能请用通知策略）
+// ---------------------------------------------------------------------------
+
+/** 推送人引用：配置里只记 id 与展示字段，避免每处都去查人。 */
+export interface PushRecipientRef {
+  id: EntityId
+  name?: string
+  email?: string
+  mobile?: string
+  status?: number
+}
+
+/**
+ * 告警配置。
+ *
+ * 收件人、渠道、模板已迁移到通知策略（见 `NotifyPolicy`）；本模型只为存量数据与
+ * 尚未迁移的调用方保留读写能力，新功能不要再用它配置通知。
+ */
+export interface AlertConfig {
+  id?: EntityId
+  createTime?: string
+  updateTime?: string
+  name: string
+  description?: string
+  level: number
+  status: number
+  receiveTypes: number[]
+  smsTemplateCode?: string
+  mailTemplateCode?: string
+  notifyTemplateCode?: string
+  /** 兼容旧响应：旧版通过关联对象回传，现已改为规则编号列。 */
+  sceneRules?: Array<{ id: EntityId; name?: string }>
+  sceneRuleIds: EntityId[]
+  pushRecipients: PushRecipientRef[]
+  pushRecipientIds?: EntityId[]
+}
+
+export interface AlertConfigPageQuery {
+  pageNo: number
+  pageSize: number
+  name?: string
+  status?: number
+  createTime?: string[]
+}
+
+/**
+ * 告警配置表单模型。
+ *
+ * 与 `AlertConfig` 的差别只有「历史兼容字段」：`createTime` / `updateTime` /
+ * `sceneRules` / `pushRecipients` 都是后端回传的展示或旧版结构，表单既不显示也不提交。
+ */
+export interface AlertConfigFormData {
+  id?: EntityId
+  name: string
+  description?: string
+  level?: number
+  status: number
+  receiveTypes: number[]
+  smsTemplateCode?: string
+  mailTemplateCode?: string
+  notifyTemplateCode?: string
+  sceneRuleIds: EntityId[]
+  pushRecipientIds: EntityId[]
+}
+
+export abstract class AlertConfigService {
+  abstract getPage(params: AlertConfigPageQuery): Promise<PageResult<AlertConfig>>
+  abstract get(id: EntityId): Promise<AlertConfig>
+  abstract simpleList(): Promise<AlertConfig[]>
+  abstract create(data: AlertConfig): Promise<EntityId>
+  abstract update(data: AlertConfig): Promise<number>
+  abstract delete(id: EntityId): Promise<number>
+  abstract deleteList(ids: EntityId[]): Promise<number>
+}
+
+/** 按渠道绑定通知模板时的候选项；`value` 就是提交给后端的模板编码。 */
+export interface TemplateOption {
+  code: string
+  name?: string
+}
+
+// ---------------------------------------------------------------------------
+// 通知策略
+// ---------------------------------------------------------------------------
+
+/** 通知策略：收件人、渠道、模板、重复间隔、静默的唯一事实来源。 */
+export interface NotifyPolicy {
+  id?: EntityId
+  tenantId?: EntityId | null
+  name: string
+  status: number
+  matchConditions: Record<string, unknown>
+  effectiveWindow?: Record<string, unknown> | null
+  repeatIntervalSeconds?: number | null
+  escalationPolicyId?: EntityId | null
+  channels: NotifyPolicyChannel[]
+}
+
+export interface NotifyPolicyChannel {
+  id?: EntityId
+  level: number
+  channel: number
+  templateCode?: string | null
+}
+
+export interface SilenceInput {
+  matcher: Record<string, unknown>
+  startsAt: string
+  endsAt: string
+  reason: string
+}
+
+export interface SilenceView {
+  id: EntityId
+  matcher: Record<string, unknown>
+  startsAt: string
+  endsAt: string
+  reason: string
+  status: number
+}
+
+/** 一次规则解析的结果：要投递的计划与被抑制的原因。 */
+export interface ResolveResult {
+  plans: Array<{
+    eventId: string
+    policyId: EntityId
+    level: number
+    channel: number
+    recipient: string
+    message: string
+    repeatIntervalSeconds?: number | null
+  }>
+  suppressed: boolean
+  reason?: string | null
+}
+
+/** 规则编码候选项（来自规则引擎的定义列表）。 */
+export interface PolicyRuleOption {
+  ruleCode: string
+  name: string
+}
+
+/** 通知模板候选项；`status` 用于标记停用模板。 */
+export interface PolicyTemplateOption {
+  code: string
+  name: string
+  status: number
+}
+
+export abstract class NotifyPolicyService {
+  abstract list(): Promise<NotifyPolicy[]>
+  abstract save(data: NotifyPolicy): Promise<EntityId>
+  abstract delete(id: EntityId): Promise<boolean>
+  abstract resolve(input: {
+    eventId: string
+    tenantId?: EntityId | null
+    level: number
+    labels?: Record<string, string>
+    variables?: Record<string, unknown>
+  }): Promise<ResolveResult>
+  abstract silences(): Promise<SilenceView[]>
+  abstract ruleOptions(): Promise<PolicyRuleOption[]>
+  abstract templateOptions(channel: number): Promise<PolicyTemplateOption[]>
+  abstract createSilence(data: SilenceInput): Promise<EntityId>
+  abstract updateSilence(id: EntityId, data: SilenceInput): Promise<boolean>
+  abstract revokeSilence(id: EntityId): Promise<boolean>
+}
+
+/** 渠道字典值（与 `iot_alert_receive_type` 对齐）。 */
+export const NOTIFY_CHANNELS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: '短信' },
+  { value: 2, label: '邮件' },
+  { value: 3, label: '站内信' },
+  { value: 4, label: 'WebSocket 弹窗' }
+]
+
+/** 模板编码前缀：与后端 `NotifyContactResolver.templateContent` 的前缀路由一致。 */
+export const TEMPLATE_PREFIX: Readonly<Record<number, string>> = {
+  1: 'sms', // 短信 → system_sms_template
+  2: 'mail', // 邮件 → system_mail_template
+  3: 'notify' // 站内信 → system_notify_template
+}
+
+/** 告警级别（与 `iot_alert_level` 对齐）。 */
+export const ALERT_LEVELS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: '提示 INFO' },
+  { value: 3, label: '警告 WARN' },
+  { value: 5, label: '错误 ERROR' }
+]
+
+// ---------------------------------------------------------------------------
+// 通知组（收件人集合）
+// ---------------------------------------------------------------------------
+
+/** 通知组：收件人的唯一维护入口，策略通过 match_conditions.groupIds 引用。 */
+export interface NotifyGroup {
+  id?: EntityId
+  tenantId?: EntityId | null
+  name: string
+  description?: string | null
+  status: number
+}
+
+export interface NotifyGroupMember {
+  id?: EntityId
+  groupId: EntityId
+  memberType: NotifyMemberType
+  memberId: EntityId
+  channel?: number | null
+  contactOverride?: string | null
+}
+
+export type NotifyMemberType = 'USER' | 'ROLE'
+
+/** 成员 ID 下拉数据源：USER 取用户，ROLE 取角色。 */
+export interface MemberOption {
+  id: EntityId
+  label: string
+}
+
+/** 成员类型：角色优先于具体人，便于按班组整体换人。 */
+export const MEMBER_TYPES: ReadonlyArray<{ value: NotifyMemberType; label: string }> = [
+  { value: 'ROLE', label: '角色 / 班组' },
+  { value: 'USER', label: '指定用户' }
+]
+
+/** 用户候选：`simple-list` 只回 id / nickname。 */
+export interface MemberUserOption {
+  id: EntityId
+  nickname: string
+}
+
+/** 角色候选：`simple-list` 回 id / name / code。 */
+export interface MemberRoleOption {
+  id: EntityId
+  name: string
+  code?: string
+}
+
+export abstract class NotifyGroupService {
+  abstract userOptions(): Promise<MemberUserOption[]>
+  abstract roleOptions(): Promise<MemberRoleOption[]>
+  abstract list(): Promise<NotifyGroup[]>
+  abstract save(data: NotifyGroup): Promise<EntityId>
+  abstract delete(id: EntityId): Promise<boolean>
+  abstract members(groupId: EntityId): Promise<NotifyGroupMember[]>
+  abstract saveMember(data: NotifyGroupMember): Promise<EntityId>
+  abstract deleteMember(id: EntityId): Promise<boolean>
+}
+
+// ---------------------------------------------------------------------------
+// 规则候选（与「规则引擎」页面同一数据源）
+// ---------------------------------------------------------------------------
+
+/** 告警配置可关联的规则引擎规则。 */
+export interface RuleOption {
+  id: EntityId
+  name: string
+  ruleCode?: string
+  status?: string
+}
+
+/** 名称后带编码，避免同名规则无法区分。 */
+export const formatRuleLabel = (rule: RuleOption): string =>
+  rule.ruleCode ? `${rule.name}（${rule.ruleCode}）` : rule.name
+
+export abstract class RuleOptionService {
+  abstract list(keyword?: string): Promise<RuleOption[]>
+  /** 按编号批量解析：分页只取第一页，历史编号可能不在其中。 */
+  abstract resolve(ids: EntityId[]): Promise<Record<string, RuleOption>>
+}
+
+// ---------------------------------------------------------------------------
+// 场景规则
+// ---------------------------------------------------------------------------
+
+export interface SceneRuleCondition {
+  type: number
+  productId?: EntityId
+  deviceId?: EntityId
+  identifier?: string
+  operator: string
+  param: string
+}
+
+export interface SceneRuleTrigger {
+  type: number
+  productId?: EntityId
+  deviceId?: EntityId
+  identifier?: string
+  operator?: string
+  value?: string
+  cronExpression?: string
+  conditionGroups?: SceneRuleCondition[][]
+}
+
+export interface SceneRuleAction {
+  type: number
+  productId?: EntityId
+  deviceId?: EntityId
+  identifier?: string
+  params?: string
+  alertConfigId?: EntityId
+}
+
+export interface SceneRule {
+  id?: EntityId
+  createTime?: string
+  updateTime?: string
+  name: string
+  description?: string
+  lastTriggerTime?: string
+  status: number
+  triggers: SceneRuleTrigger[]
+  actions: SceneRuleAction[]
+}
+
+export interface SceneRulePageQuery {
+  pageNo: number
+  pageSize: number
+  name?: string
+  status?: number
+  createTime?: string[]
+}
+
+export abstract class SceneRuleService {
+  abstract getPage(params: SceneRulePageQuery): Promise<PageResult<SceneRule>>
+  abstract get(id: EntityId): Promise<SceneRule>
+  abstract simpleList(): Promise<SceneRule[]>
+  abstract create(data: SceneRule): Promise<EntityId>
+  abstract update(data: SceneRule): Promise<number>
+  abstract delete(id: EntityId): Promise<number>
+  abstract deleteList(ids: EntityId[]): Promise<number>
+}
+
+// ---------------------------------------------------------------------------
+// 故障告警记录与生命周期
+// ---------------------------------------------------------------------------
+
+/**
+ * 告警级别：规则引擎写 NORMAL/SERIOUS，告警配置字典写 1/3/5，
+ * 画面位号告警写 HI/HIHI/LO/LOLO/ALARM。这里保留字符串，展示统一走
+ * `frontend/views/iot/alert/alarm/alarmSocket.mjs` 的 `alarmLevelLabel`。
+ */
+export type FaultAlarmLevel = string
+export type FaultAlarmProcessStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED'
+
+/** 告警记录列表行：后端只回设备关联，页面要的是展平后的设备编码/名称/分类。 */
+export interface FaultAlarmRecord {
+  id: EntityId
+  deviceCode?: string
+  deviceName?: string
+  categoryIds: EntityId[]
+  categoryNames: string[]
+  alarmLevel?: FaultAlarmLevel
+  alarmContent?: string
+  installLocation?: string
+  processor?: {
+    id?: EntityId
+    username?: string
+    nickname?: string
+    realname?: string
+    mobile?: string
+  }
+  processorMobile?: string
+  alarmTime?: string
+  processStatus?: FaultAlarmProcessStatus
+  ruleName?: string
+  processDescription?: string
+  processTime?: string
+}
+
+export interface FaultAlarmPageQuery {
+  pageNo: number
+  pageSize: number
+  deviceCode?: string
+  deviceName?: string
+  ruleName?: string
+  alarmLevel?: FaultAlarmLevel
+  processStatus?: FaultAlarmProcessStatus
+  alarmTime?: string[]
+}
+
+/** 状态机一次转换，用于告警记录页的轨迹展示。 */
+export interface LifecycleEventView {
+  id: EntityId
+  eventType: string
+  fromState?: string | null
+  toState: string
+  actorId?: EntityId | null
+  note?: string | null
+  occurredAt?: string | null
+}
+
+/** 一条通知投递回执；后端以告警 id 作为 event_id 关联。 */
+export interface DeliveryReceiptView {
+  id: EntityId
+  eventId: string
+  channel: number
+  recipient?: string | null
+  state: string
+  attempts: number
+  sentAt?: string | null
+  error?: string | null
+  createdAt?: string | null
+}
+
+export interface AlarmLifecycleDetail {
+  alarmId: EntityId
+  lifecycleState?: string | null
+  firingSince?: string | null
+  clearSince?: string | null
+  ackBy?: EntityId | null
+  ackAt?: string | null
+  lastNotifiedAt?: string | null
+  recoverTime?: string | null
+  events: LifecycleEventView[]
+  deliveries: DeliveryReceiptView[]
+}
+
+export abstract class FaultAlarmService {
+  abstract getPage(params: FaultAlarmPageQuery): Promise<PageResult<FaultAlarmRecord>>
+  abstract process(id: EntityId, processDescription: string): Promise<boolean>
+}
+
+export abstract class AlarmLifecycleService {
+  abstract detail(id: EntityId): Promise<AlarmLifecycleDetail>
+  abstract acknowledge(id: EntityId): Promise<boolean>
+  abstract recover(id: EntityId): Promise<boolean>
+}

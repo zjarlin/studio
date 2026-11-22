@@ -108,19 +108,21 @@ import {
   type AlertConfig,
   type AlertConfigFormData,
   type PushRecipient,
-  type RuleOption
+  type RuleOption,
+  type TemplateOption
 } from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import type { MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
 import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/smsTemplate'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
 import type { FormRules } from 'element-plus'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
 
-const { mailTemplate, notifyTemplate, smsTemplate } = resolveSystemServices(inject)
+const { notifyTemplate, smsTemplate } = resolveSystemServices(inject)
 const configService = requireService(AlertConfigService)
+const runtimeCrud = requireService(RuntimeCrudService)
 const recipientService = requireService(PushRecipientService)
 const ruleOptionService = requireService(RuleOptionService)
 const sceneRuleService = requireService(SceneRuleService)
@@ -137,7 +139,17 @@ const legacyRuleNames = ref<Record<string, string>>({})
 const ruleLoading = ref(false)
 const recipients = ref<PushRecipient[]>([])
 const smsTemplates = ref<SmsTemplateVO[]>([])
-const mailTemplates = ref<MailTemplateVO[]>([])
+/**
+ * 邮件模板候选项。
+ *
+ * 邮件三张表已由运行期资源接管（`runtime_resource` 的 `mail_template`），原来的
+ * `/system/mail-template/page` 在 TS 后端从未实现、前端页面包也已删除 —— 这个下拉
+ * 直接读同一份元数据资源，不再需要一份独立的邮件模板契约。列值按运行期资源的
+ * 长整型口径回来（`status` 是十进制字符串），所以启用态由后端按 `status` 过滤，
+ * 这里只做「编码为空就丢弃」的最低限度收敛。
+ */
+const mailTemplates = ref<TemplateOption[]>([])
+const MAIL_TEMPLATE_RESOURCE = 'mail_template'
 const notifyTemplates = ref<NotifyTemplateVO[]>([])
 const title = computed(() => (type.value === 'create' ? '新增告警配置' : '编辑告警配置'))
 const emptyForm = (): AlertConfigFormData => ({
@@ -211,15 +223,29 @@ const loadSelectedRuleNames = async (ids: EntityId[]) => {
   ]
 }
 
+const loadMailTemplates = async (): Promise<TemplateOption[]> => {
+  const page = await runtimeCrud.page(MAIL_TEMPLATE_RESOURCE, {
+    pageNo: 1,
+    pageSize: 100,
+    status: 1
+  })
+  return page.list.flatMap((row) => {
+    const code = row.code === undefined || row.code === null ? '' : String(row.code)
+    if (code.length === 0) return []
+    const name = row.name === undefined || row.name === null ? '' : String(row.name)
+    return [{ code, name: name.length === 0 ? undefined : name }]
+  })
+}
+
 const loadTemplateOptions = async () => {
   const query = { pageNo: 1, pageSize: -1, status: 1 }
   const [sms, mail, notify] = await Promise.allSettled([
     smsTemplate.getSmsTemplatePage(query),
-    mailTemplate.getMailTemplatePage(query),
+    loadMailTemplates(),
     notifyTemplate.getNotifyTemplatePage(query)
   ])
   smsTemplates.value = sms.status === 'fulfilled' ? (sms.value?.list ?? []) : []
-  mailTemplates.value = mail.status === 'fulfilled' ? (mail.value?.list ?? []) : []
+  mailTemplates.value = mail.status === 'fulfilled' ? mail.value : []
   notifyTemplates.value = notify.status === 'fulfilled' ? (notify.value?.list ?? []) : []
 }
 

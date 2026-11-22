@@ -5,9 +5,6 @@ import { createAreaApi } from './system/area/index.ts'
 import { createDeptApi } from './system/dept/index.ts'
 import { createLoginLogApi } from './system/loginLog/index.ts'
 import { createLlmApi } from './system/llm/index.ts'
-import { createMailAccountApi } from './system/mail/account/index.ts'
-import { createMailLogApi } from './system/mail/log/index.ts'
-import { createMailTemplateApi } from './system/mail/template/index.ts'
 import { createMenuApi } from './system/menu/index.ts'
 import { createNoticeApi } from './system/notice/index.ts'
 import { createNotifyMessageApi } from './system/notify/message/index.ts'
@@ -39,9 +36,6 @@ export type AreaService = ReturnType<typeof createAreaApi>
 export type DeptService = ReturnType<typeof createDeptApi>
 export type LoginLogService = ReturnType<typeof createLoginLogApi>
 export type LlmService = ReturnType<typeof createLlmApi>
-export type MailAccountService = ReturnType<typeof createMailAccountApi>
-export type MailLogService = ReturnType<typeof createMailLogApi>
-export type MailTemplateService = ReturnType<typeof createMailTemplateApi>
 export type MenuService = ReturnType<typeof createMenuApi>
 export type NoticeService = ReturnType<typeof createNoticeApi>
 export type NotifyMessageService = ReturnType<typeof createNotifyMessageApi>
@@ -70,9 +64,6 @@ export interface SystemServices {
   readonly dept: DeptService
   readonly loginLog: LoginLogService
   readonly llm: LlmService
-  readonly mailAccount: MailAccountService
-  readonly mailLog: MailLogService
-  readonly mailTemplate: MailTemplateService
   readonly menu: MenuService
   readonly notice: NoticeService
   readonly notifyMessage: NotifyMessageService
@@ -103,9 +94,6 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     dept: createDeptApi(options.transport),
     loginLog: createLoginLogApi(options.transport),
     llm: createLlmApi(options.transport),
-    mailAccount: createMailAccountApi(options.transport),
-    mailLog: createMailLogApi(options.transport),
-    mailTemplate: createMailTemplateApi(options.transport),
     menu: createMenuApi(options.transport),
     notice: createNoticeApi(options.transport),
     notifyMessage: createNotifyMessageApi(options.transport),
