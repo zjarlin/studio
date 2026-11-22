@@ -71,20 +71,16 @@ import {
   IOT_DEVICE_SERVICE_TOKEN,
   type EntityId,
   type EntityRecord,
+  type WorkspaceMode,
 } from '../../../../../shared/index.ts'
-
-type IotProductDetail = EntityRecord
-
-
 
 defineOptions({ name: 'IotProductDetailWorkspace' })
 
 const dialogVisible = ref(false)
 const loading = ref(false)
-const detail = ref<IotProductDetail>()
+const detail = ref<EntityRecord>()
 const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
 const activeTab = ref('basic')
-type WorkspaceMode = 'view' | 'create' | 'update'
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()
 const mode = ref<WorkspaceMode>('view')

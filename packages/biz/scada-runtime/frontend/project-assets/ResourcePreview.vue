@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import type { ResourcePreview } from '@zjarlin/scada-evaluator/assets.mjs'
-import type { ScadaResourceInput } from '@scada-host/workspace/desktop.ts'
+import {
+  ScadaAssetService,
+  type ResourcePreviewView,
+  type ScadaResourceInput
+} from '../../shared/index.ts'
 
 const props = defineProps<{ resource: ScadaResourceInput; disabled?: boolean }>()
 const { t } = useI18n()
+const assetService = requireService(ScadaAssetService)
 const argumentsForm = ref<{ name: string; type: 'number' | 'string' | 'boolean'; value: string }[]>(
   []
 )
@@ -21,7 +25,7 @@ const parameterTypes = computed<Record<string, string>>(() =>
 )
 const running = ref(false)
 const error = ref('')
-const result = ref<{ tenantRevision: string; evaluatedAt: number; result: ResourcePreview }>()
+const result = ref<{ tenantRevision: string; evaluatedAt: number; result: ResourcePreviewView }>()
 let generation = 0
 let disposed = false
 
@@ -66,14 +70,7 @@ async function evaluate() {
         throw new Error(t('scada.invalidPreviewArgument'))
       return Number(value)
     })
-    const response = await request.post<{
-      tenantRevision: string
-      evaluatedAt: number
-      result: ResourcePreview
-    }>({
-      url: '/iot/scada-asset/preview',
-      data: { resource: props.resource, arguments: args }
-    })
+    const response = await assetService.preview(props.resource, args)
     if (!disposed && current === generation) result.value = response
   } catch (cause) {
     if (!disposed && current === generation) error.value = String((cause as Error).message ?? cause)

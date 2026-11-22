@@ -213,6 +213,33 @@ export function declaredComponentsByPath(catalog) {
 }
 
 /**
+ * 「数据库写了组件名，但这次构建里没有它」——真漂移的唯一判据。
+ *
+ * 空 `component` **不是**漂移：数据库里存在「有子级页面、自身没有组件」的目录型页面行
+ * （线上实例 `/infra/file` 下挂着 `/infra/file/file`），同步不会给它写组件，
+ * 按空值判差异会让每次登录都白跑一次全量同步且永不收敛。
+ *
+ * 路由兜底（宿主 `router.ts` 的 `installMenuRoutes`）与漂移判定必须用同一个判据：
+ * 两处各写一份「要不要告警 / 要不要同步」时，同一行会一边「不算漂移」
+ * 一边每轮刷一条 warn —— 线上就出现过（`/infra/file` 的「组件 (空)」告警）。
+ */
+export function isStaleComponent(row, expectedComponent) {
+  const declared = String(row?.component ?? '').trim()
+  return declared.length > 0 && declared !== expectedComponent
+}
+
+/**
+ * 路由按路径兜底时该不该留一条告警；返回 null 表示这是正常路径、不告警。
+ *
+ * 告警文案里的 `(空)` 曾经也是走这条路径打出来的，但它只是「目录型页面行」的常态，
+ * 不是需要人处理的事件 —— 真正的漂移一定带着一个过期组件名。
+ */
+export function menuComponentWarning(row, path, resolvedComponent) {
+  if (!isStaleComponent(row, resolvedComponent)) return null
+  return `菜单 ${row.name}（${path}）的组件 ${row.component} 不在当前构建中，按路径挂载为 ${resolvedComponent}`
+}
+
+/**
  * 菜单树与构建产物声明的组件差异（空数组 = 一致）。
  *
  * 数据库 `component` 是唯一会被外部改写的字段：后台手工编辑、或别的客户端用旧版本
@@ -233,9 +260,6 @@ export function collectCatalogDrift(menus, catalog) {
   if (!Array.isArray(menus)) return []
   const declared = declaredComponentsByPath(catalog)
   return pageEntries(menus)
-    .filter(
-      ({ row, path }) =>
-        Boolean(row.component) && declared.has(path) && row.component !== declared.get(path)
-    )
+    .filter(({ row, path }) => declared.has(path) && isStaleComponent(row, declared.get(path)))
     .map(({ row, path }) => ({ path, expected: declared.get(path), actual: row.component ?? '' }))
 }

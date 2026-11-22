@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, provide, ref, watch } from 'vue'
+import { computed, inject, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig, settings } from '@ui-kit/host/config'
 import { getVisitTenantId, getSessionState } from '@zjarlin/system-auth/session'
 import { t } from '@ui-kit/locales/index.ts'
 import { homePage } from '@ui-kit/host/router'
-import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'
 import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
-import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import type { NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
 import { toMenuItem } from './menuItems.ts'
 import TagsView from './TagsView.vue'
@@ -20,37 +18,27 @@ import { providePageAgent } from '@zjarlin/page-agent'
 import ShellSidebar from './ShellSidebar.vue'
 import ShellHeader from './ShellHeader.vue'
 import ShellFooter from './ShellFooter.vue'
-import { useShellLayout } from './useShellLayout.ts'
+import { LAYOUT_SESSION, useLayoutSession, useShellLayout } from './useShellLayout.ts'
 import {
     LAYOUT_HEADER_SLOT,
     LAYOUT_REGISTRY_KEY,
+    OPEN_SETTINGS,
     LAYOUT_SIDEBAR_MENU_ADMIN_SLOT,
     LAYOUT_SIDEBAR_MENU_SORT_SLOT,
-    type LayoutHeaderContribution,
-    type LayoutSidebarMenuAdminContribution,
-    type LayoutSidebarMenuSortContribution,
+    useLayoutSlot,
+    type SidebarMenuAdminHandle,
     type SidebarMenuSort,
 } from './extensions.ts'
-
-interface SidebarMenuAdminHandle {
-    open: (item: MenuItem, event: MouseEvent) => void
-}
 
 const layoutRegistry = inject(LAYOUT_REGISTRY_KEY)
 if (!layoutRegistry) {
     throw new Error('布局注册表未安装：需先装载 layout/runtime 与 layout/vue-host 插件')
 }
 
-const { navigation, navigationError, refreshNavigation } = useMenuNavigation()
+const { navigation, navigationError, refreshNavigation, title, pageTitle } = inject(LAYOUT_SESSION, useLayoutSession, true)
 // 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu；导航树到菜单项的映射见 ./menuItems。
 const menuItems = computed<MenuItem[]>(() => navigation.value.map(toMenuItem))
-const refreshNavigationInBackground = () => {
-    void refreshNavigation()
-}
 // 菜单被编辑、用户点重试：必须重取身份/权限，不能复用内存里那份。
-const reloadNavigationInBackground = () => {
-    void refreshNavigation({ reload: true })
-}
 const reloadNavigation = () => refreshNavigation({ reload: true })
 // 没有注入菜单排序能力时保持只读导航，渲染层仍可复用。
 const readOnlyMenuSort: SidebarMenuSort = {
@@ -59,8 +47,9 @@ const readOnlyMenuSort: SidebarMenuSort = {
     move: () => undefined
 }
 const menuSort = ref<SidebarMenuSort>(readOnlyMenuSort)
+const sortExtensions = useLayoutSlot(layoutRegistry, LAYOUT_SIDEBAR_MENU_SORT_SLOT)
 watch(
-    () => layoutRegistry.getAll<LayoutSidebarMenuSortContribution>(LAYOUT_SIDEBAR_MENU_SORT_SLOT)[0],
+    () => sortExtensions.value[0],
     (contribution) => {
         menuSort.value = contribution?.create(reloadNavigation) ?? readOnlyMenuSort
     },
@@ -86,26 +75,15 @@ const showNavigationAlert = computed(
         !menuAccessPending.value &&
         !((route.name === 'not-found' || route.name === 'app-entry') && menuAssemblyError.value)
 )
-const title = computed(() => settings.title.trim() || appConfig.title)
-// 兜底路由在菜单装配完成前只是占位：标题不能先写「页面未找到」，
-// 否则浏览器标签页 / 面包屑也会跟着闪一次 404 文案。
-const pageTitle = computed(() => {
-    if (route.name === 'not-found') {
-        if (menuAccessPending.value) return t('app.pageLoading')
-        // 装配失败时兜底路由渲染的是错误态，标题也不能写成「页面未找到」。
-        if (menuAssemblyError.value) return t('app.navigationFailed')
-    }
-    return t(String(route.meta.titleKey || 'app.home'))
-})
 // 顶栏业务组件由功能包注册；组件自身负责权限与数据可见性。
+const headerExtensions = useLayoutSlot(layoutRegistry, LAYOUT_HEADER_SLOT)
 const headerContributions = computed(() =>
-    [...layoutRegistry.getAll<LayoutHeaderContribution>(LAYOUT_HEADER_SLOT)].sort(
+    [...headerExtensions.value].sort(
         (left, right) => (left.order ?? 0) - (right.order ?? 0),
     ),
 )
-const sidebarMenuAdmin = computed(
-    () => layoutRegistry.getAll<LayoutSidebarMenuAdminContribution>(LAYOUT_SIDEBAR_MENU_ADMIN_SLOT)[0]?.component,
-)
+const adminExtensions = useLayoutSlot(layoutRegistry, LAYOUT_SIDEBAR_MENU_ADMIN_SLOT)
+const sidebarMenuAdmin = computed(() => adminExtensions.value[0]?.component)
 const { collapsed, isMobile, mobileMenuOpen, fullscreen, toggleMenu, toggleFullscreen, closeMobileMenu } =
     useShellLayout()
 const settingsVisible = ref(false)
@@ -150,25 +128,14 @@ const cacheablePage = computed(() => {
     return !getNoCachePaths().has(route.matched.at(-1)?.path ?? route.path)
 })
 
-provide('openSettings', () => {
+const settingsTab = ref('appearance')
+function openSettings(tab = 'appearance') {
+    settingsTab.value = tab
     settingsVisible.value = true
-})
+}
+provide(OPEN_SETTINGS, openSettings)
+provide('openSettings', openSettings)
 
-// 必须同时盯 title 与 pageTitle：菜单路由是异步装配的，直接访问深层地址时首帧先命中兜底路由，
-// 装配完成后 path/fullPath 没变、只有 name 与 meta 变了 —— 只盯 fullPath 会让
-// 「刷新后页签消失，再点一下才出现」。
-watch(
-    [title, pageTitle],
-    () => {
-        document.title = `${pageTitle.value} - ${title.value}`
-    },
-    { immediate: true }
-)
-
-onMounted(() => {
-    refreshNavigationInBackground()
-    window.addEventListener(MENUS_CHANGED_EVENT, reloadNavigationInBackground)
-})
 </script>
 
 <template>
@@ -185,7 +152,7 @@ onMounted(() => {
                 :show-breadcrumb="settings.showBreadcrumb"
                 :route-path="route.path" :route-full-path="route.fullPath" :page-title="pageTitle"
                 :agent-identity="agentIdentity" @toggle-menu="toggleMenu" @toggle-fullscreen="toggleFullscreen"
-                @open-settings="settingsVisible = true" />
+                @open-settings="openSettings()" />
 
             <TagsView v-if="settings.showTagsView" :tabs="tabs" :pinned-key="tabKeyOf(homePage?.path)"
                 :show-icons="settings.showTagsIcon" :active-key="tabKeyOf(route.path)" @close="closeTab"
@@ -204,7 +171,7 @@ onMounted(() => {
             </main>
             <ShellFooter v-if="settings.showFooter" :footer="settings.footer" :title="title" />
         </div>
-        <SettingsDrawer v-model="settingsVisible" />
+        <SettingsDrawer v-model="settingsVisible" :initial-section="settingsTab" />
         <component :is="sidebarMenuAdmin" v-if="sidebarMenuAdmin" ref="sidebarMenuAdminRef"
             :on-saved="reloadNavigation" />
     </div>

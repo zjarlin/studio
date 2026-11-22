@@ -20,7 +20,7 @@ export const messages: Record<string, string> = {
   'pageHost.help': '说明',
 
   // ---- 从应用壳迁移过来的通用运行时词条 ----
-  // ui-kit 的组件（Form / Search / Error / Verify / Cropper / UploadFile / useTable）
+  // ui-kit 的组件（Form / Search / Error / Cropper / UploadFile / useTable）
   // 直接 `t('common.xxx')` 取词。这些键在「应用壳迁移进 studio」时留在旧壳的
   // zh-CN.ts 里没跟过来，宿主查不到就原样返回键名 —— 线上表现为
   // 「下拉占位符写着 common.selectText所属分类」「404 页按钮写着 error.returnToHome」。
@@ -39,11 +39,6 @@ export const messages: Record<string, string> = {
   'error.pageError': '抱歉，您访问的页面不存在。',
   'error.networkError': '抱歉，服务器报告错误。',
   'error.returnToHome': '返回首页',
-  'captcha.verification': '请完成安全验证',
-  'captcha.slide': '向右滑动完成验证',
-  'captcha.point': '请依次点击',
-  'captcha.success': '验证成功',
-  'captcha.fail': '验证失败',
   'cropper.selectImage': '选择图片',
   'cropper.uploadSuccess': '上传成功',
   'cropper.modalTitle': '头像上传',

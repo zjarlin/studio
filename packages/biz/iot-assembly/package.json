@@ -8,7 +8,9 @@
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
+    "./di": "./backend/di.ts"
   },
   "peerDependencies": {
     "@zjarlin/plugin-market": "workspace:*",
@@ -17,6 +19,7 @@
     "element-plus": "^2.9.0",
     "ag-grid-community": "32.3.9",
     "ag-grid-vue3": "32.3.9",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*"
   }
 }

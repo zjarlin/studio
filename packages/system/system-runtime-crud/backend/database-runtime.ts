@@ -5,10 +5,12 @@ import {
   type CallContext,
 } from '@zjarlin/platform-http/shared'
 import {
+  avueRenderTypeOf,
   classifyDbWriteFailure,
   dbFieldTypeOf,
-  isDbIdentifier,
   isDbDialect,
+  isDbFieldType,
+  isDbIdentifier,
   type DbFieldType,
 } from '@zjarlin/platform-db/shared'
 import { canonicalDecimal } from './decimal.ts'
@@ -138,6 +140,17 @@ export class RuntimeCrud implements RuntimeCrudApi {
     option.rowKey = resource.id
     stripStorage(option)
     const columns = Array.isArray(option.column) ? option.column : []
+    // 登记里的 `type` 是**渲染词表**，`storage.type` 是**存储词表**，两者只共享 `datetime`。
+    // 历史登记把存储词表直接写进了渲染位（`"type":"string","storage":{"type":"string"}`），
+    // 于是 Avue 逐列告警「未知字段类型」并退回默认组件。storage 已经被解析成 `field.type`，
+    // 渲染类型在出口现算，登记人写错词表也不会漏到浏览器。子表列（`children`）同样处理：
+    // 它们不在 `fields` 里，但写错的词表会以同样的方式告警。
+    normalizeColumnTypes(columns, resource.fields)
+    // `option.group[].column` 与顶层列是两批互不包含的列，Avue 一样会逐列校验。
+    for (const group of Array.isArray(option.group) ? option.group : []) {
+      if (!isJsonObject(group) || !Array.isArray(group.column)) continue
+      normalizeColumnTypes(group.column, resource.fields)
+    }
     for (const field of resource.fields) {
       const column = columns.find((item) => isJsonObject(item) && item.prop === field.prop)
       if (!isJsonObject(column)) {
@@ -819,6 +832,34 @@ function stripStorage(value: unknown): void {
   delete value.storage
   for (const item of Object.values(value)) {
     stripStorage(item)
+  }
+}
+
+/**
+ * 把列（含子表列、分组列）的 `type` 从存储词表收敛成 Avue 说的渲染词表。
+ *
+ * 顶层列能从已解析的 `fields` 拿到 `storage.type`；子表列与 `group[].column` 没有解析结果，
+ * 此时登记值只要本身就是存储词表里的词，就按它自己反推（`"type":"string"` 的列本来也只想
+ * 表达字符串）。
+ *
+ * 三处都要走：Avue 的 `validateOption()` 除 `option.column` 之外还会遍历
+ * `option.group[].column` 与列的 `children.column`，漏掉哪一处，哪一处就照样逐列告警。
+ */
+function normalizeColumnTypes(
+  columns: readonly unknown[],
+  fields: readonly RuntimeField[],
+): void {
+  for (const item of columns) {
+    if (!isJsonObject(item)) continue
+    const field = fields.find((candidate) => candidate.prop === item.prop)
+    const inferred = field === undefined
+      ? isDbFieldType(item.type) ? item.type : undefined
+      : field.type
+    if (inferred !== undefined) {
+      item.type = avueRenderTypeOf(item.type ?? inferred, inferred)
+    }
+    const children = isJsonObject(item.children) ? item.children.column : undefined
+    if (Array.isArray(children)) normalizeColumnTypes(children, fields)
   }
 }
 

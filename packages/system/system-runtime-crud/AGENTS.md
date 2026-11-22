@@ -40,7 +40,7 @@
 
 [tests/canonical.test.ts](tests/canonical.test.ts) 覆盖数值边界；[tests/database-runtime.test.ts](tests/database-runtime.test.ts) 用记录连接检查权限、租户、递归 metadata 清洗、写接口最小返回、分页、精确计数、损坏登记隔离、字段白名单、只读字段忽略、错误映射、方言校验与 PostgreSQL 占位符转换。假连接不能证明 SQL 真能执行或数据能持久化。
 
-本机只编辑和静态核对，不安装依赖、不执行测试或构建。在 182 已安装 workspace 依赖的环境，以本包目录为工作目录执行：
+需要 Bun 与 workspace 依赖；没有这两样时不能执行测试或构建，在 182 已安装 workspace 依赖的环境以本包目录为工作目录执行：
 
 ```bash
 bun run typecheck

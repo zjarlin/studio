@@ -41,7 +41,7 @@ interface RequestConfigurationOptions {
 import AxiosConfigPanel from '@zjarlin/axios-configuration/AxiosConfigPanel.vue'
 import { defaultMessages, createTranslator } from '@zjarlin/axios-configuration/messages'
 import type { StorageLike } from '@zjarlin/axios-configuration'
-import request from '@ui-kit/http'                  // 宿主请求层，需先 configureHttpClient
+import request from '@ui-kit/http'                  // 宿主请求层：容器里需已绑 HOST_REQUEST_CLIENT
 const { storage } = defineProps<{ storage: StorageLike }>()
 const t = createTranslator(defaultMessages)
 const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
@@ -84,8 +84,8 @@ node --test studio/packages/common/axios-configuration/frontend/model.test.mjs  
 cd ui && npm run typecheck                                                 # vue-tsc 覆盖本包源码
 ```
 
-组件运行态由包内 proof 独立构建并用真实 Chrome 验收；本机只做编辑与静态核对，
-构建、类型检查和浏览器实测在 182 构建机执行：
+组件运行态由包内 proof 独立构建并用真实 Chrome 验收；本地可做编辑与静态核对，
+浏览器实测在 182 构建机执行：
 
 ```bash
 cd studio/packages/common/axios-configuration/proof

@@ -154,6 +154,68 @@ class RecordingDb implements RuntimeCrudDbConnection {
   }
 }
 
+/** 列类型写错词表的登记：`column.type` 直接抄了 `storage.type`。 */
+const MISFILED_DEFINITION = {
+  code: 'MisfiledRecord',
+  table: 'misfiled_record',
+  id: 'id',
+  permissions: { read: 'GET:/example-record', create: '', update: '', delete: '' },
+  option: {
+    title: '写错词表的登记',
+    column: [
+      { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', create: false, update: false } },
+      { prop: 'remark', type: 'string', storage: { column: 'remark', type: 'string' } },
+      { prop: 'serial', type: 'long', storage: { column: 'serial', type: 'long' } },
+      { prop: 'amount', type: 'decimal', storage: { column: 'amount', type: 'decimal' } },
+      { prop: 'definition', type: 'textarea', storage: { column: 'definition', type: 'string' } },
+      { prop: 'password', type: 'password', storage: { column: 'password', type: 'string' } },
+      {
+        prop: 'nestedOwner',
+        type: 'dynamic',
+        storage: { column: 'nested_owner', type: 'json' },
+        children: {
+          column: [
+            { prop: 'nestedCode', type: 'string', storage: { column: 'nested_code', type: 'string' } },
+          ],
+        },
+      },
+    ],
+    // Avue 的 `validateOption()` 除 `option.column` 还会遍历 `option.group[].column`，
+    // 分组里的列是另一批列，漏掉就照样逐列告警。
+    group: [
+      {
+        label: '分组字段',
+        column: [
+          { prop: 'groupRemark', type: 'string', storage: { column: 'group_remark', type: 'string' } },
+          { prop: 'groupRatio', type: 'decimal', storage: { column: 'group_ratio', type: 'decimal' } },
+        ],
+      },
+    ],
+  },
+}
+
+/** 返回 MISFILED_DEFINITION 的连接。 */
+class MisfiledDefinitionDb implements RuntimeCrudDbConnection {
+  readonly dialect = 'sqljs'
+
+  async query<R extends object = Record<string, unknown>>(
+    sql: string,
+  ): Promise<RuntimeCrudDbQueryResult<R>> {
+    if (!sql.includes('runtime_resource')) return { rows: [], affected: 0 }
+    return {
+      rows: [{ definition: JSON.stringify(MISFILED_DEFINITION) } as unknown as R],
+      affected: 0,
+    }
+  }
+
+  async transaction<T>(fn: (session: RuntimeCrudDbSession) => Promise<T>): Promise<T> {
+    return fn({
+      query: async <R extends object = Record<string, unknown>>(sql: string) =>
+        this.query<R>(sql) as Promise<RuntimeCrudDbQueryResult<R>>,
+    })
+  }
+}
+
 function principal(permissions: readonly string[], tenantId = 7): LoginPrincipal {
   return {
     userId: 1,
@@ -334,6 +396,38 @@ describe('运行时 CRUD 权限与租户边界', () => {
       addDisabled: true,
       editDisabled: true,
     })
+  })
+
+  test('metadata 把存储词表的列类型收敛成 Avue 渲染词表', async () => {
+    // 线上实例：登记 SQL 把 `storage.type` 原样写进了 `column.type`
+    // （`{"prop":"remark","type":"string","storage":{"column":"remark","type":"string"}}`），
+    // Avue 逐列告警「未知字段类型 "string"」并退回默认组件。渲染类型在 metadata 出口现算。
+    const runtimeWithMisfiledTypes = new RuntimeCrud(new MisfiledDefinitionDb())
+    const metadata = await runtimeWithMisfiledTypes.metadata(
+      'MisfiledRecord',
+      context(['GET:/example-record']),
+    ) as {
+      readonly option: { readonly column: readonly Record<string, unknown>[] }
+    }
+    const byProp = new Map(metadata.option.column.map((column) => [column.prop, column.type]))
+    // string → input，long → input，decimal → input（都不走 Avue 的数字框，避免精度失真）
+    expect(byProp.get('remark')).toBe('input')
+    expect(byProp.get('serial')).toBe('input')
+    expect(byProp.get('amount')).toBe('input')
+    expect(byProp.get('nestedOwner')).toBe('dynamic')
+    // 合法的 Avue 类型必须原样保留：存储侧一律 string，按存储类型反推会丢掉组件选择。
+    expect(byProp.get('definition')).toBe('textarea')
+    expect(byProp.get('password')).toBe('password')
+    // 子表列同样要收敛，否则它照样逐列告警。
+    const nested = metadata.option.column.find((column) => column.prop === 'nestedOwner') as {
+      readonly children: { readonly column: readonly Record<string, unknown>[] }
+    }
+    expect(nested.children.column.map((column) => column.type)).toEqual(['input'])
+    // 分组列同样要收敛；`group[].column` 与顶层列互不包含，只处理一处等于没处理。
+    const grouped = metadata.option as unknown as {
+      readonly group: readonly { readonly column: readonly Record<string, unknown>[] }[]
+    }
+    expect(grouped.group[0]?.column.map((column) => column.type)).toEqual(['input', 'input'])
   })
 
   test('新增请求忽略已登记只读字段并生成新的字符串主键', async () => {

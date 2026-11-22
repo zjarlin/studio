@@ -28,11 +28,17 @@ import { computed, ref, useId } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import { useI18n } from 'vue-i18n'
-import request from '@ui-kit/http'
-import type { DriverDescriptor } from '../shared/types'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  IotAssemblyService,
+  type CertificateUploadResult,
+  type DriverDescriptor
+} from '../../../../../shared/index.ts'
 import { connectionOption, connectionTransport, isSerialConnection, serialDefaults, updateConnectionOption } from './connectionParameters'
 
 const props = defineProps<{ driver?: DriverDescriptor; protocolCode: string; exclude?: string[] }>()
+// 证书上传要落到后端实例的文件系统：页面只声明「哪个槽位 + 这个文件」。
+const assembly = requireService(IotAssemblyService)
 const model = defineModel<string>({ required: true })
 const id = useId()
 const { t, tm } = useI18n()
@@ -57,7 +63,7 @@ const descriptions = computed(
   () => (tm('iotAssembly.connectionOptionDescriptions') ?? {}) as unknown as Record<string, string>
 )
 const optionLabel = (name: string) => labels.value[name] || name
-const optionDescription = (option: Option) =>
+const optionDescription = (option: DriverDescriptor['options'][number]) =>
   descriptions.value[option.name] || option.description || optionLabel(option.name)
 const choiceLabel = (choice: string) => t(`iotAssembly.connectionOptionChoices.${choice}`)
 const baseChoices: Record<string, string[]> = {
@@ -91,16 +97,9 @@ const uploading = ref<Record<string, boolean>>({})
 async function uploadCertificate(name: string, options: UploadRequestOptions) {
   uploading.value[name] = true
   try {
-    const data = new FormData()
-    data.append('file', options.file)
-    const response = await request.upload<{
-      data?: { reference?: string; path?: string }
-      reference?: string
-      path?: string
-    }>({
-      url: '/iot/opcua/certificates/upload',
-      params: { kind: certificateKinds[name] },
-      data
+    const response: CertificateUploadResult = await assembly.uploadCertificate({
+      kind: certificateKinds[name],
+      file: options.file
     })
     // 后端返回 cert://<文件名> 逻辑引用，连接串不记录任何实例的绝对路径；
     // path 只作为旧版本后端的兼容回退，正常部署不会用到。
@@ -116,9 +115,10 @@ async function uploadCertificate(name: string, options: UploadRequestOptions) {
   }
 }
 const certificateUploader = (name: string) => (options: UploadRequestOptions) => uploadCertificate(name, options)
-type Option = DriverDescriptor['options'][number]
-const value = (option: Option) => connectionOption(model.value, option.name) ?? option.defaultValue
-const numericValue = (option: Option) => {
+// 连接选项的形状由 `DriverDescriptor` 决定：取元素类型就够，不需要在页面里另立别名。
+const value = (option: DriverDescriptor['options'][number]) =>
+  connectionOption(model.value, option.name) ?? option.defaultValue
+const numericValue = (option: DriverDescriptor['options'][number]) => {
   const text = value(option)
   return text === undefined || text === '' ? undefined : Number(text)
 }

@@ -23,7 +23,7 @@
 
 ## 验收命令
 
-在 182 TeamCity 的隔离检出执行（本机只做静态核对）：
+下列完整流水线在 182 TeamCity 的隔离检出执行（含 `npm ci`、生产打包与浏览器用例）：
 
 ```bash
 cd ui && npm ci && npm run typecheck && npm test && npm run build

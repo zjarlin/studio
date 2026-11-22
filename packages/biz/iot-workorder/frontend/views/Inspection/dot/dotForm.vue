@@ -27,7 +27,10 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getStrDictOptions } from '@ui-kit/host'
-import * as dotApi from '@iot-workorder/api/iot/work-order/patrol-point'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolPointService, type PatrolPointVO } from '../../../../shared/index.ts'
+
+const pointService = requireService(PatrolPointService)
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -37,7 +40,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const formData = ref<PatrolPointVO>({
   pointName: '',
   pointType: '',
   locationName: '',
@@ -66,7 +69,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const notice = await dotApi.getPoint(id)
+      const notice = await pointService.getPoint(id)
       formData.value = notice
     } finally {
       formLoading.value = false
@@ -86,10 +89,10 @@ const submitForm = async () => {
   formLoading.value = true
   try {
     if (formType.value === 'create') {
-      await dotApi.createPoint(formData.value)
+      await pointService.createPoint(formData.value)
       message.success(t('common.createSuccess'))
     } else {
-      await dotApi.updatePoint(formData.value)
+      await pointService.updatePoint(formData.value)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

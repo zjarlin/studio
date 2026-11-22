@@ -122,6 +122,7 @@ import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
 import { defaultProps, handleTree, withoutSubtree } from '@ui-kit/utils/tree'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
+import type { MenuFormModel } from '../../../../shared/index.ts'
 import { menuPathError, resolveParentId } from './menu-parent.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { menu } = resolveSystemServices(inject)
@@ -137,8 +138,6 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-// 侧栏可见性由包根 pages.config.json 的 pages.hidden 维护，表单模型里刻意不含 visible。
-type MenuFormModel = Omit<Partial<MenuVO>, 'visible' | 'createTime'>
 const formData = ref<MenuFormModel>({
   id: undefined,
   name: '',

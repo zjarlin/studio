@@ -1,4 +1,34 @@
+import type { Token } from '@zjarlin/cordis-ext/resolver'
 import type { SystemPageParam } from '@ui-kit/system-services/transport'
+
+export const HOST_DICT: Token<HostDictPort> = Symbol.for('host:dict')
+
+export interface DictDataType {
+  dictType: string
+  label: string
+  value: string | number | boolean
+  colorType: string
+  cssClass: string
+}
+
+export interface NumberDictDataType extends DictDataType {
+  value: number
+}
+
+export interface StringDictDataType extends DictDataType {
+  value: string
+}
+
+export interface HostDictPort {
+  /** 读取某个字典类型的原始选项；未加载时返回 undefined。 */
+  getDictOptions: (dictType: string) => DictDataType[] | undefined
+  /** 读取整份字典表（dictType -> 选项），供需要枚举全部字典类型的表单使用。 */
+  getDictMap?: () => Record<string, DictDataType[]> | undefined
+  /** 确保字典已加载（命令式调用，等于宿主 `loadDictOptions`）。 */
+  loadDictOptions?: () => Promise<void>
+  /** 强制刷新字典（宿主可选能力）。 */
+  resetDict?: () => Promise<void>
+}
 
 export interface DictTypeVO {
   id: number
@@ -41,6 +71,17 @@ export interface DictDataVO {
 // 新增/修改字典数据的入参：新建时还没有 id，createTime 由后端生成。
 export type DictDataSaveVO = Omit<DictDataVO, 'id' | 'createTime'> & {
   id?: number
+}
+
+/**
+ * 字典数据表单模型。
+ *
+ * 与 `DictDataSaveVO` 的差别只有 `sort` 在新建时可以为空：后端要求提交时排序必填，
+ * 但表单在用户填之前没有值。这条差异属于页面表单语义，放在 `shared` 是因为
+ * 表单模型本身就是页面之间的共享契约（新增/编辑复用同一份）。
+ */
+export type DictDataFormData = Omit<DictDataSaveVO, 'sort'> & {
+  sort?: number
 }
 
 export abstract class DictDataService {

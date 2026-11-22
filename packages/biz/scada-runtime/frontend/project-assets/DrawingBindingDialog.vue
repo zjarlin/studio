@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { validateBinding, type DrawingBinding, type DrawingNode, type DrawingShape } from '@scada-kernel/graphics/scene.mjs'
 import type { ScadaResource } from '@scada-host/workspace/desktop.ts'
+import { fetchDataBindings, type DataSource } from '@scada-kernel/project-assets/data-binding.mjs'
+import { ScadaRuntimeService } from '../../shared/index.ts'
 import DrawingPointBinding from './DrawingPointBinding.vue'
 import ResourceBindingEditor from './ResourceBindingEditor.vue'
-import { fetchDataBindings, type DataSource } from '@scada-kernel/project-assets/data-binding.mjs'
 
 const props = withDefaults(defineProps<{
   node: DrawingNode | DrawingShape; editing: boolean; update: (patch: { binding?: DrawingBinding }) => void
@@ -14,6 +15,7 @@ const props = withDefaults(defineProps<{
 }>(), { deviceBinding: true })
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
 const dialog = ref<HTMLDialogElement>()
 const opened = ref(false)
 const draft = ref<DrawingBinding>()
@@ -87,7 +89,7 @@ async function probe() {
   try {
     const selected = binding()
     if (!selected?.source) { throw new Error(t('scada.bindingIncomplete')) }
-    const result = (await fetchDataBindings({ preview: selected.source }, request)).preview
+    const result = (await fetchDataBindings({ preview: selected.source }, runtimeService.bindingPorts())).preview
     if (current !== revision) { return }
     if (result?.error) { throw new Error(t('scada.' + result.error) === 'scada.' + result.error ? t('scada.bindingFailure') + ': ' + result.error : t('scada.' + result.error)) }
     preview.value = JSON.stringify(result?.value ?? null, null, 2)

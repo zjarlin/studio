@@ -48,10 +48,12 @@ export interface ShellSettingsPort {
   resolveAssetUrl(value: string): string
 }
 
-export interface SettingsPersistencePort {
-  load(): Promise<Record<string, unknown> | null>
-  save(value: Record<string, unknown>, identity: string): Promise<void>
-  cacheKey?: () => string
+/** 可选的远端偏好存储；缺少实现时设置中心只使用平台缓存。 */
+export abstract class SettingsPersistencePort {
+  abstract load(application: string): Promise<Record<string, unknown> | null>
+  abstract save(value: Record<string, unknown>, identity: string, application: string): Promise<void>
+  cacheKey?(): string
+  subscribeIdentity?(listener: () => void): () => void
 }
 
 /** 设置中心拥有持久化策略；平台提供响应式、缓存介质与主题投影。 */

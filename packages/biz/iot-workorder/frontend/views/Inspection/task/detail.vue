@@ -81,8 +81,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getTaskDetail, type PatrolTaskDetail } from '@iot-workorder/api/iot/work-order/patrol-task'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolTaskService, type PatrolTaskDetail } from '../../../../shared/index.ts'
 import { formatTime } from '@ui-kit/utils/format-time'
+
+const patrolTaskService = requireService(PatrolTaskService)
 
 const route = useRoute()
 const router = useRouter()
@@ -118,7 +121,7 @@ const loadDetail = async () => {
   }
   loading.value = true
   try {
-    const result = await getTaskDetail(id)
+    const result = await patrolTaskService.getTaskDetail(id)
     if (version !== requestVersion) {
       return
     }

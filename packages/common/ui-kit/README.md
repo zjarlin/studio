@@ -29,6 +29,7 @@
 | [`Error`](./frontend/components/Error/README.md) | `@zjarlin/ui-kit/components/Error` | 403/404/500 错误页视觉 |
 | [`Form`](./frontend/components/Form/README.md) | `@ui-kit/components/Form` | 声明式表单容器（schema → Element Plus） |
 | [`FormCreate`](./frontend/components/FormCreate/README.md) | `@ui-kit/components/FormCreate` | form-create 自定义字段：`useApiSelect` 与 `DictSelect` |
+| [`FormDialog`](./frontend/components/FormDialog/README.md) | `@ui-kit/components/FormDialog/FormDialog.vue` | 弹窗 + schema 表单 + 校验 + 增改提交 |
 | [`Icon`](./frontend/components/Icon/README.md) | `@ui-kit/components/Icon` | 图标组件；图标集与解析在 `@ui-kit/components/Icon/icons` |
 | [`IconSelect`](./frontend/components/IconSelect/README.md) | `@zjarlin/ui-kit/components/IconSelect` | 图标选择器 |
 | [`ImageViewer`](./frontend/components/ImageViewer/README.md) | `@ui-kit/components/ImageViewer` | `createImageViewer` 全屏预览 |
@@ -42,7 +43,6 @@
 | [`Tooltip`](./frontend/components/Tooltip/README.md) | `@zjarlin/ui-kit/components/Tooltip` | 提示 |
 | [`TreeCascader`](./frontend/components/TreeCascader/README.md) | `@zjarlin/ui-kit/components/TreeCascader` | 树形下拉（级联）：点名字＝选中该级、点箭头＝展开 |
 | [`UploadFile`](./frontend/components/UploadFile/README.md) | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
-| [`Verify`](./frontend/components/Verify/README.md) | `@ui-kit/components/Verify` | 滑块 / 点选验证码 |
 | [`XButton`](./frontend/components/XButton/README.md) | `@ui-kit/components/XButton` | 带前后图标的按钮与 `XTextButton` |（点组件名进各自 README：props、用法与真实渲染截图都在组件目录里。）
 
 另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、
@@ -65,23 +65,37 @@ import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 ## 宿主端口
 
 包内代码**不 import 宿主模块**（没有 `@/config`、`@/store`、`@/utils/*`、`@/hooks/*`）。
-旧页面仍可读 `@ui-kit/host` 的兼容端口。配置由 `config-center/di` 先行初始化，会话由
-`system-auth/di` 提供；权限、字典、用户资料与登录设置分别由各功能包注册，没有统一安装函数。
+端口读的是**唯一注册表**——Inversify 容器：宿主在自己的 CompiletimePlugin 里
+`root.di.bindInstance(HOST_X, 实现)`；无 Cordis 的宿主（独立预览、截图夹具、验收脚本）
+用 `@zjarlin/cordis-ext/container` 的 `createHostContainer()`，页面图元沙箱用
+`@zjarlin/cordis-ext/resolver` 的 `createStaticResolver()`——同一个接缝，同一份绑定语义。
 
-| 注入函数 | 提供的能力 |
-|---|---|
-| `configureHostConfig` | `appConfig`、`settings`、`settingsSaveState`、`resetSettings`、`resolveAssetUrl` |
-| `configureHostAuth` | `getAccessToken`、`getRefreshToken`、`getTenantId`、`hasSession`、`sessionRevision` |
-| `configureHostDict` | `getDictOptions`、`getDictMap`、`loadDictOptions`、`resetDict` |
-| `configureHostI18n` | `t(key)`：包内 `useI18n()` 的兜底文案来源 |
-| `configureHostLocale` | `getLocale()`：宿主当前语言（富文本编辑器初始化用） |
-| `configureHostPermission` | `checkPermi`、`checkRole` |
-| `configureHostUser` | `useUserStore` |
-| `configureHostStorage` | `useCache`、`CACHE_KEY` |
-| `configureHostViewport` | `mobile`：宿主移动端状态的响应式引用，供 `Descriptions` 等切换排版 |
-| `configureHostComponents` | `Icon`、`DictTag`、`InputPassword`、`CropperAvatar`（页面用 `hostComponent(name)` 取） |
-| `configureHostMessage` | 可选；不注入时 `useMessage()` 直接落到 Element Plus |
-| `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |
+**没有 `configureHostXxx()` 这类注入函数**。以前每个端口一套模块级 setter，等于第二个真相源：
+没有卸载语义，且与容器里的绑定各自漂移（同一张页面在两种入口下读到不同实现）。
+
+配置、认证、权限、字典和用户契约分别由 `@zjarlin/config-center/shared`、`@zjarlin/system-auth/shared`、`@zjarlin/system-permission/shared`、`@zjarlin/system-dict-ui/shared`、`@zjarlin/system-user-ui/shared` 导出。其余 UI 能力从 `@zjarlin/ui-kit/shared/<能力>`（`storage`、`viewport`、`i18n`、`router`、`message`、`icon-renderer`、`http`）导入。导入契约不会安装实现。
+
+| 端口键 | 提供的能力 | 宿主绑定处 |
+|---|---|---|
+| `HOST_CONFIG` | `appConfig`、`settings`、`settingsSaveState`、`resetSettings`、`resolveAssetUrl` | `@zjarlin/config-center/di` |
+| `HOST_CONFIGURATION` | Cordis 侧设置中心服务（`registerCustomConfig`） | `@zjarlin/config-center/di` |
+| `HOST_AUTH` | `getAccessToken`、`getRefreshToken`、`getTenantId`、`hasSession`、`sessionRevision` | `@zjarlin/system-auth/di` |
+| `HOST_PERMISSION` | `checkPermi`、`checkRole` | `@zjarlin/system-permission/cordis-plugin` |
+| `HOST_DICT` | `getDictOptions`、`getDictMap`、`loadDictOptions`、`resetDict` | `@zjarlin/system-dict-ui/cordis-plugin` |
+| `HOST_USER` | `useUserStore` | `@zjarlin/system-user-ui/cordis-plugin` |
+| `HOST_STORAGE` | `useCache`、`CACHE_KEY` | 宿主 `ui/src/cordis-plugins/providers.ts` 的 `host/page-cache` 插件 |
+| `HOST_VIEWPORT` | `mobile`：宿主移动端状态的响应式引用，供 `Descriptions` 等切换排版 | 宿主 |
+| `HOST_I18N` | `t(key)` / `locale()`：包内 `useI18n()` 与 `getLocale()` 的来源 | 宿主 `VueCompiletimePlugin` |
+| `HOST_ROUTER` | `router`、`homePage`、`availablePagePaths`、`installMenuRoutes` | 宿主 `RouterCompiletimePlugin` |
+| `HOST_MESSAGE` | 可选；不绑定 `useMessage()` 直接落到 Element Plus | 宿主 |
+| `HOST_ICON_RENDERER` | `renderSVG(icon)`：iconify 集合怎么变 SVG | 宿主 `01-icon-renderer.ts` |
+| `HOST_REQUEST_CLIENT` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） | 宿主 `HostRequestCompiletimePlugin` |
+
+`InputPassword`、`CropperAvatar` 这类**没有端口对象语义的组件**不再走组件注册表：
+页面直接 `import` 包内实现（`hostComponent(name)` 已删除）。需要「宿主替换实现」的组件才值得建键。
+
+端口模块只做「从容器取 → 维护 live binding」（`resolveService` + `onResolverChange`），
+所以绑定顺序无关：先绑后绑都能读到，解绑即回落包内默认值。
 
 上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `app.provide(UPLOAD_FILE_API, previewUploadApi)` 显式覆盖。
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
@@ -111,7 +125,7 @@ import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 | 入口 | 作用 |
 | --- | --- |
 | `utils/json` | `jsonParse`：字符串不是 JSON 时原样返回，避免表单配置缺省抛错 |
-| `utils/logoFile` | 应用/头像图标选择的格式与体积校验（≤1 MB）＋解码；错误以 i18n key 返回，前缀由宿主用 `configureLogoFileMessages('setting' \| 'settings')` 指定 |
+| `utils/logoFile` | 应用/头像图标选择的格式与体积校验（≤1 MB）＋解码；错误以 i18n key 返回，前缀固定 `settings.`（唯一位于 `locales` 的图标词条），需要另一套文案的宿主按 `LogoFileError.messageKey` 自行映射 |
 | `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
 | `utils/blob` | `dataURLtoBlob` |
 
@@ -134,7 +148,7 @@ import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 <Auth permi="x"><template #fallback>无权限</template></Auth>
 ```
 
-- 判定走宿主端口 `checkPermi` / `checkRole`（`configureHostPermission` 注入），读的是响应式会话，权限刷新后自动重算。
+- 判定走宿主端口 `checkPermi` / `checkRole`（容器键 `HOST_PERMISSION`），读的是响应式会话，权限刷新后自动重算。
 - `permi` 与 `role` 都写时**两者都要满足**；写多个值时**任一命中**即可。
 - 判定为假时默认插槽的函数不会被调用，子组件不会创建 —— 这是它与运行期指令的本质区别。
 

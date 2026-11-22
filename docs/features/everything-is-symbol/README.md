@@ -174,7 +174,7 @@ iframe 只允许 `snapshot` 和 `setVisitTenantId` 两个方法，不暴露 toke
 
 画布落位另有 `graphics/scene.test.mjs`（5 例）锁定 `clampNodePosition`：1024×640 图元按 1.4063 铺满得 `x=0,y=0`；比画布宽的图元贴左边界而不是被钳到中间；小图标仍按 144×145 标签框夹取（右 1296、下 746、左 16）；整页图元下边界按 `height+26`（600→234）；`local` 模式不夹取。`ui/package.json` 新增 `test:drawing-scene:model`。
 
-验收分两处，证据都在 182 构建机（`/opt/wt-drawing-20261114`，宿主机器硬链接树 + `node_modules` 复用；本机只做编辑与只读核对）与 dev server 手工核对：
+下列模型用例本地即可复跑；证据原记录在 182 构建机（`/opt/wt-drawing-20261114`，宿主机器硬链接树 + `node_modules` 复用）与 dev server 手工核对：
 
 - `node --test symbol-source-package/*.test.mjs symbol-draft symbol-html-model catalog scene` → **69 pass / 0 fail**
 - `npm run test:drawing-scene:model` → 5 pass

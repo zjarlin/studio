@@ -119,6 +119,23 @@
 - 顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 已全部迁入三桶；新增一律按三桶归位，不得再往顶层或旧命名添新库。
 - 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、宿主 `project.yaml` 的模块登记、宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
 
+## 后端服务命名与分层（Service / ServiceImpl / Repository）
+
+**`Store` 不再是后端类型的合法结尾。** 契约、服务、实现、持久化一律按下面的名字说话：
+
+| 角色 | 命名 | 位置 | 职责 |
+| --- | --- | --- | --- |
+| 契约 / token | `XxxService` | 功能包 `shared/`（Kotlin 为接口或 `@Single` 抽象类） | 对外语义，页面与其它功能只认它 |
+| 服务实现 | `XxxServiceImpl` | 功能包 `backend/` | 业务编排、事务边界、授权判定 |
+| 持久化 | `XxxRepository` | 功能包 `backend/` | 只做数据访问，不写业务判断 |
+
+- **复杂业务**（跨聚合、外部副作用、事务或授权编排）：`Controller` 只做传输编排 → 注入 `XxxService`（或直接用契约）→ 实现是 `XxxServiceImpl` → 需要落库时由实现注入 `XxxRepository`。Service 不直接拼 SQL 表名，Repository 不判断租户、权限或业务规则。
+- **简单业务**：一个 `XxxService` 直接做完业务即可，注入 `XxxRepository`（或平台 `DbConnection`）后落库；没有第二个实现、没有独立事务边界时，不要为了「分层整齐」再补一层 `ServiceImpl` 或 `Repository` 包装。
+- **禁止**新增 `*Store`、`*Helper`、`*Util` 结尾的后端业务/数据访问类型；这些名字既不表达职责边界，也容易把「存一份」「帮一手」拼成新的隐式层。真正的 Vue / pinia 前端状态容器不受此限（`useUserStore`、`formStore` 这类是前端运行态，不是后端类型）。`*Manager` 只保留给确实拥有生命周期的资源（跨进程锁、连接池、任务/会话登记，如 `AgentResponseTaskManager`），不要拿它当业务层或数据访问层的别名。
+- **存量**：`RuntimeResourceStore`、`ScadaAssetStore`、`CacheStore`、`DeviceCredentialStore` 等历史命名按现有源码维护；新增或改动该文件时顺手收敛为 `*Repository` / `*Service`，不要为了「统一」做一次与业务无关的全仓改名，也不要新增 `typealias` 或兼容名称桥接旧名。
+- 实现绑定具体传输时，传输词放前缀、`ServiceImpl` 放结尾：`HttpDatabaseSettingsServiceImpl`、`LocalCaptchaServiceImpl`；存量 `HttpXxxService` 是同一实现的既有写法，迁移到该文件时再收敛，新代码不再新增这种形态。
+- 契约与实现分处 `shared/` 与 `backend/` 时，DI 只绑定 `XxxServiceImpl`，页面与其它功能只 import `shared` 的 `XxxService`；不要在 `shared` 里塞默认实现，也不要把 `ServiceImpl` 直接暴露给 `frontend/`。
+
 ## 前端页面来源
 
 - Studio 仓库只提供后端 API、OpenAPI 契约、运行时元数据（`runtime_resource`）与可复用功能包，不维护、构建或托管独立的 Web 工作台。
@@ -134,7 +151,9 @@
   - `cordis-ext` 内部依赖和装饰器约定固定为 `@deepseek-ai/cordis@4.1.0`、`inversify@8.3.0`、`@inversifyjs/binding-decorators@3.0.1`、`reflect-metadata@0.2.2`；实现包保持 `experimentalDecorators: true` 与 `emitDecoratorMetadata: true`。消费方只在自己的 `package.json` 依赖 `@zjarlin/cordis-ext: workspace:*`，只使用桥接包导出的 API，不复制 Container、Service、Context augmentation 或 disposer 实现。
   - **普通业务服务必须使用注解注册**：实现类在功能包的 `backend/di.ts` 中显式 import，并用 `@Single(sharedToken)` / `@Provides(sharedToken)` 声明绑定；桥接层装载注解元数据后统一 `getAll` provider 注册项，再逐项调用 `ctx.provide`。服务名默认取 `Symbol.for(serviceName)` 的 key；只有需要特殊 Cordis 名称时才声明 `static provide`。
   - **功能包导出 `./di` 只是显式入口，不是文件系统扫描**。宿主 Vite 依赖发现器可以读取直接依赖包的 `package.json`，只导入其 `./di`；禁止 `import.meta.glob` 扫描 provider、遍历源码目录、维护每个服务的宿主 import 清单，或为每个 DI 服务写一个空 `./cordis-plugin` 只为触发 import。
-  - **真正的 Cordis 业务插件与 DI 入口分开**：有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；仅提供注解 provider 的功能包只导出 `./di`。两者都存在时分别装载，不要把 DI provider 包装成空 Cordis 插件。
+  - **新增前端插件按 Spring Boot Starter 写：一个类 + `@Single(契约类)`，不改 `main.ts`。** 功能包通过 `exports["./di"]` 暴露带注解的模块，宿主只声明包依赖。不要让作者写 `export default { inject, apply }`、嵌套市场注册对象或维护宿主插件清单。裸 `@Single()` 只绑定自身，不会进入某个契约的 `getAll()`。
+  - 宿主启动步骤用 `@Single(CompiletimePlugin)`，实现 `apply(root)`，并在类上声明 `manifest`（`id` / `name` / `description` + 可选分类）——这份清单就是插件市场卡片的数据源，不要再另写 `definitions/*.ts` 或第二份清单。组合根只取一次 `getAll(CompiletimePlugin)`，按 `enabled`、`dependsOn`、`phase` 批量执行。想在市场里展示、按需启停或贡献布局插槽，则用 `@Single(MarketPluginStarter)`，实现 `apply(ctx)`；发现时只登记清单，安装时 Cordis 才传入当前插件的子 Fiber 上下文。构造函数不做注册或 I/O。见[市场开发约定](packages/common/plugin-market/README.md)和[右上角插槽示例](packages/common/layout/README.md#给右上角加一个组件)。
+  - `./cordis-plugin` / `./layout-plugin` 仍用于原生 Cordis 装载器或存量入口，不是新 starter 必须写的第二层。同一功能不允许再从另一入口装载；普通 DI 服务也不需要包装成插件。
   - **普通服务的最小消费代码必须长这样**：
     ```ts
     import { Single } from "@zjarlin/cordis-ext/frontend"
@@ -157,7 +176,7 @@
     }))
     ```
   - 构造函数注入必须使用运行时存在的 token：抽象类直接用 `@multiInject(DeviceDriver)`；接口要同时导出 `interface` 和 `const DeviceLabeler = Symbol("DeviceLabeler")`，再用 `ctx.di.get(DeviceLabeler)`。不要写 `ctx.di.get<SomeInterface>()`，泛型不会生成运行时 token。
-  - `@Component` / `@Single` / `@Provides` 只产生 Inversify 元数据，不会扫描磁盘；功能包必须提供显式 `backend/di.ts`，由宿主导入 `./di` 后再初始化桥接。动态运行期 provider 若确实不是静态注解类，才使用 `ctx.di.bindClass` / `ctx.di.bindInstance`，并必须交给当前 Cordis Fiber 的 disposer；这不是普通业务服务的默认注册方式。
+  - `@Component` / `@Single` / `@Provides` 只产生 Inversify 元数据，不会扫描磁盘。`./di` 可以直接指向实现文件，也可以是包级入口，显式导出这个包的多个注解类。由宿主导入后再初始化桥接。动态运行期 provider 若确实不是静态注解类，才使用 `ctx.di.bindClass` / `ctx.di.bindInstance`，并必须交给当前 Cordis Fiber 的 disposer；这不是普通业务服务的默认注册方式。
   - 纯前端包 = `frontend/`（例：`common/ui-kit`、`biz/scada-kernel`）。
   - 带页面的包 = `pages.ts`（包根）+ `frontend/views/**`。`permission-meta` 的 `discoverPagePackages` 仍兼容历史布局 `src/views/**`（存量项目迁移期），但**本仓 47 个包已全部是 `frontend/views`，不要再新开 `src/`**；`component` 一律相对页面目录推导，与后端菜单 `component` 逐字对应。
 - 与业务数据源无关的通用组件必须下沉 `packages/common/*`，不得在宿主 `ui/` 与 Studio 各留一份；业务特化接口不修改通用组件，按 `packages/vue-component-convention.md` 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。

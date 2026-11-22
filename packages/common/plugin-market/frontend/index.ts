@@ -18,9 +18,11 @@ import {
   type PluginLicenseStatus,
   type PluginMarketManifest,
   type PluginMarketOptions,
+  type HostPluginManifest,
   type PluginMarketRecord,
   type PluginMarketState,
   type PluginRuntimeState,
+  toPluginCategory,
 } from "../shared/index.ts";
 
 export * from "../shared/index.ts";
@@ -276,6 +278,7 @@ export class PluginMarket extends Service {
       if (
         wasPlaceholder &&
         normalizedManifest.builtIn &&
+        !normalizedManifest.hostManaged &&
         (normalizedManifest.plugin || normalizedManifest.load)
       ) {
         void this.install(normalizedManifest.id).catch(() => undefined);
@@ -289,6 +292,42 @@ export class PluginMarket extends Service {
       runtimeState: "not-loaded",
     });
     this.bindRegistrationOwner(normalizedManifest.id, owner);
+  }
+
+  /**
+   * 登记一个由宿主编译期生命周期管理的插件。
+   *
+   * 清单来自插件对象自身的 `manifest`（`getAll(CompiletimePlugin)` 的投影），
+   * 这里不创建可装卸的 Fiber：它已经在宿主启动阶段应用过了。
+   *
+   * 幂等：宿主插件是「派生清单」而不是「某次 Fiber 打开时抢注的条目」，宿主重启
+   * 组合根（或 HMR 重跑 `apply`）会把同一批 `manifest` 再投影一次。这里显式覆盖
+   * 上一次的投影，而不是交给 `register()` 抛「插件重复注册」——后者是给真有两个
+   * Fiber 抢同一个 id 的错误场景准备的。
+   */
+  registerHost(manifest: HostPluginManifest): void {
+    const normalized = normalizePluginManifest({
+      ...manifest,
+      category: toPluginCategory(manifest.category),
+      builtIn: true,
+      hostManaged: true,
+    });
+    if (this.manifests.has(normalized.id)) {
+      this.manifests.set(normalized.id, normalized);
+      this.refresh(normalized.id, {
+        state: "installed",
+        runtimeState: "active",
+        licenseStatus: "active",
+        error: undefined,
+      });
+      return;
+    }
+    this.register(normalized);
+    this.refresh(normalized.id, {
+      state: "installed",
+      runtimeState: "active",
+      licenseStatus: "active",
+    });
   }
 
   private bindRegistrationOwner(id: string, owner: Context): void {
@@ -390,7 +429,9 @@ export class PluginMarket extends Service {
   /** 按注册顺序安装所有内置插件；依赖顺序由发现器的文件名决定。 */
   async installBuiltIns(): Promise<void> {
     for (const id of [...this.registrationOrder]) {
-      if (this.manifests.get(id)?.builtIn) await this.install(id);
+      const manifest = this.manifests.get(id);
+      // `hostManaged` 的条目已经由宿主启动流程应用过，这里只负责真正需要装 Fiber 的内置项。
+      if (manifest?.builtIn && !manifest.hostManaged) await this.install(id);
     }
   }
 
@@ -449,6 +490,9 @@ export class PluginMarket extends Service {
   private async installNow(id: string): Promise<void> {
     const manifest = this.manifests.get(id);
     if (!manifest) throw new Error(`插件不存在：${id}`);
+    if (manifest.hostManaged) {
+      throw new Error(`插件由宿主生命周期管理，不能从市场安装：${id}`);
+    }
     if (this.fibers.has(id)) return;
     const entitled = await this.checkEntitlement(id);
     if (!entitled) return;
@@ -607,3 +651,4 @@ export const pluginMarketRuntime: CordisPlugin = {
 };
 
 export { default as PluginMarketPanel } from "./components/PluginMarketPanel.vue";
+export { default as PluginMarketLauncher } from "./components/PluginMarketLauncher.vue";

@@ -9,7 +9,7 @@ import {
   type Component,
   watch
 } from 'vue'
-import { injectPageAgent } from './registry'
+import { injectPageAgent, type ChatSignals } from './registry'
 import { runAgent } from './runtime.mjs'
 
 const props = withDefaults(
@@ -166,12 +166,6 @@ watch(open, (value) => {
   if (value && !loaded.value) void loadChat()
   if (!value) cancel()
 })
-interface ChatSignals {
-  onOpen: () => void
-  onClose: () => void
-  onResponse: (response: { text?: string; error?: string }) => Promise<void>
-  stopClicked: { listener: () => void }
-}
 // deep-chat 在还没有任何文本时就收到 error，会在自己的 finaliseStreamedMessage() 里抛
 // `No valid stream events were sent.`（shadow root 里没有可定稿的流式气泡）：异常从
 // connect.handler 的 Promise 冒出去成 Uncaught (in promise)，它还停在 addNewErrorMessage

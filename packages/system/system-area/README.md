@@ -97,7 +97,7 @@ http.add('area', createAreaRouter(http, { area: areaService }))
 
 ## 验证
 
-本机只做编辑与静态核对，构建与测试在 182 执行：
+构建与测试需要宿主 workspace 依赖；在 182 执行：
 
 ```bash
 # 后端半边（含方言占位符、错误文案、树/面包屑/移动分支）

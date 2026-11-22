@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import {
   scadaClient,
@@ -15,53 +15,25 @@ import VariableHistory from './VariableHistory.vue'
 import AssetReferences from '@scada-symbols/graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '@scada-symbols/graphics/asset-history/AssetChanges.vue'
 import ResourcePreview from './ResourcePreview.vue'
-import type { VariableRuntime } from './variable-runtime'
+import {
+  ScadaAssetService,
+  ScadaRuntimeService,
+  type ArchivedAssetPage,
+  type ArchivedAssetView,
+  type AssetVersionView,
+  type DeviceOptionView,
+  type DevicePointView,
+  type VariableRuntime,
+  type VariableTableIssue,
+  type VariableTablePlan
+} from '../../shared/index.ts'
 import { ASSET_SORTS, visibleAssets } from '../capabilities/asset-filter/asset-filter.mjs'
-
-interface VariableTableRowPlan {
-  line: number
-  code: string
-  name: string
-  action: string
-}
-
-interface VariableTableIssue {
-  line: number
-  code?: string | null
-  message: string
-}
-
-interface VariableTablePlan {
-  revision: string
-  rows: VariableTableRowPlan[]
-  issues: VariableTableIssue[]
-  creates: number
-  updates: number
-  unchanged: number
-  deleted: number
-  invalid: number
-  canSave: boolean
-}
-
-interface AssetVersion {
-  assetId: string
-  code: string
-  name: string
-  kind: string
-  content: ScadaResource['content']
-}
-
-interface ArchivedAsset {
-  id: string
-  code: string
-  name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION'
-  revision: string
-}
 
 const props = defineProps<{ kind: 'VARIABLE' | 'FUNCTION' }>()
 const emit = defineEmits<{ dirty: [value: boolean]; saving: [value: boolean] }>()
 const { t } = useI18n()
+const assetService = requireService(ScadaAssetService)
+const runtimeService = requireService(ScadaRuntimeService)
 const route = useRoute()
 const router = useRouter()
 const assets = ref<ScadaResource[]>([])
@@ -89,8 +61,8 @@ const table = reactive({
 })
 const recycle = reactive({
   visible: false,
-  kind: 'VARIABLE' as ArchivedAsset['kind'],
-  rows: [] as ArchivedAsset[],
+  kind: 'VARIABLE' as ArchivedAssetView['kind'],
+  rows: [] as ArchivedAssetView[],
   total: 0,
   page: 1,
   loading: false,
@@ -98,22 +70,14 @@ const recycle = reactive({
   error: ''
 })
 let recycleRequest = 0
-/** 变量与函数共用同一个点表对话框，只有端点与列说明按类型区分。 */
+/** 变量与函数共用同一个点表对话框，只有词条按类型区分；端点归服务实现。 */
 const tableLabels = computed(() =>
   props.kind === 'VARIABLE'
-    ? {
-        title: 'scada.variableTable',
-        hint: 'scada.variableTableHint',
-        path: '/iot/scada-asset/variable-table'
-      }
-    : {
-        title: 'scada.functionTable',
-        hint: 'scada.functionTableHint',
-        path: '/iot/scada-asset/function-table'
-      }
+    ? { title: 'scada.variableTable', hint: 'scada.variableTableHint' }
+    : { title: 'scada.functionTable', hint: 'scada.functionTableHint' }
 )
-const devices = ref<{ id: string; name: string }[]>([])
-const points = ref<{ key: string }[]>([])
+const devices = ref<DeviceOptionView[]>([])
+const points = ref<DevicePointView[]>([])
 const baseline = ref('')
 const form = reactive({
   code: '',
@@ -422,10 +386,7 @@ async function loadRecycle(page = recycle.page) {
   recycle.loading = true
   recycle.error = ''
   try {
-    const result = await request.get<{ list: ArchivedAsset[]; total: number | string }>({
-      url: '/iot/scada-asset/archived',
-      params: { kind, pageNo: page, pageSize: 20 }
-    })
+    const result: ArchivedAssetPage = await assetService.archived(kind, page, 20)
     if (requestId !== recycleRequest || kind !== recycle.kind) return
     recycle.rows = result.list ?? []
     recycle.total = Number(result.total ?? 0)
@@ -452,7 +413,7 @@ async function changeRecycleKind(value: string | number | boolean | undefined) {
   await loadRecycle(1)
 }
 
-async function restoreArchived(asset: ArchivedAsset) {
+async function restoreArchived(asset: ArchivedAssetView) {
   const kind = recycle.kind
   try {
     await ElMessageBox.confirm(t('scada.recycleConfirm', { name: asset.name }), t('scada.confirmChange'), {
@@ -467,10 +428,7 @@ async function restoreArchived(asset: ArchivedAsset) {
   assetSaving.value = true
   recycle.error = ''
   try {
-    const result = await request.post<{ assets: ScadaResource[] }>({
-      url: '/iot/scada-asset/restore-resource',
-      data: { id: asset.id, expectedRevision: asset.revision }
-    })
+    const result = await assetService.restore(asset.id, asset.revision)
     if (kind !== recycle.kind) return
     if (!result.assets?.some((entry) => entry.id === asset.id && entry.kind === kind)) {
       throw new Error(t('scada.assetUnavailable'))
@@ -526,10 +484,7 @@ async function restoreVersion(changeId: string) {
   assetSaving.value = true
   error.value = ''
   try {
-    const version = await request.get<AssetVersion>({
-      url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
-      params: { assetId: current.id }
-    })
+    const version: AssetVersionView = await assetService.version(changeId, current.id)
     if (version.assetId !== current.id || version.code !== current.code || version.kind !== current.kind) {
       throw new Error(t('scada.assetUnavailable'))
     }
@@ -760,10 +715,7 @@ async function openTable() {
   table.error = ''
   table.busy = true
   try {
-    const result = await request.get<{ text: string }>({
-      url: tableLabels.value.path
-    })
-    table.text = result.text ?? ''
+    table.text = await assetService.variableTable(props.kind)
   } catch (cause) {
     table.error = String((cause as Error).message ?? cause)
   } finally {
@@ -779,9 +731,9 @@ async function validateTable() {
   table.error = ''
   try {
     if (!table.text.trim()) throw new Error(t('scada.variableTableEmpty'))
-    table.plan = await request.post<VariableTablePlan>({
-      url: tableLabels.value.path,
-      data: { text: table.text, deleteMissing: table.deleteMissing }
+    table.plan = await assetService.planVariableTable(props.kind, {
+      text: table.text,
+      deleteMissing: table.deleteMissing
     })
   } catch (cause) {
     table.error = String((cause as Error).message ?? cause)
@@ -815,11 +767,12 @@ async function saveTable() {
   table.busy = true
   table.error = ''
   try {
-    const result = await request.put<{ assets?: ScadaResource[] }>({
-      url: tableLabels.value.path,
-      data: { expectedRevision: plan.revision, text: table.text, deleteMissing: table.deleteMissing }
+    const result = await assetService.saveVariableTable(props.kind, {
+      expectedRevision: plan.revision,
+      text: table.text,
+      deleteMissing: table.deleteMissing
     })
-    if (!result.assets) throw new Error(t('scada.assetUnavailable'))
+    if (!result.assets.length) throw new Error(t('scada.assetUnavailable'))
     assets.value = result.assets
     await changes.value?.reload()
     table.visible = false
@@ -841,9 +794,7 @@ async function saveTable() {
 async function poll() {
   if (disposed || props.kind !== 'VARIABLE') return
   try {
-    const result = await request.get<VariableRuntime>({
-      url: '/iot/scada-asset/runtime'
-    })
+    const result = await runtimeService.runtime()
     if (disposed) return
     runtime.value = result
     readings.value = result.values ?? []
@@ -858,15 +809,8 @@ async function poll() {
 
 async function searchDevices(keyword = '') {
   try {
-    const result = await request.get<{ list: { id: string; name: string }[] }>({
-      url: '/iot/device/page',
-      params: {
-        pageNo: 1,
-        pageSize: 50,
-        deviceName: keyword || undefined
-      }
-    })
-    if (!disposed) devices.value = result.list
+    const result = await runtimeService.devices(keyword)
+    if (!disposed) devices.value = result
   } catch (cause) {
     if (!disposed) error.value = String((cause as Error).message ?? cause)
   }
@@ -879,11 +823,8 @@ watch(
     points.value = []
     if (!id) return
     try {
-      const result = await request.get<{ configuration: { properties: { key: string }[] } }>({
-        url: '/iot/device/assembly',
-        params: { id }
-      })
-      if (!disposed && current === pointId) points.value = result.configuration.properties
+      const properties = await runtimeService.devicePoints(id)
+      if (!disposed && current === pointId) points.value = properties
     } catch (cause) {
       if (!disposed && current === pointId) error.value = String((cause as Error).message ?? cause)
     }

@@ -102,7 +102,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const found = await context.get<ModelDocument[]>('/models', {
+    const found = await context.listModels({
       keyword: query.value.trim() || undefined,
       latestOnly: !showOld.value,
       limit: 1000

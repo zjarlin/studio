@@ -15,7 +15,7 @@ import type {
   CustomConfigHandle,
 } from '../shared/index.ts'
 import { normalizePreferences, resolveAssetUrl as resolvePreferenceAssetUrl } from './preferences.ts'
-import type { AppSettings, SettingsPersistencePort, ShellPlatform } from '../shared/settings.ts'
+import type { AppSettings, SettingsPersistencePort, ShellPlatform, ShellSettingsPort } from '../shared/settings.ts'
 export type { AppSettings, SettingsPersistencePort, ShellPlatform } from '../shared/settings.ts'
 
 export interface AppConfig {
@@ -109,38 +109,6 @@ export function createShellConfiguration(
 
   let center: RuntimeConfigurationState | undefined
   let initialization: Promise<AppConfig & Record<string, unknown>> | undefined
-
-  /**
-   * 读取构建期变量、拉取后端配置、就地更新 `appConfig` 与 `settings`。
-   *
-   * 幂等：重复调用返回第一次的 Promise。`main.ts` 必须 `await` 它，且要在
-   * `createApp()`/`mount()` 之前 —— DevTools 钩子只有 3 秒窗口，`document.title`
-   * 也要用下发后的标题。
-   */
-  const initializeConfigurationCenter = (): Promise<AppConfig & Record<string, unknown>> => {
-    initialization ??= (async () => {
-      center = createConfigurationCenter({
-        build,
-        // `login` 是嵌套结构：浅拷贝补不出子字段，归一化器由配置中心内置
-        // （见 `@zjarlin/config-center` 的 `login.mjs`），宿主不再重复传一遍。
-        defaults: runtimeDefaults()
-      })
-      await center.load()
-      if (center.source === 'fallback') {
-        // 配置接口不可用不是致命错误：品牌回落默认值，页面照常渲染。
-        console.warn(
-          '[config] 未能获取运行期配置，已使用内置默认值。',
-          center.error instanceof Error ? center.error.message : center.error
-        )
-      }
-      Object.assign(appConfig, composeAppConfig(center.value))
-      // `Object.assign` 改的是同一批键时 deep watch 仍会触发；但「远端值与默认值相同」时
-      // 触发与否取决于 Vue 的差异判断，主题首帧不能靠它，所以这里显式刷一次。
-      reflectSettings(settings)
-      return appConfig
-    })()
-    return initialization
-  }
 
   /** 配置中心的原始状态（`source` / `error`）；排障用，业务代码只读 `appConfig`。 */
   const configurationCenterState = (): RuntimeConfigurationState | undefined => center
@@ -313,7 +281,7 @@ export function createShellConfiguration(
       if (disposed || identityOf() !== identity) return
       settingsSaveState.value = 'saving'
       try {
-        await persistence.save(value, identity)
+        await persistence.save(value, identity, build.appId)
         if (!disposed && revision === saveRevision) settingsSaveState.value = 'saved'
       } catch (error) {
         if (!disposed && revision === saveRevision) settingsSaveState.value = 'error'
@@ -386,9 +354,9 @@ export function createShellConfiguration(
     }
     if (!persistence) return
     try {
-      const remote = await persistence.load()
+      const remote = await persistence.load(build.appId)
       // 远端读取可能跨越登录、退出或切换账号；旧身份的响应不能覆盖新身份。
-      if (identityOf() !== identity) return
+      if (disposed || identityOf() !== identity) return
       if (!remote) return
       applyPreferences(remote)
     } catch (error) {
@@ -403,8 +371,10 @@ export function createShellConfiguration(
 
   const disposeCustomWatch = observe(customSettings, schedulePersist)
 
+  let stopIdentityWatch: (() => void) | undefined
   const dispose = (): void => {
     disposed = true
+    stopIdentityWatch?.()
     disposeWatch()
     disposeCustomWatch()
     if (pendingSave !== undefined) {
@@ -413,10 +383,19 @@ export function createShellConfiguration(
     }
   }
 
-  const originalInitialize = initializeConfigurationCenter
-  const initializeWithPreferences = (): Promise<AppConfig & Record<string, unknown>> => {
+  /** 同一份启动 Promise 覆盖远端配置、身份订阅与首批偏好，Vue 挂载前等待它。 */
+  const initializeConfigurationCenter = (): Promise<AppConfig & Record<string, unknown>> => {
     initialization ??= (async () => {
-      await originalInitialize()
+      center = createConfigurationCenter({ build, defaults: runtimeDefaults() })
+      await center.load()
+      if (disposed) return appConfig
+      if (center.source === 'fallback') {
+        console.warn('[config] 未能获取运行期配置，已使用内置默认值。', center.error)
+      }
+      Object.assign(appConfig, composeAppConfig(center.value))
+      reflectSettings(settings)
+      // 远端配置已发布，才开始按身份读取偏好；首次读取期间切换账号也能触发重载。
+      stopIdentityWatch = persistence?.subscribeIdentity?.(() => { void reloadSettings() })
       await applyRemotePreferences()
       return appConfig
     })()
@@ -436,7 +415,7 @@ export function createShellConfiguration(
     resetSettings,
     reloadSettings,
     resolveAssetUrl,
-    initializeConfigurationCenter: initializeWithPreferences,
+    initializeConfigurationCenter,
     configurationCenterState,
     dispose,
   }
@@ -446,6 +425,8 @@ export type ShellConfiguration = ReturnType<typeof createShellConfiguration>
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    'host:config': { readonly value: ShellSettingsPort }
+    hostConfig: { readonly value: ShellSettingsPort }
     'host:configuration': ConfigurationCenterService<ShellConfiguration>
     hostConfiguration: ConfigurationCenterService<ShellConfiguration>
   }

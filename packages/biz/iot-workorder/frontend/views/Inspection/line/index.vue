@@ -82,7 +82,10 @@
 import Form from './lineForm.vue';
 import Dot from './dot.vue'
 import { formatTime } from '@ui-kit/utils/format-time'
-import * as LineApi from '@iot-workorder/api/iot/work-order/patrol-route'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolRouteService } from '../../../../shared/index.ts'
+
+const routeService = requireService(PatrolRouteService)
 
 
 const message = useMessage() // 消息弹窗
@@ -106,7 +109,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await LineApi.getLinePage(queryParams)
+    const data = await routeService.getLinePage(queryParams)
     console.log('111', data);
     list.value = data.list
     total.value = data.total
@@ -132,7 +135,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await LineApi.deleteLine(id)
+    await routeService.deleteLine(id)
     message.success('删除成功')
     // 刷新列表
     await getList()
@@ -162,7 +165,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await LineApi.deleteLineList(checkedIds.value)
+    await routeService.deleteLineList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

@@ -42,8 +42,7 @@
 </template>
 
 <script setup lang="ts">
-import { statusType } from '../api/task'
-import type { MaintenanceTask } from '../api/task'
+import { statusType, type MaintenanceTask } from '../../../../../shared/index.ts'
 
 defineProps<{
   task: MaintenanceTask

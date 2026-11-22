@@ -1,4 +1,4 @@
-import type { SystemPageParam, SystemTransport } from '../../transport.ts'
+import type { SystemPageParam, SystemTransport } from '../../../transport.ts'
 
 export interface SmsLogVO {
   id: number | null

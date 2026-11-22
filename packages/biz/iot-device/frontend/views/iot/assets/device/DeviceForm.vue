@@ -75,15 +75,10 @@ import AMap from '@ui-kit/components/Map/Map.vue'
 import {
     IOT_DEVICE_SERVICE_TOKEN,
     type EntityId,
-    type EntityInput,
     type EntityRecord,
+    type IotDeviceFormData,
+    type RelationOption,
 } from '../../../../../shared/index.ts'
-
-type IotDeviceFormData = EntityInput & RelationFormValues
-interface RelationFormValues {
-    categoryIds?: EntityId[]
-    categories?: RelationOption[]
-}
 
 defineOptions({ name: 'IotDeviceForm' })
 
@@ -121,11 +116,6 @@ const formRules = reactive({
     deviceKey: [{ required: true, message: '设备唯一标识不能为空', trigger: 'blur' }]
 })
 const addressMapRef = ref<{ form: { address?: string; lng?: number | string | null; lat?: number | string | null } }>()
-interface RelationOption {
-    id: EntityId
-    name?: string
-}
-
 const categoriesOptions = ref<RelationOption[]>([])
 const relationOptionLabel = (item: RelationOption) => item.name ?? String(item.id)
 

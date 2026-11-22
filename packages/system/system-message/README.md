@@ -46,4 +46,4 @@ CRUD + 自定义端点（`/page`、`/get-unread-count`、`/update-read`、`/upda
 cd ui && npm run typecheck
 ```
 
-本仓构建与测试在 182 TeamCity 执行，本机不做构建。
+本包没有 `test` 脚本，验证随宿主：`cd ui && npm run typecheck` 本地可跑，生产打包在 182 TeamCity 执行。

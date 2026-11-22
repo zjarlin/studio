@@ -171,15 +171,18 @@ import {
 import { GaugeChart, LineChart, PieChart } from 'echarts/charts'
 import { LabelLayout, UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
-  IotStatisticsDeviceMessageSummaryRespVO,
-  IotStatisticsSummaryRespVO,
-  ProductCategoryApi
-} from './api/statistics'
+  StatisticsService,
+  type IotStatisticsDeviceMessageSummaryRespVO,
+  type IotStatisticsSummaryRespVO
+} from '../../../../shared/index.ts'
 import { formatDate } from '@ui-kit/utils/format-time'
 
 /** IoT 首页 */
 defineOptions({ name: 'IoTHome' })
+
+const statisticsService = requireService(StatisticsService)
 
 echarts.use([
   TooltipComponent,
@@ -281,10 +284,10 @@ const handleDateRangeChange = (value: [Date, Date] | null) => {
 /** 获取统计数据 */
 const getStats = async () => {
   // 获取基础统计数据
-  statsData.value = await ProductCategoryApi.getIotStatisticsSummary()
+  statsData.value = await statisticsService.getIotStatisticsSummary()
 
   // 获取消息统计数据
-  messageStats.value = await ProductCategoryApi.getIotStatisticsDeviceMessageSummary(queryParams)
+  messageStats.value = await statisticsService.getIotStatisticsDeviceMessageSummary(queryParams)
 
   // 初始化图表
   initCharts()

@@ -77,16 +77,23 @@ const sourcePaths = [
   'studio/packages/common/ui-kit/frontend/locales/zh-CN.ts',
   'studio/packages/common/ui-kit/frontend/features/account/messages.ts',
   'studio/packages/common/ui-kit/frontend/locales/page-messages.ts',
-  'studio/packages/common/ui-kit/frontend/host/i18n.ts',
-  'studio/packages/common/ui-kit/frontend/host/icon-renderer.ts',
+  // 端口键与唯一的解析接缝（零依赖：不把 Cordis / Inversify 打进每个图元包）。
+  'studio/packages/common/ui-kit/shared/i18n.ts',
+  'studio/packages/common/ui-kit/shared/icon-renderer.ts',
+  'studio/packages/common/cordis-ext/resolver.ts',
+  'studio/packages/common/cordis-ext/backend/resolver.ts',
+  'studio/packages/common/cordis-ext/backend/tokens.ts',
   ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/frontend/styles/${name}.css`)
 ]
 const permissionPolicy = 'studio/packages/system/system-permission/shared/index.ts'
+const authContract = 'studio/packages/system/system-auth/shared/session.mjs'
+const dictContract = 'studio/packages/system/system-dict/shared/index.ts'
+const userContract = 'studio/packages/system/system-user/shared/index.ts'
 const permissionGates = 'studio/packages/system/system-permission/frontend/host/permission.ts'
 if (needsPermission) { sourcePaths.push(permissionGates, permissionPolicy) }
-if (dataProviders.dict) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/dict.ts', 'studio/packages/common/ui-kit/frontend/features/account/dict.mjs') }
-if (dataProviders.user) { sourcePaths.push('studio/packages/common/ui-kit/frontend/host/user.ts') }
-if (needsHostAuth) { sourcePaths.push(HOST_AUTH_IMPLEMENTATION) }
+if (dataProviders.dict) { sourcePaths.push(dictContract, 'studio/packages/common/ui-kit/frontend/host/dict.ts', 'studio/packages/common/ui-kit/frontend/features/account/dict.mjs') }
+if (dataProviders.user) { sourcePaths.push(userContract, 'studio/packages/common/ui-kit/frontend/host/user.ts') }
+if (needsHostAuth) { sourcePaths.push(HOST_AUTH_IMPLEMENTATION, authContract) }
 if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-host/frontend/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
 const compactHostStyles = stylePaths.every((name) => !originals.has(name))
@@ -104,9 +111,9 @@ if (compactHostStyles) {
 }
 if (dataProviders.dict || dataProviders.user) {
   pack.files.push({ path: `${base}/data-providers.ts`, content: `import { shallowRef } from 'vue'
-${dataProviders.dict ? `import { configureHostDict } from '../studio/packages/common/ui-kit/frontend/host/dict.ts'
-import { parseDictDataList } from '../studio/packages/common/ui-kit/frontend/features/account/dict.mjs'
-const dictionary = shallowRef<Record<string, any[]>>({})
+${dataProviders.dict ? `import { parseDictDataList } from '../studio/packages/common/ui-kit/frontend/features/account/dict.mjs'` : ''}
+// Page.vue 将这些端口交给沙箱解析器。
+${dataProviders.dict ? `const dictionary = shallowRef<Record<string, any[]>>({})
 let pending: Promise<void> | undefined
 async function loadDictOptions() {
   if (pending) { return pending }
@@ -118,14 +125,13 @@ async function loadDictOptions() {
   })()
   try { await pending } finally { pending = undefined }
 }
-configureHostDict({ getDictMap: () => dictionary.value, getDictOptions: (type) => dictionary.value[type], loadDictOptions, resetDict: loadDictOptions })` : ''}
-${dataProviders.user ? `import { configureHostUser } from '../studio/packages/common/ui-kit/frontend/host/user.ts'
-const profile = shallowRef<any>(null)
-configureHostUser({ useUserStore: () => ({
+export const dictPort = { getDictMap: () => dictionary.value, getDictOptions: (type: string) => dictionary.value[type], loadDictOptions, resetDict: loadDictOptions }` : ''}
+${dataProviders.user ? `const profile = shallowRef<any>(null)
+export const userPort = { useUserStore: () => ({
   get user() { if (!profile.value) { throw new Error('用户信息尚未就绪') }; return profile.value },
-  setUserNicknameAction: (nickname) => { if (profile.value) { profile.value = { ...profile.value, nickname } } },
-  setUserAvatarAction: (avatar) => { if (profile.value) { profile.value = { ...profile.value, avatar } } }
-}) })` : ''}
+  setUserNicknameAction: (nickname: string) => { if (profile.value) { profile.value = { ...profile.value, nickname } } },
+  setUserAvatarAction: (avatar: string) => { if (profile.value) { profile.value = { ...profile.value, avatar } } }
+}) }` : ''}
 let disposed = false
 export async function loadDataProviders(permission: unknown) {
 ${dataProviders.user ? `  const user = (permission as any)?.user
@@ -181,13 +187,15 @@ import { addCollection, renderSVG, scan } from '@iconify/iconify'
 import Page from '../${child}'
 import { copyMessages } from '../studio/packages/common/ui-kit/frontend/locales/index.ts'
 import { messages as pageMessages } from '../studio/packages/common/ui-kit/frontend/locales/page-messages.ts'
-import { configureHostI18n, configureHostLocale } from '../studio/packages/common/ui-kit/frontend/host/i18n.ts'
-import { configureIconRenderer } from '../studio/packages/common/ui-kit/frontend/host/icon-renderer.ts'
-${needsHostAuth ? `import { configureHostAuth } from '../${HOST_AUTH_IMPLEMENTATION}'` : ''}
-${needsPermission ? `import { configureHostPermission } from '../${permissionGates}'
-import { createPermissionChecks } from '../${permissionPolicy}'
+import { createStaticResolver, installServiceResolver } from '../studio/packages/common/cordis-ext/resolver.ts'
+import { HOST_I18N } from '../studio/packages/common/ui-kit/shared/i18n.ts'
+import { HOST_ICON_RENDERER } from '../studio/packages/common/ui-kit/shared/icon-renderer.ts'
+${needsHostAuth ? `import { HOST_AUTH } from '../${authContract}'` : ''}
+${needsPermission ? `import { createPermissionChecks, HOST_PERMISSION } from '../${permissionPolicy}'
 import { getSessionState, installPermissionSnapshot, clearPermissionSnapshot } from './permission-state.ts'` : ''}
-${dataProviders.dict || dataProviders.user ? "import { loadDataProviders, clearDataProviders } from './data-providers.ts'" : ''}
+${dataProviders.dict ? `import { HOST_DICT } from '../${dictContract}'` : ''}
+${dataProviders.user ? `import { HOST_USER } from '../${userContract}'` : ''}
+${dataProviders.dict || dataProviders.user ? `import { ${dataProviders.dict ? 'dictPort, ' : ''}${dataProviders.user ? 'userPort, ' : ''}loadDataProviders, clearDataProviders } from './data-providers.ts'` : ''}
 import './utilities.css'
 ${componentStyles}
 ${hostStyles}
@@ -227,11 +235,11 @@ function applyHostAuth(value: unknown) {
   hostSessionRevision.value = Number(snapshot.sessionRevision)
 }
 async function loadHostAuth() { applyHostAuth(await globalThis.scada.hostAuth('snapshot')) }
-configureHostAuth({
+const hostAuthPort = {
   getAccessToken: () => undefined,
   getTenantId: () => hostTenantId,
   getVisitTenantId: () => hostVisitTenantId ?? hostTenantId,
-  setVisitTenantId: (value) => {
+  setVisitTenantId: (value: string | number) => {
     hostAuthError.value = ''
     void globalThis.scada.hostAuth('setVisitTenantId', { tenantId: value }).then(applyHostAuth).catch((error) => {
       hostAuthError.value = error instanceof Error ? error.message : String(error)
@@ -239,10 +247,10 @@ configureHostAuth({
   },
   hasSession: () => hostHasSession,
   sessionRevision: hostSessionRevision
-})` : ''}
+}` : ''}
 ${needsPermission ? `clearPermissionSnapshot()
 const { checkPermi, checkRole } = createPermissionChecks(getSessionState, () => false)
-configureHostPermission({ checkPermi, checkRole })
+const hostPermissionPort = { checkPermi, checkRole }
 app.config.globalProperties.$hasPermi = checkPermi
 app.config.globalProperties.$hasRole = checkRole` : ''}
 onMounted(async () => {
@@ -257,10 +265,12 @@ onMounted(async () => {
   } catch (error) { if (!disposed) { permissionError.value = error instanceof Error ? error.message : String(error) } }
 })
 onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapshot();' : ''} ${dataProviders.dict || dataProviders.user ? 'clearDataProviders();' : ''} ${needsHostAuth ? 'hostTenantId = undefined; hostVisitTenantId = undefined; hostHasSession = false; hostSessionRevision.value = 0;' : ''} })` : ''}
-configureHostI18n((key) => String(i18n.global.t(key)))
-configureHostLocale(() => 'zh-CN')
+// 沙箱内的端口消费者共用这份绑定表。
+installServiceResolver(createStaticResolver([
+  [HOST_I18N, { translate: (key: string) => String(i18n.global.t(key)), locale: () => 'zh-CN' }],
+  [HOST_ICON_RENDERER, { renderSVG }]${needsHostAuth ? ',\n  [HOST_AUTH, hostAuthPort]' : ''}${needsPermission ? ',\n  [HOST_PERMISSION, hostPermissionPort]' : ''}${dataProviders.dict ? ',\n  [HOST_DICT, dictPort]' : ''}${dataProviders.user ? ',\n  [HOST_USER, userPort]' : ''}
+]))
 for (const collection of ${JSON.stringify(icons.map((item) => item.data))}) { addCollection(collection) }
-configureIconRenderer({ renderSVG })
 onMounted(() => scan())
 ${needsPinia ? 'onUnmounted(() => disposePinia(pinia))' : ''}
 </script>

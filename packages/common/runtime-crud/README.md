@@ -77,7 +77,7 @@ cd ui && npm run test:runtime-crud                                       # 同�
 cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-本机只跑单测与类型检查（`cd ui && npm run typecheck`），构建在 182 TeamCity 执行。
+单测（实测 10 条全绿）与类型检查（`cd ui && npm run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配
 

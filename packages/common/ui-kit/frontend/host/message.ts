@@ -1,4 +1,6 @@
-import { ElMessage, ElMessageBox, ElNotification, type MessageBoxData } from 'element-plus'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_MESSAGE, type HostMessagePort } from '../../shared/message.ts'
 import { t } from './i18n'
 
 /**
@@ -7,30 +9,7 @@ import { t } from './i18n'
  * 页面包不再 auto-import 应用壳的 `useMessage`（那会把宿主 i18n 词条与壳的路由耦合进包）。
  * 宿主可在启动时注入自己的实现；未注入时使用 element-plus 的等价实现。
  */
-export interface ConfirmOptions {
-  type?: 'success' | 'warning' | 'info' | 'error'
-  confirmButtonText?: string
-  cancelButtonText?: string
-}
-
-export interface HostMessagePort {
-  info: (content: string) => void
-  error: (content: string) => void
-  success: (content: string) => void
-  warning: (content: string) => void
-  alert: (content: string, title?: string) => unknown
-  alertError: (content: string, title?: string) => unknown
-  alertSuccess: (content: string, title?: string) => unknown
-  alertWarning: (content: string, title?: string) => unknown
-  notify: (content: string) => void
-  notifyError: (content: string) => void
-  notifySuccess: (content: string) => void
-  notifyWarning: (content: string) => void
-  confirm: (content: string, title?: string, options?: ConfirmOptions) => Promise<MessageBoxData>
-  delConfirm: (content?: string, title?: string) => Promise<MessageBoxData>
-  exportConfirm: (content?: string, title?: string) => Promise<MessageBoxData>
-  prompt: (content: string, title?: string) => Promise<MessageBoxData>
-}
+export type { ConfirmOptions, HostMessagePort } from '../../shared/message.ts'
 
 const buttons = () => ({
   confirmButtonText: t('common.ok'),
@@ -73,12 +52,14 @@ const defaultPort: HostMessagePort = {
     ElMessageBox.prompt(content, title, { ...buttons(), type: 'warning' })
 }
 
-let port: HostMessagePort = defaultPort
+const fallbackPort: HostMessagePort = defaultPort
 
-/** 宿主启动时注入自己的 message 实现（可选）。 */
-export function configureHostMessage(next: HostMessagePort): void {
-  port = { ...defaultPort, ...next }
-}
+let port: HostMessagePort = resolveService(HOST_MESSAGE) ?? fallbackPort
+
+/** 宿主消息实现更换后重新指向新对象（`HOST_MESSAGE` 绑定由宿主插件完成）。 */
+onResolverChange(() => {
+  port = resolveService(HOST_MESSAGE) ?? fallbackPort
+})
 
 /** 与宿主 `useMessage()` 返回值同形的消息门面。 */
 export const message: HostMessagePort = {

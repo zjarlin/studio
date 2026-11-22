@@ -25,28 +25,17 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
-import request from '@ui-kit/http'
+import type { RuntimeResourceEntry } from '../../../shared/index.ts'
 import RuntimeCrud from '../../RuntimeCrud.vue'
 import { messages } from '../../messages'
+import { useRuntimeCrudService } from '../../service'
 
 defineOptions({ name: 'RuntimeData' })
 const { t } = useI18n({ useScope: 'local', messages })
 const route = useRoute()
 const router = useRouter()
-interface RuntimeResourceEntry {
-  code: string
-  label: string
-  metadataEditable?: boolean
-  menu?: {
-    name?: string
-    path?: string
-    parent?: string
-    icon?: string
-    sort?: number
-    visible?: boolean
-  }
-}
-
+// 资源清单也是数据：页面只拿 token，前缀与传输留在 backend 实现。
+const service = useRuntimeCrudService()
 const resources = ref<RuntimeResourceEntry[]>([])
 const loading = ref(true)
 const error = ref('')
@@ -61,7 +50,7 @@ const choose = (code: string) => router.replace({ query: { ...route.query, resou
 onBeforeUnmount(() => { active = false })
 onMounted(async () => {
   try {
-    const result = await request.get<RuntimeResourceEntry[]>({ url: '/runtime-crud/resources', mode: 'api' })
+    const result = await service.listResources()
     if (!active) { return }
     resources.value = result
     if (!routeResource.value && !resource.value && result.length) { await choose(result[0].code) }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import CardMatrix from "@zjarlin/ui-kit/components/CardMatrix";
 import {
   PLUGIN_CATEGORY_LABELS,
@@ -9,6 +9,14 @@ import {
   type PluginCategory,
 } from "../index.ts";
 
+// `embedded`：同一份面板既做侧栏页面，也做顶栏抽屉的内容。抽屉里不能写路由 query ——
+// 那会把「搜索词 / 分类」写进用户当前正在看的页面地址，刷新后还留着。所以嵌入形态
+// 只在本组件内保存筛选状态；`syncQuery={false}` 时连 `useRouter` 的写回也一并停掉。
+const props = withDefaults(
+  defineProps<{ embedded?: boolean; syncQuery?: boolean }>(),
+  { embedded: false, syncQuery: true },
+);
+
 const injectedMarket = inject(PLUGIN_MARKET_KEY);
 if (!injectedMarket)
   throw new Error("插件市场未安装：请先装载 pluginMarketRuntime");
@@ -16,25 +24,49 @@ const market = injectedMarket;
 
 const route = useRoute();
 const router = useRouter();
-const keyword = ref(typeof route.query.q === "string" ? route.query.q : "");
-const showInstalled = ref(route.query.installed === "1");
+// 只有「页面形态 + 允许同步」时才把 URL 当真相源；其余形态以本地 ref 为准。
+const urlState = computed(() => props.syncQuery && !props.embedded);
+const keyword = ref(
+  urlState.value && typeof route.query.q === "string" ? route.query.q : "",
+);
+const showInstalled = ref(urlState.value && route.query.installed === "1");
+/**
+ * 内置插件默认**隐藏**。
+ *
+ * 内置条目（`builtIn`）是宿主自己编译进去的 `CompiletimePlugin` 与各包的 starter：
+ * 用户既不能卸载也不能授权，它们只会把真正可安装的插件挤到几十屏之后。所以默认按
+ * 「市场 = 可安装的东西」来呈现，需要排查或看全貌时再手动打开开关。
+ * 开关本身也**默认关**，并且不写进持久化偏好：这是一次「翻看一下」的临时动作。
+ */
+const showBuiltIn = ref(urlState.value && route.query.builtin === "1");
 const categoryFilter = ref<PluginCategory | "all">(
-  typeof route.query.category === "string" &&
+  urlState.value &&
+    typeof route.query.category === "string" &&
     route.query.category in PLUGIN_CATEGORY_LABELS
     ? (route.query.category as PluginCategory)
     : "all",
 );
 const busy = ref<string | null>(null);
 
+/** URL 写回：页面形态保留可分享的筛选状态，抽屉形态直接跳过。 */
+function writeQuery(patch: (query: LocationQueryRaw) => void): void {
+  if (!urlState.value) return;
+  const query: LocationQueryRaw = { ...route.query };
+  patch(query);
+  void router.replace({ query });
+}
+
 watch(
-  [keyword, showInstalled],
-  ([nextKeyword, nextShowInstalled]) => {
-    const query = { ...route.query };
-    if (nextKeyword.trim()) query.q = nextKeyword.trim();
-    else delete query.q;
-    if (nextShowInstalled) query.installed = "1";
-    else delete query.installed;
-    void router.replace({ query });
+  [keyword, showInstalled, showBuiltIn],
+  ([nextKeyword, nextShowInstalled, nextShowBuiltIn]) => {
+    writeQuery((query) => {
+      if (nextKeyword.trim()) query.q = nextKeyword.trim();
+      else delete query.q;
+      if (nextShowInstalled) query.installed = "1";
+      else delete query.installed;
+      if (nextShowBuiltIn) query.builtin = "1";
+      else delete query.builtin;
+    });
   },
   { flush: "post" },
 );
@@ -42,10 +74,10 @@ watch(
 watch(
   categoryFilter,
   (nextCategory) => {
-    const query = { ...route.query };
-    if (nextCategory === "all") delete query.category;
-    else query.category = nextCategory;
-    void router.replace({ query });
+    writeQuery((query) => {
+      if (nextCategory === "all") delete query.category;
+      else query.category = nextCategory;
+    });
   },
   { flush: "post" },
 );
@@ -53,8 +85,11 @@ watch(
 watch(
   () => route.query,
   (query) => {
+    // 抽屉形态不读 URL：用户的地址栏属于当前页面，不该决定抽屉里的筛选。
+    if (!urlState.value) return;
     const nextKeyword = typeof query.q === "string" ? query.q : "";
     const nextShowInstalled = query.installed === "1";
+    const nextShowBuiltIn = query.builtin === "1";
     const nextCategory =
       typeof query.category === "string" &&
       query.category in PLUGIN_CATEGORY_LABELS
@@ -63,12 +98,21 @@ watch(
     if (nextKeyword !== keyword.value) keyword.value = nextKeyword;
     if (nextShowInstalled !== showInstalled.value)
       showInstalled.value = nextShowInstalled;
+    if (nextShowBuiltIn !== showBuiltIn.value)
+      showBuiltIn.value = nextShowBuiltIn;
     if (nextCategory !== categoryFilter.value)
       categoryFilter.value = nextCategory;
   },
 );
 
-const records = computed(() => {
+/**
+ * 除「内置」之外的筛选条件。
+ *
+ * 单独拆出来是为了让「被隐藏内置筛掉了多少条」复用同一份判定：
+ * 空态文案要区分「打开开关就能看到」和「搜索真的没命中」，
+ * 两处各写一遍条件迟早会漂。
+ */
+const recordsMatchingFilters = computed(() => {
   const normalized = keyword.value.trim().toLocaleLowerCase();
   return market.records.value.filter((record) => {
     if (showInstalled.value && record.state !== "installed") return false;
@@ -90,6 +134,22 @@ const records = computed(() => {
     return haystack.includes(normalized);
   });
 });
+
+/** 内置插件默认隐藏：`showBuiltIn` 关闭时把它们从结果里摘掉。 */
+const records = computed(() =>
+  showBuiltIn.value
+    ? recordsMatchingFilters.value
+    : recordsMatchingFilters.value.filter((record) => !record.manifest.builtIn),
+);
+
+/**
+ * 被「隐藏内置」筛掉的条目数。
+ *
+ * 只用来区分两种空态：开关关着且剩下的全是内置项时，给出「打开开关」的出口。
+ */
+const hiddenBuiltInCount = computed(
+  () => recordsMatchingFilters.value.length - records.value.length,
+);
 
 const categoryGroups = computed(() => {
   const groups = new Map<PluginCategory, typeof records.value>();
@@ -146,8 +206,14 @@ function refresh(): void {
 </script>
 
 <template>
-  <section class="plugin-market" aria-labelledby="plugin-market-title">
-    <header class="market-header">
+  <section
+    class="plugin-market"
+    :class="{ 'is-embedded': props.embedded }"
+    :aria-labelledby="props.embedded ? undefined : 'plugin-market-title'"
+    :aria-label="props.embedded ? '插件市场' : undefined"
+  >
+    <!-- 抽屉形态的标题由启动器画在抽屉头上，面板不再重复一遍「扩展 / 插件市场」。 -->
+    <header v-if="!props.embedded" class="market-header">
       <div>
         <p class="eyebrow">扩展</p>
         <h1 id="plugin-market-title">插件市场</h1>
@@ -182,6 +248,30 @@ function refresh(): void {
       >
         {{ showInstalled ? "全部插件" : "已安装" }}
       </button>
+      <!-- 内置插件默认隐藏：它们由宿主生命周期管理，既不能装卸也不能授权，
+           摆在这里只会把真正可安装的插件挤到后面。想看全貌时手动打开。 -->
+      <button
+        class="filter-button built-in-toggle"
+        :class="{ active: showBuiltIn }"
+        type="button"
+        :aria-pressed="showBuiltIn"
+        :title="
+          showBuiltIn ? '隐藏宿主内置插件' : '显示宿主内置插件（不可装卸）'
+        "
+        @click="showBuiltIn = !showBuiltIn"
+      >
+        {{ showBuiltIn ? "隐藏内置" : "显示内置" }}
+      </button>
+      <!-- 抽屉形态没有页面标题栏，刷新按钮跟着筛选条走；页面形态仍留在标题行右侧。 -->
+      <button
+        v-if="props.embedded"
+        class="refresh-button"
+        type="button"
+        title="刷新列表"
+        @click="refresh"
+      >
+        刷新
+      </button>
     </div>
 
     <nav class="category-tabs" aria-label="插件分类">
@@ -215,9 +305,13 @@ function refresh(): void {
           <h2>{{ group.label }}</h2>
           <span>{{ group.records.length }} 个插件</span>
         </div>
+        <!-- 卡片是「图标 + 文字列 + 操作」三栏，默认 260px 一列时文字列只剩 100px 出头，
+             中文标题与徽标互相挤成「功能包插 / 件」。480px 是这套三栏结构能读的最小宽度：
+             1440 视口落 3 列、抽屉 880px 落 1～2 列。 -->
         <CardMatrix
           :items="group.records"
           :key-of="(item) => item.manifest.id"
+          min-column-width="480px"
           v-slot="{ item: record }"
         >
           <article class="plugin-card">
@@ -337,6 +431,17 @@ function refresh(): void {
         </CardMatrix>
       </section>
     </div>
+    <!-- 空态要分清两件事：被「隐藏内置」筛没了（只需打开开关），和搜索真的没命中。 -->
+    <p v-else-if="!showBuiltIn && hiddenBuiltInCount > 0" class="empty-state">
+      全部 {{ hiddenBuiltInCount }} 个插件都是宿主内置项（不可装卸）。
+      <button
+        class="empty-state-action"
+        type="button"
+        @click="showBuiltIn = true"
+      >
+        显示内置插件
+      </button>
+    </p>
     <p v-else class="empty-state">没有匹配的插件</p>
   </section>
 </template>
@@ -347,6 +452,11 @@ function refresh(): void {
   padding: 28px 32px 48px;
   color: var(--el-text-color-primary, #e5e7eb);
   background: var(--el-bg-color, #1f232b);
+}
+/* 嵌在抽屉里时外壳已经有边框与底色：面板不再重复画整页背景，也不留页脚空白。 */
+.plugin-market.is-embedded {
+  min-height: 0;
+  padding: 20px 20px 24px;
 }
 .market-header,
 .market-toolbar,
@@ -435,6 +545,12 @@ h1 {
   border-color: var(--el-color-primary, #409eff);
   color: var(--el-color-primary, #409eff);
 }
+/* 内置开关默认关：关闭态用虚线边框说明「这是可选的额外范围」，
+   与「已安装」那种实际生效的筛选条件区分开。 */
+.filter-button.built-in-toggle:not(.active) {
+  border-style: dashed;
+  color: var(--el-text-color-placeholder, #7f8998);
+}
 .plugin-groups {
   display: grid;
   gap: 28px;
@@ -476,11 +592,21 @@ h1 {
   color: var(--el-color-primary, #409eff);
   font-size: 26px;
 }
+/* 标题行允许换行：卡片最窄时（抽屉两列）标题 + 两枚徽标挤在一行，
+   中文会在任意字处折断成「功能包插 / 件」。让徽标整体换行，标题保持整词。 */
 .plugin-title-row {
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 .plugin-title-row h2 {
   font-size: 16px;
+}
+/* 徽标是固定词条，折行只会变成「运行 / 中」，一律不参与收缩。 */
+.plugin-title-row .built-in,
+.plugin-title-row .paid,
+.plugin-title-row .runtime-status {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .built-in {
   padding: 2px 6px;
@@ -582,6 +708,17 @@ h1 {
   padding: 48px 0;
   color: var(--el-text-color-secondary, #9ca3af);
   text-align: center;
+}
+/* 空态里的出口按钮：跟着正文走，不做成大按钮——它只是一个补充说明里的链接式动作。 */
+.empty-state-action {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--el-color-primary, #409eff);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .sr-only {
   position: absolute;

@@ -36,4 +36,4 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 ## 验证
 
-182 TeamCity 中，在本包执行 `bun run test` 检查上传表单、预签名流程与宿主隔离；在宿主 `ui` 执行 `npm run typecheck`。本机不执行测试或构建。
+本包测试走 `bun run test`（检查上传表单、预签名流程与宿主隔离），本地没有 `bun`，在容器或 182 TeamCity 执行；宿主类型检查 `cd ui && npm run typecheck` 本地可跑，生产打包在 182 TeamCity 执行。

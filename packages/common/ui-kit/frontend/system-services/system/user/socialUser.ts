@@ -1,4 +1,4 @@
-import type { SystemTransport } from '../transport.ts'
+import type { SystemTransport } from '../../transport.ts'
 
 // 社交绑定，使用 code 授权码
 

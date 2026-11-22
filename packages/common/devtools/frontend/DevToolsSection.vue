@@ -25,6 +25,7 @@ import {
   setDevToolsBarVisible,
   toggleDevToolsPanel
 } from './runtime'
+import type { I18nLike } from './types.ts'
 
 const props = withDefaults(defineProps<{ installed?: boolean }>(), { installed: false })
 const emit = defineEmits<{ open: [] }>()
@@ -35,11 +36,6 @@ const emit = defineEmits<{ open: [] }>()
  * 这里不 import `@ui-kit/utils/i18n`：本包要能被任意宿主直接引用，不能依赖某个宿主的别名；
  * 一个 6 行的取词函数不值得为此新增跨包耦合。
  */
-interface I18nLike {
-  t: (key: string) => string
-  te?: (key: string) => boolean
-}
-
 const i18n = getCurrentInstance()?.appContext.config.globalProperties.$i18n as
   | Partial<I18nLike>
   | undefined

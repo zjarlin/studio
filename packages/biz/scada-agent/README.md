@@ -73,5 +73,5 @@ cd ui && npm run test:canvas-agent:browser
 ```
 
 该脚本（`ui/scripts/verify-web.mjs`）用真实 Vue 组件、真实画布与 Playwright 真实输入驱动；
-模型网络边界用确定性 SSE 夹具，不消耗真实密钥。安装、类型检查、构建与浏览器验证**仅在 182 TeamCity 执行**，
-本机不安装、不构建，因此本机没有可贴的实测输出。
+模型网络边界用确定性 SSE 夹具，不消耗真实密钥。本包目前没有 `*.test.mjs`，纯函数用例实测为 0 条；
+浏览器验证（`verify-web.mjs`）需要 Playwright 与完整打包，在 182 TeamCity 执行，本地没有浏览器证据。

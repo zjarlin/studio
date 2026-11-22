@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/host/config'
 import { t } from '@ui-kit/locales/index.ts'
 import LogoPicker from './LogoPicker.vue'
@@ -8,7 +8,7 @@ import { devtoolsVisible } from '@ui-kit/utils/devtools'
 import {
     LAYOUT_REGISTRY_KEY,
     LAYOUT_SETTINGS_SLOT,
-    type SettingsTabContribution,
+    useLayoutSlot,
 } from './extensions.ts'
 
 const props = withDefaults(
@@ -21,27 +21,21 @@ const props = withDefaults(
 const visible = defineModel<boolean>({ default: false })
 const section = ref<string>(props.initialSection)
 const layoutRegistry = inject(LAYOUT_REGISTRY_KEY)
-const layoutRevision = shallowRef(0)
-const stopLayoutWatch = layoutRegistry?.subscribe(LAYOUT_SETTINGS_SLOT, () => {
-    layoutRevision.value += 1
-})
-onUnmounted(() => stopLayoutWatch?.())
-const settingsTabs = computed<SettingsTabContribution[]>(() => {
-    // 注册表不是 Vue 响应式对象；subscribe 递增版本号驱动这里重新取快照。
-    void layoutRevision.value
-    if (!layoutRegistry) return []
-    return layoutRegistry.getAll<SettingsTabContribution>(LAYOUT_SETTINGS_SLOT)
-        .filter(tab => !props.loginPage || tab.public === true)
+const extensions = useLayoutSlot(layoutRegistry, LAYOUT_SETTINGS_SLOT)
+const settingsTabs = computed(() => {
+    return extensions.value
+        .filter(tab => (!props.loginPage || tab.public === true) && (tab.visible?.() ?? true))
         .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
 })
 const tabLoading = ref(false)
+const managesOwnSave = computed(() => settingsTabs.value.find(tab => tab.id === section.value)?.managesOwnSave)
 const saveState = computed(() => settingsSaveState.value)
 const saveMessageKey = computed(() => {
     if (saveState.value === 'error') return 'settings.saveFailed'
     if (saveState.value === 'saving') return 'settings.saving'
     return 'settings.saved'
 })
-watch(visible, (open) => {
+watch([visible, () => props.initialSection], ([open]) => {
     if (open) section.value = settingsTabs.value.some(tab => tab.id === props.initialSection) ? props.initialSection : 'appearance'
 })
 watch(settingsTabs, tabs => {
@@ -117,10 +111,10 @@ const updateThemeColor = (color: string | null) => {
             </ElTabPane>
             <ElTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title"
                 :name="tab.id" lazy>
-                <component :is="tab.component" v-if="section === tab.id" v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
+                <component :is="tab.component" v-if="visible && section === tab.id" v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
             </ElTabPane>
         </ElTabs>
-        <p class="settings-hint" :class="{
+        <p v-if="!managesOwnSave" class="settings-hint" :class="{
             'settings-error': saveState === 'error',
             'settings-saving': saveState === 'saving',
         }" role="status"
@@ -128,7 +122,7 @@ const updateThemeColor = (color: string | null) => {
             {{ t(saveMessageKey) }}
         </p>
         <template #footer>
-            <ElButton :disabled="logoLoading || tabLoading" @click="resetSettings">{{
+            <ElButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">{{
                 t('settings.reset')
                 }}</ElButton>
             <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>

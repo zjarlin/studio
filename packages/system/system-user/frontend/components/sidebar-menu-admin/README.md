@@ -1,48 +1,52 @@
-# 侧栏菜单快捷管理（共享件）
+# 侧栏菜单管理的宿主装配点
 
-平台管理员可以在侧栏菜单项上右键，直接编辑菜单、新建同级或子菜单，不必先绕到
-「系统管理 → 视图管理」再找那一行。实现放在 system 页面包内，任何使用
-`@ui-kit/components/NavigationMenu` + 系统菜单接口的宿主都能直接装配。
+平台管理员可以在侧栏菜单项上右键「编辑菜单 / 新建同级菜单 / 新建子菜单」，也可以直接
+把菜单拖到同级条目的上半区或下半区排序，不必先绕到「系统管理 → 视图管理」再找那一行。
 
-## 宿主端口（共享层不碰接口、权限源与路由）
+本目录只放**装配**，不放状态机：
+
+| 文件 | 职责 |
+| --- | --- |
+| `SidebarMenuAdminLayer.vue` | 把右键弹层与视图管理的 `MenuForm.vue` 接在一起，对外暴露 `open(item, event)` |
+| `useSidebarMenuSort.ts` | 拖拽排序能力工厂：`canDrag` / `canDrop` / `move`，接到 `NavigationMenu` |
+
+右键状态机、展示件与类型（`SidebarContextMenu` / `useSidebarMenuAdmin` /
+`SidebarContextMenuItem` / `SidebarMenuRef` / `SidebarMenuTarget`）属于布局层，
+实现在 `@zjarlin/layout/sidebar-menu-admin`（`studio/packages/common/layout/frontend/sidebar-menu-admin`）。
+本包不复制一份，也不为它们另建转导出入口。
+
+## 装配链路
+
+`frontend/layout-plugin.ts` 是唯一装配点，由宿主 `virtual:layout-plugins` 自动发现，不需要
+`App.vue` 手工传组件：
 
 ```ts
-const {
-  visible, x, y, items,      // 交给 <SidebarContextMenu> 的展示状态
-  open, close, handleSelect, // 右键命中、关闭、菜单项命令
-  handleSaved                // 交给宿主菜单表单的 @success
-} = useSidebarMenuAdmin({
-  onEditMenu: (menuId) => formRef.value?.open('update', menuId),
-  onCreateMenu: (parentId) => formRef.value?.open('create', undefined, parentId),
-  onSaved: () => refreshNavigation() // 宿主自己的刷新：重取快照 / 重拉导航树
+ctx.layout.register(LAYOUT_SIDEBAR_MENU_ADMIN_SLOT, {
+  id: 'system-user/sidebar-menu-admin',
+  component: SidebarMenuAdminLayer,      // 右键弹层 + 同一张 MenuForm
+})
+ctx.layout.register(LAYOUT_SIDEBAR_MENU_SORT_SLOT, {
+  id: 'system-user/sidebar-menu-sort',
+  create: useSidebarMenuSort,            // 由布局 Fiber 传入 onSaved
 })
 ```
 
-- **权限**走 `@ui-kit/host` 的 `checkPermi`（编辑 `system:menu:update`、新建
-  `system:menu:create`），不使用任何壳的 `@/utils/permission`；两个权限都没有时不弹菜单。
-- **菜单身份**由宿主导航树塞进 `NavigationItem.data`（`SidebarMenuRef`：
-  `menuId/menuType/menuParentId`）。静态路由没有身份，右键不出现管理动作。
-- **表单**由宿主注入：本模块只发 `menuId` / `parentId`，不 import 具体表单，
-  视图管理的同一张 `MenuForm.vue` 仍是唯一编辑器。
-- **刷新**由宿主注入：`onSaved` 之后各宿主按自己的数据通道刷新
-  （iot-platform 重取权限快照并重建动态路由，water-treatment 重拉导航树）。
+`AdminLayout.vue` 只从布局注册表取这两项；没有该插件时导航保持只读，也没有右键管理动作。
 
-`SidebarContextMenu.vue` 是纯展示件：定位、Esc 关闭、把命令键交回宿主，
-不访问接口、权限或路由。
+## 宿主端口与边界
 
-## 装配
+- **权限**：走 `@ui-kit/host` 的 `checkPermi`，编辑 `system:menu:update`、新建
+  `system:menu:create`。两者都没有时右键不弹空菜单，拖拽也不可用。
+- **菜单身份**：由宿主导航树塞进 `NavigationItem.data`（`SidebarMenuRef`：
+  `menuId/menuType/menuParentId`）。静态壳路由没有身份，右键与拖拽都不出现。
+- **表单**：本模块只发 `menuId` / `parentId`，不 import 第二份编辑器；`MenuForm.vue` 仍是
+  视图管理与侧栏右键共用的唯一实现。
+- **刷新**：`SidebarMenuAdminLayer` 的 `onSaved` 由 `AdminLayout` 注入 `reloadNavigation`
+  （重取菜单与权限身份）；排序同理，保存成功才刷新，失败保留原顺序。
+- **排序请求**：`useSidebarMenuSort` 通过注入的 `resolveSystemServices(inject).menu.moveMenu()`
+  调 `PUT /system/menu/move`，只接受同级前后移动；保存期间禁止重入。
 
-```vue
-<NavigationMenu :items="items" @select="..." @contextmenu="openContextMenu" />
-<SidebarContextMenu
-  :visible="visible" :x="x" :y="y" :items="items"
-  @select="handleSelect" @close="close"
-/>
-<MenuForm ref="formRef" @success="handleSaved" />
-```
+## 接一个宿主需要什么
 
-## 直接拖拽排序
-
-`useSidebarMenuSort(onSaved)` 提供 `canDrag`、`canDrop`、`move`，接到 `NavigationMenu`。
-沿用 `system:menu:update` 权限，只接受同级前后移动，通过 `PUT /system/menu/move`
-保存后调用宿主刷新。保存期间禁止重入，失败保留原顺序并提示重试。
+宿主的 `package.json` 把 `@zjarlin/system-user-ui` 列为直接依赖即可（Vite 会发现
+`./layout-plugin`）。宿主自己的数据通道由布局层回调注入，本包不猜接口、不碰路由。

@@ -9,8 +9,8 @@ import { iconRenderer } from '../../host'
 //
 // 这里**不能**直接 `import Iconify from '@purge-icons/generated'`：那个虚拟模块由宿主的
 // `vite-plugin-purge-icons` 生成，没装该插件的宿主连类型都解析不到（water-treatment
-// 前端构建 #57 的 TS2307 即由此而来）。渲染实现改由宿主通过 `configureIconRenderer()`
-// 注入 —— 与字典、鉴权、验证码、视口同一套端口约定。
+// 前端构建 #57 的 TS2307 即由此而来）。渲染实现由宿主绑定到 `HOST_ICON_RENDERER`,
+// 组件从唯一的 Inversify 容器取 —— 与字典、鉴权、验证码、视口同一套端口约定。
 defineOptions({ name: 'Icon' })
 
 const props = withDefaults(

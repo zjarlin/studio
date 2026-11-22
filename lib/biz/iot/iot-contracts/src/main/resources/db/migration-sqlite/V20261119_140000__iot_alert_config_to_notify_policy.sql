@@ -40,7 +40,7 @@ SELECT c.tenant_id,
            'groupIds', json_array(g.id),
            'ruleCodes', COALESCE(
                (SELECT json_group_array(d.rule_code)
-                FROM json_each(c.scene_rule_ids) AS rid(value)
+                FROM json_each(c.scene_rule_ids) AS rid
                 JOIN iot_rule_definition d ON d.id = CAST(rid.value AS INTEGER) AND d.deleted = 0),
                json_array()
            )
@@ -67,7 +67,7 @@ SELECT p.tenant_id, p.id, c.level, CAST(rt.value AS INTEGER),
        unixepoch('subsec') * 1000
 FROM iot_alert_config c
 JOIN iot_notify_policy p ON p.name = '[迁移] ' || c.name
-CROSS JOIN json_each(c.receive_types) AS rt(value)
+CROSS JOIN json_each(c.receive_types) AS rt
 WHERE c.deleted = 0
   AND CAST(rt.value AS INTEGER) IN (1, 2, 3, 4)
   AND NOT EXISTS (

@@ -165,12 +165,14 @@
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { DataBridgeApi, DataBridgeVO } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DataBridgeService, type DataBridgeVO } from '../../../../../shared/index.ts'
 import DataBridgeForm from './IoTDataBridgeForm.vue'
 
 /** IoT 数据桥梁 列表 */
 defineOptions({ name: 'IotDataBridge' })
 
+const bridgeService = requireService(DataBridgeService)
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
@@ -194,7 +196,7 @@ const queryExpanded = ref(false)
 const getList = async () => {
   loading.value = true
   try {
-    const data = await DataBridgeApi.getDataBridgePage(queryParams)
+    const data = await bridgeService.getDataBridgePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -227,7 +229,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await DataBridgeApi.deleteDataBridge(id)
+    await bridgeService.deleteDataBridge(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

@@ -27,10 +27,16 @@
 
 <script lang="ts" setup>
 import type { UploadInstance, UploadUserFile } from 'element-plus'
-import { PluginConfigApi } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  PluginConfigService,
+  type PluginConfigBatchUploadRespVO,
+  type UploadEnvelope
+} from '../../../../shared/index.ts'
 
 defineOptions({ name: 'PluginBatchImportForm' })
 
+const pluginService = requireService(PluginConfigService)
 const message = useMessage()
 
 const dialogVisible = ref(false)
@@ -60,7 +66,7 @@ const submitForm = async () => {
     const formData = new FormData()
     formData.append('enable', String(enableAfterUpload.value))
     files.forEach((item) => formData.append('files', item.raw as Blob, item.name))
-    const response = (await PluginuploadPluginFiles(formData)) as any
+    const response = await pluginService.uploadPluginFiles(formData)
     handleUploadSuccess(response)
   } catch {
     message.error('批量上传失败')
@@ -69,16 +75,16 @@ const submitForm = async () => {
   }
 }
 
-const handleUploadSuccess = (response: any) => {
+const handleUploadSuccess = (response: UploadEnvelope<PluginConfigBatchUploadRespVO[]>) => {
   if (response.code !== 0) {
-    message.error(response.msg)
+    message.error(response.msg ?? '批量上传失败')
     return
   }
-  const results = response.data || []
-  const successCount = results.filter((item: any) => item.success).length
-  const failedResults = results.filter((item: any) => !item.success)
+  const results = response.data ?? []
+  const failedResults = results.filter((item) => !item.success)
+  const successCount = results.length - failedResults.length
   const failedText = failedResults
-    .map((item: any) => `${item.fileName || '-'}：${item.message || '上传失败'}`)
+    .map((item) => `${item.fileName || '-'}：${item.message || '上传失败'}`)
     .join('\n')
   const text =
     `上传成功：${successCount} 个\n上传失败：${failedResults.length} 个` +

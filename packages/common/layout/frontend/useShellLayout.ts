@@ -1,5 +1,35 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { settings } from '@ui-kit/host/config'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect, type InjectionKey } from 'vue'
+import { useRoute } from 'vue-router'
+import { appConfig, settings } from '@ui-kit/host/config'
+import { menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
+import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
+import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'
+import { t } from '@ui-kit/locales/index.ts'
+
+export const LAYOUT_SESSION: InjectionKey<ReturnType<typeof useLayoutSession>> = Symbol('layout.session')
+
+/** 导航、重试入口与文档标题属于已登录会话，切换页面壳时不重新装配。 */
+export function useLayoutSession() {
+  const navigation = useMenuNavigation()
+  const reloadNavigation = () => { void navigation.refreshNavigation({ reload: true }) }
+  onMounted(() => {
+    window.addEventListener(MENUS_CHANGED_EVENT, reloadNavigation)
+    void navigation.refreshNavigation()
+  })
+  onBeforeUnmount(() => window.removeEventListener(MENUS_CHANGED_EVENT, reloadNavigation))
+
+  const route = useRoute()
+  const title = computed(() => settings.title.trim() || appConfig.title)
+  const pageTitle = computed(() => {
+    if (route.name === 'not-found') {
+      if (menuAccessPending.value) return t('app.pageLoading')
+      if (menuAssemblyError.value) return t('app.navigationFailed')
+    }
+    return t(String(route.meta.titleKey || 'app.home'))
+  })
+  watchEffect(() => { document.title = `${pageTitle.value} - ${title.value}` })
+  return { ...navigation, title, pageTitle }
+}
 
 /** 窄屏断点：与 styles/shell.css 里的 `@media (max-width: 767px)` 必须一致。 */
 const MOBILE_QUERY = '(max-width: 767px)'

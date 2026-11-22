@@ -8,7 +8,9 @@
     ".": "./frontend/RuntimeCrud.vue",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./pages": "./pages.ts",
-    "./install": "./frontend/install.ts"
+    "./install": "./frontend/install.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./backend/di.ts"
   },
   "peerDependencies": {
     "@zjarlin/plugin-market": "workspace:*",
@@ -19,6 +21,7 @@
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2",
     "vue-router": "^4.4.5",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@zjarlin/cordis-ext": "workspace:*"
   }
 }

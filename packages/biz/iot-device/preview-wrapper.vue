@@ -6,7 +6,7 @@
  * 做一次」的事必须在这里补：全局组件、全局指令、路由、i18n、以及 @ui-kit 的宿主端口。
  * 预览只装当前页面需要的组件和端口，不启动生产宿主的插件市场或真实会话。
  */
-import { getCurrentInstance } from 'vue'
+import { getCurrentInstance, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createI18n } from 'vue-i18n'
 import ElementPlus from 'element-plus'
@@ -23,18 +23,17 @@ import IconSelect from '@ui-kit/components/IconSelect/IconSelect.vue'
 import Pagination from '@ui-kit/components/Pagination/Pagination.vue'
 import Tooltip from '@ui-kit/components/Tooltip/Tooltip.vue'
 import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
-import {
-  checkPermi,
-  checkRole,
-  configureHostComponents,
-  configureHostDict,
-  configureHostI18n,
-  configureHostPermission
-} from '@ui-kit/host'
-import { configureHttpClient, type RequestClient } from '@ui-kit/http'
+import { checkPermi, checkRole } from '@ui-kit/host'
+import type { RequestClient } from '@zjarlin/ui-kit/shared/http'
 import { createDecoratedContainer, Single } from '@zjarlin/cordis-ext/frontend'
 import { createVueDiPlugin } from '@zjarlin/cordis-ext/frontend/vue'
-import { copyMessages, t as translate } from '@/locales'
+import { HOST_DICT } from '@zjarlin/system-dict-ui/shared'
+import { HOST_PERMISSION } from '@zjarlin/system-permission/shared'
+import { HOST_I18N } from '@zjarlin/ui-kit/shared/i18n'
+import { HOST_REQUEST_CLIENT } from '@zjarlin/ui-kit/shared/http'
+import { HOST_VIEWPORT } from '@zjarlin/ui-kit/shared/viewport'
+// 壳词条已随 ui-kit 收敛：`ui/src/locales` 退役后唯一实现在 `@ui-kit/locales`。
+import { copyMessages, t as translate } from '@ui-kit/locales'
 import { IOT_DEVICE_SERVICE_TOKEN, type IotDeviceService } from './shared/index.ts'
 
 const app = getCurrentInstance()!.appContext.app
@@ -74,17 +73,24 @@ for (const [name, component] of Object.entries(components)) {
 }
 
 // ---- 4. 宿主端口：包内组件只认这些端口，未注入时字典为空、请求直接抛错 ----
+// 预览是第二个宿主：它同样只往唯一容器里绑定端口，不另立一套 setter。
+const previewDi = createDecoratedContainer()
 // 词条：包内 @ui-kit/host 的 t()/useI18n() 走扁平键表，与宿主同一份。
-configureHostI18n((key: string) => translate(key))
-// InputPassword / CropperAvatar / TenantVisit 属宿主自有视觉基元，预览里保持包内占位组件。
-configureHostComponents({ Icon, DictTag })
+previewDi.bind(HOST_I18N).toConstantValue({
+  translate: (key: string) => translate(key),
+  locale: () => 'zh-CN'
+})
+// 预览没有窗口尺寸状态：固定桌面端排版（与单页预览的展示口径一致）。
+previewDi.bind(HOST_VIEWPORT).toConstantValue({ mobile: ref(false) })
 // 预览没有后端：字典返回空（表单下拉为空，不抛错），请求返回空分页。
-configureHostDict({
+previewDi.bind(HOST_DICT).toConstantValue({
   getDictOptions: () => [],
   getDictMap: () => ({}),
   loadDictOptions: async () => {},
   resetDict: async () => {}
 })
+// 真实端口默认拒绝；只有这个无后端预览显式放行。
+previewDi.bind(HOST_PERMISSION).toConstantValue({ checkPermi: () => true, checkRole: () => true })
 // 所有接口统一返回空分页/空对象：页面显示 No Data，而不是整块渲染失败。
 const emptyResponse = async (): Promise<any> => ({ list: [], total: 0, data: null })
 const previewHttp: RequestClient = {
@@ -96,7 +102,9 @@ const previewHttp: RequestClient = {
   download: emptyResponse,
   upload: emptyResponse
 }
-configureHttpClient(previewHttp)
+// 预览宿主同样把请求绑到容器：`@ui-kit/http` 门面与功能包 `backend/di.ts`
+// 都从 `HOST_REQUEST_CLIENT` 取传输，没有第二个注入点。
+previewDi.bind(HOST_REQUEST_CLIENT).toConstantValue(previewHttp)
 const emptyPage = async () => ({ list: [], total: 0 })
 const emptyRecord = async () => ({ id: '' })
 const emptyList = async () => []
@@ -149,7 +157,7 @@ class PreviewIotDeviceService implements IotDeviceService {
   getIotDeviceAssembly = async () => ({ revision: '' })
   applyIotDeviceProduct = emptyBoolean
 }
-app.use(createVueDiPlugin(createDecoratedContainer()))
+app.use(createVueDiPlugin(previewDi))
 // 上传组件只认注入的文件接口；预览里给空实现，点上传不会炸掉整页。
 app.provide(UPLOAD_FILE_API, {
   getFilePresignedUrl: async () => ({ url: '', headers: {} }) as never,
@@ -166,8 +174,6 @@ app.use(
 
 // ---- 6. 权限门：页面现在写 v-if="$hasPermi(...)"，这两个全局方法必须在这里补上 ----
 // 不补的话预览直接渲染失败（`_ctx.$hasPermi is not a function`），不是「少个权限判断」而已。
-// 真实端口默认拒绝；只有这个无后端预览显式放行。
-configureHostPermission({ checkPermi: () => true, checkRole: () => true })
 app.config.globalProperties.$hasPermi = checkPermi
 app.config.globalProperties.$hasRole = checkRole
 

@@ -73,7 +73,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from '../shared/useAssembly'
-import type { Observation } from '../shared/types'
+import type { AssemblyHistoryQuery, Observation } from '../shared/types'
 import AssemblySamples from '../observations/AssemblySamples.vue'
 import { HISTORY_PRESETS, resolveHistoryWindow } from './historyWindow.mjs'
 import { DEFAULT_HISTORY_PAGE_SIZE, historyQuery } from './historyQuery.mjs'
@@ -106,9 +106,8 @@ async function load(nextPage: typeof page.value, nextPeriod = period) {
   loading.value = true
   error.value = ''
   try {
-    const data = await props.context.get<{ list: Observation[]; total: number | string }>(
-      '/history-page',
-      historyQuery(nextPage, nextPeriod, propertyKey.value)
+    const data = await props.context.history(
+      historyQuery(nextPage, nextPeriod, propertyKey.value) as AssemblyHistoryQuery
     )
     if (currentRequest !== requestId) {
       return

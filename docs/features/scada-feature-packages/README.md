@@ -207,7 +207,7 @@ Kotlin 仍从 `/scada-runtime/` 加载同一份源码，两个运行时不用各
 
 ## 验收命令
 
-本机（只读，不装依赖、不构建）：
+只读检查，不装依赖：
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment

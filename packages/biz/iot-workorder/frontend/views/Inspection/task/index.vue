@@ -83,7 +83,10 @@
 
 <script setup lang="ts">
 import { formatTime } from '@ui-kit/utils/format-time'
-import * as TaskApi from '@iot-workorder/api/iot/work-order/patrol-task'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolTaskService } from '../../../../shared/index.ts'
+
+const patrolTaskService = requireService(PatrolTaskService)
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
@@ -102,7 +105,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await TaskApi.getTaskPage(queryParams)
+    const data = await patrolTaskService.getTaskPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {

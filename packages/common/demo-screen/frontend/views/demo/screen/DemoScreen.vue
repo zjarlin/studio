@@ -23,11 +23,15 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { getDemoConfig, type DemoConfigVO } from './api/demoScreen'
+import { onMounted, onScopeDispose, ref } from 'vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DemoConfigService, type DemoConfigVO } from '../../../../shared/index.ts'
 
 defineOptions({ name: 'DemoScreen' })
 
+// 页面只拿 token：请求怎么发（宿主 API / 内存桩）由装配决定，这里一行都不写。
+const config = requireService(DemoConfigService)
+const controller = new AbortController()
 const loading = ref(false)
 const error = ref('')
 const data = ref<DemoConfigVO>()
@@ -38,9 +42,12 @@ const load = async () => {
     loading.value = true
     error.value = ''
     try {
-        data.value = await getDemoConfig()
+        const result = await config.getConfig(controller.signal)
+        if (controller.signal.aborted) return
+        data.value = result
         requestedAt.value = new Date().toLocaleString()
     } catch (e) {
+        if (controller.signal.aborted) return
         data.value = undefined
         error.value = e instanceof Error ? e.message : '请求失败'
     } finally {
@@ -49,6 +56,8 @@ const load = async () => {
 }
 
 onMounted(load)
+// 页面销毁后到达的响应不能再写进 ref（宿主切换租户时会连组件一起卸载）。
+onScopeDispose(() => controller.abort())
 </script>
 
 <style lang="scss" scoped>

@@ -1,4 +1,4 @@
-import type { SystemTransport } from '../transport.ts'
+import type { SystemTransport } from '../../transport.ts'
 
 // 获得地区树
 

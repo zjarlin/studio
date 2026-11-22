@@ -36,7 +36,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RuleComparisonOperator, RuleExpressionDsl, RuleFactDefinition } from './api'
+import type { RuleComparisonOperator, RuleExpressionDsl, RuleFactDefinition } from '../../../../../shared/index.ts'
 const expression = defineModel<RuleExpressionDsl>({ required: true })
 const props = defineProps<{ facts: RuleFactDefinition[] }>()
 const selectedFact = computed(() => props.facts.find((fact) => fact.code === expression.value.left))

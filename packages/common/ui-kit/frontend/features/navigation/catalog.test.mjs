@@ -6,7 +6,9 @@ import {
   collectCatalogDrift,
   collectNoCachePaths,
   declaredComponentsByPath,
-  markDeprecatedSystemMenus
+  isStaleComponent,
+  markDeprecatedSystemMenus,
+  menuComponentWarning
 } from './catalog.mjs'
 import { createDefaultMenus } from './defaults.mjs'
 
@@ -307,4 +309,49 @@ test('页面行组件为空时不算漂移（否则每次登录都白跑全量�
     [...collectAccessiblePaths(menusWithChild, ['/infra/file/file'])],
     ['/infra/file/file']
   )
+})
+
+// 宿主 `router.ts` 的兜底告警与 `collectCatalogDrift()` 必须共用同一判据，否则同一行
+// 会一边「不算漂移」一边每轮刷 warn（线上 `/infra/file` 的「组件 (空)」就是这么来的）。
+test('兜底告警只在数据库写了过期组件名时发，空组件是正常路径', () => {
+  // 空组件：目录型页面行，按路径兜底成功 → 不告警。
+  assert.equal(
+    menuComponentWarning({ id: 1243, name: '文件管理', component: '' }, '/infra/file', 'infra/file/index'),
+    null
+  )
+  // 完全没有 component 字段（权限接口不返回该键）同样不告警。
+  assert.equal(
+    menuComponentWarning({ id: 1243, name: '文件管理' }, '/infra/file', 'infra/file/index'),
+    null
+  )
+  // 过期组件名（旧客户端同步留下的值）：兜底发生了，要留痕迹。
+  assert.equal(
+    menuComponentWarning(
+      { id: 2, name: '故障上报记录', component: 'Fault/faultList/index' },
+      '/Repair/faultList',
+      'Repair/faultList/index'
+    ),
+    '菜单 故障上报记录（/Repair/faultList）的组件 Fault/faultList/index 不在当前构建中，按路径挂载为 Repair/faultList/index'
+  )
+  // 组件名与构建产物一致：走的是首选分支，压根不该走到兜底告警。
+  assert.equal(
+    menuComponentWarning(
+      { id: 2, name: '故障上报记录', component: 'Repair/faultList/index' },
+      '/Repair/faultList',
+      'Repair/faultList/index'
+    ),
+    null
+  )
+})
+
+test('isStaleComponent 与告警共用同一判据，且对空白组件串不误判', () => {
+  assert.equal(isStaleComponent({ component: '' }, 'infra/file/index'), false)
+  assert.equal(isStaleComponent({ component: '   ' }, 'infra/file/index'), false)
+  assert.equal(isStaleComponent({}, 'infra/file/index'), false)
+  assert.equal(isStaleComponent(null, 'infra/file/index'), false)
+  assert.equal(isStaleComponent({ component: 'Fault/x' }, 'Repair/x'), true)
+  assert.equal(isStaleComponent({ component: 'Repair/x' }, 'Repair/x'), false)
+  // 漂移判定与告警判定必须同时为真，否则两处会各自漂移。
+  const row = { component: 'Fault/x' }
+  assert.equal(isStaleComponent(row, 'Repair/x'), menuComponentWarning(row, '/p', 'Repair/x') !== null)
 })

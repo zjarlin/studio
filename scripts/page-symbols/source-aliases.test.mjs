@@ -35,13 +35,16 @@ test('入口使用最近的 tsconfig，并解析注释中的别名与扩展名',
 
 test('真实宿主解析到宿主源码根，包内源码可回落到宿主配置', () => {
   const resolver = createSourceAliasResolver(repositoryRoot, { ts })
-  assert.equal(resolver.resolve('@/config', 'ui/src/pages/home/index.vue'), 'ui/src/config.ts')
+  // 断言的是「`@/` 落到宿主 `ui/src/**`」这条别名语义，不是某个具体文件：
+  // `@/config` 已经随配置中心下沉到 `@ui-kit/host/config` 一起删掉，写死它会变成
+  // 「文件删了这条测试就红」，而它本来要守的是别名的解析方向。
+  assert.equal(resolver.resolve('@/router', 'ui/src/pages/home/index.vue'), 'ui/src/router.ts')
   assert.equal(
     resolver.resolve('@ui-kit/locales', 'ui/src/pages/home/index.vue'),
     'studio/packages/common/ui-kit/frontend/locales/index.ts',
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
-  assert.equal(withHostFallback.resolve('@/config', 'studio/packages/biz/iot-device/preview-wrapper.vue'), 'ui/src/config.ts')
+  assert.equal(withHostFallback.resolve('@/router', 'studio/packages/biz/iot-device/preview-wrapper.vue'), 'ui/src/router.ts')
 })
 
 test('越界、缺失文件和无别名配置都返回空', () => {

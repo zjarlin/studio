@@ -68,8 +68,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
-import request from '@ui-kit/http'
-import type { ComponentDefinition, DriverDescriptor, ModelDocument } from '../shared/types'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  IotComponentLibraryService,
+  type ComponentDefinition,
+  type DriverDescriptor,
+  type ModelDocument
+} from '../../../../../shared/index.ts'
 import ComponentWizard from './ComponentWizard.vue'
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -79,6 +84,8 @@ const emit = defineEmits<{
   changed: []
 }>()
 const { t } = useI18n()
+// 组件库是租户级资源：页面只拿 token，前缀与传输都留给 backend 实现。
+const components = requireService(IotComponentLibraryService)
 const library = ref<ComponentDefinition[]>([])
 const drivers = ref<DriverDescriptor[]>([])
 const models = ref<ModelDocument[]>([])
@@ -108,7 +115,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    library.value = await request.get<ComponentDefinition[]>({ url: '/iot/component' })
+    library.value = await components.list()
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
@@ -117,27 +124,18 @@ async function load() {
 }
 /** 向导里新建/导入的物模型先发布到租户模型库，再回到向导继续填模板点位。 */
 async function publishModel(key: string, document: string) {
-  const model = await request.post<ModelDocument>({
-    url: '/iot/component/models',
-    data: { key, document }
-  })
+  const model = await components.publishModel(key, document)
   models.value = [model, ...models.value.filter((item) => item.id !== model.id)]
   return model
 }
 async function loadOptions() {
-  const [relation, found] = await Promise.all([
-    request.get<{ drivers: DriverDescriptor[] }>({ url: '/iot/component/protocols' }),
-    request.get<ModelDocument[]>({ url: '/iot/component/models' })
-  ])
-  drivers.value = relation.drivers
+  const [found, relations] = await Promise.all([components.models(), components.drivers()])
   models.value = found
+  drivers.value = relations
 }
 /** 物模型库是租户级共享的：按关键词走服务端过滤，避免把上千个版本灌进下拉。 */
 async function searchModels(keyword: string) {
-  models.value = await request.get<ModelDocument[]>({
-    url: '/iot/component/models',
-    params: keyword.trim() ? { keyword: keyword.trim() } : {}
-  })
+  models.value = await components.models({ keyword })
 }
 function create() {
   editing.value = undefined
@@ -149,9 +147,7 @@ async function edit(entry: ComponentDefinition) {
   // 旧组件可能固定的是历史版本，未被「最新版本」列表带出；按 id 取回后再打开向导。
   if (!models.value.some((model) => model.id === entry.modelId)) {
     try {
-      const model = await request.get<ModelDocument>({
-        url: `/iot/component/models/${encodeURIComponent(entry.modelId)}`
-      })
+      const model = await components.model(entry.modelId)
       models.value = [model, ...models.value]
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -166,15 +162,7 @@ function closeWizard() {
 async function save(definition: ComponentDefinition) {
   error.value = ''
   try {
-    await request.post<ComponentDefinition>({
-      url: '/iot/component',
-      data: {
-        id: editing.value?.id,
-        title: definition.title,
-        modelId: definition.modelId,
-        protocol: definition.protocol
-      }
-    })
+    await components.save({ ...definition, id: editing.value?.id ?? definition.id })
     closeWizard()
     await load()
     emit('changed')
@@ -195,7 +183,7 @@ async function remove(entry: ComponentDefinition) {
   }
   error.value = ''
   try {
-    await request.delete({ url: `/iot/component/${entry.id}` })
+    await components.remove(entry.id)
     await load()
     emit('changed')
     ElMessage.success(t('iotSetup.componentRemoved'))

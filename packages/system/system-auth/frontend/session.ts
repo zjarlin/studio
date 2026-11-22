@@ -34,7 +34,7 @@ const readSession = (): SessionState => {
 }
 
 // 会话必须是**首次访问时**才从 localStorage 水合，不能在模块求值期读：
-// 本模块被 import 时宿主还没调用 `configureHostConfig()`，`appConfig` 仍是包内默认值
+// 本模块被 import 时宿主还没绑定 `HOST_CONFIG`，`appConfig` 仍是包内默认值
 // （`appId === 'application'`），那时读出来的是别的命名空间，刷新后表现为「全员掉登录」。
 // 水合过的 appId 一并记下：万一首次访问发生在注入之前，注入后的第一次访问会重新水合。
 let hydratedAppId: string | undefined

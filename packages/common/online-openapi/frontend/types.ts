@@ -50,3 +50,15 @@ export interface ApiLibraryPorts {
     input: { data: unknown; body: string; vars: Record<string, unknown> }
   ): Promise<{ variables: Record<string, unknown>; logs?: string[] }>
 }
+
+/**
+ * 试读结果里的一条可点选路径；`scope` 标记它取的是整包还是某一行的字段。
+ * 组件与运行态共用这一份形状，字段绑定才能按同一套语法校验。
+ */
+export interface ProbeField {
+  path: string
+  type: string
+  preview: string
+  bindable: boolean
+  scope: 'root' | 'row'
+}

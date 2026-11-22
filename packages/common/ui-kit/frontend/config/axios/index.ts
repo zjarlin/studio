@@ -22,7 +22,7 @@ export { sessionStorageKey } from '@zjarlin/system-auth/session'
 /**
  * 请求客户端**首次用到时才建**，不能在模块求值期建。
  *
- * 本模块被 import 时宿主还没调用 `configureHostConfig()`，`appConfig` 仍是包内默认值
+ * 本模块被 import 时宿主还没绑定 `HOST_CONFIG`，`appConfig` 仍是包内默认值
  * （没有 `dataMode` / 只有默认 `apiBase`）。那时建 client 会直接
  * `createRequestClient` 抛「dataMode 必须为 demo 或 api」，而且是 import 阶段抛，
  * 整个应用起不来；即使不抛，`apiBase` 与演示存储的 `appId` 也会被固化成默认命名空间。

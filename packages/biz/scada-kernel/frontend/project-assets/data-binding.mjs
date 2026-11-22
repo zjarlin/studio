@@ -32,19 +32,26 @@ export function resourceFields(metadata) {
   }])).values()]
 }
 
-/** 同一轮刷新复用请求；失败只影响引用它的图元，不保留上次成功值冒充新值。 */
-export async function fetchDataBindings(bindings, request, now = Date.now()) {
+/**
+ * 同一轮刷新复用请求；失败只影响引用它的图元，不保留上次成功值冒充新值。
+ *
+ * `ports` 是取数端口（元数据 / 资源页 / 设备历史页）：URL 拼接与传输层属于实现方，
+ * 这里只声明「要哪几块数据」。端口实现见 `@scada-runtime/di`。
+ */
+export async function fetchDataBindings(bindings, ports, now = Date.now()) {
   const pending = new Map()
-  const get = (url, params = {}) => {
-    const key = JSON.stringify([url, params])
-    if (!pending.has(key)) { pending.set(key, request.get({ url, params, mode: 'api', timeout: 10000 })) }
+  const once = (key, load) => {
+    if (!pending.has(key)) { pending.set(key, load()) }
     return pending.get(key)
   }
+  const metadataOf = (code) => once(`metadata:${code}`, () => ports.resourceMetadata(code))
+  const pageOf = (code, params) => once(`page:${code}:${JSON.stringify(params)}`, () => ports.resourcePage(code, params))
+  const historyOf = (params) => once(`history:${JSON.stringify(params)}`, () => ports.deviceHistoryPage(params))
   return Object.fromEntries(await Promise.all(Object.entries(bindings).map(async ([id, raw]) => {
     try {
       const source = normalizeDataSource(raw)
       if (source.kind === 'history') {
-        const result = await get('/iot/device/assembly/history-page', {
+        const result = await historyOf({
           id: source.deviceId, propertyKey: source.key, from: new Date(now - source.windowMillis).toISOString(),
           to: new Date(now).toISOString(), pageNo: 1, pageSize: source.limit
         })
@@ -59,15 +66,14 @@ export async function fetchDataBindings(bindings, request, now = Date.now()) {
           ['good', 'ok', 'normal'].includes(row.quality.toLowerCase()) && typeof row.value === 'number' ? row.value : undefined }))
         return [id, { value, sampledAt: now, variables: { rows, total: result.total } }]
       }
-      const base = `/runtime-crud/${encodeURIComponent(source.code)}`
-      const metadata = await get(`${base}/metadata`)
+      const metadata = await metadataOf(source.code)
       if (metadata?.permissions?.read !== true) { throw new Error('dataBindingDenied') }
       const primaryKey = metadata.option?.rowKey || 'id'
       if (!name(primaryKey)) { throw new Error('invalidResourceMetadata') }
       if (source.mode === 'field' && !resourceFields(metadata).some((field) => field.key === source.field)) {
         throw new Error('dataBindingFieldMissing')
       }
-      const result = await get(`${base}/page`, {
+      const result = await pageOf(source.code, {
         pageNo: 1, pageSize: source.mode === 'field' ? 1 : 100,
         ...(source.mode === 'field' ? { [primaryKey]: source.recordId } : {})
       })

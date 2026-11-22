@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import type { IotDriverTestCurlVO } from './driver-api'
+import type { IotDriverTestCurlVO } from '../../../../shared/index.ts'
 import { renderDriverTestCurl } from './driverTestCurl'
 
 const message = useMessage()

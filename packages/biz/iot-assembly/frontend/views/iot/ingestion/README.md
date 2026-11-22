@@ -36,4 +36,4 @@
 
 ## 验证
 
-本机只做代码编辑与只读静态核对：JSON / 内置 Schema 解析、`node docs/tools/check-feature-docs.mjs`、`node studio/scripts/feature-package-check/cli.mjs`。构建、应用测试与浏览器验收在 182 隔离目录执行；本轮未部署、未做物理设备实测。
+本地可做代码编辑、JSON / 内置 Schema 解析、`node docs/tools/check-feature-docs.mjs`、`node studio/scripts/feature-package-check/cli.mjs`。应用测试与浏览器验收在 182 隔离目录执行；本轮未部署、未做物理设备实测。

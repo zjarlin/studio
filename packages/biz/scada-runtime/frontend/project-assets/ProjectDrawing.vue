@@ -8,7 +8,7 @@ import type {
   NodeDataRequest
 } from '@canvas-kernel/plugin/types.d.mts'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import IndustrialLibrary from '@scada-editor/graphics/IndustrialLibrary.vue'
 import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
@@ -37,6 +37,13 @@ import { PAGE_WIDGET_SYMBOLS } from '@scada-widgets/plugins/page-widgets/page-wi
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '@scada-symbols/graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '@scada-symbols/graphics/asset-history/AssetChanges.vue'
+import {
+  ScadaAssetService,
+  ScadaPageDataService,
+  ScadaRuntimeService,
+  type AssetVersionView,
+  type ScadaActionOutcome
+} from '../../shared/index.ts'
 import { scadaClient, type ScadaResource, type VariableReading } from '@scada-host/workspace/desktop.ts'
 import type { ScadaViewState } from '@scada-host/workspace/view-store.ts'
 import {
@@ -80,35 +87,31 @@ async function executePluginActions(actions: ScadaAction[]) {
       } else if (action.type === 'DELAY') {
         await new Promise<void>((resolve) => setTimeout(resolve, action.delayMillis ?? 0))
       } else if (action.type === 'RUN_SCRIPT' && action.scriptCode) {
-        await request.post({
-          url: '/iot/scada-asset/actions',
-          data: { type: action.type, scriptCode: action.scriptCode, value: action.value ?? null }
+        await runtimeService.action({
+          type: action.type,
+          scriptCode: action.scriptCode,
+          value: action.value ?? null
         })
       } else if (action.type === 'RUN_FLOW' && action.flowKey) {
-        await request.post({
-          url: '/iot/scada-asset/actions',
-          data: { type: action.type, flowKey: action.flowKey, value: action.value ?? null }
+        await runtimeService.action({
+          type: action.type,
+          flowKey: action.flowKey,
+          value: action.value ?? null
         })
       } else if (action.type === 'OPEN_SCREEN' && action.screenKey) {
         emit('screen', action.screenKey)
         return
       } else if (action.type === 'HTTP_REQUEST') {
-        await request.post({
-          url: '/iot/scada-asset/actions',
-          data: {
-            type: action.type,
-            ...(action.apiKey ? { apiKey: action.apiKey } : { target: action.target }),
-            value: action.value ?? null
-          }
+        await runtimeService.action({
+          type: action.type,
+          ...(action.apiKey ? { apiKey: action.apiKey } : { target: action.target }),
+          value: action.value ?? null
         })
       } else if (['WRITE_DEVICE', 'SET_VARIABLE'].includes(action.type)) {
-        await request.post({
-          url: '/iot/scada-asset/actions',
-          data: {
-            type: action.type,
-            target: action.target,
-            value: action.value ?? null
-          }
+        await runtimeService.action({
+          type: action.type,
+          target: action.target,
+          value: action.value ?? null
         })
       } else {
         throw new Error(t('scada.drawingUnsupportedAction', { type: action.type }))
@@ -138,8 +141,12 @@ const props = defineProps<{
   /** 是否支持按「设备 + 点位」绑定。 */
   deviceBinding?: boolean
 }>()
+const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
+const assetService = requireService(ScadaAssetService)
+const pageDataService = requireService(ScadaPageDataService)
 // 页面控件数据提供者：把画布控件上抛的取数/动作请求转成真实接口调用。
-const pageDataStore = createPageDataStore()
+const pageDataStore = createPageDataStore(pageDataService)
 const layoutChildren = shallowRef<ReturnType<typeof collectLayoutChildren>>([])
 // 画布按节点 ID 取 pageData：布局节点的数据里额外带一份 children（子控件 ID → 状态），
 // 布局组件只读消费这份快照，取数仍由本组件统一完成。
@@ -185,7 +192,6 @@ const emit = defineEmits<{
   'component-event': [event: { nodeId: string; event: string; args: unknown[] }]
   startup: []
 }>()
-const { t } = useI18n()
 
 function dispatchEvent(type: CanvasEventType, nodeId: string, value?: unknown) {
   if (props.mode !== 'run') return
@@ -486,18 +492,15 @@ async function submitShapeInput() {
     )
       return
     inputSubmitting.value = true
-    const result = await request.post<{ priority: number }>({
-      url: '/iot/scada-asset/actions',
-      data: {
-        type: 'WRITE_INPUT',
-        screenCode: props.viewId,
-        shapeId: current.shapeId,
-        value,
-        security: {
-          scope: SECURITY_SCOPES.POINT,
-          action: 'write',
-          target: `${props.viewId}:${current.shapeId}`
-        }
+    const result: ScadaActionOutcome = await runtimeService.action({
+      type: 'WRITE_INPUT',
+      screenCode: props.viewId,
+      shapeId: current.shapeId,
+      value,
+      security: {
+        scope: SECURITY_SCOPES.POINT,
+        action: 'write',
+        target: `${props.viewId}:${current.shapeId}`
       }
     })
     inputVisible.value = false
@@ -755,16 +758,7 @@ async function restoreVersion(changeId: string) {
   saving.value = true
   error.value = ''
   try {
-    const version = await request.get<{
-      assetId: string
-      code: string
-      kind: string
-      name: string
-      content: Record<string, unknown>
-    }>({
-      url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
-      params: { assetId: current.id }
-    })
+    const version: AssetVersionView = await assetService.version(changeId, current.id)
     if (
       version.assetId !== current.id ||
       version.kind !== 'SCREEN' ||
@@ -815,13 +809,7 @@ async function poll(current: number) {
   )
   const [results, runtime, apiEntries, sourceEntries] = await Promise.all([
     Promise.allSettled(
-      ids.map((id) =>
-        request.get<DrawingObservation[]>({
-          url: '/iot/device/assembly/latest',
-          params: { id },
-          timeout: 10000
-        })
-      )
+      ids.map((id) => runtimeService.latestObservations(id))
     ),
     scadaClient
       .scadaViews({ action: 'runtime' })
@@ -831,7 +819,7 @@ async function poll(current: number) {
         errors: [String(cause.message ?? cause)]
       })),
     fetchApiValues(apis),
-    fetchDataBindings(sources, request)
+    fetchDataBindings(sources, runtimeService.bindingPorts())
   ])
   if (disposed || current !== pollSequence) {
     return

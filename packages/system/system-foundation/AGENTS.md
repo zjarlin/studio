@@ -83,8 +83,7 @@ CRUD 语义逐条对齐。
 
 ## 验证与证据边界
 
-本机只做编辑与只读静态核对，构建、测试与数据库在 182 执行。本包没有自己的 `node_modules`，
-`tsc` 与 `bun` 都借宿主 workspace 的那一份（**用宿主那份 `./node_modules/.bin/tsc`，不要 `bun x tsc`**）：
+本包没有自己的 `node_modules`，`tsc` 与 `bun` 都借宿主 workspace 的那一份（**用宿主那份 `./node_modules/.bin/tsc`，不要 `bun x tsc`**）。需要 Bun 与数据库的用例在 182 执行：
 
 ```bash
 cd /w/studio/packages/system/system-foundation && /w/backend-ts/node_modules/.bin/tsc --noEmit -p tsconfig.json

@@ -41,10 +41,8 @@ import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import IotDeviceDataDetail from './IotDeviceDataDetail.vue'
 import {
   IOT_DEVICE_DATA_SERVICE,
-  type IotDeviceDataService,
+  type IotDeviceDataRecord,
 } from '../../../shared/index.ts'
-
-type IotDeviceDataRow = Awaited<ReturnType<IotDeviceDataService['getIotDeviceDataPage']>>['list'][number]
 
 defineOptions({ name: 'IotDeviceData' })
 
@@ -52,7 +50,7 @@ defineOptions({ name: 'IotDeviceData' })
 
 const loading = ref(false)
 const total = ref(0)
-const rows = ref<IotDeviceDataRow[]>([])
+const rows = ref<IotDeviceDataRecord[]>([])
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,

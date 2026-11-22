@@ -88,7 +88,7 @@ cd ui && npm run typecheck
 node studio/scripts/feature-package-check/cli.mjs
 ```
 
-182 上另跑（本机不构建、不安装）：
+以下在宿主完整依赖下跑（本地已装 `ui/node_modules`，需 echarts 与打包）：
 
 ```bash
 # echarts 按需注册的静态+构建断言：直接读本包 index.vue 的源码切片，

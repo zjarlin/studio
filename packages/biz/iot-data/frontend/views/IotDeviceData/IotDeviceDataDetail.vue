@@ -23,17 +23,15 @@ import { formatDate } from '@ui-kit/utils/format-time'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   IOT_DEVICE_DATA_SERVICE,
-  type IotDeviceDataService,
+  type IotDeviceDataRecord,
   type EntityId,
 } from '../../../shared/index.ts'
-
-type IotDeviceDataDetail = Awaited<ReturnType<IotDeviceDataService['getIotDeviceData']>>
 
 defineOptions({ name: 'IotDeviceDataDetail' })
 
 const dialogVisible = ref(false)
 const loading = ref(false)
-const detail = ref<IotDeviceDataDetail>()
+const detail = ref<IotDeviceDataRecord>()
 const service = injectService(IOT_DEVICE_DATA_SERVICE)
 
 const open = async (id: EntityId) => {

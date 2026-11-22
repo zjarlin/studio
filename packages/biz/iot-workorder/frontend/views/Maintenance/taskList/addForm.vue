@@ -70,12 +70,15 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
-import { createTask, getPlans } from './api/task'
-import type {
-  CreateMaintenanceTask,
-  MaintenancePlan,
-  MaintenanceTask
-} from './api/task'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  MaintenanceTaskService,
+  type CreateMaintenanceTask,
+  type MaintenancePlan,
+  type MaintenanceTask
+} from '../../../../shared/index.ts'
+
+const taskService = requireService(MaintenanceTaskService)
 
 const message = useMessage()
 const visible = ref(false)
@@ -147,7 +150,7 @@ const open = async (task?: MaintenanceTask) => {
   }
   loading.value = true
   try {
-    plans.value = await getPlans()
+    plans.value = await taskService.getPlans()
   } finally {
     loading.value = false
   }
@@ -170,7 +173,7 @@ const submit = async () => {
   }
   saving.value = true
   try {
-    const task = await createTask({ ...form, itemChecklist: items })
+    const task = await taskService.createTask({ ...form, itemChecklist: items })
     message.success('新增保养成功')
     visible.value = false
     emit('success', String(task.id))

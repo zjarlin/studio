@@ -38,7 +38,7 @@
 </template>
 <script lang="ts" setup>
 import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import { FileLibraryService } from '@zjarlin/system-file-ui/shared'
+import { FileLibraryService, type DirectoryInputElement } from '@zjarlin/system-file-ui/shared'
 import type { UploadFile, UploadInstance, UploadRawFile, UploadUserFile } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const file = requireService(FileLibraryService)
@@ -171,11 +171,6 @@ const getFolderName = (file?: File) => {
     return ''
   }
   return getRelativePath(file).split('/')[0]
-}
-
-type DirectoryInputElement = HTMLInputElement & {
-  webkitdirectory: boolean
-  directory: boolean
 }
 </script>
 <style scoped>

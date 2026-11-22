@@ -1,5 +1,5 @@
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
-import type { AuthProfileUpdate, AuthStore, AuthUser, UserProfileResponse } from '../../app/contracts.ts'
+import type { AuthProfileUpdate, AuthRepository, AuthUser, UserProfileResponse } from '../../app/contracts.ts'
 import type { RuntimeConfig } from '../../config.ts'
 import { BcryptPasswordVerifier, hashPassword } from '../../auth/password.ts'
 import { JwtTokenService } from '../../auth/tokens.ts'
@@ -34,12 +34,12 @@ export interface PermissionInfoResponse {
 }
 
 /** 宿主认证服务集中处理密码、令牌、用户刷新和权限快照。 */
-export class AuthenticationService {
+export class AuthenticationServiceImpl {
   private readonly password = new BcryptPasswordVerifier()
   readonly tokens: JwtTokenService
 
   constructor(
-    private readonly store: AuthStore,
+    private readonly repository: AuthRepository,
     config: Pick<RuntimeConfig,
       'JWT_SECRET'
       | 'JWT_ISSUER'
@@ -54,7 +54,7 @@ export class AuthenticationService {
   async login(username: unknown, password: unknown): Promise<LoginResponse> {
     const normalizedUsername = requiredText(username, '登录账号不能为空')
     const normalizedPassword = requiredText(password, '密码不能为空')
-    const user = await this.store.findByUsername(normalizedUsername)
+    const user = await this.repository.findByUsername(normalizedUsername)
     if (user === null || !await this.password.verify(normalizedPassword, user.password)) {
       throw platformError('validation', '登录失败，账号密码不正确')
     }
@@ -67,7 +67,7 @@ export class AuthenticationService {
   async refresh(refreshToken: unknown): Promise<LoginResponse> {
     const token = requiredText(refreshToken, '刷新令牌不能为空')
     const claims = await this.tokens.verifyRefresh(token)
-    const user = await this.store.findById(claims.principal.userId)
+    const user = await this.repository.findById(claims.principal.userId)
     if (user === null) {
       throw platformError('authentication', '刷新令牌无效')
     }
@@ -85,7 +85,7 @@ export class AuthenticationService {
   }
 
   async profile(userId: number): Promise<UserProfileResponse> {
-    const user = await this.store.findById(userId)
+    const user = await this.repository.findById(userId)
     if (user === null) {
       throw platformError('notFound', '用户不存在')
     }
@@ -113,7 +113,7 @@ export class AuthenticationService {
 
   async updateProfile(userId: number, input: unknown): Promise<boolean> {
     const changes = profileChangesOf(input)
-    const updated = await this.store.updateProfile(userId, changes)
+    const updated = await this.repository.updateProfile(userId, changes)
     if (!updated) {
       throw platformError('notFound', '用户不存在')
     }
@@ -131,14 +131,14 @@ export class AuthenticationService {
     if (oldPassword === newPassword) {
       throw platformError('validation', '新密码不能与当前密码相同')
     }
-    const user = await this.store.findById(userId)
+    const user = await this.repository.findById(userId)
     if (user === null) {
       throw platformError('notFound', '用户不存在')
     }
     if (!await this.password.verify(oldPassword, user.password)) {
       throw platformError('validation', '用户密码校验失败')
     }
-    const updated = await this.store.updatePassword(userId, await hashPassword(newPassword))
+    const updated = await this.repository.updatePassword(userId, await hashPassword(newPassword))
     if (!updated) {
       throw platformError('notFound', '用户不存在')
     }
@@ -150,7 +150,7 @@ export class AuthenticationService {
   }
 
   async permissionInfo(userId: number): Promise<PermissionInfoResponse> {
-    const user = await this.store.findById(userId)
+    const user = await this.repository.findById(userId)
     if (user === null) {
       throw platformError('authentication', '未登录')
     }

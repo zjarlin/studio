@@ -1,26 +1,8 @@
 import { computed, ref, shallowRef } from 'vue'
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_AUTH, type HostAuthPort } from '../../shared/session.mjs'
 
-/**
- * 页面可用的会话端口；独立图元只注入脱敏租户快照，不导入浏览器会话实现。
- *
- * 页面包不得 import 应用壳的 `@/utils/auth` / `@/store/modules/user`；
- * 登录态、租户、令牌与会话修订号都由宿主在启动时注入。
- * 未注入时返回安全默认值（无会话、无令牌），不会抛错。
- */
-export interface HostAuthPort {
-  getAccessToken: () => string | undefined
-  getRefreshToken?: () => string | undefined
-  getTenantId: () => string | number | undefined
-  getVisitTenantId?: () => string | number | undefined
-  /**
-   * 切换被访问租户（仅超管；后端按 `visit-tenant-id` 校验权限）。
-   * 实现必须递增 `sessionRevision`，页面与缓存据此重建。
-   */
-  setVisitTenantId?: (id: string | number) => void
-  hasSession: () => boolean
-  /** 会话修订号：登录/退出/切租户时变化，组件据此重建。 */
-  sessionRevision: { value: number }
-}
+export type { HostAuthPort } from '../../shared/session.mjs'
 
 const fallbackRevision = ref(0)
 
@@ -31,15 +13,11 @@ const fallback: HostAuthPort = {
   sessionRevision: fallbackRevision
 }
 
-const binding = shallowRef(fallback)
+const binding = shallowRef<HostAuthPort>(resolveService(HOST_AUTH) ?? fallback)
 
-/** 宿主绑定的会话可以随当前插件释放。 */
-export function configureHostAuth(next: HostAuthPort): () => void {
-  binding.value = next
-  return () => {
-    if (binding.value === next) binding.value = fallback
-  }
-}
+onResolverChange(() => {
+  binding.value = resolveService(HOST_AUTH) ?? fallback
+})
 
 export const sessionRevision = computed(() => binding.value.sessionRevision.value)
 
@@ -54,5 +32,8 @@ export const getVisitTenantId = (): string | number | undefined => binding.value
 export const setVisitTenantId = (id: string | number): void => binding.value.setVisitTenantId?.(id)
 
 export const hasSession = (): boolean => binding.value.hasSession()
+
+export const getSessionState = (): { userId?: number | string; roles?: string[]; permissions?: string[] } =>
+  binding.value.getSessionState?.() ?? {}
 
 export const isHostAuthConfigured = (): boolean => binding.value !== fallback

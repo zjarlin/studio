@@ -116,7 +116,10 @@
 import Form from './dotForm.vue'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
-import * as PointApi from '@iot-workorder/api/iot/work-order/patrol-point'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolPointService } from '../../../../shared/index.ts'
+
+const pointService = requireService(PatrolPointService)
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
@@ -138,7 +141,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PointApi.getPointPage(queryParams)
+    const data = await pointService.getPointPage(queryParams)
     console.log('111', data)
     list.value = data.list
     total.value = data.total
@@ -164,7 +167,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await PointApi.deletePoint(id)
+    await pointService.deletePoint(id)
     message.success('删除成功')
     // 刷新列表
     await getList()
@@ -194,7 +197,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await PointApi.deletePointList(checkedIds.value)
+    await pointService.deletePointList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

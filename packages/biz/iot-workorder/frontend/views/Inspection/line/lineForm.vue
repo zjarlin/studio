@@ -17,7 +17,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as LineApi from '@iot-workorder/api/iot/work-order/patrol-route'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolRouteService, type PatrolRouteVO } from '../../../../shared/index.ts'
+
+const routeService = requireService(PatrolRouteService)
 
 defineOptions({ name: 'SystemNoticeForm' })
 
@@ -29,7 +32,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const formData = ref<PatrolRouteVO>({
   routeName: '',
   remark: ''
 })
@@ -54,7 +57,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const notice = await LineApi.getLine(id)
+      const notice = await routeService.getLine(id)
       formData.value = notice
     } finally {
       formLoading.value = false
@@ -74,10 +77,10 @@ const submitForm = async () => {
   formLoading.value = true
   try {
     if (formType.value === 'create') {
-      await LineApi.createLine(formData.value)
+      await routeService.createLine(formData.value)
       message.success(t('common.createSuccess'))
     } else {
-      await LineApi.updateLine(formData.value)
+      await routeService.updateLine(formData.value)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false

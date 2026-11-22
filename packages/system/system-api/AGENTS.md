@@ -62,7 +62,7 @@ runtime CRUD 的既定错误文案不得改写。tRPC 是主 API，REST 是兼�
 
 ## 验证
 
-所有安装、类型检查、测试和构建只在 182 TeamCity 执行：
+本包脚本用 `bun`（`bun test tests`、`bun x tsc --noEmit`），本地没有 `bun`（`bun: command not found`），因此这些命令在容器或 182 TeamCity 执行：
 
 ```bash
 cd /w/backend-ts

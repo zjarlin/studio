@@ -79,12 +79,15 @@ import { inject } from 'vue'
 
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { DICT_TYPE, getDictOptions, getIntDictOptions } from '@ui-kit/host'
-import * as LineApi from '@iot-workorder/api/iot/work-order/patrol-route'
-import * as PlanApi from '@iot-workorder/api/iot/work-order/patrol-plan'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolPlanService, PatrolRouteService } from '../../../../shared/index.ts'
 
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { buildPlanPayload } from './planPayload.mjs'
+
+const routeService = requireService(PatrolRouteService)
+const planService = requireService(PatrolPlanService)
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { user } = resolveSystemServices(inject)
 
@@ -136,7 +139,7 @@ const open = async (type: string, id?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      const notice = await PlanApi.getPlan(id)
+      const notice = await planService.getPlan(id)
       formData.value = notice
     } finally {
       formLoading.value = false
@@ -158,10 +161,10 @@ const submitForm = async () => {
   try {
     const data = buildPlanPayload(formData.value, userList.value)
     if (formType.value === 'create') {
-      await PlanApi.createPlan(data)
+      await planService.createPlan(data)
       message.success(t('common.createSuccess'))
     } else {
-      await PlanApi.updatePlan(data)
+      await planService.updatePlan(data)
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
@@ -202,7 +205,7 @@ const handleHandlerChange = (userId?: number | string) => {
 // 巡检路线列表
 const lineList: any = ref([])
 async function getLineList() {
-  lineList.value = await LineApi.getLineList()
+  lineList.value = await routeService.getLineList()
 }
 
 onMounted(() => {

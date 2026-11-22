@@ -54,7 +54,7 @@
           </el-card>
 </template>
 <script setup lang="ts">
-import type { RuleCompileResult, RuleSimulation } from './api'
+import type { RuleCompileResult, RuleSimulation } from '../../../../../shared/index.ts'
 const simulationRange = defineModel<[string, string]>({ required: true })
 defineProps<{ validation?: RuleCompileResult; simulation?: RuleSimulation; validating: boolean; simulating: boolean }>()
 const emit = defineEmits<{ validate: []; simulate: [] }>()

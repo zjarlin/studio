@@ -46,7 +46,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import request from '@ui-kit/http'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  IotIngestionService,
+  type IngestionPreviewInput,
+  type IngestionPreviewMode
+} from '../../../../shared/index.ts'
 import type { ConnectionDraft } from './types'
 import { parseJsonObject } from './schema'
 const props = defineProps<{
@@ -60,6 +65,8 @@ const props = defineProps<{
   canDecode?: boolean
 }>()
 const { t } = useI18n()
+// 预览是一次纯计算：解码这包报文 / 编码这个属性，落不落库都由服务实现决定。
+const ingestion = requireService(IotIngestionService)
 const channel = ref(''),
   payload = ref(''),
   encoding = ref('TEXT'),
@@ -94,7 +101,7 @@ function fillSample() {
   result.value = ''
   error.value = ''
 }
-async function preview(mode: 'decode' | 'encode') {
+async function preview(mode: IngestionPreviewMode) {
   if (mode === 'decode' && props.canDecode === false) {
     error.value = t('iotIngestion.decodeNeedsMapping')
     result.value = ''
@@ -106,7 +113,7 @@ async function preview(mode: 'decode' | 'encode') {
   result.value = ''
   try {
     const key = props.record?.gatewayDeviceKey || props.record?.deviceKey
-    const data = {
+    const input: IngestionPreviewInput = {
       capabilityKey: props.connection.capabilityKey || null,
       config: props.config || props.connection.configuration,
       context: props.context || null,
@@ -122,10 +129,7 @@ async function preview(mode: 'decode' | 'encode') {
             parameters: parseJsonObject(parameters.value, t('iotIngestion.parameters'))
           })
     }
-    const response = await request.post<unknown>({
-      url: `/iot/ingestion/${mode}-preview`,
-      data
-    })
+    const response = await ingestion.preview(mode, input)
     if (current === sequence) result.value = JSON.stringify(response, null, 2)
   } catch (cause) {
     // 后端异常可能含完整堆栈，只保留首个有意义的行，避免错误区刷屏。

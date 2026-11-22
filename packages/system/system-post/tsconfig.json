@@ -1,5 +1,26 @@
 {
-  "extends": "../../../tsconfig.json",
-  "compilerOptions": { "ignoreDeprecations": "6.0" },
-  "include": ["pages.ts", "shared/**/*.ts", "backend/**/*.ts", "frontend/**/*.ts", "frontend/**/*.vue", "../../../../ui/node_modules/vite/client.d.ts"]
+  // 本包的后端半边；前端页面（`frontend/**`）、`shared/index.ts` 与
+  // `backend/di.ts`（浏览器 DI 适配器，第一行 import 的是 `@zjarlin/cordis-ext/frontend`）
+  // 由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "backend/di.ts"]
 }

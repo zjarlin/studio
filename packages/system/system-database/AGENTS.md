@@ -54,7 +54,7 @@ import { startDatabaseResources } from '@zjarlin/system-database/backend/startup
 
 ## 验证
 
-本机只编辑与静态核对，不安装依赖、不运行 Bun、测试、构建或数据库。在 182 执行：
+本包测试需要 Bun 与容器内的 PostgreSQL / sql.js（本机没装 bun），在 182 执行：
 
 ```bash
 docker exec ts-bun-dev sh -c 'cd /w/studio/packages/system/system-database && bun x tsc --noEmit -p tsconfig.json'

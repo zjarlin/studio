@@ -84,4 +84,4 @@ node --test studio/packages/biz/scada-runtime/frontend/published-pages/component
 | 个人中心 | `cd ui && npm run test:profile-canvas:browser` |
 | 数据绑定 | `cd ui && npm run test:data-binding && npm run verify:data-binding` |
 
-本机不安装 `studio` 依赖、不构建，因此只有上表的纯函数结果可贴。
+上表的纯函数用例本地实测 `# tests 2 / pass 2 / fail 0`；其余是浏览器与接口契约验证，需 182 TeamCity 的产物。

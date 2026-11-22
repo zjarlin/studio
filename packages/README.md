@@ -46,7 +46,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `@ui-kit/system-services/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
 | `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@ui-kit/features/account`、`@zjarlin/system-user-ui` | ✅ | — |
 | `@zjarlin/system-dict-ui` | `system/system-dict` | 字典类型与字典数据 | `@zjarlin/system-dict-ui/shared` | — | ✅ |
-| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理 | `@zjarlin/system-post-ui/shared` | — | ✅ |
+| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
 | `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `@ui-kit/system-services/system/tenant*` | ✅ | ✅ |
 | `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `@ui-kit/system-services/infra/*`、`@ui-kit/system-services/system/{loginLog,operatelog}` | ✅ | ✅ |
 | `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | `@ui-kit/system-services/system/{notice,notify/*}` | — | ✅ |
@@ -88,7 +88,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 `@zjarlin/scada-kernel` 就是可嵌入的画面编辑器。页面 `component`、URL 与 `v-meta` 锚点逐字未变，
 新增门禁是 `studio/scripts/feature-package-check/boundaries.mjs`（包清单契约 / 跨包相对路径 / 伸手进别人
 源码目录（`frontend/*` 或历史 `src/*`）/ 包级成环 / 模板与样式引用可解析）。规格见 [Studio 组态功能包](../docs/features/scada-feature-packages/README.md)。
-`biz/iot-workorder`、`biz/iot-data` 七个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
+`biz/iot-data` 等六个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
 不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
 所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
 
@@ -126,7 +126,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 三条路径必须同时成立，少一条就 `Cannot find module`：
 
 1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "file:../studio/packages/<group>/<name>"`（pnpm workspace 内部用 `workspace:*`）。
-2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/*/frontend`（纯后端包指 `backend`），让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
+2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@studio` 等前缀指到 `studio/packages/*/*/frontend`（纯后端包指 `backend`），让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
 3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
@@ -191,7 +191,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 ## 验证
 
-本机不构建、不安装、不跑测试；构建与验收在 182 TeamCity 执行。
+下面的命令在装好依赖后本地可跑（`ui/node_modules`、`studio/node_modules`）；需要真实浏览器、`bun` 或生产打包的验收在 182 TeamCity 执行。
 
 ```bash
 # Studio 自身的测试与类型检查（仓库根 studio/）

@@ -3,8 +3,9 @@
  *
  * 应用壳与脚手架生成的宿主都需要同一套规则（只接受 1 MB 内的常见位图/矢量图标，
  * 且必须解码成功才替换界面图标），实现只保留这一份。错误信息通过 i18n key 返回，
- * 前缀由调用方给出（壳用 `setting.`、生成的宿主用 `settings.`），
- * 组件因此不需要知道宿主词条表怎么组织。
+ * 统一使用 `settings.*` 词条（`ui-kit/locales/zh-CN.ts` 里只有这一套前缀）；
+ * 需要另一套文案的调用方（登录页、个人中心）在 catch 里按 `LogoFileError.messageKey`
+ * 映射自己的词条，不再靠模块级的「前缀 setter」改写全局状态。
  */
 export const logoFileAccept = '.svg,.png,.jpg,.jpeg,.webp,.ico'
 
@@ -19,12 +20,8 @@ const fileTypes: Record<string, string> = {
 }
 const allowedTypes = new Set([...Object.values(fileTypes), 'image/vnd.microsoft.icon'])
 
-/** 词条前缀，调用方在读取文件前设置（默认与壳一致）。 */
-let messageKeyPrefix = 'setting'
-
-export function configureLogoFileMessages(prefix: string): void {
-  messageKeyPrefix = prefix
-}
+/** 词条前缀：`ui-kit/locales` 唯一的图标词条前缀。 */
+const messageKeyPrefix = 'settings'
 
 export class LogoFileError extends Error {
   readonly messageKey: string

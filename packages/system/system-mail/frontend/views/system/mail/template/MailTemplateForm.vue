@@ -1,22 +1,22 @@
 <template>
-  <Dialog
-    v-model="dialogVisible"
-    :max-height="500"
-    :scroll="true"
-    :title="dialogTitle"
+  <FormDialog
+    ref="dialogRef"
     :width="800"
-  >
-    <Form ref="formRef" v-loading="formLoading" :rules="rules" :schema="allSchemas.formSchema" />
-    <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
-    </template>
-  </Dialog>
+    :scroll="true"
+    :max-height="500"
+    :schema="allSchemas.formSchema"
+    :rules="rules"
+    :load="mailTemplate.getMailTemplate"
+    :create="mailTemplate.createMailTemplate"
+    :update="mailTemplate.updateMailTemplate"
+    @success="emit('success')"
+  />
 </template>
 <script lang="ts" setup>
 import { inject } from 'vue'
 
-import type { MailTemplateVO } from '@ui-kit/system-services/system/mail/template'
+import FormDialog from '@ui-kit/components/FormDialog/FormDialog.vue'
+import type { FormDialogExpose } from '@ui-kit/components/FormDialog/types'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { createAllSchemas, rules } from './template.data'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
@@ -25,56 +25,10 @@ const { allSchemas } = createAllSchemas(await mailAccount.getSimpleMailAccountLi
 
 defineOptions({ name: 'SystemMailTemplateForm' })
 
-const { t } = useI18n() // 国际化
-const message = useMessage() // 消息弹窗
+const emit = defineEmits<{ success: [] }>() // 操作成功后的回调，用于列表刷新
 
-const dialogVisible = ref(false) // 弹窗的是否展示
-const dialogTitle = ref('') // 弹窗的标题
-const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formRef = ref() // 表单 Ref
-
-/** 打开弹窗 */
-const open = async (type: string, id?: number) => {
-  dialogVisible.value = true
-  dialogTitle.value = t('action.' + type)
-  formType.value = type
-  // 修改时，设置数据
-  if (id) {
-    formLoading.value = true
-    try {
-      const data = await mailTemplate.getMailTemplate(id)
-      formRef.value.setValues(data)
-    } finally {
-      formLoading.value = false
-    }
-  }
-}
-defineExpose({ open }) // 提供 open 方法，用于打开弹窗
-
-/** 提交表单 */
-const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
-const submitForm = async () => {
-  // 校验表单
-  if (!formRef) return
-  const valid = await formRef.value.getElFormRef().validate()
-  if (!valid) return
-  // 提交请求
-  formLoading.value = true
-  try {
-    const data = formRef.value.formModel as MailTemplateVO
-    if (formType.value === 'create') {
-      await mailTemplate.createMailTemplate(data)
-      message.success(t('common.createSuccess'))
-    } else {
-      await mailTemplate.updateMailTemplate(data)
-      message.success(t('common.updateSuccess'))
-    }
-    dialogVisible.value = false
-    // 发送操作成功的事件
-    emit('success')
-  } finally {
-    formLoading.value = false
-  }
-}
+/** 打开弹窗：`open('create')` 新增，`open('update', id)` 修改。 */
+const dialogRef = ref<FormDialogExpose>()
+const open = (type: 'create' | 'update', id?: number) => dialogRef.value?.open(type, id)
+defineExpose({ open })
 </script>

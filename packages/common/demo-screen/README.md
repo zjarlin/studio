@@ -21,7 +21,8 @@
 | `pages.ts` | 包入口：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')` |
 | `frontend/views/demo/screen/index.vue` | 页面锚点：`v-meta="{ parentName: '示例', name: '示例屏幕' }"`（只写这两项；目录 URL 在宿主 `directories`，本页没有要覆盖的功能字段） |
 | `frontend/views/demo/screen/DemoScreen.vue` | 展示组件：进入页面后调用一次后台接口并渲染结果 |
-| `frontend/views/demo/screen/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层；与该页面同一切片，不放 `frontend/api/` |
+| `shared/index.ts` | 契约：`DemoConfigVO` + `DemoConfigService`（token）。页面只从这里取类型与服务 |
+| `backend/di.ts` | HTTP 默认实现：`HttpDemoConfigService` 用 `@inject(HOST_REQUEST_CLIENT)` 取传输层，页面不碰 |
 
 锚点长这样：
 
@@ -77,7 +78,7 @@ defineOptions({ name: 'DemoScreenPage' })
 
 ## 接口约定
 
-- 页面包不直接 import 宿主 `@/api`，统一走 `@ui-kit/http` 门面；宿主的请求插件绑定同一份 `host:request` 客户端。
+- 页面不 import 宿主 `@/api`，也不 import `@ui-kit/http`：它 `requireService(DemoConfigService)` 取 token，请求由 `backend/di.ts` 的 `HttpDemoConfigService` 发出，传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。换数据源（演示数据、内存桩）只换 provider，页面一行不改。
 - 示例用匿名可读的 `/system/captcha/config`，不依赖登录态；换成业务接口时把 `url` 换成 `@ui-kit/system-services/**` 里的模块即可。
 
 ```ts
@@ -101,7 +102,7 @@ export const getDemoConfig = () => {
 | 归本包 | 归宿主 |
 | --- | --- |
 | 页面锚点、展示组件、接口封装 | 发现包、解析 `v-meta`、装配路由与侧栏 |
-| 自己这一片的 `api/`（与页面同目录） | `@ui-kit/http` 的真实传输层（`configureHttpClient()`） |
+| 自己这一片的 `api/`（与页面同目录） | `@ui-kit/http` 的真实传输层（容器键 `HOST_REQUEST_CLIENT`） |
 | — | 把菜单清单同步给后端 `/system/menu/metadata/sync` |
 
 本包 `peerDependencies` 是 `vue` / `element-plus` / `@zjarlin/ui-kit@workspace:*`，一律由宿主提供，

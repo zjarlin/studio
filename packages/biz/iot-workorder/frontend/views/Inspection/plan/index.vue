@@ -102,7 +102,10 @@
 <script setup lang="ts">
 import Form from './planForm.vue';
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import * as PlanApi from '@iot-workorder/api/iot/work-order/patrol-plan'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PatrolPlanService } from '../../../../shared/index.ts'
+
+const planService = requireService(PatrolPlanService)
 
 
 const message = useMessage() // 消息弹窗
@@ -125,7 +128,7 @@ const queryParams = reactive({
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PlanApi.getPlanPage(queryParams)
+    const data = await planService.getPlanPage(queryParams)
     console.log('111', data);
     list.value = data.list
     total.value = data.total
@@ -151,7 +154,7 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await PlanApi.deletePlan(id)
+    await planService.deletePlan(id)
     message.success('删除成功')
     // 刷新列表
     await getList()
@@ -175,7 +178,7 @@ const handleDeleteBatch = async () => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起批量删除
-    await PlanApi.deletePlanList(checkedIds.value)
+    await planService.deletePlanList(checkedIds.value)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()

@@ -55,6 +55,23 @@ export function collectNoCachePaths(
 export function declaredComponentsByPath(catalog: unknown): Map<string, string>
 
 /**
+ * 「数据库写了组件名，但这次构建里没有它」——真漂移的唯一判据。
+ *
+ * 空 `component` 不是漂移（目录型页面行的常态），路由兜底与漂移判定共用这一条。
+ */
+export function isStaleComponent(
+  row: { component?: string } | null | undefined,
+  expectedComponent: string | undefined
+): boolean
+
+/** 按路径兜底时的告警文案；`null` = 正常兜底，不告警。 */
+export function menuComponentWarning(
+  row: MenuRecord,
+  path: string,
+  resolvedComponent: string
+): string | null
+
+/**
  * 菜单树与构建产物声明的组件差异（空数组 = 一致）。
  *
  * 数据库 `component` 可能被后台手工编辑或旧版本客户端同步成过期值，

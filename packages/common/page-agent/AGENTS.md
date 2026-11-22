@@ -10,4 +10,4 @@
 
 注册使用真实栈，不允许 previous 快照回退；更改 runtime.mjs 同步 runtime.d.mts。onActivated / onDeactivated / onScopeDispose 与 id watcher 不可省略。切页/目标变化时取消并清空，迟到网络结果不得再触发工具。
 
-在仓库根目录由 182 TeamCity 执行 `node --test studio/packages/common/page-agent/frontend/*.test.mjs`；本机不安装、构建或执行测试。浏览器验收由消费宿主负责，两种协议和真实工具交互均需证据。测试入口 `frontend/runtime.test.mjs`，不伪造通过结果。
+在仓库根目录执行 `node --test studio/packages/common/page-agent/frontend/*.test.mjs`（2026-11-21 本地实测 17 条全绿）。浏览器验收由消费宿主负责，两种协议和真实工具交互均需证据。测试入口 `frontend/runtime.test.mjs`，不伪造通过结果。

@@ -4,9 +4,11 @@
 
 ## 公共入口
 
-- `.`：`frontend/index.ts`，导出 `vueAppPlugin`、`createVuePlugin`、`createVueEffectPlugin`、`vueMountPlugin`、`pluginMarketRuntime`、`createPluginMarketRegistration`、`createInjectedPluginMarketRegistration`、`PluginMarket` 和 `PLUGIN_MARKET_KEY`。
+- `.`：`frontend/index.ts`，导出 `vueAppPlugin`、`createVuePlugin`、`createVueEffectPlugin`、`vueMountPlugin`、`pluginMarketRuntime`、`createPluginMarketRegistration`、`createInjectedPluginMarketRegistration`、`PluginMarket`、`PLUGIN_MARKET_KEY` 与两个组件 `PluginMarketPanel` / `PluginMarketLauncher`。
 - `./pages`：页面目录入口，供宿主 `pageCatalog()` 收集插件市场页面。
-- `./frontend/components/PluginMarketPanel.vue`：VS Code 风格的插件市场面板。
+- `./frontend/components/PluginMarketPanel.vue`：VS Code 风格的插件市场面板；`embedded` 形态供抽屉复用（不写路由 query、不重复标题行）。
+- `./frontend/components/PluginMarketLauncher.vue`：顶栏入口按钮 + **居中模态**抽屉；宿主把它注册进 `LAYOUT_HEADER_SLOT`。抽屉不是贴右上的侧边栏——市场是「看完再决定」的浏览型面板，居中 + 遮罩才对得上模态语义。
+- **内置条目默认隐藏**：`builtIn` 由宿主生命周期管理，既不能装卸也不能授权，默认不出现在列表里；工具栏「显示内置」开关默认关、不持久化。不要把它改成默认显示——那会把真正可安装的插件挤到几十屏之后。空态在「全部被内置过滤掉」时要给出打开开关的出口，与「搜索没命中」区分开。
 - `./shared`：插件清单、分类、授权和 Cordis Fiber 状态模型；UI 不在页面里重复定义状态码或分类文案。
 
 ## 生命周期
@@ -14,10 +16,24 @@
 - 宿主先装载 `vueAppPlugin`，把已有 `createApp(App)` 注册为 Cordis 服务。
 - 其它 Vue `app.use()`、`app.provide()`、全局组件和业务初始化动作通过 `createVuePlugin()` / `createVueEffectPlugin()` 作为 Cordis 插件装载。
 - `vueMountPlugin` 必须最后装载；它只负责一次 `app.mount()`。
-- 宿主或功能包用 `createPluginMarketRegistration(manifest)` 注册静态清单；需要运行时依赖时用 `createInjectedPluginMarketRegistration()` 声明 `inject` 后生成清单。发现器装载完所有注册 Fiber 后调用 `installBuiltIns()`，内置插件按注册顺序启动。
+- 业务作者只写 `@Single(MarketPluginStarter)` 类和 `apply(ctx)`，由包的 `./di` 导入。`MarketPluginStarter` 是 `./shared` 的抽象类 token；不能用裸 `@Single()` 代替，也不要另导出一个 Cordis 对象重复注册同一功能。见 [Starter 开发约定](README.md#写一个-starter)。
+- 宿主发现步骤将 `getAll(MarketPluginStarter)` 的每个实例转成市场清单，与原生 Cordis 注册入口一起装载；完成后才调用 `installBuiltIns()`。注册和安装是两个不同的 Fiber，不得在发现时调用 starter 的 `apply(root)`。
 - 插件安装由 `PluginMarket.install()` 创建子 Fiber，卸载必须 `await uninstall()`，依赖 Fiber 的 effect 自动回收。
 - `PluginMarketRecord.runtimeState` 对齐 Cordis 4.1 `FiberState`，市场必须通过 `PLUGIN_RUNTIME_STATE_LABELS` 中文化显示，不得直接把 `PENDING`、`FAILED` 等英文状态暴露给用户。
 - 市场页面按 `PluginCategory` 分组，集合渲染统一使用 `@zjarlin/ui-kit/components/CardMatrix`；不要在市场页面再手写一套 grid 循环。
+
+## 顶栏入口由宿主接线
+
+`PluginMarketLauncher` 是本包提供的组件，但**注册顶栏槽位的是宿主**（`ui/src/cordis-plugins/plugin-market-header.ts` 的 `PluginMarketHeaderCompiletimePlugin`）。
+本包不 import `@zjarlin/layout`：市场包与布局包互相引用会在 `feature-package-check` 里变成包级成环，
+而且「布局必须存在」会变成市场包的隐藏前提（独立挂载与测试都用不上）。宿主侧用
+`root.get('layout')!.register(LAYOUT_HEADER_SLOT, { id: this.id, order: 120 })` 接上（槽位条目的 id 就用插件自己的 `this.id`，省略 `manifest.id` 时它等于 `manifest.name`，别在 manifest 之外再起第二个名字），
+`dependsOn: [LayoutRuntimeCompiletimePlugin, PluginMarketCompiletimePlugin]` 保证两个服务都就绪后才 `apply`。
+入口的浏览器证据在宿主 `ui/scripts/verify-plugin-market-header.mjs`（`npm run test:plugin-market-header:browser`）：
+几何、抽屉、Esc、URL 隔离与「普通角色看不到」都在那里断言，包内不重复一份夹具。
+
+入口只对 `super_admin` / `*:*:*` 可见：装卸插件改的是当前运行的 Fiber，属平台级操作。
+侧栏「扩展 → 插件市场」页面仍按菜单授权展示，两条入口读同一份 `PluginMarket.records`。
 
 ## 约束
 
@@ -29,9 +45,16 @@
 
 ## 验证
 
-本机只做静态核对；类型、测试和构建在 182 TeamCity 执行。建议验证：
+本地可跑静态核对、下面这条类型检查与宿主的顶栏浏览器验收（依赖已在 `ui/node_modules`、`studio/node_modules`）；生产打包在 182 TeamCity 执行。建议验证：
 
 ```bash
 cd studio/packages/common/plugin-market
 pnpm typecheck
+```
+
+顶栏入口的浏览器证据在宿主侧（夹具用真实 `ShellHeader` + 真实 `LayoutRegistry`）：
+
+```bash
+cd ui
+CHROME_EXECUTABLE=... npm run test:plugin-market-header:browser
 ```

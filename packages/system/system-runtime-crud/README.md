@@ -36,6 +36,29 @@ const resources = await runtime.resources(context)
 
 metadata 会递归剥离所有层级的 `storage`，包括子表列。资源列表会跳过损坏的登记项，其它可用资源仍可列出；直接访问损坏资源时仍返回明确的校验错误。分页 `total` 使用精确十进制字符串，避免大表计数越过 JavaScript 安全整数后失真。
 
+### 列类型在 metadata 出口归一化
+
+`column.type` 是**渲染词表**（Avue 只认 `input` / `textarea` / `dynamic` / `datetime` …），
+`storage.type` 是**存储词表**（`string` / `long` / `decimal` / `boolean` / `json` / `datetime`）。
+两套词表只共享 `datetime` 一个词 —— 登记 SQL 若把存储词表直接写进渲染位
+（历史登记就是这么写的：`{"prop":"remark","type":"string","storage":{"type":"string"}}`），
+Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`getComponent()` 还会退回默认分支，
+列看上去能渲染、组件与格式化却不是登记人想要的那个。
+
+`storage.type` 在解析阶段已经落成 `field.type`，所以渲染类型不必信任登记值，在 metadata 出口现算：
+`long` / `decimal` / `string` → `input`（**刻意不用 `number`**：Avue 数字框提交 JSON number，
+64 位整数与高精度小数一来一回就失真），`boolean` → `switch`，`json` → `dynamic`，
+`datetime` → `datetime`。只改写「没写」与「写了存储词表」两种，合法的 Avue 类型
+（`textarea` / `password` / `select` / `upload` …）与自定义组件名原样保留 —— 它们在存储侧一律是
+`string`，按存储类型反推会丢掉「用哪个组件」这条唯一信息。
+
+归一化必须走三处，漏一处那一处就照样告警：`option.column`、列的 `children.column`（子表列）、
+`option.group[].column`（分组列）。这是照着 Avue `validateOption()` 的遍历范围来的 ——
+它校验哪几批列，这里就收敛哪几批列。
+
+映射函数是 `@zjarlin/platform-db/shared` 的 `avueTypeOf()` / `avueRenderTypeOf()`（与
+`dbFieldTypeOf()` 互为反向），前端与后端取同一份。
+
 新增或更新成功后，调用方同时具备资源读取权限才返回完整行；仅有写权限时只返回资源主键，避免写接口扩大读取边界。
 
 ## 生命周期与错误
@@ -52,14 +75,15 @@ metadata 会递归剥离所有层级的 `storage`，包括子表列。资源列�
 归一为 `'1'`，已失真的 `number` 与非法词法按类型报校验错误），`decimal` 经 `canonicalDecimal()`。
 不要把驱动原文直接透传给前端 —— 否则同一个字段「刚写进去的」和「读回来的」是两种写法。
 
-合计 30 个用例、102 个断言，在 182 `ts-bun-dev` 执行结果 `30 pass / 0 fail`、
-`bun x tsc --noEmit -p tsconfig.json` 退出码 0。
+合计 34 个用例、129 个断言：`34 pass / 0 fail` 在 2026-11-21 于本机 `bun 1.4.2` 复跑确认
+（`bun test tests`），同一轮 `bun x tsc --noEmit -p tsconfig.json` 退出码 0。
+此前 30 个用例那一轮在 182 `ts-bun-dev` 执行，`30 pass / 0 fail`。
 
 ## 依赖与验证
 
 运行期依赖 `@zjarlin/platform-db` 与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，连接由宿主提供。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
 
-本机只编辑和静态核对。在 182 已安装 workspace 依赖的环境，以 `packages/system/system-runtime-crud` 为工作目录执行：
+需要 Bun 与 workspace 依赖；不是每个 checkout 都装了这两样，在 182 已安装 workspace 依赖的环境以 `packages/system/system-runtime-crud` 为工作目录执行：
 
 ```bash
 bun run typecheck

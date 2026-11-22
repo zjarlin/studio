@@ -20,13 +20,7 @@ import {
 import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../events/event-map.mjs'
 import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport'
 import { fitCanvasView } from './viewport.mjs'
-
-interface CanvasEventPayload {
-  type: CanvasEventType
-  nodeId: string
-  pointer?: { x: number; y: number }
-  value?: unknown
-}
+import type { CanvasEventPayload, CanvasSurfaceHandle } from './types.ts'
 
 // 通用 Leafer 画布底座：只负责 App / world / editor / 缩放 / 坐标 / 生命周期 / ResizeObserver。
 // 它不认识图元、连线、量程等任何业务概念；上层通过 render 回调把自己的元素画进 world，
@@ -68,19 +62,6 @@ const emit = defineEmits<{
   /** 设计态双击图元：宿主打开属性面板，不把双击当成运行期动作。 */
   open: [nodeId: string]
 }>()
-
-/** 底座对上层公开的接口，供宿主用等价类型约束（见 DrawingCanvas.vue 的 handle 声明）。 */
-interface CanvasSurfaceHandle {
-  fit(): void
-  zoom(factor: number): void
-  point(clientX: number, clientY: number): { x: number; y: number }
-  world(): Group | undefined
-  render(renderer: (world: Group, objects: Map<string, Group>) => void): void
-  dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
-  select(id: string): void
-  objects: Map<string, Group>
-  getObject(id: string): Group | undefined
-}
 
 const surface = ref<HTMLDivElement>()
 let app: App | undefined

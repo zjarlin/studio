@@ -29,8 +29,8 @@
 
 - 裸入口与类型：`@zjarlin/config-center`（`frontend/index.ts`）。
 - 插件入口：`@zjarlin/config-center/di`；由宿主依赖发现器显式导入，不扫描源码目录。
-- 共享契约与 token：`@zjarlin/config-center/shared`，包括 `CONFIGURATION_CENTER_INPUT`、
-  `ConfigurationCenterInput`、`ConfigurationCenterRuntime` 和 `ConfigurationCenterService`。
+- 共享契约与 token：`@zjarlin/config-center/shared`，包括 `HOST_CONFIG`、`HOST_CONFIGURATION`、`CONFIGURATION_CENTER_INPUT`、
+  `ConfigurationCenterInput`、`SettingsPersistencePort`、`ConfigurationCenterRuntime` 和 `ConfigurationCenterService`。
 - 子路径：`@zjarlin/config-center/frontend/*`（例如 `frontend/env.ts` 供 `vite.config.ts` 复用同一套解析）。
 - `package.json` 只声明 Cordis 与 `@zjarlin/cordis-ext` 这两个插件基础依赖，不产出 `dist/`（源码直出）。
 

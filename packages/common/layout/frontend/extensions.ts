@@ -1,9 +1,14 @@
-import type { Component, InjectionKey } from 'vue'
+import { onScopeDispose, shallowRef, type Component, type InjectionKey } from 'vue'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { Context, Service, type Plugin } from '@deepseek-ai/cordis'
 import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
 
 /** 顶栏扩展点。业务包通过这个 token 注入自己的顶栏组件。 */
 export const LAYOUT_HEADER_SLOT = Symbol.for('zjarlin.layout.header')
+
+/** 移动业务壳私有的顶栏和底部操作区，不复用管理后台的入口。 */
+export const MOBILE_HEADER_SLOT = Symbol.for('zjarlin.layout.mobile-header')
+export const MOBILE_FOOTER_SLOT = Symbol.for('zjarlin.layout.mobile-footer')
 
 /** 侧栏右键管理扩展点。业务包通过这个 token 注入菜单管理层。 */
 export const LAYOUT_SIDEBAR_MENU_ADMIN_SLOT = Symbol.for('zjarlin.layout.sidebar-menu-admin')
@@ -16,12 +21,24 @@ export const LAYOUT_SETTINGS_SLOT = Symbol.for('zjarlin.layout.settings')
 
 /** Vue 组件读取布局注册表的注入键。 */
 export const LAYOUT_REGISTRY_KEY: InjectionKey<LayoutRegistry> = Symbol.for('zjarlin.layout.registry')
+export const OPEN_SETTINGS: InjectionKey<(tab?: string) => void> = Symbol.for('zjarlin.layout.open-settings')
 
 export interface LayoutHeaderContribution {
   readonly id: string
   readonly component: Component
   readonly order?: number
   readonly className?: string
+}
+
+export interface MobileLayoutContribution extends LayoutHeaderContribution {
+  readonly visible?: (route: RouteLocationNormalizedLoaded) => boolean
+}
+
+declare module 'vue' {
+  interface ComponentCustomOptions {
+    /** 路由页面通过 defineOptions 选壳，默认是管理后台。 */
+    layout?: 'admin' | 'mobile'
+  }
 }
 
 export interface LayoutSidebarMenuAdminContribution {
@@ -32,6 +49,11 @@ export interface LayoutSidebarMenuAdminContribution {
 export interface LayoutSidebarMenuSortContribution {
   readonly id: string
   readonly create: (onSaved: () => void | Promise<void>) => SidebarMenuSort
+}
+
+/** 侧栏菜单管理组件的公开句柄：宿主右键菜单调它打开「编辑这条菜单」。 */
+export interface SidebarMenuAdminHandle {
+  open: (item: NavigationItem, event: MouseEvent) => void
 }
 
 export interface SidebarMenuSort {
@@ -53,21 +75,34 @@ export interface SettingsTabContribution {
   readonly description?: string
   /** 登录前也允许展示。没有显式声明的业务设置仅在登录后的抽屉中出现。 */
   readonly public?: boolean
+  readonly visible?: () => boolean
+  readonly managesOwnSave?: boolean
   readonly order?: number
   readonly component: Component
 }
 
-export type LayoutSlot =
-  | typeof LAYOUT_HEADER_SLOT
-  | typeof LAYOUT_SIDEBAR_MENU_ADMIN_SLOT
-  | typeof LAYOUT_SIDEBAR_MENU_SORT_SLOT
-  | typeof LAYOUT_SETTINGS_SLOT
+export type LayoutSlot = keyof SlotEntries
 
-export type LayoutContribution =
-  | LayoutHeaderContribution
-  | LayoutSidebarMenuAdminContribution
-  | LayoutSidebarMenuSortContribution
-  | SettingsTabContribution
+export type LayoutContribution = SlotEntries[LayoutSlot]
+
+interface SlotEntries {
+  [LAYOUT_HEADER_SLOT]: LayoutHeaderContribution
+  [MOBILE_HEADER_SLOT]: MobileLayoutContribution
+  [MOBILE_FOOTER_SLOT]: MobileLayoutContribution
+  [LAYOUT_SETTINGS_SLOT]: SettingsTabContribution
+  [LAYOUT_SIDEBAR_MENU_ADMIN_SLOT]: LayoutSidebarMenuAdminContribution
+  [LAYOUT_SIDEBAR_MENU_SORT_SLOT]: LayoutSidebarMenuSortContribution
+}
+
+/** 用不可变快照桥接 Cordis 生命周期，不把组件定义转成深层响应式代理。 */
+export function useLayoutSlot<K extends LayoutSlot>(registry: LayoutRegistry | undefined, slot: K) {
+  const read = () => registry?.getAll<SlotEntries[K]>(slot) ?? []
+  const entries = shallowRef(read())
+  if (registry) {
+    onScopeDispose(registry.subscribe(slot, () => { entries.value = read() }))
+  }
+  return entries
+}
 
 /**
  * Cordis 服务：布局本身只提供注册表，业务包通过 Fiber 注册扩展。
@@ -82,12 +117,13 @@ export class LayoutRegistry extends Service {
     super(ctx, 'layout')
   }
 
-  register<T extends LayoutContribution>(owner: Context, slot: LayoutSlot, contribution: T): void {
+  /** 从插件的 ctx.layout 调用时，Cordis 将 this.ctx 绑定到调用方 Fiber。 */
+  register<K extends LayoutSlot>(slot: K, contribution: SlotEntries[K]): void {
     const state = this.stateOf(slot)
     if (state.items.some((item) => item.id === contribution.id)) {
       throw new Error(`布局扩展重复注册：${contribution.id}`)
     }
-    owner.effect(
+    this.ctx.effect(
       () => {
         state.items = [...state.items, contribution]
         state.trigger()
@@ -145,20 +181,6 @@ export const layoutRuntime: Plugin = {
   apply(ctx) {
     ctx.plugin(LayoutRegistry)
   },
-}
-
-/** 将布局扩展注册到当前 Cordis Fiber，卸载插件时自动回收。 */
-export function registerLayout<T extends LayoutContribution>(
-  ctx: Context,
-  slot: LayoutSlot,
-  contribution: T,
-): void {
-  ctx.layout.register(ctx, slot, contribution)
-}
-
-/** 向设置中心贡献一个页签；卸载插件时由同一个 Fiber 自动回收。 */
-export function registerSettingsTab(ctx: Context, config: SettingsTabContribution): void {
-  ctx.layout.register(ctx, LAYOUT_SETTINGS_SLOT, config)
 }
 
 /** 业务布局插件的最小公共入口类型。 */

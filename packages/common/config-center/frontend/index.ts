@@ -143,5 +143,4 @@ export {
   type ConfigurationCenterValue,
   type CustomConfig,
   type CustomConfigHandle,
-  type SessionRevisionSource,
 } from '../shared/index.ts'

@@ -66,14 +66,14 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 ## 验收
 
 ```bash
-# 纯函数测试，本机可跑
 cd /Users/zjarlin/projects/water-treatment
+# 纯函数测试
 node --test studio/packages/biz/scada-host/frontend/workspace/screen-content.test.mjs
 
-# 需要 vue-router 的用例只能在 182 上跑（本机 studio 依赖未安装）
-# studio/packages/biz/scada-host/frontend/host/source-route.test.mjs
+# 需要 vue-router 的用例走宿主别名钩子（直跑会报 Cannot find package 'vue-router'）
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-host/frontend/**/*.test.mjs'
 ```
 
-本机最近一次实测：`screen-content.test.mjs` = `# tests 12 / pass 12 / fail 0`；
-`source-route.test.mjs` 在本机报 `Cannot find package 'vue-router'`（依赖未安装，不是用例失败），
-在 182 TeamCity 执行 `cd ui && npm run typecheck && npm test` 时覆盖。本机不安装、不构建。
+2026-11-21 本地实测：`screen-content.test.mjs` = `# tests 12 / pass 12 / fail 0`；
+整个包 2 个文件合计 `# tests 17 / pass 17 / fail 0`（含 `host/source-route.test.mjs`）。
+类型检查与生产打包在 182 TeamCity 执行 `cd ui && npm run typecheck && npm run build`。

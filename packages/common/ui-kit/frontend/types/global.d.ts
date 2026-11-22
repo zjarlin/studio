@@ -26,14 +26,16 @@ declare global {
 declare module 'vue' {
   export interface GlobalComponents {
     // 模板全局组件的唯一实现在 studio/packages/common/ui-kit（compat 只做注册）。
-    Auth: (typeof import('@ui-kit/components/Auth'))['Auth']
-    ContentWrap: (typeof import('@ui-kit/components/ContentWrap'))['ContentWrap']
-    Dialog: (typeof import('@ui-kit/components/Dialog'))['Dialog']
-    DictTag: (typeof import('@ui-kit/components/DictTag'))['DictTag']
+    // 类型一律 `typeof import(<真实 .vue>)['default']`：这些目录没有 barrel，
+    // 写 `@ui-kit/components/Auth` 解析不到文件（TS2307），也就没有命名的 `Auth` 导出。
+    Auth: (typeof import('@ui-kit/components/Auth/Auth.vue'))['default']
+    ContentWrap: (typeof import('@ui-kit/components/ContentWrap/ContentWrap.vue'))['default']
+    Dialog: (typeof import('@ui-kit/components/Dialog/Dialog.vue'))['default']
+    DictTag: (typeof import('@ui-kit/components/DictTag/DictTag.vue'))['default']
     Icon: (typeof import('@ui-kit/components/Icon'))['Icon']
-    IconSelect: (typeof import('@ui-kit/components/IconSelect'))['IconSelect']
-    Pagination: (typeof import('@ui-kit/components/Pagination'))['Pagination']
-    Tooltip: (typeof import('@ui-kit/components/Tooltip'))['Tooltip']
+    IconSelect: (typeof import('@ui-kit/components/IconSelect/IconSelect.vue'))['default']
+    Pagination: (typeof import('@ui-kit/components/Pagination/Pagination.vue'))['default']
+    Tooltip: (typeof import('@ui-kit/components/Tooltip/Tooltip.vue'))['default']
   }
 
   // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板表达式里用到这两个全局方法。

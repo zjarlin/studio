@@ -219,25 +219,28 @@
 <script setup lang="ts">
 import { DICT_TYPE } from '@ui-kit/host'
 import type { EntityId } from '@ui-kit/types'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   ALERT_LEVELS,
   NOTIFY_CHANNELS,
-  NotifyPolicyApi,
+  NotifyGroupService,
+  NotifyPolicyService,
   TEMPLATE_PREFIX,
   type NotifyPolicy,
   type NotifyPolicyChannel,
   type ResolveResult,
   type SilenceInput,
   type SilenceView
-} from '../api/notify-policy'
-import { NotifyGroupApi } from '../api/notify-group'
+} from '../../../../../shared/index.ts'
 
 defineOptions({ name: 'NotifyPolicyPage' })
 
+const policyService = requireService(NotifyPolicyService)
+const groupService = requireService(NotifyGroupService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<NotifyPolicy[]>([])
-const silences = ref<Awaited<ReturnType<typeof NotifyPolicyApi.silences>>>([])
+const silences = ref<SilenceView[]>([])
 
 const formVisible = ref(false)
 const formRef = ref()
@@ -333,14 +336,14 @@ function formatConditions(conditions: Record<string, unknown>): string {
 async function loadList() {
   loading.value = true
   try {
-    list.value = await NotifyPolicyApi.list()
+    list.value = await policyService.list()
   } finally {
     loading.value = false
   }
 }
 
 async function loadSilences() {
-  silences.value = await NotifyPolicyApi.silences()
+  silences.value = await policyService.silences()
 }
 
 function openForm(row?: NotifyPolicy) {
@@ -355,10 +358,10 @@ function openForm(row?: NotifyPolicy) {
 async function loadChoices() {
   // 三组候选项独立加载：任一接口失败只影响自己那一个下拉，不再像 Promise.all 那样全盘清空。
   await Promise.allSettled([
-    NotifyPolicyApi.ruleOptions()
+    policyService.ruleOptions()
       .then((rules) => { ruleChoices.value = rules ?? [] })
       .catch(() => {}),
-    NotifyGroupApi.list()
+    groupService.list()
       .then((groups) => {
         groupChoices.value = (groups ?? [])
           .filter((item) => item.status === 1)
@@ -367,7 +370,7 @@ async function loadChoices() {
       .catch(() => {}),
     // 三种渠道各有自己的模板表；WebSocket 无模板。
     ...[1, 2, 3].map((ch) =>
-      NotifyPolicyApi.templateOptions(ch)
+      policyService.templateOptions(ch)
         .then((templates) => { templateChoices.value[ch] = templates ?? [] })
         .catch(() => {})
     )
@@ -404,7 +407,7 @@ async function submit() {
     }
     delete payload.id
     delete payload.tenantId
-    await NotifyPolicyApi.save(payload)
+    await policyService.save(payload)
     message.success('保存成功')
     formVisible.value = false
     await loadList()
@@ -415,7 +418,7 @@ async function submit() {
 
 async function handleDelete(row: NotifyPolicy) {
   await message.confirm(`确认删除策略「${row.name}」？`)
-  await NotifyPolicyApi.delete(row.id!)
+  await policyService.delete(row.id!)
   message.success('已删除')
   await loadList()
 }
@@ -427,7 +430,7 @@ function openPreview(row?: NotifyPolicy) {
 }
 
 async function runPreview() {
-  previewResult.value = await NotifyPolicyApi.resolve({
+  previewResult.value = await policyService.resolve({
     eventId: preview.value.eventId,
     level: preview.value.level,
     labels: { ruleCode: 'preview' },
@@ -470,10 +473,10 @@ async function submitSilence() {
       reason: silence.value.reason
     }
     if (editingSilenceId.value) {
-      await NotifyPolicyApi.updateSilence(editingSilenceId.value, input)
+      await policyService.updateSilence(editingSilenceId.value, input)
       message.success('静默窗口已更新')
     } else {
-      await NotifyPolicyApi.createSilence(input)
+      await policyService.createSilence(input)
       message.success('静默窗口已创建')
     }
     silenceVisible.value = false
@@ -485,7 +488,7 @@ async function submitSilence() {
 
 async function handleRevoke(row: { id: EntityId }) {
   await message.confirm('确认撤销该静默窗口？')
-  await NotifyPolicyApi.revokeSilence(row.id)
+  await policyService.revokeSilence(row.id)
   message.success('已撤销')
   await loadSilences()
 }

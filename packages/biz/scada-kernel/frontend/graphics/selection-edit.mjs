@@ -26,6 +26,9 @@ export function scaleBy(current, factor) {
   return round(Math.min(max, Math.max(min, from * factor)), 3)
 }
 
+/** 装饰段的三块可独立开关区域；工具条与装饰编辑面板共用同一份取值。 */
+export const DECORATION_SECTIONS = /** @type {const} */ (['background', 'border', 'shadow'])
+
 /** 装饰各段的默认值：工具条开一个开关时直接落到可用配置，不用先开属性面板。 */
 export const DECORATION_DEFAULTS = {
   background: { color: '#0b1a29', radius: 8, padding: 6 },

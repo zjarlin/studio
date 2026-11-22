@@ -165,7 +165,7 @@ import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { AssemblyContext } from '../shared/useAssembly'
-import type { Observation, OperationRecord, PropertySample } from '../shared/types'
+import type { AssemblyOperationKind, Observation, OperationRecord } from '../shared/types'
 import ValueEditor from './ValueEditor.vue'
 import AssemblySamples from './AssemblySamples.vue'
 import { formatSampleValue as format, formatSampleTime } from './samplePresentation'
@@ -326,10 +326,10 @@ async function refresh() {
   refreshing.value = true
   try {
     const result = await Promise.all([
-      props.context.get<Observation[]>('/latest'),
-      props.context.get<typeof status.value>('/status'),
-      props.context.get<OperationRecord[]>('/operations'),
-      props.context.get<typeof events.value>('/events', { after })
+      props.context.latest(),
+      props.context.status(),
+      props.context.operations(),
+      props.context.events(after)
     ])
     if (stopped) return
     latest.value = result[0]
@@ -357,7 +357,7 @@ async function readOnce() {
   clearTimer()
   reading.value = true
   try {
-    const values = await props.context.post<PropertySample[]>('/read')
+    const values = await props.context.readPoints()
     if (stopped) {
       return
     }
@@ -384,7 +384,7 @@ async function execute(kind: string, key: string, value: unknown) {
   pending.set(`${kind}:${key}`, { body, requestKey })
   operating.value = key
   try {
-    const result = await props.context.post<OperationRecord>(`/${kind}`, {
+    const result = await props.context.operate(kind as AssemblyOperationKind, {
       ...JSON.parse(body),
       requestKey
     })

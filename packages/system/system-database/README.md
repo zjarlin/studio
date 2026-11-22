@@ -107,7 +107,7 @@ const resources = await startDatabaseResources({
 
 ## 验证
 
-本机只做代码编辑和静态核对，不安装依赖、不运行 Bun 或测试。在 182 的工作区执行：
+本包测试需要 Bun 与容器内的 PostgreSQL / sql.js（本机没装 bun，`backend-ts/node_modules` 也未安装），在 182 的工作区执行：
 
 ```bash
 docker exec ts-bun-dev sh -c 'cd /w/studio/packages/system/system-database && bun x tsc --noEmit -p tsconfig.json'

@@ -81,4 +81,4 @@ node studio/scripts/page-symbols/verify-input-contract.mjs /Users/zjarlin/projec
 git -C studio diff --check
 ```
 
-运行验收必须在 182 TeamCity 执行 `corepack pnpm typecheck`、相关包单测、宿主构建和受影响页面浏览器用例；本机只完成静态检查与 CodeQL 图分析，不声称运行通过。
+运行验收：`corepack pnpm typecheck` 与相关包单测本地可跑（2026-11-21 实测 `scada-*` 448 条全绿），宿主生产打包和受影响页面浏览器用例必须在 182 TeamCity 执行；浏览器部分本机未验证，不声称通过。

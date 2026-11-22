@@ -15,6 +15,9 @@ abstract class DeviceDriver {
 }
 
 @Single()
+class LocalDeviceDriver {}
+
+@Single()
 class CordisDriver {
   static readonly provide = "test/cordis-driver"
   readonly name = "cordis"
@@ -52,6 +55,10 @@ describe("Cordis Inversify bridge", () => {
     const drivers = root.di.getAll(DeviceDriver)
     expect(drivers.map((driver) => driver.name)).toEqual(["modbus", "s7"])
     expect(root.di.get(Catalog).drivers).toHaveLength(2)
+    const localDriver = root.di.get(LocalDeviceDriver)
+    expect(localDriver).toBeInstanceOf(LocalDeviceDriver)
+    expect(root.get("localDeviceDriver")).toBe(localDriver)
+    expect(root.di.get(LocalDeviceDriver)).toBe(localDriver)
     expect(root.get("test/cordis-driver")).toBe(root.di.get(CordisDriver))
     expect(root.get("test/cordis-token")).toBe(root.di.get(CordisToken))
 

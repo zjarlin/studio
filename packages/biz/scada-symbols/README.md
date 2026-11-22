@@ -82,12 +82,15 @@ node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/ed
 
 本机最近一次实测：两个文件合计 `# tests 6 / pass 6 / fail 0`。
 
-以下用例在本机**跑不了**，必须在 182 TeamCity 的 `ui/` 下执行（本机不安装 `studio` 依赖）：
+其余用例走宿主别名钩子同样能在本地跑（`node --test` 直跑会报 `Cannot find package '@canvas-kernel/template'`，
+那是别名未注册，不是用例失败）：
 
-| 用例 | 本机现象 |
-| --- | --- |
-| `svg-symbol-model.test.mjs` `symbol-html-model.test.mjs` `symbol-source.test.mjs` | `Cannot find package '@canvas-kernel/template'` |
-| `symbol-source-package/npm.test.mjs` `props-contract.test.mjs` `source-package.test.mjs` | 缺 `typescript` / `vue` 运行时依赖 |
+```bash
+cd ui
+node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-symbols/frontend/**/*.test.mjs'
+```
 
-构建机上的入口是 `ui/package.json` 的 `test:code-in-database:model` 与 `test:symbol-npm:model`；
-类型检查与构建走 `cd ui && npm run typecheck && npm run build`。本机不安装、不构建。
+2026-11-21 本地实测 8 个文件 / `# tests 65 / pass 65 / fail 0`，其中 `symbol-source-package/{npm,props-contract,source-package}.test.mjs`
+= 19 / 7 / 16 条全绿。宿主 `package.json` 里 `test:code-in-database:model` 与 `test:symbol-npm:model` 引用的就是同一批用例。
+
+类型检查与生产打包走 `cd ui && npm run typecheck`、`npm run build`；打包需要完整依赖树，在 182 TeamCity 执行。

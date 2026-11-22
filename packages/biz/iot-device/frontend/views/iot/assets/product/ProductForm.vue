@@ -39,16 +39,11 @@ import { UploadImg } from '@ui-kit/components/UploadFile'
 import {
   IOT_DEVICE_SERVICE_TOKEN,
   type EntityId,
-  type EntityInput,
   type EntityRecord,
+  type IotProductFormData,
+  type RelationOption,
   type TreeNode,
 } from '../../../../../shared/index.ts'
-
-type IotProductFormData = EntityInput & RelationFormValues
-interface RelationFormValues {
-  categoryId?: EntityId
-  category?: RelationOption
-}
 
 defineOptions({ name: 'IotProductForm' })
 
@@ -79,14 +74,7 @@ const formRules = reactive({
   name: [{ required: true, message: '产品名称不能为空', trigger: 'blur' }]
 })
 
-type RelationTreeNode = TreeNode
-
-interface RelationOption {
-  id: EntityId
-  name?: string
-}
-
-const categoryOptions = ref<RelationTreeNode[]>([])
+const categoryOptions = ref<TreeNode[]>([])
 
 const categoryOptionsProps = { children: 'children', label: 'name' }
 const filterCategoryIdTreeNode = (value: string, data: RelationTreeNode) => {

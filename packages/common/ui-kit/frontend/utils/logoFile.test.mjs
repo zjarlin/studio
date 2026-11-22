@@ -67,7 +67,7 @@ test(
   withBrowser(async () => {
     await assert.rejects(
       () => readLogoFile(new File(['x'], 'logo.gif', { type: 'image/gif' })),
-      (error) => error instanceof LogoFileError && error.messageKey === 'setting.logoUnsupported'
+      (error) => error instanceof LogoFileError && error.messageKey === 'settings.logoUnsupported'
     )
   })
 )
@@ -79,7 +79,7 @@ test(
     big.size = 1024 * 1024 + 1
     await assert.rejects(
       () => readLogoFile(big),
-      (error) => error instanceof LogoFileError && error.messageKey === 'setting.logoTooLarge'
+      (error) => error instanceof LogoFileError && error.messageKey === 'settings.logoTooLarge'
     )
   })
 )
@@ -94,17 +94,13 @@ test(
 )
 
 test(
-  '词条前缀可切换（生成的宿主用 settings.）',
+  '词条 key 一律走 settings. 前缀（包内唯一一套图标词条）',
   withBrowser(async () => {
-    const { configureLogoFileMessages } = await import('./logoFile.ts')
-    configureLogoFileMessages('settings')
-    try {
-      await assert.rejects(
-        () => readLogoFile(new File(['x'], 'logo.gif', { type: 'image/gif' })),
-        (error) => error instanceof LogoFileError && error.messageKey === 'settings.logoUnsupported'
-      )
-    } finally {
-      configureLogoFileMessages('setting')
-    }
+    await assert.rejects(
+      () => readLogoFile(new File(['x'], 'logo.gif', { type: 'image/gif' })),
+      (error) => error instanceof LogoFileError && error.messageKey === 'settings.logoUnsupported'
+    )
+    const unreadable = await import('./logoFile.ts')
+    assert.equal(typeof unreadable.configureLogoFileMessages, 'undefined')
   })
 )

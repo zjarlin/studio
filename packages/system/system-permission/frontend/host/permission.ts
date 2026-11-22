@@ -2,27 +2,24 @@
  * 宿主权限端口。
  *
  * 页面包不得 import 应用壳的 `@/utils/permission` 或 `vue-router` 的权限守卫；
- * 宿主在启动时注入自己的 `checkPermi` / `checkRole`。
+ * 宿主把 `checkPermi` / `checkRole` 绑定到 `HOST_PERMISSION`。
  *
  * 判定函数本身是同步的：它在渲染 / 计算属性里被调用时会读到宿主会话的响应式状态
  * （会话是 `shallowRef`），所以权限刷新后模板会重新求值。
  */
 import { computed, shallowRef, type ComputedRef } from 'vue'
+import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_PERMISSION, type HostPermissionPort } from '../../shared/index.ts'
 
-type PermissionCheck = (values: string[]) => boolean
+export type { HostPermissionPort } from '../../shared/index.ts'
 
-const denied = { checkPermi: () => false, checkRole: () => false }
-const port = shallowRef<{ checkPermi: PermissionCheck; checkRole: PermissionCheck }>(denied)
+const denied: HostPermissionPort = { checkPermi: () => false, checkRole: () => false }
+const port = shallowRef<HostPermissionPort>(resolveService(HOST_PERMISSION) ?? denied)
 
-export function configureHostPermission(options: {
-  checkPermi: PermissionCheck
-  checkRole: PermissionCheck
-}): () => void {
-  port.value = options
-  return () => {
-    if (port.value === options) port.value = denied
-  }
-}
+/** 权限实现更换后重新指向新对象（`HOST_PERMISSION` 绑定由 system-permission 插件完成）。 */
+onResolverChange(() => {
+  port.value = resolveService(HOST_PERMISSION) ?? denied
+})
 
 export const checkPermi = (values: string[]): boolean => port.value.checkPermi(values)
 

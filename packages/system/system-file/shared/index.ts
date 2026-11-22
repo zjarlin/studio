@@ -64,3 +64,14 @@ export abstract class FileConfigService {
   abstract deleteFileConfigList(ids: EntityId[]): Promise<unknown>
   abstract testFileConfig(id: EntityId): Promise<string>
 }
+
+/**
+ * 带目录选择能力的 `<input type="file">`。
+ *
+ * `webkitdirectory` / `directory` 是 Chromium 的非标准属性，TS 的 `HTMLInputElement`
+ * 里没有；上传文件夹必须设置它们，否则只能选单个文件。
+ */
+export type DirectoryInputElement = HTMLInputElement & {
+  webkitdirectory: boolean
+  directory: boolean
+}

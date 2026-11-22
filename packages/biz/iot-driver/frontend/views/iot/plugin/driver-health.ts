@@ -1,4 +1,4 @@
-import type { IotDriverHealthVO } from './driver-api'
+import type { IotDriverHealthVO } from '../../../../shared/index.ts'
 
 type DriverTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 

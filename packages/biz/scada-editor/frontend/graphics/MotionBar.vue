@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ShapeAnimationOrigin, ShapeAnimations } from '@scada-kernel/graphics/scene.mjs'
+import type {
+  ShapeAnimationOrigin,
+  ShapeAnimationTarget,
+  ShapeAnimations
+} from '@scada-kernel/graphics/scene.mjs'
 import type { DrawingBinding } from '@scada-kernel/graphics/scene.mjs'
 import { graphicsMessages } from './messages'
 
@@ -20,9 +24,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
-const targets = ['scale', 'rotation', 'x', 'y'] as const
-type Target = (typeof targets)[number]
-const defaults: Record<Target, { outputMin: number; outputMax: number; axis?: 'both' }> = {
+const targets: ShapeAnimationTarget[] = ['scale', 'rotation', 'x', 'y']
+const defaults: Record<ShapeAnimationTarget, { outputMin: number; outputMax: number; axis?: 'both' }> = {
   scale: { outputMin: 1, outputMax: 2, axis: 'both' },
   rotation: { outputMin: 0, outputMax: 90 },
   x: { outputMin: 0, outputMax: 100 },
@@ -34,7 +37,7 @@ const hasOrigin = computed(
   () => Boolean(props.animations?.scale || props.animations?.rotation)
 )
 
-function toggle(target: Target) {
+function toggle(target: ShapeAnimationTarget) {
   const animations = { ...(props.animations ?? {}) }
   if (animations[target]) {
     delete animations[target]
@@ -48,11 +51,11 @@ function toggle(target: Target) {
   })
 }
 
-function mapping(target: Target) {
+function mapping(target: ShapeAnimationTarget) {
   return props.animations?.[target]
 }
 
-function number(target: Target, key: 'inputMin' | 'inputMax' | 'outputMin' | 'outputMax', event: Event) {
+function number(target: ShapeAnimationTarget, key: 'inputMin' | 'inputMax' | 'outputMin' | 'outputMax', event: Event) {
   const current = mapping(target)
   if (!current) return
   const next = { ...current, [key]: Number((event.target as HTMLInputElement).value) }
@@ -61,7 +64,7 @@ function number(target: Target, key: 'inputMin' | 'inputMax' | 'outputMin' | 'ou
   emit('update', { animations: { ...props.animations, [target]: next } })
 }
 
-function axis(target: Target, event: Event) {
+function axis(target: ShapeAnimationTarget, event: Event) {
   const current = mapping(target)
   if (!current) return
   emit('update', {

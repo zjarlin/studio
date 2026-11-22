@@ -88,5 +88,5 @@ node studio/scripts/feature-package-check/cli.mjs
 
 本包没有 `*.test.mjs`：唯一的纯函数是 `rule-defaults.mjs`，上面那条 `node -e` 就是它的验收；
 `engine/README.md` 里写的 `node --test scripts/rule-engine-form.test.mjs` 在 `ui/scripts/` 下
-**不存在**，不要照着跑。界面验收在 182 流水线部署后做（本机只编辑与轻量检查，不构建、不安装）：
+**不存在**，不要照着跑。界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：
 规则能建草稿、校验、模拟、发布启用，数据桥接（若宿主放开菜单）能按协议选表单并保存。

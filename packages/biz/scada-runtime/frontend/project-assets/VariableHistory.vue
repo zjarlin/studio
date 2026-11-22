@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
 import Echart from '../components/Echart.vue'
-import request from '@scada-host/host/request.ts'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import type { VariableHistory } from './variable-runtime'
+import { ScadaRuntimeService, type VariableHistoryRow } from '../../shared/index.ts'
 import {
   alarmThresholds,
   resolveEngineeringDomain
@@ -18,11 +18,12 @@ const props = defineProps<{
   alarm?: { hihi?: number; hi?: number; lo?: number; lolo?: number } | null
 }>()
 const { t } = useI18n()
+const runtimeService = requireService(ScadaRuntimeService)
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const error = ref('')
-const rows = ref<VariableHistory[]>([])
+const rows = ref<VariableHistoryRow[]>([])
 const total = ref(0)
 const page = computed(() =>
   Math.floor(Math.max(1, Math.min(100000, Number(route.query.historyPage) || 1)))
@@ -93,19 +94,19 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await request.get<{ list: VariableHistory[]; total: number }>({
-      url: '/iot/scada-asset/history',
-      params: {
-        assetId: props.assetId,
-        from: until.value - hours.value * 3600000,
-        to: until.value,
-        pageNo: page.value,
-        pageSize: 50
-      }
+    const result = await runtimeService.history({
+      assetId: props.assetId,
+      from: until.value - hours.value * 3600000,
+      to: until.value,
+      pageNo: page.value,
+      pageSize: 50
     })
     if (disposed || current !== sequence) return
     rows.value = result.list
-    total.value = result.total
+    // `<ElPagination :total>` 只认 number（Element Plus 用 `typeof total !== 'number'` 判「没传」），
+    // 而后端 `total` 是 Kotlin Long 序列化出来的字符串。本包不依赖 `@ui-kit/utils`，
+    // 就地收敛：非法值退化成 0，而不是让 `NaN` 把分页条整块吃掉。
+    total.value = Math.max(0, Math.trunc(Number(result.total ?? 0) || 0))
   } catch (cause) {
     if (!disposed && current === sequence) error.value = String((cause as Error).message ?? cause)
   } finally {

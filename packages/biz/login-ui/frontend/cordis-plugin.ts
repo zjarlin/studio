@@ -1,4 +1,4 @@
-import { registerSettingsTab } from '@zjarlin/layout'
+import { LAYOUT_SETTINGS_SLOT } from '@zjarlin/layout'
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import LoginSettingsTab from './LoginSettingsTab.vue'
 import { t } from './i18n'
@@ -13,7 +13,7 @@ export default createPluginMarketRegistration({
     name: 'login-ui/settings',
     inject: ['layout'],
     apply(ctx) {
-      registerSettingsTab(ctx, {
+      ctx.layout.register(LAYOUT_SETTINGS_SLOT, {
         id: 'login',
         title: t('login.tab'),
         order: -100,

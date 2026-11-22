@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import type { TemplateOption } from '../../../../../shared/index.ts'
 
 /**
  * 接收方式与按类型绑定的通知模板。
@@ -8,11 +9,6 @@ import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
  * 属于同一职责（“这条告警怎么送出去”），表单只负责编排和提交。
  * WebSocket（value=4）不需要模板，命中后只提示已开启实时弹窗。
  */
-interface TemplateOption {
-  code: string
-  name?: string
-}
-
 const props = defineProps<{
   receiveTypes: number[]
   smsTemplateCode?: string

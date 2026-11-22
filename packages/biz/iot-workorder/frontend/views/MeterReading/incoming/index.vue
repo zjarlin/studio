@@ -173,7 +173,8 @@ import { formatTime } from '@ui-kit/utils/format-time'
 import { ref } from "vue";
 import { useRouter } from 'vue-router'
 import { Search, Grid, Expand, CirclePlus } from '@element-plus/icons-vue';
-import * as equipmentApi from '@iot-workorder/api/iot/equipment/equipmentx'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DeviceDataService, EquipmentService } from '../../../../shared/index.ts'
 import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 
 import DrawerForm from './drawerForm.vue'
@@ -181,9 +182,11 @@ import UserInfoPanel from './components/UserInfoPanel.vue'
 import DeviceCardGrid from './components/DeviceCardGrid.vue';
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import DeviceCategoryTag from './components/DeviceCategoryTag.vue'
-import { getDeviceSendCommand } from '@iot-workorder/api/iot/equipment/device-data';
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useFixedDeviceCategory } from './device-category/useFixedDeviceCategory'
+
+const equipmentService = requireService(EquipmentService)
+const deviceDataService = requireService(DeviceDataService)
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { profile } = resolveSystemServices(inject)
 
@@ -229,7 +232,7 @@ const sendIn = async (status?: any, id?: any) => {
   }
   sendCommandForm.deviceId = id
   try {
-    const res = await getDeviceSendCommand(sendCommandForm)
+    const res = await deviceDataService.getDeviceSendCommand(sendCommandForm)
     console.log(res);
     if (res.code == 0) {
       message.success('下发成功')
@@ -239,7 +242,7 @@ const sendIn = async (status?: any, id?: any) => {
         password: ''
       }
     } else {
-      message.error(res.msg)
+      message.error(res.msg || '指令下发失败')
     }
     // 刷新列表
     await getList()
@@ -250,7 +253,7 @@ const sendIn = async (status?: any, id?: any) => {
 
 /** 删除按钮操作 */
 const handleDelete = async (row: any) => {
-  await equipmentApi.deleteEquipment(row.id)
+  await equipmentService.deleteEquipment(row.id)
   // 刷新列表
   await getList()
 }
@@ -268,7 +271,7 @@ const getList = async () => {
   loading.value = true;
   try {
     await applyCategoryFilter(queryParams)
-    const data = await equipmentApi.getEquipmentPage(queryParams)
+    const data = await equipmentService.getEquipmentPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -285,7 +288,7 @@ const badgeLiist = reactive([
   { name: "未激活", value: 0 },
 ])
 const getStatusCount = async () => {
-  const res = await equipmentApi.getStatusCount(await applyCategoryFilter({}))
+  const res = await equipmentService.getStatusCount(await applyCategoryFilter({}))
 
   badgeLiist[0].value = res.state1
   badgeLiist[1].value = res.state2

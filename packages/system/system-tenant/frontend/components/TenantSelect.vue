@@ -9,13 +9,9 @@ import { computed, ref, watch, inject } from 'vue'
 import { checkPermi, checkRole, createTranslator, getVisitTenantId, setVisitTenantId } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { tenantSelectMessages } from './messages'
+import type { TenantOption } from '../../shared/index.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { tenant } = resolveSystemServices(inject)
-
-interface TenantOption {
-  id: string
-  name: string
-}
 
 // 词条走宿主 i18n 端口（`@ui-kit/host` 的 createTranslator）：包内不直接 import vue-i18n，
 // 否则换宿主时要额外声明一份 i18n 依赖；缺失的词条自动回落到本包自带的文案。

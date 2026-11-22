@@ -29,7 +29,7 @@
 </template>
 
 <script lang="ts" setup>
-import { HttpConfig, IoTDataBridgeConfigType } from '../api'
+import { HttpConfig, IoTDataBridgeConfigType } from '../../../../../../shared/index.ts'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@ui-kit/utils/is'
 import KeyValueEditor from './components/KeyValueEditor.vue'

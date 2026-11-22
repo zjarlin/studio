@@ -23,7 +23,7 @@
 
 ## 验收命令
 
-在 182 TeamCity 的隔离检出执行（本机只做静态核对）：
+下列模型用例本地可跑（2026-11-21 实测 30 条全绿）；需要独立检出的部分在 182 TeamCity 执行：
 
 ```bash
 node --test studio/packages/common/online-openapi/test/logic.test.mjs

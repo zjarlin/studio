@@ -178,7 +178,7 @@ import { ComponentLibraryDrawer } from '@iot-assembly/views/iot/assembly/public'
 import TreeCascader from '@ui-kit/components/TreeCascader/TreeCascader.vue'
 import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
-import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
+import { IOT_DEVICE_SERVICE_TOKEN, type AssetTreeRow, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
 import {
     categoryIdsOf,
     categoryTreeOptions,
@@ -194,8 +194,6 @@ import {
 } from './asset-tree.mjs'
 
 defineOptions({ name: 'IotAssets' })
-
-type TreeRow = { id: string; name: string; children?: TreeRow[] }
 
 const productLoading = ref(false)
 const deviceLoading = ref(false)

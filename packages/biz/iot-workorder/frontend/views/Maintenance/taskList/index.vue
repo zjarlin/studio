@@ -99,15 +99,17 @@
 import { computed, ref, watch, onActivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TaskForm from './addForm.vue'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { pageTotal } from '@ui-kit/utils/paging'
 import {
-  deleteTask,
-  deleteTasks,
-  getTaskPage,
+  MaintenanceTaskService,
   statusOptions,
   statusType,
-  taskDetailPath
-} from './api/task'
-import type { MaintenanceTask } from './api/task'
+  taskDetailPath,
+  type MaintenanceTask
+} from '../../../../shared/index.ts'
+
+const taskService = requireService(MaintenanceTaskService)
 
 const route = useRoute()
 const router = useRouter()
@@ -132,7 +134,7 @@ const load = async () => {
   loading.value = true
   selected.value = []
   try {
-    const result = await getTaskPage({
+    const result = await taskService.getTaskPage({
       keyword: typeof route.query.keyword === 'string' ? route.query.keyword : undefined,
       taskStatus:
         typeof route.query.status === 'string' &&
@@ -144,8 +146,11 @@ const load = async () => {
     })
     if (requestGeneration !== generation) return
     list.value = result.list
-    total.value = result.total
-    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    // `total` 直接进 `<el-pagination :total>`，必须是 number：Element Plus 收到字符串
+    // 会判成「没传 total」并整块吞掉分页条。业务侧按同一口径换算一次，下面算末页也用同一个值。
+    const count = pageTotal(result.total)
+    total.value = count
+    const lastPage = Math.max(1, Math.ceil(count / pageSize))
     if (pageNo.value > lastPage)
       await router.replace({
         query: { ...route.query, page: lastPage === 1 ? undefined : String(lastPage) }
@@ -190,7 +195,7 @@ const remove = async (id: string) => {
   if (deleting.value || !(await confirmDelete())) return
   deleting.value = true
   try {
-    if (await deleteTask(id)) {
+    if (await taskService.deleteTask(id)) {
       message.success('删除成功')
       await load()
     } else message.warning('任务未删除，请刷新后重试')
@@ -202,7 +207,7 @@ const removeSelected = async () => {
   if (!selected.value.length || deleting.value || !(await confirmDelete())) return
   deleting.value = true
   try {
-    if (await deleteTasks(selected.value)) {
+    if (await taskService.deleteTasks(selected.value)) {
       message.success('删除成功')
       await load()
     } else message.warning('任务未删除，请刷新后重试')

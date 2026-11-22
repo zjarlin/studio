@@ -1,30 +1,9 @@
 <script setup lang="ts">
-import {
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
-  ref,
-  type Component,
-  type ComponentPublicInstance
-} from 'vue'
-import type { EventPayload, NodeDataRequest, SymbolNodeView } from '../plugin/types.d.mts'
+import { onActivated, onBeforeUnmount, onDeactivated, ref, type ComponentPublicInstance } from 'vue'
+import type { EventPayload, NodeDataRequest } from '../plugin/types.d.mts'
 import { useDrawableCanvas } from './useDrawableCanvas'
 import type { DrawableCanvas } from './drawable-dom'
-
-interface ComponentNode {
-  node: SymbolNodeView
-  component: Component
-  x: number
-  y: number
-  scale: number
-  rotation: number
-  width: number
-  height: number
-  /** 宿主注入的页面数据；设计态同样可读，便于所见即所得。 */
-  data?: Record<string, unknown>
-  /** 鼠标事件是否交给组件：设计态为 false，组件内部仍可渲染只读预览。 */
-  interactive?: boolean
-}
+import type { ComponentNode } from './types.ts'
 const props = defineProps<{
   nodes: ComponentNode[]
   viewport: { x: number; y: number; scale: number }

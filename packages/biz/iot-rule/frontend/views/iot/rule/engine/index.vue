@@ -131,12 +131,20 @@
 </template>
 
 <script setup lang="ts">
-import { RuleEngineApi, type RuleDraft, type RuleExecution, type RuleLifecycleState } from './api'
+import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import {
+  RuleEngineService,
+  type RuleDraft,
+  type RuleExecution,
+  type RuleLifecycleState,
+  type StatusTagType
+} from '../../../../../shared/index.ts'
 import { formatTime } from '@ui-kit/utils/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
 
 defineOptions({ name: 'IoTGeneralRuleEngine' })
 
+const engineService = requireService(RuleEngineService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<RuleDraft[]>([])
@@ -159,8 +167,6 @@ const statusOptions = [
   { label: '已发布', value: 'PUBLISHED' },
   { label: '已停用', value: 'DISABLED' }
 ]
-
-type StatusTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
 
 const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTagType } =>
   ({
@@ -186,7 +192,7 @@ const actionSummary = (dsl: RuleDraft['dsl']) => dsl.then.map((item) => item.act
 const getList = async () => {
   loading.value = true
   try {
-    const page = await RuleEngineApi.page(queryParams)
+    const page = await engineService.page(queryParams)
     list.value = page.list
     total.value = page.total
   } finally {
@@ -207,7 +213,7 @@ const resetQuery = () => {
 const openForm = (type: 'create' | 'update', id?: string) => formRef.value?.open(type, id)
 
 const handleValidate = async (row: RuleDraft) => {
-  const result = await RuleEngineApi.validate(row.id)
+  const result = await engineService.validate(row.id)
   if (result.valid) message.success('DSL 校验通过')
   else message.error(result.issues[0]?.message ?? 'DSL 校验失败')
   await getList()
@@ -216,15 +222,15 @@ const handleValidate = async (row: RuleDraft) => {
 const handlePublish = async (row: RuleDraft) => {
   try {
     await message.confirm('发布后将生成不可变版本并开始周期评估，是否继续？')
-    const version = await RuleEngineApi.publish(row.id, row.version)
+    const version = await engineService.publish(row.id, row.version)
     message.success(`已发布 v${version.version}`)
     await getList()
   } catch {}
 }
 
 const handleToggle = async (row: RuleDraft, enable: boolean) => {
-  if (enable) await RuleEngineApi.enable(row.id)
-  else await RuleEngineApi.disable(row.id)
+  if (enable) await engineService.enable(row.id)
+  else await engineService.disable(row.id)
   message.success(enable ? '规则已启用' : '规则已停用')
   await getList()
 }
@@ -233,7 +239,7 @@ const openEvidence = async (row: RuleDraft) => {
   evidenceVisible.value = true
   evidenceLoading.value = true
   try {
-    executions.value = await RuleEngineApi.executions(row.id, 100)
+    executions.value = await engineService.executions(row.id, 100)
   } finally {
     evidenceLoading.value = false
   }
@@ -242,7 +248,7 @@ const openEvidence = async (row: RuleDraft) => {
 const handleDelete = async (id: string) => {
   try {
     await message.delConfirm()
-    await RuleEngineApi.delete(id)
+    await engineService.delete(id)
     message.success('删除成功')
     await getList()
   } catch {}

@@ -109,8 +109,13 @@ export interface SessionClaims {
   readonly sessionExpiresAt: number
 }
 
-/** 用户存储与持久会话能力的唯一接口。 */
-export interface AuthStore {
+/**
+ * 认证的持久化仓储：用户快照、资料/密码写回与持久会话。
+ *
+ * 认证是复杂业务（口令、令牌、会话撤销、权限快照），由 `AuthenticationServiceImpl`
+ * 注入本 Repository；命名统一用 `Repository`，不要再新增 `*Store`。
+ */
+export interface AuthRepository {
   findByUsername(username: string): Promise<AuthUser | null>
   findById(userId: number): Promise<AuthUser | null>
   updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean>
@@ -121,5 +126,3 @@ export interface AuthStore {
   assertSession(claims: SessionClaims, now: number): Promise<void>
 }
 
-/** 兼容宿主原有命名。 */
-export type AuthenticationStore = AuthStore

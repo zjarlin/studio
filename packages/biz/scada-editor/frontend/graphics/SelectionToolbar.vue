@@ -38,8 +38,8 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
 const hidden = computed(() => props.selection.hidden === true)
+// 装饰段取值就地内联：它依赖这一行常量，属于组件私有派生类型，不值得单开一份类型文件。
 const sections = ['background', 'border', 'shadow'] as const
-type Section = (typeof sections)[number]
 
 // 符号图元按调色板换状态，基本形状换填充色：同一个位置两种语义，但都只有一组可见色块。
 const paletteMode = computed(() => (props.selection.kind === 'node' ? 'state' : 'fill'))
@@ -58,7 +58,7 @@ function toggleHidden() {
   emit('patch', { hidden: !hidden.value })
 }
 
-function toggleSection(section: Section) {
+function toggleSection(section: (typeof sections)[number]) {
   emit('decoration', toggleDecorationSection(props.selection.decoration, section, !decorationSectionOn(props.selection.decoration, section)))
 }
 

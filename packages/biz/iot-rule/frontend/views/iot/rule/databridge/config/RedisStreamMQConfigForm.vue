@@ -29,7 +29,7 @@
   </el-form-item>
 </template>
 <script lang="ts" setup>
-import { IoTDataBridgeConfigType, RedisStreamMQConfig } from '../api'
+import { IoTDataBridgeConfigType, RedisStreamMQConfig } from '../../../../../../shared/index.ts'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@ui-kit/utils/is'
 

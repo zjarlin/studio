@@ -129,6 +129,6 @@ node studio/scripts/feature-package-check/cli.mjs
   `ui/scripts/{access-instances,protocol-setup,ingestion-fields,modbus-configuration}.e2e.mjs`、
   `ui/scripts/{connection-endpoint,product-template,modbus-mapping,connection-parameters,protocol-address,assembly-i18n}.test.mjs`、
   `./studio/kotlin test -m iot-assembly` —— **这些文件在当前仓库里都不存在**，不要照着跑。
-- 界面验收在 182 流水线部署后做（本机只编辑与只读静态检查，不构建、不安装）：产品/设备详情能进
+- 界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：产品/设备详情能进
   七个页签、组件库能建「协议 + 物模型」组件、接入页能加连接并试读、保存后重进数据一致、
   未调 `installAssemblyPanels()` 时页签显示「未注册详情面板」（负样本）。
