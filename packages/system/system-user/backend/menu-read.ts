@@ -27,16 +27,61 @@
  * `status_dictText` 不是数据库列，是 Ktor 的 `DictionaryTranslationEngine` 在
  * 序列化阶段按 `common_status` 字典把 `status` 翻成「开启/关闭」后塞进来的。
  * 不做这一步，前端 `el-tag` 会显示 `1` 而不是「开启」。
+ *
+ * ## 四、字典查不到时是**键缺失**，不是空串
+ *
+ * 182 实测（2026-11-23，`pv34` / `pv63` / `pv68`）：把一行的 `status` 改成字典里
+ * 没有的 `9`，六条读路径的响应里**都没有** `status_dictText` 这个键 ——
+ * 不是 `""`、不是 `null`。`get?id=1089`（status=9）的完整键集是
+ * `…, visible, parent, parentId`，到此为止。
+ *
+ * 早先的实现写 `labels.get(...) ?? ''`，那会让 `'status_dictText' in row` 为真、
+ * 前端 `el-tag` 画一个空标签而不是不画。改成键缺失后，`status_dictText` 在类型上
+ * 也是可选的（`MenuView.status_dictText?: string`）。
+ *
+ * ## 五、`get` / `page` / `list-by-condition` 是**第四份**形状
+ *
+ * 上一节那两份（`list` 家族 / `tree` 家族）的 `parent` 都是**裸 id 字符串**。
+ * 但 `get` / `page` / `POST list-by-condition` 走的是另一条序列化路径
+ * （`buildResponseFetcher` 把 `fetchPaths` 的 `parentId` 规范化成 `parent.id`，
+ * 父级连标量一起取回），于是 `parent` 是**内联对象**，而且 `parentId` 的取值规则
+ * 也跟着变。182 精确实测（`pv34` / `pv55` / `pv56` / `pv59` / `pv64` / `pv66` / `pv72`）：
+ *
+ * | `parent_id` | `list` / `tree` / `breadcrumb` | `get` / `page` / `list-by-condition` |
+ * | --- | --- | --- |
+ * | `NULL` | 无 `parent` 键，`parentId: null` | 无 `parent` 键，`parentId: null` |
+ * | `0`（库里没有 0 号行） | `parent: "0"`，`parentId: "0"` | **无 `parent` 键**，`parentId: null` |
+ * | `777`（悬空） | `parent: "777"`，`parentId: "777"` | **无 `parent` 键**，`parentId: null` |
+ * | `1185`（真行） | `parent: "1185"`，`parentId: "1185"` | `parent: {…父行标量…}`，`parentId: "1185"` |
+ *
+ * 判据是**父行在不在表里**：`AssociationIdPropertyWriter` 取的是 `associated?.id`，
+ * 关联解析不到就写 `null`（而 `NON_NULL` 序列化让 `parent` 键整个消失）。
+ * `list` 家族恰好相反 —— 那边 `parent` 直出原始外键值，所以 `0` 与悬空都照原样。
+ *
+ * 内联的 `parent` 对象是「完整标量 + `status_dictText`」，但它**没有**自己的
+ * `parent` / `parentId` 键（`pv68`：`get?id=1089` 的 `parent` 是 1084，
+ * 键集到 `status_dictText` 为止），所以不能套用 {@link MenuView}。
  */
 
+import { platformError } from '@zjarlin/platform-http/shared'
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
   type ConditionClause,
-  likeClause,
+  type EntityConditionSpec,
+  type EntityScalar,
+  type ParameterConditions,
+  type QueryFieldSpec,
+  EMPTY_CLAUSE,
   andCondition,
+  countRows,
+  entityConditions,
+  likeClause,
+  optional,
+  optionalText,
+  parameterConditions,
+  readRows,
   type Ordering,
   type ProjectionColumn,
-  readRows,
 } from '@zjarlin/system-api/backend'
 
 import type { MenuCatalogDbConnection } from './contract.ts'
@@ -158,7 +203,13 @@ export interface MenuView extends MenuHierarchyRow {
   readonly updateTime: string
   readonly type: number
   readonly sort: number
-  readonly status_dictText: string
+  /**
+   * 字典翻译；**查不到时键缺失**（不是空串），见文件头第四节。
+   *
+   * 所以这里是可选属性而不是 `string`：`'status_dictText' in row` 必须能返回假，
+   * 否则前端 `el-tag` 会画一个空标签。
+   */
+  readonly status_dictText?: string
   readonly parent?: string
   readonly permission?: string
   readonly path?: string
@@ -187,9 +238,72 @@ export interface MenuSimpleView {
   readonly id: string
   readonly name: string
   readonly parentId: string | null
-  /** 只在 `parent_id` 指向真实行时出现。 */
+  /** 只在 `parent_id` 有值时出现（裸外键值，不看父行在不在）。 */
   readonly parent?: string
 }
+
+/**
+ * `get` / `page` / `POST list-by-condition` 里的父级内联对象。
+ *
+ * 键集 = `MenuView` 的标量段（`id` / `createTime` / `updateTime` / 12 个标量 /
+ * `status_dictText`），**没有** `parent` / `parentId` / `children` / `childrenIds`。
+ * 182 实测（`pv64` / `pv68`）：`get?id=1089` 的 `parent` 键集到 `status_dictText`
+ * 为止，`1084` 自己挂在 `1083` 下也不会再嵌一层。
+ */
+export interface MenuParentView {
+  readonly id: string
+  readonly createTime: string
+  readonly updateTime: string
+  readonly alwaysShow?: boolean
+  readonly component?: string
+  readonly componentName?: string
+  readonly icon?: string
+  readonly keepAlive?: boolean
+  readonly name: string
+  readonly path?: string
+  readonly permission?: string
+  readonly sort: number
+  readonly status: number
+  readonly type: number
+  readonly visible?: boolean
+  readonly status_dictText?: string
+}
+
+/**
+ * `get` / `page` / `POST list-by-condition` 的行形状（文件头第五节）。
+ *
+ * 与 {@link MenuView} 的两处差别：`parent` 是内联对象，`parentId` 在父行解析不到时
+ * 是 `null`（不是原始外键值）。
+ */
+export interface MenuCrudView extends MenuHierarchyRow {
+  readonly createTime: string
+  readonly updateTime: string
+  readonly type: number
+  readonly sort: number
+  readonly status_dictText?: string
+  readonly parent?: MenuParentView
+  readonly permission?: string
+  readonly path?: string
+  readonly icon?: string
+  readonly component?: string
+  readonly componentName?: string
+  readonly visible?: boolean
+  readonly keepAlive?: boolean
+  readonly alwaysShow?: boolean
+}
+
+/** `/system/menu/page` 的响应：`total` 是**字符串**（Kotlin `PageResult.total: Long`）。 */
+export interface MenuPage {
+  readonly list: readonly MenuCrudView[]
+  readonly total: string
+}
+
+/**
+ * `page` / 六个别名共用的条件：参数名 → 原始字符串数组。
+ *
+ * 就是 `legacy-conditions.ts` 的 `ParameterConditions`；起别名只为读起来贴合菜单。
+ */
+export type MenuConditions = ParameterConditions
 
 export class MenuReadService {
   constructor(private readonly db: MenuCatalogDbConnection) {}
@@ -268,13 +382,170 @@ export class MenuReadService {
     }
   }
 
-  /** 原始行 → 标量形状，并补 `status_dictText`。 */
+  /**
+   * `GET /system/menu/get?id=`。
+   *
+   * 形状与 `page` 的行相同（第四份，文件头第五节）：`parent` 是内联对象、
+   * `parentId` 在父行解析不到时是 `null`。不存在时回 `null`（不是 404）——
+   * 182 实测 `pv67`：`get?id=999999` 是 `200 data:null`。
+   *
+   * `id` 由路由层的 `legacyIdentifier` 解析（缺 → `请求参数 id 不能为空`，
+   * 空串 / 非数字 → `请求参数 id 格式错误`）。
+   */
+  async findOne(id: string): Promise<MenuCrudView | null> {
+    const rows = await this.menuRows(
+      (qb) => qb.where(`CAST(${MENU_ALIAS}.id AS TEXT) = :menuGetId`, { menuGetId: id }),
+      [],
+      { limit: 1 },
+    )
+    const [view] = await this.crudViews(rows)
+    return view ?? null
+  }
+
+  /**
+   * `GET /system/menu/page?pageNo=&pageSize=`。
+   *
+   * 逐条对齐 `PersistentCrudOperations.page`（与 `DeptReadService.findPage` 同一份
+   * 判据表，因为那是平台通用实现，两边没有任何表相关的分支）。182 实测
+   * （`pv65`，`wt-jvm-post` / `wt_dept_cmp`，全表 926 行）：
+   *
+   * | 输入 | 结果 |
+   * | --- | --- |
+   * | `pageSize ∈ {-1, 0, 2147483647}` | 全量、`ORDER BY id DESC`，`total` = 926；**无视 `pageNo`**（`pageNo=3` / `2` 都回第一页） |
+   * | 其余且 `pageNo <= 0` | `{list: [], total: "0"}`（不是全表数） |
+   * | 其余且 `pageSize <= -2` | `pageSize=-2` 单独是 `offset is too big`；`pageSize=-2&pageNo=0` 先命中上一条回空页 |
+   * | `offset >= 总行数` | `{list: [], total: "926"}`（`pageNo=464&pageSize=2` 恰好越界） |
+   * | `pageSize = 2147483646&pageNo=2` | 第二页、0 行（`2147483646` 是正常分页，不触发「不限」） |
+   *
+   * **唯一的偏离**是 `pageSize <= -2` 的文案：JVM 回 `offset is too big`（Jimmer
+   * 内部守卫的英文），这里回 400 `分页范围非法`，与 `system-foundation` /
+   * `system-runtime-crud` / 部门 / 角色的既有口径一致 —— 四个模块各回一种文案比
+   * 偏离本身更难排查。台账已按「有意偏离」记账。
+   *
+   * 行序是 `ORDER BY id DESC`（不是 `sort`）：实测 `page` 与
+   * `list-by-condition` 的第一页都是 `6208, 6207, …`，而 `list` 是 `sort ASC, id ASC`。
+   */
+  async findPage(
+    pageNo: number,
+    pageSize: number,
+    conditions: MenuConditions = {},
+  ): Promise<MenuPage> {
+    const built = parameterConditions(
+      conditions,
+      MENU_QUERY_FIELDS,
+      // 菜单没有 `tenant_id` 列，所以永远不加租户条件（`visitTenantId` 传 `null`），
+      // 那个列名参数也就不会被用到 —— 但仍要传一个合法的表限定列名。
+      null,
+      this.db.dialect,
+      `${MENU_ALIAS}.tenantId`,
+    )
+    if (pageSize === -1 || pageSize === 0 || pageSize === NO_LIMIT) {
+      const rows = await this.menuRows((qb) => andCondition(qb, built), MENU_ORDER_BY_ID_DESC)
+      return { list: await this.crudViews(rows), total: String(rows.length) }
+    }
+    if (pageNo < 1) {
+      return { list: [], total: '0' }
+    }
+    if (pageSize < -1) {
+      throw platformError('validation', '分页范围非法')
+    }
+    const offset = (pageNo - 1) * pageSize
+    const total = String(await this.menuCount(built))
+    if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
+      // 这一页不可能有数据，但 `total` 仍要真实：前端拿它算总页数。
+      return { list: [], total }
+    }
+    const rows = await this.menuRows(
+      (qb) => andCondition(qb, built),
+      MENU_ORDER_BY_ID_DESC,
+      { limit: pageSize, offset },
+    )
+    return { list: await this.crudViews(rows), total }
+  }
+
+  /**
+   * `POST /system/menu/list-by-condition`。
+   *
+   * 走 `PersistentCrudOperations.listByCondition` → `buildCondition`（拿一个实体当
+   * 条件），与 `page` / 六个别名的 `buildParameterCondition`（按 `queryFields` 拼条件）
+   * **不是同一条路径**。182 实测（`pv58` / `pv71`，`wt-jvm-post` / `wt_dept_cmp`）：
+   *
+   * | 请求体 | 结果 |
+   * | --- | --- |
+   * | `{}` / 空体 / 字面量 `null` | 无条件，926 行，`ORDER BY id DESC` |
+   * | `{"name":"流程"}` | 32 行（`ilike '%流程%'`，**不 trim**：`"流程 "` 回 0 行） |
+   * | `{"name":123}` | **0 行**（数字被强转成 `"123"` 再当模糊串） |
+   * | `{"component":"INFRA"}` | 14 行（大小写不敏感） |
+   * | `{"alwaysShow":1}` / `{"alwaysShow":"true"}` | 925 行（Jackson 宽松强转） |
+   * | `{"sort":1.9}` | 按 `1` 过滤（浮点截断）；`{"sort":"2"}` 按 `2` |
+   * | `{"parentId":1185}` / `{"updaterId":1}` / `{"creatorId":1}` | **926 行**（id 视图别名被 `supportsEntityCondition()` 跳过） |
+   * | `{"children":[]}` / `{"menuIds":[]}` | 926 行（集合同理跳过） |
+   * | `{"parent":{}}` / `{"updater":{"id":1}}` | 926 行（关联只做形状校验） |
+   * | `{"parentId":"abc"}` / `{"visible":"abc"}` | 400（Jackson 英文栈，TS 归一成 `请求参数 <name> 格式错误`） |
+   * | `{"parent":1185}` / `{"children":5}` | 400（关联位置给裸标量 / 集合位置给标量） |
+   * | `{"zzz":1}` | 926 行（未知键被忽略） |
+   *
+   * 请求体形状错误（数组、标量、坏 JSON）在路由层拦成 400；关联字段给了裸标量也
+   * 拦成 400 —— JVM 那里是 Jackson 的英文 `Cannot construct instance of …$Builder`，
+   * 前端没有任何分支按它分类。
+   */
+  async findListByCondition(
+    condition: Readonly<Record<string, unknown>>,
+  ): Promise<readonly MenuCrudView[]> {
+    const built = entityConditions(condition, MENU_ENTITY_SPEC, this.db.dialect)
+    const rows = await this.menuRows(
+      (qb) => andCondition(qb, built),
+      MENU_ORDER_BY_ID_DESC,
+    )
+    return this.crudViews(rows)
+  }
+
+  /** 原始行 → 标量形状，并补 `status_dictText`（查不到即键缺失）。 */
   private async scalarViews(rows: readonly MenuReadRow[]): Promise<readonly MenuView[]> {
     const labels = await this.statusLabels()
-    return rows.map((row) => {
-      const view = menuViewOf(row)
-      return { ...view, status_dictText: labels.get(String(view.status)) ?? '' }
-    })
+    return rows.map((row) => menuViewOf(row, labels))
+  }
+
+  /**
+   * 原始行 → 第四份形状（`get` / `page` / `list-by-condition`）。
+   *
+   * 父级单独查一次而不是 JOIN：父级的形状是「标量 + 字典翻译」的子集，用 JOIN 会
+   * 多出一列 `parent_*` 前缀映射，且同一父级会被重复取回。这里按需去重，一条
+   * `IN` 拿到全部父级。
+   *
+   * 查不到（`parent_id = 0`、或指向已删除的菜单）时父级为 `undefined`：
+   * `parent` 键缺失、`parentId` 输出 `null` —— 这是 `AssociationIdPropertyWriter`
+   * 的取值（`associated?.id`），也是 182 上 `parent_id = 0` 那行的实测结果
+   * （`pv59`：`get?id=1083` 的 `parentId` 是 `null`，而 `list` 里同一行是 `"0"`）。
+   */
+  private async crudViews(rows: readonly MenuReadRow[]): Promise<readonly MenuCrudView[]> {
+    if (rows.length === 0) {
+      return []
+    }
+    const labels = await this.statusLabels()
+    const parents = await this.parentRows(rows)
+    return rows.map((row) => menuCrudViewOf(
+      row,
+      labels,
+      row.parent_id === null ? undefined : parents.get(String(row.parent_id)),
+    ))
+  }
+
+  /** 父级行：一条 `IN` 取全部（见 {@link crudViews}）。 */
+  private async parentRows(
+    rows: readonly MenuReadRow[],
+  ): Promise<ReadonlyMap<string, MenuReadRow>> {
+    const ids = [...new Set(rows.map((row) => row.parent_id).filter((id) => id !== null))]
+      .map((id) => String(id))
+    if (ids.length === 0) {
+      return new Map()
+    }
+    const found = await this.menuRows(
+      (qb) => qb.where(`CAST(${MENU_ALIAS}.id AS TEXT) IN (:...parentMenuIds)`, {
+        parentMenuIds: ids,
+      }),
+    )
+    return new Map(found.map((row) => [String(row.id), row]))
   }
 
   /**
@@ -316,6 +587,7 @@ export class MenuReadService {
   private menuRows(
     where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
     order: readonly Ordering[] = [],
+    page?: { readonly limit: number; readonly offset?: number },
   ): Promise<MenuReadRow[]> {
     return readRows<MenuReadRow>({
       manager: this.db.manager(),
@@ -324,8 +596,118 @@ export class MenuReadService {
       columns: MENU_COLUMNS,
       where,
       order,
+      ...(page === undefined ? {} : { page }),
     })
   }
+
+  /** 与 {@link menuRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
+  private menuCount(built: ConditionClause): Promise<number> {
+    return countRows({
+      manager: this.db.manager(),
+      entity: MENU_ENTITY,
+      alias: MENU_ALIAS,
+      where: (qb) => andCondition(qb, built),
+    })
+  }
+}
+
+/** `Int.MAX_VALUE`：Jimmer 用它表示「不限」，见 {@link MenuReadService.findPage}。 */
+const NO_LIMIT = 2147483647
+
+/**
+ * `page` 与六个别名共用的 `ORDER BY id DESC`。
+ *
+ * 必须写表限定的原始列名：投影里 `id` 被改成 `CAST(... AS TEXT) AS id`，
+ * `ORDER BY id` 在两种方言里都优先解析成那个文本别名，于是变成字典序
+ * （`'9…'` 落在 `'101…'` 后面）。同一个坑在 `system-foundation` 与部门读侧都踩过。
+ */
+const MENU_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'm.id', direction: 'DESC' }]
+
+/**
+ * `queryFields` 的十三个条件（契约 `MODEL:systemMenu`，见 `menu_contract.json`）。
+ *
+ * 运算符与 `errorName` 逐条来自契约，不是猜的：
+ *
+ * | 参数 | 运算符 | 实测（`pv58`，`wt-jvm-post` / `wt_dept_cmp`） |
+ * | --- | --- | --- |
+ * | `alwaysShow` | EQ bool | `true` 回 925 行；`1` / `TRUE` → 400 `请求参数 alwaysShow 格式错误` |
+ * | `component` / `componentName` / `icon` / `path` / `permission` | EQ text | `abc` 回 0 行（**精确等值**，不是 LIKE） |
+ * | `keepAlive` / `visible` | EQ bool | `abc` → 400 `请求参数 keepAlive` / `visible 格式错误` |
+ * | `name` | LIKE(ANYWHERE) | `流程` 回 32 行 |
+ * | `parentId` | EQ long（id 视图） | `1185` 回 3 行；`abc` → 400 `请求参数 id 格式错误`（文案是 `id`，不是 `parentId`） |
+ * | `sort` / `status` / `type` | EQ int | `status=9` 回 0 行（**不报错**，与 `list` 的「只能是 0 或 1」不同） |
+ *
+ * 三处边界（`pv58`）：
+ * - 重复键取**第一个**（`?name=a&name=b` 回 44 行，不报错）—— 与 `list` 的
+ *   `single`（重复即 400）不是同一条路径；
+ * - `?name=`（空串）等于没给；
+ * - `?pageNo=1&pageNo=2` 是 400 `请求参数 pageNo 格式错误`（委托参数，重复即 400）。
+ */
+const MENU_QUERY_FIELDS: readonly QueryFieldSpec[] = [
+  { parameter: 'alwaysShow', column: 'm.alwaysShow', kind: 'boolean', errorName: 'alwaysShow' },
+  { parameter: 'component', column: 'm.component', kind: 'text', errorName: 'component' },
+  { parameter: 'componentName', column: 'm.componentName', kind: 'text', errorName: 'componentName' },
+  { parameter: 'icon', column: 'm.icon', kind: 'text', errorName: 'icon' },
+  { parameter: 'keepAlive', column: 'm.keepAlive', kind: 'boolean', errorName: 'keepAlive' },
+  { parameter: 'name', column: 'm.name', kind: 'like', errorName: 'name' },
+  { parameter: 'parentId', column: 'm.parentId', kind: 'long', errorName: 'id' },
+  { parameter: 'path', column: 'm.path', kind: 'text', errorName: 'path' },
+  { parameter: 'permission', column: 'm.permission', kind: 'text', errorName: 'permission' },
+  { parameter: 'sort', column: 'm.sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', column: 'm.status', kind: 'int', errorName: 'status' },
+  { parameter: 'type', column: 'm.type', kind: 'int', errorName: 'type' },
+  { parameter: 'visible', column: 'm.visible', kind: 'boolean', errorName: 'visible' },
+]
+
+/**
+ * `buildCondition` 会真正参与过滤的标量属性 —— `supportsEntityCondition()`
+ * （`!isTransient && !isFormula && !isView && !category.isList && !isAssociation`）
+ * 之后剩下的那批。
+ *
+ * 由 `SystemMenu` 的列集合与实测交叉确认（`pv71`）：
+ * `createTime` / `updateTime` 参与过滤（`buildCondition` 不看 `queryFields`，
+ * `{"createTime":"2021-02-26 02:18:24"}` 回 1 行）；`updater` / `creator` / `parent`
+ * （关联）、`children` / `childrenIds`（集合）、`parentId` / `updaterId` / `creatorId`
+ * （id 视图）**不在**这里，它们走 {@link MENU_ENTITY_IGNORED}。
+ */
+const MENU_ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
+  alwaysShow: { column: 'm.alwaysShow', kind: 'boolean' },
+  component: { column: 'm.component', kind: 'text' },
+  componentName: { column: 'm.componentName', kind: 'text' },
+  createTime: { column: 'm.createTime', kind: 'datetime' },
+  icon: { column: 'm.icon', kind: 'text' },
+  id: { column: 'm.id', kind: 'long' },
+  keepAlive: { column: 'm.keepAlive', kind: 'boolean' },
+  name: { column: 'm.name', kind: 'text' },
+  path: { column: 'm.path', kind: 'text' },
+  permission: { column: 'm.permission', kind: 'text' },
+  sort: { column: 'm.sort', kind: 'int' },
+  status: { column: 'm.status', kind: 'int' },
+  type: { column: 'm.type', kind: 'int' },
+  updateTime: { column: 'm.updateTime', kind: 'datetime' },
+  visible: { column: 'm.visible', kind: 'boolean' },
+}
+
+/**
+ * 菜单这张表的完整 `buildCondition` 判据表。
+ *
+ * `ignored` 的三类形状校验各不相同（见 `assertIgnoredShape`）：`long` 走整型强转、
+ * `longlist` / `associationlist` 要求数组、`association` 要求对象或 `null`。
+ * 于是 `{"parentId":"abc"}` 与 `{"parent":1185}` 都是 400，而 `{"parent":{}}`
+ * 与 `{"children":[]}` 是 200 —— 实测 `pv71` 逐条对上。
+ */
+const MENU_ENTITY_SPEC: EntityConditionSpec = {
+  scalars: MENU_ENTITY_SCALARS,
+  ignored: {
+    parentId: 'long',
+    updaterId: 'long',
+    creatorId: 'long',
+    children: 'associationlist',
+    childrenIds: 'longlist',
+    parent: 'association',
+    updater: 'association',
+    creator: 'association',
+  },
 }
 
 function menuHierarchyRowOf(row: MenuReadRow): MenuHierarchyRow {
@@ -351,8 +733,9 @@ function menuHierarchyRowOf(row: MenuReadRow): MenuHierarchyRow {
  * 最后两个是 Ktor 层补的（`parentId` 平铺列 + 字典翻译）。比对脚本按字节比，
  * 顺序有意义 —— 这不是「JSON 对象无序」能糊过去的：`JSON.stringify` 保序。
  */
-function menuViewOf(row: MenuReadRow): MenuView {
+function menuViewOf(row: MenuReadRow, labels: ReadonlyMap<string, string>): MenuView {
   const parentId = optionalParentId(row.parent_id)
+  const status = Number(row.status)
   return {
     id: String(row.id),
     createTime: dateTimeText(row.create_time),
@@ -366,28 +749,17 @@ function menuViewOf(row: MenuReadRow): MenuView {
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),
     sort: Number(row.sort),
-    status: Number(row.status),
+    status,
     type: Number(row.type),
     ...optional('visible', optionalBool(row.visible)),
     // 关联属性只看**外键列有没有值**，不校验父级行在不在。
     // 真库实测：12 行 `parent_id = 0` 都回 `"parent": "0"`，而库里没有 id = 0 的行。
     ...optional('parent', parentId === null ? undefined : parentId),
     parentId,
-    status_dictText: '',
+    // 字典查不到 → **键缺失**（文件头第四节）。用展开而不是 `?? ''`：
+    // 后者会让 `'status_dictText' in row` 为真、前端画一个空标签。
+    ...optional('status_dictText', labels.get(String(status))),
   }
-}
-
-/**
- * `null` / `undefined` → 不产生键；有值 → `{ [key]: value }`。
- *
- * 直接写 `...(value === null ? {} : { field: value })` 会对同一个取值求值两次，
- * 十二个可选列展开下来既难读又容易漏掉一处判断。
- */
-function optional<K extends string, V>(
-  key: K,
-  value: V | undefined,
-): Record<K, V> | Record<string, never> {
-  return value === undefined ? {} : ({ [key]: value } as Record<K, V>)
 }
 
 function menuSimpleViewOf(row: MenuReadRow): MenuSimpleView {
@@ -398,6 +770,70 @@ function menuSimpleViewOf(row: MenuReadRow): MenuSimpleView {
     // 与 `menuViewOf` 同一判据：`parent_id` 非 `null` 就有 `parent`。
     ...(parentId === null ? {} : { parent: parentId }),
     parentId,
+  }
+}
+
+/**
+ * 父级内联对象（`get` / `page` / `list-by-condition` 的 `parent`）。
+ *
+ * 键序与 `list` 的行完全一致（`id, createTime, updateTime, <12 标量>,
+ * status_dictText`），只是**没有** `parent` / `parentId` / `children` 三个。
+ * 182 实测（`pv64`）：`get?id=1089` 的 `parent` 键集到这里为止。
+ */
+function menuParentViewOf(row: MenuReadRow, labels: ReadonlyMap<string, string>): MenuParentView {
+  const status = Number(row.status)
+  return {
+    id: String(row.id),
+    createTime: dateTimeText(row.create_time),
+    updateTime: dateTimeText(row.update_time),
+    ...optional('alwaysShow', optionalBool(row.always_show)),
+    ...optional('component', optionalText(row.component)),
+    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('icon', optionalText(row.icon)),
+    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    name: String(row.name),
+    ...optional('path', optionalText(row.path)),
+    ...optional('permission', optionalText(row.permission)),
+    sort: Number(row.sort),
+    status,
+    type: Number(row.type),
+    ...optional('visible', optionalBool(row.visible)),
+    ...optional('status_dictText', labels.get(String(status))),
+  }
+}
+
+/**
+ * `get` / `page` / `list-by-condition` 的行（文件头第五节）。
+ *
+ * `parentId` **不是**原始外键值：父行解析不到时写 `null`（`0` 与悬空都是这样），
+ * 因为 `AssociationIdPropertyWriter` 取的是 `associated?.id`。`parent` 键同理 ——
+ * 关联解析不到时整个键消失（`NON_NULL` 序列化）。
+ */
+function menuCrudViewOf(
+  row: MenuReadRow,
+  labels: ReadonlyMap<string, string>,
+  parent: MenuReadRow | undefined,
+): MenuCrudView {
+  const status = Number(row.status)
+  return {
+    id: String(row.id),
+    createTime: dateTimeText(row.create_time),
+    updateTime: dateTimeText(row.update_time),
+    ...optional('alwaysShow', optionalBool(row.always_show)),
+    ...optional('component', optionalText(row.component)),
+    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('icon', optionalText(row.icon)),
+    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    name: String(row.name),
+    ...optional('path', optionalText(row.path)),
+    ...optional('permission', optionalText(row.permission)),
+    sort: Number(row.sort),
+    status,
+    type: Number(row.type),
+    ...optional('visible', optionalBool(row.visible)),
+    ...optional('parent', parent === undefined ? undefined : menuParentViewOf(parent, labels)),
+    parentId: parent === undefined ? null : String(parent.id),
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
@@ -425,21 +861,27 @@ function withChildrenIds(nodes: readonly MenuHierarchyNode<MenuView>[]): readonl
       children: withChildrenIds(node.children),
       parentId,
       childrenIds: node.children.map((child) => child.id),
-      status_dictText,
+      // `status_dictText` 是**可选**属性：字典查不到时键必须缺失，所以不能写成
+      // `status_dictText` （`exactOptionalPropertyTypes` 下那是 `string | undefined`
+      // 赋给 `string?`，宿主编译直接报错）。这一条只在 `exactOptionalPropertyTypes`
+      // 打开的仓库（`backend-ts`）里现形，包内 `bun x tsc` 看不到。
+      ...(status_dictText === undefined ? {} : { status_dictText }),
     }
   })
 }
 
-function optionalParentId(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value)
-}
-
-function optionalText(value: unknown): string | undefined {
-  return value === null || value === undefined ? undefined : String(value)
-}
-
+/**
+ * 可空布尔：`null` / `undefined` → 键缺失。
+ *
+ * 不能复用共享层的 `boolOf`：那个把任何值都翻成布尔（`boolOf(null)` 是 `false`），
+ * 而这里要区分「列是 NULL」与「列是 false」—— 前者必须让键整个消失。
+ */
 function optionalBool(value: unknown): boolean | undefined {
   return value === null || value === undefined ? undefined : Boolean(value)
+}
+
+function optionalParentId(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
 }
 
 /** 时间列在 pg 上是 `Date`、在 sql.js 上是 TEXT，统一成 `yyyy-MM-dd HH:mm:ss`。 */

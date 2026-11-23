@@ -173,25 +173,52 @@ describe('菜单目录 REST 端点', () => {
     expect(calls.reset).toEqual([17])
   })
 
-  test('未迁移的写侧端点回 NOT_HANDLED，让适配器报 404 而不是空结果', async () => {
+  test('十二条端点全部真实注册：没有一条落回 NOT_HANDLED', async () => {
     const { api } = recordingApi()
     const module = menuRouteApp(recordingRead().read, api)
-    // 读侧五个端点已迁（见下一条用例），这里只剩写侧：CRUD 依赖 Kotlin
-    // `MenuOverrides` / `CrudMutationSpi` 的生命周期钩子，TS 侧还没有对应 SPI。
-    // 同时覆盖「方法不对」的组合（`GET metadata/sync` 之类）：它们也不能被
-    // 宽松匹配吃掉，否则前端把 GET 打成 POST 时会拿到一个空结果而不是 404。
+    // 写侧与树写侧**不传**：那十条路由仍然存在（`app.routes` 反查得到），只是
+    // 调用即抛。这条用例证明的是「路由表」，不是「服务实现」——
+    // 「调用即抛」的文案由 `menu-write.test.ts` / `menu-tree-write.test.ts` 覆盖。
+    const registered = new Set(module.routes.map((route) => `${route.method} ${route.path}`))
     for (const [method, path] of [
+      ['GET', '/system/menu/list'],
+      ['GET', '/system/menu/simple-list'],
+      ['GET', '/system/menu/list-all-simple'],
+      ['GET', '/system/menu/tree'],
+      ['GET', '/system/menu/breadcrumb'],
+      ['GET', '/system/menu/page'],
       ['GET', '/system/menu/get'],
+      ['POST', '/system/menu/list-by-condition'],
       ['POST', '/system/menu/create'],
+      ['POST', '/system/menu/upsert'],
       ['PUT', '/system/menu/update'],
       ['DELETE', '/system/menu/delete'],
+      ['DELETE', '/system/menu/delete-list'],
       ['PUT', '/system/menu/change-parent'],
       ['PUT', '/system/menu/move'],
-      ['GET', '/system/menu/metadata/sync'],
-      ['POST', '/system/menu/metadata/exists'],
+      ['POST', '/system/menu/metadata/sync'],
+      ['GET', '/system/menu/metadata/exists'],
+      ['PUT', '/system/menu/metadata/reset'],
     ] as const) {
-      expect(await call(module, { method, path })).toBe(NOT_HANDLED)
+      expect(registered.has(`${method} ${path}`)).toBe(true)
     }
+    // 方法不对的组合**不能**被宽松匹配吃掉：`GET metadata/sync` 必须落回
+    // `NOT_HANDLED`（适配器据此回 405），否则前端把 GET 打成 POST 时会拿到空结果。
+    expect(await call(module, { method: 'GET', path: '/system/menu/metadata/sync' })).toBe(NOT_HANDLED)
+    expect(await call(module, { method: 'POST', path: '/system/menu/metadata/exists' })).toBe(NOT_HANDLED)
+  })
+
+  test('写侧未装配时调用即抛，而不是静默回空', async () => {
+    const { api } = recordingApi()
+    const module = menuRouteApp(recordingRead().read, api)
+    // 缺省写侧服务是**显式**的：抛一句带服务名的错，说明「装配漏了」。
+    // 静默回空会让「菜单新建按钮点了没反应」变成一次纯前端排查。
+    expect((await rejected(() => call(module, {
+      method: 'POST', path: '/system/menu/create', context: ADMIN, rawBody: '{"name":"x"}',
+    })) as Error).message).toBe('菜单通用 CRUD 写侧未装配：请在 menuRouteApp 传入 MenuWriteService')
+    expect((await rejected(() => call(module, {
+      method: 'PUT', path: '/system/menu/move', context: ADMIN, rawBody: '{}',
+    })) as Error).message).toBe('菜单树写侧未装配：请在 menuRouteApp 传入 MenuTreeWriteService')
   })
 
   test('读侧五个端点各自命中，且把 query 原样交给服务', async () => {

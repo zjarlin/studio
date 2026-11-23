@@ -221,3 +221,68 @@ function hasEnabledAncestors(
   // 成环时 `current` 停在重复节点上 → 不是「链完整」，按禁用处理（与 Kotlin 同）。
   return current === undefined
 }
+
+
+/**
+ * 同级重排：`move` 的 `before` / `after` 两支。
+ *
+ * 与 `validateMenuParentChange` 的分工：那个判「能不能挂过去」，这个判「挂过去之后
+ * 同一层怎么排」。`move inner` 走前者、`before`/`after` 走后者。
+ *
+ * ## 算法（四个易错点，逐条来自 182 实测）
+ *
+ * 1. **兄弟集合拿 `target.parentId` 筛**（严格相等，**不做 `0` / `NULL` 归一**）。
+ *    同级时两者相等，所以这一条只在「调用方没先验同级」时才看得出区别 —— 但
+ *    `move` 已经在上面用 `拖拽排序仅支持同级节点` 拦住了，这里照抄是为了与
+ *    Kotlin 的 `MenuHierarchy.kt` 同构。**`0` 与 `NULL` 是两个不同的层**。
+ * 2. **先把 `source` 从兄弟里排掉**再找 `target` 的位置。否则 `source` 在
+ *    `target` 前面时 `indexOf(target)` 会多算一位，`before` 变成不动。
+ * 3. **`after` 是 `targetIndex + 1`**，插在 `target` 后面。
+ * 4. **全部重编号成 `1..n`**，不是「只挪 source 一个」—— 整层压实。
+ *
+ * ## 实测（`pv51` / `pv52` / `pv53`，`wt-jvm-post` 容器 / 库 `wt_dept_cmp`）
+ *
+ * `1185` 的子按 `sort` 是 `5=1 1186=2 1200=3`，每组都在 `reset()` 之后的干净库上跑：
+ *
+ * | 操作 | 落库后的 `sort` | 被写 `update_time` 的行 |
+ * | --- | --- | --- |
+ * | `1200 before 5` | `1200=1 5=2 1186=3` | 三行全写（`01:08:00.474470~474471`） |
+ * | `5 after 1200` | `1186=1 1200=2 5=3` | 三行全写 |
+ * | `1186 after 5`（顺序本来就不变） | `5=1 1186=2 1200=3` | **三行仍然全写**（`01:08:47.986504~986505`） |
+ *
+ * 第三行是关键：**即使排完序与原来一模一样，整层也照写一遍**。所以这里不比对
+ * 「旧 `sort` 与新 `sort` 是否相同」，一律回全层的新编号 —— 一条「没变化就跳过」
+ * 的优化会让 `update_time` 与 `overrides.applied` 在 JVM 上分叉。
+ *
+ * ## 找不到目标
+ *
+ * `target` 不在同一层时抛 `目标节点不在当前层级`（Kotlin 同文案）。实测走到它的是
+ * **`source == target` 的 `before` / `after`**：同级判定成立，但 source 被剔除出
+ * 兄弟集合后 `indexOf(target)` 落空。`move` 已先比过 `parentId`，别的路径走不到。
+ */
+export function reorderMenuSiblings(
+  menus: readonly MenuHierarchyRow[],
+  sourceId: string,
+  targetId: string,
+  dropType: 'before' | 'after',
+): readonly (readonly [string, number])[] {
+  const source = menus.find((menu) => menu.id === sourceId)
+  const target = menus.find((menu) => menu.id === targetId)
+  if (source === undefined || target === undefined) {
+    throw platformError('validation', `树节点不存在: ${source === undefined ? sourceId : targetId}`)
+  }
+  const siblings = menus.filter(
+    (menu) => menu.parentId === target.parentId && menu.id !== sourceId,
+  )
+  const targetIndex = siblings.findIndex((menu) => menu.id === targetId)
+  if (targetIndex < 0) {
+    throw platformError('validation', '目标节点不在当前层级')
+  }
+  const insertAt = dropType === 'after' ? targetIndex + 1 : targetIndex
+  const ordered = [
+    ...siblings.slice(0, insertAt),
+    source,
+    ...siblings.slice(insertAt),
+  ]
+  return ordered.map((menu, index) => [menu.id, index + 1] as const)
+}

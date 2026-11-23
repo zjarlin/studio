@@ -263,7 +263,7 @@ describe('status_dictText', () => {
   test('逻辑删除的字典行不参与翻译', async () => {
     const { db, read } = await harness()
     // `deleted = 1` 的行即使 value 命中也不能用来翻译：字典管理页删掉一条后，
-    // 菜单标签必须回到空串，而不是继续显示已删除的文案。
+    // 菜单标签必须回到「没有标签」，而不是继续显示已删除的文案。
     await db.query(
       `INSERT INTO system_dict_data (id, dict_type, label, value, deleted)
        VALUES (?, 'common_status', ?, '1', 1)`,
@@ -272,17 +272,19 @@ describe('status_dictText', () => {
     await insertMenu(db, { id: 1, name: '设备', status: 1 })
 
     const [view] = await read.findList({ name: null, status: null })
-    // 没有可用标签 → 空串。刻意不退回 `'1'`：JVM 侧翻译不到就留空，
-    // 前端的 `el-tag` 会显示空而不是显示原始码。
-    expect(view?.status_dictText).toBe('')
+    // 没有可用标签 → **键缺失**（182 实测 `pv63`：`status=9` 的 `get` 响应里没有
+    // 这个键）。刻意不退回 `'1'` 也不退回 `''`：前端的 `el-tag` 在键缺失时整块
+    // 不画，而空串会画出一个空标签。
+    expect('status_dictText' in (view as object)).toBe(false)
   })
 
-  test('字典里没有这个取值时是空串，不是崩溃', async () => {
+  test('字典里没有这个取值时键整个不出现，不是空串', async () => {
     const { db, read } = await harness()
     // 一行标签都没有。
     await insertMenu(db, { id: 1, name: '设备', status: 1 })
     const [view] = await read.findList({ name: null, status: null })
-    expect(view?.status_dictText).toBe('')
+    expect('status_dictText' in (view as object)).toBe(false)
+    expect(view?.status).toBe(1)
   })
 })
 

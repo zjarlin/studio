@@ -99,8 +99,27 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 **写侧范围**：部门已接入 `change-parent` / `move`，以及通用 CRUD 五端点
 （`create` / `upsert` / `update` / `delete` / `delete-list`，落 [dept-write.ts](backend/dept-write.ts)
 的 `DeptWriteService`，字段校验读 `lowcode_runtime_contract` 的 `MODEL:systemDept`）；
-角色的 `create` / `upsert` / `update` / `delete` / `delete-list` 也已接入。
-菜单写侧与角色 Excel 端点仍未迁移。
+角色的 `create` / `upsert` / `update` / `delete` / `delete-list` 也已接入；
+菜单的十二条写端点同样落 TS（[menu-write.ts](backend/menu-write.ts) 的 `MenuWriteService`
+五条 + [menu-tree-write.ts](backend/menu-tree-write.ts) 的 `MenuTreeWriteService` 两条，
+外加 `children` / `childrenIds` 两条平铺通道，读 `MODEL:systemMenu`）。
+只剩角色 Excel 端点未迁移（JVM 上那三端点存在且开权限，是唯一有 Excel 的模块）。
+
+菜单写侧与其余三个模块都不同，三处**不要顺手统一**：
+
+- **`parent` 链的判据是「这一层有没有内容」**：`dirty = scalars.size > 0 || parent 已提交
+  || children 已提交`。只给 `{id}` 的层目标行一个字节都不碰、响应里是**裸 id 字符串**；
+  提交了自己的 `parent` 的非末端层**整行写一次**（含它自己的 `parent_id`）。所以
+  「`{id,parent:{id:1083,parent:{id:2}}}`」的 `data` 是 **2** 不是 1。
+- **`children` 是完整替换集**，而且 `children: []` 在目标自己有子时同样是 500
+  （不是「空集合跳过」）。三种 500 的次序是 不存在 → 转移 → 漏列，且全读**写前**快照 ——
+  所以是 `assertChildren` / `writeChildren` 两段，不是一份递归。
+- **`0` 在三处的方向各不相同**：`update` 的 `parentId: 0` 真落 `0`；`change-parent` 的
+  `parentId: 0` 是归根（写 NULL）；`move inner` 到 `0` 是 `400 树节点不存在: 0`。
+
+`MenuOverrides.record` 只对**根实体**调一次：`change-parent` / `move inner` 写 `parent`，
+重排给整层每一行各写一次 `sort`，`parent` 目标行与 `children` 子行的 metadata 不变。
+两条树端点都不碰 `updater` / `creator` / `create_time`（与通用 CRUD 写侧相反）。
 
 部门 CRUD 写侧已过 182 上的 **JVM ⇄ TS 对拍**（67 条：54 一致、13 条分叉全部落在
 已记账的 500/400 文案与 `system_area` 缺审计列三条偏离上）。对拍在真 PostgreSQL 上抓出
@@ -116,22 +135,24 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 ```ts
 import {
   DeptReadService, DeptTreeWriteService, DeptWriteService, InProcessMenuCatalogLock,
-  MenuCatalogService, MenuReadService, RoleReadService, RoleWriteService,
+  MenuCatalogService, MenuReadService, MenuTreeWriteService, MenuWriteService,
+  RoleReadService, RoleWriteService,
   deptRouteApp, menuRouteApp, roleRouteApp,
 } from '@zjarlin/system-user-ui/backend'
 
 const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
+const menus = new MenuReadService(db)
 const dept = new DeptReadService(db)
 const roles = new RoleReadService(db)
 const modules = [
-  menuRouteApp(new MenuReadService(db), catalog),
-  // 第三个参数是通用 CRUD 写侧，可选：不传时那五条路由**仍然存在**（`app.routes`
-  // 反查得到），只是调用即抛 —— 比「路由悄悄消失」好，后者会让匿名探测靠
-  // 404/401 的差别把端点表读出来。
+  // 第三个 / 第四个参数分别是通用 CRUD 写侧与树写侧，都可选：不传时那些路由
+  // **仍然存在**（`app.routes` 反查得到），只是调用即抛 —— 比「路由悄悄消失」好，
+  // 后者会让匿名探测靠 404/401 的差别把端点表读出来。
   //
   // 实例必须与 `Application` 同生命周期：`LowcodeContractResolver` 自带
   // `lowcode_runtime_contract` 的进程级缓存，每次请求 new 一个会让每条
   // `create` 多一次契约查询。
+  menuRouteApp(menus, catalog, new MenuWriteService(db, menus), new MenuTreeWriteService(db, menus)),
   deptRouteApp(dept, new DeptTreeWriteService(db, dept), new DeptWriteService(db, dept)),
   roleRouteApp(roles, new RoleWriteService(db, roles)),
 ]
@@ -179,12 +200,23 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 `@zjarlin/system-user-ui` 的 `layout-plugin` 不是页面，而是一个**可自动装配到任意宿主导航上的管理插件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。宿主只需把包列入直接依赖，Vite 会发现 `./layout-plugin`；不再由 `App.vue` 手工传组件和排序工厂。
 
-装配点只有两处（[frontend/components/sidebar-menu-admin](frontend/components/sidebar-menu-admin/README.md) 本身不含状态机）：
+装配点只有两处（[frontend/components/sidebar-menu-host](frontend/components/sidebar-menu-host/README.md) 本身不含弹层实现）：
 
 - `SidebarMenuAdminLayer.vue`：右键弹层 + 视图管理同一张 `MenuForm.vue`，对外只暴露 `open(item, event)`；`onSaved` 由 `AdminLayout` 注入 `reloadNavigation`。
 - `useSidebarMenuSort(onSaved)`：拖拽排序工厂，只接受同级前后移动，走注入的 `menu.moveMenu`（`PUT /system/menu/move`）。
 
-右键状态机与展示件属于布局层，在 `@zjarlin/layout/sidebar-menu-admin`（`studio/packages/common/layout/frontend/sidebar-menu-admin`）：`SidebarContextMenu`、`useSidebarMenuAdmin({ onEditMenu, onCreateMenu, onSaved })`（权限走 `@ui-kit/host` 的 `checkPermi`，编辑 `system:menu:update`、新建 `system:menu:create`，两者皆无则不弹菜单）与类型 `SidebarContextMenuItem` / `SidebarMenuRef` / `SidebarMenuTarget`。本包不复制一份，也不为它们另建转导出入口。
+右键能力按三层拆开，各层只做自己的事：
+
+| 层 | 位置 | 职责 |
+| --- | --- | --- |
+| 弹层 | `@ui-kit/components/ContextMenu` | 定位夹边、遮罩 / Esc 关闭、命令键回传、方向键与焦点归还。不认识菜单 |
+| 菜单域状态 | 本包 `frontend/components/sidebar-menu-host/useSidebarMenuAdmin.ts` | 权限（`system:menu:update` / `system:menu:create`）、命令键 `edit` / `create-sibling` / `create-child`、`menuId` 身份回读 |
+| 装配 | 本包 `SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts` | 接视图管理同一张 `MenuForm`、走注入的 `menu.moveMenu` |
+
+类型同理：`SidebarContextMenuItem` 是 `@ui-kit/components/ContextMenu` 的 `ContextMenuItem` 别名，
+`SidebarMenuRef` 是 `@ui-kit/features/navigation/catalog.mjs` 的 `MenuNodeData` 别名 —— 只换名字不复制字段，
+否则两边各改一半时字段名会在运行期悄悄对不上。布局包只保留 `LAYOUT_SIDEBAR_MENU_ADMIN_SLOT` /
+`LAYOUT_SIDEBAR_MENU_SORT_SLOT` 两个扩展点接口。
 
 设计边界：菜单身份由宿主塞进 `NavigationItem.data`（`menuId/menuType/menuParentId`），静态路由没有身份就没有右键菜单；表单一律复用视图管理的 `MenuForm.vue`；保存后怎么刷新由 `AdminLayout` 决定（重取菜单与权限身份 / 重拉导航树）。
 
@@ -229,5 +261,13 @@ cd /w/backend-ts && bun142 test ../studio/packages/system/system-user/tests
 授权的形状与 `menus` 的物理堆顺序）、`backend-ts/tests/contracts/role.test.ts`（协议层
 31 条，含 `page` 与 `/list` 的语义不对称、GET 版 `list-by-condition`、
 匿名命中路由一律 401 而未知路径 404）。
+
+菜单写侧同样三份：`tests/menu-write.test.ts`（真 sql.js + 从 Flyway 迁移里读出的真契约，
+证明必填次序、`parent` 链的 `data` 与写库范围、`children` 三种 500 的次序、
+`MenuOverrides.record` 的触发时机）、`tests/menu-tree-write.test.ts`（真 sql.js + 纯逻辑，
+证明 `dropType`/`source`/`target` 的判定次序、`0` 与 `NULL` 不同层、重排算法与写库范围）、
+`backend-ts/tests/contracts/menu.test.ts`（协议层，十二条写端点全注册 + 空体走旧信封）。
+这三份**都不写「记录 SQL 的假库」** —— 这一层真正会错的地方全在**次序**上，
+假 session 会把错次序跑成绿。
 真 PostgreSQL 的端到端结论与命令见
 `docs/features/ts-backend-migration/migration-ledger.md` 的「2026-11-20 于 182 取得」小节。

@@ -30,7 +30,9 @@ import type { DeptConditions, DeptReadService } from './dept-read.ts'
 import type { DeptTreeWriteService } from './dept-tree-write.ts'
 import { receiveDeptWriteBody, type DeptWriteService } from './dept-write.ts'
 
-import type { MenuReadService } from './menu-read.ts'
+import type { MenuConditions, MenuReadService } from './menu-read.ts'
+import { receiveMenuWriteBody, type MenuWriteService } from './menu-write.ts'
+import type { MenuTreeWriteService } from './menu-tree-write.ts'
 import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
 import type { RoleWriteService } from './role-write.ts'
 import { normalizeApplication, type UserPreferenceService } from './preference-service.ts'
@@ -294,6 +296,62 @@ const DEPT_QUERY_PARAMETERS: readonly { readonly parameter: string }[] = [
   { parameter: 'sort' },
   { parameter: 'status' },
 ]
+
+/**
+ * 把 `queryFields` 的十三个参数原样带出去。
+ *
+ * **不在这里解析**：`values()` 的逗号切分、`name[]` 回退与「丢空段」都在 service 里，
+ * 与 Kotlin `crudQueryConditions` → `values()` 的同一顺序。这里若先 `?? undefined`
+ * 把空串压没，`?status=`（等于没给）与 `?status=,`（也等于没给）就分不出来了 ——
+ * 它们碰巧结果相同，但 `?status=,0` 必须按 `0` 过滤，压掉就变成不过滤。
+ *
+ * **取第一个而不是最后一个**：Kotlin 用
+ * `request.queryParameters.entries().associate { … }`，同键多次时后覆盖前 ——
+ * 净效果是第一个（`values()` 再 `firstOrNull()`）。182 实测 `pv58`：
+ * `?name=a&name=b` 回 44 行、不报错。
+ */
+function menuConditionsOf(query: URLSearchParams): MenuConditions {
+  const conditions: Record<string, readonly string[]> = {}
+  for (const parameter of MENU_QUERY_PARAMETERS) {
+    const value = legacyFirstParameter(query, parameter)
+    if (value !== null) {
+      conditions[parameter] = [value]
+    }
+    // `name[]` 是 Kotlin `values()` 的第二候选，同样只取第一个。
+    const bracketed = legacyFirstParameter(query, `${parameter}[]`)
+    if (bracketed !== null) {
+      conditions[`${parameter}[]`] = [bracketed]
+    }
+  }
+  return conditions
+}
+
+/**
+ * `queryFields` 的十三个参数名，与契约 `MODEL:systemMenu` 逐字一致。
+ *
+ * `pageNo` / `pageSize` **不在**这里：Kotlin 的 `PAGE_QUERY_PARAMETERS` 把它们从
+ * 条件里排除（`page` 专属）。
+ */
+const MENU_QUERY_PARAMETERS: readonly string[] = [
+  'alwaysShow',
+  'component',
+  'componentName',
+  'icon',
+  'keepAlive',
+  'name',
+  'parentId',
+  'path',
+  'permission',
+  'sort',
+  'status',
+  'type',
+  'visible',
+]
+
+/** `POST /system/menu/list-by-condition` 的请求体（`receiveText()` 通道，宽松）。 */
+function menuConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
+  return receiveTextBody(rawBody)
+}
 
 /**
  * 读 `change-parent` / `move` 的请求体（两个 `call.receive<T>()` 端点）。
@@ -637,34 +695,65 @@ function roleConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
  */
 
 /**
+ * `SIMPLE_LIST_PATHS` 的**菜单**别名。
+ *
+ * JVM 上菜单只有 `simple-list` 与 `list-all-simple` 两个名字，**没有**
+ * `list` / `list-all` / `list-simple`（`pv42` 附近逐条探过：那三条是 404，不是
+ * 「回空集」）。而 `list` 这个名字在菜单上被 `MenuServiceImpl.findList` 占着，
+ * 与部门/角色那边「`list` 是个 SIMPLE_LIST 别名」**完全不同** ——
+ * 复制部门那六条会让 `GET /system/menu/list` 变成精简形状。
+ */
+const MENU_SIMPLE_LIST_ALIASES: readonly string[] = ['/simple-list', '/list-all-simple']
+
+/**
  * `/system/menu` 的旧协议路由。
  *
- * 两半都在这里：
+ * 三半都在这里：
  *
  * - **目录元数据**（`metadata/{sync,exists,reset}`）→ `MenuCatalogApi`，对应
  *   Kotlin `SystemMenuController` 里后加的那三段。
- * - **读侧**（`list` / `simple-list` / `list-all-simple` / `tree` / `breadcrumb`）→
- *   `MenuReadService`，对应 `MenuServiceImpl` 的五个读方法加 `MenuHierarchy.kt`。
+ * - **读侧**（`list` / `simple-list` / `list-all-simple` / `tree` / `breadcrumb` /
+ *   `page` / `get` / `POST list-by-condition`）→ `MenuReadService`，对应
+ *   `MenuServiceImpl` 的五个读方法 + `PersistentCrudOperations` 的三个读方法
+ *   + `MenuHierarchy.kt`。
+ * - **写侧**：通用 CRUD 五条 → `MenuWriteService`（`PersistentCrudOperations`
+ *   的逐条翻译 + `MenuOverrides` 的 `record` 钩子），树操作两条 →
+ *   `MenuTreeWriteService`（`MenuServiceImpl.{changeParent,move}`）。
  *
- * 剩下 `change-parent` / `move` 与 CRUD 走的是**写侧**，依赖
- * `MenuOverrides`（Kotlin `CrudMutationSpi`：把后台表单提交转成人工覆盖）。
- * TS 侧没有 CRUD 生命周期 SPI，所以这两个端点仍未迁移，回 `NOT_HANDLED`，
- * 适配器翻成 HTTP 404 `请求地址不存在`（「路由没注册」，与业务
- * `请求资源不存在` 是两条不同文案）。菜单页的拖拽排序因此暂时不可用，
- * 但**树能正常显示** —— 这不是「看起来能点但结果为空」。
+ * ## `GET /list-by-condition` 是 405，且必须留在预留表里
  *
- * 为什么不把未迁移端点也注册成「空实现」：`/system/menu/tree` 返回 `[]` 与返回 404
- * 在前端是两种完全不同的故障 —— 前者让侧栏安静地变空、排查时先怀疑数据，
- * 后者立刻指向「端点没实现」。
+ * JVM 上 `POST list-by-condition` 已注册，所以那条**静态路径**在路由树里存在、
+ * `GET` 落到「路径存在、方法不对」→ **405** 而不是 404。这与
+ * `DELETE /runtime-crud/orders/page`（动态段没有 `DELETE` 叶子 → 404）是同一套
+ * 规则的两个方向。所以这里仍留一条 `{ method: 'POST', path: … }` 在 `reserved`
+ * 里 —— 它不是「未实现」，而是「让 GET 走 405 而不是 404」。
+ *
+ * ## 写侧的服务是可选参数
+ *
+ * 与 `deptRouteApp` 同一个理由：功能包的 `route.test.ts` 只测读侧与目录元数据的
+ * 路由形状，不必为了「构造得出实例」去造一个真库。缺省时那十条路由**仍然存在**
+ * （`app.routes` 反查得到），只是调用即抛 —— 那比「路由悄悄消失」好：后者会让
+ * 匿名探测靠 404/401 的差别把端点表读出来。
  */
 export function menuRouteApp(
   read: MenuReadService,
   catalog: MenuCatalogApi,
+  write?: MenuWriteService,
+  treeWrite?: MenuTreeWriteService,
 ): RouteApp<CallContext> {
+  /** 两个 `SIMPLE_LIST` 别名共用一份实现（Kotlin 两处都是 `findSimpleList()`）。 */
+  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
+    let configured = app
+    for (const alias of MENU_SIMPLE_LIST_ALIASES) {
+      configured = configured.get(alias, () => read.findSimpleList())
+    }
+    return configured
+  }
+
   return defineRouteApp<CallContext>(
     MENU_ROUTE_KEY,
     (app) =>
-      app
+      installSimpleListAliases(app)
         // ---- 目录元数据：只有这三段要求 `super_admin` ----
         //
         // 鉴权在解析请求体**之前**：非管理员不该触发一次 JSON 解析，更不该借
@@ -686,31 +775,93 @@ export function menuRouteApp(
         })
         // ---- 读侧 ----
         //
-        // 不要求 `super_admin`：五个端点都是「登录后当前用户能看什么」，准入由
+        // 不要求 `super_admin`：这些都是「登录后当前用户能看什么」，准入由
         // `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，Kotlin 侧
         // 也没有给它们加角色门（只有 `metadata/*` 有）。
         .get('/list', ({ request }) => read.findList(menuListQueryOf(searchParamsOf(request))))
-        // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名。
-        // Kotlin 两处都 `service.findSimpleList()`，不是「一个全量一个简化」。
-        .get('/simple-list', () => read.findSimpleList())
-        .get('/list-all-simple', () => read.findSimpleList())
         .get('/tree', ({ request }) =>
           read.findTree(legacySingleParameter(searchParamsOf(request), 'keyword')))
         .get('/breadcrumb', ({ request }) =>
           // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
           // 用 `legacyIdentifier` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
-          // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串，
-          // 正好就是 `buildMenuBreadcrumb` 要的编号形态。
+          // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串。
           read.findBreadcrumb(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
-          )),
+          ))
+        .get('/page', ({ request }) => {
+          const query = searchParamsOf(request)
+          // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
+          // 实测 `?pageNo=abc&status=abc` 报 `pageNo`、`?pageSize=-2&status=abc`
+          // 报 `status`（条件在 service 里、`pageSize<-1` 的判定在条件之后）。
+          const pageNo = legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo')
+            ?? DEFAULT_PAGE_NO
+          const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
+            ?? DEFAULT_PAGE_SIZE
+          return read.findPage(pageNo, pageSize, menuConditionsOf(query))
+        })
+        .get('/get', ({ request }) =>
+          read.findOne(
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+          ))
+        // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
+        //
+        // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
+        // （182 实测），否则错误文案会泄露「这个端点存在」。
+        .post('/list-by-condition', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return read.findListByCondition(menuConditionBody(rawBody))
+        })
+        // ---- 写侧：两个手写树操作（`call.receive<T>()` 通道）----
+        //
+        // 次序与 role / dept 一致：**先过鉴权，再解析请求体**。
+        .put('/change-parent', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return requireTreeWrite(treeWrite).changeParent(
+            context,
+            receiveJsonBody(rawBody, request.headers.get('content-type')),
+          )
+        })
+        .put('/move', ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          return requireTreeWrite(treeWrite).move(
+            context,
+            receiveJsonBody(rawBody, request.headers.get('content-type')),
+          )
+        })
+        // ---- 写侧：通用 CRUD 五条（`receiveText()` 通道）----
+        //
+        // **不看** `Content-Type`，空体/坏 JSON/字面量 `null` 一律 400，与上面两条
+        // `receive<T>()` 不是同一条路径 —— 见 `menu-write.ts` 第十节。
+        .post('/create', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireMenuCrudWrite(write).create(context, receiveMenuWriteBody(rawBody))
+        })
+        .post('/upsert', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireMenuCrudWrite(write).upsert(context, receiveMenuWriteBody(rawBody))
+        })
+        .put('/update', ({ context, rawBody }) => {
+          requireLegacyPrincipal(context)
+          return requireMenuCrudWrite(write).update(context, receiveMenuWriteBody(rawBody))
+        })
+        .delete('/delete', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return requireMenuCrudWrite(write).delete(
+            context,
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+          )
+        })
+        .delete('/delete-list', ({ request, context }) => {
+          requireLegacyPrincipal(context)
+          return requireMenuCrudWrite(write).deleteList(
+            context,
+            legacyIdentifiers(searchParamsOf(request), 'ids'),
+          )
+        }),
     /**
-     * 菜单的端点集合**不完全等于** CRUD 派生集合，所以这份预留清单是手写的。
+     * **没有预留项**：菜单的十二条端点全部真实注册了。
      *
-     * Kotlin `SystemMenuController` 同时装了两种东西：手写的读端点（上面五条）与
-     * `CrudController` 按 `enabledOperations` 导出的 CRUD 端点。
-     *
-     * 照抄 `crudRouteSpecs` 会在三处造出 JVM 上不存在的路由（182 逐个方法探过）：
+     * 三处「看起来该有却没有」的路径在 JVM 上本来就缺席，180+ 次探针逐方法确认过：
      *
      * | 路径 | JVM | 为什么 |
      * | --- | --- | --- |
@@ -718,32 +869,30 @@ export function menuRouteApp(
      * | `GET /system/menu/list-simple` | **404** | 同上 |
      * | `GET /system/menu/list-by-condition` | **405** | 只有 `POST`；`GET` 落到静态节点上但没有 method 叶子 |
      *
-     * 最后一条正好说明「405 是路径性质的」：`/list-by-condition` 这个**静态**路径
-     * 在路由树里因为挂了 `POST` 而存在，所以 `GET` 是 405 不是 404 ——
-     * 与 `DELETE /runtime-crud/orders/page`（动态段没有 `DELETE` 叶子 → 404）
-     * 是同一套规则的两个方向。
-     *
-     * 写侧（CRUD 五个 + `POST list-by-condition`）与两个树操作都在这里：它们依赖
-     * `MenuOverrides` 的 CRUD 生命周期 SPI，TS 侧一行都没有。**不注册空实现** ——
-     * `/system/menu/tree` 返回 `[]` 与返回 404 在前端是两种完全不同的故障：
-     * 前者让侧栏安静地变空、排查时先怀疑数据，后者立刻指向「端点没实现」。
+     * 前两行「没有注册就没有路径」自然成立；第三行的 405 不需要预留也能出来 ——
+     * `POST /list-by-condition` 已注册，适配器的 `matchRoute` 在方法不匹配时只要
+     * 发现有一条**静态**路径匹配就抛 `MethodNotAllowed`（`legacy-app.ts` 那一节）。
+     * 早先那条 `{ method: 'POST', path: … }` 预留现在反而会撞上
+     * `mergeRoutes` 的「已实现不能再列进 reserved」当场抛错 —— 那正是它要挡的。
      */
-    [
-      // `POST list-by-condition` 在 JVM 上是注册过的（与 `GET` 同路径不同方法），
-      // 所以 `GET` 才是 405 —— 它必须留在表里，否则 `GET` 会变成 404。
-      { method: 'POST', path: `${MENU_ROUTE_KEY}/list-by-condition` },
-      { method: 'POST', path: `${MENU_ROUTE_KEY}/create` },
-      { method: 'POST', path: `${MENU_ROUTE_KEY}/upsert` },
-      { method: 'PUT', path: `${MENU_ROUTE_KEY}/update` },
-      { method: 'DELETE', path: `${MENU_ROUTE_KEY}/delete` },
-      { method: 'DELETE', path: `${MENU_ROUTE_KEY}/delete-list` },
-      { method: 'GET', path: `${MENU_ROUTE_KEY}/get` },
-      { method: 'GET', path: `${MENU_ROUTE_KEY}/page` },
-      // 两个树操作：Kotlin 侧手写，TS 侧尚未迁移（依赖 `MenuOverrides`）。
-      { method: 'PUT', path: `${MENU_ROUTE_KEY}/change-parent` },
-      { method: 'PUT', path: `${MENU_ROUTE_KEY}/move` },
-    ],
+    [],
   )
+}
+
+/** 菜单通用 CRUD 写侧实例；缺省时调用即抛（见 {@link menuRouteApp} 的文件头说明）。 */
+function requireMenuCrudWrite(write: MenuWriteService | undefined): MenuWriteService {
+  if (write === undefined) {
+    throw new Error('菜单通用 CRUD 写侧未装配：请在 menuRouteApp 传入 MenuWriteService')
+  }
+  return write
+}
+
+/** 树写侧服务实例；同上。 */
+function requireTreeWrite(treeWrite: MenuTreeWriteService | undefined): MenuTreeWriteService {
+  if (treeWrite === undefined) {
+    throw new Error('菜单树写侧未装配：请在 menuRouteApp 传入 MenuTreeWriteService')
+  }
+  return treeWrite
 }
 
 const MENU_ROUTE_KEY = '/system/menu'

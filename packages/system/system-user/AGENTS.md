@@ -3,14 +3,14 @@
 ## 适用场景与职责边界
 
 系统管理域的用户、部门、角色、菜单**页面**，个人中心组件，可跨宿主装配的侧栏菜单快捷管理件，
-以及后端的菜单目录同步与读侧、部门读侧与树写侧、角色读写和用户偏好。对应 Kotlin
-`studio/lib/system/user`（`SystemMenuController`、`MenuService`、`MenuHierarchy.kt`、
-`SystemDeptController`、`DepartmentServiceImpl`、`DepartmentHierarchy.kt`、
-`SystemRoleController`、`RoleServiceImpl`、`menu/` 五个文件）。
+以及后端的菜单目录同步与读写两侧（含 `MenuOverrides` 钩子）、部门读写两侧、角色读写和用户偏好。
+对应 Kotlin `studio/lib/system/user`（`SystemMenuController`、`MenuService`、
+`MenuHierarchy.kt`、`SystemDeptController`、`DepartmentServiceImpl`、
+`DepartmentHierarchy.kt`、`SystemRoleController`、`RoleServiceImpl`、`menu/` 五个文件）。
 
 **不含**：用户通用 CRUD、认证与会话、迁移与建表、HTTP 服务与响应信封。
-菜单目录同步只处理「声明 → 菜单行」的物化与人工覆盖持久化，**不是**菜单编辑页的后端。
-菜单写侧、部门通用 CRUD 和 Excel 端点仍未迁移。
+菜单目录同步只处理「声明 → 菜单行」的物化与人工覆盖持久化，**不是**菜单编辑页的后端
+（那个在 `MenuWriteService`）。只剩角色 Excel 端点未迁移。
 
 ## 真实入口与依赖
 
@@ -24,10 +24,12 @@
   `system/<模块>/index.vue`；`frontend/views/Profile/` 不进入页面表（宿主用 props 装配）。
 - [frontend/views/system/menu/README.md](frontend/views/system/menu/README.md)：视图管理页的
   「视图 ≠ 侧栏菜单」、根节点 `parentId` 两套标记与 `menu-parent.mjs` 的纯函数边界。
-- [frontend/components/sidebar-menu-admin/README.md](frontend/components/sidebar-menu-admin/README.md)：
+- [frontend/components/sidebar-menu-host/README.md](frontend/components/sidebar-menu-host/README.md)：
   侧栏右键与拖拽排序的**装配端口**（`SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts`），
-  由 `frontend/layout-plugin.ts` 注册到 `@zjarlin/layout` 的两个扩展点。右键状态机、展示件与
-  `SidebarMenuRef` 类型在布局层 `@zjarlin/layout/sidebar-menu-admin`，**不要**在本包复制第二份或另建转导出入口。
+  由 `frontend/layout-plugin.ts` 注册到 `@zjarlin/layout` 的两个扩展点。分层：通用弹层在
+  `@ui-kit/components/ContextMenu`（定位 / 关闭 / 命令键回传，不认识菜单），菜单权限与命令键在
+  本包 `useSidebarMenuAdmin.ts`。`SidebarContextMenuItem` / `SidebarMenuRef` 只是
+  `ContextMenuItem` / `MenuNodeData` 的别名，**不要**重新声明字段，也不要另建转导出入口。
 - 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices(inject)`，
   传输与实现都来自宿主注入的 `SystemServices`。从 `@ui-kit/system-services/system/**` 只允许
   `import type` 与纯常量；运行期调用统一经注入的 service。
@@ -79,13 +81,33 @@
   `update` / `upsert`(已有行) 的三列覆盖与直觉相反，改它之前先看 `deptPatchOf` 的注释表：
   `tenant_id` / `updater` 被 `withWriteContext` 恒覆盖成上下文、`creator` 只在 `create`
   被覆盖（所以 `update` 上 `creator` / `creatorId` 会写进主行）。
-- [backend/route.ts](backend/route.ts)：`menuRouteApp(read, catalog)` 装菜单读侧与目录同步；
+- [backend/menu-write.ts](backend/menu-write.ts)：`MenuWriteService` —— `/system/menu` 的
+  **通用 CRUD 写侧**（`create` / `upsert` / `update` / `delete` / `delete-list`），翻译
+  `PersistentCrudOperations` 的五个方法 + 契约校验（`MODEL:systemMenu`）+ `MenuOverrides.record`。
+  菜单**没有 `tenant_id`**，写路径不加任何租户谓词。三处最容易写错的：
+  ① `parent` 链的判据是「这一层有没有内容」（`dirty = scalars.size > 0 || parent 已提交 ||
+  children 已提交`），提交了自己的 `parent` 的非末端层即使只给 `{id}` 也整行写一次；
+  ② `children` 是完整替换集且 `children: []` 在目标有子时也是 500，三种 500 读**写前**快照；
+  ③ `update` 的 `parentId: 0` 真落 0，而 `change-parent` 的 `0` 是归根（写 NULL）。
+  校验与写入是两趟（`assertParentChain` / `writeParentChain`，`assertChildren` /
+  `writeChildren`），`parent.children` 的校验压过根 `children` 的校验。
+- [backend/menu-write-view.ts](backend/menu-write-view.ts)：`modifiedEntity` 的键序与
+  「加载过」三态（键缺失 / 裸 id 字符串 / 内联对象）。**不是**读侧那三份视图。
+- [backend/menu-overrides.ts](backend/menu-overrides.ts)：`recordMenuOverrides` ——
+  `MenuOverrides.record` 的 TS 版，`overrides = previous + submitted`、同时重写 `applied`。
+  只对**根实体**调一次；`component` / `componentName` 在白名单外。
+- [backend/menu-tree-write.ts](backend/menu-tree-write.ts)：`MenuTreeWriteService` ——
+  `change-parent` / `move` 两条手写端点。`dropType` 先于存在性、`source` 先于 `target`；
+  重排把整层压成 `1..n` 且**顺序没变也照样全写**；两条都不碰 `updater` / `creator` / `create_time`。
+- [backend/route.ts](backend/route.ts)：`menuRouteApp(read, catalog, write?, treeWrite?)` 装
+  菜单读侧、目录同步、通用 CRUD 写侧与树写侧；
   `deptRouteApp(read, treeWrite, crud?)` 装部门读侧、树移动与通用 CRUD 写侧；
   `roleRouteApp(read, write)` 装角色读写。
   三者 `routeKey` 不同（`/system/menu` / `/system/dept` / `/system/role`），**不要合并**：
   合了之后任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
-  `deptRouteApp` 的第三个参数**可选**：不传时那五条路由仍然注册（`app.routes` 反查得到），
-  只是调用即抛 —— 比「路由悄悄消失」好，后者会让匿名探测靠 404/401 的差别把端点表读出来。
+  `deptRouteApp` 的第三个参数与 `menuRouteApp` 的后两个参数都**可选**：不传时那些路由仍然
+  注册（`app.routes` 反查得到），只是调用即抛 —— 比「路由悄悄消失」好，后者会让匿名探测
+  靠 404/401 的差别把端点表读出来。
 - [backend/access.ts](backend/access.ts) / [backend/parameters.ts](backend/parameters.ts)：
   REST 路由共用的准入判定与入参解析（文案是契约，分散写必然漏改）。
 - [backend/lock.ts](backend/lock.ts)：`MenuCatalogLock` 与 `InProcessMenuCatalogLock`。
@@ -241,6 +263,15 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
   形态同权）与写响应快照的时间戳格式（`Date` → `yyyy-MM-dd HH:mm:ss`，直接测导出的
   `snapshotOf`，因为 sql.js 永远只给文本）。
   契约**不手写**：`tests/support/lowcode.ts` 从 Flyway 迁移里读出 `MODEL:systemDept` 的真 JSON。
+- `tests/menu-write.test.ts` 跑真 sql.js + 真契约（`support/lowcode.ts` 从 Flyway 迁移里
+  读 `MODEL:systemMenu`），34 条：四个必填按契约属性序报、`parent` 链的 `data` 与写库范围
+  （含「两层 id-only 是 2」「非末端层只给 id 也整行写」）、`children` 三种 500 的次序与
+  「空集合不是跳过」、`MenuOverrides.record` 的触发时机、请求体通道七组。
+- `tests/menu-tree-write.test.ts` 跑真 sql.js + 纯逻辑，23 条：`dropType` 先于一切、
+  `source` 先于 `target`、`move inner` 到 `0` 不是归根、`NULL` 与 `0` 不同层、
+  重排把整层压成 `1..n` 且顺序没变也照写、两条树端点的 metadata 落点。
+- `backend-ts/tests/contracts/menu.test.ts` 与 `dept.test.ts` 同一套分层：十二条写端点
+  全注册（空体走 400 旧信封而不是 404）、方法与鉴权次序、目录同步的物化与幂等。
 - `backend-ts/tests/contracts/dept.test.ts` 走真 sql.js + 完整 HTTP 装配，证明的是
   协议层：六个别名逐字节相同、`page` 四分支、`POST lbc` 的四种请求体边界、参数文案、
   租户与准入，以及写侧五端点已注册（不再 404）+ 方法不对仍 405 + 匿名 401 先于读体 +

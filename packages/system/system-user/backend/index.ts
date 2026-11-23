@@ -32,6 +32,7 @@ export {
   buildMenuTree,
   ENABLED_STATUS,
   enabledMenuIds,
+  reorderMenuSiblings,
   validateMenuParentChange,
 } from './hierarchy.ts'
 export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
@@ -80,7 +81,32 @@ export type {
   RoleView,
 } from './role-read.ts'
 export { MenuReadService } from './menu-read.ts'
-export type { MenuBreadcrumb, MenuListQuery, MenuNodeView, MenuSimpleView, MenuView } from './menu-read.ts'
+export type {
+  MenuBreadcrumb,
+  MenuConditions,
+  MenuCrudView,
+  MenuListQuery,
+  MenuNodeView,
+  MenuPage,
+  MenuParentView,
+  MenuSimpleView,
+  MenuView,
+} from './menu-read.ts'
+export type { MenuOverrideInput } from './menu-overrides.ts'
+export { recordMenuOverrides } from './menu-overrides.ts'
+export { MENU_WRITE_SCALARS, menuWriteViewOf } from './menu-write-view.ts'
+export type { MenuWriteRefView, MenuWriteViewInput } from './menu-write-view.ts'
+export {
+  MenuWriteService,
+  MENU_REF_WRITABLE,
+  MENU_USER_WRITABLE,
+  associationOf as menuAssociationOf,
+  childrenOf as menuChildrenOf,
+  parseMenuBody,
+  receiveMenuWriteBody,
+  snapshotOf as menuSnapshotOf,
+} from './menu-write.ts'
+export { MenuTreeWriteService } from './menu-tree-write.ts'
 export { MenuCatalogService } from './service.ts'
 export {
   normalizeApplication,
