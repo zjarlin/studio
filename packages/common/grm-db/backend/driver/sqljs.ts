@@ -1,5 +1,6 @@
 import { newSqlClient, SqliteDriver } from '@ts-grm/sql'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
+import { databaseStrategyOf } from '../naming.ts'
 
 /**
  * `sql.js` 的最小面：本包**不 import `sql.js`**。
@@ -115,13 +116,18 @@ export const sqljsDriver: DbDriver = {
   name: 'sqljs',
   connect(options: DbConnectOptions): DbConnection {
     const database = requireDatabase()
+    const driver = new SqliteDriver(compatDatabaseOf(database) as never)
+    const strategy = databaseStrategyOf(driver)
+
     return {
       placeholder: 'positional',
+      strategy,
 
       sql: (ctx: DbOpenContext) =>
-        newSqlClient(new SqliteDriver(compatDatabaseOf(database) as never), {
+        newSqlClient(driver, {
           entityManager: ctx.entityManager,
           filterManager: ctx.filterManager,
+          strategy: strategy.namingStrategy,
         }),
 
       async query(text, params) {
@@ -131,9 +137,10 @@ export const sqljsDriver: DbDriver = {
       async transaction(fn, ctx) {
         database.exec('begin')
         try {
-          const sql = newSqlClient(new SqliteDriver(compatDatabaseOf(database) as never), {
+          const sql = newSqlClient(driver, {
             entityManager: ctx.entityManager,
             filterManager: ctx.filterManager,
+            strategy: strategy.namingStrategy,
           })
           const value = await fn({
             sql,

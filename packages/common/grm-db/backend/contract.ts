@@ -21,7 +21,7 @@
  * {@link WriteExecutor} —— 一个显式的、参数化的写入端口。它的形状见
  * `write.ts`，那里逐条写明「为什么不是 save、为什么不是 TypeORM 的 QueryBuilder」。
  */
-import type { EntityManager, SqlClient } from '@ts-grm/core'
+import type { EntityManager, SqlClient, spi } from '@ts-grm/core'
 import type { FilterManager } from '@ts-grm/sql'
 
 /** 事务会话：参数化 SQL + 一个绑定在该会话上的 ts-grm 客户端。 */
@@ -49,6 +49,21 @@ export interface DbDriver {
 
 /** 连接资源：能从它派生出任意多代 SqlClient，直到 close()。 */
 export interface DbConnection {
+  /**
+   * 本连接的**标识符策略**：命名策略 + 引号策略。
+   *
+   * 读侧与写侧必须用同一份：`newSqlClient()` 的 `strategy` 选项决定 `SELECT` 里出现
+   * 什么表名 / 列名，写侧若自己另算一遍，两张表会在保留字上分叉。实测过这种分叉
+   * （读走驱动、写走手写判定表，108 个词里 40 个不一致）：
+   *
+   * ```
+   * 写侧判定表认为 update 不需要引号 → update system_post set update = $1
+   * 驱动认为 update 需要引号      → "update"
+   * ```
+   *
+   * 所以这里暴露驱动自己的 `quoteIdentifier`，不复制判定表。
+   */
+  readonly strategy: DbStrategy
   /**
    * 本方言的参数占位符风格。
    *
@@ -90,6 +105,15 @@ export interface DbConnectOptions {
   /** sql.js 用：已有库字节。不给就是空库。 */
   readonly databaseBytes?: Uint8Array
 }
+
+/**
+ * 标识符策略：命名 + 引号。
+ *
+ * 不从 `spi` 直接取 `DatabaseStrategy` 是为了在**本包内**给它一个可以写注释的名字：
+ * 它是读侧与写侧的**共同**输入，两处各引用一次 `spi.DatabaseStrategy` 会让
+ * 「它们必须是同一个对象」这件事实看起来像巧合。
+ */
+export type DbStrategy = spi.DatabaseStrategy
 
 /** 某个方言的参数占位符（从 1 开始；`?` 风格恒返回 `?`）。 */
 export type PlaceholderStyle = 'numbered' | 'positional'

@@ -1,0 +1,29 @@
+{
+  "name": "@zjarlin/ts-grm-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ts-grm 的过渡扩展：在上游 SqlClient.save() 落地前，提供签名逐字相同、语义按上游 SaveOptions 分派的临时实现。上游落地后整个包退化为一次转交。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ts-grm/core": "0.0.13",
+    "@zjarlin/grm-db": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@types/pg": "8.16.0",
+    "@types/sql.js": "^1.4.9",
+    "sql.js": "^1.16.0",
+    "typescript": ">=6.0.3 <6.1.0",
+    "zod": "4.6.7",
+    "@deepseek-ai/cordis": "4.1.0"
+  }
+}

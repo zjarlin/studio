@@ -1,6 +1,7 @@
 import { newSqlClient, PostgresDriver } from '@ts-grm/sql'
 import { Pool, type PoolClient } from 'pg'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
+import { databaseStrategyOf } from '../naming.ts'
 
 /** 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。 */
 function driverForSession(session: PoolClient): PostgresDriver {
@@ -17,6 +18,9 @@ function driverForSession(session: PoolClient): PostgresDriver {
  *
  * `placeholder: 'numbered'` 对应 pg 的 `$1`。sql.js 那边是 `'positional'`，
  * 由 {@link placeholderOf} 在拼 SQL 处统一处理 —— 业务代码里不该出现方言判断。
+ *
+ * `strategy` 由驱动自己给出（`PostgresDriver` 实现了 `quoteIdentifier`），
+ * 读（`newSqlClient` 的 `strategy`）与写（`WriteExecutor` 拼标识符）都读它这一份。
  */
 export const postgresDriver: DbDriver = {
   name: 'postgres',
@@ -39,13 +43,18 @@ export const postgresDriver: DbDriver = {
           statement_timeout: options.statementTimeoutMillis ?? 10_000,
         })
 
+    const driver = new PostgresDriver(pool)
+    const strategy = databaseStrategyOf(driver)
+
     return {
       placeholder: 'numbered',
+      strategy,
 
       sql: (ctx: DbOpenContext) =>
-        newSqlClient(new PostgresDriver(pool), {
+        newSqlClient(driver, {
           entityManager: ctx.entityManager,
           filterManager: ctx.filterManager,
+          strategy: strategy.namingStrategy,
         }),
 
       async query(text, params) {
@@ -60,6 +69,7 @@ export const postgresDriver: DbDriver = {
           const sql = newSqlClient(driverForSession(session), {
             entityManager: ctx.entityManager,
             filterManager: ctx.filterManager,
+            strategy: strategy.namingStrategy,
           })
           const value = await fn({
             sql,

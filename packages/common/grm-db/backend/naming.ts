@@ -97,3 +97,15 @@ export function snakeCase(text: string): string {
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .toLowerCase()
 }
+
+/**
+ * 一份 `DatabaseStrategy`：小写 snake_case + 由**驱动**决定引号。
+ *
+ * 读侧与写侧都从这里取，所以「表名怎么来」只有一处。引号不能自备判定表：
+ * 实测 108 个标识符里手写判定表与驱动差 40 个（`update` / `set` / `values` /
+ * `delete` / `only` / `analyze` …），症状是读走引号、写不走引号，两种语句打同一张表的
+ * 不同列名。驱动是 `DatabaseKeywordStrategy` 的实现方，问它才是唯一正确答案。
+ */
+export function databaseStrategyOf(keywordStrategy: spi.DatabaseKeywordStrategy): spi.DatabaseStrategy {
+  return { namingStrategy: lowerSnakeCaseNaming, keywordStrategy }
+}

@@ -1,7 +1,6 @@
 import { spi, type AnyModel, type SqlClient } from '@ts-grm/core'
 import type { Db } from './index.ts'
-import { placeholderOf, type DbConnection, type DbSession, type PlaceholderStyle, type WriteStatement } from './contract.ts'
-import { lowerSnakeCaseNaming } from './naming.ts'
+import { placeholderOf, type DbConnection, type DbSession, type DbStrategy, type PlaceholderStyle, type WriteStatement } from './contract.ts'
 
 /**
  * 写入端口。
@@ -123,9 +122,11 @@ export function createWriteExecutor(db: Db, driver?: string): WriteExecutor {
     await connectionOf().query(statement.sql, statement.params)
   /** 本方言的占位符风格；同名驱动只有一个池，风格与具体连接无关。 */
   const styleOf = (): PlaceholderStyle => connectionOf().placeholder
+  /** 本连接读侧与写侧共用的标识符策略（见 `contract.ts` 的 `DbConnection.strategy`）。 */
+  const strategyOf = (): DbStrategy => connectionOf().strategy
 
   return {
-    ...columnPort(poolRun, styleOf),
+    ...columnPort(poolRun, styleOf, strategyOf),
     /** 在事务里跑；`fn` 抛错则整批回滚。 */
     atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> =>
       await db.transaction(fn, driver),
@@ -141,11 +142,11 @@ export function createWriteExecutor(db: Db, driver?: string): WriteExecutor {
     inTransaction: (session: DbSession): WriteExecutor => {
       const run = sessionRunOf(session)
       return {
-        ...columnPort(run, styleOf),
+        ...columnPort(run, styleOf, strategyOf),
         // 已经在事务里：不再开一个新事务（PG 上是 savepoint，sql.js 上
         // `begin` 套 `begin` 直接语法错）。直接把当前会话交给回调。
         atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> => await fn(session),
-        inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf),
+        inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
       }
     },
   }
@@ -157,11 +158,15 @@ function sessionRunOf(session: DbSession): RunFunction {
 }
 
 /** 事务端口：`atomic` 退化为「不换边界」，`inTransaction` 允许继续换会话（savepoint 场景）。 */
-function sessionPort(session: DbSession, styleOf: () => PlaceholderStyle): WriteExecutor {
+function sessionPort(
+  session: DbSession,
+  styleOf: () => PlaceholderStyle,
+  strategyOf: () => DbStrategy,
+): WriteExecutor {
   return {
-    ...columnPort(sessionRunOf(session), styleOf),
+    ...columnPort(sessionRunOf(session), styleOf, strategyOf),
     atomic: async <T>(fn: (inner: DbSession) => Promise<T>): Promise<T> => await fn(session),
-    inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf),
+    inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
   }
 }
 
@@ -177,10 +182,11 @@ type RunFunction = <R extends object>(statement: WriteStatement) => Promise<Writ
 function columnPort(
   run: RunFunction,
   styleOf: () => PlaceholderStyle,
+  strategyOf: () => DbStrategy,
 ): Omit<WriteExecutor, 'atomic' | 'inTransaction'> {
   return {
     async insert(model, values, options) {
-      const entity = metadataOf(model)
+      const entity = metadataOf(model, strategyOf())
       const entries = entity.entriesOf(values)
       if (entries.length === 0) {
         throw new Error(`grm-db: 插入 ${entity.table} 时没有任何列（values 为空）`)
@@ -189,7 +195,7 @@ function columnPort(
     },
 
     async update(model, id, values) {
-      const entity = metadataOf(model)
+      const entity = metadataOf(model, strategyOf())
       const entries = entity.entriesOf(values)
       // 空 SET 会生成 `UPDATE t SET WHERE ...`（语法错）。这里显式返回 0 行，
       // 语义是「没有要写的东西」，比抛错更接近调用方的意图（例如只改了关联表）。
@@ -198,7 +204,7 @@ function columnPort(
     },
 
     async delete(model, id) {
-      const entity = metadataOf(model)
+      const entity = metadataOf(model, strategyOf())
       const placeholder = placeholderOf(styleOf(), 1)
       return await run({
         sql: `delete from ${entity.quotedTable} where ${entity.quote(entity.idColumn)} = ${placeholder}`,
@@ -207,7 +213,7 @@ function columnPort(
     },
 
     async deleteWhere(model, where) {
-      const entity = metadataOf(model)
+      const entity = metadataOf(model, strategyOf())
       return await run({ sql: `delete from ${entity.quotedTable} where ${where.sql}`, params: where.params ?? [] })
     },
 
@@ -279,22 +285,18 @@ interface EntityMetadata {
  * （PostgreSQL 的保留字要加，sql.js 一般不加）。手写引号在 sql.js 上会变成
  * `"constant"` 字面量，静默返回错值。
  */
-function metadataOf(model: AnyModel): EntityMetadata {
+function metadataOf(model: AnyModel, strategy: DbStrategy): EntityMetadata {
   const entity = spi.Entity.of(model) as unknown as {
     readonly name: string
     readonly idProp: spi.EntityProp
     readonly declaredPropMap: ReadonlyMap<string, spi.EntityProp>
     toTableName(strategy: { namingStrategy: unknown; keywordStrategy: unknown }): string
   }
-  const strategy = {
-    namingStrategy: lowerSnakeCaseNaming,
-    keywordStrategy: quoteStrategy,
-  }
-  const table = entity.toTableName(strategy as never)
-  const quotedTable = quoteStrategy.quoteIdentifier(table)
+  const table = entity.toTableName(strategy)
+  const quotedTable = strategy.keywordStrategy.quoteIdentifier(table)
   const columns = new Map<string, string>()
   for (const [name, prop] of entity.declaredPropMap) {
-    columns.set(name, lowerSnakeCaseNaming.columnName(prop as never))
+    columns.set(name, strategy.namingStrategy.columnName(prop))
   }
   const idColumn = columns.get(entity.idProp.name)
   if (idColumn === undefined) {
@@ -318,35 +320,6 @@ function metadataOf(model: AnyModel): EntityMetadata {
       }
       return entries
     },
-    quote: (column) => quoteStrategy.quoteIdentifier(column),
+    quote: (column) => strategy.keywordStrategy.quoteIdentifier(column),
   }
-}
-
-/**
- * 引号策略。
- *
- * 只加「必须加」的那一批：PostgreSQL 的保留字与小写化会改变语义的标识符。
- * 本仓的列名全是小写 snake_case，不加引号在两边都成立；但 `user` / `order` / `desc`
- * 这类列在 PostgreSQL 上不加引号会直接语法错，所以判定表是必须的。
- *
- * 与 ts-grm 的 `PostgresNodeRender` 同一套判据：关键字加引号、其余原样。
- * sql.js 那边 `quoteIdentifier` 不加引号也合法，所以这里只需要一份。
- */
-const RESERVED = new Set([
-  'all', 'analyse', 'analyze', 'and', 'any', 'array', 'as', 'asc', 'asymmetric', 'authorization',
-  'between', 'binary', 'both', 'case', 'cast', 'check', 'collate', 'column', 'constraint', 'create',
-  'cross', 'current_date', 'current_role', 'current_time', 'current_timestamp', 'current_user',
-  'default', 'deferrable', 'desc', 'distinct', 'do', 'else', 'end', 'except', 'false', 'for',
-  'foreign', 'freeze', 'from', 'full', 'grant', 'group', 'having', 'ilike', 'in', 'initially',
-  'inner', 'insert', 'intersect', 'into', 'is', 'isnull', 'join', 'leading', 'left', 'like',
-  'limit', 'localtime', 'localtimestamp', 'natural', 'not', 'notnull', 'null', 'offset', 'on',
-  'only', 'or', 'order', 'outer', 'overlaps', 'placing', 'primary', 'references', 'returning',
-  'right', 'select', 'session_user', 'similar', 'some', 'symmetric', 'table', 'then', 'to',
-  'trailing', 'true', 'union', 'unique', 'user', 'using', 'verbose', 'when', 'where', 'window', 'with',
-])
-
-const quoteStrategy = {
-  quoteIdentifier(value: string): string {
-    return RESERVED.has(value.toLowerCase()) ? `"${value}"` : value
-  },
 }
