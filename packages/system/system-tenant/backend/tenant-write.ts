@@ -144,6 +144,7 @@ import {
   type LowcodeModelContract,
   type LowcodeValidationPhase,
   type ProjectionColumn,
+  typeormContractSource,
 } from '@zjarlin/system-api/backend'
 import { In, type EntityManager } from 'typeorm'
 import type { TenantDbConnection } from './tenant-read.ts'
@@ -500,7 +501,7 @@ export class TenantWriteService {
     private readonly db: TenantDbConnection,
     contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(db)
+    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
   }
 
   /** `POST /system/tenant/create`。 */
@@ -807,7 +808,7 @@ export class TenantPackageWriteService {
     private readonly db: TenantDbConnection,
     contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(db)
+    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
   }
 
   /** `POST /system/tenant-package/create`。 */

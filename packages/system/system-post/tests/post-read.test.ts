@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   PostReadService,
   type PostPage,
   type PostView,
 } from '../backend/index.ts'
-import { openPostSqlite, seedPostDatabase } from './support/database.ts'
+import { openPostSqlite, seedPostDatabase, type PostDatabase } from './support/database.ts'
 
 /**
  * `/system/post` 读侧的**真 sql.js 库**测试。
@@ -24,17 +24,18 @@ import { openPostSqlite, seedPostDatabase } from './support/database.ts'
  * 401/404/405 次序、`?ids=a,b` 是 400），这一份证明「库里的行怎么变成响应体」。
  */
 
-const opened: DbConnection[] = []
+const opened: PostDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly read: PostReadService }> {
-  const db = await openPostSqlite()
-  opened.push(db)
+async function harness(): Promise<{ readonly db: Db; readonly read: PostReadService }> {
+  const database = await openPostSqlite()
+  opened.push(database)
+  const { db } = database
   await seedPostDatabase(db)
   return { db, read: new PostReadService(db) }
 }
@@ -198,14 +199,14 @@ describe('响应形状：键序、null 即缺键、字典翻译', () => {
 
   test('`status_dictText` 从 `system_dict_data` 真查，改字典立刻反映', async () => {
     const { db, read } = await harness()
-    await db.query("UPDATE system_dict_data SET label = '停用' WHERE value = '0'")
+    await db.connection().query("UPDATE system_dict_data SET label = '停用' WHERE value = '0'")
     const [view] = await read.findSimpleList({ code: ['se'] })
     expect(view?.status_dictText).toBe('停用')
   })
 
   test('字典查不到时 `status_dictText` 是**空串**（与写侧的「键缺失」相反）', async () => {
     const { db, read } = await harness()
-    await db.query('DELETE FROM system_dict_data')
+    await db.connection().query('DELETE FROM system_dict_data')
     const [view] = await read.findSimpleList({ code: ['se'] })
     expect(view?.status_dictText).toBe('')
     expect(Object.hasOwn(asRecord(view), 'status_dictText')).toBe(true)

@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { DB_CONNECTION } from '@zjarlin/platform-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import { PostController, PostReadService, PostWriteService } from '../backend/index.ts'
-import { openPostSqlite, seedPostDatabase } from './support/database.ts'
+import { openPostSqlite, seedPostDatabase, type PostDatabase } from './support/database.ts'
 
 /**
  * `system-post` 的 **DI 装配**测试。
@@ -13,7 +12,7 @@ import { openPostSqlite, seedPostDatabase } from './support/database.ts'
  * 这个文件守的不是业务语义（那两份 `post-{read,write}.test.ts` 在守），而是
  * 「Controller 确实由容器装配、并且注入的 Service 就是宿主绑定的那一份」。
  * 少了它，以后有人把 `@Single(ApiController)` 改成手工 `new PostController(...)`
- * 或者把 `@inject(DB_CONNECTION)` 写掉，业务测试依然全绿 —— 因为它们直接
+ * 或者把 `@inject(GRM_DB)` 写掉，业务测试依然全绿 —— 因为它们直接
  * `new PostReadService(db)`，根本不走容器。
  *
  * 四条断言各自对应一个实测过的坑（见 `studio/AGENTS.md` 的 Controller 写法）：
@@ -22,25 +21,26 @@ import { openPostSqlite, seedPostDatabase } from './support/database.ts'
  *    这是宿主「不维护 import 清单」的前提。
  * 2. **`routeKey` 与 Kotlin 逐字一致** —— 适配器按它做最长前缀匹配。
  * 3. **`routeApp.routes` 由实现反查** —— 十四端点 + 三条 reserved，一条不多一条不少。
- * 4. **注入的是容器里那一份** —— 用 `bindInstance` 换掉 `DB_CONNECTION` 后计数会变，
+ * 4. **注入的是容器里那一份** —— 用 `bindInstance` 换掉 `GRM_DB` 后计数会变，
  *    证明它读的不是构造时抓的副本。
  */
 
-const opened: DbConnection[] = []
+const opened: PostDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function harness(): Promise<{ readonly root: Context; readonly db: DbConnection }> {
-  const db = await openPostSqlite()
-  opened.push(db)
+async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
+  const database = await openPostSqlite()
+  opened.push(database)
+  const { db } = database
   await seedPostDatabase(db)
   const root = new Context()
   await root.plugin(InversifyBridge)
-  root.di.bindInstance(DB_CONNECTION, db)
+  root.di.bindInstance(GRM_DB, db)
   return { root, db }
 }
 
@@ -108,17 +108,17 @@ describe('/system/post 的 DI 装配', () => {
     expect(rows.map((view) => view.id).sort()).toEqual(['2', '4', '5', '7'])
 
     // 同一份数据用宿主手里的连接直接查一遍：两边是同一个库。
-    const direct = await db.query<{ count: number }>('SELECT COUNT(*) AS count FROM system_post')
+    const direct = await db.connection().query<{ count: number }>('SELECT COUNT(*) AS count FROM system_post')
     expect(Number(direct.rows[0]?.count)).toBe(4)
   })
 
-  test('换绑 DB_CONNECTION 后**新解析**的实例用新连接（单例已固定旧连接）', async () => {
+  test('换绑 GRM_DB 后**新解析**的实例用新连接（单例已固定旧连接）', async () => {
     const { root } = await harness()
     const before = root.di.get(PostReadService)
 
-    const emptyDb = await openPostSqlite()
-    opened.push(emptyDb)
-    root.di.bindInstance(DB_CONNECTION, emptyDb)
+    const empty = await openPostSqlite()
+    opened.push(empty)
+    root.di.bindInstance(GRM_DB, empty.db)
 
     // 单例：还是同一个对象，还连着旧库。
     expect(root.di.get(PostReadService)).toBe(before)

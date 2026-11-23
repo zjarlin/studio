@@ -232,6 +232,7 @@ import {
   optionalText,
   readRows,
   type ProjectionColumn,
+  typeormContractSource,
 } from '@zjarlin/system-api/backend'
 
 import { In, type EntityManager } from 'typeorm'
@@ -428,7 +429,7 @@ export class DeptWriteService {
     private readonly read: DeptReadService,
     contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(db)
+    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
     void this.read
   }
 

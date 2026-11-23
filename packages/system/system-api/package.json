@@ -14,8 +14,9 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
     "typeorm": "0.3.31"
   },
   "devDependencies": {

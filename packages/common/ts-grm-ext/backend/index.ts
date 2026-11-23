@@ -21,6 +21,37 @@ export { saveOne, saveOneWithPlan } from './save.ts'
 export { planOf, planOfModel } from './meta.ts'
 export type { EntityPlan, WriteFieldPlan } from './meta.ts'
 
+/**
+ * `save` 一族真正用到的 `Db` 面：**按结构**收窄，不是收整个服务类。
+ *
+ * 为什么不用 `db: Db`：功能包把它收窄成 `Pick<Db, 'queries' | 'transaction' | …>`
+ * （读侧不该有刀，见 `system-post` 的 `PostDbConnection`）。`pick` 出来的对象**不是**
+ * `Db` 的实例，传进 `db: Db` 会在编译期报
+ *
+ * ```
+ * error TS2345: Argument of type 'PostDbConnection' is not assignable to parameter of type 'Db'.
+ *   Property 'writes' is missing …
+ * ```
+ *
+ * 于是调用方只有两条路：把 `Pick` 拆掉（读侧顺手就能开事务、建模型），
+ * 或者在每个写函数里 `as unknown as Db`（把真正的类型错误一起吞掉）。两条都不该选。
+ *
+ * 这里把这件事拆成两个结构端口而不是一个：`save` 造执行面只需要 `connection()`
+ * （策略、占位符、语句执行），`client()` 只在 `options.view` 回读时才用得上。
+ * 合成一个的话，事务内入口（`saveOnSession` / `saveModelOnSession`）会凭白要求
+ * 调用方手里有 `client()` —— 而那正是收窄成 `Pick` 时最容易被漏掉的一个。
+ * 换成结构类型之后，收窄过的 `Db` 直接可传，整只 `Db` 也照样可传，两个方向都成立。
+ */
+export type SaveConnectionPort = Pick<Db, 'connection'>
+
+/**
+ * 池上入口要的面：`connection()` + `client()`。
+ *
+ * 只有 `options.view` 才用得上 `client()`（回读走 `findMany(view, …)`），
+ * 而事务内入口不需要它 —— 见 {@link SaveConnectionPort}。
+ */
+export type SaveDbPort = SaveConnectionPort & Pick<Db, 'client'>
+
 /** 一次 `save` 的结果：`{ affected: { $total } }`；带 `view` 时多一个 `data`。 */
 export interface SaveOneResult {
   readonly affected: { readonly $total: number }
@@ -62,19 +93,19 @@ export interface SaveManyResult {
  * {@link saveOnSession} 放进同一个 `db.transaction()`。
  */
 export function save(
-  db: Db,
+  db: SaveDbPort,
   input: unknown,
   obj: Record<string, unknown>,
   options?: SaveOptions,
 ): Promise<SaveOneResult>
 export function save(
-  db: Db,
+  db: SaveDbPort,
   input: unknown,
   objs: ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
 ): Promise<SaveManyResult>
 export function save(
-  db: Db,
+  db: SaveDbPort,
   input: unknown,
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
@@ -97,7 +128,7 @@ export function save(
  * 事务里的前一次读与后一次写落在不同连接上，`db.transaction` 的边界等于没起作用。
  */
 export function saveOnSession(
-  db: Db,
+  db: SaveConnectionPort,
   session: Parameters<Parameters<Db['transaction']>[0]>[0],
 ): (
   input: unknown,
@@ -143,19 +174,19 @@ export function saveOnSession(
  * 那时调用点仍然一行不改。
  */
 export function saveModel(
-  db: Db,
+  db: SaveDbPort,
   model: AnyModel,
   obj: Record<string, unknown>,
   options?: SaveOptions,
 ): Promise<SaveOneResult>
 export function saveModel(
-  db: Db,
+  db: SaveDbPort,
   model: AnyModel,
   objs: ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
 ): Promise<SaveManyResult>
 export async function saveModel(
-  db: Db,
+  db: SaveDbPort,
   model: AnyModel,
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
@@ -184,7 +215,7 @@ export async function saveModel(
  * ```
  */
 export function saveModelOnSession(
-  db: Db,
+  db: SaveConnectionPort,
   session: Parameters<Parameters<Db['transaction']>[0]>[0],
 ): (
   model: AnyModel,
@@ -299,7 +330,7 @@ function isArray(
 }
 
 /** 从 `Db` 造执行面：策略与占位符都取该连接的，写与读因此同源。 */
-function executorOfDb(db: Db): SaveExecutor {
+function executorOfDb(db: SaveDbPort): SaveExecutor {
   const connection = db.connection()
   const client = db.client() as unknown as {
     findMany(v: unknown, o: unknown): Promise<Record<string, unknown>[]>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { PostReadService, PostWriteService } from '../backend/index.ts'
+import type { Db } from '@zjarlin/grm-db/backend'
 import {
   insertPostContract,
   insertUserPost,
@@ -10,6 +10,7 @@ import {
   seedPostDatabase,
   userPostUsersOf,
 } from './support/database.ts'
+import type { PostDatabase } from './support/database.ts'
 
 /**
  * `/system/post` **通用 CRUD 写侧**的语义测试：
@@ -29,11 +30,11 @@ import {
  * 「测试全绿、真库 400」。
  */
 
-const opened: DbConnection[] = []
+const opened: PostDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -46,14 +47,15 @@ function adminContext(): CallContext {
 }
 
 interface Harness {
-  readonly db: DbConnection
+  readonly db: Db
   readonly read: PostReadService
   readonly write: PostWriteService
 }
 
 async function harness(options: { readonly contract?: boolean } = {}): Promise<Harness> {
-  const db = await openPostSqlite()
-  opened.push(db)
+  const database = await openPostSqlite()
+  opened.push(database)
+  const { db } = database
   await seedPostDatabase(db)
   if (options.contract !== false) {
     await insertPostContract(db)

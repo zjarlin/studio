@@ -215,6 +215,7 @@ import {
   receiveCrudWriteBody,
   validateModelValues,
   type ProjectionColumn,
+  typeormContractSource,
 } from '@zjarlin/system-api/backend'
 
 import { In, type EntityManager } from 'typeorm'
@@ -430,7 +431,7 @@ export class MenuWriteService {
     private readonly read: MenuReadService,
     contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(db)
+    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
     void this.read
   }
 

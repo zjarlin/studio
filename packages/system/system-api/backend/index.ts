@@ -21,13 +21,16 @@ export {
   receiveCrudWriteBody,
 } from './legacy-body.ts'
 export {
+  grmContractSource,
   isWritable,
   LowcodeContractResolver,
   modelContractKey,
+  typeormContractSource,
   validateModelValues,
 } from './lowcode-contract.ts'
 export type {
   LowcodeContractDbConnection,
+  LowcodeContractSource,
   LowcodeModelContract,
   LowcodeModelProperty,
   LowcodeValidationPhase,

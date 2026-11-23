@@ -2,16 +2,15 @@
  * `/system/post` 的通用 CRUD 写侧：`create` / `upsert` / `update` / `delete` /
  * `delete-list`。
  *
- * 整条写路径落在平台通用实现 `PersistentCrudOperations` 上，外面套
- * `MetadataValidatedCrudMutationImpl` 的低代码契约校验：
+ * 语义照着 Kotlin 的 `PersistentCrudOperations` + `MetadataValidatedCrudMutationImpl`
+ * 翻译，但**不再借用平台写入口**：
  *
  * ```
  * POST /system/post/create
- *   → PersistentCrudOperations.create
- *       ├ withWriteContext(includeCreator = true)   ← 写 updater / creator
- *       ├ mutationSpi.prepareCreate                 ← LowcodeRuntimeValidator.validateModel("post", CREATE, …)
- *       ├ INSERT_ONLY
- *       └ 响应 = saveResult.modifiedEntity（**不回读**）
+ *   → parsePostBody（Jackson 口径的强转）
+ *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:post
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（ts-grm-ext 的过渡实现）
+ *   → writeView（modifiedEntity 的形状）
  * ```
  *
  * ## 一、响应是 `modifiedEntity`，键集按阶段不同（182 逐条实测）
@@ -63,12 +62,34 @@
  *
  * 不删除 `system_user_post` 的后果是**孤儿行**：`(user, post)` 指向已不存在的岗位，
  * 而它不会报错 —— 用户详情页会显示一个点不开的岗位标签。
+ *
+ * 中间表是**复合主键**（`user_id + post_id`），ts-grm 的 `model()` 只收一个 `idKey`
+ * 所以它建不出模型（见 `grm-db/backend/model.ts` 的拒绝分支）。因此这一步不走
+ * `saveModel`，走 `db.deletesIn()` —— 那条端口只读**描述符**，129 张表全覆盖，
+ * 条件仍写属性名（`postId`），列名由命名策略给。
+ *
+ * ## 六、为什么不再有 `bindId()` / `In()` / `affectedOf()`
+ *
+ * 三个都是 TypeORM 时代的接头件：
+ *
+ * | 旧 | 现在 |
+ * | --- | --- |
+ * | `repo.insert(values)` | `saveModelOnSession(db, session)(model, values, { root: 'INSERT' })` |
+ * | `repo.update({ id }, patch)` | 同上，`{ root: 'UPDATE' }`（主键从 `obj.id` 取） |
+ * | `repo.delete({ id: In(ids) })` | `db.deletesIn(session, 'Post').whereIn('id', ids)` |
+ * | `affectedOf(result)` | 写入口直接回 `affected.$total` |
+ * | `bindId(id)` | 编号全程是字符串，写入口按属性名绑参，不再自己 `Number()` |
+ *
+ * 属性名（驼峰）是唯一的写入键：列名、表名、引号风格都由 ts-grm 的命名策略给，
+ * 功能包里不再出现一处 `create_time`。
  */
-import { affectedOf, bindId, repoOf } from '@zjarlin/entity-model/backend'
 import { platformError, userIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
 import {
   dateTimeText,
-  isWritable,
+  grmContractSource,
   legacyBodyInt,
   legacyBodyLong,
   legacyBodyText,
@@ -78,22 +99,19 @@ import {
   type LowcodeValidationPhase,
   optional,
   optionalInt,
-  optionalText,
   validateModelValues,
 } from '@zjarlin/system-api/backend'
-import { type EntityManager, In } from 'typeorm'
 // 写响应形状属于**模型**（与 Kotlin `generated/dto` 同职责）：它只描述
 // 「`modifiedEntity` 能长什么样」，不含任何写库逻辑。
 import type { PostWriteView } from '../model/post-model.ts'
 import type { PostDbConnection } from './post-read.ts'
-import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { DB_CONNECTION } from '@zjarlin/platform-db/backend'
 
 /** `MODEL:post` 的契约键（`lowcode_runtime_contract.contract_key` 的后半段）。 */
 const POST_MODEL_CODE = 'post'
-const POST_ENTITY = 'Post'
-const USER_POST_ENTITY = 'SystemUserPost'
-const DICT_DATA_ENTITY = 'DictData'
+/** 读侧同一组模型名（`db.modelNamed()` 的口径，不是表名）。 */
+const POST_MODEL = 'Post'
+const USER_POST_MODEL = 'SystemUserPost'
+const DICT_DATA_MODEL = 'DictData'
 
 /** `common_status`：与读侧同一份字典。 */
 const COMMON_STATUS_DICT = 'common_status'
@@ -130,18 +148,23 @@ interface ParsedPostBody {
  * `LowcodeContractResolver` 不接受注入：它带进程级契约缓存，每次 `create` 重建一个
  * 会让每条写请求多一次 `lowcode_runtime_contract` 查询（实测口径见文件头）。
  * 构造函数保留第二参是为了用例能注入夹具契约表。
+ *
+ * 连接收的是 {@link PostDbConnection}（`Pick<Db, …>`）：写侧比读侧多要
+ * `transaction` / `deletesIn` / `connection`，但没有 `writes()` 那把刀 ——
+ * 本包的每一行写都必须能说清「哪个端点的哪一步」，裸写入端口不该出现在这里。
  */
 @Single()
 export class PostWriteService {
   private readonly contracts: LowcodeContractResolver
 
   constructor(
-    @inject(DB_CONNECTION) private readonly db: PostDbConnection,
+    @inject(GRM_DB) private readonly db: PostDbConnection,
     // 可选第二参必须标 `unmanaged`：TS 的可选参数仍计入 `constructor.length`，
     // 不标会让 Inversify 在桥接构造期报「缺注入元数据」，整个宿主起不来。
     @unmanaged() contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(db)
+    // 契约来源：走 `db.queries()`（ts-grm），不再需要 TypeORM 的 `EntityManager`。
+    this.contracts = contracts ?? new LowcodeContractResolver(grmContractSource(db))
   }
 
   /** `POST /system/post/create`。 */
@@ -153,9 +176,9 @@ export class PostWriteService {
     const now = currentTimestamp()
     const id = parsed.id ?? legacyIdGenerator.next()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const values = {
-        id: bindId(id) ?? id,
+      const save = saveModelOnSession(this.db, session)
+      await save(this.db.modelNamed(POST_MODEL), {
+        id,
         createTime: now,
         updateTime: now,
         updater: userId,
@@ -165,9 +188,8 @@ export class PostWriteService {
         remark: textOf(parsed.scalars, 'remark') ?? null,
         sort: intOf(parsed.scalars, 'sort') ?? null,
         status: intOf(parsed.scalars, 'status') ?? 0,
-      }
-      await repoOf(manager, POST_ENTITY).insert(values)
-      return await this.writeView(manager, {
+      }, { root: 'INSERT' })
+      return await this.writeView(session, {
         id,
         createTime: now,
         updateTime: now,
@@ -193,8 +215,9 @@ export class PostWriteService {
     validate('UPSERT', contract, parsed.scalars)
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const existing = parsed.id === null ? undefined : await this.existingOf(manager, parsed.id)
+      const save = saveModelOnSession(this.db, session)
+      const model = this.db.modelNamed(POST_MODEL)
+      const existing = parsed.id === null ? undefined : await this.existingOf(session, parsed.id)
       if (existing === undefined) {
         const id = parsed.id ?? legacyIdGenerator.next()
         // `upsert` 的 `includeCreator = false`：**提交了 `creatorId` 才写** creator
@@ -205,8 +228,8 @@ export class PostWriteService {
         // 「`creator` 要不要进草稿」—— 进了才会被 `BaselineStaffDraftInterceptor`
         // 从上下文补成当前用户。
         const creator = parsed.creatorId ?? null
-        await repoOf(manager, POST_ENTITY).insert({
-          id: bindId(id) ?? id,
+        await save(model, {
+          id,
           createTime: now,
           updateTime: now,
           updater: userId,
@@ -216,8 +239,8 @@ export class PostWriteService {
           remark: textOf(parsed.scalars, 'remark') ?? null,
           sort: intOf(parsed.scalars, 'sort') ?? null,
           status: intOf(parsed.scalars, 'status') ?? 0,
-        })
-        return await this.writeView(manager, {
+        }, { root: 'INSERT' })
+        return await this.writeView(session, {
           id,
           createTime: now,
           updateTime: now,
@@ -226,11 +249,10 @@ export class PostWriteService {
           scalars: parsed.scalars,
         })
       }
-      await repoOf(manager, POST_ENTITY).update(
-        { id: bindId(existing.id) ?? existing.id },
-        patchOf(parsed, now, userId),
-      )
-      return await this.writeView(manager, {
+      // 已存在的行：只写提交过的列（`patchOf` 的键集合就是 `undefined` 的补集，
+      // 写入口按「`undefined` 即不动这一列」处理，两者同一套判据）。
+      await save(model, { id: existing.id, ...patchOf(parsed, now, userId) }, { root: 'UPDATE' })
+      return await this.writeView(session, {
         id: existing.id,
         // 预取的 `createTime` 是唯一从库里读回来的标量：拦截器要用它判「是不是新行」。
         createTime: existing.createTime,
@@ -249,6 +271,10 @@ export class PostWriteService {
    *
    * 没有 id 时 JVM 抛 `SaveException$NeitherIdNorKey`（经 `StatusPages` 变 500 英文栈）。
    * 这里回一句中文的 500 —— 与部门同一处置，台账已记账。
+   *
+   * 走事务而不是池上的 `saveModel()`：写入口的池上版本要 `client()`（带 `view` 时回读
+   * 才用得上），而本端点从不需要回读 —— 为了一个用不到的成员把 `client` 加进
+   * {@link PostDbConnection} 不划算，事务内入口只要 `connection()`。
    */
   async update(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<number> {
     const parsed = parsePostBody(body)
@@ -259,18 +285,20 @@ export class PostWriteService {
       throw new Error('更新岗位时缺少主键，无法执行 UPDATE_ONLY')
     }
     const now = currentTimestamp()
-    return await this.db.transaction(async (session) =>
-      affectedOf(
-        await repoOf(session.manager(), POST_ENTITY).update(
-          { id: bindId(parsed.id) ?? parsed.id },
-          patchOf(parsed, now, userId),
-        ),
-      ))
+    return await this.db.transaction(async (session) => {
+      const save = saveModelOnSession(this.db, session)
+      const result = await save(
+        this.db.modelNamed(POST_MODEL),
+        { id: parsed.id, ...patchOf(parsed, now, userId) },
+        { root: 'UPDATE' },
+      )
+      return result.affected.$total
+    })
   }
 
   /** `DELETE /system/post/delete?id=`：不存在回 `false`（不是 403、不是 404）。 */
   async delete(id: string): Promise<boolean> {
-    return await this.db.transaction(async (session) => this.deleteAll(session.manager(), [id]))
+    return await this.db.transaction(async (session) => this.deleteAll(session, [id]))
   }
 
   /** `DELETE /system/post/delete-list?ids=`：整批原子，且**不要求全存在**。 */
@@ -281,43 +309,40 @@ export class PostWriteService {
       // （`?ids=` 在参数层就是 400），只有内部调用会走到。
       return true
     }
-    return await this.db.transaction(async (session) => this.deleteAll(session.manager(), distinct))
+    return await this.db.transaction(async (session) => this.deleteAll(session, distinct))
   }
 
   /** 中间表先清，再删主行；返回「主行是否有被删的」。 */
-  private async deleteAll(manager: EntityManager, ids: readonly string[]): Promise<boolean> {
-    const bound = ids.map((each) => bindId(each) ?? each)
-    await repoOf(manager, USER_POST_ENTITY).delete({ postId: In(bound) })
-    const removed = await repoOf(manager, POST_ENTITY).delete({ id: In(bound) })
-    return affectedOf(removed) > 0
+  private async deleteAll(session: DbSession, ids: readonly string[]): Promise<boolean> {
+    // 中间表是复合主键（建不出模型），所以走按描述符的删除端口 —— 条件仍写属性名。
+    await this.db.deletesIn(session, USER_POST_MODEL).whereIn('postId', ids)
+    const removed = await this.db.deletesIn(session, POST_MODEL).whereIn('id', ids)
+    return removed > 0
   }
 
   /** `upsert` 的「行存在吗」：只为拿 `id` 与预取的 `createTime`。 */
   private async existingOf(
-    manager: EntityManager,
+    session: DbSession,
     id: string,
   ): Promise<{ readonly id: string; readonly createTime: string } | undefined> {
-    // 读回 `create_time` 用的是**原始列值**：`pg` 把 `timestamp` 解析成 `Date`，
-    // 直接 `String()` 会变成 `Sat Nov 21 …`（前端 `dayjs` 解析不了）。
-    const rows: readonly { readonly id: unknown; readonly create_time: unknown }[] =
-      await repoOf(manager, POST_ENTITY)
-        .createQueryBuilder('p')
-        .select([])
-        .addSelect('CAST(p.id AS TEXT)', 'id')
-        .addSelect('p.createTime', 'create_time')
-        .where('CAST(p.id AS TEXT) = :postId', { postId: id })
-        .limit(1)
-        .getRawMany()
+    // 投影只要两列，且 `id` 由描述符的 `bigint` 自动 `cast(… as text)`
+    // （见 `grm-db/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
+    //
+    // `createTime` 必须过 `dateTimeText()`：PostgreSQL 把 `timestamp` 交成 `Date`
+    // （`Tue Jan 05 2021 17:03:48 GMT+0800`），sql.js 交回原样 TEXT。
+    const rows = await this.db
+      .queriesIn<{ id: unknown; createTime: unknown }>(session, POST_MODEL, ['id', 'createTime'])
+      .list({ filters: [{ kind: 'equals', property: 'id', value: id }] })
     const [row] = rows
     if (row === undefined) {
       return undefined
     }
-    return { id: String(row.id), createTime: dateTimeText(row.create_time) ?? '' }
+    return { id: String(row.id), createTime: dateTimeText(row.createTime) ?? '' }
   }
 
   /** 写响应 = `modifiedEntity`；键序见 {@link PostWriteView}。 */
   private async writeView(
-    manager: EntityManager,
+    session: DbSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -327,7 +352,7 @@ export class PostWriteService {
       readonly scalars: ReadonlyMap<string, string | number | null>
     },
   ): Promise<PostWriteView> {
-    const labels = await statusLabelsOf(manager)
+    const labels = await statusLabelsOf(this.db, session)
     const status = intOf(input.scalars, 'status')
     const dictText = status === undefined ? undefined : labels.get(String(status))
     return {
@@ -423,7 +448,13 @@ function validate(
   validateModelValues(contract, phase, folded)
 }
 
-/** `UPDATE` 的赋值集：提交过的标量 + `updater`/`update_time` 的上下文覆盖。 */
+/**
+ * `UPDATE` 的赋值集：提交过的标量 + `updater`/`update_time` 的上下文覆盖。
+ *
+ * 返回的映射直接交给 `saveModelOnSession(…, { root: 'UPDATE' })`：那条入口的判据是
+ * 「`undefined` 的键整条跳过、`null` 保留」，与这里「`null` 且非空列 → 跳过」的
+ * 折叠合成同一个语义 —— 不需要再判一次「提交过没有」。
+ */
 function patchOf(
   parsed: ParsedPostBody,
   now: string,
@@ -458,17 +489,26 @@ function auditOf(context: CallContext): string | null {
   return userId === null ? null : String(userId)
 }
 
-/** `common_status` 的 `value → label`（与读侧同一份判据，含 `deleted = 0`）。 */
-async function statusLabelsOf(manager: EntityManager): Promise<ReadonlyMap<string, string>> {
-  const entity = repoOf(manager, DICT_DATA_ENTITY)
-  const rows: readonly { readonly value: unknown; readonly label: unknown }[] = await entity
-    .createQueryBuilder('dd')
-    .select([])
-    .addSelect('dd.value', 'value')
-    .addSelect('dd.label', 'label')
-    .where('dd.dictType = :statusDict', { statusDict: COMMON_STATUS_DICT })
-    .andWhere('dd.deleted = :notDeleted', { notDeleted: 0 })
-    .getRawMany()
+/**
+ * `common_status` 的 `value → label`（与读侧同一份判据，含 `deleted = 0`）。
+ *
+ * 走**事务内**的谓词读端口：`create` / `upsert` 的响应要在写完之后立刻翻译状态，
+ * 而池上的 `db.queries()` 在 PostgreSQL 上会看到事务外的快照 —— 那时字典行刚被
+ * 同事务里的别处改掉的话，响应里的 `status_dictText` 会是旧文案。sql.js 单连接
+ * 看不出这个差别（这也是只在一种方言上绿过的典型形态）。
+ */
+async function statusLabelsOf(
+  db: PostDbConnection,
+  session: DbSession,
+): Promise<ReadonlyMap<string, string>> {
+  const rows = await db
+    .queriesIn<{ value: unknown; label: unknown }>(session, DICT_DATA_MODEL, ['value', 'label'])
+    .list({
+      filters: [
+        { kind: 'equals', property: 'dictType', value: COMMON_STATUS_DICT },
+        { kind: 'equals', property: 'deleted', value: 0 },
+      ],
+    })
   return new Map(rows.map((row) => [String(row.value), String(row.label)]))
 }
 

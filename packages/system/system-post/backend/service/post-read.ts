@@ -29,71 +29,82 @@
  *    `pageSize=-2&pageNo=0` 是 200 空页，而 `pageSize=-2` 单独是 400）。
  * 3. **`status_dictText`** 来自 `system_dict_data` 里 `dictType = 'common_status'`
  *    的真实行（`@get:Dict("common_status")`），不是写死的 `{0: 关闭, 1: 开启}`。
+ *
+ * ## 为什么读侧不碰 TypeORM 了
+ *
+ * 三条读路径全部走 `grm-db` 的谓词端口（`db.queries()`）：
+ *
+ * ```
+ * 请求 →（system-api 的强转判据）→ FieldFilter[] → db.queries().list/page → 行
+ * ```
+ *
+ * 与迁移前逐条对齐的地方是**判据**（`parameterFilters` / `entityFilters` 用的还是
+ * 原来那份 `parameterValues` / `convertToInt32` / `coerceDateTime`），换掉的只是
+ * 最后一步「判据怎么变 SQL」。投影里 `id` 的 `CAST(… AS TEXT)` 也不再手写：
+ * 描述符把 `id` 声明成 `bigint`，端口就自动投影成精确文本（见 `grm-db` 的 `text.ts`）。
  */
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
+import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
-  andCondition,
-  type ConditionClause,
-  countRows,
   dateTimeText,
-  type EntityConditionSpec,
-  entityConditions,
-  type Ordering,
+  entityFilters,
+  type EntityFilterSpec,
   optional,
   optionalInt,
   optionalText,
   parameterConditions,
+  parameterFilters,
   type ParameterConditions,
-  type ProjectionColumn,
-  type QueryFieldSpec,
-  readRows,
+  type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
 
 // 行形状与分页形状是**模型**（与 Kotlin `generated/entity` 同职责）：读写两侧共用，
 // 所以住在 `model/`，服务只负责「怎么查出这些行」。
 import type { PostPage, PostView } from '../model/post-model.ts'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { DB_CONNECTION } from '@zjarlin/platform-db/backend'
 
 /**
- * 本模块只需要连接的这三项。
+ * 岗位**读写两侧**共用的连接表面。
  *
- * 收窄到 `Pick` 而不是收整个 `DbConnection`：写侧用 `transaction`、读侧用 `manager`，
- * `query` / `setEntities` 出现在签名上就会有人「顺手」写一条裸 SQL —— 而那正是
- * 本轮要消灭的东西（`system/area` 的三处手写 SQL 已经全部迁走）。
+ * 收窄到 `Pick` 而不是收整个 `Db`：`writes()` / `registerModels()` / `useDriver()`
+ * 出现在签名上就会有人「顺手」在业务里再建一个模型或换一次驱动 —— 岗位不该有那几把刀。
+ * 名单是**枚举**的，所以将来 `Db` 上多一个入口时，这里不会自动获得它。
+ *
+ * | 成员 | 谁用 | 用来做什么 |
+ * | --- | --- | --- |
+ * | `queries` | 读侧 | 谓词读端口（`page` / `simple-list` / `get`） |
+ * | `queriesIn` | 写侧 | 事务内读：`upsert` 预取 `createTime`、字典翻译 |
+ * | `modelNamed` | 写侧 | `saveModelOnSession()` 要模型对象，不要模型名 |
+ * | `connection` | 写侧 | `saveModelOnSession()` 从连接取命名策略与占位符风格 |
+ * | `transaction` | 写侧 | 五条写端点的原子边界 |
+ * | `deletesIn` | 写侧 | 按**描述符**删表（复合主键的 `system_user_post` 建不出模型） |
+ *
+ * `deletes`（池上版本）**不在**名单里：岗位的删除全在事务里，池上那条会让
+ * 「中间表已清、主行没删」的半条数据留下来。
  */
-export type PostDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
+export type PostDbConnection = Pick<
+  Db,
+  'queries' | 'queriesIn' | 'modelNamed' | 'connection' | 'transaction' | 'deletesIn'
+>
 
 /** `common_status` 字典码；岗位状态与角色、菜单、部门共用同一份字典。 */
 const COMMON_STATUS_DICT = 'common_status'
 
-/** 实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`），不是表名。 */
-const POST_ENTITY = 'Post'
-const POST_ALIAS = 'p'
-const DICT_DATA_ENTITY = 'DictData'
-const DICT_ALIAS = 'dd'
+/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+const POST_MODEL = 'Post'
+const DICT_DATA_MODEL = 'DictData'
 
 /**
- * `system_post` 的投影。
- *
- * 编号列 `CAST(... AS TEXT)`：`pg` 把 `bigint` 交成字符串（对），sql.js 交成 JS
- * `number`（超过 2^53 就丢精度）。只留 TS 侧的 `String(...)` 会在 PostgreSQL 上
- * 把 `"2080523674778288146"` 变成 `2080523674778288000`。
+ * `system_post` 的投影属性。
  *
  * 不选 `updater` / `creator`：契约 `MODEL:post` 没有 `fetchPaths`，Jimmer 的
  * `allScalarFields()` 不含关联，实测响应里这两个键**从不出现**（`get` 与 `page` 都一样）。
+ *
+ * `id` 不在这里手写 `CAST`：描述符把它声明成 `bigint`，`db.queries()` 自动投影成
+ * `cast(… as text)` —— 两条读路径（这里与 `db.view()`）同一口径，见 `grm-db/backend/text.ts`。
  */
-const POST_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(p.id AS TEXT)', as: 'id' },
-  { select: 'p.createTime', as: 'create_time' },
-  { select: 'p.updateTime', as: 'update_time' },
-  { select: 'p.code', as: 'code' },
-  { select: 'p.name', as: 'name' },
-  { select: 'p.remark', as: 'remark' },
-  { select: 'p.sort', as: 'sort' },
-  { select: 'p.status', as: 'status' },
+const POST_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'code', 'name', 'remark', 'sort', 'status',
 ]
 
 /**
@@ -101,13 +112,16 @@ const POST_COLUMNS: readonly ProjectionColumn[] = [
  *
  * 顺序是可见行为：两个参数都非法时先报靠前的那个。实测 `?sort=abc&status=abc` 与
  * `?status=abc&sort=abc` 都回 `请求参数 sort 格式错误`（契约里 `sort` 在 `status` 前）。
+ *
+ * `property` 写模型属性名（驼峰），不是列名 —— 列名由命名策略给，
+ * 功能包不复制一份（见 `grm-db/backend/filter.ts` 文件头）。
  */
-const POST_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'code', column: 'p.code', kind: 'like', errorName: 'code' },
-  { parameter: 'name', column: 'p.name', kind: 'like', errorName: 'name' },
-  { parameter: 'remark', column: 'p.remark', kind: 'text', errorName: 'remark' },
-  { parameter: 'sort', column: 'p.sort', kind: 'int', errorName: 'sort' },
-  { parameter: 'status', column: 'p.status', kind: 'int', errorName: 'status' },
+const POST_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'code', property: 'code', kind: 'like', errorName: 'code' },
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'remark', property: 'remark', kind: 'text', errorName: 'remark' },
+  { parameter: 'sort', property: 'sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
 ]
 
 /**
@@ -117,16 +131,16 @@ const POST_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * 非字符串 `eq`，而且 `id` / `createTime` / `updateTime` **参与过滤**（不看 `queryFields`）。
  * 实测 `{"createTime":"2021-01-05 17:03:48"}` 回 2 行、`{"id":2}` 回 1 行。
  */
-const POST_ENTITY_SPEC: EntityConditionSpec = {
+const POST_ENTITY_SPEC: EntityFilterSpec = {
   scalars: {
-    id: { column: 'p.id', kind: 'long' },
-    createTime: { column: 'p.createTime', kind: 'datetime' },
-    updateTime: { column: 'p.updateTime', kind: 'datetime' },
-    code: { column: 'p.code', kind: 'text' },
-    name: { column: 'p.name', kind: 'text' },
-    remark: { column: 'p.remark', kind: 'text' },
-    sort: { column: 'p.sort', kind: 'int' },
-    status: { column: 'p.status', kind: 'int' },
+    id: { property: 'id', kind: 'long' },
+    createTime: { property: 'createTime', kind: 'datetime' },
+    updateTime: { property: 'updateTime', kind: 'datetime' },
+    code: { property: 'code', kind: 'text' },
+    name: { property: 'name', kind: 'text' },
+    remark: { property: 'remark', kind: 'text' },
+    sort: { property: 'sort', kind: 'int' },
+    status: { property: 'status', kind: 'int' },
   },
   ignored: {
     // `updater` / `creator` 是关联：合法形状是对象或 `null`，但 `supportsEntityCondition()`
@@ -137,12 +151,17 @@ const POST_ENTITY_SPEC: EntityConditionSpec = {
 }
 
 /**
- * 排序子句写**表限定的原始属性名**。
+ * `page` 与 `list-by-condition` 的排序：`id DESC`。
  *
- * 投影里 `id` 是 `CAST(p.id AS TEXT) AS id`，`ORDER BY id` 在两种方言里都优先解析成
- * 那个文本别名，数值序会变成字典序。同一个坑在部门、菜单、角色读侧都踩过。
+ * 写**模型属性名**（不是列名，也不是投影别名）：迁移前这里是 `p.id` 原始列引用，
+ * 因为当时的投影把 `id` 别名成文本列，`ORDER BY id` 会解析成字典序。现在端口走
+ * `ExpressionOrder(table.id, desc)`，别名不参与解析，所以这个坑在结构上消失了。
+ *
+ * `simple-list` 一族**不给** `orders` —— 那是另一条实测口径（无 ORDER BY）。
  */
-const POST_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'p.id', direction: 'DESC' }]
+const POST_ORDERS: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[] = [
+  { property: 'id', direction: 'desc' },
+]
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
 const NO_LIMIT = 2147483647
@@ -156,10 +175,11 @@ const NO_LIMIT = 2147483647
  */
 const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
 
+/** 一行 `system_post`（`db.queries()` 的返回形状，属性名与描述符一致）。 */
 interface PostRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly code: unknown
   readonly name: unknown
   readonly remark: unknown
@@ -189,7 +209,7 @@ export type PostConditions = ParameterConditions
  */
 @Single()
 export class PostReadService {
-  constructor(@inject(DB_CONNECTION) private readonly db: PostDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: PostDbConnection) {}
 
   /**
    * 六个 `SIMPLE_LIST` 别名共用的实现。
@@ -200,8 +220,7 @@ export class PostReadService {
    * 实测六个别名逐字节相同。
    */
   async findSimpleList(conditions: PostConditions = {}): Promise<readonly PostView[]> {
-    const built = parameterConditions(conditions, POST_QUERY_FIELDS, null, this.dialect, '')
-    const rows = await this.rowsOf((qb) => andCondition(qb, built))
+    const rows = await this.port().list({ filters: parameterFilters(conditions, POST_QUERY_FIELDS) })
     return this.viewsOf(rows)
   }
 
@@ -225,9 +244,9 @@ export class PostReadService {
    * 前端拿它算总页数。实测 `?pageNo=99` 是 `{list: [], total: "4"}`。
    */
   async findPage(pageNo: number, pageSize: number, conditions: PostConditions = {}): Promise<PostPage> {
-    const built = parameterConditions(conditions, POST_QUERY_FIELDS, null, this.dialect, '')
+    const filters = parameterFilters(conditions, POST_QUERY_FIELDS)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.rowsOf((qb) => andCondition(qb, built), POST_ORDER_BY_ID_DESC)
+      const rows = await this.port().list({ filters, orders: POST_ORDERS })
       return { list: await this.viewsOf(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -237,16 +256,14 @@ export class PostReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await this.countOf(built))
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
-      return { list: [], total }
+    // 越界判断自己做而不是交给端口：端口回的是 `{rows: [], totalRowCount: 真实总数}`，
+    // 而这里要的是**不发第二条语句**（旧实现同样在 `offset >= total` 时不查列表）。
+    const total = await this.port().count({ filters })
+    if (!Number.isSafeInteger(offset) || offset >= total) {
+      return { list: [], total: String(total) }
     }
-    const rows = await this.rowsOf(
-      (qb) => andCondition(qb, built),
-      POST_ORDER_BY_ID_DESC,
-      { limit: pageSize, offset },
-    )
-    return { list: await this.viewsOf(rows), total }
+    const rows = await this.port().range({ filters, orders: POST_ORDERS, limit: pageSize, offset })
+    return { list: await this.viewsOf(rows), total: String(total) }
   }
 
   /**
@@ -256,59 +273,26 @@ export class PostReadService {
    * （实测四种输入逐字节相同）。
    */
   async findListByCondition(condition: Readonly<Record<string, unknown>>): Promise<readonly PostView[]> {
-    const built = entityConditions(condition, POST_ENTITY_SPEC, this.dialect)
-    const rows = await this.rowsOf(
-      (qb) => andCondition(qb, built),
-      POST_ORDER_BY_ID_DESC,
-    )
+    const rows = await this.port().list({
+      filters: entityFilters(condition, POST_ENTITY_SPEC),
+      orders: POST_ORDERS,
+    })
     return this.viewsOf(rows)
   }
 
   /** `get?id=`：形状与列表行相同；不存在时回 `null`（不是 404）。 */
   async findOne(id: string): Promise<PostView | null> {
-    const rows = await this.rowsOf(
-      (qb) => qb.where('CAST(p.id AS TEXT) = :postId', { postId: id }),
-      [],
-      { limit: 1 },
-    )
+    // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度），
+    // 端口把它原样绑到 `cast(id as text) = cast($1 as text)` 两侧 —— 两种方言都精确。
+    const filters: readonly FieldFilter[] = [{ kind: 'equals', property: 'id', value: id }]
+    const rows = await this.port().list({ filters })
     const [view] = await this.viewsOf(rows)
     return view ?? null
   }
 
-  private get dialect(): string {
-    return this.db.dialect
-  }
-
-  /**
-   * 岗位行的唯一读入口。
-   *
-   * 所有岗位读都从这里出：投影、条件、排序、分页只有这一份实现，于是
-   * 「`COUNT(*)` 与列表用了不同的 WHERE」「某个端点忘了 CAST id」在结构上不可能发生。
-   */
-  private rowsOf(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly Ordering[] = [],
-    page?: { readonly limit: number; readonly offset?: number },
-  ): Promise<PostRow[]> {
-    return readRows<PostRow>({
-      manager: this.db.manager(),
-      entity: POST_ENTITY,
-      alias: POST_ALIAS,
-      columns: POST_COLUMNS,
-      where,
-      order,
-      ...(page === undefined ? {} : { page }),
-    })
-  }
-
-  /** 与 {@link rowsOf} **同一份 WHERE** 的计数（这是 `page` 的 `total` 口径）。 */
-  private countOf(built: ConditionClause): Promise<number> {
-    return countRows({
-      manager: this.db.manager(),
-      entity: POST_ENTITY,
-      alias: POST_ALIAS,
-      where: (qb) => andCondition(qb, built),
-    })
+  /** 岗位行的唯一读入口：投影只有这一份，于是「某个端点忘了 cast id」不可能发生。 */
+  private port(): QueryPort<PostRow> {
+    return this.db.queries<PostRow>(POST_MODEL, POST_PROPERTIES)
   }
 
   /**
@@ -321,18 +305,14 @@ export class PostReadService {
    * 与角色、部门读侧同一写法。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager: this.db.manager(),
-      entity: DICT_DATA_ENTITY,
-      alias: DICT_ALIAS,
-      columns: [
-        { select: `${DICT_ALIAS}.value`, as: 'value' },
-        { select: `${DICT_ALIAS}.label`, as: 'label' },
-      ],
-      where: (qb) => qb
-        .where(`${DICT_ALIAS}.dictType = :statusDict`, { statusDict: COMMON_STATUS_DICT })
-        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
-    })
+    const rows = await this.db
+      .queries<{ value: unknown; label: unknown }>(DICT_DATA_MODEL, ['value', 'label'])
+      .list({
+        filters: [
+          { kind: 'equals', property: 'dictType', value: COMMON_STATUS_DICT },
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 
@@ -353,13 +333,17 @@ export class PostReadService {
  * 字典查不到时写**空串**而不是省略键：读侧走的是 `ResponseFetcher`，翻译过的属性
  * 已被声明成非空 `String`（与写侧 `modifiedEntity` 的行为不同，那里是键缺失）。
  * 182 上 4 行都命中字典，两条分支的差别由用例守着。
+ *
+ * `createTime` / `updateTime` 过 `dateTimeText()`：PostgreSQL 把 `timestamp` 交成 `Date`
+ * （实测 `Tue Jan 05 2021 17:03:48 GMT+0800`），sql.js 交回原样 TEXT —— 不归一会让
+ * 同一个端点在两种方言上给出两种格式。
  */
 function postViewOf(row: PostRow, labels: ReadonlyMap<string, string>): PostView {
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime) ?? undefined),
     code: String(row.code),
     ...optional('name', optionalText(row.name)),
     ...optional('remark', optionalText(row.remark)),
