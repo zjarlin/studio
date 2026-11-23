@@ -12,6 +12,7 @@ import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
 import { createQueryPort, createQueryPortOnClient, type QueryPort } from './query.ts'
 import { createDeletePort, type DeletePort } from './delete.ts'
 import { createInsertPort, type InsertPort } from './insert.ts'
+import { createUpdatePort, type UpdatePort } from './update.ts'
 import { createSelectPort, type SelectPort } from './select.ts'
 import type { View } from '@ts-grm/core'
 
@@ -36,6 +37,8 @@ export { createDeletePort } from './delete.ts'
 export type { DeleteDeps, DeletePort } from './delete.ts'
 export { createInsertPort } from './insert.ts'
 export type { InsertDeps, InsertPort } from './insert.ts'
+export { createUpdatePort } from './update.ts'
+export type { UpdateDeps, UpdatePort } from './update.ts'
 export { createSelectPort } from './select.ts'
 export type { SelectDeps, SelectPort } from './select.ts'
 export type {
@@ -601,6 +604,47 @@ export class Db extends Service {
         run: (statement) => this.connection(name).query(statement.sql, statement.params),
         strategy: () => this.connection(name).strategy,
         placeholder: () => this.connection(name).placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /**
+   * 按**描述符**条件更新的端口。
+   *
+   * 为什么不是 `writes().update()`：那条的条件恒为主键，而「读到的还是公开种子」
+   * 这类乐观锁要 `where username = … and password in (…)`。形状与四条显式拒绝见
+   * `update.ts` 文件头。
+   *
+   * 与 {@link deletes} / {@link inserts} / {@link selects} 一样**不要求模型存在**：
+   * 复合主键表也要能按条件改（那正是它们建不出模型的地方）。
+   */
+  updates(modelName: string, driver?: string): UpdatePort {
+    const name = driver ?? this.config.driver
+    return createUpdatePort(
+      {
+        run: (statement) => this.connection(name).query(statement.sql, statement.params),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /**
+   * 事务内同一个条件更新端口（语句落在 `session` 上）。
+   *
+   * 乐观锁必须在事务里用这一条：门禁的「事务内再读一次 → 按条件写」两步要在
+   * 同一条连接上，否则读到的行与写下去的行可能来自两份快照。
+   */
+  updatesIn(session: DbSession, modelName: string): UpdatePort {
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    return createUpdatePort(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
       },
       modelName,
     )

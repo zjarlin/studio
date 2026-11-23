@@ -14,6 +14,21 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    // Repository 用 `@Single()` + `@inject(GRM_DB)`（`@zjarlin/cordis-ext/backend`）。
+    // 两个开关的必要性**不对称**，两条都实测过（与 `system-foundation` / `system-post` /
+    // `system-tenant` 的 tsconfig 逐字相同）：
+    //
+    // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是**参数装饰器**，
+    //   不开直接报 TS1206 `Decorators are not valid here`。
+    // - `emitDecoratorMetadata` **故意不开**：TS 生成 `design:paramtypes` 要求在装饰器里
+    //   出现运行时类型，而 Bun 只按**进程级** tsconfig 决定是否生成它（包级设置无效，
+    //   实测：宿主 cwd 开、包内关时仍然按 cwd 的来）。依赖这份隐式元数据会得到
+    //   「包内 tsc 通过、宿主 bun 跑起来报 Found unexpected missing metadata」。
+    //   `@inject` 显式写 token 就不需要它，这也是全仓唯一稳定的写法。
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],

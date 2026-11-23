@@ -1,7 +1,12 @@
-import { affectedOf, bindId, repoOf } from '@zjarlin/entity-model/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import {
+  GRM_DB,
+  type FieldFilter,
+  type QueryOrder,
+  type QueryPort,
+} from '@zjarlin/grm-db/backend'
 import { listToTree, treeMap } from '@zjarlin/tree-kit/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
+import { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 import type {
   AuthProfileUpdate,
   AuthRepository,
@@ -15,34 +20,42 @@ const MENU_TYPE_BUTTON = 3
 const SUPER_ADMIN_ROLE = 'super_admin'
 
 /**
- * 实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`）。
+ * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用元数据名而不是 import 那个 `EntitySchema` 常量：本文件只需要「名字 + 属性」，
- * 而实体注册是宿主 `createApp()` 的责任（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
- * 名字打错会在第一次查询时报 `No metadata for "X"` —— 这是可诊断的失败，
- * 比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
+ * 用**模型名**而不是 import 那几个 `EntitySchema` 常量：本包只依赖 `grm-db` 的端口
+ * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
+ * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
+ * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
+ *
+ * 其中四张是**复合主键**边表（`system_user_role` / `system_user_dept` /
+ * `system_user_post` / `role_menu_mapping`），它们建不出 ts-grm 模型
+ * （`model()` 只收一个 `idKey`），所以走按描述符的 `db.selects()`。
  */
-const USER_ENTITY = 'SystemUser'
-const USER_ALIAS = 'u'
-const ROLE_ENTITY = 'SystemRole'
-const ROLE_ALIAS = 'r'
-const POST_ENTITY = 'Post'
-const POST_ALIAS = 'p'
-const MENU_ENTITY = 'SystemMenu'
-const MENU_ALIAS = 'm'
-const DEPT_ENTITY = 'SystemDept'
-const DEPT_ALIAS = 'd'
-const USER_ROLE_ENTITY = 'SystemUserRole'
-const USER_ROLE_ALIAS = 'ur'
-const USER_DEPT_ENTITY = 'SystemUserDept'
-const USER_DEPT_ALIAS = 'ud'
-const USER_POST_ENTITY = 'SystemUserPost'
-const USER_POST_ALIAS = 'up'
-const MAPPING_ENTITY = 'RoleMenuMapping'
-const MAPPING_ALIAS = 'rm'
+const USER_MODEL = 'SystemUser'
+const ROLE_MODEL = 'SystemRole'
+const POST_MODEL = 'Post'
+const MENU_MODEL = 'SystemMenu'
+const DEPT_MODEL = 'SystemDept'
+const USER_ROLE_MODEL = 'SystemUserRole'
+const USER_DEPT_MODEL = 'SystemUserDept'
+const USER_POST_MODEL = 'SystemUserPost'
+const MENU_MAPPING_MODEL = 'RoleMenuMapping'
 
+/**
+ * 登录用户那一行（**模型属性名**，驼峰）。
+ *
+ * 时间列写成 `unknown`：sql.js 的 `TEXT` 原样回来，PostgreSQL 的 `timestamp` 会被
+ * `pg` 解析成 `Date`。两种形状都要接住，由 `timestampOf` 收敛。
+ *
+ * `id` / `tenantId` 是 `bigint`：`db.queries()` 对描述符里声明成 `bigint` 的属性
+ * 自动投影成 `cast(<列> as text)`（见 `grm-db/backend/text.ts`），所以这里拿到的是
+ * 精确十进制字符串 —— 迁移前手写的 `CAST(... AS TEXT)` 投影连同理由一起删掉了。
+ *
+ * `userType` **不查库**：Kotlin 的登录用户恒为 `ADMIN_USER_TYPE`，那一列在库里是
+ * `user_type`，但取它的值只会读到历史脏数据。
+ */
 interface UserRow {
-  readonly id: number | string
+  readonly id: unknown
   readonly username: string
   readonly password: string | null
   readonly nickname: string | null
@@ -50,38 +63,45 @@ interface UserRow {
   readonly mobile: string | null
   readonly avatar: string | null
   readonly sex: string | number | null
-  readonly create_time: string | number | Date | null
-  readonly tenant_id: number | string | null
-  readonly user_type?: number | string | null
-  readonly status: number | string
+  readonly createTime: unknown
+  readonly tenantId: unknown
+  readonly status: unknown
 }
 
 interface RoleRow {
-  readonly id: number | string
+  readonly id: unknown
   readonly code: string
   readonly name: string | null
 }
 
 interface PostRow {
-  readonly id: number | string
+  readonly id: unknown
   readonly name: string | null
   readonly code: string | null
 }
 
+/**
+ * 菜单行（模型属性名）。
+ *
+ * `parentId` 的属性名是 `parentId`、列名是 `parent_id`（由命名策略给）；迁移前这里
+ * 按**列名**读（`row.parent_id`），换端口后必须一起改 —— 留着不改不会报错，
+ * 会在两种方言上都静默取到 `undefined`，然后把整个 `parentId` 键吞掉，
+ * 症状是「所有菜单都挂在根上」。
+ */
 interface MenuRow {
-  readonly id: number | string
-  readonly parent_id: number | string | null
+  readonly id: unknown
+  readonly parentId: unknown
   readonly name: string
   readonly path: string | null
   readonly component: string | null
-  readonly component_name: string | null
+  readonly componentName: string | null
   readonly icon: string | null
   readonly visible: boolean | number | string | null
-  readonly keep_alive: boolean | number | string | null
-  readonly always_show: boolean | number | string | null
-  readonly type: number | string
-  readonly status: number | string
-  readonly sort: number | string
+  readonly keepAlive: boolean | number | string | null
+  readonly alwaysShow: boolean | number | string | null
+  readonly type: unknown
+  readonly status: unknown
+  readonly sort: unknown
   readonly permission: string | null
 }
 
@@ -91,68 +111,101 @@ interface MenuSet {
 }
 
 interface DepartmentRow {
-  readonly id: number | string
+  readonly id: unknown
   readonly name: string | null
 }
 
 /**
- * 生产认证仓储：读取历史用户/角色/菜单表，保持两种方言同一套参数化 SQL。
+ * 登录用户行的投影属性。
+ *
+ * `id` 不手写 `CAST`：描述符把它声明成 `bigint`，`db.queries()` 自动投影成精确文本。
+ */
+const USER_PROPERTIES: readonly string[] = [
+  'id', 'username', 'password', 'nickname', 'email', 'mobile', 'avatar', 'sex',
+  'createTime', 'tenantId', 'status',
+]
+
+const ROLE_PROPERTIES: readonly string[] = ['id', 'code', 'name', 'sort']
+const POST_PROPERTIES: readonly string[] = ['id', 'name', 'code', 'sort']
+const DEPT_PROPERTIES: readonly string[] = ['id', 'name', 'sort']
+
+/**
+ * 菜单行的投影。**列集合与迁移前逐字相同**（14 列），只是键从列名换成属性名。
+ */
+const MENU_PROPERTIES: readonly string[] = [
+  'id', 'parentId', 'name', 'path', 'component', 'componentName', 'icon',
+  'visible', 'keepAlive', 'alwaysShow', 'type', 'status', 'sort', 'permission',
+]
+
+/**
+ * 排序子句：角色 / 岗位 / 部门 / 菜单四处都是 `sort ASC, id ASC`。
+ *
+ * 写**属性名**而不是 `别名.列名`：迁移前每个调用点都要带别名（`p.sort`），因为
+ * TypeORM 的 `getRawMany` 会把不带别名的裸列解析到**输出别名**上，而投影响应有
+ * `sort` / `id`，于是两种方言给出不同顺序。端口走 `ExpressionOrder(table.sort, …)`，
+ * 别名不参与解析，那个坑在结构上消失了。
+ */
+const ORDER_BY_SORT: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
+]
+
+/**
+ * 生产认证仓储：读历史用户 / 角色 / 菜单表，保持两种方言同一套判据。
  *
  * 由 `AuthenticationServiceImpl` 注入；Service 不直接摸表，也不感知方言差异。
+ *
+ * ## 库访问：`grm-db` 的读端口
+ *
+ * | 表 | 端口 | 为什么 |
+ * | --- | --- | --- |
+ * | `system_users` / `system_role` / `system_dept` / `system_post` / `system_menu` | `db.queries()` | 有模型，要判据 / 排序 |
+ * | 四张复合主键边表 | `db.selects()` | 建不出模型（`model()` 只收一个 `idKey`） |
+ *
+ * 关联**不做 JOIN**：原来的 `innerJoin` 换端口之后没有 Join 入口，改成「先取 id 集合、
+ * 再按 `oneOf` 查一次、最后按 id 顺序装配」。这一条不只是换不了 Join 的权宜 ——
+ * 边表的行数恒小于目标表的行数（一个用户挂几个角色/岗位/部门），两次往返的第一次
+ * 只回一列整数，比一次 JOIN 多回一份宽行更省。
+ *
+ * 顺序必须保住：迁到 `oneOf` 之后**数据库返回顺序不再等于原 JOIN 的 ORDER BY**
+ * （`where … in (…)` 的行序是自由的）。所以目标行按 `sort, id` 排一次序，再按
+ * 边表给出的 id 顺序重排 —— 否则「roles 的先后」会随查询计划变化。
+ *
+ * ## DI
+ *
+ * `@Single()` 以**类自身**为 token（与 Koin `@Single` 的默认行为一致），构造参数
+ * 全部来自容器：`GRM_DB`（ts-grm 连接）与 `AUTH_DEFAULT_TENANT_ID`（缺租户时的
+ * 回落值，宿主在装配处绑定）。宿主因此不再 `new DatabaseAuthRepository(options.db, …)`
+ * —— 那个签名里的 `options.db` 是 `platform-db` 的 TypeORM 连接，与这里要的
+ * `Db` 是两回事。
  */
+@Single()
 export class DatabaseAuthRepository implements AuthRepository {
   constructor(
-    private readonly db: DbConnection,
+    @inject(GRM_DB) private readonly db: SystemAuthDbConnection,
     /** 用户没有 `tenant_id` 时的回落值（Kotlin `DEFAULT_TENANT_ID` 同一来源）。 */
-    private readonly defaultTenantId: number,
+    @inject(AUTH_DEFAULT_TENANT_ID) private readonly defaultTenantId: number,
   ) {}
 
   async findByUsername(username: string): Promise<AuthUser | null> {
-    const row = await this.userRow((qb) => qb
-      .where(`${USER_ALIAS}.username = :username`, { username }))
+    const [row] = await this.userPort().list({
+      filters: [{ kind: 'equals', property: 'username', value: username }],
+    })
     return row === undefined ? null : this.hydrate(row)
   }
 
   async findById(userId: number): Promise<AuthUser | null> {
-    // 编号以**字符串**绑定：`user_id` 是 `bigint`，传 JS `number` 在 sql.js 上会先舍入；
-    // 而 `userId` 是从协议层来的（`String(...)` 之后 `Number()` 回来的 19 位整数），
-    // 只要不在中间再走一次 number 就还是精确的。
-    const row = await this.userRow((qb) => qb
-      .where(`${USER_ALIAS}.id = :userId`, { userId: bindId(userId) ?? String(userId) }))
+    // 编号以**字符串**绑定：`system_users.id` 是 `bigint`，传 JS `number` 在 sql.js 上
+    // 会先舍入；而 `userId` 是从协议层来的（`String(...)` 之后 `Number()` 回来的
+    // 19 位整数）。绑定处不再做一次 `Number()` 往返，是本仓 `bindId` 的同一口径。
+    const [row] = await this.userPort().list({
+      filters: [{ kind: 'equals', property: 'id', value: String(userId) }],
+    })
     return row === undefined ? null : this.hydrate(row)
   }
 
-  /**
-   * 一行登录用户。
-   *
-   * 投影写成**属性名 + 原始列名别名**：`AuthUser` 的组装按列名键（`row.create_time`），
-   * 那是 `hydrate()` 的唯一事实源；`select([])` 起手让 `addSelect` 的别名原样成为键
-   * （不加时键会变成 `u_id`）。`user_type` 不查库：Kotlin 的登录用户恒为
-   * `ADMIN_USER_TYPE`，那一列在库里是 `user_type`，但取它的值只会读到历史脏数据。
-   */
-  private async userRow(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-  ): Promise<UserRow | undefined> {
-    const rows = await where(
-      repoOf(this.db.manager(), USER_ENTITY)
-        .createQueryBuilder(USER_ALIAS)
-        .select([]),
-    )
-      
-      .addSelect(`${USER_ALIAS}.id`, 'id')
-      .addSelect(`${USER_ALIAS}.username`, 'username')
-      .addSelect(`${USER_ALIAS}.password`, 'password')
-      .addSelect(`${USER_ALIAS}.nickname`, 'nickname')
-      .addSelect(`${USER_ALIAS}.email`, 'email')
-      .addSelect(`${USER_ALIAS}.mobile`, 'mobile')
-      .addSelect(`${USER_ALIAS}.avatar`, 'avatar')
-      .addSelect(`${USER_ALIAS}.sex`, 'sex')
-      .addSelect(`${USER_ALIAS}.createTime`, 'create_time')
-      .addSelect(`${USER_ALIAS}.tenantId`, 'tenant_id')
-      .addSelect(`${USER_ALIAS}.status`, 'status')
-      .limit(1)
-      .getRawMany<UserRow>()
-    return rows[0]
+  private userPort(): QueryPort<UserRow> {
+    return this.db.queries<UserRow>(USER_MODEL, USER_PROPERTIES)
   }
 
   private async hydrate(row: UserRow): Promise<AuthUser> {
@@ -179,10 +232,10 @@ export class DatabaseAuthRepository implements AuthRepository {
       sex: sexOf(row.sex),
       // PostgreSQL 的 TIMESTAMP 与 sql.js 的 TEXT 两种形状都要原样透给前端，
       // 由协议层决定怎么显示；这里只把 `Date` 收敛成 epoch 毫秒。
-      ...(row.create_time === null ? {} : { createTime: timestampOf(row.create_time) }),
+      ...(row.createTime === null ? {} : { createTime: timestampOf(row.createTime) }),
       depts: departments.map((department) => department.name ?? ''),
       deptIds: departments.map((department) => String(department.id)),
-      tenantId: optionalInteger(row.tenant_id) ?? this.defaultTenantId,
+      tenantId: optionalInteger(row.tenantId) ?? this.defaultTenantId,
       userType: ADMIN_USER_TYPE,
       status: requiredInteger(row.status, '用户状态'),
       roles: roleCodes,
@@ -200,25 +253,24 @@ export class DatabaseAuthRepository implements AuthRepository {
   /**
    * 岗位来自关联表；没有岗位时返回空数组而不是 `null`，前端直接渲染。
    *
-   * `innerJoin` 的第二/三个参数写「**关联实体 + 别名**」而不是表名：TypeORM 会用
-   * 实体元数据把 `postId` 翻成 `post_id`，写表名那条路径不做属性名翻译。
-   * `ORDER BY p.sort, p.id` 必须带别名 —— 两个投影里都有 `id`/`sort`（`p` 与 `up`），
-   * 裸列名在两种方言上都会解析到输出别名，SQLite 允许、PostgreSQL 只允许输出列名，
-   * 于是同一条语句在两边给出不同顺序（或直接 42703）。
+   * 两步：`system_user_post` 取 `postId`（按描述符，无模型），再按 `oneOf` 取岗位行。
+   * 第二步的 `orders` 是 `sort, id`，与迁移前 `ORDER BY p.sort, p.id` 逐字相同；
+   * 但行序最终按**边表给出的 id 顺序**重排 —— 见文件头「顺序必须保住」。
+   *
+   * 边表给的是 `bigint` 投影（精确字符串），直接作为 `oneOf` 的值：渲染层绑的是
+   * 字符串参数，PostgreSQL 按列类型推成 `bigint`、SQLite 按列亲和性转换，两边都精确。
    */
   private async postsOf(userId: number): Promise<PostRow[]> {
-    return repoOf(this.db.manager(), POST_ENTITY)
-      .createQueryBuilder(POST_ALIAS)
-      .select([])
-      
-      .addSelect(`${POST_ALIAS}.id`, 'id')
-      .addSelect(`${POST_ALIAS}.name`, 'name')
-      .addSelect(`${POST_ALIAS}.code`, 'code')
-      .innerJoin(USER_POST_ENTITY, USER_POST_ALIAS, `${USER_POST_ALIAS}.postId = ${POST_ALIAS}.id`)
-      .where(`${USER_POST_ALIAS}.userId = :userId`, { userId: bindId(userId) ?? String(userId) })
-      .orderBy(`${POST_ALIAS}.sort`, 'ASC')
-      .addOrderBy(`${POST_ALIAS}.id`, 'ASC')
-      .getRawMany<PostRow>()
+    const edges = await this.db
+      .selects<{ readonly postId: unknown }>(USER_POST_MODEL, ['postId'])
+      .where({ userId: String(userId) })
+    const postIds = edges.map((edge) => String(edge.postId))
+    if (postIds.length === 0) return []
+    const rows = await this.db.queries<PostRow>(POST_MODEL, POST_PROPERTIES).list({
+      filters: [{ kind: 'oneOf', property: 'id', value: postIds }],
+      orders: ORDER_BY_SORT,
+    })
+    return sortByEdgeOrder(rows, postIds, (row) => String(row.id))
   }
 
   /**
@@ -233,15 +285,16 @@ export class DatabaseAuthRepository implements AuthRepository {
    * 个人中心把可选项删干净时必须真的写回空，而不是保留旧值。
    */
   async updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean> {
-    // `repo.update(criteria, patch)` 生成 `UPDATE … SET <只有这些列>`：这正是
-    // 「只写允许自助修改的列」要的形状。不用 `save()` —— 那是整行覆盖，缺的列会写 NULL。
+    // 条件更新的 `set` 只带这几列：这正是「只写允许自助修改的列」要的形状。
+    // 不用 `saveModel` 的整行 UPSERT —— 那是整行覆盖，缺的列会写 NULL。
     //
-    // `update_time` 显式给 `nowText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
+    // `updateTime` 显式给 `nowText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
     // `CURRENT_TIMESTAMP` 有支持，但 `pg` 会交回一个带时区的 `Date`，而本仓所有时间列
     // 都是「不带时区的墙钟文本」。用同一个 `nowText()` 让读回来与写进去逐字相同。
-    const updated = await repoOf(this.db.manager(), USER_ENTITY).update(
-      { id: bindId(userId) ?? String(userId) },
-      {
+    const affected = await this.db
+      .updates(USER_MODEL)
+      .where({ id: String(userId) })
+      .set({
         nickname: nullableText(input.nickname),
         email: nullableText(input.email),
         mobile: nullableText(input.mobile),
@@ -250,9 +303,8 @@ export class DatabaseAuthRepository implements AuthRepository {
         sex: input.sex === 0 ? null : String(input.sex),
         avatar: nullableText(input.avatar),
         updateTime: nowText(),
-      },
-    )
-    return affectedOf(updated) > 0
+      })
+    return affected > 0
   }
 
   /**
@@ -262,40 +314,45 @@ export class DatabaseAuthRepository implements AuthRepository {
    * 这里只落库：存储层不重复做密码策略，否则两处规则会漂移。
    */
   async updatePassword(userId: number, passwordHash: string): Promise<boolean> {
-    const updated = await repoOf(this.db.manager(), USER_ENTITY).update(
-      { id: bindId(userId) ?? String(userId) },
-      { password: passwordHash, updateTime: nowText() },
-    )
-    return affectedOf(updated) > 0
+    const affected = await this.db
+      .updates(USER_MODEL)
+      .where({ id: String(userId) })
+      .set({ password: passwordHash, updateTime: nowText() })
+    return affected > 0
   }
 
   private async rolesOf(userId: number): Promise<RoleRow[]> {
-    return repoOf(this.db.manager(), ROLE_ENTITY)
-      .createQueryBuilder(ROLE_ALIAS)
-      .select([])
-      
-      .addSelect(`${ROLE_ALIAS}.id`, 'id')
-      .addSelect(`${ROLE_ALIAS}.code`, 'code')
-      .addSelect(`${ROLE_ALIAS}.name`, 'name')
-      .innerJoin(USER_ROLE_ENTITY, USER_ROLE_ALIAS, `${USER_ROLE_ALIAS}.roleId = ${ROLE_ALIAS}.id`)
-      .where(`${USER_ROLE_ALIAS}.userId = :userId`, { userId: bindId(userId) ?? String(userId) })
-      .orderBy(`${ROLE_ALIAS}.sort`, 'ASC')
-      .addOrderBy(`${ROLE_ALIAS}.id`, 'ASC')
-      .getRawMany<RoleRow>()
+    const roleIds = await this.edgeTargets(USER_ROLE_MODEL, 'roleId', userId)
+    if (roleIds.length === 0) return []
+    const rows = await this.db.queries<RoleRow>(ROLE_MODEL, ROLE_PROPERTIES).list({
+      filters: [{ kind: 'oneOf', property: 'id', value: roleIds }],
+      orders: ORDER_BY_SORT,
+    })
+    return sortByEdgeOrder(rows, roleIds, (row) => String(row.id))
   }
 
   private async departmentsOf(userId: number): Promise<DepartmentRow[]> {
-    return repoOf(this.db.manager(), DEPT_ENTITY)
-      .createQueryBuilder(DEPT_ALIAS)
-      .select([])
-      
-      .addSelect(`${DEPT_ALIAS}.id`, 'id')
-      .addSelect(`${DEPT_ALIAS}.name`, 'name')
-      .innerJoin(USER_DEPT_ENTITY, USER_DEPT_ALIAS, `${USER_DEPT_ALIAS}.deptId = ${DEPT_ALIAS}.id`)
-      .where(`${USER_DEPT_ALIAS}.userId = :userId`, { userId: bindId(userId) ?? String(userId) })
-      .orderBy(`${DEPT_ALIAS}.sort`, 'ASC')
-      .addOrderBy(`${DEPT_ALIAS}.id`, 'ASC')
-      .getRawMany<DepartmentRow>()
+    const deptIds = await this.edgeTargets(USER_DEPT_MODEL, 'deptId', userId)
+    if (deptIds.length === 0) return []
+    const rows = await this.db.queries<DepartmentRow>(DEPT_MODEL, DEPT_PROPERTIES).list({
+      filters: [{ kind: 'oneOf', property: 'id', value: deptIds }],
+      orders: ORDER_BY_SORT,
+    })
+    return sortByEdgeOrder(rows, deptIds, (row) => String(row.id))
+  }
+
+  /**
+   * 用户在某张复合主键边表上挂着的目标 id（**保序去重**）。
+   *
+   * 读 `where(userId)` 再用 `Set` 去重：边表的主键是 `(user_id, target_id)`，
+   * 重复行不可能存在 —— 去重只是为了挡住「同一 batch 里给了两次」这种脏输入，
+   * 不去重会让 `oneOf` 的 `in (…, …)` 出现重复参数（结果不错，但语句难以对拍）。
+   */
+  private async edgeTargets(model: string, property: string, userId: number): Promise<string[]> {
+    const rows = await this.db
+      .selects<Record<string, unknown>>(model, [property])
+      .where({ userId: String(userId) })
+    return [...new Set(rows.map((row) => String(row[property])))]
   }
 
   /**
@@ -305,7 +362,7 @@ export class DatabaseAuthRepository implements AuthRepository {
    *
    * | 输出 | 来源 |
    * | --- | --- |
-   * | `routes` 的候选行 | **全部**菜单（不加 status 条件！） |
+   * | `routes` 的候选行 | **全部**菜单（不加 status 条件） |
    * | `routes` 的可见性 | `allowedIds` + 自身与全部祖先 `status = 1` |
    * | `permissions` | 只有**已授权**且 `status = 1` 的行（`assignedRows`） |
    *
@@ -313,33 +370,30 @@ export class DatabaseAuthRepository implements AuthRepository {
    * 「祖先是不是停用了」。只读 `status = 1` 的行会让「自己启用、父级停用」的菜单
    * 因为找不到父级而被当成根节点显示出来 —— 这正是 Kotlin 那条过滤要防的。
    *
-   * 超管的 `allowedIds` 是**全表 id**，普通用户是「角色 → 菜单」映射的并集；
-   * 两个分支的差集在 `permissions` 上也不同（超管是全部启用行的权限码）。
+   * ## 授权集合的来源换了一处，语义不变
+   *
+   * 迁移前普通用户的 `assignedRows` 是**子查询**（`m.id IN (select rm.menu_id from
+   * role_menu_mapping rm join system_user_role ur on … where ur.user_id = ?)`）。
+   * 判据层表达不了子查询，但那个集合恰好就是 `allowedIds` 的来源
+   * （`assignedMenuIds()` 读的是同一对表、同一个条件、同一个 `DISTINCT`），
+   * 所以这里改成 `oneOf allowedIds`：
+   *
+   * - 少一次往返（迁移前这条子查询与 `assignedMenuIds()` 各查一遍同样的两表连接）；
+   * - 值域是「该用户被授权的菜单数」，与 65535 个绑定参数的上限差着三个数量级
+   *   （182 实测 `system_menu` 831 行、单角色最多 831 条映射）。
+   *
+   * 超管的 `assignedRows` 是**全部启用行**（与授权无关），所以那个分支不加 `oneOf`。
    */
   private async menusOf(userId: number, roles: readonly string[]): Promise<MenuSet> {
     const superAdmin = roles.includes(SUPER_ADMIN_ROLE)
-    const allRoutes = await this.menuRows(null)
-    const assignedRows = superAdmin
-      ? await this.menuRows((qb) => qb.where(`${MENU_ALIAS}.status = :status`, {
-        status: String(ENABLED_STATUS),
-      }))
-      : await this.menuRows((qb) => qb
-        .where(`${MENU_ALIAS}.status = :status`, { status: String(ENABLED_STATUS) })
-        .andWhere((sub) => {
-          // 子查询而不是 `IN (:...ids)`：授权可能在几百条以上，把 id 全读进 JS
-          // 再拼 `IN` 会遇到参数个数上限（PostgreSQL 65535），而且那一次往返
-          // 只为回 id。子查询由数据库一侧处理。
-          const inner = sub.subQuery()
-            .select(`${MAPPING_ALIAS}.menuId`)
-            .from(MAPPING_ENTITY, MAPPING_ALIAS)
-            .innerJoin(USER_ROLE_ENTITY, USER_ROLE_ALIAS, `${USER_ROLE_ALIAS}.roleId = ${MAPPING_ALIAS}.roleId`)
-            .where(`${USER_ROLE_ALIAS}.userId = :menuUserId`)
-            .getQuery()
-          return `${MENU_ALIAS}.id IN ${inner}`
-        }, { menuUserId: bindId(userId) ?? String(userId) }))
+    const allRoutes = await this.menuRows([])
+    const enabled: FieldFilter = { kind: 'equals', property: 'status', value: ENABLED_STATUS }
     const allowedIds = superAdmin
       ? new Set<string>(allRoutes.map((menuRow) => String(menuRow.id)))
       : new Set<string>(await this.assignedMenuIds(userId))
+    const assignedRows = superAdmin
+      ? await this.menuRows([enabled])
+      : await this.menuRows([enabled, { kind: 'oneOf', property: 'id', value: [...allowedIds] }])
     return {
       routes: buildAuthorizedMenuTree(allRoutes, allowedIds),
       permissions: permissionsOf(assignedRows),
@@ -348,50 +402,55 @@ export class DatabaseAuthRepository implements AuthRepository {
 
   /** 普通用户的授权菜单编号（**不去状态过滤**：那是 `routes` 那一层的事）。 */
   private async assignedMenuIds(userId: number): Promise<string[]> {
-    const rows = await repoOf(this.db.manager(), MAPPING_ENTITY)
-      .createQueryBuilder(MAPPING_ALIAS)
-      .select([])
-      .addSelect(`DISTINCT ${MAPPING_ALIAS}.menuId`, 'menu_id')
-      .innerJoin(USER_ROLE_ENTITY, USER_ROLE_ALIAS, `${USER_ROLE_ALIAS}.roleId = ${MAPPING_ALIAS}.roleId`)
-      .where(`${USER_ROLE_ALIAS}.userId = :userId`, { userId: bindId(userId) ?? String(userId) })
-      .getRawMany<{ menu_id: unknown }>()
-    return rows.map((row) => String(row.menu_id))
+    const roleIds = await this.edgeTargets(USER_ROLE_MODEL, 'roleId', userId)
+    if (roleIds.length === 0) return []
+    const edges = await this.db
+      .selects<{ readonly menuId: unknown }>(MENU_MAPPING_MODEL, ['menuId'])
+      .whereIn('roleId', roleIds)
+    // 迁移前是 `SELECT DISTINCT rm.menu_id`：多角色共用同一个菜单时只回一条。
+    return [...new Set(edges.map((edge) => String(edge.menuId)))]
   }
 
   /**
-   * 菜单行（`MenuRow` 的列集合）。
+   * 菜单行（`MenuRow` 的属性集合），可选附加判据。
    *
-   * `ORDER BY m.sort, m.id` 带别名：投影里也有 `sort` / `id`，裸列名在 PostgreSQL 上
-   * 会被解析成输出列（这里恰好同值），但一旦有人给某一列加了 `CAST(... AS TEXT)`，
-   * 两种方言就会给出不同顺序 —— 部门 / 角色 / 菜单三处读侧踩过同一个坑。
+   * 排序恒为 `sort ASC, id ASC`（迁移前带别名 `m.sort` / `m.id`，理由见
+   * `ORDER_BY_SORT` 的注释）。
    */
-  private menuRows(
-    where: ((qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>) | null,
-  ): Promise<MenuRow[]> {
-    const qb = repoOf(this.db.manager(), MENU_ENTITY)
-      .createQueryBuilder(MENU_ALIAS)
-      .select([])
-      
-      .addSelect(`${MENU_ALIAS}.id`, 'id')
-      .addSelect(`${MENU_ALIAS}.parentId`, 'parent_id')
-      .addSelect(`${MENU_ALIAS}.name`, 'name')
-      .addSelect(`${MENU_ALIAS}.path`, 'path')
-      .addSelect(`${MENU_ALIAS}.component`, 'component')
-      .addSelect(`${MENU_ALIAS}.componentName`, 'component_name')
-      .addSelect(`${MENU_ALIAS}.icon`, 'icon')
-      .addSelect(`${MENU_ALIAS}.visible`, 'visible')
-      .addSelect(`${MENU_ALIAS}.keepAlive`, 'keep_alive')
-      .addSelect(`${MENU_ALIAS}.alwaysShow`, 'always_show')
-      .addSelect(`${MENU_ALIAS}.type`, 'type')
-      .addSelect(`${MENU_ALIAS}.status`, 'status')
-      .addSelect(`${MENU_ALIAS}.sort`, 'sort')
-      .addSelect(`${MENU_ALIAS}.permission`, 'permission')
-    const filtered = where === null ? qb : where(qb)
-    return filtered
-      .orderBy(`${MENU_ALIAS}.sort`, 'ASC')
-      .addOrderBy(`${MENU_ALIAS}.id`, 'ASC')
-      .getRawMany<MenuRow>()
+  private menuRows(filters: readonly FieldFilter[]): Promise<MenuRow[]> {
+    return this.db.queries<MenuRow>(MENU_MODEL, MENU_PROPERTIES).list({
+      filters,
+      orders: ORDER_BY_SORT,
+    })
   }
+}
+
+/**
+ * 按边表给出的顺序重排目标行。
+ *
+ * 为什么必须做：`where id in (…)` 的行序是**自由的**（两种方言都不保证），而迁移前
+ * 每一条关联读都带 `ORDER BY target.sort, target.id`，`depts` / `deptIds` / `roles`
+ * 的先后是协议的一部分（前端取 `deptIds[0]` 当主部门）。`ORDER BY` 保住的是
+ * 「按 sort 排」，而「多个目标 sort 相同」时原来的顺序由 JOIN 的驱动顺序决定 ——
+ * 边表顺序就是那个顺序的可复现版本（主键索引序）。
+ *
+ * 兜底：`sortByEdgeOrder` 里找不到的行追加在末尾（不丢行）。这只会发生在
+ * 「同一事务里有新边、但目标行还没读到」这种不可能成立的时序上，但丢行比错序严重。
+ */
+function sortByEdgeOrder<Row>(
+  rows: readonly Row[],
+  order: readonly string[],
+  keyOf: (row: Row) => string,
+): Row[] {
+  const position = new Map<string, number>()
+  for (const [index, id] of order.entries()) {
+    if (!position.has(id)) position.set(id, index)
+  }
+  return [...rows].sort((left, right) => {
+    const a = position.get(keyOf(left)) ?? Number.MAX_SAFE_INTEGER
+    const b = position.get(keyOf(right)) ?? Number.MAX_SAFE_INTEGER
+    return a - b
+  })
 }
 
 /** Kotlin 的鉴权树只返回路由菜单，并保留「自身与全部祖先已启用」这一条件。 */
@@ -410,7 +469,7 @@ function buildAuthorizedMenuTree(
 /**
  * 自身与全部祖先都启用才算可达。
  *
- * `parentId` 显式标注 `string`：它由 `current.parent_id` 推导，而 `current` 又在
+ * `parentId` 显式标注 `string`：它由 `current.parentId` 推导，而 `current` 又在
  * 循环里被重新赋值 —— 不给局部变量写类型时 TS 会判成「引用了自己的初始化式」
  * 并退回 `any`（TS7022），于是整棵菜单树的判断在类型层静默失效。
  */
@@ -422,7 +481,7 @@ function hasEnabledAncestors(row: MenuRow, allRows: readonly MenuRow[]): boolean
     if (!visited.add(String(current.id)) || Number(current.status) !== ENABLED_STATUS) {
       return false
     }
-    const parentId: string = current.parent_id === null ? '0' : String(current.parent_id)
+    const parentId: string = current.parentId === null ? '0' : String(current.parentId)
     current = parentId === '0' ? undefined : byId.get(parentId)
   }
   return true
@@ -433,22 +492,25 @@ function hasEnabledAncestors(row: MenuRow, allRows: readonly MenuRow[]): boolean
  *
  * 建树与剪枝在 tree-kit，这一层只留三件协议事实：
  *
- * 1. `parent_id = 0`（以及 `null`）都是「挂到根」。tree-kit 不认这条业务约定，
+ * 1. `parentId = 0`（以及 `null`）都是「挂到根」。tree-kit 不认这条业务约定，
  *    所以先归一成 `null` 再交给它。
  * 2. `parentId` 在响应里**始终是字符串 `'0'`**（旧管理端协议如此），因此建完树要贴回原值，
  *    不能让归一化用的 `null` 漏到线格式里。
  * 3. 叶子必须带 `children: []`，前端用 `children.length` 判层级。
+ *
+ * `listToTree` 的字段映射仍是 `{ parentId: 'parentId' }`（默认值）—— 迁移前这里要
+ * 显式写 `{ parentId: 'parent_id' }`，因为那时的行形状是**列名**。换端口之后行形状
+ * 是属性名，所以那一位不再需要；漏改的症状是「一棵树都没有（全部当根）」。
  */
 function buildMenuTree(rows: readonly MenuRow[]): MenuNode[] {
   const originalParentId = new Map<string, string>()
   const normalized = rows.map((row) => {
     const id = String(row.id)
-    const parentId = row.parent_id === null ? '0' : String(row.parent_id)
+    const parentId = row.parentId === null ? '0' : String(row.parentId)
     originalParentId.set(id, parentId)
-    return { ...row, id, parent_id: parentId === '0' ? null : parentId, node: menuNodeOf(row) }
+    return { ...row, id, parentId: parentId === '0' ? null : parentId, node: menuNodeOf(row) }
   })
-  // 行里叫 `parent_id`（数据库列名），tree-kit 默认认 `parentId`：传字段映射。
-  const tree = listToTree(normalized, { parentId: 'parent_id' })
+  const tree = listToTree(normalized)
   return treeMap(tree, {
     conversion: (row) => ({
       ...row.node,
@@ -462,10 +524,10 @@ function buildMenuTree(rows: readonly MenuRow[]): MenuNode[] {
 }
 
 function menuNodeOf(row: MenuRow): MenuNode {
-  const parentId = row.parent_id === null ? '0' : String(row.parent_id)
+  const parentId = row.parentId === null ? '0' : String(row.parentId)
   const path = declaredMenuPath(row.path)
   const component = optionalText(row.component)
-  const componentName = optionalText(row.component_name)
+  const componentName = optionalText(row.componentName)
   const icon = optionalText(row.icon)
   return {
     id: String(row.id),
@@ -476,8 +538,8 @@ function menuNodeOf(row: MenuRow): MenuNode {
     ...(componentName === undefined ? {} : { componentName }),
     ...(icon === undefined ? {} : { icon }),
     visible: booleanOf(row.visible, true),
-    keepAlive: booleanOf(row.keep_alive, true),
-    alwaysShow: booleanOf(row.always_show, false),
+    keepAlive: booleanOf(row.keepAlive, true),
+    alwaysShow: booleanOf(row.alwaysShow, false),
     type: requiredInteger(row.type, '菜单类型'),
     status: requiredInteger(row.status, '菜单状态'),
     sort: requiredInteger(row.sort, '菜单排序'),
@@ -544,8 +606,8 @@ function sexOf(value: string | number | null): number {
 }
 
 /** 创建时间原样透传（TEXT 或毫秒数），只有 `Date` 需要收敛成毫秒。 */
-function timestampOf(value: string | number | Date): string | number {
-  return value instanceof Date ? value.getTime() : value
+function timestampOf(value: unknown): string | number {
+  return value instanceof Date ? value.getTime() : (value as string | number)
 }
 
 /** 空串与纯空白都写成 `NULL`：个人中心清空可选字段时必须真的清掉。 */
@@ -554,7 +616,7 @@ function nullableText(value: string): string | null {
   return trimmed.length === 0 ? null : trimmed
 }
 
-function optionalInteger(value: number | string | null | undefined): number | null {
+function optionalInteger(value: unknown): number | null {
   if (value === null || value === undefined) {
     return null
   }
@@ -565,7 +627,7 @@ function optionalInteger(value: number | string | null | undefined): number | nu
   return number
 }
 
-function requiredInteger(value: number | string, label: string): number {
+function requiredInteger(value: unknown, label: string): number {
   const parsed = optionalInteger(value)
   if (parsed === null) {
     throw new Error(`${label}缺失`)
@@ -574,7 +636,7 @@ function requiredInteger(value: number | string, label: string): number {
 }
 
 /**
- * `update_time` 的字面量：`yyyy-MM-dd HH:mm:ss` 的本地墙钟文本。
+ * `updateTime` 的字面量：`yyyy-MM-dd HH:mm:ss` 的本地墙钟文本。
  *
  * 两种方言都接受这个形状（sql.js 存 TEXT、PostgreSQL 隐式转 `timestamp`），
  * 而且**不经过 `Date`** —— `pg` 会把 `Date` 按 UTC 序列化，东八区的机器上落库会差 8 小时，

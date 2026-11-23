@@ -18,6 +18,14 @@ export {
 export {
   createRequestContextResolver,
 } from './context-resolver.ts'
+/**
+ * 连接面 + 回落租户 token。
+ *
+ * 两者都必须出包：宿主装配要 `root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, …)`，
+ * 而它绑进容器的那条连接还得能被类型检查认出来是 `SystemAuthDbConnection`
+ * （`GRM_DB` 的 token 在 `grm-db`，两边各自收窄，交叉验证靠这个别名）。
+ */
+export { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 export { lenientVerifier, type PasswordPort } from './password.ts'
 export { AuthenticationServiceImpl } from './service.ts'
 export { DatabaseAuthRepository } from './database-repository.ts'

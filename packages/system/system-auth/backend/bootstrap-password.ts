@@ -1,20 +1,18 @@
-import { affectedOf, repoOf } from '@zjarlin/entity-model/backend'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { In, type EntityManager } from 'typeorm'
+import type { DbSession } from '@zjarlin/grm-db/backend'
+import type { SystemAuthDbConnection } from './connection.ts'
 import type { PasswordHasher } from './types.ts'
 
 /** 管理员账号的登录名（`system_users.username`）。 */
 const ADMIN_USERNAME = 'admin'
 
 /**
- * `system_users` 的实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`）。
+ * `system_users` 的模型名（`grm-db` 的 `modelNamed()` 口径）。
  *
- * 用元数据名而不是 import 实体常量：本模块只需要「名字 + 属性」，实体注册是
- * 宿主 `createApp()` 的责任。名字打错会在第一次查询时报
- * `No metadata for "SystemUser"` —— 可诊断的失败。
+ * 用模型名而不是 import 实体常量：本模块只需要「名字 + 属性」，模型注册是宿主
+ * `registerGrmModels()` 的责任。名字打错会在第一次查询时报
+ * `grm-db: 没有名为 "SystemUser" 的模型` 并列出已注册清单 —— 可诊断的失败。
  */
-const USER_ENTITY = 'SystemUser'
-const USER_ALIAS = 'u'
+const USER_MODEL = 'SystemUser'
 
 /** 历史迁移中出现过的、可被公开发布文档推导出的管理员摘要。 */
 export const PUBLIC_ADMIN_PASSWORD_HASHES = Object.freeze([
@@ -34,14 +32,32 @@ export interface BootstrapConfig {
 /**
  * 本模块需要的连接表面。
  *
- * **只有实体层**（`manager` / `transaction`）：密码门禁是纯读写两列，没有任何
- * 需要手写 SQL 的地方。收窄到这三项而不是整个 `DbConnection`，是为了让「顺手
- * 再写一条 SQL」在这份签名上直接编译不过。
+ * **只有三项**：启动门禁是纯读写两列，没有任何需要手写 SQL 的地方。收窄到这三项
+ * 而不是整个 `Db`，是为了让「顺手再建一个模型」在这份签名上直接编译不过。
+ *
+ * | 成员 | 用在 |
+ * | --- | --- |
+ * | `queries` / `queriesIn` | 事务外 / 事务内读管理员那两列（同一个投影，两处都要） |
+ * | `transaction` | 「事务内再读一次 → 按条件写」两步必须在同一条连接上 |
+ * | `updatesIn` | 乐观锁 `where username = 'admin' and password in (公开摘要…)` |
  */
-type BootstrapDatabase = Pick<DbConnection, 'manager' | 'transaction' | 'persist'>
+type BootstrapDatabase = Pick<SystemAuthDbConnection, 'queries' | 'queriesIn' | 'transaction' | 'updatesIn'>
+
+/**
+ * 落盘端口（sql.js 用）。
+ *
+ * `grm-db` 的 `DbConnection` **没有** `persist()`：内存库句柄归宿主持有
+ * （`DbConnectOptions.sqlJsDatabase`），`sqljsDriver.close()` 是空实现。所以
+ * 「事务提交后把字节写回文件」只能由宿主提供 —— 这里只声明「有一个可选的落盘动作」。
+ *
+ * 为什么不给 `grm-db` 加 `persist()`：那会让一个纯 ORM 端口知道「文件在哪」，
+ * 而浏览器形态根本没有文件（它把字节存 IndexedDB，走的是另一条注入路径）。
+ * 与 `platform-db` 的 `persistWriter` 是同一条结论，只是那一份在 TypeORM 连接上。
+ */
+type PersistPort = (() => Promise<void>) | undefined
 
 interface AdminPasswordRow {
-  readonly id: number | string
+  readonly id: unknown
   readonly password: string | null
 }
 
@@ -51,6 +67,14 @@ interface BootstrapDependencies {
    * 而启动门禁是宿主进程独有能力 —— 由 `backend-ts` 装配时传入。
    */
   readonly hasher: PasswordHasher
+  /**
+   * 事务提交后的落盘动作（只有 sql.js 形态需要）。
+   *
+   * 迁移前这里读的是 `platform-db` 的 `DbConnection.persist?`；换成 `grm-db` 之后
+   * 连接上没有那一项，所以改成**显式注入**。不注入就是「不落盘」，与 PostgreSQL
+   * 形态逐字相同的行为。
+   */
+  readonly persist?: PersistPort
 }
 
 /**
@@ -73,23 +97,23 @@ export async function ensureBootstrapAdminPassword(
 
   const affected = await db.transaction(async (session) => {
     // 事务内再读一次，避免等待 hash 期间另一实例已经完成替换。
-    const manager = session.manager()
-    const current = await findAdminIn(manager)
+    const current = await findAdminIn(db, session)
     if (current === undefined) {
       throw new Error('管理员账号不存在，拒绝启动')
     }
     if (!isPublicPassword(current.password)) {
       return 0
     }
-    // `WHERE username = 'admin' AND password IN (公开摘要们)` 是**乐观锁**：
+    // `where username = 'admin'` + `whereIn password (公开摘要们)` 是**乐观锁**：
     // 「读到的还是公开种子」与「写进去时还是公开种子」之间若被别人改过，
-    // 这条 UPDATE 的 `affected` 就是 0，调用方随后复查并拒绝启动。
-    // 换成「按 id 直接写」会静默覆盖别人刚设好的密码。
-    const updated = await repoOf(manager, USER_ENTITY).update(
-      { username: ADMIN_USERNAME, password: In([...PUBLIC_ADMIN_PASSWORD_HASHES]) },
-      { password: encoded, updateTime: nowText() },
-    )
-    return affectedOf(updated)
+    // 这条 UPDATE 的命中数就是 0，调用方随后复查并拒绝启动。
+    // 换成「按 id 直接写」会静默覆盖别人刚设好的密码 ——
+    // `tests/bootstrap-password.test.ts` 最后一条用例专门钉这个竞争窗口。
+    return await db
+      .updatesIn(session, USER_MODEL)
+      .where({ username: ADMIN_USERNAME })
+      .whereIn('password', [...PUBLIC_ADMIN_PASSWORD_HASHES])
+      .set({ password: encoded, updateTime: nowText() })
   })
 
   if (affected === 0) {
@@ -100,13 +124,14 @@ export async function ensureBootstrapAdminPassword(
     throw new Error('管理员公开种子密码未被替换，拒绝启动')
   }
 
-  // PostgreSQL 不需要额外持久化；sql.js 在事务提交时已导出，这里保留显式门禁语义。
-  await db.persist?.()
+  // PostgreSQL 不需要额外持久化；sql.js 的内存库要靠这一句导出字节。
+  // 保留显式门禁语义：调用方（宿主）注入的动作在这里只跑一次。
+  await dependencies.persist?.()
   return 'replaced'
 }
 
 async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow> {
-  const row = await findAdminIn(db.manager())
+  const row = await findAdminIn(db)
   if (row === undefined) {
     throw new Error('管理员账号不存在，拒绝启动')
   }
@@ -117,19 +142,26 @@ async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPass
  * 读管理员那两列（`id` + `password`）。
  *
  * 只取两列：这是启动门禁，读全行没有意义，而 `system_users` 有 25 列。
- * `select([])` 起手让 `addSelect` 的别名原样成为键（不加时键会变成 `u_id`）。
+ * 给了 `session` 就把语句落在该事务的会话上（门禁的第二次读），否则走池。
+ *
+ * `list()` 而不是 `get()`：判据端口的形状是「条件 + 可选排序」，取一行是
+ * `list()` 之后取 `[0]`（`queries()` 没有单行入口，也不该有 —— 「取一行」的
+ * 语义只有调用方知道该不该在命中多行时报错）。
+ *
+ * `password` 在库里可空，`?? ''` 把 `null` 收敛成空串：空摘要不可能命中
+ * `PUBLIC_ADMIN_PASSWORD_HASHES`，于是「密码列为空」自然落在 `preserved` 分支上，
+ * 不必额外判一次。
  */
 async function findAdminIn(
-  manager: EntityManager,
+  db: BootstrapDatabase,
+  session?: DbSession,
 ): Promise<(Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow) | undefined> {
-  const row = await repoOf(manager, USER_ENTITY)
-    .createQueryBuilder(USER_ALIAS)
-    .select([])
-    .addSelect(`${USER_ALIAS}.id`, 'id')
-    .addSelect(`${USER_ALIAS}.password`, 'password')
-    .where(`${USER_ALIAS}.username = :username`, { username: ADMIN_USERNAME })
-    .limit(1)
-    .getRawOne<AdminPasswordRow>()
+  const properties: readonly string[] = ['id', 'password']
+  const filters = [{ kind: 'equals', property: 'username', value: ADMIN_USERNAME }] as const
+  const rows = session === undefined
+    ? await db.queries<AdminPasswordRow>(USER_MODEL, properties).list({ filters: [...filters] })
+    : await db.queriesIn<AdminPasswordRow>(session, USER_MODEL, properties).list({ filters: [...filters] })
+  const row = rows[0]
   return row === undefined ? undefined : { ...row, password: row.password ?? '' }
 }
 
@@ -160,7 +192,7 @@ function validateBootstrapPassword(password: string): void {
 export type BootstrapPasswordDatabase = BootstrapDatabase
 
 /**
- * `update_time` 的字面量：`yyyy-MM-dd HH:mm:ss` 的本地墙钟文本。
+ * `updateTime` 的字面量：`yyyy-MM-dd HH:mm:ss` 的本地墙钟文本。
  *
  * 不用 SQL 的 `CURRENT_TIMESTAMP`：`pg` 读回时给的是带时区的 `Date`，而本仓所有
  * 时间列都是「不带时区的墙钟文本」；用同一个函数生成，写进去与读回来逐字相同。
