@@ -979,6 +979,33 @@ export type FieldFilter =
   }
   | {
     /**
+     * `<>`：一列不等于给定值。
+     *
+     * 唯一的使用者是逻辑删除：`system_dict_data` / `system_dict_type` 的 `deleted`
+     * 带 `@LogicalDeleted("1")`，Jimmer 给每一条实体读自动补 `deleted <> 1`
+     * （那条谓词的原文在 `entity-model/traits.ts` 的 `LOGICAL_DELETED.readFilter`）。
+     * 换 ORM 之后它没有自动来源，所以必须是一条**显式**判据 —— 少了的话被逻辑
+     * 删除的字典项会重新出现在下拉里，而前端按 `dictType` 取字典是全站每条
+     * 表单都走的路径。
+     */
+    readonly kind: 'notEquals'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /**
+     * 「同一个关键字，任意一列包含即可」：`or(ilike(a), ilike(b), …)`。
+     *
+     * 使用者是 `dict-data/page` 的 `keyword`（JVM `findDictDataPage` 手写了
+     * `label ilike %kw% or value ilike %kw% or dictType ilike %kw%`）。
+     * 三条 `contains` 相邻不等价 —— {@link FieldFilter} 之间恒为 AND。
+     */
+    readonly kind: 'anyContains'
+    readonly properties: readonly string[]
+    readonly value: string
+  }
+  | {
+    /**
      * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
      *
      * `value` 是规范串（升序、去重、逗号连接），判据在 {@link canonicalLongSet}。

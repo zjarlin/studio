@@ -14,7 +14,6 @@ export type {
   DictTypeView,
   FoundationApi,
   FoundationDbConnection,
-  FoundationDbSession,
   FoundationPage,
   FoundationPageQuery,
 } from './contract.ts'

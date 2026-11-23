@@ -133,6 +133,28 @@ async function expectFilterSemantics(db: Db): Promise<void> {
   // 丢条件会把它变成「全部」——那是静默给错数据。
   expect(await queryCodes(db, [{ kind: 'oneOf', property: 'code', value: [] }])).toEqual([])
 
+  // 3b) `notEquals`：逻辑删除的 `deleted <> 1`。夹具里没有 `deleted` 列，
+  // 所以用 `status` 验否定语义 —— `status` 是 `index % 2`，奇数下标那五行。
+  expect(await queryCodes(db, [{ kind: 'notEquals', property: 'status', value: 0 }]))
+    .toEqual(['100%', 'a\\b', 'test', 'user', 'y%'])
+  // `ne` 是**否定**而不是「不等于即忽略」：不存在的值命中全部行。
+  expect(await queryCodes(db, [{ kind: 'notEquals', property: 'status', value: 9 }]))
+    .toEqual([...CODES].sort())
+
+  // 3c) `anyContains`：一个关键字同时搜多列，是 OR 而不是 AND。
+  // `n3` 只出现在 `name`（第 3 行 `HR`），`se` 只出现在 `code` —— 两条都命中同一行。
+  expect(await queryCodes(db, [{ kind: 'anyContains', properties: ['code', 'name'], value: 'n3' }]))
+    .toEqual(['HR'])
+  // `se` 只在 `code` 里（`name` 是 `n1…n10`）：命中 `se` 与 `user`。
+  expect(await queryCodes(db, [{ kind: 'anyContains', properties: ['code', 'name'], value: 'se' }]))
+    .toEqual(['se', 'user'])
+  // 三列同时「包含」不等于「任一列包含」：`e` 与 `3` 分处不同列，`anyContains` 仍命中。
+  expect(await queryCodes(db, [{ kind: 'anyContains', properties: ['code', 'name'], value: 'e' }]))
+    .toEqual(['se', 'test', 'user'])
+  // 空属性列表是显式拒绝（否则「关键字筛选静默失效 = 回全量」）。
+  expect(() => renderFilter({}, { kind: 'anyContains', properties: [], value: 'x' }))
+    .toThrow(/没有给出任何属性/)
+
   // 4) 多条判据是 AND，不是 OR；空数组不挂 WHERE（回全部行）。
   // `e` 命中 se / test / user，其中只有 `se` 的 status 是 0 —— 若实现是 OR，这条会多两行。
   expect(await queryCodes(db, [

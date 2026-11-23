@@ -1,49 +1,53 @@
 /**
  * 字典与系统参数读侧的协议契约。
  *
- * 与 `system-area` 同一手法：**结构类型**描述数据库能力。区别是这里**直接指向
- * 真实类型**（`Pick<DbConnection, …>`）而不是手抄一份子集 —— 第一版手抄的
- * `FoundationDbConnection` 只声明了 `query` / `transaction`，于是读取路径永远是
- * 手写 SQL；而 TypeORM 的 `find` / `QueryBuilder` 签名（例如
- * `FindOptionsSelectByString<T>` 是可变 `string[]`）一旦手抄就会失真，
- * 真连接传不进来。契约要么指向真实类型，要么就会随库升级悄悄漂。
+ * 与 `system-post` / `system-tenant` 同一手法：**连接表面是 `Pick<Db, …>`**，
+ * 而不是手抄一份子集。手抄的那一版（`query` / `transaction`）会让读取路径永远
+ * 退化成手写 SQL；指向真实类型则「多了一个入口就多了一把刀」在类型层面立刻可见。
  *
- * 为什么可以 import `@zjarlin/platform-db/backend`（会带进 typeorm 的类型）：
- * `frontend/` 从不 import `backend/` —— 三个页面（参数配置、字典、岗位）只 import
- * `@zjarlin/system-api/system/…` 走 HTTP。`import type` 在 `verbatimModuleSyntax`
- * 下被完全擦除，不会进前端产物。
+ * 这份文件里除了连接表面与三个行形状之外**没有数据库词汇**：行形状的键是**模型
+ * 属性名**（`dictType` / `colorType` / `key`），不是列名。列名由 `grm-db` 的命名
+ * 策略给（`SystemConfig.key → config_key` 是全域唯一那条例外，写在
+ * `entity-model/entities.ts` 的声明里，不该在业务包里再抄一遍）。
  */
-import type { DbConnection, DbSession } from '@zjarlin/platform-db/backend'
-
-/** 同一事务会话内的能力（`manager()` 与池上那次调用**同一会话**）。 */
-export type FoundationDbSession = DbSession
+import type { Db } from '@zjarlin/grm-db/backend'
 
 /**
  * 本包需要的连接表面。
  *
- * `Pick` 三项而不是 `DbConnection` 整体：`query` / `setEntities` 不该出现在
- * 字典读侧的实现里 —— 少了这把刀，就没人会「顺手」再写一条 SQL 绕过实体。
- * （`system-user` 的写侧仍需 `query`，那里显式 `Pick` 上了。）
+ * 收窄到 `Pick` 而不是收整个 `Db`：这里**全是读**，`writes()` / `transaction()` /
+ * `registerModels()` / `useDriver()` 出现在签名上就会有人「顺手」在字典读侧开个
+ * 事务或再建一个模型。名单是**枚举**的，所以 `Db` 将来多一个入口时不会自动获得它。
+ *
+ * `queries` 是唯一的成员：六个 `simple-list` 别名、三条 `page`、三条 `get`、
+ * 三条 `list-by-condition`、`jdbc2enum-options` 与 `get-value-by-key` 全都走它。
+ * 写侧（`create` / `update` / `delete` / `delete-list` / `upsert`）尚未迁移，
+ * 打过来仍是 404 —— 理由写在 `route.ts` 头部，那时才会需要第二、第三个成员。
  */
-export type FoundationDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
+export type FoundationDbConnection = Pick<Db, 'queries'>
 
 /**
- * `system_dict_data` 的一行（原始列名）。
+ * `system_dict_data` 的一行（**模型属性名**，驼峰）。
  *
- * 时间列写成 `unknown`：sql.js 的 `TIMESTAMP` 是 TEXT，PostgreSQL 的
- * `timestamp without time zone` 会被 pg 驱动解析成 `Date`。两种形状都要接住，
- * 由 `rows.ts` 的 `dateTimeText` 统一成 `yyyy-MM-dd HH:mm:ss`。
+ * 时间列写成 `unknown`：sql.js 的 `TEXT` 原样回来，PostgreSQL 的 `timestamp` 会被
+ * `pg` 解析成 `Date`。两种形状都要接住，由 `rows.ts` 的 `dateTimeText` 统一成
+ * `yyyy-MM-dd HH:mm:ss`。
+ *
+ * `id` / `updater` / `creator` 是 `bigint`：`db.queries()` 对 `bigint` 属性自动
+ * 投影成 `cast(<列> as text)`（见 `grm-db/backend/text.ts`），所以这里拿到的一定是
+ * **精确十进制字符串**。迁移前那些 `CAST(d.id AS TEXT)` 手写投影连同理由一起删掉了，
+ * 端口按描述符统一做，读侧与 `db.view()` 同一口径。
  */
 export interface DictDataRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly updater?: unknown
   readonly creator?: unknown
   readonly deleted?: unknown
-  readonly color_type?: unknown
-  readonly css_class?: unknown
-  readonly dict_type: unknown
+  readonly colorType?: unknown
+  readonly cssClass?: unknown
+  readonly dictType: unknown
   readonly label: unknown
   readonly remark?: unknown
   readonly sort?: unknown
@@ -51,31 +55,37 @@ export interface DictDataRow {
   readonly value: unknown
 }
 
-/** `system_dict_type` 的一行。 */
+/** `system_dict_type` 的一行（属性名）。 */
 export interface DictTypeRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly updater?: unknown
   readonly creator?: unknown
   readonly deleted?: unknown
-  readonly enum_output_mode?: unknown
-  readonly enum_output_package?: unknown
-  readonly enum_target_module?: unknown
+  readonly enumOutputMode?: unknown
+  readonly enumOutputPackage?: unknown
+  readonly enumTargetModule?: unknown
   readonly name: unknown
-  readonly owner_package?: unknown
+  readonly ownerPackage?: unknown
   readonly remark?: unknown
   readonly status: unknown
   readonly type: unknown
 }
 
-/** `infra_config` 的一行（该表没有 `deleted`）。 */
+/**
+ * `infra_config` 的一行（该表没有 `deleted`）。
+ *
+ * `key` 的列名是 `config_key`：属性名与列名在这里**故意不同**。取属性名是为了与
+ * 实体声明、与 `POST list-by-condition` 的入参、与 `db.queries()` 的 `properties`
+ * 三处同源 —— 写列名就等于在业务包里复制一份命名例外。
+ */
 export interface ConfigRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly category: unknown
-  readonly config_key: unknown
+  readonly key: unknown
   readonly name: unknown
   readonly remark?: unknown
   readonly type: unknown

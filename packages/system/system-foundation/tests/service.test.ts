@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import {
   FoundationService,
   type ConfigView,
@@ -10,11 +11,12 @@ import {
   type DictTypeView,
 } from '../backend/index.ts'
 import {
+  type FoundationDatabase,
   insertConfig,
   insertDictData,
   insertDictType,
-  openPostgres,
-  openSqlite,
+  openFoundationPostgres,
+  openFoundationSqlite,
 } from './support/database.ts'
 
 /**
@@ -28,22 +30,23 @@ import {
  * `updater` 有值时 `updaterId` 同值、无值时两者都缺 / null）。
  */
 
-const opened: DbConnection[] = []
+const opened: FoundationDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function fresh(): Promise<{ readonly db: DbConnection; readonly service: FoundationService }> {
-  const db = await openSqlite()
-  opened.push(db)
+async function fresh(): Promise<{ readonly db: Db; readonly service: FoundationService }> {
+  const opened0 = await openFoundationSqlite()
+  opened.push(opened0)
+  const db = opened0.db
   return { db, service: new FoundationService(db) }
 }
 
 /** 真库形状的字典数据夹具：三条 `system_menu_type`（同 sort）、一条带 note 的。 */
-async function seedDictData(db: DbConnection): Promise<void> {
+async function seedDictData(db: Db): Promise<void> {
   await insertDictData(db, {
     id: 29, dictType: 'system_menu_type', label: '目录', value: '1', sort: 1,
     colorType: '', cssClass: '', remark: '目录', updater: 1, creator: 1,
@@ -74,7 +77,7 @@ async function seedDictData(db: DbConnection): Promise<void> {
   })
 }
 
-async function seedDictType(db: DbConnection): Promise<void> {
+async function seedDictType(db: Db): Promise<void> {
   await insertDictType(db, {
     id: 11, type: 'system_menu_type', name: '菜单类型', status: 1,
     remark: '菜单类型', ownerPackage: null, updater: 1, creator: 1,
@@ -98,7 +101,7 @@ async function seedDictType(db: DbConnection): Promise<void> {
   })
 }
 
-async function seedConfig(db: DbConnection): Promise<void> {
+async function seedConfig(db: Db): Promise<void> {
   await insertConfig(db, {
     id: 2, category: 'biz', key: 'system.user.init-password', name: '用户管理-账号初始密码',
     value: '123456', type: 1, visible: false, remark: '初始化密码 123456',
@@ -603,8 +606,9 @@ describe('方言分支：真库对拍而不是「SQL 文本」', () => {
 
   pgSuite('postgres', () => {
     test('同一批断言在 PostgreSQL 上给出同一份结果', async () => {
-      const db = await openPostgres(pgUrl as string)
-      opened.push(db)
+      const opened0 = await openFoundationPostgres(pgUrl as string, postgresDriver)
+      opened.push(opened0)
+      const db = opened0.db
       await seedDictData(db)
       await seedConfig(db)
       await expectSameAcrossDialects(new FoundationService(db))

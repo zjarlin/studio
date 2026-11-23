@@ -11,6 +11,15 @@
  * `creatorId` 永远在最后。迁移期用 `diff` 对拍响应时，键顺序不同会把真正的
  * 「少了 remark」淹没在噪声里，所以这里把顺序也照抄下来（JSON 对象本身无序，
  * 这只是为了让对拍能一眼对齐）。
+ *
+ * ## 入参的键是**模型属性名**（驼峰），不是列名
+ *
+ * 迁移到 `grm-db` 之后本文件收的是 `db.queries()` 返回的行，键就是端口的
+ * `properties`（`colorType` / `dictType` / `key`）。旧版按列名取值（`color_type`），
+ * 理由是 TypeORM 的投影被显式 `AS 列名`；那一层投影已经删掉了 —— 列名由
+ * `grm-db` 的命名策略给（`SystemConfig.key → config_key` 的唯一例外写在
+ * `entity-model/entities.ts` 的声明里）。所以这里一行 `row.color_type` 都不该再有：
+ * 它会在两种方言上都静默取到 `undefined`，然后把 `colorType` 整个键吞掉。
  */
 
 import type {
@@ -56,10 +65,15 @@ export function dateTimeText(value: unknown): string | null {
 /**
  * `Long` → 十进制字符串。
  *
- * 所有编号读取都走 `CAST(... AS TEXT)`（见 `service.ts`）：`pg` 默认把 `int8`
- * 给成字符串，而 sql.js 会给成 JS number —— 19 位雪花编号（真库里有
- * `2080523674778288146`）超过 2^53，经过一次 number 就永久丢精度，
- * `get?id=` 再也查不回同一行。SQL 侧直接 CAST 成 TEXT，两种方言给出同一份精确原文。
+ * 编号的精确性由**端口**保证，不在这里补：`db.queries()` 对描述符里声明成 `bigint`
+ * 的属性自动投影成 `cast(<列> as text)`（`grm-db/backend/text.ts`）。为什么必须在
+ * SQL 侧 cast 而不是读回来再转：`pg` 把 `int8` 交给 ts-grm 时会按 `INTEGER` 走
+ * `parseInt`，sql.js 更早在自己那一层就把整数解析成 JS `number` —— 19 位雪花编号
+ * （真库里有 `2080523674778288146`）超过 2^53，**在值离开数据库时**就已经舍入，
+ * 任何后置转换都补不回来。
+ *
+ * 所以这里只做「已经是精确文本」之后的兜底：数字走安全整数校验（不安全的直接抛错，
+ * 因为那说明投影漏了 cast），字符串原样返回。
  */
 export function longText(value: unknown): string | null {
   if (value === null || value === undefined) {
@@ -70,7 +84,7 @@ export function longText(value: unknown): string | null {
   }
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value)) {
-      throw new Error('数据库返回的编号超出安全整数范围：读取路径必须用 CAST(... AS TEXT)')
+      throw new Error('数据库返回的编号超出安全整数范围：投影必须走 cast(<列> as text)（端口对 bigint 属性自动做）')
     }
     return String(value)
   }
@@ -137,18 +151,18 @@ function requireTime(value: unknown, column: string): string {
  * `@LogicalDeleted` 列与关联字段，`responseFetcher` 就取不到它们。
  */
 export function dictDataView(row: DictDataRow): DictDataView {
-  const updateTime = dateTimeText(row.update_time)
-  const colorType = optionalText(row.color_type)
-  const cssClass = optionalText(row.css_class)
+  const updateTime = dateTimeText(row.updateTime)
+  const colorType = optionalText(row.colorType)
+  const cssClass = optionalText(row.cssClass)
   const remark = optionalText(row.remark)
   const sort = intOf(row.sort)
   return {
     id: requireLong(row.id, 'system_dict_data.id'),
-    createTime: requireTime(row.create_time, 'system_dict_data.create_time'),
+    createTime: requireTime(row.createTime, 'system_dict_data.create_time'),
     ...(updateTime === null ? {} : { updateTime }),
     ...(colorType === null ? {} : { colorType }),
     ...(cssClass === null ? {} : { cssClass }),
-    dictType: textOf(row.dict_type),
+    dictType: textOf(row.dictType),
     label: textOf(row.label),
     ...(remark === null ? {} : { remark }),
     ...(sort === null ? {} : { sort }),
@@ -165,23 +179,23 @@ export function dictDataView(row: DictDataRow): DictDataView {
  * 而 `updater` / `creator` 本身只在非 null 时才出现。两者不对称是实测结果，不是笔误。
  */
 export function dictDataAuditedView(row: DictDataRow): DictDataAuditedView {
-  const updateTime = dateTimeText(row.update_time)
+  const updateTime = dateTimeText(row.updateTime)
   const updater = longText(row.updater)
   const creator = longText(row.creator)
-  const colorType = optionalText(row.color_type)
-  const cssClass = optionalText(row.css_class)
+  const colorType = optionalText(row.colorType)
+  const cssClass = optionalText(row.cssClass)
   const remark = optionalText(row.remark)
   const sort = intOf(row.sort)
   return {
     id: requireLong(row.id, 'system_dict_data.id'),
-    createTime: requireTime(row.create_time, 'system_dict_data.create_time'),
+    createTime: requireTime(row.createTime, 'system_dict_data.create_time'),
     ...(updateTime === null ? {} : { updateTime }),
     ...(updater === null ? {} : { updater }),
     ...(creator === null ? {} : { creator }),
     deleted: intOf(row.deleted) ?? 0,
     ...(colorType === null ? {} : { colorType }),
     ...(cssClass === null ? {} : { cssClass }),
-    dictType: textOf(row.dict_type),
+    dictType: textOf(row.dictType),
     label: textOf(row.label),
     ...(remark === null ? {} : { remark }),
     ...(sort === null ? {} : { sort }),
@@ -194,15 +208,15 @@ export function dictDataAuditedView(row: DictDataRow): DictDataAuditedView {
 
 /** 字典类型的 CRUD 形状。 */
 export function dictTypeView(row: DictTypeRow): DictTypeView {
-  const updateTime = dateTimeText(row.update_time)
-  const enumOutputMode = optionalText(row.enum_output_mode)
-  const enumOutputPackage = optionalText(row.enum_output_package)
-  const enumTargetModule = optionalText(row.enum_target_module)
-  const ownerPackage = optionalText(row.owner_package)
+  const updateTime = dateTimeText(row.updateTime)
+  const enumOutputMode = optionalText(row.enumOutputMode)
+  const enumOutputPackage = optionalText(row.enumOutputPackage)
+  const enumTargetModule = optionalText(row.enumTargetModule)
+  const ownerPackage = optionalText(row.ownerPackage)
   const remark = optionalText(row.remark)
   return {
     id: requireLong(row.id, 'system_dict_type.id'),
-    createTime: requireTime(row.create_time, 'system_dict_type.create_time'),
+    createTime: requireTime(row.createTime, 'system_dict_type.create_time'),
     ...(updateTime === null ? {} : { updateTime }),
     ...(enumOutputMode === null ? {} : { enumOutputMode }),
     ...(enumOutputPackage === null ? {} : { enumOutputPackage }),
@@ -217,17 +231,17 @@ export function dictTypeView(row: DictTypeRow): DictTypeView {
 
 /** 字典类型的整行形状。 */
 export function dictTypeAuditedView(row: DictTypeRow): DictTypeAuditedView {
-  const updateTime = dateTimeText(row.update_time)
+  const updateTime = dateTimeText(row.updateTime)
   const updater = longText(row.updater)
   const creator = longText(row.creator)
-  const enumOutputMode = optionalText(row.enum_output_mode)
-  const enumOutputPackage = optionalText(row.enum_output_package)
-  const enumTargetModule = optionalText(row.enum_target_module)
-  const ownerPackage = optionalText(row.owner_package)
+  const enumOutputMode = optionalText(row.enumOutputMode)
+  const enumOutputPackage = optionalText(row.enumOutputPackage)
+  const enumTargetModule = optionalText(row.enumTargetModule)
+  const ownerPackage = optionalText(row.ownerPackage)
   const remark = optionalText(row.remark)
   return {
     id: requireLong(row.id, 'system_dict_type.id'),
-    createTime: requireTime(row.create_time, 'system_dict_type.create_time'),
+    createTime: requireTime(row.createTime, 'system_dict_type.create_time'),
     ...(updateTime === null ? {} : { updateTime }),
     ...(updater === null ? {} : { updater }),
     ...(creator === null ? {} : { creator }),
@@ -254,14 +268,14 @@ export function dictTypeAuditedView(row: DictTypeRow): DictTypeAuditedView {
  * 多出两个只读字段）。
  */
 export function configView(row: ConfigRow): ConfigView {
-  const updateTime = dateTimeText(row.update_time)
+  const updateTime = dateTimeText(row.updateTime)
   const remark = optionalText(row.remark)
   return {
     id: requireLong(row.id, 'infra_config.id'),
-    createTime: requireTime(row.create_time, 'infra_config.create_time'),
+    createTime: requireTime(row.createTime, 'infra_config.create_time'),
     ...(updateTime === null ? {} : { updateTime }),
     category: textOf(row.category),
-    key: textOf(row.config_key),
+    key: textOf(row.key),
     name: textOf(row.name),
     ...(remark === null ? {} : { remark }),
     type: intOf(row.type) ?? 0,

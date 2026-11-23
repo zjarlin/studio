@@ -38,6 +38,8 @@ import { containsPattern } from './like.ts'
  * | `equals` | `queryFields` 的 `text` / `int` / `long` / `boolean` / `datetime`，`buildCondition` 的全部非字符串标量 | `=` |
  * | `contains` | `queryFields` 的 `like`（`ilike(value, ANYWHERE)`）、`buildCondition` 的字符串标量 | 大小写不敏感的 `%v%` |
  * | `oneOf` | 「按一批主键再查一次」（关联对象、边表目标行） | `in (…)` |
+ * | `notEquals` | `@LogicalDeleted("1")` 的 `deleted <> 1` | `<>` |
+ * | `anyContains` | 「一个关键字同时搜三列」（`dict-data/page` 的 `keyword`） | `or(ilike, ilike, ilike)` |
  *
  * `longset` / `jsonArray` 那两种（角色的 `dataScopeDeptIds`、租户的 `websites` /
  * `menuIds`）在本层**有**支持，但要多一位 {@link RenderContext.dialect}：它们要按
@@ -94,6 +96,41 @@ export type FieldFilter =
   }
   | {
     /**
+     * `<>`：一列不等于给定值。
+     *
+     * 唯一的使用者是逻辑删除：`system_dict_data` / `system_dict_type` 的 `deleted`
+     * 列带 `@LogicalDeleted("1")`，Jimmer 给**每一条**实体读自动补 `deleted <> 1`。
+     * 换成 ORM 之后那一位语义没有自动来源，所以它必须是一条显式判据 ——
+     * 否则被逻辑删除的字典项会重新出现在下拉里，而前端按 `dictType` 取字典是
+     * 「全站每个表单都走」的路径。
+     *
+     * 为什么不写成 `oneOf` 的补集（`notIn`）：`deleted <> 1` 与 `deleted not in (1)`
+     * 在 `deleted` 为 `NULL` 时结果相同（都不命中），把判据写成一条更接近
+     * `traits.ts` 里 `readFilter` 的原文 `"deleted <> 1"`，对拍时能一眼对上。
+     */
+    readonly kind: 'notEquals'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /**
+     * 「同一个关键字，任意一列包含即可」：`or(ilike(a), ilike(b), …)`。
+     *
+     * 唯一的使用者是 `dict-data/page` 的 `keyword`（JVM `findDictDataPage` 手写了
+     * `label ilike %kw% or value ilike %kw% or dictType ilike %kw%`）。把它做成一列
+     * 一列的三条判据再由调用方 `or` 不行：{@link FieldFilter} 之间恒为 AND，
+     * 三条 `contains` 相邻就是「三列同时包含」，那是完全不同的一句话。
+     *
+     * 模块化而不是让调用方拼谓词：功能包还不能 import `@ts-grm/core`（那会把
+     * 「怎么拼谓词」这件事漏到业务层，而本仓刚把它收在 `query.ts` 一处）。
+     */
+    readonly kind: 'anyContains'
+    readonly properties: readonly string[]
+    /** 原文；`%` 由渲染层补（与 `contains` 同一口径）。 */
+    readonly value: string
+  }
+  | {
+    /**
      * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
      *
      * `value` 是**规范串**（`'17,100,5'`，升序、去重、逗号连接），由调用方的判据给
@@ -129,12 +166,14 @@ interface TableLike {
  * | 方法 | 谁用 |
  * | --- | --- |
  * | `eq` | `equals` |
- * | `ilike` | `contains`（配 `EXACT`） |
+ * | `ne` | `notEquals`（逻辑删除的 `deleted <> 1`） |
+ * | `ilike` | `contains` / `anyContains`（配 `EXACT`） |
  * | `in` | `oneOf` |
  * | `isNull` / `isNotNull` | `oneOf` 的空数组分支（恒假） |
  */
 interface FilterableColumn {
   eq(value: unknown): unknown
+  ne(value: unknown): unknown
   ilike(value: string, mode: 'EXACT'): unknown
   in(...values: readonly unknown[]): unknown
   isNull(): Predicate
@@ -171,13 +210,12 @@ export interface RenderContext {
  * 猜错的方向是「静默 0 行」或「静默全命中」，两者都不会报错。
  */
 export function renderFilter(table: TableLike, filter: FieldFilter, context?: RenderContext): unknown {
-  const column = table[filter.property] as FilterableColumn | undefined
-  if (column === undefined) {
-    throw new Error(
-      `grm-db: 模型没有属性 "${filter.property}"，无法渲染过滤条件。`
-      + '属性名写的是模型属性（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列。',
-    )
+  // `anyContains` 是**多列**判据，没有单一 `property`，所以先分出去：这一支
+  // 自己逐个属性校验（`columnOf()` 的报错文案与下面那份逐字相同）。
+  if (filter.kind === 'anyContains') {
+    return renderAnyContains(table, filter)
   }
+  const column = columnOfProperty(table, filter.property)
   if (filter.kind === 'equals') {
     return column.eq(filter.value)
   }
@@ -191,6 +229,9 @@ export function renderFilter(table: TableLike, filter: FieldFilter, context?: Re
      * 「反斜杠转义」的核心用法（`like.ts` 文件头第二节有完整对拍表）。
      */
     return column.ilike(containsPattern(filter.value), 'EXACT')
+  }
+  if (filter.kind === 'notEquals') {
+    return column.ne(filter.value) as Predicate
   }
   if (filter.kind === 'oneOf') {
     if (filter.value.length === 0) {
@@ -208,12 +249,53 @@ export function renderFilter(table: TableLike, filter: FieldFilter, context?: Re
 }
 
 /**
+ * 按属性名取列，取不到就点名。
+ *
+ * 属性名写的是**模型属性**（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列，
+ * 或者 sql.js 上「静默 0 行」（读者会先去查数据）。所以校验提前到发语句之前。
+ */
+function columnOfProperty(table: TableLike, property: string): FilterableColumn {
+  const column = table[property] as FilterableColumn | undefined
+  if (column === undefined) {
+    throw new Error(
+      `grm-db: 模型没有属性 "${property}"，无法渲染过滤条件。`
+      + '属性名写的是模型属性（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列。',
+    )
+  }
+  return column
+}
+
+/**
+ * {@link FieldFilter} 的 `anyContains`：多列 `or`。
+ *
+ * 零列是**显式拒绝**：`dsl.or()` 在没有子句时的行为没有文档，而「一个都没列」
+ * 只可能是调用点写错了表 —— 症状会是「关键字筛选静默失效 = 回全量」，
+ * 那是用户在页面上看得见、但在代码里查不出来的那类。
+ */
+function renderAnyContains(
+  table: TableLike,
+  filter: { readonly properties: readonly string[]; readonly value: string },
+): Predicate {
+  if (filter.properties.length === 0) {
+    throw new Error('grm-db: anyContains 没有给出任何属性，无法渲染关键字条件')
+  }
+  const pattern = containsPattern(filter.value)
+  const predicates = filter.properties.map(
+    (property) => columnOfProperty(table, property).ilike(pattern, 'EXACT') as Predicate,
+  )
+  return dsl.or(...predicates) as Predicate
+}
+
+/**
  * 取方言；缺了就点名是哪条判据要它。
  *
  * 报错里带属性名，因为同一个端点上「哪一列是 `jsonArray`」只有调用方的判据表知道
  * （`TENANT_ENTITY_SPEC` 那种），从调用栈上看不出来。
  */
-function requireDialect(context: RenderContext | undefined, filter: FieldFilter): DbDialect {
+function requireDialect(
+  context: RenderContext | undefined,
+  filter: { readonly property: string; readonly kind: string },
+): DbDialect {
   if (context !== undefined) {
     return context.dialect
   }
