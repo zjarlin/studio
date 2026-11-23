@@ -31,6 +31,18 @@ export { sqljsDriver } from './driver/sqljs.ts'
 export { postgresDriver } from './driver/postgres.ts'
 export { auditFields } from './embeds.ts'
 export { textOf, textColumnOf } from './text.ts'
+export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
+export {
+  modelOfDescriptor,
+  modelsOfDescriptors,
+  namingMismatchesOfDescriptors,
+  namingOverridesOfDescriptors,
+  viewOfDescriptor,
+  type DescriptorColumn,
+  type DescriptorColumnType,
+  type ModelDescriptor,
+} from './model.ts'
+export type { NamingOverrides } from './naming.ts'
 export type { TextProjection } from './text.ts'
 
 /** 全局过滤器注册函数。模型集合重建后会重新执行一遍。 */
@@ -73,6 +85,18 @@ export const Config = z.object({
       statementTimeoutMillis: z.number().int().positive().default(10_000),
       /** sql.js 用：已有库字节。不走环境变量，所以这里只给类型不给校验默认值。 */
       databaseBytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array).optional(),
+      /**
+       * 表名 / 列名覆盖。见 `naming.ts` 的 `namingWithOverrides`。
+       *
+       * 全可选：本仓只有 `system_users`（复数）与 `system_config.config_key`
+       * （`key` 是保留字）两条推不出来的例外，绝大多数模型一个字都不用写。
+       */
+      naming: z
+        .object({
+          tables: z.record(z.string(), z.string()).optional(),
+          columns: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+        })
+        .optional(),
     })
     .prefault({}),
 })
@@ -130,7 +154,7 @@ function combineModels(models: readonly AnyModel[]): EntityManager {
  *    在本仓的 Bun + 包内相对路径下会抛 `path must be a string`），改用 `combine()`。
  */
 export class Db extends Service {
-  static provide = 'db'
+  static provide = 'grmDb'
   static Config = Config
 
   private drivers = new Map<string, DriverEntry[]>()
@@ -159,7 +183,7 @@ export class Db extends Service {
   readonly config: DbConfig
 
   constructor(ctx: Context, config: DbConfigInput) {
-    super(ctx, 'db')
+    super(ctx, 'grmDb')
     // 在这里跑一次 schema：`ctx.plugin(Db, …)` 用 `static Config` 校验过一次，
     // 但 `new Db(ctx, config)` 这条路径（用例、装配层的直接构造）不经过 Cordis。
     // 两处都要拿到补齐默认值的对象，否则 `config.options.max` 会是 undefined。
@@ -480,14 +504,45 @@ export class Db extends Service {
   }
 }
 
+/**
+ * Cordis 服务名是 `grmDb`，不是 `db`。
+ *
+ * `platform-db` 已经占了 `db`（`static provide = "db"`，见
+ * `platform-db/backend/index.ts:108`），而本轮迁移期间**两者必须同时存在**：
+ * 宿主还在用 `platform-db` 的 `DbConnection`（`createApp` / `browser-runtime` /
+ * 迁移执行器都吃它），功能包则逐个切到 `grm-db`。
+ *
+ * 同名声明会撞类型：实测（`backend-ts` 的 `tsc`）
+ *
+ * ```
+ * ../studio/packages/common/grm-db/backend/index.ts(509,5):
+ *   error TS2717: Subsequent property declarations must have the same type.
+ *   Property 'db' must be of type 'Db', but here has type 'Db'.
+ * ```
+ *
+ * 两边的 `Db` 是不同的类（`platform-db` 的 `DbConnection` 与这里的 `Db`），
+ * 而 `declare module` 是**全局**合并 —— 一个进程里只能有一个 `Context.db`。
+ * 换名之后两边并存，迁移完成后删掉 `platform-db` 那一份即可。
+ */
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    db: Db
+    grmDb: Db
   }
 }
 
+/**
+ * `Db` 服务在 DI 容器里的 token。
+ *
+ * 用 `Symbol.for` 而不是 `Symbol()`：同一个进程里「谁先加载」不影响身份，
+ * 而 `Symbol()` 在两次动态 import 之间会得到两个不同的值 —— 症状是
+ * 「宿主绑定了、功能包却解析不到」。与 `platform-db` 的 `DB_CONNECTION`
+ * 是同一个理由（那一份装在 `platform-db`，这一份装在这里，两者不能共用：
+ * 类型不同，前者是 `DbConnection`，后者是 `Db`）。
+ */
+export const GRM_DB: unique symbol = Symbol.for('zjarlin.grm.db')
+
 export const name = 'zjarlin/grm-db'
-export const provide = 'db'
+export const provide = 'grmDb'
 
 export function apply(ctx: Context, config: DbConfigInput): void {
   ctx.plugin(Db, config)

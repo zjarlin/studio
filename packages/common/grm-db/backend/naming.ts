@@ -99,6 +99,60 @@ export function snakeCase(text: string): string {
 }
 
 /**
+ * 按模型登记的表名 / 列名覆盖。
+ *
+ * ## 为什么需要它
+ *
+ * 本仓有**一条**列名推不出来的例外：`SystemConfig.key → config_key`
+ * （`key` 是 SQL 关键字，迁移里那一列就叫 `config_key`）。命名策略是**全局**的，
+ * 它只收 `Entity` / `EntityProp`，没有「按表覆盖」的位置；而 `prop` 的构造器里
+ * 也没有暴露列名（实测 `@ts-grm/core@0.0.13` 的 `prop` 只有 `str/text/bool/i32/…`
+ * 这些工厂，`__PropData.columnName` 在内部被读、没有公开写入口）。
+ *
+ * 所以覆盖只能挂在**命名策略**这一层：同一份策略对象上挂一张 `模型名 → { 表名, 列名 }`
+ * 的表，`tableName()` / `columnName()` 先查它。
+ *
+ * ## 为什么挂在策略对象上而不是另传一个参数
+ *
+ * `newSqlClient()` 与 `Entity.toTableName(strategy)` 都只认 `DatabaseStrategy`。
+ * 多一个参数就要改这两处上游调用；挂在自己的策略对象上，读侧与写侧拿到的是
+ * **同一个对象**，覆盖自然同源 —— 这与 `databaseStrategyOf()` 的初衷一致。
+ *
+ * ## 表名为什么也允许覆盖
+ *
+ * `system_users`（复数）与 `system_tenant_package` 这类名字推不出来：
+ * 默认是 `snakeCase(entity.name)`，`SystemUser → system_user` 少一个 `s`。
+ * 模型名与表名本来就不是同一条规则能表达的，所以两者都收。
+ */
+export interface NamingOverrides {
+  /** 模型名 → 表名。不给就用 `snakeCase(模型名)`。 */
+  readonly tables?: Readonly<Record<string, string>>
+  /** `模型名` → （属性名 → 列名）。不给就用 `snakeCase(属性名)`。 */
+  readonly columns?: Readonly<Record<string, Readonly<Record<string, string>>>>
+}
+
+/**
+ * 带覆盖的命名策略。
+ *
+ * `EntityProp.declaringEntity` 给出「这个属性属于哪张表」，所以列名覆盖可以精确到表：
+ * 两张表都有 `id` 时互不影响（`system_area.id` 与 `system_post.id` 同名列、同名规则，
+ * 但一旦某张表要写 `config_key` 这种例外，就必须能只改它那一张）。
+ *
+ * 未登记的模型/属性回落到 {@link lowerSnakeCaseNaming}，不复制一份规则。
+ */
+export function namingWithOverrides(overrides: NamingOverrides): spi.DatabaseNamingStrategy {
+  const { tables = {}, columns = {} } = overrides
+  return {
+    ...lowerSnakeCaseNaming,
+    tableName: (entity) => tables[entity.name] ?? lowerSnakeCaseNaming.tableName(entity),
+    columnName: (prop) => {
+      const table = prop.declaringEntity.name
+      return columns[table]?.[prop.name] ?? lowerSnakeCaseNaming.columnName(prop)
+    },
+  }
+}
+
+/**
  * 一份 `DatabaseStrategy`：小写 snake_case + 由**驱动**决定引号。
  *
  * 读侧与写侧都从这里取，所以「表名怎么来」只有一处。引号不能自备判定表：
@@ -106,6 +160,12 @@ export function snakeCase(text: string): string {
  * `delete` / `only` / `analyze` …），症状是读走引号、写不走引号，两种语句打同一张表的
  * 不同列名。驱动是 `DatabaseKeywordStrategy` 的实现方，问它才是唯一正确答案。
  */
-export function databaseStrategyOf(keywordStrategy: spi.DatabaseKeywordStrategy): spi.DatabaseStrategy {
-  return { namingStrategy: lowerSnakeCaseNaming, keywordStrategy }
+export function databaseStrategyOf(
+  keywordStrategy: spi.DatabaseKeywordStrategy,
+  overrides?: NamingOverrides,
+): spi.DatabaseStrategy {
+  // 不传覆盖时**仍然返回同一个 `lowerSnakeCaseNaming` 对象**（而不是 `namingWithOverrides({})`）：
+  // 那是两个行为等价但身份不同的值，而「两处必须同源」这条约束正是靠对象身份守住的。
+  const namingStrategy = overrides === undefined ? lowerSnakeCaseNaming : namingWithOverrides(overrides)
+  return { namingStrategy, keywordStrategy }
 }

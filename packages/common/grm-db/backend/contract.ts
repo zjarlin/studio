@@ -23,6 +23,7 @@
  */
 import type { EntityManager, SqlClient, spi } from '@ts-grm/core'
 import type { FilterManager } from '@ts-grm/sql'
+import type { NamingOverrides } from './naming.ts'
 
 /** 事务会话：参数化 SQL + 一个绑定在该会话上的 ts-grm 客户端。 */
 export interface DbSession {
@@ -104,6 +105,16 @@ export interface DbConnectOptions {
   readonly statementTimeoutMillis?: number
   /** sql.js 用：已有库字节。不给就是空库。 */
   readonly databaseBytes?: Uint8Array
+  /**
+   * 表名 / 列名覆盖（见 `naming.ts` 的 `namingWithOverrides`）。
+   *
+   * 挂在连接参数上而不是 `DbDriver.connect()` 的第二个参数：驱动签名只有一位，
+   * 加参数就要改两份实现（pg / sql.js）与所有自定义驱动。覆盖是**本仓的建模例外**，
+   * 与「用哪个方言」同属一次连接的配置，放这里最省改动面。
+   *
+   * 不给时用默认的 `lowerSnakeCaseNaming`（同一个对象，不是等价副本）。
+   */
+  readonly naming?: NamingOverrides
 }
 
 /**

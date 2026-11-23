@@ -44,7 +44,7 @@ export const postgresDriver: DbDriver = {
         })
 
     const driver = new PostgresDriver(pool)
-    const strategy = databaseStrategyOf(driver)
+    const strategy = databaseStrategyOf(driver, options.naming)
 
     return {
       placeholder: 'numbered',

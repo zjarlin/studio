@@ -114,7 +114,7 @@ export async function openPostgres(options: PostgresOptions): Promise<{ db: Db; 
       statementTimeoutMillis: 10_000,
     },
   })
-  const db = root.db as Db
+  const db = root.grmDb as Db
   return { db, dispose: async () => { await fiber.dispose() } }
 }
 
@@ -125,7 +125,7 @@ export async function openSqlJs(): Promise<{ db: Db; raw: SqlJsDatabase; dispose
   useSqlJsDatabase(raw)
   const root = new Context()
   const fiber = await root.plugin(Db, { driver: 'sqljs', options: {} })
-  const db = root.db as Db
+  const db = root.grmDb as Db
   return { db, raw, dispose: async () => { await fiber.dispose() } }
 }
 

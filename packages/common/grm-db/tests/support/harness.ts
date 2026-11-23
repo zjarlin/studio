@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { Db } from '../../backend/index.ts'
 import { useSqlJsDatabase, type SqlJsDatabase } from '../../backend/driver/sqljs.ts'
+import type { NamingOverrides } from '../../backend/naming.ts'
 
 /**
  * 两种方言的同一套夹具。
@@ -19,6 +20,8 @@ export interface PostgresOptions {
   readonly port?: number
   readonly user?: string
   readonly password?: string
+  /** 表名 / 列名覆盖；走 `DbConnectOptions.naming`，与生产装配同一条路径。 */
+  readonly naming?: NamingOverrides
 }
 
 /** 在 PG 上装一个 Db 插件，返回 `{ db, dispose }`。 */
@@ -35,9 +38,10 @@ export async function openPostgres(options: PostgresOptions): Promise<{ db: Db; 
       max: 2,
       connectionTimeoutMillis: 5_000,
       statementTimeoutMillis: 10_000,
+      ...(options.naming === undefined ? {} : { naming: options.naming }),
     },
   })
-  const db = root.db as Db
+  const db = root.grmDb as Db
   return {
     db,
     dispose: async () => {
@@ -50,12 +54,16 @@ export async function openPostgres(options: PostgresOptions): Promise<{ db: Db; 
 export async function openSqlJs(
   SQL: { Database: new (data?: Uint8Array | null) => SqlJsDatabase },
   bytes?: Uint8Array,
+  naming?: NamingOverrides,
 ): Promise<{ db: Db; raw: SqlJsDatabase; dispose: () => Promise<void> }> {
   const raw = bytes === undefined ? new SQL.Database() : new SQL.Database(bytes)
   useSqlJsDatabase(raw)
   const root = new Context()
-  const fiber = await root.plugin(Db, { driver: 'sqljs', options: {} })
-  const db = root.db as Db
+  const fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: naming === undefined ? {} : { naming },
+  })
+  const db = root.grmDb as Db
   return {
     db,
     raw,

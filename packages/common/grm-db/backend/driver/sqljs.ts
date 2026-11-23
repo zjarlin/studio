@@ -117,7 +117,7 @@ export const sqljsDriver: DbDriver = {
   connect(options: DbConnectOptions): DbConnection {
     const database = requireDatabase()
     const driver = new SqliteDriver(compatDatabaseOf(database) as never)
-    const strategy = databaseStrategyOf(driver)
+    const strategy = databaseStrategyOf(driver, options.naming)
 
     return {
       placeholder: 'positional',

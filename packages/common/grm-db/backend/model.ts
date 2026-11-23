@@ -1,0 +1,354 @@
+import { dto, model, prop, type AnyModel, type View } from '@ts-grm/core'
+import type { spi } from '@ts-grm/core'
+import { applyPatches } from 'ts-grm-patches'
+import { snakeCase, type NamingOverrides } from './naming.ts'
+import { textOf } from './text.ts'
+
+// `default()` / 其他 prop 增强来自 ts-grm-patches，必须在**任何** prop 定义之前调一次（幂等）。
+applyPatches()
+
+/**
+ * 从「纯数据描述符」生成 ts-grm 模型。
+ *
+ * ## 为什么需要这一层
+ *
+ * 本仓已有 **129 张表**的列声明，形状是 `@zjarlin/entity-model` 的
+ * `EntitySchema`（以及它能往返出来的 `EntityDescriptor`：`{ name, tableName,
+ * traits, columns }`，列是 `{ type, name?, nullable?, primary?, default? }`）。
+ *
+ * 换 ORM 时若按「每张表手写一个 `model(...)` + 一个 class」迁，那 129 份声明要
+ * 逐字重抄一遍 —— 抄错一列不会报错，只会在某个端点上静默少一个字段。所以这一层
+ * 把**已有声明**当成唯一真相：描述符进、ts-grm 模型出。
+ *
+ * ## 为什么描述符形状在这里重新声明，而不是 import `entity-model`
+ *
+ * `@zjarlin/entity-model` 在模块求值期 `import { EntitySchema } from "typeorm"`。
+ * 本包（`grm-db`）要能进浏览器产物，也要能在 TypeORM 整个删掉之后继续存在 ——
+ * 一旦从这里 import 它，TypeORM 就跟着回来了，而「换掉 TypeORM」正是本轮的目标。
+ *
+ * 所以这里声明一份**结构化**的 `ModelDescriptor`（纯数据、零依赖），
+ * `entity-model` 的 `EntityDescriptor` 按结构直接满足它，不需要任何适配代码，
+ * 也不需要两个包互相依赖。这条与 `platform-db` 的 `DbEntityLike` 是同一种手法
+ * （「按形状收，不按包收」）。
+ *
+ * ## 复合主键：明确拒绝，不猜
+ *
+ * ts-grm 的 `model(name, idKey, ctor)` 只收**一个**主键属性名。复合主键要表达成
+ * `prop.embedded({...})`（实测可行：`c.$flat('pk', …)` 的投影能正常读回
+ * `pkUserId` / `pkRoleId`），但那样一来 `dto.input` 侧就要改写成按子属性映射，
+ * 而 `@zjarlin/ts-grm-ext` 的 `planOf()` 目前对嵌入属性是显式抛错的。
+ *
+ * 两种做法都「能跑」，但都会让**写侧定位条件只剩半个主键** —— 而那是静默写错行，
+ * 不是报错。所以复合主键在这里**抛错并点名是哪张表**：本仓有 5 张关联表
+ * （`role_menu_mapping` / `system_user_role` / `system_user_dept` /
+ * `system_user_post` / `system_user_preference`）属于这一类，它们继续走显式的
+ * 参数化写入口，等 `save` 侧把嵌入主键支持补齐再切过来。
+ */
+
+/**
+ * 一列的声明（纯数据）。
+ *
+ * 字段语义与 `entity-model` 的 `ColumnSpec` 逐字一致，取值域也一样：
+ * `nullable` 省略 = `NOT NULL`（与 SQL DDL 和 TypeORM 两边都对得上）。
+ */
+export interface DescriptorColumn {
+  readonly type: DescriptorColumnType
+  /** 列名。**必须给**：本仓的列名不总是蛇形推导的结果（`SystemConfig.key → config_key`）。 */
+  readonly name: string
+  readonly nullable?: boolean
+  readonly primary?: boolean
+  /** 库侧默认值。只有字面量 —— ts-grm 的 prop 没有「让库算」的位置。 */
+  readonly default?: string | number | boolean
+}
+
+/** 本仓用到的列类型（与 `entity-model/traits.ts` 的 `ColumnType` 逐字一致）。 */
+export type DescriptorColumnType =
+  | 'bigint'
+  | 'varchar'
+  | 'integer'
+  | 'boolean'
+  | 'simple-json'
+  | 'double precision'
+
+/** 一张表的声明（纯数据）。 */
+export interface ModelDescriptor {
+  /** 模型名（`spi.Entity.of(...).name` 与错误文案里的那个名字）。 */
+  readonly name: string
+  /** 表名。 */
+  readonly tableName: string
+  /** 属性名 → 列声明。属性名是驼峰（`createTime`），与协议里的键一致。 */
+  readonly columns: Readonly<Record<string, DescriptorColumn>>
+}
+
+/**
+ * 描述符 → ts-grm 模型。
+ *
+ * 属性集合是运行期给的，所以 `ctor` 在构造期按属性表逐键赋值 ——
+ * ts-grm 的 `Entity._createDeclaredProps()` 就是 `new this._ctor()` 之后
+ * `for (const propName in instance)`，所以「实例上有哪些键」**就是**属性表本身。
+ * 实测（`/tmp/grmprobe/dynmodel.ts`）：这样建出的模型 `declaredPropMap` 恰好是
+ * 声明的那 10 个属性，且 `findMany` / `findRange` 在真 PG 上正常出 SQL（表名与
+ * 列名都按策略翻译正确）。
+ *
+ * `idKey` 取**唯一**那个 `primary: true` 的列；零个或多个都抛错（见文件头的
+ * 「复合主键」一节）。
+ */
+export function modelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
+  const entries = Object.entries(descriptor.columns)
+  if (entries.length === 0) {
+    throw new Error(`grm-db: 模型 ${descriptor.name} 没有任何列，无法构造 ts-grm 模型`)
+  }
+  const primaryKeys = entries.filter(([, column]) => column.primary === true).map(([property]) => property)
+  if (primaryKeys.length === 0) {
+    throw new Error(
+      `grm-db: 模型 ${descriptor.name}（表 ${descriptor.tableName}）没有主键列，`
+      + 'ts-grm 的 model() 需要一个 idKey',
+    )
+  }
+  if (primaryKeys.length > 1) {
+    throw new Error(
+      `grm-db: 模型 ${descriptor.name}（表 ${descriptor.tableName}）是复合主键`
+      + `（${primaryKeys.join(' + ')}），而 ts-grm 的 model() 只收一个 idKey。`
+      + '复合主键表请继续走显式参数化写入口，不要用本函数 —— '
+      + '只取其中一列当主键会让写侧的条件少一半，静默改到别的行',
+    )
+  }
+  const idKey = primaryKeys[0] as string
+
+  /**
+   * 属性表在构造期展开成实例字段。
+   *
+   * 用 `Object.defineProperty` 给类改名，是为了让 ts-grm 的错误文案与
+   * `spi.Entity.of(...).name` 报出**模型名**而不是 `class`：`Entity` 的构造器会用
+   * 传进去的 `name` 参数，但 `class {}` 的 `.name` 会是空串 —— 排查时
+   * 「哪个模型没解析」全靠这个名字。
+   */
+  const ModelClass = class {
+    constructor() {
+      for (const [property, column] of entries) {
+        Object.defineProperty(this, property, {
+          value: propOf(column),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+    }
+  }
+  Object.defineProperty(ModelClass, 'name', { value: `${descriptor.name}Model` })
+
+  return model(
+    descriptor.name as never,
+    idKey as never,
+    ModelClass as never,
+    // 表名显式给：默认策略是 `snakeCase(模型名)`，而 `SystemUser → system_users`
+    // （复数）与 `system_tenant_package` 这类名字推不出来。
+    (ctx) => {
+      ctx.table(descriptor.tableName)
+    },
+  )
+}
+
+/**
+ * 一列的 prop。
+ *
+ * `bigint` 一律 `.asString()`：不加时 JS 侧类型是 `number`，19 位雪花编号越过 2^53
+ * 后读出来末几位被舍入（实测 `prop.i64()` 读 `2080523674778288146` 得到
+ * `2080523674778288000`，`.asString()` 得到精确字符串）。本仓所有对外编号都是
+ * 字符串，所以这条不是「按需开」而是默认。
+ *
+ * `varchar` 走 `prop.str(255)`：长度**不进 DDL**（本仓 DDL 归迁移引擎），
+ * 只影响元数据。写 `255` 而不是真实长度，是因为 `EntityDescriptor` 里没有长度位
+ * 可读（`ColumnSpec` 不存它），而 255 对 SQL 侧无影响。
+ */
+function propOf(column: DescriptorColumn): unknown {
+  const base = basePropOf(column.type)
+  return column.nullable === true ? base.nullable() : base
+}
+
+interface NullableCapable {
+  nullable(): unknown
+}
+
+function basePropOf(type: DescriptorColumnType): NullableCapable {
+  switch (type) {
+    case 'bigint':
+      return prop.i64().asString() as unknown as NullableCapable
+    case 'integer':
+      return prop.i32() as unknown as NullableCapable
+    case 'varchar':
+    case 'simple-json':
+      // `simple-json` 在本仓也是**文本列**（`data_scope_dept_ids` / `websites` /
+      // `menu_ids` 都由写侧自己 `JSON.stringify`，见 `entity-model/entities.ts`
+      // 的 `SystemRole` 注释）。声明成 str 而不是 `prop.json(...)`：后者要求一个
+      // StandardSchema 校验器并在读侧解成对象，而协议要的是「原文交给 service 自己解析」。
+      return prop.str(255) as unknown as NullableCapable
+    case 'boolean':
+      return prop.bool() as unknown as NullableCapable
+    case 'double precision':
+      return prop.f64() as unknown as NullableCapable
+    default: {
+      // 穷尽检查：将来 `ColumnType` 加了新成员，这里编译期就会红，
+      // 而不是运行时静默落到某个 default 分支上。
+      const unreachable: never = type
+      throw new Error(`grm-db: 未支持的列类型 ${String(unreachable)}`)
+    }
+  }
+}
+
+/** 一批描述符 → 模型清单。任一失败即整体失败（不做「跳过坏的继续」）。 */
+export function modelsOfDescriptors(descriptors: readonly ModelDescriptor[]): readonly AnyModel[] {
+  return descriptors.map((descriptor) => modelOfDescriptor(descriptor))
+}
+
+/**
+ * 由描述符推导出的**命名覆盖**，交给 `DbConnectOptions.naming`。
+ *
+ * ## 为什么必须有它（本轮实测的缺陷）
+ *
+ * `modelOfDescriptor()` 只能把**表名**交给 `model(...)` 的 `ctx.table(...)`：
+ * `prop` 没有列名入口（见 `naming.ts` 里 `NamingOverrides` 的说明），所以列名一律
+ * 由**连接的命名策略**翻译。于是一张描述符里写了 `key → config_key` 的表，
+ * 建出的模型仍会把属性 `key` 翻成列 `key` —— 真库上报：
+ *
+ * ```
+ * error: column tb_1_.key does not exist
+ *   code: "42703", file: "parse_relation.c", routine: "errorMissingColumn"
+ * ```
+ *
+ * 这不是「哪个用例写错了」，而是**桥上少了一根线**：描述符里那一条列名例外，
+ * 没有任何路径流到查询生成器。补法只有一条 —— 把描述符里的例外**收集**成命名覆盖，
+ * 在装配层与 `driver` / `options` 一起交给 `Db`，让建模型与建客户端用同一份例外。
+ *
+ * ## 只收「默认规则算不出来」的那部分
+ *
+ * 表名默认 `snakeCase(模型名)`、列名默认 `snakeCase(属性名)`（见 `naming.ts`
+ * 的 `lowerSnakeCaseNaming`）。推一遍、与描述符里的名字比，只把**不一致**的写进
+ * 覆盖表。这样覆盖表本身就是一份「本仓有哪些名字例外」的清单，而不是把 129 张表
+ * 的列全部登记一遍 —— 后者会让「标出来的东西都是例外」这条信息消失。
+ *
+ * 实测（`okm252`，17 张 `SYSTEM_ENTITIES`）：表名例外 7 张、列名例外 1 处
+ * （`SystemConfig.key → config_key`）。与 `naming.ts` 文件头写的「全域只有一处」
+ * 对得上。
+ */
+export function namingOverridesOfDescriptors(
+  descriptors: readonly ModelDescriptor[],
+): NamingOverrides {
+  const tables: Record<string, string> = {}
+  const columns: Record<string, Record<string, string>> = {}
+
+  for (const descriptor of descriptors) {
+    // 表名：默认规则与声明不符才登记。`SystemUser → system_users`（复数）、
+    // `SystemConfig → infra_config`（完全另一个词）都属于这一类。
+    if (descriptor.tableName !== snakeCase(descriptor.name)) {
+      tables[descriptor.name] = descriptor.tableName
+    }
+    for (const [property, column] of Object.entries(descriptor.columns)) {
+      if (column.name === snakeCase(property)) continue
+      const bucket = columns[descriptor.name] ?? {}
+      bucket[property] = column.name
+      columns[descriptor.name] = bucket
+    }
+  }
+
+  return {
+    ...(Object.keys(tables).length === 0 ? {} : { tables }),
+    ...(Object.keys(columns).length === 0 ? {} : { columns }),
+  }
+}
+
+/**
+ * 描述符上的**视图**（投影声明）。
+ *
+ * ## 为什么不能直接 `dto.view(modelOfDescriptor(...), ...)`
+ *
+ * `dto.view` 的第二个参数带一个**按模型推导**的上下文类型：`c.id` / `c.code` 之所以
+ * 可用，是因为 `TModel` 是 `model(...)` 那句字面量推出来的具名模型。而
+ * `modelOfDescriptor()` 的返回类型是 `AnyModel` —— 属性集合在**运行期**才知道，
+ * 类型层面没有键可推。实测（`okun252`，`@ts-grm/core@0.0.13`）：
+ *
+ * ```
+ * dto.view(modelOfDescriptor(d), (c) => [c.code])
+ *   TS2322: Type '… | undefined' is not assignable to type '__DtoMappingContract<AnyModel>'
+ * ```
+ *
+ * 报错点是**每一个**映射项，看起来像「映射写错了」，实际是「模型类型太宽」。
+ * 129 张表全走这条路，所以这里必须有一个收得住的入口，而不是让每个调用点写 `as never`。
+ *
+ * ## 编号列自动走 `textOf`
+ *
+ * 描述符里声明成 `bigint` 的列一律投影成 `cast(… as text)`：本仓的 `bigint` 都是
+ * 雪花编号（19 位，越过 2^53），裸投影在两种方言上都会舍入（见 `text.ts` 文件头）。
+ * 这条规则从**描述符的类型**推出来，与「哪一列是编号」不需要第二处声明 —— 声明成
+ * `bigint` 就是编号，这是本仓既有的口径（`entity-model/traits.ts` 的 `SNOWFLAKE_ID`）。
+ *
+ * 其余列按属性名直投影。需要别的写法（`case when` 之类）时，调用方用
+ * `dto.view` 自己声明 —— 那是具名模型才能做的事，不在这一层的职责里。
+ */
+export function viewOfDescriptor(
+  descriptor: ModelDescriptor,
+  model: AnyModel,
+  properties: readonly string[],
+): View<AnyModel, Record<string, unknown>> {
+  const unknownProperties = properties.filter((property) => descriptor.columns[property] === undefined)
+  if (unknownProperties.length > 0) {
+    throw new Error(
+      `grm-db: 模型 ${descriptor.name} 没有属性 ${unknownProperties.join(', ')}，无法声明视图`,
+    )
+  }
+  // 逐类型决定的投影；`bigint` 走 `textOf`（`cast(… as text)`），其余直投影。
+  const textProperties = new Set(
+    properties.filter((property) => descriptor.columns[property]?.type === 'bigint'),
+  )
+
+  /**
+   * `dto.view` 的类型在这里被**故意**放宽成结构化形状。
+   *
+   * 不是绕过类型检查：`View<AnyModel, Record<string, unknown>>` 就是本函数承诺的东西
+   * —— 一张运行期才知道列集合的表，投影结果的键也只能是运行期才知道的。上一条注释里
+   * 那个 TS2322 说明「不放宽就根本拿不到 View」；放宽之后对外仍然是 `View`，
+   * 调用方只能把它交给 `db.reads(...)`，拿不到 `any`。
+   */
+  type LooseView = (
+    model: AnyModel,
+    fn: (context: Record<string, unknown>) => readonly unknown[],
+  ) => View<AnyModel, Record<string, unknown>>
+  const build = dto.view as unknown as LooseView
+
+  return build(model, (context) => properties.map((property) => {
+    if (!textProperties.has(property)) return context[property]
+    const formula = context.$formula as { sql: (projection: unknown) => unknown }
+    return formula.sql(textOf(property))
+  }))
+}
+
+/**
+ * 描述符与命名策略的**对拍**：返回所有「策略翻译结果 ≠ 描述符声明」的项。
+ *
+ * 用途是当断言，不是当运行时校验：空数组 = 建模型用的描述符与建客户端用的覆盖
+ * 是同一份。非空就是上一条注释里那个 `42703`，而这里会在**发 SQL 之前**说出来，
+ * 并点名哪张表、哪个属性、期望什么列名。
+ */
+export function namingMismatchesOfDescriptors(
+  descriptors: readonly ModelDescriptor[],
+  naming: spi.DatabaseNamingStrategy,
+): readonly string[] {
+  const mismatches: string[] = []
+  for (const descriptor of descriptors) {
+    // `tableName()` 收的是 `Entity`，而这里只有描述符 —— 用一张最小替身即可：
+    // 默认策略只读 `entity.name`（见 `naming.ts` 的 `lowerSnakeCaseNaming`）。
+    const entityLike = { name: descriptor.name } as unknown as spi.Entity
+    const table = naming.tableName(entityLike)
+    if (table !== descriptor.tableName) {
+      mismatches.push(`${descriptor.name} 的表名：策略给 ${table}，声明是 ${descriptor.tableName}`)
+    }
+    for (const [property, column] of Object.entries(descriptor.columns)) {
+      const propLike = { name: property, declaringEntity: entityLike } as unknown as spi.EntityProp
+      const name = naming.columnName(propLike)
+      if (name !== column.name) {
+        mismatches.push(`${descriptor.name}.${property} 的列名：策略给 ${name}，声明是 ${column.name}`)
+      }
+    }
+  }
+  return mismatches
+}

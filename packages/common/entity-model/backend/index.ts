@@ -41,7 +41,14 @@ export {
   optionalText,
   textOf,
 } from "./codec.ts"
-export { columnNameOf, defineEntity, traitsOf } from "./define.ts"
+export { columnNameOf, defineEntity, descriptorOf, entityFromDescriptor, traitsOf } from "./define.ts"
+export type { EntityDescriptor } from "./define.ts"
+export {
+  grmModelOf,
+  grmModelOfDescriptor,
+  grmModelsOf,
+} from "./grm.ts"
+export type { GrmDescriptorColumn, GrmModelDescriptor } from "./grm.ts"
 export {
   AUDIT_STAFF,
   allTraits,
