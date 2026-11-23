@@ -2,7 +2,7 @@
 import { computed, provide } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminLayout from './AdminLayout.vue'
-import MobileLayout from './MobileLayout.vue'
+import MobileLayout from './mobile/MobileLayout.vue'
 import { LAYOUT_SESSION, useLayoutSession } from './useShellLayout.ts'
 
 const route = useRoute()

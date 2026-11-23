@@ -14,6 +14,18 @@
     "scada/published/index": {
       "hidden": true,
       "keepAlive": false
+    },
+    "mobile/home/index": {
+      "path": "/m/home",
+      "permission": "scada:page:home_overview:view",
+      "hidden": true,
+      "keepAlive": false
+    },
+    "mobile/profile/index": {
+      "path": "/m/profile",
+      "permission": "scada:page:profile:view",
+      "hidden": true,
+      "keepAlive": false
     }
   }
 }

@@ -2,7 +2,7 @@
 
 「图纸跑起来」的那一半：运行态画面（`ProjectDrawing`，绑定实时读数、轮询接口资产、表单仓库、
 点击弹窗）、发布快照页与组件事件（`PublishedPage`）、变量/函数资产与运行控制、变量历史、
-以及三个页面（首页、个人中心、已发布页面）。趋势、资产检索、安全域三块纯能力也在这里。
+以及五个页面（桌面首页、移动首页、桌面个人中心、移动个人中心、已发布页面）。趋势、资产检索、安全域三块纯能力也在这里。
 
 单独成包的理由是**它会被「只读宿主」单独安装**：发布出去的页面只需要运行器，不需要画布编辑器
 的属性面板与图元编译器。把它留在 `scada-ui` 里，每个对外发布页都要连带下载整套编辑依赖；
@@ -25,13 +25,15 @@
 | `frontend/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
 | `frontend/capabilities/security-scope/security-scope.mjs` | 安全域判定与审计留痕（点、电子签名、配方、窗口对象等作用域） |
 | `frontend/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
-| `frontend/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` | 三个页面，见下表 |
+| `frontend/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` `mobile/home/index.vue` `mobile/profile/index.vue` | 页面，见下表 |
 
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` | 说明 |
 | --- | --- | --- | --- |
 | 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `PublishedPage` 的快照 `code="home_overview"` |
+| 移动端首页 | `frontend/views/mobile/home/index.vue`（`MobileHome`） | `parentName: '移动端'`、`name: '移动端首页'` | 使用 Vant 顶栏，并复用 `PublishedPage(code="home_overview")` |
+| 移动端个人中心 | `frontend/views/mobile/profile/index.vue`（`MobileProfile`） | `parentName: '移动端'`、`name: '我的'` | 复用 `PublishedPage(code="profile")`，由移动 Tabbar 进入 |
 | 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
 | 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
@@ -39,7 +41,9 @@
 （`组态 → /scada`）；页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
 `pages.config.json`（`scada/home/index` → `path: /home` + `permission: scada:page:home_overview:view`；
 `scada/profile/index` → `path: /profile` + `permission: scada:page:profile:view`；
-`scada/published/index` → `hidden: true`；三者 `keepAlive: false`）。
+移动页面分别位于 `/m/home` 与 `/m/profile`，沿用对应首页和个人中心权限；
+`scada/published/index` → `hidden: true`；五个页面均 `keepAlive: false`）。
+移动页面隐藏于桌面菜单，但仍依赖菜单元数据同步和角色授权；隐藏不等于免授权。
 
 ## 依赖
 
@@ -70,6 +74,7 @@
 - 不做菜单拼接：`OPEN_SCREEN` 只按**已注册路由**跳转，不拼 `/scada/published/<code>`；未授权/未发布/歧义/无菜单
   都保留当前运行器并给页内提示。
 - 不做全屏/水印等宿主外观：由装配壳提供。
+- 移动端组件由消费宿主统一注册；本页面使用宿主全局安装的 Vant `van-nav-bar`，功能包不直接依赖或安装 Vant。
 
 ## 验收
 

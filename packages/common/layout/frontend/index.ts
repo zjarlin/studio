@@ -1,5 +1,5 @@
 export { default as AdminLayout } from './AdminLayout.vue'
-export { default as MobileLayout } from './MobileLayout.vue'
+export { default as MobileLayout } from './mobile/MobileLayout.vue'
 export { default as SessionLayout } from './SessionLayout.vue'
 export { default as HomeEntry } from './HomeEntry.vue'
 export { default as SettingsDrawer } from './SettingsDrawer.vue'

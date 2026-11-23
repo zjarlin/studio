@@ -7,7 +7,7 @@
 - 入口是 `frontend/index.ts`，组件子路径通过 `@zjarlin/layout/<file>` 使用。
 - 布局通过 `@ui-kit/host` 读取宿主配置、会话、权限、词条和路由端口，不 import 宿主 `ui/src`。
 - 租户选择器、菜单管理层和菜单排序能力通过 `extensions.ts` 的 Symbol 扩展点注册；本包不依赖 `system-tenant` 或 `system-user`。
-- 插件从当前 Fiber 的 `ctx.layout.register(slot, contribution)` 直接注册，不按槽位另写转发函数。窄屏后台仍使用后台槽；声明 `defineOptions({ layout: 'mobile' })` 的业务页面使用独立 `MobileLayout`，只消费 `MOBILE_HEADER_SLOT`、`MOBILE_FOOTER_SLOT`。不按屏宽切壳或重复注册。
+- 插件从当前 Fiber 的 `ctx.layout.register(slot, contribution)` 直接注册，不按槽位另写转发函数。窄屏后台仍使用后台槽；声明 `defineOptions({ layout: 'mobile' })` 的业务页面使用独立 `MobileLayout`，消费 `MOBILE_HEADER_SLOT`、`MOBILE_FOOTER_SLOT`，并显示宿主全局注册的 Vant Tabbar（`/m/home`、`/m/profile`）。不按屏宽切壳或重复注册。
 - 侧栏菜单右键管理的**状态机与展示件属于本包**（`frontend/sidebar-menu-admin/`，子路径 `@zjarlin/layout/sidebar-menu-admin`）；系统包只提供接 `MenuForm` 的装配件与排序工厂，不保留第二份实现。
 - 主题样式仍由 `@ui-kit/styles/theme.css` 提供，本包只产出布局结构与行为。
 

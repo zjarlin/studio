@@ -36,6 +36,9 @@ export const messages: Record<string, string> = {
   'home.systemDescription': '维护用户、角色和组织，体验完整的管理页面。',
   'home.infraDescription': '管理应用参数、文件与接口日志。',
   'app.navigation': '主导航',
+  'mobile.navigation': '移动端导航',
+  'mobile.home': '主页',
+  'mobile.me': '我的',
   // 菜单路由尚未装配完成时的占位（不是 404：路由还没注册，不代表页面不存在）。
   'app.pageLoading': '正在加载页面…',
   'app.home': '首页',

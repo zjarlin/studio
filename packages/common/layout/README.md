@@ -5,7 +5,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `SessionLayout.vue` | 登录后装配一次授权导航，根据路由页面选择业务壳或后台壳；装配占位页不挂后台 |
-| `MobileLayout.vue` | 独立移动业务壳：业务正文、可选顶栏与底部操作区，不挂后台菜单、页签或设置抽屉 |
+| `mobile/MobileLayout.vue` | 独立移动业务壳：业务正文、可选顶栏与 Vant 底部 Tabbar，不挂后台菜单、页签或设置抽屉 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
 | `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮，页面助手传 `ChatDotRound`） |
@@ -84,6 +84,8 @@ defineOptions({ name: 'ExampleFieldTask', layout: 'mobile' })
 ```
 
 页面模板仍通过 `v-meta` 声明菜单，不需要再包一层 `<MobileLayout>`、新增路由或修改 `main.ts`。登录与菜单授权不变；`layout` 是组件选项，不是 query 参数，也不是数据库字段。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+
+移动壳底部固定提供“主页”和“我的”两个 Tabbar 项，分别导航到 `/m/home` 与 `/m/profile`；页面仍需通过授权菜单注册这两个路由。宿主负责安装并注册 Vant 组件。
 
 在上面的 `@Single(MarketPluginStarter)` 类的 `apply(ctx)` 内直接注册移动壳专用槽。两端共用同一个 Cordis 注册表，但不混用槽；`visible` 不匹配时连组件都不创建：
 
