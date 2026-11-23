@@ -32,6 +32,18 @@ export interface ReadPort<View> {
   /** 取第一条命中的行；没有回 `null`（不是抛错 —— 调用方要把「查不到」和「查询失败」分开）。 */
   first(criteria: ReadCriteria): Promise<View | null>
   /**
+   * 命中条件的**总行数**（不含 `LIMIT` / `OFFSET`）。
+   *
+   * 走 `findPage({ pageSize: 1 })` 的 `totalRowCount`，不自己发 `COUNT(*)`：
+   * `findPage` 的计数与它自己的列表用的是同一个 `criteria`，两处各拼一遍 SQL
+   * 就回到了「`COUNT(*)` 与列表用了不同 WHERE、`total` 与 `list.length` 对不上」
+   * 那个老缺陷（`platform-db` 的 `projection.ts` 文件头记着它）。
+   *
+   * 代价是这一次往返会多取一行数据 —— 分页时本来就要查 `totalRowCount`，
+   * 所以「多取一行」只在「只要总数」的调用点出现。
+   */
+  count(criteria?: ReadCriteria): Promise<number>
+  /**
    * 分页读。
    *
    * `-1`、`0`、`2147483647` 都按「不限量」处理 —— 与 Jimmer `fetchPage` 的判据
@@ -50,6 +62,14 @@ export interface ReadPageOptions {
   readonly pageNo?: number
   readonly pageSize: number
   readonly criteria?: ReadCriteria
+  /**
+   * 排序。写**模型属性名** + 方向。
+   *
+   * 必须支持：`/system/post/page` 的排序是 `id DESC`，而「不限量」那三支会绕开
+   * `findPage` 直接全量读 —— 那条路径上不传 `order` 就退回数据库物理顺序，
+   * 于是同一个 `pageSize` 在 `-1` 与 `10` 上给出相反的次序。
+   */
+  readonly order?: readonly ReadOrder[]
 }
 
 export interface ReadRangeOptions {
@@ -80,8 +100,11 @@ export interface ReadPage<View> {
   readonly isLastPage: boolean
 }
 
+/** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
+const NO_LIMIT = 2147483647
+
 /** 「不限量」的页大小，逐字对齐 Jimmer `fetchPage`。 */
-const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, 2147483647])
+const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
 
 /** 脏键守卫：`{ a: undefined }` 与「没有 a 这条条件」必须同义。 */
 function definedOnly(criteria: ReadCriteria | undefined): ReadCriteria | undefined {
@@ -208,6 +231,15 @@ function portOf<View>(clientOf: () => ErasedReadClient, view: View): ReadPort<Vi
      * 而且它在空 criteria 上的行为与 `findMany` 不同源。全部走 `findRange` 之后，
      * 「第一条」就是「按给定顺序取一行」，同一份代码覆盖有排序和无排序两种情形。
      */
+    async count(criteria) {
+      const result = await clientOf().findPage(viewOf(), {
+        ...optionsOf(criteria),
+        pageSize: 1,
+        pageNo: 1,
+      })
+      return (result as ReadPage<View>).totalRowCount
+    },
+
     async first(criteria) {
       const rows = (await clientOf().findRange(viewOf(), {
         ...optionsOf(criteria),
@@ -221,7 +253,19 @@ function portOf<View>(clientOf: () => ErasedReadClient, view: View): ReadPort<Vi
       // 而协议语义是「不要 LIMIT」。这里折算成一次全量读再包成单页，
       // 于是三种写法（-1 / 0 / 2147483647）在两种方言上给出同一份结果。
       if (UNLIMITED_PAGE_SIZES.has(options.pageSize)) {
-        const rows = await findMany(options.criteria)
+        // 排序走 `findRange` 而不是 `findMany`：后者没有 `orders` 参数，于是
+        // 「不限量」这一支会退回物理顺序，与同一端点的限量分支给出相反次序。
+        //
+        // `limit` 用 {@link NO_LIMIT} 而不是 `Number.MAX_SAFE_INTEGER`：后者在
+        // sql.js 上是 `LIMIT 9007199254740991`，虽然能跑，但它与「不限量」的
+        // 语义（`2147483647` = `Int.MAX_VALUE`）不是同一个数 —— 两处各写一个
+        // 大数字，将来「不限量」的判据改了就只有一处跟着改。
+        const rows = options.order === undefined
+          ? await findMany(options.criteria)
+          : (await clientOf().findRange(viewOf(), {
+            ...optionsOf(options.criteria, options.order),
+            limit: NO_LIMIT,
+          })) as View[]
         return {
           rows,
           totalRowCount: rows.length,
@@ -232,7 +276,7 @@ function portOf<View>(clientOf: () => ErasedReadClient, view: View): ReadPort<Vi
         }
       }
       const result = await clientOf().findPage(viewOf(), {
-        ...optionsOf(options.criteria),
+        ...optionsOf(options.criteria, options.order),
         pageSize: options.pageSize,
         pageNo: options.pageNo ?? 1,
       })

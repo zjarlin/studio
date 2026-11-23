@@ -150,6 +150,33 @@ async function expectReads(db: Db): Promise<void> {
   const enabled = await reads.range({ limit: 10, criteria: { status: 1 } })
   expect(enabled).toHaveLength(1)
   expect(String((enabled[0] as unknown as Summary)?.id)).toBe(String(BIG_ID))
+
+  // 10) count：`page` 的 `total` 口径。三个数字互不相同，所以「取错了哪一个」
+  //     一定被抓住 —— 无条件 3 行、`status=0` 2 行、`status=9` 0 行。
+  expect(await reads.count()).toBe(3)
+  expect(await reads.count({ status: 0 })).toBe(2)
+  expect(await reads.count({ status: 9 })).toBe(0)
+  // 脏键同义：`{ status: undefined }` 不该变成「status = NULL」而数出 0 行。
+  expect(await reads.count({ status: undefined })).toBe(3)
+
+  // 11) page + order：「不限量」的三种写法也要走同一份排序。
+  //
+  //     这一条守的是一个真实分支：`pageSize: -1` 在 `findPage` 那里是非法值，
+  //     端口把它折算成 `findRange`。若那一条路径忘了传 `orders`，同一个端点的
+  //     「不限量」与「限量」会给出相反的次序 —— 而两边的 `rows.length` 都对。
+  const lastIdFirst = [{ property: 'id', direction: 'desc' as const }]
+  const limited = await reads.page({ pageNo: 1, pageSize: 1, order: lastIdFirst })
+  expect(String((limited.rows[0] as unknown as Summary)?.id)).toBe(String(BIG_ID))
+  for (const pageSize of [-1, 0, 2147483647]) {
+    const unlimited = await reads.page({ pageSize, order: lastIdFirst })
+    expect(unlimited.rows).toHaveLength(3)
+    expect(String((unlimited.rows[0] as unknown as Summary)?.id)).toBe(String(BIG_ID))
+    expect(String((unlimited.rows[2] as unknown as Summary)?.id)).not.toBe(String(BIG_ID))
+  }
+  // 不给 `order` 时仍然可用（退回数据库物理顺序），且总数不变。
+  const unordered = await reads.page({ pageSize: -1 })
+  expect(unordered.rows).toHaveLength(3)
+  expect(unordered.totalRowCount).toBe(3)
 }
 
 describe('同进程多份内存库互不顶替', () => {

@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession } from './contract.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
-import { createReadPort, type ReadPort } from './read.ts'
+import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
 import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
 import type { View } from '@ts-grm/core'
 
@@ -24,7 +24,7 @@ export type { SqlClient } from '@ts-grm/core'
 export { placeholderOf } from './contract.ts'
 export { createWriteExecutor } from './write.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
-export { createReadPort } from './read.ts'
+export { createReadPort, readPortOfSession } from './read.ts'
 export type { ReadPort } from './read.ts'
 export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
 export { sqljsDriver } from './driver/sqljs.ts'
@@ -444,6 +444,17 @@ export class Db extends Service {
    */
   reads<View extends ReturnType<typeof dto.view>>(view: View, driver?: string): ReadPort<View> {
     return createReadPort(this, driver, view)
+  }
+
+  /**
+   * 事务内的读端口：`session.sql` 钉在同一条连接上，能看到未提交的写。
+   *
+   * 为什么独立成一个入口而不是给 `reads()` 加可选参数：`reads()` 的 `driver` 参数
+   * 与「哪个会话」是两件事，混在一位上会让「传了会话却仍在池上读」静默通过 ——
+   * 而那个症状是「事务里写完立刻读，读到的是旧值」。
+   */
+  readsIn<View>(session: DbSession, view: View): ReadPort<View> {
+    return readPortOfSession(session, view)
   }
 
   /**
