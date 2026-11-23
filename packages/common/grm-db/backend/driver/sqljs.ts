@@ -1,6 +1,7 @@
 import { newSqlClient, SqliteDriver } from '@ts-grm/sql'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
 import { databaseStrategyOf } from '../naming.ts'
+import { escapeLikePredicates } from '../like.ts'
 
 /**
  * `sql.js` 的最小面：本包**不 import `sql.js`**。
@@ -117,6 +118,11 @@ export const sqljsDriver: DbDriver = {
   connect(options: DbConnectOptions): DbConnection {
     const database = databaseOf(options)
     const driver = new SqliteDriver(compatDatabaseOf(database) as never)
+    // `like` / `ilike` 的转义符统一：sql.js（SQLite）默认**不认**反斜杠，
+    // 而 PostgreSQL 默认就认。不补这一句的话同一个 `?code=\%` 在两种方言上给出
+    // 不同结果（实测见 `like.ts` 文件头）。补在他家的 renderer 上而不是调用点：
+    // 每个 `$icontains` 都要自动获益。
+    escapeLikePredicates(driver.nodeRender)
     const strategy = databaseStrategyOf(driver, options.naming)
 
     return {

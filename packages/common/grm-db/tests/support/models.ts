@@ -1,4 +1,5 @@
 import { model, prop } from '@ts-grm/core'
+import type { ModelDescriptor } from '../../backend/model.ts'
 
 /**
  * 探针模型：逐列对齐**既有** `system_post` 的真实结构。
@@ -41,3 +42,32 @@ export const SystemPostProbe = model('SystemPostProbe', 'id', class {
   sort = prop.i32().nullable()
   status = prop.i32()
 })
+
+/**
+ * **描述符版**的同一张探针表。
+ *
+ * 为什么需要第二份：`db.queries()` / `db.view()` 要从**描述符**推「哪一列是编号」
+ * （`bigint` → `cast(… as text)`）与「属性名对不对」，而上面的 `SystemPostProbe`
+ * 是手工 `model(...)` 建的，没有登记描述符 —— `viewOfDescriptor()` 对它会显式抛错
+ * （`db.view()` 的用例守着这条）。生产路径上模型**全部**由
+ * `modelOfDescriptor()` 从装配层的表声明建出来，所以这里照生产走一遍。
+ *
+ * 列集合与 {@link SystemPostProbe} 逐字相同，只是 `id` 少了 `.asString()`：
+ * 走描述符之后，精确性由 `cast(… as text)` 保证，不靠 prop 的 JS 类型。
+ */
+export const SYSTEM_POST_PROBE_DESCRIPTOR: ModelDescriptor = {
+  name: 'SystemPostProbeModel',
+  tableName: 'system_post_probe',
+  columns: {
+    id: { type: 'bigint', name: 'id', primary: true },
+    createTime: { type: 'varchar', name: 'create_time' },
+    updateTime: { type: 'varchar', name: 'update_time', nullable: true },
+    updater: { type: 'bigint', name: 'updater', nullable: true },
+    creator: { type: 'bigint', name: 'creator', nullable: true },
+    code: { type: 'varchar', name: 'code' },
+    name: { type: 'varchar', name: 'name', nullable: true },
+    remark: { type: 'varchar', name: 'remark', nullable: true },
+    sort: { type: 'integer', name: 'sort', nullable: true },
+    status: { type: 'integer', name: 'status' },
+  },
+}

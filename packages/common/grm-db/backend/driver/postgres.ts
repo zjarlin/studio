@@ -2,12 +2,17 @@ import { newSqlClient, PostgresDriver } from '@ts-grm/sql'
 import { Pool, type PoolClient } from 'pg'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
 import { databaseStrategyOf } from '../naming.ts'
+import { escapeLikePredicates } from '../like.ts'
 
 /** 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。 */
 function driverForSession(session: PoolClient): PostgresDriver {
-  return new PostgresDriver({
+  const driver = new PostgresDriver({
     connect: async () => ({ query: session.query.bind(session), release() {} }) as unknown as PoolClient,
   } as unknown as Pool)
+  // 事务里的客户端与池上的客户端必须是**同一个** LIKE 语义，否则「同一个端点在
+  // 事务内外给出不同结果」。见 `like.ts` 文件头。
+  escapeLikePredicates(driver.nodeRender)
+  return driver
 }
 
 /**
@@ -44,6 +49,10 @@ export const postgresDriver: DbDriver = {
         })
 
     const driver = new PostgresDriver(pool)
+    // `like` / `ilike` 的转义符统一。PostgreSQL 的**默认**转义符本来就是反斜杠，
+    // 显式写出来是为了与 sql.js 对齐（那边默认不认），也是本仓既有 `likeClause`
+    // 的口径 `ESCAPE '\'`。见 `like.ts` 文件头。
+    escapeLikePredicates(driver.nodeRender)
     const strategy = databaseStrategyOf(driver, options.naming)
 
     return {

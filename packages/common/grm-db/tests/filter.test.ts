@@ -1,0 +1,226 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { dsl } from '@ts-grm/core'
+import initSqlJs from 'sql.js'
+import { Db, containsPattern, renderFilter, renderFilters, type FieldFilter } from '../backend/index.ts'
+import { postgresDriver } from '../backend/driver/postgres.ts'
+import { SystemPostProbe } from './support/models.ts'
+import { openPostgres, openSqlJs } from './support/harness.ts'
+
+/**
+ * 条件渲染层（`backend/filter.ts`）的**双方言**验收。
+ *
+ * ## 这一层守的是什么
+ *
+ * 换 ORM 后「怎么把请求里的条件变成谓词」换了实现，但**判据一条都不该变**：
+ * 整型走字符串避免 19 位主键丢精度、时间已补零到定宽、`%` / `_` 不转义、
+ * 反斜杠是转义符。这些是 182 实测出来的旧协议行为，判据留在 `system-api`
+ * （纯 JS），渲染留在本包 —— 本组用例只验渲染这一半。
+ *
+ * 所以断言的是**命中哪些行**，不是 SQL 文本：SQL 文本由 ORM 生成，
+ * 把它写进断言等于把 ORM 换回去。
+ *
+ * ## 为什么两种方言各跑一遍、期望值只写一份
+ *
+ * 「两边都绿」如果只是两份夹具各自自洽，就证明不了业务代码在两边同形。
+ */
+
+const CODES = ['se', 'user', 'HR', 'test', 'x\\%y', '100%', 'a_b', 'a\\b', '%', 'y%']
+
+const DDL_PG = `
+drop table if exists system_post_probe;
+create table system_post_probe (
+  create_time timestamp not null,
+  update_time timestamp,
+  id bigint not null primary key,
+  updater bigint,
+  creator bigint,
+  code varchar(255) not null,
+  name varchar(255),
+  sort integer,
+  remark varchar(255),
+  status integer not null
+);
+`
+
+const DDL_SQLITE = `
+create table system_post_probe (
+  create_time text not null,
+  update_time text,
+  id integer not null primary key,
+  updater integer,
+  creator integer,
+  code text not null,
+  name text,
+  sort integer,
+  remark text,
+  status integer not null
+);
+`
+
+/** 夹具行：`id` 与 `sort` 刻意不同，用来区分「按 id 命中」与「按 sort 命中」。 */
+interface SeedRow {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly sort: number
+  readonly status: number
+  readonly createTime: string
+}
+
+/**
+ * 十行，`id` 从 1 起，`sort` 反序（`id=1` 的 `sort=10`）。
+ *
+ * `%` 与 `y%` 两行是必要的：前者是「输入是纯通配符」的边界，后者区分
+ * 「前导通配符最少吞一个字符」这种事（与 `like.test.ts` 同一份夹具口径）。
+ */
+const ROWS: readonly SeedRow[] = CODES.map((code, index) => ({
+  id: String(index + 1),
+  code,
+  name: `n${index + 1}`,
+  sort: CODES.length - index,
+  status: index % 2 === 0 ? 0 : 1,
+  createTime: '2021-01-05 17:03:48',
+}))
+
+/**
+ * 一次条件查询：`filters` 走 {@link renderFilters}，返回命中行的 `code`（升序）。
+ *
+ * 投影走 `dsl.native.str` 的 `cast(id as text)`：与功能包里 `db.view()` 对
+ * `bigint` 列的默认处理同一口径（裸投影在两种方言上都会舍入 19 位编号）。
+ */
+async function queryCodes(db: Db, filters: readonly FieldFilter[]): Promise<readonly string[]> {
+  const query = db.client().createQuery(SystemPostProbe, (q, t) => {
+    q.where(renderFilters(t, filters))
+    q.orderBy(t.code)
+    return q.select({ code: t.code })
+  })
+  const rows = (await query.fetchList()) as { readonly code: string }[]
+  return rows.map((row) => row.code)
+}
+
+/** 单条判据的渲染结果直接观察：`renderFilter` 抛错的那条分支需要它。 */
+async function expectFilterSemantics(db: Db): Promise<void> {
+  // 1) `contains` 走 containsPattern + EXACT：与旧实现 `'%' + text + '%'` 逐条相同。
+  expect(await queryCodes(db, [{ kind: 'contains', property: 'code', value: 'e' }]))
+    .toEqual(['se', 'test', 'user'])
+  // 通配符**不转义**（旧行为），所以 `a_` 同时命中 `a\b` 与 `a_b`。
+  expect(await queryCodes(db, [{ kind: 'contains', property: 'code', value: 'a_' }]))
+    .toEqual(['a\\b', 'a_b'])
+  // 反斜杠是转义符：`\%` 是字面百分号，比 `\` 多命中中间带反斜杠的那一行。
+  expect(await queryCodes(db, [{ kind: 'contains', property: 'code', value: '\\%' }]))
+    .toEqual(['%', '100%', 'x\\%y', 'y%'])
+  expect(await queryCodes(db, [{ kind: 'contains', property: 'code', value: '\\' }]))
+    .toEqual(['%', '100%', 'y%'])
+
+  // 2) `equals` 的六种标量。整型以**字符串**提交（19 位编号不能过 Number）。
+  expect(await queryCodes(db, [{ kind: 'equals', property: 'id', value: '3' }])).toEqual(['HR'])
+  expect(await queryCodes(db, [{ kind: 'equals', property: 'sort', value: '8' }])).toEqual(['HR'])
+  // 夹具里 `status` 是 `index % 2`，偶数行（`se` / `HR` / `x\%y` / `a_b` / `%`）才是 0。
+  expect(await queryCodes(db, [{ kind: 'equals', property: 'status', value: 0 }]))
+    .toEqual(['%', 'HR', 'a_b', 'se', 'x\\%y'])
+  // 时间：调用方已把输入补零到定宽（`coerceDateTime`），两种方言同形。
+  expect(await queryCodes(db, [{ kind: 'equals', property: 'createTime', value: '2021-01-05 17:03:48' }]))
+    .toHaveLength(ROWS.length)
+
+  // 3) 多条判据是 AND，不是 OR；空数组不挂 WHERE（回全部行）。
+  // `e` 命中 se / test / user，其中只有 `se` 的 status 是 0 —— 若实现是 OR，这条会多两行。
+  expect(await queryCodes(db, [
+    { kind: 'equals', property: 'status', value: 0 },
+    { kind: 'contains', property: 'code', value: 'e' },
+  ])).toEqual(['se'])
+  expect(await queryCodes(db, [])).toEqual([...CODES].sort())
+}
+
+describe('条件渲染（PostgreSQL）', () => {
+  let opened: Awaited<ReturnType<typeof openPostgres>>
+  let db: Db
+
+  beforeAll(async () => {
+    opened = await openPostgres({ database: 'wt_grm_db_test' })
+    db = opened.db
+    db.registerModels('filter-probe-pg', [SystemPostProbe])
+    await db.ready()
+    await db.connection().query(DDL_PG)
+    for (const row of ROWS) {
+      await db.connection().query(
+        'insert into system_post_probe (id, create_time, code, name, sort, remark, status)'
+        + ' values ($1, $2, $3, $4, $5, $6, $7)',
+        [row.id, row.createTime, row.code, row.name, row.sort, null, row.status],
+      )
+    }
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('contains / equals / AND 组合 / 空条件 / 未知属性', async () => {
+    await expectFilterSemantics(db)
+  })
+})
+
+describe('条件渲染（sql.js）', () => {
+  let opened: Awaited<ReturnType<typeof openSqlJs>>
+  let db: Db
+
+  beforeAll(async () => {
+    const SQL = await initSqlJs()
+    opened = await openSqlJs(SQL as never)
+    db = opened.db
+    db.registerModels('filter-probe-sqljs', [SystemPostProbe])
+    await db.ready()
+    await db.connection().query(DDL_SQLITE)
+    for (const row of ROWS) {
+      await db.connection().query(
+        'insert into system_post_probe (id, create_time, code, name, sort, remark, status)'
+        + ' values (?, ?, ?, ?, ?, ?, ?)',
+        [row.id, row.createTime, row.code, row.name, row.sort, null, row.status],
+      )
+    }
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('contains / equals / AND 组合 / 空条件 / 未知属性', async () => {
+    await expectFilterSemantics(db)
+  })
+})
+
+describe('renderFilters 的形状契约', () => {
+  test('空数组回 undefined（不挂 WHERE），回的不是空 and()', () => {
+    expect(renderFilters({}, [])).toBeUndefined()
+  })
+
+  test('containsPattern 仍是「两侧加 %」，与旧实现逐字相同', () => {
+    expect(containsPattern('部')).toBe('%部%')
+    expect(containsPattern('')).toBe('%%')
+  })
+
+  test('renderFilter 把 equals 交给 eq、contains 交给 ilike(containsPattern, EXACT)', () => {
+    // 假表：只记「谁被怎么调用」。真库那条由上面两组用例守着，这里只验委托方向 ——
+    // 委托写反（`equals` 走 like、`contains` 走 eq）在真库上也会红，但红在断言值上，
+    // 看不出是哪一步错的。
+    const calls: { readonly op: string; readonly value: unknown; readonly mode?: string }[] = []
+    const table = {
+      code: {
+        eq: (value: unknown) => { calls.push({ op: 'eq', value }); return {} },
+        ilike: (value: string, mode: string) => { calls.push({ op: 'ilike', value, mode }); return {} },
+      },
+    }
+    renderFilter(table, { kind: 'equals', property: 'code', value: 'a' })
+    renderFilter(table, { kind: 'contains', property: 'code', value: 'b' })
+    expect(calls).toEqual([
+      { op: 'eq', value: 'a' },
+      // `EXACT` 而不是默认的 `CONTAINS`：上游 `likePattern()` 的「已带 % 就不补」
+      // 判的是原文，会让输入 `\%` 与 `\` 撞成同一个模式（见 `backend/like.ts`）。
+      { op: 'ilike', value: '%b%', mode: 'EXACT' },
+    ])
+  })
+
+  test('未知属性在 renderFilter 就抛错，不发出一条 no such column 的 SQL', () => {
+    expect(() => renderFilter({}, { kind: 'equals', property: 'nope', value: 1 }))
+      .toThrow(/没有属性 "nope"/)
+  })
+})

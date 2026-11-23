@@ -922,3 +922,240 @@ export function queryDateTimeRange(
   const values = repeatedValues.length > 0 ? repeatedValues : indexed
   return values.slice(0, 2).map((value) => coerceDateTime(value) ?? invalidParameter(parameterName))
 }
+
+/**
+ * 一条**与数据库无关**的过滤判据：属性名 + 判据 + 已强转的值。
+ *
+ * ## 为什么形状在这里再声明一份，而不是 import `@zjarlin/grm-db` 的那一份
+ *
+ * 依赖方向是单向的：功能包同时依赖 `system-api`（判据）与 `grm-db`（渲染），
+ * 而 `system-api` 是**旧协议适配层**，不该知道用哪个 ORM —— 那一层换了 ORM 之后
+ * 要改的应该是渲染，不是协议。
+ *
+ * 所以这里按**结构**声明，`grm-db` 的 `renderFilters()` 按结构接收；两个形状
+ * 逐字相同，由 `system-post/tests/post-read.test.ts` 的一条赋值断言守着
+ * （`system-api` 的 `FieldFilter[]` 必须能直接交给 `grm-db` 的同名函数）。
+ *
+ * 与 `entity-model/grm.ts` 的 `GrmModelDescriptor` 是同一种手法：**按形状交付，
+ * 不按包交付**。
+ */
+export type FieldFilter =
+  | {
+    /** 等值。整型已归一成十进制字符串（19 位主键过 `Number` 会丢精度）。 */
+    readonly kind: 'equals'
+    /** 模型属性名（驼峰），不是列名 —— 列名由 `grm-db` 的命名策略给。 */
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /** 大小写不敏感「包含」。`value` 是**原文**，`%` 由渲染层补。 */
+    readonly kind: 'contains'
+    readonly property: string
+    readonly value: string
+  }
+
+/**
+ * 一条 `queryFields` 条件**按判据表达**的声明（`?param=value` 那一路）。
+ *
+ * 与 {@link QueryFieldSpec} 是同一件事的两种表达：那个带 `column`（SQL 列引用，
+ * 迁到 ORM 之后不存在了），这个带 `property`（模型属性名）。迁移一个功能包时，
+ * 它的字段表从前者换成后者，**判据本身一行不动** —— 下面的 `parameterFilters()`
+ * 与 {@link parameterConditions} 共用 `parameterValues` / `convertToInt32` /
+ * `convertToInt64` / `convertToStrictBoolean` / `coerceDateTime` 与遍历顺序。
+ *
+ * 两份并存是迁移期的过渡形态：全仓迁完之后 `column` 那一份连同 `likeClause` /
+ * `andCondition` / `readRows` 一起删掉。**不要**在新代码里用带 `column` 的那份。
+ */
+export interface QueryFilterSpec {
+  readonly parameter: string
+  /** 模型属性名（驼峰）。 */
+  readonly property: string
+  /** 与 {@link QueryFieldSpec} 的 `kind` 逐字同义（含 `like` = 任意位置包含）。 */
+  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime'
+  /** 转换失败时的文案参数名（id 视图别名报的是**目标主键名**，不是参数名）。 */
+  readonly errorName: string
+}
+
+/**
+ * 一个实体标量**按判据表达**的声明（`POST list-by-condition` 那一路）。
+ *
+ * `longset` / `jsonArray` 在这里也列出来，但 {@link entityFilters} 对它们**显式抛错**
+ * —— 见那个函数的注释。留在类型里是为了让「哪几个属性不支持」在迁移时可见，
+ * 而不是等运行到那条分支才发现。
+ */
+export interface EntityFilterScalar {
+  /** 模型属性名（驼峰）。 */
+  readonly property: string
+  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray'
+  /** `jsonArray` 的元素类型（与 {@link EntityScalar.element} 同义）。 */
+  readonly element?: 'string' | 'long'
+}
+
+/** 某个模型的 `buildCondition` 判据表，按属性名表达。见 {@link EntityFilterScalar}。 */
+export interface EntityFilterSpec {
+  readonly scalars: Readonly<Record<string, EntityFilterScalar>>
+  readonly ignored: Readonly<Record<string, IgnoredKind>>
+}
+
+/**
+ * `?query=` 一族的判据（`queryFields` 路径），**不含 SQL**。
+ *
+ * 遍历顺序、`values()` 的逗号切分 / trim / 丢空段 / `name[]` 回退、各类型的强转
+ * 规则全部复用 {@link parameterConditions} 那一份实现 —— 这个函数是它的另一半。
+ *
+ * 租户条件（`visitTenantId`）**不在这里**：它要挂一列，而「哪一列」是包的事
+ * （菜单没有 `tenant_id`）。调用方用读端口的 `where` 构造器追加，
+ * 见 `grm-db` 的 `createQueryPort()`。
+ *
+ * ## 为什么 `like` 是 `contains` 而不是 `equals`
+ *
+ * 旧实现发 `col ILIKE :p ESCAPE '\'` 配 `p = '%' + text + '%'`，即「任意位置、
+ * 大小写不敏感包含」。`contains` 就是这件事，且 `%` 由渲染层补 —— 模式由**我们**
+ * 拼，上游 `$icontains` 的拼接启发式不参与（理由见 `grm-db/backend/like.ts` 文件头）。
+ */
+export function parameterFilters(
+  conditions: ParameterConditions,
+  fields: readonly QueryFilterSpec[],
+): readonly FieldFilter[] {
+  const filters: FieldFilter[] = []
+  for (const field of fields) {
+    const first = parameterValues(conditions, field.parameter)[0]
+    if (first === undefined) {
+      continue
+    }
+    switch (field.kind) {
+      case 'text':
+        filters.push({ kind: 'equals', property: field.property, value: first })
+        break
+      case 'like':
+        filters.push({ kind: 'contains', property: field.property, value: first })
+        break
+      case 'int':
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: convertToInt32(first, field.errorName),
+        })
+        break
+      case 'long':
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: convertToInt64(first, field.errorName),
+        })
+        break
+      case 'boolean':
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: convertToStrictBoolean(first, field.errorName),
+        })
+        break
+      case 'datetime':
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: coerceDateTime(first) ?? invalidParameter(field.errorName),
+        })
+        break
+    }
+  }
+  return filters
+}
+
+/**
+ * `POST list-by-condition` 的判据（`buildCondition` 路径），**不含 SQL**。
+ *
+ * 遍历顺序就是请求体里的键序：两个字段都非法时，先出现的那个先报错 ——
+ * 与 {@link entityConditions} 同一份判据（这个函数是它的另一半）。
+ *
+ * ## `longset` / `jsonArray` 在这里**显式抛错**
+ *
+ * 这两种要按方言拼 `jsonb_array_elements` / `json_each`（外加 sql.js 侧的「规范
+ * 签名」归一），表达不成一条 `FieldFilter`。它们的使用者是角色的 `dataScopeDeptIds`
+ * 与租户的 `websites` / `menuIds` —— 那三个包还没迁，仍走
+ * {@link entityConditions} 的显式参数化入口。
+ *
+ * **不能跳过**：跳过的症状是「按数据范围查」变成 0 行，而接口回 200。
+ */
+export function entityFilters(
+  condition: Readonly<Record<string, unknown>>,
+  spec: EntityFilterSpec,
+): readonly FieldFilter[] {
+  const filters: FieldFilter[] = []
+  for (const [name, raw] of Object.entries(condition)) {
+    if (raw === null || raw === undefined) {
+      continue
+    }
+    const scalar = spec.scalars[name]
+    if (scalar !== undefined) {
+      const filter = entityFilterOf(scalar, name, raw)
+      // `undefined` = `value.isBlank()` 那种「提交了但不参与查询」（Kotlin 侧
+      // `text` 分支的 `if (text.isBlank()) return null`）。
+      if (filter !== undefined) {
+        filters.push(filter)
+      }
+      continue
+    }
+    const ignored = spec.ignored[name]
+    if (ignored !== undefined) {
+      assertIgnoredShape(ignored, name, raw)
+    }
+  }
+  return filters
+}
+
+/**
+ * 一个实体标量 → 一条判据；`undefined` 表示「提交了但按没提交处理」。
+ *
+ * 强转规则与 {@link entityScalarPredicate} 逐条相同：两者读的是同一批
+ * `textOf` / `coerceIntegerText` / `coerceBoolean` / `coerceDateTime`。
+ */
+function entityFilterOf(
+  scalar: EntityFilterScalar,
+  name: string,
+  raw: unknown,
+): FieldFilter | undefined {
+  switch (scalar.kind) {
+    case 'text': {
+      const text = textOf(raw) ?? invalidParameter(name)
+      // `value.isBlank()` 在 Kotlin 侧就是「不参与查询」。**不能**折成空串 `contains`
+      // —— 那会生成 `like '%%'`，虽然结果相同，但 WHERE 上多了一条、`total` 的口径
+      // 也就跟着换了一条路径才能对上。
+      if (text.trim().length === 0) {
+        return undefined
+      }
+      return { kind: 'contains', property: scalar.property, value: text }
+    }
+    case 'int':
+    case 'long': {
+      const coerced = coerceIntegerText(raw, scalar.kind === 'int' ? 32 : 64)
+      if (coerced.kind === 'absent') {
+        return undefined
+      }
+      const value = coerced.kind === 'value' ? coerced.text : invalidParameter(name)
+      return { kind: 'equals', property: scalar.property, value }
+    }
+    case 'boolean': {
+      const coerced = coerceBoolean(raw)
+      if (coerced.kind === 'absent') {
+        return undefined
+      }
+      const value = coerced.kind === 'value' ? coerced.value : invalidParameter(name)
+      return { kind: 'equals', property: scalar.property, value }
+    }
+    case 'datetime':
+      return {
+        kind: 'equals',
+        property: scalar.property,
+        value: coerceDateTime(raw) ?? invalidParameter(name),
+      }
+    case 'longset':
+    case 'jsonArray':
+      throw new Error(
+        `system-api: 实体条件 "${name}" 是 ${scalar.kind}，无法表达成 FieldFilter`
+        + '（要按方言拼 jsonb_array_elements / json_each，并对 sql.js 做签名归一）。'
+        + '请继续用 entityConditions() 的显式参数化入口，或先给 grm-db 补上对应的谓词构造。',
+      )
+  }
+}

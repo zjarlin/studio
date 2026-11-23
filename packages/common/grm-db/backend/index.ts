@@ -9,6 +9,7 @@ import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
 import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
+import { createQueryPort, type QueryPort } from './query.ts'
 import type { View } from '@ts-grm/core'
 
 export type {
@@ -26,10 +27,23 @@ export { createWriteExecutor } from './write.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort, readPortOfSession } from './read.ts'
 export type { ReadPort } from './read.ts'
+export { createQueryPort } from './query.ts'
+export type {
+  QueryOptions,
+  QueryOrder,
+  QueryPage,
+  QueryPageOptions,
+  QueryPort,
+  QueryPredicateBuilder,
+  QueryRangeOptions,
+} from './query.ts'
 export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
 export { sqljsDriver } from './driver/sqljs.ts'
 export { auditFields } from './embeds.ts'
 export { textOf, textColumnOf } from './text.ts'
+export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
+export { renderFilter, renderFilters } from './filter.ts'
+export type { FieldFilter, RenderedPredicate } from './filter.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
 export {
   descriptorOfModelNamed,
@@ -444,6 +458,38 @@ export class Db extends Service {
    */
   reads<View extends ReturnType<typeof dto.view>>(view: View, driver?: string): ReadPort<View> {
     return createReadPort(this, driver, view)
+  }
+
+  /**
+   * 谓词读端口：`createQuery(model, fn)` + `where(predicate)`。
+   *
+   * ## 与 {@link reads} 的分工
+   *
+   * `reads()` 走 `findMany(view, { criteria })`，条件只能是 `Criteria` 那组固定
+   * 操作符（等值 / `$in` / `$icontains`…）。而本仓旧协议的条件层产出的是**谓词**
+   * （{@link renderFilters} 的产物：`%=and=`、显式 `EXACT` 的 `ilike`、将来还有
+   * 租户列与 `json_each` 这类拼出来的表达式），`Criteria` 表达不了。
+   *
+   * 所以凡是「条件来自请求」的读都走这条；`reads()` 留给「条件在代码里写死」的
+   * 那一类（按主键取一行、按状态筛一批）。
+   *
+   * `modelName` 用模型名而不是模型对象：功能包不持有模型（模型是装配层注册的），
+   * 它们只知道自己要读哪张表的哪个名字 —— 与 `view()` 同一条理由。
+   */
+  queries<Row>(
+    modelName: string,
+    properties: readonly string[],
+    driver?: string,
+  ): QueryPort<Row> {
+    // 校验一次「模型已注册」：`createQueryPort` 内部每次 `client()` 会再取一遍，
+    // 但那时模型名拼错报的是「没有对应的描述符」，离真正的原因（注册漏了）远一层。
+    this.modelNamed(modelName)
+    const port = createQueryPort<Row>(
+      { client: () => this.client(driver), modelNamed: (name) => this.modelNamed(name) },
+      modelName,
+      properties,
+    )
+    return port
   }
 
   /**
