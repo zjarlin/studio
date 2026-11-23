@@ -380,6 +380,69 @@ test('单向链（core ← ui ← shell）不报', () => {
   assert.deepEqual(problems, [])
 })
 
+// —— 第四条：成环判定必须无视注释里出现的 import ——
+//
+// 事故背景（2026-11-24）：`ui-kit → system-permission` 的上行边删掉之后，门禁仍然报
+// `plugin-market ↔ ui-kit ↔ system-permission` 三包环。原因是扫描器用正则匹配
+// `from '…'`，把 `cordis-host.d.ts` 里那句**解释性注释**
+// （`// 以前这里 import type {} from '@zjarlin/system-permission/cordis-plugin'`）
+// 当成了真边。文档不能因为提到包名就被判成依赖，所以扫描改成了 TS AST。
+
+test('注释里的 import 不算包级边（不制造假环）', () => {
+  const root = fixture()
+  pkg(root, 'biz/foo-core', '@zjarlin/foo-core', { peer: { '@zjarlin/foo-ui': 'workspace:*' } })
+  pkg(root, 'biz/foo-ui', '@zjarlin/foo-ui', { peer: { '@zjarlin/foo-core': 'workspace:*' } })
+  // ui 真的只用 core（单向）；反方向只出现在注释里 —— 这不是环。
+  write(root, 'studio/packages/biz/foo-ui/src/use.mjs', "import { value } from '@zjarlin/foo-core'\nexport const v = value\n")
+  write(
+    root,
+    'studio/packages/biz/foo-core/src/doc.d.ts',
+    [
+      "// 反例注释：以前这里 `import type {} from '@zjarlin/foo-ui'`，已经删了。",
+      '// 下面这条也不是代码：',
+      "// export * from '@zjarlin/foo-ui'",
+      'export interface Doc { readonly note: string }',
+      ''
+    ].join('\n')
+  )
+  // 再加一条普通 JS 注释与块注释，覆盖两种注释形态。
+  write(
+    root,
+    'studio/packages/biz/foo-core/src/index.mjs',
+    "/* import { v } from '@zjarlin/foo-ui' */\nexport const value = 1\n"
+  )
+  const { problems } = check(root, [CORE, UI])
+  assert.deepEqual(problems, [])
+})
+
+test('真的上行 import 仍然判成环（AST 没把门禁改松）', () => {
+  const root = fixture()
+  pkg(root, 'biz/foo-core', '@zjarlin/foo-core', { peer: { '@zjarlin/foo-ui': 'workspace:*' } })
+  pkg(root, 'biz/foo-ui', '@zjarlin/foo-ui', { peer: { '@zjarlin/foo-core': 'workspace:*' } })
+  write(root, 'studio/packages/biz/foo-ui/src/use.mjs', "import { value } from '@zjarlin/foo-core'\nexport const v = value\n")
+  // `import type` 也算边：打包期会被擦除，但「这个包引用了谁」是源码事实，
+  // 环的代价（不能单独安装/测试）与是否擦除无关。
+  write(root, 'studio/packages/biz/foo-core/src/back.ts', "import type { U } from '@zjarlin/foo-ui'\nexport type B = U\n")
+  const { problems } = check(root, [CORE, UI])
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /包级成环/)
+})
+
+test('动态 import() 与 typeof import() 同样计入包级边', () => {
+  const root = fixture()
+  pkg(root, 'biz/foo-core', '@zjarlin/foo-core', { peer: { '@zjarlin/foo-ui': 'workspace:*' } })
+  pkg(root, 'biz/foo-ui', '@zjarlin/foo-ui', { peer: { '@zjarlin/foo-core': 'workspace:*' } })
+  write(root, 'studio/packages/biz/foo-ui/src/use.mjs', "export const load = () => import('@zjarlin/foo-core')\n")
+  write(
+    root,
+    'studio/packages/biz/foo-core/src/types.ts',
+    "export type V = typeof import('@zjarlin/foo-ui')\n"
+  )
+  const { problems } = check(root, [CORE, UI])
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /包级成环/)
+})
+
 test('清单不是合法 JSON：报一条而不抛错', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/foo-core/package.json', '{ "name": ')

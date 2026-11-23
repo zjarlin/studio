@@ -51,7 +51,7 @@ export {
   type PermissionGate,
   type PermissionHooks,
   type PermissionValues
-} from '../../../../system/system-permission/frontend/host/permission.ts'
+} from './permission'
 export {
   message,
   useMessage,

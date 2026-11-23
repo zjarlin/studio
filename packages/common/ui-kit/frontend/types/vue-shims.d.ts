@@ -7,14 +7,10 @@ declare module 'virtual:page-catalog' {
   export const catalog: import('@zjarlin/permission-meta/menu-catalog').MenuCatalog
   export const pages: Record<string, () => Promise<{ default: Component }>>
 }
-declare module 'virtual:layout-plugins' {
-  import type { LayoutPlugin } from '@zjarlin/layout'
-  export const layoutPlugins: readonly LayoutPlugin[]
-}
-declare module 'virtual:cordis-plugins' {
-  import type { Plugin as CordisPlugin } from '@deepseek-ai/cordis'
-  export const cordisPlugins: readonly CordisPlugin[]
-}
+// `virtual:layout-plugins` 与 `virtual:cordis-plugins` 的声明在
+// `ui/src/virtual-modules.d.ts`：它们各自要 import 本包的上层（`@zjarlin/layout`），
+// 留在 ui-kit 会成为 `ui-kit → layout` 的上行边并参与 9 包环。生成方是
+// `@zjarlin/permission-meta`，形状属于「这个宿主装了什么」，由宿主声明。
 // 复用包（studio/packages/*）里的 .vue 组件不参与本应用的 vue-tsc 项目，
 // 这里只声明「存在一个 Vue 组件」这个事实，组件内部类型由包自身负责。
 declare module '@ui-kit/components/*.vue' {

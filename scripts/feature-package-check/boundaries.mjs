@@ -20,9 +20,142 @@
 // 判据都是静态的、可复现的：只读文件，不装依赖、不构建。浏览器侧「包真的进了产物」由
 // `ui/scripts/verify-scada-feature-packages.mjs` 在 182 上断言。
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_ALIASES } from './aliases.mjs'
 import { SCADA_PACKAGES } from './scada-packages.mjs'
+
+/**
+ * 复用宿主 `ui/node_modules` 里的 TypeScript，与 `vue-tsc` / `frontend-architecture-check`
+ * 用同一份编译器：三处对语法的判定不能分叉。
+ *
+ * ## 为什么源码 import 必须走 AST 而不是正则
+ *
+ * 这里原先是 `IMPORT_RE = /(?:from\s+|import\s*\(...)/`。正则分不清「代码里的 import」
+ * 与「注释里写着的 import」，而这些包里的注释**大量**在举例说明依赖方向 —— 例如
+ * `ui-kit/.../cordis-host.d.ts` 用 `// 以前这里 \`import type {} from '@zjarlin/system-permission/...'\``
+ * 记录一条已删除的上行边。正则把那条注释当成真边，于是修好之后门禁仍然报
+ * `plugin-market ↔ ui-kit ↔ system-permission` 三包环（实测：注释保留即红，删掉即绿）。
+ * 那不是「注释不能提包名」，是扫描器把文档当成了代码。
+ *
+ * `frontend-architecture-check` 早已按这个理由改成 AST（见 `imports.mjs` 开头的注释），
+ * 这里对齐同一口径。**只有源码不需要 TypeScript**：`resolveSpecs` 在缺 `typescript`
+ * 时退回到「去掉注释后再跑正则」，仍然比原口径准（注释、字符串里的 import 都不会再误报）。
+ */
+const TS_CACHE = new Map()
+function typescriptOf(appRoot) {
+  if (TS_CACHE.has(appRoot)) return TS_CACHE.get(appRoot)
+  let loaded = null
+  for (const base of [join(appRoot, 'ui'), join(appRoot, 'studio')]) {
+    try {
+      loaded = createRequire(join(base, 'package.json'))('typescript')
+      break
+    } catch {
+      // 换下一个候选。
+    }
+  }
+  TS_CACHE.set(appRoot, loaded)
+  return loaded
+}
+
+/** 去掉 `//` 与 `/* *\/` 注释，保留字符串字面量与换行（行号仍然对得上）。 */
+export function stripComments(text) {
+  let out = ''
+  let i = 0
+  let quote = ''
+  while (i < text.length) {
+    const ch = text[i]
+    const next = text[i + 1]
+    if (quote) {
+      out += ch
+      if (ch === '\\') {
+        out += text[i + 1] ?? ''
+        i += 2
+        continue
+      }
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch
+      out += ch
+      i += 1
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') {
+        out += ' '
+        i += 1
+      }
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      out += '  '
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
+        out += text[i] === '\n' ? '\n' : ' '
+        i += 1
+      }
+      i += 2
+      out += '  '
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+/**
+ * 一个文件里所有「会去读盘」的 JS/TS 引用说明符，带原文下标（供报行号）。
+ *
+ * AST 能看见的节点比正则全：静态 `import` / `export … from` / `import x = require()`、
+ * 动态 `import('x')`、`require('x')`、以及**类型里的** `import('x').T`（`typeof import(...)`）。
+ * 这些写法在源码里都真实存在（`global.d.ts` 的 `typeof import('@ui-kit/...')`、
+ * `scada-flow/flow/types.ts` 的 `import('@scada-kernel/...').FlowDocument`），
+ * 正则原样收不全，换 AST 顺手补齐。
+ */
+function scriptSpecs(file, text, ts) {
+  const out = []
+  if (ts) {
+    const kind = file.endsWith('.tsx') || file.endsWith('.jsx')
+      ? ts.ScriptKind.TSX
+      : /\.[cm]?js$/.test(file)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS
+    // `setParentNodes` 关掉：只需要位置，父指针会让 1000+ 文件的判据慢一半。
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
+    const push = (literal) => {
+      if (literal && ts.isStringLiteralLike(literal)) out.push({ spec: literal.text, index: literal.getStart(source) })
+    }
+    const visit = (node) => {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+        push(node.moduleSpecifier)
+      } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+        push(node.moduleReference.expression)
+      } else if (ts.isCallExpression(node)) {
+        const callee = node.expression
+        const isRequire = ts.isIdentifier(callee) && callee.text === 'require'
+        const isDynamicImport = callee.kind === ts.SyntaxKind.ImportKeyword
+        if ((isRequire || isDynamicImport) && node.arguments.length === 1) push(node.arguments[0])
+      } else if (ts.isImportTypeNode(node)) {
+        // `import('x').T` / `typeof import('x')`：`argument` 是 LiteralTypeNode 里的字面量。
+        const arg = node.argument
+        if (arg && ts.isLiteralTypeNode(arg)) push(arg.literal)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+    return out.sort((a, b) => a.index - b.index)
+  }
+  // 没有 TypeScript：去掉注释后跑正则。比原口径准，但不是 AST 级别。
+  const cleaned = stripComments(text)
+  IMPORT_RE.lastIndex = 0
+  let match
+  while ((match = IMPORT_RE.exec(cleaned))) out.push({ spec: match[1], index: match.index })
+  return out
+}
 
 const SOURCE_RE = /\.(vue|ts|tsx|mjs|js|mts)$/
 // 资源引用：`.vue` 的 `<style src>` / `<script src>` / `<template src>` 与 `.css` 的 `@import`
@@ -104,14 +237,12 @@ function resolveFile(base) {
  *
  * @returns {{spec: string, index: number, asset: boolean}[]} `asset: true` 表示来自模板/样式引用
  */
-function collectSpecs(file, text) {
+function collectSpecs(file, text, ts) {
   const out = []
   const isTemplate = file.endsWith('.vue')
   const isStyle = ASSET_RE.test(file)
   if (!isStyle) {
-    IMPORT_RE.lastIndex = 0
-    let match
-    while ((match = IMPORT_RE.exec(text))) out.push({ spec: match[1], index: match.index, asset: false })
+    for (const { spec, index } of scriptSpecs(file, text, ts)) out.push({ spec, index, asset: false })
   }
   for (const [re, enabled] of [[TEMPLATE_REF_RE, isTemplate], [CSS_IMPORT_RE, isStyle]]) {
     if (!enabled) continue
@@ -149,6 +280,9 @@ export function checkPackageBoundaries(appRoot, options = {}) {
   const packages = options.packages ?? SCADA_PACKAGES
   const aliases = aliasTable(appRoot, options.aliases ?? DEFAULT_ALIASES)
   const packagesRoot = join(appRoot, 'studio', 'packages')
+  // 源码 import 走 TS AST（注释里的 `import … from '…'` 不算边）；缺 typescript 时
+  // `scriptSpecs` 自己退回「去注释后跑正则」。
+  const ts = typescriptOf(appRoot)
   if (!existsSync(packagesRoot)) return { problems: [`找不到包目录：${toPosix(relative(appRoot, packagesRoot))}`], packages: 0, edges: 0 }
 
   const byKey = new Map()
@@ -322,7 +456,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
       const text = readFileSync(file, 'utf8')
       const where = `${toPosix(relative(appRoot, file))}`
       const test = isTestFile(file)
-      for (const { spec, index, asset } of collectSpecs(file, text)) {
+      for (const { spec, index, asset } of collectSpecs(file, text, ts)) {
         if (!spec || (/^[a-z]+:/i.test(spec) && !spec.startsWith('node:'))) continue
         if (spec.endsWith('?worker&url') || spec.endsWith('?url') || spec.endsWith('?raw')) continue
         const at = `${where}:${lineAt(text, index)}`

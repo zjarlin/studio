@@ -1,13 +1,17 @@
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_DICT, type DictDataType, type NumberDictDataType, type StringDictDataType, type HostDictPort } from '@zjarlin/system-dict-ui/shared'
+import { HOST_DICT, type DictDataType, type NumberDictDataType, type StringDictDataType, type HostDictPort } from '../../shared/dict.ts'
 /**
  * 宿主数据字典端口。
  *
  * 页面包（biz/system）不得 import 应用壳的 `@/utils/dict`：那会把 pinia store、
  * 会话缓存和宿主 HTTP 客户端一起拖进来。宿主在这里注入同一份字典读模型，
  * 包内拿到稳定的空数组引用（避免渲染期反复触发更新）。
+ *
+ * 契约（`HOST_DICT` 与端口类型）在 `../../shared/dict.ts`：最低使用方是本文件，
+ * 所以它必须与 `shared/{http,storage,i18n}` 同层。放到 `system-dict/shared` 会让
+ * `common/ui-kit → system/system-dict` 成为上行边并参与 9 包环。
  */
-export type { DictDataType, NumberDictDataType, StringDictDataType, HostDictPort } from '@zjarlin/system-dict-ui/shared'
+export type { DictDataType, NumberDictDataType, StringDictDataType, HostDictPort } from '../../shared/dict.ts'
 
 const EMPTY: DictDataType[] = []
 

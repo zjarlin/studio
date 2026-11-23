@@ -7,7 +7,11 @@ import type { HostViewportPort } from '../../shared/viewport.ts'
 import type { IconRendererPort } from '../../shared/icon-renderer.ts'
 import type {} from '@zjarlin/config-center/application'
 import type {} from '@zjarlin/system-auth/di'
-import type {} from '@zjarlin/system-permission/cordis-plugin'
+// `host:permission` 的形状由本包自己声明（契约在 `../../shared/permission.ts`）。
+// 以前这里 `import type {} from '@zjarlin/system-permission/cordis-plugin'` 只为借它的
+// 模块增强，但那是一条 `ui-kit → system-permission` 的上行边（type-only 也算包级边：
+// 门禁读 import 说明符），并且参与 9 包环。绑定实现仍在 system-permission，方向正确。
+import type { HostPermissionPort } from '../../shared/permission.ts'
 
 /**
  * 宿主端口在 Cordis 上的投影形状。
@@ -37,5 +41,8 @@ declare module '@deepseek-ai/cordis' {
     'host:icon-renderer': { readonly value: IconRendererPort }
     /** 消息端口宿主可选注入；未绑定时 ui-kit 直接落到 Element Plus。 */
     'host:message': { readonly value: HostMessagePort }
+    /** 权限判定：绑定值直接是 checks（历史读法没有 `.value`）。 */
+    'host:permission': HostPermissionPort
+    hostPermission: HostPermissionPort
   }
 }

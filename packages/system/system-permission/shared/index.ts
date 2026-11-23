@@ -1,29 +1,20 @@
-import type { Token } from '@zjarlin/cordis-ext/resolver'
-
-export const HOST_PERMISSION: Token<HostPermissionPort> = Symbol.for('host:permission')
-
-type PermissionCheck = (values: string[]) => boolean
-
-export interface HostPermissionPort {
-  checkPermi: PermissionCheck
-  checkRole: PermissionCheck
-}
-
-export interface PermissionSnapshot {
-  readonly permissions?: readonly string[]
-  readonly roles?: readonly string[]
-}
-
-/** 仅消费权限快照；同一策略可用于真实会话或无令牌的图元沙箱。 */
-export function createPermissionChecks(read: () => PermissionSnapshot, demo: () => boolean) {
-  function matches(granted: readonly string[] | undefined, required: string[], wildcard: string) {
-    return (
-      Array.isArray(granted) &&
-      (granted.includes(wildcard) || required.some((value) => granted.includes(value)))
-    )
-  }
-  return {
-    checkPermi: (values: string[]) => demo() || matches(read().permissions, values, '*:*:*'),
-    checkRole: (values: string[]) => demo() || matches(read().roles, values, 'super_admin')
-  }
-}
+/**
+ * 权限契约（`HOST_PERMISSION` / `HostPermissionPort` / `createPermissionChecks`）的
+ * **唯一实现**在 `@zjarlin/ui-kit/shared/permission`：最低使用方是 `@ui-kit/host`
+ * （`checkPermi` / `checkRole` / `allows` / `usePermission`）与
+ * `@ui-kit/components/Auth`，60+ 处页面从那里取。留在本包会让
+ * `common/ui-kit → system/system-permission` 成为上行边（违反「common 不得反向依赖
+ * system」`studio/packages/README.md`），并与另外四条上行边构成 9 包环
+ * （plugin-market ↔ ui-kit ↔ system-dict ↔ system-permission ↔ system-user ↔
+ * runtime-crud ↔ online-openapi ↔ layout ↔ system-post）。
+ *
+ * 这里只做具名转导：既存 `@zjarlin/system-permission/shared` 的 30+ 处 import
+ * 逐字不变，绑定实现（`cordis-plugin`）也仍然在本包。
+ */
+export {
+  HOST_PERMISSION,
+  createPermissionChecks,
+  type HostPermissionPort,
+  type PermissionCheck,
+  type PermissionSnapshot
+} from '@zjarlin/ui-kit/shared/permission'

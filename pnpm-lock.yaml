@@ -1077,21 +1077,9 @@ importers:
       '@zjarlin/page-agent':
         specifier: workspace:*
         version: link:../page-agent
-      '@zjarlin/plugin-market':
-        specifier: workspace:*
-        version: link:../plugin-market
       '@zjarlin/system-auth':
         specifier: workspace:*
         version: link:../../system/system-auth
-      '@zjarlin/system-dict-ui':
-        specifier: workspace:*
-        version: link:../../system/system-dict
-      '@zjarlin/system-permission':
-        specifier: workspace:*
-        version: link:../../system/system-permission
-      '@zjarlin/system-user-ui':
-        specifier: workspace:*
-        version: link:../../system/system-user
       '@zjarlin/tree-kit':
         specifier: workspace:*
         version: link:../tree-kit
@@ -1431,6 +1419,9 @@ importers:
       '@zjarlin/system-auth':
         specifier: workspace:*
         version: link:../system-auth
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)

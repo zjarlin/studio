@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_USER, type HostUserProfile, type HostUserStoreLike, type HostUserPort } from '@zjarlin/system-user-ui/shared'
+import { HOST_USER, type HostUserProfile, type HostUserStoreLike, type HostUserPort } from '../../shared/user.ts'
 
 /**
  * 宿主当前登录用户端口。
@@ -9,7 +9,7 @@ import { HOST_USER, type HostUserProfile, type HostUserStoreLike, type HostUserP
  * 立即刷新顶栏。宿主把等价 store 绑定到 `HOST_USER`，包内不再 import 宿主的
  * `@/store/modules/user`。
  */
-export type { HostUserProfile, HostUserStoreLike, HostUserPort } from '@zjarlin/system-user-ui/shared'
+export type { HostUserProfile, HostUserStoreLike, HostUserPort } from '../../shared/user.ts'
 
 const fallbackUser = reactive<HostUserProfile>({
   id: 0,
