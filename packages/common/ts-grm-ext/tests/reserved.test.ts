@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dto, model, prop } from '@ts-grm/core'
+import { PostgresDriver, SqliteDriver } from '@ts-grm/sql'
 import type { Db } from '@zjarlin/grm-db'
 import { save } from '../backend/index.ts'
 import { openPostgres, openSqlJs } from './support/fixture.ts'
@@ -69,7 +70,7 @@ describe('保留字标识符（PostgreSQL）', () => {
     await prepare(db, DDL_PG)
   })
   afterAll(async () => { await opened.dispose() })
-  test('写侧引号与读侧一致', async () => { await expectReserved(db) })
+  test('写侧引号与读侧一致', async () => { await expectReserved(db, new PostgresDriver({} as never)) })
 })
 
 describe('保留字标识符（sql.js）', () => {
@@ -81,10 +82,34 @@ describe('保留字标识符（sql.js）', () => {
     await prepare(db, DDL_SQLITE)
   })
   afterAll(async () => { await opened.dispose() })
-  test('写侧引号与读侧一致', async () => { await expectReserved(db) })
+  test('写侧引号与读侧一致', async () => { await expectReserved(db, new SqliteDriver({} as never)) })
 })
 
-async function expectReserved(db: Db): Promise<void> {
+/**
+ * 标识符引号必须**与驱动逐字一致**，不能是一份自备判定表。
+ *
+ * 这是下面那条 SQL 断言的**方言无关**版本：SQL 断言只在 sql.js 上一定红
+ * （PostgreSQL 接受 `insert into t (update)` 这种写法 —— `update` 在那一位置不是保留字，
+ * 实测通过），所以光靠它无法在 PG 侧暴露「判定表与驱动分叉」。
+ *
+ * 对照物是**真驱动**（`@ts-grm/sql` 的 `PostgresDriver` / `SqliteDriver`），
+ * 不是 `connection.strategy.keywordStrategy` 自己 —— 后者与自己做是同义反复，
+ * 无论策略内容如何都会绿。这条区别是实测出来的：第一版写成自比较，
+ * 故意把策略换成自备判定表之后测试仍然通过。
+ */
+function expectQuoteMatchesDriver(db: Db, driver: { quoteIdentifier(v: string): string }): void {
+  const strategy = db.connection().strategy
+  const probes = [
+    'update', 'set', 'values', 'key', 'delete', 'order', 'select', 'desc', 'user', 'group',
+    'only', 'analyze', 'code', 'status', 'sort', 'create_time', 'system_post',
+  ]
+  for (const probe of probes) {
+    expect(strategy.keywordStrategy.quoteIdentifier(probe)).toBe(driver.quoteIdentifier(probe))
+  }
+}
+
+async function expectReserved(db: Db, driver: { quoteIdentifier(v: string): string }): Promise<void> {
+  expectQuoteMatchesDriver(db, driver)
   const row = {
     id: '1',
     update: 'u',
