@@ -5,7 +5,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `SessionLayout.vue` | 登录后装配一次授权导航，根据路由页面选择业务壳或后台壳；装配占位页不挂后台 |
-| `MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，也不自建菜单 |
+| `MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
 | `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮，页面助手传 `ChatDotRound`） |
@@ -106,6 +106,7 @@ ctx.layout.register(MOBILE_FOOTER_SLOT, {
 这是本包最容易做错的一处，所以写成硬约定：
 
 - **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MOBILE_HEADER_SLOT`、可选导航区 `MOBILE_NAV_SLOT`、正文、可选底栏 `MOBILE_FOOTER_SLOT`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
+- **宿主装了 Vant 才有一个默认底栏。** 底栏没有注册型贡献时，若宿主已注册 `van-tabbar`，`MobileLayout` 渲染“主页 / 我的”两个固定项（`/m/home`、`/m/profile`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；一旦有注册型底栏贡献就以注册的为准，两者不会同时出现。
 - **要菜单就读同一份。** `SessionLayout` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `inject(MENU_ITEMS)` 即可，不需要、也不允许自己再遍历一次菜单树。
 - **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。
 - 移动端想少一个入口：不注册 `MOBILE_NAV_SLOT`，或注册的组件里不渲染那一条。**不要**给菜单行加字段，也**不要**在菜单渲染处按屏宽过滤 —— 屏宽决定「这个壳长什么样」，不决定「这条菜单存不存在」。

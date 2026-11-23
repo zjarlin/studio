@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态运行态：图纸运行器、发布页与组件事件、变量历史与趋势/资产过滤/安全域能力，外加「首页」「个人中心」「已发布页面」三个页面",
+  "description": "组态运行态：图纸运行器、发布页与组件事件、变量历史与趋势/资产过滤/安全域能力，外加桌面与移动首页、个人中心及已发布页面",
   "exports": {
     ".": "./frontend/published-pages/PublishedPage.vue",
     "./pages": "./pages.ts",

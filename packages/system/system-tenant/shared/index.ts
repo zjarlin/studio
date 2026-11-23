@@ -31,6 +31,7 @@ export interface TenantOption {
   name: string
 }
 
+
 /**
  * `system_tenant` 一行的**响应形状**。
  *
