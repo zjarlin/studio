@@ -28,14 +28,21 @@
 | `frontend/graphics/symbol-source-package/` | 源码包编译：`index.mjs` 入口、`compiler.mjs`、`compact.mjs`、`limits.mjs`、npm 依赖解析与完整性校验、props 契约、组件运行时 |
 | `frontend/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
 | `frontend/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
+| `frontend/graphics/symbol-editor/symbol-sfc-recipe.mjs` | 图元配方 → 最小可用 Vue SFC：把五种内部写法机械翻译成普通工程能直接 `import` 的源码包 |
+| `frontend/graphics/symbol-catalog/` | 「组件库」的数据层与页面：内置 + 租户图元的条目表、筛选、预览与源码导出（`use-symbol-catalog.ts` / `SymbolCatalog.vue`） |
 | `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、HTML 图元的无脚本沙箱舞台 |
-| `frontend/views/scada/symbols/index.vue` | 「共享图库」页面（唯一页面） |
+| `frontend/views/scada/symbols/index.vue` `frontend/views/scada/catalog/index.vue` | 「共享图库」与「组件库」两张页面 |
 
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` |
 | --- | --- | --- |
 | 共享图库 | `frontend/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
+| 组件库 | `frontend/views/scada/catalog/index.vue`（`defineOptions({ name: 'ScadaSymbolCatalog' })`） | `parentName: '组态'`、`name: '组件库'` |
+
+两张页面的分工：**共享图库**是图元工坊的入口（新建 / 导入 / 编辑 / 归档 / 回收站），
+**组件库**是同一份图元的只读说明书（选中一个就能复制走它的最小可用 SFC）。
+源码由同一个 `symbolRecipePackage` 生成，两个入口拿到的产物逐字相同。
 
 页面锚点除 `parentName` + `name` 外还写了本页自己的两个字段：`permission: 'scada:symbol:access'`、
 `keepAlive: false`。「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'`

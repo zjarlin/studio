@@ -5,6 +5,7 @@ import AssetChanges from '../asset-history/AssetChanges.vue'
 import { getGlobalSymbolChanges } from '@scada-host/api/scadaApi.ts'
 import AssetReferences from '../asset-history/AssetReferences.vue'
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
+import { symbolRecipePackage } from '../symbol-editor/symbol-sfc-recipe.mjs'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import type { SymbolDraftForm } from './symbol-library-types'
@@ -76,6 +77,44 @@ function setSize(key: 'width' | 'height', raw: string | number | Event) {
   }
   // 空值/非法值/超界都回写合法值，避免输入框停在「2000」而实际存的是 1024。
   sizeText.value[key] = String(draft[key])
+}
+
+/**
+ * 导出最小可用 SFC。
+ *
+ * 与「组件库」页共用同一份 `symbolRecipePackage`：同一张图元在两个入口拿到的源码
+ * 必须逐字相同，否则"看得懂的导出"就成了两套各说各话的实现。
+ *
+ * 走当前编辑中的形状（`collect()`）而不是上次保存的版本，因为作者按下按钮时
+ * 期待看到的是屏幕上这一份。解析失败（例如模板语法错）原样提示，不导出半成品。
+ */
+const exported = ref<{ path: string; content: string; dependencies: string[] } | null>(null)
+
+function exportSource() {
+  try {
+    const content = editor.value?.collect() ?? {}
+    const pkg = symbolRecipePackage({
+      ...content,
+      code: props.form.code,
+      name: props.form.name,
+      category: props.form.category
+    })
+    const entry = pkg.files.find((file) => file.path === pkg.entry) ?? pkg.files[0]
+    exported.value = { path: entry.path, content: entry.content, dependencies: pkg.dependencies }
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+  }
+}
+
+/** 复制：非安全上下文里 `navigator.clipboard` 不存在，失败要说清楚而不是静默。 */
+async function copyExported() {
+  if (!exported.value) return
+  try {
+    await navigator.clipboard.writeText(exported.value.content)
+    ElMessage.success('源码已复制')
+  } catch {
+    ElMessage.error('复制失败：浏览器拒绝了剪贴板写入，请手动选中复制')
+  }
 }
 
 function save() {
@@ -161,8 +200,31 @@ function save() {
     </details>
 
     <template #footer>
+      <ElButton :disabled="saving" @click="exportSource">导出源码</ElButton>
       <ElButton :disabled="saving" @click="emit('update:modelValue', false)">取消</ElButton>
       <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+    </template>
+  </ElDialog>
+
+  <!-- 导出预览：用真实对话框而不是 HTML 字符串，源码按文本渲染，不需要手工转义。 -->
+  <ElDialog
+    :model-value="Boolean(exported)"
+    title="最小可用源码"
+    width="min(880px, 94vw)"
+    class="symbol-export-dialog"
+    @update:model-value="exported = null"
+  >
+    <template v-if="exported">
+      <pre class="symbol-export-dialog__code"><code>{{ exported.content }}</code></pre>
+      <p class="symbol-export-dialog__hint">
+        存成 <code>{{ exported.path }}</code> 即可在普通 Vue 工程里 import；
+        参数是 props，调色板语义键是 <code>--sym-*</code> CSS 变量。
+        依赖：<code>{{ exported.dependencies.join(', ') }}</code>。
+      </p>
+    </template>
+    <template #footer>
+      <ElButton @click="exported = null">关闭</ElButton>
+      <ElButton type="primary" @click="copyExported">复制</ElButton>
     </template>
   </ElDialog>
 </template>
@@ -207,6 +269,27 @@ function save() {
   .symbol-editor-dialog__meta {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+</style>
+
+<style scoped>
+.symbol-export-dialog__code {
+  margin: 0;
+  max-height: 52vh;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  font: 12px/1.6 monospace;
+  white-space: pre;
+  tab-size: 2;
+}
+.symbol-export-dialog__hint {
+  margin: 8px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>
 
