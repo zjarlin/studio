@@ -6,6 +6,7 @@ import {
   collectCatalogDrift,
   collectNoCachePaths,
   declaredComponentsByPath,
+  isMenuVisible,
   isStaleComponent,
   markDeprecatedSystemMenus,
   menuComponentWarning
@@ -57,6 +58,33 @@ test('配置的路径名称图标生效；隐藏路由可访问但不出现在�
   )
   assert.deepEqual([...collectNoCachePaths(menus, paths)], ['/custom/members'])
 })
+// 移动壳不挂菜单（只有可选的 MOBILE_HEADER_SLOT / MOBILE_FOOTER_SLOT），
+// PC 侧栏与移动端消费同一棵导航树 —— 所以「手机上不显示」只能等于「PC 上也不显示」。
+// 这条把「不存在第二套判据」钉成契约：任何一端想单独隐藏入口，都必须在源码外另想办法
+// （注册移动槽位时不给它），而不是给菜单行加一个只有一端认识的字段。
+test('菜单显隐只有一个判据：visible，PC 与移动端不可能分叉', () => {
+  // 判据本身：只认 visible 的四种「假」（后端的 boolean / 数字 / 字符串两种写法）。
+  for (const row of [
+    { visible: false },
+    { visible: 0 },
+    { visible: 'false' },
+    { visible: '0' }
+  ]) {
+    assert.equal(isMenuVisible(row), false, JSON.stringify(row))
+    assert.deepEqual(buildNavigation([{ id: 1, type: 2, path: '/x', name: 'X', ...row }], ['/x']), [])
+  }
+  // 缺字段 / true / 'true' / 任意真值：可见（权限接口不承诺 visible，缺省必须放行）。
+  for (const row of [{}, { visible: true }, { visible: 'true' }, { visible: 1 }, { visible: null }]) {
+    assert.equal(isMenuVisible(row), true, JSON.stringify(row))
+  }
+  // 任何「移动端专用」的显隐字段都不该影响侧栏：它读不到就从没被约定过。
+  const withMobileOnlyFlag = buildNavigation(
+    [{ id: 1, type: 2, path: '/x', name: 'X', mobileHidden: true, hideOnMobile: true }],
+    ['/x']
+  )
+  assert.equal(withMobileOnlyFlag.length, 1)
+})
+
 test('不回退组件文件路径；空授权及未安装页面不能变成导航', () => {
   assert.deepEqual(buildNavigation(menus, ['/system/user']), [])
   assert.deepEqual([...collectAccessiblePaths([], paths)], [])

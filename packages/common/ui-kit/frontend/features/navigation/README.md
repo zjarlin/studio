@@ -36,10 +36,12 @@
 不必先绕到「系统管理 → 视图管理」找那一行；编辑走的是视图管理同一张表单，名称、图标、
 路由、排序、上级一次改完，不存在第二份菜单编辑器。
 
-- 右键状态机、展示件与 `SidebarMenuRef` 类型在 `studio/packages/common/layout/frontend/sidebar-menu-admin`
-  （`@zjarlin/layout/sidebar-menu-admin`），water-treatment 与 iot-platform 共用同一份状态、权限与命令键；
-  宿主装配点（`SidebarMenuAdminLayer.vue` 接视图管理同一张 `MenuForm`、排序工厂）在
-  `studio/packages/system/system-user/frontend/components/sidebar-menu-admin`；
+- 三层分工：通用弹层（定位 / 关闭 / 命令键回传，不认识菜单）在
+  `@ui-kit/components/ContextMenu`；菜单权限、命令键与身份回读在
+  `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-host/`；表单装配与排序工厂同在该目录。
+  `@zjarlin/layout` 只保留两个扩展点接口；
+- `SidebarMenuRef` 的字段定义只有一份：本目录 `catalog.d.mts` 的 `MenuNodeData`，
+  业务侧的 `SidebarMenuRef` 是它的别名（换成两个同名接口时，字段各改一半会在运行期对不上）；
 - `catalog.mjs` 的 `menuData(row)` 给每个导航节点带上 `data.menuId/menuType/menuParentId`，
   只透传、不解释；静态壳路由没有身份，因此右键不出现管理动作；
 - 系统宿主通过 `@zjarlin/system-user-ui` 的 `./layout-plugin` 自动注册 `SidebarMenuAdminLayer.vue` 与排序工厂；

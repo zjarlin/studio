@@ -110,6 +110,10 @@
       ],
       "@zjarlin/ui-kit/shared/*": ["packages/common/ui-kit/shared/*"],
       "@zjarlin/ui-kit/*": ["packages/common/ui-kit/frontend/*"],
+      // 树工具是独立零依赖包（`@zjarlin/<domain>-kit`），入口在 shared/ 而非 frontend/。
+      "@zjarlin/tree-kit": ["packages/common/tree-kit/shared/index.ts"],
+      "@zjarlin/tree-kit/shared": ["packages/common/tree-kit/shared/index.ts"],
+      "@zjarlin/tree-kit/*": ["packages/common/tree-kit/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
       "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],
       "@zjarlin/login-ui/page": ["packages/biz/login-ui/frontend/LoginPage.vue"],

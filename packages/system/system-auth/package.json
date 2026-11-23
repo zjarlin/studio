@@ -21,6 +21,7 @@
     "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
     "jose": "6.1.3",
     "typeorm": "0.3.31"
   },

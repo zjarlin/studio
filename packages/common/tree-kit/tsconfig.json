@@ -1,0 +1,22 @@
+{
+  // 本包只有 shared 半边：纯函数、零运行时依赖，Node / Bun / 浏览器三边都能 import。
+  // 测试是 node:test 的 .mjs（checkJs 关闭，不进 program），类型检查只覆盖 shared/。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "types": []
+  },
+  "include": ["shared/**/*.ts"],
+  "exclude": ["node_modules"]
+}

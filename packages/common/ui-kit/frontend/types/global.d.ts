@@ -8,12 +8,12 @@ declare global {
     pageSize: number
   }
 
-  /** 通用回调签名：@ui-kit/utils/tree 的谓词与转换函数沿用全局 Fn。 */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 与 ui-kit 的 tree 工具签名一致
-  interface Fn<T = any> {
-    (...arg: T[]): T
-  }
-
+  /**
+   * 后台树数据的通用形状（菜单、部门等 `el-tree` 数据）。
+   *
+   * 只是页面里 `ref<Tree[]>` 的写法便利，不是 tree-kit 的契约：`@zjarlin/tree-kit`
+   * 不认识 `name` / `label`，它的字段映射由调用方按需传。
+   */
   interface Tree {
     id: number | string
     name: string

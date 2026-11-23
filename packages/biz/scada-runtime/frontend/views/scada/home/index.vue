@@ -7,7 +7,7 @@ defineOptions({ name: 'ApplicationHome' })
 
 <template>
   <PublishedPage
-    v-meta="{ name: '首页' }"
+    v-meta="{ name: '首页', path: '/home', permission: 'scada:page:home_overview:view', keepAlive: false }"
     code="home_overview"
   />
 </template>

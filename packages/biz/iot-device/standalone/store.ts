@@ -1,3 +1,4 @@
+import { filterTree, listToTree } from '@zjarlin/tree-kit/shared'
 import type { EntityId, EntityRecord, TreeNode } from '../shared/index.ts'
 
 /**
@@ -105,37 +106,28 @@ export function createBrowserStore(
   }
 }
 
-/** 分类记录 → 树。空 `children` 不写：调用方据此把叶子当成「没有子节点」。 */
+/**
+ * 分类记录 → 树。空 `children` 不写：调用方据此把叶子当成「没有子节点」。
+ *
+ * 建树与剪枝都在 tree-kit 里（`listToTree` / `filterTree`），这里只保留一件业务决定：
+ * **同级怎么排**。旧实现是在分组之后按「`sort` 升序、同 `sort` 按 `name` 拼音」排每个桶，
+ * 现在改成先对整份入参按同一把尺子排一次再建树——`listToTree` 保证「同级节点保持入参
+ * 的相对顺序」，于是结果与逐个桶排序逐条相同，而排序规则只剩一处。
+ *
+ * 用 `String(parentId)` 收口空值：`listToTree` 按字段值严格配对，`undefined` / `null`
+ * 是同一个根（都取不到父节点），但 `''` 也是个合法的空父级写法，不能让它造出第二个根集。
+ */
 export function buildCategoryTree(rows: CategoryRecord[], keyword?: string): TreeNode[] {
   const text = String(keyword ?? '').trim().toLowerCase()
-  const byParent = new Map<string, CategoryRecord[]>()
-  for (const row of rows) {
-    const parent = row.parentId === undefined || row.parentId === null ? '' : String(row.parentId)
-    const bucket = byParent.get(parent) ?? []
-    bucket.push(row)
-    byParent.set(parent, bucket)
-  }
-  const sortRows = (entries: CategoryRecord[]): CategoryRecord[] =>
-    [...entries].sort((left, right) => {
-      const leftSort = Number(left.sort ?? 0)
-      const rightSort = Number(right.sort ?? 0)
-      if (leftSort !== rightSort) return leftSort - rightSort
-      return String(left.name ?? '').localeCompare(String(right.name ?? ''), 'zh-CN')
-    })
-  const attach = (parentId: string): CategoryRecord[] =>
-    sortRows(byParent.get(parentId) ?? []).map((row) => {
-      const children = attach(String(row.id))
-      return children.length ? { ...row, children } : { ...row }
-    })
-  const tree = attach('')
+  const ordered = [...rows].sort((left, right) => {
+    const leftSort = Number(left.sort ?? 0)
+    const rightSort = Number(right.sort ?? 0)
+    if (leftSort !== rightSort) return leftSort - rightSort
+    return String(left.name ?? '').localeCompare(String(right.name ?? ''), 'zh-CN')
+  })
+  const tree = listToTree(ordered)
   if (!text) return tree as TreeNode[]
   // 关键词命中节点时连它的子节点一起保留：筛的是「这条分支」，不是「这个名字」。
-  const filter = (nodes: CategoryRecord[]): CategoryRecord[] =>
-    nodes.flatMap((node) => {
-      const children = filter((node.children ?? []) as CategoryRecord[])
-      const hit = String(node.name ?? '').toLowerCase().includes(text)
-      if (!hit && !children.length) return []
-      return [{ ...node, ...(children.length ? { children } : {}) }]
-    })
-  return filter(tree) as TreeNode[]
+  // `filterTree` 的判据正是「自身命中，或过滤后仍有子节点」。
+  return filterTree(tree, (node) => String(node.name ?? '').toLowerCase().includes(text)) as TreeNode[]
 }

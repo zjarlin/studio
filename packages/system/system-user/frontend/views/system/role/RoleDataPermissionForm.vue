@@ -48,7 +48,7 @@
           ref="treeRef"
           :check-strictly="!checkStrictly"
           :data="deptOptions"
-          :props="defaultProps"
+          :props="defaultTreeProps"
           default-expand-all
           empty-text="加载中，请稍后"
           node-key="id"
@@ -67,7 +67,7 @@ import { inject } from 'vue'
 
 import type { ElTree, FormInstance } from 'element-plus'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { SystemDataScopeEnum } from '@ui-kit/utils/constants'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { RoleDataPermissionFormData } from '../../../../shared/index.ts'
@@ -103,7 +103,7 @@ const open = async (row: RoleVO) => {
   formLoading.value = true
   try {
     // 先加载部门，再等待自定义权限范围的树组件渲染。
-    deptOptions.value = handleTree(await dept.getSimpleDeptList())
+    deptOptions.value = listToTree(await dept.getSimpleDeptList())
     formData.id = row.id
     formData.name = row.name
     formData.code = row.code

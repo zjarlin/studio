@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, provide, ref, watch } from 'vue'
+import { computed, inject, provide, ref, watch, type ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig, settings } from '@ui-kit/host/config'
 import { getVisitTenantId, getSessionState } from '@zjarlin/system-auth/session'
@@ -7,7 +7,6 @@ import { t } from '@ui-kit/locales/index.ts'
 import { homePage } from '@ui-kit/host/router'
 import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
 import type { NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
-import { toMenuItem } from './menuItems.ts'
 import TagsView from './TagsView.vue'
 import { cacheKeyOf, cacheQueryKeysOf, tabKeyOf } from './pageTabs.mjs'
 import { usePageTabs } from './usePageTabs.ts'
@@ -19,9 +18,11 @@ import ShellSidebar from './ShellSidebar.vue'
 import ShellHeader from './ShellHeader.vue'
 import ShellFooter from './ShellFooter.vue'
 import { LAYOUT_SESSION, useLayoutSession, useShellLayout } from './useShellLayout.ts'
+import { toMenuItems } from './menuItems.ts'
 import {
     LAYOUT_HEADER_SLOT,
     LAYOUT_REGISTRY_KEY,
+    MENU_ITEMS,
     OPEN_SETTINGS,
     LAYOUT_SIDEBAR_MENU_ADMIN_SLOT,
     LAYOUT_SIDEBAR_MENU_SORT_SLOT,
@@ -36,8 +37,10 @@ if (!layoutRegistry) {
 }
 
 const { navigation, navigationError, refreshNavigation, title, pageTitle } = inject(LAYOUT_SESSION, useLayoutSession, true)
-// 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu；导航树到菜单项的映射见 ./menuItems。
-const menuItems = computed<MenuItem[]>(() => navigation.value.map(toMenuItem))
+// 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu；导航树到菜单项的映射见 ./menuItems，
+// 且由 SessionLayout 算好后经 MENU_ITEMS 注入 —— 移动壳读的是同一个计算值。
+const injectedMenuItems = inject<ComputedRef<MenuItem[]> | null>(MENU_ITEMS, null)
+const menuItems = injectedMenuItems ?? computed<MenuItem[]>(() => toMenuItems(navigation.value))
 // 菜单被编辑、用户点重试：必须重取身份/权限，不能复用内存里那份。
 const reloadNavigation = () => refreshNavigation({ reload: true })
 // 没有注入菜单排序能力时保持只读导航，渲染层仍可复用。

@@ -15,6 +15,7 @@
     "./components/Dialog": "./frontend/components/Dialog/Dialog.vue",
     "./components/DictTag": "./frontend/components/DictTag/DictTag.vue",
     "./components/Drawer": "./frontend/components/Drawer/Drawer.vue",
+    "./components/ContextMenu": "./frontend/components/ContextMenu/index.ts",
     "./components/Icon": "./frontend/components/Icon/index.ts",
     "./components/Icon/icons": "./frontend/components/Icon/icons.ts",
     "./components/IconSelect": "./frontend/components/IconSelect/IconSelect.vue",
@@ -51,6 +52,7 @@
     "./components/Descriptions": "./frontend/components/Descriptions/index.ts",
     "./components/Editor": "./frontend/components/Editor/index.ts",
     "./components/Form": "./frontend/components/Form/index.ts",
+    "./components/RouteFallback": "./frontend/components/RouteFallback/RouteFallback.vue",
     "./components/Search": "./frontend/components/Search/Search.vue",
     "./components/Table": "./frontend/components/Table/index.ts",
     "./hooks/useCrudSchemas": "./frontend/hooks/useCrudSchemas.ts",
@@ -106,6 +108,12 @@
     "vue": "^3.5.0",
     "vue-router": "^4.4.5",
     "vue-types": "^5.1.1",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/tree-kit": {
+      "optional": true
+    }
   }
 }

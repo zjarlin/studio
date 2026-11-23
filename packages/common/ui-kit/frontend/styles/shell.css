@@ -17,11 +17,25 @@
 }
 
 .mobile-layout > header,
-.mobile-layout > footer {
+.mobile-layout > footer,
+.mobile-layout-nav {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* 移动导航条：横向一行，可滑动，不抢正文高度（默认不出现，见 MobileLayout.vue）。 */
+.mobile-layout-nav {
+  gap: 4px;
+  padding: 0 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--panel-border-color);
+  background: var(--panel-bg-color);
+}
+
+.mobile-layout-nav > * {
+  flex: none;
 }
 
 .mobile-layout-content {

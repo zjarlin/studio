@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
+  AreaController,
   AreaService,
-  areaRouteApp,
   type AreaApi,
   type AreaDbConnection,
   type AreaNode,
@@ -244,6 +244,17 @@ describe('AreaService 写入', () => {
  * 接真 service 的话，`nodeId=999` 这类用例会因为「真校验先抛」而测不到路由分支 ——
  * 那正是这次迁移里发现的一个混淆点：把两层合成一层，等于两边都只测到一半。
  */
+/**
+ * 直接用 Controller 产出的路由树打。
+ *
+ * 不经过容器：这一层测的是「Controller 有哪些端点、每个端点做什么」，而装配
+ * 是否正确由 `controller-di.test.ts` 单独守。直接 `new` 也让 stub 能拿到注入位
+ * —— `AreaController` 的构造参数类型是契约 `AreaApi`，不是具体类。
+ */
+function routeOf(area: AreaApi): RouteApp {
+  return new AreaController(area).routeApp
+}
+
 function stubArea(overrides: Partial<AreaApi> = {}): AreaApi {
   const base: AreaApi = {
     async tree(keyword) {
@@ -263,6 +274,16 @@ function stubArea(overrides: Partial<AreaApi> = {}): AreaApi {
     },
   }
   return { ...base, ...overrides }
+}
+
+/**
+ * `new URL(url).searchParams` 在 `types: ["bun"]` 下解析到 **node:url** 的类，
+ * 它缺 `toJSON`，于是不能赋给 `RouteAppRequest.query` 的全局 `URLSearchParams`
+ * （TS2741）。重新构造一次走的是全局类，形状才对得上 —— 这也是生产适配器的
+ * 实际取值方式（它把 `URL` 拆开再交出去，不是直接透传 node 的实现）。
+ */
+function searchParamsOf(url: string): URLSearchParams {
+  return new URLSearchParams(new URL(url).search)
 }
 
 describe('area 路由', () => {
@@ -289,11 +310,11 @@ describe('area 路由', () => {
     })
     // `context` 必填：路由层不再自己从 `Authorization` 解令牌（鉴权是适配器的职责，
     // 见 `RouteAppRequest.context` 的说明）。这组用例只证明协议与参数解析，给空上下文。
-    return app.handle({ request, path, query: new URL(request.url).searchParams, context: {} })
+    return app.handle({ request, path, query: searchParamsOf(request.url), context: {} })
   }
 
   test('路由表由实现反查：五个端点各一个方法，不多不少', () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     expect(app.routes).toEqual([
       { method: 'GET', path: '/system/area/tree' },
       { method: 'GET', path: '/system/area/get-by-ip' },
@@ -304,13 +325,13 @@ describe('area 路由', () => {
   })
 
   test('未登记的路径与方法都交回 NOT_HANDLED', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     expect(await call(app, '/system/area/page')).toBe(NOT_HANDLED)
     expect(await call(app, '/system/area/tree', 'POST')).toBe(NOT_HANDLED)
   })
 
   test('tree 透传 keyword，get-by-ip 缺失时是空串而不是 500', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     const tree = await call(app, '/system/area/tree', 'GET', { query: 'keyword=%E4%B8%9C%E5%9F%8E' })
     expect((tree as AreaNode[])[0]?.name).toBe('东城')
     expect(await call(app, '/system/area/get-by-ip')).toBeNull()
@@ -318,7 +339,7 @@ describe('area 路由', () => {
   })
 
   test('change-parent 接受数字与字符串两种编号形状', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     expect(await call(app, '/system/area/change-parent', 'PUT', {
       body: { nodeId: 11, parentId: 0 },
     })).toBe(false)
@@ -328,7 +349,7 @@ describe('area 路由', () => {
   })
 
   test('change-parent 缺字段报「不能为空」，对象值不静默字符串化', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     await expect(call(app, '/system/area/change-parent', 'PUT', { body: { parentId: 0 } }))
       .rejects.toThrow('请求参数 nodeId 不能为空')
     await expect(call(app, '/system/area/change-parent', 'PUT', {
@@ -337,7 +358,7 @@ describe('area 路由', () => {
   })
 
   test('move 缺 dropType 时是参数错误，不是内部错误', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     await expect(call(app, '/system/area/move', 'PUT', { body: { sourceId: 1, targetId: 2 } }))
       .rejects.toThrow('请求参数 dropType 不能为空')
   })
@@ -358,25 +379,25 @@ describe('area 路由', () => {
    * 当成了「JVM 的答案」，用例与实现互相印证、一起错。
    */
   test('非 JSON 请求体给「请求体缺失、格式错误或 Content-Type 不受支持」', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     await expect(call(app, '/system/area/move', 'PUT', { rawBody: 'not-json' }))
       .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 
   test('JSON 解析成功但不是对象时给同一句（receive<T> 不区分）', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     await expect(call(app, '/system/area/move', 'PUT', { rawBody: '[1,2]' }))
       .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 
   test('字面量 null 也是那一句（与 list-by-condition 的「不带条件」相反）', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     await expect(call(app, '/system/area/move', 'PUT', { rawBody: 'null' }))
       .rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 
   test('Content-Type 必须是 application/json：text/plain + 合法 JSON 也拒', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     // 这条是 receive<T>() 与 receiveText() 最关键的分叉：体是好的，头不对。
     const body = JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' })
     const request = new Request('http://localhost/admin-api/system/area/move', {
@@ -387,7 +408,7 @@ describe('area 路由', () => {
     await expect(app.handle({
       request,
       path: '/system/area/move',
-      query: new URL(request.url).searchParams,
+      query: searchParamsOf(request.url),
       context: {},
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
     // 参数段与大小写都容忍（Ktor 的行为）。
@@ -398,27 +419,27 @@ describe('area 路由', () => {
       expect(await app.handle({
         request: ok,
         path: '/system/area/move',
-        query: new URL(ok.url).searchParams,
+        query: searchParamsOf(ok.url),
         context: {},
       })).toBe(true)
     }
   })
 
   test('缺 Content-Type 也是那一句（脚本与探针最容易忘的一条）', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     const request = new Request('http://localhost/admin-api/system/area/move', {
       method: 'PUT', body: JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' }),
     })
     await expect(app.handle({
       request,
       path: '/system/area/move',
-      query: new URL(request.url).searchParams,
+      query: searchParamsOf(request.url),
       context: {},
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 
   test('错误都是平台 validation（400），不会被包成 500', async () => {
-    const app = areaRouteApp(stubArea())
+    const app = routeOf(stubArea())
     try {
       await call(app, '/system/area/move', 'PUT', { body: { sourceId: 1 } })
     } catch (error) {
@@ -432,7 +453,7 @@ describe('area 路由', () => {
   test('真实 service：get-by-ip 缺参数是 400（Kotlin 是 NullBody），这一层由 service 决定', async () => {
     const db = await seeded()
     try {
-      const app = areaRouteApp(new AreaService(db))
+      const app = routeOf(new AreaService(db))
       // 走 stub 时 `get-by-ip` 无参数回 null；走真 service 时 `areaIdOf('')` 直接 400。
       // 两者都是「当前实现的真相」—— 前者是路由层契约，后者是 Kotlin
       // `CommonResultResponseTest` 钉住的「请求参数 ip 不能为空」。
@@ -445,7 +466,7 @@ describe('area 路由', () => {
   test('真实 service：change-parent 指向不存在的节点是 400，不静默返回 false', async () => {
     const db = await seeded()
     try {
-      const app = areaRouteApp(new AreaService(db))
+      const app = routeOf(new AreaService(db))
       await expect(call(app, '/system/area/change-parent', 'PUT', {
         body: { nodeId: 999, parentId: 0 },
       })).rejects.toThrow('树节点不存在: 999')

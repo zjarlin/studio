@@ -35,7 +35,8 @@
     "@zjarlin/system-post-ui": "workspace:*",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -60,6 +61,9 @@
       "optional": true
     },
     "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/tree-kit": {
       "optional": true
     }
   },

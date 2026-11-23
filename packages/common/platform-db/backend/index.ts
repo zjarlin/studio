@@ -36,6 +36,22 @@ export type {
 } from "./contract.ts"
 
 /**
+ * 「已打开的连接」在 DI 容器里的 token。
+ *
+ * Kotlin 侧业务服务写 `private val sqlClient: KSqlClient`，由 Koin 自动装配；
+ * TypeScript 侧没有类型反射（功能包的 tsconfig 不开 `emitDecoratorMetadata`，
+ * Bun 又按进程级 tsconfig 决定，包级设置无效），所以必须有一个**运行时 token**。
+ *
+ * 用 `Symbol.for`（跨 chunk 同一个）：同一个进程里「谁先加载」不影响身份，
+ * 而 `Symbol()` 在两次动态 import 之间会得到两个不同的值 —— 症状是
+ * 「宿主绑定了、功能包却解析不到」。
+ *
+ * 形状是 {@link DbConnection} 而不是 `Db`：业务服务只需要一个连接，
+ * 给它整个驱动注册表就多了一个「顺手连第二个库」的入口。
+ */
+export const DB_CONNECTION: unique symbol = Symbol.for('zjarlin.db.connection')
+
+/**
  * 连接参数。
  *
  * 刻意**不**把 `url` 与 `host/port/...` 做成二选一的联合类型：宿主往往既有完整

@@ -12,10 +12,10 @@
 | 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 | 数据桥接 | `frontend/views/iot/rule/databridge/index.vue` | `/iot/rule/databridge` | `IotDataBridge` |
 
-两条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`：目录 URL 取宿主
-`ui/pages.config.json` 的 `directories`（`物联网 → /iot`），页面段按文件位置推导，
-`path` / `hidden` 这类功能字段若要覆盖就写包根 `pages.config.json` 的 `pages`
-（本包目前没有需要覆盖的字段）。页面由后端菜单 `component`
+两条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`：「物联网」目录的 URL 由
+`iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住，页面段按文件位置推导，
+`path` / `hidden` 这类功能字段若要覆盖就加在各自锚点上（本包目前没有需要覆盖的）。
+页面由后端菜单 `component`
 （`iot/rule/engine/index`、`iot/rule/databridge/index`）解析。
 
 数据桥接菜单在本应用（water-treatment）已由

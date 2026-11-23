@@ -11,12 +11,18 @@
 
 本包未发布，以仓库路径 `packages/system/system-area` 使用。
 
-- [backend/contract.ts](backend/contract.ts)：`AreaApi` 与 `AreaDbConnection`（结构类型，不 import ORM）。
-- [backend/service.ts](backend/service.ts)：`AreaService`、`buildAreaTree`、`buildAreaBreadcrumb`、
-  `validateParentChange`、`areaIdOf`。
-- [backend/route.ts](backend/route.ts)：`areaRouteApp` —— 唯一的协议入口，五个端点。
-- `@zjarlin/system-api/backend` 的 `jsonObjectBody`：请求体解析与两条固定文案的唯一实现。
-- `@zjarlin/platform-db/shared` 的 `toDialectPlaceholders`：`?` → `$n` 的唯一转换点。
+后端半边按 Kotlin `controller / service / model` 建子目录，**不要平铺在 `backend/` 根下**：
+
+- [backend/controller/area-controller.ts](backend/controller/area-controller.ts)：`@Single(ApiController)
+  class AreaController` —— 唯一的协议入口，五个端点，`routeKey = '/system/area'`。
+- [backend/service/area-service.ts](backend/service/area-service.ts)：`@Single() class AreaService`
+  （`@inject(DB_CONNECTION)`）、契约 `AreaApi`、连接表面 `AreaDbConnection`，以及
+  `buildAreaTree` / `buildAreaBreadcrumb` / `validateParentChange` / `areaIdOf`。
+- [backend/model/area-model.ts](backend/model/area-model.ts)：`AreaNode` / `AreaBreadcrumb` /
+  `AreaChangeParentCommand` / `AreaMoveCommand`。**没有逻辑、没有 IO、不 import ORM。**
+- [backend/index.ts](backend/index.ts)：后端唯一出口，Controller 与 Service 都从这里取。
+- `@zjarlin/platform-http/backend` 的 `receiveJsonBody` / `queryFirst` / `queryText`：
+  请求体与查询参数解析的唯一实现，Controller 不自己拼。
 
 `peerDependencies` 里的 `vue` / `element-plus` 是**前端页面**用的，且标了
 `peerDependenciesMeta.optional`：后端宿主装本包时不会把 vue 拖进依赖图（实测 bun 1.4.2）。
@@ -44,6 +50,10 @@ cd /w/studio/packages/system/system-area
 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
 bun142 test tests
 ```
+
+`tests/controller-di.test.ts` 单独守 **DI 装配**：`@Single(ApiController)` 能被 `getAll` 拿到、
+`routeKey` 与 Kotlin 一致、路由表由实现反查、注入的连接就是宿主绑的那条。少了它，有人把
+`@Single` 改回手工 `new` 时业务测试依然全绿（它们直接 `new AreaService(db)`）。
 
 `tests/tree.test.ts` 逐条对照 Kotlin `AreaTreeTest`（唯一故意不同的两处是 `parent_id = 0` 的
 根判定与由此消除的重复行，各有单测钉住）；`tests/service.test.ts` 用记录连接覆盖方言占位符、

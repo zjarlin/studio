@@ -73,10 +73,10 @@ Feature: SCADA 组态按功能拆包
   Rule: 页面归属与 URL 不变
     Scenario: R4.1 六个菜单页面各自落在唯一功能包
       Given 后端下发的 6 条组态菜单 `component` 未变
-      When 检查 `v-meta` 与包根 `pages.config.json`
+      When 检查各页面的 `v-meta` 锚点
       Then `scada/home/index`、`scada/profile/index`、`scada/published/index` 在 `scada-runtime`
       And `scada/symbols/index` 在 `scada-symbols`、`scada/text-to-3d/index` 在 `scada-3d`、`scada/screen/index` 在 `scada-ui`
-      And 锚点只写 `parentName` + `name`，`path` / `hidden` / `permission` / `keepAlive` 全在包根配置里
+      And `path` / `hidden` / `permission` / `keepAlive` 都写在各页自己的锚点上，目录 URL 由 `scada/screen/index` 的 `parent: '/scada'` 钉住
 
     Scenario: R4.2 宿主菜单可达性仍成立
       Given 宿主 `ui/package.json` 装了 12 个 `file:../studio/packages/biz/scada-*`

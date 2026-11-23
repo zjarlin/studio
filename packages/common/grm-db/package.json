@@ -1,0 +1,34 @@
+{
+  "name": "@zjarlin/grm-db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ts-grm 数据库半边：驱动注册表、模型注册表、SqlClient 缓存、只读查询与显式写入。方言覆盖 PostgreSQL 与 sql.js（浏览器内存库）。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./contract": "./backend/contract.ts",
+    "./embeds": "./backend/embeds.ts",
+    "./sqljs": "./backend/driver/sqljs.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@ts-grm/core": "0.0.13",
+    "@ts-grm/sql": "0.0.13",
+    "pg": "8.23.1",
+    "ts-grm-patches": "0.2.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@types/pg": "8.16.0",
+    "@types/sql.js": "^1.4.9",
+    "sql.js": "^1.16.0",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

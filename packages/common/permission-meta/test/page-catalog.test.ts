@@ -13,14 +13,13 @@ function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
   roots.push(root)
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { 'chosen': '1' } }))
-  // 目录 URL 归宿主：页面锚点只写 parentName，目录表写在这里。
-  writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify({ directories: { Items: '/items' } }))
   for (const name of ['chosen', 'unused']) {
     const pkg = path.join(root, 'node_modules', name)
     mkdirSync(path.join(pkg, 'src/views'), { recursive: true })
     writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { './pages': './pages.ts' } }))
     writeFileSync(path.join(pkg, 'pages.ts'), "export const pages = import.meta.glob('./src/views/**/*.vue')")
-    writeFileSync(path.join(pkg, 'src/views/index.vue'), `<template><div v-meta:id="stable" v-meta="{ page: true, name: '${name}', path: '/items/${name}', parentName: 'Items', order: 2 }" /></template>`)
+    // 目录 URL 由页面自己的 `parent` 钉住（没有旁路配置表）：`parentName: 'Items', parent: '/items'`。
+    writeFileSync(path.join(pkg, 'src/views/index.vue'), `<template><div v-meta:id="stable" v-meta="{ page: true, name: '${name}', path: '/items/${name}', parentName: 'Items', parent: '/items', order: 2 }" /></template>`)
   }
   return root
 }
@@ -34,13 +33,12 @@ describe('页面包的两种目录布局', () => {
     mkdirSync(path.dirname(pageFile), { recursive: true })
     writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { './pages': './pages.ts' } }))
     writeFileSync(path.join(pkg, 'pages.ts'), `export const pages = import.meta.glob('./${viewsDir}/**/*.vue')`)
+    // 目录 URL 钉在页面自己的 `parent` 上，测试因此不需要 pinyin-pro，也不需要旁路配置。
     writeFileSync(
       pageFile,
-      `<template><div v-meta:id="${name}" v-meta="{ page: true, name: '${name}', parentName: 'Items' }" /></template>`,
+      `<template><div v-meta:id="${name}" v-meta="{ page: true, name: '${name}', parentName: 'Items', parent: '/items' }" /></template>`,
     )
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { [name]: '1' } }))
-    // 目录 URL 归宿主：不依赖 pinyin-pro 推导，测试只关心组件路径与包发现。
-    writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify({ directories: { Items: '/items' } }))
   }
 
   it('frontend/views 的功能包布局同样被识别，组件路径不带 src 前缀', () => {

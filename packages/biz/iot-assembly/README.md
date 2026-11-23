@@ -109,12 +109,11 @@ frontend/views/iot/ingestion/
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
-- 第 9 条现在判两件事，都与本包无关（最近一次实测 `EXIT=0`）：A「页面锚点只写名字」——
-  本包没有任何 `v-meta`；B「共享目录须在宿主目录表登记」——`物联网` 已由宿主
-  `ui/pages.config.json` 的 `directories` 登记为 `/iot`。本包不供菜单页面，天然不参与这两半。
+- 第 9 条判两件事，都与本包无关（最近一次实测 `EXIT=0`）：A「页面锚点的键必须在 `meta-fields.ts`
+  注册过」——本包没有任何 `v-meta`；B「共享目录必须有人钉 URL」——`物联网` 由
+  `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住。本包不供菜单页面，天然不参与这两半。
   **不要给 `frontend/` 里的组件补 `v-meta`**：装了锚点就从「详情页签」变成侧栏菜单项。
-- 宿主 `pages.config.json` 的 `directories`（`物联网 → /iot`）只影响页面目录 URL，与本包无关：
-  这里没有页面，目录表里也不需要为本包加条目。
+- 目录 URL（`物联网 → /iot`）只影响页面目录，与本包无关：这里没有页面，也就不需要为本包钉任何东西。
 
 ## 接口
 

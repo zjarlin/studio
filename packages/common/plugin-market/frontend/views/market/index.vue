@@ -1,5 +1,5 @@
 <template>
-  <PluginMarketPanel v-meta="{ parentName: '扩展', name: '插件市场' }" />
+  <PluginMarketPanel v-meta="{ parentName: '扩展', parent: '/extensions', name: '插件市场', path: '/extensions/market', keepAlive: false }" />
 </template>
 
 <script setup lang="ts">

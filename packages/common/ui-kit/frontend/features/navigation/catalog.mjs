@@ -24,6 +24,23 @@ const isDirectory = (row) => {
 }
 const isButton = (row) => menuType(row) === 3
 
+/**
+ * 菜单显隐的唯一判据：只看后端行的 `visible`（`v-meta` 里对应 `hidden`）。
+ *
+ * 为什么只有一条：侧栏（PC）与移动业务壳消费的是**同一份**菜单项 —— `SessionLayout` 把
+ * 导航树映射一次、经 `MENU_ITEMS` 注入，两个壳都只是消费者；而移动壳默认压根不挂菜单
+ * （只有可选的顶栏 / 导航区 / 底栏插槽，见 `@zjarlin/layout` 的 `MOBILE_*_SLOT`）。
+ * 所以不存在「PC 显示、手机隐藏」的第二套开关 —— 要两端都不出现就写 `hidden: true`
+ * （落库 `visible = false`），这是管理员在视图管理里也能改的字段。
+ *
+ * 反过来，给菜单行加一个「只对手机生效」的显隐字段，会让同一行在两端有两种含义：源码里看着
+ * 「手机不显示」，数据库里却是一条 `visible = true`，管理员改它没有任何效果，排查时必然
+ * 以为是采集器漏了字段。这类字段由门禁第十四条拦下（`checkSingleMenuVisibility`）。
+ * 移动壳若要缩掉某个入口，应该是「不注册 `MOBILE_NAV_SLOT`」或在那个导航条里不渲染该条，
+ * 而不是改菜单行。
+ */
+export const isMenuVisible = (row) => ![false, 0, 'false', '0'].includes(row?.visible)
+
 // 权限接口的树和视图管理的扁平记录共用同一层级解析，停用父级不会放行子级。
 function menuTree(menus) {
   const records = new Map()
@@ -147,7 +164,7 @@ export function buildNavigation(menus, availablePaths) {
   const available = new Set(availablePaths)
   const branch = (entries) =>
     entries.flatMap(({ row, path, children }) => {
-      if ([false, 0, 'false', '0'].includes(row.visible)) return []
+      if (!isMenuVisible(row)) return []
       const nested = branch(children)
       if (!nested.length && (isDirectory(row) || !available.has(path))) return []
       return [

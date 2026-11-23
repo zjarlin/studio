@@ -19,6 +19,7 @@
 | [`CardMatrix`](./frontend/components/CardMatrix/README.md) | `@zjarlin/ui-kit/components/CardMatrix` | 自适应集合矩阵，渲染交给作用域插槽 |
 | [`ContentCard`](./frontend/components/ContentCard/README.md) | `@zjarlin/ui-kit/components/ContentCard` | 统一卡片外壳：预览 / 正文 / 操作栏 |
 | [`ContentWrap`](./frontend/components/ContentWrap/README.md) | `@zjarlin/ui-kit/components/ContentWrap` | 内容卡片 |
+| [`ContextMenu`](./frontend/components/ContextMenu/README.md) | `@ui-kit/components/ContextMenu` | 指针处的右键菜单：夹边定位、Esc 关闭、命令键回传 |
 | [`Cropper`](./frontend/components/Cropper/README.md) | `@ui-kit/components/Cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
 | [`Descriptions`](./frontend/components/Descriptions/README.md) | `@ui-kit/components/Descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
 | [`DetailWorkspacePanel`](./frontend/components/DetailWorkspacePanel/README.md) | `@zjarlin/ui-kit/components/DetailWorkspacePanel` | 详情面板注册表；按 `componentKey` 解析面板 |
@@ -38,6 +39,7 @@
 | [`NavigationMenu`](./frontend/components/NavigationMenu/README.md) | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索 |
 | [`Pagination`](./frontend/components/Pagination/README.md) | `@zjarlin/ui-kit/components/Pagination` | 分页 |
 | [`Qrcode`](./frontend/components/Qrcode/README.md) | `@zjarlin/ui-kit/components/Qrcode` | 二维码渲染（canvas / img、中心 logo、过期遮罩） |
+| [`RouteFallback`](./frontend/components/RouteFallback/README.md) | `@zjarlin/ui-kit/components/RouteFallback` | 兜底路由：404 / 菜单装配中 / 装配失败 |
 | [`Search`](./frontend/components/Search/README.md) | `@zjarlin/ui-kit/components/Search` | 基于 Form 的查询表单 |
 | [`Table`](./frontend/components/Table/README.md) | `@ui-kit/components/Table` | 声明式表格 + 分页 |
 | [`Tooltip`](./frontend/components/Tooltip/README.md) | `@zjarlin/ui-kit/components/Tooltip` | 提示 |
@@ -45,9 +47,12 @@
 | [`UploadFile`](./frontend/components/UploadFile/README.md) | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 | [`XButton`](./frontend/components/XButton/README.md) | `@ui-kit/components/XButton` | 带前后图标的按钮与 `XTextButton` |（点组件名进各自 README：props、用法与真实渲染截图都在组件目录里。）
 
-另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、
+另含 `utils/*`（`is`、`propTypes`、`id`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、
 `hooks/useForm`、`hooks/useTable`（壳只保留同名转发入口）、
 `types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
+
+树工具（`listToTree` / `eachTree` / `filterTree` / `treeMap` / `withoutSubtree` / `defaultTreeProps`）
+已拆到零依赖的 [`@zjarlin/tree-kit`](../tree-kit/README.md)，本包不再提供 `utils/tree`。
 
 单组件入口直接导出 `.vue`，用默认导入；聚合组件和工具仍按名导入。宿主源码别名 `@ui-kit` 不读取包的 `exports`，使用 `@ui-kit/components/<Name>/<Name>.vue`：
 

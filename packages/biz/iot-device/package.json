@@ -32,5 +32,8 @@
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*"
+  },
+  "dependencies": {
+    "@zjarlin/tree-kit": "workspace:*"
   }
 }

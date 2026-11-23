@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '我的站内信' }"
+    v-meta="{ parentName: '系统管理', name: '我的站内信', hidden: true }"
   >
     <!-- 搜索工作栏 -->
     <el-form

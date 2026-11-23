@@ -62,7 +62,7 @@
 import { ref, computed, nextTick } from 'vue'
 import { useMessage, useI18n } from '@ui-kit/host'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
-import { categorySource, excludeSubtree, filterCategoryNode, findParentId } from './category-source'
+import { categorySource, excludeSubtree, filterCategoryNode, parentIdOf } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
 
@@ -111,7 +111,7 @@ async function loadParentTree() {
       parentTreeRows.value = rows
       return
     }
-    parentId.value = findParentId(rows, editingId.value)
+    parentId.value = parentIdOf(rows, editingId.value)
     parentTreeRows.value = excludeSubtree(rows, editingId.value)
   } finally {
     parentTreeLoading.value = false

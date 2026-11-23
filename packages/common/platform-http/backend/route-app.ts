@@ -828,3 +828,93 @@ function forwardedRequest(
   return forwarded
 }
 
+
+/**
+ * Kotlin `Controller` 契约在 TypeScript 侧的对应物。
+ *
+ * Kotlin 那边的形状是：
+ *
+ * ```kotlin
+ * interface Controller {
+ *     val routeKey: String
+ *     fun Route.install(route: Route)
+ * }
+ * ```
+ *
+ * 每个 `Controller` 用 Koin `@Single` 注册，宿主启动时把整批实现装进路由树。
+ * 这里做同样的事，只换两个平台名词：
+ *
+ * | Kotlin | 这里 |
+ * | --- | --- |
+ * | `@Single` (Koin) | `@Single(ApiController)`（`@zjarlin/cordis-ext/backend`） |
+ * | `Controller.routeKey` | {@link ApiController.routeKey} |
+ * | `fun Route.install(route: Route)` | {@link ApiController.routeApp} |
+ * | 宿主遍历 `getAll<Controller>()` | `root.di.getAll(ApiController)` |
+ *
+ * ## 为什么是抽象类而不是 `interface`
+ *
+ * `@Single(Token)` 的 token 必须有**运行时值**：`interface` 在编译后被完全擦除，
+ * `@Single(RouteApp)` 会直接抛 `ReferenceError: RouteApp is not defined`（实测）。
+ * 抽象类既是类型又是值，还允许 `getAll()` 拿到「全部 Controller」这个目录。
+ *
+ * ## 为什么 Controller 自己持有 `routeApp` 而不是提供 `install()`
+ *
+ * Elysia 的 `defineRouteApp` 已经把「路由表从实现反查」这件事做掉了（`app.routes`），
+ * 再让 Controller 去碰 `new Elysia()` 就会把 Elysia 泄漏进每个功能包。
+ * Controller 只声明「我的路由长这样」，装配、信封、404/405 判定留在适配器里 ——
+ * 这与 Kotlin 侧 `Controller.install(route)` 里只写 `route { get { … } }` 是同一条边界。
+ *
+ * ## 实现要点（实测踩过的三条）
+ *
+ * 1. **构造函数必须逐个 `@inject(Token)`**：功能包的 tsconfig 不开
+ *    `emitDecoratorMetadata`（Bun 按进程级 tsconfig 决定，包级设置无效），
+ *    省略 `@inject` 的隐式注入会报
+ *    `Found unexpected missing metadata on type "X"`。
+ * 2. **字段初始化器里不要立即读注入字段**：`super()` → 字段初始化 → 参数属性赋值，
+ *    所以 `readonly x = this.service.foo()` 拿到的是 `undefined`。写在方法体或
+ *    `defineRouteApp` 的 handler 闭包里（请求期求值）才是对的。
+ * 3. **一个契约一个 token，不复用页面的 `XxxService`**：前端 HTTP 适配器也用
+ *    `@Single(XxxService)`，后端实现再绑同一个 token 会让 `get()` 报
+ *    `Ambiguous bindings`，而 `getAll()` 只是静默回两个（失败点离得很远）。
+ *    后端侧契约单独声明（`XxxQueryService` 之类），页面契约只给前端适配器。
+ */
+export abstract class ApiController {
+  /**
+   * 接口基址，与 Kotlin `Controller.routeKey` 逐字一致（`/system/post`）。
+   *
+   * 适配器按它做最长前缀匹配，所以嵌套路由（`/system/menu` 与
+   * `/system/menu/metadata`）不会互相吃掉。
+   */
+  abstract readonly routeKey: string
+
+  /**
+   * 本 Controller 的完整路由。
+   *
+   * 用 `defineRouteApp(this.routeKey, …)` 构造；端点表由 `app.routes` 反查，
+   * 不需要另写一份声明。
+   */
+  abstract readonly routeApp: RouteApp<RouteCallContext>
+
+  /**
+   * 未实现但必须在路由表里的端点（Excel 导入导出这类）。
+   *
+   * 缺省为空：已实现的端点一律由 `routeApp` 反查，两边不会漂移。
+   */
+  readonly reserved: readonly RouteSpec[] = []
+}
+
+/**
+ * 从一批 Controller 取路由模块。
+ *
+ * 宿主侧唯一该写的一行：
+ *
+ * ```ts
+ * const modules = controllers.map((controller) => controller.routeApp)
+ * ```
+ *
+ * 之所以提供这个函数而不是让每个宿主自己 `map`：`RouteApp` 与 `LegacyRouteSource`
+ * 的形状差异（后者多一个可选 `anonymous`）值得只在一处消化。
+ */
+export function routeAppsOf(controllers: Iterable<ApiController>): readonly RouteApp[] {
+  return [...controllers].map((controller) => controller.routeApp)
+}

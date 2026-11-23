@@ -15,10 +15,12 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*"
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
@@ -37,6 +39,7 @@
     }
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
     "pg": "^8.23.1",
     "sql.js": "^1.16.0",

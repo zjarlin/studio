@@ -29,7 +29,8 @@
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/layout": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -45,6 +46,9 @@
       "optional": true
     },
     "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/tree-kit": {
       "optional": true
     }
   },

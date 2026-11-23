@@ -1,9 +1,0 @@
-{
-  "$schema": "../../common/permission-meta/pages.config.schema.json",
-  "pages": {
-    "market/index": {
-      "path": "/extensions/market",
-      "keepAlive": false
-    }
-  }
-}

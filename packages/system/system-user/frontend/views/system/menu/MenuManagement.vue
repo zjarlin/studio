@@ -88,7 +88,7 @@ import { inject } from 'vue'
 
 import type { VNode } from 'vue'
 import { DICT_TYPE, checkPermi, getIntDictOptions } from '@ui-kit/host'
-import { handleTree } from '@ui-kit/utils/tree'
+import { listToTree } from '@zjarlin/tree-kit/shared'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import MenuForm from './MenuForm.vue'
 import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
@@ -261,7 +261,7 @@ const getList = async () => {
   loading.value = true
   try {
     const data = await menuService.getMenuList(queryParams)
-    list.value = handleTree(data)
+    list.value = listToTree(data)
   } finally {
     loading.value = false
   }

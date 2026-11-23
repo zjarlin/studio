@@ -62,17 +62,20 @@ installPermissionMeta(app, { granted: () => session.permissions })
 - 菜单声明的「名字树」规则（`catalog/menu-extension.ts`）：
   - **名字是事实源，路径只是它的投影**。`parentName`（旧名 `group`）指向树上的任意节点，**可递归多层**；
     目录与页面都可以当父级，不是「只能两层目录」。
-  - **目录 URL 取宿主 `ui/pages.config.json` 的 `directories`**（`维修管理 → /Repair`），没登记才退回
-    中文名拼音（`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
-    页面**不**用中文名：名字会改，URL 不该跟着改。
-  - 页面的 `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
-    写包根 `pages.config.json` 的 `pages`（键是相对页面目录的组件路径：`frontend/views` 或历史 `src/views`）；`v-meta` 只留
-    `parentName` + `name`。优先级：`v-meta` 显式值 > 包配置 > 推导。
-  - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 一旦由某一页的 `parent` 钉住，那一页随
-    它的包下线时目录就退回拼音 —— `system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping`
-    的目录授权一并失效，下面所有页面从侧栏消失。拆包 / 缺包必须只影响「那个包的页面」，不能改目录 URL。
-  - 采集器仍兼容 `v-meta` 里的 `parent` / `path` / 功能字段（第三方包与存量宿主），显式值永远优先，
-    不允许「顺手规范化」成拼音；但本仓页面不再这么写，写了构建日志会点名劝搬。
+  - **目录 URL 由同目录某一页的 `parent` 钉住**（`parent: '/Repair'`），没人钉才退回中文名拼音
+    （`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
+    页面**不**用中文名：名字会改，URL 不该跟着改。两页写不同 `parent` 直接构建失败。
+  - **所有字段都在 `v-meta` 里，没有旁路配置表**：`path` / `hidden` / `disabled` / `button` /
+    `permission` / `keepAlive` / `alwaysShow` / `mobileScreen` 都写在页面锚点上。
+    字段清单只有一处：`frontend/catalog/meta-fields.ts` 的 `BUILTIN_META_FIELDS`。
+  - **字段集合是可扩展的注册表，不是白名单**。新增语义时先在 `BUILTIN_META_FIELDS` 加一行（拿到
+    类型校验与作用域告警）；第三方页面包用 `registerMetaField()` 加自己的字段，不改采集器。
+    未登记字段**不报错**（值原样透传），但会被 `feature-package-check` 拦下 —— 拼错的键在那里红。
+  - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 没人钉就随中文名变 —— `system_menu`
+    旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 的目录授权一并失效，下面所有页面从侧栏消失。
+    所以由 ≥2 个包供页面的目录必须有页面写 `parent`（门禁第九条 B）；写在一页上是刻意的：
+    只有一个落点，钉住那页被删时门禁会报，不会静默漂移。
+  - 显式值永远优先，不允许「顺手规范化」成拼音。
     升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（269 条菜单 / 9 目录实测）。
   - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 默认不写**，只有后端已认领该 id 的
     5 处保留：`assets`、`Fault-faultList`、`Fault-faultList-detail`、`menu`、`runtime-data`——这些不要动。

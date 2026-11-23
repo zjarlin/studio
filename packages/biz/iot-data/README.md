@@ -21,7 +21,7 @@
 - 页面锚点：**没有 `v-meta`**。后端低代码契约里该模型的 `menu.enabled` 是 `false`，
   菜单目录里找不到这个 component，页面只能按 component 直连。**不要顺手补 `v-meta`**：
   page-catalog 会把 `v-meta` 采进菜单声明，等于凭空多出一条侧栏菜单。
-- 因此本包也**没有 `pages.config.json`**：没有锚点就没有可覆盖的 `path` / `hidden` 等字段。
+- 本包页面因此也没有任何 `v-meta` 字段可写：它不进菜单目录，字段清单与它无关。
 - 组件路径保持生成器固化时的身份 `IotDeviceData/index`，与 `@zjarlin/iot-device-ui` 时期的
   `component` 逐字一致；`pages.ts` 用 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`
   收集，宿主不写第二份路由表。

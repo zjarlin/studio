@@ -73,6 +73,25 @@ describe('菜单树', () => {
     expect(tree[2]?.children.map((node) => node.name)).toEqual(['孤儿的子'])
   })
 
+  test('成环的历史数据整组消失：不是被提升成根', () => {
+    // 与部门树同一条 Kotlin 约定（见 tree-shared.ts）：互指的两个节点谁都不指向根，
+    // 于是两者都不进树。tree-kit 的 `listToTree` 刻意相反（把这类节点补成根），
+    // 所以这一层必须先把不可达节点排除掉，否则「菜单少了一条」的判定会与线上分叉。
+    expect(buildMenuTree([row('1', '环甲', '2'), row('2', '环乙', '1')])).toEqual([])
+    // 挂在环上的节点跟着一起消失（它也到不了根）。
+    expect(buildMenuTree([
+      row('1', '环甲', '2'),
+      row('2', '环乙', '1'),
+      row('3', '挂在环上', '1'),
+    ])).toEqual([])
+    // 但环外面那些正常节点照旧。
+    expect(buildMenuTree([
+      row('1', '环甲', '2'),
+      row('2', '环乙', '1'),
+      row('9', '正常根', null),
+    ]).map((node) => node.id)).toEqual(['9'])
+  })
+
   test('子节点按输入顺序挂载，不重新排序', () => {
     // 输入顺序就是 `sort ASC, id ASC` 的结果；这里故意让编号倒序，
     // 证明树的构建**没有**偷偷按 id 重排（重排会让 SQL 的 sort 失效）。

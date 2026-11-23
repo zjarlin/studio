@@ -5,11 +5,11 @@
   "type": "module",
   "description": "可复用的管理后台布局：侧栏、顶栏、页签、设置抽屉与页面缓存",
   "exports": {
-    ".": "./frontend/index.ts",
-    "./sidebar-menu-admin": "./frontend/sidebar-menu-admin/index.ts"
+    ".": "./frontend/index.ts"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "^4.1.0"
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",

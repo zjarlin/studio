@@ -56,10 +56,11 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | --- | --- | --- |
 | 画面工作台 | `frontend/views/scada/screen/index.vue`（`defineOptions({ name: 'ScadaScreenIndex' })`） | `parentName: '组态'`、`name: '画面工作台'` |
 
-页面锚点只有 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`
-（`组态 → /scada`），页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
-`pages.config.json`（本页 `keepAlive: false`）。往 `.vue` 里补 `path` / `parent` 会把目录 URL 钉在页面上，
-包一旦不装目录就退回拼音、`system_menu` 旧目录行认领不到 → 下面所有页面从侧栏消失。
+页面锚点：`parentName: '组态'`、`parent: '/scada'`、`name: '画面工作台'`、`keepAlive: false`。
+`parent` 就是「组态」这个目录的 URL —— 同目录其余页面（`scada-runtime` 三页、`scada-symbols`、
+`scada-3d`）只写 `parentName`，跟着这一行走。**一个目录只钉一处**：两页写不同 `parent` 构建期直接报冲突；
+钉住的那一页要是被删掉，`feature-package-check` 第九条会报出来，不会静默退回拼音
+（退回拼音意味着 `system_menu` 旧目录行认领不到 → 停用，下面所有页面从侧栏消失）。
 
 `pages.ts` 只做静态收集，`package.json` 的 `./pages` 导出是页面包发现入口：
 

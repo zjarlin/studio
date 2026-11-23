@@ -25,6 +25,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 
 /**
  * 树操作需要的最小列集合。
@@ -70,45 +71,43 @@ export function buildDeptTree<T extends DeptHierarchyRow>(
   departments: readonly T[],
   keyword: string | null = null,
 ): readonly DeptHierarchyNode<T>[] {
-  const ids = new Set(departments.map((department) => department.id))
-  const childrenByParentId = new Map<string | null, T[]>()
-  for (const department of departments) {
-    const siblings = childrenByParentId.get(department.parentId)
-    if (siblings === undefined) {
-      childrenByParentId.set(department.parentId, [department])
-    } else {
-      siblings.push(department)
-    }
-  }
+  // 与 `buildMenuTree` 同构，差别只有本模块那三处刻意不同（见文件头）：
+  // `'0'` 归一成根、`name` 可空、叶子必须带 `children: []`（`leafFlag` 的覆写在序列化层）。
+  // 归一化是**只为建树**服务的中间态：tree-kit 不认「`'0'` 等于无父级」这条业务约定，
+  // 所以先换成 `null` 再交给它。但 `parentId` 本身是线格式的一部分 ——
+  // `tree` / `breadcrumb` 要原样输出 `"0"`（`dept-read.test.ts` 的「parent 是裸串」
+  // 逐字锁定）。因此把原值记在旁路 Map 里，建完树再贴回去，不能把 `null` 漏到响应里。
+  const originalParentId = new Map<string, string | null>()
+  const normalized = departments.map((department) => {
+    originalParentId.set(department.id, department.parentId)
+    return isRootParent(department.parentId) ? { ...department, parentId: null } : department
+  })
+  // **先剪掉「挂在环上、且从任何根都到不了」的节点。**
+  // Kotlin 的 `filter` 只让 `parentId` 是根或在表里能找到的节点进 `childrenByParentId`，
+  // 于是互指的两个节点谁都不是根、谁也进不了别人的子树，最终**两者都从树里消失**；
+  // 而 tree-kit 的 `listToTree` 刻意相反（把这类节点补成根，「绝不静默丢弃」）。
+  // 两条口径都是对的，但这一层要的是 Kotlin 那条：`dept-hierarchy.test.ts` 的
+  // 「成环的历史数据不会死循环」明确把「消失」固定成契约，前端据此才能判断「部门少了」。
+  // 所以这里先把不可达节点排除，再交给 tree-kit 建树——否则环会被提升成根，与线上分叉。
+  const rootsFirst = dropUnreachable(normalized)
+  const tree = listToTree(rootsFirst)
   const needle = keyword === null ? null : keyword.toLowerCase()
-  const buildNode = (department: T): DeptHierarchyNode<T> | null => {
-    const children: DeptHierarchyNode<T>[] = []
-    for (const child of childrenByParentId.get(department.id) ?? []) {
-      const built = buildNode(child)
-      if (built !== null) {
-        children.push(built)
-      }
-    }
-    // `department.name?.contains(keyword, ignoreCase = true) == true` —— null 名字不算命中。
-    const name = department.name ?? null
-    const matches = needle === null || (name !== null && name.toLowerCase().includes(needle))
-    if (!matches && children.length === 0) {
-      return null
-    }
-    return { ...department, children }
-  }
-  const roots: DeptHierarchyNode<T>[] = []
-  for (const department of departments) {
-    const parentId = department.parentId
-    if (!isRootParent(parentId) && ids.has(parentId as string)) {
-      continue
-    }
-    const built = buildNode(department)
-    if (built !== null) {
-      roots.push(built)
-    }
-  }
-  return roots
+  const kept = needle === null
+    ? tree
+    : filterTree(tree, (department) => {
+      // `department.name?.contains(keyword, ignoreCase = true) == true` —— null 名字不算命中。
+      const name = department.name ?? null
+      return name !== null && name.toLowerCase().includes(needle)
+    })
+  // 不在这里碰 `leafFlag`：它由 `dept-read.ts` 的 `withDeptChildren` 在序列化层
+  // 覆写成 `children.isEmpty()`（见文件头第 1 条），这一层只负责挂子节点。
+  return treeMap(kept, {
+    conversion: (department) => ({
+      ...department,
+      parentId: originalParentId.get(department.id) ?? department.parentId,
+      children: [] as DeptHierarchyNode<T>[]
+    })
+  })
 }
 
 /**

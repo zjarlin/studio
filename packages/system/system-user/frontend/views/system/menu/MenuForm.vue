@@ -12,7 +12,7 @@
           v-model="formData.parentId"
           :data="menuTree"
           :default-expanded-keys="[0]"
-          :props="defaultProps"
+          :props="defaultTreeProps"
           check-strictly
           node-key="id"
         />
@@ -74,7 +74,7 @@
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="侧栏显示">
         <span class="text-[var(--el-text-color-secondary)]">
-          由包根 pages.config.json 的 pages.hidden 决定；隐藏的详情页照样出现在角色授权树里。
+          由页面源码里的 v-meta（hidden）决定；隐藏的详情页照样出现在角色授权树里。
         </span>
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
@@ -119,7 +119,7 @@ import { inject } from 'vue'
 import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
-import { defaultProps, handleTree, withoutSubtree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import type { MenuFormModel } from '../../../../shared/index.ts'
@@ -176,7 +176,7 @@ const open = async (type: string, id?: number, parentId?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      // 侧栏可见性由包根 pages.config.json 的 pages.hidden 决定：编辑器既不回填也不提交，
+      // 侧栏可见性由页面源码里的 v-meta（hidden）决定：编辑器既不回填也不提交，
       // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
       const detail: Omit<Partial<MenuVO>, 'visible' | 'createTime'> =
         await menu.getMenu(id)
@@ -247,7 +247,7 @@ const getTree = async () => {
   menuTree.value = []
   const res = await menu.getSimpleMenusList()
   // 编辑时把自己及整棵子树从候选里去掉：否则只能靠提交后的后端报错发现「挂到自己下面」。
-  const candidates = withoutSubtree(handleTree(res), formData.value.id)
+  const candidates = withoutSubtree(listToTree(res), formData.value.id)
   // 变量名不要用 `menu`：会遮蔽上面注入的 menu service，触发 TDZ。
   const rootNode: Tree = { id: 0, name: '主类目', children: candidates }
   menuTree.value.push(rootNode)

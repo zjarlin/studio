@@ -37,8 +37,9 @@ CRUD + 自定义端点（`/page`、`/get-unread-count`、`/update-read`、`/upda
 ## 装配方式
 
 由后端菜单 `component` 解析到本包页面；宿主只装依赖不写路由表。
-「我的站内信」的 `v-meta` 只写 `parentName` + `name`；`hidden: true` 写在包根 `pages.config.json`
-的 `pages`（`system/notify/my/index`），所以它可路由、可作为下钻页打开，但不占导航位。
+「我的站内信」的 `v-meta` 里带 `hidden: true`，所以它可路由、可作为下钻页打开，但不占导航位；
+`parentName: '系统管理'` 让它挂进 `/system`（URL 由 `system-user` 的 `system/user/index.vue`
+里 `parent: '/system'` 钉住）。
 
 ## 验证
 

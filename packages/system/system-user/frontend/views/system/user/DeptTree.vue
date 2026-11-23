@@ -12,7 +12,7 @@
       :data="deptList"
       :expand-on-click-node="false"
       :filter-node-method="filterNode"
-      :props="defaultProps"
+      :props="defaultTreeProps"
       default-expand-all
       highlight-current
       node-key="id"
@@ -26,7 +26,7 @@ import { inject } from 'vue'
 
 import { ElTree } from 'element-plus'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { dept } = resolveSystemServices(inject)
 
@@ -40,7 +40,7 @@ const treeRef = ref<InstanceType<typeof ElTree>>()
 const getTree = async () => {
   const res = await dept.getSimpleDeptList()
   deptList.value = []
-  deptList.value.push(...handleTree(res))
+  deptList.value.push(...listToTree(res))
 }
 
 /** 基于名字过滤 */

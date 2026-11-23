@@ -16,6 +16,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 
 /** `common_status` 字典里「开启」的取值。与 `UserConstants.ENABLED_STATUS` 一致。 */
 export const ENABLED_STATUS = 1
@@ -71,44 +72,34 @@ export function buildMenuTree<T extends MenuHierarchyRow>(
   menus: readonly T[],
   keyword: string | null = null,
 ): readonly MenuHierarchyNode<T>[] {
-  const ids = new Set(menus.map((menu) => menu.id))
-  const childrenByParentId = new Map<string | null, T[]>()
-  for (const menu of menus) {
-    const siblings = childrenByParentId.get(menu.parentId)
-    if (siblings === undefined) {
-      childrenByParentId.set(menu.parentId, [menu])
-    } else {
-      siblings.push(menu)
-    }
-  }
+  // 分组、剪枝、补空 children 三段都在 tree-kit 里，这里只留本模块的两条业务口径：
+  //
+  // 1. **`parentId = '0'` 是「挂到根」**，不是「去找 0 号节点」。tree-kit 不认这个约定
+  //    （它不绑业务语义），所以先把 `'0'` 归一成 `null` 再建树。
+  // 2. **叶子必须带 `children: []`**。这是 Kotlin 的线格式：`MenuTreeNode` 的 `children`
+  //    是空集合而非缺键，前端 `children.length === 0` 判叶子。tree-kit 刻意不写空数组
+  //    （空数组会被部分树组件判成「有子节点」），所以由 `treeMap` 在出口补上。
+  // 归一化只是给 tree-kit 看的中间态：它不认「`'0'` 等于无父级」这条业务约定。
+  // `parentId` 本身是线格式的一部分，建完树要贴回原值（见下面的 `conversion`）。
+  const originalParentId = new Map<string, string | null>()
+  const normalized = menus.map((menu) => {
+    originalParentId.set(menu.id, menu.parentId)
+    return isRootParent(menu.parentId) ? { ...menu, parentId: null } : menu
+  })
+  // 与部门树同一条 Kotlin 约定：环上的节点整组消失（不是被提升成根）。
+  // 见 `@zjarlin/tree-kit` 的 `dropUnreachable` 对「孤儿留下、环消失」的说明。
+  const tree = listToTree(dropUnreachable(normalized))
   const needle = keyword === null ? null : keyword.toLowerCase()
-  const buildNode = (menu: T): MenuHierarchyNode<T> | null => {
-    const children: MenuHierarchyNode<T>[] = []
-    for (const child of childrenByParentId.get(menu.id) ?? []) {
-      const built = buildNode(child)
-      if (built !== null) {
-        children.push(built)
-      }
-    }
-    const matches = needle === null || menu.name.toLowerCase().includes(needle)
-    if (!matches && children.length === 0) {
-      return null
-    }
-    return { ...menu, children }
-  }
-  const roots: MenuHierarchyNode<T>[] = []
-  for (const menu of menus) {
-    const parentId = menu.parentId
-    // 孤儿（父级不在结果集里）也是根，见上面第 1 条。
-    if (!isRootParent(parentId) && ids.has(parentId as string)) {
-      continue
-    }
-    const built = buildNode(menu)
-    if (built !== null) {
-      roots.push(built)
-    }
-  }
-  return roots
+  const kept = needle === null
+    ? tree
+    : filterTree(tree, (menu) => menu.name.toLowerCase().includes(needle))
+  return treeMap(kept, {
+    conversion: (menu) => ({
+      ...menu,
+      parentId: originalParentId.get(menu.id) ?? menu.parentId,
+      children: [] as MenuHierarchyNode<T>[]
+    })
+  })
 }
 
 /**

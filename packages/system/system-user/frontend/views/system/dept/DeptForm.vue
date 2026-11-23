@@ -11,7 +11,7 @@
         <el-tree-select
           v-model="formData.parentId"
           :data="deptTree"
-          :props="defaultProps"
+          :props="defaultTreeProps"
           check-strictly
           default-expand-all
           placeholder="请选择上级部门"
@@ -61,7 +61,7 @@
 import { inject } from 'vue'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import type { DeptVO } from '@ui-kit/system-services/system/dept'
 import type { UserVO } from '@ui-kit/system-services/system/user'
@@ -174,7 +174,7 @@ const getTree = async () => {
   const data = await dept.getSimpleDeptList()
   // 变量名不要用 `dept`：会遮蔽注入的 dept service，触发 TDZ。
   const rootNode: Tree = { id: 0, name: '顶级部门', children: [] }
-  rootNode.children = handleTree(data)
+  rootNode.children = listToTree(data)
   deptTree.value.push(rootNode)
 }
 </script>

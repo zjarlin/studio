@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
 import { checkHostScripts } from './host-scripts.mjs'
 
@@ -43,10 +43,23 @@ problems.push(...menuCheck.problems)
 // （water-treatment 的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
 problems.push(...checkHostDependencies(appRoot).problems)
 
-// 第九条：页面锚点只写 `parentName` + `name`（目录 URL 归宿主 pages.config.json 的 directories，
-// 退役开关归包内 pages.config.json 的 pages）；由 ≥2 个包供页面的目录必须在宿主目录表里登记，
+// 第九条：页面锚点的每个键都必须是 `meta-fields.ts` 注册过的字段（拼错的键不会报错，
+// 只会静默不生效）；由 ≥2 个包供页面的目录必须有一个页面写 `parent` 钉住 URL，
 // 否则拆包 / 缺包会让目录 URL 退回拼音，旧目录行认不到 → 停用，目录上的角色授权一并丢失。
 problems.push(...checkPageAnchorSettings(appRoot).problems)
+
+// 第十二条：源码里禁止出现 `pages.config.json` 这一类旁路页面配置。页面的事实只写在自己的
+// `v-meta` 里，配置层已整层删除；这条防止它以任何形式复活（文件本身、或代码里还在读它）。
+problems.push(...checkNoSidecarPageConfig(appRoot).problems)
+
+// 第十三条：树操作只有一个实现（`@zjarlin/tree-kit`）。平铺列表转树在这仓里被手写过六遍，
+// 每份都带着自己的坑（改入参、叶子挂空 children、成环死循环或静默丢节点）；统一之后这些坑
+// 只在一个地方踩过并写成了契约。这条拦「又写一份」，判据只认树语义的标识符，不误伤 AST/绘图。
+problems.push(...checkTreeKitUsage(appRoot).problems)
+
+// 第十四条：菜单显隐只有一个判据（后端 `visible` / 源码 `hidden`）。移动壳不挂菜单，
+// 要菜单就是 inject `MENU_ITEMS`（与后台侧栏同一份）；不存在「PC 显示、手机隐藏」的第二个开关。
+problems.push(...checkSingleMenuVisibility(appRoot).problems)
 
 // 第十条：包级边界。上面九条都只认「带页面目录的页面包」，组态的能力包（kernel / host /
 // widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，

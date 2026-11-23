@@ -13,13 +13,13 @@ import type {
   Recordable,
   TableColumn
 } from '../types'
-import { eachTree, filter, treeMap } from '../utils/tree'
+import { eachTree, filterTree, treeMap } from '@zjarlin/tree-kit/shared'
 
 /**
  * 声明式 CRUD schema 展开器：把一份 `CrudSchema[]` 摊平成
  * 搜索项 / 表格列 / 表单字段 / 详情字段四套配置。
  *
- * 实现在 ui-kit，而不是留在应用壳：它只依赖 ui-kit 自己的类型、tree 工具、
+ * 实现在 ui-kit，而不是留在应用壳：它只依赖 ui-kit 自己的类型、`@zjarlin/tree-kit` 的树工具、
  * 字典端口与 DictTag，任何用这套 schema 的应用都能直接复用。
  * 词条走宿主注入的 i18n 端口，包内不读壳的 vue-i18n 实例。
  */
@@ -137,8 +137,11 @@ const filterSearchSchema = (
 
 // 过滤 table 结构
 const filterTableSchema = (crudSchema: CrudSchema[]): TableColumn[] => {
-  const tableColumns = treeMap<CrudSchema>(crudSchema, {
-    conversion: (schema: CrudSchema) => {
+  const tableColumns = treeMap<CrudSchema, TableColumn>(crudSchema, {
+    conversion: (schema: CrudSchema): TableColumn | undefined => {
+      // `isTable: false` 是「这一条不进表格」。命中分组节点时按整组处理：分组的意义就是它下面的
+      // 子列，藏了组却把子列摊出来，等于用一张没有表头的表从别处接管这份声明。旧实现在这里
+      // 返回空对象并保留子列，结果是一个空标题分组——同样是错的，只是错得看不出来。
       if (schema?.isTable === false || schema?.table?.show === false) return undefined
       // 有字典但没有自定义 formatter 时，用 DictTag 渲染原始值。
       if (!schema.formatter && schema.dictType) {
@@ -149,17 +152,13 @@ const filterTableSchema = (crudSchema: CrudSchema[]): TableColumn[] => {
       return {
         ...schema.table,
         ...schema
-      }
+      } as TableColumn
     }
   })
 
-  // 第一次过滤会有 undefined，所以需要二次过滤
-  return filter<TableColumn>(tableColumns as TableColumn[], (data) => {
-    if (data.children === void 0) {
-      delete data.children
-    }
-    return !!data.field
-  })
+  // 只保留有 `field` 的列。分组表头的父级没有 `field`，但它的子列命中就会被 `filterTree` 带回来；
+  // 子列全被过滤掉时 `filterTree` 也不会留一个空 `children` 的空壳列。
+  return filterTree(tableColumns, (data) => !!data.field)
 }
 
 // 过滤 form 结构

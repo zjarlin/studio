@@ -6,7 +6,7 @@
 
 ```
 views/iot/assets/
-  index.vue            页面锚点（v-meta 只有 parentName + name；路径 /iot/device 在包根 pages.config.json）
+  index.vue            页面锚点（v-meta：parentName + parent '/iot' + name + path '/iot/device' + v-meta:id）
   public.ts            公开入口：其他切片/宿主只能从这里取
   DeviceWorkspace.vue  左产品树 + 右设备列表的编排容器
   product/             产品详情 + 表单

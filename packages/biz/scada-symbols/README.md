@@ -37,10 +37,9 @@
 | --- | --- | --- |
 | 共享图库 | `frontend/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
 
-页面锚点只有 `parentName` + `name` 两个字段：目录 URL 归宿主 `ui/pages.config.json` 的
-`directories`（`组态 → /scada`），页面自身的 `path` / `hidden` / `permission` / `keepAlive`
-写在**本包根**的 `pages.config.json`（本页登记为 `permission: scada:symbol:access`、`keepAlive: false`）。
-往 `.vue` 里补 `path` 或 `parent` 会把目录 URL 钉在页面上，包一旦不装目录就退回拼音。
+页面锚点除 `parentName` + `name` 外还写了本页自己的两个字段：`permission: 'scada:symbol:access'`、
+`keepAlive: false`。「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'`
+钉住（一个目录只钉一处），本页只写 `parentName`，页面段由文件位置推导为 `symbols`。
 
 ## 依赖
 

@@ -114,6 +114,9 @@ importers:
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../../common/plugin-market
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../../common/tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -196,27 +199,6 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
-
-  packages/biz/iot-workorder:
-    dependencies:
-      '@zjarlin/cordis-ext':
-        specifier: workspace:*
-        version: link:../../common/cordis-ext
-      '@zjarlin/system-tenant-ui':
-        specifier: workspace:*
-        version: link:../../system/system-tenant
-      '@zjarlin/ui-kit':
-        specifier: workspace:*
-        version: link:../../common/ui-kit
-      element-plus:
-        specifier: ^2.9.0
-        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
-      vue-router:
-        specifier: ^4.4.5
-        version: 4.6.5(vue@3.5.44(typescript@6.0.3))
 
   packages/biz/login-ui:
     dependencies:
@@ -770,6 +752,43 @@ importers:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
 
+  packages/common/grm-db:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
+      '@ts-grm/core':
+        specifier: 0.0.13
+        version: 0.0.13
+      '@ts-grm/sql':
+        specifier: 0.0.13
+        version: 0.0.13(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      ts-grm-patches:
+        specifier: 0.2.2
+        version: 0.2.2(@ts-grm/core@0.0.13)(@ts-grm/sql@0.0.13(pg@8.23.1))
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.5
+      '@types/pg':
+        specifier: 8.16.0
+        version: 8.16.0
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+
   packages/common/icon-rail:
     dependencies:
       vue:
@@ -799,21 +818,9 @@ importers:
       '@zjarlin/page-agent':
         specifier: workspace:*
         version: link:../page-agent
-      '@zjarlin/ui-kit':
+      '@zjarlin/tree-kit':
         specifier: workspace:*
-        version: link:../ui-kit
-      element-plus:
-        specifier: ^2.9.0
-        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
-      vue-router:
-        specifier: ^4.4.5
-        version: 4.6.5(vue@3.5.44(typescript@6.0.3))
-
-  packages/common/not-found:
-    dependencies:
+        version: link:../tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
@@ -995,6 +1002,12 @@ importers:
         specifier: ^4.4.5
         version: 4.6.5(vue@3.5.44(typescript@6.0.3))
 
+  packages/common/tree-kit:
+    devDependencies:
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+
   packages/common/ui-kit:
     dependencies:
       '@amap/amap-jsapi-loader':
@@ -1045,6 +1058,9 @@ importers:
       '@zjarlin/system-user-ui':
         specifier: workspace:*
         version: link:../../system/system-user
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: 'link:'
@@ -1127,6 +1143,9 @@ importers:
 
   packages/system/system-area:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
@@ -1139,6 +1158,9 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../../common/tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -1149,6 +1171,9 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
@@ -1185,6 +1210,9 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../../common/tree-kit
       jose:
         specifier: 6.1.3
         version: 6.1.3
@@ -1316,18 +1344,6 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
 
-  packages/system/system-mail:
-    dependencies:
-      '@zjarlin/ui-kit':
-        specifier: workspace:*
-        version: link:../../common/ui-kit
-      element-plus:
-        specifier: ^2.9.0
-        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
-
   packages/system/system-message:
     dependencies:
       '@zjarlin/ui-kit':
@@ -1403,6 +1419,9 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
@@ -1464,6 +1483,9 @@ importers:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
@@ -1479,6 +1501,9 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../../common/tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -1540,6 +1565,9 @@ importers:
       '@zjarlin/system-post-ui':
         specifier: workspace:*
         version: link:../system-post
+      '@zjarlin/tree-kit':
+        specifier: workspace:*
+        version: link:../../common/tree-kit
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
@@ -2199,6 +2227,29 @@ packages:
   '@transloadit/prettier-bytes@0.0.7':
     resolution: {integrity: sha512-VeJbUb0wEKbcwaSlj5n+LscBl9IPgLPkHVGBkh00cztv6X4L/TJXK58LzFuBKX7/GAfiGhIwH67YTLTlzvIzBA==}
 
+  '@ts-grm/core@0.0.13':
+    resolution: {integrity: sha512-Ml/BGtyfs7Cqst7zBPrFSL5Cqw5nMDfSn8+MfYSE7fJqT40LLZ/h6eji/BlAXci0tRDx3pqXAPnLPojfCvx1dA==}
+
+  '@ts-grm/sql@0.0.13':
+    resolution: {integrity: sha512-mLjHQC//+8o5hrODw9l/75zLqdmBv8pd5lyyfpyvsGzxz/LIoI6tStXG7BdGJ7ibfz3aDI8dhr2vjs1ANJBNFw==}
+    peerDependencies:
+      better-sqlite3: '*'
+      mssql: '*'
+      mysql2: '*'
+      oracledb: '*'
+      pg: '*'
+    peerDependenciesMeta:
+      better-sqlite3:
+        optional: true
+      mssql:
+        optional: true
+      mysql2:
+        optional: true
+      oracledb:
+        optional: true
+      pg:
+        optional: true
+
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
@@ -2231,6 +2282,9 @@ packages:
 
   '@types/node@24.19.2':
     resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+
+  '@types/pg@8.16.0':
+    resolution: {integrity: sha512-RmhMd/wD+CF8Dfo+cVIy3RR5cl8CyfXQ0tGgW6XBL8L4LM/UTEbNXYRbLwU6w+CgrKBNbrQWt4FUtTfaU5jSYQ==}
 
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
@@ -3594,6 +3648,13 @@ packages:
     resolution: {integrity: sha512-bLVMLPtstlZ4iMQHpFHTR7GAGj2jxi8Dg0s2h2MafAE4uSWF98FC/3MomU51iQAMf8/qDUbKWf5GxuvvVcXEhw==}
     engines: {node: '>=20'}
 
+  ts-grm-patches@0.2.2:
+    resolution: {integrity: sha512-rrFAZEAMhfDeKfpAlwrEsH6qeUl90WYgtetP4TUSuPMx01+HHRWhCZmA7u+jvKBQ3mWBtE+nDL8JjcrvRci2PQ==}
+    engines: {node: '>=20.0.0'}
+    peerDependencies:
+      '@ts-grm/core': '>=0.0.13 <0.0.14'
+      '@ts-grm/sql': '>=0.0.13 <0.0.14'
+
   tslib@2.3.0:
     resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
 
@@ -4726,6 +4787,16 @@ snapshots:
 
   '@transloadit/prettier-bytes@0.0.7': {}
 
+  '@ts-grm/core@0.0.13':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+
+  '@ts-grm/sql@0.0.13(pg@8.23.1)':
+    dependencies:
+      '@ts-grm/core': 0.0.13
+    optionalDependencies:
+      pg: 8.23.1
+
   '@tybys/wasm-util@0.10.5':
     dependencies:
       tslib: 2.9.1
@@ -4761,6 +4832,12 @@ snapshots:
   '@types/node@24.19.2':
     dependencies:
       undici-types: 7.24.6
+
+  '@types/pg@8.16.0':
+    dependencies:
+      '@types/node': 24.19.2
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
 
   '@types/pg@8.23.1':
     dependencies:
@@ -6216,6 +6293,11 @@ snapshots:
   tr46@6.0.0:
     dependencies:
       punycode: 2.3.1
+
+  ts-grm-patches@0.2.2(@ts-grm/core@0.0.13)(@ts-grm/sql@0.0.13(pg@8.23.1)):
+    dependencies:
+      '@ts-grm/core': 0.0.13
+      '@ts-grm/sql': 0.0.13(pg@8.23.1)
 
   tslib@2.3.0: {}
 

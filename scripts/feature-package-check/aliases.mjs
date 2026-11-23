@@ -32,6 +32,10 @@ export const DEFAULT_ALIASES = [
   ['@page-agent', 'studio/packages/common/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/frontend/'],
+  // 树工具包：`shared/` 是它的唯一入口，页面与 ui-kit 都按包名 + `/shared` 引用。
+  // 精确条目同样要有：`@zjarlin/tree-kit` 是包清单里的 `.` 导出，缺了会在 Node 侧变成裸包名。
+  ['@zjarlin/tree-kit/', 'studio/packages/common/tree-kit/'],
+  ['@zjarlin/tree-kit', 'studio/packages/common/tree-kit/shared/index.ts'],
   ['@zjarlin/online-openapi-ui/', 'studio/packages/common/online-openapi/frontend/'],
   ['@zjarlin/online-openapi-ui', 'studio/packages/common/online-openapi/frontend/index.ts'],
   ['@studio/', 'studio/packages/'],
@@ -46,6 +50,8 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/devtools/', '@zjarlin/devtools'],
   ['@zjarlin/element-picker/', '@zjarlin/element-picker'],
   ['@ui-kit/', '@zjarlin/ui-kit'],
+  ['@zjarlin/tree-kit/', '@zjarlin/tree-kit'],
+  ['@zjarlin/tree-kit', '@zjarlin/tree-kit'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],

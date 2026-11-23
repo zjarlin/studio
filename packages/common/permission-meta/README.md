@@ -334,50 +334,101 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 
 | 产出 | 名字来源 | 路径 | 身份 |
 | --- | --- | --- | --- |
-| 虚拟目录 | `parentName: '巡检管理'` | 宿主 `pages.config.json` 的 `directories`（如 `/inspection`）；没登记才退回中文名拼音 `/xun-jian-guan-li` | `directory:<路径>` |
+| 虚拟目录 | `parentName: '巡检管理'` | 同一目录下某个页面写了 `parent: '/inspection'` 就用它；没人写才退回中文名拼音 `/xun-jian-guan-li` | `directory:<路径>` |
 | 页面 | `name: '巡检路线'` | `xun-jian-lu-xian`（**文件位置**，见下） | `<包名>:<组件路径>` |
 | 按钮 | 插槽文案「新增」/「删除」 | 无（不参与路由） | `<页面>#btn-<文案拼音>` |
 
-### 可写字段
+### 字段注册表
 
-**页面锚点只写两项**：
+字段集合**不是白名单**，而是一张可扩展的注册表（`frontend/catalog/meta-fields.ts`）。
+它只干两件事：给字段一个类型（`boolean` 写了 `'yes'` 构建期直接报，不静默按 false 处理）、
+给字段一个归属（`icon` / `order` 以后端菜单配置为准）。未登记的字段值原样透传，不报错 ——
+第三方页面包用 `registerMetaField()` 给它类型与语义即可，不必改采集器。
 
-| 字段 | 含义 | 缺省行为 |
-| --- | --- | --- |
-| `name` | 菜单名（页面 / 目录必填） | 按钮取插槽文案；裸 `<BizAddBtn v-meta />` 取标签名 |
-| `parentName` | 父级的中文名（**可递归多层**，旧名 `group` 等价） | 不写 = 一级菜单 |
+| 字段 | 类型 | 作用域 | 含义 / 缺省行为 |
+| --- | --- | --- | --- |
+| `name` | string | 页面 / 目录 / 按钮 | 菜单名。页面与目录必填；按钮省略时取插槽文案 |
+| `parentName` | string | 页面 / 目录 | 父级的中文名，**可递归多层**（旧名 `group` 等价）。不写 = 一级菜单 |
+| `parent` | string | 页面 / 目录 | 父目录的绝对 URL，用来**钉住目录地址**（见下）。写在一页上，整组页面都跟着走 |
+| `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
+| `mobileScreen` | boolean | 页面 | `true` = 这一页渲染在移动业务壳里（现场页），不挂后台侧栏与页签。见「移动业务壳」 |
+| `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载） |
+| `disabled` | boolean | 页面 / 目录 | `true` = 菜单停用（`status = 0`） |
+| `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
+| `keepAlive` | boolean | 页面 | `false` = 不参与 KeepAlive 缓存 |
+| `alwaysShow` | boolean | 目录 | 只有一个子项时也展示目录本身 |
+| `button` | boolean | 页面 | `false` = 不自动采集本页按钮（手写 `v-meta` 的按钮照采） |
+| `directory` | boolean | 任意 | `true` = 这个节点是虚拟目录，不是页面 |
+| `page` | string | 页面 | **不必写**：模板最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 |
+| `desc` | string | 任意 | 这一块在元树里的说明文字，不进菜单 |
+| `componentName` | string | 页面 | **不用写**：取同文件 `defineOptions({ name })`；写了会告警，与它不一致时构建失败 |
+| `icon` / `order` | string / number | 页面 / 目录 | **不要写**：以后端菜单配置为准（管理员界面的图标选择器与拖拽排序）。写了会告警，值仍作为「库里还没有这条菜单」时的首扫默认值采集 |
 
-**功能字段不写在 `v-meta` 里**，按归属分两处（机制见 `frontend/catalog/page-settings.ts`）：
+要加自己的字段：
 
-| 写在哪 | 放什么 | 为什么 |
-| --- | --- | --- |
-| 宿主 `ui/pages.config.json` 的 `directories` | 中文目录名 → URL 前缀，如 `{ "物联网": "/iot", "维修管理": "/Repair" }` | 目录属于**应用的路由命名空间**，不归任何页面包；拆包 / 缺包时 URL 不变 |
-| 包根 `pages.config.json` 的 `pages` | `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`，键是相对页面目录（`frontend/views` 或历史 `src/views`）的组件路径 | 退役开关与直链形态跟包一起走，仍是「装一个依赖就完整组装」 |
+```ts
+import { registerMetaField } from '@zjarlin/permission-meta/catalog'
 
-```json
-// 包根 pages.config.json：只写需要覆盖的页面
-{ "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
+// 在页面包的 di / pages.ts 顶层调用一次即可：采集发生在构建期，晚于模块求值。
+registerMetaField('scene', { type: 'string', summary: '现场作业的场景编码', scope: ['page'] })
 ```
 
-优先级：`v-meta` 里显式写的值 > 包配置 > 推导。**本仓不再往 `v-meta` 写这些字段**，写了会在
-构建日志里被点名劝搬（采集器仍兼容，供第三方包与存量宿主用）。
+门禁（`feature-package-check` 第九条）从这张表里抽字段名，逐键校验页面锚点 ——
+所以拼错的键（`mobilScreen`）会在合并前被拦住，而不是安静地「没生效」。
 
-| 兼容字段（第三方 / 存量，本仓不写） | 含义 | 缺省行为 |
+### 移动业务壳：`mobileScreen: true`
+
+现场作业页（手机竖屏、没有侧栏和页签）在页面锚点上声明一句就够了：
+
+```vue
+<template>
+  <!-- 整页渲染在 MobileLayout 里；顶栏与底部操作区由插槽插件提供 -->
+  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }" />
+</template>
+```
+
+注意 `mobileScreen` **不是**「移动端菜单显隐」。它只决定这一页用哪个壳（`MobileLayout` 还是
+`AdminLayout`），不影响菜单树：菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
+移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
+「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
+
+链路是三段，缺一段就不生效：
+
+| 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| `parent` | 父级绝对路径（旧写法，用来钉死旧 URL） | 不写 = 按 `parentName` 找父级 |
-| `path` | 自己的绝对路径 | 不写 = 目录取宿主 `directories` / 拼音、页面取文件位置 |
-| `directory: true` | 这个节点是虚拟目录，不是页面 | — |
-| `page: true` | **不必写**：最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 | 最外层第一个标记就是页面 |
-| `button: false` | 本页不自动采集按钮 | 默认采集 |
-| `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `permission` | 菜单字段 | 见 `toDeclaration` |
-| `componentName` | 路由记录名 | **不用写**：取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串才按组件路径推导；写了会告警，且与 `defineOptions` 不一致时构建失败 |
-| `icon` / `order` | 图标与排序 | **不要写**：以后端菜单配置为准（管理员界面的图标选择器与拖拽排序）。写了会告警，值仍作为「库里还没有这条菜单」时的首扫默认值采集 |
+| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.mobileScreen`（构建产物 `virtual:page-catalog`） |
+| 路由 | 宿主 `ui/src/router.ts` 的 `installMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由 `meta.mobileScreen` |
+| 选壳 | `@zjarlin/layout/SessionLayout.vue` 的 `isMobilePage` | `meta.mobileScreen === true` 时渲染 `MobileLayout` |
+
+为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
+排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。`defineOptions({ layout: 'mobile' })`
+仍然有效，但只用在不进菜单的独立页面（手写路由，没有构建期声明）。
+
+### 钉住目录 URL：`parent`
+
+一个目录里**任意一页**写 `parent: '/inspection'`，这个中文目录的 URL 就定了，同目录其余页面
+只写 `parentName` 也跟着走：
+
+```vue
+<!-- Inspection/line/index.vue：钉住目录 -->
+<div v-meta="{ parentName: '巡检管理', parent: '/inspection', name: '巡检路线' }">…</div>
+
+<!-- Inspection/plan/index.vue：只写名字，URL 跟着上面那一行 -->
+<div v-meta="{ parentName: '巡检管理', name: '巡检计划' }">…</div>
+```
+
+两页写不同 `parent` → 构建期报错，点名两个文件；不按「后写的赢」处理。
+
+为什么必须有人钉：目录属于**应用的路由命名空间**。URL 没人钉就退回中文名拼音，改一次中文名
+就等于换一个目录：`system_menu` 里旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的
+目录授权一并失效，下面所有页面从侧栏消失。所以本仓的做法是「由页面钉、只钉一处」，
+门禁要求「≥2 个包供页面的目录必须有人钉」。
 
 ### 路径推导（名字是事实源，路径只是投影）
 
-**目录**优先取宿主 `ui/pages.config.json` 的 `directories`（`维修管理` → `/Repair`）；没登记才退回
-中文名拼音（`wei-xiu-guan-li`）。中文名是目录的身份 —— 给 `parentName` 改名等于换了一个目录
-（旧目录被停用、授权不跟随）；想只换 URL 而不丢授权，名字不动、改宿主 `directories` 里那一行。
+**目录**没写 `parent` 时取中文名拼音（`wei-xiu-guan-li`）。中文名是目录的身份 —— 给 `parentName`
+改名等于换了一个目录（旧目录被停用、授权不跟随）；想只换 URL 而不丢授权，名字不动、改 `parent`
+里那一段。
 
 **页面**用文件位置，不用中文名：
 
@@ -388,10 +439,10 @@ iot/plugin/detail/index.vue  + parentName: '物联网'    →  path: plugin/deta
 ```
 
 需要钉死地址（`/iot/device`、`/iot/plugin/detail/:id` 这类带参数 / 与文件位置不同的）时，
-写进包根 `pages.config.json` 的 `pages`，**不写进模板**：
+就写在这一页自己的 `v-meta` 里：
 
-```json
-{ "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
+```vue
+<div v-meta="{ parentName: '物联网', path: '/iot/plugin/detail/:id', hidden: true, name: '插件详情' }">
 ```
 
 - 为什么不用中文名：**名字会改（「故障上报记录」→「故障记录」），URL 不该跟着改**；文件位置天然唯一，
@@ -400,10 +451,9 @@ iot/plugin/detail/index.vue  + parentName: '物联网'    →  path: plugin/deta
 - ASCII 原样保留（`faultList` 不会变成 `fault-list`），只有中文才转拼音。
 - 存量 40 个页面全是这条规则推出来的，所以**升级本包不会改任何一个 URL**（实测 0 漂移）。
 
-保住 `/Repair` 这类存量 URL 靠的是宿主 `directories` 里那一行（`维修管理 → /Repair`），不是
-某个页面上的 `parent`：目录 URL 与哪个页面在不在部署里无关，拆包 / 缺包都不会漂。
-`v-meta` 里的显式 `parent` / `path` 仍然优先（兼容第三方与存量），但会把「应用的目录表」抄进
-每个 `.vue`，改一次要满仓搜，所以本仓不再这么写。
+保住 `/Repair` 这类存量 URL 靠的是同目录某一页上的 `parent: '/Repair'`。它只有一个落点，
+所以「改一次要满仓搜」不成立；代价是那一页下线时目录会退回拼音 —— 这正是门禁要求
+「≥2 个包供页面的目录必须有人钉」的原因，钉住的那一页要是被删掉，门禁会报出来。
 
 ### 递归嵌套（不是只有两层）
 
@@ -417,7 +467,7 @@ iot/plugin/detail/index.vue  + parentName: '物联网'    →  path: plugin/deta
 ```
 
 路径逐层拼接（`/yun-wei-zhong-xin/a/b/c`），按钮也能挂任意一层。`parentName` 不含 `/`；
-要指定 URL 就写进宿主 `directories`（目录）或包根 `pages.config.json` 的 `pages`（页面）。
+要指定某一层的 URL 就给它写 `parent`（目录）或 `path`（目录 / 页面）。
 
 ### 按钮：只要是个组件就进权限管理
 
@@ -533,12 +583,14 @@ import MenuManagement from './MenuManagement.vue'
 
 - 同一个中文名两个目录 / 两个中文名拼音撞成同一路径 → 目录声明冲突
 - 两条页面落到同一个 URL → 页面路径重复
-- 页面挂 `parent` 但该路径没有中文名 → 要求补 `parentName`（新写法直接补宿主 `directories`）
+- 页面挂 `parent` 但该路径没有中文名 → 要求补 `parentName`
+- 同一个中文目录被两页写成不同 `parent` → 点名两个文件
 - 按钮没有所属页面、或显式 id 重复且内容不同 → 构建失败
 
-拼音来自 `pinyin-pro`，从**宿主根**解析（宿主 `package.json` 声明即可，本包不引入依赖）。
-全站都写了显式 `path` 的项目永远不会加载它；只有真正需要推导时才解析，缺了会报错并给出
-「装 pinyin-pro」或「显式写 path」两条出路。
+拼音来自 `pinyin-pro`，从**宿主根**沿目录链找（宿主 `package.json` 声明并真的装上，本包不引入依赖）。
+只用 `createRequire` 解析是不够的：它在失败时会回落到 `NODE_PATH` 与全局目录，于是「本机某个仓库
+装了」会被当成「宿主装了」——本地绿、干净检出红。全站都写了显式 `path` / `parent` 的项目永远不会
+加载它；只有真正需要推导时才解析，缺了会报错并给出「装 pinyin-pro」或「显式写 path」两条出路。
 
 `./page-packages` 提供依赖发现，`./menu-catalog` 提供纯构建采集，`./installed-menus` 裁剪未安装组件与空目录。包发布时须携带 pages 入口和 Vue 源文件；`pageCatalog()` 同样处理 node_modules 中显式选装的包。
 
@@ -558,16 +610,16 @@ import MenuManagement from './MenuManagement.vue'
 ```
 
 - `parentName` 是**父级的中文名**，可以递归多层：目录、页面都能当父级，不限于两层。
-- 页面段由文件位置推导（`Inspection/line/index.vue` → `line`），目录段取宿主 `ui/pages.config.json`
-  的 `directories`（`巡检管理` → `/inspection`），没登记才退回中文名拼音。
-- `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
-  **写进包根 `pages.config.json` 的 `pages`**，键是相对页面目录（`frontend/views` 或历史 `src/views`）的组件路径。
+- 页面段由文件位置推导（`Inspection/line/index.vue` → `line`）；目录段由同目录某页的 `parent`
+  钉住（`巡检管理` → `/inspection`），没人钉就取中文名拼音。
+- `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen`
+  都写在**这一页自己的 `v-meta`** 里，不搬去别处；字段清单见前面的「字段注册表」。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
 
-为什么目录不写在页面里：目录属于**应用的路由命名空间**，不归任何页面包。URL 一旦由某个页面
-上的 `parent` 钉住，那一页随它的包下线时，目录就退回中文名拼音 —— `system_menu` 里旧目录行按
-URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
-把它收进宿主 `directories` 后，拆包 / 缺包只影响「那个包的页面」，目录原地不动。
+为什么目录 URL 要在源码里钉、而且只钉一处：目录属于**应用的路由命名空间**。没人钉就退回中文名
+拼音，改一次中文名等于换一个目录 —— `system_menu` 里旧目录行按 URL 认领不到 → 停用，
+`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。写在一页上是为了让「这个
+目录叫什么 URL」只有一个落点；钉住的那一页被删掉时门禁会报，不会安静漂移。
 
 身份由组件路径给出，中文名只影响展示与目录路径 —— 改名不会改 URL、也不会丢授权。
 

@@ -17,6 +17,7 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
@@ -41,9 +42,10 @@
     }
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
-    "typescript": "6.0.3",
     "pg": "^8.23.1",
-    "sql.js": "^1.16.0"
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
   }
 }

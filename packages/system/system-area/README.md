@@ -16,14 +16,36 @@
 | `PUT /system/area/change-parent` | `{nodeId, parentId}` | 改父级；`parentId` 为 `0`/`null` 表示置顶 |
 | `PUT /system/area/move` | `{sourceId, targetId, dropType}` | `inner` = 改挂到目标下；`before`/`after` 只允许同级 |
 
-对外两个入口，共享同一份 `AreaService`：
+### 目录结构（与 Kotlin `controller / service / model` 同构）
+
+```
+backend/
+├── controller/area-controller.ts   # @Single(ApiController) class AreaController
+├── service/area-service.ts         # @Single() class AreaService + AreaApi / AreaDbConnection
+├── model/area-model.ts             # AreaNode / AreaBreadcrumb / 两个 Command
+└── index.ts                        # 后端唯一出口
+```
+
+| 层 | 对应 Kotlin | 依赖方向 |
+| --- | --- | --- |
+| `controller/` | `controller/AreaController.kt`（`@Single class … : Controller`） | 只依赖 `service/` |
+| `service/` | `AreaController.kt` 里的 `KSqlClient` 扩展函数与 `validateParentChange` | 依赖 `model/` 与平台能力 |
+| `model/` | `generated/dto/{AreaChangeParentCommand,AreaMoveCommand}.kt` + `entity/Area.kt` | 谁都能 import，自己不含逻辑 |
+
+装配由容器完成，宿主不 `new`：
 
 ```ts
-import { AreaService, areaRouteApp } from '@zjarlin/system-area-ui/backend'
+// 组合根
+await root.plugin(InversifyBridge)
+root.di.bindInstance(DB_CONNECTION, db)
+const modules = [/* … */, root.di.get(AreaController).routeApp]
 
-const service = new AreaService(db)   // db 只需满足 AreaDbConnection（dialect/manager/transaction）
-const rest = areaRouteApp(service)
+// 进程内端口（业务插件用它取地区名）
+const area = root.di.get(AreaService)
 ```
+
+四条硬约束（`@inject` 必须显式、`routeApp` 在构造函数里赋值、服务用自身类做 token、
+可选参数标 `@unmanaged()`）见 `studio/AGENTS.md` 的「Controller 写法」。
 
 `id` / `parentId` 在协议里**一律是十进制字符串**：Kotlin `BaseSnowflakeId` 与平台 Jackson
 给 `Long` 装了 `ToStringSerializer`，`el-table-v2` 的 `expand-column-key="id"` 也按值比较。
@@ -85,8 +107,8 @@ const rest = areaRouteApp(service)
 不写第二份路由表。后端半边由宿主显式装配：
 
 ```ts
-import { areaRouteApp } from '@zjarlin/system-area-ui/backend'
-new LegacyHttpApplication({ ..., modules: [areaRouteApp(areaService)] })
+import { AreaController } from '@zjarlin/system-area-ui/backend'
+new LegacyHttpApplication({ ..., modules: [root.di.get(AreaController).routeApp] })
 ```
 
 本应用（`ui`）当前**没有**安装 `@zjarlin/system-area-ui`，平台种子的「地区管理」菜单也在

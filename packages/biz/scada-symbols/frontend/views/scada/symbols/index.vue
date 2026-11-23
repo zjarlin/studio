@@ -6,6 +6,6 @@ defineOptions({ name: 'ScadaGlobalSymbols' })
 
 <template>
   <GlobalSymbolLibrary
-    v-meta="{ parentName: '组态', name: '共享图库' }"
+    v-meta="{ parentName: '组态', name: '共享图库', permission: 'scada:symbol:access', keepAlive: false }"
   />
 </template>

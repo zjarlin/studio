@@ -64,12 +64,10 @@
 - 唯一一条 `v-meta` 是 `parentName: '物联网'` + `name: '产品与设备'`，另外带一个
   `v-meta:id="'assets'"`。**这个 id 是历史固定值**：后端 `system_menu` 已存该行
   （身份 `@zjarlin/iot-device-ui:assets`），换成「按组件路径推导」会让菜单多出一条新行、旧行失联。
-- 路径**不在页面里写**：`iot/assets/index` 在包根 `pages.config.json` 里覆盖成 `/iot/device`
-  （`{"pages":{"iot/assets/index":{"path":"/iot/device"}}}`）。不是 `/iot/assets` 是既有约定，
-  改路径等于改所有收藏与外部链接。目录 URL 由宿主 `ui/pages.config.json` 的
-  `directories`（`物联网 → /iot`）钉住，机制见
-  `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`
-  （优先级：`v-meta` 显式值 > 包配置 > 推导）。
+- 路径**写在页面锚点上**：`path: '/iot/device'`。不是 `/iot/assets` 是既有约定，
+  改路径等于改所有收藏与外部链接。目录 URL 也由本页钉住（`parent: '/iot'`）——
+  「物联网」有 5 个包供页面，没人钉就退回拼音、旧目录行停用、目录授权一并失效。
+  字段清单见 `studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts`。
 - 路由名来自同文件的 `defineOptions({ name: 'IotAssets' })`。`DeviceWorkspace.vue` 里也写了
   同名 `defineOptions`，那是内部编排容器，不产生第二条路由记录。
 - 「设备遥测数据」已不在本包：它是 `@zjarlin/iot-data-ui` 的页面
@@ -80,7 +78,6 @@
 
 ```
 pages.ts                              页面入口（glob 收集，见上）
-pages.config.json                     页面覆盖：iot/assets/index → /iot/device
 frontend/cordis-plugin.ts             市场条目 iot/device-workspace（apply 里绑定服务，装=绑/卸=解绑）
 preview.config.ts / preview-wrapper.vue / link-host-modules.mjs   单组件预览（见后文）
 shared/index.ts                       产品/设备/分类模型、服务接口与采集契约（传输契约取 ui-kit）
@@ -136,13 +133,12 @@ frontend/views/iot/assets/                 产品与设备切片
   4 平行目录、5 跨切片/跨包直连、6 悬空引用、7 宿主菜单可达、8 宿主依赖可解析、
   9 页面锚点与目录登记）。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，不要照着翻。
-- 第 9 条现在判两件事，本包都满足（最近一次实测 `EXIT=0`）：
-  **A 锚点只写名字** —— `index.vue` 的 `v-meta` 只有 `parentName` + `name`（另加身份用的
-  `v-meta:id="'assets'"`），`path` 在包根 `pages.config.json`；写了 `parent` / `path` /
-  `hidden` / `disabled` / `button` 等页面字段，A 半直接报错并指路包配置。
-  **B 共享目录登记** —— `物联网` 由 `iot-device`、`iot-alert`、`iot-driver`、`iot-overview`、
-  `iot-rule` 五个包供页面，宿主 `ui/pages.config.json` 的 `directories` 已写 `物联网: '/iot'`。
-  **不要再往 `.vue` 里补 `parent`**：目录 URL 现在只由宿主目录表保证，页面不再参与。
+- 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：
+  **A 字段必须在注册表里** —— `index.vue` 的 `v-meta` 用了 `parentName` / `parent` / `name` /
+  `path` / `v-meta:id`，全部登记过；拼错的键（`mobilScreen`）会在这里红。
+  **B 共享目录必须有人钉 URL** —— `物联网` 由 `iot-device`、`iot-alert`、`iot-driver`、
+  `iot-overview`、`iot-rule` 五个包供页面，由本包的 `iot/assets/index.vue` 里
+  `parent: '/iot'` 钉住。**这个 `parent` 不要删**：删了门禁会报「目录『物联网』没人钉 URL」。
 
 ## 接口
 

@@ -56,6 +56,14 @@ declare module 'vue-router' {
      */
     noCache?: boolean
     /**
+     * 移动业务壳（现场页）：`true` 时整页渲染在 `MobileLayout` 里，不挂侧栏、页签与后台外框。
+     *
+     * 来源是页面自己的 `v-meta="{ mobileScreen: true }"`（构建期采集），**不是**数据库菜单行：
+     * 它描述「这一页长什么样」，与管理员可改的展示配置（标题 / 图标 / 排序）不同源。
+     * 读：`@zjarlin/layout/SessionLayout.vue` 的 `isMobilePage`。
+     */
+    mobileScreen?: boolean
+    /**
      * 该路由实际挂载的组件名（与构建产物 `virtual:page-catalog` 的 key 一致）。
      * 跨页面跳转只认「同一组件 + 末段页面标识」的真实已注册路由，不按约定路径拼接。
      * 读：`biz/scada-runtime/frontend/published-pages/PublishedPage.vue`（发布页跨图纸导航）。

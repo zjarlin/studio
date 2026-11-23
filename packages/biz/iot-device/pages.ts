@@ -17,6 +17,6 @@
 // `DetailWorkspacePanel/registry`，这里只查表渲染。装了就多两个东西，卸了就少两个 ——
 // 不需要门禁第 5 条的跨切片例外。
 //
-// 页面的功能字段（`path` 等）不在 `.vue` 里写：`v-meta` 只有 `parentName` + `name`，
-// 覆盖项写在本包根 `pages.config.json`（`iot/assets/index` → `/iot/device`）。
+// 页面的功能字段（`path` 等）与菜单锚点一样写在 `.vue` 的 `v-meta` 里，没有旁路配置表：
+// `iot/assets/index.vue` 的锚点带 `path: '/iot/device'`，改这一页不会动别的页面。
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

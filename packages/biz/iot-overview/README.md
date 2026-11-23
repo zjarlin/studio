@@ -19,12 +19,11 @@
 | 物联网概览 | `frontend/views/iot/home/index.vue` | `/iot/home` | `IoTHome` |
 
 - 路径**不在页面里写**：`v-meta` 只有 `parentName: '物联网'` + `name: '物联网概览'`，
-  目录 URL 由宿主 `ui/pages.config.json` 的 `directories`（`物联网 → /iot`）钉住，
+  「物联网」目录的 URL 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住（一个目录只钉一处），
   页面段由文件位置推导 —— `iot/home/index` 去掉结尾 `index` 得 `home`，拼成 `/iot/home`。
 - 页面也没有 `v-meta:id`：身份按「包名 + 组件路径」推导（`@zjarlin/iot-overview-ui:iot-home`）。
-  不要顺手补 `v-meta:id` 或 `v-meta="{ path: … }"` —— `path` / `hidden` / `disabled` / `button`
-  这类功能性字段统一写在包根 `pages.config.json`（机制见
-  `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`），本包目前没有需要覆盖的字段。
+  不要顺手补 `v-meta:id`。真要钉 URL 或改可见性，`path` / `hidden` / `disabled` / `button` 这些字段
+  就加在这个 `v-meta` 里（字段清单见 `permission-meta/frontend/catalog/meta-fields.ts`），本包目前没有需要覆盖的。
 - 图表是 5 个 ref（设备数量、在线、离线、待激活、上下行消息量），`echarts.use([...])`
   只注册用到的 `Tooltip / Legend / Title / Toolbox / Grid` 组件、`Pie / Line / Gauge` 图表、
   `LabelLayout / UniversalTransition` 特性与 `CanvasRenderer`。**不要改成 `import * as echarts from 'echarts'`**：
@@ -57,10 +56,9 @@ frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` �
   9 页面锚点与目录登记）。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，不要照着那条命令找脚本。
 - 第 9 条现在判两件事，本包都满足（最近一次实测 `EXIT=0`）：
-  A「页面锚点只写名字」—— `iot/home/index.vue` 的 `v-meta` 只有 `parentName` + `name`；
-  B「共享目录须在宿主目录表登记」—— `物联网` 已由宿主 `ui/pages.config.json` 的
-  `directories` 登记为 `/iot`。**不要再往 `.vue` 里补 `parent` / `path`**：目录 URL 只由
-  宿主目录表保证，页面字段归包根 `pages.config.json`。
+  A「页面锚点的键必须在 `meta-fields.ts` 注册过」—— `iot/home/index.vue` 的 `v-meta` 只有
+  `parentName` + `name`；B「共享目录必须有人钉 URL」—— 由 `iot-device` 的 `iot/assets/index.vue` 里
+  `parent: '/iot'` 钉住。**不要在这页补 `parent`**：一个目录只钉一处，两处写不同值会直接冲突报错。
 
 ## 接口
 

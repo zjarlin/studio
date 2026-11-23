@@ -40,11 +40,12 @@ defineOptions({ name: 'DemoScreenPage' })
 
 | `v-meta` 字段 | 含义 |
 | --- | --- |
-| `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录。目录 URL 取宿主 `ui/pages.config.json` 的 `directories`（`示例 → /demo`），没登记才退回中文名拼音。可递归多层，目录与页面都能当父级 |
-| `name` | 菜单显示名；页面**必须**写。它不参与 URL：页面段由文件位置推导（要钉死写包根 `pages.config.json`） |
+| `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录。目录 URL 由同目录某一页的 `parent` 钉住（本例就在本页：`parent: '/demo'`），没人钉才退回中文名拼音。可递归多层，目录与页面都能当父级 |
+| `name` | 菜单显示名；页面**必须**写。它不参与 URL：页面段由文件位置推导（要钉死就写本页的 `path`） |
 | `componentName` | **不用写**：路由记录名取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `icon` / `order` | **不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序）。写了会告警，值只作为库里还没有这条菜单时的首扫默认值 |
-| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | **不写进模板**：页面自己的这些字段写包根 `pages.config.json` 的 `pages`（键 = 相对 `frontend/views` 的组件路径）。采集器仍兼容锚点里的同名写法（第三方包 / 存量宿主），但本仓这么写时门禁第 9 条会报错并点名劝搬 |
+| `parent` | 父目录的**绝对 URL**。一个目录里只在**一页**上写（本例就这么钉住 `/demo`），同目录其余页面只写 `parentName` |
+| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen` | 页面自己的功能字段，**就写在这个 `v-meta` 里**（没有旁路配置表）。字段清单见 `permission-meta/frontend/catalog/meta-fields.ts` |
 
 `page: true`、`v-meta:id`、`group` 都不用写：模板最外层第一个 `v-meta` 元素就是页面锚点，
 身份由组件路径推导，`group` 是 `parentName` 的旧别名。
@@ -52,11 +53,11 @@ defineOptions({ name: 'DemoScreenPage' })
 `component` 不由手写：扫描时按 `/frontend/views/` 之后的相对路径去扩展名得出，示例即 `demo/screen/index`，
 它同时是页面注册表的 key。所以**文件放哪，`component` 就定了**。
 
-`parentName` 与目录 URL 的分工：`parentName` 只声明「挂到哪个中文目录」，目录 URL 归**宿主应用**的
-`ui/pages.config.json` `directories`（`示例 → /demo`）—— 目录属于应用的路由命名空间，不归任何页面包，
-所以拆包、缺包、换某个页面都不会让它换 URL。本页自己的段由文件位置推导（`demo/screen/index` → `/demo/screen`）。
-确实要把某页的 URL 钉死时，写包根 `pages.config.json` 的 `pages[<组件路径>].path`；
-优先级是「`v-meta` 显式值 > 包配置 > 推导」，但本仓页面不再在 `v-meta` 里写 `path` / `parent`。
+`parentName` 与 `parent` 的分工：`parentName` 声明「挂到哪个中文目录」，`parent` 声明「这个目录的 URL 是什么」。
+两者写在同一页上（本例 `parentName: '示例', parent: '/demo'`），其余页面只写 `parentName` 跟着走。
+目录 URL 属于应用的路由命名空间，写一处是为了只有一个落点：两页写不同 `parent` 会直接构建失败，
+钉住那页被删掉时 `feature-package-check` 第九条会报出来。本页自己的段由文件位置推导
+（`demo/screen/index` → `/demo/screen`）。确实要把某页 URL 钉死时，写那一页的 `path`。
 
 ## 菜单为什么能出现在左侧
 
@@ -71,8 +72,8 @@ defineOptions({ name: 'DemoScreenPage' })
 
 发现之后：
 
-1. 扫描 `index.vue` 的 `v-meta`，得到菜单默认值（名称 / 父目录中文名 / `component`），再叠宿主
-   `directories` 与包根 `pages.config.json` 的覆盖；
+1. 扫描 `index.vue` 的 `v-meta`，得到菜单声明的全部字段（名称 / 父目录中文名 / 目录 URL /
+   `component`）；
 2. 用 `component`（这里是 `demo/screen/index`）在页面注册表里定位组件；
 3. 平台管理员登录时宿主把清单同步给后端 `/system/menu/metadata/sync`，之后从后端生效菜单装配路由与侧栏。
 
@@ -126,10 +127,10 @@ cd ui && corepack pnpm typecheck && corepack pnpm dev
 | 父级成环 | `菜单父级成环` |
 | `component` 与 `/pages` 导出对不上 | `页面锚点没有通过 /pages 导出: <component>` |
 
-锚点里写页面功能字段（`path` / `parent` / `hidden` / `disabled` / `button` / `permission` /
-`keepAlive` / `alwaysShow`）**构建不报错**——采集器仍然兼容，值是显式覆盖。拦住它的是仓库门禁
-`node studio/scripts/feature-package-check/cli.mjs` 第 9 条：报错会点名组件路径与越界键，并指路
-包根 `pages.config.json` 的 `pages`（目录 URL 则写宿主 `ui/pages.config.json` 的 `directories`）。
+锚点里写字段**构建不报错**，但拼错了也不报错（未登记字段值原样透传）。拦住拼写错误的是仓库门禁
+`node studio/scripts/feature-package-check/cli.mjs` 第 9 条：它从
+`permission-meta/frontend/catalog/meta-fields.ts` 抽字段清单逐键校验，报错会点名组件路径、
+那个键，并指路 `registerMetaField()`。
 
 跑起来后确认三件事：侧栏出现「示例 / 示例屏幕」、点进去卡片渲染出 `/system/captcha/config` 的返回值、
 点「重新请求」时间戳刷新。

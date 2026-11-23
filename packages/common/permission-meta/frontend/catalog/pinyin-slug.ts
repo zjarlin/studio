@@ -4,6 +4,7 @@
 // 为什么不自己维护字符表：中文名字是业务事实源，任何一张手写表都会漏字、多音字也永远跟不上。
 // 为什么不把 pinyin-pro 写进本包 dependencies：它是构建期依赖，应该由宿主决定版本
 // （宿主的 iot 表单已经在用它做标识符），本包再从宿主根解析，避免同一份词典被打进两处。
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -13,12 +14,33 @@ interface PinyinModule { pinyin: Pinyin }
 
 let cached: { root: string; pinyin: Pinyin } | undefined
 
+/**
+ * 从宿主根往上找 `node_modules/pinyin-pro`，找到就返回包的 package.json 绝对路径。
+ *
+ * 不用 `createRequire(root)('pinyin-pro')` 直接解析：那条路在解析失败时会回落到
+ * `NODE_PATH` 与全局目录，于是「本机某个仓库装了」会被当成「宿主装了」——测试进程、
+ * `tsx`、部分 CI 都会注入别的仓库的 `node_modules`，干净检出上就变成另一个结果。
+ * 这里只认 Node 的目录链（宿主自己装，或 monorepo 提升到上级），与 `npm ci` 的
+ * 真实结果一致；找不到就是没装，报错文案依然给出「装依赖 / 显式写 path」两条出路。
+ */
+function findPinyinManifest(root: string): string | null {
+  let current = path.resolve(root)
+  for (;;) {
+    const candidate = path.join(current, 'node_modules', 'pinyin-pro', 'package.json')
+    if (existsSync(candidate)) return candidate
+    const parent = path.dirname(current)
+    if (parent === current) return null
+    current = parent
+  }
+}
+
 function loadPinyin(root: string): Pinyin | null {
   if (cached?.root === root) return cached.pinyin
+  const manifest = findPinyinManifest(root)
+  if (manifest === null) return null
   try {
-    // 从宿主根解析：构建期插件跑在宿主的 Vite 进程里，宿主的 node_modules 才是权威位置。
-    const requireFromHost = createRequire(path.join(root, 'package.json'))
-    const module = requireFromHost('pinyin-pro') as Partial<PinyinModule>
+    // 用包自己的 package.json 建 require 上下文：它的依赖（如果有）也从同一棵树解析。
+    const module = createRequire(manifest)('.') as Partial<PinyinModule>
     const pinyin = typeof module.pinyin === 'function' ? module.pinyin : null
     // 只缓存成功结果：dev server 里装完依赖不必重启就生效，失败也没有额外的开销。
     if (pinyin !== null) cached = { root, pinyin }

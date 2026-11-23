@@ -1,6 +1,7 @@
 // 产品分类 / 设备分类共用一套维护界面：两者的数据形状、树接口与动作完全对应，
 // 差别只有接口前缀、文案、以及产品分类多一个排序字段。
 // 这里把差异收成一份描述，界面组件按 kind 取用，不再各写一份页面与表单。
+import { findParentId, removeNode } from '@zjarlin/tree-kit/shared'
 import type {
   CategoryKind,
   CategorySource,
@@ -55,28 +56,26 @@ export function categorySource(service: IotDeviceService, kind: CategoryKind): C
   return source
 }
 
-/** 在分类树里找某个节点的上级编号：编辑时用它回填「上级分类」。 */
-export function findParentId(
-  nodes: CategoryNode[],
-  childId: EntityId,
-  parent?: EntityId
-): EntityId | undefined {
-  for (const node of nodes) {
-    if (String(node.id) === String(childId)) return parent
-    const found = findParentId(node.children ?? [], childId, node.id)
-    if (found !== undefined) return found
-  }
-  return undefined
+/**
+ * 在分类树里找某个节点的上级编号：编辑时用它回填「上级分类」。
+ *
+ * 实现在 tree-kit（`findParentId`），这层只做类型收窄——分类节点是 `TreeNode`，
+ * 而 tree-kit 的 id 是 `unknown`（它不绑定业务主键类型）。根节点与「找不到」都得到
+ * `undefined`，调用方对两者的处理相同（不回填）。
+ */
+export function parentIdOf(nodes: CategoryNode[], childId: EntityId): EntityId | undefined {
+  const parent = findParentId(nodes, String(childId))
+  return parent === undefined ? undefined : (parent as EntityId)
 }
 
-/** 上级选择器要剔除自己与整棵子树，否则可以把节点挂到自己下面。 */
+/**
+ * 上级选择器要剔除自己与整棵子树，否则可以把节点挂到自己下面。
+ *
+ * `removeNode` 比原来的「filter + 递归 map」多做一件对的事：没被摘到的兄弟节点
+ * 保持原引用，所以选择器的 `computed` 不会因为每次敲字都重算整棵树。
+ */
 export function excludeSubtree(nodes: CategoryNode[], excludedId: EntityId): CategoryNode[] {
-  return nodes
-    .filter((node) => String(node.id) !== String(excludedId))
-    .map((node) => ({
-      ...node,
-      children: excludeSubtree(node.children ?? [], excludedId)
-    }))
+  return removeNode(nodes, String(excludedId))
 }
 
 export function filterCategoryNode(value: string, data: CategoryNode) {

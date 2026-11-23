@@ -16,7 +16,9 @@ export { usePageTabs } from './usePageTabs.ts'
 export {
   LAYOUT_HEADER_SLOT,
   MOBILE_HEADER_SLOT,
+  MOBILE_NAV_SLOT,
   MOBILE_FOOTER_SLOT,
+  MENU_ITEMS,
   LAYOUT_REGISTRY_KEY,
   OPEN_SETTINGS,
   LAYOUT_SETTINGS_SLOT,
@@ -36,5 +38,3 @@ export type {
   LayoutSidebarMenuSortContribution,
   SidebarMenuSort,
 } from './extensions.ts'
-
-export * from './sidebar-menu-admin/index'

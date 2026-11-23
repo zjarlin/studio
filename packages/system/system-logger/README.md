@@ -15,11 +15,10 @@
 | 操作日志 | [operatelog/index.vue](frontend/views/system/operatelog/index.vue) | [OperateLogDetail.vue](frontend/views/system/operatelog/OperateLogDetail.vue) | `/system/operatelog` | `SystemOperateLog` |
 
 - 四个页面都只写 `v-meta="{ parentName: '系统管理', name: '登录日志' }"`（`infra/*` 的 parentName 为「基础设施」）：
-  目录 URL 取宿主 `ui/pages.config.json` 的 `directories`（`基础设施 → /infra`、`系统管理 → /system`），
-  页面段按文件位置推导，`page: true` / `path` / `hidden` 一个都不用写。
-  上表里的路由是**推导结果**，不是手写值。目录写在宿主而不是某个页面里：那个页面随包下线时，
-  旧目录行会因 URL 漂移而停用，角色对目录的授权也一并失效。功能字段要覆盖时写包根
-  `pages.config.json` 的 `pages`。
+  页面段按文件位置推导，`page: true` / `path` / `hidden` 一个都不用写，上表里的路由是**推导结果**。
+  目录 URL 由别的页面钉住（`系统管理 → /system` 在 `system-user` 的 `system/user/index.vue`，
+  `基础设施 → /infra` 在 `runtime-crud` 的 `data/index.vue`）—— 一个目录只钉一处，
+  钉在那个目录更「根」的一页上，本包四页都不参与。
 - API 错误日志是唯一有写操作的页面：`updateApiErrorLogPage(id, processStatus)` 落「处理状态」。
 - 操作日志用 `@ui-kit/system-services/system/user` 的 `getSimpleUserList()` 填「操作人」下拉，
   这是本包唯一一次跨到 user 子路径的依赖。

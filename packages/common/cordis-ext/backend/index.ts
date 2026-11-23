@@ -8,6 +8,7 @@ import {
   inject as inversifyInject,
   injectable as inversifyInjectable,
   multiInject as inversifyMultiInject,
+  unmanaged as inversifyUnmanaged,
   type AbstractNewable,
   type BindInWhenOnFluentSyntax,
   type Newable,
@@ -50,10 +51,18 @@ export interface BindOptions<T = unknown> {
   cordisValue?: (value: T) => unknown
 }
 
+/**
+ * 一条已登记的 provider。
+ *
+ * 三个可选字段都显式带 `| undefined`：本仓开了 `exactOptionalPropertyTypes`，
+ * 而登记处是从 `token?: …` 这类参数直接赋值的 —— 不给 `| undefined` 时
+ * `contract: token`（类型含 `undefined`）不满足 `contract?: ServiceIdentifier`，
+ * 报 TS2379。这不是放宽契约：这三个字段的语义本来就是「可能没有」。
+ */
 interface DecoratedProviderRegistration {
   readonly implementation: DecoratedClass
-  readonly contract?: ServiceIdentifier<unknown>
-  readonly cordisName?: string
+  readonly contract?: ServiceIdentifier<unknown> | undefined
+  readonly cordisName?: string | undefined
 }
 
 const DECORATED_PROVIDER = Symbol("cordis.decorated-provider") as Token<DecoratedProviderRegistration>
@@ -117,6 +126,29 @@ export function inject<T>(token: ServiceToken<T>): ParameterDecorator & Property
 /** 多实现注入，等价于 Inversify 的 multiInject。 */
 export function multiInject<T>(token: ServiceToken<T>): ParameterDecorator & PropertyDecorator {
   return inversifyMultiInject(token)
+}
+
+/**
+ * 「这一位容器不要管」—— 等价于 Inversify 的 `unmanaged`。
+ *
+ * 用在**可选的第二参数**上（用例要注入夹具实现的那种）：
+ *
+ * ```ts
+ * constructor(
+ *   @inject(DB_CONNECTION) private readonly db: PostDbConnection,
+ *   @unmanaged() contracts?: LowcodeContractResolver,
+ * ) { … }
+ * ```
+ *
+ * 不标它会直接炸，而且炸在**桥接构造期**而不是取用时：TypeScript 里可选参数的
+ * `constructor.length` 仍然把它算进去（实测 `length = 2`），Inversify 于是要求
+ * 两位都有注入元数据，缺一位就抛
+ * `Found unexpected missing metadata on type "X"` —— 那时所有 `@Single` 都还没装配，
+ * 整个宿主起不来。标了 `@unmanaged()` 之后这一位既不计入「必须注入」，
+ * 调用方仍然可以手动传。
+ */
+export function unmanaged(): ParameterDecorator {
+  return inversifyUnmanaged()
 }
 
 /** 把装饰器 provider 的实现绑定、共享契约别名和注册清单装进同一个容器。 */

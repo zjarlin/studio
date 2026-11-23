@@ -38,6 +38,14 @@ export function markDeprecatedSystemMenus(
   menus: readonly MenuRecord[] | null | undefined
 ): MenuRecord[]
 
+/**
+ * 菜单显隐的唯一判据：只看后端行的 `visible`（源码里是 `v-meta` 的 `hidden`）。
+ *
+ * PC 侧栏与移动业务壳消费同一棵导航树，不存在「PC 显示、手机隐藏」的第二套开关：
+ * 移动壳根本不挂菜单，只有可选的顶栏 / 底栏插槽。需要两端都不出现就写 `hidden: true`。
+ */
+export function isMenuVisible(row: { visible?: unknown } | null | undefined): boolean
+
 export function buildNavigation(
   menus: readonly MenuRecord[],
   availablePaths: Iterable<string>

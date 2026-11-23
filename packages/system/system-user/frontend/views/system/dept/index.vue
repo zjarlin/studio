@@ -120,7 +120,7 @@ import { inject } from 'vue'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { handleTree } from '@ui-kit/utils/tree'
+import { listToTree } from '@zjarlin/tree-kit/shared'
 import DeptForm from './DeptForm.vue'
 import type { DeptVO } from '@ui-kit/system-services/system/dept'
 import type { UserVO } from '@ui-kit/system-services/system/user'
@@ -151,7 +151,7 @@ const getList = async () => {
   loading.value = true
   try {
     const data = await dept.getDeptPage(queryParams)
-    list.value = handleTree(data)
+    list.value = listToTree(data)
   } finally {
     loading.value = false
   }

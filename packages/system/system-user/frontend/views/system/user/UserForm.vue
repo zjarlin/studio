@@ -21,7 +21,7 @@
             <el-tree-select
               v-model="formData.deptId"
               :data="deptList"
-              :props="defaultProps"
+              :props="defaultTreeProps"
               check-strictly
               node-key="id"
               placeholder="请选择归属部门"
@@ -132,7 +132,7 @@ import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
 import { CommonStatusEnum } from "@ui-kit/utils/constants";
-import { defaultProps, handleTree } from "@ui-kit/utils/tree";
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared';
 
 
 
@@ -204,7 +204,7 @@ const open = async (type: string, id?: number) => {
     }
   }
   // 加载部门树
-  deptList.value = handleTree(await dept.getSimpleDeptList());
+  deptList.value = listToTree(await dept.getSimpleDeptList());
   // 加载岗位列表
   postList.value = await post.getSimplePostList();
 };

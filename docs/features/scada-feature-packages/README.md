@@ -106,21 +106,21 @@ done
 ## 页面归属（6 个菜单页面，component 与 URL 逐字未变）
 
 页面的 `component` 由页面目录（`frontend/views/`，历史布局是 `src/views/`）之后的文件位置推导，所以「页面在哪个包」只由目录位置决定；
-URL 仍由后端 `system_menu` 下发（目录 `/scada` 已在宿主 `ui/pages.config.json` 的 `directories` 登记），
+URL 仍由后端 `system_menu` 下发（目录 `/scada` 由 `scada/screen/index.vue` 的 `parent: '/scada'` 钉住），
 本轮没有改任何一条 `component` 或 `path`。
 
-| 页面 component | 所属包 | 包内 `pages.config.json` |
+| 页面 component | 所属包 | 锚点里除 `parentName` + `name` 之外还写了什么 |
 | --- | --- | --- |
 | `scada/home/index` | `scada-runtime` | `path`、`permission`、`keepAlive:false` |
 | `scada/profile/index` | `scada-runtime` | `path`、`permission`、`keepAlive:false` |
 | `scada/published/index` | `scada-runtime` | `hidden:true`、`keepAlive:false` |
 | `scada/symbols/index` | `scada-symbols` | `permission`、`keepAlive:false` |
-| `scada/text-to-3d/index` | `scada-3d` | 空表，锚点只写 `parentName` + `name` |
-| `scada/screen/index` | `scada-ui` | `keepAlive:false` |
+| `scada/text-to-3d/index` | `scada-3d` | 无（纯推导） |
+| `scada/screen/index` | `scada-ui` | `parent: '/scada'`（钉目录）、`keepAlive:false` |
 
-`v-meta` 锚点仍只写 `parentName` + `name`（`grep -rn 'v-meta=' studio/packages/biz/scada-*` 共 6 处，
-分别落在 `scada-ui` 1 / `scada-runtime` 3 / `scada-symbols` 1 / `scada-3d` 1）；`path` / `hidden` /
-`permission` / `keepAlive` 一律在包根 `pages.config.json` 里，不写进模板。
+`v-meta` 锚点共 6 处（`grep -rn 'v-meta=' studio/packages/biz/scada-*`），分别落在 `scada-ui` 1 /
+`scada-runtime` 3 / `scada-symbols` 1 / `scada-3d` 1；`path` / `hidden` / `permission` / `keepAlive`
+都写在各自锚点上——源码是唯一事实源，没有旁路配置表。
 
 四个 `pages.ts`（`scada-ui` / `scada-runtime` / `scada-symbols` / `scada-3d`）都是一行
 `export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`；其余 8 个包没有 `pages.ts`，
@@ -344,7 +344,7 @@ CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts`
   含 6 条菜单页面归属、9 个含 `.vue` 包的源码标记、别名与 `file:` 依赖一致性、以及 3 条负样本。
 - `/tmp/scada-split/*` 是本次迁移的临时脚本，不入库；长期可复现的等价检查是
   `node studio/scripts/feature-package-check/cli.mjs`（第十条给出包数、边数与问题列表）。
-- 新增能力包时不要复制 `scada-ui` 的装配逻辑：页面归属靠包根 `pages.config.json`，模块入口靠 `scada-ui/frontend/module.ts`。
+- 新增能力包时不要复制 `scada-ui` 的装配逻辑：页面归属靠页面文件的目录位置与 `pages.ts` 的 glob，模块入口靠 `scada-ui/frontend/module.ts`。
 - **本轮 182 构建抓到的真实缺陷（已修）**：`scada-widgets` 的 4 个页面控件
   `frontend/plugins/page-widgets/{PageCrudLayout,FilterBar,PageSplitLayout,PagePanel}.vue` 末尾写的是
   `<style src="../../graphics/scada-theme.css" />`，拆包后解析到 `scada-widgets/frontend/graphics/scada-theme.css`；

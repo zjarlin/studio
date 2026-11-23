@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { eachTree } from '@zjarlin/tree-kit/shared'
 import { router, availablePagePaths, installMenuRoutes } from '@ui-kit/host/router'
 import { appConfig } from '@ui-kit/host/config'
 import request from '@ui-kit/config/axios'
@@ -50,16 +51,21 @@ interface RuntimeResourceEntry {
   }
 }
 
+/**
+ * 菜单树摊平成一维，父节点总在子节点之前。
+ *
+ * 回填 `parentId` 是这里唯一不能省的一步：运行期拼进来的资源菜单可能只给了 `children`
+ * 而没给 `parentId`（它是从后端行派生的，某些分支会缺），后续按 `parentId` 判断
+ * 「挂在哪个目录下」时就会落空。父级的来源用 `eachTree` 的上下文，比自己维护
+ * 一张「子 → 父」表更省事，也不会因为重复 id 而串味。
+ */
 const flattenMenus = (menus: readonly MenuRecord[]): MenuRecord[] => {
   const rows: MenuRecord[] = []
-  const visit = (items: readonly MenuRecord[], parentId?: string | number) => {
-    for (const item of items) {
-      const row = item.parentId === undefined && parentId !== undefined ? { ...item, parentId } : { ...item }
-      rows.push(row)
-      visit(item.children ?? [], item.id)
-    }
-  }
-  visit(menus)
+  eachTree(menus, (item, { parent }) => {
+    rows.push(item.parentId === undefined && parent !== undefined
+      ? { ...item, parentId: parent.id }
+      : { ...item })
+  })
   return rows
 }
 

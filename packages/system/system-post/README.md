@@ -78,21 +78,44 @@ id, createTime, updateTime, updater, creator, <提交过的标量>, updaterId, c
 **与线上不一致**：编号在协议上是十进制字符串（Kotlin `BaseSnowflakeId` 与平台 Jackson 给
 `Long` 装了 `ToStringSerializer`），snowflake 号段任何一次 `Number(id)` 都会丢精度。
 这与 `DeptVO` / `RoleVO` 是同一处已知存量缺陷，改它要同时动页面与 `system-services`，
-不在本轮范围。后端半边的响应类型是 `backend/post-read.ts` 的 `PostView`（`id: string`）。
+不在本轮范围。后端半边的响应类型是 `backend/model/post-model.ts` 的 `PostView`（`id: string`）。
+
+## 目录结构（本包是 Kotlin 同构分层的样板）
+
+```
+backend/
+├── controller/post-controller.ts   # @Single(ApiController)：routeKey + routeApp
+├── service/post-read.ts            # @Single()：四个读端点的业务与投影
+├── service/post-write.ts           # @Single()：五条写端点的契约校验与落库
+├── model/post-model.ts             # PostView / PostPage / PostWriteView / PostConditions
+├── di.ts                           # 前端 HTTP 适配器（HttpPostService）
+└── index.ts                        # 后端唯一出口：Controller + 两个 Service + 模型类型
+```
+
+对应 Kotlin `generated/{controller,service,dto}` 的三个目录。没有 `repository/`：
+Kotlin 的 `PostServiceImpl` 直接注入 `KSqlClient`，本包同样直接注入 `DbConnection`，
+再造一层 `PostRepository` 只会把「哪张表哪个列」拆到两处。
 
 ## 装配方式
 
-宿主（`backend-ts/src/index.ts`）显式构造两个服务并接上路由：
+宿主（`backend-ts/src/app/assembly.ts`）**不再手工构造服务**：
 
 ```ts
-import { PostReadService, PostWriteService, postRouteApp } from '@zjarlin/system-post-ui/backend'
-
-postRouteApp(new PostReadService(options.db), new PostWriteService(options.db)),
-// `.modules` 里，与 deptRouteApp / roleRouteApp / menuRouteApp 同列
+await root.plugin(InversifyBridge)                 // DI 容器地基
+root.di.bindInstance(DB_CONNECTION, options.db)    // 端口绑定，必须早于下面的 get
+// … `.modules` 里：
+root.di.get(PostController).routeApp,
 ```
 
+`PostController` 的构造参数 `@inject(PostReadService)` / `@inject(PostWriteService)`
+由容器解析；两个 Service 各自的 `@inject(DB_CONNECTION)` 指向宿主绑进去的那条连接。
+这是 Kotlin `@Single class PostController(override val service: PostService, …)` 的
+一比一对照，宿主侧不再出现 `new PostReadService(db)`。
+
 读侧另外进入 `SystemService`（`backend-ts/src/system-service.ts` 的
-`readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用；写侧由路由自己持有。
+`readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用 ——
+那一处仍是手工 `new`，因为它是**进程内端口**而不是路由，等其余功能包一并迁移时
+改成 `root.di.get(PostReadService)`。
 
 前端页面的服务实现仍在 `backend/di.ts`（`HttpPostService extends PostService`，第一行
 import 的是 `@zjarlin/cordis-ext/frontend`，所以 `tsconfig.json` 把它排除在包内 tsc 之外，
@@ -126,9 +149,15 @@ sql.js 上会把 `bigint` 交成有损 double。编号列写 `CAST(p.id AS TEXT)
 ```bash
 # 包内（后端半边：投影、键序、条件、分页四分支、写侧五端点语义）
 cd studio/packages/system/system-post && bun x tsc --noEmit -p tsconfig.json && bun test tests
+# 实测：tsc exit 0；42 pass / 0 fail / 118 expect
 
 # 宿主（协议层：匿名 401 先于请求体解析、405 空体、六别名逐字节相同、Excel 三条 404）
-cd backend-ts && bun x tsc --noEmit -p tsconfig.json && bun test tests/contracts/post.test.ts
+cd backend-ts && bun test tests/contracts/post.test.ts
+# 实测：15 pass / 0 fail / 354 expect
+
+# 宿主全量契约（确认 DI 装配未影响其它模块）
+cd backend-ts && bun test tests/contracts
+# 实测：234 pass / 0 fail / 5506 expect（15 文件）
 ```
 
 期望值全部来自 182 上的 `scripts/probes/probe-post-jvm*.ts` 四个探针（`wt-jvm-post` 容器，

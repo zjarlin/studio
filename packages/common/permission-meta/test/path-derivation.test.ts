@@ -16,8 +16,8 @@ const HOST_PINYIN = path.join(HOST, 'node_modules/pinyin-pro')
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
-/** 造一个最小宿主；`withPinyin` 决定它有没有 pinyin-pro，`pagesConfig` 写宿主 `pages.config.json`。 */
-function host(files: Record<string, string>, options: { withPinyin: boolean; pagesConfig?: unknown }) {
+/** 造一个最小宿主；`withPinyin` 决定它有没有 pinyin-pro。没有旁路配置文件，字段全在 v-meta 里。 */
+function host(files: Record<string, string>, options: { withPinyin: boolean }) {
   const root = mkdtempSync(path.join(tmpdir(), 'path-derivation-'))
   roots.push(root)
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', dependencies: {} }))
@@ -26,9 +26,6 @@ function host(files: Record<string, string>, options: { withPinyin: boolean; pag
     const file = path.join(root, 'src/views', relative)
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, content)
-  }
-  if (options.pagesConfig !== undefined) {
-    writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify(options.pagesConfig, null, 2))
   }
   if (options.withPinyin) {
     mkdirSync(path.join(root, 'node_modules'), { recursive: true })
@@ -41,9 +38,9 @@ function host(files: Record<string, string>, options: { withPinyin: boolean; pag
 const page = (meta: string) => `<template><div ${meta} /></template>`
 const meta = (extra: string, name = '故障上报记录') => `v-meta="{ name: '${name}', ${extra} }"`
 
-/** 默认宿主装了 pinyin-pro；要钉目录 URL 就传宿主 `directories`。 */
-const catalogOf = (files: Record<string, string>, pagesConfig?: unknown) =>
-  collectMenuCatalog(host(files, { withPinyin: true, ...(pagesConfig === undefined ? {} : { pagesConfig }) }), [], ['src/views'])
+/** 默认宿主装了 pinyin-pro；要钉目录 URL 就在页面里写 `parent`（没有旁路配置表）。 */
+const catalogOf = (files: Record<string, string>) =>
+  collectMenuCatalog(host(files, { withPinyin: true }), [], ['src/views'])
 
 /** 取某类型的菜单，按页面上的文档序（sort）排好，方便断言按钮的先后。 */
 function ofType(catalog: ReturnType<typeof catalogOf>, type: number) {
@@ -171,14 +168,11 @@ describe('目录：中文名即路径', () => {
 })
 
 describe('页面路径：文件位置，显式 path 永远赢', () => {
-  it('宿主目录表钉住目录 URL，同组页面只写 parentName，URL 不漂移', () => {
-    const catalog = catalogOf(
-      {
-        'Repair/repair-task/index.vue': page(meta("parentName: '维修管理'", '维修任务')),
-        'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")),
-      },
-      { directories: { 维修管理: '/Repair' } },
-    )
+  it('同组任意一页写 parent 就钉住目录 URL，其余页面只写 parentName 也跟着走', () => {
+    const catalog = catalogOf({
+      'Repair/repair-task/index.vue': page(meta("parentName: '维修管理', parent: '/Repair'", '维修任务')),
+      'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")),
+    })
     const dirs = catalog.menus.filter((menu) => menu.type === 1)
     expect(dirs).toHaveLength(1)
     expect(dirs[0]).toMatchObject({ name: '维修管理', path: '/Repair' })
@@ -201,16 +195,10 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
   })
 
   it('显式多段 path 保留文件夹链：嵌套页面不塌成 detail', () => {
-    const catalog = catalogOf(
-      {
-        'iot/plugin/index.vue': page(meta("parentName: '物联网'", '驱动插件')),
-        'iot/plugin/detail/index.vue': page(meta("parentName: '物联网'", '插件详情')),
-      },
-      {
-        directories: { 物联网: '/iot' },
-        pages: { 'iot/plugin/detail/index': { hidden: true } },
-      },
-    )
+    const catalog = catalogOf({
+      'iot/plugin/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '驱动插件')),
+      'iot/plugin/detail/index.vue': page(meta("parentName: '物联网'", '插件详情')),
+    })
     const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
     expect(paths).toEqual(['plugin', 'plugin/detail'])
   })
@@ -225,17 +213,13 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
     expect(paths).toEqual(['shou-li', 'shou-li/dai-ban'])
   })
 
-  it('显式 path 永远赢：配置给这一页的绝对 URL 不跟着目录走，未写的页面跟着目录走', () => {
-    const catalog = catalogOf(
-      {
-        '维修/placed/index.vue': page(meta("parentName: '维修管理'")),
-        '维保/保养/index.vue': page(meta("parentName: '维修管理'", '保养')),
-      },
-      {
-        directories: { 维修管理: '/custom' },
-        pages: { '维修/placed/index': { path: '/custom/place' } },
-      },
-    )
+  it('显式 path 永远赢：写了的页面不跟着目录走，未写的页面跟着目录走', () => {
+    const catalog = catalogOf({
+      '维修/placed/index.vue': page(
+        meta("parentName: '维修管理', parent: '/custom', path: '/custom/place'"),
+      ),
+      '维保/保养/index.vue': page(meta("parentName: '维修管理'", '保养')),
+    })
     const pages = catalog.menus.filter((menu) => menu.type === 2)
     expect(pages.find((menu) => menu.name === '故障上报记录')?.path).toBe('place')
     expect(pages.find((menu) => menu.name === '故障上报记录')?.parentMetaId).toBe('directory:/custom')
@@ -261,16 +245,14 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
     ).toThrow(/页面路径重复/)
   })
 
-  it('缺 pinyin-pro 时只有真正需要推导 URL 的页面报错', () => {
+  it('缺 pinyin-pro 时，页面自己钉了目录与 URL 就完全不推导', () => {
     const root = host(
-      { 'Reports/summary/index.vue': page(meta("parentName: '报表'", '汇总')) },
       {
-        withPinyin: false,
-        pagesConfig: {
-          directories: { 报表: '/reports' },
-          pages: { 'Reports/summary/index': { path: '/reports/summary' } },
-        },
+        'Reports/summary/index.vue': page(
+          meta("parentName: '报表', parent: '/reports', path: '/reports/summary'", '汇总'),
+        ),
       },
+      { withPinyin: false },
     )
     const catalog = collectMenuCatalog(root, [], ['src/views'])
     expect(catalog.menus.map((menu) => menu.path).sort()).toEqual(['/reports', 'summary'])
@@ -279,10 +261,9 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
 
 describe('页面身份：不再强制 v-meta:id', () => {
   it('没有 id 也能推导：组件路径去掉 /index', () => {
-    const catalog = catalogOf(
-      { 'iot/alert/config/index.vue': page(meta("parentName: '物联网'", '告警配置')) },
-      { directories: { 物联网: '/iot' } },
-    )
+    const catalog = catalogOf({
+      'iot/alert/config/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '告警配置')),
+    })
     expect(catalog.menus.find((menu) => menu.type === 2)?.metaId).toBe('demo:iot-alert-config')
   })
 

@@ -2,10 +2,10 @@
 // 用 node:test，与应用无关，随 studio 一起发布。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, readLiveMenuComponents, summarize } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTreeKitUsage, readLiveMenuComponents, summarize } from './index.mjs'
 
 const roots = []
 function fixture() {
@@ -306,36 +306,45 @@ test('相似别名不是 devtools 包，不误报', () => {
   assert.deepEqual(checkHostDependencies(root).problems, [])
 })
 
-// —— 第九条：页面锚点只写名字 + 共享目录在宿主目录表登记 ——
+// —— 第九条：页面锚点的字段必须在注册表里，共享目录必须在源码里钉住 URL ——
 //
-// `v-meta` 只写 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`，
-// 退役开关 / 路径归包根 `pages.config.json` 的 `pages`。目录若由某一页的 `parent` 钉住，
-// 那一页跟着它的包下线，URL 就退回中文名拼音：旧目录停用、目录授权丢失、下面页面从侧栏消失。
+// 早期版本要求页面锚点「只写名字」，其余字段进宿主的目录表与包根的页面覆盖表；
+// 那套旁路配置已经整层删除（同一份事实散在两个文件里，改一个 URL 要看两处），
+// 于是这一条只剩两件事：
+//   A. 页面锚点里出现的键必须是 `meta-fields.ts` 注册过的字段 —— 字段清单从那个文件抽取，
+//      单一事实源；未登记就报错并指路 `registerMetaField()`。
+//   B. 由 ≥2 个包供页面的中文目录，必须有一个页面用 `parent` 钉住 URL。没有旁路表兜底之后，
+//      这是「拆包不改 URL」的唯一保证；那一页跟着它的包下线，URL 就退回中文名拼音，
+//      `system_menu` 里按 URL 认领的旧目录行会停用，目录上的角色授权一并丢失。
+
+// 注册表直接读真实文件：门禁与测试共用同一份字段清单，夹具自己编一份就测不到真规则。
+const REGISTRY_SOURCE = readFileSync(
+  join(import.meta.dirname, '..', '..', 'packages', 'common', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts'),
+  'utf8'
+)
 
 function anchorPackage(root, dir, name, entries) {
+  write(root, 'studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts', REGISTRY_SOURCE)
   write(root, `studio/packages/biz/${dir}/package.json`, manifest(name))
   write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
   for (const [rel, meta] of entries) {
-    const content = meta.includes("v-meta=") || meta.startsWith('<') ? meta : `<template><div v-meta="{ ${meta} }" /></template>`
+    const content = meta.includes('v-meta=') || meta.startsWith('<') ? meta : `<template><div v-meta="{ ${meta} }" /></template>`
     write(root, `studio/packages/biz/${dir}/frontend/views/${rel}`, content)
   }
 }
-const hostDirectories = (root, directories) =>
-  write(root, 'ui/pages.config.json', JSON.stringify({ directories }))
 
-test('合规：两包共享「系统管理」，宿主目录表已登记，页面只写 parentName + name', () => {
+test('合规：两包共享「系统管理」，某页用 parent 钉了 URL，字段全在注册表里', () => {
   const root = fixture()
   anchorPackage(root, 'system-user', '@zjarlin/system-user', [
-    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
+    ['system/user/index.vue', "parentName: '系统管理', parent: '/system', name: '用户管理'"]
   ])
   anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
   ])
-  hostDirectories(root, { 系统管理: '/system' })
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('共享目录未在宿主目录表登记：报出目录名、包名与页面样例', () => {
+test('共享目录没有 parent：报出目录名、包名与页面样例', () => {
   const root = fixture()
   anchorPackage(root, 'system-user', '@zjarlin/system-user', [
     ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
@@ -343,48 +352,67 @@ test('共享目录未在宿主目录表登记：报出目录名、包名与页�
   anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
   ])
-  hostDirectories(root, {})
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /目录「系统管理」/)
   assert.match(problems[0], /system\/role/)
   assert.match(problems[0], /system-user/)
-  assert.match(problems[0], /directories/)
+  assert.match(problems[0], /parent/)
 })
 
-test('单包独占的目录未登记也不报（包不在，页面也不在，URL 不会漂）', () => {
+test('单包独占的目录没写 parent 也不报（包不在，页面也不在，URL 不会漂）', () => {
   const root = fixture()
   anchorPackage(root, 'demo', '@zjarlin/demo', [
     ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕'"],
     ['demo/other/index.vue', "parentName: '示例', name: '另一个示例'"]
   ])
-  hostDirectories(root, {})
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('页面写了 parent：报错，并指路本包 pages 配置', () => {
+test('同一目录的两页写了不同的 parent：报冲突，而不是后写的赢', () => {
   const root = fixture()
   anchorPackage(root, 'system-user', '@zjarlin/system-user', [
-    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+    ['system/user/index.vue', "parentName: '系统管理', parent: '/system', name: '用户管理'"]
   ])
-  hostDirectories(root, { 系统管理: '/system' })
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
+    ['system/role/index.vue', "parentName: '系统管理', parent: '/sys', name: '角色管理'"]
+  ])
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /system\/user\/index/)
-  assert.match(problems[0], /`parent`/)
-  assert.match(problems[0], /pages/)
+  assert.match(problems[0], /目录「系统管理」的 URL 冲突/)
+  assert.match(problems[0], /\/system/)
+  assert.match(problems[0], /\/sys/)
 })
 
-test('页面写了 path / hidden：各报一条', () => {
+test('页面锚点写了未登记的字段：报错并指路 registerMetaField', () => {
   const root = fixture()
-  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
-    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理', path: '/system/user', hidden: true"]
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', mobilScreen: true"]
   ])
-  hostDirectories(root, { 系统管理: '/system' })
   const { problems } = checkPageAnchorSettings(root)
-  assert.equal(problems.length, 2)
-  assert.ok(problems.some((p) => /`path`/.test(p)), problems.join('\n'))
-  assert.ok(problems.some((p) => /`hidden`/.test(p)), problems.join('\n'))
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /`mobilScreen`/)
+  assert.match(problems[0], /registerMetaField/)
+  // 报错文案要给出可用字段，免得再猜一遍。
+  assert.match(problems[0], /mobileScreen/)
+})
+
+test('mobileScreen 是内置字段：写在页面锚点上放行，不误报', () => {
+  const root = fixture()
+  anchorPackage(root, 'field', '@zjarlin/field', [
+    ['field/task/index.vue', "parentName: '现场作业', name: '现场任务', mobileScreen: true"]
+  ])
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('页面锚点把字段值当键写：单独指路「是不是漏了引号」', () => {
+  const root = fixture()
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', boolean: true"]
+  ])
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /像字段值而不是字段名/)
 })
 
 test('旧名 group：报错并指路 parentName', () => {
@@ -392,7 +420,6 @@ test('旧名 group：报错并指路 parentName', () => {
   anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "group: '系统管理', name: '角色管理'"]
   ])
-  hostDirectories(root, { 系统管理: '/system' })
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /system\/role\/index/)
@@ -405,38 +432,178 @@ test('按钮上的 v-meta 带 permission：页面锚点合规时不被误报', (
   anchorPackage(root, 'system-user', '@zjarlin/system-user', [
     [
       'system/user/index.vue',
-      "import Btn from './buttons.vue'\n<template><div v-meta=\"{ parentName: '系统管理', name: '用户管理' }\">" +
+      "import Btn from './buttons.vue'\n<template><div v-meta=\"{ parentName: '系统管理', parent: '/system', name: '用户管理' }\">" +
         "<el-button v-meta=\"{ name: '新增', permission: 'system:user:create' }\">新增</el-button></div></template>"
     ]
   ])
-  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
-    ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
-  ])
-  hostDirectories(root, { 系统管理: '/system' })
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('非页面功能字段（desc / id / page / directory）放行，不误报', () => {
+test('非菜单语义的字段（desc / page / directory）都在注册表里，放行', () => {
   const root = fixture()
   anchorPackage(root, 'demo', '@zjarlin/demo', [
-    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', desc: '说明', id: 'demo-screen', page: 'list', directory: 'demo'"]
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', desc: '说明', page: 'list', directory: 'demo'"]
   ])
-  hostDirectories(root, {})
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('ui/pages.config.json 是坏 JSON：报一条而不抛错', () => {
+test('注册表文件缺失：点名缺哪个文件，不静默放行', () => {
   const root = fixture()
-  // 单包独占的目录不触发「未登记」，确保这里只留下 JSON 解析这一条。
-  anchorPackage(root, 'demo', '@zjarlin/demo', [
-    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕'"]
-  ])
-  write(root, 'ui/pages.config.json', '{ "directories": ')
-  const { problems } = checkPageAnchorSettings(root)
+  write(root, 'studio/packages/biz/demo/package.json', manifest('@zjarlin/demo'))
+  write(root, 'studio/packages/biz/demo/pages.ts', pages)
+  write(root, 'studio/packages/biz/demo/frontend/views/demo/screen/index.vue', '<template><div /></template>')
+  assert.throws(() => checkPageAnchorSettings(root), /找不到 v-meta 字段注册表/)
+})
+
+// —— 第十二条：源码里禁止出现旁路页面配置 ——
+//
+// 页面的事实只写在它自己的 `v-meta` 里；`pages.config.json` 那一套（宿主目录表 + 各包页面覆盖）
+// 曾让「改 .vue 没反应」，已整层删除。这里固化成静态检查，防止它以任何形式复活。
+
+test('干净仓库：没有任何 pages.config 文件或引用，不报', () => {
+  const root = fixture()
+  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'ui/src/router.ts', "import catalog from 'virtual:page-catalog'\nexport const x = catalog\n")
+  write(root, 'ui/src/pages.json', JSON.stringify({ ok: true }))
+  assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
+})
+
+test('旁路配置文件复活：点名文件与正确落点', () => {
+  const root = fixture()
+  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'ui/pages.config.json', JSON.stringify({ directories: {} }))
+  write(root, 'studio/packages/biz/iot-alert/pages.config.json', JSON.stringify({ pages: {} }))
+  const { problems } = checkNoSidecarPageConfig(root)
+  assert.equal(problems.length, 2)
+  assert.ok(problems.some((p) => p.includes('ui/pages.config.json')))
+  assert.ok(problems.some((p) => p.includes('studio/packages/biz/iot-alert/pages.config.json')))
+  for (const p of problems) assert.match(p, /v-meta/)
+})
+
+test('源码里还在读这份配置：删了文件也要报，不留静默死路径', () => {
+  const root = fixture()
+  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'ui/src/settings.ts', "export const file = 'pages.config.json'\n")
+  write(root, 'studio/packages/biz/iot-alert/pages.ts', "// 读 pages.config.json\nexport const pages = {}\n")
+  const { problems } = checkNoSidecarPageConfig(root)
+  assert.equal(problems.length, 2)
+  assert.ok(problems.every((p) => /不允许引用/.test(p)))
+})
+
+test('文档里写这个名字不受限：解释「为什么不要这么做」必须能提到它', () => {
+  const root = fixture()
+  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'docs/features/v-meta-config/README.md', '曾经的 pages.config.json 已删除\n')
+  write(root, 'studio/packages/biz/iot-alert/README.md', '不再有 pages.config.json\n')
+  assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
+})
+
+test('构建产物与 node_modules 不参与判定', () => {
+  const root = fixture()
+  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'ui/dist/notes.ts', "export const f = 'pages.config.json'\n")
+  write(root, 'ui/node_modules/dep/index.ts', "export const f = 'pages.config.json'\n")
+  assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
+})
+
+// —— 第十三条：树操作统一走 tree-kit ——
+
+/** 造一个落在门禁扫描范围内的文件。 */
+const treeScopeFile = (root, rel, content) => write(root, `studio/packages/system/system-user/backend/${rel}`, content)
+
+test('树操作：用了 tree-kit 的文件不再查手写模式', () => {
+  const root = fixture()
+  treeScopeFile(root, 'tree.ts',
+    "import { listToTree } from '@zjarlin/tree-kit/shared'\n" +
+    'const childrenByParent = new Map()\n')
+  assert.deepEqual(checkTreeKitUsage(root).problems, [])
+})
+
+test('树操作：手写「父 → 子」分组表被拦', () => {
+  const root = fixture()
+  treeScopeFile(root, 'tree.ts', 'export function build(rows) {\n  const childrenByParent = new Map()\n}\n')
+  const { problems } = checkTreeKitUsage(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /ui\/pages\.config\.json 不是合法 JSON/)
+  assert.match(problems[0], /分组表/)
+  assert.match(problems[0], /tree-kit/)
+})
+
+test('树操作：手写递归建树被拦', () => {
+  const root = fixture()
+  treeScopeFile(root, 'tree.ts', 'const buildNode = (row) => ({ ...row })\n')
+  assert.match(checkTreeKitUsage(root).problems[0] ?? '', /递归建树/)
+})
+
+test('树操作：`node.children.push()` 被拦，但拼请求体数组不算', () => {
+  const root = fixture()
+  treeScopeFile(root, 'a.ts', 'parent.children.push(node)\n')
+  assert.match(checkTreeKitUsage(root).problems[0] ?? '', /挂子节点/)
+
+  const ok = fixture()
+  // `children.push(childOf(...))` 是在拼请求体数组，与树无关（menu-write.ts 就是这种）。
+  treeScopeFile(ok, 'b.ts', 'children.push(childOf(element))\n')
+  assert.deepEqual(checkTreeKitUsage(ok).problems, [])
+})
+
+test('树操作：测试文件与扫描范围外的文件不受限', () => {
+  const root = fixture()
+  treeScopeFile(root, 'tests/tree.test.ts', 'const buildNode = (row) => row\n')
+  write(root, 'studio/packages/biz/scada-editor/frontend/graphics/x.ts', 'const buildNode = (n) => n\n')
+  assert.deepEqual(checkTreeKitUsage(root).problems, [])
+})
+
+// —— 第十四条：菜单显隐只有一个判据（后端 `visible` / 源码 `hidden`） ——
+
+/** 造一个落在菜单语义扫描范围内的文件。 */
+const menuScopeFile = (root, rel, content) =>
+  write(root, `studio/packages/common/ui-kit/frontend/features/navigation/${rel}`, content)
+
+test('菜单显隐：干净仓库不报，侧栏抽屉按屏宽收起不算违规', () => {
+  const root = fixture()
+  menuScopeFile(root, 'catalog.mjs',
+    'export const isMenuVisible = (row) => ![false, 0, \'false\', \'0\'].includes(row?.visible)\n')
+  // 「窄屏收起侧栏」是壳的外观，不是菜单显隐；只看同一行里既有 isMobile 又有 filter 的组合。
+  write(root, 'studio/packages/common/layout/frontend/AdminLayout.vue',
+    '<script setup>\nconst collapsed = computed(() => settings.collapsed && !isMobile.value)\n</script>\n')
+  assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
+})
+
+test('菜单显隐：只对一端生效的字段被拦，文案指向唯一判据', () => {
+  for (const field of ['mobileHidden', 'hideOnMobile', 'desktopOnly', 'mobileVisible']) {
+    const root = fixture()
+    menuScopeFile(root, 'types.ts', `export interface Row { ${field}?: boolean }\n`)
+    const { problems } = checkSingleMenuVisibility(root)
+    assert.equal(problems.length, 1, field)
+    assert.match(problems[0], new RegExp('`' + field + '`'))
+    assert.match(problems[0], /visible/)
+    assert.match(problems[0], /MENU_ITEMS/)
+    assert.match(problems[0], /MOBILE_NAV_SLOT/)
+  }
+})
+
+test('菜单显隐：按屏宽过滤菜单被拦，纯屏宽判断不误伤', () => {
+  const root = fixture()
+  // 真实坏法：同一行里既看屏宽又过滤菜单（「手机上只留三项」这类自作主张）。
+  menuScopeFile(root, 'useMenuNavigation.ts',
+    'const rows = menus.filter((row) => row.visible)\nconst visible = rows.filter((row) => !isMobile || row.mobile)\n')
+  const { problems } = checkSingleMenuVisibility(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /按屏宽过滤/)
+  assert.match(problems[0], /isMobile/)
+
+  // 同一文件里屏宽与 filter 不在同一行：不报（那是两件独立的事）。
+  const ok = fixture()
+  menuScopeFile(ok, 'useMenuNavigation.ts',
+    'const isMobile = ref(false)\nconst rows = menus.filter((row) => row.visible)\n')
+  assert.deepEqual(checkSingleMenuVisibility(ok).problems, [])
+})
+
+test('菜单显隐：测试文件与扫描范围外的文件不受限', () => {
+  const root = fixture()
+  write(root, 'studio/packages/common/ui-kit/frontend/features/navigation/catalog.test.mjs',
+    "const row = { mobileHidden: true }\n")
+  write(root, 'studio/packages/biz/scada-editor/frontend/graphics/mobileHidden.ts', 'export const d = 1\n')
+  assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
 })
 
 test.after(() => cleanup())
-
-

@@ -12,6 +12,8 @@
  * 浏览器内处理器用的是同一份实现。
  */
 export {
+  ApiController,
+  routeAppsOf,
   defineRouteApp,
   NOT_HANDLED,
   type AnyElysia,

@@ -33,7 +33,7 @@
           <el-tree
             ref="treeRef"
             :data="menuOptions"
-            :props="defaultProps"
+            :props="defaultTreeProps"
             empty-text="加载中，请稍候"
             node-key="id"
             show-checkbox
@@ -66,7 +66,7 @@ import { inject } from 'vue'
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { ElTree } from 'element-plus'
@@ -107,7 +107,7 @@ const open = async (type: string, id?: number) => {
   formType.value = type
   resetForm()
   // 加载 Menu 列表。注意，必须放在前面，不然下面 setChecked 没数据节点
-  menuOptions.value = handleTree(await menu.getSimpleMenusList())
+  menuOptions.value = listToTree(await menu.getSimpleMenusList())
   // 修改时，设置数据
   if (id) {
     formLoading.value = true

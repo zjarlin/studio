@@ -1,4 +1,5 @@
 import { affectedOf, bindId, repoOf } from '@zjarlin/entity-model/backend'
+import { listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import type { DbConnection } from '@zjarlin/platform-db/backend'
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import type {
@@ -427,46 +428,37 @@ function hasEnabledAncestors(row: MenuRow, allRows: readonly MenuRow[]): boolean
   return true
 }
 
+/**
+ * 行 → 权限树。
+ *
+ * 建树与剪枝在 tree-kit，这一层只留三件协议事实：
+ *
+ * 1. `parent_id = 0`（以及 `null`）都是「挂到根」。tree-kit 不认这条业务约定，
+ *    所以先归一成 `null` 再交给它。
+ * 2. `parentId` 在响应里**始终是字符串 `'0'`**（旧管理端协议如此），因此建完树要贴回原值，
+ *    不能让归一化用的 `null` 漏到线格式里。
+ * 3. 叶子必须带 `children: []`，前端用 `children.length` 判层级。
+ */
 function buildMenuTree(rows: readonly MenuRow[]): MenuNode[] {
-  const nodes = new Map<string, MutableMenuNode>()
-  for (const row of rows) {
-    nodes.set(String(row.id), menuNodeOf(row))
-  }
-  const roots: MutableMenuNode[] = []
-  for (const row of rows) {
-    const node = nodes.get(String(row.id))
-    if (node === undefined) {
-      continue
-    }
+  const originalParentId = new Map<string, string>()
+  const normalized = rows.map((row) => {
+    const id = String(row.id)
     const parentId = row.parent_id === null ? '0' : String(row.parent_id)
-    const parent = parentId === '0' ? undefined : nodes.get(parentId)
-    if (parent === undefined) {
-      roots.push(node)
-      continue
-    }
-    parent.children.push(node)
-  }
-  return roots
+    originalParentId.set(id, parentId)
+    return { ...row, id, parent_id: parentId === '0' ? null : parentId, node: menuNodeOf(row) }
+  })
+  // 行里叫 `parent_id`（数据库列名），tree-kit 默认认 `parentId`：传字段映射。
+  const tree = listToTree(normalized, { parentId: 'parent_id' })
+  return treeMap(tree, {
+    conversion: (row) => ({
+      ...row.node,
+      parentId: originalParentId.get(String(row.id)) ?? row.node.parentId,
+      children: [] as MenuNode[]
+    })
+  })
 }
 
-interface MutableMenuNode {
-  readonly id: string
-  readonly parentId: string
-  readonly name: string
-  readonly path: string
-  readonly component?: string
-  readonly componentName?: string
-  readonly icon?: string
-  readonly visible: boolean
-  readonly keepAlive: boolean
-  readonly alwaysShow: boolean
-  readonly type: number
-  readonly status: number
-  readonly sort: number
-  readonly children: MutableMenuNode[]
-}
-
-function menuNodeOf(row: MenuRow): MutableMenuNode {
+function menuNodeOf(row: MenuRow): MenuNode {
   const parentId = row.parent_id === null ? '0' : String(row.parent_id)
   const path = declaredMenuPath(row.path)
   const component = optionalText(row.component)

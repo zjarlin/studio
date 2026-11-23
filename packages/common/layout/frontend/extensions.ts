@@ -1,4 +1,10 @@
-import { onScopeDispose, shallowRef, type Component, type InjectionKey } from 'vue'
+import {
+  onScopeDispose,
+  shallowRef,
+  type Component,
+  type ComputedRef,
+  type InjectionKey,
+} from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { Context, Service, type Plugin } from '@deepseek-ai/cordis'
 import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
@@ -9,6 +15,28 @@ export const LAYOUT_HEADER_SLOT = Symbol.for('zjarlin.layout.header')
 /** 移动业务壳私有的顶栏和底部操作区，不复用管理后台的入口。 */
 export const MOBILE_HEADER_SLOT = Symbol.for('zjarlin.layout.mobile-header')
 export const MOBILE_FOOTER_SLOT = Symbol.for('zjarlin.layout.mobile-footer')
+
+/**
+ * 移动壳的导航区（可选）。默认空着 —— 现场页多数只有一个任务；要挂导航条就在这里注册。
+ *
+ * 注册的组件若需要菜单数据，inject `MENU_ITEMS`（后台侧栏读的同一份），
+ * 所以显隐只有一个判据：后端行的 `visible`（源码 `v-meta.hidden`）。移动端想少一个入口，
+ * 是「不注册这个导航条」或「注册时不渲染那个条目」，而不是给菜单行加一个只有一端认识的
+ * 字段 —— 那会让同一行在两端有两种含义。
+ */
+export const MOBILE_NAV_SLOT = Symbol.for('zjarlin.layout.mobile-nav')
+
+/**
+ * 两个壳共用的菜单项（导航树 → `NavigationItem[]`）。
+ *
+ * 由 `SessionLayout` 算**一次**再注入：后台侧栏与移动端的任何导航条都读这同一个计算值，
+ * 于是「菜单怎么遍历、哪些算可见」在整份应用里只有一份实现。
+ *
+ * 这就是为什么移动端不存在自己的显隐规则：显隐的唯一判据是后端菜单行的 `visible`
+ * （源码里 `v-meta` 的 `hidden`），`AdminLayout` 与移动壳都只是消费者。
+ */
+export const MENU_ITEMS: InjectionKey<ComputedRef<NavigationItem[]>> =
+  Symbol.for('zjarlin.layout.menu-items')
 
 /** 侧栏右键管理扩展点。业务包通过这个 token 注入菜单管理层。 */
 export const LAYOUT_SIDEBAR_MENU_ADMIN_SLOT = Symbol.for('zjarlin.layout.sidebar-menu-admin')
@@ -88,6 +116,7 @@ export type LayoutContribution = SlotEntries[LayoutSlot]
 interface SlotEntries {
   [LAYOUT_HEADER_SLOT]: LayoutHeaderContribution
   [MOBILE_HEADER_SLOT]: MobileLayoutContribution
+  [MOBILE_NAV_SLOT]: MobileLayoutContribution
   [MOBILE_FOOTER_SLOT]: MobileLayoutContribution
   [LAYOUT_SETTINGS_SLOT]: SettingsTabContribution
   [LAYOUT_SIDEBAR_MENU_ADMIN_SLOT]: LayoutSidebarMenuAdminContribution

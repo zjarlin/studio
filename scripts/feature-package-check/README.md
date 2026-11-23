@@ -34,9 +34,11 @@
 | 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
 | 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
 | 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
-| 9 | 页面锚点只写名字：`v-meta` 只许 `parentName` + `name`；由 ≥2 个包供页面的目录必须在宿主 `ui/pages.config.json` 的 `directories` 登记 | 页面自带 `parent` / `path` → 拆包时目录滑回拼音、旧目录停用、目录授权丢失；共享目录未登记同理 |
+| 9 | 页面锚点字段可解释：`v-meta` 的每个键都必须在 `meta-fields.ts` 注册过；由 ≥2 个包供页面的目录必须有一个页面写 `parent` 钉住 URL | 拼成 `mobilScreen` 不报错、静默不生效；共享目录没人钉 URL → 拆包时滑回拼音、旧目录停用、目录授权丢失 |
 | 10 | 组态能力包的包级边界：清单契约、跨包相对路径、伸手进别人 `frontend/*`（或历史 `src/*`）、包级成环、模板/样式引用可解析（`boundaries.mjs`） | 组态的能力包（kernel / host / widgets / fbd / cad / editor / agent / flow）一个页面都没有，前 9 条一条都轮不到它们 |
 | 11 | 宿主验收脚本的别名加载器：裸 `node` 起的脚本，闭包里命中 studio 源码别名就必须带 `--import register-dependencies.mjs`（`host-scripts.mjs`） | 拆包后 studio 内部按 `@canvas-kernel/*` 互引，裸 `node` 一进模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 中断整条流水线 |
+| 12 | 源码里没有旁路页面配置：`pages.config.json` / `pages.config.schema.json` 既不能存在于磁盘，也不能在源码里被引用（`checkNoSidecarPageConfig`） | 把页面字段搬回 JSON 就等于把「改 .vue 没反应」这个坑埋回去；删了文件却留着读取路径更糟——静默走默认值 |
+| 13 | 树操作只有一个实现：扫描范围内的源码不允许手写「父 → 子」分组表、递归建树、挂子节点，必须用 `@zjarlin/tree-kit`（`checkTreeKitUsage`） | 转树在这仓里被手写过六遍，每份都带自己的坑；再写一份就是第七遍 |
 
 ### 第 8 条：装得上才算「装一个依赖」
 
@@ -66,49 +68,116 @@ component 的现行状态从仓库里两种真实写法合成：
 （如靠本地代码生成页解析的 `generated/Xxx/index`）猜归属：宁可漏掉一个已经死掉的历史路径，
 也不误报活页面。
 
-### 第 9 条：拆包不该改变任何一个 URL
+### 第 9 条：字段必须有解释，URL 必须有人钉
 
-页面锚点 `v-meta` 只回答两件事：这页叫什么、挂在哪个中文目录下。
+页面锚点 `v-meta` 里的每一个键，都必须在 `permission-meta` 的 `meta-fields.ts` 里登记过
+（`BUILTIN_META_FIELDS` 或 `registerMetaField()`）。这条门禁的字段清单**从那个文件里抽**，
+不在这里再抄一份——抄一份的下场是两处慢慢分叉，然后采集器认的字段和门禁认的字段不是同一批。
+
+为什么逐键校验：采集器对未登记字段的处理是「原样透传、不报错」（扩展要能加自己的字段），
+所以 `mobilScreen: true` 这种拼写错误一路安静通过，只表现为「这一页没有变成移动壳」。
+唯一能在合并前发现它的地方就是这道门禁。
+
+`v-meta` 的字段分三类归属，全部写在模板里：
+
+| 写什么 | 谁读 | 说明 |
+| --- | --- | --- |
+| `name` / `parentName`（旧名 `group`） | 采集器 | 这页叫什么、挂在哪个中文目录下 |
+| `parent`（钉目录 URL）、`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | 采集器 | 页面自己的功能字段，跟着页面走 |
+| `mobileScreen` | 采集器 → 路由 `meta` → `SessionLayout` | 这一页渲染在移动业务壳里，不进后台侧栏/页签 |
+| `icon` / `order` | 后端菜单配置 | 采集只在首次生效；管理员界面能改，所以写了会劝删 |
+
+字段「谁读、什么类型」只有 `meta-fields.ts` 一处定义；字段清单看
+[permission-meta 的字段注册表](../../packages/common/permission-meta/README.md#字段注册表)。
+
+目录 URL 是这套设计里唯一需要跨文件协调的东西：它必须写在某个页面的 `parent` 上。
 
 ```vue
-<div v-meta="{ parentName: '系统管理', name: '用户管理' }" />
+<div v-meta="{ parentName: '系统管理', parent: '/system', name: '用户管理' }" />
 ```
 
-目录的 URL 与页面的功能性字段（`path` / `hidden` / `disabled` / `button` / `permission` /
-`keepAlive` / `alwaysShow` / `icon` / `order`）**不写在模板里**，分两处：
-
-| 写什么 | 写在哪 | 谁读 |
-| --- | --- | --- |
-| 中文目录名 → URL 前缀（`系统管理: '/system'`） | **宿主** `ui/pages.config.json` 的 `directories` | 应用路由命名空间，不归任何页面包 |
-| 页面覆盖字段（`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`） | **包根** `pages.config.json` 的 `pages`（键是相对页面目录的组件路径，不带 `.vue`） | 跟着提供页面的包一起走 |
-| 这页叫什么、挂在哪个目录下 | 页面 `v-meta` 的 `name` + `parentName` | 页面自己 |
-
-为什么必须分开：目录属于**应用的路由命名空间**。URL 一旦由某个页面上的 `parent` 钉住，
-那一页跟着它的包一起下线，目录就退回中文名拼音——`system_menu` 里旧目录行按 URL 认领不到 →
-停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。页面本身没坏，
-但管理员看到的是「功能没了」。这是拆包时唯一会咬人的隐式耦合：
+为什么会咬人：URL 一旦由某个页面钉住，那一页跟着它的包一起下线，目录就退回中文名拼音——
+`system_menu` 里旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，
+下面所有页面从侧栏消失。页面本身没坏，但管理员看到的是「功能没了」。本仓的真实分布：
 
 ```
-系统管理  /system  10 个包 26 页 153 钮   ← 旧写法里只由 system-user 的 system/user/index.vue 钉住
+系统管理  /system  10 个包 26 页 153 钮   ← 由 system-user 的 system/user/index.vue 钉住
 基础设施  /infra    4 个包  6 页  31 钮
 物联网    /iot      5 个包  9 页  53 钮
 ```
 
 所以门禁分两半，都要为 0：
 
-**A. 页面锚点只许写名字。** 每个 `.vue` 的页面锚点（文件里第一个 `v-meta` 对象，以及任何带
-`parentName` / `group` 的对象）只允许 `name` / `parentName`；出现 `parent`、`path`、`hidden`、
-`disabled`、`button`、`permission`、`keepAlive`、`alwaysShow`、`icon`、`order` 就报错，
-并指路本包 `pages.config.json` 的 `pages`。旧名 `group` 单独报、指路 `parentName`。
-按钮上的 `v-meta`（没有 `parentName` 且不是文件首个对象）不参与——按钮写 `permission` 是既有合法写法。
+**A. 字段可解释。** 页面锚点（文件里第一个 `v-meta` 对象，以及任何带 `parentName` / `group`
+的对象）里的每个键都必须登记过；未登记就报错、列出可用字段、指路 `registerMetaField()`。
+把字段值当键写（`boolean: true`）单独给一句「是不是漏了引号」。旧名 `group` 报错并指路
+`parentName`。按钮上的 `v-meta`（没有 `parentName` 且不是文件首个对象）只查前两条——
+按钮写 `permission` 是既有合法写法。
 
-**B. 共享目录必须在宿主目录表登记。** 由 ≥2 个包供页面的中文目录，必须在
-宿主 `ui/pages.config.json` 的 `directories` 里写 `<中文名>: '<URL>'`；未登记就报错，
-点名目录 + 包清单 + 页面样例。单包独占的目录不强制登记——包不在，页面也不在，URL 不会漂。
-`ui/pages.config.json` 不存在按空表处理；存在但不是合法 JSON 时只报一条，不中断判定。
+**B. 共享目录必须有人钉 URL。** 由 ≥2 个包供页面的中文目录，必须有一个页面写
+`parent: '/前缀'`；没人写就报错，点名目录 + 包清单 + 页面样例。单包独占的目录不强制——
+包不在，页面也不在，URL 不会漂。多处写了不同 `parent` 报冲突，不按「后写的赢」处理。
 
 验收口径：`node studio/scripts/feature-package-check/cli.mjs .` 为 0 项；再**逐个把某个包从
-宿主依赖里去掉重算**，目录 URL 不变（现在由宿主目录表保证，不再依赖某一页还在不在）。
+宿主依赖里去掉重算**，目录 URL 不变——现在这件事只能靠源码里的 `parent` 保证，
+所以去掉的恰好是钉 URL 的那一页时，门禁会报出来，这正是它存在的理由。
+
+### 第 12 条：页面配置不允许再走旁路
+
+页面的事实只能写在它自己的 `.vue` 的 `v-meta` 里。这条门禁阻挡的是一个**已经被判定为方向错误、
+并整层删除**的设计复活：
+
+| 曾经的落点 | 放什么 | 为什么删 |
+| --- | --- | --- |
+| 宿主 `ui/pages.config.json` | 目录表（中文名 → URL 前缀） | 改一个目录 URL 要看两个文件；第三条依赖它的包不知道这套 schema |
+| 各页面包根 `pages.config.json` | 页面覆盖（`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`） | 同一个页面要读两个文件才知道它是什么，改 `.vue` 常常「没反应」 |
+| `permission-meta/pages.config.schema.json` | 上面两份的 JSON Schema | 字段白名单在采集器里还有第二份；加一个 `mobileScreen` 要改三处 |
+| `permission-meta/src/catalog/page-settings.ts` | 读写、白名单、错误文案 | 旁路层的中枢，没了它其余三份自然失效 |
+
+判据两条，都要为 0：
+
+- **A. 磁盘上没有这类文件。** 扫 `ui/` 与 `studio/packages/`，文件名以 `pages.config` 开头的
+  源码文件一律报错，文案指路「字段写 `v-meta`、目录 URL 写 `parent`」。
+- **B. 源码里不引用它。** 扫 `ui/` 与 `studio/packages/` 下的
+  `.vue` / `.ts` / `.tsx` / `.mts` / `.cts` / `.mjs` / `.cjs` / `.js` / `.json`，
+  出现 `pages.config` 就报错。只删文件不删读取路径更危险——代码会走「读不到就取默认值」，
+  表现为「这个字段怎么设都没用」。
+
+`.md` / `.feature` 不受限：解释「为什么不要这么做」时必须能写出这个名字，否则文档没法讲清历史。
+构建产物（`dist`）与 `node_modules` 也跳过——那些是别人写的内容。
+
+回归在 `index.test.mjs` 的「源码里禁止出现旁路页面配置」五条：干净仓库不误报、文件复活被抓、
+源码引用被抓、文档豁免、产物豁免。
+
+### 第 13 条：树操作只有一个实现
+
+平铺列表转树在这个仓里被手写过 **六遍**：菜单树、部门树、地区树、产品/设备分类树、
+壳导航树、鉴权树。每一份都带着自己的坑，而且坑还不一样：
+
+| 坑 | 谁踩过 |
+| --- | --- |
+| 直接给入参挂 `children`，同一份数据调两次就把上一轮的子节点带进下一轮 | 旧 `ui-kit/utils/tree.ts` |
+| 叶子挂 `children: []`，被表格/树组件判成「有子节点」并画出展开箭头 | 旧 `buildAreaTree` / `buildMenuTree` |
+| 成环时死循环（`Set.add` 返回值恒真，写进 `while` 条件等于没防护） | `validateMenuParentChange` 真红过一次 |
+| 成环时静默丢节点 | 旧分类树 |
+| 剪枝时把未命中的子节点一起带出去（`{ ...node }` 展开的副产物） | 旧 `buildCategoryTree` |
+
+现在这些语义只在 `@zjarlin/tree-kit` 里实现一次，并由它自己的 38 条用例固定：
+`listToTree` / `treeToList` / `eachTree`（带 `parent` / `depth` 上下文）/ `findNode` /
+`findNodeAll` / `findPath` / `findPathAll` / `findParentId` / `filterTree` / `treeMap` /
+`withoutSubtree` / `removeNode` / `dropUnreachable` / `defaultTreeProps`。
+
+判据是三条正则，只认树语义的标识符：
+
+- `childrenByParent* = new Map` —— 手写「父 → 子」分组表；
+- `const buildNode = (` —— 手写递归建树；
+- `.children.push(` —— 手写挂子节点（**不带** `.` 前缀的 `children.push(...)` 不算：
+  那是在拼请求体数组，`menu-write.ts` 就是这种）。
+
+扫描范围刻意只有「已知会做树操作」的目录（导航、布局、菜单/部门/地区/鉴权/租户、IoT 分类），
+不覆盖全仓：`permission-meta` 的模板树是 Vue AST，`scada-editor` 的是绘图图元，
+两者都不该套这份契约。文件里已经 `from '@zjarlin/tree-kit'` 的也跳过——
+它可能确实要自己控制遍历顺序。
 
 ## 用法
 

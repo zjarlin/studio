@@ -1,25 +1,23 @@
 // 内置的菜单贡献者：把模板里的 v-meta 解释成一棵「名字树」。
 //
-// 一句话规则：**页面只说它是谁（`parentName` + `name`），URL 与退役开关写在配置里。**
-// - 页面锚点只写两个字段：`{ parentName: '物联网', name: '数据桥接' }`。
-//   目录 URL 由宿主 `pages.config.json` 的 `directories` 钉住，页面的 `path` / `hidden` /
-//   `disabled` / `button` / `permission` / `keepAlive` 写在 `pages.config.json` 的 `pages`
-//   （包内那份跟页面一起走，宿主那份管宿主自己的页面）。
+// 一句话规则：**页面的全部事实只写在它自己的 `v-meta` 里，没有任何旁路配置文件。**
+// - 页面锚点：`{ parentName: '物联网', name: '数据桥接' }` 是最小写法。
+// - 要钉死 URL 就写 `path`；要退役就写 `hidden` / `disabled`；要权限就写 `permission`。
+//   字段全集见 `meta-fields.ts` 的 `BUILTIN_META_FIELDS`，扩展可以 `registerMetaField()` 加自己的。
+// - 目录 URL 优先取「同一目录下任意页面写的 `parent`」，其次中文名拼音。
+//   这样应用的路由命名空间仍由一个地方决定，而不是散在几十个文件里各抄一遍。
 // - 页面 = 模板最外层那个标记（存量页面都写在最外层，所以 `page: true` 也能省）。
-// - 目录是虚拟的：只写中文名就能建，可以一层套一层；目录 path 优先取配置，其次拼音。
 // - 路径缺省 = 文件位置：`Repair/faultList/index.vue` + `维修管理` → `faultList`。
 //   名字会改、URL 不该跟着改，所以页面根本不看中文名。
 // - 按钮不用写 v-meta：`el-button` 的插槽文案就是名字，同元素上的 `v-hasPermi` 就是权限码。
 //
 // 同一个中文名只能对应一个目录、两条页面推导出同一个 URL，都会直接构建失败而不是静默挑一个 ——
 // 那种错误只会在点进菜单、或后端把两条菜单并成一条时才发现。
-//
-// 兼容：v-meta 里显式写的 `parent` / `path` / 功能字段仍然优先于配置（第三方页面包、存量宿主）。
-// 本仓自己的页面不再这么写，配置与 v-meta 冲突时以 v-meta 为准（配置只是默认值）。
 import path from 'node:path'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import {
   META_DIRECTIVE,
+  describeNode,
   directivesNamed,
   isComponentTag,
   isTemplateTag,
@@ -35,31 +33,8 @@ import type {
   CatalogSourceFile,
   MenuDeclaration,
 } from './contracts.ts'
-import {
-  loadPageSettings,
-  overrideOf,
-  packageSettingsFile,
-  type PageOverride,
-  type PageSettings,
-} from './page-settings.ts'
+import { metaBoolean, validateMetaFields } from './meta-fields.ts'
 import { slugSegment } from './pinyin-slug.ts'
-
-/**
- * 页面锚点里应当写进 `pages.config.json` 的字段。
- *
- * `parent` 也在列：父级目录的中文名（`parentName`）已经能定位目录，目录 URL 归宿主 `directories`；
- * 页面再写绝对路径等于把「应用的目录表」抄进每个 .vue，拆包 / 改 URL 都要满仓搜。
- */
-const MISPLACED_PAGE_FIELDS = [
-  'parent',
-  'path',
-  'hidden',
-  'disabled',
-  'button',
-  'permission',
-  'keepAlive',
-  'alwaysShow',
-] as const
 
 /** 自动采集的按钮：名字来自文案，不占用 v-meta。 */
 interface AutoButton {
@@ -137,8 +112,6 @@ interface Draft {
 
 /** 跨文件状态：扫描顺序不保证，页面可能排在它引用的壳文件之后。 */
 interface ScanState {
-  /** 本次构建读到的 `pages.config.json`（目录表 + 页面覆盖）；每次 beforeScan 重读。 */
-  settings: PageSettings | undefined
   /** 被别的页面锚点当成「页面壳」的文件（绝对路径）；这些文件自己的按钮已经挂到别处。 */
   shells: Set<string>
   /** 没有页面锚点、却有权限码的文件：等全部扫完再决定要不要点名（可能只是壳）。 */
@@ -155,15 +128,14 @@ interface OrphanCandidate {
 export function menuCatalogExtension(): CatalogExtension {
   let raws: RawNode[] = []
   let context: CatalogContext | undefined
-  let state: ScanState = { settings: undefined, shells: new Set(), orphans: [] }
+  let state: ScanState = { shells: new Set(), orphans: [] }
   return {
     name: 'menu',
     provides: ['menu'],
     beforeScan(scanContext) {
       context = scanContext
       raws = []
-      // 配置在 beforeScan 读一次：同一次构建里扫几百个文件不该反复读同一份 JSON。
-      state = { settings: loadPageSettings(scanContext), shells: new Set(), orphans: [] }
+      state = { shells: new Set(), orphans: [] }
     },
     scanFile(file) {
       if (file.ast === undefined) return
@@ -183,7 +155,7 @@ export function menuCatalogExtension(): CatalogExtension {
             `${orphan.codes.join('、')}；给模板最外层加 v-meta="{ parentName: '…', name: '…' }" 即可`,
         )
       }
-      for (const menu of buildMenus(raws, scanContext, state.settings)) draft.addMenu(menu)
+      for (const menu of buildMenus(raws, scanContext)) draft.addMenu(menu)
     },
   }
 }
@@ -244,17 +216,10 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
   const component = file.relativePath.replace(/\.vue$/, '').replaceAll('\\', '/')
 
   const raws: RawNode[] = []
-  const page = rawOf(
-    file,
-    pageRecord,
-    { page: true, component, ownerKey: undefined },
-    context,
-    overrideOf(state.settings, file.packageName, component),
-  )
+  const page = rawOf(file, pageRecord, { page: true, component, ownerKey: undefined }, context)
   raws.push(page)
 
-  // 页面字段已合并「配置 + v-meta」，按钮采集也要看同一份结论：
-  // `button: false` 写在 `pages.config.json` 里同样要关掉自动采集，否则下沉配置后按钮会重新冒出来。
+  // 按钮采集要看同一份结论：`button: false` 关掉自动采集（手写 v-meta 的按钮照采）。
   const pageFields = page.fields
 
   // 组件上的 v-meta 若只包了一个按钮（`<el-dropdown v-meta="{ name: '更多操作' }">`），
@@ -708,31 +673,6 @@ function directoryOnly(
 }
 
 /**
- * 页面锚点里「该进 `pages.config.json` 的字段」点名。
- *
- * 判据是 `rec.hit.fields`（页面自己写的原文），不是合并后的 `fields`：配置里的 `path` 本来就该在那儿，
- * 拿合并结果告警会让每个按新约定写好配置的页面都被误报一次。
- */
-function warnMisplacedPageFields(
-  file: CatalogSourceFile,
-  hit: MarkedHit,
-  written: Record<string, string>,
-  context: CatalogContext,
-): void {
-  const misplaced = MISPLACED_PAGE_FIELDS.filter((key) => written[key] !== undefined)
-  if (misplaced.length === 0) return
-  // 视图根的绝对路径：`file.path` 以 `relativePath` 结尾，直接截掉尾巴比按层 `dirname` 稳。
-  const viewsRoot = file.path.slice(0, file.path.length - file.relativePath.length)
-  const settingsFile = packageSettingsFile(viewsRoot)
-  const hint = `${path.relative(context.root, settingsFile) || 'pages.config.json'}`
-  context.log(
-    `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: 页面锚点里的 ` +
-      `${misplaced.map((key) => `\`${key}\``).join('、')} 应写进 \`${hint}\` 的 pages；` +
-      `v-meta 只留 \`parentName\` + \`name\`。当前值仍按 v-meta 优先采集`,
-  )
-}
-
-/**
  * `icon` / `order` 的归属告警：这两项以后端菜单配置为准，v-meta 里写着只会让人以为前端说了算。
  *
  * 只告警不改行为 —— 本地没有后端时首扫仍需要这两个默认值，删掉会让新菜单丢图标、排到最前。
@@ -756,8 +696,8 @@ function warnBackendOwnedField(
 /**
  * 把一个标记变成原始声明。
  *
- * `override` 来自 `pages.config.json`：页面的功能性字段（path / hidden / disabled / button /
- * permission / keepAlive / alwaysShow）默认写在配置里，v-meta 里写了就以 v-meta 为准。
+ * 字段全部来自 `v-meta` 本身 —— 没有旁路配置文件，也就没有「配置与模板冲突听谁的」这个问题。
+ * 字段集合由 `meta-fields.ts` 的注册表决定：登记过的按类型校验，未登记的按字符串透传。
  */
 function rawOf(
   file: CatalogSourceFile,
@@ -769,40 +709,37 @@ function rawOf(
     ownerKey: string | undefined
   },
   context: CatalogContext,
-  override?: PageOverride | undefined,
 ): RawNode {
-  // v-meta 优先：配置只是「这页怎么退役、直链长什么样」的默认值，页面自己写了就听页面的。
-  const fields = override === undefined ? rec.hit.fields : { ...override.fields, ...rec.hit.fields }
-  const sort = Number(fields.order ?? '0')
-  if (!Number.isSafeInteger(sort)) {
-    throw new Error(`${file.path}:${lineOf(rec.hit.node)}: order 必须是整数`)
+  const fields = rec.hit.fields
+  const kind = flags.page ? 'page' : flags.directory === true ? 'directory' : 'action'
+  const where = `${file.path}:${lineOf(rec.hit.node)}`
+  validateMetaFields(fields, where, kind, () => describeNode(rec.hit.node))
+  if (fields.order !== undefined) {
+    const sort = Number(fields.order)
+    if (!Number.isSafeInteger(sort)) {
+      throw new Error(`${where}: order 必须是整数，当前是 ${JSON.stringify(fields.order)}`)
+    }
   }
   // icon / order 是「后端菜单配置」的事：`system_menu_metadata.overrides` 能覆盖，管理员界面有排序与图标选择器，
   // 侧栏还能拖拽排序。写在 v-meta 里只在「库里还没有这条菜单」的首扫有效，之后一律以后端为准 ——
   // 两处都能改，改错了没人知道哪边赢，所以这里劝删。值照旧采集，不打断存量工程。
   warnBackendOwnedField(file, rec.hit, fields, 'order', '排序', context)
   warnBackendOwnedField(file, rec.hit, fields, 'icon', '图标', context)
-  // 页面锚点只说「我是谁」：父级与路径由宿主目录表 / 包内 `pages.config.json` 决定。
-  // 旧写法（每页自带 `parent`、退役开关写 `hidden`）仍然有效，但会让同一个事实散在几十个 .vue 里，
-  // 改一个目录 URL 要满仓改页面 —— 所以这里点名，让人搬去配置。
-  if (flags.page) warnMisplacedPageFields(file, rec.hit, rec.hit.fields, context)
   if (fields.path !== undefined && !fields.path.startsWith('/')) {
     throw new Error(
-      `${file.path}:${lineOf(rec.hit.node)}: v-meta 的 path 必须是绝对 path（以 / 开头）；` +
-        `不写就按名字的拼音推导`,
+      `${where}: v-meta 的 path 必须是绝对 path（以 / 开头）；不写就按文件位置推导`,
     )
   }
   if (fields.parent !== undefined && !fields.parent.startsWith('/')) {
-    // `parent` 是旧写法，只做兼容校验；新写法不再需要它，所以提示直接指向宿主目录表。
     throw new Error(
-      `${file.path}:${lineOf(rec.hit.node)}: v-meta 的 parent 必须是绝对 path（以 / 开头）；` +
-        `新写法在宿主 \`pages.config.json\` 的 directories 登记目录 URL，页面只写 parentName`,
+      `${where}: v-meta 的 parent 是目录的绝对 URL（以 / 开头）；` +
+        `想按中文名找父级请写 parentName，例如 parentName: '巡检管理'`,
     )
   }
   if (fields.parentName !== undefined && fields.parentName.includes('/')) {
     throw new Error(
-      `${file.path}:${lineOf(rec.hit.node)}: parentName 是另一个节点的中文名（如 '巡检管理'），不是路径；` +
-        `目录 URL 请在宿主 \`pages.config.json\` 的 directories 里登记 \`"巡检管理": "/inspection"\``,
+      `${where}: parentName 是另一个节点的中文名（如 '巡检管理'），不是路径；` +
+        `要给目录钉 URL，就在该目录下任意页面写 parent: '/inspection'`,
     )
   }
   const name = fields.name
@@ -838,11 +775,7 @@ function rawOf(
 // 名字树：解析父级 / 路径 / 身份
 // ---------------------------------------------------------------------------
 
-function buildMenus(
-  raws: readonly RawNode[],
-  context: CatalogContext,
-  settings: PageSettings | undefined,
-): MenuDeclaration[] {
+function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDeclaration[] {
   const slugCache = new Map<string, string>()
   const slugOf = (text: string, what: string): string => {
     const known = slugCache.get(text)
@@ -918,15 +851,34 @@ function buildMenus(
     indexName(draft)
   }
   /**
-   * 配置里钉住的目录 URL；没有配置就返回 undefined（由拼音推导兜底）。
+   * 目录 URL 的显式来源：同一目录下任意页面写的 `parent`（`{ parentName: '巡检管理', parent: '/inspection' }`）。
    *
-   * 只在目录真的被页面引用时才查表 —— 表里的条目本身不建目录，
+   * 只在目录真的被页面引用时才查表 —— 表本身不建目录，
    * 否则「装了却没页面」的目录会往侧栏里塞一个点不开的空节点。
+   *
+   * 同一中文名被两页写成不同 URL 是配置错误：静默挑一个会让「点进菜单」和「直链」指向不同页面，
+   * 所以这里在采集期直接失败，并点名两个文件。
    */
-  const configuredPath = (name: string): string | undefined => settings?.directories.get(name)
+  const declaredDirPaths = new Map<string, { path: string; where: string }>()
+  for (const raw of raws) {
+    const dirName = raw.fields.parentName ?? raw.fields.group
+    const dirPath = raw.fields.parent
+    if (dirName === undefined || dirPath === undefined) continue
+    const known = declaredDirPaths.get(dirName)
+    if (known !== undefined && known.path !== dirPath) {
+      throw new Error(
+        `目录「${dirName}」的 URL 冲突：${known.where} 写的是 ${known.path}，` +
+          `${raw.file}:${raw.line} 写的是 ${dirPath}；同一个中文名只能对应一个目录`,
+      )
+    }
+    if (known === undefined) {
+      declaredDirPaths.set(dirName, { path: dirPath, where: `${raw.file}:${raw.line}` })
+    }
+  }
+  const declaredDirPath = (name: string): string | undefined => declaredDirPaths.get(name)?.path
 
   const createDirectory = (name: string, where: string, explicitPath?: string): Draft => {
-    const pinned = explicitPath ?? configuredPath(name)
+    const pinned = explicitPath ?? declaredDirPath(name)
     const known = dirByName.get(name)
     if (known !== undefined) {
       if (pinned !== undefined) pinDirectory(known, pinned)
@@ -982,11 +934,11 @@ function buildMenus(
   }
   // 显式声明为目录的节点也登记自己。
   for (const draft of drafts) if (draft.kind === 'directory' && draft.raw !== null) registerDir(draft)
-  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`），
-  // 没写就看配置的目录表 —— 两条来源指向不同 URL 时 pinDirectory 会报冲突，不会静默挑一个。
+  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`）；
+  // 与页面上写的 parent 指向不同 URL 时 pinDirectory 会报冲突，不会静默挑一个。
   for (const draft of drafts) {
     if (draft.kind !== 'directory' || draft.raw === null) continue
-    const pinned = draft.explicitPath ?? configuredPath(draft.name)
+    const pinned = draft.explicitPath ?? declaredDirPath(draft.name)
     if (pinned !== undefined) pinDirectory(draft, pinned)
   }
 
@@ -1087,7 +1039,7 @@ function buildMenus(
       if (owner !== undefined && owner !== draft) {
         throw new Error(
           `${draft.where}: 目录声明冲突：「${draft.name}」推导出的目录路径 ${draft.fullPath} 已被「${owner.name}」占用；` +
-            `给其中一个显式写 path，或在宿主 \`pages.config.json\` 的 directories 里换一个 URL`,
+            `给其中一个显式写 path（或 parent），让两个目录的 URL 分开`,
         )
       }
       dirByPath.set(draft.fullPath, draft)
@@ -1278,6 +1230,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
       keepAlive: true,
       alwaysShow: true,
       permission: '',
+      mobileScreen: false,
     }
   }
   const fields = raw.fields
@@ -1297,6 +1250,8 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     keepAlive: fields.keepAlive !== 'false',
     alwaysShow: fields.alwaysShow !== 'false',
     permission: raw.permission,
+    // 移动业务壳（现场页）标记：只对页面有意义，目录/按钮恒为 false。
+    mobileScreen: metaBoolean(fields, 'mobileScreen') === true,
   }
 }
 

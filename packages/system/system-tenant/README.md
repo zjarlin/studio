@@ -10,15 +10,13 @@
 | 租户管理 | [tenant/index.vue](frontend/views/system/tenant/index.vue) | [TenantForm.vue](frontend/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
 | 租户套餐 | [tenantPackage/index.vue](frontend/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](frontend/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
 
-- 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：目录 URL 取宿主
-  `ui/pages.config.json` 的 `directories`（`系统管理 → /system`），页面段按文件位置推导
-  （`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` / `hidden` 这些字段一个都不用写。
-  目录为什么归宿主：目录是应用的路由命名空间，写在某个页面上的话，那个页面随包下线时旧目录行会停用、
-  角色对目录的授权一并失效。功能字段真要覆盖时写包根 `pages.config.json` 的 `pages`。
-  表单是列表页内的弹窗，不是独立路由。
+- 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：
+  页面段按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` /
+  `hidden` 这些字段一个都不用写。目录 URL 由 `system-user` 的 `system/user/index.vue` 里
+  `parent: '/system'` 钉住（一个目录只钉一处），本包不参与。表单是列表页内的弹窗，不是独立路由。
 - 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
 - 租户套餐表单额外依赖 `@ui-kit/system-services/system/menu`（`getSimpleMenusList()` 拉菜单树）
-  与 `@ui-kit/utils/tree`（把菜单树转成 `el-tree` 可用的节点结构）。
+  与 `@zjarlin/tree-kit/shared`（把菜单树转成 `el-tree` 可用的节点结构）。
 - 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），通过
   [layout-plugin.ts](frontend/layout-plugin.ts) 自动注册到 `@zjarlin/layout` 顶栏扩展点；宿主不再手工 import 或传参。
   `frontend/components/messages.ts` 是它的中文词条。

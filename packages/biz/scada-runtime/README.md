@@ -35,11 +35,17 @@
 | 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
 | 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
-页面锚点只有 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`
-（`组态 → /scada`）；页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
-`pages.config.json`（`scada/home/index` → `path: /home` + `permission: scada:page:home_overview:view`；
-`scada/profile/index` → `path: /profile` + `permission: scada:page:profile:view`；
-`scada/published/index` → `hidden: true`；三者 `keepAlive: false`）。
+「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'` 钉住，本包三页只写
+`parentName` + `name`，各自的功能字段写在自己的锚点上（源码是唯一事实源）：
+
+| 页面 | 锚点里额外写的字段 |
+| --- | --- |
+| `scada/home/index` | `path: '/home'`、`permission: 'scada:page:home_overview:view'`、`keepAlive: false` |
+| `scada/profile/index` | `path: '/profile'`、`permission: 'scada:page:profile:view'`、`keepAlive: false` |
+| `scada/published/index` | `hidden: true`、`keepAlive: false` |
+
+首页与个人中心是**顶层页面**（没有 `parentName`），所以 `path` 要写绝对地址；`published` 挂在
+`/scada` 下，`path` 由文件位置推导为 `published`。
 
 ## 依赖
 

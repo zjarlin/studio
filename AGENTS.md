@@ -107,7 +107,7 @@
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent}`（`system/mail` 的页面已删，三张表改由运行期资源 `mail_account` / `mail_template` / `mail_log` 接管），系统服务契约由 `common/ui-kit/system-services` 提供。
-- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`；`packages/common/plc4x-ts` 是同一归属下的 **Node 半边**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件），PLC 协议底层只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/json-kit` 同样是 Node 侧通用能力（只有 `shared/`，纯函数、零运行时依赖，JSON 解析与 `$` 指令键剥离只此一份）。
+- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`；`packages/common/plc4x-ts` 是同一归属下的 **Node 半边**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件），PLC 协议底层只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/json-kit` 与 `packages/common/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -135,6 +135,86 @@
 - **存量**：`RuntimeResourceStore`、`ScadaAssetStore`、`CacheStore`、`DeviceCredentialStore` 等历史命名按现有源码维护；新增或改动该文件时顺手收敛为 `*Repository` / `*Service`，不要为了「统一」做一次与业务无关的全仓改名，也不要新增 `typealias` 或兼容名称桥接旧名。
 - 实现绑定具体传输时，传输词放前缀、`ServiceImpl` 放结尾：`HttpDatabaseSettingsServiceImpl`、`LocalCaptchaServiceImpl`；存量 `HttpXxxService` 是同一实现的既有写法，迁移到该文件时再收敛，新代码不再新增这种形态。
 - 契约与实现分处 `shared/` 与 `backend/` 时，DI 只绑定 `XxxServiceImpl`，页面与其它功能只 import `shared` 的 `XxxService`；不要在 `shared` 里塞默认实现，也不要把 `ServiceImpl` 直接暴露给 `frontend/`。
+
+### 后端目录与写法：按 Kotlin `controller / service / model` 同构
+
+后端半边（功能包的 `backend/`）**按职责建子目录**，与 `studio/lib/**` 的生成物逐层对应。不要把所有 `.ts` 平铺在 `backend/` 根下：
+
+| 目录 | 放什么 | 对应 Kotlin | 依赖方向 |
+| --- | --- | --- | --- |
+| `backend/controller/` | 端点编排：`@Single(ApiController) class XxxController extends ApiController`，声明 `routeKey` 与 `routeApp` | `generated/controller/XxxController.kt` | 只依赖 `service/` 与 `model/` |
+| `backend/service/` | 业务与事务：`@Single() class XxxService`（简单业务）；复杂业务拆 `XxxServiceImpl` | `generated/service/XxxService(Impl).kt` | 依赖 `model/` 与平台能力 |
+| `backend/model/` | 行形状、DTO、写入形状；**没有逻辑、没有 IO** | `generated/entity/**` + `generated/dto/**` | 谁都能 import 它 |
+| `backend/repository/` | 只做数据访问，不写业务判断。**仅当需要时才有**：直接注入 `DbConnection` 就能写完的，不要为分层再造一层 | `*Repository` | 依赖 `model/` |
+
+- 包根只留 `di.ts`（前端 HTTP 适配器入口）与 `index.ts`（后端公共出口）；其余一律进上面三个目录。
+- `index.ts` 是后端对外的**唯一**出口，同时导出 Controller 与 Service；测试与宿主只从这里取。
+- `model/` 与 `service/` 的边界是硬边界：`service/` 里出现的 SQL 常量、投影列、实体名不算模型，模型只描述**对外形状**（`XxxView` / `XxxPage` / `XxxWriteView` / `XxxCommand`）。读侧与写侧形状不同就写两个类型，**不要合并**——它们对应 JVM 上不同的序列化路径。
+
+### Controller 写法（与 Kotlin 逐行对应）
+
+```ts
+// backend/controller/post-controller.ts
+import { ApiController, defineRouteApp } from '@zjarlin/platform-http/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { PostReadService } from '../service/post-read.ts'
+import { PostWriteService } from '../service/post-write.ts'
+
+@Single(ApiController)                     // Kotlin 的 @Single（Koin）
+export class PostController extends ApiController {
+  readonly routeKey = '/system/post'       // override val routeKey
+
+  readonly routeApp                        // override fun Route.installEndpoints()
+
+  constructor(
+    @inject(PostReadService) private readonly read: PostReadService,
+    @inject(PostWriteService) private readonly write: PostWriteService,
+  ) {
+    super()
+    this.routeApp = this.defineRoutes()    // 必须在构造函数里，不能写字段初始化器
+  }
+
+  private defineRoutes() {
+    return defineRouteApp(this.routeKey, (app) =>
+      app.get('/page', ({ request, context }) => this.read.findPage(/* … */)),
+    )
+  }
+}
+```
+
+四条不可省的约束（每条都在真实宿主上实测过，违反后症状都在别处）：
+
+1. **`@inject(Token)` 必须显式写，不能依赖类型推断。** 功能包的 tsconfig 不开 `emitDecoratorMetadata`（Bun 只按**进程级** tsconfig 决定是否生成 `design:paramtypes`，包级设置无效）。省略后报 `Found unexpected missing metadata on type "X"`。
+2. **`routeApp` 在构造函数里赋值，不写字段初始化器。** 求值顺序是 `super()` → 字段初始化 → 参数属性赋值，字段初始化阶段 `this.read` 还是 `undefined`。
+3. **服务用自己的类做 token，不复用页面的 `XxxService` 抽象类。** 页面的抽象类已被前端 HTTP 适配器 `@Single(XxxService)` 绑定；后端实现再绑同一个 token 会让 `get()` 报 `Ambiguous bindings`，而 `getAll()` 只是静默返回两个（失败点离得很远）。Koin 的 `@Single` 默认也是「类自身为 token」，语义一致。
+4. **可选构造参数必须标 `@unmanaged()`。** TypeScript 的可选参数仍计入 `constructor.length`，Inversify 会要求那一位也有注入元数据，缺了就在**桥接构造期**抛错——此时所有 `@Single` 都还没装配，整个宿主起不来。
+
+**Controller 的构造参数类型写契约、token 仍写实现类。** 例：`constructor(@inject(AreaService) private readonly area: AreaApi)`。容器注入真实实现，用例可以传 stub 把路由层单独测完；若把类型也写成具体类，路由层测试就只能 `as unknown as` 强行绕过私有字段。
+
+### 样板包
+
+两个已迁移的功能包是这条约定的**活样板**，新迁移照抄它们的形状：
+
+| 包 | 形态 | 证明的点 |
+| --- | --- | --- |
+| `system/system-post` | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved` | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved` |
+| `system/system-area` | 一个 Service 承载五个端点，树/命令形状全在 `model/` | 依赖方向能压到最简（Controller → Service → `DB_CONNECTION`），无 `repository/` 也成立 |
+
+`system-area` 还多一条：Service 用 `@Single()` 登记后，**进程内端口**（业务插件读 `ctx.system.area`）与 **REST 路由**（`AreaController` 注入的同一个 token）拿到的是同一个单例。宿主里不许再写第二处 `new AreaService(db)`。
+
+### 宿主装配（组合根唯一写法）
+
+```ts
+await root.plugin(InversifyBridge)                    // DI 容器地基，最先装
+root.di.bindInstance(DB_CONNECTION, options.db)        // 端口绑定，必须早于 getAll
+const modules = [/* … */, root.di.get(PostController).routeApp]
+```
+
+- 严禁 `new XxxService(options.db)` 手工拼装再传给 `xxxRouteApp()` —— 那是「装配知识散落在宿主」的旧形态，加了新依赖就要改宿主。
+- 严禁宿主维护 Controller 的 import 清单；`getAll(ApiController)` 才是目录来源。批量迁移期间可以逐条 `root.di.get(XxxController)`，但不要同时保留旧的手工构造。
+- `bindInstance` 必须在任何 `getAll` / `get` 之前：桥接在构造期解析不到端口会跳过（这是设计），但之后补绑不会让已构造的实例重新注入。
+- **Cordis 服务里读 `ctx.di` 必须在静态 `inject` 里声明。** `class SystemService extends Service { static inject = ['di'] }`。缺了不会报「读不到」，而是抛 `cannot get property "di" without inject`，且发生在插件**构造期** —— 症状是整个宿主起不来。
+
 
 ## 前端页面来源
 

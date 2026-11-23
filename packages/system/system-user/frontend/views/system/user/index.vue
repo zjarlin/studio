@@ -1,14 +1,12 @@
 <template>
   <!--
-    目录 URL 归宿主 ui/pages.config.json 的 directories（「系统管理」→ /system）：
-    目录属于应用的路由命名空间，不归任何页面包，拆包 / 缺包都不会让它换 URL，
-    system_menu 的旧目录行与目录上的角色授权因此不会失效。
-    本页的功能字段（path / hidden / disabled / button / permission）写在包根
-    pages.config.json 的 pages，v-meta 只留 parentName + name；改本页不会动目录，
-    也不会动别的页面。
+    「系统管理」目录的 URL 由本页的 `parent: '/system'` 钉住：同目录有 10 个包供页面，
+    没有这一行就退回中文名拼音，system_menu 的旧目录行认不到 → 停用，目录上的角色授权一并失效。
+    目录属于应用的路由命名空间，所以只在**一页**上写 parent，其余页面只写 parentName。
+    本页自己的功能字段（path / hidden / permission / keepAlive 等）也写在这个 v-meta 里。
   -->
   <el-row
-    v-meta="{ parentName: '系统管理', name: '用户管理' }"
+    v-meta="{ parentName: '系统管理', parent: '/system', name: '用户管理' }"
     :gutter="7"
   >
     <!-- 左侧部门树 -->

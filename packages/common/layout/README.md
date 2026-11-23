@@ -5,7 +5,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `SessionLayout.vue` | 登录后装配一次授权导航，根据路由页面选择业务壳或后台壳；装配占位页不挂后台 |
-| `MobileLayout.vue` | 独立移动业务壳：业务正文、可选顶栏与底部操作区，不挂后台菜单、页签或设置抽屉 |
+| `MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，也不自建菜单 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
 | `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮，页面助手传 `ChatDotRound`） |
@@ -15,7 +15,6 @@
 | `SettingsDrawer.vue` | 设置抽屉（表单较长，保持单独文件） |
 | `pageTabs.mjs` / `usePageTabs.ts` | 页签纯函数与状态（见下节） |
 | `menuItems.ts` / `menuIcons.ts` | 导航树 → 菜单项映射、图标名 → 组件 |
-| `sidebar-menu-admin/` | 侧栏右键菜单的状态机（`useSidebarMenuAdmin`）、纯展示件（`SidebarContextMenu`）与 `SidebarMenuRef` 类型；走 `@zjarlin/layout/sidebar-menu-admin` 子路径 |
 
 状态与渲染的边界：`collapsed` / `isMobile` / `mobileMenuOpen` / `fullscreen` 只在 `useShellLayout` 里；
 `ShellHeader` / `ShellSidebar` 不持有任何布局状态，只收 props + emit，所以移动端与桌面端可以给同一个按钮不同语义。
@@ -75,7 +74,13 @@ export class ExampleHeader extends MarketPluginStarter {
 
 ### 移动端插槽
 
-**由页面选壳，不由设备选壳。** 普通后台页在手机上仍是窄屏 `AdminLayout`，保留后台的设置和抽屉。现场业务页面在自己的路由入口 `.vue` 声明：
+**由页面选壳，不由设备选壳。** 普通后台页在手机上仍是窄屏 `AdminLayout`，保留后台的设置和抽屉。现场业务页面在自己的页面锚点上声明（菜单页面必须走这条路，因为它的路由是运行期按数据库行动态挂载的）：
+
+```vue
+<div v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }">
+```
+
+不进菜单的独立页面（手写路由、没有构建期声明）仍可用组件选项：
 
 ```vue
 <script setup lang="ts">
@@ -83,7 +88,7 @@ defineOptions({ name: 'ExampleFieldTask', layout: 'mobile' })
 </script>
 ```
 
-页面模板仍通过 `v-meta` 声明菜单，不需要再包一层 `<MobileLayout>`、新增路由或修改 `main.ts`。登录与菜单授权不变；`layout` 是组件选项，不是 query 参数，也不是数据库字段。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+两条路的优先级：`route.meta.mobileScreen === true` 优先，其次看组件选项，都没有就是 `AdminLayout`。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
 
 在上面的 `@Single(MarketPluginStarter)` 类的 `apply(ctx)` 内直接注册移动壳专用槽。两端共用同一个 Cordis 注册表，但不混用槽；`visible` 不匹配时连组件都不创建：
 
@@ -94,7 +99,26 @@ ctx.layout.register(MOBILE_FOOTER_SLOT, {
 })
 ```
 
-`MOBILE_HEADER_SLOT` / `MOBILE_FOOTER_SLOT` 从 `@zjarlin/layout` 导入；按 `order` 升序排列，卸载 starter 自动回收。空槽不占高度。自建宿主直接组合 `MobileLayout` 时可用 Vue 的 `#header`、默认槽、`#footer` 替换对应区域；路由模式下默认槽就是 `RouterView`。未附移动端实机截图：业务内容由页面与插件提供，真实浏览器截图需在 182 验收。
+`MOBILE_HEADER_SLOT` / `MOBILE_NAV_SLOT` / `MOBILE_FOOTER_SLOT` 从 `@zjarlin/layout` 导入；按 `order` 升序排列，卸载 starter 自动回收。空槽不占高度。自建宿主直接组合 `MobileLayout` 时可用 Vue 的 `#header`、`#nav`、默认槽、`#footer` 替换对应区域；路由模式下默认槽就是 `RouterView`。未附移动端实机截图：业务内容由页面与插件提供，真实浏览器截图需在 182 验收。
+
+#### 移动端没有第二套菜单，也没有第二套显隐
+
+这是本包最容易做错的一处，所以写成硬约定：
+
+- **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MOBILE_HEADER_SLOT`、可选导航区 `MOBILE_NAV_SLOT`、正文、可选底栏 `MOBILE_FOOTER_SLOT`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
+- **要菜单就读同一份。** `SessionLayout` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `inject(MENU_ITEMS)` 即可，不需要、也不允许自己再遍历一次菜单树。
+- **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。
+- 移动端想少一个入口：不注册 `MOBILE_NAV_SLOT`，或注册的组件里不渲染那一条。**不要**给菜单行加字段，也**不要**在菜单渲染处按屏宽过滤 —— 屏宽决定「这个壳长什么样」，不决定「这条菜单存不存在」。
+
+```ts
+// 现场导航条：注册进 MOBILE_NAV_SLOT，菜单数据 inject MENU_ITEMS（与后台侧栏同一份）
+ctx.layout.register(MOBILE_NAV_SLOT, { id: 'field/nav', component: FieldNav })
+```
+
+```ts
+// FieldNav.vue 里
+const items = inject(MENU_ITEMS, undefined)   // 就是后台侧栏读的那一份
+```
 
 ## 多页签与页面缓存
 
@@ -123,9 +147,13 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 侧栏能力通过 `LAYOUT_SIDEBAR_MENU_ADMIN_SLOT` 与 `LAYOUT_SIDEBAR_MENU_SORT_SLOT` 两个 Symbol 扩展点注册。`system-user` 通过 `./layout-plugin` 自动注册右键管理层（`SidebarMenuAdminLayer`，接视图管理同一张 `MenuForm`）和排序工厂；`AdminLayout` 不 import 系统页面，没有插件时导航保持只读。导航树到菜单项的映射（含 `data.menuId/menuType/menuParentId` 透传）仍在 `menuItems.ts`。
 
-右键状态机、展示件与 `SidebarMenuRef` 类型在**本包的** `./sidebar-menu-admin`（`@zjarlin/layout/sidebar-menu-admin`），
-不依赖系统包：权限走 `@ui-kit/host` 的 `checkPermi`，打开表单与保存后刷新都由宿主回调注入，
-所以任意宿主都能复用。装配侧只需两个扩展点，不复制状态机。
+本包只定义两个扩展点**接口**（`LayoutSidebarMenuAdminContribution` / `LayoutSidebarMenuSortContribution` / `SidebarMenuSort`，在 `extensions.ts`），不承载实现：
+
+- 定位、关闭与命令回传这类与业务无关的弹层在 `@ui-kit/components/ContextMenu`；
+- 「哪条菜单、能不能改、点的是哪个命令」在 `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-host/`（目录名带 `host`：它是接宿主的装配件，不是另一份弹层实现）；
+- 表单与刷新数据通道在系统页面包，本包不 import 它们。
+
+这样 `layout` 既不需要知道菜单语义，也不会因为系统包而挡住「不装系统包也能用导航」这件事。
 
 ## 页签状态
 

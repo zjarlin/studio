@@ -4,8 +4,8 @@ import {
   LAYOUT_SIDEBAR_MENU_SORT_SLOT,
   type LayoutPlugin,
 } from '@zjarlin/layout'
-import SidebarMenuAdminLayer from './components/sidebar-menu-admin/SidebarMenuAdminLayer.vue'
-import { useSidebarMenuSort } from './components/sidebar-menu-admin/useSidebarMenuSort.ts'
+import SidebarMenuAdminLayer from './components/sidebar-menu-host/SidebarMenuAdminLayer.vue'
+import { useSidebarMenuSort } from './components/sidebar-menu-host/useSidebarMenuSort.ts'
 
 /** 用户包的菜单管理与排序扩展：排序工厂延迟到布局 Fiber 内创建。 */
 const plugin: LayoutPlugin = {

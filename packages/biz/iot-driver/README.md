@@ -14,17 +14,15 @@
 | 驱动插件 | `frontend/views/iot/plugin/index.vue` | `/iot/plugin` | `IoTPlugin` |
 | 插件详情 | `frontend/views/iot/plugin/detail/index.vue` | `/iot/plugin/detail/:id`（`hidden: true`） | `IoTPluginDetail` |
 
-- 两条 `v-meta` 都只写 `parentName: '物联网'` + `name`，没有 `path` / `hidden` / `button`：
-  目录 URL 由宿主 `ui/pages.config.json` 的 `directories`（`物联网 → /iot`）钉住，
-  路径与 `hidden` 这类功能性字段写在**包根** `pages.config.json`：
+- 两条 `v-meta` 都写 `parentName: '物联网'` + `name`，详情页再多两项：
 
-  ```json
-  { "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
+  ```vue
+  <div v-meta="{ parentName: '物联网', name: '插件详情', path: '/iot/plugin/detail/:id', hidden: true }">
   ```
 
-  机制见 `studio/packages/common/permission-meta/frontend/catalog/page-settings.ts`
-  （优先级：`v-meta` 显式值 > 包配置 > 推导）。**不要把这些字段写回 `.vue`**，也不要改包内
-  `pages.config.json` 的键名（键是相对 `frontend/views` 的组件路径，不带 `.vue`）。
+  「物联网」目录的 URL 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住
+  （一个目录只钉一处）。字段清单见
+  `studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts`。
 - `iot/plugin/index` 没写 `path`，由文件位置推导：去掉结尾 `index` → `/iot/plugin`。
 - 插件详情必须 `hidden: true`：它不是列表页的第二份入口，只能从行内「查看」跳入。
 
@@ -41,7 +39,6 @@
 
 ```
 pages.ts                              页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
-pages.config.json                     页面覆盖：插件详情的 path / hidden
 frontend/views/iot/plugin/
   index.vue                           插件列表（卡片/列表两种视图、重新加载、批量上传、测试 curl）
   detail/index.vue                    插件详情（配置项、健康状态、上传 jar、测试）
@@ -74,10 +71,10 @@ frontend/views/IotDriverBinding/           生成后固化的连接配置页（�
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
-- 第 9 条现在判两件事，本包都满足（最近一次实测 `EXIT=0`）：A「页面锚点只写名字」——
-  两个 `v-meta` 都只有 `parentName` + `name`，`path` / `hidden` 在包根 `pages.config.json`；
-  B「共享目录须在宿主目录表登记」——`物联网` 已由宿主 `ui/pages.config.json` 的 `directories`
-  登记为 `/iot`。**不要再往 `.vue` 里补 `parent`**：目录 URL 只由宿主目录表保证。
+- 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：A「字段必须在注册表里」——
+  两个 `v-meta` 用的 `parentName` / `name` / `path` / `hidden` 全部登记过；B「共享目录必须有人
+  钉 URL」——`物联网` 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住，
+  本包两页只写 `parentName` 跟着走。
 
 ## 接口
 

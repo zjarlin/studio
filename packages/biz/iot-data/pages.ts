@@ -5,7 +5,7 @@
 // 只能按 component 直连），不需要第二份路由表。
 //
 // 页面没有 `v-meta`：**不要顺手补**。page-catalog 会把 `v-meta` 采进菜单声明，
-// 等于凭空多出一条侧栏菜单。本包也因此没有 `pages.config.json`（无锚点、无覆盖字段）。
+// 等于凭空多出一条侧栏菜单。本包的页面组件由调用方按 component 直连，不进菜单目录。
 //
 // 独立成包而不是留在 `@zjarlin/iot-device-ui`：它与「产品与设备」零共享代码，
 // 只打 `/iot/device-data/{page,get,list-by-condition}` 三个读接口。合在一起会让

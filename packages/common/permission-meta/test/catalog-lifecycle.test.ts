@@ -24,7 +24,7 @@ function action(metaId: string, name: string): MenuDeclaration {
   return {
     metaId, packageName: 'demo-app', name, component: '', componentName: '', path: '',
     parentMetaId: 'demo-app:home', icon: '', sort: 10, type: 3, visible: true, status: 1,
-    keepAlive: false, alwaysShow: false, permission: `POST:/${name}`,
+    keepAlive: false, alwaysShow: false, permission: `POST:/${name}`, mobileScreen: false,
   }
 }
 
@@ -81,7 +81,7 @@ describe('catalog / 生命周期', () => {
         menus: [{
           metaId: 'custom:home', packageName: 'demo-app', name: 'Custom', component: 'index', componentName: '',
           path: '/custom', parentMetaId: null, icon: '', sort: 0, type: 2, visible: true, status: 1,
-          keepAlive: true, alwaysShow: true, permission: '',
+          keepAlive: true, alwaysShow: true, permission: '', mobileScreen: false,
         }],
       }),
     }

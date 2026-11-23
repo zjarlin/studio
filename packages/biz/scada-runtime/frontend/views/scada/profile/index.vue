@@ -7,7 +7,7 @@ defineOptions({ name: 'ApplicationProfile' })
 
 <template>
   <PublishedPage
-    v-meta="{ name: '个人中心' }"
+    v-meta="{ name: '个人中心', path: '/profile', permission: 'scada:page:profile:view', keepAlive: false }"
     code="profile"
   />
 </template>

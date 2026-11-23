@@ -26,13 +26,21 @@
 //   8. 宿主依赖可解析（`checkHostDependencies`）：宿主 `ui/package.json` 里 `file:` 指向
 //      studio 的每一条依赖，目录必须真实存在且包名一致。这是「装一个依赖」的前提——
 //      引用了 studio 里根本不存在的包（常见于 pin 没跟着升），干净检出必然失败。
-//   9. 页面锚点只写名字（`checkPageAnchorSettings`）：`v-meta` 只允许 `parentName` + `name`。
-//      目录 URL 归宿主 `ui/pages.config.json` 的 `directories`，退役开关等页面字段归包根
-//      `pages.config.json` 的 `pages`——页面自带 `parent` / `path` / `hidden` 之类直接报错，
-//      旧名 `group` 也报（改成 `parentName`）。由 ≥2 个包供页面的中文目录必须在宿主目录表里
-//      登记：URL 若由某一页钉住，那一页跟着它的包下线就退回中文名拼音，旧目录行认不到 →
-//      停用、目录上的角色授权丢失、下面的页面从侧栏消失。这是「一个功能一个包」能不能随时拆
-//      的前提——拆包不该改变任何一个 URL。
+//   9. 页面锚点字段可解释（`checkPageAnchorSettings`）：`v-meta` 里的每个键都必须是
+//      `permission-meta` 的 `meta-fields.ts` 注册过的字段——拼错的键（`mobilScreen`）在采集器里
+//      会被原样透传、然后静默不生效，只有构建期的这一条能拦住它。另外由 ≥2 个包供页面的中文
+//      目录，必须有一个页面用 `parent` 钉住 URL：那一页跟着它的包下线就退回中文名拼音，
+//      旧目录行认不到 → 停用、目录上的角色授权丢失、下面的页面从侧栏消失。这是「一个功能一个包」
+//      能不能随时拆的前提——拆包不该改变任何一个 URL。
+//  12. 源码里没有旁路页面配置（`checkNoSidecarPageConfig`）：`pages.config.json` /
+//      `pages.config.schema.json` 既不能存在于磁盘，也不能在源码里被引用。那套「宿主目录表 +
+//      各包页面覆盖」曾让「改 .vue 没反应」，已整层删除；留一条死读取路径等于把坑埋回去。
+//      （第 10、11 条在同目录的 `boundaries.mjs` / `host-scripts.mjs`，编号按引入顺序。）
+//  13. 树操作只有一个实现（`checkTreeKitUsage`）：平铺列表转树在这仓里被手写过六遍，每份都带着
+//      自己的坑（改入参、叶子挂空 `children`、成环时死循环或静默丢节点）。现在统一走
+//      `@zjarlin/tree-kit`，这些坑只在一个地方踩过并写成了契约。这条拦「又写一份」，
+//      判据只认树语义的标识符（`childrenByParent` / `const buildNode =` / `.children.push(`），
+//      不误伤 AST 遍历与绘图图元。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
@@ -561,47 +569,48 @@ export function checkInstalledMenus(appRoot) {
   return { problems, components: live.size }
 }
 
-// —— 页面锚点只写名字：目录 URL 归宿主目录表，退役开关归包内配置 ——
+// —— 页面锚点是唯一事实源：字段来自注册表，目录 URL 钉在源码里 ——
 //
-// `v-meta` 只回答两件事：这页叫什么（`name`）、挂在哪个中文目录下（`parentName`）。
-// 目录的 URL 与页面的功能性字段（`path` / `hidden` / `disabled` / `button` / `permission` /
-// `keepAlive` / `alwaysShow` / `icon` / `order`）不写在模板里：
-//   * 中文目录名 → URL 前缀由宿主 `ui/pages.config.json` 的 `directories` 决定；
-//   * 页面自己的覆盖字段落在包根 `pages.config.json` 的 `pages`，跟着提供页面的包一起走。
+// 这里原本禁止页面锚点写 `path` / `hidden` / `permission` 等字段，要求它们进宿主的一份
+// 目录表与包根的一份页面覆盖表。那套旁路配置已经整层删除：同一个事实散在两个文件里，
+// 改一个 URL 要看两处，而且配置写错只有构建期才暴露。
 //
-// 为什么必须分开放：目录属于**应用的路由命名空间**，不归任何页面包。URL 一旦由某个页面上的
-// `parent` 钉住，那一页跟着它的包一起下线，目录就退回中文名拼音——`system_menu` 里旧目录行按
-// URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
-// 这条也是「一个功能一个包」能不能随时拆的前提：拆包不该改变任何一个 URL。
-//
-// 于是规则分两半：
-//   A. 页面锚点（文件里第一个 `v-meta` 对象，以及任何带 `parentName` / `group` 的对象）只许写
-//      `name` / `parentName`。写了 `parent` 等页面功能字段就报错，并指路包内配置；旧名 `group`
-//      单独报、指路 `parentName`。按钮上的 `v-meta`（无 parentName 且不是首个对象）不参与——
-//      按钮写 `permission` 是既有合法写法。
-//   B. 由 ≥2 个包供页面的中文目录必须在宿主 `ui/pages.config.json` 的 `directories` 里登记；
-//      单包独占的目录不强制（包不在，页面也不在，URL 不会漂）。
+// 现在的两条规则：
+//   A. 页面锚点（文件里第一个 `v-meta` 对象，以及任何带 `parentName` / `group` 的对象）里出现的键
+//      必须是注册表里的字段。字段清单从 `permission-meta` 的 `meta-fields.ts` 抽取，单一事实源；
+//      未登记就报错并指路 `registerMetaField()`（扩展可以加自己的字段，但不能靠拼写错误静默生效）。
+//   B. 由 ≥2 个包供页面的中文目录，必须在某个页面上用 `parent` 钉住 URL。没有宿主目录表兜底后，
+//      这是「拆包不改 URL」的唯一保证：URL 不写，就退回中文名拼音，`system_menu` 里按 URL 认领的
+//      旧目录行会停用，`role_menu_mapping` 上的目录授权一并丢失。
 
-/** 页面锚点里不许出现的键：要么归宿主目录表，要么归包内 `pages.config.json` 的 `pages`。 */
-const PAGE_ANCHOR_FORBIDDEN = [
-  'parent',
-  'path',
-  'hidden',
-  'disabled',
-  'button',
-  'permission',
-  'keepAlive',
-  'alwaysShow',
-  'icon',
-  'order'
-]
+/** 允许出现在页面锚点里的键：从 `meta-fields.ts` 的 `BUILTIN_META_FIELDS` 抽取。 */
+function builtinMetaFields(appRoot) {
+  const file = join(appRoot, 'studio', 'packages', 'common', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
+  if (!existsSync(file)) {
+    throw new Error(`找不到 v-meta 字段注册表：${file}`)
+  }
+  const source = readFileSync(file, 'utf8')
+  const start = source.indexOf('export const BUILTIN_META_FIELDS')
+  if (start < 0) throw new Error(`${file}: 没有 BUILTIN_META_FIELDS`)
+  const end = source.indexOf('\n}\n', start)
+  const block = source.slice(start, end < 0 ? source.length : end)
+  // 字段定义形如 `  name: { type: 'string', … },`；注释与嵌套对象不参与。
+  const names = new Set()
+  for (const match of block.matchAll(/^\s{2}([A-Za-z_$][\w$]*)\s*:\s*\{/gm)) names.add(match[1])
+  return names
+}
+
+const META_FIELD_TYPE_WORDS = new Set([
+  'string', 'boolean', 'number', 'true', 'false', 'page', 'directory', 'action'
+])
 
 export function checkPageAnchorSettings(appRoot) {
   const problems = []
   const packagesRoot = join(appRoot, 'studio', 'packages')
   if (!existsSync(packagesRoot)) return { problems }
+  const allowed = builtinMetaFields(appRoot)
 
-  const dirs = new Map() // 中文目录名 → { packages:Set<key>, pages:Set<component> }
+  const dirs = new Map() // 中文目录名 → { packages:Set<key>, pages:Set<component>, pinned:string|undefined }
   for (const { dir, key } of collectPackageDirs(packagesRoot)) {
     const views = viewsDirOf(dir)
     if (!views) continue
@@ -616,12 +625,21 @@ export function checkPageAnchorSettings(appRoot) {
         // 页面锚点 = 文件里第一个对象，或任何声明了目录的对象；其余是按钮 / 区块上的 v-meta。
         const isPageAnchor = index === 0 || fields.parentName !== undefined || fields.group !== undefined
         if (!isPageAnchor) return
-        for (const field of PAGE_ANCHOR_FORBIDDEN) {
-          if (!Object.hasOwn(fields, field)) continue
+        for (const field of Object.keys(fields)) {
+          if (allowed.has(field)) continue
+          // `type` / `page` 这类词只可能出现在值里；跳到键说明是真写错了。
+          if (META_FIELD_TYPE_WORDS.has(field) && !allowed.has(field)) {
+            problems.push(
+              `${at}（${key} 的 \`${component}\`）的页面锚点里出现了 \`${field}\`，它看起来像字段值而不是字段名：` +
+                `检查一下是不是把 \`{ mobileScreen: true }\` 之类的值漏了引号。`
+            )
+            continue
+          }
           problems.push(
-            `${at}（${key} 的 \`${component}\`）的页面锚点写了 \`${field}\`：页面锚点只写 ` +
-              `\`parentName\` + \`name\`。目录 URL 归宿主 ui/pages.config.json 的 directories，` +
-              `其余字段写进本包 \`pages.config.json\` 的 \`pages\`。`
+            `${at}（${key} 的 \`${component}\`）的页面锚点写了未登记的字段 \`${field}\`：` +
+              `可用字段见 permission-meta 的 \`meta-fields.ts\`（${[...allowed].sort().join('、')}）。` +
+              `确实需要新语义时用 \`registerMetaField('${field}', { type: …, summary: … })\` 登记，` +
+              `而不是拼一个采集器不认识的键。`
           )
         }
         if (Object.hasOwn(fields, 'group')) {
@@ -632,44 +650,35 @@ export function checkPageAnchorSettings(appRoot) {
         }
         const parentName = fields.parentName ?? fields.group
         if (!parentName) return
-        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: new Set() }
+        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: new Set(), pinned: undefined }
         entry.packages.add(key)
         entry.pages.add(component)
+        if (typeof fields.parent === 'string' && fields.parent.startsWith('/')) {
+          if (entry.pinned !== undefined && entry.pinned !== fields.parent) {
+            problems.push(
+              `目录「${parentName}」的 URL 冲突：多处写了不同的 parent（${entry.pinned} / ${fields.parent}），` +
+                `位置 ${at}。同一个中文名只能对应一个目录。`
+            )
+          }
+          entry.pinned = fields.parent
+        }
         dirs.set(parentName, entry)
       })
     }
   }
 
-  // 宿主目录表：中文目录名 → URL 前缀。文件不存在 = 空表（所有目录都算未登记）。
-  const registered = new Set()
-  const hostConfigFile = join(appRoot, 'ui', 'pages.config.json')
-  if (existsSync(hostConfigFile)) {
-    let parsed
-    try {
-      parsed = JSON.parse(readFileSync(hostConfigFile, 'utf8'))
-    } catch (error) {
-      problems.push(`ui/pages.config.json 不是合法 JSON：${error.message}`)
-    }
-    const directories = parsed?.directories
-    if (directories && typeof directories === 'object' && !Array.isArray(directories)) {
-      for (const name of Object.keys(directories)) registered.add(name)
-    }
-  }
-
-  for (const [name, { packages, pages }] of [...dirs].sort()) {
-    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制登记。
-    if (packages.size < 2) continue
-    if (registered.has(name)) continue
+  for (const [name, { packages, pages, pinned }] of [...dirs].sort()) {
+    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制钉 URL。
+    if (packages.size < 2 || pinned !== undefined) continue
     const owners = [...packages].sort()
     const pageList = [...pages].sort()
     const sample = pageList.slice(0, 4).map((c) => `\`${c}\``).join('、')
     const more = pageList.length > 4 ? ` 等 ${pageList.length} 个页面` : ''
     problems.push(
       `目录「${name}」由 ${owners.join('、')} 共 ${owners.length} 个包供页面（${sample}${more}），` +
-        `但宿主 ui/pages.config.json 的 directories 里没有登记它：目录 URL 不再由某一页钉住，` +
-        `未登记就退回中文名拼音——system_menu 里旧目录行按 URL 认不到会停用，` +
-        `role_menu_mapping 上的目录授权一并丢失，下面的页面从侧栏消失。` +
-        `请在宿主 \`ui/pages.config.json\` 的 \`directories\` 里登记 \`${name}: '<URL>'\`。`
+        `但没有任何页面用 \`parent\` 钉住它的 URL：不写就退回中文名拼音，` +
+        `system_menu 里按 URL 认领的旧目录行会停用、目录上的角色授权一并丢失，下面的页面从侧栏消失。` +
+        `请在该目录下任意一个页面的 \`v-meta\` 里加 \`parent: '/${name}'\`（换成真实前缀）。`
     )
   }
   return { problems }
@@ -776,4 +785,186 @@ export function checkHostDependencies(appRoot) {
     }
   }
   return { problems }
+}
+
+// —— 第十二条：源码里禁止出现 `pages.config.json` 这一类旁路页面配置 ——
+//
+// 这条规则来自一次方向错误。为了让「改一个目录 URL 不用满仓搜」，页面事实曾被搬出 `.vue`：
+// 宿主一份 `ui/pages.config.json` 放目录表，每个页面包根一份 `pages.config.json` 放页面覆盖。
+// 结果是同一个页面要读两个文件才知道它是什么，改 `.vue` 常常「没反应」，配置写错只有构建期才暴露，
+// 而且字段白名单写死在采集器里、第三方包插不进新字段——为了加一个 `mobileScreen` 就得再改三处。
+//
+// 现在页面的事实只写在它自己的 `v-meta` 里，字段集合是可扩展的注册表（`meta-fields.ts`）。
+// 配置层已整层删除，这条门禁防止它以任何形式复活：
+//   A. 磁盘上不允许存在 `pages.config.json` / `pages.config.schema.json`；
+//   B. 源码（`.vue` / `.ts` / `.tsx` / `.mjs` / `.js` / `.json`）里不允许提到它——
+//      提到就等于还有代码在读那份文件，删了文件也会留下一条「读不到就静默跳过」的死路径。
+//
+// 文档（`.md` / `.feature`）不受限：解释「为什么不要这么做」时必须能写出这个名字。
+const SIDECAR_PAGE_CONFIG = 'pages.config'
+const SOURCE_FILE_RE = /\.(vue|ts|tsx|mts|cts|mjs|cjs|js|json)$/
+const DOC_FILE_RE = /\.(md|feature)$/
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.turbo', 'coverage', 'artifacts'])
+
+/** 递归收集文件，跳过构建产物与依赖目录。 */
+function walkSources(dir, acc = []) {
+  if (!existsSync(dir)) return acc
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue
+      walkSources(p, acc)
+    } else acc.push(p)
+  }
+  return acc
+}
+
+export function checkNoSidecarPageConfig(appRoot) {
+  const problems = []
+  const roots = [join(appRoot, 'ui'), join(appRoot, 'studio', 'packages')]
+  for (const root of roots) {
+    for (const file of walkSources(root)) {
+      const at = toPosix(relative(appRoot, file))
+      if (DOC_FILE_RE.test(file)) continue
+      const base = file.split('/').pop()
+      if (base.startsWith(SIDECAR_PAGE_CONFIG)) {
+        problems.push(
+          `${at}: 源码里不允许存在 \`${base}\`。页面的事实只写在它自己的 \`v-meta\` 里` +
+            `（字段全集见 permission-meta 的 \`meta-fields.ts\`，需要新语义用 \`registerMetaField()\`）。` +
+            `这份旁路配置曾让「改 .vue 没反应」，已于 v-meta 单源化时整层删除。`
+        )
+        continue
+      }
+      if (!SOURCE_FILE_RE.test(file)) continue
+      const text = readFileSync(file, 'utf8')
+      if (!text.includes(SIDECAR_PAGE_CONFIG)) continue
+      problems.push(
+        `${at}: 源码里不允许引用 \`${SIDECAR_PAGE_CONFIG}.json\`。页面字段写在 \`v-meta\` 里，` +
+          `目录 URL 写在同一目录任意一页的 \`parent\`；这份旁路配置已整层删除。`
+      )
+    }
+  }
+  return { problems }
+}
+
+// —— 第十三条：树操作只有一个实现（`@zjarlin/tree-kit`） ——
+//
+// 平铺列表转树这件事在这个仓里被手写了至少六遍（菜单、部门、地区、分类、导航、鉴权），
+// 每一份都带着自己的坑：改入参、叶子挂空 `children`、成环时死循环或静默丢节点。
+// 统一到 tree-kit 之后，这些坑只在一个地方踩过并写成了契约（`tree-kit/tests`）。
+//
+// 这条门禁拦「又写一份」：出现 `childrenByParent` 这类分组表、或 `const buildNode =`
+// 这类递归建树函数，就要求改用 tree-kit。判据刻意窄——只有同时出现「树」语义的标识符
+// 才报，不误伤 AST 遍历（`permission-meta` 的模板树、`scada-editor` 的绘图图元）。
+const TREE_KIT = '@zjarlin/tree-kit'
+const HANDROLLED_TREE_PATTERNS = [
+  { re: /\bchildrenByParent\w*\s*=\s*new Map/, why: '手写「父 → 子」分组表' },
+  { re: /\bconst\s+buildNode\s*=\s*\(/, why: '手写递归建树' },
+  // `node.children.push(...)` / `parent.children.push(...)` 才是挂子节点；
+  // `children.push(childOf(...))` 这种是在拼请求体数组，与树无关（menu-write.ts 就是）。
+  { re: /\.children\.push\(/, why: '手写挂子节点' }
+]
+/** 树操作所在目录/文件：只有这些位置才查，避免把绘图与 AST 也卷进来。 */
+const TREE_KIT_SCOPE = [
+  'packages/common/ui-kit/frontend/features/navigation',
+  'packages/common/ui-kit/frontend/hooks',
+  'packages/common/layout/frontend',
+  'packages/system/system-user/backend',
+  'packages/system/system-user/frontend',
+  'packages/system/system-area/backend',
+  'packages/system/system-auth/backend',
+  'packages/system/system-tenant/frontend',
+  'packages/biz/iot-device/frontend',
+  'packages/biz/iot-device/standalone'
+]
+
+export function checkTreeKitUsage(appRoot) {
+  const problems = []
+  for (const relative of TREE_KIT_SCOPE) {
+    const dir = join(appRoot, 'studio', relative)
+    for (const file of walkSources(dir)) {
+      if (!/\.(ts|vue)$/.test(file)) continue
+      if (/\.test\.|\.spec\.|tests?\//.test(toPosix(relativeOf(appRoot, file)))) continue
+      const at = toPosix(relativeOf(appRoot, file))
+      // 已经用了 tree-kit 的文件不必再查：它可能确实需要自己控制遍历顺序。
+      const text = readFileSync(file, 'utf8')
+      if (text.includes(TREE_KIT)) continue
+      for (const { re, why } of HANDROLLED_TREE_PATTERNS) {
+        if (!re.test(text)) continue
+        problems.push(
+          `${at}: ${why}。树操作统一用 \`${TREE_KIT}\`（listToTree / treeToList / eachTree / ` +
+            `findNode / findPath / filterTree / treeMap / withoutSubtree / removeNode / dropUnreachable），` +
+            `它已把「不改入参、叶子不挂空 children、成环不丢节点」写成契约并有用例。`
+        )
+        break
+      }
+    }
+  }
+  return { problems }
+}
+
+// —— 第十四条：菜单显隐只有一个判据（后端 `visible` / 源码 `hidden`） ——
+//
+// 移动壳不挂菜单：`MobileLayout` 只有可选的顶栏 / 导航 / 底栏插槽，要菜单数据就 inject
+// `MENU_ITEMS` —— 那是后台侧栏用的**同一份** `NavigationItem[]`（`SessionLayout` 算一次）。
+// 所以「PC 显示、手机隐藏」不可能实现，也不该实现：同一行在两端有两种含义，源码里看着
+// 「手机不显示」、数据库里却是 `visible = true`，管理员改它没效果，排查时必然误判成采集器漏字段。
+//
+// 这条门禁拦的是「又想加第二套显隐」：菜单行字段里出现 `mobile*` / `hideOnMobile` /
+// `desktopOnly` 这类只对一端有意义的键，或在导航渲染处自己再按屏宽过滤一次。
+// 判据刻意窄：只查菜单语义的文件，不误伤「移动壳自己的插槽可见性」（那是 `visible(route)`）。
+const MENU_EXCLUSIVE_HIDING_FIELDS = [
+  { re: /\bmobileHidden\b/, why: '`mobileHidden`' },
+  { re: /\bhideOnMobile\b/, why: '`hideOnMobile`' },
+  { re: /\bdesktopOnly\b/, why: '`desktopOnly`' },
+  { re: /\bmobileVisible\b/, why: '`mobileVisible`' },
+]
+/** 菜单语义的落点：菜单行契约、导航计算、菜单项映射。只查这几处。 */
+const MENU_SEMANTIC_FILES = [
+  'packages/common/ui-kit/frontend/features/navigation',
+  'packages/common/layout/frontend/menuItems.ts',
+  'packages/common/permission-meta/frontend/catalog'
+]
+
+export function checkSingleMenuVisibility(appRoot) {
+  const problems = []
+  for (const relativePath of MENU_SEMANTIC_FILES) {
+    const target = join(appRoot, 'studio', relativePath)
+    // 夹具里往往只有一部分文件；缺的那个位置不是缺陷，跳过即可。
+    if (!existsSync(target)) continue
+    const files = statSync(target).isDirectory() ? walkSources(target) : [target]
+    for (const file of files) {
+      if (!/\.(ts|tsx|mjs|vue)$/.test(file)) continue
+      const rel = toPosix(relativeOf(appRoot, file))
+      if (/\.test\.|\.spec\.|tests?\//.test(rel)) continue
+      const text = readFileSync(file, 'utf8')
+      for (const { re, why } of MENU_EXCLUSIVE_HIDING_FIELDS) {
+        if (!re.test(text)) continue
+        problems.push(
+          `${rel}: 菜单里出现了只对一端有意义的显隐字段 ${why}。菜单显隐的唯一判据是后端行的 \`visible\`` +
+            `（源码 \`v-meta\` 的 \`hidden\`）：移动壳不挂菜单，要菜单就是 inject \`MENU_ITEMS\`` +
+            `（与后台侧栏同一份）。移动端想少一个入口，请不注册 \`MOBILE_NAV_SLOT\` / 不渲染该条目，` +
+            `不要给菜单行加第二套显隐。`
+        )
+        break
+      }
+      // 拿屏宽去过滤菜单：屏宽属于壳（`useShellLayout` 的 `isMobile`），不属于菜单数据。
+      // 只看「同一行里既有屏宽判断又有过滤调用」，避免误伤侧栏抽屉那种「窄屏收起侧栏」的用法。
+      const screenFiltered = text
+        .split('\n')
+        .find((line) => /\b(isMobile|matchMedia)\b/.test(line) && /\.filter\(/.test(line))
+      if (screenFiltered !== undefined) {
+        problems.push(
+          `${rel}: 菜单被按屏宽过滤了（\`${screenFiltered.trim()}\`）。显隐只认后端 \`visible\`，` +
+            `屏宽只能决定「这个壳长什么样」，不能决定「这条菜单存不存在」—— 否则 PC 与移动端会从` +
+            `同一份数据算出两种菜单。移动壳要缩入口就不注册 \`MOBILE_NAV_SLOT\` 里的条目。`
+        )
+      }
+    }
+  }
+  return { problems }
+}
+
+function relativeOf(appRoot, file) {
+  return relative(appRoot, file)
 }

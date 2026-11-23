@@ -20,6 +20,8 @@ export interface MenuDeclaration {
   keepAlive: boolean
   alwaysShow: boolean
   permission: string
+  /** 移动业务壳（现场页）标记；目录与按钮恒为 false。 */
+  mobileScreen: boolean
 }
 
 /** 宿主后端消费的菜单目录载荷；扩展数据不进入这个对象。 */

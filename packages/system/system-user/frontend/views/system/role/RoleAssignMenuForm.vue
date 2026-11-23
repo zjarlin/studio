@@ -39,7 +39,7 @@
             <el-tree
               ref="treeRef"
               :data="menuOptions"
-              :props="defaultProps"
+              :props="defaultTreeProps"
               empty-text="加载中，请稍候"
               node-key="id"
               show-checkbox
@@ -58,7 +58,7 @@
 import { inject } from 'vue'
 
 import type { ElTree, FormInstance } from 'element-plus'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { RoleMenuFormData } from '../../../../shared/index.ts'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
@@ -91,7 +91,7 @@ const open = async (row: RoleVO) => {
   formLoading.value = true
   try {
     // 先加载菜单并等待树组件渲染，再恢复选中状态。
-    menuOptions.value = handleTree(await menu.getSimpleMenusList())
+    menuOptions.value = listToTree(await menu.getSimpleMenusList())
     formData.id = row.id
     formData.name = row.name
     formData.code = row.code

@@ -1,0 +1,19 @@
+{
+  "name": "@zjarlin/tree-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "与领域无关的树能力：平铺列表转树、树摊平、遍历、查找、过滤、映射、按 id 摘子树，以及 el-tree / el-cascader 的默认字段映射。纯函数、零运行时依赖，不认菜单、部门、租户、权限。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}
