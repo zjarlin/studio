@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   TenantPackageReadService,
@@ -7,6 +7,8 @@ import {
 } from '../backend/index.ts'
 import type { TenantPackageView, TenantView } from '../shared/index.ts'
 import {
+  query,
+  type TenantDatabase,
   insertDictData,
   insertPackage,
   insertTenant,
@@ -31,23 +33,24 @@ import {
  * 「库里的行怎么变成响应体」。
  */
 
-const opened: DbConnection[] = []
+const opened: TenantDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
 interface Harness {
-  readonly db: DbConnection
+  readonly db: Db
   readonly read: TenantReadService
   readonly packages: TenantPackageReadService
 }
 
 async function harness(): Promise<Harness> {
-  const db = await openTenantSqlite()
-  opened.push(db)
+  const opened0 = await openTenantSqlite()
+  opened.push(opened0)
+  const db = opened0.db
   await seedTenantDatabase(db)
   return { db, read: new TenantReadService(db), packages: new TenantPackageReadService(db) }
 }
@@ -279,12 +282,12 @@ describe('响应形状：键序、null 即缺键、字典翻译', () => {
 
     // 坏 JSON 折成「键消失」，不折成 `[]`：两者在前端是两种故障
     // （「没配站点」vs「这行数据坏了」）。
-    await db.query("UPDATE system_tenant SET websites = 'not-json' WHERE id = 2003")
+    await query(db, "UPDATE system_tenant SET websites = 'not-json' WHERE id = 2003")
     const [broken] = await read.findSimpleList({ name: ['空站点租户'] })
     expect(Object.hasOwn(asRecord(broken), 'websites')).toBe(false)
 
     // 库里有存量 `[1]`（数字）时读成 `["1"]`（JVM 的 `List<String>` 同样强转）。
-    await db.query('UPDATE system_tenant SET websites = \'[1]\' WHERE id = 2003')
+    await query(db, 'UPDATE system_tenant SET websites = \'[1]\' WHERE id = 2003')
     const [numeric] = await read.findSimpleList({ name: ['空站点租户'] })
     expect(numeric?.websites).toEqual(['1'])
   })
@@ -321,7 +324,8 @@ describe('响应形状：键序、null 即缺键、字典翻译', () => {
     // 夹具照抄真库状态：`system_dict_data` 里 `system_user_sex` **一行都没有**
     // （`tenant-probe16.py`）。`男` 只能来自 `DictionaryCatalog.kt` 的硬编码，
     // 静态兜底一旦被删这一条立刻变红。
-    const count = await db.query<{ n: unknown }>(
+    const count = await query<{ n: unknown }>(
+      db,
       "SELECT count(*) AS n FROM system_dict_data WHERE dict_type = 'system_user_sex'",
     )
     expect(Number(count.rows[0]?.n)).toBe(0)
@@ -331,7 +335,7 @@ describe('响应形状：键序、null 即缺键、字典翻译', () => {
 
   test('字典是「库覆盖静态」：改了库里的中文立刻反映', async () => {
     const { db, read } = await harness()
-    await db.query("UPDATE system_dict_data SET label = '停用' WHERE value = '0'")
+    await query(db, "UPDATE system_dict_data SET label = '停用' WHERE value = '0'")
     const [view] = await read.findSimpleList({ name: ['北玻'] })
     expect(view?.tenantPackage?.status_dictText).toBe('停用')
   })
@@ -340,15 +344,15 @@ describe('响应形状：键序、null 即缺键、字典翻译', () => {
     const { db, read } = await harness()
     // 逻辑删除的判据是**精确等于 0**（`deleted = 0`），不是 `<> 1`：
     // 照抄 Kotlin 侧既有条件。
-    await db.query("UPDATE system_dict_data SET deleted = 1 WHERE value = '1'")
+    await query(db, "UPDATE system_dict_data SET deleted = 1 WHERE value = '1'")
     const [view] = await read.findSimpleList({ name: ['北玻'] })
     // `common_status` 的 `1` 被删掉之后只剩静态目录兜底 —— 仍然是「开启」。
     expect(view?.status_dictText).toBe('开启')
     // 但业务里对 `common_status` 真的删干净时（静态目录仍给值），这条行为不变；
     // 删除只在库里生效，静态目录兜住。用一个静态目录里**没有**的字典验证 deleted：
-    await db.query("DELETE FROM system_dict_data WHERE dict_type = 'system_user_sex'")
+    await query(db, "DELETE FROM system_dict_data WHERE dict_type = 'system_user_sex'")
     await insertDictData(db, 8100000000028, 'system_user_sex', '雄性', '1')
-    await db.query("UPDATE system_dict_data SET deleted = 1 WHERE id = 8100000000028")
+    await query(db, "UPDATE system_dict_data SET deleted = 1 WHERE id = 8100000000028")
     const [after] = await read.findSimpleList({ name: ['北玻'] })
     // 库里被逻辑删除 → 回退到静态目录的「男」，不是「雄性」。
     expect(after?.contactUser?.sex_dictText).toBe('男')
@@ -417,13 +421,13 @@ describe('get 与 POST list-by-condition', () => {
 
   test('`websites` 的元素强转：数字取 token 原文、布尔取 `true`/`false`、`null` 保留', async () => {
     const { db, read } = await harness()
-    await db.query("UPDATE system_tenant SET websites = '[\"1\",\"true\",\"a\"]' WHERE id = 2003")
+    await query(db, "UPDATE system_tenant SET websites = '[\"1\",\"true\",\"a\"]' WHERE id = 2003")
     // 数字 `1` → token 原文 `"1"`，命中库里 `["1",…]`。
     expect(idsOf(await read.findListByCondition({ websites: [1, 'true', 'a'] }))).toEqual(['2003'])
     // 布尔 `true` → `"true"`。
     expect(idsOf(await read.findListByCondition({ websites: ['1', true, 'a'] }))).toEqual(['2003'])
     // `null` 元素：库里 `[null]` 能被 `[null]` 命中。
-    await db.query("UPDATE system_tenant SET websites = '[null]' WHERE id = 2003")
+    await query(db, "UPDATE system_tenant SET websites = '[null]' WHERE id = 2003")
     expect(idsOf(await read.findListByCondition({ websites: [null] }))).toEqual(['2003'])
     // 对象 / 嵌套数组 → 400（`ArrayList<String>` 起不了）。
     await expectValidationError(

@@ -967,6 +967,18 @@ export type FieldFilter =
   }
   | {
     /**
+     * `in (…)`：一列命中给定集合里的任意一个值。
+     *
+     * 判据（元素怎么强转）由调用方给 —— 编号一律是字符串，理由同
+     * {@link FieldFilter.equals}。渲染在 `grm-db`：空数组是**恒假**而不是不发条件
+     * （「这批 id 是空集合」的真意是一个都不命中，丢条件会变成「全部」）。
+     */
+    readonly kind: 'oneOf'
+    readonly property: string
+    readonly value: readonly unknown[]
+  }
+  | {
+    /**
      * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
      *
      * `value` 是规范串（升序、去重、逗号连接），判据在 {@link canonicalLongSet}。

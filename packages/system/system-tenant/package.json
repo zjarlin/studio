@@ -18,11 +18,12 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@ts-grm/core": "0.0.13",
     "@zjarlin/entity-model": "workspace:*",
-    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "typeorm": "0.3.31"
+    "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
@@ -54,6 +55,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
     "pg": "^8.23.1",
     "sql.js": "^1.16.0",
     "typescript": ">=6.0.3 <6.1.0"

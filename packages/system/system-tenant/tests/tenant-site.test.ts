@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import { TenantSiteService, normalizeTenantWebsite } from '../backend/index.ts'
-import { insertTenant, openTenantSqlite, seedTenantDatabase } from './support/database.ts'
+import { query, type TenantDatabase, insertTenant, openTenantSqlite, seedTenantDatabase } from './support/database.ts'
 
 /**
  * `GET /system/tenant/get-by-website` 的**真 sql.js 库**测试。
@@ -15,17 +15,18 @@ import { insertTenant, openTenantSqlite, seedTenantDatabase } from './support/da
  * （`/tmp/probe/tenant-probe*.py` 的 `get-by-website` 组）。
  */
 
-const opened: DbConnection[] = []
+const opened: TenantDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly site: TenantSiteService }> {
-  const db = await openTenantSqlite()
-  opened.push(db)
+async function harness(): Promise<{ readonly db: Db; readonly site: TenantSiteService }> {
+  const opened0 = await openTenantSqlite()
+  opened.push(opened0)
+  const db = opened0.db
   await seedTenantDatabase(db)
   return { db, site: new TenantSiteService(db) }
 }
@@ -109,7 +110,7 @@ describe('resolve：命中 / 不命中 / 冲突', () => {
     // 2001 也有 `conflict.test`，于是只剩一行。
     expect(await site.resolve('conflict.test')).toEqual({ id: '2001', name: '天津北玻' })
     // 把 2001 也停用之后就没有匹配了。
-    await db.query('UPDATE system_tenant SET status = 0 WHERE id = 2001')
+    await query(db, 'UPDATE system_tenant SET status = 0 WHERE id = 2001')
     expect(await site.resolve('conflict.test')).toBeNull()
   })
 
@@ -117,18 +118,18 @@ describe('resolve：命中 / 不命中 / 冲突', () => {
     const { db, site } = await harness()
     // 2001 的 `expire_time` 是 `2099-02-19`（未过期）→ 命中。
     expect(await site.resolve('probe.example.test')).not.toBeNull()
-    await db.query("UPDATE system_tenant SET expire_time = '2020-01-01 00:00:00' WHERE id = 2001")
+    await query(db, "UPDATE system_tenant SET expire_time = '2020-01-01 00:00:00' WHERE id = 2001")
     expect(await site.resolve('probe.example.test')).toBeNull()
     // `expire_time IS NULL` 表示**永久有效**（不是「已过期」）。
-    await db.query('UPDATE system_tenant SET status = 1, expire_time = NULL WHERE id = 2003')
-    await db.query("UPDATE system_tenant SET websites = '[\"forever.test\"]' WHERE id = 2003")
+    await query(db, 'UPDATE system_tenant SET status = 1, expire_time = NULL WHERE id = 2003')
+    await query(db, "UPDATE system_tenant SET websites = '[\"forever.test\"]' WHERE id = 2003")
     expect(await site.resolve('forever.test')).toEqual({ id: '2003', name: '空站点租户' })
   })
 
   test('两行同时命中 → 409 业务错误（HTTP 恒 200、`body.code = 409`）', async () => {
     const { db, site } = await harness()
     // `conflict.test` 在 2001 与 2002 上都有；把 2002 恢复成启用就是两行命中。
-    await db.query('UPDATE system_tenant SET status = 1 WHERE id = 2002')
+    await query(db, 'UPDATE system_tenant SET status = 1 WHERE id = 2002')
     let thrown: unknown = null
     try {
       await site.resolve('conflict.test')
@@ -146,23 +147,22 @@ describe('resolve：命中 / 不命中 / 冲突', () => {
     // Kotlin 的 SQL 是 `lower(rtrim(trim(value), '.'))`，所以库里存 `PROBE.Example.Test.`
     // 也能被 `probe.example.test` 命中。注意 SQL 那边 `rtrim` 去**全部**尾部点，
     // 而入口归一只去一个 —— 两处不对称是现状，照抄。
-    await db.query(
-      "UPDATE system_tenant SET websites = '[\"  PROBE.Example.Test.  \"]' WHERE id = 2001",
+    await query(db, "UPDATE system_tenant SET websites = '[\"  PROBE.Example.Test.  \"]' WHERE id = 2001",
     )
     expect(await site.resolve('probe.example.test')).toEqual({ id: '2001', name: '天津北玻' })
   })
 
   test('`websites` 为 null / 坏 JSON 的租户被跳过（不抛错）', async () => {
     const { db, site } = await harness()
-    await db.query('UPDATE system_tenant SET websites = NULL WHERE id = 2001')
-    await db.query("UPDATE system_tenant SET websites = 'not-json' WHERE id = 2003")
+    await query(db, 'UPDATE system_tenant SET websites = NULL WHERE id = 2001')
+    await query(db, "UPDATE system_tenant SET websites = 'not-json' WHERE id = 2003")
     expect(await site.resolve('probe.example.test')).toBeNull()
     expect(await site.resolve('a')).toBeNull()
   })
 
   test('整数元素也能匹配（库里存 `[1]` 时 `?website=1` 命中）', async () => {
     const { db, site } = await harness()
-    await db.query("UPDATE system_tenant SET websites = '[1]' WHERE id = 2001")
+    await query(db, "UPDATE system_tenant SET websites = '[1]' WHERE id = 2001")
     expect(await site.resolve('1')).toEqual({ id: '2001', name: '天津北玻' })
   })
 
@@ -181,7 +181,7 @@ describe('resolve：命中 / 不命中 / 冲突', () => {
     const { db, site } = await harness()
     // 造三行都命中同一个站点：Kotlin 的 `limit(MAX_MATCH_COUNT)` 是 2，
     // 拿到 2 行就判冲突。TS 侧同一个上限，所以三行也只查两行就抛。
-    await db.query('UPDATE system_tenant SET status = 1, websites = \'["three.test"]\'')
+    await query(db, 'UPDATE system_tenant SET status = 1, websites = \'["three.test"]\'')
     await insertTenant(db, {
       id: 2010, name: '第四行', status: 1, websites: '["three.test"]', expireTime: null,
     })

@@ -128,7 +128,10 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 `peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/ui-kit`、`@zjarlin/layout`、
 `@zjarlin/cordis-ext`（全部 optional，见 [package.json](package.json)）；后端依赖
-`@zjarlin/entity-model` / `platform-db` / `platform-http` / `system-api` / `typeorm`。
+`@zjarlin/grm-db`（ts-grm 的连接与读端口）/ `@zjarlin/ts-grm-ext`（上游
+`SqlClient.save()` 落地前的临时写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
+`@zjarlin/platform-http`（`CallContext`）/ `@zjarlin/entity-model`（只有两张表的声明与
+JSON 数组的落库文本形状）。**没有 `typeorm`，也没有 `platform-db`** —— 库访问全在 ts-grm 上。
 宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 
 ## 验证

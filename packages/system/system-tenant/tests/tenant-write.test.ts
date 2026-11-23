@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import type { CallContext } from '@zjarlin/platform-http/shared'
 import {
   TenantPackageWriteService,
   TenantWriteService,
 } from '../backend/index.ts'
 import {
+  query,
+  type TenantDatabase,
   edgeIdsOf,
   openTenantSqlite,
   seedWriteDatabase,
@@ -40,11 +42,11 @@ import {
  * （鉴权先于解析、请求体怎么翻成调用、`?ids=a,b` 是 400）。
  */
 
-const opened: DbConnection[] = []
+const opened: TenantDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -57,14 +59,15 @@ function adminContext(): CallContext {
 }
 
 interface Harness {
-  readonly db: DbConnection
+  readonly db: Db
   readonly write: TenantWriteService
   readonly packages: TenantPackageWriteService
 }
 
 async function harness(): Promise<Harness> {
-  const db = await openTenantSqlite()
-  opened.push(db)
+  const opened0 = await openTenantSqlite()
+  opened.push(opened0)
+  const db = opened0.db
   await seedWriteDatabase(db)
   return {
     db,
@@ -75,12 +78,11 @@ async function harness(): Promise<Harness> {
 
 /** 一行的时间戳（断言「这行被写了吗」用）。 */
 async function stampOf(
-  db: DbConnection,
+  db: Db,
   table: string,
   id: number,
 ): Promise<{ readonly updateTime: string | null; readonly updater: string | null }> {
-  const result = await db.query<{ update_time: unknown; updater: unknown }>(
-    `SELECT update_time, updater FROM ${table} WHERE id = ?`,
+  const result = await query<{ update_time: unknown; updater: unknown }>(db, `SELECT update_time, updater FROM ${table} WHERE id = ?`,
     [id],
   )
   const row = result.rows[0]
@@ -98,13 +100,13 @@ function touched(stamp: { readonly updateTime: string | null }): boolean {
 }
 
 /** 重设夹具里的行到基线（每个用例都要从头算 `data`，不能带上一个用例的边）。 */
-async function resetWriteState(db: DbConnection): Promise<void> {
-  await db.query("DELETE FROM system_user_role")
-  await db.query("DELETE FROM system_user_dept")
-  await db.query("DELETE FROM system_user_post")
-  await db.query("DELETE FROM role_menu_mapping")
-  await db.query('INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')
-  await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (2, 2)')
+async function resetWriteState(db: Db): Promise<void> {
+  await query(db, "DELETE FROM system_user_role")
+  await query(db, "DELETE FROM system_user_dept")
+  await query(db, "DELETE FROM system_user_post")
+  await query(db, "DELETE FROM role_menu_mapping")
+  await query(db, 'INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')
+  await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (2, 2)')
   for (const [table, ids] of [
     ['system_role', [2]],
     ['system_dept', [100, 103, 104]],
@@ -112,8 +114,7 @@ async function resetWriteState(db: DbConnection): Promise<void> {
     ['system_menu', [2, 3]],
     ['system_users', [2, 3]],
   ] as const) {
-    await db.query(
-      `UPDATE ${table} SET update_time = '2020-01-01 00:00:00', updater = NULL WHERE id IN (${ids.join(',')})`,
+    await query(db, `UPDATE ${table} SET update_time = '2020-01-01 00:00:00', updater = NULL WHERE id IN (${ids.join(',')})`,
     )
   }
 }
@@ -140,8 +141,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
       id: 2001, contactUser: { id: 2, nickname: 'CU' },
     })
     expect(fired).toBe(2)
-    const result = await db.query<{ nickname: unknown }>(
-      'SELECT nickname FROM system_users WHERE id = 2',
+    const result = await query<{ nickname: unknown }>(db, 'SELECT nickname FROM system_users WHERE id = 2',
     )
     expect(String(result.rows[0]?.nickname)).toBe('CU')
   })
@@ -174,7 +174,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('新增不存在目标 id 的边：只算边那一格（`pc93`1：`base{} → [{3}]` 是 3）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_role')
+    await query(db, 'DELETE FROM system_user_role')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, roles: [{ id: 3 }] },
     })).toBe(3)
@@ -184,7 +184,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('`depts:[{id:103}]`：边表加一行，`data = 3`（`pcc`1）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_dept')
+    await query(db, 'DELETE FROM system_user_dept')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103 }] },
     })).toBe(3)
@@ -194,15 +194,14 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('`depts:[{id:103,parent:{id:100}}]` 单值关联只写元素行：`data = 4`（`pcc`5）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_dept')
+    await query(db, 'DELETE FROM system_user_dept')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103, parent: { id: 100 } }] },
     })).toBe(4)
     // 目标行 d100 完全不动（只给 id 不算「有内容」）。
     expect(touched(await stampOf(db, 'system_dept', 100))).toBe(false)
     // 元素行的 `parent_id` 真的写了。
-    const dept = await db.query<{ parent_id: unknown }>(
-      'SELECT parent_id FROM system_dept WHERE id = 103',
+    const dept = await query<{ parent_id: unknown }>(db, 'SELECT parent_id FROM system_dept WHERE id = 103',
     )
     expect(Number(dept.rows[0]?.parent_id)).toBe(100)
   })
@@ -210,12 +209,11 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('`depts:[{id:103,parent:{id:100,name:"PN"}}]` 带标量：目标行也被写，`data = 5`（`pc90`F）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_dept')
+    await query(db, 'DELETE FROM system_user_dept')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103, parent: { id: 100, name: 'PN' } }] },
     })).toBe(5)
-    const parent = await db.query<{ name: unknown }>(
-      'SELECT name FROM system_dept WHERE id = 100',
+    const parent = await query<{ name: unknown }>(db, 'SELECT name FROM system_dept WHERE id = 100',
     )
     expect(String(parent.rows[0]?.name)).toBe('PN')
   })
@@ -223,7 +221,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('两个单值关联同时提交不改第二段：`parent` + `personInCharge` 仍是 4（`pcc`6）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_dept')
+    await query(db, 'DELETE FROM system_user_dept')
     expect(await write.update(adminContext(), {
       id: 2001,
       contactUser: {
@@ -236,7 +234,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('`children:[]` 只校验、不计 `data`：`data` 与不带它相同（`pcc`3）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_dept')
+    await query(db, 'DELETE FROM system_user_dept')
     // d103 在夹具里没有子（d104 挂在 100 下）。
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103, children: [] }] },
@@ -260,7 +258,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
   test('`children:[]` 且目标行还有子 → 500（`CannotDissociateTarget`，`pc77`A2）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('UPDATE system_dept SET parent_id = 103 WHERE id = 104')
+    await query(db, 'UPDATE system_dept SET parent_id = 103 WHERE id = 104')
     let thrown: unknown = null
     try {
       await write.update(adminContext(), {
@@ -278,8 +276,7 @@ describe('update：`data` = 主行 + 每个关联子树被写的行数', () => {
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, currentArea: { id: 5 } },
     })).toBe(2)
-    const user = await db.query<{ current_area_id: unknown }>(
-      'SELECT current_area_id FROM system_users WHERE id = 2',
+    const user = await query<{ current_area_id: unknown }>(db, 'SELECT current_area_id FROM system_users WHERE id = 2',
     )
     expect(Number(user.rows[0]?.current_area_id)).toBe(5)
   })
@@ -300,8 +297,7 @@ describe('update：元素与目标行的审计关联真的落库', () => {
   test('`roles:[{id:2,updater:{id:9}}]`：写进 `system_role.updater`，只多元素 1 格（`pc75`A）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query(
-      `INSERT INTO system_users (id, create_time, update_time, username, status, user_type)
+    await query(db, `INSERT INTO system_users (id, create_time, update_time, username, status, user_type)
        VALUES (9, '2026-01-01 00:00:00', '2020-01-01 00:00:00', 'u9', 0, 2)`,
     )
     await resetWriteState(db)
@@ -315,8 +311,7 @@ describe('update：元素与目标行的审计关联真的落库', () => {
 
   test('`roles:[{id:2,updater:{id:9,nickname}}]`：审计人目标行也被写，`data = 4`（`pc86`A）', async () => {
     const { db, write } = await harness()
-    await db.query(
-      `INSERT INTO system_users (id, create_time, update_time, username, status, user_type)
+    await query(db, `INSERT INTO system_users (id, create_time, update_time, username, status, user_type)
        VALUES (9, '2026-01-01 00:00:00', '2020-01-01 00:00:00', 'u9', 0, 2)`,
     )
     await resetWriteState(db)
@@ -324,8 +319,7 @@ describe('update：元素与目标行的审计关联真的落库', () => {
       id: 2001,
       contactUser: { id: 2, roles: [{ id: 2, updater: { id: 9, nickname: 'U9' } }] },
     })).toBe(4)
-    const user = await db.query<{ nickname: unknown }>(
-      'SELECT nickname FROM system_users WHERE id = 9',
+    const user = await query<{ nickname: unknown }>(db, 'SELECT nickname FROM system_users WHERE id = 9',
     )
     expect(String(user.rows[0]?.nickname)).toBe('U9')
   })
@@ -337,23 +331,20 @@ describe('create / upsert：顶层审计列的相反语义', () => {
     const view = await write.create(adminContext(), { name: 'c1', status: 0, creatorId: 42 })
     expect(view.creator).toBe('1')
     expect(view.creatorId).toBe('1')
-    const row = await db.query<{ creator: unknown }>(
-      'SELECT creator FROM system_tenant WHERE name = ?', ['c1'],
+    const row = await query<{ creator: unknown }>(db, 'SELECT creator FROM system_tenant WHERE name = ?', ['c1'],
     )
     expect(String(row.rows[0]?.creator)).toBe('1')
   })
 
   test('`create` 里 `creator:{id:9,nickname}` 完全不动 user9（`pc80`4）', async () => {
     const { db, write } = await harness()
-    await db.query(
-      `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
+    await query(db, `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
        VALUES (9, '2026-01-01 00:00:00', '2020-01-01 00:00:00', 'u9', 'N9', 0, 2)`,
     )
     await write.create(adminContext(), {
       name: 'c2', status: 0, creator: { id: 9, nickname: 'CC' },
     })
-    const user = await db.query<{ nickname: unknown }>(
-      'SELECT nickname FROM system_users WHERE id = 9',
+    const user = await query<{ nickname: unknown }>(db, 'SELECT nickname FROM system_users WHERE id = 9',
     )
     expect(String(user.rows[0]?.nickname)).toBe('N9')
   })
@@ -362,39 +353,34 @@ describe('create / upsert：顶层审计列的相反语义', () => {
     const { db, write } = await harness()
     const view = await write.upsert(adminContext(), { name: 'u1', status: 0, creatorId: 42 })
     expect(view.creatorId).toBe('42')
-    const row = await db.query<{ creator: unknown }>(
-      'SELECT creator FROM system_tenant WHERE name = ?', ['u1'],
+    const row = await query<{ creator: unknown }>(db, 'SELECT creator FROM system_tenant WHERE name = ?', ['u1'],
     )
     expect(String(row.rows[0]?.creator)).toBe('42')
   })
 
   test('`upsert` 已有行：`creator:{id:9,nickname}` 真的改 user9（`pca`C）', async () => {
     const { db, write } = await harness()
-    await db.query(
-      `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
+    await query(db, `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
        VALUES (9, '2026-01-01 00:00:00', '2020-01-01 00:00:00', 'u9', 'N9', 0, 2)`,
     )
     const view = await write.upsert(adminContext(), {
       id: 2001, name: '天津北玻', status: 0, creator: { id: 9, nickname: 'CC' },
     })
     expect(view.creatorId).toBe('9')
-    const user = await db.query<{ nickname: unknown }>(
-      'SELECT nickname FROM system_users WHERE id = 9',
+    const user = await query<{ nickname: unknown }>(db, 'SELECT nickname FROM system_users WHERE id = 9',
     )
     expect(String(user.rows[0]?.nickname)).toBe('CC')
   })
 
   test('`updater` 的内联标量从不落库：`updater:{id:9,nickname}` 只写主行（`pc76`A）', async () => {
     const { db, write } = await harness()
-    await db.query(
-      `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
+    await query(db, `INSERT INTO system_users (id, create_time, update_time, username, nickname, status, user_type)
        VALUES (9, '2026-01-01 00:00:00', '2020-01-01 00:00:00', 'u9', 'N9', 0, 2)`,
     )
     expect(await write.update(adminContext(), {
       id: 2001, updater: { id: 9, nickname: 'UX' },
     })).toBe(1)
-    const user = await db.query<{ nickname: unknown }>(
-      'SELECT nickname FROM system_users WHERE id = 9',
+    const user = await query<{ nickname: unknown }>(db, 'SELECT nickname FROM system_users WHERE id = 9',
     )
     expect(String(user.rows[0]?.nickname)).toBe('N9')
   })
@@ -430,8 +416,7 @@ describe('delete / delete-list', () => {
     const { db, write } = await harness()
     expect(await write.delete('2002')).toBe(true)
     expect(await tenantRow(db, 2002)).toBeNull()
-    const user = await db.query<{ tenant_id: unknown }>(
-      'SELECT tenant_id FROM system_users WHERE id = 2',
+    const user = await query<{ tenant_id: unknown }>(db, 'SELECT tenant_id FROM system_users WHERE id = 2',
     )
     expect(Number(user.rows[0]?.tenant_id)).toBe(2002)
   })
@@ -451,14 +436,13 @@ describe('delete / delete-list', () => {
       thrown = error
     }
     expect((thrown as Error | null)?.message).toBe('租户套餐仍被租户引用，无法解绑')
-    const still = await db.query('SELECT id FROM system_tenant_package WHERE id = 111')
+    const still = await query(db, 'SELECT id FROM system_tenant_package WHERE id = 111')
     expect(still.rows).toHaveLength(1)
   })
 
   test('`delete-list` 混合「被引用 + 孤儿」整批回滚（`pc13`G）', async () => {
     const { db, packages } = await harness()
-    await db.query(
-      `INSERT INTO system_tenant_package
+    await query(db, `INSERT INTO system_tenant_package
         (id, create_time, update_time, name, status, menu_ids)
        VALUES (777, '2026-01-01 00:00:00', NULL, '孤儿套餐', 0, NULL)`,
     )
@@ -469,7 +453,7 @@ describe('delete / delete-list', () => {
       thrown = error
     }
     expect((thrown as Error | null)?.message).toBe('租户套餐仍被租户引用，无法解绑')
-    const rows = await db.query('SELECT id FROM system_tenant_package WHERE id IN (111, 777)')
+    const rows = await query(db, 'SELECT id FROM system_tenant_package WHERE id IN (111, 777)')
     expect(rows.rows).toHaveLength(2)
   })
 
@@ -501,7 +485,7 @@ describe('`data` 的旧口径反例（旧摘要里「parent 键在就 +1」是�
   test('`depts:[{id:103}]` 在边**已存在**时是 2 而不是 3（`pc90`G）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('INSERT INTO system_user_dept (user_id, dept_id) VALUES (2, 103)')
+    await query(db, 'INSERT INTO system_user_dept (user_id, dept_id) VALUES (2, 103)')
     // 边已在 → 只多 contactUser 那 1 格（元素没有可识别键）。
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103 }] },
@@ -511,7 +495,7 @@ describe('`data` 的旧口径反例（旧摘要里「parent 键在就 +1」是�
   test('`depts:[{id:103,parent:{id:100}}]` 边已存在时是 3 —— `parent` 键让元素被写，边不再算（`pcf`D）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('INSERT INTO system_user_dept (user_id, dept_id) VALUES (2, 103)')
+    await query(db, 'INSERT INTO system_user_dept (user_id, dept_id) VALUES (2, 103)')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, depts: [{ id: 103, parent: { id: 100 } }] },
     })).toBe(3)
@@ -522,7 +506,7 @@ describe('`data` 的旧口径反例（旧摘要里「parent 键在就 +1」是�
   test('`roles:[{id:2},{id:3}]` 两个元素都没有可识别键 → 只算一条边（`pc93`10）', async () => {
     const { db, write } = await harness()
     await resetWriteState(db)
-    await db.query('DELETE FROM system_user_role')
+    await query(db, 'DELETE FROM system_user_role')
     expect(await write.update(adminContext(), {
       id: 2001, contactUser: { id: 2, roles: [{ id: 2 }, { id: 3 }] },
     })).toBe(4)

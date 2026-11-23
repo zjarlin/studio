@@ -1,0 +1,135 @@
+import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
+import { descriptorOfModelNamed } from './model.ts'
+
+/**
+ * 按**描述符**插入的端口。
+ *
+ * ## 为什么 `writes().insert()` 不够用
+ *
+ * 与 `delete.ts` 同一条理由：`WriteExecutor.insert(model, values)` 走 ts-grm 的模型
+ * 元数据，而 `model()` 只收**一个** `idKey` —— 本仓 5 张复合主键表
+ * （`role_menu_mapping` / `system_user_role` / `system_user_dept` /
+ * `system_user_post` / `system_user_preference`）因此建不出模型
+ * （`modelOfDescriptor()` 显式拒绝，见 `model.ts` 文件头）。
+ *
+ * 而这 5 张表的**插入**是真实需求：一次 `PUT /system/tenant/update` 里的
+ * `contactUser.roles:[{id:2},{id:9}]` 就要往 `system_user_role` 插两行。手工拼
+ * `insert into system_user_role (user_id, role_id) values (?, ?)` 能用，但那就把表名
+ * 与列名写进了功能包 —— 而本仓刚把「表名 / 列名只有装配层知道」这条建立起来。
+ *
+ * 所以这条端口与 `delete.ts` 对称：**从描述符取表名与列名**，属性名（`roleId`）
+ * 由调用方写，落库的 `role_id` 由命名策略给。
+ *
+ * ## 为什么没有 `UPSERT` / `UPDATE`
+ *
+ * 两种都不需要：复合主键表的行只有「有」与「没有」两态（边表没有业务列），
+ * 主键表的写全部走 `ts-grm-ext` 的 `saveModelOnSession()`（那里有完整的
+ * `UPSERT` 语义）。在这里再放一个半套的 `on conflict` 只会让人以为它能替代
+ * `save`，而上游 `save` 落地后这一层应当缩到最小。
+ *
+ * ## 多行是一条语句，不是循环
+ *
+ * `values([row, row])` 拼 `insert into t (a, b) values (?, ?), (?, ?)`。边表的
+ * 插入天然成批（`roles:[…]`），逐行发在 PostgreSQL 上是 N 次往返。
+ *
+ * **列集合的判据是「第一次出现序」的交集必须是全量**：多行时每一行必须给出
+ * 同一批键。少一个键不补 `NULL`、不改写 `default`，直接抛错 —— 边表没有默认值，
+ * 而「静默补 NULL」在 NOT NULL 列上是驱动层报错、在可空列上是**静默写错**。
+ */
+
+/** 一次插入语句的执行面：由 `Db` 或 `DbSession` 提供，SQL 构造只有一份。 */
+export interface InsertDeps {
+  run(statement: {
+    readonly sql: string
+    readonly params?: readonly unknown[]
+  }): Promise<{ readonly rowCount: number }>
+  strategy(): DbStrategy
+  placeholder(): PlaceholderStyle
+}
+
+/** 插入端口。语句形状见文件头。 */
+export interface InsertPort {
+  /**
+   * 插一行或多行。键是**模型属性名**（驼峰），不是列名。
+   *
+   * 未出现的属性一律不进列集合（让库侧默认值生效）。空数组回 0、不发语句
+   * （与 `DeletePort.whereIn()` 对空数组的处置同一口径：语义是「没有要做的事」）。
+   */
+  values(
+    rows: Readonly<Record<string, unknown>> | readonly Readonly<Record<string, unknown>>[],
+  ): Promise<number>
+}
+
+/** 造一个插入端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
+export function createInsertPort(deps: InsertDeps, modelName: string): InsertPort {
+  const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
+
+  const target = (): { readonly table: string; readonly columnOf: (property: string) => string } => {
+    const descriptor = descriptorOfModelNamed(modelName)
+    if (descriptor === undefined) {
+      throw new Error(
+        `grm-db: 模型 "${modelName}" 没有对应的描述符，无法按属性名插入。`
+        + '请用 modelOfDescriptor()/splitModelsOfDescriptors() 建模型（它们会登记描述符）。',
+      )
+    }
+    return {
+      table: quote(descriptor.tableName),
+      columnOf(property) {
+        const column = descriptor.columns[property]
+        if (column === undefined) {
+          throw new Error(
+            `grm-db: 模型 ${modelName} 没有属性 "${property}"，无法构造插入语句。`
+            + '属性名写的是模型属性（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列。',
+          )
+        }
+        return quote(column.name)
+      },
+    }
+  }
+
+  return {
+    async values(rows) {
+      const list: readonly Readonly<Record<string, unknown>>[]
+        = Array.isArray(rows) ? rows : [rows as Readonly<Record<string, unknown>>]
+      if (list.length === 0) return 0
+      const first = list[0]
+      if (first === undefined) return 0
+      const properties = Object.keys(first)
+      if (properties.length === 0) {
+        throw new Error(
+          `grm-db: 插入 ${modelName} 时没有给出任何列。`
+          + '要写「全默认值」的一行请显式给主键，不要依赖一次空列的插入。',
+        )
+      }
+      for (const [index, row] of list.entries()) {
+        const keys = Object.keys(row)
+        const missing = properties.filter((property) => !Object.hasOwn(row, property))
+        const extra = keys.filter((key) => !properties.includes(key))
+        if (missing.length > 0 || extra.length > 0) {
+          throw new Error(
+            `grm-db: 插入 ${modelName} 的第 ${index + 1} 行列集合与第 1 行不一致`
+            + `（缺 ${missing.join(', ') || '无'}；多 ${extra.join(', ') || '无'}）。`
+            + '多行插入要求每一行给出同一批属性 —— 缺键补 NULL 会在 NOT NULL 列上变成驱动层报错，'
+            + '在可空列上变成静默写错。',
+          )
+        }
+      }
+      const { table, columnOf } = target()
+      const style = deps.placeholder()
+      const columns = properties.map((property) => columnOf(property)).join(', ')
+      const params: unknown[] = []
+      const tuples = list.map((row) => {
+        const slots = properties.map((property) => {
+          params.push(row[property])
+          return placeholderOf(style, params.length)
+        })
+        return `(${slots.join(', ')})`
+      })
+      const result = await deps.run({
+        sql: `insert into ${table} (${columns}) values ${tuples.join(', ')}`,
+        params,
+      })
+      return result.rowCount
+    },
+  }
+}

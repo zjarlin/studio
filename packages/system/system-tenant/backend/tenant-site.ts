@@ -46,10 +46,11 @@
  * HTTP 恒 200、`body.code` 是 409。这不是 404，也不该「取第一个」—— 同一个域名
  * 绑到两个租户是配置事故，静默选一个会让用户登进别人的租户。
  */
+import { dsl } from '@ts-grm/core'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import { readRows } from '@zjarlin/system-api/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { TenantSiteSummary } from '../shared/index.ts'
 
 /** `TenantConstants.ENABLED_STATUS`。 */
@@ -67,8 +68,24 @@ const MAX_MATCH_COUNT = 2
 /** `TenantConstants.TENANT_SITE_CONFLICT`。 */
 const TENANT_SITE_CONFLICT = 409
 
-/** 本服务只需要读取能力的这几项（与 `TenantDbConnection` 同一收窄理由）。 */
-export type TenantSiteDbConnection = Pick<DbConnection, 'dialect' | 'manager'>
+/**
+ * 本服务只需要读取能力的这一项（与 `TenantDbConnection` 同一收窄理由）。
+ *
+ * 比租户读侧更窄：这条端点**不看字典**（只回 `id` / `name`），所以连
+ * `commonStatusLabels` 那一步都没有。
+ */
+export type TenantSiteDbConnection = Pick<Db, 'queries'>
+
+/** 模型名（`db.queries()` 的口径，不是表名）。 */
+const TENANT_MODEL = 'SystemTenant'
+
+/**
+ * 候选行的投影：三列。
+ *
+ * `id` 由描述符自动 `cast(… as text)`（`bigint`），**不要**在这里手写 —— 那会
+ * 与端口里那一份成为两套口径。
+ */
+const TENANT_SITE_PROPERTIES: readonly string[] = ['id', 'name', 'websites']
 
 /**
  * 站点解析。
@@ -80,33 +97,45 @@ export type TenantSiteDbConnection = Pick<DbConnection, 'dialect' | 'manager'>
  *   会在 sql.js 的 TEXT 与 PG 的 timestamp 之间分叉）。
  * - 归一比较在 TS 里做（理由见文件头）。候选里 `websites` 是 `null` 的直接跳过。
  */
+@Single()
 export class TenantSiteService {
-  constructor(private readonly db: TenantSiteDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: TenantSiteDbConnection) {}
 
   /**
    * 按站点标识解析可登录租户。
    *
    * 返回 `null` 表示「没有匹配」—— 调用方回 `data: null`（HTTP 200）。
    * 匹配多行时抛 409 业务错误。
+   *
+   * 两条判据拆成「结构化的一列 + 一个显式谓词」：`status` 是等值（走
+   * `FieldFilter`），有效期那句要 `CURRENT_TIMESTAMP`（**由数据库给时间**，
+   * 不由 TS 传 —— 传字符串在 sql.js 的 TEXT 与 PG 的 timestamp 之间会分叉，
+   * 那是两个时钟，不是两个格式）。后者交给 `where` 构造器，
+   * `dsl.native.str` 拼出的片段是**原生 SQL**而不是绑参。
    */
   async resolve(website: string): Promise<TenantSiteSummary | null> {
     const normalized = normalizeTenantWebsite(website)
-    const candidates = await readRows<{ id: unknown; name: unknown; websites: unknown }>({
-      manager: this.db.manager(),
-      entity: 'SystemTenant',
-      alias: 't',
-      columns: [
-        { select: 'CAST(t.id AS TEXT)', as: 'id' },
-        { select: 't.name', as: 'name' },
-        { select: 't.websites', as: 'websites' },
-      ],
-      where: (qb) => qb
-        .where('t.status = :enabledStatus', { enabledStatus: ENABLED_STATUS })
-        // `expire_time IS NULL` 表示永久有效；比较用数据库的 `now`，不由 TS 传时间。
-        .andWhere('(t.expireTime IS NULL OR t.expireTime >= CURRENT_TIMESTAMP)'),
-      order: [{ column: 't.id', direction: 'ASC' }],
-      page: { limit: MAX_MATCH_COUNT },
-    })
+    const candidates = await this.db
+      .queries<{ readonly id: unknown; readonly name: unknown; readonly websites: unknown }>(
+        TENANT_MODEL,
+        TENANT_SITE_PROPERTIES,
+      )
+      .range({
+        filters: [{ kind: 'equals', property: 'status', value: ENABLED_STATUS }],
+        // `expire_time IS NULL` 表示永久有效；比较用数据库的 `now`。
+        where: (table) => {
+          const column = table.expireTime as {
+            isNull(): unknown
+            gte(value: unknown): unknown
+          }
+          return dsl.or(
+            column.isNull() as never,
+            column.gte(dsl.native.str`CURRENT_TIMESTAMP`) as never,
+          ) as never
+        },
+        orders: [{ property: 'id', direction: 'asc' }],
+        limit: MAX_MATCH_COUNT,
+      })
     const matches = candidates.filter((row) => websiteMatches(row.websites, normalized))
     if (matches.length > 1) {
       throw businessError(TENANT_SITE_CONFLICT, '站点绑定存在冲突')

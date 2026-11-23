@@ -1526,18 +1526,21 @@ importers:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0
+      '@ts-grm/core':
+        specifier: 0.0.13
+        version: 0.0.13
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
+      '@zjarlin/grm-db':
+        specifier: workspace:*
+        version: link:../../common/grm-db
       '@zjarlin/layout':
         specifier: workspace:*
         version: link:../../common/layout
-      '@zjarlin/platform-db':
-        specifier: workspace:*
-        version: link:../../common/platform-db
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
@@ -1547,15 +1550,15 @@ importers:
       '@zjarlin/tree-kit':
         specifier: workspace:*
         version: link:../../common/tree-kit
+      '@zjarlin/ts-grm-ext':
+        specifier: workspace:*
+        version: link:../../common/ts-grm-ext
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
-      typeorm:
-        specifier: 0.3.31
-        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
@@ -1563,6 +1566,9 @@ importers:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1

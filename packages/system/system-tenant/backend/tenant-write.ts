@@ -108,23 +108,21 @@
  * 静默忽略。这里照抄（未知键忽略），不改前端契约 —— 那是页面的活，判据是
  * 「同一请求两端同结果」。
  */
-import {
-  affectedOf,
-  bindId,
-  dateTimeText,
-  javaHashSetOrder,
-  longSetLiteralOf,
-  repoOf,
-} from '@zjarlin/entity-model/backend'
+import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import {
   platformError,
   userIdOf,
   type CallContext,
 } from '@zjarlin/platform-http/shared'
+import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   LowcodeContractResolver,
   currentTimestamp,
+  dateTimeText,
+  grmContractSource,
   legacyBodyBool,
   legacyBodyDateTime,
   legacyBodyId,
@@ -137,18 +135,12 @@ import {
   legacyBodyText,
   legacyBodyTextArray,
   legacyIdGenerator,
-  optionalText,
-  readRows,
   receiveCrudWriteBody,
   validateModelValues,
   type LowcodeModelContract,
   type LowcodeValidationPhase,
-  type ProjectionColumn,
-  typeormContractSource,
 } from '@zjarlin/system-api/backend'
-import { In, type EntityManager } from 'typeorm'
-import type { TenantDbConnection } from './tenant-read.ts'
-import { commonStatusLabels, userSexLabels } from './tenant-dictionary.ts'
+import { commonStatusLabels, dictionaryPortIn, userSexLabels } from './tenant-dictionary.ts'
 import {
   DEPT_ELEMENT_SCALARS,
   MENU_ELEMENT_SCALARS,
@@ -173,6 +165,29 @@ import {
  */
 const TENANT_MODEL_CODE = 'tenant'
 const PACKAGE_MODEL_CODE = 'tenantPackage'
+
+/**
+ * 本模块需要的连接表面。
+ *
+ * 与读侧的 {@link TenantDbConnection}（只有 `queries`）分开：写侧要开事务、要按
+ * 模型名取模型、要往建不出模型的复合主键边表插 / 删 / 读。名单是**枚举**的 ——
+ * `Db` 上多一个入口时这里不会自动获得它（`writes()` / `useDriver()` 那类刀不该
+ * 出现在业务里）。
+ *
+ * `connection()` 只为 `saveModelOnSession()` 而收：它要从连接取命名策略与占位符
+ * 风格（见 `ts-grm-ext/backend/save.ts` 的 `executorOfSession()`）。
+ */
+export type TenantWriteDbConnection = Pick<
+  Db,
+  | 'queries'
+  | 'queriesIn'
+  | 'modelNamed'
+  | 'connection'
+  | 'transaction'
+  | 'deletesIn'
+  | 'insertsIn'
+  | 'selectsIn'
+>
 
 /** 实体元数据名（`EntitySchema.name`，不是表名）。 */
 const TENANT_ENTITY = 'SystemTenant'
@@ -221,7 +236,7 @@ type ScalarKind =
 
 /** 一个可被连带改写的列。 */
 interface WritableColumn {
-  /** 属性名（同时也是 `repo.update()` 的键：TypeORM 自己映射到列名）。 */
+  /** 模型属性名（驼峰）：`saveModel()` 的写入键就是它，列名由命名策略给。 */
   readonly property: string
   readonly kind: ScalarKind
 }
@@ -466,26 +481,14 @@ interface RefOutcome {
   readonly rows: number
 }
 
-/** 只取主键与两个时间戳的投影。 */
-function snapshotColumns(alias: string): readonly ProjectionColumn[] {
-  return [
-    { select: `CAST(${alias}.id AS TEXT)`, as: 'id' },
-    { select: `${alias}.createTime`, as: 'create_time' },
-    { select: `${alias}.updateTime`, as: 'update_time' },
-  ]
-}
-
-/** 每个实体在投影里用的别名。 */
-function aliasOf(kind: TargetKind): string {
-  switch (kind) {
-    case 'user': return 'u'
-    case 'package': return 'tp'
-    case 'role': return 'r'
-    case 'dept': return 'd'
-    case 'post': return 'p'
-    case 'menu': return 'm'
-  }
-}
+/**
+ * 每张表在 `queries()` 里的投影属性。
+ *
+ * 都是三个：`id` 与两个时间戳 —— 写侧回读快照（「这行存在吗 / 它原来什么时候建的」）
+ * 与响应装配只需要这三列。`id` 不手写 `CAST`：描述符把它声明成 `bigint`，
+ * 读端口自动投影成精确文本（见 `grm-db/backend/text.ts`）。
+ */
+const SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
 /**
  * `/system/tenant` 的写侧。
@@ -494,14 +497,17 @@ function aliasOf(kind: TargetKind): string {
  * 「主行是 INSERT 还是 PATCH」「`creator` 认不认请求体」两处（§五）——
  * 所以写库只有 `writeTenantRow` 一条路径，三个端点各传一个 `mode`。
  */
+@Single()
 export class TenantWriteService {
   private readonly contracts: LowcodeContractResolver
 
   constructor(
-    private readonly db: TenantDbConnection,
-    contracts?: LowcodeContractResolver,
+    @inject(GRM_DB) private readonly db: TenantWriteDbConnection,
+    // 可选第二参必须标 `unmanaged`：TS 的可选参数仍计入 `constructor.length`，
+    // 不标会让 Inversify 在桥接构造期报「缺注入元数据」（与 `PostWriteService` 同一条）。
+    @unmanaged() contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
+    this.contracts = contracts ?? new LowcodeContractResolver(grmContractSource(db))
   }
 
   /** `POST /system/tenant/create`。 */
@@ -515,14 +521,13 @@ export class TenantWriteService {
     validate('CREATE', contract, parsed.values, TENANT_NOT_NULL)
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       const id = parsed.id ?? legacyIdGenerator.next()
-      const existing = await snapshotOf(manager, TENANT_ENTITY, 't', id)
+      const existing = await snapshotOf(this.db, session, TENANT_ENTITY, id)
       if (existing !== null) {
         // 主键已存在：Jimmer 抛 `SaveException$NotUnique`（`pc55`H）。
         throw new Error(`租户主键已存在，无法创建: ${id}`)
       }
-      const written = await this.writeTenantRow(manager, {
+      const written = await this.writeTenantRow(session, {
         mode: 'insert',
         id,
         createTime: now,
@@ -531,7 +536,7 @@ export class TenantWriteService {
         includeCreator: true,
         parsed,
       })
-      return await this.tenantViewOf(manager, {
+      return await this.tenantViewOf(session, {
         id,
         createTime: now,
         updateTime: now,
@@ -559,13 +564,12 @@ export class TenantWriteService {
     validate('UPSERT', contract, parsed.values, TENANT_NOT_NULL)
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       const existing = parsed.id === null
         ? null
-        : await snapshotOf(manager, TENANT_ENTITY, 't', parsed.id)
+        : await snapshotOf(this.db, session, TENANT_ENTITY, parsed.id)
       if (existing === null) {
         const id = parsed.id ?? legacyIdGenerator.next()
-        const written = await this.writeTenantRow(manager, {
+        const written = await this.writeTenantRow(session, {
           mode: 'insert',
           id,
           createTime: now,
@@ -574,7 +578,7 @@ export class TenantWriteService {
           includeCreator: false,
           parsed,
         })
-        return await this.tenantViewOf(manager, {
+        return await this.tenantViewOf(session, {
           id,
           createTime: now,
           updateTime: now,
@@ -586,7 +590,7 @@ export class TenantWriteService {
           tenantPackage: written.tenantPackage.view,
         })
       }
-      const written = await this.writeTenantRow(manager, {
+      const written = await this.writeTenantRow(session, {
         mode: 'patch',
         id: existing.id,
         createTime: existing.createTime,
@@ -595,7 +599,7 @@ export class TenantWriteService {
         includeCreator: false,
         parsed,
       })
-      return await this.tenantViewOf(manager, {
+      return await this.tenantViewOf(session, {
         id: existing.id,
         createTime: existing.createTime,
         updateTime: now,
@@ -628,8 +632,7 @@ export class TenantWriteService {
     const tenantId = parsed.id
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const written = await this.writeTenantRow(manager, {
+      const written = await this.writeTenantRow(session, {
         mode: 'patch',
         id: tenantId,
         createTime: null,
@@ -644,7 +647,7 @@ export class TenantWriteService {
 
   /** `DELETE /system/tenant/delete?id=`：不存在回 `false`（不是 403、不是 404）。 */
   async delete(id: string): Promise<boolean> {
-    return await this.db.transaction(async (session) => deleteTenants(session.manager(), [id]))
+    return await this.db.transaction(async (session) => deleteTenants(this.db, session, [id]))
   }
 
   /** `DELETE /system/tenant/delete-list?ids=`：整批原子，且不要求全存在。 */
@@ -655,7 +658,7 @@ export class TenantWriteService {
       // （`?ids=` 在参数层就是 400），只有内部调用会走到。
       return true
     }
-    return await this.db.transaction(async (session) => deleteTenants(session.manager(), distinct))
+    return await this.db.transaction(async (session) => deleteTenants(this.db, session, distinct))
   }
 
   /**
@@ -670,7 +673,7 @@ export class TenantWriteService {
    * 每个集合的边表增删。等价于「这条 `update` 一共改了多少行」。
    */
   private async writeTenantRow(
-    manager: EntityManager,
+    session: DbSession,
     input: {
       readonly mode: 'insert' | 'patch'
       readonly id: string
@@ -695,8 +698,8 @@ export class TenantWriteService {
     readonly tenantPackage: RefOutcome
   }> {
     const { parsed } = input
-    const contactUser = await applyRef(manager, 'user', parsed.contactUser, input.now)
-    const tenantPackage = await applyRef(manager, 'package', parsed.tenantPackage, input.now)
+    const contactUser = await applyRef(this.db, session, 'user', parsed.contactUser, input.now)
+    const tenantPackage = await applyRef(this.db, session, 'package', parsed.tenantPackage, input.now)
     // `creator` 在 `upsert` / `update` 上是**真的关联写**（探针 `pca`C：`update
     // creator:{id:9,nickname:"CC"}` 把 user9 的 nickname 改成 CC 且 `data=2`；
     // `pc80`6：`creator:{id:9}` 只给 id 时 user9 不动、只多主行那 1 格）。
@@ -704,10 +707,11 @@ export class TenantWriteService {
     // （`pc80`4：提交 `creator:{id:9,nickname:"CC"}`，user9 仍是 N9）。
     const creatorRows = !input.includeCreator && parsed.creator !== undefined
       && parsed.creator.id !== null
-      ? await writeAssociation(manager, 'user', parsed.creator, input.now)
+      ? await writeAssociation(this.db, session, 'user', parsed.creator, input.now)
       : 0
     const creatorView = await creatorViewOf(
-      manager,
+      this.db,
+      session,
       parsed.creator,
       input.includeCreator,
       input.userId,
@@ -730,7 +734,7 @@ export class TenantWriteService {
         // NOT NULL 列给 `null` = 「不动这一列」（`pc5`F：`name:null` 回 200 且列不变）。
         continue
       }
-      patch[propertyOf(TENANT_ENTITY, name)] = value
+      patch[name] = value
     }
     // `creator`：`create` 恒为上下文用户；`upsert` / `update` 认请求体（§五）。
     if (input.includeCreator) {
@@ -747,11 +751,18 @@ export class TenantWriteService {
 
     // `insert` 走真 INSERT：`UPDATE` 对不存在的行回 0 行，`data` 会变成 0 而不是 1
     // （`pc63`E/F 实测 `create` / `upsert`(新建) 的 `data` 是对象，主行那 1 格恒在）。
+    //
+    // `patch` 用 `root: 'UPDATE'` 而不是 `UPSERT`：`upsert` 端点自己已经查过一次
+    // 「行存在吗」，这里再让 `save` 查一次就是第三次往返，而且分支判据会变成
+    // 两份（一份在端点、一份在 `save`）。`UPDATE` 对不存在的行回
+    // `affected.$total = 0`，正是 `pc47` 那批「主行不存在但关联被改」的 `data = 0`。
     const affected = input.mode === 'insert'
-      ? await insertTenantRow(manager, input.id, patch)
-      : affectedOf(
-        await repoOf(manager, TENANT_ENTITY).update({ id: bindId(input.id) ?? input.id }, patch),
-      )
+      ? await insertTenantRow(this.db, session, input.id, patch)
+      : (await saveModelOnSession(this.db, session)(
+        this.db.modelNamed(TENANT_ENTITY),
+        { id: input.id, ...patch },
+        { root: 'UPDATE' },
+      )).affected.$total
     return {
       tally: affected + contactUser.rows + tenantPackage.rows + creatorRows,
       creatorView,
@@ -762,7 +773,7 @@ export class TenantWriteService {
 
   /** 顶层写响应的组装。 */
   private async tenantViewOf(
-    manager: EntityManager,
+    session: DbSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -774,7 +785,7 @@ export class TenantWriteService {
       readonly tenantPackage: TenantWriteRefView | undefined
     },
   ): Promise<Record<string, unknown>> {
-    const labels = await commonStatusLabels(manager)
+    const labels = await commonStatusLabels(dictionaryPortIn(this.db, session))
     const status = input.scalars.get('status')
     const statusDictText = status === undefined ? undefined : labels.get(String(status))
     return tenantWriteViewOf({
@@ -801,14 +812,15 @@ export class TenantWriteService {
  * 2. **`delete` 必须先查引用**：`system_tenant.package_id` 指着它时 Jimmer 抛
  *    `CannotDissociateTarget`（§六），而租户侧不用查。
  */
+@Single()
 export class TenantPackageWriteService {
   private readonly contracts: LowcodeContractResolver
 
   constructor(
-    private readonly db: TenantDbConnection,
-    contracts?: LowcodeContractResolver,
+    @inject(GRM_DB) private readonly db: TenantWriteDbConnection,
+    @unmanaged() contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
+    this.contracts = contracts ?? new LowcodeContractResolver(grmContractSource(db))
   }
 
   /** `POST /system/tenant-package/create`。 */
@@ -822,17 +834,18 @@ export class TenantPackageWriteService {
     validate('CREATE', contract, parsed.values, PACKAGE_NOT_NULL)
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       const id = parsed.id ?? legacyIdGenerator.next()
-      const existing = await snapshotOf(manager, PACKAGE_ENTITY, 'tp', id)
+      const existing = await snapshotOf(this.db, session, PACKAGE_ENTITY, id)
       if (existing !== null) {
         throw new Error(`租户套餐主键已存在，无法创建: ${id}`)
       }
       // `create` 的 `creatorId` 被上下文覆盖（`pc63`L：提交 42 落库仍是 1）。
-      await repoOf(manager, PACKAGE_ENTITY).insert(
+      await saveModelOnSession(this.db, session)(
+        this.db.modelNamed(PACKAGE_ENTITY),
         packageValuesOf(parsed, id, now, userId, userId),
+        { root: 'INSERT' },
       )
-      return await this.packageViewOf(manager, {
+      return await this.packageViewOf(session, {
         id,
         createTime: now,
         updateTime: now,
@@ -854,17 +867,18 @@ export class TenantPackageWriteService {
     validate('UPSERT', contract, parsed.values, PACKAGE_NOT_NULL)
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       const existing = parsed.id === null
         ? null
-        : await snapshotOf(manager, PACKAGE_ENTITY, 'tp', parsed.id)
+        : await snapshotOf(this.db, session, PACKAGE_ENTITY, parsed.id)
       if (existing === null) {
         const id = parsed.id ?? legacyIdGenerator.next()
         const creator = parsed.creator?.id ?? null
-        await repoOf(manager, PACKAGE_ENTITY).insert(
+        await saveModelOnSession(this.db, session)(
+          this.db.modelNamed(PACKAGE_ENTITY),
           packageValuesOf(parsed, id, now, userId, creator),
+          { root: 'INSERT' },
         )
-        return await this.packageViewOf(manager, {
+        return await this.packageViewOf(session, {
           id,
           createTime: now,
           updateTime: now,
@@ -874,11 +888,12 @@ export class TenantPackageWriteService {
         })
       }
       const patch = packagePatchOf(parsed, now, userId)
-      await repoOf(manager, PACKAGE_ENTITY).update(
-        { id: bindId(existing.id) ?? existing.id },
-        patch,
+      await saveModelOnSession(this.db, session)(
+        this.db.modelNamed(PACKAGE_ENTITY),
+        { id: existing.id, ...patch },
+        { root: 'UPDATE' },
       )
-      return await this.packageViewOf(manager, {
+      return await this.packageViewOf(session, {
         id: existing.id,
         createTime: existing.createTime,
         updateTime: now,
@@ -903,18 +918,17 @@ export class TenantPackageWriteService {
     }
     const now = currentTimestamp()
     return await this.db.transaction(async (session) =>
-      affectedOf(
-        await repoOf(session.manager(), PACKAGE_ENTITY).update(
-          { id: bindId(parsed.id) ?? parsed.id },
-          packagePatchOf(parsed, now, userId),
-        ),
-      ))
+      (await saveModelOnSession(this.db, session)(
+        this.db.modelNamed(PACKAGE_ENTITY),
+        { id: parsed.id, ...packagePatchOf(parsed, now, userId) },
+        { root: 'UPDATE' },
+      )).affected.$total)
   }
 
   /** `DELETE /system/tenant-package/delete?id=`：被租户引用时 500（§六）。 */
   async delete(id: string): Promise<boolean> {
     return await this.db.transaction(
-      async (session) => await deletePackages(session.manager(), [id]),
+      async (session) => await deletePackages(this.db, session, [id]),
     )
   }
 
@@ -925,13 +939,13 @@ export class TenantPackageWriteService {
       return true
     }
     return await this.db.transaction(
-      async (session) => await deletePackages(session.manager(), distinct),
+      async (session) => await deletePackages(this.db, session, distinct),
     )
   }
 
   /** 写响应的组装。 */
   private async packageViewOf(
-    manager: EntityManager,
+    session: DbSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -941,7 +955,7 @@ export class TenantPackageWriteService {
       readonly scalars: ReadonlyMap<string, unknown>
     },
   ): Promise<Record<string, unknown>> {
-    const labels = await commonStatusLabels(manager)
+    const labels = await commonStatusLabels(dictionaryPortIn(this.db, session))
     const status = input.scalars.get('status')
     const statusDictText = status === undefined ? undefined : labels.get(String(status))
     return packageWriteViewOf({
@@ -965,16 +979,22 @@ export class TenantPackageWriteService {
  *
  * `insert` 只带「提交过的列 + 两个时间戳 + 审计列 + id」，没提交的列交给 DDL 默认 /
  * NULL —— `name` / `status` 由契约的 `required` 保证一定提交过。
+ *
+ * 走 `root: 'INSERT'` 而不是 `UPSERT`：`create` / `upsert`(新建) 前面已经查过
+ * 「主键存在吗」并会抛错，这里再查一次只会多一次往返，而且会把「主键被并发插入」
+ * 从库层的唯一约束错误变成一次静默 UPDATE。
  */
 async function insertTenantRow(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   id: string,
   patch: Record<string, unknown>,
 ): Promise<number> {
-  await repoOf(manager, TENANT_ENTITY).insert({
-    id: bindId(id) ?? id,
-    ...patch,
-  })
+  await saveModelOnSession(db, session)(
+    db.modelNamed(TENANT_ENTITY),
+    { id, ...patch },
+    { root: 'INSERT' },
+  )
   return 1
 }
 
@@ -986,10 +1006,16 @@ async function insertTenantRow(
  * `tenant/delete?id=2002`（user 2 的 `tenant_id` 指向它）回 `200 data=true`，
  * 用户行原样保留（`pc32`S / `pc55`J）。
  */
-async function deleteTenants(manager: EntityManager, ids: readonly string[]): Promise<boolean> {
-  const bound = ids.map((id) => bindId(id) ?? id)
-  const removed = await repoOf(manager, TENANT_ENTITY).delete({ id: In(bound) })
-  return affectedOf(removed) > 0
+async function deleteTenants(
+  db: TenantWriteDbConnection,
+  session: DbSession,
+  ids: readonly string[],
+): Promise<boolean> {
+  // 走按描述符的删除端口而不是 `save`：`save` 的每种模式都要求「一行的完整主键」，
+  // 而这里是「一批主键」，且要的是 `affected > 0` 这个布尔。`deletesIn()` 只读描述符，
+  // 条件仍写属性名（`id`），列名由命名策略给。
+  const removed = await db.deletesIn(session, TENANT_ENTITY).whereIn('id', ids)
+  return removed > 0
 }
 
 /**
@@ -1000,21 +1026,19 @@ async function deleteTenants(manager: EntityManager, ids: readonly string[]): Pr
  * （`pc55`K），整批一行不删。TS 侧靠显式查询复刻 —— sql.js 建表时没有真外键，
  * `DELETE` 自己不会失败。
  */
-async function deletePackages(manager: EntityManager, ids: readonly string[]): Promise<boolean> {
-  const bound = ids.map((id) => bindId(id) ?? id)
-  const referenced = await readRows<{ id: unknown }>({
-    manager,
-    entity: TENANT_ENTITY,
-    alias: 't',
-    columns: [{ select: 'CAST(t.id AS TEXT)', as: 'id' }],
-    where: (qb) => qb.where('t.packageId IN (:...blockingIds)', { blockingIds: bound }),
-    page: { limit: 1 },
-  })
+async function deletePackages(
+  db: TenantWriteDbConnection,
+  session: DbSession,
+  ids: readonly string[],
+): Promise<boolean> {
+  const referenced = await db
+    .queriesIn<{ id: unknown }>(session, TENANT_ENTITY, ['id'])
+    .range({ filters: [{ kind: 'oneOf', property: 'packageId', value: ids }], limit: 1 })
   if (referenced.length > 0) {
     throw new Error('租户套餐仍被租户引用，无法解绑')
   }
-  const removed = await repoOf(manager, PACKAGE_ENTITY).delete({ id: In(bound) })
-  return affectedOf(removed) > 0
+  const removed = await db.deletesIn(session, PACKAGE_ENTITY).whereIn('id', ids)
+  return removed > 0
 }
 
 // ---------------------------------------------------------------------------
@@ -1592,7 +1616,8 @@ function scalarOf(
  * 时按目标行存不存在决定 UPDATE / INSERT。
  */
 async function applyRef(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   association: AssociationWrite | undefined,
   now: string,
@@ -1604,10 +1629,10 @@ async function applyRef(
     // 显式清空：值那一格缺键（`NON_NULL`），`<name>Id` 写 `null`。
     return { id: null, view: { id: null }, rows: 0 }
   }
-  const rows = await writeAssociation(manager, kind, association, now)
+  const rows = await writeAssociation(db, session, kind, association, now)
   // 回读内联节点：`association.counted` 为假时目标行根本没碰，响应里只能是裸 id。
   const node = association.counted
-    ? await nodeOf(manager, kind, association.id, association)
+    ? await nodeOf(db, session, kind, association.id, association)
     : undefined
   return {
     id: association.id,
@@ -1630,14 +1655,15 @@ async function applyRef(
  * 逐格实测见 `pc87`（16 格）、`pc93`（12 格）、`pcc`（14 格）。
  */
 async function writeAssociation(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
 ): Promise<number> {
-  const written = await writeTargetRow(manager, kind, association, now)
+  const written = await writeTargetRow(db, session, kind, association, now)
   let rows = written ? 1 : 0
-  rows += await syncNested(manager, kind, association, now)
+  rows += await syncNested(db, session, kind, association, now)
   const audit = association.audit
   if (audit !== undefined) {
     // 审计人**也走同一条路径**：带标量时目标用户行被真的改写并计 1
@@ -1646,7 +1672,7 @@ async function writeAssociation(
     for (const name of ['updater', 'creator'] as const) {
       const node = audit[name]
       if (node !== undefined && node.id !== null) {
-        rows += await writeAssociation(manager, 'user', node, now)
+        rows += await writeAssociation(db, session, 'user', node, now)
       }
     }
   }
@@ -1662,7 +1688,8 @@ async function writeAssociation(
  * 本身被拦截器保住不写。
  */
 async function writeTargetRow(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
@@ -1671,7 +1698,7 @@ async function writeTargetRow(
     return false
   }
   const profile = TARGETS[kind]
-  const snapshot = await snapshotOf(manager, profile.entity, aliasOf(kind), association.id)
+  const snapshot = await snapshotOf(db, session, profile.entity, association.id)
   const patch: Record<string, unknown> = {}
   for (const column of profile.writable) {
     if (!association.scalars.has(column.property)) {
@@ -1687,13 +1714,17 @@ async function writeTargetRow(
   }
   if (snapshot === null) {
     // INSERT 分支：只写「提交过的列 + 两个时间戳 + 内联的 id-only 审计值」。
-    await repoOf(manager, profile.entity).insert({
-      id: bindId(association.id) ?? association.id,
-      createTime: now,
-      updateTime: now,
-      ...auditColumnsOf(association),
-      ...patch,
-    })
+    await saveModelOnSession(db, session)(
+      db.modelNamed(profile.entity),
+      {
+        id: association.id,
+        createTime: now,
+        updateTime: now,
+        ...auditColumnsOf(association),
+        ...patch,
+      },
+      { root: 'INSERT' },
+    )
     return true
   }
   patch.updateTime = now
@@ -1701,9 +1732,10 @@ async function writeTargetRow(
   // `updater:{id:9}` 真的把 9 写进 `system_role.updater`），上下文用户**不**参与
   // —— 与主行的 `withWriteContext` 相反。
   Object.assign(patch, auditColumnsOf(association))
-  await repoOf(manager, profile.entity).update(
-    { id: bindId(association.id) ?? association.id },
-    patch,
+  await saveModelOnSession(db, session)(
+    db.modelNamed(profile.entity),
+    { id: association.id, ...patch },
+    { root: 'UPDATE' },
   )
   return true
 }
@@ -1732,7 +1764,8 @@ function auditColumnsOf(association: AssociationWrite): Record<string, unknown> 
  * 返回这些子关联让多少行被写（§三：单值关联写目标行、集合写边表增删）。
  */
 async function syncNested(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
@@ -1749,16 +1782,23 @@ async function syncNested(
       if (elements === undefined) {
         continue
       }
-      rows += await syncCollection(manager, 'user', name, association.id, elements, now)
+      rows += await syncCollection(db, session, 'user', name, association.id, elements, now)
     }
     const area = userNested.currentArea
     if (area !== undefined) {
       // `currentArea` 只写 `current_area_id` 列，**不查目标表**（`pcb`E：
       // `currentArea:{id:5}` → `data=2`，`system_area` 一行不动）。带标量时
       // JVM 直接 500（`system_area` 缺列的既有环境缺陷，见 §四），TS 侧不复刻。
-      await repoOf(manager, USER_ENTITY).update(
-        { id: bindId(association.id) ?? association.id },
-        { currentAreaId: bindId2(area.id), updateTime: now },
+      //
+      // `area.id` 是**字符串**，直接绑参：`bigint` 列接受字符串（`pg` 把 `$1` 当
+      // `unknown` 按列类型转，sql.js 按 INTEGER 亲和力转）。这里曾经有一个
+      // `bindId2()` 包一层，它的存在理由是 TypeORM 的 `Repository.update()` 会对
+      // 主键做 `Number()` 匹配 —— ts-grm 按属性名绑参、不做这个转换，所以恒等
+      // 包装没有存在必要，删掉比留一个「看起来在防什么」的函数清楚。
+      await saveModelOnSession(db, session)(
+        db.modelNamed(USER_ENTITY),
+        { id: association.id, currentAreaId: area.id, updateTime: now },
+        { root: 'UPDATE' },
       )
     }
     return rows
@@ -1776,21 +1816,22 @@ async function syncNested(
       }
       // 元素行自己的列先写（`parent_id` / `leader_user_id`）。这一步不是额外的
       // `data` —— 元素行被写的那 1 格已经由 `writeTargetRow` 算过。
-      await repoOf(manager, DEPT_ENTITY).update(
-        { id: bindId(association.id) ?? association.id },
-        { [column]: bindId2(ref.id), updateTime: now } as Record<string, unknown>,
+      await saveModelOnSession(db, session)(
+        db.modelNamed(DEPT_ENTITY),
+        { id: association.id, [column]: ref.id, updateTime: now },
+        { root: 'UPDATE' },
       )
       if (ref.id !== null) {
         // 目标行**只在带内容时**被写（`pcc`5：`parent:{id:100}` → `data=4`，
         // d100 完全不动；`pcc`6 + 第二个单值关联仍是 4）。
         const targetKind: TargetKind = name === 'parent' ? 'dept' : 'user'
-        rows += await writeAssociation(manager, targetKind, ref, now)
+        rows += await writeAssociation(db, session, targetKind, ref, now)
       }
     }
     if (deptNested.children !== undefined) {
       // `children` 只做两件事：校验不可转移 / 不可解绑。它**不改 `data` 的第二段**
       // （`pcc`3：`depts:[{103,children:[]}]` 与 `pcc`1 同为元素 1 格，`data=4`）。
-      await assertChildrenFree(manager, association.id, deptNested.children)
+      await assertChildrenFree(db, session, association.id, deptNested.children)
     }
     return rows
   }
@@ -1799,7 +1840,7 @@ async function syncNested(
     if (menus === undefined) {
       return 0
     }
-    return await syncCollection(manager, 'role', 'menus', association.id, menus, now)
+    return await syncCollection(db, session, 'role', 'menus', association.id, menus, now)
   }
   return 0
 }
@@ -1836,7 +1877,8 @@ function elementAsAssociation(element: ElementWrite): AssociationWrite {
  * 「自己被写」看 `counted`，判据是「有没有可识别键」而不是值变没变。
  */
 async function syncCollection(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   name: CollectionName,
   ownerId: string,
@@ -1848,33 +1890,40 @@ async function syncCollection(
     return 0
   }
   const elementKind = kindOfCollection(name)
-  const existing = await readRows<{ id: unknown }>({
-    manager,
-    entity: edge.entity,
-    alias: 'e',
-    columns: [{ select: `CAST(e.${edge.target} AS TEXT)`, as: 'id' }],
-    where: (qb) => qb.where(`CAST(e.${edge.owner} AS TEXT) = :ownerId`, { ownerId }),
-  })
-  const before = new Set(existing.map((row) => String(row.id)))
+  // 边表是**复合主键**（建不出模型），所以读 / 写都走按描述符的端口：
+  // `selectsIn` 读「现在挂着谁」，`deletesIn` / `insertsIn` 写差集。
+  // 条件与投影都写属性名（`owner` / `target` 来自 {@link TARGETS} 的声明）。
+  //
+  // 投影用的属性名就是 `edge.target`，所以回读的键**也是** `edge.target`（`roleId`
+  // / `deptId` / `postId` / `menuId`），不是 `id`：`select.ts` 的别名恒等于属性名
+  // （`{ [edge.target]: unknown }`）。早先这里写成 `row.id`，拿到的是 `undefined`，
+  // `before` 于是等于 `new Set(['undefined'])` —— 已存在的边被算成「新增」，
+  // 再 `insert` 一次就撞复合主键。实测（`bun test tests/tenant-write`）：
+  // ```
+  // error: UNIQUE constraint failed: system_user_dept.user_id, system_user_dept.dept_id
+  //   code: "SQLITE_CONSTRAINT_PRIMARYKEY"
+  //   at syncCollection (backend/tenant-write.ts:1907:46)
+  // ```
+  const existing = await db
+    .selectsIn<Record<string, unknown>>(session, edge.entity, [edge.target])
+    .where({ [edge.owner]: ownerId })
+  const before = new Set(existing.map((row) => String(row[edge.target])))
   const after = new Set(elements.map((element) => element.id))
   const added = [...after].filter((id) => !before.has(id))
   const removed = [...before].filter((id) => !after.has(id))
 
   let rows = 0
   for (const element of elements) {
-    rows += await writeAssociation(manager, elementKind, elementAsAssociation(element), now)
+    rows += await writeAssociation(db, session, elementKind, elementAsAssociation(element), now)
   }
   for (const id of removed) {
-    await repoOf(manager, edge.entity).delete({
-      [edge.owner]: bindId(ownerId) ?? ownerId,
-      [edge.target]: bindId(id) ?? id,
-    } as Record<string, string>)
+    await db.deletesIn(session, edge.entity).where({ [edge.owner]: ownerId, [edge.target]: id })
   }
-  for (const id of added) {
-    await repoOf(manager, edge.entity).insert({
-      [edge.owner]: bindId(ownerId) ?? ownerId,
-      [edge.target]: bindId(id) ?? id,
-    } as Record<string, string>)
+  if (added.length > 0) {
+    // 成批一条语句（`insert.ts` 文件头：逐行发在 PG 上是 N 次往返）。
+    await db.insertsIn(session, edge.entity).values(
+      added.map((id) => ({ [edge.owner]: ownerId, [edge.target]: id })),
+    )
   }
   // 边表增删各算一行（`pc93`1/3：`base{} → [{3}]` 比 `base{3} → [{3}]` 多 1）。
   return rows + added.length + removed.length
@@ -1892,21 +1941,17 @@ async function syncCollection(
  * - `[]` 且目标行无子 → 合法，一行都不写（`pc78`1）。
  */
 async function assertChildrenFree(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   mainId: string,
   children: readonly ElementWrite[],
 ): Promise<void> {
   if (children.length > 0) {
     throw new Error('部门下的子部门不支持转移，无法挂载')
   }
-  const existing = await readRows<{ id: unknown }>({
-    manager,
-    entity: DEPT_ENTITY,
-    alias: 'd',
-    columns: [{ select: 'CAST(d.id AS TEXT)', as: 'id' }],
-    where: (qb) => qb.where('CAST(d.parentId AS TEXT) = :mainDeptId', { mainDeptId: mainId }),
-    page: { limit: 1 },
-  })
+  const existing = await db
+    .queriesIn<{ id: unknown }>(session, DEPT_ENTITY, ['id'])
+    .range({ filters: [{ kind: 'equals', property: 'parentId', value: mainId }], limit: 1 })
   if (existing.length > 0) {
     throw new Error('部门下还有子部门，无法解绑')
   }
@@ -1932,22 +1977,23 @@ function kindOfCollection(name: CollectionName): TargetKind {
  * 与提交值也不同。回读保证「写响应」与随后一次 `get` 是同一串字符。
  */
 async function nodeOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   id: string,
   association: AssociationWrite,
 ): Promise<Readonly<Record<string, unknown>> | undefined> {
-  const snapshot = await snapshotOf(manager, TARGETS[kind].entity, aliasOf(kind), id)
+  const snapshot = await snapshotOf(db, session, TARGETS[kind].entity, id)
   if (snapshot === null) {
     return undefined
   }
   if (kind === 'user') {
-    return await userNodeOf(manager, snapshot, association)
+    return await userNodeOf(db, session, snapshot, association)
   }
-  const labels = await commonStatusLabels(manager)
+  const labels = await commonStatusLabels(dictionaryPortIn(db, session))
   const status = association.scalars.get('status')
   const statusDictText = status === undefined ? undefined : labels.get(String(status))
-  const associations = await elementAssociationsOf(manager, kind, association)
+  const associations = await elementAssociationsOf(db, session, kind, association)
   return tenantNodeViewOf({
     id: snapshot.id,
     createTime: snapshot.createTime,
@@ -1961,20 +2007,22 @@ async function nodeOf(
 
 /** 用户的完整内联节点（20 个标量 + 四个关联 + 两个字典键）。 */
 async function userNodeOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   snapshot: RowSnapshot,
   association: AssociationWrite,
 ): Promise<Readonly<Record<string, unknown>>> {
   const nested = association.nested as UserNestedWrites | undefined
+  const port = dictionaryPortIn(db, session)
   const [statusLabels, sexLabels] = await Promise.all([
-    commonStatusLabels(manager),
-    userSexLabels(manager),
+    commonStatusLabels(port),
+    userSexLabels(port),
   ])
   const status = association.scalars.get('status')
   const sex = association.scalars.get('sex')
   const associations = nested === undefined
     ? []
-    : await userAssociationsOf(manager, nested)
+    : await userAssociationsOf(db, session, nested)
   return tenantUserWriteViewOf({
     id: snapshot.id,
     createTime: snapshot.createTime,
@@ -1995,21 +2043,22 @@ async function userNodeOf(
  * 不是字母序），`pc14` / `pc20` 逐字节实测。
  */
 async function userAssociationsOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   nested: UserNestedWrites,
 ): Promise<readonly TenantUserAssociationView[]> {
   const views: TenantUserAssociationView[] = []
   if (nested.depts !== undefined) {
-    views.push(await collectionViewOf(manager, 'depts', 'deptIds', 'dept', nested.depts))
+    views.push(await collectionViewOf(db, session, 'depts', 'deptIds', 'dept', nested.depts))
   }
   if (nested.currentArea !== undefined) {
     views.push(singleRefViewOf('currentArea', 'currentAreaId', nested.currentArea))
   }
   if (nested.roles !== undefined) {
-    views.push(await collectionViewOf(manager, 'roles', 'roleIds', 'role', nested.roles))
+    views.push(await collectionViewOf(db, session, 'roles', 'roleIds', 'role', nested.roles))
   }
   if (nested.posts !== undefined) {
-    views.push(await collectionViewOf(manager, 'posts', 'postIds', 'post', nested.posts))
+    views.push(await collectionViewOf(db, session, 'posts', 'postIds', 'post', nested.posts))
   }
   return views
 }
@@ -2032,7 +2081,8 @@ function singleRefViewOf(
 
 /** 一个集合关联在响应里的两格（值 + id 视图）。 */
 async function collectionViewOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   name: string,
   idName: string,
   kind: TargetKind,
@@ -2044,12 +2094,12 @@ async function collectionViewOf(
       values.push(element.id)
       continue
     }
-    const snapshot = await snapshotOf(manager, TARGETS[kind].entity, aliasOf(kind), element.id)
+    const snapshot = await snapshotOf(db, session, TARGETS[kind].entity, element.id)
     if (snapshot === null) {
       values.push(element.id)
       continue
     }
-    values.push(await elementNodeOf(manager, kind, snapshot, element))
+    values.push(await elementNodeOf(db, session, kind, snapshot, element))
   }
   return { name, idName, id: elements.map((element) => element.id), values }
 }
@@ -2062,15 +2112,16 @@ async function collectionViewOf(
  * （`pc14` / `pc20`F 逐字节实测）。
  */
 async function elementNodeOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   snapshot: RowSnapshot,
   element: ElementWrite,
 ): Promise<Readonly<Record<string, unknown>>> {
-  const labels = await commonStatusLabels(manager)
+  const labels = await commonStatusLabels(dictionaryPortIn(db, session))
   const status = element.scalars.get('status')
   const statusDictText = status === undefined ? undefined : labels.get(String(status))
-  const associations = await elementAssociationsOf(manager, kind, elementAsAssociation(element))
+  const associations = await elementAssociationsOf(db, session, kind, elementAsAssociation(element))
   return tenantNodeViewOf({
     id: snapshot.id,
     createTime: snapshot.createTime,
@@ -2084,7 +2135,8 @@ async function elementNodeOf(
 
 /** 元素 / 目标行自己的关联在响应里的格子（按实体声明序排）。 */
 async function elementAssociationsOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   kind: TargetKind,
   association: AssociationWrite,
 ): Promise<readonly TenantUserAssociationView[]> {
@@ -2094,14 +2146,14 @@ async function elementAssociationsOf(
   }
   const views: TenantUserAssociationView[] = []
   if (nested.menus !== undefined) {
-    views.push(await collectionViewOf(manager, 'menus', 'menuIds', 'menu', nested.menus))
+    views.push(await collectionViewOf(db, session, 'menus', 'menuIds', 'menu', nested.menus))
   }
   if (nested.parent !== undefined) {
     views.push(singleRefViewOf('parent', 'parentId', nested.parent))
   }
   if (nested.children !== undefined) {
     views.push(
-      await collectionViewOf(manager, 'children', 'childrenIds', 'dept', nested.children),
+      await collectionViewOf(db, session, 'children', 'childrenIds', 'dept', nested.children),
     )
   }
   if (nested.personInCharge !== undefined) {
@@ -2116,19 +2168,20 @@ async function elementAssociationsOf(
 
 /** 行的 `id` / 两个时间戳；不存在回 `null`。 */
 async function snapshotOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   entity: string,
-  alias: string,
   id: string,
 ): Promise<RowSnapshot | null> {
-  const rows = await readRows<{ id: unknown; create_time: unknown; update_time: unknown }>({
-    manager,
-    entity,
-    alias,
-    columns: snapshotColumns(alias),
-    where: (qb) => qb.where(`CAST(${alias}.id AS TEXT) = :snapshotId`, { snapshotId: id }),
-    page: { limit: 1 },
-  })
+  // 投影只要三列，且 `id` 由描述符的 `bigint` 自动 `cast(… as text)`
+  // （见 `grm-db/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
+  const rows = await db
+    .queriesIn<{ id: unknown; createTime: unknown; updateTime: unknown }>(
+      session,
+      entity,
+      SNAPSHOT_PROPERTIES,
+    )
+    .range({ filters: [{ kind: 'equals', property: 'id', value: id }], limit: 1 })
   const row = rows[0]
   if (row === undefined) {
     return null
@@ -2137,8 +2190,8 @@ async function snapshotOf(
   // `String(Date)` 是 `"Sat Nov 21 2026 …"`（前端 `dayjs` 解析不了）。
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    updateTime: dateTimeText(row.update_time),
+    createTime: dateTimeText(row.createTime) ?? '',
+    updateTime: dateTimeText(row.updateTime) ?? null,
   }
 }
 
@@ -2173,20 +2226,7 @@ function validate(
 }
 
 /**
- * 属性名 → 落库属性名。
- *
- * 两种方言的列名由 `defineEntity` 的驼峰转蛇形规则算，`repo.update()` 收的是
- * **属性名**，所以这条目前是恒等映射。留着这个函数是因为下一个模型可能出现
- * `key → config_key` 那种例外（见 `entity-model/define.ts` 的 `columnNameOf`），
- * 到那天只需要改这里一处。
- */
-function propertyOf(entity: string, name: string): string {
-  void entity
-  return name
-}
-
-/**
- * 一个标量值 → TypeORM 能接受的落库形状。
+ * 一个标量值 → 驱动能接受的落库形状。
  *
  * 三类的差别都来自「列是 JSON 文本，而提交值是 JS 数组」：
  * - `longArray` / `longSet`：`@Serialized List<Long>` / `Set<Long>`，落库是
@@ -2221,14 +2261,6 @@ function serializedOf(column: WritableColumn, value: unknown): unknown {
 /** `{ key: value }` 或 `{}`（`undefined` 时缺键，不是写 `undefined`）。 */
 function optionalLabel(key: string, value: string | undefined): Record<string, string> {
   return value === undefined ? {} : { [key]: value }
-}
-
-/** 关联 id → 落库值：`long` 列要数字，`null` 就是 SQL NULL。 */
-function bindId2(id: string | null): unknown {
-  if (id === null) {
-    return null
-  }
-  return bindId(id) ?? id
 }
 
 /**
@@ -2274,7 +2306,7 @@ function packageValuesOf(
   creator: string | null,
 ): Record<string, unknown> {
   const values: Record<string, unknown> = {
-    id: bindId(id) ?? id,
+    id,
     createTime: now,
     updateTime: now,
     updater,
@@ -2307,7 +2339,8 @@ function packageValuesOf(
  *   （`pc40`G/I）。
  */
 async function creatorViewOf(
-  manager: EntityManager,
+  db: TenantWriteDbConnection,
+  session: DbSession,
   creator: AssociationWrite | undefined,
   includeCreator: boolean,
   userId: string | null,
@@ -2322,7 +2355,7 @@ async function creatorViewOf(
     return { id: null }
   }
   const node = creator.counted
-    ? await nodeOf(manager, 'user', creator.id, creator)
+    ? await nodeOf(db, session, 'user', creator.id, creator)
     : undefined
   return node === undefined ? { id: creator.id } : { id: creator.id, node }
 }

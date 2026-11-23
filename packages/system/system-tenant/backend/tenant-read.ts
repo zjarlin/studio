@@ -31,28 +31,44 @@
  * ```
  *
  * `updateTime` 之后紧跟 `accountCount` 是字母序的结果（`a` < `c` < `e` < `n` < `s` < `w`）。
+ *
+ * ## 库访问：`grm-db` 的谓词读端口
+ *
+ * 三条读路径全部走 `db.queries()`：
+ *
+ * ```
+ * 请求 →（system-api 的强转判据）→ FieldFilter[] → db.queries().list/range → 行
+ * ```
+ *
+ * 与迁移前逐条对齐的是**判据**（`parameterFilters` / `entityFilters` 用的还是原来那份
+ * `parameterValues` / `convertToInt32` / `coerceDateTime`），换掉的只是最后一步
+ * 「判据怎么变 SQL」。投影里 `id` 的 `CAST(… AS TEXT)` 也不再手写：描述符把它声明成
+ * `bigint`，端口就自动投影成精确文本（见 `grm-db` 的 `text.ts`）。
+ *
+ * 关联抓取**不做 JOIN**：`contact_user_id` / `package_id` 是 `ForeignKeyType.FAKE`
+ * （库里没有外键约束），`INNER JOIN` 会把指向已删用户的租户整行丢掉。改成
+ * 「先取 id 集合、再按 id 查一次、最后按 id 装配」—— 一次 `oneOf` 判据，
+ * 两种方言上都是 `in (…)`。
  */
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
+import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
-  andCondition,
-  type ConditionClause,
-  countRows,
   dateTimeText,
-  type EntityConditionSpec,
-  entityConditions,
-  type EntityScalar,
+  entityFilters,
+  type EntityFilterSpec,
   optional,
   optionalInt,
   optionalText,
-  parameterConditions,
+  parameterFilters,
   type ParameterConditions,
-  type ProjectionColumn,
-  type QueryFieldSpec,
-  readRows,
+  type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
-import { commonStatusLabels, userSexLabels } from './tenant-dictionary.ts'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import {
+  commonStatusLabels,
+  dictionaryPortOf,
+  userSexLabels,
+} from './tenant-dictionary.ts'
 import type {
   TenantContactUser,
   TenantPackagePage,
@@ -62,50 +78,40 @@ import type {
 } from '../shared/index.ts'
 
 /**
- * 本模块只需要连接的这三项。
+ * 本模块需要的连接表面。
  *
- * 收窄到 `Pick` 而不是收整个 `DbConnection`：`query` / `setEntities` 出现在签名上
- * 就会有人「顺手」写一条裸 SQL —— 那正是本轮要消灭的东西。
+ * 收窄到 `Pick` 而不是收整个 `Db`：`writes()` / `registerModels()` / `useDriver()`
+ * 出现在签名上就会有人「顺手」在业务里再建一个模型或换一次驱动 —— 租户读侧不该有
+ * 那几把刀。名单是**枚举**的，所以将来 `Db` 上多一个入口时这里不会自动获得它。
+ *
+ * 只有两项：读侧的谓词端口，与字典翻译（同一份 `queries()`）。
+ * 写侧要多得多的面（`transaction` / `modelNamed` / `insertsIn` …），那份名单在
+ * `tenant-write.ts` 的 `TenantWriteDbConnection` 里，不与这里混在一起。
  */
-export type TenantDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
+export type TenantDbConnection = Pick<Db, 'queries'>
 
-/** 实体元数据名（`@zjarlin/entity-model` 的 `EntitySchema.name`），不是表名。 */
-const TENANT_ENTITY = 'SystemTenant'
-const TENANT_PACKAGE_ENTITY = 'SystemTenantPackage'
-const USER_ENTITY = 'SystemUser'
-
-const TENANT_ALIAS = 't'
-const PACKAGE_ALIAS = 'tp'
-const USER_ALIAS = 'u'
+/** 模型名（`db.queries()` 的口径，不是表名）。 */
+const TENANT_MODEL = 'SystemTenant'
+const TENANT_PACKAGE_MODEL = 'SystemTenantPackage'
+const USER_MODEL = 'SystemUser'
 
 /**
- * `system_tenant` 的投影。
- *
- * 编号列 `CAST(... AS TEXT)`：`pg` 把 `bigint` 交成字符串（对），sql.js 交成 JS
- * `number`（超过 2^53 就丢精度）。只留 TS 侧的 `String(...)` 会在 PostgreSQL 上
- * 把 `"2080523674778288146"` 变成 `2080523674778288000`。
+ * `system_tenant` 的投影属性。
  *
  * `updater` / `creator` 不选：`fetchPaths` 里没有、`allScalarFields()` 不覆盖关联，
  * 实测响应里从不出现。
  *
- * `websites` / `menu_ids` 选原文（`getRawMany` 不经过元数据类型）：`pg` 把 `jsonb`
- * 交回 JS 数组、sql.js 交回 TEXT 字符串，两者都由本文件的解码函数归一。
+ * `websites` 选原文：`pg` 把 `jsonb` 交回 JS 数组、sql.js 交回 TEXT 字符串，
+ * 两者都由 {@link textArrayOf} 归一（实体声明刻意是 `varchar` 而不是 `simple-json`，
+ * 见 `entities.ts` 的文件头）。
+ *
+ * `id` 不在这里手写 `CAST`：描述符把它声明成 `bigint`，`db.queries()` 自动投影成
+ * `cast(… as text)` —— 手写会在 PG 上把 `"2080523674778288146"` 变成
+ * `2080523674778288000`（见 `grm-db/backend/text.ts`）。
  */
-const TENANT_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(t.id AS TEXT)', as: 'id' },
-  { select: 't.createTime', as: 'create_time' },
-  { select: 't.updateTime', as: 'update_time' },
-  { select: 't.accountCount', as: 'account_count' },
-  { select: 't.contactMobile', as: 'contact_mobile' },
-  { select: 't.contactName', as: 'contact_name' },
-  { select: 't.expireTime', as: 'expire_time' },
-  { select: 't.name', as: 'name' },
-  { select: 't.status', as: 'status' },
-  { select: 't.websites', as: 'websites' },
-  // 外键原列：**条件**用它（`contactUserId=2` 命中），而视图里 `contactUserId`
-  // 取关联对象的 id（外键悬空时是 `null`）。两件事分开，见 `TENANT_ENTITY_SPEC`。
-  { select: 'CAST(t.contactUserId AS TEXT)', as: 'contact_user_id' },
-  { select: 'CAST(t.packageId AS TEXT)', as: 'package_id' },
+const TENANT_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'accountCount', 'contactMobile', 'contactName',
+  'expireTime', 'name', 'status', 'websites', 'contactUserId', 'packageId',
 ]
 
 /**
@@ -115,18 +121,22 @@ const TENANT_COLUMNS: readonly ProjectionColumn[] = [
  * 顺序是可见行为：两个参数都非法时先报靠前的那个。实测
  * `?accountCount=abc&contactMobile=x` 报 `accountCount`（它在模板里排第一）。
  *
- * `contactUserId` / `tenantPackageId` 的 `errorName` 是 **`id`**：id 视图别名在
- * JVM 上报的是目标主键名（实测 `?contactUserId=abc` → `请求参数 id 格式错误`）。
+ * `contactUserId` / `tenantPackageId` 的 `errorName` 是 **`id`**：id 视图别名在 JVM
+ * 上报的是目标主键名（实测 `?contactUserId=abc` → `请求参数 id 格式错误`）。
+ *
+ * `property` 写模型属性名（驼峰）而不是列名：列名由命名策略给，功能包不复制一份
+ * （见 `grm-db/backend/filter.ts` 文件头）。`tenantPackageId` 的**属性**是
+ * `packageId` —— 协议键与模型属性不是同一个词，这一处差异只能在这里体现。
  */
-const TENANT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'accountCount', column: 't.accountCount', kind: 'int', errorName: 'accountCount' },
-  { parameter: 'contactMobile', column: 't.contactMobile', kind: 'like', errorName: 'contactMobile' },
-  { parameter: 'contactName', column: 't.contactName', kind: 'like', errorName: 'contactName' },
-  { parameter: 'contactUserId', column: 't.contactUserId', kind: 'long', errorName: 'id' },
-  { parameter: 'expireTime', column: 't.expireTime', kind: 'datetime', errorName: 'expireTime' },
-  { parameter: 'name', column: 't.name', kind: 'like', errorName: 'name' },
-  { parameter: 'status', column: 't.status', kind: 'int', errorName: 'status' },
-  { parameter: 'tenantPackageId', column: 't.packageId', kind: 'long', errorName: 'id' },
+const TENANT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'accountCount', property: 'accountCount', kind: 'int', errorName: 'accountCount' },
+  { parameter: 'contactMobile', property: 'contactMobile', kind: 'like', errorName: 'contactMobile' },
+  { parameter: 'contactName', property: 'contactName', kind: 'like', errorName: 'contactName' },
+  { parameter: 'contactUserId', property: 'contactUserId', kind: 'long', errorName: 'id' },
+  { parameter: 'expireTime', property: 'expireTime', kind: 'datetime', errorName: 'expireTime' },
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
+  { parameter: 'tenantPackageId', property: 'packageId', kind: 'long', errorName: 'id' },
 ]
 
 /**
@@ -137,8 +147,10 @@ const TENANT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * `queryFields`）。
  *
  * `websites` 是 `@Serialized List<String>`：**有序等值**（`["a","b"]` ≠ `["b","a"]`，
- * `[1,1]` ≠ `[1]`），实现见 `system-api` 的 `jsonArrayEqualsClause`。实测
- * `{"websites":["conflict.test","shared.test"]}` 命中、顺序打乱回 0 行。
+ * `[1,1]` ≠ `[1]`）。判据在 `system-api` 的 `jsonArrayLiteral()`（元素强转、
+ * 数值归一），渲染在 `grm-db` 的 `jsonArrayPredicate()`（PG 的 `::jsonb` 等值 vs
+ * SQLite 的规范签名）。实测 `{"websites":["conflict.test","shared.test"]}` 命中、
+ * 顺序打乱回 0 行。
  *
  * `contactUserId` / `tenantPackageId` 在这里**不登记**：JVM 上它们是
  * `supportsEntityCondition()` 跳过的 id 视图，形状合法就什么都不做 —— 实测
@@ -148,18 +160,18 @@ const TENANT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * 两者的差别在 **`""` 走 Jackson 的 `Long` 强转失败、`2` 是合法 Long 后被跳过**，
  * 正好就是 `ignored.long` 的语义。所以它要在 `ignored` 里。
  */
-const TENANT_ENTITY_SPEC: EntityConditionSpec = {
+const TENANT_ENTITY_SPEC: EntityFilterSpec = {
   scalars: {
-    id: { column: 't.id', kind: 'long' },
-    createTime: { column: 't.createTime', kind: 'datetime' },
-    updateTime: { column: 't.updateTime', kind: 'datetime' },
-    accountCount: { column: 't.accountCount', kind: 'int' },
-    contactMobile: { column: 't.contactMobile', kind: 'text' },
-    contactName: { column: 't.contactName', kind: 'text' },
-    expireTime: { column: 't.expireTime', kind: 'datetime' },
-    name: { column: 't.name', kind: 'text' },
-    status: { column: 't.status', kind: 'int' },
-    websites: { column: 't.websites', kind: 'jsonArray', element: 'string' },
+    id: { property: 'id', kind: 'long' },
+    createTime: { property: 'createTime', kind: 'datetime' },
+    updateTime: { property: 'updateTime', kind: 'datetime' },
+    accountCount: { property: 'accountCount', kind: 'int' },
+    contactMobile: { property: 'contactMobile', kind: 'text' },
+    contactName: { property: 'contactName', kind: 'text' },
+    expireTime: { property: 'expireTime', kind: 'datetime' },
+    name: { property: 'name', kind: 'text' },
+    status: { property: 'status', kind: 'int' },
+    websites: { property: 'websites', kind: 'jsonArray', element: 'string' },
   },
   ignored: {
     // id 视图别名：合法 `Long` 就跳过（`{"contactUserId":2}` 回全量），
@@ -177,12 +189,15 @@ const TENANT_ENTITY_SPEC: EntityConditionSpec = {
 }
 
 /**
- * 排序子句写**表限定的原始属性名**。
+ * 排序子句写**模型属性名**（`id`），不写列名也不写投影别名。
  *
- * 投影里 `id` 是 `CAST(t.id AS TEXT) AS id`，`ORDER BY id` 在两种方言里都优先解析成
- * 那个文本别名，数值序会变成字典序。同一个坑在部门、菜单、角色、岗位读侧都踩过。
+ * 投影里 `id` 已经是精确文本（`cast(… as text)`），所以 `ORDER BY` 落在那一列上
+ * 是字典序；雪花编号定长 19 位，字典序与数值序一致 —— 与旧实现的
+ * `ORDER BY t.id DESC`（数值列）在同一份数据上给同一个结果。
  */
-const TENANT_ORDER_BY_ID_DESC = [{ column: 't.id', direction: 'DESC' as const }]
+const TENANT_ORDERS: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[] = [
+  { property: 'id', direction: 'desc' },
+]
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
 const NO_LIMIT = 2147483647
@@ -195,62 +210,89 @@ const NO_LIMIT = 2147483647
  */
 const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
 
+/** 一行 `system_tenant`（属性名，驼峰）。 */
 interface TenantRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
-  readonly account_count: unknown
-  readonly contact_mobile: unknown
-  readonly contact_name: unknown
-  readonly expire_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
+  readonly accountCount: unknown
+  readonly contactMobile: unknown
+  readonly contactName: unknown
+  readonly expireTime: unknown
   readonly name: unknown
   readonly status: unknown
   readonly websites: unknown
-  readonly contact_user_id: unknown
-  readonly package_id: unknown
+  readonly contactUserId: unknown
+  readonly packageId: unknown
 }
 
+/** 一行 `system_tenant_package`。 */
 interface PackageRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly name: unknown
   readonly remark: unknown
   readonly status: unknown
-  readonly menu_ids: unknown
+  readonly menuIds: unknown
 }
 
+/**
+ * 一行 `system_users`：`SystemUser` 的**全部标量减 `password`**。
+ *
+ * 二十二个标量一个不能少 —— 联系人的形状是「全标量、`null` 即缺键」，少投影一列
+ * 不会报错，只会让某个真实用户填过的字段在响应里静默消失。
+ */
 interface UserRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly avatar: unknown
-  readonly detail_address: unknown
+  readonly detailAddress: unknown
   readonly email: unknown
-  readonly entry_date: unknown
-  readonly id_card: unknown
-  readonly login_date: unknown
-  readonly login_ip: unknown
+  readonly entryDate: unknown
+  readonly idCard: unknown
+  readonly loginDate: unknown
+  readonly loginIp: unknown
   readonly mobile: unknown
   readonly nation: unknown
-  readonly native_place: unknown
+  readonly nativePlace: unknown
   readonly nickname: unknown
   readonly realname: unknown
   readonly remark: unknown
   readonly sex: unknown
   readonly status: unknown
-  readonly tenant_id: unknown
-  readonly user_type: unknown
+  readonly tenantId: unknown
+  readonly userType: unknown
   readonly username: unknown
-  readonly work_no: unknown
+  readonly workNo: unknown
 }
+
+/**
+ * 用户的投影属性：`allScalarFields()` 减 `excludePaths` 里的 `password`。
+ *
+ * 与部门读侧的 `USER_PROPERTIES` 同形（那边是负责人）。两个包各存一份是刻意的：
+ * 功能包之间不允许互相依赖，而这一份的**键序**是响应契约的一部分，共用一份会让
+ * 某个模块顺手改顺序时另一个模块静默变形。
+ */
+const USER_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'avatar', 'detailAddress', 'email', 'entryDate',
+  'idCard', 'loginDate', 'loginIp', 'mobile', 'nation', 'nativePlace', 'nickname',
+  'realname', 'remark', 'sex', 'status', 'tenantId', 'userType', 'username', 'workNo',
+]
+
+/** 套餐的投影属性：`page` / 六别名 / `get` / 关联装配共用这一份。 */
+const PACKAGE_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'name', 'remark', 'status', 'menuIds',
+]
 
 /** 六个 `SIMPLE_LIST` 别名共用的条件：全是字符串，解析在服务里做。 */
 export type TenantConditions = ParameterConditions
 
 /** 租户读侧。四个端点共用 {@link tenantRows} 一份投影，`total` 与列表就不会用两套 WHERE。 */
+@Single()
 export class TenantReadService {
-  constructor(private readonly db: TenantDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: TenantDbConnection) {}
 
   /**
    * 六个 `SIMPLE_LIST` 别名共用的实现，**没有 ORDER BY**。
@@ -266,8 +308,7 @@ export class TenantReadService {
    * 才看得到别的租户。实测 `?visit-tenant-id` 也不影响。
    */
   async findSimpleList(conditions: TenantConditions = {}): Promise<readonly TenantView[]> {
-    const built = parameterConditions(conditions, TENANT_QUERY_FIELDS, null, this.dialect, '')
-    const rows = await this.tenantRows((qb) => andCondition(qb, built))
+    const rows = await this.tenantRows({ filters: parameterFilters(conditions, TENANT_QUERY_FIELDS) })
     return this.tenantViewsOf(rows)
   }
 
@@ -286,15 +327,18 @@ export class TenantReadService {
    * 第 3 支的文案是**唯一的有意偏离**：JVM 回 Jimmer 内部的英文
    * `offset is too big`，这里回 `分页范围非法`，与角色、部门、字典、岗位的既有口径
    * 一致 —— 六个模块各回一种文案比偏离本身更难排查（台账已记账）。
+   *
+   * 第 4 支的 `offset >= total` 时**不回空页就算了**：`total` 仍要真实，
+   * 前端拿它算总页数。实测 `?pageNo=99` 是 `{list: [], total: "3"}`。
    */
   async findPage(
     pageNo: number,
     pageSize: number,
     conditions: TenantConditions = {},
   ): Promise<TenantPage> {
-    const built = parameterConditions(conditions, TENANT_QUERY_FIELDS, null, this.dialect, '')
+    const filters = parameterFilters(conditions, TENANT_QUERY_FIELDS)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.tenantRows((qb) => andCondition(qb, built), TENANT_ORDER_BY_ID_DESC)
+      const rows = await this.tenantRows({ filters, orders: TENANT_ORDERS })
       return { list: await this.tenantViewsOf(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -304,17 +348,18 @@ export class TenantReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await this.countOf(built))
-    // `offset` 越过总数时仍然要给真实 `total`：前端拿它算总页数。同岗位读侧。
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
-      return { list: [], total }
+    // 越界判断自己做而不是交给端口：端口回的是 `{rows: [], totalRowCount: 真实总数}`，
+    // 而这里要的是**不发第二条语句**（旧实现同样在 `offset >= total` 时不查列表）。
+    const total = await this.port().count({ filters })
+    if (!Number.isSafeInteger(offset) || offset >= total) {
+      return { list: [], total: String(total) }
     }
-    const rows = await this.tenantRows(
-      (qb) => andCondition(qb, built),
-      TENANT_ORDER_BY_ID_DESC,
-      { limit: pageSize, offset },
-    )
-    return { list: await this.tenantViewsOf(rows), total }
+    const rows = await this.tenantRows({
+      filters,
+      orders: TENANT_ORDERS,
+      range: { limit: pageSize, offset },
+    })
+    return { list: await this.tenantViewsOf(rows), total: String(total) }
   }
 
   /**
@@ -326,56 +371,39 @@ export class TenantReadService {
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
   ): Promise<readonly TenantView[]> {
-    const built = entityConditions(condition, TENANT_ENTITY_SPEC, this.dialect)
-    const rows = await this.tenantRows((qb) => andCondition(qb, built), TENANT_ORDER_BY_ID_DESC)
+    const rows = await this.tenantRows({
+      filters: entityFilters(condition, TENANT_ENTITY_SPEC),
+      orders: TENANT_ORDERS,
+    })
     return this.tenantViewsOf(rows)
   }
 
   /** `get?id=`：形状与列表行相同；不存在时回 `null`（不是 404）。 */
   async findOne(id: string): Promise<TenantView | null> {
-    const rows = await this.tenantRows(
-      (qb) => qb.where('CAST(t.id AS TEXT) = :tenantId', { tenantId: id }),
-      [],
-      { limit: 1 },
-    )
+    // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度），
+    // 端口把它原样绑到 `cast(id as text) = cast($1 as text)` 两侧 —— 两种方言都精确。
+    const rows = await this.tenantRows({
+      filters: [{ kind: 'equals', property: 'id', value: id }],
+      range: { limit: 1 },
+    })
     const [view] = await this.tenantViewsOf(rows)
     return view ?? null
   }
 
-  private get dialect(): string {
-    return this.db.dialect
+  /** 租户行的唯一读入口：投影只有这一份，于是「某个端点忘了 cast id」不可能发生。 */
+  private port(): QueryPort<TenantRow> {
+    return this.db.queries<TenantRow>(TENANT_MODEL, TENANT_PROPERTIES)
   }
 
-  /**
-   * 租户行的唯一读入口。
-   *
-   * 所有租户读都从这里出：投影、条件、排序、分页只有这一份实现，于是
-   * 「`COUNT(*)` 与列表用了不同的 WHERE」「某个端点忘了 CAST id」在结构上不可能发生。
-   */
-  private tenantRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly { readonly column: string; readonly direction: 'ASC' | 'DESC' }[] = [],
-    page?: { readonly limit: number; readonly offset?: number },
-  ): Promise<TenantRow[]> {
-    return readRows<TenantRow>({
-      manager: this.db.manager(),
-      entity: TENANT_ENTITY,
-      alias: TENANT_ALIAS,
-      columns: TENANT_COLUMNS,
-      where,
-      order,
-      ...(page === undefined ? {} : { page }),
-    })
-  }
-
-  /** 与 {@link tenantRows} **同一份 WHERE** 的计数（这是 `page` 的 `total` 口径）。 */
-  private countOf(built: ConditionClause): Promise<number> {
-    return countRows({
-      manager: this.db.manager(),
-      entity: TENANT_ENTITY,
-      alias: TENANT_ALIAS,
-      where: (qb) => andCondition(qb, built),
-    })
+  private async tenantRows(options: {
+    readonly filters?: readonly FieldFilter[]
+    readonly orders?: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[]
+    readonly range?: { readonly limit: number; readonly offset?: number }
+  }): Promise<readonly TenantRow[]> {
+    const port = this.port()
+    return options.range === undefined
+      ? await port.list(options)
+      : await port.range({ ...options, ...options.range })
   }
 
   /**
@@ -391,12 +419,11 @@ export class TenantReadService {
       return []
     }
     // 两张字典各查一次（不是每行一次）：`common_status` 与 `system_user_sex`。
-    // 静态目录兜底在 `commonStatusLabels` / `userSexLabels` 内部完成，判据在
-    // `tenant-dictionary.ts` 与写侧共用一份。
-    const manager = this.db.manager()
+    // 静态目录兜底在 `commonStatusLabels` / `userSexLabels` 内部完成。
+    const port = dictionaryPortOf(this.db)
     const [statusLabels, sexLabels, contactUsers, packages] = await Promise.all([
-      commonStatusLabels(manager),
-      userSexLabels(manager),
+      commonStatusLabels(port),
+      userSexLabels(port),
       this.contactUsersOf(rows),
       this.packagesOf(rows),
     ])
@@ -405,7 +432,7 @@ export class TenantReadService {
 
   /** `contactUser` 的 id 集合（去重、丢掉 `null`）→ 用户行。 */
   private contactUsersOf(rows: readonly TenantRow[]): Promise<ReadonlyMap<string, UserRow>> {
-    return this.usersByIds(rows.map((row) => optionalText(row.contact_user_id)))
+    return this.usersByIds(rows.map((row) => optionalText(row.contactUserId)))
   }
 
   /**
@@ -415,88 +442,34 @@ export class TenantReadService {
    * `system_tenant.package_id` 原列（实测 `?package_id` 悬空时视图里
    * `tenantPackageId` 是 `null`，但条件仍按原列命中）。
    */
-  private packagesOf(rows: readonly TenantRow[]): Promise<ReadonlyMap<string, PackageRow>> {
-    const ids = [...new Set(rows.map((row) => optionalText(row.package_id))
-      .filter((id): id is string => id !== undefined))]
+  private async packagesOf(rows: readonly TenantRow[]): Promise<ReadonlyMap<string, PackageRow>> {
+    const ids = distinctIdsOf(rows.map((row) => optionalText(row.packageId)))
     if (ids.length === 0) {
-      return Promise.resolve(new Map())
+      return new Map()
     }
-    return readRows<PackageRow>({
-      manager: this.db.manager(),
-      entity: TENANT_PACKAGE_ENTITY,
-      alias: PACKAGE_ALIAS,
-      columns: PACKAGE_COLUMNS,
-      where: (qb) => qb.where(`CAST(${PACKAGE_ALIAS}.id AS TEXT) IN (:...packageIds)`, { packageIds: ids }),
-    }).then((found) => new Map(found.map((row) => [String(row.id), row])))
+    const found = await this.db
+      .queries<PackageRow>(TENANT_PACKAGE_MODEL, PACKAGE_PROPERTIES)
+      .list({ filters: [{ kind: 'oneOf', property: 'id', value: ids }] })
+    return new Map(found.map((row) => [String(row.id), row]))
   }
 
   /** 一批用户 id → 用户行（`SystemUser` 全标量减 `password`）。 */
-  private usersByIds(ids: readonly (string | undefined)[]): Promise<ReadonlyMap<string, UserRow>> {
-    const unique = [...new Set(ids.filter((id): id is string => id !== undefined))]
+  private async usersByIds(ids: readonly (string | undefined)[]): Promise<ReadonlyMap<string, UserRow>> {
+    const unique = distinctIdsOf(ids)
     if (unique.length === 0) {
-      return Promise.resolve(new Map())
+      return new Map()
     }
-    return readRows<UserRow>({
-      manager: this.db.manager(),
-      entity: USER_ENTITY,
-      alias: USER_ALIAS,
-      columns: USER_COLUMNS,
-      where: (qb) => qb.where(`CAST(${USER_ALIAS}.id AS TEXT) IN (:...userIds)`, { userIds: unique }),
-    }).then((rows) => new Map(rows.map((row) => [String(row.id), row])))
+    const rows = await this.db
+      .queries<UserRow>(USER_MODEL, USER_PROPERTIES)
+      .list({ filters: [{ kind: 'oneOf', property: 'id', value: unique }] })
+    return new Map(rows.map((row) => [String(row.id), row]))
   }
-
 }
 
-/**
- * 套餐的投影。`page` / 六别名 / `get` / 关联装配共用这一份。
- *
- * `menu_ids` 选原文：`@Serialized List<Long>` 在响应里是**十进制字符串数组**，
- * 解码在 {@link menuIdsOf} 一处完成。
- */
-const PACKAGE_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(tp.id AS TEXT)', as: 'id' },
-  { select: 'tp.createTime', as: 'create_time' },
-  { select: 'tp.updateTime', as: 'update_time' },
-  { select: 'tp.name', as: 'name' },
-  { select: 'tp.remark', as: 'remark' },
-  { select: 'tp.status', as: 'status' },
-  { select: 'tp.menuIds', as: 'menu_ids' },
-]
-
-/**
- * 用户的投影：`allScalarFields()` 减 `excludePaths` 里的 `password`。
- *
- * 二十二个标量一个不能少 —— 联系人的形状是「全标量、`null` 即缺键」，少投影一列
- * 不会报错，只会让某个真实用户填过的字段在响应里静默消失。
- *
- * 与部门读侧的 `USER_COLUMNS` 同形（那边是负责人）。两个包各存一份是刻意的：
- * 功能包之间不允许互相依赖，而这一份的**键序**是响应契约的一部分，共用一份会让
- * 某个模块顺手改顺序时另一个模块静默变形。
- */
-const USER_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(u.id AS TEXT)', as: 'id' },
-  { select: 'u.createTime', as: 'create_time' },
-  { select: 'u.updateTime', as: 'update_time' },
-  { select: 'u.avatar', as: 'avatar' },
-  { select: 'u.detailAddress', as: 'detail_address' },
-  { select: 'u.email', as: 'email' },
-  { select: 'u.entryDate', as: 'entry_date' },
-  { select: 'u.idCard', as: 'id_card' },
-  { select: 'u.loginDate', as: 'login_date' },
-  { select: 'u.loginIp', as: 'login_ip' },
-  { select: 'u.mobile', as: 'mobile' },
-  { select: 'u.nation', as: 'nation' },
-  { select: 'u.nativePlace', as: 'native_place' },
-  { select: 'u.nickname', as: 'nickname' },
-  { select: 'u.realname', as: 'realname' },
-  { select: 'u.remark', as: 'remark' },
-  { select: 'u.sex', as: 'sex' },
-  { select: 'u.status', as: 'status' },
-  { select: 'CAST(u.tenantId AS TEXT)', as: 'tenant_id' },
-  { select: 'u.userType', as: 'user_type' },
-  { select: 'u.username', as: 'username' },
-  { select: 'u.workNo', as: 'work_no' },
-]
+/** 去重并丢掉 `undefined`；空集合留给调用方判断（`oneOf` 的空数组是恒假，不必发）。 */
+function distinctIdsOf(ids: readonly (string | undefined)[]): readonly string[] {
+  return [...new Set(ids.filter((id): id is string => id !== undefined))]
+}
 
 /**
  * 一行 `system_tenant` → 响应里的租户对象。
@@ -520,19 +493,19 @@ function tenantViewOf(
   packages: ReadonlyMap<string, PackageRow>,
 ): TenantView {
   const status = Number(row.status)
-  const contactUserId = optionalText(row.contact_user_id)
-  const packageId = optionalText(row.package_id)
+  const contactUserId = optionalText(row.contactUserId)
+  const packageId = optionalText(row.packageId)
   const contactUser = contactUserId === undefined ? undefined : contactUsers.get(contactUserId)
   const tenantPackage = packageId === undefined ? undefined : packages.get(packageId)
   const statusLabel = statusLabels.get(String(status))
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
-    ...optional('accountCount', optionalInt(row.account_count)),
-    ...optional('contactMobile', optionalText(row.contact_mobile)),
-    ...optional('contactName', optionalText(row.contact_name)),
-    ...optional('expireTime', dateTimeText(row.expire_time)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('accountCount', optionalInt(row.accountCount)),
+    ...optional('contactMobile', optionalText(row.contactMobile)),
+    ...optional('contactName', optionalText(row.contactName)),
+    ...optional('expireTime', dateTimeText(row.expireTime)),
     name: String(row.name),
     status,
     ...optional('websites', textArrayOf(row.websites)),
@@ -558,12 +531,12 @@ function packageViewOf(row: PackageRow, statusLabels: ReadonlyMap<string, string
   const statusLabel = statusLabels.get(String(status))
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime)),
     name: String(row.name),
     ...optional('remark', optionalText(row.remark)),
     status,
-    ...optional('menuIds', menuIdsOf(row.menu_ids)),
+    ...optional('menuIds', menuIdsOf(row.menuIds)),
     ...optional('status_dictText', statusLabel),
   }
 }
@@ -591,27 +564,27 @@ function contactUserOf(
   const statusLabel = statusLabels.get(String(status))
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime)),
     ...optional('avatar', optionalText(row.avatar)),
-    ...optional('detailAddress', optionalText(row.detail_address)),
+    ...optional('detailAddress', optionalText(row.detailAddress)),
     ...optional('email', optionalText(row.email)),
-    ...optional('entryDate', dateOnlyText(row.entry_date)),
-    ...optional('idCard', optionalText(row.id_card)),
-    ...optional('loginDate', dateTimeText(row.login_date)),
-    ...optional('loginIp', optionalText(row.login_ip)),
+    ...optional('entryDate', dateOnlyText(row.entryDate)),
+    ...optional('idCard', optionalText(row.idCard)),
+    ...optional('loginDate', dateTimeText(row.loginDate)),
+    ...optional('loginIp', optionalText(row.loginIp)),
     ...optional('mobile', optionalText(row.mobile)),
     ...optional('nation', optionalText(row.nation)),
-    ...optional('nativePlace', optionalText(row.native_place)),
+    ...optional('nativePlace', optionalText(row.nativePlace)),
     ...optional('nickname', optionalText(row.nickname)),
     ...optional('realname', optionalText(row.realname)),
     ...optional('remark', optionalText(row.remark)),
     ...optional('sex', sex),
     status,
-    ...optional('tenantId', optionalText(row.tenant_id)),
-    userType: Number(row.user_type),
+    ...optional('tenantId', optionalText(row.tenantId)),
+    userType: Number(row.userType),
     username: String(row.username),
-    ...optional('workNo', optionalText(row.work_no)),
+    ...optional('workNo', optionalText(row.workNo)),
     ...optional('sex_dictText', sexLabel),
     ...optional('status_dictText', statusLabel),
   }
@@ -705,13 +678,15 @@ function dateOnlyText(value: unknown): string | undefined {
  * 2. **`menuIds` 参与 `list-by-condition` 的有序等值**，`queryFields` 里没有它
  *    （契约 `queryFields` 只有 `name` / `remark` / `status`）。
  */
+@Single()
 export class TenantPackageReadService {
-  constructor(private readonly db: TenantDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: TenantDbConnection) {}
 
   /** 六个 `SIMPLE_LIST` 别名：同一份实现、**没有 ORDER BY**。实测六条逐字节相同。 */
   async findSimpleList(conditions: TenantConditions = {}): Promise<readonly TenantPackageView[]> {
-    const built = parameterConditions(conditions, PACKAGE_QUERY_FIELDS, null, this.dialect, '')
-    const rows = await this.packageRows((qb) => andCondition(qb, built))
+    const rows = await this.packageRows({
+      filters: parameterFilters(conditions, PACKAGE_QUERY_FIELDS),
+    })
     return this.packageViewsOf(rows)
   }
 
@@ -721,12 +696,9 @@ export class TenantPackageReadService {
     pageSize: number,
     conditions: TenantConditions = {},
   ): Promise<TenantPackagePage> {
-    const built = parameterConditions(conditions, PACKAGE_QUERY_FIELDS, null, this.dialect, '')
+    const filters = parameterFilters(conditions, PACKAGE_QUERY_FIELDS)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.packageRows(
-        (qb) => andCondition(qb, built),
-        [{ column: 'tp.id', direction: 'DESC' }],
-      )
+      const rows = await this.packageRows({ filters, orders: TENANT_ORDERS })
       return { list: await this.packageViewsOf(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -736,69 +708,57 @@ export class TenantPackageReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await countRows({
-      manager: this.db.manager(),
-      entity: TENANT_PACKAGE_ENTITY,
-      alias: PACKAGE_ALIAS,
-      where: (qb) => andCondition(qb, built),
-    }))
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
-      return { list: [], total }
+    const total = await this.port().count({ filters })
+    if (!Number.isSafeInteger(offset) || offset >= total) {
+      return { list: [], total: String(total) }
     }
-    const rows = await this.packageRows(
-      (qb) => andCondition(qb, built),
-      [{ column: 'tp.id', direction: 'DESC' }],
-      { limit: pageSize, offset },
-    )
-    return { list: await this.packageViewsOf(rows), total }
+    const rows = await this.packageRows({
+      filters,
+      orders: TENANT_ORDERS,
+      range: { limit: pageSize, offset },
+    })
+    return { list: await this.packageViewsOf(rows), total: String(total) }
   }
 
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
   ): Promise<readonly TenantPackageView[]> {
-    const built = entityConditions(condition, PACKAGE_ENTITY_SPEC, this.dialect)
-    const rows = await this.packageRows(
-      (qb) => andCondition(qb, built),
-      [{ column: 'tp.id', direction: 'DESC' }],
-    )
+    const rows = await this.packageRows({
+      filters: entityFilters(condition, PACKAGE_ENTITY_SPEC),
+      orders: TENANT_ORDERS,
+    })
     return this.packageViewsOf(rows)
   }
 
   async findOne(id: string): Promise<TenantPackageView | null> {
-    const rows = await this.packageRows(
-      (qb) => qb.where('CAST(tp.id AS TEXT) = :packageRecordId', { packageRecordId: id }),
-      [],
-      { limit: 1 },
-    )
+    const rows = await this.packageRows({
+      filters: [{ kind: 'equals', property: 'id', value: id }],
+      range: { limit: 1 },
+    })
     const [view] = await this.packageViewsOf(rows)
     return view ?? null
   }
 
-  private get dialect(): string {
-    return this.db.dialect
+  private port(): QueryPort<PackageRow> {
+    return this.db.queries<PackageRow>(TENANT_PACKAGE_MODEL, PACKAGE_PROPERTIES)
   }
 
-  private packageRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly { readonly column: string; readonly direction: 'ASC' | 'DESC' }[] = [],
-    page?: { readonly limit: number; readonly offset?: number },
-  ): Promise<PackageRow[]> {
-    return readRows<PackageRow>({
-      manager: this.db.manager(),
-      entity: TENANT_PACKAGE_ENTITY,
-      alias: PACKAGE_ALIAS,
-      columns: PACKAGE_COLUMNS,
-      where,
-      order,
-      ...(page === undefined ? {} : { page }),
-    })
+  private async packageRows(options: {
+    readonly filters?: readonly FieldFilter[]
+    readonly orders?: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[]
+    readonly range?: { readonly limit: number; readonly offset?: number }
+  }): Promise<readonly PackageRow[]> {
+    const port = this.port()
+    return options.range === undefined
+      ? await port.list(options)
+      : await port.range({ ...options, ...options.range })
   }
 
   private async packageViewsOf(rows: readonly PackageRow[]): Promise<readonly TenantPackageView[]> {
     if (rows.length === 0) {
       return []
     }
-    const statusLabels = await commonStatusLabels(this.db.manager())
+    const statusLabels = await commonStatusLabels(dictionaryPortOf(this.db))
     return rows.map((row) => packageViewOf(row, statusLabels))
   }
 }
@@ -811,22 +771,22 @@ export class TenantPackageReadService {
  * `page?remark=小功` → 0 行、`page?remark=小功能` → 1 行。**不要**因为
  * `list-by-condition` 上是 `ilike` 就把这里也改成 `like`。
  */
-const PACKAGE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'name', column: 'tp.name', kind: 'like', errorName: 'name' },
-  { parameter: 'remark', column: 'tp.remark', kind: 'text', errorName: 'remark' },
-  { parameter: 'status', column: 'tp.status', kind: 'int', errorName: 'status' },
+const PACKAGE_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'remark', property: 'remark', kind: 'text', errorName: 'remark' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
 ]
 
-/** `POST list-by-condition` 的判据表；`menuIds` 是有序等值（见 {@link EntityScalar}）。 */
-const PACKAGE_ENTITY_SPEC: EntityConditionSpec = {
+/** `POST list-by-condition` 的判据表；`menuIds` 是有序等值（见 {@link EntityFilterSpec}）。 */
+const PACKAGE_ENTITY_SPEC: EntityFilterSpec = {
   scalars: {
-    id: { column: 'tp.id', kind: 'long' },
-    createTime: { column: 'tp.createTime', kind: 'datetime' },
-    updateTime: { column: 'tp.updateTime', kind: 'datetime' },
-    name: { column: 'tp.name', kind: 'text' },
-    remark: { column: 'tp.remark', kind: 'text' },
-    status: { column: 'tp.status', kind: 'int' },
-    menuIds: { column: 'tp.menuIds', kind: 'jsonArray', element: 'long' },
+    id: { property: 'id', kind: 'long' },
+    createTime: { property: 'createTime', kind: 'datetime' },
+    updateTime: { property: 'updateTime', kind: 'datetime' },
+    name: { property: 'name', kind: 'text' },
+    remark: { property: 'remark', kind: 'text' },
+    status: { property: 'status', kind: 'int' },
+    menuIds: { property: 'menuIds', kind: 'jsonArray', element: 'long' },
   },
   ignored: {
     updater: 'association',

@@ -6,10 +6,20 @@
  * 站点解析 {@link TenantSiteService}（`get-by-website`，匿名）、以及把两者
  * 装配成旧协议路由的 {@link tenantRouteApp} / {@link tenantPackageRouteApp}。
  *
- * 没有 `TenantRepository` —— 库访问**全部**走 TypeORM 的
- * `Repository` / `QueryBuilder`（`@zjarlin/entity-model/backend` 的 `repoOf` 与
- * `system-api` 的 `readRows`），本包没有一行手写 SQL。唯一的字符串拼接是
- * `system-api` 里的方言表达式（`jsonb` / sqlite 规范签名），那不是本包的事。
+ * 没有 `TenantRepository` —— 库访问**全部**走 ts-grm（`@zjarlin/grm-db` 的 `Db`），
+ * 本包没有一行手写 SQL，也没有一处字面量列名：属性名（驼峰）进，列名由命名策略出。
+ *
+ * 四类端口各管一段，选择依据是**表有没有模型**：
+ *
+ * | 端口 | 用在哪 |
+ * | --- | --- |
+ * | `db.queries()` / `queriesIn()` | 有模型的表，要判据渲染 / 排序 / 分页（六个别名、`page`、`get`） |
+ * | `db.selectsIn()` / `insertsIn()` / `deletesIn()` | 四张**复合主键**边表（建不出模型），只要「按等值条件取若干列／写差集」 |
+ * | `saveModelOnSession()`（`@zjarlin/ts-grm-ext`） | 主行与关联目标行的 INSERT / UPDATE —— 上游 `SqlClient.save()` 还是 `UnsupportedOperation` |
+ * | `@zjarlin/entity-model` 的 `longSetLiteralOf()` | 只有 JSON 数组的**落库文本形状**（`javaHashSetOrder`），不是库访问 |
+ *
+ * `DbSession` 全程跟着递归往下传：写侧要在**同一个事务**里读回刚写的行与字典，
+ * 池上的端口在 PostgreSQL 上看到的是事务外快照（见 `tenant-dictionary.ts` 文件头）。
  *
  * 写侧五端点（`create` / `upsert` / `update` / `delete` / `delete-list`）归
  * {@link TenantWriteService} / {@link TenantPackageWriteService}：契约校验、

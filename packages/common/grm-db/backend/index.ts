@@ -11,6 +11,8 @@ import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
 import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
 import { createQueryPort, createQueryPortOnClient, type QueryPort } from './query.ts'
 import { createDeletePort, type DeletePort } from './delete.ts'
+import { createInsertPort, type InsertPort } from './insert.ts'
+import { createSelectPort, type SelectPort } from './select.ts'
 import type { View } from '@ts-grm/core'
 
 export type {
@@ -32,6 +34,10 @@ export type { ReadPort } from './read.ts'
 export { createQueryPort, createQueryPortOnClient } from './query.ts'
 export { createDeletePort } from './delete.ts'
 export type { DeleteDeps, DeletePort } from './delete.ts'
+export { createInsertPort } from './insert.ts'
+export type { InsertDeps, InsertPort } from './insert.ts'
+export { createSelectPort } from './select.ts'
+export type { SelectDeps, SelectPort } from './select.ts'
 export type {
   QueryOptions,
   QueryOrder,
@@ -577,6 +583,82 @@ export class Db extends Service {
         placeholder: () => placeholder,
       },
       modelName,
+    )
+  }
+
+  /**
+   * 按**描述符**插入的端口：给建不出模型的复合主键表用。
+   *
+   * 与 {@link deletes} 对称 —— 同样的五张边表需要在事务里插行（一次
+   * `PUT /system/tenant/update` 里的 `roles:[{id:2}]` 就要写 `system_user_role`），
+   * 而它们没有模型。形状与理由见 `insert.ts` 文件头。
+   */
+  inserts(modelName: string, driver?: string): InsertPort {
+    // 同 `deletes()`：不调 `modelNamed()`，复合主键表没有模型。
+    const name = driver ?? this.config.driver
+    return createInsertPort(
+      {
+        run: (statement) => this.connection(name).query(statement.sql, statement.params),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /** 事务内同一个插入端口（语句落在 `session` 上）。 */
+  insertsIn(session: DbSession, modelName: string): InsertPort {
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    return createInsertPort(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /**
+   * 按**描述符**读的端口：给建不出模型的复合主键表用。
+   *
+   * 与 {@link deletes} / {@link inserts} 第三条腿 —— 边表的读（「现在挂着谁」）同样
+   * 不能没有。形状与理由见 `select.ts` 文件头。
+   */
+  selects<Row = Record<string, unknown>>(
+    modelName: string,
+    properties: readonly string[],
+    driver?: string,
+  ): SelectPort<Row> {
+    const name = driver ?? this.config.driver
+    return createSelectPort<Row>(
+      {
+        run: (statement) => this.connection(name).query(statement.sql, statement.params),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+      },
+      modelName,
+      properties,
+    )
+  }
+
+  /** 事务内同一个按描述符读的端口（语句落在 `session` 上）。 */
+  selectsIn<Row = Record<string, unknown>>(
+    session: DbSession,
+    modelName: string,
+    properties: readonly string[],
+  ): SelectPort<Row> {
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    return createSelectPort<Row>(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
+      },
+      modelName,
+      properties,
     )
   }
 

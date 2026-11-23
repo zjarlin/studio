@@ -37,6 +37,7 @@ import { containsPattern } from './like.ts'
  * | --- | --- | --- |
  * | `equals` | `queryFields` 的 `text` / `int` / `long` / `boolean` / `datetime`，`buildCondition` 的全部非字符串标量 | `=` |
  * | `contains` | `queryFields` 的 `like`（`ilike(value, ANYWHERE)`）、`buildCondition` 的字符串标量 | 大小写不敏感的 `%v%` |
+ * | `oneOf` | 「按一批主键再查一次」（关联对象、边表目标行） | `in (…)` |
  *
  * `longset` / `jsonArray` 那两种（角色的 `dataScopeDeptIds`、租户的 `websites` /
  * `menuIds`）在本层**有**支持，但要多一位 {@link RenderContext.dialect}：它们要按
@@ -77,6 +78,22 @@ export type FieldFilter =
   }
   | {
     /**
+     * `in (…)`：一列命中给定集合里的任意一个值。
+     *
+     * 用在「按一批主键再查一次」这类读上（租户读侧取 `contactUser` / `tenantPackage`
+     * 的关联对象、集合关联取边表的目标行）。`value` 是**已强转**的值数组，
+     * 每个元素都走 `eq` 的同一套判据（编号是字符串，见 {@link FieldFilter.equals}）。
+     *
+     * 空数组渲染成**恒假**而不是不发条件：`in ()` 是语法错，而「一条都不命中」
+     * 才是调用方「这批 id 是空集合」的真意。丢条件会让调用点从「没有关联」
+     * 变成「全部关联」—— 那是静默给错数据。
+     */
+    readonly kind: 'oneOf'
+    readonly property: string
+    readonly value: readonly unknown[]
+  }
+  | {
+    /**
      * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
      *
      * `value` 是**规范串**（`'17,100,5'`，升序、去重、逗号连接），由调用方的判据给
@@ -106,10 +123,22 @@ interface TableLike {
   readonly [property: string]: unknown
 }
 
-/** 一列必须有的两个方法（`contains` 用 `ilike`、`equals` 用 `eq`）。 */
+/**
+ * 一列必须有的方法。
+ *
+ * | 方法 | 谁用 |
+ * | --- | --- |
+ * | `eq` | `equals` |
+ * | `ilike` | `contains`（配 `EXACT`） |
+ * | `in` | `oneOf` |
+ * | `isNull` / `isNotNull` | `oneOf` 的空数组分支（恒假） |
+ */
 interface FilterableColumn {
   eq(value: unknown): unknown
   ilike(value: string, mode: 'EXACT'): unknown
+  in(...values: readonly unknown[]): unknown
+  isNull(): Predicate
+  isNotNull(): Predicate
 }
 
 /**
@@ -162,6 +191,15 @@ export function renderFilter(table: TableLike, filter: FieldFilter, context?: Re
      * 「反斜杠转义」的核心用法（`like.ts` 文件头第二节有完整对拍表）。
      */
     return column.ilike(containsPattern(filter.value), 'EXACT')
+  }
+  if (filter.kind === 'oneOf') {
+    if (filter.value.length === 0) {
+      // 恒假：`in ()` 是语法错，而「这批 id 是空集合」的真意就是一条都不命中。
+      // 用 `is null and is not null` 而不是 `1 = 0`：前者的两个方法在任何列上都有
+      // （`FilterableColumn` 已经在类型里声明），不必再为「字面量谓词」开一条原生 SQL 口。
+      return dsl.and(column.isNull(), column.isNotNull())
+    }
+    return column.in(...filter.value)
   }
   const dialect = requireDialect(context, filter)
   return filter.kind === 'jsonArray'

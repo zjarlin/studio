@@ -1,9 +1,29 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import initSqlJs from 'sql.js'
+import {
+  Area,
+  DictData,
+  LowcodeRuntimeContract,
+  Post,
+  RoleMenuMapping,
+  SystemDept,
+  SystemMenu,
+  SystemRole,
+  SystemUser,
+  SystemUserDept,
+  SystemUserPost,
+  SystemUserRole,
+  grmModelOf,
+} from '@zjarlin/entity-model/backend'
+import {
+  Db,
+  namingOverridesOfDescriptors,
+  splitModelsOfDescriptors,
+  type ModelDescriptor,
+} from '@zjarlin/grm-db/backend'
 import { SYSTEM_TENANT_ENTITIES } from '../../backend/entities.ts'
 
 /**
@@ -213,30 +233,118 @@ CREATE TABLE system_dict_data (
 );
 `
 
-/** 纯内存 sql.js 连接；不挂 `location`，不会落盘。 */
-export async function openTenantSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
+/**
+ * 夹具的表声明 —— 全部从**实体声明**投影，不在夹具里手写列名。
+ *
+ * 手写会与装配层注册的那一份漂移，而漂移的症状是「service 在夹具里对、在真应用里 500」。
+ * 生产路径上这些表由 `registerGrmModels()` 用同一份 `SYSTEM_ENTITIES` +
+ * `SYSTEM_TENANT_ENTITIES` 注册。
+ */
+const ENTITIES = [
+  ...SYSTEM_TENANT_ENTITIES,
+  SystemUser, SystemRole, SystemDept, Post, SystemMenu, Area, DictData,
+  LowcodeRuntimeContract,
+  // 四张边表**也要描述符**：它们是复合主键（建不出模型），写侧走
+  // `db.selectsIn()` / `db.insertsIn()` / `db.deletesIn()`，那三条端口只读描述符。
+  SystemUserRole, SystemUserDept, SystemUserPost, RoleMenuMapping,
+] as const
+
+const DESCRIPTORS: readonly ModelDescriptor[] = ENTITIES.map(grmModelOf)
+
+/**
+ * 复合主键表的模型名 —— **必须逐个点名**，不能靠「描述符对象相等」去筛。
+ *
+ * 走 `splitModelsOfDescriptors()`（与装配层 `registerGrmModels()` 同一条路径）时，
+ * 失败清单里给的是**模型名**；早先这里写过
+ * `DESCRIPTORS.filter((d) => !COMPOSITE_DESCRIPTORS.includes(d))`，而
+ * `COMPOSITE_DESCRIPTORS` 是**另一批** `grmModelOf(...)` 的产物 —— 两次投影得到两个
+ * 不同对象，`includes()` 恒为 `false`，于是四张边表照样进了 `modelOfDescriptor()`，
+ * 每个 `harness()` 都在**打开连接**这一步抛错 —— 四份用例整片红，红的理由是夹具，
+ * 不是被测代码：
+ *
+ * ```
+ * error: grm-db: 模型 SystemUserRole（表 system_user_role）是复合主键（userId + roleId），
+ *   而 ts-grm 的 model() 只收一个 idKey。…
+ *   at openTenantSqlite (tests/support/database.ts:300:8)
+ * ```
+ */
+const COMPOSITE_MODELS: readonly string[] = [
+  SystemUserRole, SystemUserDept, SystemUserPost, RoleMenuMapping,
+].map((schema) => String(schema.options.name))
+
+/** 夹具打开的一条连接 + 它的回收函数。 */
+export interface TenantDatabase {
+  readonly db: Db
+  dispose(): Promise<void>
+}
+
+/**
+ * 打开一个**纯内存** sql.js 库并把它接进 ts-grm。
+ *
+ * 五个顺序点都不能换（与 `system-post/tests/support/database.ts` 同一份理由）：
+ *
+ * 1. `root.plugin(Db, …)` 时就要给 `naming`：列名例外挂在**命名策略**上，
+ *    `prop` 没有列名入口，晚给会得到「驼峰属性被当列名」的 `no such column`；
+ * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
+ *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
+ * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
+ *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ * 4. `splitModelsOfDescriptors()` 顺带把复合主键表的描述符登记掉（见
+ *    {@link COMPOSITE_MODELS}）—— 写侧的 `db.selectsIn()` / `db.insertsIn()` /
+ *    `db.deletesIn()` 只读描述符、不要模型；
+ * 5. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃。
+ */
+export async function openTenantSqlite(): Promise<TenantDatabase> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: {
+      sqlJsDatabase: raw,
+      naming: namingOverridesOfDescriptors(DESCRIPTORS),
+    },
   })
-  // 必须逐条执行：`db.query()` 走 `SqljsQueryRunner`，底层 sql.js 的 `prepare()`
-  // 只执行串里的第一条语句，其余静默丢弃。
+  const db = root.grmDb
+  // 与装配层同一个入口：能建的建、建不了的带着原因交回（那四张边表只登记描述符）。
+  const { models, skipped } = splitModelsOfDescriptors(DESCRIPTORS)
+  const skippedNames = skipped.map((entry) => entry.model).sort()
+  const expected = [...COMPOSITE_MODELS].sort()
+  if (skippedNames.join(',') !== expected.join(',')) {
+    throw new Error(
+      `system-tenant 夹具：建不出模型的表与预期不符 —— 实际 [${skippedNames.join(', ')}]，`
+        + `预期 [${expected.join(', ')}]。原始原因：${skipped.map((entry) => entry.reason).join(' | ')}`,
+    )
+  }
+  db.registerModels('system-tenant-tests', models)
+  await db.ready()
   for (const statement of SCHEMA.split(';')) {
     const trimmed = statement.trim()
     if (trimmed.length > 0) {
-      await db.query(trimmed)
+      await db.connection().query(trimmed)
     }
   }
-  // **实体元数据必须先于任何读注册**：读写两侧都走 `db.manager()` + `Repository`，
-  // 没注册时报 `No metadata for "SystemTenant"`。生产宿主在
-  // `businessEntities()` 里做同一件事（那里也已经拼了 `SYSTEM_TENANT_ENTITIES`）。
-  await db.setEntities([...SYSTEM_ENTITIES, ...SYSTEM_TENANT_ENTITIES])
-  return db
+  return {
+    db,
+    dispose: async () => {
+      await fiber.dispose()
+    },
+  }
+}
+
+/**
+ * 直接发一条参数化 SQL（夹具准备与断言用）。
+ *
+ * 为什么不让夹具也走写端口：这里要的是「把库填成迁移脚本的样子」与「读回落库原文」，
+ * 用被测代码（`saveModel` / `queries`）作前置会让它们一坏所有用例一起红，
+ * 而红的地方看起来是用例自己的夹具。
+ */
+export async function query<Row extends object = Record<string, unknown>>(
+  db: Db,
+  sql: string,
+  params?: readonly unknown[],
+): Promise<{ rows: Row[]; rowCount: number }> {
+  return await db.connection().query<Row>(sql, params)
 }
 
 /** 生产种子里的一行租户。`null` 是库里的 NULL（读侧整个键不出现）。 */
@@ -344,8 +452,9 @@ export const PACKAGE_SEED: readonly PackageSeedRow[] = [
 ]
 
 /** 直接写一行租户，避免用被测接口准备夹具。 */
-export async function insertTenant(db: DbConnection, row: TenantSeedRow): Promise<void> {
-  await db.query(
+export async function insertTenant(db: Db, row: TenantSeedRow): Promise<void> {
+  await query(
+    db,
     `INSERT INTO system_tenant
       (id, create_time, update_time, updater, creator, account_count, contact_mobile,
        contact_name, expire_time, name, status, websites, contact_user_id, package_id)
@@ -370,8 +479,9 @@ export async function insertTenant(db: DbConnection, row: TenantSeedRow): Promis
 }
 
 /** 直接写一行套餐。 */
-export async function insertPackage(db: DbConnection, row: PackageSeedRow): Promise<void> {
-  await db.query(
+export async function insertPackage(db: Db, row: PackageSeedRow): Promise<void> {
+  await query(
+    db,
     `INSERT INTO system_tenant_package
       (id, create_time, update_time, updater, creator, name, remark, status, menu_ids)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -443,8 +553,9 @@ export const USER_SEED: readonly UserSeedRow[] = [
 ]
 
 /** 直接写一行用户（只写本模块用到的列，`password` 恒为 `null`）。 */
-export async function insertUser(db: DbConnection, row: UserSeedRow): Promise<void> {
-  await db.query(
+export async function insertUser(db: Db, row: UserSeedRow): Promise<void> {
+  await query(
+    db,
     `INSERT INTO system_users
       (id, create_time, update_time, updater, creator, tenant_id, remark, status, username,
        password, nickname, email, mobile, sex, avatar, login_ip, login_date, current_area_id,
@@ -482,13 +593,14 @@ export async function insertUser(db: DbConnection, row: UserSeedRow): Promise<vo
 
 /** 写一行字典数据（`deleted = 0`；要测逻辑删除时用例自己 `UPDATE`）。 */
 export async function insertDictData(
-  db: DbConnection,
+  db: Db,
   id: number,
   dictType: string,
   label: string,
   value: string,
 ): Promise<void> {
-  await db.query(
+  await query(
+    db,
     `INSERT INTO system_dict_data
       (id, create_time, dict_type, label, value, sort, status, deleted)
      VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
@@ -501,13 +613,13 @@ export async function insertDictData(
  *
  * `system_user_sex` **不插**：真库里就是 0 行，见文件头。
  */
-export async function seedCommonStatus(db: DbConnection): Promise<void> {
+export async function seedCommonStatus(db: Db): Promise<void> {
   await insertDictData(db, 8100000000000, 'common_status', '关闭', '0')
   await insertDictData(db, 8100000000001, 'common_status', '开启', '1')
 }
 
 /** 三行租户 + 三行套餐 + 两行用户 + 两行状态字典。 */
-export async function seedTenantDatabase(db: DbConnection): Promise<void> {
+export async function seedTenantDatabase(db: Db): Promise<void> {
   for (const row of TENANT_SEED) {
     await insertTenant(db, row)
   }
@@ -557,10 +669,11 @@ export function lowcodeContractJsonOf(contractKey: string): string {
 
 /** 写入一行契约（`target_module` 取真迁移里的 `:lib:system:tenant`）。 */
 export async function insertTenantContract(
-  db: DbConnection,
+  db: Db,
   contractKey = 'MODEL:tenant',
 ): Promise<void> {
-  await db.query(
+  await query(
+    db,
     `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config, contract_config)
      VALUES (?, ?, ?, NULL)`,
     [contractKey, ':lib:system:tenant', lowcodeContractJsonOf(contractKey)],
@@ -574,18 +687,20 @@ export async function insertTenantContract(
  * 菜单 `2`（`menu 2` 是 `system_user_role` 与 `role_menu_mapping` 都指向的那一行）。
  * 断言里的数字因此与探针同一个口径。
  */
-export async function seedWriteDatabase(db: DbConnection): Promise<void> {
+export async function seedWriteDatabase(db: Db): Promise<void> {
   await seedTenantDatabase(db)
   await insertTenantContract(db, 'MODEL:tenant')
   await insertTenantContract(db, 'MODEL:tenantPackage')
-  await db.query(
+  await query(
+    db,
     `INSERT INTO system_role
       (id, create_time, update_time, updater, creator, code, sort, name, tenant_id, remark,
        status, type, data_scope, data_scope_dept_ids)
      VALUES (2, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, 'role2', 1, 'ROLE2',
        2002, NULL, 0, 2, 1, NULL)`,
   )
-  await db.query(
+  await query(
+    db,
     `INSERT INTO system_dept
       (id, create_time, update_time, updater, creator, name, tenant_id, sort, parent_id, status,
        leaf_flag, leader_user_id, phone, email)
@@ -596,12 +711,14 @@ export async function seedWriteDatabase(db: DbConnection): Promise<void> {
             (104, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'D104', 2002, 3, 100,
        0, 1, NULL, NULL, NULL)`,
   )
-  await db.query(
+  await query(
+    db,
     `INSERT INTO system_post
       (id, create_time, update_time, updater, creator, code, name, remark, sort, status)
      VALUES (1, '2021-01-05 17:03:47', '2020-01-01 00:00:00', NULL, NULL, 'post1', 'P1', NULL, 1, 0)`,
   )
-  await db.query(
+  await query(
+    db,
     `INSERT INTO system_menu
       (id, create_time, update_time, updater, creator, always_show, component, component_name, icon,
        keep_alive, name, path, permission, sort, status, type, visible, parent_id)
@@ -610,19 +727,19 @@ export async function seedWriteDatabase(db: DbConnection): Promise<void> {
             (3, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL, NULL,
        NULL, 'M3', NULL, NULL, 2, 0, 2, NULL, NULL)`,
   )
-  await db.query('INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')
-  await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (2, 2)')
+  await query(db, 'INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')
+  await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (2, 2)')
 }
 
 /** 一张边表里的编号（升序）；断言「哪些边真的写了」用。 */
 export async function edgeIdsOf(
-  db: DbConnection,
+  db: Db,
   table: 'system_user_role' | 'system_user_dept' | 'system_user_post' | 'role_menu_mapping',
   ownerColumn: 'user_id' | 'role_id',
   ownerId: number,
   targetColumn: 'role_id' | 'dept_id' | 'post_id' | 'menu_id',
 ): Promise<readonly number[]> {
-  const result = await db.query<{ id: unknown }>(
+  const result = await query<{ id: unknown }>(db,
     `SELECT ${targetColumn} AS id FROM ${table} WHERE ${ownerColumn} = ? ORDER BY ${targetColumn}`,
     [ownerId],
   )
@@ -631,10 +748,10 @@ export async function edgeIdsOf(
 
 /** 某行的原始列（断言「落库到底是什么」用，不经过被测代码）。 */
 export async function tenantRow(
-  db: DbConnection,
+  db: Db,
   id: number,
 ): Promise<Record<string, unknown> | null> {
-  const result = await db.query<Record<string, unknown>>(
+  const result = await query<Record<string, unknown>>(db,
     'SELECT * FROM system_tenant WHERE id = ?',
     [id],
   )

@@ -22,6 +22,12 @@
     // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
     // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
     "exactOptionalPropertyTypes": true,
+    // Controller / Service 用 `@Single` + `@inject`（`@zjarlin/cordis-ext/backend`）。
+    // `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是参数装饰器，不开会报
+    // TS1206 `Decorators are not valid here`。`emitDecoratorMetadata` 故意不开 ——
+    // 理由与 `system-post/tsconfig.json` 同（Bun 按**进程级** tsconfig 决定是否生成
+    // `design:paramtypes`，包级设置无效），`@inject` 显式写 token 就不需要它。
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],

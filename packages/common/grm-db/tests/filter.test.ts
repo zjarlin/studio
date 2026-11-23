@@ -122,7 +122,18 @@ async function expectFilterSemantics(db: Db): Promise<void> {
   expect(await queryCodes(db, [{ kind: 'equals', property: 'createTime', value: '2021-01-05 17:03:48' }]))
     .toHaveLength(ROWS.length)
 
-  // 3) 多条判据是 AND，不是 OR；空数组不挂 WHERE（回全部行）。
+  // 3) `oneOf`：命中给定集合里的任意一个；编号以字符串提交（19 位不能过 Number）。
+  expect(await queryCodes(db, [{ kind: 'oneOf', property: 'code', value: ['se', 'HR'] }]))
+    .toEqual(['HR', 'se'])
+  // `CODES` 的下标：`HR` 是 `id=3`、`test` 是 `id=4`（`id` 从 1 起）。
+  expect(await queryCodes(db, [{ kind: 'oneOf', property: 'id', value: ['3', '4'] }]))
+    .toEqual(['HR', 'test'])
+  expect(await queryCodes(db, [{ kind: 'oneOf', property: 'sort', value: ['8'] }])).toEqual(['HR'])
+  // 空数组是**恒假**，不是「不挂条件」：调用方表达的是「这批 id 是空集合」，
+  // 丢条件会把它变成「全部」——那是静默给错数据。
+  expect(await queryCodes(db, [{ kind: 'oneOf', property: 'code', value: [] }])).toEqual([])
+
+  // 4) 多条判据是 AND，不是 OR；空数组不挂 WHERE（回全部行）。
   // `e` 命中 se / test / user，其中只有 `se` 的 status 是 0 —— 若实现是 OR，这条会多两行。
   expect(await queryCodes(db, [
     { kind: 'equals', property: 'status', value: 0 },
@@ -196,6 +207,22 @@ describe('renderFilters 的形状契约', () => {
   test('containsPattern 仍是「两侧加 %」，与旧实现逐字相同', () => {
     expect(containsPattern('部')).toBe('%部%')
     expect(containsPattern('')).toBe('%%')
+  })
+
+  test('renderFilter 把 oneOf 交给 in(...)、空数组给恒假', () => {
+    const calls: unknown[][] = []
+    const table = {
+      code: {
+        in: (...values: readonly unknown[]) => { calls.push([...values]); return {} },
+        isNull: () => ({}),
+        isNotNull: () => ({}),
+      },
+    }
+    renderFilter(table, { kind: 'oneOf', property: 'code', value: ['a', 'b'] })
+    expect(calls).toEqual([['a', 'b']])
+    // 空数组**不**调 `in()`：`in ()` 是语法错，恒假走 nullity 那一对。
+    renderFilter(table, { kind: 'oneOf', property: 'code', value: [] })
+    expect(calls).toEqual([['a', 'b']])
   })
 
   test('renderFilter 把 equals 交给 eq、contains 交给 ilike(containsPattern, EXACT)', () => {
