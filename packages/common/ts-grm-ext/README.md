@@ -46,6 +46,35 @@ await db.transaction(async (session) => {
 })
 ```
 
+### 手边只有模型时：`saveModel`
+
+`save` 的第一参必须是 `dto.input(...)` 的产物（上游签名如此）。而「按主键改几列」
+的端点手里往往只有一个模型 —— `db.modelNamed('Post')`。这时用同语义的
+`saveModel`，不必为一个调用声明一份 Input DTO：
+
+```ts
+const Post = db.modelNamed('Post')
+
+await saveModel(db, Post, { id: '4', code: 'user', status: 0 })                 // UPSERT（缺省）
+await saveModel(db, Post, [{ code: 'a', status: 1 }], { root: 'INSERT' })        // 批量
+await saveModel(db, Post, { id: '4', status: 1 }, { root: 'UPDATE' })            // 无条件 UPDATE
+await saveModel(db, Post, row, { view: PostView })                               // 写完回读
+```
+
+事务里对应 `saveModelOnSession(db, session)`。两条入口共用同一条写流水线
+（`runWith()` → `saveOneWithPlan()`），差别只在「写入计划从哪来」：
+
+| | `save` | `saveModel` |
+| --- | --- | --- |
+| 第一参 | `dto.input(...)` 产物 | 模型（`AnyModel`） |
+| `obj` 的键 | Input 键（可 `.as()` 改名） | 模型属性名（驼峰） |
+| 可空位来源 | Input 字段的 `nullable` | `EntityProp.nullable` |
+| 未知键 | 编译期（`TypeOf<TInput>`） | 运行期抛错（列出可写键） |
+| 计划来源 | `planOf(input, strategy)` | `planOfModel(model, strategy)` |
+
+`tests/save-model.test.ts` 把两条入口**逐条对拍**：同一份数据先按模型写、再按
+Input 写，断言落在库里那一行上，双方言各跑一遍。
+
 ## `options.root` 的五种模式
 
 | 模式 | 行为 | 缺主键时 |

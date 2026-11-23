@@ -1,7 +1,13 @@
-import type { SqlClient } from '@ts-grm/core'
+import type { AnyModel, SqlClient } from '@ts-grm/core'
 import type { Db } from '@zjarlin/grm-db'
-import { executorOfSession, saveOne, type RootSaveMode, type SaveExecutor, type SaveOptions } from './save.ts'
-import { planOf } from './meta.ts'
+import {
+  executorOfSession,
+  saveOneWithPlan,
+  type RootSaveMode,
+  type SaveExecutor,
+  type SaveOptions,
+} from './save.ts'
+import { planOf, planOfModel, type EntityPlan } from './meta.ts'
 
 export type {
   RootSaveMode,
@@ -11,8 +17,8 @@ export type {
   SaveResult,
   SaveWithViewResult,
 } from './save.ts'
-export { saveOne } from './save.ts'
-export { planOf } from './meta.ts'
+export { saveOne, saveOneWithPlan } from './save.ts'
+export { planOf, planOfModel } from './meta.ts'
 export type { EntityPlan, WriteFieldPlan } from './meta.ts'
 
 /** 一次 `save` 的结果：`{ affected: { $total } }`；带 `view` 时多一个 `data`。 */
@@ -73,7 +79,8 @@ export function save(
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
 ): Promise<SaveOneResult | SaveManyResult> {
-  return runWith(executorOfDb(db), input, obj, options)
+  const executor = executorOfDb(db)
+  return runWith(executor, () => planOf(input, executor.strategy), obj, options)
 }
 
 /**
@@ -98,33 +105,155 @@ export function saveOnSession(
   options?: SaveOptions,
 ) => Promise<SaveOneResult | SaveManyResult> {
   const executor = executorOfSession(session, db.connection().strategy)
-  return (input, obj, options) => runWith(executor, input, obj, options)
+  return (input, obj, options) => runWith(executor, () => planOf(input, executor.strategy), obj, options)
 }
 
-/** 单条与批量共享的一条实现。批量是逐条串行，见 {@link runWith} 的注释。 */
+/**
+ * 按**模型**写库：与 {@link save} 完全同一套语义，只是写入计划从 `Entity` 元数据推，
+ * 而不是从 `dto.input(...)` 的产物推。
+ *
+ * ## 为什么需要这条入口
+ *
+ * 上游 `save(input, obj)` 要求第一参是 Input DTO。而本仓迁到 ts-grm 的功能包
+ * （`system-area` / `system-tenant` / `system-user` / `scada-asset`）手里的写入口
+ * 都只有一个模型 —— 它们各自有几个「按主键改几列」的端点，为每个端点声明一份
+ * Input DTO 等于把迁移量翻一倍，而那份声明只服务一次调用。
+ *
+ * ```ts
+ * // 有 Input DTO（上游形状，将来直接换成 client.save）
+ * await save(db, PostInput, { id, code, status })
+ *
+ * // 只有模型
+ * await saveModel(db, db.modelNamed('Post'), { id, code, status })
+ * ```
+ *
+ * ## 与 `save` 的四处差别（其余逐条相同）
+ *
+ * 1. **键名恒等于属性名**。Input 可以用 `.as('codeX')` 改名，模型没有这一层，
+ *    所以 `obj` 的键就是模型属性名（驼峰），不是列名。
+ * 2. **可空位来自属性**（`EntityProp.nullable`），不是 Input 字段。
+ * 3. **未知键直接拒绝**。`save` 的 `obj` 有 `TypeOf<TInput>` 在编译期把关，
+ *    而这里的第二参只能是 `Record<string, unknown>`，写错一个字母就会静默变成
+ *    「不动这一列」—— 那是一条查不出来的缺陷，所以运行期补一道。
+ * 4. **`options.view` 的读回条件仍是属性名**（`{ [plan.idKey]: id }`），
+ *    模型路径的 `idKey` 就是主键属性名 —— 与 `db.view()` 声明的视图天然对齐。
+ *
+ * 上游 `save` 落地后本函数**不会**变成一次转交（上游没有按模型的入口），
+ * 它继续存在；但它的实现会缩成「先用 `dto.input` 现造一个 Input 再转交」——
+ * 那时调用点仍然一行不改。
+ */
+export function saveModel(
+  db: Db,
+  model: AnyModel,
+  obj: Record<string, unknown>,
+  options?: SaveOptions,
+): Promise<SaveOneResult>
+export function saveModel(
+  db: Db,
+  model: AnyModel,
+  objs: ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+): Promise<SaveManyResult>
+export async function saveModel(
+  db: Db,
+  model: AnyModel,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+): Promise<SaveOneResult | SaveManyResult> {
+  const executor = executorOfDb(db)
+  const plan = planOfModel(model, executor.strategy)
+  // `async` 不是装饰：`assertKnownKeys` 与 `planOfModel` 都可能在**发第一条语句之前**
+  // 抛错，同步抛会让调用方拿到一个 throw 而不是 rejected promise —— 而 `save` 那条
+  // 入口的错误全是 reject。两条入口对同一次误用的表现必须一致，否则
+  // `.catch()` 只挡住一半。
+  assertKnownKeys(plan, obj)
+  return await runWith(executor, () => plan, obj, options)
+}
+
+/**
+ * 在一个已开的事务里按模型写库。
+ *
+ * 与 {@link saveOnSession} 是同一条理由：`UPSERT` 是「查一次 + 写一次」两步，
+ * 两条语句必须在**同一条连接**上，否则 `db.transaction` 的边界不起作用。
+ *
+ * ```ts
+ * await db.transaction(async (session) => {
+ *   const write = saveModelOnSession(db, session)
+ *   await write(db.modelNamed('Post'), { id, code, status })
+ * })
+ * ```
+ */
+export function saveModelOnSession(
+  db: Db,
+  session: Parameters<Parameters<Db['transaction']>[0]>[0],
+): (
+  model: AnyModel,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+) => Promise<SaveOneResult | SaveManyResult> {
+  const executor = executorOfSession(session, db.connection().strategy)
+  return async (model, obj, options) => {
+    const plan = planOfModel(model, executor.strategy)
+    // 同 `saveModel`：参数错误也走 reject，不在这里同步抛。
+    assertKnownKeys(plan, obj)
+    return await runWith(executor, () => plan, obj, options)
+  }
+}
+
+/**
+ * 未知键的显式拒绝（只用于按模型的入口，理由见 {@link saveModel} 第 3 条）。
+ *
+ * 判据是「写计划里有没有这个键」，而不是「模型有没有这个属性」：后者会把关联 /
+ * 公式属性算作合法键，而它们本来就不进写计划 —— 那样拒绝的理由就变成了猜。
+ * 报错文案列出该模型的可写键，省掉一次「去实体声明里翻驼峰写法」。
+ */
+function assertKnownKeys(
+  plan: EntityPlan,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+): void {
+  const known = new Set(plan.fields.map((field) => field.key))
+  const rows: ReadonlyArray<Record<string, unknown>> = isArray(obj) ? obj : [obj]
+  for (const row of rows) {
+    const unknown = Object.keys(row).filter((key) => !known.has(key))
+    if (unknown.length === 0) continue
+    throw new Error(
+      `ts-grm-ext: 模型 ${plan.entityName} 没有可写属性 ${unknown.join(', ')}；`
+      + `可写键是 ${[...known].join(', ')}`,
+    )
+  }
+}
+
+/**
+ * 单条与批量共享的一条实现。批量是逐条串行，见下面的注释。
+ *
+ * `resolvePlan` 是函数而不是计划本身：两条入口（Input DTO / 模型）算计划的来源
+ * 不同，但后面的流水线必须只有一条。每次调用 `runWith` 只算一次计划，批量共享它
+ * —— 元数据反查（`Entity.of` / `toStorage`）不必在每条记录上重做一遍。
+ */
 async function runWith(
   executor: SaveExecutor,
-  input: unknown,
+  resolvePlan: () => EntityPlan,
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options: SaveOptions | undefined,
 ): Promise<SaveOneResult | SaveManyResult> {
   const mode = modeOf(options)
+  const plan = resolvePlan()
   // 批量逐条串行，不 `Promise.all`：主键相同时并发写会让「UPSERT 先查后写」的
   // 两条语句互相插进来，结果依赖时序。
   if (isArray(obj)) {
     let total = 0
     const rows: Record<string, unknown>[] = []
     for (const item of obj) {
-      total += await saveOne(executor, input, item, mode)
-      const read = await readBackOf(executor, input, item, options)
+      total += await saveOneWithPlan(executor, plan, item, mode)
+      const read = await readBackOf(executor, plan, item, options)
       if (read !== undefined) rows.push(read)
     }
     return options?.view === undefined
       ? { affected: { $total: total } }
       : { affected: { $total: total }, data: rows }
   }
-  const total = await saveOne(executor, input, obj, mode)
-  const read = await readBackOf(executor, input, obj, options)
+  const total = await saveOneWithPlan(executor, plan, obj, mode)
+  const read = await readBackOf(executor, plan, obj, options)
   return read === undefined ? { affected: { $total: total } } : { affected: { $total: total }, data: read }
 }
 
@@ -137,13 +266,12 @@ async function runWith(
  */
 async function readBackOf(
   executor: SaveExecutor,
-  input: unknown,
+  plan: EntityPlan,
   obj: Record<string, unknown>,
   options: SaveOptions | undefined,
 ): Promise<Record<string, unknown> | undefined> {
   const view = options?.view
   if (view === undefined) return undefined
-  const plan = planOf(input, executor.strategy)
   const idValue = obj[plan.idKey]
   const row = await executor.readView(view, { [plan.idKey]: idValue })
   if (row === null) {

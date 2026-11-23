@@ -125,7 +125,22 @@ export async function saveOne(
   obj: Record<string, unknown> | undefined,
   mode: RootSaveMode,
 ): Promise<number> {
-  const plan = planOf(input, executor.strategy)
+  return await saveOneWithPlan(executor, planOf(input, executor.strategy), obj, mode)
+}
+
+/**
+ * 与 {@link saveOne} 同一条实现，但**写入计划已经算好**。
+ *
+ * 两条入口（Input DTO / 模型）只差「计划从哪来」这一件事，写库的分派必须共用：
+ * 各写一份的话，「六种模式 + 部分列 + 双 cast 主键」要在两处同时改对，而漂移的症状
+ * 是「同一个模式在一条入口上对、在另一条上错」—— 那是最难查的一类。
+ */
+export async function saveOneWithPlan(
+  executor: SaveExecutor,
+  plan: EntityPlan,
+  obj: Record<string, unknown> | undefined,
+  mode: RootSaveMode,
+): Promise<number> {
   // `undefined` 单独处理：`save(input, undefined)` 不是「插入空行」，而是参数错误。
   if (obj === undefined) {
     throw new Error(`ts-grm-ext: save 的数据是 undefined（模型 ${plan.entityName}）`)
@@ -259,8 +274,17 @@ async function updateOf(
   return rowCount
 }
 
-/** 主键列的形状：`pending` 里可能没声明它（`INSERT` 时主键常由库生成）。 */
+/**
+ * 主键列的形状。
+ *
+ * `pending` 里**没有**它（`INSERT` 时主键常由库生成或由调用方单独给），所以要造一条。
+ * 属性名优先取计划里那条真记录：按模型入口时 `key === property === 主键属性名`，
+ * 而按 Input 入口时 `key` 可能是别名（`c.id.as('postId')`），此时属性名只有计划知道 ——
+ * 拿 `key` 顶替会让 `id` 这一列的诊断文案报出一个不存在的属性。
+ */
 function idPlanOf(plan: EntityPlan): WriteFieldPlan {
+  const declared = plan.fields.find((field) => field.id)
+  if (declared !== undefined) return declared
   return {
     key: plan.idKey,
     property: plan.idKey,

@@ -100,50 +100,27 @@ export function planOf(input: unknown, strategy: DbStrategy): EntityPlan {
   const mapper = readMapper(input)
   const entity: RawEntity = mapper.entity
   const table = entity.toTableName(strategy)
-  const idProp = entity.idProp
-  const idStorage = columnOf(idProp, strategy, entity.name)
-
-  const fields: WriteFieldPlan[] = []
-  const seen = new Map<string, string>()
-  let idKey: string | undefined
-
-  for (const field of mapper.fields) {
-    const prop = field.prop
-    // 关联 / 公式 / 计算属性都不进 SET-SELECT：前者由关联语义处理，
-    // 后两类的值不来自 `obj`（写进去要么被忽略要么被库拒绝）。
-    if (prop.associationType !== undefined && prop.associationType !== null) continue
-    if (prop.isFormula === true || prop.calculationStrategy !== undefined) continue
+  const idStorage = columnOf(entity.idProp, strategy, entity.name)
+  const fields = planOfFields(
+    entity,
     // `ref` 隐式字段（关联外键的平铺视图）没有 `paths`，它的值由关联对象推导。
-    if (field.ref) continue
-    const path = field.paths[0]
-    if (typeof path !== 'string') continue
-
-    const column = columnOf(prop, strategy, entity.name)
-    const previous = seen.get(prop.name)
-    if (previous !== undefined) {
-      // 同一属性映射到两个键：`save` 无法判断哪个是准的，而「随便挑一个」会
-      // 让调用方以为写的是另一个。上游在 Input 构造期就拒绝这种声明（实测
-      // `STATE_ERROR: Input DTO for "X" does not accept duplicated fields`），
-      // 所以走到这里说明元数据被绕过构造器改了。
-      throw new Error(
-        `ts-grm-ext: 模型 ${entity.name} 的属性 "${prop.name}" 在 Input 里出现两次`
-        + `（键 "${previous}" 与 "${path}"），save 无法确定以哪个为准`,
-      )
-    }
-    seen.set(prop.name, path)
-
-    const isId = prop.isIdProp === true
-    if (isId) idKey = path
-    fields.push({ key: path, property: prop.name, column, nullable: field.nullable, id: isId })
-  }
-
+    mapper.fields
+      .filter((field) => !field.ref)
+      .flatMap((field) => {
+        const path = field.paths[0]
+        if (typeof path !== 'string') return []
+        // `nullable` 取 **Input 字段**的那一位，不是属性的：Input 可以比模型更严。
+        return [{ prop: field.prop, key: path, nullable: field.nullable }]
+      }),
+    strategy,
+  )
+  const idKey = fields.find((field) => field.id)?.key
   if (idKey === undefined) {
     throw new Error(
-      `ts-grm-ext: 模型 ${entity.name} 的 Input 没有声明主键 "${idProp.name}"，`
+      `ts-grm-ext: 模型 ${entity.name} 的 Input 没有声明主键 "${entity.idProp.name}"，`
       + 'save 无法判断 UPSERT / UPDATE 的定位条件',
     )
   }
-
   return { entityName: entity.name, table, idKey, idColumn: idStorage, fields }
 }
 
@@ -211,4 +188,96 @@ function describe(value: unknown): string {
 /** `spi.Entity.of` 的包壳：只给需要按模型（而不是按 Input）取主键的场合用。 */
 export function entityNameOf(model: AnyModel): string {
   return (spi.Entity.of(model) as unknown as { name: string }).name
+}
+
+/**
+ * 从 **ts-grm 模型**（不是 `dto.input`）读出写入计划。
+ *
+ * ## 为什么需要第二条入口
+ *
+ * 上游 `save(input, obj)` 的 `input` 必须是 `dto.input(Model, …)` 的产物，而
+ * 「按主键改一列」这种写法的调用方手里往往只有一个模型（`db.modelNamed('Post')`），
+ * 手边既没有 Input DTO 也不想为一个端点声明一份 —— 本仓 5 个写侧包里有 4 个是
+ * 这种形态（`system-area` / `system-tenant` / `system-user` / `scada-asset`）。
+ *
+ * 让它去写 Input DTO 的代价是「每迁一个包多一份声明」，而那份声明只服务一次调用，
+ * 迁完之后还得跟着模型漂移。这一层把模型自身当成声明来源：
+ * `Entity.declaredPropMap` 就是「这张表有哪些可写属性」的权威答案。
+ *
+ * ## 与 {@link planOf} 的差别只有一处：键名
+ *
+ * Input 可以把属性改名（`c.code.as('codeX')`），所以按 Input 走时 `key` 与 `property`
+ * 可以不同；按模型走时没有改名这一层，两者恒等。其余判据（跳过关联 / 公式 / 嵌入、
+ * 主键必须在列集合里）逐条相同 —— 两个函数共享 {@link fieldPlanOf} 与
+ * {@link planOfFields}，不各写一份。
+ */
+export function planOfModel(model: AnyModel, strategy: DbStrategy): EntityPlan {
+  const entity = spi.Entity.of(model) as unknown as RawEntityProps
+  const table = entity.toTableName(strategy)
+  const idStorage = columnOf(entity.idProp, strategy, entity.name)
+  const fields = planOfFields(
+    entity,
+    [...entity.declaredPropMap].map(([name, prop]) => ({ prop: prop as RawProp, key: name, nullable: prop.nullable === true })),
+    strategy,
+  )
+  const idKey = fields.find((field) => field.id)?.key
+  if (idKey === undefined) {
+    throw new Error(
+      `ts-grm-ext: 模型 ${entity.name} 的可写列里没有主键 "${entity.idProp.name}"，`
+      + 'saveModel 无法判断 UPSERT / UPDATE 的定位条件',
+    )
+  }
+  return { entityName: entity.name, table, idKey, idColumn: idStorage, fields }
+}
+
+/**
+ * 按模型入口需要的 `Entity` 面。
+ *
+ * `spi.Entity` 的类型里有 `declaredPropMap: ReadonlyMap<string, EntityProp>` 与
+ * `idProp` / `toTableName`，但 `spi` 命名空间只在 `import type` 下可用 ——
+ * 这里声明**结构化**的形状，与 `grm-db` 的 `write.ts::metadataOf` 是同一条路径
+ * （那是本仓唯一另一处按模型读元数据的地方，两边必须问上游同一批 getter）。
+ */
+interface RawEntityProps extends RawEntity {
+  readonly declaredPropMap: ReadonlyMap<string, RawProp>
+}
+
+/** 一条候选列：属性 + 它在 `obj` 上的键名 + 这次写入是否允许 `null`。 */
+interface FieldCandidate {
+  readonly prop: RawProp
+  /** `obj` 上的键名。Input 可以是别名（`c.code.as('codeX')`），模型恒等于属性名。 */
+  readonly key: string
+  /** 这一列是否允许 `null`：Input 路径取字段声明，模型路径取属性的 `nullable`。 */
+  readonly nullable: boolean
+}
+
+/**
+ * 字段清单的公共段：Input 与模型两条入口都走它。
+ *
+ * `candidates` 的 `key` 是 `obj` 上的键名（Input 可以是别名，模型恒等于属性名）。
+ * 跳过与去重规则见 {@link planOf} 的注释 —— 这里不重复一遍，避免两处注释漂移后
+ * 只有一处是对的。
+ */
+function planOfFields(
+  entity: RawEntity,
+  candidates: ReadonlyArray<FieldCandidate>,
+  strategy: DbStrategy,
+): WriteFieldPlan[] {
+  const fields: WriteFieldPlan[] = []
+  const seen = new Map<string, string>()
+  for (const { prop, key, nullable } of candidates) {
+    if (prop.associationType !== undefined && prop.associationType !== null) continue
+    if (prop.isFormula === true || prop.calculationStrategy !== undefined) continue
+    const column = columnOf(prop, strategy, entity.name)
+    const previous = seen.get(prop.name)
+    if (previous !== undefined) {
+      throw new Error(
+        `ts-grm-ext: 模型 ${entity.name} 的属性 "${prop.name}" 出现两次`
+        + `（键 "${previous}" 与 "${key}"），save 无法确定以哪个为准`,
+      )
+    }
+    seen.set(prop.name, key)
+    fields.push({ key, property: prop.name, column, nullable, id: prop.isIdProp === true })
+  }
+  return fields
 }
