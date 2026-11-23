@@ -94,6 +94,25 @@ export interface DbConnection {
   /** 已注册实体名（诊断用）。 */
   entityNames(): string[]
   /**
+   * sql.js 方言的**内存库句柄**；PostgreSQL 上是 `undefined`。
+   *
+   * ## 为什么要有这个成员
+   *
+   * 「前后端不分离」的浏览器形态里，同一个页面只有**一份**内存库：迁移、TypeORM 的
+   * 业务读写、ts-grm 的读写、导出字节都必须落在它上面。各建一份的后果是
+   * 「迁移成功但业务表 no such table」（见 {@link DbConnectOptions.sharedDatabase}
+   * 的实测记录），而两边各自都自洽，极难定位。
+   *
+   * 之前这件事靠调用方**传两次**：`browser-runtime` 把同一个 `raw` 既塞进
+   * `sharedDatabase` 又（将来）塞进 ts-grm 的连接参数。两处各写一遍的必然结果是
+   * 「一处改了、另一处没改」，而症状就是上面那个 no such table。所以句柄从
+   * **已建好的连接**上读出来：谁建了 TypeORM 连接，谁就已经定了库，下一个人只能复用它。
+   *
+   * 类型是 `unknown` 而不是 import `sql.js` 的类型：本包不该依赖 `sql.js`
+   * （wasm 定位方式随宿主而异，见 `drivers/index.ts` 的说明）。
+   */
+  sqlJsDatabase?(): unknown
+  /**
    * 把当前连接中的可变状态刷入外部存储。
    *
    * PostgreSQL 不需要该能力；sql.js 用它把内存数据库原子导出到文件。
@@ -159,6 +178,34 @@ export interface DbConnectOptions {
   readonly logging: boolean
   /** 连接建立失败就抛错的时限（毫秒）。 */
   readonly connectTimeoutMillis: number
+  /**
+   * sqljs 专用：**已存在的内存库句柄**，连接直接用它而不是新建一份。
+   *
+   * ## 为什么需要它（本轮实测的缺陷）
+   *
+   * TypeORM 的 sqljs 驱动在 `connect()` 时执行
+   * `this.databaseConnection = new sqlite.Database(database)`（见
+   * `typeorm/driver/sqljs/SqljsDriver.js:214-224`）—— 传字节就是**复制**一份新库。
+   * 于是「迁移跑在一个库上、业务读写另一个库」，表面上一切正常：迁移建了 129 张表，
+   * 业务侧也建了连接，直到第一条业务查询报 `no such table`。
+   *
+   * 实测（`okm252`，同一份字节喂给两个连接）：
+   *
+   * ```
+   * typeorm sees on connect:            [{ name: 'from-raw' }]
+   * raw 侧再插一行后 typeorm 看到的:     [{ id: 1 }]        ← 只有一行，没看到新行
+   * raw 自己数出来的:                    [[2]]
+   * ```
+   *
+   * 「前后端不分离」的浏览器形态里，同一个页面只有一份内存库，迁移、业务读写、
+   * 导出都必须落在它上面。所以这里允许装配方把**句柄**交进来，
+   * `typeorm-connection.ts` 用一个只返回该句柄的 `Database` 构造器替身接住
+   * （实测这样能共用：给 TypeORM 建连接、再从共享句柄侧插一行，TypeORM 读得到）。
+   *
+   * 与 `database` 传字节互斥：给句柄时字节被忽略（句柄本来就带着数据）。
+   * Node / Bun 形态不用它 —— 那里靠 `location` 指向同一个文件。
+   */
+  readonly sharedDatabase?: unknown
 }
 
 export interface DbDriver {

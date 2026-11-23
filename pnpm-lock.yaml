@@ -1008,6 +1008,40 @@ importers:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
 
+  packages/common/ts-grm-ext:
+    dependencies:
+      '@ts-grm/core':
+        specifier: 0.0.13
+        version: 0.0.13
+      '@zjarlin/grm-db':
+        specifier: workspace:*
+        version: link:../grm-db
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
+      '@ts-grm/sql':
+        specifier: 0.0.13
+        version: 0.0.13(pg@8.23.1)
+      '@types/bun':
+        specifier: ^1.4.2
+        version: 1.4.5
+      '@types/pg':
+        specifier: 8.16.0
+        version: 8.16.0
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
+      typescript:
+        specifier: '>=6.0.3 <6.1.0'
+        version: 6.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/common/ui-kit:
     dependencies:
       '@amap/amap-jsapi-loader':

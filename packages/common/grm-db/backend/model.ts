@@ -61,6 +61,8 @@ export interface DescriptorColumn {
   readonly default?: string | number | boolean
 }
 
+const BUILT_MODELS = new Map<string, AnyModel>()
+
 /** 本仓用到的列类型（与 `entity-model/traits.ts` 的 `ColumnType` 逐字一致）。 */
 export type DescriptorColumnType =
   | 'bigint'
@@ -94,6 +96,40 @@ export interface ModelDescriptor {
  * 「复合主键」一节）。
  */
 export function modelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
+  /**
+   * **同名复用**，且这一步在函数最前面 —— 先于任何校验。
+   *
+   * ## 为什么缓存必须在这里，而不是只在调用方的 `buildOrReuse()` 里
+   *
+   * 缓存原来只包在 `splitModelsOfDescriptors()` 内部（`BUILT_MODELS` + `buildOrReuse`），
+   * 于是**直接调用本函数**的路径全都不受保护。本仓就有这样的路径：用例与
+   * `entity-model-bridge.test.ts` 都直接 `modelOfDescriptor(...)`。它一旦跑过，
+   * ts-grm 的进程级 `ALL_MODEL_MAP` 里就已经有这个名字，而缓存里没有 ——
+   * 之后装配层再走 `splitModelsOfDescriptors()`，`buildOrReuse` 查不到缓存、
+   * 去建同名模型，拿到
+   *
+   * ```
+   * 装配失败：以下实体建不出 ts-grm 模型，但不在预期的复合主键清单里
+   *   （SystemUser, Post, SystemConfig）。原始原因：Duplicate models with same name: "SystemUser" | …
+   * ```
+   *
+   * 这条实测过（`bun test tests/database`：先跑 `entity-model-bridge.test.ts`、
+   * 再跑 `grm-registration.test.ts`，后者 3 条全红；单独跑后者 4 条全绿）。
+   * 症状随**文件执行顺序**变化，是最难查的一类。
+   *
+   * 把缓存移到入口处之后，「谁先建」都不影响结果：第二个调用者拿到同一个实例。
+   * 代价是本函数对「同一名字、不同列集合」不再报错 —— 但那本来就只会发生在
+   * 代码热替换时，而那时 ts-grm 自己的全局登记已经不一致了。
+   */
+  const cached = BUILT_MODELS.get(descriptor.name)
+  if (cached !== undefined) return cached
+  const built = buildModelOfDescriptor(descriptor)
+  BUILT_MODELS.set(descriptor.name, built)
+  return built
+}
+
+/** 真正建模型的实现；同名复用与缓存登记在 {@link modelOfDescriptor} 里。 */
+function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
   const entries = Object.entries(descriptor.columns)
   if (entries.length === 0) {
     throw new Error(`grm-db: 模型 ${descriptor.name} 没有任何列，无法构造 ts-grm 模型`)
@@ -199,6 +235,63 @@ function basePropOf(type: DescriptorColumnType): NullableCapable {
 /** 一批描述符 → 模型清单。任一失败即整体失败（不做「跳过坏的继续」）。 */
 export function modelsOfDescriptors(descriptors: readonly ModelDescriptor[]): readonly AnyModel[] {
   return descriptors.map((descriptor) => modelOfDescriptor(descriptor))
+}
+
+/** 一次「能建就建、不能建就点名」的结果。 */
+export interface SplitModelsResult {
+  /** 建成模型的表。 */
+  readonly models: readonly AnyModel[]
+  /**
+   * 建不出来的表 → 原因（`modelOfDescriptor` 的原文，含模型名与表名）。
+   *
+   * **不是**「被静默丢弃」：调用方必须显式处理这份清单 —— 要么断言它等于
+   * 预期的已知集合，要么把它写进启动日志。装配层用的是前者（见
+   * `backend-ts/src/app/assembly.ts` 的 `registerGrmModels`）。
+   */
+  readonly skipped: readonly { readonly model: string; readonly reason: string }[]
+}
+
+/**
+ * 一批描述符 → 模型清单，**允许一部分建不出来**。
+ *
+ * ## 为什么需要这个入口
+ *
+ * 本仓 17 张系统域表里有 5 张是复合主键（`role_menu_mapping` / `system_user_role` /
+ * `system_user_dept` / `system_user_post` / `system_user_preference`），而 ts-grm 的
+ * `model(name, idKey, ctor)` 只收一个主键属性名。实测这 5 张全部命中
+ * {@link modelOfDescriptor} 的拒绝分支：
+ *
+ * ```
+ * ok count: 12  SystemDept,SystemUser,SystemMenu,SystemRole,Area,Post,DictData,
+ *               DictType,SystemConfig,MenuMetadata,LowcodeRuntimeContract,RuntimeResource
+ * skipped count: 5
+ *  - grm-db: 模型 RoleMenuMapping（表 role_menu_mapping）是复合主键（roleId + menuId）…
+ * ```
+ *
+ * 装配层要注册的是**全部**系统实体（`SYSTEM_ENTITIES` 一份清单），所以需要一个
+ * 「能建的建、建不了的带着原因交回」的入口。**不能**让调用方自己对每个描述符
+ * try/catch：那样「跳过了哪些」消失在调用点里，而这正是本仓反复踩的坑
+ * （静默少一列 / 少一张表）。
+ *
+ * 复合主键那 5 张表继续走显式参数化写入口（`db.writes()` 的 `raw` / `deleteWhere`
+ * 与 `transaction` 里的 `session.query`），等上游支持嵌入主键再切过来。
+ */
+export function splitModelsOfDescriptors(
+  descriptors: readonly ModelDescriptor[],
+): SplitModelsResult {
+  const models: AnyModel[] = []
+  const skipped: { model: string; reason: string }[] = []
+  for (const descriptor of descriptors) {
+    try {
+      models.push(modelOfDescriptor(descriptor))
+    } catch (error) {
+      skipped.push({
+        model: descriptor.name,
+        reason: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  return { models, skipped }
 }
 
 /**

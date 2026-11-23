@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { Context } from '@deepseek-ai/cordis'
 import { dto } from '@ts-grm/core'
 import { textOf } from '../backend/index.ts'
 import initSqlJs from 'sql.js'
@@ -150,3 +151,63 @@ async function expectReads(db: Db): Promise<void> {
   expect(enabled).toHaveLength(1)
   expect(String((enabled[0] as unknown as Summary)?.id)).toBe(String(BIG_ID))
 }
+
+describe('同进程多份内存库互不顶替', () => {
+  /**
+   * ## 这条用例守的是一个**已实测的缺陷**
+   *
+   * sql.js 方言曾经把内存库挂在模块级变量上（`useSqlJsDatabase(raw)` + 全局
+   * `activeDatabase`）。那在「一个进程一个应用」时成立，而本仓的常态是**同进程多个
+   * 应用**：契约测试每条用例起一个应用（各自一份内存库）、`createApp()` 会被重复调用、
+   * 浏览器形态重建应用也走同一路径。
+   *
+   * 全局变量的后果是「后建的应用把先建的库顶掉」：所有 `DbConnection` 都指向最后
+   * 设置的那一份。症状是「甲用例的写入出现在乙用例的表里」，而两边的断言各自
+   * 都「有时对」——比直接报错难查得多。
+   *
+   * 现在句柄是**连接参数**（`DbConnectOptions.sqlJsDatabase`），下面两条连接各自
+   * 指向自己的库；写进 A 的行在 B 里读不到，正是这条修复的判据。
+   */
+  test('两条连接各写各的库，互相看不见', async () => {
+    const SQL = await initSqlJs()
+    // 两份独立的空库。**不跑迁移**：这里要验的是连接绑定，不是表结构。
+    const first = await openSqlJs(SQL as never)
+    const second = await openSqlJs(SQL as never)
+    try {
+      // 两个库各自建同名表（DDL 相同，数据不同）。
+      for (const opened of [first, second]) {
+        opened.db.registerModels('probe', [SystemPostProbe])
+        await opened.db.ready()
+        await opened.db.connection().query(POST_DDL_SQLITE)
+      }
+      await seedPosts(first.db.connection())
+
+      const inFirst = await first.db.connection().query<{ c: number }>('select count(*) as c from system_post_probe')
+      const inSecond = await second.db.connection().query<{ c: number }>('select count(*) as c from system_post_probe')
+      expect(Number(inFirst.rows[0]?.c ?? 0)).toBe(3)
+      // 关键断言：第二份库是空的。若句柄还是模块级全局，这里会读到 3 ——
+      // 两条连接都打在最后设置的那份库上。
+      expect(Number(inSecond.rows[0]?.c ?? 0)).toBe(0)
+    } finally {
+      await first.dispose()
+      await second.dispose()
+    }
+  })
+
+  test('不给句柄：报错点名该给什么，不自己造空库', async () => {
+    const root = new Context()
+    // 不传 `sqlJsDatabase`：驱动必须**拒绝**而不是默默建一个空库。
+    // 造空库的后果是「迁移跑的库」与「业务读写的库」变成两份（业务表 no such table），
+    // 而两份库各自都自洽，极难定位。
+    const fiber = await root.plugin(Db, { driver: 'sqljs', options: {} })
+    try {
+      const db = root.grmDb as Db
+      db.registerModels('probe', [SystemPostProbe])
+      await db.ready()
+      // `connection()` 是同步的（惰性建池），所以这里用 `toThrow` 而不是 rejects。
+      expect(() => db.connection()).toThrow(/缺内存库句柄/)
+    } finally {
+      await fiber.dispose()
+    }
+  })
+})

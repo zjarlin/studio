@@ -5,7 +5,6 @@ import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patc
 import { classifyDatabaseError } from './errors.ts'
 import { z } from 'zod'
 import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession } from './contract.ts'
-import { postgresDriver } from './driver/postgres.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, type ReadPort } from './read.ts'
@@ -25,10 +24,8 @@ export { createWriteExecutor } from './write.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort } from './read.ts'
 export type { ReadPort } from './read.ts'
-export { useSqlJsDatabase } from './driver/sqljs.ts'
 export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
 export { sqljsDriver } from './driver/sqljs.ts'
-export { postgresDriver } from './driver/postgres.ts'
 export { auditFields } from './embeds.ts'
 export { textOf, textColumnOf } from './text.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
@@ -37,10 +34,12 @@ export {
   modelsOfDescriptors,
   namingMismatchesOfDescriptors,
   namingOverridesOfDescriptors,
+  splitModelsOfDescriptors,
   viewOfDescriptor,
   type DescriptorColumn,
   type DescriptorColumnType,
   type ModelDescriptor,
+  type SplitModelsResult,
 } from './model.ts'
 export type { NamingOverrides } from './naming.ts'
 export type { TextProjection } from './text.ts'
@@ -83,8 +82,20 @@ export const Config = z.object({
       max: z.number().int().positive().default(5),
       connectionTimeoutMillis: z.number().int().positive().default(5_000),
       statementTimeoutMillis: z.number().int().positive().default(10_000),
-      /** sql.js 用：已有库字节。不走环境变量，所以这里只给类型不给校验默认值。 */
-      databaseBytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array).optional(),
+      /**
+       * sql.js 用：已建好的内存库句柄。
+       *
+       * 不走环境变量，所以这里只给类型不给校验默认值。校验的是「有 `exec` / `prepare` /
+       * `export` 三个成员」—— 不做 `instanceof`：`sql.js` 的 `Database` 构造器在宿主
+       * 侧由 wasm 决定（每个宿主一份），用构造器判身份会误伤同一份库的另一层包装。
+       */
+      sqlJsDatabase: z
+        .custom<unknown>((value) =>
+          typeof (value as { exec?: unknown } | null)?.exec === 'function'
+          && typeof (value as { prepare?: unknown } | null)?.prepare === 'function'
+          && typeof (value as { export?: unknown } | null)?.export === 'function',
+        )
+        .optional(),
       /**
        * 表名 / 列名覆盖。见 `naming.ts` 的 `namingWithOverrides`。
        *
@@ -189,10 +200,25 @@ export class Db extends Service {
     // 两处都要拿到补齐默认值的对象，否则 `config.options.max` 会是 undefined。
     this.config = Config.parse(config)
 
-    // 内置方言先就位；外部插件可以用同名 useDriver() 覆盖（压在上层，卸载后回落到内置）。
-    // sqljs 也内置：浏览器形态与服务端形态共用同一份服务代码，只是选不同驱动，
-    // 这让「前后端不分离」不需要第二个 Db 实现。
-    this.drivers.set('postgres', [{ driver: postgresDriver, owner: undefined }])
+    // **只有 sqljs 是内置的**，postgres 由装配层显式 `useDriver(postgresDriver)` 注册。
+    //
+    // 这条不是风格取舍，是浏览器能不能打包的分界线：`driver/postgres.ts` 静态
+    // `import { Pool } from 'pg'`，而 `pg` 在模块求值期就 `require('util/types')` /
+    // `require('tls')` / `require('dns')`。只要本文件 import 它一次，
+    // 浏览器产物就整片失败。实测（`okm252`，`bun build --target=browser`）：
+    //
+    // ```
+    // error: Browser build cannot require() Node.js builtin: "util/types"
+    //     at pg/lib/utils.js:6:28
+    // error: Browser build cannot require() Node.js builtin: "dns"
+    //     at pg/lib/connection-parameters.js:3:21
+    // error: Browser build cannot require() Node.js builtin: "tls"
+    //     at pg/lib/stream.js:27:25
+    // ```
+    //
+    // 服务端装配在 `backend-ts/src/app/assembly.ts` 里注册它；浏览器形态根本
+    // 不需要 pg，于是那一侧一行代码都不用改。postgres 驱动的子路径导出是
+    // `@zjarlin/grm-db/postgres`（见 package.json 的 `exports`）。
     this.drivers.set('sqljs', [{ driver: sqljsDriver, owner: undefined }])
 
     ctx.effect(() => () => {

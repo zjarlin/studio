@@ -97,6 +97,15 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
           //
           // 与 `location` 互斥：两者同时给时 `location` 优先（驱动内部就是先看 location）。
           ...(connect.database instanceof Uint8Array ? { database: connect.database } : {}),
+          // 共享句柄：把 `Database` 构造器换成一个「不管传什么都返回这份句柄」的替身。
+          //
+          // 不加这一段时 TypeORM 会 `new sqlite.Database(bytes)` **复制**一个新库
+          // （`typeorm/driver/sqljs/SqljsDriver.js:214-224`），于是迁移与业务读写落在
+          // 两个不同的库上 —— 浏览器形态下表现为「迁移成功、业务表 no such table」。
+          // 实测共用后：给 TypeORM 建连接，再从共享句柄侧插一行，TypeORM 读得到。
+          ...(connect.sharedDatabase === undefined
+            ? {}
+            : { driver: sharedDriverOf(connect.sharedDatabase) }),
           entities: [],
           synchronize: false,
           logging: connect.logging,
@@ -267,6 +276,25 @@ export async function openTypeOrmConnection(options: TypeOrmConnectionOptions): 
       return entities.map((entity) => entityNameOf(entity)).filter((name): name is string => name !== undefined)
     },
 
+    /**
+     * sql.js：**TypeORM 正在用的那份**内存库句柄。
+     *
+     * 从驱动的 `databaseConnection` 读，而不是回读我们传进去的 `sharedDatabase`：
+     * 两者在「传了句柄」时相等，但在「传了 location / 传了字节」时只有前者正确 ——
+     * 那两种情况下真正的库是驱动自己 `new sqlite.Database(...)` 出来的。回读入参
+     * 会给出 `undefined`，于是下游以为没有库、另建一份，症状又是 no such table。
+     *
+     * PostgreSQL 上不提供这个成员（`sqlJsDatabase` 为 `undefined`）：
+     * pg 那边没有「一份内存库」的概念，给了它等于承诺一个不存在的共享面。
+     */
+    ...(options.dialect === "sqljs"
+      ? {
+          sqlJsDatabase: (): unknown =>
+            (dataSource.driver as unknown as { databaseConnection?: unknown }).databaseConnection
+            ?? connect.sharedDatabase,
+        }
+      : {}),
+
     ...(persist === undefined ? {} : { persist }),
 
     async close(): Promise<void> {
@@ -307,6 +335,29 @@ function isReadOnlyStatement(sql: string): boolean {
  * 拿到 `Uint8Array` 说明装配错了方言 —— 当场抛，不 `String(bytes)`
  * 拼出一串乱码库名去连。
  */
+/**
+ * 「共享内存库」的驱动替身：只覆盖 TypeORM 用到的 `Database` 构造器。
+ *
+ * TypeORM 的 sqljs 驱动做两件事（`SqljsDriver.js`）：
+ * 1. `loadDependencies()` 里取 `this.options.driver`（找不到才退回 `window.SQL`）；
+ * 2. `createDatabaseConnectionWithImport()` 里 `new sqlite.Database(database)`。
+ *
+ * 第 2 步就是复制。这里让构造器**无视入参**、恒返回调用方给的那一份句柄，
+ * 于是 `PRAGMA foreign_keys = ON` 与后续所有语句都落在同一份内存库上。
+ *
+ * 为什么不直接改 `options.database`：那个字段的类型是字节，驱动无论如何都会
+ * `new Database(bytes)`；要让「同一份」成立，只能在构造器这一层接住。
+ */
+function sharedDriverOf(shared: unknown): unknown {
+  const holder = shared as { Database?: unknown }
+  // `sql.js` 的模块对象形状是 `{ Database }`；装配方传进来的常常就是 `Database` 实例本身。
+  // 两种都收：前者的 `Database` 是构造器，后者没有 `Database` 成员。
+  if (typeof holder?.Database === "function") {
+    return { ...holder, Database: function SharedDatabase(): unknown { return shared } }
+  }
+  return { Database: function SharedDatabase(): unknown { return shared } }
+}
+
 function postgresDatabaseNameOf(database: string | Uint8Array): string {
   if (typeof database === "string") return database
   throw new Error("platform-db: postgres 方言的 database 必须是库名字符串，不接受字节（那是 sqljs 的恢复格式）")

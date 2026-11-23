@@ -103,8 +103,30 @@ export interface DbConnectOptions {
   readonly max?: number
   readonly connectionTimeoutMillis?: number
   readonly statementTimeoutMillis?: number
-  /** sql.js 用：已有库字节。不给就是空库。 */
-  readonly databaseBytes?: Uint8Array
+  /**
+   * sql.js 用：**已建好的内存库句柄**，连接直接用它而不是按字节新建一份。
+   *
+   * ## 为什么需要它（本轮实测的缺陷）
+   *
+   * 与 `platform-db` 的 `DbConnectOptions.sharedDatabase` 是同一条实测结论，
+   * 名字不同只是因为它是另一个包的契约：
+   * 「前后端不分离」的浏览器形态里同一个页面只有**一份**内存库，
+   * 迁移（走 `platform-db` / TypeORM）、业务读写（走这里）、导出都必须落在它上面。
+   * 各建一份的后果是「迁移成功但业务表 no such table」，而两边各自都自洽。
+   *
+   * 类型是 `unknown` 而不是 import `sql.js` 的类型：本包刻意不依赖 `sql.js`
+   * （wasm 定位方式随宿主而异，见 `driver/sqljs.ts` 的 `SqlJsDatabase` 注释）。
+   *
+   * 名字不能叫 `database`：那个字段已经是「库名」（postgres 用），
+   * 一个字段两种含义会让「传了句柄却仍在拼库名」这类缺陷静默通过。
+   *
+   * 曾经还有一个 `databaseBytes`（按字节恢复），本轮删掉：`sql.js` 的
+   * `Database` 构造器只存在于宿主手里的那一份 wasm 模块上（Vite 的 `?url`、CDN、
+   * 内联各不相同），本包拿不到它 —— 于是那个字段**永远没有被读过**，
+   * 而「看起来能按字节恢复」比没有这个字段更糟。要按字节恢复，宿主自己
+   * `new SQL.Database(bytes)` 之后把句柄传进来。
+   */
+  readonly sqlJsDatabase?: unknown
   /**
    * 表名 / 列名覆盖（见 `naming.ts` 的 `namingWithOverrides`）。
    *

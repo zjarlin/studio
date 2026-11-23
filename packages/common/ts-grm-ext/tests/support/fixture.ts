@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js'
 import { Context } from '@deepseek-ai/cordis'
-import { Db, useSqlJsDatabase, type SqlJsDatabase } from '@zjarlin/grm-db'
+import { Db, type SqlJsDatabase } from '@zjarlin/grm-db'
+import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { model, prop, dto } from '@ts-grm/core'
 import { textOf } from '@zjarlin/grm-db'
 
@@ -115,6 +116,8 @@ export async function openPostgres(options: PostgresOptions): Promise<{ db: Db; 
     },
   })
   const db = root.grmDb as Db
+  // 与 `grm-db/tests/support/harness.ts` 同一条：postgres 是装配层显式注册的驱动。
+  db.useDriver(postgresDriver)
   return { db, dispose: async () => { await fiber.dispose() } }
 }
 
@@ -122,9 +125,9 @@ export async function openPostgres(options: PostgresOptions): Promise<{ db: Db; 
 export async function openSqlJs(): Promise<{ db: Db; raw: SqlJsDatabase; dispose: () => Promise<void> }> {
   const SQL = await initSqlJs()
   const raw = new SQL.Database() as unknown as SqlJsDatabase
-  useSqlJsDatabase(raw)
   const root = new Context()
-  const fiber = await root.plugin(Db, { driver: 'sqljs', options: {} })
+  // 内存库句柄是**连接参数**，不是进程级全局（同进程多个应用各用各的库）。
+  const fiber = await root.plugin(Db, { driver: 'sqljs', options: { sqlJsDatabase: raw } })
   const db = root.grmDb as Db
   return { db, raw, dispose: async () => { await fiber.dispose() } }
 }

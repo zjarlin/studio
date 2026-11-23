@@ -4,6 +4,7 @@ import initSqlJs from 'sql.js'
 import {
   modelOfDescriptor,
   modelsOfDescriptors,
+  splitModelsOfDescriptors,
   lowerSnakeCaseNaming,
   namingMismatchesOfDescriptors,
   namingOverridesOfDescriptors,
@@ -323,6 +324,58 @@ interface PostRow {
   readonly sort: number | null
   readonly status: number
 }
+
+/**
+ * 「能建就建、不能建就点名」的入口。
+ *
+ * 装配层要注册 `SYSTEM_ENTITIES` 的**全部** 17 张表，其中 5 张是复合主键
+ * （`role_menu_mapping` / `system_user_role` / `system_user_dept` /
+ * `system_user_post` / `system_user_preference`），而 ts-grm 的 `model()` 只收一个
+ * `idKey`。`modelsOfDescriptors` 会在第一张复合主键表上整体失败，所以装配层需要
+ * 这个允许部分失败的入口。
+ *
+ * 断言的重点不是「能建几个」，而是**数目对得上**：少一张说明某张表悄悄没注册，
+ * 症状是那个模块的端点报 `STATE_ERROR: There is no entity "X"`，而堆栈里没有
+ * 一行指向注册清单。
+ */
+describe('部分可建的模型清单', () => {
+  const descriptors: readonly ModelDescriptor[] = [
+    {
+      name: 'SimpleEntity',
+      tableName: 'simple_entity',
+      columns: { id: { type: 'bigint', name: 'id', primary: true }, code: { type: 'varchar', name: 'code' } },
+    },
+    {
+      name: 'CompositeEntity',
+      tableName: 'composite_entity',
+      columns: {
+        leftId: { type: 'bigint', name: 'left_id', primary: true },
+        rightId: { type: 'bigint', name: 'right_id', primary: true },
+      },
+    },
+  ]
+
+  test('单主键建成，复合主键带着原因交回（不是静默丢弃）', () => {
+    const { models, skipped } = splitModelsOfDescriptors(descriptors)
+    expect(models).toHaveLength(1)
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]?.model).toBe('CompositeEntity')
+    // 原因里必须点名表与主键列，否则「为什么这张表没注册」要靠翻源码。
+    expect(skipped[0]?.reason).toContain('composite_entity')
+    expect(skipped[0]?.reason).toContain('leftId + rightId')
+  })
+
+  test('全部可建时 skipped 为空', () => {
+    const { models, skipped } = splitModelsOfDescriptors([descriptors[0] as ModelDescriptor])
+    expect(models).toHaveLength(1)
+    expect(skipped).toEqual([])
+    // 同一份描述符再走一遍：**复用**已建实例，不抛 `Duplicate models with same name`。
+    // 这条是 `createApp()` 可重复调用的前提（契约测试每个用例起一个应用）。
+    const again = splitModelsOfDescriptors([descriptors[0] as ModelDescriptor])
+    expect(again.skipped).toEqual([])
+    expect(again.models[0]).toBe(models[0])
+  })
+})
 
 /**
  * 服务名不能叫 `db`：`platform-db` 已经占了它。

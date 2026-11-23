@@ -115,7 +115,7 @@ function sqlValueOf(value: unknown): unknown {
 export const sqljsDriver: DbDriver = {
   name: 'sqljs',
   connect(options: DbConnectOptions): DbConnection {
-    const database = requireDatabase()
+    const database = databaseOf(options)
     const driver = new SqliteDriver(compatDatabaseOf(database) as never)
     const strategy = databaseStrategyOf(driver, options.naming)
 
@@ -168,37 +168,60 @@ export const sqljsDriver: DbDriver = {
 }
 
 /**
- * 连接期把 sql.js 的 `Database` 挂到模块作用域。
+ * 内存库从**连接参数**来，不是模块级全局。
  *
- * 为什么用模块级变量而不是参数：{@link DbDriver} 的 `connect()` 签名是同步的，
- * 而 `initSqlJs()` 是异步的。宿主必须先 `await` 建库，再把库交给 `connect()`。
- * 传参形态会迫使 `DbDriver.connect` 变异步，而 postgres 那边没有理由跟着变。
+ * ## 为什么不能是模块级变量（这是本轮实测出的缺陷，不是风格取舍）
+ *
+ * 之前这里有一个 `useSqlJsDatabase(db)` + 模块级 `activeDatabase`：宿主先 `await`
+ * 建库、再调它、最后 `connect()`。它只在一个进程只有一个应用时成立。而本仓的常态是
+ * **同一进程里多个应用**：契约测试每条用例起一个应用（各自一份内存库）、
+ * `createApp()` 会被重复调用、浏览器形态重建应用也走同一路径。
+ *
+ * 全局变量的后果是「后建的应用把先建的库顶掉」：所有 `DbConnection` 都指向最后
+ * 设置的那一份内存库。症状是「甲用例的写入出现在乙用例的表里」，而两边的断言各自
+ * 都「有时对」，比直接报错难查得多。`DbConnectOptions.sqlJsDatabase` 把库绑到**连接**
+ * 上，多个应用互不相干。
+ *
+ * 为什么不用「`connect()` 传第二个参数」：{@link DbDriver} 的签名只有一位，
+ * 加参数要改两份实现与所有自定义驱动；而库句柄与「用哪个方言、连哪个库」同属
+ * 一次连接的配置，本来就是 `DbConnectOptions` 里该有的东西。
  */
-let activeDatabase: SqlJsDatabase | undefined
-
-/** 宿主在 `connect()` 之前调用：告诉驱动用哪一份内存库。 */
-export function useSqlJsDatabase(database: SqlJsDatabase): void {
-  activeDatabase = database
-}
-
-function requireDatabase(): SqlJsDatabase {
-  if (activeDatabase === undefined) {
-    throw new Error('grm-db: sql.js 方言未就绪，宿主必须先 useSqlJsDatabase(db) 再 connect()')
+function databaseOf(options: DbConnectOptions): SqlJsDatabase {
+  const given = options.sqlJsDatabase
+  if (given === undefined) {
+    throw new Error(
+      'grm-db: sql.js 方言缺内存库句柄。连接参数请给 sqlJsDatabase（已建好的 sql.js Database）。'
+      + '驱动不自己造空库：那会让「迁移跑的库」与「业务读写的库」变成两份，'
+      + '症状是业务表 no such table。',
+    )
   }
-  return activeDatabase
+  // 只校验本驱动真正会调的四个成员。不做 `instanceof Database`：`sql.js` 的
+  // `Database` 构造器在宿主侧由 wasm 决定（Vite 的 `?url`、CDN、内联各一份），
+  // 用构造器判身份会把「同一个库的另一份包装」误判成非法。
+  const candidate = given as Partial<SqlJsDatabase>
+  for (const member of ['exec', 'prepare', 'export'] as const) {
+    if (typeof candidate[member] !== 'function') {
+      throw new Error(
+        `grm-db: sqlJsDatabase 不是 sql.js 的 Database（缺成员 ${member}）`,
+      )
+    }
+  }
+  return given as SqlJsDatabase
 }
 
 /**
  * 兼容壳按「库」缓存一份，避免每次建客户端都新建一个对象。
  *
- * 不用 `WeakMap`：`sql.js` 的 `Database` 是普通对象，WeakMap 一样能工作，
- * 但这里只需要一个当前库 —— 浏览器形态一个页面一份内存库。
+ * 用 `WeakMap` 而不是「记住最后一对」：同一个进程里可能同时有多份内存库
+ * （见 {@link databaseOf}），只记最后一对会让甲应用的连接拿到乙应用的兼容壳 ——
+ * 而那两层壳指向的是不同的库，读写会静默落到错的那份上。
  */
-let compatFor: { readonly database: SqlJsDatabase; readonly compat: unknown } | undefined
+const compatCache = new WeakMap<object, unknown>()
 
 function compatDatabaseOf(database: SqlJsDatabase): unknown {
-  if (compatFor?.database === database) {
-    return compatFor.compat
+  const cached = compatCache.get(database as unknown as object)
+  if (cached !== undefined) {
+    return cached
   }
   const compat = {
     prepare: (sql: string) => new BetterSqliteCompatStatement(database, sql),
@@ -206,7 +229,7 @@ function compatDatabaseOf(database: SqlJsDatabase): unknown {
       database.exec(sql)
     },
   }
-  compatFor = { database, compat }
+  compatCache.set(database as unknown as object, compat)
   return compat
 }
 
