@@ -9,7 +9,8 @@ import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
 import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
-import { createQueryPort, type QueryPort } from './query.ts'
+import { createQueryPort, createQueryPortOnClient, type QueryPort } from './query.ts'
+import { createDeletePort, type DeletePort } from './delete.ts'
 import type { View } from '@ts-grm/core'
 
 export type {
@@ -27,7 +28,9 @@ export { createWriteExecutor } from './write.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort, readPortOfSession } from './read.ts'
 export type { ReadPort } from './read.ts'
-export { createQueryPort } from './query.ts'
+export { createQueryPort, createQueryPortOnClient } from './query.ts'
+export { createDeletePort } from './delete.ts'
+export type { DeleteDeps, DeletePort } from './delete.ts'
 export type {
   QueryOptions,
   QueryOrder,
@@ -51,6 +54,7 @@ export {
   modelsOfDescriptors,
   namingMismatchesOfDescriptors,
   namingOverridesOfDescriptors,
+  registerDescriptors,
   splitModelsOfDescriptors,
   viewOfDescriptor,
   type DescriptorColumn,
@@ -501,6 +505,68 @@ export class Db extends Service {
    */
   readsIn<View>(session: DbSession, view: View): ReadPort<View> {
     return readPortOfSession(session, view)
+  }
+
+  /**
+   * 事务内的**谓词**读端口：与 {@link queries} 同一套判据 / 投影 / 分页，语句落在
+   * `session` 上。
+   *
+   * 为什么单独一个入口而不是给 `queries()` 加可选会话位：与 {@link readsIn} 同一条
+   * 理由 —— 「传了会话却仍在池上读」是静默通过，症状是「事务里写完立刻读，读到旧值」。
+   *
+   * `model` 由调用方从 `db.modelNamed(name)` 取：会话版本拿不到池上的模型缓存，
+   * 硬在这里查一次只会让两个入口对「模型叫什么」有两种判据。
+   */
+  queriesIn<Row>(
+    session: DbSession,
+    modelName: string,
+    properties: readonly string[],
+  ): QueryPort<Row> {
+    const port = createQueryPortOnClient<Row>(
+      { client: () => session.sql, modelNamed: (name) => this.modelNamed(name) },
+      modelName,
+      properties,
+    )
+    return port
+  }
+
+  /**
+   * 按**描述符**删除的端口：给建不出模型的复合主键表用。
+   *
+   * 为什么不是 `writes().delete()`：那条走 ts-grm 的模型元数据，而复合主键表
+   * 根本没有模型（见 `model.ts` 文件头）。这条端口只读描述符，所以 129 张表全覆盖。
+   * 形状与理由见 `delete.ts` 文件头。
+   */
+  deletes(modelName: string, driver?: string): DeletePort {
+    // **不**调 `modelNamed()`：复合主键表没有模型，而它们正是这条端口的主要用户
+    // （见 `delete.ts` 文件头）。模型名拼错时 `createDeletePort` 会报「没有对应的
+    // 描述符」，那才是真正的原因。
+    return createDeletePort(
+      {
+        run: (statement) => this.connection(driver ?? this.config.driver).query(statement.sql, statement.params),
+        strategy: () => this.connection(driver ?? this.config.driver).strategy,
+        placeholder: () => this.connection(driver ?? this.config.driver).placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /** 事务内同一个删除端口（语句落在 `session` 上）。 */
+  deletesIn(session: DbSession, modelName: string): DeletePort {
+    // 同 `deletes()`：不要求模型存在。
+    // 命名策略与占位符风格都取**连接**的，与池上的 `deletes()` 同源 ——
+    // 写死 `'numbered'` 只在「占位符恒为升序」这个巧合下成立，理由见
+    // `ts-grm-ext/backend/save.ts` 的 `executorOfSession()`。
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    return createDeletePort(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
+      },
+      modelName,
+    )
   }
 
   /**

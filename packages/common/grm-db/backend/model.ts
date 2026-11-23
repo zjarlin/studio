@@ -130,12 +130,22 @@ export function modelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
    * 把缓存移到入口处之后，「谁先建」都不影响结果：第二个调用者拿到同一个实例。
    * 代价是本函数对「同一名字、不同列集合」不再报错 —— 但那本来就只会发生在
    * 代码热替换时，而那时 ts-grm 自己的全局登记已经不一致了。
+   *
+   * ## 描述符登记**先于**建模型
+   *
+   * 顺序不能反过来。复合主键那 5 张表会在 {@link buildModelOfDescriptor} 里抛错，
+   * 而它们的删除 / 级联清表仍然需要描述符（`db.deletes()` 从描述符取表名与列名，
+   * 见 `delete.ts` 文件头）。登记放在建模型之前之后都能让「模型建成时描述符也在」，
+   * 但放在**之后**会让「建模型失败」连带丢掉描述符 —— 症状是装配层
+   * `splitModelsOfDescriptors()` 明明把这张表登记进了清单，
+   * `db.deletes('SystemUserPost')` 却报「没有对应的描述符」。
    */
   const cached = BUILT_MODELS.get(descriptor.name)
   if (cached !== undefined) return cached
+  /** 描述符**先**登记，再建模型 —— 见下面的注释。 */
+  BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
   const built = buildModelOfDescriptor(descriptor)
   BUILT_MODELS.set(descriptor.name, built)
-  BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
   return built
 }
 
@@ -307,6 +317,11 @@ export function splitModelsOfDescriptors(
     try {
       models.push(modelOfDescriptor(descriptor))
     } catch (error) {
+      // 建不出模型的表**仍然登记描述符**：它的删除 / 级联清表还要用
+      // （`db.deletes()` 从描述符取表名与列名）。少了这一句，装配层明明把这张表
+      // 放进了清单，`db.deletes('SystemUserPost')` 却报「没有对应的描述符」——
+      // 而那张表正是最需要它的那类（复合主键，建不出模型）。
+      registerDescriptors([descriptor])
       skipped.push({
         model: descriptor.name,
         reason: error instanceof Error ? error.message : String(error),
@@ -314,6 +329,23 @@ export function splitModelsOfDescriptors(
     }
   }
   return { models, skipped }
+}
+
+/**
+ * 只登记**描述符**，不建模型。
+ *
+ * 给两类调用方：
+ *
+ * 1. {@link splitModelsOfDescriptors} 的「跳过」分支（复合主键表）；
+ * 2. 用例夹具：只想测 `db.deletes()` / `db.queries()` 的表结构时，不必为了拿一个
+ *    描述符而先建一个永远不会被读的模型。
+ *
+ * 与 {@link modelOfDescriptor} 的先后无关：那边先登记再建模型，这里只登记。
+ */
+export function registerDescriptors(descriptors: readonly ModelDescriptor[]): void {
+  for (const descriptor of descriptors) {
+    BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
+  }
 }
 
 /**

@@ -104,7 +104,7 @@ export function saveOnSession(
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
 ) => Promise<SaveOneResult | SaveManyResult> {
-  const executor = executorOfSession(session, db.connection().strategy)
+  const executor = executorOfSession(session, db.connection().strategy, db.connection().placeholder)
   return (input, obj, options) => runWith(executor, () => planOf(input, executor.strategy), obj, options)
 }
 
@@ -191,7 +191,7 @@ export function saveModelOnSession(
   obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
   options?: SaveOptions,
 ) => Promise<SaveOneResult | SaveManyResult> {
-  const executor = executorOfSession(session, db.connection().strategy)
+  const executor = executorOfSession(session, db.connection().strategy, db.connection().placeholder)
   return async (model, obj, options) => {
     const plan = planOfModel(model, executor.strategy)
     // 同 `saveModel`：参数错误也走 reject，不在这里同步抛。

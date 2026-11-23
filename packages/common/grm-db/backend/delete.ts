@@ -1,0 +1,125 @@
+import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
+import { descriptorOfModelNamed } from './model.ts'
+
+/**
+ * 按**描述符**删除的端口。
+ *
+ * ## 为什么 `writes().delete()` 不够用
+ *
+ * `WriteExecutor.delete(model, id)` 走的是 ts-grm 的模型元数据，而 `model()` 只收
+ * **一个** `idKey` —— 本仓 5 张复合主键表（`role_menu_mapping` / `system_user_role` /
+ * `system_user_dept` / `system_user_post` / `system_user_preference`）因此**建不出模型**
+ * （`modelOfDescriptor()` 显式拒绝，见 `model.ts` 文件头），`writes()` 拿不到 model。
+ *
+ * 而这 5 张表的删除是真实需求：删一个岗位要连带清 `system_user_post`，删一个角色要清
+ * `system_user_role` 与 `role_menu_mapping`。手工拼 `delete from system_user_post where
+ * post_id in ($1,$2)` 能用，但那就把表名与列名写进了功能包 —— 而本仓刚把「表名 / 列名
+ * 只有装配层知道」这条建立起来（`namingOverridesOfDescriptors` 的存在理由）。
+ *
+ * 所以这条端口**从描述符取表名与列名**：描述符覆盖全部 129 张表（含复合主键），
+ * 于是功能包写的是属性名 `postId`，落库是 `post_id`，与读侧同源。
+ *
+ * ## 只做两种形状，且都不接受未声明的属性
+ *
+ * | 方法 | 语句 | 用在 |
+ * | --- | --- | --- |
+ * | `where(entries)` | `delete from t where a = ? and b = ?` | 按复合主键删一行（偏好表） |
+ * | `whereIn(property, values)` | `delete from t where a in (?, ?, …)` | 级联清关联表 |
+ *
+ * 条件里出现描述符没声明的属性就**发语句之前**抛错：拼错的属性在 SQL 里会变成
+ * `no such column`（PG）/ 静默 0 行（sql.js 上 `delete` 一条不存在的列是语法错，
+ * 但 `insert` 会静默建列）—— 两种方言给两种结局，排查成本远高于一次声明期报错。
+ *
+ * ## 空列表是「什么都不删」，不是语法错
+ *
+ * `whereIn('postId', [])` 回 0 行。拼成 `in ()` 是语法错，而调用点传入空数组是
+ * 完全正常的（`delete-list` 的 `distinct()` 之后理论上不会有，但 `deleteMany` 的
+ * 上层可能先过滤）。这一条与 `WriteExecutor.update()` 对空 SET 的处理同一口径：
+ * 语义是「没有要做的事」，比抛错更接近调用方的意图。
+ */
+
+/** 一次删除语句的执行面：由 `Db` 或 `DbSession` 提供，SQL 构造只有一份。 */
+export interface DeleteDeps {
+  run(statement: {
+    readonly sql: string
+    readonly params?: readonly unknown[]
+  }): Promise<{ readonly rowCount: number }>
+  strategy(): DbStrategy
+  placeholder(): PlaceholderStyle
+}
+
+/** 删除端口。语句形状见文件头的两张表。 */
+export interface DeletePort {
+  /**
+   * 等值条件删除（多个键取 AND）。
+   *
+   * 空对象是**显式拒绝**而不是 `delete from t`（删全表）：调用点忘了填条件时，
+   * 静默清空整张表的代价远高于一次报错。
+   */
+  where(match: Readonly<Record<string, unknown>>): Promise<number>
+  /** `属性 in (…)`。空数组回 0（什么都不删），不发语句。 */
+  whereIn(property: string, values: readonly unknown[]): Promise<number>
+}
+
+/** 造一个删除端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
+export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePort {
+  const target = (): { readonly table: string; readonly columnOf: (property: string) => string; readonly quote: (name: string) => string } => {
+    const descriptor = descriptorOfModelNamed(modelName)
+    if (descriptor === undefined) {
+      throw new Error(
+        `grm-db: 模型 "${modelName}" 没有对应的描述符，无法按属性名删除。`
+        + '请用 modelOfDescriptor()/splitModelsOfDescriptors() 建模型（它们会登记描述符）。',
+      )
+    }
+    const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
+    return {
+      table: quote(descriptor.tableName),
+      quote,
+      columnOf(property) {
+        const column = descriptor.columns[property]
+        if (column === undefined) {
+          throw new Error(
+            `grm-db: 模型 ${modelName} 没有属性 "${property}"，无法构造删除条件。`
+            + '属性名写的是模型属性（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列。',
+          )
+        }
+        return quote(column.name)
+      },
+    }
+  }
+
+  return {
+    async where(match) {
+      const entries = Object.entries(match)
+      if (entries.length === 0) {
+        throw new Error(
+          `grm-db: 删除 ${modelName} 时没有给出任何条件。`
+          + '要清空整张表请显式写 whereIn 全量主键，不要依赖一次空条件的删除。',
+        )
+      }
+      const { table, columnOf } = target()
+      const style = deps.placeholder()
+      const clause = entries
+        .map(([property], index) => `${columnOf(property)} = ${placeholderOf(style, index + 1)}`)
+        .join(' and ')
+      const result = await deps.run({
+        sql: `delete from ${table} where ${clause}`,
+        params: entries.map(([, value]) => value),
+      })
+      return result.rowCount
+    },
+
+    async whereIn(property, values) {
+      if (values.length === 0) return 0
+      const { table, columnOf } = target()
+      const style = deps.placeholder()
+      const column = columnOf(property)
+      const slots = values.map((_, index) => placeholderOf(style, index + 1)).join(', ')
+      const result = await deps.run({
+        sql: `delete from ${table} where ${column} in (${slots})`,
+        params: [...values],
+      })
+      return result.rowCount
+    },
+  }
+}

@@ -99,10 +99,31 @@ export interface SaveExecutor {
 }
 
 /** 从 `Db` / `DbSession` 造一个执行面。 */
-export function executorOfSession(session: DbSession, strategy: DbStrategy): SaveExecutor {
+export function executorOfSession(
+  session: DbSession,
+  strategy: DbStrategy,
+  placeholder: PlaceholderStyle,
+): SaveExecutor {
   return {
     strategy,
-    placeholder: 'numbered',
+    // 占位符风格由**连接**给，不写死。
+    //
+    // 这一位曾经写死成 `'numbered'`。它在本仓生成的语句上**碰巧**一直成立，因为
+    // 语句里的占位符恒为升序（`insert … values ($1,$2)` / `update … set a=$1 where id=$2`）。
+    // 但两种方言对 `$N` 的解释其实不同，实测（`probe31.ts`，sql.js 1.16）：
+    //
+    // ```
+    // insert into t (id, code) values ($2, $1)   bind ['a','b']
+    //   → datatype mismatch（sql.js 按**首次出现的位置**绑定，不按字面 N）
+    // insert into t (id, code) values ($1, $1)   bind ['7']
+    //   → 正常写入 (7, '7')（同一个 $1 可以重复引用）
+    // ```
+    //
+    // PostgreSQL 按**字面 N** 绑定，所以乱序在它那边是对的、在 sql.js 上是错的。
+    // 「本仓当前恒为升序」是巧合而不是保证：将来谁写一条 `where cast(id …) = $2 and a = $1`
+    // 就会只在浏览器形态上错，且错法是 `datatype mismatch` 这种离原因很远的报错。
+    // 拿连接的风格就与池上那条入口（`executorOfDb`）同源，不必依赖这条巧合。
+    placeholder,
     query: (text, params) => session.query(text, params),
     readView: async (view, criteria) => {
       const rows = await (session.sql as unknown as {

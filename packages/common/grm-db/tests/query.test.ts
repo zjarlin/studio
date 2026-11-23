@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import initSqlJs from 'sql.js'
-import { Db, modelOfDescriptor, namingOverridesOfDescriptors, type QueryPort } from '../backend/index.ts'
+import { Db, modelOfDescriptor, namingOverridesOfDescriptors, placeholderOf, type QueryPort } from '../backend/index.ts'
 import { postgresDriver } from '../backend/driver/postgres.ts'
 import { SYSTEM_POST_PROBE_DESCRIPTOR } from './support/models.ts'
 import { openPostgres, openSqlJs } from './support/harness.ts'
@@ -160,3 +160,124 @@ describe('谓词读端口的装载期守卫', () => {
       .toThrow(/没有名为 "Nope" 的模型/)
   })
 })
+
+/**
+ * 事务内的谓词读（`db.queriesIn()`）。
+ *
+ * ## 为什么这条必须是**独立**入口
+ *
+ * 给 `queries()` 加一个可选会话位会让「传了会话却仍在池上读」静默通过 ——
+ * 那个症状是「事务里写完立刻读，读到的是旧值」，在用例里只表现为一个对不上的数字。
+ * 独立入口之后，「在池上读」与「在会话里读」在调用点上是两个不同的名字。
+ *
+ * ## 本组守的两件事
+ *
+ * 1. **同一份判据 / 投影 / 分页**：与池上入口逐条相同（同一条 `createQueryPortOnClient`）；
+ * 2. **能看到未提交的写**：事务里 `update` 之后立刻读，读到的必须是新值 ——
+ *    这一条同时证明 `session.sql` 与 `session.query` 落在同一条连接上。
+ */
+describe('事务内谓词读端口（PostgreSQL）', () => {
+  let opened: Awaited<ReturnType<typeof openPostgres>>
+  let db: Db
+
+  beforeAll(async () => {
+    opened = await openPostgres({ database: 'wt_grm_db_test', naming: namingOverridesOfDescriptors([SYSTEM_POST_PROBE_DESCRIPTOR]) })
+    db = opened.db
+    db.registerModels('query-in-probe-pg', [modelOfDescriptor(SYSTEM_POST_PROBE_DESCRIPTOR)])
+    await db.ready()
+    for (const statement of POST_DDL_PG.split(';')) {
+      const trimmed = statement.trim()
+      if (trimmed.length > 0) await db.connection().query(trimmed)
+    }
+    await seedPosts(db.connection())
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('判据 / 计数 / 分页与池上一致，且看得到未提交的写', async () => {
+    await expectQueriesIn(db)
+  })
+})
+
+describe('事务内谓词读端口（sql.js）', () => {
+  let opened: Awaited<ReturnType<typeof openSqlJs>>
+  let db: Db
+
+  beforeAll(async () => {
+    const SQL = await initSqlJs()
+    opened = await openSqlJs(SQL as never, undefined, namingOverridesOfDescriptors([SYSTEM_POST_PROBE_DESCRIPTOR]))
+    db = opened.db
+    db.registerModels('query-in-probe-sqljs', [modelOfDescriptor(SYSTEM_POST_PROBE_DESCRIPTOR)])
+    await db.ready()
+    await db.connection().query(POST_DDL_SQLITE)
+    await seedPosts(db.connection())
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('判据 / 计数 / 分页与池上一致，且看得到未提交的写', async () => {
+    await expectQueriesIn(db)
+  })
+})
+
+/** 事务内端口的行为断言，两种方言共用一份。 */
+async function expectQueriesIn(db: Db): Promise<void> {
+  const pooled = db.queries<Row>(SYSTEM_POST_PROBE_DESCRIPTOR.name, PROPERTIES)
+  // 池上基线：`status = 0` 命中两行（`se` 与 `test`）。
+  expect((await pooled.list({ filters: [{ kind: 'equals', property: 'status', value: 0 }] }))
+    .map((row) => row.code).sort()).toEqual(['se', 'test'])
+
+  const observed = await db.transaction(async (session) => {
+    const scoped = db.queriesIn<Row>(session, SYSTEM_POST_PROBE_DESCRIPTOR.name, PROPERTIES)
+
+    // 1) 同一份判据 / 投影：与池上逐条相同。
+    const filtered = (await scoped.list({ filters: [{ kind: 'equals', property: 'status', value: 0 }] }))
+      .map((row) => row.code).sort()
+    const counted = await scoped.count({ filters: [{ kind: 'equals', property: 'status', value: 0 }] })
+    const page = await scoped.page({
+      pageNo: 1,
+      pageSize: 2,
+      orders: [{ property: 'sort', direction: 'asc' }],
+    })
+
+    // 2) 未提交的写立刻可见 —— 池上读**读不到**（那正是「事务边界没起作用」的症状）。
+    await session.query('update system_post_probe set status = 1 where code = ' + placeholderOf(db.connection().placeholder, 1), ['se'])
+    const afterWrite = (await scoped.list({ filters: [{ kind: 'equals', property: 'status', value: 0 }] }))
+      .map((row) => row.code).sort()
+    const pooledAfterWrite = (await pooled.list({ filters: [{ kind: 'equals', property: 'status', value: 0 }] }))
+      .map((row) => row.code).sort()
+
+    return { filtered, counted, page, afterWrite, pooledAfterWrite }
+  })
+
+  expect(observed.filtered).toEqual(['se', 'test'])
+  expect(observed.counted).toBe(2)
+  expect(observed.page.rows.map((row) => row.code)).toEqual(['big', 'se'])
+  expect(observed.page.totalRowCount).toBe(3)
+  // 事务里改过之后：`se` 不再命中。
+  expect(observed.afterWrite).toEqual(['test'])
+
+  /**
+   * 同一时刻「池上那条端口」看到的值**随方言不同**，而这不是缺陷。
+   *
+   * | 方言 | 事务媒介 | 池上端口看到 |
+   * | --- | --- | --- |
+   * | PostgreSQL | 池里**另一条**连接 | 事务外快照 → `se` 仍命中（`['se','test']`） |
+   * | sql.js | 同一个内存库、同一条连接 | 事务内的中间态 → `se` 不再命中（`['test']`） |
+   *
+   * 实测（`okm252`，本用例的第一版把两种方言都断言成 `['se','test']`，
+   * sql.js 上如实回 `['test']`）。sql.js 没有第二条连接可用，
+   * 所以「池上读 = 事务外快照」这条在它身上**不成立** —— 它也不该被要求成立：
+   * 浏览器形态只有一个用户、一份内存库，没有并发读的另一方。
+   *
+   * 断言写成方言分支而不是放宽成「任选其一」：放宽之后，PG 上真的退化成
+   * 「事务没隔离」也会绿。
+   */
+  expect(observed.pooledAfterWrite).toEqual(
+    db.connection().placeholder === 'numbered' ? ['se', 'test'] : ['test'],
+  )
+}

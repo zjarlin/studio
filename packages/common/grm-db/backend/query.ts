@@ -1,4 +1,4 @@
-import { dsl, ExpressionOrder, type AnyModel, type Predicate } from '@ts-grm/core'
+import { dsl, ExpressionOrder, type AnyModel, type Predicate, type SqlClient } from '@ts-grm/core'
 import type { Db } from './index.ts'
 import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 import { renderFilters, type FieldFilter } from './filter.ts'
@@ -81,6 +81,15 @@ export interface QueryPage<Row> {
   readonly totalRowCount: number
 }
 
+/** 取 ts-grm 客户端的两种来源：池上的 `db.client()`、或事务会话的 `session.sql`。 */
+interface ClientSource {
+  client(): SqlClient
+  modelNamed(name: string): AnyModel
+}
+
+/** 与 `Pick<Db, 'client' | 'modelNamed'>` 同形，收窄成结构类型便于会话版本传自己的实现。 */
+type ClientDeps = ClientSource
+
 export interface QueryPort<Row> {
   list(options?: QueryOptions): Promise<Row[]>
   count(options?: QueryOptions): Promise<number>
@@ -106,6 +115,28 @@ const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
  */
 export function createQueryPort<Row>(
   deps: Pick<Db, 'client' | 'modelNamed'>,
+  modelName: string,
+  properties: readonly string[],
+): QueryPort<Row> {
+  return createQueryPortOnClient<Row>(
+    { client: () => deps.client(), modelNamed: (name) => deps.modelNamed(name) },
+    modelName,
+    properties,
+  )
+}
+
+/**
+ * 与 {@link createQueryPort} 同一条实现，但客户端由调用方给。
+ *
+ * 存在的理由只有一条：**事务内的版本**（`Db.queriesIn()`）必须把 `SqlClient` 换成
+ * `session.sql`。给 `createQueryPort` 加个可选会话位会让「传了会话却仍在池上读」
+ * 静默通过 —— 那个症状是「事务里写完立刻读，读到的是旧值」，而它在用例里只表现为
+ * 一个对不上的数字。
+ *
+ * SQL 构造只有一份：两个入口的差别仅在 `client()` 取谁。
+ */
+export function createQueryPortOnClient<Row>(
+  deps: ClientDeps,
   modelName: string,
   properties: readonly string[],
 ): QueryPort<Row> {
