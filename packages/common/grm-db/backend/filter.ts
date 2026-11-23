@@ -1,4 +1,5 @@
 import { dsl, type Predicate } from '@ts-grm/core'
+import type { DbDialect } from './contract.ts'
 import { containsPattern } from './like.ts'
 
 /**
@@ -38,9 +39,10 @@ import { containsPattern } from './like.ts'
  * | `contains` | `queryFields` 的 `like`（`ilike(value, ANYWHERE)`）、`buildCondition` 的字符串标量 | 大小写不敏感的 `%v%` |
  *
  * `longset` / `jsonArray` 那两种（角色的 `dataScopeDeptIds`、租户的 `websites` /
- * `menuIds`）需要按方言拼 `jsonb_array_elements` / `json_each` 之类的 SQL 函数，
- * 不在这一层：它们继续走显式参数化入口，等有对应的 ORM 表达再接。**不在这里
- * 假装支持然后静默失败** —— 那会让「角色按数据范围查」变成 0 行。
+ * `menuIds`）在本层**有**支持，但要多一位 {@link RenderContext.dialect}：它们要按
+ * 方言拼 `jsonb` 等值 / `json_each` 规范签名（见 {@link jsonArrayPredicate}）。
+ * 方言由**连接**给（`DbConnection.dialect`），不是由功能包传 —— 功能包仍然只写
+ * 属性名与判据，一个字面量列名、一处方言判断都不出现。
  */
 
 /** 一条过滤判据：属性名 + 判据 + 已强转的值。 */
@@ -56,6 +58,34 @@ export type FieldFilter =
     /** 大小写不敏感的「包含」。`value` 是**原文**，`%` 由渲染层补。 */
     readonly kind: 'contains'
     readonly property: string
+    readonly value: string
+  }
+  | {
+    /**
+     * JSON 数组的**有序等值**（`@Serialized List<…>`）：`["a","b"]` 与 `["b","a"]`
+     * 不等，`[1,1]` 与 `[1]` 也不等。
+     *
+     * `value` 是**已经归一成库内形状的 JSON 文本**（由调用方的判据给，例如
+     * `system-api` 的 `jsonArrayLiteral()`）：元素转义、`1.0 → 1` 这一步依赖
+     * 「Jackson 怎么读这个 token」，属于协议层而不是渲染层。渲染层只负责
+     * 「两段 JSON 文本怎么在**这个方言**上判等」，那是纯 SQL 构造。
+     */
+    readonly kind: 'jsonArray'
+    readonly property: string
+    /** 归一后的 JSON 文本（`'["a","b"]'`）。 */
+    readonly value: string
+  }
+  | {
+    /**
+     * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
+     *
+     * `value` 是**规范串**（`'17,100,5'`，升序、去重、逗号连接），由调用方的判据给
+     * —— 两边用同一份规范才能判等，而「Java 的 `HashSet` 元素怎么强转成 `Long`」
+     * 是协议层的事。渲染层按方言把**列**也编成同一份规范串再比。
+     */
+    readonly kind: 'longset'
+    readonly property: string
+    /** 规范串（升序、去重、逗号连接）。 */
     readonly value: string
   }
 
@@ -83,6 +113,22 @@ interface FilterableColumn {
 }
 
 /**
+ * 渲染时的方言 + 列引用，`jsonArray` / `longset` 两条判据需要它们。
+ *
+ * `renderFilter(table, filter)` 那条老签名保持不变（两参 = 只支持 `equals` /
+ * `contains`），新增的第三种参数是**可选的**第三位。这样：
+ *
+ * - 已经迁移完的 `system-post` / `system-area` 一行都不用改；
+ * - 需要 `json` 判据的包显式传方言（`db.queries()` 已经从连接取到了它）；
+ * - 忘了传方言、又真给了 `jsonArray` 判据时**显式抛错**，不猜 —— 猜错的方向是
+ *   「0 行」或者「全命中」，两者都不会报错。
+ */
+export interface RenderContext {
+  /** 连接上的方言（`DbConnection.dialect`）。 */
+  readonly dialect: DbDialect
+}
+
+/**
  * 把一条判据渲染成谓词。
  *
  * `equals` 的 `value` 原样交给 `eq`：整型已经由调用方归一成**字符串**（19 位编号
@@ -90,8 +136,12 @@ interface FilterableColumn {
  * `true`/`false`；时间列接受 `yyyy-MM-dd HH:mm:ss` 文本（`timestamp` 隐式转换，
  * sql.js 是 TEXT 精确比较 —— 两边口径相同，因为调用方的 `coerceDateTime` 已经
  * 补零到定宽）。
+ *
+ * `context` 只在 `jsonArray` / `longset` 两条判据上是必需的。**不给就抛错**，
+ * 不回落任何一个方言分支：`json` 等值在 PG 与 SQLite 上是两套完全不同的 SQL，
+ * 猜错的方向是「静默 0 行」或「静默全命中」，两者都不会报错。
  */
-export function renderFilter(table: TableLike, filter: FieldFilter): unknown {
+export function renderFilter(table: TableLike, filter: FieldFilter, context?: RenderContext): unknown {
   const column = table[filter.property] as FilterableColumn | undefined
   if (column === undefined) {
     throw new Error(
@@ -102,15 +152,167 @@ export function renderFilter(table: TableLike, filter: FieldFilter): unknown {
   if (filter.kind === 'equals') {
     return column.eq(filter.value)
   }
+  if (filter.kind === 'contains') {
+    /**
+     * `contains` 用 `EXACT` + {@link containsPattern}，**不用**默认的 `CONTAINS`。
+     *
+     * 上游 `likePattern()` 的「已经以 `%` 结尾就不补」判的是原文而不是转义后的意思，
+     * 于是输入 `\%`（字面百分号）会拼出与输入 `\` 相同的模式 —— 与旧实现
+     * `'%' + text + '%'` 分叉。实测 10 组输入里只有这一格分叉，而它恰好是
+     * 「反斜杠转义」的核心用法（`like.ts` 文件头第二节有完整对拍表）。
+     */
+    return column.ilike(containsPattern(filter.value), 'EXACT')
+  }
+  const dialect = requireDialect(context, filter)
+  return filter.kind === 'jsonArray'
+    ? jsonArrayPredicate(table, filter.property, filter.value, dialect)
+    : longSetPredicate(table, filter.property, filter.value, dialect)
+}
+
+/**
+ * 取方言；缺了就点名是哪条判据要它。
+ *
+ * 报错里带属性名，因为同一个端点上「哪一列是 `jsonArray`」只有调用方的判据表知道
+ * （`TENANT_ENTITY_SPEC` 那种），从调用栈上看不出来。
+ */
+function requireDialect(context: RenderContext | undefined, filter: FieldFilter): DbDialect {
+  if (context !== undefined) {
+    return context.dialect
+  }
+  throw new Error(
+    `grm-db: 判据 "${filter.property}" 是 ${filter.kind}，渲染需要方言（RenderContext.dialect）。`
+    + '`db.queries()` 已经从连接取到了它，手工调用 renderFilter 时请显式传第三参。',
+  )
+}
+
+/**
+ * 一段原生 SQL 片段的构造器。
+ *
+ * `dsl.native.str` 的插值位是 `NativeValueType`：**表达式**原样拼进去、**标量**
+ * （这里是 `string`）交给上游的 `createLiteral()`，最终由 `visitLiteral` 变成
+ * `Value` —— 也就是**绑参**而不是拼串。所以下面每一段都用它而不是 `+` 拼字符串，
+ * 注入面与老的命名参数写法一致。
+ *
+ * 类型擦一次的类型只有「插值位」这一处：上游的 `NativeValueType` 里数组那两支
+ * 收的是 `ExpressionLike` / `ExpressionOrder`，而本文件拿到的是运行期取出来的列，
+ * 静态类型只能是 `unknown`。属性名已经在 `renderFilter()` 入口对 `table` 校验过。
+ */
+const nativeStr = dsl.native.str as unknown as (
+  strings: TemplateStringsArray,
+  ...values: readonly unknown[]
+) => { eq(value: unknown): Predicate }
+
+/**
+ * `jsonArray` 的**有序等值**（`@Serialized List<…>`，含重复元素）。
+ *
+ * ## 两种方言各一份 SQL
+ *
+ * | 方言 | 表达式 | 为什么 |
+ * | --- | --- | --- |
+ * | PostgreSQL | `col::jsonb = $1::jsonb` | `jsonb` 自带值归一：`1.0` = `1`、元素间空白忽略、对象键序无关 —— 正是 Jimmer 在 JVM 上观察到的等价关系 |
+ * | SQLite | 规范签名 = 规范签名 | sql.js 的列是 `TEXT`，`json('[1.0]')` 与 `json('[1]')` **不等**（实测），所以不能照抄 `json(x) = json(y)` |
+ *
+ * ## 规范签名是什么，为什么必须自己编
+ *
+ * 每个元素编成「类型前缀 + 长度 + 文本」再按原序用 `char(31)` 连接：
+ *
+ * | 元素 | 签名 |
+ * | --- | --- |
+ * | 字符串 `"a"` | `s1:a`（长度前缀，避免 `"1:a"` 与 `"a"` 撞车） |
+ * | 数字 `1` / `1.0` / `1.50` | `n1:1` / `n1:1` / `n3:1.5` |
+ * | `true` / `false` | `bt` / `bf` |
+ * | `null` | `bz` |
+ * | 对象 / 嵌套数组 | `bo` / `ba`（不在本域出现，存在即与任何提交值不等） |
+ *
+ * `char(31)` 是 ASCII 单元分隔符，不可能出现在正常业务文本里；逗号会与元素文本混在
+ * 一起（`["a,b","c"]` 与 `["a","b,c"]` 拼出同一个串），所以不用。
+ *
+ * 右侧的提交值已经是**同一套签名的等价 JSON 文本**（由协议层归一，见
+ * `FieldFilter` 的 `jsonArray` 注释）：SQLite 在 SQL 里拿不到「原始 token 文本」，
+ * 而这条判等需要它（`["1"]` 与 `[1]` 必须不等）。所以两侧都走同一个函数。
+ *
+ * `IS NOT NULL` 单独判：`json_each(NULL)` 是零行、`coalesce` 于是给空串，不判空的话
+ * 「提交空数组」会把「该列是 NULL 的行」也命中（182 实测空数组应该 0 行）。
+ */
+function jsonArrayPredicate(
+  table: TableLike,
+  property: string,
+  json: string,
+  dialect: DbDialect,
+): Predicate {
+  const column = table[property]
+  const isNotNull = (column as unknown as { isNotNull(): Predicate }).isNotNull()
+  if (dialect === 'postgres') {
+    return dsl.and(
+      isNotNull,
+      nativeStr`${column}::jsonb`.eq(nativeStr`${json}::jsonb`),
+    ) as Predicate
+  }
+  return dsl.and(isNotNull, jsonSignature(column).eq(jsonSignature(json))) as Predicate
+}
+
+/**
+ * SQLite 侧把一段 JSON 数组文本编成规范签名（见 {@link jsonArrayPredicate}）。
+ *
+ * 数字走 `CAST(... AS TEXT)` 再 `rtrim` 补零：SQLite 的 `CAST` 对 `1.0` 给 `1`，
+ * 与 `jsonb` 的归一一致；`1.50` 给 `1.5`。`instr(...) = 0`（没有小数点）那一支
+ * 直接取原文，避免 `rtrim('10','0')` 把整十误伤成 `1`。
+ */
+function jsonSignature(json: unknown): { eq(value: unknown): Predicate } {
+  const numeric = dsl.native.str as unknown as (
+    strings: TemplateStringsArray,
+    ...values: readonly unknown[]
+  ) => unknown
   /**
-   * `contains` 用 `EXACT` + {@link containsPattern}，**不用**默认的 `CONTAINS`。
-   *
-   * 上游 `likePattern()` 的「已经以 `%` 结尾就不补」判的是原文而不是转义后的意思，
-   * 于是输入 `\%`（字面百分号）会拼出与输入 `\` 相同的模式 —— 与旧实现
-   * `'%' + text + '%'` 分叉。实测 10 组输入里只有这一格分叉，而它恰好是
-   * 「反斜杠转义」的核心用法（`like.ts` 文件头第二节有完整对拍表）。
+   * 数字元素的规范文本。**整段写在一个模板里**，不要用 `+` 把两段模板拼起来：
+   * `native.str` 的返回是表达式节点而不是字符串，`+` 两个节点得到的是
+   * `"[object Object]…"` 或（TS 侧）`TS2339: Property 'eq' does not exist on
+   * type 'string'` —— 实测两种都出现过。
    */
-  return column.ilike(containsPattern(filter.value), 'EXACT')
+  const numberText = numeric`CASE WHEN instr(CAST(je.value AS TEXT), '.') = 0 THEN CAST(je.value AS TEXT) ELSE rtrim(rtrim(CAST(je.value AS TEXT), '0'), '.') END`
+  return nativeStr`
+    (SELECT coalesce(group_concat(code, char(31)), '') FROM (
+       SELECT CASE je.type
+         WHEN 'text' THEN 's' || length(je.value) || ':' || je.value
+         WHEN 'integer' THEN 'n' || length(${numberText}) || ':' || ${numberText}
+         WHEN 'real' THEN 'n' || length(${numberText}) || ':' || ${numberText}
+         WHEN 'true' THEN 'bt' WHEN 'false' THEN 'bf' WHEN 'null' THEN 'bz'
+         WHEN 'array' THEN 'ba' ELSE 'bo' END AS code
+       FROM json_each(${json}) AS je) AS d)`
+}
+
+/**
+ * `longset` 的**集合等值**（`@Serialized Set<Long>`，例如角色的 `dataScopeDeptIds`）。
+ *
+ * 顺序无关、重复折叠：182 实测 `[112,100]` 与 `[100,112]`、带重复 `112` 的输入都
+ * 命中同一行，而少一个元素或换一个值都是 0 行。
+ *
+ * 两侧都编成「元素转整数 → 去重 → 升序 → 逗号连接」的同一个串（规范串由协议层给，
+ * 列这一侧在 SQL 里编）。**必须截断而不是四舍五入**：`jsonb` 里可能存 `112.9`，
+ * Java 侧是 `longValue()` 截断，而 PG 的 `::bigint` 是四舍五入 —— 所以写
+ * `trunc(...)::bigint`，SQLite 的 `CAST(... AS INTEGER)` 本身就是截断。
+ *
+ * `IS NOT NULL` 同 {@link jsonArrayPredicate}：`jsonb_array_elements_text(NULL)`
+ * 返回零行，`string_agg` 于是是 NULL 而不是空串。
+ */
+function longSetPredicate(
+  table: TableLike,
+  property: string,
+  canonical: string,
+  dialect: DbDialect,
+): Predicate {
+  const column = table[property]
+  const isNotNull = (column as unknown as { isNotNull(): Predicate }).isNotNull()
+  const left = dialect === 'postgres'
+    ? nativeStr`
+      (SELECT coalesce(string_agg(v::text, ',' ORDER BY v), '') FROM (
+         SELECT DISTINCT trunc((element)::numeric)::bigint AS v
+         FROM jsonb_array_elements_text(${column}) AS element) AS d)`
+    : nativeStr`
+      (SELECT coalesce(group_concat(v, ','), '') FROM (
+         SELECT DISTINCT CAST(value AS INTEGER) AS v FROM json_each(${column})
+         ORDER BY v) AS d)`
+  return dsl.and(isNotNull, left.eq(canonical)) as Predicate
 }
 
 /**
@@ -119,10 +321,13 @@ export function renderFilter(table: TableLike, filter: FieldFilter): unknown {
  * 为什么回 `undefined` 而不是 `dsl.and()`：`where(undefined)` 被上游忽略，
  * 而 `and()` 在没有子句时的行为没有文档 —— 返回 `undefined` 让「没有条件」在
  * 类型上就是「没有谓词」，调用方不必赌一个空表达式的语义。
+ *
+ * `context` 透传给 {@link renderFilter}，只在 `jsonArray` / `longset` 上必需。
  */
 export function renderFilters(
   table: TableLike,
   filters: readonly FieldFilter[],
+  context?: RenderContext,
 ): RenderedPredicate | undefined {
   if (filters.length === 0) {
     return undefined
@@ -131,6 +336,6 @@ export function renderFilters(
   // 这里逐个断言而不是把 `renderFilter` 的返回类型写成 `Predicate`：`eq` / `ilike`
   // 在上游分别是 `CmpPred` 与 `Predicate | undefined`，两者的公共超类是
   // `AbstractPred`，不是 `Predicate` 的别名（`Predicate = Expression<boolean>`）。
-  const predicates = filters.map((filter) => renderFilter(table, filter) as Predicate)
+  const predicates = filters.map((filter) => renderFilter(table, filter, context) as Predicate)
   return dsl.and(...predicates)
 }

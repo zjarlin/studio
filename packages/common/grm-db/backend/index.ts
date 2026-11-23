@@ -16,6 +16,7 @@ import type { View } from '@ts-grm/core'
 export type {
   DbConnectOptions,
   DbConnection,
+  DbDialect,
   DbDriver,
   DbOpenContext,
   DbSession,
@@ -489,7 +490,11 @@ export class Db extends Service {
     // 但那时模型名拼错报的是「没有对应的描述符」，离真正的原因（注册漏了）远一层。
     this.modelNamed(modelName)
     const port = createQueryPort<Row>(
-      { client: () => this.client(driver), modelNamed: (name) => this.modelNamed(name) },
+      {
+        client: () => this.client(driver),
+        modelNamed: (name) => this.modelNamed(name),
+        dialect: () => this.connection(driver ?? this.config.driver).dialect,
+      },
       modelName,
       properties,
     )
@@ -523,7 +528,13 @@ export class Db extends Service {
     properties: readonly string[],
   ): QueryPort<Row> {
     const port = createQueryPortOnClient<Row>(
-      { client: () => session.sql, modelNamed: (name) => this.modelNamed(name) },
+      {
+        client: () => session.sql,
+        modelNamed: (name) => this.modelNamed(name),
+        // 事务内的方言取**连接**的（会话本身不携带方言位）：同一个会话一定是
+        // 同一个连接开的，两者不会分叉。
+        dialect: () => this.connection().dialect,
+      },
       modelName,
       properties,
     )

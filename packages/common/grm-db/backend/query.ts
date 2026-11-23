@@ -1,7 +1,7 @@
 import { dsl, ExpressionOrder, type AnyModel, type Predicate, type SqlClient } from '@ts-grm/core'
-import type { Db } from './index.ts'
+import type { DbDialect } from './contract.ts'
 import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
-import { renderFilters, type FieldFilter } from './filter.ts'
+import { renderFilters, type FieldFilter, type RenderContext } from './filter.ts'
 import { textOf } from './text.ts'
 import type { ReadOrder } from './read.ts'
 
@@ -81,10 +81,17 @@ export interface QueryPage<Row> {
   readonly totalRowCount: number
 }
 
-/** 取 ts-grm 客户端的两种来源：池上的 `db.client()`、或事务会话的 `session.sql`。 */
-interface ClientSource {
+/**
+ * 取 ts-grm 客户端的两种来源：池上的 `db.client()`、或事务会话的 `session.sql`。
+ *
+ * `dialect()` 是**函数**而不是值：连接资源是惰性创建的，构造端口时还没有连接
+ * （见 `Db.client()` 的「惰性建池」注释），取值会拿到 `undefined`。函数形态让
+ * 「第一次真要拼 `json` 判据」时再问一次。
+ */
+export interface ClientSource {
   client(): SqlClient
   modelNamed(name: string): AnyModel
+  dialect(): DbDialect
 }
 
 /** 与 `Pick<Db, 'client' | 'modelNamed'>` 同形，收窄成结构类型便于会话版本传自己的实现。 */
@@ -113,16 +120,20 @@ const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
  * `db` 取的是 `Pick<Db, 'client' | 'modelNamed'>` 那一小撮而不是整个 `Db`：
  * 少了 `writes()` / `transaction()` 就没人会在这个端口里「顺手」开个事务。
  */
+/**
+ * 池上版本：`dialect()` 由**连接**给（惰性建池，所以是函数）。
+ *
+ * 参数写成结构类型 `ClientSource` 而不是 `Pick<Db, …>`：`queries()` 传进来的是
+ * 「已绑定 driver 的适配对象」，那不是一个 `Pick<Db>` —— `Db.client(driver)` 有位
+ * 可选驱动名，适配对象把它预先填掉了。收结构类型让两个入口（池上 / 会话内）
+ * 用同一份参数名，`tsc` 也不必为这件事造一个类型。
+ */
 export function createQueryPort<Row>(
-  deps: Pick<Db, 'client' | 'modelNamed'>,
+  deps: ClientSource,
   modelName: string,
   properties: readonly string[],
 ): QueryPort<Row> {
-  return createQueryPortOnClient<Row>(
-    { client: () => deps.client(), modelNamed: (name) => deps.modelNamed(name) },
-    modelName,
-    properties,
-  )
+  return createQueryPortOnClient<Row>(deps, modelName, properties)
 }
 
 /**
@@ -151,12 +162,19 @@ export function createQueryPortOnClient<Row>(
   const textProperties = new Set(
     properties.filter((property) => descriptor.columns[property]?.type === 'bigint'),
   )
+  /**
+   * `jsonArray` / `longset` 判据要的方言。
+   *
+   * 每次构造查询时**现取**一遍（函数调用），不走闭包快照：驱动可以被 `useDriver()`
+   * 换掉，快照会让「换成 sql.js 之后 `jsonb` 语法仍在发」这类缺陷静默通过。
+   */
+  const dialectContext = (): RenderContext => ({ dialect: deps.dialect() })
 
   /** 一次查询的公共部分：模型 + 投影 + 条件 + 排序。 */
   const build = (model: AnyModel, options: QueryOptions) => (
     deps.client().createQuery(model as never, (q, t) => {
       const table = t as unknown as TableLike
-      const predicate = renderFilters(table, options.filters ?? [])
+      const predicate = renderFilters(table, options.filters ?? [], dialectContext())
       const extra = options.where?.(table)
       if (predicate !== undefined && extra !== undefined) {
         q.where(dsl.and(predicate, extra))
@@ -183,7 +201,7 @@ export function createQueryPortOnClient<Row>(
   const buildCount = (model: AnyModel, options: QueryOptions) => (
     deps.client().createQuery(model as never, (q, t) => {
       const table = t as unknown as TableLike
-      const predicate = renderFilters(table, options.filters ?? [])
+      const predicate = renderFilters(table, options.filters ?? [], dialectContext())
       const extra = options.where?.(table)
       if (predicate !== undefined && extra !== undefined) {
         q.where(dsl.and(predicate, extra))

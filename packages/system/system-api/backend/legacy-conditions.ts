@@ -953,6 +953,28 @@ export type FieldFilter =
     readonly property: string
     readonly value: string
   }
+  | {
+    /**
+     * JSON 数组的**有序等值**（`@Serialized List<…>`）。
+     *
+     * `value` 是已归一成库内形状的 JSON 文本 —— 归一的判据在
+     * {@link jsonArrayLiteral}（Jackson 怎么读这个 token、`1.0` 要不要变 `1`），
+     * 渲染（方言怎么判两段 JSON 相等）在 `grm-db`。两半分界见 {@link FieldFilter}。
+     */
+    readonly kind: 'jsonArray'
+    readonly property: string
+    readonly value: string
+  }
+  | {
+    /**
+     * JSON 数组的**集合等值**（`@Serialized Set<Long>`）：顺序无关、重复折叠。
+     *
+     * `value` 是规范串（升序、去重、逗号连接），判据在 {@link canonicalLongSet}。
+     */
+    readonly kind: 'longset'
+    readonly property: string
+    readonly value: string
+  }
 
 /**
  * 一条 `queryFields` 条件**按判据表达**的声明（`?param=value` 那一路）。
@@ -979,9 +1001,9 @@ export interface QueryFilterSpec {
 /**
  * 一个实体标量**按判据表达**的声明（`POST list-by-condition` 那一路）。
  *
- * `longset` / `jsonArray` 在这里也列出来，但 {@link entityFilters} 对它们**显式抛错**
- * —— 见那个函数的注释。留在类型里是为了让「哪几个属性不支持」在迁移时可见，
- * 而不是等运行到那条分支才发现。
+ * `longset` / `jsonArray` 两条在这里是**完整支持**的：判据产出
+ * {@link FieldFilter} 的对应 kind，方言相关的 SQL 构造在 `grm-db` 的渲染层
+ * （`jsonb` 值等值 vs SQLite 的规范签名，见 `filter.ts` 的 `jsonArrayPredicate`）。
  */
 export interface EntityFilterScalar {
   /** 模型属性名（驼峰）。 */
@@ -1069,14 +1091,14 @@ export function parameterFilters(
  * 遍历顺序就是请求体里的键序：两个字段都非法时，先出现的那个先报错 ——
  * 与 {@link entityConditions} 同一份判据（这个函数是它的另一半）。
  *
- * ## `longset` / `jsonArray` 在这里**显式抛错**
+ * ## `longset` / `jsonArray` 走的是同一条出口
  *
- * 这两种要按方言拼 `jsonb_array_elements` / `json_each`（外加 sql.js 侧的「规范
- * 签名」归一），表达不成一条 `FieldFilter`。它们的使用者是角色的 `dataScopeDeptIds`
- * 与租户的 `websites` / `menuIds` —— 那三个包还没迁，仍走
- * {@link entityConditions} 的显式参数化入口。
- *
- * **不能跳过**：跳过的症状是「按数据范围查」变成 0 行，而接口回 200。
+ * 这两种的**判据**（元素强转、`HashSet` 的桶序、`jsonb` 的数值归一）与
+ * `entityConditions()` 共用同一批函数（{@link canonicalLongSet} /
+ * {@link jsonArrayLiteral}），只是把结果装进一条 {@link FieldFilter} 而不是拼 SQL
+ * —— 方言那一半在 `grm-db` 的渲染层。所以两条路径的**判据**是一条，
+ * 分歧只可能出现在渲染上，而渲染有一组双方言用例守着
+ * （`grm-db/tests/json-filter.test.ts`）。
  */
 export function entityFilters(
   condition: Readonly<Record<string, unknown>>,
@@ -1151,11 +1173,15 @@ function entityFilterOf(
         value: coerceDateTime(raw) ?? invalidParameter(name),
       }
     case 'longset':
-    case 'jsonArray':
-      throw new Error(
-        `system-api: 实体条件 "${name}" 是 ${scalar.kind}，无法表达成 FieldFilter`
-        + '（要按方言拼 jsonb_array_elements / json_each，并对 sql.js 做签名归一）。'
-        + '请继续用 entityConditions() 的显式参数化入口，或先给 grm-db 补上对应的谓词构造。',
-      )
+      // `canonicalLongSet()` 对「整体不是数组 / 元素非法」抛 400，
+      // 对「元素是 `null`」抛 400（那种集合与任何真实行都不等，见那个函数）。
+      return { kind: 'longset', property: scalar.property, value: canonicalLongSet(raw, name) }
+    case 'jsonArray': {
+      const literal = jsonArrayLiteral(raw, name, scalar.element ?? 'string')
+      // `null` = 「提交了但不参与查询」（`jsonArrayLiteral` 只在这一种情况下回 null）。
+      return literal === null
+        ? undefined
+        : { kind: 'jsonArray', property: scalar.property, value: literal }
+    }
   }
 }

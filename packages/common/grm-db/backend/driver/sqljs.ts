@@ -127,6 +127,7 @@ export const sqljsDriver: DbDriver = {
 
     return {
       placeholder: 'positional',
+      dialect: 'sqlite',
       strategy,
 
       sql: (ctx: DbOpenContext) =>

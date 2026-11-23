@@ -57,6 +57,7 @@ export const postgresDriver: DbDriver = {
 
     return {
       placeholder: 'numbered',
+      dialect: 'postgres',
       strategy,
 
       sql: (ctx: DbOpenContext) =>

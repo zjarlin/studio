@@ -73,6 +73,23 @@ export interface DbConnection {
    * 同一个进程里 pg 与 sql.js 可能同时存在（服务端形态 + 浏览器形态同仓编译）。
    */
   readonly placeholder: PlaceholderStyle
+  /**
+   * 方言名（`'postgres'` / `'sqlite'`）。
+   *
+   * ## 为什么读侧需要它，而写侧不需要
+   *
+   * 写侧只需要「占位符 + 标识符引号」，两样都已经在 {@link placeholder} 与
+   * {@link strategy} 上，**不必知道方言叫什么**。读侧的 `jsonb` / `json_each`
+   * 这类函数名没有可移植写法：`['a','b']` 的「有序等值」在 PostgreSQL 上是
+   * `col::jsonb = $1::jsonb`（jsonb 自带归一：`1.0` = `1`、键序无关），在 SQLite 上
+   * 只能自己编「规范签名」（`json_each` + 长度前缀 + `char(31)` 连接，见
+   * `filter.ts` 的 `jsonArrayPredicate`）。所以这一位是给
+   * {@link FieldFilter} 的 `jsonArray` / `longset` 判据用的，业务代码仍然不读它。
+   *
+   * 取值由驱动自己给（`driver/postgres.ts` / `driver/sqljs.ts`），不是从驱动名推：
+   * 自定义驱动只要声明自己的方言，过滤渲染就跟着走。
+   */
+  readonly dialect: DbDialect
   /** 用给定模型集合 / 过滤器快照造一个客户端。 */
   sql(ctx: DbOpenContext): SqlClient
   /** 池上直接跑一条参数化 SQL（非事务）。 */
@@ -150,6 +167,16 @@ export type DbStrategy = spi.DatabaseStrategy
 
 /** 某个方言的参数占位符（从 1 开始；`?` 风格恒返回 `?`）。 */
 export type PlaceholderStyle = 'numbered' | 'positional'
+
+/**
+ * 方言名。
+ *
+ * 只有**读取渲染**需要区分它（`jsonb` 的等值 vs SQLite 的规范签名），见
+ * {@link DbConnection.dialect}。取值集合故意只有两个：本仓的交付目标就这两种
+ * （`AGENTS.md` 的「PostgreSQL 与 SQLite 都是有效交付目标」），第三种方言应当
+ * 先想清楚 `json` 列怎么表达，而不是悄悄回落到其中一个分支。
+ */
+export type DbDialect = 'postgres' | 'sqlite'
 
 /** 生成第 `index`（从 1 开始）个占位符。 */
 export function placeholderOf(style: PlaceholderStyle, index: number): string {
