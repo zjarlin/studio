@@ -1556,6 +1556,9 @@ importers:
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
+      '@zjarlin/runtime-crud-ui':
+        specifier: workspace:*
+        version: link:../../common/runtime-crud
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api

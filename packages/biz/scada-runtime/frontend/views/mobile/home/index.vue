@@ -2,6 +2,7 @@
   <main
     v-meta="{
       parentName: '移动端',
+      parent: '/m',
       name: '移动端首页',
       path: '/m/home',
       permission: 'scada:page:home_overview:view',

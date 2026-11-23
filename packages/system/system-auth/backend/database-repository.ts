@@ -452,7 +452,10 @@ function buildMenuTree(rows: readonly MenuRow[]): MenuNode[] {
   return treeMap(tree, {
     conversion: (row) => ({
       ...row.node,
-      parentId: originalParentId.get(String(row.id)) ?? row.node.parentId,
+      // `originalParentId` 是按上面同一批 `rows` 建的，每一行都有值；`?? '0'` 只为类型收口：
+      // `parentId` 在线格式上必填（根的父就是字符串 `'0'`），`exactOptionalPropertyTypes`
+      // 下不能把 `undefined` 显式写进可选属性，也不能让它漏给前端。
+      parentId: originalParentId.get(String(row.id)) ?? '0',
       children: [] as MenuNode[]
     })
   })

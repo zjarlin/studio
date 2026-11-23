@@ -59,6 +59,18 @@ export interface MenuMoveCommand {
   dropType: 'before' | 'after' | 'inner'
 }
 
+/**
+ * 「换个上级」的命令：侧栏右键的「移入分组」用它，视图管理的「上级视图」走的也是同一条。
+ *
+ * `parentId` 为 `0` / `null` / 缺省一律是**归根**（写 `parent_id = NULL`）——
+ * 这和 `update` 里的 `parentId: 0` 方向相反：`update` 会真写 `parent_id = 0`。
+ * 所以「移回主类目」必须走这里，不能用 update 拼一条只改 parentId 的请求。
+ */
+export interface MenuParentCommand {
+  nodeId: number
+  parentId?: number | null
+}
+
 // 查询源码默认值是否存在，以及清除当前菜单的人工覆盖。
 
 /**
@@ -80,7 +92,10 @@ export function createMenuApi(transport: SystemTransport) {
     return request.get({ url: '/system/menu/get?id=' + id })
   }
 
-  const createMenu = (data: MenuVO) => {
+  // 入参是**部分**写入形状：新建时 `id` / `createTime` 由后端补，
+  // 调用方（视图管理表单、侧栏「新建分组」）本来也拿不到它们。
+  // 声明成完整 `MenuVO` 只会逼调用点写 `as never`，把真实约束藏进断言里。
+  const createMenu = (data: Partial<MenuWrite>) => {
     return request.post({ url: '/system/menu/create', data: menuWriteData(data) })
   }
 
@@ -94,6 +109,10 @@ export function createMenuApi(transport: SystemTransport) {
 
   const moveMenu = (data: MenuMoveCommand) =>
     request.put<boolean>({ url: '/system/menu/move', data })
+
+  // 成环校验在后端（`validateMenuParentChange`）：这里只发命令，不在前端重算一遍父链。
+  const changeParent = (data: MenuParentCommand) =>
+    request.put<boolean>({ url: '/system/menu/change-parent', data })
 
   const hasMenuDefaults = (id: number) =>
     request.get<boolean>({ url: '/system/menu/metadata/exists', params: { id } })
@@ -109,6 +128,7 @@ export function createMenuApi(transport: SystemTransport) {
     updateMenu,
     deleteMenu,
     moveMenu,
+    changeParent,
     hasMenuDefaults,
     resetMenuDefaults,
   }

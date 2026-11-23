@@ -31,6 +31,7 @@
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/layout": "workspace:*",
+    "@zjarlin/runtime-crud-ui": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/system-post-ui": "workspace:*",
     "vue": "^3.5.0",
@@ -46,6 +47,9 @@
       "optional": true
     },
     "@zjarlin/layout": {
+      "optional": true
+    },
+    "@zjarlin/runtime-crud-ui": {
       "optional": true
     },
     "@zjarlin/system-auth": {

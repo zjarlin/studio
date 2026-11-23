@@ -174,6 +174,34 @@ test('导航节点携带菜单身份，供侧栏右键管理回读', () => {
   assert.deepEqual(dir.children[0].data, { menuId: 2, menuType: 2, menuParentId: 1 })
 })
 
+// 运行期资源不在 `system_menu` 里，id 是 `runtime-resource:<code>` 这种字符串，
+// 所以 `menuId` 必然是 undefined。只判数字 id 的话「基础设施」下那一串页面连右键都弹不出来
+// （实测反馈：这些菜单为什么不能右键）。身份因此必须有第二个来源：`runtimeResource`。
+test('运行期资源节点带上资源编码，右键才能识别它们的身份', () => {
+  const runtimeMenus = [
+    {
+      id: 2,
+      type: 1,
+      path: '/infra',
+      name: '基础设施',
+      children: [
+        { id: 'runtime-resource:iot_work_order', type: 2, path: 'iot_work_order', name: '工单', runtimeResource: 'iot_work_order' },
+        { id: 30, type: 2, path: 'data', name: '数据管理', component: 'data/index', componentName: 'RuntimeData' }
+      ]
+    }
+  ]
+  const [dir] = buildNavigation(runtimeMenus, ['/infra/iot_work_order', '/infra/data'])
+  const [runtimeNode, staticNode] = dir.children
+  assert.deepEqual(runtimeNode.data, {
+    menuId: undefined,
+    menuType: 2,
+    menuParentId: 2,
+    runtimeResource: 'iot_work_order'
+  })
+  // 静态页面没有资源编码这位：键直接不存在，而不是 `undefined`
+  assert.equal('runtimeResource' in staticNode.data, false)
+})
+
 test('旧系统页面保留原路由并追加已弃用标记，目录和运行期资源不标记', () => {
   const marked = markDeprecatedSystemMenus([
     {

@@ -2,6 +2,7 @@
   <main
     v-meta="{
       parentName: '移动端',
+      parent: '/m',
       name: '我的',
       path: '/m/profile',
       permission: 'scada:page:profile:view',

@@ -3,7 +3,9 @@ import { ref } from 'vue'
 import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
 import { ContextMenu } from '@ui-kit/components/ContextMenu'
 import { useSidebarMenuAdmin } from './useSidebarMenuAdmin'
+import SidebarMenuGroupDialog from './SidebarMenuGroupDialog.vue'
 import MenuForm from '../../views/system/menu/MenuForm.vue'
+import type { SidebarMenuTarget } from './types'
 
 /**
  * 侧栏右键管理层的唯一装配点：通用右键弹层 + 视图管理同一张表单。
@@ -15,9 +17,11 @@ import MenuForm from '../../views/system/menu/MenuForm.vue'
 const props = defineProps<{ onSaved: () => void | Promise<void> }>()
 
 const menuFormRef = ref<{ open: (type: string, id?: number, parentId?: number) => void }>()
+const groupDialogRef = ref<{ open: (node: SidebarMenuTarget) => void }>()
 const { visible, x, y, items, open, close, handleSelect, handleSaved } = useSidebarMenuAdmin({
   onEditMenu: (menuId) => menuFormRef.value?.open('update', menuId),
   onCreateMenu: (parentId) => menuFormRef.value?.open('create', undefined, parentId),
+  onGroupMenu: (node) => groupDialogRef.value?.open(node),
   onSaved: () => props.onSaved()
 })
 
@@ -34,4 +38,5 @@ defineExpose({ open: (item: NavigationItem, event: MouseEvent) => open(item, eve
     @close="close"
   />
   <MenuForm ref="menuFormRef" @success="handleSaved" />
+  <SidebarMenuGroupDialog ref="groupDialogRef" :on-saved="() => handleSaved()" />
 </template>

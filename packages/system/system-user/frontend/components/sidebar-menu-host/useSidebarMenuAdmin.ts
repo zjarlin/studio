@@ -8,6 +8,8 @@ export interface SidebarMenuAdminOptions {
   /** 编辑与新建都复用视图管理的同一个表单，宿主只负责打开它。 */
   onEditMenu?: (menuId: number) => void
   onCreateMenu?: (parentId: number) => void
+  /** 「移入分组 / 新建分组并移入」：宿主打开分组弹窗，命令本身在那边发。 */
+  onGroupMenu?: (target: SidebarMenuTarget) => void
   /**
    * 新建/编辑成功后刷新宿主侧栏。
    *
@@ -42,19 +44,33 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
 
   const canUpdate = () => checkPermi(['system:menu:update'])
   const canCreate = () => checkPermi(['system:menu:create'])
-  // 没有任何菜单编辑权限时右键不弹空菜单。
-  const editable = computed(() => canUpdate() || canCreate())
+  // 运行期资源的写权限是它自己登记的那一位（`runtime_resource:update`），
+  // 与 `system:menu:*` 是两套：把它们混成一个判据，管理员会被要求「有菜单权限」
+  // 才能给资源分组，而两者在后台是分开授的。
+  const canWriteRuntimeResource = () => checkPermi(['runtime_resource:update'])
+
+  /**
+   * 这条节点能不能用「菜单域」的写命令。
+   *
+   * 系统菜单看 `menuId`（数字主键），运行期资源看 `runtimeResource`（字符串身份）——
+   * 后者在 `system_menu` 里没有行，`update` / `change-parent` 会回 400「树节点不存在」，
+   * 所以它的编辑/分组走资源登记自己的写通道（`runtime_resource` 的 update）。
+   */
+  const isSystemMenu = (node: SidebarMenuTarget) => Number.isSafeInteger(node.menuId)
+  const isRuntimeResource = (node: SidebarMenuTarget) => Boolean(node.runtimeResource)
 
   const items = computed<SidebarContextMenuItem[]>(() => {
     const entries: SidebarContextMenuItem[] = []
-    if (canUpdate()) {
+    const node = target.value
+    const editAllowed = canUpdate() && node !== undefined && isSystemMenu(node)
+    if (editAllowed) {
       entries.push({
         key: 'edit',
         label: tr('sidebarMenuAdmin.edit'),
         icon: 'ep:edit-pen'
       })
     }
-    if (canCreate()) {
+    if (canCreate() && node !== undefined && isSystemMenu(node)) {
       entries.push({
         key: 'create-sibling',
         label: tr('sidebarMenuAdmin.createSibling'),
@@ -67,6 +83,17 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
         icon: 'ep:folder-add'
       })
     }
+    // 分组对两类节点都成立，但走的是两条不同的写通道（见 `useSidebarMenuGroup`）。
+    const groupAllowed = node !== undefined
+      && (isRuntimeResource(node) ? canWriteRuntimeResource() : canUpdate())
+    if (groupAllowed) {
+      entries.push({
+        key: 'move-to-group',
+        label: tr('sidebarMenuAdmin.moveToGroup'),
+        icon: 'ep:folder-opened',
+        divided: entries.length > 0
+      })
+    }
     return entries
   })
 
@@ -77,8 +104,15 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
   /** 右键命中：`item.data` 由宿主导航树塞入菜单身份，静态路由没有身份就不弹。 */
   const open = (item: NavigationItem, event: MouseEvent) => {
     const source = item.data as SidebarMenuRef | undefined
-    if (!source?.menuId || !editable.value) return
+    // 运行期资源没有数字 `menuId`，它的身份是 `runtimeResource`；两者都没有就是静态路由。
+    if (!source || (!source.menuId && !source.runtimeResource)) return
+    // 先落身份再算命令：`items` 是按「这条节点能做什么」算的，
+    // 权限不足时它是空数组，右键就不会弹一个空菜单。
     target.value = { ...source, label: item.label }
+    if (items.value.length === 0) {
+      target.value = undefined
+      return
+    }
     x.value = event.clientX
     y.value = event.clientY
     visible.value = true
@@ -87,10 +121,16 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
   const handleSelect = (key: string) => {
     const node = target.value
     close()
-    if (!node?.menuId) return
-    if (key === 'edit') options.onEditMenu?.(node.menuId)
-    else if (key === 'create-sibling') options.onCreateMenu?.(node.menuParentId ?? 0)
-    else if (key === 'create-child') options.onCreateMenu?.(node.menuId)
+    if (!node) return
+    if (key === 'edit') {
+      if (node.menuId) options.onEditMenu?.(node.menuId)
+    } else if (key === 'create-sibling') {
+      if (node.menuId) options.onCreateMenu?.(node.menuParentId ?? 0)
+    } else if (key === 'create-child') {
+      if (node.menuId) options.onCreateMenu?.(node.menuId)
+    } else if (key === 'move-to-group') {
+      options.onGroupMenu?.(node)
+    }
   }
 
   /** 新建/编辑成功后由宿主表单回调；侧栏刷新交给宿主，这一层不碰接口与路由。 */
