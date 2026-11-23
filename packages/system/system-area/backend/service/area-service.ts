@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { DB_CONNECTION, type DbConnection, type DbSession } from '@zjarlin/platform-db/backend'
+import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 // 行形状与命令形状是**模型**（与 Kotlin `generated/entity` + `generated/dto` 同职责）：
@@ -12,7 +12,7 @@ import type {
 } from '../model/area-model.ts'
 
 /**
- * 同一事务会话内的能力（`manager()` 与池上那次调用**同一会话**）。
+ * 同一事务会话内的能力（`query` 与池上那次调用**同一会话**）。
  *
  * 放在 `service/` 而不是 `model/`：它描述「实现需要什么」，不是「数据长什么样」。
  * Kotlin 的同位置文件是 `AreaController.kt` 里的 `KSqlClient` 参数，而不是
@@ -23,16 +23,17 @@ export type AreaDbSession = DbSession
 /**
  * 本包需要的连接表面。
  *
- * 类型直接取 `DbConnection` 的子集，而不是手写一份「结构类型」：之前那版手抄了
- * `find` / `findOne` / `update` 的签名，于是 `select?: readonly string[]` 与 TypeORM
- * 真实的 `FindOptionsSelectByString<T>`（可变 `string[]`）不兼容 —— 真 `DbConnection`
- * 传不进来，而错的地方是一份**与实现无关的副本**。契约要么指向真实类型，要么
- * 就会随库升级悄悄失真。
+ * ## 为什么这次是 ts-grm 的 `Db` 而不是 `platform-db` 的 `DbConnection`
  *
- * `Pick` 三项而不是整体：`query` / `setEntities` 不该出现在地区的实现里 ——
- * 少了这把刀，就没人会「顺手」再写一条 SQL 绕过实体。
+ * 本轮把后端 ORM 统一到 ts-grm（上游 `save` 尚未实现，写侧用 `ts-grm-ext` 的
+ * `save` 垫着）。地区是最先迁的一个包，因为它只有三种库访问
+ * （全量读、按主键读一列、按主键改一列），没有 `QueryBuilder`、没有关联子树 ——
+ * 迁它能把「换 ORM 到底要改哪些形状」这件事问清楚，而不是一次性动 2000 行的写侧。
+ *
+ * `Pick` 五项而不是整体：`writes()` / `registerModels()` / `useDriver()` 不该出现在
+ * 地区的实现里 —— 少了这几把刀，就没人会「顺手」在业务里再建一个模型或换一次驱动。
  */
-export type AreaDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
+export type AreaDbConnection = Pick<Db, 'reads' | 'view' | 'modelNamed' | 'writes' | 'transaction' | 'run'>
 
 /**
  * 地区能力契约。
@@ -78,11 +79,38 @@ const INT32_MAX = 2147483647
  * 实体元数据名（`@zjarlin/entity-model` 的 `Area`）。
  *
  * 用**元数据名**而不是 import 那个 `EntitySchema` 常量：本包的后端要能独立编译
- * （`system-area` 不依赖 `entity-model`，只依赖 `platform-db` 的形状），
- * 而实体注册是宿主的责任 —— 宿主 `db.registerEntities('entity-model', SYSTEM_ENTITIES)`。
- * 名字打错会在第一次查询时报 `No metadata for "X"`，这是可诊断的失败。
+ * （`system-area` 不依赖 `entity-model`，只依赖 `grm-db` 的端口形状），
+ * 而模型注册是宿主的责任 —— 宿主 `registerGrmModels()` 把
+ * `SYSTEM_ENTITIES` 全量注册进来。取不到时 `db.modelNamed()` 抛错并列出已注册的
+ * 清单（`grm-db/backend/index.ts` 的注释里有这条实测症状）。
  */
 const AREA_ENTITY = 'Area'
+
+/**
+ * 本包读地区时用到的四个属性。
+ *
+ * 只声明这四列，不 `allScalarFields` 式全量读：`system_area` 建表时只有
+ * `name / parent_id / id / type`（外加审计列），而实体声明里若将来补上别的列，
+ * 全量读会静默多查一列 —— 那时缺陷才在真库上暴露。这条与 Kotlin 侧
+ * `AREA_TREE_FETCHER` 的差异是**缺陷修复**，见类注释第 1 条。
+ *
+ * 视图由 `Db.view()` 从**描述符**推（`bigint` 自动 cast 成 text），所以这里
+ * 不必知道哪个属性是编号 —— 那份知识只有装配层的表声明有。
+ */
+const AREA_PROPERTIES = ['id', 'name', 'type', 'parentId'] as const
+
+/**
+ * 全量读的上限。
+ *
+ * 地区表是**全量读**（建树需要整棵树），而 `findRange` 的 `limit` 是必填的 ——
+ * 这里不能省成 `-1`：`limit` 会原样进 SQL 的 `LIMIT`，负数在 PostgreSQL 上是
+ * `LIMIT must not be negative`，在 sql.js 上是语法错。
+ *
+ * 取 `2147483647`（int32 上限）而不是某个估算值：区划表在可预见的规模内远小于它，
+ * 而写死一个「够用」的小数字（比如 10000）会在数据涨上去时静默截断 ——
+ * 症状是「树少了几个省」，没有任何报错。
+ */
+const AREA_TREE_LIMIT = 2_147_483_647
 
 /**
  * 实体属性名 → 本包的行形状。
@@ -123,7 +151,7 @@ interface AreaRow {
  */
 @Single()
 export class AreaService implements AreaApi {
-  constructor(@inject(DB_CONNECTION) private readonly db: AreaDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: AreaDbConnection) {}
 
   async tree(keyword?: string | null): Promise<readonly AreaNode[]> {
     const rows = await this.findAll()
@@ -132,14 +160,10 @@ export class AreaService implements AreaApi {
 
   async nameByIp(ip: string): Promise<string | null> {
     const id = areaIdOf(ip, 'ip')
-    const manager = this.db.manager()
-    const row = await manager.getRepository(AREA_ENTITY).findOne({
-      select: ['name'],
-      where: { id },
-    })
+    const row = await this.db.reads(this.db.view(AREA_ENTITY, ['name'])).first({ id })
     // `name` 可空：Kotlin 的 `findById(...)?.name` 在行存在但名字为 NULL 时给 `null`，
     // 与「行不存在」同样是 `null`。两者都映射成协议里的 `data: null`。
-    return row === null ? null : (row.name as string | null)
+    return row === null ? null : ((row as { name?: string | null }).name ?? null)
   }
 
   async breadcrumb(nodeId: string): Promise<AreaBreadcrumb> {
@@ -163,8 +187,14 @@ export class AreaService implements AreaApi {
     await this.db.transaction(async (session) => {
       // `parentId === 0` 写成 NULL 是 Kotlin 的既有语义（`0` = 无父级），
       // 保留它 —— 树里有真实的 `id = 0`（全球）时 `buildAreaTree` 另行处理根判定。
-      await session.manager().getRepository(AREA_ENTITY).update(
-        { id: nodeId },
+      //
+      // 写侧走 `grm-db` 的 `WriteExecutor`（`writes()`）：它从**模型元数据**反查
+      // 表名 / 列名 / 主键，所以这里写的是属性名 `parentId`，落库是 `parent_id`，
+      // 不需要第二处声明。`inTransaction(session)` 让语句落在当前事务的同一条连接上
+      // —— 换成池上的 `writes()` 会另取一条连接，那样事务边界等于没起作用。
+      await this.db.writes().inTransaction(session).update(
+        this.db.modelNamed(AREA_ENTITY),
+        nodeId,
         { parentId: parentId === null || parentId === 0 ? null : parentId },
       )
     })
@@ -207,12 +237,10 @@ export class AreaService implements AreaApi {
    * 走，将来谁给实体补一列，这里就静默多查一列 —— 那时缺陷才在真库上暴露。
    */
   private async findAll(): Promise<readonly AreaNode[]> {
-    const manager = this.db.manager()
-    const rows = await manager.getRepository(AREA_ENTITY).find({
-      select: ['id', 'name', 'type', 'parentId'],
-      order: { id: 'ASC' },
-    })
-    return rows.map((row) => rowToNode(row as unknown as AreaRow))
+    const rows = await this.db
+      .reads(this.db.view(AREA_ENTITY, AREA_PROPERTIES))
+      .range({ limit: AREA_TREE_LIMIT, order: [{ property: 'id', direction: 'asc' }] })
+    return (rows as unknown as readonly AreaRow[]).map(rowToNode)
   }
 }
 

@@ -1,17 +1,18 @@
 import { describe, expect, test } from 'bun:test'
+import { Context } from '@deepseek-ai/cordis'
+import initSqlJs from 'sql.js'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   AreaController,
   AreaService,
   type AreaApi,
-  type AreaDbConnection,
   type AreaNode,
 } from '../backend/index.ts'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
 import { Area } from '@zjarlin/entity-model/backend'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { grmModelOf } from '@zjarlin/entity-model/backend'
 
 /**
  * 真 sql.js 连接上的夹具。
@@ -38,28 +39,49 @@ CREATE TABLE system_area (
 );
 `
 
-async function openDb(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
+/**
+ * 夹具：真 sql.js 内存库 + 真 ts-grm 客户端。
+ *
+ * 返回的是**真 `Db` 服务**（不是 `AreaDbConnection` 的替身）：`AreaService` 的入参是
+ * `Pick<Db, …>`，真服务必须能传进去 —— 这本身是一条编译期证据。迁 ORM 之后这条
+ * 意义更大：`Pick` 里的成员名换了，夹具与实现会一起红，而不是靠运行期才发现的
+ * `undefined is not a function`。
+ *
+ * 方言覆盖走 `naming`（`namingOverridesOfDescriptors`）：`system_area` 不在列名
+ * 例外清单里，所以这里给的是空覆盖 —— 与实际装配逐字同形。
+ */
+async function openDb(): Promise<{ db: Db; dispose: () => Promise<void> }> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: {
+      sqlJsDatabase: raw,
+      naming: namingOverridesOfDescriptors([AREA_DESCRIPTOR]),
+    },
   })
+  const db = root.grmDb as Db
+  db.registerModels('area-probe', [modelOfDescriptor(AREA_DESCRIPTOR)])
+  await db.ready()
   for (const statement of SCHEMA.split(';')) {
     const trimmed = statement.trim()
     if (trimmed.length > 0) {
-      await db.query(trimmed)
+      await db.connection().query(trimmed)
     }
   }
-  await db.setEntities([Area])
-  // 故意返回**真实** `DbConnection`（而不是 `AreaDbConnection`）：夹具要 `close()`
-  // 与 `setEntities()`，而 service 只要那三项。这同时是一条编译期证据 ——
-  // `AreaService` 的入参是 `Pick<DbConnection, ...>`，真连接必须能传进去。
-  return db
+  return { db, dispose: async () => { await fiber.dispose() } }
 }
+
+/**
+ * `system_area` 的描述符。
+ *
+ * 从**实体声明**投影（`grmModelOf(Area)`），不是在夹具里手写一份：手写会与装配层
+ * 注册的那一份漂移，而漂移的症状是「service 在夹具里对、在真应用里 500」
+ * （多一列 `no such column`、少一列 `undefined`）。生产路径上这张表由
+ * `registerGrmModels()` 用同一份 `SYSTEM_ENTITIES` 注册。
+ */
+const AREA_DESCRIPTOR: ModelDescriptor = grmModelOf(Area)
 
 const CATALOG: readonly (readonly [number, number | null, string, number?])[] = [
   [0, null, '全球', 0],
@@ -68,21 +90,32 @@ const CATALOG: readonly (readonly [number, number | null, string, number?])[] = 
   [2, 0, '蒙古'],
 ]
 
-async function seeded(): Promise<DbConnection> {
-  const db = await openDb()
+async function seeded(): Promise<Awaited<ReturnType<typeof openDb>>> {
+  const opened = await openDb()
   for (const [id, parentId, name, type] of CATALOG) {
-    const conn = db as unknown as { query(text: string, params?: readonly unknown[]): Promise<unknown> }
-    await conn.query(
+    await opened.db.connection().query(
       'INSERT INTO system_area (id, create_time, name, type, parent_id) VALUES (?, ?, ?, ?, ?)',
       [id, '2026-11-24 10:00:00', name, type ?? 1, parentId],
     )
   }
-  return db
+  return opened
+}
+
+/**
+ * 读一行的 `parentId`（用例断言写库结果用）。
+ *
+ * 走**读端口**而不是 `platform-db` 的 `manager().getRepository(...)`：本轮之后地区包里
+ * 没有 TypeORM 了，用例也不该留一条「只有测试还在用旧 ORM」的路径 —— 那会让
+ * 「迁完了吗」这个问题永远答不清，而且旧路径会在某次依赖清理时静默断掉。
+ */
+async function areaRowOf(db: Db, id: number): Promise<{ readonly parentId: number | null } | null> {
+  const row = await db.reads(db.view('Area', ['parentId'])).first({ id })
+  return row as { readonly parentId: number | null } | null
 }
 
 describe('AreaService 读取', () => {
   test('树只映射真实存在的四列，不依赖 create_time', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const tree = await new AreaService(db).tree()
       // `id = 0` 是真实节点时它就是根，国家只挂在它下面（不再按 Kotlin 的
@@ -90,35 +123,35 @@ describe('AreaService 读取', () => {
       expect(tree.map((item) => item.id)).toEqual(['0'])
       expect(tree[0]?.children.map((item) => item.id)).toEqual(['1', '2'])
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('get-by-ip 把 ip 当编号查名，查不到返回 null', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const area = new AreaService(db)
       expect(await area.nameByIp('11')).toBe('北京市')
       expect(await area.nameByIp('1101')).toBeNull()
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('面包屑返回 Kotlin 同形的三个字段', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const breadcrumb = await new AreaService(db).breadcrumb('11')
       expect(breadcrumb.nodeId).toBe('11')
       expect(breadcrumb.nodes.map((item) => item.id)).toEqual(['0', '1', '11'])
       expect(breadcrumb.breadcrumbText).toBe('全球 / 中国 / 北京市')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('id 与 parentId 一律是十进制字符串', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const node: AreaNode | undefined = (await new AreaService(db).tree())[0]
       expect(node?.id).toBe('0')
@@ -127,82 +160,73 @@ describe('AreaService 读取', () => {
       expect(typeof child?.id).toBe('string')
       expect(typeof child?.parentId).toBe('string')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('keyword 命中时保留祖先链', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const tree = await new AreaService(db).tree('北京')
       expect(tree.map((item) => item.id)).toEqual(['0'])
       expect(tree[0]?.children[0]?.children.map((item) => item.id)).toEqual(['11'])
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 })
 
 describe('AreaService 写入', () => {
   test('change-parent 写父级，parentId 0 写成 NULL', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const area = new AreaService(db)
       expect(await area.changeParent({ nodeId: '11', parentId: '0' })).toBe(true)
-      const row = await db.manager().getRepository('Area').findOne({
-        select: ['parentId'],
-        where: { id: 11 },
-      })
+      const row = await areaRowOf(db, 11)
       // 「0 = 无父级」的既有语义：写进去的是 NULL，不是 0。
       expect(row?.parentId ?? null).toBeNull()
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('change-parent 拒绝成环，且不写库', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const area = new AreaService(db)
       await expect(area.changeParent({ nodeId: '0', parentId: '11' }))
         .rejects.toThrow('不能设置自己的子节点为父节点')
-      const row = await db.manager().getRepository('Area').findOne({
-        select: ['parentId'],
-        where: { id: 0 },
-      })
+      const row = await areaRowOf(db, 0)
       expect(row?.parentId ?? null).toBeNull()
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('change-parent 拒绝把不存在的节点设成父级', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       await expect(new AreaService(db).changeParent({ nodeId: '11', parentId: '999' }))
         .rejects.toThrow('树节点不存在: 999')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('move inner 复用 changeParent，真写库', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const area = new AreaService(db)
       expect(await area.move({ sourceId: '11', targetId: '2', dropType: 'inner' })).toBe(true)
-      const row = await db.manager().getRepository('Area').findOne({
-        select: ['parentId'],
-        where: { id: 11 },
-      })
+      const row = await areaRowOf(db, 11)
       expect(row?.parentId).toBe(2)
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('move 的四条校验文案与 Kotlin 逐字一致', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const area = new AreaService(db)
       await expect(area.move({ sourceId: '11', targetId: '1', dropType: 'sideways' }))
@@ -214,21 +238,19 @@ describe('AreaService 写入', () => {
       await expect(area.move({ sourceId: '11', targetId: '2', dropType: 'before' }))
         .rejects.toThrow('拖拽排序仅支持同级节点')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('move 的 before/after 同级校验通过后返回 true，不改任何行', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       // `1` 与 `2` 同级（父都是 `0`）；表里没有排序列，Kotlin 也只校验后 respond(true)。
       expect(await new AreaService(db).move({ sourceId: '1', targetId: '2', dropType: 'before' })).toBe(true)
-      const row = await db.manager().getRepository('Area').findOne({
-        select: ['parentId'], where: { id: 1 },
-      })
+      const row = await areaRowOf(db, 1)
       expect(row?.parentId).toBe(0)
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 })
@@ -451,7 +473,7 @@ describe('area 路由', () => {
   })
 
   test('真实 service：get-by-ip 缺参数是 400（Kotlin 是 NullBody），这一层由 service 决定', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const app = routeOf(new AreaService(db))
       // 走 stub 时 `get-by-ip` 无参数回 null；走真 service 时 `areaIdOf('')` 直接 400。
@@ -459,19 +481,19 @@ describe('area 路由', () => {
       // `CommonResultResponseTest` 钉住的「请求参数 ip 不能为空」。
       await expect(call(app, '/system/area/get-by-ip')).rejects.toThrow('请求参数 ip 不能为空')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 
   test('真实 service：change-parent 指向不存在的节点是 400，不静默返回 false', async () => {
-    const db = await seeded()
+    const { db, dispose } = await seeded()
     try {
       const app = routeOf(new AreaService(db))
       await expect(call(app, '/system/area/change-parent', 'PUT', {
         body: { nodeId: 999, parentId: 0 },
       })).rejects.toThrow('树节点不存在: 999')
     } finally {
-      await db.close()
+      await dispose()
     }
   })
 })

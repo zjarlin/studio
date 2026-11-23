@@ -63,6 +63,16 @@ export interface DescriptorColumn {
 
 const BUILT_MODELS = new Map<string, AnyModel>()
 
+/**
+ * 已建模型 → 它是由哪份描述符建出来的。
+ *
+ * 功能包按**模型名**声明视图时需要描述符里的列类型（`bigint` 要走 `cast(… as text)`，
+ * 见 {@link viewOfDescriptor}）。把这份对照留在这里，功能包就不必 import
+ * `@zjarlin/entity-model` 的实体声明 —— 那正是本包刻意隔开的依赖方向：
+ * 「表声明」属于装配层，「怎么读这张表」属于功能包。
+ */
+const BUILT_DESCRIPTORS = new Map<string, ModelDescriptor>()
+
 /** 本仓用到的列类型（与 `entity-model/traits.ts` 的 `ColumnType` 逐字一致）。 */
 export type DescriptorColumnType =
   | 'bigint'
@@ -125,6 +135,7 @@ export function modelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
   if (cached !== undefined) return cached
   const built = buildModelOfDescriptor(descriptor)
   BUILT_MODELS.set(descriptor.name, built)
+  BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
   return built
 }
 
@@ -230,6 +241,17 @@ function basePropOf(type: DescriptorColumnType): NullableCapable {
       throw new Error(`grm-db: 未支持的列类型 ${String(unreachable)}`)
     }
   }
+}
+
+/**
+ * 按模型名取它建出来时用的**描述符**。
+ *
+ * 只在模型建过之后有值（`modelOfDescriptor` 登记）。找不到返回 `undefined`：
+ * 这是给「装配层调过来的内部路径」用的，调用方（`Db.viewOf`）已经有
+ * {@link modelOfDescriptor} 的同类错误文案，不需要这里再抛一次。
+ */
+export function descriptorOfModelNamed(name: string): ModelDescriptor | undefined {
+  return BUILT_DESCRIPTORS.get(name)
 }
 
 /** 一批描述符 → 模型清单。任一失败即整体失败（不做「跳过坏的继续」）。 */

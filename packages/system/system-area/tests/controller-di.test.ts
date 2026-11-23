@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
+import initSqlJs from 'sql.js'
 import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
-import { DB_CONNECTION, type DbConnection } from '@zjarlin/platform-db/backend'
+import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
-import { Area } from '@zjarlin/entity-model/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { Area, grmModelOf } from '@zjarlin/entity-model/backend'
 import { AreaController, AreaService } from '../backend/index.ts'
 
 /**
@@ -13,7 +13,7 @@ import { AreaController, AreaService } from '../backend/index.ts'
  * 它守的不是业务语义（`service.test.ts` 在守），而是「Controller 与 Service 确实
  * 由容器装配、宿主不维护 import 清单」这条结构约定。少了它，以后有人把
  * `@Single(ApiController)` 改成手工 `new AreaController(...)`，或者把
- * `@inject(DB_CONNECTION)` 写掉，业务测试依然全绿 —— 因为它们直接 `new`。
+ * `@inject(GRM_DB)` 写掉，业务测试依然全绿 —— 因为它们直接 `new`。
  *
  * 四条断言各对应一个实测过的坑（见 `studio/AGENTS.md` 的「Controller 写法」）：
  *
@@ -37,47 +37,48 @@ CREATE TABLE system_area (
 );
 `
 
-const opened: DbConnection[] = []
+/** 已装好的根与它的清理函数（`afterEach` 统一收口，用例里不用各写 try/finally）。 */
+const disposed: (() => Promise<void>)[] = []
 
 afterEach(async () => {
-  while (opened.length > 0) {
-    await opened.pop()?.close()
+  while (disposed.length > 0) {
+    await disposed.pop()?.()
   }
 })
 
-async function openDb(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
+/**
+ * 装一个**真** ts-grm 应用：内存库 + 迁移后的建表 + 三行种子 + 容器绑定。
+ *
+ * 绑的是 `GRM_DB`（不是 `DB_CONNECTION`）：本轮地区包已迁到 ts-grm，
+ * `AreaService` 的 `@inject` 也换成了它。这条用例因此在「容器 token 写错」时
+ * 会红 —— 那正是它存在的理由（业务用例直接 `new`，看不见注入失败）。
+ */
+async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  await root.plugin(InversifyBridge)
+  const fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors([grmModelOf(Area)]) },
   })
-  opened.push(db)
+  const db = root.grmDb as Db
+  db.registerModels('area-probe', [modelOfDescriptor(grmModelOf(Area))])
+  await db.ready()
+  disposed.push(async () => {
+    await fiber.dispose()
+  })
   for (const statement of SCHEMA.split(';')) {
     const trimmed = statement.trim()
-    if (trimmed.length > 0) await db.query(trimmed)
-  }
-  await db.setEntities([Area])
-  const connect = db as unknown as {
-    query(text: string, params?: readonly unknown[]): Promise<unknown>
+    if (trimmed.length > 0) await db.connection().query(trimmed)
   }
   for (const [id, parentId, name] of [[0, null, '全球'], [1, 0, '中国'], [11, 1, '北京市']] as const) {
-    await connect.query(
+    await db.connection().query(
       'INSERT INTO system_area (id, create_time, name, type, parent_id) VALUES (?, ?, ?, ?, ?)',
       [id, '2026-11-24 10:00:00', name, 1, parentId],
     )
   }
-  return db
-}
-
-async function harness(): Promise<{ readonly root: Context; readonly db: DbConnection }> {
-  const db = await openDb()
-  const root = new Context()
-  await root.plugin(InversifyBridge)
-  root.di.bindInstance(DB_CONNECTION, db)
+  root.di.bindInstance(GRM_DB, db)
   return { root, db }
 }
 
@@ -126,7 +127,7 @@ describe('/system/area 的 DI 装配', () => {
     expect(tree.map((node) => node.id)).toEqual(['0'])
     expect(tree[0]?.children.map((node) => node.id)).toEqual(['1'])
 
-    const direct = await db.query<{ count: number }>('SELECT COUNT(*) AS count FROM system_area')
+    const direct = await db.connection().query<{ count: number }>('SELECT COUNT(*) AS count FROM system_area')
     expect(Number(direct.rows[0]?.count)).toBe(3)
   })
 })

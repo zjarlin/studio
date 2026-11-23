@@ -1183,9 +1183,9 @@ importers:
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
-      '@zjarlin/platform-db':
+      '@zjarlin/grm-db':
         specifier: workspace:*
-        version: link:../../common/platform-db
+        version: link:../../common/grm-db
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
@@ -1211,6 +1211,9 @@ importers:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1

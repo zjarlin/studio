@@ -8,6 +8,8 @@ import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, type ReadPort } from './read.ts'
+import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
+import type { View } from '@ts-grm/core'
 
 export type {
   DbConnectOptions,
@@ -30,6 +32,7 @@ export { auditFields } from './embeds.ts'
 export { textOf, textColumnOf } from './text.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
 export {
+  descriptorOfModelNamed,
   modelOfDescriptor,
   modelsOfDescriptors,
   namingMismatchesOfDescriptors,
@@ -322,6 +325,36 @@ export class Db extends Service {
     return [...this.models.values()].flat()
   }
 
+  /**
+   * 按模型名取模型。
+   *
+   * 功能包用它把「我要读写哪张表」变成一次**显式**查找，而不是持有模型实例：
+   * 模型是装配层注册的（`registerGrmModels`），功能包不该 import 具体模型 ——
+   * 那会让包依赖 `@zjarlin/entity-model` 的声明顺序，也让「注册漏了一张表」变成
+   * 一个 import 期就炸的循环依赖，而不是一条可读的启动错误。
+   *
+   * 找不到**抛错**而不是返回 `undefined`：调用点拿到 `undefined` 的后续症状是
+   * `TypeError: Cannot read properties of undefined`，堆栈落在生成 SQL 的地方，
+   * 看起来像 ORM 缺陷。这里点名模型名与「是不是忘了 registerModels」。
+   *
+   * 名字取 `spi.Entity.of(model).name` 同一个口径（即 `model(name, …)` 的第一个参数），
+   * 也就是 `grmModelOf(schema)` 给出的名字 —— 与本仓实体声明的 `name` 一致。
+   */
+  modelNamed(name: string): AnyModel {
+    for (const list of this.models.values()) {
+      for (const model of list) {
+        if ((model as unknown as { name?: string }).name === name) return model
+      }
+    }
+    throw new Error(
+      `grm-db: 没有名为 "${name}" 的模型。`
+      + `已注册 ${this.modelCount} 个：${this.listModels()
+        .map((item) => (item as unknown as { name?: string }).name)
+        .join(', ')}`
+      + ' —— 检查装配层的 registerGrmModels() 是否漏了这张表。',
+    )
+  }
+
   /** 取（惰性创建）某驱动的连接资源。参数只在首次创建时生效。 */
   connection(driver?: string, options?: Partial<DbConnectOptions>): DbConnection {
     const name = driver ?? this.config.driver
@@ -363,6 +396,41 @@ export class Db extends Service {
    */
   writes(driver?: string): WriteExecutor {
     return createWriteExecutor(this, driver)
+  }
+
+  /**
+   * 按模型名声明一个**视图**，属性名按本仓的口径投影。
+   *
+   * ## 为什么功能包需要这个入口
+   *
+   * 功能包的后端刻意**不** import `@zjarlin/entity-model`（表声明属于装配层）。
+   * 但声明视图需要两样只有描述符才知道的东西：
+   *
+   * 1. **哪些属性存在** —— 拼错的属性名必须在声明期报错，而不是发出一条
+   *    `no such column` 的 SQL（那时堆栈在驱动里）；
+   * 2. **哪些是编号列** —— 描述符里 `bigint` 的列一律投影成 `cast(… as text)`。
+   *    本仓的 `bigint` 都是 19 位雪花编号，裸投影在两种方言上都会舍入（见 `text.ts`）。
+   *
+   * 两样都从描述符推，所以功能包写 `db.view('Area', ['id', 'name'])` 就够了，
+   * 不必知道 `id` 是 `integer` 还是 `bigint`，也不必复制一份列类型表。
+   *
+   * 模型没注册（`registerModels` 漏了这张表）时抛错并列出已注册的名字 ——
+   * 拿 `undefined` 去建视图的症状是 `STATE_ERROR: There is no entity`，
+   * 堆栈里没有一行指向注册清单。
+   */
+  view(modelName: string, properties: readonly string[]): View<AnyModel, Record<string, unknown>> {
+    const model = this.modelNamed(modelName)
+    const descriptor = descriptorOfModelNamed(modelName)
+    if (descriptor === undefined) {
+      // 只可能发生在「模型不是经 `modelOfDescriptor` 建出来的」这一种情况
+      // （用例手工 `new Db(...)` 后直接 `registerModels(自定义模型)`）。
+      // 那时没有列类型可推，硬造一份就等于猜编号列 —— 让它显式失败。
+      throw new Error(
+        `grm-db: 模型 "${modelName}" 没有对应的描述符，无法按属性名声明视图。`
+        + '请用 modelOfDescriptor()/splitModelsOfDescriptors() 建模型（它们会登记描述符）。',
+      )
+    }
+    return viewOfDescriptor(descriptor, model, properties)
   }
 
   /**

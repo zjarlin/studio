@@ -403,3 +403,86 @@ describe('Cordis 服务名', () => {
     expect(DbService.provide).toBe('grmDb')
   })
 })
+
+
+
+/**
+ * 功能包需要的那两个入口：按名字取模型、按属性名声明视图。
+ *
+ * ## 为什么要它们存在
+ *
+ * 功能包的后端刻意不 import `@zjarlin/entity-model`（表声明属于装配层）。
+ * 但「声明视图」需要描述符才知道的两件事：哪些属性存在、哪些是编号列
+ * （`bigint` 必须投影成 `cast(… as text)`，否则 19 位雪花会在两种方言上舍入，
+ * 见 `text.ts`）。这两个入口把那份知识留在 `grm-db` 内部，功能包只写属性名。
+ */
+describe('按名字取模型与声明视图', () => {
+  /** 每个用例一份新库：内存库是连接级的，互不影响。 */
+  async function opened(): Promise<Awaited<ReturnType<typeof openSqlJs>>> {
+    const SQL = await initSqlJs()
+    const handle = await openSqlJs(SQL as never)
+    // 模型是进程级全局（同名复用），所以重复 `modelOfDescriptor` 安全。
+    handle.db.registerModels('probe', [modelOfDescriptor(POST_DESCRIPTOR)])
+    await handle.db.ready()
+    await handle.db.connection().query(DDL_SQLITE)
+    await seedDescriptorPosts(handle.db)
+    return handle
+  }
+
+  test('modelNamed 命中；未注册时点名并列出已注册清单', async () => {
+    const handle = await opened()
+    try {
+      const model = handle.db.modelNamed(POST_DESCRIPTOR.name)
+      expect((model as unknown as { name: string }).name).toBe(POST_DESCRIPTOR.name)
+      // 打错名字必须**抛错**并列出已注册的清单 —— 拿 `undefined` 去建视图的症状是
+      // `STATE_ERROR: There is no entity`，堆栈里没有一行指向注册处。
+      expect(() => handle.db.modelNamed('DescriptorPostTypo')).toThrow(/没有名为 "DescriptorPostTypo" 的模型/)
+      expect(() => handle.db.modelNamed('DescriptorPostTypo')).toThrow(/已注册 1 个：DescriptorPost/)
+    } finally {
+      await handle.dispose()
+    }
+  })
+
+  test('view 按属性名投影；编号列自动 cast 成 text', async () => {
+    const handle = await opened()
+    try {
+      const rows = (await handle.db.reads(handle.db.view(POST_DESCRIPTOR.name, ['id', 'code']))
+        .range({ limit: 10 })) as unknown as readonly { readonly id: unknown; readonly code: string }[]
+      expect(rows.length).toBe(2)
+      // 19 位编号必须是**字符串**且末三位精确：裸投影在 sql.js 上会变成
+      // `2080523674778288000`（末尾归零），那正是 `textOf` 要挡住的东西。
+      for (const row of rows) expect(typeof row.id).toBe('string')
+      expect(rows.map((row) => row.id)).toContain(BIG_ID)
+    } finally {
+      await handle.dispose()
+    }
+  })
+
+  test('view 认同不存在的属性就抛错，不发出 no such column 的 SQL', async () => {
+    const handle = await opened()
+    try {
+      expect(() => handle.db.view(POST_DESCRIPTOR.name, ['code', 'remarkTypo']))
+        .toThrow(/没有属性 remarkTypo/)
+    } finally {
+      await handle.dispose()
+    }
+  })
+})
+
+/** 两行种子：一行 19 位编号、一行普通编号 —— 「精确」与「普通」都要覆盖。 */
+async function seedDescriptorPosts(db: Db): Promise<void> {
+  const connection = db.connection()
+  const quote = connection.strategy.keywordStrategy.quoteIdentifier
+  const p = (index: number): string => placeholderOf(connection.placeholder, index)
+  const table = quote(POST_DESCRIPTOR.tableName)
+  for (const [id, createTime, code, status] of [
+    [BIG_ID, '2026-01-01 00:00:00', 'big', 1],
+    ['2', '2026-01-02 00:00:00', 'se', 0],
+  ] as const) {
+    await connection.query(
+      `insert into ${table} (${quote('id')}, ${quote('create_time')}, ${quote('code')}, ${quote('status')})`
+      + ` values (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)})`,
+      [id, createTime, code, status],
+    )
+  }
+}
