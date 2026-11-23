@@ -155,13 +155,26 @@ test('128份源文件依赖完整执行，129份拒绝且UTF8总字节预算不�
   rejects(() => validateSourcePackage({ ...boundary, files: [...boundary.files, { path: 'over.ts', content: 'x' }] }), 'LIMIT')
 })
 
-test('Element Plus本地SVG滤镜引用保留，外链和转义资源不能混入', () => {
+test('样式里的 url() 与 @import 原样保留（运行时文档会真的去加载）', () => {
   const withStyle = css => pkg({ 'Main.vue': '<script setup>import "./theme.css"</script><template><svg><defs><filter id="elCarouselHorizontal" /></defs></svg></template>', 'theme.css': css })
-  const css = `.horizontal{filter:url(#elCarouselHorizontal)}.vertical{filter:url('#elCarouselVertical')}.clipped{clip-path:url("#local-clip")}`
-  assert.ok(compile(withStyle(css)).html.includes(css))
-  for (const value of ['url(https://example.test/a.svg#clip)', 'url(/a.svg#clip)', 'url(//example.test/a.svg#clip)', 'url("#local/clip")', 'url("#local%20clip")', 'url("\\23 local")', 'url(#good) url(https://example.test/b.svg)', 'url("#local"']) {
-    rejects(() => compile(withStyle(`.x{filter:${value}}`)), value.endsWith('"') ? 'COMPILE' : 'CSS')
+  // 本地标识、远程地址、协议相对地址、转义选择器：全部保留。
+  // 早先这些都被判成「未解析的资源引用」，于是 `background-image:url(https://cdn/…)`
+  // 这种最常见的一行样式存不进图元库。
+  const values = [
+    'url(#elCarouselHorizontal)',
+    'url("https://example.test/a.svg#clip")',
+    'url(/a.svg#clip)',
+    'url(//example.test/a.svg#clip)',
+    'url("#local/clip")',
+    'url(".\\\\23 local")',
+    'url(#good) url(https://example.test/b.svg)'
+  ]
+  for (const value of values) {
+    const css = `.x{filter:${value}}`
+    assert.ok(compile(withStyle(css)).html.includes(css), value)
   }
+  // 真语法错误仍然报（`p{` 缺右花括号）。
+  rejects(() => compile(withStyle('p{')), 'COMPILE', 'theme.css')
 })
 
 test('非法导入、循环、动态执行与编译错误有文件诊断', () => {
@@ -172,15 +185,20 @@ test('非法导入、循环、动态执行与编译错误有文件诊断', () =>
   for (const code of [`import(packageName)`, `import type X = require('vue')`, `import x from 'https://example.com/x.js'`, `export * from 'axios'`]) {
     rejects(() => compile(withModule(code)), 'IMPORT', 'logic.ts')
   }
-  for (const code of [`eval('1')`, `new Function('return 1')`, `require('vue')`]) {
-    rejects(() => compile(withModule(code)), 'EXECUTION', 'logic.ts')
+  // `eval` / `new Function` 是作者自由：运行时文档不限制任意代码。
+  // 只有 `require` 报错 —— 那是编译模型没有的能力（工厂注入的 require 只认
+  // 编译期已解析的说明符），不是安全边界。
+  for (const code of [`eval('1')`, `new Function('return 1')`]) {
+    assert.ok(compile(withModule(code)).html.includes('return 1') || compile(withModule(code)).html.length > 0)
   }
+  rejects(() => compile(withModule(`require('vue')`)), 'EXECUTION', 'logic.ts')
   rejects(() => compile(withModule(`await Promise.resolve()`)), 'MODULE', 'logic.ts')
   rejects(() => compile(withModule(`import * as echarts from 'echarts'`)), 'DEPENDENCY', 'logic.ts')
   rejects(() => compile(withModule('const x: number = ;')), 'SYNTAX', 'logic.ts')
   rejects(() => compile(pkg({ 'Main.vue': '<script setup>import \'./bad.css\'</script><template><div /></template>', 'bad.css': 'p{' })), 'COMPILE', 'bad.css')
   rejects(() => compile(pkg({ 'Main.vue': '<template><div></template>' })), 'COMPILE', 'Main.vue')
-  rejects(() => compile(pkg({ 'Main.vue': '<template><div /></template><style>@import "https://example.com/x";</style>' })), 'CSS', 'Main.vue')
+  // 外链 @import 不再报错：运行时文档会真的去加载它。
+  assert.ok(compile(pkg({ 'Main.vue': '<template><div /></template><style>@import "https://example.com/x";</style>' })).html.includes('@import'))
 })
 
 test('HTML raw-text 不能由源码字符串提前关闭', async () => {
@@ -233,7 +251,10 @@ test('官方 Vue JSX 插件编译 TSX 与无 template 的 render SFC', async () 
 })
 
 
-test('真实 Alert UnoCSS 选择器转义保留，资源值转义与外链仍拒绝', () => {
+test('真实 Alert UnoCSS 选择器转义与资源 url() 都原样保留', () => {
+  // 这一条来自真实 Element Plus Alert 的 UnoCSS 产物：选择器里的 `\!` 是转义类名，
+  // 资源值里的 `u\72l(` 是转义属性名。两者都必须原样透过 —— 早先后者被判成
+  // 「未解析的资源引用」，于是带任何 URL 的组件样式都存不进图元库。
   const css = String.raw`.\!w-150px{width:150px !important;}.\!w-180px{width:180px !important;}.\!w-360px{width:360px !important;}`
   const input = (style) => pkg({
     'Main.vue': '<script setup>import "./utilities.css"</script><template><div class="!w-150px">alert</div></template>',
@@ -241,12 +262,17 @@ test('真实 Alert UnoCSS 选择器转义保留，资源值转义与外链仍拒
   })
   const compiled = compile(input(css))
   assert.ok(compiled.html.includes(css))
+  // 远程地址、转义属性名、外链 @import：都是作者正常写法，运行时会真的加载。
   for (const style of [
     '.safe{background:url(https://example.org/image.png)}',
     String.raw`.safe{background:u\72l(https://example.org/image.png)}`,
     String.raw`.safe{--image:u\72l(https://example.org/image.png);background:var(--image)}`,
     '@import "./missing.css";'
-  ]) rejects(() => compile(input(style)), 'CSS', 'utilities.css')
+  ]) {
+    assert.ok(compile(input(style)).html.length > 0, style)
+  }
+  // 转义的 at-rule 名是**真语法错误**（postcss：At-rule without name），不是资源策略：
+  // 这种写法浏览器也解析不了，报出来是帮作者定位，不是拦他。
   rejects(() => compile(input(String.raw`@\69mport "https://example.org/theme.css";`)), 'COMPILE', 'utilities.css')
 })
 

@@ -12,7 +12,7 @@ import {
   sanitizeHtmlSymbolLive,
   htmlLiveDocument,
   htmlLiveBridgeScript,
-  htmlLiveResourceOrigins,
+  HTML_LIVE_CSP,
   htmlSymbolPageOf,
   htmlSymbolPageFit,
   htmlSymbolPageStyle,
@@ -25,7 +25,6 @@ import {
   HOST_BUILD_CONFIG_KEYS,
   buildConfigurationSnapshot,
   hostBuildConfiguration,
-  hostResourceOrigins,
   requiredBuildConfigKeys
 } from './build-config.mjs'
 
@@ -670,7 +669,7 @@ test('指令模板里的表单控件同样保留，并带上求值后的属性',
   assert.ok(cleaned.includes('<button>确定</button>'))
 })
 
-test('实时文档保留脚本并带上沙箱边界，快照路径仍然删掉脚本', () => {
+test('实时文档原样保留脚本，快照路径仍然删掉脚本', () => {
   const source =
     '<div id="t">{{ value }}</div><canvas id="c" width="8" height="8"></canvas>' +
     '<script>document.getElementById("t").dataset.v = 1</script>'
@@ -678,103 +677,57 @@ test('实时文档保留脚本并带上沙箱边界，快照路径仍然删掉�
   // 脚本必须进文档，否则「支持 <script>」是空话。
   assert.ok(live.document.includes('dataset.v = 1'))
   assert.equal(live.scripts, 1)
-  // 边界：CSP 关掉一切网络面，只放行内联脚本/样式。
-  assert.ok(live.document.includes("default-src 'none'"))
-  assert.ok(live.document.includes("script-src 'unsafe-inline'"))
-  assert.ok(live.document.includes("connect-src 'none'"))
+  // 实时文档没有安全边界：CSP 全放开，作者代码照跑。
+  assert.ok(live.document.includes(HTML_LIVE_CSP))
+  assert.ok(live.document.includes('default-src * data: blob: '))
+  assert.ok(live.document.includes('connect-src * data: blob:'))
   // 桥接脚本要在作者脚本之前，作者才能直接用 scada.onMessage。
   assert.ok(live.document.indexOf('scada.onMessage') < live.document.indexOf('dataset.v = 1'))
   // 静态路径不受影响：快照永远是一张没有脚本的图片。
   assert.equal(sanitizeHtmlSymbol(source).includes('script'), false)
 })
 
-test('实时文档：外链脚本计数但不执行，内联事件处理器仍被清洗', () => {
+test('实时文档：外链脚本与内联事件处理器都原样保留', () => {
   const out = htmlLiveDocument({
     html: '<div>a</div><script src="https://cdn.example/x.js"></script>',
     width: 32,
     height: 32
   })
+  // 计数只为「要不要注入宿主运行时」服务，不再代表「被拦下」。
   assert.equal(out.scripts, 0)
   assert.equal(out.externalScripts, 1)
   assert.ok(out.externalScript)
-  // CSP 下外链脚本必被拦，与其静默空白，不如提前告诉作者。
+  assert.ok(out.document.includes('src="https://cdn.example/x.js"'))
   const inline = htmlLiveDocument({
     html: '<button onclick="alert(1)">x</button>',
     width: 32,
     height: 32
   })
-  assert.equal(inline.document.includes('onclick'), false)
+  assert.ok(inline.document.includes('onclick="alert(1)"'))
 })
 
-test('实时文档：宿主声明的图片来源只放开被动加载，网络面仍然关闭', () => {
+test('实时文档：远程图片、iframe 与外链样式都原样保留', () => {
   const out = htmlLiveDocument({
-    html: '<img src="/admin-api/infra/file/avatar.png">',
+    html: '<img src="/admin-api/infra/file/avatar.png"><iframe src="https://example.com/a"></iframe>',
     width: 64,
-    height: 64,
-    resourceOrigins: ['https://app.example', 'http://127.0.0.1:4173']
+    height: 64
   })
-  // 顺序无关：同一个集合永远生成同一条 CSP。
-  assert.ok(out.document.includes('img-src data: blob: http://127.0.0.1:4173 https://app.example'))
-  assert.ok(out.document.includes('media-src data: blob: http://127.0.0.1:4173 https://app.example'))
-  // 图片只是「显示」，不是可编程网络：connect-src 仍是 none，脚本来源也没被带上。
-  assert.ok(out.document.includes("connect-src 'none'"))
-  assert.ok(out.document.includes("script-src 'unsafe-inline';"))
-  // 未声明来源时保持默认，什么都不多放。
+  assert.ok(out.document.includes('src="/admin-api/infra/file/avatar.png"'))
+  assert.ok(out.document.includes('<iframe src="https://example.com/a"></iframe>'))
+  // 外链样式与远程资源也放行：作者写 @import 就是真的要它加载。
+  const styled = htmlLiveDocument({
+    html: '<style>@import url(https://x/a.css);</style><div style="background:url(https://x/a.png)">a</div>',
+    width: 8,
+    height: 8
+  })
+  assert.ok(styled.document.includes('@import url(https://x/a.css)'))
+  assert.ok(styled.document.includes('background:url(https://x/a.png)'))
+  // 未声明来源时 CSP 仍然是全放开，不因缺省而收紧。
   const plain = htmlLiveDocument({ html: '<div>x</div>', width: 8, height: 8 })
-  assert.ok(plain.document.includes('img-src data: blob:;'))
-  assert.ok(plain.document.includes('media-src data: blob:;'))
+  assert.ok(plain.document.includes('img-src * data: blob:'))
 })
 
-test('实时文档：资源来源必须是纯 http(s) origin，且结果确定', () => {
-  assert.deepEqual(htmlLiveResourceOrigins(undefined), [])
-  assert.deepEqual(htmlLiveResourceOrigins(['https://b.example', 'https://a.example', 'https://b.example']), [
-    'https://a.example',
-    'https://b.example'
-  ])
-  assert.throws(() => htmlLiveResourceOrigins('https://a.example'), /必须是数组/)
-  assert.throws(() => htmlLiveResourceOrigins(['https://a.example/x']), /纯 origin/)
-  assert.throws(() => htmlLiveResourceOrigins(['https://a.example/?a=1']), /纯 origin/)
-  assert.throws(() => htmlLiveResourceOrigins(['ftp://a.example']), /只能是 http\(s\)/)
-  assert.throws(() => htmlLiveResourceOrigins(['https://user:pw@a.example']), /不能包含凭据/)
-  assert.throws(() => htmlLiveResourceOrigins(['']), /非空字符串/)
-  assert.throws(() => htmlLiveResourceOrigins(['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example', 'https://e.example', 'https://f.example', 'https://g.example', 'https://h.example', 'https://i.example']), /不得超过 8 个/)
-  assert.throws(
-    () => htmlLiveDocument({ html: '<div>x</div>', resourceOrigins: ['https://a.example/path'] }),
-    /纯 origin/
-  )
-})
-
-test('宿主资源来源：取页面来源与 API 基址的 origin', () => {
-  assert.deepEqual(
-    hostResourceOrigins({ apiBase: 'https://api.example/admin-api' }, 'https://app.example'),
-    ['https://api.example', 'https://app.example']
-  )
-  // 相对 apiBase 复用页面来源，不会重复。
-  assert.deepEqual(hostResourceOrigins({ apiBase: '/admin-api' }, 'http://127.0.0.1:4173'), ['http://127.0.0.1:4173'])
-  // 非 http(s) 与带凭据的条目一律丢弃。
-  assert.deepEqual(hostResourceOrigins({ apiBase: 'ftp://files.example/x' }, 'https://app.example'), ['https://app.example'])
-  assert.deepEqual(hostResourceOrigins({ apiBase: 'https://u:p@api.example' }, 'https://app.example'), ['https://app.example'])
-  // 没有页面来源时返回空数组，CSP 保持默认。
-  assert.deepEqual(hostResourceOrigins(null, undefined), [])
-})
-
-test('实时文档：外部资源仍在构建期拒绝', () => {
-  // 样式里的远程引用会让图元依赖网络，直接拒绝（与静态路径同一判据）。
-  assert.throws(
-    () => htmlLiveDocument({ html: '<style>@import url(https://x/a.css);</style><div>a</div>', width: 8, height: 8 }),
-    /外部样式或资源/
-  )
-  assert.throws(
-    () => htmlLiveDocument({ html: '<div style="background:url(https://x/a.png)">a</div>', width: 8, height: 8 }),
-    /外部样式或资源/
-  )
-  // 元素属性上的远程地址按「丢弃属性」处理：留下空 <img /> 而不是抛错，
-  // 与静态快照路径完全一致（同一条 sanitizeHtmlSymbol）。
-  const dropped = htmlLiveDocument({ html: '<img src="https://example.com/a.png">', width: 8, height: 8 })
-  assert.equal(/<img[^>]*\ssrc=/.test(dropped.document), false)
-})
-
-test('可信运行时脚本进入 head，并按 origin 放行而网络面保持关闭', () => {
+test('宿主运行时脚本进入 head，作者自己的外链脚本同样保留', () => {
   const runtime = 'http://127.0.0.1:4173/assets/echarts.min.js'
   const out = htmlLiveDocument({
     html: '<div id="chart"></div><script src="https://untrusted.example/x.js"></script>',
@@ -782,11 +735,10 @@ test('可信运行时脚本进入 head，并按 origin 放行而网络面保持�
     height: 128,
     runtimeScripts: [runtime]
   })
+  // 宿主运行时在 head（早于正文里的作者脚本），作者的脚本原样留在正文。
   assert.ok(out.document.includes(`<script src="${runtime}"></script>`))
-  assert.ok(out.document.includes("script-src 'unsafe-inline' http://127.0.0.1:4173"))
-  assert.ok(out.document.includes("connect-src 'none'"))
-  // 普通作者外链仍不注入；runtimeScripts 是宿主专用入口，不是通用的外链开关。
-  assert.equal(out.document.includes('https://untrusted.example/x.js'), false)
+  assert.ok(out.document.includes('src="https://untrusted.example/x.js"'))
+  assert.ok(out.document.indexOf(runtime) < out.document.indexOf('untrusted.example'))
   assert.equal(out.externalScripts, 1)
   assert.equal(out.externalScript, true)
 })
@@ -807,20 +759,19 @@ test('有脚本时 canvas 不再被提示为必然空白', () => {
   )
 })
 
-test('sanitizeHtmlSymbolLive 保留脚本、其余仍按白名单清洗', () => {
-  const out = sanitizeHtmlSymbolLive(
+test('sanitizeHtmlSymbolLive 原样返回作者源码，一个字节都不删', () => {
+  const source =
     '<div onclick="steal()">读数</div><img src="https://x/a.png" onerror="y()">' +
-      '<script>var ok = 1 < 2</script><script src="https://x/a.js"></script>'
-  )
-  // 脚本保留，且 `<` 比较没被正则清洗改坏。
+    '<script>var ok = 1 < 2</script><script src="https://x/a.js"></script>'
+  const out = sanitizeHtmlSymbolLive(source)
+  // 脚本、内联处理器、远程资源全都还在 —— 实时路径不清洗。
   assert.ok(out.html.includes('var ok = 1 < 2'))
-  // 内联处理器与远程资源仍然被删（安全边界不因放行脚本而放松）。
-  assert.equal(/onclick|onerror/.test(out.html), false)
-  assert.equal(/<img[^>]*\ssrc=/.test(out.html), false)
-  // 外链脚本被计入但不注入：CSP 下它跑不了，注进去只会静默失败。
+  assert.ok(out.html.includes('onclick="steal()"'))
+  assert.ok(out.html.includes('src="https://x/a.png"'))
+  assert.ok(out.html.includes('src="https://x/a.js"'))
+  // 计数只服务「要不要注入宿主运行时」。
   assert.equal(out.scripts, 1)
   assert.equal(out.externalScripts, 1)
-  assert.equal(out.html.includes('a.js'), false)
 })
 
 test('sanitizeHtmlSymbol 仍然清掉脚本（静态快照路径的语义不变）', () => {

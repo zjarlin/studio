@@ -17,9 +17,9 @@
 | `frontend/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
 | `frontend/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
 | `frontend/graphics/symbol-editor/svg-symbol-model.mjs` | 把 SVG 文本规范成图元 `parts`（路径、取色 token、viewBox 换算） |
-| `frontend/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与白名单清洗入口（实现与 JVM 共用 `canvas-kernel/template`） |
+| `frontend/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与保存判据入口（静态快照清洗在 `canvas-kernel/template`；`htmlSymbolSavable` 决定「有脚本」时不再用快照否决保存） |
 | `frontend/graphics/symbol-editor/symbol-template-model.mjs` | 模板图元的源码/参数模型与表达式变量抽取 |
-| `frontend/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel JSX），产物交给隔离 iframe 执行 |
+| `frontend/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel 剥 TS/JSX），产物是一份自包含文档：内联 Vue 运行时 + importmap + 真实 ES Module |
 | `frontend/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
 | `frontend/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
 | `frontend/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
@@ -30,7 +30,7 @@
 | `frontend/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
 | `frontend/graphics/symbol-editor/symbol-sfc-recipe.mjs` | 图元配方 → 最小可用 Vue SFC：把五种内部写法机械翻译成普通工程能直接 `import` 的源码包 |
 | `frontend/graphics/symbol-catalog/` | 「组件库」的数据层与页面：内置 + 租户图元的条目表、筛选、预览与源码导出（`use-symbol-catalog.ts` / `SymbolCatalog.vue`） |
-| `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、HTML 图元的无脚本沙箱舞台 |
+| `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、实时 iframe 舞台（有脚本 / Vue 图元走它，无脚本的纯排版才用 `sandbox=""`） |
 | `frontend/views/scada/symbols/index.vue` `frontend/views/scada/catalog/index.vue` | 「共享图库」与「组件库」两张页面 |
 
 ## 页面
@@ -71,10 +71,16 @@
 - 不做画布：本包没有选择、拖拽、撤销、属性面板；那些在 `scada-editor`。
 - 不做运行态：图元的取值注入、运行事件、数据绑定在 `scada-runtime`；本包只产出图元定义与预览。
 - 不做请求：所有图元库读写都经 `@scada-host/api/scadaApi.ts`，本包不出现 URL 常量。
-- 不做图元内容校验的唯一事实源：模板/HTML 的白名单在 `common/canvas-kernel`，JVM 侧再校验一次；
+- 不做图元内容校验的唯一事实源：模板/HTML 的快照清洗与保存判据在 `common/canvas-kernel`；
   本包只调用，不复制一份规则。
-- 不执行任意 JS：源码包的依赖必须有锁与完整性校验，运行在隔离 iframe / `node:vm` 里，缺依赖直接报错，
-  不静默降级成「能跑就跑」。
+- **不设安全边界**：图元源码就是平台作者写的前端代码，与 Vue 官方的 SFC playground 同一定位。
+  实时文档不设 `sandbox`、CSP 全放开、正文不清洗；Vue 图元允许 TypeScript / TSX / JSX、
+  任意 npm 包（importmap → CDN）、动态 `import()`。能跑什么由作者负责，边界在「谁能编辑图元」。
+- 仍然报错的都是**编译模型做不到**（不是安全策略）：顶层 `await`、`import.meta`、CSS 预处理器
+  （`<style lang="scss">`）、块级 `src`、单文件里引用第二个文件（改用多文件源码包）、
+  产物超过 3 MiB（图元库存不下）。
+- 源码包的 npm 依赖仍有锁与完整性校验：那不是安全边界，而是「保存的产物与当时下载的字节一致」
+  —— 否则一次重建就会让已保存的图元悄悄变成另一份代码。
 - 不保存草稿到 localStorage：编辑中的草稿属于当前会话，落库只走资产接口。
 
 ## 验收
@@ -96,7 +102,15 @@ cd ui
 node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-symbols/frontend/**/*.test.mjs'
 ```
 
-2026-11-21 本地实测 8 个文件 / `# tests 65 / pass 65 / fail 0`，其中 `symbol-source-package/{npm,props-contract,source-package}.test.mjs`
-= 19 / 7 / 16 条全绿。宿主 `package.json` 里 `test:code-in-database:model` 与 `test:symbol-npm:model` 引用的就是同一批用例。
+2026-11-23 本地实测 `scada-symbols` 全部用例 511 条全绿（`node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-*/frontend/**/*.test.mjs'`
+覆盖整个组态家族）。其中：
+
+- `symbol-editor/vue-symbol-compiler.test.mjs`（16 条）：产物用 Babel 重新解析，逐条钉住历史缺陷
+  ——类型标注残留、`component` 死代码、`'vue/'` 前缀映射、产物被二次包装后 importmap 丢失；
+- `symbol-editor/symbol-sfc-recipe.corpus.test.mjs`（7 条）：真实内置图元 × 3 条编译链，含
+  「运行时接受 TypeScript / TSX」一条；
+- `symbol-source-package/{npm,props-contract,source-package}.test.mjs`（19 / 7 / 16 条）。
+
+宿主 `package.json` 里 `test:code-in-database:model` 与 `test:symbol-npm:model` 引用的就是同一批用例。
 
 类型检查与生产打包走 `cd ui && npm run typecheck`、`npm run build`；打包需要完整依赖树，在 182 TeamCity 执行。

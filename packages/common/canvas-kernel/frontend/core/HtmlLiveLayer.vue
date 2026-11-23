@@ -20,11 +20,15 @@ const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
 // `innerHTML` 注入的 `<script>` 也不执行。要真正跑脚本，只有独立浏览上下文这一条路。
 // 与静态快照的分工是「显示分开、几何共用」：位置/缩放/旋转仍由画布层决定（下面这层
 // 只做同样的 transform），所以选择、拖拽、吸附、导出与其它图元完全一致。
+//
+// iframe **不设 `sandbox`**：图元源码是平台作者写的可信前端代码（与 SFC playground
+// 同一定位），作者要能读 `window.parent`、调宿主已登录的接口、用真正的
+// `localStorage`。边界交给「谁能编辑图元」，而不是浏览器策略。
 const props = defineProps<{
   items: Array<{
     /** 画布节点 id，用于事件回传与定位。 */
     id: string
-    /** 完整文档（已带 CSP meta 与桥接脚本），直接进 `srcdoc`。 */
+    /** 完整文档（已带桥接脚本与运行时），直接进 `srcdoc`。 */
     document: string
     /** 推给图元脚本的运行态数据（读数 / 状态 / 主题）。 */
     payload: Record<string, unknown>
@@ -338,8 +342,6 @@ defineExpose({ confirmSourceRoute })
         <iframe
           :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
           class="html-live-frame"
-          sandbox="allow-scripts allow-forms"
-          referrerpolicy="no-referrer"
           :srcdoc="item.document"
           :title="`图元 ${item.id}`"
           :style="{ opacity: renderers[item.id] === 'native' ? 0 : 1 }"

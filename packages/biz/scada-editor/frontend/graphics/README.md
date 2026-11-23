@@ -184,7 +184,7 @@ corepack pnpm build:official
 
 ### HTML 图元的 Vue 风格指令（编辑期编译）
 
-`canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。这条 HTML 指令解释路径与完整 Vue SFC 的预编译路径独立，均不放开宿主 unsafe-eval。
+`canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。这条 HTML 指令解释路径与完整 Vue SFC 的预编译路径独立：前者不执行脚本、能算静态快照，后者是自包含 ES Module 在实时 iframe（不设 sandbox）里跑。两条路径都不再以安全为由限制作者代码。
 
 ### 图元取值脚本（与脚本资产同一套解释器）
 

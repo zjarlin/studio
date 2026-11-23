@@ -48,7 +48,7 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 ```
 
 - 求值复用模板的表达式白名单（`{{ 表达式 }}`，无函数调用），变量自动成为图元参数；`resolveSymbolHtml()` 与 `resolveSymbolParts()` 并列，同样支持节点 `config` 覆盖与运行期 `value/state/label`。
-- 静态快照清洗丢弃脚本，实时文档保留内联脚本并在隔离 iframe 中运行；两者都丢弃 `iframe/object/embed/link/meta/base/audio/video`、`on*` 事件属性、`javascript:`/`vbscript:` 与远程 URL。表单控件、Canvas 与 SVG 定义保留；`@import` 和外链 `url()` 直接报错。图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。
+- 两条路径分工不同，判据也不同。**静态快照**要的是一张没有行为的图片：丢弃脚本、`on*` 事件属性、`iframe/object/embed/link/meta/base/audio/video`、`javascript:`/`vbscript:` 与远程 URL，`@import` 和外链 `url()` 直接报错，图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。**实时文档**（`<iframe>` 里跑的）要的是作者写的页面真的跑起来：正文原样保留，`<script src>`、`onclick=`、`<iframe>`、`@import`、`url(https://…)`、`<object>` 一个字节都不删，CSP 只有 `*`（见下面的「不设安全边界」）。
 - 快照用 `<foreignObject>` 包成 SVG data URL，交给 `Image` 绘制：**不依赖 html-in-canvas 新 API**，Electron 与旧 Chromium 都能显示；同一份产物同时服务画布、缩略图、大屏与 SVG 导出，不产生第二套图形协议。
 - 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
 - HTML 命名实体（`&nbsp;` `&middot;` `&mdash;` 等约 150 个）在清洗阶段转成数字引用。快照是 `image/svg+xml` 解析，XML 只认 5 个内建实体，`&nbsp;` 会让整张图 `naturalWidth=0`、设计态直接空白；未知实体按字面量转义成 `&amp;name;`，不再打断解析。
@@ -79,9 +79,21 @@ htmlSymbolPageFit({ boxW: 128, boxH: 128, pageW: 1440, pageH: 900 })  // { scale
 
 ### 源码体积边界
 
-模板、HTML、SVG、Vue 原始源码及路径 `d` 不设字符上限；取值脚本也不设字符或行数上限，实时内联脚本不截断。单条资产仍受后端 4 MiB 总字节边界约束，部件数量与资源安全校验保留。
+模板、HTML、SVG、Vue 原始源码及路径 `d` 不设字符上限；取值脚本也不设字符或行数上限，实时内联脚本不截断。单条资产仍受后端 4 MiB 总字节总量约束（那是存储边界，不是安全策略），部件数量上限照旧。
 
-Vue SFC 由宿主 `scada-ui` 按需编译成 HTML，内核不引入 Vue / DOM / eval。`html.vueSource` 保留原始 SFC，`html.source` 保存运行产物。Vue 运行产物只在 `sandbox="allow-scripts"` 的隔离 iframe 执行，静态 SVG 导出不执行脚本。
+Vue SFC 由宿主 `scada-ui` 按需编译成 HTML，`html.vueSource` 保留原始 SFC，`html.source` 保存运行产物。运行产物是一个**自包含 ES Module 文档**：内联整份 `vue.runtime.global.prod.js`，用 importmap 把 `vue` 解析到一份以 `globalThis.Vue` 为底的 `data:` facade，其余裸模块名交给 esm.sh，`import 'vue'`、动态 `import()`、`import.meta` 都能用。它在 iframe 里执行，但那个 iframe **不设 `sandbox`**（设了就等于拿掉 same-origin，Vue 的 `reactive` 跨边界、`import()` 的动态解析都会断），静态 SVG 导出不执行脚本。
+
+### 不设安全边界（和 Vue SFC playground 一致）
+
+图元库的定位是「作者自己的组件库」，作者 = 管理员，所以图元源码**按任意代码执行对待**，不存在沙箱、白名单、CSP 收紧：
+
+- 实时文档的 CSP 是 `HTML_LIVE_CSP`（`default-src * data: blob: 'unsafe-inline' 'unsafe-eval'`，script/style/img/font/media/connect/worker/frame/child/object 全开）；
+- iframe 不设 `sandbox`，`HtmlLiveLayer.vue` / `HtmlSymbolStage.vue` 都是；
+- `sanitizeHtmlSymbolLive()` 原样返回作者源码，只保留 `htmlSymbolFragment()` 的**文档收敛**（head 样式搬进片段、`html/body` 选择器改写到根类、`vh/vw` 折算）——那是「粘一段完整网页进来也要在图元盒子里正确排版」的换算，不删内容；
+- `symbol-source-package/compiler.mjs` 允许 `eval` / `new Function`，只拒 `require`（那是编译模型做不到，不是安全理由）；
+- 能不能保存看 `htmlSymbolSavable()`：没有脚本的图元快照必须清洗出可见内容，**有脚本的图元快照只是缩略图兜底**，清洗失败不拦保存。这条改动是为了让「canvas + 脚本 + 远程图片」这类最常见的图元能存进去。
+
+剩下的限制都只由「离线内联的编译模型」造成，安全上不再有任何理由加码：`require` / CommonJS、顶层 await、把 `@import` 与远程 `url()` 内联进离线包（CSS 里会原样保留）等。
 
 ### 裸 SVG 片段自动补外壳
 
@@ -107,7 +119,7 @@ renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<
 
 - 表达式仍是 `expression.mjs` 白名单，`v-for` 的局部变量不进参数表（`htmlTemplateVariables` 与 `htmlSymbolVariables` 同源）；
 - `@click` 与非白名单指令（`v-model`、`v-html`…）**明确报错并给出替代入口**，不静默丢弃；
-- HTML 指令继续使用纯表达式解释器；完整 Vue SFC 在宿主编辑期预编译，再通过现有隔离 iframe 运行，不增加 `unsafe-eval`。
+- HTML 指令继续使用纯表达式解释器（这条路径不执行脚本，所以能算静态快照）；需要完整 Vue 能力时走编辑器里的 `vue` 模式，SFC 在编辑期预编译成自包含 ES Module，在实时 iframe 里执行。
 
 ### 取值脚本引擎注入
 
@@ -176,7 +188,7 @@ export default defineComponent({
 
 `frontend/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。
 
-可信 Vue 组件无需新增模板解释器或 unsafe-eval。作者 HTML 的 iframe sandbox、图元表达式与业务取值脚本保留；DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
+可信 Vue 组件无需新增模板解释器。作者 HTML 的图元表达式与业务取值脚本保留（那是编译模型的表达力，不是安全策略）；带脚本的 HTML 图元 iframe 不设 sandbox，见上文「不设安全边界」。DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
 
 [实现、验收证据与限制](../../../docs/finished/html-in-canvas-component-layer/README.md)。消费仓库 `ui/` 下使用 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`；浏览器需支持相关 API 的 headed Chrome 环境，本次验收版本为 157.0.8103.78。
 

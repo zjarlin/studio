@@ -36,7 +36,7 @@ test('移除构建期 HMR 守卫，生成可解析的 classic script 并拒绝�
     ...input,
     files: input.files.map((file) => file.path === 'config.ts' ? { ...file, content: 'export const label = import.meta.url' } : file)
   }
-  await assert.rejects(compileSourcePackageWithNpm(unsupported, options), /只支持无 else 的构建期.*import\.meta\.hot.*不支持其它 import\.meta/)
+  await assert.rejects(compileSourcePackageWithNpm(unsupported, options), /编译模型不支持 import\.meta/)
 })
 
 test('传递模块、CSS、Vue 单例静态内联并记录每个下载的 SHA256', async () => {
@@ -57,13 +57,26 @@ test('传递模块、CSS、Vue 单例静态内联并记录每个下载的 SHA256
   assert.match(compiled.html, /if \(id === 'vue'\) return Vue/)
 })
 
-test('未声明依赖、网络错误、Node-only、动态执行和资源 CSS 都有诊断', async () => {
+test('未声明依赖、网络错误与离线内联边界都有诊断', async () => {
   await assert.rejects(resolveNpmDependencies(source('undeclared')), /不支持的导入 undeclared/)
   await assert.rejects(resolveNpmDependencies(source(), { npmResolver: async () => { throw new Error('offline') } }), /Main.vue.*offline/)
-  for (const code of ['import fs from "node:fs"', 'export default new Function("return 1")', 'export default import(chunkPath)', 'export default process.cwd()']) {
+  // 这几条是「离线内联」这个模型做不到的事，与安全策略无关：`node:` 内置模块没有
+  // 可内联的实现，变量说明符的动态 import 无法在编译期锁定依赖图，`process.*`
+  // 在浏览器里根本不存在（放过去只会得到一行运行时 `ReferenceError`）。
+  for (const code of ['import fs from "node:fs"', 'export default import(chunkPath)', 'export default process.cwd()']) {
     await assert.rejects(compileSourcePackageWithNpm(source(), { ...options, npmResolver: async () => ({ code }) }))
   }
-  await assert.rejects(compileSourcePackageWithNpm(source('example/theme.css'), { ...options, npmResolver: async () => ({ code: 'a{background:url(https://example.org/a.png)}' }) }), /CSS/)
+  // `new Function` 不再被拦：运行时文档本来就允许任意代码，原样内联即可。
+  const inline = await compileSourcePackageWithNpm(source(), { ...options, npmResolver: async () => ({ code: 'export default new Function("return 1")' }) })
+  assert.match(inline.html, /new Function/)
+  // 依赖 CSS 里的远程 url() 也原样保留（运行时会真的加载）。
+  const withCss = { ...source(), files: [{ path: 'Main.vue', content: `<script setup>import 'example/theme.css'; import value from 'example'</script><template>{{ value }}</template>` }] }
+  const css = await compileSourcePackageWithNpm(withCss, {
+    ...options,
+    // CSS 请求的 URL 带一串查询串，所以按 pathname 判类型。
+    npmResolver: async (url) => ({ code: new URL(url).pathname.endsWith('.css') ? 'a{background:url(https://example.org/a.png)}' : 'export default 3' })
+  })
+  assert.match(css.html, /url\(https:\/\/example\.org\/a\.png\)/)
   await assert.rejects(resolveNpmDependencies(source(), { npmResolver: async () => ({ code: 'x'.repeat(SOURCE_COMPILE_LIMITS.npmBytes + 1) }) }), /3 MiB/)
 })
 
@@ -87,8 +100,13 @@ test('只规范化 npm 常量全局探测并验证真正嵌入的工厂哈希', 
   await verifyCompiledNpmIntegrity(escaped.html)
   await assert.rejects(verifyCompiledNpmIntegrity(compiled.html.replace('exports.default = globalThis', 'exports.default = null')), /哈希不一致/)
   await assert.rejects(verifyCompiledNpmIntegrity(compiled.html.replace(entry.embeddedSha256, '0'.repeat(64))), /哈希不一致/)
+  // 这几种都不是「常量全局探测」的形状，所以不会被规范化改写；它们仍然原样内联
+  // （`new Function` 是作者的自由）。早期版本把它们当错误拒掉，理由是"动态执行"，
+  // 那是安全策略而不是编译能力 —— 运行时文档本来就允许任意代码。
   for (const code of ['export default Function("return document")()', 'export default Function("return this")', 'export default Function("x", "return x")()', 'const globalThis = {}; export default Function("return this")()']) {
-    await assert.rejects(compileSourcePackageWithNpm(source(), { ...options, npmResolver: async () => ({ code }) }), /不支持 require、eval 或 Function/)
+    const result = await compileSourcePackageWithNpm(source(), { ...options, npmResolver: async () => ({ code }) })
+    assert.equal(result.npmLock[0].transforms.length, 0, code)
+    await verifyCompiledNpmIntegrity(result.html)
   }
 })
 

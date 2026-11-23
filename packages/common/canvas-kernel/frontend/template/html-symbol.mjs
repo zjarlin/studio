@@ -810,24 +810,68 @@ export function sanitizeHtmlSymbol(source, size) {
 }
 
 /**
- * 实时文档专用的清洗：与 `sanitizeHtmlSymbol` 的唯一区别是**保留 `<script>`**。
+ * 实时文档的正文：**原样保留**作者写的一切。
  *
- * 脚本块先切出去再处理其余 HTML——正则清洗会破坏合法 JS（`1 < 2`、模板字符串里的
- * `</div>`、正则字面量），这在实时文档里是致命的；沙箱 + CSP 才是脚本的边界。
- * 其余标签、属性仍走同一份白名单，所以 `onclick=` 依然被删。
+ * 与 `sanitizeHtmlSymbol` 的分工从这里开始——快照路径要的是「一张没有行为的图片」，
+ * 所以它删脚本、删事件处理器、删外链；实时路径要的是「作者写的页面真的跑起来」，
+ * 所以它一个字节都不删：`<script src>`、`onclick=`、`<iframe>`、`@import`、
+ * `url(https://…)`、`<object>` 全部留着。
+ *
+ * 唯一仍然做的是 `htmlSymbolFragment` 的**文档收敛**（把整段网页的 head 样式搬进
+ * 片段、`html/body` 选择器改写到根类、`vh/vw` 折成百分比）—— 那不是清洗，是
+ * 「粘一段完整网页进来也要在图元盒子里正确排版」的必要换算；不做的话整段网页
+ * 在 128×128 的盒子里是空白。
+ *
+ * 返回的 `scripts` / `externalScripts` 只是计数（宿主用来决定要不要注入运行时脚本），
+ * 不影响正文内容。
  *
  * @returns {{ html: string, scripts: number, externalScripts: number }}
  */
 export function sanitizeHtmlSymbolLive(source) {
-  const { rest, scripts } = splitScriptBlocks(htmlSymbolFragment(String(source ?? '')))
-  const body = sanitizeHtmlSymbol(rest)
-  const inline = scripts.filter((item) => !item.external)
-  const tags = inline.map((item) => `<script>${item.code}</script>`).join('')
+  const fragment = htmlSymbolFragment(String(source ?? ''))
+  const scripts = [...fragment.matchAll(/<script\b([^>]*)>/gi)]
+  const external = scripts.filter((match) => /\bsrc\s*=/i.test(match[1])).length
   return {
-    html: body + tags,
-    scripts: inline.length,
-    externalScripts: scripts.length - inline.length
+    // 原样：脚本、事件处理器、外链、iframe 都不动。
+    html: fragment,
+    scripts: scripts.length - external,
+    externalScripts: external
   }
+}
+
+/**
+ * 「这份源码能不能存」的判据 —— 两条路径取其一，不再用快照单方面否决。
+ *
+ * - **没有脚本**：静态快照是它唯一的显示方式，所以快照必须清洗出可见内容。
+ *   这时仍然拒绝外部样式/资源：`<foreignObject>` 当图片画时不加载远程字节，
+ *   静默丢掉只会得到一张缺图的图元。
+ * - **有脚本**：画布与预览都走 iframe 实时文档（不清洗、资源照加载），
+ *   静态快照只是缩略图与导出的兜底；快照清洗不出来不算错误。
+ *
+ * 早先两条路径共用「快照必须成功」这一条判据，实际后果是
+ * 「HTML + 脚本 + 远程图片」根本存不进图元库 —— 而它正是最常见的一类图元。
+ *
+ * @returns {{ html: string, live: boolean, error: Error | null }}
+ *   `html` 是静态快照片段（可能为空串），`live` 表示源码里有脚本。
+ */
+export function htmlSymbolSavable(source, size) {
+  const live = /<script\b/i.test(String(source ?? ''))
+  try {
+    return { html: sanitizeHtmlSymbol(source, size), live, error: null }
+  } catch (error) {
+    if (live) return { html: '', live, error: null }
+    return { html: '', live, error: error instanceof Error ? error : new Error(String(error)) }
+  }
+}
+
+/** 快照片段里有没有「看得见的东西」：文本、图形或控件都算。 */
+export function htmlSymbolVisible(fragment) {
+  const text = String(fragment ?? '')
+  return (
+    text.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' ||
+    /<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline|text)\b/i.test(text) ||
+    /<(?:input|select|textarea|progress|meter|canvas|details)\b/i.test(text)
+  )
 }
 
 function sanitizeAttributes(rest, tag) {
@@ -1077,37 +1121,54 @@ function positionOf(source, offset) {
  *
  * - `sanitizeHtmlSymbol` → `htmlSymbolDataUrl` → `LeaferImage`：删掉一切可执行内容，
  *   排版一帧后当图片画。选择/拖拽/缩放/旋转/导出/缩略图都走这条，图上永远没有脚本。
- * - `htmlLiveDocument` → 宿主 `<iframe sandbox="allow-scripts allow-forms">`：保留作者的
- *   `<script>`、`<canvas>` 与内联 SVG 脚本，由浏览器真正执行，能画逐帧动画、能响应
- *   `postMessage` 推送的读数。这条路径只用于「运行态显示」，不进快照、不进导出。
+ * - `htmlLiveDocument` → `<iframe srcdoc>`：把作者写的东西**原样**交给浏览器，
+ *   `<script>`、`<canvas>`、事件处理器、外链样式、远程图片、`fetch` 全部照跑照加载。
+ *   这条路径用于「编辑预览」与「运行态显示」，不进快照、不进导出。
  *
  * 为什么必须用 iframe 而不是把 `<script>` 塞进画布：SVG 作为 `<img>` 载入时脚本被
  * 浏览器禁用，`drawImage` 只做光栅化；`innerHTML` 注入的 `<script>` 也不执行。
  * 要真正跑脚本，只有「独立浏览上下文」这一条路。
  *
- * 安全边界由三件套保证，缺一不可：
- * 1. `sandbox="allow-scripts allow-forms"`（**不带** `allow-same-origin`）→ 文档源是 opaque origin，
- *    读不到父页面 DOM/Cookie/localStorage，也拿不到 `window.parent` 的任何数据；
- * 2. 文档内 `<meta http-equiv="Content-Security-Policy">` → `default-src 'none'`，
- *    只放行内联脚本与内联样式；外链脚本、`fetch`、`XHR`、`sendBeacon`、`<img src=http>`
- *    全部被浏览器拦下（实测 `LOCKED_net = BLOCKED`）。`allow-forms` 只让 submit 事件
- *    进入页面脚本，`form-action 'none'` 仍禁止任何真实表单导航；
- * 3. 只能通过 `postMessage` 与父页面通信 —— 宿主决定推什么、收什么。
+ * ## 这里没有安全边界
  *
- * 因此「放行 `<script>`」不会变成数据外泄通道，也不会污染工作台样式（iframe 有自己的文档）。
+ * 图元源码就是平台作者自己写的前端代码，与 Vue SFC playground 是同一个定位：
+ * 一份源码粘进来就该跑起来，能跑什么由作者决定。所以：
+ *
+ * 1. iframe **不设 `sandbox`**：与宿主同源，作者代码可以读 `window.parent`、
+ *    调宿主已登录的接口、写真正的 localStorage —— 这正是"任意代码"的全部含义；
+ * 2. 文档 **不下发限制性 CSP**：`HTML_LIVE_CSP` 只写 `*`，任何来源的脚本、样式、
+ *    图片、字体、`connect-src`、worker、子 frame 都放行；
+ * 3. 实时路径 **不清洗正文**：`onclick=`、`<iframe>`、`<object>`、外链 `<script src>`、
+ *    `@import`、`url(https://…)` 全部保留，作者写什么就是什么。
+ *
+ * 仍然保留的两处不是安全边界，而是「能不能正确显示」：
+ * - `htmlSymbolFragment` 把整段网页收敛成图元盒子（head 里的样式搬到片段里、
+ *   `html/body` 选择器改写到根类、`vh/vw` 折成百分比）——否则粘一段网页进来是空白；
+ * - 产物体积上限（`SOURCE_COMPILE_LIMITS`）——超过 3 MiB 的资产存不进图元库。
+ *
+ * 想收紧时不要改这里：调用方自己决定要不要把作者代码放进别的宿主环境。
  */
 
-/** 实时图元的 CSP：默认关闭网络；宿主可信运行时只允许加载声明过的脚本来源。 */
+/**
+ * 实时图元的 CSP。
+ *
+ * 全放开：`*` 覆盖脚本、样式、图片、字体、媒体、`connect-src`、worker 与子 frame，
+ * 并显式带上 `'unsafe-inline'` / `'unsafe-eval'`（作者可能用 `new Function`、
+ * 内联 `onclick=` 或动态 `import()`）。留一个 meta 而不是干脆不写，是为了让
+ * 「这份文档的意图」写在产物里：谁看到 `default-src *` 都不会误以为有边界。
+ */
 export const HTML_LIVE_CSP = [
-  "default-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline'",
-  "img-src data: blob:",
-  "font-src data:",
-  "media-src data: blob:",
-  "connect-src 'none'",
-  "form-action 'none'",
-  "base-uri 'none'"
+  "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+  "script-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+  "style-src * data: blob: 'unsafe-inline'",
+  "img-src * data: blob:",
+  "font-src * data: blob:",
+  "media-src * data: blob:",
+  "connect-src * data: blob:",
+  "worker-src * data: blob:",
+  "frame-src * data: blob:",
+  "child-src * data: blob:",
+  "object-src * data: blob:"
 ].join('; ')
 
 /**
@@ -1117,43 +1178,16 @@ export const HTML_LIVE_CSP = [
 export const HTML_LIVE_BASE_STYLE = `${HTML_SYMBOL_BASE_STYLE}
 html,body,.${HTML_SYMBOL_ROOT_CLASS}{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:transparent}`
 
-/**
- * 校验宿主声明给 CSP 的「被动资源来源」白名单（图片与媒体）。
- *
- * 沙箱文档默认只放 `data:` / `blob:`，服务端头像、logo、图表图片会被浏览器拦下。
- * 宿主把这些地址的来源显式交进来，其它远程地址仍然全部拒绝；`connect-src` 保持
- * `'none'`，所以白名单只解决「显示」，不打开任何可编程的网络面。
- *
- * 只接受纯 `http(s)` origin：带路径、带查询串、带内联凭据的条目都拒绝——
- * 它们看起来像白名单，实际是把「某个接口路径」误当成了一张通行证。
- * 结果去重并按字典序排序，同一组输入永远生成同一个 CSP。
- */
-export function htmlLiveResourceOrigins(input) {
-  if (input == null) return []
-  if (!Array.isArray(input)) throw new Error('图元资源来源必须是数组')
-  if (input.length > 8) throw new Error('图元资源来源不得超过 8 个')
-  const origins = new Set()
-  for (const value of input) {
-    if (typeof value !== 'string' || !value) throw new Error('图元资源来源必须是非空字符串')
-    let url
-    try { url = new URL(value) } catch { throw new Error(`图元资源来源不是合法地址：${value}`) }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`图元资源来源只能是 http(s)：${value}`)
-    if (url.username || url.password) throw new Error(`图元资源来源不能包含凭据：${value}`)
-    if (url.origin !== value) throw new Error(`图元资源来源必须是纯 origin（不含路径或查询串）：${value}`)
-    origins.add(value)
-  }
-  return [...origins].sort()
-}
-
 /** 宿主推给实时图元的消息类型：读数更新与主题换色共用一条通道。 */
 export const HTML_LIVE_MESSAGE = 'scada:html-symbol'
 /** 图元回给宿主的消息类型：`ready`（脚本已就绪）与 `event`（脚本主动上报）。 */
 export const HTML_LIVE_REPLY = 'scada:html-symbol:reply'
 
 /**
- * 取出源码里的脚本块与其余内容。
- * 与快照路径共用 `htmlSymbolFragment`（head 的 `<style>` 保留、文档外壳去掉），
- * 所以「整段网页粘进来」在两条路径下都得到同一个盒子。
+ * 取出源码里的脚本块与其余内容（**只给静态快照路径用**）。
+ *
+ * 实时路径不再切脚本：它把作者源码整段交给浏览器，脚本本来就是正文的一部分。
+ * 这里保留是因为快照必须把脚本从「可见内容」里摘掉——否则脚本正文会被排版成文字。
  */
 function splitScriptBlocks(fragment) {
   const text = String(fragment ?? '')
@@ -1174,10 +1208,19 @@ function splitScriptBlocks(fragment) {
 /**
  * 源码 → 可直接塞进 `<iframe srcdoc>` 的完整文档。
  *
- * 与 `sanitizeHtmlSymbol` 的区别只在「脚本」一处：这里保留脚本，其余仍按白名单清洗，
- * 所以 `onclick=` 之类的内联处理器依旧被删（它们会让 CSP 之外的攻击面变大，
- * 而且作者要写逻辑应该写在 `<script>` 里、由宿主事件桥接）。
+ * 与 `sanitizeHtmlSymbol` 的区别是**不清洗**：作者写的 `<script>`、`onclick=`、
+ * 外链样式、远程图片、`<iframe>` 全部原样进文档（见 `sanitizeHtmlSymbolLive`）。
+ * 这里只做四件事，都是在「让页面能跑」而不是「限制页面能做什么」：
  *
+ * 1. 收敛成图元盒子（`htmlSymbolFragment`）并补上底座样式与调色板变量；
+ * 2. 前置**桥接脚本**（`scada.onMessage` / `emit` / `ready`，宿主推读数用）；
+ * 3. 追加**宿主运行时**脚本（ECharts 等，由 `data-symbol-runtime` 标记决定）；
+ * 4. 在正文末尾补一个 `scada:source-body-ready` 事件：`source-drawable-runtime`
+ *    靠它记录「作者脚本插入 DOM 之前」的节点集合，用它判断 Teleport 是否搬了节点。
+ *
+ * @param {{ html?: unknown, width?: unknown, height?: unknown, palette?: unknown,
+ *           buildConfig?: unknown, storageSnapshot?: unknown,
+ *           runtimeScripts?: unknown }} input
  * @returns {{ document: string, scripts: number, externalScripts: number,
  *             externalScript: boolean, truncated: boolean }}
  */
@@ -1185,56 +1228,41 @@ export function htmlLiveDocument(input) {
   const width = Number(input?.width) > 0 ? Number(input.width) : 128
   const height = Number(input?.height) > 0 ? Number(input.height) : 128
   const fragment = htmlSymbolFragment(String(input?.html ?? ''), { width, height })
-  const { rest, scripts } = splitScriptBlocks(fragment)
-  // 外链样式与远程资源在 CSP 下同样加载不了，提前拒绝比运行时静默空白更好。
-  if (/@import/i.test(rest) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(rest)) {
-    throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
-  }
-  // 脚本不进白名单清洗：沙箱 + CSP 已经是它的边界，正则清洗只会破坏合法 JS
-  // （`<` 比较、模板字符串里的 `</div>`、正则字面量都会被误伤）。
-  const body = sanitizeHtmlSymbol(rest)
-  const inline = scripts.filter((item) => !item.external)
-  const externalScripts = scripts.length - inline.length
-  const truncated = false
-  const codes = inline.map(item => item.code)
-  const runtimeScripts = Array.isArray(input?.runtimeScripts) ? input.runtimeScripts : []
-  const runtimeOrigins = [...new Set(runtimeScripts.map((url) => new URL(String(url)).origin))]
-  const resourceOrigins = htmlLiveResourceOrigins(input?.resourceOrigins)
-  // 被动资源只看「哪台主机」：白名单写进 img-src/media-src，connect-src 仍然是 'none'。
-  const resourceCsp = resourceOrigins.length
-    ? HTML_LIVE_CSP
-      .replace('img-src data: blob:', `img-src data: blob: ${resourceOrigins.join(' ')}`)
-      .replace('media-src data: blob:', `media-src data: blob: ${resourceOrigins.join(' ')}`)
-    : HTML_LIVE_CSP
-  const csp = resourceCsp.replace(
-    "script-src 'unsafe-inline'",
-    ["script-src 'unsafe-inline'", ...runtimeOrigins].join(' ')
-  )
+  const live = sanitizeHtmlSymbolLive(fragment)
+  const runtimeScripts = Array.isArray(input?.runtimeScripts)
+    ? input.runtimeScripts.map((url) => String(url)).filter(Boolean)
+    : []
   // 实时文档的「那张纸」只定几何、**不缩放**：iframe 本身按设计视口开，
   // 缩放由外层元素做（`htmlSymbolLiveViewport`）。这里再带 scale 会缩两次。
   const pageStyle = htmlSymbolPageBaseStyle(fragment)
   const style = `${HTML_LIVE_BASE_STYLE}${pageStyle}${input?.palette ? paletteStyle(input.palette) : ''}`
   // 桥接脚本必须在作者脚本之前：作者要能直接用 `scada.onMessage`。
-  // 作者脚本放 body 末尾，保证取元素时 DOM 已经存在。
   const buildConfig = buildConfigurationSnapshot(input?.html, input?.buildConfig)
   const storageSnapshot = htmlSymbolStorageSnapshot(input?.storageSnapshot)
   const bridge = `<script>${htmlLiveBridgeScript(buildConfig, storageSnapshot)}</script>`
+  // 宿主运行时按 origin 放行过（旧 CSP），现在整份 CSP 都是 `*`，直接按 URL 注入即可。
   const runtimeTags = runtimeScripts
-    .map((url) => `<script src="${escapeAttribute(String(url))}"></script>`)
+    .map((url) => `<script src="${escapeAttribute(url)}"></script>`)
     .join('')
-  const scriptTags = codes.map((code) => `<script>${code}</script>`).join('')
   const document =
     `<!doctype html><html><head><meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${HTML_LIVE_CSP}">` +
     `<style>${style}</style>${bridge}${runtimeTags}</head>` +
-    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script>${scriptTags}</body></html>`
-  return { document, scripts: codes.length, externalScripts, externalScript: externalScripts > 0, truncated }
+    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${live.html}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script></body></html>`
+  return {
+    document,
+    scripts: live.scripts,
+    externalScripts: live.externalScripts,
+    externalScript: live.externalScripts > 0,
+    truncated: false
+  }
 }
 
 /**
  * 宿主侧的桥接代码：注入到实时文档开头，给作者脚本一个稳定的收发接口。
  *
- * 作者脚本可以用这些（都由宿主提供，不依赖父页面被判同源）：
+ * 作者脚本可以用这些（都由宿主提供；桥接只是便利接口，作者写原生 `fetch`、
+ * `localStorage`、`window.parent` 一样能跑 —— iframe 与宿主同源、不设 sandbox）：
  * - `onMessage(fn)`：订阅宿主推送（读数、主题）；
  * - `emit(type, detail)`：向宿主上报事件（宿主决定是否当作图元事件）；
  * - `scada.latest`：最近一次推送的载荷，脚本首帧就能读到当前读数；

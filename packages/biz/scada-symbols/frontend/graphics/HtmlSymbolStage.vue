@@ -7,7 +7,7 @@ import {
   htmlSymbolLiveViewport,
   htmlSymbolPageBaseStyle
 } from '@canvas-kernel/template/html-symbol.mjs'
-import { hostBuildConfiguration, hostResourceOrigins } from '@canvas-kernel/template/build-config.mjs'
+import { hostBuildConfiguration } from '@canvas-kernel/template/build-config.mjs'
 import { appConfig } from '@ui-kit/host'
 import { symbolPalette, type SymbolState } from '@canvas-kernel/catalog/catalog.mjs'
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
@@ -15,9 +15,14 @@ import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runt
 // HTML 图元的所见即所得预览。
 //
 // 有脚本时必须跑起来（否则作者写的 canvas 动画在预览里是空白，等于没有所见即所得），
-// 所以分两条路径：无脚本的走 `sandbox=""` 的纯排版沙箱；有脚本的走
-// `sandbox="allow-scripts allow-forms"` + 文档内 CSP 的实时沙箱（与运行态同一个 htmlLiveDocument）。
-// 放行 forms 让 `@submit.prevent` 等页面事件执行；CSP 的 form-action 'none' 仍禁止真实导航。
+// 所以分两条路径：无脚本的走 `sandbox=""` 的纯排版沙箱（连 `<script>` 都没有，
+// 排版结果与画布快照一致）；有脚本的走**不设 sandbox** 的实时文档
+// （与运行态同一个 `htmlLiveDocument`：不设 sandbox、不下发限制性 CSP、不清洗正文）。
+//
+// 为什么预览也完全放开：作者在这里看到的执行环境必须就是部署后的执行环境。
+// 预览用一个受限环境、运行态用另一个，只会让「预览好好的、上线白屏」变成常态；
+// 图元源码就是平台作者自己写的前端代码，与 SFC playground 同一个定位。
+//
 // 两条路径都用 iframe 而不是 v-html：图元的 body/html 选择器与全局字体不会污染工作台，
 // 也不需要 html-in-canvas 新 API（Electron 与旧 Chromium 都要能显示）。
 const props = withDefaults(
@@ -49,7 +54,7 @@ const palette = computed(() => symbolPalette(props.state))
 /** 源码里有没有脚本块：决定预览走「纯排版」还是「实时执行」。 */
 const hasScript = computed(() => /<script\b/i.test(String(props.html ?? '')))
 const document = computed(() => {
-  // 有脚本时交给同一条实时文档构建：CSP 与沙箱边界和运行态完全一致，
+  // 有脚本时交给同一条实时文档构建：不设 sandbox、不限制 CSP、不清洗正文，
   // 作者在这里看到的执行环境就是部署后的执行环境。
   if (hasScript.value) {
     try {
@@ -59,11 +64,10 @@ const document = computed(() => {
         height: props.height,
         palette: palette.value,
         runtimeScripts: vueSymbolRuntimeScripts(props.html),
-        buildConfig: hostBuildConfiguration(appConfig),
-        resourceOrigins: hostResourceOrigins(appConfig)
+        buildConfig: hostBuildConfiguration(appConfig)
       }).document
     } catch {
-      // 构建失败（外部资源等）回落到静态排版，错误信息由编辑器下方给出。
+      // 构建失败（存储快照形状错等）回落到静态排版，错误信息由编辑器下方给出。
     }
   }
   const variables = Object.entries({
@@ -123,10 +127,16 @@ onBeforeUnmount(() => observer?.disconnect())
           transform: `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})`
         }"
       >
+        <!--
+          `sandbox` 是 IFrameElement 上**只读的 DOMTokenList**，不是普通字符串属性：
+          `:sandbox="undefined"` 不会移除它，Vue 走 DOM 属性赋值后落成
+          `sandbox="undefined"`（浏览器只打一行「invalid sandbox flag」，属性照样生效，
+          于是实时文档里的脚本全被拦掉、预览一片空白）。要「不设 sandbox」只能在
+          绑定的对象里**根本不带这个键**，所以这里用条件 `v-bind`。
+        -->
         <iframe
           class="html-symbol-stage__frame"
-          :sandbox="hasScript ? 'allow-scripts allow-forms' : ''"
-          referrerpolicy="no-referrer"
+          v-bind="hasScript ? {} : { sandbox: '' }"
           :srcdoc="document"
           title="HTML 图元预览"
         />

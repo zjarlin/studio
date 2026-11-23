@@ -234,7 +234,7 @@ function validateSymbolTemplate(value) {
  * 这里只校验形状与「源码清洗后不能为空」，不复制一份 HTML 解析规则。
  */
 function validateSymbolHtml(value) {
-  const { sanitizeHtmlSymbol, HtmlSymbolError, htmlSymbolScriptVariables } =
+  const { htmlSymbolSavable, htmlSymbolVisible, HtmlSymbolError, htmlSymbolScriptVariables } =
     htmlSymbolModule
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('图元 HTML 无效')
@@ -246,21 +246,17 @@ function validateSymbolHtml(value) {
   if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元 HTML 源码无效')
   }
-  let cleaned
-  try {
-    cleaned = sanitizeHtmlSymbol(source)
-  } catch (cause) {
-    throw new Error(cause instanceof HtmlSymbolError ? cause.detail : cause.message ?? String(cause))
+  // 有脚本的图元由 iframe 实时文档显示（不清洗），静态快照只是缩略图兜底：
+  // 这时快照清洗失败不算错误，否则「HTML + 脚本 + 远程图片」存不进图元库。
+  // 没有脚本的图元只有快照这一条显示路径，所以快照必须真的画得出东西。
+  const saved = htmlSymbolSavable(source)
+  if (saved.error) {
+    throw new Error(saved.error instanceof HtmlSymbolError ? saved.error.detail : saved.error.message ?? String(saved.error))
   }
-  // 「有可见内容」不只看文本：图片、内联图形与控件（值来自属性）同样能排版出画面。
-  const visible =
-    cleaned.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' ||
-    /<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline|text)\b/i.test(cleaned) ||
-    /<(?:input|select|textarea|progress|meter|canvas|details)\b/i.test(cleaned)
   const sourcePackage = value.sourcePackage === undefined ? undefined : validateSourcePackage(value.sourcePackage)
-  const liveVue = (typeof value.vueSource === 'string' || sourcePackage !== undefined) && /<script\b/i.test(source) && /id=["']symbol-vue-root["']/.test(cleaned)
-  if (!visible && !liveVue) {
-    throw new Error('图元 HTML 清洗后没有可见内容')
+  const liveVue = (typeof value.vueSource === 'string' || sourcePackage !== undefined) && /<script\b/i.test(source) && /id=["']symbol-vue-root["']/.test(String(saved.html))
+  if (!saved.live && !liveVue && !htmlSymbolVisible(saved.html)) {
+    throw new Error('图元 HTML 清洗后没有可见内容：没有脚本时快照就是它唯一的显示方式')
   }
   const parameters = value.parameters ?? []
   if (!Array.isArray(parameters) || parameters.length > 32) {

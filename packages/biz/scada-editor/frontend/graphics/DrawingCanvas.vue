@@ -24,7 +24,7 @@ import {
   htmlSymbolLiveViewport
 } from '@canvas-kernel/template/html-symbol.mjs'
 import HtmlLiveLayer from '@canvas-kernel/core/HtmlLiveLayer.vue'
-import { hostBuildConfiguration, hostResourceOrigins } from '@canvas-kernel/template/build-config.mjs'
+import { hostBuildConfiguration } from '@canvas-kernel/template/build-config.mjs'
 import { saveHtmlBlob } from '@canvas-kernel/core/html-api-bridge'
 import type { HtmlHostAuthPort } from '@canvas-kernel/core/html-auth-bridge'
 import { createBrowserHtmlStorageHost, type HtmlStorageScope } from '@canvas-kernel/core/html-storage'
@@ -338,7 +338,7 @@ function probeSnapshot(nodeId: string, url: string) {
     entry.state = state
     for (const id of entry.nodes) markSnapshotFailure(id, state === 'failed')
     if (state === 'failed') {
-      console.warn(`[canvas] HTML 图元快照加载失败（${entry.nodes.size} 个节点），改用实时沙箱渲染`)
+      console.warn(`[canvas] HTML 图元快照加载失败（${entry.nodes.size} 个节点），改用实时 iframe 渲染`)
     }
   }
   const probe = new Image()
@@ -352,8 +352,6 @@ function liveDocumentFor(
   symbol: SymbolDefinition
 ): { key: string; document: string; frame: LiveFrame } | null {
   const buildConfig = hostBuildConfiguration(appConfig)
-  // 服务端图片（头像/logo/图表）在沙箱里只能加载宿主自己来源，名单随文档一起进 CSP。
-  const resourceOrigins = hostResourceOrigins(appConfig)
   const storageScope = htmlStorageScope(node.id)
   const storageSnapshot = htmlHostStorage.snapshot(storageScope)
   const key = JSON.stringify([
@@ -365,7 +363,6 @@ function liveDocumentFor(
     symbol.width,
     symbol.height,
     buildConfig,
-    resourceOrigins,
     storageScope,
     storageSnapshot
   ])
@@ -394,7 +391,6 @@ function liveDocumentFor(
       palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration),
       runtimeScripts: vueSymbolRuntimeScripts(resolved.html),
       buildConfig,
-      resourceOrigins,
       storageSnapshot
     })
     // 整页源码的 iframe 必须真的按设计视口打开：页面脚本里的 `matchMedia('(max-width:660px)')`

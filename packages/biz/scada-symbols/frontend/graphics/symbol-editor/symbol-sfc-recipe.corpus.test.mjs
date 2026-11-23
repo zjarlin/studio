@@ -6,8 +6,9 @@
 //
 // 两条编译链缺一不可：
 // - `vue/compiler-sfc`（构建期）：能过才算"这是一份合法 SFC"；
-// - `compileVueSymbol`（画布隔离 iframe 的真实运行时）：能过才算"这份导出在
-//   图元运行环境里也能跑"，它会额外拒绝 lang="ts"、动态 import、任意 npm 包。
+// - `compileVueSymbol`（画布 iframe 的真实运行时）：能过才算"这份导出在图元运行
+//   环境里也能跑"。它不设白名单（TS / TSX / 任意 npm 包 / 动态 import 都放行），
+//   所以这条断言真正验证的是「产物是一份语法正确的自包含文档」。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -15,6 +16,7 @@ import { parse, compileScript } from 'vue/compiler-sfc'
 import { validateSourcePackage, resolvePackageImport } from '@canvas-kernel/template/source-package.mjs'
 import { compileVueSymbol } from './vue-symbol-compiler.mjs'
 import { symbolRecipePackage } from './symbol-sfc-recipe.mjs'
+import { ARTIFACT_VUE_RUNTIME } from './symbol-vue-artifact.testkit.mjs'
 
 // 内置图元插件清单：与 `@scada-widgets/workspace/symbol-plugins.ts` 同一批包。
 // 这里逐个相对 import 是因为 `index.mjs` 只在包内存在（另有 `.ts` 的插件没有
@@ -92,7 +94,7 @@ test('全部内置图元导出后通过 compileVueSymbol（画布真实运行时
     try {
       const pkg = symbolRecipePackage(symbol)
       const entry = pkg.files.find((file) => file.path === pkg.entry)
-      compileVueSymbol(entry.content)
+      compileVueSymbol(entry.content, { vueRuntime: ARTIFACT_VUE_RUNTIME })
     } catch (cause) {
       failures.push(`${symbol.plugin}/${symbol.id}：${cause.message}`)
     }
@@ -117,8 +119,12 @@ test('产物里没有残留的画布表达式函数调用', () => {
   assert.deepEqual(leftovers, [])
 })
 
-/** 产物里不能出现 `lang="ts"`：`compileVueSymbol` 的白名单只有 html/js/javascript/css。 */
-test('产物不使用 TypeScript 标记', () => {
+/**
+ * 导出的 SFC 不带 `lang="ts"`：导出的目的是「丢进普通 Vue 工程就能 import」，
+ * 而普通工程的 SFC 未必配了 TS 编译。这与运行时的能力无关——图元运行时**接受**
+ * `lang="ts"`（作者写 TS 直接存即可），只是导出产物不该替使用者做这个选择。
+ */
+test('导出产物不使用 TypeScript 标记（运行时本身接受 TypeScript）', () => {
   const failures = []
   for (const symbol of symbols) {
     const pkg = symbolRecipePackage(symbol)
@@ -126,4 +132,39 @@ test('产物不使用 TypeScript 标记', () => {
     if (/lang=["']ts["']/.test(entry.content)) failures.push(`${symbol.plugin}/${symbol.id}`)
   }
   assert.deepEqual(failures, [])
+})
+
+test('运行时接受 TypeScript 与 TSX：同一份源码在两种 lang 下都能编译', () => {
+  // 这两条曾经被明确拒绝（白名单只有 js/javascript/css），现在图元运行时就是
+  // 一个小 playground，lang 不该是限制项。断言落在「产物语法正确」上：
+  // 类型标注必须被剥掉，否则浏览器直接 SyntaxError。
+  const ts = compileVueSymbol(
+    `<script setup lang="ts">
+import { ref, computed } from 'vue'
+const props = defineProps<{ label?: string }>()
+const n = ref<number>(1)
+const doubled = computed<number>(() => n.value * 2)
+</script>
+<template><div>{{ props.label }} {{ doubled }}</div></template>
+`,
+    { vueRuntime: ARTIFACT_VUE_RUNTIME }
+  )
+  assert.equal(/<\/script>/.test(ts.slice(ts.lastIndexOf('<script type="module">'))), true)
+  const moduleCode = ts.slice(ts.lastIndexOf('<script type="module">'))
+  assert.equal(/\(__props: any\)/.test(moduleCode), false, '类型标注必须被剥掉')
+  assert.equal(/ref<number>/.test(moduleCode), false, '泛型标注必须被剥掉')
+  assert.ok(moduleCode.includes('createApp'), '挂载代码必须在产物里')
+
+  const tsx = compileVueSymbol(
+    `<script setup lang="tsx">
+import { h } from 'vue'
+const label = 'tsx'
+const view = () => h('span', label)
+</script>
+<template><div>{{ label }}</div></template>
+`,
+    { vueRuntime: ARTIFACT_VUE_RUNTIME }
+  )
+  assert.ok(tsx.includes('symbol-vue-root'))
+  assert.equal(/lang="tsx"/.test(tsx), false)
 })

@@ -10,7 +10,8 @@ import {
   htmlSymbolVariables,
   htmlSymbolWarnings,
   renderHtmlSymbol,
-  sanitizeHtmlSymbol,
+  htmlSymbolSavable,
+  htmlSymbolVisible,
   sanitizeHtmlSymbolLive
 } from '@canvas-kernel/template/html-symbol.mjs'
 import { guessParameter } from './symbol-template-model.mjs'
@@ -97,11 +98,14 @@ export function symbolContentFromHtml(input) {
   const width = input?.width ?? 128
   const height = input?.height ?? 128
   const box = { width, height }
-  const html = sanitizeHtmlSymbol(
-    renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) }, box),
-    box
-  )
-  if (!html.trim()) throw new Error('HTML 图元没有可见内容')
+  const rendered = renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) }, box)
+  // 有脚本的图元由 iframe 实时文档显示，静态快照只是缩略图兜底：快照清洗失败
+  // （例如引用了远程样式）不能拦住保存，否则「HTML + 脚本 + 远程图片」存不进去。
+  // 没有脚本时快照是唯一的显示路径，必须真的画得出东西。
+  const saved = htmlSymbolSavable(rendered, box)
+  if (saved.error) throw saved.error
+  if (!saved.live && !htmlSymbolVisible(saved.html)) throw new Error('HTML 图元没有可见内容')
+  const html = saved.html
   const content = {
     category: input?.category,
     width,

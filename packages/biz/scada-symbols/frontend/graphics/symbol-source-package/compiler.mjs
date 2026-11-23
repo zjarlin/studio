@@ -1,5 +1,12 @@
 import { resolveSourceRuntime, SOURCE_RUNTIME_DEPENDENCIES } from '@canvas-kernel/template/source-runtime.mjs'
-// 编译器运行在宿主；生成的作者代码只交给现有 sandbox iframe 执行。
+// 编译器运行在宿主；生成的作者代码交给实时 iframe 执行（该文档不设 sandbox、
+// 不限制 CSP，见 `canvas-kernel/template/html-symbol.mjs`）。所以这里不做「运行环境
+// 该不该允许某件事」的判断 —— `eval` / `new Function` 是作者的自由。
+//
+// 仍然会报错的只有**这个编译模型真的做不到**的形态，与安全无关：
+// - 顶层 await：每个模块编译成同步工厂，挂载时同步执行；
+// - `import.meta`：工厂是 CommonJS 形态，没有模块元信息；
+// - 变量说明符的动态 import：依赖图在编译期就要定下来（打包 / 内联 / 锁定）。
 import { parse, compileScript, compileTemplate, compileStyle, babelParse, walk } from 'vue/compiler-sfc'
 import { validateSourcePackage, resolvePackageImport, SourcePackageError } from '@canvas-kernel/template/source-package.mjs'
 import { SOURCE_COMPILE_LIMITS } from './limits.mjs'
@@ -16,21 +23,19 @@ function compilerErrors(errors, file) {
   }
 }
 
+/**
+ * 样式块的语法校验。
+ *
+ * 只做语法：`@import`、`url(https://…)`、转义选择器全部原样保留。运行时文档不设
+ * sandbox、CSP 全放开，所以「样式里引用远程资源」是作者的正常写法，不是需要拦下的
+ * 逃逸手段。早先这里把「未解析的 url()」当错误，实际后果是 `background-image:
+ * url(https://cdn/…)` 这种最常见的一行样式存不进去。
+ *
+ * 仍然编译一次是为了拿到 `@import` / 花括号 / 声明值里的真语法错误（`p{` 这种）。
+ */
 function styleSource(content, file) {
   const parsed = compileStyle({ source: content, filename: file, id: 'source-style-validation' })
   compilerErrors(parsed.errors, file)
-  const validateResources = (value) => {
-    // 只检查可能引用资源的位置；UnoCSS 的选择器转义（如 .\\!w-150px）不属于资源路径。
-    // SVG 滤镜和裁剪仅引用当前文档的标识，不产生网络请求。
-    const resources = value
-      .replace(/url\(\s*(?:"data:image\/(?:svg\+xml|png|jpeg|gif|webp|avif)[^"\\]*"|'data:image\/(?:svg\+xml|png|jpeg|gif|webp|avif)[^'\\]*'|data:image\/(?:png|jpeg|gif|webp|avif)[^\s)'"\\]*)\s*\)/gi, '')
-      .replace(/url\(\s*(?:"#[A-Za-z0-9_.:-]+"|'#[A-Za-z0-9_.:-]+'|#[A-Za-z0-9_.:-]+)\s*\)/gi, '')
-    if (/@import\b|url\s*\(|\\/i.test(resources)) {
-      fail('CSS', file, 'CSS 尚有未解析的 @import、非内嵌图片/本地标识的 url() 或转义资源路径')
-    }
-  }
-  parsed.rawResult.root.walkDecls((declaration) => validateResources(declaration.value))
-  parsed.rawResult.root.walkAtRules((rule) => validateResources(`@${rule.name} ${rule.params}`))
   return content
 }
 
@@ -111,18 +116,21 @@ export function importsOf(code, file, jsx = /\.(tsx|jsx)$/.test(file)) {
         functionDepth += 1
       }
       if ((node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await)) && !functionDepth) {
-        fail('MODULE', file, '暂不支持顶层 await', node)
+        fail('MODULE', file, '编译模型不支持顶层 await：模块会编译成同步工厂，请把 await 放进 setup / 生命周期里', node)
       }
       if (node.type === 'ImportExpression' || (node.type === 'CallExpression' && node.callee.type === 'Import')) {
         const target = node.type === 'ImportExpression' ? node.source : node.arguments[0]
-        if (target?.type !== 'StringLiteral' || node.options || (node.arguments && node.arguments.length !== 1)) fail('IMPORT', file, '动态 import 必须是单一静态字符串，不支持变量或导入选项', node)
+        if (target?.type !== 'StringLiteral' || node.options || (node.arguments && node.arguments.length !== 1)) fail('IMPORT', file, '编译模型只能处理单一静态字符串的动态 import：依赖图要在编译期锁定，变量说明符无法打包', node)
         imports.push({ specifier: target.value, node })
       }
       if (node.type === 'TSImportEqualsDeclaration') {
         fail('IMPORT', file, '请使用静态 ES 模块导入', node)
       }
-      if ((node.type === 'CallExpression' || node.type === 'NewExpression') && node.callee.type === 'Identifier' && ['require', 'eval', 'Function'].includes(node.callee.name)) {
-        fail('EXECUTION', file, '不支持 require、eval 或 Function；作者模块必须静态可解析', node)
+      // `require` 不是安全策略：编译后的模块是同步工厂，注入的 `require` 只接受
+      // 编译期已解析过的说明符（`__links[id][specifier]`），变量说明符在这里没有查表项。
+      // `eval` / `new Function` 不再拦：运行时文档本来就允许任意代码。
+      if ((node.type === 'CallExpression' || node.type === 'NewExpression') && node.callee.type === 'Identifier' && node.callee.name === 'require') {
+        fail('EXECUTION', file, '编译模型不提供 require：请改用 ES 模块 import（工厂按静态依赖图注入）', node)
       }
       if (['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type) && node.source && node.importKind !== 'type' && node.exportKind !== 'type' && !(node.type === 'ImportDeclaration' && node.specifiers.length && node.specifiers.every((item) => item.importKind === 'type'))) {
         imports.push({ specifier: node.source.value, node })
@@ -170,7 +178,7 @@ export function stripBuildOnlyHmr(code, file, jsx = /\.(tsx|jsx)$/.test(file)) {
       if (isImportMeta(node) && !unsupported) unsupported = node
     }
   })
-  if (unsupported) fail('MODULE', file, '静态图元只支持无 else 的构建期 `if (import.meta.hot)` 守卫；不支持其它 import.meta 用法', unsupported)
+  if (unsupported) fail('MODULE', file, '编译模型不支持 import.meta：模块按 CommonJS 工厂产出，没有模块元信息（只有构建期 `if (import.meta.hot)` 无 else 守卫会被移除）', unsupported)
   let result = code
   for (const removal of removals.sort((left, right) => right.start - left.start)) {
     result = result.slice(0, removal.start) + result.slice(removal.end)

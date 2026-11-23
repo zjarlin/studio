@@ -27,17 +27,24 @@ function assertDictionaries(option) {
 }
 
 /**
- * 资源标识只接受「裸值」：编码由这里统一做。
+ * 资源标识只接受「裸值」，这里**只校验、不编码**。
  *
- * 挡住 `/`、`%`（已编码成分会二次编码成 `%25`）、控制字符与 `.` / `..`，
+ * 编码是 `hostApiRequest` 的职责：它把 `{{resource}}` 这类占位符按
+ * `encodeURIComponent` 编一次再交给请求客户端（平台契约，见
+ * `online-openapi/test/host-api.test.mjs` 的「占位符只编码一次」）。
+ * 早先这里先编码、再让占位符编码一次，得到 `%25E8…`；`validateHostPath`
+ * 把 `%25` 判成本身就是转义分隔符，于是整个 CRUD 图元在预览里直接报
+ * 「宿主接口路径不能包含转义分隔符或目录穿越」，metadata 一条都发不出去。
+ *
+ * 挡住 `/`、`%`（传已编码值是调用方口径错误）、控制字符与 `.` / `..`，
  * 保证它永远只占 URL 的一个路径段，作者无法用它做路径穿越或注入查询串。
  */
-function encodeResource(code) {
+function assertResource(code) {
   if (typeof code !== 'string' || !code || code.length > 128 || /[\\/%\x00-\x1f\x7f]/.test(code)
     || ['.', '..'].includes(code)) {
     throw new Error('资源必须是单一、未编码的路径段')
   }
-  return encodeURIComponent(code)
+  return code
 }
 
 /**
@@ -51,7 +58,7 @@ export function createRuntimeCrudSourceService(invokeApi, signal) {
   if (typeof invokeApi !== 'function') throw new Error('源码图元缺少invokeApi能力')
   const call = async (action, code, variables) => {
     signal?.throwIfAborted()
-    const result = await invokeApi(`runtime_crud_${action}`, { resource: encodeResource(code), ...variables })
+    const result = await invokeApi(`runtime_crud_${action}`, { resource: assertResource(code), ...variables })
     signal?.throwIfAborted()
     if (action === 'metadata') assertDictionaries(result?.option)
     return result

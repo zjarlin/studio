@@ -48,7 +48,9 @@ test('实时路径必须拿到脚本：keepScripts 保留，默认仍然清掉',
   assert.equal(kept.externalScripts, 0)
 })
 
-test('keepScripts 下外链脚本只计数、不进入文档', () => {
+test('keepScripts 下外链脚本既计数也保留在正文里', () => {
+  // 实时路径不清洗：外链脚本是作者代码的一部分，拦住它只会让「预览好好的、
+  // 运行时少一个依赖」。计数仍然有用 —— 宿主据此判断要不要注入运行时脚本。
   const symbolWithExternal = {
     code: 'ext_demo',
     width: 64,
@@ -58,5 +60,6 @@ test('keepScripts 下外链脚本只计数、不进入文档', () => {
   const kept = resolveSymbolHtml(symbolWithExternal, {}, {}, { keepScripts: true })
   assert.equal(kept.externalScripts, 1)
   assert.equal(kept.scripts, 1)
-  assert.equal(kept.html.includes('a.js'), false)
+  assert.ok(kept.html.includes('src="https://x/a.js"'))
+  assert.ok(kept.html.includes('x()'))
 })

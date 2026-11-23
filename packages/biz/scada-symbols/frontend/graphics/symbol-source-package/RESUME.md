@@ -80,7 +80,7 @@ JSX 用例必须是生产 build 后的浏览器真实点击与输入；Node SSR 
 - 不会静默删掉这些能力。只有精确、无变量遮蔽的 `Function("return this")()` 会规范化为 globalThis，并记录原 hash/转换记录。
 - `?url`、Monaco worker、import.meta 资源定位等需明确宿主适配；不返回假 URL。
 - npm 图预算 1.5 MiB、编译 HTML 2 MiB、资产 4 MiB 保持有界，不截断产物。
-- 锁验证证明保存 HTML 工厂/CSS 与哈希一致，不是供应商签名，不因此信任任意 npm 代码；作者代码始终在 allow-scripts sandbox 内运行。
+- 锁验证证明保存 HTML 工厂/CSS 与哈希一致，不是供应商签名，不因此信任任意 npm 代码。作者代码按任意代码执行对待（与 SFC playground 一致）：运行态 iframe 不设 sandbox、CSP 只有 `*`，边界是「谁能编辑图元」。
 
 
 ## 真实页面产物预算收敛（已验证）

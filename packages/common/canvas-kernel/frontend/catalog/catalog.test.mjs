@@ -111,6 +111,40 @@ test('多文件源码包随图元归一化保留且与输入隔离，非法文�
   }), /依赖/)
 })
 
+test('带脚本的 HTML 图元可以存：远程图片/外链样式不再拦保存', () => {
+  // 这正是最常见的一类图元（canvas + 脚本 + 服务器图片）。早先两条路径共用
+  // 「静态快照必须清洗成功」这一条判据，于是它根本存不进图元库。
+  const html = {
+    source:
+      '<canvas id="c" width="64" height="64"></canvas>' +
+      '<img src="https://cdn.example/logo.png">' +
+      '<style>@import url(https://cdn.example/theme.css);</style>' +
+      '<script>document.getElementById("c").getContext("2d").fillRect(0,0,8,8)</script>'
+  }
+  const normalized = validateSymbolDefinition({ ...base, html })
+  // 源码逐字保留：实时文档要的就是作者写的这一份。
+  assert.equal(normalized.html.source, html.source)
+})
+
+test('没有脚本的 HTML 图元仍然要求快照画得出东西', () => {
+  // 没有脚本时快照是它唯一的显示路径：清洗后空白 = 保存后整块空白，
+  // 所以这条判据必须留着（否则作者会以为「保存成功了但图元坏了」）。
+  // 没有脚本、也没有文字/图形/控件：快照是空白，保存后整块空白。
+  assert.throws(
+    () => validateSymbolDefinition({ ...base, html: { source: '<div></div>' } }),
+    /没有可见内容/
+  )
+  // 有脚本就不拦：脚本可能自己往 DOM 里插内容（playground 语义）。
+  assert.equal(
+    validateSymbolDefinition({ ...base, html: { source: '<div></div><script>var a = 1</script>' } }).html.source,
+    '<div></div><script>var a = 1</script>'
+  )
+  assert.throws(
+    () => validateSymbolDefinition({ ...base, html: { source: '<div style="background:url(https://x/a.png)">a</div>' } }),
+    /外部样式或资源/
+  )
+})
+
 // 端口语义是「图元自己的声明」：3D 转换层不许再按设备类型猜介质，
 // 所以这些断言同时锁住「声明被保留」与「内置图元不缺口」。
 test('内置图元的端口声明了介质与方向，转换层无需推断', () => {

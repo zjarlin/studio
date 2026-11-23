@@ -36,7 +36,7 @@ let renderVersion = 0
 let vueCompiler: ((source: string) => string) | undefined
 
 const HINT =
-  '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。SVG 会转换成可随状态配色的图元部件；Vue 支持 JavaScript、CSS、vue 与 echarts 导入；单文件模式不支持 TypeScript，可切换多文件 Vue 组件编辑 TS；不支持其它外部依赖或样式预处理器。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
+  '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。Vue 支持 TypeScript / TSX / JSX、任意 npm 包、动态 import 与 echarts；产物自带 Vue 运行时，其余依赖由 CDN 解析。SVG 会转换成可随状态配色的图元部件。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
 
 function readParameters() {
   if (format.value !== 'html') return parameters.value
@@ -45,6 +45,22 @@ function readParameters() {
   } catch {
     return parameters.value
   }
+}
+
+/**
+ * Vue 编译器 + 内联运行时。
+ *
+ * 产物是**自包含文档**：Vue 的全局构建原文内联进去（102 KB），所以预览、画布运行态
+ * 与「单独打开产物」看到的是同一份运行时。`?raw` 由 Vite 提供，懒加载 —— 只在作者
+ * 真的写 Vue 图元时才付出这份体积。
+ */
+async function loadVueCompiler(): Promise<(source: string) => string> {
+  const [module, runtime] = await Promise.all([
+    import('./vue-symbol-compiler.mjs'),
+    import('vue/dist/vue.runtime.global.prod.js?raw')
+  ])
+  const vueRuntime = typeof runtime.default === 'string' ? runtime.default : ''
+  return (source: string) => module.compileVueSymbol(source, { vueRuntime })
 }
 
 async function render() {
@@ -70,10 +86,10 @@ async function render() {
       parts.value = result.parts as SymbolPart[]
       warnings.value = result.warnings
     } else if (format.value === 'vue') {
-      const { compileVueSymbol } = await import('./vue-symbol-compiler.mjs')
-      vueCompiler = compileVueSymbol
+      const compiler = await loadVueCompiler()
       if (version !== renderVersion) return
-      rendered.value = compileVueSymbol(raw)
+      vueCompiler = compiler
+      rendered.value = compiler(raw)
     } else {
       rendered.value = htmlPreview(raw, parameters.value, {}, script.value, {
         width: props.draft.width,

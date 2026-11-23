@@ -144,33 +144,3 @@ export function hostBuildConfiguration(appConfig) {
     VITE_APP_TITLE: appConfig.title
   }
 }
-
-/**
- * 图元可以**被动加载**资源的来源白名单（图片、媒体）。
- *
- * 实时图元跑在不带 `allow-same-origin` 的沙箱 iframe 里，文档 CSP 默认只放 `data:` 与
- * `blob:`，所以「头像 / logo / 导出图 / 图表图片」这类服务端地址一律被浏览器拦下——
- * 页面源码本身完全正确，只是拿不到字节。这里把**宿主自己的来源**（页面来源与 API 基址）
- * 交给 CSP 的 `img-src` / `media-src`，其余远程地址仍然全部拒绝。
- *
- * 只取 `http:` / `https:` 的 origin：`apiBase` 带 `/admin-api` 这类前缀是常态，取来源即可；
- * 带内联凭据的条目直接拒绝，别把「用户名密码」混进 CSP。结果按字典序去重，
- * 保证同一份 appConfig 永远生成同一个 CSP 串。
- */
-export function hostResourceOrigins(appConfig, pageOrigin = globalThis.location?.origin) {
-  const candidates = [pageOrigin]
-  if (appConfig != null) {
-    if (typeof appConfig !== 'object') throw new Error('宿主 appConfig 必须是对象')
-    candidates.push(appConfig.apiBase)
-  }
-  const origins = new Set()
-  for (const candidate of candidates) {
-    if (typeof candidate !== 'string' || !candidate) continue
-    let url
-    try { url = new URL(candidate, pageOrigin || undefined) } catch { continue }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') continue
-    if (url.username || url.password) continue
-    origins.add(url.origin)
-  }
-  return Object.freeze([...origins].sort())
-}

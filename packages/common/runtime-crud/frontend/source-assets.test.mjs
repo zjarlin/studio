@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { RUNTIME_CRUD_SOURCE_APIS, createRuntimeCrudSourceService } from './source-assets.mjs'
 import { validateApiContent } from '../../online-openapi/frontend/api-content.mjs'
+import { hostApiRequest } from '../../online-openapi/frontend/host-api.mjs'
 import { createController, initialState } from './controller.mjs'
 
 const ok = { code: 'resource', option: { rowKey: 'id' }, permissions: { read: true, create: true, update: true, delete: true } }
@@ -17,15 +18,50 @@ test('五类声明方法/路径固定，资源只经编码参数传输，响应�
   await service.create(resource, { name: '中文' })
   await service.update(resource, { name: '中文' })
   await service.remove(resource, 7)
-  // 资源在这里统一编码：调用方传裸值，绝不传已编码成分（否则会被二次编码）。
-  const encoded = encodeURIComponent(resource)
+  // 适配层只校验、不编码：调用方传裸值，编码由 `hostApiRequest` 的占位符替换做**一次**。
+  // 这条断言钉住的是「交给 invokeApi 的就是裸值」——早先它被编码过一次，
+  // 再叠上占位符的编码就成了 `%25E8…`，被 `validateHostPath` 判成转义分隔符。
+  const bare = '设备 空间'
   assert.deepEqual(requests, [
-    { code: 'runtime_crud_metadata', variables: { resource: encoded } },
-    { code: 'runtime_crud_page', variables: { resource: encoded, params: { pageNo: 2 } } },
-    { code: 'runtime_crud_create', variables: { resource: encoded, data: { name: '中文' } } },
-    { code: 'runtime_crud_update', variables: { resource: encoded, data: { name: '中文' } } },
-    { code: 'runtime_crud_delete', variables: { resource: encoded, params: { id: 7 } } }
+    { code: 'runtime_crud_metadata', variables: { resource: bare } },
+    { code: 'runtime_crud_page', variables: { resource: bare, params: { pageNo: 2 } } },
+    { code: 'runtime_crud_create', variables: { resource: bare, data: { name: '中文' } } },
+    { code: 'runtime_crud_update', variables: { resource: bare, data: { name: '中文' } } },
+    { code: 'runtime_crud_delete', variables: { resource: bare, params: { id: 7 } } }
   ])
+})
+
+test('五条声明经真实 hostApiRequest 解析后只编码一次，中文与空格的资源名能发出去', () => {
+  // 端到端对拍：把适配层实际传出的 variables 喂给**生产同一份** `hostApiRequest`。
+  // 双重编码会在这里当场炸（`%25` 被判为转义分隔符），不必等浏览器预览。
+  const requests = []
+  const service = createRuntimeCrudSourceService(async (code, variables) => {
+    requests.push({ code, variables })
+    return {}
+  })
+  const byCode = new Map(RUNTIME_CRUD_SOURCE_APIS.map((asset) => [asset.code, asset.content]))
+  return (async () => {
+    await service.metadata('设备 空间')
+    await service.page('设备 空间', { pageNo: 1, pageSize: 10 })
+    await service.create('设备 空间', { name: '中文' })
+    await service.update('设备 空间', { name: '中文' })
+    await service.remove('设备 空间', 7)
+    const resolved = requests.map(({ code, variables }) => hostApiRequest(byCode.get(code), variables))
+    assert.deepEqual(
+      resolved.map((item) => item.url),
+      [
+        '/runtime-crud/%E8%AE%BE%E5%A4%87%20%E7%A9%BA%E9%97%B4/metadata',
+        '/runtime-crud/%E8%AE%BE%E5%A4%87%20%E7%A9%BA%E9%97%B4/page',
+        '/runtime-crud/%E8%AE%BE%E5%A4%87%20%E7%A9%BA%E9%97%B4/create',
+        '/runtime-crud/%E8%AE%BE%E5%A4%87%20%E7%A9%BA%E9%97%B4/update',
+        '/runtime-crud/%E8%AE%BE%E5%A4%87%20%E7%A9%BA%E9%97%B4/delete'
+      ]
+    )
+    // 每个 URL 里字符 `%` 只作为编码前缀出现，不存在 `%25`（双重编码的指纹）。
+    for (const item of resolved) assert.doesNotMatch(item.url, /%25/i)
+    assert.deepEqual(resolved[1].params, { pageNo: 1, pageSize: 10 })
+    assert.deepEqual(resolved[2].data, { name: '中文' })
+  })()
 })
 
 test('路径穿越、控制字符与非往返编码均明确拒绝，且不触达 invokeApi', async () => {
