@@ -1,5 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import { EntityManager, type AnyModel, type SqlClient } from '@ts-grm/core'
+import { dto, EntityManager, type AnyModel, type SqlClient } from '@ts-grm/core'
 import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
 import { classifyDatabaseError } from './errors.ts'
@@ -8,17 +8,30 @@ import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession
 import { postgresDriver } from './driver/postgres.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
+import { createReadPort, type ReadPort } from './read.ts'
 
-export type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession, WriteStatement } from './contract.ts'
+export type {
+  DbConnectOptions,
+  DbConnection,
+  DbDriver,
+  DbOpenContext,
+  DbSession,
+  PlaceholderStyle,
+  WriteStatement,
+} from './contract.ts'
 export type { SqlClient } from '@ts-grm/core'
 export { placeholderOf } from './contract.ts'
 export { createWriteExecutor } from './write.ts'
-export type { WriteExecutor, WriteResult } from './write.ts'
+export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
+export { createReadPort } from './read.ts'
+export type { ReadPort } from './read.ts'
 export { useSqlJsDatabase } from './driver/sqljs.ts'
 export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
 export { sqljsDriver } from './driver/sqljs.ts'
 export { postgresDriver } from './driver/postgres.ts'
 export { auditFields } from './embeds.ts'
+export { textOf, textColumnOf } from './text.ts'
+export type { TextProjection } from './text.ts'
 
 /** 全局过滤器注册函数。模型集合重建后会重新执行一遍。 */
 export type FilterSetup = (filters: GlobalFilterManager) => void
@@ -63,6 +76,18 @@ export const Config = z.object({
     })
     .prefault({}),
 })
+
+/**
+ * 装配层**传进来**的形状（校验前）。子字段有默认值，所以调用方可以只写
+ * `{ driver: 'sqljs' }` 或 `{ options: { database: 'x' } }`。
+ *
+ * 为什么 `ctx.plugin(Db, …)` 收的是它而不是 {@link DbConfig}：Cordis 的
+ * `GetPluginConfig` 从**构造函数的参数类型**推导，`static Config` 只用于运行期校验。
+ * 参数写成校验后的全量类型时，装配处必须把 `max` / `statementTimeoutMillis`
+ * 这些默认值逐个写全，否则报 TS2740「missing the following properties」——
+ * 症状是「schema 明明给了 default，调用方还是嫌参数不全」。
+ */
+export type DbConfigInput = z.input<typeof Config>
 
 export type DbConfig = z.output<typeof Config>
 
@@ -133,9 +158,12 @@ export class Db extends Service {
    */
   readonly config: DbConfig
 
-  constructor(ctx: Context, config: DbConfig) {
+  constructor(ctx: Context, config: DbConfigInput) {
     super(ctx, 'db')
-    this.config = config
+    // 在这里跑一次 schema：`ctx.plugin(Db, …)` 用 `static Config` 校验过一次，
+    // 但 `new Db(ctx, config)` 这条路径（用例、装配层的直接构造）不经过 Cordis。
+    // 两处都要拿到补齐默认值的对象，否则 `config.options.max` 会是 undefined。
+    this.config = Config.parse(config)
 
     // 内置方言先就位；外部插件可以用同名 useDriver() 覆盖（压在上层，卸载后回落到内置）。
     // sqljs 也内置：浏览器形态与服务端形态共用同一份服务代码，只是选不同驱动，
@@ -279,9 +307,25 @@ export class Db extends Service {
    *
    * 与 `client()` 分开取，理由见 `write.ts` 的文件头：
    * 「读走 ORM」与「写走参数化 SQL」是本轮的**定稿口径**，不是过渡形态。
+   * 上游 `SqlClient.save()` 在 `@ts-grm/sql@0.0.13` 里是
+   * `async save() { throw new Error("UnsupportedOperation") }`，真库实测过；
+   * 这一层落成后调用方签名不变，等上游补上实现再把这层缩成一次转交即可。
    */
   writes(driver?: string): WriteExecutor {
     return createWriteExecutor(this, driver)
+  }
+
+  /**
+   * 读侧：按模型声明一个**视图**，之后所有读都用它。
+   *
+   * 为什么把 `dto.view` 包一层而不是让业务包自己调：视图决定「哪些列会被 SELECT」，
+   * 而 ts-grm 的 `dto.view(model, c => [...])` 只是**声明**，真正发 SQL 的是
+   * `findMany(view, …)`。两者必须成对使用 —— 把 `findMany` 收进服务后，
+   * 业务侧拿到的读入口是 `db.reads(model, view)`，写不出「拿模型直接 find」那种
+   * 会选错列的调用。
+   */
+  reads<View extends ReturnType<typeof dto.view>>(view: View, driver?: string): ReadPort<View> {
+    return createReadPort(this, driver, view)
   }
 
   /**
@@ -445,7 +489,7 @@ declare module '@deepseek-ai/cordis' {
 export const name = 'zjarlin/grm-db'
 export const provide = 'db'
 
-export function apply(ctx: Context, config: DbConfig): void {
+export function apply(ctx: Context, config: DbConfigInput): void {
   ctx.plugin(Db, config)
 }
 

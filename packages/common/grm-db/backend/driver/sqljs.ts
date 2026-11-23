@@ -16,6 +16,15 @@ export interface SqlJsDatabase {
   prepare(sql: string): SqlJsStatement
   export(): Uint8Array
   close(): void
+  /**
+   * 上一条语句改动的行数。
+   *
+   * **不能省**：`prepare/step` 对 `insert` / `update` / `delete` 不产出任何行，
+   * 拿 `rows.length` 当 `rowCount` 会恒得 0 —— 实测症状是「PG 上 `rowCount: 1`、
+   * sql.js 上 `rowCount: 0`」，而业务侧用它判断「命中没有」，于是同一个
+   * 写端点只在浏览器形态看起来「什么都没改」。
+   */
+  getRowsModified?(): number
 }
 
 export interface SqlJsStatement {
@@ -223,7 +232,13 @@ async function runQuery(
       }
       rows.push(row)
     }
-    return { rows: rows as never[], rowCount: rows.length }
+    // 有行 ⇒ 是 SELECT / `RETURNING`，`rowCount` 就是行数；
+    // 没行 ⇒ 是纯写语句，只有 `getRowsModified()` 知道命中几行。
+    // 两者都取不到时回 0（`sql.js` 的 `getRowsModified` 是可选成员，
+    // 但实测 1.16 有这个成员；缺失时报 0 而不是瞎猜行数）。
+    const modified = database.getRowsModified?.()
+    const rowCount = rows.length > 0 ? rows.length : (modified ?? 0)
+    return { rows: rows as never[], rowCount }
   } finally {
     statement.free()
   }

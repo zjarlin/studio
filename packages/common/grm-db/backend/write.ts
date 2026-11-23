@@ -71,6 +71,24 @@ export interface WriteExecutor {
     sql: string,
     params?: readonly unknown[],
   ): Promise<WriteResult<R>>
+
+  /**
+   * 在一个事务里跑 `fn`；`fn` 抛错则整批回滚。
+   *
+   * 为什么必须在这里而不是让调用方拿 `Db.transaction()`：一次 `create` 往往要写
+   * 主行 + 若干关联表。逐条自动提交会让「主行成功、关联表失败」留下半条数据，
+   * 而这种残留不会报错、只会让后续读到一个不完整的对象。把入口收在这里，
+   * 「哪些写是原子的」在调用点上就能看出来。
+   */
+  atomic<T>(fn: (session: DbSession) => Promise<T>): Promise<T>
+
+  /**
+   * 事务内的同一个端口（语句走 `session`，SQL 构造一行不变）。
+   *
+   * `session.sql` 是绑在同一事务上的 ts-grm 客户端，所以写完之后可以直接用它读回
+   * 未提交的行 —— 不需要「插一条再查一次池」那种会读到旧快照的写法。
+   */
+  inTransaction(session: DbSession): WriteExecutor
 }
 
 export interface InsertOptions {
@@ -99,56 +117,67 @@ export interface WriteWhere {
 
 /** 从 `Db` 造一个写入端口。 */
 export function createWriteExecutor(db: Db, driver?: string): WriteExecutor {
-  const named = driver
-  const connectionOf = (): DbConnection => db.connection(named)
+  const connectionOf = (): DbConnection => db.connection(driver)
   /** 池上执行：每条语句可能落到不同连接，这是 `query()` 的语义。 */
   const poolRun: RunFunction = async (statement) =>
     await connectionOf().query(statement.sql, statement.params)
-  /** 本方言的占位符风格；每个 `run` 各自的连接都一样（同名驱动只有一个池）。 */
+  /** 本方言的占位符风格；同名驱动只有一个池，风格与具体连接无关。 */
   const styleOf = (): PlaceholderStyle => connectionOf().placeholder
-  /** 事务里执行：落在**同一条**已签出的会话上。 */
-  const sessionRun = (session: DbSession): RunFunction => async (statement) =>
-    await session.query(statement.sql, statement.params)
 
-  const executor = portOf(poolRun, styleOf)
-
-  // 事务版本：需要「主行 + 关联表」一起成立时用它。
-  // 单独挂而不是替换上面的方法：不做事务的单条写很常见，
-  // 让调用方显式选 `inTransaction`，读代码时能看出哪些写是原子的。
-  return Object.assign(executor, {
-    /**
-     * 在事务里跑；会话上的 `sql` 可用于读回（能看到未提交的行）。
-     *
-     * 写侧**必须**有这条路：一次 `create` 往往要写主行 + 若干关联表，
-     * 逐条自动提交会让「主行成功、关联表失败」留下半条数据。
-     */
+  return {
+    ...columnPort(poolRun, styleOf),
+    /** 在事务里跑；`fn` 抛错则整批回滚。 */
     atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> =>
-      await db.transaction(fn, named),
+      await db.transaction(fn, driver),
     /**
      * 事务内的同一个端口。
      *
      * 为什么不是「换个连接的同一个端口」：`DbConnection` 是池，池上每条语句
      * 都可能落到不同连接。要「这几条语句在同一个事务里」，只能换掉**执行器**，
-     * SQL 构造一行都不变 —— 这正是 {@link portOf} 存在的理由：`run` 是可换的，
-     * 语句生成只有一份。复制一份 SQL 拼接（`insertWith` / `updateWith` 那一套）
-     * 会让「池上的 SQL」与「事务里的 SQL」在两次修改后悄悄分叉，而症状是
-     * 「单独跑对、一进事务就错列」。
+     * SQL 构造一行都不变 —— 这正是 {@link columnPort} 存在的理由：`run` 是可换的，
+     * 语句生成只有一份。复制一份 SQL 拼接会让「池上的 SQL」与「事务里的 SQL」
+     * 在两次修改后悄悄分叉，而症状是「单独跑对、一进事务就错列」。
      */
-    inTransaction: (session: DbSession): WriteExecutor => portOf(sessionRun(session), styleOf),
-  })
+    inTransaction: (session: DbSession): WriteExecutor => {
+      const run = sessionRunOf(session)
+      return {
+        ...columnPort(run, styleOf),
+        // 已经在事务里：不再开一个新事务（PG 上是 savepoint，sql.js 上
+        // `begin` 套 `begin` 直接语法错）。直接把当前会话交给回调。
+        atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> => await fn(session),
+        inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf),
+      }
+    },
+  }
+}
+
+/** 会话上的执行器：落在**同一条**已签出的连接上。 */
+function sessionRunOf(session: DbSession): RunFunction {
+  return async (statement) => await session.query(statement.sql, statement.params)
+}
+
+/** 事务端口：`atomic` 退化为「不换边界」，`inTransaction` 允许继续换会话（savepoint 场景）。 */
+function sessionPort(session: DbSession, styleOf: () => PlaceholderStyle): WriteExecutor {
+  return {
+    ...columnPort(sessionRunOf(session), styleOf),
+    atomic: async <T>(fn: (inner: DbSession) => Promise<T>): Promise<T> => await fn(session),
+    inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf),
+  }
 }
 
 /** 一次写入的执行器：把语句送到某个具体媒介（池 / 会话）。 */
 type RunFunction = <R extends object>(statement: WriteStatement) => Promise<WriteResult<R>>
 
 /**
- * 用给定执行器与占位符风格造一个写入端口。
+ * 用给定执行器与占位符风格造一个**列级**端口（五个语句方法）。
  *
- * 单条 SQL 的构造只在**这里**发生一次：`createWriteExecutor()` 的池版本与
- * `inTransaction()` 的会话版本都用它，所以两边的 INSERT / UPDATE / DELETE
- * 语句逐字相同。
+ * 单条 SQL 的构造只在**这里**发生一次：池版本与事务版本都用它，所以两边的
+ * INSERT / UPDATE / DELETE 语句逐字相同。
  */
-function portOf(run: RunFunction, styleOf: () => PlaceholderStyle): WriteExecutor {
+function columnPort(
+  run: RunFunction,
+  styleOf: () => PlaceholderStyle,
+): Omit<WriteExecutor, 'atomic' | 'inTransaction'> {
   return {
     async insert(model, values, options) {
       const entity = metadataOf(model)
