@@ -77,7 +77,7 @@ export class ExampleHeader extends MarketPluginStarter {
 **由页面选壳，不由设备选壳。** 普通后台页在手机上仍是窄屏 `AdminLayout`，保留后台的设置和抽屉。现场业务页面在自己的页面锚点上声明（菜单页面必须走这条路，因为它的路由是运行期按数据库行动态挂载的）：
 
 ```vue
-<div v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }">
+<div v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true, mobileFooter: true }">
 ```
 
 不进菜单的独立页面（手写路由、没有构建期声明）仍可用组件选项：
@@ -89,6 +89,7 @@ defineOptions({ name: 'ExampleFieldTask', layout: 'mobile' })
 ```
 
 两条路的优先级：`route.meta.mobileScreen === true` 优先，其次看组件选项，都没有就是 `AdminLayout`。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+移动页底栏默认关闭；页面需要注册型底栏时，也要在页面锚点显式声明 `mobileFooter: true`。
 
 在上面的 `@Single(MarketPluginStarter)` 类的 `apply(ctx)` 内直接注册移动壳专用槽。两端共用同一个 Cordis 注册表，但不混用槽；`visible` 不匹配时连组件都不创建：
 
@@ -106,7 +107,8 @@ ctx.layout.register(MOBILE_FOOTER_SLOT, {
 这是本包最容易做错的一处，所以写成硬约定：
 
 - **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MOBILE_HEADER_SLOT`、可选导航区 `MOBILE_NAV_SLOT`、正文、可选底栏 `MOBILE_FOOTER_SLOT`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
-- **宿主装了 Vant 才有一个默认底栏。** 底栏没有注册型贡献时，若宿主已注册 `van-tabbar`，`MobileLayout` 渲染“主页 / 我的”两个固定项（`/m/home`、`/m/profile`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；一旦有注册型底栏贡献就以注册的为准，两者不会同时出现。
+- **底栏默认关闭。** 页面在自己的 `v-meta` 显式声明 `mobileFooter: true` 才显示底栏；没有注册型贡献时，若宿主已注册 `van-tabbar`，则显示“主页 / 我的”两个固定项（`/m/home`、`/m/me`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；有注册型底栏贡献时以注册的为准，两者不会同时出现。
+- `mobileFooter` 未声明与 `false` 都隐藏该页的默认 Tabbar 和注册型底栏；需要底栏的页面必须显式写 `true`。
 - **要菜单就读同一份。** `SessionLayout` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `inject(MENU_ITEMS)` 即可，不需要、也不允许自己再遍历一次菜单树。
 - **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。
 - 移动端想少一个入口：不注册 `MOBILE_NAV_SLOT`，或注册的组件里不渲染那一条。**不要**给菜单行加字段，也**不要**在菜单渲染处按屏宽过滤 —— 屏宽决定「这个壳长什么样」，不决定「这条菜单存不存在」。

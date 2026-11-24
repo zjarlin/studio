@@ -1234,6 +1234,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     }
   }
   const fields = raw.fields
+  const mobileFooter = metaBoolean(fields, 'mobileFooter')
   return {
     metaId: draft.metaId,
     packageName: raw.packageName,
@@ -1252,6 +1253,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     permission: raw.permission,
     // 移动业务壳（现场页）标记：只对页面有意义，目录/按钮恒为 false。
     mobileScreen: metaBoolean(fields, 'mobileScreen') === true,
+    ...(mobileFooter === undefined ? {} : { mobileFooter }),
   }
 }
 

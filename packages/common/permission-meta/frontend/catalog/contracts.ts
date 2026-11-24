@@ -22,6 +22,8 @@ export interface MenuDeclaration {
   permission: string
   /** 移动业务壳（现场页）标记；目录与按钮恒为 false。 */
   mobileScreen: boolean
+  /** 移动业务壳底栏开关；true 显示，未声明或 false 隐藏。 */
+  mobileFooter?: boolean
 }
 
 /** 宿主后端消费的菜单目录载荷；扩展数据不进入这个对象。 */

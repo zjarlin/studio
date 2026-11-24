@@ -352,6 +352,7 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `parent` | string | 页面 / 目录 | 父目录的绝对 URL，用来**钉住目录地址**（见下）。写在一页上，整组页面都跟着走 |
 | `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
 | `mobileScreen` | boolean | 页面 | `true` = 这一页渲染在移动业务壳里（现场页），不挂后台侧栏与页签。见「移动业务壳」 |
+| `mobileFooter` | boolean | 页面 | `true` = 显示这一页移动业务壳的默认 Tabbar 或注册型底栏；未声明或 `false` = 隐藏 |
 | `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载） |
 | `disabled` | boolean | 页面 / 目录 | `true` = 菜单停用（`status = 0`） |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
@@ -383,7 +384,7 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 ```vue
 <template>
   <!-- 整页渲染在 MobileLayout 里；顶栏与底部操作区由插槽插件提供 -->
-  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }" />
+  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true, mobileFooter: true }" />
 </template>
 ```
 
@@ -391,13 +392,14 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 `AdminLayout`），不影响菜单树：菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
 移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
 「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
+移动页底栏默认关闭。需要显示默认 Tabbar 或注册型底栏时，在同一页面锚点声明 `mobileFooter: true`；未声明与 `false` 都隐藏，只影响该页。
 
 链路是三段，缺一段就不生效：
 
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.mobileScreen`（构建产物 `virtual:page-catalog`） |
-| 路由 | 宿主 `ui/src/router.ts` 的 `installMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由 `meta.mobileScreen` |
+| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.mobileScreen` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
+| 路由 | 宿主 `ui/src/router.ts` 的 `installMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由 `meta.mobileScreen` / `mobileFooter` |
 | 选壳 | `@zjarlin/layout/SessionLayout.vue` 的 `isMobilePage` | `meta.mobileScreen === true` 时渲染 `MobileLayout` |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、

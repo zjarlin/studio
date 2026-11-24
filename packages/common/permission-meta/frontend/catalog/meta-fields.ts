@@ -60,6 +60,11 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
     summary: 'true = 这一页渲染在移动业务壳里（现场页），不挂管理后台的侧栏与页签',
     scope: ['page'],
   },
+  mobileFooter: {
+    type: 'boolean',
+    summary: 'true = 显示移动业务壳底栏；未声明或 false = 隐藏',
+    scope: ['page'],
+  },
 
   // ---- 后端菜单配置 ----
   icon: { type: 'string', summary: '菜单图标；以后端菜单配置为准，v-meta 只作首扫默认值', backendOwned: true },
