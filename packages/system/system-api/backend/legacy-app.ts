@@ -1,7 +1,8 @@
 import {
   isPlatformError,
+  isRawRouteResponse,
   platformError,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
@@ -125,7 +126,29 @@ export class LegacyHttpApplication {
         isHead ? new Request(request, { method: 'GET' }) : request,
         context,
         path,
+        // 原始方法要**跟着走**：重派之后处理器看到的是 `GET`，而 HEAD 与 GET 在
+        // 协议上确实有不同结果（`/infra/file/content/{id}` + `Range` 时 GET 是 206、
+        // HEAD 是 200，`/root/wt-probe/f18.py`）。交给 `RouteApp.handle` 的
+        // `originalMethod`，由它挂到转发请求的符号上（见 `platform-http` 的
+        // `ROUTE_ORIGINAL_METHOD`）—— 不走请求头，那条通道客户端能伪造。
+        isHead ? 'HEAD' : undefined,
       )
+      /**
+       * 字节端点：处理器给的 `Response` 原样交出去。
+       *
+       * 为什么这一支必须在信封之前：`successEnvelope(new Uint8Array([1,2,3]))` 会
+       * 序列化成 `{"0":1,"1":2,"2":3}`，而 `206` / `ETag` / `Content-Range` /
+       * `Content-Disposition` 全被丢掉 —— 文件下载与 Range 断点续传整体失效，
+       * 而**状态码仍是 200**，前端只会看到「图片裂了」。
+       *
+       * `HEAD` 仍按 Ktor `AutoHeadResponse` 的形状处理：头保留、体丢掉
+       * （`/infra/file/content/{id}` 的 HEAD 在 JVM 上是 `200` + `Content-Length: 20`，
+       * 见 `/root/wt-probe/f9.py`）。
+       */
+      if (isRawRouteResponse(payload)) {
+        if (!isHead) return payload.response
+        return new Response(null, { status: payload.response.status, headers: payload.response.headers })
+      }
       const response = jsonResponse(successEnvelope(payload))
       if (!isHead) {
         return response
@@ -205,7 +228,7 @@ export class LegacyHttpApplication {
    * 自带 `visit-tenant-id` 就能读到整张表。现在改成：命中受保护路由却拿不到主体，
    * 直接 401。
    */
-  private async contextOf(request: Request, route: LegacyRouteSpec): Promise<CallContext> {
+  private async contextOf(request: Request, route: LegacyRouteSpec): Promise<HttpContext> {
     if (route.anonymous === true) {
       return this.options.contexts.anonymous(request.headers)
     }
@@ -230,8 +253,19 @@ export class LegacyHttpApplication {
    * 「一个功能一个包」在此失效，也让 404/405 的判据分裂成两份
    * （`BUILTIN_ROUTES` 静态声明 + 分支实现），只能靠一条用例守同步。
    */
-  private async dispatch(request: Request, context: CallContext, path: string): Promise<unknown> {
-    return this.moduleDispatch(request, context, path, new URL(request.url).searchParams)
+  private async dispatch(
+    request: Request,
+    context: HttpContext,
+    path: string,
+    originalMethod?: string,
+  ): Promise<unknown> {
+    return this.moduleDispatch(
+      request,
+      context,
+      path,
+      new URL(request.url).searchParams,
+      originalMethod,
+    )
   }
 
   /**
@@ -243,9 +277,10 @@ export class LegacyHttpApplication {
    */
   private async moduleDispatch(
     request: Request,
-    context: CallContext,
+    context: HttpContext,
     path: string,
     query: URLSearchParams,
+    originalMethod?: string,
   ): Promise<unknown> {
     const modules = this.options.modules ?? []
     const candidates = modules
@@ -264,7 +299,14 @@ export class LegacyHttpApplication {
     const legacyInput: LegacyRouteRequest = { request, context, path, query }
     for (const module of candidates) {
       const result = isRouteApp(module)
-        ? await module.handle({ request, path, query, context })
+        ? await module.handle({
+          request,
+          path,
+          query,
+          context,
+          ...(originalMethod === undefined ? {} : { originalMethod }),
+          // `exactOptionalPropertyTypes` 下不能显式传 `undefined`，所以用展开。
+        })
         : await module.handle(legacyInput)
       if (result !== NOT_HANDLED) {
         return result

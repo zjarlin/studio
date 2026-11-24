@@ -1,6 +1,6 @@
 # @zjarlin/entity-model
 
-系统域实体模型：`SYSTEM_ENTITIES` 里 17 张系统表的**纯数据列声明**，加上方言安全的数值归一。
+系统域实体模型：`SYSTEM_ENTITIES` 里 18 张系统表的**纯数据列声明**，加上方言安全的数值归一。
 
 实体按**列能力（trait）组合**声明，而不是继承一份固定的 `BaseEntity`：
 `SNOWFLAKE_ID` / `CREATE_TIME` / `UPDATE_TIME` / `AUDIT_STAFF` / `TENANT` / `LOGICAL_DELETED`
@@ -21,14 +21,14 @@
 
 把实体放在功能包里也不可行：`system-area` 要 `Area`、`system-user` 要
 `SystemDept` / `SystemRole` / `SystemMenu`，`system-foundation` 要 `DictType` / `SystemConfig`。
-按功能包各放一半会得到 17 个共用实体的三份声明，而三份声明的列类型一旦漂移，
+按功能包各放一半会得到 18 个共用实体的三份声明，而三份声明的列类型一旦漂移，
 症状是「某个模块读出来的编号少了三位」，不是编译错。
 
 ## 公共 API
 
 | 分组 | 导出 | 说明 |
 | --- | --- | --- |
-| 实体 | `SYSTEM_ENTITIES` | 全部 17 个实体，按登记顺序（顺序只影响 `INSERT` 的列序） |
+| 实体 | `SYSTEM_ENTITIES` | 全部 18 个实体，按登记顺序（顺序只影响 `INSERT` 的列序） |
 | 实体 | `SystemDept` `SystemUser` `SystemMenu` `SystemRole` `Area` `Post` `DictData` `DictType` `SystemConfig` `MenuMetadata` `LowcodeRuntimeContract` `RuntimeResource` `RoleMenuMapping` `SystemUserRole` `SystemUserDept` `SystemUserPost` `SystemUserPreference` | 单表声明（`query(` 的模型名就是它的 `name`） |
 | 声明 | `defineEntity(name, table, traits, columns)` | trait 序列 + 自有列 → `EntityDefinition`（trait 已展开） |
 | 声明 | `traitsOf(columns)` / `descriptorOf(definition)` / `entityFromDescriptor(descriptor)` | 反推能力 / 折叠成可 JSON 往返的形态 / 重建 |
@@ -99,7 +99,7 @@ cd studio/packages/common/entity-model && bun x tsc --noEmit -p tsconfig.json   
 cd studio/packages/common/entity-model && bun test tests                        # 39 pass / 0 fail / 878 expect
 ```
 
-真库那一侧的闭环（两种方言 × 真实迁移链 × 全部 17 张表的列集合）在宿主：
+真库那一侧的闭环（两种方言 × 真实迁移链 × 全部 18 张表的列集合）在宿主：
 
 ```bash
 cd backend-ts && bun test tests/database/entity-model-bridge.test.ts

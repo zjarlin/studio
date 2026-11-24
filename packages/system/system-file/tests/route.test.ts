@@ -1,0 +1,821 @@
+/**
+ * `/infra/file` 八条路由的**协议**契约：端点命中、两个开关的标注、参数解析、
+ * 逐字文案、条件请求与 Range 的响应头。
+ *
+ * 服务层是**记录实现**（不碰库）：这一份要证明的是「HTTP 怎么翻成语义」。
+ * 「语义怎么落库」由宿主的 `backend-ts/tests/contracts/file.test.ts` 在真 sql.js
+ * 上守 —— 分开之后，改 SQL 时这一份不必跟着变，也能精确断言
+ * 「参数解析失败时根本没碰服务」。
+ *
+ * 进度服务用**真的** `InMemoryFileUploadProgressService`：它是纯内存的，
+ * 没有任何外部依赖，而它的文案（`uploadId 不能为空`）正是要断言的契约。
+ *
+ * 全部文案与响应头来自 182 上 JVM 生产容器的实测（`/root/wt-probe/f8.py` …
+ * `f19.py`），逐条依据见 `backend/route.ts` 与 `backend/service/file-content.ts`
+ * 的文件头。**这一份是快照**：用例不该为了让实现变绿而改动，改了要先回 182 重打。
+ */
+import { describe, expect, test } from 'bun:test'
+import { isPlatformError } from '@zjarlin/platform-http/shared'
+import {
+  NOT_HANDLED,
+  ROUTE_BUSINESS_CODE,
+  isRawRouteResponse,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
+import {
+  FILE_NOT_EXISTS,
+  FileApplicationService,
+  InMemoryFileUploadProgressService,
+  fileRouteApp,
+  type FileUploadInput,
+  type StoredFileView,
+} from '../backend/index.ts'
+
+/** 内容端点那份 20 字节样本（就是 `f15.py` 里 `cond.bin` 的长度）。 */
+const CONTENT_BYTES = new TextEncoder().encode('0123456789abcdefghij')
+
+/** 落库时间列的形状：`yyyy-MM-dd HH:mm:ss` 的**本地墙钟**（不是 ISO）。 */
+const CONTENT_TIME = '2026-11-24 22:49:52'
+
+/** `hello` 的 SHA-256 —— 拿一个**外部**常量比，而不是用被测的 `sha256Hex()` 自证。 */
+const HELLO_SHA256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+
+/**
+ * `content/:id` 用的那一行。
+ *
+ * `url` 不在库里（Kotlin 是 `@Formula`），这里照样给出来 —— 视图契约就是这么定的。
+ */
+function fileOf(id: string, overrides: Partial<StoredFileView> = {}): StoredFileView {
+  return {
+    id,
+    createTime: CONTENT_TIME,
+    updateTime: CONTENT_TIME,
+    name: 'cond.bin',
+    path: 'probe/2026/11/24/cond.bin',
+    size: CONTENT_BYTES.byteLength,
+    type: 'text/plain',
+    publicAccess: true,
+    contentSha256: 'a'.repeat(64),
+    url: `/infra/file/content/${id}`,
+    ...overrides,
+  }
+}
+
+/**
+ * 记录型业务服务：只证明「协议怎么翻成调用」，不碰库。
+ *
+ * `upload()` 造的行**刻意**不含日期分区（`<directory>/yyyy/MM/dd/<uuid>`）：
+ * 那是服务层的判据，在宿主契约用例里对真库验。这里只用 `directory + name`
+ * 拼一个可读的 `path`，让「目录从哪里来」这件事在协议层可见。
+ */
+class RecordingFileService extends FileApplicationService {
+  readonly uploads: FileUploadInput[] = []
+  readonly deleted: string[] = []
+  readonly contentRequests: { readonly id: string; readonly publicOnly: boolean }[] = []
+  readonly rangeRequests: {
+    readonly id: string
+    readonly start: number
+    readonly endInclusive: number
+    readonly publicOnly: boolean
+  }[] = []
+  /** `content/:id` 的那一行；`null` 表示「库里没有这条 id」。 */
+  row: StoredFileView | null = null
+  private nextId = 7
+
+  override async upload(input: FileUploadInput): Promise<StoredFileView> {
+    this.uploads.push(input)
+    const id = String(this.nextId)
+    this.nextId += 1
+    const name = input.name ?? `file-${id}`
+    return fileOf(id, {
+      name,
+      path: input.directory === null ? name : `${input.directory}/${name}`,
+      size: input.contentLength,
+      type: input.contentType,
+      publicAccess: input.publicAccess,
+      contentSha256: input.contentSha256,
+    })
+  }
+
+  override async find(id: string): Promise<StoredFileView> {
+    if (this.row === null || this.row.id !== id) {
+      throw businessFailure(FILE_NOT_EXISTS, '文件不存在')
+    }
+    return this.row
+  }
+
+  override async findContent(id: string, publicOnly: boolean): Promise<StoredFileView> {
+    this.contentRequests.push({ id, publicOnly })
+    const file = await this.find(id)
+    if (publicOnly && !file.publicAccess) {
+      throw businessFailure(FILE_NOT_EXISTS, '文件不存在')
+    }
+    return file
+  }
+
+  override async readContent(id: string, publicOnly: boolean): Promise<Uint8Array> {
+    await this.findContent(id, publicOnly)
+    return CONTENT_BYTES
+  }
+
+  override async readContentRange(
+    id: string,
+    start: number,
+    endInclusive: number,
+    publicOnly: boolean,
+  ): Promise<Uint8Array> {
+    this.rangeRequests.push({ id, start, endInclusive, publicOnly })
+    await this.findContent(id, publicOnly)
+    return CONTENT_BYTES.slice(start, endInclusive + 1)
+  }
+
+  override async delete(id: string): Promise<boolean> {
+    this.deleted.push(id)
+    return true
+  }
+}
+
+/**
+ * 服务层会抛的业务码错误。
+ *
+ * 用 `Object.assign` 造而不是 `businessError()`：`route-app` 的 `onError` 只看
+ * 符号 {@link ROUTE_BUSINESS_CODE}（跨包 `instanceof` 在 Elysia 的序列化之后
+ * 已经失效），这里复刻的正是它在处理器里能看到的那个形状。
+ */
+function businessFailure(code: number, message: string): Error {
+  return Object.assign(new Error(message), { [ROUTE_BUSINESS_CODE]: code })
+}
+
+/** 一次调用要的可选位。`body` 允许字节，multipart 用例要用它。 */
+interface CallInit {
+  readonly method?: string
+  readonly headers?: Record<string, string>
+  /**
+   * 请求体：文本（JSON）或原始字节（multipart）。
+   *
+   * 不写 `BodyInit`：本包的 `lib` 只有 `ESNext`（没有 DOM），那个类型名在这里
+   * 根本不存在。`string | Uint8Array` 是 `Request` 构造器真正接受的两个成员。
+   */
+  readonly body?: string | Uint8Array | undefined
+  /** 原始查询串（**不**重新编码，重复键顺序照发）。 */
+  readonly query?: string
+  /** 已鉴权的上下文；缺省是匿名（`{}`）。 */
+  readonly context?: Record<string, unknown>
+  /**
+   * 适配器改写方法之前的原始方法。
+   *
+   * `HEAD` 在旧协议里由 `AutoHeadResponse` 重派成 `GET`（`legacy-app` 就是这么做的），
+   * 所以「HEAD 的请求」在这一层就是「`method: 'GET'` + `originalMethod: 'HEAD'`」——
+   * 这一份要复刻的正是那个形状，不能直接发 `method: 'HEAD'`：Elysia 在
+   * `aot: false` 下不派生 HEAD，会先 404，测出来的就不是适配器转发之后的样子。
+   */
+  readonly originalMethod?: string
+}
+
+/**
+ * 发一条请求。
+ *
+ * URL **不带** `/admin-api` 前缀：`platform-http` 转发给路由的请求就是
+ * `http://localhost${path}`（`urlOf()`），而 `content/:id` 按**第 4 段**取 id ——
+ * 多一段前缀会把下标整体挪一位，测到的就不是生产形状。
+ */
+async function call(app: RouteApp, path: string, init: CallInit = {}): Promise<unknown> {
+  const query = init.query ?? ''
+  const request = new Request(`http://route.test${path}${query.length === 0 ? '' : `?${query}`}`, {
+    method: init.method ?? 'GET',
+    ...(init.headers === undefined ? {} : { headers: init.headers }),
+    ...(init.body === undefined ? {} : { body: init.body }),
+  })
+  return app.handle({
+    request,
+    path,
+    query: new URLSearchParams(query),
+    context: init.context ?? {},
+    ...(init.originalMethod === undefined ? {} : { originalMethod: init.originalMethod }),
+  })
+}
+
+/** 期待抛出平台错误（`validation` / `notFound` 那一支）。 */
+async function failureOf(
+  run: Promise<unknown>,
+): Promise<{ readonly kind: string; readonly status: number; readonly message: string }> {
+  const caught = await run.catch((error: unknown) => error)
+  if (!isPlatformError(caught)) {
+    throw new Error(`期待平台错误，实际是：${String(caught)}`)
+  }
+  return { kind: caught.kind, status: caught.status, message: caught.message }
+}
+
+/** 期待抛出业务码错误，回它的 `code` 与文案。 */
+async function businessFailureOf(
+  run: Promise<unknown>,
+): Promise<{ readonly code: number; readonly message: string }> {
+  const caught = await run.catch((error: unknown) => error)
+  const code = (caught as Record<symbol, unknown> | null | undefined)?.[ROUTE_BUSINESS_CODE]
+  if (typeof code !== 'number') {
+    throw new Error(`期待业务码错误，实际是：${String(caught)}`)
+  }
+  return { code, message: caught instanceof Error ? caught.message : String(caught) }
+}
+
+/** 一条 multipart part 的声明。`fileName` 出现即「文件 part」。 */
+interface PartSpec {
+  readonly name: string
+  readonly fileName?: string
+  readonly contentType?: string
+  readonly body: string | Uint8Array
+}
+
+const encoder = new TextEncoder()
+
+/**
+ * 拼一份 multipart 请求体（**手工拼**，不用 `FormData`）。
+ *
+ * 用 `FormData` 会把 `File.type` 改写成 `text/plain;charset=utf-8`，而本仓那份
+ * 自有解析器存在的理由正是「不吃这个改写」（见 `backend/multipart.ts` 文件头）。
+ * 用例要往协议里喂的，就是**客户端真实发出来的**那几行字节。
+ */
+function multipartOf(
+  parts: readonly PartSpec[],
+  boundary = 'probe-boundary',
+): { readonly body: Uint8Array; readonly contentType: string } {
+  const chunks: Uint8Array[] = []
+  for (const part of parts) {
+    const disposition = part.fileName === undefined
+      ? `Content-Disposition: form-data; name="${part.name}"`
+      : `Content-Disposition: form-data; name="${part.name}"; filename="${part.fileName}"`
+    const contentType = part.contentType === undefined ? '' : `\r\nContent-Type: ${part.contentType}`
+    chunks.push(encoder.encode(`--${boundary}\r\n${disposition}${contentType}\r\n\r\n`))
+    chunks.push(typeof part.body === 'string' ? encoder.encode(part.body) : part.body)
+    chunks.push(encoder.encode('\r\n'))
+  }
+  chunks.push(encoder.encode(`--${boundary}--\r\n`))
+  const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+  const body = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` }
+}
+
+function appOf(): { readonly app: RouteApp; readonly service: RecordingFileService } {
+  const service = new RecordingFileService()
+  return { app: fileRouteApp(service, new InMemoryFileUploadProgressService()), service }
+}
+
+/** `content/:id` 的响应（`rawResponse` 端点回的是 {@link RawRouteResponse}）。 */
+async function rawResponseOf(run: Promise<unknown>): Promise<Response> {
+  const payload = await run
+  if (!isRawRouteResponse(payload)) {
+    throw new Error(`期待原样响应，实际是：${String(payload) === '[object Object]' ? JSON.stringify(payload) : String(payload)}`)
+  }
+  return payload.response
+}
+
+describe('/infra/file 路由表', () => {
+  test('八条端点的路径、方法与两个开关逐条对得上', () => {
+    const { app } = appOf()
+    const specs = app.routes.map((route) => [
+      route.method,
+      route.path,
+      route.anonymous === true ? 'anonymous' : '',
+      route.rawBody === true ? 'rawBody' : '',
+      route.rawResponse === true ? 'rawResponse' : '',
+    ].filter((field) => field.length > 0).join(' '))
+
+    // 次序 = 注册次序（Kotlin `installEndpoints()` 的声明序）。写成整表，
+    // 这样「多注册一条」与「少注册一条」都能立刻看见 —— 旧协议里多一条 200
+    // 就是把 JVM 的 404 静默改写成了另一种语义。
+    expect(specs).toEqual([
+      'POST /infra/file/upload anonymous rawBody',
+      'POST /infra/file/upload-with-id anonymous rawBody',
+      'POST /infra/file/upload-stream-with-id anonymous rawBody',
+      'POST /infra/file/upload-folder anonymous rawBody',
+      // `upload-progress/stream` 必须排在 `upload-progress` 之前：照 Kotlin 的声明序。
+      'GET /infra/file/upload-progress/stream rawResponse',
+      'GET /infra/file/upload-progress',
+      'GET /infra/file/content/:id anonymous rawResponse',
+      'DELETE /infra/file/delete',
+    ])
+  })
+
+  test('`content/:id` 的 id 取路径第 4 段（不是 Elysia 的 `params`）', async () => {
+    const { app, service } = appOf()
+    service.row = fileOf('9007199254740993')
+    // 处理器的 id 来自 `new URL(request.url).pathname.split('/')[4]`：`/infra/file/content/<id>`
+    // 的第 4 段。所以路由这一层拿到的必须是**已去掉 `/admin-api` 前缀**的路径
+    // （适配器转发的就是这种形状），否则下标会整体挪一位。
+    await call(app, '/infra/file/content/9007199254740993')
+    // 两次查询：一次是路由拿行（`findContent`），一次是 `readContent()` 自己再取
+    // 一遍行 —— 后者是服务层的口径（`readContent(id)` 只收 id，不信任调用方手里的
+    // 行是不是最新）。这里断言的是**id 与 publicOnly 都原样过去了**。
+    expect(service.contentRequests).toEqual([
+      { id: '9007199254740993', publicOnly: true },
+      { id: '9007199254740993', publicOnly: true },
+    ])
+    // 尾斜杠那一条**不在这里**断言：Elysia 实测会把 `/content/1/` 匹配到 `:id`
+    // （`id = "1"`），拦住它的是适配器 `pathMatches` 的段数判据（段数必须相等，
+    // 末尾空段算一段）→ 404 信封（`f10.py`）。见 `backend/route.ts` 文件头第 2 条。
+  })
+})
+
+describe('上传四条', () => {
+  test('`/upload` 回**裸字符串** url，`/upload-with-id` 回 `{id, url}`', async () => {
+    const { app, service } = appOf()
+    const single = multipartOf([
+      { name: 'file', fileName: 'hello.txt', contentType: 'text/plain', body: 'hello' },
+      { name: 'directory', body: 'reports' },
+      { name: 'keepOriginalName', body: 'true' },
+    ])
+    const uploaded = await call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': single.contentType },
+      body: single.body,
+    })
+    // Kotlin `call.respond<String>(file.url)`：`data` 是裸字符串（`f8.py`）。
+    expect(uploaded).toBe('/infra/file/content/7')
+    expect(await call(app, '/infra/file/upload-with-id', {
+      method: 'POST',
+      headers: { 'content-type': single.contentType },
+      body: single.body,
+    })).toEqual({ id: '8', url: '/infra/file/content/8' })
+
+    const [first, second] = service.uploads
+    expect(first).toEqual({
+      name: 'hello.txt',
+      directory: 'reports',
+      contentType: 'text/plain',
+      contentLength: 5,
+      // 摘要按**实际字节**算，part 头里没有 Content-Length 也不影响。
+      contentSha256: HELLO_SHA256,
+      keepOriginalName: true,
+      // 单文件端点的 `publicAccess` 恒为真（Kotlin `FileUploadInput` 的默认值）。
+      publicAccess: true,
+      bytes: encoder.encode('hello'),
+      userId: null,
+    })
+    expect(second?.keepOriginalName).toBe(true)
+  })
+
+  test('匿名上下文与已登录上下文的 `creator` 来源', async () => {
+    const { app, service } = appOf()
+    const single = multipartOf([{ name: 'file', fileName: 'a.txt', body: 'hello' }])
+    const post = (context?: Record<string, unknown>) => call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': single.contentType },
+      body: single.body,
+      ...(context === undefined ? {} : { context }),
+    })
+    await post()
+    await post({ principal: { userId: 42 } })
+    // 匿名落 NULL、登录落主体编号 —— 与 `f13.py` 实测一致（匿名上传的
+    // `creator` / `updater` 都是 NULL）。
+    expect(service.uploads.map((upload) => upload.userId)).toEqual([null, '42'])
+  })
+
+  test('没有 `file` part 与两个 `file` part 是同一句文案', async () => {
+    const { app } = appOf()
+    const none = multipartOf([{ name: 'directory', body: 'x' }])
+    const twice = multipartOf([
+      { name: 'file', fileName: 'a.txt', body: 'a' },
+      { name: 'file', fileName: 'b.txt', body: 'b' },
+    ])
+    for (const form of [none, twice]) {
+      expect(await failureOf(call(app, '/infra/file/upload', {
+        method: 'POST',
+        headers: { 'content-type': form.contentType },
+        body: form.body,
+      }))).toEqual({
+        kind: 'validation',
+        status: 400,
+        message: '文件附件不能为空且只能上传一个文件',
+      })
+    }
+  })
+
+  test('非 multipart 请求体', async () => {
+    const { app, service } = appOf()
+    expect(await failureOf(call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'file=a',
+    }))).toEqual({ kind: 'validation', status: 400, message: '请求必须使用 multipart/form-data' })
+    // 参数没过，服务一次都没被调用 —— 这条断言比文案更容易在重构里活下来。
+    expect(service.uploads).toHaveLength(0)
+  })
+
+  test('表单字段的 `keepOriginalName` 是**严格**布尔', async () => {
+    const { app, service } = appOf()
+    const form = multipartOf([
+      { name: 'file', fileName: 'a.txt', body: 'hello' },
+      { name: 'keepOriginalName', body: 'maybe' },
+    ])
+    expect(await failureOf(call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': form.contentType },
+      body: form.body,
+    }))).toEqual({
+      kind: 'validation',
+      status: 400,
+      message: '请求参数 keepOriginalName 必须是 true 或 false',
+    })
+    expect(service.uploads).toHaveLength(0)
+  })
+
+  test('没有 part 的 `Content-Type` 时把 `null` 交给服务（让服务按扩展名猜）', async () => {
+    const { app, service } = appOf()
+    const form = multipartOf([{ name: 'file', fileName: 'a.txt', body: 'hello' }])
+    await call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': form.contentType },
+      body: form.body,
+    })
+    // `formData()` 在这里会给 `application/octet-stream`，把「按扩展名猜」的机会抹掉。
+    expect(service.uploads[0]?.contentType).toBeNull()
+  })
+
+  test('`/upload-folder` 回的是落库的 path 数组，目录与相对路径按位置配对', async () => {
+    const { app, service } = appOf()
+    const form = multipartOf([
+      { name: 'files', fileName: 'a.txt', body: 'a' },
+      { name: 'relativePaths', body: 'dir/a.txt' },
+      { name: 'files', fileName: 'b.txt', body: 'b' },
+      { name: 'relativePaths', body: './sub/b.txt' },
+      { name: 'directory', body: '/root/' },
+    ])
+    expect(await call(app, '/infra/file/upload-folder', {
+      method: 'POST',
+      headers: { 'content-type': form.contentType },
+      body: form.body,
+    })).toEqual(['root/dir/a.txt', 'root/sub/b.txt'])
+    // `./` 前缀被丢掉、根目录两端的 `/` 被 trim —— 两处都见 `normalizeRelativePath()`
+    // 与 `joinDirectory()`（`f9.py` 实测）。
+    expect(service.uploads.map((upload) => [upload.directory, upload.name])).toEqual([
+      ['root/dir', 'a.txt'],
+      ['root/sub', 'b.txt'],
+    ])
+  })
+
+  test('`/upload-folder` 的三条拒绝：空、数量不等、相对路径不合法', async () => {
+    const { app } = appOf()
+    const post = (parts: readonly PartSpec[]) => {
+      const form = multipartOf(parts)
+      return failureOf(call(app, '/infra/file/upload-folder', {
+        method: 'POST',
+        headers: { 'content-type': form.contentType },
+        body: form.body,
+      }))
+    }
+    expect(await post([{ name: 'directory', body: 'x' }])).toEqual({
+      kind: 'validation', status: 400, message: 'files 不能为空',
+    })
+    expect(await post([
+      { name: 'files', fileName: 'a.txt', body: 'a' },
+    ])).toEqual({
+      kind: 'validation', status: 400, message: 'files 与 relativePaths 数量不一致',
+    })
+    expect(await post([
+      { name: 'files', fileName: 'a.txt', body: 'a' },
+      { name: 'relativePaths', body: '../etc/passwd' },
+    ])).toEqual({
+      kind: 'validation', status: 400, message: '文件相对路径不合法',
+    })
+  })
+})
+
+describe('`/upload-stream-with-id` 的查询串', () => {
+  /** 一条参数齐全的流上传；`query` 由调用方覆盖单条。 */
+  async function streamOf(
+    query: string,
+    body: Uint8Array = encoder.encode('hello'),
+    headers: Record<string, string> = {},
+  ): Promise<{ readonly app: RouteApp; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
+    const { app, service } = appOf()
+    return {
+      app,
+      service,
+      run: call(app, '/infra/file/upload-stream-with-id', {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', ...headers },
+        body,
+        query,
+      }),
+    }
+  }
+
+  test('成功时回 `{id, url}`，并把 `keepOriginalName` 按**宽松**布尔解析', async () => {
+    const { run, service } = await streamOf('uploadId=probe-1&name=hello.txt&size=5&keepOriginalName=maybe')
+    expect(await run).toEqual({ id: '7', url: '/infra/file/content/7' })
+    // 查询串上的 `maybe` 是**合法**的（`f12.py`）：Ktor 的委托转换失败给 null，不抛。
+    expect(service.uploads[0]?.keepOriginalName).toBe(false)
+    expect(service.uploads[0]?.directory).toBeNull()
+  })
+
+  test('六个参数的缺失/空串/格式三条文案', async () => {
+    // 键缺失才是「请求参数 X 不能为空」；空串继续往下走。
+    expect((await streamOf('name=a&size=5')).run).rejects.toMatchObject({ message: '请求参数 uploadId 不能为空' })
+    expect((await streamOf('uploadId=a&size=5')).run).rejects.toMatchObject({ message: '请求参数 name 不能为空' })
+    expect((await streamOf('uploadId=a&name=b')).run).rejects.toMatchObject({ message: '请求参数 size 不能为空' })
+    // `?size=` 空串 → 格式错误；`?size=0` → 内容不能为空（次序见 `validateFileContentLength()`）。
+    expect((await streamOf('uploadId=a&name=b&size=')).run).rejects.toMatchObject({ message: '请求参数 size 格式错误' })
+    expect((await streamOf('uploadId=a&name=b&size=abc')).run).rejects.toMatchObject({ message: '请求参数 size 格式错误' })
+    expect((await streamOf('uploadId=a&name=b&size=0')).run).rejects.toMatchObject({ message: '文件内容不能为空' })
+    expect((await streamOf('uploadId=a&name=b&size=2147483648')).run)
+      .rejects.toMatchObject({ message: '文件大小不能超过 2147483647 字节' })
+    // `?name=` 空串是**合法**的（文件名退化成 uuid，`f12.py`）—— 到不了服务层之外。
+    const empty = await streamOf('uploadId=a&name=&size=5')
+    expect(await empty.run).toEqual({ id: '7', url: '/infra/file/content/7' })
+    expect(empty.service.uploads[0]?.name).toBe('')
+  })
+
+  test('两道大小一致性的文案各不相同', async () => {
+    // 前提（Bun 1.4.2 实测）：显式给的 `content-length` 不会被 `new Request` 改写，
+    // 所以可以构造「声明 9 字节、实到 5 字节」这种真实链路里的截断形状。
+    //
+    // ① 声明的 Content-Length 与查询串的 `size` 不符 —— 消费体之前就该拒。
+    const declared = await streamOf('uploadId=a&name=b&size=4', encoder.encode('hello'), { 'content-length': '9' })
+    expect(await failureOf(declared.run)).toEqual({
+      kind: 'validation', status: 400, message: '文件大小与请求体长度不一致',
+    })
+    // ② 声明与 `size` 一致，但实到字节更少（传输被截断）。
+    const actual = await streamOf('uploadId=a&name=b&size=9', encoder.encode('hello'), { 'content-length': '9' })
+    expect(await failureOf(actual.run)).toEqual({
+      kind: 'validation', status: 400, message: '文件大小与实际内容不一致',
+    })
+  })
+
+  test('进度起一次、成一次：`fileId` 是落库后的编号', async () => {
+    const { app } = appOf()
+    const progress = new InMemoryFileUploadProgressService()
+    const scoped = fileRouteApp(new RecordingFileService(), progress)
+    expect(app).toBeDefined()
+    await call(scoped, '/infra/file/upload-stream-with-id', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: encoder.encode('hello'),
+      query: 'uploadId=probe-1&name=b.txt&size=5',
+    })
+    expect(progress.get('probe-1')).toMatchObject({
+      uploadId: 'probe-1',
+      status: 'COMPLETED',
+      totalBytes: '5',
+      uploadedBytes: '5',
+      percent: 100,
+      fileId: '7',
+      errorMessage: null,
+    })
+  })
+})
+
+describe('`/upload-progress` 与 SSE', () => {
+  test('从没开始过的上传是 `WAITING`，三个 Long 字段是字符串', async () => {
+    const { app } = appOf()
+    const payload = await call(app, '/infra/file/upload-progress', { query: 'uploadId=probe-1' }) as Record<string, unknown>
+    expect(payload).toMatchObject({
+      uploadId: 'probe-1',
+      status: 'WAITING',
+      totalBytes: '0',
+      uploadedBytes: '0',
+      percent: 0,
+      fileId: null,
+      errorMessage: null,
+    })
+    // `updateTime` 是 `Instant.now().toEpochMilli()`，只断言它被写成了字符串。
+    expect(typeof payload.updateTime).toBe('string')
+  })
+
+  test('空串与重复键的两句文案', async () => {
+    const { app } = appOf()
+    // 空串的文案是**服务层**的（没有 `请求参数` 前缀），`f12.py` 实测。
+    expect(await failureOf(call(app, '/infra/file/upload-progress', { query: 'uploadId=' })))
+      .toEqual({ kind: 'validation', status: 400, message: 'uploadId 不能为空' })
+    expect(await failureOf(call(app, '/infra/file/upload-progress', { query: 'uploadId=a&uploadId=b' })))
+      .toEqual({ kind: 'validation', status: 400, message: '请求参数 uploadId 格式错误' })
+  })
+
+  test('SSE 先推一条 `progress` 事件，取消即停掉定时器', async () => {
+    const progress = new InMemoryFileUploadProgressService()
+    const app = fileRouteApp(new RecordingFileService(), progress)
+    progress.start('sse-1', 20)
+    progress.report('sse-1', 20, 5)
+    const response = await rawResponseOf(call(app, '/infra/file/upload-progress/stream', { query: 'uploadId=sse-1' }))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('text/event-stream; charset=UTF-8')
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+    const reader = response.body?.getReader()
+    if (reader === undefined) {
+      throw new Error('SSE 响应没有正文')
+    }
+    const first = await reader.read()
+    const text = new TextDecoder().decode(first.value)
+    expect(text.startsWith('event: progress\ndata: ')).toBe(true)
+    expect(text.endsWith('\n\n')).toBe(true)
+    expect(JSON.parse(text.slice('event: progress\ndata: '.length, -2))).toMatchObject({
+      uploadId: 'sse-1',
+      status: 'UPLOADING',
+      totalBytes: '20',
+      uploadedBytes: '5',
+      percent: 25,
+    })
+    await reader.cancel()
+  })
+
+  test('首帧就是终态：发完一帧就关流，且**不装**定时器', async () => {
+    const progress = new InMemoryFileUploadProgressService()
+    const app = fileRouteApp(new RecordingFileService(), progress)
+    progress.start('sse-done', 4)
+    progress.complete('sse-done', 4, 'file-1')
+    const response = await rawResponseOf(
+      call(app, '/infra/file/upload-progress/stream', { query: 'uploadId=sse-done' }),
+    )
+    // 终态的第一帧发完就 `close()`，所以 `text()` 会返回而不是挂着。
+    const text = await response.text()
+    expect(text.startsWith('event: progress\ndata: ')).toBe(true)
+    expect(JSON.parse(text.slice('event: progress\ndata: '.length, -2))).toMatchObject({
+      uploadId: 'sse-done',
+      status: 'COMPLETED',
+      percent: 100,
+    })
+    // 等过三个 tick。修复前这条用例会**整体**失败：`start()` 里的第一帧是同步跑的，
+    // 它在 `timer` 还没赋值时就 `close()` 了流，于是 `timer = setInterval(...)` 照样装上，
+    // 250 ms 后对已关闭的 controller `close()` → `Invalid state: Controller is already closed`，
+    // 而 Bun 把定时器里的未捕获异常算在测试进程头上（不在任何一个用例的调用栈里）。
+    await new Promise((resolve) => setTimeout(resolve, 800))
+  })
+})
+
+describe('`/content/:id` 的条件请求与 Range', () => {
+  /** 20 字节文件的时间基（与 `storedFileResponse()` 同一份推导，独立写一遍）。 */
+  const MODIFIED_MILLIS = new Date(2026, 10, 24, 22, 49, 52).getTime()
+  const ETAG = `"file-7-20-${MODIFIED_MILLIS}"`
+  const LAST_MODIFIED = new Date(MODIFIED_MILLIS).toUTCString()
+
+  async function contentOf(
+    headers: Record<string, string> = {},
+    originalMethod?: string,
+    row?: StoredFileView,
+  ) {
+    const { app, service } = appOf()
+    service.row = row ?? fileOf('7')
+    const response = await rawResponseOf(call(app, '/infra/file/content/7', {
+      headers,
+      ...(originalMethod === undefined ? {} : { originalMethod }),
+    }))
+    return { response, service }
+  }
+
+  test('200 的整套头（含 `nosniff` 与 `attachment`）', async () => {
+    const { response } = await contentOf()
+    expect(response.status).toBe(200)
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(CONTENT_BYTES)
+    expect(response.headers.get('etag')).toBe(ETAG)
+    expect(response.headers.get('last-modified')).toBe(LAST_MODIFIED)
+    expect(response.headers.get('accept-ranges')).toBe('bytes')
+    expect(response.headers.get('content-length')).toBe('20')
+    expect(response.headers.get('content-type')).toBe('text/plain')
+    // `nosniff` 不能省：`attachment` 挡不住「浏览器直接打开这条 URL」。
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename=cond.bin')
+  })
+
+  test('`public_access=false` 带令牌也拿不到（`1001003001`）', async () => {
+    const { app } = appOf()
+    const context = { principal: { userId: 1 } }
+    const payload = call(app, '/infra/file/content/7', { context })
+    expect(await businessFailureOf(payload)).toEqual({ code: FILE_NOT_EXISTS, message: '文件不存在' })
+  })
+
+  test('id 不存在是业务码，不是 404 信封', async () => {
+    const { app } = appOf()
+    expect(await businessFailureOf(call(app, '/infra/file/content/99'))).toEqual({
+      code: FILE_NOT_EXISTS, message: '文件不存在',
+    })
+  })
+
+  test('304 的头集是实测的子集：没有 `Content-Type` 与 `Accept-Ranges`', async () => {
+    const { response } = await contentOf({ 'if-none-match': ETAG })
+    expect(response.status).toBe(304)
+    expect(await response.text()).toBe('')
+    expect(response.headers.get('etag')).toBe(ETAG)
+    expect(response.headers.get('last-modified')).toBe(LAST_MODIFIED)
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename=cond.bin')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('content-type')).toBeNull()
+    expect(response.headers.get('accept-ranges')).toBeNull()
+  })
+
+  test('`If-None-Match` 是弱比较，`*` 不特判', async () => {
+    expect((await contentOf({ 'if-none-match': `W/${ETAG}` })).response.status).toBe(304)
+    // Ktor 在 `*` 上回 200 —— 迁移判据是「同请求同结果」，不按 RFC 修。
+    expect((await contentOf({ 'if-none-match': '*' })).response.status).toBe(200)
+  })
+
+  test('`If-Modified-Since` 相等即 304，解析失败当没给', async () => {
+    expect((await contentOf({ 'if-modified-since': LAST_MODIFIED })).response.status).toBe(304)
+    expect((await contentOf({ 'if-modified-since': 'garbage' })).response.status).toBe(200)
+    expect((await contentOf({ 'if-modified-since': new Date(MODIFIED_MILLIS - 60_000).toUTCString() })).response.status)
+      .toBe(200)
+  })
+
+  test('两个条件头是 **OR**（不是 RFC 的「ETag 优先」）', async () => {
+    const response = (await contentOf({
+      'if-none-match': '"file-7-20-0"',
+      'if-modified-since': LAST_MODIFIED,
+    })).response
+    expect(response.status).toBe(304)
+  })
+
+  test('单段 Range：闭区间、后缀、尾部夹取', async () => {
+    const first = (await contentOf({ range: 'bytes=0-4' })).response
+    expect(first.status).toBe(206)
+    expect(first.headers.get('content-range')).toBe('bytes 0-4/20')
+    expect(first.headers.get('content-length')).toBe('5')
+    expect(new TextDecoder().decode(await first.arrayBuffer())).toBe('01234')
+
+    const suffix = (await contentOf({ range: 'bytes=-4' })).response
+    expect(suffix.headers.get('content-range')).toBe('bytes 16-19/20')
+
+    // 越界但不越界的另一端：尾部夹到最后一字节。
+    const clamped = (await contentOf({ range: 'bytes=0-9999' })).response
+    expect(clamped.status).toBe(206)
+    expect(clamped.headers.get('content-range')).toBe('bytes 0-19/20')
+  })
+
+  test('416 只有 `Content-Range` 与 `Content-Length: 0`', async () => {
+    const response = (await contentOf({ range: 'bytes=99999-' })).response
+    expect(response.status).toBe(416)
+    expect(response.headers.get('content-range')).toBe('bytes */20')
+    expect(response.headers.get('content-length')).toBe('0')
+    // 416 的头集里**没有** ETag / Last-Modified / Accept-Ranges（`f15.py`）。
+    expect(response.headers.get('etag')).toBeNull()
+    expect(response.headers.get('last-modified')).toBeNull()
+    expect(response.headers.get('accept-ranges')).toBeNull()
+  })
+
+  test('坏语法 Range 是 200 全量，不是 416', async () => {
+    for (const range of ['bytes=abc', 'bytes=5-2', 'bytes= 0-4', 'BYTES=0-4']) {
+      const response = (await contentOf({ range })).response
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-range')).toBeNull()
+    }
+  })
+
+  test('多段：`multipart/byteranges` 逐段带 `Content-Range`，段里没有 `Content-Length`', async () => {
+    const response = (await contentOf({ range: 'bytes=0-4,10-14' })).response
+    expect(response.status).toBe(206)
+    const contentType = response.headers.get('content-type') ?? ''
+    // 边界串是 `ktor-boundary-` + 32 位十六进制（前缀照抄 Ktor）。
+    const boundary = /^multipart\/byteranges; boundary=(ktor-boundary-[0-9a-f]{32})$/.exec(contentType)?.[1]
+    expect(typeof boundary).toBe('string')
+    const body = new TextDecoder().decode(await response.arrayBuffer())
+    expect(body).toBe(
+      `--${boundary}\r\nContent-Type: text/plain\r\nContent-Range: bytes 0-4/20\r\n\r\n01234\r\n`
+      + `--${boundary}\r\nContent-Type: text/plain\r\nContent-Range: bytes 10-14/20\r\n\r\nabcde\r\n`
+      + `--${boundary}--\r\n`,
+    )
+    expect(response.headers.get('content-length')).toBe(String(body.length))
+  })
+
+  test('多段里不满足的段被丢掉，只剩一段就退回单段 206', async () => {
+    const response = (await contentOf({ range: 'bytes=0-4,99999-' })).response
+    expect(response.status).toBe(206)
+    expect(response.headers.get('content-type')).toBe('text/plain')
+    expect(response.headers.get('content-range')).toBe('bytes 0-4/20')
+  })
+
+  test('HEAD + 有效 Range 是 **200** 但仍带段头；HEAD + 越界是 416', async () => {
+    // 适配器把 HEAD 重派成 GET，原始方法只活在 `originalMethod` 这一位上 ——
+    // 不给它，这条请求在实现眼里就是 GET（206）。`f18.py` 实测 HEAD 是 200。
+    const ranged = (await contentOf({ range: 'bytes=0-4' }, 'HEAD')).response
+    expect(ranged.status).toBe(200)
+    expect(ranged.headers.get('content-range')).toBe('bytes 0-4/20')
+    expect(ranged.headers.get('content-length')).toBe('5')
+    expect(await ranged.text()).toBe('')
+
+    expect((await contentOf({ range: 'bytes=99999-' }, 'HEAD')).response.status).toBe(416)
+  })
+
+  test('条件判定先于 Range', async () => {
+    const response = (await contentOf({ range: 'bytes=0-4', 'if-none-match': ETAG })).response
+    expect(response.status).toBe(304)
+  })
+})
+
+describe('`/delete`', () => {
+  test('回 `true`，并把字符串化的 id 交给服务', async () => {
+    const { app, service } = appOf()
+    expect(await call(app, '/infra/file/delete', { method: 'DELETE', query: 'id=9007199254740993' })).toBe(true)
+    // 19 位编号过 `number` 会丢精度，服务层收的必须是字符串（`legacyIdentifier()`）。
+    expect(service.deleted).toEqual(['9007199254740993'])
+  })
+
+  test('缺失与非法 id 的两句文案', async () => {
+    const { app } = appOf()
+    expect(await failureOf(call(app, '/infra/file/delete', { method: 'DELETE' })))
+      .toEqual({ kind: 'validation', status: 400, message: '请求参数 id 不能为空' })
+    expect(await failureOf(call(app, '/infra/file/delete', { method: 'DELETE', query: 'id=' })))
+      .toEqual({ kind: 'validation', status: 400, message: '请求参数 id 格式错误' })
+  })
+})

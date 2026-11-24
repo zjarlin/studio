@@ -11,7 +11,7 @@ import {
 } from "./traits.ts"
 
 /**
- * 系统域实体（{@link SYSTEM_ENTITIES} 里 17 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
+ * 系统域实体（{@link SYSTEM_ENTITIES} 里 18 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
  *
  * 三条纪律，都是「不这么做就会静默错」的：
  *
@@ -240,6 +240,34 @@ export const SystemConfig = defineEntity("SystemConfig", "infra_config", BASE_AU
 })
 
 /**
+ * `infra_file` —— 系统文件。
+ *
+ * 三件与其它实体不同的事，都是 Kotlin `StoredFile.kt` 逐行对出来的：
+ *
+ * 1. **没有 `deleted` 列**：文件不参与逻辑删除，删除是物理删（`deleteById`）+
+ *    对象存储里的 `delete(path)`。套 `LOGICAL_DELETED` 会让读侧带上
+ *    `deleted <> 1`，而那张表根本没有这一列 —— SQL 直接报 `no such column`。
+ * 2. **`url` 不是列**：Kotlin 侧是 `@Formula(dependencies = ["id"])`，值恒为
+ *    `/infra/file/content/$id`，`V20260825_130100__drop_stored_file_url.sql`
+ *    已经把列删了。这里同样不声明 —— 需要它的时候由业务层按 id 拼。
+ * 3. **`size` 是 `integer`**：Kotlin `val size: Int`，写入时由 `Long` 截断
+ *    （`contentLength.toInt()`）。上限因此是 `Int.MAX_VALUE`，与上传侧那条
+ *    `MAX_FILE_SIZE_BYTES = 2147483647` 是同一个数，不是巧合。
+ *
+ * 内容**不在这张表**：字节落在对象存储（PostgreSQL 的 `platform_object_storage`），
+ * `path` 是那里的 `object_key`。所以这张表没有 `bytea` 列 —— 也就绕开了
+ * 「`DescriptorColumnType` 没有二进制类型」这件事。
+ */
+export const StoredFile = defineEntity("StoredFile", "infra_file", BASE_AUDIT, {
+  name: { type: "varchar", nullable: true },
+  path: { type: "varchar" },
+  size: { type: "integer" },
+  type: { type: "varchar", nullable: true },
+  publicAccess: { type: "boolean" },
+  contentSha256: { type: "varchar", nullable: true },
+})
+
+/**
  * `system_menu_metadata` —— 菜单元数据覆盖（菜单目录同步用）。
  *
  * `id` 是 `VARCHAR(512)`，不是编号 —— 所以不套 {@link SNOWFLAKE_ID}；
@@ -352,6 +380,7 @@ export const SYSTEM_ENTITIES = [
   MenuMetadata,
   LowcodeRuntimeContract,
   RuntimeResource,
+  StoredFile,
   RoleMenuMapping,
   SystemUserRole,
   SystemUserDept,

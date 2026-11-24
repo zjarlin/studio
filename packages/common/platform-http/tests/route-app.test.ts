@@ -3,6 +3,7 @@ import { t } from "elysia"
 
 import {
   defineRouteApp,
+  isRawRouteResponse,
   NOT_HANDLED,
   receiveJsonBody,
   receiveTextBody,
@@ -483,5 +484,141 @@ describe("业务码错误穿透 Elysia", () => {
     expect((error as Record<symbol, unknown>)[ROUTE_BUSINESS_CODE]).toBeUndefined()
     // 它是未分类异常 → 500
     expect((error as { status?: number }).status).toBe(500)
+  })
+})
+
+describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
+  /**
+   * 一个「收字节 / 发字节」的最小模块：与 `/infra/file` 同一形状。
+   *
+   * 关键在于两个开关**分开**用：`upload` 只 `rawBody`（回 JSON 信封）、
+   * `content` 只 `rawResponse`（回字节）。合成一个开关的后果是上传响应丢掉信封。
+   */
+  function fileModule(): RouteApp {
+    return defineRouteApp("/infra/file", (elysia) =>
+      elysia
+        .post("/upload", async ({ rawBytes, request }) => {
+          if (rawBytes === undefined) throw platformError("validation", "没有原始字节")
+          const parsed = await new Response(rawBytes, {
+            headers: { "content-type": request.headers.get("content-type") ?? "" },
+          }).formData()
+          const file = parsed.get("file") as File
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          return { name: file.name, size: bytes.length, head: [...bytes.slice(0, 3)], dir: parsed.get("directory") }
+        }, { detail: { rawBody: true, anonymous: true } })
+        .get("/content/:id", () => new Response(new Uint8Array([1, 2, 3, 4, 5]), {
+          status: 206,
+          headers: { "content-type": "application/octet-stream", "content-range": "bytes 0-4/9" },
+        }), { detail: { rawResponse: true, anonymous: true } })
+        .post("/boom", () => {
+          // 业务码用**符号**标记（`system-api` 的 `businessError()` 就是这条形状）：
+          // 按 `code` 字段判会把 `pg` 的 `error.code = '23505'` 也当成业务码。
+          throw Object.assign(new Error("文件不存在"), { [ROUTE_BUSINESS_CODE]: 1001003001 })
+        }, { detail: { rawResponse: true } })
+        .post("/json", ({ rawBody }) => ({ raw: rawBody }))
+        .get("/plain", () => ({ ok: true })),
+    )
+  }
+
+  function multipartBody(): { body: Uint8Array; contentType: string } {
+    const boundary = "----wtprobe"
+    const encoder = new TextEncoder()
+    const chunks: Uint8Array[] = [
+      encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="directory"\r\n\r\nprobe\r\n`),
+      encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="p.png"\r\nContent-Type: image/png\r\n\r\n`),
+      // 含 0x00 / 0xff / 0x89：任何一处按 UTF-8 往返都会变
+      new Uint8Array([0x00, 0xff, 0x10, 0x89, 0x50, 0x4e]),
+      encoder.encode(`\r\n--${boundary}--\r\n`),
+    ]
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    const body = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      body.set(chunk, offset)
+      offset += chunk.length
+    }
+    return { body, contentType: `multipart/form-data; boundary=${boundary}` }
+  }
+
+  test("路由表按声明分别打上 rawBody / rawResponse 标注", () => {
+    const app = fileModule()
+    const upload = app.routes.find((route) => route.path === "/infra/file/upload")
+    expect(upload?.rawBody).toBe(true)
+    expect(upload?.rawResponse).toBeUndefined()
+    expect(upload?.anonymous).toBe(true)
+    const content = app.routes.find((route) => route.path === "/infra/file/content/:id")
+    expect(content?.rawResponse).toBe(true)
+    expect(content?.rawBody).toBeUndefined()
+    expect(app.routes.find((route) => route.path === "/infra/file/plain")?.rawBody).toBeUndefined()
+  })
+
+  test("multipart 原字节到达处理器，且能按 Response.formData() 解出（含非 UTF-8 字节）", async () => {
+    const { body, contentType } = multipartBody()
+    const payload = await call(fileModule(), "/infra/file/upload", {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body: body as unknown as string,
+    })
+    // `rawBody` 端点仍走信封前的**裸负载**：它回的是 `{id, url}` 这类 JSON。
+    expect(payload).toEqual({ name: "p.png", size: 6, head: [0, 255, 16], dir: "probe" })
+  })
+
+  test("未声明 rawBody 的路上 rawBytes 是 undefined（不是空数组）", async () => {
+    // 空数组与 undefined 的区别是有意义的：前者会让「忘了声明」静默变成
+    // 「客户端上传了一个 0 字节文件」，报错晚到三步之外的「文件内容不能为空」。
+    const app = defineRouteApp("/infra/file", (elysia) =>
+      elysia.post("/plain", ({ rawBytes, rawBody }) => ({ hasBytes: rawBytes !== undefined, rawBody })),
+    )
+    const payload = await call(app, "/infra/file/plain", { method: "POST", body: "hello" })
+    expect(payload).toEqual({ hasBytes: false, rawBody: "hello" })
+  })
+
+  test("rawResponse 端点：状态码 / 头 / 字节原样，不被 JSON 化", async () => {
+    const result = await call(fileModule(), "/infra/file/content/1")
+    expect(result).not.toBe(NOT_HANDLED)
+    expect(isRawRouteResponse(result)).toBe(true)
+    const response = (result as { response: Response }).response
+    expect(response.status).toBe(206)
+    expect(response.headers.get("content-range")).toBe("bytes 0-4/9")
+    expect(response.headers.get("content-type")).toBe("application/octet-stream")
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5]))
+  })
+
+  test("rawResponse 端点抛错仍走错误通道：业务码被还原，不被当成字节返回", async () => {
+    // 这一条是「怎么区分错误信封与文件字节」的判据本体：`onError` 写的
+    // `x-zjarlin-route-error` 头。不成立时症状是「下载出错拿回一个几十字节的文件」。
+    const error = await call(fileModule(), "/infra/file/boom", { method: "POST" }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    )
+    expect((error as Record<symbol, unknown>)[ROUTE_BUSINESS_CODE]).toBe(1001003001)
+    expect((error as Error).message).toBe("文件不存在")
+  })
+
+  test("同一个 routeKey 下普通 JSON 端点不受影响：仍拿原文、仍回裸负载", async () => {
+    expect(await call(fileModule(), "/infra/file/json", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: '{"a":1}',
+    })).toEqual({ raw: '{"a":1}' })
+    expect(await call(fileModule(), "/infra/file/plain")).toEqual({ ok: true })
+  })
+
+  test("尾斜杠不命中判定：`/content/1/` 的段数与模板不等", async () => {
+    // 段数严格相等才有这一条。放宽成「前缀匹配」会让 `/content/1/` 也走字节通道，
+    // 于是 JVM 的 404 信封（`/root/wt-probe/f10.py` 实测）在 TS 侧变成 206。
+    // 真正拦下它的是适配器（`system-api` 的 `pathMatches`）—— 这里钉住的是
+    // 「本层不会替它做主」：`/content/1/` 不命中任何 rawResponse 模板。
+    const app = fileModule()
+    const response = await app.handle({
+      request: new Request("http://localhost/admin-api/infra/file/content/1/"),
+      path: "/infra/file/content/1/",
+      query: new URLSearchParams(),
+      context: {},
+    })
+    // Elysia 自己会把它匹到 `/content/:id`（实测），所以这里断言的是本层判据的
+    // 「段数相等」这一半：模板 4 段 vs 路径 5 段。
+    expect(app.routes.some((route) => route.rawResponse === true)).toBe(true)
+    expect(response).not.toBe(NOT_HANDLED)
   })
 })

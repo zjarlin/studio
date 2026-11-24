@@ -8,6 +8,11 @@ import { Elysia, type AnyElysia } from "elysia"
 export type { AnyElysia }
 
 import { isPlatformError } from "../shared/index.ts"
+import { rawRouteResponse } from "../shared/index.ts"
+
+/** 字节端点的「原样返回」形状，定义在 `shared` 里（适配器那一层也要用它）。 */
+export type { RawRouteResponse } from "../shared/index.ts"
+export { isRawRouteResponse, rawRouteResponse } from "../shared/index.ts"
 
 /**
  * 「这条请求不归本模块处理」的哨兵。
@@ -23,7 +28,7 @@ export const NOT_HANDLED: unique symbol = Symbol.for("zjarlin.platform-http.not-
 export const ROUTE_ERROR_MARK = "__zjarlinRouteError"
 
 /**
- * 把「已鉴权的调用上下文」从适配器带进 Elysia 处理器的挂载点。
+ * 把「已鉴权的 `HttpContext`」从适配器带进 Elysia 处理器的挂载点。
  *
  * 为什么不走 `app.handle(request, { ... })` 的第二个参数：实测该参数**不会**出现在
  * 处理器的 `context` 里（`(ctx) => Object.keys(ctx)` 只有 `set/store/request/path/
@@ -51,6 +56,65 @@ export const ROUTE_CONTEXT: unique symbol = Symbol.for("zjarlin.platform-http.ro
  * `null`，两者都能被误读成「合法值」。原文能分 —— 所以留一份。
  */
 export const RAW_BODY: unique symbol = Symbol.for("zjarlin.platform-http.raw-body")
+
+/**
+ * 客户端发来的**原始请求体字节**（未解码、未解析）。
+ *
+ * 与 {@link RAW_BODY} 是同一件事的另一种形态：`RAW_BODY` 给「要看原文才能分判据」
+ * 的 JSON 端点（UTF-8 文本），这一位给「字节本身就是载荷」的二进制端点。
+ *
+ * ## 为什么二进制端点不能走 `RAW_BODY`
+ *
+ * `RAW_BODY` 走的是 `request.text()`，它对任意字节都成功（按 UTF-8 解码，
+ * 坏的替换成 U+FFFD）—— 也就是说，**一次有损转换在读的那一刻就发生了**，
+ * 而调用方看不出差别。实测（`/tmp/elysia-spike/binprobe.ts`）：`[0x00,0xff,0x10,0x89]`
+ * 经 `text()` 往返之后头四个字节已经变了。
+ *
+ * 所以二进制端点的原文走 `arrayBuffer()`，挂在**另一个**符号上。两个都挂而不是
+ * 二选一：`rawBody` 是 `.derive()` 里恒在的字段，二进制端点拿到空串就够（它不该
+ * 用文本通道），而少挂一个符号的症状是「`undefined` 被当成 `Uint8Array` 用」。
+ */
+export const RAW_BYTES: unique symbol = Symbol.for("zjarlin.platform-http.raw-bytes")
+
+/**
+ * 适配器把 `HEAD` 重派成 `GET` 之后，**原始方法**记在这个符号上。
+ *
+ * ## 为什么必须有这一位
+ *
+ * Ktor 的 `AutoHeadResponse` 把 `HEAD` 重派给那条 `GET` 的处理器，最后再把正文
+ * 丢掉。适配器照做了（`system-api/backend/legacy-app.ts` 的 `handleRequest`：
+ * `new Request(request, { method: 'GET' })` 再分发），于是处理器看到的
+ * `request.method` 恒为 `GET` —— HEAD 与 GET 在语义上**不同**的地方就再也判不出来。
+ *
+ * 而它确实不同：`/infra/file/content/{id}` 带 `Range: bytes=0-4` 时，JVM 上
+ * **GET 是 206、HEAD 是 200**（段头照带，`/root/wt-probe/f18.py` 实测）。
+ * 没有这一位，HEAD 会拿到 206 —— 而 206 的语义是「正文是这一段」，
+ * 探测续传的客户端会据此认为响应体不完整。
+ *
+ * 不用请求头传：那是**可被客户端伪造**的通道（`x-original-method: HEAD` 会让
+ * 一条 GET 变成「无正文的 200」），而且「请求头里有、转发出去却没了」这类事故
+ * 排查起来要跨两层。符号只在本进程的路由层之间传递，出不了这个进程。
+ */
+export const ROUTE_ORIGINAL_METHOD: unique symbol = Symbol.for(
+  "zjarlin.platform-http.original-method",
+)
+
+/**
+ * 「这条响应是 `onError` 造的」的响应头标记。
+ *
+ * ## 为什么不能靠 `Content-Type: application/json` 判
+ *
+ * 二进制端点也会产出 `application/json`：`/infra/file/content/{id}` 的
+ * `Content-Type` 取自**记录里的 MIME**，所以下载一个 `.json` 文件得到的就是
+ * `application/json`，把它当成错误信封去解析，文件内容会被当成业务错误。
+ *
+ * 也不能靠「响应里有 `__zjarlinRouteError` 键」判：那要求先把整个响应体读成文本，
+ * 而一个 2 GiB 的文件下载会因此多解码一遍（`Response.clone()` 同样要缓冲）。
+ *
+ * 所以用一个**只有本层会写的响应头**。它对外不可见：非二进制端点的错误响应会被
+ * 适配器整个重建成信封（`errorResponse`），这个头不出现在任何真实响应里。
+ */
+export const ROUTE_ERROR_HEADER = "x-zjarlin-route-error"
 
 /**
  * 「这个错误带业务码」的标记符号。
@@ -102,6 +166,33 @@ const ROUTE_MISS_KIND = "routeMiss"
 export interface RouteMeta {
   /** 允许匿名访问；缺省表示必须先有主体。 */
   readonly anonymous?: boolean
+  /**
+   * 请求体按**原始字节**转发给处理器（不交给 Elysia 解析）。
+   *
+   * 不标注时 `forwardedRequest` 一个字节都不转发（理由见那里的说明：Elysia 的强制
+   * 解析会把坏 JSON 的文案换成它自己的）。所以收 multipart / octet-stream 的端点
+   * 必须标注，否则处理器拿不到体 —— 实测（`/tmp/elysia-spike/fwd.ts`）不转发时
+   * `request.formData()` 抛 `Body already used`。
+   *
+   * **与 {@link rawResponse} 是两个独立的开关**，它们在真实端点上并不同时出现：
+   * `/infra/file/upload` 收 multipart 但回的是 JSON 信封（`{"code":0,"data":"/infra/file/content/1"}`），
+   * `/infra/file/content/{id}` 回字节但请求体是空的。合成一个开关的后果是上传响应
+   * 丢掉信封（前端 `.data` 变成 `undefined`）。
+   */
+  readonly rawBody?: boolean
+  /**
+   * 处理器返回的 `Response` **原样**交回，不套 JSON 信封。
+   *
+   * 不标注时信封层对返回值做 `JSON.stringify`，`Uint8Array` 会变成
+   * `{"0":1,"1":2,…}`，`206` / `ETag` / `Content-Range` / `Content-Disposition`
+   * 全被抹掉，而状态码恒为 200 —— 前端只看到「图片裂了」。
+   * 实测（`/tmp/elysia-spike/binprobe.ts`）：同一个 `Uint8Array(5)` 直接返回是
+   * `[1,2,3,4,5]`，包一层信封就是对象。
+   *
+   * 这条端点的**错误**仍走 JSON 信封（业务码 / 校验），所以响应侧要有一个
+   * 「这是错误信封还是文件字节」的判据 —— 见 {@link ROUTE_ERROR_HEADER}。
+   */
+  readonly rawResponse?: boolean
 }
 
 /**
@@ -118,7 +209,7 @@ export interface RouteMeta {
  * 3. **不绑定 Bun。** 只用 `app.handle(Request): Promise<Response>`，同一个 app
  *    既能挂 `Bun.serve`，也能在浏览器里当内存处理器跑（单机不分离交付）。
  */
-export interface RouteApp<Context extends RouteCallContext = RouteCallContext> {
+export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
   /**
    * 形状标记，供上层适配器用 `=== true` 判「这是 Elysia 路由」。
    *
@@ -139,30 +230,30 @@ export interface RouteApp<Context extends RouteCallContext = RouteCallContext> {
    * 传这两个而不是让本层再切一次，是因为适配器已经算过一遍，再算一次就会有两份
    * 「前缀怎么切」的实现，而它们一定会漂移。
    */
-  handle(input: RouteAppRequest<Context>): Promise<unknown | typeof NOT_HANDLED>
+  handle(input: RouteAppRequest<Ctx>): Promise<unknown | typeof NOT_HANDLED>
 }
 
 /**
  * 交给 {@link RouteApp.handle} 的一次请求。
  *
- * `Context` 泛型只服务于一个目的：让**功能包**能把自己的完整上下文类型传进来，
- * 而不是被迫在路由层做类型断言。
+ * `Ctx` 泛型只服务于一个目的：让**功能包**能把自己的完整身份载体类型（`HttpContext`）传进来，
+ * 而不是被迫在路由层做类型断言，也不是这里再造一个「上下文」概念。
  *
- * 本层只声明它会用到的两个字段（{@link RouteCallContext}），因为
+ * 本层只声明它会用到的两个字段（{@link RouteHttpContext}），因为
  * `platform-http` 不该反向依赖 `system-api` 的 `LoginPrincipal`（那个类型带
  * `roles` / `permissions` / `userType`，是上层协议的一部分）。但功能包的
  * `handle` 要把上下文原样交给 service，而 service 的参数类型是完整的
- * `CallContext` —— 若这里锁死成窄类型，每个功能包都得写一次 `as CallContext`，
+ * `HttpContext` —— 若这里锁死成窄类型，每个功能包都得写一次 `as HttpContext`，
  * 那正是「用断言绕过类型检查、把错误推到运行时」的形态。
  */
-export interface RouteAppRequest<Context extends RouteCallContext = RouteCallContext> {
+export interface RouteAppRequest<Ctx extends RouteHttpContext = RouteHttpContext> {
   readonly request: Request
   /** 去掉了 API 前缀的路径，例如 `/system/area/tree`。 */
   readonly path: string
   /** 原始查询串（未重新编码）。 */
   readonly query: URLSearchParams
   /**
-   * 已鉴权的调用上下文。
+   * 已鉴权的 `HttpContext`。
    *
    * **由适配器在分发之前解析好**，不是路由自己从 `Authorization` 头里解——
    * 旧协议的次序是「路由匹配 → 鉴权 → 参数解析 → 实现」，而 Elysia 的
@@ -174,17 +265,25 @@ export interface RouteAppRequest<Context extends RouteCallContext = RouteCallCon
    * 所以鉴权留在适配器（它天然在分发之前），路由只消费结果。
    * 处理器可以用 {@link requirePrincipalOf} 取主体，读库/读请求体都在其后。
    */
-  readonly context: Context
+  readonly context: Ctx
+  /**
+   * 适配器**改写方法之前**的那个方法（目前只有 `'HEAD'` 一种来源）。
+   *
+   * 缺省表示「没被改写」—— 那不是「等于 `request.method`」的另一种写法，
+   * 而是「这一层不关心」。读它请用 {@link originalMethodOf} /
+   * {@link isHeadRequest}，别在处理器里直接摸符号。
+   */
+  readonly originalMethod?: string
 }
 
 /**
- * 路由可见的调用上下文。
+ * 路由可见的那部分身份载体（`HttpContext` 的结构子集）。
  *
  * 只声明路由真的会用的两个字段，不 import `system-api` 的类型 —— 那会让
- * `platform-http` 反向依赖上层包。结构上它是 `CallContext` 的子集，适配器
+ * `platform-http` 反向依赖上层包。结构上它是 `HttpContext` 的子集，适配器
  * 直接把自己的上下文传进来即可。
  */
-export interface RouteCallContext {
+export interface RouteHttpContext {
   readonly principal?: { readonly userId: number; readonly tenantId?: number | null } | null | undefined
   readonly visitTenantId?: number | null | undefined
 }
@@ -194,6 +293,10 @@ export interface RouteSpec {
   readonly method: string
   readonly path: string
   readonly anonymous?: boolean
+  /** 请求体按原始字节转发（见 {@link RouteMeta.rawBody}）。 */
+  readonly rawBody?: boolean
+  /** 响应原样返回、不套信封（见 {@link RouteMeta.rawResponse}）。 */
+  readonly rawResponse?: boolean
 }
 
 /**
@@ -224,7 +327,7 @@ const ELYSIA_OPTIONS = { aot: false } as const
  * `configure` 收到的是**已带前缀**的实例：写路径时不重复写 `/system/area`，
  * 而 `app.routes` 拿到的是含前缀的完整路径，两边不会出现「一处带前缀一处不带」。
  */
-export function defineRouteApp<Context extends RouteCallContext = RouteCallContext>(
+export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
   routeKey: string,
   /**
    * 收到的是 `AnyElysia` 而不是 `Elysia<"", …>`。
@@ -252,7 +355,7 @@ export function defineRouteApp<Context extends RouteCallContext = RouteCallConte
    * 它确实回 `NOT_HANDLED`（否则就变成「声明了但既没实现也没报错」）。
    */
   reserved?: readonly RouteSpec[],
-): RouteApp<Context> {
+): RouteApp<Ctx> {
   assertRouteKey(routeKey)
   const app = configure(
     new Elysia({ ...ELYSIA_OPTIONS, prefix: routeKey })
@@ -271,15 +374,26 @@ export function defineRouteApp<Context extends RouteCallContext = RouteCallConte
        */
       .derive({ as: "global" }, ({ request }) => ({
         context: (request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] as
-          | RouteCallContext
+          | RouteHttpContext
           | undefined,
         rawBody: ((request as unknown as Record<symbol, unknown>)[RAW_BODY] as string | undefined) ?? "",
+        /**
+         * 原始请求体字节；只有 `detail.rawBody === true` 的路由才有值。
+         *
+         * 刻意**不给** `?? new Uint8Array(0)` 这类兜底：`undefined` 是一个有意义的
+         * 信号（「这条路没声明 rawBody」），把它抹成空数组会让漏声明看起来像
+         * 「客户端发了个空文件」，而报错会晚到「文件内容不能为空」那一步。
+         */
+        rawBytes: (request as unknown as Record<symbol, unknown>)[RAW_BYTES] as Uint8Array | undefined,
       }))
       .onError(
       ({ code, error, set }) => {
         // `code` 在「handler 抛了未分类异常」时是 `undefined`（实测），
         // 类型上也如实是 `string | number | undefined`，这里只做归一。
         const payload = errorPayloadOf(typeof code === "string" ? code : undefined, error)
+        // 与响应体里的 `ROUTE_ERROR_MARK` 同一个用途的第二条通道 —— 供二进制端点
+        // 在不读体的前提下认出「这是错误信封，不是文件字节」。见 {@link ROUTE_ERROR_HEADER}。
+        set.headers[ROUTE_ERROR_HEADER] = "1"
         // 状态码恒为 200：旧协议把业务码放在信封 `code` 里，HTTP 恒 200
         // （见 `system-api` 的 `errorResponse`）。这里不打日志、不翻译文案，
         // 只把错误原样带回调用方 —— 决定对外形状的是适配器，不是路由。
@@ -289,11 +403,16 @@ export function defineRouteApp<Context extends RouteCallContext = RouteCallConte
     ),
   )
 
+  // 「这条请求是不是字节端点」的判据**只在建路由时算一次**：`app.routes` 是静态的，
+  // 每次请求重新扫一遍等于把 8 条端点的匹配成本加到 280 条端点的每条请求上。
+  const wantsRawBodyRoute = routeMatcher(app, (route) => route.rawBody === true)
+  const wantsRawResponseRoute = routeMatcher(app, (route) => route.rawResponse === true)
+
   return {
     __routeApp: true,
     routeKey,
     routes: mergeRoutes(routesOf(app), reserved ?? []),
-    async handle({ request, path, query, context }: RouteAppRequest<Context>) {
+    async handle({ request, path, query, context, originalMethod }: RouteAppRequest<Ctx>) {
       // 原始查询串**原样**转发，不重新序列化。
       //
       // 这一步不是省事：`new URLSearchParams(query.toString())` 会重新编码，
@@ -322,10 +441,32 @@ export function defineRouteApp<Context extends RouteCallContext = RouteCallConte
        * 流只能用一次：这里唯一一次 `arrayBuffer()` 之后，转发出去的是**新建**
        * 的 `Request`，它的 body 来自内存里的字节，不会与外层抢同一个流。
        */
-      const raw = await readRawBody(request)
+      const method = request.method.toUpperCase()
+      const wantsBytes = wantsRawBodyRoute(method, path)
+      // 两条通道互斥：同一个体不能既被 `text()` 读又被 `arrayBuffer()` 读（第二次
+      // 一定抛 `Body already used`）。这里按声明**二选一**，没有声明就一律走文本。
+      const raw = wantsBytes ? "" : await readRawBody(request)
+      const bytes = wantsBytes ? await readRawBytes(request) : undefined
       const response = await app.handle(
-        forwardedRequest(urlOf(path, search), request, raw, context),
+        forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod),
       )
+
+      /**
+       * 声明了 `rawResponse` 的端点：响应**原样**交回，一个字节都不动。
+       *
+       * 判据是 {@link ROUTE_ERROR_HEADER}（`onError` 写的），不是 `Content-Type`
+       * 也不是「体里有没有 `__zjarlinRouteError` 键」—— 两条都不成立，理由见那个符号。
+       *
+       * `404` 不进这一支：Elysia 的 404 只有「这条路径没匹配到」一种来源（业务 404
+       * 在旧协议里恒为 `200` + `code:404`），而它要交给下面的 `isNotFound` 翻成
+       * `NOT_HANDLED`，让适配器按声明表区分 404 信封与 405 空体。实测
+       * `/infra/file/content/1/`（多一个尾斜杠）在 JVM 上是 404 信封（`f10.py`）。
+       */
+      if (wantsRawResponseRoute(method, path)
+        && response.status !== 404
+        && response.headers.get(ROUTE_ERROR_HEADER) !== "1") {
+        return rawRouteResponse(response)
+      }
 
       const text = await response.text()
       if (isNotFound(response, text)) {
@@ -379,9 +520,48 @@ function routesOf(app: AnyElysia): readonly RouteSpec[] {
       method,
       path: route.path,
       ...(detail?.anonymous === true ? { anonymous: true } : {}),
+      ...(detail?.rawBody === true ? { rawBody: true } : {}),
+      ...(detail?.rawResponse === true ? { rawResponse: true } : {}),
     })
   }
   return specs
+}
+
+/**
+ * 「这条请求命中声明了 X 的路由吗」的判据（`rawBody` / `rawResponse` 各用一次）。
+ *
+ * ## 为什么需要自己匹配一次
+ *
+ * 「要不要转发请求体」「要不要原样交回响应」必须在**调用 `app.handle` 之前**
+ * 决定：请求体是流，只能用一次，不能先转发再回退；响应一旦被 `response.text()`
+ * 读过，字节就已经有损了。而那时 Elysia 还没做路由匹配。
+ *
+ * ## 为什么不用 Elysia 的匹配结果
+ *
+ * `app.handle()` 只回一个 `Response`，不回「命中了哪条路由」；从 `Response` 反推
+ * 就只能在读完之后 —— 而读的那一刻转发已经发生了。所以这里用 `app.routes` 里的
+ * 路径模板自己比一次。判据与 `system-api` 的 `pathMatches` 同形（`:name` 段通配、
+ * 段数必须相等），**两边都是含 `routeKey` 的完整路径**：`app.routes[i].path` 带前缀，
+ * `handle` 收到的 `path` 也带前缀（`RouteAppRequest.path` 的定义是「去掉 API 前缀」，
+ * 不是「去掉 routeKey」）。
+ *
+ * 段数严格相等这一条是必须的：`/content/:id` 不能吃掉 `/content/1/`（末段是空串，
+ * 段数差一）—— JVM 对后者回 404 信封（`f10.py` 实测）。
+ */
+function routeMatcher(
+  app: AnyElysia,
+  declared: (route: RouteSpec) => boolean,
+): (method: string, path: string) => boolean {
+  const patterns = routesOf(app)
+    .filter(declared)
+    .map((route) => ({ method: route.method, segments: route.path.split("/") }))
+  if (patterns.length === 0) return () => false
+  return (method, path) => {
+    const segments = path.split("/")
+    return patterns.some((pattern) => pattern.method === method
+      && pattern.segments.length === segments.length
+      && pattern.segments.every((segment, index) => segment.startsWith(":") || segment === segments[index]))
+  }
 }
 
 /** 错误 → 回传载荷。`kind` 决定适配器怎么映射，`status` 只在平台错误上才有意义。 */
@@ -742,8 +922,8 @@ function mergeRoutes(
  * （`未登录或令牌已失效`），前端按这句判断「该跳登录了」。
  */
 export function requirePrincipalOf(
-  context: RouteCallContext,
-): NonNullable<RouteCallContext["principal"]> {
+  context: RouteHttpContext,
+): NonNullable<RouteHttpContext["principal"]> {
   const principal = context.principal
   if (principal === undefined || principal === null) {
     throw Object.assign(new Error("未登录或令牌已失效"), {
@@ -752,6 +932,31 @@ export function requirePrincipalOf(
     })
   }
   return principal
+}
+
+/**
+ * 这条请求**原本**是什么方法。
+ *
+ * 适配器会把 `HEAD` 重派成 `GET`（Ktor `AutoHeadResponse` 的形状），之后
+ * `request.method` 就不再是客户端发的那个方法了。这一位把原文带回来 ——
+ * 见 {@link ROUTE_ORIGINAL_METHOD}。
+ *
+ * 没被改写过时回 `request.method`：调用方不需要知道「有没有改写这件事」。
+ */
+export function originalMethodOf(request: Request): string {
+  const original = (request as unknown as Record<symbol, unknown>)[ROUTE_ORIGINAL_METHOD]
+  return typeof original === "string" ? original : request.method
+}
+
+/**
+ * 原始方法是不是 `HEAD`。
+ *
+ * 与 `request.method === "HEAD"` **不等价**：后者在本层恒为假（适配器已经重派成
+ * `GET`）。要用哪一个取决于「问的是这一次 Elysia 调用，还是客户端发的那条请求」——
+ * 协议语义一律用这个。
+ */
+export function isHeadRequest(request: Request): boolean {
+  return originalMethodOf(request).toUpperCase() === "HEAD"
 }
 
 /**
@@ -772,6 +977,37 @@ async function readRawBody(request: Request): Promise<string> {
     return await request.text()
   } catch {
     return ""
+  }
+}
+
+/**
+ * 把客户端的请求体**原字节**读出来（二进制端点用）。
+ *
+ * 与 {@link readRawBody} 的分工：那个读文本（有损，只服务「先看原文再判格式」的
+ * JSON 端点），这个读字节（无损，服务上传）。两者都只能读一次流，所以调用方
+ * 必须**按端点二选一**，不能两个都读。
+ *
+ * `GET` / `HEAD` 返回空数组：它们没有体，`arrayBuffer()` 也只会给空。
+ *
+ * 读失败返回空数组而不是抛，理由与 {@link readRawBody} 相同（客户端没把体发完
+ * 该走 4xx，不该变成 500）。空体会在处理器里落到「文件内容不能为空」那一支。
+ *
+ * ## 全量进内存，这是**有意**的偏差
+ *
+ * Kotlin 侧把 multipart 分片落到临时文件再流式写对象存储（`FileUploadSupport.stageFile`），
+ * 内存占用与文件大小无关。这里整个 body 进内存，上限就是 Kotlin 自己那条
+ * `MAX_FILE_SIZE_BYTES = 2_147_483_647`（2 GiB-1），超过它回
+ * `文件大小不能超过 2147483647 字节` —— 也就是说**接受的文件集合没有变化**，
+ * 变的只是峰值内存。换来的是「不碰 Node 的临时目录」：单机不分离交付时应用跑在
+ * 浏览器里，那里没有 `node:fs`。
+ */
+async function readRawBytes(request: Request): Promise<Uint8Array> {
+  if (request.method === "GET" || request.method === "HEAD") return new Uint8Array(0)
+  if (request.body === null) return new Uint8Array(0)
+  try {
+    return new Uint8Array(await request.arrayBuffer())
+  } catch {
+    return new Uint8Array(0)
   }
 }
 
@@ -813,10 +1049,24 @@ function forwardedRequest(
   url: string,
   source: Request,
   raw: string,
-  context: RouteCallContext,
+  context: RouteHttpContext,
+  bytes: Uint8Array | undefined,
+  originalMethod: string | undefined,
 ): Request {
   const headers = new Headers(source.headers)
-  headers.delete("content-length")
+  // 正文走 `RAW_BODY` / `RAW_BYTES` 两条符号通道，转发出去的 `Request` **没有 body**，
+  // 所以 `content-length` 一般要删掉：留着等于让一个空请求宣称自己有 N 字节，
+  // Bun 会按头等一个永远不来的字节数。
+  //
+  // 唯一的例外是声明了 `rawBody` 的端点：那里 `content-length` **本身就是被校验的
+  // 输入**（`/infra/file/upload-stream-with-id` 的 `文件大小与请求体长度不一致`
+  // 就是拿它跟查询串的 `size` 比）。删掉它，那条判据永远不成立 —— 而 JVM 上
+  // 它是 400 的一道真实分支（`/root/wt-probe/f12.py`）。实测（Bun 1.4.2）：给一个
+  // 没有 body 的 `Request` 带 `content-length: 9`，`.arrayBuffer()` 仍是 0 字节，
+  // 头原样可读，不会挂起。
+  if (bytes === undefined) {
+    headers.delete("content-length")
+  }
   const forwarded = new Request(url, { method: source.method, headers })
   // 请求对象不被 Elysia 复制（实测 `ctx.request === 传入的那个`），所以挂在这里
   // 的符号处理器就能读到 —— 这是把「已鉴权上下文」与「原字节」带进 Elysia 的
@@ -825,6 +1075,11 @@ function forwardedRequest(
   const carrier = forwarded as unknown as Record<symbol, unknown>
   carrier[ROUTE_CONTEXT] = context
   carrier[RAW_BODY] = raw
+  // 只有声明了 `rawBody: true` 的端点才有字节：其余端点传 `undefined`，处理器拿到
+  // `undefined` 就知道「这条路由不该读字节」—— 给空数组会让「忘了声明」静默变成
+  // 「上传了一个 0 字节文件」。
+  carrier[RAW_BYTES] = bytes
+  carrier[ROUTE_ORIGINAL_METHOD] = originalMethod
   return forwarded
 }
 
@@ -892,8 +1147,20 @@ export abstract class ApiController {
    *
    * 用 `defineRouteApp(this.routeKey, …)` 构造；端点表由 `app.routes` 反查，
    * 不需要另写一份声明。
+   *
+   * ## 为什么允许 `undefined`
+   *
+   * 「一装了包就挂上」的前提是 Controller 的依赖**一定**能解析。但有一类 Controller
+   * 的依赖是宿主**可选**端口（`/system/database-connection` 要的那个
+   * `ConnectionSettingsService` 只在服务端入口存在，契约夹具与浏览器形态都没有）。
+   * 让它 `throw` 会把整个 `getAll()` 打死 —— 一条可选端点的缺失不该让其余
+   * 十六个 Controller 一起消失。
+   *
+   * 所以语义定成「本 Controller 这次不贡献路由」：`undefined` 由 {@link routeAppsOf}
+   * 过滤掉，其余 Controller 照常装载。**不要**用空 `defineRouteApp` 冒充「没挂」——
+   * 那会注册出一个空 routeKey，让 `matchRoute` 的前缀匹配把相邻路径吃掉。
    */
-  abstract readonly routeApp: RouteApp<RouteCallContext>
+  abstract readonly routeApp: RouteApp<RouteHttpContext> | undefined
 
   /**
    * 未实现但必须在路由表里的端点（Excel 导入导出这类）。
@@ -909,12 +1176,37 @@ export abstract class ApiController {
  * 宿主侧唯一该写的一行：
  *
  * ```ts
- * const modules = controllers.map((controller) => controller.routeApp)
+ * const modules = routeAppsOf(root.di.getAll(ApiController))
  * ```
  *
- * 之所以提供这个函数而不是让每个宿主自己 `map`：`RouteApp` 与 `LegacyRouteSource`
- * 的形状差异（后者多一个可选 `anonymous`）值得只在一处消化。
+ * 这一行就是「装一个包 = 全部 Controller 自动挂上」的落点：宿主不认识任何功能包名，
+ * 只问容器「有哪些 Controller」。谁 `@Single(ApiController)` 谁就在里面，
+ * 装包（`package.json` 加依赖 + 包的 `./controllers` 出口）即生效。
+ *
+ * 为什么不直接 `map`：两件事要在一处消化。
+ *
+ * 1. **未激活的 Controller 要被跳过**（`routeApp === undefined`，见
+ *    {@link ApiController.routeApp} 的说明）；
+ * 2. **重复 `routeKey` 要响亮失败**。同一个基址由两个 Controller 认领时，
+ *    适配器按最长前缀分发，两个都会被试到，于是「谁先返回 `NOT_HANDLED`」决定了
+ *    谁生效 —— 一个完全取决于 `getAll()` 顺序的静默行为，而 `getAll()` 的顺序
+ *    取决于模块求值顺序（打包器可以改）。在这里抛，比让某条端点时有时无强。
  */
 export function routeAppsOf(controllers: Iterable<ApiController>): readonly RouteApp[] {
-  return [...controllers].map((controller) => controller.routeApp)
+  const seen = new Map<string, ApiController>()
+  const apps: RouteApp[] = []
+  for (const controller of controllers) {
+    const owner = seen.get(controller.routeKey)
+    if (owner !== undefined) {
+      throw new Error(
+        `同一 routeKey 被两个 Controller 认领：${controller.routeKey}`
+        + `（${owner.constructor.name} 与 ${controller.constructor.name}）。`
+        + '适配器按最长前缀分发，两者会互相遮挡 —— 换基址，或把它们合进一个 Controller。',
+      )
+    }
+    seen.set(controller.routeKey, controller)
+    if (controller.routeApp === undefined) continue
+    apps.push(controller.routeApp)
+  }
+  return apps
 }

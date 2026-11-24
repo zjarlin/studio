@@ -43,6 +43,7 @@ export {
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
+  legacyOptionalLong,
   legacySingleParameter,
 } from './legacy-parameters.ts'
 // 旧协议的读侧共用件：入参转换（`legacy-conditions`）与出参序列化（`legacy-rows`）。
@@ -59,6 +60,7 @@ export {
 // `repoOf()` —— 一个没有任何调用方的 TypeORM 面。
 export {
   INTEGER_TEXT,
+  civilDateTextOfEpochDay,
   coerceBoolean,
   coerceDateTime,
   coerceIntegerText,
@@ -71,6 +73,10 @@ export {
   entityScalarPredicate,
   invalidParameter,
   likeClause,
+  localDateOf,
+  localDateOfArray,
+  localDateOfIsoText,
+  localDateText,
   parameterConditions,
   parameterFilters,
   parameterValues,
@@ -80,6 +86,7 @@ export {
 export type {
   BooleanCoercion,
   ConditionClause,
+  LocalDateCoercion,
   EntityConditionSpec,
   EntityFilterScalar,
   EntityFilterSpec,
@@ -92,4 +99,4 @@ export type {
   QueryFieldSpec,
   QueryFilterSpec,
 } from './legacy-conditions.ts'
-export { boolOf, dateTimeText, optional, optionalInt, optionalText } from './legacy-rows.ts'
+export { boolOf, dateTimeText, legacyDateText, optional, optionalInt, optionalText } from './legacy-rows.ts'

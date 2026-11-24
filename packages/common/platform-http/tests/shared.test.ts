@@ -9,7 +9,7 @@ import {
   requirePrincipal,
   userIdOf,
   visitTenantIdOf,
-  type CallContext,
+  type HttpContext,
   type LoginPrincipal,
 } from "../shared/index.ts"
 
@@ -70,7 +70,7 @@ describe("平台错误", () => {
   })
 })
 
-describe("调用上下文", () => {
+describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
   test("visitTenantIdOf 优先 visitTenantId，其次主体租户，都没有得到 null", () => {
     expect(visitTenantIdOf({ principal, visitTenantId: 9 })).toBe(9)
     expect(visitTenantIdOf({ principal })).toBe(3)
@@ -109,9 +109,9 @@ describe("调用上下文", () => {
     expect(hasAnyGrant(principal, ["iot:write", "admin"])).toBe(false)
   })
 
-  test("CallContext 是普通对象，跨 JSON 边界不丢字段", () => {
-    const context: CallContext = { principal, visitTenantId: 3, accessToken: "t" }
-    const roundTripped = JSON.parse(JSON.stringify(context)) as CallContext
+  test("HttpContext 是普通对象，跨 JSON 边界不丢字段", () => {
+    const context: HttpContext = { principal, visitTenantId: 3, accessToken: "t" }
+    const roundTripped = JSON.parse(JSON.stringify(context)) as HttpContext
     expect(roundTripped).toEqual(context)
   })
 })

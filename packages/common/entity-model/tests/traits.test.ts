@@ -81,14 +81,16 @@ describe("trait 组合", () => {
 })
 
 describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
-  test("17 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
+  test("18 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
     const withAudit = SYSTEM_ENTITIES.filter((entity) =>
       BASE_AUDIT.every((trait) => trait.code in Object.fromEntries(
         traitsOf(entity.columns).map((found) => [found.code, true]),
       )))
-    // 实测：只有 8 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
+    // 实测：只有 9 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
     // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表都没有。
-    expect(withAudit.length).toBe(8)
+    // 第 9 张是 `StoredFile`（`infra_file`）：它有 create_time / update_time / updater /
+    // creator，但**没有** deleted —— 与 `SystemConfig` 同一个形态。
+    expect(withAudit.length).toBe(9)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -136,7 +138,7 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
 })
 
 describe("descriptor 往返", () => {
-  test("17 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
+  test("18 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
     for (const entity of SYSTEM_ENTITIES) {
       const descriptor = descriptorOf(entity)
       // 1) 纯数据：JSON 往返不掉信息（TypeORM 的 `EntitySchema` 上做不到 —— 它带

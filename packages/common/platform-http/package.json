@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "REST 路由层：defineRouteApp 产出可挂 Bun.serve 也能在浏览器里当内存处理器跑的路由；共享调用上下文与平台错误语义。",
+  "description": "REST 路由层：defineRouteApp 产出可挂 Bun.serve 也能在浏览器里当内存处理器跑的路由；共享 HttpContext（每次 HTTP 调用的身份载体）与平台错误语义。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",

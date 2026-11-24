@@ -1,6 +1,6 @@
 # entity-model Agent 使用指南
 
-`@zjarlin/entity-model` 是 studio 的**系统域实体模型**：`SYSTEM_ENTITIES` 里 17 张系统表的
+`@zjarlin/entity-model` 是 studio 的**系统域实体模型**：`SYSTEM_ENTITIES` 里 18 张系统表的
 **纯数据列声明**，加上方言安全的数值归一函数。
 
 **它是声明层，不是 ORM，也不碰连接。** 读走 `@zjarlin/grm-db` 的 `queries()` / `selects()` /

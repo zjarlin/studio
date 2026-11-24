@@ -3,21 +3,38 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统文件页面包",
+  "description": "系统文件页面包：文件管理页 + `/infra/file` 的 8 条后端路由。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./di": "./backend/di.ts",
+    "./controllers": "./backend/controllers.ts",
     "./frontend/*": "./frontend/*"
   },
   "scripts": {
-    "test": "bun test tests"
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/ts-grm-ext": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": ">=6.0.3 <6.1.0"
   },
   "peerDependencies": {
-    "@zjarlin/cordis-ext": "workspace:*",
-    "vue": "^3.5.0",
+    "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "vue": "^3.5.0"
   }
 }

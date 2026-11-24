@@ -79,6 +79,7 @@ export {
   Post,
   RoleMenuMapping,
   RuntimeResource,
+  StoredFile,
   SystemConfig,
   SystemDept,
   SystemMenu,

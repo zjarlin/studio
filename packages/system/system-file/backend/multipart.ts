@@ -1,0 +1,265 @@
+/**
+ * `multipart/form-data` 的**自有**解析器。
+ *
+ * ## 为什么不用 `new Response(bytes, …).formData()`
+ *
+ * 那个入口能用，但两处改写让它不能作为「与 JVM 同字节」的判据（均在 okm252 的
+ * Bun 1.4.2 上实测，脚本见文件末 {@link MULTIPART_PROBE}）：
+ *
+ * | 客户端发的 part 头 | `formData()` 里的 `File.type` | JVM 落库的 `type` |
+ * | --- | --- | --- |
+ * | 完全没有 `Content-Type` | `"application/octet-stream"` | 按扩展名猜：`a.txt` → **`text/plain`** |
+ * | `Content-Type: text/plain` | `"text/plain;charset=utf-8"` | **`text/plain`** |
+ *
+ * 第二行是决定性的：平台把 `File.type` 原样写进 `infra_file.type`，而 `formData()`
+ * 给它加了 `;charset=utf-8`。于是同一个浏览器请求在 JVM 上落 `text/plain`、
+ * 在 TS 上落 `text/plain;charset=utf-8` —— 这个差异会一路传到 `content` 端点的
+ * `Content-Type` 响应头（`f16.py` 已证明那里是原样回显）。
+ *
+ * 第一行同样致命：浏览器上传 `new File([...], 'a.txt')`（`type` 是空串）时，
+ * FormData 序列化**不发** `Content-Type`，JVM 于是按扩展名猜出 `text/plain`；
+ * 用 `formData()` 拿到的是 `application/octet-stream`，猜的机会已经没了。
+ *
+ * ## 与 Ktor 对齐的四条形状
+ *
+ * 1. **part 判定靠 `filename` 参数**：有它是 `FileItem`，没有是 `FormItem`。
+ *    名字取 `name` 参数（缺失时按空串处理 —— Ktor 侧 `part.name == "file"` 的
+ *    比较直接不命中）。
+ * 2. **`Content-Type` 原样**，不 trim、不加 charset；缺失就是 `null`。
+ * 3. **顺序**保留（`relativePaths` 与 `files` 是按**位置**配对的，
+ *    `FileUploadSupport.kt` 的 `files.zip(relativePaths)` 依赖这一点）。
+ * 4. **同名 part 全部保留**（`getAll` 语义），不做「后者覆盖前者」。
+ *
+ * ## 边界处理
+ *
+ * - 只认 `type/subtype` 是 `multipart/form-data` 的请求（参数里的 boundary 才是
+ *   分隔符）；不是这一条时按 Ktor `requireMultipart()` 的同一句文案报错。
+ * - 分隔符是 `\r\n--<boundary>`，首段前面允许没有 CRLF。结束标记是
+ *   `--<boundary>--`。
+ * - 头与体之间必须是 `\r\n\r\n`；头按 `\r\n` 切，名字小写比较。
+ * - 体是**原始字节**，全程不做 UTF-8 解码（二进制通道的意义就在这里）。
+ */
+
+import { platformError } from '@zjarlin/platform-http/shared'
+
+/**
+ * 实测脚本名（供注释追溯，不参与运行）。
+ *
+ * 它在 okm252 上跑过：`new Response(bytes, {headers:{'content-type': ct}}).formData()`
+ * 对「无 Content-Type」与「Content-Type: text/plain」两种 part 分别给出
+ * `application/octet-stream` 与 `text/plain;charset=utf-8`。
+ */
+export const MULTIPART_PROBE = '/tmp/mp.mjs (Bun 1.4.2, okm252)'
+
+/** 一个 part。`fileName !== null` 等价于 Ktor 的 `PartData.FileItem`。 */
+export interface MultipartPart {
+  /** `Content-Disposition` 的 `name` 参数；缺失时是空串。 */
+  readonly name: string
+  /** `filename` 参数；缺失是 `null`（= `FormItem`）。 */
+  readonly fileName: string | null
+  /** part 自己的 `Content-Type`，**原样**；缺失是 `null`。 */
+  readonly contentType: string | null
+  /** 原始字节。 */
+  readonly bytes: Uint8Array
+}
+
+const CRLF = new Uint8Array([0x0d, 0x0a])
+const HEADER_END = new Uint8Array([0x0d, 0x0a, 0x0d, 0x0a])
+
+/**
+ * 请求的 `Content-Type` 是不是 `multipart/form-data`。
+ *
+ * 只看 type/subtype，与 Ktor 的 `request.contentType().match(ContentType.MultiPart.FormData)`
+ * 同一条判据 —— 于是 `multipart/form-data`（无 boundary）在这一步**通过**，
+ * 到 {@link boundaryOf} 才因为拿不到边界而报错，与 JVM 的两级判定一致。
+ */
+export function isMultipartFormData(contentType: string | null | undefined): boolean {
+  if (contentType === null || contentType === undefined) return false
+  const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase()
+  return mediaType === 'multipart/form-data'
+}
+
+/** 从 `Content-Type` 里取 `boundary` 参数（去引号）；没有则 `null`。 */
+export function boundaryOf(contentType: string | null | undefined): string | null {
+  if (contentType === null || contentType === undefined) return null
+  for (const parameter of contentType.split(';').slice(1)) {
+    const eq = parameter.indexOf('=')
+    if (eq < 0) continue
+    if (parameter.slice(0, eq).trim().toLowerCase() !== 'boundary') continue
+    const value = parameter.slice(eq + 1).trim()
+    const unquoted = value.length >= 2 && value.startsWith('"') && value.endsWith('"')
+      ? value.slice(1, -1)
+      : value
+    if (unquoted.length > 0) return unquoted
+  }
+  return null
+}
+
+/**
+ * 解析整个请求体。
+ *
+ * 失败一律 `400`，两种文案分开：
+ *
+ * - `请求必须使用 multipart/form-data`：`Content-Type` 不是 multipart（**JVM 实测**：
+ *   非 multipart 的 `POST /infra/file/upload` 回
+ *   `200 {"code":400,"msg":"请求必须使用 multipart/form-data"}`）；
+ * - `请求体不是合法的 multipart/form-data`：是 multipart 但结构坏了（缺 boundary、
+ *   缺结束标记）。**这一条没有 JVM 对照** —— Ktor 在那条路上抛的是未分类异常
+ *   （`500`），把它复刻成 500 只会让前端拿到一句「服务器内部错误」，
+ *   台账已记账。
+ */
+export function parseMultipartFormData(
+  contentType: string | null | undefined,
+  body: Uint8Array,
+): readonly MultipartPart[] {
+  if (!isMultipartFormData(contentType)) {
+    throw platformError('validation', '请求必须使用 multipart/form-data')
+  }
+  const boundary = boundaryOf(contentType)
+  if (boundary === null) {
+    throw malformed()
+  }
+  const delimiter = latin1(`\r\n--${boundary}`)
+  // 首段的分隔符可能没有前导 CRLF（RFC 2046 允许），之后的一律带。
+  const leading = latin1(`--${boundary}`)
+  let position: number
+  if (startsWith(body, leading)) {
+    position = leading.length
+  } else {
+    const found = indexOf(body, delimiter, 0)
+    if (found < 0) {
+      throw malformed()
+    }
+    position = found + delimiter.length
+  }
+  const parts: MultipartPart[] = []
+  for (;;) {
+    // 结束标记 `--<boundary>--`：分隔符之后紧跟 `--`。
+    if (body[position] === 0x2d && body[position + 1] === 0x2d) {
+      return parts
+    }
+    // 分隔符之后必须是 CRLF（否则这个 `--boundary` 出现在别的位置，不是分隔符）。
+    if (body[position] !== 0x0d || body[position + 1] !== 0x0a) {
+      throw malformed()
+    }
+    position += CRLF.length
+    const headerEnd = indexOf(body, HEADER_END, position)
+    if (headerEnd < 0) {
+      throw malformed()
+    }
+    const headers = parseHeaders(body.subarray(position, headerEnd))
+    const bodyStart = headerEnd + HEADER_END.length
+    const next = indexOf(body, delimiter, bodyStart)
+    if (next < 0) {
+      throw malformed()
+    }
+    const disposition = parseDisposition(headers.get('content-disposition'))
+    parts.push({
+      name: disposition.name,
+      fileName: disposition.fileName,
+      contentType: headers.get('content-type') ?? null,
+      // `subarray` 是**视图**不是副本：这里只读，且整份 body 的生命周期覆盖
+      // 整个请求处理过程，复制一份 2 GiB 的 part 才是问题。
+      bytes: body.subarray(bodyStart, next),
+    })
+    position = next + delimiter.length
+  }
+}
+
+/** `haystack` 是否以 `prefix` 开头。 */
+function startsWith(haystack: Uint8Array, prefix: Uint8Array): boolean {
+  if (haystack.length < prefix.length) return false
+  for (let index = 0; index < prefix.length; index += 1) {
+    if (haystack[index] !== prefix[index]) return false
+  }
+  return true
+}
+
+function malformed(): Error {
+  return platformError('validation', '请求体不是合法的 multipart/form-data')
+}
+
+/** `Content-Disposition` 的解析结果。 */
+interface ParsedDisposition {
+  readonly name: string
+  readonly fileName: string | null
+}
+
+/**
+ * 解析 `Content-Disposition`。
+ *
+ * 只认 `form-data`；`name` / `filename` 支持带引号（含 `\"` 转义）与不带引号两种写法。
+ * 与 Ktor 的差别：那边用完整的 RFC 头解析器，会拒绝畸形参数；这里宽松地取第一个
+ * 出现的 `name` / `filename`。畸形头的判据属于 Ktor 的实现细节，没有 JVM 对照用例，
+ * 宽松取值的后果只是「把畸形头当成正常头」。
+ */
+function parseDisposition(value: string | undefined): ParsedDisposition {
+  let name = ''
+  let fileName: string | null = null
+  for (const parameter of (value ?? '').split(';').slice(1)) {
+    const eq = parameter.indexOf('=')
+    if (eq < 0) continue
+    const key = parameter.slice(0, eq).trim().toLowerCase()
+    const raw = parameter.slice(eq + 1).trim()
+    const unquoted = unquote(raw)
+    if (key === 'name') {
+      name = unquoted
+    } else if (key === 'filename') {
+      fileName = unquoted
+    }
+  }
+  return { name, fileName }
+}
+
+/** 去掉成对的双引号并还原 `\"`；不带引号时原样返回。 */
+function unquote(value: string): string {
+  if (value.length < 2 || !value.startsWith('"') || !value.endsWith('"')) {
+    return value
+  }
+  return value.slice(1, -1).replace(/\\([\s\S])/g, '$1')
+}
+
+/**
+ * 段头 → 小写名 → 值。
+ *
+ * 头是 ASCII（RFC 5322），用 latin1 解码：UTF-8 解码会在遇到非法的 `filename*`
+ * 原始字节时插 U+FFFD，而 `filename` 的值本来就会被 {@link unquote} 原样带走。
+ */
+function parseHeaders(bytes: Uint8Array): ReadonlyMap<string, string> {
+  const text = new TextDecoder('latin1').decode(bytes)
+  const headers = new Map<string, string>()
+  for (const line of text.split('\r\n')) {
+    if (line.length === 0) continue
+    const colon = line.indexOf(':')
+    if (colon < 0) continue
+    headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim())
+  }
+  return headers
+}
+
+/** 字符串 → latin1 字节（逐字符取低 8 位；分隔符里只会有 ASCII）。 */
+function latin1(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length)
+  for (let index = 0; index < text.length; index += 1) {
+    bytes[index] = text.charCodeAt(index) & 0xff
+  }
+  return bytes
+}
+
+/** `haystack` 里从 `from` 起第一次出现 `needle` 的下标；没有回 `-1`。 */
+function indexOf(haystack: Uint8Array, needle: Uint8Array, from: number): number {
+  const limit = haystack.length - needle.length
+  const first = needle[0] ?? 0
+  for (let index = from; index <= limit; index += 1) {
+    if (haystack[index] !== first) continue
+    let matched = true
+    for (let offset = 1; offset < needle.length; offset += 1) {
+      if (haystack[index + offset] !== needle[offset]) {
+        matched = false
+        break
+      }
+    }
+    if (matched) return index
+  }
+  return -1
+}

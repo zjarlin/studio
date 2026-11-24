@@ -1,6 +1,20 @@
 /**
  * 浏览器可安全 import 的那一半：平台错误种类与状态码、
- * 以及对 Kotlin `platform-core` 里 `CallContext` / `LoginPrincipal` 的逐字对齐。
+ * 以及对 Kotlin `platform-core` 里 `CallContext` / `LoginPrincipal` 的字段级对齐。
+ *
+ * ## 命名心智模型（`HttpContext` 不是 Cordis 的 `Context`）
+ *
+ * - `HttpContext` = **一次 HTTP 调用**的身份载体：谁在调（`principal`）、以哪个租户调
+ *   （`visitTenantId`）、带了哪个令牌（`accessToken`）。一次请求一个，用完即弃。
+ * - 登录态 = `HttpContext.principal`（`LoginPrincipal`）。需要「注入登录态」的一侧注入的是
+ *   **能取到当前 `HttpContext` 的 provider**（Kotlin 侧即 `CallContextProvider`），
+ *   而不是把某一次调用的 `HttpContext` 存成服务字段。
+ * - Cordis `Context` 是**进程级**插件容器（服务表、fiber、disposer、isolate 作用域），
+ *   全进程一个根。两者数量、生命周期、可变性都不同：把登录态挂到 Cordis `Context`
+ *   或挂在 `@Single` 服务字段上，并发请求会互相覆盖租户，而租户正是 `where` 条件的来源。
+ *
+ * 类型名与 Kotlin 不同名（Kotlin 侧仍叫 `CallContext`，迁移期不改 Kotlin 库源码），
+ * 但字段名、默认值、错误文案逐字一致 —— 改一边必须改另一边。
  *
  * 这里刻意**不导出任何 `@deepseek-ai/cordis` 或 Node 专有类型**：`frontend/` 的页面
  * 要判错误码，它不需要把服务端运行时拉进浏览器产物。
@@ -52,15 +66,18 @@ export interface LoginPrincipal {
 }
 
 /**
- * 单次调用的安全与租户上下文，逐字对齐 Kotlin `CallContext`。
+ * 一次 HTTP 调用的身份载体，字段逐字对齐 Kotlin `CallContext`。
  *
- * `visitTenantId` 默认等于 `principal.tenantId`，只有获得授权的跨租户代访问才不同。
- * `accessToken` 仅服务端内部使用（透传给同应用的内部请求），不写进响应与日志。
+ * `principal` 是登录主体，`visitTenantId` 是本次调用实际访问的租户 —— 这两个字段合起来
+ * 就是「登录态」。`visitTenantId` 默认等于 `principal.tenantId`，只有获得授权的跨租户
+ * 代访问才不同。`accessToken` 仅服务端内部使用（透传给同应用的内部请求），
+ * 不写进响应与日志。
  *
- * 这里是**普通对象**而不是 class：它要跨 HTTP 边界序列化给 `frontend/`，
- * 带方法的实例在 JSON 里会悄悄丢方法，症状是「本地调用能用、走 HTTP 就报 undefined 不是函数」。
+ * 这里是**普通对象**而不是 class：`platform-http` 要能在浏览器产物里 import（单机不分离
+ * 形态）、在测试里用字面量直接构造，还要被 `RouteHttpContext` 这种结构子集原样接收。
+ * 带方法的实例在三件事上都要额外保证「方法别漏进日志或响应」，收益是零。
  */
-export interface CallContext {
+export interface HttpContext {
   /**
    * 三个字段都显式带 `| undefined`。
    *
@@ -77,12 +94,12 @@ export interface CallContext {
 }
 
 /** 取本次调用实际访问的租户；两者都没有时返回 `null`（而不是 `undefined`，便于 `=== null` 判断）。 */
-export function visitTenantIdOf(context: CallContext): number | null {
+export function visitTenantIdOf(context: HttpContext): number | null {
   return context.visitTenantId ?? context.principal?.tenantId ?? null
 }
 
 /** 本次调用的用户 id；未登录得到 `null`。 */
-export function userIdOf(context: CallContext): number | null {
+export function userIdOf(context: HttpContext): number | null {
   return context.principal?.userId ?? null
 }
 
@@ -115,7 +132,7 @@ export function isPlatformError(value: unknown): value is PlatformErrorLike {
   )
 }
 
-export function requirePrincipal(context: CallContext): LoginPrincipal {
+export function requirePrincipal(context: HttpContext): LoginPrincipal {
   const principal = context.principal
   if (principal === undefined || principal === null) throw platformError("authentication")
   return principal
@@ -139,7 +156,7 @@ export function hasAnyGrant(principal: LoginPrincipal, required: readonly string
  * 放在 shared 而不是 backend：它只是三个字段的冻结字面量，不依赖 Cordis；
  * 前端拼「匿名预览」与后端路由层的起点要**同一份**语义。
  */
-export const ANONYMOUS_CONTEXT: CallContext = Object.freeze({
+export const ANONYMOUS_CONTEXT: HttpContext = Object.freeze({
   principal: null,
   visitTenantId: null,
   accessToken: null,
@@ -171,14 +188,48 @@ export function principal(input: {
   }
 }
 
-/** 造一个已登录的调用上下文（服务端内部调用、测试用）。 */
-export function callContext(
+/** 造一个已登录的 `HttpContext`（服务端内部调用、测试用）。 */
+export function httpContext(
   principalInput: LoginPrincipal,
   options: { visitTenantId?: number | null; accessToken?: string | null } = {},
-): CallContext {
+): HttpContext {
   return {
     principal: principalInput,
     visitTenantId: options.visitTenantId ?? principalInput.tenantId ?? null,
     accessToken: options.accessToken ?? null,
   }
+}
+
+/**
+ * 「处理器自己产出了完整的 `Response`」的标记形状。
+ *
+ * ## 为什么需要它
+ *
+ * 旧协议的信封层（`system-api` 的 `LegacyHttpApplication`）对每个处理器的返回值
+ * 都做一次 `successEnvelope(payload)` + `JSON.stringify`。这对 `{id, name}` 这类
+ * 载荷是对的，对**文件字节**是灾难：`JSON.stringify(new Uint8Array([1,2,3]))`
+ * 得到 `{"0":1,"1":2,"2":3}`，而状态码 `206` / 头 `Content-Range` / `ETag` 全被抹掉。
+ *
+ * 所以「字节端点」需要一条明确旁路：处理器返回 `Response` → 路由层把它包成这个
+ * 形状 → 适配器原样交给调用方。**不能**靠 `instanceof Response` 一路传下去：
+ * 信封层拿到的类型是 `unknown`，而「一个恰好是 `Response` 的业务返回值」与
+ * 「要求原样返回」在运行时同形，判据必须显式。
+ *
+ * 判据是 `=== true` 的属性而不是 `instanceof`（跨 realm / 跨打包器都安全），
+ * 与 `RouteApp.__routeApp` 同一手法。
+ */
+export interface RawRouteResponse {
+  readonly __rawResponse: true
+  readonly response: Response
+}
+
+/** 把一个 `Response` 标成「原样返回」。 */
+export function rawRouteResponse(response: Response): RawRouteResponse {
+  return { __rawResponse: true, response }
+}
+
+/** 判 {@link RawRouteResponse} 的形状。 */
+export function isRawRouteResponse(value: unknown): value is RawRouteResponse {
+  const candidate = value as Partial<RawRouteResponse> | null | undefined
+  return typeof candidate === "object" && candidate !== null && candidate.__rawResponse === true
 }
