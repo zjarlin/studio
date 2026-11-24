@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { FoundationService, configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../backend/index.ts'
+import { FoundationService, FoundationWriteService, configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../backend/index.ts'
 import {
   type FoundationDatabase,
   insertDictData,
@@ -42,7 +42,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
 }
 
 describe('/system/foundation 的 DI 装配', () => {
-  test('FoundationService 以类自身为 token 登记，且是单例', async () => {
+  test('FoundationService / FoundationWriteService 都以类自身为 token 登记，且是单例', async () => {
     const { root } = await harness()
 
     const service = root.di.get(FoundationService)
@@ -51,6 +51,13 @@ describe('/system/foundation 的 DI 装配', () => {
     expect(root.di.get(FoundationService)).toBe(service)
     // 同一个 token 只应有一个绑定；多于一个说明有人又绑了一次。
     expect(root.di.getAll(FoundationService)).toHaveLength(1)
+
+    // 写侧是**另一个**类：它要 `transaction` / `updatesIn` / `deletesIn` 那几把刀，
+    // 与读侧的 `queries` 不是同一份表面。合并成一个类会让读侧也拿到写端口。
+    const write = root.di.get(FoundationWriteService)
+    expect(write).toBeInstanceOf(FoundationWriteService)
+    expect(root.di.get(FoundationWriteService)).toBe(write)
+    expect(root.di.getAll(FoundationWriteService)).toHaveLength(1)
   })
 
   test('注入的连接就是宿主绑的那条：读到的是真库里的行', async () => {
@@ -70,13 +77,14 @@ describe('/system/foundation 的 DI 装配', () => {
       id: 11, dictType: 'system_menu_type', label: '菜单', value: '1', sort: 1,
     })
     const foundation = root.di.get(FoundationService)
+    const write = root.di.get(FoundationWriteService)
 
     // 三个 `routeApp` 的 routeKey 与 Kotlin `Controller.routeKey` 逐字一致 ——
     // 适配器按最长前缀分发，`/system/dict-data` 与 `/system/dict-type` 共享
     // `/system/dict` 前缀，是最容易错位的一对。
-    expect(dictDataRouteApp(foundation).routeKey).toBe('/system/dict-data')
-    expect(dictTypeRouteApp(foundation).routeKey).toBe('/system/dict-type')
-    expect(configRouteApp(foundation).routeKey).toBe('/infra/config')
+    expect(dictDataRouteApp(foundation, write).routeKey).toBe('/system/dict-data')
+    expect(dictTypeRouteApp(foundation, write).routeKey).toBe('/system/dict-type')
+    expect(configRouteApp(foundation, write).routeKey).toBe('/infra/config')
 
     // 同一份实例：三个模块读到的是同一个库里的同一批行。
     expect((await foundation.dictDataSimpleList()).length).toBe(1)

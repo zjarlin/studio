@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
+import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
+import type { FoundationWriteApi, FoundationWriteModelCode } from '../backend/index.ts'
 import {
   configRouteApp,
   dictDataRouteApp,
@@ -123,6 +125,62 @@ function recordingApi() {
   return { api, calls }
 }
 
+/** 写侧调用的记录形状：读用例不关心写，但工厂现在必须收到写服务。 */
+interface WriteCalls {
+  readonly create: { readonly model: FoundationWriteModelCode; readonly body: Readonly<Record<string, unknown>> }[]
+  readonly upsert: { readonly model: FoundationWriteModelCode; readonly body: Readonly<Record<string, unknown>> }[]
+  readonly update: { readonly model: FoundationWriteModelCode; readonly body: Readonly<Record<string, unknown>> }[]
+  readonly deleted: { readonly model: FoundationWriteModelCode; readonly id: string }[]
+  readonly deletedList: { readonly model: FoundationWriteModelCode; readonly ids: readonly string[] }[]
+}
+
+/**
+ * 记录型写服务：只证明「协议怎么翻成写侧的调用」，不碰库。
+ *
+ * 返回 `{ kind: 'dictType' }` 之类的哑响应 —— 读用例只需要路由不炸；
+ * 写响应的形状由 `write.test.ts` 在真 sql.js 上守。
+ */
+function recordingWrite(): { readonly write: FoundationWriteApi; readonly calls: WriteCalls } {
+  const calls: WriteCalls = { create: [], upsert: [], update: [], deleted: [], deletedList: [] }
+  const bodyOf = (body: Readonly<Record<string, unknown>>) => body
+  const write: FoundationWriteApi = {
+    async create(model, _context, body) {
+      calls.create.push({ model, body: bodyOf(body) })
+      return {} as never
+    },
+    async upsert(model, _context, body) {
+      calls.upsert.push({ model, body: bodyOf(body) })
+      return {} as never
+    },
+    async update(model, _context, body) {
+      calls.update.push({ model, body: bodyOf(body) })
+      return 1
+    },
+    async delete(model, id) {
+      calls.deleted.push({ model, id })
+      return true
+    },
+    async deleteList(model, ids) {
+      calls.deletedList.push({ model, ids })
+      return true
+    },
+  }
+  return { write, calls }
+}
+
+/** 读用例的默认写桩：任何一个测试都用不上它的记录。 */
+const WRITE_STUB = recordingWrite().write
+
+function dataModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
+  return dictDataRouteApp(api, write)
+}
+function typeModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
+  return dictTypeRouteApp(api, write)
+}
+function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
+  return configRouteApp(api, write)
+}
+
 /** 不带请求体的 `GET`；`query` 用原始串拼接，便于构造重复键与空值。 */
 async function get(
   app: RouteApp,
@@ -143,17 +201,34 @@ async function get(
 async function call(
   app: RouteApp,
   path: string,
-  init: { readonly method?: string; readonly body?: string },
+  init: { readonly method?: string; readonly body?: string; readonly query?: string },
 ): Promise<unknown> {
+  return rawCall(app, path, init.method ?? 'GET', 'application/json', init.body, init.query)
+}
+
+/**
+ * 指定 `Content-Type`（或**不给**）的调用。
+ *
+ * 写端点用 `call.receiveCrudEntity<T>()` = `receiveText()` + `readValue` 接收，**不看**
+ * Content-Type：`text/plain` 与完全不带 `content-type` 的合法 JSON 在 JVM 上都是 200
+ * （`g4.py` 前两组）。所以这一层要能把 `contentType` 传成 `null`。
+ */
+async function rawCall(
+  app: RouteApp,
+  path: string,
+  method: string,
+  contentType: string | null,
+  body?: string,
+  query = '',
+): Promise<unknown> {
+  const headers: Record<string, string> = contentType === null ? {} : { 'content-type': contentType }
   return app.handle({
-    request: new Request(`http://route.test/admin-api${path}`, {
-      method: init.method ?? 'GET',
-      ...(init.body === undefined
-        ? {}
-        : { body: init.body, headers: { 'content-type': 'application/json' } }),
+    request: new Request(`http://route.test/admin-api${path}${query}`, {
+      method,
+      ...(body === undefined ? {} : { body, headers }),
     }),
     path,
-    query: new URLSearchParams(),
+    query: new URLSearchParams(query),
     context: {},
   })
 }
@@ -173,7 +248,7 @@ const SIMPLE_LIST_ALIASES = [
 describe('字典数据路由', () => {
   test('六个 simple-list 别名全部命中，且忽略任何查询参数', async () => {
     const { api, calls } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
     for (const alias of SIMPLE_LIST_ALIASES) {
       expect(await get(module, `/system/dict-data${alias}`)).toEqual([])
       // 带参数也不变：Kotlin `simpleList()` 根本不读条件。
@@ -184,7 +259,7 @@ describe('字典数据路由', () => {
 
   test('page 的缺省值、空值与类型错误', async () => {
     const { api, calls } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
 
     await get(module, '/system/dict-data/page')
     expect(calls.dictDataPage[0]).toEqual({
@@ -230,7 +305,7 @@ describe('字典数据路由', () => {
 
   test('重复的委托参数是 400（Kotlin 的 getAll 分支）', async () => {
     const { api } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
     for (const [query, name] of [
       ['?pageNo=2&pageNo=1', 'pageNo'],
       ['?keyword=a&keyword=b', 'keyword'],
@@ -245,7 +320,7 @@ describe('字典数据路由', () => {
 
   test('get?id= 的三种失败与两种成功', async () => {
     const { api, calls } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
 
     // 完全不带 id → 不能为空。
     expect(await failureOf(get(module, '/system/dict-data/get'))).toEqual({
@@ -269,7 +344,7 @@ describe('字典数据路由', () => {
 
   test('type 的两个空白分支与缺参', async () => {
     const { api, calls } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
 
     expect(await failureOf(get(module, '/system/dict-data/type'))).toEqual({
       status: 400, message: '请求参数 type 不能为空',
@@ -280,28 +355,73 @@ describe('字典数据路由', () => {
     expect(calls.dictDataByType).toEqual(['', ' '])
   })
 
-  test('未迁移的写端点与 export 仍是 NOT_HANDLED（→ 404）', async () => {
+  test('五条写端点转给写服务，`export-excel` 仍是 NOT_HANDLED', async () => {
     const { api } = recordingApi()
-    const module = dictDataRouteApp(api)
-    for (const [method, path] of [
-      ['POST', '/system/dict-data/create'],
-      ['POST', '/system/dict-data/upsert'],
-      ['PUT', '/system/dict-data/update'],
-      ['DELETE', '/system/dict-data/delete'],
-      ['DELETE', '/system/dict-data/delete-list'],
-      ['GET', '/system/dict-data/export-excel'],
-    ] as const) {
-      expect(await call(module, path, { method })).toBe(NOT_HANDLED)
-    }
-    // 只有 `POST …/list-by-condition` 归本模块的写侧方法（它其实是读）。
+    const { write, calls } = recordingWrite()
+    const module = dataModule(api, write)
+
+    await call(module, '/system/dict-data/create', {
+      method: 'POST', body: '{"dictType":"node_type","label":"产品","value":"P","status":0}',
+    })
+    await call(module, '/system/dict-data/upsert', { method: 'POST', body: '{"value":"P"}' })
+    await call(module, '/system/dict-data/update', { method: 'PUT', body: '{"id":29,"label":"改"}' })
+    await call(module, '/system/dict-data/delete', { method: 'DELETE', query: '?id=29' })
+    // 重复参数才是 `ids` 的唯一合法形状（`?ids=a,b` 在 JVM 上是 400）。
+    await call(module, '/system/dict-data/delete-list', { method: 'DELETE', query: '?ids=29&ids=30' })
+
+    expect(calls.create).toHaveLength(1)
+    expect(calls.create[0]?.model).toBe('dictData')
+    expect(calls.create[0]?.body).toEqual({ dictType: 'node_type', label: '产品', value: 'P', status: 0 })
+    expect(calls.upsert[0]).toEqual({ model: 'dictData', body: { value: 'P' } })
+    expect(calls.update[0]).toEqual({ model: 'dictData', body: { id: 29, label: '改' } })
+    expect(calls.deleted).toEqual([{ model: 'dictData', id: '29' }])
+    expect(calls.deletedList).toEqual([{ model: 'dictData', ids: ['29', '30'] }])
+
+    // 三个模型的契约里没有 `EXPORT`：真 JVM 上这条路径根本不存在（匿名 404|404）。
+    expect(await call(module, '/system/dict-data/export-excel', { method: 'GET' })).toBe(NOT_HANDLED)
+
+    // `POST …/list-by-condition` 是**读**，不进写服务。
     expect(await call(module, '/system/dict-data/list-by-condition', {
       method: 'POST', body: '{}',
     })).toEqual([])
   })
 
+  test('写请求体走宽容通道：不看 Content-Type（JVM 的 `receiveCrudEntity`）', async () => {
+    const { api } = recordingApi()
+    const { write, calls } = recordingWrite()
+    const module = dataModule(api, write)
+
+    // `text/plain` 在 JVM 上是 200（`g4.py` 第一组）。`receiveJsonBody` 会给 400 ——
+    // 这正是本组端点与 `/system/post` 的口径分歧处。
+    await rawCall(
+      module,
+      '/system/dict-data/create',
+      'POST',
+      'text/plain',
+      '{"dictType":"a","label":"b","value":"c","status":0}',
+    )
+    // 完全不带 `content-type` 也是 200（同组第二格）。
+    await rawCall(module, '/system/dict-data/create', 'POST', null, '{"dictType":"a","label":"c","value":"d","status":0}')
+    expect(calls.create).toHaveLength(2)
+  })
+
+  test('`?ids=` 用逗号拼是 400（`legacyIdentifiers` 逐字复刻 Ktor 的 List<Long>）', async () => {
+    const { api } = recordingApi()
+    const { write, calls } = recordingWrite()
+    const module = dataModule(api, write)
+    expect(await failureOf(call(module, '/system/dict-data/delete-list', {
+      method: 'DELETE', query: '?ids=29,30',
+    }))).toEqual({ status: 400, message: '请求参数 ids 格式错误' })
+    // 缺参是另一句文案；两者都不能走到写服务。
+    expect(await failureOf(call(module, '/system/dict-data/delete-list', { method: 'DELETE' }))).toEqual({
+      status: 400, message: '请求参数 ids 不能为空',
+    })
+    expect(calls.deletedList).toEqual([])
+  })
+
   test('list-by-condition 的请求体形状错误是 400', async () => {
     const { api } = recordingApi()
-    const module = dictDataRouteApp(api)
+    const module = dataModule(api)
     expect(await failureOf(call(module, '/system/dict-data/list-by-condition', {
       method: 'POST', body: '{oops',
     }))).toEqual({ status: 400, message: 'JSON 格式非法' })
@@ -314,7 +434,7 @@ describe('字典数据路由', () => {
 describe('字典类型路由', () => {
   test('六个别名、page、get、jdbc2enum-options', async () => {
     const { api, calls } = recordingApi()
-    const module = dictTypeRouteApp(api)
+    const module = typeModule(api)
     for (const alias of SIMPLE_LIST_ALIASES) {
       expect(await get(module, `/system/dict-type${alias}`)).toEqual([])
     }
@@ -336,14 +456,19 @@ describe('字典类型路由', () => {
       targetModules: [], ownerPackages: [], outputPackages: [],
       defaultOutputMode: 'source', defaultOutputPackage: 'site.addzero.generated',
     })
-    expect(await call(module, '/system/dict-type/create', { method: 'POST', body: '{}' })).toBe(NOT_HANDLED)
+    // 写端点不再绕道 reserved：`POST create` 现在是一条真实路由，空体会被
+    // `receiveCrudWriteBody` 挡在参数层（JVM 那边是 Jackson 的 `No content to map…`，
+    // 本仓既有纪律是归一成一句中文 —— 台账「有意偏离」已记账）。
+    expect(await failureOf(call(module, '/system/dict-type/create', { method: 'POST', body: '' }))).toEqual({
+      status: 400, message: LEGACY_BODY_SHAPE_ERROR,
+    })
   })
 })
 
 describe('系统参数路由', () => {
   test('page 与 simple-list 共享七个条件，未知参数静默忽略', async () => {
     const { api, calls } = recordingApi()
-    const module = configRouteApp(api)
+    const module = configModule(api)
 
     await get(module, '/infra/config/page', '?pageNo=1&pageSize=2&category=biz&key=init&name=%E7%94%A8%E6%88%B7&remark=x&type=1&value=v&visible=true&foo=bar')
     expect(calls.configPage[0]).toEqual({
@@ -358,14 +483,14 @@ describe('系统参数路由', () => {
 
   test('重复的条件参数取第一个且不报错（与委托参数相反）', async () => {
     const { api, calls } = recordingApi()
-    const module = configRouteApp(api)
+    const module = configModule(api)
     await get(module, '/infra/config/page', '?key=a&key=b')
     expect(calls.configPage[0]?.condition).toEqual({ key: 'a' })
   })
 
   test('get 与 get-value-by-key', async () => {
     const { api, calls } = recordingApi()
-    const module = configRouteApp(api)
+    const module = configModule(api)
 
     await get(module, '/infra/config/get', '?id=2120913414637051904')
     expect(calls.configGet).toEqual(['2120913414637051904'])
@@ -385,25 +510,27 @@ describe('系统参数路由', () => {
     })
   })
 
-  test('写端点与 export 仍是 NOT_HANDLED', async () => {
+  test('写端点按模型名 `systemConfig` 转给写服务；`export-excel` 仍是 NOT_HANDLED', async () => {
     const { api } = recordingApi()
-    const module = configRouteApp(api)
-    for (const [method, path] of [
-      ['POST', '/infra/config/create'],
-      ['PUT', '/infra/config/update'],
-      ['DELETE', '/infra/config/delete'],
-      ['GET', '/infra/config/export-excel'],
-    ] as const) {
-      expect(await call(module, path, { method })).toBe(NOT_HANDLED)
-    }
+    const { write, calls } = recordingWrite()
+    const module = configModule(api, write)
+
+    await call(module, '/infra/config/create', {
+      method: 'POST', body: '{"category":"c","key":"k","name":"n","value":"v","visible":true}',
+    })
+    await call(module, '/infra/config/delete', { method: 'DELETE', query: '?id=7' })
+    expect(calls.create[0]?.model).toBe('systemConfig')
+    expect(calls.deleted).toEqual([{ model: 'systemConfig', id: '7' }])
+
+    expect(await call(module, '/infra/config/export-excel', { method: 'GET' })).toBe(NOT_HANDLED)
   })
 })
 
 describe('三个模块的 routeKey', () => {
   test('各自只认自己的前缀', async () => {
     const { api } = recordingApi()
-    expect(dictDataRouteApp(api).routeKey).toBe('/system/dict-data')
-    expect(dictTypeRouteApp(api).routeKey).toBe('/system/dict-type')
-    expect(configRouteApp(api).routeKey).toBe('/infra/config')
+    expect(dataModule(api).routeKey).toBe('/system/dict-data')
+    expect(typeModule(api).routeKey).toBe('/system/dict-type')
+    expect(configModule(api).routeKey).toBe('/infra/config')
   })
 })

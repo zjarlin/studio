@@ -11,20 +11,32 @@
  * `entity-model/entities.ts` 的声明里，不该在业务包里再抄一遍）。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { WriteViewOf } from './model/write-view.ts'
 
 /**
  * 本包需要的连接表面。
  *
- * 收窄到 `Pick` 而不是收整个 `Db`：这里**全是读**，`writes()` / `transaction()` /
- * `registerModels()` / `useDriver()` 出现在签名上就会有人「顺手」在字典读侧开个
- * 事务或再建一个模型。名单是**枚举**的，所以 `Db` 将来多一个入口时不会自动获得它。
+ * 收窄到 `Pick` 而不是收整个 `Db`：名单是**枚举**的，所以 `Db` 将来多一个入口时
+ * 不会自动获得它。成员与用途一一对应：
  *
- * `queries` 是唯一的成员：六个 `simple-list` 别名、三条 `page`、三条 `get`、
- * 三条 `list-by-condition`、`jdbc2enum-options` 与 `get-value-by-key` 全都走它。
- * 写侧（`create` / `update` / `delete` / `delete-list` / `upsert`）尚未迁移，
- * 打过来仍是 404 —— 理由写在 `route.ts` 头部，那时才会需要第二、第三个成员。
+ * | 成员 | 谁用 | 为什么不能少 |
+ * | --- | --- | --- |
+ * | `queries` | 读侧全部 15 个端点、写侧的契约查表 | 谓词端口（`createQuery` + `where`） |
+ * | `queriesIn` | `upsert` 的「行存在吗」预查 | 预查与写必须落在同一条连接上 |
+ * | `transaction` | 写侧五条端点 | 主行 + 中间表的写、预查 + PATCH 都要在一个事务里 |
+ * | `modelNamed` | 写侧 | `saveModelOnSession()` 的第一参是模型，不是表名 |
+ * | `updatesIn` | 软删（`system_dict_type` / `system_dict_data`） | 条件更新（`where id in (…) and deleted = 0`），`saveModel` 的条件恒为主键 |
+ * | `deletesIn` | 物理删除（`infra_config`） | 那张表没有 `deleted` 列 |
+ * | `connection` | `saveModelOnSession()` / `grmContractSource()` 的端口形状 | 它要的是 `Pick<Db, 'connection'>` 的结构 |
+ *
+ * 没有 `writes()`：本包每一行写都必须能说清「哪个端点的哪一步」，裸写入端口
+ * 不该出现在功能包里（与 `system-post` 同一口径）。
  */
-export type FoundationDbConnection = Pick<Db, 'queries'>
+export type FoundationDbConnection = Pick<
+  Db,
+  'queries' | 'queriesIn' | 'transaction' | 'modelNamed' | 'updatesIn' | 'deletesIn' | 'connection'
+>
 
 /**
  * `system_dict_data` 的一行（**模型属性名**，驼峰）。
@@ -238,12 +250,14 @@ export interface ConfigCondition {
 }
 
 /**
- * 字典与系统参数的读侧能力。
+ * 字典与系统参数的**读**侧能力（15 条端点）。
  *
- * 只有读：写侧（`create` / `update` / `delete` / `delete-list` / `upsert` /
- * `export-excel`）尚未迁移，打过来仍是 404。理由写在 `route.ts` 头部 —— 写侧要
- * 连带 `SystemConfigCrudMutationImpl`（`type` 缺省补 2）与审计字段填充一起搬，
- * 半搬会让「新增能成、字段却与 JVM 不一致」这种故障比 404 更难排查。
+ * 写侧是另一份契约（{@link FoundationWriteApi}）：读走 `responseFetcher`、写回
+ * `modifiedEntity`，两者的键集与键序都不同，合并成一个接口只会让「某个方法回的是
+ * 哪种形状」靠命名猜。
+ *
+ * `export-excel` 仍不在本包：三个模型的契约里没有 `EXPORT` 能力，JVM 上那条路径
+ * 根本不存在（匿名也是 404），补进来等于凭空造端点（`route.ts` 头部的长注释）。
  */
 export interface FoundationApi {
   /** `GET /system/dict-data/simple-list`（及其五个别名）；**没有 ORDER BY**。 */
@@ -279,4 +293,50 @@ export interface FoundationApi {
   configGet(id: string): Promise<ConfigView | null>
   /** `GET /infra/config/get-value-by-key?key=`；回**数组**，未命中是 `[]`。 */
   configValuesByKey(key: string): Promise<readonly string[]>
+}
+
+/**
+ * 三个写侧模型。
+ *
+ * 键就是 `SPECS` 的键，也是 `routeKey` 之后那一段的语义名 —— 路由层用它选元数据，
+ * 服务层用它选契约与模型名。不用 `routeKey` 字符串：`/infra/config` 与
+ * `systemConfig` 对不上，写两次迟早有一处错。
+ */
+export type FoundationWriteModelCode = 'dictType' | 'dictData' | 'systemConfig'
+
+/**
+ * 字典与系统参数的**写**侧能力（5 条端点 × 3 个模型）。
+ *
+ * 形状刻意与 Kotlin 的 `PersistentCrudOperations` 同构：一条 `create` 服务三个模型，
+ * 模型差异全在元数据里。所以这里第一参是「哪个模型」，而不是三组
+ * `createDictType` / `createDictData` / `createConfig` —— 后者会让 `routeApp` 里
+ * 出现 15 条只差一个前缀的分支，而这 15 条的语义差别**一个都没有**。
+ *
+ * 返回类型按模型收窄（`WriteViewOf`）：`create` 的响应是 `modifiedEntity`，
+ * 三个模型的键集合不同，合成一个宽类型会让「系统参数响应里有 `deleted`」这类
+ * 错误在调用点看不出来。
+ */
+export interface FoundationWriteApi {
+  /** `POST /{module}/create`。 */
+  create<M extends FoundationWriteModelCode>(
+    model: M,
+    context: HttpContext,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<WriteViewOf[M]>
+  /** `POST /{module}/upsert`：有 `id` 且行存在则 PATCH，否则 INSERT。 */
+  upsert<M extends FoundationWriteModelCode>(
+    model: M,
+    context: HttpContext,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<WriteViewOf[M]>
+  /** `PUT /{module}/update`：回**受影响行数**，不是实体。 */
+  update<M extends FoundationWriteModelCode>(
+    model: M,
+    context: HttpContext,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<number>
+  /** `DELETE /{module}/delete?id=`：不存在回 `false`。 */
+  delete<M extends FoundationWriteModelCode>(model: M, id: string): Promise<boolean>
+  /** `DELETE /{module}/delete-list?ids=`：整批原子，不要求全存在。 */
+  deleteList<M extends FoundationWriteModelCode>(model: M, ids: readonly string[]): Promise<boolean>
 }

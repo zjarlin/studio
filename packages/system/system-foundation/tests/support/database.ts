@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import initSqlJs from 'sql.js'
-import { DictData, DictType, SystemConfig, grmModelOf } from '@zjarlin/entity-model/backend'
+import { DictData, DictType, LowcodeRuntimeContract, SystemConfig, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
   Db,
   modelOfDescriptor,
@@ -32,6 +35,7 @@ import {
  * | `system_dict_data` | `/system/dict-data/**` | 逻辑删除过滤、19 位编号、`keyword` 搜三列 |
  * | `system_dict_type` | `/system/dict-type/**` | `id DESC` 排序、`enum_output_package` 只在选项里 |
  * | `infra_config` | `/infra/config/**` | `key → config_key` 的列名例外、布尔列的两种方言形状 |
+ * | `lowcode_runtime_contract` | 写侧 | `create` / `upsert` 的必填校验（`MODEL:dictType` 等三份契约） |
  *
  * ## DDL 逐字对齐迁移
  *
@@ -59,6 +63,10 @@ CREATE TABLE infra_config (
   name TEXT NOT NULL, remark TEXT, type INTEGER NOT NULL, visible INTEGER NOT NULL,
   value TEXT NOT NULL
 );
+CREATE TABLE lowcode_runtime_contract (
+  contract_key TEXT PRIMARY KEY, target_module TEXT NOT NULL,
+  route_config TEXT NOT NULL, contract_config TEXT
+);
 `
 
 /**
@@ -71,6 +79,9 @@ const DESCRIPTORS: readonly ModelDescriptor[] = [
   grmModelOf(DictData),
   grmModelOf(DictType),
   grmModelOf(SystemConfig),
+  // 写侧的契约表：`LowcodeContractResolver` 走 `db.queries()` 读 `MODEL:*`，
+  // 少了它，`create` 在**校验之前**就炸（错误文案会说是 registerGrmModels 漏了表）。
+  grmModelOf(LowcodeRuntimeContract),
 ]
 
 /** 夹具打开的一条连接 + 它的回收函数。 */
@@ -378,4 +389,54 @@ const POSTGRES_SCHEMA: readonly string[] = [
     config_key VARCHAR(255) NOT NULL, name VARCHAR(255) NOT NULL, remark VARCHAR(255),
     type INTEGER NOT NULL, visible BOOLEAN NOT NULL, value VARCHAR(255) NOT NULL
   )`,
+  'DROP TABLE IF EXISTS lowcode_runtime_contract',
+  `CREATE TABLE lowcode_runtime_contract (
+    contract_key VARCHAR(255) PRIMARY KEY, target_module VARCHAR(255) NOT NULL,
+    route_config TEXT NOT NULL, contract_config TEXT
+  )`,
 ]
+
+/**
+ * 契约迁移文件（三份 `MODEL:*` 与 `post` 都在这一份里）。
+ *
+ * 路径与 `system-post` 的夹具同源：`lib/system/foundation` 的 Flyway 目录。
+ */
+const LOWCODE_CONTRACT_MIGRATION = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../../lib/system/foundation/src/main/resources/db/migration'
+    + '/R__lowcode_runtime_contract_lib_biz_system_foundation.sql',
+)
+
+/** 从迁移 SQL 里取出某个 `contract_key` 的 `route_config` 原文（dollar-quoted）。 */
+export function lowcodeContractJsonOf(contractKey: string): string {
+  const sql = readFileSync(LOWCODE_CONTRACT_MIGRATION, 'utf8')
+  const marker = `('${contractKey}',`
+  const tupleStart = sql.indexOf(marker)
+  if (tupleStart < 0) {
+    throw new Error(`迁移里找不到契约 ${contractKey}`)
+  }
+  const open = sql.indexOf('$lowcode$', tupleStart)
+  if (open < 0) {
+    throw new Error(`契约 ${contractKey} 的 route_config 不是 dollar-quoted 串`)
+  }
+  const close = sql.indexOf('$lowcode$', open + '$lowcode$'.length)
+  if (close < 0) {
+    throw new Error(`契约 ${contractKey} 的 route_config 没有闭合`)
+  }
+  return sql.slice(open + '$lowcode$'.length, close)
+}
+
+/**
+ * 写入一行真契约（`target_module` 取迁移里的 `:lib:system:foundation`）。
+ *
+ * 契约**不手写**：`required` / `createWritable` 抄错一位的后果是「用例全绿、真库
+ * 400」—— 而这份文件的 `g1.py`…`g6.py` 探针正是按迁移里的契约打出来的。
+ */
+export async function insertContract(db: Db, contractKey: string): Promise<void> {
+  await query(
+    db,
+    `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config, contract_config)
+     VALUES (?, ?, ?, NULL)`,
+    [contractKey, ':lib:system:foundation', lowcodeContractJsonOf(contractKey)],
+  )
+}

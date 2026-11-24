@@ -16,6 +16,8 @@ export type {
   FoundationDbConnection,
   FoundationPage,
   FoundationPageQuery,
+  FoundationWriteApi,
+  FoundationWriteModelCode,
 } from './contract.ts'
 export {
   configKeyOf,
@@ -37,6 +39,14 @@ export {
   longText,
   optionalText,
 } from './rows.ts'
+export type {
+  ConfigWriteView,
+  DictDataWriteView,
+  DictTypeWriteView,
+  FoundationWriteView,
+  WriteViewOf,
+} from './model/write-view.ts'
+export { FoundationWriteService } from './service/foundation-write.ts'
 export {
   configRouteApp,
   dictDataRouteApp,

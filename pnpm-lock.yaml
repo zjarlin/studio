@@ -1385,6 +1385,9 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../system-api
+      '@zjarlin/ts-grm-ext':
+        specifier: workspace:*
+        version: link:../../common/ts-grm-ext
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
