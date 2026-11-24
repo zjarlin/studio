@@ -210,9 +210,11 @@ root.di.bindInstance(GRM_DB, grm.db)               // 端口绑定，必须早�
 const modules = [/* … */, root.di.get(PostController).routeApp]
 ```
 
-`GRM_DB`（ts-grm 的 `Db`）是**唯一**的库访问端口。`DB_CONNECTION`（`platform-db` 的
-TypeORM 连接）已无功能包消费者，宿主不再绑定它 —— 它的消费者只剩迁移引擎与
-「库设置」包，两者都直接持 `DbConnection` 而不走容器。
+`GRM_DB`（ts-grm 的 `Db`）是**唯一**的库访问端口。`DB_CONNECTION` 这个 token
+**已不存在**：它随 `platform-db` 整层 TypeORM 一起删掉了（2026-12-05）。`platform-db`
+现在只是**连接原语**（`query` / `transaction` / `sqlJsDatabase?` / `persist?` / `close`），
+消费者只有迁移引擎与「库设置」包，两者都直接持 `DbConnection` 而不走容器；
+业务读写一律走 ts-grm。全仓 `grep -rn 'typeorm' studio/packages backend-ts` 零命中。
 
 - 严禁 `new XxxService(options.db)` 手工拼装再传给 `xxxRouteApp()` —— 那是「装配知识散落在宿主」的旧形态，加了新依赖就要改宿主。
 - 严禁宿主维护 Controller 的 import 清单；`getAll(ApiController)` 才是目录来源。批量迁移期间可以逐条 `root.di.get(XxxController)`，但不要同时保留旧的手工构造。
