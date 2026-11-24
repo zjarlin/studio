@@ -1,140 +1,105 @@
 # platform-db Agent 使用指南
 
-`@zjarlin/platform-db` 是 studio 的**数据库能力服务**：驱动注册表（同名栈）+ 连接池 + 实体注册表。
-对外分两层，**业务默认只用第二层**：
+`@zjarlin/platform-db` 是 **连接原语**：PostgreSQL 与 sql.js 两个方言的参数化查询、
+事务、文件落盘端口。**没有 ORM、没有实体注册表、没有 Cordis 服务。**
 
-1. **ORM 无关层**（`query` / `transaction` / `setEntities` / `persist`）—— 迁移引擎、
-   动态表 CRUD、方言诊断这些「没有静态实体」的场景走这里；
-2. **实体层**（`manager()` / `repository(name)`）—— 业务读写走这里，实体用 `EntitySchema`
-   声明、SQL 由 ORM 生成。实体声明与方言归一在 `@zjarlin/entity-model`。
+## 谁用它、谁不用
 
-为什么不把实体层再包一层「ORM 无关仓库契约」：把 `insert/update/delete/find/count` 再抽象
-一遍等于手写一个只覆盖本仓用到的子集，调用方拿不到 `QueryBuilder` 的表达式能力，每多一个需求
-就要改契约；而换 ORM 的真实成本本来在**方言映射**（bigint 精度、`ILIKE`、upsert 冲突键）上，
-不在类型名上。这条偏离记录在 `docs/features/ts-backend-migration` 的选型章节。
+用它（「建表之前」或「只有裸 SQL」的场合）：
 
-## 职责边界
+- `@zjarlin/system-database` 的迁移引擎（Flyway 兼容层、`sql ?` → `$n` 的方言转换）；
+- 宿主启动门禁 `backend-ts/src/database/runtime.ts`（migrate → connect → prepare → listen）；
+- 浏览器形态里那份 sql.js 内存库的**句柄来源**（`backend-ts/src/browser-runtime.ts`）。
 
-- **只有 Node 半边**：`shared/`（纯类型与纯函数，浏览器可 import）+ `backend/`（Cordis 服务与驱动）。
-  没有前端半边，不提供 Vue 组件、页面或 HTTP 路由。
-- **不做业务**：不认识租户、CRUD 语义、权限、字段校验。它不拼 SQL、不知道表名从哪来。
-- **不做迁移**：迁移由宿主或功能包自己的 `db/migration*` 目录管，本包只提供连接与事务。
-- **不做方言探测**：方言由驱动名决定（`postgres` / `sqljs`），业务不写 `if (dialect === ...)`。
-- 依赖方向单向：业务包依赖本包，本包不反向依赖 `biz/`，也不 import `vue` / `elysia`。
+**不用它**：任何业务读写。业务走 `@zjarlin/grm-db` 的模型与端口
+（`queries` / `reads` / `inserts` / `updates` / `deletes` / `pages`），
+由 `GRM_DB` 这个 DI token 注入。
 
-## 真实依赖入口
+## 为什么这里没有 TypeORM 了（2026-12-05）
 
-- 公共入口（`package.json` 的 `exports`）：
-  - `.` 与 `./backend` —— 同一个 Cordis 插件入口 `backend/index.ts`；
-  - `./shared` —— 浏览器可安全 import 的一半（方言名、字段类型、标识符白名单、写失败分类）；
-  - `./drivers` —— `BUILTIN_DRIVERS`（`sqljsDriver` / `postgresDriver`）。
-- 运行期依赖：`@deepseek-ai/cordis`（服务生命周期）、`typeorm` 0.3.x、`reflect-metadata`、`zod`。
-- `pg` 与 `sql.js` 是**可选**驱动依赖，写在 `devDependencies` 只为让 182 的自证跑得起来：
-  宿主用 postgres 就在自己那里 `bun add pg`，用嵌入式就在自己那里 `bun add sql.js`。
-  把它们写成本包 `dependencies` 会让只用一种方言的宿主白装另一套（`sql.js` 带 1.2 MB wasm）。
-- 仓库内消费一律写包名加子路径（`@zjarlin/platform-db/shared`），不要写跨包深层相对路径。
+本包曾是 TypeORM 适配层，还带一张按 owner 分组的实体注册表与一个 `Db` Cordis 服务。
+迁移到 ts-grm 之后那两半**零消费者**：
 
-## 最小使用
-
-```ts
-import { Context } from "@deepseek-ai/cordis"
-import { EntitySchema } from "typeorm"
-import { apply, Config } from "@zjarlin/platform-db"
-
-const ctx = new Context()
-await ctx.plugin({ name: "zjarlin/db", apply, Config }, Config.parse({
-  driver: "postgres",
-  connect: { url: process.env.DATABASE_URL },
-}))
-
-// 装配顺序：apply → registerEntities（可选）→ ready() → listen(port)
-await ctx.db.registerEntities("iot/assembly", [Widget])
-await ctx.db.ready()                       // 首连；失败会抛，允许重试
-console.log(ctx.db.isReady)                // true
-
-const page = await ctx.db.query<{ id: string }>(
-  "SELECT id FROM widget WHERE label=$1 LIMIT $2",
-  ["x", 20],
-)
-console.log(page.rows, page.affected)      // 纯 SELECT：rows 有值、affected = rows.length
-
-await ctx.db.transaction(async (session) => {
-  await session.query("UPDATE widget SET label=$1 WHERE id=$2", ["y", page.rows[0]?.id])
-})
+```bash
+$ grep -rn 'setEntities\|addEntities\|removeEntities\|entityNames' --include='*.ts' \
+    studio/packages backend-ts/src | grep -v platform-db/
+（只剩「迁移前这里是 …」的历史注释）
+$ grep -rn '\.manager()\|\.repository(' --include='*.ts' studio/packages backend-ts/src \
+    | grep -v platform-db/
+（同上）
+$ grep -rn 'DB_CONNECTION\|ctx.db\b\|\.plugin(Db,' --include='*.ts' studio/packages backend-ts/src \
+    | grep -v platform-db/
+（零命中）
 ```
 
-实体层的用法（**业务默认走这条**）：
+留着的实际代价是「同一个库里两套写路径」：TypeORM 的 `Repository` 与 `grm-db` 的
+`inserts/updates` 各拼一份 SQL，方言差异（bigint 的 CAST、`ilike` 的转义、`returning`
+的支持面）在两处各自演化。所以整层删掉。
 
-```ts
-const manager = await ctx.db.manager()                           // 池上，不在事务里
-const repo = await ctx.db.repository<Widget>("Widget")           // 按元数据名取仓库
+顺带解决了两条老坑：
 
-await ctx.db.transaction(async (session) => {
-  // session.manager() 的每条语句都落在当前事务里；用池上的 manager 等于另开连接
-  await session.manager().getRepository("Widget").update({ id: "1" }, { label: "y" })
-})
+- 传给 TypeORM 字节时它会 `new sqlite.Database(bytes)` **复制**一份新库
+  （`typeorm/driver/sqljs/SqljsDriver.js:214-224`），于是"迁移跑在一份、业务读写在另一份"，
+  症状是迁移建了 129 张表、第一条业务查询却是 `no such table`。现在直接持句柄，没有复制。
+- TypeORM 的 sqljs 驱动要用全局 `window.SQL`，浏览器装配必须先把模块挂到 `globalThis`。
+  现在建库工厂是连接参数（`sqlJs`），没有隐式全局。
+
+## 契约（`backend/contract.ts`）
+
+| 成员 | 语义 |
+| --- | --- |
+| `query(text, params)` | 参数化 SQL；返回 `{ rows, affected }`。**判断写命不命中用 `affected`**，不是 `rows.length`（无 `RETURNING` 的 DELETE 恒为 0 行，曾经因此永远报 404） |
+| `transaction(fn)` | `BEGIN` / `COMMIT` / `ROLLBACK` 由驱动负责；`fn` 收到 `{ query }`，同一会话 |
+| `sqlJsDatabase()` | sql.js 方言的内存库句柄（其余方言不提供这个成员） |
+| `persist()` | sql.js 落盘（给了 `location` 才有） |
+| `close()` | 关池 / 最后一次落盘；**不关调用方交进来的 sql.js 句柄** |
+
+连接参数里两项是 sql.js 专用，都刻意不做默认值：
+
+- `sqlJs`（`{ Database }` 模块）：本包**不 import `sql.js`** —— wasm 从哪来由宿主决定
+  （Vite 的 `?url` / CDN / 内联 base64），写死任何一种都会让另一个宿主拿到 404。
+- `persistWriter` / `fileReader`：本包**不 import `node:fs`** —— `backend/` 整个进浏览器产物，
+  静态 import 会让 Vite 标成 externalized、把调用点变成 `undefined`，缺陷只在写盘那一刻才炸。
+  Node 实现见 `drivers/sqlite-file-writer`（`nodeSqliteFileWriter` / `nodeSqliteFileReader`）。
+
+给了 `location` 却没给这两个端口 = 装配缺陷，**装配期就抛**：「静默不落盘」会让数据看起来
+写进去了、重启就消失。
+
+## pg 为什么是动态 import
+
+`backend/drivers/index.ts` 在浏览器图里（`browser-runtime.ts` 静态 import `sqljsDriver`）。
+静态 `import { Pool } from 'pg'` 会让整个产物失败，实测（okm252，`bun build --target=browser`）：
+
+```
+error: Browser build cannot require() Node.js builtin: "util/types"
+    at pg/lib/utils.js
+error: Browser build cannot require() Node.js builtin: "dns"
+error: Browser build cannot require() Node.js builtin: "tls"
 ```
 
-两条**正确性**规则，不是风格问题：
-
-- 事务里必须用 `session.manager()`，不能用 `connection.manager()` —— 后者每次借一条新连接，
-  看不到未提交的行，写进去的也回滚不掉。
-- 池上的 `manager()` **不保证多条语句同一会话**：TypeORM 的 `QueryRunner` 按语句借还。
-  需要原子就包 `transaction()`。
-
-实体用 `EntitySchema`（**不需要装饰器**，因此也不需要 `experimentalDecorators` 与
-`emitDecoratorMetadata`）。完整方言差异、类型映射、诊断字段见 [`README.md`](./README.md)。
-
-## 生命周期与错误
-
-- **`apply()` 不连库**。连接是 `ready()` 的事，`ready()` 必须在 `listen()` 之前；
-  顺序写错（先 listen 再 ready）是缺陷，不是「反正后来也连上了」。
-- `ready()` 幂等且可重试：并发调用共享同一个 Promise，失败后清空，网络抖动不该锁死进程。
-- `isReady` 是**状态**，`ready()` 是**方法**。两者不能同名：类里同时写 `get ready()`
-  与 `ready()` 时方法静默胜出，读 `db.ready` 得到函数，装配断言永远为真。
-- 驱动注册表是**同名栈**：后注册者生效，退订只摘自己（幂等），栈空回落到内置。
-  不是「单值 + previous 快照」——快照式回退会让后注册者的 disposer 复活已卸载的实现。
-- 实体注册表**按 owner 替换**，不是累加：同一插件热重载后不能留两份同名元数据。
-  **`registerEntities(owner, …)` 与 `connection.setEntities(…)` 语义不同**：前者按 owner
-  分组替换（多插件共存的安全入口），后者是单连接的**整体替换** —— 直接调它会把别的 owner
-  的实体一起冲掉。宿主 `backend-ts/src/index.ts` 在 `createApp()` 里用的是后者，因为那里只有
-  一个实体 owner；**一旦出现第二个 owner，必须改走 `registerEntities`**。
-  多个 owner 声明同一实体时按元数据名去重（复用是常态，不是配置错误）。
-- 连接池不归 fiber 管：插件卸载时由 `ctx.effect` 里的 disposer 逐个 `close()`，
-  不会留半开的池。
-- 写失败用 `classifyDbWriteFailure(error)` 分类，**不要自己判错误码**：
-  PostgreSQL 是 `23xxx`，sql.js **没有错误码**，只有 `UNIQUE constraint failed: ...` 文案。
-  混成一个 400 会让前端永远提示「数据库拒绝该操作」，用户不知道是「记录已存在」。
+所以走变量说明符的 `import('pg')`：浏览器形态永远求值不到那一支，TypeScript 也不会去解析
+`pg` 的类型（本包不装 `@types/pg`）。
 
 ## 验证
 
-本机只做编辑与只读静态核对，**不装依赖、不跑测试**；测试在 okm252 执行
-（252 上 bun 在 `/tmp/bun142/bun-linux-x64/bun`，v1.4.2，不在 `$PATH`）。
-
 ```bash
-# 只 sql.js（PostgreSQL 用例自动 skip）
-cd studio/packages/common/platform-db && bun test tests
-cd studio/packages/common/platform-db && bun x tsc --noEmit -p tsconfig.json
-
-# PostgreSQL 真库用例（不给 TS_PG_URL 时这 5 条自动 skip）
-docker run -d --name pg-orm-probe -e POSTGRES_USER=u -e POSTGRES_PASSWORD=pw \
-  -e POSTGRES_DB=d -p 127.0.0.1:55432:5432 postgres:15-alpine
-cd studio/packages/common/platform-db && \
-  TS_PG_URL=postgresql://u:pw@127.0.0.1:55432/d bun test tests
+cd studio/packages/common/platform-db
+bun x tsc --noEmit -p tsconfig.json
+bun test tests                                             # 16 pass / 6 skip
+TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/wt_grm_db_test bun run test:pg   # 22 pass
 ```
 
-2026-11-24 于 okm252 实测读数：`bun test tests` = **19 pass / 5 skip / 0 fail / 70 expect**
-（不给 `TS_PG_URL`；比 11-18 多 1 条，是实体层 `manager()` / `repository()` 的用例）；
-给 URL 时 **24 pass / 0 fail / 94 expect**；`bun x tsc --noEmit -p tsconfig.json` exit 0。
-bun 在 `/tmp/bun142/bun-linux-x64/bun`（v1.4.2），不在 `$PATH`。
+PG 那组默认跳过（Mac / CI / 嵌入式交付都要能 `bun test` 通过）。
 
-## 不能做的事
+## 维护规则
 
-- 不要在 `apply()` 里连库或注册实体：前者让装配顺序变成隐含依赖，后者让「谁声明了什么」不可追踪。
-- 不要把 `shared/` 改成依赖 `typeorm` / `pg` / `sql.js` / `node:*`：前端表单要直接复用这些判据。
-- 不要在业务里写 `rows.length > 0` 判「改到了没有」：无 `RETURNING` 的 UPDATE/DELETE 恒为空数组，
-  必须看 `affected`。
-- 不要在本包写 `export *`：`backend/index.ts` 的顶层 `name` / `provide` / `Config` 是 Cordis
-  插件元数据，被同名导出顶掉会让插件永远 PENDING。
-- 不要加第三个 SQLite 绑定：`sqlite3` 要 node-gyp（容器无工具链），`better-sqlite3` 在 Bun 1.3.14 panic。
-- 不要承诺「已在生产库验证」：本包只在 182 的 `ts-pg` 空库与 sql.js 内存库上验过。
+1. **不要在 `backend/` 里加 `node:*` 静态 import**，也不要 import ORM。需要新能力就加一个
+   注入端口（照 `SqliteFileWriter` 的样子），由装配处回答「谁提供它」。
+2. **不要复活 `Db` 服务 / `DB_CONNECTION` / 实体注册表**。库访问端口的 token 是
+   `GRM_DB`；本包再提供第二个同义 token 只会让「注入到哪一个」变成猜谜。
+3. 方言差异只允许出现在这两个文件里：`connection-postgres.ts` / `connection-sqljs.ts`。
+   业务侧写 `?` 占位符，转换由 `@zjarlin/system-database` 的 `sqlForDialect()` 做。
+4. `close()` 只能关**自己建的** sql.js 句柄。调用方交进来的（`sqlJsDatabase`）归调用方 ——
+   浏览器要 `export()` 存 IndexedDB，`grm-db` 也要复用它。
+5. 新增方言先想清楚「`json` 列怎么表达」与「`returning` 支持面」，不要悄悄回落到
+   sqlite 分支。`sqlite3`（要 gyp 编译）与 `better-sqlite3`（Bun 下 panic）已被实测否掉。

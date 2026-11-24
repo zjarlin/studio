@@ -3,11 +3,12 @@ import { resolve } from 'node:path'
 import { Client } from 'pg'
 import initSqlJs from 'sql.js'
 import { postgresDriver, sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { nodeSqliteFileWriter } from '@zjarlin/platform-db/drivers/sqlite-file-writer'
+import { nodeSqliteFileReader, nodeSqliteFileWriter } from '@zjarlin/platform-db/drivers/sqlite-file-writer'
 import type {
   DbConnectOptions,
   DbConnection,
   DbDriver,
+  SqlJsModule,
 } from '@zjarlin/platform-db/backend'
 import { FlywayError } from './errors.ts'
 import {
@@ -53,6 +54,17 @@ export interface DatabaseConnectionOptions {
   readonly connectTimeoutMillis?: number
   /** 自定义平台驱动；省略时使用 platform-db 的内置驱动。 */
   readonly driver?: DbDriver
+  /**
+   * sql.js 方言的建库工厂（宿主自己的 `initSqlJs()` 结果）。
+   *
+   * 本包的 sqlite 路径**自己**建库（迁移是「读文件 → 跑迁移 → 原子写回」，
+   * 中间没有别人持句柄），所以要一个能 `new Database(bytes)` 的模块。
+   * `platform-db` 不 import `sql.js`（wasm 定位随宿主而异），这一步只能由调用方给。
+   *
+   * 只走 `sqlite` 文件迁移时不需要（`openSqlite()` 内部有 `initSqlJs()`）；
+   * 需要从**已有句柄**建连接（浏览器形态、宿主把内存库交过来）时才用。
+   */
+  readonly sqlJs?: SqlJsModule
 }
 
 /** 迁移运行时参数；迁移策略与连接参数保持同一份中性配置。 */
@@ -109,11 +121,13 @@ export async function openDatabaseConnection(
   options: DatabaseConnectionOptions,
 ): Promise<DbConnection> {
   const driver = options.driver ?? builtInDriver(options.database)
-  return driver.connect(platformConnectOptions(options))
+  return driver.connect(await platformConnectOptions(options))
 }
 
 /** 平台驱动的完整连接参数由中性配置补齐安全默认值。 */
-function platformConnectOptions(options: DatabaseConnectionOptions): DbConnectOptions {
+async function platformConnectOptions(
+  options: DatabaseConnectionOptions,
+): Promise<DbConnectOptions> {
   const common = {
     ...(options.url === undefined ? {} : { url: options.url }),
     host: options.host ?? 'localhost',
@@ -124,15 +138,23 @@ function platformConnectOptions(options: DatabaseConnectionOptions): DbConnectOp
     logging: options.logging ?? false,
     connectTimeoutMillis: options.connectTimeoutMillis ?? 10_000,
   }
-  if (options.database === 'sqlite' && options.location !== undefined) {
+  if (options.database === 'sqlite') {
+    // sql.js 方言要两样东西，都是**装配处**才能回答的：
+    // - 建库工厂：`sql.js` 的 wasm 从哪来随宿主而异（Vite 的 ?url / CDN / 内联），
+    //   `platform-db` 刻意不 import 它；
+    // - 文件读写端口：驱动不 import `node:fs`（那会让浏览器产物拿到 undefined，
+    //   缺陷只在写盘那一刻才炸）。
+    //
+    // 浏览器走 `backend-ts/src/browser-runtime.ts`：它自己建库、传 `sqlJsDatabase`
+    // 句柄，不经过这里。
+    const sqlJs = options.sqlJs ?? (await initSqlJs())
+    const base = { ...common, sqlJs } as DbConnectOptions
+    if (options.location === undefined) return base
     return {
-      ...common,
+      ...base,
       location: resolve(options.location),
-      // 有文件就要有写入能力。驱动不再自己 import `node:fs`（那会让浏览器产物拿到
-      // undefined，缺陷只在写盘那一刻才炸），改由这里显式提供 Node 实现。
-      // 本模块只被服务端路径引用；浏览器走 `backend-ts/src/browser-runtime.ts`，
-      // 它直接连 `sqljsDriver` 并传 `database: bytes`，不经过这里。
       persistWriter: nodeSqliteFileWriter,
+      fileReader: nodeSqliteFileReader,
     }
   }
   return common

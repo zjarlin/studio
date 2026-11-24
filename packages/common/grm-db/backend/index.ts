@@ -1039,9 +1039,11 @@ declare module '@deepseek-ai/cordis' {
  *
  * 用 `Symbol.for` 而不是 `Symbol()`：同一个进程里「谁先加载」不影响身份，
  * 而 `Symbol()` 在两次动态 import 之间会得到两个不同的值 —— 症状是
- * 「宿主绑定了、功能包却解析不到」。与 `platform-db` 的 `DB_CONNECTION`
- * 是同一个理由（那一份装在 `platform-db`，这一份装在这里，两者不能共用：
- * 类型不同，前者是 `DbConnection`，后者是 `Db`）。
+ * 「宿主绑定了、功能包却解析不到」。
+ *
+ * 本 token 是**唯一**的库访问端口。迁移期曾有第二个（`platform-db` 的
+ * `DB_CONNECTION`，装的是 TypeORM 连接），2026-12-05 起已删除：功能包一个都不
+ * 消费它，宿主也不再绑定 —— 留着两个同义 token 只会让「注入到哪一个」变成猜谜。
  */
 export const GRM_DB: unique symbol = Symbol.for('zjarlin.grm.db')
 
