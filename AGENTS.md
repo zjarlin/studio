@@ -198,21 +198,26 @@ export class PostController extends ApiController {
 | 包 | 形态 | 证明的点 |
 | --- | --- | --- |
 | `system/system-post` | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved` | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved` |
-| `system/system-area` | 一个 Service 承载五个端点，树/命令形状全在 `model/` | 依赖方向能压到最简（Controller → Service → `DB_CONNECTION`），无 `repository/` 也成立 |
+| `system/system-area` | 一个 Service 承载五个端点，树/命令形状全在 `model/` | 依赖方向能压到最简（Controller → Service → `GRM_DB`），无 `repository/` 也成立 |
 
 `system-area` 还多一条：Service 用 `@Single()` 登记后，**进程内端口**（业务插件读 `ctx.system.area`）与 **REST 路由**（`AreaController` 注入的同一个 token）拿到的是同一个单例。宿主里不许再写第二处 `new AreaService(db)`。
 
 ### 宿主装配（组合根唯一写法）
 
 ```ts
-await root.plugin(InversifyBridge)                    // DI 容器地基，最先装
-root.di.bindInstance(DB_CONNECTION, options.db)        // 端口绑定，必须早于 getAll
+await root.plugin(InversifyBridge)                 // DI 容器地基，最先装
+root.di.bindInstance(GRM_DB, grm.db)               // 端口绑定，必须早于 getAll
 const modules = [/* … */, root.di.get(PostController).routeApp]
 ```
+
+`GRM_DB`（ts-grm 的 `Db`）是**唯一**的库访问端口。`DB_CONNECTION`（`platform-db` 的
+TypeORM 连接）已无功能包消费者，宿主不再绑定它 —— 它的消费者只剩迁移引擎与
+「库设置」包，两者都直接持 `DbConnection` 而不走容器。
 
 - 严禁 `new XxxService(options.db)` 手工拼装再传给 `xxxRouteApp()` —— 那是「装配知识散落在宿主」的旧形态，加了新依赖就要改宿主。
 - 严禁宿主维护 Controller 的 import 清单；`getAll(ApiController)` 才是目录来源。批量迁移期间可以逐条 `root.di.get(XxxController)`，但不要同时保留旧的手工构造。
 - `bindInstance` 必须在任何 `getAll` / `get` 之前：桥接在构造期解析不到端口会跳过（这是设计），但之后补绑不会让已构造的实例重新注入。
+- 绑定**一次**就够：`GRM_DB` 的实例是装配层 `registerGrmModels()` 建出来的那一个 `Db`，所有 `@inject(GRM_DB)` 的服务拿到的都是它。
 - **Cordis 服务里读 `ctx.di` 必须在静态 `inject` 里声明。** `class SystemService extends Service { static inject = ['di'] }`。缺了不会报「读不到」，而是抛 `cannot get property "di" without inject`，且发生在插件**构造期** —— 症状是整个宿主起不来。
 
 
