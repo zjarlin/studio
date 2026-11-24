@@ -17,20 +17,24 @@ import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import type { ScadaRuntimeSettings, ScadaVariableSample } from '../shared/index.ts'
 
 /**
- * 本包需要的 ts-grm 能力。
+ * 本包需要的 ts-grm 能力 —— **两项**，不是「顺手把整个 `Db` 收进来」。
  *
  * | 成员 | 用在 |
  * | --- | --- |
- * | `queries` | 事务外读（本包目前没有这种调用点，留着只为让 `Pick` 与实现同形） |
- * | `queriesIn` | 事务内的三张表读 —— 都要判断据 / 排序，`queries()` 那套判据形状更全 |
+ * | `queriesIn` | 事务内的三张表读（判据 / 排序），语句落在 `session.sql` 上 |
  * | `transaction` | 「读配置 + 读资产」必须在同一个会话里（见 {@link ScadaRuntimeRepository.readSnapshot}） |
+ *
+ * **`queries` 不在名单里**：本包一次事务外读都没有，给了它就等于给了一个
+ * 「不传会话也在池上读」的入口 —— 而那条路径的症状是「事务里写完立刻读，读到旧值」，
+ * 用例里只表现为一个对不上的数字（`grm-db/backend/index.ts` 的 `queriesIn` 注释）。
+ * 收窄成两项之后，那种写法在 `tsc` 阶段就报 `Property 'queries' does not exist`。
  *
  * 四张 scada 表里只有 `iot_scada_page_release` 是复合主键（走 `selects()`），
  * 这里用到的三张 —— `iot_scada_state`（`tenant_id`）、`iot_scada_variable_latest`
  * （`asset_id`）、`iot_scada_asset`（`id`）—— **都是单主键**，所以 `queriesIn()`
- * 够用，不需要按描述符读的那条端口。多一项到签名上就会有人「顺手」在这里拼裸 SQL。
+ * 够用，不需要按描述符读的那条端口。
  */
-export type ScadaRuntimeDbConnection = Pick<Db, 'queries' | 'queriesIn' | 'transaction'>
+export type ScadaRuntimeDbConnection = Pick<Db, 'queriesIn' | 'transaction'>
 
 const STATE_MODEL = 'IotScadaState'
 const LATEST_MODEL = 'IotScadaVariableLatest'
