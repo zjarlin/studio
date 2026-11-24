@@ -38,6 +38,18 @@ export { InProcessMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './
 export type { MenuCatalogLock } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
 export { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from './route.ts'
+export { UserReadService } from './service/user-read.ts'
+export type { UserPageQuery } from './service/user-read.ts'
+export type { UserConditions } from './model/user-model.ts'
+export {
+  UserWriteService,
+  associationOf as userAssociationOf,
+  idsOf as userIdsOf,
+  parseUserBody,
+  parsePasswordCommand as parseUserPasswordCommand,
+  parseStatusCommand as parseUserStatusCommand,
+} from './service/user-write.ts'
+export type { UserWriteDbConnection } from './service/user-write.ts'
 export { DeptReadService, deptTreeRowOf } from './dept-read.ts'
 export type {
   DeptBreadcrumb,

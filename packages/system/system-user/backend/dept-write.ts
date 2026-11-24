@@ -214,7 +214,7 @@ import {
   platformError,
   userIdOf,
   visitTenantIdOf,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
@@ -237,6 +237,7 @@ import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type FieldFilter } from '@zjarlin/grm-db/backend'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import { rowWriter, saveRow } from './write-row.ts'
 import { DeptReadService } from './dept-read.ts'
 import {
   deptWriteViewOf,
@@ -436,7 +437,7 @@ export class DeptWriteService {
    * 响应是 `saveResult.modifiedEntity`（**不回读**），见文件头第一节。
    */
   async create(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     // ① 形状：整份请求体先按 Jackson 的规则读完，任一处类型不对就是 400。
@@ -464,7 +465,7 @@ export class DeptWriteService {
       for (const [name, value] of deptColumnsOf(parsed.scalars, tenantId)) {
         row[name] = value
       }
-      await this.db.insertsIn(session, DEPT_MODEL).values(row)
+      await saveRow(this.db, session, DEPT_MODEL, row, 'INSERT')
       // ④ 关联目标行的标量（`parent` / `personInCharge` 带标量时）。
       const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
       const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
@@ -493,7 +494,7 @@ export class DeptWriteService {
    * 有 id 时**先**判写权限（403），见文件头第十节。
    */
   async upsert(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parseDeptBody(body)
@@ -510,7 +511,7 @@ export class DeptWriteService {
       const patch = deptPatchOf(parsed, now, tenantId, userId)
       const updated = parsed.requestedId === null
         ? 0
-        : await this.db.updatesIn(session, DEPT_MODEL).where({ id }).set(patch)
+        : await saveRow(this.db, session, DEPT_MODEL, { ...patch, id }, 'UPDATE')
       if (updated === 0) {
         assertNoChildrenOnInsert(parsed)
         const row: Record<string, unknown> = {
@@ -528,7 +529,7 @@ export class DeptWriteService {
         for (const [name, value] of deptColumnsOf(parsed.scalars, tenantId)) {
           row[name] = value
         }
-        await this.db.insertsIn(session, DEPT_MODEL).values(row)
+        await saveRow(this.db, session, DEPT_MODEL, row, 'INSERT')
       }
       const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
       const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
@@ -564,7 +565,7 @@ export class DeptWriteService {
    * 见文件头第三节的实测表。
    */
   async update(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
     const parsed = parseDeptBody(body)
@@ -585,10 +586,13 @@ export class DeptWriteService {
         throw new Error('更新部门时缺少主键，无法执行 UPDATE_ONLY')
       }
       const now = currentTimestamp()
-      const mainAffected = await this.db
-        .updatesIn(session, DEPT_MODEL)
-        .where({ id })
-        .set(deptPatchOf(parsed, now, tenantId, userId))
+      const mainAffected = await saveRow(
+        this.db,
+        session,
+        DEPT_MODEL,
+        { ...deptPatchOf(parsed, now, tenantId, userId), id },
+        'UPDATE',
+      )
       const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
       const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
       const creatorAffected = await this.applyCreatorScalars(session, parsed.creator, now)
@@ -601,14 +605,14 @@ export class DeptWriteService {
   }
 
   /** `DELETE /system/dept/delete?id=`：不可见即 `false`（不是 403、不是 404）。 */
-  async delete(context: CallContext, id: string): Promise<boolean> {
+  async delete(context: HttpContext, id: string): Promise<boolean> {
     const tenantId = visitTenantIdOf(context)
     return await this.db.transaction(async (session) =>
       this.deleteVisible(session, [id], tenantId))
   }
 
   /** `DELETE /system/dept/delete-list?ids=`：整批原子，且**不要求全存在**。 */
-  async deleteList(context: CallContext, ids: readonly string[]): Promise<boolean> {
+  async deleteList(context: HttpContext, ids: readonly string[]): Promise<boolean> {
     const tenantId = visitTenantIdOf(context)
     const distinct = [...new Set(ids)]
     // Kotlin `if (ids.isEmpty()) return@transaction true`；HTTP 上不可达
@@ -886,10 +890,7 @@ export class DeptWriteService {
       }
       patch[name] = value
     }
-    const affected = await this.db
-      .updatesIn(session, model)
-      .where({ id: association.id })
-      .set(patch)
+    const affected = await saveRow(this.db, session, model, { ...patch, id: association.id }, 'UPDATE')
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${association.key}`)
     }
@@ -989,11 +990,11 @@ export class DeptWriteService {
       }
     }
     let affected = 0
+    // 循环外造一次写入口：`rowWriter()` 按模型名缓存写计划，逐行调 `saveRow()`
+    // 会每行重建一次那份缓存（结果一样，白跑元数据反查）。
+    const write = rowWriter(this.db, session)
     for (const id of children) {
-      affected += await this.db
-        .updatesIn(session, DEPT_MODEL)
-        .where({ id })
-        .set({ parentId: mainId, updateTime: now })
+      affected += await write(DEPT_MODEL, { id, parentId: mainId, updateTime: now }, 'UPDATE')
     }
     return affected
   }

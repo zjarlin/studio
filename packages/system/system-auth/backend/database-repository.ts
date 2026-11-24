@@ -5,6 +5,7 @@ import {
   type QueryOrder,
   type QueryPort,
 } from '@zjarlin/grm-db/backend'
+import { saveNamed } from '@zjarlin/ts-grm-ext/backend'
 import { listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 import type {
@@ -283,16 +284,18 @@ export class DatabaseAuthRepository implements AuthRepository {
    * 个人中心把可选项删干净时必须真的写回空，而不是保留旧值。
    */
   async updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean> {
-    // 条件更新的 `set` 只带这几列：这正是「只写允许自助修改的列」要的形状。
-    // 不用 `saveModel` 的整行 UPSERT —— 那是整行覆盖，缺的列会写 NULL。
+    // `save` 的 `root: 'UPDATE'` 只写**提交过**的列（`undefined` 的键不进 SET），
+    // 这正是「只写允许自助修改的列」要的形状。缺省（`UPSERT`）才是整行覆盖语义，
+    // 缺的列会被写成 NULL —— 所以这里必须显式给 `root`。
     //
     // `updateTime` 显式给 `nowText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
     // `CURRENT_TIMESTAMP` 有支持，但 `pg` 会交回一个带时区的 `Date`，而本仓所有时间列
     // 都是「不带时区的墙钟文本」。用同一个 `nowText()` 让读回来与写进去逐字相同。
-    const affected = await this.db
-      .updates(USER_MODEL)
-      .where({ id: String(userId) })
-      .set({
+    const affected = await saveNamed(
+      this.db,
+      USER_MODEL,
+      {
+        id: String(userId),
         nickname: nullableText(input.nickname),
         email: nullableText(input.email),
         mobile: nullableText(input.mobile),
@@ -301,8 +304,10 @@ export class DatabaseAuthRepository implements AuthRepository {
         sex: input.sex === 0 ? null : String(input.sex),
         avatar: nullableText(input.avatar),
         updateTime: nowText(),
-      })
-    return affected > 0
+      },
+      { root: 'UPDATE' },
+    )
+    return affected.affected.$total > 0
   }
 
   /**
@@ -312,11 +317,13 @@ export class DatabaseAuthRepository implements AuthRepository {
    * 这里只落库：存储层不重复做密码策略，否则两处规则会漂移。
    */
   async updatePassword(userId: number, passwordHash: string): Promise<boolean> {
-    const affected = await this.db
-      .updates(USER_MODEL)
-      .where({ id: String(userId) })
-      .set({ password: passwordHash, updateTime: nowText() })
-    return affected > 0
+    const affected = await saveNamed(
+      this.db,
+      USER_MODEL,
+      { id: String(userId), password: passwordHash, updateTime: nowText() },
+      { root: 'UPDATE' },
+    )
+    return affected.affected.$total > 0
   }
 
   private async rolesOf(userId: number): Promise<RoleRow[]> {

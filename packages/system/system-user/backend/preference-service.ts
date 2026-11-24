@@ -1,4 +1,4 @@
-import { platformError, requirePrincipal, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
@@ -64,7 +64,7 @@ export class UserPreferenceService {
   constructor(@inject(GRM_DB) private readonly db: UserPreferenceDbConnection) {}
 
   /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
-  async load(context: CallContext, application: string): Promise<Record<string, unknown> | null> {
+  async load(context: HttpContext, application: string): Promise<Record<string, unknown> | null> {
     const key: PreferenceKey = {
       userId: bindId(requirePrincipal(context).userId) ?? '',
       application: normalizeApplication(application),
@@ -86,7 +86,7 @@ export class UserPreferenceService {
 
   /** 保存偏好：整行覆盖。应用标识与 JSON 对象形状在落库前统一校验。 */
   async save(
-    context: CallContext,
+    context: HttpContext,
     application: string,
     value: Record<string, unknown>,
   ): Promise<boolean> {

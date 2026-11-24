@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
@@ -46,7 +46,7 @@ function recordingApi(result: { readonly synchronize?: number; readonly hasDefau
 }
 
 /** 造一个只带 principal 的上下文；`authorization` 与令牌内容无关，只读角色。 */
-function contextOf(roles: readonly string[]): CallContext {
+function contextOf(roles: readonly string[]): HttpContext {
   return { principal: principal({ userId: 1, roles }), visitTenantId: null, accessToken: 'token' }
 }
 
@@ -64,11 +64,11 @@ const VIEWER = contextOf(['viewer'])
  * 传 `null` 表示不带该头。
  */
 async function call(
-  module: RouteApp<CallContext>,
+  module: RouteApp<HttpContext>,
   input: {
     readonly method: string
     readonly path: string
-    readonly context?: CallContext
+    readonly context?: HttpContext
     readonly query?: string
     readonly body?: unknown
     readonly rawBody?: string

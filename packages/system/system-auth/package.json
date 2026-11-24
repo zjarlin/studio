@@ -14,7 +14,8 @@
     "./session": "./frontend/session.ts",
     "./port": "./frontend/host/auth.ts",
     "./shared": "./shared/session.mjs",
-    "./backend": "./backend/index.ts"
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
   },
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
@@ -22,6 +23,7 @@
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/ts-grm-ext": "workspace:*",
     "jose": "6.1.3"
   },
   "peerDependencies": {

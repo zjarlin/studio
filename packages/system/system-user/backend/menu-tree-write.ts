@@ -103,7 +103,7 @@
  * 那会让「超管跨租户看菜单」从 200 变成空树。
  */
 
-import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {
@@ -113,6 +113,7 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import { rowWriter, saveRow } from './write-row.ts'
 import type { MenuOverrideDbConnection } from './menu-overrides.ts'
 
 import {
@@ -223,7 +224,7 @@ export class MenuTreeWriteService {
    * 返回 `true`（Kotlin 的 `Boolean`），不是受影响行数。
    */
   async changeParent(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<boolean> {
     void context
@@ -246,7 +247,7 @@ export class MenuTreeWriteService {
    *
    * 次序见文件头第四节 —— `dropType` 先于存在性，`source` 先于 `target`。
    */
-  async move(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<boolean> {
+  async move(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<boolean> {
     void context
     // ① 三个字段先全部解析完（Jackson 也是先读完整份请求体），再判业务。
     const sourceId = requiredLongOf(body, 'sourceId')
@@ -288,16 +289,14 @@ export class MenuTreeWriteService {
       const now = currentTimestamp()
       // 走到这里的 `dropType` 只剩 `before` / `after`（上面已把 `inner` 分出去），
       // 收窄成联合类型交给纯逻辑层 —— 在那里再判一次就是两处判据。
+      const write = rowWriter(this.db, session)
       for (const [id, sort] of reorderMenuSiblings(
         rows,
         sourceId,
         targetId,
         dropType === 'after' ? 'after' : 'before',
       )) {
-        await this.db
-          .updatesIn(session, MENU_MODEL)
-          .where({ id })
-          .set({ sort, updateTime: now })
+        await write(MENU_MODEL, { id, sort, updateTime: now }, 'UPDATE')
         await this.record(id, ['sort'])
       }
       return true
@@ -317,13 +316,17 @@ export class MenuTreeWriteService {
     nodeId: string,
     parentId: string | null,
   ): Promise<void> {
-    await this.db
-      .updatesIn(session, MENU_MODEL)
-      .where({ id: nodeId })
-      .set({
+    await saveRow(
+      this.db,
+      session,
+      MENU_MODEL,
+      {
+        id: nodeId,
         parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
         updateTime: currentTimestamp(),
-      })
+      },
+      'UPDATE',
+    )
   }
 
   /**
@@ -338,9 +341,9 @@ export class MenuTreeWriteService {
   }
 
   /**
-   * `recordMenuOverrides` 要的连接面（`queries` + `updates`）。
+   * `recordMenuOverrides` 要的连接面（读一次 + 写一行）。
    *
-   * 收窄只在这一处发生：`MenuCatalogDbConnection` 是 15 项，`record` 只用两项 ——
+   * 收窄只在这一处发生：`MenuCatalogDbConnection` 是 16 项，`record` 只用四项 ——
    * 传整只连接进去也能过（结构类型），但那样 `recordMenuOverrides` 的签名就挡不住
    * 「覆盖捕获顺手开了个事务」。
    */

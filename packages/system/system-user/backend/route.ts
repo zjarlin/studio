@@ -11,7 +11,7 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
-import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   defineRouteApp,
   queryFirst,
@@ -75,7 +75,7 @@ export function deptRouteApp(
    * `DepartmentServiceImpl` 里手写的树操作，两者的钩子与次序都不同。
    */
   crud?: DeptWriteService,
-): RouteApp<CallContext> {
+): RouteApp<HttpContext> {
   /**
    * 六个别名共用一份实现。
    *
@@ -93,7 +93,7 @@ export function deptRouteApp(
     return configured
   }
 
-  return defineRouteApp<CallContext>(
+  return defineRouteApp<HttpContext>(
     DEPT_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -246,7 +246,7 @@ function searchParamsOf(request: Request): URLSearchParams {
  * `context` 可能整个缺失（功能包的用例直接调 `handle` 时只传一部分字段），
  * `visitTenantIdOf` 对 `undefined` 与 `null` 一视同仁。
  */
-function tenantOf(context: CallContext | undefined): number | null {
+function tenantOf(context: HttpContext | undefined): number | null {
   return visitTenantIdOf(context ?? {})
 }
 
@@ -468,7 +468,7 @@ function deptConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
 export function roleRouteApp(
   read: RoleReadService,
   write: RoleWriteService,
-): RouteApp<CallContext> {
+): RouteApp<HttpContext> {
   /**
    * 六个 `SIMPLE_LIST` 别名，**相对**路径（`defineRouteApp` 已带前缀）。
    *
@@ -491,7 +491,7 @@ export function roleRouteApp(
     return configured
   }
 
-  return defineRouteApp<CallContext>(
+  return defineRouteApp<HttpContext>(
     ROLE_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -739,7 +739,7 @@ export function menuRouteApp(
   catalog: MenuCatalogApi,
   write?: MenuWriteService,
   treeWrite?: MenuTreeWriteService,
-): RouteApp<CallContext> {
+): RouteApp<HttpContext> {
   /** 两个 `SIMPLE_LIST` 别名共用一份实现（Kotlin 两处都是 `findSimpleList()`）。 */
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
@@ -749,7 +749,7 @@ export function menuRouteApp(
     return configured
   }
 
-  return defineRouteApp<CallContext>(
+  return defineRouteApp<HttpContext>(
     MENU_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -1053,8 +1053,8 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null } {
  * （`应用标识不能为空` / `设置必须是 JSON 对象`），不是协议层的
  * `JSON 格式非法` / `请求必须是 JSON 对象`。
  */
-export function userPreferenceRouteApp(preferences: UserPreferenceService): RouteApp<CallContext> {
-  return defineRouteApp<CallContext>(PREFERENCE_ROUTE_KEY, (app) =>
+export function userPreferenceRouteApp(preferences: UserPreferenceService): RouteApp<HttpContext> {
+  return defineRouteApp<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
     app
       .get('/get', ({ context, query }) =>
         preferences.load(context, normalizeApplication(queryText(query, 'application'))))

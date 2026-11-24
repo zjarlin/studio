@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
-import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import {
   MenuReadService,
@@ -38,8 +38,8 @@ afterEach(async () => {
   }
 })
 
-/** 已登录的调用上下文（菜单没有 `tenant_id`，`visitTenantId` 不参与判定）。 */
-function adminContext(): CallContext {
+/** 已登录的 HttpContext（菜单没有 `tenant_id`，`visitTenantId` 不参与判定）。 */
+function adminContext(): HttpContext {
   return {
     principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
     visitTenantId: 2002,

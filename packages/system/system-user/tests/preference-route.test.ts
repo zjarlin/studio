@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
 import { userPreferenceRouteApp, type UserPreferenceService } from '../backend/index.ts'
 
@@ -19,7 +19,7 @@ import { userPreferenceRouteApp, type UserPreferenceService } from '../backend/i
  * 这一份只测协议，所以 Service 是记录实现。
  */
 function service() {
-  const calls: { load: Array<[CallContext, string]>; save: Array<[CallContext, string, unknown]> } = {
+  const calls: { load: Array<[HttpContext, string]>; save: Array<[HttpContext, string, unknown]> } = {
     load: [],
     save: [],
   }
@@ -27,11 +27,11 @@ function service() {
   // 原样调用」，实现形状无所谓。标注参数会让这条夹具在 service 改签名时
   // 变成编译错误 —— 而那时真正该红的是 `route.ts`，不是这里。
   const stub: UserPreferenceService = {
-    async load(context: CallContext, application: string) {
+    async load(context: HttpContext, application: string) {
       calls.load.push([context, application])
       return null
     },
-    async save(context: CallContext, application: string, value: Record<string, unknown>) {
+    async save(context: HttpContext, application: string, value: Record<string, unknown>) {
       calls.save.push([context, application, value])
       return true
     },
@@ -39,9 +39,9 @@ function service() {
   return { stub, calls }
 }
 
-const ANONYMOUS: CallContext = { principal: null, visitTenantId: 2002, accessToken: null }
+const ANONYMOUS: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
 
-const SIGNED_IN: CallContext = {
+const SIGNED_IN: HttpContext = {
   principal: principal({ userId: 7, userType: 1, tenantId: 2002, permissions: [], roles: ['operator'] }),
   visitTenantId: 2002,
   accessToken: 'access-token',
@@ -50,7 +50,7 @@ const SIGNED_IN: CallContext = {
 async function call(
   app: RouteApp,
   path: string,
-  init: { method?: string; query?: string; context?: CallContext; raw?: string } = {},
+  init: { method?: string; query?: string; context?: HttpContext; raw?: string } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
   const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
   const request = new Request(url, {

@@ -195,7 +195,7 @@ import { dateTimeText } from '@zjarlin/system-api/backend'
 import {
   platformError,
   userIdOf,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
@@ -219,6 +219,7 @@ import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import { rowWriter, saveRow } from './write-row.ts'
 import { validateMenuParentChange, type MenuHierarchyRow } from './hierarchy.ts'
 import { recordMenuOverrides } from './menu-overrides.ts'
 import { menuWriteViewOf, type MenuWriteRefView, type MenuWriteViewInput } from './menu-write-view.ts'
@@ -459,7 +460,7 @@ export class MenuWriteService {
    * 响应是 `saveResult.modifiedEntity`（**不回读**），见文件头第一节。
    */
   async create(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     // ① 形状：整份请求体先按 Jackson 的规则读完，任一处类型不对就是 400。
@@ -489,7 +490,7 @@ export class MenuWriteService {
       for (const [name, value] of parsed.scalars) {
         row[name] = value
       }
-      await this.db.insertsIn(session, MENU_MODEL).values(row)
+      await saveRow(this.db, session, MENU_MODEL, row, 'INSERT')
       // ⑤ 关联目标行的标量（`parent` 带标量 / 嵌套层时）。
       const parentOutcome = await this.applyParent(session, parsed.parent, now)
       // ⑥ 响应 = 草稿 ∪ 拦截器补的属性。
@@ -523,7 +524,7 @@ export class MenuWriteService {
    *    内联标量会连带改写 `system_users`。
    */
   async upsert(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parseMenuBody(body)
@@ -543,10 +544,7 @@ export class MenuWriteService {
       const patch = menuPatchOf(parsed, now, userId)
       const updated = existingId === null
         ? 0
-        : await this.db
-          .updatesIn(session, MENU_MODEL)
-          .where({ id: existingId })
-          .set(patch)
+        : await saveRow(this.db, session, MENU_MODEL, { ...patch, id: existingId }, 'UPDATE')
       if (updated === 0) {
         assertNoChildrenOnInsert(parsed)
         const row: Record<string, unknown> = {
@@ -563,7 +561,7 @@ export class MenuWriteService {
         for (const [name, value] of parsed.scalars) {
           row[name] = value
         }
-        await this.db.insertsIn(session, MENU_MODEL).values(row)
+        await saveRow(this.db, session, MENU_MODEL, row, 'INSERT')
       }
       const parentOutcome = await this.applyParent(session, parsed.parent, now)
       // `upsert` 的 `creator` **不**被上下文覆盖，所以提交过的内联标量会连带改写
@@ -597,7 +595,7 @@ export class MenuWriteService {
    * 返回**受影响行数**：`主行(0/1) + Σ 关联目标行 + Σ 子行`，见文件头第三节。
    */
   async update(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
     const parsed = parseMenuBody(body)
@@ -625,10 +623,13 @@ export class MenuWriteService {
       await this.assertParentChain(session, parsed.parent)
       await this.assertChildren(session, id, parsed.children)
       const now = currentTimestamp()
-      const mainAffected = await this.db
-        .updatesIn(session, MENU_MODEL)
-        .where({ id })
-        .set(menuPatchOf(parsed, now, userId))
+      const mainAffected = await saveRow(
+        this.db,
+        session,
+        MENU_MODEL,
+        { ...menuPatchOf(parsed, now, userId), id },
+        'UPDATE',
+      )
       // 只有当主行真的被写了才继续：`update {id:999999}` 是 0 行，`data=0`。
       // 但关联目标行的写**仍然会发生**（`update {id:999999,"parent":{"id":1082,name}}`
       // 在部门侧实测是 1）—— 所以这里不提前 return。
@@ -643,13 +644,13 @@ export class MenuWriteService {
   }
 
   /** `DELETE /system/menu/delete?id=`：不可见即 `false`（不是 403、不是 404）。 */
-  async delete(context: CallContext, id: string): Promise<boolean> {
+  async delete(context: HttpContext, id: string): Promise<boolean> {
     void context
     return await this.db.transaction(async (session) => this.deleteExisting(session, [id]))
   }
 
   /** `DELETE /system/menu/delete-list?ids=`：整批原子，且**不要求全存在**。 */
-  async deleteList(context: CallContext, ids: readonly string[]): Promise<boolean> {
+  async deleteList(context: HttpContext, ids: readonly string[]): Promise<boolean> {
     void context
     const distinct = [...new Set(ids)]
     // Kotlin `if (ids.isEmpty()) return@transaction true`；HTTP 上不可达
@@ -900,10 +901,7 @@ export class MenuWriteService {
       }
       patch[name] = value
     }
-    const affected = await this.db
-      .updatesIn(session, MENU_MODEL)
-      .where({ id: parent.id })
-      .set(patch)
+    const affected = await saveRow(this.db, session, MENU_MODEL, { ...patch, id: parent.id }, 'UPDATE')
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${parent.key}`)
     }
@@ -938,10 +936,7 @@ export class MenuWriteService {
     }
     // 只有 `updateTime` 也要写：`pv43` 实测 `parent:{id:1083,component:'CMP'}` 之后
     // 目标行 `update_time` 刷新了。但「只给 id」不进这一支（`scalars.size === 0`）。
-    const affected = await this.db
-      .updatesIn(session, model)
-      .where({ id: association.id })
-      .set(patch)
+    const affected = await saveRow(this.db, session, model, { ...patch, id: association.id }, 'UPDATE')
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${association.key}`)
     }
@@ -1041,6 +1036,9 @@ export class MenuWriteService {
       return 0
     }
     let affected = 0
+    // 循环外造一次写入口（理由见 `write-row.ts` 的 `rowWriter`）：子行少则一条、
+    // 多则几十条，逐行重建写计划是白跑的元数据反查。
+    const write = rowWriter(this.db, session)
     for (const child of children) {
       // ① 子行自己的标量（`icon` / `visible` 这类）：`pv43`/`pv44` 实测真的落库。
       const patch: Record<string, unknown> = { parentId: mainId, updateTime: now }
@@ -1050,10 +1048,7 @@ export class MenuWriteService {
         }
         patch[name] = value
       }
-      affected += await this.db
-        .updatesIn(session, MENU_MODEL)
-        .where({ id: child.id })
-        .set(patch)
+      affected += await write(MENU_MODEL, { ...patch, id: child.id }, 'UPDATE')
       // ② 子行自带的 `creator` / `updater` 内联标量：连带写 `system_users` 并 +1。
       affected += await this.applyUserAssociation(session, child.creator, now)
       affected += await this.applyUserAssociation(session, child.updater, now)

@@ -12,7 +12,7 @@
  * 用它做门槛会形成「没有菜单就装不了菜单」的死锁。
  */
 
-import { platformError, type CallContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 
 /** 平台管理员角色码；与 `UserConstants.SUPER_ADMIN_ROLE` 逐字一致。 */
 export const SUPER_ADMIN_ROLE = 'super_admin'
@@ -29,7 +29,7 @@ export const SUPER_ADMIN_ROLE = 'super_admin'
  * 请求挡掉了），所以旧协议链路上永远看不到这一支。若在这里改用旧文案，
  * 直接调处理器的调用方就会同时出现两种 401 说法。
  */
-export function requireCatalogInstaller(context: CallContext): LoginPrincipal {
+export function requireCatalogInstaller(context: HttpContext): LoginPrincipal {
   const principal = context.principal
   if (principal === undefined || principal === null) {
     throw platformError('authentication')

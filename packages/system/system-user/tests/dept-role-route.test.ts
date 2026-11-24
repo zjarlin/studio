@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   isPlatformError,
   principal,
-  type CallContext,
+  type HttpContext,
   type PlatformErrorKind,
 } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
@@ -78,11 +78,11 @@ function recordingDept() {
     },
   } as unknown as DeptReadService
   const write = {
-    async changeParent(_context: CallContext, body: unknown) {
+    async changeParent(_context: HttpContext, body: unknown) {
       calls.changeParent.push(body)
       return true
     },
-    async move(_context: CallContext, body: unknown) {
+    async move(_context: HttpContext, body: unknown) {
       calls.move.push(body)
       return true
     },
@@ -96,23 +96,23 @@ function recordingDept() {
    * 写成记录器而不是真库，是为了让「哪一段次序出问题」一眼可见。
    */
   const crud = {
-    async create(_context: CallContext, body: unknown) {
+    async create(_context: HttpContext, body: unknown) {
       calls.create.push(body)
       return { id: '1' }
     },
-    async upsert(_context: CallContext, body: unknown) {
+    async upsert(_context: HttpContext, body: unknown) {
       calls.upsert.push(body)
       return { id: '1' }
     },
-    async update(_context: CallContext, body: unknown) {
+    async update(_context: HttpContext, body: unknown) {
       calls.update.push(body)
       return 1
     },
-    async delete(_context: CallContext, id: string) {
+    async delete(_context: HttpContext, id: string) {
       calls.remove.push(id)
       return true
     },
-    async deleteList(_context: CallContext, ids: readonly string[]) {
+    async deleteList(_context: HttpContext, ids: readonly string[]) {
       calls.deleteList.push([...ids])
       return true
     },
@@ -120,7 +120,7 @@ function recordingDept() {
   return { read, write, crud, calls }
 }
 
-function admin(): CallContext {
+function admin(): HttpContext {
   return {
     principal: principal({ userId: 1, tenantId: 2002, roles: ['super_admin'] }),
     visitTenantId: 2002,
@@ -128,12 +128,12 @@ function admin(): CallContext {
   }
 }
 
-function anonymous(): CallContext {
+function anonymous(): HttpContext {
   return { principal: null, visitTenantId: null }
 }
 
 /** 打一次路由。`contentType: null` 表示不带该头。 */
-async function call<C extends CallContext>(
+async function call<C extends HttpContext>(
   app: RouteApp<C>,
   path: string,
   init: {
@@ -528,23 +528,23 @@ function recordingRole() {
     },
   } as unknown as RoleReadService
   const write = {
-    async create(_context: CallContext, body: unknown) {
+    async create(_context: HttpContext, body: unknown) {
       calls.create.push(body)
       return {}
     },
-    async upsert(_context: CallContext, body: unknown) {
+    async upsert(_context: HttpContext, body: unknown) {
       calls.upsert.push(body)
       return {}
     },
-    async update(_context: CallContext, body: unknown) {
+    async update(_context: HttpContext, body: unknown) {
       calls.update.push(body)
       return 1
     },
-    async delete(_context: CallContext, id: string) {
+    async delete(_context: HttpContext, id: string) {
       calls.remove.push(id)
       return true
     },
-    async deleteList(_context: CallContext, ids: readonly string[]) {
+    async deleteList(_context: HttpContext, ids: readonly string[]) {
       calls.deleteList.push([...ids])
       return true
     },

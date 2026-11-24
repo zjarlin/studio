@@ -13,13 +13,17 @@ import type { Db } from '@zjarlin/grm-db/backend'
  * | --- | --- |
  * | `queries` | 有模型的表（`system_users` / `system_role` / `system_dept` / `system_post` / `system_menu`） |
  * | `selects` | 四张复合主键边表（`system_user_role` / `system_user_dept` / `system_user_post` / `role_menu_mapping`），它们建不出 ts-grm 模型 |
- * | `updates` | 个人中心改资料 / 改密码（两处都是「按主键改几列」） |
- * | `queriesIn` / `updatesIn` | 管理员口令门禁的事务内复读与乐观锁写 |
+ * | `connection` / `client` / `modelNamed` | 个人中心改资料 / 改密码两处「按主键改几列」走 `@zjarlin/ts-grm-ext` 的 `saveNamed`（上游 `SqlClient.save` 的过渡实现），这三项是它的入口面 |
+ * | `queriesIn` / `updatesIn` | 管理员口令门禁的事务内复读与乐观锁写（**不**走 `save`：它是按 `username` + 摘要的乐观锁条件更新） |
  * | `transaction` | 门禁的「事务内再读一次 → 按条件写」 |
+ *
+ * `updates` **不在**名单里：按主键改的那两处已经改走 `saveNamed`，再留着它就等于
+ * 允许「顺手写一条不带 `save` 语义的 UPDATE」。
  */
 export type SystemAuthDbConnection = Pick<
   Db,
-  'queries' | 'selects' | 'updates' | 'queriesIn' | 'updatesIn' | 'transaction'
+  'queries' | 'selects' | 'connection' | 'client' | 'modelNamed'
+  | 'queriesIn' | 'updatesIn' | 'transaction'
 >
 
 /**

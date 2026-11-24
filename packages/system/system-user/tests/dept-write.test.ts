@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
-import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import { DeptReadService, DeptWriteService, snapshotOf } from '../backend/index.ts'
 import {
@@ -47,8 +47,8 @@ afterEach(async () => {
   }
 })
 
-/** 已登录的调用上下文；`visitTenantId` 与种子里的 `tenant_id = 2002` 一致。 */
-function adminContext(visitTenantId: number | null = 2002): CallContext {
+/** 已登录的 HttpContext；`visitTenantId` 与种子里的 `tenant_id = 2002` 一致。 */
+function adminContext(visitTenantId: number | null = 2002): HttpContext {
   return {
     principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
     visitTenantId,
@@ -494,7 +494,7 @@ describe('update / upsert：withWriteContext 的三列覆盖（tenant / updater 
     const { db, write } = await harness()
     // `visitTenantIdOf` 会回落到 `principal.tenantId`，所以「没有租户上下文」要把
     // 两处都置空 —— 只有那样 `withWriteContext` 的 `tenantIdProp` 才不参与覆盖。
-    const tenantless: CallContext = {
+    const tenantless: HttpContext = {
       principal: { userId: 1, userType: 2, tenantId: null, permissions: [], roles: [] },
       visitTenantId: null,
     }

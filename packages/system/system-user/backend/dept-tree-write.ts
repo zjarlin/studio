@@ -101,7 +101,7 @@
  * `createTime` / `creator` 也不动。
  */
 
-import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type FieldFilter, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {
@@ -111,6 +111,7 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import { rowWriter } from './write-row.ts'
 
 import {
   reorderDeptSiblings,
@@ -207,7 +208,7 @@ export class DeptTreeWriteService {
    * 返回 `true`（Kotlin 的 `Boolean`），不是受影响行数。
    */
   async changeParent(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<boolean> {
     const nodeId = requiredLongOf(body, 'nodeId')
@@ -227,7 +228,7 @@ export class DeptTreeWriteService {
    *
    * 次序见文件头第四节 —— `dropType` 先于存在性，`source` 先于 `target`。
    */
-  async move(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<boolean> {
+  async move(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<boolean> {
     // ① 三个字段先全部解析完（Jackson 也是先读完整份请求体），再判业务。
     const sourceId = requiredLongOf(body, 'sourceId')
     const targetId = requiredLongOf(body, 'targetId')
@@ -283,11 +284,9 @@ export class DeptTreeWriteService {
       //
       //    逐行而不是一条 `CASE`：不同行的 `sort` 各不相同，拼 `CASE` 会让参数
       //    个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
+      const write = rowWriter(this.db, session)
       for (const [id, sort] of reorderDeptSiblings(rows, sourceId, targetId, dropType as 'before' | 'after')) {
-        await this.db
-          .updatesIn(session, DEPT_MODEL)
-          .where({ id })
-          .set({ sort, updateTime: currentTimestamp() })
+        await write(DEPT_MODEL, { id, sort, updateTime: currentTimestamp() }, 'UPDATE')
       }
       return true
     })
@@ -309,6 +308,8 @@ export class DeptTreeWriteService {
       parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
       updateTime: currentTimestamp(),
     }
+    // 这一句**不**走 `saveRow`：它按 `(id, tenant_id)` 定位，而 `save` 的语义是
+    // 「按主键改这一行」—— 把租户条件折进 patch 会变成「跨租户改行」。
     await this.db
       .updatesIn(session, DEPT_MODEL)
       .where({ id: nodeId, ...(tenant === null ? {} : { tenantId: String(tenant) }) })

@@ -244,6 +244,10 @@ describe('管理员初始凭据门禁', () => {
     const intercept = (target: UpdatePort): UpdatePort => ({
       where: (match) => intercept(target.where(match)),
       whereIn: (property, values) => intercept(target.whereIn(property, values)),
+      // `returning()` 是端口后来加的一位（运行期 CRUD 的 `update` 响应体要读回这一批行）。
+      // 门禁这条路径不用它，但**必须转发**：不写就编译不过，随便回一个空数组则会让
+      // 将来某个借这条 `intercept` 的用例静默拿不到行。
+      returning: async (values, properties) => await target.returning(values, properties),
       set: async (values) => {
         if (!injected) {
           injected = true

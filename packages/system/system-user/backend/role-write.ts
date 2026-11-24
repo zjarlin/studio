@@ -182,7 +182,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
-import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   businessError,
   legacyBodyBool,
@@ -194,6 +194,7 @@ import {
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import { rowWriter, saveRow } from './write-row.ts'
 import { RoleReadService, type RoleView } from './role-read.ts'
 
 /** Kotlin `UserConstants` 里的业务码；前端按码分支，不能换成平台通用码。 */
@@ -455,7 +456,7 @@ export class RoleWriteService {
    * `role_menu_mapping`，撞 `(role_id, menu_id)` 主键。TS 侧同样不提前去重 ——
    * 见 {@link MenuWriteItem} 与 `menusOf` 的说法。
    */
-  async create(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<RoleView> {
+  async create(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<RoleView> {
     const tenantId = visitTenantIdOf(context)
     // ① 先把整个请求体按 Jackson 的规则读完（任一处类型不对就是 400 shape），
     //    这一步**先于**业务校验 —— 见文件头第八节。
@@ -466,7 +467,7 @@ export class RoleWriteService {
     await this.db.transaction(async (session) => {
       // `INSERT_ONLY` 的等价物：显式给全每一列（含 `createTime` / `updateTime`），
       // 不依赖实体默认值，也不走 upsert（那是「整行覆盖」语义，缺列会写 NULL）。
-      await this.db.insertsIn(session, ROLE_MODEL).values({
+      await saveRow(this.db, session, ROLE_MODEL, {
         id,
         createTime: now,
         updateTime: now,
@@ -483,7 +484,7 @@ export class RoleWriteService {
         // `data_scope_dept_ids` 的取值已经在 `dataScopeDeptIdsOf` 里拼成 JSON 文本
         // （数字字面量、任意精度），这里原样绑定；`null` 是「键缺失」。
         dataScopeDeptIds: normalized.scalars[DATA_SCOPE_DEPT_IDS] ?? null,
-      })
+      }, 'INSERT')
       // `menus` 只有**给了**才写（三态语义的第 2、3 支）；`create` 时不存在
       // 「保持不动」的旧关联，所以缺键与 `[]` 的结果相同 —— 但代码路径仍分开，
       // 免得以后复制到 `update` 时丢掉这个区别。
@@ -512,7 +513,7 @@ export class RoleWriteService {
    * （`wp59-C`：Jimmer 的 upsert 会合并成一条关联）。两条分支因此不能共用
    * 一个「先去重」的解析。
    */
-  async upsert(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<RoleView> {
+  async upsert(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<RoleView> {
     const tenantId = visitTenantIdOf(context)
     const parsed = parseRoleBody(body)
     const id = parsed.requestedId
@@ -525,7 +526,7 @@ export class RoleWriteService {
     await this.db.transaction(async (session) => {
       const scope: WriteScope = { db: this.db, session }
       if (id === null) {
-        await this.db.insertsIn(session, ROLE_MODEL).values({
+        await saveRow(this.db, session, ROLE_MODEL, {
           id: savedId,
           createTime: now,
           updateTime: now,
@@ -540,7 +541,7 @@ export class RoleWriteService {
           type: normalized.scalars.type ?? null,
           dataScope: normalized.scalars.data_scope ?? null,
           dataScopeDeptIds: normalized.scalars[DATA_SCOPE_DEPT_IDS] ?? null,
-        })
+        }, 'INSERT')
         if (normalized.menus !== undefined) {
           await applyMenusWrite(scope, savedId, normalized.menus)
         }
@@ -552,6 +553,10 @@ export class RoleWriteService {
       // `updates().where(...).set(...)` 生成的正是 `UPDATE … SET <只有这些列>`；
       // `undefined` 的键由 {@link roleColumnsOf} 滤掉（端口把每个出现的键都写进
       // SET，`undefined` 会变成 `= NULL`，所以过滤必须在构造 patch 时做完）。
+      //
+      // 这一句**不**走 `saveRow`（= ts-grm-ext 的 `save`）：它按 `(id, tenant_id)`
+      // 定位，而 `save` 的语义是「按主键改这一行」。把租户条件折进 patch 会变成
+      // 「跨租户改行」—— 那正是这条判据存在的理由。
       await this.db
         .updatesIn(session, ROLE_MODEL)
         .where({ id: savedId, ...tenantCriteria(tenantId) })
@@ -579,7 +584,7 @@ export class RoleWriteService {
    * **先于** `validateAndNormalize`（实测 `update id=1` 给空体回的是
    * `超级管理员角色不允许修改`，不是 `角色标识不能为空`），但**后于**请求体解析。
    */
-  async update(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<number> {
+  async update(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<number> {
     const tenantId = visitTenantIdOf(context)
     const parsed = parseRoleBody(body)
     const id = parsed.requestedId
@@ -592,6 +597,7 @@ export class RoleWriteService {
     const now = currentTimestamp()
     return this.db.transaction(async (session) => {
       const scope: WriteScope = { db: this.db, session }
+      // 同上：`(id, tenant_id)` 定位，不能用 `save`（它只按主键定位）。
       const updated = await this.db
         .updatesIn(session, ROLE_MODEL)
         .where({ id, ...tenantCriteria(tenantId) })
@@ -617,7 +623,7 @@ export class RoleWriteService {
    * `validateDeletable`。删除本身没有级联：`role_menu_mapping` 与
    * `system_user_role` 都要先被守卫拦下，能删就说明它们都是空的。
    */
-  async delete(context: CallContext, id: string): Promise<boolean> {
+  async delete(context: HttpContext, id: string): Promise<boolean> {
     const tenantId = visitTenantIdOf(context)
     const guard = await this.guardRole(id, tenantId)
     if (guard === null) {
@@ -644,7 +650,7 @@ export class RoleWriteService {
    * 空列表不可达：`?ids=` 在参数解析阶段就是 400，所以这里不重复判空
    * （Kotlin 的 `ids.isEmpty()` 分支在 HTTP 上不可达，只有内部调用会走到）。
    */
-  async deleteList(context: CallContext, ids: readonly string[]): Promise<boolean> {
+  async deleteList(context: HttpContext, ids: readonly string[]): Promise<boolean> {
     const tenantId = visitTenantIdOf(context)
     const distinct = [...new Set(ids)]
     if (distinct.length === 0) {
@@ -1496,11 +1502,9 @@ async function rewriteMenus(
   const writeable = items.filter((item) => Object.keys(item.scalars).length > 0)
   if (writeable.length === 0) {
     // 只有「不写列」的计数键：仍然要碰 `update_time`（见上）。
+    const write = rowWriter(scope.db, scope.session)
     for (const item of items) {
-      await scope.db
-        .updatesIn(scope.session, MENU_MODEL)
-        .where({ id: String(item.id) })
-        .set({ updateTime: currentTimestamp() })
+      await write(MENU_MODEL, { id: String(item.id), updateTime: currentTimestamp() }, 'UPDATE')
     }
     return
   }
@@ -1522,10 +1526,7 @@ async function rewriteMenus(
     // `update_time` 是 `BaseUpdateTimeDraftInterceptor` 写的：只要这一行被
     // 「保存」，它就会刷新。排在最后，与 JVM 的 SET 子句次序无关（列序不是契约）。
     patch.updateTime = currentTimestamp()
-    const affected = await scope.db
-      .updatesIn(scope.session, MENU_MODEL)
-      .where({ id: String(item.id) })
-      .set(patch)
+    const affected = await saveRow(scope.db, scope.session, MENU_MODEL, { ...patch, id: String(item.id) }, 'UPDATE')
     if (affected === 0) {
       // 带可写列的悬挂 id：JVM 是 500（`org.babyfish.jimmer...` 那一串）。
       // 用普通 `Error` 而不是业务码：它不是业务规则，是「这条数据不该存在」。

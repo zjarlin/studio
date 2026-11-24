@@ -94,6 +94,7 @@ export interface MenuMetadataRow {
  * | `deletes` / `deletesIn` | 边表按属主批量清（删角色要清两张边表） |
  * | `transaction` | 五条写端点与目录同步的原子边界 |
  * | `connection` | 取方言（`supportsRowLock` / `JSON` 判据渲染）与命名策略 |
+ * | `client` | `recordMenuOverrides()` 走池上 `saveNamed()` 时构造读写执行面（`SaveDbPort` 要求）；覆盖捕获刻意**不**与所属写共事务，见 `menu-overrides.ts` |
  * | `modelNamed` | `saveModelOnSession()` 要模型对象，不要模型名（主行写入） |
  *
  * `query`（池上裸 SQL）**不在**名单里：它曾是「读侧永远手写 SQL」的入口，
@@ -124,6 +125,7 @@ export type MenuCatalogDbConnection = Pick<
   | 'deletesIn'
   | 'transaction'
   | 'connection'
+  | 'client'
   | 'modelNamed'
 >
 
