@@ -5,7 +5,7 @@ import { appConfig } from '@ui-kit/host/config'
 import request from '@ui-kit/config/axios'
 import { accountState, loadProfile } from '@ui-kit/features/account/account'
 import { setDictMap } from '@ui-kit/utils/dict'
-import { t } from '@ui-kit/locales'
+import { t } from '@zjarlin/i18n/messages'
 import {
   buildNavigation,
   markDeprecatedSystemMenus,

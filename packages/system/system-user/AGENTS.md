@@ -30,7 +30,7 @@
   `@ui-kit/components/ContextMenu`（定位 / 关闭 / 命令键回传，不认识菜单），菜单权限与命令键在
   本包 `useSidebarMenuAdmin.ts`。`SidebarContextMenuItem` / `SidebarMenuRef` 只是
   `ContextMenuItem` / `MenuNodeData` 的别名，**不要**重新声明字段，也不要另建转导出入口。
-- 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices(inject)`，
+- 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices()`，
   传输与实现都来自宿主注入的 `SystemServices`。从 `@ui-kit/system-services/system/**` 只允许
   `import type` 与纯常量；运行期调用统一经注入的 service。
 - 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自 `@ui-kit/system-services/services`；两者都是

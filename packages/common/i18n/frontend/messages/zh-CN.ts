@@ -1,3 +1,5 @@
+// 扁平词条表：整串键（`'settings.title'`）→ 译文。
+// 不 import 任何运行时代码：这张表会被 Node 侧单测与独立预览直接读。
 export const messages: Record<string, string> = {
   'app.navigationFailed': '菜单加载失败',
   'app.navigationPermissionFailed': '读取账号权限或同步菜单失败',

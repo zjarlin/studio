@@ -1,8 +1,0 @@
-/** 词条子树：值可以是字符串，也可以继续是子树。 */
-export type MessageTree = { readonly [key: string]: string | MessageTree | readonly unknown[] }
-
-/**
- * 把嵌套词条对象摊成带完整点号路径的扁平键表。
- * 空串保留，null / undefined 不产出键。
- */
-export function flattenMessages(source: MessageTree, prefix?: string): Record<string, string>

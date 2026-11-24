@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { flattenMessages } from './flatten.mjs'
+import { flattenMessages } from '../frontend/flatten.mjs'
 
 test('嵌套对象摊成整串键', () => {
   const flat = flattenMessages(
@@ -24,4 +24,8 @@ test('数组按值保留，不当子树继续展开', () => {
 
 test('空值与 null 不产出键', () => {
   assert.deepEqual(flattenMessages({ a: '', b: null, c: undefined }), { a: '' })
+})
+
+test('深层子树逐级拼接点号路径', () => {
+  assert.deepEqual(flattenMessages({ a: { b: { c: 'x' } } }), { 'a.b.c': 'x' })
 })

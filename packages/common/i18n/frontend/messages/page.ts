@@ -1,3 +1,5 @@
+// 扁平词条表：整串键（`'settings.title'`）→ 译文。
+// 不 import 任何运行时代码：这张表会被 Node 侧单测与独立预览直接读。
 export const messages: Record<string, string> = {
   'menuMetadata.restoreDefaults': '恢复源码默认值',
   'action.create': '新增',
@@ -16,12 +18,14 @@ export const messages: Record<string, string> = {
   'pageHost.fullscreen': '切换全屏',
   'pageHost.help': '说明',
 
-  // ---- 从应用壳迁移过来的通用运行时词条 ----
+  // ---- 组件通用词条 ----
   // ui-kit 的组件（Form / Search / Error / Cropper / UploadFile / useTable）
-  // 直接 `t('common.xxx')` 取词。这些键在「应用壳迁移进 studio」时留在旧壳的
-  // zh-CN.ts 里没跟过来，宿主查不到就原样返回键名 —— 线上表现为
+  // 直接 `t('common.xxx')` 取词。这些键在「应用壳迁进 studio」时留在旧壳的
+  // zh-CN.ts 里没跟过来，查不到就原样返回键名 —— 线上表现为
   // 「下拉占位符写着 common.selectText所属分类」「404 页按钮写着 error.returnToHome」。
   // 这里按组件真实使用补齐，而不是迁整份旧语言包（旧的 router/login/setting 词条已无人引用）。
+  //
+  // 与 `./zh-CN.ts`（壳词条）键集互不重叠，原因见 `./index.ts` 顶部。
   'common.inputText': '请输入',
   'common.selectText': '请选择',
   'common.startTimeText': '开始时间',

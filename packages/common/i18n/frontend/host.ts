@@ -1,14 +1,17 @@
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_I18N, type HostI18nPort } from '../../shared/i18n.ts'
+import { HOST_I18N, type HostI18nPort } from '../shared/index.ts'
 
 /**
- * 宿主 i18n 端口。
+ * 宿主 i18n 端口（页面侧门面）。
  *
- * 页面包不再 import 应用壳的 `@/locales`：宿主把翻译函数绑定到 `HOST_I18N`。
- * 未注入时 `t(key)` 原样返回 key，`createTranslator()` 返回内置兜底文案，
- * 这样组件在独立预览或单元测试里也不会崩。
+ * 页面包不 import 应用壳的词条表：宿主把翻译函数绑定到 `HOST_I18N`。
+ * 未注入时 `t(key)` 原样返回 key、`createTranslator()` 返回内置兜底文案，
+ * 这样组件在独立预览、截图夹具与 `node --test` 里都不会崩。
+ *
+ * 三条读法都走同一个解析器（`@zjarlin/cordis-ext/resolver`），所以绑定/卸载之后
+ * 模块级 live binding 自动跟上，不需要 `configureI18n()` 这类第二套 setter。
  */
-export type { HostI18nPort } from '../../shared/i18n.ts'
+export type { HostI18nPort } from '../shared/index.ts'
 
 const fallbackPort: HostI18nPort = {
   translate: (key: string) => key,

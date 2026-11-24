@@ -104,18 +104,18 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
-import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
+import { SystemMenuTypeEnum } from '@ui-kit/utils/constants'
 import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import type { MenuFormModel } from '../../../../shared/index.ts'
 import { menuPathError, resolveParentId } from './menu-parent.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { menu } = resolveSystemServices(inject)
+const { menu } = resolveSystemServices()
 
 defineOptions({ name: 'SystemMenuForm' })
 

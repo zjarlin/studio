@@ -34,6 +34,31 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 由后端菜单 `component` 解析到本包页面；宿主只安装依赖，不写第二份路由表，
 `InfraFileForm` / `InfraFileConfigForm` 是页面私有弹窗，不进 `pages` 的菜单锚点。
 
+后端半边（`/infra/file` 的 8 条旧协议 + 两个服务）走两个出口：
+
+| 出口 | 谁用 | 装的是什么 |
+| --- | --- | --- |
+| `./controllers` | 宿主 `bundle:controllers` 的副作用 import | `StoredFileController`（`@Single(ApiController)`） |
+| `./backend` | 想按名字取服务的调用方与用例 | `FileApplicationServiceImpl` / `PlatformFileStorageServiceImpl` / 参数与归一函数 |
+
+`./backend` 与 `system-user` / `system-post` / `system-foundation` / `system-tenant` 同形
+（这几个包一直都有，本包先前漏了）。宿主 `scripts/bundle-controllers.ts` **只看
+`./controllers`**，所以补这个出口不会改变 Controller 清单。
+
 ## 验证
 
-本包测试走 `bun run test`（检查上传表单、预签名流程与宿主隔离），本地没有 `bun`，在容器或 182 TeamCity 执行；宿主类型检查 `cd ui && npm run typecheck` 本地可跑，生产打包在 182 TeamCity 执行。
+```bash
+# 包内（快循环）：sql.js + 手写 DDL 夹具，验判据
+cd studio/packages/system/system-file && bun test tests        # 84 pass / 0 fail
+cd studio && tsc --noEmit -p packages/system/system-file/tsconfig.json
+
+# 宿主（接线 + 真方言）：八条协议的 HTTP 回路，以及**真 PostgreSQL** 上的对拍
+cd backend-ts
+bun test tests/contracts/file.test.ts                          # 接线：信封 / 两条字节通道 / HEAD
+bun test tests/database/file-postgres.test.ts                  # 方言：真迁移链建库，20 pass
+```
+
+方言对拍的**表结构来自迁移链**（`MIGRATION_BUNDLES.postgres` 跑完 422 条），`Db` 由
+`registerGrmModels()` 装配 —— 与 `createApp()` 同一份实体与命名，不是第二份手写 DDL。
+为什么放在宿主侧、以及 PG 与 sql.js 夹具的九处差异，见
+`docs/features/ts-backend-migration/migration-ledger.md` 的「之五」。

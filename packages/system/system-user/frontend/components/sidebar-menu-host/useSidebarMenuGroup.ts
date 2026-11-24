@@ -1,5 +1,6 @@
-import { inject, ref } from 'vue'
-import { checkPermi, createTranslator, message } from '@ui-kit/host'
+import { ref } from 'vue'
+import { checkPermi, message } from '@ui-kit/host'
+import { createTranslator } from '@zjarlin/i18n/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
 import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -54,7 +55,7 @@ interface SimpleMenu {
  * 再挂靠，挂靠失败会把刚建的组删掉。
  */
 export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
-  const { menu } = resolveSystemServices(inject)
+  const { menu } = resolveSystemServices()
   // 运行期资源的登记读写走它自己的契约；没装这个包时 `undefined`，
   // 只有真正对运行期资源分组时才会用到，因此不做启动期强校验。
   const runtimeCrud = injectService<RuntimeCrudService>(RuntimeCrudService)

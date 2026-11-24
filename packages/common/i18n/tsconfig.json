@@ -1,0 +1,39 @@
+{
+  // 只检查本包源码与测试：不产出 dist，宿主与页面包都直吃源码。
+  // `vue-i18n` 在 peers 里由宿主提供，本地 devDependencies 只为了让这里能独立 typecheck。
+  //
+  // 边界与 `cordis-ext` / `system-auth` 一致：**只收本包文件**，不把
+  // `../config-center` / `../cordis-ext` 的源码拉进来。它们是独立包，各自有 tsconfig
+  // 与自己的 `node_modules` 软链；跨包把源码一起编译会让 `@deepseek-ai/cordis`
+  // 出现两份模块身份，`Context` 的模块增强（`ctx.get` / `ctx.provide`）只对其中一份
+  // 生效 —— 报错信息（「Property 'get' does not exist on type 'Context'」）指向的
+  // 却是别人的源码，很容易被误判成本包写错了。
+  //
+  // 依赖包的 `.d.ts` 经由 `node_modules/@zjarlin/*` 软链参与检查；
+  // `emitDecoratorMetadata` 不开：Bun 只按进程级 tsconfig 决定是否生成它，
+  // 依赖它会得到「包内 tsc 绿、宿主运行期报 missing metadata」。本包只写类装饰器
+  // （`@Single`），没有参数装饰器，所以 `experimentalDecorators` 也不需要。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "types": ["bun"]
+  },
+  // `frontend/types/**` 故意不在 include 里：那是**全局增强**（`declare module '@deepseek-ai/cordis'`），
+  // 只由消费方项目 include（宿主 `ui/tsconfig.json`）。它与跨包源码同处一个 program 时，
+  // `@deepseek-ai/cordis` 会被解析成两份模块身份（软链穿过 pnpm store 后再回到 studio），
+  // 模块增强只作用于其中一份，于是 `ctx.get` / `ctx.provide` 全报「不存在」。
+  // ui-kit 的 `frontend/types/cordis-host.d.ts` 用的是同一条约定。
+  "include": ["shared/**/*.ts", "frontend/*.ts", "frontend/**/*.mjs", "frontend/**/*.d.mts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}
