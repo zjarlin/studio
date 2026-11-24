@@ -75,6 +75,32 @@ await saveModel(db, Post, row, { view: PostView })                              
 `tests/save-model.test.ts` 把两条入口**逐条对拍**：同一份数据先按模型写、再按
 Input 写，断言落在库里那一行上，双方言各跑一遍。
 
+### 手边只有模型**名**时：`saveNamed`
+
+功能包的写侧端口是按名字收窄的（`Pick<Db, 'modelNamed' …>`），手里的恒常量就是
+`'SystemUser'` / `'SystemDept'` 这样的名字，而不是模型对象：
+
+```ts
+import { saveNamed, saveNamedOnSession } from '@zjarlin/ts-grm-ext'
+
+await saveNamed(db, 'SystemDept', { id: '105', name: '研发部' }, { root: 'UPDATE' })
+
+await db.transaction(async (session) => {
+  const write = saveNamedOnSession(db, session)
+  await write('SystemUser', { id, username, status: 0 }, { root: 'INSERT' })
+  await write('SystemDept', { id: deptId, updateTime: now }, { root: 'UPDATE' })
+})
+```
+
+名字解析交给 `grm-db` 的 `modelNamed()`：打错时报
+`grm-db: 没有名为 "X" 的模型` 并列出已注册的全部名字，可诊断；语义与 `saveModel`
+**逐条相同**（同一条 `runModel()` → `runWith()`），只是「模型从哪来」不同。
+事务内那版还会**按名字缓存写计划**：一个写端点常写同几张表（主行 + 关联目标行），
+元数据反查每张表只做一次。
+
+`tests/save-named.test.ts` 把两者**逐条对拍**（先按名写、再按模型写，断言库里那一行），
+另钉两条只属于按名入口的判据：模型名打错在发 SQL 之前失败、事务里同名两次调用命中计划缓存。
+
 ## `options.root` 的五种模式
 
 | 模式 | 行为 | 缺主键时 |

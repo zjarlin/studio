@@ -33,6 +33,8 @@
 | `saveOnSession(db, session)` | 事务内的 `save`。必须用这个，不能用 `db.transaction(() => save(db, …))` |
 | `saveModel(db, model, obj, options?)` | 按**模型**写。语义与 `save` 逐条相同，只是计划从 `Entity` 元数据推 |
 | `saveModelOnSession(db, session)` | 事务内的 `saveModel` |
+| `saveNamed(db, modelName, obj, options?)` | 按**模型名**写（`db.modelNamed()` 解析后转 `saveModel`）。功能包手里只有名字时用它 |
+| `saveNamedOnSession(db, session)` | 事务内的 `saveNamed`；**按名字缓存计划**，一次事务里同名多次调用只反查一次元数据 |
 | `planOf(input, strategy)` | 从 `dto.input` 产物读出写入计划（列名 / 主键 / 可空位）。诊断与测试用 |
 | `planOfModel(model, strategy)` | 从模型元数据读出同一份计划（键名恒等于属性名） |
 | `saveOne(executor, input, obj, mode)` | 一条记录的分派核心。`save` 的批量只是循环它 |
@@ -40,15 +42,21 @@
 
 ## 加一条入口的步骤
 
-要新增「按 X 写库」的入口（已有：Input DTO / 模型），只做三件事：
+要新增「按 X 写库」的入口（已有：Input DTO / 模型 / 模型名），只做三件事：
 
-1. 在 `backend/meta.ts` 加 `planOfX(...)`，**复用 `planOfFields()`** —— 跳过关联 /
-   公式 / 嵌入、去重、主键必填这三条判据只有一份实现，各写一份必然漂移。
-2. 在 `backend/index.ts` 的入口里调 `runWith()`，把计划包成 `() => plan`。
-   **不要**另写一条写流水线：`saveOneWithPlan()` 已经把六种模式 + 部分列 + 双 cast
-   主键封好了，绕开它等于把那些语义重写一遍。
+1. **先判断它是不是「只换了模型的来源」**。`saveNamed` 就是这样加进来的：它没有新的
+   计划来源（`planOfModel` 照用），只是把「名字 → 模型」这一步放进包里，于是调用点
+   从 `saveModelOnSession(db, s)(db.modelNamed(M), …)` 缩成 `saveNamedOnSession(db, s)(M, …)`。
+   这一层进 `backend/index.ts`，**不要**进 `backend/meta.ts`。
+2. 真有新的计划来源（比如「按描述符」）时，在 `backend/meta.ts` 加 `planOfX(...)`，
+   **复用 `planOfFields()`** —— 跳过关联 / 公式 / 嵌入、去重、主键必填这三条判据只有
+   一份实现，各写一份必然漂移。然后在 `backend/index.ts` 的入口里调 `runModel()`
+   （它内含 `assertKnownKeys()` + `runWith()`）。**不要**另写一条写流水线：
+   `saveOneWithPlan()` 已经把六种模式 + 部分列 + 双 cast 主键封好了，绕开它等于把那些
+   语义重写一遍。
 3. 在 `tests/` 加**对拍**用例：同一份数据分别走新旧入口，断言落在库里那一行上。
    各写一份期望值不算对拍 —— 两处抄错成同一个错值时，两边都会绿。
+   （`tests/save-named.test.ts` 就是这么钉 `saveNamed` 的：先按名写、再按模型写。）
 
 ## 加一个 root 模式的步骤
 

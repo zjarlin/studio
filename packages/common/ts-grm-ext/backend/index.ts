@@ -197,8 +197,7 @@ export async function saveModel(
   // 抛错，同步抛会让调用方拿到一个 throw 而不是 rejected promise —— 而 `save` 那条
   // 入口的错误全是 reject。两条入口对同一次误用的表现必须一致，否则
   // `.catch()` 只挡住一半。
-  assertKnownKeys(plan, obj)
-  return await runWith(executor, () => plan, obj, options)
+  return await runModel(executor, plan, obj, options)
 }
 
 /**
@@ -223,12 +222,109 @@ export function saveModelOnSession(
   options?: SaveOptions,
 ) => Promise<SaveOneResult | SaveManyResult> {
   const executor = executorOfSession(session, db.connection().strategy, db.connection().placeholder)
-  return async (model, obj, options) => {
-    const plan = planOfModel(model, executor.strategy)
-    // 同 `saveModel`：参数错误也走 reject，不在这里同步抛。
-    assertKnownKeys(plan, obj)
-    return await runWith(executor, () => plan, obj, options)
+  // 同 `saveModel`：参数错误也走 reject，不在这里同步抛 —— 闭包已经是 `async`，
+  // `runModel` 里的同步抛会变成 rejected promise。
+  return async (model, obj, options) =>
+    await runModel(executor, planOfModel(model, executor.strategy), obj, options)
+}
+
+/** 按**模型名**写库要的面：`saveModel` 的两位 + `modelNamed`。 */
+export type SaveNamedPort = SaveDbPort & Pick<Db, 'modelNamed'>
+
+/** 事务内按模型名写库要的面（不需要 `client()`，理由同 {@link SaveConnectionPort}）。 */
+export type SaveNamedSessionPort = SaveConnectionPort & Pick<Db, 'modelNamed'>
+
+/**
+ * 事务内 `saveNamed` 的形状。
+ *
+ * 返回值保持 `SaveOneResult | SaveManyResult` 的联合而不是两个重载：这里拿到的是
+ * **变量**（`const write = saveNamedOnSession(db, session)`），而联合的重载在变量上
+ * 无法按实参收窄 —— 写成两个重载只会让「单条」那次调用拿到 `Promise<SaveOneResult>`、
+ * 批量那次编译不过，收益是零，代价是多一层要同步的类型。
+ * 两条分支的 `affected` 同形（批量是逐条之和），调用方读 `affected.$total` 两边都成立。
+ */
+export type SaveNamed = (
+  modelName: string,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+) => Promise<SaveOneResult | SaveManyResult>
+
+/**
+ * 按**模型名**写库：`db.modelNamed(name)` 解析一次后走 {@link saveModel} 的同一条流水线。
+ *
+ * ## 为什么需要这条入口
+ *
+ * 本仓的写侧端口是按**名字**收窄的（`Pick<Db, 'modelNamed' | …>`，见
+ * `system-user/backend/contract.ts` 的成员清单），功能包手里的恒常量就是
+ * `'SystemUser'` / `'SystemDept'` 这样的名字，而不是模型对象。没有这条入口时，
+ * 每个调用点都要写
+ *
+ * ```ts
+ * await saveModelOnSession(db, session)(db.modelNamed(USER_MODEL), row, { root: 'UPDATE' })
+ * ```
+ *
+ * —— 同一句解析抄 N 遍，而且模型名打错时报错栈指在 `saveModel` 里，不在调用点。
+ *
+ * ## 与 `saveModel` 的差别只有「模型从哪来」
+ *
+ * 计划、未知键拒绝、五种 `root` 模式、`cast(主键 as text)` 的定位条件全部共用
+ * {@link runModel} → `runWith()` → `saveOneWithPlan()`。上游 `SqlClient.save` 落地后
+ * 本函数也只改内部一行（把 `runModel` 换成 `client.save`）。
+ */
+export function saveNamed(
+  db: SaveNamedPort,
+  modelName: string,
+  obj: Record<string, unknown>,
+  options?: SaveOptions,
+): Promise<SaveOneResult>
+export function saveNamed(
+  db: SaveNamedPort,
+  modelName: string,
+  objs: ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+): Promise<SaveManyResult>
+export async function saveNamed(
+  db: SaveNamedPort,
+  modelName: string,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+  options?: SaveOptions,
+): Promise<SaveOneResult | SaveManyResult> {
+  const executor = executorOfDb(db)
+  return await runModel(executor, planOfModel(db.modelNamed(modelName), executor.strategy), obj, options)
+}
+
+/**
+ * 事务内按模型名写库。理由与 {@link saveOnSession} 相同：`UPSERT` 是两步，
+ * 必须落在同一条连接上。
+ *
+ * 计划按模型名**缓存在这次事务里**：一个写端点常常要写同几张表（主行 + 关联目标行
+ * + 边表），而元数据反查（`Entity.of` / `prop.toStorage`）每张表只需一次。
+ *
+ * ```ts
+ * await db.transaction(async (session) => {
+ *   const write = saveNamedOnSession(db, session)
+ *   await write('SystemDept', { id, name })
+ *   await write('SystemDept', { id: parentId, updateTime: now }, { root: 'UPDATE' })
+ * })
+ * ```
+ */
+export function saveNamedOnSession(
+  db: SaveNamedSessionPort,
+  session: Parameters<Parameters<Db['transaction']>[0]>[0],
+): SaveNamed {
+  const strategy = db.connection().strategy
+  const placeholder = db.connection().placeholder
+  const executor = executorOfSession(session, strategy, placeholder)
+  const plans = new Map<string, EntityPlan>()
+  const planFor = (modelName: string): EntityPlan => {
+    const cached = plans.get(modelName)
+    if (cached !== undefined) return cached
+    const plan = planOfModel(db.modelNamed(modelName), executor.strategy)
+    plans.set(modelName, plan)
+    return plan
   }
+  return async (modelName, obj, options) =>
+    await runModel(executor, planFor(modelName), obj, options)
 }
 
 /**
@@ -252,6 +348,23 @@ function assertKnownKeys(
       + `可写键是 ${[...known].join(', ')}`,
     )
   }
+}
+
+/**
+ * 三条按模型的入口共用的尾巴：**先拒绝未知键，再进流水线**。
+ *
+ * 抽出来而不是各写一遍：`assertKnownKeys` 是「写错一个字母会静默变成『不动这一列』」
+ * 的唯一防线，任何一条入口漏调都会让那道防线在该入口上消失 —— 而症状是「同一个
+ * 模型名在 A 入口报错、在 B 入口静默不写」，最难查的一类。
+ */
+async function runModel(
+  executor: SaveExecutor,
+  plan: EntityPlan,
+  obj: Record<string, unknown> | ReadonlyArray<Record<string, unknown>>,
+  options: SaveOptions | undefined,
+): Promise<SaveOneResult | SaveManyResult> {
+  assertKnownKeys(plan, obj)
+  return await runWith(executor, () => plan, obj, options)
 }
 
 /**
