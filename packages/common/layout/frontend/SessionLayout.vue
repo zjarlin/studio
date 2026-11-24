@@ -2,7 +2,7 @@
 import { computed, provide } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminLayout from './AdminLayout.vue'
-import MobileLayout from './MobileLayout.vue'
+import MobileLayout from './mobile/MobileLayout.vue'
 import { toMenuItems } from './menuItems.ts'
 import { MENU_ITEMS } from './extensions.ts'
 import { LAYOUT_SESSION, useLayoutSession } from './useShellLayout.ts'

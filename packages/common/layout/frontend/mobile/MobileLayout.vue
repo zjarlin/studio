@@ -7,7 +7,7 @@ import {
   MOBILE_HEADER_SLOT,
   MOBILE_NAV_SLOT,
   useLayoutSlot,
-} from './extensions.ts'
+} from '../extensions.ts'
 
 // 移动业务壳（现场页）。
 //

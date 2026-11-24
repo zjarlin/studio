@@ -5,7 +5,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `SessionLayout.vue` | 登录后装配一次授权导航，根据路由页面选择业务壳或后台壳；装配占位页不挂后台 |
-| `MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
+| `frontend/mobile/MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
 | `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮，页面助手传 `ChatDotRound`） |
