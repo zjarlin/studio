@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
 import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
@@ -13,6 +12,7 @@ import {
   openRuntimePostgres,
   openRuntimeSqlite,
   registerResource,
+  type RuntimeDatabase,
 } from './support/database.ts'
 
 /**
@@ -38,7 +38,7 @@ import {
 
 const pgUrl = process.env.TS_PG_URL
 
-const opened: DbConnection[] = []
+const opened: RuntimeDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
@@ -62,7 +62,7 @@ const ROWS = [
   ['r5', 9, '别的租户', '2.00', '20', true],
 ] as const
 
-async function prepare(db: DbConnection): Promise<RuntimeCrud> {
+async function prepare(fixture: RuntimeDatabase): Promise<RuntimeCrud> {
   for (const resource of [
     REGISTRY_RESOURCE,
     EXAMPLE_RESOURCE,
@@ -71,23 +71,22 @@ async function prepare(db: DbConnection): Promise<RuntimeCrud> {
     DATETIME_RESOURCE,
     GENERATED_RESOURCE,
   ] as const) {
-    await registerResource(db, resource)
+    await registerResource(fixture, resource)
   }
-  // 夹具直接写库：`?` 与 `$n` 只在驱动原语上有差别，夹具不做翻译层，两边各写一份
-  // 反而更难在语法上出错（一份占位符风格，一条 INSERT）。
-  const placeholders = db.dialect === 'postgres' ? '$1, $2, $3, $4, $5, $6' : '?, ?, ?, ?, ?, ?'
+  // 夹具一律写 `?`：`RuntimeDatabase.query()` 自己按方言翻成 `$n`（迁移前这里靠
+  // `db.dialect` 分支手拼两套占位符，换成 ts-grm 之后那层翻译在夹具里只该有一份）。
   for (const [id, tenant, name, amount, serial, flag] of ROWS) {
-    await db.query(
+    await fixture.query(
       `INSERT INTO example_record (id, tenant_id, name, amount, serial, flag)
-       VALUES (${placeholders})`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
       [id, tenant, name, amount, serial, flag],
     )
   }
-  return new RuntimeCrud(db)
+  return new RuntimeCrud(fixture.db)
 }
 
-/** 两个方言都要跑的那批断言。`db` 已装好同一份夹具。 */
-async function expectSameAcrossDialects(db: DbConnection, runtime: RuntimeCrud): Promise<void> {
+/** 两个方言都要跑的那批断言。`fixture` 已装好同一份夹具。 */
+async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: RuntimeCrud): Promise<void> {
   const reader = signedIn(['GET:/example-record'])
   const idOf = (page: unknown): string[] =>
     (page as { readonly list: readonly { readonly id: string }[] }).list.map((row) => row.id)
@@ -179,7 +178,7 @@ async function expectSameAcrossDialects(db: DbConnection, runtime: RuntimeCrud):
 
   // 唯一约束冲突：PostgreSQL `23505`、SQLite `UNIQUE constraint failed`，两边都必须
   // 归成 409 而不是 400（前端对冲突要提示「已存在」并允许原地改）。
-  await db.query('CREATE UNIQUE INDEX example_record_name_unique ON example_record (name)')
+  await fixture.query('CREATE UNIQUE INDEX example_record_name_unique ON example_record (name)')
   const conflict = await runtime.create(
     'ExampleRecord',
     signedIn(['POST:/example-record']),
@@ -223,16 +222,16 @@ const pgSuite = pgUrl === undefined ? describe.skip : describe
 
 describe('sql.js', () => {
   test('同一批断言在 sql.js 上成立', async () => {
-    const db = await openRuntimeSqlite()
-    opened.push(db)
-    await expectSameAcrossDialects(db, await prepare(db))
+    const fixture = await openRuntimeSqlite()
+    opened.push(fixture)
+    await expectSameAcrossDialects(fixture, await prepare(fixture))
   })
 })
 
 pgSuite('postgres', () => {
   test('同一批断言在 PostgreSQL 上给出同一份结果', async () => {
-    const db = await openRuntimePostgres(pgUrl as string)
-    opened.push(db)
-    await expectSameAcrossDialects(db, await prepare(db))
+    const fixture = await openRuntimePostgres(pgUrl as string)
+    opened.push(fixture)
+    await expectSameAcrossDialects(fixture, await prepare(fixture))
   })
 })

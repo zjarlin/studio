@@ -1,5 +1,6 @@
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
 import { descriptorOfModelNamed } from './model.ts'
+import { projectionOfDescriptor } from './projection.ts'
 
 /**
  * 按**描述符**读的端口。
@@ -165,13 +166,7 @@ export function createSelectPort<Row>(
    * 也就是一个只在服务端形态出现的空值。两种方言都接受双引号标识符（SQLite 的
    * `"x"` 是标准写法，不是字符串字面量），所以这里一律加。
    */
-  const projection = properties
-    .map((property) => {
-      const column = columnOf(property)
-      const expr = descriptor.columns[property]?.type === 'bigint' ? `cast(${column} as text)` : column
-      return `${expr} as ${doubleQuoted(property)}`
-    })
-    .join(', ')
+  const projection = projectionOfDescriptor(descriptor, properties, quote)
   const table = quote(descriptor.tableName)
 
   /**
@@ -294,15 +289,4 @@ export function createSelectPort<Row>(
     whereIn: (property, values) => list({ kind: 'in', property, values }),
     list,
   }
-}
-
-/**
- * 强制加双引号的标识符（内嵌的 `"` 翻倍）。
- *
- * 只用在**投影别名**上：属性名是驼峰，而 `quoteIdentifier()` 不给驼峰加引号 ——
- * PostgreSQL 于是把小写折叠掉，见 {@link createSelectPort} 里那段实测。
- * 表名与列名都来自描述符（蛇形），仍走连接的 `quoteIdentifier()`，两处判据不混。
- */
-function doubleQuoted(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`
 }

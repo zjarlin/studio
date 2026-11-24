@@ -1,0 +1,481 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import initSqlJs from 'sql.js'
+import {
+  Db,
+  modelOfDescriptor,
+  namingOverridesOfDescriptors,
+  registerDescriptors,
+  type ModelDescriptor,
+} from '../backend/index.ts'
+import { openPostgres, openSqlJs } from './support/harness.ts'
+import { SYSTEM_POST_PROBE_DESCRIPTOR } from './support/models.ts'
+
+/**
+ * 按描述符**分页读**的端口（`db.pages()` / `db.pagesIn()`）的双方言验收。
+ *
+ * ## 这条端口存在的理由
+ *
+ * 运行期 CRUD（`system-runtime-crud`）的列表端点要的是「任意条件组合 + 排序 +
+ * `limit`/`offset` + 精确 `total`」一整套。`queries()` 走
+ * `client().createQuery(model, …)`，而低代码动态表**建不出模型**
+ * （`@ts-grm/core` 的 `ALL_MODEL_MAP` 是模块级 Map，重名直接抛；
+ * `model()` 也只收一个静态 `idKey`）。`selects()` 更不够：只有「等值 AND」与
+ * 「单列 IN」，不分页、不排序、不给总数。
+ *
+ * 所以这条端口与 `selects()` / `inserts()` / `updates()` / `deletes()` 同族：
+ * **只读描述符**，一个模型都不建。形状与理由见 `backend/page.ts` 文件头。
+ *
+ * ## 本文件守的六件事
+ *
+ * 1. **`total` 是十进制字符串**：不是 number。大表计数越过 2^53 后 `number` 会舍入，
+ *    而前端靠 `total` 算总页数 —— 错了会得到「翻到第 N 页是空的」。
+ * 2. **投影里 `bigint` 走 `cast(… as text)`**：19 位编号读回来是精确文本。
+ * 3. **排序列带表名限定**：不带时 `order by "revision"` 会解析到投影别名
+ *    （cast 后的文本），`99` 排在 `105` 前面。这条在本文件里用「属性名 == 列名」
+ *    的那张表钉住 —— 用别名的表复现不出来（`select.test.ts` 有完整实测）。
+ * 4. **`limit` / `offset` 是真的进 SQL**：不是靠行数对（碰巧也会对）。
+ * 5. **四种条件形状都对**：`equals` / `contains` / `gte|lte` / `oneOf`。
+ *    `contains` 一律 `cast(… as text)`：PostgreSQL 上 `timestamp ilike` 直接 42883。
+ * 6. **参数校验在发语句之前**：`limit: 0` / 负数 / 小数、负偏移、`oneOf` 空集合
+ *    （恒假而不是丢条件）都要有明确结局。
+ */
+
+/**
+ * `system_user_role` 形状的边表（复合主键，建不出模型）。
+ *
+ * 属性名与列名**不同**（`roleId` / `role_id`），所以它测的是「属性名进、列名出」；
+ * 排序别名那条缺陷要靠 {@link ORDER_PROBE}（属性名 == 列名）才复现得出来。
+ */
+const USER_ROLE: ModelDescriptor = {
+  name: 'PageUserRoleProbe',
+  tableName: 'page_user_role_probe',
+  columns: {
+    userId: { type: 'bigint', name: 'user_id', primary: true },
+    roleId: { type: 'bigint', name: 'role_id', primary: true },
+  },
+}
+
+/** 属性名 == 列名 + `bigint`：专门复现「`ORDER BY` 解析到投影别名」。 */
+const ORDER_PROBE: ModelDescriptor = {
+  name: 'PageOrderProbe',
+  tableName: 'page_order_probe',
+  columns: {
+    revision: { type: 'bigint', name: 'revision', primary: true },
+    tenantId: { type: 'bigint', name: 'tenant_id', primary: true },
+  },
+}
+
+/**
+ * 六种字段类型齐全的一行（运行期 CRUD 的 `example_record` 形状）。
+ *
+ * `happenAt` 是 `varchar`（`datetime` 在描述符里落成 `varchar`，见
+ * `database-runtime.ts` 文件头第 6 条）—— 但它存的是 `'YYYY-MM-DD HH:MM:SS'` 文本，
+ * 所以 `contains` 在它上面一样能命中；真正要验的是「`contains` 一律 cast」这条判据
+ * 不会把普通文本列弄坏。
+ */
+const MIXED: ModelDescriptor = {
+  name: 'PageMixedProbe',
+  tableName: 'page_mixed_probe',
+  columns: {
+    id: { type: 'varchar', name: 'id', primary: true },
+    tenantId: { type: 'bigint', name: 'tenant_id' },
+    name: { type: 'varchar', name: 'name' },
+    amount: { type: 'numeric', name: 'amount', nullable: true },
+    serial: { type: 'bigint', name: 'serial' },
+    flag: { type: 'boolean', name: 'flag', nullable: true },
+    happenAt: { type: 'varchar', name: 'happen_at', nullable: true },
+  },
+}
+
+const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED]
+
+const DDL_PG = `
+drop table if exists page_user_role_probe;
+create table page_user_role_probe (
+  user_id bigint not null,
+  role_id bigint not null,
+  primary key (user_id, role_id)
+);
+drop table if exists page_order_probe;
+create table page_order_probe (
+  revision bigint not null,
+  tenant_id bigint not null,
+  primary key (tenant_id, revision)
+);
+drop table if exists page_mixed_probe;
+create table page_mixed_probe (
+  id varchar(255) not null,
+  tenant_id bigint not null,
+  name varchar(255) not null,
+  amount numeric,
+  serial bigint not null,
+  flag boolean,
+  happen_at timestamp,
+  primary key (id)
+);
+`
+
+const DDL_SQLITE = `
+create table page_user_role_probe (
+  user_id integer not null,
+  role_id integer not null,
+  primary key (user_id, role_id)
+);
+create table page_order_probe (
+  revision integer not null,
+  tenant_id integer not null,
+  primary key (tenant_id, revision)
+);
+create table page_mixed_probe (
+  id text not null,
+  tenant_id integer not null,
+  name text not null,
+  amount numeric,
+  serial integer not null,
+  flag integer,
+  happen_at text,
+  primary key (id)
+);
+`
+
+/**
+ * 投影结果的形状。
+ *
+ * 两个键都**可选**：这条端口的投影是调用方给的（`properties`），
+ * 只写 `['roleId']` 时结果里就没有 `userId`。写成必填会让每一条只取一列的断言
+ * 都要带上整个行类型 —— 而那不是这条端口承诺的东西。
+ */
+interface EdgeRow {
+  readonly userId?: string
+  readonly roleId?: string
+}
+
+/**
+ * 分页读的全部断言。**同一份**在两个方言上跑 —— 方言分叉是这一轮的核心风险。
+ */
+async function expectPagePort(db: Db): Promise<void> {
+  await db.inserts(USER_ROLE.name).values(
+    // 19 位编号：任何一处经过 `Number()` 都会变成 `…000`。
+    [1, 9, 10, 99, 100, 105].map((roleId) => ({
+      userId: '2080523674778288146',
+      roleId: String(roleId),
+    })),
+  )
+
+  // 1) 基本分页：`total` 是**字符串**，`rows` 按给定顺序。
+  const firstPage = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId', 'userId'],
+    filters: [{ kind: 'equals', property: 'userId', value: '2080523674778288146' }],
+    orders: [{ property: 'roleId', direction: 'asc' }],
+    limit: 3,
+  })
+  expect(firstPage.total).toBe('6')
+  expect(typeof firstPage.total).toBe('string')
+  // 排序按**原始列**（数字序），不是 cast 后的文本：否则 `10` 会排在 `9` 前面、
+  // `100` 排在 `99` 前面。这一条与 `select.test.ts` 的 `ORDER_PROBE` 互为两道保险。
+  expect(firstPage.rows.map((row) => row.roleId)).toEqual(['1', '9', '10'])
+
+  // 2) 偏移真的进 SQL：第二页是**不同的**三行，而不是重复第一页。
+  const secondPage = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'equals', property: 'userId', value: '2080523674778288146' }],
+    orders: [{ property: 'roleId', direction: 'asc' }],
+    limit: 3,
+    offset: 3,
+  })
+  expect(secondPage.rows.map((row) => row.roleId)).toEqual(['99', '100', '105'])
+  // `total` 与 `rows` 的条数**无关**：它是过滤后的总数，不是这一页的行数。
+  expect(secondPage.total).toBe('6')
+
+  // 3) 越界偏移：回空列表 + 真实总数（**不做**「越界短路」以外的任何加工）。
+  const beyond = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    limit: 10,
+    offset: 100,
+  })
+  expect(beyond).toEqual({ rows: [], total: '6' })
+
+  // 4) 没有条件 = 读全部（与 `selects()` 的「空条件是显式拒绝」**刻意不同**：
+  //    列表端点的「不带筛选」就是读全表，那是协议的一部分）。
+  const unfiltered = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    limit: 100,
+  })
+  expect(unfiltered.total).toBe('6')
+
+  // 5) `oneOf`：一列命中一批值。
+  const oneOf = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'oneOf', property: 'roleId', values: ['1', '9'] }],
+    orders: [{ property: 'roleId', direction: 'asc' }],
+    limit: 100,
+  })
+  expect(oneOf.rows.map((row) => row.roleId)).toEqual(['1', '9'])
+  expect(oneOf.total).toBe('2')
+
+  // 6) `oneOf` 的**空集合是恒假**，不是「丢条件」：丢条件会从「命中 0 行」
+  //    变成「命中全部」—— 静默给错数据。
+  const emptyOneOf = await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'oneOf', property: 'roleId', values: [] }],
+    limit: 100,
+  })
+  expect(emptyOneOf).toEqual({ rows: [], total: '0' })
+
+  // 7) 拼错的模型名在**构造期**抛（比等到第一趟查询在驱动栈里冒出来要好）；
+  //    拼错的属性：投影在 `page()` 里先算，条件与排序也在发语句之前。
+  expect(() => db.pages('NoSuchProbe')).toThrow(/没有对应的描述符/)
+  await expect(db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleID'],
+    limit: 1,
+  })).rejects.toThrow(/没有属性 roleID/)
+  await expect(db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'equals', property: 'roleID', value: '1' }],
+    limit: 1,
+  })).rejects.toThrow(/没有属性 "roleID"/)
+  await expect(db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    orders: [{ property: 'roleID', direction: 'asc' }],
+    limit: 1,
+  })).rejects.toThrow(/没有属性 "roleID"/)
+
+  // 8) `limit` / `offset` 的参数校验。三个数都在发语句之前拒绝 ——
+  //    内联进 SQL 之后 `0` 是「取 0 行」、`-1` 是语法错、`1.5` 是静默截断。
+  for (const limit of [0, -1, 1.5, Number.NaN]) {
+    await expect(db.pages(USER_ROLE.name).page({ properties: ['roleId'], limit }))
+      .rejects.toThrow(/limit 必须是正安全整数/)
+  }
+  for (const offset of [-1, 0.5, Number.NaN]) {
+    await expect(db.pages(USER_ROLE.name).page({ properties: ['roleId'], limit: 1, offset }))
+      .rejects.toThrow(/offset 必须是非负安全整数/)
+  }
+  // `offset: 0` 是**合法**的（与 `limit: 0` 不同的那一半）。
+  await expect(db.pages(USER_ROLE.name).page({ properties: ['roleId'], limit: 1, offset: 0 }))
+    .resolves.toBeDefined()
+
+  // 9) 事务内版本：写完立刻读得到（未提交也可见），且 `total` 是本会话的结果。
+  const inside = await db.transaction(async (session) => {
+    await db.insertsIn(session, USER_ROLE.name).values({ userId: '7', roleId: '5' })
+    const page = await db.pagesIn<EdgeRow>(session, USER_ROLE.name).page({
+      properties: ['roleId'],
+      filters: [{ kind: 'equals', property: 'userId', value: '7' }],
+      limit: 10,
+    })
+    return page
+  })
+  expect(inside).toEqual({ rows: [{ roleId: '5' }], total: '1' })
+  // 提交之后池上看到的也是同一份。
+  expect((await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'equals', property: 'userId', value: '7' }],
+    limit: 10,
+  })).rows).toEqual([{ roleId: '5' }])
+
+  // 10) 回滚：读不到那一行。
+  await expect(db.transaction(async (session) => {
+    await db.insertsIn(session, USER_ROLE.name).values({ userId: '8', roleId: '5' })
+    throw new Error('故意回滚')
+  })).rejects.toThrow('故意回滚')
+  expect((await db.pages<EdgeRow>(USER_ROLE.name).page({
+    properties: ['roleId'],
+    filters: [{ kind: 'equals', property: 'userId', value: '8' }],
+    limit: 10,
+  })).total).toBe('0')
+}
+
+/** 排序按**原始列**而不是 cast 后的文本（`105 > 99` 是这条的全部意义）。 */
+async function expectNumericOrder(db: Db): Promise<void> {
+  await db.inserts(ORDER_PROBE.name).values(
+    [1, 2, 9, 99, 100, 105].map((revision) => ({ revision: String(revision), tenantId: '1' })),
+  )
+  const desc = await db.pages<{ readonly revision: string }>(ORDER_PROBE.name).page({
+    properties: ['revision'],
+    filters: [{ kind: 'equals', property: 'tenantId', value: '1' }],
+    orders: [{ property: 'revision', direction: 'desc' }],
+    limit: 3,
+  })
+  expect(desc.rows.map((row) => row.revision)).toEqual(['105', '100', '99'])
+
+  const asc = await db.pages<{ readonly revision: string }>(ORDER_PROBE.name).page({
+    properties: ['revision'],
+    orders: [{ property: 'revision', direction: 'asc' }],
+    limit: 3,
+  })
+  expect(asc.rows.map((row) => row.revision)).toEqual(['1', '2', '9'])
+}
+
+/** 四种条件形状 + 六种字段类型的投影。 */
+async function expectFiltersAndTypes(db: Db): Promise<void> {
+  await db.inserts(MIXED.name).values([
+    {
+      id: 'r1', tenantId: '7', name: 'Pump Station', amount: '1.50',
+      serial: '10', flag: true, happenAt: '2026-01-02 03:04:05',
+    },
+    {
+      // 大小写与通配符：`contains` 要不分大小写，且 `%` / `_` 要按字面匹配。
+      id: 'r2', tenantId: '7', name: 'pump house', amount: '9.50',
+      serial: '100', flag: false, happenAt: '2026-02-03 04:05:06',
+    },
+    {
+      id: 'r3', tenantId: '7', name: '50%_off', amount: '5.00',
+      serial: '1000', flag: true, happenAt: '2026-03-04 05:06:07',
+    },
+    {
+      id: 'r4', tenantId: '9', name: 'Valve', amount: '2.00',
+      serial: '105', flag: false, happenAt: '2026-04-05 06:07:08',
+    },
+  ])
+
+  // 1) `contains` 不分大小写（PostgreSQL 用 `ilike`、SQLite 的 `like` 对 ASCII 本来就不分）。
+  const pump = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [
+      { kind: 'equals', property: 'tenantId', value: '7' },
+      { kind: 'contains', property: 'name', value: 'PUMP' },
+    ],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(pump.rows.map((row) => row.id)).toEqual(['r1', 'r2'])
+  expect(pump.total).toBe('2')
+
+  // 2) `contains` 里 `%` 与 `_` 是**字面量**（两边都转义了，不是通配）。
+  const percent = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'contains', property: 'name', value: '50%' }],
+    limit: 10,
+  })
+  expect(percent.rows.map((row) => row.id)).toEqual(['r3'])
+
+  // 3) `contains` 在 `bigint` 列上也能用（cast 成文本再匹配）—— 但那是**文本**匹配，
+  //    `10` 会同时命中 `100` / `1000`。这条不是缺陷，是「模糊搜编号」的既定语义
+  //    （`system-runtime-crud` 的 `appendFilter` 对它显式拒绝，见那里的注释）。
+  const serial = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'contains', property: 'serial', value: '10' }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(serial.rows.map((row) => row.id)).toEqual(['r1', 'r2', 'r3', 'r4'])
+
+  // 4) `gte` / `lte` 闭区间（Avue 的日期区间与数值区间都走这两条）。
+  const ranged = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [
+      { kind: 'gte', property: 'happenAt', value: '2026-02-01 00:00:00' },
+      { kind: 'lte', property: 'happenAt', value: '2026-03-31 00:00:00' },
+    ],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(ranged.rows.map((row) => row.id)).toEqual(['r2', 'r3'])
+
+  // 5) 布尔列：两种方言的存储形态不同（sql.js 是 0/1、PG 是 true/false），
+  //    等值条件必须都能命中 —— 布尔值的归一由**驱动**做（`sqljs.ts` 的 `sqlValueOf`）。
+  const flagged = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'equals', property: 'flag', value: true }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(flagged.rows.map((row) => row.id)).toEqual(['r1', 'r3'])
+
+  // 6) 投影里 `bigint` 精确、`numeric` 不 cast（低代码表的 `amount` 本来就是 double 语义，
+  //    `cast(amount as text)` 在 sql.js 上会给出 `1.2345678901234567e+19` 这种更糟的形状）。
+  const types = await db.pages<Readonly<Record<string, unknown>>>(MIXED.name).page({
+    properties: ['serial', 'amount'],
+    filters: [{ kind: 'equals', property: 'id', value: 'r3' }],
+    limit: 1,
+  })
+  expect(types.rows[0]?.serial).toBe('1000')
+  expect(Number(types.rows[0]?.amount as number)).toBe(5)
+
+  // 7) 多个条件恒为 AND。
+  const narrowed = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [
+      { kind: 'equals', property: 'tenantId', value: '7' },
+      { kind: 'gte', property: 'serial', value: '100' },
+    ],
+    orders: [{ property: 'serial', direction: 'desc' }],
+    limit: 10,
+  })
+  expect(narrowed.rows.map((row) => row.id)).toEqual(['r3', 'r2'])
+}
+
+describe('按描述符分页读（PostgreSQL）', () => {
+  let opened: Awaited<ReturnType<typeof openPostgres>>
+  let db: Db
+
+  beforeAll(async () => {
+    registerDescriptors(DESCRIPTORS)
+    opened = await openPostgres({
+      database: 'wt_grm_db_test',
+      naming: namingOverridesOfDescriptors(DESCRIPTORS),
+    })
+    db = opened.db
+    // `db.transaction()` 对「零模型」是显式抛错（见 `tests/delete.test.ts` 文件头），
+    // 所以夹具仍注册一个静态模型 —— 它是宿主里必然存在的那类，不作为被测对象。
+    db.registerModels('page-probe-pg', [modelOfDescriptor(SYSTEM_POST_PROBE_DESCRIPTOR)])
+    await db.ready()
+    for (const statement of DDL_PG.split(';')) {
+      const trimmed = statement.trim()
+      if (trimmed.length > 0) await db.connection().query(trimmed)
+    }
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('分页 / 偏移 / 总数 / 条件 / 参数校验 / 事务', async () => {
+    await expectPagePort(db)
+  })
+
+  test('排序按原始列而不是 cast 后的别名（属性名 == 列名）', async () => {
+    await expectNumericOrder(db)
+  })
+
+  test('四种条件形状与六种列类型的投影', async () => {
+    await expectFiltersAndTypes(db)
+  })
+})
+
+describe('按描述符分页读（sql.js）', () => {
+  let opened: Awaited<ReturnType<typeof openSqlJs>>
+  let db: Db
+
+  beforeAll(async () => {
+    registerDescriptors(DESCRIPTORS)
+    const SQL = await initSqlJs()
+    opened = await openSqlJs(
+      SQL as never,
+      undefined,
+      namingOverridesOfDescriptors(DESCRIPTORS),
+    )
+    db = opened.db
+    db.registerModels('page-probe-sqljs', [modelOfDescriptor(SYSTEM_POST_PROBE_DESCRIPTOR)])
+    await db.ready()
+    for (const statement of DDL_SQLITE.split(';')) {
+      const trimmed = statement.trim()
+      if (trimmed.length > 0) await db.connection().query(trimmed)
+    }
+  })
+
+  afterAll(async () => {
+    await opened.dispose()
+  })
+
+  test('分页 / 偏移 / 总数 / 条件 / 参数校验 / 事务', async () => {
+    await expectPagePort(db)
+  })
+
+  test('排序按原始列而不是 cast 后的别名（属性名 == 列名）', async () => {
+    await expectNumericOrder(db)
+  })
+
+  test('四种条件形状与六种列类型的投影', async () => {
+    await expectFiltersAndTypes(db)
+  })
+})

@@ -80,6 +80,18 @@ const BUILT_MODELS = new Map<string, AnyModel>()
  */
 const BUILT_DESCRIPTORS = new Map<string, ModelDescriptor>()
 
+/**
+ * 运行期登记的描述符，按**所有者**分组（`useModelDescriptors()` 写、卸载时摘）。
+ *
+ * 与 {@link BUILT_DESCRIPTORS} 分开而不是合并成一份带 owner 的 Map：静态实体的
+ * 登记没有卸载语义（`splitModelsOfDescriptors()` 的「跳过」分支要它一直在），
+ * 合在一起之后「静态那份被谁摘掉了」会变成要先分辨 owner 才能查的问题。
+ *
+ * 查找顺序见 {@link descriptorOfModelNamed}：**先运行期、后静态** —— 同一个模型名
+ * 两边都有时，后登记的那份（运行期）应当生效。
+ */
+const OWNED_DESCRIPTORS = new Map<string, ReadonlyMap<string, ModelDescriptor>>()
+
 /** 本仓用到的列类型（与 `entity-model/traits.ts` 的 `ColumnType` 逐字一致）。 */
 export type DescriptorColumnType =
   | 'bigint'
@@ -88,6 +100,17 @@ export type DescriptorColumnType =
   | 'boolean'
   | 'simple-json'
   | 'double precision'
+  /**
+   * 高精度十进制（低代码登记里的 `storage.type: "decimal"`）。
+   *
+   * **本仓的静态实体里没有这种列**（`entity-model/traits.ts` 的 `ColumnType` 只有前
+   * 六个词），它只出现在运行期登记的动态表上 —— 而动态表**不建模型**
+   * （见文件头「复合主键」与 `registerDescriptors`），所以
+   * {@link basePropOf} 对它显式抛错：`prop.num(precision, scale)` 要两个精度位，
+   * 描述符里没有位置存它们，随手填一个数字就是「元数据里写着 38,9、库里其实是
+   * 任意精度」的静默谎报。
+   */
+  | 'numeric'
 
 /** 一张表的声明（纯数据）。 */
 export interface ModelDescriptor {
@@ -180,6 +203,28 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
   const idKey = primaryKeys[0] as string
 
   /**
+   * **列类型在这里就校验**，不留给 `propOf()`。
+   *
+   * `propOf()` 的调用点在 `ModelClass` 的构造器里（属性表是「实例上有哪些键」，
+   * 见文件头），所以那里抛错要等到**第一次实例化**才发生 —— 而实例化发生在
+   * 某个类的 `new` 里，堆栈离「哪张表声明错了」很远。本仓已经吃过这个形状的亏
+   * （静默少一列 / 少一张表），所以把「建不出来」的判断提到建模这一步。
+   *
+   * 现在只有 `numeric` 一条：`prop.num(precision, scale)` 要两个精度位，描述符里
+   * 没有位置存它们。低代码动态表**不建模型**（见 `useModelDescriptors`），所以这条
+   * 在正常路径上走不到；走到了就说明有人给运行期表建了模型。
+   */
+  for (const [property, column] of entries) {
+    if (column.type === 'numeric') {
+      throw new Error(
+        `grm-db: 模型 ${descriptor.name} 的属性 ${property} 是 numeric，`
+        + '而 ts-grm 的 prop.num(precision, scale) 需要精度与标度 —— 描述符里没有这两个位。'
+        + '运行期登记的动态表请只 registerDescriptors()/useDescriptors()，不要 modelOfDescriptor()。',
+      )
+    }
+  }
+
+  /**
    * 属性表在构造期展开成实例字段。
    *
    * 用 `Object.defineProperty` 给类改名，是为了让 ts-grm 的错误文案与
@@ -253,6 +298,14 @@ function basePropOf(column: DescriptorColumn): NullableCapable {
       return booleanPropOf(column) as unknown as NullableCapable
     case 'double precision':
       return prop.f64() as unknown as NullableCapable
+    case 'numeric':
+      // **理论不可达**：`buildModelOfDescriptor()` 在建模型之前就把 numeric 拒了
+      // （那里有完整理由）。这一支留着是为了让本 switch 对
+      // `DescriptorColumnType` 保持穷尽 —— 删掉它，加新类型时编译期就不再提醒。
+      throw new Error(
+        'grm-db: `numeric` 列不能建 ts-grm 模型（prop.num 需要精度与标度，描述符里没有这两个位）。'
+        + '运行期登记的动态表请只 registerDescriptors()/useDescriptors()，不要 modelOfDescriptor()。',
+      )
     default: {
       // 穷尽检查：将来 `ColumnType` 加了新成员，这里编译期就会红，
       // 而不是运行时静默落到某个 default 分支上。
@@ -320,6 +373,10 @@ function booleanPropOf(column: DescriptorColumn): unknown {
  * {@link modelOfDescriptor} 的同类错误文案，不需要这里再抛一次。
  */
 export function descriptorOfModelNamed(name: string): ModelDescriptor | undefined {
+  for (const list of OWNED_DESCRIPTORS.values()) {
+    const owned = list.get(name)
+    if (owned !== undefined) return owned
+  }
   return BUILT_DESCRIPTORS.get(name)
 }
 
@@ -405,6 +462,59 @@ export function registerDescriptors(descriptors: readonly ModelDescriptor[]): vo
   for (const descriptor of descriptors) {
     BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
   }
+}
+
+/**
+ * 按**所有者**登记描述符：同名再登记是替换，卸载整组摘除。
+ *
+ * ## 为什么 `registerDescriptors()` 不够用
+ *
+ * `BUILT_DESCRIPTORS` 是模块级 `Map`，只进不出 —— 它服务的是**静态**实体
+ * （`SYSTEM_ENTITIES` 那些，进程活多久它就活多久）。而低代码的动态表名与列名来自
+ * `runtime_resource.definition`，**运行期才有**，且同一编码被编辑器改了列之后要能
+ * **覆盖**，编码被删掉之后要能**摘除**。三条都需要「谁登记的」这个概念：
+ *
+ * - 不给 owner：改列只能覆盖，但资源删了之后那份表名会永远留在登记表里
+ *   （下一次同编码、不同表名的登记会被「已存在」判重，症状是查询打到一张旧表）；
+ * - 给 owner：`useDescriptors('runtime-crud', [...])` 每次把该 owner 的整组换掉，
+ *   返回的 disposer 整组摘除。与 `Db.registerModels(owner, models)` 是**同一套语义**，
+ *   差值只有「建不建模型」这一步 —— 动态表不建（理由见下）。
+ *
+ * ## 动态表为什么不建模型
+ *
+ * `@ts-grm/core` 的 `ALL_MODEL_MAP` 是**模块级** Map，`model(name, …)` 重名时抛
+ * `Duplicate models with same name: "RuntimeTable:orders"`（实测 `dist/index.mjs:1151`）。
+ * 低代码编辑器改一次列就会撞上这条；而且 `model()` 只收一个静态 `idKey`，
+ * 复合主键表根本进不去（见文件头）。所以动态表只登记描述符，读走
+ * `db.pages()` / `db.selects()`，写走 `db.inserts()` / `db.updates()` /
+ * `db.deletes()` —— 这五条端口都只读描述符。
+ *
+ * 返回值是**幂等**的卸载函数：重复调用不抛错、不动别人的项（与
+ * `Db.registerModels()` 的 disposer 同一口径）。
+ */
+export function useModelDescriptors(
+  owner: string,
+  descriptors: readonly ModelDescriptor[],
+): () => void {
+  const installed = new Map(descriptors.map((item) => [item.name, item] as const))
+  OWNED_DESCRIPTORS.set(owner, installed)
+  return () => {
+    /**
+     * 只摘**本次**登记的那一份。
+     *
+     * 同一个 owner 会换好几轮（低代码编辑器每改一次列就重新登记一次），而
+     * 早先那轮的 disposer 可能这时才被调到（插件卸载顺序与登记顺序无关）。
+     * 按身份比而不是按 owner 名删：否则旧 disposer 会把新登记整组摘掉 ——
+     * 症状是「改完列再保存，下一次请求报没有对应的描述符」。
+     * 重复调用同一个 disposer 也是幂等的（第二次时 `current` 已经不是 `installed`）。
+     */
+    if (OWNED_DESCRIPTORS.get(owner) === installed) OWNED_DESCRIPTORS.delete(owner)
+  }
+}
+
+/** 当前按 owner 登记着的描述符数（诊断用；`Db.inspect()` 会带上它）。 */
+export function ownedDescriptorCount(): number {
+  return [...OWNED_DESCRIPTORS.values()].reduce((sum, list) => sum + list.size, 0)
 }
 
 /**

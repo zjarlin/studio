@@ -49,3 +49,77 @@ export function classifyDatabaseError<T>(error: T): T | Error {
   }
   return error
 }
+
+/**
+ * 一次写入失败的**三类结局**。
+ *
+ * 与 `platform-db/shared` 的 `DbWriteFailure` 是同一条判据的两个词表
+ * （那边是 `'conflict' | 'rejected'`）：这里多一个 `'reference'`，因为
+ * PostgreSQL 的 `23503`（违反外键）在领域上有独立含义 —— 「关联资源不存在或仍被
+ * 使用」既不该报 409 也不该报 500，它是**调用方的输入**问题。
+ */
+export type DbWriteFailure = 'conflict' | 'reference' | 'rejected'
+
+/**
+ * 把「一次写操作为什么失败」判出来，**穿过 `transaction()` 的翻译层**。
+ *
+ * ## 为什么不能直接用 `platform-db/shared` 的 `classifyDbWriteFailure()`
+ *
+ * 实测（`okm252`，Bun 1.4.2，`grm-db/.probe/err-shape.ts`）两种方言的唯一冲突：
+ *
+ * | 场景 | 抛出的对象 | `classifyDbWriteFailure()` |
+ * | --- | --- | --- |
+ * | sql.js（**任何**情形） | `Error`，`code: "SQLITE_CONSTRAINT_PRIMARYKEY"`，文案 `UNIQUE constraint failed: …` | `conflict`（走文案那一支） |
+ * | PG 池上（不经事务） | `pg` 的 `DatabaseError`，`code: "23505"` | `conflict`（走 SQLSTATE 那一支） |
+ * | **PG 事务内** | `DatabaseConflictError`，`code: undefined`，`cause.code: "23505"` | **`rejected`** ← |
+ *
+ * 第三行是关键：`db.transaction()` 在边界上翻译一次（`classifyDatabaseError()`，
+ * 见 `index.ts` 的 `transaction()` 注释），于是上层看到的是一个**没有 `code`** 的
+ * `DatabaseConflictError`，文案是中文的「资源已存在」。而
+ * `classifyDbWriteFailure()` 只看 `driverError` / `code` / `errno` / 英文
+ * `/constraint failed/i`，三样都拿不到 → 判成 `rejected`。
+ *
+ * 症状是**只在事务里**的唯一冲突变成 500（同步的非事务写仍是 409）——
+ * 而运行期 CRUD 的 `create` / `update` 全在事务里，所以那个包迁过来之后
+ * 「重复主键」会从 409 变成 500。这条判据必须在本包收口：翻译是这里做的，
+ * 反翻译也只能在这里做。
+ *
+ * ## 顺序：先看领域类型，再看 `cause`
+ *
+ * `DatabaseConflictError` 是**本包**抛的，身份判定最准（不依赖上下游对文案的约定）。
+ * 之后再看 `cause` 的 `code` —— 那是「别的路径把原生错误包了一层」的情形。
+ */
+export function classifyDbWriteFailureOf(error: unknown): DbWriteFailure {
+  if (error instanceof DatabaseConflictError) return 'conflict'
+  if (error instanceof DatabaseReferenceError) return 'reference'
+  if (typeof error !== 'object' || error === null) return 'rejected'
+  const candidate = error as {
+    code?: unknown
+    errno?: unknown
+    message?: unknown
+    cause?: { code?: unknown; errno?: unknown; message?: unknown }
+    driverError?: { code?: unknown; errno?: unknown; message?: unknown }
+  }
+  const code = String(candidate.driverError?.code ?? candidate.code ?? candidate.cause?.code ?? '')
+  // PostgreSQL: 23xxx = integrity constraint violation。
+  if (code === '23503') return 'reference'
+  if (code.startsWith('23')) return 'conflict'
+  // node-sqlite3 及同类绑定: 19 = SQLITE_CONSTRAINT。
+  if (
+    code === '19'
+    || candidate.errno === 19
+    || candidate.driverError?.errno === 19
+    || candidate.cause?.errno === 19
+  ) {
+    return 'conflict'
+  }
+  // sql.js 没有可用的码（`SQLITE_CONSTRAINT_PRIMARYKEY` 这个串不在上面的词表里），
+  // 只能读文案 —— 实测两种方言的文案与 `platform-db` 那条判据同一份。
+  const message = String(
+    candidate.driverError?.message ?? candidate.cause?.message ?? candidate.message ?? '',
+  )
+  if (/SQLITE_CONSTRAINT/i.test(String(candidate.code)) || /constraint failed/i.test(message)) {
+    return 'conflict'
+  }
+  return 'rejected'
+}

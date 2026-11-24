@@ -1464,6 +1464,9 @@ importers:
 
   packages/system/system-runtime-crud:
     dependencies:
+      '@zjarlin/grm-db':
+        specifier: workspace:*
+        version: link:../../common/grm-db
       '@zjarlin/json-kit':
         specifier: workspace:*
         version: link:../../common/json-kit
@@ -1473,16 +1476,19 @@ importers:
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
-      typeorm:
-        specifier: 0.3.31
-        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
+      '@zjarlin/entity-model':
+        specifier: workspace:*
+        version: link:../../common/entity-model
       pg:
         specifier: ^8.23.1
         version: 8.23.1

@@ -1,5 +1,6 @@
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
 import { descriptorOfModelNamed } from './model.ts'
+import { projectionOfDescriptor } from './projection.ts'
 
 /**
  * 按**描述符**插入的端口。
@@ -37,12 +38,18 @@ import { descriptorOfModelNamed } from './model.ts'
  * 而「静默补 NULL」在 NOT NULL 列上是驱动层报错、在可空列上是**静默写错**。
  */
 
-/** 一次插入语句的执行面：由 `Db` 或 `DbSession` 提供，SQL 构造只有一份。 */
+/**
+ * 一次插入语句的执行面：由 `Db` 或 `DbSession` 提供，SQL 构造只有一份。
+ *
+ * `rows` 是**可选**的：只有 {@link InsertPort.returning} 会读它，`values()` 不看。
+ * 驱动原语（`DbConnection.query` / `DbSession.query`）本来就回 `rows`，所以两个
+ * 实现方都不必改动；标成可选只是为了让「只回 `rowCount` 的夹具」继续可用。
+ */
 export interface InsertDeps {
   run(statement: {
     readonly sql: string
     readonly params?: readonly unknown[]
-  }): Promise<{ readonly rowCount: number }>
+  }): Promise<{ readonly rowCount: number; readonly rows?: readonly Record<string, unknown>[] }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
 }
@@ -58,6 +65,38 @@ export interface InsertPort {
   values(
     rows: Readonly<Record<string, unknown>> | readonly Readonly<Record<string, unknown>>[],
   ): Promise<number>
+
+  /**
+   * 插一行并**读回**提交过的列（可选再读回库侧生成的列）。
+   *
+   * ## 为什么需要它，而不是「先插、再按主键查一次」
+   *
+   * 「先写、再按主键回读」是两段式：中间那一刻别的会话可以改掉这一行，于是
+   * 响应里的行**不是**这次写进去的那一行。运行期 CRUD 的写接口回的就是这一行
+   * （`create` / `update` 的响应体），所以它必须是「这次写的结果」而不是
+   * 「这行现在的样子」—— 否则两个并发写入者的响应会互相串。
+   *
+   * 一次 `insert … returning` 在两种方言上都成立，而且 sql.js 上也**真的**回行
+   * （实测 sql.js 1.17 / SQLite 3.54.1：`insert … returning cast("id" as text) as "id"`
+   * 回 `[{"id":"3"}]`；早期缺少这一条是因为 TypeORM 的 `returning()` 按驱动类型
+   * 拦掉了 sql.js，不是 SQLite 不支持）。
+   *
+   * ## 为什么主键由库生成时也能用
+   *
+   * `returning` 里出现主键即可：`returning cast("id" as text) as "id"` 在
+   * PostgreSQL 上回**序列刚生成的值**、在 sql.js 上回**刚插入的 rowid**，两者都是
+   * 「这一次」的值。而迁移前那两条分支（`.returning()` 与
+   * `select last_insert_rowid()`）正是「取回生成主键两个方言没有共同手法」的产物
+   * —— 现在有了。生成的值必须 `cast(… as text)`：19 位编号过一遍 JS `number` 就丢精度
+   * （见 `text.ts`）。
+   *
+   * `properties` 写**模型属性名**；`bigint` 列自动 `cast(… as text)`，与读端口的
+   * 投影同一份实现（`projection.ts`）。
+   */
+  returning(
+    row: Readonly<Record<string, unknown>>,
+    properties: readonly string[],
+  ): Promise<Record<string, unknown> | undefined>
 }
 
 /** 造一个插入端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
@@ -130,6 +169,40 @@ export function createInsertPort(deps: InsertDeps, modelName: string): InsertPor
         params,
       })
       return result.rowCount
+    },
+
+    async returning(row, properties) {
+      const descriptor = descriptorOfModelNamed(modelName)
+      if (descriptor === undefined) {
+        // `target()` 里有同一条文案，但它要的是 `columnOf`；这里先用一次
+        // `projectionOfDescriptor` 就会抛，所以两条出口的文案必须一致。
+        throw new Error(
+          `grm-db: 模型 "${modelName}" 没有对应的描述符，无法按属性名插入。`
+          + '请用 modelOfDescriptor()/splitModelsOfDescriptors() 建模型（它们会登记描述符）。',
+        )
+      }
+      const keys = Object.keys(row)
+      if (keys.length === 0) {
+        throw new Error(
+          `grm-db: 带 returning 的插入 ${modelName} 没有给出任何列。`
+          + '要写「全默认值」的一行请显式给主键，不要依赖一次空列的插入。',
+        )
+      }
+      const { table, columnOf } = target()
+      const style = deps.placeholder()
+      const params: unknown[] = []
+      const columns = keys.map((property) => columnOf(property)).join(', ')
+      const slots = keys.map((property) => {
+        params.push(row[property])
+        return placeholderOf(style, params.length)
+      }).join(', ')
+      const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
+      const projection = projectionOfDescriptor(descriptor, properties, quote)
+      const result = await deps.run({
+        sql: `insert into ${table} (${columns}) values (${slots}) returning ${projection}`,
+        params,
+      })
+      return result.rows?.[0]
     },
   }
 }

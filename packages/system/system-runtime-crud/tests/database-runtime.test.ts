@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { EntitySchema } from 'typeorm'
+import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
 import {
   isPlatformError,
   principal,
@@ -20,6 +19,7 @@ import {
   openRuntimeSqlite,
   registerResource,
   rowCount,
+  type RuntimeDatabase,
 } from './support/database.ts'
 
 /**
@@ -46,18 +46,6 @@ function signedIn(
   }
 }
 
-/**
- * 宿主在 `createApp()` 里注册的系统域实体（这里用最小一份代表）。
- *
- * 它的存在只为一件事：证明 `RuntimeCrud` 注册运行期表用的是**增量**接口 ——
- * 整体替换（`setEntities`）会让它消失，而那正好是宿主最不能接受的结果。
- */
-const HOST_ENTITY = new EntitySchema({
-  name: 'SystemDept',
-  tableName: 'example_record',
-  columns: { id: { type: 'varchar', primary: true } },
-})
-
 const ALL_EXAMPLE = [
   'GET:/example-record',
   'POST:/example-record',
@@ -78,7 +66,7 @@ async function expectPlatformError(
   }
 }
 
-let db: DbConnection
+let db: RuntimeDatabase
 let runtime: RuntimeCrud
 
 beforeEach(async () => {
@@ -94,7 +82,7 @@ beforeEach(async () => {
   ] as const) {
     await registerResource(db, resource)
   }
-  runtime = new RuntimeCrud(db)
+  runtime = new RuntimeCrud(db.db)
 })
 
 afterEach(async () => {
@@ -615,7 +603,7 @@ describe('资源登记与 metadata', () => {
   test('未知数据库方言在构造时直接拒绝', () => {
     let rejected: unknown
     try {
-      new RuntimeCrud({ ...db, dialect: 'mysql' } as never)
+      new RuntimeCrud({ dialect: () => 'mysql' } as never)
     } catch (error) {
       rejected = error
     }
@@ -667,56 +655,56 @@ describe('缓存与动态实体', () => {
     expect(Object.keys(result.list[0] ?? {}).sort()).toEqual(['id', 'name'])
   })
 
-  test('删除登记行会摘掉它留下的动态实体（元数据不堆积）', async () => {
+  test('删除登记行会摘掉它留下的描述符（登记不堆积）', async () => {
     await runtime.create(
       'ExampleRecord',
       signedIn(['POST:/example-record']),
       { name: 'x', amount: '1', serial: '1' },
     )
-    // 相邻的登记也先查一次，让它自己的动态实体进元数据 —— 否则下面那句
-    // 「其余不受影响」在懒注册下恒为假：它压根还没被注册过。
+    // 相邻的登记也先查一次，让它自己的描述符登记上 —— 否则下面那句
+    // 「其余不受影响」在懒登记下恒为假：它压根还没被登记过。
     await runtime.page('UnboundRecord', signedIn(['GET:/unbound']), {})
-    expect(db.entityNames()).toEqual(expect.arrayContaining([
-      'RuntimeTable:ExampleRecord',
-      'RuntimeTable:UnboundRecord',
-    ]))
+    expect(descriptorOfModelNamed('ExampleRecord')).toBeDefined()
+    expect(descriptorOfModelNamed('UnboundRecord')).toBeDefined()
 
     await runtime.delete('runtime_resource', signedIn(['*:*']), 'ExampleRecord')
 
-    const after = db.entityNames()
-    expect(after).not.toContain('RuntimeTable:ExampleRecord')
-    // 别的登记不受影响：摘的是这一张，不是整个集合。
-    expect(after).toContain('RuntimeTable:UnboundRecord')
-    expect(after).toContain('RuntimeResourceRow')
+    // 描述符名就是资源编码（没有 `RuntimeTable:` 前缀了，见 `descriptorNameOf()`）。
+    expect(descriptorOfModelNamed('ExampleRecord')).toBeUndefined()
+    // 别的登记不受影响：摘的是这一张，不是整个集合（`useDescriptors()` 是**整组替换**，
+    // 所以这条同时守着「`forgetResource()` 提交的是删完之后的**全量**」）。
+    expect(descriptorOfModelNamed('UnboundRecord')).toBeDefined()
+    // 静态那份登记表与运行期那份是两张表：摘运行期的不动静态的。
+    expect(db.db.modelNamed('RuntimeResource')).toBeDefined()
   })
 
-  test('元数据是懒注册的：第一次查询前不碰连接的实体集合', async () => {
-    // 构造是同步的、`addEntities()` 是异步的，所以注册只能发生在第一次真正要查库时。
-    // 这条断言立的是那个顺序：**先**有请求、**再**有元数据；反过来的话
-    // 每个 `new RuntimeCrud(...)` 都会为一个可能从不查库的连接重建一次元数据。
-    expect(db.entityNames()).toEqual([])
-    await runtime.page('ExampleRecord', signedIn(['GET:/example-record'], { visitTenantId: 7 }), {})
-    expect(db.entityNames()).toEqual(expect.arrayContaining([
-      'RuntimeResourceRow',
-      'RuntimeTable:ExampleRecord',
-    ]))
+  test('描述符是懒登记的：第一次真正查库前不碰登记表', async () => {
+    // 用一个本文件别处不出现过的编码：`OWNED_DESCRIPTORS` 是模块级的，别的用例
+    // 登记过的名字在这里仍然查得到，用公用编码会让这条断言量到别人的状态。
+    const code = 'LazyRecord'
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', [
+      code,
+      JSON.stringify({ ...UNBOUND_RESOURCE, code }),
+    ])
+    // 构造是同步的、真正登记发生在第一次要读这张表时。这条断言立的是那个顺序：
+    // **先**有请求、**再**有描述符；反过来的话每个 `new RuntimeCrud(...)` 都会为
+    // 一个可能从不查库的资源登记一次。
+    expect(descriptorOfModelNamed(code)).toBeUndefined()
+    await runtime.page(code, signedIn(['GET:/unbound']), {})
+    expect(descriptorOfModelNamed(code)).toBeDefined()
   })
 
-  test('多张动态实体共存，且宿主已注册的实体不被冲掉', async () => {
-    // 宿主先注册一个自己的实体（`createApp()` 里就是这么做的）。
-    await db.addEntities([HOST_ENTITY])
+  test('多张运行期描述符共存，且同连接上的静态模型不被冲掉', async () => {
     for (const resource of [EXAMPLE_RESOURCE, UNBOUND_RESOURCE, DECIMAL_RESOURCE]) {
       await runtime.page(resource.code, signedIn(['*:*'], { visitTenantId: 7 }), {})
     }
-    // 三张运行期表都在，宿主的那个也还在 —— `addEntities()` 是增量语义，
-    // 换成 `setEntities()` 这条断言就会失败（那正是它不能出现在这一层的原因）。
-    expect(db.entityNames()).toEqual(expect.arrayContaining([
-      'SystemDept',
-      'RuntimeResourceRow',
-      'RuntimeTable:ExampleRecord',
-      'RuntimeTable:UnboundRecord',
-      'RuntimeTable:DecimalRecord',
-    ]))
+    // 三张运行期表都登记上了……
+    for (const code of ['ExampleRecord', 'UnboundRecord', 'DecimalRecord']) {
+      expect(descriptorOfModelNamed(code)).toBeDefined()
+    }
+    // ……而宿主的静态模型还在：`useDescriptors()` 与 `registerModels()` 是两张表，
+    // 运行期登记不会把装配层注册的模型集合换掉。
+    expect(db.db.modelNamed('RuntimeResource')).toBeDefined()
   })
 })
 
@@ -729,7 +717,7 @@ describe('读侧隐藏与主键发号', () => {
     ids: { next(): string } | undefined,
   ): Promise<RuntimeCrud> {
     await registerResource(db, SNOWFLAKE_RESOURCE)
-    return new RuntimeCrud(db, ids)
+    return new RuntimeCrud(db.db, ids)
   }
 
   test('storage.read:false 的列不进列表、不进详情、也不进写接口响应', async () => {
@@ -841,7 +829,7 @@ describe('读侧隐藏与主键发号', () => {
       })],
     )
     let called = 0
-    const withIds = new RuntimeCrud(db, { next: () => { called += 1; return '9012' } })
+    const withIds = new RuntimeCrud(db.db, { next: () => { called += 1; return '9012' } })
     const created = await withIds.create(
       'AutoKeyRecord',
       signedIn(['GET:/generated', 'POST:/generated']),

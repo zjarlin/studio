@@ -1,5 +1,6 @@
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
 import { descriptorOfModelNamed } from './model.ts'
+import { projectionOfDescriptor } from './projection.ts'
 
 /**
  * 按**描述符**条件更新的端口。
@@ -61,7 +62,7 @@ export interface UpdateDeps {
   run(statement: {
     readonly sql: string
     readonly params?: readonly unknown[]
-  }): Promise<{ readonly rowCount: number }>
+  }): Promise<{ readonly rowCount: number; readonly rows?: readonly Record<string, unknown>[] }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
 }
@@ -79,6 +80,24 @@ export interface UpdatePort {
   whereIn(property: string, values: readonly unknown[]): UpdatePort
   /** 执行：`values` 的键是**模型属性名**。返回受影响行数。 */
   set(values: Readonly<Record<string, unknown>>): Promise<number>
+  /**
+   * 同一次 `set()`，但**读回**受影响的行（`properties` 写模型属性名）。
+   *
+   * 命中 0 行时回空数组 —— 调用方要区分「改到了但读不回」与「一行都没命中」，
+   * 而 `update … returning` 一条语句就给出答案：没有行就是没命中。
+   *
+   * 为什么不是「先 `set()` 再按条件查一次」：那是两段式，中间别的会话可以改掉这些行，
+   * 于是响应体里是「别人改完之后的样子」而不是这次改的结果。而运行期 CRUD 的
+   * `update` 响应体正是这一批行。
+   *
+   * `bigint` 列自动 `cast(… as text)`（与读端口同一份 `projection.ts`）；
+   * 两种方言都支持 `update … returning`（实测 sql.js 1.17 / SQLite 3.54.1 与
+   * PostgreSQL 15.19，见 `tests/update.test.ts`）。
+   */
+  returning(
+    values: Readonly<Record<string, unknown>>,
+    properties: readonly string[],
+  ): Promise<readonly Record<string, unknown>[]>
 }
 
 /**
@@ -146,45 +165,73 @@ export function createUpdatePort(
     },
 
     async set(values) {
-      const entries = Object.entries(values)
-      if (entries.length === 0) {
-        throw new Error(
-          `grm-db: 更新 ${modelName} 时 set() 没有给出任何列。`
-          + '要表达「什么都不改」请不要调用这条端口，不要依赖一次空 SET。',
-        )
-      }
-      if (inherited.length === 0) {
-        throw new Error(
-          `grm-db: 更新 ${modelName} 时没有给出任何条件（缺 where / whereIn）。`
-          + '拼出来会是没有 WHERE 的 update，那会改掉整张表。',
-        )
-      }
-      if (impossible) return 0
-
-      const style = deps.placeholder()
-      // 参数下标用 `params.length` 递增，两种占位符风格共用一份计数：
-      // `$N` 需要真实序号，`?` 忽略序号 —— 分开算会让其中一边错位。
-      const params: unknown[] = []
-      const assignments = entries.map(([property, value]) => {
-        params.push(value)
-        return `${columnOf(property)} = ${placeholderOf(style, params.length)}`
-      })
-      const clause = inherited.map((condition) => {
-        if (condition.kind === 'equals') {
-          params.push(condition.value)
-          return `${columnOf(condition.property)} = ${placeholderOf(style, params.length)}`
-        }
-        const slots = condition.values.map((value) => {
-          params.push(value)
-          return placeholderOf(style, params.length)
-        })
-        return `${columnOf(condition.property)} in (${slots.join(', ')})`
-      })
-      const result = await deps.run({
-        sql: `update ${table} set ${assignments.join(', ')} where ${clause.join(' and ')}`,
-        params,
-      })
+      const statement = statementOf(values, '')
+      if (statement === undefined) return 0
+      const result = await deps.run(statement)
       return result.rowCount
     },
+
+    async returning(values, properties) {
+      /**
+       * 投影在**发语句之前**算出：属性名拼错时必须在这里抛，而不是等库回
+       * `column … does not exist`（那时堆栈在驱动里，看不出是谁拼错了）。
+       */
+      const projection = projectionOfDescriptor(descriptor, properties, quote)
+      const statement = statementOf(values, ` returning ${projection}`)
+      if (statement === undefined) return []
+      const result = await deps.run(statement)
+      return result.rows ?? []
+    },
+  }
+
+  /**
+   * 拼一条 `update … set … where …`。四种「不发语句」的情形在这里统一处置
+   * （`set()` 与 `returning()` 共用，两处各写一份必然有一处漏掉某个早退）。
+   *
+   * 回 `undefined` 表示**这次什么都不用做**：`set()` 回 0 行、`returning()` 回空数组。
+   */
+  function statementOf(
+    values: Readonly<Record<string, unknown>>,
+    suffix: string,
+  ): { readonly sql: string; readonly params: readonly unknown[] } | undefined {
+    const entries = Object.entries(values)
+    if (entries.length === 0) {
+      throw new Error(
+        `grm-db: 更新 ${modelName} 时 set() 没有给出任何列。`
+        + '要表达「什么都不改」请不要调用这条端口，不要依赖一次空 SET。',
+      )
+    }
+    if (inherited.length === 0) {
+      throw new Error(
+        `grm-db: 更新 ${modelName} 时没有给出任何条件（缺 where / whereIn）。`
+        + '拼出来会是没有 WHERE 的 update，那会改掉整张表。',
+      )
+    }
+    // 已累积条件里出现空 IN：整条语句不可能命中任何行，连语句都不必发。
+    if (impossible) return undefined
+
+    const style = deps.placeholder()
+    // 参数下标用 `params.length` 递增，两种占位符风格共用一份计数：
+    // `$N` 需要真实序号，`?` 忽略序号 —— 分开算会让其中一边错位。
+    const params: unknown[] = []
+    const assignments = entries.map(([property, value]) => {
+      params.push(value)
+      return `${columnOf(property)} = ${placeholderOf(style, params.length)}`
+    })
+    const clause = inherited.map((condition) => {
+      if (condition.kind === 'equals') {
+        params.push(condition.value)
+        return `${columnOf(condition.property)} = ${placeholderOf(style, params.length)}`
+      }
+      const slots = condition.values.map((value) => {
+        params.push(value)
+        return placeholderOf(style, params.length)
+      })
+      return `${columnOf(condition.property)} in (${slots.join(', ')})`
+    })
+    return {
+      sql: `update ${table} set ${assignments.join(', ')} where ${clause.join(' and ')}${suffix}`,
+      params,
+    }
   }
 }

@@ -2,19 +2,21 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { dto, EntityManager, type AnyModel, type SqlClient } from '@ts-grm/core'
 import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
-import { classifyDatabaseError } from './errors.ts'
+import { classifyDatabaseError, classifyDbWriteFailureOf } from './errors.ts'
 import { z } from 'zod'
-import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext, DbSession } from './contract.ts'
+import type { DbConnectOptions, DbConnection, DbDialect, DbDriver, DbOpenContext, DbSession } from './contract.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
-import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
+import { descriptorOfModelNamed, viewOfDescriptor, type ModelDescriptor } from './model.ts'
 import { createQueryPort, createQueryPortOnClient, type QueryPort } from './query.ts'
 import { createDeletePort, type DeletePort } from './delete.ts'
 import { createInsertPort, type InsertPort } from './insert.ts'
 import { createUpsertPort, type UpsertPort } from './upsert.ts'
 import { createUpdatePort, type UpdatePort } from './update.ts'
 import { createSelectPort, type SelectPort } from './select.ts'
+import { createPagePort, type PagePort } from './page.ts'
+import { useModelDescriptors, ownedDescriptorCount } from './model.ts'
 import type { View } from '@ts-grm/core'
 
 export type {
@@ -29,6 +31,15 @@ export type {
 } from './contract.ts'
 export type { SqlClient } from '@ts-grm/core'
 export { placeholderOf } from './contract.ts'
+export {
+  DatabaseAuthError,
+  DatabaseConflictError,
+  DatabaseReferenceError,
+  DatabaseUnavailableError,
+  classifyDatabaseError,
+  classifyDbWriteFailureOf,
+} from './errors.ts'
+export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort, readPortOfSession } from './read.ts'
@@ -44,6 +55,11 @@ export { createUpdatePort } from './update.ts'
 export type { UpdateDeps, UpdatePort } from './update.ts'
 export { createSelectPort } from './select.ts'
 export type { SelectCriteria, SelectDeps, SelectOptions, SelectOrder, SelectPort } from './select.ts'
+export { createPagePort } from './page.ts'
+export type { PageDeps, PageOrder, PagePort, PageQuery, PageResult } from './page.ts'
+export { renderTableFilters, escapeLikeValue } from './table-filter.ts'
+export type { RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
+export { projectionOfDescriptor, doubleQuoted } from './projection.ts'
 export type {
   QueryOptions,
   QueryOrder,
@@ -67,6 +83,8 @@ export {
   namingMismatchesOfDescriptors,
   namingOverridesOfDescriptors,
   registerDescriptors,
+  useModelDescriptors,
+  ownedDescriptorCount,
   splitModelsOfDescriptors,
   viewOfDescriptor,
   type DescriptorColumn,
@@ -333,6 +351,33 @@ export class Db extends Service {
     }
   }
 
+  /**
+   * 以 `owner` 为单位登记**描述符**（不建模型）。同 owner 再登记是替换，卸载整组摘除。
+   *
+   * ## 为什么不走 `registerModels()`
+   *
+   * `registerModels()` 收的是 `AnyModel`，而模型只能由 `modelOfDescriptor()` 建 ——
+   * 那条路对运行期才知道表名/列名的低代码表**不成立**：
+   *
+   * 1. `@ts-grm/core` 的 `ALL_MODEL_MAP` 是模块级 Map，`model(name, …)` 重名时抛
+   *    `Duplicate models with same name: "RuntimeTable:orders"`（实测 `dist/index.mjs:1151`），
+   *    而低代码编辑器每改一次列就要换一次列集合；
+   * 2. `model()` 只收**一个**静态 `idKey`，复合主键表进不去（见 `model.ts` 文件头）。
+   *
+   * 所以运行期表只登记描述符：读走 {@link pages}，写走 {@link inserts} /
+   * {@link updates} / {@link deletes} —— 那几条端口一个模型都不需要。
+   *
+   * ## 与静态实体的登记表分开
+   *
+   * `registerDescriptors()`（静态那份）没有卸载语义，`splitModelsOfDescriptors()`
+   * 的「跳过」分支靠它一直在。这份按 owner 的登记表只服务运行期表，
+   * {@link descriptorOfModelNamed} 先查这份再查静态那份 —— 同一个名字两边都有时，
+   * 后登记的运行期那份生效。
+   */
+  useDescriptors(owner: string, descriptors: readonly ModelDescriptor[]): () => void {
+    return useModelDescriptors(owner, descriptors)
+  }
+
   /** 注册全局过滤器（软删除、租户隔离…）。返回卸载函数。 */
   useFilter(setup: FilterSetup): () => void {
     if (!this.setups.includes(setup)) this.setups.push(setup)
@@ -383,6 +428,22 @@ export class Db extends Service {
         .join(', ')}`
       + ' —— 检查装配层的 registerGrmModels() 是否漏了这张表。',
     )
+  }
+
+  /**
+   * 当前默认连接的方言（`'postgres'` / `'sqlite'`）。
+   *
+   * 为什么需要这一位：功能包里「同一份登记在两个方言上必须给出同一份结果」的判据
+   * 是从**连接**推的（`PagePort` 的 `contains` 要选 `ilike` 还是 `like`），而
+   * `RuntimeCrud` 这类只持有收窄后能力面的消费者需要一个可观察的入口确认
+   * 「这个连接支持哪两个方言」—— 它不该为此把整个 `DbConnection` 收进签名
+   * （那等于把 `query()` 又放了进来）。
+   *
+   * 惰性建池：`connection()` 只构造连接资源，不发语句（pg 的 `Pool` 与 sql.js 的
+   * 内存库句柄都是构造期就有的东西），所以这一位不会在装配阶段连库。
+   */
+  dialect(driver?: string): DbDialect {
+    return this.connection(driver).dialect
   }
 
   /** 取（惰性创建）某驱动的连接资源。参数只在首次创建时生效。 */
@@ -743,6 +804,49 @@ export class Db extends Service {
   }
 
   /**
+   * 按**描述符**分页读的端口（计数 + 投影 + 条件 + 排序 + 限量 / 偏移）。
+   *
+   * 为什么不是 {@link queries}：那条在 `client().createQuery(model, …)` 上工作，
+   * 模型只能由 `modelOfDescriptor()` 建 —— 运行期表建不出模型（见
+   * {@link useDescriptors}）。{@link selects} 也不够：它只有「等值 AND」与「单列 IN」，
+   * 不分页、不给总数、不排序。
+   *
+   * 形状与理由见 `page.ts` 文件头（含 `total` 为什么是十进制字符串、
+   * 排序列为什么必须带表名限定）。
+   */
+  pages<Row = Record<string, unknown>>(modelName: string, driver?: string): PagePort<Row> {
+    // 同 `selects()` / `inserts()`：**不**调 `modelNamed()`，运行期表没有模型。
+    const name = driver ?? this.config.driver
+    return createPagePort<Row>(
+      {
+        run: (statement) => this.connection(name).query(statement.sql, statement.params),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+        dialect: () => this.connection(name).dialect,
+      },
+      modelName,
+    )
+  }
+
+  /** 事务内同一个分页读端口（两条语句都落在 `session` 上）。 */
+  pagesIn<Row = Record<string, unknown>>(session: DbSession, modelName: string): PagePort<Row> {
+    // 命名策略 / 占位符风格 / 方言都取**连接**的，理由与 `deletesIn()` 相同：
+    // 会话本身不携带这三样，同一个会话一定是同一个连接开的。
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    const dialect = this.connection().dialect
+    return createPagePort<Row>(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
+        dialect: () => dialect,
+      },
+      modelName,
+    )
+  }
+
+  /**
    * 事务：回调拿到 `{ query, sql }`，两者钉在同一会话上。
    *
    * 为什么不直接用 `sql.execute()`：`@ts-grm/sql` 的事务用 `AsyncLocalStorage` 把会话
@@ -789,8 +893,18 @@ export class Db extends Service {
   }
 
   /** 诊断：当前模型数与客户端代数。 */
-  inspect(): { models: number; generation: number; drivers: string[] } {
-    return { models: this.modelCount, generation: this.generation, drivers: [...this.drivers.keys()] }
+  inspect(): {
+    models: number
+    runtimeDescriptors: number
+    generation: number
+    drivers: string[]
+  } {
+    return {
+      models: this.modelCount,
+      runtimeDescriptors: ownedDescriptorCount(),
+      generation: this.generation,
+      drivers: [...this.drivers.keys()],
+    }
   }
 
   /**

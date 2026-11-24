@@ -1,20 +1,70 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { toDialectPlaceholders } from '@zjarlin/platform-db/shared'
-import { postgresDriver, sqljsDriver } from '@zjarlin/platform-db/drivers'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import initSqlJs from 'sql.js'
+import { RuntimeResource, grmModelOf } from '@zjarlin/entity-model/backend'
+import {
+  Db,
+  modelOfDescriptor,
+  namingOverridesOfDescriptors,
+  registerDescriptors,
+  type DbSession,
+  type ModelDescriptor,
+} from '@zjarlin/grm-db/backend'
+import { postgresDriver } from '@zjarlin/grm-db/postgres'
 
 /**
- * 真 sql.js 夹具。
+ * 运行时 CRUD 的用例夹具：一条**真的** ts-grm 连接 + 真 sql.js / 真 PostgreSQL。
  *
- * **为什么不再用「记录 SQL 字符串」的假连接**：上一版的断言全是
- * `call.sql.startsWith('SELECT "id"')` / `toContain('WHERE "tenant_id" = ?')` ——
- * 它们证明的是「我拼出了我以为的那条 SQL」，而不是「这条 SQL 在库上做对了事」。
- * 换 ORM 之后连 SQL 形状都不再由本包决定（那是 TypeORM 的输出），那批断言会
- * **整体失效却看起来仍然在测东西**。
+ * ## 为什么夹具现在也走 ts-grm
  *
- * 现在断言的是三样真东西：库里留下的行、响应的形状、抛出的错误种类。
- * 假连接能证明的一切，真 sql.js 都能证明；反过来不成立。
+ * 迁移前这里是 `platform-db` 的 `sqljsDriver.connect()` + `setEntities(...)`
+ * （TypeORM 元数据）。功能包已经不再 import TypeORM，夹具若还绑着它会造成两种假象：
  *
- * ## DDL 口径
+ * 1. 「测试全绿」里有一半的语句走的是**另一条**连接上的另一套命名规则 ——
+ *    `db.query('INSERT INTO example_record …')` 成功不证明 `db.pages()` 找得到那张表；
+ * 2. 删 `typeorm` 依赖时夹具先红，而这与「功能包迁完了吗」是两件事，混在一起
+ *    会让人以为还有业务代码在用 TypeORM。
+ *
+ * 所以照抄 `system-post/tests/support/database.ts` 的 `openPostSqlite()`：
+ * 真 `Context` + `root.plugin(Db, …)` + `registerModels()` + `ready()`，
+ * 断言的是**被测服务手里那条连接**。
+ *
+ * ## 三个必须成立的顺序点
+ *
+ * 1. `root.plugin(Db, …)` 时就要给 `naming`：列名例外挂在**命名策略**上，
+ *    `prop` 没有列名入口，晚给会得到「驼峰属性被当列名」的 `no such column`；
+ * 2. 登记表的模型（`RuntimeResource`）与一个不参与被测逻辑的静态模型必须在
+ *    `ready()` **之前**注册 —— `ready()` 会 `createGlobalFilterManager(entities())`
+ *    建一次过滤器快照，而 `db.transaction()` 对「零模型」是显式抛错
+ *    （`grm-db: 没有任何已注册模型，无法构造客户端`）；
+ * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
+ *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃；
+ *    PostgreSQL 的 `query()` 也不接受一整个串里的多条语句（实测 `42601`）。
+ *
+ * ## `Database` 为什么不是裸 `Db`
+ *
+ * 用例要准备夹具（灌种子行、读回原始行、查行数），那些都是**裸 SQL** —— 而生产代码
+ * 不许写裸 SQL 正是本轮的目标之一。所以夹具包一层：`db` 是被测的 ts-grm 服务，
+ * `query()` 是**夹具专用**的裸 SQL 入口（占位符按方言翻译），`dialect` / `close` 同理。
+ * 把这两件事分开，用例里的 `db.query` 一眼就能认出是「准备 / 断言」，不是被测行为。
+ */
+export interface RuntimeDatabase {
+  /** 被测的 ts-grm 服务（`new RuntimeCrud(db)` 吃的就是它）。 */
+  readonly db: Db
+  /** 夹具专用的裸 SQL（`?` 占位符按方言翻成 `$n`）。**不经过被测代码**。 */
+  query<R extends object = Record<string, unknown>>(
+    text: string,
+    params?: readonly unknown[],
+  ): Promise<{ rows: R[]; rowCount: number }>
+  /** 方言名（断言里要按方言分支时用，例如 sql.js 上 `numeric` 只有 double 精度）。 */
+  readonly dialect: 'postgres' | 'sqlite'
+  /** 事务会话（断言「同一会话能看到未提交的写」时用）。 */
+  transaction<T>(fn: (session: DbSession) => Promise<T>): Promise<T>
+  close(): Promise<void>
+}
+
+/**
+ * `runtime_resource` 与其余四张夹具表。
  *
  * `runtime_resource` 逐字对齐 `V20261112_170000__runtime_resource.sql`（SQLite 方言）。
  * 其余四张是**夹具专用表**：只承载「六种字段类型 × 租户 × 只读列」的组合，生产里没有
@@ -82,40 +132,213 @@ CREATE TABLE snowflake_record (
 `
 
 /**
- * 夹具专用的写入口：`?` 占位符按方言翻成 `$n`。
+ * 登记表的描述符 —— 从**实体声明**投影，不在夹具里手写列名。
  *
- * `DbConnection.query()` 是驱动原语，**不做**这层翻译（PostgreSQL 只认 `$n`）。
- * 生产代码不该用它拼 SQL —— 业务读写走实体层；夹具要往两种方言的同一批表里灌同样的
- * 数据，所以翻译集中在这里，而不是每个辅助函数各写一份双方言 SQL。
+ * 手写会与装配层注册的那一份漂移，而漂移的症状是「service 在夹具里对、在真应用里 500」。
+ * 生产路径上这张表由 `registerGrmModels()` 用同一份 `SYSTEM_ENTITIES` 注册，
+ * 所以夹具走 `grmModelOf(RuntimeResource)` 与生产同源。
  */
-function execute(
-  db: DbConnection,
-  text: string,
-  params: readonly unknown[] = [],
-): Promise<unknown> {
-  return db.query(toDialectPlaceholders(db.dialect, text), params)
+const REGISTRY_DESCRIPTOR: ModelDescriptor = grmModelOf(RuntimeResource)
+
+/** 夹具给 `registerModels()` 用的 owner 名（与生产装配层的不同，但语义相同）。 */
+const MODEL_OWNER = 'system-runtime-crud-tests'
+
+/**
+ * 把一条 ts-grm 服务包成 {@link RuntimeDatabase}。
+ *
+ * `dispose` 是 Cordis fiber 的卸载函数：它关掉池、摘掉模型（`Db` 的构造函数里
+ * `ctx.effect()` 挂着那两条），比手工 `close()` 更接近真实生命周期。
+ */
+function databaseOf(db: Db, dialect: 'postgres' | 'sqlite', dispose: () => Promise<void>): RuntimeDatabase {
+  return {
+    db,
+    dialect,
+    query<R extends object = Record<string, unknown>>(
+      text: string,
+      params: readonly unknown[] = [],
+    ): Promise<{ rows: R[]; rowCount: number }> {
+      // 夹具自己写 `?`（与迁移前那份夹具逐字相同），按方言翻成 `$n`。
+      // `Db.connection().query()` 是驱动原语，**不做**这层翻译。
+      const connection = db.connection()
+      return connection.query<R>(
+        connection.placeholder === 'numbered' ? numberedPlaceholders(text) : text,
+        params,
+      )
+    },
+    transaction: (fn) => db.transaction(fn),
+    close: dispose,
+  }
 }
 
-/** 纯内存 sql.js 连接；不挂 `location`，不会落盘。 */
-export async function openRuntimeSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
+/**
+ * 把一条 SQL 里的 `?` 逐个换成 `$1`、`$2`……
+ *
+ * 只看**代码位**，跳过单引号串：夹具的 DDL 与 INSERT 里都有 `'` 括起来的字面量，
+ * 把判定写成「整串盲替换」就等于埋一颗「以后某个字面量带了问号就错位」的雷。
+ * SQL 的单引号转义是 `''`，这里照它处理。
+ *
+ * 为什么不直接 import `@zjarlin/platform-db/shared` 的 `toDialectPlaceholders()`：
+ * 那是 TypeORM 时代的共享层，而本包的目标是「夹具与被测代码用**同一条**连接」。
+ * 连接自己已经声明了 `placeholder`（`'numbered' | 'positional'`），照它翻就是夹具与
+ * 驱动同源；抄一份方言判断则要维护第二份「postgres 用 $n」的知识。
+ * 这一段与 `system-foundation/tests/support/database.ts` 的 `numberedPlaceholders()`
+ * 同一件事（那边先写，本夹具照抄）。
+ */
+function numberedPlaceholders(sql: string): string {
+  let next = 0
+  let inString = false
+  let out = ''
+  for (let index = 0; index < sql.length; index += 1) {
+    const char = sql[index]
+    if (char === "'") {
+      // `''` 是转义的单引号，两个字符一起跳过（否则闭合状态会翻错）。
+      if (inString && sql[index + 1] === "'") {
+        out += "''"
+        index += 1
+        continue
+      }
+      inString = !inString
+      out += char
+      continue
+    }
+    if (char === '?' && !inString) {
+      next += 1
+      out += `$${next}`
+      continue
+    }
+    out += char
+  }
+  return out
+}
+
+/**
+ * 纯内存 sql.js 库，接进 ts-grm。
+ *
+ * 描述符登记两处都不能漏：
+ * - `REGISTRY_DESCRIPTOR` 走 `registerModels()`（登记表有静态模型，`queries()` 要它）；
+ * - `SYSTEM_POST_PROBE` 那份「只为让 `transaction()` 不报零模型」的替身也走
+ *   `registerModels()`（`db.transaction()` 的 `openContext()` 要至少一个模型）。
+ *
+ * 运行期表（`example_record` 之类）**不登记** —— 它们由被测的 `RuntimeCrud`
+ * 在第一次查库时按登记自己 `useDescriptors()`，那正是要验的行为。
+ */
+export async function openRuntimeSqlite(): Promise<RuntimeDatabase> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: {
+      sqlJsDatabase: raw,
+      naming: namingOverridesOfDescriptors([REGISTRY_DESCRIPTOR]),
+    },
   })
-  // 必须逐条执行：`db.query()` 走 `SqljsQueryRunner`，底层 sql.js 的 `prepare()`
-  // 只执行串里的第一条语句，其余静默丢弃。
+  const db = root.grmDb
+  // `registerDescriptors()` 给「有模型的那份」补描述符：`modelOfDescriptor()` 自己会登记，
+  // 但 `registerModels()` 收的是模型，不经过它 —— 少这一步 `queries()` 会报「没有对应的描述符」。
+  registerDescriptors([REGISTRY_DESCRIPTOR])
+  db.registerModels(MODEL_OWNER, [modelOfDescriptor(REGISTRY_DESCRIPTOR)])
+  await db.ready()
   for (const statement of SCHEMA.split(';')) {
     const trimmed = statement.trim()
-    if (trimmed.length > 0) {
-      await db.query(trimmed)
-    }
+    if (trimmed.length > 0) await db.connection().query(trimmed)
   }
-  return db
+  return databaseOf(db, 'sqlite', () => fiber.dispose())
+}
+
+/**
+ * 同一份夹具的 **PostgreSQL** 版本（`TS_PG_URL` 门控）。
+ *
+ * 表名带上 `rt_` 前缀：测试库可能同时被别的包的对拍用着，两边各有一张
+ * `example_record` 会互相 `DROP`。列类型按生产方言写（`BIGINT` / `NUMERIC` /
+ * `BOOLEAN` / `TIMESTAMP`），不是把 SQLite 那份文本 DDL 原样搬过来 ——
+ * 那会让「sql.js 上是 TEXT 所以怎么都比得中」的偏差漏过对拍。
+ *
+ * 每次调用都先 `DROP` 再建：对拍要能重复跑，且上一轮残留的行会让计数类断言变成
+ * 「上一轮的行数 + 本轮的行数」。
+ */
+export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase> {
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'postgres',
+    options: {
+      url,
+      // 池只开两个：夹具与用例共用一个进程，开大了会把本机 `pg-tst-252` 的
+      // `max_connections` 吃满（其他包的用例同时在跑）。
+      max: 2,
+      connectionTimeoutMillis: 5_000,
+      statementTimeoutMillis: 10_000,
+      naming: namingOverridesOfDescriptors([REGISTRY_DESCRIPTOR]),
+    },
+  })
+  const db = root.grmDb
+  // postgres 不是内置驱动（根入口不能静态 import `pg`，否则浏览器产物整片失败）。
+  db.useDriver(postgresDriver)
+  registerDescriptors([REGISTRY_DESCRIPTOR])
+  db.registerModels(MODEL_OWNER, [modelOfDescriptor(REGISTRY_DESCRIPTOR)])
+  await db.ready()
+  const statements = [
+    'DROP TABLE IF EXISTS example_record',
+    'DROP TABLE IF EXISTS decimal_record',
+    'DROP TABLE IF EXISTS datetime_record',
+    'DROP TABLE IF EXISTS serial_record',
+    'DROP TABLE IF EXISTS runtime_resource',
+    `CREATE TABLE runtime_resource (
+      code VARCHAR(255) PRIMARY KEY,
+      definition TEXT NOT NULL
+    )`,
+    `CREATE TABLE example_record (
+      id VARCHAR(255) NOT NULL,
+      tenant_id BIGINT NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      amount NUMERIC NOT NULL,
+      serial BIGINT NOT NULL,
+      readonly_value VARCHAR(255),
+      nested_owner TEXT,
+      flag BOOLEAN,
+      happen_at TIMESTAMP,
+      PRIMARY KEY (id)
+    )`,
+    `CREATE TABLE decimal_record (
+      id BIGINT NOT NULL,
+      amount NUMERIC,
+      PRIMARY KEY (id)
+    )`,
+    `CREATE TABLE datetime_record (
+      id BIGINT NOT NULL,
+      happen_at TIMESTAMP,
+      start_date DATE,
+      start_time TIME,
+      PRIMARY KEY (id)
+    )`,
+    `CREATE TABLE serial_record (
+      id BIGINT NOT NULL,
+      label VARCHAR(255),
+      PRIMARY KEY (id)
+    )`,
+    // 主键由库生成的那张表：PostgreSQL 走序列、sql.js 走 rowid。`returning`
+    // 一条语句覆盖两种方言（`grm-db/tests/returning.test.ts` 各跑一遍）。
+    `DROP TABLE IF EXISTS generated_record`,
+    `CREATE TABLE generated_record (
+      id BIGSERIAL PRIMARY KEY,
+      label VARCHAR(255)
+    )`,
+    // 与 SQLite 侧同名同形，但主键**没有**序列：PostgreSQL 里 `BIGINT PRIMARY KEY`
+    // 不会自增，不交值就撞 NOT NULL —— 这正是 `system_mail_account` 的行为，
+    // 与 SQLite 的 rowid 别名语义形成对照（那是一处真实方言差异，不是夹具缺陷）。
+    `DROP TABLE IF EXISTS snowflake_record`,
+    `CREATE TABLE snowflake_record (
+      id BIGINT NOT NULL,
+      host VARCHAR(255) NOT NULL,
+      password VARCHAR(255),
+      create_time TIMESTAMP NOT NULL,
+      PRIMARY KEY (id)
+    )`,
+  ]
+  for (const statement of statements) {
+    await db.connection().query(statement)
+  }
+  return databaseOf(db, 'postgres', () => fiber.dispose())
 }
 
 /**
@@ -330,11 +553,10 @@ export const DATETIME_RESOURCE = {
 
 /** 登记表的一行；`definition` 是整段 Avue option（JSON 文本）。 */
 export async function registerResource(
-  db: DbConnection,
+  db: RuntimeDatabase,
   definition: { readonly code: string },
 ): Promise<void> {
-  await execute(
-    db,
+  await db.query(
     'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
     [definition.code, JSON.stringify(definition)],
   )
@@ -349,109 +571,21 @@ export async function registerResource(
  * 它会在写入正确时也失败。`amount` 故意不 CAST：`numeric` 列本来就是 double 语义。
  */
 export async function exampleRow(
-  db: DbConnection,
+  db: RuntimeDatabase,
   id: string,
 ): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
-    toDialectPlaceholders(
-      db.dialect,
-      `SELECT id, tenant_id, name, amount, CAST(serial AS TEXT) AS serial,
-              readonly_value, nested_owner, flag, happen_at
-       FROM example_record WHERE id = ?`,
-    ),
+    `SELECT id, tenant_id, name, amount, CAST(serial AS TEXT) AS serial,
+            readonly_value, nested_owner, flag, happen_at
+     FROM example_record WHERE id = ?`,
     [id],
   )
   return result.rows[0] ?? null
 }
 
 /** 某张表的行数。 */
-export async function rowCount(db: DbConnection, table: string): Promise<number> {
+export async function rowCount(db: RuntimeDatabase, table: string): Promise<number> {
   const result = await db.query<{ total: unknown }>(`SELECT COUNT(*) AS total FROM ${table}`)
   return Number(result.rows[0]?.total ?? 0)
 }
 
-/**
- * 同一份夹具的 **PostgreSQL** 版本（`TS_PG_URL` 门控）。
- *
- * 表名带上 `rt_` 前缀：测试库可能同时被别的包的对拍用着，两边各有一张
- * `example_record` 会互相 `DROP`。列类型按生产方言写（`BIGINT` / `NUMERIC` /
- * `BOOLEAN` / `TIMESTAMP`），不是把 SQLite 那份文本 DDL 原样搬过来 ——
- * 那会让「sql.js 上是 TEXT 所以怎么都比得中」的偏差漏过对拍。
- *
- * 每次调用都先 `DROP` 再建：对拍要能重复跑，且上一轮残留的行会让计数类断言变成
- * 「上一轮的行数 + 本轮的行数」。
- */
-export async function openRuntimePostgres(url: string): Promise<DbConnection> {
-  const db = await postgresDriver.connect({
-    url,
-    host: '127.0.0.1',
-    port: 5432,
-    database: 'postgres',
-    user: 'postgres',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
-  })
-  const statements = [
-    'DROP TABLE IF EXISTS example_record',
-    'DROP TABLE IF EXISTS decimal_record',
-    'DROP TABLE IF EXISTS datetime_record',
-    'DROP TABLE IF EXISTS serial_record',
-    'DROP TABLE IF EXISTS runtime_resource',
-    `CREATE TABLE runtime_resource (
-      code VARCHAR(255) PRIMARY KEY,
-      definition TEXT NOT NULL
-    )`,
-    `CREATE TABLE example_record (
-      id VARCHAR(255) NOT NULL,
-      tenant_id BIGINT NOT NULL,
-      name VARCHAR(255) NOT NULL,
-      amount NUMERIC NOT NULL,
-      serial BIGINT NOT NULL,
-      readonly_value VARCHAR(255),
-      nested_owner TEXT,
-      flag BOOLEAN,
-      happen_at TIMESTAMP,
-      PRIMARY KEY (id)
-    )`,
-    `CREATE TABLE decimal_record (
-      id BIGINT NOT NULL,
-      amount NUMERIC,
-      PRIMARY KEY (id)
-    )`,
-    `CREATE TABLE datetime_record (
-      id BIGINT NOT NULL,
-      happen_at TIMESTAMP,
-      start_date DATE,
-      start_time TIME,
-      PRIMARY KEY (id)
-    )`,
-    `CREATE TABLE serial_record (
-      id BIGINT NOT NULL,
-      label VARCHAR(255),
-      PRIMARY KEY (id)
-    )`,
-    // 主键由库生成的那张表：PostgreSQL 走序列、sql.js 走 rowid。取回生成值的两条
-    // 分支（`RETURNING` 与 `last_insert_rowid()`）只有这张表能走到。
-    `DROP TABLE IF EXISTS generated_record`,
-    `CREATE TABLE generated_record (
-      id BIGSERIAL PRIMARY KEY,
-      label VARCHAR(255)
-    )`,
-    // 与 SQLite 侧同名同形，但主键**没有**序列：PostgreSQL 里 `BIGINT PRIMARY KEY`
-    // 不会自增，不交值就撞 NOT NULL —— 这正是 `system_mail_account` 的行为，
-    // 与 SQLite 的 rowid 别名语义形成对照（那是一处真实方言差异，不是夹具缺陷）。
-    `DROP TABLE IF EXISTS snowflake_record`,
-    `CREATE TABLE snowflake_record (
-      id BIGINT NOT NULL,
-      host VARCHAR(255) NOT NULL,
-      password VARCHAR(255),
-      create_time TIMESTAMP NOT NULL,
-      PRIMARY KEY (id)
-    )`,
-  ]
-  for (const statement of statements) {
-    await db.query(statement)
-  }
-  return db
-}
