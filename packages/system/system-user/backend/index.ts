@@ -36,7 +36,7 @@ export {
   validateMenuParentChange,
 } from './hierarchy.ts'
 export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
-export { InProcessMenuCatalogLock, supportsRowLock } from './lock.ts'
+export { InProcessMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './lock.ts'
 export type { MenuCatalogLock } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
 export { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from './route.ts'
@@ -108,6 +108,7 @@ export {
 } from './menu-write.ts'
 export { MenuTreeWriteService } from './menu-tree-write.ts'
 export { MenuCatalogService } from './service.ts'
+export type { UserPreferenceDbConnection } from './preference-service.ts'
 export {
   normalizeApplication,
   parsePreferenceValue,

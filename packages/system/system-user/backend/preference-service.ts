@@ -1,16 +1,19 @@
 import { platformError, requirePrincipal, type CallContext } from '@zjarlin/platform-http/shared'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { bindId, repoOf } from '@zjarlin/entity-model/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { bindId } from '@zjarlin/entity-model/backend'
 
 // 设置里可以带 1 MB 的 logo 或背景图，base64 后膨胀到约 4 MB；再留出 JSON 字段开销。
 const MAX_VALUE_BYTES = 4 * 1024 * 1024
 
 /**
- * `system_user_preference` 的实体元数据名。
+ * `system_user_preference` 的模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
  *
- * 走 `EntitySchema.name`（TypeORM 认这个名字），不是表名。
+ * 这张表是**复合主键** `(user_id, application)`，建不出 ts-grm 模型
+ * （`model()` 只收一个 `idKey`），所以读写都走**按描述符**的端口
+ * （`db.selects()` / `db.upserts()`）—— 它们只读描述符，不要求模型存在。
  */
-const PREFERENCE_ENTITY = 'SystemUserPreference'
+const PREFERENCE_MODEL = 'SystemUserPreference'
 
 /** 一行偏好的主键：复合键 `(user_id, application)`。 */
 interface PreferenceKey {
@@ -19,24 +22,46 @@ interface PreferenceKey {
 }
 
 /**
+ * 本服务需要的连接面。
+ *
+ * 收窄到两项：读偏好（`selects`）与覆盖写（`upserts`）。清单是枚举的，所以
+ * `Db` 上多一个入口时这里不会自动获得它 —— 偏好服务不该有 `writes()` 的刀。
+ *
+ * 事务内的版本（`selectsIn` / `upsertsIn`）**不需要**：偏好是「一次读一行、
+ * 一次写一行」的独立操作，没有跨语句的不变式要守。
+ */
+export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
+
+/**
  * 登录用户偏好的领域服务。
  *
  * 这里只处理「按 userId + application 读写一份 JSON 对象」；请求路径、信封、
  * 参数解析都在宿主 HTTP 适配层。业务插件通过 `ctx.system.preferences` 使用它，
  * 不直接依赖 `system_user_preference` 表，也不接受客户端传入 userId。
  *
- * ## 为什么读写都走实体层而不是手写 upsert
+ * ## 为什么读写都走按描述符的端口
  *
- * 上一版是两条 SQL：PostgreSQL 用 `EXCLUDED.value`、sql.js 用小写 `excluded.value`
- * —— 同一个语义维护两份方言分支，而**只有大小写不同的那次差别**是 SQLite 的
- * `INSERT ... ON CONFLICT` 要求 `excluded` 小写（PostgreSQL 两种都收）。
- * `repo.upsert()` 在两种方言上都生成 `on-conflict-do-update`
- * （实测 `typeorm@0.3.31`：`PostgresDriver.supportedUpsertTypes` 与
- * `AbstractSqliteDriver.supportedUpsertTypes` 都含 `"on-conflict-do-update"`），
- * 所以这一层分支可以整段删掉。
+ * 迁移前这里是 TypeORM 的 `repo.upsert([…], ['userId','application'])` ——
+ * 那条路径要模型元数据，而这张表是复合主键，`modelOfDescriptor()` 显式拒绝它
+ * （`grm-db/backend/model.ts` 的文件头）。所以换成
+ * `db.upserts('SystemUserPreference').values({…}, ['userId','application'])`：
+ * 语义逐条相同（冲突时覆盖提交过的列、冲突列自身不进 SET），但只读描述符。
+ *
+ * 读侧同理：`selects('SystemUserPreference', ['userId','application','value'])`
+ * 投影 `bigint` 的 `user_id` 会自动 `cast(… as text)`（见 `grm-db/backend/select.ts`），
+ * 所以金库里 19 位的用户编号回来是精确十进制字符串。
+ *
+ * ## 为什么构造函数改成容器装配
+ *
+ * `@Single()` + `@inject(GRM_DB)`：宿主在 `assembly.ts` 里
+ * `root.di.bindInstance(GRM_DB, db)` 之后，`root.di.get(UserPreferenceService)`
+ * 拿到的就是容器里那条已经 `await ready()` 过的 `Db`。手工 `new` 拼装会绕开它
+ * （也是迁移前 `installSystemService` 里 `new UserPreferenceService(db)` 的问题：
+ * 那个 `db` 是 `platform-db` 的 TypeORM 连接，不是 ts-grm 的 `Db`）。
  */
+@Single()
 export class UserPreferenceService {
-  constructor(private readonly db: Pick<DbConnection, 'manager' | 'dialect'>) {}
+  constructor(@inject(GRM_DB) private readonly db: UserPreferenceDbConnection) {}
 
   /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
   async load(context: CallContext, application: string): Promise<Record<string, unknown> | null> {
@@ -44,20 +69,15 @@ export class UserPreferenceService {
       userId: bindId(requirePrincipal(context).userId) ?? '',
       application: normalizeApplication(application),
     }
-    // `select([])` 起手 + 显式别名：不加 `select([])` 时 `addSelect` 只是**追加**在
-    // 实体默认投影之后，键名会变成 `p_value` 这种前缀形状 —— 那条路径能跑，
-    // 但 `row.value` 永远取不到（本用例第一版就是这么静默回 `null` 的）。
-    const row = await repoOf(this.db.manager(), PREFERENCE_ENTITY)
-      .createQueryBuilder('p')
-      .select([])
-      .addSelect('CAST(p.userId AS TEXT)', 'user_id')
-      .addSelect('p.application', 'application')
-      .addSelect('p.value', 'value')
-      .where('p.userId = :userId', { userId: key.userId })
-      .andWhere('p.application = :application', { application: key.application })
-      .limit(1)
-      .getRawOne<{ value: unknown }>()
-    const raw = row?.value
+    // 两张等值条件（复合主键全给）：`selects().where()` 生成
+    // `where user_id = $1 and application = $2`，行序自由但这里只取第一行。
+    const rows = await this.db
+      .selects<{ readonly value: unknown }>(
+        PREFERENCE_MODEL,
+        ['userId', 'application', 'value'],
+      )
+      .where({ userId: key.userId, application: key.application })
+    const raw = rows[0]?.value
     if (typeof raw !== 'string' || raw.trim().length === 0) {
       return null
     }
@@ -79,13 +99,16 @@ export class UserPreferenceService {
     // `updateTime` 写**文本**而不是 `new Date()`：`pg` 会按 UTC 序列化 `Date`，
     // 在 `+08:00` 的机器上落库会差 8 小时（`entity-model/write.ts` 的纪律）。
     // 格式与既有行一致（`CURRENT_TIMESTAMP` 在两种方言上的默认输出都是这个形状）。
-    await repoOf(this.db.manager(), PREFERENCE_ENTITY).upsert(
-      [{
+    //
+    // 冲突目标显式给 `['userId','application']` 而不是让端口从主键推断：
+    // 「这次按哪个唯一键判定冲突」是调用方的语义（`grm-db/backend/upsert.ts` 文件头）。
+    await this.db.upserts(PREFERENCE_MODEL).values(
+      {
         userId,
         application: normalizedApplication,
         value: serialized,
         updateTime: currentTimestamp(),
-      }],
+      },
       ['userId', 'application'],
     )
     return true
@@ -126,4 +149,3 @@ function currentTimestamp(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
     + ` ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 }
-

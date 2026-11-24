@@ -101,19 +101,15 @@
  * `createTime` / `creator` 也不动。
  */
 
-import { bindId, repoOf } from '@zjarlin/entity-model/backend'
 import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type FieldFilter, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyLong,
   legacyBodyText,
-  andCondition,
-  type Ordering,
-  type ProjectionColumn,
-  readRows,
 } from '@zjarlin/system-api/backend'
 
-import type { EntityManager } from 'typeorm'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 
 import {
@@ -121,7 +117,7 @@ import {
   validateDeptParentChange,
   type DeptHierarchyRow,
 } from './dept-hierarchy.ts'
-import type { DeptReadService } from './dept-read.ts'
+import { DeptReadService } from './dept-read.ts'
 
 /** `DepartmentServiceImpl` 的三个 `dropType` 取值；大小写敏感。 */
 const VALID_DROP_TYPES = new Set(['before', 'after', 'inner'])
@@ -129,28 +125,30 @@ const VALID_DROP_TYPES = new Set(['before', 'after', 'inner'])
 /** `ROOT_TREE_NODE_ID`：`parent_id = 0` 与 `NULL` 都表示「挂到根」。 */
 const ROOT_PARENT_ID = '0'
 
-/** `system_dept` 的实体元数据名与别名（`EntitySchema.name`，不是表名）。 */
-const DEPT_ENTITY = 'SystemDept'
-const DEPT_ALIAS = 'd'
+/** `system_dept` 的模型名（`db.queries()` 的口径，不是表名）。 */
+const DEPT_MODEL = 'SystemDept'
 
 /**
- * 树校验用到的三列。故意不带 `email` / `phone` 等 —— 重排不需要它们。
+ * 树校验用到的四个属性。故意不带 `email` / `phone` 等 —— 重排不需要它们。
  *
- * 编号列走 `CAST(... AS TEXT)`：`sort` / `parent_id` 是 `BIGINT`/`INTEGER`，
- * sql.js 交回 `number`、`pg` 交回字符串，而这一列的语义是「按字符串比较」
- * （呼叫方全程用 `string`，`'0'` 与 `0` 是两件事）。
+ * 写**模型属性名**。`id` / `parentId` 由描述符声明成 `bigint`，端口自动
+ * `cast(… as text)`：这一层的语义全程是「按字符串比较」，裸投影在 `pg` 上会把
+ * 19 位编号舍成 `...000`（`'0'` 与 `0` 也是两件事）。
  */
-const TREE_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(d.id AS TEXT)', as: 'id' },
-  { select: 'd.name', as: 'name' },
-  { select: 'CAST(d.parentId AS TEXT)', as: 'parent_id' },
-  { select: 'd.sort', as: 'sort' },
-]
+const TREE_PROPERTIES: readonly string[] = ['id', 'name', 'parentId', 'sort']
+
+/** 一行 `system_dept` 的树投影（`db.queries()` 的返回形状：属性名，不是列名）。 */
+interface DeptTreeRow {
+  readonly id: unknown
+  readonly name: unknown
+  readonly parentId: unknown
+  readonly sort: unknown
+}
 
 /** `findAllBlocking()` 的 `ORDER BY`：`sort ASC, id ASC`。 */
-const TREE_ORDER_BY: readonly Ordering[] = [
-  { column: 'd.sort', direction: 'ASC' },
-  { column: 'd.id', direction: 'ASC' },
+const TREE_ORDER_BY: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
 ]
 
 /**
@@ -186,17 +184,19 @@ function requiredTextOf(body: Readonly<Record<string, unknown>>, key: string): s
 }
 
 /** 树写侧。 */
+@Single()
 export class DeptTreeWriteService {
+  /**
+   * 两位都从容器来（与 `MenuTreeWriteService` 同一形态）。
+   *
+   * 读侧那一位是 `@Single()` 的 `DeptReadService`，本服务不调用它的方法
+   * （`void this.read`）：`change-parent` 与紧随其后的重排必须看到彼此已提交的
+   * 状态，各持一个连接时事务隔离会让「刚改完 `parent_id` 就重算兄弟序」变成
+   * 随机故障。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    /**
-     * 读侧实例：只为**共用同一个连接**，不调用它的方法。
-     *
-     * `change-parent` 与紧随其后的重排必须看到彼此已提交的状态，各持一个连接时
-     * 事务隔离会让「刚改完 `parent_id` 就重算兄弟序」变成随机故障 —— 与
-     * `role-write.ts` 持有 `RoleReadService` 的理由相同。
-     */
-    private readonly read: DeptReadService,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(DeptReadService) private readonly read: DeptReadService,
   ) {
     void this.read
   }
@@ -283,12 +283,11 @@ export class DeptTreeWriteService {
       //
       //    逐行而不是一条 `CASE`：不同行的 `sort` 各不相同，拼 `CASE` 会让参数
       //    个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
-      const repo = repoOf(session.manager(), DEPT_ENTITY)
       for (const [id, sort] of reorderDeptSiblings(rows, sourceId, targetId, dropType as 'before' | 'after')) {
-        await repo.update(
-          { id: bindId(id) ?? id },
-          { sort, updateTime: currentTimestamp() },
-        )
+        await this.db
+          .updatesIn(session, DEPT_MODEL)
+          .where({ id })
+          .set({ sort, updateTime: currentTimestamp() })
       }
       return true
     })
@@ -310,13 +309,10 @@ export class DeptTreeWriteService {
       parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
       updateTime: currentTimestamp(),
     }
-    await repoOf(session.manager(), DEPT_ENTITY).update(
-      {
-        id: bindId(nodeId) ?? nodeId,
-        ...(tenant === null ? {} : { tenantId: String(tenant) }),
-      },
-      patch,
-    )
+    await this.db
+      .updatesIn(session, DEPT_MODEL)
+      .where({ id: nodeId, ...(tenant === null ? {} : { tenantId: String(tenant) }) })
+      .set(patch)
   }
 
   /**
@@ -328,23 +324,20 @@ export class DeptTreeWriteService {
     session: MenuCatalogDbSession,
     tenant: number | null,
   ): Promise<readonly DeptHierarchyRow[]> {
-    const rows = await readRows<Record<string, unknown>>({
-      // 事务里的 manager：池上的 manager 等于另开一条连接，看不到未提交的写。
-      manager: session.manager(),
-      entity: DEPT_ENTITY,
-      alias: DEPT_ALIAS,
-      columns: TREE_COLUMNS,
-      where: (qb) => andCondition(qb, tenant === null
-        ? { clause: '', params: {}, isEmpty: true }
-        : { clause: `${DEPT_ALIAS}.tenantId = :deptTenantId`, params: { deptTenantId: String(tenant) }, isEmpty: false }),
-      order: TREE_ORDER_BY,
-    })
+    // `queriesIn(session, …)` 而不是池上的 `queries(…)`：事务内的读必须落在同一
+    // 会话上，池上的读等于另开一条连接，看不到未提交的写。
+    const filters: readonly FieldFilter[] = tenant === null
+      ? []
+      : [{ kind: 'equals', property: 'tenantId', value: String(tenant) }]
+    const rows = await this.db
+      .queriesIn<DeptTreeRow>(session, DEPT_MODEL, TREE_PROPERTIES)
+      .list({ filters, orders: TREE_ORDER_BY })
     return rows.map((row) => ({
       id: String(row.id),
       name: row.name === null || row.name === undefined ? null : String(row.name),
-      parentId: row.parent_id === null || row.parent_id === undefined
+      parentId: row.parentId === null || row.parentId === undefined
         ? null
-        : String(row.parent_id),
+        : String(row.parentId),
     }))
   }
 }

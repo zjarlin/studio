@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
 import {
   DeptReadService,
@@ -28,11 +29,11 @@ import { openDeptSqlite, seedDeptDatabase } from './support/dept.ts'
  * 见 `support/dept.ts` 的 `DEPT_SEED`）。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -45,12 +46,13 @@ function adminContext(visitTenantId: number | null = 2002): CallContext {
 }
 
 async function harness(): Promise<{
-  readonly db: DbConnection
+  readonly db: Db
   readonly read: DeptReadService
   readonly write: DeptTreeWriteService
 }> {
-  const db = await openDeptSqlite()
-  opened.push(db)
+  const handle = await openDeptSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedDeptDatabase(db)
   const read = new DeptReadService(db)
   return { db, read, write: new DeptTreeWriteService(db, read) }
@@ -85,7 +87,7 @@ function expectValidationErrorSync(fn: () => unknown, message: string): void {
 
 /** 读一整层的 `sort`，按 `sort ASC, id ASC`（**不能**用 `list`，它 `ORDER BY id DESC`）。 */
 async function siblingSorts(
-  db: DbConnection,
+  db: Db,
   parentId: number,
 ): Promise<readonly (readonly [string, number | null])[]> {
   const result = await db.query<{ id: unknown; sort: unknown }>(
@@ -99,7 +101,7 @@ async function siblingSorts(
 }
 
 /** 单行的一列。 */
-async function columnOf(db: DbConnection, id: number, column: string): Promise<unknown> {
+async function columnOf(db: Db, id: number, column: string): Promise<unknown> {
   const result = await db.query<Record<string, unknown>>(
     `SELECT ${column} AS value FROM system_dept WHERE id = ?`,
     [id],
@@ -312,7 +314,7 @@ describe('move 的判定次序（次序错就换文案）', () => {
     // （`wp-roots.py`）`0 vs NULL` 两个方向都是 `400 拖拽排序仅支持同级节点`。
     // 原因：`DEPARTMENT_TREE_FETCHER` 的 `add("parent")` 只取 id、不 join，
     // 于是 `parent?.id` 就是原始外键值；按关联解析才会把两者都看成 null。
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept
         (create_time, update_time, id, updater, creator, name, tenant_id, sort,
          parent_id, status, leader_user_id, phone, email, leaf_flag)
@@ -337,7 +339,7 @@ describe('move 的判定次序（次序错就换文案）', () => {
     // 这一条最能区分「原始外键」与「关联解析」两种模型：按关联解析两个悬挂行
     // 都会解析成 null（判成同层），实测是**同号同层、异号不同层**。
     for (const [id, parentId] of [[160, 199], [161, 199], [162, 198]] as const) {
-      await db.query(
+      await query(db, 
         `INSERT INTO system_dept
           (create_time, update_time, id, updater, creator, name, tenant_id, sort,
            parent_id, status, leader_user_id, phone, email, leaf_flag)
@@ -385,8 +387,7 @@ describe('change-parent', () => {
       // （不存在）→ 形状恰好也对；但 `tree` 会把 `parent` 输出成 `"0"`，
       // 于是「归根」在两种出口上分叉。182 实测是 NULL。
       expect(await columnOf(db, 105, 'parent_id')).toBeNull()
-      await db.close()
-      opened.pop()
+      await opened.pop()?.dispose()
     }
   })
 
@@ -418,7 +419,7 @@ describe('change-parent', () => {
     const { db, write } = await harness()
     // 182 实测：`visit-tenant-id: 2001` 打 `tenant_id = 2002` 的行 → `树节点不存在`
     // （校验阶段用的是同租户的整棵树，那一行根本不在结果里）。
-    await db.query('UPDATE system_dept SET tenant_id = 2001 WHERE id = 105')
+    await query(db, 'UPDATE system_dept SET tenant_id = 2001 WHERE id = 105')
     // 105 现在是 2001 唯一的行；101 不在 2001 的树里，所以只能归根。
     expect(await write.changeParent(adminContext(2001), { nodeId: 105, parentId: null })).toBe(true)
     // 换个方向：用 2002 的身份打 2001 的那一行。
@@ -517,7 +518,7 @@ describe('写侧的落库细节', () => {
 
   test('新插入的节点立刻可当父级：写侧不缓存树', async () => {
     const { db, write } = await harness()
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept
         (create_time, update_time, id, updater, creator, name, tenant_id, sort,
          parent_id, status, leader_user_id, phone, email, leaf_flag)

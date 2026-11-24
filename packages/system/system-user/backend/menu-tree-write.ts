@@ -103,20 +103,17 @@
  * 那会让「超管跨租户看菜单」从 200 变成空树。
  */
 
-import { bindId, repoOf } from '@zjarlin/entity-model/backend'
 import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
-  andCondition,
   legacyBodyLong,
   legacyBodyText,
-  type Ordering,
-  type ProjectionColumn,
-  readRows,
 } from '@zjarlin/system-api/backend'
 
-import type { EntityManager } from 'typeorm'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
+import type { MenuOverrideDbConnection } from './menu-overrides.ts'
 
 import {
   reorderMenuSiblings,
@@ -124,7 +121,7 @@ import {
   type MenuHierarchyRow,
 } from './hierarchy.ts'
 import { recordMenuOverrides } from './menu-overrides.ts'
-import type { MenuReadService } from './menu-read.ts'
+import { MenuReadService } from './menu-read.ts'
 
 /** `MenuServiceImpl.move` 的三个 `dropType` 取值；大小写敏感。 */
 const VALID_DROP_TYPES = new Set(['before', 'after', 'inner'])
@@ -132,9 +129,8 @@ const VALID_DROP_TYPES = new Set(['before', 'after', 'inner'])
 /** `ROOT_TREE_NODE_ID`：`parent_id = 0` 与 `NULL` 在 `change-parent` 里都表示「挂到根」。 */
 const ROOT_PARENT_ID = '0'
 
-/** `system_menu` 的实体元数据名（`EntitySchema.name`，不是表名）与 SQL 别名。 */
-const MENU_ENTITY = 'SystemMenu'
-const MENU_ALIAS = 'm'
+/** `system_menu` 的模型名（`db.queries()` 的口径，不是表名）。 */
+const MENU_MODEL = 'SystemMenu'
 
 /**
  * 树校验 + 重排要用到的五列。
@@ -143,17 +139,20 @@ const MENU_ALIAS = 'm'
  * `reorderMenuSiblings` 都不看它（`enabledMenuIds` 才看）。照实投影而不是编一个 `0`，
  * 是因为「这一列被读出来过」将来可能被别的判据用到，编出来的值会静默错。
  *
- * 编号列走 `CAST(... AS TEXT)`：`sort` / `parent_id` 是 `BIGINT`/`INTEGER`，
- * 两种方言交回的类型不同（`pg` 字符串、sql.js `number`），而这一层的语义全程是
- * 「按字符串比较」—— `'0'` 与 `0` 是两件事。
+ * 写**模型属性名**。`id` / `parentId` 由描述符声明成 `bigint`，端口自动
+ * `cast(… as text)`：这一层的语义全程是「按字符串比较」，裸投影在 `pg` 上会把
+ * 19 位编号舍成 `...000`（`'0'` 与 `0` 也是两件事）。
  */
-const TREE_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(m.id AS TEXT)', as: 'id' },
-  { select: 'm.name', as: 'name' },
-  { select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' },
-  { select: 'm.sort', as: 'sort' },
-  { select: 'm.status', as: 'status' },
-]
+const TREE_PROPERTIES: readonly string[] = ['id', 'name', 'parentId', 'sort', 'status']
+
+/** 一行 `system_menu` 的树投影（`db.queries()` 的返回形状：属性名，不是列名）。 */
+interface MenuTreeRow {
+  readonly id: unknown
+  readonly name: unknown
+  readonly parentId: unknown
+  readonly sort: unknown
+  readonly status: unknown
+}
 
 /**
  * `findAllBlocking()` 的 `ORDER BY`：`sort ASC, id ASC`。
@@ -163,9 +162,9 @@ const TREE_COLUMNS: readonly ProjectionColumn[] = [
  * 会与 JVM 分叉，「并列 `sort` 时谁在前」这类边界立刻给出不同结果
  * （`pv70` 第 1、2 组就是靠这个序定的）。
  */
-const TREE_ORDER_BY: readonly Ordering[] = [
-  { column: 'm.sort', direction: 'ASC' },
-  { column: 'm.id', direction: 'ASC' },
+const TREE_ORDER_BY: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
 ]
 
 /**
@@ -201,14 +200,19 @@ function requiredTextOf(body: Readonly<Record<string, unknown>>, key: string): s
 }
 
 /** 菜单树写侧。 */
+@Single()
 export class MenuTreeWriteService {
+  /**
+   * 两位都从容器来。读侧那一位是 `@Single()` 的 `MenuReadService`，与
+   * `MenuWriteService` 拿到的是**同一个实例**（`@Single` 是容器级单例）——
+   * 所以「读侧服务持有一个 `Db`、写侧服务持有另一个」这类错配在结构上不存在。
+   *
+   * 写路径不调用读侧的任何方法（`void this.read`），它要的是同一个 `Db` 上的
+   * 事务一致性：`change-parent` 与紧随其后的兄弟重排必须看到彼此已提交的状态。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    /**
-     * 读侧实例：只为**共用同一个连接**（与 `DeptTreeWriteService` /
-     * `MenuWriteService` 同一个理由）。写路径不调用它的任何方法。
-     */
-    private readonly read: MenuReadService,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(MenuReadService) private readonly read: MenuReadService,
   ) {
     void this.read
   }
@@ -232,7 +236,7 @@ export class MenuTreeWriteService {
       await this.writeParent(session, nodeId, parentId)
       // `MenuOverrides.afterUpdate` 对树操作同样生效：`change-parent` 之后
       // `overrides` 会多出 `"parentId":"<id>"`（归根是 `"0"`，`pv52` 实测）。
-      await this.record(session.manager(), nodeId, ['parent'])
+      await this.record(nodeId, ['parent'])
       return true
     })
   }
@@ -265,7 +269,7 @@ export class MenuTreeWriteService {
         //    `树节点不存在: 0`（`pv51` 实测），与 `change-parent` 的归根语义相反。
         validateMenuParentChange(rows, sourceId, targetId)
         await this.writeParent(session, sourceId, targetId)
-        await this.record(session.manager(), sourceId, ['parent'])
+        await this.record(sourceId, ['parent'])
         return true
       }
       // ⑤ 同级判定比的是**原始 `parent_id`**，`NULL` 与 `0` 是**不同层**。
@@ -281,7 +285,6 @@ export class MenuTreeWriteService {
       //    `indexOf(target)` 落空 → `目标节点不在当前层级`（`pv46` 实测）。
       // ⑦ 逐行 UPDATE 而不是一条 `CASE`：每层的 `sort` 各不相同，拼 `CASE` 会让
       //    参数个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
-      const repo = repoOf(session.manager(), MENU_ENTITY)
       const now = currentTimestamp()
       // 走到这里的 `dropType` 只剩 `before` / `after`（上面已把 `inner` 分出去），
       // 收窄成联合类型交给纯逻辑层 —— 在那里再判一次就是两处判据。
@@ -291,8 +294,11 @@ export class MenuTreeWriteService {
         targetId,
         dropType === 'after' ? 'after' : 'before',
       )) {
-        await repo.update({ id: bindId(id) ?? id }, { sort, updateTime: now })
-        await this.record(session.manager(), id, ['sort'])
+        await this.db
+          .updatesIn(session, MENU_MODEL)
+          .where({ id })
+          .set({ sort, updateTime: now })
+        await this.record(id, ['sort'])
       }
       return true
     })
@@ -311,13 +317,13 @@ export class MenuTreeWriteService {
     nodeId: string,
     parentId: string | null,
   ): Promise<void> {
-    await repoOf(session.manager(), MENU_ENTITY).update(
-      { id: bindId(nodeId) ?? nodeId },
-      {
+    await this.db
+      .updatesIn(session, MENU_MODEL)
+      .where({ id: nodeId })
+      .set({
         parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
         updateTime: currentTimestamp(),
-      },
-    )
+      })
   }
 
   /**
@@ -327,12 +333,19 @@ export class MenuTreeWriteService {
    * 重排是 `sort`，别的都不写。写成「整行都算改过」会让 `overrides` 在每次拖拽后
    * 膨胀成整行快照，下次目录同步就再也不覆盖任何字段。
    */
-  private async record(
-    manager: EntityManager,
-    menuId: string,
-    loaded: readonly string[],
-  ): Promise<void> {
-    await recordMenuOverrides(manager, { menuId, loaded: new Set(loaded) })
+  private async record(menuId: string, loaded: readonly string[]): Promise<void> {
+    await recordMenuOverrides(this.overrideDb(), { menuId, loaded: new Set(loaded) })
+  }
+
+  /**
+   * `recordMenuOverrides` 要的连接面（`queries` + `updates`）。
+   *
+   * 收窄只在这一处发生：`MenuCatalogDbConnection` 是 15 项，`record` 只用两项 ——
+   * 传整只连接进去也能过（结构类型），但那样 `recordMenuOverrides` 的签名就挡不住
+   * 「覆盖捕获顺手开了个事务」。
+   */
+  private overrideDb(): MenuOverrideDbConnection {
+    return this.db
   }
 
   /**
@@ -342,21 +355,17 @@ export class MenuTreeWriteService {
    * 也**不加租户条件**：`system_menu` 没有 `tenant_id` 列（文件头第七节）。
    */
   private async treeRows(session: MenuCatalogDbSession): Promise<readonly MenuHierarchyRow[]> {
-    const rows = await readRows<Record<string, unknown>>({
-      // 事务里的 manager：池上的 manager 等于另开一条连接，看不到未提交的写。
-      manager: session.manager(),
-      entity: MENU_ENTITY,
-      alias: MENU_ALIAS,
-      columns: TREE_COLUMNS,
-      where: (qb) => andCondition(qb, { clause: '', params: {}, isEmpty: true }),
-      order: TREE_ORDER_BY,
-    })
+    // `queriesIn(session, …)` 而不是池上的 `queries(…)`：事务内的读必须落在同一
+    // 会话上，池上的读等于另开一条连接，看不到未提交的写。
+    const rows = await this.db
+      .queriesIn<MenuTreeRow>(session, MENU_MODEL, TREE_PROPERTIES)
+      .list({ filters: [], orders: TREE_ORDER_BY })
     return rows.map((row) => ({
       id: String(row.id),
       name: String(row.name ?? ''),
-      parentId: row.parent_id === null || row.parent_id === undefined
+      parentId: row.parentId === null || row.parentId === undefined
         ? null
-        : String(row.parent_id),
+        : String(row.parentId),
       status: Number(row.status),
     }))
   }

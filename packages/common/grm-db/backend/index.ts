@@ -12,6 +12,7 @@ import { descriptorOfModelNamed, viewOfDescriptor } from './model.ts'
 import { createQueryPort, createQueryPortOnClient, type QueryPort } from './query.ts'
 import { createDeletePort, type DeletePort } from './delete.ts'
 import { createInsertPort, type InsertPort } from './insert.ts'
+import { createUpsertPort, type UpsertPort } from './upsert.ts'
 import { createUpdatePort, type UpdatePort } from './update.ts'
 import { createSelectPort, type SelectPort } from './select.ts'
 import type { View } from '@ts-grm/core'
@@ -37,6 +38,8 @@ export { createDeletePort } from './delete.ts'
 export type { DeleteDeps, DeletePort } from './delete.ts'
 export { createInsertPort } from './insert.ts'
 export type { InsertDeps, InsertPort } from './insert.ts'
+export { createUpsertPort } from './upsert.ts'
+export type { UpsertDeps, UpsertPort } from './upsert.ts'
 export { createUpdatePort } from './update.ts'
 export type { UpdateDeps, UpdatePort } from './update.ts'
 export { createSelectPort } from './select.ts'
@@ -641,6 +644,40 @@ export class Db extends Service {
     const strategy = this.connection().strategy
     const placeholder = this.connection().placeholder
     return createUpdatePort(
+      {
+        run: (statement) => session.query(statement.sql, statement.params),
+        strategy: () => strategy,
+        placeholder: () => placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /**
+   * 按**描述符**的插入-或-覆盖端口（`insert … on conflict … do update`）。
+   *
+   * 为什么不是 `writes().insert()`：那条冲突就报错，而设置中心的偏好保存语义是
+   * 「有就覆盖」；也不是 `saveModelOnSession()` —— 它要模型，而复合主键表没有。
+   * 形状与「冲突列必须显式给」的理由见 `upsert.ts` 文件头。
+   */
+  upserts(modelName: string, driver?: string): UpsertPort {
+    // 同 `deletes()` / `inserts()`：不调 `modelNamed()`，复合主键表没有模型。
+    const name = driver ?? this.config.driver
+    return createUpsertPort(
+      {
+        run: (statement) => this.connection(name).query(statement.sql, statement.params),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+      },
+      modelName,
+    )
+  }
+
+  /** 事务内同一个 upsert 端口（语句落在 `session` 上）。 */
+  upsertsIn(session: DbSession, modelName: string): UpsertPort {
+    const strategy = this.connection().strategy
+    const placeholder = this.connection().placeholder
+    return createUpsertPort(
       {
         run: (statement) => session.query(statement.sql, statement.params),
         strategy: () => strategy,

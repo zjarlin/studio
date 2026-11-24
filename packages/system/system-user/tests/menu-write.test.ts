@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import {
@@ -45,11 +46,11 @@ import {
  * 容器 `wt-jvm-post`，库 `wt_dept_cmp`，租户 `2002`）。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -62,13 +63,14 @@ function adminContext(): CallContext {
 }
 
 interface Harness {
-  readonly db: DbConnection
+  readonly db: Db
   readonly write: MenuWriteService
 }
 
 async function harness(): Promise<Harness> {
-  const db = await openMenuWriteSqlite()
-  opened.push(db)
+  const handle = await openMenuWriteSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedCommonStatus(db)
   await insertLowcodeContract(db, 'MODEL:systemMenu')
   const read = new MenuReadService(db)

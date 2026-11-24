@@ -14,6 +14,16 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    // Controller / Service 用 `@Single` + `@inject`（`@zjarlin/cordis-ext/backend`）。
+    // 两个开关的必要性**不对称**，两条都在 `system-post` / `system-tenant` 实测过：
+    //
+    // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 与 `@Single()` 在
+    //   本仓的用法是 TS 装饰器，不开直接报 TS1206 `Decorators are not valid here`。
+    // - `emitDecoratorMetadata` **故意不开**：它要求装饰器里出现运行时类型，而 Bun 只按
+    //   **进程级** tsconfig 决定是否生成元数据（包级设置无效）。依赖隐式元数据会得到
+    //   「包内 tsc 通过、宿主 bun 跑起来报 Found unexpected missing metadata」。
+    //   `@inject` 显式写 token 就不需要它，这也是全仓唯一稳定的写法。
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],

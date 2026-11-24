@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import {
@@ -29,11 +30,11 @@ import { insertMenuRow, insertMetadataRow, openMenuWriteSqlite, readMenuRow, rea
  * `1084` 的子是 `1089(1) / 1085(2) / 1086(3)`、`1186` 有 8 个子。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -53,11 +54,12 @@ function adminContext(): CallContext {
  * 判据在 `move` 里恰好不参与 —— 用真实形状才能证明这一点。
  */
 async function harness(): Promise<{
-  readonly db: DbConnection
+  readonly db: Db
   readonly write: MenuTreeWriteService
 }> {
-  const db = await openMenuWriteSqlite()
-  opened.push(db)
+  const handle = await openMenuWriteSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedCommonStatus(db)
   await insertMenuRow(db, { id: 1, name: '根' })
   await insertMenuRow(db, { id: 2, name: '二级', parentId: 0, sort: 1 })
@@ -94,7 +96,7 @@ async function expectValidationError(
 }
 
 /** 某一层的 `id → sort` 现况（按 `sort, id` 出，方便与 182 的逐行输出对拍）。 */
-async function siblingsOf(db: DbConnection, parentId: number | null): Promise<string> {
+async function siblingsOf(db: Db, parentId: number | null): Promise<string> {
   const result = await db.query<{ id: unknown; sort: unknown }>(
     parentId === null
       ? 'SELECT id, sort FROM system_menu WHERE parent_id IS NULL ORDER BY sort, id'

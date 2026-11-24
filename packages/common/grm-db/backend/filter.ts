@@ -40,6 +40,7 @@ import { containsPattern } from './like.ts'
  * | `oneOf` | 「按一批主键再查一次」（关联对象、边表目标行） | `in (…)` |
  * | `notEquals` | `@LogicalDeleted("1")` 的 `deleted <> 1` | `<>` |
  * | `anyContains` | 「一个关键字同时搜三列」（`dict-data/page` 的 `keyword`） | `or(ilike, ilike, ilike)` |
+ * | `gte` / `lte` | 角色的 `createTime` 区间（`RolePageQuery.createTimeStart/End`） | `>=` / `<=` |
  *
  * `longset` / `jsonArray` 那两种（角色的 `dataScopeDeptIds`、租户的 `websites` /
  * `menuIds`）在本层**有**支持，但要多一位 {@link RenderContext.dialect}：它们要按
@@ -114,6 +115,33 @@ export type FieldFilter =
   }
   | {
     /**
+     * `>=`：闭区间下界。
+     *
+     * 唯一的使用者是角色的 `page`：`RoleServiceImpl.findPage` 手写了
+     * `where(table.createTime.ge(from))` 与 `le(to)`，两侧各自可选
+     * （只给起点 = 「>= 起点」，只给终点 = 「<= 终点」）。
+     *
+     * 为什么做成判据而不是让调用方用 `QueryOptions.where` 构造器拼谓词：
+     * `grm-db` 的文件头把「怎么拼谓词」收在本包一处，功能包只写属性名与判据。
+     * 让 `role-read` 自己 `import { dsl }` 就把这条纪律破在第一个调用点上。
+     *
+     * 值的口径与 `equals` 逐字相同：`coerceDateTime` 已经把时间补零到
+     * `yyyy-MM-dd HH:mm:ss` 定宽，于是**文本比较与时间比较同序** ——
+     * PostgreSQL 上 `timestamp >= '...'` 走隐式转换，SQLite 上 TEXT 的字典序
+     * 对定宽格式就是时间序。两种方言因此同一份原文。
+     */
+    readonly kind: 'gte'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /** `<=`：闭区间上界。见 {@link FieldFilter.gte}。 */
+    readonly kind: 'lte'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /**
      * 「同一个关键字，任意一列包含即可」：`or(ilike(a), ilike(b), …)`。
      *
      * 唯一的使用者是 `dict-data/page` 的 `keyword`（JVM `findDictDataPage` 手写了
@@ -169,6 +197,7 @@ interface TableLike {
  * | `ne` | `notEquals`（逻辑删除的 `deleted <> 1`） |
  * | `ilike` | `contains` / `anyContains`（配 `EXACT`） |
  * | `in` | `oneOf` |
+ * | `gte` / `lte` | `gte` / `lte`（角色 `page` 的时间区间） |
  * | `isNull` / `isNotNull` | `oneOf` 的空数组分支（恒假） |
  */
 interface FilterableColumn {
@@ -176,6 +205,8 @@ interface FilterableColumn {
   ne(value: unknown): unknown
   ilike(value: string, mode: 'EXACT'): unknown
   in(...values: readonly unknown[]): unknown
+  gte(value: unknown): unknown
+  lte(value: unknown): unknown
   isNull(): Predicate
   isNotNull(): Predicate
 }
@@ -232,6 +263,12 @@ export function renderFilter(table: TableLike, filter: FieldFilter, context?: Re
   }
   if (filter.kind === 'notEquals') {
     return column.ne(filter.value) as Predicate
+  }
+  if (filter.kind === 'gte') {
+    return column.gte(filter.value) as Predicate
+  }
+  if (filter.kind === 'lte') {
+    return column.lte(filter.value) as Predicate
   }
   if (filter.kind === 'oneOf') {
     if (filter.value.length === 0) {

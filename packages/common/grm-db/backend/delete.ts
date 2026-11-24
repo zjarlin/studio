@@ -19,12 +19,19 @@ import { descriptorOfModelNamed } from './model.ts'
  * 所以这条端口**从描述符取表名与列名**：描述符覆盖全部 129 张表（含复合主键），
  * 于是功能包写的是属性名 `postId`，落库是 `post_id`，与读侧同源。
  *
- * ## 只做两种形状，且都不接受未声明的属性
+ * ## 只做三种形状，且都不接受未声明的属性
  *
  * | 方法 | 语句 | 用在 |
  * | --- | --- | --- |
  * | `where(entries)` | `delete from t where a = ? and b = ?` | 按复合主键删一行（偏好表） |
  * | `whereIn(property, values)` | `delete from t where a in (?, ?, …)` | 级联清关联表 |
+ * | `whereIn(property, values, match)` | `delete from t where a in (?, …) and b = ?` | 按属主批量删（角色 `delete-list`） |
+ *
+ * 第三条形状是**属性名 + IN + 等值**的组合，不合并进 `where(entries)`：那个
+ * `Record` 里 `{ id: [...], tenantId: '3' }` 的 `id` 是「IN 一个数组」还是
+ * 「等于一个数组值」只能靠猜——与 `update.ts` 拒绝「一个 `Record` 装两种条件」
+ * 是同一段理由。三条形状各自是终点（直接发语句回受影响行数），没有链式累积，
+ * 因为删除的调用点从不超过两种条件。
  *
  * 条件里出现描述符没声明的属性就**发语句之前**抛错：拼错的属性在 SQL 里会变成
  * `no such column`（PG）/ 静默 0 行（sql.js 上 `delete` 一条不存在的列是语法错，
@@ -57,8 +64,18 @@ export interface DeletePort {
    * 静默清空整张表的代价远高于一次报错。
    */
   where(match: Readonly<Record<string, unknown>>): Promise<number>
-  /** `属性 in (…)`。空数组回 0（什么都不删），不发语句。 */
-  whereIn(property: string, values: readonly unknown[]): Promise<number>
+  /**
+   * `属性 in (…)`，可选再与一组等值条件取 AND。
+   *
+   * `match` 省略时就是纯 IN。空数组回 0（什么都不删），不发语句 —— 即使还带了
+   * `match`：语义是「这批值为空，一行都不命中」，比「只按 `match` 删」更接近调用方
+   * 的意图（后者会把属主下的行全删掉）。
+   */
+  whereIn(
+    property: string,
+    values: readonly unknown[],
+    match?: Readonly<Record<string, unknown>>,
+  ): Promise<number>
 }
 
 /** 造一个删除端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
@@ -109,15 +126,21 @@ export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePor
       return result.rowCount
     },
 
-    async whereIn(property, values) {
+    async whereIn(property, values, match) {
       if (values.length === 0) return 0
       const { table, columnOf } = target()
       const style = deps.placeholder()
       const column = columnOf(property)
+      const entries = Object.entries(match ?? {})
       const slots = values.map((_, index) => placeholderOf(style, index + 1)).join(', ')
+      // 等值的占位符从 `values.length` 之后接着编号：`?` 风格下无所谓，但 `$N`
+      // 必须从 1 连续 —— 重排参数是这类拼接最容易错的一处。
+      const equalities = entries
+        .map(([key], index) => ` and ${columnOf(key)} = ${placeholderOf(style, values.length + index + 1)}`)
+        .join('')
       const result = await deps.run({
-        sql: `delete from ${table} where ${column} in (${slots})`,
-        params: [...values],
+        sql: `delete from ${table} where ${column} in (${slots})${equalities}`,
+        params: [...values, ...entries.map(([, value]) => value)],
       })
       return result.rowCount
     },

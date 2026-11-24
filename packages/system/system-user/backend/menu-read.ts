@@ -64,25 +64,26 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
-  type ConditionClause,
-  type EntityConditionSpec,
-  type EntityScalar,
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOrder,
+  type QueryPort,
+} from '@zjarlin/grm-db/backend'
+import {
+  type EntityFilterSpec,
+  type EntityFilterScalar,
+  entityFilters,
+  parameterFilters,
   type ParameterConditions,
-  type QueryFieldSpec,
-  EMPTY_CLAUSE,
-  andCondition,
-  countRows,
-  entityConditions,
-  likeClause,
+  type QueryFilterSpec,
+  boolOf,
   optional,
+  optionalInt,
   optionalText,
-  parameterConditions,
-  readRows,
-  type Ordering,
-  type ProjectionColumn,
 } from '@zjarlin/system-api/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 
 import type { MenuCatalogDbConnection } from './contract.ts'
 import {
@@ -98,81 +99,73 @@ import {
 const COMMON_STATUS_DICT = 'common_status'
 
 /**
- * `system_menu` 的读侧列。
+ * `system_menu` 的读侧**模型属性名**投影。
  *
- * 显式列名而不是 `SELECT *`：两库的列顺序不同（JVM 库把 `create_time` 放第一），
- * `SELECT *` 会让 `MenuReadRow` 的字段在 SQLite 上静默错位。
+ * 显式属性清单而不是「全列」：`db.queries()` 只投影这里列出的属性，多一列少一列
+ * 都会在 `MenuReadRow` 上立刻显形（类型上缺字段）。
  *
- * **两个编号列走 `CAST(... AS TEXT)`**，与 `system-foundation` 的读侧同一纪律：
- * `pg` 会把 `int8` 交给驱动时保持字符串/大数，而 sql.js 会交成 JS `number` ——
- * 一旦某行的编号越过 2^53，`String(row.id)` 拿到的已经是舍入过的值，
- * `parent` 判断会认错亲、`breadcrumb?nodeId=` 也再也查不回同一行。
- * 真库里 `9000000000021` 这种 13 位编号已经在用，离 2^53 只差三次幂；
- * 在 SQL 侧就 CAST 掉，两种方言给出同一份精确原文，且不依赖驱动行为。
+ * **两个编号列不再手写 `CAST`**：描述符把 `id` / `parentId` 声明成 `bigint`，
+ * 端口自动投影成 `cast(… as text)`（见 `grm-db/backend/text.ts`）。这条口径与
+ * 迁移前的手写 CAST 逐字相同 —— 裸投影在 `pg` 上会把 19 位编号舍成 `...000`，
+ * `parent` 判断就会认错亲。
  */
-const MENU_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(m.id AS TEXT)', as: 'id' },
-  { select: 'm.createTime', as: 'create_time' },
-  { select: 'm.updateTime', as: 'update_time' },
-  { select: 'm.name', as: 'name' },
-  { select: 'm.permission', as: 'permission' },
-  { select: 'm.type', as: 'type' },
-  { select: 'm.sort', as: 'sort' },
-  { select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' },
-  { select: 'm.path', as: 'path' },
-  { select: 'm.icon', as: 'icon' },
-  { select: 'm.component', as: 'component' },
-  { select: 'm.componentName', as: 'component_name' },
-  { select: 'm.status', as: 'status' },
-  { select: 'm.visible', as: 'visible' },
-  { select: 'm.keepAlive', as: 'keep_alive' },
-  { select: 'm.alwaysShow', as: 'always_show' },
+const MENU_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'name', 'permission', 'type', 'sort', 'parentId',
+  'path', 'icon', 'component', 'componentName', 'status', 'visible', 'keepAlive',
+  'alwaysShow',
 ]
 
 /**
- * 排序子句**必须写表限定的原始列名**。
+ * 排序写**模型属性名**。
  *
- * 投影里 `id` / `parent_id` 被改成 `CAST(... AS TEXT) AS ...`，而 `ORDER BY id`
- * 在两种方言里都优先解析成**输出别名**（那个文本列）—— 于是 `id` 变成按字典序排
- * （`'9…'` 落在 `'101…'` 后面），同 `sort` 的兄弟节点顺序与 JVM 分叉，
- * `el-tree` 每次刷新都可能换位置。写成 `system_menu.id` 就没有这个歧义。
- * 同一个坑在 `system-foundation` 的读侧已经踩过并留了注释。
+ * 迁移前这里必须写表限定的原始列名（`m.id`），因为投影把 `id` 别名成了文本列，
+ * `ORDER BY id` 在两种方言里都优先解析成输出别名（数值序变字典序，
+ * `'9…'` 落在 `'101…'` 后面，`el-tree` 每次刷新都可能换位置）。现在端口走
+ * `ExpressionOrder(table.id, …)`，别名不参与解析，那个坑在结构上消失了。
  */
-const MENU_ORDER_BY_SORT: readonly Ordering[] = [
-  { column: 'm.sort', direction: 'ASC' },
-  { column: 'm.id', direction: 'ASC' },
+const MENU_ORDER_BY_SORT: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
 ]
 
 /**
- * 两张表的实体元数据名与 SQL 别名。
+ * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
  *
- * 实体名是 `EntitySchema.name`（TypeORM 认这个名字），不是表名；别名必须与
- * `MENU_COLUMNS` 里 `m.` 前缀、`MENU_ORDER_BY_SORT` 里的 `m.` 一致，否则
- * TypeORM 的列名翻译找不到别名，属性名会被原样拼进 SQL。
+ * 用**模型名**而不是 import 实体常量：本包只依赖 `grm-db` 的端口形状，
+ * 实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
+ * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单。
  */
-const MENU_ENTITY = 'SystemMenu'
-const MENU_ALIAS = 'm'
-const DICT_DATA_ENTITY = 'DictData'
-const DICT_ALIAS = 'dd'
+const MENU_MODEL = 'SystemMenu'
+const DICT_DATA_MODEL = 'DictData'
 
+/** 一行 `system_menu`（`db.queries()` 的返回形状：属性名，不是列名）。 */
 interface MenuReadRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly name: unknown
   readonly permission: unknown
   readonly type: unknown
   readonly sort: unknown
-  readonly parent_id: unknown
+  readonly parentId: unknown
   readonly path: unknown
   readonly icon: unknown
   readonly component: unknown
-  readonly component_name: unknown
+  readonly componentName: unknown
   readonly status: unknown
   readonly visible: unknown
-  readonly keep_alive: unknown
-  readonly always_show: unknown
+  readonly keepAlive: unknown
+  readonly alwaysShow: unknown
 }
+
+/**
+ * 菜单读侧需要的连接面。
+ *
+ * 收窄到 `queries` 一项：读侧只有「谓词读」，没有事务、没有写入、没有模型注册。
+ * 与 `system-post` 的 `PostDbConnection` / `system-tenant` 的 `TenantDbConnection`
+ * 同一手法 —— 名单是枚举的，`Db` 上多一个入口时这里不会自动获得它。
+ */
+export type MenuReadDbConnection = Pick<Db, 'queries'>
 
 /** `/system/menu/list` 的条件。`undefined` 与空白都等于「没给」。 */
 export interface MenuListQuery {
@@ -305,33 +298,26 @@ export interface MenuPage {
  */
 export type MenuConditions = ParameterConditions
 
+@Single()
 export class MenuReadService {
-  constructor(private readonly db: MenuCatalogDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: MenuReadDbConnection) {}
 
   async findList(query: MenuListQuery): Promise<readonly MenuView[]> {
     if (query.status !== null) {
       assertMenuStatus(query.status)
     }
-    const conditions: string[] = []
-    const params: Record<string, unknown> = {}
+    const filters: FieldFilter[] = []
     if (query.name !== null) {
       // `optionalTrim()?.let` —— 空白名字等于没给条件，不是「搜空串」。
       const name = query.name.trim()
       if (name.length > 0) {
-        conditions.push(likeClause(`${MENU_ALIAS}.name`, this.db.dialect, 'listName'))
-        params.listName = `%${name}%`
+        filters.push({ kind: 'contains', property: 'name', value: name })
       }
     }
     if (query.status !== null) {
-      conditions.push(`${MENU_ALIAS}.status = :listStatus`)
-      params.listStatus = query.status
+      filters.push({ kind: 'equals', property: 'status', value: query.status })
     }
-    const built: ConditionClause = {
-      clause: conditions.join(' AND '),
-      params,
-      isEmpty: conditions.length === 0,
-    }
-    const rows = await this.menuRows((qb) => andCondition(qb, built), MENU_ORDER_BY_SORT)
+    const rows = await this.menuRows(filters, MENU_ORDER_BY_SORT)
     // `list` 是**纯标量**形状：不补 `children`。
     return this.scalarViews(rows)
   }
@@ -343,18 +329,15 @@ export class MenuReadService {
    * （`visible = false`）也要能被授权，否则改回可见时授权已经丢了。
    */
   async findSimpleList(): Promise<readonly MenuSimpleView[]> {
-    const all = await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT)
+    const all = await this.menuRows([], MENU_ORDER_BY_SORT)
     const ids = enabledMenuIds(all.map(menuHierarchyRowOf))
     if (ids.length === 0) {
       return []
     }
-    // `IN (:...ids)` 的空集守卫在上一行：`ids.length === 0` 已经提前返回，
-    // 于是这里永远不会生成 `IN ()`（PostgreSQL 在那种写法上是语法错误，
-    // sql.js 静默回空集 —— 同一份代码在两种方言上语义不同）。
-    const rows = await this.menuRows(
-      (qb) => qb.where(`${MENU_ALIAS}.id IN (:...menuIds)`, { menuIds: ids }),
-      MENU_ORDER_BY_SORT,
-    )
+    // 空集守卫在上一行：`ids.length === 0` 已经提前返回，于是这里永远不会生成
+    // `in ()`。两种方言对它的处置不同（PostgreSQL 是语法错，sql.js 静默回空集），
+    // 端口的 `oneOf` 也把空数组渲染成**恒假**而不是 `in ()` —— 两道守卫同向。
+    const rows = await this.menuRows([{ kind: 'oneOf', property: 'id', value: ids }], MENU_ORDER_BY_SORT)
     return rows.map(menuSimpleViewOf)
   }
 
@@ -362,17 +345,13 @@ export class MenuReadService {
     // `keyword.optionalTrim()`：空白等于没给。
     const trimmed = keyword === null ? null : keyword.trim()
     const needle = trimmed !== null && trimmed.length > 0 ? trimmed : null
-    const views = await this.scalarViews(
-      await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT),
-    )
+    const views = await this.scalarViews(await this.menuRows([], MENU_ORDER_BY_SORT))
     // 纯逻辑层只认 `id/name/parentId/status`，其余字段靠交叉类型原样带出去。
     return withChildrenIds(buildMenuTree(views, needle))
   }
 
   async findBreadcrumb(nodeId: string): Promise<MenuBreadcrumb> {
-    const views = await this.scalarViews(
-      await this.menuRows((qb) => qb, MENU_ORDER_BY_SORT),
-    )
+    const views = await this.scalarViews(await this.menuRows([], MENU_ORDER_BY_SORT))
     const nodes = withChildrenIds(buildMenuBreadcrumb(views, nodeId))
     return {
       nodeId,
@@ -393,8 +372,10 @@ export class MenuReadService {
    * 空串 / 非数字 → `请求参数 id 格式错误`）。
    */
   async findOne(id: string): Promise<MenuCrudView | null> {
+    // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度），
+    // 端口把它原样绑到 `cast(id as text) = cast($1 as text)` 两侧 —— 两种方言都精确。
     const rows = await this.menuRows(
-      (qb) => qb.where(`CAST(${MENU_ALIAS}.id AS TEXT) = :menuGetId`, { menuGetId: id }),
+      [{ kind: 'equals', property: 'id', value: id }],
       [],
       { limit: 1 },
     )
@@ -430,17 +411,11 @@ export class MenuReadService {
     pageSize: number,
     conditions: MenuConditions = {},
   ): Promise<MenuPage> {
-    const built = parameterConditions(
-      conditions,
-      MENU_QUERY_FIELDS,
-      // 菜单没有 `tenant_id` 列，所以永远不加租户条件（`visitTenantId` 传 `null`），
-      // 那个列名参数也就不会被用到 —— 但仍要传一个合法的表限定列名。
-      null,
-      this.db.dialect,
-      `${MENU_ALIAS}.tenantId`,
-    )
+    // 菜单没有 `tenant_id` 列，所以 `parameterFilters` 不带租户判据（它本来也不挂
+    // 租户条件 —— 租户那一列由各模块自己追加，见 `system-api` 的 `parameterFilters`）。
+    const filters = parameterFilters(conditions, MENU_QUERY_FIELDS)
     if (pageSize === -1 || pageSize === 0 || pageSize === NO_LIMIT) {
-      const rows = await this.menuRows((qb) => andCondition(qb, built), MENU_ORDER_BY_ID_DESC)
+      const rows = await this.menuRows(filters, MENU_ORDER_BY_ID_DESC)
       return { list: await this.crudViews(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -450,17 +425,13 @@ export class MenuReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await this.menuCount(built))
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
+    const total = await this.menuCount(filters)
+    if (!Number.isSafeInteger(offset) || offset >= total) {
       // 这一页不可能有数据，但 `total` 仍要真实：前端拿它算总页数。
-      return { list: [], total }
+      return { list: [], total: String(total) }
     }
-    const rows = await this.menuRows(
-      (qb) => andCondition(qb, built),
-      MENU_ORDER_BY_ID_DESC,
-      { limit: pageSize, offset },
-    )
-    return { list: await this.crudViews(rows), total }
+    const rows = await this.menuRows(filters, MENU_ORDER_BY_ID_DESC, { limit: pageSize, offset })
+    return { list: await this.crudViews(rows), total: String(total) }
   }
 
   /**
@@ -492,9 +463,8 @@ export class MenuReadService {
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
   ): Promise<readonly MenuCrudView[]> {
-    const built = entityConditions(condition, MENU_ENTITY_SPEC, this.db.dialect)
     const rows = await this.menuRows(
-      (qb) => andCondition(qb, built),
+      entityFilters(condition, MENU_ENTITY_SPEC),
       MENU_ORDER_BY_ID_DESC,
     )
     return this.crudViews(rows)
@@ -527,7 +497,7 @@ export class MenuReadService {
     return rows.map((row) => menuCrudViewOf(
       row,
       labels,
-      row.parent_id === null ? undefined : parents.get(String(row.parent_id)),
+      row.parentId === null ? undefined : parents.get(String(row.parentId)),
     ))
   }
 
@@ -535,16 +505,12 @@ export class MenuReadService {
   private async parentRows(
     rows: readonly MenuReadRow[],
   ): Promise<ReadonlyMap<string, MenuReadRow>> {
-    const ids = [...new Set(rows.map((row) => row.parent_id).filter((id) => id !== null))]
+    const ids = [...new Set(rows.map((row) => row.parentId).filter((id) => id !== null))]
       .map((id) => String(id))
     if (ids.length === 0) {
       return new Map()
     }
-    const found = await this.menuRows(
-      (qb) => qb.where(`CAST(${MENU_ALIAS}.id AS TEXT) IN (:...parentMenuIds)`, {
-        parentMenuIds: ids,
-      }),
-    )
+    const found = await this.menuRows([{ kind: 'oneOf', property: 'id', value: ids }])
     return new Map(found.map((row) => [String(row.id), row]))
   }
 
@@ -556,20 +522,19 @@ export class MenuReadService {
    * Kotlin 的 `DictionaryLabelProviderImpl` 也是查库（静态类目后叠加数据库行）。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager: this.db.manager(),
-      entity: DICT_DATA_ENTITY,
-      alias: DICT_ALIAS,
-      columns: [
-        { select: `${DICT_ALIAS}.value`, as: 'value' },
-        { select: `${DICT_ALIAS}.label`, as: 'label' },
-      ],
-      where: (qb) => qb
-        .where(`${DICT_ALIAS}.dictType = :statusDict`, { statusDict: COMMON_STATUS_DICT })
-        // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，
-        // 与部门 / 角色读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
-        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
-    })
+    const rows = await this.db
+      .queries<{ readonly value: unknown; readonly label: unknown }>(
+        DICT_DATA_MODEL,
+        ['value', 'label'],
+      )
+      .list({
+        filters: [
+          { kind: 'equals', property: 'dictType', value: COMMON_STATUS_DICT },
+          // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，
+          // 与部门 / 角色读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
     const labels = new Map<string, string>()
     for (const row of rows) {
       labels.set(String(row.value), String(row.label))
@@ -585,29 +550,25 @@ export class MenuReadService {
    * 只发生在其中一条路径上 —— 它们以前是五条各自拼 SQL 的语句。
    */
   private menuRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly Ordering[] = [],
+    filters: readonly FieldFilter[],
+    orders: readonly QueryOrder[] = [],
     page?: { readonly limit: number; readonly offset?: number },
   ): Promise<MenuReadRow[]> {
-    return readRows<MenuReadRow>({
-      manager: this.db.manager(),
-      entity: MENU_ENTITY,
-      alias: MENU_ALIAS,
-      columns: MENU_COLUMNS,
-      where,
-      order,
-      ...(page === undefined ? {} : { page }),
-    })
+    const port = this.port()
+    if (page === undefined) {
+      return port.list({ filters, orders })
+    }
+    return port.range({ filters, orders, limit: page.limit, offset: page.offset ?? 0 })
   }
 
   /** 与 {@link menuRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
-  private menuCount(built: ConditionClause): Promise<number> {
-    return countRows({
-      manager: this.db.manager(),
-      entity: MENU_ENTITY,
-      alias: MENU_ALIAS,
-      where: (qb) => andCondition(qb, built),
-    })
+  private menuCount(filters: readonly FieldFilter[]): Promise<number> {
+    return this.port().count({ filters })
+  }
+
+  /** 菜单行的唯一投影入口：属性清单只有这一份。 */
+  private port(): QueryPort<MenuReadRow> {
+    return this.db.queries<MenuReadRow>(MENU_MODEL, MENU_PROPERTIES)
   }
 }
 
@@ -621,7 +582,7 @@ const NO_LIMIT = 2147483647
  * `ORDER BY id` 在两种方言里都优先解析成那个文本别名，于是变成字典序
  * （`'9…'` 落在 `'101…'` 后面）。同一个坑在 `system-foundation` 与部门读侧都踩过。
  */
-const MENU_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'm.id', direction: 'DESC' }]
+const MENU_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
 
 /**
  * `queryFields` 的十三个条件（契约 `MODEL:systemMenu`，见 `menu_contract.json`）。
@@ -643,20 +604,20 @@ const MENU_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'm.id', direction:
  * - `?name=`（空串）等于没给；
  * - `?pageNo=1&pageNo=2` 是 400 `请求参数 pageNo 格式错误`（委托参数，重复即 400）。
  */
-const MENU_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'alwaysShow', column: 'm.alwaysShow', kind: 'boolean', errorName: 'alwaysShow' },
-  { parameter: 'component', column: 'm.component', kind: 'text', errorName: 'component' },
-  { parameter: 'componentName', column: 'm.componentName', kind: 'text', errorName: 'componentName' },
-  { parameter: 'icon', column: 'm.icon', kind: 'text', errorName: 'icon' },
-  { parameter: 'keepAlive', column: 'm.keepAlive', kind: 'boolean', errorName: 'keepAlive' },
-  { parameter: 'name', column: 'm.name', kind: 'like', errorName: 'name' },
-  { parameter: 'parentId', column: 'm.parentId', kind: 'long', errorName: 'id' },
-  { parameter: 'path', column: 'm.path', kind: 'text', errorName: 'path' },
-  { parameter: 'permission', column: 'm.permission', kind: 'text', errorName: 'permission' },
-  { parameter: 'sort', column: 'm.sort', kind: 'int', errorName: 'sort' },
-  { parameter: 'status', column: 'm.status', kind: 'int', errorName: 'status' },
-  { parameter: 'type', column: 'm.type', kind: 'int', errorName: 'type' },
-  { parameter: 'visible', column: 'm.visible', kind: 'boolean', errorName: 'visible' },
+const MENU_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'alwaysShow', property: 'alwaysShow', kind: 'boolean', errorName: 'alwaysShow' },
+  { parameter: 'component', property: 'component', kind: 'text', errorName: 'component' },
+  { parameter: 'componentName', property: 'componentName', kind: 'text', errorName: 'componentName' },
+  { parameter: 'icon', property: 'icon', kind: 'text', errorName: 'icon' },
+  { parameter: 'keepAlive', property: 'keepAlive', kind: 'boolean', errorName: 'keepAlive' },
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'parentId', property: 'parentId', kind: 'long', errorName: 'id' },
+  { parameter: 'path', property: 'path', kind: 'text', errorName: 'path' },
+  { parameter: 'permission', property: 'permission', kind: 'text', errorName: 'permission' },
+  { parameter: 'sort', property: 'sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
+  { parameter: 'type', property: 'type', kind: 'int', errorName: 'type' },
+  { parameter: 'visible', property: 'visible', kind: 'boolean', errorName: 'visible' },
 ]
 
 /**
@@ -670,22 +631,22 @@ const MENU_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * （关联）、`children` / `childrenIds`（集合）、`parentId` / `updaterId` / `creatorId`
  * （id 视图）**不在**这里，它们走 {@link MENU_ENTITY_IGNORED}。
  */
-const MENU_ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
-  alwaysShow: { column: 'm.alwaysShow', kind: 'boolean' },
-  component: { column: 'm.component', kind: 'text' },
-  componentName: { column: 'm.componentName', kind: 'text' },
-  createTime: { column: 'm.createTime', kind: 'datetime' },
-  icon: { column: 'm.icon', kind: 'text' },
-  id: { column: 'm.id', kind: 'long' },
-  keepAlive: { column: 'm.keepAlive', kind: 'boolean' },
-  name: { column: 'm.name', kind: 'text' },
-  path: { column: 'm.path', kind: 'text' },
-  permission: { column: 'm.permission', kind: 'text' },
-  sort: { column: 'm.sort', kind: 'int' },
-  status: { column: 'm.status', kind: 'int' },
-  type: { column: 'm.type', kind: 'int' },
-  updateTime: { column: 'm.updateTime', kind: 'datetime' },
-  visible: { column: 'm.visible', kind: 'boolean' },
+const MENU_ENTITY_SCALARS: Readonly<Record<string, EntityFilterScalar>> = {
+  alwaysShow: { property: 'alwaysShow', kind: 'boolean' },
+  component: { property: 'component', kind: 'text' },
+  componentName: { property: 'componentName', kind: 'text' },
+  createTime: { property: 'createTime', kind: 'datetime' },
+  icon: { property: 'icon', kind: 'text' },
+  id: { property: 'id', kind: 'long' },
+  keepAlive: { property: 'keepAlive', kind: 'boolean' },
+  name: { property: 'name', kind: 'text' },
+  path: { property: 'path', kind: 'text' },
+  permission: { property: 'permission', kind: 'text' },
+  sort: { property: 'sort', kind: 'int' },
+  status: { property: 'status', kind: 'int' },
+  type: { property: 'type', kind: 'int' },
+  updateTime: { property: 'updateTime', kind: 'datetime' },
+  visible: { property: 'visible', kind: 'boolean' },
 }
 
 /**
@@ -696,7 +657,7 @@ const MENU_ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
  * 于是 `{"parentId":"abc"}` 与 `{"parent":1185}` 都是 400，而 `{"parent":{}}`
  * 与 `{"children":[]}` 是 200 —— 实测 `pv71` 逐条对上。
  */
-const MENU_ENTITY_SPEC: EntityConditionSpec = {
+const MENU_ENTITY_SPEC: EntityFilterSpec = {
   scalars: MENU_ENTITY_SCALARS,
   ignored: {
     parentId: 'long',
@@ -714,7 +675,7 @@ function menuHierarchyRowOf(row: MenuReadRow): MenuHierarchyRow {
   return {
     id: String(row.id),
     name: String(row.name),
-    parentId: optionalParentId(row.parent_id),
+    parentId: optionalParentId(row.parentId),
     status: Number(row.status),
   }
 }
@@ -734,17 +695,17 @@ function menuHierarchyRowOf(row: MenuReadRow): MenuHierarchyRow {
  * 顺序有意义 —— 这不是「JSON 对象无序」能糊过去的：`JSON.stringify` 保序。
  */
 function menuViewOf(row: MenuReadRow, labels: ReadonlyMap<string, string>): MenuView {
-  const parentId = optionalParentId(row.parent_id)
+  const parentId = optionalParentId(row.parentId)
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time),
-    updateTime: dateTimeText(row.update_time),
-    ...optional('alwaysShow', optionalBool(row.always_show)),
+    createTime: dateTimeText(row.createTime),
+    updateTime: dateTimeText(row.updateTime),
+    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
-    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
-    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    ...optional('keepAlive', optionalBool(row.keepAlive)),
     name: String(row.name),
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),
@@ -763,7 +724,7 @@ function menuViewOf(row: MenuReadRow, labels: ReadonlyMap<string, string>): Menu
 }
 
 function menuSimpleViewOf(row: MenuReadRow): MenuSimpleView {
-  const parentId = optionalParentId(row.parent_id)
+  const parentId = optionalParentId(row.parentId)
   return {
     id: String(row.id),
     name: String(row.name),
@@ -784,13 +745,13 @@ function menuParentViewOf(row: MenuReadRow, labels: ReadonlyMap<string, string>)
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time),
-    updateTime: dateTimeText(row.update_time),
-    ...optional('alwaysShow', optionalBool(row.always_show)),
+    createTime: dateTimeText(row.createTime),
+    updateTime: dateTimeText(row.updateTime),
+    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
-    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
-    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    ...optional('keepAlive', optionalBool(row.keepAlive)),
     name: String(row.name),
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),
@@ -817,13 +778,13 @@ function menuCrudViewOf(
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time),
-    updateTime: dateTimeText(row.update_time),
-    ...optional('alwaysShow', optionalBool(row.always_show)),
+    createTime: dateTimeText(row.createTime),
+    updateTime: dateTimeText(row.updateTime),
+    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
-    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
-    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    ...optional('keepAlive', optionalBool(row.keepAlive)),
     name: String(row.name),
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),

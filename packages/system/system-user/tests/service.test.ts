@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   InProcessMenuCatalogLock,
@@ -29,38 +30,39 @@ import {
  *    「未迁移」项里，不假装测过。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
 /** 开一套真库 + 真 service。 */
 async function harness(): Promise<{
-  readonly db: DbConnection
+  readonly db: Db
   readonly service: MenuCatalogService
 }> {
-  const db = await openSqlite()
-  opened.push(db)
+  const handle = await openSqlite()
+  opened.push(handle)
+  const db = handle.db
   return { db, service: new MenuCatalogService(db, new InProcessMenuCatalogLock()) }
 }
 
 /** 后台管理员改了某行（等价 Kotlin 的 `client.save(SystemMenu { … })`）。 */
 async function editMenu(
-  db: DbConnection,
+  db: Db,
   id: number,
   changes: { readonly name?: string; readonly visible?: boolean; readonly path?: string },
 ): Promise<void> {
   if (changes.name !== undefined) {
-    await db.query('UPDATE system_menu SET name = ? WHERE id = ?', [changes.name, id])
+    await query(db, 'UPDATE system_menu SET name = ? WHERE id = ?', [changes.name, id])
   }
   if (changes.visible !== undefined) {
-    await db.query('UPDATE system_menu SET visible = ? WHERE id = ?', [Number(changes.visible), id])
+    await query(db, 'UPDATE system_menu SET visible = ? WHERE id = ?', [Number(changes.visible), id])
   }
   if (changes.path !== undefined) {
-    await db.query('UPDATE system_menu SET path = ? WHERE id = ?', [changes.path, id])
+    await query(db, 'UPDATE system_menu SET path = ? WHERE id = ?', [changes.path, id])
   }
 }
 
@@ -75,7 +77,7 @@ describe('菜单目录物化', () => {
     const { db, service } = await harness()
     // 种子里已有一条同构菜单（`/items` + `items/index`），同步必须认领它而不是新插一行。
     await insertMenu(db, { id: 17, name: '现有名称', sort: 7, path: '/items', component: 'items/index' })
-    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
 
     const manifest = catalogOf([declaration()])
     expect(await service.synchronize(manifest)).toBe(1)
@@ -87,7 +89,7 @@ describe('菜单目录物化', () => {
     // 第二次同步不该动这一行：`unchanged` 判定通过时连 `update_time` 都不刷新。
     // 用一个明显早于当前时间的哨兵值钉住它 —— 判据是「没被重写」，
     // 而不是「两次 within 同一秒的 nowText() 相等」。
-    await db.query('UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', 17])
+    await query(db, 'UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', 17])
     expect(await service.synchronize(manifest)).toBe(1)
     expect((await readMenu(db, 17))?.updateTime).toBe('2020-01-01 00:00:00')
 
@@ -149,7 +151,7 @@ describe('菜单目录物化', () => {
     expect((await readMenu(db, freshId))?.name).toBe('设备')
 
     // 有人把这条菜单删了：下一次同步把元数据标成 inactive 并写回一行停用的菜单。
-    await db.query('DELETE FROM system_menu WHERE id = ?', [freshId])
+    await query(db, 'DELETE FROM system_menu WHERE id = ?', [freshId])
     await service.synchronize(expanded)
     expect((await readMenu(db, freshId))?.status).toBe(0)
     // 重置：元数据仍是 active（声明还在，只是这一行被删了），所以回到默认值并重新启用。
@@ -169,8 +171,8 @@ describe('菜单目录物化', () => {
     // 种子或外部写入在声明行之外又插了一行同构菜单（同 component、同 path、同父级），
     // 并带着角色授权。不合并的话它会永久留在侧栏。
     await insertMenu(db, { id: 17, name: '设备', path: '/items', component: 'items/index' })
-    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
-    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [4, 17])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 17])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [4, 17])
 
     expect(await service.synchronize(manifest)).toBe(1)
     // 重复行已被删除，授权并到保留行上。
@@ -191,7 +193,7 @@ describe('菜单目录物化', () => {
     // 也没被清理，与声明行一起留在侧栏；而 `ui/src/router.ts` 发现同址会把**两边都停用**，
     // 用户看到的是「首页打不开」，不是「多了一条菜单」。
     await insertMenu(db, { id: 9000000000005, name: '首页', path: '/home', component: 'home/index' })
-    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 9000000000005])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 9000000000005])
 
     const manifest = catalogOf([
       declaration({ metaId: '@example/items:home', component: 'scada/home/index', path: '/home', name: '首页' }),
@@ -288,8 +290,8 @@ describe('菜单目录物化', () => {
 
     // 模拟「旧版本同步过一次」的结果：元数据已是 inactive，但菜单行还亮着、也没有孩子。
     // 不治的话这个空壳会一直留在侧栏（inactive 的元数据根本进不了 active 分支）。
-    await db.query('UPDATE system_menu SET status = 1, visible = ? WHERE id = ?', [1, faultId])
-    await db.query('UPDATE system_menu_metadata SET active = ? WHERE id = ?', [0, `host:${fault.metaId}`])
+    await query(db, 'UPDATE system_menu SET status = 1, visible = ? WHERE id = ?', [1, faultId])
+    await query(db, 'UPDATE system_menu_metadata SET active = ? WHERE id = ?', [0, `host:${fault.metaId}`])
     expect((await readMenu(db, faultId))?.status).toBe(1)
 
     // 再同步：声明里去掉了 /Fault（页面挂到维修管理下），必须顺手把空壳停掉。
@@ -324,7 +326,7 @@ describe('菜单目录物化', () => {
     const ordersResetId = stableMenuId(`host:${resetOf(orders).metaId}`)
 
     // 管理员在「订单」页给「重置」授了权，换包之后它必须还在原 menu_id 上。
-    await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [7, ordersResetId])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [7, ordersResetId])
 
     // 拆包：两个页面一起换到新包（只改包名与前缀，包内 component 与按钮文案都不动）。
     // 旧实现按「文案 + 权限码」在全站认领按钮，`重置|""` 一次命中两行，整批同步 400。
@@ -366,8 +368,9 @@ describe('目录校验与并发', () => {
   })
 
   test('同步持锁期间第二个请求立刻拿到「正在同步」而不是排队', async () => {
-    const db = await openSqlite()
-    opened.push(db)
+    const handle = await openSqlite()
+    opened.push(handle)
+    const db = handle.db
     // 两个 service 共享同一把锁，模拟同一进程里的两个并发请求。
     const lock = new InProcessMenuCatalogLock()
     const first = new MenuCatalogService(db, lock)
@@ -465,7 +468,7 @@ describe('人工覆盖的持久化形状', () => {
     // 再同步一次空的声明：已经「停用且没有变化」，不该再重写一遍。
     // 用一个早于当前时间的哨兵钉住「没被重写」，比比较两次 nowText() 更严格
     // （后者在同一秒内相等，即使真的重写了也看不出来）。
-    await db.query('UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', menuId])
+    await query(db, 'UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', menuId])
     await service.synchronize(catalogOf([], []))
     const again = await readMenu(db, menuId)
     expect(again?.status).toBe(0)
@@ -514,11 +517,11 @@ describe('人工覆盖的持久化形状', () => {
 
     // 退役迁移在这里做过的事：把停用状态钉进 overrides（模拟 `V20261113_180000` 的覆盖层）。
     for (const id of [repairId, faultId, taskId]) {
-      await db.query(
+      await query(db, 
         'UPDATE system_menu_metadata SET overrides = ? WHERE menu_id = ?',
         [JSON.stringify({ status: '0', visible: 'false' }), id],
       )
-      await db.query(
+      await query(db, 
         'UPDATE system_menu SET status = 0, visible = ? WHERE id = ?',
         [0, id],
       )

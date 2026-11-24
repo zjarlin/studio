@@ -19,13 +19,12 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
     "@noble/hashes": "2.4.0",
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
-    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "typeorm": "0.3.31"
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/config-center": "workspace:*",
@@ -75,6 +74,9 @@
     "@types/bun": "^1.4.2",
     "typescript": ">=6.0.3 <6.1.0",
     "pg": "^8.23.1",
-    "sql.js": "^1.16.0"
+    "sql.js": "^1.16.0",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "@deepseek-ai/cordis": "4.1.0"
   }
 }

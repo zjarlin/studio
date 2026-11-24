@@ -1,6 +1,7 @@
-import { dto, model, prop, type AnyModel, type View } from '@ts-grm/core'
+import { dto, model, prop, ScalarProvider, ScalarType, type AnyModel, type View } from '@ts-grm/core'
 import type { spi } from '@ts-grm/core'
 import { applyPatches } from 'ts-grm-patches'
+import { z } from 'zod'
 import { snakeCase, type NamingOverrides } from './naming.ts'
 import { textOf } from './text.ts'
 
@@ -217,9 +218,11 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
  * `varchar` 走 `prop.str(255)`：长度**不进 DDL**（本仓 DDL 归迁移引擎），
  * 只影响元数据。写 `255` 而不是真实长度，是因为 `EntityDescriptor` 里没有长度位
  * 可读（`ColumnSpec` 不存它），而 255 对 SQL 侧无影响。
+ *
+ * `boolean` 见 {@link booleanPropOf}：**可空布尔列不能用 `prop.bool().nullable()`**。
  */
 function propOf(column: DescriptorColumn): unknown {
-  const base = basePropOf(column.type)
+  const base = basePropOf(column)
   return column.nullable === true ? base.nullable() : base
 }
 
@@ -227,8 +230,8 @@ interface NullableCapable {
   nullable(): unknown
 }
 
-function basePropOf(type: DescriptorColumnType): NullableCapable {
-  switch (type) {
+function basePropOf(column: DescriptorColumn): NullableCapable {
+  switch (column.type) {
     case 'bigint':
       return prop.i64().asString() as unknown as NullableCapable
     case 'integer':
@@ -241,16 +244,66 @@ function basePropOf(type: DescriptorColumnType): NullableCapable {
       // StandardSchema 校验器并在读侧解成对象，而协议要的是「原文交给 service 自己解析」。
       return prop.str(255) as unknown as NullableCapable
     case 'boolean':
-      return prop.bool() as unknown as NullableCapable
+      return booleanPropOf(column) as unknown as NullableCapable
     case 'double precision':
       return prop.f64() as unknown as NullableCapable
     default: {
       // 穷尽检查：将来 `ColumnType` 加了新成员，这里编译期就会红，
       // 而不是运行时静默落到某个 default 分支上。
-      const unreachable: never = type
+      const unreachable: never = column.type
       throw new Error(`grm-db: 未支持的列类型 ${String(unreachable)}`)
     }
   }
+}
+
+/**
+ * 布尔列的 prop。
+ *
+ * ## 可空布尔列**必须**走 `ScalarProvider`，不能用 `prop.bool().nullable()`
+ *
+ * 实测（`okm252`，两种方言各一次，`.probe/bool-pg.ts` / `.probe/scalar-null.ts`）：
+ * `prop.bool()` 声明了 `explicitDataType: BOOL`，而 `@ts-grm/sql` 的
+ * `DataRowReader.get()` 对 `BOOL` 一律调它的 `toBoolean()`：
+ *
+ * ```
+ * function toBoolean(value) {
+ *   if (value == null) … 没有这一支 → 落到最后一行
+ *   return value != "0" && value !== "false"     // null != "0" → true
+ * }
+ * ```
+ *
+ * 于是 `null` 读成 **`true`**。实测三行 `(1,null) (2,false) (3,true)`：
+ *
+ * | 方言 | 裸列 | `prop.bool()` 读回 | 本文件的 `ScalarProvider` 读回 |
+ * | --- | --- | --- | --- |
+ * | PostgreSQL 15.19 | `null` | `true` | `null` |
+ * | sql.js 1.17 | `null` | `true` | `null` |
+ *
+ * 这不是理论缺陷：`system_menu.visible` / `keep_alive` / `always_show` 是**可空**
+ * 布尔列，而 `system-user` 的菜单读侧按「`null` 时整个键不出现」输出协议
+ * （`menu-read.test.ts` 有一条用例专门钉这条：三个键必须缺席）。修之前那条用例红。
+ *
+ * ## 为什么用 `ScalarProvider` 而不是 `.nullable()` 之后的补丁
+ *
+ * `prop.bool().nullable()` 只改可空位，`explicitDataType` 仍是 `BOOL`，所以
+ * `toBoolean` 照样跑。`ScalarProvider` 没有 `explicitDataType`（`prop.scalar()`
+ * 的分支不设它），于是 `DataRowReader.get()` 走「原值直出」那条 —— 需要的正是
+ * 「`null` 就是 `null`」。`toValue` 只处理非空值的归一（PG 给 `true`/`false`、
+ * sql.js 给 `1`/`0`），`toSql` 把布尔按方言交给驱动（两个驱动自己会转）。
+ *
+ * 非空布尔列仍用 `prop.bool()`：那里 `toBoolean` 的语义是对的，而且声明
+ * `explicitDataType: BOOL` 会在写侧把 `1` / `'1'` 也归一。
+ */
+function booleanPropOf(column: DescriptorColumn): unknown {
+  if (column.nullable !== true) {
+    return prop.bool()
+  }
+  return prop.scalar(ScalarProvider.of({
+    valueType: z.boolean(),
+    sqlType: ScalarType.BOOL,
+    toValue: (value: unknown): boolean => value === true || value === 1 || value === '1' || value === 't',
+    toSql: (value: boolean): boolean => value,
+  })).nullable()
 }
 
 /**

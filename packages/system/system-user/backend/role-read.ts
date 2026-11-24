@@ -55,157 +55,131 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
-  type ConditionClause,
-  type EntityConditionSpec,
-  type EntityScalar,
-  entityConditions,
-  likeClause,
-  parameterConditions,
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOrder,
+  type QueryPort,
+} from '@zjarlin/grm-db/backend'
+import {
+  type EntityFilterSpec,
+  type EntityFilterScalar,
+  entityFilters,
+  parameterFilters,
   type ParameterConditions,
-  type QueryFieldSpec,
+  type QueryFilterSpec,
   boolOf,
   dateTimeText,
   optional,
   optionalInt,
   optionalText,
-  andCondition,
-  countRows,
-  EMPTY_CLAUSE,
-  type Ordering,
-  type ProjectionColumn,
-  readRows,
 } from '@zjarlin/system-api/backend'
-
-import type { MenuCatalogDbConnection } from './contract.ts'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 
 /** `common_status` 字典码。角色状态与菜单状态、部门状态共用同一份字典。 */
 const COMMON_STATUS_DICT = 'common_status'
 
 /**
- * `system_role` 的投影。
+ * `system_role` 的读侧**模型属性名**投影。
  *
- * 与其它模块同一纪律：编号列 `CAST(... AS TEXT)`（`pg` 给字符串、sql.js 给 number），
- * `data_scope_dept_ids` 原样取回（PG 是 `jsonb` → 驱动交回 JS 数组；sql.js 是 TEXT
+ * 写属性名（驼峰）而不是列名：列名由命名策略给，功能包不复制一份命名规则
+ * （`grm-db/backend/filter.ts` 文件头）。编号列也不再手写 `CAST`：描述符把
+ * `id` / `tenantId` 声明成 `bigint`，`db.queries()` 会自动投影成
+ * `cast(… as text)`（见 `grm-db/backend/text.ts`）—— 裸投影在 `pg` 上会把 19 位
+ * 编号舍成 `...000`，两种方言因此在 SQL 侧就给出同一份精确原文。
+ *
+ * `dataScopeDeptIds` 原样取回（PG 是 `jsonb` → 驱动交回 JS 数组；sql.js 是 TEXT
  * → 交回 JSON 字符串），解码放在 {@link deptIdsOf} 里一处。
  *
  * 不选 `updater` / `creator`：`fetchPaths` 只有 `menuIds`，`allScalarFields()`
  * 不覆盖关联，实测响应里确实没有这两个键。
  */
-const ROLE_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(r.id AS TEXT)', as: 'id' },
-  { select: 'r.createTime', as: 'create_time' },
-  { select: 'r.updateTime', as: 'update_time' },
-  { select: 'r.code', as: 'code' },
-  { select: 'r.dataScope', as: 'data_scope' },
-  { select: 'r.name', as: 'name' },
-  { select: 'r.remark', as: 'remark' },
-  { select: 'r.dataScopeDeptIds', as: 'data_scope_dept_ids' },
-  { select: 'r.sort', as: 'sort' },
-  { select: 'r.status', as: 'status' },
-  { select: 'CAST(r.tenantId AS TEXT)', as: 'tenant_id' },
-  { select: 'r.type', as: 'type' },
+const ROLE_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'code', 'dataScope', 'name', 'remark',
+  'dataScopeDeptIds', 'sort', 'status', 'tenantId', 'type',
 ]
 
 /**
  * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 15 个标量。
  *
- * 与菜单读侧 `MENU_COLUMNS` 的差别只有两处，**两处都是契约**：
+ * 与菜单读侧 `MENU_PROPERTIES` 的差别只有两处，**两处都是契约**：
  * - 这里**没有** `parent` / `parentId`：`fetchPaths = ['menuIds']` 只把 `menus` 关联
  *   加载成实体，没有 fetch 菜单自己的父级，于是 `parent` 键整个不出现
  *   （菜单读侧 `list` 是 `allScalarFields().add("parent")`，两者形状不同）；
- * - 列顺序按 JVM 的属性名字母序：`always_show, component, component_name, icon,
- *   keep_alive, name, path, permission, sort, status, type, visible`，
- *   前面三个是 `id / create_time / update_time`（`BaseEntity` 的）。
+ * - 属性顺序按 JVM 的字母序：`alwaysShow, component, componentName, icon,
+ *   keepAlive, name, path, permission, sort, status, type, visible`，
+ *   前面三个是 `id / createTime / updateTime`（`BaseEntity` 的）。
  */
-const ROLE_MENU_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(m.id AS TEXT)', as: 'id' },
-  { select: 'm.createTime', as: 'create_time' },
-  { select: 'm.updateTime', as: 'update_time' },
-  { select: 'm.alwaysShow', as: 'always_show' },
-  { select: 'm.component', as: 'component' },
-  { select: 'm.componentName', as: 'component_name' },
-  { select: 'm.icon', as: 'icon' },
-  { select: 'm.keepAlive', as: 'keep_alive' },
-  { select: 'm.name', as: 'name' },
-  { select: 'm.path', as: 'path' },
-  { select: 'm.permission', as: 'permission' },
-  { select: 'm.sort', as: 'sort' },
-  { select: 'm.status', as: 'status' },
-  { select: 'm.type', as: 'type' },
-  { select: 'm.visible', as: 'visible' },
+const ROLE_MENU_PROPERTIES: readonly string[] = [
+  'id', 'createTime', 'updateTime', 'alwaysShow', 'component', 'componentName',
+  'icon', 'keepAlive', 'name', 'path', 'permission', 'sort', 'status', 'type', 'visible',
 ]
 
 /**
- * 排序子句必须写表限定的**原始列名**。
+ * `role_menu_mapping` 的授权对。
  *
- * 投影里 `id` 被改成 `CAST(id AS TEXT) AS id`，`ORDER BY id` 在两种方言里都优先
- * 解析成那个文本别名，数值序会变成字典序（`'9…'` 落在 `'101…'` 后面）。
- * 同一个坑在部门、菜单、`system-foundation` 的读侧都踩过。
+ * 两列都是 `bigint` → 端口自动 `cast(… as text)`。这里必须拿到精确字符串：
+ * 它要当 Map 的键做集合运算 —— 不转文本的话同一个菜单在两种方言上会得到
+ * `"6201"` 与 `6201` 两个键，`menus` 分组在 sql.js 上静默错位。
  */
-/**
- * `role_menu_mapping` 的授权对投影。
- *
- * 两列都 `CAST(... AS TEXT)`：编号是 `bigint`，`pg` 交字符串、sql.js 交 number，
- * 而这里要拿它们当 Map 的键做集合运算 —— 不 CAST 的话同一个菜单在两种方言上
- * 会得到 `"6201"` 与 `6201` 两个键，`menus` 分组在 sql.js 上静默错位。
- */
-const MAPPING_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(rm.roleId AS TEXT)', as: 'role_id' },
-  { select: 'CAST(rm.menuId AS TEXT)', as: 'menu_id' },
-]
-
-const ROLE_ORDER_BY_SORT: readonly Ordering[] = [
-  { column: 'r.sort', direction: 'ASC' },
-  { column: 'r.id', direction: 'ASC' },
-]
-const ROLE_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'r.id', direction: 'DESC' }]
+const MAPPING_PROPERTIES: readonly string[] = ['roleId', 'menuId']
 
 /**
- * 四张表的实体元数据名与 SQL 别名。
+ * 排序写**模型属性名**。
  *
- * 实体名是 `@zjarlin/entity-model` 里 `EntitySchema.name`（TypeORM 记的是这个名字，
- * 不是表名）—— 写表名会得到 `EntityMetadataNotFoundError`。别名与投影常量里
- * 前缀（`r.` / `m.` / `rm.` / `dd.`）必须一致，否则 TypeORM 的列名翻译找不到别名，
- * 属性名会被原样拼进 SQL，只有真库才会报 `column "roleId" does not exist`。
+ * 迁移前这里必须写 `r.id` 这种表限定的原始列名，因为投影把 `id` 别名成了文本列，
+ * `ORDER BY id` 在两种方言里都优先解析成输出别名（数值序变字典序）。现在端口走
+ * `ExpressionOrder(table.id, …)`，别名不参与解析，所以那个坑在结构上消失了。
  */
-const ROLE_ENTITY = 'SystemRole'
-const ROLE_ALIAS = 'r'
-const MENU_ENTITY = 'SystemMenu'
-const MENU_ALIAS = 'm'
-const MAPPING_ENTITY = 'RoleMenuMapping'
-const MAPPING_ALIAS = 'rm'
-const DICT_DATA_ENTITY = 'DictData'
-const DICT_ALIAS = 'dd'
+const ROLE_ORDER_BY_SORT: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
+]
+const ROLE_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
+
+/**
+ * 三张表的**模型名**（`db.queries()` / `db.selects()` 的口径，不是表名）。
+ *
+ * 用模型名而不是 import 那几个 `EntitySchema` 常量：本包只依赖 `grm-db` 的端口
+ * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
+ * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
+ * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
+ */
+const ROLE_MODEL = 'SystemRole'
+const MENU_MODEL = 'SystemMenu'
+const MAPPING_MODEL = 'RoleMenuMapping'
+const DICT_DATA_MODEL = 'DictData'
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」，见 {@link RoleReadService.findPage}。 */
 const NO_LIMIT = 2147483647
 
+/** 一行 `system_role`（`db.queries()` 的返回形状：属性名，不是列名）。 */
 interface RoleRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
   readonly code: unknown
-  readonly data_scope: unknown
+  readonly dataScope: unknown
   readonly name: unknown
   readonly remark: unknown
-  readonly data_scope_dept_ids: unknown
+  readonly dataScopeDeptIds: unknown
   readonly sort: unknown
   readonly status: unknown
-  readonly tenant_id: unknown
+  readonly tenantId: unknown
   readonly type: unknown
 }
 
+/** 一行内联的 `system_menu`（同上，属性名）。 */
 interface RoleMenuRow {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
-  readonly always_show: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
+  readonly alwaysShow: unknown
   readonly component: unknown
-  readonly component_name: unknown
+  readonly componentName: unknown
   readonly icon: unknown
-  readonly keep_alive: unknown
+  readonly keepAlive: unknown
   readonly name: unknown
   readonly path: unknown
   readonly permission: unknown
@@ -213,6 +187,12 @@ interface RoleMenuRow {
   readonly status: unknown
   readonly type: unknown
   readonly visible: unknown
+}
+
+/** `role_menu_mapping` 的一行授权对（属性名）。 */
+interface MappingRow {
+  readonly roleId: unknown
+  readonly menuId: unknown
 }
 
 /** 六个 `SIMPLE_LIST` 别名共用的条件：全是字符串，解析在 service 里做。 */
@@ -313,8 +293,22 @@ export interface RolePageQuery {
  * 的 `context.visitTenantId?.let { … }` 是同一语义（`null` = 不过滤、看全部）。
  * 182 实测 `visit-tenant-id: 2001` 时三个端点都回空 —— 数据都在 2002 下。
  */
+/**
+ * 角色读侧需要的连接面。
+ *
+ * 收窄到 `queries` + `selects` 两项：读侧只有「谓词读」与「按描述符读边表」，
+ * 没有事务、没有写入、没有模型注册。名单是**枚举**的，所以 `Db` 上多一个入口时
+ * 这里不会自动获得它（与 `system-post` 的 `PostDbConnection`、部门读侧的
+ * `DeptReadDbConnection` 同一手法）。
+ *
+ * `selects` 是必要的：`role_menu_mapping` 是复合主键表，建不出 ts-grm 模型
+ * （`modelOfDescriptor()` 显式拒绝），而 `menus` 关联要从它取授权对。
+ */
+export type RoleReadDbConnection = Pick<Db, 'queries' | 'selects'>
+
+@Single()
 export class RoleReadService {
-  constructor(private readonly db: MenuCatalogDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: RoleReadDbConnection) {}
 
   /**
    * 六个 `SIMPLE_LIST` 别名共用的实现。
@@ -332,14 +326,8 @@ export class RoleReadService {
     conditions: RoleConditions = {},
     visitTenantId: number | null = null,
   ): Promise<readonly RoleView[]> {
-    const built = parameterConditions(
-      conditions,
-      ROLE_QUERY_FIELDS,
-      visitTenantId,
-      this.db.dialect,
-      `${ROLE_ALIAS}.tenantId`,
-    )
-    const rows = await this.roleRows((qb) => andCondition(qb, built))
+    const filters = withTenant(parameterFilters(conditions, ROLE_QUERY_FIELDS), visitTenantId)
+    const rows = await this.roleRows(filters)
     return this.viewsOf(rows)
   }
 
@@ -378,12 +366,9 @@ export class RoleReadService {
     query: RolePageQuery,
     visitTenantId: number | null = null,
   ): Promise<RolePage> {
-    const built = this.pageConditions(query, visitTenantId)
+    const filters = this.pageFilters(query, visitTenantId)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.roleRows(
-        (qb) => andCondition(qb, built),
-        ROLE_ORDER_BY_SORT,
-      )
+      const rows = await this.roleRows(filters, ROLE_ORDER_BY_SORT)
       return { list: await this.viewsOf(rows), total: String(rows.length) }
     }
     if (pageNo < 1) {
@@ -393,16 +378,12 @@ export class RoleReadService {
       throw platformError('validation', '分页范围非法')
     }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await this.roleCount(built))
+    const total = String(await this.roleCount(filters))
     if (!Number.isSafeInteger(offset) || offset >= Number(total)) {
       // 这一页不可能有数据，但 `total` 仍要真实：前端拿它算总页数。
       return { list: [], total }
     }
-    const rows = await this.roleRows(
-      (qb) => andCondition(qb, built),
-      ROLE_ORDER_BY_SORT,
-      { limit: pageSize, offset },
-    )
+    const rows = await this.roleRows(filters, ROLE_ORDER_BY_SORT, { limit: pageSize, offset })
     return { list: await this.viewsOf(rows), total }
   }
 
@@ -426,30 +407,15 @@ export class RoleReadService {
     condition: Readonly<Record<string, unknown>>,
     visitTenantId: number | null = null,
   ): Promise<readonly RoleView[]> {
-    const built = entityConditions(condition, ROLE_ENTITY_SPEC, this.db.dialect)
-    const tenant: ConditionClause = visitTenantId === null
-      ? EMPTY_CLAUSE
-      : {
-          clause: `${ROLE_ALIAS}.tenantId = :roleTenantId`,
-          params: { roleTenantId: visitTenantId },
-          isEmpty: false,
-        }
-    const rows = await this.roleRows(
-      (qb) => andCondition(andCondition(qb, built), tenant),
-      ROLE_ORDER_BY_ID_DESC,
-    )
+    const filters = withTenant(entityFilters(condition, ROLE_ENTITY_SPEC), visitTenantId)
+    const rows = await this.roleRows(filters, ROLE_ORDER_BY_ID_DESC)
     return this.viewsOf(rows)
   }
 
   /** `get?id=`：形状与 `list` 的行相同；不存在时回 `null`（不是 404）。 */
   async findOne(id: string, visitTenantId: number | null = null): Promise<RoleView | null> {
     const rows = await this.roleRows(
-      (qb) => {
-        const byId = qb.where('CAST(r.id AS TEXT) = :roleId', { roleId: id })
-        return visitTenantId === null
-          ? byId
-          : byId.andWhere('r.tenantId = :roleTenantId', { roleTenantId: visitTenantId })
-      },
+      withTenant([{ kind: 'equals', property: 'id', value: id }], visitTenantId),
       [],
       { limit: 1 },
     )
@@ -458,55 +424,49 @@ export class RoleReadService {
   }
 
   /**
-   * `page` 的条件 SQL。
+   * `page` 的判据。
    *
-   * 四组条件、四个参数，**顺序就是 `toRolePageQuery()` 的解析顺序**：
+   * 四组条件，**顺序就是 `toRolePageQuery()` 的解析顺序**：
    * `createTime` → `name` → `code` → `status`。两个都非法时先出现的先报错 ——
    * 实测 `?createTime=bad&name=x&name=y` 报 `createTime`、
    * `?name=x&name=y&status=abc` 报 `name`、`?status=abc&pageNo=abc` 报 `status`。
    * 那是**路由层**的顺序（`by call.queryParameters` 逐行委托），不在这里；
-   * 这里只负责「值已经解析好之后怎么拼 WHERE」。
+   * 这里只负责「值已经解析好之后怎么表达 WHERE」。
    *
    * `name` / `code` 走 `optionalTrim()?.let`：空串与全空白等于没给
    * （实测 `?name=` / `?name=%20` 回全 4 行），但**有内容的会先 trim 再用**
    * （`?name=%20管理%20` 与 `?name=管理` 都回 `1,3`）。
+   *
+   * `code` 在 `findPage` 里是 **ilike**（不是 `queryFields` 的 EQ）：
+   * 实测 `?code=SUPER_ADMIN` 与 `?code=super` 都回 `['1']`。
+   *
+   * `createTime` 是**闭区间**、两侧各自可选：只给起点是「>= 起点」，只给终点是
+   * 「<= 终点」。用 `gte` / `lte` 两条判据而不是让这里拼谓词：`grm-db` 的文件头
+   * 把「怎么拼谓词」收在那一处，功能包只写属性名与判据。
    */
-  private pageConditions(
+  private pageFilters(
     query: RolePageQuery,
     visitTenantId: number | null,
-  ): ConditionClause {
-    const clauses: string[] = []
-    const params: Record<string, unknown> = {}
+  ): readonly FieldFilter[] {
+    const filters: FieldFilter[] = []
     const name = trimmedOrNull(query.name)
     if (name !== null) {
-      clauses.push(likeClause(`${ROLE_ALIAS}.name`, this.db.dialect, 'pageName'))
-      params.pageName = `%${name}%`
+      filters.push({ kind: 'contains', property: 'name', value: name })
     }
     const code = trimmedOrNull(query.code)
     if (code !== null) {
-      // `code` 在 `findPage` 里是 **ilike**（不是 `queryFields` 的 EQ）：
-      // 实测 `?code=SUPER_ADMIN` 与 `?code=super` 都回 `['1']`。
-      clauses.push(likeClause(`${ROLE_ALIAS}.code`, this.db.dialect, 'pageCode'))
-      params.pageCode = `%${code}%`
+      filters.push({ kind: 'contains', property: 'code', value: code })
     }
     if (query.status !== null) {
-      clauses.push(`${ROLE_ALIAS}.status = :pageStatus`)
-      params.pageStatus = query.status
+      filters.push({ kind: 'equals', property: 'status', value: query.status })
     }
-    // `ge` / `le`，两侧各自可选：只给起点是「>= 起点」，只给终点是「<= 终点」。
     if (query.createTimeStart !== null) {
-      clauses.push(`${ROLE_ALIAS}.createTime >= :pageCreateFrom`)
-      params.pageCreateFrom = query.createTimeStart
+      filters.push({ kind: 'gte', property: 'createTime', value: query.createTimeStart })
     }
     if (query.createTimeEnd !== null) {
-      clauses.push(`${ROLE_ALIAS}.createTime <= :pageCreateTo`)
-      params.pageCreateTo = query.createTimeEnd
+      filters.push({ kind: 'lte', property: 'createTime', value: query.createTimeEnd })
     }
-    if (visitTenantId !== null) {
-      clauses.push(`${ROLE_ALIAS}.tenantId = :pageTenantId`)
-      params.pageTenantId = visitTenantId
-    }
-    return { clause: clauses.join(' AND '), params, isEmpty: clauses.length === 0 }
+    return withTenant(filters, visitTenantId)
   }
 
   /** 原始行 → 行形状（补 `status_dictText`、`menus`、`menuIds`）。 */
@@ -545,26 +505,27 @@ export class RoleReadService {
     labels: ReadonlyMap<string, string>,
   ): Promise<ReadonlyMap<string, readonly RoleMenuView[]>> {
     const roleIds = rows.map((row) => String(row.id))
-    const mappings = await this.mappingRows(
-      (qb) => qb.where(`${MAPPING_ALIAS}.roleId IN (:...roleIds)`, { roleIds }),
-    )
+    // 第一步走 `selects()`：`role_menu_mapping` 是复合主键表，建不出 ts-grm 模型
+    // （`modelOfDescriptor()` 显式拒绝）。端口按描述符取表名与列名，`roleId` /
+    // `menuId` 两个编号列自动 `cast(… as text)`，于是两条方言给同一份精确字符串。
+    const mappings = await this.db
+      .selects<MappingRow>(MAPPING_MODEL, MAPPING_PROPERTIES)
+      .whereIn('roleId', roleIds)
     if (mappings.length === 0) {
       return new Map()
     }
     const grantedBy = new Map<string, Set<string>>()
     for (const mapping of mappings) {
-      const roleId = String(mapping.role_id)
+      const roleId = String(mapping.roleId)
       const granted = grantedBy.get(roleId)
       if (granted === undefined) {
-        grantedBy.set(roleId, new Set([String(mapping.menu_id)]))
+        grantedBy.set(roleId, new Set([String(mapping.menuId)]))
       } else {
-        granted.add(String(mapping.menu_id))
+        granted.add(String(mapping.menuId))
       }
     }
-    const menuIds = [...new Set(mappings.map((mapping) => String(mapping.menu_id)))]
-    const menus = await this.menuRows(
-      (qb) => qb.where(`${MENU_ALIAS}.id IN (:...menuIds)`, { menuIds }),
-    )
+    const menuIds = [...new Set(mappings.map((mapping) => String(mapping.menuId)))]
+    const menus = await this.menuRows([{ kind: 'oneOf', property: 'id', value: menuIds }])
     const ordered = menus.map((menu) => roleMenuViewOf(menu, labels))
     const grouped = new Map<string, readonly RoleMenuView[]>()
     for (const [roleId, granted] of grantedBy) {
@@ -583,17 +544,19 @@ export class RoleReadService {
    * 是同一个 `common_status`，所以只查一次、两处共用。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
-    const rows = await this.dictionaryRows(
-      [
-        { select: `${DICT_ALIAS}.value`, as: 'value' },
-        { select: `${DICT_ALIAS}.label`, as: 'label' },
-      ],
-      (qb) => qb
-        .where(`${DICT_ALIAS}.dictType = :statusDict`, { statusDict: COMMON_STATUS_DICT })
-        // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，与
-        // 部门读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
-        .andWhere(`${DICT_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 }),
-    )
+    const rows = await this.db
+      .queries<{ readonly value: unknown; readonly label: unknown }>(
+        DICT_DATA_MODEL,
+        ['value', 'label'],
+      )
+      .list({
+        filters: [
+          { kind: 'equals', property: 'dictType', value: COMMON_STATUS_DICT },
+          // `deleted = 0`（**精确等于**，不是 `<> 1`）：照抄 Kotlin 侧既有条件，与
+          // 部门读侧同一写法；字典表取值只有 0/1，两种判据结果相同。
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 
@@ -605,70 +568,49 @@ export class RoleReadService {
    * 在结构上不可能发生 —— 它们以前是六条各自拼 SQL 的语句。
    */
   private roleRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly Ordering[] = [],
+    filters: readonly FieldFilter[],
+    orders: readonly QueryOrder[] = [],
     page?: { readonly limit: number; readonly offset?: number },
   ): Promise<RoleRow[]> {
-    return readRows<RoleRow>({
-      manager: this.db.manager(),
-      entity: ROLE_ENTITY,
-      alias: ROLE_ALIAS,
-      columns: ROLE_COLUMNS,
-      where,
-      order,
-      ...(page === undefined ? {} : { page }),
-    })
+    const port = this.rolePort()
+    if (page === undefined) {
+      return port.list({ filters, orders })
+    }
+    return port.range({ filters, orders, limit: page.limit, offset: page.offset ?? 0 })
   }
 
   /** 与 {@link roleRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
-  private roleCount(built: ConditionClause): Promise<number> {
-    return countRows({
-      manager: this.db.manager(),
-      entity: ROLE_ENTITY,
-      alias: ROLE_ALIAS,
-      where: (qb) => andCondition(qb, built),
-    })
+  private roleCount(filters: readonly FieldFilter[]): Promise<number> {
+    return this.rolePort().count({ filters })
   }
 
-  /** `role_menu_mapping` 的两列投影（授权对）。 */
-  private mappingRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-  ): Promise<{ role_id: unknown; menu_id: unknown }[]> {
-    return readRows<{ role_id: unknown; menu_id: unknown }>({
-      manager: this.db.manager(),
-      entity: MAPPING_ENTITY,
-      alias: MAPPING_ALIAS,
-      columns: MAPPING_COLUMNS,
-      where,
-    })
+  /** 角色行的唯一投影入口：属性清单只有这一份。 */
+  private rolePort(): QueryPort<RoleRow> {
+    return this.db.queries<RoleRow>(ROLE_MODEL, ROLE_PROPERTIES)
   }
 
-  /** 角色行里内联的菜单：投影固定为 {@link ROLE_MENU_COLUMNS}，**不排序**（见文件头「坑 3」）。 */
-  private menuRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-  ): Promise<RoleMenuRow[]> {
-    return readRows<RoleMenuRow>({
-      manager: this.db.manager(),
-      entity: MENU_ENTITY,
-      alias: MENU_ALIAS,
-      columns: ROLE_MENU_COLUMNS,
-      where,
-    })
+  /**
+   * 角色行里内联的菜单：投影固定为 {@link ROLE_MENU_PROPERTIES}，**不排序**
+   * （见文件头「坑 3」）。
+   */
+  private menuRows(filters: readonly FieldFilter[]): Promise<RoleMenuRow[]> {
+    return this.db.queries<RoleMenuRow>(MENU_MODEL, ROLE_MENU_PROPERTIES).list({ filters })
   }
+}
 
-  /** 字典表的小读：投影 + 条件，无排序无分页。 */
-  private dictionaryRows(
-    columns: readonly ProjectionColumn[],
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-  ): Promise<{ value: unknown; label: unknown }[]> {
-    return readRows<{ value: unknown; label: unknown }>({
-      manager: this.db.manager(),
-      entity: DICT_DATA_ENTITY,
-      alias: DICT_ALIAS,
-      columns,
-      where,
-    })
-  }
+/**
+ * 追加租户判据。
+ *
+ * 用 `equals` + **数字**值（`tenant_id` 是 `bigint` 但租户编号在 32 位以内，
+ * 见 `platform-http` 的 `visitTenantId` 声明）；`null` 表示「不过滤、看全部」。
+ */
+function withTenant(
+  filters: readonly FieldFilter[],
+  visitTenantId: number | null,
+): readonly FieldFilter[] {
+  return visitTenantId === null
+    ? filters
+    : [...filters, { kind: 'equals', property: 'tenantId', value: visitTenantId }]
 }
 
 /**
@@ -703,16 +645,16 @@ function roleViewOf(
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime)),
     code: String(row.code),
-    ...optional('dataScope', optionalInt(row.data_scope)),
+    ...optional('dataScope', optionalInt(row.dataScope)),
     ...optional('name', optionalText(row.name)),
     ...optional('remark', optionalText(row.remark)),
-    ...optional('dataScopeDeptIds', deptIdsOf(row.data_scope_dept_ids)),
+    ...optional('dataScopeDeptIds', deptIdsOf(row.dataScopeDeptIds)),
     ...optional('sort', optionalInt(row.sort)),
     status,
-    ...optional('tenantId', optionalText(row.tenant_id)),
+    ...optional('tenantId', optionalText(row.tenantId)),
     ...optional('type', optionalInt(row.type)),
     menus,
     menuIds: menus.map((menu) => menu.id),
@@ -732,13 +674,13 @@ function roleMenuViewOf(row: RoleMenuRow, labels: ReadonlyMap<string, string>): 
   const status = Number(row.status)
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    ...optional('updateTime', dateTimeText(row.update_time)),
-    ...optional('alwaysShow', optionalBool(row.always_show)),
+    createTime: dateTimeText(row.createTime) ?? '',
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
-    ...optional('componentName', optionalText(row.component_name)),
+    ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
-    ...optional('keepAlive', optionalBool(row.keep_alive)),
+    ...optional('keepAlive', optionalBool(row.keepAlive)),
     name: String(row.name),
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),
@@ -805,15 +747,15 @@ function optionalBool(value: unknown): boolean | undefined {
  * - 角色的 7 条**全是标量**：没有 `leafFlag` 这种布尔、没有 id 视图别名；
  * - `code` 是 **EQ**（`?code=super` 回 0 行），而 `page` 上同一个 `code` 是 ilike。
  */
-const ROLE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'code', column: 'r.code', kind: 'text', errorName: 'code' },
-  { parameter: 'dataScope', column: 'r.dataScope', kind: 'int', errorName: 'dataScope' },
+const ROLE_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'code', property: 'code', kind: 'text', errorName: 'code' },
+  { parameter: 'dataScope', property: 'dataScope', kind: 'int', errorName: 'dataScope' },
   // `like` 而不是 `text`：`name` 是 LIKE(ANYWHERE)，`?name=管理` 回 2 行。
-  { parameter: 'name', column: 'r.name', kind: 'like', errorName: 'name' },
-  { parameter: 'remark', column: 'r.remark', kind: 'text', errorName: 'remark' },
-  { parameter: 'sort', column: 'r.sort', kind: 'int', errorName: 'sort' },
-  { parameter: 'status', column: 'r.status', kind: 'int', errorName: 'status' },
-  { parameter: 'type', column: 'r.type', kind: 'int', errorName: 'type' },
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'remark', property: 'remark', kind: 'text', errorName: 'remark' },
+  { parameter: 'sort', property: 'sort', kind: 'int', errorName: 'sort' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
+  { parameter: 'type', property: 'type', kind: 'int', errorName: 'type' },
 ]
 
 /**
@@ -828,24 +770,24 @@ const ROLE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * - `menus`（`@ManyToMany`）与 `menuIds`（id 视图别名）**不参与**，但形状仍要校验；
  * - `updater` / `creator` 是 `BaseAudit` 的关联 → 不参与，形状仍要校验。
  */
-const ENTITY_SCALARS: Readonly<Record<string, EntityScalar>> = {
-  code: { column: 'r.code', kind: 'text' },
-  createTime: { column: 'r.createTime', kind: 'datetime' },
-  dataScope: { column: 'r.dataScope', kind: 'int' },
-  dataScopeDeptIds: { column: 'r.dataScopeDeptIds', kind: 'longset' },
-  id: { column: 'r.id', kind: 'long' },
-  name: { column: 'r.name', kind: 'text' },
-  remark: { column: 'r.remark', kind: 'text' },
-  sort: { column: 'r.sort', kind: 'int' },
-  status: { column: 'r.status', kind: 'int' },
-  tenantId: { column: 'r.tenantId', kind: 'long' },
-  type: { column: 'r.type', kind: 'int' },
-  updateTime: { column: 'r.updateTime', kind: 'datetime' },
+const ROLE_ENTITY_SCALARS: Readonly<Record<string, EntityFilterScalar>> = {
+  code: { property: 'code', kind: 'text' },
+  createTime: { property: 'createTime', kind: 'datetime' },
+  dataScope: { property: 'dataScope', kind: 'int' },
+  dataScopeDeptIds: { property: 'dataScopeDeptIds', kind: 'longset' },
+  id: { property: 'id', kind: 'long' },
+  name: { property: 'name', kind: 'text' },
+  remark: { property: 'remark', kind: 'text' },
+  sort: { property: 'sort', kind: 'int' },
+  status: { property: 'status', kind: 'int' },
+  tenantId: { property: 'tenantId', kind: 'long' },
+  type: { property: 'type', kind: 'int' },
+  updateTime: { property: 'updateTime', kind: 'datetime' },
 }
 
 /** 角色这张表的完整 `buildCondition` 判据表。 */
-const ROLE_ENTITY_SPEC: EntityConditionSpec = {
-  scalars: ENTITY_SCALARS,
+const ROLE_ENTITY_SPEC: EntityFilterSpec = {
+  scalars: ROLE_ENTITY_SCALARS,
   ignored: {
     // id 视图别名：Jackson 读成 id-only 关联，`supportsEntityCondition()` 跳过它。
     // 形状仍要校验 —— `{"menuIds":1}` 是 400、`{"menuIds":[{}]}` 也是 400。

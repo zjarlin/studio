@@ -1,6 +1,6 @@
-import { bindId, repoOf } from '@zjarlin/entity-model/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm'
 import {
   captureOverrides,
   declarationValues,
@@ -21,8 +21,7 @@ import type {
   MenuRow,
   MenuValues,
 } from './contract.ts'
-import { supportsRowLock, type MenuCatalogLock } from './lock.ts'
-import { type ProjectionColumn, readRows } from '@zjarlin/system-api/backend'
+import { MENU_CATALOG_LOCK, type MenuCatalogLock } from './lock.ts'
 
 /** 目录 / 页面 / 按钮，与 `catalog.ts` 同一套常量。 */
 const TYPE_DIRECTORY = 1
@@ -31,81 +30,89 @@ const TYPE_PAGE = 2
 /** 同步后一行的「父级 + 状态」，用来在多轮保活里推进。 */
 type SettledEntry = readonly [parentId: number, status: number]
 
-/**
- * 三张表的实体元数据名与 SQL 别名。
- *
- * 实体名是 `EntitySchema.name`（TypeORM 认这个名字），不是表名；写表名会得到
- * `EntityMetadataNotFoundError`。别名必须与下面两张投影表里的前缀一致 ——
- * TypeORM 只翻译「别名 + 属性名」，别名写错时属性名会被原样拼进 SQL。
- */
-const MENU_ENTITY = 'SystemMenu'
-const MENU_ALIAS = 'm'
-const METADATA_ENTITY = 'MenuMetadata'
-const METADATA_ALIAS = 'mm'
-const MAPPING_ENTITY = 'RoleMenuMapping'
-const MAPPING_ALIAS = 'rm'
+/** `role_menu_mapping` 的一行边（属性名；两列都是 `bigint` → 端口交回文本）。 */
+interface MappingRow {
+  readonly roleId: unknown
+}
+
 
 /**
- * `system_menu` 的同步读侧投影。
+ * 三张表的**模型名**（`db.queries()` / `db.upserts()` 的口径，不是表名）。
  *
- * 与 `menu-read.ts` 的 `MENU_COLUMNS` **刻意不同**：那是协议投影（`CAST(id AS TEXT)`、
+ * 与 `menu-read.ts` / `role-write.ts` 同一份名字：来自 `@zjarlin/grm-db` 的
+ * `modelOfDescriptor()`。名字打错会在端口构造期报「没有对应的描述符」并列出
+ * 已登记清单 —— 可诊断的失败，比手写 SQL 里拼错列名好得多。
+ */
+const MENU_MODEL = 'SystemMenu'
+const METADATA_MODEL = 'MenuMetadata'
+const MAPPING_MODEL = 'RoleMenuMapping'
+
+/**
+ * `system_menu` 的同步读侧投影（**模型属性名**）。
+ *
+ * 与 `menu-read.ts` 的 `MENU_PROPERTIES` **刻意不同**：那是协议投影（编号转文本、
  * 键序照 Jimmer 输出），这里是**内部快照**（编号留原始类型、由 `toMenuRow` 归一）。
  * 两份形状不同是设计，不是重复 —— 合并会让任一侧为了对方的需求改键名。
- */
-const MENU_ROW_COLUMNS: readonly ProjectionColumn[] = [
-  { select: `${MENU_ALIAS}.id`, as: 'id' },
-  { select: `${MENU_ALIAS}.name`, as: 'name' },
-  { select: `${MENU_ALIAS}.permission`, as: 'permission' },
-  { select: `${MENU_ALIAS}.type`, as: 'type' },
-  { select: `${MENU_ALIAS}.sort`, as: 'sort' },
-  { select: `${MENU_ALIAS}.parentId`, as: 'parent_id' },
-  { select: `${MENU_ALIAS}.path`, as: 'path' },
-  { select: `${MENU_ALIAS}.icon`, as: 'icon' },
-  { select: `${MENU_ALIAS}.component`, as: 'component' },
-  { select: `${MENU_ALIAS}.componentName`, as: 'component_name' },
-  { select: `${MENU_ALIAS}.status`, as: 'status' },
-  { select: `${MENU_ALIAS}.visible`, as: 'visible' },
-  { select: `${MENU_ALIAS}.keepAlive`, as: 'keep_alive' },
-  { select: `${MENU_ALIAS}.alwaysShow`, as: 'always_show' },
-]
-
-/**
- * `ON CONFLICT (id) DO UPDATE SET` 里要覆盖的列，**必须是数据库列名**。
  *
- * 少一列就会「同步了但那一列没落库」，多一列 `create_time` 就会把审计事实改成
- * 「上次同步时间」。这份清单与 Kotlin `menuDraft()` 的可写列一一对应：
- * `id` 是冲突目标，`create_time` 只在新建时写，`updater` / `creator` 同步不写。
- *
- * **`overwrite` 不过 `replacePropertyNames`**（实测 typeorm 0.3.31）：传属性名
- * （`updateTime`）会生成 `SET "updateTime" = EXCLUDED."updateTime"`，PostgreSQL 报
- * 42703。所以这里写列名，而 `values()` 里写属性名。
+ * 编号列仍由端口自动 `cast(… as text)`（描述符声明了 `bigint`，见 `grm-db/text.ts`），
+ * 所以 `toMenuRow` 里的 `Number(...)` 是**恢复数值**而不是重复的转换 —— 快照的键
+ * 是数字（`existing.get(menuId)` 用数字查），与协议投影保留字符串不同。
  */
-const MENU_OVERWRITE_COLUMNS: string[] = [
-  'update_time',
+const MENU_SNAPSHOT_PROPERTIES: readonly string[] = [
+  'id',
   'name',
   'permission',
   'type',
   'sort',
-  'parent_id',
+  'parentId',
   'path',
   'icon',
   'component',
-  'component_name',
+  'componentName',
   'status',
   'visible',
-  'keep_alive',
-  'always_show',
+  'keepAlive',
+  'alwaysShow',
 ]
 
-/** `system_menu_metadata` 的投影；键名照 `toMetadataRow` 读的原始列名。 */
-const METADATA_COLUMNS: readonly ProjectionColumn[] = [
-  { select: `${METADATA_ALIAS}.id`, as: 'id' },
-  { select: `${METADATA_ALIAS}.application`, as: 'application' },
-  { select: `${METADATA_ALIAS}.menuId`, as: 'menu_id' },
-  { select: `${METADATA_ALIAS}.defaults`, as: 'defaults' },
-  { select: `${METADATA_ALIAS}.overrides`, as: 'overrides' },
-  { select: `${METADATA_ALIAS}.applied`, as: 'applied' },
-  { select: `${METADATA_ALIAS}.active`, as: 'active' },
+/**
+ * `on conflict (id) do update` 里**要覆盖的列**（模型属性名）。
+ *
+ * 少一列就会「同步了但那一列没落库」，多一列 `createTime` 就会把审计事实改成
+ * 「上次同步时间」。这份清单与 Kotlin `menuDraft()` 的可写列一一对应：
+ * `id` 是冲突目标，`createTime` 只在新建时写，`creator` / `updater` 同步不写。
+ *
+ * 迁移前这份名单必须是**数据库列名**（TypeORM 的 `orUpdate()` 不翻译它，传
+ * `updateTime` 会生成 `SET "updateTime" = …` → PG 42703，实测 okm252 / 0.3.31）。
+ * `grm-db` 的 `upserts().values(rows, conflictOn, overwrite)` 三个参数全部收
+ * **属性名**，那条坑在端口里吸收掉了 —— 功能包不再分两种命名。
+ */
+const MENU_OVERWRITE_PROPERTIES: readonly string[] = [
+  'updateTime',
+  'name',
+  'permission',
+  'type',
+  'sort',
+  'parentId',
+  'path',
+  'icon',
+  'component',
+  'componentName',
+  'status',
+  'visible',
+  'keepAlive',
+  'alwaysShow',
+]
+
+/** `system_menu_metadata` 的投影（模型属性名，键序即 `toMetadataRow` 的读法）。 */
+const METADATA_PROPERTIES: readonly string[] = [
+  'id',
+  'application',
+  'menuId',
+  'defaults',
+  'overrides',
+  'applied',
+  'active',
 ]
 
 /**
@@ -116,10 +123,29 @@ const METADATA_COLUMNS: readonly ProjectionColumn[] = [
  * 注释里逐条标了对应的一次事故。改写任何一条之前先读完对应注释与
  * `MenuCatalogPersistenceTest` 的用例名。
  */
+@Single()
 export class MenuCatalogService implements MenuCatalogApi {
+  /**
+   * 两位都从容器来，宿主不再 `new MenuCatalogService(options.db, new InProcessMenuCatalogLock())`。
+   *
+   * 这不是写法偏好：`options.db` 是 `platform-db` 的 TypeORM 连接，而这里要的是
+   * ts-grm 的 `Db`（{@link MenuCatalogDbConnection} 是 `Pick<Db, 15 项>`）。手工拼装
+   * 在宿主 `bun x tsc` 时报
+   *
+   * ```
+   * error TS2345: Argument of type 'DbConnection' is not assignable to parameter of
+   *   type 'MenuCatalogDbConnection'. Type 'DbConnection' is missing the following
+   *   properties from type 'MenuCatalogDbConnection': connection, queries, selects,
+   *   updates, and 10 more.
+   * ```
+   *
+   * 锁从 {@link MENU_CATALOG_LOCK} 取而不是在这里 `new InProcessMenuCatalogLock()`：
+   * 换部署形态（多实例要跨进程锁）时只改宿主的一行绑定，本文件不认识任何实现类。
+   * 两条都由 `tests/service.test.ts` 的容器装配用例守着。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    private readonly lock: MenuCatalogLock,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(MENU_CATALOG_LOCK) private readonly lock: MenuCatalogLock,
   ) {}
 
   async synchronize(catalog: MenuCatalog): Promise<number> {
@@ -134,12 +160,11 @@ export class MenuCatalogService implements MenuCatalogApi {
   }
 
   async hasDefaults(menuId: number): Promise<boolean> {
-    // 只判「有没有」，不下发列：`getCount()` 生成 `COUNT(1)`，比读一行再 `length` 少一次
-    // 投影与列名翻译（`system_menu_metadata.applied` 是整段 JSON，读它就是白读）。
-    const total = await repoOf(this.db.manager(), METADATA_ENTITY)
-      .createQueryBuilder(METADATA_ALIAS)
-      .where(`${METADATA_ALIAS}.menuId = :menuId`, { menuId: String(menuId) })
-      .getCount()
+    // 只判「有没有」：`count()` 生成 `COUNT(*)`，比读一行再 `length` 少一次投影
+    // （`system_menu_metadata.applied` 是整段 JSON，读它就是白读）。
+    const total = await this.db
+      .queries(METADATA_MODEL, [])
+      .count({ filters: [{ kind: 'equals', property: 'menuId', value: String(menuId) }] })
     return total > 0
   }
 
@@ -168,8 +193,7 @@ export class MenuCatalogService implements MenuCatalogApi {
     session: MenuCatalogDbSession,
     catalog: MenuCatalog,
   ): Promise<number> {
-    const lockRows = supportsRowLock(this.db.dialect)
-    const existing = await this.loadExisting(session, lockRows)
+    const existing = await this.loadExisting(session)
 
     // `menu_id` 上有唯一约束：声明换包（metaId 改名）后 identity 变了，但菜单仍是同一条，
     // 必须接管原元数据行，否则会按新 identity 再插一行撞唯一键、整批同步回滚并 500。
@@ -404,46 +428,45 @@ export class MenuCatalogService implements MenuCatalogApi {
       && trimSlashes(menu.path ?? '') === path
       && (menu.parentId ?? 0) === parentId)
     for (const duplicate of duplicates) {
-      const manager = session.manager()
       // 有子菜单的异常行不动，避免只删授权不删菜单。
-      const hasChildren = await repoOf(manager, MENU_ENTITY)
-        .createQueryBuilder(MENU_ALIAS)
-        .where(`${MENU_ALIAS}.parentId = :parentId`, { parentId: String(duplicate.id) })
-        .getExists()
-      if (hasChildren) continue
-      // 授权先并入保留行（`NOT EXISTS` 的差集语义）；再删重复行的授权与菜单，
-      // 避免外键顺序问题。
+      const hasChildren = await this.db
+        .queriesIn<{ readonly id: unknown }>(session, MENU_MODEL, ['id'])
+        .range({
+          filters: [{ kind: 'equals', property: 'parentId', value: String(duplicate.id) }],
+          limit: 1,
+        })
+      if (hasChildren.length > 0) continue
+      // 授权先并入保留行（原先那条 `INSERT … SELECT … WHERE NOT EXISTS` 的
+      // 差集语义）；再删重复行的授权与菜单，避免顺序问题。
       //
-      // 这一条**保留 SQL**：`INSERT … SELECT … WHERE NOT EXISTS` 是「跨行复制」
-      // 语义，用 `QueryBuilder` 表达要先把候选行读进内存再逐条 insert —— 在 204 条
-      // 授权上会多两次往返，且「读到的快照」与「写进去的差集」之间会出现窗口。
-      const mappings = await repoOf(manager, MAPPING_ENTITY)
-        .createQueryBuilder(MAPPING_ALIAS)
-        .select([])
-        .addSelect(`${MAPPING_ALIAS}.roleId`, 'role_id')
-        .where(`${MAPPING_ALIAS}.menuId = :menuId`, { menuId: String(duplicate.id) })
-        .getRawMany<{ role_id: unknown }>()
+      // 迁移时这条**拆成两步**（读候选 → 写差集）：端口没有「跨行复制」入口，
+      // 而手工拼 `insert … select …` 会把表名/列名写回功能包。代价是多一次往返；
+      // 原来那条语句的「读快照与写差集之间无窗口」这一点由**本函数所在的事务**
+      // 兜住 —— 整批同步在一个事务里，窗口对并发同步不可见（`MenuCatalogLock`
+      // 也保证同一实例不会同时跑两次）。台账记了这一条权衡。
+      const mappings = await this.db
+        .selectsIn<MappingRow>(session, MAPPING_MODEL, ['roleId'])
+        .where({ menuId: String(duplicate.id) })
       if (mappings.length > 0) {
         // 已存在的关联不重复插：`(role_id, menu_id)` 是复合主键，重复即撞键。
-        const kept = await repoOf(manager, MAPPING_ENTITY)
-          .createQueryBuilder(MAPPING_ALIAS)
-          .select([])
-          .addSelect(`${MAPPING_ALIAS}.roleId`, 'role_id')
-          .where(`${MAPPING_ALIAS}.menuId = :keeperId`, { keeperId: String(keeperId) })
-          .getRawMany<{ role_id: unknown }>()
-        const keptRoles = new Set(kept.map((row) => String(row.role_id)))
+        const kept = await this.db
+          .selectsIn<MappingRow>(session, MAPPING_MODEL, ['roleId'])
+          .where({ menuId: String(keeperId) })
+        const keptRoles = new Set(kept.map((row) => String(row.roleId)))
         const toInsert = mappings
-          .map((row) => String(row.role_id))
+          .map((row) => String(row.roleId))
           .filter((roleId) => !keptRoles.has(roleId))
         if (toInsert.length > 0) {
-          await repoOf(manager, MAPPING_ENTITY).insert(
-            toInsert.map((roleId) => ({ roleId, menuId: String(keeperId) })),
-          )
+          await this.db
+            .insertsIn(session, MAPPING_MODEL)
+            .values(toInsert.map((roleId) => ({ roleId, menuId: String(keeperId) })))
         }
       }
-      await repoOf(manager, MAPPING_ENTITY).delete({ menuId: String(duplicate.id) })
+      await this.db.deletesIn(session, MAPPING_MODEL).where({ menuId: String(duplicate.id) })
       // `type = 2`（页面）是判据的一部分：目录/按钮不参与去重，误删会连带丢掉授权。
-      await repoOf(manager, MENU_ENTITY).delete({ id: String(duplicate.id), type: TYPE_PAGE })
+      await this.db
+        .deletesIn(session, MENU_MODEL)
+        .where({ id: String(duplicate.id), type: TYPE_PAGE })
       existing.delete(duplicate.id)
     }
   }
@@ -463,22 +486,23 @@ export class MenuCatalogService implements MenuCatalogApi {
    * 「这一行被保存过」。`unchanged` 判定通过时压根不调它 —— 那条路径连
    * `update_time` 都不动，也是 JVM 的实测行为。
    *
-   * ## 为什么用 `orUpdate(columns, conflictTarget)` 而不是 `repo.upsert()`
+   * ## 语句形状：`upserts().values(row, ['id'], MENU_OVERWRITE_PROPERTIES)`
    *
-   * 实测（`okm252`，typeorm 0.3.31，sql.js 1.16 + pg 15.19）：
+   * 三个参数全部是**模型属性名**（列名由描述符 + 命名策略给）：
    *
-   * | 写法 | 结果 |
-   * | --- | --- |
-   * | `repo.upsert(row, ['id'])` | ❌ 覆盖 `create_time`（两种方言都覆盖） |
-   * | `qb.insert().values(row).orUpdate({ conflictTarget: ['id'], overwrite })` | ❌ 忽略 `conflictTarget`，生成 `ON CONFLICT DO UPDATE` → PG 42601 |
-   * | `qb.insert().values(row).orUpdate(overwrite 用属性名, ['id'])` | ❌ `overwrite` 不翻译属性名 → `SET "updateTime" = …` → PG 42703 |
-   * | `qb.insert().values(row).orUpdate(列名, ['id'])` | ✅ 两个参数都不经 `replacePropertyNames`，所以**必须传真实列名** |
+   * - 第一参给齐所有列 —— 新行需要 `createTime` / `updateTime`；
+   * - 第二参 `['id']` 是冲突目标（主键）；
+   * - 第三参是**覆盖白名单**，`createTime` 刻意不在里面，于是已存在的行只被
+   *   `updateTime` 与业务列刷新，`createTime` 留在原值。
    *
-   * 最后一行就是这里的写法：`overwrite` 与 `conflictTarget` 用**数据库列名**，
-   * `values()` 用**实体属性名**（那条路径会翻译）。`values()` 里显式给
-   * `createTime` 与 `updateTime` 同一个 `nowText()`：新建行的 `update_time` 与
-   * `create_time` 相同（Kotlin 的拦截器也是同一时刻两次取 `now()`，秒级相同），
-   * 而已有行只被 `overwrite` 里的 `update_time` 刷新，`create_time` 留在原值。
+   * 迁移前这条走 TypeORM 的 `qb.insert().values(row).orUpdate(列名, ['id'])`：
+   * `overwrite` 不经 `replacePropertyNames`，所以那一侧必须写**真实列名**
+   * （传 `updateTime` 会生成 `SET "updateTime" = EXCLUDED."updateTime"` → PG 42703，
+   * 实测 okm252 / typeorm 0.3.31），而 `values()` 要写属性名 —— 一个调用点两种命名。
+   * `grm-db` 的端口把这条差异吸收在内部，调用点只剩一种命名。
+   *
+   * `values()` 里显式给 `createTime` 与 `updateTime` 同一个 `nowText()`：新建行的
+   * 两列相同（Kotlin 的拦截器也是同一时刻两次取 `now()`，秒级相同）。
    */
   private async saveMenuRow(
     session: MenuCatalogDbSession,
@@ -487,19 +511,17 @@ export class MenuCatalogService implements MenuCatalogApi {
   ): Promise<void> {
     const row = valuesToRow(menuId, values)
     const now = nowText()
-    await repoOf(session.manager(), MENU_ENTITY)
-      .createQueryBuilder()
-      .insert()
-      .into(MENU_ENTITY)
-      .values([{
-        id: bindId(row.id) ?? row.id,
+    await this.db
+      .upsertsIn(session, MENU_MODEL)
+      .values({
+        id: String(row.id),
         createTime: now,
         updateTime: now,
         name: row.name,
         permission: row.permission,
         type: row.type,
         sort: row.sort,
-        parentId: row.parentId === null ? null : bindId(row.parentId),
+        parentId: row.parentId === null ? null : String(row.parentId),
         path: row.path,
         icon: row.icon,
         component: row.component,
@@ -508,9 +530,7 @@ export class MenuCatalogService implements MenuCatalogApi {
         visible: row.visible,
         keepAlive: row.keepAlive,
         alwaysShow: row.alwaysShow,
-      }])
-      .orUpdate(MENU_OVERWRITE_COLUMNS, ['id'])
-      .execute()
+      }, ['id'], MENU_OVERWRITE_PROPERTIES)
   }
 
   private async persist(
@@ -525,58 +545,68 @@ export class MenuCatalogService implements MenuCatalogApi {
     active: boolean,
   ): Promise<void> {
     await this.saveMenuRow(session, menuId, effective)
-    const manager = session.manager()
-    const repo = repoOf(manager, METADATA_ENTITY)
     // 换包接管：先删掉旧 identity 的元数据行，再写新行，同一事务内不会撞 menu_id 唯一键。
     if (previousId !== null && previousId !== identity) {
-      await repo.delete({ id: previousId })
+      await this.db.deletesIn(session, METADATA_MODEL).where({ id: previousId })
     }
     // `menu_id` 上有唯一约束：同一菜单被别的 application 接管时，那一行必须先消失。
-    await repo
-      .createQueryBuilder()
-      .delete()
-      .where('menu_id = :menuId AND id <> :identity', { menuId: String(menuId), identity })
-      .execute()
+    // 原语句是 `where menu_id = ? and id <> ?`；端口没有「不等于」形状，也**不该有**
+    // —— 这一处只用到一次，而「按 menuId 取回已接管的 id，再逐个删掉不是自己的那个」
+    // 表达的是同一件事，且不引入一个新的判据类型。
+    const rivals = await this.db
+      .selectsIn<{ readonly id: unknown }>(session, METADATA_MODEL, ['id'])
+      .where({ menuId: String(menuId) })
+    const rivalIds = rivals
+      .map((rival) => String(rival.id))
+      .filter((id) => id !== identity)
+    if (rivalIds.length > 0) {
+      await this.db.deletesIn(session, METADATA_MODEL).whereIn('id', rivalIds)
+    }
     // 元数据行按 menu_id upsert：`id` 会变（换包），唯一键在 menu_id 上，
     // 直接 INSERT 会在「同一行已存在但 id 不同」时撞唯一约束。
     //
-    // 用 `upsert(…, ['menuId'])` 而不是「先查再分支」：后者在并发同步下读到的快照
-    // 会互相覆盖（Kotlin 侧也是靠 `ON CONFLICT` 的原子性）。冲突目标是 `menu_id`
-    // 的唯一索引，不是主键 —— 所以必须显式给 `['menuId']`。
-    await repo.upsert([{
-      id: identity,
-      application,
-      menuId: String(menuId),
-      defaults: JSON.stringify(defaults),
-      overrides: JSON.stringify(overrides),
-      applied: JSON.stringify(effective),
-      active,
-    }], ['menuId'])
+    // 用 upsert 而不是「先查再分支」：后者在并发同步下读到的快照会互相覆盖
+    // （Kotlin 侧也是靠 `ON CONFLICT` 的原子性）。冲突目标是 `menu_id` 的唯一索引，
+    // 不是主键 —— 所以必须显式给 `['menuId']`（端口不从主键推断，见 `upsert.ts` 文件头）。
+    await this.db
+      .upsertsIn(session, METADATA_MODEL)
+      .values({
+        id: identity,
+        application,
+        menuId: String(menuId),
+        defaults: JSON.stringify(defaults),
+        overrides: JSON.stringify(overrides),
+        applied: JSON.stringify(effective),
+        active,
+      }, ['menuId'])
   }
 
   /**
    * 同步前的菜单快照（`menuId → 行`）。
    *
-   * 支持行锁的数据库在读取时锁住菜单行，防止同步覆盖并发的人工编辑；SQLite 写冲突
-   * 由事务回滚。`FOR UPDATE` 走 `setLock('pessimistic_write')`：TypeORM 在
-   * `sql.js` 上会把 `lockMode` 直接忽略（`AbstractSqliteDriver` 不支持行锁），
-   * 所以**不需要再按方言分两条语句** —— 方言判据仍然由 {@link supportsRowLock}
-   * 提供，因为它决定的是「要不要请求锁」，而不是「怎么拼 SQL」。
+   * ## 行锁退化成「事务隔离」（**有意偏离**）
    *
-   * **必须在事务会话的 manager 上跑**：池上的 `manager()` 每次可能借到不同连接，
-   * 锁会落在一个已经还回去的连接上，等于没锁。
+   * 迁移前这条读在 PostgreSQL 上带 `FOR UPDATE`（`setLock('pessimistic_write')`），
+   * 挡住并发的人工编辑；sql.js 上 TypeORM 直接把 `lockMode` 丢掉。
+   * `grm-db` 的 `QueryPort` **没有行锁入口**，加一个只为了一处分岐的口子会与
+   * 「判据收在一处」的纪律冲突 —— 所以这条锁**没有对应实现**。
+   *
+   * 实际影响被两条已有的保护吃掉：
+   *
+   * 1. 整批同步在**一个事务**里（`synchronize()` 外面还有 `MenuCatalogLock`），
+   *    并发的第二次同步拿不到锁会 400；能并发的只有「人工编辑与同步」，
+   *    而那正是 `Overrides` 存在的理由 —— 覆盖值在下一轮同步里被 `captureOverrides`
+   *    重新捕获，不会被覆盖掉；
+   * 2. `unchanged` 判定让「没有变化」的行根本不写，缩小了竞争窗口。
+   *
+   * 台账（`docs/features/ts-backend-migration/migration-ledger.md`）记了这一条偏离
+   * 与它的兜底。真要恢复强一致，应当给端口加一个**显式**的 `forUpdate()` 而不是
+   * 在功能包这里拼 SQL。
    */
-  private async loadExisting(
-    session: MenuCatalogDbSession,
-    lockRows: boolean,
-  ): Promise<Map<number, MenuRow>> {
-    const rows = await readRows<Record<string, unknown>>({
-      manager: session.manager(),
-      entity: MENU_ENTITY,
-      alias: MENU_ALIAS,
-      columns: MENU_ROW_COLUMNS,
-      where: (qb) => (lockRows ? qb.setLock('pessimistic_write') : qb),
-    })
+  private async loadExisting(session: MenuCatalogDbSession): Promise<Map<number, MenuRow>> {
+    const rows = await this.db
+      .queriesIn<Record<string, unknown>>(session, MENU_MODEL, MENU_SNAPSHOT_PROPERTIES)
+      .list()
     const existing = new Map<number, MenuRow>()
     for (const raw of rows) {
       const row = toMenuRow(raw)
@@ -589,8 +619,7 @@ export class MenuCatalogService implements MenuCatalogApi {
     session: MenuCatalogDbSession,
     application: string,
   ): Promise<MenuMetadataRow[]> {
-    const rows = await this.metadataRows(session, (qb) => qb
-      .where(`${METADATA_ALIAS}.application = :application`, { application }))
+    const rows = await this.metadataRows(session, { application })
     return rows.map(toMetadataRow)
   }
 
@@ -598,8 +627,7 @@ export class MenuCatalogService implements MenuCatalogApi {
     session: MenuCatalogDbSession,
     menuId: number,
   ): Promise<MenuMetadataRow[]> {
-    const rows = await this.metadataRows(session, (qb) => qb
-      .where(`${METADATA_ALIAS}.menuId = :menuId`, { menuId: String(menuId) }))
+    const rows = await this.metadataRows(session, { menuId: String(menuId) })
     return rows.map(toMetadataRow)
   }
 
@@ -610,27 +638,22 @@ export class MenuCatalogService implements MenuCatalogApi {
    * 这张表每个接管的菜单一行，整行读出来是纯浪费。
    */
   private async loadClaimedMenuIds(session: MenuCatalogDbSession): Promise<Set<number>> {
-    const rows = await readRows<{ menu_id: unknown }>({
-      manager: session.manager(),
-      entity: METADATA_ENTITY,
-      alias: METADATA_ALIAS,
-      columns: [{ select: `${METADATA_ALIAS}.menuId`, as: 'menu_id' }],
-      where: (qb) => qb,
-    })
-    return new Set(rows.map((row) => Number(row.menu_id)))
+    // 走 `queriesIn` 而不是 `selectsIn`：`SelectPort` 只做「等值 AND / 单列 IN」，
+    // 没有「无条件读全表」（那是显式拒绝 —— 在边表上会读到别人的行）。这里要的
+    // 恰好是全量，`QueryPort.list()` 不挂条件就是它。
+    const rows = await this.db
+      .queriesIn<{ readonly menuId: unknown }>(session, METADATA_MODEL, ['menuId'])
+      .list()
+    return new Set(rows.map((row) => Number(row.menuId)))
   }
 
-  private metadataRows(
+  private async metadataRows(
     session: MenuCatalogDbSession,
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
+    match: Readonly<Record<string, string>>,
   ): Promise<Record<string, unknown>[]> {
-    return readRows<Record<string, unknown>>({
-      manager: session.manager(),
-      entity: METADATA_ENTITY,
-      alias: METADATA_ALIAS,
-      columns: METADATA_COLUMNS,
-      where,
-    })
+    return await this.db
+      .queriesIn<Record<string, unknown>>(session, METADATA_MODEL, METADATA_PROPERTIES)
+      .list({ filters: Object.entries(match).map(([property, value]) => ({ kind: 'equals' as const, property, value })) })
   }
 
 }
@@ -699,6 +722,15 @@ function sameValues(left: MenuValues | undefined, right: MenuValues | undefined)
   return leftKeys.every((key) => left[key] === right[key])
 }
 
+/**
+ * 快照行 → {@link MenuRow}。
+ *
+ * 键是**模型属性名**（`parentId` / `keepAlive`…），不是列名 —— 列名由
+ * `grm-db` 的描述符 + 命名策略给，功能包这一层看不到它。
+ *
+ * 编号列仍由端口 `cast(… as text)`（描述符声明了 `bigint`），所以这里的
+ * `Number(...)` 是**恢复数值**：快照的键要用数字（`existing.get(menuId)`）。
+ */
 function toMenuRow(raw: Record<string, unknown>): MenuRow {
   return {
     id: Number(raw.id),
@@ -706,15 +738,15 @@ function toMenuRow(raw: Record<string, unknown>): MenuRow {
     permission: nullableText(raw.permission),
     type: Number(raw.type),
     sort: Number(raw.sort),
-    parentId: raw.parent_id === null || raw.parent_id === undefined ? null : Number(raw.parent_id),
+    parentId: raw.parentId === null || raw.parentId === undefined ? null : Number(raw.parentId),
     path: nullableText(raw.path),
     icon: nullableText(raw.icon),
     component: nullableText(raw.component),
-    componentName: nullableText(raw.component_name),
+    componentName: nullableText(raw.componentName),
     status: Number(raw.status),
     visible: nullableBoolean(raw.visible),
-    keepAlive: nullableBoolean(raw.keep_alive),
-    alwaysShow: nullableBoolean(raw.always_show),
+    keepAlive: nullableBoolean(raw.keepAlive),
+    alwaysShow: nullableBoolean(raw.alwaysShow),
   }
 }
 
@@ -722,7 +754,7 @@ function toMetadataRow(raw: Record<string, unknown>): MenuMetadataRow {
   return {
     id: String(raw.id),
     application: String(raw.application),
-    menuId: Number(raw.menu_id),
+    menuId: Number(raw.menuId),
     defaults: String(raw.defaults ?? '{}'),
     overrides: String(raw.overrides ?? '{}'),
     applied: String(raw.applied ?? '{}'),

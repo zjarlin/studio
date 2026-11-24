@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import { MenuReadService, type MenuNodeView } from '../backend/index.ts'
 import { insertMenu, openSqlite } from './support/database.ts'
@@ -17,11 +18,11 @@ import { insertMenu, openSqlite } from './support/database.ts'
  * 改 SQL 只该让这一份变红。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -33,10 +34,11 @@ afterEach(async () => {
  * 只保留读侧真正查的三列（`dict_type` / `value` / `label`）加逻辑删除列，
  * 多建的列会让人误以为读侧依赖它们。
  */
-async function harness(): Promise<{ readonly db: DbConnection; readonly read: MenuReadService }> {
-  const db = await openSqlite()
-  opened.push(db)
-  await db.query(
+async function harness(): Promise<{ readonly db: Db; readonly read: MenuReadService }> {
+  const handle = await openSqlite()
+  opened.push(handle)
+  const db = handle.db
+  await query(db, 
     `CREATE TABLE system_dict_data (
       id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
       value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
@@ -47,19 +49,19 @@ async function harness(): Promise<{ readonly db: DbConnection; readonly read: Me
 
 /** 写一行 `common_status` 标签，编号照抄迁移脚本 `V20260926_120003`。 */
 async function insertStatusLabel(
-  db: DbConnection,
+  db: Db,
   id: string,
   value: string,
   label: string,
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
     [id, 'common_status', label, value],
   )
 }
 
 /** 默认种子的两行；真实迁移脚本里就是这两条。 */
-async function insertCommonStatus(db: DbConnection): Promise<void> {
+async function insertCommonStatus(db: Db): Promise<void> {
   await insertStatusLabel(db, '8100000000000', '0', '关闭')
   await insertStatusLabel(db, '8100000000001', '1', '开启')
 }
@@ -252,7 +254,7 @@ describe('status_dictText', () => {
 
     // 改了字典行，文案必须跟着变 —— 这条挡住「写死 {1:'开启'}」的实现，
     // 也挡住「只读了一次就缓存住」的实现。
-    await db.query(
+    await query(db, 
       `UPDATE system_dict_data SET label = ? WHERE dict_type = 'common_status' AND value = '1'`,
       ['启用'],
     )
@@ -264,7 +266,7 @@ describe('status_dictText', () => {
     const { db, read } = await harness()
     // `deleted = 1` 的行即使 value 命中也不能用来翻译：字典管理页删掉一条后，
     // 菜单标签必须回到「没有标签」，而不是继续显示已删除的文案。
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dict_data (id, dict_type, label, value, deleted)
        VALUES (?, 'common_status', ?, '1', 1)`,
       ['1', '已删除的开启'],

@@ -141,6 +141,29 @@ async function expectFilterSemantics(db: Db): Promise<void> {
   expect(await queryCodes(db, [{ kind: 'notEquals', property: 'status', value: 9 }]))
     .toEqual([...CODES].sort())
 
+  // 3b-2) `gte` / `lte`：闭区间两端。夹具的 `createTime` 十行同值，所以区间用例
+  // 改按 `sort`（`id=1` 的 `sort=10`，`id=10` 的 `sort=1`）——期望值不依赖
+  // 任何一行的具体时间，只依赖「下界含等号」这件事。
+  expect(await queryCodes(db, [{ kind: 'gte', property: 'sort', value: '8' }]))
+    .toEqual(['HR', 'se', 'user'])
+  expect(await queryCodes(db, [{ kind: 'lte', property: 'sort', value: '2' }]))
+    .toEqual(['%', 'y%'])
+  // 两侧都给 = 闭区间；`sort=3..8` 正好三行（`sort` 是 `10..1` 递减，`id=3..8`）。
+  expect(await queryCodes(db, [
+    { kind: 'gte', property: 'sort', value: '3' },
+    { kind: 'lte', property: 'sort', value: '8' },
+  ])).toEqual(['100%', 'HR', 'a\\b', 'a_b', 'test', 'x\\%y'])
+  // 边界含等号：`sort` 恰好等于下界 / 上界的那一行必须命中。
+  expect(await queryCodes(db, [
+    { kind: 'gte', property: 'sort', value: '10' },
+    { kind: 'lte', property: 'sort', value: '10' },
+  ])).toEqual(['se'])
+  // 时间列同一条判据：定宽文本的字典序就是时间序，两种方言同一份原文。
+  expect(await queryCodes(db, [{ kind: 'gte', property: 'createTime', value: '2021-01-05 17:03:48' }]))
+    .toHaveLength(ROWS.length)
+  expect(await queryCodes(db, [{ kind: 'lte', property: 'createTime', value: '2020-01-05 17:03:48' }]))
+    .toEqual([])
+
   // 3c) `anyContains`：一个关键字同时搜多列，是 OR 而不是 AND。
   // `n3` 只出现在 `name`（第 3 行 `HR`），`se` 只出现在 `code` —— 两条都命中同一行。
   expect(await queryCodes(db, [{ kind: 'anyContains', properties: ['code', 'name'], value: 'n3' }]))
@@ -265,6 +288,22 @@ describe('renderFilters 的形状契约', () => {
       // `EXACT` 而不是默认的 `CONTAINS`：上游 `likePattern()` 的「已带 % 就不补」
       // 判的是原文，会让输入 `\%` 与 `\` 撞成同一个模式（见 `backend/like.ts`）。
       { op: 'ilike', value: '%b%', mode: 'EXACT' },
+    ])
+  })
+
+  test('renderFilter 把 gte / lte 交给同名方法（不是 eq / 不是 ne）', () => {
+    const calls: { readonly op: string; readonly value: unknown }[] = []
+    const table = {
+      createTime: {
+        gte: (value: unknown) => { calls.push({ op: 'gte', value }); return {} },
+        lte: (value: unknown) => { calls.push({ op: 'lte', value }); return {} },
+      },
+    }
+    renderFilter(table, { kind: 'gte', property: 'createTime', value: '2021-01-01 00:00:00' })
+    renderFilter(table, { kind: 'lte', property: 'createTime', value: '2021-12-31 23:59:59' })
+    expect(calls).toEqual([
+      { op: 'gte', value: '2021-01-01 00:00:00' },
+      { op: 'lte', value: '2021-12-31 23:59:59' },
     ])
   })
 

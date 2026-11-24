@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query } from './grm.ts'
 
 /**
  * `lowcode_runtime_contract` 的**真契约快照**夹具。
@@ -45,10 +46,10 @@ export function lowcodeContractJsonOf(contractKey: string): string {
 
 /** 写入一行契约（`target_module` 取真迁移里的 `:lib:system:user`）。 */
 export async function insertLowcodeContract(
-  db: DbConnection,
+  db: Db,
   contractKey = 'MODEL:systemDept',
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config, contract_config)
      VALUES (?, ?, ?, NULL)`,
     [contractKey, ':lib:system:user', lowcodeContractJsonOf(contractKey)],

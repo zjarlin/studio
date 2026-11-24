@@ -7,6 +7,8 @@
  * （`菜单目录正在同步，请重试`），不是实现细节。
  */
 
+import type { Token } from '@zjarlin/cordis-ext/backend'
+
 /**
  * 互斥执行；已被占用时返回 `null`。
  *
@@ -16,6 +18,20 @@
 export interface MenuCatalogLock {
   tryExecute<T>(key: string, block: () => Promise<T>): Promise<T | null>
 }
+
+/**
+ * `MenuCatalogLock` 在 DI 容器里的 token。
+ *
+ * 为什么它必须是**一个** token 而不是「在服务里 `new InProcessMenuCatalogLock()`」：
+ * 这把锁的全部作用就是让两次并发同步互相看见。服务是 `@Single()`（同进程只有一个
+ * 实例），所以两种写法在单实例部署下结果一样；但锁的**实现**是部署形态决定的
+ * （单进程 / 将来多实例要换成跨进程锁），把它做成可绑定的一项，换实现时只动宿主
+ * 装配处一行，`MenuCatalogService` 里不出现任何实现类的名字。
+ *
+ * 用 `Symbol.for` 而不是 `Symbol()`：`Symbol()` 在两次动态 import 之间会得到两个
+ * 不同的值 —— 症状是「宿主绑定了、服务却解析不到」，与 `GRM_DB` 同一理由。
+ */
+export const MENU_CATALOG_LOCK: Token<MenuCatalogLock> = Symbol.for('zjarlin.menu-catalog.lock')
 
 /** SQLite / 单实例部署用的进程内锁，行为与 Kotlin `InProcessDatabaseLock` 一致。 */
 export class InProcessMenuCatalogLock implements MenuCatalogLock {

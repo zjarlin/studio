@@ -209,7 +209,7 @@
  *   `200 data=false`（走 `findVisibleIds`，看不见就是 false）。
  */
 
-import { affectedOf, bindId, dateTimeText, repoOf } from '@zjarlin/entity-model/backend'
+import { dateTimeText } from '@zjarlin/system-api/backend'
 import {
   platformError,
   userIdOf,
@@ -230,14 +230,14 @@ import {
   receiveCrudWriteBody,
   validateModelValues,
   optionalText,
-  readRows,
-  type ProjectionColumn,
-  typeormContractSource,
+  grmContractSource,
 } from '@zjarlin/system-api/backend'
 
-import { In, type EntityManager } from 'typeorm'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type FieldFilter } from '@zjarlin/grm-db/backend'
+
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
-import type { DeptReadService } from './dept-read.ts'
+import { DeptReadService } from './dept-read.ts'
 import {
   deptWriteViewOf,
   userWriteViewOf,
@@ -249,12 +249,12 @@ import {
 const DEPT_MODEL_CODE = 'systemDept'
 
 /** 实体元数据名（`EntitySchema.name`，不是表名）。 */
-const DEPT_ENTITY = 'SystemDept'
-const USER_ENTITY = 'SystemUser'
-const USER_DEPT_ENTITY = 'SystemUserDept'
-const USER_ROLE_ENTITY = 'SystemUserRole'
-const USER_POST_ENTITY = 'SystemUserPost'
-const DICT_DATA_ENTITY = 'DictData'
+const DEPT_MODEL = 'SystemDept'
+const USER_MODEL = 'SystemUser'
+const USER_DEPT_MODEL = 'SystemUserDept'
+const USER_ROLE_MODEL = 'SystemUserRole'
+const USER_POST_MODEL = 'SystemUserPost'
+const DICT_DATA_MODEL = 'DictData'
 
 /** `common_status` / `system_user_sex` 两个字典码。 */
 const COMMON_STATUS_DICT = 'common_status'
@@ -345,24 +345,19 @@ const USER_NOT_NULL: ReadonlySet<string> = new Set(['status', 'userType', 'usern
 /** 空标量集（`parentId` / `personInChargeId` 这种平铺 id 形态没有内联标量）。 */
 const NO_SCALARS: ReadonlyMap<string, unknown> = new Map()
 
-/** `system_dept` 的 id / 时间戳投影：写响应的 `createTime` / `updateTime` 只从这里取。 */
-const DEPT_SNAPSHOT_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(d.id AS TEXT)', as: 'id' },
-  { select: 'd.createTime', as: 'create_time' },
-  { select: 'd.updateTime', as: 'update_time' },
-]
+/**
+ * `system_dept` 的 id / 时间戳投影：写响应的 `createTime` / `updateTime` 只从这里取。
+ *
+ * 写**模型属性名**。`id` 由描述符声明成 `bigint`，端口自动 `cast(… as text)` ——
+ * 裸投影在 `pg` 上会把 19 位编号舍成 `...000`（与读侧同一条纪律）。
+ */
+const DEPT_SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
 /** 只取主键的投影（`findVisibleIds` / `findIds` 用）。 */
-const DEPT_ID_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(d.id AS TEXT)', as: 'id' },
-]
+const DEPT_ID_PROPERTIES: readonly string[] = ['id']
 
 /** 同上，`system_users` 版（`personInCharge` 的内联对象要它的两个时间戳）。 */
-const USER_SNAPSHOT_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(u.id AS TEXT)', as: 'id' },
-  { select: 'u.createTime', as: 'create_time' },
-  { select: 'u.updateTime', as: 'update_time' },
-]
+const USER_SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
 /**
  * 一次「已提交的关联」。
@@ -416,20 +411,22 @@ interface RowSnapshot {
  * 与 `update` 的「主行 + 关联目标行 + 子行」都必须原子（`delete-list?ids=104&ids=101`
  * 是整批回滚）。
  */
+@Single()
 export class DeptWriteService {
   private readonly contracts: LowcodeContractResolver
 
+  /**
+   * 三位都从容器来（与 `MenuWriteService` 同一形态，理由也同一份）：
+   * `GRM_DB` 给 ts-grm 的 `Db`，读侧那一位是 `@Single()` 的 `DeptReadService`，
+   * 第三位是可选的契约解析器（必须 `@unmanaged()`，否则桥接构造期报缺元数据，
+   * 整个宿主起不来）。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    /**
-     * 读侧实例：只为**共用同一个连接**（与 `DeptTreeWriteService` / `RoleWriteService`
-     * 同一个理由）。写路径不调用它的任何方法 —— 它需要的是「同一个 `DbConnection`
-     * 上的事务」，而不是读能力。
-     */
-    private readonly read: DeptReadService,
-    contracts?: LowcodeContractResolver,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(DeptReadService) private readonly read: DeptReadService,
+    @unmanaged() contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
+    this.contracts = contracts ?? new LowcodeContractResolver(grmContractSource(db))
     void this.read
   }
 
@@ -447,7 +444,6 @@ export class DeptWriteService {
     const tenantId = visitTenantIdOf(context)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       // ② 必填（契约 `required && createWritable && !identifier` → 只有 leafFlag / status）。
       await this.validate('CREATE', parsed)
       // ③ `children`：新建的行在插入前还没有 id，任何子节点都「转不过来」。
@@ -468,12 +464,12 @@ export class DeptWriteService {
       for (const [name, value] of deptColumnsOf(parsed.scalars, tenantId)) {
         row[name] = value
       }
-      await repoOf(manager, DEPT_ENTITY).insert(row)
+      await this.db.insertsIn(session, DEPT_MODEL).values(row)
       // ④ 关联目标行的标量（`parent` / `personInCharge` 带标量时）。
-      const parentRef = await this.applyAssociation(manager, parsed.parent, 'dept', now)
-      const chargeRef = await this.applyAssociation(manager, parsed.personInCharge, 'user', now)
+      const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
+      const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
       // ⑤ 响应 = 草稿 ∪ 拦截器补的属性。
-      return await this.viewOf(manager, {
+      return await this.viewOf(session, {
         id,
         scalars: deptViewScalarsOf(parsed.scalars, tenantId),
         refs: {
@@ -484,7 +480,7 @@ export class DeptWriteService {
         },
         children: parsed.children === undefined
           ? undefined
-          : await this.childrenViewsOf(manager, parsed.children),
+          : await this.childrenViewsOf(session, parsed.children),
         now,
       })
     })
@@ -504,9 +500,8 @@ export class DeptWriteService {
     const tenantId = visitTenantIdOf(context)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       if (parsed.requestedId !== null) {
-        await this.assertWriteAccess(manager, parsed.requestedId, tenantId)
+        await this.assertWriteAccess(session, parsed.requestedId, tenantId)
       }
       await this.validate('UPSERT', parsed)
       const now = currentTimestamp()
@@ -515,7 +510,7 @@ export class DeptWriteService {
       const patch = deptPatchOf(parsed, now, tenantId, userId)
       const updated = parsed.requestedId === null
         ? 0
-        : affectedOf(await repoOf(manager, DEPT_ENTITY).update({ id: bindId(id) ?? id }, patch))
+        : await this.db.updatesIn(session, DEPT_MODEL).where({ id }).set(patch)
       if (updated === 0) {
         assertNoChildrenOnInsert(parsed)
         const row: Record<string, unknown> = {
@@ -533,30 +528,30 @@ export class DeptWriteService {
         for (const [name, value] of deptColumnsOf(parsed.scalars, tenantId)) {
           row[name] = value
         }
-        await repoOf(manager, DEPT_ENTITY).insert(row)
+        await this.db.insertsIn(session, DEPT_MODEL).values(row)
       }
-      const parentRef = await this.applyAssociation(manager, parsed.parent, 'dept', now)
-      const chargeRef = await this.applyAssociation(manager, parsed.personInCharge, 'user', now)
+      const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
+      const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
       // `upsert` 的 `creator` **不**被上下文覆盖（`includeCreator = false`），所以
       // 提交过的内联标量会连带改写 `system_users` —— 与 `create` 相反。
-      const creatorAffected = await this.applyCreatorScalars(manager, parsed.creator, now)
+      const creatorAffected = await this.applyCreatorScalars(session, parsed.creator, now)
       if (updated > 0) {
-        await this.applyChildren(manager, id, parsed.children, now)
+        await this.applyChildren(session, id, parsed.children, now)
       }
       void creatorAffected
-      return await this.viewOf(manager, {
+      return await this.viewOf(session, {
         id,
         scalars: deptViewScalarsOf(parsed.scalars, tenantId),
         refs: {
           updater: contextAuditRef(userId, parsed.updater),
           // `creator` 没被上下文覆盖，提交过就照原样回显（含内联对象）。
-          creator: await this.creatorView(manager, parsed.creator),
+          creator: await this.creatorView(session, parsed.creator),
           parent: parentRef.view,
           personInCharge: chargeRef.view,
         },
         children: parsed.children === undefined
           ? undefined
-          : await this.childrenViewsOf(manager, parsed.children),
+          : await this.childrenViewsOf(session, parsed.children),
         now,
       })
     })
@@ -576,11 +571,10 @@ export class DeptWriteService {
     const tenantId = visitTenantIdOf(context)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       // ① 403 先于必填：`PersistentCrudOperations.update` 的第一条语句就是
       //    `requireWriteAccess(entity)`，契约校验挂在 `prepareUpdate` 上（在它之后）。
       if (parsed.requestedId !== null) {
-        await this.assertWriteAccess(manager, parsed.requestedId, tenantId)
+        await this.assertWriteAccess(session, parsed.requestedId, tenantId)
       }
       await this.validate('UPDATE', parsed)
       const id = parsed.requestedId
@@ -591,16 +585,14 @@ export class DeptWriteService {
         throw new Error('更新部门时缺少主键，无法执行 UPDATE_ONLY')
       }
       const now = currentTimestamp()
-      const mainAffected = affectedOf(
-        await repoOf(manager, DEPT_ENTITY).update(
-          { id: bindId(id) ?? id },
-          deptPatchOf(parsed, now, tenantId, userId),
-        ),
-      )
-      const parentRef = await this.applyAssociation(manager, parsed.parent, 'dept', now)
-      const chargeRef = await this.applyAssociation(manager, parsed.personInCharge, 'user', now)
-      const creatorAffected = await this.applyCreatorScalars(manager, parsed.creator, now)
-      const childrenAffected = await this.applyChildren(manager, id, parsed.children, now)
+      const mainAffected = await this.db
+        .updatesIn(session, DEPT_MODEL)
+        .where({ id })
+        .set(deptPatchOf(parsed, now, tenantId, userId))
+      const parentRef = await this.applyAssociation(session, parsed.parent, 'dept', now)
+      const chargeRef = await this.applyAssociation(session, parsed.personInCharge, 'user', now)
+      const creatorAffected = await this.applyCreatorScalars(session, parsed.creator, now)
+      const childrenAffected = await this.applyChildren(session, id, parsed.children, now)
       // `updater` 被上下文覆盖成 id-only、只带主键的 `parent` 不动目标行、`children`
       // 的空集合不产生 DML —— 这三条是文件头第三节里最容易算多的地方
       // （`{"id":105,"parent":{"id":101}}` 是 1 不是 2）。
@@ -641,24 +633,19 @@ export class DeptWriteService {
     ids: readonly string[],
     tenantId: number | null,
   ): Promise<boolean> {
-    const manager = session.manager()
-    const visible = await this.visibleIdsOf(manager, ids, tenantId)
+    const visible = await this.visibleIdsOf(session, ids, tenantId)
     if (visible.length === 0) {
       return false
     }
-    await this.assertNoChildrenOf(manager, visible)
-    await this.cascadeDeleteUsers(manager, visible, tenantId)
+    await this.assertNoChildrenOf(session, visible)
+    await this.cascadeDeleteUsers(session, visible, tenantId)
     // 部门侧的多对多关联行也要清：`SystemUser.depts` 在 Kotlin 侧是 `@ManyToMany`，
     // Jimmer 的 `deleteByIds` 会连带删掉 `system_user_dept`；TS 侧没有 relation 声明，
     // 所以这一步是手写的。漏了的表现是「部门删了、成员关系还在」，而 admin 的成员行
     // 永远不会被级联删用户那一支带走（它豁免），所以这条**必然**会留下孤儿。
-    await repoOf(manager, USER_DEPT_ENTITY).delete({
-      deptId: In(visible.map((each) => bindId(each) ?? each)),
-    })
-    const removed = await repoOf(manager, DEPT_ENTITY).delete({
-      id: In(visible.map((each) => bindId(each) ?? each)),
-    })
-    return affectedOf(removed) > 0
+    await this.db.deletesIn(session, USER_DEPT_MODEL).whereIn('deptId', [...visible])
+    const removed = await this.db.deletesIn(session, DEPT_MODEL).whereIn('id', [...visible])
+    return removed > 0
   }
 
   /** `LowcodeContractResolver.requireModel` + `validateModelValues`，契约缺失是 500。 */
@@ -677,18 +664,18 @@ export class DeptWriteService {
    * 行根本不存在时也不判（`{id:999999}` 走的是「影响 0 行」而不是 403）。
    */
   private async assertWriteAccess(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     id: string,
     tenantId: number | null,
   ): Promise<void> {
     if (tenantId === null) {
       return
     }
-    const exists = await this.idsOf(manager, [id], null)
+    const exists = await this.idsOf(session, [id], null)
     if (exists.length === 0) {
       return
     }
-    const visible = await this.idsOf(manager, [id], tenantId)
+    const visible = await this.idsOf(session, [id], tenantId)
     if (visible.length === 0) {
       throw platformError('authorization', '您无权操作其他租户的数据')
     }
@@ -696,34 +683,31 @@ export class DeptWriteService {
 
   /** `findIds(ids, scoped)`：`scoped` 为真时带 `tenant_id = ?`。 */
   private async idsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     ids: readonly string[],
     tenantId: number | null,
   ): Promise<readonly string[]> {
-    const rows = await readRows<{ id: unknown }>({
-      manager,
-      entity: DEPT_ENTITY,
-      alias: 'd',
-      columns: DEPT_ID_COLUMNS,
-      where: (qb) => {
-        const byIds = qb.where('CAST(d.id AS TEXT) IN (:...deptIds)', {
-          deptIds: ids.map((each) => bindId(each) ?? each),
-        })
-        return tenantId === null
-          ? byIds
-          : byIds.andWhere('d.tenantId = :deptTenantId', { deptTenantId: String(tenantId) })
-      },
-    })
+    // 事务内的读必须落在同一会话上：池上的 `queries(…)` 等于另开一条连接，
+    // 看不到本事务未提交的写（与两个树写侧同一处置）。
+    const filters: readonly FieldFilter[] = tenantId === null
+      ? [{ kind: 'oneOf', property: 'id', value: [...ids] }]
+      : [
+          { kind: 'oneOf', property: 'id', value: [...ids] },
+          { kind: 'equals', property: 'tenantId', value: String(tenantId) },
+        ]
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown }>(session, DEPT_MODEL, DEPT_ID_PROPERTIES)
+      .list({ filters })
     return rows.map((row) => String(row.id))
   }
 
   /** `findVisibleIds`：只回租户内可见的那些 id。 */
   private visibleIdsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     ids: readonly string[],
     tenantId: number | null,
   ): Promise<readonly string[]> {
-    return this.idsOf(manager, ids, tenantId)
+    return this.idsOf(session, ids, tenantId)
   }
 
   /**
@@ -733,19 +717,12 @@ export class DeptWriteService {
    * 所以原子性靠这条**显式查询**（文件头第八节）。任一有子就整批 500 且一行都不删。
    */
   private async assertNoChildrenOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     ids: readonly string[],
   ): Promise<void> {
-    const children = await readRows<{ parent_id: unknown }>({
-      manager,
-      entity: DEPT_ENTITY,
-      alias: 'd',
-      columns: [{ select: 'CAST(d.parentId AS TEXT)', as: 'parent_id' }],
-      where: (qb) => qb.where('CAST(d.parentId AS TEXT) IN (:...parentIds)', {
-        parentIds: ids.map((each) => bindId(each) ?? each),
-      }),
-      page: { limit: 1 },
-    })
+    const children = await this.db
+      .queriesIn<{ readonly parentId: unknown }>(session, DEPT_MODEL, ['parentId'])
+      .range({ filters: [{ kind: 'oneOf', property: 'parentId', value: [...ids] }], limit: 1 })
     if (children.length > 0) {
       // 文案只进日志：旧协议 500 一律归一成 `服务器内部错误`（`normalizeError`），
       // 用户可见提示不带数据库编号。
@@ -768,41 +745,38 @@ export class DeptWriteService {
    *    `ON DELETE CASCADE`。
    */
   private async cascadeDeleteUsers(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     deptIds: readonly string[],
     tenantId: number | null,
   ): Promise<void> {
-    const memberships = await repoOf(manager, USER_DEPT_ENTITY)
-      .createQueryBuilder('ud')
-      .select([])
-      .addSelect('CAST(ud.userId AS TEXT)', 'user_id')
-      .where('ud.deptId IN (:...cascadeDeptIds)', {
-        cascadeDeptIds: deptIds.map((each) => bindId(each) ?? each),
-      })
-      .getRawMany<{ user_id: unknown }>()
-    const memberIds = [...new Set(memberships.map((row) => String(row.user_id)))]
+    // `system_user_dept` 是复合主键表，建不出 ts-grm 模型 → 走 `selectsIn()`。
+    const memberships = await this.db
+      .selectsIn<{ readonly userId: unknown }>(session, USER_DEPT_MODEL, ['userId'])
+      .whereIn('deptId', [...deptIds])
+    const memberIds = [...new Set(memberships.map((row) => String(row.userId)))]
     if (memberIds.length === 0) {
       return
     }
     // 租户过滤与 Kotlin 同一位置：`callContextProvider.current.visitTenantId?.let { … }`
     // 是**用户查询的条件**，不是删完再校验 —— 别的租户的用户根本不该被这条路径选中。
-    const members = await repoOf(manager, USER_ENTITY)
-      .createQueryBuilder('u')
-      .select([])
-      .addSelect('CAST(u.id AS TEXT)', 'id')
-      .addSelect('u.username', 'username')
-      .where('CAST(u.id AS TEXT) IN (:...cascadeUserIds)', { cascadeUserIds: memberIds })
-      .getRawMany<{ id: unknown; username: unknown }>()
+    const members = await this.db
+      .queriesIn<{ readonly id: unknown; readonly username: unknown }>(
+        session,
+        USER_MODEL,
+        ['id', 'username'],
+      )
+      .list({ filters: [{ kind: 'oneOf', property: 'id', value: memberIds }] })
     const visible = new Set(
       tenantId === null
         ? members.map((row) => String(row.id))
-        : (await repoOf(manager, USER_ENTITY)
-          .createQueryBuilder('u')
-          .select([])
-          .addSelect('CAST(u.id AS TEXT)', 'id')
-          .where('CAST(u.id AS TEXT) IN (:...cascadeUserIds)', { cascadeUserIds: memberIds })
-          .andWhere('u.tenantId = :cascadeTenantId', { cascadeTenantId: String(tenantId) })
-          .getRawMany<{ id: unknown }>()).map((row) => String(row.id)),
+        : (await this.db
+          .queriesIn<{ readonly id: unknown }>(session, USER_MODEL, ['id'])
+          .list({
+            filters: [
+              { kind: 'oneOf', property: 'id', value: memberIds },
+              { kind: 'equals', property: 'tenantId', value: String(tenantId) },
+            ],
+          })).map((row) => String(row.id)),
     )
     const doomed = members
       .filter((row) => visible.has(String(row.id)))
@@ -811,13 +785,13 @@ export class DeptWriteService {
     if (doomed.length === 0) {
       return
     }
-    await this.assertUsersDeletable(manager, doomed)
+    await this.assertUsersDeletable(session, doomed)
     // 三张关联表都要显式清：sql.js 没有外键级联，Flyway 建表时也没有
     // `ON DELETE CASCADE`。漏一张的表现是「用户删了、角色还在」。
-    for (const entity of [USER_DEPT_ENTITY, USER_ROLE_ENTITY, USER_POST_ENTITY]) {
-      await repoOf(manager, entity).delete({ userId: In(doomed) })
+    for (const model of [USER_DEPT_MODEL, USER_ROLE_MODEL, USER_POST_MODEL]) {
+      await this.db.deletesIn(session, model).whereIn('userId', [...doomed])
     }
-    await repoOf(manager, USER_ENTITY).delete({ id: In(doomed) })
+    await this.db.deletesIn(session, USER_MODEL).whereIn('id', [...doomed])
   }
 
   /**
@@ -830,23 +804,22 @@ export class DeptWriteService {
    * 台账已按「未复刻」记账。
    */
   private async assertUsersDeletable(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     userIds: readonly string[],
   ): Promise<void> {
-    const checks: readonly (readonly [string, string, readonly string[]])[] = [
-      [DEPT_ENTITY, 'd', ['creator', 'updater', 'leaderUserId']],
-      [USER_ENTITY, 'u', ['creator', 'updater']],
+    const checks: readonly (readonly [string, readonly string[]])[] = [
+      [DEPT_MODEL, ['creator', 'updater', 'leaderUserId']],
+      [USER_MODEL, ['creator', 'updater']],
     ]
-    for (const [entity, alias, columns] of checks) {
-      for (const column of columns) {
-        const hits = await repoOf(manager, entity)
-          .createQueryBuilder(alias)
-          .select([])
-          .addSelect(`${alias}.id`, 'hit')
-          .where(`${alias}.${column} IN (:...blockingUserIds)`, { blockingUserIds: userIds })
-          .getRawMany()
+    for (const [model, properties] of checks) {
+      for (const property of properties) {
+        // 原文用 ``${alias}.${column}`` 拼的是 SQL 列引用；端口只认属性名，
+        // 所以两条 SQL 各自一条判据。报错文案照样带属性名（诊断时对得上）。
+        const hits = await this.db
+          .queriesIn<{ readonly id: unknown }>(session, model, ['id'])
+          .range({ filters: [{ kind: 'oneOf', property, value: [...userIds] }], limit: 1 })
         if (hits.length > 0) {
-          throw new Error(`用户仍被其他数据引用（${alias}.${column}），无法级联删除`)
+          throw new Error(`用户仍被其他数据引用（${model}.${property}），无法级联删除`)
         }
       }
     }
@@ -857,7 +830,7 @@ export class DeptWriteService {
    * 「目标行被连带改写」与响应里的那个引用节点。
    */
   private async applyAssociation(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     association: AssociationWrite | undefined,
     kind: 'dept' | 'user',
     now: string,
@@ -869,22 +842,22 @@ export class DeptWriteService {
       // 显式清空：`parent` 键缺失、`parentId` 写 `null`（`NON_NULL` 序列化 + id 视图）。
       return { view: { id: null }, affected: 0 }
     }
-    const entity = kind === 'dept' ? DEPT_ENTITY : USER_ENTITY
-    const affected = await this.writeTargetScalars(manager, entity, association, now)
+    const entity = kind === 'dept' ? DEPT_MODEL : USER_MODEL
+    const affected = await this.writeTargetScalars(session, entity, association, now)
     if (association.scalars.size === 0) {
       // 只给 id：`IdOnlySerializerModifier` 让它序列化成**裸 id 字符串**，
       // 目标行一个字节都不碰（文件头第六节第一行）。
       return { view: { id: association.id }, affected: 0 }
     }
-    const snapshot = await this.snapshotOf(manager, entity, association.id)
+    const snapshot = await this.snapshotOf(session, entity, association.id)
     if (snapshot === null) {
       throw new Error(`关联目标行不存在，无法写入: ${association.key}`)
     }
     const view: DeptWriteRefView = {
       id: association.id,
       node: kind === 'dept'
-        ? await this.deptNodeOf(manager, snapshot, association.scalars)
-        : await this.userNodeOf(manager, snapshot, association.scalars),
+        ? await this.deptNodeOf(session, snapshot, association.scalars)
+        : await this.userNodeOf(session, snapshot, association.scalars),
     }
     return { view, affected }
   }
@@ -897,15 +870,15 @@ export class DeptWriteService {
    * 时不写目标行、也就不会失败。
    */
   private async writeTargetScalars(
-    manager: EntityManager,
-    entity: string,
+    session: MenuCatalogDbSession,
+    model: string,
     association: AssociationWrite,
     now: string,
   ): Promise<number> {
     if (association.scalars.size === 0 || association.id === null) {
       return 0
     }
-    const notNull = entity === DEPT_ENTITY ? DEPT_NOT_NULL : USER_NOT_NULL
+    const notNull = model === DEPT_MODEL ? DEPT_NOT_NULL : USER_NOT_NULL
     const patch: Record<string, unknown> = { updateTime: now }
     for (const [name, value] of association.scalars) {
       if (value === null && notNull.has(name)) {
@@ -913,11 +886,10 @@ export class DeptWriteService {
       }
       patch[name] = value
     }
-    const result = await repoOf(manager, entity).update(
-      { id: bindId(association.id) ?? association.id },
-      patch,
-    )
-    const affected = affectedOf(result)
+    const affected = await this.db
+      .updatesIn(session, model)
+      .where({ id: association.id })
+      .set(patch)
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${association.key}`)
     }
@@ -933,19 +905,19 @@ export class DeptWriteService {
    * 不在它的覆盖范围里（`includeCreator = false`）。
    */
   private async applyCreatorScalars(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     creator: AssociationWrite | undefined,
     now: string,
   ): Promise<number> {
     if (creator === undefined || creator.id === null) {
       return 0
     }
-    return await this.writeTargetScalars(manager, USER_ENTITY, creator, now)
+    return await this.writeTargetScalars(session, USER_MODEL, creator, now)
   }
 
   /** 已有行分支里 `creator` 的响应节点（可能是内联对象）。 */
   private async creatorView(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     creator: AssociationWrite | undefined,
   ): Promise<DeptWriteRefView | undefined> {
     if (creator === undefined) {
@@ -958,11 +930,11 @@ export class DeptWriteService {
       return { id: creator.id }
     }
     // 目标行刚被 `applyCreatorScalars` 写过，时间戳要按写后的值取。
-    const snapshot = await this.snapshotOf(manager, USER_ENTITY, creator.id)
+    const snapshot = await this.snapshotOf(session, USER_MODEL, creator.id)
     if (snapshot === null) {
       return { id: creator.id }
     }
-    return { id: creator.id, node: await this.userNodeOf(manager, snapshot, creator.scalars) }
+    return { id: creator.id, node: await this.userNodeOf(session, snapshot, creator.scalars) }
   }
 
   /**
@@ -977,7 +949,7 @@ export class DeptWriteService {
    * `change-parent` / `move`。这也是它看起来「什么都不改」的原因。
    */
   private async applyChildren(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     mainId: string,
     children: readonly string[] | undefined,
     now: string,
@@ -985,24 +957,21 @@ export class DeptWriteService {
     if (children === undefined) {
       return 0
     }
-    const existing = await this.childIdsOf(manager, mainId)
+    const existing = await this.childIdsOf(session, mainId)
     if (children.length === 0) {
       if (existing.length > 0) {
         throw new Error('部门下还有子部门，无法解绑')
       }
       return 0
     }
-    const rows = await readRows<{ id: unknown; parent_id: unknown }>({
-      manager,
-      entity: DEPT_ENTITY,
-      alias: 'd',
-      columns: [
-        { select: 'CAST(d.id AS TEXT)', as: 'id' },
-        { select: 'CAST(d.parentId AS TEXT)', as: 'parent_id' },
-      ],
-      where: (qb) => qb.where('CAST(d.id AS TEXT) IN (:...childIds)', { childIds: children }),
-    })
-    const parentOf = new Map(rows.map((row) => [String(row.id), optionalText(row.parent_id) ?? null]))
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown; readonly parentId: unknown }>(
+        session,
+        DEPT_MODEL,
+        ['id', 'parentId'],
+      )
+      .list({ filters: [{ kind: 'oneOf', property: 'id', value: [...children] }] })
+    const parentOf = new Map(rows.map((row) => [String(row.id), optionalText(row.parentId) ?? null]))
     for (const id of children) {
       if (!parentOf.has(id)) {
         throw new Error(`子部门不存在，无法挂载: ${id}`)
@@ -1021,46 +990,38 @@ export class DeptWriteService {
     }
     let affected = 0
     for (const id of children) {
-      affected += affectedOf(
-        await repoOf(manager, DEPT_ENTITY).update(
-          { id: bindId(id) ?? id },
-          { parentId: mainId, updateTime: now },
-        ),
-      )
+      affected += await this.db
+        .updatesIn(session, DEPT_MODEL)
+        .where({ id })
+        .set({ parentId: mainId, updateTime: now })
     }
     return affected
   }
 
   /** 某行的直接子节点 id（<b>不过滤租户</b>：Jimmer 的转移检查也不过滤）。 */
   private async childIdsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     mainId: string,
   ): Promise<readonly string[]> {
-    const rows = await readRows<{ id: unknown }>({
-      manager,
-      entity: DEPT_ENTITY,
-      alias: 'd',
-      columns: [{ select: 'CAST(d.id AS TEXT)', as: 'id' }],
-      where: (qb) => qb.where('CAST(d.parentId AS TEXT) = :mainDeptId', { mainDeptId: mainId }),
-    })
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown }>(session, DEPT_MODEL, ['id'])
+      .list({ filters: [{ kind: 'equals', property: 'parentId', value: mainId }] })
     return rows.map((row) => String(row.id))
   }
 
   private async snapshotOf(
-    manager: EntityManager,
-    entity: string,
+    session: MenuCatalogDbSession,
+    model: string,
     id: string,
   ): Promise<RowSnapshot | null> {
-    const isDept = entity === DEPT_ENTITY
-    const alias = isDept ? 'd' : 'u'
-    const rows = await readRows<{ id: unknown; create_time: unknown; update_time: unknown }>({
-      manager,
-      entity,
-      alias,
-      columns: isDept ? DEPT_SNAPSHOT_COLUMNS : USER_SNAPSHOT_COLUMNS,
-      where: (qb) => qb.where(`CAST(${alias}.id AS TEXT) = :snapshotId`, { snapshotId: id }),
-      page: { limit: 1 },
-    })
+    const isDept = model === DEPT_MODEL
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown; readonly createTime: unknown; readonly updateTime: unknown }>(
+        session,
+        model,
+        isDept ? DEPT_SNAPSHOT_PROPERTIES : USER_SNAPSHOT_PROPERTIES,
+      )
+      .range({ filters: [{ kind: 'equals', property: 'id', value: id }], limit: 1 })
     const row = rows[0]
     if (row === undefined) {
       return null
@@ -1070,12 +1031,12 @@ export class DeptWriteService {
 
   /** 子节点列表 → 响应里的 `children`（每个元素都是部门的写视图）。 */
   private async childrenViewsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     children: readonly string[],
   ): Promise<readonly DeptWriteViewInput[]> {
     const views: DeptWriteViewInput[] = []
     for (const id of children) {
-      const snapshot = await this.snapshotOf(manager, DEPT_ENTITY, id)
+      const snapshot = await this.snapshotOf(session, DEPT_MODEL, id)
       if (snapshot === null) {
         continue
       }
@@ -1092,12 +1053,12 @@ export class DeptWriteService {
 
   /** 部门内联节点（`parent` 带标量时的形状）。 */
   private async deptNodeOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     snapshot: RowSnapshot,
     scalars: ReadonlyMap<string, unknown>,
   ): Promise<DeptWriteViewInput> {
     const status = scalars.get('status')
-    const labels = status === undefined ? undefined : await this.dictLabels(manager, COMMON_STATUS_DICT)
+    const labels = status === undefined ? undefined : await this.dictLabels(session, COMMON_STATUS_DICT)
     const statusDictText = labels?.get(String(status))
     return {
       id: snapshot.id,
@@ -1110,7 +1071,7 @@ export class DeptWriteService {
 
   /** 用户内联节点（`personInCharge` 带标量时的形状）。 */
   private async userNodeOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     snapshot: RowSnapshot,
     scalars: ReadonlyMap<string, unknown>,
   ): Promise<DeptWriteViewInput> {
@@ -1118,10 +1079,10 @@ export class DeptWriteService {
     const sex = scalars.get('sex')
     const statusDictText = status === undefined
       ? undefined
-      : (await this.dictLabels(manager, COMMON_STATUS_DICT)).get(String(status))
+      : (await this.dictLabels(session, COMMON_STATUS_DICT)).get(String(status))
     const sexDictText = sex === undefined
       ? undefined
-      : (await this.dictLabels(manager, USER_SEX_DICT)).get(String(sex))
+      : (await this.dictLabels(session, USER_SEX_DICT)).get(String(sex))
     return {
       id: snapshot.id,
       createTime: snapshot.createTime,
@@ -1140,7 +1101,7 @@ export class DeptWriteService {
    * 回读能保证响应与随后一次 `get` 看到的是同一串字符。
    */
   private async viewOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     input: {
       readonly id: string
       readonly scalars: ReadonlyMap<string, unknown>
@@ -1154,9 +1115,9 @@ export class DeptWriteService {
       readonly now: string
     },
   ): Promise<Record<string, unknown>> {
-    const snapshot = await this.snapshotOf(manager, DEPT_ENTITY, input.id)
+    const snapshot = await this.snapshotOf(session, DEPT_MODEL, input.id)
     const status = input.scalars.get('status')
-    const labels = status === undefined ? undefined : await this.dictLabels(manager, COMMON_STATUS_DICT)
+    const labels = status === undefined ? undefined : await this.dictLabels(session, COMMON_STATUS_DICT)
     const statusDictText = labels?.get(String(status))
     return deptWriteViewOf({
       id: input.id,
@@ -1176,21 +1137,22 @@ export class DeptWriteService {
 
   /** `system_dict_data` 的 `value → label`（`dict_type` + `deleted = 0`）。 */
   private async dictLabels(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     dictType: string,
   ): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager,
-      entity: DICT_DATA_ENTITY,
-      alias: 'dd',
-      columns: [
-        { select: 'dd.value', as: 'value' },
-        { select: 'dd.label', as: 'label' },
-      ],
-      where: (qb) => qb
-        .where('dd.dictType = :dictType', { dictType })
-        .andWhere('dd.deleted = :notDeleted', { notDeleted: 0 }),
-    })
+    const rows = await this.db
+      .queriesIn<{ readonly value: unknown; readonly label: unknown }>(
+        session,
+        DICT_DATA_MODEL,
+        ['value', 'label'],
+      )
+      .list({
+        filters: [
+          { kind: 'equals', property: 'dictType', value: dictType },
+          // `deleted = 0`（精确等于）：照抄 Kotlin 侧既有条件，与菜单 / 角色读侧同一写法。
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 }
@@ -1562,13 +1524,13 @@ function assertNoChildrenOnInsert(parsed: ParsedDeptBody): void {
  */
 export function snapshotOf(row: {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
 }): RowSnapshot {
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    updateTime: dateTimeText(row.update_time),
+    createTime: dateTimeText(row.createTime) ?? '',
+    updateTime: dateTimeText(row.updateTime) ?? null,
   }
 }
 

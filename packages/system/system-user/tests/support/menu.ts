@@ -1,6 +1,5 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { openTestDatabase, query, type TestDatabase } from './grm.ts'
 
 /**
  * 菜单**写侧**（通用 CRUD + 树写）用的真 sql.js 夹具。
@@ -78,26 +77,8 @@ CREATE TABLE lowcode_runtime_contract (
 `
 
 /** 纯内存 sql.js 连接（不挂 `location`，不会落盘）。 */
-export async function openMenuWriteSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
-  })
-  // 必须逐条执行：`db.query()` 底层只跑串里的第一条语句。
-  for (const statement of SCHEMA.split(';')) {
-    const trimmed = statement.trim()
-    if (trimmed.length > 0) {
-      await db.query(trimmed)
-    }
-  }
-  // **实体元数据必须先于任何读注册**：本包的写侧全部走 `repoOf(manager, …)`。
-  await db.setEntities([...SYSTEM_ENTITIES])
-  return db
+export async function openMenuWriteSqlite(): Promise<MenuWriteDatabase> {
+  return await openTestDatabase(SCHEMA)
 }
 
 /**
@@ -107,7 +88,7 @@ export async function openMenuWriteSqlite(): Promise<DbConnection> {
  * `parent_id` 是 NULL，另一种（`0`）虽然存在但是历史脏数据，两种必须能分别造。
  */
 export async function insertMenuRow(
-  db: DbConnection,
+  db: Db,
   input: {
     readonly id: number
     readonly name: string
@@ -129,7 +110,7 @@ export async function insertMenuRow(
     readonly updater?: number | null
   },
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort, parent_id,
        path, icon, component, component_name, status, visible, keep_alive, always_show)
@@ -159,7 +140,7 @@ export async function insertMenuRow(
 
 /** 写一行用户（`creator` / `updater` 的内联对象要用它）。 */
 export async function insertUserRow(
-  db: DbConnection,
+  db: Db,
   input: {
     readonly id: number
     readonly username: string
@@ -171,7 +152,7 @@ export async function insertUserRow(
     readonly tenantId?: number | null
   },
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO system_users
       (id, create_time, update_time, tenant_id, status, username, nickname, user_type)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -190,7 +171,7 @@ export async function insertUserRow(
 
 /** `system_menu_metadata` 的一行（`overrides` 写一个探针键）。 */
 export async function insertMetadataRow(
-  db: DbConnection,
+  db: Db,
   input: {
     readonly id: string
     readonly menuId: number
@@ -201,7 +182,7 @@ export async function insertMetadataRow(
     readonly active?: boolean
   },
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO system_menu_metadata
       (id, application, menu_id, defaults, overrides, applied, active)
       VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -219,16 +200,16 @@ export async function insertMetadataRow(
 
 /** 写一行角色-菜单授权。 */
 export async function insertRoleMapping(
-  db: DbConnection,
+  db: Db,
   roleId: number,
   menuId: number,
 ): Promise<void> {
-  await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [roleId, menuId])
+  await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [roleId, menuId])
 }
 
 /** `system_menu` 的一行（断言「落库到底是什么」用，不经过被测代码）。 */
 export async function readMenuRow(
-  db: DbConnection,
+  db: Db,
   id: number,
 ): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
@@ -242,7 +223,7 @@ export async function readMenuRow(
 }
 
 /** `role_menu_mapping` 的菜单编号集合。 */
-export async function readMappedMenuIds(db: DbConnection, roleId: number): Promise<readonly number[]> {
+export async function readMappedMenuIds(db: Db, roleId: number): Promise<readonly number[]> {
   const result = await db.query<{ menu_id: unknown }>(
     'SELECT menu_id FROM role_menu_mapping WHERE role_id = ? ORDER BY menu_id',
     [roleId],
@@ -252,7 +233,7 @@ export async function readMappedMenuIds(db: DbConnection, roleId: number): Promi
 
 /** `system_menu_metadata.overrides`（无行时回 `null`）。 */
 export async function readOverrides(
-  db: DbConnection,
+  db: Db,
   menuId: number,
 ): Promise<Record<string, string> | null> {
   const result = await db.query<{ overrides: unknown }>(
@@ -265,7 +246,7 @@ export async function readOverrides(
 
 /** `system_menu_metadata.applied`（无行时回 `null`）。 */
 export async function readApplied(
-  db: DbConnection,
+  db: Db,
   menuId: number,
 ): Promise<Record<string, string> | null> {
   const result = await db.query<{ applied: unknown }>(
@@ -277,10 +258,13 @@ export async function readApplied(
 }
 
 /** 写两行 `common_status`（编号照抄迁移脚本 `V20260926_120003`）。 */
-export async function seedCommonStatus(db: DbConnection): Promise<void> {
-  await db.query(
+export async function seedCommonStatus(db: Db): Promise<void> {
+  await query(db, 
     `INSERT INTO system_dict_data (id, dict_type, label, value, deleted)
      VALUES ('8100000000000', 'common_status', '关闭', '0', 0),
             ('8100000000001', 'common_status', '开启', '1', 0)`,
   )
 }
+
+/** 本夹具的句柄：`{ db, dispose() }`，与 {@link TestDatabase} 同形。 */
+export type MenuWriteDatabase = TestDatabase

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
 import { DeptReadService, DeptWriteService, snapshotOf } from '../backend/index.ts'
@@ -38,11 +39,11 @@ import { insertLowcodeContract } from './support/lowcode.ts'
  * `updaterId`/`creatorId` 平铺 id 视图未解析——本文件末尾两组用例就是它们的回归钉。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -55,14 +56,15 @@ function adminContext(visitTenantId: number | null = 2002): CallContext {
 }
 
 interface Harness {
-  readonly db: DbConnection
+  readonly db: Db
   readonly read: DeptReadService
   readonly write: DeptWriteService
 }
 
 async function harness(): Promise<Harness> {
-  const db = await openDeptSqlite()
-  opened.push(db)
+  const handle = await openDeptSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedDeptDatabase(db)
   await insertLowcodeContract(db)
   const read = new DeptReadService(db)
@@ -71,7 +73,7 @@ async function harness(): Promise<Harness> {
 
 /** `system_dept` 的一行（断言「落库到底是什么」用，不经过被测代码）。 */
 async function deptRow(
-  db: DbConnection,
+  db: Db,
   id: string | number,
 ): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
@@ -83,7 +85,7 @@ async function deptRow(
   return result.rows[0] ?? null
 }
 
-async function userName(db: DbConnection, id: number): Promise<string | null> {
+async function userName(db: Db, id: number): Promise<string | null> {
   const result = await db.query<Record<string, unknown>>(
     'SELECT username FROM system_users WHERE id = ?',
     [id],
@@ -93,7 +95,7 @@ async function userName(db: DbConnection, id: number): Promise<string | null> {
 }
 
 /** 已被删除的 `system_users`：`null` 表示真删掉了。 */
-async function userOf(db: DbConnection, id: number): Promise<Record<string, unknown> | null> {
+async function userOf(db: Db, id: number): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
     'SELECT id, username, nickname FROM system_users WHERE id = ?',
     [id],
@@ -226,7 +228,7 @@ describe('create：响应是 modifiedEntity，不是回读整行', () => {
 
   test('字典里查不到的状态：整个 status_dictText 键缺失（不是空串）', async () => {
     const { db, write } = await harness()
-    await db.query('DELETE FROM system_dict_data WHERE value = ?', ['1'])
+    await query(db, 'DELETE FROM system_dict_data WHERE value = ?', ['1'])
     const created = await write.create(adminContext(), { leafFlag: true, status: 1 })
     expect(created).not.toHaveProperty('status_dictText')
   })
@@ -357,7 +359,7 @@ describe('upsert：既有行只更新已给出的列', () => {
 
   test('403 先于必填：别租户的行上缺必填也是 403', async () => {
     const { db, write } = await harness()
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept (create_time, id, name, tenant_id, sort, parent_id, status, leaf_flag)
        VALUES ('2026-01-01 00:00:00', 900, '别的租户', 2003, 1, 0, 1, 1)`,
     )
@@ -415,7 +417,7 @@ describe('update：data = 主行 + 关联目标行 + 子行', () => {
 
   test('update 在别租户的行上是 403', async () => {
     const { db, write } = await harness()
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept (create_time, id, name, tenant_id, sort, parent_id, status, leaf_flag)
        VALUES ('2026-01-01 00:00:00', 900, '别的租户', 2003, 1, 0, 1, 1)`,
     )
@@ -433,8 +435,8 @@ describe('update：data = 主行 + 关联目标行 + 子行', () => {
 
 /** 一条 `updater` 为 NULL 的部门：`withWriteContext` 是否真的补了 `updater`
  *  只有在「原本是 NULL」的行上才看得出来（种子里的行都已经有审计人了）。 */
-async function insertAuditlessDept(db: DbConnection, id: number): Promise<void> {
-  await db.query(
+async function insertAuditlessDept(db: Db, id: number): Promise<void> {
+  await query(db, 
     `INSERT INTO system_dept (create_time, id, name, tenant_id, sort, parent_id, status, leaf_flag)
      VALUES ('2026-01-01 00:00:00', ?, '没有审计人', 2002, 9, 0, 1, 1)`,
     [id],
@@ -506,8 +508,8 @@ describe('写响应的快照时间戳：yyyy-MM-dd HH:mm:ss，不是 Date 的默
     // `pg` 把 `timestamp without time zone` 解析成**本地** Date，所以这里也用本地构造。
     const snapshot = snapshotOf({
       id: 105,
-      create_time: new Date(2021, 0, 5, 17, 3, 47, 619),
-      update_time: new Date(2026, 10, 21, 22, 6, 54, 0),
+      createTime: new Date(2021, 0, 5, 17, 3, 47, 619),
+      updateTime: new Date(2026, 10, 21, 22, 6, 54, 0),
     })
     expect(snapshot.createTime).toBe('2021-01-05 17:03:47')
     expect(snapshot.updateTime).toBe('2026-11-21 22:06:54')
@@ -516,8 +518,8 @@ describe('写响应的快照时间戳：yyyy-MM-dd HH:mm:ss，不是 Date 的默
   test('sql.js 给的文本同样收敛到 `yyyy-MM-dd HH:mm:ss`（微秒/`T` 都截掉）', () => {
     const snapshot = snapshotOf({
       id: '105',
-      create_time: '2021-01-05T17:03:47.619241',
-      update_time: null,
+      createTime: '2021-01-05T17:03:47.619241',
+      updateTime: null,
     })
     expect(snapshot.createTime).toBe('2021-01-05 17:03:47')
     expect(snapshot.updateTime).toBeNull()
@@ -571,7 +573,7 @@ describe('update：children 是完整替换集，三种 500 的次序是契约',
 
   test('含孤儿（parent_id IS NULL）也是不可转移', async () => {
     const { db, write } = await harness()
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept (create_time, id, name, tenant_id, sort, parent_id, status, leaf_flag)
        VALUES ('2026-01-01 00:00:00', 970, '孤儿', 2002, 1, NULL, 1, 1)`,
     )
@@ -650,7 +652,7 @@ describe('delete：可见性、子节点冲突与级联删用户', () => {
     expect(await write.delete(adminContext(), '105')).toBe(true)
     expect(await write.delete(adminContext(), '105')).toBe(false)
     expect(await write.delete(adminContext(), '999999')).toBe(false)
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept (create_time, id, name, tenant_id, sort, parent_id, status, leaf_flag)
        VALUES ('2026-01-01 00:00:00', 900, '别的租户', 2003, 1, 0, 1, 1)`,
     )
@@ -673,7 +675,7 @@ describe('delete：可见性、子节点冲突与级联删用户', () => {
     expect(await userOf(db, 2001)).toBeNull()
     expect(await userName(db, 1)).toBe('admin')
     // 关联表的行也清掉了（sql.js 没有外键级联）
-    const left = await db.query('SELECT * FROM system_user_dept WHERE dept_id = ?', [105])
+    const left = await query(db, 'SELECT * FROM system_user_dept WHERE dept_id = ?', [105])
     expect(left.rows).toHaveLength(0)
   })
 
@@ -681,7 +683,7 @@ describe('delete：可见性、子节点冲突与级联删用户', () => {
     const { db, write } = await harness()
     await insertUser(db, { id: 2002, username: 'lisi' })
     await insertUserDept(db, 2002, 105)
-    await db.query('UPDATE system_dept SET creator = ? WHERE id = ?', [2002, 104])
+    await query(db, 'UPDATE system_dept SET creator = ? WHERE id = ?', [2002, 104])
     await expectInternalError(write.delete(adminContext(), '105'))
     expect(await deptRow(db, 105)).not.toBeNull()
     expect(await userOf(db, 2002)).not.toBeNull()

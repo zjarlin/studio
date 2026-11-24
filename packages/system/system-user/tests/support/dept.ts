@@ -1,6 +1,5 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { openTestDatabase, query, type TestDatabase } from './grm.ts'
 
 /**
  * 部门读侧用的真 sql.js 夹具。
@@ -83,46 +82,25 @@ CREATE TABLE system_user_post (
 `
 
 /** 纯内存 sql.js 连接（不挂 `location`），并建好三张表。 */
-export async function openDeptSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
-  })
-  // 必须逐条执行：`db.query()` 走 `SqljsQueryRunner`，底层 sql.js 的 `prepare()`
-  // 只执行串里的第一条语句，其余静默丢弃。
-  for (const statement of SCHEMA.split(';')) {
-    const trimmed = statement.trim()
-    if (trimmed.length > 0) {
-      await db.query(trimmed)
-    }
-  }
-  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
-  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
-  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
-  await db.setEntities([...SYSTEM_ENTITIES])
-  return db
+export async function openDeptSqlite(): Promise<DeptDatabase> {
+  return await openTestDatabase(SCHEMA)
 }
 
 /** 写一行 `common_status` 标签；编号照抄迁移脚本 `V20260926_120003`。 */
 export async function insertStatusLabel(
-  db: DbConnection,
+  db: Db,
   id: string,
   value: string,
   label: string,
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
     [id, 'common_status', label, value],
   )
 }
 
 /** 真实种子里的两行（`0=关闭 / 1=开启`）。 */
-export async function insertCommonStatus(db: DbConnection): Promise<void> {
+export async function insertCommonStatus(db: Db): Promise<void> {
   await insertStatusLabel(db, '8100000000000', '0', '关闭')
   await insertStatusLabel(db, '8100000000001', '1', '开启')
 }
@@ -209,8 +187,8 @@ export const DEPT_SEED: readonly DeptSeedRow[] = [
 ]
 
 /** 直接写一行部门，避免用被测接口准备夹具。 */
-export async function insertDept(db: DbConnection, row: DeptSeedRow): Promise<void> {
-  await db.query(
+export async function insertDept(db: Db, row: DeptSeedRow): Promise<void> {
+  await query(db, 
     `INSERT INTO system_dept
       (create_time, update_time, id, updater, creator, name, tenant_id, sort,
        parent_id, status, leader_user_id, phone, email, leaf_flag)
@@ -235,7 +213,7 @@ export async function insertDept(db: DbConnection, row: DeptSeedRow): Promise<vo
 }
 
 /** 写入 182 真库那 12 行部门。 */
-export async function insertDeptSeed(db: DbConnection): Promise<void> {
+export async function insertDeptSeed(db: Db): Promise<void> {
   for (const row of DEPT_SEED) {
     await insertDept(db, row)
   }
@@ -248,8 +226,8 @@ export async function insertDeptSeed(db: DbConnection): Promise<void> {
  * `personInCharge` 只有 7 个键 —— 这条不是「测试夹具偷懒」，真实库里就是这样，
  * 换成一个字段填满的假用户会让「null 即缺键」这条纪律失去覆盖。
  */
-export async function insertAdminUser(db: DbConnection): Promise<void> {
-  await db.query(
+export async function insertAdminUser(db: Db): Promise<void> {
+  await query(db, 
     `INSERT INTO system_users
       (create_time, update_time, id, updater, creator, tenant_id, remark, status, username,
        password, nickname, dept_id, email, mobile, sex, avatar, login_ip, login_date,
@@ -263,7 +241,7 @@ export async function insertAdminUser(db: DbConnection): Promise<void> {
 }
 
 /** 一次建好 12 行部门 + 1 行 admin + 两行字典标签。 */
-export async function seedDeptDatabase(db: DbConnection): Promise<void> {
+export async function seedDeptDatabase(db: Db): Promise<void> {
   await insertCommonStatus(db)
   await insertDeptSeed(db)
   await insertAdminUser(db)
@@ -271,10 +249,10 @@ export async function seedDeptDatabase(db: DbConnection): Promise<void> {
 
 /** 一行普通用户（非 admin）：级联删除的另一半。 */
 export async function insertUser(
-  db: DbConnection,
+  db: Db,
   row: { readonly id: number; readonly username: string; readonly tenantId?: number },
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO system_users
       (create_time, update_time, id, updater, creator, tenant_id, remark, status, username,
        password, nickname, dept_id, email, mobile, sex, avatar, login_ip, login_date,
@@ -289,9 +267,12 @@ export async function insertUser(
 
 /** 一行 `system_user_dept`：`delete` 的级联删用户靠这张表认人。 */
 export async function insertUserDept(
-  db: DbConnection,
+  db: Db,
   userId: number,
   deptId: number,
 ): Promise<void> {
-  await db.query('INSERT INTO system_user_dept (user_id, dept_id) VALUES (?, ?)', [userId, deptId])
+  await query(db, 'INSERT INTO system_user_dept (user_id, dept_id) VALUES (?, ?)', [userId, deptId])
 }
+
+/** 本夹具的句柄：`{ db, dispose() }`，与 {@link TestDatabase} 同形。 */
+export type DeptDatabase = TestDatabase

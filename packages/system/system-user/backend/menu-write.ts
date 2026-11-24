@@ -192,7 +192,7 @@
  * 但**判环必须在写库前**，否则 `1186.parent_id = 1186` 会先落库再报错。
  */
 
-import { affectedOf, bindId, dateTimeText, repoOf } from '@zjarlin/entity-model/backend'
+import { dateTimeText } from '@zjarlin/system-api/backend'
 import {
   platformError,
   userIdOf,
@@ -211,28 +211,28 @@ import {
   legacyBodyText,
   legacyIdGenerator,
   optionalText,
-  readRows,
+  grmContractSource,
   receiveCrudWriteBody,
   validateModelValues,
-  type ProjectionColumn,
-  typeormContractSource,
 } from '@zjarlin/system-api/backend'
 
-import { In, type EntityManager } from 'typeorm'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
+
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { validateMenuParentChange, type MenuHierarchyRow } from './hierarchy.ts'
 import { recordMenuOverrides } from './menu-overrides.ts'
 import { menuWriteViewOf, type MenuWriteRefView, type MenuWriteViewInput } from './menu-write-view.ts'
-import type { MenuReadService } from './menu-read.ts'
+import { MenuReadService } from './menu-read.ts'
 
 /** `MODEL:systemMenu` 的契约键（`LowcodeContractResolver.requireModel` 的入参）。 */
 const MENU_MODEL_CODE = 'systemMenu'
 
-/** 实体元数据名（`EntitySchema.name`，不是表名）。 */
-const MENU_ENTITY = 'SystemMenu'
-const USER_ENTITY = 'SystemUser'
-const ROLE_MENU_ENTITY = 'RoleMenuMapping'
-const DICT_DATA_ENTITY = 'DictData'
+/** 模型名（`db.queries()` 的口径，不是表名）。 */
+const MENU_MODEL = 'SystemMenu'
+const USER_MODEL = 'SystemUser'
+const ROLE_MENU_MODEL = 'RoleMenuMapping'
+const DICT_DATA_MODEL = 'DictData'
 
 /** `common_status` 字典码。 */
 const COMMON_STATUS_DICT = 'common_status'
@@ -321,25 +321,32 @@ const USER_NOT_NULL: ReadonlySet<string> = new Set(['status', 'userType', 'usern
 /** 空标量集（`parentId` / `creatorId` 这种平铺 id 形态没有内联标量）。 */
 const NO_SCALARS: ReadonlyMap<string, unknown> = new Map()
 
-/** `system_menu` 的 id / 时间戳投影：写响应的 `createTime` / `updateTime` 只从这里取。 */
-const MENU_SNAPSHOT_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(m.id AS TEXT)', as: 'id' },
-  { select: 'm.createTime', as: 'create_time' },
-  { select: 'm.updateTime', as: 'update_time' },
-]
+/**
+ * `system_menu` 的 id / 时间戳投影：写响应的 `createTime` / `updateTime` 只从这里取。
+ *
+ * 写**模型属性名**。`id` 由描述符声明成 `bigint`，端口自动 `cast(… as text)` ——
+ * 裸投影在 `pg` 上会把 19 位编号舍成 `...000`（与读侧同一条纪律）。
+ */
+const MENU_SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
 /** 同上，`system_users` 版（`creator` / `children[].creator` 的内联对象要它的两个时间戳）。 */
-const USER_SNAPSHOT_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(u.id AS TEXT)', as: 'id' },
-  { select: 'u.createTime', as: 'create_time' },
-  { select: 'u.updateTime', as: 'update_time' },
-]
+const USER_SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
-/** 树校验用到的三列（`id` / `parent_id` / 其它都不需要）。 */
-const TREE_COLUMNS: readonly ProjectionColumn[] = [
-  { select: 'CAST(m.id AS TEXT)', as: 'id' },
-  { select: 'm.name', as: 'name' },
-  { select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' },
+/** 一行 `system_menu` 的树投影（`db.queries()` 的返回形状：属性名，不是列名）。 */
+interface MenuTreeRow {
+  readonly id: unknown
+  readonly name: unknown
+  readonly parentId: unknown
+  readonly sort: unknown
+}
+
+/** 树校验用到的三个属性（`id` / `parentId` / 其它都不需要）。 */
+const TREE_PROPERTIES: readonly string[] = ['id', 'name', 'parentId']
+
+/** 树校验的 `ORDER BY`：`sort ASC, id ASC`。 */
+const TREE_ORDER_BY: readonly QueryOrder[] = [
+  { property: 'sort', direction: 'asc' },
+  { property: 'id', direction: 'asc' },
 ]
 
 /**
@@ -419,19 +426,32 @@ interface RowSnapshot {
  * `delete-list` 的整批回滚都必须原子（`pv13`：`delete-list` 混合「可删 + 有子」
  * 是 500 且可删的也没被删）。
  */
+@Single()
 export class MenuWriteService {
   private readonly contracts: LowcodeContractResolver
 
+  /**
+   * 三位都从容器来：`GRM_DB`（ts-grm 的 `Db`）、读侧单例、以及**可选的**契约解析器。
+   *
+   * 读侧那一位由容器注入 `@Single()` 的 `MenuReadService`，宿主不再手工
+   * `new MenuWriteService(options.db, menus)` —— 那个 `options.db` 是 `platform-db`
+   * 的 TypeORM 连接，类型上就不是 `MenuCatalogDbConnection`（`Pick<Db, 15 项>`），
+   * 宿主 `bun x tsc` 会直接报 TS2345。写路径不调用读侧的任何方法，它要的是
+   * **同一个 `Db` 上的一致性**，而容器里的 `MenuReadService` 正是从同一个 `GRM_DB`
+   * 造出来的。
+   *
+   * 第三位必须标 `@unmanaged()`：TS 的可选参数仍计入 `constructor.length`，
+   * Inversify 于是要求三位都有注入元数据，缺一位就在**桥接构造期**抛
+   * `Found unexpected missing metadata on type "MenuWriteService"` ——
+   * 那时所有 `@Single` 都还没装配，整个宿主起不来。标了之后这一位既不计入
+   * 「必须注入」，用例仍然可以手工传夹具契约表（`tests/menu-write.test.ts` 就是这么用的）。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    /**
-     * 读侧实例：只为**共用同一个连接**（与 `DeptWriteService` / `RoleWriteService`
-     * 同一个理由）。写路径不调用它的任何方法。
-     */
-    private readonly read: MenuReadService,
-    contracts?: LowcodeContractResolver,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(MenuReadService) private readonly read: MenuReadService,
+    @unmanaged() contracts?: LowcodeContractResolver,
   ) {
-    this.contracts = contracts ?? new LowcodeContractResolver(typeormContractSource(db))
+    this.contracts = contracts ?? new LowcodeContractResolver(grmContractSource(db))
     void this.read
   }
 
@@ -448,14 +468,13 @@ export class MenuWriteService {
     const parsed = parseMenuBody(body)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       // ② 必填（契约 `required && createWritable && !identifier` → name/sort/status/type）。
       await this.validate('CREATE', parsed)
       // ③ `children`：新建的行在插入前还没有 id，任何子节点都「转不过来」。
       assertNoChildrenOnInsert(parsed)
       // ④ `parent` 链的校验全部在写库之前（文件头第十一节）：深层 0 行、
       //    沿线任何一层的 `children` 非法，都在这里就 500，一行都不落。
-      await this.assertParentChain(manager, parsed.parent)
+      await this.assertParentChain(session, parsed.parent)
       const now = currentTimestamp()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       const row: Record<string, unknown> = {
@@ -472,11 +491,11 @@ export class MenuWriteService {
       for (const [name, value] of parsed.scalars) {
         row[name] = value
       }
-      await repoOf(manager, MENU_ENTITY).insert(row)
+      await this.db.insertsIn(session, MENU_MODEL).values(row)
       // ⑤ 关联目标行的标量（`parent` 带标量 / 嵌套层时）。
-      const parentOutcome = await this.applyParent(manager, parsed.parent, now)
+      const parentOutcome = await this.applyParent(session, parsed.parent, now)
       // ⑥ 响应 = 草稿 ∪ 拦截器补的属性。
-      return await this.rootViewOf(manager, {
+      return await this.rootViewOf(session, {
         id,
         scalars: parsed.scalars,
         refs: {
@@ -486,7 +505,7 @@ export class MenuWriteService {
         },
         children: parsed.children === undefined
           ? undefined
-          : await this.childrenViewsOf(manager, parsed.children, id),
+          : await this.childrenViewsOf(session, parsed.children, id),
         now,
       })
     })
@@ -512,22 +531,24 @@ export class MenuWriteService {
     const parsed = parseMenuBody(body)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       await this.validate('UPSERT', parsed)
       // `parent` 链的校验全部在写库之前；`children` 的校验只在命中已有行时才有意义
       // （新建行没有子，走的是 `assertNoChildrenOnInsert`），所以这里按「是否有 id」
       // 两分支分别校验，都在第一次 UPDATE 之前。
-      await this.assertParentChain(manager, parsed.parent)
+      await this.assertParentChain(session, parsed.parent)
       const existingId = parsed.requestedId
       if (existingId !== null) {
-        await this.assertChildren(manager, existingId, parsed.children)
+        await this.assertChildren(session, existingId, parsed.children)
       }
       const now = currentTimestamp()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       const patch = menuPatchOf(parsed, now, userId)
       const updated = existingId === null
         ? 0
-        : affectedOf(await repoOf(manager, MENU_ENTITY).update({ id: bindId(existingId) ?? existingId }, patch))
+        : await this.db
+          .updatesIn(session, MENU_MODEL)
+          .where({ id: existingId })
+          .set(patch)
       if (updated === 0) {
         assertNoChildrenOnInsert(parsed)
         const row: Record<string, unknown> = {
@@ -544,29 +565,29 @@ export class MenuWriteService {
         for (const [name, value] of parsed.scalars) {
           row[name] = value
         }
-        await repoOf(manager, MENU_ENTITY).insert(row)
+        await this.db.insertsIn(session, MENU_MODEL).values(row)
       }
-      const parentOutcome = await this.applyParent(manager, parsed.parent, now)
+      const parentOutcome = await this.applyParent(session, parsed.parent, now)
       // `upsert` 的 `creator` **不**被上下文覆盖，所以提交过的内联标量会连带改写
       // `system_users` —— 与 `create` 相反。
-      const creatorOutcome = await this.applyUserAssociation(manager, parsed.creator, now)
+      const creatorOutcome = await this.applyUserAssociation(session, parsed.creator, now)
       if (updated > 0) {
-        await this.writeChildren(manager, id, parsed.children, now)
+        await this.writeChildren(session, id, parsed.children, now)
       }
       // `afterUpsert` 两支都挂 `record`，所以命中已有行与新建都要写 metadata。
-      await recordMenuOverrides(manager, { menuId: id, loaded: parsed.loaded })
-      return await this.rootViewOf(manager, {
+      await recordMenuOverrides(this.db, { menuId: id, loaded: parsed.loaded })
+      return await this.rootViewOf(session, {
         id,
         scalars: parsed.scalars,
         refs: {
           updater: contextAuditRef(userId, parsed.updater),
           // `creator` 没被上下文覆盖，提交过就照原样回显（含内联对象）。
-          creator: await this.userRefViewOf(manager, parsed.creator, creatorOutcome),
+          creator: await this.userRefViewOf(session, parsed.creator, creatorOutcome),
           parent: parentOutcome.view,
         },
         children: parsed.children === undefined
           ? undefined
-          : await this.childrenViewsOf(manager, parsed.children, id),
+          : await this.childrenViewsOf(session, parsed.children, id),
         now,
       })
     })
@@ -584,7 +605,6 @@ export class MenuWriteService {
     const parsed = parseMenuBody(body)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
       const id = parsed.requestedId
       if (id === null) {
         // `id` 在契约里是 identifier（`required && !identifier` 的判据跳过它），所以
@@ -597,28 +617,29 @@ export class MenuWriteService {
       //    182 实测（`pv44`）`update {"id":1186,"parentId":1186}` 回的是
       //    `400 不能设置自己为父节点`，不是必填那两句。
       if (parsed.parent !== undefined && parsed.parent.id !== null) {
-        await this.assertParentChangeable(manager, id, parsed.parent.id)
+        await this.assertParentChangeable(session, id, parsed.parent.id)
       }
       await this.validate('UPDATE', parsed)
       // ② 关联侧的校验全部先于**任何**写（文件头第十一节）：
       //    `parent` 链（深→浅）在前，根 `children` 在后 —— `pv86` A 组实测
       //    `parent.children` 的 `CannotDissociateTarget` 压过根 `children` 的
       //    `ExecutionException`，顺序反了就会报错文案不一致。
-      await this.assertParentChain(manager, parsed.parent)
-      await this.assertChildren(manager, id, parsed.children)
+      await this.assertParentChain(session, parsed.parent)
+      await this.assertChildren(session, id, parsed.children)
       const now = currentTimestamp()
-      const mainAffected = affectedOf(
-        await repoOf(manager, MENU_ENTITY).update({ id: bindId(id) ?? id }, menuPatchOf(parsed, now, userId)),
-      )
+      const mainAffected = await this.db
+        .updatesIn(session, MENU_MODEL)
+        .where({ id })
+        .set(menuPatchOf(parsed, now, userId))
       // 只有当主行真的被写了才继续：`update {id:999999}` 是 0 行，`data=0`。
       // 但关联目标行的写**仍然会发生**（`update {id:999999,"parent":{"id":1082,name}}`
       // 在部门侧实测是 1）—— 所以这里不提前 return。
-      const parentOutcome = await this.applyParent(manager, parsed.parent, now)
-      const creatorOutcome = await this.applyUserAssociation(manager, parsed.creator, now)
-      const childrenAffected = await this.writeChildren(manager, id, parsed.children, now)
+      const parentOutcome = await this.applyParent(session, parsed.parent, now)
+      const creatorOutcome = await this.applyUserAssociation(session, parsed.creator, now)
+      const childrenAffected = await this.writeChildren(session, id, parsed.children, now)
       // `afterUpdate` → `record`：只对**根实体**调一次，所以 `parent` 目标行 /
       // `children` 子行的 metadata 不变（`pv47` 实测）。
-      await recordMenuOverrides(manager, { menuId: id, loaded: parsed.loaded })
+      await recordMenuOverrides(this.db, { menuId: id, loaded: parsed.loaded })
       return mainAffected + parentOutcome.affected + creatorOutcome + childrenAffected
     })
   }
@@ -655,21 +676,16 @@ export class MenuWriteService {
     session: MenuCatalogDbSession,
     ids: readonly string[],
   ): Promise<boolean> {
-    const manager = session.manager()
-    const existing = await this.existingIds(manager, ids)
+    const existing = await this.existingIds(session, ids)
     if (existing.length === 0) {
       return false
     }
-    await this.assertNoChildrenOf(manager, existing)
+    await this.assertNoChildrenOf(session, existing)
     // `role_menu_mapping` 必须显式清：sql.js 建表时没有外键、Flyway 也没建
     // `ON DELETE CASCADE`。漏这一步的表现是「菜单删了、角色还授权着一个不存在的菜单」。
-    await repoOf(manager, ROLE_MENU_ENTITY).delete({
-      menuId: In(existing.map((each) => bindId(each) ?? each)),
-    })
-    const removed = await repoOf(manager, MENU_ENTITY).delete({
-      id: In(existing.map((each) => bindId(each) ?? each)),
-    })
-    return affectedOf(removed) > 0
+    await this.db.deletesIn(session, ROLE_MENU_MODEL).whereIn('menuId', [...existing])
+    const removed = await this.db.deletesIn(session, MENU_MODEL).whereIn('id', [...existing])
+    return removed > 0
   }
 
   /**
@@ -680,48 +696,37 @@ export class MenuWriteService {
    * Kotlin 的注释写得很明确「避免只有一条链路拦住环」。
    */
   private async assertParentChangeable(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     nodeId: string,
     parentId: string,
   ): Promise<void> {
-    const rows = await this.treeRows(manager)
+    const rows = await this.treeRows(session)
     validateMenuParentChange(rows, nodeId, parentId)
   }
 
   /** 整棵菜单树（只取成环校验需要的三列），`sort ASC, id ASC`。 */
-  private async treeRows(manager: EntityManager): Promise<readonly MenuHierarchyRow[]> {
-    const rows = await readRows<Record<string, unknown>>({
-      manager,
-      entity: MENU_ENTITY,
-      alias: 'm',
-      columns: TREE_COLUMNS,
-      where: (qb) => qb,
-      order: [{ column: 'm.sort', direction: 'ASC' }, { column: 'm.id', direction: 'ASC' }],
-    })
+  private async treeRows(session: MenuCatalogDbSession): Promise<readonly MenuHierarchyRow[]> {
+    const rows = await this.db
+      .queriesIn<MenuTreeRow>(session, MENU_MODEL, TREE_PROPERTIES)
+      .list({ orders: TREE_ORDER_BY })
     return rows.map((row) => ({
       id: String(row.id),
       name: String(row.name),
-      parentId: row.parent_id === null || row.parent_id === undefined
+      parentId: row.parentId === null || row.parentId === undefined
         ? null
-        : String(row.parent_id),
+        : String(row.parentId),
       status: 0,
     }))
   }
 
   /** `findIds(ids)`：只回表里真实存在的那些 id。 */
   private async existingIds(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     ids: readonly string[],
   ): Promise<readonly string[]> {
-    const rows = await readRows<{ id: unknown }>({
-      manager,
-      entity: MENU_ENTITY,
-      alias: 'm',
-      columns: [{ select: 'CAST(m.id AS TEXT)', as: 'id' }],
-      where: (qb) => qb.where('CAST(m.id AS TEXT) IN (:...menuIds)', {
-        menuIds: ids.map((each) => bindId(each) ?? each),
-      }),
-    })
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown }>(session, MENU_MODEL, ['id'])
+      .list({ filters: [{ kind: 'oneOf', property: 'id', value: [...ids] }] })
     return rows.map((row) => String(row.id))
   }
 
@@ -732,19 +737,12 @@ export class MenuWriteService {
    * 所以原子性靠这条**显式查询**。任一有子就整批 500 且一行都不删。
    */
   private async assertNoChildrenOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     ids: readonly string[],
   ): Promise<void> {
-    const children = await readRows<{ parent_id: unknown }>({
-      manager,
-      entity: MENU_ENTITY,
-      alias: 'm',
-      columns: [{ select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' }],
-      where: (qb) => qb.where('CAST(m.parentId AS TEXT) IN (:...parentIds)', {
-        parentIds: ids.map((each) => bindId(each) ?? each),
-      }),
-      page: { limit: 1 },
-    })
+    const children = await this.db
+      .queriesIn<{ readonly parentId: unknown }>(session, MENU_MODEL, ['parentId'])
+      .range({ filters: [{ kind: 'oneOf', property: 'parentId', value: [...ids] }], limit: 1 })
     if (children.length > 0) {
       // 文案只进日志：旧协议 500 一律归一成 `服务器内部错误`（`normalizeError`），
       // 用户可见提示不带数据库编号。
@@ -798,7 +796,7 @@ export class MenuWriteService {
    * 与 {@link writeParentChain}（写入）两份实现，不是一份递归。
    */
   private async applyParent(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     parent: AssociationWrite | undefined,
     now: string,
   ): Promise<AssociationOutcome> {
@@ -809,7 +807,7 @@ export class MenuWriteService {
       // 显式清空：`parent` 键缺失、`parentId` 写 `null`（`NON_NULL` 序列化 + id 视图）。
       return { view: { id: null }, affected: 0 }
     }
-    return await this.writeParentChain(manager, parent, now)
+    return await this.writeParentChain(session, parent, now)
   }
 
   /**
@@ -821,25 +819,25 @@ export class MenuWriteService {
    * `ExecutionException`）。
    */
   private async assertParentChain(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     parent: AssociationWrite | undefined,
   ): Promise<void> {
     if (parent === undefined || parent.id === null) {
       return
     }
-    await this.assertParentChain(manager, parent.parent)
+    await this.assertParentChain(session, parent.parent)
     if (parentIsDirty(parent)) {
-      const snapshot = await this.snapshotOf(manager, MENU_ENTITY, parent.id)
+      const snapshot = await this.snapshotOf(session, MENU_MODEL, parent.id)
       if (snapshot === null) {
         throw new Error(`关联目标行不存在，无法写入: ${parent.key}`)
       }
     }
-    await this.assertChildren(manager, parent.id, parent.children)
+    await this.assertChildren(session, parent.id, parent.children)
   }
 
   /** `parent` 链的**写入**（深→浅）。校验由 {@link assertParentChain} 先跑完。 */
   private async writeParentChain(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     parent: AssociationWrite,
     now: string,
   ): Promise<AssociationOutcome> {
@@ -852,16 +850,16 @@ export class MenuWriteService {
     // `1083.parent_id` 变成 NULL）；只有 `parent.parent === undefined` 才是「不动」。
     const nested = parent.parent === undefined
       ? { view: undefined as MenuWriteRefView | undefined, affected: 0 }
-      : await this.writeParentChain(manager, parent.parent, now)
+      : await this.writeParentChain(session, parent.parent, now)
     const dirty = parentIsDirty(parent)
     let affected = nested.affected
     if (dirty) {
-      affected += await this.writeParentRow(manager, parent, nested.view, now)
+      affected += await this.writeParentRow(session, parent, nested.view, now)
     }
     if (parent.children !== undefined) {
-      affected += await this.writeChildren(manager, parentId, parent.children, now)
+      affected += await this.writeChildren(session, parentId, parent.children, now)
     }
-    const snapshot = await this.snapshotOf(manager, MENU_ENTITY, parentId)
+    const snapshot = await this.snapshotOf(session, MENU_MODEL, parentId)
     if (snapshot === null) {
       // 不 `dirty` 时目标行不必存在（`create parent:{id:424242}` 是 200，落 424242）。
       return { view: { id: parentId }, affected }
@@ -869,7 +867,7 @@ export class MenuWriteService {
     // 响应形状跟着 `dirty` 走：只有 id 的层序列化成**裸 id 字符串**，
     // 带内容的层是内联对象（`pv77`）。
     const node = dirty
-      ? await this.menuNodeOf(manager, snapshot, parent, nested.view)
+      ? await this.menuNodeOf(session, snapshot, parent, nested.view)
       : undefined
     return { view: { id: parentId, ...(node === undefined ? {} : { node }) }, affected }
   }
@@ -885,7 +883,7 @@ export class MenuWriteService {
    * `nested.id === null`（来自 `parentId: null`）是真写 NULL（`pv75` e）。
    */
   private async writeParentRow(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     parent: AssociationWrite,
     nested: MenuWriteRefView | undefined,
     now: string,
@@ -903,11 +901,10 @@ export class MenuWriteService {
       }
       patch[name] = value
     }
-    const result = await repoOf(manager, MENU_ENTITY).update(
-      { id: bindId(parent.id) ?? parent.id },
-      patch,
-    )
-    const affected = affectedOf(result)
+    const affected = await this.db
+      .updatesIn(session, MENU_MODEL)
+      .where({ id: parent.id })
+      .set(patch)
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${parent.key}`)
     }
@@ -924,15 +921,15 @@ export class MenuWriteService {
    * 菜单目标行不走这里：它还要落它自己的 `parent_id`，见 {@link writeParentRow}。
    */
   private async writeTargetScalars(
-    manager: EntityManager,
-    entity: string,
+    session: MenuCatalogDbSession,
+    model: string,
     association: AssociationWrite,
     now: string,
   ): Promise<number> {
     if (association.scalars.size === 0 || association.id === null) {
       return 0
     }
-    const notNull = entity === MENU_ENTITY ? MENU_NOT_NULL : USER_NOT_NULL
+    const notNull = model === MENU_MODEL ? MENU_NOT_NULL : USER_NOT_NULL
     const patch: Record<string, unknown> = { updateTime: now }
     for (const [name, value] of association.scalars) {
       if (value === null && notNull.has(name)) {
@@ -942,11 +939,10 @@ export class MenuWriteService {
     }
     // 只有 `updateTime` 也要写：`pv43` 实测 `parent:{id:1083,component:'CMP'}` 之后
     // 目标行 `update_time` 刷新了。但「只给 id」不进这一支（`scalars.size === 0`）。
-    const result = await repoOf(manager, entity).update(
-      { id: bindId(association.id) ?? association.id },
-      patch,
-    )
-    const affected = affectedOf(result)
+    const affected = await this.db
+      .updatesIn(session, model)
+      .where({ id: association.id })
+      .set(patch)
     if (affected === 0) {
       throw new Error(`关联目标行不存在，无法写入: ${association.key}`)
     }
@@ -962,14 +958,14 @@ export class MenuWriteService {
    * 所以连带改写并计入 `data`（`pv9` 实测 `{creator:{id:1,nickname:'UU'}}` 是 `data=2`）。
    */
   private async applyUserAssociation(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     association: AssociationWrite | undefined,
     now: string,
   ): Promise<number> {
     if (association === undefined || association.id === null) {
       return 0
     }
-    return await this.writeTargetScalars(manager, USER_ENTITY, association, now)
+    return await this.writeTargetScalars(session, USER_MODEL, association, now)
   }
 
   /**
@@ -987,7 +983,7 @@ export class MenuWriteService {
    * （`pv28` 干净复核：1118 有 2 个子给 `[]` → 500；真叶子 1001 给 `[]` → 200 `data=1`）。
    */
   private async assertChildren(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     mainId: string,
     children: readonly MenuChildWrite[] | undefined,
   ): Promise<void> {
@@ -997,28 +993,25 @@ export class MenuWriteService {
     // 递归按**提交顺序**深度优先：`pv86` C 组实测外层报 `parent.children.children`
     // 的异常、D 组同参数外壳合法时是 200 —— 说明子层的校验先于本层的「漏列」。
     for (const child of children) {
-      await this.assertChildren(manager, child.id, child.children)
+      await this.assertChildren(session, child.id, child.children)
     }
-    const existing = await this.childIdsOf(manager, mainId)
+    const existing = await this.childIdsOf(session, mainId)
     if (children.length === 0) {
       if (existing.length > 0) {
         throw new Error('菜单下还有子菜单，无法解绑')
       }
       return
     }
-    const rows = await readRows<{ id: unknown; parent_id: unknown }>({
-      manager,
-      entity: MENU_ENTITY,
-      alias: 'm',
-      columns: [
-        { select: 'CAST(m.id AS TEXT)', as: 'id' },
-        { select: 'CAST(m.parentId AS TEXT)', as: 'parent_id' },
-      ],
-      where: (qb) => qb.where('CAST(m.id AS TEXT) IN (:...childIds)', {
-        childIds: children.map((child) => bindId(child.id) ?? child.id),
-      }),
-    })
-    const parentOf = new Map(rows.map((row) => [String(row.id), optionalText(row.parent_id) ?? null]))
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown; readonly parentId: unknown }>(
+        session,
+        MENU_MODEL,
+        ['id', 'parentId'],
+      )
+      .list({
+        filters: [{ kind: 'oneOf', property: 'id', value: children.map((child) => child.id) }],
+      })
+    const parentOf = new Map(rows.map((row) => [String(row.id), optionalText(row.parentId) ?? null]))
     for (const child of children) {
       if (!parentOf.has(child.id)) {
         throw new Error(`子菜单不存在，无法挂载: ${child.id}`)
@@ -1040,7 +1033,7 @@ export class MenuWriteService {
 
   /** {@link assertChildren} 校验完之后真正落库（`data` 按行数累加）。 */
   private async writeChildren(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     mainId: string,
     children: readonly MenuChildWrite[] | undefined,
     now: string,
@@ -1058,51 +1051,43 @@ export class MenuWriteService {
         }
         patch[name] = value
       }
-      affected += affectedOf(
-        await repoOf(manager, MENU_ENTITY).update(
-          { id: bindId(child.id) ?? child.id },
-          patch,
-        ),
-      )
+      affected += await this.db
+        .updatesIn(session, MENU_MODEL)
+        .where({ id: child.id })
+        .set(patch)
       // ② 子行自带的 `creator` / `updater` 内联标量：连带写 `system_users` 并 +1。
-      affected += await this.applyUserAssociation(manager, child.creator, now)
-      affected += await this.applyUserAssociation(manager, child.updater, now)
+      affected += await this.applyUserAssociation(session, child.creator, now)
+      affected += await this.applyUserAssociation(session, child.updater, now)
       // ③ 子行自带 `children`：同一套判据已经校验过，这里只管写。
-      affected += await this.writeChildren(manager, child.id, child.children, now)
+      affected += await this.writeChildren(session, child.id, child.children, now)
     }
     return affected
   }
 
   /** 某行的直接子节点 id（<b>不过滤任何东西</b>：Jimmer 的转移检查也不过滤）。 */
   private async childIdsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     mainId: string,
   ): Promise<readonly string[]> {
-    const rows = await readRows<{ id: unknown }>({
-      manager,
-      entity: MENU_ENTITY,
-      alias: 'm',
-      columns: [{ select: 'CAST(m.id AS TEXT)', as: 'id' }],
-      where: (qb) => qb.where('CAST(m.parentId AS TEXT) = :mainMenuId', { mainMenuId: mainId }),
-    })
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown }>(session, MENU_MODEL, ['id'])
+      .list({ filters: [{ kind: 'equals', property: 'parentId', value: mainId }] })
     return rows.map((row) => String(row.id))
   }
 
   private async snapshotOf(
-    manager: EntityManager,
-    entity: string,
+    session: MenuCatalogDbSession,
+    model: string,
     id: string,
   ): Promise<RowSnapshot | null> {
-    const isMenu = entity === MENU_ENTITY
-    const alias = isMenu ? 'm' : 'u'
-    const rows = await readRows<{ id: unknown; create_time: unknown; update_time: unknown }>({
-      manager,
-      entity,
-      alias,
-      columns: isMenu ? MENU_SNAPSHOT_COLUMNS : USER_SNAPSHOT_COLUMNS,
-      where: (qb) => qb.where(`CAST(${alias}.id AS TEXT) = :snapshotId`, { snapshotId: id }),
-      page: { limit: 1 },
-    })
+    const isMenu = model === MENU_MODEL
+    const rows = await this.db
+      .queriesIn<{ readonly id: unknown; readonly createTime: unknown; readonly updateTime: unknown }>(
+        session,
+        model,
+        isMenu ? MENU_SNAPSHOT_PROPERTIES : USER_SNAPSHOT_PROPERTIES,
+      )
+      .range({ filters: [{ kind: 'equals', property: 'id', value: id }], limit: 1 })
     const row = rows[0]
     if (row === undefined) {
       return null
@@ -1124,13 +1109,13 @@ export class MenuWriteService {
    * `{"id":"5",…,"parent":"1185","parentId":"1185"}`。
    */
   private async childrenViewsOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     children: readonly MenuChildWrite[],
     parentId: string,
   ): Promise<readonly MenuWriteViewInput[]> {
     const views: MenuWriteViewInput[] = []
     for (const child of children) {
-      const snapshot = await this.snapshotOf(manager, MENU_ENTITY, child.id)
+      const snapshot = await this.snapshotOf(session, MENU_MODEL, child.id)
       if (snapshot === null) {
         continue
       }
@@ -1144,7 +1129,7 @@ export class MenuWriteService {
         parent: { id: parentId },
         ...(child.children === undefined
           ? {}
-          : { children: await this.childrenViewsOf(manager, child.children, snapshot.id) }),
+          : { children: await this.childrenViewsOf(session, child.children, snapshot.id) }),
       })
     }
     return views
@@ -1152,13 +1137,13 @@ export class MenuWriteService {
 
   /** `parent` 带标量 / 嵌套时的内联节点。 */
   private async menuNodeOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     snapshot: RowSnapshot,
     parent: AssociationWrite,
     nested: MenuWriteRefView | undefined,
   ): Promise<MenuWriteViewInput> {
     const statusDictText = parent.scalars.has('status')
-      ? (await this.dictLabels(manager, COMMON_STATUS_DICT)).get(String(parent.scalars.get('status')))
+      ? (await this.dictLabels(session, COMMON_STATUS_DICT)).get(String(parent.scalars.get('status')))
       : undefined
     return {
       id: snapshot.id,
@@ -1169,13 +1154,13 @@ export class MenuWriteService {
       ...(nested === undefined ? {} : { parent: nested }),
       ...(parent.children === undefined
         ? {}
-        : { children: await this.childrenViewsOf(manager, parent.children, parent.id ?? snapshot.id) }),
+        : { children: await this.childrenViewsOf(session, parent.children, parent.id ?? snapshot.id) }),
     }
   }
 
   /** 已有行分支里的 `creator` 响应节点（可能是内联对象）。 */
   private async userRefViewOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     creator: AssociationWrite | undefined,
     affected: number,
   ): Promise<MenuWriteRefView | undefined> {
@@ -1189,24 +1174,24 @@ export class MenuWriteService {
       return { id: creator.id }
     }
     // 目标行刚被 `applyUserAssociation` 写过，时间戳要按写后的值取。
-    const snapshot = await this.snapshotOf(manager, USER_ENTITY, creator.id)
+    const snapshot = await this.snapshotOf(session, USER_MODEL, creator.id)
     if (snapshot === null) {
       return { id: creator.id }
     }
     void affected
-    return { id: creator.id, node: await this.userNodeOf(manager, snapshot, creator.scalars) }
+    return { id: creator.id, node: await this.userNodeOf(session, snapshot, creator.scalars) }
   }
 
   /** 用户内联节点（`creator` 带标量时的形状）。 */
   private async userNodeOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     snapshot: RowSnapshot,
     scalars: ReadonlyMap<string, unknown>,
   ): Promise<MenuWriteViewInput> {
     const status = scalars.get('status')
     const statusDictText = status === undefined
       ? undefined
-      : (await this.dictLabels(manager, COMMON_STATUS_DICT)).get(String(status))
+      : (await this.dictLabels(session, COMMON_STATUS_DICT)).get(String(status))
     return {
       id: snapshot.id,
       createTime: snapshot.createTime,
@@ -1218,27 +1203,28 @@ export class MenuWriteService {
 
   /** `system_dict_data` 的 `value → label`（`dict_type` + `deleted = 0`）。 */
   private async dictLabels(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     dictType: string,
   ): Promise<ReadonlyMap<string, string>> {
-    const rows = await readRows<{ value: unknown; label: unknown }>({
-      manager,
-      entity: DICT_DATA_ENTITY,
-      alias: 'dd',
-      columns: [
-        { select: 'dd.value', as: 'value' },
-        { select: 'dd.label', as: 'label' },
-      ],
-      where: (qb) => qb
-        .where('dd.dictType = :dictType', { dictType })
-        .andWhere('dd.deleted = :notDeleted', { notDeleted: 0 }),
-    })
+    const rows = await this.db
+      .queriesIn<{ readonly value: unknown; readonly label: unknown }>(
+        session,
+        DICT_DATA_MODEL,
+        ['value', 'label'],
+      )
+      .list({
+        filters: [
+          { kind: 'equals', property: 'dictType', value: dictType },
+          // `deleted = 0`（精确等于）：照抄 Kotlin 侧既有条件，与部门 / 角色读侧同一写法。
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
     return new Map(rows.map((row) => [String(row.value), String(row.label)]))
   }
 
   /** 写响应的组装：`modifiedEntity` 的键集只取决于「加载过哪些属性」。 */
   private async rootViewOf(
-    manager: EntityManager,
+    session: MenuCatalogDbSession,
     input: {
       readonly id: string
       readonly scalars: ReadonlyMap<string, unknown>
@@ -1251,9 +1237,9 @@ export class MenuWriteService {
       readonly now: string
     },
   ): Promise<Record<string, unknown>> {
-    const snapshot = await this.snapshotOf(manager, MENU_ENTITY, input.id)
+    const snapshot = await this.snapshotOf(session, MENU_MODEL, input.id)
     const status = input.scalars.get('status')
-    const labels = status === undefined ? undefined : await this.dictLabels(manager, COMMON_STATUS_DICT)
+    const labels = status === undefined ? undefined : await this.dictLabels(session, COMMON_STATUS_DICT)
     const statusDictText = labels?.get(String(status))
     return menuWriteViewOf({
       id: input.id,
@@ -1699,13 +1685,13 @@ function assertNoChildrenOnInsert(parsed: ParsedMenuBody): void {
  */
 export function snapshotOf(row: {
   readonly id: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
 }): RowSnapshot {
   return {
     id: String(row.id),
-    createTime: dateTimeText(row.create_time) ?? '',
-    updateTime: dateTimeText(row.update_time),
+    createTime: dateTimeText(row.createTime) ?? '',
+    updateTime: dateTimeText(row.updateTime) ?? null,
   }
 }
 

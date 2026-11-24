@@ -994,6 +994,27 @@ export type FieldFilter =
   }
   | {
     /**
+     * `>=`：闭区间下界。
+     *
+     * 唯一的使用者是角色 `page` 的 `createTime` 区间（`RoleServiceImpl.findPage`
+     * 手写 `where(table.createTime.ge(from))`），两侧各自可选。
+     *
+     * 值同样是 `coerceDateTime` 的产物（补零到 `yyyy-MM-dd HH:mm:ss`），于是
+     * 定宽文本的字典序就是时间序 —— SQLite 的 TEXT 列与 PostgreSQL 的
+     * `timestamp` 因此能用同一份原文比较。
+     */
+    readonly kind: 'gte'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /** `<=`：闭区间上界。见 {@link FieldFilter.gte}。 */
+    readonly kind: 'lte'
+    readonly property: string
+    readonly value: unknown
+  }
+  | {
+    /**
      * 「同一个关键字，任意一列包含即可」：`or(ilike(a), ilike(b), …)`。
      *
      * 使用者是 `dict-data/page` 的 `keyword`（JVM `findDictDataPage` 手写了

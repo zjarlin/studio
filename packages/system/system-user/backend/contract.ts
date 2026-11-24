@@ -6,7 +6,7 @@
  * 前端把构建产物直接 POST 上来，任何一处改名都会让字段静默变成 `null`。
  */
 
-import type { DbConnection, DbQueryResult, DbSession } from '@zjarlin/platform-db/backend'
+import type { Db, DbSession } from '@zjarlin/grm-db/backend'
 
 /** 一条菜单/目录/按钮声明。 */
 export interface MenuDeclaration {
@@ -75,22 +75,58 @@ export interface MenuMetadataRow {
 }
 
 /**
- * 本包需要的数据库能力。
+ * 本包需要的数据库能力：**直接指向 ts-grm 的 `Db`**，用 `Pick` 收窄。
  *
- * 与 `system-area` 同一手法：**直接指向真实类型**（`Pick<DbConnection, …>`），
- * 不手抄一份子集。手抄的版本（上一版就是）只能声明 `query` / `transaction`，
- * 于是读侧永远走手写 SQL、写侧永远自己拼占位符 —— 而 ORM 的 `manager()` 才是
- * 业务读写的默认路径。`query` 仍保留：菜单目录同步要做
- * `INSERT … SELECT`（跨行复制 `role_menu_mapping`）与 `ON CONFLICT DO UPDATE`，
- * 这两类语句用 `QueryBuilder` 写出来是一大段 `addUpdateClause` 式代码，不比 SQL 更安全。
+ * ## 为什么是 `Pick<Db, …>` 而不是完整 `Db`
+ *
+ * `registerModels()` / `useDriver()` / `writes()` 出现在签名上就会有人「顺手」在
+ * 菜单模块里再建一个模型或换一次驱动。名单是**枚举**的，所以 `Db` 上多一个入口时
+ * 这里不会自动获得它 —— 想用新的那把刀必须先改这一份清单，那一步会强迫读一遍
+ * 各成员的用途。
+ *
+ * ## 每一项对应一处真实调用（不是预留）
+ *
+ * | 成员 | 用在 |
+ * | --- | --- |
+ * | `queries` / `queriesIn` | 有模型的表（菜单 / 部门 / 角色 / 字典 / 元数据） |
+ * | `selects` / `selectsIn` | 五张**复合主键**边表（`role_menu_mapping` / `system_user_role` / `system_user_dept` / `system_user_post` / `system_user_preference`），它们建不出 ts-grm 模型 |
+ * | `inserts` / `insertsIn` | 边表成批插入（`roles:[…]` / `menus:[…]` 的授权对） |
+ * | `upserts` / `upsertsIn` | `system_user_preference`（有就覆盖）与 `system_menu_metadata`（按 `menu_id` 唯一键覆盖） |
+ * | `updates` / `updatesIn` | 按主键改几列（`change-parent` / `move` 的重排、覆盖捕获回写） |
+ * | `deletes` / `deletesIn` | 边表按属主批量清（删角色要清两张边表） |
+ * | `transaction` | 五条写端点与目录同步的原子边界 |
+ * | `connection` | 取方言（`supportsRowLock` / `JSON` 判据渲染）与命名策略 |
+ * | `modelNamed` | `saveModelOnSession()` 要模型对象，不要模型名（主行写入） |
+ *
+ * `query`（池上裸 SQL）**不在**名单里：它曾是「读侧永远手写 SQL」的入口，
+ * 也是本轮要消掉的那一半。目录同步里确实有一类「跨行复制」语义
+ * （`INSERT … SELECT … WHERE NOT EXISTS`），但那条现在用 `selects` + `inserts`
+ * 两步表达（多一次往返，换掉一条没有任何类型检查的拼接 SQL）。
  */
-export type MenuCatalogDbQueryResult<R extends object = Record<string, unknown>> = DbQueryResult<R>
+export type MenuCatalogDbQueryResult<R extends object = Record<string, unknown>> = {
+  readonly rows: R[]
+  readonly rowCount: number
+}
 
 export type MenuCatalogDbSession = DbSession
 
 export type MenuCatalogDbConnection = Pick<
-  DbConnection,
-  'dialect' | 'query' | 'transaction' | 'manager' | 'persist'
+  Db,
+  | 'queries'
+  | 'queriesIn'
+  | 'selects'
+  | 'selectsIn'
+  | 'inserts'
+  | 'insertsIn'
+  | 'upserts'
+  | 'upsertsIn'
+  | 'updates'
+  | 'updatesIn'
+  | 'deletes'
+  | 'deletesIn'
+  | 'transaction'
+  | 'connection'
+  | 'modelNamed'
 >
 
 /** 菜单目录同步能力。宿主与路由端点只依赖这三个语义。 */

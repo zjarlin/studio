@@ -1,6 +1,5 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { openTestDatabase, query, type TestDatabase } from './grm.ts'
 
 /**
  * 角色读侧用的真 sql.js 夹具。
@@ -71,46 +70,25 @@ CREATE TABLE system_dict_data (
 `
 
 /** 纯内存 sql.js 连接（不挂 `location`），并建好四张表。 */
-export async function openRoleSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
-  })
-  // 必须逐条执行：`db.query()` 走 `SqljsQueryRunner`，底层 sql.js 的 `prepare()`
-  // 只执行串里的第一条语句，其余静默丢弃。
-  for (const statement of SCHEMA.split(';')) {
-    const trimmed = statement.trim()
-    if (trimmed.length > 0) {
-      await db.query(trimmed)
-    }
-  }
-  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
-  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
-  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
-  await db.setEntities([...SYSTEM_ENTITIES])
-  return db
+export async function openRoleSqlite(): Promise<RoleDatabase> {
+  return await openTestDatabase(SCHEMA)
 }
 
 /** 写一行 `common_status` 标签；编号照抄迁移脚本 `V20260926_120003`。 */
 async function insertStatusLabel(
-  db: DbConnection,
+  db: Db,
   id: string,
   value: string,
   label: string,
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
     [id, 'common_status', label, value],
   )
 }
 
 /** 真实种子里的两行（`0=关闭 / 1=开启`）。 */
-export async function insertCommonStatus(db: DbConnection): Promise<void> {
+export async function insertCommonStatus(db: Db): Promise<void> {
   await insertStatusLabel(db, '8100000000000', '0', '关闭')
   await insertStatusLabel(db, '8100000000001', '1', '开启')
 }
@@ -165,10 +143,10 @@ export const ROLE_SEED: readonly RoleSeedRow[] = [
 ]
 
 /** 直接写一行角色，避免用被测接口准备夹具。 */
-export async function insertRole(db: DbConnection, row: RoleSeedRow): Promise<void> {
+export async function insertRole(db: Db, row: RoleSeedRow): Promise<void> {
   // `data_scope_dept_ids` 在 sql.js 上是 TEXT：真库 PG 侧是 `jsonb`，驱动交回 JS 数组。
   // 写成 JSON 文本正是 `deptIdsOf` 要解码的那一分支，所以夹具必须走这条。
-  await db.query(
+  await query(db, 
     `INSERT INTO system_role
       (create_time, update_time, id, updater, creator, code, sort, name, tenant_id,
        remark, status, type, data_scope, data_scope_dept_ids)
@@ -190,7 +168,7 @@ export async function insertRole(db: DbConnection, row: RoleSeedRow): Promise<vo
   )
 }
 
-export async function insertRoleSeed(db: DbConnection): Promise<void> {
+export async function insertRoleSeed(db: Db): Promise<void> {
   for (const row of ROLE_SEED) {
     await insertRole(db, row)
   }
@@ -218,8 +196,8 @@ export interface RoleMenuSeedRow {
   readonly alwaysShow: boolean
 }
 
-export async function insertRoleMenu(db: DbConnection, row: RoleMenuSeedRow): Promise<void> {
-  await db.query(
+export async function insertRoleMenu(db: Db, row: RoleMenuSeedRow): Promise<void> {
+  await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort,
        parent_id, path, icon, component, component_name, status, visible, keep_alive,
@@ -247,11 +225,11 @@ export async function insertRoleMenu(db: DbConnection, row: RoleMenuSeedRow): Pr
 
 /** 写一行授权对。 */
 export async function insertRoleMenuMapping(
-  db: DbConnection,
+  db: Db,
   roleId: number,
   menuId: number,
 ): Promise<void> {
-  await db.query('INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [roleId, menuId])
+  await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [roleId, menuId])
 }
 
 /**
@@ -376,7 +354,7 @@ export function roleMenuOf(
  * 「按菜单查询顺序过滤」这条逻辑，用 `ROLE_1_MENUS` 的 11 条就够。
  * 角色 3 保持「零授权」，那条边界是真的。
  */
-export async function seedRoleDatabase(db: DbConnection): Promise<void> {
+export async function seedRoleDatabase(db: Db): Promise<void> {
   await insertCommonStatus(db)
   await insertRoleSeed(db)
   for (const menu of ROLE_1_MENUS) {
@@ -386,3 +364,6 @@ export async function seedRoleDatabase(db: DbConnection): Promise<void> {
     await insertRoleMenuMapping(db, 1, menu.id)
   }
 }
+
+/** 本夹具的句柄：`{ db, dispose() }`，与 {@link TestDatabase} 同形。 */
+export type RoleDatabase = TestDatabase

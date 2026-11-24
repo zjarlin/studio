@@ -1,6 +1,5 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { SYSTEM_ENTITIES } from '@zjarlin/entity-model/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { openTestDatabase, query, type TestDatabase } from './grm.ts'
 
 /**
  * 真 sql.js 连接上的三张表。
@@ -39,34 +38,13 @@ CREATE TABLE role_menu_mapping (
 `
 
 /** 纯内存 sql.js 连接；不挂 `location`，不会落盘。 */
-export async function openSqlite(): Promise<DbConnection> {
-  const db = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    logging: false,
-    connectTimeoutMillis: 10_000,
-  })
-  // 必须逐条执行：`db.query()` 走 `SqljsQueryRunner`，底层 sql.js 的 `prepare()`
-  // 只执行串里的第一条语句，其余静默丢弃（`platform-db` 的测试里已踩过）。
-  for (const statement of SCHEMA.split(';')) {
-    const trimmed = statement.trim()
-    if (trimmed.length > 0) {
-      await db.query(trimmed)
-    }
-  }
-  // **实体元数据必须先于任何读注册**：读侧（`role-read` / `dept-read` / `menu-read`）
-  // 走 `db.manager()` + `Repository`，没注册时报 `No metadata for "SystemRole"`。
-  // 生产宿主在 `createApp()` 里做同一件事（`options.db.setEntities([...SYSTEM_ENTITIES])`）。
-  await db.setEntities([...SYSTEM_ENTITIES])
-  return db
+export async function openSqlite(): Promise<DirectoryDatabase> {
+  return await openTestDatabase(SCHEMA)
 }
 
 /** 直接写一行菜单，避免用被测接口准备夹具。 */
 export async function insertMenu(
-  db: DbConnection,
+  db: Db,
   input: {
     readonly id: number
     readonly name: string
@@ -85,7 +63,7 @@ export async function insertMenu(
     readonly alwaysShow?: boolean | null
   },
 ): Promise<void> {
-  await db.query(
+  await query(db, 
     `INSERT INTO system_menu
       (id, create_time, name, type, sort, parent_id, path, component, component_name,
        icon, status, visible, permission, keep_alive, always_show)
@@ -112,7 +90,7 @@ export async function insertMenu(
 
 /** 读一行的关键列；返回 `null` 表示这一行不存在。 */
 export async function readMenu(
-  db: DbConnection,
+  db: Db,
   id: number,
 ): Promise<{
   readonly name: string
@@ -165,7 +143,7 @@ export async function readMenu(
  * `where` 是**测试自写的 SQL 片段**，不是用户输入：只接受字面量条件，
  * 不接参数绑定。需要绑定时直接在用例里写 `db.query`，不要把它扩成半个查询构造器。
  */
-export async function countMenus(db: DbConnection, where?: string): Promise<number> {
+export async function countMenus(db: Db, where?: string): Promise<number> {
   const suffix = where === undefined ? '' : ` WHERE ${where}`
   const result = await db.query<{ total: number | string }>(
     `SELECT COUNT(*) AS total FROM system_menu${suffix}`,
@@ -175,7 +153,7 @@ export async function countMenus(db: DbConnection, where?: string): Promise<numb
 
 /** 元数据表 `(id, menu_id, active)`，按 `menu_id` 排序。 */
 export async function readMetadata(
-  db: DbConnection,
+  db: Db,
 ): Promise<readonly { readonly id: string; readonly menuId: number; readonly active: boolean }[]> {
   const result = await db.query<Record<string, unknown>>(
     'SELECT id, menu_id, active FROM system_menu_metadata ORDER BY menu_id',
@@ -189,7 +167,7 @@ export async function readMetadata(
 
 /** 元数据行的某个 JSON 列（`defaults` / `overrides` / `applied`）。 */
 export async function readMetadataValues(
-  db: DbConnection,
+  db: Db,
   menuId: number,
   column: 'defaults' | 'overrides' | 'applied',
 ): Promise<Readonly<Record<string, string>>> {
@@ -203,10 +181,13 @@ export async function readMetadataValues(
 
 /** 角色授权对，按 `(role_id, menu_id)` 排序。 */
 export async function readRoleMappings(
-  db: DbConnection,
+  db: Db,
 ): Promise<readonly { readonly roleId: number; readonly menuId: number }[]> {
   const result = await db.query<Record<string, unknown>>(
     'SELECT role_id, menu_id FROM role_menu_mapping ORDER BY role_id, menu_id',
   )
   return result.rows.map((row) => ({ roleId: Number(row.role_id), menuId: Number(row.menu_id) }))
 }
+
+/** 本夹具的句柄：`{ db, dispose() }`，与 {@link TestDatabase} 同形。 */
+export type DirectoryDatabase = TestDatabase

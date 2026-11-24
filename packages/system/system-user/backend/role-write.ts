@@ -179,13 +179,9 @@
  * 读 id → Jackson 解析全量 → `requireMutable` → `validateAndNormalize`。
  */
 
-import {
-  affectedOf,
-  bindId,
-  javaHashSetOrder,
-  longSetLiteralOf,
-  repoOf,
-} from '@zjarlin/entity-model/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   businessError,
@@ -197,9 +193,8 @@ import {
   legacyBodyText,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
-import { In, type EntityManager } from 'typeorm'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
-import type { RoleReadService, RoleView } from './role-read.ts'
+import { RoleReadService, type RoleView } from './role-read.ts'
 
 /** Kotlin `UserConstants` 里的业务码；前端按码分支，不能换成平台通用码。 */
 const ROLE_NOT_EXISTS = 1002002000
@@ -295,16 +290,38 @@ const DATA_SCOPE_PROPERTY = 'dataScopeDeptIds'
 type MenuWriteItems = readonly MenuWriteItem[] | undefined
 
 /**
- * 写侧用到的实体元数据名。
+ * 写侧用到的**模型名**（`db.queries()` / `db.inserts()` / `db.deletes()` 的口径）。
  *
- * 实体名是 `@zjarlin/entity-model` 里 `EntitySchema.name`（TypeORM 记这个名字，
- * 不是表名）—— 写表名会得到 `EntityMetadataNotFoundError`。
+ * 与 `role-read.ts` 同一份名字：模型名来自 `@zjarlin/grm-db` 的
+ * `modelOfDescriptor()`（装配层 `registerGrmModels()` 从 `SYSTEM_ENTITIES` 建），
+ * 不是表名。写表名会在端口构造期报「没有对应的描述符」并列出已登记清单 ——
+ * 可诊断的失败，比手写 SQL 里拼错列名（静默 0 行）好得多。
  */
-const ROLE_ENTITY = 'SystemRole'
-const MENU_ENTITY = 'SystemMenu'
-const MAPPING_ENTITY = 'RoleMenuMapping'
-const USER_ROLE_ENTITY = 'SystemUserRole'
-const USER_ENTITY = 'SystemUser'
+const ROLE_MODEL = 'SystemRole'
+const MENU_MODEL = 'SystemMenu'
+const MAPPING_MODEL = 'RoleMenuMapping'
+const USER_ROLE_MODEL = 'SystemUserRole'
+const USER_MODEL = 'SystemUser'
+
+/**
+ * 一次写事务的作用域：连接 + 会话。
+ *
+ * 为什么成对传而不是只传 `session`：`grm-db` 的每个端口都分**池上**与**会话内**
+ * 两把（`queries` / `queriesIn`），而事务里的所有语句必须落在同一条连接上
+ * （否则 `insert` 与随后的读看到两份快照）。把 `db` 和 `session` 拼成一个对象，
+ * 让「这一次的语句都走 `…In()`」在类型上就成立。
+ */
+interface WriteScope {
+  readonly db: MenuCatalogDbConnection
+  readonly session: MenuCatalogDbSession
+}
+
+/** `role_menu_mapping` / `system_user_role` 的一行边（属性名，两列都是 `bigint` → 文本）。 */
+interface MappingRow {
+  readonly roleId: unknown
+  readonly menuId: unknown
+  readonly userId: unknown
+}
 
 /**
  * `system_menu` 的**列名 → 属性名**。
@@ -329,13 +346,6 @@ const MENU_PROPERTY_OF_COLUMN: Readonly<Record<string, string>> = {
   creator: 'creator',
   updater: 'updater',
 }
-
-/** 联表别名；与 `guardRoles` / `countAssignedUsers` 的 `where` 片段一一对应。 */
-const ROLE_ALIAS = 'r'
-const MAPPING_ALIAS = 'm'
-const MENU_ALIAS = 'sm'
-const USER_ROLE_ALIAS = 'ur'
-const USER_ALIAS = 'u'
 
 /**
  * `system_role` 的**列名 → 属性名**。
@@ -413,10 +423,20 @@ interface NormalizedRole {
  * 自己再写一份 `INSERT ... RETURNING` 会把「响应形状」维护在两个地方 ——
  * 读侧一改键序，写侧的响应就分叉。
  */
+@Single()
 export class RoleWriteService {
+  /**
+   * 两位都从容器来：`GRM_DB` 与 `@Single()` 的 `RoleReadService`。
+   *
+   * 读侧那一位不只是「回读响应」——`create` / `upsert` 写完要用**同一个 `Db`** 上
+   * 的读侧拼整行（含 `menus` / `menusIds` / `status_dictText`），各拿一个连接会让
+   * 「刚插进去的行读不回来」变成随机故障。宿主不再手工
+   * `new RoleWriteService(options.db, roles)`：那两半都不成立（类型上是 TypeORM 的
+   * `DbConnection`，语义上绕开容器里那个已经 `await ready()` 过的 `Db`）。
+   */
   constructor(
-    private readonly db: MenuCatalogDbConnection,
-    private readonly read: RoleReadService,
+    @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
+    @inject(RoleReadService) private readonly read: RoleReadService,
   ) {}
 
   /**
@@ -444,9 +464,9 @@ export class RoleWriteService {
     const id = parsed.requestedId ?? legacyIdGenerator.next()
     const now = currentTimestamp()
     await this.db.transaction(async (session) => {
-      // `INSERT_ONLY` 的等价物：显式给全每一列（含 `create_time` / `update_time`），
-      // 不依赖实体默认值，也不走 `save()`（那是「整行覆盖」语义，缺列会写 NULL）。
-      await repoOf(session.manager(), ROLE_ENTITY).insert({
+      // `INSERT_ONLY` 的等价物：显式给全每一列（含 `createTime` / `updateTime`），
+      // 不依赖实体默认值，也不走 upsert（那是「整行覆盖」语义，缺列会写 NULL）。
+      await this.db.insertsIn(session, ROLE_MODEL).values({
         id,
         createTime: now,
         updateTime: now,
@@ -468,7 +488,7 @@ export class RoleWriteService {
       // 「保持不动」的旧关联，所以缺键与 `[]` 的结果相同 —— 但代码路径仍分开，
       // 免得以后复制到 `update` 时丢掉这个区别。
       if (normalized.menus !== undefined) {
-        await applyMenusWrite(session.manager(), id, normalized.menus)
+        await applyMenusWrite({ db: this.db, session }, id, normalized.menus)
       }
     })
     return this.readBack(id, tenantId)
@@ -503,10 +523,9 @@ export class RoleWriteService {
     const now = currentTimestamp()
     const savedId = id ?? legacyIdGenerator.next()
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const repo = repoOf(manager, ROLE_ENTITY)
+      const scope: WriteScope = { db: this.db, session }
       if (id === null) {
-        await repo.insert({
+        await this.db.insertsIn(session, ROLE_MODEL).values({
           id: savedId,
           createTime: now,
           updateTime: now,
@@ -523,24 +542,24 @@ export class RoleWriteService {
           dataScopeDeptIds: normalized.scalars[DATA_SCOPE_DEPT_IDS] ?? null,
         })
         if (normalized.menus !== undefined) {
-          await applyMenusWrite(manager, savedId, normalized.menus)
+          await applyMenusWrite(scope, savedId, normalized.menus)
         }
         return
       }
       // 只更新**给出了**的列（`undefined` 的不进 SET），这是「更新已给出列」的
       // 直接翻译；`updateTime` 总是刷新。
       //
-      // `repo.update(criteria, partial)` 生成的正是 `UPDATE … SET <只有这些列>`；
-      // `undefined` 的键会被 {@link changeSetOf} 语义滤掉（TypeORM 自己也跳过
-      // `undefined`，但这里仍显式归一，免得「值恰好是 undefined」时静默少一列）。
-      await repo.update(
-        { id: bindId(savedId) ?? savedId, ...tenantCriteria(tenantId) },
-        roleColumnsOf({ ...normalized, updateTime: now, tenantId }),
-      )
+      // `updates().where(...).set(...)` 生成的正是 `UPDATE … SET <只有这些列>`；
+      // `undefined` 的键由 {@link roleColumnsOf} 滤掉（端口把每个出现的键都写进
+      // SET，`undefined` 会变成 `= NULL`，所以过滤必须在构造 patch 时做完）。
+      await this.db
+        .updatesIn(session, ROLE_MODEL)
+        .where({ id: savedId, ...tenantCriteria(tenantId) })
+        .set(roleColumnsOf({ ...normalized, updateTime: now, tenantId }))
       if (normalized.menus !== undefined) {
         // upsert 分支的去重与 `create` 不同：JVM 在已有行上是 0（`wp59-C`）。
         // 这里靠 {@link dedupeMenus} 合并，而 `create` 分支不调用它。
-        await applyMenusWrite(manager, savedId, dedupeMenus(normalized.menus))
+        await applyMenusWrite(scope, savedId, dedupeMenus(normalized.menus))
       }
     })
     const view = await this.read.findOne(savedId, tenantId)
@@ -572,22 +591,22 @@ export class RoleWriteService {
     const normalized = normalizeRole(parsed)
     const now = currentTimestamp()
     return this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const updated = await repoOf(manager, ROLE_ENTITY).update(
-        { id: bindId(id) ?? id, ...tenantCriteria(tenantId) },
-        roleColumnsOf({ ...normalized, updateTime: now, tenantId }),
-      )
+      const scope: WriteScope = { db: this.db, session }
+      const updated = await this.db
+        .updatesIn(session, ROLE_MODEL)
+        .where({ id, ...tenantCriteria(tenantId) })
+        .set(roleColumnsOf({ ...normalized, updateTime: now, tenantId }))
       if (normalized.menus === undefined) {
-        return affectedOf(updated)
+        return updated
       }
       // update 的重复 id **去重**（标量取最后一次），与 `create` 相反：实测
       // `menus:[{id:1001,name:"D1"},{id:1001,name:"D2"}]` 落库是 `D2`、`data=3`
       // （= 1 + 新增 1 + 改写 1，重复的那个既不多算关联也不多算改写）。
-      const plan = await menusWritePlan(manager, id, dedupeMenus(normalized.menus))
-      const changed = await applyPlan(manager, id, plan)
+      const plan = await menusWritePlan(scope, id, dedupeMenus(normalized.menus))
+      const changed = await applyPlan(scope, id, plan)
       // 主行 + 关联变更 + 被改写的元素。`menus: []` 时 add = 0、rewritten = 0，
       // 所以「清空」与「整体替换」落在同一个公式上，不需要分支。
-      return affectedOf(updated) + plan.added.length + plan.removed.length + plan.rewritten
+      return updated + plan.added.length + plan.removed.length + plan.rewritten
     })
   }
 
@@ -605,11 +624,10 @@ export class RoleWriteService {
       throw businessError(ROLE_NOT_EXISTS, '角色不存在')
     }
     await this.validateDeletable([guard], tenantId)
-    const removed = await repoOf(this.db.manager(), ROLE_ENTITY).delete({
-      id: bindId(id) ?? id,
-      ...tenantCriteria(tenantId),
-    })
-    return affectedOf(removed) > 0
+    const removed = await this.db
+      .deletes(ROLE_MODEL)
+      .where({ id, ...tenantCriteria(tenantId) })
+    return removed > 0
   }
 
   /**
@@ -638,11 +656,14 @@ export class RoleWriteService {
       throw businessError(ROLE_NOT_EXISTS, '角色不存在')
     }
     await this.validateDeletable(guards, tenantId)
-    const removed = await repoOf(this.db.manager(), ROLE_ENTITY).delete({
-      id: In(distinct.map((each) => bindId(each) ?? each)),
-      ...tenantCriteria(tenantId),
-    })
-    return affectedOf(removed) > 0
+    // 租户条件作为 `whereIn` 的第三个参数一起发：`DeletePort` 的三种形状各自是
+    // 终点（不链式累积），而「这批 id 里属于本租户的那些」正是一次「属性 IN +
+    // 等值 AND」。没有租户上下文时 `tenantCriteria()` 是 `{}`，`whereIn` 对空
+    // `match` 与省略等价 —— 这里显式传进去，调用点不必分两条链。
+    const removed = await this.db
+      .deletes(ROLE_MODEL)
+      .whereIn('id', [...distinct], tenantCriteria(tenantId))
+    return removed > 0
   }
 
   /** 回读整行；读不到说明租户过滤把它挡了，显式报错而不是静默回 `null`。 */
@@ -710,17 +731,39 @@ export class RoleWriteService {
    * 而那种差异只在脏数据上暴露。
    */
   private async countAssignedUsers(roleIds: readonly string[], tenantId: number | null): Promise<number> {
-    // `innerJoin(实体名, …)` 而不是 `innerJoin` 一张表名：TypeORM 需要元数据
-    // 才知道「属性名 → 真实列名」，写表名只能写原始列名（那正是本轮要消掉的东西）。
-    const qb = repoOf(this.db.manager(), USER_ENTITY)
-      .createQueryBuilder(USER_ALIAS)
-      .innerJoin(USER_ROLE_ENTITY, USER_ROLE_ALIAS, `${USER_ROLE_ALIAS}.userId = ${USER_ALIAS}.id`)
-      .where(`${USER_ROLE_ALIAS}.roleId IN (:...roleIds)`, {
-        roleIds: roleIds.map((roleId) => bindId(roleId) ?? roleId),
-      })
-    return tenantId === null
-      ? qb.getCount()
-      : qb.andWhere(`${USER_ALIAS}.tenantId = :userTenantId`, { userTenantId: String(tenantId) }).getCount()
+    // `innerJoin` 换成「取边 → 再按主键读主行」，与 `system-auth` 的
+    // `database-repository.ts` 同一处置：`grm-db` 的端口没有 Join 入口，
+    // 而这一个计数要的只是「(边表命中的) 用户里，租户条件成立的有几个」。
+    //
+    // 两步的语义与原来那条 INNER JOIN 逐字相同：
+    // 1. `system_user_role where role_id in (…)` 取回命中的 `user_id`（去重 ——
+    //    JOIN 之后一个用户在同一批角色下会出多行，`count(*)` 会把它算多次；
+    //    原实现 `getCount()` 数的是 join 行数，所以**不能去重**，见下）；
+    // 2. `system_users where id in (…)[ and tenant_id = ?]` 数行数。
+    //
+    // ⚠️ 第 1 步**保留重复**：`getCount()` 数的是 join 之后的行数，同一用户挂
+    // 两个待删角色时原实现算 2。这里用 `hitIds`（含重复）再按主行存在性过滤，
+    // 得到同一个数。
+    const hits = await this.db
+      .selects<MappingRow>(USER_ROLE_MODEL, ['userId'])
+      .whereIn('roleId', [...roleIds])
+    if (hits.length === 0) {
+      return 0
+    }
+    const hitIds = hits.map((hit) => String(hit.userId))
+    const existing = new Set(
+      (await this.db
+        .queries<{ readonly id: unknown }>(USER_MODEL, ['id'])
+        .list({
+          filters: [
+            { kind: 'oneOf', property: 'id', value: [...new Set(hitIds)] },
+            ...(tenantId === null
+              ? []
+              : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
+          ],
+        })).map((row) => String(row.id)),
+    )
+    return hitIds.filter((id) => existing.has(id)).length
   }
 
   private async guardRole(id: string, tenantId: number | null): Promise<RoleGuardRow | null> {
@@ -742,26 +785,37 @@ export class RoleWriteService {
     if (ids.length === 0) {
       return []
     }
-    const qb = repoOf(this.db.manager(), ROLE_ENTITY)
-      .createQueryBuilder(ROLE_ALIAS)
-      .select([])
-      // 别名必须显式给：`CAST(r.id AS TEXT)` 的别名里带引号与括号，读回时取不到键。
-      .addSelect('CAST(r.id AS TEXT)', 'id')
-      .addSelect('r.code', 'code')
-      .addSelect('COUNT(m.menuId)', 'menu_count')
-      .leftJoin(MAPPING_ENTITY, MAPPING_ALIAS, `${MAPPING_ALIAS}.roleId = ${ROLE_ALIAS}.id`)
-      .where(`${ROLE_ALIAS}.id IN (:...roleIds)`, {
-        roleIds: ids.map((id) => bindId(id) ?? id),
+    // `LEFT JOIN + GROUP BY + COUNT(m.menu_id)` 换成「取主行 + 一条边表读 + 在 TS 里分组」。
+    //
+    // 与原查询逐条对齐的两个地方：
+    // - **LEFT** 而不是 INNER：没有菜单授权的角色也要出现（守卫要判它的 `code`）；
+    // - `COUNT(m.menu_id)` **不数 NULL**：左连接没命中时是 `0`，所以这里数的是
+    //   「边表里属于这个角色的行数」，缺省 `0`。
+    //
+    // 为什么不分页 / 不排序：原查询也没有 ORDER BY，调用方按 `guards.length`
+    // 与 `some(...)` 判，行序不参与契约。
+    const rows = await this.db
+      .queries<{ readonly id: unknown; readonly code: unknown }>(ROLE_MODEL, ['id', 'code'])
+      .list({
+        filters: [
+          { kind: 'oneOf', property: 'id', value: [...ids] },
+          ...(tenantId === null
+            ? []
+            : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
+        ],
       })
-      // `GROUP BY r.id, r.code`：PostgreSQL 要求「选出来的非聚合列都出现在 GROUP BY 里」。
-      .groupBy(`${ROLE_ALIAS}.id`)
-      .addGroupBy(`${ROLE_ALIAS}.code`)
-    const rows = tenantId === null
-      ? await qb.getRawMany<RoleGuardRow>()
-      : await qb
-          .andWhere(`${ROLE_ALIAS}.tenantId = :roleTenantId`, { roleTenantId: String(tenantId) })
-          .getRawMany<RoleGuardRow>()
-    return rows
+    const mappings = await this.db
+      .selects<MappingRow>(MAPPING_MODEL, ['roleId'])
+      .whereIn('roleId', [...ids])
+    const menuCountOf = new Map<string, number>()
+    for (const mapping of mappings) {
+      const roleId = String(mapping.roleId)
+      menuCountOf.set(roleId, (menuCountOf.get(roleId) ?? 0) + 1)
+    }
+    return rows.map((row) => {
+      const id = String(row.id)
+      return { id, code: row.code, menu_count: menuCountOf.get(id) ?? 0 }
+    })
   }
 }
 
@@ -1338,18 +1392,17 @@ interface MenusWritePlan {
  * （同一对关联只可能删一次）。
  */
 async function menusWritePlan(
-  manager: EntityManager,
+  scope: WriteScope,
   roleId: string,
   items: readonly MenuWriteItem[],
 ): Promise<MenusWritePlan> {
-  const existing = await repoOf(manager, MAPPING_ENTITY)
-    .createQueryBuilder(MAPPING_ALIAS)
-    .select([])
-    // 别名显式给：`CAST(... AS TEXT)` 的默认别名是整段表达式，`row.menu_id` 取不到。
-    .addSelect(`CAST(${MAPPING_ALIAS}.menuId AS TEXT)`, 'menu_id')
-    .where(`${MAPPING_ALIAS}.roleId = :roleId`, { roleId: bindId(roleId) ?? roleId })
-    .getRawMany<{ menu_id: unknown }>()
-  const current = new Set(existing.map((row) => String(row.menu_id)))
+  // 旧集合的读走 `selectsIn`：`role_menu_mapping` 是复合主键边表，建不出 ts-grm
+  // 模型（`model.ts` 文件头），所以用「按属性名的列选择」这把刀。投影里写
+  // **属性名**（`menuId`），落库的 `menu_id` 由描述符 + 命名策略给。
+  const existing = await scope.db
+    .selectsIn<MappingRow>(scope.session, MAPPING_MODEL, ['menuId'])
+    .where({ roleId: String(roleId) })
+  const current = new Set(existing.map((row) => String(row.menuId)))
   const next = new Set(items.map((item) => item.id))
   const removed = [...current].filter((id) => !next.has(id))
   // 保留重复：见上面的 `added` 一节。不能退化成 `[...next]` —— 那会去重。
@@ -1374,40 +1427,37 @@ async function menusWritePlan(
  * 先过 {@link dedupeMenus}。
  */
 async function applyPlan(
-  manager: EntityManager,
+  scope: WriteScope,
   roleId: string,
   plan: MenusWritePlan,
 ): Promise<number> {
-  const repo = repoOf(manager, MAPPING_ENTITY)
   if (plan.removed.length > 0) {
-    // `In([...])` 的空集合由上面的 `length > 0` 守住（`IN ()` 在 PostgreSQL 上是
-    // 语法错误、在 sql.js 上静默回空集，两种方言语义不同）。
-    await repo.delete({
-      roleId: bindId(roleId) ?? roleId,
-      menuId: In(plan.removed.map((menuId) => bindId(menuId) ?? menuId)),
-    })
+    // 空集合由上面的 `length > 0` 守住 —— 不过 `DeletePort.whereIn()` 自己也会
+    // 把空数组处置成「什么都不删、不发语句」（`delete.ts` 文件头），两处同一口径。
+    await scope.db
+      .deletesIn(scope.session, MAPPING_MODEL)
+      .whereIn('menuId', [...plan.removed], { roleId: String(roleId) })
   }
   if (plan.added.length > 0) {
     // 一条多值 `INSERT`：单角色最多 204 条，逐条往返在远端库上是 204 个 RTT。
     // **保留重复**（见 `menusWritePlan` 的 `added` 一节）：重复的那几行会在这一条
     // 语句里自己撞 `(role_id, menu_id)` 主键，那个 500 是 `create` 该有的行为。
-    await repo.insert(plan.added.map((menuId) => ({
-      roleId: bindId(roleId) ?? roleId,
-      menuId: bindId(menuId) ?? menuId,
-    })))
+    await scope.db
+      .insertsIn(scope.session, MAPPING_MODEL)
+      .values(plan.added.map((menuId) => ({ roleId: String(roleId), menuId: String(menuId) })))
   }
-  await rewriteMenus(manager, plan.menuUpdates)
+  await rewriteMenus(scope, plan.menuUpdates)
   return plan.rewritten
 }
 
 /** `create` / `upsert` 用：不关心返回值，只要三态生效。 */
 async function applyMenusWrite(
-  manager: EntityManager,
+  scope: WriteScope,
   roleId: string,
   items: readonly MenuWriteItem[],
 ): Promise<void> {
-  const plan = await menusWritePlan(manager, roleId, items)
-  await applyPlan(manager, roleId, plan)
+  const plan = await menusWritePlan(scope, roleId, items)
+  await applyPlan(scope, roleId, plan)
 }
 
 /**
@@ -1440,24 +1490,27 @@ async function applyMenusWrite(
  * `getSimpleMenusList()`，必然存在。
  */
 async function rewriteMenus(
-  manager: EntityManager,
+  scope: WriteScope,
   items: readonly MenuWriteItem[],
 ): Promise<void> {
-  const repo = repoOf(manager, MENU_ENTITY)
   const writeable = items.filter((item) => Object.keys(item.scalars).length > 0)
   if (writeable.length === 0) {
     // 只有「不写列」的计数键：仍然要碰 `update_time`（见上）。
     for (const item of items) {
-      await repo.update({ id: bindId(item.id) ?? item.id }, { updateTime: currentTimestamp() })
+      await scope.db
+        .updatesIn(scope.session, MENU_MODEL)
+        .where({ id: String(item.id) })
+        .set({ updateTime: currentTimestamp() })
     }
     return
   }
   // 先把所有 `parent_id` 目标一次性查出来，再做存在性判定 —— 逐元素查会变成 N+1，
   // 而单角色最多 204 条。
-  const parents = await resolveParentTargets(manager, writeable)
+  const parents = await resolveParentTargets(scope, writeable)
   for (const item of items) {
     // 列名 → 属性名：`item.scalars` 的键是**列名**（`parent_id` / `keep_alive`…），
-    // 而 `repo.update` 的部分更新对象要属性名，否则未知键会被静默丢掉。
+    // 而 `updates().set()` 的 patch 要属性名，否则 `createUpdatePort` 会报
+    // 「没有属性 …」（拼错的症状是发语句之前就抛，不是静默少一列）。
     const patch: Record<string, unknown> = {}
     for (const [column, value] of Object.entries(item.scalars)) {
       if (column === 'parent_id') {
@@ -1469,8 +1522,11 @@ async function rewriteMenus(
     // `update_time` 是 `BaseUpdateTimeDraftInterceptor` 写的：只要这一行被
     // 「保存」，它就会刷新。排在最后，与 JVM 的 SET 子句次序无关（列序不是契约）。
     patch.updateTime = currentTimestamp()
-    const result = await repo.update({ id: bindId(item.id) ?? item.id }, patch)
-    if (affectedOf(result) === 0) {
+    const affected = await scope.db
+      .updatesIn(scope.session, MENU_MODEL)
+      .where({ id: String(item.id) })
+      .set(patch)
+    if (affected === 0) {
       // 带可写列的悬挂 id：JVM 是 500（`org.babyfish.jimmer...` 那一串）。
       // 用普通 `Error` 而不是业务码：它不是业务规则，是「这条数据不该存在」。
       throw new Error(`菜单 ${item.id} 不存在，无法改写`)
@@ -1491,7 +1547,7 @@ async function rewriteMenus(
  * 但把它写成显式分支能避免「将来有人真的插了 id=0」时语义反转。
  */
 async function resolveParentTargets(
-  manager: EntityManager,
+  scope: WriteScope,
   items: readonly MenuWriteItem[],
 ): Promise<{ resolve(value: unknown): string | null }> {
   const requested = new Set<string>()
@@ -1505,12 +1561,9 @@ async function resolveParentTargets(
     return { resolve: () => null }
   }
   const ids = [...requested]
-  const rows = await repoOf(manager, MENU_ENTITY)
-    .createQueryBuilder(MENU_ALIAS)
-    .select([])
-    .addSelect(`CAST(${MENU_ALIAS}.id AS TEXT)`, 'id')
-    .where(`${MENU_ALIAS}.id IN (:...parentIds)`, { parentIds: ids })
-    .getRawMany<{ id: unknown }>()
+  const rows = await scope.db
+    .queriesIn<{ readonly id: unknown }>(scope.session, MENU_MODEL, ['id'])
+    .list({ filters: [{ kind: 'oneOf', property: 'id', value: [...ids] }] })
   const existing = new Set(rows.map((row) => String(row.id)))
   return {
     resolve(value: unknown): string | null {

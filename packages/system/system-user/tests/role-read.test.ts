@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   RoleReadService,
@@ -32,17 +33,18 @@ import {
  * 响应体」。两份都跑真库，但不重复 —— 那份看不到 `menus` 的键序与堆顺序。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly read: RoleReadService }> {
-  const db = await openRoleSqlite()
-  opened.push(db)
+async function harness(): Promise<{ readonly db: Db; readonly read: RoleReadService }> {
+  const handle = await openRoleSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedRoleDatabase(db)
   return { db, read: new RoleReadService(db) }
 }
@@ -85,7 +87,7 @@ const EMPTY_PAGE_QUERY: RolePageQuery = {
  * 而不是服从某一份「看起来对」的清单。PG 给堆顺序、SQLite 给 rowid 顺序
  * （`id INTEGER PRIMARY KEY` 是 rowid 别名），两者不同但各自稳定。
  */
-async function menuQueryOrder(db: DbConnection): Promise<string[]> {
+async function menuQueryOrder(db: Db): Promise<string[]> {
   const result = await db.query<{ id: unknown }>(
     `SELECT CAST(id AS TEXT) AS id FROM system_menu
      WHERE id IN (SELECT menu_id FROM role_menu_mapping WHERE role_id = 1)`,
@@ -182,7 +184,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
 
   test('字典文案改了，响应跟着变（不是写死 {0: 关闭, 1: 开启}）', async () => {
     const { db, read } = await harness()
-    await db.query("UPDATE system_dict_data SET label = '已启用' WHERE dict_type = 'common_status' AND value = '1'")
+    await query(db, "UPDATE system_dict_data SET label = '已启用' WHERE dict_type = 'common_status' AND value = '1'")
     const rows = await read.findSimpleList()
     const dp = rows.find((row) => row.id === '155') as RoleView
     expect(dp.status_dictText).toBe('已启用')

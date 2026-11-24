@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   DeptReadService,
@@ -25,17 +26,18 @@ import { openDeptSqlite, seedDeptDatabase } from './support/dept.ts'
  * 纯逻辑（分组、剪枝、成环），这一份证明「库里的行怎么变成响应体」。
  */
 
-const opened: DbConnection[] = []
+const opened: DatabaseHandle[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly read: DeptReadService }> {
-  const db = await openDeptSqlite()
-  opened.push(db)
+async function harness(): Promise<{ readonly db: Db; readonly read: DeptReadService }> {
+  const handle = await openDeptSqlite()
+  opened.push(handle)
+  const db = handle.db
   await seedDeptDatabase(db)
   return { db, read: new DeptReadService(db) }
 }
@@ -129,7 +131,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
   test('null 列整个不出现（email / phone / updateTime / tenantId / name / sort）', async () => {
     const { db, read } = await harness()
     // 造一行「除必填列全 null」的部门，覆盖所有可空列同时为空。
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept
         (create_time, update_time, id, updater, creator, name, tenant_id, sort,
          parent_id, status, leader_user_id, phone, email, leaf_flag)
@@ -159,7 +161,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     expect(await labelOf('100')).toBe('开启')
 
     // 改了字典行的文案，列表标签要跟着变；写死 `{0: '关闭'}` 就会在这里红。
-    await db.query(
+    await query(db, 
       `UPDATE system_dict_data SET label = ? WHERE dict_type = 'common_status' AND value = '0'`,
       ['停用'],
     )
@@ -169,7 +171,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
 
   test('租户过滤生效，且不影响其它租户的行', async () => {
     const { db, read } = await harness()
-    await db.query(
+    await query(db, 
       `INSERT INTO system_dept
         (create_time, update_time, id, updater, creator, name, tenant_id, sort,
          parent_id, status, leader_user_id, phone, email, leaf_flag)
