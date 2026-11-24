@@ -1,31 +1,34 @@
 /**
- * 系统域实体模型与方言安全读写辅助。
+ * 系统域实体模型与方言安全的归一函数。
  *
- * **这是后端业务访问数据库的唯一入口。** 功能包不再手写 `SELECT`/`INSERT` 字符串：
- * 实体在这里声明一次，读写走 `DbConnection.manager()` / `repository()`（`platform-db`），
- * 编号精确性、布尔与时间戳的方言差异由本包归一。
+ * **这是实体声明的唯一真相。** 功能包不手写 `SELECT`/`INSERT` 字符串，也不各自声明
+ * 列：实体在这里声明一次，读走 `grm-db` 的 `queries()` / `selects()`，写走
+ * `ts-grm-ext` 的 `saveModel*`，编号精确性、布尔与时间戳的方言差异由这两个包归一。
  *
- * 为什么单独成一个包而不是塞进 `platform-db`：
- * `platform-db` 是**与业务无关的连接能力**（驱动注册表、连接池、实体注册表），
+ * ## 与 TypeORM 的关系：没有了
+ *
+ * 本包原先导出 TypeORM 的 `EntitySchema`，是全部读写路径的实体来源。本轮换掉 ORM
+ * 之后 `EntitySchema` 的目的地（TypeORM 元数据）已经没有消费者，所以声明收成了
+ * 纯数据字面量 `{ name, tableName, columns }`（见 `define.ts` 的 `EntityDefinition`）。
+ * 这条不只是「删一个依赖」：纯数据才能 `JSON.stringify` 往返进
+ * `runtime_resource.definition`，那是低代码编辑器改实体的前提。
+ *
+ * 为什么单独成一个包而不是塞进 `grm-db`：
+ * `grm-db` 是**与业务无关的 ORM 端口**（驱动注册表、模型、方言策略），
  * 它不认识 `system_dept`；而这些实体是「系统域」的领域知识，随 Kotlin
  * `audit-model` 一起演进。混在一起会让「换一个宿主/换一套表」变成改平台核心。
  *
- * 为什么不做成 `EntitySchema` 的「工厂」而是直接导出常量：
- * `EntitySchema` 是不可变声明，实例化一次即可；工厂会让「同一个表被实例化两次」
- * 变成注册期的重复元数据错误（TypeORM 按 `name` 去重，但两份元数据会互相覆盖
- * 列的默认值）。
- *
- * 使用顺序（顺序错了会拿到 `No metadata for "X"`）：
+ * 使用顺序（顺序错了会拿到 `grm-db: 没有名为 "X" 的模型`）：
  *
  * ```ts
- * await db.registerEntities('entity-model', SYSTEM_ENTITIES)   // 必须在 ready() 之前或之后都行
+ * // 宿主的 registerGrmModels() 里
+ * const { models } = splitModelsOfDescriptors(SYSTEM_ENTITIES.map(grmModelOf))
+ * db.registerModels('entity-model', models)
  * await db.ready()
- * const manager = await db.manager()
  * ```
  */
 
-export { castIdentifiers, castText, metadataOf, selectCastText } from "./column.ts"
-export { identifierProperties } from "./column.ts"
+export { castText, isIdentifierColumn } from "./column.ts"
 export {
   boolOf,
   boolOrNull,
@@ -42,7 +45,7 @@ export {
   textOf,
 } from "./codec.ts"
 export { columnNameOf, defineEntity, descriptorOf, entityFromDescriptor, traitsOf } from "./define.ts"
-export type { EntityDescriptor } from "./define.ts"
+export type { EntityColumn, EntityDefinition, EntityDescriptor } from "./define.ts"
 export {
   grmModelOf,
   grmModelOfDescriptor,
@@ -88,21 +91,4 @@ export {
   SYSTEM_ENTITIES,
   SYSTEM_ENTITY_TRAITS,
 } from "./entities.ts"
-export {
-  applyPage,
-  ConditionBuilder,
-  ilikeClause,
-  isUnlimitedPageSize,
-  NO_MATCH,
-  NOT_DELETED_CLAUSE,
-  NOT_DELETED_PARAMETER,
-  rowsIn,
-} from "./query.ts"
-export {
-  affectedOf,
-  bindId,
-  changeSetOf,
-  conflictedColumns,
-  inTransaction,
-  repoOf,
-} from "./write.ts"
+export { bindId } from "./write.ts"

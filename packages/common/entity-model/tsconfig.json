@@ -1,5 +1,6 @@
 {
-  // 本包只有 Node 半边：EntitySchema 声明与读写辅助，前端不得 import（会把 typeorm 的 fs/net 拖进产物）。
+  // 本包只有 Node 半边，且**零运行期依赖**（纯数据声明 + 字符串归一），所以它其实也能进
+  // 浏览器；`exports` 只给 `.`/`./backend` 是因为消费方都是后端。
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ES2022",

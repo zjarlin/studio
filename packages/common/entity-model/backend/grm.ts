@@ -1,20 +1,18 @@
-import type { EntitySchema } from "typeorm"
-
-import { columnNameOf, descriptorOf, type EntityDescriptor } from "./define.ts"
+import { columnNameOf, descriptorOf, type EntityDefinition, type EntityDescriptor } from "./define.ts"
 import { allTraits, type ColumnSpec } from "./traits.ts"
 
 /**
- * `EntitySchema` 声明 → **ts-grm 的纯数据模型描述**（`GrmModelDescriptor`）。
+ * 实体声明（`EntityDefinition`）→ **ts-grm 的纯数据模型描述**（`GrmModelDescriptor`）。
  *
  * ## 这一层解决什么
  *
- * 本仓已有 17 张系统域表 + 2 张租户表 + SCADA 几张表的 `EntitySchema` 声明。
+ * 本仓已有 17 张系统域表 + 2 张租户表 + SCADA 四张表的实体声明。
  * 换 ORM 时若按「每张表手写一个 `model(...)` + 一个 class」迁，那批声明要逐字重抄
  * 一遍 —— 抄错一列不会报错，只会让某个端点在真库上静默少一个字段。
  *
- * 所以这里把**同一条声明来源**再投影一次：`EntitySchema` → `EntityDescriptor`
- * （已有）→ `GrmModelDescriptor`（本文件）。三份形态里只有第一份是手写的，
- * 后两份都是推导出来的。
+ * 所以这里把**同一条声明来源**再投影一次：`EntityDefinition`（展开的纯数据字面量）
+ * → `EntityDescriptor`（折叠的、trait 按 code 记）→ `GrmModelDescriptor`（本文件）。
+ * 三份形态里只有第一份是手写的，后两份都是推导出来的。
  *
  * ## 为什么输出是「纯数据」而不是 `@ts-grm/core` 的 `AnyModel`
  *
@@ -39,7 +37,7 @@ import { allTraits, type ColumnSpec } from "./traits.ts"
  * 求值任何表达式。
  */
 export interface GrmModelDescriptor {
-  /** 模型名（与 `EntitySchema.options.name` 一致，错误文案里报的就是它）。 */
+  /** 模型名（与 `EntityDefinition.name` 一致，错误文案里报的就是它）。 */
   readonly name: string
   /** 表名。 */
   readonly tableName: string
@@ -64,15 +62,15 @@ export interface GrmDescriptorColumn {
 }
 
 /**
- * 一份 `EntitySchema` → `GrmModelDescriptor`。
+ * 一份 `EntityDefinition` → `GrmModelDescriptor`。
  *
- * 走 `descriptorOf()` 而不是直接读 `schema.options.columns`：那一步已经处理了
+ * 走 `descriptorOf()` 而不是直接读 `definition.columns`：那一步已经处理了
  * 「trait 列被手写拆开」的反推边界，并把列选项逐键收了可表达的五个
  * （`transformer` / `select` 这类无法表达的选项在那里就抛错）。两条推导链
  * 只留一条，不然「哪条算得对」会变成要对着代码猜的问题。
  */
-export function grmModelOf(schema: EntitySchema): GrmModelDescriptor {
-  return grmModelOfDescriptor(descriptorOf(schema))
+export function grmModelOf(definition: EntityDefinition): GrmModelDescriptor {
+  return grmModelOfDescriptor(descriptorOf(definition))
 }
 
 /** 一份 `EntityDescriptor` → `GrmModelDescriptor`。 */
@@ -113,9 +111,11 @@ export function grmModelOfDescriptor(descriptor: EntityDescriptor): GrmModelDesc
   return { name: descriptor.name, tableName: descriptor.tableName, columns }
 }
 
-/** 一批 `EntitySchema` → 描述符清单。 */
-export function grmModelsOf(schemas: readonly EntitySchema[]): readonly GrmModelDescriptor[] {
-  return schemas.map((schema) => grmModelOf(schema))
+/** 一批 `EntityDefinition` → 描述符清单。 */
+export function grmModelsOf(
+  definitions: readonly EntityDefinition[],
+): readonly GrmModelDescriptor[] {
+  return definitions.map((definition) => grmModelOf(definition))
 }
 
 /**
@@ -124,7 +124,7 @@ export function grmModelsOf(schemas: readonly EntitySchema[]): readonly GrmModel
  * 列名回落规则与 {@link defineEntity} **逐字相同**（`spec.name ?? columnNameOf(prop)`）。
  *
  * 为什么必须在这里回落而不是依赖「descriptor 里已经有名字」：`EntityDescriptor`
- * 里**自有列**的 `name` 由 `descriptorOf` 从 `EntitySchema` 反推，确实一定有值；
+ * 里**自有列**的 `name` 由 `descriptorOf` 从 `EntityDefinition` 反推，确实一定有值；
  * 但**trait 列**是从 `ColumnTrait.columns` 直接取的原始 `ColumnSpec`，那里 `name`
  * 是**省略**的（trait 的列名本来就该由规则算）。少了这条回落，
  * 实测会得到 `entity-model: 列 id 没有列名`（trait 的第一列就炸）。

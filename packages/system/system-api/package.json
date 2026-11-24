@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统管理后端：旧 REST 协议适配器（信封、鉴权、404/405 判定）。",
+  "description": "系统管理后端：旧 REST 协议适配器（信封、鉴权、404/405 判定）与低代码契约校验。",
   "exports": {
     ".": "./backend/index.ts",
     "./backend": "./backend/index.ts",
@@ -14,10 +14,8 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
-    "@zjarlin/platform-http": "workspace:*",
-    "typeorm": "0.3.31"
+    "@zjarlin/platform-http": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",

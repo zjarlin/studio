@@ -1045,8 +1045,11 @@ export type FieldFilter =
  * 与 {@link parameterConditions} 共用 `parameterValues` / `convertToInt32` /
  * `convertToInt64` / `convertToStrictBoolean` / `coerceDateTime` 与遍历顺序。
  *
- * 两份并存是迁移期的过渡形态：全仓迁完之后 `column` 那一份连同 `likeClause` /
- * `andCondition` / `readRows` 一起删掉。**不要**在新代码里用带 `column` 的那份。
+ * 两份并存是迁移期的过渡形态：全仓迁完之后 `column` 那一份连同 `likeClause` 一起删掉。
+ * **不要**在新代码里用带 `column` 的那份。
+ *
+ * （原文这里还列了 `andCondition` / `readRows` —— 那两个随 `projection.ts` 一起删了，
+ * 因为它们的唯一宿主就是那一份带 `column` 的判据。）
  */
 export interface QueryFilterSpec {
   readonly parameter: string

@@ -48,7 +48,7 @@ const DEFAULT_ENUM_OUTPUT_PACKAGE = 'site.addzero.generated'
 /**
  * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 那几个 `EntitySchema` 常量：本包只依赖 `grm-db` 的端口
+ * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `grm-db` 的端口
  * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
  * 名字打错会在第一次查询时报 `grm-db: 模型 "X" 没有对应的描述符` —— 可诊断的失败。
  */

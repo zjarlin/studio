@@ -25,11 +25,9 @@ export {
   isWritable,
   LowcodeContractResolver,
   modelContractKey,
-  typeormContractSource,
   validateModelValues,
 } from './lowcode-contract.ts'
 export type {
-  LowcodeContractDbConnection,
   LowcodeContractSource,
   LowcodeModelContract,
   LowcodeModelProperty,
@@ -47,13 +45,18 @@ export {
   legacyOptionalInt,
   legacySingleParameter,
 } from './legacy-parameters.ts'
-// 旧协议的读侧共用件：入参转换（`legacy-conditions`）、出参序列化（`legacy-rows`）、
-// 投影 + 条件 + 排序 + 分页的读法（`projection`）。
+// 旧协议的读侧共用件：入参转换（`legacy-conditions`）与出参序列化（`legacy-rows`）。
 //
-// 这三个文件原先住在 `system-user`，但它们与「哪个模块」无关：`/system/post` 的读侧
+// 这两个文件原先住在 `system-user`，但它们与「哪个模块」无关：`/system/post` 的读侧
 // 需要的正是同一批判据。功能包之间不允许互相依赖，于是按 R1.2「同一能力只有一份
 // 实现」搬到本包 —— 这里是旧 REST 协议的共用层，`crudRouteSpecs` / `legacy-body` /
 // `lowcode-contract` 也在这里。
+//
+// `projection.ts`（`readRows` / `countRows` / `andCondition` / `applyOrder`）已删：
+// 它整套建立在 TypeORM 的 `SelectQueryBuilder` 上，而最后一个调用点
+// （`system-user` 的部门/角色/菜单读侧）在迁到 `grm-db` 的 `queries()` 时就没了。
+// 留着它的唯一效果是让 `system-api` 继续依赖 `typeorm` 与 `entity-model` 的
+// `repoOf()` —— 一个没有任何调用方的 TypeORM 面。
 export {
   INTEGER_TEXT,
   coerceBoolean,
@@ -90,5 +93,3 @@ export type {
   QueryFilterSpec,
 } from './legacy-conditions.ts'
 export { boolOf, dateTimeText, optional, optionalInt, optionalText } from './legacy-rows.ts'
-export { EMPTY_CLAUSE, andCondition, applyOrder, countRows, readRows } from './projection.ts'
-export type { Ordering, ProjectionColumn, ReadOptions } from './projection.ts'

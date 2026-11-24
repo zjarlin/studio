@@ -78,7 +78,7 @@ const INT32_MAX = 2147483647
 /**
  * 实体元数据名（`@zjarlin/entity-model` 的 `Area`）。
  *
- * 用**元数据名**而不是 import 那个 `EntitySchema` 常量：本包的后端要能独立编译
+ * 用**模型名**而不是 import 那个实体常量：本包的后端要能独立编译
  * （`system-area` 不依赖 `entity-model`，只依赖 `grm-db` 的端口形状），
  * 而模型注册是宿主的责任 —— 宿主 `registerGrmModels()` 把
  * `SYSTEM_ENTITIES` 全量注册进来。取不到时 `db.modelNamed()` 抛错并列出已注册的

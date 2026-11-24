@@ -5,7 +5,7 @@
  * `interface SystemDept extends BaseEntity {}` 编译期合法，运行时 `columns` 里一个
  * 审计列都没有 —— 于是每一次「继承一下就好了」都是一次静默缺陷。这里改成
  * **值组合**：trait 是一份列的声明片段，`defineEntity()` 把它展开进最终的
- * `EntitySchema`。展开发生在导入时，漏不掉。
+ * `EntityDefinition.columns`。展开发生在导入时，漏不掉。
  *
  * 为什么 trait 必须是纯数据（不能有函数）：低代码侧要把实体模型存进
  * `runtime_resource.definition`、在另一个进程里读回来重建。函数在那里就是

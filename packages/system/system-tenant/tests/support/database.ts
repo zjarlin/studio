@@ -270,7 +270,7 @@ const DESCRIPTORS: readonly ModelDescriptor[] = ENTITIES.map(grmModelOf)
  */
 const COMPOSITE_MODELS: readonly string[] = [
   SystemUserRole, SystemUserDept, SystemUserPost, RoleMenuMapping,
-].map((schema) => String(schema.options.name))
+].map((entity) => entity.name)
 
 /** 夹具打开的一条连接 + 它的回收函数。 */
 export interface TenantDatabase {

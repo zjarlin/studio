@@ -22,7 +22,7 @@ const SUPER_ADMIN_ROLE = 'super_admin'
 /**
  * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 那几个 `EntitySchema` 常量：本包只依赖 `grm-db` 的端口
+ * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `grm-db` 的端口
  * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
  * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
  * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。

@@ -29,7 +29,7 @@ import {
  */
 
 describe("列名推导", () => {
-  test("驼峰转蛇形覆盖本域 147 列里的 146 列", () => {
+  test("驼峰转蛇形覆盖本域 151 列里的 150 列", () => {
     expect(columnNameOf("createTime")).toBe("create_time")
     expect(columnNameOf("leafFlag")).toBe("leaf_flag")
     expect(columnNameOf("menuId")).toBe("menu_id")
@@ -39,8 +39,8 @@ describe("列名推导", () => {
 
   test("唯一例外：SystemConfig.key → config_key 靠显式 name 覆盖", () => {
     // 若哪天有人「顺手统一」把显式 name 删掉，这个断言会告诉他：真库列名是 config_key。
-    expect(SYSTEM_ENTITIES.find((e) => e.options.name === "SystemConfig")
-      ?.options.columns.key).toEqual({ type: "varchar", name: "config_key" })
+    expect(SYSTEM_ENTITIES.find((e) => e.name === "SystemConfig")
+      ?.columns.key).toEqual({ type: "varchar", name: "config_key" })
   })
 })
 
@@ -62,27 +62,29 @@ describe("trait 组合", () => {
   })
 
   test("descriptor 无法表达的列选项会抛错（防止有人绕过 defineEntity 手写实体）", () => {
-    const schema = {
-      options: {
-        name: "X",
-        tableName: "x",
-        columns: { n: { type: "varchar", transformer: { to: (v: unknown) => v, from: (v: unknown) => v } } },
-      },
+    // 形状逐字是 EntityDefinition（`{ name, tableName, columns }`），不是 TypeORM 的
+    // `EntitySchema`（那个多一层 `options`）。`transformer` 是外部声明最可能夹带的
+    // 一个键：它看着能跑，但 descriptor 里没有位置 —— 静默丢掉就是「编辑器里那列
+    // 看着在、落库时少一个转换」。
+    const definition = {
+      name: "X",
+      tableName: "x",
+      columns: { n: { type: "varchar", transformer: { to: (v: unknown) => v, from: (v: unknown) => v } } },
     }
-    expect(() => descriptorOf(schema as never)).toThrow(/无法表达/)
+    expect(() => descriptorOf(definition as never)).toThrow(/无法表达/)
   })
 
   test("未知列类型会抛错（descriptor 的类型词表就是五个）", () => {
-    const schema = { options: { name: "X", tableName: "x", columns: { n: { type: "text" } } } }
-    expect(() => descriptorOf(schema as never)).toThrow(/不是本域的可序列化类型/)
+    const definition = { name: "X", tableName: "x", columns: { n: { type: "text", name: "n" } } }
+    expect(() => descriptorOf(definition as never)).toThrow(/不是本域的可序列化类型/)
   })
 })
 
 describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
-  test("16 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
+  test("17 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
     const withAudit = SYSTEM_ENTITIES.filter((entity) =>
       BASE_AUDIT.every((trait) => trait.code in Object.fromEntries(
-        traitsOf(entity.options.columns).map((found) => [found.code, true]),
+        traitsOf(entity.columns).map((found) => [found.code, true]),
       )))
     // 实测：只有 8 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
     // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表都没有。
@@ -95,18 +97,18 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     const OnlyCreated = defineEntity("OnlyCreated", "only_created", [SNOWFLAKE_ID, CREATE_TIME], {
       name: { type: "varchar" },
     })
-    const props = Object.keys(OnlyCreated.options.columns)
+    const props = Object.keys(OnlyCreated.columns)
     expect(props).toContain("createTime")
     expect(props).not.toContain("updateTime")
     expect(props).not.toContain("creator")
     expect(props).not.toContain("deleted")
     // 反推也要如实：不能因为「通常成对出现」就补上 updateTime。
-    expect(traitsOf(OnlyCreated.options.columns).map((t) => t.code)).toEqual(["id", "createTime"])
+    expect(traitsOf(OnlyCreated.columns).map((t) => t.code)).toEqual(["id", "createTime"])
   })
 
   test("只要主键：复合主键映射表就是这种形态", () => {
-    const mapping = SYSTEM_ENTITIES.find((e) => e.options.name === "SystemUserRole")
-    expect(Object.keys(mapping?.options.columns ?? {}).sort()).toEqual(["roleId", "userId"])
+    const mapping = SYSTEM_ENTITIES.find((e) => e.name === "SystemUserRole")
+    expect(Object.keys(mapping?.columns ?? {}).sort()).toEqual(["roleId", "userId"])
   })
 
   test("逻辑删除：列和读侧过滤谓词绑在同一个 trait 上", () => {
@@ -134,18 +136,19 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
 })
 
 describe("descriptor 往返", () => {
-  test("16 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
+  test("17 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
     for (const entity of SYSTEM_ENTITIES) {
       const descriptor = descriptorOf(entity)
-      // 1) 纯数据：JSON 往返不掉信息（EntitySchema 上做不到 —— 它带 @instanceof 与函数位）。
+      // 1) 纯数据：JSON 往返不掉信息（TypeORM 的 `EntitySchema` 上做不到 —— 它带
+      //    @instanceof 与函数位，所以那个形状不能存进 `runtime_resource.definition`）。
       const roundTrippedJson = JSON.parse(JSON.stringify(descriptor))
       expect(roundTrippedJson).toEqual(descriptor)
 
       // 2) 同一份 descriptor 重建实体，列集合与原来逐字相等。
       const rebuilt = entityFromDescriptor(roundTrippedJson)
-      expect(rebuilt.options.name).toBe(entity.options.name)
-      expect(rebuilt.options.tableName).toBe(entity.options.tableName)
-      expect(rebuilt.options.columns).toEqual(entity.options.columns)
+      expect(rebuilt.name).toBe(entity.name)
+      expect(rebuilt.tableName).toBe(entity.tableName)
+      expect(rebuilt.columns).toEqual(entity.columns)
     }
   })
 
@@ -159,7 +162,7 @@ describe("descriptor 往返", () => {
   })
 
   test("trait 列不出现在自有列里（否则改 trait 会被自有列覆盖）", () => {
-    const descriptor = descriptorOf(SYSTEM_ENTITIES.find((e) => e.options.name === "SystemDept")!)
+    const descriptor = descriptorOf(SYSTEM_ENTITIES.find((e) => e.name === "SystemDept")!)
     // 顺序 = allTraits() 的登记顺序，与 defineEntity 的展开顺序（BASE_AUDIT 再 TENANT）不同：
     // 反查回答的是「有哪些能力」，不是「当初怎么排的」。
     expect(descriptor.traits).toEqual(["id", "createTime", "updateTime", "auditStaff", "tenant"])

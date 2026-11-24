@@ -737,23 +737,10 @@ importers:
         version: 5.9.3
 
   packages/common/entity-model:
-    dependencies:
-      '@zjarlin/platform-db':
-        specifier: workspace:*
-        version: link:../platform-db
-      typeorm:
-        specifier: ^0.3.31
-        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
-      sql.js:
-        specifier: ^1.16.0
-        version: 1.17.0
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
@@ -1152,18 +1139,12 @@ importers:
 
   packages/system/system-api:
     dependencies:
-      '@zjarlin/entity-model':
-        specifier: workspace:*
-        version: link:../../common/entity-model
       '@zjarlin/grm-db':
         specifier: workspace:*
         version: link:../../common/grm-db
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
-      typeorm:
-        specifier: 0.3.31
-        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
       '@types/bun':
         specifier: ^1.4.2

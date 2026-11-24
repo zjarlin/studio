@@ -189,7 +189,7 @@ export type TenantWriteDbConnection = Pick<
   | 'selectsIn'
 >
 
-/** 实体元数据名（`EntitySchema.name`，不是表名）。 */
+/** 模型名（`EntityDefinition.name` / `db.modelNamed()` 的口径，不是表名）。 */
 const TENANT_ENTITY = 'SystemTenant'
 const PACKAGE_ENTITY = 'SystemTenantPackage'
 const USER_ENTITY = 'SystemUser'

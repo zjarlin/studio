@@ -11,7 +11,7 @@ import {
 } from "./traits.ts"
 
 /**
- * 系统域实体（16 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
+ * 系统域实体（{@link SYSTEM_ENTITIES} 里 17 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
  *
  * 三条纪律，都是「不这么做就会静默错」的：
  *
@@ -39,7 +39,7 @@ import {
  * 需要联表时显式 `leftJoin` 或第二条 `IN` 查询 —— 那正是现在读侧在做的事。
  *
  * 列名（`name`）默认不写：由属性名驼峰转蛇形推导（`defineEntity` 的 `columnNameOf`），
- * 全域 147 列里只有 `SystemConfig.key → config_key` 一个例外，它显式覆盖。
+ * 全域 151 列里只有 `SystemConfig.key → config_key` 一个例外，它显式覆盖。
  */
 
 /**
@@ -122,8 +122,7 @@ export const SystemMenu = defineEntity("SystemMenu", "system_menu", BASE_AUDIT, 
  * `data_scope_dept_ids` 是 `@Serialized Set<Long>`：PostgreSQL 上是 `jsonb`，
  * sql.js 上是 `TEXT`。
  *
- * **刻意声明成 `varchar` 而不是 `simple-json`**（实测 `okm252`，typeorm 0.3.31，
- * sql.js 1.16 + pg 15.19）：
+ * **刻意声明成 `varchar` 而不是 `simple-json`**（实测 `okm252`，`pg` 15.19 + `sql.js` 1.16）：
  *
  * 1. `simple-json` 的写入路径是 `JSON.stringify(value)`，所以传一段**已经拼好的 JSON
  *    文本**会被再套一层引号，只有传 JS 数组才对 —— 而数组元素必然是 `number`，
@@ -164,7 +163,7 @@ export const SystemRole = defineEntity("SystemRole", "system_role", [
  * `create_time` / `update_time` / `updater` / `creator`**：声明了就会有人在
  * `select()` 里带上它们，然后在真库上撞 `no such column`。
  *
- * 这正是「trait 组合」相对「继承 BaseEntity」的直接收益：它是 16 张表里唯一
+ * 这正是「trait 组合」相对「继承 BaseEntity」的直接收益：它是 17 张表里唯一
  * 一张**一个审计 trait 都不要**的，旧代码只能靠肉眼确认它没展开 `AUDIT_COLUMNS`，
  * 现在 `traits: []` 就是那份声明本身。
  *
@@ -337,9 +336,9 @@ export const SystemUserPreference = defineEntity("SystemUserPreference", "system
 /**
  * 全部实体，按登记顺序。
  *
- * `db.registerEntities('entity-model', SYSTEM_ENTITIES)` 一次注册。
- * **顺序不重要**（TypeORM 按元数据名建表，不按声明顺序），保持「业务表 → 关联表」
- * 只是为了让 `entityNames()` 的输出好读。
+ * `registerGrmModels()` 用这份清单一次建模型（宿主的 `backend-ts/src/app/grm-models.ts`）。
+ * **顺序不重要**（ts-grm 按模型名登记，与列表顺序无关），保持「业务表 → 关联表」
+ * 只是为了让报错时的模型清单好读。
  */
 export const SYSTEM_ENTITIES = [
   SystemDept,
@@ -369,6 +368,6 @@ export const SYSTEM_ENTITIES = [
  */
 export const SYSTEM_ENTITY_TRAITS: Readonly<Record<string, readonly ColumnTrait[]>> =
   Object.fromEntries(SYSTEM_ENTITIES.map((entity) => [
-    entity.options.name,
-    traitsOf(entity.options.columns),
+    entity.name,
+    traitsOf(entity.columns),
   ]))

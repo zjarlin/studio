@@ -248,7 +248,7 @@ import {
 /** `MODEL:systemDept` 的契约键（`LowcodeContractResolver.requireModel` 的入参）。 */
 const DEPT_MODEL_CODE = 'systemDept'
 
-/** 实体元数据名（`EntitySchema.name`，不是表名）。 */
+/** 模型名（`EntityDefinition.name` / `db.modelNamed()` 的口径，不是表名）。 */
 const DEPT_MODEL = 'SystemDept'
 const USER_MODEL = 'SystemUser'
 const USER_DEPT_MODEL = 'SystemUserDept'

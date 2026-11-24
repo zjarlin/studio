@@ -13,9 +13,10 @@ applyPatches()
  *
  * ## 为什么需要这一层
  *
- * 本仓已有 **129 张表**的列声明，形状是 `@zjarlin/entity-model` 的
- * `EntitySchema`（以及它能往返出来的 `EntityDescriptor`：`{ name, tableName,
- * traits, columns }`，列是 `{ type, name?, nullable?, primary?, default? }`）。
+ * 本仓已有 **129 张表**（系统域 17 + 租户 2 + SCADA 4 + 低代码动态表…）的列声明。
+ * 形状是 `@zjarlin/entity-model` 的 `EntityDescriptor`：`{ name, tableName, traits,
+ * columns }`，列是 `{ type, name?, nullable?, primary?, default? }`；trait 展开后的
+ * 形态是 `EntityDefinition`（列上直接带算好的 `name`）。
  *
  * 换 ORM 时若按「每张表手写一个 `model(...)` + 一个 class」迁，那 129 份声明要
  * 逐字重抄一遍 —— 抄错一列不会报错，只会在某个端点上静默少一个字段。所以这一层
@@ -23,14 +24,19 @@ applyPatches()
  *
  * ## 为什么描述符形状在这里重新声明，而不是 import `entity-model`
  *
- * `@zjarlin/entity-model` 在模块求值期 `import { EntitySchema } from "typeorm"`。
- * 本包（`grm-db`）要能进浏览器产物，也要能在 TypeORM 整个删掉之后继续存在 ——
- * 一旦从这里 import 它，TypeORM 就跟着回来了，而「换掉 TypeORM」正是本轮的目标。
+ * 三条理由，任一条都够：
  *
- * 所以这里声明一份**结构化**的 `ModelDescriptor`（纯数据、零依赖），
- * `entity-model` 的 `EntityDescriptor` 按结构直接满足它，不需要任何适配代码，
- * 也不需要两个包互相依赖。这条与 `platform-db` 的 `DbEntityLike` 是同一种手法
- * （「按形状收，不按包收」）。
+ * 1. **依赖方向**。`entity-model/backend/grm.ts` 的 `GrmModelDescriptor` 逐字对齐
+ *    本文件的 `DescriptorColumn`（两个包各自声明自己的形状，靠结构匹配）。反过来让
+ *    `grm-db` import `entity-model` 就是一条真实的环，而环的坏处不是 lint 报错，
+ *    是「先求值哪一边」变成要靠打包器猜的事。
+ * 2. **本包要能进浏览器产物、也要能在 `entity-model` 整个换掉之后继续存在**。
+ *    `grm-db` 是纯端口层，它不该知道系统域有哪 17 张表。
+ * 3. **形状是可核对的最小面**。四条字段（`type` / `name` / `nullable` / `primary`）
+ *    加 `default`，多一个键就会被本文件的 `modelOfDescriptor()` 忽略 —— 那是
+ *    「声明里有、模型里没有」的静默丢列，所以宁可让结构窄到写不下别的。
+ *
+ * 这条与 `platform-db` 的 `DbEntityLike` 是同一种手法（「按形状收，不按包收」）。
  *
  * ## 复合主键：明确拒绝，不猜
  *

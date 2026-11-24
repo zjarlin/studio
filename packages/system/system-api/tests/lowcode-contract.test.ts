@@ -11,9 +11,9 @@ import {
  * `LowcodeContractResolver` 的**端口协议**测试。
  *
  * 这里不碰数据库：本文件证明的是「解析器怎么对待来源给它的东西」，而
- * 「来源本身读得对不对」由真库用例守（`system-post` 走 `grmContractSource`，
- * `system-user` / `system-tenant` 走 `typeormContractSource` —— 见
- * `lowcode-contract.ts` 文件头那张表）。
+ * 「来源本身读得对不对」由真库用例守（`system-post` / `system-user` /
+ * `system-tenant` 的写侧用例都走 `grmContractSource` —— 它是**唯一**的实现，
+ * 见 `lowcode-contract.ts` 文件头）。
  *
  * 为什么端口要单独测：解析器带**进程级无失效缓存**，而缓存写错的表现是
  * 「部署后改了契约但校验还是旧的」——它在单测里只表现为一个 Map 命中，

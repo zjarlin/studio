@@ -13,7 +13,7 @@ import {
 } from "../backend/index.ts"
 
 /**
- * `EntitySchema → ts-grm 纯数据模型` 的投影验收。
+ * `EntityDefinition → ts-grm 纯数据模型` 的投影验收。
  *
  * ## 这一组守的是什么
  *
@@ -27,18 +27,16 @@ import {
  *    按属性名推会得到 `key` —— 保留字，且库里没有这一列）；
  * 3. 列序与 `defineEntity` 的展开序一致（列序进 `INSERT` 的字节序）。
  */
-describe("EntitySchema → ts-grm 模型描述", () => {
-  test("trait 列被展开：Post 的 10 列全部在，且与 EntitySchema 的列集合逐字相同", () => {
+describe("EntityDefinition → ts-grm 模型描述", () => {
+  test("trait 列被展开：Post 的 10 列全部在，且与 EntityDefinition 的列集合逐字相同", () => {
     const grm = grmModelOf(Post)
-    const schemaColumns = Object.entries(Post.options.columns)
-      .filter(([, options]) => options !== undefined)
-      .map(([prop]) => prop)
+    const declared = Object.keys(Post.columns)
 
     expect(grm.name).toBe("Post")
     expect(grm.tableName).toBe("system_post")
-    // 展开后属性集合必须与 schema 的属性集合**完全相等**：多一列是凭空造字段，
+    // 展开后属性集合必须与声明的属性集合**完全相等**：多一列是凭空造字段，
     // 少一列是静默丢字段，两种都不能只靠端点用例发现。
-    expect(Object.keys(grm.columns).sort()).toEqual(schemaColumns.sort())
+    expect(Object.keys(grm.columns).sort()).toEqual(declared.sort())
     // trait 的四列确实是展开来的（`descriptorOf` 只把它们折叠成 `traits` 名，
     // 不展开的话这里一个都不会出现）。
     for (const prop of ["id", "createTime", "updateTime", "updater", "creator"]) {
@@ -54,14 +52,14 @@ describe("EntitySchema → ts-grm 模型描述", () => {
     expect(grm.columns.key?.type).toBe("varchar")
   })
 
-  test("列名与列类型逐列等于 EntitySchema 的声明（全量对拍）", () => {
-    for (const schema of SYSTEM_ENTITIES) {
-      const grm = grmModelOf(schema)
-      for (const [prop, options] of Object.entries(schema.options.columns)) {
+  test("列名与列类型逐列等于实体的声明（全量对拍）", () => {
+    for (const entity of SYSTEM_ENTITIES) {
+      const grm = grmModelOf(entity)
+      for (const [prop, options] of Object.entries(entity.columns)) {
         if (options === undefined) continue
         const column = grm.columns[prop]
         expect(column).toBeDefined()
-        // `name` 在 `defineEntity` 写 schema 时已经补过默认值，两边必须逐字相同。
+        // `name` 在 `defineEntity` 里已经算好并写死，两边必须逐字相同。
         expect(column?.name).toBe(options.name)
         // 主键与可空是**行为**字段：错了会写错行或撞 NOT NULL，不只是少个键。
         expect(column?.primary === true).toBe(options.primary === true)
@@ -70,21 +68,17 @@ describe("EntitySchema → ts-grm 模型描述", () => {
     }
   })
 
-  test("列序与 schema 的声明序一致（决定 INSERT 的列序）", () => {
-    for (const schema of SYSTEM_ENTITIES) {
-      const grm = grmModelOf(schema)
-      const schemaProps = Object.keys(schema.options.columns)
-      expect(Object.keys(grm.columns)).toEqual(schemaProps)
+  test("列序与声明的键序一致（决定 INSERT 的列序）", () => {
+    for (const entity of SYSTEM_ENTITIES) {
+      const grm = grmModelOf(entity)
+      expect(Object.keys(grm.columns)).toEqual(Object.keys(entity.columns))
     }
   })
 
-  test("表名逐个等于 schema 的 tableName（SystemUser 是 system_users，复数）", () => {
-    for (const schema of SYSTEM_ENTITIES) {
-      const grm = grmModelOf(schema)
-      // `tableName` 在类型上是可选的，而 `defineEntity` 总会写它；
-      // 用 `?? options.name` 兜住类型而不是 `!`：真缺了就是「模型名当表名」，
-      // 那也是一条可断言的错误值，不会静默通过对拍。
-      expect(grm.tableName).toBe(schema.options.tableName ?? schema.options.name)
+  test("表名逐个等于声明的 tableName（SystemUser 是 system_users，复数）", () => {
+    for (const entity of SYSTEM_ENTITIES) {
+      const grm = grmModelOf(entity)
+      expect(grm.tableName).toBe(entity.tableName)
     }
     // 复数那一张单独点名：按模型名推导会给 `system_user`，是一条真实的坑。
     expect(grmModelOf(SystemUser).tableName).toBe("system_users")
@@ -97,13 +91,13 @@ describe("EntitySchema → ts-grm 模型描述", () => {
     expect(grm.columns.createTime).toBeUndefined()
   })
 
-  test("descriptor 入口与 schema 入口给出同一份结果", () => {
-    for (const schema of SYSTEM_ENTITIES) {
-      expect(grmModelOfDescriptor(descriptorOf(schema))).toEqual(grmModelOf(schema))
+  test("descriptor 入口与 definition 入口给出同一份结果", () => {
+    for (const entity of SYSTEM_ENTITIES) {
+      expect(grmModelOfDescriptor(descriptorOf(entity))).toEqual(grmModelOf(entity))
     }
   })
 
   test("grmModelsOf 与逐个投影结果相同", () => {
-    expect(grmModelsOf(SYSTEM_ENTITIES)).toEqual(SYSTEM_ENTITIES.map((schema) => grmModelOf(schema)))
+    expect(grmModelsOf(SYSTEM_ENTITIES)).toEqual(SYSTEM_ENTITIES.map((entity) => grmModelOf(entity)))
   })
 })

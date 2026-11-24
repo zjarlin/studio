@@ -33,10 +33,8 @@
  * 而那正是这套校验要防的。
  */
 
-import { repoOf } from '@zjarlin/entity-model/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { EntityManager } from 'typeorm'
 
 /** 校验阶段，与 Kotlin `LowcodeValidationPhase` 逐字对应。 */
 export type LowcodeValidationPhase = 'CREATE' | 'UPSERT' | 'UPDATE'
@@ -87,24 +85,22 @@ export interface LowcodeModelContract {
  * 收成「一个方法」还顺带解决了另一个问题：本包要的其实只是一列文本
  * （`route_config`），而 `EntityManager` 把整张表的读写刀都递过来了。
  *
- * ## 两个现成的实现
+ * ## 唯一的实现
  *
  * | 来源 | 实现 | 用在 |
  * | --- | --- | --- |
- * | `grm-db` 的 `Db` | {@link grmContractSource} | 迁到 ts-grm 的功能包 |
- * | `platform-db` 的 `DbConnection` | {@link typeormContractSource} | 尚未迁的包（部门 / 菜单 / 租户） |
+ * | `grm-db` 的 `Db` | {@link grmContractSource} | 全部功能包（五个写侧都已迁到 ts-grm） |
  *
- * 两者的 SQL 语义必须逐字相同（`contract_key = ?` 取 `route_config`）。这条不是靠
- * 一份「两个实现互相抄」的用例久守的，而是靠两端各有真库用例：
+ * 迁移期这里还并存过一份 `typeormContractSource`（走 `platform-db` 的
+ * `EntityManager`）。它随「部门 / 菜单 / 租户三包的写侧迁到 ts-grm」一起删掉了：
+ * 五个写侧包（`post` / `dept` / `menu` / `tenant` / `tenant-package`）现在全部
+ * `new LowcodeContractResolver(grmContractSource(db))`，再留一份就只是
+ * 「同一个语义两份实现，各自有机会漂移」——
+ * 而它实测过一处真实漂移的形状：`.select([])` 少了就会得到 `c_routeConfig`
+ * 这个前缀键，症状是「契约在库里却报不存在」。
  *
- * | 来源 | 守它的用例 | 断言的形态 |
- * | --- | --- | --- |
- * | {@link grmContractSource} | `system-post/tests/post-write.test.ts` 的「契约缺失是 500」「必填 400」 | 真 sql.js + 真 `MODEL:post` 快照 |
- * | {@link typeormContractSource} | `system-user/tests/*`（347 条）与 `system-tenant/tests/*`（104 条）的契约校验分支 | 真 sql.js + 真 `MODEL:systemDept` / `MODEL:systemTenant` 快照 |
- *
- * 两边任一处实现漂移，那一侧的必填 / 长度 / 枚举用例会立刻红，而另一侧不会 ——
- * 这正是「两个来源并存」在迁移期该有的信号。
- *
+ * 守实现的用例：`system-post` / `system-user` / `system-tenant` 的真 sql.js 用例
+ * 里都有「契约缺失是 500」「必填 400」这两条（走真 `MODEL:*` 快照）。
  * 本文件自己的 `tests/lowcode-contract.test.ts` 只守**端口协议**（缓存、缺行、
  * 坏 JSON、非对象），与实现无关。
  */
@@ -114,23 +110,18 @@ export interface LowcodeContractSource {
 }
 
 /**
- * 契约表的实体元数据名（`EntitySchema.name`，不是表名）。
+ * 契约表的**模型名**（`@zjarlin/entity-model` 的 `LowcodeRuntimeContract`，
+ * 也就是 `db.modelNamed()` 用的那个名字）。
  *
  * `route_config` 的列类型是 `varchar`：真库是 `jsonb`，但读侧只要**原始 JSON 文本**
- * （`parseRouteConfig` 自己 `JSON.parse`），而 `varchar` 让 `pg` 交回字符串、
- * sql.js 也交回字符串 —— 声明成 `simple-json` 反而会让 `pg` 交回已解析的对象，
- * 于是「坏 JSON 该在解析处报错」这条判据在一种方言上消失。
+ * （`parseRouteConfig` 自己 `JSON.parse`）。`queries()` 是直投影，两种方言各自
+ * 交回原样（PG 给对象、sql.js 给字符串），`parseRouteConfig` 两种都认。
  */
-const CONTRACT_ENTITY = 'LowcodeRuntimeContract'
-const CONTRACT_ALIAS = 'c'
-/** ts-grm 的模型名（`EntitySchema.options.name`，与上面同一个值）。 */
 const CONTRACT_MODEL = 'LowcodeRuntimeContract'
 /** 条件列的**模型属性名**（驼峰）；列名由命名策略给。 */
 const CONTRACT_KEY_PROPERTY = 'contractKey'
 /** 投影列的模型属性名。 */
 const CONTRACT_ROUTE_PROPERTY = 'routeConfig'
-/** TypeORM `getRawOne` 的别名（走列名，不是属性名）。 */
-const CONTRACT_ROUTE_COLUMN = 'route_config'
 
 /**
  * 读取并缓存 `MODEL:*` 契约。
@@ -209,43 +200,6 @@ export function grmContractSource(db: Pick<Db, 'queries'>): LowcodeContractSourc
       return row === undefined ? null : row.routeConfig
     },
   }
-}
-
-/**
- * 契约来源：**TypeORM**（`@zjarlin/platform-db` 的 `DbConnection`）。
- *
- * 这是迁移期的过渡实现：部门 / 菜单 / 租户三个写侧包还在 `platform-db` 上，
- * 它们构造 `LowcodeContractResolver` 时传的是连接本身。三个包迁完之后本函数与
- * 它对 `typeorm` 的依赖一起删掉。
- *
- * SQL 语义与 {@link grmContractSource} 逐字相同：同一张表、同一列、同一个条件。
- * `.select([])` + `addSelect` 的写法照抄迁移前的实现 —— 不加 `select([])` 时
- * TypeORM 的默认投影会把键名变成 `c_routeConfig`（实体前缀），于是
- * `row.route_config` 恒为 `undefined`，症状是「契约明明在库里却报不存在」。
- */
-export function typeormContractSource(db: LowcodeContractDbConnection): LowcodeContractSource {
-  return {
-    async routeConfigOf(contractKey) {
-      const row = await repoOf(db.manager(), CONTRACT_ENTITY)
-        .createQueryBuilder(CONTRACT_ALIAS)
-        .select([])
-        .addSelect(`${CONTRACT_ALIAS}.routeConfig`, CONTRACT_ROUTE_COLUMN)
-        .where(`${CONTRACT_ALIAS}.contractKey = :contractKey`, { contractKey })
-        .getRawOne<{ route_config: unknown }>()
-      return row?.[CONTRACT_ROUTE_COLUMN]
-    },
-  }
-}
-
-/**
- * 迁移期兼容：TypeORM 连接的形状。
- *
- * 只有 {@link typeormContractSource} 用它 —— 三个还没迁的功能包直接把
- * `DbConnection` 传进去（它们手里就是那个）。等它们迁到 ts-grm，这个类型与
- * 上面那个函数一起删掉。
- */
-export interface LowcodeContractDbConnection {
-  manager(): EntityManager
 }
 
 /**

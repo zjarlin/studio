@@ -55,7 +55,6 @@ export type {
 } from './query.ts'
 export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
 export { sqljsDriver } from './driver/sqljs.ts'
-export { auditFields } from './embeds.ts'
 export { textOf, textColumnOf } from './text.ts'
 export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
 export { renderFilter, renderFilters } from './filter.ts'
