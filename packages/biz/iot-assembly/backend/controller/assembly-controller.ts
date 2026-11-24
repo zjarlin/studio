@@ -1,0 +1,313 @@
+/**
+ * 装配工作台（`/iot/{device,product}/assembly`）的旧协议路由。
+ *
+ * Kotlin 侧由 `IotAssemblyController.install(parent, kind)` 挂在两个既有聚合
+ * 控制器之下，所以这里登记两个 `RouteApp`，`routeKey` 与 `AssetController` 的
+ * `/iot/device` / `/iot/product` **相同** —— `LegacyHttpApplication` 会把同一
+ * 前缀下的多个模块按最长前缀逐个分发，子路径互不重叠即可共存。
+ *
+ * 覆盖的端点：
+ *
+ * - `GET /iot/{kind}/assembly` → 完整 `AssemblyView`
+ * - `PUT /iot/{kind}/assembly` → 保存完整配置，返回新的 `AssemblyView`
+ * - `POST /iot/{kind}/assembly/stop` → 停用采集 + revision+1（Kotlin `AssemblyWriter.stop`）
+ * - `POST /iot/device/assembly/apply-product` → 复制产品模板到设备装配（Kotlin `AssemblyWriter.applyProduct`）
+ * - `GET /iot/{kind}/assembly/models` → `ModelDocument[]`
+ * - `POST /iot/{kind}/assembly/models` / `DELETE .../models/{modelId}` → 物模型库写侧
+ * - `GET /iot/{kind}/assembly/capabilities` → `{ drivers }`
+ * - `GET /iot/{kind}/assembly/effective-model` → `{ document }`（有效物模型）
+ * - `GET /iot/device/assembly/description` → 原始 `application/td+json`（设备 TD）
+ * - `GET /iot/{kind}/assembly/connections` → 租户级现场连接下拉清单
+ * - `POST /iot/{kind}/assembly/read` → 按 component 选点的试读清单（无设备会话时回最近采样）
+ * - `POST /iot/device/assembly/{write,invoke}` → 设备操作（幂等领单 + 操作记录）
+ * - `GET /iot/{kind}/assembly/{latest,status,history,history-page,statistics,statistics/buckets,events,operations}` → 运行时数据
+ *
+ * 该路由的鉴权只校验登录；Kotlin 的租户判定在 `AssemblyDatabase.owner` 里，
+ * TS 侧由 `AssemblyViewService.view()` / `ownerNodeId()` 用 `visitTenantIdOf(context)` 完成。
+ */
+import {
+  defineRouteApp,
+  receiveJsonBody,
+  requirePrincipalOf,
+  type AnyElysia,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
+import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import type { AssemblyConfiguration, AssemblyOperationInput } from '../../shared/index.ts'
+import { allDrivers } from '../driver-catalog.ts'
+import { ComponentCatalogService } from '../service/component-catalog-service.ts'
+import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { EffectiveModelService } from '../service/effective-model-service.ts'
+import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
+import { AssemblyWriteService } from '../service/assembly-write-service.ts'
+import { OperationExecutionService } from '../service/operation-execution-service.ts'
+import { ThingDescriptionService } from '../service/thing-description-service.ts'
+
+const DEVICE_ROUTE_KEY = '/iot/device'
+const PRODUCT_ROUTE_KEY = '/iot/product'
+/** Kotlin `IotAssemblyController` 的 `/models` 默认值（组件库那份是 500）。 */
+const DEFAULT_MODEL_LIMIT = 1000
+
+export class AssemblyController {
+  readonly deviceRouteApp: RouteApp<CallContext>
+  readonly productRouteApp: RouteApp<CallContext>
+
+  constructor(
+    private readonly views: AssemblyViewService,
+    private readonly catalog: ComponentCatalogService,
+    private readonly effective: EffectiveModelService,
+    private readonly telemetry: TelemetryQueryService,
+    private readonly write: AssemblyWriteService,
+    private readonly operations: OperationExecutionService,
+    private readonly descriptions: ThingDescriptionService,
+  ) {
+    this.deviceRouteApp = this.define('device', DEVICE_ROUTE_KEY)
+    this.productRouteApp = this.define('product', PRODUCT_ROUTE_KEY)
+  }
+
+  private define(kind: 'device' | 'product', routeKey: string): RouteApp<CallContext> {
+    return defineRouteApp<CallContext>(routeKey, (app: AnyElysia) => app
+      .get('/assembly', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.views.view(kind, requiredId(request), visitTenantIdOf(context))
+      })
+      .put('/assembly', ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        return this.write.save(
+          kind,
+          requiredId(request),
+          configurationOf(body),
+          visitTenantIdOf(context),
+        )
+      })
+      // Kotlin `AssemblyWriter.stop()`：停用采集 + revision+1，回读完整视图。
+      .post('/assembly/stop', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.write.stop(kind, requiredId(request), visitTenantIdOf(context))
+      })
+      // Kotlin `IotAssemblyController` 的 `/apply-product`：复制产品模板的设备装配。
+      // 这里返回完整 AssemblyView，与 Kotlin 一致。
+      .post('/assembly/apply-product', ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        return this.write.applyProduct(
+          kind,
+          requiredId(request),
+          {
+            productId: requiredText(body, 'productId'),
+            expectedRevision: requiredText(body, 'expectedRevision'),
+          },
+          visitTenantIdOf(context),
+        )
+      })
+      .get('/assembly/models', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.catalog.models(
+          query.get('keyword'),
+          query.get('latestOnly') === 'true',
+          optionalIntOf(query.get('limit')) ?? DEFAULT_MODEL_LIMIT,
+          visitTenantIdOf(context),
+        )
+      })
+      // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
+      .post('/assembly/models', ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        return this.catalog.publishModel(
+          { key: requiredText(body, 'key'), document: requiredText(body, 'document') },
+          visitTenantIdOf(context),
+        )
+      })
+      .delete('/assembly/models/:modelId', ({ request, context }) => {
+        requirePrincipalOf(context)
+        // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
+        return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
+      })
+      .get('/assembly/capabilities', ({ context }) => {
+        requirePrincipalOf(context)
+        return { drivers: allDrivers() }
+      })
+      // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
+      .get('/assembly/connections', ({ context }) => {
+        requirePrincipalOf(context)
+        return this.views.availableConnections(visitTenantIdOf(context))
+      })
+      // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
+      .get('/assembly/effective-model', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return { document: this.effective.document(kind, requiredId(request), visitTenantIdOf(context)) }
+      })
+      // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
+      .get('/assembly/description', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.descriptions.describe(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          baseUrlOf(request),
+        )
+      })
+      // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
+      .post('/assembly/read', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.telemetry.preview(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          searchParamsOf(request).get('component'),
+        )
+      })
+      // Kotlin `DeviceOperations.execute()`：设备写属性 / 调用动作（带幂等与操作记录）。
+      .post('/assembly/write', ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        return this.operations.execute(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          'WRITE',
+          operationInputOf(body),
+        )
+      })
+      .post('/assembly/invoke', ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        return this.operations.execute(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          'INVOKE',
+          operationInputOf(body),
+        )
+      })
+      // 运行时只读：Kotlin `TelemetryQueries` + `OperationStore.history()`。
+      .get('/assembly/latest', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.telemetry.latest(kind, requiredId(request), visitTenantIdOf(context))
+      })
+      .get('/assembly/status', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.telemetry.status(kind, requiredId(request), visitTenantIdOf(context))
+      })
+      .get('/assembly/history', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.telemetry.history(kind, requiredId(request), visitTenantIdOf(context), {
+          from: query.get('from'),
+          to: query.get('to'),
+          propertyId: query.get('propertyId'),
+          limit: optionalIntOf(query.get('limit')),
+        })
+      })
+      .get('/assembly/history-page', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.telemetry.historyPage(kind, requiredId(request), visitTenantIdOf(context), {
+          from: query.get('from'),
+          to: query.get('to'),
+          pageNo: optionalIntOf(query.get('pageNo')),
+          pageSize: optionalIntOf(query.get('pageSize')),
+          propertyKey: query.get('propertyKey'),
+        })
+      })
+      .get('/assembly/statistics', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.telemetry.statistics(kind, requiredId(request), visitTenantIdOf(context), {
+          from: query.get('from'),
+          to: query.get('to'),
+        })
+      })
+      .get('/assembly/statistics/buckets', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.telemetry.bucketStatistics(kind, requiredId(request), visitTenantIdOf(context), {
+          propertyId: query.get('propertyId'),
+          from: query.get('from'),
+          to: query.get('to'),
+          bucketMillis: optionalIntOf(query.get('bucketMillis')),
+        })
+      })
+      .get('/assembly/events', ({ request, context }) => {
+        requirePrincipalOf(context)
+        const query = searchParamsOf(request)
+        return this.telemetry.events(kind, requiredId(request), visitTenantIdOf(context), query.get('after'))
+      })
+      .get('/assembly/operations', ({ request, context }) => {
+        requirePrincipalOf(context)
+        return this.telemetry.operations(kind, requiredId(request), visitTenantIdOf(context))
+      }))
+  }
+}
+
+// -------------------------------------------------------------------- helper
+
+function searchParamsOf(request: Request): URLSearchParams {
+  return new URL(request.url).searchParams
+}
+
+/** Kotlin `call.request.origin` + `uri.substringBefore("/description")` 的等价物。 */
+function baseUrlOf(request: Request): string {
+  const url = new URL(request.url)
+  const path = url.pathname.split('/description')[0] ?? url.pathname
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host
+  const proto = request.headers.get('x-forwarded-proto') ?? url.protocol.replace(/:$/, '')
+  return `${proto}://${host}${path}`
+}
+
+/** 路径段（去 API_PREFIX 后），自行 decode：Bun 下 `%2F` 不解码。 */
+function segmentOf(request: Request, index: number): string {
+  const raw = new URL(request.url).pathname.split('/')[index] ?? ''
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/** Kotlin `val id: String by queryParameters`：缺省走参数校验错误。 */
+function requiredId(request: Request): string {
+  const id = searchParamsOf(request).get('id')
+  if (id === null || id.length === 0) throw platformError('validation', '请求参数 id 不能为空')
+  return id
+}
+
+/** 必填字符串参数：Kotlin `data class` 的非空字段缺省即 400。 */
+function requiredText(body: Readonly<Record<string, unknown>>, field: string): string {
+  const value = body[field]
+  if (typeof value !== 'string' || value.length === 0) {
+    throw platformError('validation', `请求参数 ${field} 不能为空`)
+  }
+  return value
+}
+
+/** Kotlin `DeviceOperationInput` 的传输层解析：`value` 可为 null，其余必填。 */
+function operationInputOf(body: Readonly<Record<string, unknown>>): AssemblyOperationInput {
+  return {
+    requestKey: requiredText(body, 'requestKey'),
+    expectedRevision: requiredText(body, 'expectedRevision'),
+    key: requiredText(body, 'key'),
+    value: body.value,
+  }
+}
+
+/** Kotlin 反序列化时数组字段必填；这里给缺省值，避免客户端漏字段导致 500。 */
+function configurationOf(body: Readonly<Record<string, unknown>>): AssemblyConfiguration {
+  return {
+    ...body,
+    components: Array.isArray(body.components) ? body.components : [],
+    connections: Array.isArray(body.connections) ? body.connections : [],
+    properties: Array.isArray(body.properties) ? body.properties : [],
+    actions: Array.isArray(body.actions) ? body.actions : [],
+    events: Array.isArray(body.events) ? body.events : [],
+    enabled: body.enabled === true,
+  } as unknown as AssemblyConfiguration
+}
+
+function optionalIntOf(value: string | null): number | null {
+  if (value === null || value.trim().length === 0) return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
+}

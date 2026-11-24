@@ -322,7 +322,16 @@ export function defineRouteApp<Context extends RouteCallContext = RouteCallConte
        * 流只能用一次：这里唯一一次 `arrayBuffer()` 之后，转发出去的是**新建**
        * 的 `Request`，它的 body 来自内存里的字节，不会与外层抢同一个流。
        */
-      const raw = await readRawBody(request)
+      // 同一 `routeKey` 下可以有多个 RouteApp（旧协议把不同子路径分给不同模块，
+      // 例如 `/iot/device` 同时挂着设备目录与装配工作台）。适配器按最长前缀
+      // 逐个试，没命中的模块返回 NOT_HANDLED 再试下一个；`readRawBody()` 会消耗
+      // 原始 Request 的流，第二个模块于是读到空串，带体的 PUT/POST 被误判成
+      // 「请求体缺失」。把原字节缓存到**原始** Request 上：第一个模块读完后，
+      // 后续模块复用同一份字节（含空的真实无体请求，用 typeof 判定而不是真值）。
+      const carrier = request as unknown as Record<symbol, unknown>
+      const cachedRaw = carrier[RAW_BODY]
+      const raw = typeof cachedRaw === "string" ? cachedRaw : await readRawBody(request)
+      if (typeof cachedRaw !== "string") carrier[RAW_BODY] = raw
       const response = await app.handle(
         forwardedRequest(urlOf(path, search), request, raw, context),
       )

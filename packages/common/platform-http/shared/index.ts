@@ -171,6 +171,32 @@ export function principal(input: {
   }
 }
 
+/**
+ * 绕过旧协议统一信封的标记：Kotlin `markRawResponse()` 的等价物。
+ *
+ * 目前只有设备 Thing Description 下载需要它——前端 `request.download()` 拿到的是
+ * 原始 `application/td+json`，套上 `{code,data,msg}` 就不再是合法 TD 文档。
+ */
+export const RAW_RESPONSE_MARK = '__zjarlinRawResponse'
+
+export interface RawResponsePayload {
+  readonly body: string
+  readonly contentType: string
+}
+
+export function rawResponse(body: string, contentType: string): Record<string, unknown> {
+  return { [RAW_RESPONSE_MARK]: { body, contentType } satisfies RawResponsePayload }
+}
+
+export function asRawResponse(payload: unknown): RawResponsePayload | undefined {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return undefined
+  const value = (payload as Record<string, unknown>)[RAW_RESPONSE_MARK]
+  if (value === null || typeof value !== 'object') return undefined
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.body !== 'string' || typeof candidate.contentType !== 'string') return undefined
+  return { body: candidate.body, contentType: candidate.contentType }
+}
+
 /** 造一个已登录的调用上下文（服务端内部调用、测试用）。 */
 export function callContext(
   principalInput: LoginPrincipal,

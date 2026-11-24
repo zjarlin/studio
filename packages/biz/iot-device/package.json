@@ -9,6 +9,7 @@
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./di": "./backend/di.ts",
+    "./backend": "./backend/index.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./standalone": "./standalone/index.ts",
     "./backend/*": "./backend/*",
@@ -17,9 +18,8 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/plc4x-ts": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*",
-    "@zjarlin/system-permission": "workspace:*"
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
@@ -31,9 +31,32 @@
     "pinyin-pro": "^3.29.4",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*"
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-permission": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "vue": { "optional": true },
+    "vue-i18n": { "optional": true },
+    "vue-router": { "optional": true },
+    "element-plus": { "optional": true },
+    "@element-plus/icons-vue": { "optional": true },
+    "@vueuse/core": { "optional": true },
+    "pinyin-pro": { "optional": true },
+    "@zjarlin/ui-kit": { "optional": true },
+    "@zjarlin/plugin-market": { "optional": true },
+    "@zjarlin/plc4x-ts": { "optional": true },
+    "@zjarlin/system-dict-ui": { "optional": true },
+    "@zjarlin/system-permission": { "optional": true }
   },
   "dependencies": {
-    "@zjarlin/tree-kit": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
+    "typeorm": "0.3.31"
   }
 }

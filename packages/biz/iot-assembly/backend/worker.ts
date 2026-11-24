@@ -1,0 +1,33 @@
+/**
+ * 纯 TS worker 的独立入口（不是 HTTP 端点的集合）。
+ *
+ * 与 `backend/index.ts` 分开是因为后者会进浏览器「不分离」产物，而 plc4x-ts
+ * 的传输层要 `node:net` / 串口；从浏览器入口导出会把这些依赖拖进构建图。
+ * 宿主 worker 进程从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。
+ */
+export {
+  PLC4X_PROTOCOLS,
+  UnsupportedDriverError,
+  byteOrderToFormat,
+  connectionOptionsOf,
+  resolvePlcDriver,
+} from './runtime/driver-mapping.ts'
+export type { PlcProtocol, ResolvedDriver } from './runtime/driver-mapping.ts'
+export {
+  AddressConversionError,
+  convertPointAddress,
+  pointToPlcTag,
+} from './runtime/address-converter.ts'
+export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
+export { PlcRuntime } from './runtime/plc-runtime.ts'
+export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
+export type {
+  ActiveAssembly,
+  CollectionCheckpoint,
+  ClaimedOperation,
+  OperationDb,
+} from './runtime/telemetry-store.ts'
+export { CollectionWorker } from './runtime/collection-worker.ts'
+export type { CollectionWorkerOptions } from './runtime/collection-worker.ts'
+export { OperationWorker } from './runtime/operation-worker.ts'
+export type { OperationWorkerOptions } from './runtime/operation-worker.ts'

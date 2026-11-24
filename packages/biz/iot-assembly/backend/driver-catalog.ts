@@ -1,0 +1,133 @@
+/**
+ * `GET /iot/component/protocols` 的驱动目录。
+ *
+ * Kotlin 侧这份清单来自 `DeviceClientRegistry.defaults()` + PLC4X `discoverDrivers()`
+ * 的运行时装配，是一份**静态能力声明**（不是数据库查询）：每个 `DeviceClient.protocols()`
+ * 返回一个 `DeviceProtocol`，加上 `IndustrialDeviceClient` 从 PLC4X SDK 元数据生成的
+ * `plc4x:*` descriptor，最后按 `(code, driverId)` 排序。
+ *
+ * TS 侧没有 PLC4X SDK，`plc4x-ts` 只有协议名没有 operations/示例，所以这里把 Kotlin
+ * 的声明静态还原成一份等价清单。前端只用 code/name/driverId/operations/transports/
+ * addressExample 渲染下拉与地址提示；options 按契约给出（连接配置页读的是另一端点，
+ * 这里保留字段只为契约完整）。新增协议时同步 `studio/lib/biz/iot/protocol-*` 的
+ * `DeviceProtocol(...)` 声明。
+ */
+import type { DriverDescriptor } from '../shared/index.ts'
+
+type Descriptor = DriverDescriptor
+
+function descriptor(
+  code: string,
+  name: string,
+  driverId: string,
+  operations: readonly string[],
+  transports: readonly string[],
+  defaultTransport: string,
+  connectionExample?: string,
+  addressExample?: string,
+  extra: Partial<Descriptor> = {},
+): Descriptor {
+  return {
+    code, name, driverId,
+    operations: [...operations],
+    transports: [...transports],
+    defaultTransport,
+    connectionExample,
+    addressExample,
+    options: [],
+    ...extra,
+  }
+}
+
+const READ_OBSERVE = ['READ', 'OBSERVE']
+const READ_WRITE_OBSERVE = ['READ', 'WRITE', 'OBSERVE']
+
+/**
+ * 内置驱动（对应 `DeviceClientRegistry.defaults()`，去掉已由 PLC4X 声明的 opcua 之外的重复）。
+ * 顺序无关，返回前统一排序。
+ */
+const INSTALLED: readonly Descriptor[] = [
+  descriptor('custom-tcp', '自定义 TCP 帧', 'custom-tcp', READ_OBSERVE, ['tcp'], 'tcp',
+    'custom:tcp://127.0.0.1:38000?request=01&frame-mode=raw&byte-order=big-endian', '0:FLOAT32'),
+  descriptor('custom-udp', '自定义 UDP 帧', 'custom-udp', READ_OBSERVE, ['udp'], 'udp',
+    'custom:udp://127.0.0.1:38001?request=01&byte-order=big-endian', '0:FLOAT32'),
+  descriptor('modbus-strict', 'Modbus TCP（严格帧校验 · 只读诊断）', 'modbus-strict', READ_OBSERVE, ['tcp'], 'tcp',
+    'modbus-strict:tcp://127.0.0.1:502?unit-id=1&max-registers-per-request=12', 'input-register:101:INT'),
+  descriptor('mtsics', 'Mettler-Toledo MT-SICS', 'mtsics', READ_OBSERVE, ['tcp'], 'tcp',
+    'mtsics:tcp://127.0.0.1:1701', 'net'),
+  descriptor('iec61850', 'IEC 61850 MMS', 'iec61850', READ_OBSERVE, ['tcp'], 'tcp',
+    'iec61850:tcp://127.0.0.1:102', 'IED1/MMXU1.Vol.phsA:FLOAT32'),
+  descriptor('gb28181', 'GB/T 28181 信令', 'gb28181', READ_OBSERVE, ['udp'], 'udp',
+    'gb28181:udp://0.0.0.0:5060?server-id=34020000002000000001&password=pf-probe-2026', 'Query:DeviceStatus/Online'),
+  descriptor('mewtocol', 'Panasonic MEWTOCOL-COM', 'mewtocol', READ_OBSERVE, ['tcp'], 'tcp',
+    'mewtocol:tcp://127.0.0.1:2049?station=1', 'DT100:FLOAT32'),
+  descriptor('cjt188', 'CJ/T 188-2004', 'cjt188', READ_OBSERVE, ['tcp'], 'tcp',
+    'cjt188:tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16', '901F/total-volume'),
+  descriptor('dlt645', 'DL/T 645-2007', 'dlt645', READ_OBSERVE, ['tcp'], 'tcp',
+    'dlt645:tcp://127.0.0.1:37120?meter-address=000000000001', '02010100'),
+  descriptor('fins', 'Omron FINS', 'fins', READ_OBSERVE, ['tcp', 'udp'], 'tcp',
+    'fins:tcp://127.0.0.1:9600', 'DM100:FLOAT32'),
+  descriptor('bacnet', 'BACnet/IP', 'bacnet', READ_OBSERVE, ['udp'], 'udp',
+    'bacnet:udp://127.0.0.1:47808?local-device-id=1234', 'analog-input:1/present-value'),
+  descriptor('coap', 'CoAP JSON', 'coap', READ_OBSERVE, ['udp'], 'udp',
+    'coap://127.0.0.1:5683', '/sensor/temperature#/value'),
+  descriptor('http-json', 'HTTP JSON', 'http-json', READ_OBSERVE, ['http', 'https'], 'http',
+    'http-json:http://127.0.0.1:8080', '/sensor#/temperature'),
+  descriptor('mtconnect', 'MTConnect current', 'mtconnect', READ_OBSERVE, ['http', 'https'], 'http',
+    'mtconnect:http://127.0.0.1:5000', '/current#demo-machine/position:DOUBLE'),
+  descriptor('mqtt', 'MQTT 3.1.1', 'mqtt', READ_WRITE_OBSERVE, ['tcp', 'ssl'], 'tcp',
+    'mqtt:tcp://127.0.0.1:1883?qos=1&max-age-ms=10000', 'device/state#/temperature',
+    { subscriptionBased: true }),
+  descriptor('opcua', 'OPC UA（原生 · 方法/事件/签名加密）', 'opcua',
+    ['READ', 'WRITE', 'INVOKE', 'OBSERVE', 'EVENTS'], ['tcp'], 'tcp',
+    'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature'),
+]
+
+/**
+ * PLC4X 驱动（对应 `IndustrialDeviceClient.protocols()` → `PlcDriver.descriptor()`）。
+ * 清单来自 `ProtocolCatalog.protocolExamples`；握手打不通的 `ab-eth`/`eip` 只保留示例
+ * 不声明读写，`iec-60870-5-104` 只订阅。这里只列有示例的驱动——与 Kotlin 一致，
+ * PLC4X 会为**所有**已安装协议码生成 descriptor，但组件库向导关心的是能填地址的那些。
+ */
+const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
+  'modbus-tcp': ['modbus-tcp:tcp://127.0.0.1:502?default-unit-identifier=1', 'holding-register:1:INT'],
+  'modbus-rtu': ['modbus-rtu:serial:///dev/ttyUSB0?default-unit-identifier=1', 'holding-register:1:INT'],
+  'modbus-ascii': ['modbus-ascii:serial:///dev/ttyUSB0?default-unit-identifier=1', 'holding-register:1:INT'],
+  s7: ['s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1', '%DB1.DBW0:INT'],
+  opcua: ['opcua:tcp://127.0.0.1:4840', 'ns=2;s=Temperature'],
+  'iec-60870-5-104': ['iec-60870-5-104:tcp://127.0.0.1:2404', '1/4001'],
+  slmp: ['slmp:tcp://127.0.0.1:5000', 'D0:INT'],
+  'ab-eth': ['ab-eth://127.0.0.1:44818', 'N7:0:WORD'],
+  eip: ['eip://127.0.0.1:44818', 'Tag1'],
+  logix: ['logix://127.0.0.1:44818?force-unconnected-operation=true', 'Tag1'],
+}
+
+const UNREADABLE = new Set(['ab-eth', 'eip'])
+
+const INDUSTRIAL: readonly Descriptor[] = Object.entries(PLC4X_EXAMPLES).map(
+  ([code, [connectionExample, addressExample]]) => {
+    const subscription = code === 'iec-60870-5-104'
+    const operations = subscription
+      ? ['OBSERVE']
+      : UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
+    const transport = code.includes('rtu') || code.includes('ascii') ? 'serial' : 'tcp'
+    return descriptor(
+      code,
+      code,
+      `plc4x:${code}`,
+      operations,
+      [transport],
+      transport,
+      connectionExample,
+      addressExample,
+      subscription ? { subscriptionBased: true } : {},
+    )
+  },
+)
+
+/** 与 Kotlin `InstalledDeviceClient.protocols()` 同口径：按 (code, driverId) 排序。 */
+export function allDrivers(): readonly DriverDescriptor[] {
+  return [...INSTALLED, ...INDUSTRIAL].sort(
+    (a, b) => a.code.localeCompare(b.code) || a.driverId.localeCompare(b.driverId),
+  )
+}

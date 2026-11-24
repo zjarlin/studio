@@ -1,4 +1,5 @@
 import {
+  asRawResponse,
   isPlatformError,
   platformError,
   type CallContext,
@@ -126,6 +127,13 @@ export class LegacyHttpApplication {
         context,
         path,
       )
+      const raw = asRawResponse(payload)
+      if (raw !== undefined && !isHead) {
+        return new Response(raw.body, {
+          status: 200,
+          headers: { 'content-type': raw.contentType },
+        })
+      }
       const response = jsonResponse(successEnvelope(payload))
       if (!isHead) {
         return response
