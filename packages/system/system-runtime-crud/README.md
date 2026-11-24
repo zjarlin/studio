@@ -9,40 +9,55 @@
 | `.`、`./backend` | `RuntimeCrud` | CRUD 实现类，可注入 `RuntimeCrudApi` 契约 |
 | `.`、`./backend` | `RuntimeCrudApi` | CRUD 宿主无关能力契约 |
 | `.`、`./backend` | `canonicalDecimal`、`canonicalLong` | 小数与 64 位整数的精确规范化函数 |
-| `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`dialect` / `manager` / `transaction` / `addEntities` / `removeEntities`） |
+| `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`Pick<Db, 'dialect' \| 'transaction' \| 'pages' \| 'pagesIn' \| 'queries' \| 'queriesIn' \| 'inserts' \| 'insertsIn' \| 'updates' \| 'updatesIn' \| 'deletes' \| 'deletesIn' \| 'useDescriptors'>`） |
 | `.`、`./backend` | `runtimeCrudRouteApp` | 旧 `/admin-api/runtime-crud/**` 六端点（`defineRouteApp` → `new Elysia()`） |
 | `.`、`./backend` | `RuntimeCrudIdGenerator` | 宿主主键发号器：`next(): string`，只在「long 主键 + 登记 `storage.generate: true` + 客户端未提交」时被调用 |
 
-`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，用 TypeORM 消费数据库，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。支持的数据库方言为 `postgres` 与 `sqljs`；宿主既有的 `DbConnection` 直接结构化传入，无需包装。
+`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，库访问走
+`@zjarlin/grm-db`（ts-grm）的**描述符端口**，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。
+支持的数据库方言为 `postgres` 与 `sqlite`（sql.js）；宿主传的是 ts-grm 的 `Db`（收窄成上面的 `Pick`）。
 
-## 运行期实体，而不是手写 SQL
+## 运行期描述符，而不是手写 SQL、也不是运行期模型
 
-资源登记里只有**字符串**表名、列名与类型（低代码编辑器里人可以直接改），所以没有静态实体。
-本包按登记在运行期构造 TypeORM `EntitySchema`（实体名 `RuntimeTable:<code>`），把标识符引号、
-占位符风格与 `CAST` 策略交回 ORM：
+资源登记里只有**字符串**表名、列名与类型（低代码编辑器里人可以直接改），所以没有静态实体声明。
+**也不能建模型** —— 两条硬约束：
 
-| 关注点 | 手写 SQL | 现在 |
-| --- | --- | --- |
-| 标识符引号 | 自己 `"${name}"` 拼 | `EntitySchema.columns[].name` |
-| 占位符 | `?` 转 `$n` | 具名参数 `:p0`，两方言同一份写法 |
-| 分页 / 计数 / 排序 | 手拼 `LIMIT ? OFFSET ?` | `.limit()` / `.offset()` / `addOrderBy()` |
-| 参数错位 | 靠数组顺序 | 缺参数直接报错，不会静默错位一格 |
+1. `@ts-grm/core` 的 `ALL_MODEL_MAP` 是模块级 Map，`model(name, …)` 重名时抛
+   `Duplicate models with same name`（实测 `dist/index.mjs:1151`），而编辑器每改一列就要换一次列集合；
+2. `model()` 只收**一个**静态 `idKey`，登记允许的表形态里复合主键是可能的。
 
-因此本包要求连接支持 **`addEntities()` / `removeEntities()`（增量）**，而不是 `setEntities()`
-（整体替换会冲掉宿主注册的系统域实体）。动态实体按**列指纹**登记：登记被改过就同名重建，
-登记行被删掉就把实体摘掉；两者都不重建连接池。
+所以本包只登记**描述符**（`db.useDescriptors('system-runtime-crud', […])`），读走
+`db.pagesIn()`、写走 `db.insertsIn()` / `updatesIn()` / `deletesIn()` 的 `returning` 变体：
 
-实体只在第一次真正要查库时注册（构造是同步的），所以一个从不查库的连接不会被改元数据。
+| 关注点 | 谁负责 |
+| --- | --- |
+| 标识符引号 | `grm-db` 的 `DbStrategy`（来自连接，不复制判定表） |
+| 占位符风格（`?` / `$n`） | `grm-db` 的 `PlaceholderStyle`（同上） |
+| `bigint` 的 `cast(… as text)` | `grm-db` 的 `projectionOfDescriptor()`（按描述符的列类型推） |
+| 分页 / 计数 / 排序 | `grm-db` 的 `PagePort`（`total` 恒为十进制字符串） |
+| 写后读回 | `InsertPort.returning()` / `UpdatePort.returning()`（一条语句） |
+| 写失败分类 | `classifyDbWriteFailureOf()`（穿过 `transaction()` 的翻译层） |
 
-**本包后端没有任何直接 `query()` 调用**：唯一没有 ORM API 的 `last_insert_rowid()`，
-也是作为普通 `select()` 表达式挂在常量派生表 `from('(SELECT 1)', 'rowid_probe')` 上执行的
-（实测 `from('<表>', …)` 在空表上回 `undefined`，那是这条路径唯一会错的地方）。
+三条必须按这样写（都是实测过的坑，别改回去）：
+
+1. **登记是「整组替换」**：`useDescriptors(owner, …)` 按 owner 换整组，所以每次变动提交**全量**
+   （`republishDescriptors()`）。逐个编码登记会互相冲掉 —— 症状是「先打开的资源好好的、
+   后打开的资源一存就把前一个弄没了」。
+2. **disposer 按引用身份判，不按 owner 名删**：同一个 owner 会换好几轮，早先那轮的 disposer
+   可能这时才被调到；按名删会把新登记整组摘掉。
+3. **`numeric` 只进描述符、不进模型**：`prop.num(precision, scale)` 要两个精度位，
+   描述符里没有位置存它们，`buildModelOfDescriptor()` 在建模型前显式拒绝。
+
+描述符只在第一次真正要查库时登记（构造是同步的），所以一个从不查库的连接不会被改登记表。
+
+**本包后端没有任何直接 `query()` 调用。** 登记表自身的读走 `db.queries('RuntimeResource', …)`：
+它是**静态**表（由装配层 `registerGrmModels()` 注册），有模型，所以那条路与动态表那套描述符端口不同。
 
 方言差异逐条实测后固定在 `backend/database-runtime.ts` 文件头，不要在别处各自判断：
-`RETURNING` 在 sql.js 上被 ORM 拒绝（写入改成「先写、再按主键回读」，唯「主键由库生成」
-那条路分方言：PostgreSQL 用 `.returning()`、sql.js 用 `last_insert_rowid()`）、主键不能声明
-`generated: true`（PostgreSQL 会把提交值整列丢掉）、`bigint` 在 sql.js 上必须 `CAST(... AS TEXT)`、
-`numeric` 不要 CAST、`datetime` 列声明成 `varchar`、`LIKE` 要显式 `ESCAPE '\'` 且 PostgreSQL 侧用 `ILIKE`。
+`RETURNING` 两种方言都支持（迁移前那条「sql.js 不支持」是 **TypeORM 按驱动类型拦掉**的）、
+`bigint` 必须 `CAST(... AS TEXT)`、`numeric` 不要 CAST、`datetime` 列在描述符里落成 `varchar`、
+`LIKE` 要显式 `ESCAPE '\'` 且 PostgreSQL 侧用 `ILIKE`、`contains` 恒 `cast(列 as text)` 再比
+（PG 上 `timestamp ILIKE text` 直接 `42883`）、排序必须带表名限定（否则解析到 cast 别名按字典序排）。
 
 资源定义按 code 做进程内缓存。通过 `runtime_resource` 资源自身修改 definition 后，事务提交会主动回写缓存；
 宿主若绕过运行时 CRUD 直接写登记表，必须在提交后调用 `RuntimeCrud.clearCache(code)`，否则新字段不会立即生效。
@@ -72,7 +87,7 @@ const resources = await runtime.resources(context)
 
 `storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。
 `storage.read` 是**另一条轴**（缺省 `true`）：`false` 表示这一列能写不能读 —— 口令、密钥这类列必须能提交，
-但永不回显。它在两处同时生效：`projectRows()` 不 SELECT 这一列，`normalizeRow()` 连键都不产生
+但永不回显。它在两处同时生效：`projectedPropsOf()` 不把这一列交给端口投影，`normalizeRow()` 连键都不产生
 （写成 `{ password: null }` 仍然是「这个字段存在」的信号）。`metadata` 里该列**保留**（表单要能填），
 只是打上 Avue 的 `showColumn: false`，表格不给它留一列；主键永远可读，因为它是 `rowKey`。
 `storage.generate`（缺省 `false`）只对 `long` 主键有意义：`true` 表示「库侧不生成，请宿主的
@@ -121,7 +136,7 @@ Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`
 `tests/canonical.test.ts` 固定 decimal/long 的精确文本规范化与范围边界；
 `tests/database-runtime.test.ts` 在**真 sql.js 库**上断「库里留下了什么 + 返回了什么 + 抛了哪类错误」
 （权限顺序、租户注入、分页排序、查询操作符、精确计数、字段白名单、只读字段忽略、递归 metadata 清洗、
-写接口最小返回、错误映射、方言校验、动态实体增摘）；
+写接口最小返回、错误映射、方言校验、描述符登记与摘除）；
 `tests/dialect-parity.test.ts` 是**双方言对拍**：同一批输入在 sql.js 与 PostgreSQL 上必须给出同一份结果。
 
 ```bash
@@ -136,16 +151,17 @@ TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun run test  # 加上 Postgr
 归一为 `'1'`，已失真的 `number` 与非法词法按类型报校验错误），`decimal` 经 `canonicalDecimal()`。
 不要把驱动原文直接透传给前端 —— 否则同一个字段「刚写进去的」和「读回来的」是两种写法。
 
-`bun test tests` 在 `okm252`（Bun 1.4.2）于 2026-11-22 复跑为 `68 pass / 1 skip / 0 fail / 202 expect`
-（其中 `1 skip` 是 `dialect-parity` 的 PostgreSQL 一侧，本机没有 PG 时跳过的既有形态）；
-加上 `TS_PG_URL` 后 skip 会变成实跑，同一轮 `node node_modules/.bin/tsc --noEmit` 退出码 0。
-本轮为「读侧隐藏与主键发号」补了 4 条用例，并做了 4 次变异验证（分别移除 `projectRows` 的排除、
-`normalizeRow` 的排除、注入器调用、以及恢复后全绿）—— 每条都能让对应断言变红，不是「写了就绿」。
+`bun test tests` 在 `okm252`（Bun 1.4.2，sql.js 1.17，PostgreSQL 15.19）于 2026-12-05 复跑为
+`68 pass / 1 skip / 0 fail / 206 expect`（`1 skip` 是 `dialect-parity` 的 PostgreSQL 一侧，
+没给 `TS_PG_URL` 时的既有门控）；给 `TS_PG_URL` 后 `69 pass / 0 fail / 226 expect`，
+`bun x tsc --noEmit -p tsconfig.json` 退出码 0。
 用例数不是稳定数字：本包正在被逐条补用例，引用具体条数时以当轮输出为准，不要把它当作固定基线。
 
 ## 依赖与验证
 
-运行期依赖 `@zjarlin/platform-db` 与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，连接由宿主提供。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
+运行期依赖 `@zjarlin/grm-db`（ts-grm 半边）、`@zjarlin/json-kit`、`@zjarlin/platform-db/shared`
+（只有字段词表与标识符校验，**不含** TypeORM）与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，
+连接由宿主提供。**本包不 import `typeorm`**（`grep -rn "from 'typeorm'" packages/system packages/biz --include='*.ts'` 零命中）。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
 
 需要 Bun 与 workspace 依赖；不是每个 checkout 都装了这两样，在 182 已安装 workspace 依赖的环境以 `packages/system/system-runtime-crud` 为工作目录执行：
 

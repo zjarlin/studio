@@ -8,18 +8,25 @@
 
 本包尚未发布，以仓库路径 `packages/system/system-runtime-crud` 和 workspace 依赖使用。[backend/index.ts](backend/index.ts) 是 `.` 与 `./backend` 的公共入口，[README.md](README.md) 提供 API 表与最小接入示例。
 
-- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection` 连接能力契约（对 `DbConnection` 的 `Pick`，只留 `dialect` / `manager` / `transaction` / `addEntities` / `removeEntities`）。
+- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection` 连接能力契约（对 ts-grm `Db` 的 `Pick`，只留 `dialect` / `transaction` / `pages` / `pagesIn` / `queries` / `queriesIn` / `inserts` / `insertsIn` / `updates` / `updatesIn` / `deletes` / `deletesIn` / `useDescriptors`）。
 - [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，旧 `/admin-api/runtime-crud/**` 六端点；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
-- `@zjarlin/platform-db/shared`：复用字段推断、标识符校验与写失败分类，不重复实现驱动规则。
+- `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影与写失败分类都在那里。
+- `@zjarlin/platform-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验；**不**用它那份 TypeORM 连接、也不用它的 `classifyDbWriteFailure()`（不认 `cause`，会把事务内的唯一冲突判成 500）。
 - `@zjarlin/platform-http/shared`：复用调用上下文与平台错误；认证上下文由宿主可信解析。
 
-宿主传入已打开、方言为 `postgres` 或 `sqljs` 的 `DbConnection`，并提供 `runtime_resource(code, definition)` 登记表及目标业务表。`definition` 为 JSON 文本，包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions` 和 Avue 原生 `option`。
+宿主传入已打开、方言为 `postgres` 或 `sqlite` 的 ts-grm `Db`（收窄成 `RuntimeCrudDbConnection`），
+并提供 `runtime_resource(code, definition)` 登记表及目标业务表。`definition` 为 JSON 文本，包含 `code`、
+`table`、`id`、可选 `tenantColumn`、`permissions` 和 Avue 原生 `option`。登记表的模型名是
+`RuntimeResource`（宿主 `registerGrmModels()` 注册的那一个），**不要**另起第二个模型。
 
-运行期实体由本包自己注册，所以连接必须支持 **`addEntities()` / `removeEntities()`（增量）**：
-`setEntities()` 是整体替换，会把宿主在 `createApp()` 里注册的系统域实体一起冲掉。另外需要
-`structuredClone` 与 `crypto.randomUUID`。**不需要**连接支持 `RETURNING`：写入是「先写、再按主键回读」，
-sql.js 上 TypeORM 的 `.returning()` 直接被拒（见 `database-runtime.ts` 文件头第 1 条）。
+运行期表**只登记描述符、不建模型**：`@ts-grm/core` 的 `ALL_MODEL_MAP` 是模块级 Map，重名抛
+`Duplicate models with same name`，而编辑器每改一列就要换一次列集合；且 `model()` 只收一个静态
+`idKey`，复合主键表进不去。登记走 `db.useDescriptors('system-runtime-crud', [...])`，注意它是
+**按 owner 整组替换** —— 每次变动必须提交全量（见 `republishDescriptors()`）。
+
+另外需要 `structuredClone` 与 `crypto.randomUUID`。`RETURNING` 两种方言都支持
+（迁移前那条「sql.js 不能用」是 **TypeORM 按驱动类型拦掉**的），所以写后读回是一条语句。
 
 ## 维护规则
 
@@ -31,12 +38,11 @@ sql.js 上 TypeORM 的 `.returning()` 直接被拒（见 `database-runtime.ts` �
 会让 `400 资源编码非法` 退化成「资源不存在」）。
 
 - 表、列、字段名必须通过标识符白名单，值必须参数化。**不要在业务代码里退回 `db.query()` 手写 SQL**：
-  这一层存在的意义就是把引号/占位符/CAST 交给 ORM；动态实体名是 `RuntimeTable:<code>`，按列指纹判重注册。
-- **不要出现裸 `db.query()`**：这一层是零手写 SQL 的，连 `last_insert_rowid()` 都挂在
-  `createQueryBuilder().select(…).from('(SELECT 1)', 'rowid_probe')` 上执行。
-- 方言差异只允许出现在三处：`projectRows()` 的 `bigint` CAST、`appendFilter()` 的 `ILIKE`/`LIKE`、
-  `insertRow()` 的生成主键取回。新增方言分支前先补 `tests/dialect-parity.test.ts` 的断言 ——
-  那条对拍是唯一能证明「两个方言语义一致」的东西。
+  这一层存在的意义就是把引号/占位符/CAST 交给 `grm-db` 的端口；描述符名就是资源编码（没有 `RuntimeTable:` 前缀）。
+- **不要出现裸 `db.query()`**：这一层是零手写 SQL 的，连登记表自身也走 `db.queries('RuntimeResource', …)`。
+- 方言差异**一处都不要在本包判**：`bigint` 的 CAST、`ILIKE`/`LIKE` 的选词、`contains` 的
+  `cast(列 as text)`、排序的列限定全在 `grm-db` 里按描述符决定。新增方言相关行为前先补
+  `tests/dialect-parity.test.ts` 的断言 —— 那条对拍是唯一能证明「两个方言语义一致」的东西。
 - 租户资源只取 `visitTenantId` 并在缺失时 403；不得回退主体 `tenantId`。跨租户访问授权由宿主负责。租户列不能登记为用户字段，查询与写操作均按访问租户限定。
 - `storage.create/update=false` 的已登记字段随整表单提交时忽略；未登记字段拒绝。metadata 递归剥离所有层级的 `storage`，并转换成 `addDisabled/editDisabled`。
 - 资源列表跳过损坏的登记定义，避免单条配置遮蔽其它资源；单资源调用仍会返回定义校验错误。分页 `total` 是精确十进制字符串，不能为了 JavaScript 方便转成 `number`。

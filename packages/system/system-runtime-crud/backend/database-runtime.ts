@@ -192,12 +192,12 @@ export interface RuntimeCrudIdGenerator {
  *
  * 两种表在登记里长得一模一样，只有登记人知道是哪种。早先按 `create: false` 推断，
  * 宿主一注入发号器，前者就被静默改成应用发号（实测 `orders` 的新行主键从 `'1'`
- * 变成 `'912203418959872'`）—— 库自增那条路（{@link insertRow}）永远走不到。
+ * 变成 `'912203418959872'`）—— 库自增那条路（不交主键、让 `insert … returning` 由库生成）永远走不到。
  * 所以判据收敛成一句可核对的声明：`generate: true` 才补，缺省 `false` 一律交回库。
  *
  * 主键**可写**时同样不补：那是客户端显式指定的值（`iot_simulator.id` 由应用赋值），
  * 覆盖它会静默改掉调用方的意图。没有发号器时也不补（`generate: true` 但宿主没接
- * 发号器 = 宿主配置缺失，`insertRow` 走「库生成」分支，在 PG 上会以 NOT NULL 报错）。
+ * 发号器 = 宿主配置缺失，走「库生成」分支，在 PG 上会以 NOT NULL 报错）。
  */
 function generatedKeyOf(
   resource: RuntimeResourceDefinition,
@@ -296,9 +296,9 @@ export class RuntimeCrud implements RuntimeCrudApi {
    * 第二次会把第一次登记的那一组整体换掉，症状是「先打开的资源好好的、后打开的资源
    * 一存就把前一个弄没了」。每次变动都重新提交**全量**，这是唯一与那条语义相容的做法。
    *
-   * 描述符本身也是「这次要不要重新登记」的判据：迁移前那份列指纹（`fingerprintOf()`）
-   * 的可读形式就是它（表名、主键位、租户列、每列的类型与可空位），比它自己就够，
-   * 不再维护第二份 JSON 指纹 —— 两份判据迟早分叉。
+   * 描述符本身也是「这次要不要重新登记」的判据：它含表名、主键位、租户列与每列的类型 /
+   * 列名 / 可空位，{@link sameDescriptor} 按结构逐键比即可 —— 不再维护第二份 JSON 指纹
+   * （迁移前那份 `fingerprintOf()`），两份判据迟早分叉。
    */
   private readonly descriptors = new Map<string, ModelDescriptor>()
   /** 当前这一组登记的卸载句柄（`useDescriptors()` 的返回值，幂等）。 */

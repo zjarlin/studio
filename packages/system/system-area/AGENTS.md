@@ -16,7 +16,7 @@
 - [backend/controller/area-controller.ts](backend/controller/area-controller.ts)：`@Single(ApiController)
   class AreaController` —— 唯一的协议入口，五个端点，`routeKey = '/system/area'`。
 - [backend/service/area-service.ts](backend/service/area-service.ts)：`@Single() class AreaService`
-  （`@inject(DB_CONNECTION)`）、契约 `AreaApi`、连接表面 `AreaDbConnection`，以及
+  （`@inject(GRM_DB)`）、契约 `AreaApi`、连接表面 `AreaDbConnection`，以及
   `buildAreaTree` / `buildAreaBreadcrumb` / `validateParentChange` / `areaIdOf`。
 - [backend/model/area-model.ts](backend/model/area-model.ts)：`AreaNode` / `AreaBreadcrumb` /
   `AreaChangeParentCommand` / `AreaMoveCommand`。**没有逻辑、没有 IO、不 import ORM。**

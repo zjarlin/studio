@@ -93,29 +93,28 @@ backend/
 ```
 
 对应 Kotlin `generated/{controller,service,dto}` 的三个目录。没有 `repository/`：
-Kotlin 的 `PostServiceImpl` 直接注入 `KSqlClient`，本包同样直接注入 `DbConnection`，
-再造一层 `PostRepository` 只会把「哪张表哪个列」拆到两处。
+Kotlin 的 `PostServiceImpl` 直接注入 `KSqlClient`，本包同样直接注入 ts-grm 的 `Db`
+（收窄成 `PostDbConnection`），再造一层 `PostRepository` 只会把「哪张表哪个列」拆到两处。
 
 ## 装配方式
 
 宿主（`backend-ts/src/app/assembly.ts`）**不再手工构造服务**：
 
 ```ts
-await root.plugin(InversifyBridge)                 // DI 容器地基
-root.di.bindInstance(DB_CONNECTION, options.db)    // 端口绑定，必须早于下面的 get
+await root.plugin(InversifyBridge)      // DI 容器地基
+root.di.bindInstance(GRM_DB, grm.db)    // 端口绑定，必须早于下面的 get
 // … `.modules` 里：
 root.di.get(PostController).routeApp,
 ```
 
 `PostController` 的构造参数 `@inject(PostReadService)` / `@inject(PostWriteService)`
-由容器解析；两个 Service 各自的 `@inject(DB_CONNECTION)` 指向宿主绑进去的那条连接。
+由容器解析；两个 Service 各自的 `@inject(GRM_DB)` 指向宿主绑进去的那条 ts-grm 连接。
 这是 Kotlin `@Single class PostController(override val service: PostService, …)` 的
 一比一对照，宿主侧不再出现 `new PostReadService(db)`。
 
 读侧另外进入 `SystemService`（`backend-ts/src/system-service.ts` 的
-`readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用 ——
-那一处仍是手工 `new`，因为它是**进程内端口**而不是路由，等其余功能包一并迁移时
-改成 `root.di.get(PostReadService)`。
+`readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用。它现在是
+`ctx.di.get(PostReadService)` —— 与路由拿的是**同一个单例**，不再手工 `new`。
 
 前端页面的服务实现仍在 `backend/di.ts`（`HttpPostService extends PostService`，第一行
 import 的是 `@zjarlin/cordis-ext/frontend`，所以 `tsconfig.json` 把它排除在包内 tsc 之外，

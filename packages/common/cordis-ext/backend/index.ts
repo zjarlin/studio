@@ -135,7 +135,7 @@ export function multiInject<T>(token: ServiceToken<T>): ParameterDecorator & Pro
  *
  * ```ts
  * constructor(
- *   @inject(DB_CONNECTION) private readonly db: PostDbConnection,
+ *   @inject(GRM_DB) private readonly db: PostDbConnection,
  *   @unmanaged() contracts?: LowcodeContractResolver,
  * ) { … }
  * ```
