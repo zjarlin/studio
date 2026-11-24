@@ -1,58 +1,108 @@
 /**
  * 组态运行态（`GET /iot/scada-asset/runtime`）的持久化。
  *
- * 与 `page-repository.ts` 同一条纪律：所有读都走**显式列投影**，不用
- * `repository.find()`。这里的两张表里 `asset_id` / `revision` 是 `BIGINT`，
- * 而 sql.js 的驱动把它们交成 JS `number` —— 19 位雪花号在离开 SQL 之前就被
- * 舍成同一个 double（实测见 `page-repository.ts` 文件头）。所以编号列一律
- * `CAST(... AS TEXT)`。
+ * 与 `page-repository.ts` 同一条纪律：所有读都用**显式列投影**，不用「先读整行
+ * 再挑字段」。这里的两张表里 `asset_id` / `revision` / `configuration_revision`
+ * 是 `BIGINT`，而描述符把它们声明成 `bigint`（`entities.ts`），于是
+ * `queries()` 的投影自动 `cast(… as text)` —— 19 位雪花号在 sql.js 上离开 SQL
+ * 之前就会被舍成同一个 double（实测见 `page-repository.ts` 文件头），任何读取侧
+ * 的 `String(...)` 都救不回来。功能包因此不必自己写 cast。
  *
  * `value` 例外：它存的是 JSON 原文（SQLite `TEXT` / PostgreSQL `JSONB`），
- * 两个方言交给 service 的必须是同一形状（字符串），由 service 显式 `JSON.parse`。
+ * 两个方言交给 service 的必须是同一形状（由 `jsonValueOf()` 收敛），
  * 让驱动自动解会让「`"1"` 与 `1` 谁是数字」变成方言差异。
  */
-import type { EntityManager, ObjectLiteral } from 'typeorm'
-import { castText, repoOf } from '@zjarlin/entity-model/backend'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import type { ScadaRuntimeSettings, ScadaVariableSample } from '../shared/index.ts'
 
-/** 本包只需要连接的这三项：多一项就会有人「顺手」写一条裸 SQL。 */
-export type ScadaRuntimeDbConnection = Pick<DbConnection, 'dialect' | 'manager' | 'transaction'>
+/**
+ * 本包需要的 ts-grm 能力。
+ *
+ * | 成员 | 用在 |
+ * | --- | --- |
+ * | `queries` | 事务外读（本包目前没有这种调用点，留着只为让 `Pick` 与实现同形） |
+ * | `queriesIn` | 事务内的三张表读 —— 都要判断据 / 排序，`queries()` 那套判据形状更全 |
+ * | `transaction` | 「读配置 + 读资产」必须在同一个会话里（见 {@link ScadaRuntimeRepository.readSnapshot}） |
+ *
+ * 四张 scada 表里只有 `iot_scada_page_release` 是复合主键（走 `selects()`），
+ * 这里用到的三张 —— `iot_scada_state`（`tenant_id`）、`iot_scada_variable_latest`
+ * （`asset_id`）、`iot_scada_asset`（`id`）—— **都是单主键**，所以 `queriesIn()`
+ * 够用，不需要按描述符读的那条端口。多一项到签名上就会有人「顺手」在这里拼裸 SQL。
+ */
+export type ScadaRuntimeDbConnection = Pick<Db, 'queries' | 'queriesIn' | 'transaction'>
 
-const STATE_ENTITY = 'IotScadaState'
-const LATEST_ENTITY = 'IotScadaVariableLatest'
-const ASSET_ENTITY = 'IotScadaAsset'
-const STATE_ALIAS = 'st'
-const LATEST_ALIAS = 'lv'
-const ASSET_ALIAS = 'sa'
+const STATE_MODEL = 'IotScadaState'
+const LATEST_MODEL = 'IotScadaVariableLatest'
+const ASSET_MODEL = 'IotScadaAsset'
 
+/**
+ * 投影清单（**模型属性名**，不是列名）。
+ *
+ * 三份都是七个 / 八个 / 五个显式列而不是 `select *`：`iot_scada_asset` 的
+ * `content` 是几十 KB 的图纸 JSON，把用不到的列读出来只会在跨方言序列化上
+ * 多一次拷。列名由命名策略算（`interval_millis` 等），功能包不复制那份规则。
+ */
+const STATE_PROPERTIES: readonly string[] = [
+  'revision',
+  'enabled',
+  'intervalMillis',
+  'historyEnabled',
+  'retentionDays',
+  'lastRunAt',
+  'lastError',
+]
+
+const LATEST_PROPERTIES: readonly string[] = [
+  'assetId',
+  'value',
+  'quality',
+  'sampledAt',
+  'error',
+  'alarm',
+  'alarmLimit',
+  'alarmLevel',
+]
+
+/** 运行态只需要资产的身份与内容，不需要修订号（那是发布页的语义）。 */
+const ASSET_PROPERTIES: readonly string[] = ['id', 'code', 'name', 'kind', 'content']
+
+/**
+ * `iot_scada_state` 的一行。
+ *
+ * 键名是**模型属性名**（`queries()` / `queriesIn()` 的口径），不是列名 ——
+ * 迁移前 TypeORM 的 `getRawOne()` 交的是 `interval_millis` 那种投影别名，
+ * 这里全部改为驼峰，`settingsOf()` 随之改键（`record strictness` 会盯住漏改）。
+ */
 interface StateRow {
   readonly revision?: unknown
   readonly enabled?: unknown
-  readonly interval_millis?: unknown
-  readonly history_enabled?: unknown
-  readonly retention_days?: unknown
-  readonly last_run_at?: unknown
-  readonly last_error?: unknown
+  readonly intervalMillis?: unknown
+  readonly historyEnabled?: unknown
+  readonly retentionDays?: unknown
+  readonly lastRunAt?: unknown
+  readonly lastError?: unknown
 }
 
+/** `iot_scada_variable_latest` 的一行（同上，键名是属性名）。 */
 interface LatestRow {
-  readonly asset_id: unknown
-  readonly value: unknown
-  readonly quality: unknown
-  readonly sampled_at: unknown
-  readonly error: unknown
-  readonly alarm: unknown
-  readonly alarm_limit: unknown
-  readonly alarm_level: unknown
+  readonly assetId?: unknown
+  readonly value?: unknown
+  readonly quality?: unknown
+  readonly sampledAt?: unknown
+  readonly error?: unknown
+  readonly alarm?: unknown
+  readonly alarmLimit?: unknown
+  readonly alarmLevel?: unknown
 }
 
-interface VariableRow {
-  readonly id: unknown
-  readonly code: unknown
-  readonly name: unknown
-  readonly kind: unknown
-  readonly content: unknown
+/** `iot_scada_asset` 的一行（`assets()` 的投影）。 */
+interface AssetRow {
+  readonly id?: unknown
+  readonly code?: unknown
+  readonly name?: unknown
+  readonly kind?: unknown
+  readonly content?: unknown
 }
 
 /** 运行态只需要资产的身份与内容，不需要修订号（那是发布页的语义）。 */
@@ -64,8 +114,19 @@ export interface RuntimeAsset {
   readonly content: Record<string, unknown>
 }
 
+/**
+ * 运行态的读仓库。
+ *
+ * `@Single()` 以类自身为 token，连接由容器给（`@inject(GRM_DB)`）—— 与
+ * {@link ScadaPageRepository} 同一条理由：宿主手工 `new` 时传的是 `platform-db` 的
+ * TypeORM 连接，类型上缺 `queries` / `queriesIn`。
+ *
+ * 单例也是有意义的：`readSnapshot()` 每次要开一个事务，实例本身无状态，
+ * 但每请求 `new` 一个会让「谁持有哪条连接」变成两个答案。
+ */
+@Single()
 export class ScadaRuntimeRepository {
-  constructor(private readonly db: ScadaRuntimeDbConnection) {}
+  constructor(@inject(GRM_DB) private readonly db: ScadaRuntimeDbConnection) {}
 
   /**
    * 跑一次「读运行配置 + 读资产修订」的同一个事务会话。
@@ -75,37 +136,35 @@ export class ScadaRuntimeRepository {
    * `revision`（来自 `iot_scada_state`）与 `assets`（来自 `iot_scada_asset`）对不上，
    * 表现为「采样值全空」或「多出一个刚删掉的位号」。
    *
-   * 聚合锁在 TS 侧**没有**：`platform-db` 的驱动契约不暴露「会话级 advisory lock」，
+   * 会话里的三条读都走 `db.queriesIn(session, …)`（`session.sql` 钉同一条连接），
+   * 不是池上的 `db.queries()` —— 后者每次 `client()` 都可能借到另一条连接，
+   * 读到的是另一个快照。这正是「传了会话却仍在池上读」那个静默缺陷的形状，
+   * 所以两条入口在类型上就是分开的（`grm-db/backend/index.ts` 的注释）。
+   *
+   * 聚合锁在 TS 侧**没有**：`grm-db` 的驱动契约不暴露「会话级 advisory lock」，
    * 而 PostgreSQL 的 `pg_advisory_xact_lock` 必须绑同一个会话（在事务里另开一条语句
    * 会锁在池化连接上）。这是已知的、与本轮目标无关的缺口 —— 影响是并发提交时
    * 一次读可能看到提交中的中间态；写入侧本来就未迁（`configure` / 计算提交都在
    * Kotlin），所以这条读路径实际只与 Kotlin 的写路径并发。见台账同名小节。
    */
   async readSnapshot<T>(work: (session: RuntimeSession) => Promise<T>): Promise<T> {
-    // `session.manager()` 而不是 `db.manager()`：后者每次调用可能借到不同连接，
-    // 两次读之间看不到同一快照（见 `platform-db` 的 `DbConnection.manager` 注释）。
-    return this.db.transaction((session) => work(new RuntimeSession(session.manager())))
+    return this.db.transaction((session) => work(new RuntimeSession(this.db, session)))
   }
 }
 
 /** 一条事务会话上的读面。它只暴露**已实现**的操作，不给裸 `query`。 */
 export class RuntimeSession {
-  constructor(private readonly manager: EntityManager) {}
+  constructor(
+    private readonly db: ScadaRuntimeDbConnection,
+    private readonly session: DbSession,
+  ) {}
 
   /** 运行配置；没有这一行时回 `null`（Kotlin `settings()` 的 `singleOrNull()`）。 */
   async settings(tenantId: number): Promise<ScadaRuntimeSettings | null> {
-    const row = await repoOf<ObjectLiteral>(this.manager, STATE_ENTITY)
-      .createQueryBuilder(STATE_ALIAS)
-      .select([])
-      .addSelect(castText(STATE_ALIAS, 'revision'), 'revision')
-      .addSelect(`${STATE_ALIAS}.enabled`, 'enabled')
-      .addSelect(castText(STATE_ALIAS, 'intervalMillis'), 'interval_millis')
-      .addSelect(`${STATE_ALIAS}.historyEnabled`, 'history_enabled')
-      .addSelect(`${STATE_ALIAS}.retentionDays`, 'retention_days')
-      .addSelect(castText(STATE_ALIAS, 'lastRunAt'), 'last_run_at')
-      .addSelect(`${STATE_ALIAS}.lastError`, 'last_error')
-      .where(`${STATE_ALIAS}.tenantId = :tenantId`, { tenantId })
-      .getRawOne<StateRow>()
+    const rows = await this.db
+      .queriesIn<StateRow>(this.session, STATE_MODEL, STATE_PROPERTIES)
+      .list({ filters: [{ kind: 'equals', property: 'tenantId', value: tenantId }] })
+    const row = rows[0]
     return row === undefined ? null : settingsOf(row)
   }
 
@@ -115,42 +174,41 @@ export class RuntimeSession {
    * 这道过滤不能省：`iot_scada_variable_latest` 里留着上一轮配置的采样，
    * `configuration_revision` 不等于当前资产修订时那些值已经失效。少了它，
    * 编辑位号后的第一次读会把旧值当成新配置的采样显示出来。
+   *
+   * `configurationRevision` 是字符串（来自 `settings().revision`，那是 bigint 的
+   * 精确十进制投影），而列是 `BIGINT` —— **不 cast**：`pg` 默认不给参数带类型
+   * OID，PostgreSQL 把 `$1` 当 `unknown` 按上下文推成 `bigint`；sql.js 按 INTEGER
+   * 列亲和转换。两种方言都命中，实测见 `.probe/release-shape.ts`（同一件事在
+   * `iot_scada_page_release.revision` 上验的）。原实现那句
+   * `cast(configuration_revision as text) = ?` 因此不需要了 —— 它还会让索引失效。
    */
   async latest(tenantId: number, configurationRevision: string): Promise<Map<string, ScadaVariableSample>> {
-    const rows = await repoOf<ObjectLiteral>(this.manager, LATEST_ENTITY)
-      .createQueryBuilder(LATEST_ALIAS)
-      .select([])
-      .addSelect(castText(LATEST_ALIAS, 'assetId'), 'asset_id')
-      .addSelect(`${LATEST_ALIAS}.value`, 'value')
-      .addSelect(`${LATEST_ALIAS}.quality`, 'quality')
-      .addSelect(castText(LATEST_ALIAS, 'sampledAt'), 'sampled_at')
-      .addSelect(`${LATEST_ALIAS}.error`, 'error')
-      .addSelect(`${LATEST_ALIAS}.alarm`, 'alarm')
-      .addSelect(`${LATEST_ALIAS}.alarmLimit`, 'alarm_limit')
-      .addSelect(`${LATEST_ALIAS}.alarmLevel`, 'alarm_level')
-      .where(`${LATEST_ALIAS}.tenantId = :tenantId`, { tenantId })
-      .andWhere(`${castText(LATEST_ALIAS, 'configurationRevision')} = :configurationRevision`, {
-        configurationRevision,
+    const rows = await this.db
+      .queriesIn<LatestRow>(this.session, LATEST_MODEL, LATEST_PROPERTIES)
+      .list({
+        filters: [
+          { kind: 'equals', property: 'tenantId', value: tenantId },
+          { kind: 'equals', property: 'configurationRevision', value: configurationRevision },
+        ],
       })
-      .getRawMany<LatestRow>()
     const samples = new Map<string, ScadaVariableSample>()
     for (const row of rows) {
-      const id = textOf(row.asset_id)
+      const id = textOf(row.assetId)
       samples.set(id, {
         id,
         value: jsonValueOf(row.value),
         quality: textOf(row.quality),
-        ...(row.sampled_at === null || row.sampled_at === undefined
+        ...(row.sampledAt === null || row.sampledAt === undefined
           ? {}
-          : { sampledAt: numberOf(row.sampled_at) }),
+          : { sampledAt: numberOf(row.sampledAt) }),
         ...(row.error === null || row.error === undefined ? {} : { message: String(row.error) }),
         alarm: textOf(row.alarm) || 'NORMAL',
-        ...(row.alarm_limit === null || row.alarm_limit === undefined
+        ...(row.alarmLimit === null || row.alarmLimit === undefined
           ? {}
-          : { alarmLimit: numberOf(row.alarm_limit) }),
-        ...(row.alarm_level === null || row.alarm_level === undefined
+          : { alarmLimit: numberOf(row.alarmLimit) }),
+        ...(row.alarmLevel === null || row.alarmLevel === undefined
           ? {}
-          : { alarmLevel: String(row.alarm_level) }),
+          : { alarmLevel: String(row.alarmLevel) }),
       })
     }
     return samples
@@ -160,29 +218,30 @@ export class RuntimeSession {
    * 本租户**非图元**资产，序与 Kotlin `readState()` 的 `ORDER BY kind,name,id` 一致。
    *
    * 取 `id` / `code` / `name` / `kind` / `content` 五列：运行态只需要「哪些位号存在」
-   * 与它们的量程，
-   * 图纸与函数的几十 KB `content` 不参与判定，但 `content` 仍要取 ——
+   * 与它们的量程，图纸与函数的几十 KB `content` 不参与判定，但 `content` 仍要取 ——
    * 位号的内容里可能有量程（`rangeMin` / `rangeMax`），前端要用它做刻度。
    *
    * 图元（`kind='SYMBOL'`）排除在外，与 Kotlin 的 `kind<>'SYMBOL'` 同一句：
    * 图元是全局目录，不属于本租户的运行配置。
+   *
+   * 三条排序都写属性名，方向由端口拼 —— 且**顺序会进响应**（`stableSort` 只保证
+   * 相同的 kind 内按 name 排），所以三列一个都不能少。
    */
   async assets(tenantId: number): Promise<RuntimeAsset[]> {
-    const rows = await repoOf<ObjectLiteral>(this.manager, ASSET_ENTITY)
-      .createQueryBuilder(ASSET_ALIAS)
-      .select([])
-      .addSelect(castText(ASSET_ALIAS, 'id'), 'id')
-      .addSelect(`${ASSET_ALIAS}.code`, 'code')
-      .addSelect(`${ASSET_ALIAS}.name`, 'name')
-      .addSelect(`${ASSET_ALIAS}.kind`, 'kind')
-      .addSelect(`${ASSET_ALIAS}.content`, 'content')
-      .where(`${ASSET_ALIAS}.tenantId = :tenantId`, { tenantId })
-      .andWhere(`${ASSET_ALIAS}.deleted = :notDeleted`, { notDeleted: 0 })
-      .andWhere(`${ASSET_ALIAS}.kind <> :symbol`, { symbol: 'SYMBOL' })
-      .orderBy(`${ASSET_ALIAS}.kind`, 'ASC')
-      .addOrderBy(`${ASSET_ALIAS}.name`, 'ASC')
-      .addOrderBy(`${ASSET_ALIAS}.id`, 'ASC')
-      .getRawMany<VariableRow>()
+    const rows = await this.db
+      .queriesIn<AssetRow>(this.session, ASSET_MODEL, ASSET_PROPERTIES)
+      .list({
+        filters: [
+          { kind: 'equals', property: 'tenantId', value: tenantId },
+          { kind: 'equals', property: 'deleted', value: 0 },
+          { kind: 'notEquals', property: 'kind', value: 'SYMBOL' },
+        ],
+        orders: [
+          { property: 'kind', direction: 'asc' },
+          { property: 'name', direction: 'asc' },
+          { property: 'id', direction: 'asc' },
+        ],
+      })
     return rows.map((row) => ({
       id: textOf(row.id),
       code: textOf(row.code),
@@ -193,21 +252,28 @@ export class RuntimeSession {
   }
 }
 
+/**
+ * 一行配置 → 视图缺省。
+ *
+ * 四个 `|| 默认值` 与 Kotlin `?: ` 逐条对齐（`revision` 兜 `'0'`、周期兜 1000、
+ * 保留天数兜 30、`historyEnabled` 只在 `null` 时兜 `true` —— 后者**不能**写成
+ * `||`：`false` 会被吞掉，于是「关掉历史」在视图里变回「开着」）。
+ */
 function settingsOf(row: StateRow): ScadaRuntimeSettings {
   return {
     revision: textOf(row.revision) || '0',
     enabled: boolOf(row.enabled),
-    intervalMillis: numberOf(row.interval_millis) || 1000,
-    historyEnabled: row.history_enabled === undefined || row.history_enabled === null
+    intervalMillis: numberOf(row.intervalMillis) || 1000,
+    historyEnabled: row.historyEnabled === undefined || row.historyEnabled === null
       ? true
-      : boolOf(row.history_enabled),
-    retentionDays: numberOf(row.retention_days) || 30,
-    ...(row.last_run_at === null || row.last_run_at === undefined
+      : boolOf(row.historyEnabled),
+    retentionDays: numberOf(row.retentionDays) || 30,
+    ...(row.lastRunAt === null || row.lastRunAt === undefined
       ? {}
-      : { lastRunAt: numberOf(row.last_run_at) }),
-    ...(row.last_error === null || row.last_error === undefined
+      : { lastRunAt: numberOf(row.lastRunAt) }),
+    ...(row.lastError === null || row.lastError === undefined
       ? {}
-      : { error: String(row.last_error) }),
+      : { error: String(row.lastError) }),
   }
 }
 
@@ -216,6 +282,14 @@ function settingsOf(row: StateRow): ScadaRuntimeSettings {
  *
  * 解析失败回 `null` 而不是抛：`value` 是采样值，一行坏值不该让整个运行态 500 ——
  * 前端对 `null` 的渲染是「无值」，比整块空白更接近真相。
+ *
+ * 两支都要：PostgreSQL 的 `JSONB` 被 `pg` 解析成 JS 值（`object`），sql.js 的
+ * `TEXT` 交回字符串。实测（`grm-db/.probe` 的 json 列探针，同一份数据两种方言）：
+ *
+ * ```
+ * PG    typeof value = object
+ * sqljs typeof value = string
+ * ```
  */
 function jsonValueOf(value: unknown): unknown {
   if (typeof value !== 'string') {

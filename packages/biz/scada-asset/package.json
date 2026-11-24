@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态资产后端：发布页读取（快照、历史、按图纸解析）走 TypeORM 实体，端点由 Elysia 路由表达。",
+  "description": "组态资产后端：发布页读取（快照、历史、按图纸解析）与运行态快照走 ts-grm 查询端口，端点由 Elysia 路由表达。",
   "exports": {
     "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
@@ -14,14 +14,16 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
-    "@zjarlin/platform-db": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "typeorm": "0.3.31"
+    "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
     "pg": "^8.23.1",
     "sql.js": "^1.16.0",
     "typescript": "6.0.3"

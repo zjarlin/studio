@@ -1,13 +1,17 @@
 /**
- * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条）。
+ * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条 + 运行态一条）。
  *
  * ## 为什么这里直接是 Elysia
  *
- * 三条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
+ * 四条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
  * （`packages/common/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
  * 端点是 `app.get(...)` 链式注册的，`routes` 由 `app.routes` 反查 —— 不再有
  * 「手抄一张端点表」的可能。适配器（`system-api` 的 `LegacyHttpApplication`）
  * 只剩信封、错误翻译、鉴权次序与 404/405 判定。
+ *
+ * 形态与 `PostController` / `AreaController` 一致：`@Single(ApiController)` +
+ * `@inject` 两个服务 + 构造期建 `routeApp`，宿主只写
+ * `root.di.get(ScadaAssetController).routeApp`。
  *
  * ## 端点表与 Kotlin `IotScadaAssetController` 的对应
  *
@@ -37,14 +41,16 @@
  * 判 400 —— 与 Ktor 的次序一致（路由先匹配、再在处理器里校验形状）。
  */
 import {
+  ApiController,
   defineRouteApp,
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { CallContext } from '@zjarlin/platform-http/shared'
-import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
-import type { ScadaPageService } from './page-service.ts'
-import type { ScadaRuntimeService } from './runtime-service.ts'
+import type { RouteSpec } from '@zjarlin/platform-http/backend'
+import { ScadaPageService } from './page-service.ts'
+import { ScadaRuntimeService } from './runtime-service.ts'
 
 /** 与 Kotlin `IotScadaAssetController.routeKey` 逐字一致。 */
 const ROUTE_KEY = '/iot/scada-asset'
@@ -85,37 +91,81 @@ function segmentOf(request: Request, index: number): string {
  * 在前会把 `GET /pages/resolve` 当成 `code = "resolve"` 吃掉，于是首页跳转
  * 拿到的是一个「页面 resolve 尚未发布」的 404，而不是解析结果。
  */
-export function scadaAssetRouteApp(
-  pages: ScadaPageService,
-  runtime: ScadaRuntimeService,
-): RouteApp<CallContext> {
-  return defineRouteApp<CallContext>(
-    ROUTE_KEY,
-    (app) =>
-      app
-        .get('/pages/resolve', ({ request, context }) => {
-          requirePrincipalOf(context)
-          // 缺参在 JVM 上是**业务 400**（Kotlin 的 `?: orEmpty()` 之后由
-          // `resolve` 的长度校验抛出），不是 Ktor 的 500。`orEmpty()` 的等价物
-          // 就是 `?? ''`，空串再被判成「1 到 160 个字符」。
-          return pages.resolve(context, searchParamOf(request, 'screen') ?? '')
-        })
-        .get('/pages/:code', ({ request, context }) => {
-          requirePrincipalOf(context)
-          return pages.read(context, segmentOf(request, PAGE_CODE_SEGMENT))
-        })
-        .get('/pages/:code/history', ({ request, context }) => {
-          requirePrincipalOf(context)
-          return pages.history(context, segmentOf(request, PAGE_CODE_SEGMENT))
-        })
-        // 运行态视图：画布登录后轮询这一条（实测首页 7 次）。
-        // 只要求租户上下文、**不要求工程权限** —— 普通账号要能在画布上看到读数。
-        .get('/runtime', ({ context }) => {
-          requirePrincipalOf(context)
-          return runtime.view(context)
-        }),
-    SCADA_PAGE_RESERVED,
-  )
+/**
+ * `/iot/scada-asset` 的 Controller。
+ *
+ * 与 `PostController` / `AreaController` 同一个形态（`@Single(ApiController)` +
+ * `@inject` 两个服务 + 构造期建 `routeApp`），所以宿主的组合根只需要
+ * `root.di.get(ScadaAssetController).routeApp`，不再
+ * `new ScadaPageService(new ScadaPageRepository(options.db))`。
+ *
+ * 后者不只是「写法丑」：`options.db` 是 `platform-db` 的 TypeORM 连接，而两个仓库
+ * 现在要的是 ts-grm 的 `Db`，类型上直接报
+ *
+ * ```
+ * error TS2345: Argument of type 'DbConnection' is not assignable to parameter
+ *   of type 'ScadaAssetDbConnection'. Property 'queries' is missing …
+ * ```
+ */
+@Single(ApiController)
+export class ScadaAssetController extends ApiController {
+  /** 与 Kotlin `IotScadaAssetController.routeKey` 逐字一致。 */
+  readonly routeKey = ROUTE_KEY
+
+  /**
+   * 已注册但未实现的端点。
+   *
+   * 从 `ApiController` 的抽象成员落实成字段：适配器会把它们并进路由表，匿名请求
+   * 得到 401、带令牌得到 `NOT_HANDLED` → 404（见 {@link SCADA_PAGE_RESERVED}）。
+   */
+  override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
+
+  /**
+   * 四条已实现端点的路由树。
+   *
+   * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
+   * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` 还是 `undefined`
+   * （`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
+   */
+  readonly routeApp: RouteApp<CallContext>
+
+  constructor(
+    @inject(ScadaPageService) private readonly pages: ScadaPageService,
+    @inject(ScadaRuntimeService) private readonly runtime: ScadaRuntimeService,
+  ) {
+    super()
+    this.routeApp = this.defineRoutes()
+  }
+
+  private defineRoutes(): RouteApp<CallContext> {
+    return defineRouteApp<CallContext>(
+      this.routeKey,
+      (app) =>
+        app
+          .get('/pages/resolve', ({ request, context }) => {
+            requirePrincipalOf(context)
+            // 缺参在 JVM 上是**业务 400**（Kotlin 的 `?: orEmpty()` 之后由
+            // `resolve` 的长度校验抛出），不是 Ktor 的 500。`orEmpty()` 的等价物
+            // 就是 `?? ''`，空串再被判成「1 到 160 个字符」。
+            return this.pages.resolve(context, searchParamOf(request, 'screen') ?? '')
+          })
+          .get('/pages/:code', ({ request, context }) => {
+            requirePrincipalOf(context)
+            return this.pages.read(context, segmentOf(request, PAGE_CODE_SEGMENT))
+          })
+          .get('/pages/:code/history', ({ request, context }) => {
+            requirePrincipalOf(context)
+            return this.pages.history(context, segmentOf(request, PAGE_CODE_SEGMENT))
+          })
+          // 运行态视图：画布登录后轮询这一条（实测首页 7 次）。
+          // 只要求租户上下文、**不要求工程权限** —— 普通账号要能在画布上看到读数。
+          .get('/runtime', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.runtime.view(context)
+          }),
+      SCADA_PAGE_RESERVED,
+    )
+  }
 }
 
 /**
@@ -137,7 +187,7 @@ function searchParamOf(request: Request, name: string): string | null {
  *
  * 顺序照抄 `IotScadaAssetController.installEndpoints()`，方便与源码逐条对读。
  */
-const SCADA_PAGE_RESERVED: readonly LegacyRouteSpec[] = [
+const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 发布与回滚：写侧依赖 `ScadaAssetStore.readState()` 的聚合修订与
   // `lockAggregate`（`iot.scada:<tenant>`），以及 16 MiB 的体积上限。
   // 半搬会让「发布不可变」看起来已经实现。

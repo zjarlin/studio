@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import {
   callContext,
   isPlatformError,
@@ -12,9 +12,11 @@ import {
   insertAsset,
   insertRelease,
   openScadaSqlite,
+  query,
   screenAsset,
   screenContent,
   symbolAsset,
+  type ScadaDatabase,
 } from './support/database.ts'
 
 /**
@@ -28,11 +30,11 @@ import {
  * 夹具，会让「读写一起错」互相抵消。
  */
 
-const opened: DbConnection[] = []
+const opened: ScadaDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -41,10 +43,20 @@ const OTHER_TENANT = 2001
 /** 权限里带工程码：能看所有发布页、能看发布历史。 */
 const ENGINEER = callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }))
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly pages: ScadaPageService }> {
-  const db = await openScadaSqlite()
-  opened.push(db)
-  return { db, pages: new ScadaPageService(new ScadaPageRepository(db)) }
+/**
+ * 一条夹具连接 + 被测服务。
+ *
+ * 返回 `db`（而不是只回服务）是因为三条用例要**直接读库**验「改的是不是只有返回值」
+ * —— 那是「补齐不改已存 payload」这一组断言的唯一判据。
+ *
+ * `dispose()` 而不是 `close()`：夹具现在是一个 Cordis fiber（`Context` + `Db`
+ * 插件），收回要 `fiber.dispose()` 才能把连接池一起关掉；`close()` 是
+ * `platform-db` 那套 TypeORM 连接的形状，已经不在这里了。
+ */
+async function harness(): Promise<{ readonly db: Db; readonly pages: ScadaPageService }> {
+  const openedHandle = await openScadaSqlite()
+  opened.push(openedHandle)
+  return { db: openedHandle.db, pages: new ScadaPageService(new ScadaPageRepository(openedHandle.db)) }
 }
 
 /** 只比文案的校验/权限类错误；入参是**已经调用**的 Promise。 */
@@ -505,7 +517,8 @@ describe('enrich：按图纸引用补齐缺失的图元', () => {
     // 补齐只发生在**返回给调用方**的那一份上，库里的 payload 一个字节都没动：
     // 存的那一份 `assets` 仍然只含画面（图元的**引用**当然还在图纸节点上，
     // 这就是为什么断言看的是 `assets` 长度而不是「payload 里有没有这个词」）。
-    const stored = await db.query<{ payload: string }>(
+    const stored = await query<{ payload: string }>(
+      db,
       `SELECT payload FROM iot_scada_page_release WHERE tenant_id = ? AND code = ?`,
       [TENANT, 'line_a'],
     )

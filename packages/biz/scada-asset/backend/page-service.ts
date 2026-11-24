@@ -8,6 +8,7 @@
  * Kotlin 独占 —— 它们与本轮目标（首页能打开）无关，而在这个包里塞半套写侧
  * 会让「发布不可变 + 聚合锁」这条最重要的不变量看起来已经实现了。
  */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   GLOBAL_PAGE_CODES,
@@ -18,7 +19,7 @@ import {
   type ScadaPageSummary,
   type ScadaPageTarget,
 } from '../shared/index.ts'
-import type { ScadaPageRepository } from './page-repository.ts'
+import { ScadaPageRepository } from './page-repository.ts'
 
 /** 工程级权限码：能进工程就等于能看所有发布页。 */
 const ENGINEERING_PERMISSION = 'scada:engineering:access'
@@ -32,9 +33,17 @@ const WILDCARD_PERMISSION = '*:*'
  * `*:*`、`scada:engineering:access`、`scada:page:<code>:view`。
  * 少一道的实际后果不是「多看到一个页面」，而是普通账号点进首页就 403 ——
  * 首页需要的正是 `scada:page:home_overview:view`。
+ *
+ * ## 由容器装配
+ *
+ * `@Single()` + `@inject(ScadaPageRepository)`：路由层从容器取**同一个**实例，
+ * 宿主不再手工 `new ScadaPageService(new ScadaPageRepository(options.db))`。
+ * 仓库那一层已经 `@inject(GRM_DB)` 拿到 ts-grm 连接，所以宿主不需要知道本包
+ * 收窄了哪几个端口 —— 这正是「宿主是薄装配层」的判据。
  */
+@Single()
 export class ScadaPageService {
-  constructor(private readonly repository: ScadaPageRepository) {}
+  constructor(@inject(ScadaPageRepository) private readonly repository: ScadaPageRepository) {}
 
   /**
    * 读一个发布页的完整快照。

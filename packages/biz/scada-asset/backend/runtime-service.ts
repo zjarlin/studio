@@ -12,13 +12,14 @@
  *
  * 写侧（`configure` / 采样计算提交 / 历史查询）未迁，见 `route.ts` 的 `RESERVED`。
  */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import type {
   ScadaRuntimeView,
   ScadaVariableReading,
   ScadaVariableSample,
 } from '../shared/index.ts'
-import type { RuntimeAsset, ScadaRuntimeRepository } from './runtime-repository.ts'
+import { ScadaRuntimeRepository, type RuntimeAsset } from './runtime-repository.ts'
 
 /**
  * 判定为 `STALE` 的下限。
@@ -41,8 +42,15 @@ const STATUS = {
 /** 读值一律置空的三种状态。 */
 const WITHOUT_VALUES: ReadonlySet<string> = new Set([STATUS.disabled, STATUS.waiting, STATUS.stale])
 
+/**
+ * 运行态视图服务。
+ *
+ * `@Single()` + `@inject(ScadaRuntimeRepository)`，与 {@link ScadaPageService} 同形：
+ * 路由层从容器取同一个实例，宿主不手工拼装。
+ */
+@Single()
 export class ScadaRuntimeService {
-  constructor(private readonly repository: ScadaRuntimeRepository) {}
+  constructor(@inject(ScadaRuntimeRepository) private readonly repository: ScadaRuntimeRepository) {}
 
   /**
    * 运行态视图。

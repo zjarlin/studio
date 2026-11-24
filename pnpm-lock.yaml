@@ -271,25 +271,31 @@ importers:
 
   packages/biz/scada-asset:
     dependencies:
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/cordis-ext
       '@zjarlin/entity-model':
         specifier: workspace:*
         version: link:../../common/entity-model
-      '@zjarlin/platform-db':
+      '@zjarlin/grm-db':
         specifier: workspace:*
-        version: link:../../common/platform-db
+        version: link:../../common/grm-db
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/platform-http
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../../system/system-api
-      typeorm:
-        specifier: 0.3.31
-        version: 0.3.31(pg@8.23.1)(sql.js@1.17.0)
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1

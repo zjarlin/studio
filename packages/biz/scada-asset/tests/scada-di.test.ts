@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { Context } from '@deepseek-ai/cordis'
+import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { ApiController } from '@zjarlin/platform-http/backend'
+import {
+  ScadaAssetController,
+  ScadaPageRepository,
+  ScadaPageService,
+  ScadaRuntimeRepository,
+  ScadaRuntimeService,
+} from '../backend/index.ts'
+import { GLOBAL_TENANT_ID } from '../shared/index.ts'
+import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/database.ts'
+
+/**
+ * `scada-asset` 的 **DI 装配**测试。
+ *
+ * 这个文件守的不是业务语义（那两份 `*-service.test.ts` 在守），而是「Controller
+ * 确实由容器装配，注入的服务读的是宿主绑定的那条连接」。少了它，以后有人把
+ * `@Single(ApiController)` 改回 `scadaAssetRouteApp(new ScadaPageService(new
+ * ScadaPageRepository(db)))`、或者把 `@inject(GRM_DB)` 写掉，业务用例依然全绿 ——
+ * 因为它们直接 `new`，根本不走容器。
+ *
+ * 迁移前的形态正是那个样子（宿主 `assembly.ts` 里三行手工 `new`），所以这不是
+ * 假想的风险：那种写法在 `options.db` 换成 ts-grm 的 `Db` 之后类型上直接不成立，
+ * 而**类型报错发生在装配处**，离功能包的用例很远。
+ *
+ * 五条断言各自对应一个真实后果：
+ *
+ * 1. `getAll(ApiController)` 能拿到它 —— 这是宿主「不维护 import 清单」的前提；
+ * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
+ * 3. `routeApp.routes` 由实现反查，四条实现 + 四十条 reserved，一条不多不少 ——
+ *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
+ *    （`defineRouteApp` 会当场抛错）；
+ * 4. 四个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
+ *    必须是同一个对象，否则每请求多开一次事务；
+ * 5. 注入的连接就是宿主绑的那条 —— 读到的是真库里的行，不是空壳。
+ */
+
+const opened: ScadaDatabase[] = []
+
+afterEach(async () => {
+  while (opened.length > 0) {
+    await opened.pop()?.dispose()
+  }
+})
+
+async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
+  const database = await openScadaSqlite()
+  opened.push(database)
+  const { db } = database
+  const root = new Context()
+  await root.plugin(InversifyBridge)
+  root.di.bindInstance(GRM_DB, db)
+  return { root, db }
+}
+
+describe('/iot/scada-asset 的 DI 装配', () => {
+  test('Controller 由 @Single(ApiController) 登记，getAll 能拿到且 routeKey 对得上', async () => {
+    const { root } = await harness()
+
+    const controllers = root.di.getAll(ApiController)
+    expect(controllers).toHaveLength(1)
+    expect(controllers[0]).toBeInstanceOf(ScadaAssetController)
+    expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
+  })
+
+  test('路由表由实现反查：四条实现 + 三十九条 reserved', async () => {
+    const { root } = await harness()
+    const controller = root.di.get(ScadaAssetController)
+
+    const specs = controller.routeApp.routes
+      .map((route) => `${route.method} ${route.path}`)
+      .sort()
+    // 四条实现（发布页读侧三条 + 运行态一条）。
+    for (const implemented of [
+      'GET /iot/scada-asset/pages/resolve',
+      'GET /iot/scada-asset/pages/:code',
+      'GET /iot/scada-asset/pages/:code/history',
+      'GET /iot/scada-asset/runtime',
+    ]) {
+      expect(specs).toContain(implemented)
+    }
+    // reserved 与 Kotlin `IotScadaAssetController.installEndpoints()` 同一批：
+    // 写侧（发布/回滚/配置提交）、资产库、点表、流程、变更历史。
+    for (const reserved of [
+      'POST /iot/scada-asset/pages',
+      'POST /iot/scada-asset/pages/:code/rollback',
+      'PUT /iot/scada-asset/runtime',
+      'GET /iot/scada-asset/symbols',
+      'GET /iot/scada-asset/state',
+      'PUT /iot/scada-asset/drawings',
+      'GET /iot/scada-asset/variable-table',
+      'POST /iot/scada-asset/flows/:code/run',
+    ]) {
+      expect(specs).toContain(reserved)
+    }
+    // 实现与 reserved **不重叠**：重叠时 `mergeRoutes()` 会抛
+    // 「已实现，不能再列进 reserved」，这里是同一件事的第二道保险。
+    expect(new Set(specs).size).toBe(specs.length)
+    expect(specs).toHaveLength(43)
+  })
+
+  test('四个 provider 都以类自身为 token 登记，且是单例', async () => {
+    const { root } = await harness()
+
+    // 四行而不是一个循环 + 数组：`get<T>(token)` 的 `T` 由 token 推出来，而数组里的
+    // 联合类型会退化成第一个元素的实例类型（实测 TS2345「缺少 5 个属性」——
+    // 报的是 `ScadaPageService` 不是 `ScadaPageRepository`，看起来像命名冲突）。
+    expect(root.di.getAll(ScadaPageRepository)).toHaveLength(1)
+    expect(root.di.get(ScadaPageRepository)).toBe(root.di.get(ScadaPageRepository))
+    expect(root.di.getAll(ScadaPageService)).toHaveLength(1)
+    expect(root.di.get(ScadaPageService)).toBe(root.di.get(ScadaPageService))
+    expect(root.di.getAll(ScadaRuntimeRepository)).toHaveLength(1)
+    expect(root.di.get(ScadaRuntimeRepository)).toBe(root.di.get(ScadaRuntimeRepository))
+    expect(root.di.getAll(ScadaRuntimeService)).toHaveLength(1)
+    expect(root.di.get(ScadaRuntimeService)).toBe(root.di.get(ScadaRuntimeService))
+  })
+
+  test('注入的连接就是宿主绑定的那条：读到的是真库里的行（不是空壳/副本）', async () => {
+    const { root, db } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000001',
+      tenantId: GLOBAL_TENANT_ID,
+      code: 'valve_01',
+      name: 'valve_01',
+      kind: 'SYMBOL',
+      content: { category: '图元' },
+    })
+
+    const repository = root.di.get(ScadaPageRepository)
+    // `@Single()` 是单例（与 Koin `single` 一致）：两次解析是同一个对象。
+    expect(repository).toBe(root.di.get(ScadaPageRepository))
+
+    // 走仓库自己的端口读一遍 —— 这条路径用的是 `@inject(GRM_DB)` 拿到的连接。
+    const [symbol] = await repository.symbols(['valve_01'])
+    expect(symbol?.id).toBe('681511170000000001')
+    expect(symbol?.content).toEqual({ category: '图元' })
+
+    // 同一份数据用宿主手里那条连接直接查：两边是同一个库。
+    const direct = await db.connection().query<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM iot_scada_asset',
+    )
+    expect(Number(direct.rows[0]?.count)).toBe(1)
+  })
+})

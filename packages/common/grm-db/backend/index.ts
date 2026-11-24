@@ -43,7 +43,7 @@ export type { UpsertDeps, UpsertPort } from './upsert.ts'
 export { createUpdatePort } from './update.ts'
 export type { UpdateDeps, UpdatePort } from './update.ts'
 export { createSelectPort } from './select.ts'
-export type { SelectDeps, SelectPort } from './select.ts'
+export type { SelectCriteria, SelectDeps, SelectOptions, SelectOrder, SelectPort } from './select.ts'
 export type {
   QueryOptions,
   QueryOrder,

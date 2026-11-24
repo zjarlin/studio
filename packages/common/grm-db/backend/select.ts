@@ -52,7 +52,49 @@ export interface SelectDeps {
   placeholder(): PlaceholderStyle
 }
 
-/** 按描述符读的端口。语句形状见文件头的分工表。 */
+/** 一条排序：属性名 + 方向。与 `ReadOrder` / `QueryOrder` 同一份形状。 */
+export interface SelectOrder {
+  readonly property: string
+  readonly direction: 'asc' | 'desc'
+}
+
+/**
+ * 一道条件。三种形状互斥（与 `DeletePort` 同一条理由：`Record` 里装不出「IN 一个
+ * 数组」与「等于一个数组值」的区别）。
+ */
+export type SelectCriteria =
+  | {
+    /** 等值 AND。空对象是**显式拒绝**。 */
+    readonly kind: 'equals'
+    readonly match: Readonly<Record<string, unknown>>
+  }
+  | {
+    /** `属性 in (…)`。空数组回空结果（不发语句）。 */
+    readonly kind: 'in'
+    readonly property: string
+    readonly values: readonly unknown[]
+  }
+
+/** 带排序 / 限量的读选项。两者都可选：不给就是「数据库返回顺序、不限量」。 */
+export interface SelectOptions {
+  readonly orders?: readonly SelectOrder[]
+  /** `LIMIT`。`undefined` = 不限量；`0` 也是**显式拒绝**（见 `createSelectPort`）。 */
+  readonly limit?: number
+}
+
+/**
+ * 按描述符读的端口。语句形状见文件头的分工表。
+ *
+ * ## 为什么 `where()` 之外还要 `list()`
+ *
+ * `where()` / `whereIn()` 是「按属主取一批」那一类调用点的最短形状，它们**不带**
+ * 排序与限量。而 `iot_scada_page_release`（复合主键 `tenant_id + code + revision`）
+ * 的读是「按 `revision` 降序取第一条」/「取前 100 条」—— 少了排序就取不到「最新
+ * 一版」，而这个错误不会报错，只会让页面永远显示某一版随机版本。
+ *
+ * 所以加一条 `list(criteria, options)`，把排序与限量**显式**表达出来；`where()` /
+ * `whereIn()` 保留为它的两个便捷形状（内部转调同一个实现）。
+ */
 export interface SelectPort<Row> {
   /**
    * 等值条件读（多个键取 AND）。空对象是**显式拒绝**：
@@ -61,6 +103,8 @@ export interface SelectPort<Row> {
   where(match: Readonly<Record<string, unknown>>): Promise<Row[]>
   /** `属性 in (…)`。空数组回空结果（不发语句）—— 与 `DeletePort.whereIn()` 对空数组同一口径。 */
   whereIn(property: string, values: readonly unknown[]): Promise<Row[]>
+  /** 带排序 / 限量的读。`criteria` 的三种形状见 {@link SelectCriteria}。 */
+  list(criteria: SelectCriteria, options?: SelectOptions): Promise<Row[]>
 }
 
 /**
@@ -130,36 +174,125 @@ export function createSelectPort<Row>(
     .join(', ')
   const table = quote(descriptor.tableName)
 
-  const select = async (clause: string, params: readonly unknown[]): Promise<Row[]> => {
+  /**
+   * 一条完整语句（`where` + `order by` + `limit`）。
+   *
+   * `ORDER BY` 的方向由 {@link SelectOrder.direction} 决定，列名仍从描述符取 ——
+   * 功能包写的永远是属性名。
+   *
+   * `NULLS FIRST/LAST` **不显式给**：`revision` / `tenant_id` 这类排序列在 DDL 里
+   * 都是 `NOT NULL`，而两种方言对含 NULL 的列默认方向不同（PG 认为 NULL 最大、
+   * SQLite 认为最小）。给一条「只对含 NULL 列才有意义」的显式子句会让读者以为
+   * 这里有排序语义要守，而真正的判据是「排序列非空」—— 那条由表的约束保证。
+   */
+  const run = async (
+    clause: string,
+    params: readonly unknown[],
+    options: SelectOptions,
+  ): Promise<Row[]> => {
+    /**
+     * 排序列**必须带表名限定**。
+     *
+     * 投影给每一列都起了与属性名同名的别名（`cast(revision as text) as "revision"`），
+     * 而两种方言的 `ORDER BY` 都会**优先解析输出别名**。于是 `order by "revision"`
+     * 排的是 cast 后的**文本**而不是原来的 `bigint` 列 —— 实测两方言同一份六行数据
+     * （`revision` 为 1 / 2 / 9 / 99 / 100 / 105）：
+     *
+     * ```
+     * sql.js (.probe/order-alias.ts)
+     *   by alias  : [["99"],["9"],["2"]]
+     *   by t.col  : [["105"],["100"],["99"]]
+     *
+     * PostgreSQL (docker exec pg-tst-252 psql -d wt_grm_db_test)
+     *   order by revision desc            → 99, 9, 2
+     *   order by order_probe.revision desc → 105, 100, 99
+     * ```
+     *
+     * 这条缺陷不会报错，只会让「最新一版」变成字典序最大的那一版
+     * （99 > 105）。带表名之后 `"revision"` 只可能是列，别名不再参与解析。
+     * 顺带一个好处：`select ... from t where ...` 本来就只有一张表，限定名无歧义。
+     *
+     * ## 为什么回归用例要另起一张表
+     *
+     * 「属性名 == 列名」才是必要条件。`roleId`（列 `role_id`）上别名与列名不同，
+     * `order by "roleId"` 只能解析到别名，两种写法给同一份结果 —— 用那种表写断言，
+     * 改坏实现也全绿（实测）。`tests/select.test.ts` 的 `ORDER_PROBE` 就是为此存在的。
+     */
+    const orders = (options.orders ?? []).map(
+      (order) => `${table}.${columnOf(order.property)} ${order.direction === 'desc' ? 'desc' : 'asc'}`,
+    )
+    const limit = options.limit === undefined
+      ? ''
+      // 值已经是 `number` 且下面校验过是正安全整数，所以直接内联。
+      // 不绑参是因为 `LIMIT $1` 在 sql.js 上要靠 SQLite 的 `LIMIT ?` 支持（可用），
+      // 但 PG 的 `LIMIT $1` 要求参数可推成 bigint —— 而 `pg` 默认不给参数带 OID，
+      // 于是得到一个 `unknown` 参数。内联一个已校验的整数在两种方言上都没有这层推断。
+      : ` limit ${options.limit}`
+    const orderBy = orders.length === 0 ? '' : ` order by ${orders.join(', ')}`
     const result = await deps.run({
-      sql: `select ${projection} from ${table} where ${clause}`,
+      sql: `select ${projection} from ${table} where ${clause}${orderBy}${limit}`,
       params,
     })
     return result.rows as unknown as Row[]
   }
 
-  return {
-    async where(match) {
-      const entries = Object.entries(match)
+  const clauseOf = (criteria: SelectCriteria): { clause: string; params: readonly unknown[] } => {
+    const style = deps.placeholder()
+    if (criteria.kind === 'equals') {
+      const entries = Object.entries(criteria.match)
       if (entries.length === 0) {
         throw new Error(
           `grm-db: 按描述符读 ${modelName} 时没有给出任何条件。`
           + '要读全部行请显式用 whereIn 列出主键，不要依赖一次空条件的读。',
         )
       }
-      const style = deps.placeholder()
-      const clause = entries
-        .map(([property], index) => `${columnOf(property)} = ${placeholderOf(style, index + 1)}`)
-        .join(' and ')
-      return await select(clause, entries.map(([, value]) => value))
-    },
+      return {
+        clause: entries
+          .map(([property], index) => `${columnOf(property)} = ${placeholderOf(style, index + 1)}`)
+          .join(' and '),
+        params: entries.map(([, value]) => value),
+      }
+    }
+    return {
+      clause: `${columnOf(criteria.property)} in (${criteria.values.map((_, index) => placeholderOf(style, index + 1)).join(', ')})`,
+      params: [...criteria.values],
+    }
+  }
 
-    async whereIn(property, values) {
-      if (values.length === 0) return []
-      const style = deps.placeholder()
-      const slots = values.map((_, index) => placeholderOf(style, index + 1)).join(', ')
-      return await select(`${columnOf(property)} in (${slots})`, [...values])
-    },
+  const assertOptions = (options: SelectOptions): void => {
+    if (options.limit === undefined) return
+    if (!Number.isSafeInteger(options.limit) || options.limit <= 0) {
+      // `limit: 0` 不是「不限量」：本包的 `QueryPort` 把 `0` / `-1` / `INT_MAX`
+      // 当作「不要 LIMIT」（那是旧协议的分页语义），但这条端口只有 SQL 的
+      // `LIMIT n` 一个意思 —— 在这里静默把 `0` 当成不限量会让「取前 0 条」
+      // 变成「取全表」，而那是一次静默的数据外泄。
+      throw new Error(
+        `grm-db: 按描述符读 ${modelName} 的 limit 必须是正安全整数，收到 ${String(options.limit)}。`
+        + '要「不限量」请省略 limit，不要用 0 / -1 —— 那条语义属于分页端口，不属于这里。',
+      )
+    }
+  }
+
+  /**
+   * `list` 的独立实现（不是对象方法上的 `this.list`）。
+   *
+   * 三个入口都会调用它，而对象方法里的 `this` 在 `const { where } = port` 时就断了 ——
+   * 那种调用方式在本仓真实存在（用例里 `await db.selects(…).where({...})` 是链式，
+   * 但 `DeletePort` 的调用点里有先把方法取出来的写法）。用一个闭包变量，两个方向都对。
+   */
+  const list = async (criteria: SelectCriteria, options: SelectOptions = {}): Promise<Row[]> => {
+    // 空 `IN` 在这里也要早退回空：`in ()` 是语法错，而「这批值一个都没有」
+    // 的真意就是一条都不命中（与 `whereIn([])` 同一口径）。
+    if (criteria.kind === 'in' && criteria.values.length === 0) return []
+    assertOptions(options)
+    const { clause, params } = clauseOf(criteria)
+    return await run(clause, params, options)
+  }
+
+  return {
+    where: (match) => list({ kind: 'equals', match }),
+    whereIn: (property, values) => list({ kind: 'in', property, values }),
+    list,
   }
 }
 

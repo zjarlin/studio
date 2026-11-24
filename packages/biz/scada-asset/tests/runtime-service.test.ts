@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { DbConnection } from '@zjarlin/platform-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { callContext, isPlatformError, principal } from '@zjarlin/platform-http/shared'
 import {
   ScadaRuntimeRepository,
@@ -13,6 +13,7 @@ import {
   openScadaSqlite,
   screenAsset,
   variableAsset,
+  type ScadaDatabase,
 } from './support/database.ts'
 
 /**
@@ -23,11 +24,11 @@ import {
  * 不用记录式假库：它只会把 SQL 抄一遍再断言它等于自己。
  */
 
-const opened: DbConnection[] = []
+const opened: ScadaDatabase[] = []
 
 afterEach(async () => {
   while (opened.length > 0) {
-    await opened.pop()?.close()
+    await opened.pop()?.dispose()
   }
 })
 
@@ -36,10 +37,20 @@ const OTHER_TENANT = 2001
 /** 只要租户上下文就够了：运行态视图**不要**求工程权限。 */
 const VIEWER = callContext(principal({ userId: 1, tenantId: TENANT, permissions: [] }))
 
-async function harness(): Promise<{ readonly db: DbConnection; readonly runtime: ScadaRuntimeService }> {
-  const db = await openScadaSqlite()
-  opened.push(db)
-  return { db, runtime: new ScadaRuntimeService(new ScadaRuntimeRepository(db)) }
+/**
+ * 一条夹具连接 + 被测服务。
+ *
+ * 返回 `db` 是因为好几条用例要**再塞一行**（第二个租户、另一版配置）来验过滤范围。
+ * `dispose()` 而不是 `close()`：夹具是一个 Cordis fiber（`Context` + `Db` 插件），
+ * 收回要 `fiber.dispose()`；`close()` 是 `platform-db` 那套 TypeORM 连接的形状。
+ */
+async function harness(): Promise<{ readonly db: Db; readonly runtime: ScadaRuntimeService }> {
+  const openedHandle = await openScadaSqlite()
+  opened.push(openedHandle)
+  return {
+    db: openedHandle.db,
+    runtime: new ScadaRuntimeService(new ScadaRuntimeRepository(openedHandle.db)),
+  }
 }
 
 async function expectPlatformError(pending: Promise<unknown>, kind: string, message?: string): Promise<void> {
