@@ -47,8 +47,10 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
   path: { type: 'string', summary: '页面/目录的绝对 URL；省略时按文件位置推导' },
 
   // ---- 运行期开关 ----
-  hidden: { type: 'boolean', summary: '不进侧栏菜单（hidden 页面仍保留路由）' },
-  disabled: { type: 'boolean', summary: '菜单停用（status = 0）' },
+  hidden: {
+    type: 'boolean',
+    summary: '不进侧栏菜单（hidden 页面仍保留路由）；这是进不进侧栏的**唯一**开关',
+  },
   button: { type: 'boolean', summary: 'false = 不自动采集本页按钮（手写 v-meta 的按钮照采）' },
   permission: { type: 'string', summary: '进入该页面/目录所需的权限码' },
   keepAlive: { type: 'boolean', summary: 'false = 页面不参与 KeepAlive 缓存' },

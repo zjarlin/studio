@@ -65,7 +65,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - **目录 URL 由同目录某一页的 `parent` 钉住**（`parent: '/Repair'`），没人钉才退回中文名拼音
     （`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
     页面**不**用中文名：名字会改，URL 不该跟着改。两页写不同 `parent` 直接构建失败。
-  - **所有字段都在 `v-meta` 里，没有旁路配置表**：`path` / `hidden` / `disabled` / `button` /
+  - **所有字段都在 `v-meta` 里，没有旁路配置表**：`path` / `hidden` / `button` /
     `permission` / `keepAlive` / `alwaysShow` / `mobileScreen` 都写在页面锚点上。
     字段清单只有一处：`frontend/catalog/meta-fields.ts` 的 `BUILTIN_META_FIELDS`。
   - **字段集合是可扩展的注册表，不是白名单**。新增语义时先在 `BUILTIN_META_FIELDS` 加一行（拿到

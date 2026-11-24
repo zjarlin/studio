@@ -298,7 +298,7 @@ const DEPT_QUERY_PARAMETERS: readonly { readonly parameter: string }[] = [
 ]
 
 /**
- * 把 `queryFields` 的十三个参数原样带出去。
+ * 把 `queryFields` 的十二个参数原样带出去。
  *
  * **不在这里解析**：`values()` 的逗号切分、`name[]` 回退与「丢空段」都在 service 里，
  * 与 Kotlin `crudQueryConditions` → `values()` 的同一顺序。这里若先 `?? undefined`
@@ -327,7 +327,7 @@ function menuConditionsOf(query: URLSearchParams): MenuConditions {
 }
 
 /**
- * `queryFields` 的十三个参数名，与契约 `MODEL:systemMenu` 逐字一致。
+ * `queryFields` 的十二个参数名，与契约 `MODEL:systemMenu` 逐字一致。
  *
  * `pageNo` / `pageSize` **不在**这里：Kotlin 的 `PAGE_QUERY_PARAMETERS` 把它们从
  * 条件里排除（`page` 专属）。
@@ -343,7 +343,6 @@ const MENU_QUERY_PARAMETERS: readonly string[] = [
   'path',
   'permission',
   'sort',
-  'status',
   'type',
   'visible',
 ]
@@ -901,7 +900,7 @@ const MENU_ROUTE_KEY = '/system/menu'
 const DECLARATION_TEXT_FIELDS = [
   'metaId', 'packageName', 'name', 'component', 'componentName', 'path', 'icon', 'permission',
 ] as const
-const DECLARATION_NUMBER_FIELDS = ['sort', 'type', 'status'] as const
+const DECLARATION_NUMBER_FIELDS = ['sort', 'type'] as const
 const DECLARATION_BOOLEAN_FIELDS = ['visible', 'keepAlive', 'alwaysShow'] as const
 
 /**
@@ -1014,22 +1013,20 @@ function boolean(value: unknown): boolean {
 }
 
 /**
- * `/system/menu/list` 的两个条件。
+ * `/system/menu/list` 的唯一条件：`name`。
  *
- * `name` 走 `single`（重复键 → 400）：Kotlin 这里是
+ * 走 `single`（重复键 → 400）：Kotlin 这里是
  * `val name: String? by call.queryParameters`，Ktor 对重复参数抛
  * `ParameterConversionException`，`PlatformWeb.kt` 翻成 `请求参数 name 格式错误`。
  * 与 CRUD 条件参数的「取第一个」不是同一条路径，不要统一。
  *
- * `status` 走 `optionalIntOf`：`?status=`（空串）是 400 `请求参数 status 格式错误`，
- * 而完全不带 `status` 才是「不过滤」。0 / 1 之外的取值在 service 里再判
- * （`状态只能是 0 或 1`），因为那是业务规则、文案也不同。
+ * 历史上这里还有第二个条件 `status`（`optionalIntOf`，0/1 之外在 service 里判
+ * `状态只能是 0 或 1`）。`system_menu.status` 已被迁移 `20261124.120000` 删除，
+ * 那个参数与那句业务文案一并取消 —— 现在再传 `?status=` 只会被静默忽略，
+ * 与「菜单只认 visible」的模型一致。
  */
-function menuListQueryOf(query: URLSearchParams): { name: string | null; status: number | null } {
-  return {
-    name: legacySingleParameter(query, 'name'),
-    status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
-  }
+function menuListQueryOf(query: URLSearchParams): { name: string | null } {
+  return { name: legacySingleParameter(query, 'name') }
 }
 
 /**

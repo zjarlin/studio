@@ -15,7 +15,6 @@ import type {
 } from './types.ts'
 
 const ADMIN_USER_TYPE = 2
-const ENABLED_STATUS = 1
 const MENU_TYPE_BUTTON = 3
 const SUPER_ADMIN_ROLE = 'super_admin'
 
@@ -100,7 +99,6 @@ interface MenuRow {
   readonly keepAlive: boolean | number | string | null
   readonly alwaysShow: boolean | number | string | null
   readonly type: unknown
-  readonly status: unknown
   readonly sort: unknown
   readonly permission: string | null
 }
@@ -134,7 +132,7 @@ const DEPT_PROPERTIES: readonly string[] = ['id', 'name', 'sort']
  */
 const MENU_PROPERTIES: readonly string[] = [
   'id', 'parentId', 'name', 'path', 'component', 'componentName', 'icon',
-  'visible', 'keepAlive', 'alwaysShow', 'type', 'status', 'sort', 'permission',
+  'visible', 'keepAlive', 'alwaysShow', 'type', 'sort', 'permission',
 ]
 
 /**
@@ -362,13 +360,20 @@ export class DatabaseAuthRepository implements AuthRepository {
    *
    * | 输出 | 来源 |
    * | --- | --- |
-   * | `routes` 的候选行 | **全部**菜单（不加 status 条件） |
-   * | `routes` 的可见性 | `allowedIds` + 自身与全部祖先 `status = 1` |
-   * | `permissions` | 只有**已授权**且 `status = 1` 的行（`assignedRows`） |
+   * | `routes` 的候选行 | **全部**菜单（不加可见性条件） |
+   * | `routes` 的可见性 | `allowedIds` + 自身与全部祖先 `visible` 为真 |
+   * | `permissions` | 已授权的全部行（不再有第二个状态位） |
    *
-   * 为什么 `routes` 的候选要读全表：`hasEnabledAncestors()` 要爬上祖先链判断
-   * 「祖先是不是停用了」。只读 `status = 1` 的行会让「自己启用、父级停用」的菜单
-   * 因为找不到父级而被当成根节点显示出来 —— 这正是 Kotlin 那条过滤要防的。
+   * `system_menu.status` 已被迁移 `20261124.120000` 删除：`visible` 是唯一字段，
+   * 语义是「这一页是菜单（`true`）还是详情页（`false`）」。两者都要能进 `routes` ——
+   * 详情页（`visible = false`）只是不进侧栏，仍必须可直达、可授权。
+   *
+   * 为什么 `routes` 的候选要读全表：`hasVisibleAncestors()` 要爬上祖先链判断
+   * 「祖先是不是详情页」。只读 `visible = true` 的行会让「自己是菜单、父级是详情页」
+   * 的条目因为找不到父级而被当成根节点显示出来。
+   *
+   * 「这一页还存在吗」不在这里判断：由前端 `virtual:page-catalog` 的声明决定
+   * （`router.ts` 按 `component` 装配，没有页面就装不出路由）。
    *
    * ## 授权集合的来源换了一处，语义不变
    *
@@ -387,13 +392,12 @@ export class DatabaseAuthRepository implements AuthRepository {
   private async menusOf(userId: number, roles: readonly string[]): Promise<MenuSet> {
     const superAdmin = roles.includes(SUPER_ADMIN_ROLE)
     const allRoutes = await this.menuRows([])
-    const enabled: FieldFilter = { kind: 'equals', property: 'status', value: ENABLED_STATUS }
     const allowedIds = superAdmin
       ? new Set<string>(allRoutes.map((menuRow) => String(menuRow.id)))
       : new Set<string>(await this.assignedMenuIds(userId))
     const assignedRows = superAdmin
-      ? await this.menuRows([enabled])
-      : await this.menuRows([enabled, { kind: 'oneOf', property: 'id', value: [...allowedIds] }])
+      ? allRoutes
+      : await this.menuRows([{ kind: 'oneOf', property: 'id', value: [...allowedIds] }])
     return {
       routes: buildAuthorizedMenuTree(allRoutes, allowedIds),
       permissions: permissionsOf(assignedRows),
@@ -461,24 +465,27 @@ function buildAuthorizedMenuTree(
   const rows = allRows.filter((row) =>
     Number(row.type) !== MENU_TYPE_BUTTON
     && allowedIds.has(String(row.id))
-    && hasEnabledAncestors(row, allRows)
+    && hasVisibleAncestors(row, allRows)
   )
   return buildMenuTree(rows)
 }
 
 /**
- * 自身与全部祖先都启用才算可达。
+ * 自身与全部祖先都是「菜单」（而不是详情页）才算侧栏可达。
+ *
+ * `visible` 是唯一判据：`true` 进侧栏，`false` 是详情页。详情页自己不进侧栏，
+ * 挂在它下面的条目也不进 —— 否则会出现「点开父级是空的、子项却挂在侧栏根上」。
  *
  * `parentId` 显式标注 `string`：它由 `current.parentId` 推导，而 `current` 又在
  * 循环里被重新赋值 —— 不给局部变量写类型时 TS 会判成「引用了自己的初始化式」
  * 并退回 `any`（TS7022），于是整棵菜单树的判断在类型层静默失效。
  */
-function hasEnabledAncestors(row: MenuRow, allRows: readonly MenuRow[]): boolean {
+function hasVisibleAncestors(row: MenuRow, allRows: readonly MenuRow[]): boolean {
   const byId = new Map<string, MenuRow>(allRows.map((item) => [String(item.id), item]))
   const visited = new Set<string>()
   let current: MenuRow | undefined = row
   while (current !== undefined) {
-    if (!visited.add(String(current.id)) || Number(current.status) !== ENABLED_STATUS) {
+    if (!visited.add(String(current.id)) || !booleanOf(current.visible, true)) {
       return false
     }
     const parentId: string = current.parentId === null ? '0' : String(current.parentId)
@@ -541,7 +548,6 @@ function menuNodeOf(row: MenuRow): MenuNode {
     keepAlive: booleanOf(row.keepAlive, true),
     alwaysShow: booleanOf(row.alwaysShow, false),
     type: requiredInteger(row.type, '菜单类型'),
-    status: requiredInteger(row.status, '菜单状态'),
     sort: requiredInteger(row.sort, '菜单排序'),
     children: [],
   }

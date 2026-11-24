@@ -11,7 +11,7 @@ function resolvePath(parentPath, path) {
   return absolute.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/'
 }
 
-// 权限接口（AuthMenu）只承诺 id/name/path/component/visible/keepAlive/children，不带 type/status：
+// 权限接口（AuthMenu）只承诺 id/name/path/component/visible/keepAlive/children，不带 type：
 // 视图管理接口的扁平记录才带。因此「目录」判定必须以 payload 实际字段为准 ——
 // 有 component 就是可挂载页面，没有才是纯目录；只有显式给了 type 时才按 type=1/2/3 解释。
 const menuType = (row) => {
@@ -41,7 +41,13 @@ const isButton = (row) => menuType(row) === 3
  */
 export const isMenuVisible = (row) => ![false, 0, 'false', '0'].includes(row?.visible)
 
-// 权限接口的树和视图管理的扁平记录共用同一层级解析，停用父级不会放行子级。
+// 权限接口的树和视图管理的扁平记录共用同一层级解析。
+//
+// **这里不判 `visible`**：`menuTree` 是两个消费者的公共骨架 ——
+// `buildNavigation`（侧栏，要滤掉详情页）与 `collectAccessiblePaths`（可直达的 URL，
+// **必须**包含详情页）。把显隐判据塞进骨架，会让「详情页不出现」变成
+// 「详情页打不开」，而后者才是 2083 那类事故里最贵的一半（管理员把菜单藏起来，
+// 书签/直链也跟着 404）。所以显隐只在 `buildNavigation` 那一侧判。
 function menuTree(menus) {
   const records = new Map()
   const collect = (items, parentId = 0) => {
@@ -67,7 +73,7 @@ function menuTree(menus) {
     return siblings.flatMap((row) => {
       const id = String(row.id)
       const path = resolvePath(parentPath, row.path)
-      if (visited.has(id) || !path || Number(row.status ?? 1) !== 1 || isButton(row)) return []
+      if (visited.has(id) || !path || isButton(row)) return []
       return [{ row, path, children: branch(id, path, new Set([...visited, id])) }]
     })
   }

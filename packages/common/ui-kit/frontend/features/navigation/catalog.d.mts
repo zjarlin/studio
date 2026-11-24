@@ -6,7 +6,6 @@ export interface MenuRecord {
   permission?: string
   type?: number
   sort?: number
-  status?: number
   visible?: boolean
   icon?: string
   component?: string

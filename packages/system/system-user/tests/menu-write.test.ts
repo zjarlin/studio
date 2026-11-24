@@ -90,25 +90,22 @@ async function expectValidationError(pending: Promise<unknown>, message: string)
 }
 
 describe('create', () => {
-  test('四个必填按契约属性序报，用「；」连接', async () => {
+  test('三个必填按契约属性序报，用「；」连接', async () => {
     const { write } = await harness()
     // 契约 `MODEL:systemMenu` 里满足 `required && createWritable && !identifier`
-    // 的是 name / sort / status / type。182 实测（`pv40`）逐格：
-    // `{}` → 四条；`{name}` → 后三条；……；四全 → 200。
+    // 的是 name / sort / type —— `status` 已随列删除（迁移 `20261124.120000`），
+    // 182 当年那条「四条」现在是三条。逐格：
+    // `{}` → 三条；`{name}` → 后两条；`{name,sort}` → 一条；三全 → 200。
     await expectValidationError(
       write.create(adminContext(), {}),
-      '字段 name 不能为空；字段 sort 不能为空；字段 status 不能为空；字段 type 不能为空',
+      '字段 name 不能为空；字段 sort 不能为空；字段 type 不能为空',
     )
     await expectValidationError(
       write.create(adminContext(), { name: 'X' }),
-      '字段 sort 不能为空；字段 status 不能为空；字段 type 不能为空',
+      '字段 sort 不能为空；字段 type 不能为空',
     )
     await expectValidationError(
       write.create(adminContext(), { name: 'X', sort: 1 }),
-      '字段 status 不能为空；字段 type 不能为空',
-    )
-    await expectValidationError(
-      write.create(adminContext(), { name: 'X', sort: 1, status: 1 }),
       '字段 type 不能为空',
     )
   })
@@ -117,16 +114,17 @@ describe('create', () => {
     const { db, write } = await harness()
     await insertUserRow(db, { id: 1, username: 'admin' })
     const view = await write.create(adminContext(), {
-      name: '设备台账', type: 2, sort: 3, status: 1, path: '/device', icon: 'ep:box',
+      name: '设备台账', type: 2, sort: 3, path: '/device', icon: 'ep:box',
     })
     // 键序是契约：Jimmer 按属性声明序写出，`JSON.stringify` 保序、对拍按字节比。
-    // 182 实测（`pv78`，提交 name/type/sort/status/path/icon 六个标量）：
-    // 只有**加载过**的键在，`alwaysShow` / `component` / `keepAlive` / `permission` /
-    // `visible` 都没提交、也就都不出现；`parent` / `children` 同理。
+    // 182 实测（`pv78`，提交 name/type/sort/path/icon 五个标量；`status` 已随列
+    // 删除，迁移 `20261124.120000`）：只有**加载过**的键在，`alwaysShow` /
+    // `component` / `keepAlive` / `permission` / `visible` 都没提交、也就都不出现；
+    // `parent` / `children` 同理。
     expect(Object.keys(view)).toEqual([
       'id', 'createTime', 'updateTime', 'updater', 'creator',
-      'icon', 'name', 'path', 'sort', 'status', 'type',
-      'updaterId', 'creatorId', 'status_dictText',
+      'icon', 'name', 'path', 'sort', 'type',
+      'updaterId', 'creatorId',
     ])
     // `withWriteContext(includeCreator = true)`：两个审计列都被上下文覆盖成
     // 「只带主键」的关联，所以响应里是裸 id 字符串 + 对应的 `<name>Id`。
@@ -145,11 +143,11 @@ describe('create', () => {
 
   test('parentId 为 0 / 悬空都照写（不校验、不归一成 NULL）', async () => {
     const { db, write } = await harness()
-    const zero = await write.create(adminContext(), { name: 'A', type: 1, sort: 1, status: 1, parentId: 0 })
+    const zero = await write.create(adminContext(), { name: 'A', type: 1, sort: 1, parentId: 0 })
     // 182 实测（`pv45`）：`create parentId=0` 落的是 **0**，不是 NULL。
     expect((await readMenuRow(db, Number(zero.id)))?.parent_id).toBe(0)
     const dangling = await write.create(adminContext(), {
-      name: 'B', type: 1, sort: 1, status: 1, parentId: 424242,
+      name: 'B', type: 1, sort: 1, parentId: 424242,
     })
     expect((await readMenuRow(db, Number(dangling.id)))?.parent_id).toBe(424242)
   })
@@ -160,7 +158,7 @@ describe('create', () => {
     let thrown: unknown = null
     try {
       await write.create(adminContext(), {
-        name: 'A', type: 1, sort: 1, status: 1, children: [{ id: 9 }],
+        name: 'A', type: 1, sort: 1, children: [{ id: 9 }],
       })
     } catch (error) {
       thrown = error
@@ -169,7 +167,7 @@ describe('create', () => {
     expect((thrown as Error).message).toContain('目标不可转移')
     // `children: []` 是**另一个**结果（200，回空数组）：
     const empty = await write.create(adminContext(), {
-      name: 'A', type: 1, sort: 1, status: 1, children: [],
+      name: 'A', type: 1, sort: 1, children: [],
     })
     expect(empty.children).toEqual([])
     expect(empty.childrenIds).toEqual([])
@@ -179,9 +177,9 @@ describe('create', () => {
 describe('upsert', () => {
   test('命中已有行时只写给出的列，响应里没有未提交的标量', async () => {
     const { db, write } = await harness()
-    await insertMenuRow(db, { id: 1186, name: '流程管理', icon: 'fa:dedent', path: 'manager', status: 0 })
+    await insertMenuRow(db, { id: 1186, name: '流程管理', icon: 'fa:dedent', path: 'manager' })
     const view = await write.upsert(adminContext(), {
-      id: 1186, name: '流程管理2', sort: 2, status: 0, type: 1,
+      id: 1186, name: '流程管理2', sort: 2, type: 1,
     })
     // 182 实测（`pv31`）：库里明明有 icon / path，响应里**没有**这两个键 ——
     // `modifiedEntity` 是「草稿 ∪ 拦截器补的属性」，不是回读整行。
@@ -198,9 +196,9 @@ describe('upsert', () => {
   test('命中已有行时必填同样报错', async () => {
     const { db, write } = await harness()
     await insertMenuRow(db, { id: 1186, name: '流程管理' })
-    // `pv31`：`upsert {"id":1186,"status":0}` 是 400 缺必填，不是「只更新 status」。
+    // `pv31`：`upsert {"id":1186}` 是 400 缺必填，不是「只更新 id」。
     await expectValidationError(
-      write.upsert(adminContext(), { id: 1186, status: 0 }),
+      write.upsert(adminContext(), { id: 1186 }),
       '字段 name 不能为空；字段 sort 不能为空；字段 type 不能为空',
     )
   })
@@ -211,7 +209,7 @@ describe('upsert', () => {
     // 182 实测（`pv47`）：`upsert` 调的是 `beforeUpsert`，而 `MenuOverrides`
     // 只实现了 `beforeUpdate` —— 所以这里真的写成 `1186.parent_id = 1186`。
     await write.upsert(adminContext(), {
-      id: 1186, name: '流程管理', sort: 2, status: 0, type: 1, parentId: 1186,
+      id: 1186, name: '流程管理', sort: 2, type: 1, parentId: 1186,
     })
     expect((await readMenuRow(db, 1186))?.parent_id).toBe(1186)
   })
@@ -392,18 +390,18 @@ describe('update', () => {
     // 182 实测（`pv77`）：一层裸 id；两层时外层变对象、内层仍是裸 id；
     // 第三层再把第二层变对象，最末层裸 id。
     const one = await writeService.upsert(adminContext(), {
-      id: 1186, name: '流程管理', sort: 2, status: 0, type: 1, parent: { id: 1083 },
+      id: 1186, name: '流程管理', sort: 2, type: 1, parent: { id: 1083 },
     })
     expect(one.parent).toBe('1083')
     const two = await writeService.upsert(adminContext(), {
-      id: 1186, name: '流程管理', sort: 2, status: 0, type: 1,
+      id: 1186, name: '流程管理', sort: 2, type: 1,
       parent: { id: 1083, parent: { id: 2 } },
     })
     const twoParent = two.parent as Record<string, unknown>
     expect(twoParent.parent).toBe('2')
     expect(twoParent.parentId).toBe('2')
     const three = await writeService.upsert(adminContext(), {
-      id: 1186, name: '流程管理', sort: 2, status: 0, type: 1,
+      id: 1186, name: '流程管理', sort: 2, type: 1,
       parent: { id: 1083, parent: { id: 2, parent: { id: 1 } } },
     })
     const threeParent = three.parent as Record<string, unknown>
@@ -538,7 +536,7 @@ describe('update', () => {
 
   test('NOT NULL 列传 null 折成「未加载」，可空列真清空', async () => {
     const { db, write } = await harness()
-    await insertMenuRow(db, { id: 1200, name: '审批中心', component: 'x/index', status: 1 })
+    await insertMenuRow(db, { id: 1200, name: '审批中心', component: 'x/index' })
     // `pv40`：`name: null` → `data=1` 且 name 不变（NOT NULL 折成未加载）；
     // `component: null` → 真的清成 NULL（可空）。
     expect(await write.update(adminContext(), { id: 1200, name: null, component: null })).toBe(1)
@@ -602,7 +600,7 @@ describe('delete / delete-list', () => {
 describe('MenuOverrides.record 的触发时机', () => {
   test('update 只给 id 时 overrides 不变，但 applied 被重写', async () => {
     const { db, write } = await harness()
-    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2, status: 0 })
+    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2 })
     await insertMetadataRow(db, { id: 'p1186', menuId: 1186, overrides: '{"k":"A"}' })
     await write.update(adminContext(), { id: 1186 })
     // 182 实测（`pv47`）：`update {id}` 一个菜单值都没加载 → `overrides` 原样。
@@ -614,7 +612,7 @@ describe('MenuOverrides.record 的触发时机', () => {
 
   test('update 提交标量时合并进 overrides；component 被白名单排除', async () => {
     const { db, write } = await harness()
-    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2, status: 0, component: 'a/index' })
+    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2, component: 'a/index' })
     await insertMetadataRow(db, { id: 'p1186', menuId: 1186, overrides: '{"k":"A"}' })
     await write.update(adminContext(), { id: 1186, name: '改名', component: 'b/index' })
     const overrides = await readOverrides(db, 1186)
@@ -626,17 +624,17 @@ describe('MenuOverrides.record 的触发时机', () => {
 
   test('create 完全不动 metadata；upsert 新建/命中都写', async () => {
     const { db, write } = await harness()
-    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2, status: 0 })
+    await insertMenuRow(db, { id: 1186, name: '流程管理', sort: 2 })
     await insertMetadataRow(db, { id: 'p1186', menuId: 1186, overrides: '{"k":"A"}' })
-    const created = await write.create(adminContext(), { name: '新', type: 1, sort: 1, status: 1 })
+    const created = await write.create(adminContext(), { name: '新', type: 1, sort: 1 })
     // `afterCreate` 没挂 `record`。
     expect(await readOverrides(db, Number(created.id))).toBe(null)
     // `upsert` 命中已有行 → 合并。
-    await write.upsert(adminContext(), { id: 1186, name: '流程管理2', sort: 2, status: 0, type: 1 })
+    await write.upsert(adminContext(), { id: 1186, name: '流程管理2', sort: 2, type: 1 })
     expect((await readOverrides(db, 1186))?.name).toBe('流程管理2')
     // `upsert` 新建 → 也写（`afterUpsert` 两支都挂）。
     const fresh = await write.upsert(adminContext(), {
-      id: 7000, name: '新建', sort: 1, status: 1, type: 1,
+      id: 7000, name: '新建', sort: 1, type: 1,
     })
     expect(fresh.id).toBe('7000')
   })

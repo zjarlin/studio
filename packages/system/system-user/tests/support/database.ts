@@ -19,7 +19,7 @@ CREATE TABLE system_menu (
   id INTEGER PRIMARY KEY, create_time TEXT NOT NULL, update_time TEXT,
   creator INTEGER, updater INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
-  icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+  icon TEXT, component TEXT, component_name TEXT,
   visible INTEGER, keep_alive INTEGER, always_show INTEGER
 );
 CREATE TABLE system_menu_metadata (
@@ -56,7 +56,6 @@ export async function insertMenu(
     /** 组件名；不传就是 `null`（JVM 序列化时该键整个不出现）。 */
     readonly componentName?: string | null
     readonly icon?: string | null
-    readonly status?: number
     readonly visible?: boolean | null
     readonly permission?: string | null
     readonly keepAlive?: boolean | null
@@ -66,8 +65,8 @@ export async function insertMenu(
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, name, type, sort, parent_id, path, component, component_name,
-       icon, status, visible, permission, keep_alive, always_show)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       icon, visible, permission, keep_alive, always_show)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       '2026-01-01 00:00:00',
@@ -79,7 +78,6 @@ export async function insertMenu(
       input.component ?? null,
       input.componentName ?? null,
       input.icon ?? null,
-      input.status ?? 1,
       input.visible === undefined ? null : Number(input.visible),
       input.permission ?? null,
       input.keepAlive === undefined ? null : Number(input.keepAlive),
@@ -100,7 +98,6 @@ export async function readMenu(
   readonly path: string | null
   readonly component: string | null
   readonly componentName: string | null
-  readonly status: number
   readonly visible: boolean
   readonly keepAlive: boolean
   readonly alwaysShow: boolean
@@ -109,7 +106,7 @@ export async function readMenu(
   readonly updateTime: string | null
 } | null> {
   const result = await db.query<Record<string, unknown>>(
-    `SELECT name, type, sort, parent_id, path, component, component_name, status,
+    `SELECT name, type, sort, parent_id, path, component, component_name,
       visible, keep_alive, always_show, permission, create_time, update_time
       FROM system_menu WHERE id = ?`,
     [id],
@@ -126,9 +123,13 @@ export async function readMenu(
     componentName: row.component_name === null || row.component_name === undefined
       ? null
       : String(row.component_name),
-    status: Number(row.status),
     // sql.js 把 BOOLEAN 存成整数，读回也是整数（已实测），这里统一成布尔。
-    visible: Number(row.visible) !== 0,
+    //
+    // `visible` 为 NULL 时判 **true**：这一列在早期种子里没写，Kotlin 侧一律当
+    // `true`（`menuRowValues` 的 `?: true`，TS 侧同一判据在 `isMenuEnabled`）。
+    // 写成 `Number(row.visible) !== 0` 会把 NULL 静默当成 `false`（`Number(null) === 0`），
+    // 于是「种子没写这一列」的历史数据在测试里长得像「详情页」—— 与运行期相反。
+    visible: row.visible === null || row.visible === undefined ? true : Number(row.visible) !== 0,
     keepAlive: Number(row.keep_alive) !== 0,
     alwaysShow: Number(row.always_show) !== 0,
     permission: row.permission === null || row.permission === undefined ? null : String(row.permission),

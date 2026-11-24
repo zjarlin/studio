@@ -33,16 +33,15 @@
  *
  * ## 二、必填只认契约里 `required && createWritable && !identifier` 的四个字段
  *
- * `MODEL:systemMenu` 的属性里满足条件的是 `name` / `sort` / `status` / `type`。
+ * `MODEL:systemMenu` 的属性里满足条件的是 `name` / `sort` / `type`。
  * 报错顺序 = 契约属性序，用 `；` 连接。182 实测（`pv40`）：
  *
  * | 提交 | 结果 |
  * | --- | --- |
- * | `{}` | `400 字段 name 不能为空；字段 sort 不能为空；字段 status 不能为空；字段 type 不能为空` |
- * | `{name}` | 后三条 |
- * | `{name,sort}` | `status` / `type` |
- * | `{name,sort,status}` | `type` |
- * | `{name,sort,status,type}` | 200 |
+ * | `{}` | `400 字段 name 不能为空；字段 sort 不能为空；字段 type 不能为空` |
+ * | `{name}` | 后两条 |
+ * | `{name,sort}` | `type` |
+ * | `{name,sort,type}` | 200 |
  *
  * ## 三、`update` 的 `data` = **整棵对象图所有 DML 行数之和**
  *
@@ -80,7 +79,7 @@
  * | `children:[null]` | 500（NPE） |
  * | 元素自己带 `children:[]` 或子集（它自己有子） | 500 `CannotDissociateTarget` |
  * | 元素自己带**完整** `children` | 200，递归（`data` 含孙行） |
- * | 元素带标量（`icon`/`status`） | 200，真写子行 |
+ * | 元素带标量（`icon`/`visible`） | 200，真写子行 |
  * | 元素带 `creator`/`updater` 内联标量 | 200，连带写 `system_users` + `data` +1 |
  * | `children:null` / 缺键 | 不动关联（`data` 不含子） |
  * | `childrenIds:null` | **400 `请求体格式错误`**（不是形状错误那两句之一） |
@@ -245,7 +244,7 @@ const COMMON_STATUS_DICT = 'common_status'
  */
 type ScalarKind = 'text' | 'int' | 'long' | 'bool'
 
-/** `system_menu` 自己的 12 个可写标量（`MENU_WRITE_SCALARS` 的同集）。 */
+/** `system_menu` 自己的 11 个可写标量（`MENU_WRITE_SCALARS` 的同集）。 */
 const MENU_SCALAR_KINDS: Readonly<Record<string, ScalarKind>> = {
   alwaysShow: 'bool',
   component: 'text',
@@ -256,7 +255,6 @@ const MENU_SCALAR_KINDS: Readonly<Record<string, ScalarKind>> = {
   path: 'text',
   permission: 'text',
   sort: 'int',
-  status: 'int',
   type: 'int',
   visible: 'bool',
 }
@@ -312,10 +310,10 @@ export const MENU_USER_WRITABLE: Readonly<Record<string, ScalarKind>> = {
  * 也看不到它，于是既不报必填、也不写列。
  *
  * 182 实测（`pv40`）：`update {"id":1200,"name":null}` → `data=1` 且 `name` **不变**
- * （库里仍是「审批中心」）；`{"status":null}` 同理；而 `{"component":null}` 真的清成
+ * （库里仍是「审批中心」）；`{"visible":null}` 同理；而 `{"component":null}` 真的清成
  * NULL（`component` 可空）。这正是「NOT NULL 折、可空列真清空」的分界。
  */
-const MENU_NOT_NULL: ReadonlySet<string> = new Set(['name', 'sort', 'status', 'type'])
+const MENU_NOT_NULL: ReadonlySet<string> = new Set(['name', 'sort', 'type'])
 const USER_NOT_NULL: ReadonlySet<string> = new Set(['status', 'userType', 'username'])
 
 /** 空标量集（`parentId` / `creatorId` 这种平铺 id 形态没有内联标量）。 */
@@ -468,7 +466,7 @@ export class MenuWriteService {
     const parsed = parseMenuBody(body)
     const userId = userIdOf(context)
     return await this.db.transaction(async (session) => {
-      // ② 必填（契约 `required && createWritable && !identifier` → name/sort/status/type）。
+      // ② 必填（契约 `required && createWritable && !identifier` → name/sort/type）。
       await this.validate('CREATE', parsed)
       // ③ `children`：新建的行在插入前还没有 id，任何子节点都「转不过来」。
       assertNoChildrenOnInsert(parsed)
@@ -715,7 +713,8 @@ export class MenuWriteService {
       parentId: row.parentId === null || row.parentId === undefined
         ? null
         : String(row.parentId),
-      status: 0,
+      // 成环校验不关心可见性，缺这一列会让 `MenuHierarchyRow` 形状不完整。
+      visible: true,
     }))
   }
 
@@ -1043,7 +1042,7 @@ export class MenuWriteService {
     }
     let affected = 0
     for (const child of children) {
-      // ① 子行自己的标量（`icon` / `status` 这类）：`pv43`/`pv44` 实测真的落库。
+      // ① 子行自己的标量（`icon` / `visible` 这类）：`pv43`/`pv44` 实测真的落库。
       const patch: Record<string, unknown> = { parentId: mainId, updateTime: now }
       for (const [name, value] of child.scalars) {
         if (value === null && MENU_NOT_NULL.has(name)) {
@@ -1142,15 +1141,11 @@ export class MenuWriteService {
     parent: AssociationWrite,
     nested: MenuWriteRefView | undefined,
   ): Promise<MenuWriteViewInput> {
-    const statusDictText = parent.scalars.has('status')
-      ? (await this.dictLabels(session, COMMON_STATUS_DICT)).get(String(parent.scalars.get('status')))
-      : undefined
     return {
       id: snapshot.id,
       createTime: snapshot.createTime,
       updateTime: snapshot.updateTime ?? snapshot.createTime,
       scalars: parent.scalars,
-      ...(statusDictText === undefined ? {} : { statusDictText }),
       ...(nested === undefined ? {} : { parent: nested }),
       ...(parent.children === undefined
         ? {}
@@ -1238,9 +1233,6 @@ export class MenuWriteService {
     },
   ): Promise<Record<string, unknown>> {
     const snapshot = await this.snapshotOf(session, MENU_MODEL, input.id)
-    const status = input.scalars.get('status')
-    const labels = status === undefined ? undefined : await this.dictLabels(session, COMMON_STATUS_DICT)
-    const statusDictText = labels?.get(String(status))
     return menuWriteViewOf({
       id: input.id,
       createTime: snapshot?.createTime ?? input.now,
@@ -1248,7 +1240,6 @@ export class MenuWriteService {
       ...(input.refs.updater === undefined ? {} : { updater: input.refs.updater }),
       ...(input.refs.creator === undefined ? {} : { creator: input.refs.creator }),
       scalars: input.scalars,
-      ...(statusDictText === undefined ? {} : { statusDictText }),
       ...(input.refs.parent === undefined ? {} : { parent: input.refs.parent }),
       ...(input.children === undefined ? {} : { children: input.children }),
     })

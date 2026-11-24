@@ -103,17 +103,24 @@ describe('菜单目录物化', () => {
     expect(saved?.name).toBe('人工覆盖')
     expect(saved?.visible).toBe(false)
 
-    // 包被卸载：菜单行停用、隐藏，但元数据保留（否则重装会丢掉全部覆盖）。
+    // 包被卸载：菜单行变成详情页（`visible = false`，不进侧栏），但元数据保留
+    // （否则重装会丢掉全部覆盖）。
     expect(await service.synchronize(catalogOf([], []))).toBe(0)
-    expect((await readMenu(db, 17))?.status).toBe(0)
-    // 重装：状态回来，人工覆盖仍在。
+    expect((await readMenu(db, 17))?.visible).toBe(false)
+    // 重装：**仍**是详情页 —— 管理员那句「隐藏」是一条人工覆盖，跨卸载/重装保留。
+    //
+    // 这条判据在 `status` 列还在时是反的：那时人工只改 `visible`，`status` 由同步
+    // 写回 `1`，于是「重装后重新可见」。`system_menu.status` 删除后 `visible` 既是
+    // 启用位又是可覆盖字段，两者合一 —— 「人工隐藏」与「包被卸载」在库里长得一样
+    // （都是 `visible = false`），但一个进 `overrides`、一个不进，重装时才有区别。
     await service.synchronize(manifest)
-    expect((await readMenu(db, 17))?.status).toBe(1)
+    expect((await readMenu(db, 17))?.visible).toBe(false)
     expect((await readMenu(db, 17))?.name).toBe('人工覆盖')
 
-    // 重置：回到源码默认值。
+    // 重置：回到源码默认值 —— 名称与显隐一起回来。
     expect(await service.reset(17)).toBe(true)
     expect((await readMenu(db, 17))?.name).toBe('设备')
+    expect((await readMenu(db, 17))?.visible).toBe(true)
     // 没有元数据行的菜单无从重置。
     expect(await service.reset(99)).toBe(false)
 
@@ -153,11 +160,11 @@ describe('菜单目录物化', () => {
     // 有人把这条菜单删了：下一次同步把元数据标成 inactive 并写回一行停用的菜单。
     await query(db, 'DELETE FROM system_menu WHERE id = ?', [freshId])
     await service.synchronize(expanded)
-    expect((await readMenu(db, freshId))?.status).toBe(0)
+    expect((await readMenu(db, freshId))?.visible).toBe(false)
     // 重置：元数据仍是 active（声明还在，只是这一行被删了），所以回到默认值并重新启用。
     // inactive 的元数据才会「回到默认值但保持停用」，那条分支在下一段覆盖。
     expect(await service.reset(freshId)).toBe(true)
-    expect((await readMenu(db, freshId))?.status).toBe(1)
+    expect((await readMenu(db, freshId))?.visible).toBe(true)
     expect((await readMenu(db, freshId))?.name).toBe('设备')
   })
 
@@ -166,7 +173,7 @@ describe('菜单目录物化', () => {
     const manifest = catalogOf([declaration()])
     await service.synchronize(manifest)
     const keeperId = stableMenuId('host:@example/items:items')
-    expect((await readMenu(db, keeperId))?.status).toBe(1)
+    expect((await readMenu(db, keeperId))?.visible).toBe(true)
 
     // 种子或外部写入在声明行之外又插了一行同构菜单（同 component、同 path、同父级），
     // 并带着角色授权。不合并的话它会永久留在侧栏。
@@ -224,7 +231,7 @@ describe('菜单目录物化', () => {
     await service.synchronize(manifest)
     expect((await readMenu(db, 17))?.name).toBe('设备')
     expect((await readMenu(db, 18))?.name).toBe('子页面')
-    expect((await readMenu(db, keeperId))?.status).toBe(1)
+    expect((await readMenu(db, keeperId))?.visible).toBe(true)
   })
 
   test('页面改挂到新目录后旧目录不停留成空壳', async () => {
@@ -240,7 +247,7 @@ describe('菜单目录物化', () => {
     expect(await service.synchronize(catalogOf([fault, page]))).toBe(2)
     const faultId = stableMenuId('host:directory:/Fault')
     const pageId = stableMenuId('host:@example/items:Fault-faultList')
-    expect((await readMenu(db, faultId))?.status).toBe(1)
+    expect((await readMenu(db, faultId))?.visible).toBe(true)
     expect((await readMenu(db, pageId))?.parentId).toBe(faultId)
 
     // 故障记录并入维修管理，/Fault 目录不再声明。
@@ -250,9 +257,9 @@ describe('菜单目录物化', () => {
     const moved = { ...page, parentMetaId: repair.metaId }
     expect(await service.synchronize(catalogOf([repair, moved]))).toBe(2)
     const repairId = stableMenuId('host:directory:/Repair')
-    expect((await readMenu(db, repairId))?.status).toBe(1)
+    expect((await readMenu(db, repairId))?.visible).toBe(true)
     expect((await readMenu(db, pageId))?.parentId).toBe(repairId)
-    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
     expect((await readMenu(db, faultId))?.visible).toBe(false)
   })
 
@@ -268,11 +275,12 @@ describe('菜单目录物化', () => {
     await insertMenu(db, { id: 18, name: '旧页面', parentId: innerId, path: 'legacy', component: 'legacy/index' })
 
     // 两层目录同时退出声明：内层靠那条未声明的旧页面保活，外层只能靠「内层被保活」保活。
-    // 只遍历一轮、并且只看原始状态时，外层会先被判成没人用而停用，把内层一起挂空。
+    // 只遍历一轮、并且只看原始状态时，外层会先被判成没人用而隐藏（`visible = false`），
+    // 把内层一起挂空。
     expect(await service.synchronize(catalogOf([], []))).toBe(0)
-    expect((await readMenu(db, innerId))?.status).toBe(1)
-    expect((await readMenu(db, outerId))?.status).toBe(1)
-    expect((await readMenu(db, 18))?.status).toBe(1)
+    expect((await readMenu(db, innerId))?.visible).toBe(true)
+    expect((await readMenu(db, outerId))?.visible).toBe(true)
+    expect((await readMenu(db, 18))?.visible).toBe(true)
   })
 
   test('早先版本留下的可见空壳目录会被同步治愈', async () => {
@@ -290,14 +298,14 @@ describe('菜单目录物化', () => {
 
     // 模拟「旧版本同步过一次」的结果：元数据已是 inactive，但菜单行还亮着、也没有孩子。
     // 不治的话这个空壳会一直留在侧栏（inactive 的元数据根本进不了 active 分支）。
-    await query(db, 'UPDATE system_menu SET status = 1, visible = ? WHERE id = ?', [1, faultId])
+    await query(db, 'UPDATE system_menu SET visible = ? WHERE id = ?', [1, faultId])
     await query(db, 'UPDATE system_menu_metadata SET active = ? WHERE id = ?', [0, `host:${fault.metaId}`])
-    expect((await readMenu(db, faultId))?.status).toBe(1)
+    expect((await readMenu(db, faultId))?.visible).toBe(true)
 
     // 再同步：声明里去掉了 /Fault（页面挂到维修管理下），必须顺手把空壳停掉。
     const repair = directory('directory:/Repair', '维修管理', '/Repair', null)
     await service.synchronize(catalogOf([repair, { ...page, parentMetaId: repair.metaId }]))
-    expect((await readMenu(db, faultId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
     expect((await readMenu(db, faultId))?.visible).toBe(false)
   })
 
@@ -344,7 +352,7 @@ describe('菜单目录物化', () => {
     expect((await readMenu(db, ordersId))?.name).toBe('订单')
     expect((await readMenu(db, itemsResetId))?.parentId).toBe(itemsId)
     expect((await readMenu(db, ordersResetId))?.parentId).toBe(ordersId)
-    expect((await readMenu(db, itemsResetId))?.status).toBe(1)
+    expect((await readMenu(db, itemsResetId))?.visible).toBe(true)
     // 换包不新增行、不停用旧行，角色授权继续指向原 menu_id。
     expect(await countMenus(db)).toBe(4)
     expect(await readRoleMappings(db)).toEqual([{ roleId: 7, menuId: ordersResetId }])
@@ -463,7 +471,7 @@ describe('人工覆盖的持久化形状', () => {
     const menuId = stableMenuId('host:@example/items:items')
     await service.synchronize(catalogOf([], []))
     const stopped = await readMenu(db, menuId)
-    expect(stopped?.status).toBe(0)
+    expect(stopped?.visible).toBe(false)
 
     // 再同步一次空的声明：已经「停用且没有变化」，不该再重写一遍。
     // 用一个早于当前时间的哨兵钉住「没被重写」，比比较两次 nowText() 更严格
@@ -471,7 +479,7 @@ describe('人工覆盖的持久化形状', () => {
     await query(db, 'UPDATE system_menu SET update_time = ? WHERE id = ?', ['2020-01-01 00:00:00', menuId])
     await service.synchronize(catalogOf([], []))
     const again = await readMenu(db, menuId)
-    expect(again?.status).toBe(0)
+    expect(again?.visible).toBe(false)
     expect(again?.createTime).toBe(stopped?.createTime)
     expect(again?.updateTime).toBe('2020-01-01 00:00:00')
   })
@@ -484,7 +492,7 @@ describe('人工覆盖的持久化形状', () => {
    * 元数据保留且不再 active，而且**人工覆盖层一条不动** —— 覆盖层正是「不会被复活」的依据。
    *
    * 反向保护：如果哪天同步改成「声明消失就删行」，这里会因为读不到行而红；
-   * 如果真的删了行，下一次同步会按 metaId upsert 回 `status=1`，与迁移里
+   * 如果真的删了行，下一次同步会按 metaId upsert 回 `visible = true`，与迁移里
    * 「停用不删行」的口径冲突。
    */
   test('页面包整体删除后：页面与目录一起停用，停留停用态，人工覆盖原样保留', async () => {
@@ -512,17 +520,17 @@ describe('人工覆盖的持久化形状', () => {
     const repairId = stableMenuId('host:directory:/Repair')
     const faultId = stableMenuId('host:@example/workorder:Repair-faultList')
     const taskId = stableMenuId('host:@example/workorder:Repair-repair-task')
-    expect((await readMenu(db, repairId))?.status).toBe(1)
-    expect((await readMenu(db, faultId))?.status).toBe(1)
+    expect((await readMenu(db, repairId))?.visible).toBe(true)
+    expect((await readMenu(db, faultId))?.visible).toBe(true)
 
     // 退役迁移在这里做过的事：把停用状态钉进 overrides（模拟 `V20261113_180000` 的覆盖层）。
     for (const id of [repairId, faultId, taskId]) {
       await query(db, 
         'UPDATE system_menu_metadata SET overrides = ? WHERE menu_id = ?',
-        [JSON.stringify({ status: '0', visible: 'false' }), id],
+        [JSON.stringify({ visible: 'false' }), id],
       )
       await query(db, 
-        'UPDATE system_menu SET status = 0, visible = ? WHERE id = ?',
+        'UPDATE system_menu SET visible = ? WHERE id = ?',
         [0, id],
       )
     }
@@ -532,11 +540,11 @@ describe('人工覆盖的持久化形状', () => {
     expect(await service.synchronize(catalogOf([], []))).toBe(0)
 
     // 页面：仍然停用，行还在（没被删）。
-    expect((await readMenu(db, faultId))?.status).toBe(0)
     expect((await readMenu(db, faultId))?.visible).toBe(false)
-    expect((await readMenu(db, taskId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
+    expect((await readMenu(db, taskId))?.visible).toBe(false)
     // 目录：子页面全停用，所以目录也停用，不留空壳。
-    expect((await readMenu(db, repairId))?.status).toBe(0)
+    expect((await readMenu(db, repairId))?.visible).toBe(false)
     expect((await readMenu(db, repairId))?.visible).toBe(false)
 
     // 覆盖层原样保留：这是「删行必复活、钉住才安全」里钉住的那一半。
@@ -545,8 +553,8 @@ describe('人工覆盖的持久化形状', () => {
     // 重复同步若干次仍然停用 —— 不会因为「已移除」分支被反复翻回。
     await service.synchronize(catalogOf([], []))
     await service.synchronize(catalogOf([], []))
-    expect((await readMenu(db, faultId))?.status).toBe(0)
-    expect((await readMenu(db, repairId))?.status).toBe(0)
+    expect((await readMenu(db, faultId))?.visible).toBe(false)
+    expect((await readMenu(db, repairId))?.visible).toBe(false)
     // 元数据仍在（否则重装会丢掉全部覆盖），但已标成 inactive。
     const metadata = await readMetadata(db)
     expect(metadata.length).toBe(3)

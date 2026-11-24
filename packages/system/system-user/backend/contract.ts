@@ -21,7 +21,6 @@ export interface MenuDeclaration {
   readonly sort: number
   readonly type: number
   readonly visible: boolean
-  readonly status: number
   readonly keepAlive: boolean
   readonly alwaysShow: boolean
   readonly permission: string
@@ -56,7 +55,6 @@ export interface MenuRow {
   readonly icon: string | null
   readonly component: string | null
   readonly componentName: string | null
-  readonly status: number
   readonly visible: boolean | null
   readonly keepAlive: boolean | null
   readonly alwaysShow: boolean | null

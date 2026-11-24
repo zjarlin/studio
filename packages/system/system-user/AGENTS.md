@@ -47,7 +47,7 @@
 - [backend/service.ts](backend/service.ts)：`MenuCatalogService`（认领、物化、保活、重复行清理、
   PG/SQLite 双 upsert）。
 - [backend/hierarchy.ts](backend/hierarchy.ts)：纯逻辑——`buildMenuTree`、`buildMenuBreadcrumb`、
-  `validateMenuParentChange`、`enabledMenuIds`、`assertMenuStatus`。逐条对齐 Kotlin
+  `validateMenuParentChange`、`isMenuEnabled`。逐条对齐 Kotlin
   `MenuHierarchy.kt`，**不碰数据库**（输入已按 `sort ASC, id ASC` 排好）。
 - [backend/menu-read.ts](backend/menu-read.ts)：`MenuReadService` —— `/system/menu` 读侧
   （`list` / `simple-list` / `list-all-simple` / `tree` / `breadcrumb`），对齐
@@ -205,9 +205,10 @@
   的 24 行则整个键缺失（1292 = 1268 + 24 逐行对得上）。要求父级真实存在会少回这 12 行，
   而它们正是「挂到 0 号根」的老菜单。
 - **节点的键序要照抄，不能「在末尾补两个键」。** JVM 的树节点是
-  `…, visible, [parent,] children, parentId, childrenIds, status_dictText` ——
-  `children` / `parentId` / `childrenIds` 夹在标量与字典翻译之间。`JSON.stringify` 保序，
-  按字节比的对拍会因此分叉。`withChildrenIds` 是**重建**对象，不是展开追加。
+  `…, visible, [parent,] children, parentId, childrenIds` —— `children` / `parentId` /
+  `childrenIds` 夹在标量之间（`status_dictText` 曾排在最后，随 `system_menu.status`
+  一起消失，见迁移 `20261124.120000`）。`JSON.stringify` 保序，按字节比的对拍会因此分叉。
+  `withChildrenIds` 是**重建**对象，不是展开追加。
 - **`visited` 不能写成 `while (x && visited.add(id))`。** `Set.add` 返回 Set 本身（恒真），
   那个循环条件等于没有防护：历史数据带环时会**死循环**，表现为接口挂住、前端一直转圈。
   必须先 `has` 再 `add`。这条是被真红过的用例抓出来的（当时整个包的测试卡到超时）。
@@ -294,5 +295,11 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/{menu,dept}
 - 菜单的写侧端点（`change-parent` / `move` / CRUD）与 `MenuOverrides`，打过来仍是 404。
 - 部门通用 CRUD（`create` / `upsert` / `update` / `delete` / `delete-list`）未迁移。
 - 角色 Excel 端点（`export-excel` / `get-import-template` / `import`）未迁移。
-- **`tree` / `breadcrumb` 不吃条件参数**（`?status=0` 无效果，182 实测）：它们走的是
+- **`tree` / `breadcrumb` 不吃条件参数**（`?name=x` 无效果，182 实测）：它们走的是
   `findAllBlocking()`，与 `queryFields` 无关。别因为「看起来该筛」而补上。
+- **菜单显隐只有 `visible` 一个字段。** `system_menu.status` 已由迁移 `20261124.120000`
+  删除；`visible = true` 是侧栏菜单，`false` 是详情页（可路由、可授权，不进侧栏）。
+  `simple-list`（角色授权数据源）**不按 `visible` 过滤**，侧栏那侧的滤枝在前端
+  `buildNavigation()` 与 `system-auth` 的 `hasVisibleAncestors()`。任何「再补一个启用位」
+  的改动都会复活 2083
+  地区管理那种「管理员改一个字段、侧栏读另一个字段」的断链。

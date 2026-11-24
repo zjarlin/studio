@@ -27,11 +27,9 @@ export type {
   MenuValues,
 } from './contract.ts'
 export {
-  assertMenuStatus,
   buildMenuBreadcrumb,
   buildMenuTree,
-  ENABLED_STATUS,
-  enabledMenuIds,
+  isMenuEnabled,
   reorderMenuSiblings,
   validateMenuParentChange,
 } from './hierarchy.ts'

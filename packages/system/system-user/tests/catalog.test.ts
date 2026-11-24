@@ -165,8 +165,8 @@ describe('目录校验', () => {
       '菜单路径为空',
     )
     expectCatalogRejected(
-      () => validateCatalog(catalogOf([declaration({ status: 2 })])),
-      '菜单类型或状态无效',
+      () => validateCatalog(catalogOf([declaration({ type: 9 })])),
+      '菜单类型无效',
     )
     expectCatalogRejected(
       () => validateCatalog(catalogOf([declaration({ component: 'a/../b' })])),
@@ -255,7 +255,7 @@ describe('字段映射', () => {
     const values = declarationValues(declaration({ sort: 7, visible: false }), 42)
     expect(Object.keys(values)).toEqual([
       'componentName', 'name', 'component', 'path', 'parentId', 'icon', 'sort',
-      'type', 'visible', 'status', 'keepAlive', 'alwaysShow', 'permission',
+      'type', 'visible', 'keepAlive', 'alwaysShow', 'permission',
     ])
     expect(values['parentId']).toBe('42')
     expect(values['sort']).toBe('7')
@@ -324,7 +324,6 @@ function rowOf(overrides: Partial<MenuRow> = {}): MenuRow {
     icon: null,
     component: 'items/index',
     componentName: null,
-    status: 1,
     visible: true,
     keepAlive: true,
     alwaysShow: true,

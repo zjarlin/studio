@@ -15,8 +15,16 @@ export interface MenuDeclaration {
   icon: string
   sort: number
   type: number
+  /**
+   * 侧栏显隐，**唯一**的启用开关（对应 `v-meta` 的 `hidden`）。
+   *
+   * `true` = 侧栏菜单；`false` = 详情页（能路由、能授权，只是不进侧栏）。
+   * 历史上这里还有一个与之逐行同值的 `status`，由 `v-meta` 的 `disabled` 写入，
+   * 而侧栏只读 `visible` —— 两个字段各自维护，管理员改一个、侧栏看另一个，
+   * 于是「打开了却看不见」。那个字段与 `disabled` 一起删掉了
+   * （`system_menu.status`，迁移 `20261124.120000`）。
+   */
   visible: boolean
-  status: number
   keepAlive: boolean
   alwaysShow: boolean
   permission: string

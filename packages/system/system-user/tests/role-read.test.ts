@@ -96,7 +96,7 @@ async function menuQueryOrder(db: Db): Promise<string[]> {
 }
 
 describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
-  test('键序与 JVM 逐字节一致；menus 的 16 个键与内层顺序也对齐', async () => {
+  test('键序与 JVM 逐字节一致；menus 的 14 个键与内层顺序也对齐', async () => {
     const { db, read } = await harness()
     const rows = await read.findSimpleList()
     expect(rows).toHaveLength(4)
@@ -139,7 +139,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     expect(admin.menus.map((menu) => menu.id)).toEqual(await menuQueryOrder(db))
   })
 
-  test('菜单条目的键序：null 缺键、空串保留、status_dictText 真查字典', async () => {
+  test('菜单条目的键序：null 缺键、空串保留', async () => {
     const { read } = await harness()
     const rows = await read.findSimpleList()
     const admin = rows.find((row) => row.id === '1') as RoleView
@@ -150,8 +150,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     const workbench = admin.menus.find((menu) => menu.id === '9000000000021') as RoleMenuView
     expect(Object.keys(workbench)).toEqual([
       'id', 'createTime', 'updateTime', 'alwaysShow', 'component', 'componentName', 'icon',
-      'keepAlive', 'name', 'path', 'permission', 'sort', 'status', 'type', 'visible',
-      'status_dictText',
+      'keepAlive', 'name', 'path', 'permission', 'sort', 'type', 'visible',
     ])
     expect(workbench.component).toBe('scada/graphics/index')
     expect(workbench.componentName).toBe('')
@@ -161,9 +160,10 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     expect(directory.component).toBe('')
     expect(directory.componentName).toBe('')
     expect(directory.type).toBe(1)
-    // `status=0` → 字典翻成「关闭」，不是数字 0。
-    expect(workbench.status).toBe(0)
-    expect(workbench.status_dictText).toBe('关闭')
+    // 菜单**没有** `status`：迁移 `20261124.120000` 把 `system_menu.status` 删了，
+    // 启用与否只剩 `visible` 一个字段（`visible=false` 是详情页，不是「停用」）。
+    expect('status' in workbench).toBe(false)
+    expect('status_dictText' in workbench).toBe(false)
 
     // `6201`：`component` / `componentName` 是 NULL → 两个键都缺失，
     // 而 `path` 是空串（键在）—— 同一行里三种取值同时出现，最容易暴露
@@ -171,7 +171,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     const query = admin.menus.find((menu) => menu.id === '6201') as RoleMenuView
     expect(Object.keys(query)).toEqual([
       'id', 'createTime', 'updateTime', 'alwaysShow', 'icon', 'keepAlive', 'name',
-      'path', 'permission', 'sort', 'status', 'type', 'visible', 'status_dictText',
+      'path', 'permission', 'sort', 'type', 'visible',
     ])
     expect('component' in query).toBe(false)
     expect('componentName' in query).toBe(false)
@@ -188,10 +188,11 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     const rows = await read.findSimpleList()
     const dp = rows.find((row) => row.id === '155') as RoleView
     expect(dp.status_dictText).toBe('已启用')
-    // 菜单复用同一份字典。
+    // 菜单侧**不再**复用这份字典：`system_menu.status` 已随迁移
+    // `20261124.120000` 删除，`menus` 数组里没有 `status` / `status_dictText`。
     const admin = rows.find((row) => row.id === '1') as RoleView
-    const enabled = admin.menus.find((menu) => menu.id === '9000000000020') as RoleMenuView
-    expect(enabled.status_dictText).toBe('已启用')
+    const entry = admin.menus.find((menu) => menu.id === '9000000000020') as RoleMenuView
+    expect('status_dictText' in entry).toBe(false)
   })
 
   test('七个 queryFields：code/dataScope 是 EQ，name 是 LIKE(ANYWHERE)，通配符不转义', async () => {

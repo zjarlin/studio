@@ -11,7 +11,8 @@ import { openTestDatabase, query, type TestDatabase } from './grm.ts'
  *
  * 列集合逐字对齐 PostgreSQL 真库（`\d system_menu` / `\d system_users` /
  * `\d system_menu_metadata` / `\d role_menu_mapping` / `\d system_dict_data`）：
- * 18 / 28 / 7 / 2 / 7 列，顺序照真库。
+ * 17 / 28 / 7 / 2 / 7 列，顺序照真库（`system_menu` 的 `status` 已由迁移
+ * `20261124.120000` 删除；剩下 `system_users.status` 是**用户**状态，不是菜单状态）。
  *
  * `system_users` 只保留读侧真正会用到的列 —— 菜单写侧的 `creator` / `updater`
  * 内联对象只取 `id`、两个时间戳与 `status` 的字典翻译，多建 20 列会让「哪一列
@@ -34,7 +35,6 @@ CREATE TABLE system_menu (
   icon TEXT,
   component TEXT,
   component_name TEXT,
-  status INTEGER NOT NULL,
   visible INTEGER,
   keep_alive INTEGER,
   always_show INTEGER
@@ -100,7 +100,6 @@ export async function insertMenuRow(
     readonly componentName?: string | null
     readonly icon?: string | null
     readonly permission?: string | null
-    readonly status?: number
     readonly visible?: boolean | null
     readonly keepAlive?: boolean | null
     readonly alwaysShow?: boolean | null
@@ -113,8 +112,8 @@ export async function insertMenuRow(
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort, parent_id,
-       path, icon, component, component_name, status, visible, keep_alive, always_show)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       path, icon, component, component_name, visible, keep_alive, always_show)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.createTime ?? '2026-01-01 00:00:00',
@@ -130,7 +129,6 @@ export async function insertMenuRow(
       input.icon ?? null,
       input.component ?? null,
       input.componentName ?? null,
-      input.status ?? 1,
       input.visible === undefined ? null : Number(input.visible),
       input.keepAlive === undefined ? null : Number(input.keepAlive),
       input.alwaysShow === undefined ? null : Number(input.alwaysShow),
@@ -214,7 +212,7 @@ export async function readMenuRow(
 ): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
     `SELECT id, name, permission, type, sort, parent_id, path, icon, component,
-            component_name, status, visible, keep_alive, always_show,
+            component_name, visible, keep_alive, always_show,
             creator, updater, create_time, update_time
      FROM system_menu WHERE id = ?`,
     [id],

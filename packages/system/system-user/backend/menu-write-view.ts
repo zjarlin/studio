@@ -72,7 +72,7 @@
  */
 export const MENU_WRITE_SCALARS = [
   'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name',
-  'path', 'permission', 'sort', 'status', 'type', 'visible',
+  'path', 'permission', 'sort', 'type', 'visible',
 ] as const
 
 /**
@@ -110,7 +110,13 @@ export interface MenuWriteViewInput {
   readonly creator?: MenuWriteRefView
   /** 已解析的标量（属性名 → 值，值域与响应一致：布尔是 boolean）。 */
   readonly scalars: ReadonlyMap<string, unknown>
-  /** `common_status` 的翻译；查不到时**不传**（键缺失，不是空串）。 */
+  /**
+   * `common_status` 的翻译；查不到时**不传**（键缺失，不是空串）。
+   *
+   * 只出现在 `creator` / `updater` 的**内联用户对象**上（`system_users.status`）；
+   * 菜单行自己已无 `status` 列（迁移 `20261124.120000`），所以这里的
+   * {@link MENU_WRITE_SCALARS} 里也没有它。
+   */
   readonly statusDictText?: string
   readonly parent?: MenuWriteRefView
   readonly children?: readonly MenuWriteViewInput[]

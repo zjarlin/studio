@@ -352,8 +352,7 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `parent` | string | 页面 / 目录 | 父目录的绝对 URL，用来**钉住目录地址**（见下）。写在一页上，整组页面都跟着走 |
 | `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
 | `mobileScreen` | boolean | 页面 | `true` = 这一页渲染在移动业务壳里（现场页），不挂后台侧栏与页签。见「移动业务壳」 |
-| `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载） |
-| `disabled` | boolean | 页面 / 目录 | `true` = 菜单停用（`status = 0`） |
+| `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载、仍可授权）。**这是进不进侧栏的唯一开关** |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
 | `keepAlive` | boolean | 页面 | `false` = 不参与 KeepAlive 缓存 |
 | `alwaysShow` | boolean | 目录 | 只有一个子项时也展示目录本身 |
@@ -612,7 +611,7 @@ import MenuManagement from './MenuManagement.vue'
 - `parentName` 是**父级的中文名**，可以递归多层：目录、页面都能当父级，不限于两层。
 - 页面段由文件位置推导（`Inspection/line/index.vue` → `line`）；目录段由同目录某页的 `parent`
   钉住（`巡检管理` → `/inspection`），没人钉就取中文名拼音。
-- `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen`
+- `path` / `hidden` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen`
   都写在**这一页自己的 `v-meta`** 里，不搬去别处；字段清单见前面的「字段注册表」。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
 

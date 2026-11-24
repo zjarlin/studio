@@ -29,13 +29,12 @@ const menus = [
         component: 'system/user/index',
         keepAlive: false
       },
-      { id: 3, type: 2, path: 'details', name: '隐藏详情', visible: false },
-      { id: 4, type: 2, path: 'disabled', name: '停用', status: 0 }
+      { id: 3, type: 2, path: 'details', name: '详情页', visible: false },
     ]
   }
 ]
-const paths = ['/custom/members', '/custom/details', '/custom/disabled', '/system/user']
-test('配置的路径名称图标生效；隐藏路由可访问但不出现在侧栏', () => {
+const paths = ['/custom/members', '/custom/details', '/system/user']
+test('配置的路径名称图标生效；详情页可访问但不出现在侧栏', () => {
   assert.deepEqual(buildNavigation(menus, paths), [
     {
       path: '/custom',
@@ -100,8 +99,8 @@ test('演示菜单也来自锚点契约，父关系由身份解析', () => {
   assert.equal(result[0].parentId, result[1].id)
   assert.equal(result[1].parentId, 0)
 })
-test('目录停用、环路与非法路径不会放行', () => {
-  assert.deepEqual(buildNavigation([{ ...menus[0], status: 0 }], paths), [])
+test('目录是详情页、环路与非法路径不会放行', () => {
+  assert.deepEqual(buildNavigation([{ ...menus[0], visible: false }], paths), [])
   assert.deepEqual(
     buildNavigation([{ id: 1, parentId: 1, path: '/loop', name: '环路' }], ['/loop']),
     []
@@ -120,12 +119,19 @@ test('扁平记录与权限树的路径授权及缓存结果一致', () => {
   assert.deepEqual(buildNavigation(flat, paths), buildNavigation(menus, paths))
   assert.deepEqual(collectAccessiblePaths(flat, paths), collectAccessiblePaths(menus, paths))
   assert.deepEqual(collectNoCachePaths(flat, paths), collectNoCachePaths(menus, paths))
-  assert.deepEqual([...collectAccessiblePaths([{ ...menus[0], status: 0 }], paths)], [])
+  // 目录变成详情页（`visible: false`）时：侧栏整支不出现，但**可访问路径照旧** ——
+  // 详情页与其子页面都要能直达，否则「在视图管理里藏起一个目录」等于把下面所有页面
+  // 一起从书签里删掉（`collectAccessiblePaths` 判的是「构建产物里有没有这一页」）。
+  assert.deepEqual(buildNavigation([{ ...menus[0], visible: false }], paths), [])
+  assert.deepEqual(
+    [...collectAccessiblePaths([{ ...menus[0], visible: false }], paths)],
+    ['/custom/members', '/custom/details']
+  )
 })
 
-// 权限接口（AuthMenu）不返回 type/status：只有带 component 的才是可挂载页面，
+// 权限接口（AuthMenu）不返回 type：只有带 component 的才是可挂载页面，
 // 没有 component 的分组不能因为 type 缺失而变成可访问页面，也不能整棵被丢掉。
-test('权限接口缺 type/status 时按 component 区分目录与页面', () => {
+test('权限接口缺 type 时按 component 区分目录与页面', () => {
   const permissionMenus = [
     {
       id: '1',
@@ -410,4 +416,60 @@ test('isStaleComponent 与告警共用同一判据，且对空白组件串不误
   // 漂移判定与告警判定必须同时为真，否则两处会各自漂移。
   const row = { component: 'Fault/x' }
   assert.equal(isStaleComponent(row, 'Repair/x'), menuComponentWarning(row, '/p', 'Repair/x') !== null)
+})
+
+// 线上实例（2026-11-24）：用户把「地区管理」2083 的 visible 打开，侧栏仍然不出现。
+// 两个闸门叠在一起，只修一个都还是看不到；这条用例把「必须同时满足」钉住：
+//   ① 构建产物里必须有这一页（`available` 来自 `virtual:page-catalog`）；
+//   ② 数据库行的 visible 必须是 true。
+// 曾经的误判是「打开 visible 就该出现」，而 ① 没满足时 router 与导航都会静默跳过。
+test('页面未进构建产物时，打开 visible 也不会出现在侧栏', () => {
+  const areaRow = {
+    id: '2083',
+    type: 2,
+    path: 'area',
+    name: '地区管理',
+    component: 'system/area/index',
+    visible: true
+  }
+  const systemDir = { id: '1', type: 1, path: '/system', name: '系统管理', children: [areaRow] }
+  const builtWithoutArea = ['/system/user']
+
+  assert.deepEqual(buildNavigation([systemDir], builtWithoutArea), [])
+  assert.equal(collectAccessiblePaths([systemDir], builtWithoutArea).has('/system/area'), false)
+
+  // ① 补上构建产物后，② 的 visible 才是决定项。
+  const built = ['/system/area']
+  assert.equal(JSON.stringify(buildNavigation([systemDir], built)).includes('地区管理'), true)
+  assert.equal(
+    JSON.stringify(
+      buildNavigation([{ ...systemDir, children: [{ ...areaRow, visible: false }] }], built)
+    ).includes('地区管理'),
+    false
+  )
+  // 隐藏只影响侧栏，不影响可访问性（详情页/隐藏页仍要能直接打开）。
+  assert.equal(
+    collectAccessiblePaths([{ ...systemDir, children: [{ ...areaRow, visible: false }] }], built)
+      .has('/system/area'),
+    true
+  )
+})
+
+// 构建产物里有这一页、数据库行也可见时，URL 必须是「目录 + 相对段」拼出来的 `/system/area`。
+// 拼错的表现与「菜单没开」完全一样（侧栏点了 404），所以单独钉一次。
+test('目录相对路径拼成 /system/area 后才算可访问', () => {
+  const menus = [
+    {
+      id: '1',
+      type: 1,
+      path: '/system',
+      name: '系统管理',
+      children: [
+        { id: '2083', type: 2, path: 'area', name: '地区管理', component: 'system/area/index' }
+      ]
+    }
+  ]
+  assert.equal(collectAccessiblePaths(menus, ['/system/area']).has('/system/area'), true)
+  assert.equal(collectAccessiblePaths(menus, ['/area']).has('/system/area'), false)
+  assert.deepEqual(buildNavigation(menus, ['/system/area'])[0].children[0].path, '/system/area')
 })

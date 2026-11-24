@@ -99,7 +99,7 @@ function propertyOfValueKey(key: string): string {
  */
 const MENU_VALUE_PROPERTIES: readonly string[] = [
   'id', 'name', 'permission', 'type', 'sort', 'parentId', 'path', 'icon',
-  'component', 'componentName', 'status', 'visible', 'keepAlive', 'alwaysShow',
+  'component', 'componentName', 'visible', 'keepAlive', 'alwaysShow',
 ]
 
 /** 一次 `record` 的输入：被写的菜单行 + 「这一行上哪些属性被加载过」。 */
@@ -190,7 +190,6 @@ interface MenuValueRow {
   readonly icon: unknown
   readonly component: unknown
   readonly componentName: unknown
-  readonly status: unknown
   readonly visible: unknown
   readonly keepAlive: unknown
   readonly alwaysShow: unknown
@@ -217,7 +216,6 @@ function menuRowOf(row: MenuValueRow): MenuRow {
     icon: optionalTextOf(row.icon),
     component: optionalTextOf(row.component),
     componentName: optionalTextOf(row.componentName),
-    status: Number(row.status),
     visible: optionalBoolOf(row.visible),
     keepAlive: optionalBoolOf(row.keepAlive),
     alwaysShow: optionalBoolOf(row.alwaysShow),

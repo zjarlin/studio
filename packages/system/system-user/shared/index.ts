@@ -44,9 +44,11 @@ export interface RoleDataPermissionFormData {
 /**
  * 菜单表单模型。
  *
- * 侧栏可见性由页面源码里的 `v-meta`（`hidden`）维护，表单刻意不含 `visible`；
- * `createTime` 是后端生成的只读字段，表单也不提交。这两条差异属于表单语义而不是
- * 后端契约，所以单独命名而不是直接复用 `MenuVO`。
+ * 侧栏可见性由页面源码里的 `v-meta`（`hidden`）维护，它是**唯一**的显隐开关
+ * （`system_menu.status` 已由迁移 `20261124.120000` 删除），所以表单刻意不含
+ * `visible`，也不再有「视图状态」那一对单选；`createTime` 是后端生成的只读字段，
+ * 表单也不提交。这两条差异属于表单语义而不是后端契约，所以单独命名而不是直接复用
+ * `MenuVO`。
  */
 export type MenuFormModel = Omit<Partial<import('@ui-kit/system-services/system/menu').MenuVO>, 'visible' | 'createTime'>
 

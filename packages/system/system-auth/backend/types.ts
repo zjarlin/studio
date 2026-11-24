@@ -13,7 +13,6 @@ export interface MenuNode {
   readonly keepAlive?: boolean
   readonly alwaysShow?: boolean
   readonly type?: number
-  readonly status?: number
   readonly sort?: number
   readonly children?: readonly MenuNode[]
 }

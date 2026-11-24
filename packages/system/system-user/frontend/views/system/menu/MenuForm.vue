@@ -61,20 +61,10 @@
       <el-form-item label="显示排序" prop="sort">
         <el-input-number v-model="formData.sort" :min="0" clearable controls-position="right" />
       </el-form-item>
-      <el-form-item label="视图状态" prop="status">
-        <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.label"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="侧栏显示">
         <span class="text-[var(--el-text-color-secondary)]">
-          由页面源码里的 v-meta（hidden）决定；隐藏的详情页照样出现在角色授权树里。
+          由页面源码里的 v-meta（hidden）决定，它就是「是不是菜单」的唯一开关；
+          隐藏的详情页照样出现在角色授权树里。
         </span>
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
@@ -149,7 +139,6 @@ const formData = ref<MenuFormModel>({
   icon: '',
   component: '',
   componentName: '',
-  status: CommonStatusEnum.ENABLE,
   keepAlive: true,
   alwaysShow: true
 })
@@ -157,8 +146,7 @@ const formRules = reactive({
   name: [{ required: true, message: '视图名称不能为空', trigger: 'blur' }],
   type: [{ required: true, message: '视图类型不能为空', trigger: 'blur' }],
   sort: [{ required: true, message: '视图排序不能为空', trigger: 'blur' }],
-  path: [{ required: true, message: '路由地址不能为空', trigger: 'blur' }],
-  status: [{ required: true, message: '状态不能为空', trigger: 'blur' }]
+  path: [{ required: true, message: '路由地址不能为空', trigger: 'blur' }]
 })
 const formRef = ref() // 表单 Ref
 
@@ -266,7 +254,6 @@ const resetForm = () => {
     icon: '',
     component: '',
     componentName: '',
-    status: CommonStatusEnum.ENABLE,
     keepAlive: true,
     alwaysShow: true
   }

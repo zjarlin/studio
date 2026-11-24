@@ -101,19 +101,22 @@ const ROLE_PROPERTIES: readonly string[] = [
 ]
 
 /**
- * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 15 个标量。
+ * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 14 个标量。
  *
  * 与菜单读侧 `MENU_PROPERTIES` 的差别只有两处，**两处都是契约**：
  * - 这里**没有** `parent` / `parentId`：`fetchPaths = ['menuIds']` 只把 `menus` 关联
  *   加载成实体，没有 fetch 菜单自己的父级，于是 `parent` 键整个不出现
  *   （菜单读侧 `list` 是 `allScalarFields().add("parent")`，两者形状不同）；
  * - 属性顺序按 JVM 的字母序：`alwaysShow, component, componentName, icon,
- *   keepAlive, name, path, permission, sort, status, type, visible`，
+ *   keepAlive, name, path, permission, sort, type, visible`，
  *   前面三个是 `id / createTime / updateTime`（`BaseEntity` 的）。
+ *
+ * `status` 已随列删除（迁移 `20261124.120000`），所以 15 变 14；菜单也不再需要
+ * 字典翻译，`menus` 里只剩标量。
  */
 const ROLE_MENU_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'alwaysShow', 'component', 'componentName',
-  'icon', 'keepAlive', 'name', 'path', 'permission', 'sort', 'status', 'type', 'visible',
+  'icon', 'keepAlive', 'name', 'path', 'permission', 'sort', 'type', 'visible',
 ]
 
 /**
@@ -184,7 +187,6 @@ interface RoleMenuRow {
   readonly path: unknown
   readonly permission: unknown
   readonly sort: unknown
-  readonly status: unknown
   readonly type: unknown
   readonly visible: unknown
 }
@@ -220,10 +222,8 @@ export interface RoleMenuView {
   readonly path?: string
   readonly permission?: string
   readonly sort: number
-  readonly status: number
   readonly type: number
   readonly visible?: boolean
-  readonly status_dictText: string
 }
 
 /**
@@ -475,7 +475,7 @@ export class RoleReadService {
       return []
     }
     const labels = await this.statusLabels()
-    const menusByRole = await this.menusOf(rows, labels)
+    const menusByRole = await this.menusOf(rows)
     return rows.map((row) => roleViewOf(row, labels, menusByRole.get(String(row.id)) ?? []))
   }
 
@@ -502,7 +502,6 @@ export class RoleReadService {
    */
   private async menusOf(
     rows: readonly RoleRow[],
-    labels: ReadonlyMap<string, string>,
   ): Promise<ReadonlyMap<string, readonly RoleMenuView[]>> {
     const roleIds = rows.map((row) => String(row.id))
     // 第一步走 `selects()`：`role_menu_mapping` 是复合主键表，建不出 ts-grm 模型
@@ -526,7 +525,7 @@ export class RoleReadService {
     }
     const menuIds = [...new Set(mappings.map((mapping) => String(mapping.menuId)))]
     const menus = await this.menuRows([{ kind: 'oneOf', property: 'id', value: menuIds }])
-    const ordered = menus.map((menu) => roleMenuViewOf(menu, labels))
+    const ordered = menus.map((menu) => roleMenuViewOf(menu))
     const grouped = new Map<string, readonly RoleMenuView[]>()
     for (const [roleId, granted] of grantedBy) {
       grouped.set(roleId, ordered.filter((menu) => granted.has(menu.id)))
@@ -538,10 +537,10 @@ export class RoleReadService {
    * `common_status` 的 `value → label`。
    *
    * 查 `system_dict_data` 的真实行而不是写死 `{0: 关闭, 1: 开启}`：用户可以在字典
-   * 管理页改这两条文案，写死会让「改了字典但角色标签没变」。菜单与部门读侧同一份判据。
+   * 管理页改这两条文案，写死会让「改了字典但角色标签没变」。部门读侧同一份判据。
    *
-   * 同一份字典也翻菜单的 `status`：`menus` 里的 `status_dictText` 与角色自己的
-   * 是同一个 `common_status`，所以只查一次、两处共用。
+   * 只翻**角色自己**的 `status`：菜单侧已无 `status` 列（迁移 `20261124.120000`），
+   * `menus` 数组里不再有 `status_dictText`。
    */
   private async statusLabels(): Promise<ReadonlyMap<string, string>> {
     const rows = await this.db
@@ -665,13 +664,14 @@ function roleViewOf(
 /**
  * 一行 `system_menu` → 角色行里的内联菜单对象。
  *
- * 键序照抄 JVM：`id, createTime, updateTime, alwaysShow, component, componentName,
- * icon, keepAlive, name, path, permission, sort, status, type, visible, status_dictText`。
+ * 键序照抄 JVM 的字母序：`id, createTime, updateTime, alwaysShow, component,
+ * componentName, icon, keepAlive, name, path, permission, sort, type, visible`。
+ * 末尾曾经还有 `status` / `status_dictText`，两者随列一起删除
+ * （迁移 `20261124.120000`）。
  *
  * `null` 即缺键、空串保留 —— 两条都是实测结论（见 {@link RoleMenuView}）。
  */
-function roleMenuViewOf(row: RoleMenuRow, labels: ReadonlyMap<string, string>): RoleMenuView {
-  const status = Number(row.status)
+function roleMenuViewOf(row: RoleMenuRow): RoleMenuView {
   return {
     id: String(row.id),
     createTime: dateTimeText(row.createTime) ?? '',
@@ -685,10 +685,8 @@ function roleMenuViewOf(row: RoleMenuRow, labels: ReadonlyMap<string, string>): 
     ...optional('path', optionalText(row.path)),
     ...optional('permission', optionalText(row.permission)),
     sort: Number(row.sort),
-    status,
     type: Number(row.type),
     ...optional('visible', optionalBool(row.visible)),
-    status_dictText: labels.get(String(status)) ?? '',
   }
 }
 

@@ -143,17 +143,19 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
     loading.value = true
     try {
       // `simple-list` 只有 id/name/parentId，判不出「这条是不是目录」；
-      // `GET /system/menu/list` 是纯标量的全量行（含 `type` / `status`），
+      // `GET /system/menu/list` 是纯标量的全量行（含 `type` / `visible`），
       // 用它一次拿到树形所需的三个字段 + 类型位。两次请求都只在打开对话框时发。
+      //
+      // 候选**不按 `visible` 过滤**：详情页目录（`visible = false`）照样可以当分组容器
+      // ——「移入分组」改的是 `parent_id`，与侧栏显隐无关；在这里按 `visible` 剪枝
+      // 会让人没法把页面挂到详情页目录下，而那种目录点不开却是合法的父级。
       const [simple, rows] = await Promise.all([
         menu.getSimpleMenusList() as Promise<SimpleMenu[]>,
-        menu.getMenuList({}) as Promise<Array<{ id: number | string; type?: number; status?: number }>>
+        menu.getMenuList({}) as Promise<Array<{ id: number | string; type?: number }>>
       ])
       const typed = Array.isArray(rows) ? rows : []
       const groupIds = new Set(
-        typed
-          .filter((row) => Number(row.type) === 1 && Number(row.status ?? 1) === 1)
-          .map((row) => String(row.id))
+        typed.filter((row) => Number(row.type) === 1).map((row) => String(row.id))
       )
       const candidates = (Array.isArray(simple) ? simple : []).filter((row) =>
         groupIds.has(String(row.id))
@@ -185,7 +187,6 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
       type: 1,
       parentId: 0,
       sort: (siblings.length + 1) * 10,
-      status: 1,
       visible: true,
       keepAlive: true,
       alwaysShow: true

@@ -68,9 +68,9 @@ async function openRepository(
     await query(
       db,
       `INSERT INTO system_menu
-        (id, create_time, name, type, sort, parent_id, path, component, status, visible)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [row.id, '2026-01-01 00:00:00', row.name, row.type, 1, row.parentId, row.path, row.component, 1, 1],
+        (id, create_time, name, type, sort, parent_id, path, component, visible)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [row.id, '2026-01-01 00:00:00', row.name, row.type, 1, row.parentId, row.path, row.component, 1],
     )
   }
   // 根级首页：绝对路径。

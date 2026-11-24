@@ -5,7 +5,8 @@ import { openTestDatabase, query, type TestDatabase } from './grm.ts'
  * 角色读侧用的真 sql.js 夹具。
  *
  * 三张表：`system_role`、`role_menu_mapping`、`system_menu`，外加字典表
- * （`status_dictText` 必须真查字典才翻得出来）。
+ * （角色自己的 `status_dictText` 必须真查字典才翻得出来；菜单侧已无 status 列，
+ * 迁移 `20261124.120000` 删除）。
  *
  * 三份数据都**逐字照抄 182 真库**（`water_treatment`）：
  * - `system_role` 4 行（`1/2/3/155`），含 `155` 的 `data_scope_dept_ids` 8 个编号；
@@ -18,7 +19,7 @@ import { openTestDatabase, query, type TestDatabase } from './grm.ts'
  *
  * ⚠️ 两个库的 `system_menu` 内容**不完全相同**（PG 侧 1292 行 vs sql.js 侧 951 行，
  * 命中的 252 对里有 24 行内容不同：`parent_id` NULL↔0、`102` 的名称、
- * `4008/4050` 的 `componentName`、`9000000000021` 的名称/component/status/visible）。
+ * `4008/4050` 的 `componentName`、`9000000000021` 的名称/component/visible）。
  * 这是**种子漂移**不是实现分叉，所以 PG 对拍时 `menus` 子数组要按 id 归一后再比。
  * 本文件取的是 JVM 侧（PG）的形状 —— 它是 JVM 探针的实际输出源。
  */
@@ -58,7 +59,6 @@ CREATE TABLE system_menu (
   icon TEXT,
   component TEXT,
   component_name TEXT,
-  status INTEGER NOT NULL,
   visible INTEGER,
   keep_alive INTEGER,
   always_show INTEGER
@@ -189,7 +189,6 @@ export interface RoleMenuSeedRow {
   readonly permission: string | null
   readonly icon: string | null
   readonly sort: number
-  readonly status: number
   readonly type: number
   readonly visible: boolean
   readonly keepAlive: boolean
@@ -200,9 +199,9 @@ export async function insertRoleMenu(db: Db, row: RoleMenuSeedRow): Promise<void
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort,
-       parent_id, path, icon, component, component_name, status, visible, keep_alive,
+       parent_id, path, icon, component, component_name, visible, keep_alive,
        always_show)
-      VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.createTime,
@@ -215,7 +214,6 @@ export async function insertRoleMenu(db: Db, row: RoleMenuSeedRow): Promise<void
       row.icon,
       row.component,
       row.componentName,
-      row.status,
       Number(row.visible),
       Number(row.keepAlive),
       Number(row.alwaysShow),
@@ -240,7 +238,7 @@ export async function insertRoleMenuMapping(
  *   → 键在、值空；
  * - `6201..6207` 的 `component` 与 `componentName` 是 **NULL** → 两个键都缺失，
  *   而 `path` / `permission` 仍是空串 / 有值（混杂，能暴露「整行按 null 过滤」的写法）；
- * - `9000000000021` 的 `status=0` → `status_dictText` 是「关闭」。
+ * - `9000000000021` 的 `visible=false` → 它是详情页：仍可授权、不进侧栏。
  *
  * ⚠️ 数组里写的顺序是**真库 PG 的堆顺序**，但它在 sql.js 上不是同一个顺序：SQLite 的
  * `id INTEGER PRIMARY KEY` 是 rowid 别名，`WHERE id IN (…)` 直接走主键索引，
@@ -252,69 +250,69 @@ export const ROLE_1_MENUS: readonly RoleMenuSeedRow[] = [
   {
     id: 9000000000021, name: '组态工作台', createTime: '2026-11-05 13:14:10',
     updateTime: '2026-11-12 08:53:02', component: 'scada/graphics/index', componentName: '',
-    path: '/scada/project', permission: '', icon: 'ep:edit-pen', sort: 1, status: 0, type: 2,
+    path: '/scada/project', permission: '', icon: 'ep:edit-pen', sort: 1, type: 2,
     visible: false, keepAlive: false, alwaysShow: true,
   },
   {
     id: 9000000000020, name: '组态', createTime: '2026-11-05 13:14:10',
     updateTime: '2026-11-06 05:32:02', component: '', componentName: '',
-    path: '/scada', permission: '', icon: 'ep:monitor', sort: 7, status: 1, type: 1,
+    path: '/scada', permission: '', icon: 'ep:monitor', sort: 7, type: 1,
     visible: true, keepAlive: true, alwaysShow: true,
   },
   {
     id: 116, name: '接口文档', createTime: '2021-01-05 17:03:48',
     updateTime: '2026-11-13 03:09:43', component: 'infra/metadata/api-docs/index',
     componentName: 'InfraMetadataApiDocs', path: 'api-docs',
-    permission: 'GET:/studio/api/openapi/**', icon: 'ep:document', sort: 3, status: 0, type: 2,
+    permission: 'GET:/studio/api/openapi/**', icon: 'ep:document', sort: 3, type: 2,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6201, name: '元数据查询', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 1, status: 0, type: 3,
+    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 1, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6202, name: '元数据新增', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 2, status: 0, type: 3,
+    path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 2, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6203, name: '元数据修改', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'PUT:/infra/metadata/**', icon: '', sort: 3, status: 0, type: 3,
+    path: '', permission: 'PUT:/infra/metadata/**', icon: '', sort: 3, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6204, name: '元数据删除', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'DELETE:/infra/metadata/**', icon: '', sort: 4, status: 0, type: 3,
+    path: '', permission: 'DELETE:/infra/metadata/**', icon: '', sort: 4, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6205, name: '元数据校验', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 5, status: 0, type: 3,
+    path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 5, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6206, name: '元数据预览', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 6, status: 0, type: 3,
+    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 6, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6207, name: '元数据下载', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
-    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 7, status: 0, type: 3,
+    path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 7, type: 3,
     visible: false, keepAlive: true, alwaysShow: true,
   },
   {
     id: 6200, name: '元数据管理', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-13 03:09:43', component: 'infra/metadata/index',
     componentName: 'InfraMetadata', path: 'metadata', permission: 'GET:/infra/metadata/**',
-    icon: 'ep:collection', sort: 2, status: 0, type: 2,
+    icon: 'ep:collection', sort: 2, type: 2,
     visible: false, keepAlive: true, alwaysShow: true,
   },
 ]
@@ -336,7 +334,6 @@ export function roleMenuOf(
     permission: '',
     icon: '',
     sort: 1,
-    status: 1,
     type: 3,
     visible: true,
     keepAlive: true,

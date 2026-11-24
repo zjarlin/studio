@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
-  assertMenuStatus,
   buildMenuBreadcrumb,
   buildMenuTree,
-  ENABLED_STATUS,
-  enabledMenuIds,
+  isMenuEnabled,
   validateMenuParentChange,
   type MenuHierarchyRow,
 } from '../backend/index.ts'
@@ -23,14 +21,14 @@ import {
  * 这一层不再排一次，否则就会出现两份排序规则。
  */
 
-/** 造一行菜单；`status` 默认启用（真实库里绝大多数菜单是启用的）。 */
+/** 造一行菜单；默认 `visible` 为真（真实库里绝大多数菜单是可见的）。 */
 function row(
   id: string,
   name: string,
   parentId: string | null = null,
-  status: number = ENABLED_STATUS,
+  visible: boolean = true,
 ): MenuHierarchyRow {
-  return { id, name, parentId, status }
+  return { id, name, parentId, visible }
 }
 
 /** 断言校验类错误：只比 `kind` 与文案，不看异常类名。 */
@@ -45,14 +43,16 @@ function expectValidationError(fn: () => void, message: string): void {
   expect((thrown as Error).message).toBe(message)
 }
 
-describe('状态校验', () => {
-  test('只认 0 与 1，其余是「状态只能是 0 或 1」', () => {
-    expect(() => assertMenuStatus(0)).not.toThrow()
-    expect(() => assertMenuStatus(1)).not.toThrow()
-    // 负数、2、小数都不是「开着」或「关着」的合法取值。
-    for (const status of [-1, 2, 9, 1.5]) {
-      expectValidationError(() => assertMenuStatus(status), '状态只能是 0 或 1')
-    }
+describe('启用判据', () => {
+  test('只有 visible 决定这一行是不是菜单；列缺省（NULL）按可见处理', () => {
+    expect(isMenuEnabled({ visible: true })).toBe(true)
+    expect(isMenuEnabled({ visible: false })).toBe(false)
+    // 早期种子的布尔列是 NULL，Kotlin 侧一律当 true。
+    expect(isMenuEnabled({})).toBe(true)
+    expect(isMenuEnabled({ visible: null })).toBe(true)
+    // 线上经 JSON 往返后也可能是字符串 / 数字。
+    expect(isMenuEnabled({ visible: 'false' })).toBe(false)
+    expect(isMenuEnabled({ visible: 0 })).toBe(false)
   })
 })
 
@@ -239,39 +239,3 @@ describe('父子关系校验', () => {
   })
 })
 
-describe('启用链', () => {
-  test('自身与所有祖先都启用才留下', () => {
-    const menus = [
-      row('1', '启用根'),
-      row('2', '启用子', '1'),
-      row('3', '停用子', '1', 0),
-      row('4', '停用根的孙', '3'),
-    ]
-    expect(enabledMenuIds(menus)).toEqual(['1', '2'])
-  })
-
-  test('祖孙链上任一环停用，整支都不算启用', () => {
-    // 「4 自身启用、但父级 3 停用」是最容易只判自身而漏掉的形状。
-    const menus = [
-      row('1', '根', null),
-      row('2', '停用中间层', '1', 0),
-      row('3', '启用的孙', '2'),
-    ]
-    expect(enabledMenuIds(menus)).toEqual(['1'])
-  })
-
-  test('孤儿（父级不在表里）只判自身', () => {
-    // 父级物理删除后留下的行：爬链到 404 就停了（`byId.get` 回 undefined），
-    // 所以只要自身启用就算启用 —— 否则父级一删，子菜单就全从授权里消失。
-    const menus = [row('1', '孤儿', '404'), row('2', '孤儿的孩子', '1')]
-    expect(enabledMenuIds(menus)).toEqual(['1', '2'])
-  })
-
-  test('成环按禁用处理', () => {
-    // 两个都停用的一半自然是空；这里覆盖「都启用但成环」——
-    // 爬链永远回不到根，Kotlin 与 TS 都按「链不完整」判禁用，避免环里的菜单
-    // 以某种顺序出现又消失（同一份数据两次请求结果不同）。
-    const menus = [row('1', '环甲', '2'), row('2', '环乙', '1')]
-    expect(enabledMenuIds(menus)).toEqual([])
-  })
-})

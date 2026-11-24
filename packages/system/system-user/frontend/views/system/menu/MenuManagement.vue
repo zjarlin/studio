@@ -17,21 +17,6 @@
           @keyup.enter="handleQuery"
         />
       </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select
-          v-model="queryParams.status"
-          class="!w-240px"
-          clearable
-          placeholder="请选择视图状态"
-        >
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery">
           <Icon class="mr-5px" icon="ep:search" />
@@ -156,38 +141,27 @@ const columns = [
       if (rowData.type === 3) {
         return <span class="text-[var(--el-text-color-placeholder)]">—</span>
       }
-      return rowData.visible === false ? (
-        <ElTag size="small" type="info">
-          隐藏
-        </ElTag>
-      ) : (
-        <ElTag size="small" type="success">
-          显示
-        </ElTag>
-      )
-    }
-  },
-  {
-    key: 'status',
-    title: '状态',
-    dataKey: 'status',
-    width: 60,
-    fixed: TableV2FixedDir.RIGHT,
-    cellRenderer: ({ rowData }) => {
-      // 检查权限
+      // `visible` 是**唯一**的显隐判据（`system_menu.status` 已由迁移
+      // `20261124.120000` 删除）。没有改权限的人只能看标签。
       if (!checkPermi(['system:menu:update'])) {
-        return <DictTag type={DICT_TYPE.COMMON_STATUS} value={rowData.status} />
+        return rowData.visible === false ? (
+          <ElTag size="small" type="info">
+            隐藏
+          </ElTag>
+        ) : (
+          <ElTag size="small" type="success">
+            显示
+          </ElTag>
+        )
       }
-
-      // 如果有权限，渲染 ElSwitch
+      // 有权限的人直接在这里切 —— 这条写的是 `visible`，与侧栏读的是同一列。
+      // 旧界面把开关挂在 `status` 上，于是「打开了却不出现」（2083 地区管理的原症状）。
       return (
         <ElSwitch
-          model-value={rowData.status}
-          active-value={CommonStatusEnum.ENABLE}
-          inactive-value={CommonStatusEnum.DISABLE}
-          loading={menuStatusUpdating[rowData.id]}
+          model-value={rowData.visible !== false}
+          loading={menuVisibleUpdating[rowData.id]}
           class="ml-4px"
-          onChange={(val) => handleStatusChanged(rowData, Number(val))}
+          onChange={(val) => handleVisibleChanged(rowData, Boolean(val))}
         />
       )
     }
@@ -246,8 +220,7 @@ const message = useMessage() // 消息弹窗
 const loading = ref(true) // 列表的加载中
 const list = ref<any[]>([]) // 列表的数据
 const queryParams = reactive({
-  name: undefined,
-  status: undefined
+  name: undefined
 })
 const queryFormRef = ref() // 搜索的表单
 const isExpandAll = ref(false) // 是否展开，默认全部折叠
@@ -321,19 +294,25 @@ const handleDelete = async (id: number) => {
   } catch {}
 }
 
-/** 开启/关闭视图的状态 */
-const menuStatusUpdating = ref({}) // 视图状态更新中的 menu 映射。key：视图编号，value：是否更新中
-const handleStatusChanged = async (row: MenuVO, val: number) => {
+/**
+ * 切换「侧栏显示」（`visible`）。
+ *
+ * 这是**唯一**的显隐写入口：`visible = true` 是侧栏菜单，`false` 是详情页
+ * （路由与授权都还在，只是不进侧栏）。旧界面写的是 `status`，而侧栏只读 `visible`
+ * —— 两列各写各的，于是「管理员打开了、侧栏还是不出现」。
+ */
+const menuVisibleUpdating = ref({}) // 显隐更新中的 menu 映射。key：视图编号，value：是否更新中
+const handleVisibleChanged = async (row: MenuVO, val: boolean) => {
   // 1. 标记 menu.id 更新中
-  menuStatusUpdating.value[row.id] = true
+  menuVisibleUpdating.value[row.id] = true
   try {
-    // 2. 发起更新状态
-    await menuService.updateMenu({ id: row.id, status: val })
-    row.status = val
+    // 2. 发起更新显隐（`updateMenu` 只提交可编辑字段，`visible` 在里面）
+    await menuService.updateMenu({ id: row.id, visible: val })
+    row.visible = val
     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   } finally {
     // 3. 标记 menu.id 更新完成
-    menuStatusUpdating.value[row.id] = false
+    menuVisibleUpdating.value[row.id] = false
   }
 }
 

@@ -380,9 +380,9 @@ describe('move', () => {
 describe('reorderMenuSiblings', () => {
   /** 一层的兄弟集合：`5:1 / 1186:2 / 1200:3`。 */
   const rows: readonly MenuHierarchyRow[] = [
-    { id: '5', name: 'OA', parentId: '1185', status: 0 },
-    { id: '1186', name: '流程', parentId: '1185', status: 0 },
-    { id: '1200', name: '审批', parentId: '1185', status: 0 },
+    { id: '5', name: 'OA', parentId: '1185' },
+    { id: '1186', name: '流程', parentId: '1185' },
+    { id: '1200', name: '审批', parentId: '1185' },
   ]
 
   test('before / after / 并列 sort', () => {
@@ -404,10 +404,10 @@ describe('reorderMenuSiblings', () => {
 
 describe('validateMenuParentChange', () => {
   const rows: readonly MenuHierarchyRow[] = [
-    { id: '2', name: '二级', parentId: '0', status: 0 },
-    { id: '1083', name: 'API', parentId: '2', status: 0 },
-    { id: '1084', name: '错误', parentId: '1083', status: 0 },
-    { id: '1085', name: '子 A', parentId: '1084', status: 0 },
+    { id: '2', name: '二级', parentId: '0' },
+    { id: '1083', name: 'API', parentId: '2' },
+    { id: '1084', name: '错误', parentId: '1083' },
+    { id: '1085', name: '子 A', parentId: '1084' },
   ]
 
   test('自指 / 子孙 / 悬空三种文案', () => {

@@ -64,7 +64,7 @@ const SYSTEM_DESCRIPTORS: readonly ModelDescriptor[] = [
   grmModelOf(SystemUserDept),
   grmModelOf(SystemUserPost),
   grmModelOf(RoleMenuMapping),
-  // 字典（`status_dictText` 那类翻译用不上，但菜单目录同步会读）；这里**不建表**，
+  // 字典（部门 / 角色 / 用户的状态翻译要读；菜单侧已无 status 列）；这里**不建表**，
   // 只在描述符清单里出现 —— 见文件头「只建用得到的列」。
 ]
 
@@ -73,7 +73,7 @@ CREATE TABLE system_menu (
   id INTEGER PRIMARY KEY, create_time TEXT NOT NULL, update_time TEXT,
   creator INTEGER, updater INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
-  icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+  icon TEXT, component TEXT, component_name TEXT,
   visible INTEGER, keep_alive INTEGER, always_show INTEGER
 );
 CREATE TABLE system_role (
@@ -134,7 +134,7 @@ const POSTGRES_SCHEMA: readonly string[] = [
     creator BIGINT, updater BIGINT, name VARCHAR(255) NOT NULL, permission VARCHAR(255),
     type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path VARCHAR(255),
     icon VARCHAR(255), component VARCHAR(255), component_name VARCHAR(255),
-    status INTEGER NOT NULL, visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+    visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
   )`,
   `CREATE TABLE system_role (
     create_time TIMESTAMP NOT NULL, update_time TIMESTAMP, id BIGINT PRIMARY KEY,

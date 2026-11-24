@@ -119,8 +119,8 @@ function validateDeclaration(
   if (menu.metaId.length < 1 || menu.metaId.length > MAX_META_ID_LENGTH) {
     throw platformError('validation', '菜单稳定标识无效')
   }
-  if (!(menu.status >= 0 && menu.status <= 1) || !(menu.type >= 1 && menu.type <= 3)) {
-    throw platformError('validation', '菜单类型或状态无效')
+  if (!(menu.type >= 1 && menu.type <= 3)) {
+    throw platformError('validation', '菜单类型无效')
   }
   if (menu.type === TYPE_PAGE) {
     if (!packages.has(menu.packageName)) {
@@ -205,7 +205,6 @@ export function declarationValues(menu: MenuDeclaration, parentId: number): Reco
     sort: String(menu.sort),
     type: String(menu.type),
     visible: String(menu.visible),
-    status: String(menu.status),
     keepAlive: String(menu.keepAlive),
     alwaysShow: String(menu.alwaysShow),
     permission: menu.permission,
@@ -225,7 +224,6 @@ export function menuRowValues(menu: MenuRow): Record<string, string> {
     type: String(menu.type),
     // 三个布尔列在库里可以为 NULL（早期种子没写），Kotlin 侧一律当 `true`。
     visible: String(menu.visible ?? true),
-    status: String(menu.status),
     keepAlive: String(menu.keepAlive ?? true),
     alwaysShow: String(menu.alwaysShow ?? true),
     permission: menu.permission ?? '',

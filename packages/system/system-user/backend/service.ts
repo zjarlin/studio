@@ -21,6 +21,7 @@ import type {
   MenuRow,
   MenuValues,
 } from './contract.ts'
+import { isMenuEnabled } from './hierarchy.ts'
 import { MENU_CATALOG_LOCK, type MenuCatalogLock } from './lock.ts'
 
 /** 目录 / 页面 / 按钮，与 `catalog.ts` 同一套常量。 */
@@ -28,7 +29,7 @@ const TYPE_DIRECTORY = 1
 const TYPE_PAGE = 2
 
 /** 同步后一行的「父级 + 状态」，用来在多轮保活里推进。 */
-type SettledEntry = readonly [parentId: number, status: number]
+type SettledEntry = readonly [parentId: number, isMenu: boolean]
 
 /** `role_menu_mapping` 的一行边（属性名；两列都是 `bigint` → 端口交回文本）。 */
 interface MappingRow {
@@ -69,7 +70,6 @@ const MENU_SNAPSHOT_PROPERTIES: readonly string[] = [
   'icon',
   'component',
   'componentName',
-  'status',
   'visible',
   'keepAlive',
   'alwaysShow',
@@ -98,7 +98,6 @@ const MENU_OVERWRITE_PROPERTIES: readonly string[] = [
   'icon',
   'component',
   'componentName',
-  'status',
   'visible',
   'keepAlive',
   'alwaysShow',
@@ -179,7 +178,7 @@ export class MenuCatalogService implements MenuCatalogApi {
         const defaults = decodeValues(state.defaults)
         const effective = state.active
           ? defaults
-          : { ...defaults, status: '0', visible: 'false' }
+          : { ...defaults, visible: 'false' }
         await this.persist(session, state.id, state.id, state.application, menuId, defaults, {}, effective, state.active)
         return true
       }))
@@ -277,7 +276,7 @@ export class MenuCatalogService implements MenuCatalogApi {
       // 记录本次同步后的父子与状态。判断目录是否还有孩子时必须用它，不能用 existing：
       // existing 是同步前的快照，页面刚被改挂到新目录时旧 parent_id 还在，会把旧目录
       // 判成「还有孩子」而保活，结果侧栏留下一个点不开的空壳目录。
-      settled.set(menuId, [parentId, Number.parseInt(effective.status ?? '0', 10)])
+      settled.set(menuId, [parentId, isMenuEnabled(effective)])
     }
 
     // 已经不再声明、但菜单行还亮着的目录也要一起复查：早先的版本会把「刚被改挂走的旧目录」
@@ -285,7 +284,7 @@ export class MenuCatalogService implements MenuCatalogApi {
     // 否则那些空壳永远没人管（元数据已是 inactive，不进 active 分支）。
     const removed = [...states.values()].filter((state) => !present.has(state.id)
       && !takenOver.has(state.menuId)
-      && (state.active || existing.get(state.menuId)?.status === 1))
+      && (state.active || isMenuStillThere(existing.get(state.menuId))))
     const removedIds = new Set(removed.map((state) => state.menuId))
     // 被保活的已移除目录自己也算活着的父级：嵌套目录（目录套目录）要一层层往上传。
     // 目录深度有限，按「本轮是否有变化」收敛即可。
@@ -303,8 +302,12 @@ export class MenuCatalogService implements MenuCatalogApi {
           if (removedIds.has(menu.id) && !keptAlive.has(menu.id)) return false
           const settledEntry = settled.get(menu.id)
           const parentId = settledEntry?.[0] ?? menu.parentId ?? 0
-          const status = settledEntry?.[1] ?? menu.status
-          return parentId === state.menuId && status === 1
+          // `?? menu` 的那一半必须过 `isMenuEnabled`：库里的 `visible` 可以是 NULL
+          // （早期种子没写），Kotlin 侧一律当 `true`（`menuRowValues` 的 `?: true`）。
+          // 直接写 `menu.visible === true` 会把 NULL 判成「不是菜单」，于是挂着
+          // 未声明旧页面的目录被当空壳隐藏 —— 整棵子树跟着从侧栏消失。
+          const isMenu = settledEntry?.[1] ?? isMenuEnabled(menu)
+          return parentId === state.menuId && isMenu
         })
         if (hasRemainingChildren) {
           keptAlive.add(state.menuId)
@@ -318,7 +321,7 @@ export class MenuCatalogService implements MenuCatalogApi {
       const overrides = captureOverrides(decodeValues(state.overrides), decodeValues(state.applied), current)
       const effective: MenuValues = keptAlive.has(state.menuId)
         ? current
-        : { ...current, status: '0', visible: 'false' }
+        : { ...current, visible: 'false' }
       // 已经停用且没有变化的行不必每次同步都重写一遍。
       if (!state.active && sameValues(effective, current)) continue
       await this.persist(
@@ -526,7 +529,6 @@ export class MenuCatalogService implements MenuCatalogApi {
         icon: row.icon,
         component: row.component,
         componentName: row.componentName,
-        status: row.status,
         visible: row.visible,
         keepAlive: row.keepAlive,
         alwaysShow: row.alwaysShow,
@@ -659,6 +661,20 @@ export class MenuCatalogService implements MenuCatalogApi {
 }
 
 /**
+ * 「元数据已失配，但菜单行还亮着」—— 用来决定要不要把这一行也拉进「已移除」复查。
+ *
+ * 行被物理删除时**不**进这一支（与旧判据 `?.status === 1` 的短路一致）：
+ * 那种行由 `state.active` 那条分支处理，这里再判一次会让「删行」被误当成
+ * 「还亮着」而反复想把它停用。
+ *
+ * 判据走 {@link isMenuEnabled} 而不是 `visible === true`：`visible` 列可以是 NULL
+ * （早期种子没写），Kotlin 侧一律当 `true`（`menuRowValues` 的 `?: true`）。
+ */
+function isMenuStillThere(row: MenuRow | undefined): boolean {
+  return row !== undefined && isMenuEnabled(row)
+}
+
+/**
  * 人工覆盖的判定。
  *
  * 四种情形与 Kotlin `when` 逐条对应；顺序有意义（`state != null && current != null`
@@ -675,7 +691,7 @@ function decideOverrides(
   }
   if (state !== undefined) {
     // 菜单行被删了：保留旧覆盖，并把它当成「被人工停用」。
-    return { ...decodeValues(state.overrides), status: '0', visible: 'false' }
+    return { ...decodeValues(state.overrides), visible: 'false' }
   }
   if (current !== undefined) {
     // 没有元数据行但是有自己的值：这些值就是人工改过的。
@@ -743,7 +759,6 @@ function toMenuRow(raw: Record<string, unknown>): MenuRow {
     icon: nullableText(raw.icon),
     component: nullableText(raw.component),
     componentName: nullableText(raw.componentName),
-    status: Number(raw.status),
     visible: nullableBoolean(raw.visible),
     keepAlive: nullableBoolean(raw.keepAlive),
     alwaysShow: nullableBoolean(raw.alwaysShow),
@@ -782,7 +797,6 @@ function valuesToRow(menuId: number, values: MenuValues): MenuRow {
     icon: values.icon ?? '',
     component: values.component ?? '',
     componentName: values.componentName ?? '',
-    status: Number(values.status ?? '0'),
     visible: values.visible === 'true',
     keepAlive: values.keepAlive === 'true',
     alwaysShow: values.alwaysShow === 'true',

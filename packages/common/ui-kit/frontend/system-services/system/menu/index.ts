@@ -11,7 +11,11 @@ export interface MenuVO {
   icon: string
   component: string
   componentName?: string
-  status: number
+  /**
+   * **不在这里**：`visible` 是菜单启用的唯一字段（`system_menu.status` 已由迁移
+   * `20261124.120000` 删除）。`visible = true` 是侧栏菜单，`false` 是详情页 ——
+   * 能路由、能授权，只是不进侧栏。
+   */
   visible: boolean
   keepAlive: boolean
   alwaysShow?: boolean
@@ -39,7 +43,6 @@ const menuWriteData = (data: Partial<MenuWrite>) => {
     icon: data.icon,
     component: data.component,
     componentName: data.componentName,
-    status: data.status,
     visible: data.visible,
     keepAlive: data.keepAlive,
     alwaysShow: data.alwaysShow

@@ -18,14 +18,24 @@
 import { platformError } from '@zjarlin/platform-http/shared'
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 
-/** `common_status` 字典里「开启」的取值。与 `UserConstants.ENABLED_STATUS` 一致。 */
-export const ENABLED_STATUS = 1
-
-/** `/system/menu/list` 的状态条件只认 0 / 1，其余是 400 `状态只能是 0 或 1`。 */
-export function assertMenuStatus(status: number): void {
-  if (status !== 0 && status !== 1) {
-    throw platformError('validation', '状态只能是 0 或 1')
-  }
+/**
+ * 菜单「启用」的唯一判据就是 `visible`。
+ *
+ * 历史上这里判的是 `status`，与 `visible` 逐行同值却各自维护（1327/1332 行相同），
+ * 于是出现「管理员改 status、侧栏读 visible」的断链（2083 地区管理就是这么丢的）。
+ * `system_menu.status` 已被迁移 `20261124.120000` 删除，只剩这一个字段：
+ *
+ * - `visible = true`  → 侧栏菜单，可被授权、可直接打开
+ * - `visible = false` → 详情页，仍可授权、仍可直达路由，只是不进侧栏
+ *
+ * 「这个页面还存在吗」不落库：由前端 `virtual:page-catalog` 的声明决定
+ * （见 `system-auth` 的 `menusOf()`），所以这里不再有第二个状态位。
+ */
+export const isMenuEnabled = (row: { readonly visible?: unknown }): boolean => {
+  const value = row.visible
+  // 库列可为 NULL（早期种子没写），Kotlin 侧一律当 true。
+  if (value === null || value === undefined) return true
+  return ![false, 0, 'false', '0'].includes(value as never)
 }
 
 /** 树操作需要的最小列集合。 */
@@ -33,7 +43,11 @@ export interface MenuHierarchyRow {
   readonly id: string
   readonly name: string
   readonly parentId: string | null
-  readonly status: number
+  /**
+   * 可选：视图类型（`MenuView` / `MenuCrudView`）里它是可选的（`null` 列 → 键缺失），
+   * 树校验只用 `id/name/parentId`。缺省按「可见」处理（见 {@link isMenuEnabled}）。
+   */
+  readonly visible?: unknown
 }
 
 /**
@@ -177,40 +191,6 @@ export function validateMenuParentChange(
     const next: string | null = current.parentId
     current = isRootParent(next) ? undefined : byId.get(next as string)
   }
-}
-
-/**
- * 「自身与所有祖先都是启用状态」的菜单编号。
- *
- * 不是「自身 `status == 1`」——`simple-list` 要用这份集合做 `IN` 过滤，若只判自身，
- * 一个启用但有停用父级的菜单会出现在选择器里，用户选中后却因为父级停用而
- * 在侧栏看不见它。Kotlin `hasEnabledAncestors` 逐级往上检查，遇到 `parent_id = 0`
- * 就停止（不把 `0` 当节点去查表）。
- */
-export function enabledMenuIds(menus: readonly MenuHierarchyRow[]): readonly string[] {
-  const byId = new Map(menus.map((menu) => [menu.id, menu]))
-  return menus
-    .filter((menu) => hasEnabledAncestors(menu, byId))
-    .map((menu) => menu.id)
-}
-
-function hasEnabledAncestors(
-  menu: MenuHierarchyRow,
-  byId: ReadonlyMap<string, MenuHierarchyRow>,
-): boolean {
-  const visited = new Set<string>()
-  let current: MenuHierarchyRow | undefined = menu
-  // 同 `validateMenuParentChange`：`visited.add()` 恒真，不能当循环条件用。
-  while (current !== undefined && !visited.has(current.id)) {
-    visited.add(current.id)
-    if (current.status !== ENABLED_STATUS) {
-      return false
-    }
-    const parentId: string | null = current.parentId
-    current = isRootParent(parentId) ? undefined : byId.get(parentId as string)
-  }
-  // 成环时 `current` 停在重复节点上 → 不是「链完整」，按禁用处理（与 Kotlin 同）。
-  return current === undefined
 }
 
 

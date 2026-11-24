@@ -74,7 +74,7 @@ CREATE TABLE system_menu (
   create_time TEXT NOT NULL, update_time TEXT, id INTEGER PRIMARY KEY,
   updater INTEGER, creator INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
-  icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+  icon TEXT, component TEXT, component_name TEXT,
   visible INTEGER, keep_alive INTEGER, always_show INTEGER
 );
 CREATE TABLE system_menu_metadata (
@@ -96,9 +96,10 @@ CREATE TABLE system_user_preference (
   user_id INTEGER NOT NULL, application TEXT NOT NULL, value TEXT NOT NULL,
   PRIMARY KEY (user_id, application)
 );
--- 菜单 / 部门 / 角色三侧的读都要把 status 翻成 status_dictText（真库里的
--- common_status 字典）。缺这张表时 findList() 会在字典查询那一步报
+-- 部门 / 角色两侧的读仍要把 status 翻成 status_dictText（真库里的
+-- common_status 字典）。缺这张表时它们会在字典查询那一步报
 -- no such table: system_dict_data —— 空表就够：没有标签时服务回落到原值。
+-- 菜单侧已无 status 列（迁移 20261124.120000 删除），不再需要这张字典。
 CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
   value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
@@ -158,14 +159,14 @@ describe('/system/user 的 DI 装配', () => {
     const { root } = await harness()
     // 构造期先取一次：此时注入的是 `db`（空库）。
     const resolved = root.di.get(MenuReadService)
-    expect(await resolved.findList({ name: null, status: null })).toEqual([])
+    expect(await resolved.findList({ name: null })).toEqual([])
 
     // 换一条**有数据**的连接。
     const other = await openTestDatabase(EMPTY_SCHEMA)
     opened.push(other)
     await other.db.connection().query(
-      `INSERT INTO system_menu (create_time, id, name, type, sort, status)
-       VALUES ('2026-01-01 00:00:00', 42, '换库之后', 2, 1, 1)`,
+      `INSERT INTO system_menu (create_time, id, name, type, sort)
+       VALUES ('2026-01-01 00:00:00', 42, '换库之后', 2, 1)`,
     )
     root.di.bindInstance(GRM_DB, other.db)
 
@@ -178,13 +179,13 @@ describe('/system/user 的 DI 装配', () => {
      * **新容器**的断言证明（同一容器里重绑看不到效果，因为单例已固定）。
      */
     expect(root.di.get(MenuReadService)).toBe(resolved)
-    expect(await resolved.findList({ name: null, status: null })).toEqual([])
+    expect(await resolved.findList({ name: null })).toEqual([])
 
     // 新容器绑新库：同样的 `@inject(GRM_DB)`，读到的是新库那一行。
     const fresh = new Context()
     await fresh.plugin(InversifyBridge)
     fresh.di.bindInstance(GRM_DB, other.db)
-    expect((await fresh.di.get(MenuReadService).findList({ name: null, status: null }))
+    expect((await fresh.di.get(MenuReadService).findList({ name: null }))
       .map((row) => row.name)).toEqual(['换库之后'])
     // 写侧也解析得出来（它 `@inject(MenuReadService)`，而那一份是新容器里的）。
     expect(fresh.di.get(MenuWriteService)).toBeInstanceOf(MenuWriteService)

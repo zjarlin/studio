@@ -118,7 +118,7 @@ async function rejected(run: () => Promise<unknown>): Promise<unknown> {
  * 后者在 `menu-read.test.ts` 用真 sql.js 证明。
  */
 interface RecordedReads {
-  readonly list: { name: string | null; status: number | null }[]
+  readonly list: { name: string | null }[]
   simpleList: number
   readonly tree: (string | null)[]
   readonly breadcrumb: string[]
@@ -127,7 +127,7 @@ interface RecordedReads {
 function recordingRead() {
   const calls: RecordedReads = { list: [], simpleList: 0, tree: [], breadcrumb: [] }
   const read = {
-    async findList(query: { name: string | null; status: number | null }) {
+    async findList(query: { name: string | null }) {
       calls.list.push(query)
       return []
     },
@@ -226,15 +226,13 @@ describe('菜单目录 REST 端点', () => {
     const { read, calls } = recordingRead()
     const module = menuRouteApp(read, api)
 
-    // `list` 的两个条件都是「可选」：缺键是 `null`，不是 `0` / `''`。
+    // `list` 的唯一条件是可选的：缺键是 `null`，不是 `''`。菜单已无 `status`
+    // 列（迁移 `20261124.120000` 删除），多传的 `?status=1` 被静默忽略。
     expect(await call(module, { method: 'GET', path: '/system/menu/list' })).toEqual([])
     expect(await call(module, {
       method: 'GET', path: '/system/menu/list', query: 'name=%E5%8F%B0%E8%B4%A6&status=1',
     })).toEqual([])
-    expect(calls.list).toEqual([
-      { name: null, status: null },
-      { name: '台账', status: 1 },
-    ])
+    expect(calls.list).toEqual([{ name: null }, { name: '台账' }])
 
     // `simple-list` 与 `list-all-simple` 是同一份实现的两个路径名，调用两次服务。
     expect(await call(module, { method: 'GET', path: '/system/menu/simple-list' })).toEqual([])

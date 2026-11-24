@@ -2,7 +2,7 @@
 //
 // 一句话规则：**页面的全部事实只写在它自己的 `v-meta` 里，没有任何旁路配置文件。**
 // - 页面锚点：`{ parentName: '物联网', name: '数据桥接' }` 是最小写法。
-// - 要钉死 URL 就写 `path`；要退役就写 `hidden` / `disabled`；要权限就写 `permission`。
+// - 要钉死 URL 就写 `path`；要退出侧栏就写 `hidden`；要权限就写 `permission`。
 //   字段全集见 `meta-fields.ts` 的 `BUILTIN_META_FIELDS`，扩展可以 `registerMetaField()` 加自己的。
 // - 目录 URL 优先取「同一目录下任意页面写的 `parent`」，其次中文名拼音。
 //   这样应用的路由命名空间仍由一个地方决定，而不是散在几十个文件里各抄一遍。
@@ -1226,7 +1226,6 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
       sort: 0,
       type: 1,
       visible: true,
-      status: 1,
       keepAlive: true,
       alwaysShow: true,
       permission: '',
@@ -1245,8 +1244,10 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     icon: fields.icon ?? '',
     sort: Number(fields.order ?? '0'),
     type: draft.kind === 'page' ? 2 : draft.kind === 'directory' ? 1 : 3,
+    // `hidden` 是**唯一**的显隐开关，直通 `visible`（`system_menu.status` 已删）。
+    // 旧的 `disabled` 写的是那个不存在的第二列，语义与 `hidden` 完全重叠
+    // （都是「不进侧栏」），所以一并退役 —— 保留它只会让人以为还有「停用但仍显示」。
     visible: fields.hidden !== 'true',
-    status: fields.disabled === 'true' ? 0 : 1,
     keepAlive: fields.keepAlive !== 'false',
     alwaysShow: fields.alwaysShow !== 'false',
     permission: raw.permission,

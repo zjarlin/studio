@@ -321,7 +321,7 @@ describe('条件参数（page / 六个别名共用 queryFields）', () => {
   test('status / sort / leafFlag 的类型与边界', async () => {
     const { read } = await harness()
     expect(await read.findSimpleList({ status: ['0'] })).toHaveLength(2)
-    // `9` 回 0 行且不报错 —— 与菜单的 `状态只能是 0 或 1` 不是同一条路径。
+    // `9` 回 0 行且不报错 —— 部门侧没有「只能是 0 或 1」那条业务校验。
     expect(await read.findSimpleList({ status: ['9'] })).toEqual([])
     expect(await read.findSimpleList({ sort: ['1'] })).toHaveLength(3)
     expect(await read.findSimpleList({ leafFlag: ['true'] })).toHaveLength(9)

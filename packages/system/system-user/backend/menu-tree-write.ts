@@ -135,15 +135,15 @@ const MENU_MODEL = 'SystemMenu'
 /**
  * 树校验 + 重排要用到的五列。
  *
- * `status` 只为满足 {@link MenuHierarchyRow} 的形状：`validateMenuParentChange` 与
- * `reorderMenuSiblings` 都不看它（`enabledMenuIds` 才看）。照实投影而不是编一个 `0`，
- * 是因为「这一列被读出来过」将来可能被别的判据用到，编出来的值会静默错。
+ * `visible` 只为满足 {@link MenuHierarchyRow} 的形状：`validateMenuParentChange` 与
+ * `reorderMenuSiblings` 都不看它。照实投影而不是编一个值，是因为「这一列被读出来过」
+ * 将来可能被别的判据用到，编出来的值会静默错。
  *
  * 写**模型属性名**。`id` / `parentId` 由描述符声明成 `bigint`，端口自动
  * `cast(… as text)`：这一层的语义全程是「按字符串比较」，裸投影在 `pg` 上会把
  * 19 位编号舍成 `...000`（`'0'` 与 `0` 也是两件事）。
  */
-const TREE_PROPERTIES: readonly string[] = ['id', 'name', 'parentId', 'sort', 'status']
+const TREE_PROPERTIES: readonly string[] = ['id', 'name', 'parentId', 'sort', 'visible']
 
 /** 一行 `system_menu` 的树投影（`db.queries()` 的返回形状：属性名，不是列名）。 */
 interface MenuTreeRow {
@@ -151,7 +151,7 @@ interface MenuTreeRow {
   readonly name: unknown
   readonly parentId: unknown
   readonly sort: unknown
-  readonly status: unknown
+  readonly visible: unknown
 }
 
 /**
@@ -366,7 +366,7 @@ export class MenuTreeWriteService {
       parentId: row.parentId === null || row.parentId === undefined
         ? null
         : String(row.parentId),
-      status: Number(row.status),
+      visible: row.visible,
     }))
   }
 }
