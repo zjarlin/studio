@@ -5,6 +5,9 @@
  * 的传输层要 `node:net` / 串口；从浏览器入口导出会把这些依赖拖进构建图。
  * 宿主 worker 进程从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。
  */
+// 装配视图服务是 worker 读取活跃装配/点位配置的入口，worker 入口必须自带它，
+// 不能让宿主退回去 import `backend/index.ts`（那会把 plc4x-ts 拖进浏览器构建图）。
+export { AssemblyViewService } from './service/assembly-view-service.ts'
 export {
   PLC4X_PROTOCOLS,
   UnsupportedDriverError,

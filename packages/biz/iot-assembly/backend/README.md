@@ -64,11 +64,16 @@
 
 ## 纯 TS worker（无 Kotlin）
 
-启动：`cd backend-ts && bun install && bun run worker`（开发期 `bun run worker:dev`）。
-它与 REST 宿主读同一个 `DATABASE_URL`，不监听端口，可单独部署；**同一时刻只起一个
-worker 进程**。可选环境变量见 `backend-ts/.env.example`：
-`PLC_TIMEOUT_MS`、`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、
-`WORKER_OPERATION_POLL_MS`。
+默认**随 REST 主进程一起启动**（`bun run start` / `bun run dev`）：与 HTTP 共用同一条
+业务连接和已注册的实体元数据，在 `prepare`（迁移 → 连接 → 门禁）完成后启动，退出时
+先停 worker 再停 HTTP。`IOT_WORKER_ENABLED=false` 可关闭。
+
+排障时可改用独立进程：`cd backend-ts && bun run worker`（开发期 `bun run worker:dev`），
+但必须同时把主进程的 `IOT_WORKER_ENABLED` 设为 false。**任何时刻只能有一个 worker 实例**：
+采集 tick 没有选主，多开会重复轮询、重复落库（操作领单本身有 RUNNING 乐观锁）。
+
+可选环境变量见 `backend-ts/.env.example`：`IOT_WORKER_ENABLED`、`PLC_TIMEOUT_MS`、
+`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、`WORKER_OPERATION_POLL_MS`。
 
 - `runtime/driver-mapping.ts` —— 平台 `driverId`（`plc4x:s7` / `S7` / `modbus-tcp`）
   与 plc4x-ts 协议名（`siemens-s7` / `modbus-tcp` …）互认，解析 `connectionString`
