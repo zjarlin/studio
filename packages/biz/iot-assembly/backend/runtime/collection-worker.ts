@@ -9,12 +9,14 @@
  * 所以 `configuration.events` 目前不启动任务；`historyPrecision` 的线性压缩缓冲
  * 也尚未移植，历史表按每次采样写入。
  */
-import type { PlcSample } from '@zjarlin/plc4x-ts/shared'
-import type { AssemblyView, ConnectionConfiguration, PropertyConfiguration, PropertySample } from '../../shared/index.ts'
+import type { AssemblyView, ConnectionConfiguration, PropertySample } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
+import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from './driver-mapping.ts'
 import { PlcRuntime } from './plc-runtime.ts'
+import { sampleOf, scaled } from './sample-conversion.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
 
 export interface CollectionWorkerOptions {
@@ -40,6 +42,7 @@ export class CollectionWorker {
     private readonly views: AssemblyViewService,
     private readonly store: RuntimeTelemetryStore,
     private readonly plc: PlcRuntime,
+    private readonly devices: DeviceClientRuntime,
     private readonly options: CollectionWorkerOptions = {},
   ) {}
 
@@ -119,13 +122,30 @@ export class CollectionWorker {
       const samples: PropertySample[] = []
       let connectionError: string | undefined
       try {
-        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
-        const session = await this.plc.ensure(connection, tags)
-        for (const [index, tag] of tags.entries()) {
-          const point = points[index]
-          if (point === undefined) continue
-          samples.push(sampleOf(point, await session.read(tag.id)))
+        if (this.devices.supports(connection)) {
+          // MQTT 这类订阅型协议：会话订阅主题后取最新报文，按装配换算求工程值。
+          const addresses = points.map((point) => point.readAddress ?? '')
+          const readings = await this.devices.readMany(connection, addresses)
+          points.forEach((point, index) => {
+            const reading = readings[index]
+            if (reading === undefined) return
+            const sample = readingToSample(point.id ?? point.key, point.key, reading)
+            samples.push({
+              ...sample,
+              value: sample.quality === 'OK' && typeof sample.value === 'number'
+                ? scaled(sample.value, point)
+                : sample.value,
+            })
+          })
+        } else {
+          const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+          const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
+          const session = await this.plc.ensure(connection, tags)
+          for (const [index, tag] of tags.entries()) {
+            const point = points[index]
+            if (point === undefined) continue
+            samples.push(sampleOf(point, await session.read(tag.id)))
+          }
         }
       } catch (error) {
         connectionError = errorMessage(error)
@@ -150,42 +170,6 @@ export class CollectionWorker {
       if (!accepted) return
     }
   }
-}
-
-/** plc4x-ts 样本 → 平台 `PropertySample`，按装配的二次换算求工程值。 */
-function sampleOf(point: PropertyConfiguration, sample: PlcSample): PropertySample {
-  const propertyId = point.id ?? point.key
-  if (sample.quality !== 'good') {
-    return {
-      propertyId,
-      key: point.key,
-      value: null,
-      rawValue: sample.value ?? null,
-      quality: sample.error?.code ?? 'BAD',
-      error: sample.error?.message,
-    }
-  }
-  const raw = sample.value
-  const value = scaled(typeof raw === 'number' ? raw : null, point)
-  const sourceTime = sample.sourceTimestamp === undefined ? Number.NaN : Date.parse(sample.sourceTimestamp)
-  return {
-    propertyId,
-    key: point.key,
-    value,
-    rawValue: raw ?? null,
-    quality: 'OK',
-    ...(Number.isFinite(sourceTime) ? { sourceTimeMillis: sourceTime } : {}),
-  }
-}
-
-function scaled(raw: number | null, point: PropertyConfiguration | undefined): unknown {
-  if (raw === null || !Number.isFinite(raw) || point === undefined) return raw
-  const q = Number(point.quadratic ?? 0)
-  const scale = Number(point.scale ?? 1)
-  const offset = Number(point.offset ?? 0)
-  if (q === 0 && scale === 1 && offset === 0) return raw
-  const value = q * raw * raw + scale * raw + offset
-  return Number.isFinite(value) ? value : raw
 }
 
 /** 可中断等待：取消采集时要立刻醒来，不能等下一次 nextPollAt 到期。 */

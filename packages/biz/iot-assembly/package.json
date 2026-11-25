@@ -35,7 +35,8 @@
     "ag-grid-vue3": "32.3.9",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plc4x-ts": "workspace:*"
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/mqtt-ts": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/plugin-market": { "optional": true },
@@ -46,7 +47,8 @@
     "ag-grid-vue3": { "optional": true },
     "@zjarlin/ui-kit": { "optional": true },
     "@zjarlin/cordis-ext": { "optional": true },
-    "@zjarlin/plc4x-ts": { "optional": true }
+    "@zjarlin/plc4x-ts": { "optional": true },
+    "@zjarlin/mqtt-ts": { "optional": true }
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",

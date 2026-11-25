@@ -117,6 +117,7 @@ export const zhCN = {
     'keystore-type': '密钥库类型',
     'ignore-common-name': '忽略证书通用名',
     'log-session-keys': '记录会话密钥',
+    'protocol-version': 'MQTT 协议版本',
     qos: 'QoS',
     'max-age-ms': '数据有效期（毫秒）',
     'keep-alive': '心跳（秒）',
@@ -188,6 +189,7 @@ export const zhCN = {
     'avoid-byte-counts': '同网段其它主站响应帧的字节数，逗号分隔（例如 3,24）。严格帧校验驱动会主动缩小请求，让本连接响应的长度与邻居帧错开，避免串值。',
     retries: '单个数据块受到污染帧或超时干扰时的重试次数。',
     'max-bits-per-request': '单个请求最多读取的离散输入位数。',
+    'protocol-version': 'MQTT 线协议版本；默认 3.1.1，兼容大多数 Broker。选择 5.0 才会使用 MQTT 5 的连接原因码等能力。',
     'security-policy': 'None / Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss，也可填完整策略 URI（# 须写成 %23）；服务器不提供该端点时直接报错，不会自动降级。',
     'security-mode': 'None / Sign / SignAndEncrypt；策略非 None 时必须选 Sign 或 SignAndEncrypt。',
     'client-keystore': '签名/加密时必需的客户端 PKCS12/JKS 文件。推荐点「上传到服务器」：证书加密后存入平台共享对象存储，回填的 cert://引用不含任何路径，各环境共用同一份配置；也可手填服务端绝对路径（旧配置兼容）。注意：security-policy=None 时证书不会生效。',
@@ -199,6 +201,8 @@ export const zhCN = {
     'trust-all': '跳过服务端证书校验，仅允许在隔离测试环境开启；生产必须配置信任证书。'
   },
   connectionOptionChoices: {
+    '3.1.1': 'MQTT 3.1.1（默认）',
+    '5.0': 'MQTT 5.0',
     BIG_ENDIAN: '大端',
     LITTLE_ENDIAN: '小端',
     BIG_ENDIAN_BYTE_SWAP: '大端字节交换',
@@ -341,6 +345,7 @@ export const zhCN = {
   waitingForData: '等待首次读取',
   autoRefresh: '每 3 秒刷新',
   autoRefreshIn: '{seconds} 秒后刷新',
+  reload: '刷新',
   readOnce: '立即读取设备',
   refreshFailed: '刷新失败，已暂停自动刷新；下方保留的是上次成功的数据，请重试。',
   collectionStopped: '采集已停止，下方历史最新值不会自动更新。可立即读取一次，或在上方启用采集。',
@@ -505,6 +510,7 @@ export const en = {
     'keystore-type': 'Keystore type',
     'ignore-common-name': 'Ignore certificate common name',
     'log-session-keys': 'Log session keys',
+    'protocol-version': 'MQTT protocol version',
     qos: 'QoS',
     'max-age-ms': 'Max age (ms)',
     'keep-alive': 'Keep-alive (s)',
@@ -576,6 +582,7 @@ export const en = {
     'avoid-byte-counts': 'Response byte counts of other masters on the same network, comma-separated (e.g. 3,24). The strict driver shrinks requests so their response lengths never collide with those frames.',
     retries: 'Retries for a single block when a frame is contaminated or times out.',
     'max-bits-per-request': 'Maximum discrete inputs read in one request.',
+    'protocol-version': 'MQTT wire protocol version. Defaults to 3.1.1 for broad broker compatibility; choose 5.0 to use MQTT 5 connection reason codes.',
     'security-policy': 'None / Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss, or a full policy URI (write # as %23). Fails if the server has no matching endpoint; never falls back to None.',
     'security-mode': 'None / Sign / SignAndEncrypt. A non-None policy requires Sign or SignAndEncrypt.',
     'client-keystore': 'Client PKCS12/JKS keystore, required for signing/encryption. Prefer "Upload to server": the certificate is encrypted into the platform shared object storage and the returned cert:// reference contains no path, so one config works in every environment. An absolute server path also works (legacy configs). Certificates are ignored while security-policy=None.',
@@ -587,6 +594,8 @@ export const en = {
     'trust-all': 'Skip server certificate validation. Only for isolated test environments; production must supply trusted certificates.'
   },
   connectionOptionChoices: {
+    '3.1.1': 'MQTT 3.1.1 (default)',
+    '5.0': 'MQTT 5.0',
     BIG_ENDIAN: 'Big endian',
     LITTLE_ENDIAN: 'Little endian',
     BIG_ENDIAN_BYTE_SWAP: 'Big endian, byte-swapped',
@@ -731,6 +740,7 @@ export const en = {
   waitingForData: 'Waiting for the first reading',
   autoRefresh: 'Refresh every 3 seconds',
   autoRefreshIn: 'Refresh in {seconds}s',
+  reload: 'Refresh',
   readOnce: 'Read device now',
   refreshFailed:
     'Refresh failed and automatic refresh is paused. The previous data is retained below. Please retry.',

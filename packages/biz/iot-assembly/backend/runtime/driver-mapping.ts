@@ -6,8 +6,9 @@
  * 2. 协议接入能力的 `capabilityKey`：`S7`、`MODBUS_TCP`…；
  * 3. plc4x-ts 自己的协议名：`siemens-s7`、`modbus-tcp`、`omron-fins-tcp`…
  *
- * 只映射**有十足把握**的协议。OPC UA / MQTT / IEC 60870 / SLMP / AB 在 plc4x-ts
- * 中没有实现，宁可抛 UnsupportedDriverError，也不能悄悄套到相近驱动上。
+ * 只映射**有十足把握**的协议。OPC UA / IEC 60870 / SLMP / AB 在 plc4x-ts 中没有
+ * 实现，宁可抛 UnsupportedDriverError，也不能悄悄套到相近驱动上。MQTT 已由
+ * `@zjarlin/mqtt-ts` 的独立协议包接入，不走本文件的 plc4x 映射。
  *
  * 连接串是 Kotlin `DeviceConnection.connectionString` 的 PLC4X URL，形如：
  * - `s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1`
@@ -76,7 +77,6 @@ const DEFAULT_PORTS: Readonly<Record<string, number>> = {
 /** 明确告知哪些协议没实现，避免运维以为「配了就能采」。 */
 const NOT_IMPLEMENTED = [
   'opcua',
-  'mqtt',
   'iec-60870-5-104',
   'slmp',
   'ab-eth',

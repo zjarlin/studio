@@ -23,6 +23,13 @@ export {
 } from './runtime/address-converter.ts'
 export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
 export { PlcRuntime } from './runtime/plc-runtime.ts'
+export { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+export type {
+  DeviceClient,
+  DeviceConnectionLike,
+  DeviceReading,
+  DeviceSession,
+} from '@zjarlin/mqtt-ts/shared'
 export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
 export type {
   ActiveAssembly,
@@ -32,5 +39,9 @@ export type {
 } from './runtime/telemetry-store.ts'
 export { CollectionWorker } from './runtime/collection-worker.ts'
 export type { CollectionWorkerOptions } from './runtime/collection-worker.ts'
+// 「立即读取设备」复用 worker 会话做同步试读；与 worker 实现同属 node-only 入口，
+// 不进浏览器安全入口 backend/index.ts（plc4x-ts 依赖 node:net / 串口）。
+export { DevicePreviewService } from './runtime/device-preview-service.ts'
+export { sampleOf, scaled } from './runtime/sample-conversion.ts'
 export { OperationWorker } from './runtime/operation-worker.ts'
 export type { OperationWorkerOptions } from './runtime/operation-worker.ts'

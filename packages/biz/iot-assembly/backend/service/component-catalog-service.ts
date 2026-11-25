@@ -231,12 +231,18 @@ export class ComponentCatalogService {
       // 取模型（未归档 + 租户可见），拿 model.key / title 与文档做点位校验。
       const model = await this.modelRow(manager, input.modelId, tenantId)
       const definition = parseObject(model.document, '物模型文档格式不合法')
-      const interactions = Array.isArray(definition.interactions) ? definition.interactions : []
+      // 物模型是 WoT 文档：属性是 `properties` 对象的键，不存在 `interactions` 数组。
+      // 与装配侧 `protocol-instantiation.ts` / Kotlin `ThingModels.parse()` 同口径。
+      const properties = isRecord(definition.properties) ? definition.properties : {}
       for (const point of protocol.properties ?? []) {
-        const found = interactions.find((item) => isRecord(item) && item.key === point.key)
-        if (found === undefined) throw businessError(400, `属性不在物模型中：${point.key}`)
-        const readable = found.readable === true
-        const writable = found.writable === true
+        if (!Object.prototype.hasOwnProperty.call(properties, point.key)) {
+          throw businessError(400, `属性不在物模型中：${point.key}`)
+        }
+        const schema = properties[point.key]
+        if (!isRecord(schema)) throw businessError(400, `属性定义不合法：${point.key}`)
+        // readOnly 只限制写、writeOnly 只限制读，不能反过来用。
+        const readable = schema.writeOnly !== true
+        const writable = schema.readOnly !== true
         const hasRead = typeof point.readAddress === 'string' && point.readAddress.trim().length > 0
         const hasWrite = typeof point.writeAddress === 'string' && point.writeAddress.trim().length > 0
         if (!hasRead && !hasWrite) throw businessError(400, `请填写点位地址：${point.key}`)

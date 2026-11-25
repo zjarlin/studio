@@ -26,9 +26,23 @@ import type {
   Observation,
   OperationRecord,
   PropertySample,
+  PropertyConfiguration,
+  AssemblyView,
 } from '../../shared/index.ts'
 import type { AssemblyDbConnection } from './assembly-view-service.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
+
+/**
+ * 设备同步试读端口。
+ *
+ * 采集 worker 持有真实的 PLC / MQTT 会话，但它的实现依赖 `node:net` / 串口，
+ * 不能从浏览器安全入口导出。因此这里只声明端口：HTTP 侧持有类型、worker 侧
+ * 在进程启动时注入实现，浏览器进程内后端形态没有 worker 时退化为读采样快照。
+ */
+export interface DevicePreview {
+  /** 真读一组点位；返回样本按入参 points 顺序，每条都带 key。 */
+  read(view: AssemblyView, points: readonly PropertyConfiguration[]): Promise<readonly PropertySample[]>
+}
 
 const LATEST = 'IotAggregateLatest'
 const TELEMETRY = 'IotAggregateTelemetry'
@@ -56,6 +70,8 @@ export class TelemetryQueryService {
   constructor(
     private readonly db: AssemblyDbConnection,
     private readonly views: AssemblyViewService,
+    /** 采集 worker 注入的真读能力；缺省时 `/read` 退化为最近采样快照。 */
+    private readonly devicePreview?: DevicePreview,
   ) {}
 
   /** `GET /iot/{kind}/assembly/latest?id=` → `Observation[]`。 */
@@ -88,10 +104,10 @@ export class TelemetryQueryService {
   /**
    * `POST /iot/{kind}/assembly/read?id=&component=` → `PropertySample[]`。
    *
-   * Kotlin `DeviceOperations.preview()` 会租一个真实设备会话去读点位；TS 宿主没有
-   * 设备驱动运行时，所以这里按同一套选点规则返回**最近一次采集值**：已有 aggregate
-   * latest 的点位照常回传，其余点位以 `WAITING` + 明确 error 告知「没有试读值」。
-   * 绝不把「没读到」伪装成 `OK`，前端表格的红标与文案才有意义。
+   * 对应 Kotlin `DeviceOperations.preview()`：按 component 选点后租真实会话读一次。
+   * 进程内 worker 存在时经注入的 {@link DevicePreview} 端口真读设备；没有 worker 的
+   * 形态（浏览器内嵌后端）退化为读最近采样快照——已有 latest 的点位照常回传，
+   * 其余以 `WAITING` + 明确 error 告知「没有试读值」。绝不把「没读到」伪装成 `OK`。
    */
   async preview(
     kind: 'device' | 'product',
@@ -129,21 +145,21 @@ export class TelemetryQueryService {
       }
     }
 
+    const readablePoints = selected === null ? points.filter(readable) : points.filter((point) => selected.has(point.key))
+    // 有 worker 运行时就真连设备读一次；这是「立即读取设备」按钮的本意。
+    if (this.devicePreview !== undefined && readablePoints.length > 0) {
+      return await this.devicePreview.read(view, readablePoints)
+    }
+    // 无 worker（浏览器内嵌后端）时退化为最近采样快照，绝不把旧值伪装成刚读到。
     const samples = await this.latest(kind, id, tenantId)
     const byKey = new Map(samples.map((observation) => [observation.sample.key, observation.sample]))
-    const keys = selected === null ? points.filter(readable).map((point) => point.key) : [...selected]
-    return keys.map((key) => {
-      const existing = byKey.get(key)
-      if (existing !== undefined) return existing
-      const point = points.find((item) => item.key === key)
-      return {
-        propertyId: point?.id ?? key,
-        key,
-        value: null,
-        rawValue: null,
-        quality: 'WAITING',
-        error: '当前宿主未接入设备会话，暂无试读值',
-      }
+    return readablePoints.map((point) => byKey.get(point.key) ?? {
+      propertyId: point.id ?? point.key,
+      key: point.key,
+      value: null,
+      rawValue: null,
+      quality: 'WAITING',
+      error: '当前宿主未接入设备采集运行时，暂无试读值',
     })
   }
 

@@ -10,6 +10,7 @@ import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
 import type { AssemblyView, PropertyConfiguration } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
+import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
 import { resolvePlcDriver } from './driver-mapping.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { RuntimeTelemetryStore, type ClaimedOperation } from './telemetry-store.ts'
@@ -31,6 +32,7 @@ export class OperationWorker {
     private readonly views: AssemblyViewService,
     private readonly store: RuntimeTelemetryStore,
     private readonly plc: PlcRuntime,
+    private readonly devices: DeviceClientRuntime,
     private readonly options: OperationWorkerOptions = {},
   ) {}
 
@@ -130,9 +132,14 @@ export class OperationWorker {
     const point = view.configuration.properties.find((item) => item.key === key && Boolean(item.writeAddress))
     if (point === undefined) throw new Error(`属性 ${key} 不存在或不可写`)
     const connection = this.connectionOf(view, point)
+    const raw = rawValue(inputValue, point)
+    if (this.devices.supports(connection)) {
+      // MQTT 发布成功只代表 Broker 收到，不自动重发、不伪装成设备已执行。
+      await this.devices.write(connection, String(point.writeAddress), raw)
+      return { state: 'SUCCEEDED' }
+    }
     const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
     const tag = pointToPlcTag(point, driver.protocol, 'write')
-    const raw = rawValue(inputValue, point)
     await this.plc.ensure(connection, [tag])
     const sample = await this.plc.write(connection, tag.id, raw)
     if (sample.quality !== 'good') {
@@ -148,6 +155,15 @@ export class OperationWorker {
     const point = view.configuration.properties.find((item) => item.key === key && Boolean(item.readAddress))
     if (point === undefined) throw new Error(`属性 ${key} 不存在或不可读`)
     const connection = this.connectionOf(view, point)
+    if (this.devices.supports(connection)) {
+      const reading = await this.devices.read(connection, String(point.readAddress))
+      return {
+        quality: reading.quality,
+        value: reading.quality === 'OK' && typeof reading.value === 'number'
+          ? scaledValue(reading.value, point)
+          : reading.value,
+      }
+    }
     const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
     const tag = pointToPlcTag(point, driver.protocol, 'read')
     await this.plc.ensure(connection, [tag])
