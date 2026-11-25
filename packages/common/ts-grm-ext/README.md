@@ -150,6 +150,42 @@ NOT NULL。而「更新已有行的两个列」是低代码 PATCH 最常见的�
 
 `cast(... as text)` 也是回读视图里取精确编号的唯一路径。
 
+## 上游落地后：本包怎么退场
+
+`@ts-grm/sql` 的 `save` 一旦实现（今天它还是
+`async save(_input, _data, _options) { throw new Error("UnsupportedOperation") }`），
+本包就该整体消失，**调用点一行不改**。四个入口的转交路径：
+
+| 本包入口 | 上游落地后 | 调用点改动 |
+| --- | --- | --- |
+| `save(db, input, obj, options?)` | `db.client().save(input, obj, options)` | 无 |
+| `saveOnSession(db, session)` | 事务里的 `session` 解出 client 再调同一个 `save` | 无 |
+| `saveModel(db, model, obj, options?)` | `db.client().save(inputOfModel(model), obj, options)` | 无 |
+| `saveNamed(db, name, obj, options?)` | `db.client().save(inputOfModel(db.modelNamed(name)), obj, options)` | 无 |
+
+前两条是 1:1 转交；后两条差一步 `inputOfModel(model)` —— 因为上游 `save` 的第一参
+只能是 `dto.input(...)` 的产物，而功能包手里常常只有一个模型名。那一步的可行性已经
+钉住了（`tests/upstream-handoff.test.ts`）：**按 `declaredPropMap` 的属性名数组造一份
+全列 Input，它的写入计划与 `planOfModel()` 逐字段相同**（含列序），所以两种写法落库是
+同一行 —— 那条用例用同一份数据分别走「动态 Input + `save`」与「`saveModel`」对拍。
+
+配方长这样（`as never` 是必要的：动态数组表达不了 `dto.input` 的类型层映射契约）：
+
+```ts
+function inputOfModel(model: AnyModel): unknown {
+  const entity = spi.Entity.of(model) as unknown as { declaredPropMap: Map<string, unknown> }
+  const names = [...entity.declaredPropMap.keys()]
+  return dto.input(model as never, ((c: Record<string, unknown>) =>
+    names.map((name) => c[name])) as never)
+}
+```
+
+`Object.values(c)` **不行**：`fn` 收到的是 `DtoContext` 的 Proxy，`Object.keys()` 看到的是
+上下文自己的字段，不是列访问器 —— 实测抛 `TypeError: mapping.toFields is not a function`。
+
+「上游是否已经落地」由 `tests/upstream-save.test.ts` 这条**到期闹钟**看着：它断言的是
+`UnsupportedOperation` 这句文案，上游改成真写入之后它会红，并直接在报错里列出退场步骤。
+
 ## 依赖
 
 - `@ts-grm/core`（`dto.input` / `spi.Entity` / `SaveOptions` 的类型）

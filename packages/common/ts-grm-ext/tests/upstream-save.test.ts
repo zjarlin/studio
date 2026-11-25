@@ -13,7 +13,13 @@ import { POST_DDL_SQLITE, PostFullInput, openSqlJs, prepare } from './support/fi
  *    `on conflict do update set` 在只提交部分列时会先撞 NOT NULL
  *    （见 `save.ts` 文件头的实测）。上游若走 `on conflict`，那条用例会红 ——
  *    那时要判断的是「上游实现能不能收partial DML」而不是「用例过不过」；
- * 4. 删掉本文件。
+ * 4. `saveModel` / `saveNamed` 两条入口**没有**上游对应物 —— `SqlClient.save` 的第一参
+ *    只能是 `dto.input(...)` 的产物，而功能包手里常常只有一个模型名。转交配方已经在
+ *    `tests/upstream-handoff.test.ts` 里钉住：按 `declaredPropMap` 的属性名数组造一份
+ *    全列 Input，它的写入计划与 `planOfModel()` **逐字段相同**（含列序），于是那两条也
+ *    缩成 `client.save(inputOfModel(model), obj, options)`。代价是那里要吞一处 `as never`
+ *    （动态数组表达不了 `dto.input` 的类型层契约）；
+ * 5. 删掉本文件。
  *
  * ## 为什么断言的是**异常文案**而不是「抛不抛错」
  *
