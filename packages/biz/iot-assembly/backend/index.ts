@@ -23,7 +23,7 @@ export { AssemblyWriteService } from './service/assembly-write-service.ts'
 export type { AssemblyWriteDbConnection } from './service/assembly-write-service.ts'
 export { EffectiveModelService } from './service/effective-model-service.ts'
 export { TelemetryQueryService } from './service/telemetry-query-service.ts'
-export type { PropertyStatistics, BucketStatistics } from './service/telemetry-query-service.ts'
+export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
 export { OperationExecutionService } from './service/operation-execution-service.ts'
 export type { OperationKind, OperationDbConnection } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
@@ -35,7 +35,8 @@ export type { AssemblyDbConnection } from './service/assembly-view-service.ts'
 export type { EffectiveModelDbConnection } from './service/effective-model-service.ts'
 export { allDrivers, visibleDrivers } from './driver-catalog.ts'
 export { listCapabilities, genericSchemas } from './capability-catalog.ts'
-// worker 实现刻意不从这里导出：本入口会进浏览器产物，而 plc4x-ts 依赖 node:net。
+// worker 实现刻意不从这里导出：本入口会进浏览器产物，而 plc4x-ts 依赖 node:net、
+// mqtt-ts 依赖 mqtt.js（两者都是 Node-only 协议包，只从 `@zjarlin/*-ts/backend` 取）。
 // 独立进程请从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。
 export {
   IOT_ASSEMBLY_ENTITIES,

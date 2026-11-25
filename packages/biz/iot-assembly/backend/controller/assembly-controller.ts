@@ -135,9 +135,11 @@ export class AssemblyController {
         return this.views.availableConnections(visitTenantIdOf(context))
       })
       // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
-      .get('/assembly/effective-model', ({ request, context }) => {
+      // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
+      // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
+      .get('/assembly/effective-model', async ({ request, context }) => {
         requirePrincipalOf(context)
-        return { document: this.effective.document(kind, requiredId(request), visitTenantIdOf(context)) }
+        return { document: await this.effective.document(kind, requiredId(request), visitTenantIdOf(context)) }
       })
       // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
       .get('/assembly/description', ({ request, context }) => {

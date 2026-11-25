@@ -12,10 +12,10 @@
  * 这里保留字段只为契约完整）。新增协议时同步 `studio/lib/biz/iot/protocol-*` 的
  * `DeviceProtocol(...)` 声明。
  *
- * 界面下拉按 plc4x-ts 已实现的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换
- * （见 `visibleDrivers()`）。全量 `allDrivers()` 仍供写服务校验已保存装配，避免隐藏
- * 协议后旧数据无法保存。未接入的 Kotlin 协议继续留在全量清单里，等 TS 驱动落地后
- * 把 key 加入 `PLC4X_PROTOCOLS` 并补 descriptor 即可重新出现。
+ * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换，
+ * MQTT 由 `@zjarlin/mqtt-ts` 协议包接入（见 `IMPLEMENTED_DRIVER_IDS`）。全量
+ * `allDrivers()` 仍供写服务校验已保存装配，避免隐藏协议后旧数据无法保存。未接入的
+ * Kotlin 协议继续留在全量清单里，等 TS 驱动落地后把 driverId 加入放行集合即可。
  */
 import type { DriverDescriptor } from '../shared/index.ts'
 import { PLC4X_PROTOCOLS } from './runtime/driver-mapping.ts'
@@ -81,9 +81,20 @@ const INSTALLED: readonly Descriptor[] = [
     'http-json:http://127.0.0.1:8080', '/sensor#/temperature'),
   descriptor('mtconnect', 'MTConnect current', 'mtconnect', READ_OBSERVE, ['http', 'https'], 'http',
     'mtconnect:http://127.0.0.1:5000', '/current#demo-machine/position:DOUBLE'),
-  descriptor('mqtt', 'MQTT 3.1.1', 'mqtt', READ_WRITE_OBSERVE, ['tcp', 'ssl'], 'tcp',
-    'mqtt:tcp://127.0.0.1:1883?qos=1&max-age-ms=10000', 'device/state#/temperature',
-    { subscriptionBased: true }),
+  descriptor('mqtt', 'MQTT', 'mqtt', READ_WRITE_OBSERVE, ['tcp', 'ssl'], 'tcp',
+    'mqtt:tcp://127.0.0.1:1883?protocol-version=3.1.1&qos=1&max-age-ms=10000', 'device/state#/temperature',
+    {
+      subscriptionBased: true,
+      // 与 Kotlin MessageDeviceClients 的 DeviceOption 逐项对应；连接页按这些字段渲染。
+      options: [
+        { name: 'protocol-version', type: 'STRING', required: false, defaultValue: '3.1.1', secret: false, description: 'MQTT 线协议版本；默认 3.1.1，可选 5.0' },
+        { name: 'qos', type: 'INTEGER', required: false, defaultValue: '1', secret: false, description: '消息交付等级 0/1/2，发布确认不代表设备执行' },
+        { name: 'max-age-ms', type: 'LONG', required: false, defaultValue: '10000', secret: false, description: '超过有效期没有新消息时标记 STALE' },
+        { name: 'keep-alive', type: 'INTEGER', required: false, defaultValue: '10', secret: false, description: 'Broker 心跳秒数，与设备数据有效期独立' },
+        { name: 'username', type: 'STRING', required: false, secret: false, description: 'Broker 用户名' },
+        { name: 'password', type: 'STRING', required: false, secret: true, description: 'Broker 密码' },
+      ],
+    }),
   descriptor('opcua', 'OPC UA（原生 · 方法/事件/签名加密）', 'opcua',
     ['READ', 'WRITE', 'INVOKE', 'OBSERVE', 'EVENTS'], ['tcp'], 'tcp',
     'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature'),
@@ -152,11 +163,13 @@ export function allDrivers(): readonly DriverDescriptor[] {
   )
 }
 
-/** 15 个 plc4x-ts 驱动的目录 id；Kotlin 遗留协议没有对应实现，不进界面下拉。 */
+/** 已落地 TS 驱动的目录 id；Kotlin 遗留协议没有对应实现，不进界面下拉。 */
 const IMPLEMENTED_DRIVER_IDS = new Set([
   ...PLC4X_PROTOCOLS.map((key) => `plc4x:${key}`),
   // Kotlin 平台目录沿用 `s7` 别名；它对应的就是 plc4x-ts 的 siemens-s7。
   'plc4x:s7',
+  // MQTT 走 @zjarlin/mqtt-ts 独立协议包（订阅型，不塞进 plc4x-ts 的一问一答会话）。
+  'mqtt',
 ])
 
 /** 界面下拉按驱动库实现放行；服务端校验已保存装配仍用全量 `allDrivers()`。 */

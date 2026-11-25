@@ -38,7 +38,7 @@
           value-format="x"
           class="range-picker"
         />
-        <el-button :loading="loading" @click="refresh">{{ t('common.reload') }}</el-button>
+        <el-button :loading="loading" @click="refresh">{{ t('iotAssembly.reload') }}</el-button>
       </div>
     </div>
     <span v-if="preset === 'custom'" class="range-hint">{{ t('iotAssembly.historyCustomHint') }}</span>

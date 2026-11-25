@@ -19,7 +19,7 @@
           "
         />
         <el-button :loading="refreshing" :disabled="reading" @click="refresh">{{
-          t('common.reload')
+          t('iotAssembly.reload')
         }}</el-button>
         <el-button
           type="primary"
