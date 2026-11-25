@@ -186,6 +186,40 @@ function inputOfModel(model: AnyModel): unknown {
 「上游是否已经落地」由 `tests/upstream-save.test.ts` 这条**到期闹钟**看着：它断言的是
 `UnsupportedOperation` 这句文案，上游改成真写入之后它会红，并直接在报错里列出退场步骤。
 
+### 退场演练：三种调用形状在五种模式下逐行对拍
+
+计划相同推不出落库相同 —— 五种 `root` 各自生成的 SQL 不同，每种模式在「有行 / 没行」
+两种前置下又各走一条分支。所以 `tests/handoff-drill.test.ts` 把**三张同构表**（
+`post_save_probe` / `_b` / `_c`）当成三次独立实验，对每一格分别用三种调用形状写同一份数据：
+
+| 表 | 走哪条入口 | 对应本仓的调用点 |
+| --- | --- | ---: |
+| `_probe`（A） | `saveModelOnSession(db, s)(Model, row, opts)` | 26 处 |
+| `_probe_b`（B） | `saveNamedOnSession(db, s)('Name', row, opts)` | 1 处 |
+| `_probe_c`（C） | `saveOnSession(db, s)(inputOfModel(Model), row, opts)` | 上游落地后的形状 |
+
+断言四件事：`affected.$total` 相同、表内容**逐行**相同、失败判据相同（三段文案归一表名后
+逐字相同）、失败时三张表都回滚到同一状态。跑的是 `5 种模式 × 2 种前置 × 2 种方言`
+再加一条批量入口，双方言各一遍。
+
+那条用例还钉住了一张**期望矩阵**（手抄 `README` 的模式表，不是抄实现）：
+
+```
+UPSERT                 seed=true ok/1      seed=false ok/1
+INSERT                 seed=true 失败      seed=false ok/1
+INSERT_IF_ABSENT       seed=true ok/0      seed=false ok/1
+UPDATE                 seed=true ok/1      seed=false ok/0
+NON_IDEMPOTENT_UPSERT  seed=true ok/1      seed=false ok/1
+```
+
+没有这张矩阵，「三种形状一致」只能证明它们走同一条流水线，不能证明流水线是对的 ——
+三条入口同时错成一样时会全绿。
+
+**配方的 `payload` 必须带值**，尤其是可空列：`inputOfModel()` 少一位就少一列，
+而全 `null` 的 payload 会让「漏了一列」与「这列本来就是空」长得一样。实测：把 `remark`
+从动态 Input 里滤掉，payload 不带值时四种用例全绿；payload 带上 `remark: 'r'` 之后
+两种方言都红。
+
 ## 依赖
 
 - `@ts-grm/core`（`dto.input` / `spi.Entity` / `SaveOptions` 的类型）
