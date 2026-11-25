@@ -132,20 +132,20 @@ node studio/scripts/scada-symbols/check-seed-migrations.mjs --revision 1   # 只
 # 形状（需要本机 Chrome；`--calibrate` 可重标像素阈值）
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 4 --all  # 6 组 108 条 EXIT 0
-node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs   # 13/13
+node --test studio/packages/common/canvas-kernel/tests/catalog.test.mjs   # 13/13
 cd ui && ./node_modules/.bin/vue-tsc --noEmit -p tsconfig.symbol-composition.json   # EXIT 0：改到的三处组件类型
 cd ui && ./node_modules/.bin/vitest run --config vitest.catalog.config.ts           # 40/40
 node docs/tools/check-feature-docs.mjs                               # EXIT 0：本文件的结构门禁
 
 # 与 ui 的 `npm test` 同一组 glob（只是把 vitest 换成 node:test 的 .mjs 直跑，仍不构建）
 cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
-  '../studio/packages/common/ui-kit/frontend/**/*.test.mjs' \
-  '../studio/packages/common/column-browser/frontend/**/*.test.mjs' \
-  '../studio/packages/common/icon-rail/frontend/**/*.test.mjs' \
-  '../studio/packages/common/config-center/frontend/**/*.test.mjs' \
-  '../studio/packages/biz/login-ui/frontend/**/*.test.mjs' \
-  '../studio/packages/system/system-user/frontend/**/*.test.mjs' \
-  '../studio/packages/biz/scada-*/frontend/**/*.test.mjs'              # 592/592
+  '../studio/packages/common/ui-kit/tests/**/*.test.mjs' \
+  '../studio/packages/common/finder/tests/**/*.test.mjs' \
+  '../studio/packages/common/icon-rail/tests/**/*.test.mjs' \
+  '../studio/packages/common/config-center/tests/**/*.test.mjs' \
+  '../studio/packages/biz/login-ui/tests/**/*.test.mjs' \
+  '../studio/packages/system/system-user/tests/**/*.test.mjs' \
+  '../studio/packages/biz/scada-*/tests/**/*.test.mjs'              # 592/592
 ```
 
 > `audit-batch-fixture.mjs` 分两层判据：**夹具层**（清单顺序 / 名称 / 生产校验器 / 与批 1 不撞 code）

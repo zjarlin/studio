@@ -1,4 +1,4 @@
-import type { CallContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 
 /** 旧管理端认证响应保持未知具体类，由 system-auth 包提供实现。 */
 export interface SystemAuthApi {
@@ -46,8 +46,8 @@ export const LEGACY_INVALID_TOKEN_MESSAGE = '未登录或令牌已失效'
 export interface SystemRequestContextResolver {
   /** 只校验与租户相关的请求头（`tenant-id` / `visit-tenant-id`），不读令牌。 */
   validate(headers: Headers): void
-  authenticated(headers: Headers): Promise<CallContext>
-  anonymous(headers: Headers): CallContext
+  authenticated(headers: Headers): Promise<HttpContext>
+  anonymous(headers: Headers): HttpContext
 }
 
 /**
@@ -85,7 +85,7 @@ export const NOT_HANDLED: unique symbol = Symbol.for('zjarlin.platform-http.not-
 /** 交给旧协议路由模块的一次请求。`path` 已去掉 API 前缀。 */
 export interface LegacyRouteRequest {
   readonly request: Request
-  readonly context: CallContext
+  readonly context: HttpContext
   /** 去掉 `API_PREFIX` 后的路径，例如 `/system/area/tree`。 */
   readonly path: string
   readonly query: URLSearchParams

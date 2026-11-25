@@ -38,13 +38,13 @@
 </template>
 
 <script setup lang="ts">
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DriverBindingService, type EntityId, type EntityRecord } from '../../../shared/index.ts'
 import IotDriverBindingDetail from './IotDriverBindingDetail.vue'
 
 defineOptions({ name: 'IotDriverBinding' })
 
-const bindingService = requireService(DriverBindingService)
+const bindingService = useService(DriverBindingService)
 
 
 

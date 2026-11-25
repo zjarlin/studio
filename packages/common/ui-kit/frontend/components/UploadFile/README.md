@@ -20,9 +20,9 @@ import { UploadImg, UploadImgs, UploadFile } from '@ui-kit/components/UploadFile
 - `client` —— 前端直传：先 `getFilePresignedUrl()` 拿预签名地址，`PUT` 到对象存储，再
   `updateFile()` 回写记录。Minio 不吃 `FormData`，所以这里不能复用 `ajaxUpload`。
 
-服务从 DI 取：`inject(UPLOAD_FILE_API)` 优先，否则 `requireService(UploadFileApi)`。**都取不到时
+服务从 DI 取：`useService(UploadFileApi)`。**未装配时
 会直接抛「未装配服务：UploadFileApi」** —— 独立预览或其它 Vue 宿主可以显式
-`app.provide(UPLOAD_FILE_API, impl)` 覆盖。
+`di.bind(UploadFileApi, impl)` 覆盖。
 
 | prop            | 类型                     | 默认                          | 说明                     |
 | --------------- | ------------------------ | ----------------------------- | ------------------------ |

@@ -1,15 +1,15 @@
 /**
  * 后端 HTTP 层：**只有 REST**。
  *
- * 「前后端不分离」＝同一个进程里，前端页面用 `in-process-transport.ts` 调
- * `app.handleRequest(Request)`，走的就是浏览器/服务端共用的那一条 REST 路由：
- * 没有第二套协议，也没有第二份业务实现。
+ * 前端与契约测试都打同一条 REST 路由：线上经 `Bun.serve` 进
+ * `app.handleRequest(Request)`，用例里用 `in-process-transport.ts` 直接调同一个
+ * `app.handleRequest(Request)` —— 没有第二套协议，也没有第二份业务实现。
  *
  * ## 唯一入口
  *
  * 功能包写路由只用 `defineRouteApp`；它产出 {@link RouteApp}，由宿主的
- * `LegacyHttpApplication` 的信封/鉴权/404-405 判定统一分发 —— 服务端监听与
- * 浏览器内处理器用的是同一份实现。
+ * `LegacyHttpApplication` 的信封/鉴权/404-405 判定统一分发 —— 生产监听与
+ * 契约测试用的是同一份实现。
  */
 export {
   ApiController,

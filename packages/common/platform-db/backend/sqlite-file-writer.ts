@@ -8,10 +8,10 @@ import type { SqliteFileReader, SqliteFileWriter } from "./contract.ts"
  *
  * ## 为什么它单独一个文件、并且不被驱动静态 import
  *
- * `backend/connection-sqljs.ts` 会整个进浏览器产物（`backend-ts/src/browser-runtime.ts`
- * 在页面里建库）。文件系统那部分做成注入端口（见 `contract.ts` 的
- * `SqliteFileWriter` / `SqliteFileReader`）：浏览器不传 `location`、也不传本实现，
- * 于是浏览器图里不再出现 `node:fs/promises` / `node:path`。
+ * `backend/connection-sqljs.ts` 是运行时中立的方言实现，契约测试与内存库形态都会
+ * import 它。文件系统那部分做成注入端口（见 `contract.ts` 的
+ * `SqliteFileWriter` / `SqliteFileReader`）：不用文件的调用方不传 `location`、
+ * 也不传本实现，于是连接层始终不出现 `node:fs/promises` / `node:path`。
  *
  * 本文件只由「确实要有文件」的调用方 import —— 目前是宿主的
  * `backend-ts/src/database/runtime.ts`（服务端）与 `@zjarlin/system-database`

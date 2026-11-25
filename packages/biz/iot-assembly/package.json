@@ -20,6 +20,12 @@
     "ag-grid-community": "32.3.9",
     "ag-grid-vue3": "32.3.9",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/i18n": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/i18n": {
+      "optional": true
+    }
   }
 }

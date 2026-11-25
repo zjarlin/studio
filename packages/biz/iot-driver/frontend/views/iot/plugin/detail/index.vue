@@ -127,7 +127,7 @@
 </template>
 
 <script lang="ts" setup>
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   IotDriverService,
   PluginConfigService,
@@ -150,8 +150,8 @@ import {
 
 defineOptions({ name: 'IoTPluginDetail' })
 
-const pluginService = requireService(PluginConfigService)
-const driverService = requireService(IotDriverService)
+const pluginService = useService(PluginConfigService)
+const driverService = useService(IotDriverService)
 const message = useMessage()
 const route = useRoute()
 const testCurlDialogRef = ref()

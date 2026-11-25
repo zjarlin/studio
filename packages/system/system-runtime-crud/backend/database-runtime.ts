@@ -65,6 +65,8 @@
  * 未登记字段拒绝、只读字段随整表单提交时忽略、写成功但无读权限时只回主键 ——
  * 逐条仍在 {@link RuntimeCrud} 的方法体里。
  */
+import { inject, optionalInject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
 import {
   classifyDbWriteFailureOf,
@@ -84,7 +86,7 @@ import {
 import {
   isPlatformError,
   platformError,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import { canonicalDecimal } from './decimal.ts'
 import { canonicalLong } from './long.ts'
@@ -274,15 +276,28 @@ export interface RuntimeResourceMenu {
 
 /** 运行时 CRUD 的宿主无关能力契约。 */
 export interface RuntimeCrudApi {
-  resources(context: CallContext): Promise<unknown>
-  metadata(code: string, context: CallContext): Promise<unknown>
-  page(code: string, context: CallContext, query: Readonly<Record<string, string>>): Promise<unknown>
-  create(code: string, context: CallContext, input: Readonly<Record<string, unknown>>): Promise<unknown>
-  update(code: string, context: CallContext, input: Readonly<Record<string, unknown>>): Promise<unknown>
-  delete(code: string, context: CallContext, id: string): Promise<unknown>
+  resources(context: HttpContext): Promise<unknown>
+  metadata(code: string, context: HttpContext): Promise<unknown>
+  page(code: string, context: HttpContext, query: Readonly<Record<string, string>>): Promise<unknown>
+  create(code: string, context: HttpContext, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  update(code: string, context: HttpContext, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  delete(code: string, context: HttpContext, id: string): Promise<unknown>
 }
 
+/**
+ * 宿主的主键发号器 token（可选）。
+ *
+ * 为什么是可选端口：本包**不依赖** `system-api`，而发号器的实现
+ * （`legacyIdGenerator`，19 位雪花号位布局）正好在那里 —— 那是平台契约，
+ * 不该搬进运行期 CRUD。宿主把 `legacyIdGenerator` 绑进来即可；
+ * 不绑时 `long` 主键且客户端没给值的资源会在写入期报可诊断的错误
+ * （见 {@link generatedKeyOf}），其余资源完全正常。
+ */
+export const RUNTIME_CRUD_ID_GENERATOR: unique symbol =
+  Symbol.for('zjarlin.runtime-crud.id-generator') as never
+
 /** 从 runtime_resource 登记表执行受权限与租户约束的 CRUD。 */
+@Single()
 export class RuntimeCrud implements RuntimeCrudApi {
   private readonly resourceCache = new Map<string, RuntimeResourceDefinition>()
   private resourceListCache: readonly RuntimeResourceDefinition[] | undefined
@@ -308,10 +323,25 @@ export class RuntimeCrud implements RuntimeCrudApi {
    * @param db ts-grm 的服务（收窄成 {@link RuntimeCrudDbConnection}）。
    * @param ids 宿主的主键发号器；只在「long 主键 + 登记 `storage.generate: true` +
    *   客户端未提交」时被调用，见 {@link RuntimeCrudIdGenerator} 与 {@link generatedKeyOf}。
+   *
+   * ## 两位都从容器来
+   *
+   * 迁移前宿主写 `new RuntimeCrud(grmDb, legacyIdGenerator)`，并且**在另一处**
+   * （`SystemService`）又 `new` 了一个 —— 于是「业务插件读到的运行期 CRUD」与
+   * 「`/runtime-crud/**` 那条 REST 走的那一个」是两个不同实例，各自缓存着
+   * 自己的 `runtime_resource` 定义与描述符登记。改一次元数据，一边刷新了、
+   * 另一边还是旧的，症状是「后台改完资源、页面上有时生效有时不生效」。
+   *
+   * `@Single()` 之后两处取的是同一个对象（`studio/AGENTS.md` 的
+   * 「进程内端口与 REST 路由必须取同一个容器实例」）。
+   *
+   * `ids` 用 `@optionalInject`：本包不依赖 `system-api`，发号器由宿主绑定；
+   * 缺绑定时只有「long 主键 + `storage.generate`」那一路会报错，
+   * 不该让整个 `/runtime-crud` 端点因为没绑它而消失。
    */
   constructor(
-    private readonly db: RuntimeCrudDbConnection,
-    private readonly ids?: RuntimeCrudIdGenerator,
+    @inject(GRM_DB) private readonly db: RuntimeCrudDbConnection,
+    @optionalInject(RUNTIME_CRUD_ID_GENERATOR) private readonly ids?: RuntimeCrudIdGenerator,
   ) {
     /**
      * 方言校验在**构造期**做，判据是 `db.dialect()`（连接资源的方言位）。
@@ -370,7 +400,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     previous?.()
   }
 
-  async resources(context: CallContext): Promise<unknown> {
+  async resources(context: HttpContext): Promise<unknown> {
     requirePrincipal(context)
     const resources = await this.resourceDefinitions()
     const metadataResource = resources.find((resource) => resource.code === 'runtime_resource')
@@ -393,7 +423,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     })
   }
 
-  async metadata(code: string, context: CallContext): Promise<unknown> {
+  async metadata(code: string, context: HttpContext): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'read')
     const metadataResource = await this.findResource('runtime_resource')
     const option = structuredClone(resource.option)
@@ -446,7 +476,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
 
   async page(
     code: string,
-    context: CallContext,
+    context: HttpContext,
     query: Readonly<Record<string, string>>,
   ): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'read')
@@ -505,7 +535,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
 
   async create(
     code: string,
-    context: CallContext,
+    context: HttpContext,
     input: Readonly<Record<string, unknown>>,
   ): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'create')
@@ -566,7 +596,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
 
   async update(
     code: string,
-    context: CallContext,
+    context: HttpContext,
     input: Readonly<Record<string, unknown>>,
   ): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'update')
@@ -612,7 +642,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     }
   }
 
-  async delete(code: string, context: CallContext, id: string): Promise<unknown> {
+  async delete(code: string, context: HttpContext, id: string): Promise<unknown> {
     const resource = await this.requireResource(code, context, 'delete')
     const key = parseWriteValue(resource.idField, id)
     try {
@@ -637,7 +667,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
 
   private async requireResource(
     code: string,
-    context: CallContext,
+    context: HttpContext,
     operation: keyof RuntimeResourceDefinition['permissions'],
   ): Promise<RuntimeResourceDefinition> {
     requirePrincipal(context)
@@ -884,7 +914,7 @@ function projectedPropsOf(resource: RuntimeResourceDefinition): readonly string[
 /** 主键 +（有租户列时）访问租户。**写与读回读都用它**，避免两条路径各漏一次租户限定。 */
 function criteriaOf(
   resource: RuntimeResourceDefinition,
-  context: CallContext,
+  context: HttpContext,
   key: unknown,
 ): Record<string, unknown> {
   return resource.tenantColumn === undefined
@@ -1026,7 +1056,7 @@ function storageFieldType(value: unknown): DbFieldType {
 
 function allowed(
   resource: RuntimeResourceDefinition,
-  context: CallContext,
+  context: HttpContext,
   operation: keyof RuntimeResourceDefinition['permissions'],
 ): boolean {
   const principal = requirePrincipal(context)
@@ -1039,20 +1069,20 @@ function allowed(
     || principal.permissions.includes(permission)
 }
 
-function requirePrincipal(context: CallContext) {
+function requirePrincipal(context: HttpContext) {
   if (context.principal === undefined || context.principal === null) {
     throw platformError('authentication')
   }
   return context.principal
 }
 
-function visitTenantOf(context: CallContext): number | null {
+function visitTenantOf(context: HttpContext): number | null {
   return context.visitTenantId ?? null
 }
 
 function appendTenant(
   resource: RuntimeResourceDefinition,
-  context: CallContext,
+  context: HttpContext,
   conditions: TableFilter[],
 ): void {
   if (resource.tenantColumn === undefined) {
@@ -1483,7 +1513,7 @@ function normalizeColumnTypes(
 /** 有读权限时返回完整写入结果，否则只回传主键，避免写权限扩大读取边界。 */
 function writtenResult(
   resource: RuntimeResourceDefinition,
-  context: CallContext,
+  context: HttpContext,
   row: Record<string, unknown>,
 ): unknown {
   if (allowed(resource, context, 'read')) {

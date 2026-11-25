@@ -68,7 +68,7 @@ CSS 允许内嵌 data 图片，外部资源 URL 与转义资源路径仍拒绝�
 仅在 182 TeamCity 构建机执行：
 
 ```bash
-node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/*.test.mjs
+node --test studio/packages/biz/scada-symbols/tests/*.test.mjs
 ```
 
 用例执行生成脚本，再用真实 Vue SSR 渲染入口与子组件，验证 TS/JS 模块结果、输入更新、重导出与 raw-text 转义；负样本覆盖路径、依赖、循环、编译诊断与限额。执行脚本的 Node VM 仅存在于测试，不进入浏览器编译模块，也不作为安全隔离实现。

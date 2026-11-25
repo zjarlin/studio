@@ -43,6 +43,7 @@
       <div v-for="(value, index) in rows" :key="rowKeys[index]" class="schema-row">
         <span class="row-number">{{ index + 1 }}</span>
         <SchemaInput
+          :sample="sample"
           :schema="itemSchema"
           :model-value="value"
           :label="`${label} ${index + 1}`"
@@ -68,6 +69,7 @@
       >
     </div>
     <SchemaFields
+      :sample="sample"
       v-else-if="schema.type === 'object' && schema.properties"
       :schema="schema"
       :model-value="objectValue"
@@ -97,8 +99,8 @@
     />
     <span v-if="showErrors && scalarError" class="field-error" role="alert">{{ scalarError }}</span>
     <SamplePathPicker
-      v-if="schema['x-editor'] === 'path-picker' && sample() !== undefined"
-      :sample="sample()"
+      v-if="schema['x-editor'] === 'path-picker' && sample !== undefined"
+      :sample="sample"
       :base-path="schema['x-path-base']"
       :model-value="typeof modelValue === 'string' ? modelValue : ''"
       @update:model-value="update"
@@ -106,7 +108,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { JsonSchema } from './types'
@@ -118,6 +120,7 @@ import SchemaFields from './SchemaFields.vue'
 import JsonFieldInput from './JsonFieldInput.vue'
 const props = defineProps<{
   schema: JsonSchema
+  sample?: unknown
   modelValue?: unknown
   label: string
   fieldKey?: string
@@ -130,7 +133,6 @@ const emit = defineEmits<{
   draft: []
 }>()
 const { t } = useI18n()
-const sample = inject<() => unknown>('ingestionSample', () => undefined)
 const itemTitles = computed<Record<string, string>>(() =>
   Object.fromEntries(
     Object.entries(props.schema.items?.properties || {}).map(([key, child]) => [

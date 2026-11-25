@@ -5,13 +5,13 @@
   "type": "module",
   "description": "跨应用复用的基础 UI 与类型工具（导航与搜索、上传、图片预览、地图选点、抽屉、is/propTypes）",
   "exports": {
-    "./components/CardMatrix": "./frontend/components/CardMatrix/CardMatrix.vue",
-    "./components/ContentCard": "./frontend/components/ContentCard/ContentCard.vue",
-    "./components/DetailWorkspacePanel": "./frontend/components/DetailWorkspacePanel/DetailWorkspacePanel.vue",
+    "./components/high-level/CardMatrix": "./frontend/components/high-level/CardMatrix/CardMatrix.vue",
+    "./components/high-level/ContentCard": "./frontend/components/high-level/ContentCard/ContentCard.vue",
+    "./components/high-level/DetailWorkspacePanel": "./frontend/components/high-level/DetailWorkspacePanel/DetailWorkspacePanel.vue",
     "./components/TreeCascader": "./frontend/components/TreeCascader/TreeCascader.vue",
     "./components/*": "./frontend/components/*",
-    "./components/ContentWrap": "./frontend/components/ContentWrap/ContentWrap.vue",
-    "./components/Auth": "./frontend/components/Auth/Auth.vue",
+    "./components/high-level/ContentWrap": "./frontend/components/high-level/ContentWrap/ContentWrap.vue",
+    "./components/high-level/Auth": "./frontend/components/high-level/Auth/Auth.vue",
     "./components/Dialog": "./frontend/components/Dialog/Dialog.vue",
     "./components/DictTag": "./frontend/components/DictTag/DictTag.vue",
     "./components/Drawer": "./frontend/components/Drawer/Drawer.vue",
@@ -32,8 +32,7 @@
     "./shared/user": "./shared/user.ts",
     "./shared/permission": "./shared/permission.ts",
     "./shared/captcha": "./shared/captcha.ts",
-    "./di": "./backend/di.ts",
-    "./shared/i18n": "./shared/i18n.ts",
+    "./di": "./di.ts",
     "./shared/icon-renderer": "./shared/icon-renderer.ts",
     "./shared/message": "./shared/message.ts",
     "./shared/router": "./shared/router.ts",
@@ -55,7 +54,7 @@
     "./components/Descriptions": "./frontend/components/Descriptions/index.ts",
     "./components/Editor": "./frontend/components/Editor/index.ts",
     "./components/Form": "./frontend/components/Form/index.ts",
-    "./components/RouteFallback": "./frontend/components/RouteFallback/RouteFallback.vue",
+    "./components/high-level/RouteFallback": "./frontend/components/high-level/RouteFallback/RouteFallback.vue",
     "./components/Search": "./frontend/components/Search/Search.vue",
     "./components/Table": "./frontend/components/Table/index.ts",
     "./hooks/useCrudSchemas": "./frontend/hooks/useCrudSchemas.ts",
@@ -74,8 +73,6 @@
     "./system-services/*": "./frontend/system-services/*",
     "./page-components": "./frontend/page-components.ts",
     "./features/*": "./frontend/features/*",
-    "./locales": "./frontend/locales/index.ts",
-    "./locales/*": "./frontend/locales/*",
     "./styles/theme.css": "./frontend/styles/theme.css",
     "./host/*": "./frontend/host/*",
     "./host/router": "./frontend/host/router.ts",
@@ -108,10 +105,15 @@
     "vue-router": "^4.4.5",
     "vue-types": "^5.1.1",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*"
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
+    "@purge-icons/generated": "^0.9.0 || ^0.10.0"
   },
   "peerDependenciesMeta": {
     "@zjarlin/tree-kit": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
       "optional": true
     }
   }

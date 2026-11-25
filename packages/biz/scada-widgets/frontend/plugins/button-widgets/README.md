@@ -102,7 +102,7 @@
 
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/button-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/button-widgets/button-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/button-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:button-widgets:model
 ```

@@ -59,13 +59,12 @@
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
 import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/apiAccessLog'
 
-const { apiAccessLog } = resolveSystemServices(inject)
+const { apiAccessLog } = resolveSystemServices()
 defineOptions({ name: 'ApiAccessLogDetail' })
 
 /** 请求参数与请求结果是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */

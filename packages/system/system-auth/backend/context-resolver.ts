@@ -3,7 +3,7 @@ import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   type SystemRequestContextResolver,
 } from '@zjarlin/system-api/shared'
-import { buildAuthenticatedCallContext, buildCallContext, parseTenantHeaders } from './context.ts'
+import { buildAuthenticatedHttpContext, buildHttpContext, parseTenantHeaders } from './context.ts'
 import type { JwtTokenService } from './tokens.ts'
 
 /**
@@ -18,7 +18,7 @@ import type { JwtTokenService } from './tokens.ts'
  * 对所有请求生效），而登录页刚好是唯一会带租户号的匿名请求。
  *
  * 放在 `system-auth` 而不是宿主：这两个函数的全部输入都是本包的
- * （`JwtTokenService` + `buildAuthenticatedCallContext`），留在宿主的唯一后果
+ * （`JwtTokenService` + `buildAuthenticatedHttpContext`），留在宿主的唯一后果
  * 是「那份副本只有这个宿主有」，换宿主就要重写一遍。
  */
 export function createRequestContextResolver(
@@ -32,14 +32,14 @@ export function createRequestContextResolver(
       parseTenantHeaders(headers)
     },
     anonymous(headers: Headers) {
-      return buildCallContext(headers, null, null)
+      return buildHttpContext(headers, null, null)
     },
     async authenticated(headers: Headers) {
       try {
-        return await buildAuthenticatedCallContext(headers, tokens)
+        return await buildAuthenticatedHttpContext(headers, tokens)
       } catch (error) {
         // 验签失败在旧协议上必须是 JVM 那句 `未登录或令牌已失效`（缺令牌与坏令牌
-        // 同一句）。`buildAuthenticatedCallContext` 是共享能力，报的是平台默认文案
+        // 同一句）。`buildAuthenticatedHttpContext` 是共享能力，报的是平台默认文案
         // `未登录`，所以在**协议适配这一侧**翻译一次 —— 改共享函数会让所有调用方
         // 一起跟着变，而那些调用方没有必须对齐的 JVM 文案。
         if (isPlatformError(error) && error.kind === 'authentication') {

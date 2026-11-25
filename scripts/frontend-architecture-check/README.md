@@ -1,6 +1,6 @@
 # 前端分层门禁（frontend-architecture-check）
 
-页面只渲染，契约归 `shared`，HTTP 默认实现归 `backend`，页面用 `injectService` 取实现。
+页面只渲染，契约归 `shared`，HTTP 默认实现归 `backend`，页面用 `useService` 取实现。
 
 ## 为什么需要它
 
@@ -49,7 +49,7 @@
       "file": "studio/packages/biz/example/frontend/views/example/index.vue",
       "symbol": "ExampleVO",
       "reason": "该页面下一批迁移，接口仍在变动",
-      "plan": "契约稳定后移到 shared/index.ts 并改用 injectService"
+      "plan": "契约稳定后移到 shared/index.ts 并改用 useService"
     }
   ]
 }
@@ -69,7 +69,7 @@ node studio/scripts/frontend-architecture-check/cli.mjs . --json
 # 首批登记：把当前全部违规写进 baseline.json
 node studio/scripts/frontend-architecture-check/cli.mjs . --update-baseline
 # 门禁自身回归（16 条夹具，含 4 条负样本）
-node --test studio/scripts/frontend-architecture-check/index.test.mjs
+node --test studio/scripts/frontend-architecture-check/tests/index.test.mjs
 ```
 
 ## 标准迁移路径
@@ -77,7 +77,7 @@ node --test studio/scripts/frontend-architecture-check/index.test.mjs
 1. 把页面里的模型搬到该功能包 `shared/index.ts`，同时把服务写成抽象类（抽象类即运行时 token）。
 2. 新建 `backend/di.ts`，用 `@Single(Service)` 写 HTTP 默认实现（`import request from '@ui-kit/http'`）。
 3. 清单加 `./shared` 与 `./di` 导出；`virtual:cordis-plugins` 会自动发现 `./di`。
-4. 页面改成 `requireService(Service)`，删除本地的类型与 `request` 引用。
+4. 页面改成 `useService(Service)`，删除本地的类型与 `request` 引用。
 5. 跑门禁与该包测试；删除对应例外。
 
 ## 不做

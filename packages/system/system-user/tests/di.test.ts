@@ -192,7 +192,6 @@ describe('/system/user 的 DI 装配', () => {
   })
 
   test('目录同步的锁来自容器：绑一把永远占用的锁之后同步立刻被拒', async () => {
-    const { root } = await harness()
     /**
      * 「永远占用」的锁：与真实实现同形，但恒返回 `null`。
      *
@@ -206,6 +205,20 @@ describe('/system/user 的 DI 装配', () => {
         return null
       },
     }
+    /**
+     * 为什么是**新容器**而不是在 {@link harness} 那个容器里重绑：
+     * 桥接会在每次 `bindInstance` 之后把已满足依赖的注解 provider 投影成 Cordis 服务
+     * （见 `publishDecoratedProviders`），`@Single()` 的 `MenuCatalogService` 因此在
+     * **绑锁那一刻**就被构造并缓存。Inversify 的单例不跟着后来换的绑定走 —— 这正是上一条
+     * 用例断言的行为 —— 所以同一容器里「先绑真锁、再换忙锁」拿到的仍是真锁。
+     * 新容器 + 一开始就绑忙锁，判据与原来一样硬：实现内部若写死
+     * `new InProcessMenuCatalogLock()`，`synchronize()` 会成功返回，这条立刻红。
+     */
+    const handle = await openTestDatabase(EMPTY_SCHEMA)
+    opened.push(handle)
+    const root = new Context()
+    await root.plugin(InversifyBridge)
+    root.di.bindInstance(GRM_DB, handle.db)
     root.di.bindInstance(MENU_CATALOG_LOCK, alwaysBusy)
     const catalog = root.di.get(MenuCatalogService)
 

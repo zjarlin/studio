@@ -29,13 +29,13 @@
 </template>
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PluginConfigService, type PluginConfigFormData as PluginConfigFormValues, type PluginConfigVO } from '../../../../shared/index.ts'
 
 /** IoT 驱动包配置 表单 */
 defineOptions({ name: 'PluginConfigForm' })
 
-const pluginService = requireService(PluginConfigService)
+const pluginService = useService(PluginConfigService)
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 

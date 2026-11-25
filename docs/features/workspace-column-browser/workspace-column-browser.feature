@@ -88,5 +88,5 @@ Feature: 工作台双栏导航
 ```bash
 cd ui && npm run test:workspace-explorer:types && npm run test:workspace-explorer:browser
 node --test studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs
-node --test studio/packages/common/column-browser/frontend/columns.test.mjs
+node --test studio/packages/common/finder/frontend/columns.test.mjs
 ```

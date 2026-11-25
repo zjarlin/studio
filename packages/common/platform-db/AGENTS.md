@@ -9,7 +9,7 @@
 
 - `@zjarlin/system-database` 的迁移引擎（Flyway 兼容层、`sql ?` → `$n` 的方言转换）；
 - 宿主启动门禁 `backend-ts/src/database/runtime.ts`（migrate → connect → prepare → listen）；
-- 浏览器形态里那份 sql.js 内存库的**句柄来源**（`backend-ts/src/browser-runtime.ts`）。
+- 宿主建 sql.js 内存库的那条装配（`backend-ts/src/database/runtime.ts` 与契约测试夹具）。
 
 **不用它**：任何业务读写。业务走 `@zjarlin/grm-db` 的模型与端口
 （`queries` / `reads` / `inserts` / `updates` / `deletes` / `pages`），
@@ -67,8 +67,9 @@ $ grep -rn 'DB_CONNECTION\|ctx.db\b\|\.plugin(Db,' --include='*.ts' studio/packa
 
 ## pg 为什么是动态 import
 
-`backend/drivers/index.ts` 在浏览器图里（`browser-runtime.ts` 静态 import `sqljsDriver`）。
-静态 `import { Pool } from 'pg'` 会让整个产物失败，实测（okm252，`bun build --target=browser`）：
+`backend/drivers/index.ts` 要能被**任何运行时**加载：它自己的入口同时导出 sql.js 驱动，
+而只交付 SQLite 的宿主（单机包、契约测试）不该因为一句顶层 import 就被迫装上 `pg`。
+静态 `import { Pool } from 'pg'` 会让这类加载在模块求值期就要 Node 内置模块，实测（okm252，`bun build --target=browser`）：
 
 ```
 error: Browser build cannot require() Node.js builtin: "util/types"

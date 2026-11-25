@@ -1,4 +1,4 @@
-import { platformError, type CallContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'
@@ -17,13 +17,13 @@ export function parseTenantHeaders(headers: Headers): {
 }
 
 /** 从 Bearer 令牌恢复登录主体，并合并同一套租户边界规则。 */
-export async function buildAuthenticatedCallContext(
+export async function buildAuthenticatedHttpContext(
   headers: Headers,
   tokens: Pick<JwtTokenService, 'verifyAccess'>,
-): Promise<CallContext> {
+): Promise<HttpContext> {
   const token = bearerToken(headers)
   if (token === null) {
-    return buildCallContext(headers, null, null)
+    return buildHttpContext(headers, null, null)
   }
   let principal: LoginPrincipal
   try {
@@ -31,25 +31,25 @@ export async function buildAuthenticatedCallContext(
   } catch {
     throw platformError('authentication', '未登录')
   }
-  return buildCallContext(headers, principal, token)
+  return buildHttpContext(headers, principal, token)
 }
 
 /** 应用与 Kotlin 拦截器一致的租户边界判断，并生成后续业务共用上下文。 */
-export function buildCallContext(
+export function buildHttpContext(
   headers: Headers,
   principal: LoginPrincipal | null,
   accessToken: string | null,
-): CallContext {
-  return buildCallContextFromTenant(headers, principal, accessToken, parseTenantHeaders(headers))
+): HttpContext {
+  return buildHttpContextFromTenant(headers, principal, accessToken, parseTenantHeaders(headers))
 }
 
 /** 使用调用方已解析的租户请求头构造上下文，避免每次请求重复解析。 */
-export function buildCallContextFromTenant(
+export function buildHttpContextFromTenant(
   headers: Headers,
   principal: LoginPrincipal | null,
   accessToken: string | null,
   tenant: ReturnType<typeof parseTenantHeaders>,
-): CallContext {
+): HttpContext {
   if (principal !== null && tenant.tenantId !== null && tenant.tenantId !== principal.tenantId) {
     throw platformError('authorization', '您无权访问该租户的数据')
   }

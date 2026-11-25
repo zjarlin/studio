@@ -70,6 +70,7 @@
         </div>
         <el-form v-if="state.connectionSchema(active)" label-position="top">
           <SchemaFields
+            :sample="state.bindingSample.value"
             :key="`${renderRevision}:${active.key}:${active.capabilityKey}`"
             v-model="active.configuration"
             :schema="state.connectionSchema(active)!"
@@ -170,6 +171,7 @@
             label-position="top"
           >
             <SchemaFields
+              :sample="state.bindingSample.value"
               :key="`${renderRevision}:${thing.key}:${thing.capabilityKey}`"
               v-model="thing.configuration"
               :schema="state.bindingSchema(thing)!"
@@ -219,10 +221,10 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, provide, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import type { WorkspaceOwner } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import SchemaFields from './SchemaFields.vue'
 import ProtocolPreview from './ProtocolPreview.vue'
 import { useIngestionConfiguration } from './useIngestionConfiguration'
@@ -235,7 +237,6 @@ const props = defineProps<{
 const { t } = useI18n()
 const genericKey = '__generic_mapping__'
 const state = useIngestionConfiguration(props.owner)
-provide('ingestionSample', () => state.bindingSample.value)
 const active = state.active
 const root = ref<HTMLElement>()
 const renderRevision = ref(0)

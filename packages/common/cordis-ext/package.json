@@ -10,6 +10,7 @@
     "./backend": "./backend/index.ts",
     "./frontend": "./frontend/index.ts",
     "./frontend/vue": "./frontend/vue.ts",
+    "./frontend/vue-app": "./frontend/vue-app.ts",
     "./resolver": "./resolver.ts",
     "./container": "./container.ts"
   },

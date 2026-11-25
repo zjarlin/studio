@@ -73,14 +73,16 @@ for (const prefix of [...new Set([...iconNames].map((name) => name.split(':')[0]
   icons.push({ url, sha256: crypto.createHash('sha256').update(source).digest('hex'), data })
 }
 const sourcePaths = [
-  'studio/packages/common/ui-kit/frontend/locales/index.ts',
-  'studio/packages/common/ui-kit/frontend/locales/zh-CN.ts',
-  'studio/packages/common/ui-kit/frontend/features/account/messages.ts',
-  'studio/packages/common/ui-kit/frontend/locales/page-messages.ts',
+  // 词条与端口键都已独立成 `@zjarlin/i18n` 包（ui-kit 不再转发，旧路径删了就是删了）。
+  'studio/packages/common/i18n/frontend/messages/index.ts',
+  'studio/packages/common/i18n/frontend/messages/zh-CN.ts',
+  'studio/packages/common/i18n/frontend/messages/account.ts',
+  'studio/packages/common/i18n/frontend/messages/page.ts',
   // 端口键与唯一的解析接缝（零依赖：不把 Cordis / Inversify 打进每个图元包）。
-  'studio/packages/common/ui-kit/shared/i18n.ts',
+  'studio/packages/common/i18n/shared/index.ts',
   'studio/packages/common/ui-kit/shared/icon-renderer.ts',
   'studio/packages/common/cordis-ext/resolver.ts',
+  'studio/packages/common/cordis-ext/frontend/vue.ts',
   'studio/packages/common/cordis-ext/backend/resolver.ts',
   'studio/packages/common/cordis-ext/backend/tokens.ts',
   ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/frontend/styles/${name}.css`)
@@ -185,10 +187,11 @@ ${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/
 import { createI18n } from 'vue-i18n'
 import { addCollection, renderSVG, scan } from '@iconify/iconify'
 import Page from '../${child}'
-import { copyMessages } from '../studio/packages/common/ui-kit/frontend/locales/index.ts'
-import { messages as pageMessages } from '../studio/packages/common/ui-kit/frontend/locales/page-messages.ts'
+import { copyMessages } from '../studio/packages/common/i18n/frontend/messages/index.ts'
+import { messages as pageMessages } from '../studio/packages/common/i18n/frontend/messages/page.ts'
 import { createStaticResolver, installServiceResolver } from '../studio/packages/common/cordis-ext/resolver.ts'
-import { HOST_I18N } from '../studio/packages/common/ui-kit/shared/i18n.ts'
+import { useResolverScope } from '../studio/packages/common/cordis-ext/frontend/vue.ts'
+import { HOST_I18N } from '../studio/packages/common/i18n/shared/index.ts'
 import { HOST_ICON_RENDERER } from '../studio/packages/common/ui-kit/shared/icon-renderer.ts'
 ${needsHostAuth ? `import { HOST_AUTH } from '../${authContract}'` : ''}
 ${needsPermission ? `import { createPermissionChecks, HOST_PERMISSION } from '../${permissionPolicy}'
@@ -266,10 +269,12 @@ onMounted(async () => {
 })
 onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapshot();' : ''} ${dataProviders.dict || dataProviders.user ? 'clearDataProviders();' : ''} ${needsHostAuth ? 'hostTenantId = undefined; hostVisitTenantId = undefined; hostHasSession = false; hostSessionRevision.value = 0;' : ''} })` : ''}
 // 沙箱内的端口消费者共用这份绑定表。
-installServiceResolver(createStaticResolver([
+const resolver = createStaticResolver([
   [HOST_I18N, { translate: (key: string) => String(i18n.global.t(key)), locale: () => 'zh-CN' }],
   [HOST_ICON_RENDERER, { renderSVG }]${needsHostAuth ? ',\n  [HOST_AUTH, hostAuthPort]' : ''}${needsPermission ? ',\n  [HOST_PERMISSION, hostPermissionPort]' : ''}${dataProviders.dict ? ',\n  [HOST_DICT, dictPort]' : ''}${dataProviders.user ? ',\n  [HOST_USER, userPort]' : ''}
-]))
+])
+useResolverScope(resolver)
+onUnmounted(installServiceResolver(resolver))
 for (const collection of ${JSON.stringify(icons.map((item) => item.data))}) { addCollection(collection) }
 onMounted(() => scan())
 ${needsPinia ? 'onUnmounted(() => disposePinia(pinia))' : ''}
@@ -280,5 +285,5 @@ pack.files.push({ path: wrapper, content: source })
 pack.entry = wrapper
 for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules', name, 'package.json'), 'utf8')).version }
 fs.writeFileSync(file, JSON.stringify(pack))
-fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/frontend/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: permissionPolicy, initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
+fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/i18n/frontend/messages/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: permissionPolicy, initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
 console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: resolvedCssNames.size, icons: iconNames.size }))

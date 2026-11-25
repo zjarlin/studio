@@ -20,8 +20,8 @@
 装 = 绑、卸 = 解绑。`backend/di.ts` 已退化为「默认实现从哪来」的导出点，不再声明 provider ——
 `@Single` 是启动期全局清单，与 Fiber 无关，用它注册会让「市场里卸载」只剩标签变化。
 
-页面用 `useService(token)` 判断「服务在不在」（返回 `ComputedRef`，随装卸重算）；
-`injectService(token)` 只在 `setup` 读一次，卸载后仍握着失效实例。前端不引入
+页面用 `useService(token, { reactive: true })` 判断「服务在不在」（返回 `ComputedRef`，随装卸重算）；
+不带 `reactive` 的 `useService` 只在 `setup` 读一次，卸载后仍握着失效实例。前端不引入
 `@deepseek-ai/cordis`、`@ui-kit/http` 或任何 `backend/*`。
 
 `backend/local.ts`、`backend/remote.ts`、`backend/provider.ts` 是实现入口。宿主在后端装配
@@ -251,7 +251,7 @@ app.use(
 | `translate` / `mobile` | 共享壳中文词表 / 桌面版式 | 文案兜底与视口假设 |
 
 它自带一个**只服务于本功能**的容器，把 `HOST_DICT` / `HOST_I18N` / `HOST_PERMISSION` /
-`HOST_VIEWPORT` / `UPLOAD_FILE_API` 绑成能跑的最小实现 —— 消费方**不需要**先装
+`HOST_VIEWPORT` / `UploadFileApi` 绑成能跑的最小实现 —— 消费方**不需要**先装
 `@zjarlin/cordis-ext`、`system-dict`、`system-permission`。上传在独立形态下会明确报错
 （「独立模式未配置文件上传」），不会毫无反应。
 

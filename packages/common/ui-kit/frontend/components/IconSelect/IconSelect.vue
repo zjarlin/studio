@@ -3,7 +3,7 @@ import { ElOption, ElSelect } from 'element-plus'
 import { Icon } from '../Icon'
 import { iconOptions } from '../Icon/icons'
 // 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
-import { useI18n } from '@ui-kit/host'
+import { useI18n } from '@zjarlin/i18n/host'
 
 defineOptions({ name: 'IconSelect' })
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 前端分层门禁入口：`.vue` 里不许有类型/模型/接口定义，也不许自己发请求；
-// 页面一律 `injectService(shared token)`，HTTP 默认实现在各包 `backend/`。
+// 页面一律 `useService(shared token)`（可选能力加 `{ optional: true }`），HTTP 默认实现在各包 `backend/`。
 //
 // 用法（在应用仓库根）：
 //   node studio/scripts/frontend-architecture-check/cli.mjs [appRoot] [--json] [--update-baseline]
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { existsSync, writeFileSync } from 'node:fs'
 import {
   checkHostTokenOwnership,
+  checkVueInjection,
   checkVueTypes,
   checkVueTransport,
   checkPackageServiceContract,
@@ -30,6 +31,7 @@ if (!existsSync(join(appRoot, 'studio', 'packages'))) {
 
 const findings = [
   ...checkHostTokenOwnership(appRoot),
+  ...checkVueInjection(appRoot),
   ...checkVueTypes(appRoot),
   ...checkVueTransport(appRoot),
   ...checkPackageServiceContract(appRoot),
@@ -56,7 +58,7 @@ if (updateBaseline) {
         file: item.file,
         ...(item.symbol ? { symbol: item.symbol } : {}),
         reason: '首批登记：整改进行中',
-        plan: '按 docs/features/frontend-layering 逐包迁移到 shared + backend + injectService'
+        plan: '按 docs/features/frontend-layering 逐包迁移到 shared + backend + useService'
       })
     }
   }

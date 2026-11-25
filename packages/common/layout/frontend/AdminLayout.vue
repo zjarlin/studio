@@ -1,45 +1,41 @@
 <script setup lang="ts">
-import { computed, inject, provide, ref, watch, type ComputedRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { appConfig, settings } from '@ui-kit/host/config'
-import { getVisitTenantId, getSessionState } from '@zjarlin/system-auth/session'
-import { t } from '@ui-kit/locales/index.ts'
-import { homePage } from '@ui-kit/host/router'
-import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
 import type { NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
+import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
+import { appConfig, settings } from '@ui-kit/host/config'
+import { homePage } from '@ui-kit/host/router'
+import { bindScopedService, useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { t } from '@zjarlin/i18n/messages'
+import { providePageAgent } from '@zjarlin/page-agent'
+import { getSessionState, getVisitTenantId } from '@zjarlin/system-auth/session'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import SettingsDrawer from './SettingsDrawer.vue'
 import TagsView from './TagsView.vue'
 import { cacheKeyOf, cacheQueryKeysOf, tabKeyOf } from './pageTabs.mjs'
 import { usePageTabs } from './usePageTabs.ts'
-import SettingsDrawer from './SettingsDrawer.vue'
-import { providePageAgent } from '@zjarlin/page-agent'
 // 壳的四块结构各自一个文件：侧栏（ShellSidebar）/ 顶栏（ShellHeader）/
 // 页脚（ShellFooter）只负责渲染，状态收在本文件与 useShellLayout。
-import ShellSidebar from './ShellSidebar.vue'
-import ShellHeader from './ShellHeader.vue'
 import ShellFooter from './ShellFooter.vue'
-import { LAYOUT_SESSION, useLayoutSession, useShellLayout } from './useShellLayout.ts'
-import { toMenuItems } from './menuItems.ts'
+import ShellHeader from './ShellHeader.vue'
+import ShellSidebar from './ShellSidebar.vue'
 import {
-    LAYOUT_HEADER_SLOT,
-    LAYOUT_REGISTRY_KEY,
+    LayoutHeaderContribution,
     MENU_ITEMS,
     OPEN_SETTINGS,
-    LAYOUT_SIDEBAR_MENU_ADMIN_SLOT,
-    LAYOUT_SIDEBAR_MENU_SORT_SLOT,
-    useLayoutSlot,
+    SidebarMenuAdminContribution,
+    SidebarMenuSortContribution,
     type SidebarMenuAdminHandle,
     type SidebarMenuSort,
 } from './extensions.ts'
+import { toMenuItems } from './menuItems.ts'
+import { useLayoutSession, useShellLayout } from './useShellLayout.ts'
 
-const layoutRegistry = inject(LAYOUT_REGISTRY_KEY)
-if (!layoutRegistry) {
-    throw new Error('布局注册表未安装：需先装载 layout/runtime 与 layout/vue-host 插件')
-}
+const props = defineProps<{ session?: ReturnType<typeof useLayoutSession> }>()
 
-const { navigation, navigationError, refreshNavigation, title, pageTitle } = inject(LAYOUT_SESSION, useLayoutSession, true)
+const { navigation, navigationError, refreshNavigation, title, pageTitle } = props.session ?? useLayoutSession()
 // 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu；导航树到菜单项的映射见 ./menuItems，
 // 且由 SessionLayout 算好后经 MENU_ITEMS 注入 —— 移动壳读的是同一个计算值。
-const injectedMenuItems = inject<ComputedRef<MenuItem[]> | null>(MENU_ITEMS, null)
+const injectedMenuItems = useService(MENU_ITEMS, { optional: true })
 const menuItems = injectedMenuItems ?? computed<MenuItem[]>(() => toMenuItems(navigation.value))
 // 菜单被编辑、用户点重试：必须重取身份/权限，不能复用内存里那份。
 const reloadNavigation = () => refreshNavigation({ reload: true })
@@ -50,7 +46,8 @@ const readOnlyMenuSort: SidebarMenuSort = {
     move: () => undefined
 }
 const menuSort = ref<SidebarMenuSort>(readOnlyMenuSort)
-const sortExtensions = useLayoutSlot(layoutRegistry, LAYOUT_SIDEBAR_MENU_SORT_SLOT)
+// `useAll` 已按 `order` 升序；排序扩展只有第一个生效，其余的是被遮蔽的实现。
+const sortExtensions = useAll(SidebarMenuSortContribution)
 watch(
     () => sortExtensions.value[0],
     (contribution) => {
@@ -60,7 +57,7 @@ watch(
 )
 const sidebarMenuAdminRef = ref<SidebarMenuAdminHandle>()
 const openContextMenu = (item: MenuItem, event: MouseEvent) =>
-  sidebarMenuAdminRef.value?.open(item, event)
+    sidebarMenuAdminRef.value?.open(item, event)
 
 providePageAgent()
 const agentIdentity = computed(() => {
@@ -78,14 +75,10 @@ const showNavigationAlert = computed(
         !menuAccessPending.value &&
         !((route.name === 'not-found' || route.name === 'app-entry') && menuAssemblyError.value)
 )
-// 顶栏业务组件由功能包注册；组件自身负责权限与数据可见性。
-const headerExtensions = useLayoutSlot(layoutRegistry, LAYOUT_HEADER_SLOT)
-const headerContributions = computed(() =>
-    [...headerExtensions.value].sort(
-        (left, right) => (left.order ?? 0) - (right.order ?? 0),
-    ),
-)
-const adminExtensions = useLayoutSlot(layoutRegistry, LAYOUT_SIDEBAR_MENU_ADMIN_SLOT)
+// 顶栏业务组件由功能包贡献；组件自身负责权限与数据可见性。
+// 顺序已由 `useAll` 按 `order` 排好，壳不再自己排一次。
+const headerContributions = useAll<LayoutHeaderContribution>(LayoutHeaderContribution)
+const adminExtensions = useAll(SidebarMenuAdminContribution)
 const sidebarMenuAdmin = computed(() => adminExtensions.value[0]?.component)
 const { collapsed, isMobile, mobileMenuOpen, fullscreen, toggleMenu, toggleFullscreen, closeMobileMenu } =
     useShellLayout()
@@ -136,8 +129,7 @@ function openSettings(tab = 'appearance') {
     settingsTab.value = tab
     settingsVisible.value = true
 }
-provide(OPEN_SETTINGS, openSettings)
-provide('openSettings', openSettings)
+bindScopedService(OPEN_SETTINGS, openSettings)
 
 </script>
 
@@ -151,11 +143,10 @@ provide('openSettings', openSettings)
             @select="(id: string) => router.push(id)" @move="menuSort.move" @contextmenu="openContextMenu" />
 
         <div class="app-main">
-            <ShellHeader :header-contributions="headerContributions" :collapsed="collapsed" :is-mobile="isMobile" :fullscreen="fullscreen"
-                :show-breadcrumb="settings.showBreadcrumb"
-                :route-path="route.path" :route-full-path="route.fullPath" :page-title="pageTitle"
-                :agent-identity="agentIdentity" @toggle-menu="toggleMenu" @toggle-fullscreen="toggleFullscreen"
-                @open-settings="openSettings()" />
+            <ShellHeader :header-contributions="headerContributions" :collapsed="collapsed" :is-mobile="isMobile"
+                :fullscreen="fullscreen" :show-breadcrumb="settings.showBreadcrumb" :route-path="route.path"
+                :route-full-path="route.fullPath" :page-title="pageTitle" :agent-identity="agentIdentity"
+                @toggle-menu="toggleMenu" @toggle-fullscreen="toggleFullscreen" @open-settings="openSettings()" />
 
             <TagsView v-if="settings.showTagsView" :tabs="tabs" :pinned-key="tabKeyOf(homePage?.path)"
                 :show-icons="settings.showTagsIcon" :active-key="tabKeyOf(route.path)" @close="closeTab"

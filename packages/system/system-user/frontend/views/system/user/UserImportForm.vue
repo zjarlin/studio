@@ -40,13 +40,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { UploadRequestOptions } from 'element-plus'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import download from '@ui-kit/utils/download'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { user } = resolveSystemServices(inject)
+const { user } = resolveSystemServices()
 
 defineOptions({ name: 'SystemUserImportForm' })
 

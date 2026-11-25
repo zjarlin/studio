@@ -127,8 +127,8 @@ export interface DbConnectOptions {
    *
    * 与 `platform-db` 的 `DbConnectOptions.sqlJsDatabase` 是同一条实测结论，
    * 名字不同只是因为它是另一个包的契约：
-   * 「前后端不分离」的浏览器形态里同一个页面只有**一份**内存库，
-   * 迁移（走 `platform-db` / TypeORM）、业务读写（走这里）、导出都必须落在它上面。
+   * sql.js 形态（契约测试、单机 SQLite 交付）里只有**一份**内存库，
+   * 迁移（走 `platform-db`）、业务读写（走这里）、导出都必须落在它上面。
    * 各建一份的后果是「迁移成功但业务表 no such table」，而两边各自都自洽。
    *
    * 类型是 `unknown` 而不是 import `sql.js` 的类型：本包刻意不依赖 `sql.js`

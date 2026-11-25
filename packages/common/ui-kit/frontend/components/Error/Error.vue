@@ -3,7 +3,7 @@ import pageError from '../../assets/svgs/404.svg'
 import networkError from '../../assets/svgs/500.svg'
 import noPermission from '../../assets/svgs/403.svg'
 import { propTypes } from '../../utils/propTypes'
-import { useI18n } from '../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 import type { ErrorMap, ErrorType } from './types'
 
 defineOptions({ name: 'Error' })

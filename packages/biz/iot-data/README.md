@@ -71,7 +71,7 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 
 宿主的 `cordisPlugins()` 会自动加载本包导出的 `./di`。HTTP 实现通过
 `@Single(IOT_DEVICE_DATA_SERVICE)` 注册 `IotDeviceDataService<T>`，再由 `InversifyBridge` 转成 Cordis 服务。页面直接在
-`<script setup>` 中调用通用 `injectService(IOT_DEVICE_DATA_SERVICE)`；缺少宿主服务时保持
+`<script setup>` 中调用通用 `useService(IOT_DEVICE_DATA_SERVICE, { optional: true })`；缺少宿主服务时保持
 空数据，不在共享 resolver 中统一抛异常。Vue 只接入一次通用 resolver，业务服务不调用
 `app.provide()`。
 
@@ -106,7 +106,7 @@ node studio/scripts/feature-package-check/cli.mjs
 cd ui && npm run typecheck
 
 # 功能包门禁的夹具回归
-node --test studio/scripts/feature-package-check/index.test.mjs
+node --test studio/scripts/feature-package-check/tests/index.test.mjs
 ```
 
 本包**没有 `*.test.mjs`**：三个文件都是 Vue 单文件组件与一个薄 API 模块，

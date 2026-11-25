@@ -37,18 +37,21 @@
 `App.vue` 手工传组件：
 
 ```ts
-ctx.layout.register(LAYOUT_SIDEBAR_MENU_ADMIN_SLOT, {
-  id: 'system-user/sidebar-menu-admin',
-  component: SidebarMenuAdminLayer,      // ContextMenu + 同一张 MenuForm
-})
-ctx.layout.register(LAYOUT_SIDEBAR_MENU_SORT_SLOT, {
-  id: 'system-user/sidebar-menu-sort',
-  create: useSidebarMenuSort,            // 由布局 Fiber 传入 onSaved
-})
+class SidebarMenuAdminContributionImpl extends SidebarMenuAdminContribution {
+  readonly id = 'system-user/sidebar-menu-admin'
+  readonly component = SidebarMenuAdminLayer  // ContextMenu + 同一张 MenuForm
+}
+class SidebarMenuSortContributionImpl extends SidebarMenuSortContribution {
+  readonly id = 'system-user/sidebar-menu-sort'
+  readonly create = useSidebarMenuSort        // 由布局 Fiber 传入 onSaved
+}
+
+ctx.di.contribute(SidebarMenuAdminContribution, new SidebarMenuAdminContributionImpl())
+ctx.di.contribute(SidebarMenuSortContribution, new SidebarMenuSortContributionImpl())
 ```
 
-`AdminLayout.vue` 只从布局注册表取这两项；没有该插件时导航保持只读，也没有右键管理动作。
-`@zjarlin/layout` 只提供这两个扩展点的**接口**，不承载实现。
+`AdminLayout.vue` 只用 `useAll(token)` 从容器取这两项；没有该插件时导航保持只读，也没有右键管理动作。
+`@zjarlin/layout` 只提供这两个扩展点的**抽象类**（`interface` 会被擦除，不能当容器查询键），不承载实现。
 
 ## 宿主端口与边界
 
@@ -66,7 +69,7 @@ ctx.layout.register(LAYOUT_SIDEBAR_MENU_SORT_SLOT, {
   视图管理与侧栏右键共用的唯一实现。
 - **刷新**：`SidebarMenuAdminLayer` 的 `onSaved` 由 `AdminLayout` 注入 `reloadNavigation`
   （重取菜单与权限身份）；排序同理，保存成功才刷新，失败保留原顺序。
-- **排序请求**：`useSidebarMenuSort` 通过注入的 `resolveSystemServices(inject).menu.moveMenu()`
+- **排序请求**：`useSidebarMenuSort` 通过注入的 `resolveSystemServices().menu.moveMenu()`
   调 `PUT /system/menu/move`，只接受同级前后移动；保存期间禁止重入。
 - **分组请求**：系统菜单用 `menu.changeParent({ nodeId, parentId })`（`parentId: 0` 是归根，
   与 `update` 的 `0` 方向相反，后端 `MenuTreeWriteService` 已标明）；运行期资源改用

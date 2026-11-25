@@ -3,7 +3,7 @@ import { checkPermi, message } from '@ui-kit/host'
 import { createTranslator } from '@zjarlin/i18n/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarMenuTarget } from './types'
@@ -58,7 +58,7 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
   const { menu } = resolveSystemServices()
   // 运行期资源的登记读写走它自己的契约；没装这个包时 `undefined`，
   // 只有真正对运行期资源分组时才会用到，因此不做启动期强校验。
-  const runtimeCrud = injectService<RuntimeCrudService>(RuntimeCrudService)
+  const runtimeCrud = useService<RuntimeCrudService>(RuntimeCrudService, { optional: true })
   const translate = createTranslator()
   const zh = sidebarMenuAdminMessages['zh-CN'] as Record<string, string>
   const tr = (key: keyof (typeof sidebarMenuAdminMessages)['zh-CN']): string =>

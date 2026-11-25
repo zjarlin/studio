@@ -69,7 +69,7 @@
 
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/chart-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/chart-widgets/chart-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/chart-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:chart-widgets:model
 ```

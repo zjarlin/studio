@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
 import { accountState, logout } from '@ui-kit/features/account/account'
-import { t } from '@ui-kit/locales'
+import { t } from '@zjarlin/i18n/messages'
 
 const router = useRouter()
 const busy = ref(false)

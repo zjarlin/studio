@@ -3,9 +3,9 @@
  *
  * ## 为什么用 `crypto.subtle` 而不是 `node:crypto`
  *
- * 本包的宿主有两种形态：`backend-ts`（Bun）与「前后端不分离」的单机包
- * （同一份代码可能在浏览器里被 import 到）。`node:crypto` 在后者是**编译期**
- * 就解析不到的东西；`globalThis.crypto.subtle` 两边都有（Bun 与所有现代浏览器）。
+ * 本包的宿主不止一种：`backend-ts`（Bun）与前端构建图（浏览器验收夹具、契约测试
+ * 都会直接 import 它）。`node:crypto` 在后一类宿主里是**编译期**就解析不到的东西；
+ * `globalThis.crypto.subtle` 两边都有（Bun 与所有现代浏览器）。
  *
  * ## 与 JVM 的一处偏差：整份进内存
  *

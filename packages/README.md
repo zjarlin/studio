@@ -19,13 +19,13 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件（含兜底页 `RouteFallback`）、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
 | `@zjarlin/layout` | `common/layout` | 管理后台布局：侧栏、顶栏、页签、设置抽屉、首页装配态与页面缓存 | `.`、`./*` | ✅ | — |
-| `@zjarlin/column-browser` | `common/column-browser` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`ColumnBrowser`、`ColumnNode`）、`./frontend/columns.mjs` | ✅ | — |
+| `@zjarlin/finder` | `common/finder` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`Finder`、`FinderNode`）、`./frontend/columns.mjs` | ✅ | — |
 | `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
 | `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心与自治 Cordis 插件：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`、`./di`、`./shared` | ✅ | — |
 | `@zjarlin/login-ui` | `biz/login-ui` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |
 | `@zjarlin/permission-meta` | `common/permission-meta` | 编译期采集 `v-meta` 生成权限元树、注入 `v-permission-meta`；`pageCatalog()` 做页面发现与菜单采集 | `./vite`、`./meta`、`./runtime`、`./page-catalog-plugin`、`./menu-catalog` | ✅ | — |
-| `@zjarlin/plugin-market` | `common/plugin-market` | Cordis 前端微内核、Vue 生命周期桥接与 VS Code 风格内置插件市场 | `.`、`./pages`、`./frontend/*` | — | ✅ |
+| `@zjarlin/plugin-market` | `common/plugin-market` | Cordis 前端微内核与 VS Code 风格内置插件市场 | `.`、`./pages`、`./frontend/*` | — | ✅ |
 | `@zjarlin/element-picker` | `common/element-picker` | 元素拾取 → 源码定位（编译期写 `data-source-loc`，运行期 Chrome 式拾取器） | `./vite`、`./location`、`./browser`、`./editor-bridge` | — | — |
 | `@zjarlin/devtools` | `common/devtools` | 生产构建可用的 Vue DevTools：页内 iframe 面板 + 元素拾取浮条（入口默认隐藏，按浏览器偏好记住） | `./vite`（拷贝官方客户端）、`./runtime`（注册钩子）、`./DevToolsSection.vue` | — | — |
 | `@zjarlin/online-openapi-ui` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
@@ -34,7 +34,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
 | `@zjarlin/axios-configuration` | `common/axios-configuration` | 请求配置面板：路径 + 请求头 + Query + JSON body，经宿主注入的客户端发送 | `.`、`./AxiosConfigPanel.vue`、`./model`、`./messages` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
-| `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` | — | — |
+| `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 | `@zjarlin/tree-kit` | `common/tree-kit` | 与领域无关的树能力（Node/浏览器通用）：平铺列表↔树、遍历、查找、过滤、映射、按 id 摘子树、`el-tree` 默认字段映射；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
@@ -77,7 +77,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/scada-3d` | `biz/scada-3d` | 组态文字生成三维：工业场景 DSL 编译与 three.js 视口 +「文字生成 3D」页 | `@zjarlin/scada-host`、`@zjarlin/scada-kernel` | ✅ | ✅ |
 | `@zjarlin/scada-flow` | `biz/scada-flow` | 组态流程画布：节点式流程的编辑与呈现 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel` | ✅ | — |
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 组态运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域 +「首页」「个人中心」「已发布页面」 | `@zjarlin/scada-editor`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | ✅ |
-| `@zjarlin/scada-ui` | `biz/scada-ui` | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 | `@zjarlin/scada-editor`、`@zjarlin/scada-runtime`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-flow`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/column-browser`、`@zjarlin/icon-rail`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/scada-ui` | `biz/scada-ui` | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 | `@zjarlin/scada-editor`、`@zjarlin/scada-runtime`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-flow`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/finder`、`@zjarlin/icon-rail`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 
 `biz/iot-overview`、`biz/iot-assembly`、`biz/iot-driver`、`biz/iot-alert`、`biz/iot-rule`、
 
@@ -202,8 +202,8 @@ pnpm test              # openapi-workbench + permission-meta + cli + feature-pac
 pnpm typecheck         # openapi-workbench + permission-meta
 
 # 单个包的纯函数测试
-node --test packages/common/runtime-crud/frontend/controller.test.mjs
-node --test packages/biz/scada-kernel/frontend/graphics/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包内
+node --test studio/packages/common/runtime-crud/tests/controller.test.mjs
+node --test packages/biz/scada-kernel/tests/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包的 tests/ 内
 
 # 宿主侧（页面包的真实入口）
 cd ../ui

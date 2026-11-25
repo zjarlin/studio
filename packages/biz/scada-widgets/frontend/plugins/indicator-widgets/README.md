@@ -75,8 +75,8 @@
 
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/indicator-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/indicator-widgets/indicator-widgets.test.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/widget-contract.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/indicator-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/widget-contract.test.mjs
 # 在 ui/ 下等价入口
 npm run test:indicator-widgets:model
 npm run test:widget-contract:model

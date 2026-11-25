@@ -142,11 +142,10 @@ async function platformConnectOptions(
     // sql.js 方言要两样东西，都是**装配处**才能回答的：
     // - 建库工厂：`sql.js` 的 wasm 从哪来随宿主而异（Vite 的 ?url / CDN / 内联），
     //   `platform-db` 刻意不 import 它；
-    // - 文件读写端口：驱动不 import `node:fs`（那会让浏览器产物拿到 undefined，
-    //   缺陷只在写盘那一刻才炸）。
+    // - 文件读写端口：驱动不 import `node:fs`（那会让没有文件系统的宿主拿到
+    //   undefined，缺陷只在写盘那一刻才炸）。
     //
-    // 浏览器走 `backend-ts/src/browser-runtime.ts`：它自己建库、传 `sqlJsDatabase`
-    // 句柄，不经过这里。
+    // 契约测试与内存库形态自己建库、直接传 `sqlJsDatabase` 句柄，不经过这里。
     const sqlJs = options.sqlJs ?? (await initSqlJs())
     const base = { ...common, sqlJs } as DbConnectOptions
     if (options.location === undefined) return base

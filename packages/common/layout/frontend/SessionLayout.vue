@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed } from 'vue'
+import { bindScopedService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useRoute } from 'vue-router'
 import AdminLayout from './AdminLayout.vue'
 import MobileLayout from './MobileLayout.vue'
 import { toMenuItems } from './menuItems.ts'
 import { MENU_ITEMS } from './extensions.ts'
-import { LAYOUT_SESSION, useLayoutSession } from './useShellLayout.ts'
+import { useLayoutSession } from './useShellLayout.ts'
 
 const route = useRoute()
-// 会话只建一次：`inject` 读不到本组件自己 `provide` 的东西（Vue 只沿父链解析），
-// 所以这里必须用局部变量传给 `provide`，否则移动壳拿到的是第二套导航装配。
 const session = useLayoutSession()
-provide(LAYOUT_SESSION, session)
 
 // 选壳有两个来源，优先级分明：
 // 1. `route.meta.mobileScreen`（构建期从 `v-meta="{ mobileScreen: true }"` 采集，见 `ui/src/router.ts`）——
@@ -27,13 +25,13 @@ const isMobilePage = computed(() => {
 })
 
 // 菜单项只算一次，两个壳都读这一份：后台侧栏把它交给 ShellSidebar，
-// 移动壳的导航条（若注册）inject 的也是它。移动端因此没有「自己的遍历」，
+// 移动壳的导航条（若注册）读的也是它。移动端因此没有「自己的遍历」，
 // 也就不可能出现「PC 显示了、手机上却不显示」的第二套显隐规则。
-provide(MENU_ITEMS, computed(() => toMenuItems(session.navigation?.value ?? [])))
+bindScopedService(MENU_ITEMS, computed(() => toMenuItems(session.navigation?.value ?? [])))
 </script>
 
 <template>
   <RouterView v-if="!route.matched.length || route.name === 'not-found' || route.name === 'app-entry'" />
   <MobileLayout v-else-if="isMobilePage" />
-  <AdminLayout v-else />
+  <AdminLayout v-else :session="session" />
 </template>

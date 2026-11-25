@@ -2,7 +2,7 @@
  * 驱动功能包的 HTTP 默认实现。
  *
  * 传输层从容器注入（`HOST_REQUEST_CLIENT`），功能包不再持模块级请求单例：
- * 应用壳、独立预览、截图夹具各绑一份，页面用 `requireService` 取。
+ * 应用壳、独立预览、截图夹具各绑一份，页面用 `useService` 取。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/frontend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'

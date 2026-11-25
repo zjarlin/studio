@@ -60,8 +60,9 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { useMessage, useI18n } from '@ui-kit/host'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useMessage } from '@ui-kit/host'
+import { useI18n } from '@zjarlin/i18n/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { categorySource, excludeSubtree, filterCategoryNode, parentIdOf } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
@@ -73,7 +74,7 @@ const props = defineProps<{ kind: CategoryKind }>()
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
 const { t } = useI18n()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true })
 
 const source = computed(() => service ? categorySource(service, props.kind) : undefined)
 

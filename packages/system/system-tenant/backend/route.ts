@@ -50,7 +50,7 @@ import {
   legacySingleParameter,
   requireLegacyPrincipal,
 } from '@zjarlin/system-api/backend'
-import type { CallContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   defineRouteApp,
   receiveTextBody,
@@ -110,7 +110,7 @@ export function tenantRouteApp(
   read: TenantReadService,
   site: TenantSiteService,
   write: TenantWriteService,
-): RouteApp<CallContext> {
+): RouteApp<HttpContext> {
   /**
    * 六个 `SIMPLE_LIST` 别名。
    *
@@ -131,7 +131,7 @@ export function tenantRouteApp(
     return configured
   }
 
-  return defineRouteApp<CallContext>(
+  return defineRouteApp<HttpContext>(
     TENANT_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -204,7 +204,7 @@ export function tenantRouteApp(
 export function tenantPackageRouteApp(
   read: TenantPackageReadService,
   write: TenantPackageWriteService,
-): RouteApp<CallContext> {
+): RouteApp<HttpContext> {
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
@@ -216,7 +216,7 @@ export function tenantPackageRouteApp(
     return configured
   }
 
-  return defineRouteApp<CallContext>(
+  return defineRouteApp<HttpContext>(
     TENANT_PACKAGE_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)

@@ -119,7 +119,7 @@
 </template>
 
 <script setup lang="ts">
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
@@ -130,7 +130,7 @@ import DrawerForm from './RecipientForm.vue'
 // 各应用只保留一个薄壳转调本页，避免同一张表在两个仓库各写一遍。
 defineOptions({ name: 'IotAlertRecipient' })
 
-const recipient = requireService(PushRecipientService)
+const recipient = useService(PushRecipientService)
 const message = useMessage()
 const loading = ref(true)
 const list = ref<PushRecipient[]>([])

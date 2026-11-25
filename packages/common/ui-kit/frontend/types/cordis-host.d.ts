@@ -1,4 +1,3 @@
-import type { I18n } from 'vue-i18n'
 import type { Router } from 'vue-router'
 import type { RequestClient } from '../../shared/http.ts'
 import type { HostMessagePort } from '../../shared/message.ts'
@@ -26,9 +25,8 @@ import type { HostPermissionPort } from '../../shared/permission.ts'
  */
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** i18n：投影成端口对象本身（`value` 是 vue-i18n 实例）。 */
-    'host:i18n': { readonly value: I18n; registerMessages(messages: Record<string, string>): void }
-    hostI18n: { readonly value: I18n; registerMessages(messages: Record<string, string>): void }
+    // `host:i18n` 的形状随端口契约在 `@zjarlin/i18n/frontend/cordis-host.d.ts` 一起声明，
+    // 不在本文件重复：改了端口却漏改这里，表现是类型仍绿、运行期 `registerMessages` 不存在。
     /** 路由：投影成端口对象本身。 */
     'host:router': { readonly value: Router }
     hostRouter: { readonly value: Router }

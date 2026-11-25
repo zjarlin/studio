@@ -31,12 +31,11 @@
   <AreaForm ref="formRef" />
 </template>
 <script setup lang="tsx">
-import { inject } from 'vue'
 import { Column } from 'element-plus'
 import AreaForm from './AreaForm.vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { area } = resolveSystemServices(inject)
+const { area } = resolveSystemServices()
 
 defineOptions({ name: 'SystemArea' })
 

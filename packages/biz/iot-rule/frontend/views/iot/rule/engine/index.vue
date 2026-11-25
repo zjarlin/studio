@@ -131,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
   type RuleDraft,
@@ -144,7 +144,7 @@ import RuleEngineForm from './RuleEngineForm.vue'
 
 defineOptions({ name: 'IoTGeneralRuleEngine' })
 
-const engineService = requireService(RuleEngineService)
+const engineService = useService(RuleEngineService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<RuleDraft[]>([])

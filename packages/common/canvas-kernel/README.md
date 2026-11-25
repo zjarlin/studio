@@ -125,7 +125,7 @@ renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<
 
 HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtmlScriptEngine({ name, evaluate, locals })` 注入与项目脚本相同的完整解释器（iot-platform 在 `scada-ui/frontend/module.ts` 导入时接线）。注入后 `evaluateHtmlSymbolScript`、`htmlScriptLocalNames` 都走同一实现，`canvas-kernel` 本身仍不依赖任何业务包。
 
-验证：`node --test packages/common/canvas-kernel/frontend/template/html-symbol.test.mjs`。
+验证：`node --test studio/packages/common/canvas-kernel/tests/html-symbol.test.mjs`。
 
 ### 为什么模板里没有 `h()`、组件和 `@click`
 

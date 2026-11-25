@@ -304,6 +304,190 @@ function platformDateTimeOf(parts: readonly string[]): string | null {
 
 
 
+/**
+ * `LocalDate` 一族：`yyyy-MM-dd` 文本的解析判据。
+ *
+ * 三条入口的判据**各不相同**，所以这些函数按「输入形状」分开，由 {@link localDateOf}
+ * 按 Jackson 的 `LocalDateDeserializer` 分派 —— 与 `legacy-body.ts` 的
+ * `legacyBodyLocalDate` 是**同一份实现**：那条是请求体通道（错 → `请求体缺失、格式
+ * 错误或 Content-Type 不受支持`），这条是判据通道（错 → `请求参数 <name> 格式错误`）。
+ *
+ * 为什么下沉到这里：`legacy-body.ts` 已经 `import { coerceDateTime } from
+ * './legacy-conditions.ts'`，反向 import 会成环。而两张通道的**判据**本来就必须
+ * 是一份（否则同一个 `entryDate` 在 `create` 与 `list-by-condition` 上分叉）。
+ */
+export interface LocalDateCoercion {
+  readonly kind: 'value' | 'absent' | 'invalid'
+  /** `kind === 'value'` 时的 `yyyy-MM-dd` 文本。 */
+  readonly text?: string
+}
+
+/** `LocalDate.MIN.toEpochDay()` / `LocalDate.MAX.toEpochDay()`（`java.time` 的常量）。 */
+const LOCAL_DATE_MIN_EPOCH_DAY = -365_243_219_162
+const LOCAL_DATE_MAX_EPOCH_DAY = 365_241_780_471
+
+/**
+ * 一条 `LocalDate` 提交值 → `yyyy-MM-dd`。
+ *
+ * 逐条来自 182 实测（JVM `:48095` / 库 `wt_user_probe`，2026-11-24）：
+ *
+ * | 提交 | 结果 | 依据 |
+ * | --- | --- | --- |
+ * | `"2020-03-04"` / `" 2020-03-04 "` | 值 | 两侧 `trim` |
+ * | `"2020-03-04T10:00:00[.5][.123456789][Z]"` | 值（时间部分丢掉） | `ISO_LOCAL_DATE_TIME` 分支 |
+ * | `"2020-03-04Z"`（第 10 位不是 `T`） | **invalid** | `LocalDate.parse` 不认 `Z` |
+ * | `"2020-03-04 00:00:00"` / 带偏移 / 小写 `t` `z` / `T24:00:00` | **invalid** | ISO 分支 strict |
+ * | `"1582-10-04"` 等历史日期 | 值（**不做**儒略→公历换算） | `{"entryDate":"1582-10-04"}` 命中 1 行 |
+ * | `[2020,3,4]` | 值 | `_fromArray` |
+ * | `[]` | **absent** | `_fromArray` 遇 `END_ARRAY` 直接 `return null`：`{"entryDate":[]}` 回 149 行（等于不过滤） |
+ * | `[2020]` / `[2020,3]` / `[2020,3,4,5]` / `[null,3,4]` / `["2020",3,4]` | **invalid** | 长度必须恰好 3、元素必须整数 |
+ * | `[2020,3,4.0]`（数组里浮点） | **invalid（JVM）/ 值（TS）** | 已知偏离，见 `legacy-body.ts` 的「数组里的浮点字面量」 |
+ * | 数字 = **epochDay** | 值 | `0`→`1970-01-01`、`18325`→`2020-03-04` |
+ * | `1.5` / `true` / `{}` | **invalid** | `Expected array or string.` |
+ * | `""` / `"  "` / `null` | **absent** | `{"entryDate":""}` / `{"  "}` / `null` 都回 149 行 |
+ *
+ * 「absent」与「invalid」的区分是契约：前者等于没提交（不过滤 / 不写列），后者是 400。
+ */
+export function localDateOf(raw: unknown): LocalDateCoercion {
+  if (raw === null || raw === undefined) {
+    return { kind: 'absent' }
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
+      return { kind: 'invalid' }
+    }
+    return valueOr(civilDateTextOfEpochDay(raw))
+  }
+  if (typeof raw === 'string') {
+    const text = raw.trim()
+    if (text.length === 0) {
+      return { kind: 'absent' }
+    }
+    // `charAt(10) === 'T'` 是**分流点**，不是「顺手放宽」：`"2020-03-04Z"`
+    // 第 10 位不是 `T`，进 `LocalDate.parse` → 400；`"2020-03-04T10:00:00Z"`
+    // 先剥 `Z` 再按 ISO 解析 → 合法。统一成「先剥 Z 再判断」会把前者从 400 变 200。
+    if (text.length > 10 && text[10] === 'T') {
+      return valueOr(localDateOfIsoText(text.endsWith('Z') ? text.slice(0, -1) : text, true))
+    }
+    return valueOr(localDateOfIsoText(text, false))
+  }
+  if (Array.isArray(raw)) {
+    // 空数组：Jackson 的 `_fromArray` 一进来就遇到 `END_ARRAY` 并 `return null`。
+    return raw.length === 0 ? { kind: 'absent' } : valueOr(localDateOfArray(raw))
+  }
+  return { kind: 'invalid' }
+}
+
+function valueOr(text: string | null): LocalDateCoercion {
+  return text === null ? { kind: 'invalid' } : { kind: 'value', text }
+}
+
+/**
+ * `[year, month, day]` → 日期文本（Jackson 的 `_fromArray`）。
+ *
+ * 三条实测边界：元素必须是**整数**（`2020.0` / `"2020"` / `null` 都是 400，
+ * 报的是 `Unexpected token` / `Cannot deserialize value of type int`）；
+ * 数组长度必须**恰好** 3（`[2020,3]` / `[2020,3,4,5]` 都是 400）；
+ * 日期越界（`[2020,13,4]` / `[2020,2,31]`）是 `LocalDate.of` 抛 `DateTimeException` → 400。
+ */
+export function localDateOfArray(raw: readonly unknown[]): string | null {
+  if (raw.length !== 3) {
+    return null
+  }
+  const [year, month, day] = raw
+  if (
+    typeof year !== 'number' || !Number.isInteger(year) || !Number.isFinite(year)
+    || typeof month !== 'number' || !Number.isInteger(month)
+    || typeof day !== 'number' || !Number.isInteger(day)
+  ) {
+    return null
+  }
+  return localDateText(year, month, day)
+}
+
+/**
+ * ISO 文本 → 日期文本。
+ *
+ * `withTime` 为真时走 `ISO_LOCAL_DATE_TIME`（`HH:mm[:ss][.fraction]`，
+ * **不带偏移**、strict 解析），为假时走 `ISO_LOCAL_DATE`。两者共用日期部分的
+ * 符号规则：`-` 恒合法、`+` 只在年份位数 > 4 时合法、位数 4..10、年份绝对值 ≤ 999999999，
+ * 且 `-0000` 是 400（负零不是合法的年份字面量）。
+ */
+export function localDateOfIsoText(text: string, withTime: boolean): string | null {
+  const pattern = withTime
+    ? /^([+-]?)(\d{4,10})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{0,9}))?$/
+    : /^([+-]?)(\d{4,10})-(\d{2})-(\d{2})$/
+  const match = pattern.exec(text)
+  if (match === null) {
+    return null
+  }
+  const [, sign = '', yearText = '', monthText = '', dayText = '', hourText, minuteText, secondText] = match
+  // `SignStyle.EXCEEDS_PAD`：位数 ≤ 4 时**不许**带 `+`；位数 > 4 时**必须**带符号。
+  if (sign === '+' ? yearText.length <= 4 : sign === '' && yearText.length > 4) {
+    return null
+  }
+  // `"-0000-01-01"` 是 400：负零不是合法的年份。
+  if (sign === '-' && Number(yearText) === 0) {
+    return null
+  }
+  const year = sign === '-' ? -Number(yearText) : Number(yearText)
+  if (Math.abs(year) > 999_999_999) {
+    return null
+  }
+  if (withTime) {
+    const hour = Number(hourText)
+    const minute = Number(minuteText)
+    const second = secondText === undefined ? 0 : Number(secondText)
+    // ISO 分支是 strict：`24:00:00` 与 `10:60:00` 都是 400（与 `coerceDateTime` 的
+    // 平台格式那一支相反，那里 `24:00:00` 会进到次日）。
+    if (hour > 23 || minute > 59 || second > 59) {
+      return null
+    }
+  }
+  return localDateText(year, Number(monthText), Number(dayText))
+}
+
+/** 年月日 → `yyyy-MM-dd`；越界（含 `month`/`day` 为 0）是 null（= 400）。 */
+export function localDateText(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    return null
+  }
+  const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
+  // 负年份保留符号：PostgreSQL 的 `'-0001-01-01'::date` 是 `invalid input syntax`，
+  // 所以这条路在 TS 侧等价于「写出一个 PG 不认的字面量」→ 500（已知偏离，见台账）。
+  const yearText = year < 0 ? `-${pad(-year, 4)}` : pad(year, 4)
+  return `${yearText}-${pad(month)}-${pad(day)}`
+}
+
+/**
+ * `LocalDate.ofEpochDay(days)` → 日期文本。
+ *
+ * 用整数算法（Howard Hinnant 的 `civil_from_days`）而不是 `Date`：
+ * `LocalDate` 的范围是 ±365243219162 天（年份 ±999999999），
+ * 而 `Date` 只能表示 ±1e8 天，用 `Date` 会在合法的边缘值上静默给错日期。
+ */
+export function civilDateTextOfEpochDay(days: number): string | null {
+  // `LocalDate.MIN.toEpochDay()` 是 `-365243219162`、`MAX.toEpochDay()` 是 `365241780471`
+  // 以外的数由 `LocalDate.ofEpochDay` 抛 400（182 实测 `365241780472` / `-365243219163`
+  // 都是 400，而 `365241780471` / `-365243219162` 能过反序列化 —— 之后落到 PostgreSQL
+  // 的日期范围外才 500）。
+  if (days < LOCAL_DATE_MIN_EPOCH_DAY || days > LOCAL_DATE_MAX_EPOCH_DAY) {
+    return null
+  }
+  const z = days + 719_468
+  const era = Math.floor(z / 146_097)
+  const doe = z - era * 146_097
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365,
+  )
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
+  const mp = Math.floor((5 * doy + 2) / 153)
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1
+  const month = mp + (mp < 10 ? 3 : -9)
+  const year = yoe + era * 400 + (month <= 2 ? 1 : 0)
+  return localDateText(year, month, day)
+}
+
 /** 某年某月的天数（格里高利历；`month` 从 1 起）。 */
 function daysInMonth(year: number, month: number): number {
   if (month === 2) {
@@ -354,7 +538,8 @@ function formatDateTime(parts: {
  */
 export interface EntityScalar {
   readonly column: string
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray'
+  readonly kind:
+    | 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray' | 'localdate'
   /**
    * `jsonArray` 的元素类型：决定提交值怎么转成 JSON 元素。
    *
@@ -374,7 +559,7 @@ export interface EntityScalar {
  * 提交了也不进 `WHERE` 的键，但形状错了仍然是 400。
  *
  * - `long`：`@IdView` 别名，读成 id-only 关联后被 `supportsEntityCondition()` 跳过；
- * - `longlist`：`List<Long>` 集合，被同一判据跳过，但元素类型仍要校验；
+ * - `longlist`：`List<long>` 集合，被同一判据跳过，但元素类型仍要校验；
  * - `association`：单个实体关联，允许对象或 `null`；
  * - `associationlist`：实体关联集合，允许数组（元素为对象或 `null`）。
  */
@@ -393,6 +578,25 @@ export interface EntityPredicate {
 }
 
 /**
+ * 提交了 `null` 的键怎么处置 —— **按 `IgnoredKind` 分岔**。
+ *
+ * 这条分岔是 182 逐格实测出来的，两边的文案还不一样（`entityConditions` vs
+ * `entityFilters` 两个入口本来就是两条协议通道，文案各自照抄）：
+ *
+ * | 键的 kind | 整体 `null` | 依据 |
+ * | --- | --- | --- |
+ * | `longlist`（`List<long>`） | **400**：请求体通道 `请求体格式错误`、判据通道 `请求参数 <name> 格式错误` | `{"deptIds":null}` / `{"menuIds":null}` / `{"childrenIds":null}` 全 400 |
+ * | `long` / `association` / `associationlist` | 跳过（= 没提交） | `{"parentId":null}` / `{"parent":null}` / `{"children":null}` / `{"updaterId":null}` 全 200 |
+ * | 标量 | 跳过 | `{"status":null}` / `{"username":null}` / `{"entryDate":null}` 全 200 |
+ *
+ * 为什么 `longlist` 独独不同：Kotlin 那边这个属性的类型是
+ * `@Serialized List<long>`（**原始类型**参数），Jackson 对「整个值是字面量 `null`」
+ * 抛的异常 `message` 是 `null`，于是 `receiveCrudJson` 的
+ * `.getOrElse { throw ValidationException(cause.message ?: "请求体格式错误") }`
+ * 落到兜底句。而 `Set<Long>` / `SystemMenu?` / `List<SystemMenu>?` 都是包装类型，
+ * 字面量 `null` 走正常的「置空 / 未加载」分支。
+ */
+/**
  * `POST list-by-condition` 的实体条件（Jimmer `buildCondition`）。
  *
  * 遍历顺序就是请求体里的键序：两个字段都非法时，先出现的那个先报错 —— 这是实测
@@ -407,6 +611,10 @@ export function entityConditions(
   const params: Record<string, unknown> = {}
   for (const [name, raw] of Object.entries(condition)) {
     if (raw === null || raw === undefined) {
+      // `longlist` 的 `null` 是 400（分岔表见 {@link IgnoredKind} 上方的注释），其余一律跳过。
+      if (spec.ignored[name] === 'longlist' && raw === null) {
+        throw platformError('validation', '请求体格式错误')
+      }
       continue
     }
     const scalar = spec.scalars[name]
@@ -462,6 +670,17 @@ export function entityScalarPredicate(
     }
     case 'datetime': {
       const value = coerceDateTime(raw) ?? invalidParameter(name)
+      return { sql: `${scalar.column} = :${parameter}`, value }
+    }
+    case 'localdate': {
+      // `LocalDate` 列（`system_user.entry_date`）**不**走 `coerceDateTime`：后者接受
+      // 空格分隔的 `yyyy-MM-dd HH:mm:ss`，而 Jackson 的 `LocalDateDeserializer` 只认
+      // 纯日期与 ISO（`2020-03-04 00:00:00` 是 400，实测）。判据见 {@link localDateOf}。
+      const coerced = localDateOf(raw)
+      if (coerced.kind === 'absent') {
+        return null
+      }
+      const value = coerced.kind === 'value' ? coerced.text : invalidParameter(name)
       return { sql: `${scalar.column} = :${parameter}`, value }
     }
     case 'longset': {
@@ -694,10 +913,12 @@ function assertIgnoredShape(kind: IgnoredKind, name: string, raw: unknown): void
       throw platformError('validation', `请求参数 ${name} 格式错误`)
     }
     for (const element of raw) {
-      if (element === null) {
-        continue
-      }
-      if (coerceIntegerText(element, 64).kind === 'invalid') {
+      // `List<long>`（**原始类型**，不是 `List<Long>`）的元素是 `null` 时 Jackson 抛
+      // `Cannot map \`null\` into type \`long\``，归一成形状错误。
+      // 182 实测：`{"deptIds":[null]}` / `{"menuIds":[null]}` / `{"childrenIds":[null]}`
+      // 全是 400；而 `longset`（`Set<Long>`，见 `canonicalLongSet`）的 `[null]` 是 200
+      // —— 两者**不能**统一，差在 Java 侧的元素类型是原始类型还是包装类型。
+      if (element === null || coerceIntegerText(element, 64).kind === 'invalid') {
         throw platformError('validation', `请求参数 ${name} 格式错误`)
       }
     }
@@ -1071,7 +1292,8 @@ export interface QueryFilterSpec {
 export interface EntityFilterScalar {
   /** 模型属性名（驼峰）。 */
   readonly property: string
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray'
+  readonly kind:
+    | 'text' | 'int' | 'long' | 'boolean' | 'datetime' | 'longset' | 'jsonArray' | 'localdate'
   /** `jsonArray` 的元素类型（与 {@link EntityScalar.element} 同义）。 */
   readonly element?: 'string' | 'long'
 }
@@ -1170,6 +1392,11 @@ export function entityFilters(
   const filters: FieldFilter[] = []
   for (const [name, raw] of Object.entries(condition)) {
     if (raw === null || raw === undefined) {
+      // 与 `entityConditions` 同一分岔，只有文案不同：这条通道的调用方（`grm-db` 的
+      // `FieldFilter`）把形状错误统一成 `请求参数 <name> 格式错误`。
+      if (spec.ignored[name] === 'longlist' && raw === null) {
+        throw platformError('validation', `请求参数 ${name} 格式错误`)
+      }
       continue
     }
     const scalar = spec.scalars[name]
@@ -1235,6 +1462,23 @@ function entityFilterOf(
         property: scalar.property,
         value: coerceDateTime(raw) ?? invalidParameter(name),
       }
+    case 'localdate': {
+      // 与 `entityScalarPredicate` 的 `localdate` 分支同一份判据（`localDateOf()`）：
+      // `""` / `"  "` / `null` / `[]` 等于没提交，`1.5` / `true` / `{}` / `"abc"` 是 400。
+      //
+      // 过滤侧**不做**儒略→公历换算（与读侧 `legacyDateText` 相反）：182 实测
+      // `{"entryDate":"1582-10-04"}` 命中 1 行、`"1582-10-14"` 命中 0 行 —— 库里存的是
+      // 写进去那串 ISO 原文，Jimmer 把 `LocalDate` 交给 JDBC 的 `setDate` 直接比。
+      const coerced = localDateOf(raw)
+      if (coerced.kind === 'absent') {
+        return undefined
+      }
+      return {
+        kind: 'equals',
+        property: scalar.property,
+        value: coerced.kind === 'value' ? coerced.text : invalidParameter(name),
+      }
+    }
     case 'longset':
       // `canonicalLongSet()` 对「整体不是数组 / 元素非法」抛 400，
       // 对「元素是 `null`」抛 400（那种集合与任何真实行都不等，见那个函数）。

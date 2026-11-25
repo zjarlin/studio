@@ -23,6 +23,12 @@
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@zjarlin/i18n": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/i18n": {
+      "optional": true
+    }
   }
 }

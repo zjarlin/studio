@@ -81,16 +81,19 @@ describe("trait 组合", () => {
 })
 
 describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
-  test("18 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
+  test("22 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
     const withAudit = SYSTEM_ENTITIES.filter((entity) =>
       BASE_AUDIT.every((trait) => trait.code in Object.fromEntries(
         traitsOf(entity.columns).map((found) => [found.code, true]),
       )))
-    // 实测：只有 9 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
+    // 实测：只有 13 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
     // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表都没有。
     // 第 9 张是 `StoredFile`（`infra_file`）：它有 create_time / update_time / updater /
     // creator，但**没有** deleted —— 与 `SystemConfig` 同一个形态。
-    expect(withAudit.length).toBe(9)
+    // 第 10~13 张是四张 SMS 表（`system_sms_{channel,template,log,code}`）：PG DDL 里
+    // 四张都是 `create_time + update_time + updater + creator`，且**都没有** `deleted`
+    // （`V1000.1839662834__model_jimmer_generated.sql` 的建表语句）。
+    expect(withAudit.length).toBe(13)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -123,11 +126,14 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     expect(SYSTEM_ENTITY_TRAITS.SystemConfig?.map((t) => t.code)).not.toContain("logicalDeleted")
   })
 
-  test("租户只有三张表有，反推不会多给", () => {
+  test("租户只有四张表有，反推不会多给", () => {
     const tenanted = Object.entries(SYSTEM_ENTITY_TRAITS)
       .filter(([, traits]) => traits.some((t) => t.code === "tenant"))
       .map(([name]) => name)
-    expect(tenanted.sort()).toEqual(["SystemDept", "SystemRole", "SystemUser"])
+    // 第四张是 `AuthSmsCode`（`system_sms_code`）：它是 SMS 域里**唯一**带
+    // `tenant_id` 的表 —— 渠道 / 模板 / 日志三张的 PG DDL 都没有那一列，所以
+    // 它们不挂 `TENANT`（挂了任何 `select()` 都会撞 `no such column`）。
+    expect(tenanted.sort()).toEqual(["AuthSmsCode", "SystemDept", "SystemRole", "SystemUser"])
     expect(TENANT.columns.tenantId).toEqual({ type: "bigint", nullable: true })
   })
 
@@ -138,7 +144,7 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
 })
 
 describe("descriptor 往返", () => {
-  test("18 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
+  test("22 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
     for (const entity of SYSTEM_ENTITIES) {
       const descriptor = descriptorOf(entity)
       // 1) 纯数据：JSON 往返不掉信息（TypeORM 的 `EntitySchema` 上做不到 —— 它带

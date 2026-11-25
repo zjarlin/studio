@@ -63,13 +63,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import type { SocialClientVO } from '@ui-kit/system-services/system/social/client'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { socialClient } = resolveSystemServices(inject)
+const { socialClient } = resolveSystemServices()
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗

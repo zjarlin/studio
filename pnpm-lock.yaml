@@ -557,12 +557,12 @@ importers:
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../common/canvas-kernel
-      '@zjarlin/column-browser':
-        specifier: workspace:*
-        version: link:../../common/column-browser
       '@zjarlin/cordis-ext':
         specifier: workspace:*
         version: link:../../common/cordis-ext
+      '@zjarlin/finder':
+        specifier: workspace:*
+        version: link:../../common/finder
       '@zjarlin/icon-rail':
         specifier: workspace:*
         version: link:../../common/icon-rail
@@ -665,18 +665,6 @@ importers:
         specifier: ^9.10.2
         version: 9.14.5(vue@3.5.44(typescript@6.0.3))
 
-  packages/common/column-browser:
-    dependencies:
-      '@element-plus/icons-vue':
-        specifier: ^2.3.1
-        version: 2.3.2(vue@3.5.44(typescript@6.0.3))
-      element-plus:
-        specifier: ^2.9.0
-        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
-
   packages/common/config-center:
     dependencies:
       '@deepseek-ai/cordis':
@@ -756,6 +744,18 @@ importers:
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
+
+  packages/common/finder:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.1
+        version: 2.3.2(vue@3.5.44(typescript@6.0.3))
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@6.0.3)
 
   packages/common/grm-db:
     dependencies:

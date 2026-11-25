@@ -26,13 +26,13 @@
 
 ### 为什么口令实现不在这个包里
 
-`Bun.password` 是宿主运行时的全局。本包的后端半边在单机不分离交付时**会打进浏览器
-产物**（`platform-http` 的 `defineRouteApp` 固定 `aot: false`，就是为了让同一个 app
-既能挂 `Bun.serve`、也能在浏览器里当内存处理器跑）。`Bun` 在浏览器里是 `undefined`，
-编译期看不出来，只有那条分支被真的执行时才炸 —— 而它恰好是登录入口。
+`Bun.password` 是宿主运行时的全局。本包的后端半边也会被前端构建图与契约测试加载
+（`platform-http` 的 `defineRouteApp` 固定 `aot: false`，就是为了让同一个 app
+既能挂 `Bun.serve`、也能在没有 socket 的宿主里当处理器跑）。`Bun` 在那里是
+`undefined`，编译期看不出来，只有那条分支被真的执行时才炸 —— 而它恰好是登录入口。
 
 所以本包只声明端口，`BunPasswordVerifier` / `BunPasswordHasher` 留在
-`backend-ts/src/auth/password.ts` 由宿主注入；浏览器侧要跑全栈时换成 wasm 实现即可。
+`backend-ts/src/auth/password.ts` 由宿主注入；换运行时（wasm / 纯 JS）时本包一行不改。
 `lenientVerifier`（把「摘要格式非法」收敛成 `false`）留在本包：那是 JVM 的**协议语义**
 （`BCrypt.verifyer().verify()` 对非法格式返回 `verified = false`），不是某种库的性格。
 

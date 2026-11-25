@@ -348,7 +348,7 @@
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { IotDriverService, PluginConfigService, type PluginConfigVO } from '../../../../shared/index.ts'
 import PluginConfigForm from './PluginConfigForm.vue'
 import PluginBatchImportForm from './PluginBatchImportForm.vue'
@@ -364,8 +364,8 @@ import {
 /** IoT 驱动包配置 列表 */
 defineOptions({ name: 'IoTPlugin' })
 
-const pluginService = requireService(PluginConfigService)
-const driverService = requireService(IotDriverService)
+const pluginService = useService(PluginConfigService)
+const driverService = useService(IotDriverService)
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 

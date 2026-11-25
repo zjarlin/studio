@@ -12,8 +12,10 @@
  *
  * （`dist/index.mjs:3-4`），并用实例承载**事务上下文**（`transactionStorage`，
  * 见 `dist/index.mjs:5014`）与**查询用途**（`explicitPurposeStorage`，`:2959`）。
- * 浏览器里没有这个模块，于是 `grm-db` 的 sql.js 方言——也就是「前后端不分离」那一侧——
- * 根本无法进产物。实测（`okm252`，`bun build --target=browser`）：
+ * 浏览器里没有这个模块，于是任何要在浏览器里跑的 sql.js 方言图都带不进它
+ * （历史形态是「把后端打进页面」，现已在宿主侧拆除；这个 shim 仍被留在包内，
+ * 因为它是 sql.js 方言与 `@ts-grm/sql` 之间唯一的方言无关替身，替换成本极低）。
+ * 实测（`okm252`，`bun build --target=browser`）：
  *
  * ```
  * error: Browser build cannot import Node.js builtin: "async_hooks"

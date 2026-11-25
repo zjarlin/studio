@@ -96,9 +96,9 @@
 </template>
 
 <script setup lang="ts">
-import { inject } from 'vue'
 
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   AlertConfigService,
   PushRecipientService,
@@ -120,12 +120,12 @@ import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
 import type { FormRules } from 'element-plus'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
 
-const { notifyTemplate, smsTemplate } = resolveSystemServices(inject)
-const configService = requireService(AlertConfigService)
-const runtimeCrud = requireService(RuntimeCrudService)
-const recipientService = requireService(PushRecipientService)
-const ruleOptionService = requireService(RuleOptionService)
-const sceneRuleService = requireService(SceneRuleService)
+const { notifyTemplate, smsTemplate } = resolveSystemServices()
+const configService = useService(AlertConfigService)
+const runtimeCrud = useService(RuntimeCrudService)
+const recipientService = useService(PushRecipientService)
+const ruleOptionService = useService(RuleOptionService)
+const sceneRuleService = useService(SceneRuleService)
 
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()

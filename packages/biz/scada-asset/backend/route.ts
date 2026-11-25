@@ -47,7 +47,7 @@ import {
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { CallContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 import type { RouteSpec } from '@zjarlin/platform-http/backend'
 import { ScadaPageService } from './page-service.ts'
 import { ScadaRuntimeService } from './runtime-service.ts'
@@ -127,7 +127,7 @@ export class ScadaAssetController extends ApiController {
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` 还是 `undefined`
    * （`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
    */
-  readonly routeApp: RouteApp<CallContext>
+  readonly routeApp: RouteApp<HttpContext>
 
   constructor(
     @inject(ScadaPageService) private readonly pages: ScadaPageService,
@@ -137,8 +137,8 @@ export class ScadaAssetController extends ApiController {
     this.routeApp = this.defineRoutes()
   }
 
-  private defineRoutes(): RouteApp<CallContext> {
-    return defineRouteApp<CallContext>(
+  private defineRoutes(): RouteApp<HttpContext> {
+    return defineRouteApp<HttpContext>(
       this.routeKey,
       (app) =>
         app

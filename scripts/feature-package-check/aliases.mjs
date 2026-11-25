@@ -32,6 +32,12 @@ export const DEFAULT_ALIASES = [
   ['@page-agent', 'studio/packages/common/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/frontend/'],
+  // 国际化包：与 ui-kit 同形态 —— 前缀指到 `frontend/`，`shared/` 单列一条精确别名。
+  // 包根指向 `frontend/` 而不是包目录：`@zjarlin/i18n/host` 这类具名子入口在
+  // `frontend/` 下，指到包根会被拼成不存在的 `common/i18n/host`（门禁与 Node 都报解析不到）。
+  ['@zjarlin/i18n/shared', 'studio/packages/common/i18n/shared/index.ts'],
+  ['@zjarlin/i18n/', 'studio/packages/common/i18n/frontend/'],
+  ['@zjarlin/i18n', 'studio/packages/common/i18n/frontend/index.ts'],
   // 树工具包：`shared/` 是它的唯一入口，页面与 ui-kit 都按包名 + `/shared` 引用。
   // 精确条目同样要有：`@zjarlin/tree-kit` 是包清单里的 `.` 导出，缺了会在 Node 侧变成裸包名。
   ['@zjarlin/tree-kit/', 'studio/packages/common/tree-kit/'],
@@ -50,6 +56,9 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/devtools/', '@zjarlin/devtools'],
   ['@zjarlin/element-picker/', '@zjarlin/element-picker'],
   ['@ui-kit/', '@zjarlin/ui-kit'],
+  ['@zjarlin/i18n/shared', '@zjarlin/i18n'],
+  ['@zjarlin/i18n/', '@zjarlin/i18n'],
+  ['@zjarlin/i18n', '@zjarlin/i18n'],
   ['@zjarlin/tree-kit/', '@zjarlin/tree-kit'],
   ['@zjarlin/tree-kit', '@zjarlin/tree-kit'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],

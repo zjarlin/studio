@@ -188,7 +188,7 @@ import IotDeviceDetail from './device/DeviceDetail.vue'
 import TreeCascader from '@ui-kit/components/TreeCascader/TreeCascader.vue'
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { useWorkspaceTools } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { useWorkspaceTools } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
 import {
     categoryIdsOf,
@@ -227,9 +227,9 @@ const productTreeRef = ref()
 const productDetailRef = ref()
 const deviceDetailRef = ref()
 // 服务是**可装卸**的：市场里装上/卸掉提供方时，容器里的绑定随之变化。
-// `injectService()` 只在 setup 读一次，拿到的实现会在卸载后失效而页面察觉不到，
-// 所以这里用会重算的 `useService`；每次生效变化都重新走一遍取数。
-const service = useService(IOT_DEVICE_SERVICE_TOKEN)
+// 不带 `reactive` 的 `useService` 只在 setup 读一次，拿到的实现会在卸载后失效而页面察觉不到，
+// 所以这里用 `{ reactive: true }` 的形态；每次生效变化都重新走一遍取数。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
 // 工具栏由注册表驱动：装配包装上去，组件库按钮立刻出现；卸掉立刻消失。
 const workspaceTools = useWorkspaceTools()
 

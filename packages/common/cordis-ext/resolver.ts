@@ -14,9 +14,11 @@ export {
   notifyResolverChange,
   onResolverChange,
   createStaticResolver,
-  requireService,
+  resolveRequiredService,
   resolveService,
   subscribeResolverChange,
+  useService,
+  type UseServiceOptions,
   type ResolvableToken,
   type ServiceResolver
 } from './backend/resolver.ts'

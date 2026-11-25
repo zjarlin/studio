@@ -27,7 +27,7 @@
 
 <script lang="ts" setup>
 import type { UploadInstance, UploadUserFile } from 'element-plus'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   PluginConfigService,
   type PluginConfigBatchUploadRespVO,
@@ -36,7 +36,7 @@ import {
 
 defineOptions({ name: 'PluginBatchImportForm' })
 
-const pluginService = requireService(PluginConfigService)
+const pluginService = useService(PluginConfigService)
 const message = useMessage()
 
 const dialogVisible = ref(false)

@@ -22,9 +22,7 @@ export class LocalCaptchaService extends CaptchaService {
 export class CaptchaCompiletimePlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
     name: '行为验证码',
-    description: '提供滑块校验与本地挑战签发。',
-    category: 'platform',
-    publisher: '内置平台'
+    description: '提供滑块校验与本地挑战签发。'
   }
 
   override readonly phase = 'before-app' as const

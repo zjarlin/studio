@@ -13,7 +13,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { FormRules } from 'element-plus'
 import type { FormExpose, FormSchema } from '@ui-kit/types'
@@ -21,7 +21,7 @@ import type { UserProfileUpdateReqVO } from '@ui-kit/system-services/system/user
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useUserStore } from '@ui-kit/host'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices(inject)
+const { profile } = resolveSystemServices()
 
 defineOptions({ name: 'BasicInfo' })
 

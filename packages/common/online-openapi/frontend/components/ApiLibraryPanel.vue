@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardMatrix from '@ui-kit/components/CardMatrix/CardMatrix.vue'
+import CardMatrix from '@ui-kit/components/high-level/CardMatrix/CardMatrix.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'

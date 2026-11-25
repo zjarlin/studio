@@ -9,7 +9,7 @@ import type { Token } from '@zjarlin/cordis-ext/resolver'
  * ## 为什么契约在 `ui-kit/shared`
  *
  * 最低使用方是 `@ui-kit/host`（`checkPermi` / `checkRole` / `allows` /
- * `usePermission`），而 `@ui-kit/components/Auth` 与 60 个页面都从 `@ui-kit/host`
+ * `usePermission`），而 `@ui-kit/components/high-level/Auth` 与 60 个页面都从 `@ui-kit/host`
  * 取。契约留在 `system-permission/shared` 会让
  * `common/ui-kit → system/system-permission` 成为上行边（违反「common 不得反向依赖
  * system」），并参与 9 包环（见 `shared/dict.ts` 的边明细）。

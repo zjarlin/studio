@@ -25,7 +25,7 @@
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ```
 
-页面通过 `requireService` 读取 [共享契约](shared/index.ts)：`FileLibraryService` 管文件列表、删除和目录上传，`FileConfigService` 管存储配置。通用上传控件单独消费 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`，无需依赖管理页面。
+页面通过 `useService` 读取 [共享契约](shared/index.ts)：`FileLibraryService` 管文件列表、删除和目录上传，`FileConfigService` 管存储配置。通用上传控件单独消费 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`，无需依赖管理页面。
 
 本包的 [`./di` 入口](backend/di.ts) 注册这三个实现；由宿主依赖发现装载，每个实现使用所在容器的 `HOST_REQUEST_CLIENT`。`/infra/file/*` 和 `/infra/file-config/*` 不暴露给页面；单文件和目录上传均发送 multipart 表单。
 

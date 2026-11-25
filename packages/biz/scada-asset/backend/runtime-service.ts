@@ -13,7 +13,7 @@
  * 写侧（`configure` / 采样计算提交 / 历史查询）未迁，见 `route.ts` 的 `RESERVED`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import type {
   ScadaRuntimeView,
   ScadaVariableReading,
@@ -58,7 +58,7 @@ export class ScadaRuntimeService {
    * `now` 可注入是为了让「`STALE` 的边界」可测 —— 真时钟下这条判据要等十秒，
    * 而它恰好是唯一一条与时间有关的判定。
    */
-  async view(context: CallContext, now: number = Date.now()): Promise<ScadaRuntimeView> {
+  async view(context: HttpContext, now: number = Date.now()): Promise<ScadaRuntimeView> {
     // Kotlin `view()` 第一步是 `assets.authorize()`：只要求租户上下文，
     // **不要求工程权限** —— 普通账号要能在画布上看到位号读数。
     const tenantId = requireTenant(context)
@@ -170,7 +170,7 @@ function statusOf(
  * 一个没带租户头的请求是客户端问题，回 500 会让监控把它算成服务端故障。
  * 与 `ScadaPageService` 的同名判据一致（那里 Kotlin 就是 403）。
  */
-function requireTenant(context: CallContext): number {
+function requireTenant(context: HttpContext): number {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {
     throw platformError('authorization', '运行态需要租户上下文')

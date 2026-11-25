@@ -73,8 +73,8 @@ export interface LoginPrincipal {
  * 代访问才不同。`accessToken` 仅服务端内部使用（透传给同应用的内部请求），
  * 不写进响应与日志。
  *
- * 这里是**普通对象**而不是 class：`platform-http` 要能在浏览器产物里 import（单机不分离
- * 形态）、在测试里用字面量直接构造，还要被 `RouteHttpContext` 这种结构子集原样接收。
+ * 这里是**普通对象**而不是 class：`platform-http` 要在测试里用字面量直接构造
+ * （夹具不需要 `new` 一个上下文），还要被 `RouteHttpContext` 这种结构子集原样接收。
  * 带方法的实例在三件事上都要额外保证「方法别漏进日志或响应」，收益是零。
  */
 export interface HttpContext {

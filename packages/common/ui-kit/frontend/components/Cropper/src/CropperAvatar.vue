@@ -14,7 +14,8 @@
 </template>
 <script lang="ts" setup>
 import { ref, watch, watchEffect } from 'vue'
-import { useI18n, useMessage } from '../../../host'
+import { useMessage } from '../../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 import { propTypes } from '../../../utils/propTypes'
 import CopperModal from './CopperModal.vue'
 import avatar from '../../../assets/imgs/avatar.gif'

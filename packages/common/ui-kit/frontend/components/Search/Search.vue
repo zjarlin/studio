@@ -5,7 +5,7 @@ import { propTypes } from '../../utils/propTypes'
 import { useForm } from '../../hooks/useForm'
 import { cloneDeep } from 'lodash-es'
 import { FormSchema } from '../../types/schema'
-import { useI18n } from '../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 import { Form } from '../Form'
 import { Icon } from '../Icon'
 

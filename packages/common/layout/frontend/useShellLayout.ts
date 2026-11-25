@@ -1,12 +1,10 @@
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect, type InjectionKey } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { appConfig, settings } from '@ui-kit/host/config'
 import { menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'
-import { t } from '@ui-kit/locales/index.ts'
-
-export const LAYOUT_SESSION: InjectionKey<ReturnType<typeof useLayoutSession>> = Symbol('layout.session')
+import { t } from '@zjarlin/i18n/messages'
 
 /** 导航、重试入口与文档标题属于已登录会话，切换页面壳时不重新装配。 */
 export function useLayoutSession() {

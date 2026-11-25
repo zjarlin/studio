@@ -4,6 +4,7 @@
       <el-collapse v-if="item === 'command' || item === 'advanced'">
         <el-collapse-item :title="groupTitle(item)" :name="item">
           <SchemaFields
+            :sample="sample"
             :schema="schema"
             :group="item"
             :model-value="modelValue"
@@ -17,6 +18,7 @@
       <template v-else>
         <div class="schema-group-title">{{ groupTitle(item) }}</div>
         <SchemaFields
+          :sample="sample"
           :schema="schema"
           :group="item"
           :model-value="modelValue"
@@ -69,6 +71,7 @@
           </el-tooltip>
         </template>
         <SchemaInput
+          :sample="sample"
           :schema="field"
           :required="schema.required?.includes(String(key))"
           :field-key="String(key)"
@@ -93,6 +96,7 @@ import SchemaInput from './SchemaInput.vue'
 
 const props = defineProps<{
   schema: JsonSchema
+  sample?: unknown
   modelValue: SchemaValue
   showErrors?: boolean
   group?: string

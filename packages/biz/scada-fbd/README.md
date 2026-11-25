@@ -59,14 +59,14 @@ Leafer 坐标、选择、拖拽、撤销与图纸保存——所以它不是独�
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 引擎用例（本机需已安装 @baklavajs/core，本机未装会报 Cannot find package）
-node --test studio/packages/biz/scada-fbd/frontend/graphics/fbd/engine.test.mjs
+node --test studio/packages/biz/scada-fbd/tests/engine.test.mjs
 ```
 
 `node --test` 直跑会报 `Cannot find package '@baklavajs/core'`——那是别名未注册，不是用例失败。
 走宿主钩子本地可跑：
 
 ```bash
-cd ui && node scripts/scada/run-tests.mjs ../studio/packages/biz/scada-fbd/frontend/graphics/fbd/engine.test.mjs
+cd ui && node scripts/scada/run-tests.mjs ../studio/packages/biz/scada-fbd/tests/engine.test.mjs
 ```
 
 2026-11-21 本地实测 `# tests 8 / pass 8 / fail 0`。含浏览器与负样本的完整验证在 182 TeamCity 的消费仓库执行：

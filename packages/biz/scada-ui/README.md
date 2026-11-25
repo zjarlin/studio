@@ -124,10 +124,10 @@ createCanvasModule({
 | `@zjarlin/scada-kernel` | `peerDependencies` | 缩略图导出、场景类型、流程内核 |
 | `@zjarlin/scada-widgets` | `peerDependencies` | 图元清单与页面控件 |
 | `@zjarlin/canvas-kernel` | `peerDependencies` | 画布底座与插件契约 |
-| `@zjarlin/ui-kit` `@zjarlin/icon-rail` `@zjarlin/column-browser` | `peerDependencies` | 卡片矩阵、内容容器、图标导轨、列浏览器、权限判定 |
+| `@zjarlin/ui-kit` `@zjarlin/icon-rail` `@zjarlin/finder` | `peerDependencies` | 卡片矩阵、内容容器、图标导轨、列浏览器、权限判定 |
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产 |
 | `vue` `vue-router` `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 界面、路由、控件与图标 |
-| `@zjarlin/cordis-ext` | `peerDependencies` | `requireService` 取服务、`@Single`/`@inject` 装配默认实现 |
+| `@zjarlin/cordis-ext` | `peerDependencies` | `useService` 取服务、`@Single`/`@inject` 装配默认实现 |
 
 方向：**装配壳依赖所有功能包，任何功能包都不得反向依赖 `scada-ui`**。功能包之间也不通过本包互引。
 `fbd` / `cad` / `agent` / `3d` 由编辑器或工具页在需要时按需引用，壳不为它们额外做一层包装。
@@ -139,7 +139,7 @@ createCanvasModule({
 - 不做图元编译：模板/HTML/SVG/源码包编译在 `scada-kernel` + `scada-symbols`。
 - 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`。
 - 不做设备/流程引擎：设备页只调接口，流程执行在服务端。
-- 不做请求注入实现：端点集中在 `backend/di.ts` 的四个服务实现里，页面只 `requireService(token)`；
+- 不做请求注入实现：端点集中在 `backend/di.ts` 的四个服务实现里，页面只 `useService(token)`；
   页面里既没有 URL 常量也没有 `request.xxx` 调用。传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。
 - 不写数据库：资产、状态、变更历史、变量读数都在后端；前端不把图元或画面写进 localStorage。
 
@@ -147,9 +147,9 @@ createCanvasModule({
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs \
-           studio/packages/biz/scada-ui/frontend/workspace/query-sync.test.mjs \
-           studio/packages/biz/scada-ui/frontend/workspace/tool-route.test.mjs
+node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs \
+           studio/packages/biz/scada-ui/tests/query-sync.test.mjs \
+           studio/packages/biz/scada-ui/tests/tool-route.test.mjs
 ```
 
 本机最近一次实测：三个文件合计 `# tests 24 / pass 24 / fail 0`。

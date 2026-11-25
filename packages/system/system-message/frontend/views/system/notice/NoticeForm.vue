@@ -132,14 +132,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@ui-kit/system-services/system/notice'
 import type { NoticeFormData } from '../../../../shared/index.ts'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getStrDictOptions, loadDictOptions } from "@ui-kit/host";
 
-const { notice: noticeService, role } = resolveSystemServices(inject)
+const { notice: noticeService, role } = resolveSystemServices()
 
 
 

@@ -1,7 +1,21 @@
-import { LAYOUT_SETTINGS_SLOT } from '@zjarlin/layout'
+import { SettingsTabContribution } from '@zjarlin/layout'
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import LoginSettingsTab from './LoginSettingsTab.vue'
 import { t } from './i18n'
+
+/**
+ * 登录页设置页签。
+ *
+ * 贡献写成类而不是字面量：token 是抽象类，`contribute()` 要求它的形状。
+ * 生命周期仍归插件 —— `apply` 在插件 Fiber 内登记，卸载后页签跟着消失。
+ */
+class LoginSettingsContribution extends SettingsTabContribution {
+  readonly id = 'login'
+  readonly title = t('login.tab')
+  override readonly order = -100
+  readonly public = true
+  readonly component = LoginSettingsTab
+}
 
 export default createPluginMarketRegistration({
   id: 'login-ui/settings',
@@ -11,15 +25,9 @@ export default createPluginMarketRegistration({
   builtIn: true,
   plugin: {
     name: 'login-ui/settings',
-    inject: ['layout'],
+    inject: ['di'],
     apply(ctx) {
-      ctx.layout.register(LAYOUT_SETTINGS_SLOT, {
-        id: 'login',
-        title: t('login.tab'),
-        order: -100,
-        public: true,
-        component: LoginSettingsTab
-      })
-    }
-  }
+      ctx.di.contribute(SettingsTabContribution, new LoginSettingsContribution())
+    },
+  },
 })

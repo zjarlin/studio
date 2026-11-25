@@ -100,7 +100,7 @@ npm 包并非全部兼容，但拒绝的理由只能是「离线内联的编译�
 
 文件保存通过同一层的 `saveFile` 注入端口，宿主默认实现是 `saveHtmlBlob`。作者 `scada.saveFile(blob,name,mime?)` 只接受本节点接口下载的单次票据原Blob；自主生成的JSON/图片/表格使用 `scada.exportFile(blob,name,mime?)`。后者两侧验证真实Blob、单文件16MiB、文件名不含路径且UTF-8最多240字节，宿主限制每层4份/32MiB在途导出。完成、失败、取消、超时都释放额度，身份/运行态变化和卸载沿用桥取消机制。不得接受URL或给iframe加download权限。Promise完成表示宿主已触发保存并释放对象URL，不保证用户操作系统最终落盘。
 
-回归在182执行：`node --experimental-strip-types --test studio/packages/common/canvas-kernel/frontend/core/html-api-bridge.test.ts`，宿主 `ui/` 的 `verify-source-export.mjs` 与 `verify-host-symbol-api.mjs` 分别验证自生成文件真实字节/回收与既有下载上传。原始源码来源、生成夹具与负样本说明见 `ui/scripts/source-export/README.md`。
+回归在182执行：`node --experimental-strip-types --test studio/packages/common/canvas-kernel/tests/html-api-bridge.test.ts`，宿主 `ui/` 的 `verify-source-export.mjs` 与 `verify-host-symbol-api.mjs` 分别验证自生成文件真实字节/回收与既有下载上传。原始源码来源、生成夹具与负样本说明见 `ui/scripts/source-export/README.md`。
 
 源码原生绘制的待验收实现位于 `source-drawable-runtime.mjs` 与 `source-drawable.ts`：opaque iframe 内部进行原生 drawElementImage，再传递 ImageBitmap 给父 canvas；父层沿用现有 frame 的 CSS 几何。不能直接把 opaque iframe 包进父 drawable 容器并宣称其内部已绘制。必须校验窗口来源、文档代数与像素预算，所有位图在合成或丢弃后关闭；不支持、超时、Teleport 等不兼容情况回退原 DOM 实例并暴露原因。默认事件驱动，持续动画由显式 continuous 配置开启。此段描述接线约束，**不代表产品路径已通过验收**，证据以 code-in-database 活动规格为准。
 

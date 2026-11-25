@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ChatDotRound, Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { settings } from '@ui-kit/host/config'
-import { t } from '@ui-kit/locales/index.ts'
+import { t } from '@zjarlin/i18n/messages'
 import { homePage } from '@ui-kit/host/router'
 import { PageAgent } from '@zjarlin/page-agent'
 // 顶栏业务组件由布局扩展注册表提供；共享壳只负责按顺序渲染。

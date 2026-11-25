@@ -158,7 +158,7 @@
   <NotifyMessageDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -167,7 +167,7 @@ import { NOTIFY_MESSAGE_TYPE_OPTIONS } from '@ui-kit/system-services/system/noti
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import NotifyMessageDetail from './NotifyMessageDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notifyMessage } = resolveSystemServices(inject)
+const { notifyMessage } = resolveSystemServices()
 
 defineOptions({ name: 'SystemNotifyMessage' })
 

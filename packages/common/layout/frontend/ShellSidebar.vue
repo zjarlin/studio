@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NavigationMenu, type NavigationItem, type NavigationMove } from '@ui-kit/components/NavigationMenu'
 import { settings } from '@ui-kit/host/config'
-import { t } from '@ui-kit/locales/index.ts'
+import { t } from '@zjarlin/i18n/messages'
 import Logo from './Logo.vue'
 import { iconFor } from './menuIcons.ts'
 

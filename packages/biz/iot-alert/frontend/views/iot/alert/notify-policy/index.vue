@@ -219,7 +219,7 @@
 <script setup lang="ts">
 import { DICT_TYPE } from '@ui-kit/host'
 import type { EntityId } from '@ui-kit/types'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   ALERT_LEVELS,
   NOTIFY_CHANNELS,
@@ -235,8 +235,8 @@ import {
 
 defineOptions({ name: 'NotifyPolicyPage' })
 
-const policyService = requireService(NotifyPolicyService)
-const groupService = requireService(NotifyGroupService)
+const policyService = useService(NotifyPolicyService)
+const groupService = useService(NotifyGroupService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<NotifyPolicy[]>([])

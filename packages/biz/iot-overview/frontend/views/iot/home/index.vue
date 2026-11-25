@@ -170,7 +170,7 @@ import {
 import { GaugeChart, LineChart, PieChart } from 'echarts/charts'
 import { LabelLayout, UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   StatisticsService,
   type IotStatisticsDeviceMessageSummaryRespVO,
@@ -181,7 +181,7 @@ import { formatDate } from '@ui-kit/utils/format-time'
 /** IoT 首页 */
 defineOptions({ name: 'IoTHome' })
 
-const statisticsService = requireService(StatisticsService)
+const statisticsService = useService(StatisticsService)
 
 echarts.use([
   TooltipComponent,

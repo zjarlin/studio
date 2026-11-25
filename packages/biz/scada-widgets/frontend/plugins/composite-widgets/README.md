@@ -54,7 +54,7 @@
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/widget-kit.mjs
 node --check studio/packages/biz/scada-widgets/frontend/plugins/composite-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/composite-widgets/composite-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/composite-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:composite-widgets:model
 ```

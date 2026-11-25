@@ -14,6 +14,16 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    // `@Single()` / `@inject(TOKEN)` 是装饰器（`RuntimeCrud` 与它的 Controller）。
+    // 两个开关的必要性**不对称**，理由与 `system-post` / `system-foundation`
+    // 的 tsconfig 逐字相同：
+    //
+    // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是参数装饰器，
+    //   不开直接报 TS1206 `Decorators are not valid here`；
+    // - `emitDecoratorMetadata` **故意不开**：Bun 只按进程级 tsconfig 决定是否
+    //   生成 `design:paramtypes`，包级设置无效 —— 依赖隐式元数据会得到
+    //   「包内 tsc 通过、宿主跑起来报 Found unexpected missing metadata」。
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],

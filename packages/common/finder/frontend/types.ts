@@ -4,11 +4,11 @@
  * 组件只认 `id`（同级唯一）、`label`（宿主已翻译）与 `children`（有没有下一栏）；
  * 其余字段一律不读，只在事件与插槽里原样交还宿主，避免通用层被业务字段绑住。
  */
-export interface ColumnNode {
+export interface FinderNode {
   id: string
   label: string
   /** 下一层的节点；缺省或空数组默认算叶子（见 `expandable`）。 */
-  children?: ColumnNode[]
+  children?: FinderNode[]
   /**
    * 显式声明「有没有下一栏」，优先于 `children`。
    *
@@ -23,12 +23,12 @@ export interface ColumnNode {
 }
 
 /** 一栏的渲染数据：由 `buildColumns(items, path)` 推导，组件不自己算。 */
-export interface ColumnSlice {
+export interface FinderSlice {
   /** 0 是根栏，之后每 +1 深一层。 */
   depth: number
   /** 本栏的父节点 id；根栏为 null。 */
   parentId: string | null
   /** 本栏里当前选中的 id；没选中为 null。 */
   selectedId: string | null
-  items: ColumnNode[]
+  items: FinderNode[]
 }

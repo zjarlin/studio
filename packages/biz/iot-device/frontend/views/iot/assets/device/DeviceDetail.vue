@@ -128,8 +128,8 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
 import '../detail-workspace.css'
-import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/DetailWorkspacePanel.vue'
-import { useWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import DetailWorkspacePanel from '@ui-kit/components/high-level/DetailWorkspacePanel/DetailWorkspacePanel.vue'
+import { useWorkspacePanel } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import IotDeviceForm from './DeviceForm.vue'
 import {
   IOT_DEVICE_SERVICE_TOKEN,
@@ -143,8 +143,8 @@ defineOptions({ name: 'IotDeviceDetailWorkspace' })
 const dialogVisible = ref(false)
 const loading = ref(false)
 const detail = ref<EntityRecord>()
-// 服务可装卸：用会重算的 `useService`（`injectService` 只读一次，卸载后仍握旧实例）。
-const service = useService(IOT_DEVICE_SERVICE_TOKEN)
+// 服务可装卸：用会重算的 `useService(..., { reactive: true })`（一次性读会在卸载后仍握旧实例）。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
 const activeTab = ref('basic')
 // 页签由注册表决定：提供方（装配包）装着才有这些标签页，卸掉就整组消失。
 // 不能写成静态 v-if="false" 或干脆常显空白面板 —— 前者让功能装不上，后者让人以为页面坏了。

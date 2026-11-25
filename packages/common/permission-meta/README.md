@@ -87,7 +87,7 @@ app.config.globalProperties.$hasRole = checkRole
 - 选项：`directives`（指令名 → 全局方法名，默认 `{ hasPermi: '$hasPermi', hasRole: '$hasRole' }`）、
   `warn`（逐条打印调用点，默认关闭；dev server 建议 `warn: command === 'serve'`）、`onWarn`。
 
-本仓新代码直接用组件门 `<Auth permi="...">`（见 `@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`，
+本仓新代码直接用组件门 `<Auth permi="...">`（见 `@zjarlin/ui-kit/components/high-level/Auth`）或 `v-if="$hasPermi([...])"`，
 语义与降级后的产物完全一致，模板里不必依赖这条编译器规则。下表是给**第三方页面包 / 存量宿主**保留的兜底能力：
 
 ## 标记方案

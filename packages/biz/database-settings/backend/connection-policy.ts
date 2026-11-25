@@ -5,12 +5,12 @@ import type { ConnectionInput, ConnectionView } from '../shared/index.ts'
  *
  * ## 为什么它与 `ConnectionSettingsService` 分成两个文件
  *
- * 这个包的 `backend/route.ts` 会进浏览器产物：宿主装配在
+ * 这个包的 `backend/route.ts` 保持**运行时中立**：宿主装配在
  * `backend-ts/src/app/assembly.ts` 里**静态** `import { databaseConnectionRouteApp }`，
- * 而「前后端不分离」交付形态下那个文件整份打进页面（单机不分离）。
+ * 而契约测试与浏览器验收夹具也会直接 import 它。
  * `route.ts` 校验请求体只需要 `parseConnection`，而
  * `ConnectionSettingsService` 要用 `node:fs/promises`、`node:path`、`node:crypto`
- * 去读写覆盖文件与生成临时名 —— 那些在浏览器里全是 externalized。
+ * 去读写覆盖文件与生成临时名 —— 那些在没有 Node 的宿主里全是 externalized。
  *
  * 实测口径（okm252，Vite 8 / rolldown）：拆分前 `vite build` 对
  * `database-settings/backend/connection-settings-service.ts` 报 `node:crypto`、

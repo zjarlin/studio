@@ -20,4 +20,5 @@
 
 `ConnectionSettingsService` 只做「文件 + 校验回调」，不知道 HTTP、也不知道权限。
 连接自检（`pg` / `sql.js`）留在宿主 `backend-ts/src/database/settings.ts`：那些依赖
-`node:` 内置模块，而本包的后端半边会随不分离产物进浏览器。
+`node:` 内置模块，而本包的 `backend/route.ts` 要保持运行时中立（契约测试与浏览器
+验收夹具都要直接 import 它）。

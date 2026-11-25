@@ -98,7 +98,7 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 ## 验证
 
 ```bash
-node --test studio/packages/common/runtime-crud/frontend/controller.test.mjs   # 仓库根执行，6 条
+node --test studio/packages/common/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
 cd ui && npm run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
@@ -149,7 +149,7 @@ SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资�
 
 ```sh
 # 182隔离仓库根执行
-node --test studio/packages/common/runtime-crud/frontend/source-assets.test.mjs studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/npm.test.mjs
+node --test studio/packages/common/runtime-crud/tests/source-assets.test.mjs studio/packages/biz/scada-symbols/tests/npm.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/runtime-crud-symbol/tsconfig.json
 node scripts/runtime-crud-symbol/prepare.mjs

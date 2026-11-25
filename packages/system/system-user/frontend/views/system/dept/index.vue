@@ -116,7 +116,7 @@
   <DeptForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -126,7 +126,7 @@ import type { DeptVO } from '@ui-kit/system-services/system/dept'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept, user } = resolveSystemServices(inject)
+const { dept, user } = resolveSystemServices()
 
 defineOptions({ name: 'SystemDept' })
 

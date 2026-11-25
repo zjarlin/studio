@@ -88,8 +88,8 @@
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 纯模型用例，本机可跑
-node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/editor-wrap.test.mjs \
-           studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/symbol-draft.test.mjs
+node --test studio/packages/biz/scada-symbols/tests/editor-wrap.test.mjs \
+           studio/packages/biz/scada-symbols/tests/symbol-draft.test.mjs
 ```
 
 本机最近一次实测：两个文件合计 `# tests 6 / pass 6 / fail 0`。
@@ -99,10 +99,10 @@ node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/ed
 
 ```bash
 cd ui
-node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-symbols/frontend/**/*.test.mjs'
+node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-symbols/tests/**/*.test.mjs'
 ```
 
-2026-11-23 本地实测 `scada-symbols` 全部用例 511 条全绿（`node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-*/frontend/**/*.test.mjs'`
+2026-11-23 本地实测 `scada-symbols` 全部用例 511 条全绿（`node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-*/tests/**/*.test.mjs'`
 覆盖整个组态家族）。其中：
 
 - `symbol-editor/vue-symbol-compiler.test.mjs`（16 条）：产物用 Babel 重新解析，逐条钉住历史缺陷

@@ -66,7 +66,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 | 标记 | 工作目录与计划命令 | 证明内容 |
 | --- | --- | --- |
-| M | 消费宿主根：`node --test studio/packages/biz/scada-kernel/frontend/graphics/composition/*.test.mjs studio/packages/biz/scada-editor/frontend/graphics/composition/*.test.mjs` | 组合/引用、实例状态、绑定、事件、装饰和生命周期纯逻辑；测试可通过公开入口覆盖内核 |
+| M | 消费宿主根：`node --test studio/packages/biz/scada-kernel/tests/*.test.mjs studio/packages/biz/scada-editor/tests/*.test.mjs` | 组合/引用、实例状态、绑定、事件、装饰和生命周期纯逻辑；测试可通过公开入口覆盖内核 |
 | B | 消费宿主 `ui/`：`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-symbol-composition.mjs` | 真实编辑器选择保存、嵌套交互、属性浮窗与图元弹窗、提交联动、取消及模式切换 |
 | P | Studio 根：`./kotlin test -m iot-scada` | 命令已存在，需新增复合资产的存储、引用版本、拒绝非法依赖、租户隔离及旧文档兼容用例 |
 

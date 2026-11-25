@@ -61,7 +61,7 @@ export const DEFAULT_TIMEOUT_MS = 4000
  * @param {string} [options.method] 默认 GET
  * @param {number} [options.timeoutMs] 默认 `DEFAULT_TIMEOUT_MS`
  * @param {(input: string, init: RequestInit) => Promise<Response>} [options.fetcher]
- *   便于测试注入，也是「前后端不分离」时宿主替换那一跳的接缝。
+ *   便于测试注入，也是宿主替换那一条网络通路（`HOST_NETWORK_FETCH`）的接缝。
  *   **缺省值是 `globalThis.fetch`，不是容器里的 `HOST_NETWORK_FETCH`**：
  *   本文件是 `.mjs`，不引入 Cordis 解析器依赖（它要能在纯 Node 用例里直接跑）；
  *   由调用方 `createConfigurationCenter` 决定传哪一份。

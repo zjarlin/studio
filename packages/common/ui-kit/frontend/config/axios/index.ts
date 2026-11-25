@@ -33,10 +33,10 @@ export { sessionStorageKey } from '@zjarlin/system-auth/session'
 /**
  * 「网络那一跳」：**每次调用都重新解析**，不缓存。
  *
- * 这是本模块与「前后端不分离」之间**唯一**的接缝。策略（演示数据路由、401 无感
+ * 这是本模块与**物理网络**之间唯一的接缝。策略（演示数据路由、401 无感
  * 刷新、错误文案、菜单变更事件、`apiBase` 拼接）在下面一行不改；换掉的只是把
- * `(url, init)` 变成 `Response` 的那一步 —— 分离部署时是浏览器 `fetch`，
- * 单机不分离时是本页内存里的 `LegacyHttpApplication.handleRequest`。
+ * `(url, init)` 变成 `Response` 的那一步 —— 缺省是浏览器 `fetch`，
+ * 宿主可以替换成夹具、代理或演示实现。
  *
  * 为什么不做成构造期参数：容器绑定晚于本模块求值（`provide` 阶段才
  * `bindInstance`），在求值期取一次会固化成 `undefined` → 静默回落到 `fetch`，
@@ -56,7 +56,7 @@ const createClient = () =>
     refreshSession: createSessionRefresher({
       apiBase: appConfig.apiBase,
       getRefreshToken,
-      // 刷新令牌也必须走同一跳：否则「不分离」时它会成为唯一还在发 HTTP 的调用点，
+      // 刷新令牌也必须走同一跳：否则它会成为唯一绕过策略层的调用点，
       // 而它只在 401 之后触发，验收时极易漏过。
       fetcher,
       onRefreshed: (accessToken, refreshToken) => updateSessionTokens(accessToken, refreshToken)

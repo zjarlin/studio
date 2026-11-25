@@ -46,7 +46,7 @@ node studio/scripts/page-symbols/compile.mjs "$PWD" "$PWD/output/target" adapted
 182 构建机上的归档恢复回归：
 
 ```sh
-node --test studio/scripts/page-symbols/archive-source.test.mjs
+node --test studio/scripts/page-symbols/tests/archive-source.test.mjs
 ```
 
 覆盖未登记文件、显式覆盖稿缺失、归档缺项/hash损坏/编码错误、文本与二进制删除后恢复，以及非`ENOENT` I/O错误透传。

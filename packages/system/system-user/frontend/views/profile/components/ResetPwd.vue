@@ -16,14 +16,14 @@
   </el-form>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { FormInstance, FormRules } from 'element-plus'
 
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import InputPassword from '@ui-kit/components/InputPassword/InputPassword.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices(inject)
+const { profile } = resolveSystemServices()
 
 defineOptions({ name: 'ResetPwd' })
 

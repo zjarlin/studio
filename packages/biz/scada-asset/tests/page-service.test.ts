@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import {
-  callContext,
+  httpContext,
   isPlatformError,
   principal,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import { ScadaPageRepository, ScadaPageService, drawingSymbols } from '../backend/index.ts'
 import { GLOBAL_TENANT_ID } from '../shared/index.ts'
@@ -41,7 +41,7 @@ afterEach(async () => {
 const TENANT = 2002
 const OTHER_TENANT = 2001
 /** 权限里带工程码：能看所有发布页、能看发布历史。 */
-const ENGINEER = callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }))
+const ENGINEER = httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }))
 
 /**
  * 一条夹具连接 + 被测服务。
@@ -172,7 +172,7 @@ describe('read：租户版本与全局回退', () => {
 describe('read：标识形状、租户与权限三道闸', () => {
   test('标识形状先于租户：非法标识 + 无租户头是 400 而不是 403', async () => {
     const { pages } = await harness()
-    const anonymous = callContext(principal({ userId: 1, tenantId: null, permissions: ['*:*'] }))
+    const anonymous = httpContext(principal({ userId: 1, tenantId: null, permissions: ['*:*'] }))
     await expectPlatformError(
       pages.read(anonymous, 'BadCode'),
       'validation',
@@ -182,7 +182,7 @@ describe('read：标识形状、租户与权限三道闸', () => {
 
   test('没有租户上下文是 403（不是 400、不是空结果）', async () => {
     const { pages } = await harness()
-    const noTenant = callContext(principal({ userId: 1, tenantId: null, permissions: ['*:*'] }))
+    const noTenant = httpContext(principal({ userId: 1, tenantId: null, permissions: ['*:*'] }))
     await expectPlatformError(pages.read(noTenant, 'line_a'), 'authorization', '页面需要租户上下文')
   })
 
@@ -197,10 +197,10 @@ describe('read：标识形状、租户与权限三道闸', () => {
       publishedAt: 1,
       assets: [screenAsset('line_a', '681510160000000003')],
     })
-    const contexts: readonly CallContext[] = [
-      callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['*:*'] })),
-      callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] })),
-      callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:page:line_a:view'] })),
+    const contexts: readonly HttpContext[] = [
+      httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['*:*'] })),
+      httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] })),
+      httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:page:line_a:view'] })),
     ]
     for (const context of contexts) {
       expect((await pages.read(context, 'line_a')).code).toBe('line_a')
@@ -219,7 +219,7 @@ describe('read：标识形状、租户与权限三道闸', () => {
       assets: [screenAsset('line_a', '681510160000000003')],
     })
     // `scada:page:line_a:view` **不是**前缀匹配：给 `line_a_2` 的权限不覆盖 `line_a`。
-    const context = callContext(
+    const context = httpContext(
       principal({ userId: 1, tenantId: TENANT, permissions: ['scada:page:line_a_2:view'] }),
     )
     await expectPlatformError(pages.read(context, 'line_a'), 'authorization', '没有此页面的访问权限')
@@ -251,7 +251,7 @@ describe('history：只给工程码、只回摘要、最多 100 条', () => {
       publishedAt: 1,
       assets: [screenAsset('line_a', '681510160000000003')],
     })
-    const onlyView = callContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:page:line_a:view'] }))
+    const onlyView = httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:page:line_a:view'] }))
     // 能看页面 ≠ 能看它的发布历史：历史里有判别信息（谁在什么时候发了什么）。
     await expectPlatformError(pages.history(onlyView, 'line_a'), 'authorization', '需要工程权限')
     expect(await pages.history(ENGINEER, 'line_a')).toHaveLength(1)
@@ -400,7 +400,7 @@ describe('resolve：当前版本、三种状态、权限过滤', () => {
     // 不存在
     expect(await pages.resolve(ENGINEER, 'nothing')).toEqual({ status: 'UNAVAILABLE' })
     // 无权限：只给了别的页面的读权限
-    const other = callContext(principal({ userId: 2, tenantId: TENANT, permissions: ['scada:page:line_z:view'] }))
+    const other = httpContext(principal({ userId: 2, tenantId: TENANT, permissions: ['scada:page:line_z:view'] }))
     expect(await pages.resolve(other, 'published')).toEqual({ status: 'UNAVAILABLE' })
   })
 

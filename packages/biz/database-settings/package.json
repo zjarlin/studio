@@ -8,7 +8,8 @@
     "./backend": "./backend/connection-settings-service.ts",
     "./backend/policy": "./backend/connection-policy.ts",
     "./di": "./di.ts",
-    "./backend/route": "./backend/route.ts"
+    "./backend/route": "./backend/route.ts",
+    "./controllers": "./backend/controllers.ts"
   },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",

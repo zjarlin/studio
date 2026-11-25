@@ -68,7 +68,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   IotComponentLibraryService,
   type ComponentDefinition,
@@ -85,7 +85,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 // 组件库是租户级资源：页面只拿 token，前缀与传输都留给 backend 实现。
-const components = requireService(IotComponentLibraryService)
+const components = useService(IotComponentLibraryService)
 const library = ref<ComponentDefinition[]>([])
 const drivers = ref<DriverDescriptor[]>([])
 const models = ref<ModelDocument[]>([])

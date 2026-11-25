@@ -5,10 +5,13 @@
 export * from '../backend/index.ts'
 export {
   CompiletimePlugin,
+  DEFAULT_COMPILETIME_PLUGIN_CATEGORY,
+  DEFAULT_COMPILETIME_PLUGIN_PUBLISHER,
   resolveCompiletimePluginOrder,
   type CompiletimePluginManifest,
   type CompiletimePluginPhase,
-  type CompiletimePluginType
+  type CompiletimePluginType,
+  type ResolvedCompiletimePluginManifest
 } from './compiletime-plugin.ts'
 // 无 Cordis 宿主（独立预览 / 截图夹具 / 验收脚本 / 页面图元沙箱）的容器与解析接缝
 // 只从窄入口给：`@zjarlin/cordis-ext/container`、`@zjarlin/cordis-ext/resolver`。

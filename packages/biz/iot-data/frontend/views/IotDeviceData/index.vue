@@ -37,7 +37,7 @@
 
 <script setup lang="ts">
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import IotDeviceDataDetail from './IotDeviceDataDetail.vue'
 import {
   IOT_DEVICE_DATA_SERVICE,
@@ -57,7 +57,7 @@ const queryParams = reactive({
   pageSize: 10,
   deviceId: ''
 })
-const service = injectService(IOT_DEVICE_DATA_SERVICE)
+const service = useService(IOT_DEVICE_DATA_SERVICE, { optional: true })
 
 
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { callContext, isPlatformError, principal } from '@zjarlin/platform-http/shared'
+import { httpContext, isPlatformError, principal } from '@zjarlin/platform-http/shared'
 import {
   ScadaRuntimeRepository,
   ScadaRuntimeService,
@@ -35,7 +35,7 @@ afterEach(async () => {
 const TENANT = 2002
 const OTHER_TENANT = 2001
 /** 只要租户上下文就够了：运行态视图**不要**求工程权限。 */
-const VIEWER = callContext(principal({ userId: 1, tenantId: TENANT, permissions: [] }))
+const VIEWER = httpContext(principal({ userId: 1, tenantId: TENANT, permissions: [] }))
 
 /**
  * 一条夹具连接 + 被测服务。
@@ -337,7 +337,7 @@ describe('view：权限与租户', () => {
     const { runtime } = await harness()
     // `tenantId: null` 而不是 `undefined`：`exactOptionalPropertyTypes` 下
     // 「字段缺失」与「值为 undefined」是两件事，而这里要表达的是**没有租户**。
-    const anonymous = callContext(principal({ userId: 1, tenantId: null, permissions: [] }))
+    const anonymous = httpContext(principal({ userId: 1, tenantId: null, permissions: [] }))
     await expectPlatformError(runtime.view(anonymous), 'authorization', '运行态需要租户上下文')
   })
 

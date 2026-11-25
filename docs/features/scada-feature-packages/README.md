@@ -60,8 +60,8 @@
 口径验收（仓库根，本机可跑）：
 
 ```bash
-node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs            # 13/13
-node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs       # 19/19
+node --test studio/packages/common/canvas-kernel/tests/catalog.test.mjs            # 13/13
+node --test studio/packages/biz/scada-3d/tests/bridge.test.mjs       # 19/19
 ```
 
 254 图元树在 182 上的整链证据（`/root/ci/wt-scada-split-20261117/build`，串行，日志号 108–115）：
@@ -146,7 +146,7 @@ URL 仍由后端 `system_menu` 下发（目录 `/scada` 由 `scada/screen/index.
    的 `@import` 与 JS import 走同一套解析与同一条报错（`vite:vue` 会在构建期真的读这个路径，缺文件即 `ENOENT`，
    而 `vue-tsc` 看不见）。这条是 182 首次构建炸出来的漏网项，见「已知边界与残留」。
 
-测试：`studio/scripts/feature-package-check/boundaries.test.mjs`，29 条用例（含 7 条模板/样式引用夹具，
+测试：`studio/scripts/feature-package-check/tests/boundaries.test.mjs`，29 条用例（含 7 条模板/样式引用夹具，
 其中一条覆盖「悬空 `<style src>` 必须报红」的负样本）。
 
 ## 新增门禁：宿主验收脚本的别名加载器
@@ -180,7 +180,7 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 | 命令 | 结果 |
 |---|---|
 | `node studio/scripts/feature-package-check/cli.mjs` | `CLI_EXIT=0`，末句「宿主 83 条验收脚本里 10 条按源码别名解析，全部带别名加载器」 |
-| `node --test studio/scripts/feature-package-check/host-scripts.test.mjs` | `9/9` pass，`TEST_EXIT=0` |
+| `node --test studio/scripts/feature-package-check/tests/host-scripts.test.mjs` | `9/9` pass，`TEST_EXIT=0` |
 
 日志：`logs/106-feature-check.log`、`logs/107-host-scripts-test.log`。
 本机（Mac）与 182 的结论同数 —— 这条门禁只读文件、不依赖 `node_modules`，所以两边应当一致，
@@ -213,8 +213,8 @@ Kotlin 仍从 `/scada-runtime/` 加载同一份源码，两个运行时不用各
 cd /Users/zjarlin/projects/water-treatment
 node docs/tools/check-feature-docs.mjs
 node studio/scripts/feature-package-check/cli.mjs
-node --test studio/scripts/feature-package-check/boundaries.test.mjs
-node --test studio/scripts/feature-package-check/host-scripts.test.mjs
+node --test studio/scripts/feature-package-check/tests/boundaries.test.mjs
+node --test studio/scripts/feature-package-check/tests/host-scripts.test.mjs
 node -e "import('./studio/scripts/feature-package-check/boundaries.mjs').then(m=>{const r=m.checkPackageBoundaries(process.cwd());console.log(JSON.stringify({packages:r.packages,edges:r.edges,problems:r.problems}))})"
 node /tmp/scada-split/graph-after.mjs   # 迁移期临时脚本，只用于人读的包级边清单
 git -C studio diff --check

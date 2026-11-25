@@ -1,3 +1,4 @@
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import type {
   AuthConfig,
@@ -11,6 +12,7 @@ import type {
   UserProfileResponse,
 } from './types.ts'
 import { lenientVerifier } from './password.ts'
+import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
@@ -26,26 +28,45 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
  * **不 `implements SystemAuthApi`**：那个接口在 `@zjarlin/system-api/shared`，
  * 属于旧协议适配层；功能包反向依赖它会把「协议」变成「业务的前置条件」。
  * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/index.ts` 里
- * `const auth: SystemAuthApi = new AuthenticationServiceImpl(...)`），
+ * `const auth: SystemAuthApi = root.di.get(AuthenticationServiceImpl)`），
  * 少一个方法就在那里编译不过，而不是在运行时才发现。
+ *
+ * ## 三个依赖全部走容器
+ *
+ * 改这个之前它是「宿主 `new AuthenticationServiceImpl(repo, config, crypto)`」。
+ * 那种装配与「装一个包 = 全部 Controller 自动挂上」直接冲突：`AuthController`
+ * 要注入本服务，而 `root.di.get()` 不接受调用参数 —— 只要有一处还得手工 `new`，
+ * 那个 Controller 就无法由容器构造，于是必须留在宿主的清单里。
+ *
+ * 现在 `@Single()` + 三个 `@inject`（{@link AUTH_REPOSITORY} /
+ * {@link AUTH_CONFIG} / {@link AUTH_PASSWORD_PORT}），宿主改成三行
+ * `bindInstance`。副作用是**装配错误提前**：缺哪个 token，是装配期
+ * `BINDING_NOT_FOUND` 并指名 token，而不是请求期某个 `undefined.verify`。
  */
+@Single()
 export class AuthenticationServiceImpl {
   private readonly password: PasswordVerifier
   private readonly hasher: PasswordHasher
   readonly tokens: JwtTokenService
 
   constructor(
-    private readonly repository: AuthRepository,
-    config: AuthConfig,
+    @inject(AUTH_REPOSITORY) private readonly repository: AuthRepository,
+    @inject(AUTH_CONFIG) config: AuthConfig,
     /**
-     * BCrypt 能力由宿主注入（`Bun.password` 在浏览器里是 `undefined`，
-     * 而本包的后端半边会被打进不分离产物 —— 见 `password.ts` 的说明）。
+     * BCrypt 能力由宿主注入（`Bun.password` 不是所有宿主都有，
+     * 而本包的后端半边也会被测试与前端构建图加载 —— 见 `password.ts` 的说明）。
+     *
+     * 一个端口同时给 `verifier` 与 `hasher`：迁移前这里收的是
+     * `{ verifier, hasher }` 两项，而宿主两处传的是**同一个对象**
+     * （`backend-ts/src/index.ts` 的 `serverPassword()` 就是把它拼起来的）。
+     * 拆成两个 token 只会让「拼错一半」成为可能（验签用 A、摘要用 B，
+     * 症状是「改完密码就登不上」）。
      */
-    crypto: { readonly verifier: PasswordVerifier; readonly hasher: PasswordHasher },
+    @inject(AUTH_PASSWORD_PORT) crypto: PasswordVerifier & PasswordHasher,
   ) {
     this.tokens = new JwtTokenService(config)
-    this.password = lenientVerifier(crypto.verifier)
-    this.hasher = crypto.hasher
+    this.password = lenientVerifier(crypto)
+    this.hasher = crypto
   }
 
   async login(username: unknown, password: unknown): Promise<LoginResponse> {

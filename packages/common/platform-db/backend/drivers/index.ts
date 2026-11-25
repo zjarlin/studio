@@ -15,9 +15,9 @@ import { connectSqlJs } from '../connection-sqljs.ts'
  *
  * ## 为什么 `pg` 是动态 import
  *
- * 本文件在**浏览器图里**（`backend-ts/src/browser-runtime.ts` import `sqljsDriver`）。
- * 静态 `import { Pool } from 'pg'` 会让整个产物失败，实测（okm252，
- * `bun build --target=browser`）：
+ * 本文件的入口同时导出 postgres 与 sql.js 两个驱动，而只交付 SQLite 的宿主
+ * （单机包、契约测试）也 import 它。写成静态 import 就等于让「用 sql.js 的人」
+ * 在模块求值期先加载 `pg` 的 Node 内置依赖，实测（okm252，`bun build --target=browser`）：
  *
  * ```
  * error: Browser build cannot require() Node.js builtin: "util/types"

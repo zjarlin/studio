@@ -74,7 +74,7 @@ corepack pnpm build
 corepack pnpm build:official
 ```
 
-纯函数测试也可从 Studio 根执行 `node --test packages/biz/scada-kernel/frontend/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
+纯函数测试也可从 Studio 根执行 `node --test studio/packages/biz/scada-kernel/tests/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
 
 浏览器验收脚本原位于宿主的 `scripts/industrial-graphics.e2e.cjs`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览，仅使用隔离登录菜单夹具、不写入业务数据。正式运行仍由宿主后端执行认证授权。
 
@@ -147,7 +147,7 @@ corepack pnpm build:official
 - 深色/白天两份取值要同步改：`scada-theme.css` 的 `--scada-symbol-*` / `--scada-ok` / `--scada-widget-alarm` 与 `canvas-theme.mjs` 的 `SYMBOL_ACCENTS` 是同一套皮肤的两半，改一边必须改另一边。原先逐值比对两者的 `palette-sync.test.mjs` 已在 `8bc8a307` 随插件目录清理一起删除，当前没有自动门禁，只能靠评审。
 - 状态色块（`StateSwatches.vue`）直接取 `symbolPalette(state, theme).accent`，因此它显示的颜色与画布实际渲染恒等；这份同源关系由 `state-swatches.test.mjs` 钉住。
 
-验证（在 Studio 根）：`node --test packages/biz/scada-kernel/frontend/graphics/state-swatches.test.mjs`。
+验证（在 Studio 根）：`node --test studio/packages/biz/scada-kernel/tests/state-swatches.test.mjs`。
 
 ## 页面设计器工作区（IDE/CAD 布局）
 

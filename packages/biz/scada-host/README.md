@@ -68,10 +68,10 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 纯函数测试
-node --test studio/packages/biz/scada-host/frontend/workspace/screen-content.test.mjs
+node --test studio/packages/biz/scada-host/tests/screen-content.test.mjs
 
 # 需要 vue-router 的用例走宿主别名钩子（直跑会报 Cannot find package 'vue-router'）
-cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-host/frontend/**/*.test.mjs'
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-host/tests/**/*.test.mjs'
 ```
 
 2026-11-21 本地实测：`screen-content.test.mjs` = `# tests 12 / pass 12 / fail 0`；

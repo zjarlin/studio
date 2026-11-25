@@ -6,9 +6,9 @@
  * 打进图元包。沙箱在打包时只替换这一个文件的导入（换成静态绑定），
  * 页面与控制器一行不用改——这比在每个文件里塞 `if (sandbox)` 干净得多。
  */
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { RuntimeCrudService } from '../shared/index.ts'
 
 export function useRuntimeCrudService(): RuntimeCrudService {
-  return requireService(RuntimeCrudService)
+  return useService(RuntimeCrudService)
 }

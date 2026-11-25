@@ -63,7 +63,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { ElTree, FormInstance } from 'element-plus'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
@@ -73,7 +73,7 @@ import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { RoleDataPermissionFormData } from '../../../../shared/index.ts'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept, permission } = resolveSystemServices(inject)
+const { dept, permission } = resolveSystemServices()
 
 defineOptions({ name: 'SystemRoleDataPermissionForm' })
 

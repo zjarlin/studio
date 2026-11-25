@@ -139,7 +139,7 @@
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -149,7 +149,7 @@ import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { InfraApiErrorLogProcessStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { apiErrorLog } = resolveSystemServices(inject)
+const { apiErrorLog } = resolveSystemServices()
 
 defineOptions({ name: 'InfraApiErrorLog' })
 

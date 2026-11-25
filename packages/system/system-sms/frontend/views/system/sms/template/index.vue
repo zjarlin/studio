@@ -223,7 +223,7 @@
   <SmsTemplateSendForm ref="sendFormRef" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -234,7 +234,7 @@ import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/smsTempla
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SmsTemplateSendForm from './SmsTemplateSendForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsTemplate, smsChannel } = resolveSystemServices(inject)
+const { smsTemplate, smsChannel } = resolveSystemServices()
 
 defineOptions({ name: 'SystemSmsTemplate' })
 

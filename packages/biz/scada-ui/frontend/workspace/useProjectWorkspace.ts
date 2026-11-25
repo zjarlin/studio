@@ -1,36 +1,36 @@
-import {
-  computed,
-  nextTick,
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
-  onMounted,
-  reactive,
-  ref,
-  watch
-} from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasWorkspaceCapabilities } from '@scada-host/workspace/capabilities.ts'
 import type { EditorMode, WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
-import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
+import {
+    desktopState,
+    ensureScadaConnection,
+    scadaClient,
+    type ScadaProjectState,
+    type ScadaView,
+    type ScadaViewState,
+    type ScadaViewTemplate
+} from '@scada-host/workspace/desktop.ts'
+import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+    computed,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    reactive,
+    ref,
+    watch
+} from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/index.ts'
+import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
 import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
-import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
+import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/index.ts'
-import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import {
-  desktopState,
-  scadaClient,
-  ensureScadaConnection,
-  type ScadaProjectState,
-  type ScadaView,
-  type ScadaViewState,
-  type ScadaViewTemplate
-} from '@scada-host/workspace/desktop.ts'
 
 export type { EditorMode, WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 const allTools: WorkspaceTool[] = [
@@ -62,7 +62,7 @@ export function useProjectWorkspace(
 ) {
   const { t } = useI18n()
   // 回收站与版本恢复都归装配壳服务：状态机只关心「恢复成功没成功」。
-  const workspaceService = requireService(ScadaWorkspaceService)
+  const workspaceService = useService(ScadaWorkspaceService)
   const capabilities = canvasWorkspaceCapabilities()
   const tools = capabilities.tools.length ? capabilities.tools : allTools
   // 旧页面的 initialTool 仍可能是 symbols / apis，统一落到工作台入口。

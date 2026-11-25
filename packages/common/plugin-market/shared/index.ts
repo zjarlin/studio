@@ -113,28 +113,6 @@ export interface PluginMarketManifest {
   readonly config?: unknown;
 }
 
-/**
- * 宿主编译期插件在市场上的清单形状。
- *
- * 这些字段本来就随 `CompiletimePlugin` 一起声明（`manifest` 属性），宿主不再为它们
- * 另写一份 `id/name/description`；市场只做结构接收，不反向依赖生命周期契约所在包。
- */
-export interface HostPluginManifest {
-  /**
-   * 已解析好的身份。
-   *
-   * 宿主投影时传 `plugin.resolvedManifest`（`CompiletimePlugin` 已经把省略的 `id` 解析成
-   * `manifest.name`），所以市场这边保持必填：默认值规则只存在于 `cordis-ext` 一处，市场不复制第二份。
-   */
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-  readonly category?: string;
-  readonly publisher?: string;
-  readonly version?: string;
-  readonly builtIn?: boolean;
-}
-
 /** 把宿主自报的分类收敛到市场词表；未知值落到平台类，不静默丢弃条目。 */
 export function toPluginCategory(value?: string): PluginCategory {
   return value && value in PLUGIN_CATEGORY_LABELS

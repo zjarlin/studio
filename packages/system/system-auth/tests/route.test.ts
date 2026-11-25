@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
-import { isPlatformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   authRouteApp,
   captchaRouteApp,
@@ -8,7 +8,7 @@ import {
   profileRouteApp,
 } from '../backend/index.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
-import type { AuthConfig, AuthUser } from '../backend/types.ts'
+import type { AuthConfig, AuthUser, PasswordHasher, PasswordVerifier } from '../backend/types.ts'
 
 /**
  * 认证端点的路由层用例。
@@ -35,8 +35,8 @@ const CONFIG: AuthConfig = {
 const USER: AuthUser = {
   userId: 7,
   username: 'operator',
-  // 假摘要：口令端口由用例注入，不碰 `Bun.password`（它在浏览器里是 `undefined`，
-  // 而本包的后端半边会被打进不分离产物 —— 见 `backend/password.ts`）。
+  // 假摘要：口令端口由用例注入，不碰 `Bun.password`（不是所有宿主都有它，
+  // 而本包的后端半边也会被测试与前端构建图加载 —— 见 `backend/password.ts`）。
   password: 'encoded:secret',
   nickname: '操作员',
   tenantId: 2002,
@@ -48,18 +48,20 @@ const USER: AuthUser = {
   deptIds: ['11'],
 }
 
-/** 与 `BunPasswordVerifier` 同语义的最小实现：比对明文前缀，非法摘要返回 false。 */
-function crypto() {
+/**
+ * 与 `BunPasswordVerifier` 同语义的最小实现：比对明文前缀，非法摘要返回 false。
+ *
+ * 一个对象同时满足 verify 与 hash —— 与 `AuthenticationServiceImpl` 现在收的
+ * `PasswordVerifier & PasswordHasher` 单端口一致（迁移前是 `{ verifier, hasher }`
+ * 两项，而宿主两处传的本来就是**同一个对象**，见该服务构造函数的注释）。
+ */
+function password(): PasswordVerifier & PasswordHasher {
   return {
-    verifier: {
-      async verify(plain: string, encoded: string): Promise<boolean> {
-        return encoded.startsWith('encoded:') && encoded.slice('encoded:'.length) === plain
-      },
+    async verify(plain: string, encoded: string): Promise<boolean> {
+      return encoded.startsWith('encoded:') && encoded.slice('encoded:'.length) === plain
     },
-    hasher: {
-      async hash(plain: string): Promise<string> {
-        return `encoded:${plain}`
-      },
+    async hash(plain: string): Promise<string> {
+      return `encoded:${plain}`
     },
   }
 }
@@ -68,13 +70,13 @@ function service(): AuthenticationServiceImpl {
   return new AuthenticationServiceImpl(
     new FixtureAuthRepository(USER),
     CONFIG,
-    crypto(),
+    password(),
   )
 }
 
-const ANONYMOUS: CallContext = { principal: null, visitTenantId: 2002, accessToken: null }
+const ANONYMOUS: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
 
-const AUTHENTICATED: CallContext = {
+const AUTHENTICATED: HttpContext = {
   principal: {
     userId: 7,
     userType: 1,
@@ -93,7 +95,7 @@ async function call(
   init: {
     method?: string
     query?: string
-    context?: CallContext
+    context?: HttpContext
     raw?: string
     contentType?: string
   } = {},

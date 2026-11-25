@@ -11,7 +11,7 @@ import {
 } from "./traits.ts"
 
 /**
- * 系统域实体（{@link SYSTEM_ENTITIES} 里 18 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
+ * 系统域实体（{@link SYSTEM_ENTITIES} 里 22 张表，逐列对齐 Kotlin `audit-model` 与迁移 SQL）。
  *
  * 三条纪律，都是「不这么做就会静默错」的：
  *
@@ -361,6 +361,121 @@ export const SystemUserPreference = defineEntity("SystemUserPreference", "system
 })
 
 /**
+ * `system_sms_channel` —— 短信渠道。
+ *
+ * 三张 SMS 业务表（channel / template / log）**都没有 `tenant_id`**，所以一个
+ * `TENANT` trait 都不挂：挂上去任何 `select()` 都会在真库上撞 `no such column`。
+ * 只有验证码表 `system_sms_code` 带租户列。
+ *
+ * `api_key` / `api_secret` 是 `TEXT`（PG 侧由
+ * `V1000.1839662834.20260728215718__model_jimmer_generated.sql` 从
+ * `VARCHAR(255)` 改成 `TEXT`），声明成 `varchar` 只是为了走 `prop.str(255)` ——
+ * 长度不进 DDL。
+ *
+ * 这两列在**读**响应里不出现（契约 `excludePaths: ["apiKey","apiSecret"]`），但在
+ * **写**响应里出现（`modifiedEntity` 是草稿 ∪ 拦截器补的属性，`excludePaths` 只作用于
+ * 读侧的 `responseFetcher`）。`s14.py` 实测：`create` 回 15 个键（含这两个），
+ * `get` / `page` / `simple-list` 回 9 个键（不含这两个、也不含 `callbackUrl` 之外的空列）。
+ */
+export const SmsChannel = defineEntity("SmsChannel", "system_sms_channel", [...BASE_AUDIT], {
+  apiKey: { type: "varchar", nullable: true },
+  apiSecret: { type: "varchar", nullable: true },
+  callbackUrl: { type: "varchar", nullable: true },
+  code: { type: "varchar" },
+  remark: { type: "varchar", nullable: true },
+  signature: { type: "varchar" },
+  status: { type: "integer" },
+})
+
+/**
+ * `system_sms_template` —— 短信模板。
+ *
+ * `params` 是 `List<String>`（PG `jsonb`、SQLite `TEXT`）。与
+ * {@link SystemRole} 的 `dataScopeDeptIds` **同样声明成 `varchar`**：本仓的读侧
+ * 要把原文交给 service 自己解析（`s9b.py` 实测「`[]` 只命中库里真为 `[]` 的行」
+ * 这种有序等值判定依赖原文），写侧也要自己拼字面量 —— `simple-json` 会在写入前
+ * 再 `JSON.stringify` 一次，得到双重编码。
+ *
+ * `channelId` 是 `@JoinColumn(name = "channel_id", foreignKeyType = FAKE)` 的 id 视图：
+ * 库里**没有外键约束**，指向不存在的渠道时读侧把 `channel` 整块省掉、`channelId`
+ * 一律回 `null`（`s16.py` 实测 `channel_id=999999` → `"channelId":null`）。
+ */
+export const SmsTemplate = defineEntity("SmsTemplate", "system_sms_template", [...BASE_AUDIT], {
+  apiTemplateId: { type: "varchar", nullable: true },
+  code: { type: "varchar" },
+  content: { type: "varchar" },
+  name: { type: "varchar" },
+  remark: { type: "varchar", nullable: true },
+  status: { type: "integer" },
+  type: { type: "integer" },
+  params: { type: "varchar", nullable: true },
+  channelId: { type: "bigint", nullable: true },
+})
+
+/**
+ * `system_sms_log` —— 短信发送日志。
+ *
+ * **21 个业务列全部可空**（`s8.py` 同批实测口径）：`create {}` 就能建成一行，
+ * 契约里连一个 `required && createWritable` 的标量都没有。
+ *
+ * `templateParams` 是 `Map<String,String>`（`jsonb`）：`s11.py` 实测
+ * `list-by-condition` 传 `{"templateParams":{"code":"1"}}` 是**真按 jsonb 值等值**
+ * 过滤的 —— 这是本仓唯一一处「对象形状进 WHERE」的地方，判据在
+ * `system-api` 的 `jsonArray` 之外另有一条 `equals`。
+ */
+export const SmsLog = defineEntity("SmsLog", "system_sms_log", [...BASE_AUDIT], {
+  apiReceiveCode: { type: "varchar", nullable: true },
+  apiReceiveMsg: { type: "varchar", nullable: true },
+  apiRequestId: { type: "varchar", nullable: true },
+  apiSendCode: { type: "varchar", nullable: true },
+  apiSendMsg: { type: "varchar", nullable: true },
+  apiSerialNo: { type: "varchar", nullable: true },
+  apiTemplateId: { type: "varchar", nullable: true },
+  channelCode: { type: "varchar", nullable: true },
+  mobile: { type: "varchar", nullable: true },
+  receiveStatus: { type: "integer", nullable: true },
+  receiveTime: { type: "varchar", nullable: true },
+  sendStatus: { type: "integer", nullable: true },
+  sendTime: { type: "varchar", nullable: true },
+  templateCode: { type: "varchar", nullable: true },
+  templateContent: { type: "varchar", nullable: true },
+  templateType: { type: "integer", nullable: true },
+  userId: { type: "bigint", nullable: true },
+  userType: { type: "integer", nullable: true },
+  templateParams: { type: "varchar", nullable: true },
+  channelId: { type: "bigint", nullable: true },
+  templateId: { type: "bigint", nullable: true },
+})
+
+/**
+ * `system_sms_code` —— 短信验证码（内部存储，**没有 Controller**）。
+ *
+ * 契约 `MODEL:authSmsCode` 的 `generateController: true` 但 `enabledOperations: []`，
+ * 于是 `/system/auth-sms-code/**` 在 JVM 上 16 条路径全 404（`s4.py` 实测）。
+ * 这张表只有 {@link SmsCodeStore} 这类内部服务在读写，TS 侧也不注册任何端点。
+ *
+ * `used` 是**布尔**：PG 原生 `boolean`，SQLite `INTEGER`（0/1）。声明成
+ * `type: "boolean"` 而不是 integer 是必须的 —— `grm-db` 的 `booleanPropOf()`
+ * 为可空布尔列绕开了 `prop.bool()` 的 `toBoolean(null) === true` 缺陷，
+ * 而这里虽然 NOT NULL，同一份 prop 也保证了 sql.js 的 `0`/`1` 读回真假。
+ *
+ * 唯一的带 `TENANT` 的 SMS 表（PG DDL 里就有 `tenant_id BIGINT`）。
+ */
+export const AuthSmsCode = defineEntity("AuthSmsCode", "system_sms_code", [
+  ...BASE_AUDIT,
+  TENANT,
+], {
+  mobile: { type: "varchar" },
+  code: { type: "varchar" },
+  createIp: { type: "varchar" },
+  scene: { type: "integer" },
+  todayIndex: { type: "integer" },
+  used: { type: "boolean" },
+  usedTime: { type: "varchar", nullable: true },
+  usedIp: { type: "varchar", nullable: true },
+})
+
+/**
  * 全部实体，按登记顺序。
  *
  * `registerGrmModels()` 用这份清单一次建模型（宿主的 `backend-ts/src/app/grm-models.ts`）。
@@ -386,6 +501,10 @@ export const SYSTEM_ENTITIES = [
   SystemUserDept,
   SystemUserPost,
   SystemUserPreference,
+  SmsChannel,
+  SmsTemplate,
+  SmsLog,
+  AuthSmsCode,
 ] as const
 
 /**

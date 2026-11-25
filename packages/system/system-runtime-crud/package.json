@@ -7,13 +7,15 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",
-    "./backend": "./backend/index.ts"
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
   },
   "scripts": {
     "test": "bun test tests",
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-db": "workspace:*",

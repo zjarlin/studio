@@ -1,5 +1,5 @@
 import type { Slots } from 'vue'
-import { useI18n } from '../../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 import { getSlot } from '../../../utils/tsxHelper'
 import { PlaceholderModel } from './types'
 import { FormSchema } from '../../../types/schema'

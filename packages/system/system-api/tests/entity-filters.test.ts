@@ -179,6 +179,60 @@ describe('判据顺序与 ignored 形状校验仍然照旧', () => {
   })
 })
 
+describe('longlist 的两种 null：整体 null 与元素 null 都是 400', () => {
+  /** 用户 / 菜单那一族：三个 `List<long>` 都是「不过滤但校验形状」。 */
+  const USER_SPEC: EntityFilterSpec = {
+    scalars: { username: { property: 'username', kind: 'text' } },
+    ignored: {
+      deptIds: 'longlist',
+      roleIds: 'longlist',
+      postIds: 'longlist',
+      depts: 'associationlist',
+      currentArea: 'association',
+      updaterId: 'long',
+    },
+  }
+
+  test('整体 `null` → 400（`List<long>` 的原始类型参数，Jackson 抛后落到兜底句）', () => {
+    // 182 实测 `{"deptIds":null}` / `{"roleIds":null}` / `{"postIds":null}` 全是
+    // `code:400 msg:请求体格式错误`（不是 `请求参数 deptIds 格式错误`）。
+    expectValidationError(
+      () => entityFilters({ deptIds: null }, USER_SPEC),
+      '请求参数 deptIds 格式错误',
+    )
+    expectValidationError(
+      () => entityFilters({ postIds: null }, USER_SPEC),
+      '请求参数 postIds 格式错误',
+    )
+  })
+
+  test('元素 `null` → 400（`Cannot map null into type long`）', () => {
+    // 与 `longset` 相反：`{"dataScopeDeptIds":[null]}` 是 200（`Set<Long>` 的包装类型）。
+    expectValidationError(
+      () => entityFilters({ deptIds: [null] }, USER_SPEC),
+      '请求参数 deptIds 格式错误',
+    )
+    expectValidationError(
+      () => entityFilters({ deptIds: [1, null] }, USER_SPEC),
+      '请求参数 deptIds 格式错误',
+    )
+  })
+
+  test('其余四种 kind 的 `null` 都跳过（= 没提交）', () => {
+    expect(entityFilters({ updaterId: null }, USER_SPEC)).toEqual([])
+    expect(entityFilters({ depts: null }, USER_SPEC)).toEqual([])
+    expect(entityFilters({ currentArea: null }, USER_SPEC)).toEqual([])
+    expect(entityFilters({ username: null }, USER_SPEC)).toEqual([])
+  })
+
+  test('形状对的 longlist 什么都不产出', () => {
+    expect(entityFilters({ deptIds: [101, 103] }, USER_SPEC)).toEqual([])
+    expect(entityFilters({ deptIds: [] }, USER_SPEC)).toEqual([])
+    // `1.9` 截断成 `1`：元素按 `long` 强转，形状合法即通过。
+    expect(entityFilters({ deptIds: [1.9] }, USER_SPEC)).toEqual([])
+  })
+})
+
 describe('parameterFilters：`?query=` 那一路（与上面不是同一套强转）', () => {
   const FIELDS: readonly QueryFilterSpec[] = [
     { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
@@ -203,5 +257,91 @@ describe('parameterFilters：`?query=` 那一路（与上面不是同一套强�
     )
     expect(only(entityFilters({ status: 1.0 }, TENANT_SPEC)))
       .toEqual({ kind: 'equals', property: 'status', value: '1' })
+  })
+})
+
+describe('localdate 判据：`LocalDate` 列（`system_user.entry_date`）', () => {
+  /**
+   * 逐条来自 182 实测（JVM `:48095` / 库 `wt_user_probe`，2026-11-24，
+   * `POST /system/user/list-by-condition`，库内 149 行）：
+   *
+   * ```
+   * {}                        200 149（无过滤）
+   * {"entryDate":"2020-03-04"} 200   2
+   * {"entryDate":15829}        200   0   ← epochDay 2013-05-04
+   * {"entryDate":18325}        200   2   ← epochDay 2020-03-04
+   * {"entryDate":[2020,3,4]}   200   2
+   * {"entryDate":[]}           200 149   ← 空数组 = **没提交**，不是 400 也不是比空集
+   * {"entryDate":""}           200 149
+   * {"entryDate":"  "}         200 149
+   * {"entryDate":null}         200 149
+   * {"entryDate":"abc"}        400 Cannot deserialize value of type `java.time.LocalDate`
+   * {"entryDate":1.5}          400 Expected array or string.
+   * {"entryDate":true}         400 Expected array or string.
+   * {"entryDate":{}}           400 Expected array or string.
+   * {"entryDate":[2020]}       400 Unexpected token … expected END_ARRAY
+   * ```
+   */
+  const SPEC: EntityFilterSpec = {
+    scalars: { entryDate: { property: 'entryDate', kind: 'localdate' } },
+    ignored: {},
+  }
+
+  test('纯日期原样进 `equals`；两侧 trim', () => {
+    const expected = { kind: 'equals', property: 'entryDate', value: '2020-03-04' } as const
+    expect(only(entityFilters({ entryDate: '2020-03-04' }, SPEC))).toEqual(expected)
+    expect(only(entityFilters({ entryDate: ' 2020-03-04 ' }, SPEC))).toEqual(expected)
+    // ISO 带时间：时间部分被丢掉（`LocalDateDeserializer` 的 `charAt(10) === 'T'` 分流）。
+    expect(only(entityFilters({ entryDate: '2020-03-04T00:00:00' }, SPEC))).toEqual(expected)
+    expect(only(entityFilters({ entryDate: '2020-03-04T10:00:00.123Z' }, SPEC))).toEqual(expected)
+  })
+
+  test('数字是 **epochDay**，不是文本也不是毫秒', () => {
+    // `18325` 是 2020-03-04（`LocalDate.ofEpochDay`），`15829` 是 2013-05-04。
+    expect(only(entityFilters({ entryDate: 18325 }, SPEC)).value).toBe('2020-03-04')
+    expect(only(entityFilters({ entryDate: 15829 }, SPEC)).value).toBe('2013-05-04')
+    expect(only(entityFilters({ entryDate: 0 }, SPEC)).value).toBe('1970-01-01')
+    expect(only(entityFilters({ entryDate: -1 }, SPEC)).value).toBe('1969-12-31')
+  })
+
+  test('`[y,m,d]` 数组；长度 / 元素类型 / 越界都是 400', () => {
+    expect(only(entityFilters({ entryDate: [2020, 3, 4] }, SPEC)).value).toBe('2020-03-04')
+    for (const value of [
+      [2020],
+      [2020, 3],
+      [2020, 3, 4, 5],
+      ['2020', 3, 4],
+      [null, 3, 4],
+      [2020, 13, 4],
+      [2020, 2, 31],
+    ]) {
+      expectValidationError(
+        () => entityFilters({ entryDate: value }, SPEC),
+        '请求参数 entryDate 格式错误',
+      )
+    }
+  })
+
+  test('空数组 / 空串 / 全空白 / `null` 等于没提交（不留判据）', () => {
+    // `[]` 这一条最容易写错：Jackson 的 `_fromArray` 遇 `END_ARRAY` 直接 `return null`，
+    // 182 实测 `{"entryDate":[]}` 回 **149 行**（等于不过滤），不是 400。
+    for (const value of [[], '', '  ', null]) {
+      expect(entityFilters({ entryDate: value }, SPEC)).toEqual([])
+    }
+  })
+
+  test('小数 / 布尔 / 对象 / 非法 ISO 文本都是 400', () => {
+    for (const value of [1.5, true, {}, 'abc', '2020-03', '2020', '2020-03-04 00:00:00']) {
+      expectValidationError(
+        () => entityFilters({ entryDate: value }, SPEC),
+        '请求参数 entryDate 格式错误',
+      )
+    }
+  })
+
+  test('过滤侧**不做**儒略 → 公历换算（与读侧 `legacyDateText` 相反）', () => {
+    // 182 实测：`{"entryDate":"1582-10-04"}` 命中 1 行、`"1582-10-14"` 命中 0 行。
+    // 库里存的是写进去那串 ISO 原文，Jimmer 把 `LocalDate` 交给 JDBC 的 `setDate` 直接比。
+    expect(only(entityFilters({ entryDate: '1582-10-04' }, SPEC)).value).toBe('1582-10-04')
   })
 })

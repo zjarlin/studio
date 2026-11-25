@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/platform-http/backend'
 import { runtimeCrudRouteApp } from '../backend/route.ts'
 import type { RuntimeCrudApi } from '../backend/database-runtime.ts'
@@ -21,7 +21,7 @@ import type { RuntimeCrudApi } from '../backend/database-runtime.ts'
  * 数据行为（SQL、权限、租户）由 `database-runtime.test.ts` 用真 sql.js 证明；
  * 这里只测协议，所以 facade 是记录实现。
  */
-const SIGNED_IN: CallContext = {
+const SIGNED_IN: HttpContext = {
   principal: principal({ userId: 7, userType: 1, tenantId: 2002, permissions: [], roles: ['operator'] }),
   visitTenantId: 2002,
   accessToken: 'access-token',

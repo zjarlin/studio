@@ -23,14 +23,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onScopeDispose, ref } from 'vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import { DemoConfigService, type DemoConfigVO } from '../../../../shared/index.ts'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue';
+import { onMounted, onScopeDispose, ref } from 'vue';
+import { DemoConfigService, type DemoConfigVO } from '../../../../shared/index.ts';
 
 defineOptions({ name: 'DemoScreen' })
 
 // 页面只拿 token：请求怎么发（宿主 API / 内存桩）由装配决定，这里一行都不写。
-const config = requireService(DemoConfigService)
+const config = useService(DemoConfigService)
 const controller = new AbortController()
 const loading = ref(false)
 const error = ref('')

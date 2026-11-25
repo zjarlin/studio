@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { ArrowDown, ArrowLeft, ArrowRight, Close, RefreshRight } from '@element-plus/icons-vue'
-import { t } from '@ui-kit/locales'
+import { t } from '@zjarlin/i18n/messages'
 import { iconFor } from './menuIcons'
 
 defineOptions({ name: 'TagsView' })

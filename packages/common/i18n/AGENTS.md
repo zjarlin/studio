@@ -147,7 +147,7 @@ cd ui && npx vue-tsc --noEmit -p tsconfig.json
 cd ui && npx vue-tsc --noEmit -p tsconfig.pages.json
 cd ui && npm test
 cd studio && node scripts/feature-package-check/cli.mjs
-cd studio && node --test scripts/page-symbols/source-aliases.test.mjs
+cd studio && node --test scripts/page-symbols/tests/source-aliases.test.mjs
 ```
 
 ## 包级 tsconfig 的两条坑（别重复踩）

@@ -233,7 +233,7 @@ bash studio/scripts/verify-submodule-pin.sh
 `checkHostDependencies` 同时扫描 `ui/src` 与 `ui/vite.config.ts`。
 `@studio/common/devtools` / `@studio/common/element-picker` 与对应包名子路径必须声明依赖；
 源码别名能解析不能替代 `package.json` 声明。新增映射时同时覆盖未声明、已声明、相似前缀不误报。
-回归命令（182 TeamCity 执行）：`node --test studio/scripts/feature-package-check/index.test.mjs`。
+回归命令（182 TeamCity 执行）：`node --test studio/scripts/feature-package-check/tests/index.test.mjs`。
 
 ## 第十一条为什么必须静态查
 

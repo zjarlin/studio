@@ -5,15 +5,16 @@
 // 只做三件事：读可切换租户列表、把选择写回会话、由会话修订号触发整页重建。
 // 不在这里存第二份「当前租户」状态 —— 真相源始终是宿主会话（`getVisitTenantId`），
 // 否则刷新页面、跨标签页切换后两处会不一致。
-import { computed, ref, watch, inject } from 'vue'
-import { checkPermi, checkRole, createTranslator, getVisitTenantId, setVisitTenantId } from '@ui-kit/host'
+import { computed, ref, watch } from 'vue'
+import { checkPermi, checkRole, getVisitTenantId, setVisitTenantId } from '@ui-kit/host'
+import { createTranslator } from '@zjarlin/i18n/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { tenantSelectMessages } from './messages'
 import type { TenantOption } from '../../shared/index.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { tenant } = resolveSystemServices(inject)
+const { tenant } = resolveSystemServices()
 
-// 词条走宿主 i18n 端口（`@ui-kit/host` 的 createTranslator）：包内不直接 import vue-i18n，
+// 词条走宿主 i18n 端口（`@zjarlin/i18n/host` 的 createTranslator）：包内不直接 import vue-i18n，
 // 否则换宿主时要额外声明一份 i18n 依赖；缺失的词条自动回落到本包自带的文案。
 const tr = createTranslator()
 const zh = tenantSelectMessages['zh-CN'] as Record<string, string>

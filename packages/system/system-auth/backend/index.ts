@@ -9,9 +9,9 @@
  * 传入 —— 功能包不知道宿主的 `RuntimeConfig` 长什么样，也不知道它是从哪读的。
  */
 export {
-  buildAuthenticatedCallContext,
-  buildCallContext,
-  buildCallContextFromTenant,
+  buildAuthenticatedHttpContext,
+  buildHttpContext,
+  buildHttpContextFromTenant,
   bearerToken,
   parseTenantHeaders,
 } from './context.ts'
@@ -28,6 +28,11 @@ export {
 export { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 export { lenientVerifier, type PasswordPort } from './password.ts'
 export { AuthenticationServiceImpl } from './service.ts'
+export {
+  AUTH_CONFIG,
+  AUTH_PASSWORD_PORT,
+  AUTH_REPOSITORY,
+} from './ports.ts'
 export { DatabaseAuthRepository } from './database-repository.ts'
 export { FixtureAuthRepository } from './fixture-repository.ts'
 export { authRouteApp, captchaRouteApp, profileRouteApp } from './route.ts'

@@ -63,6 +63,7 @@
 | 组件性质 | 放置位置 | 说明 |
 |---|---|---|
 | 与领域无关的基础 UI 原子件 | `studio/packages/common/ui-kit/frontend/components/<Name>/` | 跨应用、跨功能复用；不得 import 宿主 store / 字典 / 用户 API |
+| 高阶组合件（只提供结构 / 插槽 / 门） | `studio/packages/common/ui-kit/frontend/components/high-level/<Name>/` | 换一个业务后模板里除插槽与结构不剩东西：权限门、内容外壳、集合矩阵、注册表解析器、整页兜底 |
 | 与平台契约有关但仍跨业务 | `studio/packages/common/<package>/frontend/components/` | 依赖元数据、权限等公开契约，不依赖具体业务页面 |
 | 系统域特化 | `studio/packages/system/system-<feature>/frontend/components/` | 用户、部门、租户、字典、菜单等 |
 | 业务域特化 | `studio/packages/biz/<package>/frontend/**/components/` | IoT、SCADA、项目业务等 |
@@ -74,6 +75,15 @@
 - **通用组件必须下沉到 `studio/packages`**，不得在 `ui/` 与 `studio/packages` 各维护一份。
 - 第二个真实调用方出现前，组件留在功能目录；出现第二个调用方时，先判断它是否真的通用，再提升，不靠复制解决。
 - 依赖方向保持单向：`biz → system | common`；`common` 不得反向 import `system` / `biz`，也不得 import 宿主页面。
+
+`ui-kit/frontend/components/` 的 `high-level/` 是**唯一允许的子分组**，判据是「组件自己还剩什么」：
+
+- 只剩「要不要创建子树」→ `Auth`；只剩外壳与插槽 → `ContentWrap` / `ContentCard` / `CardMatrix`；
+  只剩注册表解析 → `DetailWorkspacePanel`；整页级兜底 → `RouteFallback`。这些进 `high-level/`。
+- 自带控件、图元、动作按钮或交互状态 → 留在 `components/<Name>/`。`Dialog` / `Drawer` 虽然内容全是插槽，
+  但标题栏、全屏与关闭动作是它们自己的，属于控件而不是组合件。
+- 分组只有一层，`high-level/` 自身不是组件（没有源码、没有截图、不进组件索引）；再需要一层说明应当拆成独立包。
+  组件文档门禁 `pnpm test:component-docs` 按这个规则收集单元，并在包级 README 里按**真实路径**校验索引。
 
 ### 3.3 二次封装（特化接口）
 

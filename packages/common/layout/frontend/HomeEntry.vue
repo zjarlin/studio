@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { homePage } from '@ui-kit/host/router'
 import { menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
-import { t } from '@ui-kit/locales'
+import { t } from '@zjarlin/i18n/messages'
 
 // 重试复用布局里唯一的装配入口：布局监听该事件后强制重取身份与权限。
 const reload = () => window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))

@@ -10,7 +10,8 @@
     "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
     "./layout-plugin": "./frontend/layout-plugin.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./controllers": "./backend/controllers.ts"
   },
   "scripts": {
     "test": "bun test tests",
@@ -31,7 +32,8 @@
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*"
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/i18n": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -50,6 +52,9 @@
       "optional": true
     },
     "@zjarlin/tree-kit": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
       "optional": true
     }
   },

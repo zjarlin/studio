@@ -7,7 +7,8 @@
   "exports": {
     "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./controllers": "./backend/controllers.ts"
   },
   "scripts": {
     "test": "bun test tests",

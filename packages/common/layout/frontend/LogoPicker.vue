@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { Upload } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@ui-kit/host/config'
-import { t } from '@ui-kit/locales/index.ts'
+import { t } from '@zjarlin/i18n/messages'
 import AppIcon from './AppIcon.vue'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@ui-kit/utils/logoFile'
 

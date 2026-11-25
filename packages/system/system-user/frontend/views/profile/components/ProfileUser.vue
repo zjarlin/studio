@@ -47,7 +47,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { formatDate } from '@ui-kit/utils/format-time'
 import UserAvatar from './UserAvatar.vue'
@@ -55,7 +55,7 @@ import UserAvatar from './UserAvatar.vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices(inject)
+const { profile } = resolveSystemServices()
 
 defineOptions({ name: 'ProfileUser' })
 

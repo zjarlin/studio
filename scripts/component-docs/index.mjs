@@ -8,6 +8,8 @@
 // 判据全都可以机械检查，逐条必须为 0：
 //
 //   1. 目录即组件：`frontend/components/<Name>/` 有源码，就必须有 `README.md`。
+//      高阶组合件住在唯一允许的分组 `frontend/components/high-level/<Name>/`，规则不变；
+//      分组目录本身不是组件（没有源码，也就不要求 README 与截图），且只允许一层。
 //   2. 截图归属：README 引用的图片必须是 `./docs/*.png`，落在组件自己的目录下。
 //      引用 `../../docs/` 或跨组件路径 = 图片又跑回了集中目录。
 //   3. 图与文对应：`docs/*.png` 里每张图都要在 README 里被引用。
@@ -30,7 +32,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 export const COMPONENT_DIRS = [
   'packages/common/ui-kit/frontend/components',
   'packages/common/icon-rail',
-  'packages/common/column-browser'
+  'packages/common/finder'
 ]
 
 const read = (p) => readFileSync(p, 'utf8')
@@ -42,10 +44,50 @@ const links = (text) =>
 /** 外部 / 内联资源不需要落在仓库里。 */
 const isExternal = (href) => /^(https?:|data:|mailto:|#)/.test(href)
 
+const SOURCE_FILE = /\.(vue|ts|tsx)$/
+const entriesOf = (dir) =>
+  readdirSync(dir).filter((name) => name !== 'node_modules' && !name.startsWith('.'))
+const isSourceFile = (dir, name) => SOURCE_FILE.test(name) && !isDir(join(dir, name))
+const hasSource = (dir) => entriesOf(dir).some((name) => isSourceFile(dir, name))
+/** 分组目录：没有直接源码，除 README 外不夹带其它文件。 */
+const isGroupDir = (dir) =>
+  !hasSource(dir) && !entriesOf(dir).some((name) => !isDir(join(dir, name)) && name !== 'README.md')
+
+/**
+ * 收集一个 components 根下的组件单元。
+ *
+ * 目录规则只有两条：
+ *
+ *   - **有直接源码**：它是组件，源码/README/docs 必须同目录；
+ *   - **没有直接源码、且除 README 外没有别的文件**：它是分组目录（如 `high-level/`），
+ *     它的直接子目录才是组件。分组目录自己不是组件，不要求截图，也不进组件索引。
+ *
+ * 分组**只允许一层**（`components/high-level/<Name>/`）。再往下还有目录说明该拆成独立包，
+ * 所以这里不继续下钻 —— 门禁静默漏检一个深层组件，比让作者以为「套得越深越有组织」更安全。
+ * 同理，只有 `docs/` 的历史残留目录既没有源码也不是分组，直接跳过（与迁移前行为一致）。
+ */
+function collectUnits(base) {
+  const units = []
+  for (const name of entriesOf(base)) {
+    const dir = join(base, name)
+    if (!isDir(dir)) continue
+    if (hasSource(dir)) {
+      units.push(dir)
+      continue
+    }
+    if (!isGroupDir(dir)) continue
+    for (const sub of entriesOf(dir)) {
+      const child = join(dir, sub)
+      if (isDir(child) && hasSource(child)) units.push(child)
+    }
+  }
+  return units
+}
+
 /**
  * 一个「组件单元」= 一个含 README 的目录。
  *
- * 为什么把 icon-rail / column-browser 也算进来：它们是独立发布的组件包，
+ * 为什么把 icon-rail / finder 也算进来：它们是独立发布的组件包，
  * 同一个约束（文档跟着实现走）没有理由只对 ui-kit 生效。
  */
 function componentUnits(studioRoot) {
@@ -53,14 +95,9 @@ function componentUnits(studioRoot) {
   for (const rel of COMPONENT_DIRS) {
     const base = join(studioRoot, rel)
     if (!isDir(base)) continue
-    // ui-kit 的 components/ 下一层是组件；另外两个目录本身就是组件包。
-    const nested = rel.includes('/components') ? true : false
-    const candidates = nested
-      ? readdirSync(base)
-          .map((name) => join(base, name))
-          .filter(isDir)
-      : [base]
-    for (const dir of candidates) units.push(dir)
+    // ui-kit 的 components/ 下一层是组件或分组；另外两个目录本身就是组件包。
+    if (rel.includes('/components')) units.push(...collectUnits(base))
+    else units.push(base)
   }
   return units
 }
@@ -150,25 +187,23 @@ export function checkIndexes(studioRoot, problems = []) {
       continue
     }
     const text = read(indexFile)
+    // 按**解析后的真实文件**比对，而不是按组件名：组件可以住在分组目录里
+    // （`./frontend/components/high-level/Auth/README.md`），名字匹配会把两种位置混为一谈。
     const linked = new Set(
-      [...text.matchAll(/\[`([A-Za-z]+)`\]\((\.\/frontend\/components\/[^)]+)\)/g)].map((m) => m[1])
+      [...text.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
+        .map((m) => m[1])
+        .filter((href) => !isExternal(href))
+        .map((href) => resolve(dirname(indexFile), decodeURI(href.split('#')[0].split('?')[0])))
     )
-    // 只有 docs/ 没有源码的目录不是组件（例如历史残留），与 checkComponentDocs 的判定保持一致。
-    const components = readdirSync(base)
-      .filter((name) => isDir(join(base, name)))
-      .filter((name) =>
-        readdirSync(join(base, name)).some(
-          (f) => f.endsWith('.vue') || f.endsWith('.ts') || f.endsWith('.tsx')
-        )
+    for (const dir of collectUnits(base)) {
+      if (linked.has(resolve(join(dir, 'README.md')))) continue
+      const rel = relative(dirname(indexFile), join(dir, 'README.md')).split('\\').join('/')
+      const name = dir.split('/').slice(-1)[0]
+      problems.push(
+        `包级 README 没有登记组件 ${name}：` +
+          `在组件表里加一行 \`[\`${name}\`](./${rel})\`。` +
+          `有文档但索引里点不到，等于没有。`
       )
-    for (const name of components) {
-      if (!linked.has(name)) {
-        problems.push(
-          `包级 README 没有登记组件 ${name}：` +
-            `在组件表里加一行 \`[\`${name}\`](./frontend/components/${name}/README.md)\`。` +
-            `有文档但索引里点不到，等于没有。`
-        )
-      }
     }
   }
   return problems

@@ -1,15 +1,11 @@
-import {
-  shallowRef,
-  type App,
-  type InjectionKey,
-  type Plugin as VuePlugin,
-} from "vue";
+import { shallowRef } from "vue";
 import {
   Context,
   Service,
   type Fiber,
   type Plugin as CordisPlugin,
 } from "@deepseek-ai/cordis";
+import type { ResolvedCompiletimePluginManifest } from "@zjarlin/cordis-ext/frontend";
 import {
   normalizePluginManifest,
   type PluginEntitlement,
@@ -18,7 +14,6 @@ import {
   type PluginLicenseStatus,
   type PluginMarketManifest,
   type PluginMarketOptions,
-  type HostPluginManifest,
   type PluginMarketRecord,
   type PluginMarketState,
   type PluginRuntimeState,
@@ -27,122 +22,12 @@ import {
 
 export * from "../shared/index.ts";
 
-export interface VueAppOptions {
-  readonly app: App;
-  readonly mountTarget?: string | Element;
-}
-
-/** 被 Cordis 托管的 Vue 应用实例。 */
-export class VueAppRuntime extends Service {
-  static provide = "vue-app";
-
-  readonly app: App;
-  readonly mountTarget: string | Element | undefined;
-  private mounted = false;
-
-  constructor(ctx: Context, config: VueAppOptions) {
-    super(ctx, VueAppRuntime.provide);
-    if (!config?.app) throw new Error("vue-app 插件缺少 app");
-    this.app = config.app;
-    this.mountTarget = config.mountTarget;
-    ctx.effect(
-      () => () => {
-        if (this.mounted) this.unmount();
-      },
-      "vue-app.unmount",
-    );
-  }
-
-  use(plugin: VuePlugin, ...options: unknown[]): void {
-    this.app.use(plugin, ...options);
-  }
-
-  provide(key: unknown, value: unknown): void {
-    this.app.provide(key as string | symbol, value);
-  }
-
-  mount(target = this.mountTarget): void {
-    if (!target) throw new Error("vue-app.mount 缺少 mountTarget");
-    if (this.mounted) return;
-    this.app.mount(target);
-    this.mounted = true;
-  }
-
-  unmount(): void {
-    if (!this.mounted) return;
-    this.app.unmount();
-    this.mounted = false;
-  }
-}
-
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    "vue-app": VueAppRuntime;
-    vueApp: VueAppRuntime;
     "plugin-market": PluginMarket;
     pluginMarket: PluginMarket;
   }
 }
-
-export const vueAppPlugin: CordisPlugin = {
-  name: "vue/app",
-  apply(ctx, config: VueAppOptions) {
-    ctx.plugin(VueAppRuntime, config);
-  },
-};
-
-/** 把一次 Vue `app.use()` 变成一个可卸载的 Cordis 插件。 */
-export function createVuePlugin(
-  name: string,
-  plugin: VuePlugin,
-  ...options: unknown[]
-): CordisPlugin {
-  return {
-    name,
-    inject: ["vue-app"],
-    apply(ctx) {
-      const runtime = ctx.get("vue-app")!;
-      runtime.use(plugin, ...options);
-      const uninstall = (
-        plugin as VuePlugin & { uninstall?: (app: App) => void | Promise<void> }
-      ).uninstall;
-      if (uninstall) {
-        ctx.effect(
-          () => () => uninstall(runtime.app),
-          `vue-plugin.dispose(${name})`,
-        );
-      }
-    },
-  };
-}
-
-/** 把已有宿主初始化函数纳入 Vue/Cordis 生命周期。 */
-export function createVueEffectPlugin(
-  name: string,
-  setup: (
-    runtime: VueAppRuntime,
-  ) =>
-    | void
-    | (() => void | Promise<void>)
-    | Promise<void | (() => void | Promise<void>)>,
-): CordisPlugin {
-  return {
-    name,
-    inject: ["vue-app"],
-    async apply(ctx) {
-      const cleanup = await setup(ctx.get("vue-app")!);
-      if (cleanup) ctx.effect(() => cleanup, `vue-effect.dispose(${name})`);
-    },
-  };
-}
-
-export const vueMountPlugin: CordisPlugin = {
-  name: "vue/mount",
-  inject: ["vue-app"],
-  apply(ctx) {
-    ctx.get("vue-app")!.mount();
-  },
-};
 
 const CORDIS_FIBER_STATE: Record<number, PluginRuntimeState> = {
   0: "pending",
@@ -305,7 +190,7 @@ export class PluginMarket extends Service {
    * 上一次的投影，而不是交给 `register()` 抛「插件重复注册」——后者是给真有两个
    * Fiber 抢同一个 id 的错误场景准备的。
    */
-  registerHost(manifest: HostPluginManifest): void {
+  registerHost(manifest: ResolvedCompiletimePluginManifest): void {
     const normalized = normalizePluginManifest({
       ...manifest,
       category: toPluginCategory(manifest.category),
@@ -644,17 +529,13 @@ export class PluginMarket extends Service {
   }
 }
 
-export const PLUGIN_MARKET_KEY: InjectionKey<PluginMarket> = Symbol.for(
-  "zjarlin.plugin-market",
-);
-
 export const pluginMarketRuntime: CordisPlugin = {
   name: "plugin-market/runtime",
-  inject: ["vue-app"],
+  inject: ["di"],
   async apply(ctx, config: PluginMarketOptions = {}) {
     await ctx.plugin(PluginMarket, config);
     const market = ctx.get("plugin-market")!;
-    ctx.get("vue-app")!.provide(PLUGIN_MARKET_KEY, market);
+    ctx.di.bindInstance(PluginMarket, market);
     for (const id of config.autoInstall ?? []) await market.install(id);
   },
 };

@@ -1013,8 +1013,8 @@ export class Db extends Service {
  *
  * `platform-db` 已经占了 `db`（`static provide = "db"`，见
  * `platform-db/backend/index.ts:108`），而本轮迁移期间**两者必须同时存在**：
- * 宿主还在用 `platform-db` 的 `DbConnection`（`createApp` / `browser-runtime` /
- * 迁移执行器都吃它），功能包则逐个切到 `grm-db`。
+ * 宿主还在用 `platform-db` 的 `DbConnection`（迁移执行器、连接原语、库设置页都吃它），
+ * 功能包则逐个切到 `grm-db`。
  *
  * 同名声明会撞类型：实测（`backend-ts` 的 `tsc`）
  *

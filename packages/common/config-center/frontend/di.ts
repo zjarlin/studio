@@ -7,9 +7,7 @@ import { installConfigurationCenter } from './runtime.ts'
 export class ConfigurationCenterCompiletimePlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
     name: '运行期配置中心',
-    description: '装配应用身份、品牌、偏好与主题。',
-    category: 'platform',
-    publisher: '内置平台'
+    description: '装配应用身份、品牌、偏好与主题。'
   }
 
   override readonly phase = 'before-app' as const

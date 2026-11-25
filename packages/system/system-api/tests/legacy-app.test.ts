@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
-import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
 import type { LegacyRouteModule, SystemRequestContextResolver } from '../shared/index.ts'
 
-const ANONYMOUS: CallContext = {
+const ANONYMOUS: HttpContext = {
   principal: null,
   visitTenantId: 2002,
   accessToken: null,
 }
 
-const AUTHENTICATED: CallContext = {
+const AUTHENTICATED: HttpContext = {
   principal: {
     userId: 7,
     userType: 1,
@@ -325,12 +325,12 @@ class RecordingContexts implements SystemRequestContextResolver {
     this.validateCalls += 1
   }
 
-  anonymous(): CallContext {
+  anonymous(): HttpContext {
     this.anonymousCalls += 1
     return ANONYMOUS
   }
 
-  async authenticated(): Promise<CallContext> {
+  async authenticated(): Promise<HttpContext> {
     this.authenticatedCalls += 1
     return this.signedIn ? AUTHENTICATED : ANONYMOUS
   }

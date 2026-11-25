@@ -22,13 +22,13 @@
   </el-table>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { SystemUserSocialTypeEnum } from '@ui-kit/utils/constants'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile, userSocial } = resolveSystemServices(inject)
+const { profile, userSocial } = resolveSystemServices()
 
 defineOptions({ name: 'UserSocial' })
 defineProps<{

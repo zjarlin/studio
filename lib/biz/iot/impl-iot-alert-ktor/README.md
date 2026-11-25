@@ -46,5 +46,5 @@
 ./studio/kotlin build -m backend
 cd ui && pnpm build
 node --test desktop/test/alarm-events.test.cjs
-node --test studio/packages/biz/iot-alert/src/views/iot/alert/alarm/alarmSocket.test.mjs
+node --test studio/packages/biz/iot-alert/tests/alarmSocket.test.mjs
 ```

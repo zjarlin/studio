@@ -22,7 +22,7 @@ import type { FormDialogExpose } from '@ui-kit/components/FormDialog/types'
 import type { TenantVO } from '@ui-kit/system-services/system/tenant'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 
-const { tenant } = resolveSystemServices(inject)
+const { tenant } = resolveSystemServices()
 const dialogRef = ref<FormDialogExpose<TenantVO>>()
 const open = (type: 'create' | 'update', id?: number) => dialogRef.value?.open(type, id)
 defineExpose({ open })

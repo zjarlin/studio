@@ -1,5 +1,6 @@
-import { inject, ref } from 'vue'
-import { checkPermi, createTranslator, message } from '@ui-kit/host'
+import { ref } from 'vue'
+import { checkPermi, message } from '@ui-kit/host'
+import { createTranslator } from '@zjarlin/i18n/host'
 import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { sidebarMenuAdminMessages } from './messages'
@@ -8,7 +9,7 @@ import type { SidebarMenuRef } from './types'
 /** 保存成功才重取导航；失败保持原顺序，不留下仅浏览器可见的排序。 */
 export function useSidebarMenuSort(onSaved: () => void | Promise<void>) {
   // 菜单排序走注入的 service：`ui-kit` 只提供展示组件，接口实现始终在宿主系统服务。
-  const { menu } = resolveSystemServices(inject)
+  const { menu } = resolveSystemServices()
   const saving = ref(false)
   // 与 `useSidebarMenuAdmin` 同一份词条来源：宿主词表优先，缺失时用模块自带文案。
   const translate = createTranslator()

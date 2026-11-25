@@ -76,7 +76,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
@@ -84,7 +84,7 @@ import type { TenantVO } from '@ui-kit/system-services/system/tenant'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPackage'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { tenant, tenantPackage } = resolveSystemServices(inject)
+const { tenant, tenantPackage } = resolveSystemServices()
 
 defineOptions({ name: 'SystemTenantForm' })
 

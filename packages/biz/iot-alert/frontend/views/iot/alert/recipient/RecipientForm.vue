@@ -28,12 +28,12 @@
 
 <script setup lang="ts">
 import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
 import type { EntityId } from '@ui-kit/types'
 import type { FormInstance, FormRules } from 'element-plus'
 
-const recipient = requireService(PushRecipientService)
+const recipient = useService(PushRecipientService)
 const message = useMessage()
 const emit = defineEmits<{ success: [] }>()
 

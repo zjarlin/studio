@@ -115,7 +115,7 @@
 <script setup lang="ts">
 import { DICT_TYPE } from '@ui-kit/host'
 import type { EntityId } from '@ui-kit/types'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   MEMBER_TYPES,
   NotifyGroupService,
@@ -126,7 +126,7 @@ import {
 
 defineOptions({ name: 'NotifyGroupPage' })
 
-const groupService = requireService(NotifyGroupService)
+const groupService = useService(NotifyGroupService)
 const message = useMessage()
 const loading = ref(false)
 const memberLoading = ref(false)

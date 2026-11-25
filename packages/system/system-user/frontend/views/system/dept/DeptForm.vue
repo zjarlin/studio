@@ -58,7 +58,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
@@ -68,7 +68,7 @@ import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { FormRules } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept, user } = resolveSystemServices(inject)
+const { dept, user } = resolveSystemServices()
 
 defineOptions({ name: 'SystemDeptForm' })
 

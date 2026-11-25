@@ -13,8 +13,8 @@ import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
-import Auth from '@ui-kit/components/Auth/Auth.vue'
-import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
+import Auth from '@ui-kit/components/high-level/Auth/Auth.vue'
+import ContentWrap from '@ui-kit/components/high-level/ContentWrap/ContentWrap.vue'
 import Dialog from '@ui-kit/components/Dialog/Dialog.vue'
 import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
 import DictTag from '@ui-kit/components/DictTag/DictTag.vue'
@@ -22,18 +22,18 @@ import { Icon } from '@ui-kit/components/Icon'
 import IconSelect from '@ui-kit/components/IconSelect/IconSelect.vue'
 import Pagination from '@ui-kit/components/Pagination/Pagination.vue'
 import Tooltip from '@ui-kit/components/Tooltip/Tooltip.vue'
-import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
+import { UploadFileApi } from '@zjarlin/ui-kit/shared/upload'
 import { checkPermi, checkRole } from '@ui-kit/host'
 import type { RequestClient } from '@zjarlin/ui-kit/shared/http'
 import { createDecoratedContainer, Single } from '@zjarlin/cordis-ext/frontend'
 import { createVueDiPlugin } from '@zjarlin/cordis-ext/frontend/vue'
 import { HOST_DICT } from '@zjarlin/system-dict-ui/shared'
 import { HOST_PERMISSION } from '@zjarlin/system-permission/shared'
-import { HOST_I18N } from '@zjarlin/ui-kit/shared/i18n'
+import { HOST_I18N } from '@zjarlin/i18n/shared'
 import { HOST_REQUEST_CLIENT } from '@zjarlin/ui-kit/shared/http'
 import { HOST_VIEWPORT } from '@zjarlin/ui-kit/shared/viewport'
-// 壳词条已随 ui-kit 收敛：`ui/src/locales` 退役后唯一实现在 `@ui-kit/locales`。
-import { copyMessages, t as translate } from '@ui-kit/locales'
+// 壳词条唯一实现在 `@zjarlin/i18n`：预览与宿主读同一份 `copyMessages()`。
+import { copyMessages, t as translate } from '@zjarlin/i18n/messages'
 import { IOT_DEVICE_SERVICE_TOKEN, type IotDeviceService } from './shared/index.ts'
 
 const app = getCurrentInstance()!.appContext.app
@@ -159,7 +159,7 @@ class PreviewIotDeviceService implements IotDeviceService {
 }
 app.use(createVueDiPlugin(previewDi))
 // 上传组件只认注入的文件接口；预览里给空实现，点上传不会炸掉整页。
-app.provide(UPLOAD_FILE_API, {
+previewDi.bind(UploadFileApi).toConstantValue({
   getFilePresignedUrl: async () => ({ url: '', headers: {} }) as never,
   updateFile: async () => ({ url: '', name: '' }) as never
 })

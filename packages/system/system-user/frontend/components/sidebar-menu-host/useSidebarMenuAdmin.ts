@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
-import { checkPermi, createTranslator } from '@ui-kit/host'
+import { checkPermi } from '@ui-kit/host'
+import { createTranslator } from '@zjarlin/i18n/host'
 import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from './types'

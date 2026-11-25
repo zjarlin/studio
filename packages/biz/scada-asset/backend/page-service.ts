@@ -9,7 +9,7 @@
  * 会让「发布不可变 + 聚合锁」这条最重要的不变量看起来已经实现了。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type CallContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   GLOBAL_PAGE_CODES,
   PAGE_CODE_PATTERN,
@@ -52,7 +52,7 @@ export class ScadaPageService {
    * 随应用交付（`tenant_id = 0`），租户没发布过时用默认版本；其余页面严格按租户
    * 隔离，回退等于让一个租户读到另一个租户的内容。
    */
-  async read(context: CallContext, code: string): Promise<ScadaPageRelease> {
+  async read(context: HttpContext, code: string): Promise<ScadaPageRelease> {
     // 顺序逐字对齐 Kotlin `authorizeRead()`：标识形状 → 租户 → 权限。
     // 换成「先租户后形状」的实际后果是「非法标识 + 无租户头」从 400 变成 403，
     // 而前端按 400 提示「页面标识非法」、按 403 提示「没有权限」—— 会指错方向。
@@ -71,7 +71,7 @@ export class ScadaPageService {
   }
 
   /** 发布历史摘要。写权限的语义与 Kotlin 一致：只有工程角色能看版本选择器。 */
-  async history(context: CallContext, code: string): Promise<ScadaPageSummary[]> {
+  async history(context: HttpContext, code: string): Promise<ScadaPageSummary[]> {
     // Kotlin `history()` 是 `assets.authorize(write = true)` 之后才 `validateCode`，
     // 也就是「没工程权限」先于「标识非法」。反过来会让普通账号探测页面标识的合法性。
     const tenantId = requireTenant(context, '页面需要租户上下文')
@@ -101,7 +101,7 @@ export class ScadaPageService {
    * 补读用的是 `currentReleases` 已经定下的那个 `revision`，不是「最新」：
    * 两次查询之间有人发布时，按最新再查一次会让候选集与摘要对不上。
    */
-  async resolve(context: CallContext, screen: string): Promise<ScadaPageResolution> {
+  async resolve(context: HttpContext, screen: string): Promise<ScadaPageResolution> {
     // 与 Kotlin 同序：先判标识形状，再要租户与权限。
     if (screen.length === 0 || screen.length > 160) {
       throw platformError('validation', '目标图纸标识应为 1 到 160 个字符')
@@ -188,7 +188,7 @@ export class ScadaPageService {
  *
  * 量的是 **UTF-8 字节**而不是 `String.length`：中文图元名一个字占三字节，
  * 按字符数量会漏掉三倍的体积。`TextEncoder` 在 Bun 与浏览器里都在，
- * 不用 `Buffer` —— 这个包的后端半边会打进浏览器产物（前后端不分离形态）。
+ * 不用 `Buffer` —— 这个包的后端半边也要能在浏览器验收夹具里跑。
  */
 const PAGE_SIZE_LIMIT = 16 * 1024 * 1024
 const utf8 = new TextEncoder()
@@ -236,7 +236,7 @@ function assertPageCode(code: string): void {
   }
 }
 
-function canRead(context: CallContext, code: string): boolean {
+function canRead(context: HttpContext, code: string): boolean {
   const permissions = permissionsOf(context)
   return permissions.includes(WILDCARD_PERMISSION)
     || permissions.includes(ENGINEERING_PERMISSION)
@@ -252,7 +252,7 @@ function canRead(context: CallContext, code: string): boolean {
  * 「没有此页面的访问权限」—— 状态码一样、文案不同，但更重要的是
  * `UNAVAILABLE` 会把「会话坏了」伪装成「这个页面不存在」。
  */
-function permissionsOf(context: CallContext): readonly string[] {
+function permissionsOf(context: HttpContext): readonly string[] {
   const principal = context.principal
   if (principal === undefined || principal === null) {
     throw platformError('authorization')
@@ -266,7 +266,7 @@ function permissionsOf(context: CallContext): readonly string[] {
  * 与读侧**不是**同一套 —— 没有 `scada:page:<code>:view`。Kotlin 的
  * `authorize(write = true)` 也是这么分的：能看一个页面不等于能发它的新版本。
  */
-function requireEngineering(context: CallContext, message: string): void {
+function requireEngineering(context: HttpContext, message: string): void {
   const permissions = permissionsOf(context)
   if (!permissions.includes(WILDCARD_PERMISSION) && !permissions.includes(ENGINEERING_PERMISSION)) {
     throw platformError('authorization', message)
@@ -274,7 +274,7 @@ function requireEngineering(context: CallContext, message: string): void {
 }
 
 /** 租户上下文：`visitTenantId` 优先，缺了就是 403（Kotlin 同一句文案）。 */
-function requireTenant(context: CallContext, message: string): number {
+function requireTenant(context: HttpContext, message: string): number {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {
     throw platformError('authorization', message)

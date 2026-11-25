@@ -310,14 +310,14 @@
 </template>
 
 <script setup lang="ts">
-import { inject } from 'vue'
+
 
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { LlmConfigVO, LlmPromptVO } from '@ui-kit/system-services/system/llm'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { llm } = resolveSystemServices(inject)
+const { llm } = resolveSystemServices()
 
 defineOptions({ name: 'SystemLlmConfig' })
 

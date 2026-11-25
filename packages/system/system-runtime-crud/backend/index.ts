@@ -1,4 +1,4 @@
-export { RuntimeCrud } from './database-runtime.ts'
+export { RuntimeCrud, RUNTIME_CRUD_ID_GENERATOR } from './database-runtime.ts'
 export { runtimeCrudRouteApp } from './route.ts'
 export type {
   RuntimeCrudApi,

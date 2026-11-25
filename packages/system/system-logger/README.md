@@ -31,7 +31,7 @@
 
 ## 接口
 
-REST 客户端不在这里实现；页面经 `resolveSystemServices(inject)` 取对应的 service
+REST 客户端不在这里实现；页面经 `resolveSystemServices()` 取对应的 service
 （`apiAccessLog` / `apiErrorLog` / `loginLog` / `operateLog` / `user`），不直接 import 运行期 API：
 
 | 页面 | 前端子路径 | 后端 `routeKey` | 实际调用 |

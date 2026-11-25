@@ -12,13 +12,13 @@
 //   A. `.vue` 的 `<script lang="ts">` 里不得出现模块级类型/模型/接口定义；
 //   B. `.vue` 不得自己声明接口调用（API 模块）或直接持有传输层；
 //   C. 每个功能包对外调用必须经 `shared` 里的服务契约 + `backend` 里的 HTTP 默认实现，
-//      页面用 `injectService` 取实现。
+//      页面用 `useService` 取实现。
 //
 // 例外必须写进 `baseline.json` 的 `exceptions`，带「为什么」与「何时该消失」——
 // 例外是债务台账，不是开关。
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { readTypeScriptBlocks, loadTypeScript } from './sfc.mjs'
+import { readScriptBlocks, readTypeScriptBlocks, loadTypeScript } from './sfc.mjs'
 import { readImports, readCallNames } from './imports.mjs'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifacts', 'public'])
@@ -93,6 +93,45 @@ function problem(rule, file, appRoot, message, extra = {}) {
     message,
     ...extra
   }
+}
+
+/** 禁止在前端引入另一套服务解析入口；Cordis 声明和 Inversify 装饰器不在此列。 */
+export function checkVueInjection(appRoot, options = {}) {
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const files = options.files ?? ['ui/src', 'ui/scripts', 'studio/packages'].flatMap(dir => walk(join(appRoot, dir)))
+  const findings = []
+  for (const file of files) {
+    if (!SOURCE_RE.test(file) || isTestFile(file)) continue
+    const text = readFileSync(file, 'utf8')
+    if (!/\binject\b/.test(text)) continue
+    for (const { code, line } of file.endsWith('.vue') ? readScriptBlocks(text) : [{ code: text, line: 1 }]) {
+      const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+      const namespaces = new Set()
+      const report = node => findings.push(problem('vue-inject', file, appRoot,
+        'Vue 组件服务统一用 useService（可选加 { optional: true }），局部数据可用 props。',
+        { line: line + source.getLineAndCharacterOfPosition(node.getStart(source)).line }))
+      for (const node of source.statements) {
+        if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue
+        if (!['vue', 'vue-demi', '@vue/runtime-core', '@vue/runtime-dom'].includes(node.moduleSpecifier?.text)) continue
+        const bindings = node.importClause?.namedBindings ?? node.exportClause
+        if (node.importClause?.name) namespaces.add(node.importClause.name.text)
+        if (!bindings) continue
+        if (ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text)
+        for (const member of bindings.elements ?? []) {
+          if ((member.propertyName ?? member.name).text === 'inject') report(member)
+        }
+      }
+      if (namespaces.size) {
+        const visit = node => {
+          if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+              namespaces.has(node.expression.text) && (node.name ?? node.argumentExpression)?.text === 'inject') report(node)
+          ts.forEachChild(node, visit)
+        }
+        visit(source)
+      }
+    }
+  }
+  return findings
 }
 
 /** 功能包拥有服务键；容器桥只允许使用自身命名空间的全局 symbol。 */

@@ -6,7 +6,7 @@ import { ElMessage, ElMessageBox, ElTable } from 'element-plus'
 import type { TableProps } from '../components/Table/src/types'
 
 import { TableSetPropsType } from '../types/schema'
-import { useI18n } from '../host'
+import { useI18n } from '@zjarlin/i18n/host'
 
 const { t } = useI18n()
 interface ResponseType<T = any> {

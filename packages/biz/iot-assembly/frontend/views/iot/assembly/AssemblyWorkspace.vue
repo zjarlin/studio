@@ -41,7 +41,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import type { WorkspaceOwner } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import { useAssembly } from './shared/useAssembly'
 import AssemblyModels from './thing-model/AssemblyModels.vue'
 import AssemblyAccess from './access/AssemblyAccess.vue'

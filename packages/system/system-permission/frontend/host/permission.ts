@@ -2,7 +2,7 @@
  * `@zjarlin/system-permission/gates` 的入口：把权限端口模块整体转导到
  * `@ui-kit/host/permission`。
  *
- * 端口模块必须跟着契约一起在 `ui-kit`：最低使用方是 `@ui-kit/components/Auth` 与
+ * 端口模块必须跟着契约一起在 `ui-kit`：最低使用方是 `@ui-kit/components/high-level/Auth` 与
  * `@ui-kit/host` 的 60+ 处导入，留在本包会让
  * `common/ui-kit → system/system-permission` 成为上行边（违反「common 不得反向依赖
  * system」`studio/packages/README.md`），并与另外四条上行边构成 9 包环

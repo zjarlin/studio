@@ -60,9 +60,7 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-kernel/frontend/graphics/*.test.mjs \
-           studio/packages/biz/scada-kernel/frontend/project-assets/*.test.mjs \
-           studio/packages/biz/scada-kernel/frontend/protocol/*.test.mjs
+node --test studio/packages/biz/scada-kernel/tests/*.test.mjs
 ```
 
 2026-11-21 本地实测（走宿主别名钩子，11 个文件）：`# tests 89 / pass 89 / fail 0`。

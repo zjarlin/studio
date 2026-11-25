@@ -968,3 +968,50 @@ export function checkSingleMenuVisibility(appRoot) {
 function relativeOf(appRoot, file) {
   return relative(appRoot, file)
 }
+
+// —— 第十五条：测试文件必须放在包/工具自己的 `tests/`（或 `test/`）目录 ——
+//
+// 与源码同目录的测试有三个实际代价，都在这次整理里真实发生过：
+//   1. 每个测试都要写「穿越 frontend/ 子目录」的相对路径；`frontend/` 里任何一次
+//      搬文件，测试先红，而且红的是 import 路径不是行为。
+//   2. `tsconfig` / 打包器的 `packages/**/*.ts` 通配会把测试一起捞进 program 与产物候选，
+//      「哪些文件是交付物」需要逐个排除。
+//   3. 找不到测试时测试命令静默通过（glob 空匹配），看起来像全绿。
+// 统一到 `tests/` 之后，`bun test tests` / `node --test 'tests/**/*.test.mjs'` 是唯一入口，
+// 空目录也会因为「这个包该有测试」而被第 2 条（半成品包）与人工评审发现。
+const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+/** 测试文件可能出现的位置。`tests/` 与 `test/` 都接受：仓里两种写法都有历史存量。 */
+const TEST_DIR_RE = /(^|\/)(test|tests|__tests__)\//
+const TEST_PLACEMENT_SCOPE = [
+  'studio/packages',
+  'studio/scripts',
+  'ui/src',
+  'ui/scripts',
+  'backend-ts/src',
+  'backend-ts/scripts',
+  'scripts',
+  'docs/tools'
+]
+
+export function checkTestPlacement(appRoot) {
+  const problems = []
+  let checked = 0
+  for (const scope of TEST_PLACEMENT_SCOPE) {
+    for (const file of walkSources(join(appRoot, scope))) {
+      if (!TEST_FILE_RE.test(file)) continue
+      const rel = toPosix(relativeOf(appRoot, file))
+      if (TEST_DIR_RE.test(rel)) {
+        checked += 1
+        continue
+      }
+      checked += 1
+      problems.push(
+        `${rel}: 测试文件必须放在所属包/工具的 \`tests/\`（或 \`test/\`）目录，不要与源码同目录。` +
+          `与源码同目录的测试会跟着 \`frontend/\` 的每一次搬文件改 import 路径，也会被 tsconfig 的 ` +
+          `\`packages/**/*\` 通配捞进 program；搬进测试目录后「源码 / 测试」一眼可辨，` +
+          `测试命令也不再依赖源码子目录结构。`
+      )
+    }
+  }
+  return { problems, checked }
+}

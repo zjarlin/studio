@@ -3,7 +3,7 @@ import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
 import {
   isPlatformError,
   principal,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
@@ -38,7 +38,7 @@ import {
 function signedIn(
   permissions: readonly string[],
   options: { readonly tenantId?: number; readonly visitTenantId?: number } = {},
-): CallContext {
+): HttpContext {
   const tenantId = options.tenantId ?? 7
   return {
     principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),

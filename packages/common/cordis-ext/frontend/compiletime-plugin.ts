@@ -1,9 +1,27 @@
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Plugin as CordisPlugin } from '@deepseek-ai/cordis'
 
-const phases = ['provide', 'before-app', 'after-app'] as const
+/**
+ * 装配阶段，按数组顺序执行。
+ *
+ * - `provide`：只绑端口。必须早于 `before-app`，因为配置中心构造期就会解析端口。
+ * - `before-app`：建运行期配置、会话、i18n 实例这类「应用起来之前就要有」的东西。
+ * - `after-app`：把能力装进应用（Vue 插件、端口 provide、市场卡片）。
+ * - `final`：所有 `after-app` 插件都已 `apply` 完成之后才跑的收尾（装载业务插件、`mount()`）。
+ *
+ * 加 `final` 是为了让「最后一个」不靠枚举：以前宿主得把十几个内核插件类写进
+ * `dependsOn` 才能保证「业务插件在它们之后装载」，于是每搬一个插件进能力包，
+ * 宿主就得改一次清单。有了 `final`，「在所有 `after-app` 之后」就是阶段语义本身。
+ */
+const phases = ['provide', 'before-app', 'after-app', 'final'] as const
 export type CompiletimePluginPhase = typeof phases[number]
 
-export type CompiletimePluginType = abstract new (...args: any[]) => CompiletimePlugin
+export type CompiletimePluginType = abstract new (...args: any[]) => CompiletimePlugin<any, any>
+
+/** 省略 `manifest.category` 时的默认分类：编译进宿主的插件默认是平台接线。 */
+export const DEFAULT_COMPILETIME_PLUGIN_CATEGORY = 'platform'
+
+/** 省略 `manifest.publisher` 时的默认发布者：编译期插件随宿主一起构建。 */
+export const DEFAULT_COMPILETIME_PLUGIN_PUBLISHER = '内置平台'
 
 /**
  * 编译期插件的市场描述。
@@ -25,11 +43,34 @@ export interface CompiletimePluginManifest {
   readonly id?: string
   readonly name: string
   readonly description: string
+  /**
+   * 市场分类；省略时按 `DEFAULT_COMPILETIME_PLUGIN_CATEGORY`（平台类）。
+   *
+   * 只有「布局 / 系统 / 开发工具」这类确实落到别的分组时才要写：编译进宿主的插件
+   * 绝大多数是平台接线，每份清单都抄一遍 `category: 'platform'` 只是噪音。
+   */
   readonly category?: string
+  /**
+   * 发布者；省略时按 `DEFAULT_COMPILETIME_PLUGIN_PUBLISHER`（内置平台）。
+   *
+   * 编译期插件随宿主一起构建，作者默认就是平台本身；业务包要区分来源才显式写。
+   */
   readonly publisher?: string
   readonly version?: string
   /** 内置插件由宿主生命周期管理，用户不能在市场里装卸。 */
   readonly builtIn?: boolean
+}
+
+/**
+ * `resolvedManifest` 的形状：身份与可选展示字段都已补上默认值。
+ *
+ * 单独起名是为了让消费方（市场投影、验收夹具）可以标注「我拿到的是解析后的清单」，
+ * 而不是再写一遍 `CompiletimePluginManifest & { readonly id: string }`。
+ */
+export type ResolvedCompiletimePluginManifest = CompiletimePluginManifest & {
+  readonly id: string
+  readonly category: string
+  readonly publisher: string
 }
 
 /**
@@ -38,17 +79,29 @@ export interface CompiletimePluginManifest {
  * 具体能力直接实现这个契约，组合根只负责从 DI `getAll()` 取出并应用，
  * 不再维护一个聚合式 host runtime 或逐项插件清单。
  */
-export abstract class CompiletimePlugin {
+export abstract class CompiletimePlugin<Ctx extends Context = Context, Config = void> {
   /**
    * 是否参与装配；`resolveCompiletimePluginOrder` 先按它过滤。
    *
    * 注解写成 `boolean` 而不是让 TS 推断：字段初始化为 `true` 时推断结果是**字面量类型**
    * `true`，任何子类再写 `override readonly enabled = <表达式>` 都会被判 TS2416
-   * （`boolean` 不可赋给 `true`）。宿主里确实存在「按构建期开关决定装不装」的插件
-   * （`ui/src/cordis-plugins/local-backend-plugin.ts`，实测 `vue-tsc` 报 TS2416），
-   * 所以这里必须显式放宽。
+   * （`boolean` 不可赋给 `true`）。「按条件决定装不装」是插件的合法形态（曾由宿主的
+   * 构建期开关使用，实测 `vue-tsc` 报 TS2416），所以这里必须显式放宽成 `boolean`，
+   * 而不是让推断把基类钉死成字面量 `true`。
    */
   readonly enabled: boolean = true
+  /**
+   * 装配阶段。默认 `after-app`（「把能力装进应用」是绝大多数插件的形态）。
+   *
+   * 用 `final` 表达「等所有 `after-app` 都装完」：装载业务插件、`mount()` 这类收尾动作
+   * 以前得把十几类内核插件枚举进 `dependsOn`，每搬一个插件进能力包就要改一次宿主清单。
+   * 阶段语义把它变成一次性契约 —— `final` 自己不再需要列出任何类。
+   *
+   * 注意 `final` 的**执行**语义：`apply()` 是顺序 `await` 的，同步返回即视为完成。
+   * 因此 `final` 里读的服务必须是**确定已提供**的：需要 `vue-app` 这类由后续插件提供的服务时，
+   * 用 `root.plugin({ inject: [...] })` 建子 fiber（Cordis 会等到就绪才启动），
+   * 不要 `root.get(...)` 同步读 —— 那时它可能还在加载中，得到的是 `undefined`。
+   */
   readonly phase: CompiletimePluginPhase = 'after-app'
   /**
    * 依赖的其它编译期插件。
@@ -75,16 +128,36 @@ export abstract class CompiletimePlugin {
   }
 
   /**
-   * 带已解析 `id` 的清单，给市场之类需要完整身份的消费方。
+   * 带已解析 `id` / `category` / `publisher` 的清单，给市场之类需要完整身份的消费方。
    *
    * 宿主投影和夹具都取这一份：任何地方自己 `{ ...manifest, id: plugin.id }` 都会在
    * 忘记补 `id` 时静默产出一条 `id: undefined` 的市场记录，而 `id` 现在默认省略。
+   * 省略的 `category` / `publisher` 也在这里一次性补齐 —— 默认值只定义一处，
+   * 调用方不必各自写 `?? '内置平台'`。
    */
-  get resolvedManifest(): CompiletimePluginManifest & { readonly id: string } {
-    return { ...this.manifest, id: this.id }
+  get resolvedManifest(): ResolvedCompiletimePluginManifest {
+    return {
+      ...this.manifest,
+      id: this.id,
+      category: this.manifest.category ?? DEFAULT_COMPILETIME_PLUGIN_CATEGORY,
+      publisher: this.manifest.publisher ?? DEFAULT_COMPILETIME_PLUGIN_PUBLISHER,
+    }
   }
 
-  abstract apply(root: Context): void | Promise<void>
+  /**
+   * 转成 Cordis 对象插件；闭包保留当前实例，避免 Cordis 调用解构后的方法时丢失 this。
+   */
+  toCordisPlugin(): CordisPlugin<Config> {
+    const plugin = this
+    return {
+      name: plugin.id,
+      apply(ctx: Context, config: Config) {
+        return plugin.apply(ctx as Ctx, config)
+      }
+    }
+  }
+
+  abstract apply(root: Ctx, config?: Config): void | Promise<void>
 }
 
 /**
@@ -93,13 +166,13 @@ export abstract class CompiletimePlugin {
  * 默认 id 就是 `name`，所以冲突要么是两个插件重名，要么是显式 `id` 抄了两遍；
  * 带上「名字 + 显式 id」才能一眼看出该改哪边。类名在这里帮不上忙——生产构建里它是短名。
  */
-function describePlugin(plugin: CompiletimePlugin): string {
+function describePlugin(plugin: CompiletimePlugin<any, any>): string {
   const { name, id } = plugin.manifest
   return id === undefined ? `name=${name}` : `name=${name}（id=${id}）`
 }
 
 /** 按启用状态和依赖关系解析插件顺序；无依赖插件保持 DI getAll() 的稳定顺序。 */
-export function resolveCompiletimePluginOrder<P extends CompiletimePlugin>(
+export function resolveCompiletimePluginOrder<P extends CompiletimePlugin<any, any>>(
   plugins: Iterable<P>,
 ): P[] {
   const enabled = [...plugins].filter((plugin) => plugin.enabled)

@@ -15,7 +15,7 @@
 在消费宿主根目录、182 构建机执行：
 
 ```bash
-node --test studio/packages/common/ui-kit/frontend/config/application.test.mjs
+node --test studio/packages/common/ui-kit/tests/application.test.mjs
 cd ui && npm run test:runtime-config:browser
 ```
 

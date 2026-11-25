@@ -51,12 +51,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { formatDate } from '@ui-kit/utils/format-time'
 
-const { operateLog } = resolveSystemServices(inject)
+const { operateLog } = resolveSystemServices()
 defineOptions({ name: 'SystemOperateLogDetail' })
 
 /** 从 extra(JSON) 里取操作类型中文说明，与访问日志的操作类型字典标签一致 */

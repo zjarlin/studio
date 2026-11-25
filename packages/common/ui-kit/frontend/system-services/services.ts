@@ -1,17 +1,18 @@
-import type { SystemTransport } from './transport.ts'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { SYSTEM_SERVICES } from '../../shared/system-services.ts'
 import { createApiAccessLogApi } from './infra/apiAccessLog/index.ts'
 import { createApiErrorLogApi } from './infra/apiErrorLog/index.ts'
 import { createAreaApi } from './system/area/index.ts'
 import { createDeptApi } from './system/dept/index.ts'
-import { createLoginLogApi } from './system/loginLog/index.ts'
 import { createLlmApi } from './system/llm/index.ts'
+import { createLoginLogApi } from './system/loginLog/index.ts'
 import { createMenuApi } from './system/menu/index.ts'
 import { createNoticeApi } from './system/notice/index.ts'
 import { createNotifyMessageApi } from './system/notify/message/index.ts'
 import { createNotifyTemplateApi } from './system/notify/template/index.ts'
-import { createOperateLogApi } from './system/operatelog/index.ts'
 import { createOAuth2ClientApi } from './system/oauth2/client.ts'
 import { createOAuth2TokenApi } from './system/oauth2/token.ts'
+import { createOperateLogApi } from './system/operatelog/index.ts'
 import { createPermissionApi } from './system/permission/index.ts'
 import { createRoleApi } from './system/role/index.ts'
 import { createSmsChannelApi } from './system/sms/smsChannel/index.ts'
@@ -24,6 +25,7 @@ import { createTenantPackageApi } from './system/tenantPackage/index.ts'
 import { createUserApi } from './system/user/index.ts'
 import { createProfileApi } from './system/user/profile.ts'
 import { createUserSocialApi } from './system/user/socialUser.ts'
+import type { SystemTransport } from './transport.ts'
 
 /** 装配参数：传输实例由宿主显式提供，服务不读取全局单例。 */
 export interface SystemServiceOptions {
@@ -116,18 +118,5 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
   }
 }
 
-/** 宿主 app.provide() 的键；字符串键不引入 Vue 类型，前端宿主可与组件库共用。 */
-export const SYSTEM_SERVICES_KEY = 'zjarlin:system-services' as const
-
-/** 在组件 setup 中解析注入的服务；未装配时立即报错。 */
-export function resolveSystemServices(
-  inject: (key: typeof SYSTEM_SERVICES_KEY, defaultValue?: undefined) => SystemServices | undefined,
-): SystemServices {
-  const services = inject(SYSTEM_SERVICES_KEY)
-  if (!services) {
-    throw new Error(
-      '[@ui-kit/system-services] 未装配服务：宿主需执行 app.provide(SYSTEM_SERVICES_KEY, createSystemServices({ transport }))',
-    )
-  }
-  return services
-}
+/** 旧页面共用宿主按请求端口装配的同一组服务。 */
+export const resolveSystemServices = (): SystemServices => useService(SYSTEM_SERVICES)

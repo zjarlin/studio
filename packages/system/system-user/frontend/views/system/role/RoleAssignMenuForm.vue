@@ -55,7 +55,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { ElTree, FormInstance } from 'element-plus'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
@@ -63,7 +63,7 @@ import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { RoleMenuFormData } from '../../../../shared/index.ts'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { menu, permission } = resolveSystemServices(inject)
+const { menu, permission } = resolveSystemServices()
 
 defineOptions({ name: 'SystemRoleAssignMenuForm' })
 

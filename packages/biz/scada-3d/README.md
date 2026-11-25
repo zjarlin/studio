@@ -70,8 +70,8 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs \
-           studio/packages/biz/scada-3d/frontend/views/scada/text-to-3d/industrial/compile.test.mjs
+node --test studio/packages/biz/scada-3d/tests/bridge.test.mjs \
+           studio/packages/biz/scada-3d/tests/compile.test.mjs
 ```
 
 本机最近一次实测：`bridge.test.mjs` = `# pass 18 / fail 0`（2D 图元 → 设备族映射、尺寸覆盖、

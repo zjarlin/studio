@@ -1,10 +1,11 @@
 <script setup lang="ts">
 
-import { ref, inject } from 'vue'
+import { ref } from 'vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { useI18n, useMessage } from '@ui-kit/host'
+import { useMessage } from '@ui-kit/host'
+import { useI18n } from '@zjarlin/i18n/host'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { menu } = resolveSystemServices(inject)
+const { menu } = resolveSystemServices()
 
 const props = defineProps<{ menuId: number }>()
 const emit = defineEmits<{ restored: [] }>()

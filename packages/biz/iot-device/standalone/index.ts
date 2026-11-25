@@ -4,7 +4,6 @@ import {
   h,
   markRaw,
   onUnmounted,
-  provide,
   ref,
   type App,
   type Component,
@@ -17,19 +16,13 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createHostContainer, type DiContainerHandle } from '@zjarlin/cordis-ext/container'
-import { SERVICE_RESOLVER_KEY } from '@zjarlin/cordis-ext/frontend/vue'
-import {
-  installServiceResolver,
-  type ResolvableToken,
-  type ServiceResolver
-} from '@zjarlin/cordis-ext/resolver'
+import { createVueDiPlugin, useResolverScope } from '@zjarlin/cordis-ext/frontend/vue'
 import { HOST_DICT, type DictDataType } from '@zjarlin/system-dict-ui/shared'
 import { HOST_PERMISSION } from '@zjarlin/system-permission/shared'
-import { HOST_I18N } from '@zjarlin/ui-kit/shared/i18n'
+import { HOST_I18N } from '@zjarlin/i18n/shared'
 import { HOST_VIEWPORT } from '@zjarlin/ui-kit/shared/viewport'
-import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
 import { UploadFileApi } from '@zjarlin/ui-kit/shared/upload'
-import { copyMessages } from '@ui-kit/locales'
+import { copyMessages } from '@zjarlin/i18n/messages'
 import { installPageComponents } from '@ui-kit/page-components'
 import { IOT_DEVICE_SERVICE_TOKEN, type IotDeviceService } from '../shared/index.ts'
 import {
@@ -180,13 +173,10 @@ function bindPorts(di: DiContainerHandle, options: IotDeviceWorkspaceOptions): v
   // 上传控件要一个文件接口：独立形态没有后端，给一个会明确失败的实现。
   // 点上传时用户看到「独立模式暂不支持上传」，而不是按钮毫无反应。
   const unsupported = async (): Promise<never> => {
-    throw new Error('独立模式未配置文件上传：请填图片地址，或自行注入 UPLOAD_FILE_API')
+    throw new Error('独立模式未配置文件上传：请填图片地址，或在容器中绑定 UploadFileApi')
   }
   const uploadPort = { getFilePresignedUrl: unsupported, updateFile: unsupported }
-  // 两个键都要绑：组件优先 `inject(UPLOAD_FILE_API)`，拿不到时回落 `requireService(UploadFileApi)`
-  // —— 只绑其中一个，另一种写法就会在挂载时报「未装配服务」。
-  di.bind(UPLOAD_FILE_API, uploadPort as never)
-  di.bind(UploadFileApi, uploadPort as never)
+  di.bind(UploadFileApi, uploadPort)
 }
 
 /**
@@ -207,21 +197,6 @@ function createRuntime(options: IotDeviceWorkspaceOptions): WorkspaceRuntime {
   di.bind(IOT_DEVICE_SERVICE_TOKEN, service)
   bindPorts(di, options)
   return { di, service }
-}
-
-/**
- * 容器 → `ServiceResolver` 适配器。
- *
- * `DiContainerHandle` 是「绑定 + 解析」句柄，而 Vue 注入与进程级解析器都只认
- * `{ getAll }` 这一个形状（共享契约 `ServiceResolver`）。两处都用同一个适配器，
- * 避免一边拿到句柄、另一边拿到容器，出现「组件报 `resolver.getAll is not a function`」。
- */
-function resolverOf(di: DiContainerHandle): ServiceResolver {
-  return {
-    getAll<T>(token: ResolvableToken<T>): T[] {
-      return di.container.getAll<T>(token as never, { optional: true })
-    }
-  }
 }
 
 /**
@@ -280,7 +255,7 @@ export interface IotDeviceWorkspacePlugin extends ObjectPlugin {
  * 绑定了某一份运行时（容器 + 服务）的组件。
  *
  * 组件形态与 `app.use()` 形态共用它：差别只在「谁负责安装 Element Plus / i18n / 路由」。
- * 容器通过 `provide(SERVICE_RESOLVER_KEY)` 只挂到**本组件子树**，
+ * 容器通过 `useResolverScope` 只挂到**本组件子树**，
  * 所以消费方应用自己的 `@ui-kit/host` 读到的仍是它自己的绑定。
  */
 function createBoundComponent(runtime: WorkspaceRuntime): Component {
@@ -303,7 +278,7 @@ function createBoundComponent(runtime: WorkspaceRuntime): Component {
                 storageKey: props.storageKey as string | undefined
               })
             : runtime
-        provide(SERVICE_RESOLVER_KEY, resolverOf(own.di))
+        useResolverScope(own.di.container)
         if (own !== runtime) onUnmounted(() => own.di.dispose())
         return () => h(DeviceWorkspace)
       }
@@ -337,12 +312,12 @@ export function createIotDeviceWorkspace(
 ): IotDeviceWorkspacePlugin {
   const runtime = createRuntime(options)
   const BoundWorkspace = createBoundComponent(runtime)
-  return {
+  const plugin: IotDeviceWorkspacePlugin = {
     service: runtime.service,
     /** 自己建应用并挂载：连 `createApp` 都不用写。 */
     mount(target: string | Element): App {
       const app = createApp({ name: 'ZjarlinIotDeviceStandaloneRoot', render: () => h(BoundWorkspace) })
-      app.use(createIotDeviceWorkspace(options))
+      app.use(plugin)
       app.mount(target)
       return app
     },
@@ -355,26 +330,12 @@ export function createIotDeviceWorkspace(
       installSupport(app)
       // Element Plus 的 `install` 自带幂等（`INSTALLED_KEY`）：重复安装不会顶掉消费方的 locale。
       app.use(ElementPlus, { locale: zhCn })
-      app.provide(SERVICE_RESOLVER_KEY, resolverOf(runtime.di))
+      app.use(createVueDiPlugin(runtime.di.container))
       app.component('ZjarlinIotDeviceWorkspace', BoundWorkspace)
-      applyResolver(runtime.di)
       // 存储是异步的：页面首次渲染不等它，由服务内部 `ensureLoaded()` 保证首次读之前加载完成。
     }
   }
-}
-
-/**
- * 把本包的容器装成进程级解析器。
- *
- * 页面除了 `injectService()`（走 Vue 注入）还在**模块顶层**读 `@ui-kit/host` 那一批
- * live binding（`t()` / `getDictOptions()` / `checkPermi()`），那条路读的是进程级解析器。
- * 两条都要指到这个容器，否则同一次渲染里会出现「组件拿到了服务、工具函数拿到空实现」。
- *
- * 用共享接缝 `installServiceResolver`：它按「仍是我才回落到上一个」释放，
- * 所以同一页面挂两份时，卸载顺序不会把还活着的那份顶掉。
- */
-function applyResolver(di: DiContainerHandle): () => void {
-  return installServiceResolver(resolverOf(di))
+  return plugin
 }
 
 /**
@@ -406,7 +367,7 @@ export const IotDeviceWorkspaceComponent: Component = markRaw(
         initial: props.initial as IotDeviceSnapshot | undefined,
         storageKey: props.storageKey as string | undefined
       })
-      provide(SERVICE_RESOLVER_KEY, resolverOf(runtime.di))
+      useResolverScope(runtime.di.container)
       onUnmounted(() => runtime.di.dispose())
       return () => h(DeviceWorkspace)
     }

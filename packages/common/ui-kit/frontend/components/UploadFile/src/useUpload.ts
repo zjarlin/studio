@@ -1,18 +1,12 @@
-import axios from 'axios'
-import { inject, type InjectionKey } from 'vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import { UploadFileApi, type FilePresignedUrlResult } from '../../../../shared/upload.ts'
 import { appConfig } from '@ui-kit/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import axios from 'axios'
 import type {
-  UploadRawFile,
-  UploadRequestOptions
+    UploadRawFile,
+    UploadRequestOptions
 } from 'element-plus/es/components/upload/src/upload'
+import { UploadFileApi, type FilePresignedUrlResult } from '../../../../shared/upload.ts'
 export type { FilePresignedUrlResult, UploadFileApi, UploadResponse } from '../../../../shared/upload.ts'
-
-/** 无 DI 的独立预览或其他 Vue 宿主可显式覆盖上传实现。 */
-export const UPLOAD_FILE_API: InjectionKey<UploadFileApi> = Symbol(
-  'ui-kit:upload-file-api'
-)
 
 /**
  * 获得上传 URL
@@ -27,7 +21,7 @@ export const useUpload = (
   directory?: string,
   keepOriginalName: boolean | (() => boolean) = false
 ) => {
-  const fileApi = inject<UploadFileApi | undefined>(UPLOAD_FILE_API, undefined) ?? requireService(UploadFileApi)
+  const fileApi = useService(UploadFileApi)
 
   // 后端上传地址
   const uploadUrl = getUploadUrl()

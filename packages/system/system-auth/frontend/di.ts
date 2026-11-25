@@ -40,8 +40,7 @@ class BrowserAuthPortPlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
     name: '会话端口',
     description: '把浏览器会话与租户身份发布为宿主端口。',
-    category: 'system',
-    publisher: '内置平台'
+    category: 'system'
   }
 
   override readonly phase = 'provide' as const
@@ -58,8 +57,7 @@ export class BrowserAuthPlugin extends CompiletimePlugin {
   readonly manifest: CompiletimePluginManifest = {
     name: '认证会话',
     description: '监听浏览器会话变化并刷新应用身份。',
-    category: 'system',
-    publisher: '内置平台'
+    category: 'system'
   }
 
   override readonly phase = 'before-app' as const

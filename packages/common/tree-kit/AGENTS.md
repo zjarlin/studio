@@ -13,7 +13,7 @@
 - **不做业务判定**：「这个节点能不能选」「父级要排除谁」属于调用方的领域规则。
   本包只提供 `withoutSubtree` 这类机械操作，谁该被排除由调用方算。
 - **不提供 Vue 组件**：树组件的渲染、键盘漫游、懒加载都不在这里。
-  分栏浏览是 `@zjarlin/column-browser`，下拉级联是 `@zjarlin/ui-kit` 的 `TreeCascader`。
+  分栏浏览是 `@zjarlin/finder`，下拉级联是 `@zjarlin/ui-kit` 的 `TreeCascader`。
 
 ## 真实依赖入口
 

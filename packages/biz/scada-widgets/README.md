@@ -67,8 +67,8 @@
 ```bash
 cd /Users/zjarlin/projects/water-treatment
 # 本机可直接跑的纯模型用例（无 @canvas-kernel 别名依赖的两个）
-node --test studio/packages/biz/scada-widgets/frontend/plugins/form-widgets/form-widgets.test.mjs \
-           studio/packages/biz/scada-widgets/frontend/plugins/page-widgets/page-filter-bar.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/form-widgets.test.mjs \
+           studio/packages/biz/scada-widgets/tests/page-filter-bar.test.mjs
 
 # 其余 14 个 *.test.mjs 走 `@canvas-kernel/template` 别名，本机未装 studio 依赖会报
 # Cannot find package '@canvas-kernel/template'；在 182 上由 ui/package.json 的
@@ -79,7 +79,7 @@ node --test studio/packages/biz/scada-widgets/frontend/plugins/form-widgets/form
 （`form-widgets.test.mjs` 9 条、`page-filter-bar.test.mjs` 12 条都在其中），入口：
 
 ```bash
-cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-widgets/frontend/**/*.test.mjs'
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-widgets/tests/**/*.test.mjs'
 ```
 
 全量类型检查与生产打包在 182 TeamCity 执行。

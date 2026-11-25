@@ -9,11 +9,10 @@ import { exportSqliteDatabase } from './sqlite.ts'
  *
  * ## 为什么它必须与迁移算法分居两个文件
  *
- * `sqlite.ts` 在**单机不分离**交付时会打进浏览器产物：`backend-ts/src/browser-runtime.ts`
- * 直接 `import { migrateSqlite } from '@zjarlin/system-database/backend/sqlite'`，
- * 因为浏览器里也要跑完整迁移链。而落盘要用 `node:fs/promises`，Vite 会把它标注成
- * 「externalized for browser compatibility」——**模块能打包、调用点变 `undefined`**，
- * 于是缺陷只在真正写入时才炸。
+ * `sqlite.ts` 要保持**运行时中立**：迁移算法本身不认文件系统，浏览器验收夹具、
+ * 内存库形态与契约测试都直接 `import { migrateSqlite }` 跑完整迁移链。
+ * 而落盘要用 `node:fs/promises`，构建器会把它标注成「externalized for browser
+ * compatibility」——**模块能加载、调用点变 `undefined`**，于是缺陷只在真正写入时才炸。
  *
  * 实测口径（okm252，Vite 8 / rolldown）：拆分前
  * `vite build` 对 `system-database/backend/sqlite.ts` 报

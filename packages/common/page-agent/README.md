@@ -179,10 +179,10 @@ Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse`
 验收由 182 / TeamCity 执行（仓库根目录）：
 
 ```sh
-node --test studio/packages/common/page-agent/frontend/*.test.mjs
+node --test studio/packages/common/page-agent/tests/*.test.mjs
 ```
 
-测试入口 `frontend/runtime.test.mjs`，覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、
+测试入口 `tests/runtime.test.mjs`，覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、
 迟到响应不执行工具、取消后不再产生副作用、未知工具报模型可见错误、截断/超大流不执行工具、
 轮次与体积上限。不伪造通过结果。
 

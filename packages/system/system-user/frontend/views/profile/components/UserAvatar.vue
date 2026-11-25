@@ -11,7 +11,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { useUserStore } from '@ui-kit/host'
@@ -21,7 +21,7 @@ import type { UploadRequestOptions } from 'element-plus/es/components/upload/src
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices(inject)
+const { profile } = resolveSystemServices()
 
 // TODO 合并到 ProfileUser 组件，减少个人资料页的重复状态。
 defineOptions({ name: 'UserAvatar' })

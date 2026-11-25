@@ -173,7 +173,7 @@
   <RoleDataPermissionForm ref="dataPermissionFormRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -184,7 +184,7 @@ import type { RoleVO } from '@ui-kit/system-services/system/role'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import RoleDataPermissionForm from './RoleDataPermissionForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { role } = resolveSystemServices(inject)
+const { role } = resolveSystemServices()
 
 defineOptions({ name: 'SystemRole' })
 

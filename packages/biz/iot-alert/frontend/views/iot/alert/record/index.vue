@@ -204,7 +204,7 @@
 
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   AlarmLifecycleService,
   FaultAlarmService,
@@ -218,8 +218,8 @@ import { formatTime } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })
 
-const lifecycleService = requireService(AlarmLifecycleService)
-const faultAlarmService = requireService(FaultAlarmService)
+const lifecycleService = useService(AlarmLifecycleService)
+const faultAlarmService = useService(FaultAlarmService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<FaultAlarmRecord[]>([])

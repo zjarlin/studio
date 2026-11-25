@@ -395,7 +395,7 @@ export function createShellConfiguration(
       center = createConfigurationCenter({
         build,
         defaults: runtimeDefaults(),
-        // 运行期配置本身也是「一条请求」：不分离时它必须打到本页内存里的后端，
+        // 运行期配置本身也是「一条请求」：它必须走宿主那一跳（apiBase / 刷新 / 文案），
         // 否则标题/logo/登录页会静默回落到构建期默认值 —— 而那看起来像「配置没下发」。
         // 这一跳由宿主经 `CONFIGURATION_CENTER_INPUT` 注入，本包不 import ui-kit：
         // 那会与 `ui-kit → config-center` 形成依赖环。

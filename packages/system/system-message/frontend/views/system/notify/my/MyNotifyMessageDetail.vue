@@ -26,14 +26,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notifyMessage } = resolveSystemServices(inject)
+const { notifyMessage } = resolveSystemServices()
 
 defineOptions({ name: 'MyNotifyMessageDetailDetail' })
 

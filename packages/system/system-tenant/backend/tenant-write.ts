@@ -112,7 +112,7 @@ import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backen
 import {
   platformError,
   userIdOf,
-  type CallContext,
+  type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
@@ -512,7 +512,7 @@ export class TenantWriteService {
 
   /** `POST /system/tenant/create`。 */
   async create(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parseTenantBody(body)
@@ -555,7 +555,7 @@ export class TenantWriteService {
    * 两条分支都按 **CREATE 阶段**校验（§二）。
    */
   async upsert(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parseTenantBody(body)
@@ -619,7 +619,7 @@ export class TenantWriteService {
    * 这里回一句中文 500 —— 与部门、岗位同一处置，台账已记账。
    */
   async update(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
     const parsed = parseTenantBody(body)
@@ -825,7 +825,7 @@ export class TenantPackageWriteService {
 
   /** `POST /system/tenant-package/create`。 */
   async create(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parsePackageBody(body)
@@ -858,7 +858,7 @@ export class TenantPackageWriteService {
 
   /** `POST /system/tenant-package/upsert`：与岗位同一条判据，两条分支都按 CREATE 校验。 */
   async upsert(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const parsed = parsePackageBody(body)
@@ -906,7 +906,7 @@ export class TenantPackageWriteService {
 
   /** `PUT /system/tenant-package/update`：返回受影响行数（0/1）。 */
   async update(
-    context: CallContext,
+    context: HttpContext,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
     const parsed = parsePackageBody(body)
@@ -2196,7 +2196,7 @@ async function snapshotOf(
 }
 
 /** 上下文用户编号；没有登录上下文时是 `null`（写 `updater` / `creator` 为 NULL）。 */
-function auditOf(context: CallContext): string | null {
+function auditOf(context: HttpContext): string | null {
   const userId = userIdOf(context)
   return userId === null ? null : String(userId)
 }

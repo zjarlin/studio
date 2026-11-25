@@ -79,7 +79,7 @@ defineOptions({ name: 'DemoScreenPage' })
 
 ## 接口约定
 
-- 页面不 import 宿主 `@/api`，也不 import `@ui-kit/http`：它 `requireService(DemoConfigService)` 取 token，请求由 `backend/di.ts` 的 `HttpDemoConfigService` 发出，传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。换数据源（演示数据、内存桩）只换 provider，页面一行不改。
+- 页面不 import 宿主 `@/api`，也不 import `@ui-kit/http`：它 `useService(DemoConfigService)` 取 token，请求由 `backend/di.ts` 的 `HttpDemoConfigService` 发出，传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。换数据源（演示数据、内存桩）只换 provider，页面一行不改。
 - 示例用匿名可读的 `/system/captcha/config`，不依赖登录态；换成业务接口时把 `url` 换成 `@ui-kit/system-services/**` 里的模块即可。
 
 ```ts

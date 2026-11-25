@@ -2,7 +2,7 @@
  * 工作台切片的组件私有类型。
  *
  * 这里放的是「只在本切片组件之间流转」的形状：它们依赖组件的内部实现
- * （`ColumnNode.data`、状态点位的配色档位），复制进包的 `shared/` 会让
+ * （`FinderNode.data`、状态点位的配色档位），复制进包的 `shared/` 会让
  * 契约反向耦合到 `frontend/`。跨页面、跨包复用的后端契约在包的 `shared/index.ts`。
  */
 import type { ExplorerRoot } from './explorer-tree.mjs'
@@ -16,7 +16,7 @@ export interface CollectionState {
 /**
  * 分栏里一个节点携带的宿主身份。
  *
- * `ColumnBrowser` 不解释 `data`，由本切片把它解释成「哪个根、哪一类、哪个标识」；
+ * `Finder` 不解释 `data`，由本切片把它解释成「哪个根、哪一类、哪个标识」；
  * 三处（选中、双击、图标、右键）都从这一份形状读，不再各写一遍断言。
  */
 export interface NodeData {

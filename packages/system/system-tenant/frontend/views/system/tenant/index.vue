@@ -182,7 +182,7 @@
   <TenantForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -192,7 +192,7 @@ import type { TenantPackageVO } from '@ui-kit/system-services/system/tenantPacka
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import TenantForm from './TenantForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { tenant, tenantPackage } = resolveSystemServices(inject)
+const { tenant, tenantPackage } = resolveSystemServices()
 
 defineOptions({ name: 'SystemTenant' })
 

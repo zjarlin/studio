@@ -4,7 +4,7 @@ import {
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
-import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   DATABASE_SETTINGS_PATH,
   type ConnectionInput,
@@ -75,8 +75,8 @@ const SUPER_ADMIN_ROLE = 'super_admin'
 
 export function databaseConnectionRouteApp(
   dependencies: DatabaseConnectionRouteDependencies,
-): RouteApp<CallContext> {
-  return defineRouteApp<CallContext>(DATABASE_SETTINGS_PATH, (app) =>
+): RouteApp<HttpContext> {
+  return defineRouteApp<HttpContext>(DATABASE_SETTINGS_PATH, (app) =>
     app
       // `''` 就是 `routeKey` 本身。写成完整路径会让 Elysia 再拼一次前缀，
       // 得到 `/system/database-connection/system/database-connection`；
@@ -112,11 +112,11 @@ export function databaseConnectionRouteApp(
 /** 三道权限，见文件头部第 3 条说明。 */
 async function authorize(
   dependencies: DatabaseConnectionRouteDependencies,
-  context: CallContext,
+  context: HttpContext,
 ): Promise<void> {
   // `requirePrincipalOf` 返回的是**路由层**的窄主体（只声明 `userId` / `tenantId`），
   // 因为 `platform-http` 不该依赖旧协议的 `LoginPrincipal`（带 `roles` / `permissions`）。
-  // 这里的 `context` 是完整的 `CallContext`，所以从它取宽的那个 —— 不用断言，
+  // 这里的 `context` 是完整的 `HttpContext`，所以从它取宽的那个 —— 不用断言，
   // 两步都是真实类型。
   requirePrincipalOf(context)
   const principal = context.principal

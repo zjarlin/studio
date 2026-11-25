@@ -3,15 +3,48 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统短信页面包",
+  "description": "系统短信页面包：短信渠道/模板/日志三个页面，以及 `/system/sms-*` 的读写两侧后端能力与渠道回调。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
   }
 }

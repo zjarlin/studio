@@ -4,8 +4,8 @@ import type { App } from 'vue'
 // 也拿不到命名导出 —— Vite 会报 Failed to resolve import，vue-tsc 报 TS2307。
 // 应用壳与页面包里的 60 余处导入同样是这个形状，这里保持一致，不另建 barrel。
 import Drawer from '@ui-kit/components/Drawer/Drawer.vue'
-import Auth from '@ui-kit/components/Auth/Auth.vue'
-import ContentWrap from '@ui-kit/components/ContentWrap/ContentWrap.vue'
+import Auth from '@ui-kit/components/high-level/Auth/Auth.vue'
+import ContentWrap from '@ui-kit/components/high-level/ContentWrap/ContentWrap.vue'
 import Dialog from '@ui-kit/components/Dialog/Dialog.vue'
 import DictTag from '@ui-kit/components/DictTag/DictTag.vue'
 import { Icon } from '@ui-kit/components/Icon'

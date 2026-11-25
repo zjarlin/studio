@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  inject,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -9,6 +8,8 @@ import {
   shallowRef,
   watch
 } from 'vue'
+import { OPEN_SETTINGS } from '@zjarlin/layout/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElEmpty, ElMessage } from 'element-plus'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
@@ -23,7 +24,7 @@ const props = defineProps<{ code: string }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const openSettings = inject<() => void>('openSettings')
+const openSettings = useService(OPEN_SETTINGS, { optional: true })
 const release = shallowRef<PageRelease>()
 const state = computed(() => (release.value ? pageViewState(release.value) : undefined))
 const error = ref('')

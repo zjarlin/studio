@@ -17,7 +17,7 @@
 | `frontend/graphics/cad-import/cad.worker.mjs` | 独立 Worker：DWG 用 LibreDWG WASM 转 ASCII DXF，再交给 DXF 解析；任务结束终止 Worker 释放 WASM 内存 |
 | `frontend/graphics/cad-import/decode.mjs` | 字节解码：`$DWGCODEPAGE` 下的 GBK/Big5 等文本、Unicode 转义还原 |
 | `frontend/graphics/cad-import/geometry.mjs` | 纯几何：仿射矩阵、块基点、阵列、包围盒、圆弧折线采样 |
-| `frontend/graphics/cad-import/example.dxf` | 回归夹具 DXF，供 `decode.test.mjs` / `import.test.mjs` 使用 |
+| `frontend/graphics/cad-import/example.dxf` | 回归夹具 DXF（`tests/` 里的 `decode.test.mjs` / `import.test.mjs` 按相对路径读取它） |
 
 ## 依赖
 
@@ -58,15 +58,15 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-cad/frontend/graphics/cad-import/decode.test.mjs \
-           studio/packages/biz/scada-cad/frontend/graphics/cad-import/import.test.mjs
+node --test studio/packages/biz/scada-cad/tests/decode.test.mjs \
+           studio/packages/biz/scada-cad/tests/import.test.mjs
 ```
 
 `node --test` 直跑会报 `Cannot find package 'dxf-parser'`——那是依赖解析未经过宿主别名钩子，不是用例失败。
 用宿主的钩子入口即可在本地跑：
 
 ```bash
-cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-cad/frontend/graphics/cad-import/*.test.mjs'
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-cad/tests/*.test.mjs'
 ```
 
 2026-11-21 本地实测 `# tests 13 / pass 13 / fail 0`。真实 DWG 的浏览器用例需要样本文件与 Playwright，在 182 TeamCity 执行：

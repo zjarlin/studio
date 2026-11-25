@@ -30,11 +30,11 @@ const TYPE_BUTTON = 3
  * `Number.MAX_SAFE_INTEGER` 内 —— 用完整 64 位会让前端 `JSON.parse` 丢精度，
  * 而菜单 id 会进 URL 与 `el-tree` 的 `node-key`，丢精度就是「点错节点」。
  *
- * 摘要用 `@noble/hashes` 而不是 `node:crypto`：**本文件会进浏览器产物**。
- * 「前后端不分离」时 `ui/src/main.ts` 直接装配功能包的后端半边，届时
- * `node:crypto` 会被 Bun 的浏览器目标偷偷换成一个 **`createHash` 恒为 undefined**
- * 的 polyfill —— 实测症状是 `TypeError: createHash2 is not a function`，而
- * 更坏的情况是打包器把它静默 stub 掉、菜单 id 全体算错且不报错。
+ * 摘要用 `@noble/hashes` 而不是 `node:crypto`：**本文件要保持运行时中立**。
+ * 功能包的后端半边也会被浏览器验收夹具与前端构建图直接加载，届时 `node:crypto`
+ * 会被换成一个 **`createHash` 恒为 undefined** 的 polyfill —— 实测症状是
+ * `TypeError: createHash2 is not a function`，而更坏的情况是打包器把它静默 stub 掉、
+ * 菜单 id 全体算错且不报错。
  * 也不能用 `crypto.subtle`：它是异步的，而建树/认领都在同步函数里算编号。
  *
  * `@noble/hashes` 是纯 JS、无运行时依赖、Node / Bun / 浏览器三边同字节，

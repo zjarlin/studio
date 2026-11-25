@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
 import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/host/config'
-import { t } from '@ui-kit/locales/index.ts'
-import LogoPicker from './LogoPicker.vue'
-import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import { devtoolsVisible } from '@ui-kit/utils/devtools'
-import {
-    LAYOUT_REGISTRY_KEY,
-    LAYOUT_SETTINGS_SLOT,
-    useLayoutSlot,
-} from './extensions.ts'
+import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
+import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
+import { t } from '@zjarlin/i18n/messages'
+import { computed, ref, watch } from 'vue'
+import { SettingsTabContribution } from './extensions.ts'
+import LogoPicker from './LogoPicker.vue'
 
 const props = withDefaults(
     defineProps<{ initialSection?: string; loginPage?: boolean }>(),
@@ -20,12 +17,13 @@ const props = withDefaults(
 )
 const visible = defineModel<boolean>({ default: false })
 const section = ref<string>(props.initialSection)
-const layoutRegistry = inject(LAYOUT_REGISTRY_KEY)
-const extensions = useLayoutSlot(layoutRegistry, LAYOUT_SETTINGS_SLOT)
+// 设置抽屉也在登录页渲染（那边没有后台壳）。没有贡献时页签为空，不是装配错误 ——
+// 「没有壳」现在就是容器里没有绑定，不需要再判一个可选服务。
+// `useAll` 已按 `order` 升序，这里只过滤 public / visible。
+const extensions = useAll(SettingsTabContribution)
 const settingsTabs = computed(() => {
     return extensions.value
         .filter(tab => (!props.loginPage || tab.public === true) && (tab.visible?.() ?? true))
-        .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
 })
 const tabLoading = ref(false)
 const managesOwnSave = computed(() => settingsTabs.value.find(tab => tab.id === section.value)?.managesOwnSave)
@@ -109,22 +107,21 @@ const updateThemeColor = (color: string | null) => {
                     </ElForm>
                 </template>
             </ElTabPane>
-            <ElTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title"
-                :name="tab.id" lazy>
-                <component :is="tab.component" v-if="visible && section === tab.id" v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
+            <ElTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title" :name="tab.id" lazy>
+                <component :is="tab.component" v-if="visible && section === tab.id"
+                    v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
             </ElTabPane>
         </ElTabs>
         <p v-if="!managesOwnSave" class="settings-hint" :class="{
             'settings-error': saveState === 'error',
             'settings-saving': saveState === 'saving',
-        }" role="status"
-            aria-live="polite">
+        }" role="status" aria-live="polite">
             {{ t(saveMessageKey) }}
         </p>
         <template #footer>
             <ElButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">{{
                 t('settings.reset')
-                }}</ElButton>
+            }}</ElButton>
             <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
         </template>
     </ElDrawer>

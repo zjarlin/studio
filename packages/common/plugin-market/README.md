@@ -1,6 +1,6 @@
 # plugin-market
 
-`@zjarlin/plugin-market` 把 Cordis Fiber 生命周期接到 Vue 3 应用，并提供一个参考 VS Code 扩展商店的内置插件市场。
+`@zjarlin/plugin-market` 提供一个参考 VS Code 扩展商店的内置插件市场。Vue 应用生命周期桥接属于通用的 `@zjarlin/cordis-ext/frontend/vue-app`，市场只消费它提供的 `vue-app` 服务。
 
 ## 两个入口：侧栏页面与右上角按钮
 
@@ -9,36 +9,58 @@
 | 入口 | 归属 | 形态 |
 | --- | --- | --- |
 | 侧栏「扩展 → 插件市场」 | 本包的 `./pages`（`market/index.vue`） | 整页，筛选状态写进 URL query，可分享 |
-| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由**宿主**注册进 `LAYOUT_HEADER_SLOT` | **居中**模态抽屉，内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
+| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由**壳** `contribute()` 成一条 `LayoutHeaderContribution` | **居中**模态抽屉，内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
 
-接线在宿主 `ui/src/cordis-plugins/plugin-market-header.ts`（类 `PluginMarketHeaderCompiletimePlugin`），不在本包：
+接线在**壳**（`@zjarlin/layout/di` 的 `PluginMarketHeaderCompiletimePlugin`），不在本包：
 
 ```ts
-// ui/src/cordis-plugins/plugin-market-header.ts（宿主）
+// studio/packages/common/layout/frontend/di.ts（壳）
+class PluginMarketHeaderContribution extends LayoutHeaderContribution {
+  readonly component = PluginMarketLauncher
+  override readonly order = 120
+  readonly className = 'header-plugin-market'
+  constructor(readonly id: string) { super() }
+}
+
 @Single(CompiletimePlugin)
 export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
-  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin, PluginMarketCompiletimePlugin]
+  override readonly phase = 'after-app' as const
+  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
 
   override apply(root: Context): void {
-    root.get('layout')!.register(LAYOUT_HEADER_SLOT, {
-      // 槽位条目沿用插件自己的身份，manifest 之外不再起一个名字。
-      id: this.id,
-      component: PluginMarketLauncher,
-      order: 120,
-      className: 'header-plugin-market'
-    })
+    // 贡献沿用插件自己的身份，manifest 之外不再起一个名字；
+    // 绑定挂在 `插件市场入口` 这个可装卸条目的 Fiber 上，卸载即摘除。
+    root.di.contribute(LayoutHeaderContribution, new PluginMarketHeaderContribution(this.id))
   }
 }
 ```
 
-本包**不** import `@zjarlin/layout`：两边互相引用会形成 `plugin-market ↔ layout` 的包级环，
-`feature-package-check` 会直接判红；而且「布局必须存在」不该成为一个可独立挂载的包的隐藏前提。
+本包**不** import `@zjarlin/layout`：依赖方向只能是「壳认识市场，市场不认识壳」，反过来写会形成
+`plugin-market ↔ layout` 的包级环（`feature-package-check` 直接判红），而且「布局必须存在」
+不该成为一个可独立挂载的包的隐藏前提。`plugin-market` 服务由本包 `./di` 的 `插件市场` 在
+`after-app` 里同步建好（两段式，见下），所以壳那边同步读是确定的。
+
+## 本包自注册的内核插件（`exports['./di']`）
+
+| 插件 | 阶段 | 作用 |
+| --- | --- | --- |
+| `插件市场` | `after-app` | 建 `PluginMarket` 服务 + 把 `getAll(CompiletimePlugin)` 投影成市场卡片 |
+| `页面基础组件`（id `host/page-components`） | `after-app` | 把 `installPageComponents` 包成可装卸的市场条目 |
+| `Vue 依赖注入桥接` | `after-app` | `createVueDiPlugin(root.di)` 接进组件树 |
+| `挂载应用` | **`final`** | 全部 `after-app` 之后一次 `app.mount()` |
+| `功能包插件` | **`final`** | 装载直接依赖包自注册的 `./cordis-plugin`、`getAll(MarketPluginStarter)` 的 Starter，再 `installBuiltIns()`；显式 `dependsOn: [挂载应用]`（与改造前逐字同一顺序，不再靠宿主 import 的先后） |
+
+宿主只写一句 `import '@zjarlin/plugin-market/di'`，`@Single` 在模块求值期登记。
+**装进 Vue 一律用 Cordis 原生 `inject: ['vue-app']`**：`App.vue` 属于宿主，包引用宿主的
+应用壳类（`ui/src/router.ts` 的 `RouterCompiletimePlugin`）会让「包 → 宿主」成为一条上行边，门禁直接判红。
+
+`after-app` 阶段的 `pluginMarketRuntime` 创建市场并将同一实例绑定到容器。它只依赖 `di`；`final` 阶段的插件通过 Cordis 读市场，面板通过 `useService(PluginMarket)` 取同一市场。
 
 顶栏按钮只对 `super_admin` / `*:*:*` 可见（装卸插件会改当前运行的 Fiber，属平台级操作）。
 普通角色仍可从侧栏页面查看插件清单，能否进入由菜单授权决定。
 
 浏览器证据在宿主：`cd ui && npm run test:plugin-market-header:browser`。夹具不重画顶栏，
-用的是真实 `ShellHeader` 与真实 `LayoutRegistry`，所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
+用的是真实 `ShellHeader` 与真实容器（`useAll(LayoutHeaderContribution)`），所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
 
 ## 默认隐藏的是内核接线，不是业务功能
 
@@ -92,8 +114,9 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 3. `builtIn: true` 或 `defaultEnabled: true` 都会在 `installBuiltIns()` 时安装；两者的区别只在市场里能不能卸（见上一节）。都不写则在用户点击安装时启动。Cordis 等 `inject` 声明的服务就绪后才执行 `apply(ctx)`。用这个 `ctx` 注册插槽和 effect，不用 `root`。等待 `uninstall()` 或宿主释放对应 Fiber 后，注册随之移除。
 
 只需要在宿主启动期间执行，而不需要市场条目的类用 `@Single(CompiletimePlugin)`，不走市场安装流程。
-这类插件把 `id` / `name` / `description` / `category` 直接写在自己类的 `manifest` 上（`CompiletimePlugin`
-的抽象字段），市场通过 `getAll(CompiletimePlugin)` 拿到的就是这份清单，由 `PluginMarket.registerHost()`
+这类插件把 `id` / `name` / `description` 直接写在自己类的 `manifest` 上（`CompiletimePlugin`
+的抽象字段；`category` / `publisher` 省略即是 `platform` / `内置平台`，在 `resolvedManifest` 里补齐，
+只有落进别的分组才写 `category`），市场通过 `getAll(CompiletimePlugin)` 拿到的就是这份清单，由 `PluginMarket.registerHost()`
 投影成 `hostManaged` 记录：卡片可见、不可装卸、不建 Fiber。**禁止**再为它们写一份 `definitions/*.ts`
 之类的清单文件，或在 `providers.ts` 里重复描述同一个插件。`createPluginMarketRegistration` / `createInjectedPluginMarketRegistration` 是装配层和原生 Cordis 入口的 API，不是业务作者的模板。运行时下载的插件也不靠启动期的 `@Single` 重新发现，须走市场的 `load()` 和宿主校验。
 

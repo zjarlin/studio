@@ -73,7 +73,7 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getDictObj, getIntDictOptions } from '@ui-kit/host'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   DataBridgeService,
   IoTDataBridgeConfigType,
@@ -92,7 +92,7 @@ import {
 defineOptions({ name: 'IoTDataBridgeForm' })
 
 const { t } = useI18n() // 国际化
-const bridgeService = requireService(DataBridgeService)
+const bridgeService = useService(DataBridgeService)
 const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示

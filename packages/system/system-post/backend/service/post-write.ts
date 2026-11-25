@@ -83,7 +83,7 @@
  * 属性名（驼峰）是唯一的写入键：列名、表名、引号风格都由 ts-grm 的命名策略给，
  * 功能包里不再出现一处 `create_time`。
  */
-import { platformError, userIdOf, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
@@ -168,7 +168,7 @@ export class PostWriteService {
   }
 
   /** `POST /system/post/create`。 */
-  async create(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<PostWriteView> {
+  async create(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<PostWriteView> {
     const parsed = parsePostBody(body)
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
@@ -208,7 +208,7 @@ export class PostWriteService {
    * 有 `id` 且行存在 → PATCH；否则按 INSERT。
    * **两条分支都用 CREATE 阶段校验**（见文件头第二节）。
    */
-  async upsert(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<PostWriteView> {
+  async upsert(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<PostWriteView> {
     const parsed = parsePostBody(body)
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
@@ -276,7 +276,7 @@ export class PostWriteService {
    * 才用得上），而本端点从不需要回读 —— 为了一个用不到的成员把 `client` 加进
    * {@link PostDbConnection} 不划算，事务内入口只要 `connection()`。
    */
-  async update(context: CallContext, body: Readonly<Record<string, unknown>>): Promise<number> {
+  async update(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<number> {
     const parsed = parsePostBody(body)
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
@@ -484,7 +484,7 @@ function patchOf(
 }
 
 /** 上下文用户编号；没有登录上下文时是 `null`（写 `updater`/`creator` 为 NULL）。 */
-function auditOf(context: CallContext): string | null {
+function auditOf(context: HttpContext): string | null {
   const userId = userIdOf(context)
   return userId === null ? null : String(userId)
 }

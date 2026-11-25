@@ -11,30 +11,39 @@ export { default as UserMenu } from './UserMenu.vue'
 export { default as AppIcon } from './AppIcon.vue'
 export { default as Logo } from './Logo.vue'
 export { default as LogoPicker } from './LogoPicker.vue'
+export { default as PageHost } from './PageHost.vue'
+export {
+  CanvasPage,
+  ComponentPage,
+  MetadataPage,
+  Page,
+  resolvePage,
+  type ComponentLoader,
+  type ComponentModule,
+  type ComponentPageOptions,
+  type DocumentPageOptions,
+  type PageContext,
+  type PageKind,
+  type PageMeta,
+  type PageView
+} from './page.ts'
+export { pageRuntime, PageContributions } from './page-runtime.ts'
 export { useShellLayout } from './useShellLayout.ts'
 export { usePageTabs } from './usePageTabs.ts'
 export {
-  LAYOUT_HEADER_SLOT,
-  MOBILE_HEADER_SLOT,
-  MOBILE_NAV_SLOT,
-  MOBILE_FOOTER_SLOT,
   MENU_ITEMS,
-  LAYOUT_REGISTRY_KEY,
   OPEN_SETTINGS,
-  LAYOUT_SETTINGS_SLOT,
-  LAYOUT_SIDEBAR_MENU_ADMIN_SLOT,
-  LAYOUT_SIDEBAR_MENU_SORT_SLOT,
-  LayoutRegistry,
-  layoutRuntime,
-  useLayoutSlot,
-} from './extensions.ts'
-export type {
-  SettingsTabContribution,
-  LayoutContribution,
   LayoutHeaderContribution,
   MobileLayoutContribution,
+  MobileHeaderContribution,
+  MobileNavContribution,
+  MobileFooterContribution,
+  SettingsTabContribution,
+  SidebarMenuAdminContribution,
+  SidebarMenuSortContribution
+} from './extensions.ts'
+export type {
   LayoutPlugin,
-  LayoutSidebarMenuAdminContribution,
-  LayoutSidebarMenuSortContribution,
-  SidebarMenuSort,
+  SidebarMenuAdminHandle,
+  SidebarMenuSort
 } from './extensions.ts'

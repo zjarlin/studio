@@ -20,14 +20,14 @@ import {
   resolvePath,
   selectAt
 } from './columns.mjs'
-import type { ColumnNode, ColumnSlice } from './types'
+import type { FinderNode, FinderSlice } from './types'
 
-defineOptions({ name: 'ColumnBrowser' })
+defineOptions({ name: 'Finder' })
 
 const props = withDefaults(
   defineProps<{
     /** 根层的同级节点。 */
-    items: ColumnNode[]
+    items: FinderNode[]
     /** 选中路径（v-model:path）；不传时组件自己维护。 */
     path?: string[]
     /** 每栏固定宽度（px）；容器放不下的列横向滚动。 */
@@ -50,10 +50,10 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:path': [path: string[]]
   /** 用户改变了选中项（鼠标或键盘）。 */
-  select: [node: ColumnNode, depth: number, path: string[]]
+  select: [node: FinderNode, depth: number, path: string[]]
   /** 双击或 Enter：叶子项进入、目录项默认动作由宿主决定。 */
-  open: [node: ColumnNode, depth: number, path: string[]]
-  contextmenu: [node: ColumnNode, event: MouseEvent, depth: number]
+  open: [node: FinderNode, depth: number, path: string[]]
+  contextmenu: [node: FinderNode, event: MouseEvent, depth: number]
 }>()
 
 const scroller = ref<HTMLElement>()
@@ -93,7 +93,7 @@ function revealLastColumn() {
 }
 
 /** 选中一项；返回是否真的改变了选中路径（重复点同一项不发事件）。 */
-function selectNode(depth: number, node: ColumnNode) {
+function selectNode(depth: number, node: FinderNode) {
   if (props.disabled || node.disabled) return false
   const next = selectAt(props.items, innerPath.value, depth, node.id)
   if (samePath(next, innerPath.value)) return false
@@ -104,13 +104,13 @@ function selectNode(depth: number, node: ColumnNode) {
 }
 
 /** 双击或 Enter：先选中，再交给宿主决定打开什么。 */
-function activate(depth: number, node: ColumnNode) {
+function activate(depth: number, node: FinderNode) {
   if (props.disabled || node.disabled) return
   selectNode(depth, node)
   emit('open', node, depth, [...innerPath.value])
 }
 
-function onContextMenu(event: MouseEvent, depth: number, node: ColumnNode) {
+function onContextMenu(event: MouseEvent, depth: number, node: FinderNode) {
   if (props.disabled) return
   selectNode(depth, node)
   emit('contextmenu', node, event, depth)
@@ -131,7 +131,7 @@ async function applySelection(depth: number, id: string | null) {
   await focusColumn(depth)
 }
 
-async function onKeydown(event: KeyboardEvent, depth: number, node: ColumnNode) {
+async function onKeydown(event: KeyboardEvent, depth: number, node: FinderNode) {
   if (props.disabled) return
   const column = columns.value[depth]
   if (!column) return
@@ -176,15 +176,15 @@ async function onKeydown(event: KeyboardEvent, depth: number, node: ColumnNode) 
 }
 
 /** 这一项点下去会不会多出一栏（叶子 / 空目录 / 显式声明）。 */
-function expandable(node: ColumnNode) {
+function expandable(node: FinderNode) {
   return isExpandable(node)
 }
 
-function isFirstEnabled(column: ColumnSlice, index: number) {
+function isFirstEnabled(column: FinderSlice, index: number) {
   return index === column.items.findIndex((item) => !item.disabled)
 }
 
-function itemTabindex(column: ColumnSlice, node: ColumnNode, index: number) {
+function itemTabindex(column: FinderSlice, node: FinderNode, index: number) {
   if (column.selectedId === node.id) return 0
   if (column.selectedId == null && !node.disabled && isFirstEnabled(column, index)) return 0
   return -1
@@ -200,26 +200,26 @@ defineExpose({ focusFirst, selectedPath: innerPath })
 
 <template>
   <div
-    class="column-browser"
+    class="finder"
     :class="{ 'is-disabled': disabled }"
-    :style="{ '--column-browser-column-width': `${columnWidth}px` }"
+    :style="{ '--finder-column-width': `${columnWidth}px` }"
   >
-    <div ref="scroller" class="column-browser__scroller">
+    <div ref="scroller" class="finder__scroller">
       <section
         v-for="column in columns"
         :key="column.depth"
-        class="column-browser__column"
+        class="finder__column"
         :data-depth="column.depth"
         :aria-label="label ? `${label} ${column.depth + 1}` : undefined"
       >
-        <div v-if="$slots['column-header']" class="column-browser__header">
+        <div v-if="$slots['column-header']" class="finder__header">
           <slot name="column-header" :depth="column.depth" :parent="column.parentId" />
         </div>
-        <ul class="column-browser__list" role="listbox" :aria-label="label || undefined">
+        <ul class="finder__list" role="listbox" :aria-label="label || undefined">
           <li
             v-for="(node, index) in column.items"
             :key="node.id"
-            class="column-browser__item"
+            class="finder__item"
             :class="{ 'is-selected': column.selectedId === node.id, 'is-disabled': node.disabled }"
             role="option"
             :data-node-id="node.id"
@@ -232,7 +232,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
             @contextmenu.prevent="onContextMenu($event, column.depth, node)"
             @keydown="onKeydown($event, column.depth, node)"
           >
-            <span class="column-browser__glyph">
+            <span class="finder__glyph">
               <slot name="icon" :node="node" :has-children="expandable(node)">
                 <ElIcon>
                   <Folder v-if="expandable(node)" />
@@ -240,13 +240,13 @@ defineExpose({ focusFirst, selectedPath: innerPath })
                 </ElIcon>
               </slot>
             </span>
-            <span class="column-browser__label">{{ node.label }}</span>
+            <span class="finder__label">{{ node.label }}</span>
             <slot name="badge" :node="node" />
-            <ElIcon v-if="expandable(node)" class="column-browser__chevron">
+            <ElIcon v-if="expandable(node)" class="finder__chevron">
               <ArrowRight />
             </ElIcon>
           </li>
-          <li v-if="!column.items.length" class="column-browser__empty" role="presentation">
+          <li v-if="!column.items.length" class="finder__empty" role="presentation">
             {{ emptyText }}
           </li>
         </ul>
@@ -257,16 +257,16 @@ defineExpose({ focusFirst, selectedPath: innerPath })
 </template>
 
 <style scoped>
-.column-browser {
+.finder {
   display: flex;
   min-width: 0;
   min-height: 0;
   height: 100%;
 }
-.column-browser.is-disabled {
+.finder.is-disabled {
   opacity: 0.6;
 }
-.column-browser__scroller {
+.finder__scroller {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -274,8 +274,8 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   overflow-x: auto;
   overflow-y: hidden;
 }
-.column-browser__column {
-  flex: 0 0 var(--column-browser-column-width, 220px);
+.finder__column {
+  flex: 0 0 var(--finder-column-width, 220px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -284,22 +284,22 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   border-right: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
 }
-.column-browser__header {
+.finder__header {
   padding: 6px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
-.column-browser__list {
+.finder__list {
   flex: 1;
   margin: 0;
   padding: 4px 0;
   list-style: none;
   outline: none;
 }
-.column-browser__item {
+.finder__item {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: var(--column-browser-row-height, 30px);
+  height: var(--finder-row-height, 30px);
   margin: 0 4px;
   padding: 0 6px;
   border-radius: 4px;
@@ -308,22 +308,22 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   user-select: none;
   cursor: default;
 }
-.column-browser__item:hover {
+.finder__item:hover {
   background: var(--el-fill-color-light);
 }
-.column-browser__item:focus-visible {
+.finder__item:focus-visible {
   outline: 2px solid var(--el-color-primary-light-5);
   outline-offset: -2px;
 }
-.column-browser__item.is-selected,
-.column-browser__item.is-selected:hover {
+.finder__item.is-selected,
+.finder__item.is-selected:hover {
   background: var(--el-color-primary);
   color: #fff;
 }
-.column-browser__item.is-disabled {
+.finder__item.is-disabled {
   opacity: 0.45;
 }
-.column-browser__glyph {
+.finder__glyph {
   display: flex;
   flex: 0 0 16px;
   width: 16px;
@@ -331,23 +331,23 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   align-items: center;
   justify-content: center;
 }
-.column-browser__label {
+.finder__label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.column-browser__chevron {
+.finder__chevron {
   flex: 0 0 12px;
   width: 12px;
   height: 12px;
   opacity: 0.45;
 }
-.column-browser__item.is-selected .column-browser__chevron {
+.finder__item.is-selected .finder__chevron {
   opacity: 0.85;
 }
-.column-browser__empty {
+.finder__empty {
   padding: 8px;
   color: var(--el-text-color-placeholder);
   font-size: 12px;

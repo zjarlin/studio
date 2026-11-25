@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
 import {
@@ -74,18 +74,18 @@ interface RecordedWrite {
  * 「写库语义」在 `tenant-write.test.ts` 用真 sql.js 证明。
  */
 function recordingWrite(calls: RecordedWrite): object {
-  const note = (body: Readonly<Record<string, unknown>>, context: CallContext): string =>
+  const note = (body: Readonly<Record<string, unknown>>, context: HttpContext): string =>
     `${Object.keys(body).join(',')}|${context.principal?.userId ?? 'anon'}`
   return {
-    async create(context: CallContext, body: Readonly<Record<string, unknown>>) {
+    async create(context: HttpContext, body: Readonly<Record<string, unknown>>) {
       calls.create.push(note(body, context))
       return {}
     },
-    async upsert(context: CallContext, body: Readonly<Record<string, unknown>>) {
+    async upsert(context: HttpContext, body: Readonly<Record<string, unknown>>) {
       calls.upsert.push(note(body, context))
       return {}
     },
-    async update(context: CallContext, body: Readonly<Record<string, unknown>>) {
+    async update(context: HttpContext, body: Readonly<Record<string, unknown>>) {
       calls.update.push(note(body, context))
       return 1
     },
@@ -101,7 +101,7 @@ function recordingWrite(calls: RecordedWrite): object {
 }
 
 /** 造一个只带 principal 的上下文；`authorization` 与令牌内容无关，只读角色。 */
-function contextOf(roles: readonly string[]): CallContext {
+function contextOf(roles: readonly string[]): HttpContext {
   return { principal: principal({ userId: 1, roles }), visitTenantId: null, accessToken: 'token' }
 }
 
@@ -109,11 +109,11 @@ const ADMIN = contextOf(['super_admin'])
 
 /** 选一个靶路径：root 是 ENDPOINT 时才打；否则抛。 */
 async function call(
-  module: RouteApp<CallContext>,
+  module: RouteApp<HttpContext>,
   input: {
     readonly method: string
     readonly path: string
-    readonly context?: CallContext
+    readonly context?: HttpContext
     readonly query?: string
     readonly rawBody?: string
     readonly contentType?: string | null
@@ -135,7 +135,7 @@ async function call(
 }
 
 /** 找模块里某条路径的 `anonymous` 标注（没这条路由就抛）。 */
-function anonymousOf(module: RouteApp<CallContext>, method: string, path: string): boolean {
+function anonymousOf(module: RouteApp<HttpContext>, method: string, path: string): boolean {
   const route = module.routes.find((route) => route.method === method && route.path === path)
   if (route === undefined) {
     throw new Error(`路由表里没有 ${method} ${path}`)
@@ -243,7 +243,7 @@ describe('路由表：端点集合与匿名标注', () => {
 describe('鉴权先于解析', () => {
   test('没有主体时六个别名、page、get 都是 401，且**不碰业务**', async () => {
     const { calls, module } = tenantModule()
-    const anonymous: CallContext = { principal: null, visitTenantId: null, accessToken: null }
+    const anonymous: HttpContext = { principal: null, visitTenantId: null, accessToken: null }
     for (const alias of ['simple-list', 'list', 'list-all', 'list-simple', 'list-all-simple']) {
       await expectRejected(
         () => call(module, { method: 'GET', path: `/system/tenant/${alias}`, context: anonymous }),
@@ -270,7 +270,7 @@ describe('鉴权先于解析', () => {
 
   test('`get-by-website` 是匿名的：无主体也进业务', async () => {
     const { calls, module } = tenantModule()
-    const anonymous: CallContext = { principal: null, visitTenantId: null, accessToken: null }
+    const anonymous: HttpContext = { principal: null, visitTenantId: null, accessToken: null }
     const result = await call(module, {
       method: 'GET',
       path: '/system/tenant/get-by-website',
@@ -430,7 +430,7 @@ describe('写侧五条：真实实现（不再是 `NOT_HANDLED`）', () => {
     const { module, wrote } = tenantModule()
     const { module: packages, wrote: wrotePackages } = packageModule()
     const cases: readonly {
-      readonly module: RouteApp<CallContext>
+      readonly module: RouteApp<HttpContext>
       readonly wrote: RecordedWrite
       readonly method: string
       readonly path: string
@@ -469,7 +469,7 @@ describe('写侧五条：真实实现（不再是 `NOT_HANDLED`）', () => {
 
   test('写侧先鉴权：无令牌时不碰服务（坏请求体也回 401）', async () => {
     const { module, wrote } = tenantModule()
-    const anonymous = { principal: null, visitTenantId: null, accessToken: null } as unknown as CallContext
+    const anonymous = { principal: null, visitTenantId: null, accessToken: null } as unknown as HttpContext
     await expectRejected(
       async () => await call(module, {
         method: 'POST',

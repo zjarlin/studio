@@ -58,14 +58,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import type { NotifySendReqVO } from '@ui-kit/system-services/system/notify/template'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { user, notifyTemplate } = resolveSystemServices(inject)
+const { user, notifyTemplate } = resolveSystemServices()
 
 defineOptions({ name: 'SystemNotifyTemplateSendForm' })
 

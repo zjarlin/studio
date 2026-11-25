@@ -1,5 +1,5 @@
-export { default as ColumnBrowser } from './ColumnBrowser.vue'
-export type { ColumnNode, ColumnSlice } from './types'
+export { default as Finder } from './Finder.vue'
+export type { FinderNode, FinderSlice } from './types'
 export {
   buildColumns,
   descendSelection,

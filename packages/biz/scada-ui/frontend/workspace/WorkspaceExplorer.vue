@@ -20,7 +20,7 @@ import {
   Picture,
   StarFilled
 } from '@element-plus/icons-vue'
-import { ColumnBrowser, type ColumnNode } from '@zjarlin/column-browser'
+import { Finder, type FinderNode } from '@zjarlin/finder'
 import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
@@ -136,7 +136,7 @@ const entries = computed<ExplorerItem[]>(() => {
     }))
 })
 
-const nodes = computed<ColumnNode[]>(() =>
+const nodes = computed<FinderNode[]>(() =>
   buildExplorerNodes({
     root: shownRoot.value,
     items: entries.value,
@@ -192,10 +192,10 @@ function onRootSelect(item: IconRailEntry) {
   emit('selectTool', 'workshop', item.id as WorkshopTab)
 }
 
-const dataOf = (node: ColumnNode): NodeData | null =>
+const dataOf = (node: FinderNode): NodeData | null =>
   node.data && typeof node.data === 'object' ? (node.data as NodeData) : null
 
-function onSelect(node: ColumnNode) {
+function onSelect(node: FinderNode) {
   const data = dataOf(node)
   if (!data || data.kind !== 'item' || !data.code) return
   if (data.root === 'views') {
@@ -207,13 +207,13 @@ function onSelect(node: ColumnNode) {
   emit('selectTool', 'workshop', data.root === 'symbols' ? 'symbols' : 'apis')
 }
 
-function onOpen(node: ColumnNode) {
+function onOpen(node: FinderNode) {
   const data = dataOf(node)
   // 目录双击不展开第二层，选中已经足够（分栏本来就会展开下一栏）。
   if (!data || data.kind === 'item') onSelect(node)
 }
 
-function iconOf(node: ColumnNode) {
+function iconOf(node: FinderNode) {
   const data = dataOf(node)
   if (!data) return Folder
   if (data.kind === 'folder' || data.kind === 'category') return Folder
@@ -221,12 +221,12 @@ function iconOf(node: ColumnNode) {
   return data.root === 'symbols' ? Grid : Link
 }
 
-const isStartup = (node: ColumnNode) =>
+const isStartup = (node: FinderNode) =>
   dataOf(node)?.root === 'views' && dataOf(node)?.code === props.startViewId
 
 /* ── 右键菜单 ─────────────────────────────────────────────────────────── */
 
-const menu = ref<{ open: boolean; x: number; y: number; node: ColumnNode | null }>({
+const menu = ref<{ open: boolean; x: number; y: number; node: FinderNode | null }>({
   open: false,
   x: 0,
   y: 0,
@@ -235,7 +235,7 @@ const menu = ref<{ open: boolean; x: number; y: number; node: ColumnNode | null 
 
 const menuData = computed(() => (menu.value.node ? dataOf(menu.value.node) : null))
 
-function openMenu(event: MouseEvent | Event, node: ColumnNode | null) {
+function openMenu(event: MouseEvent | Event, node: FinderNode | null) {
   const pointer = event as MouseEvent
   menu.value = { open: true, x: pointer.clientX ?? 0, y: pointer.clientY ?? 0, node }
 }
@@ -512,7 +512,7 @@ function submitMove() {
         />
       </header>
       <div class="workspace-explorer__columns" @contextmenu.self.prevent="onBlankContextMenu">
-        <ColumnBrowser
+        <Finder
           :items="nodes"
           :path="path"
           :label="rootLabel"
@@ -532,7 +532,7 @@ function submitMove() {
               <StarFilled />
             </ElIcon>
           </template>
-        </ColumnBrowser>
+        </Finder>
       </div>
       <footer class="workspace-explorer__footer">
         <ElButton
@@ -649,7 +649,7 @@ function submitMove() {
   min-height: 0;
   min-width: 0;
 }
-.workspace-explorer__columns :deep(.column-browser) {
+.workspace-explorer__columns :deep(.finder) {
   flex: 1;
 }
 .workspace-explorer__footer {

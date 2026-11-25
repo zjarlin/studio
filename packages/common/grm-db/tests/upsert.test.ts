@@ -39,7 +39,7 @@ import { SYSTEM_POST_PROBE_DESCRIPTOR } from './support/models.ts'
  *
  * `on conflict` 的 `excluded` 别名在 PG 与 sql.js 上的「能过」范围不同（实测见
  * `backend/upsert.ts` 的文件头）。这一段最容易写成「在 PG 上过了就以为通用」，
- * 而 sql.js 是浏览器形态（「前后端不分离」）唯一会走的那条路。
+ * 而 sql.js 是单机 SQLite 交付与全部契约测试唯一会走的那条路。
  */
 
 /**

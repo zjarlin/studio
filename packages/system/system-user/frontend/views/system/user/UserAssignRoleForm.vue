@@ -20,13 +20,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { permission, role } = resolveSystemServices(inject)
+const { permission, role } = resolveSystemServices()
 
 defineOptions({ name: 'SystemUserAssignRoleForm' })
 

@@ -88,3 +88,124 @@ export function dateTimeText(value: unknown): string | undefined {
   const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
   return match === null ? text : `${match[1]} ${match[2]}`
 }
+
+/**
+ * `date` 列 → `yyyy-MM-dd`，带 **Julian → Gregorian 的混合历换算**。
+ *
+ * 这不是「多此一举的格式化」。182 实测（JVM `:48095` / 库 `wt_user_probe`）：
+ *
+ * ```
+ * 提交 "0001-01-01"   → 库里 0001-01-01   → 响应 0000-12-30
+ * 提交 "1582-10-04"   → 库里 1582-10-04   → 响应 1582-10-14
+ * 提交 "1582-10-15"   → 库里 1582-10-15   → 响应 1582-10-15
+ * 提交 "1148-08-18"   → 库里 1148-08-18   → 响应 1148-08-25
+ * ```
+ *
+ * 也就是说**读出来的日期不是写进去的那一个**，差值随年份增大而增大（1582 年差 10 天、
+ * 1000 年差 5 天、公元 1 年差 2 天）。根因在 JDBC 层：PostgreSQL 的 `date` 在
+ * 1582-10-15 之前用**儒略历**解释，而 JDBC 驱动把内部的天数按**公历**折算回
+ * `java.sql.Date`（`java.time` 的 `LocalDate` 只有公历一套），于是同一串数字被读了
+ * 两遍不同的历法。`java.sql.Date#toLocalDate()` 走的是 `java.util.Date` 的毫秒数，
+ * 而那个毫秒数由 `LocalDate.ofEpochDay(Δ天)` 得到 —— 差 10 天就整体前移 10 天。
+ *
+ * 复刻方式：把「存进去的 ISO 年月日」按 **`< 1582-10-15` 用儒略历、否则用公历** 算成
+ * 儒略日数（JDN），再把同一个 JDN 按**公历**解回年月日。182 逐格对上了 25 个样本
+ * （含 `0001-01-01` / `1000-01-01` / `1582-10-04/05/09/14/15/16` / `1600` / `1700` /
+ * `1752-09-14` / `1148-08-18` / `2020-03-04`），误差 0 天。
+ *
+ * ## 输入可以是 `Date` 或文本，两条路走同一个换算
+ *
+ * - PostgreSQL 侧 `pg` 把 `date` 交成 `Date`（按**本地**时区解释字面量），用本地
+ *   getter 取年月日才与库里那一串对上；
+ * - sql.js 侧 `date` 是 TEXT，直接取 `yyyy-MM-dd` 前 10 位。
+ *
+ * 两条路拿到的都是「**库里存着的那串 ISO 年月日**」，然后一起过混合历换算 ——
+ * 关键是**不要在 SQL 侧做**：`to_char(entry_date, 'YYYY-MM-DD BC')` 两边方言写法不同，
+ * 而这条判据与方言无关。
+ */
+export function legacyDateText(value: unknown): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined
+  }
+  let text: string
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return undefined
+    }
+    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+    text = `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+  } else {
+    const raw = String(value)
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw)
+    text = match?.[1] ?? raw
+  }
+  return gregorianOfStoredDate(text)
+}
+
+/** `1582-10-15` 的儒略日数（儒略历最后一天是 `1582-10-04`，次日直接跳到 10-15）。 */
+const GREGORIAN_REFORM_JDN = 2_299_161
+
+/** 儒略日数（格里高利历算法，`y/m/d` 必须已在同一历法里）。 */
+function julianDayNumberGregorian(year: number, month: number, day: number): number {
+  const shift = Math.floor((14 - month) / 12)
+  const y = year + 4800 - shift
+  const m = month + 12 * shift - 3
+  return day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4)
+    - Math.floor(y / 100) + Math.floor(y / 400) - 32045
+}
+
+/** 儒略日数（儒略历算法）。 */
+function julianDayNumberJulian(year: number, month: number, day: number): number {
+  const shift = Math.floor((14 - month) / 12)
+  const y = year + 4800 - shift
+  const m = month + 12 * shift - 3
+  return day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083
+}
+
+/** 儒略日数 → 公历年月日。 */
+function gregorianOfJulianDay(jdn: number): [number, number, number] {
+  const a = jdn + 32044
+  const b = Math.floor((4 * a + 3) / 146_097)
+  const c = a - Math.floor((146_097 * b) / 4)
+  const d = Math.floor((4 * c + 3) / 1461)
+  const e = c - Math.floor((1461 * d) / 4)
+  const f = Math.floor((5 * e + 2) / 153)
+  const day = e - Math.floor((153 * f + 2) / 5) + 1
+  const month = f + 3 - 12 * Math.floor(f / 10)
+  const year = 100 * b + d - 4800 + Math.floor(f / 10)
+  return [year, month, day]
+}
+
+/**
+ * 「库里那串年月日」→ 响应里的年月日（混合历换算）。
+ *
+ * 无法解析的文本**原样返回**：这条函数不该把「驱动给了个意料之外的形状」
+ * 变成一个错误。`0001-01-01` 这类正常输入必定解析成功。
+ */
+function gregorianOfStoredDate(text: string): string {
+  const match = /^([+-]?)(\d{4,6})-(\d{2})-(\d{2})$/.exec(text)
+  if (match === null) {
+    return text
+  }
+  const negative = match[1] === '-'
+  const year = (negative ? -1 : 1) * Number(match[2])
+  const month = Number(match[3])
+  const day = Number(match[4])
+  // `1582-10-15` 之前用儒略历（10-05..10-14 这十天在历史上不存在，但 PostgreSQL
+  // 接受它们并把它们当儒略历日期，所以这里也照算）。
+  const beforeReform = year < 1582 || (year === 1582 && (month < 10 || (month === 10 && day < 15)))
+  const jdn = beforeReform
+    ? julianDayNumberJulian(year, month, day)
+    : julianDayNumberGregorian(year, month, day)
+  const [outYear, outMonth, outDay] = gregorianOfJulianDay(jdn)
+  const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+  // 年份的书写照抄 `LocalDate.toString()`：正年份补到 4 位、`0` 写成 `0000`、
+  // 负年份加 `-` 并把绝对值补到 4 位、超过 4 位的正年份加 `+`
+  // （`LocalDate.MIN` 的 `-999999999-01-01` 就是这个规则）。182 实测的三个样本
+  // 逐字对上：存 `0001-01-01` → `0000-12-30`；存 `0001-01-01 BC` → `-0001-12-30`；
+  // 存 `0401-01-01 BC` → `-0401-12-27`。
+  const yearText = outYear < 0
+    ? `-${pad(-outYear, 4)}`
+    : outYear > 9999 ? `+${String(outYear).padStart(4, '0')}` : pad(outYear, 4)
+  return `${yearText}-${pad(outMonth)}-${pad(outDay)}`
+}

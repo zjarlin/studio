@@ -28,7 +28,7 @@
 
 - 首页已有 7 文件全局图元、精确 `@element-plus/icons-vue@2.3.1`、真实编译产物和 DrawingCanvas/宿主链路 10/10 证据；菜单浏览器验收 16/16，覆盖超管、获准角色、未获准角色、租户 A 与租户 B 共用同一全局图元，以及未授权直达回退 `/user/profile`。持久化角色菜单测试另以真实 SQLite + Jimmer 通过 1/1，证明授权显式、跨租户共享同一菜单 ID、重复同步不丢授权且停用后不可见。`ui/src/pages/home/index.vue` 已删除，正式入口保留在 `studio/packages/biz/scada-runtime/frontend/views/scada/home/index.vue`，由已发布 SCREEN 加载数据库中的多文件图元。
 - Profile 的 19 文件源码包已有 10/10 浏览器与数据库证据，但 `ui/src/pages/user/profile.vue` 仍直接导入 `PersonalCenter.vue`，也没有独立的目标菜单角色授权证明，不能删除该实现。`studio/packages/system/system-user/frontend/views/Profile/**` 是另一套旧实现，不能套用此次 Profile 的产物或浏览器证据。
-- 迁移器原先在源码文件删除时直接读取磁盘并报 `ENOENT`，导致“已归档但已退役”的源码无法重建。`studio/scripts/page-symbols/archive-source.mjs` 现会仅对已登记且无显式覆盖的文件从 immutable 原稿归档恢复，并校验 SHA-256；显式覆盖稿、新增源码和普通文件缺失仍保留 `ENOENT`。回归测试已加入 `archive-source.test.mjs`，并在隔离主机 183 上以 `node --test studio/scripts/page-symbols/archive-source.test.mjs` 执行 **14/14** 通过；182 离线不影响该结果。
+- 迁移器原先在源码文件删除时直接读取磁盘并报 `ENOENT`，导致“已归档但已退役”的源码无法重建。`studio/scripts/page-symbols/archive-source.mjs` 现会仅对已登记且无显式覆盖的文件从 immutable 原稿归档恢复，并校验 SHA-256；显式覆盖稿、新增源码和普通文件缺失仍保留 `ENOENT`。回归测试已加入 `archive-source.test.mjs`，并在隔离主机 183 上以 `node --test studio/scripts/page-symbols/tests/archive-source.test.mjs` 执行 **14/14** 通过；182 离线不影响该结果。
 
 首页最终验收证据：
 
@@ -220,7 +220,7 @@
 182 验收命令：
 
 ```bash
-node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/*.test.mjs studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/symbol-draft.test.mjs studio/packages/biz/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.test.mjs
+node --test studio/packages/biz/scada-symbols/frontend/graphics/symbol-source-package/*.test.mjs studio/packages/biz/scada-symbols/tests/symbol-draft.test.mjs studio/packages/biz/scada-symbols/tests/symbol-html-model.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/code-in-database/tsconfig.json
 CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs

@@ -1,13 +1,15 @@
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
 import { HOST_MESSAGE, type HostMessagePort } from '../../shared/message.ts'
-import { t } from './i18n'
+import { t } from '@zjarlin/i18n/messages'
 
 /**
  * 宿主消息端口。
  *
- * 页面包不再 auto-import 应用壳的 `useMessage`（那会把宿主 i18n 词条与壳的路由耦合进包）。
+ * 页面包不再 auto-import 应用壳的 `useMessage`（那会把宿主词条与壳的路由耦合进包）。
  * 宿主可在启动时注入自己的实现；未注入时使用 element-plus 的等价实现。
+ * 按钮文案的兜底词条来自 `@zjarlin/i18n/messages`（`common.ok` / `common.cancel` 等），
+ * 与组件查表是同一份扁平表 —— 两处各写一份默认文案就会出现「弹窗按钮与表单按钮不同字」。
  */
 export type { ConfirmOptions, HostMessagePort } from '../../shared/message.ts'
 

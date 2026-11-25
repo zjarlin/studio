@@ -31,9 +31,15 @@
     "pinyin-pro": "^3.29.4",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*"
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/i18n": "workspace:*"
   },
   "dependencies": {
     "@zjarlin/tree-kit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/i18n": {
+      "optional": true
+    }
   }
 }

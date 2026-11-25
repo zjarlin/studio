@@ -3,13 +3,13 @@ import type { PasswordHasher, PasswordVerifier } from './types.ts'
 /**
  * 口令校验/摘要的**端口**，不在这里实现。
  *
- * 为什么不直接在这里调 `Bun.password`：本包的后端半边在单机不分离交付时
- * 会**打进浏览器产物**（`platform-http` 的 `defineRouteApp` 就是为了在浏览器里
- * 当内存处理器跑）。`Bun` 是宿主运行时的全局，打进浏览器后是 `undefined` ——
+ * 为什么不直接在这里调 `Bun.password`：本包的后端半边也会被前端构建图与契约测试
+ * 加载（`platform-http` 的 `defineRouteApp` 就是为了在没有 socket 的宿主里
+ * 当处理器跑）。`Bun` 是宿主运行时的全局，在那里是 `undefined` ——
  * 编译期看不出来，只有那条分支被真的执行时才炸，而它恰好是登录入口。
  *
  * 所以 BCrypt 能力由宿主注入（`backend-ts/src/auth/password.ts` 用 `Bun.password`，
- * 浏览器侧可换成 wasm 实现）。本包只声明端口与「非法摘要不抛错」这条语义要求。
+ * 其他运行时换成 wasm / 纯 JS 实现）。本包只声明端口与「非法摘要不抛错」这条语义要求。
  */
 export interface PasswordPort extends PasswordVerifier, PasswordHasher {}
 

@@ -1,4 +1,5 @@
-import { createPluginMarketRegistration, createVueEffectPlugin } from '@zjarlin/plugin-market'
+import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
+import { createVueEffectPlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { installRuntimeCrud } from './install.ts'
 
 export default createPluginMarketRegistration({

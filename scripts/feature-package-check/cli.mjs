@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
 import { checkHostScripts } from './host-scripts.mjs'
 
@@ -61,6 +61,11 @@ problems.push(...checkTreeKitUsage(appRoot).problems)
 // 要菜单就是 inject `MENU_ITEMS`（与后台侧栏同一份）；不存在「PC 显示、手机隐藏」的第二个开关。
 problems.push(...checkSingleMenuVisibility(appRoot).problems)
 
+// 第十五条：测试文件必须待在包/工具自己的 `tests/`（或 `test/`）目录，不许与源码同目录。
+// 判据只看路径：`*.test.*` / `*.spec.*` 出现在 `frontend/`、`backend/`、`src/` 之类目录即红。
+const testPlacement = checkTestPlacement(appRoot)
+problems.push(...testPlacement.problems)
+
 // 第十条：包级边界。上面九条都只认「带页面目录的页面包」，组态的能力包（kernel / host /
 // widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，
 // 而它们正是最容易坏的三处：清单漂移、跨包相对路径、伸手进别人 `src/`，外加包级成环。
@@ -86,5 +91,6 @@ console.log(
     `组态 ${boundaries.packages} 个功能包的包级边界（清单契约、跨包相对引用、深层 src、包级成环）无问题；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
     `宿主声明的 studio 依赖全部可解析；` +
-    `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器。`
+    `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器；` +
+    ` ${testPlacement.checked} 个测试文件都放在自己的 \`tests/\` / \`test/\` 目录。`
 )

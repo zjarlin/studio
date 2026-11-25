@@ -78,8 +78,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { useMessage, useI18n } from '@ui-kit/host'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useMessage } from '@ui-kit/host'
+import { useI18n } from '@zjarlin/i18n/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { Delete, Edit, Plus } from '@element-plus/icons-vue'
 import { categorySource, filterCategoryNode } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
@@ -92,7 +93,7 @@ const props = defineProps<{ kind: CategoryKind }>()
 
 const message = useMessage()
 const { t } = useI18n()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true })
 const source = computed(() => service ? categorySource(service, props.kind) : undefined)
 
 const loading = ref(false)

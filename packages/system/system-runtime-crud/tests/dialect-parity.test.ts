@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type CallContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
 import {
@@ -46,7 +46,7 @@ afterEach(async () => {
   }
 })
 
-function signedIn(permissions: readonly string[], tenantId = 7): CallContext {
+function signedIn(permissions: readonly string[], tenantId = 7): HttpContext {
   return {
     principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),
     visitTenantId: tenantId,

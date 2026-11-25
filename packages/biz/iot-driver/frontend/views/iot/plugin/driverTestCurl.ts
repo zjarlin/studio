@@ -1,4 +1,4 @@
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { IotDriverService, type IotDriverTestCurlVO, type IotDriverVO } from '../../../../shared/index.ts'
 import { appConfig, getAccessToken } from '@ui-kit/host'
 
@@ -16,7 +16,7 @@ export const getLoadedDriverTestCurls = async (pluginKey?: string) => {
   if (!pluginKey) {
     return [] as IotDriverTestCurlVO[]
   }
-  const drivers = await requireService(IotDriverService).getDriverList()
+  const drivers = await useService(IotDriverService).getDriverList()
   const driver = drivers.find((item) => item.driverKey === pluginKey)
   if (!driver) {
     return []

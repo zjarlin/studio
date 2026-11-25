@@ -213,10 +213,10 @@ describe('稳定标识', () => {
   /**
    * 摘要实现被换掉时，这里必须继续绿。
    *
-   * 背景：`stableMenuId` 原先用 `node:crypto`，而「前后端不分离」后本包的后端半边
-   * 会打进浏览器产物 —— Bun 的浏览器目标把 `node:crypto` 换成的 polyfill 里
-   * `createHash` 恒为 undefined（实测 `TypeError: createHash2 is not a function`），
-   * 换成静默 stub 时则会让**所有菜单 id 一起算错且不报错**。
+   * 背景：`stableMenuId` 原先用 `node:crypto`，而本包的后端半边也要能在浏览器
+   * 构建图里加载 —— 那里 `node:crypto` 被换成的 polyfill 里 `createHash` 恒为
+   * undefined（实测 `TypeError: createHash2 is not a function`），换成静默 stub 时
+   * 则会让**所有菜单 id 一起算错且不报错**。
    *
    * 现在用 `@noble/hashes`。这条用例钉住的是「换实现不改数值」：菜单 id 已经落进
    * 生产库（`system_menu.id` / `system_menu_metadata.menu_id` / `role_menu_mapping`），

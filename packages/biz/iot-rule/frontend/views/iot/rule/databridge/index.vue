@@ -165,14 +165,14 @@
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DataBridgeService, type DataBridgeVO } from '../../../../../shared/index.ts'
 import DataBridgeForm from './IoTDataBridgeForm.vue'
 
 /** IoT 数据桥梁 列表 */
 defineOptions({ name: 'IotDataBridge' })
 
-const bridgeService = requireService(DataBridgeService)
+const bridgeService = useService(DataBridgeService)
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 

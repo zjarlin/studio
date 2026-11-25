@@ -1,19 +1,19 @@
-import type { ColumnNode, ColumnSlice } from './types'
+import type { FinderNode, FinderSlice } from './types'
 
-export function isExpandable(node: ColumnNode): boolean
-export function resolvePath(items: ColumnNode[], path: readonly string[]): string[]
-export function buildColumns(items: ColumnNode[], path: readonly string[]): ColumnSlice[]
+export function isExpandable(node: FinderNode): boolean
+export function resolvePath(items: FinderNode[], path: readonly string[]): string[]
+export function buildColumns(items: FinderNode[], path: readonly string[]): FinderSlice[]
 export function selectAt(
-  items: ColumnNode[],
+  items: FinderNode[],
   path: readonly string[],
   depth: number,
   id: string
 ): string[]
 export function moveSelection(
-  items: ColumnNode[],
+  items: FinderNode[],
   currentId: string | null,
   delta: number
 ): string | null
-export function edgeSelection(items: ColumnNode[], edge: 'first' | 'last'): string | null
-export function descendSelection(items: ColumnNode[], currentId: string | null): string | null
-export function selectedNodes(items: ColumnNode[], path: readonly string[]): ColumnNode[]
+export function edgeSelection(items: FinderNode[], edge: 'first' | 'last'): string | null
+export function descendSelection(items: FinderNode[], currentId: string | null): string | null
+export function selectedNodes(items: FinderNode[], path: readonly string[]): FinderNode[]

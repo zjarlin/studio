@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { createTranslator } from '@ui-kit/host'
+import { createTranslator } from '@zjarlin/i18n/host'
 import { sidebarMenuAdminMessages } from './messages'
 import { useSidebarMenuGroup } from './useSidebarMenuGroup'
 import type { SidebarMenuTarget } from './types'

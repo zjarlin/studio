@@ -1,4 +1,4 @@
-import { t as shellTranslate } from '@ui-kit/locales'
+import { t as shellTranslate } from '@zjarlin/i18n/messages'
 import { messages } from './messages'
 
 /**

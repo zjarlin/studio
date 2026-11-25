@@ -20,8 +20,9 @@ export async function installConfigurationCenter(
     input.build,
     input.platform,
     persistence,
-    // 运行期配置的那一次 GET 也走宿主的「网络那一跳」：不分离时它必须打到本页
-    // 内存里的后端。不传就是浏览器 fetch —— 分离部署逐字不变。
+    // 运行期配置的那一次 GET 也走宿主的「网络那一跳」（`HOST_NETWORK_FETCH`）：
+    // apiBase 拼接、鉴权刷新与错误文案都在那一层，绕过它就成了第二条通路。
+    // 不传就是浏览器 fetch。
     input.fetcher
   )
   root.effect(() => {

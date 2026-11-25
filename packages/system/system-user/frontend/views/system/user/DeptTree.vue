@@ -22,13 +22,13 @@
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { ElTree } from 'element-plus'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept } = resolveSystemServices(inject)
+const { dept } = resolveSystemServices()
 
 defineOptions({ name: 'SystemUserDeptTree' })
 

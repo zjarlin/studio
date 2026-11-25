@@ -17,7 +17,7 @@
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
     "@zjarlin/canvas-kernel": "workspace:*",
-    "@zjarlin/column-browser": "workspace:*",
+    "@zjarlin/finder": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/icon-rail": "workspace:*",
     "@zjarlin/iot-device-ui": "workspace:*",

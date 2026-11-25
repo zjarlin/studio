@@ -1,4 +1,4 @@
-import { registerWorkspacePanel, registerWorkspaceTool } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { registerWorkspacePanel, registerWorkspaceTool } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 
 /**
  * 把装配工作台的页签与工具注册进详情页工作台 / 产品与设备页。

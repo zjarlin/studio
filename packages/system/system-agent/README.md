@@ -51,6 +51,6 @@ export type * from './types'
 单测：
 
 ```sh
-node --test studio/packages/system/system-agent/frontend/components/ai-agent-chat/protocol.test.mjs \
-             studio/packages/system/system-agent/frontend/components/ai-agent-chat/responses.test.mjs
+node --test studio/packages/system/system-agent/tests/protocol.test.mjs \
+             studio/packages/system/system-agent/tests/responses.test.mjs
 ```

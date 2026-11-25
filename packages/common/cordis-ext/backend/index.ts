@@ -8,6 +8,7 @@ import {
   inject as inversifyInject,
   injectable as inversifyInjectable,
   multiInject as inversifyMultiInject,
+  optional as inversifyOptional,
   unmanaged as inversifyUnmanaged,
   type AbstractNewable,
   type BindInWhenOnFluentSyntax,
@@ -16,6 +17,8 @@ import {
 } from "inversify"
 
 import type { ServiceToken, Token } from './tokens.ts'
+import type { Contribution } from './contribution.ts'
+export { Contribution } from './contribution.ts'
 import { installServiceResolver, notifyResolverChange } from './resolver.ts'
 import type { ResolvableToken } from './resolver.ts'
 export type { ServiceToken, Token } from './tokens.ts'
@@ -25,9 +28,11 @@ export {
   installServiceResolver,
   notifyResolverChange,
   onResolverChange,
-  requireService,
+  resolveRequiredService,
   resolveService,
   subscribeResolverChange,
+  useService,
+  type UseServiceOptions,
   type ServiceResolver,
 } from './resolver.ts'
 
@@ -123,6 +128,42 @@ export function inject<T>(token: ServiceToken<T>): ParameterDecorator & Property
   return inversifyInject(token)
 }
 
+/**
+ * 「有就注入，没有就是 `undefined`」—— 给**可选的宿主端口**用。
+ *
+ * 与 {@link inject} 的区别只有一条，但后果很大：`inject` 在没有绑定时抛
+ * `BINDING_NOT_FOUND`（实测 `kind === 2`），而 `getAll()` 会把这个异常原样抛出去
+ * —— 于是**一个可选端口缺失，整批 provider 一起解析失败**。
+ *
+ * 这不是假设：`/system/database-connection` 的 Controller 要的
+ * `ConnectionSettingsService` 只在服务端入口存在（它要读 `node:fs`
+ * 写覆盖文件），契约夹具与浏览器形态都没有。用 `inject` 的话，
+ * `root.di.getAll(ApiController)` 会在那一个 Controller 上炸掉，
+ * 其余十六个 Controller 的路由一条都挂不上 —— 症状是「整站 404」，
+ * 而根因是「这条可选端点没数据」。
+ *
+ * ## 用它的纪律
+ *
+ * 只给**宿主可选端口**用，不给功能包内部依赖用。功能包内部依赖缺失是装配错误，
+ * 应当响亮失败（`inject` 的默认行为）；把内部依赖写成可选，等于把「接线漏了」
+ * 变成运行期 `undefined` 引发的另一处 `TypeError`。
+ *
+ * 消费方必须显式判空并给出确定语义 —— 典型是 Controller 把 `routeApp` 置为
+ * `undefined`（见 `@zjarlin/platform-http/backend` 的 `ApiController.routeApp`），
+ * 由 `routeAppsOf` 跳过，而不是让 handler 在请求期才炸。
+ */
+export function optionalInject<T>(token: ServiceToken<T>): ParameterDecorator {
+  const markInjected = inversifyInject(token) as ParameterDecorator
+  const markOptional = inversifyOptional() as ParameterDecorator
+  // 顺序不能反：`optional()` 是**改已有元数据**（`updateMetadataOptional`），
+  // 它作用在 `inject()` 刚写下的那条记录上。反过来先标 optional、再注入，
+  // `inject()` 会整条覆盖掉可选位，症状是「标了可选却仍然 BINDING_NOT_FOUND」。
+  return (target, propertyKey, parameterIndex) => {
+    markInjected(target, propertyKey, parameterIndex)
+    markOptional(target, propertyKey, parameterIndex)
+  }
+}
+
 /** 多实现注入，等价于 Inversify 的 multiInject。 */
 export function multiInject<T>(token: ServiceToken<T>): ParameterDecorator & PropertyDecorator {
   return inversifyMultiInject(token)
@@ -179,9 +220,14 @@ export class InversifyBridge extends Service {
   static provide = "di"
 
   readonly container = new Container()
+  private readonly cordisProviderReleases = new Map<string, () => void>()
 
   constructor(ctx: Context) {
     super(ctx, InversifyBridge.provide)
+    ctx.effect(() => () => {
+      for (const release of this.cordisProviderReleases.values()) release()
+      this.cordisProviderReleases.clear()
+    })
     const container = this.container
     ctx.effect(() =>
       installServiceResolver({
@@ -190,24 +236,7 @@ export class InversifyBridge extends Service {
       }),
     )
     this.load(decoratedProviderModule())
-    for (const registration of this.container.getAll<DecoratedProviderRegistration>(DECORATED_PROVIDER, { optional: true })) {
-      if (!registration.cordisName) continue
-      // 桥接构造发生在所有 CompiletimePlugin 之前：此时宿主端口
-      // （`HOST_REQUEST_CLIENT`、`HOST_AUTH` 这些）还没 `bindInstance`，凡是构造参数里
-      // 注入端口的实现都解析不了。这属于正常时序，不能让它把宿主启动搞失败——
-      // 绑定本身就在容器里，消费方照旧 `injectService(token)` / `root.di.get()` 取到；
-      // 端口自己那批服务名由 `bindInstance` 负责投影。
-      // 除「缺绑定」以外的解析失败仍是装配错误，照常抛出。
-      let service: unknown
-      try {
-        service = this.container.get(registration.implementation)
-      } catch (error) {
-        // Inversify 的 `BINDING_NOT_FOUND`（`kind === 2`）。
-        if ((error as { kind?: number }).kind === 2) continue
-        throw error
-      }
-      ctx.provide(registration.cordisName, service)
-    }
+    this.publishDecoratedProviders()
   }
 
   /** 按 token 解析单个服务；多个绑定时沿用 Inversify 的歧义错误。 */
@@ -223,6 +252,52 @@ export class InversifyBridge extends Service {
   /** 按 token 解析全部服务；没有绑定时返回空数组，便于直接驱动目录和下拉框。 */
   getAll<T>(token: ResolvableToken<T>): T[] {
     return this.container.getAll<T>(token as ServiceIdentifier<T>, { optional: true })
+  }
+
+  /**
+   * 追加一条**贡献点**绑定（多实现目录的一项），并绑定到**调用方**的 Cordis Fiber。
+   *
+   * 与 {@link bindInstance} 的区别只有一条，但语义完全不同：
+   *
+   * | 方法 | 语义 | 用途 |
+   * | --- | --- | --- |
+   * | `bindInstance` | **替换**（先解绑同名 token） | 单值端口，例如预览覆盖宿主实现 |
+   * | `contribute` | **追加**（多绑定） | 贡献点，例如「顶栏多一个按钮」 |
+   *
+   * 它和 `@Single(Token)` 是同一件事的两种生命周期：注解在**模块求值期**登记、
+   * 随宿主进程存活；这里在**插件 Fiber 内**登记、随插件卸载自动摘除。
+   * 两者都写进同一个 Inversify 容器，消费方一律 `getAll` / `useAll` 读取 ——
+   * 不存在「静态贡献走容器、动态贡献走另一张表」的第二套机制。
+   *
+   * 为什么必须有这个入口：`InversifyBridge` 构造时把当时的 `@Single` 注册表一次性
+   * 装进容器，之后再求值的模块**不会补登记**（实测：bridge 之后动态 import 的
+   * `@Single` 既不在容器里，也不出现在 Cordis 服务名上）。市场插件、`./cordis-plugin`、
+   * `./layout-plugin` 都是运行期装载的，只能用这条路径。
+   *
+   * 同一 token 内 `id` 重复会**立刻抛错**：静默追加的失败症状是「两个包都装了，
+   * 界面只出现一个」，而代码里两处看起来都对。
+   */
+  contribute<T extends Contribution>(token: ResolvableToken<T>, value: T): () => void {
+    const container = this.container
+    const identifier = token as ServiceIdentifier<T>
+    if (this.getAll<T>(token).some((existing) => existing.id === value.id)) {
+      throw new Error(`贡献重复注册：${describeToken(token)}#${value.id}`)
+    }
+    let release: () => void = () => {}
+    // `this.ctx` 已被 Cordis 的 tracker 换成**调用方**上下文，所以 effect 归该 Fiber。
+    this.ctx.effect(
+      () => {
+        const binding = container.bind(identifier).toConstantValue(value).getIdentifier()
+        notifyResolverChange()
+        release = () => {
+          container.unbind(binding)
+          notifyResolverChange()
+        }
+        return release
+      },
+      `di.contribute(${describeToken(token)}#${value.id})`,
+    )
+    return () => release()
   }
 
   /**
@@ -245,6 +320,7 @@ export class InversifyBridge extends Service {
         const binding = container.bind(identifier).to(implementation).inSingletonScope().getIdentifier()
         const releaseCordis = this.publishToCordis(token, container.get<T>(identifier), options)
         notifyResolverChange()
+        this.publishDecoratedProviders()
         return () => {
           releaseCordis()
           container.unbind(binding)
@@ -270,12 +346,14 @@ export class InversifyBridge extends Service {
   ): void {
     const container = this.container
     const identifier = token as ServiceIdentifier<T>
-    this.ctx.effect(
+      const effect = this.ctx.effect
+    effect(
       () => {
         if (container.isBound(identifier)) container.unbind(identifier)
         const binding = container.bind(identifier).toConstantValue(value).getIdentifier()
         const releaseCordis = this.publishToCordis(token, value, options)
         notifyResolverChange()
+        this.publishDecoratedProviders()
         return () => {
           releaseCordis()
           container.unbind(binding)
@@ -284,6 +362,28 @@ export class InversifyBridge extends Service {
       },
       label,
     )
+  }
+
+  /** 把已经满足依赖的注解 provider 投影到 Cordis；宿主端口晚绑定后再次尝试。 */
+  private publishDecoratedProviders(): void {
+    for (const registration of this.container.getAll<DecoratedProviderRegistration>(DECORATED_PROVIDER, { optional: true })) {
+      const name = registration.cordisName
+      if (!name || this.cordisProviderReleases.has(name)) continue
+
+      let service: unknown
+      try {
+        service = this.container.get(registration.implementation)
+      } catch (error) {
+        if ((error as { kind?: number }).kind === 2) continue
+        throw error
+      }
+
+      try {
+        this.cordisProviderReleases.set(name, this.ctx.provide(name, service))
+      } catch {
+        // 同一作用域已有显式 Cordis 服务时，保留已有实现。
+      }
+    }
   }
 
   /** 把绑定对象发布到 Cordis；名字已占用时跳过（另一个插件负责那个名字）。 */

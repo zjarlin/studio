@@ -51,14 +51,14 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notifyTemplate } = resolveSystemServices(inject)
+const { notifyTemplate } = resolveSystemServices()
 const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示

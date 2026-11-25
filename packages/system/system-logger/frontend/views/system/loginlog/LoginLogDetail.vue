@@ -26,13 +26,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import type { LoginLogVO } from '@ui-kit/system-services/system/loginLog'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
 
-const { loginLog } = resolveSystemServices(inject)
+const { loginLog } = resolveSystemServices()
 defineOptions({ name: 'SystemLoginLogDetail' })
 
 const dialogVisible = ref(false) // 弹窗的是否展示

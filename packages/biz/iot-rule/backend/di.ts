@@ -2,7 +2,7 @@
  * 规则引擎与数据桥梁的 HTTP 默认实现。
  *
  * 传输层由宿主绑定到 `HOST_REQUEST_CLIENT`：应用壳用 axios/fetch，预览壳用空桩，
- * 页面只通过 `requireService` 拿服务，不认传输也不认 URL 之外的任何东西。
+ * 页面只通过 `useService` 拿服务，不认传输也不认 URL 之外的任何东西。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/frontend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'

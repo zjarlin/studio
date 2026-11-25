@@ -97,7 +97,7 @@ const nodes = treeMap(kept, {
 | --- | --- | --- |
 | 平铺列表 ↔ 树、遍历、查找、摘子树 | 本包 | 零依赖，页面与 Node 侧都能用 |
 | 树形下拉（级联、回显完整路径） | `@zjarlin/ui-kit` 的 `TreeCascader` | 那是组件，负责交互与渲染 |
-| Finder 式分栏浏览 | `@zjarlin/column-browser` | 组件 + 键盘漫游，不是结构变换 |
+| Finder 式分栏浏览 | `@zjarlin/finder` | 组件 + 键盘漫游，不是结构变换 |
 | 通用类型判断（`isObject` / `isString`） | `@zjarlin/ui-kit` | UI 工具集，与本包的树语义无关 |
 | JSON 解析与 `$` 指令键剥离 | `@zjarlin/json-kit` | 同族 `<domain>-kit`，不要互相搬函数 |
 

@@ -48,7 +48,7 @@
 
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/nav-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/nav-widgets/nav-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/nav-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:nav-widgets:model
 ```

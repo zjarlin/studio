@@ -202,8 +202,9 @@
  *
  * ## 十、密码落库走 `AUTH_PASSWORD_PORT`
  *
- * `PasswordHasher.hash()` 由宿主注入（`Bun.password` / 浏览器 wasm）。本包**不**
- * 直接调 `Bun` —— 那会让单机不分离交付（前后端同一份产物）在浏览器里崩。
+ * `PasswordHasher.hash()` 由宿主注入（生产是 `Bun.password`，测试是桩实现）。
+ * 本包**不**直接调 `Bun` —— 那会让「换运行时」变成改业务代码，
+ * 而契约测试跑在 Bun 之外的上下文里。
  *
  * `upsert` 已有行时若请求体没给 `password`，**保留原摘要**（Kotlin 的
  * `withPreparedPassword(original, passwordRequired = original == null)`）。

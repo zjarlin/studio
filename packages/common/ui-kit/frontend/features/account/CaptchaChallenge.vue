@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { t } from '@zjarlin/i18n/messages'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import { t } from '@ui-kit/locales'
 import {
     ServerCaptchaService,
     type CaptchaChallenge,
@@ -24,7 +24,7 @@ const cursor = ref({ x: CAPTCHA_WIDTH / 2, y: CAPTCHA_HEIGHT / 2 })
 const keyboardCursor = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
-const captchaPort = requireService(ServerCaptchaService)
+const captchaPort = useService(ServerCaptchaService)
 const session = createCaptchaSession({ type: props.type, port: captchaPort })
 const canVerify = computed(
     () =>
@@ -221,10 +221,10 @@ onBeforeUnmount(() => {
             <el-button @click="close">{{ t('account.captchaCancel') }}</el-button>
             <el-button :loading="busy" @click="refresh(false)">{{
                 t('account.captchaRefresh')
-            }}</el-button>
+                }}</el-button>
             <el-button type="primary" :disabled="!canVerify" :loading="busy" @click="verify">{{
                 t('account.captchaVerify')
-            }}</el-button>
+                }}</el-button>
         </template>
     </el-dialog>
 </template>

@@ -160,3 +160,39 @@ export function legacyOptionalInt(
   }
   return parsed
 }
+
+/**
+ * 可选的 **64 位**整数条件（`?deptId=` / `?roleId=`）。
+ *
+ * 与 {@link legacyOptionalInt} 的三条差别全部有 182 实测（`p23.py`，JVM `:48095`）：
+ *
+ * | 请求 | JVM |
+ * | --- | --- |
+ * | `?deptId=101` / `?deptId=%2B101` | 按 101 过滤（`"+"+101` 收，`Long` 的前导正号） |
+ * | `?deptId=`（空串） | 400 `请求参数 deptId 格式错误` |
+ * | `?deptId=1.0` / `?deptId=abc` / `?deptId=%20101` | 400 同上 |
+ * | `?deptId=2147483648`（越 int32、在 int64 内） | **200**（回 0 行，不过滤报错） |
+ * | `?deptId=9223372036854775808`（越 int64） | 400 同上 |
+ *
+ * 所以判据是 int64 而不是 int32：`deptId` / `roleId` 在 Kotlin 里声明成 `Long?`，
+ * 按 int32 判会把 `2147483648` 这条**合法**请求变成 400。
+ *
+ * 返回值是**十进制字符串**：19 位编号过 `Number` 会丢精度，而它随后要变成
+ * 「部门子树根」或「角色 id」的判据值。
+ */
+export function legacyOptionalLong(
+  value: string | null | undefined,
+  parameter: string,
+): string | null {
+  if (value === null || value === undefined) {
+    return null
+  }
+  if (!INTEGER_PATTERN.test(value)) {
+    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
+  }
+  const parsed = BigInt(value)
+  if (parsed < LONG_MIN || parsed > LONG_MAX) {
+    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
+  }
+  return parsed.toString()
+}

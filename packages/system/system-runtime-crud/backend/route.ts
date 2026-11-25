@@ -4,7 +4,7 @@ import {
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
-import { platformError, type CallContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import type { RuntimeCrudApi } from './database-runtime.ts'
 
 const ROUTE_KEY = '/runtime-crud'
@@ -43,8 +43,8 @@ const ROUTE_KEY = '/runtime-crud'
  * 适配器按 Ktor 的规则归一过（逐段解码 + 段内 `/` 重新转义成 `%2F`），所以这条
  * 取法与迁移前 `runtime[1]` 的取值逐字等价。
  */
-export function runtimeCrudRouteApp(runtime: RuntimeCrudApi): RouteApp<CallContext> {
-  return defineRouteApp<CallContext>(ROUTE_KEY, (app) =>
+export function runtimeCrudRouteApp(runtime: RuntimeCrudApi): RouteApp<HttpContext> {
+  return defineRouteApp<HttpContext>(ROUTE_KEY, (app) =>
     app
       // 只有 `GET`：其它方法在适配器层就是 405 空体（静态路径），走不到这里。
       .get('/resources', ({ context }) => runtime.resources(context))

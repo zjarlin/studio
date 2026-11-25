@@ -207,7 +207,7 @@ export interface RouteMeta {
  *    「路径存在但方法不对」，而旧协议对这两者给出**不同**响应（404 信封 / 405 空体）。
  *    本层只把 404 翻成 {@link NOT_HANDLED} 交回给适配器，由它按声明表判 405。
  * 3. **不绑定 Bun。** 只用 `app.handle(Request): Promise<Response>`，同一个 app
- *    既能挂 `Bun.serve`，也能在浏览器里当内存处理器跑（单机不分离交付）。
+ *    既能挂 `Bun.serve`，也能被契约测试当内存处理器直接调用（不需要起端口）。
  */
 export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
   /**
@@ -302,10 +302,10 @@ export interface RouteSpec {
 /**
  * Elysia 在**没有 `window` 的宿主**里默认走 AOT：把整棵路由树编译成一个函数。
  *
- * 单机不分离交付时应用跑在浏览器里，AOT 产物是 `new Function(...)`，
- * 会被任何带 `script-src 'self'` 的 CSP 直接拦下（实测：AOT + CSP → 抛
- * `Evaluating a string as JavaScript violates ...`；非 AOT 同场景 200）。
- * 所以这里固定 `aot: false`，把「能否在浏览器里跑」变成编译期事实而不是部署期惊喜。
+ * AOT 产物是 `new Function(...)`，会被任何带 `script-src 'self'` 的 CSP 直接拦下
+ * （实测：AOT + CSP → 抛 `Evaluating a string as JavaScript violates ...`；
+ * 非 AOT 同场景 200）。组件截图与浏览器验收夹具都跑在严格 CSP 的页面里，
+ * 所以这里固定 `aot: false`，把「能否在这类宿主里跑」变成编译期事实而不是部署期惊喜。
  *
  * 代价：非 AOT 的 `HEAD` 不再自动派生自 `GET`（实测 `HEAD` → 404）。
  * 旧协议的 `HEAD` 语义本来就由适配器负责（它把 `HEAD` 重派给 `GET` 再丢 body），
@@ -998,8 +998,8 @@ async function readRawBody(request: Request): Promise<string> {
  * 内存占用与文件大小无关。这里整个 body 进内存，上限就是 Kotlin 自己那条
  * `MAX_FILE_SIZE_BYTES = 2_147_483_647`（2 GiB-1），超过它回
  * `文件大小不能超过 2147483647 字节` —— 也就是说**接受的文件集合没有变化**，
- * 变的只是峰值内存。换来的是「不碰 Node 的临时目录」：单机不分离交付时应用跑在
- * 浏览器里，那里没有 `node:fs`。
+ * 变的只是峰值内存。换来的是「不碰 Node 的临时目录」：路由层要能在没有
+ * `node:fs` 的宿主里跑（浏览器验收夹具、WASM 形态），临时目录会让它直接不可移植。
  */
 async function readRawBytes(request: Request): Promise<Uint8Array> {
   if (request.method === "GET" || request.method === "HEAD") return new Uint8Array(0)

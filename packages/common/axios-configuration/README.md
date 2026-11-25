@@ -80,7 +80,7 @@ const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
 ## 验证
 
 ```bash
-node --test studio/packages/common/axios-configuration/frontend/model.test.mjs   # 纯函数 5 条
+node --test studio/packages/common/axios-configuration/tests/model.test.mjs   # 纯函数 5 条
 cd ui && npm run typecheck                                                 # vue-tsc 覆盖本包源码
 ```
 

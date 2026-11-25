@@ -5,7 +5,7 @@
  * 登录页是**被复用的**——应用壳、独立预览、Electron sidecar 都会渲染它。页面直接持有
  * 模块级请求单例，等于把「这个页面只能跑在装了 axios 门面的宿主里」写死；换成内存桩或
  * 另一个数据源就得改页面。契约留在 `shared`，HTTP 默认实现在 `backend/di.ts`，
- * 页面只 `requireService(ServerCaptchaService)`。
+ * 页面只 `useService(ServerCaptchaService)`。
  *
  * 三个方法返回 `unknown` 是**故意的**：Anji 协议的 `repCode` / `repData` 校验由
  * `features/account/captcha.mjs` 的纯函数完成（有 9 条单测覆盖伪造与半成品响应），

@@ -1,4 +1,6 @@
-import { inject, onActivated, onDeactivated, onMounted, onScopeDispose, provide, shallowRef, watch, type InjectionKey } from 'vue'
+import { bindScopedService, useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { Token } from '@zjarlin/cordis-ext/resolver'
+import { onActivated, onDeactivated, onMounted, onScopeDispose, shallowRef, watch } from 'vue'
 import { createRegistry } from './runtime.mjs'
 
 export type JSONSchema = Record<string, unknown>
@@ -19,7 +21,7 @@ function makeRegistry() {
   const registry = createRegistry(() => revision.value++)
   return { revision, registry }
 }
-const key: InjectionKey<ReturnType<typeof makeRegistry>> = Symbol('page-agent')
+const key: Token<ReturnType<typeof makeRegistry>> = Symbol('page-agent')
 /**
  * deep-chat 的连接回调信号：面板只用到「开流 / 关流 / 回填 / 停止」四个钩子。
  * 形状由 deep-chat 的 `connect.handler` 决定，单独放这里供页面与后续自定义渠道复用。
@@ -33,16 +35,14 @@ export interface ChatSignals {
 
 export function providePageAgent() {
   const value = makeRegistry()
-  provide(key, value)
+  bindScopedService(key, value)
   return value
 }
 export function injectPageAgent() {
-  const value = inject(key)
-  if (!value) throw new Error('PageAgent requires providePageAgent() in an ancestor setup')
-  return value
+  return useService(key)
 }
 export function usePageAgent(options: PageAgentOptions) {
-  const value = inject(key, undefined)
+  const value = useService(key, { optional: true })
   if (!value) return
   const { registry } = value
   let dispose: (() => void) | undefined

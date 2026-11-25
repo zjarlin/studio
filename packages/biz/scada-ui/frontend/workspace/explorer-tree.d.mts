@@ -75,7 +75,7 @@ export const buildExplorerNodes: (options: {
   items?: ExplorerItem[]
   tree: ExplorerTree
   uncategorizedLabel?: string
-}) => import('@zjarlin/column-browser').ColumnNode[]
+}) => import('@zjarlin/finder').FinderNode[]
 
 export const folderCodes: (tree: ExplorerTree, root: ExplorerRoot, folderId: string) => string[]
 export const folderChain: (tree: ExplorerTree, root: ExplorerRoot, folderId: string) => string[]

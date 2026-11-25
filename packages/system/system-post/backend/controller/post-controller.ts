@@ -61,7 +61,7 @@ import {
   legacySingleParameter,
   requireLegacyPrincipal,
 } from '@zjarlin/system-api/backend'
-import type { CallContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -90,7 +90,7 @@ export class PostController extends ApiController {
    * 这里其实也不会崩，但把「构造路由树」放在构造函数末尾能保证读代码的人不需要
    * 知道这条求值顺序，也不需要赌 Elysia 不会在 `defineRouteApp` 里同步调用 handler。
    */
-  readonly routeApp: RouteApp<CallContext>
+  readonly routeApp: RouteApp<HttpContext>
 
   constructor(
     @inject(PostReadService) private readonly read: PostReadService,
@@ -125,8 +125,8 @@ export class PostController extends ApiController {
     return configured
   }
 
-  private defineRoutes(): RouteApp<CallContext> {
-    return defineRouteApp<CallContext>(this.routeKey, (app) =>
+  private defineRoutes(): RouteApp<HttpContext> {
+    return defineRouteApp<HttpContext>(this.routeKey, (app) =>
       this.installSimpleListAliases(app)
         .get('/page', ({ request, context }) => {
           requireLegacyPrincipal(context)

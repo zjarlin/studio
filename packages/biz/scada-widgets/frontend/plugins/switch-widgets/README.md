@@ -124,7 +124,7 @@
 
 ```bash
 node --check studio/packages/biz/scada-widgets/frontend/plugins/switch-widgets/index.mjs
-node --test studio/packages/biz/scada-widgets/frontend/plugins/switch-widgets/switch-widgets.test.mjs
+node --test studio/packages/biz/scada-widgets/tests/switch-widgets.test.mjs
 # 在 ui/ 下等价入口
 npm run test:switch-widgets:model
 ```

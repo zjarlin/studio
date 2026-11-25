@@ -215,8 +215,8 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 类型同理：`SidebarContextMenuItem` 是 `@ui-kit/components/ContextMenu` 的 `ContextMenuItem` 别名，
 `SidebarMenuRef` 是 `@ui-kit/features/navigation/catalog.mjs` 的 `MenuNodeData` 别名 —— 只换名字不复制字段，
-否则两边各改一半时字段名会在运行期悄悄对不上。布局包只保留 `LAYOUT_SIDEBAR_MENU_ADMIN_SLOT` /
-`LAYOUT_SIDEBAR_MENU_SORT_SLOT` 两个扩展点接口。
+否则两边各改一半时字段名会在运行期悄悄对不上。布局包只保留 `SidebarMenuAdminContribution` /
+`SidebarMenuSortContribution` 两个扩展点抽象类。
 
 设计边界：菜单身份由宿主塞进 `NavigationItem.data`（`menuId/menuType/menuParentId`），静态路由没有身份就没有右键菜单；表单一律复用视图管理的 `MenuForm.vue`；保存后怎么刷新由 `AdminLayout` 决定（重取菜单与权限身份 / 重拉导航树）。
 
@@ -236,7 +236,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 前端纯逻辑单测（根节点 `parentId` 归一与路径校验）不依赖 Vue / Element Plus：
 
 ```bash
-node --test 'packages/system/system-user/frontend/**/*.test.mjs'
+node --test 'packages/system/system-user/tests/**/*.test.mjs'
 ```
 
 宿主 `ui/` 的 `npm test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成

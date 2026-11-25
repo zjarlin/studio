@@ -15,7 +15,12 @@ export type ResolvableToken<T> = ServiceToken<T>
  * 且没有生命周期、没有卸载语义、与容器里的绑定各自漂移。
  */
 export interface ServiceResolver {
-  getAll<T>(token: ResolvableToken<T>): T[]
+  getAll<T>(token: ResolvableToken<T>, options?: { optional: true }): T[]
+}
+
+/** 主动解析服务的选项；后端与 Vue 共用这层语义，Vue 额外提供 reactive 扩展。 */
+export interface UseServiceOptions {
+  optional?: true
 }
 
 const emptyResolver: ServiceResolver = {
@@ -24,7 +29,7 @@ const emptyResolver: ServiceResolver = {
 
 const listeners = new Set<() => void>()
 
-let active: ServiceResolver = emptyResolver
+const installations: { resolver: ServiceResolver }[] = []
 
 /** 订阅「解析器或容器绑定发生变化」；返回退订函数。 */
 export function subscribeResolverChange(listener: () => void): () => void {
@@ -44,15 +49,16 @@ export function notifyResolverChange(): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** 安装解析器并返回释放函数；只有「仍是我」才回落到上一个，避免覆盖后来的绑定。 */
-export function installServiceResolver(next: ServiceResolver): () => void {
-  const previous = active
-  active = next
+/** 模块级端口使用最后一个仍存活的宿主，允许多个宿主乱序卸载。 */
+export function installServiceResolver(resolver: ServiceResolver): () => void {
+  const entry = { resolver }
+  installations.push(entry)
   notifyResolverChange()
   return () => {
-    if (active !== next) return
-    active = previous
-    notifyResolverChange()
+    const index = installations.indexOf(entry)
+    if (index < 0) return
+    installations.splice(index, 1)
+    if (index === installations.length) notifyResolverChange()
   }
 }
 
@@ -76,26 +82,46 @@ export function createStaticResolver(
 }
 
 /** 当前解析器；没有宿主时返回空解析器（`getAll` 恒为空数组）。 */
-export const activeResolver = (): ServiceResolver => active
+export const activeResolver = (): ServiceResolver => installations.at(-1)?.resolver ?? emptyResolver
 
 /**
  * 解析唯一实现；未装配返回 undefined，存在多个绑定则报错。
  */
-export function resolveService<T>(token: ResolvableToken<T>): T | undefined {
-  const services = active.getAll<T>(token)
+export function resolveService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T | undefined {
+  const services = resolver.getAll<T>(token, { optional: true })
   if (services.length > 1) {
     throw new Error(`服务 ${describeToken(token)} 存在多个绑定，无法解析唯一实现`)
   }
   return services[0]
 }
 
-/** 解析唯一实现；未装配时抛出带 token 名称的错误。 */
-export function requireService<T>(token: ResolvableToken<T>): T {
-  const service = resolveService<T>(token)
+/**
+ * 解析唯一实现；未装配时抛出带 token 名称的错误。
+ *
+ * 这是**无 Vue 的底层原语**：Vue 页面统一用 `useService(token)`
+ * （`@zjarlin/cordis-ext/frontend/vue`），它把必选语义委托到这里。
+ */
+export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T {
+  const service = resolveService<T>(token, resolver)
   if (service === undefined) {
     throw new Error(`未装配服务：${describeToken(token)}`)
   }
   return service
+}
+
+/** 主动取一个服务；缺省是必选服务，optional 只表示确实允许未装配。 */
+export function useService<T>(token: ResolvableToken<T>, resolver?: ServiceResolver): T
+export function useService<T>(token: ResolvableToken<T>, options: { optional: true }, resolver?: ServiceResolver): T | undefined
+export function useService<T>(
+  token: ResolvableToken<T>,
+  optionsOrResolver?: UseServiceOptions | ServiceResolver,
+  resolver?: ServiceResolver,
+): T | undefined {
+  const options = isServiceResolver(optionsOrResolver) ? undefined : optionsOrResolver
+  const active = isServiceResolver(optionsOrResolver) ? optionsOrResolver : resolver
+  return options?.optional
+    ? resolveService(token, active ?? activeResolver())
+    : resolveRequiredService(token, active ?? activeResolver())
 }
 
 /** 服务替换后重跑 `refresh`；模块用它维持 `export let` 的 live binding。 */
@@ -116,4 +142,8 @@ function describeToken(token: unknown): string {
   if (typeof token === 'symbol') return token.toString()
   if (typeof token === 'function') return token.name || 'anonymous'
   return 'anonymous'
+}
+
+function isServiceResolver(value: unknown): value is ServiceResolver {
+  return typeof value === 'object' && value !== null && 'getAll' in value
 }

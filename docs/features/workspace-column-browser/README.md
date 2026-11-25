@@ -3,7 +3,7 @@
 **状态：2026-11-15 已在 182 隔离检出完成构建与浏览器验收（typecheck+build、150 条全量单测、探索器类型检查、浏览器 10/10、两个纯函数测试），未 push、未部署。**
 
 范围：把工作台左侧由「画面 / 图元 / 接口」卡片矩阵改为两级导航——第一级是 `@zjarlin/icon-rail` 的图标栏（三个根），
-第二级是 `@zjarlin/column-browser` 的 macOS Finder 分栏。目录由用户任意新建、嵌套、重命名、删除、移动条目；
+第二级是 `@zjarlin/finder` 的 macOS Finder 分栏。目录由用户任意新建、嵌套、重命名、删除、移动条目；
 目录结构只存 `<code>` 引用与目录 id，写在图纸布局的 `layout.explorer` 里，资产库仍是内容和条目的唯一事实源。
 
 负责人：画布（`@owner-canvas`），宿主接线由前端配合。
@@ -13,7 +13,7 @@
 | 包/文件 | 职责 |
 | --- | --- |
 | `packages/common/icon-rail/` | 竖向图标栏：选中态、键盘漫游、`#icon` 插槽；不认识业务字段 |
-| `packages/common/column-browser/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
+| `packages/common/finder/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
 | `packages/biz/scada-ui/frontend/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
 | `packages/biz/scada-ui/frontend/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
 | `packages/biz/scada-host/frontend/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
@@ -30,8 +30,8 @@ cd ui && npm ci && npm run typecheck && npm test && npm run build
 npm run test:workspace-explorer:types
 npm run test:workspace-explorer:browser
 cd ../studio && corepack pnpm --filter @zjarlin/scada-ui test
-node --test packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs
-node --test packages/common/column-browser/frontend/columns.test.mjs
+node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs
+node --test packages/common/finder/frontend/columns.test.mjs
 ```
 
 ### 验收结果（2026-11-15，182 隔离检出）
@@ -43,11 +43,11 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 | 项 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型与构建 | `npm run build`（脚本内含 `vue-tsc --noEmit` 两次 + `vite build`） | EXIT=0，`ui/dist` 产出 |
-| 全量单测 | `npm test`（`node --test`，含 `column-browser`、`icon-rail`、`ui-kit` 等） | 150 pass / 0 fail |
+| 全量单测 | `npm test`（`node --test`，含 `finder`、`icon-rail`、`ui-kit` 等） | 150 pass / 0 fail |
 | 探索器类型 | `npm run test:workspace-explorer:types` | EXIT=0 |
 | 探索器浏览器 | `xvfb-run -a npm run test:workspace-explorer:browser` | 10/10 PASS，EXIT=0 |
-| 目录树纯函数 | `node --test packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs` | 16/16 pass |
-| 分栏纯函数 | `node --test packages/common/column-browser/frontend/columns.test.mjs` | 15/15 pass |
+| 目录树纯函数 | `node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs` | 16/16 pass |
+| 分栏纯函数 | `node --test packages/common/finder/frontend/columns.test.mjs` | 15/15 pass |
 
 浏览器证据：`build/ui/artifacts/workspace-explorer/{checks.json,explorer.png}`，`checks.json` 里 10 条 `passed: true`、`errors: []`；
 运行日志在 `/root/ci/wt-accept-20261115/logs/{ui-test,workspace-explorer}-20261115.log`，构建日志 `/tmp/wt-build-20261115-api4.log`。

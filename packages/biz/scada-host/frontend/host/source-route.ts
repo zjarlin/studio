@@ -1,5 +1,5 @@
-import { computed, getCurrentInstance, getCurrentScope, inject, onScopeDispose } from 'vue'
-import { routerKey, type RouteLocationNormalized, type Router } from 'vue-router'
+import { computed, getCurrentInstance, getCurrentScope, onScopeDispose } from 'vue'
+import type { RouteLocationNormalized, Router } from 'vue-router'
 import type { HtmlRouteNavigator } from '@canvas-kernel/core/html-router-bridge.ts'
 import { normalizeSourceRouteSnapshot } from './source-route.mjs'
 
@@ -36,7 +36,7 @@ function sourceRouteSnapshot(router: Router) {
 /** 读取宿主 app.use(router) 注册的实例，避免跨包副本生成的注入键不一致。 */
 function currentHostRouter(): Router | undefined {
   const instance = getCurrentInstance()
-  const router = inject(routerKey, undefined) ?? instance?.appContext.config.globalProperties.$router
+  const router = instance?.appContext.config.globalProperties.$router
   return router && typeof router.push === 'function' ? router as Router : undefined
 }
 

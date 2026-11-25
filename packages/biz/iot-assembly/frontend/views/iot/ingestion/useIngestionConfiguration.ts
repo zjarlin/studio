@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { WorkspaceOwner } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import {
   IotIngestionService,
   type AssemblyTarget,
@@ -39,7 +39,7 @@ function propertyTitle(documents: ModelDocument[], fullKey: string): string {
 export function useIngestionConfiguration(owner: WorkspaceOwner) {
   const { t } = useI18n()
   // 页面只拿 token：绑定端点的前缀、批大小与传输形态都由 backend 实现决定。
-  const service = requireService(IotIngestionService)
+  const service = useService(IotIngestionService)
   const target: AssemblyTarget = {
     kind: owner.modelCode === 'iotProduct' ? 'product' : 'device',
     id: String(owner.id)

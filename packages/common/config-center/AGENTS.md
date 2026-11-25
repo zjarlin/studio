@@ -48,7 +48,7 @@
 ## 验证
 
 ```bash
-node --test studio/packages/common/config-center/frontend/config-center.test.mjs
+node --test studio/packages/common/config-center/tests/config-center.test.mjs
 ```
 
 在仓库根执行；不依赖 `node_modules`。

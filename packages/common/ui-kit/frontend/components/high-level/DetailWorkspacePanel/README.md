@@ -5,7 +5,7 @@
 注册表可接收第三个参数作为固定组件 props。面板可暴露 `beforeLeave(): Promise<boolean>`，生成工作台在切页或关闭前调用；返回 false 保留当前内容。注册键仍只能来自本地受控注册表。
 
 ```ts
-import { registerWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { registerWorkspacePanel } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 
 registerWorkspacePanel('device-basic', () => import('./DeviceBasicPanel.vue'))
 ```

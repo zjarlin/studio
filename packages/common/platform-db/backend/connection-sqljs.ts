@@ -12,10 +12,11 @@ import type {
  *
  * ## 这个文件**只能**依赖 `contract.ts`
  *
- * 它会整个进浏览器产物（`backend-ts/src/browser-runtime.ts` 在页面里建库）。
- * 任何 `node:*` 静态 import 都会让 Vite 把它标成 externalized、把调用点变成
- * `undefined` —— 缺陷只在真正写盘时才炸，且堆栈指向这里。所以文件系统读写
- * 走的是注入端口（`persistWriter` / `fileReader`），本文件一行 `node:` 都没有。
+ * 它是**运行时中立**的 sql.js 方言实现：契约测试（Node/Bun + 内存库）与单机 SQLite
+ * 交付都直接 import 它，将来换宿主也不该跟着改。任何 `node:*` 静态 import 都会
+ * 把「有没有文件系统」焊进模块求值期，调用点还可能被构建器降级成 `undefined` ——
+ * 缺陷只在真正写盘时才炸，且堆栈指向这里。所以文件系统读写走注入端口
+ * （`persistWriter` / `fileReader`），本文件一行 `node:` 都没有。
  *
  * ## 为什么不用 ORM
  *

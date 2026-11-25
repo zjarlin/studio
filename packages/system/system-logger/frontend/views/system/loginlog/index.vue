@@ -105,7 +105,7 @@
   <LoginLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
@@ -114,7 +114,7 @@ import type { LoginLogVO } from '@ui-kit/system-services/system/loginLog'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import LoginLogDetail from './LoginLogDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { loginLog } = resolveSystemServices(inject)
+const { loginLog } = resolveSystemServices()
 
 defineOptions({ name: 'SystemLoginLog' })
 

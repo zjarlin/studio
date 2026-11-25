@@ -122,7 +122,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
   同元素多指令按 `&&` 合并。改 `exp.content` 会生成 `_ctx.(...)` 坏代码，必须新建表达式节点。
 - 裸 `<template v-hasPermi>` 补了 `v-if` 后要同步 `tagType = 3`，否则产物是真实 `<template>` 元素、内容不渲染。
 - 与 `v-for` 同元素只能引用常量：`v-if` 优先级更高，条件在循环作用域之外求值；需要按行判断时把门提到外层 `<template>`。
-- 新代码不再写指令：用 `<Auth permi>` / `<Auth role>`（`@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`。
+- 新代码不再写指令：用 `<Auth permi>` / `<Auth role>`（`@zjarlin/ui-kit/components/high-level/Auth`）或 `v-if="$hasPermi([...])"`。
   采集器对这三种写法都会落权限码（见上），迁移不会让权限管理里的码变空。
   宿主对残留指令只在 dev 打一次弃用提示，运行期直接隐藏保留为兜底。
 

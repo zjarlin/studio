@@ -54,13 +54,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
 import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
 
-const { apiErrorLog } = resolveSystemServices(inject)
+const { apiErrorLog } = resolveSystemServices()
 defineOptions({ name: 'ApiErrorLogDetail' })
 
 /** 请求参数是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */

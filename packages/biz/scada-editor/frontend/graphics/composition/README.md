@@ -24,4 +24,4 @@
 
 `compositionLayers(scene, catalog, {hasComponent?})` 只创建渲染副本，返回分层场景、父实例映射和带路径的诊断。缺失依赖、未注册组件、损坏子场景、包含环及超限只占位当前分支；正常兄弟继续展开，源文档不修改。无法解析的连接从渲染副本省略并报告。此容错不放宽保存校验。
 
-测试：在 182 隔离目录运行 `node --test studio/packages/biz/scada-kernel/frontend/graphics/composition/*.test.mjs studio/packages/biz/scada-editor/frontend/graphics/composition/*.test.mjs`。浏览器和后端证据另见 feature 文档；模型测试不代表这些验收已通过。
+测试：在 182 隔离目录运行 `node --test studio/packages/biz/scada-kernel/tests/*.test.mjs studio/packages/biz/scada-editor/tests/*.test.mjs`。浏览器和后端证据另见 feature 文档；模型测试不代表这些验收已通过。

@@ -184,7 +184,7 @@
   <SmsLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
 import { dateFormatter, formatDate } from '@ui-kit/utils/format-time'
@@ -194,7 +194,7 @@ import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SmsLogDetail from './SmsLogDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsLog, smsChannel } = resolveSystemServices(inject)
+const { smsLog, smsChannel } = resolveSystemServices()
 
 defineOptions({ name: 'SystemSmsLog' })
 

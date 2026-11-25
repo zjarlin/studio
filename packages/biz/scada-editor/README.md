@@ -69,7 +69,7 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-editor/frontend/graphics/composition/render-scene.test.mjs
+node --test studio/packages/biz/scada-editor/tests/render-scene.test.mjs
 ```
 
 本机最近一次实测：`# tests 7 / pass 7 / fail 0`。

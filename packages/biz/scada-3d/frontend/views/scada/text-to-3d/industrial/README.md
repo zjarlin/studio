@@ -88,7 +88,7 @@
 - `validateIndustrialScene` 负责把 `null` 归一化掉（`params` 收窄成该类型的真实参数集，`binding`/`rack` 收成 `{}`/`undefined`），
   所以 Schema 无法表达「参数随 `type` 变化」这件事，最终裁决权仍在 `validateParams`。
 
-回归用例：`node --test studio/packages/biz/scada-kernel/frontend/protocol/industrial-scene-dsl.test.mjs`
+回归用例：`node --test studio/packages/biz/scada-kernel/tests/industrial-scene-dsl.test.mjs`
 （在仓库根执行；含 strict 合规扫描与负样本，避免把不合规 Schema 写回去）。
 
 ## 校验边界
@@ -139,7 +139,7 @@ v1 扁平 primitive 协议（`box/tank/pump/pipe`）作为**基础几何**模式
 ## 验证
 
 ```sh
-node --test studio/packages/biz/scada-kernel/frontend/protocol/industrial-scene-dsl.test.mjs
+node --test studio/packages/biz/scada-kernel/tests/industrial-scene-dsl.test.mjs
 ```
 
 覆盖：strict Schema 合规扫描（含负样本）、`null` 归一化、参数白名单与类型联动、

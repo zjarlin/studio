@@ -1,4 +1,4 @@
-import { platformError, type CallContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import { LEGACY_INVALID_TOKEN_MESSAGE } from '../shared/index.ts'
 
 /**
@@ -14,7 +14,7 @@ import { LEGACY_INVALID_TOKEN_MESSAGE } from '../shared/index.ts'
  * （不经适配器），以及将来可能有第二条装配路径。**文案必须与网关一致**，
  * 否则「同一个请求，取决于哪一层先拦到」就会给出两句话。
  */
-export function requireLegacyPrincipal(context: CallContext): LoginPrincipal {
+export function requireLegacyPrincipal(context: HttpContext): LoginPrincipal {
   const principal = context.principal
   if (principal === undefined || principal === null) {
     throw platformError('authentication', LEGACY_INVALID_TOKEN_MESSAGE)

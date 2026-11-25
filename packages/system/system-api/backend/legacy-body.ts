@@ -64,7 +64,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
-import { coerceDateTime } from './legacy-conditions.ts'
+import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**
  * Kotlin `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字。
@@ -452,23 +452,73 @@ export function legacyBodyDateTime(
 /**
  * `LocalDate?` 属性（`entryDate`）。
  *
- * 与 {@link legacyBodyDateTime} **不是**同一条通道（182 实测）
- * ：
+ * 与 {@link legacyBodyDateTime} **不是**同一条通道：平台上只给 `LocalDateTime` 注册了
+ * 自定义反序列化器（`PlatformJackson.kt` 的 `PlatformLocalDateTimeDeserializer`），
+ * `LocalDate` 走的是 Jackson 的**默认** `LocalDateDeserializer`。所以它接受三类输入，
+ * 且三者的判据各不相同 —— 182 逐条实测（JVM `:48095` / 库 `wt_user_probe`，
+ * `POST /system/user/create` 后回读 `entryDate`）：
  *
  * | 提交 | 结果 |
  * | --- | --- |
- * | `"2020-01-02"` | 原值 |
- * | `"2020-1-2"`（月/日不补零） | **400** |
- * | `"2020-02-31"`（越界） | **400**（`LocalDate` 不走 SMART 钳位） |
- * | `"2020-01-02 03:04:05"` / `"2020-01-02T03:04:05"` | **400**（不接受时间部分） |
- * | 数字 `0` / `12345` / `-12345` | **epoch 毫秒**（`0` → `1970-01-01`、`12345` → `2003-10-20`、`-1` → `1969-12-31`） |
- * | 数字 `1.5` / `12345.9` | **400**（`Expected array or string.`） |
- * | `""` / `"  "` | `null`（写 NULL） |
- * | 显式 `null` | `null` |
+ * | `"2020-03-04"` | ✓（两侧 `trim`：`" 2020-03-04 "` 同样收） |
+ * | `"2020-03-04T00:00:00"` / `T10:00` / `T10:00:00.5` / `T10:00:00.123456789` / 尾 `Z` | ✓（ISO 分支） |
+ * | `"2020-03-04 00:00:00"`（空格分隔） | **400** |
+ * | `"2020-03-04T10:00:00+08:00"` / `-05:00` | **400**（`ISO_LOCAL_TIME` 不含偏移） |
+ * | 小写 `t` / 小写 `z` / `T24:00:00` / `T10:60:00` / `T10` | **400**（ISO 分支是 strict） |
+ * | `"2020-02-31T00:00:00"` / `"2019-02-29T00:00:00"` | **400**（不钳位） |
+ * | `"2020-03-04T10:00:00."`（尾点） | ✓（`appendFraction(0, 9, true)`） |
+ * | `"2020-03-04T10:00:00.1234567890"`（10 位小数） | **400** |
+ * | `"2020-1-2"` / `"2020-3-04"` / `"20200304"` / `"2020-03-04Z"`（无 `T`） | **400** |
+ * | `"+0001-01-01"` / `"+1000-01-01"` | **400**（`SignStyle.EXCEEDS_PAD`：`+` 只在位数 > 4 时合法） |
+ * | `"+10000-01-01"` / `"+00001-01-01"` | ✓（5 位以上） |
+ * | `"-0001-01-01"` / `"-0999-01-01"` / `"-2020-03-04"` | ✓（负号恒合法；`"-0000-01-01"` 是 **400**） |
+ * | `"999-01-01"`（3 位年） | **400**（`minWidth = 4`） |
+ * | `"999999999-01-01"` / `"10000-01-01"`（> 4 位但不带符号） | **400**（`EXCEEDS_PAD` 的另一半：位数超 4 时符号必填） |
+ * | `[2020,3,4]` | ✓ |
+ * | `[2020,3]` / `[2020]` / `[2020,3,4,5]` / `["2020",3,4]` / `[null,3,4]` / `[2020,13,4]` / `[2020,2,31]` | **400** |
+ * | `[2020.0,3,4]` / `[2020,3,4.0]`（浮点字面量） | JVM **400**；TS 收（已知偏离，见下） |
+ * | `""` / `"  "` / `null` | → `null`（写 NULL） |
+ * | 数字 = **epochDay**：`0`→`1970-01-01`、`1`→`1970-01-02`、`-1`→`1969-12-31`、`12345`→`2003-10-20`、`20000`→`2024-10-04` | ✓ |
+ * | `1.5` / `12345.9` | **400** |
  *
- * 那条「数字是 epoch 毫秒」最容易漏：Jackson 对 `LocalDate` 的默认反序列化把数字
- * 当毫秒时间戳（`DeserializationFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS` 关着），
- * 于是 `entryDate: 0` 落库是 `1970-01-01` 而不是 400。
+ * ## 两个最容易写反的地方
+ *
+ * **一、数字是 epochDay，不是 epoch 毫秒。** 这条被前一版实现写成了毫秒
+ * （`12345` → `1970-01-01`），而 182 上是 `2003-10-20` —— 也就是
+ * `LocalDate.ofEpochDay(12345)`。区别在 `LocalDateDeserializer` 的数字分支：
+ * 它走 `LocalDate.ofEpochDay(long)`，与 `java.util.Date` 的「毫秒时间戳」无关。
+ * 判据边界也跟着变：`365243219162`（`LocalDate.MAX`）以内合法，之外的数是 400。
+ *
+ * **二、ISO 分支靠 `charAt(10) === 'T'` 分流，且 `Z` 是先去掉再解析。**
+ * 源码（jackson `LocalDateDeserializer._fromString`）是
+ *
+ * ```
+ * if (string.length() > 10 && string.charAt(10) == 'T') {
+ *     if (string.endsWith("Z")) return LocalDateTime.parse(string.substring(0, len-1), ISO_LOCAL_DATE_TIME).toLocalDate();
+ *     return LocalDateTime.parse(string, ISO_LOCAL_DATE_TIME).toLocalDate();
+ * }
+ * return LocalDate.parse(string);
+ * ```
+ *
+ * 所以 `"2020-03-04Z"`（第 10 位不是 `T`）走的是 `LocalDate.parse` → 400，
+ * 而 `"2020-03-04T10:00:00Z"` 去掉 `Z` 之后是合法 ISO。**不能**把它们统一成
+ * 「先剥掉 `Z` 再判断」，那会把前者从 400 变成 200。
+ *
+ * ## 数组里的浮点字面量：JVM 400、TS 照收（已知偏离）
+ *
+ * Jackson 的数组分支读的是 `JsonToken.VALUE_NUMBER_INT`，`2020.0` 是
+ * `VALUE_NUMBER_FLOAT` 于是直接 400（实测 `[2020.0,3,4]` / `[2020,3,4.0]` 都是 400）。
+ * TS 侧的 `JSON.parse` 把 `2020.0` 变成 `2020`，两者在这个对象上**已经无法区分**
+ * —— 要还原只能重新扫原始请求体文本。与 `legacyBodyText` 的「数字 token 原文」是
+ * 同一族的偏离，台账统一记了一条：真实前端提交数组形态的日期时只会给整数。
+ *
+ * ## 负年份能存进去，但 TS 侧存不进去（已知偏离）
+ *
+ * JVM 上 `"-2020-03-04"` 落库是 `2021-03-04 BC`（PostgreSQL 的 BC 表示），
+ * 响应回 `-2020-02-16`（BC → 公历的换算发生在 JDBC 层，见 `legacy-rows.ts` 的
+ * {@link legacyDateText}）。TS 侧这条路径把日期当**文本**交给 PostgreSQL，
+ * 而 `'-2020-03-04'::date` 是 `invalid input syntax`，于是回 500 而不是 200。
+ * 公元前日期在业务上不可能出现（`entry_date` 是入职日期），台账已按「有意偏离」记账。
  */
 export function legacyBodyLocalDate(
   body: Readonly<Record<string, unknown>>,
@@ -477,34 +527,18 @@ export function legacyBodyLocalDate(
   if (!present(body, key)) {
     return undefined
   }
-  const raw = body[key]
-  if (raw === null) {
+  // 判据只有一份，住在 `legacy-conditions.ts` 的 `localDateOf()`：请求体通道与
+  // 判据通道（`POST list-by-condition`）必须给同一个 `entryDate` 同一个结论，
+  // 否则「表单能填、筛选不认」这类分叉会长期藏着。差别只在这里把两种失败
+  // 翻成**这条通道**的文案（请求体形状错误 vs 请求参数格式错误）。
+  const coerced = localDateOf(body[key])
+  if (coerced.kind === 'absent') {
     return null
   }
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
-      throw bodyShapeError()
-    }
-    return dateTextOfEpochMillis(raw)
-  }
-  if (typeof raw !== 'string') {
+  if (coerced.kind === 'invalid' || coerced.text === undefined) {
     throw bodyShapeError()
   }
-  const text = raw.trim()
-  if (text.length === 0) {
-    return null
-  }
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  if (match === null) {
-    throw bodyShapeError()
-  }
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonthOf(year, month)) {
-    throw bodyShapeError()
-  }
-  return text
+  return coerced.text
 }
 
 /**
@@ -578,34 +612,6 @@ export function legacyBodyLongArray(
     const parsed = legacyBodyLong({ value: element }, 'value')
     return parsed ?? null
   })
-}
-
-/**
- * epoch 毫秒 → `yyyy-MM-dd`（**本地时区**）。
- *
- * 用本地 getter 而不是 `toISOString().slice(0, 10)`：后者是 UTC，东八区里
- * `entryDate: 0` 会变成 `1970-01-01`（巧合相同），但 `epoch = -1` 就分叉成
- * `1969-12-31`（本地）与 `1969-12-31`（UTC 也是这个值，因为 0 点前后相差 8 小时
- * 恰好跨日）—— 两个例子都恰好碰对，换成 `epoch = 3600000`（本地 01:00、
- * UTC 前一天 17:00）就会一天之隔。182 实测 `-1` → `1969-12-31`、
- * `86400000` → `238525-03-02`（`Date` 能表示到 27 万年），所以不能按 int32 截。
- */
-function dateTextOfEpochMillis(millis: number): string {
-  const date = new Date(millis)
-  if (Number.isNaN(date.getTime())) {
-    throw bodyShapeError()
-  }
-  const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
-  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-/** 某年某月的天数（格里高利历；`month` 从 1 起）。与 `legacy-conditions` 同一份判据。 */
-function daysInMonthOf(year: number, month: number): number {
-  if (month === 2) {
-    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-    return leap ? 29 : 28
-  }
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
 }
 
 /**

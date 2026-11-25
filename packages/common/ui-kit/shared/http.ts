@@ -14,10 +14,10 @@ export const HOST_REQUEST_CLIENT_NAME = 'host:request'
  * 而且已经由 `transport.mjs` 的用例钉住。
  *
  * `HOST_NETWORK_FETCH` 是**物理层**：把 (url, init) 变成 `Response`。
- * 分离部署时它就是浏览器自带的 `fetch`；「前后端不分离」时它是
- * 「构造 `Request` 交给本页内存里的 `LegacyHttpApplication.handleRequest`」。
+ * 默认就是浏览器自带的 `fetch`；宿主可以整体替换这一跳（测试夹具、跨域代理、
+ * 演示环境），而策略层一行不改。
  *
- * 实测教训（2026-11-22，本机 Chromium）：一开始的做法是让宿主**整体替换**
+ * 实测教训（2026-11-22）：一开始的做法是让宿主**整体替换**
  * `HOST_REQUEST_CLIENT`，结果 6 条请求仍然打到远端域名 ——
  * `ui-kit` 自己的 `features/account/account.ts`、`profileAccount.ts`、
  * `useMenuNavigation.ts` 用的是模块级单例 `@ui-kit/config/axios`，
@@ -26,7 +26,7 @@ export const HOST_REQUEST_CLIENT_NAME = 'host:request'
  * 这三处**都不经过** `HOST_REQUEST_CLIENT`，替换它对它们完全不可见。
  *
  * 反过来只替换这一跳就没有这个漏洞：上述三处本来就已经/应当从同一个
- * 解析器取 `fetch`，而策略层一行不改，也就不会出现「单机与分离部署行为不同」。
+ * 解析器取 `fetch`，而策略层一行不改，也就不会出现「两条通路各说各话」。
  */
 export const HOST_NETWORK_FETCH: Token<RequestFetcher> = Symbol.for('zjarlin.http.fetch')
 

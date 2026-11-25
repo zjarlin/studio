@@ -237,7 +237,6 @@
   <UserAssignRoleForm ref="assignRoleFormRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
@@ -251,7 +250,7 @@ import UserImportForm from "./UserImportForm.vue";
 import UserAssignRoleForm from "./UserAssignRoleForm.vue";
 import DeptTree from "./DeptTree.vue";
 
-const { user } = resolveSystemServices(inject)
+const { user } = resolveSystemServices()
 
 defineOptions({ name: "SystemUser" });
 

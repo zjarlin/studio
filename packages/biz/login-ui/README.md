@@ -19,7 +19,7 @@
 | `./messages`     | `messages.ts`，登录页词条（由宿主 locales 合并）                  |
 | `./export`       | `export.mjs`，把展示配置导出为可复用 JSON（内嵌本地图片）         |
 
-插件在布局就绪后通过 `ctx.layout.register(LAYOUT_SETTINGS_SLOT, tab)` 贡献公开页签，自己组合编辑器与预览。设置抽屉只消费注册表，不依赖登录包；插件卸载后页签随之移除。
+插件在 `apply(ctx)` 里通过 `ctx.di.contribute(SettingsTabContribution, tab)` 贡献公开页签（`public: true`），自己组合编辑器与预览。设置抽屉用 `useAll(SettingsTabContribution)` 读同一张表，不依赖登录包；插件卸载后页签随之移除。
 
 ## 配置与预览
 

@@ -2,9 +2,14 @@
 import { ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { ElButton, ElResult, ElSkeleton, ElSkeletonItem } from 'element-plus'
-import { isRetiredPath, menuAccessPending, menuAssemblyError } from '../../features/navigation/access'
-import { MENUS_CHANGED_EVENT } from '../../features/navigation/events'
-import { useMessage, useI18n } from '../../host'
+import {
+  isRetiredPath,
+  menuAccessPending,
+  menuAssemblyError
+} from '../../../features/navigation/access'
+import { MENUS_CHANGED_EVENT } from '../../../features/navigation/events'
+import { useMessage } from '../../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 
 defineOptions({ name: 'RouteFallback' })
 

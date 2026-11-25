@@ -1,4 +1,4 @@
-# ColumnBrowser
+# Finder
 
 > 依赖入口与维护约束见 [AGENTS.md](./AGENTS.md)；本文件只讲使用。
 
@@ -14,9 +14,9 @@
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ColumnBrowser, type ColumnNode } from '@zjarlin/column-browser'
+import { Finder, type FinderNode } from '@zjarlin/finder'
 
-const tree = ref<ColumnNode[]>([
+const tree = ref<FinderNode[]>([
   {
     id: 'symbols',
     label: '图元工坊',
@@ -29,13 +29,13 @@ const tree = ref<ColumnNode[]>([
 ])
 const path = ref<string[]>([])
 
-function open(node: ColumnNode) {
+function open(node: FinderNode) {
   // 叶子进入：由宿主决定打开编辑器 / 画布 / 详情
 }
 </script>
 
 <template>
-  <ColumnBrowser
+  <Finder
     v-model:path="path"
     :items="tree"
     :label="'资源浏览器'"
@@ -54,7 +54,7 @@ function open(node: ColumnNode) {
 但「用户点了新建目录」的那一刻它必然没有子节点，必须显式声明，否则新建出来就点不进去：
 
 ```ts
-const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], expandable: true }
+const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], expandable: true }
 ```
 
 `expandable` 优先于 `children`。文档里没有子节点的节点保持叶子，不写就行。
@@ -63,7 +63,7 @@ const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], e
 
 | prop          | 类型           | 默认    | 说明                                 |
 | ------------- | -------------- | ------- | ------------------------------------ |
-| `items`       | `ColumnNode[]` | `[]`    | 根层同级节点                         |
+| `items`       | `FinderNode[]` | `[]`    | 根层同级节点                         |
 | `path`        | `string[]`     | `[]`    | 选中路径，配 `v-model:path`          |
 | `columnWidth` | `number`       | `220`   | 每栏宽度（px），容器放不下就横向滚动 |
 | `label`       | `string`       | `''`    | 可访问名称                           |
@@ -97,7 +97,7 @@ const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], e
 <template>
   <div class="browser">
     <IconRail :items="roots" :active-id="rootId" @select="switchRoot" />
-    <ColumnBrowser :key="rootId" v-model:path="path" :items="trees[rootId] ?? []" />
+    <Finder :key="rootId" v-model:path="path" :items="trees[rootId] ?? []" />
   </div>
 </template>
 ```
@@ -110,8 +110,8 @@ const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], e
 
 ```css
 .my-browser {
-  --column-browser-column-width: 240px; /* 等价于 columnWidth prop */
-  --column-browser-row-height: 28px;
+  --finder-column-width: 240px; /* 等价于 columnWidth prop */
+  --finder-row-height: 28px;
 }
 ```
 
@@ -119,7 +119,7 @@ const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], e
 
 ```bash
 # 纯逻辑单测（零依赖，不含 DOM）
-node --test studio/packages/common/column-browser/frontend/columns.test.mjs
+node --test studio/packages/common/finder/tests/columns.test.mjs
 ```
 
 组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && npm run typecheck && npm run build`。
@@ -132,4 +132,4 @@ node --test studio/packages/common/column-browser/frontend/columns.test.mjs
 ![trailing 插槽](./docs/trailing.png)
 ![空层](./docs/empty.png)
 
-截图由 `cd ui && node scripts/component-shots/shoot.mjs column-browser-default column-browser-trailing column-browser-empty` 生成。
+截图由 `cd ui && node scripts/component-shots/shoot.mjs finder-default finder-trailing finder-empty` 生成。

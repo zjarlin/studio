@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { CallContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   TenantPackageWriteService,
   TenantWriteService,
@@ -50,8 +50,8 @@ afterEach(async () => {
   }
 })
 
-/** 已登录的调用上下文（182 上的 admin 是 `userId = 1`、`tenantId = 2002`）。 */
-function adminContext(): CallContext {
+/** 已登录的 HttpContext（182 上的 admin 是 `userId = 1`、`tenantId = 2002`）。 */
+function adminContext(): HttpContext {
   return {
     principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
     visitTenantId: 2002,

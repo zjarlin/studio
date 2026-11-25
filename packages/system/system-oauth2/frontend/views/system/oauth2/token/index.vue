@@ -100,13 +100,13 @@
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { oAuth2Token } = resolveSystemServices(inject)
+const { oAuth2Token } = resolveSystemServices()
 
 defineOptions({ name: 'SystemTokenClient' })
 

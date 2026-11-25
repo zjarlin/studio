@@ -96,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
     AlertConfigService,
     RuleOptionService,
@@ -111,9 +111,9 @@ import AlertConfigForm from './AlertConfigForm.vue'
 
 defineOptions({ name: 'IotAlertConfig' })
 
-const configService = requireService(AlertConfigService)
-const ruleOptionService = requireService(RuleOptionService)
-const sceneRuleService = requireService(SceneRuleService)
+const configService = useService(AlertConfigService)
+const ruleOptionService = useService(RuleOptionService)
+const sceneRuleService = useService(SceneRuleService)
 const message = useMessage()
 const loading = ref(false)
 const list = ref<AlertConfig[]>([])

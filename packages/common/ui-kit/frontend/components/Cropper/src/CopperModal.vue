@@ -115,7 +115,7 @@
 </template>
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { useI18n } from '../../../host'
+import { useI18n } from '@zjarlin/i18n/host'
 import { dataURLtoBlob } from '../../../utils/blob'
 import { propTypes } from '../../../utils/propTypes'
 import Dialog from '../../Dialog/Dialog.vue'

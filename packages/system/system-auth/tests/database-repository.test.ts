@@ -14,7 +14,7 @@ import {
  * ## 为什么这个文件存在
  *
  * `DatabaseAuthRepository` 是**唯一**把 `system_menu` 行翻成
- * `get-permission-info.menus` 的实现，生产与「前后端不分离」的浏览器运行时都用它。
+ * `get-permission-info.menus` 的实现，生产与全部契约测试都用它。
  * 在它之前只有 `FixtureAuthRepository` 被用例覆盖 —— 夹具的菜单是手写对象，
  * 根本不经过「行 → 树」这一段，所以下面这个缺陷一路潜到了浏览器里：
  *

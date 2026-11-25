@@ -89,7 +89,7 @@ bun x tsc --noEmit -p tsconfig.json
    （`studio/lib/common/web/web-runtime/.../Security.kt` 的 `TENANT_VISIT_PERMISSION`）；
    不满足时选择器整体不渲染（`visible` 计算属性同时判 `checkPermi` 与 `checkRole(['super_admin'])`）。
 5. 落点：`AdminLayout` 的顶栏 `header-actions`，受 `route.meta.public` 控制不显示在登录页。
-6. 词条：走 `@ui-kit/host` 的 `createTranslator()`，包内不直接 import `vue-i18n`，缺失词条回落到本包文案。
+6. 词条：走 `@zjarlin/i18n/host` 的 `createTranslator()`，包内不直接 import `vue-i18n`，缺失词条回落到本包文案。
 7. 加载态语义：`loading` 只允许表示**一条租户都还没拿到**，刷新期间必须沿用已有列表
    （`computed(() => busy.value && tenants.value.length === 0)`）。`busy` 只用于挡并发，不直接接到 `ElSelect`。
 
@@ -130,7 +130,7 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 `@zjarlin/cordis-ext`（全部 optional，见 [package.json](package.json)）；后端依赖
 `@zjarlin/grm-db`（ts-grm 的连接与读端口）/ `@zjarlin/ts-grm-ext`（上游
 `SqlClient.save()` 落地前的临时写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
-`@zjarlin/platform-http`（`CallContext`）/ `@zjarlin/entity-model`（只有两张表的声明与
+`@zjarlin/platform-http`（`HttpContext`）/ `@zjarlin/entity-model`（只有两张表的声明与
 JSON 数组的落库文本形状）。**没有 `typeorm`，也没有 `platform-db`** —— 库访问全在 ts-grm 上。
 宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 

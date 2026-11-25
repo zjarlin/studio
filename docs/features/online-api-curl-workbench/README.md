@@ -37,7 +37,7 @@
 node --test studio/packages/common/online-openapi/test/curl.test.mjs
 node --test studio/packages/common/online-openapi/test/api-value.test.mjs
 node --test studio/packages/common/online-openapi/test/*.test.mjs
-cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-kernel/frontend/graphics/api-binding.test.mjs'
+cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-kernel/tests/api-binding.test.mjs'
 
 # 浏览器（必须在 182，本地没有 Chrome 依赖）
 cd ui

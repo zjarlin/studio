@@ -21,11 +21,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { area } = resolveSystemServices(inject)
+const { area } = resolveSystemServices()
 
 defineOptions({ name: 'SystemAreaForm' })
 

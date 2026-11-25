@@ -9,7 +9,7 @@
  *
  * ## 为什么端口模块在 `ui-kit` 而不是 `system-permission`
  *
- * 最低使用方是本包：`@ui-kit/components/Auth` 与 `@ui-kit/host` 的 60+ 处导入都在
+ * 最低使用方是本包：`@ui-kit/components/high-level/Auth` 与 `@ui-kit/host` 的 60+ 处导入都在
  * 这里取判定。契约在 `../../shared/permission.ts`，端口模块必须与它同包，否则
  * `common/ui-kit → system/system-permission` 就是上行边（违反「common 不得反向依赖
  * system」`studio/packages/README.md`），并与另外四条上行边一起构成 9 包环

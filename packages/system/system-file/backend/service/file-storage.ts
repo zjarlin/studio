@@ -22,7 +22,7 @@ import type { FileDbConnection } from '../contract.ts'
  *
  * Kotlin 侧有两个实现（`local` / `minio` / `pg`）都实现同一个 `ObjectStorage` SPI，
  * 表结构里 `path` 是对象键、`size` 是长度。TS 侧只落 PostgreSQL 这一个实现
- * （对应 `V20260808_150000__platform_object_storage.sql`），因为「不分离交付」下
+ * （对应 `V20260808_150000__platform_object_storage.sql`），因为交付形态里
  * 没有第二个进程能持有本地目录。**语义不变**：`infra_file.path` 仍是对象键。
  */
 export abstract class FileStorageService {

@@ -28,7 +28,7 @@ import { computed, ref, useId } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import { useI18n } from 'vue-i18n'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   IotAssemblyService,
   type CertificateUploadResult,
@@ -38,7 +38,7 @@ import { connectionOption, connectionTransport, isSerialConnection, serialDefaul
 
 const props = defineProps<{ driver?: DriverDescriptor; protocolCode: string; exclude?: string[] }>()
 // 证书上传要落到后端实例的文件系统：页面只声明「哪个槽位 + 这个文件」。
-const assembly = requireService(IotAssemblyService)
+const assembly = useService(IotAssemblyService)
 const model = defineModel<string>({ required: true })
 const id = useId()
 const { t, tm } = useI18n()

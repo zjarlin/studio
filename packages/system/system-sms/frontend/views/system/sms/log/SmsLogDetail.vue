@@ -58,8 +58,8 @@
 </template>
 <script lang="ts" setup>
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsChannel } = resolveSystemServices(inject)
-import { inject } from 'vue'
+const { smsChannel } = resolveSystemServices()
+
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
 import type { SmsLogVO } from '@ui-kit/system-services/system/sms/smsLog'

@@ -1,6 +1,6 @@
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import { installAssemblyPanels } from './views/iot/assembly/public.ts'
-import { flattenMessages } from '@ui-kit/locales/flatten.mjs'
+import { flattenMessages } from '@zjarlin/i18n/flatten'
 import {
   assemblyMessagesZhCN,
   modelMessagesZhCN,

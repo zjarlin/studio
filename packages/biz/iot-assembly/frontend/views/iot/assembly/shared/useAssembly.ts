@@ -1,6 +1,6 @@
 import { computed, ref, toRaw } from 'vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
-import type { WorkspaceOwner } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { WorkspaceOwner } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import {
   IotAssemblyService,
   IotComponentLibraryService,
@@ -31,7 +31,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   const kind: AssemblyTarget['kind'] = owner.modelCode === 'iotProduct' ? 'product' : 'device'
   const target: AssemblyTarget = { kind, id: String(owner.id) }
   // 页面只拿 token：传输（宿主 API / 内存桩 / 演示数据）由装配决定。
-  const service = requireService(IotAssemblyService)
+  const service = useService(IotAssemblyService)
   const busy = ref(false)
   const view = ref<AssemblyView>()
   const configuration = ref<AssemblyConfiguration>()
@@ -143,7 +143,7 @@ export function useAssembly(owner: WorkspaceOwner) {
    * 所以走 `/iot/component` 而不是装配前缀。
    */
   const listComponents = (keyword?: string): Promise<ComponentDefinition[]> =>
-    requireService(IotComponentLibraryService).list(keyword)
+    useService(IotComponentLibraryService).list(keyword)
 
   /**
    * 采集面板要的那几个只读端点包成具名方法，而不是把 HTTP 动词漏到页面：

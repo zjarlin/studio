@@ -10,7 +10,7 @@ import { escapeLikePredicates } from '../like.ts'
  *
  * 1. `sql.js` 的 wasm 定位方式随宿主而异（Vite 用 `?url`、CDN、内联 base64）。
  *    包一旦自己 `import`，就把「wasm 从哪来」写死成某一种，另一个宿主拿到 404。
- *    `backend-ts/src/browser-runtime.ts` 已经因为同一件事把工厂做成参数。
+ *    `backend-ts/src/database/runtime.ts` 已经因为同一件事把工厂做成参数。
  * 2. 类型面只需要 4 个成员；拉 `@types/sql.js` 进依赖等于让所有消费方跟着升版本。
  */
 export interface SqlJsDatabase {

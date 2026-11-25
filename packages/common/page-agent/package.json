@@ -1,1 +1,13 @@
-{"name":"@zjarlin/page-agent","version":"0.0.0","private":true,"type":"module","exports":{".":"./index.ts"}}
+{
+  "name": "@zjarlin/page-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "vue": "^3.5.0"
+  }
+}

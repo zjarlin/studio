@@ -87,9 +87,9 @@ export interface DbConnection {
  *
  * ## 为什么是端口而不是直接 `import { writeFile } from "node:fs/promises"`
  *
- * 本包的 `backend/` 会整个进浏览器产物（`backend-ts/src/browser-runtime.ts` 建
- * sql.js 连接）。把实现做成注入端口后，浏览器图里不再出现 `node:fs/promises`；
- * 而「谁提供文件系统」变成装配处显式回答的问题，而不是模块顶层的一句 import。
+ * `backend/connection-sqljs.ts` 是运行时中立的方言实现（契约测试、内存库形态都用它）。
+ * 把实现做成注入端口后，连接层不再出现 `node:fs/promises`；而「谁提供文件系统」
+ * 变成装配处显式回答的问题，而不是模块顶层的一句 import。
  *
  * 实测口径（okm252，Vite 8 / rolldown）：注入前 `vite build` 对连接文件报
  * `node:fs/promises`、`node:path` 两条 externalized（打包能过、调用点变 `undefined`）；
@@ -189,7 +189,7 @@ export interface DbConnectOptions {
    *
    * ## 为什么需要它
    *
-   * 「前后端不分离」的浏览器形态里，同一个页面只有一份内存库：迁移、业务读写、
+   * sql.js 形态（契约测试、单机 SQLite 交付）里只有一份内存库：迁移、业务读写、
    * 导出都必须落在它上面。各建一份的后果是「迁移成功但业务表 no such table」，
    * 而两边各自都自洽。实测共用后双向可见：
    *

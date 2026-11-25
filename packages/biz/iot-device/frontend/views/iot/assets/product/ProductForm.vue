@@ -33,8 +33,9 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick } from 'vue'
-import { useMessage, useI18n } from '@ui-kit/host'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useMessage } from '@ui-kit/host'
+import { useI18n } from '@zjarlin/i18n/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
@@ -54,7 +55,7 @@ const emit = defineEmits<{
 }>()
 const message = useMessage()
 const { t } = useI18n()
-const service = injectService(IOT_DEVICE_SERVICE_TOKEN)
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true })
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)

@@ -131,7 +131,7 @@
   <OperateLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { inject } from 'vue'
+
 
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
@@ -140,7 +140,7 @@ import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { operateLog, user } = resolveSystemServices(inject)
+const { operateLog, user } = resolveSystemServices()
 const userList = ref<UserVO[]>([]) // 用户列表
 
 defineOptions({ name: 'SystemOperateLog' })

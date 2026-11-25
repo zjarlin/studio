@@ -78,7 +78,7 @@ router/service） / `frontend/`（页面与前端实现），**不是每个包�
 - 具备三边的功能包固定为 `<feature>/{shared,backend,frontend}`。`shared/` 只放接口、模型、传输契约和运行时 token；`backend/` 放 HTTP、Elysia、PLC 等实现；`frontend/` 放 Vue 页面和前端适配。UI 只能依赖 `shared`，不能直接 import `backend`。
 - Inversify provider 一律用 `@Component` / `@Single` / `@Provides` 注解声明，功能包从 `package.json` 导出 `./di` 作为唯一 provider 入口。`./di` 是显式 import 入口，不是源码目录扫描。
 - 宿主只需让依赖发现器导入直接依赖包的 `./di`；`cordis-ext` 统一用 `getAll` 遍历注解 provider，再按 `Symbol.for(serviceName)` 或特殊 `static provide` 调用 `ctx.provide`。禁止宿主手工维护服务 import 清单、用 `import.meta.glob` 扫 provider、逐服务 `app.provide()`，或为每个 DI 服务写空 `./cordis-plugin`。
-- 真正具有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；它和 `./di` 是两条不同的契约。普通服务不需要手写 Cordis 插件，页面通过 `injectService(sharedToken)` 解析服务。
+- 真正具有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；它和 `./di` 是两条不同的契约。普通服务不需要手写 Cordis 插件，页面通过 `useService(sharedToken)` 解析服务。
 
 `package.json`（照抄 `biz/iot-rule`）：
 
@@ -301,7 +301,7 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 **新建中文目录时，在你想让它当锚点的那一页写 `parent: '/<前缀>'`**，其余页面只写 `parentName`。
 `feature-package-check` 第 9 条会拦下两类问题：由 ≥2 个包供页面、却没人钉 URL 的目录；
 页面锚点里出现未登记的字段（拼错的键）。夹具回归在
-`studio/scripts/feature-package-check/index.test.mjs`。
+`studio/scripts/feature-package-check/tests/index.test.mjs`。
 
 不要用 `v-meta="{ directory: true, name: '系统管理', path: '/system' }"` 这种「独立目录 stub」
 去钉 URL：同一个中文名已经被页面的 `parentName` 隐式声明过，两处声明会直接报

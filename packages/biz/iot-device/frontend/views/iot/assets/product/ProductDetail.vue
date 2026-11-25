@@ -66,8 +66,8 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
 import '../detail-workspace.css'
-import DetailWorkspacePanel from '@ui-kit/components/DetailWorkspacePanel/DetailWorkspacePanel.vue'
-import { useWorkspacePanel } from '@ui-kit/components/DetailWorkspacePanel/registry'
+import DetailWorkspacePanel from '@ui-kit/components/high-level/DetailWorkspacePanel/DetailWorkspacePanel.vue'
+import { useWorkspacePanel } from '@ui-kit/components/high-level/DetailWorkspacePanel/registry'
 import IotProductForm from './ProductForm.vue'
 import {
   IOT_DEVICE_SERVICE_TOKEN,
@@ -81,8 +81,8 @@ defineOptions({ name: 'IotProductDetailWorkspace' })
 const dialogVisible = ref(false)
 const loading = ref(false)
 const detail = ref<EntityRecord>()
-// 服务可装卸：用会重算的 `useService`（`injectService` 只读一次，卸载后仍握旧实例）。
-const service = useService(IOT_DEVICE_SERVICE_TOKEN)
+// 服务可装卸：用会重算的 `useService(..., { reactive: true })`（一次性读会在卸载后仍握旧实例）。
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
 const activeTab = ref('basic')
 // 产品详情的两个页签同样由注册表决定：装配包没装时不该出现两个点开是空白的标签页。
 // 顶层 ref 才会被 `<script setup>` 自动解包；收进对象里 `v-if` 永远为真（见设备详情同一处注释）。

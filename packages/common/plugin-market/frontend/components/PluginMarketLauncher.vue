@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 顶栏入口：右上角一个图标按钮，点开后用抽屉承载插件市场面板。
 //
-// 为什么由宿主接线：布局包不认识市场，市场包也不该反向依赖布局。宿主在
-// `ui/src/cordis-plugins/plugin-market-header.ts` 里把本组件注册进 `LAYOUT_HEADER_SLOT`，
-// 两个包各自保持单向依赖，卸载任一侧都不会留下悬空引用。
+// 为什么由**壳**接线：布局包不认识市场，市场包也不该反向依赖布局。壳
+// （`@zjarlin/layout/di` 的 `PluginMarketHeaderCompiletimePlugin`）把本组件
+// `contribute()` 成一条 `LayoutHeaderContribution`，两个包各自保持单向依赖，
+// 卸载任一侧都不会留下悬空引用。
 //
 // 图标用内联 SVG：本包的 peer 只有 ui-kit / vue / vue-router，为了一个 18px 的图标
 // 再添一份 element-plus 依赖，收益不抵装配与锁文件成本。

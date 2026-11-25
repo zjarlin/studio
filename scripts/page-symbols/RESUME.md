@@ -18,7 +18,7 @@
 - 首页角色菜单持久化测试走真实 SQLite + Jimmer + `MenuCatalogService.synchronize` + `findPermissionSnapshot`，**1/1 通过**：同步不自动授权；租户 A 授权后可见、租户 B 未授权不可见；分别授权后两租户看到同一个菜单 ID 且菜单不按租户复制；重复同步不丢授权；停用后包括超管也不可见。测试 SHA-256 `4ae83b7f7165316972b9bf545f7a7f10f2fa4230aa87e08bb9f0a3f6a1a884f6`，日志 `/tmp/menu-grant-home-20261115.log` SHA-256 `4904ae24c48fd2eb84cc347ba6708857d9dcff7c8e8dee6ccaf7f8f0fae0d4ec`。非 UTF-8 环境需设置 `LANG=C.utf8 LC_ALL=C.utf8 JAVA_TOOL_OPTIONS='-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8'`。
 - 已修 `archive-source.mjs`：已登记源码文件不存在时，从 manifest 指向的 immutable 原稿归档恢复并校验 SHA-256；归档可在切片目录或父目录。显式覆盖稿、`newSource`、未登记文件缺失仍抛出 `ENOENT`，目录等非 `ENOENT` I/O 错误原样传播。
 - 已在 `archive-source.test.mjs` 增加删除文本、删除二进制、父目录归档、缺归档、结构/编码/hash损坏、覆盖禁止回退和异常透传回归。由于 182 当前离线，尚未运行；本机只做 `node --check` 与 diff 核对。
-- 当前 `root@10.144.144.1` 与 `root@192.168.31.182:22` 均连接超时，暂不能同步或执行测试。恢复后先校验 `10.144.144.1` 的 boot ID 和 `/opt/page-symbol-assets-20261113`，再运行 `node --test studio/scripts/page-symbols/archive-source.test.mjs`。
+- 当前 `root@10.144.144.1` 与 `root@192.168.31.182:22` 均连接超时，暂不能同步或执行测试。恢复后先校验 `10.144.144.1` 的 boot ID 和 `/opt/page-symbol-assets-20261113`，再运行 `node --test studio/scripts/page-symbols/tests/archive-source.test.mjs`。
 - Profile 19 文件包 `source-d09d50a7be7fcfbe8cfc` 仍位于 `/opt/page-symbol-assets-20261113`，历史 artifact SHA 为 `f73d4fba6654514e4c3c1770da0c3398ec3b81b6f3d4729d7e6da53c01a626ac`。它仍缺真实持久化菜单角色证明，宿主 `ui/src/pages/user/profile.vue` 仍直接使用 `PersonalCenter.vue`，因此 Profile 相关源码全部保留。旧 `system-user` Profile 子树不是本次 Profile 证据对应实现。
 - 下一步先去恢复后的 page-symbol 主机核对 boot ID，再检查 Profile 源码包与 npm 锁，完成菜单发布、双租户共享、输入/头像上传/保存/密码/错误/卸载的 Canvas 验收，并保留 `/user/profile` 作为无权访问回退目标。所有门槛通过后才替换宿主入口并删除 `ui/src/pages/user/profile.vue`。
 
@@ -275,8 +275,8 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 
 - **建立自洽验收环境 `/tmp/vify-20261114/{studio,ui}`**（182）：源码用 rsync 从本机工作副本同步（排除 `node_modules`/`build`/`.git`/`dist`），依赖用 `cp -al` 从 `/opt/symbol-final-integration-20261114` 硬链接，`ui/node_modules/@zjarlin/*` 是相对软链 `../../../studio/packages/*`，所以指向同步后的源码而不是旧快照；`permission-meta/dist` 与各包 package-local `node_modules` 一并带入。此前想把 `/opt/runtime-crud-symbol-20261114/ui/node_modules` 软链过来跑构建是错的：那里缺 `@babel/standalone`（`ui/package.json` 声明了它），page-catalog 插件按依赖清单扫描时直接抛「依赖未安装」。
 - **全局验收结果（全部 182 实跑）**：
-  - `node --test scripts/page-symbols/*.test.mjs` → **50/50**（须在含 `ui/` 的完整树跑：`source-aliases.test.mjs` 用 `repositoryRoot/ui/package.json` 取 typescript，且要解析 `studio/packages/common/ui-kit`；只同步 `studio/` 子集时报 1 个假失败）。
-  - `node --test packages/common/canvas-kernel/frontend/template/*.test.mjs` → **83/83**（含 html-symbol 44）。
+  - `node --test scripts/page-symbols/tests/*.test.mjs` → **50/50**（须在含 `ui/` 的完整树跑：`source-aliases.test.mjs` 用 `repositoryRoot/ui/package.json` 取 typescript，且要解析 `studio/packages/common/ui-kit`；只同步 `studio/` 子集时报 1 个假失败）。
+  - `node --test studio/packages/common/canvas-kernel/tests/*.test.mjs` → **83/83**（含 html-symbol 44）。
   - `ui/package.json` 里全部 17 个 `*:types` 脚本 → **17/17 通过**。
   - `node --test test/**/*.test.mjs` + ui-kit/config-center/login-ui → **127/127**；`vitest run --config vitest.catalog.config.ts` → **18/18**。
   - 生产构建 `npx vite build` → **成功 19.9s**，`dist` 51M / 449 个 asset，`dist/devtools/index.html` + `version.json` 都在，`__VUE_PROD_DEVTOOLS__` 与 `data-source-loc` 标记都还在（AGENTS §7.5 四项静态检查全绿）。

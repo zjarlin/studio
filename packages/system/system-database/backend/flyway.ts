@@ -140,11 +140,11 @@ export function versionsEqual(left: string, right: string): boolean {
 /**
  * 取路径最后一段。
  *
- * 不用 `node:path` 的 `basename`：本文件在**单机不分离**交付时会打进浏览器产物
- * （`backend-ts/src/browser-runtime.ts` → `migrateSqlite` → 本模块），而 Vite 会把
- * `node:path` 标注成「externalized for browser compatibility」，调用点变成
- * `undefined(...)`——症状是打开页面就抛 `basename is not a function`，且堆栈指向
- * 迁移引擎，看起来像「SQLite 迁移坏了」。
+ * 不用 `node:path` 的 `basename`：本模块要保持**运行时中立**——迁移引擎同时服务
+ * Bun（`pg` / sql.js 文件库）与浏览器验收夹具，而构建器会把 `node:path` 标注成
+ * 「externalized for browser compatibility」，调用点变成 `undefined(...)`——
+ * 症状是页面一打开就抛 `basename is not a function`，且堆栈指向迁移引擎，
+ * 看起来像「SQLite 迁移坏了」。
  *
  * 迁移脚本名只可能是 POSIX 形态（打包器给的是仓库内路径，`parseMigrationFilename`
  * 的另一半输入就是 `V1__x.sql` 这样的裸文件名），所以只需认 `/`。反斜杠**故意**不当

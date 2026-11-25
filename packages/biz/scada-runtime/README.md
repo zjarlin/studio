@@ -66,7 +66,7 @@
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产的变量校验规则 |
 | `echarts` `element-plus` | `peerDependencies` | 图表与界面 |
 | `vue` `vue-router` | `peerDependencies` | 组件与路由（`PublishedPage` 按已注册路由跳转） |
-| `@zjarlin/cordis-ext` | `peerDependencies` | `requireService` 取服务、`@Single`/`@inject` 装配默认实现 |
+| `@zjarlin/cordis-ext` | `peerDependencies` | `useService` 取服务、`@Single`/`@inject` 装配默认实现 |
 | `@zjarlin/ui-kit` | `peerDependencies` | `HOST_REQUEST_CLIENT` 传输契约与通用组件 |
 
 方向：**只能依赖 `scada-editor` / `scada-host` / `scada-kernel` / `scada-widgets` / `scada-symbols`**。
@@ -88,7 +88,7 @@
 
 ```bash
 cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-runtime/frontend/published-pages/component-events.test.mjs
+node --test studio/packages/biz/scada-runtime/tests/component-events.test.mjs
 ```
 
 本机最近一次实测：`# pass 2 / fail 0`。其余能力是纯函数但只在宿主脚本中被断言，
@@ -104,7 +104,7 @@ node --test studio/packages/biz/scada-runtime/frontend/published-pages/component
 
 ### 验收脚本要装 DI 容器
 
-组件现在用 `requireService(...)` 取运行态服务，而 `ui/scripts/**` 里的验收脚本没有 Cordis 根。
+组件现在用 `useService(...)` 取运行态服务，而 `ui/scripts/**` 里的验收脚本没有 Cordis 根。
 脚本的 `main.ts` 必须调 `ui/scripts/scada-di/fixture.ts` 的 `installScadaFixture({ request })`：
 它用 `createDecoratedContainer()` 建容器、绑 `HOST_REQUEST_CLIENT`，再显式 `get` 三个 token
 各一次。绑的是**生产 HTTP 实现**，只换传输层——这样验收同时覆盖「服务方法 → 端点」映射，

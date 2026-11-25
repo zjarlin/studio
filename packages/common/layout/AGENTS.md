@@ -4,18 +4,65 @@
 
 ## 使用边界
 
-- 入口是 `frontend/index.ts`，组件子路径通过 `@zjarlin/layout/<file>` 使用。
+- 入口是 `frontend/index.ts`，组件子路径通过 `@zjarlin/layout/<file>` 使用；DI 入口是 `frontend/di.ts`（`@zjarlin/layout/di`）。
 - 布局通过 `@ui-kit/host` 读取宿主配置、会话、权限、词条和路由端口，不 import 宿主 `ui/src`。
-- 租户选择器、菜单管理层和菜单排序能力通过 `extensions.ts` 的 Symbol 扩展点注册；本包不依赖 `system-tenant` 或 `system-user`。
-- 插件从当前 Fiber 的 `ctx.layout.register(slot, contribution)` 直接注册，不按槽位另写转发函数。窄屏后台仍使用后台槽；`route.meta.mobileScreen === true`（源码 `v-meta` 的 `mobileScreen`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`，只消费 `MOBILE_HEADER_SLOT`、`MOBILE_NAV_SLOT`、`MOBILE_FOOTER_SLOT`。底栏无注册型贡献且宿主已注册 `van-tabbar` 时，渲染“主页 / 我的”两个固定项（`/m/home`、`/m/profile`）—— 两个固定入口、不读导航树，所以不是第二套菜单；有注册型贡献时以注册的为准。不按屏宽切壳或重复注册。
+- 租户选择器、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。
+- 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.mobileScreen === true`（源码 `v-meta` 的 `mobileScreen`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。底栏无贡献且宿主已注册 `van-tabbar` 时，渲染"主页 / 我的"两个固定项（`/m/home`、`/m/profile`）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。不按屏宽切壳或重复注册。
 - **菜单项只算一次。** `SessionLayout` 算好 `MENU_ITEMS`（`ComputedRef<NavigationItem[]>`）再注入；`AdminLayout` 与移动端任何导航条都读它。禁止在别处再遍历一次导航树 —— 那会多出一个「哪份数据说了算」的问题。显隐唯一判据是后端行的 `visible`（源码 `hidden`），没有 `mobileHidden` 这类字段，也没有按屏宽过滤菜单的写法；守卫是 `feature-package-check` 第十四条。
-- 侧栏菜单右键管理在本包**只有扩展点接口**（`extensions.ts` 的 `LAYOUT_SIDEBAR_MENU_ADMIN_SLOT` / `LAYOUT_SIDEBAR_MENU_SORT_SLOT` 与 `SidebarMenuSort`）。通用弹层在 `@ui-kit/components/ContextMenu`，菜单域状态机与装配件在 `@zjarlin/system-user-ui`；本包不 import 系统包，也不复制其中任何一层。
+- 侧栏菜单右键管理在本包**只有扩展点抽象类**（`extensions.ts` 的 `SidebarMenuAdminContribution` / `SidebarMenuSortContribution` 与 `SidebarMenuSort`）。通用弹层在 `@ui-kit/components/ContextMenu`，菜单域状态机与装配件在 `@zjarlin/system-user-ui`；本包不 import 系统包，也不复制其中任何一层。
 - 主题样式仍由 `@ui-kit/styles/theme.css` 提供，本包只产出布局结构与行为。
+
+## 页面抽象
+
+`frontend/page.ts` 提供统一的 `Page` 抽象和三种适配：`ComponentPage`、`MetadataPage`、`CanvasPage`。
+页面身份使用稳定的 `key`，页面来源不再由路由判断。`ComponentPage` 兼容页面包的 `pages.ts` loader；
+低代码元数据和画布文档分别交给自己的 renderer，最终都解析成同一个 `PageView`。
+
+`Page` 是 Inversify 的多绑定 token。静态实现用 `@Single(Page)`，宿主构建期页面在路由插件当前 Fiber
+里用 `bindInstance(Page, page)`；不要再建模块级页面数组或 `configurePages()` setter。`frontend/di.ts`
+会同时装载布局服务和 `ctx.page` 查询接缝，读取时始终从当前容器取值，所以插件卸载后不会残留页面。
+
+`pages.ts` 仍是 `pageCatalog()` 的构建期兼容出口，负责 `v-meta` 采集与菜单同步；它不是第二个运行期页面
+注册表。宿主路由会把它的 loader 包装为 `ComponentPage`，元数据页面和画布页面可以走同一条路由宿主。
+
+## 内核插件（`frontend/di.ts`）
+
+四个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（或由 `virtual:cordis-plugins` 自动导入）：
+
+| 插件 | 做什么 |
+| --- | --- |
+| `布局运行时` | 只发布 `ctx.page` 页面查询接缝（`pageRuntime`）；扩展点不需要运行时服务 |
+| `布局扩展` | 把依赖包导出的 `./layout-plugin`（`virtual:layout-plugins`）投影成市场条目 |
+| `插件市场入口` | `contribute()` 一条 `LayoutHeaderContribution`（`PluginMarketLauncher`，`order: 120`） |
+| `Vant` | 注册移动端组件库并加载一次全局样式（`MobileLayout` 的 `van-tabbar` 底栏约定） |
+
+三条硬约束：
+
+1. **依赖方向只能是「壳认识市场，市场不认识壳」。** `@zjarlin/plugin-market` 是本包 peer；反过来
+   （市场 import `LayoutHeaderContribution`）就是 `feature-package-check` 里的 `layout ↔ plugin-market` 成环。
+2. **`virtual:layout-plugins` 用动态 `await import()`。** 虚拟模块只存在于 Vite 构建期；顶层 import
+   会让 `@zjarlin/layout/di` 在单测 / SSR / 别的构建器里一加载就 `Cannot find module`。
+   生成物里只有那个数组，拆成独立 chunk 反而让首屏少几个插件的静态权重。
+3. **`vant` 是 peer，不是 dependency。** 组件库必须与页面共用同一份实例，本包自己再装一份会造出
+   两套组件注册与两份 CSS（`feature-package-check` 也禁止包写 `dependencies`）。
+
+`布局扩展` 的 `dependsOn` 指向 `@zjarlin/plugin-market/di` 的 `PluginMarketCompiletimePlugin`：
+它 `await` 的是 `inject: ['plugin-market']` 的子 Fiber，市场缺席时会变成死等；写成类引用，
+缺包时是「缺少依赖」的响亮报错。
 
 ## 生命周期
 
 宿主先初始化配置中心，再发现各功能包的 Cordis 服务和布局扩展。登录后的 `SessionLayout` 负责装配授权路由，再按页面选择壳；公开页仍由宿主直接渲染。会话变更销毁旧壳与监听器，后台与业务页互跳不重复装配导航。
 
+布局贡献是容器里的多绑定：`ctx.di.contribute(Token, value)` 把绑定挂在**调用方** Fiber 上，
+卸载即摘除；`useAll(Token)` 读全部实现（已按 `Contribution.order` 升序、引用稳定）。
+`frontend/di.ts` 不再有 `Single(LayoutRegistry)` 这类登记 —— 没有注册表单例可登记。
+应用级服务统一通过项目 DI 解析（`useService(token)` 必选，可选能力传 `{ optional: true }`），
+不再逐个 `app.provide` 或在业务组件判空。`MENU_ITEMS`、`OPEN_SETTINGS` 等只属于当前布局树的值保留 Vue 作用域。
+
 ## 验证
 
-宿主工作目录执行 `npm test`，其中应包含 `../studio/packages/common/layout/frontend/**/*.test.mjs`；类型检查和构建按宿主 `ui/AGENTS.md` 的 TeamCity 流程执行。
+宿主工作目录执行 `npm test` 与 `npm run test:catalog`；后者覆盖贡献点的 Fiber 装载/卸载、
+`order` 排序与重复 `id` 报错、移动壳和 `expectedIds` 里的四个插件（`布局运行时` / `布局扩展` /
+`插件市场入口` / `Vant`）。
+类型检查和构建按宿主 `ui/AGENTS.md` 的验证环境执行。

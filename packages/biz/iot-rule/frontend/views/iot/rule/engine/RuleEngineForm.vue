@@ -98,7 +98,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { requireService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
   type RuleCompileResult,
@@ -115,7 +115,7 @@ import { defaultRule, defaultSimulationRange } from './rule-defaults.mjs'
 defineOptions({ name: 'RuleEngineForm' })
 
 const emit = defineEmits<{ success: [] }>()
-const engineService = requireService(RuleEngineService)
+const engineService = useService(RuleEngineService)
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)

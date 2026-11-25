@@ -71,11 +71,11 @@
       "@page-agent/*": ["packages/common/page-agent/*"],
       "@studio/*": ["packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
-      "@zjarlin/column-browser": [
-        "packages/common/column-browser/frontend/index.ts"
+      "@zjarlin/finder": [
+        "packages/common/finder/frontend/index.ts"
       ],
-      "@zjarlin/column-browser/*": [
-        "packages/common/column-browser/frontend/*"
+      "@zjarlin/finder/*": [
+        "packages/common/finder/frontend/*"
       ],
       "@zjarlin/icon-rail": ["packages/common/icon-rail/frontend/index.ts"],
       "@zjarlin/icon-rail/*": ["packages/common/icon-rail/frontend/*"],

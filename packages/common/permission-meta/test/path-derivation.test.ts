@@ -774,7 +774,7 @@ import RouteWorkspace from './RouteWorkspace.vue'
   it('页面锚点带插槽时不跳转：按钮仍按本文件采集', () => {
     const catalog = catalogOf({
       'pages/route/index.vue': `<script setup lang="ts">
-import ContentWrap from '@ui-kit/components/ContentWrap.vue'
+import ContentWrap from '@ui-kit/components/high-level/ContentWrap.vue'
 </script>
 <template><ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
   <el-button @click="handleAdd">新增</el-button>

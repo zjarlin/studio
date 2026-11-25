@@ -72,6 +72,7 @@ export type {
 } from "./traits.ts"
 export {
   Area,
+  AuthSmsCode,
   DictData,
   DictType,
   LowcodeRuntimeContract,
@@ -79,6 +80,9 @@ export {
   Post,
   RoleMenuMapping,
   RuntimeResource,
+  SmsChannel,
+  SmsLog,
+  SmsTemplate,
   StoredFile,
   SystemConfig,
   SystemDept,
