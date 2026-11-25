@@ -222,11 +222,36 @@ function unquote(value: string): string {
 /**
  * 段头 → 小写名 → 值。
  *
- * 头是 ASCII（RFC 5322），用 latin1 解码：UTF-8 解码会在遇到非法的 `filename*`
- * 原始字节时插 U+FFFD，而 `filename` 的值本来就会被 {@link unquote} 原样带走。
+ * ## 按 **UTF-8** 解码（非 latin1），这是 JVM 实测的结论
+ *
+ * 一开始这里写的是 `new TextDecoder('latin1')`，理由是「HTTP 头是 ASCII，latin1 不会
+ * 造出替换符」。那个理由对**头名**成立，对 `filename` 不成立：浏览器把
+ * `filename="中文.txt"` 的字节**按 UTF-8 发**（`E4 B8 AD E6 96 87`），latin1 解出来是
+ * `ä¸­æ–‡.txt` —— 于是 `infra_file.name` 与 `path` 全是乱码，`keepOriginalName`
+ * 时还能从 path 上一眼看出。
+ *
+ * 探针 `/root/wt-probe/f20.py`（okm252 → JVM `:48096`，库 `wt_foundation_probe`）
+ * 四问四答，直接把「Ktor 用什么字符集」定死了：
+ *
+ * | 客户端发 | 落库的 `name` | 结论 |
+ * | --- | --- | --- |
+ * | `filename="中文.txt"`，UTF-8 字节 | **`中文.txt`** | 按 UTF-8 解 |
+ * | `filename="café.txt"`，UTF-8 字节（`C3 A9`） | **`café.txt`** | 同上 |
+ * | `filename="café.txt"`，latin1 字节（`E9`） | **`caf�.txt`**（一个 U+FFFD） | **不是** latin1：非法序列被替换 |
+ * | 只有 `filename*`（RFC 5987） | `400 文件附件不能为空且只能上传一个文件` | `filename*` 压根不算 `filename` |
+ * | `filename` + `filename*` 同时给 | `fallback.txt` | 只认 `filename`，`filename*` 忽略 |
+ *
+ * 所以正确形状是「**UTF-8 + 替换符**」，**不是**「UTF-8 失败回落 latin1」：
+ * 后者会让第三行落 `café.txt` 而 JVM 落 `caf�.txt`，两边的库就不一样了。
+ * `TextDecoder('utf-8')` 默认 `ignoreBOM: false` / `fatal: false`，非法序列按 U+FFFD
+ * 替换 —— 与 Java `new String(bytes, UTF_8)` 同一条规则，用例逐格钉住了。
+ *
+ * `filename*` 不解析是**故意的**：Ktor 的 `ContentDisposition` 只取 `filename`，
+ * {@link parseDisposition} 也就不认别的键；只发 `filename*` 的 part 在两边都会
+ * 被当成普通表单项，于是走到同一句 `文件附件不能为空且只能上传一个文件`。
  */
 function parseHeaders(bytes: Uint8Array): ReadonlyMap<string, string> {
-  const text = new TextDecoder('latin1').decode(bytes)
+  const text = new TextDecoder('utf-8').decode(bytes)
   const headers = new Map<string, string>()
   for (const line of text.split('\r\n')) {
     if (line.length === 0) continue

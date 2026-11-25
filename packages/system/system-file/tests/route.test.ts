@@ -218,10 +218,18 @@ async function businessFailureOf(
   return { code, message: caught instanceof Error ? caught.message : String(caught) }
 }
 
-/** 一条 multipart part 的声明。`fileName` 出现即「文件 part」。 */
+/** 一条 multipart part 的声明。`fileName` / `fileNameBytes` 出现即「文件 part」。 */
 interface PartSpec {
   readonly name: string
   readonly fileName?: string
+  /**
+   * `filename` 的**原始字节**，绕开字符串编码。
+   *
+   * 存在的唯一理由是「客户端可能发非 UTF-8 的字节」这一问（`f20.py` 的第三问：
+   * `café.txt` 用 latin1 的 `E9` 发）。写成字符串就只能发 UTF-8，而那条用例
+   * 要证明的正是「非法序列怎么被替换」。
+   */
+  readonly fileNameBytes?: Uint8Array
   readonly contentType?: string
   readonly body: string | Uint8Array
 }
@@ -241,11 +249,11 @@ function multipartOf(
 ): { readonly body: Uint8Array; readonly contentType: string } {
   const chunks: Uint8Array[] = []
   for (const part of parts) {
-    const disposition = part.fileName === undefined
-      ? `Content-Disposition: form-data; name="${part.name}"`
-      : `Content-Disposition: form-data; name="${part.name}"; filename="${part.fileName}"`
+    const disposition = dispositionOf(part)
     const contentType = part.contentType === undefined ? '' : `\r\nContent-Type: ${part.contentType}`
-    chunks.push(encoder.encode(`--${boundary}\r\n${disposition}${contentType}\r\n\r\n`))
+    chunks.push(encoder.encode(`--${boundary}\r\n`))
+    chunks.push(disposition)
+    chunks.push(encoder.encode(`${contentType}\r\n\r\n`))
     chunks.push(typeof part.body === 'string' ? encoder.encode(part.body) : part.body)
     chunks.push(encoder.encode('\r\n'))
   }
@@ -258,6 +266,28 @@ function multipartOf(
     offset += chunk.byteLength
   }
   return { body, contentType: `multipart/form-data; boundary=${boundary}` }
+}
+
+/**
+ * 一条 part 的 `Content-Disposition` 字节。
+ *
+ * `filename` 的值**不经过字符串编码**：`fileNameBytes` 给了就用它，否则才把
+ * `fileName` 按 UTF-8 编 —— 后者就是浏览器发中文文件名的真实形状。
+ */
+function dispositionOf(part: PartSpec): Uint8Array {
+  const head = encoder.encode(`Content-Disposition: form-data; name="${part.name}"`)
+  const fileName = part.fileNameBytes
+    ?? (part.fileName === undefined ? undefined : encoder.encode(part.fileName))
+  if (fileName === undefined) return head
+  const pieces = [head, encoder.encode('; filename="'), fileName, encoder.encode('"')]
+  const total = pieces.reduce((sum, piece) => sum + piece.byteLength, 0)
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const piece of pieces) {
+    out.set(piece, offset)
+    offset += piece.byteLength
+  }
+  return out
 }
 
 function appOf(): { readonly app: RouteApp; readonly service: RecordingFileService } {
@@ -393,6 +423,73 @@ describe('上传四条', () => {
         message: '文件附件不能为空且只能上传一个文件',
       })
     }
+  })
+
+  test('part 头按 **UTF-8** 解码：`filename="中文.txt"` 到服务手里还是中文', async () => {
+    const { app, service } = appOf()
+    const form = multipartOf([{ name: 'file', fileName: '中文.txt', body: 'hello' }])
+    await call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': form.contentType },
+      body: form.body,
+    })
+    // `f20.py` 实测（JVM :48096）：浏览器发的 UTF-8 字节落库就是 `中文.txt`。
+    // 这里解成 latin1 的话会得到 `ä¸­æ–‡.txt` —— 那是修复前的行为。
+    expect(service.uploads[0]?.name).toBe('中文.txt')
+  })
+
+  test('非法 UTF-8 的 `filename` 落一个 U+FFFD，**不回落 latin1**', async () => {
+    const { app, service } = appOf()
+    // latin1 的 `café.txt`（`E9` 单字节，不是合法的 UTF-8 序列）。
+    const form = multipartOf([{
+      name: 'file',
+      fileNameBytes: Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x2e, 0x74, 0x78, 0x74]),
+      body: 'hello',
+    }])
+    await call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': form.contentType },
+      body: form.body,
+    })
+    // `f20.py` 同一格：JVM 落 `caf�.txt`。若有人把它改成「UTF-8 失败回落 latin1」，
+    // 这里会变成 `café.txt` —— 与 JVM 的库不一致，所以这一条要红。
+    expect(service.uploads[0]?.name).toBe('caf\uFFFD.txt')
+    expect(service.uploads[0]?.name).toBe('caf�.txt')
+  })
+
+  test('`filename*`（RFC 5987）不解析：只发它是 400，与 `filename` 同发时用 `filename`', async () => {
+    const { app, service } = appOf()
+    const bodyOf = (disposition: string): { body: Uint8Array; contentType: string } => {
+      const boundary = 'probe-boundary'
+      const body = new Uint8Array([
+        ...encoder.encode(`--${boundary}\r\n`),
+        ...encoder.encode(`Content-Disposition: ${disposition}\r\n\r\n`),
+        ...encoder.encode('hello'),
+        ...encoder.encode(`\r\n--${boundary}--\r\n`),
+      ])
+      return { body, contentType: `multipart/form-data; boundary=${boundary}` }
+    }
+    const both = bodyOf('form-data; name="file"; filename="fallback.txt"; filename*=UTF-8\'\'%E4%B8%AD%E6%96%87.txt')
+    await call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': both.contentType },
+      body: both.body,
+    })
+    // `f20.py` 实测：Ktor 只认 `filename`，`filename*` 被忽略。
+    expect(service.uploads[0]?.name).toBe('fallback.txt')
+
+    const starOnly = bodyOf("form-data; name=\"file\"; filename*=UTF-8''%E4%B8%AD%E6%96%87.txt")
+    expect(await failureOf(call(app, '/infra/file/upload', {
+      method: 'POST',
+      headers: { 'content-type': starOnly.contentType },
+      body: starOnly.body,
+    }))).toEqual({
+      kind: 'validation',
+      status: 400,
+      message: '文件附件不能为空且只能上传一个文件',
+    })
+    // 只发 `filename*` 的 part 不算文件 part，服务一次没被调用。
+    expect(service.uploads).toHaveLength(1)
   })
 
   test('非 multipart 请求体', async () => {
