@@ -48,6 +48,19 @@ export { SmsWriteService } from './service/sms-write.ts'
 export type { SmsWriteViewOf } from './service/sms-write.ts'
 export { SmsService } from './service/sms-service.ts'
 export type { SendCommandInput } from './service/sms-service.ts'
+/**
+ * 验证码的发送与核销（`SmsCodeStore.kt` 的同构翻译）。
+ *
+ * **为什么必须出包**：`system-auth` 的三条短信认证端点注入它 —— 事务边界由
+ * 调用方（`AuthSmsService`）开，本类只收 `session`。把它藏在本包里会让
+ * `system-auth` 只能自己再写一份「60s 间隔 / 每日 10 条 / 5 分钟过期 / 已用」
+ * 的判据，而那四条的实测出处只在这里。
+ *
+ * 它与 `contract.ts` 的分工：`contract.ts` 是**向平台声明的能力**（模型名、
+ * 业务码、场景枚举），本类是**实现**。`system-auth` 两边都要 —— 场景枚举与
+ * 业务码从 `contract.ts` 走 `export *`，类从这里逐条点名。
+ */
+export { SmsCodeStore } from './service/sms-code-store.ts'
 export {
   SMS_CALLBACK_ROUTE_KEY,
   SMS_CHANNEL_ROUTE_KEY,

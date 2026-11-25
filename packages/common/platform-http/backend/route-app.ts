@@ -100,6 +100,42 @@ export const ROUTE_ORIGINAL_METHOD: unique symbol = Symbol.for(
 )
 
 /**
+ * 客户端的**套接字对端地址**（Kotlin `call.request.origin.remoteHost` 的同义词）。
+ *
+ * ## 为什么它必须是一条独立通道，不能从请求头拼
+ *
+ * JVM 侧的取法只有一处，三次实测（`/root/wt-probe/sms/p4.py`）：
+ *
+ * | 客户端发的头 | JVM 落库的 `used_ip` |
+ * | --- | --- |
+ * | 什么都不带 | `172.16.1.1` |
+ * | `X-Forwarded-For: 9.9.9.9` | `172.16.1.1` |
+ * | `X-Real-IP: 8.8.8.8` | `172.16.1.1` |
+ * | 两个都给 | `172.16.1.1` |
+ *
+ * `172.16.1.1` 是 docker 网桥（socket 对端），四个头一个都没被采信 ——
+ * `impl-web-ktor` 没装 `XForwardedHeaders`（全仓 grep 为零命中）。
+ * 所以这里**也不能**退回到「`X-Forwarded-For` → `X-Real-IP` → 对端」那条链：
+ * 那条链是 `SystemLogStarter.userIp()` 的取法（日志模块自己的口径），
+ * 与认证模块的 `origin.remoteHost` 是**两套**判据。混用时,一个能伪造的头会让
+ * 「验证码风控」看到攻击者填的 IP。
+ *
+ * ## 为什么要带上「这是 JVM 的缺陷」这句话
+ *
+ * 反代（Caddy）后面，socket 对端恒为代理地址，JVM 与这里都会记成同一个值。
+ * 那是 Kotlin 的既有行为，本轮照抄而不是顺手修 —— 「修」在这里等于给风控换一套
+ * 数据来源，而风控阈值是按旧口径定的。台账按「有意保留」记账。
+ *
+ * ## 通道
+ *
+ * 值由**监听器**（`Bun.serve` 的 `fetch(request, server)` 里 `server.requestIP(request)`）
+ * 取得，经 `app.http.handleRequest(request, clientIp)` → 适配器 →
+ * {@link RouteAppRequest.clientIp} 一路传到本符号，处理器用 {@link clientIpOf} 取。
+ * 不走请求头：那是客户端能伪造的通道，而这一位的全部用途是「这条请求从哪来」。
+ */
+export const ROUTE_CLIENT_IP: unique symbol = Symbol.for("zjarlin.platform-http.client-ip")
+
+/**
  * 「这条响应是 `onError` 造的」的响应头标记。
  *
  * ## 为什么不能靠 `Content-Type: application/json` 判
@@ -267,6 +303,16 @@ export interface RouteAppRequest<Ctx extends RouteHttpContext = RouteHttpContext
    */
   readonly context: Ctx
   /**
+   * 客户端的套接字对端地址；`null` 表示「这个宿主拿不到」（进程内直接 `handle()`
+   * 的用例、没有 socket 的桌面壳）。
+   *
+   * 缺省（`undefined`）与 `null` 分开：前者是「没传这条通道」，后者是「问了、确实没有」。
+   * 缺省时 {@link forwardedRequest} 不挂符号，`clientIpOf()` 也回 `null` —— 两条
+   * 路殊途同归是有意的（调用点不必区分），但类型上保留差别，免得将来有人把
+   * 「没接这条线」当成「客户端地址为空」去排障。
+   */
+  readonly clientIp?: string | null
+  /**
    * 适配器**改写方法之前**的那个方法（目前只有 `'HEAD'` 一种来源）。
    *
    * 缺省表示「没被改写」—— 那不是「等于 `request.method`」的另一种写法，
@@ -412,7 +458,7 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
     __routeApp: true,
     routeKey,
     routes: mergeRoutes(routesOf(app), reserved ?? []),
-    async handle({ request, path, query, context, originalMethod }: RouteAppRequest<Ctx>) {
+    async handle({ request, path, query, context, originalMethod, clientIp }: RouteAppRequest<Ctx>) {
       // 原始查询串**原样**转发，不重新序列化。
       //
       // 这一步不是省事：`new URLSearchParams(query.toString())` 会重新编码，
@@ -448,7 +494,7 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
       const raw = wantsBytes ? "" : await readRawBody(request)
       const bytes = wantsBytes ? await readRawBytes(request) : undefined
       const response = await app.handle(
-        forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod),
+        forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod, clientIp),
       )
 
       /**
@@ -949,6 +995,28 @@ export function originalMethodOf(request: Request): string {
 }
 
 /**
+ * 这条请求的客户端**套接字对端地址**。
+ *
+ * 两个可能的来源，按可信度排：
+ *
+ * 1. {@link ROUTE_CLIENT_IP} 符号（监听器给的真值）；
+ * 2. `null` —— 「这个宿主拿不到」。
+ *
+ * **没有第三条**「从请求头猜」：见 {@link ROUTE_CLIENT_IP} 里那四条实测，
+ * JVM 一个头都不采信。给一个 `X-Forwarded-For` 的兜底会让「同一份代码在
+ * 反代后面记录代理 IP、在直连时记录真实 IP」这件事变成**静默的**行为差异，
+ * 而风控阈值与审计都是按前者定的。
+ *
+ * 调用方拿到 `null` 时应当写空串而不是抛错：JVM 侧的
+ * `system_sms_code.create_ip` 是 NOT NULL，`''` 是唯一不改变写入形状的替身
+ * （把一条「发一条验证码」变成 500 的代价远大于少一个 IP）。
+ */
+export function clientIpOf(request: Request): string | null {
+  const value = (request as unknown as Record<symbol, unknown>)[ROUTE_CLIENT_IP]
+  return typeof value === "string" ? value : null
+}
+
+/**
  * 原始方法是不是 `HEAD`。
  *
  * 与 `request.method === "HEAD"` **不等价**：后者在本层恒为假（适配器已经重派成
@@ -1052,6 +1120,7 @@ function forwardedRequest(
   context: RouteHttpContext,
   bytes: Uint8Array | undefined,
   originalMethod: string | undefined,
+  clientIp: string | null | undefined,
 ): Request {
   const headers = new Headers(source.headers)
   // 正文走 `RAW_BODY` / `RAW_BYTES` 两条符号通道，转发出去的 `Request` **没有 body**，
@@ -1080,6 +1149,12 @@ function forwardedRequest(
   // 「上传了一个 0 字节文件」。
   carrier[RAW_BYTES] = bytes
   carrier[ROUTE_ORIGINAL_METHOD] = originalMethod
+  // 客户端地址：只在**给了**的时候挂（`undefined` = 这条通道没接，见
+  // `RouteAppRequest.clientIp` 的说明）。显式 `null` 也挂，行为上等价于不挂，
+  // 但让「问了没有」与「没问」在调试时能分开看。
+  if (clientIp !== undefined) {
+    carrier[ROUTE_CLIENT_IP] = clientIp
+  }
   return forwarded
 }
 

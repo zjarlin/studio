@@ -104,7 +104,18 @@ export type LegacyRouteSource = LegacyRouteModule | RouteApp
 export class LegacyHttpApplication {
   constructor(private readonly options: LegacyAppOptions) {}
 
-  async handleRequest(request: Request): Promise<Response> {
+  /**
+   * 处理一条 `/admin-api/**` 请求。
+   *
+   * `clientIp` 是客户端的**套接字对端地址**，由监听器给（`Bun.serve` 的
+   * `fetch(request, server)` 里 `server.requestIP(request)`）。适配器不自己去猜：
+   * 它拿到的只有一个 `Request`，而 `Request` 上没有这个信息，从请求头拼出来的
+   * 是客户端能伪造的值（见 `platform-http` 的 `ROUTE_CLIENT_IP` 四条实测）。
+   *
+   * 缺省语义：`undefined` = 这个宿主拿不到（进程内用例、桌面壳、CLI），
+   * 需要它的事件（写 `system_sms_code.create_ip`）记空串。
+   */
+  async handleRequest(request: Request, clientIp?: string | null): Promise<Response> {
     try {
       // ① 租户请求头校验，在**路由匹配之前**。
       //
@@ -126,6 +137,7 @@ export class LegacyHttpApplication {
         isHead ? new Request(request, { method: 'GET' }) : request,
         context,
         path,
+        clientIp,
         // 原始方法要**跟着走**：重派之后处理器看到的是 `GET`，而 HEAD 与 GET 在
         // 协议上确实有不同结果（`/infra/file/content/{id}` + `Range` 时 GET 是 206、
         // HEAD 是 200，`/root/wt-probe/f18.py`）。交给 `RouteApp.handle` 的
@@ -257,6 +269,7 @@ export class LegacyHttpApplication {
     request: Request,
     context: HttpContext,
     path: string,
+    clientIp: string | null | undefined,
     originalMethod?: string,
   ): Promise<unknown> {
     return this.moduleDispatch(
@@ -264,6 +277,7 @@ export class LegacyHttpApplication {
       context,
       path,
       new URL(request.url).searchParams,
+      clientIp,
       originalMethod,
     )
   }
@@ -280,6 +294,7 @@ export class LegacyHttpApplication {
     context: HttpContext,
     path: string,
     query: URLSearchParams,
+    clientIp: string | null | undefined,
     originalMethod?: string,
   ): Promise<unknown> {
     const modules = this.options.modules ?? []
@@ -304,6 +319,7 @@ export class LegacyHttpApplication {
           path,
           query,
           context,
+          ...(clientIp === undefined ? {} : { clientIp }),
           ...(originalMethod === undefined ? {} : { originalMethod }),
           // `exactOptionalPropertyTypes` 下不能显式传 `undefined`，所以用展开。
         })

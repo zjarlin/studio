@@ -28,6 +28,19 @@ export {
 export { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 export { lenientVerifier, type PasswordPort } from './password.ts'
 export { AuthenticationServiceImpl } from './service.ts'
+/**
+ * 三条短信认证端点背后的服务（`AuthSmsServiceImpl.kt` 的同构翻译）。
+ *
+ * 出包有两个消费方，都不是宿主装配：
+ *
+ * - `controller/auth-controllers.ts` 的 `@inject(AuthSmsService)` —— 它用的就是
+ *   类自身做 token（本仓「服务用自身类做 token」那条约束），所以类必须能被点到名；
+ * - 本包的 `tests/auth-sms.test.ts` —— 真 sql.js 上的判据与回滚断言。
+ *
+ * 宿主侧**不需要**任何 `bindInstance`：`@Single()` 把 provider 登记在注解注册表里，
+ * 组合根一次 `getAll(ApiController)` 就把整条链拉起来了。
+ */
+export { AuthSmsService } from './service/auth-sms.ts'
 export {
   AUTH_CONFIG,
   AUTH_PASSWORD_PORT,
@@ -47,6 +60,7 @@ export { JwtTokenService } from './tokens.ts'
 export type {
   AuthConfig,
   AuthProfileRelation,
+  AuthSmsApi,
   AuthProfileUpdate,
   AuthRepository,
   AuthTokenConfig,

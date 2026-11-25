@@ -145,6 +145,14 @@ export interface PasswordHasher {
  */
 export interface AuthRepository {
   findByUsername(username: string): Promise<AuthUser | null>
+  /**
+   * 按手机号取用户（短信登录 / 短信重置密码 / 发码的「手机号不存在」判据）。
+   *
+   * 与 {@link findByUsername} 分开而不是加一个 `findBy(field, value)`：手机号那条
+   * 有**不同的查询语义**（同号多行时取先插入的那一行、没有 ORDER BY），把两种语义
+   * 塞进一个带参数的方法，等于让「这个参数只影响排序」这种约定无处可写。
+   */
+  findByMobile(mobile: string): Promise<AuthUser | null>
   findById(userId: number): Promise<AuthUser | null>
   updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean>
   updatePassword(userId: number, passwordHash: string): Promise<boolean>
@@ -168,3 +176,43 @@ export interface AuthTokenConfig {
 export interface AuthConfig extends AuthTokenConfig {
   readonly DEFAULT_TENANT_ID: number
 }
+
+/**
+ * 路由层要的**短信认证面**：三个方法，`AuthSmsService` 结构化满足它。
+ *
+ * ## 为什么单独抽一个接口，而不是让 `route.ts` 直接收 `AuthSmsService`
+ *
+ * `route.ts` 的工厂是**纯函数**：`authRouteApp(auth, sms)` 拿到什么就用什么，
+ * 不碰容器、不碰库。用例因此可以用「记录实现」打桩（与
+ * `system-foundation` 的 `FoundationApi`、本文件里的 `AuthRepository` 同一处置），
+ * 专门证明「协议怎么翻成语义」—— 而「语义怎么落库」由 `tests/auth-sms.test.ts`
+ * 在真 sql.js 上证明。两件事分开之后，改 SQL 不会连带改路由的期望值。
+ *
+ * 直接收类也能跑，但用例就得先造一个**真** `AuthSmsService`：它要 `Db`、
+ * `SmsCodeStore`、`AuthenticationServiceImpl` 四样注入 —— 于是一条「路由把
+ * `scene` 原样转交给服务了吗」的断言被迫开一条真库，而它一个字都不会读库。
+ *
+ * `AuthSmsService` 上的 `implements` 是这份接口的唯一防线：改了方法签名却没改
+ * 这里，编译期就红，不会等到某个用例用打桩实现时才发现它已经对不上。
+ *
+ * ## 参数为什么是 `unknown`
+ *
+ * 三个方法的入参全部是**请求体原文**（`body.mobile` / `body.code` / `body.scene`），
+ * 类型宽容度是 JVM 的行为之一（`p2.py`：`scene: 21.0` 截断成 21、`mobile: true`
+ * 先转字符串再判格式）。把它们收成 `string` / `number` 会把这段转换推到路由层，
+ * 而路由层一旦提前抛错，文案与次序就会与 Service 里的那一套分叉 —— 判据只能有一处。
+ */
+export interface AuthSmsApi {
+  /** `POST /system/auth/send-sms-code`：发一条验证码。 */
+  sendCode(mobile: unknown, scene: unknown, createIp: string): Promise<boolean>
+  /** `POST /system/auth/sms-login`：验证码登录，返回与口令登录同形的令牌对。 */
+  login(mobile: unknown, code: unknown, usedIp: string): Promise<LoginResponse>
+  /** `POST /system/auth/reset-password`：用验证码重置口令。 */
+  resetPassword(
+    mobile: unknown,
+    code: unknown,
+    password: unknown,
+    usedIp: string,
+  ): Promise<boolean>
+}
+

@@ -193,6 +193,31 @@ export class DatabaseAuthRepository implements AuthRepository {
     return row === undefined ? null : this.hydrate(row)
   }
 
+  /**
+   * 按**手机号**找用户（`/system/auth/{sms-login,reset-password}` 与
+   * `send-sms-code` 的「手机号不存在」判据）。
+   *
+   * Kotlin 对应 `AuthSmsServiceImpl.findByMobile()`：
+   * `createQuery { where(table.mobile eq mobile); select(table.fetch(SMS_AUTH_USER_FETCHER)) }.execute().firstOrNull()`。
+   *
+   * 三条实测口径（`/root/wt-probe/sms/p7.py`）：
+   *
+   * - **`firstOrNull()` 且没有 `ORDER BY`**：库里同一个 `mobile` 有两行时（实测
+   *   `13544445555` 挂了两条），回的是**先插入**的那一行。这里照抄「不排序 + 取第一行」
+   *   —— 补一个 `ORDER BY id` 会让两端在同一份脏数据上给出不同的 `userId`。
+   * - **大小写与空白都不参与**：Kotlin 侧是 `table.mobile eq mobile` 的**精确等值**，
+   *   `mobile` 已在 `requiredMobile()` 里 trim 过，所以这里也不 trim 库里的列
+   *   （`system_users.mobile` 有历史脏值 `'??'`，trim 不会让它更对）。
+   * - 用户没有 `mobile`（NULL）时永远命中不了 —— 这与「查不到」是同一件事，
+   *   两端都回「该手机号尚未注册」。
+   */
+  async findByMobile(mobile: string): Promise<AuthUser | null> {
+    const [row] = await this.userPort().list({
+      filters: [{ kind: 'equals', property: 'mobile', value: mobile }],
+    })
+    return row === undefined ? null : this.hydrate(row)
+  }
+
   async findById(userId: number): Promise<AuthUser | null> {
     // 编号以**字符串**绑定：`system_users.id` 是 `bigint`，传 JS `number` 在 sql.js 上
     // 会先舍入；而 `userId` 是从协议层来的（`String(...)` 之后 `Number()` 回来的

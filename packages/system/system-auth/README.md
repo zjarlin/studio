@@ -14,15 +14,28 @@
 | --- | --- | --- |
 | `backend/types.ts` | `AuthRepository` 等契约 | 用户快照、资料与密码写回、`PasswordVerifier` / `PasswordHasher` 端口、`AuthConfig` |
 | `backend/service.ts` | `AuthenticationServiceImpl` | 登录/刷新/注销、资料与改密编排、权限快照 |
-| `backend/database-repository.ts` | `DatabaseAuthRepository` | TypeORM 查询（PostgreSQL / sql.js 同一份实现） |
+| `backend/service/auth-sms.ts` | `AuthSmsService` | 三条短信认证端点（发码 / 验证码登录 / 重置口令）：判据、事务边界、落库 |
+| `backend/database-repository.ts` | `DatabaseAuthRepository` | ts-grm 读端口（`db.queries()` 五张有模型的表 + `db.selects()` 四张边表；写侧走 `saveNamed`） |
 | `backend/fixture-repository.ts` | `FixtureAuthRepository` | 进程内单用户夹具 |
 | `backend/password.ts` | `PasswordPort` + `lenientVerifier` | **只有端口**，不含 BCrypt 实现（见下） |
+| `backend/bun-password.ts` | `BunPasswordHasher` / `BunPasswordVerifier` | Bun 的 BCrypt 实现，走 `./bun-password` 子路径导出 |
 | `backend/context.ts` | 纯函数 | 租户头解析、调用上下文构造、`bearerToken` |
 | `backend/context-resolver.ts` | `createRequestContextResolver` | 把 `JwtTokenService` 接到适配层的 `SystemRequestContextResolver` 上 |
 | `backend/route.ts` | `authRouteApp` / `profileRouteApp` / `captchaRouteApp` | 旧协议端点，用 `defineRouteApp`（内部 `new Elysia()`）表达 |
 | `backend/bootstrap-password.ts` | `ensureBootstrapAdminPassword` | 启动门禁：只替换仍处于公开种子状态的 admin 密码 |
 
 认证是复杂业务：Service 注入 Repository，Repository 只做数据访问，不判断权限。
+
+### 两条认证通道：口令与短信
+
+`AuthenticationServiceImpl` 只做口令那一侧的编排；三条短信端点（`/system/auth/send-sms-code`、
+`/sms-login`、`/reset-password`）在 `AuthSmsService` 里，两者共用**一份**令牌签发
+（`AuthenticationServiceImpl.issueFor()`）—— 另起一份会让「注销之后短信签发的令牌仍有效」。
+
+三样东西**不要合并进 `AuthenticationServiceImpl`**：验证码的频率与每日上限
+（`SmsCodeStore`，`system-sms` 包）、事务边界（每条短信方法各开一个 `db.transaction()`，
+失败时 `used` 要回滚）、请求体通道（三条走 `receiveJsonBody`，与同 app 内四条老端点的
+`receiveObjectBody` 不同）。判据次序与实测出处见 `backend/service/auth-sms.ts` 的文件头。
 
 ### 为什么口令实现不在这个包里
 
@@ -31,8 +44,10 @@
 既能挂 `Bun.serve`、也能在没有 socket 的宿主里当处理器跑）。`Bun` 在那里是
 `undefined`，编译期看不出来，只有那条分支被真的执行时才炸 —— 而它恰好是登录入口。
 
-所以本包只声明端口，`BunPasswordVerifier` / `BunPasswordHasher` 留在
-`backend-ts/src/auth/password.ts` 由宿主注入；换运行时（wasm / 纯 JS）时本包一行不改。
+所以本包只声明端口，`BunPasswordVerifier` / `BunPasswordHasher` 放在
+`backend/bun-password.ts`，从**独立子路径** `@zjarlin/system-auth/bun-password`
+取用（不随 `./backend` barrel 出现在每个消费者的依赖图里）；装配方按运行时注入，
+换运行时（wasm / 纯 JS）时本包一行不改。
 `lenientVerifier`（把「摘要格式非法」收敛成 `false`）留在本包：那是 JVM 的**协议语义**
 （`BCrypt.verifyer().verify()` 对非法格式返回 `verified = false`），不是某种库的性格。
 

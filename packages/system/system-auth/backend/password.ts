@@ -8,8 +8,10 @@ import type { PasswordHasher, PasswordVerifier } from './types.ts'
  * 当处理器跑）。`Bun` 是宿主运行时的全局，在那里是 `undefined` ——
  * 编译期看不出来，只有那条分支被真的执行时才炸，而它恰好是登录入口。
  *
- * 所以 BCrypt 能力由宿主注入（`backend-ts/src/auth/password.ts` 用 `Bun.password`，
- * 其他运行时换成 wasm / 纯 JS 实现）。本包只声明端口与「非法摘要不抛错」这条语义要求。
+ * 所以 BCrypt 能力由装配方注入。Bun 宿主的默认实现就在本包，但从
+ * `@zjarlin/system-auth/bun-password` 这个**独立子路径**取（不随 `./backend` barrel
+ * 出现在每个消费者的依赖图里）；其他运行时换成 wasm / 纯 JS 实现。
+ * 本包只声明端口与「非法摘要不抛错」这条语义要求。
  */
 export interface PasswordPort extends PasswordVerifier, PasswordHasher {}
 

@@ -15,6 +15,7 @@
     "./port": "./frontend/host/auth.ts",
     "./shared": "./shared/session.mjs",
     "./backend": "./backend/index.ts",
+    "./bun-password": "./backend/bun-password.ts",
     "./controllers": "./backend/controllers.ts"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/system-sms-ui": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
     "@zjarlin/ts-grm-ext": "workspace:*",
     "jose": "6.1.3"

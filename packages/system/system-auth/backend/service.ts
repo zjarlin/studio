@@ -189,6 +189,18 @@ export class AuthenticationServiceImpl {
     }
   }
 
+  /**
+   * 用一份**已解析好的用户快照**签发登录令牌。
+   *
+   * 只有短信登录用得到它（`AuthSmsService`）：那条路径的用户是「按手机号查出来的」，
+   * 不走口令校验，但它签发的是**同一枚令牌**、同一份 `principalOf()` 快照 ——
+   * 两处各拼一次 `LoginPrincipal` 会让「短信登录拿到的权限少一条」这种分叉
+   * 只在其中一个入口显形。
+   */
+  async issueFor(user: AuthUser): Promise<LoginResponse> {
+    return this.issue(user)
+  }
+
   principalOf(user: AuthUser): LoginPrincipal {
     return {
       userId: user.userId,

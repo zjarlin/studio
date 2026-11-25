@@ -1,6 +1,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
 import { AuthenticationServiceImpl } from '../service.ts'
+import { AuthSmsService } from '../service/auth-sms.ts'
 import { authRouteApp, captchaRouteApp, profileRouteApp } from '../route.ts'
 
 /**
@@ -21,13 +22,28 @@ import { authRouteApp, captchaRouteApp, profileRouteApp } from '../route.ts'
 
 @Single(ApiController)
 export class AuthController extends ApiController {
-  /** `/system/auth`：登录、刷新、注销、权限信息。 */
+  /** `/system/auth`：登录、刷新、注销、权限信息，以及短信三条。 */
   readonly routeKey = '/system/auth'
   readonly routeApp: RouteApp
 
-  constructor(@inject(AuthenticationServiceImpl) private readonly auth: AuthenticationServiceImpl) {
+  /**
+   * 两个服务：口令侧 {@link AuthenticationServiceImpl}、短信侧 {@link AuthSmsService}。
+   *
+   * 它们**不是**可合并的：令牌签发（密钥、撤销表）在口令侧，短信侧只借用它的
+   * `issueFor()`；而三条短信端点的判据（频率、每日上限、核销）在短信侧。
+   * 合并任意一半都会让「短信登录的令牌跟注销后的状态不一致」或「验证码判据
+   * 与登录判据缠在一起」。
+   *
+   * 两条注入都必须**显式** `@inject`（本仓四条 DI 硬约束之一）：Cordis 的注解
+   * provider 扫描靠装饰器元数据，漏写时症状不是编译错，而是 `getAll` 抛出、
+   * 整个站点的 Controller 一起消失（全站 404）。
+   */
+  constructor(
+    @inject(AuthenticationServiceImpl) private readonly auth: AuthenticationServiceImpl,
+    @inject(AuthSmsService) private readonly sms: AuthSmsService,
+  ) {
     super()
-    this.routeApp = authRouteApp(this.auth)
+    this.routeApp = authRouteApp(this.auth, this.sms)
   }
 }
 

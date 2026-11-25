@@ -1,8 +1,10 @@
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import initSqlJs from 'sql.js'
 import {
+  AuthSmsCode,
   DictData,
   Post,
+  SmsTemplate,
   RoleMenuMapping,
   SystemDept,
   SystemMenu,
@@ -66,6 +68,15 @@ const SYSTEM_DESCRIPTORS: readonly ModelDescriptor[] = [
   grmModelOf(RoleMenuMapping),
   // 字典（部门 / 角色 / 用户的状态翻译要读；菜单侧已无 status 列）；这里**不建表**，
   // 只在描述符清单里出现 —— 见文件头「只建用得到的列」。
+  //
+  // 短信两张（`system_sms_code` / `system_sms_template`）同样是给
+  // `tests/auth-sms.test.ts` 用的：三条短信认证端点要落码、要核销，而
+  // `SmsCodeStore.send()` 发码之后还要问一次「模板存在吗」。两张表都建，
+  // 但**模板一行不插** —— 那正是 JVM 探针库的现状（`p1.py` 的 `scene=22`
+  // 成功、日志不写：模板缺失被 `sendIfTemplateExistsInSession` 吞掉）。
+  // `SmsLog` / `SmsChannel` 只在模板存在时才被读，本夹具不建。
+  grmModelOf(AuthSmsCode),
+  grmModelOf(SmsTemplate),
 ]
 
 const SCHEMA = `
@@ -106,6 +117,19 @@ CREATE TABLE system_user_role (user_id INTEGER NOT NULL, role_id INTEGER NOT NUL
 CREATE TABLE system_user_dept (user_id INTEGER NOT NULL, dept_id INTEGER NOT NULL, PRIMARY KEY (user_id, dept_id));
 CREATE TABLE system_user_post (user_id INTEGER NOT NULL, post_id INTEGER NOT NULL, PRIMARY KEY (user_id, post_id));
 CREATE TABLE role_menu_mapping (role_id INTEGER NOT NULL, menu_id INTEGER NOT NULL, PRIMARY KEY (role_id, menu_id));
+CREATE TABLE system_sms_code (
+  id INTEGER PRIMARY KEY, create_time TEXT NOT NULL, update_time TEXT,
+  creator INTEGER, updater INTEGER, tenant_id INTEGER,
+  mobile TEXT NOT NULL, code TEXT NOT NULL, create_ip TEXT NOT NULL,
+  scene INTEGER NOT NULL, today_index INTEGER NOT NULL, used INTEGER NOT NULL,
+  used_time TEXT, used_ip TEXT
+);
+CREATE TABLE system_sms_template (
+  id INTEGER PRIMARY KEY, create_time TEXT NOT NULL, update_time TEXT,
+  creator INTEGER, updater INTEGER, api_template_id TEXT, code TEXT NOT NULL,
+  content TEXT NOT NULL, name TEXT, remark TEXT, status INTEGER, type INTEGER,
+  params TEXT, channel_id INTEGER
+);
 `
 
 /**
@@ -167,6 +191,21 @@ const POSTGRES_SCHEMA: readonly string[] = [
   'CREATE TABLE system_user_dept (user_id BIGINT NOT NULL, dept_id BIGINT NOT NULL, PRIMARY KEY (user_id, dept_id))',
   'CREATE TABLE system_user_post (user_id BIGINT NOT NULL, post_id BIGINT NOT NULL, PRIMARY KEY (user_id, post_id))',
   'CREATE TABLE role_menu_mapping (role_id BIGINT NOT NULL, menu_id BIGINT NOT NULL, PRIMARY KEY (role_id, menu_id))',
+  'DROP TABLE IF EXISTS system_sms_code',
+  'DROP TABLE IF EXISTS system_sms_template',
+  `CREATE TABLE system_sms_code (
+    id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+    creator BIGINT, updater BIGINT, tenant_id BIGINT,
+    mobile VARCHAR(255) NOT NULL, code VARCHAR(255) NOT NULL, create_ip VARCHAR(64) NOT NULL,
+    scene INTEGER NOT NULL, today_index INTEGER NOT NULL, used BOOLEAN NOT NULL,
+    used_time VARCHAR(255), used_ip VARCHAR(64)
+  )`,
+  `CREATE TABLE system_sms_template (
+    id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+    creator BIGINT, updater BIGINT, api_template_id VARCHAR(255), code VARCHAR(255) NOT NULL,
+    content VARCHAR(255) NOT NULL, name VARCHAR(255), remark VARCHAR(255), status INTEGER,
+    type INTEGER, params VARCHAR(255), channel_id BIGINT
+  )`,
 ]
 
 /** 夹具打开的一条连接 + 它的回收函数。 */

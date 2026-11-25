@@ -1,11 +1,14 @@
 import {
+  clientIpOf,
   defineRouteApp,
   queryText,
+  receiveJsonBody,
   receiveObjectBody,
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
+import type { AuthSmsApi } from './types.ts'
 
 /** 三个 `routeKey`，与 Kotlin 各 Controller 的 `routeKey` 逐字一致。 */
 const AUTH_ROUTE_KEY = '/system/auth'
@@ -38,14 +41,30 @@ const CAPTCHA_ROUTE_KEY = '/system/captcha'
  * 而不是 `authenticated()`。这不是「先判 HTTP 方法再判路径」那种两处真相 ——
  * 标注就在注册那一行。
  *
- * ## 请求体
+ * ## 请求体：本文件里**两种**通道各管一半
  *
  * 三条通道必须分开（见 `platform-http` 的 `receiveObjectBody` 对照表）：
- * 认证与资料端点在 JVM 上走的是 `request.json()` 那一套，所以这里用
- * `receiveObjectBody`，**不是** `receiveJsonBody`（`receive<T>()` 的固定文案）
- * 也**不是** `receiveTextBody`（宽容那条）。
+ *
+ * | 端点 | JVM 侧 | 这里 | 判据 |
+ * | --- | --- | --- | --- |
+ * | `login` / `profile/*` | `request.json()`（旧宿主 `jsonObjectBody()`） | `receiveObjectBody` | 空体 → `JSON 格式非法`，字面量 `null` → 交给调用方判 |
+ * | `send-sms-code` / `sms-login` / `reset-password` | `call.receive<…Command>()` | `receiveJsonBody` | 空体 / 不带 `Content-Type` / `text/plain` / 字面量 `null` / 数组 → 一律 `400 请求体缺失、格式错误或 Content-Type 不受支持` |
+ *
+ * 这条差异**不是**风格问题，是 `/root/wt-probe/sms/p1.py` 逐条打出来的：
+ * 三条短信端点用 `text/plain` 提交合法 JSON、或干脆不带头，JVM 回的都是
+ * 上面那句固定文案；同一份请求打到 `login` 上则是 200。合成一条通道会让其中
+ * 三条端点的文案变掉，而前端按文案分支。
+ *
+ * ## 客户端地址
+ *
+ * 三条短信端点要写 `create_ip` / `used_ip`，取自 `clientIpOf(request)`
+ * —— 监听器给的**套接字对端**，经适配器挂到转发请求的符号上（handler 的入参里
+ * **没有** `clientIp` 字段：`defineRouteApp` 的 `derive` 只暴露
+ * `context` / `rawBody` / `rawBytes`，地址是 `Request` 上的符号）。取不到时传空串而不是跳过：`system_sms_code.create_ip`
+ * 是 NOT NULL，为了少一个 IP 把「发一条验证码」变成 500 不划算 —— 详见
+ * `service/auth-sms.ts` 的类注释。
  */
-export function authRouteApp(auth: AuthenticationServiceImpl): RouteApp {
+export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): RouteApp {
   return defineRouteApp(AUTH_ROUTE_KEY, (app) =>
     app
       // 登录：`body.username` / `body.password` 原样交给 Service，由它做
@@ -72,8 +91,62 @@ export function authRouteApp(auth: AuthenticationServiceImpl): RouteApp {
       .post('/logout', ({ context }) => auth.revoke(context.accessToken ?? null))
       // 权限信息：userId 只认上下文里的主体，不接受查询参数。
       .get('/get-permission-info', ({ context }) =>
-        auth.permissionInfo(requirePrincipalOf(context).userId)),
+        auth.permissionInfo(requirePrincipalOf(context).userId))
+      // 以下三条是**短信认证**：Kotlin 侧与上面四条同属一个 `AuthController`
+      // （`installAuthEndpoints` 里挨着注册），所以留在同一个 app、同一个 `routeKey`。
+      // 服务不同（`AuthSmsServiceImpl`），但路由归属不分家 —— 拆成第二个 Controller
+      // 会让「`/system/auth` 下有几条端点」这件事又变成两处真相。
+      //
+      // `.post('/send-sms-code')`：`mobile` / `scene` **原样**交给服务，路由层不判空、
+      // 不判格式。判据顺序是可见行为（`p1.py`：先「手机号不能为空」再「格式不正确」
+      // 再「不支持的短信发送场景」），在路由层预判会让次序取决于参数求值顺序。
+      .post(
+        '/send-sms-code',
+        ({ rawBody, request }) => {
+          const body = smsBody(rawBody, request)
+          return sms.sendCode(body.mobile, body.scene, clientIpOf(request) ?? '')
+        },
+        // 匿名：登录页在**没有令牌**时就要发码（注册场景 22 更是「还没有这个用户」）。
+        { detail: { anonymous: true } },
+      )
+      .post(
+        '/sms-login',
+        ({ rawBody, request }) => {
+          const body = smsBody(rawBody, request)
+          return sms.login(body.mobile, body.code, clientIpOf(request) ?? '')
+        },
+        { detail: { anonymous: true } },
+      )
+      .post(
+        '/reset-password',
+        ({ rawBody, request }) => {
+          const body = smsBody(rawBody, request)
+          return sms.resetPassword(
+            body.mobile,
+            body.code,
+            body.password,
+            clientIpOf(request) ?? '',
+          )
+        },
+        // 匿名：忘记密码时用户手上没有令牌 —— 这条端点的**全部**凭据是短信验证码。
+        { detail: { anonymous: true } },
+      ),
   )
+}
+
+/**
+ * 三条短信端点的请求体：`call.receive<T>()` 那一套严格判据。
+ *
+ * 单独一个函数而不是三处 `receiveJsonBody(rawBody, …)`：解析要拿 `Content-Type`，
+ * 而它是**头部**而不是 `rawBody` 的一部分 —— 三个调用点各拼一遍，漏一个就会让
+ * 那条端点在缺头时从 400 变成 200。名字里带 `sms` 是刻意的：本文件里另有三条
+ * 端点走 `receiveObjectBody`，两套判据长得像，混用不会报错、只会悄悄改文案。
+ */
+function smsBody(
+  rawBody: string,
+  request: Request,
+): Readonly<Record<string, unknown>> {
+  return receiveJsonBody(rawBody, request.headers.get('content-type'))
 }
 
 /**

@@ -18,6 +18,10 @@ export class FixtureAuthRepository implements AuthRepository {
     return username === this.user.username ? this.user : null
   }
 
+  async findByMobile(mobile: string): Promise<AuthUser | null> {
+    return this.user.mobile === mobile ? this.user : null
+  }
+
   async findById(userId: number): Promise<AuthUser | null> {
     return userId === this.user.userId ? this.user : null
   }

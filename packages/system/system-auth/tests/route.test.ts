@@ -8,7 +8,14 @@ import {
   profileRouteApp,
 } from '../backend/index.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
-import type { AuthConfig, AuthUser, PasswordHasher, PasswordVerifier } from '../backend/types.ts'
+import type {
+  AuthConfig,
+  AuthSmsApi,
+  AuthUser,
+  LoginResponse,
+  PasswordHasher,
+  PasswordVerifier,
+} from '../backend/types.ts'
 
 /**
  * 认证端点的路由层用例。
@@ -74,6 +81,59 @@ function service(): AuthenticationServiceImpl {
   )
 }
 
+/**
+ * 短信认证面的**记录实现**（照 `system-foundation` 的 `FoundationApi` 那一套）。
+ *
+ * 路由层要证明的只有一件事：`body.mobile` / `body.scene` / `body.code` /
+ * `body.password` 与**客户端地址**是不是原样、按位交给了服务。判据（格式、次序、
+ * 落库、回滚）全在 `tests/auth-sms.test.ts` 的真库上证明 —— 那两件事分开之后，
+ * 改 SQL 不必跟着改这里的期望值。
+ *
+ * 返回 `true` / 一枚假令牌而不是 `undefined`：Handler 的返回值就是响应体，
+ * 打桩回 `undefined` 会让「路由真的把结果交回去了吗」这条断言变成空断言。
+ */
+function recordingSms() {
+  const calls: {
+    sendCode: { mobile: unknown; scene: unknown; createIp: string }[]
+    login: { mobile: unknown; code: unknown; usedIp: string }[]
+    resetPassword: { mobile: unknown; code: unknown; password: unknown; usedIp: string }[]
+  } = { sendCode: [], login: [], resetPassword: [] }
+
+  const api: AuthSmsApi = {
+    async sendCode(mobile: unknown, scene: unknown, createIp: string): Promise<boolean> {
+      calls.sendCode.push({ mobile, scene, createIp })
+      return true
+    },
+    async login(mobile: unknown, code: unknown, usedIp: string): Promise<LoginResponse> {
+      calls.login.push({ mobile, code, usedIp })
+      return { userId: 9, accessToken: 'sms-access', refreshToken: 'sms-refresh', expiresTime: 1_800_000_000_000 }
+    },
+    async resetPassword(
+      mobile: unknown,
+      code: unknown,
+      password: unknown,
+      usedIp: string,
+    ): Promise<boolean> {
+      calls.resetPassword.push({ mobile, code, password, usedIp })
+      return true
+    },
+  }
+  return { calls, api }
+}
+
+/** 一份共享的记录实现：多数用例只关心「命中了吗」，不关心调用次数。 */
+const SMS = recordingSms()
+
+/**
+ * `/system/auth` 的路由表。
+ *
+ * 第二参恒为打桩 —— `AuthController` 那条真实路径在
+ * `tests/controllers.test.ts`（`routeKey` 与 `routeApp` 的接线）与宿主契约用例里。
+ */
+function authApp(auth: AuthenticationServiceImpl = service()): RouteApp {
+  return authRouteApp(auth, SMS.api)
+}
+
 const ANONYMOUS: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
 
 const AUTHENTICATED: HttpContext = {
@@ -131,11 +191,16 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; s
 describe('认证路由：匿名标注来自注册那一行', () => {
   test('login / refresh-token 标了 anonymous，其余端点没有', () => {
     const auth = service()
-    expect(authRouteApp(auth).routes).toEqual([
+    expect(authApp(auth).routes).toEqual([
       { method: 'POST', path: '/system/auth/login', anonymous: true },
       { method: 'POST', path: '/system/auth/refresh-token', anonymous: true },
       { method: 'POST', path: '/system/auth/logout' },
       { method: 'GET', path: '/system/auth/get-permission-info' },
+      // 短信三条：匿名标注来自注册那一行，且**必须**有 —— JVM 快照里它们的
+      // POST 匿名都是 `200|400`（不是 401），少了标注会变成 401。
+      { method: 'POST', path: '/system/auth/send-sms-code', anonymous: true },
+      { method: 'POST', path: '/system/auth/sms-login', anonymous: true },
+      { method: 'POST', path: '/system/auth/reset-password', anonymous: true },
     ])
     expect(profileRouteApp(auth).routes).toEqual([
       { method: 'GET', path: '/system/user/profile/get' },
@@ -163,7 +228,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
 
 describe('认证路由：匿名可登录，受保护端点要主体', () => {
   test('匿名上下文能调 login，并返回令牌', async () => {
-    const result = await call(authRouteApp(service()), '/system/auth/login', {
+    const result = await call(authApp(), '/system/auth/login', {
       method: 'POST',
       raw: JSON.stringify({ username: 'operator', password: 'secret' }),
       contentType: 'application/json',
@@ -178,7 +243,7 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
   })
 
   test('匿名上下文调受保护端点是 401「未登录或令牌已失效」', async () => {
-    const error = await rejectionOf(call(authRouteApp(service()), '/system/auth/get-permission-info', {
+    const error = await rejectionOf(call(authApp(), '/system/auth/get-permission-info', {
       context: ANONYMOUS,
     }))
     expect(error).toMatchObject({ kind: 'authentication', status: 401, message: '未登录或令牌已失效' })
@@ -186,7 +251,7 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
 
   test('已登录上下文能读权限快照与个人资料', async () => {
     const auth = service()
-    const permission = await call(authRouteApp(auth), '/system/auth/get-permission-info', {
+    const permission = await call(authApp(auth), '/system/auth/get-permission-info', {
       context: AUTHENTICATED,
     }) as { user: { id: number }; permissions: string[] }
     expect(permission.user.id).toBe(7)
@@ -199,7 +264,7 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
   })
 
   test('refresh-token 走查询参数，缺失时报「刷新令牌不能为空」', async () => {
-    const app = authRouteApp(service())
+    const app = authApp()
     const error = await rejectionOf(call(app, '/system/auth/refresh-token', {
       method: 'POST',
       context: ANONYMOUS,
@@ -208,7 +273,7 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
   })
 
   test('注销读上下文里的访问令牌，不接受请求体传入', async () => {
-    const result = await call(authRouteApp(service()), '/system/auth/logout', {
+    const result = await call(authApp(), '/system/auth/logout', {
       method: 'POST',
       context: { ...AUTHENTICATED, accessToken: null },
     })
@@ -227,7 +292,7 @@ describe('认证路由：请求体判据是 request.json() 那一套', () => {
    * `请求体缺失、格式错误或 Content-Type 不受支持` —— 前端按文案分支的地方会误判。
    */
   test('空体是 JSON 格式非法，不是「请求体缺失」', async () => {
-    const error = await rejectionOf(call(authRouteApp(service()), '/system/auth/login', {
+    const error = await rejectionOf(call(authApp(), '/system/auth/login', {
       method: 'POST',
       context: ANONYMOUS,
     }))
@@ -235,7 +300,7 @@ describe('认证路由：请求体判据是 request.json() 那一套', () => {
   })
 
   test('text/plain 也照样解析（receiveObjectBody 不看 Content-Type）', async () => {
-    const result = await call(authRouteApp(service()), '/system/auth/login', {
+    const result = await call(authApp(), '/system/auth/login', {
       method: 'POST',
       raw: JSON.stringify({ username: 'operator', password: 'secret' }),
       contentType: 'text/plain',
@@ -245,7 +310,7 @@ describe('认证路由：请求体判据是 request.json() 那一套', () => {
   })
 
   test('字面量 null 与非对象都归到「请求必须是 JSON 对象」', async () => {
-    const app = authRouteApp(service())
+    const app = authApp()
     for (const raw of ['null', '[]', '123', '"str"', 'true']) {
       const error = await rejectionOf(call(app, '/system/auth/login', {
         method: 'POST',
@@ -258,13 +323,116 @@ describe('认证路由：请求体判据是 request.json() 那一套', () => {
   })
 
   test('坏 JSON 是 JSON 格式非法', async () => {
-    const error = await rejectionOf(call(authRouteApp(service()), '/system/auth/login', {
+    const error = await rejectionOf(call(authApp(), '/system/auth/login', {
       method: 'POST',
       raw: '{"username":',
       contentType: 'application/json',
       context: ANONYMOUS,
     }))
     expect(error.message).toBe('JSON 格式非法')
+  })
+})
+
+describe('认证路由：三条短信端点把原文与地址原样转交', () => {
+  /**
+   * `call()` 不传 `clientIp`，这里给它加一条入口：地址是**监听器给的套接字对端**，
+   * 只能由 `RouteApp.handle({ …clientIp })` 这条通道进来（handler 的入参里没有
+   * 这个字段，见 `backend/route.ts` 的注释）。
+   */
+  async function callWithIp(
+    app: RouteApp,
+    path: string,
+    body: string,
+    init: { contentType?: string; clientIp?: string | null } = {},
+  ): Promise<unknown> {
+    const headers: Record<string, string> = {}
+    if (init.contentType !== undefined) headers['content-type'] = init.contentType
+    const request = new Request(`http://localhost/admin-api${path}`, {
+      method: 'POST',
+      headers,
+      body,
+    })
+    return await app.handle({
+      request,
+      path,
+      query: new URL(request.url).searchParams,
+      context: ANONYMOUS,
+      ...(init.clientIp === undefined ? {} : { clientIp: init.clientIp }),
+    })
+  }
+
+  test('send-sms-code：mobile / scene 原样交服务，clientIp 从套接字对端来', async () => {
+    const sms = recordingSms()
+    const app = authRouteApp(service(), sms.api)
+    const result = await callWithIp(
+      app,
+      '/system/auth/send-sms-code',
+      JSON.stringify({ mobile: '13900000001', scene: 22 }),
+      { contentType: 'application/json', clientIp: '172.16.1.7' },
+    )
+    expect(result).toBe(true)
+    // `scene` 保持**数字**原样：类型宽容度（`21.0` 截断、`"abc"` 是 400）由
+    // Service 里那条 `legacyBodyInt` 负责，路由层提前 `Number()` 会把它变成 400。
+    expect(sms.calls.sendCode).toEqual([
+      { mobile: '13900000001', scene: 22, createIp: '172.16.1.7' },
+    ])
+  })
+
+  test('sms-login：mobile / code 交服务；拿不到地址时写空串而不是跳过', async () => {
+    const sms = recordingSms()
+    const app = authRouteApp(service(), sms.api)
+    const result = await callWithIp(
+      app,
+      '/system/auth/sms-login',
+      JSON.stringify({ mobile: '13900000001', code: '123456' }),
+      { contentType: 'application/json' },
+    )
+    expect(result).toMatchObject({ accessToken: 'sms-access', userId: 9 })
+    // 空串而不是 `null` / 缺键：`system_sms_code.used_ip` 允许 NULL，
+    // 但 `create_ip` 是 NOT NULL —— 两条端点共用同一套取值口径才不会有第三种写法。
+    expect(sms.calls.login).toEqual([
+      { mobile: '13900000001', code: '123456', usedIp: '' },
+    ])
+  })
+
+  test('reset-password：mobile / code / password 三个参数都在，次序不能换', async () => {
+    const sms = recordingSms()
+    const app = authRouteApp(service(), sms.api)
+    const result = await callWithIp(
+      app,
+      '/system/auth/reset-password',
+      JSON.stringify({ mobile: '13900000001', code: '123456', password: 'newpass' }),
+      { contentType: 'application/json', clientIp: '10.0.0.2' },
+    )
+    expect(result).toBe(true)
+    expect(sms.calls.resetPassword).toEqual([
+      { mobile: '13900000001', code: '123456', password: 'newpass', usedIp: '10.0.0.2' },
+    ])
+  })
+
+  test('三条端点的请求体走 receiveJsonBody：缺 Content-Type 时是那句固定文案', async () => {
+    const sms = recordingSms()
+    const app = authRouteApp(service(), sms.api)
+    const body = JSON.stringify({ mobile: '13900000001', scene: 22, code: '1', password: 'abcd' })
+    for (const path of [
+      '/system/auth/send-sms-code',
+      '/system/auth/sms-login',
+      '/system/auth/reset-password',
+    ]) {
+      // 不带 `Content-Type`：JVM 的 `call.receive<T>()` 直接 400（`p1.py` 实测）。
+      // 若这里退回 `receiveObjectBody`（`request.json()` 那条通道），同一个请求
+      // 会变成 200 —— 文案变了，前端按文案分支，所以必须逐条钉住。
+      const error = await rejectionOf(callWithIp(app, path, body).then((value) => {
+        if (value !== NOT_HANDLED) throw value
+        return value
+      }))
+      expect({ path, message: error.message }).toEqual({
+        path,
+        message: '请求体缺失、格式错误或 Content-Type 不受支持',
+      })
+    }
+    // 一条都没进 Service：形状判在路由层，业务层不该看到半成品。
+    expect(sms.calls).toEqual({ sendCode: [], login: [], resetPassword: [] })
   })
 })
 
@@ -280,7 +448,7 @@ describe('认证路由：业务校验错误的文案与类别', () => {
    * 它的传递链路由 `platform-http` 的 `ROUTE_BUSINESS_CODE` 用例守住。
    */
   test('账号不存在是 validation，不是 authentication', async () => {
-    const error = await rejectionOf(call(authRouteApp(service()), '/system/auth/login', {
+    const error = await rejectionOf(call(authApp(), '/system/auth/login', {
       method: 'POST',
       raw: JSON.stringify({ username: 'ghost', password: 'secret' }),
       contentType: 'application/json',
@@ -294,7 +462,7 @@ describe('认证路由：业务校验错误的文案与类别', () => {
   })
 
   test('缺失账号/密码各报各的文案，且都在口令校验之前', async () => {
-    const app = authRouteApp(service())
+    const app = authApp()
     for (const [body, message] of [
       [{ password: 'secret' }, '登录账号不能为空'],
       [{ username: 'operator' }, '密码不能为空'],
