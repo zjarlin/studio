@@ -275,6 +275,8 @@ export const IotDriverBinding = defineEntity(
   [],
   {
     id: { type: 'bigint', primary: true },
+    createTime: { type: 'varchar', name: 'create_time' },
+    updateTime: { type: 'varchar', name: 'update_time', nullable: true },
     tenantId: { type: 'bigint', name: 'tenant_id', nullable: true },
     deleted: { type: 'integer', default: 0 },
     status: { type: 'integer', default: 1 },
@@ -291,6 +293,8 @@ export const IotThingBinding = defineEntity(
   [],
   {
     id: { type: 'bigint', primary: true },
+    createTime: { type: 'varchar', name: 'create_time' },
+    updateTime: { type: 'varchar', name: 'update_time', nullable: true },
     tenantId: { type: 'bigint', name: 'tenant_id', nullable: true },
     deleted: { type: 'integer', default: 0 },
     status: { type: 'integer', default: 1 },

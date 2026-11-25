@@ -34,7 +34,7 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
 import type { AssemblyConfiguration, AssemblyOperationInput } from '../../shared/index.ts'
-import { allDrivers } from '../driver-catalog.ts'
+import { visibleDrivers } from '../driver-catalog.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { EffectiveModelService } from '../service/effective-model-service.ts'
@@ -127,7 +127,7 @@ export class AssemblyController {
       })
       .get('/assembly/capabilities', ({ context }) => {
         requirePrincipalOf(context)
-        return { drivers: allDrivers() }
+        return { drivers: visibleDrivers() }
       })
       // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
       .get('/assembly/connections', ({ context }) => {

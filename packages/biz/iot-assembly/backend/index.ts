@@ -28,10 +28,12 @@ export { OperationExecutionService } from './service/operation-execution-service
 export type { OperationKind, OperationDbConnection } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
 export { BindingPageService } from './service/binding-page-service.ts'
+export { BindingWriteService } from './service/binding-write-service.ts'
+export type { BindingKind, BindingWriteInput, SavedId } from './service/binding-write-service.ts'
 export type { ComponentDbConnection } from './service/component-catalog-service.ts'
 export type { AssemblyDbConnection } from './service/assembly-view-service.ts'
 export type { EffectiveModelDbConnection } from './service/effective-model-service.ts'
-export { allDrivers } from './driver-catalog.ts'
+export { allDrivers, visibleDrivers } from './driver-catalog.ts'
 export { listCapabilities, genericSchemas } from './capability-catalog.ts'
 // worker 实现刻意不从这里导出：本入口会进浏览器产物，而 plc4x-ts 依赖 node:net。
 // 独立进程请从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。

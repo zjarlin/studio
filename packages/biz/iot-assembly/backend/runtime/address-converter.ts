@@ -13,7 +13,7 @@
  */
 import type { PlcDataFormat, PlcDataType, PlcTag } from '@zjarlin/plc4x-ts/shared'
 import type { PropertyConfiguration } from '../../shared/index.ts'
-import { byteOrderToFormat, type PlcProtocol } from './driver-mapping.ts'
+import { byteOrderToFormat, PLC4X_PROTOCOLS, type PlcProtocol } from './driver-mapping.ts'
 
 export type AddressDirection = 'read' | 'write'
 
@@ -36,27 +36,59 @@ export interface ConvertedPoint {
 }
 
 const NUMERIC_TYPES = [
-  'BOOL', 'BYTE', 'WORD', 'DWORD', 'LWORD', 'SINT', 'USINT', 'INT', 'UINT',
-  'DINT', 'UDINT', 'LINT', 'ULINT', 'REAL', 'LREAL',
+  'BOOL', 'BOOLEAN', 'BYTE', 'WORD', 'DWORD', 'LWORD', 'SINT', 'USINT', 'INT', 'UINT',
+  'INT16', 'UINT16', 'INT32', 'UINT32', 'INT64', 'UINT64',
+  'DINT', 'UDINT', 'LINT', 'ULINT', 'REAL', 'FLOAT', 'FLOAT32', 'LREAL', 'FLOAT64', 'DOUBLE',
 ] as const
 
 const TYPE_MAP: Readonly<Record<string, PlcDataType>> = {
   BOOL: 'bool',
+  BOOLEAN: 'bool',
   BYTE: 'byte',
   USINT: 'byte',
   SINT: 'byte',
   WORD: 'uint16',
   INT: 'int16',
+  INT16: 'int16',
   UINT: 'uint16',
+  UINT16: 'uint16',
   DWORD: 'uint32',
   DINT: 'int32',
+  INT32: 'int32',
   UDINT: 'uint32',
+  UINT32: 'uint32',
   LWORD: 'uint64',
   LINT: 'int64',
+  INT64: 'int64',
   ULINT: 'uint64',
+  UINT64: 'uint64',
   REAL: 'float',
+  FLOAT: 'float',
+  FLOAT32: 'float',
   LREAL: 'double',
+  FLOAT64: 'double',
+  DOUBLE: 'double',
   STRING: 'string',
+}
+
+/** 与 plc4x-ts 的设备/区表保持一致；漏一个会静默读错区，多一个也不会被驱动拒绝。 */
+const MELSEC_BIT_AREAS = new Set(['M', 'X', 'Y', 'SM', 'S', 'L', 'F', 'V', 'B', 'SB', 'DX', 'DY', 'TS', 'TC', 'SS', 'SC', 'CS', 'CC'])
+const MELSEC_WORD_AREAS = new Set(['D', 'SD', 'W', 'SW', 'R', 'Z', 'ZR', 'TN', 'SN', 'CN'])
+const MELSEC_HEX_AREAS = new Set(['X', 'Y', 'B', 'SB', 'DX', 'DY', 'W', 'SW'])
+const OMRON_AREAS = new Set(['CIO', 'W', 'H', 'A', 'D', 'EM', 'T', 'CNT'])
+const OMRON_ALIASES: Readonly<Record<string, string>> = {
+  C: 'CIO', WR: 'W', HR: 'H', AR: 'A', DM: 'D', E: 'EM', TIM: 'T',
+}
+const GE_WORD_AREAS = new Set(['R', 'AI', 'AQ'])
+const GE_BIT_AREAS = new Set(['I', 'Q', 'M', 'T', 'S', 'G', 'SA', 'SB', 'SC'])
+
+/** 读取平台地址 `{}` 选项里的整数，如 `{station: 2}`。 */
+function addressOption(options: string | undefined, name: string): number | undefined {
+  for (const item of (options ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
+    const pair = /^([a-z][\w-]*):\s*(\d+)$/i.exec(item)
+    if (pair?.[1]?.toLowerCase() === name) return Number(pair[2])
+  }
+  return undefined
 }
 
 const MODBUS_AREA: Readonly<Record<string, string>> = {
@@ -174,21 +206,22 @@ function convertS7(text: string, direction: AddressDirection): ConvertedPoint {
   if (match === null) {
     throw new AddressConversionError(`无法识别的 S7 地址：${text}（示例：%DB1.DBW0:INT / %M20.1:BOOL）`)
   }
-  const typeName = String(match[db === null ? 5 : 6] ?? '')
+  // 两种写法的分组：1=区(DB 时为块号)，2=偏移，3=位号，4=数组上界，5=类型。
+  const typeName = String(match[5] ?? '')
   if (!(NUMERIC_TYPES as readonly string[]).includes(typeName)) {
     throw new AddressConversionError(`S7 地址的数据类型不受支持：${typeName}`)
   }
-  const bitText = db === null ? match[3] : match[4]
+  const bitText = match[3]
   if (bitText !== undefined && typeName !== 'BOOL') {
     throw new AddressConversionError(`非 BOOL 点位不能带位偏移：${text}`)
   }
-  const countText = db === null ? match[4] : match[5]
+  const countText = match[4]
   const count = countText === undefined ? 1 : Number(countText) + 1
   if (!Number.isInteger(count) || count < 1) {
     throw new AddressConversionError(`S7 数组长度不合法：${text}`)
   }
   const dataType = plcDataType(typeName, text)
-  const offset = Number(db === null ? match[2] : match[2])
+  const offset = Number(match[2])
   const bit = bitText === undefined ? '' : `.${bitText}`
   // DBW/DBD/DBX 后缀只影响可读性，宽度由 dataType 决定；plc4x-ts 解析 `DB1.0.7` 即可。
   const address = db === null
@@ -196,6 +229,127 @@ function convertS7(text: string, direction: AddressDirection): ConvertedPoint {
     : `DB${match[1]}.${offset}${bit}`
   void direction // S7 读写地址同形，写权限由平台装配的 writeAddress 决定。
   return { address, dataType, length: count }
+}
+
+/**
+ * 三菱 MC：`D100:INT` / `X1F:BOOL{station: 2}` → `D100` / `station=2;X1F`。
+ * 设备号本身就是零基偏移，没有手册地址换算；十六进制设备保留字母写法。
+ */
+function convertMelsec(text: string, direction: AddressDirection): ConvertedPoint {
+  void direction
+  const match = /^([A-Za-z]+)([0-9A-Fa-f]+)(?:\[0\.\.(\d+)\])?(?::([A-Z_]+))?(?:\{([^{}]*)\})?$/.exec(text)
+  if (match === null) {
+    throw new AddressConversionError(`无法识别的三菱地址：${text}（示例：D100:INT / X1F:BOOL）`)
+  }
+  const area = (match[1] ?? '').toUpperCase()
+  const digits = match[2] ?? ''
+  const hex = MELSEC_HEX_AREAS.has(area)
+  if (!MELSEC_BIT_AREAS.has(area) && !MELSEC_WORD_AREAS.has(area)) {
+    throw new AddressConversionError(`不支持的三菱设备：${area}`)
+  }
+  if (hex ? !/^[0-9A-Fa-f]+$/.test(digits) : !/^\d+$/.test(digits)) {
+    throw new AddressConversionError(`三菱设备 ${area} 的编号格式不合法：${digits}`)
+  }
+  const offset = Number.parseInt(digits, hex ? 16 : 10)
+  if (!Number.isSafeInteger(offset) || offset > 0xffffff) {
+    throw new AddressConversionError(`三菱设备号必须在 0..16777215：${digits}`)
+  }
+  const count = match[3] === undefined ? 1 : Number(match[3]) + 1
+  if (!Number.isInteger(count) || count < 1) {
+    throw new AddressConversionError(`三菱数组长度不合法：${text}`)
+  }
+  const typeName = match[4] ?? (MELSEC_BIT_AREAS.has(area) ? 'BOOL' : 'INT')
+  const dataType = plcDataType(typeName, text)
+  if (MELSEC_BIT_AREAS.has(area) ? dataType !== 'bool' : dataType === 'bool') {
+    throw new AddressConversionError(`三菱 ${area} 设备只能是${MELSEC_BIT_AREAS.has(area) ? 'BOOL' : '非 BOOL'} 类型：${text}`)
+  }
+  const station = addressOption(match[5], 'station')
+  if (station !== undefined && (!Number.isInteger(station) || station < 0 || station > 255)) {
+    throw new AddressConversionError(`三菱站号必须在 0 至 255：${station}`)
+  }
+  const body = `${area}${hex ? digits.toUpperCase() : String(offset)}`
+  return {
+    address: `${station === undefined ? '' : `station=${station};`}${body}`,
+    dataType,
+    length: count,
+  }
+}
+
+/**
+ * 欧姆龙 FINS：`DM100:FLOAT32` / `D100.3:BOOL` → `D100` / `D100.3`。
+ * 节点号属于连接配置，地址文本里不带；别名（DM/E/TIM…）归一到驱动认识的区名。
+ */
+function convertOmron(text: string, direction: AddressDirection): ConvertedPoint {
+  void direction
+  const match = /^([A-Za-z]+)(\d+)(?:\.(\d+))?(?:\[0\.\.(\d+)\])?(?::([A-Z_]+))?$/.exec(text)
+  if (match === null) {
+    throw new AddressConversionError(`无法识别的欧姆龙地址：${text}（示例：DM100:FLOAT32 / D100.3:BOOL）`)
+  }
+  const name = (match[1] ?? '').toUpperCase()
+  const area = OMRON_ALIASES[name] ?? name
+  if (!OMRON_AREAS.has(area)) {
+    throw new AddressConversionError(`不支持的欧姆龙区：${name}`)
+  }
+  const offset = Number(match[2])
+  if (!Number.isSafeInteger(offset) || offset > 0xffff) {
+    throw new AddressConversionError(`欧姆龙字地址必须在 0..65535：${match[2] ?? ''}`)
+  }
+  const bitText = match[3]
+  const bit = bitText === undefined ? undefined : Number(bitText)
+  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > 15)) {
+    throw new AddressConversionError(`欧姆龙位号必须在 0..15：${bitText ?? ''}`)
+  }
+  const count = match[4] === undefined ? 1 : Number(match[4]) + 1
+  if (!Number.isInteger(count) || count < 1) {
+    throw new AddressConversionError(`欧姆龙数组长度不合法：${text}`)
+  }
+  const typeName = match[5] ?? (bit === undefined ? 'INT' : 'BOOL')
+  const dataType = plcDataType(typeName, text)
+  if (bit === undefined && dataType === 'bool') {
+    throw new AddressConversionError(`欧姆龙 BOOL 点位必须写到位号，例如 D100.3:BOOL：${text}`)
+  }
+  if (bit !== undefined && dataType !== 'bool') {
+    throw new AddressConversionError(`欧姆龙带位号的地址只能是 BOOL：${text}`)
+  }
+  return {
+    address: `${area}${offset}${bit === undefined ? '' : `.${bit}`}`,
+    dataType,
+    length: count,
+  }
+}
+
+/**
+ * GE SRTP：`R1:INT` / `I1:BOOL` → `R1` / `I1`。
+ * 编号在平台和 plc4x-ts 两侧都是 PLC 侧的 1 起写法，由驱动内部减 1，原样透传。
+ */
+function convertGe(text: string, direction: AddressDirection): ConvertedPoint {
+  void direction
+  const match = /^([A-Za-z]+)(\d+)(?:\[0\.\.(\d+)\])?(?::([A-Z_]+))?$/.exec(text)
+  if (match === null) {
+    throw new AddressConversionError(`无法识别的 GE 地址：${text}（示例：R1:INT / I1:BOOL）`)
+  }
+  const area = (match[1] ?? '').toUpperCase()
+  const number = Number(match[2])
+  if (!GE_BIT_AREAS.has(area) && !GE_WORD_AREAS.has(area)) {
+    throw new AddressConversionError(`不支持的 GE 区：${area}`)
+  }
+  if (!Number.isSafeInteger(number) || number < 1 || number > 65536) {
+    throw new AddressConversionError(`GE 地址编号必须在 1..65536：${match[2] ?? ''}`)
+  }
+  const count = match[3] === undefined ? 1 : Number(match[3]) + 1
+  if (!Number.isInteger(count) || count < 1) {
+    throw new AddressConversionError(`GE 数组长度不合法：${text}`)
+  }
+  const dataType = plcDataType(match[4] ?? 'INT', text)
+  if (GE_WORD_AREAS.has(area) && dataType === 'bool') {
+    throw new AddressConversionError(`GE 的 ${area} 区只能按字访问，不能是 BOOL：${text}`)
+  }
+  return { address: `${area}${number}`, dataType, length: count }
+}
+
+/** plc4x-ts 已实现的 15 个协议 key 都接通了点位地址转换。 */
+export function supportsPointAddress(protocol: PlcProtocol): boolean {
+  return (PLC4X_PROTOCOLS as readonly string[]).includes(protocol)
 }
 
 /** 按协议把平台地址转成 plc4x-ts 点位。 */
@@ -206,8 +360,14 @@ export function convertPointAddress(
 ): ConvertedPoint {
   const text = address.trim()
   if (text === '') throw new AddressConversionError('点位地址为空')
+  if (!supportsPointAddress(protocol)) {
+    throw new AddressConversionError(`协议 ${protocol} 的地址转换尚未实现：${text}`)
+  }
   if (protocol.startsWith('modbus-')) return convertModbus(text, direction, protocol)
   if (protocol.startsWith('siemens-s7')) return convertS7(text, direction)
+  if (protocol.startsWith('melsec-mc-')) return convertMelsec(text, direction)
+  if (protocol.startsWith('omron-fins-')) return convertOmron(text, direction)
+  if (protocol === 'ge-srtp') return convertGe(text, direction)
   throw new AddressConversionError(`协议 ${protocol} 的地址转换尚未实现：${text}`)
 }
 

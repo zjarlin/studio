@@ -26,7 +26,9 @@ import type {
   ComponentProtocol,
   ConnectionConfiguration,
 } from '../../shared/index.ts'
+import { allDrivers } from '../driver-catalog.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
+import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 
 const NODE = 'IotNode'
 const RELATION = 'BaseNodeRelation'
@@ -123,6 +125,18 @@ export class AssemblyWriteService {
       }
 
       const components = await this.resolveComponents(manager, input.components, tenantId)
+      // 协议模板补点（Kotlin `AssemblyWriter.save()` 的 `assemblyProtocols()`）：
+      // 模型页写的是 protocol.properties，接入页读的是 properties；设备绑连接后
+      // 在这里把模板点位补进现场点位，地址/倍率/偏移才会出现在接入页。
+      const modelLookup = await loadModelLookup(
+        manager,
+        [input.modelId, ...components.map((component) => component.modelId)],
+        tenantId,
+      )
+      input = {
+        ...input,
+        properties: instantiateProtocols(kind, input, components, allDrivers(), modelLookup),
+      }
       const productNode = input.productId === undefined || input.productId === null || input.productId === ''
         ? null
         : await this.ownerNode(manager, 'product', input.productId, tenantId)

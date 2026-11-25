@@ -17,7 +17,7 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { platformError, visitTenantIdOf, type CallContext } from '@zjarlin/platform-http/shared'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
-import { allDrivers } from '../driver-catalog.ts'
+import { visibleDrivers } from '../driver-catalog.ts'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'
@@ -39,7 +39,7 @@ export class ComponentController {
       })
       .get('/protocols', ({ context }) => {
         requirePrincipalOf(context)
-        return { drivers: allDrivers() }
+        return { drivers: visibleDrivers() }
       })
       .get('/models', ({ request, context }) => {
         requirePrincipalOf(context)
@@ -67,7 +67,7 @@ export class ComponentController {
       })
       .delete('/:id', ({ request, context }) => {
         requirePrincipalOf(context)
-        return this.service.remove(segmentOf(request, 2), visitTenantIdOf(context))
+        return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
       }))
   }
 }
@@ -78,7 +78,7 @@ function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams
 }
 
-/** 路径段下标（去 API_PREFIX 后）：`/iot/component/models/<id>` → 3，`/iot/component/<id>` → 2。 */
+/** 路径段下标（含 pathname 开头的空段）：`/iot/component/models/<id>` → 4，`/iot/component/<id>` → 3。 */
 function segmentOf(request: Request, index: number): string {
   const raw = new URL(request.url).pathname.split('/')[index] ?? ''
   try {

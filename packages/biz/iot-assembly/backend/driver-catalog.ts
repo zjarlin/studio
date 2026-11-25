@@ -11,8 +11,14 @@
  * addressExample 渲染下拉与地址提示；options 按契约给出（连接配置页读的是另一端点，
  * 这里保留字段只为契约完整）。新增协议时同步 `studio/lib/biz/iot/protocol-*` 的
  * `DeviceProtocol(...)` 声明。
+ *
+ * 界面下拉按 plc4x-ts 已实现的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换
+ * （见 `visibleDrivers()`）。全量 `allDrivers()` 仍供写服务校验已保存装配，避免隐藏
+ * 协议后旧数据无法保存。未接入的 Kotlin 协议继续留在全量清单里，等 TS 驱动落地后
+ * 把 key 加入 `PLC4X_PROTOCOLS` 并补 descriptor 即可重新出现。
  */
 import type { DriverDescriptor } from '../shared/index.ts'
+import { PLC4X_PROTOCOLS } from './runtime/driver-mapping.ts'
 
 type Descriptor = DriverDescriptor
 
@@ -91,9 +97,20 @@ const INSTALLED: readonly Descriptor[] = [
  */
 const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
   'modbus-tcp': ['modbus-tcp:tcp://127.0.0.1:502?default-unit-identifier=1', 'holding-register:1:INT'],
+  'modbus-udp': ['modbus-udp:udp://127.0.0.1:502?default-unit-identifier=1', 'holding-register:1:INT'],
   'modbus-rtu': ['modbus-rtu:serial:///dev/ttyUSB0?default-unit-identifier=1', 'holding-register:1:INT'],
+  'modbus-rtu-over-tcp': ['modbus-rtu-over-tcp:tcp://127.0.0.1:502?default-unit-identifier=1', 'holding-register:1:INT'],
   'modbus-ascii': ['modbus-ascii:serial:///dev/ttyUSB0?default-unit-identifier=1', 'holding-register:1:INT'],
+  'modbus-ascii-over-tcp': ['modbus-ascii-over-tcp:tcp://127.0.0.1:502?default-unit-identifier=1', 'holding-register:1:INT'],
   s7: ['s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1', '%DB1.DBW0:INT'],
+  'siemens-s7-200smart': ['siemens-s7-200smart:tcp://127.0.0.1:102', '%DB1.DBW0:INT'],
+  'melsec-mc-tcp': ['melsec-mc-tcp:tcp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-udp': ['melsec-mc-udp:udp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-ascii-tcp': ['melsec-mc-ascii-tcp:tcp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-ascii-udp': ['melsec-mc-ascii-udp:udp://127.0.0.1:6000', 'D100:INT'],
+  'omron-fins-tcp': ['omron-fins-tcp:tcp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
+  'omron-fins-udp': ['omron-fins-udp:udp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
+  'ge-srtp': ['ge-srtp:tcp://127.0.0.1:18245', 'R1:INT'],
   opcua: ['opcua:tcp://127.0.0.1:4840', 'ns=2;s=Temperature'],
   'iec-60870-5-104': ['iec-60870-5-104:tcp://127.0.0.1:2404', '1/4001'],
   slmp: ['slmp:tcp://127.0.0.1:5000', 'D0:INT'],
@@ -110,7 +127,10 @@ const INDUSTRIAL: readonly Descriptor[] = Object.entries(PLC4X_EXAMPLES).map(
     const operations = subscription
       ? ['OBSERVE']
       : UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
-    const transport = code.includes('rtu') || code.includes('ascii') ? 'serial' : 'tcp'
+    // 只有原生串口变体走 serial；`*-over-tcp`、三菱 ASCII（仍是 TCP/UDP）不能被误判。
+    const transport = code === 'modbus-rtu' || code === 'modbus-ascii'
+      ? 'serial'
+      : code.endsWith('-udp') ? 'udp' : 'tcp'
     return descriptor(
       code,
       code,
@@ -130,4 +150,16 @@ export function allDrivers(): readonly DriverDescriptor[] {
   return [...INSTALLED, ...INDUSTRIAL].sort(
     (a, b) => a.code.localeCompare(b.code) || a.driverId.localeCompare(b.driverId),
   )
+}
+
+/** 15 个 plc4x-ts 驱动的目录 id；Kotlin 遗留协议没有对应实现，不进界面下拉。 */
+const IMPLEMENTED_DRIVER_IDS = new Set([
+  ...PLC4X_PROTOCOLS.map((key) => `plc4x:${key}`),
+  // Kotlin 平台目录沿用 `s7` 别名；它对应的就是 plc4x-ts 的 siemens-s7。
+  'plc4x:s7',
+])
+
+/** 界面下拉按驱动库实现放行；服务端校验已保存装配仍用全量 `allDrivers()`。 */
+export function visibleDrivers(): readonly DriverDescriptor[] {
+  return allDrivers().filter((driver) => IMPLEMENTED_DRIVER_IDS.has(driver.driverId))
 }
