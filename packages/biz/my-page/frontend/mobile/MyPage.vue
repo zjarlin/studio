@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { resolveComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MobileLogoutButton from '@ui-kit/features/account/mobile/MobileLogoutButton.vue'
 import { myPageMessages } from './messages'
 
 const { t } = useI18n({ useScope: 'local', messages: myPageMessages })
@@ -76,7 +77,7 @@ const menuItems = [
     </section>
 
     <div class="my-page__logout-area">
-      <div class="my-page__logout">{{ t('logout') }}</div>
+      <MobileLogoutButton />
     </div>
   </main>
 </template>
@@ -86,7 +87,7 @@ const menuItems = [
   display: flex;
   width: 100%;
   max-width: 480px;
-  min-height: 100dvh;
+  min-height: 100%;
   margin-inline: auto;
   flex-direction: column;
   overflow: hidden;
@@ -258,15 +259,5 @@ const menuItems = [
 .my-page__logout-area {
   margin-top: auto;
   padding: 24px 20px max(14px, env(safe-area-inset-bottom));
-}
-
-.my-page__logout {
-  display: grid;
-  min-height: 40px;
-  place-items: center;
-  border-radius: 24px;
-  background: #f64b49;
-  color: #fff;
-  font-size: 15px;
 }
 </style>
