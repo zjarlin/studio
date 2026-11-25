@@ -7,8 +7,8 @@
 //
 // 判据全都可以机械检查，逐条必须为 0：
 //
-//   1. 目录即组件：`frontend/components/<Name>/` 有源码，就必须有 `README.md`。
-//      高阶组合件住在唯一允许的分组 `frontend/components/high-level/<Name>/`，规则不变；
+//   1. 目录即组件：`frontend/components/<component-name>/` 有源码，就必须有 `README.md`。
+//      高阶组合件住在唯一允许的分组 `frontend/components/high-level/<component-name>/`，规则不变；
 //      分组目录本身不是组件（没有源码，也就不要求 README 与截图），且只允许一层。
 //   2. 截图归属：README 引用的图片必须是 `./docs/*.png`，落在组件自己的目录下。
 //      引用 `../../docs/` 或跨组件路径 = 图片又跑回了集中目录。
@@ -62,7 +62,7 @@ const isGroupDir = (dir) =>
  *   - **没有直接源码、且除 README 外没有别的文件**：它是分组目录（如 `high-level/`），
  *     它的直接子目录才是组件。分组目录自己不是组件，不要求截图，也不进组件索引。
  *
- * 分组**只允许一层**（`components/high-level/<Name>/`）。再往下还有目录说明该拆成独立包，
+ * 分组**只允许一层**（`components/high-level/<component-name>/`）。再往下还有目录说明该拆成独立包，
  * 所以这里不继续下钻 —— 门禁静默漏检一个深层组件，比让作者以为「套得越深越有组织」更安全。
  * 同理，只有 `docs/` 的历史残留目录既没有源码也不是分组，直接跳过（与迁移前行为一致）。
  */
@@ -188,7 +188,7 @@ export function checkIndexes(studioRoot, problems = []) {
     }
     const text = read(indexFile)
     // 按**解析后的真实文件**比对，而不是按组件名：组件可以住在分组目录里
-    // （`./frontend/components/high-level/Auth/README.md`），名字匹配会把两种位置混为一谈。
+    // （`./frontend/components/high-level/auth/README.md`），名字匹配会把两种位置混为一谈。
     const linked = new Set(
       [...text.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
         .map((m) => m[1])

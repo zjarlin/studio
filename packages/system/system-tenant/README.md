@@ -8,7 +8,7 @@
 | 页面 | 列表组件 | 表单组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
 | 租户管理 | [tenant/index.vue](frontend/views/system/tenant/index.vue) | [TenantForm.vue](frontend/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
-| 租户套餐 | [tenantPackage/index.vue](frontend/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](frontend/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
+| 租户套餐 | [tenantPackage/index.vue](frontend/views/system/tenant-package/index.vue) | [TenantPackageForm.vue](frontend/views/system/tenant-package/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
 
 - 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：
   页面段按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` /
@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | 租户 CRUD + 导出 | `@ui-kit/system-services/system/tenant` | `/system/tenant` |
 | 租户下拉（切换器） | `@ui-kit/system-services/system/tenant` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
-| 租户套餐 CRUD | `@ui-kit/system-services/system/tenantPackage` | `/system/tenant-package` |
+| 租户套餐 CRUD | `@ui-kit/system-services/system/tenant-package` | `/system/tenant-package` |
 | 套餐可选菜单树 | `@ui-kit/system-services/system/menu` | `/system/menu` |
 
 Kotlin 基准在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在

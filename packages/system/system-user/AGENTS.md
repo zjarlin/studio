@@ -27,7 +27,7 @@
 - [frontend/components/sidebar-menu-host/README.md](frontend/components/sidebar-menu-host/README.md)：
   侧栏右键与拖拽排序的**装配端口**（`SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts`），
   由 `frontend/layout-plugin.ts` 注册到 `@zjarlin/layout` 的两个扩展点。分层：通用弹层在
-  `@ui-kit/components/ContextMenu`（定位 / 关闭 / 命令键回传，不认识菜单），菜单权限与命令键在
+  `@ui-kit/components/context-menu`（定位 / 关闭 / 命令键回传，不认识菜单），菜单权限与命令键在
   本包 `useSidebarMenuAdmin.ts`。`SidebarContextMenuItem` / `SidebarMenuRef` 只是
   `ContextMenuItem` / `MenuNodeData` 的别名，**不要**重新声明字段，也不要另建转导出入口。
 - 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices()`，

@@ -73,7 +73,7 @@ import type { UploadInstance, UploadProps, UploadRawFile, UploadUserFile } from 
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ref, watch } from 'vue'
 import { isString } from '@ui-kit/utils/is'
-import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
+import { useUpload } from '@ui-kit/components/upload-file/src/useUpload'
 import { UploadFile } from 'element-plus/es/components/upload/src/upload'
 
 defineOptions({ name: 'UploadFile' })

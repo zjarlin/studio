@@ -19,9 +19,9 @@ import {
   ElAutocomplete,
   ElDivider
 } from 'element-plus'
-import InputPassword from '../../InputPassword/InputPassword.vue'
-import { Editor } from '../../Editor'
-import { UploadImg, UploadImgs, UploadFile } from '../../UploadFile'
+import InputPassword from '../../input-password/InputPassword.vue'
+import { Editor } from '../../editor'
+import { UploadImg, UploadImgs, UploadFile } from '../../upload-file'
 import { ComponentName } from '../../../types/schema'
 
 const componentMap: Recordable<Component, ComponentName> = {

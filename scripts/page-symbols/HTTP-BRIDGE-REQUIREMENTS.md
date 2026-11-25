@@ -31,6 +31,6 @@
 
 ## 动态URL与客户端注入
 
-动态路径前缀来自业务配置或函数参数，不能直接开放任意URL。需要将配置映射为有限API code集合，或由宿主受控provider解析；业务路由元数据仍完整保留。RuntimeCrud直接消费整个RequestClient，必须先核对控制器调用面；preview-wrapper为宿主装配入口，不能给它注入空客户端假过编译。
+动态路径前缀来自业务配置或函数参数，不能直接开放任意URL。需要将配置映射为有限API code集合，或由宿主受控provider解析；业务路由元数据仍完整保留。RuntimeCrud直接消费整个RequestClient，必须先核对控制器调用面；PreviewWrapper 为宿主装配入口，不能给它注入空客户端假过编译。
 
 上述是核心协议需求清单，本轮没有修改API/编译器/native核心，也没有把这些阻塞资产加入已运行集合。

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Download, View } from '@element-plus/icons-vue'
 import { appConfig, resolveAssetUrl, settings } from '@ui-kit/host/config'
-import { t } from './i18n'
-import { normalizeLoginConfiguration } from '../../../common/config-center/frontend/login.mjs'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { normalizeLoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
 import { exportLoginConfiguration, LoginExportError } from './export.mjs'
+import { t } from './i18n'
 import ImagePicker from './ImagePicker.vue'
 
 withDefaults(defineProps<{ previewAvailable?: boolean }>(), { previewAvailable: true })

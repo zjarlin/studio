@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
-import { ContextMenu } from '@ui-kit/components/ContextMenu'
+import type { NavigationItem } from '@ui-kit/components/navigation-menu'
+import { ContextMenu } from '@ui-kit/components/context-menu'
 import { useSidebarMenuAdmin } from './useSidebarMenuAdmin'
 import SidebarMenuGroupDialog from './SidebarMenuGroupDialog.vue'
 import MenuForm from '../../views/system/menu/MenuForm.vue'
@@ -10,7 +10,7 @@ import type { SidebarMenuTarget } from './types'
 /**
  * 侧栏右键管理层的唯一装配点：通用右键弹层 + 视图管理同一张表单。
  *
- * 拆成三层的理由：弹层定位属于 `@ui-kit/components/ContextMenu`（不认识菜单），
+ * 拆成三层的理由：弹层定位属于 `@ui-kit/components/context-menu`（不认识菜单），
  * 菜单权限与命令键属于本组件（系统菜单域），表单属于视图管理页面。
  * 三层各自可替换，不需要为了改一层而复制另外两层。
  */

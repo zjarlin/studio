@@ -20,13 +20,14 @@
 - 默认值必须是安全、中性且可在本地独立运行的通用值；具体业务值由宿主配置注入。
 - 业务示例只能放在明确的示例或测试边界中，并使用 `Example`、`Demo`、`Application` 等中性名称。
 - 不把当前宿主的接口兼容、数据结构或工作流误认为库的通用领域模型；确需兼容时，通过独立适配层实现。
+- 命名分工固定：**包名与目录名用 kebab-case 且不带大写，组件名（`.vue` 文件名与 `defineOptions({ name })`）用 PascalCase**；`pnpm test:naming` 会挡住 `components/DictTag/`、`system/sms/smsChannel/`、`preview-wrapper.vue` 这类写法。
 - 前端通用组件按泛化功能命名，不按数据源、业务域、页面或宿主命名；`packages/common/*` 不得出现 `DictSelect`、`DictTag`、`UserSelect` 这类业务名，也不得暴露 `dictType`、`userId` 等业务参数；特化接口在 `system` / `biz` / 功能包以薄包装实现。完整规范见 `packages/vue-component-convention.md`。
 
 ## 文档与截图内聚
 
-- 组件/功能的 README、截图、示例是它的**一部分**，跟着实现走：`packages/<bucket>/<pkg>/frontend/components/<Comp>/README.md` 与同目录 `docs/*.png`。
-- 组件目录只有两层语义：`frontend/components/<Comp>/` 是组件本身，`frontend/components/high-level/<Comp>/` 是**唯一允许的分组**（权限门、内容外壳、集合矩阵、注册表解析器、整页兜底这类「模板里只剩结构或插槽」的组合件）。分组只有一层，`high-level/` 自身不是组件；判据与迁移清单见 [界面组件约定](packages/vue-component-convention.md) §3.2 与 [分组说明](packages/common/ui-kit/frontend/components/high-level/README.md)。
-- 包级 `README.md` 只做索引：组件表里放相对链接（`./frontend/components/Table/README.md`），不复制正文、不托管图片。
+- 组件/功能的 README、截图、示例是它的**一部分**，跟着实现走：`packages/<bucket>/<pkg>/frontend/components/<component-name>/README.md` 与同目录 `docs/*.png`（目录 kebab、文件 Pascal）。
+- 组件目录只有两层语义：`frontend/components/<component-name>/` 是组件本身，`frontend/components/high-level/<component-name>/` 是**唯一允许的分组**（权限门、内容外壳、集合矩阵、注册表解析器、整页兜底这类「模板里只剩结构或插槽」的组合件）。分组只有一层，`high-level/` 自身不是组件；判据与迁移清单见 [界面组件约定](packages/vue-component-convention.md) §3.2 与 [分组说明](packages/common/ui-kit/frontend/components/high-level/README.md)。
+- 包级 `README.md` 只做索引：组件表里放相对链接（`./frontend/components/table/README.md`），不复制正文、不托管图片。
 - 禁止 `docs/components/`、`docs/screenshots/`、`assets/gallery/` 这类跨组件聚合图片目录。图片唯一副本必须和它描述的组件同目录，否则组件包被单独复用/搬走时文档立刻失效，同时两份文件会在不同时间点各自更新。
 - 截图产物路径写在生成工具的用例清单里（`ui/scripts/component-shots/cases/catalog.mjs`），一律指向组件自己的 `docs/`；工具集中，产物不集中。
 - 新增 UI 组件时同时补它的 `README.md` 与至少一张真实渲染截图；无法截图（依赖外部密钥、真实后端、硬件）的组件，在 README 里写明**为什么没有**，不留空占位。

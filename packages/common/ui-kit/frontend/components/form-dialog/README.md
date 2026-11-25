@@ -17,8 +17,8 @@
   />
 </template>
 <script lang="ts" setup>
-import FormDialog from '@ui-kit/components/FormDialog/FormDialog.vue'
-import type { FormDialogExpose } from '@ui-kit/components/FormDialog/types'
+import FormDialog from '@ui-kit/components/form-dialog/FormDialog.vue'
+import type { FormDialogExpose } from '@ui-kit/components/form-dialog/types'
 import type { TenantVO } from '@ui-kit/system-services/system/tenant'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 

@@ -2,7 +2,7 @@
 import { computed, useAttrs } from 'vue'
 import type { PropType } from 'vue'
 import { ElButton } from 'element-plus'
-import { Icon } from '../Icon'
+import { Icon } from '../icon'
 
 defineOptions({ name: 'XTextButton' })
 

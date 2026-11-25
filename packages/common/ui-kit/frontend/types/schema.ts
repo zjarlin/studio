@@ -145,7 +145,7 @@ export interface DescriptionsSchema {
   dictType?: string
 }
 
-/** 表单组件对外暴露的方法（宿主 `@/components/Form` 的 ref 形状）。 */
+/** 表单组件对外暴露的方法（宿主 `@/components/form` 的 ref 形状）。 */
 export interface FormExpose {
   setValues: (data: Recordable) => void
   setProps: (props: Recordable) => void

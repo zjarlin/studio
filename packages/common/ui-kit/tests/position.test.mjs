@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { clampToViewport } from '../frontend/components/ContextMenu/position.mjs'
+import { clampToViewport } from '../frontend/components/context-menu/position.mjs'
 
 const viewport = { viewportWidth: 1440, viewportHeight: 900 }
 const menu = { width: 200, height: 180 }

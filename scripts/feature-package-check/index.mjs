@@ -117,15 +117,40 @@ export function createResolver(appRoot, aliases = DEFAULT_ALIASES) {
   return resolveSpec
 }
 
+/**
+ * 包目录 = 桶下面「长得像包」的那一层。
+ *
+ * 以前写死两层（`<桶>/<包>`），分组重构把组态与物联收进 `biz/scada/**`、`biz/iot/**` 之后，
+ * 拿到的是 `biz/scada` 这个**域目录**：它没有清单也没有源码目录，于是 12 + 8 个包全部被当成
+ * 不存在，门禁一条都没查却照样报「无问题」。
+ *
+ * 判据按目录内容而不是固定深度：有 `package.json`，或者有 `frontend` / `src` / `backend` /
+ * `shared` / `tests` / `views` 之一，就是包；两者都没有才当作域目录再下钻一层。
+ * 「只有 `frontend/views` 没有清单」的半成品包因此仍然会被收集到，并被清单契约那条规则点名。
+ */
+const PACKAGE_DIR_MARKERS = ['package.json', 'frontend', 'src', 'backend', 'shared', 'tests', 'views']
 export function collectPackageDirs(packagesRoot) {
   const out = []
-  for (const bucket of readdirSync(packagesRoot, { withFileTypes: true })) {
-    if (!bucket.isDirectory()) continue
-    const bucketDir = join(packagesRoot, bucket.name)
-    for (const entry of readdirSync(bucketDir, { withFileTypes: true })) {
-      if (entry.isDirectory()) out.push({ dir: join(bucketDir, entry.name), key: `${bucket.name}/${entry.name}` })
+  const looksLikePackage = (dir) => PACKAGE_DIR_MARKERS.some((name) => existsSync(join(dir, name)))
+  const visit = (dir, depth, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const child = join(dir, entry.name)
+      const key = prefix ? `${prefix}/${entry.name}` : entry.name
+      // 桶（`common` / `system` / `biz`）自身不是包，只看它下面。
+      if (depth === 0) {
+        visit(child, 1, entry.name)
+        continue
+      }
+      if (looksLikePackage(child)) {
+        out.push({ dir: child, key })
+        continue
+      }
+      // 域目录（`biz/scada`、`biz/iot`）：再下钻一层找包，最多到 `<桶>/<域>/<包>`。
+      if (depth < 2) visit(child, depth + 1, key)
     }
   }
+  visit(packagesRoot, 0, '')
   return out
 }
 
@@ -874,8 +899,8 @@ const TREE_KIT_SCOPE = [
   'packages/system/system-area/backend',
   'packages/system/system-auth/backend',
   'packages/system/system-tenant/frontend',
-  'packages/biz/iot-device/frontend',
-  'packages/biz/iot-device/standalone'
+  'packages/biz/iot/iot-device/frontend',
+  'packages/biz/iot/iot-device/standalone'
 ]
 
 export function checkTreeKitUsage(appRoot) {

@@ -4,7 +4,7 @@
  */
 import { h } from 'vue'
 import type { VNode } from 'vue'
-import { Icon } from '../components/Icon'
+import { Icon } from '../components/icon'
 
 export interface IconProps {
   icon: string

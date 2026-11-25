@@ -152,7 +152,7 @@ const globEntries = entries.length
 const globMetadataPages = entries.filter((entry) => entry.role === 'metadata-page').length
 const knownEntries = new Set(entries.map((entry) => entry.entry))
 const allUi = ['biz', 'system', 'common'].flatMap((group) => walk(path.join(root, 'studio/packages', group))).concat(fs.existsSync(path.join(root, 'ui/src/pages')) ? walk(path.join(root, 'ui/src/pages')) : []).filter((file) => /\.(vue|tsx)$/.test(file) && !relative(file).includes('/src/page-symbols/'))
-const adapterDirectory = path.join(root, 'studio/packages/biz/scada-ui/frontend/page-symbols')
+const adapterDirectory = path.join(root, 'studio/packages/biz/scada/scada-ui/frontend/page-symbols')
 const generatedAdapters = fs.existsSync(adapterDirectory) ? walk(adapterDirectory).filter((file) => /\.(vue|tsx)$/.test(file)).map(relative) : []
 for (const file of allUi) {
   if (knownEntries.has(relative(file))) { continue }

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { CaptchaService } from '@studio/plugins/captcha/shared/index.ts'
 import { appConfig } from '@ui-kit/host/config'
-import { CaptchaService } from '@zjarlin/captcha/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { safeRedirect } from '@zjarlin/system-auth/session'
+import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { login } from './account.ts'
 const ServerCaptcha = defineAsyncComponent(() => import('./ServerCaptcha.vue'))
 const captcha = useService(CaptchaService, { optional: true })
@@ -149,13 +149,13 @@ onBeforeUnmount(() => {
             <el-checkbox v-if="rememberAccount" v-model="remember" class="remember-account">
                 {{ t('account.rememberAccount') }}
             </el-checkbox>
-            <el-button class="login-submit" native-type="submit" type="primary" size="large"
-                :disabled="!!challenge" :loading="busy">
+            <el-button class="login-submit" native-type="submit" type="primary" size="large" :disabled="!!challenge"
+                :loading="busy">
                 {{ t('account.login') }}
             </el-button>
         </el-form>
-        <component :is="captcha.dialog" v-if="challenge === 'local' && captcha"
-            @verified="performLogin()" @cancel="challenge = null" />
+        <component :is="captcha.dialog" v-if="challenge === 'local' && captcha" @verified="performLogin()"
+            @cancel="challenge = null" />
         <ServerCaptcha v-if="challenge === 'server'" @verified="performLogin" @cancel="challenge = null" />
     </div>
 </template>

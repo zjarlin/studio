@@ -321,6 +321,26 @@ interface DeviceVO { id: string }
   cleanup()
 })
 
+test('R5.3 宿主装配入口的豁免忽略文件名大小写与连字符（改名后不能静默失效）', () => {
+  const root = fixture()
+  // 组件文件名按约定是 Pascal；豁免名单若只写 `preview-wrapper.vue`，
+  // 一次 `git mv` 就会让这条豁免变成死代码——门禁照样通过，但下一个人以为规则被关掉了。
+  write(root, 'studio/packages/biz/demo/PreviewWrapper.vue', `<script setup lang="ts">
+import request from '@ui-kit/http'
+
+request.get({ url: '/x' })
+</script>
+`)
+  write(root, 'studio/packages/biz/demo/preview_wrapper.vue', `<script setup lang="ts">
+import request from '@ui-kit/http'
+
+request.get({ url: '/x' })
+</script>
+`)
+  assert.deepEqual(checkVueTransport(root, { ts }), [])
+  cleanup()
+})
+
 test('R6.1 backend/di.ts import 请求门面被抓到', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {

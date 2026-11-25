@@ -6,8 +6,8 @@ import { useForm } from '../../hooks/useForm'
 import { cloneDeep } from 'lodash-es'
 import { FormSchema } from '../../types/schema'
 import { useI18n } from '@zjarlin/i18n/host'
-import { Form } from '../Form'
-import { Icon } from '../Icon'
+import { Form } from '../form'
+import { Icon } from '../icon'
 
 defineOptions({ name: 'Search' })
 

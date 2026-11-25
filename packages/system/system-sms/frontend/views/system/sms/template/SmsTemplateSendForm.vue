@@ -39,7 +39,7 @@
 <script lang="ts" setup>
 
 
-import type { SendSmsReqVO } from '@ui-kit/system-services/system/sms/smsTemplate'
+import type { SendSmsReqVO } from '@ui-kit/system-services/system/sms/sms-template'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { smsTemplate } = resolveSystemServices()

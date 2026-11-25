@@ -54,7 +54,7 @@
 
 
 import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@ui-kit/host'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

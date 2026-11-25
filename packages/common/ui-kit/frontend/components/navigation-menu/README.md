@@ -17,7 +17,7 @@
 />
 ```
 
-从 `@ui-kit/components/NavigationMenu` 引用；依赖已有的 Vue、Element Plus 与 Element Plus 图标。
+从 `@ui-kit/components/navigation-menu` 引用；依赖已有的 Vue、Element Plus 与 Element Plus 图标。
 `id` 是稳定且唯一的选择标识，宿主可使用解析好的完整路由或外链；`label` 是宿主翻译后的名称，
 `children` 非空表示目录。宿主应先过滤隐藏或无权限节点，并决定单子项提升等路由策略。
 搜索和侧栏使用相同数据源，搜索只返回叶子项，目录名称参与匹配。

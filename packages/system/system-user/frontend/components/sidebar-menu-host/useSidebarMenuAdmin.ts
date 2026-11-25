@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { checkPermi } from '@ui-kit/host'
 import { createTranslator } from '@zjarlin/i18n/host'
-import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
+import type { NavigationItem } from '@ui-kit/components/navigation-menu'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from './types'
 
@@ -23,7 +23,7 @@ export interface SidebarMenuAdminOptions {
 /**
  * 侧栏菜单快捷管理：编辑（名称、图标、路由、排序、上级一次改完）、新建同级/子级。
  *
- * 只做「菜单域」的判定与命令映射，定位与关闭在 `@ui-kit/components/ContextMenu`：
+ * 只做「菜单域」的判定与命令映射，定位与关闭在 `@ui-kit/components/context-menu`：
  * 那一层不认识菜单，也不该为了复用被拖进系统权限。这里持有的是
  * 「哪条菜单被右键、当前用户能不能改它、点的是哪个命令」。
  *

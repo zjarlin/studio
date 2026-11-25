@@ -1,14 +1,14 @@
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@studio/common/infra/tree-kit/shared/index.ts'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 // 行形状与命令形状是**模型**（与 Kotlin `generated/entity` + `generated/dto` 同职责）：
 // Controller 与测试都从这里取，Service 只描述「怎么查、怎么写」。
 import type {
-  AreaBreadcrumb,
-  AreaChangeParentCommand,
-  AreaMoveCommand,
-  AreaNode,
+    AreaBreadcrumb,
+    AreaChangeParentCommand,
+    AreaMoveCommand,
+    AreaNode,
 } from '../model/area-model.ts'
 
 /**
@@ -44,19 +44,19 @@ export type AreaDbConnection = Pick<Db, 'reads' | 'view' | 'modelNamed' | 'write
  * 依赖被提到语义层，实现可以替换。
  */
 export interface AreaApi {
-  /** 整棵地区树；`keyword` 命中时保留祖先链。 */
-  tree(keyword?: string | null): Promise<readonly AreaNode[]>
-  /**
-   * 按「IP」取地区名。
-   *
-   * 语义与 Kotlin `get("/get-by-ip")` 完全一致：把 `ip` 解析成整数后当作地区编号
-   * `findById(id)`。名字叫 IP，实际是编号查名 —— 保留这个名字是为了不改前端契约。
-   * 查不到返回 `null`（Kotlin 回 `NullBody` → 信封 `data: null`）。
-   */
-  nameByIp(ip: string): Promise<string | null>
-  breadcrumb(nodeId: string): Promise<AreaBreadcrumb>
-  changeParent(command: AreaChangeParentCommand): Promise<boolean>
-  move(command: AreaMoveCommand): Promise<boolean>
+    /** 整棵地区树；`keyword` 命中时保留祖先链。 */
+    tree(keyword?: string | null): Promise<readonly AreaNode[]>
+    /**
+     * 按「IP」取地区名。
+     *
+     * 语义与 Kotlin `get("/get-by-ip")` 完全一致：把 `ip` 解析成整数后当作地区编号
+     * `findById(id)`。名字叫 IP，实际是编号查名 —— 保留这个名字是为了不改前端契约。
+     * 查不到返回 `null`（Kotlin 回 `NullBody` → 信封 `data: null`）。
+     */
+    nameByIp(ip: string): Promise<string | null>
+    breadcrumb(nodeId: string): Promise<AreaBreadcrumb>
+    changeParent(command: AreaChangeParentCommand): Promise<boolean>
+    move(command: AreaMoveCommand): Promise<boolean>
 }
 
 /** `PUT /move` 允许的三种植入方式，逐字对齐 Kotlin `VALID_DROP_TYPES`。 */
@@ -120,10 +120,10 @@ const AREA_TREE_LIMIT = 2_147_483_647
  * 的 `id` / `parentId` 是**十进制字符串**（协议契约），而实体给的是 number。
  */
 interface AreaRow {
-  readonly id: number | string
-  readonly name: string | null
-  readonly type: number | string
-  readonly parentId: number | string | null
+    readonly id: number | string
+    readonly name: string | null
+    readonly type: number | string
+    readonly parentId: number | string | null
 }
 
 /**
@@ -151,97 +151,97 @@ interface AreaRow {
  */
 @Single()
 export class AreaService implements AreaApi {
-  constructor(@inject(GRM_DB) private readonly db: AreaDbConnection) {}
+    constructor(@inject(GRM_DB) private readonly db: AreaDbConnection) { }
 
-  async tree(keyword?: string | null): Promise<readonly AreaNode[]> {
-    const rows = await this.findAll()
-    return buildAreaTree(rows, keyword ?? null)
-  }
+    async tree(keyword?: string | null): Promise<readonly AreaNode[]> {
+        const rows = await this.findAll()
+        return buildAreaTree(rows, keyword ?? null)
+    }
 
-  async nameByIp(ip: string): Promise<string | null> {
-    const id = areaIdOf(ip, 'ip')
-    const row = await this.db.reads(this.db.view(AREA_ENTITY, ['name'])).first({ id })
-    // `name` 可空：Kotlin 的 `findById(...)?.name` 在行存在但名字为 NULL 时给 `null`，
-    // 与「行不存在」同样是 `null`。两者都映射成协议里的 `data: null`。
-    return row === null ? null : ((row as { name?: string | null }).name ?? null)
-  }
+    async nameByIp(ip: string): Promise<string | null> {
+        const id = areaIdOf(ip, 'ip')
+        const row = await this.db.reads(this.db.view(AREA_ENTITY, ['name'])).first({ id })
+        // `name` 可空：Kotlin 的 `findById(...)?.name` 在行存在但名字为 NULL 时给 `null`，
+        // 与「行不存在」同样是 `null`。两者都映射成协议里的 `data: null`。
+        return row === null ? null : ((row as { name?: string | null }).name ?? null)
+    }
 
-  async breadcrumb(nodeId: string): Promise<AreaBreadcrumb> {
-    const id = areaIdOf(nodeId, 'nodeId')
-    const nodes = buildAreaBreadcrumb(await this.findAll(), id)
-    return {
-      nodeId: String(id),
-      nodes,
-      // Kotlin `joinToString(" / ")`：空链得到空串，不是 `null`。
-      breadcrumbText: nodes.map((node) => node.name).join(' / '),
+    async breadcrumb(nodeId: string): Promise<AreaBreadcrumb> {
+        const id = areaIdOf(nodeId, 'nodeId')
+        const nodes = buildAreaBreadcrumb(await this.findAll(), id)
+        return {
+            nodeId: String(id),
+            nodes,
+            // Kotlin `joinToString(" / ")`：空链得到空串，不是 `null`。
+            breadcrumbText: nodes.map((node) => node.name).join(' / '),
+        }
     }
-  }
 
-  async changeParent(command: AreaChangeParentCommand): Promise<boolean> {
-    const nodeId = areaIdOf(command.nodeId, 'nodeId')
-    const parentId = command.parentId === null || command.parentId === undefined
-      ? null
-      : areaIdOf(command.parentId, 'parentId')
-    const areas = await this.findAll()
-    validateParentChange(areas, nodeId, parentId)
-    await this.db.transaction(async (session) => {
-      // `parentId === 0` 写成 NULL 是 Kotlin 的既有语义（`0` = 无父级），
-      // 保留它 —— 树里有真实的 `id = 0`（全球）时 `buildAreaTree` 另行处理根判定。
-      //
-      // 写侧走 `grm-db` 的 `WriteExecutor`（`writes()`）：它从**模型元数据**反查
-      // 表名 / 列名 / 主键，所以这里写的是属性名 `parentId`，落库是 `parent_id`，
-      // 不需要第二处声明。`inTransaction(session)` 让语句落在当前事务的同一条连接上
-      // —— 换成池上的 `writes()` 会另取一条连接，那样事务边界等于没起作用。
-      await this.db.writes().inTransaction(session).update(
-        this.db.modelNamed(AREA_ENTITY),
-        nodeId,
-        { parentId: parentId === null || parentId === 0 ? null : parentId },
-      )
-    })
-    return true
-  }
+    async changeParent(command: AreaChangeParentCommand): Promise<boolean> {
+        const nodeId = areaIdOf(command.nodeId, 'nodeId')
+        const parentId = command.parentId === null || command.parentId === undefined
+            ? null
+            : areaIdOf(command.parentId, 'parentId')
+        const areas = await this.findAll()
+        validateParentChange(areas, nodeId, parentId)
+        await this.db.transaction(async (session) => {
+            // `parentId === 0` 写成 NULL 是 Kotlin 的既有语义（`0` = 无父级），
+            // 保留它 —— 树里有真实的 `id = 0`（全球）时 `buildAreaTree` 另行处理根判定。
+            //
+            // 写侧走 `grm-db` 的 `WriteExecutor`（`writes()`）：它从**模型元数据**反查
+            // 表名 / 列名 / 主键，所以这里写的是属性名 `parentId`，落库是 `parent_id`，
+            // 不需要第二处声明。`inTransaction(session)` 让语句落在当前事务的同一条连接上
+            // —— 换成池上的 `writes()` 会另取一条连接，那样事务边界等于没起作用。
+            await this.db.writes().inTransaction(session).update(
+                this.db.modelNamed(AREA_ENTITY),
+                nodeId,
+                { parentId: parentId === null || parentId === 0 ? null : parentId },
+            )
+        })
+        return true
+    }
 
-  async move(command: AreaMoveCommand): Promise<boolean> {
-    if (!VALID_DROP_TYPES.has(command.dropType)) {
-      throw platformError('validation', '请求参数 dropType 只能是 before、after 或 inner')
+    async move(command: AreaMoveCommand): Promise<boolean> {
+        if (!VALID_DROP_TYPES.has(command.dropType)) {
+            throw platformError('validation', '请求参数 dropType 只能是 before、after 或 inner')
+        }
+        const areas = await this.findAll()
+        const sourceId = areaIdOf(command.sourceId, 'sourceId')
+        const targetId = areaIdOf(command.targetId, 'targetId')
+        const source = areas.find((area) => area.id === String(sourceId))
+        if (source === undefined) {
+            throw platformError('validation', `树节点不存在: ${command.sourceId}`)
+        }
+        const target = areas.find((area) => area.id === String(targetId))
+        if (target === undefined) {
+            throw platformError('validation', `树节点不存在: ${command.targetId}`)
+        }
+        if (command.dropType === 'inner') {
+            // 复用 changeParent：环校验、文案与事务只有一份实现。
+            await this.changeParent({ nodeId: source.id, parentId: target.id })
+            return true
+        }
+        if (source.parentId !== target.parentId) {
+            throw platformError('validation', '拖拽排序仅支持同级节点')
+        }
+        // 同级 before/after：表里没有排序列，Kotlin 同样只校验后返回 true。
+        return true
     }
-    const areas = await this.findAll()
-    const sourceId = areaIdOf(command.sourceId, 'sourceId')
-    const targetId = areaIdOf(command.targetId, 'targetId')
-    const source = areas.find((area) => area.id === String(sourceId))
-    if (source === undefined) {
-      throw platformError('validation', `树节点不存在: ${command.sourceId}`)
-    }
-    const target = areas.find((area) => area.id === String(targetId))
-    if (target === undefined) {
-      throw platformError('validation', `树节点不存在: ${command.targetId}`)
-    }
-    if (command.dropType === 'inner') {
-      // 复用 changeParent：环校验、文案与事务只有一份实现。
-      await this.changeParent({ nodeId: source.id, parentId: target.id })
-      return true
-    }
-    if (source.parentId !== target.parentId) {
-      throw platformError('validation', '拖拽排序仅支持同级节点')
-    }
-    // 同级 before/after：表里没有排序列，Kotlin 同样只校验后返回 true。
-    return true
-  }
 
-  /**
-   * 全量读取（`ORDER BY id ASC`）。
-   *
-   * 只 `select` 四列：`system_area` 建表时也只建了这四列，多选一个
-   * `create_time` 就会在真库上 `no such column`（这条是 Kotlin 侧的既有缺陷，
-   * 见类注释第 1 条）。用实体的 `select` 而不是 `SELECT *`：后者跟着**实体声明**
-   * 走，将来谁给实体补一列，这里就静默多查一列 —— 那时缺陷才在真库上暴露。
-   */
-  private async findAll(): Promise<readonly AreaNode[]> {
-    const rows = await this.db
-      .reads(this.db.view(AREA_ENTITY, AREA_PROPERTIES))
-      .range({ limit: AREA_TREE_LIMIT, order: [{ property: 'id', direction: 'asc' }] })
-    return (rows as unknown as readonly AreaRow[]).map(rowToNode)
-  }
+    /**
+     * 全量读取（`ORDER BY id ASC`）。
+     *
+     * 只 `select` 四列：`system_area` 建表时也只建了这四列，多选一个
+     * `create_time` 就会在真库上 `no such column`（这条是 Kotlin 侧的既有缺陷，
+     * 见类注释第 1 条）。用实体的 `select` 而不是 `SELECT *`：后者跟着**实体声明**
+     * 走，将来谁给实体补一列，这里就静默多查一列 —— 那时缺陷才在真库上暴露。
+     */
+    private async findAll(): Promise<readonly AreaNode[]> {
+        const rows = await this.db
+            .reads(this.db.view(AREA_ENTITY, AREA_PROPERTIES))
+            .range({ limit: AREA_TREE_LIMIT, order: [{ property: 'id', direction: 'asc' }] })
+        return (rows as unknown as readonly AreaRow[]).map(rowToNode)
+    }
 }
 
 /**
@@ -269,28 +269,28 @@ export class AreaService implements AreaApi {
  * 才当作「根」的旧语义。表里有 `id = 0` 时，`0` 是普通父级，国家只出现一次。
  */
 export function buildAreaTree(
-  areas: readonly AreaNode[],
-  keyword: string | null = null,
+    areas: readonly AreaNode[],
+    keyword: string | null = null,
 ): readonly AreaNode[] {
-  const ids = new Set(areas.map((area) => area.id))
-  // `0` 本身是节点时，它就是真的父级；否则沿用 Kotlin 的「0 = 无父级」约定。
-  // 这条归一必须先做：tree-kit 只按字段值严格配对，不认「'0' 等于无父级」这种业务约定。
-  const zeroIsParentless = !ids.has('0')
-  const normalized = areas.map((area) => (
-    area.parentId !== null && zeroIsParentless && area.parentId === '0'
-      ? { ...area, parentId: null }
-      : area
-  ))
-  // 与菜单/部门同一条 Kotlin 约定：孤儿留下并升为根，环上的节点整组消失。
-  const tree = listToTree(dropUnreachable(normalized))
-  const needsTrim = keyword !== null && keyword.length !== 0
-  const kept = needsTrim
-    ? filterTree(tree, (area) => area.name.toLowerCase().includes(keyword.toLowerCase()))
-    : tree
-  // `leafFlag = children.isEmpty()` 且叶子必须带 `children: []` —— 这是本接口对外的
-  // JSON 形状（与 `AreaTreeTest` 逐条对齐），由这一层补：tree-kit 刻意不写空数组，
-  // 而 Kotlin 的 `withChildren` 一律写 `[]` 并把 `leafFlag` 算出来。
-  return markAreaLeaf(treeMap(kept, { conversion: withAreaChildren }))
+    const ids = new Set(areas.map((area) => area.id))
+    // `0` 本身是节点时，它就是真的父级；否则沿用 Kotlin 的「0 = 无父级」约定。
+    // 这条归一必须先做：tree-kit 只按字段值严格配对，不认「'0' 等于无父级」这种业务约定。
+    const zeroIsParentless = !ids.has('0')
+    const normalized = areas.map((area) => (
+        area.parentId !== null && zeroIsParentless && area.parentId === '0'
+            ? { ...area, parentId: null }
+            : area
+    ))
+    // 与菜单/部门同一条 Kotlin 约定：孤儿留下并升为根，环上的节点整组消失。
+    const tree = listToTree(dropUnreachable(normalized))
+    const needsTrim = keyword !== null && keyword.length !== 0
+    const kept = needsTrim
+        ? filterTree(tree, (area) => area.name.toLowerCase().includes(keyword.toLowerCase()))
+        : tree
+    // `leafFlag = children.isEmpty()` 且叶子必须带 `children: []` —— 这是本接口对外的
+    // JSON 形状（与 `AreaTreeTest` 逐条对齐），由这一层补：tree-kit 刻意不写空数组，
+    // 而 Kotlin 的 `withChildren` 一律写 `[]` 并把 `leafFlag` 算出来。
+    return markAreaLeaf(treeMap(kept, { conversion: withAreaChildren }))
 }
 
 /**
@@ -298,7 +298,7 @@ export function buildAreaTree(
  * `leafFlag` 不在这里算 —— 调用时子节点还没挂上，见 `markAreaLeaf`。
  */
 function withAreaChildren(area: AreaNode): AreaNode {
-  return { ...area, children: [] as AreaNode[] }
+    return { ...area, children: [] as AreaNode[] }
 }
 
 /**
@@ -309,81 +309,81 @@ function withAreaChildren(area: AreaNode): AreaNode {
  * Kotlin 的 `withChildren` 是自底向上写的，天然有这一次；这里是它的等价物。
  */
 function markAreaLeaf(nodes: readonly AreaNode[]): AreaNode[] {
-  return nodes.map((node) => {
-    const children = markAreaLeaf((node.children ?? []) as AreaNode[])
-    return { ...node, leafFlag: children.length === 0, children }
-  })
+    return nodes.map((node) => {
+        const children = markAreaLeaf((node.children ?? []) as AreaNode[])
+        return { ...node, leafFlag: children.length === 0, children }
+    })
 }
 
 /** 从根到 `nodeId` 的链；节点不存在得到空数组。 */
 export function buildAreaBreadcrumb(
-  areas: readonly AreaNode[],
-  nodeId: number | string,
+    areas: readonly AreaNode[],
+    nodeId: number | string,
 ): readonly AreaNode[] {
-  const byId = new Map(areas.map((area) => [area.id, area]))
-  const result: AreaNode[] = []
-  const visited = new Set<string>()
-  let current = byId.get(String(nodeId))
-  while (current !== undefined && !visited.has(current.id)) {
-    visited.add(current.id)
-    result.push({ ...current, leafFlag: current.children.length === 0, children: [] })
-    current = current.parentId === null ? undefined : byId.get(current.parentId)
-  }
-  return result.reverse()
+    const byId = new Map(areas.map((area) => [area.id, area]))
+    const result: AreaNode[] = []
+    const visited = new Set<string>()
+    let current = byId.get(String(nodeId))
+    while (current !== undefined && !visited.has(current.id)) {
+        visited.add(current.id)
+        result.push({ ...current, leafFlag: current.children.length === 0, children: [] })
+        current = current.parentId === null ? undefined : byId.get(current.parentId)
+    }
+    return result.reverse()
 }
 
 /** 父级变更的合法性；文案与 Kotlin `validateParentChange` 逐字一致。 */
 export function validateParentChange(
-  areas: readonly AreaNode[],
-  nodeId: number,
-  parentId: number | null,
+    areas: readonly AreaNode[],
+    nodeId: number,
+    parentId: number | null,
 ): void {
-  const byId = new Map(areas.map((area) => [area.id, area]))
-  if (!byId.has(String(nodeId))) {
-    throw platformError('validation', `树节点不存在: ${nodeId}`)
-  }
-  if (parentId === null || parentId === 0) {
-    return
-  }
-  if (nodeId === parentId) {
-    throw platformError('validation', '不能设置自己为父节点')
-  }
-  let current = byId.get(String(parentId))
-  if (current === undefined) {
-    throw platformError('validation', `树节点不存在: ${parentId}`)
-  }
-  const visited = new Set<string>()
-  while (!visited.has(current.id)) {
-    visited.add(current.id)
-    if (Number(current.id) === nodeId) {
-      throw platformError('validation', '不能设置自己的子节点为父节点')
+    const byId = new Map(areas.map((area) => [area.id, area]))
+    if (!byId.has(String(nodeId))) {
+        throw platformError('validation', `树节点不存在: ${nodeId}`)
     }
-    current = current.parentId === null ? undefined : byId.get(current.parentId)
-    if (current === undefined) break
-  }
+    if (parentId === null || parentId === 0) {
+        return
+    }
+    if (nodeId === parentId) {
+        throw platformError('validation', '不能设置自己为父节点')
+    }
+    let current = byId.get(String(parentId))
+    if (current === undefined) {
+        throw platformError('validation', `树节点不存在: ${parentId}`)
+    }
+    const visited = new Set<string>()
+    while (!visited.has(current.id)) {
+        visited.add(current.id)
+        if (Number(current.id) === nodeId) {
+            throw platformError('validation', '不能设置自己的子节点为父节点')
+        }
+        current = current.parentId === null ? undefined : byId.get(current.parentId)
+        if (current === undefined) break
+    }
 }
 
 function rowToNode(row: AreaRow): AreaNode {
-  const id = String(requiredInteger(row.id, '地区编号'))
-  const parentId = row.parentId === null || row.parentId === undefined
-    ? null
-    : String(requiredInteger(row.parentId, '上级地区编号'))
-  return {
-    id,
-    name: row.name ?? '',
-    type: requiredInteger(row.type, '地区类型'),
-    parentId,
-    leafFlag: true,
-    children: [],
-  }
+    const id = String(requiredInteger(row.id, '地区编号'))
+    const parentId = row.parentId === null || row.parentId === undefined
+        ? null
+        : String(requiredInteger(row.parentId, '上级地区编号'))
+    return {
+        id,
+        name: row.name ?? '',
+        type: requiredInteger(row.type, '地区类型'),
+        parentId,
+        leafFlag: true,
+        children: [],
+    }
 }
 
 function requiredInteger(value: number | string, label: string): number {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  if (!Number.isSafeInteger(parsed)) {
-    throw new Error(`${label}非法`)
-  }
-  return parsed
+    const parsed = typeof value === 'number' ? value : Number(value)
+    if (!Number.isSafeInteger(parsed)) {
+        throw new Error(`${label}非法`)
+    }
+    return parsed
 }
 
 /**
@@ -395,16 +395,16 @@ function requiredInteger(value: number | string, label: string): number {
  * 这条文案在 `CommonResultResponseTest` 里被逐字钉住。
  */
 export function areaIdOf(value: string | null | undefined, parameter: string): number {
-  if (value === null || value === undefined || value.trim().length === 0) {
-    throw platformError('validation', `请求参数 ${parameter} 不能为空`)
-  }
-  const text = value.trim()
-  if (!INTEGER_PATTERN.test(text)) {
-    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
-  }
-  const parsed = Number(text)
-  if (!Number.isSafeInteger(parsed) || parsed < INT32_MIN || parsed > INT32_MAX) {
-    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
-  }
-  return parsed
+    if (value === null || value === undefined || value.trim().length === 0) {
+        throw platformError('validation', `请求参数 ${parameter} 不能为空`)
+    }
+    const text = value.trim()
+    if (!INTEGER_PATTERN.test(text)) {
+        throw platformError('validation', `请求参数 ${parameter} 格式错误`)
+    }
+    const parsed = Number(text)
+    if (!Number.isSafeInteger(parsed) || parsed < INT32_MIN || parsed > INT32_MAX) {
+        throw platformError('validation', `请求参数 ${parameter} 格式错误`)
+    }
+    return parsed
 }

@@ -62,7 +62,7 @@
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/apiAccessLog'
+import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/api-access-log'
 
 const { apiAccessLog } = resolveSystemServices()
 defineOptions({ name: 'ApiAccessLogDetail' })

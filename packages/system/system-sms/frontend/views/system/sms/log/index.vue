@@ -189,8 +189,8 @@
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
 import { dateFormatter, formatDate } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
-import type { SmsLogVO } from '@ui-kit/system-services/system/sms/smsLog'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import SmsLogDetail from './SmsLogDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

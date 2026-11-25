@@ -1,9 +1,9 @@
 import { computed, nextTick, reactive, ref, unref, watch } from 'vue'
 import download from '../utils/download'
 import { pageTotal } from '../utils/paging'
-import { Table, TableExpose } from '../components/Table'
+import { Table, TableExpose } from '../components/table'
 import { ElMessage, ElMessageBox, ElTable } from 'element-plus'
-import type { TableProps } from '../components/Table/src/types'
+import type { TableProps } from '../components/table/src/types'
 
 import { TableSetPropsType } from '../types/schema'
 import { useI18n } from '@zjarlin/i18n/host'

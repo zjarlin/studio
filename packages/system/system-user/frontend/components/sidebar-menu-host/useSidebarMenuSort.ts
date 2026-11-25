@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { checkPermi, message } from '@ui-kit/host'
 import { createTranslator } from '@zjarlin/i18n/host'
-import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
+import type { NavigationItem, NavigationMove } from '@ui-kit/components/navigation-menu'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarMenuRef } from './types'

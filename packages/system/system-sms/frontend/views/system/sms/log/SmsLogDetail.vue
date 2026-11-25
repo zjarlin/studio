@@ -62,8 +62,8 @@ const { smsChannel } = resolveSystemServices()
 
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import type { SmsLogVO } from '@ui-kit/system-services/system/sms/smsLog'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/smsChannel'
+import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
+import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 
 defineOptions({ name: 'SystemSmsLogDetail' })

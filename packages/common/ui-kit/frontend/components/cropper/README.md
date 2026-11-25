@@ -7,7 +7,7 @@
 
 ```vue
 <script setup lang="ts">
-import { CropperAvatar } from '@ui-kit/components/Cropper'
+import { CropperAvatar } from '@ui-kit/components/cropper'
 </script>
 
 <template>

@@ -26,7 +26,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import type { LoginLogVO } from '@ui-kit/system-services/system/loginLog'
+import type { LoginLogVO } from '@ui-kit/system-services/system/login-log'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'

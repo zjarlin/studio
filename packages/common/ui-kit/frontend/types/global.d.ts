@@ -39,15 +39,15 @@ declare module 'vue' {
   export interface GlobalComponents {
     // 模板全局组件的唯一实现在 studio/packages/common/ui-kit（compat 只做注册）。
     // 类型一律 `typeof import(<真实 .vue>)['default']`：这些目录没有 barrel，
-    // 写 `@ui-kit/components/high-level/Auth` 解析不到文件（TS2307），也就没有命名的 `Auth` 导出。
-    Auth: (typeof import('@ui-kit/components/high-level/Auth/Auth.vue'))['default']
-    ContentWrap: (typeof import('@ui-kit/components/high-level/ContentWrap/ContentWrap.vue'))['default']
-    Dialog: (typeof import('@ui-kit/components/Dialog/Dialog.vue'))['default']
-    DictTag: (typeof import('@ui-kit/components/DictTag/DictTag.vue'))['default']
-    Icon: (typeof import('@ui-kit/components/Icon'))['Icon']
-    IconSelect: (typeof import('@ui-kit/components/IconSelect/IconSelect.vue'))['default']
-    Pagination: (typeof import('@ui-kit/components/Pagination/Pagination.vue'))['default']
-    Tooltip: (typeof import('@ui-kit/components/Tooltip/Tooltip.vue'))['default']
+    // 写 `@ui-kit/components/high-level/auth` 解析不到文件（TS2307），也就没有命名的 `Auth` 导出。
+    Auth: (typeof import('@ui-kit/components/high-level/auth/Auth.vue'))['default']
+    ContentWrap: (typeof import('@ui-kit/components/high-level/content-wrap/ContentWrap.vue'))['default']
+    Dialog: (typeof import('@ui-kit/components/dialog/Dialog.vue'))['default']
+    DictTag: (typeof import('@ui-kit/components/dict-tag/DictTag.vue'))['default']
+    Icon: (typeof import('@ui-kit/components/icon'))['Icon']
+    IconSelect: (typeof import('@ui-kit/components/icon-select/IconSelect.vue'))['default']
+    Pagination: (typeof import('@ui-kit/components/pagination/Pagination.vue'))['default']
+    Tooltip: (typeof import('@ui-kit/components/tooltip/Tooltip.vue'))['default']
   }
 
   // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板表达式里用到这两个全局方法。

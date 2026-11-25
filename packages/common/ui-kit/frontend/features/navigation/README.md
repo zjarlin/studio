@@ -37,7 +37,7 @@
 路由、排序、上级一次改完，不存在第二份菜单编辑器。
 
 - 三层分工：通用弹层（定位 / 关闭 / 命令键回传，不认识菜单）在
-  `@ui-kit/components/ContextMenu`；菜单权限、命令键与身份回读在
+  `@ui-kit/components/context-menu`；菜单权限、命令键与身份回读在
   `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-host/`；表单装配与排序工厂同在该目录。
   `@zjarlin/layout` 只保留两个扩展点接口；
 - `SidebarMenuRef` 的字段定义只有一份：本目录 `catalog.d.mts` 的 `MenuNodeData`，

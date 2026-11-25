@@ -40,7 +40,7 @@ function goodPackage(root, dir, name, slice = 'iot/alert', viewsDir = 'frontend/
 
 test('合规的功能包不报错', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   const { problems } = checkFeaturePackages(root)
   assert.deepEqual(problems, [])
   assert.equal(summarize(root).length, 1)
@@ -79,7 +79,7 @@ test('纯后端包：没有页面目录、也不导出 ./pages，不算缺陷', 
 
 test('半成品包：只有 frontend/views 没有 package.json', () => {
   const root = fixture()
-  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/index.vue', '<template><div /></template>')
   const { problems } = checkFeaturePackages(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /只有 frontend\/views\/ 没有 package\.json/)
@@ -96,10 +96,10 @@ test('包清单契约：页面入口必须在包根 pages.ts', () => {
 
 test('依赖声明：用了 @ui-kit 却没写进 package.json', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(
     root,
-    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
+    'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
     "import request from '@ui-kit/http'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -108,11 +108,11 @@ test('依赖声明：用了 @ui-kit 却没写进 package.json', () => {
 
 test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/frontend/api/alert.ts', 'export const x = 1')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/api/alert.ts', 'export const x = 1')
   write(
     root,
-    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
+    'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
     "import { x } from '../../../api/alert'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -121,12 +121,12 @@ test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处'
 
 test('跨切片直连：只能引对端 public.ts', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/rule/index.vue', '<template><div /></template>')
-  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/rule/inner.ts', 'export const y = 2')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/rule/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/rule/inner.ts', 'export const y = 2')
   write(
     root,
-    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
+    'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
     "import { y } from '../rule/inner'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -135,10 +135,10 @@ test('跨切片直连：只能引对端 public.ts', () => {
 
 test('悬空引用：搬家没改完的路径', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(
     root,
-    'studio/packages/biz/iot-alert/frontend/views/iot/alert/form.vue',
+    'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
     "import { z } from '../legacy/gone'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
@@ -152,10 +152,10 @@ test('悬空引用：搬家没改完的路径', () => {
 
 // 一个「宿主 + 一个页面包」的最小夹具：宿主装与不装由 withDependency 决定。
 function hostFixture(root, { withDependency = true } = {}) {
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/config/index.vue', '<template><div /></template>')
-  write(root, 'studio/packages/biz/iot-alert/frontend/views/iot/alert/record/index.vue', '<template><div /></template>')
-  const dependencies = withDependency ? { '@zjarlin/iot-alert-ui': 'file:../studio/packages/biz/iot-alert' } : {}
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/config/index.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/record/index.vue', '<template><div /></template>')
+  const dependencies = withDependency ? { '@zjarlin/iot-alert-ui': 'file:../studio/packages/biz/iot/iot-alert' } : {}
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies }))
   write(root, 'backend/src/main/resources/db/migration/V20260101_000000__seed.sql', [
     'UPDATE "system_menu" SET "status" = 1, "visible" = TRUE',
@@ -216,7 +216,7 @@ test('后续迁移停用过的 component 不再算下发', () => {
 
 test('白名单放行（water-treatment 写法）也按同一套判定', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies: {} }))
   write(
     root,
@@ -462,7 +462,7 @@ test('注册表文件缺失：点名缺哪个文件，不静默放行', () => {
 
 test('干净仓库：没有任何 pages.config 文件或引用，不报', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/src/router.ts', "import catalog from 'virtual:page-catalog'\nexport const x = catalog\n")
   write(root, 'ui/src/pages.json', JSON.stringify({ ok: true }))
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
@@ -470,21 +470,21 @@ test('干净仓库：没有任何 pages.config 文件或引用，不报', () => 
 
 test('旁路配置文件复活：点名文件与正确落点', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/pages.config.json', JSON.stringify({ directories: {} }))
-  write(root, 'studio/packages/biz/iot-alert/pages.config.json', JSON.stringify({ pages: {} }))
+  write(root, 'studio/packages/biz/iot/iot-alert/pages.config.json', JSON.stringify({ pages: {} }))
   const { problems } = checkNoSidecarPageConfig(root)
   assert.equal(problems.length, 2)
   assert.ok(problems.some((p) => p.includes('ui/pages.config.json')))
-  assert.ok(problems.some((p) => p.includes('studio/packages/biz/iot-alert/pages.config.json')))
+  assert.ok(problems.some((p) => p.includes('studio/packages/biz/iot/iot-alert/pages.config.json')))
   for (const p of problems) assert.match(p, /v-meta/)
 })
 
 test('源码里还在读这份配置：删了文件也要报，不留静默死路径', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/src/settings.ts', "export const file = 'pages.config.json'\n")
-  write(root, 'studio/packages/biz/iot-alert/pages.ts', "// 读 pages.config.json\nexport const pages = {}\n")
+  write(root, 'studio/packages/biz/iot/iot-alert/pages.ts', "// 读 pages.config.json\nexport const pages = {}\n")
   const { problems } = checkNoSidecarPageConfig(root)
   assert.equal(problems.length, 2)
   assert.ok(problems.every((p) => /不允许引用/.test(p)))
@@ -492,15 +492,15 @@ test('源码里还在读这份配置：删了文件也要报，不留静默死�
 
 test('文档里写这个名字不受限：解释「为什么不要这么做」必须能提到它', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'docs/features/v-meta-config/README.md', '曾经的 pages.config.json 已删除\n')
-  write(root, 'studio/packages/biz/iot-alert/README.md', '不再有 pages.config.json\n')
+  write(root, 'studio/packages/biz/iot/iot-alert/README.md', '不再有 pages.config.json\n')
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
 })
 
 test('构建产物与 node_modules 不参与判定', () => {
   const root = fixture()
-  goodPackage(root, 'iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/dist/notes.ts', "export const f = 'pages.config.json'\n")
   write(root, 'ui/node_modules/dep/index.ts', "export const f = 'pages.config.json'\n")
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
@@ -548,7 +548,7 @@ test('树操作：`node.children.push()` 被拦，但拼请求体数组不算', 
 test('树操作：测试文件与扫描范围外的文件不受限', () => {
   const root = fixture()
   treeScopeFile(root, 'tests/tree.test.ts', 'const buildNode = (row) => row\n')
-  write(root, 'studio/packages/biz/scada-editor/frontend/graphics/x.ts', 'const buildNode = (n) => n\n')
+  write(root, 'studio/packages/biz/scada/scada-editor/frontend/graphics/x.ts', 'const buildNode = (n) => n\n')
   assert.deepEqual(checkTreeKitUsage(root).problems, [])
 })
 
@@ -602,7 +602,7 @@ test('菜单显隐：测试文件与扫描范围外的文件不受限', () => {
   const root = fixture()
   write(root, 'studio/packages/common/ui-kit/frontend/features/navigation/catalog.test.mjs',
     "const row = { mobileHidden: true }\n")
-  write(root, 'studio/packages/biz/scada-editor/frontend/graphics/mobileHidden.ts', 'export const d = 1\n')
+  write(root, 'studio/packages/biz/scada/scada-editor/frontend/graphics/mobileHidden.ts', 'export const d = 1\n')
   assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
 })
 

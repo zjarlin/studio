@@ -50,7 +50,7 @@ test('真实宿主解析到宿主源码根，包内源码可回落到宿主配�
     'studio/packages/common/i18n/shared/index.ts',
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
-  assert.equal(withHostFallback.resolve('@/router', 'studio/packages/biz/iot-device/preview-wrapper.vue'), 'ui/src/router.ts')
+  assert.equal(withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/PreviewWrapper.vue'), 'ui/src/router.ts')
 })
 
 test('越界、缺失文件和无别名配置都返回空', () => {
@@ -74,10 +74,10 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
   try {
     write(path.join(root, 'studio/pnpm-workspace.yaml'), 'packages:\n  - packages/*/*\n')
     write(path.join(root, 'studio/packages/common/ui-kit/package.json'), JSON.stringify({ name: '@scope/ui-kit' }))
-    write(path.join(root, 'studio/packages/common/ui-kit/frontend/components/Table/index.ts'), 'export const t = String\n')
+    write(path.join(root, 'studio/packages/common/ui-kit/frontend/components/table/index.ts'), 'export const t = String\n')
     write(path.join(root, 'studio/packages/other/ui-kit/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
     write(path.join(root, 'studio/packages/other/ui-kit/src/index.ts'), 'export const value = true\n')
-    write(path.join(root, 'studio/packages/biz/iot-device/tsconfig.json'), JSON.stringify({
+    write(path.join(root, 'studio/packages/biz/iot/iot-device/tsconfig.json'), JSON.stringify({
       compilerOptions: {
         baseUrl: '.',
         paths: {
@@ -87,10 +87,10 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
         },
       },
     }))
-    write(path.join(root, 'studio/packages/biz/iot-device/frontend/page.ts'), 'export const page = true\n')
+    write(path.join(root, 'studio/packages/biz/iot/iot-device/frontend/page.ts'), 'export const page = true\n')
     const resolver = createSourceAliasResolver(root, { ts })
-    const sourceFile = 'studio/packages/biz/iot-device/frontend/page.ts'
-    assert.equal(resolver.resolve('@ui-kit/components/Table', sourceFile), 'studio/packages/common/ui-kit/frontend/components/Table/index.ts')
+    const sourceFile = 'studio/packages/biz/iot/iot-device/frontend/page.ts'
+    assert.equal(resolver.resolve('@ui-kit/components/table', sourceFile), 'studio/packages/common/ui-kit/frontend/components/table/index.ts')
     assert.equal(resolver.resolve('@ui-kit/features/missing', sourceFile), null)
     assert.equal(resolver.resolve('@missing/value', sourceFile), null)
     assert.equal(resolver.resolve('@escape/value', sourceFile), null)

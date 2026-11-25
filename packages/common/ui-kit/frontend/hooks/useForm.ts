@@ -1,7 +1,7 @@
 import { nextTick, ref, unref } from 'vue'
-import type { Form, FormExpose } from '../components/Form'
+import type { Form, FormExpose } from '../components/form'
 import type { ElForm } from 'element-plus'
-import type { FormProps } from '../components/Form/src/types'
+import type { FormProps } from '../components/form/src/types'
 import { FormSchema, FormSetPropsType } from '../types/schema'
 
 export const useForm = (props?: FormProps) => {

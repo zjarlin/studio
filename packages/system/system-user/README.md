@@ -209,11 +209,11 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
-| 弹层 | `@ui-kit/components/ContextMenu` | 定位夹边、遮罩 / Esc 关闭、命令键回传、方向键与焦点归还。不认识菜单 |
+| 弹层 | `@ui-kit/components/context-menu` | 定位夹边、遮罩 / Esc 关闭、命令键回传、方向键与焦点归还。不认识菜单 |
 | 菜单域状态 | 本包 `frontend/components/sidebar-menu-host/useSidebarMenuAdmin.ts` | 权限（`system:menu:update` / `system:menu:create`）、命令键 `edit` / `create-sibling` / `create-child`、`menuId` 身份回读 |
 | 装配 | 本包 `SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts` | 接视图管理同一张 `MenuForm`、走注入的 `menu.moveMenu` |
 
-类型同理：`SidebarContextMenuItem` 是 `@ui-kit/components/ContextMenu` 的 `ContextMenuItem` 别名，
+类型同理：`SidebarContextMenuItem` 是 `@ui-kit/components/context-menu` 的 `ContextMenuItem` 别名，
 `SidebarMenuRef` 是 `@ui-kit/features/navigation/catalog.mjs` 的 `MenuNodeData` 别名 —— 只换名字不复制字段，
 否则两边各改一半时字段名会在运行期悄悄对不上。布局包只保留 `SidebarMenuAdminContribution` /
 `SidebarMenuSortContribution` 两个扩展点抽象类。

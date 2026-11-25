@@ -4,7 +4,7 @@
 
 ```vue
 <script setup lang="ts">
-import { ImageViewer, createImageViewer } from '@ui-kit/components/ImageViewer'
+import { ImageViewer, createImageViewer } from '@ui-kit/components/image-viewer'
 
 // 命令式：列表页点缩略图，不需要在模板里维护 visible
 const preview = (urls: string[], index = 0) =>

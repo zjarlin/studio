@@ -57,7 +57,7 @@
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { DICT_TYPE } from '@ui-kit/host'
 import { formatDate } from '@ui-kit/utils/format-time'
-import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
+import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
 
 const { apiErrorLog } = resolveSystemServices()
 defineOptions({ name: 'ApiErrorLogDetail' })

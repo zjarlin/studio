@@ -3,7 +3,7 @@ import { computed, ref, unref, watch } from 'vue'
 import { ElInput } from 'element-plus'
 import type { ZxcvbnResult } from '@zxcvbn-ts/core'
 import { zxcvbn } from '@zxcvbn-ts/core'
-import { Icon } from '../Icon'
+import { Icon } from '../icon'
 import { getPrefixCls } from '../../utils/design'
 
 defineOptions({ name: 'InputPassword' })

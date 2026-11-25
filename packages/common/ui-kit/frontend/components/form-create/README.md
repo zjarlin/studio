@@ -6,7 +6,7 @@ form-create 的自定义字段实现：`DictSelect` 与 `useApiSelect`。两者�
 ```vue
 <script setup lang="ts">
 // 安装一次；之后规则里就能写 type: 'dict-select' / 'api-select'
-import { DictSelect } from '@ui-kit/components/FormCreate'
+import { DictSelect } from '@ui-kit/components/form-create'
 </script>
 ```
 

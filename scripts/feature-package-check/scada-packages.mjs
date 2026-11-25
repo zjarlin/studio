@@ -10,24 +10,24 @@
 //   scada-editor → scada-symbols / scada-fbd / scada-cad / scada-widgets / scada-agent
 //   scada-agent  → scada-3d / scada-cad / scada-kernel
 export const SCADA_PACKAGES = [
-  { dir: 'biz/scada-kernel', name: '@zjarlin/scada-kernel', alias: '@scada-kernel/', title: '场景模型、图元目录与纯协议' },
-  { dir: 'biz/scada-host', name: '@zjarlin/scada-host', alias: '@scada-host/', title: '宿主端口、请求客户端与取数适配' },
-  { dir: 'biz/scada-widgets', name: '@zjarlin/scada-widgets', alias: '@scada-widgets/', title: '图元插件（仪表、控件、表单、图表）' },
-  { dir: 'biz/scada-symbols', name: '@zjarlin/scada-symbols', alias: '@scada-symbols/', title: '图元作者、图元库与资产历史' },
-  { dir: 'biz/scada-fbd', name: '@zjarlin/scada-fbd', alias: '@scada-fbd/', title: '功能块图引擎与呈现' },
-  { dir: 'biz/scada-cad', name: '@zjarlin/scada-cad', alias: '@scada-cad/', title: 'CAD 导入与预览' },
-  { dir: 'biz/scada-editor', name: '@zjarlin/scada-editor', alias: '@scada-editor/', title: '画面编辑器画布与属性面板' },
-  { dir: 'biz/scada-agent', name: '@zjarlin/scada-agent', alias: '@scada-agent/', title: '画布 AI 助手工具编排' },
-  { dir: 'biz/scada-3d', name: '@zjarlin/scada-3d', alias: '@scada-3d/', title: '文字生成三维场景' },
-  { dir: 'biz/scada-flow', name: '@zjarlin/scada-flow', alias: '@scada-flow/', title: '流程画布' },
-  { dir: 'biz/scada-runtime', name: '@zjarlin/scada-runtime', alias: '@scada-runtime/', title: '图纸运行器与发布页' },
+  { dir: 'biz/scada/scada-kernel', name: '@zjarlin/scada-kernel', alias: '@scada-kernel/', title: '场景模型、图元目录与纯协议' },
+  { dir: 'biz/scada/scada-host', name: '@zjarlin/scada-host', alias: '@scada-host/', title: '宿主端口、请求客户端与取数适配' },
+  { dir: 'biz/scada/scada-widgets', name: '@zjarlin/scada-widgets', alias: '@scada-widgets/', title: '图元插件（仪表、控件、表单、图表）' },
+  { dir: 'biz/scada/scada-symbols', name: '@zjarlin/scada-symbols', alias: '@scada-symbols/', title: '图元作者、图元库与资产历史' },
+  { dir: 'biz/scada/scada-fbd', name: '@zjarlin/scada-fbd', alias: '@scada-fbd/', title: '功能块图引擎与呈现' },
+  { dir: 'biz/scada/scada-cad', name: '@zjarlin/scada-cad', alias: '@scada-cad/', title: 'CAD 导入与预览' },
+  { dir: 'biz/scada/scada-editor', name: '@zjarlin/scada-editor', alias: '@scada-editor/', title: '画面编辑器画布与属性面板' },
+  { dir: 'biz/scada/scada-agent', name: '@zjarlin/scada-agent', alias: '@scada-agent/', title: '画布 AI 助手工具编排' },
+  { dir: 'biz/scada/scada-3d', name: '@zjarlin/scada-3d', alias: '@scada-3d/', title: '文字生成三维场景' },
+  { dir: 'biz/scada/scada-flow', name: '@zjarlin/scada-flow', alias: '@scada-flow/', title: '流程画布' },
+  { dir: 'biz/scada/scada-runtime', name: '@zjarlin/scada-runtime', alias: '@scada-runtime/', title: '图纸运行器与发布页' },
   // 装配壳：只保留工作台、发布对话框与模块入口，装它一个就把上面全部能力装上。
-  { dir: 'biz/scada-ui', name: '@zjarlin/scada-ui', alias: '@scada/', title: '组态装配壳（工作台与模块入口）' }
+  { dir: 'biz/scada/scada-ui', name: '@zjarlin/scada-ui', alias: '@scada/', title: '组态装配壳（工作台与模块入口）' }
 ]
 
 // 老路径前缀（相对 `scada-ui/src`）→ 目标包目录名。按顺序匹配，先精确文件、再目录前缀。
 export const SCADA_PACKAGE_RULES = [
-  ['biz/scada-kernel', [
+  ['biz/scada/scada-kernel', [
     'runtime/',
     'types/',
     'graphics/scene-core', 'graphics/scene.d', 'graphics/scene.mjs', 'graphics/scene.test',
@@ -42,7 +42,7 @@ export const SCADA_PACKAGE_RULES = [
     'views/scada/text-to-3d/industrial/dsl',
     'flow/flow-graph'
   ]],
-  ['biz/scada-host', [
+  ['biz/scada/scada-host', [
     'host/', 'api/', 'i18n/',
     'workspace/view-store.ts', 'workspace/desktop.ts', 'workspace/asset-client.ts',
     'workspace/capabilities.ts', 'workspace/contracts.ts', 'workspace/form-submit.ts',
@@ -50,22 +50,22 @@ export const SCADA_PACKAGE_RULES = [
     'published-pages/api.ts',
     'project-assets/api-polling', 'project-assets/api-logic'
   ]],
-  ['biz/scada-widgets', [
+  ['biz/scada/scada-widgets', [
     'plugins/',
     'graphics/symbol-components', 'graphics/symbol-vue-runtime', 'graphics/symbol-echarts-runtime',
     // 主题令牌是页面控件的最低使用方依赖：editor 也 import 这一份，反向放会成环。
     'graphics/scada-theme.css',
     'workspace/symbol-plugins.ts'
   ]],
-  ['biz/scada-symbols', [
+  ['biz/scada/scada-symbols', [
     'graphics/symbol-editor/', 'graphics/symbol-source-package/', 'graphics/symbol-library/',
     'graphics/asset-history/',
     'graphics/SymbolParts.vue', 'graphics/SymbolPreview.vue', 'graphics/HtmlSymbolStage.vue',
     'views/scada/symbols/'
   ]],
-  ['biz/scada-fbd', ['graphics/fbd/']],
-  ['biz/scada-cad', ['graphics/cad-import/']],
-  ['biz/scada-editor', [
+  ['biz/scada/scada-fbd', ['graphics/fbd/']],
+  ['biz/scada/scada-cad', ['graphics/cad-import/']],
+  ['biz/scada/scada-editor', [
     'graphics/DrawingCanvas.vue', 'graphics/IndustrialLibrary.vue', 'graphics/SelectionInspector.vue',
     'graphics/DrawingToolbar.vue', 'graphics/SelectionToolbar.vue', 'graphics/CanvasDataDialog.vue',
     'graphics/CanvasNavigation.vue', 'graphics/DrawingStatusBar.vue', 'graphics/PanelRail.vue',
@@ -87,10 +87,10 @@ export const SCADA_PACKAGE_RULES = [
     'graphics/composition/CompositionSaveDialog.vue', 'graphics/composition/messages',
     'graphics/composition/render-scene', 'graphics/composition/README'
   ]],
-  ['biz/scada-agent', ['graphics/agent/']],
-  ['biz/scada-3d', ['views/scada/text-to-3d/', 'graphics/three-bridge/']],
-  ['biz/scada-flow', ['flow/FlowEditor.vue', 'flow/FlowCanvas.vue']],
-  ['biz/scada-runtime', [
+  ['biz/scada/scada-agent', ['graphics/agent/']],
+  ['biz/scada/scada-3d', ['views/scada/text-to-3d/', 'graphics/three-bridge/']],
+  ['biz/scada/scada-flow', ['flow/FlowEditor.vue', 'flow/FlowCanvas.vue']],
+  ['biz/scada/scada-runtime', [
     'project-assets/',
     'capabilities/asset-filter/', 'capabilities/security-scope/', 'capabilities/trend/',
     'components/Echart.vue',
@@ -116,7 +116,7 @@ export function scadaPackageOf(rel) {
       if (rel.startsWith(`${pattern}.`)) return dir
     }
   }
-  return 'biz/scada-ui'
+  return 'biz/scada/scada-ui'
 }
 
 export function isScadaPackageDir(dir) {

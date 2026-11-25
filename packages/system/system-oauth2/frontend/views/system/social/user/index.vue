@@ -128,7 +128,7 @@ import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import SocialUserDetail from './SocialUserDetail.vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { createImageViewer } from '@ui-kit/components/ImageViewer'
+import { createImageViewer } from '@ui-kit/components/image-viewer'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { socialUser } = resolveSystemServices()
 

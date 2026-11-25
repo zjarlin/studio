@@ -17,7 +17,7 @@ import { useRenderRadio } from './components/useRenderRadio'
 import { useRenderCheckbox } from './components/useRenderCheckbox'
 import { set } from 'lodash-es'
 import { FormProps } from './types'
-import { Icon } from '../../Icon'
+import { Icon } from '../../icon'
 import { FormSchema, FormSetPropsType } from '../../../types/schema'
 
 

@@ -9,8 +9,8 @@
 
 | 页面 | 列表组件 | 详情组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
-| API 访问日志 | [apiAccessLog/index.vue](frontend/views/infra/apiAccessLog/index.vue) | [ApiAccessLogDetail.vue](frontend/views/infra/apiAccessLog/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
-| API 错误日志 | [apiErrorLog/index.vue](frontend/views/infra/apiErrorLog/index.vue) | [ApiErrorLogDetail.vue](frontend/views/infra/apiErrorLog/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |
+| API 访问日志 | [apiAccessLog/index.vue](frontend/views/infra/api-access-log/index.vue) | [ApiAccessLogDetail.vue](frontend/views/infra/api-access-log/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
+| API 错误日志 | [apiErrorLog/index.vue](frontend/views/infra/api-error-log/index.vue) | [ApiErrorLogDetail.vue](frontend/views/infra/api-error-log/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |
 | 登录日志 | [loginlog/index.vue](frontend/views/system/loginlog/index.vue) | [LoginLogDetail.vue](frontend/views/system/loginlog/LoginLogDetail.vue) | `/system/loginlog` | `SystemLoginLog` |
 | 操作日志 | [operatelog/index.vue](frontend/views/system/operatelog/index.vue) | [OperateLogDetail.vue](frontend/views/system/operatelog/OperateLogDetail.vue) | `/system/operatelog` | `SystemOperateLog` |
 
@@ -36,9 +36,9 @@ REST 客户端不在这里实现；页面经 `resolveSystemServices()` 取对应
 
 | 页面 | 前端子路径 | 后端 `routeKey` | 实际调用 |
 | --- | --- | --- | --- |
-| API 访问日志 | `@ui-kit/system-services/infra/apiAccessLog` | `/infra/api-access-log` | `GET /page`、`GET /export-excel` |
-| API 错误日志 | `@ui-kit/system-services/infra/apiErrorLog` | `/infra/api-error-log` | `GET /page`、`PUT /update-status`、`GET /export-excel` |
-| 登录日志 | `@ui-kit/system-services/system/loginLog` | `/system/login-log` | `GET /page`、`GET /export-excel` |
+| API 访问日志 | `@ui-kit/system-services/infra/api-access-log` | `/infra/api-access-log` | `GET /page`、`GET /export-excel` |
+| API 错误日志 | `@ui-kit/system-services/infra/api-error-log` | `/infra/api-error-log` | `GET /page`、`PUT /update-status`、`GET /export-excel` |
+| 登录日志 | `@ui-kit/system-services/system/login-log` | `/system/login-log` | `GET /page`、`GET /export-excel` |
 | 操作日志 | `@ui-kit/system-services/system/operatelog` | `/system/operate-log` | `GET /page`、`GET /export-excel` |
 | 操作人筛选 | `@ui-kit/system-services/system/user` | `/system/user` | `GET /simple-list` |
 

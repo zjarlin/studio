@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ElOption, ElSelect } from 'element-plus'
-import { Icon } from '../Icon'
-import { iconOptions } from '../Icon/icons'
+import { Icon } from '../icon'
+import { iconOptions } from '../icon/icons'
 // 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
 import { useI18n } from '@zjarlin/i18n/host'
 

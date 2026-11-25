@@ -145,7 +145,7 @@ import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
 import download from '@ui-kit/utils/download'
 import ApiErrorLogDetail from './ApiErrorLogDetail.vue'
-import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/apiErrorLog'
+import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { InfraApiErrorLogProcessStatusEnum } from '@ui-kit/utils/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

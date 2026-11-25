@@ -320,7 +320,7 @@ CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts`
 ## 已知边界与残留
 
 - `scada-widgets` 的生产源码不依赖任何组态功能包，只用平台包 `@zjarlin/canvas-kernel` 与
-  `@zjarlin/ui-kit`（后者仅 `FilterBar.vue` 一处 `@ui-kit/components/TreeCascader`）；组态皮肤令牌
+  `@zjarlin/ui-kit`（后者仅 `FilterBar.vue` 一处 `@ui-kit/components/tree-cascader`）；组态皮肤令牌
   `frontend/graphics/scada-theme.css` 由本包**自己持有**（它是这份令牌的最低使用方，editor 反过来按别名引用它）；
   它的 12 个测试文件为省别名表用
   `../../../../scada-kernel/frontend/graphics/scene.mjs` 这条相对路径引 `scada-kernel`，因此包级图里存在

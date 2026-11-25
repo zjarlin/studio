@@ -46,10 +46,10 @@ import type { UploadFile, UploadProps, UploadUserFile } from 'element-plus'
 import { ElMessage, ElNotification } from 'element-plus'
 import { Delete, Plus, ZoomIn } from '@element-plus/icons-vue'
 import { ref, watch } from 'vue'
-import { createImageViewer } from '@ui-kit/components/ImageViewer'
+import { createImageViewer } from '@ui-kit/components/image-viewer'
 
 import { propTypes } from '@ui-kit/utils/propTypes'
-import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
+import { useUpload } from '@ui-kit/components/upload-file/src/useUpload'
 import type { UploadImageFileType, UploadImgsEmits } from './types'
 
 defineOptions({ name: 'UploadImgs' })

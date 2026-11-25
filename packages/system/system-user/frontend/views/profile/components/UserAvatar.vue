@@ -15,8 +15,8 @@
 
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { useUserStore } from '@ui-kit/host'
-import { CropperAvatar } from '@ui-kit/components/Cropper'
-import { useUpload, type UploadResponse } from '@ui-kit/components/UploadFile/src/useUpload'
+import { CropperAvatar } from '@ui-kit/components/cropper'
+import { useUpload, type UploadResponse } from '@ui-kit/components/upload-file/src/useUpload'
 import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { resolveApiFileUrl } from '@ui-kit/utils/file-path'

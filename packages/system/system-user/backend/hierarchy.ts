@@ -15,8 +15,8 @@
  * 另一个跟着展开」。JVM 也把 `id` 序列化成字符串。
  */
 
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@studio/common/infra/tree-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
-import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 
 /**
  * 菜单「启用」的唯一判据就是 `visible`。
@@ -32,22 +32,22 @@ import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-
  * （见 `system-auth` 的 `menusOf()`），所以这里不再有第二个状态位。
  */
 export const isMenuEnabled = (row: { readonly visible?: unknown }): boolean => {
-  const value = row.visible
-  // 库列可为 NULL（早期种子没写），Kotlin 侧一律当 true。
-  if (value === null || value === undefined) return true
-  return ![false, 0, 'false', '0'].includes(value as never)
+    const value = row.visible
+    // 库列可为 NULL（早期种子没写），Kotlin 侧一律当 true。
+    if (value === null || value === undefined) return true
+    return ![false, 0, 'false', '0'].includes(value as never)
 }
 
 /** 树操作需要的最小列集合。 */
 export interface MenuHierarchyRow {
-  readonly id: string
-  readonly name: string
-  readonly parentId: string | null
-  /**
-   * 可选：视图类型（`MenuView` / `MenuCrudView`）里它是可选的（`null` 列 → 键缺失），
-   * 树校验只用 `id/name/parentId`。缺省按「可见」处理（见 {@link isMenuEnabled}）。
-   */
-  readonly visible?: unknown
+    readonly id: string
+    readonly name: string
+    readonly parentId: string | null
+    /**
+     * 可选：视图类型（`MenuView` / `MenuCrudView`）里它是可选的（`null` 列 → 键缺失），
+     * 树校验只用 `id/name/parentId`。缺省按「可见」处理（见 {@link isMenuEnabled}）。
+     */
+    readonly visible?: unknown
 }
 
 /**
@@ -59,12 +59,12 @@ export interface MenuHierarchyRow {
  * 调用方就得再断言一次「其实是完整视图」。
  */
 export type MenuHierarchyNode<T extends MenuHierarchyRow> = T & {
-  readonly children: readonly MenuHierarchyNode<T>[]
+    readonly children: readonly MenuHierarchyNode<T>[]
 }
 
 /** `parentId == null || parentId == '0'` 视为「挂到根」。 */
 function isRootParent(parentId: string | null): boolean {
-  return parentId === null || parentId === '0'
+    return parentId === null || parentId === '0'
 }
 
 /**
@@ -83,37 +83,37 @@ function isRootParent(parentId: string | null): boolean {
  * 3. **`keyword` 只比 `name`**，大小写不敏感。不比 `path` / `component` / `permission`。
  */
 export function buildMenuTree<T extends MenuHierarchyRow>(
-  menus: readonly T[],
-  keyword: string | null = null,
+    menus: readonly T[],
+    keyword: string | null = null,
 ): readonly MenuHierarchyNode<T>[] {
-  // 分组、剪枝、补空 children 三段都在 tree-kit 里，这里只留本模块的两条业务口径：
-  //
-  // 1. **`parentId = '0'` 是「挂到根」**，不是「去找 0 号节点」。tree-kit 不认这个约定
-  //    （它不绑业务语义），所以先把 `'0'` 归一成 `null` 再建树。
-  // 2. **叶子必须带 `children: []`**。这是 Kotlin 的线格式：`MenuTreeNode` 的 `children`
-  //    是空集合而非缺键，前端 `children.length === 0` 判叶子。tree-kit 刻意不写空数组
-  //    （空数组会被部分树组件判成「有子节点」），所以由 `treeMap` 在出口补上。
-  // 归一化只是给 tree-kit 看的中间态：它不认「`'0'` 等于无父级」这条业务约定。
-  // `parentId` 本身是线格式的一部分，建完树要贴回原值（见下面的 `conversion`）。
-  const originalParentId = new Map<string, string | null>()
-  const normalized = menus.map((menu) => {
-    originalParentId.set(menu.id, menu.parentId)
-    return isRootParent(menu.parentId) ? { ...menu, parentId: null } : menu
-  })
-  // 与部门树同一条 Kotlin 约定：环上的节点整组消失（不是被提升成根）。
-  // 见 `@zjarlin/tree-kit` 的 `dropUnreachable` 对「孤儿留下、环消失」的说明。
-  const tree = listToTree(dropUnreachable(normalized))
-  const needle = keyword === null ? null : keyword.toLowerCase()
-  const kept = needle === null
-    ? tree
-    : filterTree(tree, (menu) => menu.name.toLowerCase().includes(needle))
-  return treeMap(kept, {
-    conversion: (menu) => ({
-      ...menu,
-      parentId: originalParentId.get(menu.id) ?? menu.parentId,
-      children: [] as MenuHierarchyNode<T>[]
+    // 分组、剪枝、补空 children 三段都在 tree-kit 里，这里只留本模块的两条业务口径：
+    //
+    // 1. **`parentId = '0'` 是「挂到根」**，不是「去找 0 号节点」。tree-kit 不认这个约定
+    //    （它不绑业务语义），所以先把 `'0'` 归一成 `null` 再建树。
+    // 2. **叶子必须带 `children: []`**。这是 Kotlin 的线格式：`MenuTreeNode` 的 `children`
+    //    是空集合而非缺键，前端 `children.length === 0` 判叶子。tree-kit 刻意不写空数组
+    //    （空数组会被部分树组件判成「有子节点」），所以由 `treeMap` 在出口补上。
+    // 归一化只是给 tree-kit 看的中间态：它不认「`'0'` 等于无父级」这条业务约定。
+    // `parentId` 本身是线格式的一部分，建完树要贴回原值（见下面的 `conversion`）。
+    const originalParentId = new Map<string, string | null>()
+    const normalized = menus.map((menu) => {
+        originalParentId.set(menu.id, menu.parentId)
+        return isRootParent(menu.parentId) ? { ...menu, parentId: null } : menu
     })
-  })
+    // 与部门树同一条 Kotlin 约定：环上的节点整组消失（不是被提升成根）。
+    // 见 `@zjarlin/tree-kit` 的 `dropUnreachable` 对「孤儿留下、环消失」的说明。
+    const tree = listToTree(dropUnreachable(normalized))
+    const needle = keyword === null ? null : keyword.toLowerCase()
+    const kept = needle === null
+        ? tree
+        : filterTree(tree, (menu) => menu.name.toLowerCase().includes(needle))
+    return treeMap(kept, {
+        conversion: (menu) => ({
+            ...menu,
+            parentId: originalParentId.get(menu.id) ?? menu.parentId,
+            children: [] as MenuHierarchyNode<T>[]
+        })
+    })
 }
 
 /**
@@ -127,23 +127,23 @@ export function buildMenuTree<T extends MenuHierarchyRow>(
  * `parent_id = 0` 是「挂到根」，不是「去找 0 号节点」，所以到它为止。
  */
 export function buildMenuBreadcrumb<T extends MenuHierarchyRow>(
-  menus: readonly T[],
-  nodeId: string,
+    menus: readonly T[],
+    nodeId: string,
 ): readonly MenuHierarchyNode<T>[] {
-  const byId = new Map(menus.map((menu) => [menu.id, menu]))
-  const result: MenuHierarchyNode<T>[] = []
-  const visited = new Set<string>()
-  let current = byId.get(nodeId)
-  while (current !== undefined && !visited.has(current.id)) {
-    visited.add(current.id)
-    result.push({ ...current, children: [] })
-    const parentId = current.parentId
-    current = isRootParent(parentId) ? undefined : byId.get(parentId as string)
-  }
-  if (result.length === 0) {
-    throw platformError('validation', `树节点不存在: ${nodeId}`)
-  }
-  return result.reverse()
+    const byId = new Map(menus.map((menu) => [menu.id, menu]))
+    const result: MenuHierarchyNode<T>[] = []
+    const visited = new Set<string>()
+    let current = byId.get(nodeId)
+    while (current !== undefined && !visited.has(current.id)) {
+        visited.add(current.id)
+        result.push({ ...current, children: [] })
+        const parentId = current.parentId
+        current = isRootParent(parentId) ? undefined : byId.get(parentId as string)
+    }
+    if (result.length === 0) {
+        throw platformError('validation', `树节点不存在: ${nodeId}`)
+    }
+    return result.reverse()
 }
 
 /**
@@ -157,40 +157,40 @@ export function buildMenuBreadcrumb<T extends MenuHierarchyRow>(
  * 再沿 `parentId` 往上爬找 `nodeId`。换顺序会换文案。
  */
 export function validateMenuParentChange(
-  menus: readonly MenuHierarchyRow[],
-  nodeId: string,
-  parentId: string | null,
+    menus: readonly MenuHierarchyRow[],
+    nodeId: string,
+    parentId: string | null,
 ): void {
-  const byId = new Map(menus.map((menu) => [menu.id, menu]))
-  if (!byId.has(nodeId)) {
-    throw platformError('validation', `树节点不存在: ${nodeId}`)
-  }
-  if (isRootParent(parentId)) {
-    return
-  }
-  if (nodeId === parentId) {
-    throw platformError('validation', '不能设置自己为父节点')
-  }
-  const direct = byId.get(parentId as string)
-  if (direct === undefined) {
-    throw platformError('validation', `树节点不存在: ${parentId}`)
-  }
-  const visited = new Set<string>()
-  // 显式 `current !== undefined` 而不是依赖 `while` 的赋值 —— `noUncheckedIndexedAccess`
-  // 下 `Map.get` 每次都可能是 `undefined`，靠「上面刚判过」不足以收窄。
-  let current: MenuHierarchyRow | undefined = direct
-  // `visited.add()` 返回的是 Set 本身（恒真），写进 `while` 条件等于没有防护：
-  // 历史数据带环时这里会**死循环**，而它跑在请求线程上 —— 表现为接口挂住、
-  // 前端一直转圈。必须显式判 `has` 再 `add`。
-  // 这一条是被 `history数据已带成环时也能跳出` 那条用例抓出来的（真红过）。
-  while (current !== undefined && !visited.has(current.id)) {
-    visited.add(current.id)
-    if (current.id === nodeId) {
-      throw platformError('validation', '不能设置自己的子节点为父节点')
+    const byId = new Map(menus.map((menu) => [menu.id, menu]))
+    if (!byId.has(nodeId)) {
+        throw platformError('validation', `树节点不存在: ${nodeId}`)
     }
-    const next: string | null = current.parentId
-    current = isRootParent(next) ? undefined : byId.get(next as string)
-  }
+    if (isRootParent(parentId)) {
+        return
+    }
+    if (nodeId === parentId) {
+        throw platformError('validation', '不能设置自己为父节点')
+    }
+    const direct = byId.get(parentId as string)
+    if (direct === undefined) {
+        throw platformError('validation', `树节点不存在: ${parentId}`)
+    }
+    const visited = new Set<string>()
+    // 显式 `current !== undefined` 而不是依赖 `while` 的赋值 —— `noUncheckedIndexedAccess`
+    // 下 `Map.get` 每次都可能是 `undefined`，靠「上面刚判过」不足以收窄。
+    let current: MenuHierarchyRow | undefined = direct
+    // `visited.add()` 返回的是 Set 本身（恒真），写进 `while` 条件等于没有防护：
+    // 历史数据带环时这里会**死循环**，而它跑在请求线程上 —— 表现为接口挂住、
+    // 前端一直转圈。必须显式判 `has` 再 `add`。
+    // 这一条是被 `history数据已带成环时也能跳出` 那条用例抓出来的（真红过）。
+    while (current !== undefined && !visited.has(current.id)) {
+        visited.add(current.id)
+        if (current.id === nodeId) {
+            throw platformError('validation', '不能设置自己的子节点为父节点')
+        }
+        const next: string | null = current.parentId
+        current = isRootParent(next) ? undefined : byId.get(next as string)
+    }
 }
 
 
@@ -232,28 +232,28 @@ export function validateMenuParentChange(
  * 兄弟集合后 `indexOf(target)` 落空。`move` 已先比过 `parentId`，别的路径走不到。
  */
 export function reorderMenuSiblings(
-  menus: readonly MenuHierarchyRow[],
-  sourceId: string,
-  targetId: string,
-  dropType: 'before' | 'after',
+    menus: readonly MenuHierarchyRow[],
+    sourceId: string,
+    targetId: string,
+    dropType: 'before' | 'after',
 ): readonly (readonly [string, number])[] {
-  const source = menus.find((menu) => menu.id === sourceId)
-  const target = menus.find((menu) => menu.id === targetId)
-  if (source === undefined || target === undefined) {
-    throw platformError('validation', `树节点不存在: ${source === undefined ? sourceId : targetId}`)
-  }
-  const siblings = menus.filter(
-    (menu) => menu.parentId === target.parentId && menu.id !== sourceId,
-  )
-  const targetIndex = siblings.findIndex((menu) => menu.id === targetId)
-  if (targetIndex < 0) {
-    throw platformError('validation', '目标节点不在当前层级')
-  }
-  const insertAt = dropType === 'after' ? targetIndex + 1 : targetIndex
-  const ordered = [
-    ...siblings.slice(0, insertAt),
-    source,
-    ...siblings.slice(insertAt),
-  ]
-  return ordered.map((menu, index) => [menu.id, index + 1] as const)
+    const source = menus.find((menu) => menu.id === sourceId)
+    const target = menus.find((menu) => menu.id === targetId)
+    if (source === undefined || target === undefined) {
+        throw platformError('validation', `树节点不存在: ${source === undefined ? sourceId : targetId}`)
+    }
+    const siblings = menus.filter(
+        (menu) => menu.parentId === target.parentId && menu.id !== sourceId,
+    )
+    const targetIndex = siblings.findIndex((menu) => menu.id === targetId)
+    if (targetIndex < 0) {
+        throw platformError('validation', '目标节点不在当前层级')
+    }
+    const insertAt = dropType === 'after' ? targetIndex + 1 : targetIndex
+    const ordered = [
+        ...siblings.slice(0, insertAt),
+        source,
+        ...siblings.slice(insertAt),
+    ]
+    return ordered.map((menu, index) => [menu.id, index + 1] as const)
 }

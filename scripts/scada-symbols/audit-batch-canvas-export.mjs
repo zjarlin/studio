@@ -40,7 +40,7 @@ const repoRoot = resolve(studioRoot, '..')
 register(resolve(repoRoot, 'ui/scripts/scada/resolve-dependencies.mjs'), import.meta.url)
 
 const sceneCore = await import(
-  resolve(studioRoot, 'packages/biz/scada-kernel/frontend/graphics/scene-core.mjs')
+  resolve(studioRoot, 'packages/biz/scada/scada-kernel/frontend/graphics/scene-core.mjs')
 )
 const catalogModule = await import(
   resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/catalog.mjs')

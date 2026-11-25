@@ -6,7 +6,7 @@ import { propTypes } from '../../../utils/propTypes'
 import { isNumber } from '../../../utils/is'
 import { ElMessage } from 'element-plus'
 import { getRefreshToken, getTenantId, getLocale } from '../../../host'
-import { getUploadUrl } from '../../UploadFile/src/useUpload'
+import { getUploadUrl } from '../../upload-file/src/useUpload'
 import type { EditorInsertFn } from './types'
 
 defineOptions({ name: 'Editor' })

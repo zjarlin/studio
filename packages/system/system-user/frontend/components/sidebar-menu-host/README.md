@@ -4,7 +4,7 @@
 也可以直接把菜单拖到同级条目的上半区或下半区排序，不必先绕到「系统管理 → 视图管理」找那一行。
 
 目录名带 `host` 不是随手起的：这里放的是**接宿主的装配件**（表单、刷新回调、排序工厂），
-通用弹层在 `@ui-kit/components/ContextMenu`。两边曾经同名 `sidebar-menu-admin`，
+通用弹层在 `@ui-kit/components/context-menu`。两边曾经同名 `sidebar-menu-admin`，
 结果是「一份定位逻辑」看起来像「两份实现」，也让想复用弹层的人以为必须连带系统权限。
 改名后从路径就能看出哪层是通用的、哪层要接宿主。
 
@@ -24,7 +24,7 @@
 
 | 层 | 位置 | 认识菜单吗 |
 | --- | --- | --- |
-| 弹层定位、遮罩 / Esc 关闭、命令键回传 | `@ui-kit/components/ContextMenu` | 不认识。拿到一组 `{ key, label }`，回传 `key` |
+| 弹层定位、遮罩 / Esc 关闭、命令键回传 | `@ui-kit/components/context-menu` | 不认识。拿到一组 `{ key, label }`，回传 `key` |
 | 权限、命令键语义、菜单身份 | 本目录 `useSidebarMenuAdmin.ts` | 认识 |
 | 表单与保存后刷新 | 本目录 `SidebarMenuAdminLayer.vue` + 宿主回调 | 认识 |
 

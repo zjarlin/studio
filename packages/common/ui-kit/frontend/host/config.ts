@@ -1,7 +1,7 @@
-import { HOST_CONFIG, type AppSettings, type AppConfigLike, type ShellSettingsPort } from '@zjarlin/config-center/shared'
-import { DEFAULT_APP_CONFIG } from '../../../config-center/frontend/active.ts'
-import { DEFAULT_LOGIN_CONFIGURATION } from '../../../config-center/frontend/login.mjs'
+import { HOST_CONFIG, type AppConfigLike, type AppSettings, type ShellSettingsPort } from '@studio/common/infra/config-center/shared/index.ts'
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { DEFAULT_APP_CONFIG } from '../../../infra/config-center/frontend/active.ts'
+import { DEFAULT_LOGIN_CONFIGURATION } from '../../../infra/config-center/frontend/login.mjs'
 
 /**
  * 宿主配置端口。
@@ -14,32 +14,32 @@ import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
  * `app.mount()` 之前，之后的每次读取都拿到宿主对象。
  */
 export const DEFAULT_SETTINGS: AppSettings = {
-  title: '',
-  logo: '/logo.svg',
-  themeColor: '#409eff',
-  dark: false,
-  collapsed: false,
-  showTagsView: true,
-  showTagsIcon: true,
-  showLogo: true,
-  showBreadcrumb: true,
-  uniqueOpened: true,
-  showFooter: false,
-  footer: '',
-  login: { ...DEFAULT_LOGIN_CONFIGURATION }
+    title: '',
+    logo: '/logo.svg',
+    themeColor: '#409eff',
+    dark: false,
+    collapsed: false,
+    showTagsView: true,
+    showTagsIcon: true,
+    showLogo: true,
+    showBreadcrumb: true,
+    uniqueOpened: true,
+    showFooter: false,
+    footer: '',
+    login: { ...DEFAULT_LOGIN_CONFIGURATION }
 }
 
 export type HostConfigPort = ShellSettingsPort
 
 const fallbackPort: HostConfigPort = {
-  appConfig: DEFAULT_APP_CONFIG,
-  settings: { ...DEFAULT_SETTINGS },
-  settingsSaveState: { value: 'saved' },
-  resetSettings: () => {
-    Object.assign(fallbackPort.settings, DEFAULT_SETTINGS)
-  },
-  reloadSettings: async () => {},
-  resolveAssetUrl: (value: string) => value
+    appConfig: DEFAULT_APP_CONFIG,
+    settings: { ...DEFAULT_SETTINGS },
+    settingsSaveState: { value: 'saved' },
+    resetSettings: () => {
+        Object.assign(fallbackPort.settings, DEFAULT_SETTINGS)
+    },
+    reloadSettings: async () => { },
+    resolveAssetUrl: (value: string) => value
 }
 
 const current = (): HostConfigPort => resolveService(HOST_CONFIG) ?? fallbackPort
@@ -54,10 +54,10 @@ export let settings: AppSettings = current().settings
 export let settingsSaveState: { value: 'saved' | 'saving' | 'error' } = current().settingsSaveState
 
 onResolverChange(() => {
-  const port = current()
-  appConfig = port.appConfig
-  settings = port.settings
-  settingsSaveState = port.settingsSaveState
+    const port = current()
+    appConfig = port.appConfig
+    settings = port.settings
+    settingsSaveState = port.settingsSaveState
 })
 
 export const resetSettings = (): void => current().resetSettings()

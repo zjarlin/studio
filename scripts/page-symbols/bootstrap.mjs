@@ -96,7 +96,7 @@ if (needsPermission) { sourcePaths.push(permissionGates, permissionPolicy) }
 if (dataProviders.dict) { sourcePaths.push(dictContract, 'studio/packages/common/ui-kit/frontend/host/dict.ts', 'studio/packages/common/ui-kit/frontend/features/account/dict.mjs') }
 if (dataProviders.user) { sourcePaths.push(userContract, 'studio/packages/common/ui-kit/frontend/host/user.ts') }
 if (needsHostAuth) { sourcePaths.push(HOST_AUTH_IMPLEMENTATION, authContract) }
-if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-host/frontend/host/source-route.mjs') }
+if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada/scada-host/frontend/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
 const compactHostStyles = stylePaths.every((name) => !originals.has(name))
 for (const name of sourcePaths) {
@@ -183,7 +183,7 @@ const needsPinia = Boolean(pack.npmDependencies.pinia)
 const source = `<script setup lang="ts">
 import { getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
 ${needsPinia ? "import { createPinia, disposePinia } from 'pinia'" : ''}
-${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/biz/scada-host/frontend/host/source-route.mjs'" : ''}
+${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/biz/scada/scada-host/frontend/host/source-route.mjs'" : ''}
 import { createI18n } from 'vue-i18n'
 import { addCollection, renderSVG, scan } from '@iconify/iconify'
 import Page from '../${child}'

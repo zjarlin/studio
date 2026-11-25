@@ -25,7 +25,7 @@
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
 （`@ui-kit/host`、`@ui-kit/utils/{constants,download,format-time}`）。
 
-接口子路径：`@ui-kit/system-services/system/sms/smsChannel`（`/system/sms-channel/*`）、
+接口子路径：`@ui-kit/system-services/system/sms/sms-channel`（`/system/sms-channel/*`）、
 `.../system/sms/smsTemplate`（`/system/sms-template/*`）、`.../system/sms/smsLog`（`/system/sms-log/*`）。
 后端 `studio/lib/system/sms` 的 `routeKey` 与之对应，另有 `/system/sms/callback` 只服务渠道回调。
 

@@ -1,11 +1,13 @@
+import { inject, Single } from '@zjarlin/cordis-ext/frontend'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '../../shared/http.ts'
 import { SYSTEM_SERVICES } from '../../shared/system-services.ts'
-import { createApiAccessLogApi } from './infra/apiAccessLog/index.ts'
-import { createApiErrorLogApi } from './infra/apiErrorLog/index.ts'
+import { createApiAccessLogApi } from './infra/api-access-log/index.ts'
+import { createApiErrorLogApi } from './infra/api-error-log/index.ts'
 import { createAreaApi } from './system/area/index.ts'
 import { createDeptApi } from './system/dept/index.ts'
 import { createLlmApi } from './system/llm/index.ts'
-import { createLoginLogApi } from './system/loginLog/index.ts'
+import { createLoginLogApi } from './system/login-log/index.ts'
 import { createMenuApi } from './system/menu/index.ts'
 import { createNoticeApi } from './system/notice/index.ts'
 import { createNotifyMessageApi } from './system/notify/message/index.ts'
@@ -15,13 +17,13 @@ import { createOAuth2TokenApi } from './system/oauth2/token.ts'
 import { createOperateLogApi } from './system/operatelog/index.ts'
 import { createPermissionApi } from './system/permission/index.ts'
 import { createRoleApi } from './system/role/index.ts'
-import { createSmsChannelApi } from './system/sms/smsChannel/index.ts'
-import { createSmsLogApi } from './system/sms/smsLog/index.ts'
-import { createSmsTemplateApi } from './system/sms/smsTemplate/index.ts'
+import { createSmsChannelApi } from './system/sms/sms-channel/index.ts'
+import { createSmsLogApi } from './system/sms/sms-log/index.ts'
+import { createSmsTemplateApi } from './system/sms/sms-template/index.ts'
 import { createSocialClientApi } from './system/social/client/index.ts'
 import { createSocialUserApi } from './system/social/user/index.ts'
 import { createTenantApi } from './system/tenant/index.ts'
-import { createTenantPackageApi } from './system/tenantPackage/index.ts'
+import { createTenantPackageApi } from './system/tenant-package/index.ts'
 import { createUserApi } from './system/user/index.ts'
 import { createProfileApi } from './system/user/profile.ts'
 import { createUserSocialApi } from './system/user/socialUser.ts'
@@ -115,6 +117,14 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     user: createUserApi(options.transport),
     profile: createProfileApi(options.transport),
     userSocial: createUserSocialApi(options.transport),
+  }
+}
+
+/** 旧页面共用的系统服务 Bean；传输端口由容器注入，服务对象只创建一次。 */
+@Single(SYSTEM_SERVICES)
+export class SystemServicesBean {
+  constructor(@inject(HOST_REQUEST_CLIENT) transport: RequestClient) {
+    Object.assign(this, createSystemServices({ transport }))
   }
 }
 

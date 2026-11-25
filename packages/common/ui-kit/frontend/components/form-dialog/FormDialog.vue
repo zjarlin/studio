@@ -23,9 +23,9 @@ import { ElButton } from 'element-plus'
 import type { FormSchema, Recordable } from '../../types/schema'
 import { useMessage } from '../../host'
 import { useI18n } from '@zjarlin/i18n/host'
-import type { FormExpose } from '../Form'
-import Form from '../Form/src/Form.vue'
-import Dialog from '../Dialog/Dialog.vue'
+import type { FormExpose } from '../form'
+import Form from '../form/src/Form.vue'
+import Dialog from '../dialog/Dialog.vue'
 import type { FormDialogExpose, FormDialogMode } from './types'
 
 /**

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElTooltip } from 'element-plus'
-import { Icon } from '../Icon'
+import { Icon } from '../icon'
 
 defineOptions({ name: 'Tooltip' })
 

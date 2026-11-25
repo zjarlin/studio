@@ -2,7 +2,7 @@
 //
 // ## 为什么这个绑定在本包，而不是宿主
 //
-// 端口契约（`shared/icon-renderer.ts`）、唯一的消费方（`components/Icon/Icon.vue`）与
+// 端口契约（`shared/icon-renderer.ts`）、唯一的消费方（`components/icon/Icon.vue`）与
 // 实现本身都在这一个包里 —— 按「绑的 token、实现、消费方是否全在同一个包里」的判据，
 // 它没有留在宿主的理由。以前它留在宿主，理由是「值来自宿主的构建产物，从 studio 包
 // `require.resolve` 不到」；本轮实测那个理由不成立：

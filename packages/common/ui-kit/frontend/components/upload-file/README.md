@@ -4,7 +4,7 @@
 
 ```vue
 <script setup lang="ts">
-import { UploadImg, UploadImgs, UploadFile } from '@ui-kit/components/UploadFile'
+import { UploadImg, UploadImgs, UploadFile } from '@ui-kit/components/upload-file'
 </script>
 
 <template>

@@ -56,7 +56,7 @@ test('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
 
 test('cropperjs 继续按锁定版本解析', () => {
   const resolver = createLockedDependencyResolver(root, { yaml, semver })
-  const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/frontend/components/Cropper/src/CropperAvatar.vue', 'cropperjs'))
+  const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/frontend/components/cropper/src/CropperAvatar.vue', 'cropperjs'))
   assert.equal(locked.version, '1.7.0')
   assert.equal(locked.proofs[0].declared, '^1.6.1')
 })

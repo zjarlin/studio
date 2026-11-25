@@ -29,7 +29,7 @@ function write(root, rel, content) {
 
 const ALIASES = [
   ['@canvas-kernel/', 'studio/packages/common/canvas-kernel/frontend/'],
-  ['@scada-kernel/', 'studio/packages/biz/scada-kernel/frontend/']
+  ['@scada-kernel/', 'studio/packages/biz/scada/scada-kernel/frontend/']
 ]
 const LOADER = 'node --import ./scripts/scada/register-dependencies.mjs'
 

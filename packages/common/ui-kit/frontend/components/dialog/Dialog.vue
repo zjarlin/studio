@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, unref, useAttrs, useSlots, watch } from 'vue'
 import { ElDialog, ElScrollbar } from 'element-plus'
-import { Icon } from '../Icon'
+import { Icon } from '../icon'
 
 defineOptions({ name: 'Dialog' })
 

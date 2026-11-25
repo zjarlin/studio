@@ -2,7 +2,7 @@
 import { computed, nextTick, PropType, ref, unref, watch } from 'vue'
 import QRCode, { QRCodeRenderersOptions } from 'qrcode'
 import { cloneDeep } from 'lodash-es'
-import { Icon } from '../Icon'
+import { Icon } from '../icon'
 import { isString } from '../../utils/is'
 import { getPrefixCls } from '../../utils/design'
 import type { QrcodeLogo } from './types'

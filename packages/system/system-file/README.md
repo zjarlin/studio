@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | 文件管理（列表页） | [frontend/views/infra/file/index.vue](frontend/views/infra/file/index.vue) | `infra/file/index` |
 | 文件表单（上传/编辑弹窗） | [frontend/views/infra/file/FileForm.vue](frontend/views/infra/file/FileForm.vue) | 无（由列表页引用） |
-| 文件配置（列表页） | [frontend/views/infra/fileConfig/index.vue](frontend/views/infra/fileConfig/index.vue) | `infra/fileConfig/index` |
-| 文件配置表单（新增/编辑弹窗） | [frontend/views/infra/fileConfig/FileConfigForm.vue](frontend/views/infra/fileConfig/FileConfigForm.vue) | 无（由列表页引用） |
+| 文件配置（列表页） | [frontend/views/infra/file-config/index.vue](frontend/views/infra/file-config/index.vue) | `infra/file-config/index` |
+| 文件配置表单（新增/编辑弹窗） | [frontend/views/infra/file-config/FileConfigForm.vue](frontend/views/infra/file-config/FileConfigForm.vue) | 无（由列表页引用） |
 
 - `InfraFile` 支持按文件路径筛选、上传、删除单条与批量删除。预览和下载使用文件记录返回的内容地址，不把文件内容塞进页面内存。
 - `InfraFileConfig` 是本包**唯一有争议的页面**：接口为 `GET /infra/file-config/page` 等，

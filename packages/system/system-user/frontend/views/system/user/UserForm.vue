@@ -75,6 +75,7 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
+import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared'
 import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host"
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { UserVO } from '@ui-kit/system-services/system/user'
@@ -82,7 +83,6 @@ import { CommonStatusEnum } from "@ui-kit/utils/constants"
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import { PostService } from '@zjarlin/system-post-ui/shared'
-import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 
 
 

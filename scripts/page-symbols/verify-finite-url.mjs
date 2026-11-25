@@ -7,7 +7,7 @@ import { analyzeFiniteUrl, finiteCodeExpression } from './finite-url.mjs'
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const ts = createRequire(path.join(root, 'ui/package.json'))('typescript')
-const file = 'studio/packages/biz/iot-assembly/frontend/views/iot/ingestion/useIngestionConfiguration.ts'
+const file = 'studio/packages/biz/iot/iot-assembly/frontend/views/iot/ingestion/useIngestionConfiguration.ts'
 const source = fs.readFileSync(path.join(root, file), 'utf8')
 const calls = JSON.parse(fs.readFileSync(path.join(output, 'migration-plans.json'), 'utf8')).apiMappings.filter((mapping) => mapping.source.path === file && /`\$\{base\}\/(?:create|update|delete)`/.test(mapping.source.call))
 assert.equal(calls.length, 3)

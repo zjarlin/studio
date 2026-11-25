@@ -28,13 +28,16 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifact
  * 预览（Preview.js）、截图夹具、独立演示都必须自己装 Element Plus、路由、i18n 与宿主端口，
  * 并且要往容器里绑一份内存传输层与桩服务——它们扮演的就是宿主自己的角色。
  * 要求它们「把类型搬进 shared」会把宿主的装配知识塞回被预览的业务包，方向正好相反。
- * 判定按文件名与位置，不是按包名：真正的页面不放包根，也不叫 preview-wrapper。
+ * 判定按文件名与位置，不是按包名：真正的页面不放包根，也不叫 PreviewWrapper。
  */
-const HOST_BOOTSTRAP_FILES = new Set(['preview-wrapper.vue'])
+// 文件名按 Pascal 命名（`PreviewWrapper.vue`），但豁免判定不能只认一种拼法：
+// 去掉分隔符再比，`preview-wrapper.vue` 与 `PreviewWrapper.vue` 等价。
+const HOST_BOOTSTRAP_FILES = new Set(['previewwrapper.vue'])
+const HOST_BOOTSTRAP_NAME = (name) => name.toLowerCase().replace(/[-_]/g, '')
 const HOST_BOOTSTRAP_DIRS = ['/examples/', '/scripts/fixtures/']
 function isHostBootstrap(file) {
   const posix = toPosix(file)
-  if (HOST_BOOTSTRAP_FILES.has(posix.slice(posix.lastIndexOf('/') + 1))) return true
+  if (HOST_BOOTSTRAP_FILES.has(HOST_BOOTSTRAP_NAME(posix.slice(posix.lastIndexOf('/') + 1)))) return true
   return HOST_BOOTSTRAP_DIRS.some((dir) => posix.includes(dir))
 }
 const SOURCE_RE = /\.(vue|ts|tsx|mts|mjs|js)$/

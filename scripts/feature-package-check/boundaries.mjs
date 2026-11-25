@@ -193,6 +193,38 @@ const toPosix = (p) => p.split('\\').join('/')
 const isTestFile = (file) => TEST_RE.test(toPosix(file))
 const lineAt = (text, index) => text.slice(0, index).split('\n').length
 
+/** `@studio/` 之后的相对段 → 包键：逐段下钻到最近的 `package.json`。 */
+function packageKeyOfSpecifier(packagesRoot, rest) {
+  const parts = rest.split('/')
+  let acc = ''
+  for (const part of parts) {
+    if (!part) continue
+    acc = acc ? `${acc}/${part}` : part
+    if (existsSync(join(packagesRoot, acc, 'package.json'))) return acc
+  }
+  return null
+}
+
+/**
+ * 路径 → 包键：从文件所在目录向上找**最近的** `package.json`。
+ *
+ * 不能按「取前两段」切：`studio/packages/biz/scada/scada-kernel/frontend/x.mjs` 的前两段是
+ * `biz/scada`，那是域目录而不是包，拿它当包键会让同目录内的 `./y.mjs` 被判成跨包引用。
+ */
+function packageKeyOfPath(posixPath, packagesRootPosix) {
+  if (!posixPath.startsWith(packagesRootPosix)) return null
+  // 从路径本身开始向上找：别名目标多半是**目录**（`.../common/page-agent`），
+  // 先 `dirname` 会跳过它自己的 `package.json`，别名就整条失效。
+  let dir = posixPath.endsWith('/') ? posixPath.slice(0, -1) : posixPath
+  while (dir.length >= packagesRootPosix.length) {
+    if (existsSync(join(dir, 'package.json'))) return dir.slice(packagesRootPosix.length)
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return null
+}
+
 function walk(dir, acc = []) {
   if (!existsSync(dir)) return acc
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -259,12 +291,13 @@ function collectSpecs(file, text, ts) {
  * 也映射到该文件所在的包，否则「用了平台包却没声明」这条会漏。
  */
 function aliasTable(appRoot, aliases) {
+  const packagesRootPosix = toPosix(join(appRoot, 'studio', 'packages')) + '/'
   const out = []
   for (const [prefix, target] of aliases) {
     const abs = toPosix(isAbsolute(target) ? target : join(appRoot, target))
-    const hit = /\/studio\/packages\/([^/]+)\/([^/]+)\//.exec(`${abs}/`)
-    if (!hit) continue
-    out.push([prefix, `${hit[1]}/${hit[2]}`])
+    const key = packageKeyOfPath(abs, packagesRootPosix)
+    if (!key) continue
+    out.push([prefix, key])
   }
   // 前缀相同的必须长的在前，否则 `@scada/` 会把 `@scada-kernel/` 吃掉。
   return out.sort((a, b) => b[0].length - a[0].length)
@@ -377,12 +410,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
   for (const [, key] of aliases) knownKeys.add(key)
 
   const packagesRootPosix = `${toPosix(packagesRoot)}/`
-  const keyOfFile = (file) => {
-    const posix = toPosix(file)
-    if (!posix.startsWith(packagesRootPosix)) return null
-    const parts = posix.slice(packagesRootPosix.length).split('/')
-    return parts.length >= 3 ? `${parts[0]}/${parts[1]}` : null
-  }
+  const keyOfFile = (file) => packageKeyOfPath(toPosix(file), packagesRootPosix)
 
   const manifestOf = (key) => {
     const cached = byKey.get(key)
@@ -512,6 +540,15 @@ export function checkPackageBoundaries(appRoot, options = {}) {
         const hit = aliases.find(([prefix]) => (prefix.endsWith('/') ? spec.startsWith(prefix) : spec === prefix || spec.startsWith(`${prefix}/`)))
         let owner = hit?.[1] ?? null
         let rest = hit ? spec.slice(hit[0].length) : ''
+        if (!owner && spec.startsWith('@studio/')) {
+          // `@studio/*` 直接映射到 `studio/packages/*`（不是别名表里的一项：它指向包根而不是某个包）。
+          // 按路径逐段下钻到最近的 `package.json`，否则会被当成裸依赖 `@studio/biz`。
+          const key2 = packageKeyOfSpecifier(packagesRoot, spec.slice('@studio/'.length))
+          if (key2) {
+            owner = key2
+            rest = spec.slice('@studio/'.length + key2.length)
+          }
+        }
         if (!owner) {
           // `@zjarlin/<name>` 形式（不经别名）：按包名反查（含平台包）。
           for (const [name, key2] of keyByName) {

@@ -5,7 +5,7 @@ import { iconRenderer } from '../../host'
 
 // 与宿主同一套图标管线：`ep:xxx` / 任意 iconify 集合（radix-icons、mdi……）走宿主的
 // iconify 渲染端口，`svg-icon:xxx` 走本地 svg 雪碧图。包内页面因此不再需要宿主
-// `@/components/Icon` 的第二份实现。
+// `@/components/icon` 的第二份实现。
 //
 // 这里**不能**直接 `import Iconify from '@purge-icons/generated'`：那个虚拟模块由宿主的
 // `vite-plugin-purge-icons` 生成，没装该插件的宿主连类型都解析不到（water-treatment

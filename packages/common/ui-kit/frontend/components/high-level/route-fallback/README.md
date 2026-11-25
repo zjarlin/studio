@@ -4,10 +4,10 @@
 
 ```ts
 // 宿主 `ui/src/router.ts` 的最后一条（menu 路由是运行期 addRoute 的，首帧必然先落到这里）
-{ path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@zjarlin/ui-kit/components/high-level/RouteFallback/RouteFallback.vue') }
+{ path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@zjarlin/ui-kit/components/high-level/route-fallback/RouteFallback.vue') }
 ```
 
-写包名而不是宿主别名 `@ui-kit/components/high-level/RouteFallback/RouteFallback.vue`（两者等价）：
+写包名而不是宿主别名 `@ui-kit/components/high-level/route-fallback/RouteFallback.vue`（两者等价）：
 宿主那几条懒加载入口统一是 `@zjarlin/<包名>`，一眼能看出这里跨了包边界。
 
 组件不接收 props，也不发事件：它的三种形态由 `@ui-kit/features/navigation/access` 的共享状态推导

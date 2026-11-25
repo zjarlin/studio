@@ -55,8 +55,8 @@ import { ref } from 'vue'
 import { createTranslator } from '@zjarlin/i18n/host'
 import { generateUUID } from '@ui-kit/utils/id'
 import { propTypes } from '@ui-kit/utils/propTypes'
-import { createImageViewer } from '@ui-kit/components/ImageViewer'
-import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
+import { createImageViewer } from '@ui-kit/components/image-viewer'
+import { useUpload } from '@ui-kit/components/upload-file/src/useUpload'
 import type { UploadImageFileType } from './types'
 
 defineOptions({ name: 'UploadImg' })

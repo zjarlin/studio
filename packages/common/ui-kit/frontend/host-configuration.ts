@@ -9,15 +9,15 @@
 // （`config-center` 是 ui-kit 的 peer、`browserSettingsPlatform` 在本包 `config/application.ts`、
 // https 端口在 `shared/http.ts`）全在 ui-kit 这一侧，宿主那 30 行只是把它们拼起来。
 // 判据不是「是不是虚拟模块」，而是「这个包能不能独立成立」—— 能。
-import { browserSettingsPlatform } from './config/application.ts'
 import {
-  CONFIGURATION_CENTER_INPUT,
-  type ConfigurationCenterInput
-} from '@zjarlin/config-center/shared'
+    CONFIGURATION_CENTER_INPUT,
+    type ConfigurationCenterInput
+} from '@studio/common/infra/config-center/shared/index.ts'
 import { readBuildConfiguration, type RuntimeBootstrapConfiguration } from '@zjarlin/config-center'
 import { Single } from '@zjarlin/cordis-ext/frontend'
 import { resolveService } from '@zjarlin/cordis-ext/resolver'
 import { HOST_NETWORK_FETCH, type RequestFetcher } from '../shared/http.ts'
+import { browserSettingsPlatform } from './config/application.ts'
 
 /**
  * `public/runtime-config.js` 写入的公开启动默认值。
@@ -31,26 +31,26 @@ import { HOST_NETWORK_FETCH, type RequestFetcher } from '../shared/http.ts'
  * 症状是「基础端口全没绑」。`globalThis` 两边都在，取不到就是 `undefined`。
  */
 const bootstrap = (globalThis as { __APP_CONFIG__?: RuntimeBootstrapConfiguration })
-  .__APP_CONFIG__
+    .__APP_CONFIG__
 
 @Single(CONFIGURATION_CENTER_INPUT)
 export class HostConfigurationInput implements ConfigurationCenterInput {
-  readonly build = readBuildConfiguration(import.meta.env, bootstrap)
-  readonly platform = browserSettingsPlatform
+    readonly build = readBuildConfiguration(import.meta.env, bootstrap)
+    readonly platform = browserSettingsPlatform
 
-  /**
-   * 读运行期配置（`GET <apiBase>/system/app-config`）用的「网络那一跳」。
-   *
-   * 写成 getter 而不是构造期字段：`@Single` 的实例由容器在 `provide` 阶段就造出来，
-   * 而 `HOST_NETWORK_FETCH` 也可能在同一个阶段稍后才绑定（绑定顺序由各插件决定）。
-   * 构造期取一次会固化成 `undefined`，然后**静默**回落到浏览器 `fetch` ——
-   * 症状是「宿主替换的那一跳没生效：标题/logo/登录页配置不按预期下发」，
-   * 而页面看起来完全正常。
-   *
-   * 真正读取发生在 `before-app`（配置中心装载时），那时 `provide` 已全部跑完。
-   * 没有绑定时返回 `undefined`，策略层回落到 `globalThis.fetch`。
-   */
-  get fetcher(): RequestFetcher | undefined {
-    return resolveService<RequestFetcher>(HOST_NETWORK_FETCH)
-  }
+    /**
+     * 读运行期配置（`GET <apiBase>/system/app-config`）用的「网络那一跳」。
+     *
+     * 写成 getter 而不是构造期字段：`@Single` 的实例由容器在 `provide` 阶段就造出来，
+     * 而 `HOST_NETWORK_FETCH` 也可能在同一个阶段稍后才绑定（绑定顺序由各插件决定）。
+     * 构造期取一次会固化成 `undefined`，然后**静默**回落到浏览器 `fetch` ——
+     * 症状是「宿主替换的那一跳没生效：标题/logo/登录页配置不按预期下发」，
+     * 而页面看起来完全正常。
+     *
+     * 真正读取发生在 `before-app`（配置中心装载时），那时 `provide` 已全部跑完。
+     * 没有绑定时返回 `undefined`，策略层回落到 `globalThis.fetch`。
+     */
+    get fetcher(): RequestFetcher | undefined {
+        return resolveService<RequestFetcher>(HOST_NETWORK_FETCH)
+    }
 }

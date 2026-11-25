@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from '@ui-kit/components/ContextMenu'
+import type { ContextMenuItem } from '@ui-kit/components/context-menu'
 import type { MenuNodeData } from '@ui-kit/features/navigation/catalog.mjs'
 
 /**
