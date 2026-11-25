@@ -54,8 +54,10 @@ export {
 export {
   fileUploadProgressOutput,
   isTerminalStatus,
+  progressSnapshotOf,
   requireUploadId,
   uploadProgressTtlMillis,
+  uploadProgressTtlSeconds,
   type UploadProgressSnapshot,
 } from './model/upload-progress.ts'
 export { FileApplicationService, FileApplicationServiceImpl } from './service/file-application.ts'
@@ -66,7 +68,13 @@ export {
 export { storedFileResponse } from './service/file-content.ts'
 export {
   FileUploadProgressService,
-  InMemoryFileUploadProgressService,
+  PlatformFileUploadProgressService,
 } from './service/upload-progress.ts'
+export {
+  CacheStore,
+  InMemoryCacheStore,
+  PlatformCacheStore,
+  type CacheDbConnection,
+} from './service/cache-store.ts'
 export { FILE_ROUTE_KEY, fileRouteApp } from './route.ts'
 export { StoredFileController } from './controller/file-controller.ts'

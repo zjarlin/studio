@@ -21,6 +21,7 @@ import {
  * | --- | --- | --- |
  * | `infra_file` | `FileApplicationService`（经 ts-grm） | 路径生成、三条幂等判据、物理删 |
  * | `platform_object_storage` | `PlatformFileStorageServiceImpl`（裸 SQL） | 字节本身、`bytea`/`BLOB` 的绑定、upsert 覆盖 |
+ * | `platform_cache_entry` | `PlatformCacheStore`（裸 SQL） | 上传进度的短期快照：TTL、过期判定、覆盖同一键 |
  *
  * ## DDL 逐字对齐迁移
  *
@@ -33,6 +34,12 @@ import {
  * IS NOT NULL`）与 `uk_infra_file_path`。它们不是「顺手加的约束」——
  * `upload()` 的第三条幂等判据（并发冲突后重放）正是靠撞这两个索引才走到，
  * 少了索引，那条分支在夹具里永远测不出来。
+ *
+ * `platform_cache_entry` 取自 `impl-cache-ktor` 的
+ * `migration-sqlite/V20260926_100100__platform_cache.sql`：`expires_at` 是
+ * **`INTEGER`（unix 秒）**，不是 PG 那份的 `TIMESTAMPTZ` —— `PlatformCacheStore`
+ * 的读侧因此有两种写法（`unixepoch()` / `CURRENT_TIMESTAMP`），夹具里这一份必须与
+ * SQLite 迁移链逐字一致，否则「夹具绿、真 SQLite 部署红」。
  *
  * `public_access` 用 `INTEGER`：sql.js 没有布尔类型，读侧的 `boolOf()` 认 `0/1`，
  * 写侧由 ts-grm 绑定布尔 —— 与 `system_foundation` 的 `infra_config.visible` 同一处置。
@@ -53,6 +60,13 @@ CREATE TABLE platform_object_storage (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE platform_cache_entry (
+  namespace TEXT NOT NULL, cache_key TEXT NOT NULL,
+  cache_value TEXT NOT NULL, expires_at INTEGER,
+  PRIMARY KEY (namespace, cache_key)
+);
+CREATE INDEX idx_platform_cache_entry_expires_at
+  ON platform_cache_entry(expires_at) WHERE expires_at IS NOT NULL;
 `
 
 /**

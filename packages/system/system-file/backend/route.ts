@@ -55,7 +55,12 @@ import { userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { legacyIdentifier, legacySingleParameter } from '@zjarlin/system-api/backend'
 import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
-import type { FileUploadInput, FileUploadOutput, StoredFileView } from './contract.ts'
+import type {
+  FileUploadInput,
+  FileUploadOutput,
+  FileUploadProgressOutput,
+  StoredFileView,
+} from './contract.ts'
 import {
   addStagedFileBytes,
   lenientBooleanOf,
@@ -381,12 +386,12 @@ async function receiveStreamUpload(
   }
   // `Number(size)` 在这里是安全的：`validateFileContentLength()` 已经把它卡在
   // `Int.MAX_VALUE` 以内，远小于 2^53。
-  progress.start(uploadId, Number(size))
+  await progress.start(uploadId, Number(size))
   try {
     if (BigInt(bytes.byteLength) !== size) {
       throw platformError('validation', '文件大小与实际内容不一致')
     }
-    progress.report(uploadId, Number(size), bytes.byteLength)
+    await progress.report(uploadId, Number(size), bytes.byteLength)
     const stored = await service.upload({
       name,
       directory,
@@ -398,10 +403,10 @@ async function receiveStreamUpload(
       bytes,
       userId,
     })
-    progress.complete(uploadId, Number(size), stored.id)
+    await progress.complete(uploadId, Number(size), stored.id)
     return stored
   } catch (error) {
-    progress.fail(
+    await progress.fail(
       uploadId,
       Number(size),
       bytes.byteLength,
@@ -482,8 +487,10 @@ function uploadProgressStream(progress: FileUploadProgressService, uploadId: str
       timer = null
     }
   }
+  /** 一次 `tick()` 还没跑完时不再发起第二次：Kotlin 的 `observe()` 是顺序 collect 的。 */
+  let running = false
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+    async start(controller) {
       /**
        * 结束这条流。**幂等**：终态与 `cancel()` 可能都走到这里，
        * 而 `controller.close()` 第二次会抛。
@@ -495,20 +502,29 @@ function uploadProgressStream(progress: FileUploadProgressService, uploadId: str
         controller.close()
       }
       let previous: string | null = null
-      const tick = (): void => {
-        if (finished) return
-        let snapshot: ReturnType<FileUploadProgressService['snapshot']>
+      const tick = async (): Promise<void> => {
+        if (finished || running) return
+        running = true
+        let snapshot: FileUploadProgressOutput
         try {
-          snapshot = progress.snapshot(uploadId)
+          snapshot = await progress.snapshot(uploadId)
         } catch (error) {
           // `uploadId 不能为空` 这类校验错误在开流时就该抛出，不该变成一条 SSE 事件；
           // 走到这里说明取快照中途出错，关掉流并把错误写进事件里。
-          controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({
-            message: error instanceof Error ? error.message : String(error),
-          })}\n\n`))
-          finish()
+          if (!finished) {
+            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({
+              message: error instanceof Error ? error.message : String(error),
+            })}\n\n`))
+            finish()
+          }
           return
+        } finally {
+          running = false
         }
+        // 取快照是一次 `await`：这期间消费方可能已经 `cancel()`（`finished = true`），
+        // 那时再 `enqueue` 会抛 `Invalid state: Controller is already closed` ——
+        // 也就是那条「响应结束之后才炸、不在任何请求调用栈里」的实测故障。
+        if (finished) return
         const data = JSON.stringify(snapshot)
         if (data !== previous) {
           controller.enqueue(encoder.encode(`event: progress\ndata: ${data}\n\n`))
@@ -517,10 +533,11 @@ function uploadProgressStream(progress: FileUploadProgressService, uploadId: str
         if (isTerminalStatus(snapshot.status)) finish()
       }
       // 立刻发一次：Kotlin 的 `observe()` 第一轮也是先 `emit` 再判终态。
-      tick()
+      // **`await` 它**，否则定时器会在首帧还不知道是不是终态时就装上。
+      await tick()
       // 首帧就是终态时 `finish()` 已经置了 `finished` —— 这时**不能**装定时器，
       // 见本函数注释里那段 `Invalid state: Controller is already closed` 的实测。
-      if (!finished) timer = setInterval(tick, intervalMillis)
+      if (!finished) timer = setInterval(() => void tick(), intervalMillis)
     },
     cancel() {
       finished = true

@@ -7,8 +7,9 @@
  * 上守 —— 分开之后，改 SQL 时这一份不必跟着变，也能精确断言
  * 「参数解析失败时根本没碰服务」。
  *
- * 进度服务用**真的** `InMemoryFileUploadProgressService`：它是纯内存的，
- * 没有任何外部依赖，而它的文案（`uploadId 不能为空`）正是要断言的契约。
+ * 进度服务用**真的** `PlatformFileUploadProgressService`（生产实现）+ `InMemoryCacheStore`
+ * 这一个测试替身存储：进度逻辑一行不替，只把 `platform_cache_entry` 换成 `Map`。
+ * 这样这份用例仍然不需要数据库，而「文本两句话」「SSE 帧序」验的却是真实现。
  *
  * 全部文案与响应头来自 182 上 JVM 生产容器的实测（`/root/wt-probe/f8.py` …
  * `f19.py`），逐条依据见 `backend/route.ts` 与 `backend/service/file-content.ts`
@@ -25,7 +26,8 @@ import {
 import {
   FILE_NOT_EXISTS,
   FileApplicationService,
-  InMemoryFileUploadProgressService,
+  InMemoryCacheStore,
+  PlatformFileUploadProgressService,
   fileRouteApp,
   type FileUploadInput,
   type StoredFileView,
@@ -292,7 +294,12 @@ function dispositionOf(part: PartSpec): Uint8Array {
 
 function appOf(): { readonly app: RouteApp; readonly service: RecordingFileService } {
   const service = new RecordingFileService()
-  return { app: fileRouteApp(service, new InMemoryFileUploadProgressService()), service }
+  return { app: fileRouteApp(service, progressServiceOf()), service }
+}
+
+/** 真进度服务 + 内存存储替身（生产用的是 `platform_cache_entry`）。 */
+function progressServiceOf(): PlatformFileUploadProgressService {
+  return new PlatformFileUploadProgressService(new InMemoryCacheStore())
 }
 
 /** `content/:id` 的响应（`rawResponse` 端点回的是 {@link RawRouteResponse}）。 */
@@ -645,7 +652,7 @@ describe('`/upload-stream-with-id` 的查询串', () => {
 
   test('进度起一次、成一次：`fileId` 是落库后的编号', async () => {
     const { app } = appOf()
-    const progress = new InMemoryFileUploadProgressService()
+    const progress = progressServiceOf()
     const scoped = fileRouteApp(new RecordingFileService(), progress)
     expect(app).toBeDefined()
     await call(scoped, '/infra/file/upload-stream-with-id', {
@@ -654,7 +661,7 @@ describe('`/upload-stream-with-id` 的查询串', () => {
       body: encoder.encode('hello'),
       query: 'uploadId=probe-1&name=b.txt&size=5',
     })
-    expect(progress.get('probe-1')).toMatchObject({
+    expect(await progress.get('probe-1')).toMatchObject({
       uploadId: 'probe-1',
       status: 'COMPLETED',
       totalBytes: '5',
@@ -693,10 +700,10 @@ describe('`/upload-progress` 与 SSE', () => {
   })
 
   test('SSE 先推一条 `progress` 事件，取消即停掉定时器', async () => {
-    const progress = new InMemoryFileUploadProgressService()
+    const progress = progressServiceOf()
     const app = fileRouteApp(new RecordingFileService(), progress)
-    progress.start('sse-1', 20)
-    progress.report('sse-1', 20, 5)
+    await progress.start('sse-1', 20)
+    await progress.report('sse-1', 20, 5)
     const response = await rawResponseOf(call(app, '/infra/file/upload-progress/stream', { query: 'uploadId=sse-1' }))
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('text/event-stream; charset=UTF-8')
@@ -720,10 +727,10 @@ describe('`/upload-progress` 与 SSE', () => {
   })
 
   test('首帧就是终态：发完一帧就关流，且**不装**定时器', async () => {
-    const progress = new InMemoryFileUploadProgressService()
+    const progress = progressServiceOf()
     const app = fileRouteApp(new RecordingFileService(), progress)
-    progress.start('sse-done', 4)
-    progress.complete('sse-done', 4, 'file-1')
+    await progress.start('sse-done', 4)
+    await progress.complete('sse-done', 4, 'file-1')
     const response = await rawResponseOf(
       call(app, '/infra/file/upload-progress/stream', { query: 'uploadId=sse-done' }),
     )

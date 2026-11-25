@@ -2,23 +2,17 @@
  * 上传进度：`GET /infra/file/upload-progress`（轮询）与
  * `GET /infra/file/upload-progress/stream`（SSE）共用的一份快照状态。
  *
- * 对齐 Kotlin `PostgresFileUploadProgressService`（`FileUploadProgress.kt`）的**语义**，
- * 但**存储换了**——这是本模块唯一一处刻意的实现偏离，理由见下面第一节。
+ * 对齐 Kotlin `PostgresFileUploadProgressService`（`FileUploadProgress.kt`）。
  *
- * ## 一、为什么用进程内 `Map` 而不是 `platform_cache_entry`
+ * ## 一、存储是 `platform_cache_entry`（不是进程内 `Map`）
  *
- * JVM 落的是 `platform_cache_entry`（namespace `file-upload-progress`，TTL 3600 秒），
- * 目的只有一个：**多实例部署时，轮询请求可能落在另一台**。本仓当前的交付形态是
- * 单进程（「前后端不分离」，`ui/src/main.ts` 里 `new Elysia()` 起的就是这一个），
- * 于是那张表能带来的唯一好处是「重启之后旧进度还在」——而进度天然是
- * 「本次上传请求的瞬时状态」，重启之后那个请求早就断了。
+ * namespace `file-upload-progress`、TTL 3600 秒、值是**协议形状**的 JSON —— 三项都与
+ * Kotlin 逐字相同（见 `model/upload-progress.ts` 的 `progressSnapshotOf()`）。
  *
- * 换成 `platform_cache_entry` 的代价倒是实在的：那张表的方言分支（PG 的
- * `INTERVAL` / `::text`，SQLite 没有这两个）要复制第二份，而它已经在
- * `PostgresCacheStore.kt` / `SqliteCacheStore.kt` 里各有一份。
- *
- * 台账已记账：**横向扩容时必须换成 `platform_cache_entry`**，SQL 直接抄
- * `impl-cache-ktor` 的 `UPSERT_SQL` / `GET_SQL`。
+ * 这里曾经是进程内 `Map`，理由是「单进程交付下那张表只多带来『重启后旧进度还在』」。
+ * 那条理由在**横向扩容**面前不成立：轮询可能落到另一台，于是「上传在 A、进度在 B」
+ * 会永远看到 `WAITING`。台账把这一条列为「扩容前必须还」的债，本轮按
+ * `KeyValueCacheStore` 的 SQL 还掉（`service/cache-store.ts`）。
  *
  * ## 二、三个行为细节，都是实测的
  *
@@ -37,6 +31,14 @@
  * 本仓的请求体是**一次 `arrayBuffer()`**（`platform-http` 的 `readRawBytes()`），
  * 所以只能在上传的几个阶段各报一次：收到体 → 校验过 → 落库完成。这是
  * 「全量进内存」这条既有偏差的直接后果，已记在台账。
+ *
+ * ## 四、方法是 `Promise` 而不是同步的
+ *
+ * Kotlin 的接口不是 `suspend`（底下是阻塞 JDBC），TS 这一侧 IO 只能是异步的 ——
+ * 与 `FileStorageService.put` / `FileApplicationService.upload` 同一条处置。
+ * 唯一的形状影响在 SSE 那条端点上：首帧要 `await` 之后才知道是不是终态，
+ * 所以「装不装定时器」的判据从「同步首帧之后」挪到「`await` 首帧之后」，
+ * 见 `route.ts` 的 `uploadProgressStream()`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
@@ -49,10 +51,12 @@ import {
 } from '../contract.ts'
 import {
   fileUploadProgressOutput,
+  progressSnapshotOf,
   requireUploadId,
-  uploadProgressTtlMillis,
+  uploadProgressTtlSeconds,
   type UploadProgressSnapshot,
 } from '../model/upload-progress.ts'
+import { CacheStore } from './cache-store.ts'
 
 /**
  * 进度服务。
@@ -61,19 +65,24 @@ import {
  */
 export abstract class FileUploadProgressService {
   /** 开始一次上传。`totalBytes <= 0` 是 400 `文件大小必须大于 0`。 */
-  abstract start(uploadId: string, totalBytes: number): void
+  abstract start(uploadId: string, totalBytes: number): Promise<void>
 
   /** 报告进度；`uploadedBytes` 会被夹到 `[0, totalBytes]`。 */
-  abstract report(uploadId: string, totalBytes: number, uploadedBytes: number): void
+  abstract report(uploadId: string, totalBytes: number, uploadedBytes: number): Promise<void>
 
   /** 完成；`fileId` 是落库后的编号（**字符串**，19 位编号）。 */
-  abstract complete(uploadId: string, totalBytes: number, fileId: string): void
+  abstract complete(uploadId: string, totalBytes: number, fileId: string): Promise<void>
 
   /** 失败；`errorMessage` 为空时落 `文件上传失败`。 */
-  abstract fail(uploadId: string, totalBytes: number, uploadedBytes: number, errorMessage: string | null): void
+  abstract fail(
+    uploadId: string,
+    totalBytes: number,
+    uploadedBytes: number,
+    errorMessage: string | null,
+  ): Promise<void>
 
   /** 查询；没有记录（或已过期）回 `WAITING`。 */
-  abstract get(uploadId: string): FileUploadProgressOutput
+  abstract get(uploadId: string): Promise<FileUploadProgressOutput>
 
   /**
    * 一次 SSE 推多少条。
@@ -83,32 +92,38 @@ export abstract class FileUploadProgressService {
    * 见 `route.ts` 里 `upload-progress/stream` 的注释 —— 它注册了，但回一条
    * `text/event-stream` 快照后关闭。
    */
-  abstract snapshot(uploadId: string): FileUploadProgressOutput
+  abstract snapshot(uploadId: string): Promise<FileUploadProgressOutput>
 }
 
+/** Kotlin `PROGRESS_CACHE_NAMESPACE`。 */
+const NAMESPACE = 'file-upload-progress'
+
 /** Kotlin `PROGRESS_TTL_SECONDS`：3600 秒。 */
-const TTL_MILLIS = uploadProgressTtlMillis()
+const TTL_SECONDS = uploadProgressTtlSeconds()
 
+/**
+ * 生产实现：快照落 `platform_cache_entry`。
+ *
+ * 构造函数只收 `CacheStore`（抽象类）：存储换成 Redis / 进程内替身都是换一个
+ * `@Single`，本类一行不动。用例用 `InMemoryCacheStore` 跑同一份逻辑，
+ * 生产由 `PlatformCacheStore` 跑真表。
+ */
 @Single(FileUploadProgressService)
-export class InMemoryFileUploadProgressService extends FileUploadProgressService {
-  /**
-   * 进程内快照表。
-   *
-   * 键是**规范化之后**的 uploadId（trim 过、非空），所以查询与写入用的是同一个键 ——
-   * 否则 `?uploadId=%20probe-1%20` 会写进去读不出来。
-   */
-  private readonly entries = new Map<string, StoredProgress>()
+export class PlatformFileUploadProgressService extends FileUploadProgressService {
+  constructor(@inject(CacheStore) private readonly cache: CacheStore) {
+    super()
+  }
 
-  override start(uploadId: string, totalBytes: number): void {
+  override async start(uploadId: string, totalBytes: number): Promise<void> {
     const id = requireUploadId(uploadId)
     if (totalBytes <= 0) {
       throw platformError('validation', '文件大小必须大于 0')
     }
-    this.update(id, STATUS_UPLOADING, totalBytes, 0, null, null)
+    await this.update(id, STATUS_UPLOADING, totalBytes, 0, null, null)
   }
 
-  override report(uploadId: string, totalBytes: number, uploadedBytes: number): void {
-    this.update(
+  override async report(uploadId: string, totalBytes: number, uploadedBytes: number): Promise<void> {
+    await this.update(
       requireUploadId(uploadId),
       STATUS_UPLOADING,
       totalBytes,
@@ -118,12 +133,17 @@ export class InMemoryFileUploadProgressService extends FileUploadProgressService
     )
   }
 
-  override complete(uploadId: string, totalBytes: number, fileId: string): void {
-    this.update(requireUploadId(uploadId), STATUS_COMPLETED, totalBytes, totalBytes, fileId, null)
+  override async complete(uploadId: string, totalBytes: number, fileId: string): Promise<void> {
+    await this.update(requireUploadId(uploadId), STATUS_COMPLETED, totalBytes, totalBytes, fileId, null)
   }
 
-  override fail(uploadId: string, totalBytes: number, uploadedBytes: number, errorMessage: string | null): void {
-    this.update(
+  override async fail(
+    uploadId: string,
+    totalBytes: number,
+    uploadedBytes: number,
+    errorMessage: string | null,
+  ): Promise<void> {
+    await this.update(
       requireUploadId(uploadId),
       STATUS_FAILED,
       totalBytes,
@@ -133,57 +153,65 @@ export class InMemoryFileUploadProgressService extends FileUploadProgressService
     )
   }
 
-  override get(uploadId: string): FileUploadProgressOutput {
-    return this.snapshot(uploadId)
+  override async get(uploadId: string): Promise<FileUploadProgressOutput> {
+    return await this.snapshot(uploadId)
   }
 
-  override snapshot(uploadId: string): FileUploadProgressOutput {
+  override async snapshot(uploadId: string): Promise<FileUploadProgressOutput> {
     const id = requireUploadId(uploadId)
-    const stored = this.entries.get(id)
-    if (stored === undefined || stored.expiresAt <= Date.now()) {
-      // 过期条目顺手清掉：留着的唯一效果是让下一次 `get` 多判一次时间。
-      this.entries.delete(id)
-      return fileUploadProgressOutput({
-        uploadId: id,
-        status: STATUS_WAITING,
-        totalBytes: 0,
-        uploadedBytes: 0,
-        fileId: null,
-        errorMessage: null,
-        updateTime: Date.now(),
-      })
+    const raw = await this.cache.get(NAMESPACE, id)
+    if (raw === null) {
+      return waitingProgress(id)
     }
-    return fileUploadProgressOutput(stored.snapshot)
+    const snapshot = parseStored(raw)
+    return snapshot === null ? waitingProgress(id) : fileUploadProgressOutput(snapshot)
   }
 
-  private update(
+  private async update(
     uploadId: string,
     status: string,
     totalBytes: number,
     uploadedBytes: number,
     fileId: string | null,
     errorMessage: string | null,
-  ): void {
-    this.entries.set(uploadId, {
-      snapshot: {
-        uploadId,
-        status,
-        totalBytes,
-        uploadedBytes,
-        fileId,
-        errorMessage,
-        // 与 Kotlin 一致：`updateTime` 是**毫秒**，不是秒。
-        updateTime: Date.now(),
-      },
-      expiresAt: Date.now() + TTL_MILLIS,
-    })
+  ): Promise<void> {
+    const snapshot: UploadProgressSnapshot = {
+      uploadId,
+      status,
+      totalBytes,
+      uploadedBytes,
+      fileId,
+      errorMessage,
+      // 与 Kotlin 一致：`updateTime` 是**毫秒**，不是秒。
+      updateTime: Date.now(),
+    }
+    // 落**协议形状**（`Long` 已字符串化）而不是内部快照：与 Kotlin 的 Jackson
+    // 输出逐字段相同，灰度期两种实现可以互相读（见 `progressSnapshotOf()`）。
+    await this.cache.set(NAMESPACE, uploadId, JSON.stringify(fileUploadProgressOutput(snapshot)), TTL_SECONDS)
   }
 }
 
-/** 一条落内存的记录：快照本体 + 过期时刻。 */
-interface StoredProgress {
-  readonly snapshot: UploadProgressSnapshot
-  readonly expiresAt: number
+/** 缓存里的 JSON → 快照；坏 JSON / 形状不对都回 `null`（调用方当作没有记录）。 */
+function parseStored(raw: string): UploadProgressSnapshot | null {
+  try {
+    return progressSnapshotOf(JSON.parse(raw))
+  } catch {
+    // 不是 JSON：同样当作没有记录 —— 理由见 `progressSnapshotOf()` 的注释。
+    return null
+  }
+}
+
+/** Kotlin `waitingProgress()`：没有记录时的缺省快照（`updateTime` 是**当下**）。 */
+function waitingProgress(uploadId: string): FileUploadProgressOutput {
+  return fileUploadProgressOutput({
+    uploadId,
+    status: STATUS_WAITING,
+    totalBytes: 0,
+    uploadedBytes: 0,
+    fileId: null,
+    errorMessage: null,
+    updateTime: Date.now(),
+  })
 }
 
 /**
