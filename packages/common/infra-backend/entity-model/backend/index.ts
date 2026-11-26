@@ -105,3 +105,9 @@ export {
   SYSTEM_ENTITY_TRAITS,
 } from "./entities.ts"
 export { bindId } from "./write.ts"
+export {
+  contributionIdsOf,
+  entitiesOfContributions,
+  EntityContribution,
+  entityContributionsFromProviders,
+} from "./contribution.ts"

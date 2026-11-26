@@ -42,6 +42,7 @@ export {
   Component,
   createToken,
   decoratedProviderModule,
+  decoratedProviders,
   Provides,
   Single,
   type DecoratedProviderRegistration,
