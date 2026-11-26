@@ -23,7 +23,10 @@ export function sampleOf(point: PropertyConfiguration, sample: PlcSample): Prope
       value: null,
       rawValue: sample.value ?? null,
       quality: sample.error?.code ?? 'BAD',
-      error: sample.error?.message,
+      // `error` 是可选字段：没有消息时**不缺键**会让 `exactOptionalPropertyTypes`
+      // 报「string | undefined 不可赋给 string」。同文件下面的 `readingToSample`
+      // 已经是条件展开的写法，这里对齐。
+      ...(sample.error?.message === undefined ? {} : { error: sample.error.message }),
     }
   }
   const raw = sample.value

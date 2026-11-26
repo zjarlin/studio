@@ -171,17 +171,23 @@ function convertModbus(text: string, direction: AddressDirection, protocol: PlcP
   const seen = new Set<string>()
   for (const item of (match[6] ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
     const pair = /^(unit-id|byte-order):\s*(\d+|'[^']*'|"[^"]*")$/.exec(item)
-    if (pair === null || seen.has(pair[1])) {
+    // 正则的两个捕获组在匹配成功时必然存在（`(unit-id|byte-order)` 与值都是必需组），
+    // 但 `noUncheckedIndexedAccess` 下 `pair[1]` / `pair[2]` 的类型是 `string | undefined`。
+    // 取到局部量再判空，比在四处写 `!` 更经得起后续改动。
+    const option = pair?.[1]
+    const rawValue = pair?.[2]
+    if (option === undefined || rawValue === undefined || seen.has(option)) {
       throw new AddressConversionError(`Modbus 地址选项不合法或重复：${item}`)
     }
-    seen.add(pair[1])
-    if (pair[1] === 'unit-id') {
-      unitId = Number(pair[2])
-      if (!Number.isInteger(unitId) || unitId < 0 || unitId > 255) {
-        throw new AddressConversionError(`从站地址必须在 0 至 255：${pair[2]}`)
+    seen.add(option)
+    if (option === 'unit-id') {
+      const parsedUnitId = Number(rawValue)
+      if (!Number.isInteger(parsedUnitId) || parsedUnitId < 0 || parsedUnitId > 255) {
+        throw new AddressConversionError(`从站地址必须在 0 至 255：${rawValue}`)
       }
+      unitId = parsedUnitId
     } else {
-      format = byteOrderToFormat(pair[2].slice(1, -1))
+      format = byteOrderToFormat(rawValue.slice(1, -1))
     }
   }
   const stringLength = match[5] === undefined ? 20 : Number(match[5])

@@ -4,7 +4,8 @@
 授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
 依赖方向只有一条 `biz → system | common`。
 
-当前二十个功能包，一个功能一个包，装一条依赖就整块可用：
+当前 25 个功能包，一个功能一个包，装一条依赖就整块可用。
+另有 1 个只有 `shared/` 的历史包 `iot-workorder`（后端模块已退役、无 `package.json`，契约留着等重建）：
 
 | 包 | 页面锚点数 | 说明 |
 | --- | --- | --- |
@@ -28,6 +29,11 @@
 | `scada-host` | 0 | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 |
 | `scada-kernel` | 0 | 场景模型、图元目录与纯协议；零 Vue、零 HTTP、零路由 |
 | `my-page` | 1 | 移动个人中心静态页 `/m/me`（隐藏路由、无底栏） |
+| `database-settings` | 0 | 配置中心管理页：设置中心里维护 `infra_config` 的 `env` 键值 |
+| `demo-screen` | 1 | 最小 `v-meta` 页面示例包：写新页面包时可直接照抄的样本 |
+| `login-ui` | 0 | 登录页展示能力：布局、品牌、背景、欢迎区与设置面板；账号表单仍在 `ui-kit` |
+| `scada-asset` | 0 | 组态资产**后端**半边：发布页读取与运行态快照走 ts-grm 查询端口 |
+| `scada-resource` | 0 | 组态素材库：SVG 图元与 GLB 模型文件 + `manifest.json`，不含代码 |
 
 组态已按功能拆成 12 个包（`scada-ui` 至 `scada-kernel`）：依赖方向只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`，
 装 `scada-ui` 仍是完整组态（装配壳，peer 依赖其余 11 个），只装 `scada-runtime` 就是运行态，只装

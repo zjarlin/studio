@@ -72,7 +72,11 @@ export class MqttSession implements DeviceSession {
     const client = this.client
     if (client === undefined) throw new Error('MQTT 客户端未就绪')
     const target = parseTopicAddress(address)
-    const payload = payloadOf(value, target)
+    // `mqtt` 的 `publish` 收 `string | Buffer`，而 `payloadOf` 刻意返回 `Uint8Array`
+    // （浏览器侧也要能用，`shared/topic-address.ts` 不 import `node:buffer`）。
+    // 两者在运行期是同一块字节，包一层 `Buffer.from` 让类型对上，不做拷贝语义变更之外的事
+    // —— `Buffer.from(Uint8Array)` 只是视图包装，没有额外复制成本。
+    const payload = Buffer.from(payloadOf(value, target))
     await new Promise<void>((resolve, reject) => {
       client.publish(target.topic, payload, { qos: this.settings.qos, retain: false }, (error) => {
         if (error !== null && error !== undefined) reject(error)

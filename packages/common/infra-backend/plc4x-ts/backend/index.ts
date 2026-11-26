@@ -152,7 +152,10 @@ export class Plc4x extends Service {
       id,
       driver,
       transport,
-      tags: parsed.tags,
+      // `PlcConnectOptionsSchema` 的输出把每个可选键都摊成 `T | undefined`，
+      // 而 `PlcTag`（对外契约）是可选的 `length?: number`。`exactOptionalPropertyTypes`
+      // 下两者不兼容，所以过一道「去掉 undefined 键」的收敛，而不是放宽对外契约。
+      tags: parsed.tags.map((tag) => compactTag(tag)),
       timeoutMs: parsed.timeoutMs,
       reconnect: parsed.reconnect,
       zeroBased: parsed.zeroBased,
@@ -221,3 +224,26 @@ export type { PlcTransport, PlcTransportKind, FrameParser } from "./transport.ts
 export { SerialTransport, TcpTransport, UdpTransport, createTransport } from "./transport.ts"
 export { BUILTIN_DRIVERS } from "./drivers/index.ts"
 export type { PlcTag } from "../shared/tag.ts"
+
+/**
+ * Zod 输出 → 对外 `PlcTag`：把「值是 undefined 的可选键」删掉。
+ *
+ * 不是洁癖：`exactOptionalPropertyTypes: true` 下 `{ length: undefined }` 与
+ * 「没有 `length` 键」是两个不同的类型，而 schema 输出恒带全部键。收敛放在
+ * 这里一次，调用方与驱动都不用再各自处理。
+ */
+function compactTag(tag: PlcConnectOptions["tags"][number]): PlcTag {
+  const { length, dataFormat, scale, bias, unit, stringReverse, access, description, metadata, ...rest } = tag
+  return {
+    ...rest,
+    ...(length === undefined ? {} : { length }),
+    ...(dataFormat === undefined ? {} : { dataFormat }),
+    ...(scale === undefined ? {} : { scale }),
+    ...(bias === undefined ? {} : { bias }),
+    ...(unit === undefined ? {} : { unit }),
+    ...(stringReverse === undefined ? {} : { stringReverse }),
+    ...(access === undefined ? {} : { access }),
+    ...(description === undefined ? {} : { description }),
+    ...(metadata === undefined ? {} : { metadata }),
+  }
+}

@@ -513,12 +513,12 @@ function advanceAddress(
     const absolute = address.offset * bitsPerUnit + (address.bit ?? 0) + slice
     const offset = Math.floor(absolute / bitsPerUnit)
     const nextBit = absolute % bitsPerUnit
-    return {
-      ...address,
-      offset,
-      // 位单位的地址（三菱 M0、GE I1）没有独立位号字段，回到 0 而不是留一个假 bit。
-      ...(bitsPerUnit === 1 ? { bit: undefined } : { bit: nextBit }),
-    }
+    // `...address` 可能带着原来的 `bit`，所以先解构掉再按需要放回去：
+    // 位单位的地址（三菱 M0、GE I1）没有独立位号字段，该让 `bit` **缺键**
+    // （`exactOptionalPropertyTypes` 下写 `bit: undefined` 与「不写」不是同一个类型）。
+    const { bit: _previousBit, ...rest } = address
+    const next: PlcAddress = { ...rest, offset }
+    return bitsPerUnit === 1 ? next : { ...next, bit: nextBit }
   }
   const bytesPerUnit = bitsPerUnit / 8
   if (slice % bytesPerUnit !== 0) {

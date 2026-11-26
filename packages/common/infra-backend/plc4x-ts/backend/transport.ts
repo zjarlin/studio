@@ -1,3 +1,8 @@
+// `serialport` 是可选 peer：类型只有本目录的 ambient 声明提供。它不会被 include 进
+// 宿主的编译单元（宿主 tsconfig 只收自己的 src/tests/scripts），而这里是通过**动态**
+// import 引用的，TS 不会顺带把同目录的 .d.ts 拉进来 —— 于是宿主 tsc 报
+// `Cannot find module 'serialport'`。一条显式引用让两个编译单元看到同一份声明。
+/// <reference path="./serialport.d.ts" />
 import { PlcError, toPlcError } from "../shared/errors.ts"
 import type { PlcLogger } from "./log.ts"
 
@@ -329,7 +334,7 @@ export class UdpTransport implements PlcTransport {
   async open(): Promise<void> {
     if (this.socket !== undefined) return
     const { createSocket } = await import("node:dgram")
-    const socket = createSocket("udp4")
+    const socket = createSocket("udp4") as unknown as DgramSocketLike
     await new Promise<void>((resolve, reject) => {
       socket.once("error", (error: Error) =>
         reject(
@@ -356,7 +361,7 @@ export class UdpTransport implements PlcTransport {
         })
       })
     })
-    this.socket = socket as unknown as DgramSocketLike
+    this.socket = socket
     socket.on("error", (error: Error) => {
       this.log("warn", `${this.label} 链路错误`, { message: error.message })
       this.drop(new PlcError({ code: "CONNECTION_LOST", message: error.message, cause: error }))
@@ -449,10 +454,22 @@ export class UdpTransport implements PlcTransport {
   }
 }
 
+/**
+ * `node:dgram` 在本模块用到的那一小部分。
+ *
+ * 刻意不写 `node:dgram` 的 `Socket`：宿主 `bun-types` 里的 `Socket` 只有
+ * `send/close`，`on/once/bind/connect` 在类型上并不存在（运行时当然有），
+ * 直接断言具体类型早晚撞上「本机能过、宿主 tsc 报 TS2339」。
+ */
 interface DgramSocketLike {
   send(data: Uint8Array, callback?: (error?: Error | null) => void): void
   close(): void
+  bind(callback: () => void): void
+  connect(port: number, host: string, callback: (error?: Error | null) => void): void
+  once(event: "error", listener: (error: Error) => void): void
   on(event: "message", listener: (message: Uint8Array) => void): void
+  on(event: "error", listener: (error: Error) => void): void
+  on(event: "close", listener: () => void): void
   off(event: "message", listener: (message: Uint8Array) => void): void
 }
 

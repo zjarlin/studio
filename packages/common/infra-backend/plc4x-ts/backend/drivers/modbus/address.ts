@@ -119,7 +119,13 @@ function parseBody(
     const offset = Number(named[2])
     const bit = named[3] === undefined ? undefined : Number(named[3])
     assertBit(raw, bit)
-    return { area, offset, bit, zeroBased: true, functionCode: AREA_READ_CODE[area] }
+    return {
+      area,
+      offset,
+      ...(bit === undefined ? {} : { bit }),
+      zeroBased: true,
+      functionCode: AREA_READ_CODE[area],
+    }
   }
 
   const numbered = /^(\d+)(?:\.(\d+))?$/u.exec(trimmed)
@@ -162,7 +168,15 @@ function finish(
   zeroBased: boolean,
   functionCode: number,
 ): Body {
-  return { area, offset, bit, zeroBased, functionCode }
+  // `bit` 是可选字段：`undefined` 要**缺键**而不是写成 `bit: undefined`
+  // （宿主与包的 tsconfig 都开了 `exactOptionalPropertyTypes`）。
+  return {
+    area,
+    offset,
+    ...(bit === undefined ? {} : { bit }),
+    zeroBased,
+    functionCode,
+  }
 }
 
 function assertBit(raw: string, bit: number | undefined): void {

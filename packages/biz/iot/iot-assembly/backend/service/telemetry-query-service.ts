@@ -16,7 +16,7 @@
  * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
  *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
  */
-import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
@@ -47,6 +47,20 @@ export interface DevicePreview {
   read(view: AssemblyView, points: readonly PropertyConfiguration[]): Promise<readonly PropertySample[]>
 }
 
+/**
+ * `DevicePreview` 的 DI token。
+ *
+ * 它**必须**在调用期解析（`resolveService`），不能做构造注入 —— 这是宿主真实
+ * 绑定顺序决定的：`GRM_DB` 先绑，采集 worker 的预览端口只有「同进程跑 worker」
+ * 的形态才后绑。用 `@inject` 会让 `getAll(ApiController)` 在预览端口缺席时整体
+ * 抛出（整站 404）；用 `@optionalInject` 会被 `InversifyBackend` 的 eager 单例
+ * 实例化钉死成 `undefined`（端口到了也不回头）。两种都是静默缺陷。
+ *
+ * 缺席是**正常形态**：worker 现在独立进程跑（`backend-ts/src/worker.ts`），
+ * 那时 `/read` 退化为读最近采样快照。
+ */
+export const DEVICE_PREVIEW: unique symbol = Symbol.for('zjarlin.iot.device-preview')
+
 const LATEST = 'IotAggregateLatest'
 const TELEMETRY = 'IotAggregateTelemetry'
 const COLLECTION_STATE = 'IotConnectionCollectionState'
@@ -73,19 +87,23 @@ const DAY_MILLIS = 24 * 60 * 60 * 1000
 export class TelemetryQueryService {
   private readonly db: AssemblyDbConnection
 
-  /**
-   * 第三个参数必须标 `@unmanaged()`：它是**可选**的 `DevicePreview` 端口，
-   * 只有 worker 进程会传（HTTP 形态没有它，`/read` 退化为最近采样快照）。
-   * TS 的可选参数仍计入 `constructor.length`，不标会让 Inversify 报
-   * `Found unexpected missing metadata on type "TelemetryQueryService"`
-   * —— 那时整个 `getAll(ApiController)` 一起失败，症状是整站 404。
-   */
   constructor(
     @inject(GRM_DB) connection: Db,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
-    @unmanaged() private readonly devicePreview?: DevicePreview,
   ) {
     this.db = legacyDbOf(connection)
+  }
+
+  /**
+   * 采集 worker 的真读端口 —— **调用期**解析，构造期不碰。
+   *
+   * 理由见 {@link DEVICE_PREVIEW}：它是一个「可能没有」的宿主端口，而构造注入
+   * 的两种写法（`@inject` / `@optionalInject`）在宿主真实绑定顺序下都会变成
+   * 静默缺陷（整站 404，或者永远 undefined）。`resolveService` 每次都问当前容器，
+   * 所以「先起 HTTP、后起 worker」与「只有 HTTP」两种形态都得到确定的语义。
+   */
+  private get devicePreview(): DevicePreview | undefined {
+    return resolveService(DEVICE_PREVIEW)
   }
 
   /** `GET /iot/{kind}/assembly/latest?id=` → `Observation[]`。 */

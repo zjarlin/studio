@@ -24,13 +24,14 @@
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
-    "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/mqtt-ts": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
     "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependencies": {
