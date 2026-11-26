@@ -34,11 +34,16 @@ export {
 } from './parameters.ts'
 export { optionalTextOf as optionalRowTextOf, storedFileView } from './rows.ts'
 export { sha256Hex } from './digest.ts'
+// multipart 解析器已下沉到 `@zjarlin/platform-http/backend`（协议层共用一份），
+// 这里**转出**而不是重命名导出：`system-file` 的调用点与用例历史上有引用它，
+// 而转出之后仍然只有一份实现。
 export {
+  boundaryOf,
   isMultipartFormData,
+  MULTIPART_PROBE,
   parseMultipartFormData,
   type MultipartPart,
-} from './multipart.ts'
+} from '@zjarlin/platform-http/backend'
 export {
   completeFileName,
   contentDispositionOf,

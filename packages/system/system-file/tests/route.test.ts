@@ -242,7 +242,8 @@ const encoder = new TextEncoder()
  * 拼一份 multipart 请求体（**手工拼**，不用 `FormData`）。
  *
  * 用 `FormData` 会把 `File.type` 改写成 `text/plain;charset=utf-8`，而本仓那份
- * 自有解析器存在的理由正是「不吃这个改写」（见 `backend/multipart.ts` 文件头）。
+ * 自有解析器存在的理由正是「不吃这个改写」（见 `@zjarlin/platform-http/backend` 的
+ * `multipart.ts` 文件头 —— 它原先住在本包，2026-11 因第二个消费者出现而下沉）。
  * 用例要往协议里喂的，就是**客户端真实发出来的**那几行字节。
  */
 function multipartOf(

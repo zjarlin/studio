@@ -4,12 +4,19 @@
  * 宿主对这个子路径做**副作用 import**，见 `backend-ts/scripts/bundle-controllers.ts`：
  * 「装一个包 = 全部 Controller 自动挂上」的右半边就是这一行。
  *
- * 七个类对应七条前缀：组件库（`/iot/component`）、装配工作台（`/iot/device`、
+ * 八个类对应八条前缀：组件库（`/iot/component`）、装配工作台（`/iot/device`、
  * `/iot/product`）、协议接入（`/iot/driver`、`/iot/driver-binding`、
- * `/iot/thing-binding`、`/iot/ingestion`）。路由体只有三份（`ComponentController`
- * 自带一份，其余由 `AssemblyRoutes` / `IngestionRoutes` 建好后由薄壳认领）。
+ * `/iot/thing-binding`、`/iot/ingestion`）、OPC UA 证书上传
+ * （`/iot/opcua/certificates`）。路由体只有四份（`ComponentController` 与
+ * `OpcUaCertificateController` 各自带一份，其余由 `AssemblyRoutes` /
+ * `IngestionRoutes` 建好后由薄壳认领）。
  */
 export { ComponentController } from './controller/component-controller.ts'
+export {
+  CERTIFICATE_KINDS,
+  MAX_CERTIFICATE_BYTES,
+  OpcUaCertificateController,
+} from './controller/opcua-certificate-controller.ts'
 export {
   AssemblyDeviceController,
   AssemblyProductController,
@@ -24,6 +31,7 @@ export {
 } from './controller/ingestion-controller.ts'
 
 import { ComponentController } from './controller/component-controller.ts'
+import { OpcUaCertificateController } from './controller/opcua-certificate-controller.ts'
 import {
   AssemblyDeviceController,
   AssemblyProductController,
@@ -50,4 +58,5 @@ export const CONTROLLERS = [
   DriverBindingController,
   ThingBindingController,
   IngestionApiController,
+  OpcUaCertificateController,
 ]

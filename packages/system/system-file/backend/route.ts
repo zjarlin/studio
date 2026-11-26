@@ -70,7 +70,7 @@ import {
   strictBooleanOf,
   validateFileContentLength,
 } from './parameters.ts'
-import { parseMultipartFormData, type MultipartPart } from './multipart.ts'
+import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-http/backend'
 import { sha256Hex } from './digest.ts'
 import { isTerminalStatus } from './model/upload-progress.ts'
 import type { FileApplicationService } from './service/file-application.ts'

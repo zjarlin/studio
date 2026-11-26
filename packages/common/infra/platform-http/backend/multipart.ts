@@ -1,5 +1,15 @@
 /**
- * `multipart/form-data` 的**自有**解析器。
+ * `multipart/form-data` 的**自有**解析器（平台层唯一一份）。
+ *
+ * 住在 `platform-http` 而不是某个功能包，是因为它描述的是**协议**（RFC 7578 /
+ * Ktor 的 `PartData` 形状），不是某张表的语义：`system-file` 的 `/infra/file/upload`
+ * 与 `iot-assembly` 的 `/iot/opcua/certificates/upload` 需要同一个「字节级不吃改写」
+ * 的读取器，两份副本一定会漂移（其中一份被修好、另一份继续把 `text/plain` 读成
+ * `text/plain;charset=utf-8`，而这种差异只在真客户端上传时才现形）。
+ *
+ * 与 `rawBody` 的配合：调用方必须给自己的路由标 `detail: { rawBody: true }`，
+ * 再把处理器拿到的 `rawBytes` 传进来 —— 转发出去的 `Request` 没有 body
+ * （见 `route-app.ts` 的 `forwardedRequest`），在它上面读体只会得到 0 字节。
  *
  * ## 为什么不用 `new Response(bytes, …).formData()`
  *
@@ -11,10 +21,10 @@
  * | 完全没有 `Content-Type` | `"application/octet-stream"` | 按扩展名猜：`a.txt` → **`text/plain`** |
  * | `Content-Type: text/plain` | `"text/plain;charset=utf-8"` | **`text/plain`** |
  *
- * 第二行是决定性的：平台把 `File.type` 原样写进 `infra_file.type`，而 `formData()`
- * 给它加了 `;charset=utf-8`。于是同一个浏览器请求在 JVM 上落 `text/plain`、
- * 在 TS 上落 `text/plain;charset=utf-8` —— 这个差异会一路传到 `content` 端点的
- * `Content-Type` 响应头（`f16.py` 已证明那里是原样回显）。
+ * 第二行是决定性的：平台把 `File.type` 原样落库（`system-file` 写进 `infra_file.type`），
+ * 而 `formData()` 给它加了 `;charset=utf-8`。于是同一个浏览器请求在 JVM 上落
+ * `text/plain`、在 TS 上落 `text/plain;charset=utf-8` —— 这个差异会一路传到
+ * `content` 端点的 `Content-Type` 响应头（`f16.py` 已证明那里是原样回显）。
  *
  * 第一行同样致命：浏览器上传 `new File([...], 'a.txt')`（`type` 是空串）时，
  * FormData 序列化**不发** `Content-Type`，JVM 于是按扩展名猜出 `text/plain`；
@@ -27,7 +37,8 @@
  *    比较直接不命中）。
  * 2. **`Content-Type` 原样**，不 trim、不加 charset；缺失就是 `null`。
  * 3. **顺序**保留（`relativePaths` 与 `files` 是按**位置**配对的，
- *    `FileUploadSupport.kt` 的 `files.zip(relativePaths)` 依赖这一点）。
+ *    `FileUploadSupport.kt` 的 `files.zip(relativePaths)` 依赖这一点；证书上传
+ *    虽然只认一个 `file` part，但「多段时谁在前」同样由这里定）。
  * 4. **同名 part 全部保留**（`getAll` 语义），不做「后者覆盖前者」。
  *
  * ## 边界处理
@@ -40,7 +51,7 @@
  * - 体是**原始字节**，全程不做 UTF-8 解码（二进制通道的意义就在这里）。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '../shared/index.ts'
 
 /**
  * 实测脚本名（供注释追溯，不参与运行）。

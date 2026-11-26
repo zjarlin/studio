@@ -12,7 +12,9 @@
  * `0` / `false` / `""` 变成 `{"code":0,"data":0}`、让 SSE 的 `content-type`
  * 变成 `application/json`（浏览器 `EventSource` 直接拒收）。
  *
- * 剩下的后台能力（OPC UA 证书、节点草稿拦截器）不走请求-响应，缺口逐条登记在
+ * OPC UA 证书上传（`POST /iot/opcua/certificates/upload`）也已补齐：证书经
+ * `SecretTextCipher`（与 JVM 逐字节兼容的 JWE）加密后写入平台共享对象存储，
+ * 响应回 `cert://<key>` 引用。剩下只有节点草稿拦截器一条，缺口逐条登记在
  * `docs/features/ts-backend-migration/migration-ledger.md` 的「部分移植缺口」。
  * 三块**与 HTTP 无关**的后台能力已补齐，都不在这个入口里 —— 它们与采集循环同属
  * worker 侧，从 `./worker` 导出（见那里的说明）：
@@ -30,6 +32,14 @@
  * 与 Vite 检查：API 默认实现住在 `shared/`，不在这个目录里，`backend/` 只放服务端实现。
  */
 export { ComponentController } from './controller/component-controller.ts'
+export {
+  CERTIFICATE_KINDS,
+  MAX_CERTIFICATE_BYTES,
+  OpcUaCertificateController,
+  receiveCertificate,
+  suffixesOf,
+  type ReceivedCertificate,
+} from './controller/opcua-certificate-controller.ts'
 export {
   AssemblyDeviceController,
   AssemblyProductController,
@@ -53,6 +63,16 @@ export type { PropertyStatistics, BucketStatistics, DevicePreview } from './serv
 export { OperationExecutionService } from './service/operation-execution-service.ts'
 export type { OperationKind, OperationDbConnection } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
+export {
+  CERT_KEY_PREFIX,
+  CERT_REFERENCE_PREFIX,
+  MISSING_SECRET_MESSAGE,
+  OPCUA_CREDENTIAL_SECRET,
+  OpcUaCredentialService,
+  STORED_KEY,
+  undecryptableMessage,
+} from './service/opcua-credential-service.ts'
+export { SecretTextCipher } from './service/secret-text-cipher.ts'
 export { BindingPageService } from './service/binding-page-service.ts'
 export { BindingWriteService } from './service/binding-write-service.ts'
 export type { BindingKind, BindingWriteInput, SavedId } from './service/binding-write-service.ts'
