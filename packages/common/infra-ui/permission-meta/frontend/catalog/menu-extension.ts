@@ -1235,6 +1235,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     }
   }
   const fields = raw.fields
+  const mobileFooter = metaBoolean(fields, 'mobileFooter')
   return {
     metaId: draft.metaId,
     packageName: raw.packageName,
@@ -1260,6 +1261,11 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     // 不会出现「一处读 mobileScreen、一处读 layout」的双真相。
     layout: pageLayout(fields, draft.kind),
     mobileScreen: pageLayout(fields, draft.kind) === 'mobile',
+    // 移动壳底栏：只对移动页有意义，非移动页一律不带这个字段（与选壳同一判据）。
+    // 未声明时**不写** `undefined`，让「没声明」与「显式 false」在契约里可区分。
+    ...(pageLayout(fields, draft.kind) === 'mobile' && mobileFooter !== undefined
+      ? { mobileFooter }
+      : {}),
   }
 }
 

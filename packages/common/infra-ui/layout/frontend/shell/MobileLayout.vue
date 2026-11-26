@@ -4,10 +4,10 @@ import type { ResolvableToken } from '@zjarlin/cordis-ext/frontend'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  MobileFooterContribution,
-  MobileHeaderContribution,
-  MobileLayoutContribution,
-  MobileNavContribution,
+    MobileFooterContribution,
+    MobileHeaderContribution,
+    MobileLayoutContribution,
+    MobileNavContribution,
 } from './extensions.ts'
 
 // 移动业务壳（现场页）。
@@ -17,16 +17,17 @@ import {
 // 需要菜单数据就 `useService(MENU_ITEMS, { optional: true })`（`useAppShell` 算一次的那份，后台侧栏读的
 // 也是它），于是整份应用里「菜单怎么遍历、哪些可见」只有一份实现。
 //
-// 底栏另有一条零配置路径：宿主装了 Vant 就渲染 `van-tabbar` 作为默认底栏
-// （`/m/home`、`/m/profile`）。这不算「第二套菜单」——它只有两个固定入口，
+// 底栏默认关闭：页面显式声明 `mobileFooter: true`（源码 `v-meta.mobileFooter`，
+// 由 `router-meta` 采集到 `route.meta`）后，宿主装了 Vant 才渲染默认 `van-tabbar`
+// （`/m/home`、`/m/me`）。这不算「第二套菜单」——它只有两个固定入口，
 // 不读导航树；注册型贡献仍然优先，两者不会同时出现。
 const route = useRoute()
 const router = useRouter()
 
-const tabRoutes = {
-  home: '/m/home',
-  me: '/m/profile',
-} as const
+const tabs = [
+    { name: 'home', path: '/m/home', icon: 'wap-home-o', label: '主页' },
+    { name: 'me', path: '/m/me', icon: 'contact', label: '我的' },
+] as const
 
 /**
  * 一个区域的可见贡献。
@@ -35,8 +36,8 @@ const tabRoutes = {
  * 是移动壳自己的知识，不该下沉到容器。
  */
 function visibleEntries<C extends MobileLayoutContribution>(token: ResolvableToken<C>) {
-  const entries = useAll(token)
-  return computed(() => entries.value.filter(entry => !entry.visible || entry.visible(route)))
+    const entries = useAll(token)
+    return computed(() => entries.value.filter(entry => !entry.visible || entry.visible(route)))
 }
 
 const header = visibleEntries(MobileHeaderContribution)
@@ -48,52 +49,48 @@ const VanTabbar = resolveComponent('van-tabbar')
 const VanTabbarItem = resolveComponent('van-tabbar-item')
 const hasVantTabbar = computed(() => typeof VanTabbar !== 'string')
 
-const activeTab = computed(() => (route.path === tabRoutes.me ? 'me' : 'home'))
+const activeTab = computed(
+    () => tabs.find(tab => tab.path === route.path)?.name ?? tabs[0].name,
+)
 
 function navigateToTab(name: string | number) {
-  if (name === 'home' || name === 'me') {
-    void router.push(tabRoutes[name])
-  }
+    const tab = tabs.find(item => item.name === name)
+    if (tab) void router.push(tab.path)
 }
 </script>
 
 <template>
-  <div class="mobile-layout">
-    <header v-if="$slots.header || header.length">
-      <slot name="header">
-        <component :is="entry.component" v-for="entry in header" :key="entry.id" :class="entry.className" />
-      </slot>
-    </header>
-    <nav v-if="$slots.nav || nav.length" class="mobile-layout-nav">
-      <slot name="nav">
-        <component :is="entry.component" v-for="entry in nav" :key="entry.id" :class="entry.className" />
-      </slot>
-    </nav>
-    <main class="mobile-layout-content">
-      <slot><RouterView /></slot>
-    </main>
-    <footer v-if="$slots.footer || footer.length || hasVantTabbar">
-      <slot name="footer">
-        <component
-          :is="entry.component"
-          v-for="entry in footer"
-          :key="entry.id"
-          :class="entry.className"
-        />
-        <!-- 默认底栏只在没有注册型底栏时才出现，避免两块底栏叠在一起。 -->
-        <component
-          :is="VanTabbar"
-          v-if="!footer.length && hasVantTabbar"
-          :model-value="activeTab"
-          fixed
-          placeholder
-          safe-area-inset-bottom
-          @change="navigateToTab"
-        >
-          <component :is="VanTabbarItem" name="home" icon="wap-home-o">主页</component>
-          <component :is="VanTabbarItem" name="me" icon="contact">我的</component>
-        </component>
-      </slot>
-    </footer>
-  </div>
+    <div class="mobile-layout">
+        <header v-if="$slots.header || header.length">
+            <slot name="header">
+                <component :is="entry.component" v-for="entry in header" :key="entry.id" :class="entry.className" />
+            </slot>
+        </header>
+        <nav v-if="$slots.nav || nav.length" class="mobile-layout-nav">
+            <slot name="nav">
+                <component :is="entry.component" v-for="entry in nav" :key="entry.id" :class="entry.className" />
+            </slot>
+        </nav>
+        <main class="mobile-layout-content">
+            <slot>
+                <RouterView />
+            </slot>
+        </main>
+        <footer v-if="
+            route.meta.mobileFooter === true &&
+            ($slots.footer || footer.length || hasVantTabbar)
+        ">
+            <slot name="footer">
+                <component :is="entry.component" v-for="entry in footer" :key="entry.id" :class="entry.className" />
+                <!-- 默认底栏只在没有注册型底栏时才出现，避免两块底栏叠在一起。 -->
+                <component :is="VanTabbar" v-if="!footer.length && hasVantTabbar" :model-value="activeTab" fixed
+                    placeholder safe-area-inset-bottom @change="navigateToTab">
+                    <component :is="VanTabbarItem" v-for="tab in tabs" :key="tab.name" :name="tab.name"
+                        :icon="tab.icon">
+                        {{ tab.label }}
+                    </component>
+                </component>
+            </slot>
+        </footer>
+    </div>
 </template>

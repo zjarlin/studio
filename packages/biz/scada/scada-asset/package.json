@@ -5,10 +5,11 @@
   "type": "module",
   "description": "组态资产后端：发布页读取（快照、历史、按图纸解析）与运行态快照走 ts-grm 查询端口，端点由 Elysia 路由表达。",
   "exports": {
-    "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
+    "./entities": "./backend/entities-entry.ts",
     "./package.json": "./package.json",
-    "./controllers": "./backend/controllers.ts"
+    "./shared": "./shared/index.ts"
   },
   "scripts": {
     "test": "bun test tests",

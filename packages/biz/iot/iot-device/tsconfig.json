@@ -1,0 +1,41 @@
+{
+  // 本包**后端半边**的类型检查（`backend/{controller,service,model,entities}.ts` 与
+  // `shared/index.ts`）。三处刻意排除：
+  //
+  // - `backend/{local,provider,remote}.ts`：采集插件实现，依赖 `plc4x-ts`
+  //   （`node:net` / 串口），属浏览器插件半边，由宿主 `ui` 的 `vue-tsc` 检查。
+  // - `backend/tests/packed-types.ts`：验证**打包后**的类型出口，要求包已 publish
+  //   到可解析位置（用例本身用 `bun test` 跑，不走 tsc）。
+  // - `shared/api.ts` / `shared/http-service.ts`：前端 API 默认实现，需要
+  //   `@zjarlin/http` 与 DOM 类型环境。
+  //
+  // 装饰器两个开关的必要性不对称，与 `system-post` / `scada-asset` 同一份实测：
+  // `experimentalDecorators` 必须开（`@inject` 是参数装饰器）；`emitDecoratorMetadata`
+  // 故意不开（Bun 按进程级 tsconfig 决定，依赖它会「包内绿、宿主运行期炸」）。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "shared/index.ts"],
+  "exclude": [
+    "node_modules",
+    "backend/local.ts",
+    "backend/provider.ts",
+    "backend/remote.ts",
+    "backend/tests/**"
+  ]
+}

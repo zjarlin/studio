@@ -3,14 +3,35 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 装配功能包：装配工作台（物模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）与协议接入面板的详情页签与组件库",
+  "description": "IoT 装配功能包：装配工作台（物模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）与协议接入面板的详情页签与组件库；含后端半边（controller / service / model / runtime）",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./frontend/*": "./frontend/*",
     "./shared": "./shared/index.ts",
-    "./di": "./shared/api.ts"
+    "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./backend/di": "./backend/di.ts",
+    "./backend/worker": "./backend/worker.ts",
+    "./backend/*": "./backend/*",
+    "./controllers": "./backend/controllers.ts",
+    "./entities": "./backend/entities-entry.ts"
+  },
+  "scripts": {
+    "test": "node --test tests/*.mjs",
+    "test:backend": "bun test backend/tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/mqtt-ts": "workspace:*",
+    "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
@@ -29,6 +50,34 @@
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {
       "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "vue-i18n": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "ag-grid-community": {
+      "optional": true
+    },
+    "ag-grid-vue3": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/cordis-ext": {
+      "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
   }
 }

@@ -51,6 +51,21 @@ export interface CockpitOption {
   readonly title: string
 }
 
+/**
+ * 下拉里的一个候选项 = 一份可选项 + 它来自哪个呈现器。
+ *
+ * 只用 `CockpitOption` 不够：多个呈现器常常报出同名画面（都叫「首页」），
+ * 光看 `code` 与 `title` 分不出是谁的，选中后也无从知道该交给谁渲染。
+ * `key` 由两者拼成，只用于下拉的去重与选中标识，不落偏好 ——
+ * 偏好里存的是分开的 `kind` + `code`（见 `CockpitSelection`）。
+ */
+export interface CockpitChoice extends CockpitOption {
+  /** 呈现器标识，等于该呈现器的 `id`。 */
+  readonly kind: string
+  /** `${kind}:${code}`，仅用于下拉项标识。 */
+  readonly key: string
+}
+
 /** 偏好命名空间：配置中心偏好里 `custom.cockpit` 那一段。 */
 export const COCKPIT_CONFIG_ID = 'cockpit'
 

@@ -73,7 +73,11 @@ const descriptions = computed(
 const optionLabel = (name: string) => labels.value[name] || name
 const optionDescription = (option: DriverDescriptor['options'][number]) =>
     descriptions.value[option.name] || option.description || optionLabel(option.name)
-const choiceLabel = (choice: string) => t(`iotAssembly.connectionOptionChoices.${choice}`)
+// 选项值可能含点号（如 3.1.1），按扁平键查表，避免被 i18n 当成嵌套路径。
+const choiceLabels = computed(
+    () => (tm('iotAssembly.connectionOptionChoices') ?? {}) as unknown as Record<string, string>
+)
+const choiceLabel = (choice: string) => choiceLabels.value[choice] || choice
 const baseChoices: Record<string, string[]> = {
     'default-payload-byte-order': ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP'],
     'serial.flow-control': ['none', 'rts-cts', 'xon-xoff']
@@ -87,8 +91,13 @@ const opcuaChoices: Record<string, string[]> = {
     ],
     'security-mode': ['None', 'Sign', 'SignAndEncrypt']
 }
+const mqttChoices: Record<string, string[]> = {
+    'protocol-version': ['3.1.1', '5.0']
+}
 const choicesFor = (name: string): string[] | undefined =>
-    (props.driver?.driverId === 'opcua' ? opcuaChoices[name] : undefined) ?? baseChoices[name]
+    (props.driver?.driverId === 'opcua' ? opcuaChoices[name] : undefined) ??
+    (props.driver?.driverId === 'mqtt' ? mqttChoices[name] : undefined) ??
+    baseChoices[name]
 // 原生 OPC UA 的两个证书参数既可以手填 cert://引用或服务端绝对路径，也可以由专用端点上传后回填。
 // 通用 /infra/file/upload 匿名开放、返回访问 URL 而非本地路径，私钥不能走那条链路。
 const certificateKinds: Record<string, string> = {

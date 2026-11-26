@@ -487,11 +487,24 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
        * 流只能用一次：这里唯一一次 `arrayBuffer()` 之后，转发出去的是**新建**
        * 的 `Request`，它的 body 来自内存里的字节，不会与外层抢同一个流。
        */
+      // 同一 `routeKey` 下可以有多个 RouteApp（旧协议把不同子路径分给不同模块，
+      // 例如 `/iot/device` 同时挂着设备目录与装配工作台）。适配器按最长前缀
+      // 逐个试，没命中的模块返回 NOT_HANDLED 再试下一个；`readRawBody()` 会消耗
+      // 原始 Request 的流，第二个模块于是读到空串，带体的 PUT/POST 被误判成
+      // 「请求体缺失」。把原字节缓存到**原始** Request 上：第一个模块读完后，
+      // 后续模块复用同一份字节（含空的真实无体请求，用 typeof 判定而不是真值）。
+      const carrier = request as unknown as Record<symbol, unknown>
       const method = request.method.toUpperCase()
-      const wantsBytes = wantsRawBodyRoute(method, path)
       // 两条通道互斥：同一个体不能既被 `text()` 读又被 `arrayBuffer()` 读（第二次
       // 一定抛 `Body already used`）。这里按声明**二选一**，没有声明就一律走文本。
-      const raw = wantsBytes ? "" : await readRawBody(request)
+      const wantsBytes = wantsRawBodyRoute(method, path)
+      const cachedRaw = carrier[RAW_BODY]
+      const raw = wantsBytes
+        ? ""
+        : typeof cachedRaw === "string" ? cachedRaw : await readRawBody(request)
+      if (!wantsBytes && typeof cachedRaw !== "string") carrier[RAW_BODY] = raw
+      // 字节通道仍然只读一次：`arrayBuffer()` 同样消耗流，但「同一 `routeKey` 下多个模块
+      // 都声明 `rawBody`」在上传端点上不存在（`/infra/file/*` 只有一块），这里不缓存。
       const bytes = wantsBytes ? await readRawBytes(request) : undefined
       const response = await app.handle(
         forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod, clientIp),
@@ -1266,25 +1279,48 @@ export abstract class ApiController {
  *
  * 1. **未激活的 Controller 要被跳过**（`routeApp === undefined`，见
  *    {@link ApiController.routeApp} 的说明）；
- * 2. **重复 `routeKey` 要响亮失败**。同一个基址由两个 Controller 认领时，
- *    适配器按最长前缀分发，两个都会被试到，于是「谁先返回 `NOT_HANDLED`」决定了
- *    谁生效 —— 一个完全取决于 `getAll()` 顺序的静默行为，而 `getAll()` 的顺序
- *    取决于模块求值顺序（打包器可以改）。在这里抛，比让某条端点时有时无强。
+ * 2. **重复端点要响亮失败**（注意是端点，不是基址）。同一 `(方法, 路径)` 被两个
+ *    Controller 声明时，适配器按最长前缀分发、两个都会被试到，于是「谁先返回
+ *    `NOT_HANDLED`」决定了谁生效 —— 一个完全取决于 `getAll()` 顺序的静默行为，
+ *    而 `getAll()` 的顺序取决于模块求值顺序（打包器可以改）。基址共享则是**合法**
+ *    的（见下面 `routeAppsOf` 里的实测记录）。
  */
 export function routeAppsOf(controllers: Iterable<ApiController>): readonly RouteApp[] {
-  const seen = new Map<string, ApiController>()
+  /** routeKey → 已认领该基址的 Controller（用于报错文案）。 */
+  const owners = new Map<string, ApiController>()
+  /** `METHOD path` → 认领它的 Controller。**这才是真正的冲突判据**。 */
+  const claimed = new Map<string, ApiController>()
   const apps: RouteApp[] = []
   for (const controller of controllers) {
-    const owner = seen.get(controller.routeKey)
-    if (owner !== undefined) {
-      throw new Error(
-        `同一 routeKey 被两个 Controller 认领：${controller.routeKey}`
-        + `（${owner.constructor.name} 与 ${controller.constructor.name}）。`
-        + '适配器按最长前缀分发，两者会互相遮挡 —— 换基址，或把它们合进一个 Controller。',
-      )
-    }
-    seen.set(controller.routeKey, controller)
+    // 基址可以共享，**端点**不行。
+    //
+    // 迁移前这里按 routeKey 去重，理由是「两个 Controller 认领同一基址时，谁先生效
+    // 取决于 getAll() 顺序」。但那条推理对**端点**成立，对**基址**并不成立：
+    // 适配器（`system-api` 的 LegacyHttpApplication）本来就是「同一前缀下多个模块
+    // 按最长前缀逐个试、谁返回 NOT_HANDLED 就试下一个」，而端点表由 `app.routes`
+    // 反查 —— 两组端点互不重叠时顺序无关紧要。
+    //
+    // 实测的需求方：`/iot/device` 同时被 `AssetController`（设备目录 CRUD）与
+    // `AssemblyController`（`/assembly/**`）认领，Kotlin 侧也是两个 Controller
+    // 挂在同一前缀下。按基址报错会逼出一堆假的「别名 Controller」，反而掩盖了
+    // 真正危险的那种情况 —— 两条路由声明了**同一个 (方法, 路径)**。所以判据收到
+    // 端点粒度：只有端点真的撞了才抛。
+    const owner = owners.get(controller.routeKey)
+    if (owner === undefined) owners.set(controller.routeKey, controller)
     if (controller.routeApp === undefined) continue
+    for (const route of controller.routeApp.routes) {
+      const key = `${route.method} ${route.path}`
+      const previous = claimed.get(key)
+      if (previous !== undefined) {
+        throw new Error(
+          `同一个端点被两个 Controller 认领：${key}`
+          + `（${previous.constructor.name} 与 ${controller.constructor.name}）。`
+          + '适配器按最长前缀分发，两个都会被试到，于是「谁先返回 NOT_HANDLED」'
+          + '决定了谁生效 —— 一个完全取决于 getAll() 顺序的静默行为。',
+        )
+      }
+      claimed.set(key, controller)
+    }
     apps.push(controller.routeApp)
   }
   return apps

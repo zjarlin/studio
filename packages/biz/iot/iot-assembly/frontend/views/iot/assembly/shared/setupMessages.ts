@@ -28,6 +28,9 @@ export const zhCN = {
   addressFormatModbus:
     'Modbus：[存储区]:[地址][:数据类型][:选项]，例如 holding-register:1:INT、coil:5:BOOL、input-register:101:REAL；寄存器取位写 holding-register:101.8',
   addressFormatS7: 'S7：%DB[块].DB[宽度][偏移]:[类型]，例如 %DB1.DBW0:INT',
+  addressFormatMelsec: '三菱 MC：[设备][编号][:类型]，站号在末尾的选项里配置，例如 D100:INT、X1F:BOOL',
+  addressFormatOmron: '欧姆龙 FINS：[区][字地址][.位号]:[类型]，例如 DM100:FLOAT32、D100.3:BOOL',
+  addressFormatGe: 'GE SRTP：[区][编号（1 起）]:[类型]，例如 R1:INT、I1:BOOL',
   addressFormatOpcua: 'OPC UA：ns=[命名空间];s=[节点标识]，例如 ns=2;s=Temperature',
   addressFormatMqtt: 'MQTT：[主题]#[JSON Pointer]，例如 device/state#/temperature',
   pointHint: '倍率和偏移可先调整；保存时至少要有一个属性填了地址，未填地址的行不会提交。',
@@ -146,6 +149,9 @@ export const en: Record<keyof typeof zhCN, string> = {
   addressFormatModbus:
     'Modbus: [area]:[address][:data type][:options], e.g. holding-register:1:INT, coil:5:BOOL, input-register:101:REAL; packed bit: holding-register:101.8',
   addressFormatS7: 'S7: %DB[block].DB[width][offset]:[type], e.g. %DB1.DBW0:INT',
+  addressFormatMelsec: 'Melsec MC: [device][number][:type], station goes in the trailing options, e.g. D100:INT, X1F:BOOL',
+  addressFormatOmron: 'Omron FINS: [area][word][.bit]:[type], e.g. DM100:FLOAT32, D100.3:BOOL',
+  addressFormatGe: 'GE SRTP: [area][number (1-based)]:[type], e.g. R1:INT, I1:BOOL',
   addressFormatOpcua: 'OPC UA: ns=[namespace];s=[node id], e.g. ns=2;s=Temperature',
   addressFormatMqtt: 'MQTT: [topic]#[JSON Pointer], e.g. device/state#/temperature',
   pointHint:

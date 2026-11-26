@@ -1,0 +1,21 @@
+{
+  "note": "水处理主线设备，最小可用集：泵/阀/罐/换热/风机/电机/仪表/输送各取代表",
+  "source": "tool.savehmi.com /models3d/index.json",
+  "items": [
+    { "cat": "pump",  "name": "卧式离心泵",   "file": "glb/pump/horizontal-centrifugal-pump.glb" },
+    { "cat": "pump",  "name": "立式多级离心泵", "file": "glb/pump/vertical-multistage-pump.glb" },
+    { "cat": "pump",  "name": "潜水排污泵",   "file": "glb/pump/submersible-sewage-pump.glb" },
+    { "cat": "valve", "name": "法兰闸阀",     "file": "glb/valve/flanged-gate-valve.glb" },
+    { "cat": "valve", "name": "电动蝶阀",     "file": "glb/valve/electric-butterfly-valve.glb" },
+    { "cat": "valve", "name": "止回阀",       "file": "glb/valve/check-valve.glb" },
+    { "cat": "tank",  "name": "立式储罐",     "file": "glb/tank/vertical-storage-tank.glb" },
+    { "cat": "tank",  "name": "搅拌反应釜",   "file": "glb/tank/stirred-reactor.glb" },
+    { "cat": "heat",  "name": "管壳式换热器", "file": "glb/heat/shell-tube-heat-exchanger.glb" },
+    { "cat": "heat",  "name": "冷却塔",       "file": "glb/heat/cooling-tower.glb" },
+    { "cat": "fan",   "name": "离心风机",     "file": "glb/fan/centrifugal-fan.glb" },
+    { "cat": "motor", "name": "三相异步电机", "file": "glb/motor/three-phase-motor.glb" },
+    { "cat": "meter", "name": "电磁流量计",   "file": "glb/meter/electromagnetic-flowmeter.glb" },
+    { "cat": "meter", "name": "压力变送器",   "file": "glb/meter/pressure-transmitter.glb" },
+    { "cat": "conveyor", "name": "皮带输送机","file": "glb/conveyor/belt-conveyor.glb" }
+  ]
+}

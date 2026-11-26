@@ -1,0 +1,31 @@
+{
+  // 临时垫片包：只在 Node 侧（Bun / 服务端）用，无前端半边。
+  // 不自带 node_modules：类型检查与测试由 studio 的 pnpm workspace 提供依赖。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"],
+    // 兄弟包的路径映射：本包是 studio workspace 成员，正常情况下由 pnpm 的
+    // node_modules 链接解析。这几条只服务「没跑 pnpm install 也想单跑本包用例」
+    // 的场景（Bun 的运行时与 tsc 都读 tsconfig paths），不影响装配后的解析。
+    "paths": {
+      "@zjarlin/entity-model/backend": ["../entity-model/backend/index.ts"],
+      "@zjarlin/grm-db/backend": ["../grm-db/backend/index.ts"],
+      "@zjarlin/grm-db/contract": ["../grm-db/backend/contract.ts"]
+    }
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

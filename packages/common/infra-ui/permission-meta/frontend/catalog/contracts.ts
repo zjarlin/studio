@@ -42,6 +42,8 @@ export interface MenuDeclaration {
   layout: MenuLayout
   /** 移动业务壳（现场页）标记；等价于 `layout === 'mobile'`，目录与按钮恒为 false。 */
   mobileScreen: boolean
+  /** 移动业务壳底栏开关；true 显示，未声明或 false 隐藏。 */
+  mobileFooter?: boolean
 }
 
 /** 页面壳的唯一枚举；`v-meta` 的 `layout` 只接受这三个字面量（构建期校验）。 */

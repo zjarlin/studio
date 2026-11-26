@@ -1,4 +1,5 @@
 import {
+  asRawResponse,
   isPlatformError,
   isRawRouteResponse,
   platformError,
@@ -160,6 +161,22 @@ export class LegacyHttpApplication {
       if (isRawRouteResponse(payload)) {
         if (!isHead) return payload.response
         return new Response(null, { status: payload.response.status, headers: payload.response.headers })
+      }
+      /**
+       * 文本端点：正文换 `content-type` 后**不套信封**直接交出去。
+       *
+       * 与上面那支的区别是载荷形状（这里只有 `body` + `contentType`，没有状态码与头），
+       * 给的是「正文必须是某种文本格式」的端点 —— 设备 TD 下载（`application/td+json`）
+       * 套上 `{code,data,msg}` 就不再是合法 TD 文档。`HEAD` 同样丢体留头。
+       */
+      const raw = asRawResponse(payload)
+      if (raw !== undefined) {
+        const response = new Response(raw.body, {
+          status: 200,
+          headers: { 'content-type': raw.contentType },
+        })
+        if (!isHead) return response
+        return new Response(null, { status: response.status, headers: response.headers })
       }
       const response = jsonResponse(successEnvelope(payload))
       if (!isHead) {

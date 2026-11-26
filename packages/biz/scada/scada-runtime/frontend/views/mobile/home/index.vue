@@ -5,10 +5,9 @@
       parent: '/m',
       name: '移动端首页',
       path: '/m/home',
-      permission: 'scada:page:home_overview:view',
-      hidden: true,
       keepAlive: false,
-      mobileScreen: true
+      mobileScreen: true,
+      mobileFooter: true
     }"
     class="mobile-home"
   >

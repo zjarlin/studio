@@ -75,6 +75,11 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
     summary: '`layout: \'mobile\'` 的旧写法，等价；新页面请写 layout',
     scope: ['page'],
   },
+  mobileFooter: {
+    type: 'boolean',
+    summary: 'true = 显示移动业务壳底栏；未声明或 false = 隐藏',
+    scope: ['page'],
+  },
 
   // ---- 后端菜单配置 ----
   icon: { type: 'string', summary: '菜单图标；以后端菜单配置为准，v-meta 只作首扫默认值', backendOwned: true },

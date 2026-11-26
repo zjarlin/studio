@@ -227,6 +227,36 @@ export function principal(input: {
   }
 }
 
+/**
+ * 绕过统一信封的标记：返回**原始文本 + 内容类型**，由信封层原样交给客户端。
+ *
+ * 与 {@link rawRouteResponse} 的分工：那个包装完整的 `Response`（有状态码、有头、有字节，
+ * 服务下载 / 206 这类端点）；这个只带 `body` + `contentType`，给「正文是文本、但要换一个
+ * Content-Type 且不能套 `{code,data,msg}`」的端点 —— 设备 Thing Description 下载就是这种
+ * （`application/td+json`）。
+ */
+export const RAW_RESPONSE_MARK = "__zjarlinRawResponse"
+
+export interface RawResponsePayload {
+  readonly body: string
+  readonly contentType: string
+}
+
+/** 把一个「正文 + 内容类型」标成原样返回。 */
+export function rawResponse(body: string, contentType: string): Record<string, unknown> {
+  return { [RAW_RESPONSE_MARK]: { body, contentType } satisfies RawResponsePayload }
+}
+
+/** 判 {@link rawResponse} 的形状；不是这种载荷就是 `undefined`。 */
+export function asRawResponse(payload: unknown): RawResponsePayload | undefined {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return undefined
+  const value = (payload as Record<string, unknown>)[RAW_RESPONSE_MARK]
+  if (value === null || typeof value !== "object") return undefined
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.body !== "string" || typeof candidate.contentType !== "string") return undefined
+  return { body: candidate.body, contentType: candidate.contentType }
+}
+
 /** 造一个已登录的 `HttpContext`（服务端内部调用、测试用）。 */
 export function httpContext(
   principalInput: LoginPrincipal,

@@ -4,7 +4,7 @@
 授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
 依赖方向只有一条 `biz → system | common`。
 
-当前十九个包，一个功能一个包，装一条依赖就整块可用：
+当前二十个功能包，一个功能一个包，装一条依赖就整块可用：
 
 | 包 | 页面锚点数 | 说明 |
 | --- | --- | --- |
@@ -27,8 +27,9 @@
 | `scada-cad` | 0 | CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 |
 | `scada-host` | 0 | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 |
 | `scada-kernel` | 0 | 场景模型、图元目录与纯协议；零 Vue、零 HTTP、零路由 |
+| `my-page` | 1 | 移动个人中心静态页 `/m/me`（隐藏路由、无底栏） |
 
-组态已按功能拆成 12 个包（上表后 12 行）：依赖方向只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`，
+组态已按功能拆成 12 个包（`scada-ui` 至 `scada-kernel`）：依赖方向只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`，
 装 `scada-ui` 仍是完整组态（装配壳，peer 依赖其余 11 个），只装 `scada-runtime` 就是运行态，只装
 `scada-editor` + `scada-kernel` 是可嵌入编辑器；6 个菜单页面的 `component`、URL 与 `v-meta` 锚点逐字未变。
 第 10 条门禁 `studio/scripts/feature-package-check/boundaries.mjs` 管包清单契约、跨包相对路径、伸手进别人

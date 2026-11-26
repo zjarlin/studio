@@ -8,18 +8,24 @@
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
+    "./shared/*": "./shared/*",
     "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./backend/*": "./backend/*",
+    "./controllers": "./backend/controllers.ts",
+    "./entities": "./backend/entities-entry.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./standalone": "./standalone/index.ts",
-    "./backend/*": "./backend/*",
-    "./shared/*": "./shared/*",
     "./frontend/*": "./frontend/*"
+  },
+  "scripts": {
+    "test": "bun test backend/tests tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/plc4x-ts": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*",
-    "@zjarlin/system-permission": "workspace:*"
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
@@ -33,16 +39,34 @@
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-permission": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*"
   },
   "dependencies": {
-    "@zjarlin/tree-kit": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@zjarlin/i18n": {
-      "optional": true
-    }
+    "vue": { "optional": true },
+    "vue-i18n": { "optional": true },
+    "vue-router": { "optional": true },
+    "element-plus": { "optional": true },
+    "@element-plus/icons-vue": { "optional": true },
+    "@vueuse/core": { "optional": true },
+    "pinyin-pro": { "optional": true },
+    "@zjarlin/ui-kit": { "optional": true },
+    "@zjarlin/plugin-market": { "optional": true },
+    "@zjarlin/plc4x-ts": { "optional": true },
+    "@zjarlin/i18n": { "optional": true },
+    "@zjarlin/system-dict-ui": { "optional": true },
+    "@zjarlin/system-permission": { "optional": true }
   }
 }

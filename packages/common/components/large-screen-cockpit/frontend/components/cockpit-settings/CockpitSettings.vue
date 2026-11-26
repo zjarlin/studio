@@ -2,7 +2,7 @@
 import { ElAlert, ElButton, ElEmpty, ElMessage, ElOption, ElSelect } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
-import type { CockpitOption } from '../../../shared/contracts.ts'
+import type { CockpitChoice } from '../../../shared/contracts.ts'
 import { CockpitSelectionPort } from '../../../shared/contracts.ts'
 import { selectionOf } from '../../../shared/normalize.mjs'
 import { CockpitCanvasContribution } from '../../canvas/contributions.ts'
@@ -16,17 +16,11 @@ import { t } from '../../i18n/index.ts'
  */
 defineOptions({ name: 'CockpitSettings' })
 
-/** 一个下拉项：呈现器 + 它自报的可选画面。 */
-interface Choice extends CockpitOption {
-  readonly kind: string
-  readonly key: string
-}
-
 const canvases = useAll(CockpitCanvasContribution)
 // `reactive` 隐含 optional：端口由 `./di` 提供，宿主漏装时页面显示空态而不是崩掉。
 const selection = useService(CockpitSelectionPort, { reactive: true })
 const model = ref('')
-const choices = ref<readonly Choice[]>([])
+const choices = ref<readonly CockpitChoice[]>([])
 const loading = ref(false)
 const error = ref('')
 // 每次 `refresh()` 递增；回包时比对，避免慢请求覆盖新一轮结果。
@@ -49,7 +43,7 @@ async function refresh() {
   }
   loading.value = true
   error.value = ''
-  const collected: Choice[] = []
+  const collected: CockpitChoice[] = []
   const failures: string[] = []
   for (const { canvas } of optionsOf()) {
     try {

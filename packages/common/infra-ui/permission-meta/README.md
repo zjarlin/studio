@@ -353,6 +353,7 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
 | `layout` | `'admin'` \| `'mobile'` \| `'fullscreen'` | 页面 | 这一页渲染在哪个壳里。缺省 `admin`（后台外框）；`mobile` = 移动业务壳（现场页）；`fullscreen` = 不挂任何壳（大屏驾驶舱）。见「选壳」 |
 | `mobileScreen` | boolean | 页面 | `layout: 'mobile'` 的旧写法，等价；新页面写 `layout` |
+| `mobileFooter` | boolean | 页面 | 移动页是否显示底栏（默认 Tabbar 或注册型底栏）。只对 `layout: 'mobile'` 的页面有意义；未声明或 `false` 都隐藏 |
 | `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载、仍可授权）。**这是进不进侧栏的唯一开关** |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
 | `keepAlive` | boolean | 页面 | `false` = 不参与 KeepAlive 缓存 |
@@ -383,7 +384,7 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 ```vue
 <!-- 现场作业页（手机竖屏）：整页渲染在 MobileLayout 里，顶栏与底部操作区由插槽插件提供 -->
 <template>
-  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', layout: 'mobile' }" />
+  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', layout: 'mobile', mobileFooter: true }" />
 </template>
 
 <!-- 大屏驾驶舱：不挂任何壳，独占视口 -->
@@ -414,6 +415,7 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
 移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
 「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
+移动页底栏默认关闭。需要显示默认 Tabbar 或注册型底栏时，在同一页面锚点声明 `mobileFooter: true`；未声明与 `false` 都隐藏，只影响该页。
 
 `mobileScreen: true` 是 `layout: 'mobile'` 的**旧写法**，采集时归一到 `layout`，两者等价。
 新页面一律写 `layout`。
@@ -422,9 +424,9 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.layout`（构建产物 `virtual:page-catalog`） |
-| 路由 | 宿主的 `describePage()` → `@ui-kit/features/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` |
-| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳 |
+| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
+| 路由 | 宿主的 `describePage()` → `@ui-kit/features/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
+| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳；`mobileFooter` 只由 `MobileLayout` 读 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
 排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。

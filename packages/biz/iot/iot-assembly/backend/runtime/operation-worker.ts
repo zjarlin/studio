@@ -1,0 +1,232 @@
+/**
+ * 操作指令 worker：`PENDING` → `RUNNING` → `SUCCEEDED|FAILED`。
+ *
+ * 这是 Kotlin `DeviceExecutions.write()/invoke()` 的 TS 落地：装配视图里取点位，
+ * 经过 `driver-mapping` + `address-converter` 生成 plc4x-ts 点表，再真的调用
+ * `PlcConnection.write()`。没有可用的 plc4x-ts 实现时落 FAILED 并写明原因，
+ * 不把「没执行」伪装成成功。
+ */
+import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
+import type { AssemblyView, PropertyConfiguration } from '../../shared/index.ts'
+import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { pointToPlcTag } from './address-converter.ts'
+import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+import { resolvePlcDriver } from './driver-mapping.ts'
+import { PlcRuntime } from './plc-runtime.ts'
+import { RuntimeTelemetryStore, type ClaimedOperation } from './telemetry-store.ts'
+
+export interface OperationWorkerOptions {
+  readonly batchSize?: number
+  readonly pollIntervalMs?: number
+}
+
+interface StepResult {
+  readonly state: string
+  readonly error?: string
+}
+
+const DEFAULT_BATCH = 16
+
+export class OperationWorker {
+  constructor(
+    private readonly views: AssemblyViewService,
+    private readonly store: RuntimeTelemetryStore,
+    private readonly plc: PlcRuntime,
+    private readonly devices: DeviceClientRuntime,
+    private readonly options: OperationWorkerOptions = {},
+  ) {}
+
+  /** 一轮领单与执行；返回本轮领取的指令数。 */
+  async tick(): Promise<number> {
+    const claimed = await this.store.claimOperations(this.options.batchSize ?? DEFAULT_BATCH)
+    for (const operation of claimed) await this.execute(operation)
+    return claimed.length
+  }
+
+  get pollIntervalMs(): number {
+    return this.options.pollIntervalMs ?? 500
+  }
+
+  private async execute(operation: ClaimedOperation): Promise<void> {
+    try {
+      const view = await this.views.view('device', operation.deviceId, operation.tenantId)
+      if (view.revision !== operation.revision) throw new Error('装配已修改，请重试')
+      const input = record(operation.input)
+      const key = text(input.key) || operation.key
+      if (operation.kind === 'WRITE') {
+        const value = await this.writePoint(view, key, input.value)
+        await this.store.completeOperation(operation.id, value.state, value)
+        return
+      }
+      if (operation.kind === 'INVOKE') {
+        const result = await this.invoke(view, key, input)
+        await this.store.completeOperation(operation.id, result.state, result)
+        return
+      }
+      throw new Error(`不支持的操作类型：${operation.kind}`)
+    } catch (error) {
+      await this.store.completeOperation(operation.id, 'FAILED', {
+        state: 'FAILED',
+        error: errorMessage(error),
+      })
+    }
+  }
+
+  private async invoke(view: AssemblyView, key: string, input: Record<string, unknown>): Promise<{
+    readonly state: string
+    readonly steps: readonly StepResult[]
+    readonly outputs?: readonly unknown[]
+  }> {
+    const action = view.configuration.actions.find((item) => item.key === key)
+    if (action === undefined) throw new Error(`动作不存在或未绑定：${key}`)
+    if (action.methodAddress) {
+      throw new Error('原生动作（objectAddress/methodAddress）在 plc4x-ts 中没有方法调用实现，请改用 WRITE 步骤编排')
+    }
+    const steps: StepResult[] = []
+    const outputs: unknown[] = []
+    for (const step of action.steps) {
+      if (step.kind === 'WRITE') {
+        const propertyKey = text(step.propertyKey)
+        if (propertyKey === '') throw new Error('WRITE 步骤缺少 propertyKey')
+        const value = step.inputKey === undefined || step.inputKey === null
+          ? step.value
+          : input[step.inputKey]
+        if (value === undefined || value === null) throw new Error(`WRITE 步骤缺少写入值：${propertyKey}`)
+        const result = await this.writePoint(view, propertyKey, value)
+        steps.push(result)
+        outputs.push(value)
+        if (result.state !== 'SUCCEEDED') return { state: result.state, steps }
+        continue
+      }
+      if (step.kind === 'DELAY') {
+        await sleep(Math.max(0, step.delayMillis ?? 0))
+        steps.push({ state: 'SUCCEEDED' })
+        continue
+      }
+      if (step.kind === 'WAIT') {
+        const propertyKey = text(step.propertyKey)
+        if (propertyKey === '') throw new Error('WAIT 步骤缺少 propertyKey')
+        const expected = step.inputKey === undefined || step.inputKey === null
+          ? step.value
+          : input[step.inputKey]
+        const deadline = Date.now() + Math.max(0, step.timeoutMillis ?? 0)
+        let received = false
+        while (Date.now() < deadline) {
+          const sample = await this.readPoint(view, propertyKey)
+          if (sample.quality === 'OK' && equivalent(sample.value, expected)) {
+            received = true
+            break
+          }
+          await sleep(100)
+        }
+        steps.push(received ? { state: 'SUCCEEDED' } : { state: 'TIMED_OUT', error: '等待反馈超时' })
+        if (!received) return { state: 'TIMED_OUT', steps }
+        continue
+      }
+      throw new Error(`未知的动作步骤类型：${String(step.kind)}`)
+    }
+    return { state: 'SUCCEEDED', steps, outputs }
+  }
+
+  private async writePoint(view: AssemblyView, key: string, inputValue: unknown): Promise<StepResult> {
+    const point = view.configuration.properties.find((item) => item.key === key && Boolean(item.writeAddress))
+    if (point === undefined) throw new Error(`属性 ${key} 不存在或不可写`)
+    const connection = this.connectionOf(view, point)
+    const raw = rawValue(inputValue, point)
+    if (this.devices.supports(connection)) {
+      // MQTT 发布成功只代表 Broker 收到，不自动重发、不伪装成设备已执行。
+      await this.devices.write(connection, String(point.writeAddress), raw)
+      return { state: 'SUCCEEDED' }
+    }
+    const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+    const tag = pointToPlcTag(point, driver.protocol, 'write')
+    await this.plc.ensure(connection, [tag])
+    const sample = await this.plc.write(connection, tag.id, raw)
+    if (sample.quality !== 'good') {
+      return {
+        state: 'FAILED',
+        error: sample.error === undefined ? `设备返回 ${sample.quality}` : `${sample.error.code}: ${sample.error.message}`,
+      }
+    }
+    return { state: 'SUCCEEDED' }
+  }
+
+  private async readPoint(view: AssemblyView, key: string): Promise<{ readonly quality: string; readonly value: unknown }> {
+    const point = view.configuration.properties.find((item) => item.key === key && Boolean(item.readAddress))
+    if (point === undefined) throw new Error(`属性 ${key} 不存在或不可读`)
+    const connection = this.connectionOf(view, point)
+    if (this.devices.supports(connection)) {
+      const reading = await this.devices.read(connection, String(point.readAddress))
+      return {
+        quality: reading.quality,
+        value: reading.quality === 'OK' && typeof reading.value === 'number'
+          ? scaledValue(reading.value, point)
+          : reading.value,
+      }
+    }
+    const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+    const tag = pointToPlcTag(point, driver.protocol, 'read')
+    await this.plc.ensure(connection, [tag])
+    const sample = await this.plc.read(connection, tag.id)
+    return {
+      quality: sample.quality === 'good' ? 'OK' : sample.quality,
+      value: sample.quality === 'good' ? scaledValue(sample.value, point) : null,
+    }
+  }
+
+  private connectionOf(view: AssemblyView, point: PropertyConfiguration) {
+    const connection = view.configuration.connections.find((item) => item.id === point.connectionId)
+    if (connection === undefined) throw new Error(`点位 ${point.key} 的现场连接不存在`)
+    return connection
+  }
+}
+
+/** 平台换算：`value = q*raw² + scale*raw + offset`；写侧只支持线性逆运算。 */
+function scaledValue(raw: unknown, point: PropertyConfiguration): unknown {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return raw
+  const q = Number(point.quadratic ?? 0)
+  const scale = Number(point.scale ?? 1)
+  const offset = Number(point.offset ?? 0)
+  if (q === 0 && scale === 1 && offset === 0) return raw
+  const value = q * raw * raw + scale * raw + offset
+  return Number.isFinite(value) ? value : raw
+}
+
+function rawValue(value: unknown, point: PropertyConfiguration): PlcScalar {
+  if (typeof value === 'boolean' || typeof value === 'string') return value
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`写入值必须是数字、布尔或字符串：${String(value)}`)
+  }
+  const q = Number(point.quadratic ?? 0)
+  const scale = Number(point.scale ?? 1)
+  const offset = Number(point.offset ?? 0)
+  if (q !== 0) throw new Error('带二次项补偿的点位暂不支持写入')
+  if (scale === 0) throw new Error('点位倍率不能为零')
+  const raw = (value - offset) / scale
+  if (!Number.isFinite(raw)) throw new Error('逆换算结果不是有限数值')
+  return raw
+}
+
+function equivalent(left: unknown, right: unknown): boolean {
+  if (typeof left === 'number' && typeof right === 'number') return left === right
+  return left === right || String(left) === String(right)
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
+function text(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return String(error)
+}
+
+function sleep(millis: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, millis))
+}

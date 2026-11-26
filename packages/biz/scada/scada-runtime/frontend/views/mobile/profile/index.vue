@@ -11,7 +11,8 @@
       mobileScreen: true
     }"
   >
-    <PublishedPage code="profile" />
+    <!-- <PublishedPage code="profile" /> -->
+     <div>123</div>
   </main>
 </template>
 

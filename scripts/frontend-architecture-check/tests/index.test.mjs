@@ -424,3 +424,54 @@ test('Vue inject 的别名和命名空间也被拦截，容器装饰器不受影
     assert.deepEqual(checkVueInjection(root, { ts }).map(it => it.file).sort(), ['ui/src/A.vue', 'ui/src/B.ts'])
   } finally { cleanup() }
 })
+
+// 域目录回归：组态与物联收进 `biz/scada/**`、`biz/iot/**` 之后，取清单如果还按固定深度，
+// 读到的就是域目录本身（没有清单），20 个包一条规则都查不到，门禁却报「通过」。
+test('R7.1 域目录下的包照样被规则 D/E 查到', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot/demo/package.json', manifest('@demo/ui', {
+    '.': './pages.ts',
+    './shared': './shared/index.ts',
+    './di': './shared/api.ts'
+  }))
+  write(root, 'studio/packages/biz/iot/demo/shared/index.ts', 'export abstract class DemoService {}\n')
+  write(root, 'studio/packages/biz/iot/demo/shared/api.ts', 'export class HttpDemoService {}\n')
+  write(root, 'studio/packages/biz/iot/demo/backend/di.ts', 'export * from "../../shared/api.ts"\n')
+  const problems = checkTransportInjection(root, { ts })
+  assert.deepEqual(problems.map((p) => p.rule), ['di-impl-in-backend'])
+  // 告警要指得出是哪个包：域目录必须留在包名里，否则 `biz/<name>` 少了中间那层。
+  assert.equal(problems[0].package, 'biz/iot/demo')
+  cleanup()
+})
+
+test('R7.2 域目录下的包照样被规则 C 查到', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot/demo/package.json', manifest('@demo/ui', { '.': './pages.ts' }))
+  write(root, 'studio/packages/biz/iot/demo/frontend/views/demo/api.ts', "import request from 'axios'\n")
+  const rules = checkPackageServiceContract(root, { ts }).map((p) => p.rule)
+  assert.ok(rules.includes('package-missing-shared'), rules.join(','))
+  cleanup()
+})
+
+test('R7.3 域目录里只有前端半边的半成品包也要进清单', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot/half/frontend/views/x/api.ts', "import request from 'axios'\n")
+  const rules = checkPackageServiceContract(root, { ts }).map((p) => p.rule)
+  assert.ok(rules.includes('package-missing-shared'), rules.join(','))
+  cleanup()
+})
+
+test('R7.4 普通桶不受下钻影响，且 node_modules 不被当成包', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {
+    '.': './pages.ts',
+    './di': './shared/api.ts'
+  }))
+  write(root, 'studio/packages/biz/demo/shared/api.ts', 'export class HttpDemoService {}\n')
+  write(root, 'studio/packages/biz/demo/node_modules/x/package.json', manifest('@x/ui', { './shared': './s.ts' }))
+  write(root, 'studio/packages/biz/demo/frontend/views/a.ts', "import request from 'axios'\n")
+  const problems = checkPackageServiceContract(root, { ts })
+  assert.deepEqual(problems.map((p) => p.rule), ['package-missing-shared'])
+  assert.equal(problems[0].package, 'biz/demo')
+  cleanup()
+})

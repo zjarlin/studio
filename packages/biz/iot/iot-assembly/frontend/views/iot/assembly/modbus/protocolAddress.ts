@@ -19,9 +19,61 @@ export interface ModbusAddress extends ArrayAddress {
   bit?: number
 }
 export interface S7Address extends ArrayAddress { kind: 's7'; area: string; block: number; offset: number; bit: number }
+export type PlcDeviceFamily = 'melsec' | 'omron' | 'ge'
+export interface PlcDeviceAddress extends ArrayAddress {
+  kind: 'plc-device'; family: PlcDeviceFamily; area: string; offset: number; bit?: number; dataType: string; station?: number
+}
 export interface OpcuaAddress { kind: 'opcua'; namespace: number; identifierType: string; identifier: string; attribute: string; dataType: string }
 export interface MqttAddress { kind: 'mqtt'; topic: string; pointer: string }
-export type ProtocolAddress = ModbusAddress | S7Address | OpcuaAddress | MqttAddress
+export type ProtocolAddress = ModbusAddress | S7Address | PlcDeviceAddress | OpcuaAddress | MqttAddress
+
+/** 三族 plc4x-ts 驱动支持的设备/区；与后端 address-converter 的设备表同源。 */
+export const plcDeviceAreas: Record<PlcDeviceFamily, ReadonlyArray<{ value: string; label: string }>> = {
+  melsec: [
+    { value: 'D', label: 'D 数据寄存器' }, { value: 'SD', label: 'SD 特殊寄存器' },
+    { value: 'W', label: 'W 字继电器（十六进制）' }, { value: 'SW', label: 'SW 特殊字（十六进制）' },
+    { value: 'R', label: 'R 文件寄存器' }, { value: 'Z', label: 'Z 变址' }, { value: 'ZR', label: 'ZR 文件寄存器' },
+    { value: 'TN', label: 'TN 定时器当前值' }, { value: 'SN', label: 'SN 计数器当前值' }, { value: 'CN', label: 'CN 计数器当前值' },
+    { value: 'M', label: 'M 辅助继电器' }, { value: 'X', label: 'X 输入继电器（十六进制）' },
+    { value: 'Y', label: 'Y 输出继电器（十六进制）' }, { value: 'SM', label: 'SM 特殊继电器' },
+    { value: 'S', label: 'S 步进继电器' }, { value: 'L', label: 'L 锁存继电器' }, { value: 'F', label: 'F 编辑器继电器' },
+    { value: 'V', label: 'V 梯形图继电器' }, { value: 'B', label: 'B 继电器（十六进制）' },
+    { value: 'SB', label: 'SB 特殊继电器（十六进制）' }, { value: 'DX', label: 'DX 继电器（十六进制）' },
+    { value: 'DY', label: 'DY 继电器（十六进制）' }, { value: 'TS', label: 'TS 定时器触点' },
+    { value: 'TC', label: 'TC 定时器线圈' }, { value: 'SS', label: 'SS 步进触点' }, { value: 'SC', label: 'SC 步进线圈' },
+    { value: 'CS', label: 'CS 计数器触点' }, { value: 'CC', label: 'CC 计数器线圈' },
+  ],
+  omron: [
+    { value: 'CIO', label: 'CIO 输入输出继电器' }, { value: 'W', label: 'W 内部继电器' },
+    { value: 'H', label: 'H 保持继电器' }, { value: 'A', label: 'A 辅助继电器' },
+    { value: 'D', label: 'D 数据存储器' }, { value: 'EM', label: 'EM 扩展数据存储器' },
+    { value: 'T', label: 'T 定时器' }, { value: 'CNT', label: 'CNT 计数器' },
+    { value: 'DM', label: 'DM（D 的别名）' }, { value: 'C', label: 'C（CIO 的别名）' },
+    { value: 'WR', label: 'WR（W 的别名）' }, { value: 'HR', label: 'HR（H 的别名）' },
+    { value: 'AR', label: 'AR（A 的别名）' }, { value: 'E', label: 'E（EM 的别名）' },
+    { value: 'TIM', label: 'TIM（T 的别名）' },
+  ],
+  ge: [
+    { value: 'R', label: 'R 寄存器' }, { value: 'AI', label: 'AI 模拟输入' }, { value: 'AQ', label: 'AQ 模拟输出' },
+    { value: 'I', label: 'I 输入位' }, { value: 'Q', label: 'Q 输出位' }, { value: 'M', label: 'M 内部位' },
+    { value: 'T', label: 'T 定时器位' }, { value: 'S', label: 'S 状态位' }, { value: 'G', label: 'G 全局位' },
+    { value: 'SA', label: 'SA 特殊位' }, { value: 'SB', label: 'SB 特殊位' }, { value: 'SC', label: 'SC 特殊位' },
+  ],
+}
+export const plcBitAreas: Record<PlcDeviceFamily, readonly string[]> = {
+  melsec: ['M', 'X', 'Y', 'SM', 'S', 'L', 'F', 'V', 'B', 'SB', 'DX', 'DY', 'TS', 'TC', 'SS', 'SC', 'CS', 'CC'],
+  // 欧姆龙的位号是字地址内的可选访问方式；GE 位区同样可按字节访问，
+  // 只有三菱的设备表把位设备与字设备严格分开，所以这里只有 melsec 需要限制 BOOL。
+  omron: [],
+  ge: [],
+}
+export const plcWordOnlyAreas: Record<PlcDeviceFamily, readonly string[]> = {
+  melsec: ['D', 'SD', 'W', 'SW', 'R', 'Z', 'ZR', 'TN', 'SN', 'CN'],
+  omron: [],
+  ge: ['R', 'AI', 'AQ'],
+}
+const plcHexAreas = ['X', 'Y', 'B', 'SB', 'DX', 'DY', 'W', 'SW']
+const omronAliases: Record<string, string> = { C: 'CIO', WR: 'W', HR: 'H', AR: 'A', DM: 'D', E: 'EM', TIM: 'T' }
 
 export function defaultAddress(protocol: string, schema?: string): ProtocolAddress | undefined {
   const schemaType = schema?.split(';')[0]
@@ -29,8 +81,17 @@ export function defaultAddress(protocol: string, schema?: string): ProtocolAddre
   if (protocol.startsWith('modbus-')) {
     return { kind: 'modbus', area: 'holding-register', offset: 0, dataType: schemaType === 'string' ? 'STRING' : dataType, stringLength: 20, count: 1, array: false }
   }
-  if (protocol === 's7') {
+  if (protocol === 's7' || protocol.startsWith('siemens-s7')) {
     return { kind: 's7', area: 'DB', block: 1, offset: 0, bit: 0, dataType, count: 1, array: false }
+  }
+  if (protocol.startsWith('melsec-mc-')) {
+    return { kind: 'plc-device', family: 'melsec', area: 'D', offset: 0, dataType: 'INT', count: 1, array: false }
+  }
+  if (protocol.startsWith('omron-fins-')) {
+    return { kind: 'plc-device', family: 'omron', area: 'DM', offset: 0, dataType: 'INT', count: 1, array: false }
+  }
+  if (protocol === 'ge-srtp') {
+    return { kind: 'plc-device', family: 'ge', area: 'R', offset: 1, dataType: 'INT', count: 1, array: false }
   }
   if (protocol === 'opcua') {
     return { kind: 'opcua', namespace: 2, identifierType: 's', identifier: '', attribute: '', dataType: '' }
@@ -46,8 +107,17 @@ export function parseProtocolAddress(protocol: string, driver: string, text: str
   if (protocol.startsWith('modbus-')) {
     return parseModbus(text)
   }
-  if (protocol === 's7') {
+  if (protocol === 's7' || protocol.startsWith('siemens-s7')) {
     return parseS7(text)
+  }
+  if (protocol.startsWith('melsec-mc-')) {
+    return parsePlcDevice('melsec', text)
+  }
+  if (protocol.startsWith('omron-fins-')) {
+    return parsePlcDevice('omron', text)
+  }
+  if (protocol === 'ge-srtp') {
+    return parsePlcDevice('ge', text)
   }
   if (protocol === 'opcua') {
     return parseOpcua(text, driver)
@@ -126,6 +196,40 @@ function parseS7(text: string): S7Address | undefined {
     bit: Number(match[3] || 0), array: !!match[4], count: match[4] ? Number(match[5]) + 1 : 1, dataType: match[6] }
 }
 
+function parsePlcDevice(family: PlcDeviceFamily, text: string): PlcDeviceAddress | undefined {
+  const match = /^([A-Za-z]+)([0-9A-Fa-f]+)(?:\.(\d+))?(?:\[0\.\.(\d+)\])?(?::([A-Z_]+))?(?:\{([^{}]*)\})?$/.exec(text.trim())
+  if (!match) return undefined
+  const rawArea = (match[1] ?? '').toUpperCase()
+  const digits = match[2] ?? ''
+  const area = family === 'omron' ? omronAliases[rawArea] ?? rawArea : rawArea
+  if (!plcDeviceAreas[family].some((item) => item.value === area)) return undefined
+  const hex = family === 'melsec' && plcHexAreas.includes(area)
+  if (hex ? !/^[0-9A-Fa-f]+$/.test(digits) : !/^\d+$/.test(digits)) return undefined
+  const offset = Number.parseInt(digits, hex ? 16 : 10)
+  const min = family === 'ge' ? 1 : 0
+  const max = family === 'ge' ? 65536 : family === 'omron' ? 65535 : 0xffffff
+  if (!Number.isInteger(offset) || offset < min || offset > max) return undefined
+  const bit = match[3] === undefined ? undefined : Number(match[3])
+  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > 15)) return undefined
+  const count = match[4] === undefined ? 1 : Number(match[4]) + 1
+  if (!Number.isInteger(count) || count < 1) return undefined
+  const dataType = match[5] ?? (family === 'omron' && bit !== undefined ? 'BOOL' : 'INT')
+  if (!numericTypes.includes(dataType)) return undefined
+  let station: number | undefined
+  for (const item of (match[6] ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
+    const pair = /^station:\s*(\d+)$/.exec(item)
+    if (!pair) return undefined
+    station = Number(pair[1])
+  }
+  if (station !== undefined && (!Number.isInteger(station) || station < 0 || station > 255)) return undefined
+  return {
+    kind: 'plc-device', family, area, offset,
+    ...(bit === undefined ? {} : { bit }),
+    dataType, count, array: match[4] !== undefined,
+    ...(station === undefined ? {} : { station }),
+  }
+}
+
 function parseOpcua(text: string, driver: string): OpcuaAddress | undefined {
   const native = driver === 'opcua'
   const match = (native ? /^ns=(\d+);([isgb])=(.+)$/ : /^ns=(\d+);([isgb])=([^;|]+)(?:;a=([^;]+))?(?:;([A-Z_]+))?$/).exec(text)
@@ -201,6 +305,9 @@ export function renderProtocolAddress(address: ProtocolAddress, driver: string, 
     const bit = address.dataType === 'BOOL' ? `.${address.bit}` : ''
     return `%${area}${address.offset}${bit}${selection(address)}:${address.dataType}`
   }
+  if (address.kind === 'plc-device') {
+    return renderPlcDevice(address)
+  }
   if (address.kind === 'mqtt') {
     validateMqtt(address.topic, address.pointer)
     return `${address.topic}${address.pointer ? `#${address.pointer}` : ''}`
@@ -243,6 +350,32 @@ export function parseModbusOffset(value: number, area: string, dialect: ModbusDi
   const offset = dialect === 'pdu0' ? value : dialect === 'pdu1' ? value - 1 : value - referencePrefixes[area] - 1
   integer(offset, 0, dialect === 'modicon' ? 9998 : 65535, '协议偏移')
   return offset
+}
+
+function renderPlcDevice(address: PlcDeviceAddress): string {
+  const { family, area, dataType } = address
+  if (!plcDeviceAreas[family].some((item) => item.value === area) || !numericTypes.includes(dataType)) {
+    throw new Error('设备区或数据类型不合法')
+  }
+  const bitArea = plcBitAreas[family].includes(area)
+  const wordOnly = plcWordOnlyAreas[family].includes(area)
+  if (bitArea && dataType !== 'BOOL') throw new Error('位设备只能使用 BOOL')
+  if (wordOnly && dataType === 'BOOL') throw new Error('字寄存器不能使用 BOOL，请写到位号或改用数值类型')
+  if (family === 'ge') {
+    integer(address.offset, 1, 65536, 'GE 编号')
+  } else if (family === 'omron') {
+    integer(address.offset, 0, 65535, '字地址')
+    if (dataType === 'BOOL' && address.bit === undefined) throw new Error('BOOL 点位必须填写位号 0 至 15')
+  } else {
+    integer(address.offset, 0, 0xffffff, '设备号')
+  }
+  if (address.bit !== undefined) integer(address.bit, 0, 15, '位号')
+  if (address.station !== undefined) integer(address.station, 0, 255, '站号')
+  const hex = family === 'melsec' && plcHexAreas.includes(area)
+  const digits = hex ? address.offset.toString(16).toUpperCase() : String(address.offset)
+  const bit = family === 'omron' && address.bit !== undefined ? `.${address.bit}` : ''
+  const option = address.station === undefined ? '' : `{station: ${address.station}}`
+  return `${area}${digits}${bit}${selection(address)}:${dataType}${option}`
 }
 
 function renderModbus(address: ModbusAddress, writable: boolean, tcp: boolean): string {

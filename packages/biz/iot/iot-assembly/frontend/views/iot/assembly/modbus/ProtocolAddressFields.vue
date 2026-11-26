@@ -23,6 +23,15 @@
     <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in numericTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
     <el-form-item v-if="model.dataType === 'BOOL'" label="位偏移"><el-input-number v-model="model.bit" :min="0" :max="7" :precision="0" /></el-form-item>
   </template>
+  <template v-else-if="model.kind === 'plc-device'">
+    <el-form-item label="设备/区域"><el-select v-model="model.area"><el-option v-for="area in plcDeviceAreas[model.family]" :key="area.value" :value="area.value" :label="area.label" /></el-select></el-form-item>
+    <el-form-item :label="model.family === 'ge' ? '编号（1 起）' : model.family === 'omron' ? '字地址' : '设备号'">
+      <el-input-number v-model="model.offset" :min="model.family === 'ge' ? 1 : 0" :max="model.family === 'ge' ? 65536 : model.family === 'omron' ? 65535 : 16777215" :precision="0" />
+    </el-form-item>
+    <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in plcTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
+    <el-form-item v-if="model.family === 'omron' && model.dataType === 'BOOL'" label="位号"><el-input-number v-model="model.bit" :min="0" :max="15" :precision="0" /></el-form-item>
+    <el-form-item v-if="model.family === 'melsec'" label="站号"><el-input-number v-model="model.station" :min="0" :max="255" :controls="false" placeholder="继承连接：0" /></el-form-item>
+  </template>
   <template v-else-if="model.kind === 'mqtt'">
     <el-form-item label="主题"><el-input v-model="model.topic" placeholder="device/state" /></el-form-item>
     <el-form-item label="JSON Pointer"><el-input v-model="model.pointer" placeholder="/temperature，留空表示整个报文" /></el-form-item>
@@ -39,7 +48,7 @@
       <el-form-item label="数据类型"><el-select v-model="model.dataType" clearable placeholder="由服务端返回值确定"><el-option v-for="type in numericTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
     </template>
   </template>
-  <template v-if="model.kind === 'modbus' || model.kind === 's7'">
+  <template v-if="model.kind === 'modbus' || model.kind === 's7' || model.kind === 'plc-device'">
     <el-form-item label="数组"><el-switch v-model="model.array" /></el-form-item>
     <el-form-item v-if="model.array" label="元素数量"><el-input-number v-model="model.count" :min="1" :max="65535" :precision="0" /></el-form-item>
   </template>
@@ -48,7 +57,7 @@
 import { computed, ref } from 'vue'
 import type { ConnectionConfiguration } from '../shared/types'
 import type { ProtocolAddress } from './protocolAddress'
-import { byteOrders, modbusAreas, numericTypes, s7Areas } from './protocolAddress'
+import { byteOrders, modbusAreas, numericTypes, plcBitAreas, plcDeviceAreas, plcWordOnlyAreas, s7Areas } from './protocolAddress'
 import { connectionOption } from '../connection/connectionParameters'
 
 const props = defineProps<{ connection: ConnectionConfiguration; writable: boolean }>()
@@ -61,6 +70,13 @@ const registerArea = computed(() =>
 const unitId = computed(() => connectionOption(props.connection.connectionString, 'default-unit-identifier') || '1')
 const byteOrder = computed(() => connectionOption(props.connection.connectionString, 'default-payload-byte-order') || 'BIG_ENDIAN')
 const modbusTypes = computed(() => model.value.kind === 'modbus' && ['coil', 'discrete-input'].includes(model.value.area) ? ['BOOL'] : [...numericTypes, 'STRING', 'WSTRING'])
+const plcTypes = computed(() => {
+  if (model.value.kind !== 'plc-device') return numericTypes
+  const { family, area } = model.value
+  if (plcBitAreas[family].includes(area)) return ['BOOL']
+  if (plcWordOnlyAreas[family].includes(area)) return numericTypes.filter((type) => type !== 'BOOL')
+  return numericTypes
+})
 const identifiers = [{ value: 's', label: '字符串（s）' }, { value: 'i', label: '数字（i）' }, { value: 'g', label: 'GUID（g）' }, { value: 'b', label: '二进制（b）' }]
 function setOffset(value: number | undefined) {
   if (value !== undefined && model.value.kind === 'modbus') {

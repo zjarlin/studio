@@ -104,7 +104,10 @@ const unaddressable = computed(() =>
 const formatDetail = computed(() => {
   const code = props.driver?.code || ''
   if (code.startsWith('modbus')) return t('iotSetup.addressFormatModbus')
-  if (code === 's7') return t('iotSetup.addressFormatS7')
+  if (code === 's7' || code.startsWith('siemens-s7')) return t('iotSetup.addressFormatS7')
+  if (code.startsWith('melsec-mc-')) return t('iotSetup.addressFormatMelsec')
+  if (code.startsWith('omron-fins-')) return t('iotSetup.addressFormatOmron')
+  if (code === 'ge-srtp') return t('iotSetup.addressFormatGe')
   if (code === 'opcua') return t('iotSetup.addressFormatOpcua')
   if (code === 'mqtt') return t('iotSetup.addressFormatMqtt')
   return ''

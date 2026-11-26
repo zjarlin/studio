@@ -65,6 +65,7 @@ declare module 'vue-router' {
      */
     mobileScreen?: boolean
     /**
+    /**
      * 这一页渲染在哪个壳里 —— **选壳的唯一判据**。
      *
      * - `admin`：后台外框（侧栏 + 顶栏 + 页签），绝大多数菜单页，也是缺省值；
@@ -77,6 +78,12 @@ declare module 'vue-router' {
      * 读：宿主 `ui/src/App.vue` 的 `shellOf`。
      */
     layout?: 'admin' | 'mobile' | 'fullscreen'
+    /**
+     * 是否渲染移动业务壳底栏；仅 true 显示默认 Vant Tabbar 或注册型底栏，未声明与 false 均隐藏。
+     * 来源是页面自己的 `v-meta="{ mobileFooter: true }"`。
+     * 读：`@zjarlin/layout` 的 `MobileLayout.vue`。
+     */
+    mobileFooter?: boolean
     /**
      * 该路由实际挂载的组件名（与构建产物 `virtual:page-catalog` 的 key 一致）。
      * 跨页面跳转只认「同一组件 + 末段页面标识」的真实已注册路由，不按约定路径拼接。

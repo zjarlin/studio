@@ -19,7 +19,7 @@
                 <el-date-picker v-if="preset === 'custom'" v-model="custom" type="datetimerange"
                     :start-placeholder="t('iotAssembly.historyRange')" :end-placeholder="t('iotAssembly.historyRange')"
                     value-format="x" class="range-picker" />
-                <el-button :loading="loading" @click="refresh">{{ t('common.reload') }}</el-button>
+                <el-button :loading="loading" @click="refresh">{{ t('iotAssembly.reload') }}</el-button>
             </div>
         </div>
         <span v-if="preset === 'custom'" class="range-hint">{{ t('iotAssembly.historyCustomHint') }}</span>

@@ -6,12 +6,13 @@
   "description": "系统租户页面包：租户与租户套餐的列表/表单页面，以及 `/system/tenant`、`/system/tenant-package` 的读侧后端能力。",
   "exports": {
     ".": "./pages.ts",
-    "./pages": "./pages.ts",
-    "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
-    "./layout-plugin": "./frontend/layout-plugin.ts",
+    "./controllers": "./backend/controllers.ts",
+    "./entities": "./backend/entities-entry.ts",
     "./frontend/*": "./frontend/*",
-    "./controllers": "./backend/controllers.ts"
+    "./layout-plugin": "./frontend/layout-plugin.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts"
   },
   "scripts": {
     "test": "bun test tests",

@@ -116,7 +116,7 @@
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent}`（`system/mail` 的页面已删，三张表改由运行期资源 `mail_account` / `mail_template` / `mail_log` 接管），系统服务契约由 `common/ui-kit/system-services` 提供。
-- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`；`packages/common/infra-backend/plc4x-ts` 是同一归属下的 **Node 半边**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件），PLC 协议底层只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit` 与 `packages/common/infra/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
+- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `lib/biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit` 与 `packages/common/infra/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -240,12 +240,19 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
 契约测试）与 `src/application.ts`（`listen: true`，生产）都只是 `startHost()` 的薄封装。
 
 `GRM_DB`（ts-grm 的 `Db`）是**唯一**的库访问端口。`DB_CONNECTION` 这个 token
-**已不存在**（2026-12-05 随 TypeORM 整层删掉）。`@zjarlin/platform-db` 与
-`@zjarlin/ts-grm-ext` 两个包 **2026-12-06 也已整包并入 `@zjarlin/grm-db`**：
-连接原语那一半进了 `system-database` 与 `grm-db` 的驱动表，纯函数词表成了
-`@zjarlin/grm-db/shared`，`save` 一族成了 `@zjarlin/grm-db/backend` 的 `save/*`。
-`grep -rn 'typeorm' studio/packages backend-ts` 零命中；旧包名现在只应出现在「它去哪了」这类历史说明里 ——
-代码或 `package.json` 里再见到 `@zjarlin/platform-db` / `@zjarlin/ts-grm-ext`，就是过期引用。
+**已不存在**（2026-12-05 随 TypeORM 整层删掉）。`@zjarlin/platform-db` 那一层
+**2026-12-06 已整包并入 `@zjarlin/grm-db`**：连接原语那一半进了 `system-database`
+与 `grm-db` 的驱动表，纯函数词表成了 `@zjarlin/grm-db/shared`，`save` 一族成了
+`@zjarlin/grm-db/backend` 的 `save/*`。`grep -rn 'typeorm' studio/packages backend-ts`
+零命中；`@zjarlin/platform-db` 现在只应出现在「它去哪了」这类历史说明里。
+
+`@zjarlin/ts-grm-ext` 是**唯一的例外**，而且是**临时**的：它是承接「TypeORM 形状
+的调用点」的垫片（`manager()` / `transaction()` / `repoOf().createQueryBuilder()` /
+`In()` / `affectedOf()`），本身只翻译属性名与方言占位符，真正的执行仍落到
+`GRM_DB`。存在理由是把「换 ORM」与「改写 200+ 处调用点」拆成两次独立风险 ——
+**新写的代码不要 import 它**，新增读写直接走 `grm-db` 的 `queries()` / `save/*`。
+退役条件写在 `packages/common/infra-backend/ts-grm-ext/backend/index.ts` 的文件头
+（三条都满足时整包删除）。
 
 - 严禁 `new XxxService(options.db)` 手工拼装再传给 `xxxRouteApp()` —— 那是「装配知识散落在宿主」的旧形态，加了新依赖就要改宿主。
 - 严禁宿主维护 Controller 的 import 清单；`getAll(ApiController)` 才是目录来源。批量迁移期间可以逐条 `root.di.get(XxxController)`，但不要同时保留旧的手工构造。

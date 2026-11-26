@@ -250,7 +250,7 @@ export function checkTransportInjection(appRoot, options = {}) {
       problems.push(
         problem('di-impl-in-backend', legacy, appRoot, "backend/ 只放 ORM 实现；API 默认实现必须移到 shared/api.ts（exports['./di'] 同步改）", {
           line: 1,
-          package: `${manifest.bucket}/${manifest.name}`
+          package: `${manifest.bucket}/${manifest.relative}`
         })
       )
     }
@@ -268,7 +268,7 @@ export function checkTransportInjection(appRoot, options = {}) {
       problems.push(
         problem('di-transport-import', diFile, appRoot, `shared/api.ts 直接 import 了请求门面 ${im.spec}；传输层必须用 @inject(HOST_REQUEST_CLIENT) 从容器取`, {
           line: im.line,
-          package: `${manifest.bucket}/${manifest.name}`
+          package: `${manifest.bucket}/${manifest.relative}`
         })
       )
     }
@@ -323,7 +323,7 @@ export function checkPackageServiceContract(appRoot, options = {}) {
   const manifests = options.manifests ?? collectManifests(packagesRoot)
   for (const manifest of manifests) {
     const dir = dirname(manifest.file)
-    const pkg = `${manifest.bucket}/${manifest.name}`
+    const pkg = `${manifest.bucket}/${manifest.relative}`
     const sources = walk(dir).filter((f) => SOURCE_RE.test(f) && !isTestFile(f))
     // 判据是「真的 import 了请求门面」，不是「文件里出现了 'axios' 这个词」：
     // 校验器自己的测试用例就是靠一串被拒绝的合格标识符（`'axios'`、`'https://…'`）
@@ -368,23 +368,51 @@ export function checkPackageServiceContract(appRoot, options = {}) {
   return dedupe(problems)
 }
 
+/**
+ * 收集全部包的清单。
+ *
+ * 以前写死三层（`packages/<桶>/<包>/package.json`）。组态与物联被收进
+ * `biz/scada/**`、`biz/iot/**` 之后，这一层读到的是**域目录** `biz/scada`：
+ * 它自己既没有清单也没有前端产物，于是 20 个包一条规则都没查，
+ * 门禁却照样报「通过」——`backend/di.ts` 全在域目录里也无人发现。
+ *
+ * 判据按目录内容而不是固定深度，与 `feature-package-check` 的
+ * `collectPackageDirs` 同一口径：有 `package.json`（或有前端半边）就是包；
+ * 两者都没有才当域目录再下钻一层，最多到 `<桶>/<域>/<包>`。
+ * `bucket` 保留桶名、`relative` 记成 `域/包`（`package` 字段另行沿用清单里的 npm 名）。
+ * 位置单独记在 `relative` 而不是 `name`：清单自身的 `name` 会覆盖展开顺序在后的同名字段。
+ */
+const PACKAGE_DIR_MARKERS = ['package.json', 'frontend', 'src', 'backend', 'shared', 'tests', 'views']
+
 function collectManifests(packagesRoot) {
   const out = []
   if (!existsSync(packagesRoot)) return out
-  for (const bucket of readdirSync(packagesRoot, { withFileTypes: true })) {
-    if (!bucket.isDirectory()) continue
-    const bucketDir = join(packagesRoot, bucket.name)
-    for (const entry of readdirSync(bucketDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue
-      const file = join(bucketDir, entry.name, 'package.json')
-      if (!existsSync(file)) continue
-      try {
-        out.push({ bucket: bucket.name, name: entry.name, file, ...JSON.parse(readFileSync(file, 'utf8')) })
-      } catch {
-        // 清单解析失败由 feature-package-check 报，这里跳过。
+  const looksLikePackage = (dir) => PACKAGE_DIR_MARKERS.some((name) => existsSync(join(dir, name)))
+  const collect = (dir, bucket, prefix, depth) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const child = join(dir, entry.name)
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (depth > 0 && looksLikePackage(child)) {
+        const file = join(child, 'package.json')
+        // 没有清单但有前端半边的半成品包照样收：它确实会发请求却无从声明 `./shared`，
+        // 略过就等于「越不完整越不检查」。缺失清单本身由 feature-package-check 单独点名。
+        if (!existsSync(file)) {
+          out.push({ bucket, relative: name, file })
+          continue
+        }
+        try {
+          out.push({ bucket, relative: name, file, ...JSON.parse(readFileSync(file, 'utf8')) })
+        } catch {
+          // 清单解析失败由 feature-package-check 报；位置留着，规则仍按目录内容判。
+          out.push({ bucket, relative: name, file })
+        }
+        continue
       }
+      if (depth < 2) collect(child, depth === 0 ? entry.name : bucket, depth === 0 ? '' : name, depth + 1)
     }
   }
+  collect(packagesRoot, '', '', 0)
   return out
 }
 

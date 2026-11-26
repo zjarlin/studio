@@ -1,0 +1,47 @@
+/**
+ * 纯 TS worker 的独立入口（不是 HTTP 端点的集合）。
+ *
+ * 与 `backend/index.ts` 分开是因为后者会进浏览器「不分离」产物，而 plc4x-ts
+ * 的传输层要 `node:net` / 串口；从浏览器入口导出会把这些依赖拖进构建图。
+ * 宿主 worker 进程从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。
+ */
+// 装配视图服务是 worker 读取活跃装配/点位配置的入口，worker 入口必须自带它，
+// 不能让宿主退回去 import `backend/index.ts`（那会把 plc4x-ts 拖进浏览器构建图）。
+export { AssemblyViewService } from './service/assembly-view-service.ts'
+export {
+  PLC4X_PROTOCOLS,
+  UnsupportedDriverError,
+  byteOrderToFormat,
+  connectionOptionsOf,
+  resolvePlcDriver,
+} from './runtime/driver-mapping.ts'
+export type { PlcProtocol, ResolvedDriver } from './runtime/driver-mapping.ts'
+export {
+  AddressConversionError,
+  convertPointAddress,
+  pointToPlcTag,
+} from './runtime/address-converter.ts'
+export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
+export { PlcRuntime } from './runtime/plc-runtime.ts'
+export { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+export type {
+  DeviceClient,
+  DeviceConnectionLike,
+  DeviceReading,
+  DeviceSession,
+} from '@zjarlin/mqtt-ts/shared'
+export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
+export type {
+  ActiveAssembly,
+  CollectionCheckpoint,
+  ClaimedOperation,
+  OperationDb,
+} from './runtime/telemetry-store.ts'
+export { CollectionWorker } from './runtime/collection-worker.ts'
+export type { CollectionWorkerOptions } from './runtime/collection-worker.ts'
+// 「立即读取设备」复用 worker 会话做同步试读；与 worker 实现同属 node-only 入口，
+// 不进浏览器安全入口 backend/index.ts（plc4x-ts 依赖 node:net / 串口）。
+export { DevicePreviewService } from './runtime/device-preview-service.ts'
+export { sampleOf, scaled } from './runtime/sample-conversion.ts'
+export { OperationWorker } from './runtime/operation-worker.ts'
+export type { OperationWorkerOptions } from './runtime/operation-worker.ts'
