@@ -7,7 +7,9 @@
 各自是一项纯数据能力，「有些表只要创建时间」「有些表只要 id」都是按需取子集。
 整份模型可 JSON 往返（`descriptorOf()` / `entityFromDescriptor()`），供低代码侧编辑。
 
-本包是**声明层**：零运行期依赖，不建连接、不发 SQL、不含 relations 加载与 DDL 生成。
+本包是**声明层**：不建连接、不发 SQL、不含 relations 加载与 DDL 生成（零基础设施依赖；
+唯一的运行期依赖 `@zjarlin/cordis-ext` 只用于在 `./entities` 出口里登记
+`@Single(EntityContribution)`，容器本身不在这里）。
 读走 `@zjarlin/grm-db` 的 `queries()` / `selects()` / `view()`（见该包
 [`backend/index.ts`](../grm-db/backend/index.ts) 的 `Db` 类），
 写走 [`@zjarlin/grm-db`](../grm-db/AGENTS.md) 的 `save` / `saveModel`。

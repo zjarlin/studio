@@ -1,6 +1,11 @@
 {
-  // 本包只有 Node 半边，且**零运行期依赖**（纯数据声明 + 字符串归一），所以它其实也能进
-  // 浏览器；`exports` 只给 `.`/`./backend` 是因为消费方都是后端。
+  // 本包只有 Node 半边。声明与归一函数是**纯数据**（无驱动、无 ORM、无连接），所以它其实
+  // 也能进浏览器；`exports` 只给 `.`/`./backend` 是因为消费方都是后端。
+  //
+  // 唯一的运行期依赖是 `@zjarlin/cordis-ext`，且只有 `entities-contribution.ts` 用它
+  // —— 那里的 `@Single(EntityContribution)` 是**登记**，不是把容器拖进实体声明。
+  // 所以「不要在这里 import 驱动或 ORM」这条仍然成立（见 AGENTS.md），
+  // 但「零运行期依赖」不再准确，改成「零基础设施依赖」。
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ES2022",
@@ -15,6 +20,8 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    // 与其它后端包一致：`@Single(EntityContribution)` 是类装饰器，不开会报 TS1206。
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],

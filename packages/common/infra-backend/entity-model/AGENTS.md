@@ -53,7 +53,7 @@ export const Area = defineEntity("Area", "system_area", [], { id: { type: "integ
 
 ## 职责边界
 
-- **只有 Node 半边**：没有 `frontend/`、没有 `pages.ts`。虽然零运行期依赖让它**技术上**
+- **只有 Node 半边**：没有 `frontend/`、没有 `pages.ts`。虽然零基础设施依赖让它**技术上**
   能进浏览器，`exports` 仍只给 `.` / `./backend`：消费方全是后端。
 - **只做映射与归一，不建表**：两个方言的 DDL 归 Flyway（`system-database` 的迁移引擎）。
   所以实体里**不声明索引与外键约束** —— 那里本来也没有位置（`EntityColumn` 只有五个键，
@@ -169,5 +169,7 @@ cd backend-ts && bun test tests/database/entity-model-bridge.test.ts   # 两种�
   两者名字一样但性质相反，抄错会让整棵部门树的所有节点都被当成叶子。
 - 不要在功能包里建连接：连接池与生命周期归 `grm-db` 的 `Db`（装配层 `registerGrmModels()`
   一处），两处各建一个池会让「事务里看不到未提交的行」这种问题变成看源码才知道的事。
-- 不要在这里 import 任何驱动或 ORM。本包零运行期依赖这条是**门禁级**的：
-  `package.json` 里一旦出现 `dependencies`，浏览器产物与单机交付的依赖图就多一条不可控的边。
+- 不要在这里 import 任何驱动或 ORM。**零基础设施依赖**是门禁级纪律：
+  `dependencies` 里只允许 `@zjarlin/cordis-ext` 一个（`entities-contribution.ts` 的
+  `@Single(EntityContribution)` 要用），其它任何运行期依赖都会给浏览器产物与单机交付的
+  依赖图多一条不可控的边。声明与归一函数本身必须保持纯数据 —— 这一点不因这条例外放宽。
