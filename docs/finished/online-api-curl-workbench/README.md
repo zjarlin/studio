@@ -154,3 +154,20 @@ studio 侧存量共 64 条问题（`everything-is-symbol` 缺证据块、`html-i
 
 规格见 [`online-api-curl-workbench.feature`](./online-api-curl-workbench.feature)。
 与之相邻的「接口里写 TypeScript」主题是 [接口调用逻辑](../api-call-logic/README.md)，两者共用同一份接口资产但不重叠。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`f65eb9ee`（2026-11-18，`curl.mjs` / `api-value.mjs` / `ApiFieldProbe.vue` 首次入库）；
+  目录搬迁到 `packages/common/components/online-openapi/` 的提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的三件事（⌘O 粘贴 curl 建接口、curl 与表单双向对照且凭据可打码、
+  画布图元按响应字段绑定取值含根数组 `[0].name`）全部完成，2026-11-19 在 182 隔离检出
+  `/root/ci/wt-curl-20261119` 留下可复现证据：curl 侧浏览器 12/12 + 负样本 PASS、绑定侧 5/5 + 负样本恰好一条红、
+  两处 `vue-tsc` EXIT=0、`iot-scada` 模块 176/176、包内纯函数 90/90、取值路径对齐 6/6；
+  提交前在同一检出复跑一轮，结果不变。
+- **残留（不在本主题约定范围内，已由规格「明确不做」排除）**：
+  1. 未部署到公网 —— 归档只覆盖隔离检出的验收；
+  2. 服务端 origin/方法白名单只做源码口径核对，未做线上运行验证；
+  3. 不做完整 Postman（无环境变量库/Collection/Cookie 罐/证书管理/请求历史）、不在浏览器直连目标地址、
+     不把 curl 当脚本执行、不让打码后的 curl 回写表单、不做取值表达式与聚合表达。
+- **回看入口**：纯函数用例 `studio/packages/common/components/online-openapi/test/curl.test.mjs` 与
+  `api-value.test.mjs`，浏览器脚本 `ui/scripts/verify-api-curl*.mjs`、`ui/scripts/verify-api-binding*.mjs`。

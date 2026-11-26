@@ -85,3 +85,20 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
   `useProjectWorkspace.ts` 的定时器实现，纯函数测试不覆盖，浏览器用例也不发网络写回。
 
 规格见 [`workspace-column-browser.feature`](./workspace-column-browser.feature)。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`f65eb9ee`（2026-11-18，`WorkspaceExplorer.vue` / `explorer-tree.mjs` 首次入库）；
+  目录搬迁到 `packages/biz/scada-ui/` 与 `packages/common/column-browser/` 的提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的三件事（图标栏一级导航、Finder 分栏二级导航、目录结构随图纸布局落库）全部完成，
+  2026-11-15 在 182 隔离检出 `/root/ci/wt-accept-20261115/build/ui` 留下可复现证据：
+  `npm run build`（含两遍 `vue-tsc` + `vite build`）EXIT=0、`npm test` 150 pass / 0 fail、
+  探索器类型检查 EXIT=0、浏览器 10/10 PASS、目录树纯函数 16/16、分栏纯函数 15/15。
+- **残留（不在本主题约定范围内，已由规格「明确不做」排除）**：
+  1. 未部署到公网 —— 归档只覆盖隔离检出的验收，不等于生产发布；
+  2. 浏览器用例装的是独立验收页、不连后端，因此「`save-explorer` 真正落库 / 租户隔离 / 600ms 尾触发合并」
+     属 `useProjectWorkspace.ts` 与后端接口的范围，不由本次用例证明；
+  3. 拖拽排序、目录级权限、图元分类可改目录、Finder 标签色与缩略图、窄屏抽屉式分栏，规格已明确不做。
+- **回看入口**：浏览器脚本 `ui/scripts/verify-workspace-explorer.mjs`，纯函数用例
+  `studio/packages/biz/scada-ui/frontend/workspace/explorer-tree.test.mjs` 与
+  `studio/packages/common/column-browser/frontend/columns.test.mjs`，均可随时重跑。

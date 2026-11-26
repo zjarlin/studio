@@ -10,3 +10,7 @@
 
 - [可组合属性保存验收](composable-properties-save/README.md)：2026-11-13，目标颜色往返用例通过；模块套件132成功、1跳过、0失败。
 - [canvas-ui 单组件决策](canvas-ui-adoption/README.md)：2026-11-13，Ripple原生视觉门禁失败，决定当前不采纳；DOM回退与交互对照通过，未复制候选到产品。
+- [SCADA 组态按功能拆包](scada-feature-packages/README.md)：2026-11-26 归档。`scada-ui` 拆成 12 个功能包、页面 `component` 与 URL 逐字未变；182 上 591/591 单测、40/40 catalog、211 条页面目录、浏览器 15/15 PASS。多出的 `scada-asset` 不属本次拆包范围。
+- [工作台双栏导航](workspace-column-browser/README.md)：2026-11-26 归档。图标栏 + Finder 分栏替换卡片矩阵，目录随图纸布局落库；182 浏览器 10/10、目录树纯函数 16/16、分栏纯函数 15/15。用例不连后端，落库与租户隔离不在证明范围。
+- [接口调用逻辑](api-call-logic/README.md)：2026-11-26 归档。接口资产内嵌 TypeScript，保存前编译、沙箱执行、变量表喂给节点取值；182 浏览器 10/10，验收中修掉 2 处产品缺陷。不做完整类型检查与调试器。
+- [在线接口工作台](online-api-curl-workbench/README.md)：2026-11-26 归档。⌘O 粘贴 curl 建接口、curl 与表单双向对照、按响应字段绑定取值（含根数组）；182 curl 侧 12/12、绑定侧 5/5、`iot-scada` 176/176、纯函数 90/90。服务端白名单只做源码口径核对。
