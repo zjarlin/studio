@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { AssemblyRoutes } from '../controller/assembly-controller.ts'
+import { AssemblyRoutes, actionOutputOf } from '../controller/assembly-controller.ts'
 
 /**
  * `GET/PUT /iot/{kind}/assembly/thing/properties/{key}` 的注册契约。
@@ -25,20 +25,49 @@ const specs = (() => {
 const find = (method: string, path: string) =>
   specs.find((spec) => spec.method === method && spec.path === path)
 
-test('两条单值属性端点已注册在 /thing/properties/{key} 上', () => {
+test('/thing/** 三条子资源端点都已注册', () => {
   // 路径里保留参数占位符：平台层按 Elysia 的 `:key` 语法登记。
-  const get = find('GET', '/iot/device/assembly/thing/properties/:key')
-  const put = find('PUT', '/iot/device/assembly/thing/properties/:key')
-  expect(get).toBeDefined()
-  expect(put).toBeDefined()
+  expect(find('GET', '/iot/device/assembly/thing/properties/:key')).toBeDefined()
+  expect(find('PUT', '/iot/device/assembly/thing/properties/:key')).toBeDefined()
+  expect(find('POST', '/iot/device/assembly/thing/actions/:key')).toBeDefined()
 })
 
-test('两条端点都声明了 rawResponse：响应体是值本身，不是统一信封', () => {
+test('三条端点都声明了 rawResponse：响应体是值本身，不是统一信封', () => {
   expect(find('GET', '/iot/device/assembly/thing/properties/:key')?.rawResponse).toBe(true)
   expect(find('PUT', '/iot/device/assembly/thing/properties/:key')?.rawResponse).toBe(true)
+  expect(find('POST', '/iot/device/assembly/thing/actions/:key')?.rawResponse).toBe(true)
 })
 
-test('单值端点不匿名：与同组其它端点一样要求登录', () => {
+test('三条端点都不匿名：与同组其它端点一样要求登录', () => {
   expect(find('GET', '/iot/device/assembly/thing/properties/:key')?.anonymous).toBeFalsy()
   expect(find('PUT', '/iot/device/assembly/thing/properties/:key')?.anonymous).toBeFalsy()
+  expect(find('POST', '/iot/device/assembly/thing/actions/:key')?.anonymous).toBeFalsy()
+})
+
+/**
+ * 动作输出体的三条选取规则（Kotlin `ActionResult.outputs` 的等价物）。
+ *
+ * 这些边界值得单测，因为它们的失效方式都是「不报错、只是少了一层/多了一层」：
+ * 一个输出被包成数组、零输出被当成 `[]`、结果形状不认识时抛错 —— 前端按
+ * 「拿到的是值本身」渲染，任何一种都会让按钮显示错内容。
+ */
+test('动作输出：一个输出就返回那个值本身', () => {
+  expect(actionOutputOf({ outputs: [42] })).toBe(42)
+  // 0 / false / "" 都是合法输出，不能被 `if (!value)` 吃掉。
+  expect(actionOutputOf({ outputs: [0] })).toBe(0)
+  expect(actionOutputOf({ outputs: [false] })).toBe(false)
+  expect(actionOutputOf({ outputs: [''] })).toBe('')
+})
+
+test('动作输出：多个输出返回数组，顺序原样保留', () => {
+  expect(actionOutputOf({ outputs: [1, 'two', null] })).toEqual([1, 'two', null])
+})
+
+test('动作输出：没有输出是 null，不是空数组也不是抛错', () => {
+  expect(actionOutputOf({ outputs: [] })).toBeNull()
+  expect(actionOutputOf({})).toBeNull()
+  expect(actionOutputOf(null)).toBeNull()
+  // 形状不认识的 result（采集侧写了别的列）同样当「没有输出」，不能让整条调用 500。
+  expect(actionOutputOf('raw-text')).toBeNull()
+  expect(actionOutputOf({ outputs: 'not-an-array' })).toBeNull()
 })

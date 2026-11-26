@@ -221,6 +221,34 @@ export class AssemblyRoutes {
         }
         return rawRouteResponse(new Response(null, { status: 204 }))
       }, { detail: { rawResponse: true } })
+      // Kotlin `POST /thing/actions/{key}`：调用设备动作，把动作输出直接当响应体。
+      //
+      // 与 `POST /assembly/invoke` 的区别只有出口形状：那条返回完整操作记录（查历史用），
+      // 这条返回**动作输出本身**（`respondRaw`），给详情页的按钮直接拿结果。
+      // 输出选取照抄 Kotlin：只有一个输出就返回那个，多个返回数组，没有则 `null`
+      //（Kotlin 的 `NullBody` 落到这里就是 JSON `null`）。
+      .post('/assembly/thing/actions/:key', async ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const key = requiredSegment(request, 6, 'key')
+        // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
+        const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
+        const record = await this.operations.execute(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          'INVOKE',
+          {
+            requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
+            expectedRevision: (await this.views.view(kind, requiredId(request), visitTenantIdOf(context))).revision,
+            key,
+            value,
+          },
+        )
+        if (record.state !== 'SUCCEEDED') {
+          throw businessError(409, `设备动作状态：${record.state}，操作记录：${record.id}`)
+        }
+        return rawRouteResponse(jsonResponse(actionOutputOf(record.result)))
+      }, { detail: { rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
       .post('/assembly/read', ({ request, context }) => {
         requirePrincipalOf(context)
@@ -379,6 +407,33 @@ function requiredSegment(request: Request, index: number, name: string): string 
   const value = segmentOf(request, index)
   if (value.length === 0) throw platformError('validation', `请求参数 ${name} 不能为空`)
   return value
+}
+
+/**
+ * 读**可空**的任意 JSON 值（对齐 Kotlin `call.receiveNullable<Any>()`）。
+ *
+ * 与 {@link receiveAnyJson} 的唯一区别：**空体合法，返回 `null`**。动作端点用它，
+ * 因为无参动作的调用方不会为了「没有入参」而造一个 `{}`；把空体判成 400
+ * 会让「调用无参动作」变成一个必须知道内情的用法。
+ * Content-Type 仍要判：`text/plain` 上带着 JSON 是客户端 bug，静默放过只会更难查。
+ */
+function receiveNullableJson(raw: string, contentType: string | null): unknown {
+  if (raw.trim().length === 0) return null
+  return receiveAnyJson(raw, contentType)
+}
+
+/**
+ * 从操作记录的 `result` 里取动作输出（Kotlin `ActionResult.outputs` 的三条选取规则）。
+ *
+ * `result` 是 `unknown`：它来自 `iot_operation.result` 的 JSON 列，可能是
+ * `{ outputs: [...] }`、`null`，也可能是采集侧写的别的形状。判据只认「有 outputs 数组」，
+ * 其余一律当「没有输出」返回 `null` —— 不抛错，因为「动作执行成功但没有输出」是正常情况。
+ */
+export function actionOutputOf(result: unknown): unknown {
+  if (result === null || typeof result !== 'object') return null
+  const outputs = (result as { outputs?: unknown }).outputs
+  if (!Array.isArray(outputs) || outputs.length === 0) return null
+  return outputs.length === 1 ? outputs[0] : outputs
 }
 
 /**
