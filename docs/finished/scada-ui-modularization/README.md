@@ -1,19 +1,19 @@
 # SCADA UI 模块化规划
 
-本主题的拆包部分已由 [scada-feature-packages](../scada-feature-packages/README.md) 实施；本页保留 CodeQL 可达性基线与原始规划，不再作为待办。
+本主题的拆包部分已由 [scada-feature-packages](../../features/scada-feature-packages/README.md) 实施；本页保留 CodeQL 可达性基线与原始规划，不再作为待办。
 
 负责人：@owner-canvas。范围：`studio/packages/biz/scada-ui` 的模块边界、依赖方向与后续拆包路线。
 规格：[scada-ui-modularization.feature](./scada-ui-modularization.feature)。
 
 本页记录的是拆分**之前的**规划与 CodeQL 可达性基线：模块聚类判断、IoT assembly 目录重排和三组已被证据确认的
-import cycle 消除。实际拆包（12 个功能包、包级边界门禁）已在 [scada-feature-packages](../scada-feature-packages/README.md) 完成，
+import cycle 消除。实际拆包（12 个功能包、包级边界门禁）已在 [scada-feature-packages](../../features/scada-feature-packages/README.md) 完成，
 本页的结论与目标边界表只作为当时的判断依据保留，不再当作待办清单。
 
 不做：本轮不改 SCADA 运行行为、不移动 `scada-ui` 的大目录、不拆 workspace 包、不替换现有图元协议，也不把目录改名当成模块边界完成。
 
 [`scada-ui-modularization.feature`](./scada-ui-modularization.feature) 的 `@planned` 标签与每条 `# 尚未实现` 注释
 记录的是拆分前的状态，保留作为历史基线，不随拆包回改：现行契约与证据以
-[scada-feature-packages](../scada-feature-packages/README.md) 为准。
+[scada-feature-packages](../../features/scada-feature-packages/README.md) 为准。
 
 ## 当前基线
 
@@ -82,3 +82,22 @@ git -C studio diff --check
 ```
 
 运行验收：`corepack pnpm typecheck` 与相关包单测本地可跑（2026-11-21 实测 `scada-*` 448 条全绿），宿主生产打包和受影响页面浏览器用例必须在 182 TeamCity 执行；浏览器部分本机未验证，不声称通过。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`50727746`（2026-11-22，本目录最后一次改动）；本主题的分析基线采集于 2026-11-14
+  （CodeQL CLI `2.26.4` / `codeql/javascript-all 3.0.0`，原始结果在 `/tmp/water-treatment-root-imports-20261114.csv`
+  与 `/tmp/water-treatment-root-calls-20261114.csv`）。
+- **归档判据**：本主题的角色是**规划与可达性基线**，不是待办实施项。它给出的结论已全部交付给
+  [SCADA 按功能拆包](../../features/scada-feature-packages/README.md)：拆包实际完成（12 个功能包、包级边界门禁），
+  该主题在 182 验收（591 条单测、441 条模型测试、40 条 catalog、211 条页面目录、`typecheck`/`lint`/`build`、
+  浏览器 15/15）并有验收提交 Studio `aa630cd7` / 宿主 `73779e8`。本页的 CodeQL 结论（含
+  `iot/ingestion/SchemaInput.vue ↔ SchemaFields.vue` 唯一文件级 SCC 是显式递归表单）仍被
+  `scada-feature-packages` 引用为依据。
+- **`.feature` 的 `@planned` 与 7 处 `# 尚未实现` 是有意保留的历史基线**，描述的是拆分**之前**的状态，
+  不随拆包回改，也不代表未完成工作；现行契约以 [scada-feature-packages](../../features/scada-feature-packages/README.md) 为准。
+- **残留（不在本主题内）**：仓库结构在 2026-11-25 已变动，`packages/biz/scada-ui` 现为
+  `packages/biz/scada/scada-ui`，本文引用的路径按原样保留作为历史记录；拆包后的新增范围
+  （如大屏/驾驶舱）由各自主题维护。
+- **回看入口**：`node studio/scripts/feature-package-check/cli.mjs`（包级边界现状）；
+  CodeQL 基线可照本文命令重跑，但需重新建库，`/tmp` 下的原始 CSV 不保证还在。

@@ -14,7 +14,7 @@
 
 不做：不新增或删除任何菜单页面，不改图纸数据结构与图元协议，不改后端求值器（Kotlin 侧只共享同一份
 运行时脚本源码），不做跨包「可选能力」的动态插件市场，也不把这次拆分当成 `scada-ui` 内部模块化
-（`scada-ui-modularization` 主题的可达性基线仍然有效，见该目录 README）。
+（`scada-ui-modularization` 主题的可达性基线仍然有效，已归档到 [finished/scada-ui-modularization](../../finished/scada-ui-modularization/README.md)）。
 
 ## 12 个包与职责
 
