@@ -3,6 +3,7 @@
     v-meta="{
       name: '我的',
       path: '/m/me',
+      hidden: true,
       mobileScreen: true,
       mobileFooter: true
     }"

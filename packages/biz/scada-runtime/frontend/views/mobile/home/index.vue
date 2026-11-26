@@ -5,6 +5,7 @@
       parent: '/m',
       name: '移动端首页',
       path: '/m/home',
+      hidden: true,
       keepAlive: false,
       mobileScreen: true,
       mobileFooter: true
