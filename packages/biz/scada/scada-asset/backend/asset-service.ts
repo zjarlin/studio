@@ -8,6 +8,7 @@
  * | --- | --- |
  * | `state()`（`ScadaAssetStore.kt:24`） | {@link ScadaAssetService.state} |
  * | `deleteResource()`（`:840`） | {@link ScadaAssetService.deleteResource} |
+ * | `archived()`（`:868`） | {@link ScadaAssetService.archived} |
  * | `authorize(write)`（`:974`） | 私有 `authorizeWrite` |
  * | `lockedState()` / `readState()` | 私有同名方法（`symbolState()` 见下，本轮未搬） |
  * | `archive()` / `recordChange()` / `advance()` | 仓库的 `archiveAsset` / `recordChange` / `advance` |
@@ -21,9 +22,10 @@
  * 同一轮顺带补 `GET /state`：删除的响应体就是它，而前端删完立刻用这份新状态重绘
  * 目录树。只实现删除会让每次删除之后再多一条 404。
  *
- * `restore-resource` 与 `archived` 仍是 `reserved`：恢复要判「当前租户的同标识资产
- * 不能被旧内容覆盖」以及依赖变化，回收站要按类型分页，各自还要一份新的校验；
- * 塞进这一轮会让 review 无法只验证「删除」这一件事。
+ * `restore-resource` 仍是 `reserved`：恢复要判「当前租户的同标识资产不能被旧内容
+ * 覆盖」以及依赖变化，还要跑一遍 `ScadaAssetValidation`（1260 行）的全部校验；
+ * 塞进这一轮会让 review 无法只验证「删除」这一件事。回收站（`archived`）是纯读取、
+ * 不碰那份校验，所以它与删除同轮落地 —— 前端删完就要能看见自己在回收站里。
  *
  * 同理没做 `symbolsOnly` 那一支（Kotlin 的 `DELETE /symbols` / `POST /symbols/delete`）：
  * 它与本端点的差别在**入参与锁**（不要租户上下文、返回图元快照），
@@ -47,10 +49,12 @@ import {
   userIdOf,
   visitTenantIdOf,
 } from '@zjarlin/platform-http/shared'
-import type {
-  ScadaAssetState,
-  ScadaAssetView,
-  ScadaResourceDelete,
+import {
+  ARCHIVABLE_ASSET_KINDS,
+  type ScadaArchivedAssetPage,
+  type ScadaAssetState,
+  type ScadaAssetView,
+  type ScadaResourceDelete,
 } from '../shared/index.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, type AssetSession } from './asset-repository.ts'
@@ -150,6 +154,57 @@ export class ScadaAssetService {
       await this.repository.advance(session, tenantId)
       return this.readState(session, tenantId)
     })
+  }
+
+  /**
+   * 回收站分页（`GET /archived`）。
+   *
+   * 与 Kotlin `archived()` 的三条判定逐字对齐：
+   *
+   * 1. **`kind === 'SYMBOL'` 走图元菜单权限，其余走租户权限**：图元是全局目录，
+   *    看它与改它都是「图元菜单」的范畴（`scada:symbol:access` 也算）；
+   *    而租户资产的回收站只要登录 + 租户上下文 —— 普通成员要能看见自己删掉的东西。
+   * 2. **kind 必须在八个里、pageNo 1…100000、pageSize 1…100**：三条合成一句
+   *    「回收站类型或分页参数无效」。合成一句是 Kotlin 的选择，不拆开 ——
+   *    前端只按这句话给一次提示，拆开会让用户依次改三个字段。
+   * 3. **不拿聚合锁**：回收站是一次有界的两条查询，没有「读到的快照要与写同一个
+   *    会话」的要求（Kotlin 用的是 `database.read`，不是 `database.transaction`
+   *    + `lockAggregate`）。加锁只会让回收站页在有人发布时卡住。
+   *
+   *    这里仍然走 `transact()`：`AssetSession` 只有这一种形态，而给回收站再造一个
+   *    不带 `sql` 客户端的会话面，收益只是少一次 `BEGIN`/`COMMIT`。**读的一致性
+   *    上两者等价**：PG 的默认隔离级别是 READ COMMITTED，`count(*)` 与分页查询
+   *    各自取自己的快照 —— 事务并不会让它们看到同一个瞬间，所以这不构成偏离。
+   *    （SQLite 那侧是单连接单实例，两条语句本来就串行。）
+   *
+   * 校验次序也是语义：权限在参数校验**之前**（Kotlin 同一句 `if (kind == "SYMBOL")
+   * authorizeSymbolWrite() else authorize()` 在最前）。反过来会让没有图元权限的人
+   * 靠错误码差别把「他有没有权限看图元回收站」摸出来。
+   */
+  async archived(
+    context: HttpContext,
+    kind: string,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaArchivedAssetPage> {
+    if (kind === 'SYMBOL') {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+    } else {
+      requireTenant(context)
+    }
+    if (
+      !ARCHIVABLE_ASSET_KINDS.includes(kind)
+      || pageNo < 1 || pageNo > 100_000
+      || pageSize < 1 || pageSize > 100
+    ) {
+      throw platformError('validation', '回收站类型或分页参数无效')
+    }
+    // 图元那一支传 `null`：`(kind='SYMBOL' OR tenant_id=null)` 只剩前一半成立，
+    // 于是它不按租户过滤 —— 图元是跨租户共用的全局目录（与 Kotlin 的
+    // `if (kind == "SYMBOL") null else tenant()` 同一句）。
+    const tenantId = kind === 'SYMBOL' ? null : requireTenant(context)
+    return this.repository.transact((session) =>
+      this.repository.archivedPage(session, kind, tenantId, pageNo, pageSize))
   }
 
   /**
@@ -260,6 +315,36 @@ function authorizeWrite(context: HttpContext): void {
     && !permissions.includes(ENGINEERING_PERMISSION)
   ) {
     throw platformError('authorization', '需要工程权限')
+  }
+}
+
+/** 图元菜单权限码（Kotlin `canReadSymbols()` / `canWriteSymbols()` 里的第三个）。 */
+const SYMBOL_PERMISSION = 'scada:symbol:access'
+
+/**
+ * 图元目录的读写权限（Kotlin `authorizeSymbolRead()` / `authorizeSymbolWrite()`）。
+ *
+ * 三个码是等价的：`*:*`、`scada:engineering:access`、`scada:symbol:access`。
+ * Kotlin 里读与写用的**是同一组码**（`canReadSymbols()` 与 `canWriteSymbols()`
+ * 逐字相同），只有文案不同（「需要图元查看权限」/「需要图元菜单权限」）——
+ * 照抄，不因为「读该比写松」而放宽：图元是全局目录，一个租户改它会伤到所有租户，
+ * 但看它同样属于「图元菜单」这个功能面。
+ *
+ * 缺主体也是 403：与 `authorizeWrite` 同一处置，避免把「会话坏了」伪装成
+ * 「权限不够」。
+ */
+function authorizeSymbolAccess(context: HttpContext, message: string): void {
+  const principal = context.principal
+  if (principal === undefined || principal === null) {
+    throw platformError('authorization')
+  }
+  const permissions = principal.permissions
+  if (
+    !permissions.includes(WILDCARD_PERMISSION)
+    && !permissions.includes(ENGINEERING_PERMISSION)
+    && !permissions.includes(SYMBOL_PERMISSION)
+  ) {
+    throw platformError('authorization', message)
   }
 }
 

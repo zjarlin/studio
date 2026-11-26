@@ -1,6 +1,6 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条 + 运行态两条 +
- * 资产库状态一条 + 删除资产一条）。
+ * 资产库状态一条 + 删除资产一条 + 回收站一条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -27,7 +27,8 @@
  * | `PUT /runtime` | `PUT /runtime` | 实现（配置提交，带聚合锁与乐观锁） |
  * | `GET /state` | `GET /state` | 实现（删除的响应体就是它） |
  * | `POST /delete-resource` | `POST /delete-resource` | 实现（画布「删除资产」） |
- * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/archived`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
+ * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -54,12 +55,14 @@ import {
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
+  convertToInt32,
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyBool,
   legacyBodyId,
   legacyBodyInt,
   legacyBodyLong,
   legacyBodyText,
+  legacySingleParameter,
 } from '@zjarlin/system-api/backend'
 import type { ScadaResourceDelete, ScadaRuntimeConfiguration } from '../shared/index.ts'
 import { ScadaAssetService } from './asset-service.ts'
@@ -128,7 +131,7 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 七条已实现端点的路由树。
+   * 八条已实现端点的路由树。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -201,6 +204,23 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.runtime.configure(context, runtimeConfigurationOf(body))
+          })
+          // 回收站分页：工程树的「最近删除」。
+          //
+          // 三个查询参数都是**必填**（Kotlin `val kind: String by call.queryParameters`
+          // 等三行非空委托）：缺一个就是 400 `请求参数 <name> 不能为空`，不是
+          // 「给个默认值」。`pageNo` / `pageSize` 走 `convertToInt32()` —— 与
+          // `legacyOptionalInt()` 同一个范围判据，但缺键时报「不能为空」而不是
+          // 兜默认值（CRUD 的 `page` 才兜 1 / 10，这条端点不兜）。
+          .get('/archived', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.archived(
+              context,
+              requiredTextOf(query, 'kind'),
+              requiredIntOf(query, 'pageNo'),
+              requiredIntOf(query, 'pageSize'),
+            )
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -243,6 +263,37 @@ function deleteInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceDe
     throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
   }
   return { id, expectedRevision }
+}
+
+/**
+ * 一个**必填**的文本查询参数（`val kind: String by call.queryParameters`）。
+ *
+ * 与 Kotlin 的两条边界逐字一致：
+ *
+ * - 完全不带这个参数 → 400 `请求参数 <name> 不能为空`；
+ * - 重复键 → 400 `请求参数 <name> 格式错误`（`legacySingleParameter()` 的判据）。
+ *
+ * `?kind=`（空串）**不**在这里报错：Ktor 的 `String` 委托收空串，判它非法是
+ * `archived()` 里那个「八种 kind」的白名单 —— 于是 `?kind=` 得到的是
+ * 「回收站类型或分页参数无效」而不是「不能为空」。这两句被前端分成不同提示
+ * （前者是「选一个类型」，后者是「参数丢了」）。
+ */
+function requiredTextOf(query: URLSearchParams, name: string): string {
+  const raw = legacySingleParameter(query, name)
+  if (raw === null) {
+    throw platformError('validation', `请求参数 ${name} 不能为空`)
+  }
+  return raw
+}
+
+/**
+ * 一个**必填**的 `Int` 查询参数（`val pageNo: Int by call.queryParameters`）。
+ *
+ * 缺键是「不能为空」，形状/范围不对是「格式错误」—— 由 `convertToInt32()` 判，
+ * 判据与 `legacyOptionalInt()` 相同（int32 上下界 + 不接受空格与小数点）。
+ */
+function requiredIntOf(query: URLSearchParams, name: string): number {
+  return convertToInt32(requiredTextOf(query, name), name)
 }
 
 /**
@@ -321,14 +372,13 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'GET', path: `${ROUTE_KEY}/symbols/changes/:changeId` },
   // 资产库的保存与回收站。
   //
-  // `GET /state` 与 `POST /delete-resource` 已实现（见上面的路由树），所以不在这张表里；
-  // 剩下的四条是同一族的写侧：`/drawings`（画面整批替换）、`/resource`（资产保存）、
-  // `/restore-resource`（恢复，要判「当前租户的同标识资产不能被旧内容覆盖」）、
-  // `/archived`（回收站，按类型分页）。
+  // `GET /state` / `POST /delete-resource` / `GET /archived` 已实现（见上面的路由树），
+  // 所以不在这张表里；剩下的三条是同一族的写侧：`/drawings`（画面整批替换）、
+  // `/resource`（资产保存）、`/restore-resource`（恢复，要判「当前租户的同标识资产
+  // 不能被旧内容覆盖」，还要跑一遍 `ScadaAssetValidation` 的全部校验）。
   { method: 'PUT', path: `${ROUTE_KEY}/drawings` },
   { method: 'PUT', path: `${ROUTE_KEY}/resource` },
   { method: 'POST', path: `${ROUTE_KEY}/restore-resource` },
-  { method: 'GET', path: `${ROUTE_KEY}/archived` },
   // 打包导出/导入。
   { method: 'GET', path: `${ROUTE_KEY}/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/bundle` },

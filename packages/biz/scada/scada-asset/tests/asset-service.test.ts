@@ -692,6 +692,256 @@ describe('deleteResource：成功路径', () => {
   })
 })
 
+describe('archived：回收站分页', () => {
+  /**
+   * 一条归档行。
+   *
+   * `insertAsset` 把 `update_time` 固定成 NULL，而回收站按 `update_time DESC, id DESC`
+   * 排序 —— 全 NULL 时退化成「按 id 排」，于是「按删除时间排」这条判据在夹具里
+   * 根本不会被执行。所以这里单独写一条带 `update_time` 的插入，排序用例才有意义。
+   */
+  async function insertArchived(
+    db: Db,
+    row: { id: string; tenantId: number; code: string; kind: string; updateTime: string; revision?: number },
+  ): Promise<void> {
+    await query(
+      db,
+      `INSERT INTO iot_scada_asset
+        (id, tenant_id, code, name, kind, content, revision, create_time, update_time, deleted)
+       VALUES (?, ?, ?, ?, ?, '{}', ?, '2026-11-20 10:00:00', ?, 1)`,
+      [row.id, row.tenantId, row.code, row.code, row.kind, row.revision ?? 2, row.updateTime],
+    )
+  }
+
+  test('按类型分页：只列本类型、只列 deleted=1，按 update_time 倒序', async () => {
+    const { db, assets } = await harness()
+    // 三条同类型归档，删除时刻不同；再加一条同类型的**未删除**行与一条别的类型。
+    await insertArchived(db, {
+      id: '681511170000000001', tenantId: TENANT, code: 'old_a', kind: 'VARIABLE',
+      updateTime: '2026-11-24 09:00:00',
+    })
+    await insertArchived(db, {
+      id: '681511170000000002', tenantId: TENANT, code: 'old_b', kind: 'VARIABLE',
+      updateTime: '2026-11-25 09:00:00',
+    })
+    await insertArchived(db, {
+      id: '681511170000000003', tenantId: TENANT, code: 'old_c', kind: 'VARIABLE',
+      updateTime: '2026-11-26 09:00:00',
+    })
+    await insertAsset(db, {
+      id: '681511170000000004', tenantId: TENANT, code: 'live', name: 'live',
+      kind: 'VARIABLE', content: {},
+    })
+    await insertArchived(db, {
+      id: '681511170000000005', tenantId: TENANT, code: 'old_screen', kind: 'SCREEN',
+      updateTime: '2026-11-26 10:00:00',
+    })
+
+    const page = await assets.archived(contextOf(VIEWER), 'VARIABLE', 1, 10)
+
+    // 顺序是**删除时刻倒序**：`old_c`(11-26) → `old_b`(11-25) → `old_a`(11-24)。
+    // 只按 id 排序时这里会是 old_a/old_b/old_c —— 而 id 与时间不严格同序。
+    expect(page.list.map((asset) => asset.code)).toEqual(['old_c', 'old_b', 'old_a'])
+    // `total` 是全量 count，不是 `list.length`：前端靠它算总页数。
+    expect(page.total).toBe(3)
+    // 未删除的同类型行与已删除的别的类型都不进这一页。
+    expect(page.list.some((asset) => asset.code === 'live')).toBe(false)
+    expect(page.list.some((asset) => asset.code === 'old_screen')).toBe(false)
+  })
+
+  test('分页：pageNo 与 pageSize 真的下推到 SQL（不是取全量再切）', async () => {
+    const { db, assets } = await harness()
+    for (let index = 1; index <= 5; index += 1) {
+      await insertArchived(db, {
+        id: `68151117000000000${index}`,
+        tenantId: TENANT,
+        code: `old_${index}`,
+        kind: 'SCRIPT',
+        // 越大越新：第五条的 update_time 最晚。
+        updateTime: `2026-11-2${index} 09:00:00`,
+      })
+    }
+
+    const second = await assets.archived(contextOf(VIEWER), 'SCRIPT', 2, 2)
+    // 倒序是 5,4,3,2,1 → 第二页（offset 2, limit 2）是 3 和 2。
+    expect(second.list.map((asset) => asset.code)).toEqual(['old_3', 'old_2'])
+    // 两种页码都要 `total` 是全量的 5。
+    expect(second.total).toBe(5)
+  })
+
+  test('租户隔离：别的租户的归档不进本租户的回收站', async () => {
+    const { db, assets } = await harness()
+    await insertArchived(db, {
+      id: '681511170000000011', tenantId: TENANT, code: 'mine', kind: 'FLOW',
+      updateTime: '2026-11-25 09:00:00',
+    })
+    await insertArchived(db, {
+      id: '681511170000000012', tenantId: OTHER_TENANT, code: 'theirs', kind: 'FLOW',
+      updateTime: '2026-11-25 10:00:00',
+    })
+
+    const page = await assets.archived(contextOf(VIEWER), 'FLOW', 1, 10)
+    expect(page.list.map((asset) => asset.code)).toEqual(['mine'])
+    expect(page.total).toBe(1)
+  })
+
+  test('图元那一支不按租户过滤：别的租户归档的图元也看得到', async () => {
+    const { db, assets } = await harness()
+    // 图元的 `tenant_id` 记 0（全局目录），恢复它会影响所有租户 ——
+    // 所以回收站也必须让所有租户都看见它，否则「谁删的」无人知晓。
+    await insertArchived(db, {
+      id: '681511170000000021', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', kind: 'SYMBOL',
+      updateTime: '2026-11-25 09:00:00',
+    })
+
+    const page = await assets.archived(contextOf(['scada:symbol:access']), 'SYMBOL', 1, 10)
+    expect(page.list.map((asset) => asset.code)).toEqual(['custom_valve'])
+    expect(page.total).toBe(1)
+  })
+
+  test('图元回收站要图元菜单权限：工程码与通配码也算', async () => {
+    const { db, assets } = await harness()
+    await insertArchived(db, {
+      id: '681511170000000022', tenantId: GLOBAL_TENANT_ID, code: 'custom_pump', kind: 'SYMBOL',
+      updateTime: '2026-11-25 09:00:00',
+    })
+
+    // 三个码都能读；空权限不能。
+    for (const permissions of [['*:*'], ['scada:engineering:access'], ['scada:symbol:access']]) {
+      const page = await assets.archived(contextOf(permissions), 'SYMBOL', 1, 10)
+      expect(page.total).toBe(1)
+    }
+    await expectPlatformError(
+      assets.archived(contextOf(VIEWER), 'SYMBOL', 1, 10),
+      'authorization',
+      '需要图元菜单权限',
+    )
+  })
+
+  test('租户资产回收站不要工程权限：普通成员也能看见自己删掉的东西', async () => {
+    const { db, assets } = await harness()
+    await insertArchived(db, {
+      id: '681511170000000031', tenantId: TENANT, code: 'gone', kind: 'VARIABLE',
+      updateTime: '2026-11-25 09:00:00',
+    })
+
+    const page = await assets.archived(contextOf(VIEWER), 'VARIABLE', 1, 10)
+    expect(page.list.map((asset) => asset.code)).toEqual(['gone'])
+  })
+
+  test('kind 不在八种里 → 400「回收站类型或分页参数无效」', async () => {
+    const { assets } = await harness()
+    for (const kind of ['', 'UNKNOWN', 'screen', 'SYMBOLS']) {
+      await expectPlatformError(
+        assets.archived(contextOf(VIEWER), kind, 1, 10),
+        'validation',
+        '回收站类型或分页参数无效',
+      )
+    }
+  })
+
+  test('pageNo / pageSize 越界 → 同一句 400（三条判据合成一句是 Kotlin 的选择）', async () => {
+    const { assets } = await harness()
+    const cases: readonly (readonly [number, number])[] = [
+      [0, 10], [-1, 10], [100_001, 10],
+      [1, 0], [1, 101],
+    ]
+    for (const [pageNo, pageSize] of cases) {
+      await expectPlatformError(
+        assets.archived(contextOf(VIEWER), 'VARIABLE', pageNo, pageSize),
+        'validation',
+        '回收站类型或分页参数无效',
+      )
+    }
+  })
+
+  test('边界值合法：pageNo=1/100000、pageSize=1/100', async () => {
+    const { assets } = await harness()
+    for (const [pageNo, pageSize] of [[1, 1], [100_000, 100], [1, 100]] as const) {
+      const page = await assets.archived(contextOf(VIEWER), 'VARIABLE', pageNo, pageSize)
+      expect(page.list).toEqual([])
+      expect(page.total).toBe(0)
+    }
+  })
+
+  test('图元那一支：权限判在参数校验之前（得到 403 而不是 400）', async () => {
+    const { assets } = await harness()
+    // 同时给了「没有图元权限」与「页码非法」。Kotlin 的第一句是
+    // `if (kind == "SYMBOL") authorizeSymbolWrite() else authorize()`，所以
+    // 先到的是 403。反过来的实际后果：没有图元权限的人能靠 400/403 的差别把
+    // 「参数校验走到哪一步」与「我有没有图元权限」两件事搅在一起。
+    await expectPlatformError(
+      assets.archived(contextOf(VIEWER), 'SYMBOL', 0, 0),
+      'authorization',
+      '需要图元菜单权限',
+    )
+    // 有权限之后，同一组参数才轮到 400。
+    await expectPlatformError(
+      assets.archived(contextOf(['scada:symbol:access']), 'SYMBOL', 0, 0),
+      'validation',
+      '回收站类型或分页参数无效',
+    )
+  })
+
+  test('没有租户上下文 → 403（与删除同一句文案）', async () => {
+    const { assets } = await harness()
+    const withoutTenant = httpContext(principal({ userId: 7, tenantId: null, permissions: [] }))
+    await expectPlatformError(
+      assets.archived(withoutTenant, 'VARIABLE', 1, 10),
+      'authorization',
+      '资产需要明确的租户上下文',
+    )
+  })
+
+  test('空回收站回空数组与 0，不是 404', async () => {
+    const { assets } = await harness()
+    const page = await assets.archived(contextOf(VIEWER), 'API', 1, 10)
+    expect(page).toEqual({ list: [], total: 0 })
+  })
+
+  test('归档行的 revision 原样透出（恢复时前端要拿它做乐观锁）', async () => {
+    const { db, assets } = await harness()
+    await insertArchived(db, {
+      id: '681511170000000041', tenantId: TENANT, code: 'revd', kind: 'FUNCTION',
+      updateTime: '2026-11-25 09:00:00', revision: 17,
+    })
+
+    const page = await assets.archived(contextOf(VIEWER), 'FUNCTION', 1, 10)
+    expect(page.list[0]).toMatchObject({ code: 'revd', kind: 'FUNCTION', revision: '17' })
+  })
+
+  test('不含 content：分页只取身份五列（几百 KB 的图纸不该随列表下发）', async () => {
+    const { db, assets } = await harness()
+    await insertArchived(db, {
+      id: '681511170000000051', tenantId: TENANT, code: 'big_screen', kind: 'SCREEN',
+      updateTime: '2026-11-25 09:00:00',
+    })
+
+    const page = await assets.archived(contextOf(VIEWER), 'SCREEN', 1, 10)
+    // 键集就是这五个 —— 多一个 `content` 会让「回收站有 500 个画面」时一次读出几十 MB。
+    expect(Object.keys(page.list[0]!).sort()).toEqual(['code', 'id', 'kind', 'name', 'revision'])
+  })
+
+  test('删除之后立刻能在回收站里看到它（两条端点是一件事的两半）', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000061', tenantId: TENANT, code: 'doomed', name: 'doomed',
+      kind: 'VARIABLE', content: {},
+    })
+    const engineer = contextOf(ENGINEER)
+
+    // 删之前回收站是空的。
+    expect((await assets.archived(engineer, 'VARIABLE', 1, 10)).total).toBe(0)
+    await assets.deleteResource(engineer, { id: '681511170000000061', expectedRevision: '1' })
+    // 删之后能看见，且修订前进 1（归档也自增）—— 恢复时前端要拿这个值做乐观锁。
+    const page = await assets.archived(engineer, 'VARIABLE', 1, 10)
+    expect(page.total).toBe(1)
+    expect(page.list[0]).toMatchObject({ id: '681511170000000061', code: 'doomed', revision: '2' })
+    // 而且它不再出现在 `GET /state` 里（删除与回收站看的是同一列的两种取值）。
+    expect((await assets.state(engineer)).assets.some((asset) => asset.code === 'doomed')).toBe(false)
+  })
+})
+
 describe('references：六条分支的判据', () => {
   const target = (kind: string, code: string, id: string): ScadaAssetView => ({
     id,

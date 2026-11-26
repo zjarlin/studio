@@ -196,6 +196,55 @@ export interface ScadaAssetState {
 }
 
 /**
+ * 资产库回收站里的一个归档资产（Kotlin `ScadaArchivedAsset` 逐字同形）。
+ *
+ * **不含 `content`**：回收站只列身份，列表页要显示的是「谁在什么时候被删了」。
+ * 真内容只在恢复时按 id 回表取 —— 把几百 KB 的图纸一起塞进分页会连带让
+ * 「回收站有 500 个画面」这种请求变成一次几十 MB 的响应。
+ *
+ * `revision` 是归档后**仍然保留**的那个修订号（归档也自增），恢复时前端要拿它
+ * 做乐观锁的对照面。
+ */
+export interface ScadaArchivedAsset {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  /** `BIGINT`，转成十进制字符串。 */
+  readonly revision: string
+}
+
+/**
+ * 回收站一页（Kotlin `ScadaArchivedAssetPage`）。
+ *
+ * `total` 是**当前类型**的归档总数（不带 `pageNo` / `pageSize` 的 count），
+ * 不是 `list.length` —— 前端靠它算总页数。
+ */
+export interface ScadaArchivedAssetPage {
+  readonly list: readonly ScadaArchivedAsset[]
+  readonly total: number
+}
+
+/**
+ * 回收站支持的资产类型（Kotlin `archived()` 里那个 `setOf(...)` 逐字）。
+ *
+ * **顺序也是语义**：报错文案里不带它，但用例与文档都按这个顺序读；更重要的是
+ * 它同时是「哪些 kind 可以进回收站」的唯一定义 —— 少一个会让那种资产恢复不了
+ * （`restore-resource` 的 SQL 用的是同一份集合），多一个则会让 `/archived`
+ * 返回一条 `restore` 不认的行。
+ */
+export const ARCHIVABLE_ASSET_KINDS: readonly string[] = [
+  'SCREEN',
+  'VARIABLE',
+  'FUNCTION',
+  'SCRIPT',
+  'FLOW',
+  'SYMBOL',
+  'CONTROL_LOGIC',
+  'API',
+]
+
+/**
  * `PUT /iot/scada-asset/runtime` 的请求体（Kotlin `ScadaRuntimeConfiguration` 逐字同形）。
  *
  * 五个字段都是**必填**：Kotlin 的数据类是五个非空属性，Jackson 对缺键抛

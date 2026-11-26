@@ -29,7 +29,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { ScadaAssetView } from '../shared/index.ts'
+import type { ScadaArchivedAssetPage, ScadaAssetView } from '../shared/index.ts'
 
 /**
  * 本包需要的 ts-grm 能力。
@@ -73,6 +73,25 @@ const ASSET_PROPERTIES: readonly string[] = [
 
 /** 只取状态的两个业务列：其余十列是运行配置，属于 `GET /runtime`。 */
 const STATE_PROPERTIES: readonly string[] = ['revision', 'layout']
+
+/**
+ * 回收站的五列投影（**不含 `content`**）。
+ *
+ * 归档列表只显示身份：真内容只在恢复时按 id 回表取。把 `content` 一起读出来
+ * 会让「回收站有 500 个画面」变成一次几十 MB 的响应，而列表页一个字节都用不到。
+ * `update_time` 只用于排序，不进响应 —— 所以也不在投影里（`order by` 用的是
+ * 表上的原始列，不需要它出现在 `select` 里）。
+ */
+const ARCHIVED_PROPERTIES: readonly string[] = ['id', 'code', 'name', 'kind', 'revision']
+
+/** 回收站的一行（键名是**模型属性名**，编号列已是十进制字符串）。 */
+interface ArchivedRow {
+  readonly id?: unknown
+  readonly code?: unknown
+  readonly name?: unknown
+  readonly kind?: unknown
+  readonly revision?: unknown
+}
 
 /**
  * 事务内的资产库读写面。
@@ -279,6 +298,93 @@ export class ScadaAssetRepository {
       .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
       .list({ filters: [{ kind: 'equals', property: 'deleted', value: 0 }] })
     return rows.map(assetOf)
+  }
+
+  /**
+   * 回收站里某一类型的一页（`GET /archived`）。
+   *
+   * 与 Kotlin `archived()` 的两条 SQL 等值，但**不照抄那句 `OR`**：
+   *
+   * ```sql
+   * WHERE (kind='SYMBOL' OR tenant_id=?) AND kind=? AND deleted=1
+   * ```
+   *
+   * 拆分之后是两支：
+   *
+   * | 分支 | 判据 |
+   * | --- | --- |
+   * | `kind='SYMBOL'` | `kind='SYMBOL' AND deleted=1`（**不**按租户过滤） |
+   * | 其余 | `tenant_id=? AND kind=? AND deleted=1` |
+   *
+   * 两支与那句 `OR` 逐行等价，理由是 `kind=?` 那一半先把类型钉死了：当
+   * `?='SYMBOL'` 时第一个析取项恒真（租户条件被 `OR` 吃掉），当 `?<>'SYMBOL'`
+   * 时第一个析取项恒假（只剩租户条件）。既然等价，就别写那句 `OR` —— 它的症状是
+   * 「传 `null` 让 `tenant_id=?` 恒不成立」这种依赖三值逻辑的技巧，而三值逻辑
+   * 在两种方言上还有 `null` 与 `NULL` 的写法差异。拆成两支之后，每支都是一个
+   * 普通的等值过滤，可以走 `queriesIn()` 的端口而不是裸 SQL。
+   *
+   * 用端口而不是裸 SQL 的第二个理由：`id` / `revision` 是 `bigint`，端口会按
+   * 描述符自动 `cast(… as text)`。手写 `SELECT id,revision …` 会把 19 位雪花号
+   * 交给驱动的 double —— 实测 `681511170000000061` 读成 `681511170000000000`，
+   * 而那正是「点恢复之后报『已归档的资产不存在』」的形状。
+   *
+   * `total` 用 `count()` 而不是数 `list.length`：`list` 是分页后的，前端靠 `total`
+   * 算总页数。两条查询各自取自己的快照（PG 默认 READ COMMITTED）——「两次读之间
+   * 有人删了一条」只会让总页数多一页，而那比加事务/加锁便宜得多（Kotlin 用的也是
+   * `database.read`，不是 `transaction`）。
+   *
+   * 排序 `update_time DESC, id DESC`：`update_time` 是归档时刻。只按 `id DESC`
+   * 排会变成「编号大的在前」，而雪花号与时间**不是**严格同序（同一毫秒内按
+   * worker 编号分批），于是刚删的那条可能排在第二页。这条 `order by` 由端口拼成
+   * `order by t."update_time"`（带表名限定，不排投影别名）。
+   *
+   * 投影只要五列：回收站只列身份，`content` 是几百 KB 的图纸 JSON，一页 100 条
+   * 会让一次列表请求变成几十 MB 的响应。
+   */
+  async archivedPage(
+    session: AssetSession,
+    kind: string,
+    tenantId: number | null,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaArchivedAssetPage> {
+    // 图元是全局目录（`tenant_id=0`）：按当前租户过滤会让一个租户看不到别的租户
+    // 归档的图元，而恢复它会影响所有租户。「谁删的」必须人人可见。
+    const filters = kind === 'SYMBOL'
+      ? [
+        { kind: 'equals' as const, property: 'kind', value: kind },
+        { kind: 'equals' as const, property: 'deleted', value: 1 },
+      ]
+      : [
+        { kind: 'equals' as const, property: 'tenantId', value: tenantId ?? 0 },
+        { kind: 'equals' as const, property: 'kind', value: kind },
+        { kind: 'equals' as const, property: 'deleted', value: 1 },
+      ]
+    const orders = [
+      { property: 'updateTime', direction: 'desc' as const },
+      { property: 'id', direction: 'desc' as const },
+    ]
+    const port = this.db.queriesIn<ArchivedRow>(session.session, ASSET_MODEL, ARCHIVED_PROPERTIES)
+    const total = await port.count({ filters })
+    if (total === 0) {
+      return { list: [], total: 0 }
+    }
+    const rows = await port.range({
+      filters,
+      orders,
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+    })
+    return {
+      list: rows.map((row) => ({
+        id: textOf(row.id),
+        code: textOf(row.code),
+        name: textOf(row.name),
+        kind: textOf(row.kind),
+        revision: textOf(row.revision),
+      })),
+      total,
+    }
   }
 
   /**

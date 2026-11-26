@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 七条已实现端点与它们用到的实体、仓库、服务：
+ * 八条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -10,8 +10,9 @@
  * | `PUT /runtime`（运行配置提交） | `ScadaRuntimeService` |
  * | `GET /state`（资产库状态） | `ScadaAssetService` |
  * | `POST /delete-resource`（画布「删除资产」） | `ScadaAssetService` |
+ * | `GET /archived`（回收站按类型分页） | `ScadaAssetService` |
  *
- * 其余 36 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 35 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/archived`、`/symbols`、`/bundle`、点表、流程执行……）
@@ -21,6 +22,10 @@
  * 为什么 `PUT /runtime` 能单独先落：它不碰「发布不可变」，只需要租户聚合锁 +
  * 一条带修订条件的 UPDATE（乐观锁），两样都已经在 `RuntimeSession` 里了。
  * 它是前端 `scada-runtime` 的运行配置面板唯一缺的那条端点。
+ *
+ * 为什么 `GET /archived` 能单独先落：它是纯读取，不碰 `ScadaAssetValidation`
+ * 那 1260 行校验；而删除落地之后没有回收站，用户在工程树里删掉的东西就再也
+ * 找不回来了 —— 两条端点是一件事的两半。
  */
 export {
   IotScadaAsset,
