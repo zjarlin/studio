@@ -12,9 +12,10 @@
  * `0` / `false` / `""` 变成 `{"code":0,"data":0}`、让 SSE 的 `content-type`
  * 变成 `application/json`（浏览器 `EventSource` 直接拒收）。
  *
- * 剩下的后台能力（历史压缩、聚合留存、OPC UA 证书、节点草稿拦截器、白皮书缺省值）
+ * 剩下的后台能力（历史压缩、OPC UA 证书、节点草稿拦截器、白皮书缺省值）
  * 不走请求-响应，缺口逐条登记在 `docs/features/ts-backend-migration/migration-ledger.md`
- * 的「部分移植缺口」。
+ * 的「部分移植缺口」。聚合留存清理不在这个入口里 —— 它与采集循环同属 worker 侧，
+ * 从 `./worker` 导出（见那里的说明）。
  *
  * 同目录 `runtime/**` 另提供纯 TS 采集/控制 worker（驱动映射、地址转换、
  * plc4x-ts 会话、样本落库、指令领单与回写），由 `backend-ts/src/worker.ts`

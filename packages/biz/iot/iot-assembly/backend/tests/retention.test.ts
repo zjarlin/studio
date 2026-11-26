@@ -1,0 +1,235 @@
+import { Database } from 'bun:sqlite'
+import { describe, expect, test } from 'bun:test'
+import {
+  DEFAULT_RETENTION_DAYS,
+  pruneAggregates,
+  startRetention,
+  type RetentionDb,
+} from '../runtime/retention.ts'
+
+/**
+ * 保留期清理的用例，跑在**真 SQLite** 上（`bun:sqlite`，内存库）。
+ *
+ * 为什么不用「记账的假连接」：这段代码最容易出的两个错都**不会报任何异常** ——
+ *
+ * 1. 参数绑定顺序写反（用截止时间字符串去比 `id`）：方言都接受，只是删 0 行；
+ * 2. `DELETE` 的 `LIMIT`-in-`IN` 只删到一批就停：计数看起来正常，数据还在。
+ *
+ * 两者都只有「跑完之后数行数」才看得见。而「翻出来的 SQL 是不是那几句」这种断言
+ * 在 SQLite 上全绿、到 PG 上仍然是 `syntax error at or near "?"`。
+ */
+function memoryDb(): { db: RetentionDb; raw: Database } {
+  const raw = new Database(':memory:')
+  raw.run(`CREATE TABLE iot_aggregate_telemetry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sampled_at TIMESTAMP NOT NULL,
+    identifier TEXT NOT NULL
+  )`)
+  raw.run(`CREATE TABLE iot_alarm_event_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id INTEGER,
+    event_type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL
+  )`)
+  const db: RetentionDb = {
+    dialect: 'sqlite',
+    query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
+      const statement = raw.query(text)
+      // SQLite 的 `run()` 对 SELECT 也给 `changes = 0`，所以按语句种类分流。
+      if (/^\s*(select|pragma)/i.test(text)) {
+        const rows = statement.all(...(params as never[])) as R[]
+        return { rows, rowCount: rows.length, affected: rows.length }
+      }
+      const result = statement.run(...(params as never[]))
+      return { rows: [] as R[], rowCount: result.changes, affected: result.changes }
+    },
+  }
+  return { db, raw }
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const NOW = Date.UTC(2026, 10, 26, 12)
+
+/** 插一行历史；`daysAgo` 决定它该不该被删。 */
+function history(raw: Database, daysAgo: number, identifier = 'temp'): void {
+  raw.run('INSERT INTO iot_aggregate_telemetry(sampled_at, identifier) VALUES (?, ?)',
+    [NOW - daysAgo * DAY, identifier])
+}
+
+function outbox(raw: Database, daysAgo: number): void {
+  raw.run('INSERT INTO iot_alarm_event_outbox(event_type, payload, created_at) VALUES (?, ?, ?)',
+    ['ALARM', '{}', NOW - daysAgo * DAY])
+}
+
+const historyCount = (raw: Database): number =>
+  (raw.query('SELECT COUNT(*) AS n FROM iot_aggregate_telemetry').get() as { n: number }).n
+
+const outboxCount = (raw: Database): number =>
+  (raw.query('SELECT COUNT(*) AS n FROM iot_alarm_event_outbox').get() as { n: number }).n
+
+describe('聚合留存清理（SQLite）', () => {
+  test('只删超过保留期的行，边界上的当天保留', async () => {
+    const { db, raw } = memoryDb()
+    history(raw, 179) // 保留
+    history(raw, 180) // 正好等于截止时间：`<` 所以保留
+    history(raw, 181) // 删
+    history(raw, 400) // 删
+    expect(historyCount(raw)).toBe(4)
+
+    expect(await pruneAggregates(db, 180, NOW)).toBe(2)
+    expect(historyCount(raw)).toBe(2)
+  })
+
+  test('告警 outbox 走同一套截止时间', async () => {
+    const { db, raw } = memoryDb()
+    outbox(raw, 179)
+    outbox(raw, 200)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(1)
+    expect(outboxCount(raw)).toBe(1)
+  })
+
+  test('超过一批（1000 行）时会一直删到底，不是只删第一批', async () => {
+    // 这一条钉的是 `deleteBatches` 的循环：`while` 写成 `if` 的后果是
+    // 「第一次跑删 1000 行，看起来在工作」，而每天新增比 1000 多时永远追不上。
+    const { db, raw } = memoryDb()
+    const insert = raw.transaction(() => {
+      for (let index = 0; index < 2_500; index += 1) history(raw, 200, `p${index}`)
+    })
+    insert()
+    expect(await pruneAggregates(db, 180, NOW)).toBe(2_500)
+    expect(historyCount(raw)).toBe(0)
+  })
+
+  test('清理是幂等的：再跑一轮删 0 行', async () => {
+    const { db, raw } = memoryDb()
+    history(raw, 200)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(1)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(0)
+  })
+
+  test('保留天数越界直接抛：0 天会让截止时间落在现在，等于删光', async () => {
+    // Kotlin `require(retentionDays in 1..3650)`。这个边界放过去的后果
+    // 不是「少清理」，是「一次清空所有历史」。
+    const { db } = memoryDb()
+    await expect(pruneAggregates(db, 0, NOW)).rejects.toThrow('保留天数须在 1 到 3650 之间')
+    await expect(pruneAggregates(db, 3_651, NOW)).rejects.toThrow('保留天数须在 1 到 3650 之间')
+    await expect(pruneAggregates(db, 1.5, NOW)).rejects.toThrow('保留天数须在 1 到 3650 之间')
+  })
+})
+
+describe('保留期循环（Kotlin `AggregateRetentionStarter` 的等价物）', () => {
+  test('首轮立即执行，不用等一个清理间隔', async () => {
+    // 「先等再跑」会让刚部署完想看清理结果的人等 6 小时，而 Kotlin 是
+    // `while (isActive) { prune(); delay() }`。
+    const { db, raw } = memoryDb()
+    history(raw, 200)
+    const handle = startRetention(db, { retentionDays: 180, sweepIntervalMillis: 60_000, now: () => NOW })
+    const deadline = Date.now() + 2_000
+    while (handle.runs() === 0 && Date.now() < deadline) await Bun.sleep(10)
+    await handle.dispose()
+    expect(handle.runs()).toBe(1)
+    expect(historyCount(raw)).toBe(0)
+  })
+
+  test('dispose 不干等一个清理间隔', async () => {
+    // 间隔设成 1 小时：如果 dispose 只是置位而没唤醒等待，这条会挂满 1 小时
+    // （用例超时）。Kotlin 靠协程作用域取消，这里靠显式唤醒。
+    const { db } = memoryDb()
+    const handle = startRetention(db, { sweepIntervalMillis: 60 * 60 * 1000, now: () => NOW })
+    const started = Date.now()
+    await handle.dispose()
+    expect(Date.now() - started).toBeLessThan(2_000)
+  })
+
+  test('单轮失败不终止循环，下一轮照常跑并恢复', async () => {
+    // 清理失败的原因通常是权限或表结构；它修好之后循环应当自己恢复。
+    // 断言两件事而不是一件：失败**记成 error**（运维按级别筛得到），
+    // 且下一轮真的成功（`runs` 只在成功那轮 +1）。
+    const { db } = memoryDb()
+    const logs: { level: string; message: string }[] = []
+    let calls = 0
+    const flaky: RetentionDb = {
+      dialect: 'sqlite',
+      query: async (text, params) => {
+        calls += 1
+        if (calls === 1) throw new Error('database is locked')
+        return await db.query(text, params)
+      },
+    }
+    const handle = startRetention(flaky, {
+      sweepIntervalMillis: 20,
+      now: () => NOW,
+      log: (level, message) => logs.push({ level, message }),
+    })
+    const deadline = Date.now() + 3_000
+    while (handle.runs() === 0 && Date.now() < deadline) await Bun.sleep(10)
+    await handle.dispose()
+    expect(logs).toContainEqual({ level: 'error', message: '聚合数据保留期清理失败' })
+    expect(logs).toContainEqual({ level: 'info', message: '聚合遥测清理完成' })
+    expect(handle.runs()).toBeGreaterThanOrEqual(1)
+  })
+
+  test('缺省保留天数是 180 天（Kotlin `IotRuntimeConfigSpi` 的默认值）', () => {
+    expect(DEFAULT_RETENTION_DAYS).toBe(180)
+  })
+})
+
+describe('PG 分支的语句形状', () => {
+  /**
+   * PG 分支没法在这里连真库（用例只跑 SQLite），但它有两处**只在 PG 上错**的写法：
+   * `?` 占位符与 `DELETE ... AND id IN (…)` 的绑定顺序。用记账的假连接把
+   * 「翻译成 `$n`」与「先时间后 id」这两点钉住 —— 剩下那半（分区名正则、
+   * `month >= cutoffMonth` 保留边界月）是纯函数，也在下面验。
+   */
+  function recording(): { db: RetentionDb; statements: { text: string; params: readonly unknown[] }[] } {
+    const statements: { text: string; params: readonly unknown[] }[] = []
+    return {
+      statements,
+      db: {
+        dialect: 'postgres',
+        query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
+          statements.push({ text, params })
+          // 第一次问分区列表时给两个：一个过期月、一个边界月。
+          if (text.includes('pg_inherits')) {
+            return {
+              rows: [
+                { name: 'iot_aggregate_telemetry_202401' },
+                { name: 'iot_aggregate_telemetry_202611' },
+              ] as R[],
+              rowCount: 2,
+              affected: 2,
+            }
+          }
+          // 之后的分批删除：第一批给一行、第二批给空，退出循环。
+          const isSelect = /^\s*SELECT/i.test(text)
+          const already = statements.filter((item) => item.text.startsWith('SELECT id FROM')).length
+          if (isSelect) {
+            return { rows: (already === 1 ? [{ id: 1 }] : []) as R[], rowCount: 1, affected: 1 }
+          }
+          return { rows: [] as R[], rowCount: 1, affected: 1 }
+        },
+      },
+    }
+  }
+
+  test('占位符翻成 $n，且删除语句里截止时间在 id 列表之前', async () => {
+    const { db, statements } = recording()
+    await pruneAggregates(db, 30, NOW)
+
+    const drop = statements.find((item) => item.text.startsWith('DROP TABLE'))
+    // 边界月（202611 ≥ cutoff 月）不丢，只丢 202401。
+    expect(drop?.text).toBe('DROP TABLE IF EXISTS "iot_aggregate_telemetry_202401"')
+
+    const deleteStatements = statements.filter((item) => item.text.startsWith('DELETE'))
+    expect(deleteStatements.length).toBeGreaterThan(0)
+    for (const statement of deleteStatements) {
+      // `?` 全部翻成 `$n`：PG 不认 `?`。
+      expect(statement.text).not.toContain('?')
+      expect(statement.text).toMatch(/created_at < \$1 AND id IN \(\$2\)/)
+      // 第一个绑定值是截止时间（ISO），第二个才是 id。
+      expect(statement.params[0]).toBe(new Date(NOW - 30 * DAY).toISOString())
+      expect(statement.params[1]).toBe(1)
+    }
+  })
+})

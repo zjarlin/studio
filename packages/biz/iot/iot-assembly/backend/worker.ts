@@ -45,3 +45,17 @@ export { DevicePreviewService } from './runtime/device-preview-service.ts'
 export { sampleOf, scaled } from './runtime/sample-conversion.ts'
 export { OperationWorker } from './runtime/operation-worker.ts'
 export type { OperationWorkerOptions } from './runtime/operation-worker.ts'
+// 保留期清理与采集/指令循环同属 worker 侧（都要 node 侧连接），
+// 但与它们**没有**调用关系：Kotlin 侧它也是独立 Starter，只是挂在同一生命周期上。
+export {
+  DEFAULT_RETENTION_DAYS,
+  DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS,
+  pruneAggregates,
+  startRetention,
+} from './runtime/retention.ts'
+export type {
+  RetentionDb,
+  RetentionHandle,
+  RetentionOptions,
+  RetentionRun,
+} from './runtime/retention.ts'
