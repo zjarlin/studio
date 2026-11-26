@@ -197,7 +197,7 @@ CREATE TABLE "lowcode_runtime_contract" (
 
 const LOGGER_MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/logger/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/logger'
     + '/R__lowcode_runtime_contract_lib_biz_system_logger.sql',
 )
 

@@ -32,18 +32,21 @@ import { revisionCoverageProblems } from './known-issues.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const repoRoot = resolve(studioRoot, '..')
-const moduleRoot = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db')
+// 新布局：PostgreSQL 与 SQLite 各一个根（`migrations/{postgres,sqlite}/<lib 之后的原路径>`），
+// 不再是 `<模块>/src/main/resources/db/migration{,-sqlite}` 两个子目录。
+const postgresDir = resolve(studioRoot, 'migrations/postgres/biz/iot/iot-scada')
+const sqliteDir = resolve(studioRoot, 'migrations/sqlite/biz/iot/iot-scada')
 
 const batch = REVISION_BATCHES[0]
 const files = [
   {
     label: 'PostgreSQL',
-    path: resolve(moduleRoot, 'migration', batch.migration),
+    path: resolve(postgresDir, batch.migration),
     quote: 'dollar'
   },
   {
     label: 'SQLite',
-    path: resolve(moduleRoot, 'migration-sqlite', batch.migration),
+    path: resolve(sqliteDir, batch.migration),
     quote: 'single'
   }
 ]

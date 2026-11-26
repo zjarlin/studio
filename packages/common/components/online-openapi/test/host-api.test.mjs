@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateApiContent as runtimeValidate } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/assets.mjs'
+import { validateApiContent as runtimeValidate } from '../../../../biz/scada/scada-evaluator/assets.mjs'
 import { validateApiContent } from '../frontend/api-content.mjs'
 import { hostApiRequest, validateApiVariables } from '../frontend/host-api.mjs'
 const get = { transport: 'host', method: 'GET', url: '/iot/items/{{id}}', params: '{{params}}' }

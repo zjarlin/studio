@@ -108,7 +108,7 @@ export function createApiAssetMapper({ ts, validateApiContent, readSource }) {
       if (multipart && mapping.source.path === 'studio/packages/common/ui-kit/frontend/system-services/infra/file/index.ts' && content.url === '/infra/file/upload') {
         // 后端receiveSingleUpload仅识别这三个字段，布尔值要求true/false文本。
         uploadData = `((value) => { if (value instanceof FormData) { return value }; if (!value || !(value.file instanceof Blob) || Object.keys(value).some((key) => !['file', 'directory', 'keepOriginalName'].includes(key))) { throw new Error('单文件上传参数不符合后端契约') }; const form = new FormData(); form.append('file', value.file); if (value.directory !== undefined) { form.append('directory', String(value.directory)) }; if (value.keepOriginalName !== undefined) { if (typeof value.keepOriginalName !== 'boolean') { throw new Error('keepOriginalName必须是布尔值') }; form.append('keepOriginalName', String(value.keepOriginalName)) }; return form })(${uploadData})`
-        result.multipartObjectSource = 'studio/lib/system/file/src/main/kotlin/site/addzero/biz/system/file/FileUploadSupport.kt#receiveSingleUpload'
+        result.multipartObjectSource = 'studio/packages/system/system-file/backend/route.ts#receiveSingleUpload'
       }
       const code = registerContent(content)
       result.assetCode = code

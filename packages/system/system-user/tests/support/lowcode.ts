@@ -21,7 +21,7 @@ import { query } from './grm.ts'
  */
 const MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/user/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/user'
     + '/R__lowcode_runtime_contract_lib_biz_system_user.sql',
 )
 

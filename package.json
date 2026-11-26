@@ -7,8 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
-    "check:kotlin": "./kotlin check",
+    "check": "pnpm run test && pnpm run typecheck",
     "test": "pnpm run test:tree-kit && pnpm run test:i18n && pnpm run test:ui-foundation && pnpm run test:ui-kit && pnpm run test:layout && pnpm run test:finder && pnpm run test:config-center && pnpm run test:login-ui && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols && pnpm run test:system-user && pnpm run test:component-docs && pnpm run test:naming && pnpm run test:cohesion",
     "test:config-center": "node --test 'packages/common/infra/config-center/tests/**/*.test.mjs'",
     "test:login-ui": "node --test 'packages/biz/login-ui/tests/**/*.test.mjs'",

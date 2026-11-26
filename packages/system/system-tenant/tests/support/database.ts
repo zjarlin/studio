@@ -421,7 +421,7 @@ export interface PackageSeedRow {
 function packageMenuIdsJson(): string {
   const migration = resolve(
     dirname(fileURLToPath(import.meta.url)),
-    '../../../../../lib/system/tenant/src/main/resources/db/migration'
+    '../../../../../migrations/postgres/system/tenant'
       + '/V20260702_170300__system_tenant_initial_data.sql',
   )
   const sql = readFileSync(migration, 'utf8')
@@ -644,7 +644,7 @@ export async function seedTenantDatabase(db: Db): Promise<void> {
  */
 const TENANT_CONTRACT_MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/tenant/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/tenant'
     + '/R__lowcode_runtime_contract_lib_biz_system_tenant.sql',
 )
 

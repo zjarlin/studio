@@ -10,7 +10,7 @@ export const DEFAULT_ALIASES = [
   ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
   ['@iot-device/', 'studio/packages/biz/iot/iot-device/frontend/'],
   // 组态功能包：11 个能力包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
-  ['@zjarlin/scada-evaluator/', 'studio/lib/biz/scada/src/main/resources/scada-runtime/'],
+  ['@zjarlin/scada-evaluator/', 'studio/packages/biz/scada/scada-evaluator/'],
   ['@scada-kernel/', 'studio/packages/biz/scada/scada-kernel/frontend/'],
   ['@scada-host/', 'studio/packages/biz/scada/scada-host/frontend/'],
   ['@scada-widgets/', 'studio/packages/biz/scada/scada-widgets/frontend/'],

@@ -674,7 +674,7 @@ async function seedDictData(db: Db): Promise<void> {
  */
 const MESSAGE_CONTRACT_MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/message/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/message'
     + '/R__lowcode_runtime_contract_lib_biz_system_message.sql',
 )
 

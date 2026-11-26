@@ -1,5 +1,0 @@
-modules:
-  - ./lib/biz/*
-  - ./lib/biz/iot/*
-  - ./lib/common/*/*
-  - ./lib/system/*

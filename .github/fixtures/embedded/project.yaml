@@ -1,7 +1,0 @@
-modules:
-  - ./business
-  - ./sample
-  - ./studio/lib/*/*
-  - ./studio/lib/biz/iot/*
-  - ./studio/lib/*
-

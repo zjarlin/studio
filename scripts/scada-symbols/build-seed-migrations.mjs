@@ -32,7 +32,10 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
-const moduleRoot = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db')
+// 新布局：PostgreSQL 与 SQLite 各一个根（`migrations/{postgres,sqlite}/<lib 之后的原路径>`），
+// 不再是 `<模块>/src/main/resources/db/migration{,-sqlite}` 两个子目录。
+const postgresDir = resolve(studioRoot, 'migrations/postgres/biz/iot/iot-scada')
+const sqliteDir = resolve(studioRoot, 'migrations/sqlite/biz/iot/iot-scada')
 
 /** PG 美元引用：外层 DO 用批次专属标签，内容用 $s$，两者不能相同。 */
 function pgQuote(text) {
@@ -373,8 +376,8 @@ for (const batch of seedBatches) {
   }
   const rows = loadRows(JSON.parse(readFileSync(fixturePath, 'utf8')), batch.idBase)
   for (const output of [
-    { path: resolve(moduleRoot, 'migration', batch.migration), text: buildPostgres(batch, rows) },
-    { path: resolve(moduleRoot, 'migration-sqlite', batch.migration), text: buildSqlite(batch, rows) }
+    { path: resolve(postgresDir, batch.migration), text: buildPostgres(batch, rows) },
+    { path: resolve(sqliteDir, batch.migration), text: buildSqlite(batch, rows) }
   ]) {
     if (emit(output, checkOnly)) stale++
   }
@@ -417,8 +420,8 @@ for (const batch of revisionBatches) {
   }
   const rows = revisionRows(batch, fixtureById)
   for (const output of [
-    { path: resolve(moduleRoot, 'migration', batch.migration), text: buildRevisionPostgres(batch, rows) },
-    { path: resolve(moduleRoot, 'migration-sqlite', batch.migration), text: buildRevisionSqlite(batch, rows) }
+    { path: resolve(postgresDir, batch.migration), text: buildRevisionPostgres(batch, rows) },
+    { path: resolve(sqliteDir, batch.migration), text: buildRevisionSqlite(batch, rows) }
   ]) {
     if (emit(output, checkOnly)) stale++
   }

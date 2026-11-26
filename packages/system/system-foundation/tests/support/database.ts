@@ -406,7 +406,7 @@ const POSTGRES_SCHEMA: readonly string[] = [
  */
 const LOWCODE_CONTRACT_MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/foundation/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/foundation'
     + '/R__lowcode_runtime_contract_lib_biz_system_foundation.sql',
 )
 

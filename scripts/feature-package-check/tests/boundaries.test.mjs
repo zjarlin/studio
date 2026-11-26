@@ -163,11 +163,11 @@ test('跨仓库相对路径（落到 studio 之外）一律报错', () => {
   assert.match(problems[0], /跨仓库相对路径/)
 })
 
-test('与 JVM 共用源码也不能用跨目录转发模块', () => {
+test('包外用相对路径转发（studio 内非 packages 目录）也不能跨目录', () => {
   const root = fixture()
   goodPair(root)
-  write(root, 'studio/lib/biz/demo/src/main/resources/demo-runtime/assets.mjs', 'export const assets = 1\n')
-  write(root, 'studio/packages/biz/foo-core/src/runtime/assets.mjs', "export * from '../../../../../lib/biz/demo/src/main/resources/demo-runtime/assets.mjs'\n")
+  write(root, 'studio/migrations/postgres/demo/assets.mjs', 'export const assets = 1\n')
+  write(root, 'studio/packages/biz/foo-core/src/runtime/assets.mjs', "export * from '../../../../../migrations/postgres/demo/assets.mjs'\n")
   const { problems } = check(root, [CORE, UI])
   assert.equal(problems.length, 1)
   assert.match(problems[0], /跨仓库相对路径/)

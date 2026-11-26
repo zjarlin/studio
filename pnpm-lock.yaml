@@ -8,8 +8,6 @@ importers:
 
   .: {}
 
-  lib/biz/scada/src/main/resources/scada-runtime: {}
-
   packages/biz/database-settings:
     dependencies:
       '@element-plus/icons-vue':
@@ -504,7 +502,7 @@ importers:
         version: link:../scada-agent
       '@zjarlin/scada-evaluator':
         specifier: workspace:*
-        version: link:../../../../lib/biz/scada/src/main/resources/scada-runtime
+        version: link:../scada-evaluator
       '@zjarlin/scada-fbd':
         specifier: workspace:*
         version: link:../scada-fbd
@@ -538,6 +536,8 @@ importers:
       vue-router:
         specifier: ^4.4.5
         version: 4.6.5(vue@3.5.44(typescript@6.0.3))
+
+  packages/biz/scada/scada-evaluator: {}
 
   packages/biz/scada/scada-fbd:
     dependencies:
@@ -594,7 +594,7 @@ importers:
         version: link:../../../common/infra-ui/plugin-market
       '@zjarlin/scada-evaluator':
         specifier: workspace:*
-        version: link:../../../../lib/biz/scada/src/main/resources/scada-runtime
+        version: link:../scada-evaluator
       '@zjarlin/scada-kernel':
         specifier: workspace:*
         version: link:../scada-kernel
@@ -618,7 +618,7 @@ importers:
         version: link:../../../common/components/canvas-kernel
       '@zjarlin/scada-evaluator':
         specifier: workspace:*
-        version: link:../../../../lib/biz/scada/src/main/resources/scada-runtime
+        version: link:../scada-evaluator
 
   packages/biz/scada/scada-resource: {}
 
@@ -653,7 +653,7 @@ importers:
         version: link:../scada-editor
       '@zjarlin/scada-evaluator':
         specifier: workspace:*
-        version: link:../../../../lib/biz/scada/src/main/resources/scada-runtime
+        version: link:../scada-evaluator
       '@zjarlin/scada-host':
         specifier: workspace:*
         version: link:../scada-host
@@ -695,7 +695,7 @@ importers:
         version: link:../../../common/components/canvas-kernel
       '@zjarlin/scada-evaluator':
         specifier: workspace:*
-        version: link:../../../../lib/biz/scada/src/main/resources/scada-runtime
+        version: link:../scada-evaluator
       '@zjarlin/scada-host':
         specifier: workspace:*
         version: link:../scada-host

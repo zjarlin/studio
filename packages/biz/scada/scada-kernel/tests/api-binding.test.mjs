@@ -5,11 +5,15 @@ import { DrawingError, validateApiBinding } from '../frontend/graphics/scene-cor
 
 // 图元接口取值的字段路径语法。
 //
-// 这条测试守的是「契约在四份实现之间一致」：同一句 `[0].name` 必须同时被
-// 浏览器场景校验（本文件）、取值读取器（`api-value.mjs`）、JVM 场景校验
-// （`ScadaAssetValidation.kt`）与 JVM 运行时变量表（`scada-runtime/assets.mjs`）接受。
-// 曾经四份都要求首段是标识符，于是「试读面板点第一个字段 → 保存」对列表类接口
+// 这条测试守的是「同一句 `[0].name` 在浏览器侧几条实现之间一致」：场景校验
+// （本文件）与取值读取器（`api-value.mjs`）必须都接受。
+// 曾经两条都要求首段是标识符，于是「试读面板点第一个字段 → 保存」对列表类接口
 // 必然失败：`/users` 的响应根是数组，摊平后的第一条路径就是 `[0].id`。
+//
+// 原先还有两条「与 JVM 对齐」的断言，读 `lib/.../ScadaAssetValidation.kt` 里的
+// `DRAWING_API_PATH` 正则与 Kotlin 侧变量表。Kotlin 半边（`lib/`）已整体移出本仓，
+// 那两份实现不再是本仓的契约面，断言随之删除 —— 保留一条读不到文件的用例只会
+// 在每次跑测试时 ENOENT。
 const accept = [
   '[0]',
   '[0].name',
@@ -82,28 +86,9 @@ test('取值脚本仍然优先，但 path 合法性与脚本无关', () => {
   )
 })
 
-test('JVM 场景校验的路径正则与浏览器一致', () => {
-  // Kotlin 侧不能 import 本文件，两边靠这条用例钉住同一套语法：
-  // 任一侧放行/拒绝不一致时，用户会看到「浏览器能存、后端存不了」这种最难查的错。
-  const source = readFileSync(
-    new URL(
-      // 包在 `biz/scada/scada-kernel`：到仓库根 `studio/` 是五层（多出来的 `scada/` 是域分组目录）。
-      '../../../../../lib/biz/iot/iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/ScadaAssetValidation.kt',
-      import.meta.url
-    ),
-    'utf8'
-  )
-  const match = /private val DRAWING_API_PATH =\s*\n?\s*Regex\("([^"]+)"\)/.exec(source)
-  assert.ok(match, '没找到 DRAWING_API_PATH：结构与测试不一致，请同步更新')
-  // Kotlin 字符串里的 `\\[` 是正则的 `\[`；转成 JS 正则后与浏览器逐条对比。
-  const kotlin = new RegExp(match[1].replace(/\\\\/g, '\\'))
-  for (const path of accept) assert.ok(kotlin.test(path), `JVM 应接受 ${JSON.stringify(path)}`)
-  for (const path of reject) assert.ok(!kotlin.test(path), `JVM 应拒绝 ${JSON.stringify(path)}`)
-})
-
 test('运行时变量表的路径正则与图元绑定一致', () => {
   const source = readFileSync(
-    new URL('../../../../../lib/biz/scada/src/main/resources/scada-runtime/assets.mjs', import.meta.url),
+    new URL('../../../scada-evaluator/assets.mjs', import.meta.url),
     'utf8'
   )
   const match = /export const VARIABLE_API_PATH =\s*(\/.*\/)\n/.exec(source)

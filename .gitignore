@@ -1,7 +1,4 @@
-.amper/
 .idea/
-.gradle/
-/out/
 build/
 **/build/
 **/dist/

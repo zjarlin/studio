@@ -62,7 +62,7 @@
       "@iot-data/*": ["packages/biz/iot/iot-data/frontend/*"],
       "@iot-device/*": ["packages/biz/iot/iot-device/frontend/*"],
       // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
-      "@zjarlin/scada-evaluator/*": ["lib/biz/scada/src/main/resources/scada-runtime/*"],
+      "@zjarlin/scada-evaluator/*": ["packages/biz/scada/scada-evaluator/*"],
       "@scada-kernel/*": ["packages/biz/scada/scada-kernel/frontend/*"],
       "@scada-host/*": ["packages/biz/scada/scada-host/frontend/*"],
       "@scada-widgets/*": ["packages/biz/scada/scada-widgets/frontend/*"],

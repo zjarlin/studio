@@ -290,7 +290,7 @@ export async function postRowIn(session: DbSession, id: string | number): Promis
  */
 const POST_CONTRACT_MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../lib/system/foundation/src/main/resources/db/migration'
+  '../../../../../migrations/postgres/system/foundation'
     + '/R__lowcode_runtime_contract_lib_biz_system_foundation.sql',
 )
 

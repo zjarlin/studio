@@ -1,7 +1,10 @@
 name: CI
 # 说明：本工作流不再需要 PostgreSQL 服务容器 —— 构建期元数据代码生成已下线，
-# 运行时 CRUD 的回归用临时 SQLite 夹具（见 lib/common/crud/runtime-crud 的单测）。
+# 运行时 CRUD 的回归用临时 SQLite 夹具（见 packages/common/infra/runtime-crud 的单测）。
 # 正式部署仍连接 182 上的统一 postgres 实例。
+#
+# Kotlin 半边（`lib/`）已整体移出本仓，`standalone` / `embedded` 两个矩阵和
+# Java 那一套步骤随之删除：现在只剩一条 TS/Node 流水线。
 
 on:
   workflow_dispatch:
@@ -20,50 +23,13 @@ concurrency:
 
 jobs:
   quality:
-    name: Quality (${{ matrix.context }})
+    name: Quality
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        context:
-          - standalone
-          - embedded
     steps:
       - name: Check out source
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Prepare standalone or embedded workspace
-        id: workspace
-        shell: bash
-        env:
-          CONTEXT: ${{ matrix.context }}
-        run: |
-          if [[ "$CONTEXT" == "standalone" ]]; then
-            echo "source=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
-            echo "project=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          host="$RUNNER_TEMP/code-studio-host"
-          mkdir -p "$host"
-          git -C "$host" init -q -b main
-          git -C "$host" -c protocol.file.allow=always submodule add "$GITHUB_WORKSPACE" studio
-          git -C "$host/studio" checkout --detach "$GITHUB_SHA"
-          cp "$host/studio/libs.versions.toml" "$host/libs.versions.toml"
-          fixture="$GITHUB_WORKSPACE/.github/fixtures/embedded"
-          cp "$fixture/project.yaml" "$host/project.yaml"
-          cp -R "$fixture/sample" "$host/sample"
-          cp -R "$fixture/business" "$host/business"
-          echo "source=$host/studio" >> "$GITHUB_OUTPUT"
-          echo "project=$host" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v5
@@ -77,19 +43,7 @@ jobs:
           node-version: "22"
 
       - name: Install workspace dependencies
-        working-directory: ${{ steps.workspace.outputs.source }}
         run: pnpm install --frozen-lockfile
 
-      - name: Check Kotlin standalone project
-        if: matrix.context == 'standalone'
-        working-directory: ${{ steps.workspace.outputs.project }}
-        run: ./kotlin check
-
-      - name: Check Kotlin embedded project
-        if: matrix.context == 'embedded'
-        working-directory: ${{ steps.workspace.outputs.project }}
-        run: ./studio/kotlin build --project-dir=. -m sample
-
       - name: Test TypeScript utilities
-        working-directory: ${{ steps.workspace.outputs.source }}
         run: pnpm run test:openapi-workbench && pnpm run typecheck

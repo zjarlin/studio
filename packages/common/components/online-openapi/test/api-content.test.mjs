@@ -7,7 +7,7 @@ import { validateApiContent } from '../frontend/api-content.mjs'
 // scada 运行态的沙箱脚本是独立分发的 JS 资源（不能 import 本包），因此保留一份等价副本。
 // 在本仓里就逐条比对两份实现；本包单独发布、没有该文件时自动跳过，不影响独立使用。
 const SIBLING = fileURLToPath(
-  new URL('../../../../lib/biz/scada/src/main/resources/scada-runtime/assets.mjs', import.meta.url)
+  new URL('../../../../biz/scada/scada-evaluator/assets.mjs', import.meta.url)
 )
 const skip = existsSync(SIBLING) ? false : '未找到 scada 运行态副本（本包独立使用）'
 const scada = skip ? undefined : await import(SIBLING)
