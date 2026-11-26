@@ -5,9 +5,24 @@
  * 单文件 SQLite 走进程内 `ConcurrentHashMap`。这里保留**同一套语义**，
  * 因为「拿不到就立刻返回 null、由调用方翻成 400」是用户可见的行为
  * （`菜单目录正在同步，请重试`），不是实现细节。
+ *
+ * ## 2026-11-28：锁的实现改由 `Db` 提供
+ *
+ * 原先这把锁是一个**独立**的 DI token（宿主绑 `InProcessMenuCatalogLock`），
+ * 那意味着「换部署形态要换锁」只能靠人记住：多实例生产上忘了换，行为与单实例
+ * 开发环境**一模一样**，只在并发下表现成「同一个目录被同步了两遍」。
+ *
+ * 现在 {@link DatabaseMenuCatalogLock} 把 `tryLock` 转发给 `Db`：PostgreSQL 上是
+ * 真 advisory lock（跨进程），sql.js 上是进程内键集合 ——「用哪种锁」跟着
+ * 「连的是哪种方言」走，而方言本来就是装配层的一个决定。
+ *
+ * 这个包**不再导出** `InProcessMenuCatalogLock`：留着等于给下一个改这块的人两条都
+ * 「看起来能跑」的路。要替换锁的用例直接实现 {@link MenuCatalogLock}（一个方法）即可，
+ * 不必再借一个实现类。
  */
 
 import type { Token } from '@zjarlin/cordis-ext/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
 
 /**
  * 互斥执行；已被占用时返回 `null`。
@@ -22,31 +37,31 @@ export interface MenuCatalogLock {
 /**
  * `MenuCatalogLock` 在 DI 容器里的 token。
  *
- * 为什么它必须是**一个** token 而不是「在服务里 `new InProcessMenuCatalogLock()`」：
- * 这把锁的全部作用就是让两次并发同步互相看见。服务是 `@Single()`（同进程只有一个
- * 实例），所以两种写法在单实例部署下结果一样；但锁的**实现**是部署形态决定的
- * （单进程 / 将来多实例要换成跨进程锁），把它做成可绑定的一项，换实现时只动宿主
- * 装配处一行，`MenuCatalogService` 里不出现任何实现类的名字。
+ * 为什么仍然保留一个 token，而不是让 `MenuCatalogService` 直接调 `db.tryLock`：
+ * 用例要能绑一把「永远占用」的锁来验证 400 分支（`tests/di.test.ts`），
+ * 而真库上制造一次并发同步既慢又不稳。token 让「替换」保持一行，同时**实现**
+ * 只有一个（{@link DatabaseMenuCatalogLock}）—— 宿主的绑定也从
+ * `new InProcessMenuCatalogLock()` 变成 `new DatabaseMenuCatalogLock(db)`。
  *
  * 用 `Symbol.for` 而不是 `Symbol()`：`Symbol()` 在两次动态 import 之间会得到两个
  * 不同的值 —— 症状是「宿主绑定了、服务却解析不到」，与 `GRM_DB` 同一理由。
  */
 export const MENU_CATALOG_LOCK: Token<MenuCatalogLock> = Symbol.for('zjarlin.menu-catalog.lock')
 
-/** SQLite / 单实例部署用的进程内锁，行为与 Kotlin `InProcessDatabaseLock` 一致。 */
-export class InProcessMenuCatalogLock implements MenuCatalogLock {
-  private readonly held = new Set<string>()
+/** 本包需要的 `Db` 能力面：只有锁一位。 */
+export type MenuCatalogLockDbPort = Pick<Db, 'tryLock'>
+
+/**
+ * 真锁：转发给连接自己的 `tryLock`（见 `grm-db/contract.ts` 的 `DbConnection.tryLock`）。
+ *
+ * 收窄成 `Pick<Db, 'tryLock'>` 而不是整个 `Db`：这个类只做一件事，
+ * 收全量会让「它会不会偷偷读表」变成一个要读实现才能回答的问题。
+ */
+export class DatabaseMenuCatalogLock implements MenuCatalogLock {
+  constructor(private readonly db: MenuCatalogLockDbPort) {}
 
   async tryExecute<T>(key: string, block: () => Promise<T>): Promise<T | null> {
-    if (this.held.has(key)) {
-      return null
-    }
-    this.held.add(key)
-    try {
-      return await block()
-    } finally {
-      this.held.delete(key)
-    }
+    return await this.db.tryLock(key, block)
   }
 }
 

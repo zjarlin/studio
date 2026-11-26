@@ -34,8 +34,8 @@ export {
   validateMenuParentChange,
 } from './hierarchy.ts'
 export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
-export { InProcessMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './lock.ts'
-export type { MenuCatalogLock } from './lock.ts'
+export { DatabaseMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './lock.ts'
+export type { MenuCatalogLock, MenuCatalogLockDbPort } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
 export { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from './route.ts'
 export { UserReadService } from './service/user-read.ts'

@@ -3,7 +3,7 @@
  *
  * 宿主对这个子路径做**副作用 import** 即可，见 `backend-ts/scripts/bundle-controllers.ts`。
  * 四个 Controller 的服务依赖全部是 `@Single()` + `@inject(GRM_DB)`；
- * `MenuController` 另外要 `MENU_CATALOG_LOCK`（宿主绑定）。
+ * `MenuController` 另外要 `MENU_CATALOG_LOCK`（宿主绑定成 `DatabaseMenuCatalogLock`）。
  */
 export {
   DeptController,

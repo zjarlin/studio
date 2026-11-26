@@ -7,7 +7,7 @@ import {
   DeptReadService,
   DeptTreeWriteService,
   DeptWriteService,
-  InProcessMenuCatalogLock,
+  DatabaseMenuCatalogLock,
   MENU_CATALOG_LOCK,
   MenuCatalogService,
   MenuReadService,
@@ -113,7 +113,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const root = new Context()
   await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, handle.db)
-  root.di.bindInstance(MENU_CATALOG_LOCK, new InProcessMenuCatalogLock())
+  root.di.bindInstance(MENU_CATALOG_LOCK, new DatabaseMenuCatalogLock(handle.db))
   return { root, db: handle.db }
 }
 

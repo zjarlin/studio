@@ -3,7 +3,7 @@ import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import {
-  InProcessMenuCatalogLock,
+  DatabaseMenuCatalogLock,
   MenuCatalogService,
   stableMenuId,
   type MenuCatalog,
@@ -46,7 +46,7 @@ async function harness(): Promise<{
   const handle = await openSqlite()
   opened.push(handle)
   const db = handle.db
-  return { db, service: new MenuCatalogService(db, new InProcessMenuCatalogLock()) }
+  return { db, service: new MenuCatalogService(db, new DatabaseMenuCatalogLock(db)) }
 }
 
 /** 后台管理员改了某行（等价 Kotlin 的 `client.save(SystemMenu { … })`）。 */
@@ -379,13 +379,14 @@ describe('目录校验与并发', () => {
     const handle = await openSqlite()
     opened.push(handle)
     const db = handle.db
-    // 两个 service 共享同一把锁，模拟同一进程里的两个并发请求。
-    const lock = new InProcessMenuCatalogLock()
-    const first = new MenuCatalogService(db, lock)
-    const second = new MenuCatalogService(db, lock)
+    // 两个 service 各持一把锁对象，但**锁本身跟着 `db` 走**：同一个 `Db` 就是同一把锁，
+    // 这正是生产里同进程两个并发请求的样子（每请求一个 service 实例）。
+    const first = new MenuCatalogService(db, new DatabaseMenuCatalogLock(db))
+    const second = new MenuCatalogService(db, new DatabaseMenuCatalogLock(db))
 
     let release: () => void = () => {}
-    const holding = lock.tryExecute('system-menu-catalog', () => new Promise<void>((resolve) => {
+    // 用 `db.tryLock` 直接占住键 —— 与 `DatabaseMenuCatalogLock` 转发的是同一个入口。
+    const holding = db.tryLock('system-menu-catalog', () => new Promise<void>((resolve) => {
       release = resolve
     }))
 

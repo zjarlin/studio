@@ -110,7 +110,8 @@
   靠 404/401 的差别把端点表读出来。
 - [backend/access.ts](backend/access.ts) / [backend/parameters.ts](backend/parameters.ts)：
   REST 路由共用的准入判定与入参解析（文案是契约，分散写必然漏改）。
-- [backend/lock.ts](backend/lock.ts)：`MenuCatalogLock` 与 `InProcessMenuCatalogLock`。
+- [backend/lock.ts](backend/lock.ts)：`MenuCatalogLock` 端口、`DatabaseMenuCatalogLock`（转发 `Db.tryLock`）
+  与 `supportsRowLock(dialect)`。锁的能力面只有一位，宿主绑 `new DatabaseMenuCatalogLock(grmDb)`。
 
 ## 维护规则
 
@@ -219,12 +220,16 @@
 - **菜单编号对外一律十进制字符串。** 主键是 BIGINT（真库里有 `9000000000021`），
   JSON number 在 2^53 以上丢精度，而 `el-tree` 的 `node-key` 拿它做等值比较。
   `id` 上限是 `Number.MAX_SAFE_INTEGER`，不是 int32。
-- **互斥目前是进程内锁**（`InProcessMenuCatalogLock`）。Kotlin 在 PostgreSQL 上走会话级
-  advisory lock；TS 侧做不到是因为 `grm-db` 的驱动契约没有「连接专属锁」，而 advisory lock
-  必须绑同一会话（在 `transaction()` 里另开语句会锁在池化连接上、事务结束不一定释放）。
-  影响仅限多实例共用同一 PG：不会损坏数据（各自事务整行覆盖），但后提交者赢、
-  `applied` 可能落后一轮。修法是在 `MenuCatalogDbConnection` 加 `tryAdvisoryLock(key)`
-  由 postgres 驱动实现，**不要**在服务里分支方言。
+- **互斥跟着方言走，不在服务里分支方言。** `DatabaseMenuCatalogLock` 只转发
+  `Db.tryLock(key, block)`：PostgreSQL 上是会话级 advisory lock（跨进程），sql.js 上是按
+  **库句柄**分的进程内键集合。想改锁的行为去 `grm-db` 的驱动，不要在本包加第二份实现，
+  也不要在 `service.ts` 里写 `if (dialect === 'postgres')`。
+  - 为什么必须绑专属会话：会话级 advisory lock 挂在**连接**上。在 `transaction()` 里另发一条
+    `pg_try_advisory_lock` 会把锁留在归还池的那条连接上 —— 第一次成功、之后永久拿不到。
+  - 为什么是「拿不到就 `null`」而不是排队：同步要整表读写，等待会把一次并发变成长事务排队；
+    用户可见行为是 `菜单目录正在同步，请重试`（400），这是契约不是实现细节。
+  - `MENU_CATALOG_LOCK` token 留着的唯一用途是用例绑一把「永远占用」的假锁验证 400 分支；
+    **实现只有一个**。
 - **`component` / `componentName` 永远取源码**，人工覆盖在这两列上没有意义（改了也访问不到）。
 - **声明里消失的菜单只停用，不删。** 有子菜单的重复行也不动——只删授权不删菜单会留下
   点不开的空壳，连带删子树等于替用户做了他没要求的破坏。

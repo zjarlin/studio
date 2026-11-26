@@ -134,13 +134,14 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 ```ts
 import {
-  DeptReadService, DeptTreeWriteService, DeptWriteService, InProcessMenuCatalogLock,
+  DatabaseMenuCatalogLock,
+  DeptReadService, DeptTreeWriteService, DeptWriteService,
   MenuCatalogService, MenuReadService, MenuTreeWriteService, MenuWriteService,
   RoleReadService, RoleWriteService,
   deptRouteApp, menuRouteApp, roleRouteApp,
 } from '@zjarlin/system-user-ui/backend'
 
-const catalog = new MenuCatalogService(db, new InProcessMenuCatalogLock())   // db 只需满足 MenuCatalogDbConnection
+const catalog = new MenuCatalogService(db, new DatabaseMenuCatalogLock(db))   // db 只需满足 MenuCatalogLockDbPort（一位 tryLock）
 const menus = new MenuReadService(db)
 const dept = new DeptReadService(db)
 const roles = new RoleReadService(db)
@@ -173,15 +174,15 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 - **保活**：声明里消失的菜单只停用（`status=0, visible=false`），不删；目录若还有未声明的旧孩子
   就继续保活，否则侧栏会留下点不开的空壳。重装时覆盖仍在，`reset` 才清空。
 
-### 与 Kotlin 的三处差异
+### 与 Kotlin 的差异
 
-1. **互斥降级为进程内锁**。Kotlin `DatabaseLock` 在 PostgreSQL 上走会话级 advisory lock（跨进程），
-   单文件 SQLite 走 `ConcurrentHashMap`。TS 侧目前只有后者：`grm-db` 的驱动契约只暴露
-   `query` / `transaction`，没有「拿连接专属锁」这一概念，而 advisory lock 必须绑在同一个会话上
-   （在 `transaction()` 里另开语句去 `pg_try_advisory_lock` 会锁在池化连接上、事务结束不一定释放）。
-   影响仅限多实例共用同一 PostgreSQL 的场景：并发同步不会损坏数据（各自事务里整行覆盖），
-   但后提交者赢、`applied` 可能落后一轮。修法是在 `MenuCatalogDbConnection` 增加
-   `tryAdvisoryLock(key)` 由 postgres 驱动实现，**不要**在服务里分支方言。
+1. **互斥的语义与 Kotlin 一致，实现落在 `grm-db`**。Kotlin `DatabaseLock` 在 PostgreSQL 上走
+   会话级 advisory lock（跨进程），单文件 SQLite 走进程内表。TS 侧同一套语义由
+   `Db.tryLock(key, block)` 提供（`grm-db/backend/contract.ts`）：PostgreSQL 取专属会话 +
+   `pg_try_advisory_lock`，sql.js 按库句柄持一份键集合。`DatabaseMenuCatalogLock` 只是把
+   这位能力转发给 `Db` —— 「用哪种锁」跟着「连的是哪种方言」走，服务里**不分支方言**。
+   仍然保留 `MENU_CATALOG_LOCK` token 的唯一理由是：用例需要绑一把「永远占用」的假锁来验证
+   400 分支，而在真库上制造一次并发同步既慢又不稳。
 2. **`MenuOverrides`（`CrudMutationSpi`）未迁移**。Kotlin 把后台表单提交转成人工覆盖是靠
    `afterUpdate` / `afterUpsert` 钩子，挂在 CRUD 事务里。TS 侧没有 CRUD 生命周期 SPI，
    所以「管理员在视图管理页改一行 → 记成覆盖」这一段仍由 JVM 侧或人工编辑承担；

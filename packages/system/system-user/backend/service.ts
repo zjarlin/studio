@@ -138,9 +138,11 @@ export class MenuCatalogService implements MenuCatalogApi {
    *   updates, and 10 more.
    * ```
    *
-   * 锁从 {@link MENU_CATALOG_LOCK} 取而不是在这里 `new InProcessMenuCatalogLock()`：
-   * 换部署形态（多实例要跨进程锁）时只改宿主的一行绑定，本文件不认识任何实现类。
-   * 两条都由 `tests/service.test.ts` 的容器装配用例守着。
+   * 锁从 {@link MENU_CATALOG_LOCK} 取而不是在这里 `new` 一个实现：
+   * 实现只有 `DatabaseMenuCatalogLock` 一个（转发给 `GRM_DB.tryLock`，于是
+   * 「PostgreSQL 跨进程 / sql.js 进程内」跟着方言走），保留 token 只是为了让用例
+   * 能绑一把「永远占用」的锁来验证 400 分支 —— 在真库上制造并发同步既慢又不稳。
+   * 两条都由 `tests/service.test.ts` 与 `tests/di.test.ts` 守着。
    */
   constructor(
     @inject(GRM_DB) private readonly db: MenuCatalogDbConnection,
@@ -445,7 +447,7 @@ export class MenuCatalogService implements MenuCatalogApi {
       // 迁移时这条**拆成两步**（读候选 → 写差集）：端口没有「跨行复制」入口，
       // 而手工拼 `insert … select …` 会把表名/列名写回功能包。代价是多一次往返；
       // 原来那条语句的「读快照与写差集之间无窗口」这一点由**本函数所在的事务**
-      // 兜住 —— 整批同步在一个事务里，窗口对并发同步不可见（`MenuCatalogLock`
+      // 兜住 —— 整批同步在一个事务里，窗口对并发同步不可见（`DatabaseMenuCatalogLock`
       // 也保证同一实例不会同时跑两次）。台账记了这一条权衡。
       const mappings = await this.db
         .selectsIn<MappingRow>(session, MAPPING_MODEL, ['roleId'])
@@ -595,7 +597,7 @@ export class MenuCatalogService implements MenuCatalogApi {
    *
    * 实际影响被两条已有的保护吃掉：
    *
-   * 1. 整批同步在**一个事务**里（`synchronize()` 外面还有 `MenuCatalogLock`），
+   * 1. 整批同步在**一个事务**里（`synchronize()` 外面还有 `DatabaseMenuCatalogLock`），
    *    并发的第二次同步拿不到锁会 400；能并发的只有「人工编辑与同步」，
    *    而那正是 `Overrides` 存在的理由 —— 覆盖值在下一轮同步里被 `captureOverrides`
    *    重新捕获，不会被覆盖掉；
