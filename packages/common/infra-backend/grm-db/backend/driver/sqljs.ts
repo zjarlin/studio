@@ -160,6 +160,15 @@ function sqlValueOf(value: unknown): unknown {
 }
 
 /**
+ * 每个内存库一份「已被占用的锁键」。
+ *
+ * 见 `connectionOn()` 里 `tryLock` 的注释：按**库句柄**分而不是按连接对象分，
+ * 因为 `withNaming()` 会再造一个连接共享同一份库。`WeakMap` 让用例里那些
+ * 用完即弃的内存库不留下任何引用。
+ */
+const sqlJsLocks = new WeakMap<SqlJsDatabase, Set<string>>()
+
+/**
  * sql.js 方言：**连接 + ts-grm 客户端 + 文件落盘**的唯一实现。
  *
  * 与 PostgreSQL 驱动的差别只有「连接资源怎么来」：这里没有池，只有一份内存库，
@@ -288,6 +297,37 @@ function connectionOn(input: {
 
     sqlJsDatabase: () => database,
     ...(persist === undefined ? {} : { persist }),
+
+    /**
+     * 单文件嵌入式库的互斥：进程内的键集合，语义与 Kotlin `InProcessDatabaseLock`
+     * 逐条一致（**不等待**，已占用就 `false`）。
+     *
+     * 两个细节：
+     *
+     * 1. 键集合按**库句柄**分（`WeakMap`），不是按连接对象。`withNaming()` 会再造
+     *    一个连接对象共享同一份库 —— 各持一份集合时，同一进程里两个视图能同时
+     *    拿到同一把键，而它们写的是同一份数据。按库句柄分才与「这个库只有一个写者」
+     *    这件事对齐。
+     * 2. 用 `WeakMap` 而不是模块级 `Map`：用例里每个 case 都新建一份内存库，
+     *    强引用会让它们全部泄漏到进程结束；而键是库实例，库被回收时集合自然消失。
+     *
+     * 为什么这里能做、PG 那边必须走真 advisory lock：sql.js 是单文件嵌入式库，
+     * 本进程就是它唯一的写者。多实例部署不会用这个方言 —— 那时候用 PostgreSQL。
+     */
+    async tryLock<T>(key: string, block: () => Promise<T>): Promise<T | null> {
+      let held = sqlJsLocks.get(database)
+      if (held === undefined) {
+        held = new Set<string>()
+        sqlJsLocks.set(database, held)
+      }
+      if (held.has(key)) return null
+      held.add(key)
+      try {
+        return await block()
+      } finally {
+        held.delete(key)
+      }
+    },
 
     /**
      * 同一份内存库上的另一个标识符策略视图。

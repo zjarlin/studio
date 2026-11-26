@@ -177,6 +177,44 @@ export interface DbConnection {
    * 不实现就是「无需验证」。
    */
   ping?(): Promise<void>
+  /**
+   * 跨进程互斥执行：拿到锁跑完 `block` 并返回它的结果，**拿不到立刻返回 `null`**。
+   *
+   * ## 为什么这是连接的能力，而不是某个功能包的私有实现
+   *
+   * 「同一时刻只有一个实例做这件事」在 Kotlin 侧是 `DatabaseLock` 一个端口，
+   * 它有**两份**实现：PostgreSQL 走 `pg_try_advisory_lock`（跨进程），单文件 SQLite
+   * 走进程内 `ConcurrentHashMap`。TS 侧原先只有后者，而把前者的缺席记成
+   * 「影响仅限多实例：后提交者赢」低估了它 —— IoT 采集 tick 与保留期清理
+   * 都靠这把锁选主，两个实例同时跑就是**重复轮询、重复落库**，不是「谁赢」。
+   *
+   * ## 为什么不能靠 `transaction()` 里的语句凑出来
+   *
+   * advisory lock 绑在**会话**上。`transaction()` 里另发一句
+   * `pg_try_advisory_lock()` 会锁在一个池化连接上：事务结束（COMMIT/ROLLBACK）时
+   * 会话级锁不释放，那条连接被归还池里，锁就挂在一个「谁也说不清下次谁用」的
+   * 连接上 —— 症状是「第一次跑成功，之后每次都拿不到锁」。所以实现必须能要到
+   * **一条专属会话**并在 `finally` 里归还。
+   *
+   * PG 实现取会话级（`pg_try_advisory_lock` / `pg_advisory_unlock`）而不是事务级：
+   * `block` 里要跑多久、要不要自己开事务由调用方决定（Kotlin 的
+   * `AssemblyRuntime` 是一个 while 循环跑到底，根本没有「一个事务」的边界）。
+   *
+   * ## sql.js 为什么也实现它
+   *
+   * 单文件嵌入式库只有一个写者，进程内 Set 就够 —— 但**要在这里给**，不能让
+   * 每个功能包各写一份 `InProcessXxxLock`。那样一来「换部署形态要改哪」变成
+   * 「找全所有 XxxLock」，而漏掉一处的症状是某个后台任务在多实例下静默重复执行。
+   *
+   * `block` 的返回值原样透出（Kotlin `DatabaseLock.tryExecute` 也是 `T?`）：
+   * 「拿到锁之后还要跑一次同步并返回受影响行数」是主要用法
+   * （`MenuCatalogService.synchronize`），只给 `boolean` 会逼调用方在闭包里
+   * 再挂一个外部变量 —— 而那正是「忘了在没拿到锁时读它」的来源。
+   *
+   * 不实现这个成员的第三方驱动在调用时会得到一条明确的装配错误，而不是静默
+   * 「当作拿到锁了」。
+   */
+  tryLock?<T>(key: string, block: () => Promise<T>): Promise<T | null>
   /** 关闭连接；sql.js 配置了文件位置时，关闭前先完成最后一次持久化。 */
   close(): Promise<void>
 }

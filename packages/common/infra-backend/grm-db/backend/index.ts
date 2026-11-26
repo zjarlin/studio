@@ -1157,6 +1157,47 @@ export class Db extends Service {
     await this.connection(driver).ping?.()
   }
 
+  /**
+   * 跨进程互斥执行：拿到锁跑完 `block` 返回它的结果，拿不到立刻返回 `null`。
+   *
+   * 这一位是 `DbConnection.tryLock` 的**薄转发**，存在的理由是「功能包不该知道
+   * 方言」：调用方只写 `db.tryLock('iot.assembly.runtime', () => tick())`，
+   * PostgreSQL 上是会话级 advisory lock（跨进程），sql.js 上是进程内键集合。
+   * 两个方言的语义一致（都不等待、都在 `finally` 里释放），差别只在作用范围 ——
+   * 而作用范围正是部署形态决定的，不是业务判据。
+   *
+   * ## 为什么不是「注入一个锁服务」
+   *
+   * 原先 `MenuCatalogLock` 是一个单独的 DI token，宿主绑 `InProcessMenuCatalogLock`
+   * 就完事。那条路的问题是**锁的实现与数据库脱钩**：换成 PostgreSQL 多实例部署时，
+   * 宿主仍然绑着进程内锁，而「宿主忘了换」这种漏配在单实例开发环境里完全看不出来
+   * （行为与之前一模一样），只在多实例生产上表现为「同一个任务跑了两遍」。
+   *
+   * 放进 `Db` 之后，「锁的实现」跟着「连接是哪种方言」走，而方言本来就是装配层的
+   * 一个决定 —— 少一个可以忘掉的东西。
+   *
+   * ## 驱动不实现 `tryLock` 时为什么**抛错**
+   *
+   * 静默放行（当作拿到锁）会让「一轮采集」在多实例下静默重复执行，而重复落库
+   * 是不可逆的（历史表里多一批重复样本）。抛错会让漏配在启动后的第一次调用就现形。
+   */
+  async tryLock<T>(key: string, block: () => Promise<T>, driver?: string): Promise<T | null> {
+    const connection = this.connection(driver ?? this.config.driver)
+    const lock = connection.tryLock
+    if (lock === undefined) {
+      throw new Error(
+        `grm-db: 驱动 "${connection.driver}" 没有实现 tryLock，无法提供跨进程互斥。`
+        + '请改用实现了该成员的驱动（postgres / sqljs 都已实现）。',
+      )
+    }
+    // `lock` 是从驱动对象上摘下来的泛型方法，`call` 会丢掉类型参数（TS 无法把
+    // `T` 从 `block` 推到 `call` 的返回值上），所以这里显式收窄一次。
+    // 不做类型断言就没有返回值可用 —— 而「拿到了锁却拿不到 block 的结果」正是
+    // 这条端口存在的理由。
+    const run = lock as (key: string, block: () => Promise<T>) => Promise<T | null>
+    return await run.call(connection, key, block)
+  }
+
   /** 重新生成过滤器快照并重建客户端（模型集合变化后调用）。 */
   async refreshFilters(): Promise<void> {
     // 最后一个模型已卸载：没有可建的快照，走「作废」而不是「重建」。

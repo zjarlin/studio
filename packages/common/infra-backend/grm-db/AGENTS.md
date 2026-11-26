@@ -91,6 +91,33 @@ zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location`
 两者都保留：码更精确，文案兜住别的 SQLite 实现。用例断言要断**分类结果 + 文案**，
 不要去断 `code` —— 那是在断上游版本，换机就红。
 
+## `tryLock`：跨进程互斥是**连接**的能力，不是注入进来的服务
+
+`DbConnection.tryLock?<T>(key, block): Promise<T | null>` 与 `Db.tryLock(key, block, driver?)`
+是这条能力的唯一入口。签名与 Kotlin `DatabaseLock.tryExecute` 的 `T?` 同形：
+
+- **`null` 表示没拿到锁**，所以 `0` / `''` / `false` 都是合法结果。
+  写成 `if (!result)` 的调用方会把「拿到锁但结果是 0」误判成落选。
+- **不等待**。等待会把一次并发变成长事务排队，而这类锁的用途（整表同步、采集选主）
+  本来就该「要么我跑、要么你跑」。
+- 驱动没实现时 `Db.tryLock` **抛错**，不静默放行 —— 静默放行的后果是多实例下
+  同一个任务跑两遍，而重复落库不可逆、排查时只能靠对数。
+
+两种方言的实现要点（都是踩过的）：
+
+| 方言 | 必须 | 否则 |
+| --- | --- | --- |
+| PostgreSQL | 取**专属会话**（`pool.connect()`）再 `pg_try_advisory_lock`，`finally` 里 unlock + `release()` | ① 在 `transaction()` 里另发语句：锁留在**归还池**的连接上，第一次成功、之后永久拿不到；② 少 `release()`：第 `max+1` 次挂到 `connectionTimeoutMillis` |
+| sql.js | 键集合按**库句柄**分（`WeakMap<SqlJsDatabase, Set<string>>`） | 按连接对象分会允许 `withNaming()` 造出的第二个视图同时进同一把锁 |
+
+用例在 `tests/lock.test.ts`（8 条）：PG 那半条用两条**独立** `Db`（各自一个池）= 两个实例，
+是真跨进程证据；sql.js 那半条只写「同库的两个视图」，**不要**当成跨进程证据 ——
+把它伪装成跨进程证明会让下一个人以为「桌面交付也有跨实例保护」。
+
+想加「长期当选」的语义（`while (isActive) { … }` 那种）不要在这里加循环：
+用 `@zjarlin/iot-assembly-ui/backend/worker` 的 `LeaderLoop`，它把
+「持锁跑完 block」翻译成「当选 → setup → run → 退位重试」。
+
 ## 与 `system-database` 的分工
 
 | 阶段 | 谁 | 用什么 |
@@ -124,7 +151,9 @@ zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location`
   每个用例自己建/清表。**并行会话会互相 drop 库**：手工验证请换独立库名，别用
   `wt_grm_db_test` / `wt_grm_save_test`。
 - `bun test tests` 跑全量，`bun test tests/save` 只跑写侧。
-- PG 用例默认**跳过**，显式给 `TS_PG_URL` 才连库：
-  `TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun test tests`。
-  本机实测：无 env **123 pass / 6 skip / 0 fail**（28 文件），有 env
-  **129 pass / 0 fail / 1235 expect()**。**同一条命令不要并发跑两份**。
+- 两组用例的门控**不一样**，别混：
+  - `tests/connection/postgres.test.ts` 那组默认**跳过**，显式给 `TS_PG_URL` 才连库。
+  - 其余双方言用例（`read` / `select` / `lock` …）走 `tests/support/harness.ts`，
+    **无条件**连 `127.0.0.1:55432`：它们本地跑不了就直接红，而不是静默少一半覆盖。
+     本机实测：无 env **131 pass / 6 skip / 0 fail**（29 文件），
+     有 env **137 pass / 0 fail / 1255 expect()**。**同一条命令不要并发跑两份**。

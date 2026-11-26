@@ -156,6 +156,50 @@ function connectionOnPool(input: {
       })
     },
 
+    /**
+     * 跨进程互斥：拿一条**专属会话**跑 `pg_try_advisory_lock`，跑完解锁并归还。
+     *
+     * 三条都必须照这个次序，每一条都对应一个真实故障：
+     *
+     * 1. **必须 `pool.connect()` 取专属会话**，不能用 `pool.query()`。会话级
+     *    advisory lock 绑在持有它的那条连接上；`pool.query()` 每次可能给不同连接，
+     *    锁于是在一条「下次谁也说不清是谁」的连接上，而这个池只有 `max` 条连接时
+     *    第 `max+1` 次调用必然拿不到锁 —— 症状是「前几次成功，之后一直 false」。
+     * 2. **`try` 语义**（`pg_try_advisory_lock` 而不是 `pg_advisory_lock`）：
+     *    拿不到要立刻返回 `false`。等待会把「本轮跳过」变成长事务排队，
+     *    而调用方（采集 tick、保留期清理）下一轮本来就会再来。
+     * 3. **`finally` 里必须解锁并 `release()`**。少解锁会让这条连接带着锁回到池里，
+     *    此后任何拿同一键的调用都失败；少 `release()` 会泄漏连接，第 `max` 次之后
+     *    `connect()` 永久挂住（`connectionTimeoutMillis` 到了才报错）。
+     *
+     * 键用 `hashtextextended(key, 0)` 映射成 bigint，与 Kotlin `PostgresAdvisoryLock`
+     * 逐字一致（PG 14+ 才有；本仓生产是 PG 15，实测可用）。键走 `$1` 绑定而不是
+     * 拼进 SQL：键里常带租户号，拼接会把「来自请求的值」变成一次注入面。
+     */
+    async tryLock<T>(key: string, block: () => Promise<T>): Promise<T | null> {
+      const session = await pool.connect()
+      try {
+        const locked = await session.query<{ locked: boolean }>(
+          'SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',
+          [key],
+        )
+        if (locked.rows[0]?.locked !== true) return null
+        try {
+          return await block()
+        } finally {
+          // 解锁失败不覆盖 `block` 抛出的原始错误：那时用户的堆栈更有用，
+          // 而锁会随 `release()` 之后连接的回收一起消失（会话结束即释放）。
+          try {
+            await session.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', [key])
+          } catch {
+            // 见上。
+          }
+        }
+      } finally {
+        session.release()
+      }
+    },
+
     /** 启动门禁：池是惰性的，这一句才真正验证连接串与认证。 */
     async ping() {
       await pool.query('SELECT 1')
