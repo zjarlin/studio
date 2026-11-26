@@ -81,7 +81,7 @@ Cordis 要到当前微任务队列跑完才启动它们；`mount()` 抢在这些
 本地可跑静态核对、下面这条类型检查与宿主的顶栏浏览器验收（依赖已在 `ui/node_modules`、`studio/node_modules`）；生产打包在 182 TeamCity 执行。建议验证：
 
 ```bash
-cd studio/packages/common/plugin-market
+cd studio/packages/common/infra-ui/plugin-market
 pnpm typecheck
 ```
 

@@ -2,7 +2,7 @@ import type {
     CanvasPlugin,
     PropertyContribution,
     SymbolPlugin
-} from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+} from '@zjarlin/canvas-kernel/plugin/types'
 import ActionButton from './ActionButton.vue'
 import AssetForm from './AssetForm.vue'
 import CategoryTree from './CategoryTree.vue'

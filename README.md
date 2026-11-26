@@ -63,7 +63,7 @@ modules:
 
 Studio 不再附带元数据库、代码生成器或源码生成构建插件。针对已有表的运行时 CRUD
 由 `lib/common/crud/runtime-crud` 提供（受信后端登记 Avue 配置；
-浏览器页面来自 `packages/common/runtime-crud`），且只支持 PostgreSQL 与 SQLite。
+浏览器页面来自 `packages/common/infra/runtime-crud`），且只支持 PostgreSQL 与 SQLite。
 
 ## 仓库开发
 
@@ -84,12 +84,12 @@ CI 既作为独立检出运行 Kotlin 检查与 TypeScript 工具检查，也作
 - `packages/{biz,system,common}`：可复用的前端包，按业务、系统、公共三类划分。
 - `lib/common/metadata/metadata-core`：JVM/Wasm 共享的 API 契约与纯 LSI 元数据。
 - `lib/common/lsi` 与各功能目录：运行时 LSI 契约（路由/契约快照、校验规则）以及内嵌服务端。没有独立的开发宿主模块：接口在运行时从 `/v3/api-docs` 读取，导入页面/接口库后在画布上绑定。
-- `lib/common/crud/runtime-crud` + `packages/common/runtime-crud`：运行时元数据 CRUD。一个界面页面就是一行
+- `lib/common/crud/runtime-crud` + `packages/common/infra/runtime-crud`：运行时元数据 CRUD。一个界面页面就是一行
   `runtime_resource(code, definition)`，其 `definition` 是 Avue 原生 `option`；后端对已有表执行
   参数化 JDBC。只支持 PostgreSQL 与 SQLite。
 - `build-tools`：**已于 2026-11-13 移除**，与整条代码生成链一并删除
   （`source-generation`、`dto-analysis`、`web-ui`）。不要在这里重新引入编译器插件。
 - `packages/common/cli`：**已于 2026-11-14 移除**，与工作区脚手架 CLI
   （`init` / `add app` / `generate pipeline`）、其管理端外壳与桌面宿主模板，以及 npm 发布流程一并删除。
-- `packages/common/openapi-workbench`：与框架无关的 OpenAPI 检查与 TypeScript 生成工具。
-- `packages/common/permission-meta`：Vue 3 构建期 `v-meta` 收集器，产出树形权限元数据文件，并把稳定 id 注入运行时的 `v-permission-meta` 指令。
+- `packages/common/infra-backend/openapi-workbench`：与框架无关的 OpenAPI 检查与 TypeScript 生成工具。
+- `packages/common/infra-ui/permission-meta`：Vue 3 构建期 `v-meta` 收集器，产出树形权限元数据文件，并把稳定 id 注入运行时的 `v-permission-meta` 指令。

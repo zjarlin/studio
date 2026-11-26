@@ -1,0 +1,17 @@
+{
+  "name": "@zjarlin/scada-resource",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态素材资源包：从 tool.savehmi.com 采下的 SVG 图元与 GLB 设备模型，按站点原始分类落盘，manifest.json 逐条记录原始 URL 与 sha256；只放素材文件，不含代码。",
+  "license": "Apache-2.0",
+  "exports": {
+    "./manifest.json": "./manifest.json",
+    "./svgo/*": "./svg/*",
+    "./glb/*": "./glb/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "check": "node ../../../scripts/scada-resource/fetch.mjs --check"
+  }
+}

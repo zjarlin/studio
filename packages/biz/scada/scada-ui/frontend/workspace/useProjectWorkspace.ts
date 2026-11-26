@@ -29,6 +29,7 @@ import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/inde
 import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
 import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
+import { SCREEN_PRESETS, buildScreenScene, isScreenPreset } from './screen-preset.mjs'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen.ts'
 
@@ -132,7 +133,9 @@ export function useProjectWorkspace(
         action: 'viewCreate' as DialogAction,
         id: '',
         name: '',
-        template: 'drawing'
+        template: 'drawing',
+        // 新建画面的初始图纸（空白 / 16:9 驾驶舱 / 9:16 竖屏），见 `screen-preset.mjs`。
+        preset: 'blank'
     })
     let revision = 0
     const dialogBusy = computed(() => busy.value)
@@ -447,6 +450,7 @@ export function useProjectWorkspace(
         form.id = view?.id ?? ''
         form.name = view?.name ?? ''
         form.template = 'drawing'
+        form.preset = 'blank'
         nameError.value = ''
         dialogVisible.value = true
     }
@@ -470,10 +474,18 @@ export function useProjectWorkspace(
                     name,
                     template
                 })
+                const created = chooseView(viewState, viewState.viewId)
+                // 预设不是空白时再补一次 `save-drawing`：`create` 只建一份 1440×900 的空图，
+                // 想建大屏就必须把尺寸和分区写进图纸。两条动作都是既有的，没有新端点。
+                const preset = isScreenPreset(form.preset) ? form.preset : 'blank'
+                const saved =
+                    preset === 'blank' || !created
+                        ? viewState
+                        : await applyPresetToView(created, buildScreenScene(preset))
                 return {
                     projectState,
-                    viewState,
-                    selectedId: chooseView(viewState, viewState.viewId),
+                    viewState: saved,
+                    selectedId: chooseView(saved, created),
                     selectedTool: 'drawing'
                 }
             },
@@ -538,6 +550,25 @@ export function useProjectWorkspace(
         form.name = selectedView.value?.name ? selectedView.value.name + ' 模板' : ''
         nameError.value = ''
         dialogVisible.value = true
+    }
+
+    /**
+     * 把预设图纸写进刚建好的画面。
+     *
+     * 复用 `read-drawing` → `save-drawing` 两步：`create` 只建一份默认尺寸的空图，
+     * 尺寸与分区都要通过保存图纸落库（`withDrawingContent` 会按 `scene.width/height`
+     * 同步 `profile`）。不另开「按尺寸建画面」的端点 —— 那条路只有建设时会用，
+     * 却要在桌面 IPC、浏览器网关、Kotlin 侧各实现一遍。
+     */
+    async function applyPresetToView(viewId: string, document: DrawingScene): Promise<ScadaViewState> {
+        const read = await desktop!.scadaViews({ action: 'read-drawing', id: viewId })
+        if (!read.revision) throw new Error(t('scada.viewUnavailable'))
+        return desktop!.scadaViews({
+            action: 'save-drawing',
+            id: viewId,
+            expectedRevision: read.revision,
+            document
+        })
     }
 
     // 从工程内模板新建画面（白皮书 §5.7.9 窗口复用）。
@@ -927,6 +958,7 @@ export function useProjectWorkspace(
         enterRuntime,
         exitRuntime,
         dialogVisible,
+        screenPresets: SCREEN_PRESETS,
         templates,
         hasLegacyTemplates,
         nameError,

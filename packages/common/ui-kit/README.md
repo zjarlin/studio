@@ -7,7 +7,9 @@
 
 本包只放与业务数据源无关的通用组件。组件名描述能力，不描述数据来源：`OptionSelect`（选项下拉）、`TagList` / `EnumTag`（标签列表），而不是 `DictSelect`、`DictTag`。业务特化接口（字典、用户、部门、租户等）必须放在 `system` / `biz` / 功能包，以薄包装复用本包组件，并按 [`vue-component-convention.md`](../../vue-component-convention.md) 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。
 
-存量 `DictSelect`、`DictTag` 是历史特化名，当前保留兼容导出；新增代码不得再在 `common` 层引入业务名，触碰这两个组件时按规范拆为 `OptionSelect` / `TagList` + 业务层包装，不保留第二套实现。
+`DictTag` 与 `DictSelect` 已按这条规范落到业务层：它们都读字典 store，所以现在住在
+`@zjarlin/system-dict-ui`（`/DictTag.vue`、`/DictSelect.vue`），本包不再导出。
+通用下拉 `OptionSelect` 仍待补；在那之前，本包不提供任何以 `dictType` 为参数的组件。
 
 ## 组件分层
 
@@ -43,12 +45,11 @@
 | [`Cropper`](./frontend/components/cropper/README.md) | `@ui-kit/components/cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
 | [`Descriptions`](./frontend/components/descriptions/README.md) | `@ui-kit/components/descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
 | [`Dialog`](./frontend/components/dialog/README.md) | `@zjarlin/ui-kit/components/dialog` | 受控弹窗 |
-| [`DictTag`](./frontend/components/dict-tag/README.md) | `@zjarlin/ui-kit/components/dict-tag` | 字典标签（历史特化名，迁移中；通用目标 `TagList` / `EnumTag`） |
 | [`Drawer`](./frontend/components/drawer/README.md) | `@zjarlin/ui-kit/components/drawer` | 抽屉 |
 | [`Editor`](./frontend/components/editor/README.md) | `@ui-kit/components/editor` | 富文本编辑器（wangEditor）；语言与上传令牌走宿主端口 |
 | [`Error`](./frontend/components/error/README.md) | `@zjarlin/ui-kit/components/error` | 403/404/500 错误页视觉 |
 | [`Form`](./frontend/components/form/README.md) | `@ui-kit/components/form` | 声明式表单容器（schema → Element Plus） |
-| [`FormCreate`](./frontend/components/form-create/README.md) | `@ui-kit/components/form-create` | form-create 自定义字段：`useApiSelect` 与 `DictSelect` |
+| [`FormCreate`](./frontend/components/form-create/README.md) | `@ui-kit/components/form-create` | form-create 接口字段 `useApiSelect`（字典字段在 `system-dict`） |
 | [`FormDialog`](./frontend/components/form-dialog/README.md) | `@ui-kit/components/form-dialog/FormDialog.vue` | 弹窗 + schema 表单 + 校验 + 增改提交 |
 | [`Icon`](./frontend/components/icon/README.md) | `@ui-kit/components/icon` | 图标组件；图标集与解析在 `@ui-kit/components/icon/icons` |
 | [`IconSelect`](./frontend/components/icon-select/README.md) | `@zjarlin/ui-kit/components/icon-select` | 图标选择器 |
@@ -65,9 +66,23 @@
 | [`UploadFile`](./frontend/components/upload-file/README.md) | `@ui-kit/components/upload-file` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 | [`XButton`](./frontend/components/x-button/README.md) | `@ui-kit/components/x-button` | 带前后图标的按钮与 `XTextButton` |（点组件名进各自 README：props、用法与真实渲染截图都在组件目录里。）
 
-另含 `utils/*`（`is`、`propTypes`、`id`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、
-`hooks/useForm`、`hooks/useTable`（壳只保留同名转发入口）、
-`types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
+另含 `host`（宿主端口：配置、请求、存储、图标、消息、路由、视口）。
+
+`hooks/` 目录已不存在 —— 按「是不是 hook」这一后缀分组，会把同一个功能的组件与操作句柄
+拆到两棵树下。`useForm` 现在与 `Form.vue` 同住 [`components/form/src/useForm.ts`](./frontend/components/form/src/useForm.ts)，
+由 `@ui-kit/components/form` 一并导出；`useCache` 跟着它服务的端口走，落到
+[`host/storage-cache.ts`](./frontend/host/storage-cache.ts)。
+
+`http` 已独立成 [`@zjarlin/http`](../infra-ui/http/README.md)（端口契约、axios 策略实现、
+请求配置面板）。`ui-kit/frontend/http` 与 `infra-ui/axios-configuration` 都不再存在：
+请求层的三件事（请求怎么发、认证与重试策略、面板长什么样）以前分居两个包，改一处要跳两棵树。
+
+与组件无关的纯函数与类型（`is`、`propTypes`、`id`、`download`、`blob`、`design`、`tsxHelper`、
+`format-time`、`constants`、`json`、`css`、`color`、`logger`、`logoFile`、`insecure-asset`、
+`Table`/`Form`/`Crud` 类型与 `EntityId`/`PageResult`）已整体拆到
+[`@zjarlin/ui-foundation`](../components/ui-foundation/README.md)：那边是纯函数、零组件像素，
+后端 `di.ts` 引它的类型不会连带整个组件库的 peer 依赖集。本包只留四个**宿主端口**工具
+（需要宿主注入才跑得起来的那些）。
 
 树工具（`listToTree` / `eachTree` / `filterTree` / `treeMap` / `withoutSubtree` / `defaultTreeProps`）
 已拆到零依赖的 [`@zjarlin/tree-kit`](../tree-kit/README.md)，本包不再提供 `utils/tree`。
@@ -113,17 +128,17 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 | `HOST_ROUTER` | `router`、`homePage`、`availablePagePaths`、`installMenuRoutes` | 宿主 `RouterCompiletimePlugin` |
 | `HOST_MESSAGE` | 可选；不绑定 `useMessage()` 直接落到 Element Plus | 宿主 |
 | `HOST_ICON_RENDERER` | `renderSVG(icon)`：iconify 集合怎么变 SVG | 本包 `./di` 的 `IconRendererCompiletimePlugin`（`host/icon-renderer`，`provide` 阶段）：值来自 `@purge-icons/generated`，宿主装了 `vite-plugin-purge-icons` 就由它构建期把用到的集合内联进来，没装时退化成 `@iconify/iconify` 的再导出（`renderSVG()` 返回 `null`，`Icon.vue` 保留空 span 等宿主 SVG 管线接管） |
-| `HOST_REQUEST_CLIENT` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） | 本包 `./di` 的 `HostRequestCompiletimePlugin`（`host/request`，`provide` 阶段） |
+| `HOST_REQUEST_CLIENT` | `@zjarlin/http` 的传输实现（axios 或宿主自有 fetch 客户端） | 本包 `./di` 的 `HostRequestCompiletimePlugin`（`host/request`，`provide` 阶段） |
 
 上表里 `HOST_STORAGE` / `HOST_REQUEST_CLIENT` / 旧系统服务 / `HOST_ICON_RENDERER` 以及
-`CONFIGURATION_CENTER_INPUT` 的绑定由**本包自己**提供：`exports['./di']` 汇合 `backend/di.ts`
-（服务端验证码的 HTTP 实现）与 `frontend/di.ts`（七个内核插件），宿主自己不写一句
+`CONFIGURATION_CENTER_INPUT` 的绑定由**本包自己**提供：`exports['./di']` 汇合 `shared/api.ts`
+（服务端验证码的 HTTP 默认实现，也是 `./di` 的另一半）与 `frontend/di.ts`（七个内核插件），宿主自己不写一句
 （`virtual:cordis-plugins` 会为每个直接依赖包导入 `exports['./di']`）。判据是「绑的 token、实现、
 消费方是否全在同一个包里」——这几条都在，留在宿主只会逼下一个宿主抄一遍，抄漏的症状还很隐蔽
 （页签刷新即丢、`useService(..., { optional: true })` 拿到 `undefined`、「未装配服务」、整排图标空白、配置中心构造期抛
 「没有绑定」）。端口绑定都在 `provide` 阶段：配置中心（`before-app`）构造时就要解析
 `SettingsPersistencePort`，晚一个阶段整条装配就抛
-「没有绑定」。`HostRequestCompiletimePlugin` 里对策略层 `config/axios` 用的是**动态 import**，
+「没有绑定」。`HostRequestCompiletimePlugin` 里对策略层 `@zjarlin/http/client` 用的是**动态 import**，
 因为那份实现静态读了宿主虚拟模块 `virtual:page-catalog`，顶层 import 会让本包在 vite 之外
 （单测、独立预览、别的宿主）一加载就 `Cannot find package 'virtual:page-catalog'`。
 
@@ -149,12 +164,12 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 
 | 服务 | 契约 | 默认实现 |
 |---|---|---|
-| 服务端验证码（取配置 / 取挑战 / 交作答） | `@zjarlin/ui-kit/shared/captcha` 的 `ServerCaptchaService` | 本包 `./di` 的 `HttpServerCaptchaService`（`@inject(HOST_REQUEST_CLIENT)`） |
+| 服务端验证码（取配置 / 取挑战 / 交作答） | `@zjarlin/ui-kit/shared/captcha` 的 `ServerCaptchaService` | 本包 `shared/api.ts` 的 `HttpServerCaptchaService`（`@inject(HOST_REQUEST_CLIENT)`，经 `./di` 汇合导出） |
 | 文件上传 | `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi` | `@zjarlin/system-file-ui/di` 的 `HttpFileUpload` |
 
 登录页的验证码走第一条：页面 `useService(ServerCaptchaService)`，端点与超时都在
-`backend/di.ts`，Anji 协议的 `repCode` / `repData` 校验仍留在 `features/account/captcha.mjs`
-的纯函数里。页面不再 `import request from '@ui-kit/config/axios'`，独立预览换一个
+`shared/api.ts`，Anji 协议的 `repCode` / `repData` 校验仍留在 `features/account/captcha.mjs`
+的纯函数里。页面不再 `import request from '@zjarlin/http'`，独立预览换一个
 `@Single(ServerCaptchaService)` 实现即可换数据源。
 
 上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `di.bind(UploadFileApi, previewUploadApi)` 显式覆盖。
@@ -180,16 +195,30 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 宿主负责把路由/菜单模型映射成 `NavigationItem { id, label, icon, children }`（`label` 已翻译），
 并在传入前过滤隐藏与无权限节点。
 
-## 工具：`@ui-kit/utils/*`
+## 工具：只有四个宿主端口留在本包
 
-| 入口 | 作用 |
-| --- | --- |
-| `utils/json` | `jsonParse`：字符串不是 JSON 时原样返回，避免表单配置缺省抛错 |
-| `utils/logoFile` | 应用/头像图标选择的格式与体积校验（≤1 MB）＋解码；错误以 i18n key 返回，前缀固定 `settings.`（词条由 `@zjarlin/i18n/messages` 提供），需要另一套文案的宿主按 `LogoFileError.messageKey` 自行映射 |
-| `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
-| `utils/blob` | `dataURLtoBlob` |
+纯函数与类型全部在 [`@zjarlin/ui-foundation`](../components/ui-foundation/README.md)
+（`value` / `style` / `time` / `file` / `log` / `vue` / `enum` / `types` 八组）。
+本包**一条都不留**：`utils/` 目录已经删掉，四个入口各有更合适的归属。
 
-`utils/logoFile` 是全仓唯一实现，`@zjarlin/layout/LogoPicker.vue` 只保留选择界面，宿主不再各存一份规则代码。
+| 原入口 | 现在在哪 | 为什么它属于那里 |
+| --- | --- | --- |
+| `utils/file-path` | `@zjarlin/system-file-ui/shared` | `resolveApiFileUrl` / `formatStorageObjectPath` 只回答「这条文件地址怎么落到本部署的 API 上」，是文件领域知识 |
+| `utils/devtools` | `@zjarlin/devtools`（`./di`、`./visibility`） | 开关与可见性由排查工具自己判，宿主不再持有这段判断 |
+| `utils/permission` | `@zjarlin/system-auth/permission` | 判定要读会话（`system-auth` 的事实）；判定规则本身在零依赖的 `@zjarlin/ui-foundation/value/permission` |
+| `utils/dict` | `@zjarlin/system-dict-ui/dict`（store）、`/shared`（契约）、`/DictTag.vue`、`/DictSelect.vue` | 字典的读模型、协议常量、标签与下拉字段、取数插件现在是同一个包 |
+
+判据只有一条：**这段知识属于谁**。`ui-kit` 只留下与领域无关的组件像素；
+「要不要文件」「要不要权限」「要不要字典」因此成为三个独立的安装决定。
+
+原来 `utils/` 下的其余文件（`is`、`json`、`blob`、`id`、`paging`、`css`、`color`、`design`、
+`insecure-asset`、`format-time`、`download`、`logoFile`、`logger`、`tsxHelper`、`propTypes`、
+`constants`）与 `types/*` 已迁到 `@zjarlin/ui-foundation`，旧说明符**不保留转发层**
+（与 `@ui-kit/utils/tree` → `@zjarlin/tree-kit` 同一条政策）：同一符号有两条 import 路径，
+两处各自演进后的症状是「页面用的 `formatDate` 与表格列用的不是同一份」。
+
+`types/*.d.ts`（`auto-imports` / `global` / `cordis-host` / `router-meta` / `vue-shims`）
+仍留在本包：它们是全局声明增强，只由宿主 `include`。
 
 管理后台布局已独立为 `@zjarlin/layout`，本包只提供布局依赖的基础组件、工具和宿主端口；不要再从
 旧的 `@ui-kit/layout/*` 路径已移除，布局组件统一从 `@zjarlin/layout/*` 引用。

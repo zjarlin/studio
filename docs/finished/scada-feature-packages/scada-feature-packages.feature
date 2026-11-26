@@ -173,7 +173,7 @@ Feature: SCADA 组态按功能拆包
   node studio/scripts/feature-package-check/cli.mjs
   node --test studio/scripts/feature-package-check/boundaries.test.mjs
   node --test studio/scripts/feature-package-check/host-scripts.test.mjs
-  node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs
+  node --test studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.test.mjs
   node --test studio/packages/biz/scada-3d/frontend/graphics/three-bridge/bridge.test.mjs
   node /tmp/scada-split/graph-after.mjs
   git -C studio diff --check

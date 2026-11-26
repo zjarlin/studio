@@ -16,7 +16,7 @@
 <script lang="ts" setup>
 
 
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared';
+import { defaultTreeProps, listToTree, type TreeNode } from '@zjarlin/tree-kit/shared';
 import { resolveSystemServices } from '@ui-kit/system-services/services';
 import { ElTree } from 'element-plus';
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
@@ -25,7 +25,7 @@ const { dept } = resolveSystemServices()
 defineOptions({ name: 'SystemUserDeptTree' })
 
 const deptName = ref('')
-const deptList = ref<Tree[]>([]) // 树形结构
+const deptList = ref<TreeNode[]>([]) // 树形结构
 const treeRef = ref<InstanceType<typeof ElTree>>()
 
 /** 获得部门树 */

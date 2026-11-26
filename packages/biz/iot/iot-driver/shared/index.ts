@@ -1,10 +1,10 @@
 /**
  * 驱动功能包对外契约：驱动清单、能力清单、健康自检、驱动包配置、驱动绑定。
  *
- * 页面只从这里取类型与 token；HTTP 实现在 `backend/di.ts`，演示数据或测试桩
+ * 页面只从这里取类型与 token；HTTP 实现在 `shared/api.ts`，演示数据或测试桩
  * 换一个 `@Single(...)` 实现即可，页面一行不改。
  */
-import type { EntityId, EntityInput, EntityRecord, PageResult } from '@ui-kit/types'
+import type { EntityId, EntityInput, EntityRecord, PageResult } from '@zjarlin/ui-foundation/types'
 
 export type { EntityId, EntityInput, EntityRecord, PageResult }
 

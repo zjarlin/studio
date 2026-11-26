@@ -116,8 +116,8 @@
 <script lang="ts" setup>
 import { ref } from 'vue'
 import { useI18n } from '@zjarlin/i18n/host'
-import { dataURLtoBlob } from '../../../utils/blob'
-import { propTypes } from '../../../utils/propTypes'
+import { dataURLtoBlob } from '@zjarlin/ui-foundation/value/blob'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import Dialog from '../../dialog/Dialog.vue'
 import { XButton } from '../../x-button'
 import CropperImage from './Cropper.vue'

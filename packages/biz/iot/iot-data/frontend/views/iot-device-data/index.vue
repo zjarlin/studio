@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import IotDeviceDataDetail from './IotDeviceDataDetail.vue'
 import {

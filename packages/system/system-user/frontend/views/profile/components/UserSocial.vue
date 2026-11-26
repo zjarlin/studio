@@ -24,7 +24,7 @@
 <script lang="ts" setup>
 
 
-import { SystemUserSocialTypeEnum } from '@ui-kit/utils/constants'
+import { SystemUserSocialTypeEnum } from '@zjarlin/ui-foundation/enum/constants'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

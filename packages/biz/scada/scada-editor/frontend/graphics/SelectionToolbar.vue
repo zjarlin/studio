@@ -6,7 +6,7 @@ import {
     scaleBy,
     toggleDecorationSection
 } from '@scada-kernel/graphics/selection-edit.mjs'
-import type { SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages.ts'

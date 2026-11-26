@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@ui-kit/utils/format-time'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   IOT_DEVICE_DATA_SERVICE,

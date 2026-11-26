@@ -9,7 +9,7 @@ const require = createRequire(path.join(root, 'ui/package.json'))
 const load = (name) => import(pathToFileURL(path.join(root, name)))
 const { compileSourcePackageWithNpm } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-source-package/index.mjs')
 const { symbolContentFromHtml } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.mjs')
-const { validateSymbolDefinition } = await load('studio/packages/common/canvas-kernel/frontend/catalog/catalog.mjs')
+const { validateSymbolDefinition } = await load('studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs')
 const { emptyScene, validateScene } = await load('studio/packages/biz/scada/scada-kernel/frontend/graphics/scene.mjs')
 const pagination = process.argv[4] === 'pagination'
 const entry = pagination ? 'studio/packages/biz/scada/scada-ui/frontend/page-symbols/PaginationAdapter.vue' : 'studio/packages/biz/scada/scada-ui/frontend/page-symbols/CanvasNavigationAdapter.vue'

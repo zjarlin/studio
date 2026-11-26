@@ -12,11 +12,11 @@
 
 | 包/文件 | 职责 |
 | --- | --- |
-| `packages/common/icon-rail/` | 竖向图标栏：选中态、键盘漫游、`#icon` 插槽；不认识业务字段 |
-| `packages/common/finder/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
-| `packages/biz/scada-ui/frontend/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
-| `packages/biz/scada-ui/frontend/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
-| `packages/biz/scada-host/frontend/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
+| `packages/common/components/icon-rail/` | 竖向图标栏：选中态、键盘漫游、`#icon` 插槽；不认识业务字段 |
+| `packages/common/components/finder/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
+| `packages/biz/scada/scada-ui/frontend/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
+| `packages/biz/scada/scada-ui/frontend/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
+| `packages/biz/scada/scada-host/frontend/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
 
 两个通用包不声明任何依赖（与 `canvas-kernel` 一致），Element Plus 与图标库由宿主提供；
 `packages/common/*` 不出现画面/图元/接口这类业务名或业务参数。
@@ -31,7 +31,7 @@ npm run test:workspace-explorer:types
 npm run test:workspace-explorer:browser
 cd ../studio && corepack pnpm --filter @zjarlin/scada-ui test
 node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs
-node --test packages/common/finder/frontend/columns.test.mjs
+node --test packages/common/components/finder/tests/columns.test.mjs
 ```
 
 ### 验收结果（2026-11-15，182 隔离检出）
@@ -47,7 +47,7 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 | 探索器类型 | `npm run test:workspace-explorer:types` | EXIT=0 |
 | 探索器浏览器 | `xvfb-run -a npm run test:workspace-explorer:browser` | 10/10 PASS，EXIT=0 |
 | 目录树纯函数 | `node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs` | 16/16 pass |
-| 分栏纯函数 | `node --test packages/common/finder/frontend/columns.test.mjs` | 15/15 pass |
+| 分栏纯函数 | `node --test packages/common/components/finder/tests/columns.test.mjs` | 15/15 pass |
 
 浏览器证据：`build/ui/artifacts/workspace-explorer/{checks.json,explorer.png}`，`checks.json` 里 10 条 `passed: true`、`errors: []`；
 运行日志在 `/root/ci/wt-accept-20261115/logs/{ui-test,workspace-explorer}-20261115.log`，构建日志 `/tmp/wt-build-20261115-api4.log`。
@@ -85,3 +85,20 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
   `useProjectWorkspace.ts` 的定时器实现，纯函数测试不覆盖，浏览器用例也不发网络写回。
 
 规格见 [`workspace-column-browser.feature`](./workspace-column-browser.feature)。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`f65eb9ee`（2026-11-18，`WorkspaceExplorer.vue` / `explorer-tree.mjs` 首次入库）；
+  目录搬迁到 `packages/biz/scada/scada-ui/` 与 `packages/common/components/finder/` 的提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的三件事（图标栏一级导航、Finder 分栏二级导航、目录结构随图纸布局落库）全部完成，
+  2026-11-15 在 182 隔离检出 `/root/ci/wt-accept-20261115/build/ui` 留下可复现证据：
+  `npm run build`（含两遍 `vue-tsc` + `vite build`）EXIT=0、`npm test` 150 pass / 0 fail、
+  探索器类型检查 EXIT=0、浏览器 10/10 PASS、目录树纯函数 16/16、分栏纯函数 15/15。
+- **残留（不在本主题约定范围内，已由规格「明确不做」排除）**：
+  1. 未部署到公网 —— 归档只覆盖隔离检出的验收，不等于生产发布；
+  2. 浏览器用例装的是独立验收页、不连后端，因此「`save-explorer` 真正落库 / 租户隔离 / 600ms 尾触发合并」
+     属 `useProjectWorkspace.ts` 与后端接口的范围，不由本次用例证明；
+  3. 拖拽排序、目录级权限、图元分类可改目录、Finder 标签色与缩略图、窄屏抽屉式分栏，规格已明确不做。
+- **回看入口**：浏览器脚本 `ui/scripts/verify-workspace-explorer.mjs`，纯函数用例
+  `studio/packages/biz/scada/scada-ui/tests/explorer-tree.test.mjs` 与
+  `studio/packages/common/components/finder/tests/columns.test.mjs`，均可随时重跑。

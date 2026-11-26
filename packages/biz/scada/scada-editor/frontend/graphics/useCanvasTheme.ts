@@ -2,7 +2,7 @@ import {
     detectCanvasTheme,
     watchCanvasTheme,
     type CanvasTheme
-} from '@studio/common/components/canvas-kernel/frontend/theme/canvas-theme.mjs'
+} from '@zjarlin/canvas-kernel/theme/canvas-theme'
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 
 // 宿主主题（html 上的 dark / light）的只读订阅。

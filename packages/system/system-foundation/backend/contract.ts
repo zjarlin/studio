@@ -103,6 +103,7 @@ export interface ConfigRow {
   readonly type: unknown
   readonly visible: unknown
   readonly value: unknown
+  readonly deletable: unknown
 }
 
 /**
@@ -181,6 +182,14 @@ export interface ConfigView {
   readonly type: number
   readonly visible: boolean
   readonly value: string
+  /**
+   * 是否允许删除这条配置。
+   *
+   * `infra_config.deletable` 是 `V20261126_100000__system_config_deletable.sql` 新加的列
+   * （`BOOLEAN NOT NULL DEFAULT FALSE`）：历史系统参数默认不可删，新建配置由写服务默认
+   * 允许删。它是**标量业务列**，所以三种读路径都投影它。
+   */
+  readonly deletable: boolean
 }
 
 /** 分页结果。`total` 是**字符串**：Kotlin `PageResult.total` 是 `Long`。 */

@@ -256,8 +256,8 @@
 </template>
 
 <script setup lang="ts">
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { IotDriverService, PluginConfigService, type PluginConfigVO } from '../../../../shared/index.ts'
 import DriverTestCurlDialog from './DriverTestCurlDialog.vue'

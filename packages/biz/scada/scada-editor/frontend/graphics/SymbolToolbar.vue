@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PaletteEntry, PaletteGroup } from '@scada-kernel/graphics/palette.mjs'
 import SymbolPreview from '@scada-symbols/graphics/SymbolPreview.vue'
-import type { SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'

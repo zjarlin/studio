@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CaptchaService } from '@studio/plugins/captcha/shared/index.ts'
+import { CaptchaService } from '@zjarlin/captcha/shared'
 import { appConfig } from '@ui-kit/host/config'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'

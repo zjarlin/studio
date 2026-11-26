@@ -4,7 +4,7 @@ import { ElInput } from 'element-plus'
 import type { ZxcvbnResult } from '@zxcvbn-ts/core'
 import { zxcvbn } from '@zxcvbn-ts/core'
 import { Icon } from '../icon'
-import { getPrefixCls } from '../../utils/design'
+import { getPrefixCls } from '@zjarlin/ui-foundation/style/design'
 
 defineOptions({ name: 'InputPassword' })
 

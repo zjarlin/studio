@@ -176,7 +176,7 @@ import {
   type IotStatisticsDeviceMessageSummaryRespVO,
   type IotStatisticsSummaryRespVO
 } from '../../../../shared/index.ts'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 
 /** IoT 首页 */
 defineOptions({ name: 'IoTHome' })

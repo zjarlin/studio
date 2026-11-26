@@ -75,7 +75,7 @@ export const buildExplorerNodes: (options: {
     items?: ExplorerItem[]
     tree: ExplorerTree
     uncategorizedLabel?: string
-}) => import('@studio/common/components/finder/frontend').FinderNode[]
+}) => import('@zjarlin/finder').FinderNode[]
 
 export const folderCodes: (tree: ExplorerTree, root: ExplorerRoot, folderId: string) => string[]
 export const folderChain: (tree: ExplorerTree, root: ExplorerRoot, folderId: string) => string[]

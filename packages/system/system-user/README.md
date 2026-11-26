@@ -176,7 +176,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 ### 与 Kotlin 的三处差异
 
 1. **互斥降级为进程内锁**。Kotlin `DatabaseLock` 在 PostgreSQL 上走会话级 advisory lock（跨进程），
-   单文件 SQLite 走 `ConcurrentHashMap`。TS 侧目前只有后者：`platform-db` 的驱动契约只暴露
+   单文件 SQLite 走 `ConcurrentHashMap`。TS 侧目前只有后者：`grm-db` 的驱动契约只暴露
    `query` / `transaction`，没有「拿连接专属锁」这一概念，而 advisory lock 必须绑在同一个会话上
    （在 `transaction()` 里另开语句去 `pg_try_advisory_lock` 会锁在池化连接上、事务结束不一定释放）。
    影响仅限多实例共用同一 PostgreSQL 的场景：并发同步不会损坏数据（各自事务里整行覆盖），
@@ -226,7 +226,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 （`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
 依赖图，实测 bun 1.4.2）。
 
-后端半边：`zod`、`@zjarlin/platform-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
+后端半边：`zod`、`@zjarlin/grm-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
 写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
 `@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
 `error: Workspace dependency "@zjarlin/ui-kit" not found`。

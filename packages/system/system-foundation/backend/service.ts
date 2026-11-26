@@ -112,7 +112,7 @@ const DICT_TYPE_AUDITED_PROPERTIES: readonly string[] = [
 /** `infra_config` 的投影；没有 `deleted`，也没有 `updater` / `creator`（见 `configView`）。 */
 const CONFIG_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'category', 'key', 'name', 'remark', 'type',
-  'visible', 'value',
+  'visible', 'value', 'deletable',
 ]
 
 /**

@@ -1,0 +1,312 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { planMenuRoutes } from '../frontend/features/navigation/menu-routes.mjs'
+
+/**
+ * 页面描述器：`kinds` 里登记过的组件名才算「本次运行期存在」。
+ * 值与 `@zjarlin/layout` 的 `PageKind` 同名，测试里直接写字面量即可。
+ */
+const describe = (kinds) => (component) => {
+  const spec = kinds[component]
+  return spec === undefined ? undefined : spec
+}
+
+const declarations = (entries) => new Map(entries)
+
+test('目录 + 页面两级：路径按父级拼接，目录本身不生成路由', () => {
+  const menus = [
+    {
+      id: 1,
+      type: 1,
+      path: '/custom',
+      name: '配置目录',
+      children: [
+        { id: 2, type: 2, path: 'members', name: '配置名称', component: 'custom/members/index' }
+      ]
+    }
+  ]
+  const result = planMenuRoutes(menus, {
+    declarations: declarations([['custom/members/index', { componentName: 'CustomMembers' }]]),
+    componentByPath: new Map([['/custom/members', 'custom/members/index']]),
+    describePage: describe({ 'custom/members/index': { kind: 'component' } })
+  })
+
+  assert.deepEqual(
+    result.routes.map((route) => [route.path, route.name, route.mode]),
+    [['/custom/members', 'CustomMembers', 'component']]
+  )
+})
+
+test('页面行带 visible:false 仍然生成路由，只是 meta.hidden 为真（详情页要能直达）', () => {
+  const menus = [{ id: 9, type: 2, path: '/detail', name: '详情', component: 'demo/detail', visible: false }]
+  const [route] = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/detail': { kind: 'component' } })
+  }).routes
+
+  assert.equal(route.path, '/detail')
+  assert.equal(route.meta.hidden, true)
+  assert.equal(route.meta.noCache, false)
+})
+
+test('keepAlive:false 映射成 meta.noCache，titleKey 取菜单名', () => {
+  const menus = [{ id: 4, type: 2, path: '/live', name: '实时', component: 'demo/live', keepAlive: false }]
+  const [route] = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/live': { kind: 'component' } })
+  }).routes
+
+  assert.equal(route.meta.noCache, true)
+  assert.equal(route.meta.titleKey, '实时')
+})
+
+test('父级成环的行被丢弃，不成环的兄弟页照常挂载', () => {
+  const menus = [
+    { id: 1, type: 2, path: 'a', name: 'A', component: 'demo/a', parentId: 2 },
+    { id: 2, type: 2, path: 'b', name: 'B', component: 'demo/b', parentId: 1 },
+    { id: 3, type: 2, path: '/ok', name: 'OK', component: 'demo/ok', parentId: 0 }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({
+      'demo/a': { kind: 'component' },
+      'demo/b': { kind: 'component' },
+      'demo/ok': { kind: 'component' }
+    })
+  })
+
+  assert.deepEqual(
+    result.routes.map((route) => route.path),
+    ['/ok']
+  )
+})
+
+test('非法路径（协议 / 查询串 / .. 段）一律拒绝，不产生半截路由', () => {
+  const menus = [
+    { id: 1, type: 2, path: 'https://evil.example/x', name: 'X', component: 'demo/x' },
+    { id: 2, type: 2, path: '/q?x=1', name: 'Q', component: 'demo/x' },
+    { id: 3, type: 2, path: '../escape', name: 'E', component: 'demo/x' },
+    { id: 4, type: 2, path: '/ok', name: 'OK', component: 'demo/x' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/x': { kind: 'component' } })
+  })
+
+  assert.deepEqual(
+    result.routes.map((route) => route.path),
+    ['/ok']
+  )
+})
+
+test('壳已占用的地址被跳过并留下告警（不让菜单抢走 /login、/）', () => {
+  const menus = [{ id: 1, type: 2, path: '/login', name: '假登录页', component: 'demo/x' }]
+  const result = planMenuRoutes(menus, {
+    reservedPaths: ['/', '/login'],
+    describePage: describe({ 'demo/x': { kind: 'component' } })
+  })
+
+  assert.deepEqual(result.routes, [])
+  assert.equal(result.warnings.length, 1)
+  assert.match(result.warnings[0], /已保留或存在冲突/)
+})
+
+test('两个菜单争用同一地址：两个都不挂载，地址进 blockedPaths', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/dup', name: '第一个', component: 'demo/a' },
+    { id: 2, type: 2, path: '/dup', name: '第二个', component: 'demo/b' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/a': { kind: 'component' }, 'demo/b': { kind: 'component' } })
+  })
+
+  assert.deepEqual(result.routes, [])
+  assert.ok(result.blockedPaths.includes('/dup'))
+  assert.ok(result.warnings.some((warning) => warning.includes('多个菜单使用同一路径')))
+})
+
+test('数据库组件名过期时按路径找回本次构建的组件，并留下漂移告警', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/custom/members', name: '成员', component: 'Old/members' }
+  ]
+  const result = planMenuRoutes(menus, {
+    declarations: declarations([['custom/members/index', {}]]),
+    componentByPath: new Map([['/custom/members', 'custom/members/index']]),
+    describePage: describe({ 'custom/members/index': { kind: 'component' } })
+  })
+
+  assert.equal(result.routes[0].pageComponent, 'custom/members/index')
+  assert.equal(result.routes[0].name, 'menu:1', '兜底路径不给 ApplicationHome 这类名字')
+  assert.equal(result.warnings.length, 1)
+  assert.match(result.warnings[0], /不在当前构建中/)
+})
+
+test('空 component 的目录型页面行按路径兜底，且不告警（那是常态不是漂移）', () => {
+  const menus = [{ id: 1, type: 2, path: '/infra/file', name: '文件' }]
+  const result = planMenuRoutes(menus, {
+    componentByPath: new Map([['/infra/file', 'system/file/index']]),
+    describePage: describe({ 'system/file/index': { kind: 'component' } })
+  })
+
+  assert.equal(result.routes[0].pageComponent, 'system/file/index')
+  assert.deepEqual(result.warnings, [])
+})
+
+test('运行期注册的非组件页（元数据 / 画布）走 PageHost，不误判成 component', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/meta', name: '元数据', component: 'runtime/meta' },
+    { id: 2, type: 2, path: '/canvas', name: '画布', component: 'runtime/canvas' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({
+      'runtime/meta': { kind: 'metadata' },
+      'runtime/canvas': { kind: 'canvas' }
+    })
+  })
+
+  assert.deepEqual(
+    result.routes.map((route) => [route.path, route.mode]),
+    [
+      ['/meta', 'metadata'],
+      ['/canvas', 'canvas']
+    ]
+  )
+})
+
+test('运行期注册的组件页同样按 component 挂载（页面助手不来自构建期 catalog）', () => {
+  const menus = [{ id: 1, type: 2, path: '/agent', name: '页面助手', component: 'runtime/agent' }]
+  const [route] = planMenuRoutes(menus, {
+    // 故意不给 declarations：它只描述构建期 catalog
+    describePage: describe({ 'runtime/agent': { kind: 'component' } })
+  }).routes
+
+  assert.equal(route.mode, 'component')
+})
+
+test('ApplicationHome 被识别成首页；其余路由不投票', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/home', name: '首页', icon: 'ep:home-filled', component: 'demo/home' },
+    { id: 2, type: 2, path: '/other', name: '其它', component: 'demo/other' }
+  ]
+  const result = planMenuRoutes(menus, {
+    declarations: declarations([
+      ['demo/home', { componentName: 'ApplicationHome' }],
+      ['demo/other', { componentName: 'Other' }]
+    ]),
+    // 路由名走「按路径命中构建期声明」那条分支，所以两张表都要有。
+    componentByPath: new Map([
+      ['/home', 'demo/home'],
+      ['/other', 'demo/other']
+    ]),
+    describePage: describe({ 'demo/home': { kind: 'component' }, 'demo/other': { kind: 'component' } })
+  })
+
+  assert.deepEqual(result.home, { path: '/home', title: '首页', icon: 'ep:home-filled' })
+})
+
+test('没有按路径命中时路由名退化为 menu:<id>，避免同名菜单互相覆盖', () => {
+  const menus = [{ id: 7, type: 2, path: '/x', name: 'X', component: 'demo/x' }]
+  const [route] = planMenuRoutes(menus, {
+    declarations: declarations([['demo/x', { componentName: 'SomeName' }]]),
+    // 故意不给 componentByPath
+    describePage: describe({ 'demo/x': { kind: 'component' } })
+  }).routes
+
+  assert.equal(route.name, 'menu:7')
+})
+
+test('没有 ApplicationHome 时 home 为 null（壳据此走退化目标）', () => {
+  const menus = [{ id: 1, type: 2, path: '/only', name: '唯一', component: 'demo/only' }]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/only': { kind: 'component' } })
+  })
+
+  assert.equal(result.home, null)
+})
+
+test('mobileScreen 从页面形状透传（数据库行里没有这个字段）', () => {
+  const menus = [{ id: 1, type: 2, path: '/field', name: '现场', component: 'demo/field' }]
+  const [route] = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/field': { kind: 'component', mobileScreen: true } })
+  }).routes
+
+  assert.equal(route.meta.mobileScreen, true)
+  // 旧写法归一成 layout：选壳只读一个字段，不会出现「一处读 layout、一处读 mobileScreen」。
+  assert.equal(route.meta.layout, 'mobile')
+})
+
+test('layout 从页面形状透传：fullscreen 与 admin 都写进 meta', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/cockpit', name: '驾驶舱', component: 'demo/cockpit' },
+    { id: 2, type: 2, path: '/plain', name: '普通', component: 'demo/plain' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({
+      'demo/cockpit': { kind: 'component', layout: 'fullscreen' },
+      'demo/plain': { kind: 'component', layout: 'admin' }
+    })
+  })
+
+  assert.equal(result.routes.find((route) => route.path === '/cockpit').meta.layout, 'fullscreen')
+  assert.equal(result.routes.find((route) => route.path === '/plain').meta.layout, 'admin')
+})
+
+test('构建期声明优先于运行期页面形状，非法值被丢弃', () => {
+  const menus = [{ id: 1, type: 2, path: '/cockpit', name: '驾驶舱', component: 'demo/cockpit' }]
+  const declared = planMenuRoutes(menus, {
+    declarations: new Map([['demo/cockpit', { layout: 'fullscreen' }]]),
+    describePage: describe({ 'demo/cockpit': { kind: 'component' } })
+  })
+  assert.equal(declared.routes[0].meta.layout, 'fullscreen')
+
+  // 写错的字面量不该落到 meta 上：后台壳是缺省，宁可退回缺省也不要一个谁也不认的值。
+  const typo = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/cockpit': { kind: 'component', layout: 'fulscreen' } })
+  })
+  assert.equal(typo.routes[0].meta.layout, undefined)
+})
+
+test('runtimeResource 透传到 meta，普通页面不写这个键', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/res', name: '资源', component: 'demo/res', runtimeResource: 'res:a' },
+    { id: 2, type: 2, path: '/plain', name: '普通', component: 'demo/plain' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/res': { kind: 'component' }, 'demo/plain': { kind: 'component' } })
+  })
+
+  assert.equal(result.routes[0].meta.runtimeResource, 'res:a')
+  assert.equal('runtimeResource' in result.routes[1].meta, false)
+})
+
+test('按钮（type=3）与目录（type=1）都不生成路由', () => {
+  const menus = [
+    { id: 1, type: 1, path: '/dir', name: '目录' },
+    { id: 2, type: 3, path: '/btn', name: '按钮', component: 'demo/x' }
+  ]
+  const result = planMenuRoutes(menus, {
+    describePage: describe({ 'demo/x': { kind: 'component' } })
+  })
+
+  assert.deepEqual(result.routes, [])
+})
+
+test('空菜单 / null 不炸，返回空结果', () => {
+  for (const input of [null, undefined, []]) {
+    const result = planMenuRoutes(input, { describePage: describe({}) })
+    assert.deepEqual(result.routes, [])
+    assert.equal(result.home, null)
+    assert.deepEqual(result.warnings, [])
+  }
+})
+
+test('实测组件名优先于路径兜底：两者都存在时用数据库里的那一个', () => {
+  const menus = [{ id: 1, type: 2, path: '/custom/members', name: '成员', component: 'custom/members/v2' }]
+  const result = planMenuRoutes(menus, {
+    declarations: declarations([['custom/members/v2', {}], ['custom/members/index', {}]]),
+    componentByPath: new Map([['/custom/members', 'custom/members/index']]),
+    describePage: describe({
+      'custom/members/v2': { kind: 'component' },
+      'custom/members/index': { kind: 'component' }
+    })
+  })
+
+  assert.equal(result.routes[0].pageComponent, 'custom/members/v2')
+  assert.deepEqual(result.warnings, [], '数据库名有效时不该报漂移')
+})

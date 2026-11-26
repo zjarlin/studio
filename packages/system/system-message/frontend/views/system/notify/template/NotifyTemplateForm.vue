@@ -53,10 +53,10 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { notifyTemplate } = resolveSystemServices()
 const message = useMessage() // 消息弹窗

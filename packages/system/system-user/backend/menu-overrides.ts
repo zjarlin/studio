@@ -55,7 +55,7 @@
  */
 
 import type { Db } from '@zjarlin/grm-db/backend'
-import { saveNamed } from '@zjarlin/ts-grm-ext/backend'
+import { saveNamed } from '@zjarlin/grm-db/backend'
 
 import { menuRowValues } from './catalog.ts'
 import type { MenuRow } from './contract.ts'
@@ -70,7 +70,7 @@ const MENU_MODEL = 'SystemMenu'
  * 收窄成 `Pick`，不 import 整只 `Db`：覆盖捕获是**写侧里的一个小动作**，
  * 它不该顺手能开事务或建模型。
  *
- * 写那一位是 `@zjarlin/ts-grm-ext` 的 `saveNamed`（上游 `SqlClient.save` 的过渡
+ * 写那一位是 `@zjarlin/grm-db` 的 `saveNamed`（上游 `SqlClient.save` 的过渡
  * 实现）需要的面：`connection()` 取方言与占位符、`modelNamed()` 把模型名解析成模型、
  * `client()` 只在带 `view` 回读时用（这里不用，但签名要求整份 `SaveDbPort`）。
  */
@@ -161,7 +161,7 @@ export async function recordMenuOverrides(
     // 已有的键**保留原位**、新键按 `submitted` 的顺序追加。键序会落进 JSON 文本。
     const overrides = { ...previous, ...submitted }
     // 写走 `saveNamed`（= ts-grm 上游 `save` 的过渡实现），与其余写侧同一个入口：
-    // 上游落地后只有 `ts-grm-ext` 一个包要改。
+    // 上游落地后只有 `grm-db` 一个包要改。
     await saveNamed(
       db,
       METADATA_MODEL,

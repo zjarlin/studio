@@ -30,8 +30,8 @@
 import { useService } from '@zjarlin/cordis-ext/frontend/vue';
 import { PostService, type PostVO } from '@zjarlin/system-post-ui/shared';
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host';
-import { CommonStatusEnum } from '@ui-kit/utils/constants';
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict';
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants';
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const post = useService(PostService)
 

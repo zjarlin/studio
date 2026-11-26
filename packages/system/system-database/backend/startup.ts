@@ -1,5 +1,4 @@
-import type { DbConnection } from '@zjarlin/platform-db/backend'
-import { createMigrationRuntime, openDatabaseConnection } from './runtime.ts'
+import { createMigrationRuntime } from './runtime.ts'
 import type { MigrationBundle, MigrationResult, MigrationRuntime } from './types.ts'
 import type { MigrationRuntimeOptions } from './runtime.ts'
 
@@ -54,30 +53,4 @@ export async function startProductionResources<TConnection, TServer>(
   await prepare?.(connection)
   const server = await listen(connection)
   return { migration: migrationResult, server, connection }
-}
-
-/** 通用启动参数：迁移配置、bundle 与服务器装配都显式注入。 */
-export interface DatabaseStartupOptions<TServer> {
-  readonly migration: MigrationRuntimeOptions
-  readonly bundle: MigrationBundle
-  readonly prepare?: (connection: DbConnection) => Promise<void>
-  readonly listen: (connection: DbConnection) => Promise<TServer>
-}
-
-/**
- * 使用 platform-db 业务连接的一体化门禁。
- *
- * 迁移运行时先完成独立连接上的升级，随后才打开业务连接；迁移失败时不会
- * 触发业务连接或监听。连接关闭责任交给监听装配方，便于服务器生命周期统一回收。
- */
-export async function startDatabaseResources<TServer>(
-  options: DatabaseStartupOptions<TServer>,
-): Promise<{ migration: MigrationResult; server: TServer; connection: DbConnection }> {
-  const migrationRuntime = createMigrationRuntime(options.migration, options.bundle)
-  return startProductionResources(
-    migrationRuntime,
-    () => openDatabaseConnection(options.migration),
-    options.listen,
-    options.prepare,
-  )
 }

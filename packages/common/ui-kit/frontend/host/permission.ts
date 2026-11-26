@@ -12,8 +12,11 @@
  * 最低使用方是本包：`@ui-kit/components/high-level/auth` 与 `@ui-kit/host` 的 60+ 处导入都在
  * 这里取判定。契约在 `../../shared/permission.ts`，端口模块必须与它同包，否则
  * `common/ui-kit → system/system-permission` 就是上行边（违反「common 不得反向依赖
- * system」`studio/packages/README.md`），并与另外四条上行边一起构成 9 包环
- * （见 `shared/dict.ts` 的边明细）。
+ * system」`studio/packages/README.md`），并与另外几条上行边一起构成多包环。
+ *
+ * 那条环已经把「字典」那一支拆出去了（`shared/dict.ts` 与 `frontend/utils/dict.ts`
+ * 现归 `@zjarlin/system-dict-ui`），剩下的权限这一支仍停在这里 —— 因为
+ * `@ui-kit/components/high-level/auth` 就在本包，端口必须与最低使用方同侧。
  *
  * 绑定实现仍在 `@zjarlin/system-permission` 的 `cordis-plugin`（它向下 import 本模块，
  * 方向正确）；`@zjarlin/system-permission/gates` 按原路径 re-export，既存导入不用改。

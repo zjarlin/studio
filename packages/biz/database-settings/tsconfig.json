@@ -1,0 +1,32 @@
+{
+  // 本包的后端半边；前端页面（`frontend/**`）、`shared/index.ts` 与
+  // `shared/api.ts`（API 默认实现，`exports['./di']` 指向它；它从容器取传输层，
+  // 本配置没有 `@zjarlin/http/contract` 与 `@ui-kit/*` 的 paths）
+  // 由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    // `@inject(TOKEN)` 是**参数装饰器**，`experimentalDecorators` 必须开（不开报 TS1206）。
+    // `emitDecoratorMetadata` **故意不开**：Bun 只按**进程级** tsconfig 决定是否生成
+    // `design:paramtypes`（包级设置无效），依赖它会在宿主里报
+    // `Found unexpected missing metadata`。`@inject` 显式写 token 才是全仓唯一稳定写法。
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "shared/api.ts"]
+}

@@ -239,11 +239,11 @@
 <script lang="ts" setup>
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict';
 import { checkPermi } from "@ui-kit/host";
-import { dateFormatter } from "@ui-kit/utils/format-time";
-import download from "@ui-kit/utils/download";
-import { CommonStatusEnum } from "@ui-kit/utils/constants";
+import { dateFormatter } from "@zjarlin/ui-foundation/time/format-time";
+import download from "@zjarlin/ui-foundation/file/download";
+import { CommonStatusEnum } from "@zjarlin/ui-foundation/enum/constants";
 
 import UserForm from "./UserForm.vue";
 import UserImportForm from "./UserImportForm.vue";

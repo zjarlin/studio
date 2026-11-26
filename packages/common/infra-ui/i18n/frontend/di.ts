@@ -6,7 +6,7 @@
 // 宿主 `ui/src/cordis-plugins/` 里不再有 i18n 插件，也没有「先建 vue-i18n 再 bindInstance」
 // 的手工接线 —— 那是这个包自己的事。
 import type { Context } from '@deepseek-ai/cordis'
-import { ConfigurationCenterCompiletimePlugin } from '@studio/common/infra/config-center/frontend/di.ts'
+import { ConfigurationCenterCompiletimePlugin } from '@zjarlin/config-center/di'
 import {
     CompiletimePlugin,
     Single,

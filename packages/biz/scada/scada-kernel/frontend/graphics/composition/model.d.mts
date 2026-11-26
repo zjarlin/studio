@@ -1,4 +1,4 @@
-import type { CompositionPortMapping, SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { CompositionPortMapping, SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { DrawingScene } from '../scene.mjs'
 
 export interface CompositionDependency {

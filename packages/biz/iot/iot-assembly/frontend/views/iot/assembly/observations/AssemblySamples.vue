@@ -63,7 +63,7 @@ import type { AssemblyContext } from '../shared/useAssembly'
 import type { Observation } from '../shared/types'
 import { formatSampleTime, formatSampleValue } from './samplePresentation'
 import { dictionaryOf, displaySampleValue } from './valueDictionary.mjs'
-import { getDictLabel } from '@ui-kit/host'
+import { getDictLabel } from '@zjarlin/system-dict-ui/dict'
 
 const props = defineProps<{
   context: AssemblyContext

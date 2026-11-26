@@ -1,12 +1,12 @@
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../shared/index.ts'
-import { HttpIotDeviceService } from '../backend/http-service.ts'
+import { HttpIotDeviceService } from '../shared/http-service.ts'
 
 /**
  * 「产品与设备」在市场里的条目，同时是它服务的**唯一**安装点。
  *
- * 之前这个文件只做市场登记（`apply()` 空着），服务另由 `backend/di.ts` 的 `@Single`
+ * 之前这个文件只做市场登记（`apply()` 空着），服务另由 `shared/api.ts` 的 `@Single`
  * 在启动时无条件进容器。后果是「装没装这个包」在界面上看不出来：卸载只让卡片变回
  * 可安装，容器里那份实现还在，页面照旧能开。热插拔要先把这个洞补上。
  *
@@ -31,7 +31,7 @@ export default createPluginMarketRegistration({
   defaultEnabled: true,
   plugin: {
     name: 'iot/device-workspace',
-    // `di` 是 InversifyBridge 的服务名；`host:request` 让宿主请求端口就绪后才 apply。
+    // `di` 是 InversifyBackend 的服务名；`host:request` 让宿主请求端口就绪后才 apply。
     inject: ['di', 'host:request'],
     apply(ctx) {
       const request = ctx.get('host:request')!.value as RequestClient

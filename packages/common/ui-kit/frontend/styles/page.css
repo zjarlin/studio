@@ -1,4 +1,4 @@
-/* 页面骨架公共类：页头、说明、卡片、工具条。
+/* 页面骨架公共类：卡片、表格操作区。
   生成页面与功能包共享这一份（`@zjarlin/ui-kit` 的页面契约），壳与业务
   都不要各写一遍。改这里会同时影响所有列表页与详情页。 */
 
@@ -11,43 +11,11 @@
   overflow: visible;
 }
 
-/* 这些公共类供生成页面与功能包共享，不承载业务数据逻辑。 */
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.page-header h1 {
-  font-size: 23px;
-  line-height: 1.5;
-  font-weight: 650;
-}
-
-.page-description {
-  color: var(--el-text-color-secondary);
-  margin-top: 6px;
-  font-size: 13px;
-  line-height: 1.75;
-}
-
 .page-card {
   padding: 22px;
   background: var(--panel-bg-color);
   border: 1px solid var(--panel-border-color);
   border-radius: 8px;
-}
-
-.table-toolbar {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
 }
 
 .table-actions {
@@ -59,8 +27,5 @@
 @media (max-width: 767px) {
   .page-card {
     padding: 16px;
-  }
-  .page-header h1 {
-    font-size: 21px;
   }
 }

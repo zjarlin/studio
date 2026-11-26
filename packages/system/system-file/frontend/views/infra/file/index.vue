@@ -81,12 +81,12 @@
     <FileForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import type { EntityId } from '@ui-kit/types/api'
+import type { EntityId } from '@zjarlin/ui-foundation/types/api'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileLibraryService, type FileRecord } from '@zjarlin/system-file-ui/shared'
 
-import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
-import { dateFormatter, fileSizeFormatter } from '@ui-kit/utils/format-time'
+import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
+import { dateFormatter, fileSizeFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import FileForm from './FileForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const file = useService(FileLibraryService)

@@ -41,7 +41,7 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE } from '@ui-kit/host'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import type { SocialUserVO } from '@ui-kit/system-services/system/social/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

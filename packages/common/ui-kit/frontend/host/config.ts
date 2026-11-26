@@ -1,4 +1,4 @@
-import { HOST_CONFIG, type AppConfigLike, type AppSettings, type ShellSettingsPort } from '@studio/common/infra/config-center/shared/index.ts'
+import { HOST_CONFIG, type AppConfigLike, type AppSettings, type ShellSettingsPort } from '@zjarlin/config-center/shared'
 import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
 import { DEFAULT_APP_CONFIG } from '../../../infra/config-center/frontend/active.ts'
 import { DEFAULT_LOGIN_CONFIGURATION } from '../../../infra/config-center/frontend/login.mjs'

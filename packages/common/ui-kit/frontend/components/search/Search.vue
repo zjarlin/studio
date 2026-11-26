@@ -1,12 +1,13 @@
 <script lang="ts" setup>
 import { computed, PropType, ref, unref } from 'vue'
-import { propTypes } from '../../utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 
-import { useForm } from '../../hooks/useForm'
 import { cloneDeep } from 'lodash-es'
-import { FormSchema } from '../../types/schema'
+import type { FormSchema } from '@zjarlin/ui-foundation/types/schema'
 import { useI18n } from '@zjarlin/i18n/host'
-import { Form } from '../form'
+// 表单域只经 `../form` 这一个入口：`useForm` 与 `Form` 是同一次功能暴露的两半，
+// 搜索表单不该知道它们各自在表单目录里的文件名。
+import { Form, useForm } from '../form'
 import { Icon } from '../icon'
 
 defineOptions({ name: 'Search' })

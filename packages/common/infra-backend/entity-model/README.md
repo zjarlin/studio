@@ -10,7 +10,7 @@
 本包是**声明层**：零运行期依赖，不建连接、不发 SQL、不含 relations 加载与 DDL 生成。
 读走 `@zjarlin/grm-db` 的 `queries()` / `selects()` / `view()`（见该包
 [`backend/index.ts`](../grm-db/backend/index.ts) 的 `Db` 类），
-写走 [`@zjarlin/ts-grm-ext`](../ts-grm-ext/README.md) 的 `save` / `saveModel`。
+写走 [`@zjarlin/grm-db`](../grm-db/AGENTS.md) 的 `save` / `saveModel`。
 维护与扩展规则见 [AGENTS.md](AGENTS.md)。
 
 ## 为什么单独成包
@@ -95,8 +95,8 @@ export interface EntityColumn {
 
 ```bash
 export PATH="/tmp/bun142/bun-linux-x64:$PATH"
-cd studio/packages/common/entity-model && bun x tsc --noEmit -p tsconfig.json   # exit 0
-cd studio/packages/common/entity-model && bun test tests                        # 39 pass / 0 fail / 878 expect
+cd studio/packages/common/infra-backend/entity-model && bun x tsc --noEmit -p tsconfig.json   # exit 0
+cd studio/packages/common/infra-backend/entity-model && bun test tests                        # 39 pass / 0 fail / 878 expect
 ```
 
 真库那一侧的闭环（两种方言 × 真实迁移链 × 全部 18 张表的列集合）在宿主：
@@ -108,7 +108,7 @@ cd backend-ts && bun test tests/database/entity-model-bridge.test.ts
 消费方的回归：
 
 ```bash
-cd studio/packages/common/grm-db && bun test tests && bun x tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra-backend/grm-db && bun test tests && bun x tsc --noEmit -p tsconfig.json
 cd studio/packages/system/system-area && bun test tests && bun x tsc --noEmit -p tsconfig.json
 cd backend-ts && bun run typecheck && bun test tests
 ```

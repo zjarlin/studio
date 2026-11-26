@@ -1,17 +1,4 @@
-export { default as AdminLayout } from './AdminLayout.vue'
-export { default as MobileLayout } from './MobileLayout.vue'
-export { default as SessionLayout } from './SessionLayout.vue'
-export { default as HomeEntry } from './HomeEntry.vue'
-export { default as SettingsDrawer } from './SettingsDrawer.vue'
-export { default as ShellFooter } from './ShellFooter.vue'
-export { default as ShellHeader } from './ShellHeader.vue'
-export { default as ShellSidebar } from './ShellSidebar.vue'
-export { default as TagsView } from './TagsView.vue'
-export { default as UserMenu } from './UserMenu.vue'
-export { default as AppIcon } from './AppIcon.vue'
-export { default as Logo } from './Logo.vue'
-export { default as LogoPicker } from './LogoPicker.vue'
-export { default as PageHost } from './PageHost.vue'
+export { default as PageHost } from './page/PageHost.vue'
 export {
   CanvasPage,
   ComponentPage,
@@ -26,10 +13,21 @@ export {
   type PageKind,
   type PageMeta,
   type PageView
-} from './page.ts'
-export { pageRuntime, PageContributions } from './page-runtime.ts'
-export { useShellLayout } from './useShellLayout.ts'
-export { usePageTabs } from './usePageTabs.ts'
+} from './page/page.ts'
+export { pageRuntime, PageContributions } from './page/page-runtime.ts'
+export { default as AdminLayout } from './shell/AdminLayout.vue'
+export { default as AppIcon } from './shell/AppIcon.vue'
+export { default as HomeEntry } from './shell/HomeEntry.vue'
+export { default as Logo } from './shell/Logo.vue'
+export { default as LogoPicker } from './shell/LogoPicker.vue'
+export { default as MobileLayout } from './shell/MobileLayout.vue'
+export { default as SettingsDrawer } from './shell/SettingsDrawer.vue'
+export { default as ShellFooter } from './shell/ShellFooter.vue'
+export { default as ShellHeader } from './shell/ShellHeader.vue'
+export { default as ShellSidebar } from './shell/ShellSidebar.vue'
+export { default as TagsView } from './shell/TagsView.vue'
+export { default as UserMenu } from './shell/UserMenu.vue'
+export { usePageTabs } from './shell/usePageTabs.ts'
 export {
   MENU_ITEMS,
   OPEN_SETTINGS,
@@ -41,9 +39,8 @@ export {
   SettingsTabContribution,
   SidebarMenuAdminContribution,
   SidebarMenuSortContribution
-} from './extensions.ts'
-export type {
-  LayoutPlugin,
-  SidebarMenuAdminHandle,
-  SidebarMenuSort
-} from './extensions.ts'
+} from './shell/extensions.ts'
+export type { LayoutPlugin, SidebarMenuAdminHandle, SidebarMenuSort } from './shell/extensions.ts'
+export { useShellLayout } from './shell/useShellLayout.ts'
+// 宿主根组件的选壳 + 会话装配：`ui/src/App.vue` 用它拿到 `shellOf`。
+export { useAppShell, type AppShell } from './shell/useAppShell.ts'

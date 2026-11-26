@@ -24,26 +24,37 @@ export const DEFAULT_ALIASES = [
   ['@scada-runtime/', 'studio/packages/biz/scada/scada-runtime/frontend/'],
   ['@scada/', 'studio/packages/biz/scada/scada-ui/frontend/'],
   // 平台源码浅别名：组态各包按它引用画布内核与页面助手端口。
-  ['@canvas-kernel/', 'studio/packages/common/canvas-kernel/frontend/'],
+  ['@canvas-kernel/', 'studio/packages/common/components/canvas-kernel/frontend/'],
   // 无尾斜杠的精确别名：`scada-agent` 写的是 `import { usePageAgent } from '@page-agent'`。
   // 只给 `@page-agent/` 会让这条被当成「没声明依赖的裸包」——门禁与宿主 vite/tsconfig 必须一致，
   // 那两处本来就是「精确 + 通配」两条。
-  ['@page-agent/', 'studio/packages/common/page-agent/'],
-  ['@page-agent', 'studio/packages/common/page-agent'],
+  ['@page-agent/', 'studio/packages/common/components/page-agent/'],
+  ['@page-agent', 'studio/packages/common/components/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/frontend/'],
   // 国际化包：与 ui-kit 同形态 —— 前缀指到 `frontend/`，`shared/` 单列一条精确别名。
   // 包根指向 `frontend/` 而不是包目录：`@zjarlin/i18n/host` 这类具名子入口在
   // `frontend/` 下，指到包根会被拼成不存在的 `common/i18n/host`（门禁与 Node 都报解析不到）。
-  ['@zjarlin/i18n/shared', 'studio/packages/common/i18n/shared/index.ts'],
-  ['@zjarlin/i18n/', 'studio/packages/common/i18n/frontend/'],
-  ['@zjarlin/i18n', 'studio/packages/common/i18n/frontend/index.ts'],
+  ['@zjarlin/i18n/shared', 'studio/packages/common/infra-ui/i18n/shared/index.ts'],
+  ['@zjarlin/i18n/', 'studio/packages/common/infra-ui/i18n/frontend/'],
+  ['@zjarlin/i18n', 'studio/packages/common/infra-ui/i18n/frontend/index.ts'],
   // 树工具包：`shared/` 是它的唯一入口，页面与 ui-kit 都按包名 + `/shared` 引用。
   // 精确条目同样要有：`@zjarlin/tree-kit` 是包清单里的 `.` 导出，缺了会在 Node 侧变成裸包名。
-  ['@zjarlin/tree-kit/', 'studio/packages/common/tree-kit/'],
-  ['@zjarlin/tree-kit', 'studio/packages/common/tree-kit/shared/index.ts'],
-  ['@zjarlin/online-openapi-ui/', 'studio/packages/common/online-openapi/frontend/'],
-  ['@zjarlin/online-openapi-ui', 'studio/packages/common/online-openapi/frontend/index.ts'],
+  ['@zjarlin/tree-kit/', 'studio/packages/common/infra/tree-kit/'],
+  ['@zjarlin/tree-kit', 'studio/packages/common/infra/tree-kit/shared/index.ts'],
+  // 平台线协议（`@zjarlin/platform-http/shared`）：租户请求头名与平台错误语义住在这里，
+  // 出站（`ui-kit/config/axios`、请求策略层）与入站（`system-auth` 的 `parseTenantHeaders`）
+  // 必须从同一个符号取。**只登记 `shared` 这一条**：`backend/` 半边用 `lib:[ESNext]` +
+  // `types:[bun]`，浏览器侧永远不该看见它。
+  ['@zjarlin/platform-http/shared', 'studio/packages/common/infra/platform-http/shared/index.ts'],
+  ['@zjarlin/platform-http/', 'studio/packages/common/infra/platform-http/'],
+  // UI 底座：`ui-kit` 里与组件无关的纯函数/类型已按职责拆进独立包（value/style/time/file/log/
+  // vue/enum/types）。精确条目要排在通配之前 —— `types` 是目录入口，落到 `frontend/*`
+  // 会被拼成 `frontend/types` 再由后缀试解析，多一层隐式约定。
+  ['@zjarlin/ui-foundation/types', 'studio/packages/common/components/ui-foundation/frontend/types/index.ts'],
+  ['@zjarlin/ui-foundation/', 'studio/packages/common/components/ui-foundation/frontend/'],
+  ['@zjarlin/online-openapi-ui/', 'studio/packages/common/components/online-openapi/frontend/'],
+  ['@zjarlin/online-openapi-ui', 'studio/packages/common/components/online-openapi/frontend/index.ts'],
   ['@studio/', 'studio/packages/'],
   // 宿主
   ['@/', 'ui/src/']
@@ -61,6 +72,10 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/i18n', '@zjarlin/i18n'],
   ['@zjarlin/tree-kit/', '@zjarlin/tree-kit'],
   ['@zjarlin/tree-kit', '@zjarlin/tree-kit'],
+  ['@zjarlin/platform-http/shared', '@zjarlin/platform-http'],
+  ['@zjarlin/platform-http/', '@zjarlin/platform-http'],
+  ['@zjarlin/ui-foundation/', '@zjarlin/ui-foundation'],
+  ['@zjarlin/ui-foundation', '@zjarlin/ui-foundation'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],

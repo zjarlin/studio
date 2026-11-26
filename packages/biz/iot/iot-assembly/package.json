@@ -10,9 +10,10 @@
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./frontend/*": "./frontend/*",
     "./shared": "./shared/index.ts",
-    "./di": "./backend/di.ts"
+    "./di": "./shared/api.ts"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2",
@@ -21,7 +22,9 @@
     "ag-grid-vue3": "32.3.9",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/i18n": "workspace:*"
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {

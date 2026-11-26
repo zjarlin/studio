@@ -1,6 +1,6 @@
 # 产品与设备功能包（@zjarlin/iot-device-ui）
 
-本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 只在 `shared/`；HTTP 传输契约复用 `@zjarlin/ui-kit/shared/http` 的 `RequestClient`，不在包内镜像；Cordis、HTTP、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
+本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 只在 `shared/`；HTTP 传输契约复用 `@zjarlin/http/contract` 的 `RequestClient`，不在包内镜像；API 默认实现在 `shared/api.ts`（适配器本体 `shared/http-service.ts`），Cordis、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-device-ui": "file:../studio/packages/biz/iot-device"`，
@@ -17,18 +17,18 @@
 
 **服务的生命周期归插件市场 Fiber，不归 `@Single`。** `frontend/cordis-plugin.ts` 的
 `apply(ctx)` 里 `ctx.di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, new HttpIotDeviceService(request))`：
-装 = 绑、卸 = 解绑。`backend/di.ts` 已退化为「默认实现从哪来」的导出点，不再声明 provider ——
+装 = 绑、卸 = 解绑。`shared/api.ts` 已退化为「默认实现从哪来」的导出点，不再声明 provider ——
 `@Single` 是启动期全局清单，与 Fiber 无关，用它注册会让「市场里卸载」只剩标签变化。
 
 页面用 `useService(token, { reactive: true })` 判断「服务在不在」（返回 `ComputedRef`，随装卸重算）；
 不带 `reactive` 的 `useService` 只在 `setup` 读一次，卸载后仍握着失效实例。前端不引入
-`@deepseek-ai/cordis`、`@ui-kit/http` 或任何 `backend/*`。
+`@deepseek-ai/cordis`、`@zjarlin/http` 或任何 `backend/*`。
 
 `backend/local.ts`、`backend/remote.ts`、`backend/provider.ts` 是实现入口。宿主在后端装配
 实现，再由宿主统一装载 Inversify/Cordis DI 与 Vue 桥接插件。业务服务不逐个调用
 `app.provide()`。
 
-`backend/di.ts` 是本包唯一的注解 provider 入口，由宿主依赖发现器显式导入；它不是源码扫描，也不需要为每个服务额外写空 Cordis 插件。`cordis-ext` 会统一 `getAll` 遍历注解 provider，再按 shared token 的服务名调用 `ctx.provide`。
+`shared/api.ts` 是本包唯一的注解 provider 入口，由宿主依赖发现器显式导入；它不是源码扫描，也不需要为每个服务额外写空 Cordis 插件。`cordis-ext` 会统一 `getAll` 遍历注解 provider，再按 shared token 的服务名调用 `ctx.provide`。
 
 前端只保留这条 DI 边界；实现可以是本地 PLC、宿主 HTTP 服务、gRPC 客户端，或宿主自己构造
 的 `AcquisitionService`。
@@ -67,7 +67,7 @@
 - 路径**写在页面锚点上**：`path: '/iot/device'`。不是 `/iot/assets` 是既有约定，
   改路径等于改所有收藏与外部链接。目录 URL 也由本页钉住（`parent: '/iot'`）——
   「物联网」有 5 个包供页面，没人钉就退回拼音、旧目录行停用、目录授权一并失效。
-  字段清单见 `studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts`。
+  字段清单见 `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
 - 路由名来自同文件的 `defineOptions({ name: 'IotAssets' })`。`DeviceWorkspace.vue` 里也写了
   同名 `defineOptions`，那是内部编排容器，不产生第二条路由记录。
 - 「设备遥测数据」已不在本包：它是 `@zjarlin/iot-data-ui` 的页面
@@ -314,7 +314,7 @@ node studio/scripts/feature-package-check/cli.mjs
 cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（permission-meta + 导航鉴权）
 ```
 
-`test:catalog` 跑的是**扫描器本身**的用例（`studio/packages/common/permission-meta/test/page-catalog.test.ts`
+`test:catalog` 跑的是**扫描器本身**的用例（`studio/packages/common/infra-ui/permission-meta/test/page-catalog.test.ts`
 与 `ui-kit` 的 `access.test.ts`），不是本包的锚点快照：它能证明「`v-meta` + 包配置」的解析规则没坏，
 不能证明本包这两条页面的名字/路径没被人改过。要后者只能看 diff 与 182 上的实际菜单。
 

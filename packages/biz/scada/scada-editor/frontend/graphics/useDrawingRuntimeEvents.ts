@@ -1,7 +1,7 @@
 import { createDrawingRuntimeEvents } from '@scada-kernel/graphics/runtime-events.mjs'
 import type { DrawingReading } from '@scada-kernel/graphics/runtime.mjs'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import type { CanvasEventType } from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
+import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import { onScopeDispose, watch } from 'vue'
 
 /** 宿主提供已解析的真实读数；库负责运行态事件和计时器的生命周期。 */

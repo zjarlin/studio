@@ -64,7 +64,7 @@ node --test packages/biz/scada-kernel/src/graphics/scene.test.mjs
 
 以上从 Studio 根执行。运行态脚本的三个 `.mjs` 用例（`assets.test.mjs` / `imports.test.mjs` / `control-assets.test.mjs`）
 已在 `8bc8a307` 随插件目录清理一并删除；同源校验现在由 `lib/biz/scada/src/test/./ScadaRuntimeTest.kt`
-与 `packages/common/online-openapi/test/*`（逐条比对两份 `validateApiContent`）承担。前端验证在消费方现有 Vue 宿主运行，当前父仓库的入口为 `ui`；不得为验证在本包新增应用壳。
+与 `packages/common/components/online-openapi/test/*`（逐条比对两份 `validateApiContent`）承担。前端验证在消费方现有 Vue 宿主运行，当前父仓库的入口为 `ui`；不得为验证在本包新增应用壳。
 
 ## JVM 后台计算
 

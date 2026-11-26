@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElBacktop } from 'element-plus'
-import { useDesign } from '../../utils/design'
+import { useDesign } from '@zjarlin/ui-foundation/style/design'
 
 defineOptions({ name: 'Backtop' })
 

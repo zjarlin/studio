@@ -80,9 +80,10 @@
 
 
 import ResetMenuDefaults from './ResetMenuDefaults.vue'
-import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
-import { SystemMenuTypeEnum } from '@ui-kit/utils/constants'
-import { defaultTreeProps, listToTree, withoutSubtree } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { CACHE_KEY, useCache } from '@ui-kit/host'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { SystemMenuTypeEnum } from '@zjarlin/ui-foundation/enum/constants'
+import { defaultTreeProps, listToTree, withoutSubtree, type TreeNode } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import type { MenuFormModel } from '../../../../shared/index.ts'
@@ -203,14 +204,14 @@ const submitForm = async () => {
 }
 
 /** 获取下拉框[上级视图]的数据  */
-const menuTree = ref<Tree[]>([]) // 树形结构
+const menuTree = ref<TreeNode[]>([]) // 树形结构
 const getTree = async () => {
     menuTree.value = []
     const res = await menu.getSimpleMenusList()
     // 编辑时把自己及整棵子树从候选里去掉：否则只能靠提交后的后端报错发现「挂到自己下面」。
     const candidates = withoutSubtree(listToTree(res), formData.value.id)
     // 变量名不要用 `menu`：会遮蔽上面注入的 menu service，触发 TDZ。
-    const rootNode: Tree = { id: 0, name: '主类目', children: candidates }
+    const rootNode: TreeNode = { id: 0, name: '主类目', children: candidates }
     menuTree.value.push(rootNode)
 }
 

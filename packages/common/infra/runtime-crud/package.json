@@ -10,9 +10,10 @@
     "./pages": "./pages.ts",
     "./install": "./frontend/install.ts",
     "./shared": "./shared/index.ts",
-    "./di": "./backend/di.ts"
+    "./di": "./shared/api.ts"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@smallwei/avue": "3.9.5",

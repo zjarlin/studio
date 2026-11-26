@@ -1,6 +1,6 @@
-import { dropUnreachable, filterTree, listToTree, treeMap } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 // 行形状与命令形状是**模型**（与 Kotlin `generated/entity` + `generated/dto` 同职责）：
 // Controller 与测试都从这里取，Service 只描述「怎么查、怎么写」。
@@ -18,14 +18,14 @@ import type {
  * Kotlin 的同位置文件是 `AreaController.kt` 里的 `KSqlClient` 参数，而不是
  * `generated/entity/Area.kt`。
  */
-export type AreaDbSession = DbSession
+export type AreaDbSession = OrmSession
 
 /**
  * 本包需要的连接表面。
  *
  * ## 为什么这次是 ts-grm 的 `Db` 而不是 `platform-db` 的 `DbConnection`
  *
- * 本轮把后端 ORM 统一到 ts-grm（上游 `save` 尚未实现，写侧用 `ts-grm-ext` 的
+ * 本轮把后端 ORM 统一到 ts-grm（上游 `save` 尚未实现，写侧用 `grm-db` 的
  * `save` 垫着）。地区是最先迁的一个包，因为它只有三种库访问
  * （全量读、按主键读一列、按主键改一列），没有 `QueryBuilder`、没有关联子树 ——
  * 迁它能把「换 ORM 到底要改哪些形状」这件事问清楚，而不是一次性动 2000 行的写侧。

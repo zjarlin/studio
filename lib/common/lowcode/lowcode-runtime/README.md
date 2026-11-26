@@ -22,7 +22,7 @@
 现在只有两条路：
 
 1. **界面 = 运行时元数据。** 一行 `runtime_resource(code, definition)`，`definition` 是 Avue 原生 `option`；
-   前端 `@zjarlin/runtime-crud-ui`（`packages/common/runtime-crud`）按它渲染列表与表单，
+   前端 `@zjarlin/runtime-crud-ui`（`packages/common/infra/runtime-crud`）按它渲染列表与表单，
    后端 `lib/common/crud/runtime-crud` 对**已存在的表**做参数化 JDBC CRUD。
    不新增 Jimmer 实体、不新增 Controller、不新增 Service、不改表结构；只支持 PostgreSQL 与 SQLite，
    两套方言迁移成对维护。新增页面就是写一条 Flyway 迁移插入这一行。

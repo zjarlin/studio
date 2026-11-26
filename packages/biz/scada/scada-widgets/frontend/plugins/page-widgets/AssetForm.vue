@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FormCreate from '@form-create/element-ui'
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { computed, reactive, watch } from 'vue'
 import {
     formCreateRules,

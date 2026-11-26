@@ -101,7 +101,7 @@ Kotlin 的 `PostServiceImpl` 直接注入 `KSqlClient`，本包同样直接注�
 宿主（`backend-ts/src/app/assembly.ts`）**不再手工构造服务**：
 
 ```ts
-await root.plugin(InversifyBridge)      // DI 容器地基
+await root.plugin(InversifyBackend)      // DI 容器地基
 root.di.bindInstance(GRM_DB, grm.db)    // 端口绑定，必须早于下面的 get
 // … `.modules` 里：
 root.di.get(PostController).routeApp,
@@ -116,7 +116,7 @@ root.di.get(PostController).routeApp,
 `readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用。它现在是
 `ctx.di.get(PostReadService)` —— 与路由拿的是**同一个单例**，不再手工 `new`。
 
-前端页面的服务实现仍在 `backend/di.ts`（`HttpPostService extends PostService`，第一行
+前端页面的服务实现仍在 `shared/api.ts`（`HttpPostService extends PostService`，第一行
 import 的是 `@zjarlin/cordis-ext/frontend`，所以 `tsconfig.json` 把它排除在包内 tsc 之外，
 由宿主 `ui` 的 `vue-tsc` 检查）。
 

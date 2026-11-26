@@ -28,7 +28,8 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | 路径 | 职责 |
 | --- | --- |
 | `frontend/module.ts` | **模块入口**：`createCanvasModule(host?)`、`canvasModule`、`CanvasModuleManifest`；re-export `configureCanvasModule` / `canvasRequest` / `canvasApiBase` / `createAssetViewStore` / `configureCanvasWorkspace` / 类型与 `scadaMessages` |
-| `frontend/workspace/ProjectWorkspace.vue` | 工作台容器：集合导航（画面/图元/接口）、编辑与运行切换、全屏、URL 同步、右键菜单 |
+| `frontend/workspace/ProjectWorkspace.vue` | 工作台容器：集合导航（画面/图元/接口）、编辑与运行切换、全屏、URL 同步、右键菜单；工具条含「设为驾驶舱」 |
+| `frontend/workspace/screen-preset.mjs` | 新建画面的初始图纸预设（空白 / 16:9 驾驶舱 / 9:16 竖屏）与「工作台画面 → 驾驶舱」的纯规则，有本机用例 |
 | `frontend/workspace/useProjectWorkspace.ts` | 工作台状态机：工具（`views`/`drawing`/`workshop`/`variables`/`functions`/`devices`/`flows`/`run-link`）、选中、保存、脏标记、深链接 |
 | `frontend/workspace/DeviceWorkspace.vue` | 设备页：`live` / `history` / `query` / `operations` 四页签，含查询向导 |
 | `frontend/workspace/ViewMatrix.vue` `WorkspaceExplorer.vue` `WorkshopPanel.vue` | 画面矩阵（SVG 缩略图）、目录树浏览器、图元/接口工坊面板 |
@@ -41,7 +42,7 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | `frontend/workspace/screen-navigation.mjs` | `openDrawingScreen`：按 key 找到画面并切到运行态，找不到即回调 |
 | `frontend/workspace/runtime-presentation.mjs` | 独立运行态 URL 契约：`mode=run` + `standalone=1` 可分享 |
 | `shared/index.ts` | 服务契约与模型：`ScadaWorkspaceService` / `ScadaDeviceWorkspaceService` / `ScadaFlowService` / `ScadaWorkshopService` 四个抽象类 token，以及归档视图、设备/采样/工单、bundle 计划等类型 |
-| `backend/di.ts` | 四个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）。`ScadaFlowService` 的 `api()` 直接把租户流程资产接口包成 `FlowEditor` 的 `FlowApi`（打 `/iot/scada-asset/flows`），原先的 `frontend/workspace/flow-api.ts` 已并入这里 |
+| `shared/api.ts` | 四个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）。`ScadaFlowService` 的 `api()` 直接把租户流程资产接口包成 `FlowEditor` 的 `FlowApi`（打 `/iot/scada-asset/flows`），原先的 `frontend/workspace/flow-api.ts` 已并入这里 |
 | `frontend/workspace/types.ts` | 切片私有类型（`CollectionState`、`NodeData`）：依赖切片内组件形状，不放包级 `shared` |
 | `frontend/workspace/ProjectWorkspace.css` | 工作台布局样式 |
 | `frontend/published-pages/PublishPageDialog.vue` | 发布对话框：选目标页、版本历史、发布与回滚（走 `scada-host/published-pages/api.ts`） |
@@ -139,7 +140,7 @@ createCanvasModule({
 - 不做图元编译：模板/HTML/SVG/源码包编译在 `scada-kernel` + `scada-symbols`。
 - 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`。
 - 不做设备/流程引擎：设备页只调接口，流程执行在服务端。
-- 不做请求注入实现：端点集中在 `backend/di.ts` 的四个服务实现里，页面只 `useService(token)`；
+- 不做请求注入实现：端点集中在 `shared/api.ts` 的四个服务实现里，页面只 `useService(token)`；
   页面里既没有 URL 常量也没有 `request.xxx` 调用。传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。
 - 不写数据库：资产、状态、变更历史、变量读数都在后端；前端不把图元或画面写进 localStorage。
 

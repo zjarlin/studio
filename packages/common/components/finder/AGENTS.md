@@ -15,7 +15,7 @@
 ## 最小验证
 
 ```bash
-node --test studio/packages/common/finder/tests/columns.test.mjs
+node --test studio/packages/common/components/finder/tests/columns.test.mjs
 ```
 
 组件渲染与键盘行为需在宿主真实浏览器构建中验收。

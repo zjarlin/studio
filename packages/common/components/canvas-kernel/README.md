@@ -2,7 +2,7 @@
 
 通用 LeaferJS 画布内核，提供画布生命周期、坐标与缩放、图元插件契约、属性/事件/界面贡献、注册表校验和 DAG 自动布局。模块不包含行业业务语义。
 
-仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/canvas-kernel/frontend/index.ts` 消费。当前未发布为独立 npm 制品。
+仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/components/canvas-kernel/frontend/index.ts` 消费。当前未发布为独立 npm 制品。
 
 - 公共入口：`frontend/index.ts`
 - 插件契约：`frontend/plugin/types.d.mts`
@@ -125,7 +125,7 @@ renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<
 
 HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtmlScriptEngine({ name, evaluate, locals })` 注入与项目脚本相同的完整解释器（iot-platform 在 `scada-ui/frontend/module.ts` 导入时接线）。注入后 `evaluateHtmlSymbolScript`、`htmlScriptLocalNames` 都走同一实现，`canvas-kernel` 本身仍不依赖任何业务包。
 
-验证：`node --test studio/packages/common/canvas-kernel/tests/html-symbol.test.mjs`。
+验证：`node --test studio/packages/common/components/canvas-kernel/tests/html-symbol.test.mjs`。
 
 ### 为什么模板里没有 `h()`、组件和 `@click`
 

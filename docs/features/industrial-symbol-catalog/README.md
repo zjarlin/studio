@@ -16,7 +16,7 @@ PG 侧既有等价 schema 实测，也有**生产库真执行**（批 2 / 批 3 
 jar 里还没有这条迁移，下次发布时 Flyway 会重跑幂等 `DO`（零变化）并补记 history 行。
 
 范围：把 578 条工业图元（第一批 254 条：`machines` 34 / `valves` 38 / `vessels` 26 / `treatment` 64 /
-`instruments` 48 / `pipes` 44；第二、三、四批各 108 条：均为六分类各 18）从 `studio/packages/common/canvas-kernel/frontend/catalog/catalog.mjs`
+`instruments` 48 / `pipes` 44；第二、三、四批各 108 条：均为六分类各 18）从 `studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs`
 的硬编码字面量，迁成 `iot_scada_asset` 里 `kind='SYMBOL'`、`tenant_id=0` 的全局资产：
 几何由 PostgreSQL 与 SQLite 各**四批项目内迁移脚本**交付，前端与画布内核只按 `code` 引用。
 
@@ -80,7 +80,7 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
-| 事实源（批 1） | `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
+| 事实源（批 1） | `packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
 | 事实源（批 2 / 批 3 / 批 4） | `.../fixtures/industrial-symbols-batch{2,3,4}.json` | 各 108 条，由 6 组 SVG 源编译合并生成，**不手改** |
 | SVG 源（批 2 / 批 3 / 批 4） | `.../fixtures/src/batch{2,3,4}/<group>.json` + `README.md` | 每批 6 组 × 18 条标准 SVG（`machines`/`vessels`/`valves`/`pipes`/`instruments`/`treatment`），画法与硬约束见同目录 README |
 | 编译与像素验收 | `scripts/scada-symbols/compile-symbol-sources.mjs` | SVG → parts + Chrome 联系表；`--batch N`（显式传 2/3/4）/ `--all` / `--group <组>` / `--calibrate` |
@@ -97,8 +97,8 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 | 已知问题台账 | `scripts/scada-symbols/known-issues.mjs` | `KNOWN_ISSUES`（历史缺陷的处置结论）+ `revisionCoverageProblems()`（台账 ↔ 修订批次双向对账，纯函数） |
 | 修订声明 | `scripts/scada-symbols/seed-format.mjs` 的 `REVISION_BATCHES` | 已上线图元的缺陷修复：冻结夹具 + 声明式差量（`rename` / `parts[].set`），不手抄几何 |
 | 修订负样本 | `scripts/scada-symbols/check-revision-migrations-selftest.mjs` | 8 条产物篡改 + 基点过期 + 身份段撞车 + 台账三个方向，逐条确认「红的正是期望那条」 |
-| 协议 | `packages/common/canvas-kernel/frontend/catalog/catalog.mjs` | 只剩常量、校验、查找；**不含几何** |
-| 插件工厂 | `packages/common/canvas-kernel/frontend/plugin/industrial-symbols.mjs` | `industrialSymbolsPlugin(symbols)`，空数组返回 `undefined` |
+| 协议 | `packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs` | 只剩常量、校验、查找；**不含几何** |
+| 插件工厂 | `packages/common/components/canvas-kernel/frontend/plugin/industrial-symbols.mjs` | `industrialSymbolsPlugin(symbols)`，空数组返回 `undefined` |
 | 后端读 | `lib/biz/iot/iot-scada/.../ScadaAssetStore.kt` | `symbols()` 读全部、`symbolAssets(codes)` 按引用补齐 |
 | 后端写 | 同上 + `ScadaAssetValidation.kt` | `requireWritableSymbolCode`：非 `custom_` 前缀只读 |
 | 发布快照 | `.../ScadaPageStore.kt` | `enrichRelease()` 补齐旧快照缺的内置图元，不改写已存 payload |
@@ -132,7 +132,7 @@ node studio/scripts/scada-symbols/check-seed-migrations.mjs --revision 1   # 只
 # 形状（需要本机 Chrome；`--calibrate` 可重标像素阈值）
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 4 --all  # 6 组 108 条 EXIT 0
-node --test studio/packages/common/canvas-kernel/tests/catalog.test.mjs   # 13/13
+node --test studio/packages/common/components/canvas-kernel/tests/catalog.test.mjs   # 13/13
 cd ui && ./node_modules/.bin/vue-tsc --noEmit -p tsconfig.symbol-composition.json   # EXIT 0：改到的三处组件类型
 cd ui && ./node_modules/.bin/vitest run --config vitest.catalog.config.ts           # 40/40
 node docs/tools/check-feature-docs.mjs                               # EXIT 0：本文件的结构门禁
@@ -140,9 +140,9 @@ node docs/tools/check-feature-docs.mjs                               # EXIT 0：
 # 与 ui 的 `npm test` 同一组 glob（只是把 vitest 换成 node:test 的 .mjs 直跑，仍不构建）
 cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
   '../studio/packages/common/ui-kit/tests/**/*.test.mjs' \
-  '../studio/packages/common/finder/tests/**/*.test.mjs' \
-  '../studio/packages/common/icon-rail/tests/**/*.test.mjs' \
-  '../studio/packages/common/config-center/tests/**/*.test.mjs' \
+  '../studio/packages/common/components/finder/tests/**/*.test.mjs' \
+  '../studio/packages/common/components/icon-rail/tests/**/*.test.mjs' \
+  '../studio/packages/common/infra/config-center/tests/**/*.test.mjs' \
   '../studio/packages/biz/login-ui/tests/**/*.test.mjs' \
   '../studio/packages/system/system-user/tests/**/*.test.mjs' \
   '../studio/packages/biz/scada-*/tests/**/*.test.mjs'              # 592/592

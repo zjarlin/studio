@@ -71,8 +71,7 @@ interface Frame<T> {
  *
  * 只暴露上游用到的四个成员（`getStore` / `run` / `enterWith` / `disable`）：
  * `bind` / `snapshot` / `exit` / `static bind` 一个都没用到，加了只会让「实现完整了吗」
- * 变成猜——漏一个真用到的成员时，症状是 `undefined is not a function`，而那正是
- * 上一版 `platform-db` 在浏览器里踩过的形状。
+ * 变成猜——漏一个真用到的成员时，症状是 `undefined is not a function`。
  */
 export class AsyncLocalStorage<T = unknown> {
   /**

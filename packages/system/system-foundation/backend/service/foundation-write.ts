@@ -10,7 +10,7 @@
  *   → parseFoundationBody（Jackson 口径的强转）
  *   → 新行注入（deleted = 0；config 再补 type = 2）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:dictType
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（ts-grm-ext 的过渡实现）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
  *   → viewOf（modifiedEntity 的形状）
  * ```
  *
@@ -101,8 +101,8 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type DbSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { GRM_DB, type OrmSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   dateTimeText,
   grmContractSource,
@@ -221,14 +221,18 @@ const SPECS: { readonly [M in FoundationWriteModelCode]: ModelSpec } = {
       { name: 'type', kind: 'int' },
       { name: 'visible', kind: 'bool' },
       { name: 'value', kind: 'text' },
+      { name: 'deletable', kind: 'bool' },
     ],
-    nonNull: ['category', 'key', 'name', 'type', 'visible', 'value'],
+    nonNull: ['category', 'key', 'name', 'type', 'visible', 'value', 'deletable'],
     // `SystemConfigCrudMutationImpl` 逐字：新行且 `type` 缺省（含显式 `null`）时补 2。
     // 只碰新行是这条钩子的要害 —— 已有行的 upsert 不补，于是必填校验报 400（见文件头第二节）。
     newRowDefaults: (values) => {
       const type = values.get('type')
       if (type === undefined || type === null) {
         values.set('type', 2)
+      }
+      if (values.get('deletable') === undefined || values.get('deletable') === null) {
+        values.set('deletable', true)
       }
     },
   },
@@ -428,7 +432,7 @@ export class FoundationWriteService implements FoundationWriteApi {
    * （`g2.py` K 组），Jimmer 的逻辑删除只发 `set deleted = 1`。
    */
   private async deleteAll(
-    session: DbSession,
+    session: OrmSession,
     spec: ModelSpec,
     ids: readonly string[],
   ): Promise<boolean> {
@@ -441,13 +445,22 @@ export class FoundationWriteService implements FoundationWriteApi {
       return removed > 0
     }
     // 物理删除：`infra_config` 没有 `deleted` 列（见文件头第五节）。
+    if (spec.modelName === 'SystemConfig') {
+      // `deletable = false` 的配置项（历史系统参数）拒绝删除：库侧没有约束，只有这一道。
+      const rows = await this.db
+        .queriesIn<{ id: unknown; deletable: unknown }>(session, spec.modelName, ['id', 'deletable'])
+        .list({ filters: [{ kind: 'oneOf', property: 'id', value: ids }] })
+      if (rows.some((row) => row.deletable !== true && row.deletable !== 1 && row.deletable !== '1')) {
+        throw platformError('validation', '该配置项不可删除')
+      }
+    }
     const removed = await this.db.deletesIn(session, spec.modelName).whereIn('id', ids)
     return removed > 0
   }
 
   /** `upsert` 的「行存在吗」：只为拿 `id` 与预取的 `createTime`。 */
   private async existingOf(
-    session: DbSession,
+    session: OrmSession,
     spec: ModelSpec,
     id: string,
   ): Promise<{ readonly id: string; readonly createTime: string } | undefined> {
@@ -637,7 +650,7 @@ interface InsertAudit {
  */
 async function insertRow(
   db: FoundationDbConnection,
-  session: DbSession,
+  session: OrmSession,
   spec: ModelSpec,
   values: ReadonlyMap<string, BodyValue>,
   audit: InsertAudit,

@@ -53,7 +53,7 @@
 <script lang="ts" setup>
 import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 
 const { operateLog } = resolveSystemServices()
 defineOptions({ name: 'SystemOperateLogDetail' })

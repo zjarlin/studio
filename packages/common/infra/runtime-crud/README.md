@@ -23,7 +23,7 @@ installRuntimeCrud(app)
 ```
 
 `install.ts` 用 `axios.create({ adapter })` 只提供 Avue 需要的调用形状，adapter 把字典请求转给
-`@ui-kit/http`（宿主的传输层：水处理是 fetch，其它宿主可以是 axios）。注释明确：
+`HOST_REQUEST_CLIENT`（`@zjarlin/http/contract` 的端口；水处理是 fetch，其它宿主可以是 axios）。注释明确：
 **「字典仍走宿主传输层；Axios 只提供 Avue 所需的调用形状，不建立第二套会话」**——不另建 token、
 不另建 baseURL、不产生第二个拦截器链。adapter 只允许 `get/post/put/delete`，其它方法直接抛错；
 字符串 `data` 会先 `JSON.parse` 再交给 `request`。同时 `Object.assign(window, { Sortable })` 并
@@ -98,7 +98,7 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 ## 验证
 
 ```bash
-node --test studio/packages/common/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
+node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
 cd ui && npm run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
@@ -113,7 +113,7 @@ URL 模板使用 `/runtime-crud/{{resource}}/<action>`，由宿主再次编码�
 原控制器生成的编码路径、正确方法、`params/data/mode/signal`，不接收任意 URL、认证配置或第二套客户端。
 
 源码包保留原 `RuntimeCrud.vue`、`controller.mjs`、`messages.ts`、`install.ts` 业务逻辑，
-只把包内的 `@ui-kit/http` 导入接到以下能力适配：
+只把包内的传输层取用（`./transport.ts` 的 `HOST_REQUEST_CLIENT`）接到以下能力适配：
 
 ```js
 import { createRuntimeCrudSourceRequest } from './source-assets.mjs'
@@ -149,7 +149,7 @@ SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资�
 
 ```sh
 # 182隔离仓库根执行
-node --test studio/packages/common/runtime-crud/tests/source-assets.test.mjs studio/packages/biz/scada-symbols/tests/npm.test.mjs
+node --test studio/packages/common/infra/runtime-crud/tests/source-assets.test.mjs studio/packages/biz/scada-symbols/tests/npm.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/runtime-crud-symbol/tsconfig.json
 node scripts/runtime-crud-symbol/prepare.mjs

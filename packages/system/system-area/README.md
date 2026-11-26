@@ -36,7 +36,7 @@ backend/
 
 ```ts
 // 组合根
-await root.plugin(InversifyBridge)
+await root.plugin(InversifyBackend)
 root.di.bindInstance(GRM_DB, grm.db)      // ts-grm 的 Db；DB_CONNECTION 已不再绑定
 const modules = [/* … */, root.di.get(AreaController).routeApp]
 

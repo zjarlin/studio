@@ -3,7 +3,7 @@
 //
 // 组件只负责布局；筛选、排序、配方识别与源码生成都留在这里，
 // 与图元工坊的编辑/保存链路共用同一份 `symbolRecipePackage`，不产生第二套导出规则。
-import { validateSymbolDefinition, type SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import { validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { computed, reactive, ref, watch } from 'vue'
 import { symbolRecipePackage } from '../symbol-editor/symbol-sfc-recipe.mjs'

@@ -117,8 +117,8 @@ const open = ref(false)
 - `vue`、`element-plus`
 - `@microsoft/fetch-event-source`（SSE）
 - `markdown-it`（助手消息渲染）
-- 直连模式不需要 `@ui-kit/http` / `@ui-kit/host`
-- 后台模式需要宿主注入 `@ui-kit/http`，并由 `@ui-kit/host` 提供登录态与租户
+- 直连模式不需要 `@zjarlin/http` / `@ui-kit/host`
+- 后台模式需要宿主注入 `@zjarlin/http` 的 `HOST_REQUEST_CLIENT`，并由 `@ui-kit/host` 提供登录态与租户
 
 ## 约束
 

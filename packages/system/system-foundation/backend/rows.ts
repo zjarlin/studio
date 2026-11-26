@@ -281,5 +281,6 @@ export function configView(row: ConfigRow): ConfigView {
     type: intOf(row.type) ?? 0,
     visible: boolOf(row.visible),
     value: textOf(row.value),
+    deletable: boolOf(row.deletable),
   }
 }

@@ -3,6 +3,11 @@
 // 为什么吞掉错误：配置中心在最前面执行，此时页面还没有任何 UI 可以报错。
 // 拿不到就用内置默认值继续把页面渲染出来 —— 品牌文案错了是小事，白屏是大事。
 // 真正需要人知道的问题（例如后端 500）由宿主在开发期看 console 定位。
+//
+// 成功码判据（`isSuccessCode`）取自平台线协议，不在这里写 `code !== 0`：
+// 这个仓库曾同时存在 `=== 0`、`[0,'0'].includes()`、`=== 200` 三种写法，
+// 而 `200` 那一种会让所有成功响应被判失败。
+import { isSuccessCode } from '@zjarlin/platform-http/shared'
 
 /**
  * 拆平台响应包络 `{ code, data, msg }`。
@@ -26,7 +31,7 @@ export function readEnvelope(body) {
     return { ok: true, value: body }
   }
   const code = Number(body.code)
-  if (code !== 0) {
+  if (!isSuccessCode(body.code)) {
     const message = typeof body.msg === 'string' && body.msg.trim() ? body.msg.trim() : `平台返回 code=${body.code}`
     const error = new Error(message)
     error.platformCode = Number.isFinite(code) ? code : undefined

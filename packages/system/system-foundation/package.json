@@ -17,8 +17,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

@@ -55,7 +55,7 @@ const apiMappings = sources.flatMap((source) => source.apiCalls.filter((call) =>
   source: { path: source.path, sha256: source.sha256, offset: call.offset, call: call.call },
   method: call.method.toUpperCase(),
   consumerEntries: manifest.entries.filter((entry) => entry.files.some((file) => file.path === source.path)).map((entry) => entry.entry),
-  contract: 'studio/packages/common/online-openapi/frontend/api-content.mjs#validateApiContent',
+  contract: 'studio/packages/common/components/online-openapi/frontend/api-content.mjs#validateApiContent',
   transport: 'host-authenticated-request',
   status: 'requires-request-argument-and-response-adapter',
   publishable: false

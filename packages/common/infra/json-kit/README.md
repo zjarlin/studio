@@ -51,9 +51,9 @@ const stored = JSON.stringify(stripJsonDirectives(input))
 本地可做编辑、静态核对与 `node --test` 纯函数用例；本包测试要跑 `bun`，本地没有 `bun`（`bun: command not found`），这部分在容器或 182 执行：
 
 ```bash
-cd studio/packages/common/json-kit && bun install
-cd studio/packages/common/json-kit && bun test tests
-cd studio/packages/common/json-kit && bun x tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra/json-kit && bun install
+cd studio/packages/common/infra/json-kit && bun test tests
+cd studio/packages/common/infra/json-kit && bun x tsc --noEmit -p tsconfig.json
 ```
 
 调用了本包的宿主与功能包必须一起回归：

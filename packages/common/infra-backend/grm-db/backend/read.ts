@@ -1,6 +1,6 @@
 import type { SqlClient } from '@ts-grm/core'
 import type { Db } from './index.ts'
-import type { DbSession } from './contract.ts'
+import type { OrmSession } from './contract.ts'
 
 /**
  * 读侧端口。
@@ -37,7 +37,7 @@ export interface ReadPort<View> {
    * 走 `findPage({ pageSize: 1 })` 的 `totalRowCount`，不自己发 `COUNT(*)`：
    * `findPage` 的计数与它自己的列表用的是同一个 `criteria`，两处各拼一遍 SQL
    * 就回到了「`COUNT(*)` 与列表用了不同 WHERE、`total` 与 `list.length` 对不上」
-   * 那个老缺陷（`platform-db` 的 `projection.ts` 文件头记着它）。
+   * 那个老缺陷（迁移前 TypeORM 那一层踩过）。
    *
    * 代价是这一次往返会多取一行数据 —— 分页时本来就要查 `totalRowCount`，
    * 所以「多取一行」只在「只要总数」的调用点出现。
@@ -209,7 +209,7 @@ export function createReadPort<View>(db: Db, driver: string | undefined, view: V
 }
 
 /** 事务会话上的同一个读端口（能看到未提交的写，因为 `session.sql` 钉在同一条连接上）。 */
-export function readPortOfSession<View>(session: DbSession, view: View): ReadPort<View> {
+export function readPortOfSession<View>(session: OrmSession, view: View): ReadPort<View> {
   return portOf(() => session.sql as unknown as ErasedReadClient, view)
 }
 

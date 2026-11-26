@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import {
   LowcodeContractResolver,
+  defaultedPropertiesOf,
   isWritable,
   modelContractKey,
   validateModelValues,
   type LowcodeContractSource,
 } from '../backend/index.ts'
+import { modelOfDescriptor } from '@zjarlin/grm-db/backend'
 
 /**
  * `LowcodeContractResolver` 的**端口协议**测试。
@@ -166,6 +168,95 @@ describe('契约的校验语义（与上面同一份属性表）', () => {
     // 同一份输入在 CREATE 阶段是「缺失 + 空」两条都算缺。
     expect(() => validateModelValues(contract, 'CREATE', new Map([['code', null]]))).toThrow(
       '字段 code 不能为空；字段 status 不能为空',
+    )
+  })
+
+  test('有默认值的必填列不报：`deleted` 的 @Default("0") 与 JVM 同判', async () => {
+    // 契约里 `deleted` 是 required + createWritable，实体上是
+    // `{ type: "integer", default: 0 }`（`LOGICAL_DELETED`）。JVM 的判据是
+    // 「`defaultValueRef != null` ⇒ 不校验」，所以 `create {}` 的文案里没有它
+    // （干净库实测：`字段 action 不能为空；字段 bizId 不能为空；…`）。
+    const route = {
+      modelCode: 'operateLog',
+      className: 'OperateLog',
+      properties: [
+        {
+          name: 'deleted', required: true, identifier: false,
+          createWritable: true, updateWritable: true,
+          maxLength: null, enumValues: [], description: null,
+        },
+        {
+          name: 'action', required: true, identifier: false,
+          createWritable: true, updateWritable: true,
+          maxLength: null, enumValues: [], description: null,
+        },
+      ],
+    }
+    const contract = await new LowcodeContractResolver(sourceOf(route)).requireModel('operateLog')
+    // 契约里的 `className` 是 `OperateLog`，而那个模型**没登记**在本用例的进程里
+    //（`system-api` 不 import 实体声明）⇒ 默认值集合是空 ⇒ 两条都报。
+    // 这条同时钉住「核不上类名时回空集、不抛错」：运行期登记的表也走这条路。
+    expect(() => validateModelValues(contract, 'CREATE', new Map()))
+      .toThrow('字段 deleted 不能为空；字段 action 不能为空')
+
+    // 登记一份同名模型，让 `className` 能对上（装配层 `registerGrmModels()` 的
+    // 效果在这里用一条最小描述符复现）。
+    modelOfDescriptor({
+      name: 'OperateLog',
+      tableName: 'system_operate_log',
+      columns: {
+        id: { type: 'bigint', name: 'id', primary: true },
+        deleted: { type: 'integer', name: 'deleted', default: 0 },
+        action: { type: 'varchar', name: 'action' },
+      },
+    })
+    // 换个来源实例重新解释（缓存是**进程级**的，同一个 resolver 不会重算）。
+    const withModel = await new LowcodeContractResolver(sourceOf(route)).requireModel('operateLog')
+    expect([...withModel.defaulted]).toEqual(['deleted'])
+    // `deleted` 有默认值 ⇒ 只报 action 一条。
+    expect(() => validateModelValues(withModel, 'CREATE', new Map()))
+      .toThrow('字段 action 不能为空')
+    // 提交了真值（`deleted: 1`）也不报（JVM 上 200，回显 1、库里写 0）。
+    expect(() => validateModelValues(
+      withModel,
+      'CREATE',
+      new Map<string, unknown>([['deleted', 1], ['action', '/x']]),
+    )).not.toThrow()
+    // UPDATE 阶段**不**享受默认值豁免（Kotlin `hasDefaultValue` 首行就是
+    // `if (phase == UPDATE) return false`）：显式把必填列清空仍然要报。
+    expect(() => validateModelValues(withModel, 'UPDATE', new Map([['deleted', null]])))
+      .toThrow('字段 deleted 不能为空')
+  })
+
+  test('`defaultedPropertiesOf` 从模型描述符投影，只认带 default 的列', () => {
+    // 本文件守的是**端口协议**（见文件头）：这里不碰真实体声明，只用一份
+    // 最小描述符登记一个模型，验证「投影规则」本身。
+    // 「`OperateLog.deleted` 的 default 真的是 0」由真库用例守 ——
+    // `system-logger/tests/logger-write.test.ts` 的 `create {}` 文案里没有 `deleted`。
+    modelOfDescriptor({
+      name: 'ProbeDefaulted',
+      tableName: 'probe_defaulted',
+      columns: {
+        id: { type: 'bigint', name: 'id', primary: true },
+        deleted: { type: 'integer', name: 'deleted', default: 0 },
+        name: { type: 'varchar', name: 'name' },
+      },
+    })
+    // 只回带 `default` 的列；没有默认值的列不进集合。
+    expect([...defaultedPropertiesOf('ProbeDefaulted')]).toEqual(['deleted'])
+    // 一个 default 都没有时回**空集**而不是 `undefined`（调用方直接传第四参）。
+    modelOfDescriptor({
+      name: 'ProbeUndefaulted',
+      tableName: 'probe_undefaulted',
+      columns: {
+        id: { type: 'bigint', name: 'id', primary: true },
+        deleted: { type: 'integer', name: 'deleted' },
+      },
+    })
+    expect([...defaultedPropertiesOf('ProbeUndefaulted')]).toEqual([])
+    // 模型名拼错要响亮：返回空集会变成「多报一句必填」的静默分叉。
+    expect(() => defaultedPropertiesOf('NoSuchModel')).toThrow(
+      '模型 "NoSuchModel" 没有对应的描述符',
     )
   })
 

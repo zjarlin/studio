@@ -5,7 +5,7 @@
 实现复用 `NavigationMenu`，排序能力由 `system-user` 的布局插件注册到 `@zjarlin/layout` 扩展点；没有该插件时导航保持只读。
 浏览器验收 `npm run test:menu-admin:browser` 覆盖真实拖放、刷新持久化、无效放置和保存失败。
 
-业务入口来自依赖包 `/pages` 与页面 `v-meta:id` 锚点。后端生效菜单决定名称、图标、路径、层级、显隐及缓存；`router.ts` 按已安装组件动态装配，不从组件文件名猜路径。
+业务入口来自依赖包 `/pages` 与页面 `v-meta:id` 锚点。后端生效菜单决定名称、图标、路径、层级、显隐及缓存；菜单行到路由的规则在 `menu-routes.mjs`，宿主只做「规格 → `RouteRecordRaw`」的适配，不从组件文件名猜路径。
 
 运行期 CRUD 资源是一个受控例外：宿主在同一轮导航装配中读取 `/runtime-crud/resources`，把资源定义里的 `menu`
 遍历成菜单记录，并将 `runtimeResource` 写入路由元信息；页面组件仍复用 `@zjarlin/runtime-crud-ui` 的 `RuntimeData`。
@@ -20,11 +20,33 @@
 2026-11-06：提交 `66cdc0f` 的 TeamCity 8327/8328 后端及前端构建、测试、开发部署通过；隔离 API 的真实构建产物浏览器验证覆盖 7 页、5 个自定义地址、内部链接、直接刷新和菜单重置。该证据不代表真实业务数据或桌面验收。
 2026-11-06（菜单空白的三个独立成因）：`createI18n({ flatJson: true })` 会原地改写传入的 `messages`，装配时改传 `copyMessages()`；权限接口 `AuthMenu` 现在返回 `type/status/sort`，缺失时前端按「有 component 即页面」判定；迁移 `V20261106_190000` 把 4008 改写到 `iot/assets/index` 并停用重复行，`examples` 目录不再被采集器按名字整目录跳过。
 
+## 菜单行 → 路由规格（`menu-routes.mjs`）
+
+`planMenuRoutes(menus, options)` 是纯函数：入参是后端菜单行与四个查询口
+（`reservedPaths` / `declarations` / `componentByPath` / `describePage`），出参是
+`{ routes, home, warnings, blockedPaths }`。它**不 import Vue**，产出的 `routes[]` 是
+`{ path, name, pageComponent, mode, meta }` 规格而不是 `RouteRecordRaw` —— 因此能在
+`node --test` 里直接断言（`tests/menu-routes.test.mjs`）。
+
+放进本目录而不是 `@zjarlin/layout` 的理由是依赖方向：`layout` 依赖 `@ui-kit/*`，规则回头
+import `layout` 会成环；而它唯一的漂移判据 `menuComponentWarning()` 就在隔壁 `catalog.mjs`，
+拆开就会变成「同一件事两处口径」。
+
+宿主 `ui/src/router.ts` 只剩三件事：把容器里的 `Page` 描述成 `describePage()` 要的形状、
+按 `mode` 选 `ComponentPage.routeComponent` 或 `PageHost` + props、`addRoute` 并刷新
+`availablePagePaths`。成环检测、非法路径、目录/按钮行跳过、壳地址占用、同址冲突双双不挂、
+`visible:false` 仍生成路由（`meta.hidden`）、`runtimeResource` / `layout`（旧 `mobileScreen`）透传、
+`keepAlive:false` → `noCache`，全都只在 `menu-routes.mjs` 一处改动。
+
+一个容易写错的语义：`route.name` 只在**按路径兜底命中**时才用声明的 `componentName`
+（即 `componentByPath.get(path) === component`），否则是 `menu:${row.id}`。这是历史行为，
+测试钉住了它。
+
 ### 空 `component` 不是漂移
 
 数据库里存在「有子级页面、自身没有组件」的目录型页面行（线上实例：`/infra/file`「文件管理」，
-`component` 为空，子级 `/infra/file/file` → `infra/file/index`）。宿主 `router.ts` 的
-`installMenuRoutes()` 在这种行上按路径从构建产物兜底挂载，这是它该走的**正常**路径：
+`component` 为空，子级 `/infra/file/file` → `infra/file/index`）。`planMenuRoutes()` 在这种行上
+按路径从构建产物兜底挂载，这是它该走的**正常**路径：
 `collectCatalogDrift()` 也不把空组件算漂移，否则每次登录都会重发一次全量同步且永不收敛。
 
 告警只在「数据库写了组件名、本次构建里却没有那个文件」时发 —— 那是旧客户端同步过的过期值，

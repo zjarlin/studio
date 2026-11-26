@@ -66,7 +66,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
     （`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
     页面**不**用中文名：名字会改，URL 不该跟着改。两页写不同 `parent` 直接构建失败。
   - **所有字段都在 `v-meta` 里，没有旁路配置表**：`path` / `hidden` / `button` /
-    `permission` / `keepAlive` / `alwaysShow` / `mobileScreen` 都写在页面锚点上。
+    `permission` / `keepAlive` / `alwaysShow` / `layout`（旧写法 `mobileScreen`）都写在页面锚点上。
     字段清单只有一处：`frontend/catalog/meta-fields.ts` 的 `BUILTIN_META_FIELDS`。
   - **字段集合是可扩展的注册表，不是白名单**。新增语义时先在 `BUILTIN_META_FIELDS` 加一行（拿到
     类型校验与作用域告警）；第三方页面包用 `registerMetaField()` 加自己的字段，不改采集器。
@@ -149,7 +149,7 @@ pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 仓库内以 `workspace:*` 依赖即可。**跨仓库不要复制源码副本**，用本包 `pnpm pack` 出的 tgz：
 
 ```bash
-cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permission-meta-<version>.tgz
+cd studio/packages/common/infra-ui/permission-meta && pnpm pack     # → zjarlin-permission-meta-<version>.tgz
 ```
 
 宿主把 tgz 放进自己的 `vendor/` 并以 `file:vendor/...tgz` 依赖（microkernel-admin 就是这么做的，

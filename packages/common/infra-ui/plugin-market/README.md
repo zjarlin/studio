@@ -14,7 +14,7 @@
 接线在**壳**（`@zjarlin/layout/di` 的 `PluginMarketHeaderCompiletimePlugin`），不在本包：
 
 ```ts
-// studio/packages/common/layout/frontend/di.ts（壳）
+// studio/packages/common/infra-ui/layout/frontend/di.ts（壳）
 class PluginMarketHeaderContribution extends LayoutHeaderContribution {
   readonly component = PluginMarketLauncher
   override readonly order = 120

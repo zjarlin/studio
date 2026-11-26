@@ -12,6 +12,13 @@
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    }
   }
 }

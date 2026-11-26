@@ -12,38 +12,26 @@ import type { Token } from '@zjarlin/cordis-ext/resolver'
  * `usePermission`），而 `@ui-kit/components/high-level/auth` 与 60 个页面都从 `@ui-kit/host`
  * 取。契约留在 `system-permission/shared` 会让
  * `common/ui-kit → system/system-permission` 成为上行边（违反「common 不得反向依赖
- * system」），并参与 9 包环（见 `shared/dict.ts` 的边明细）。
+ * system」），并曾参与同一个多包环（字典那一支已整块搬到 `@zjarlin/system-dict-ui`）。
  * `@zjarlin/system-permission/shared` 仍按原名 re-export。
+ *
+ * 判定**规则**（通配符、`demo()` 短路）不在这里，也不在 `system-permission`：
+ * 它被 `system-permission`（绑端口）与 `system-auth`（用会话构造判定）同时使用，
+ * 放在任一方都会让两者成环，所以下沉到零依赖的
+ * `@zjarlin/ui-foundation/value/permission`，本文件只转导。
  */
 export const HOST_PERMISSION: Token<HostPermissionPort> = Symbol.for('host:permission')
 
-export type PermissionCheck = (values: string[]) => boolean
+export {
+  createPermissionChecks,
+  type PermissionCheck,
+  type PermissionChecks,
+  type PermissionSnapshot
+} from '@zjarlin/ui-foundation/value/permission'
+
+import type { PermissionCheck } from '@zjarlin/ui-foundation/value/permission'
 
 export interface HostPermissionPort {
   checkPermi: PermissionCheck
   checkRole: PermissionCheck
-}
-
-export interface PermissionSnapshot {
-  readonly permissions?: readonly string[]
-  readonly roles?: readonly string[]
-}
-
-/**
- * 仅消费权限快照；同一策略可用于真实会话或无令牌的图元沙箱。
- *
- * `*:*:*` 与 `super_admin` 是通配：会话里出现它们时所有检查都放行。
- * `demo()` 为真时整体放行（演示数据没有真实令牌与角色）。
- */
-export function createPermissionChecks(read: () => PermissionSnapshot, demo: () => boolean) {
-  function matches(granted: readonly string[] | undefined, required: string[], wildcard: string) {
-    return (
-      Array.isArray(granted) &&
-      (granted.includes(wildcard) || required.some((value) => granted.includes(value)))
-    )
-  }
-  return {
-    checkPermi: (values: string[]) => demo() || matches(read().permissions, values, '*:*:*'),
-    checkRole: (values: string[]) => demo() || matches(read().roles, values, 'super_admin')
-  }
 }

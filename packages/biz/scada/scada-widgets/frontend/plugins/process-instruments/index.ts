@@ -1,7 +1,7 @@
 import type {
     CanvasPlugin,
     SymbolNodeView
-} from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+} from '@zjarlin/canvas-kernel/plugin/types'
 import { Text } from 'leafer-ui'
 import { defineComponent, h, type PropType } from 'vue'
 

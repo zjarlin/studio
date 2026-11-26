@@ -36,7 +36,7 @@
 <script lang="ts" setup>
 
 
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { ElTree, FormInstance } from 'element-plus'

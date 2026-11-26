@@ -251,7 +251,7 @@ test('迁移重放只认准动了显隐状态的语句', () => {
 test('宿主依赖指向 studio 里不存在的目录：报出且点明 pin 可能没升', () => {
   const root = fixture()
   write(root, 'ui/package.json', JSON.stringify({
-    dependencies: { '@zjarlin/axios-configuration': 'file:../studio/packages/common/axios-configuration' }
+    dependencies: { '@zjarlin/axios-configuration': 'file:../studio/packages/common/infra-ui/axios-configuration' }
   }))
   const { problems } = checkHostDependencies(root)
   assert.equal(problems.length, 1)
@@ -319,12 +319,12 @@ test('相似别名不是 devtools 包，不误报', () => {
 
 // 注册表直接读真实文件：门禁与测试共用同一份字段清单，夹具自己编一份就测不到真规则。
 const REGISTRY_SOURCE = readFileSync(
-  join(import.meta.dirname, '..', '..', '..', 'packages', 'common', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts'),
+  join(import.meta.dirname, '..', '..', '..', 'packages', 'common', 'infra-ui', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts'),
   'utf8'
 )
 
 function anchorPackage(root, dir, name, entries) {
-  write(root, 'studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts', REGISTRY_SOURCE)
+  write(root, 'studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts', REGISTRY_SOURCE)
   write(root, `studio/packages/biz/${dir}/package.json`, manifest(name))
   write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
   for (const [rel, meta] of entries) {
@@ -563,7 +563,7 @@ test('菜单显隐：干净仓库不报，侧栏抽屉按屏宽收起不算违�
   menuScopeFile(root, 'catalog.mjs',
     'export const isMenuVisible = (row) => ![false, 0, \'false\', \'0\'].includes(row?.visible)\n')
   // 「窄屏收起侧栏」是壳的外观，不是菜单显隐；只看同一行里既有 isMobile 又有 filter 的组合。
-  write(root, 'studio/packages/common/layout/frontend/AdminLayout.vue',
+  write(root, 'studio/packages/common/infra-ui/layout/frontend/shell/AdminLayout.vue',
     '<script setup>\nconst collapsed = computed(() => settings.collapsed && !isMobile.value)\n</script>\n')
   assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
 })

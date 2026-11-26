@@ -125,10 +125,16 @@ export function snakeCase(text: string): string {
  * 模型名与表名本来就不是同一条规则能表达的，所以两者都收。
  */
 export interface NamingOverrides {
-  /** 模型名 → 表名。不给就用 `snakeCase(模型名)`。 */
-  readonly tables?: Readonly<Record<string, string>>
+  /**
+   * 模型名 → 表名。不给就用 `snakeCase(模型名)`。
+   *
+   * 显式带 `| undefined`：宿主可能开 `exactOptionalPropertyTypes`，那种模式下
+   * 「值为 `undefined` 的可选字段」不能赋给 `readonly tables?: …` —— 而从 zod
+   * 校验结果（`.optional()` 天然带 `undefined`）往这里传是常态。
+   */
+  readonly tables?: Readonly<Record<string, string>> | undefined
   /** `模型名` → （属性名 → 列名）。不给就用 `snakeCase(属性名)`。 */
-  readonly columns?: Readonly<Record<string, Readonly<Record<string, string>>>>
+  readonly columns?: Readonly<Record<string, Readonly<Record<string, string>>>> | undefined
 }
 
 /**

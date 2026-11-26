@@ -13,12 +13,13 @@ import type { ConnectionInput, ConnectionView } from '../shared/index.ts'
  * 去读写覆盖文件与生成临时名 —— 那些在没有 Node 的宿主里全是 externalized。
  *
  * 实测口径（okm252，Vite 8 / rolldown）：拆分前 `vite build` 对
- * `database-settings/backend/connection-settings-service.ts` 报 `node:crypto`、
+ * `database-settings/backend/service/connection-settings-service.ts` 报 `node:crypto`、
  * `node:fs/promises`、`node:path` 三条 externalized；拆分后浏览器图里 0 条。
  *
  * 判据是「浏览器里有没有第二份实现」——没有。浏览器形态根本不提供
- * `/system/database-connection` 端点：`createApp` 的 `databaseSettings` 选项不传即不注册
- * （见 `assembly.ts` 里那个条件展开），因为没有可改的部署级连接。
+ * `/system/database-connection` 端点：`createApp` 的 `databaseDeployment` 选项不传即不绑端口
+ * （见 `assembly.ts` 里那个条件绑定），Controller 随之交出 `routeApp: undefined`，
+ * 因为没有可改的部署级连接。
  */
 
 /** 页面只可指定文件名；不能把 SQLite 的写回目标指向部署目录以外。 */

@@ -96,8 +96,8 @@
 </template>
 
 <script lang="ts" setup>
-import { formatStorageObjectPath } from '@ui-kit/utils/file-path'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { formatStorageObjectPath } from '@zjarlin/system-file-ui/shared'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'

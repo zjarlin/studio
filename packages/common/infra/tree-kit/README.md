@@ -33,12 +33,14 @@ Node / Bun / 浏览器三边都能直接 import。维护与扩展规则见 [AGEN
 | `.`、`./shared` | `removeNode(tree, id, fields?)` | 同上，但**未命中的兄弟保持原引用**；找不到时返回入参本身 |
 | `.`、`./shared` | `dropUnreachable(rows, fields?)` | 丢掉「从任何根都到不了」的行（环及挂在环上的），孤儿留下 |
 | `.`、`./shared` | `defaultTreeProps` | `el-tree` / `el-cascader` 的默认 `:props` |
+| `.`、`./shared` | `TreeNode<F, M>`（类型） | 后台树节点 = 骨架 + `F` 业务字段平铺（交叉类型）。`TreeNode<{ status: number }>` 的节点根上就有 `status`，子节点同样带；`name` 留顶层（`el-tree` 的 `:props.label` 不支持点号路径）；算法本身仍只认 `TreeFields` |
+| `.`、`./shared` | `TreeNodeShape<T, M>`（类型） | 上述交叉类型的骨架半边 |
 
 ```ts
-import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
+import { defaultTreeProps, listToTree, withoutSubtree, type TreeNode } from '@zjarlin/tree-kit/shared'
 
 // 后端平铺列表 → 嵌套树；字段名不同就显式传映射。
-const tree = listToTree(rows, { parentId: 'pid' })
+const tree: TreeNode[] = listToTree(rows, { parentId: 'pid' })
 
 // 编辑节点时把自己和整棵子树从候选上级里去掉。
 const candidates = withoutSubtree(tree, editingId)
@@ -113,8 +115,8 @@ const nodes = treeMap(kept, {
 ## 验证
 
 ```bash
-cd studio/packages/common/tree-kit && pnpm test        # node --test 'tests/**/*.test.mjs'
-cd studio/packages/common/tree-kit && pnpm typecheck   # tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra/tree-kit && pnpm test        # node --test 'tests/**/*.test.mjs'
+cd studio/packages/common/infra/tree-kit && pnpm typecheck   # tsc --noEmit -p tsconfig.json
 cd studio && pnpm run test:tree-kit
 ```
 

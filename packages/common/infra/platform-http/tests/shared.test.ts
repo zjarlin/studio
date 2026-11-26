@@ -3,8 +3,12 @@ import { describe, expect, test } from "bun:test"
 import {
   PLATFORM_ERROR_MESSAGES,
   PLATFORM_ERROR_STATUS,
+  PLATFORM_SUCCESS_CODE,
+  TENANT_HEADER,
+  VISIT_TENANT_HEADER,
   hasAnyGrant,
   isPlatformError,
+  isSuccessCode,
   platformError,
   requirePrincipal,
   userIdOf,
@@ -113,5 +117,28 @@ describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
     const context: HttpContext = { principal, visitTenantId: 3, accessToken: "t" }
     const roundTripped = JSON.parse(JSON.stringify(context)) as HttpContext
     expect(roundTripped).toEqual(context)
+  })
+
+  test("成功码是平台那一个值：0 与 '0' 算成功，200 不算", () => {
+    // 这条钉的是**协议值**，不是实现细节：仓里曾经有一处实现判 `code === 200`
+    // （从另一个后端抄来的），它会把每个正常响应当成业务错误。谁再改这个值，
+    // 浏览器策略层、进程内传输、配置中心的读取会同时失效。
+    expect(PLATFORM_SUCCESS_CODE).toBe(0)
+    expect(isSuccessCode(0)).toBe(true)
+    // 旧 JVM 网关有把 code 序列化成字符串的路径，已发布的前端产物按宽松相等比对。
+    expect(isSuccessCode("0")).toBe(true)
+    expect(isSuccessCode(200)).toBe(false)
+    expect(isSuccessCode("200")).toBe(false)
+    expect(isSuccessCode(undefined)).toBe(false)
+    expect(isSuccessCode(null)).toBe(false)
+    // 业务码（非平台码，HTTP 仍 200）一律算失败：1 是 JVM 的通用失败码。
+    expect(isSuccessCode(1)).toBe(false)
+  })
+
+  test("租户请求头名是线协议的字面值，不能改", () => {
+    // 改名是一次协议变更：Kotlin 侧与已发布的前端产物都按这两个字符串收发。
+    // 出站与入站两侧现在都从这里取，改这个值会让两侧**一起**静默落到默认租户。
+    expect(TENANT_HEADER).toBe("tenant-id")
+    expect(VISIT_TENANT_HEADER).toBe("visit-tenant-id")
   })
 })

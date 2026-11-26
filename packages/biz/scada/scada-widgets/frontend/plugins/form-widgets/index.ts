@@ -1,4 +1,4 @@
-import type { CanvasPlugin, PropertyContribution, SymbolPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { CanvasPlugin, PropertyContribution, SymbolPlugin } from '@zjarlin/canvas-kernel/plugin/types'
 import DynamicForm from './DynamicForm.vue'
 import { FORM_WIDGET_DEFINITIONS, FORM_WIDGET_SYMBOLS } from './form-widgets.mjs'
 

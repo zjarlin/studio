@@ -1,6 +1,10 @@
 import Form from './src/Form.vue'
 import { ElForm } from 'element-plus'
-import { FormSchema, FormSetPropsType } from '../../types/schema'
+import type {
+  FormSchema,
+  FormSetPropsType,
+  Recordable
+} from '@zjarlin/ui-foundation/types/schema'
 
 export interface FormExpose {
   setValues: (data: Recordable) => void
@@ -12,4 +16,13 @@ export interface FormExpose {
   getElFormRef: () => ComponentRef<typeof ElForm>
 }
 
+/**
+ * 表单域的唯一入口：组件、操作句柄与它暴露给外部的接口形状。
+ *
+ * `useForm` 以前在 `frontend/hooks/useForm.ts`（按「是不是 hook」这一后缀分目录），
+ * 现在与 `Form.vue` 同住 `src/` 并由这里导出 —— 用 `<Form>` 和用 `useForm()`
+ * 是同一件事的两种写法，不该让人翻两棵树。
+ */
 export { Form }
+export { useForm } from './src/useForm.ts'
+export type { FormProps } from './src/types.ts'

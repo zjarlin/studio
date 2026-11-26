@@ -8,7 +8,7 @@
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./frontend/*": "./frontend/*",
-    "./di": "./backend/di.ts",
+    "./di": "./shared/api.ts",
     "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts"
@@ -21,14 +21,16 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -38,6 +40,9 @@
       "optional": true
     },
     "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
       "optional": true
     }
   },

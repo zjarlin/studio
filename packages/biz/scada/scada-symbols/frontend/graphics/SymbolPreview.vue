@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { findSymbol, type SymbolDefinition, type SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import { htmlSymbolDataUrl } from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+import { findSymbol, type SymbolDefinition, type SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { htmlSymbolDataUrl } from '@zjarlin/canvas-kernel/template/html-symbol'
 import {
     hasHtmlScript,
     isHtmlSymbol,
     isLiveVueSymbol,
     resolveSymbolHtml,
     resolveSymbolParts
-} from '@studio/common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
+} from '@zjarlin/canvas-kernel/template/symbol-runtime'
 import { computed } from 'vue'
 import HtmlSymbolStage from './HtmlSymbolStage.vue'
 import SymbolParts from './SymbolParts.vue'

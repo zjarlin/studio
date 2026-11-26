@@ -6,27 +6,27 @@ import { useSourceRouteHost, useSourceRouteSnapshot } from '@scada-host/host/sou
 import { invokeSymbolApi, uploadSymbolApi } from '@scada-host/project-assets/api-polling.ts'
 import { blockType } from '@scada-kernel/graphics/fbd/model.mjs'
 import type { DrawingReading } from '@scada-kernel/graphics/runtime.mjs'
-import { saveHtmlBlob } from '@studio/common/components/canvas-kernel/frontend/core/html-api-bridge.ts'
-import type { HtmlHostAuthPort } from '@studio/common/components/canvas-kernel/frontend/core/html-auth-bridge.ts'
-import { createBrowserHtmlStorageHost, type HtmlStorageScope } from '@studio/common/components/canvas-kernel/frontend/core/html-storage.ts'
-import { normalizeSymbolConfig } from '@studio/common/components/canvas-kernel/frontend/plugin/config.mjs'
+import { saveHtmlBlob } from '@zjarlin/canvas-kernel/core/html-api-bridge'
+import type { HtmlHostAuthPort } from '@zjarlin/canvas-kernel/core/html-auth-bridge'
+import { createBrowserHtmlStorageHost, type HtmlStorageScope } from '@zjarlin/canvas-kernel/core/html-storage'
+import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
 import {
     resolveSymbol,
     subscribeRegistry
-} from '@studio/common/components/canvas-kernel/frontend/plugin/registry.mjs'
-import { hostBuildConfiguration } from '@studio/common/components/canvas-kernel/frontend/template/build-config.mjs'
+} from '@zjarlin/canvas-kernel/plugin/registry'
+import { hostBuildConfiguration } from '@zjarlin/canvas-kernel/template/build-config'
 import {
     htmlLiveDocument,
     htmlSymbolDataUrl,
     htmlSymbolLiveViewport
-} from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+} from '@zjarlin/canvas-kernel/template/html-symbol'
 import {
     hasHtmlScript,
     isHtmlSymbol,
     isLiveVueSymbol,
     resolveSymbolHtml,
     resolveSymbolParts
-} from '@studio/common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
+} from '@zjarlin/canvas-kernel/template/symbol-runtime'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CanvasDataDialog from './CanvasDataDialog.vue'
@@ -49,21 +49,21 @@ import { resolveSymbolComponent } from '@scada-widgets/graphics/symbol-component
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
 import { FORM_WIDGET_CODES } from '@scada-widgets/plugins/form-widgets/form-widgets.mjs'
 import { PAGE_LAYOUT_CODES } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
-import { symbolPalette, type SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import type { CanvasSurfaceHandle } from '@studio/common/components/canvas-kernel/frontend/core/types.ts'
+import { symbolPalette, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
+import type { CanvasSurfaceHandle } from '@zjarlin/canvas-kernel/core/types'
 import {
     CANVAS_EVENT_TYPES,
     type CanvasEventType
-} from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
+} from '@zjarlin/canvas-kernel/events/event-map'
 import type {
     EventPayload,
     NodeDataRequest
-} from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+} from '@zjarlin/canvas-kernel/plugin/types'
 import {
     canvasPalette,
     detectCanvasTheme,
     watchCanvasTheme
-} from '@studio/common/components/canvas-kernel/frontend/theme/canvas-theme.mjs'
+} from '@zjarlin/canvas-kernel/theme/canvas-theme'
 import {
     appConfig,
     checkRole,

@@ -214,7 +214,7 @@ import {
   type FaultAlarmRecord
 } from '../../../../../shared/index.ts'
 import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '../alarm/alarmSocket.mjs'
-import { formatTime } from '@ui-kit/utils/format-time'
+import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })
 

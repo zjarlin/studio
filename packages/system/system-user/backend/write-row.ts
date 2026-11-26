@@ -1,12 +1,12 @@
 /**
- * 事务内一条按模型名的写：`@zjarlin/ts-grm-ext` 的 `saveNamedOnSession` + 受影响行数。
+ * 事务内一条按模型名的写：`@zjarlin/grm-db` 的 `saveNamedOnSession` + 受影响行数。
  *
  * ## 为什么本包的每一处 INSERT / 按主键 UPDATE 都从这里走
  *
  * `@ts-grm/sql@0.0.13`（也实测了 `0.0.14`）的 `SqlClient.save()` 还是
- * `throw new Error("UnsupportedOperation")`，所以本包写库走 `@zjarlin/ts-grm-ext`
+ * `throw new Error("UnsupportedOperation")`，所以本包写库走 `@zjarlin/grm-db`
  * 的**过渡实现** —— 签名与上游逐字相同、语义按上游 `SaveOptions` 分派。
- * 写入口收敛到这一条之后，上游落地时只改 `ts-grm-ext` 一个包，五个写服务一行不动。
+ * 写入口收敛到这一条之后，上游落地时只改 `grm-db` 一个包，五个写服务一行不动。
  *
  * ## 为什么参数是「模型名」而不是模型对象
  *
@@ -23,8 +23,8 @@
  * - **按非主键条件批量改**：`deleteVisible` 里 `whereIn('leaderUserId', …)` 置 NULL
  *   是一条多行 UPDATE，`save` 只按主键定位，套不上就是套不上。
  */
-import type { Db, DbSession } from '@zjarlin/grm-db/backend'
-import { saveNamedOnSession, type RootSaveMode } from '@zjarlin/ts-grm-ext/backend'
+import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
+import { saveNamedOnSession, type RootSaveMode } from '@zjarlin/grm-db/backend'
 
 /** 这里只要两位：`connection()`（方言与占位符）与 `modelNamed()`（名字 → 模型）。 */
 export type WriteRowPort = Pick<Db, 'connection' | 'modelNamed'>
@@ -43,7 +43,7 @@ export type RowWriter = (
  * 计划缓存在闭包里（元数据反查 `Entity.of` / `prop.toStorage` 每张表只需一次）。
  * 逐行调 `saveRow` 等于每行重建一次那份缓存 —— 结果一样，多出来的全是白跑的元数据反查。
  */
-export function rowWriter(db: WriteRowPort, session: DbSession): RowWriter {
+export function rowWriter(db: WriteRowPort, session: OrmSession): RowWriter {
   const write = saveNamedOnSession(db, session)
   return async (model, row, root) => (await write(model, row, { root })).affected.$total
 }
@@ -57,7 +57,7 @@ export function rowWriter(db: WriteRowPort, session: DbSession): RowWriter {
  */
 export async function saveRow(
   db: WriteRowPort,
-  session: DbSession,
+  session: OrmSession,
   model: string,
   row: Record<string, unknown>,
   root: RootSaveMode,

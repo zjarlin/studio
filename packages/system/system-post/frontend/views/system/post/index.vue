@@ -77,9 +77,9 @@
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PostService } from '@zjarlin/system-post-ui/shared'
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import download from '@ui-kit/utils/download'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import download from '@zjarlin/ui-foundation/file/download'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import PostForm from './PostForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

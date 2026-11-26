@@ -11,7 +11,18 @@
 3. 底部悬浮层本身：胶囊 → 页内 `iframe` 面板；十字准星 → 元素拾取（源码位置卡片落在屏幕中央底部）；右侧 × → 隐藏入口（不拆钩子）。
 4. `DevToolsSection.vue`：管理后台「个性化设置」里的一段说明 + 「显示底部入口」开关 + 打开面板按钮。
 
-**不做**：不判断「谁能看」（角色/开关由宿主决定并通过参数传入），不提供登录态、不注入路由或 Pinia，不改宿主的 `base`、构建产物结构，不注册任何 Vite 专属能力（打开源码、Vite Inspect 在生产环境不存在）。
+**不做**：不提供登录态、不注入路由或 Pinia，不改宿主的 `base`、构建产物结构，不注册任何 Vite 专属能力（打开源码、Vite Inspect 在生产环境不存在）。
+
+**但「谁能看」由本包用声明表达**（`frontend/activation.ts` 的 `DEVTOOLS_ACTIVATION`，挂在本包
+`./di` 的 `@ActivateWith(...)` 上）。宿主不再写任何判断函数，只加一行依赖：
+
+| 声明 | Spring 等价物 | 作用 |
+| --- | --- | --- |
+| `properties: devtools.enabled` | `@ConditionalOnProperty` | 运行期配置写成 `false` 才关 |
+| `rolesFromConfig: devtools.roles` + `defaultRoles` | `@ConditionalOnExpression` | 默认仅 `super_admin`，可被配置改 |
+| `requiresSession` | 无直接等价物 | 没有登录会话就不装（演示模式按平台惯例放行） |
+
+设置页的入口与装配读**同一份** `DEVTOOLS_ACTIVATION`（`./visibility.ts`），所以「插件装了但设置里没入口」不可能发生。
 
 **禁止 `window.open`**：面板必须是**页内**结构。独立窗口既会丢「用户当前看到的页面状态」，又容易被浏览器拦截；官方 dev overlay 也是「页内浮条 + 页内 iframe」。历史版本用 `window.open` 弹出过独立窗口，已删除，不要加回来。
 
@@ -69,7 +80,7 @@ const app = createApp(App)
 ## 为什么必须这么接
 
 - Vue 3 的 renderer 在**模块求值**时就调用 `setDevtoolsHook()`；钩子不存在时事件先压进 `window.__VUE_DEVTOOLS_HOOK_REPLAY__`，**3 秒后清空**。`app:init` 在 `app.mount()` 时发出，晚了就只剩空组件树。
-- `__VUE_PROD_DEVTOOLS__` 必须走 `@vitejs/plugin-vue` 的 `features.prodDevtools`。该插件在 `config` 钩子里用 `features?.prodDevtools || parseDefine(define.…) ?? false` 覆盖，手写 `define` 会被它自己的默认值顶掉（同一个坑已记录在 `packages/common/element-picker/README.md`）。
+- `__VUE_PROD_DEVTOOLS__` 必须走 `@vitejs/plugin-vue` 的 `features.prodDevtools`。该插件在 `config` 钩子里用 `features?.prodDevtools || parseDefine(define.…) ?? false` 覆盖，手写 `define` 会被它自己的默认值顶掉（同一个坑已记录在 `packages/common/infra-ui/element-picker/README.md`）。
 - 传输同时注册两条通道：`iframe`（页内面板，`postMessage`）+ `broadcast`（同源独立窗口，历史用法）。官方客户端自己在 iframe 里选 `preset: 'iframe'`、在顶层窗口选 `preset: 'broadcast'`，页面侧两条都注册就不用猜。
 - **顺序硬约束**：`setIframeServerContext(iframe)` 必须在赋 `iframe.src` **之前**。客户端加载后第一件事就是握手，context 为空则消息被静默丢弃（表现：面板打开但组件树空白）。
 - `resolve.alias` / `dedupe` 必须把 `@vue/devtools-kit|core|shared` 收口到宿主同一份实例，否则两端各持一套状态，客户端连不上页面。
@@ -219,7 +230,8 @@ test "$(grep -rl '__v_cache' dist/assets | wc -l)" -gt 1 && echo 'vue runtime �
 
 ## 宿主负责的事项
 
-- 角色/开关判定（默认建议仅 `super_admin`，演示模式放行）。
+- 角色/开关**不在这里判**：本包 `./di` 的注解已声明（见上表），宿主只加依赖、不做判断。
+  要改默认角色，改 `DEVTOOLS_ACTIVATION`；要按部署改，改 `infra_config` 里的 `devtools` 段。
 - `resolve.dedupe` 收口 `@vue/devtools-*`；编译期接上 `markSourceElements` / `sourceLocatorPlugin`。
 - nginx/网关把 `/devtools/` 当**静态目录**直接服务（正则 `^/(?:.*/)?devtools/` + `try_files $uri =404`），**不要**回落到 SPA 的 `index.html`：回退出的 `index.html` 会让客户端报 `Unexpected token '<'`。
 - 站点**不要**给 `/devtools/` 加 `X-Frame-Options` / `frame-ancestors`，否则页内 iframe 打不开。

@@ -19,6 +19,7 @@
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
     "typescript": ">=6.0.3 <6.1.0",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2",

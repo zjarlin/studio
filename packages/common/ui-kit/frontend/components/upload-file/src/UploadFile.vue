@@ -67,12 +67,12 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { propTypes } from '@ui-kit/utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { ElMessage } from 'element-plus'
 import type { UploadInstance, UploadProps, UploadRawFile, UploadUserFile } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ref, watch } from 'vue'
-import { isString } from '@ui-kit/utils/is'
+import { isString } from '@zjarlin/ui-foundation/value/is'
 import { useUpload } from '@ui-kit/components/upload-file/src/useUpload'
 import { UploadFile } from 'element-plus/es/components/upload/src/upload'
 

@@ -8,14 +8,17 @@
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
-    "./di": "./backend/di.ts",
+    "./di": "./shared/api.ts",
     "./frontend/*": "./frontend/*"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/runtime-crud-ui": "workspace:*"
+    "@zjarlin/runtime-crud-ui": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
   }
 }

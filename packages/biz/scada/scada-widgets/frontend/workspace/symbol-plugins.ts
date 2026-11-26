@@ -1,4 +1,4 @@
-import type { CanvasPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin/types'
 import { ALARM_DASHBOARD_PLUGIN } from '../plugins/alarm-dashboard/index.mjs'
 import { ALARM_WIDGETS_PLUGIN } from '../plugins/alarm-widgets/index.mjs'
 import { BUTTON_WIDGETS_PLUGIN } from '../plugins/button-widgets/index.mjs'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SymbolPart, SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolPart, SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'

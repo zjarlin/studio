@@ -1,6 +1,6 @@
 # @zjarlin/permission-meta
 
-> 位置：`studio/packages/common/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `pnpm pack`
+> 位置：`studio/packages/common/infra-ui/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `pnpm pack`
 > 出的 tgz（宿主以 `file:vendor/<tgz>` 依赖），不复制源码、不走外网 git；详见
 > [AGENTS.md](AGENTS.md#跨仓库接入当前唯一方式)。
 
@@ -286,7 +286,7 @@ createApp(App)
 
 ```bash
 pnpm --filter @zjarlin/permission-meta-demo dev     # 或
-node node_modules/vite/bin/vite.js --config packages/common/permission-meta/examples/vite.config.ts
+node node_modules/vite/bin/vite.js --config packages/common/infra-ui/permission-meta/examples/vite.config.ts
 ```
 
 构建一次看产物（会在示例目录生成 `meta-tree.json`）：
@@ -298,7 +298,7 @@ pnpm demo:meta
 ## 目录
 
 ```
-packages/common/permission-meta/
+packages/common/infra-ui/permission-meta/
   frontend/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
   frontend/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
   frontend/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if（只给外来包兜底）
@@ -351,7 +351,8 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `parentName` | string | 页面 / 目录 | 父级的中文名，**可递归多层**（旧名 `group` 等价）。不写 = 一级菜单 |
 | `parent` | string | 页面 / 目录 | 父目录的绝对 URL，用来**钉住目录地址**（见下）。写在一页上，整组页面都跟着走 |
 | `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
-| `mobileScreen` | boolean | 页面 | `true` = 这一页渲染在移动业务壳里（现场页），不挂后台侧栏与页签。见「移动业务壳」 |
+| `layout` | `'admin'` \| `'mobile'` \| `'fullscreen'` | 页面 | 这一页渲染在哪个壳里。缺省 `admin`（后台外框）；`mobile` = 移动业务壳（现场页）；`fullscreen` = 不挂任何壳（大屏驾驶舱）。见「选壳」 |
+| `mobileScreen` | boolean | 页面 | `layout: 'mobile'` 的旧写法，等价；新页面写 `layout` |
 | `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载、仍可授权）。**这是进不进侧栏的唯一开关** |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
 | `keepAlive` | boolean | 页面 | `false` = 不参与 KeepAlive 缓存 |
@@ -375,33 +376,59 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 门禁（`feature-package-check` 第九条）从这张表里抽字段名，逐键校验页面锚点 ——
 所以拼错的键（`mobilScreen`）会在合并前被拦住，而不是安静地「没生效」。
 
-### 移动业务壳：`mobileScreen: true`
+### 选壳：`layout`
 
-现场作业页（手机竖屏、没有侧栏和页签）在页面锚点上声明一句就够了：
+这一页外面套什么，在页面锚点上声明一句：
 
 ```vue
+<!-- 现场作业页（手机竖屏）：整页渲染在 MobileLayout 里，顶栏与底部操作区由插槽插件提供 -->
 <template>
-  <!-- 整页渲染在 MobileLayout 里；顶栏与底部操作区由插槽插件提供 -->
-  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }" />
+  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', layout: 'mobile' }" />
+</template>
+
+<!-- 大屏驾驶舱：不挂任何壳，独占视口 -->
+<template>
+  <CockpitView v-meta="{ parentName: '驾驶舱', name: '产线总览', layout: 'fullscreen' }" />
 </template>
 ```
 
-注意 `mobileScreen` **不是**「移动端菜单显隐」。它只决定这一页用哪个壳（`MobileLayout` 还是
-`AdminLayout`），不影响菜单树：菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
+`layout` 只有三个值，**构建期校验**（写成 `fulscreen` 直接报错，不会安静地退回后台壳）：
+
+| 值 | 外面套什么 | 用于 |
+| --- | --- | --- |
+| `admin`（缺省） | 后台外框：侧栏 + 顶栏 + 页签 | 绝大多数菜单页 |
+| `mobile` | 移动业务壳 `MobileLayout`：正文 + 可选顶栏 / 导航区 / 底栏 | 现场作业页 |
+| `fullscreen` | **什么都不套**，整页自己占满视口 | 大屏驾驶舱、投屏看板 |
+
+三个轴是**正交**的，不要混着理解：
+
+- `layout` 决定「外面套什么壳」（本字段，路由级）；
+- `CockpitPanel` 之类的组件决定「这一屏放哪个画面」（页面内部）；
+- `mode=run` 决定「运行期 URL 状态」（页面参数）。
+
+所以「全屏驾驶舱」＝ `layout: 'fullscreen'` + 页面内部用 `CockpitPanel`；
+**不需要**再有一个 `CockpitLayout` —— 大屏是「菜单里的一页」，不是另一个应用，
+路由、权限、页签身份全部照旧。
+
+注意 `layout` **不是**「菜单显隐」。它只决定这一页用哪个壳，不影响菜单树：
+菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
 移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
 「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
+
+`mobileScreen: true` 是 `layout: 'mobile'` 的**旧写法**，采集时归一到 `layout`，两者等价。
+新页面一律写 `layout`。
 
 链路是三段，缺一段就不生效：
 
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.mobileScreen`（构建产物 `virtual:page-catalog`） |
-| 路由 | 宿主 `ui/src/router.ts` 的 `installMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由 `meta.mobileScreen` |
-| 选壳 | `@zjarlin/layout/SessionLayout.vue` 的 `isMobilePage` | `meta.mobileScreen === true` 时渲染 `MobileLayout` |
+| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.layout`（构建产物 `virtual:page-catalog`） |
+| 路由 | 宿主的 `describePage()` → `@ui-kit/features/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` |
+| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
-排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。`defineOptions({ layout: 'mobile' })`
-仍然有效，但只用在不进菜单的独立页面（手写路由，没有构建期声明）。
+排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。
+`defineOptions({ layout: 'mobile' })` 仍然有效，但只用在不进菜单的独立页面（手写路由，没有构建期声明）。
 
 ### 钉住目录 URL：`parent`
 

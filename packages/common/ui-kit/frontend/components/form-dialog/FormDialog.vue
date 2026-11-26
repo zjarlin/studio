@@ -20,11 +20,13 @@
 <script lang="ts" setup generic="T extends object = Record<string, unknown>">
 import { computed, nextTick, ref } from 'vue'
 import { ElButton } from 'element-plus'
-import type { FormSchema, Recordable } from '../../types/schema'
+import type { FormSchema, Recordable } from '@zjarlin/ui-foundation/types/schema'
 import { useMessage } from '../../host'
 import { useI18n } from '@zjarlin/i18n/host'
-import type { FormExpose } from '../form'
-import Form from '../form/src/Form.vue'
+// 只走表单域的入口，不穿透到 `../form/src/Form.vue`：`FormDialog` 是「弹窗 + 表单」的
+// 组合件，与表单域之间是**包际**关系（`@ui-kit/components/form` 的那几个导出），
+// 而不是「同一个目录里的两个文件」。
+import { Form, type FormExpose } from '../form'
 import Dialog from '../dialog/Dialog.vue'
 import type { FormDialogExpose, FormDialogMode } from './types'
 

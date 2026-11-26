@@ -1,6 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis"
-import type { RequestClient } from "@zjarlin/ui-kit/shared/http"
-import { HttpIotDeviceService } from "./http-service.ts"
+import type { RequestClient } from "@zjarlin/http"
+import { HttpIotDeviceService } from "../shared/http-service.ts"
 import {
   ACQUISITION,
   IOT_DEVICE_SERVICE,

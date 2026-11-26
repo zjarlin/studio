@@ -57,7 +57,7 @@ const repoRoot = resolve(studioRoot, '..')
 // 不设时永远指向仓库内真夹具与固定证据目录，CI 与日常使用不需要碰它们。
 const FIXTURE_DIR = process.env.SYMBOL_FIXTURE_DIR
   ? resolve(process.env.SYMBOL_FIXTURE_DIR)
-  : resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/fixtures')
+  : resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
 const OUT_DIR = process.env.SYMBOL_OUT_DIR
   ? resolve(process.env.SYMBOL_OUT_DIR)
   : resolve(repoRoot, 'artifacts/symbol-library')
@@ -65,7 +65,7 @@ const OUT_DIR = process.env.SYMBOL_OUT_DIR
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const { validateSymbolDefinition } = await import(
-  resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/catalog.mjs')
+  resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs')
 )
 
 /** 与 catalog.mjs 的 `paletteKeys` 同一份名单；这里只是读出来做越界检查，不另立标准。 */

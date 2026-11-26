@@ -1,6 +1,6 @@
 import Table from './src/Table.vue'
 import { ElTable } from 'element-plus'
-import { TableSetPropsType } from '../../types/schema'
+import type { TableSetPropsType } from '@zjarlin/ui-foundation/types/schema'
 import TableSelectForm from './src/TableSelectForm.vue'
 
 export interface TableExpose {

@@ -147,8 +147,16 @@ export class PluginMarket extends Service {
       const wasPlaceholder = this.placeholders.has(normalizedManifest.id);
       const sameRegistration =
         this.registrationOwners.get(normalizedManifest.id) === owner.fiber;
+      // 宿主投影（`registerHost()` 建的 `hostManaged` 记录）不是一次**注册**，只是一条
+      // 「这个内核插件叫什么」的预告：它没有自己的 Fiber，也没有安装动作。内核插件里
+      // 有一部分（`host/page-components` 这类）本来就会用 `createPluginMarketRegistration()`
+      // 注册自己的条目，那时它才是真的装了。把预告当成「别人占了同一个 id」直接抛错，
+      // 等于禁止内核插件自注册 —— 症状是整个应用启动即挂（`register()` 抛在 `apply()` 里，
+      // 组合根没有捕获，`#app` 永远空着）。
+      const wasHostProjection = existing.hostManaged === true;
       if (
         !this.placeholders.has(normalizedManifest.id) &&
+        !wasHostProjection &&
         !sameRegistration &&
         existing !== normalizedManifest
       ) {

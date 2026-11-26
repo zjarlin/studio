@@ -184,9 +184,9 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
-import download from '@ui-kit/utils/download'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
+import download from '@zjarlin/ui-foundation/file/download'
 import type { TenantVO } from '@ui-kit/system-services/system/tenant'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenant-package'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

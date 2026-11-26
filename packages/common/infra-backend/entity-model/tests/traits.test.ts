@@ -81,19 +81,39 @@ describe("trait 组合", () => {
 })
 
 describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
-  test("22 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
+  test("30 张表的能力分布：不是「都有审计」也不是「都没有」", () => {
     const withAudit = SYSTEM_ENTITIES.filter((entity) =>
       BASE_AUDIT.every((trait) => trait.code in Object.fromEntries(
         traitsOf(entity.columns).map((found) => [found.code, true]),
       )))
-    // 实测：只有 13 张业务表是全审计（BASE_AUDIT 的四个 trait 一个不少）；
+    // 实测：只有 17 张业务表是全审计（`BASE_AUDIT` 的五个 trait 一个不少 ——
+    // `id` + `createTime` + `updateTime` + `updater` + `creator`）；
     // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表都没有。
-    // 第 9 张是 `StoredFile`（`infra_file`）：它有 create_time / update_time / updater /
-    // creator，但**没有** deleted —— 与 `SystemConfig` 同一个形态。
-    // 第 10~13 张是四张 SMS 表（`system_sms_{channel,template,log,code}`）：PG DDL 里
-    // 四张都是 `create_time + update_time + updater + creator`，且**都没有** `deleted`
-    // （`V1000.1839662834__model_jimmer_generated.sql` 的建表语句）。
-    expect(withAudit.length).toBe(13)
+    //
+    // ## 这个数字为什么要跟着实体清单涨
+    //
+    // `BASE_AUDIT` **不含** `LOGICAL_DELETED`（见 `traits.ts` 的 `BASE_AUDIT` 定义），
+    // 所以「有没有 `deleted`」不影响本计数 —— 第 9~13 张（`StoredFile` + 四张 SMS 表）
+    // 就是这种形态：五个 trait 齐、但没有 `deleted`。
+    //
+    // 第 14~17 张是四张日志表（`system_operate_log` / `system_login_log` /
+    // `infra_api_access_log` / `infra_api_error_log`）。它们的列集合**不是**照最初
+    // 的建表语句抄的：迁移链里 `V1004__logger_joined_inheritance.sql` 把公共列搬进了
+    // `system_log_record`（JOINED 继承），随后 `V20260716_153000__undo_logger_joined_inheritance.sql`
+    // 又把那 12 列加回每张子表并 `DROP TABLE "system_log_record"`，末态是**扁平**的
+    // 五 trait + `deleted`。真库实测（`okm252`，`127.0.0.1:55432`，跑完整条 422 条
+    // PG 迁移链）四张表的 `deleted` 都是 `integer`、`tenant_id` 都是 `bigint`。
+    //
+    // 于是「加实体就要改这个数字」不是脆弱，而是**故意的**：它逼着新增声明的人
+    // 去看一眼真表到底有哪些列。上面那段落差（JOINED → undo）正是这条断言抓到过的
+    // 一类真实漂移 —— 只按 `CREATE TABLE` 字面量抄会漏掉 `deleted` / `tenant_id`。
+    //
+    // 第 18~20 张是 `system/message` 的三张（`Notice` / `UserMessage` /
+    // `NotifyTemplate`）：真库实测四张表里只有 `system_notice_scope` 不齐
+    // 五 trait —— 它的 `creator` / `updater` 是 `varchar(64)`、`create_time` /
+    // `update_time` 是 `NOT NULL`，一个都套不上 `AUDIT_STAFF` / `UPDATE_TIME`
+    // （见 `entities.ts` 的 `NoticeScope` 注释）。
+    expect(withAudit.length).toBe(20)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -133,7 +153,21 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 第四张是 `AuthSmsCode`（`system_sms_code`）：它是 SMS 域里**唯一**带
     // `tenant_id` 的表 —— 渠道 / 模板 / 日志三张的 PG DDL 都没有那一列，所以
     // 它们不挂 `TENANT`（挂了任何 `select()` 都会撞 `no such column`）。
-    expect(tenanted.sort()).toEqual(["AuthSmsCode", "SystemDept", "SystemRole", "SystemUser"])
+    //
+    // 后四张（`ApiAccessLog` / `ApiErrorLog` / `LoginLog` / `OperateLog`）的
+    // `tenant_id` 是**迁移链末态**给的，不是建表语句：`V1004` 把 `tenant_id` 搬进
+    // `system_log_record` 并从子表删掉，`V20260716_153000` 撤销继承时又
+    // `ADD COLUMN IF NOT EXISTS tenant_id BIGINT` 加回每张子表。只看 `V1004` 之后
+    // 的形状会把它们判成「无租户」，于是日志端点少一层隔离而**不会报错** ——
+    // 这正是这条反向断言（「反推不会多给」）必须同时守住两个方向的原因。
+    expect(tenanted.sort()).toEqual([
+      "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OperateLog",
+      "SystemDept", "SystemRole", "SystemUser", "UserMessage",
+    ])
+    // `system_notice_scope.tenant_id` 是 `BIGINT NOT NULL DEFAULT 0`，而 `TENANT`
+    // 声明的是**可空** bigint —— 所以它挂不了这个 trait，`tenantId` 留在自有列里。
+    // 写成「反推不会多给」的第二个方向：真库有这一列也不代表该反推出这个能力。
+    expect(SYSTEM_ENTITY_TRAITS.NoticeScope?.map((t) => t.code)).not.toContain("tenant")
     expect(TENANT.columns.tenantId).toEqual({ type: "bigint", nullable: true })
   })
 
@@ -144,7 +178,7 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
 })
 
 describe("descriptor 往返", () => {
-  test("22 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
+  test("30 张表逐张：descriptor 是纯 JSON，往返后列集合逐字相等", () => {
     for (const entity of SYSTEM_ENTITIES) {
       const descriptor = descriptorOf(entity)
       // 1) 纯数据：JSON 往返不掉信息（TypeORM 的 `EntitySchema` 上做不到 —— 它带

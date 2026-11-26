@@ -1,6 +1,6 @@
 import { spi, type AnyModel, type SqlClient } from '@ts-grm/core'
 import type { Db } from './index.ts'
-import { placeholderOf, type DbConnection, type DbSession, type DbStrategy, type PlaceholderStyle, type WriteStatement } from './contract.ts'
+import { placeholderOf, type DbConnection, type OrmSession, type DbStrategy, type PlaceholderStyle, type WriteStatement } from './contract.ts'
 
 /**
  * 写入端口。
@@ -79,7 +79,7 @@ export interface WriteExecutor {
    * 而这种残留不会报错、只会让后续读到一个不完整的对象。把入口收在这里，
    * 「哪些写是原子的」在调用点上就能看出来。
    */
-  atomic<T>(fn: (session: DbSession) => Promise<T>): Promise<T>
+  atomic<T>(fn: (session: OrmSession) => Promise<T>): Promise<T>
 
   /**
    * 事务内的同一个端口（语句走 `session`，SQL 构造一行不变）。
@@ -87,7 +87,7 @@ export interface WriteExecutor {
    * `session.sql` 是绑在同一事务上的 ts-grm 客户端，所以写完之后可以直接用它读回
    * 未提交的行 —— 不需要「插一条再查一次池」那种会读到旧快照的写法。
    */
-  inTransaction(session: DbSession): WriteExecutor
+  inTransaction(session: OrmSession): WriteExecutor
 }
 
 export interface InsertOptions {
@@ -128,7 +128,7 @@ export function createWriteExecutor(db: Db, driver?: string): WriteExecutor {
   return {
     ...columnPort(poolRun, styleOf, strategyOf),
     /** 在事务里跑；`fn` 抛错则整批回滚。 */
-    atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> =>
+    atomic: async <T>(fn: (session: OrmSession) => Promise<T>): Promise<T> =>
       await db.transaction(fn, driver),
     /**
      * 事务内的同一个端口。
@@ -139,34 +139,34 @@ export function createWriteExecutor(db: Db, driver?: string): WriteExecutor {
      * 语句生成只有一份。复制一份 SQL 拼接会让「池上的 SQL」与「事务里的 SQL」
      * 在两次修改后悄悄分叉，而症状是「单独跑对、一进事务就错列」。
      */
-    inTransaction: (session: DbSession): WriteExecutor => {
+    inTransaction: (session: OrmSession): WriteExecutor => {
       const run = sessionRunOf(session)
       return {
         ...columnPort(run, styleOf, strategyOf),
         // 已经在事务里：不再开一个新事务（PG 上是 savepoint，sql.js 上
         // `begin` 套 `begin` 直接语法错）。直接把当前会话交给回调。
-        atomic: async <T>(fn: (session: DbSession) => Promise<T>): Promise<T> => await fn(session),
-        inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
+        atomic: async <T>(fn: (session: OrmSession) => Promise<T>): Promise<T> => await fn(session),
+        inTransaction: (inner: OrmSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
       }
     },
   }
 }
 
 /** 会话上的执行器：落在**同一条**已签出的连接上。 */
-function sessionRunOf(session: DbSession): RunFunction {
+function sessionRunOf(session: OrmSession): RunFunction {
   return async (statement) => await session.query(statement.sql, statement.params)
 }
 
 /** 事务端口：`atomic` 退化为「不换边界」，`inTransaction` 允许继续换会话（savepoint 场景）。 */
 function sessionPort(
-  session: DbSession,
+  session: OrmSession,
   styleOf: () => PlaceholderStyle,
   strategyOf: () => DbStrategy,
 ): WriteExecutor {
   return {
     ...columnPort(sessionRunOf(session), styleOf, strategyOf),
-    atomic: async <T>(fn: (inner: DbSession) => Promise<T>): Promise<T> => await fn(session),
-    inTransaction: (inner: DbSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
+    atomic: async <T>(fn: (inner: OrmSession) => Promise<T>): Promise<T> => await fn(session),
+    inTransaction: (inner: OrmSession): WriteExecutor => sessionPort(inner, styleOf, strategyOf),
   }
 }
 

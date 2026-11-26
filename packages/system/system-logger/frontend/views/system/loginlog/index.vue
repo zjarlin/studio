@@ -107,9 +107,9 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
-import download from '@ui-kit/utils/download'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
+import download from '@zjarlin/ui-foundation/file/download'
 import type { LoginLogVO } from '@ui-kit/system-services/system/login-log'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import LoginLogDetail from './LoginLogDetail.vue'

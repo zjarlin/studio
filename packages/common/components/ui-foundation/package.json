@@ -1,0 +1,70 @@
+{
+  "name": "@zjarlin/ui-foundation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用 UI 底座：与业务无关的纯函数、类型与少量 Vue 辅助（is/断言、id、JSON、分页、颜色、CSS 变量、设计命名空间、时间格式化、下载、图标文件校验、控制台着色、propTypes/getSlot、通用枚举、Table/Form 类型）。不产出组件像素。",
+  "exports": {
+    "./package.json": "./package.json",
+    "./types": "./frontend/types/index.ts",
+    "./types/schema": "./frontend/types/schema.ts",
+    "./types/crud": "./frontend/types/crud.ts",
+    "./types/api": "./frontend/types/api.ts",
+    "./types/*": "./frontend/types/*",
+    "./value": "./frontend/value/index.ts",
+    "./value/is": "./frontend/value/is.ts",
+    "./value/json": "./frontend/value/json.ts",
+    "./value/blob": "./frontend/value/blob.ts",
+    "./value/id": "./frontend/value/id.ts",
+    "./value/paging": "./frontend/value/paging.ts",
+    "./value/permission": "./frontend/value/permission.ts",
+    "./style": "./frontend/style/index.ts",
+    "./style/css": "./frontend/style/css.ts",
+    "./style/color": "./frontend/style/color.ts",
+    "./style/design": "./frontend/style/design.ts",
+    "./style/insecure-asset": "./frontend/style/insecure-asset.ts",
+    "./time": "./frontend/time/index.ts",
+    "./time/format-time": "./frontend/time/format-time.ts",
+    "./file": "./frontend/file/index.ts",
+    "./file/download": "./frontend/file/download.ts",
+    "./file/logoFile": "./frontend/file/logoFile.ts",
+    "./log": "./frontend/log/index.ts",
+    "./log/logger": "./frontend/log/logger.ts",
+    "./vue": "./frontend/vue/index.ts",
+    "./vue/tsxHelper": "./frontend/vue/tsxHelper.ts",
+    "./vue/propTypes": "./frontend/vue/propTypes.ts",
+    "./enum": "./frontend/enum/index.ts",
+    "./enum/constants": "./frontend/enum/constants.ts"
+  },
+  "peerDependencies": {
+    "dayjs": "^1.11.10",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0",
+    "vue-types": "^5.1.1"
+  },
+  "peerDependenciesMeta": {
+    "dayjs": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "vue-types": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "dayjs": "^1.11.10",
+    "element-plus": "^2.9.0",
+    "typescript": ">=6.0.3 <6.1.0",
+    "vue": "^3.5.0",
+    "vue-types": "^5.1.1"
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

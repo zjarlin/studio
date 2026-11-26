@@ -36,14 +36,15 @@ applyPatches()
  *    加 `default`，多一个键就会被本文件的 `modelOfDescriptor()` 忽略 —— 那是
  *    「声明里有、模型里没有」的静默丢列，所以宁可让结构窄到写不下别的。
  *
- * 这条与 `platform-db` 的 `DbEntityLike` 是同一种手法（「按形状收，不按包收」）。
+ * 这是「按形状收，不按包收」：`entity-model` 与 `grm-db` 各自声明自己的描述符形状，
+ * 靠结构匹配而不是互相 import（互相 import 就是一条真实的环）。
  *
  * ## 复合主键：明确拒绝，不猜
  *
  * ts-grm 的 `model(name, idKey, ctor)` 只收**一个**主键属性名。复合主键要表达成
  * `prop.embedded({...})`（实测可行：`c.$flat('pk', …)` 的投影能正常读回
  * `pkUserId` / `pkRoleId`），但那样一来 `dto.input` 侧就要改写成按子属性映射，
- * 而 `@zjarlin/ts-grm-ext` 的 `planOf()` 目前对嵌入属性是显式抛错的。
+ * 而 `@zjarlin/grm-db` 的 `planOf()` 目前对嵌入属性是显式抛错的。
  *
  * 两种做法都「能跑」，但都会让**写侧定位条件只剩半个主键** —— 而那是静默写错行，
  * 不是报错。所以复合主键在这里**抛错并点名是哪张表**：本仓有 5 张关联表

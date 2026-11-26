@@ -19,7 +19,7 @@
 
 <script lang="ts" setup>
 import { Delete, Plus } from '@element-plus/icons-vue'
-import { isEmpty } from '@ui-kit/utils/is'
+import { isEmpty } from '@zjarlin/ui-foundation/value/is'
 import type { KeyValueItem } from '../../../../../../../shared/index.ts'
 
 defineOptions({ name: 'KeyValueEditor' })

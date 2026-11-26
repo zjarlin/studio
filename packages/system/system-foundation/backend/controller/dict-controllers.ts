@@ -21,7 +21,7 @@ import { configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../route.ts'
  *
  * `FoundationService`（读）与 `FoundationWriteService`（写）都是 `@Single()`，
  * 三个 `@inject` 各拿到同一个实例 —— 与迁移前宿主
- * `const foundation = root.di.get(FoundationService)` 再传三次完全等价。
+ * `const foundation = root.di.useService(FoundationService)` 再传三次完全等价。
  *
  * 读写分两个类而不是一个：Kotlin 侧就是 `SystemFoundationQueriesImpl`（读）与
  * `PersistentCrudOperations`（写）两条，合并会让 15 个读方法旁边躺着 5 个写方法，

@@ -13,7 +13,9 @@ export function providerNeeds(files, ts, vue) {
         if (node.importClause?.isTypeOnly) { continue }
         const module = node.moduleSpecifier.text
         const target = module.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file.path), module)) : module
-        const kind = /(?:\/host\/dict|@ui-kit\/host\/dict)(?:\.ts)?$/.test(target) ? 'dict' : /(?:\/host\/user|@ui-kit\/host\/user)(?:\.ts)?$/.test(target) ? 'user' : null
+        // 字典读模型的本体在 `system-dict`（`/dict` 入口），宿主端口是 `HOST_DICT`；
+        // 两者都算「这一页要字典」，因为真正决定要不要拉数据的是读了哪一组符号。
+        const kind = /(?:\/host\/dict|@ui-kit\/host\/dict|@zjarlin\/system-dict-ui\/dict|system-dict-ui\/frontend\/dict-store)(?:\.ts)?$/.test(target) ? 'dict' : /(?:\/host\/user|@ui-kit\/host\/user)(?:\.ts)?$/.test(target) ? 'user' : null
         if (!kind) { continue }
         const bindings = node.importClause?.namedBindings
         if (!bindings) { continue }

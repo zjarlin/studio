@@ -6,7 +6,7 @@
  *   2. 资源清单（`/runtime-crud/resources`）长什么样；
  *   3. 页面能向它要什么——`RuntimeCrudService` 抽象类就是页面唯一认识的入口。
  *
- * 传输层是宿主的装配细节：默认实现在 `backend/di.ts`（`@inject(HOST_REQUEST_CLIENT)`），
+ * 传输层是宿主的装配细节：默认实现在 `shared/api.ts`（`@inject(HOST_REQUEST_CLIENT)`），
  * 换数据源（内存桩、源码图元沙箱的固定端点适配器）只换 provider，页面一行不改。
  */
 
@@ -93,7 +93,7 @@ export interface RuntimeCrudPage {
  * 运行期数据页的数据入口。
  *
  * 语义都是「对哪个资源做什么」，不带任何端点：固定前缀 `/runtime-crud`、
- * `code` 的路径编码、主键走 query 都是 `backend/di.ts` 的实现细节。
+ * `code` 的路径编码、主键走 query 都是 `shared/api.ts` 的实现细节。
  */
 export abstract class RuntimeCrudService {
   /** 可访问的资源清单（同时是宿主侧边菜单的来源）。 */

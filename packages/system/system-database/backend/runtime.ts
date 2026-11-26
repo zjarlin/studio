@@ -2,14 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Client } from 'pg'
 import initSqlJs from 'sql.js'
-import { postgresDriver, sqljsDriver } from '@zjarlin/platform-db/drivers'
-import { nodeSqliteFileReader, nodeSqliteFileWriter } from '@zjarlin/platform-db/drivers/sqlite-file-writer'
-import type {
-  DbConnectOptions,
-  DbConnection,
-  DbDriver,
-  SqlJsModule,
-} from '@zjarlin/platform-db/backend'
 import { FlywayError } from './errors.ts'
 import {
   analyzeMigrations,
@@ -52,19 +44,13 @@ export interface DatabaseConnectionOptions {
   readonly logging?: boolean
   /** 建立连接的超时时间，单位为毫秒。 */
   readonly connectTimeoutMillis?: number
-  /** 自定义平台驱动；省略时使用 platform-db 的内置驱动。 */
-  readonly driver?: DbDriver
   /**
-   * sql.js 方言的建库工厂（宿主自己的 `initSqlJs()` 结果）。
+   * 自定义驱动不再从这里拿：驱动表只有 `@zjarlin/grm-db` 的 `Db` 一份。
    *
-   * 本包的 sqlite 路径**自己**建库（迁移是「读文件 → 跑迁移 → 原子写回」，
-   * 中间没有别人持句柄），所以要一个能 `new Database(bytes)` 的模块。
-   * `platform-db` 不 import `sql.js`（wasm 定位随宿主而异），这一步只能由调用方给。
-   *
-   * 只走 `sqlite` 文件迁移时不需要（`openSqlite()` 内部有 `initSqlJs()`）；
-   * 需要从**已有句柄**建连接（浏览器形态、宿主把内存库交过来）时才用。
+   * 迁移引擎自己开连接（PostgreSQL 用 `pg.Client`、SQLite 用 sql.js 文件），
+   * 业务连接由宿主从 `Db` 取；两者都不是「按方言挑驱动」，所以本包不再需要
+   * `driver` / `sqlJs` 两个参数。
    */
-  readonly sqlJs?: SqlJsModule
 }
 
 /** 迁移运行时参数；迁移策略与连接参数保持同一份中性配置。 */
@@ -84,7 +70,7 @@ const DEFAULT_INSTALLED_BY = 'system-database'
  * 创建迁移运行时。
  *
  * 迁移始终使用独立连接，调用方应在 HTTP 监听前执行 migrate，再通过
- * openDatabaseConnection 打开业务连接，避免业务池连接到半升级数据库。
+ * 打开业务连接，避免业务池连接到半升级数据库。
  */
 export function createMigrationRuntime(
   options: MigrationRuntimeOptions,
@@ -114,59 +100,6 @@ export function createMigrationRuntime(
       return statusSqliteFile(options, bundle, migrationOptions)
     },
   }
-}
-
-/** 使用平台数据库驱动打开业务连接；SQLite 文件须先完成迁移初始化。 */
-export async function openDatabaseConnection(
-  options: DatabaseConnectionOptions,
-): Promise<DbConnection> {
-  const driver = options.driver ?? builtInDriver(options.database)
-  return driver.connect(await platformConnectOptions(options))
-}
-
-/** 平台驱动的完整连接参数由中性配置补齐安全默认值。 */
-async function platformConnectOptions(
-  options: DatabaseConnectionOptions,
-): Promise<DbConnectOptions> {
-  const common = {
-    ...(options.url === undefined ? {} : { url: options.url }),
-    host: options.host ?? 'localhost',
-    port: options.port ?? defaultPort(options.database),
-    database: options.databaseName ?? '',
-    user: options.username ?? '',
-    password: options.password ?? '',
-    logging: options.logging ?? false,
-    connectTimeoutMillis: options.connectTimeoutMillis ?? 10_000,
-  }
-  if (options.database === 'sqlite') {
-    // sql.js 方言要两样东西，都是**装配处**才能回答的：
-    // - 建库工厂：`sql.js` 的 wasm 从哪来随宿主而异（Vite 的 ?url / CDN / 内联），
-    //   `platform-db` 刻意不 import 它；
-    // - 文件读写端口：驱动不 import `node:fs`（那会让没有文件系统的宿主拿到
-    //   undefined，缺陷只在写盘那一刻才炸）。
-    //
-    // 契约测试与内存库形态自己建库、直接传 `sqlJsDatabase` 句柄，不经过这里。
-    const sqlJs = options.sqlJs ?? (await initSqlJs())
-    const base = { ...common, sqlJs } as DbConnectOptions
-    if (options.location === undefined) return base
-    return {
-      ...base,
-      location: resolve(options.location),
-      persistWriter: nodeSqliteFileWriter,
-      fileReader: nodeSqliteFileReader,
-    }
-  }
-  return common
-}
-
-/** 根据迁移方言选择 platform-db 的内置驱动。 */
-function builtInDriver(database: DatabaseDialect): DbDriver {
-  return database === 'postgres' ? postgresDriver : sqljsDriver
-}
-
-/** 方言默认端口只影响 PostgreSQL；SQLite 保留约定值供驱动契约使用。 */
-function defaultPort(database: DatabaseDialect): number {
-  return database === 'postgres' ? 5432 : 0
 }
 
 /** PostgreSQL 迁移连接建立、执行与关闭。 */

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
-import { symbolPalette, type SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import { hostBuildConfiguration } from '@studio/common/components/canvas-kernel/frontend/template/build-config.mjs'
+import { symbolPalette, type SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { hostBuildConfiguration } from '@zjarlin/canvas-kernel/template/build-config'
 import {
     HTML_SYMBOL_BASE_STYLE,
     HTML_SYMBOL_ROOT_CLASS,
     htmlLiveDocument,
     htmlSymbolLiveViewport,
     htmlSymbolPageBaseStyle
-} from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+} from '@zjarlin/canvas-kernel/template/html-symbol'
 import { appConfig } from '@ui-kit/host'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 

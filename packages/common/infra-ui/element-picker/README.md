@@ -210,7 +210,7 @@ createSourcePicker({
 
 要点：
 
-- 每台开发机装一次扩展：`studio/packages/common/element-picker/opener/install.sh`（macOS/Linux）
+- 每台开发机装一次扩展：`studio/packages/common/infra-ui/element-picker/opener/install.sh`（macOS/Linux）
   或 `code --install-extension zj-opener-<ver>.vsix`（Windows）。全平台同一份扩展，
   不含任何原生代码。Remote-SSH 在**本地** VS Code 装。
 - 卡片上**只有一颗**「在 VS Code 打开」+ 工程路径选择器；没有「打开工程」按钮。扩展未安装时

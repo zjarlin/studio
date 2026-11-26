@@ -217,8 +217,8 @@
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession, type RootSaveMode } from '@zjarlin/ts-grm-ext/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession, type RootSaveMode } from '@zjarlin/grm-db/backend'
 import { javaHashSetOrder } from '@zjarlin/entity-model/backend'
 import {
   businessError,
@@ -726,7 +726,7 @@ export class UserWriteService {
    * 是 200 且真删。所以这里不加豁免，只做反向引用检查。
    */
   private async deleteVisible(
-    session: DbSession,
+    session: OrmSession,
     ids: readonly string[],
     tenantId: number | null,
   ): Promise<boolean> {
@@ -758,7 +758,7 @@ export class UserWriteService {
    * 与列名（JVM 那边回的是带异常栈的英文，这里归一成一句中文，台账已记账）。
    */
   private async assertUsersDeletable(
-    session: DbSession,
+    session: OrmSession,
     userIds: readonly string[],
   ): Promise<void> {
     for (const [model, properties] of REFERENCING_COLUMNS) {
@@ -793,7 +793,7 @@ export class UserWriteService {
    * （`用户昵称长度不能超过30个字符`，与 `updateProfile` 的「不能超过 30 个字符」不同）。
    */
   private async validateForSave(
-    session: DbSession,
+    session: OrmSession,
     parsed: ParsedUserBody,
     id: string | null,
   ): Promise<void> {
@@ -853,7 +853,7 @@ export class UserWriteService {
 
   /** 一个属性的唯一性：`属性 = ? and id <> ?`（`id` 为 `null` 时不加第二段、**不加租户**）。 */
   private async assertUnique(
-    session: DbSession,
+    session: OrmSession,
     property: string,
     value: string,
     id: string | null,
@@ -955,7 +955,7 @@ export class UserWriteService {
    * {@link insertRowOf} 里写过一次，这里只补「元素带标量时连带改写目标行」那一步。
    */
   private async writeAssociations(
-    session: DbSession,
+    session: OrmSession,
     userId: string,
     parsed: ParsedUserBody,
     now: string,
@@ -997,7 +997,7 @@ export class UserWriteService {
 
   /** 一组边的差集替换：返回 `删 + 插` 的行数。 */
   private async replaceEdges(
-    session: DbSession,
+    session: OrmSession,
     model: string,
     properties: readonly string[],
     property: 'deptId' | 'roleId' | 'postId',
@@ -1039,7 +1039,7 @@ export class UserWriteService {
    * → 500（`p29c.py`）。TS 侧不发那条必然失败的 INSERT，直接抛 → 同样 500。
    */
   private async writeTargetScalars(
-    session: DbSession,
+    session: OrmSession,
     model: string,
     id: string,
     scalars: ReadonlyMap<string, unknown>,
@@ -1075,7 +1075,7 @@ export class UserWriteService {
    *
    * 为什么不再用 `db.insertsIn()` / `db.updatesIn()` 手拼 DML：`@ts-grm/sql@0.0.13`
    * 的 `save()` 目前是 `throw new Error("UnsupportedOperation")`，而
-   * `@zjarlin/ts-grm-ext` 提供**签名逐字相同**、语义按上游 `SaveOptions` 分派的过渡实现。
+   * `@zjarlin/grm-db` 提供**签名逐字相同**、语义按上游 `SaveOptions` 分派的过渡实现。
    * 写全走它之后，上游落地时**只有那个包要改**，五个写服务一行不动 ——
    * 这正是「临时 save api」存在的理由：现在多一层间接，将来少一轮逐处替换。
    *
@@ -1086,7 +1086,7 @@ export class UserWriteService {
    *   同样不是 `save` 的形状。
    */
   private async saveRow(
-    session: DbSession,
+    session: OrmSession,
     model: string,
     row: Record<string, unknown>,
     root: RootSaveMode,
@@ -1101,7 +1101,7 @@ export class UserWriteService {
 
   /** 「行存在吗」：只要 `id` 与 `password`（后者给 `preparedPassword` 用）。 */
   private async findStored(
-    session: DbSession,
+    session: OrmSession,
     id: string,
     tenantId: number | null,
   ): Promise<{ readonly id: string; readonly password: string | null } | null> {
@@ -1125,7 +1125,7 @@ export class UserWriteService {
 
   /** `findVisibleIds`：只回租户内可见的那些 id。 */
   private async visibleIdsOf(
-    session: DbSession,
+    session: OrmSession,
     ids: readonly string[],
     tenantId: number | null,
   ): Promise<readonly string[]> {

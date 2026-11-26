@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defineComponent } from 'vue'
-import { CanvasPage, ComponentPage, MetadataPage } from '../frontend/page.ts'
+import { CanvasPage, ComponentPage, MetadataPage } from '../frontend/page/page.ts'
 
 const context = {
   params: { id: '7' },

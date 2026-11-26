@@ -1,39 +1,98 @@
 import { newSqlClient, SqliteDriver } from '@ts-grm/sql'
-import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
-import { databaseStrategyOf } from '../naming.ts'
+import type {
+  DbConnectOptions,
+  DbConnection,
+  DbDriver,
+  DbOpenContext,
+  DbQueryResult,
+  SqliteFileReader,
+  SqliteFileWriter,
+  SqlJsDatabase,
+  SqlJsModule,
+  SqlJsStatement,
+} from '../contract.ts'
+import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 
 /**
- * `sql.js` 的最小面：本包**不 import `sql.js`**。
+ * sql.js 驱动需要的三个类型从**本入口**再导出。
  *
- * 两个理由，都不是风格问题：
- *
- * 1. `sql.js` 的 wasm 定位方式随宿主而异（Vite 用 `?url`、CDN、内联 base64）。
- *    包一旦自己 `import`，就把「wasm 从哪来」写死成某一种，另一个宿主拿到 404。
- *    `backend-ts/src/database/runtime.ts` 已经因为同一件事把工厂做成参数。
- * 2. 类型面只需要 4 个成员；拉 `@types/sql.js` 进依赖等于让所有消费方跟着升版本。
+ * 它们原来声明在这个文件里（那时驱动自带一份最小面接口）。搬进 `contract.ts` 之后
+ * 消费方仍从 `@zjarlin/grm-db/sqljs` 取 —— 例如宿主的真库夹具要拿
+ * `SqlJsDatabase` 把 `initSqlJs()` 的 `Database` 塞进连接参数。少了这几行，
+ * 「按子路径取类型」的调用点会得到 TS2459（declares locally, but is not exported），
+ * 而错误落点在宿主，看着像宿主写错了 import。
  */
-export interface SqlJsDatabase {
-  exec(sql: string): unknown
-  prepare(sql: string): SqlJsStatement
-  export(): Uint8Array
-  close(): void
-  /**
-   * 上一条语句改动的行数。
-   *
-   * **不能省**：`prepare/step` 对 `insert` / `update` / `delete` 不产出任何行，
-   * 拿 `rows.length` 当 `rowCount` 会恒得 0 —— 实测症状是「PG 上 `rowCount: 1`、
-   * sql.js 上 `rowCount: 0`」，而业务侧用它判断「命中没有」，于是同一个
-   * 写端点只在浏览器形态看起来「什么都没改」。
-   */
-  getRowsModified?(): number
+export type { SqlJsDatabase, SqlJsModule, SqlJsStatement } from '../contract.ts'
+
+/**
+ * 建库：已建好的句柄 > 给定字节 > 建库工厂（空库）。
+ *
+ * 三类输入都从**连接参数**来，不是模块级全局。之前这里有一个
+ * `useSqlJsDatabase(db)` + 模块级 `activeDatabase`，只在一个进程只有一个应用时成立；
+ * 本仓的常态是同一进程多个应用（契约测试每条用例一份内存库），全局变量的症状是
+ * 「甲用例的写入出现在乙用例的表里」，两边的断言各自都「有时对」。
+ *
+ * `owned` 表示句柄是本函数建的（`close()` 该释放它）。调用方交进来的句柄不算 ——
+ * 浏览器形态要 `export()` 存 IndexedDB，宿主也可能把它同时交给别的消费者，
+ * 在这里关掉会让另一个消费者突然拿到一张空库。
+ *
+ * 文件系统**不在这里**：本驱动是同步的（`Db.connection()` 不能变 async），
+ * 读文件由宿主的 `readSqliteDatabaseBytes()` 先做，字节经 `databaseBytes` 传进来。
+ */
+function databaseOf(options: DbConnectOptions): { database: SqlJsDatabase; owned: boolean } {
+  // `location` 必须与两个文件端口成对：只有位置而没有读写端口，等于「写进去了、
+  // 重启就没了」——那是最难发现的一类数据丢失，所以在装配期就拒。
+  if (options.location !== undefined && (options.persistWriter === undefined || options.fileReader === undefined)) {
+    throw new Error(
+      'grm-db: sql.js 给了 location 却没有注入 persistWriter / fileReader。'
+      + '静默不落盘会让「写进去了、重启就没了」变成隐蔽的数据丢失。'
+      + 'Node / Bun 形态请传 @zjarlin/grm-db/sqlite-file-writer 的两个端口；'
+      + '浏览器形态不要传 location。',
+    )
+  }
+  const given = options.sqlJsDatabase
+  if (given !== undefined) {
+    return { database: asSqlJsDatabase(given), owned: false }
+  }
+  const module = options.sqlJs
+  if (module === undefined) {
+    throw new Error(
+      'grm-db: sql.js 方言缺建库能力。连接参数请给 sqlJsDatabase（已建好的 Database）'
+      + '、databaseBytes + sqlJs（宿主先读文件），或只给 sqlJs（空库）。'
+      + '本包不 import sql.js：wasm 的定位方式随宿主而异（Vite 的 ?url / CDN / 内联），'
+      + '写死任何一种都会让另一个宿主拿到 404。',
+    )
+  }
+  if (options.databaseBytes !== undefined) {
+    return { database: new module.Database(options.databaseBytes), owned: true }
+  }
+  return { database: new module.Database(), owned: true }
 }
 
-export interface SqlJsStatement {
-  bind(params: readonly unknown[]): boolean
-  step(): boolean
-  get(): unknown[]
-  free(): boolean
+/**
+ * 宿主的**异步**入口：把文件读成字节，交给同步驱动。
+ *
+ * 单独一个函数而不是让驱动自己读文件：驱动在 `Db.connection()` 里是同步调的，
+ * 一旦建库变成 await，`db.client()` / `db.dialect()` 这一串同步端口全部要跟着改。
+ * 文件不存在返回 `undefined`（= 首次启动、空库起）；读失败**不**吞掉 —— 把
+ * `EACCES` 当成空库会让下一次落盘把原有数据整份覆盖。
+ */
+export async function readSqliteDatabaseBytes(options: {
+  readonly location: string
+  readonly fileReader: SqliteFileReader
+}): Promise<Uint8Array | undefined> {
+  return await options.fileReader.read(options.location)
+}
+
+function asSqlJsDatabase(value: unknown): SqlJsDatabase {
+  const candidate = value as Partial<SqlJsDatabase>
+  for (const member of ['exec', 'prepare', 'export'] as const) {
+    if (typeof candidate[member] !== 'function') {
+      throw new Error(`grm-db: sqlJsDatabase 不是 sql.js 的 Database（缺成员 ${member}）`)
+    }
+  }
+  return value as SqlJsDatabase
 }
 
 /**
@@ -101,9 +160,9 @@ function sqlValueOf(value: unknown): unknown {
 }
 
 /**
- * sql.js 方言。
+ * sql.js 方言：**连接 + ts-grm 客户端 + 文件落盘**的唯一实现。
  *
- * 与 PostgreSQL 驱动的**唯一差别**是连接资源怎么来：这里没有池，只有一份内存库，
+ * 与 PostgreSQL 驱动的差别只有「连接资源怎么来」：这里没有池，只有一份内存库，
  * 所以事务用 `BEGIN` / `COMMIT` 两条 `exec` 就够（`sql.js` 是单连接、同步执行，
  * 不存在「另一个连接插进来」）。语义上仍是真事务：`ROLLBACK` 会回滚到 `BEGIN`。
  *
@@ -112,11 +171,31 @@ function sqlValueOf(value: unknown): unknown {
  * `@ts-grm/sql` 的事务管理器用 `AsyncLocalStorage` 藏会话，业务拿不到原始会话；
  * 而写入（`write.ts`）需要 `RETURNING` / `changes()` 这种 ORM 没暴露的东西。
  * 所以事务由驱动开、客户端从会话派生：语义一致，句柄可见。
+ *
+ * ## 落盘
+ *
+ * 给了 `location` + `persistWriter` 时，每条**非只读**语句之后与 `close()` 时
+ * 把内存库导出并原子写回。只读语句（`select` / `pragma` / `explain`）不落盘：
+ * 迁移期每条 `PRAGMA` 都导出一次 4 MB 库，实测把 90 条迁移从 3 秒拖到 40 秒以上。
+ * 写入串行化到一条 Promise 链上，且链自身始终回到 fulfilled —— 某次磁盘写入失败后
+ * 后续每次 persist 都复用同一个 rejected Promise 的话，进程重启前再也不能恢复落盘。
  */
 export const sqljsDriver: DbDriver = {
   name: 'sqljs',
   connect(options: DbConnectOptions): DbConnection {
-    const database = databaseOf(options)
+    const { database, owned } = databaseOf(options)
+
+    // 外键约束必须显式打开：SQLite 的默认是**关闭**的，此时 `insert into child(pid)`
+    // 指向不存在的父行不会报错，写失败的分类（`classifyDbWriteFailure` → `reference`
+    // → HTTP 409）就永远走不到，而坏行静静进库。实测（sql.js 1.17）：
+    //
+    // ```
+    // PRAGMA foreign_keys 默认值      → 0
+    // 默认状态下插一条孤儿行           → 无异常
+    // PRAGMA foreign_keys = ON 之后    → { code: "SQLITE_CONSTRAINT_FOREIGNKEY" }
+    // ```
+    database.exec('PRAGMA foreign_keys = ON')
+
     const driver = new SqliteDriver(compatDatabaseOf(database) as never)
     // `like` / `ilike` 的转义符统一：sql.js（SQLite）默认**不认**反斜杠，
     // 而 PostgreSQL 默认就认。不补这一句的话同一个 `?code=\%` 在两种方言上给出
@@ -124,96 +203,148 @@ export const sqljsDriver: DbDriver = {
     // 每个 `$icontains` 都要自动获益。
     escapeLikePredicates(driver.nodeRender)
     const strategy = databaseStrategyOf(driver, options.naming)
-
-    return {
-      placeholder: 'positional',
-      dialect: 'sqlite',
+    const persist = persistOf(database, options)
+    return connectionOn({
+      database,
+      tsGrmDriver: driver,
       strategy,
-
-      sql: (ctx: DbOpenContext) =>
-        newSqlClient(driver, {
-          entityManager: ctx.entityManager,
-          filterManager: ctx.filterManager,
-          strategy: strategy.namingStrategy,
-        }),
-
-      async query(text, params) {
-        return await runQuery(database, text, params)
-      },
-
-      async transaction(fn, ctx) {
-        database.exec('begin')
-        try {
-          const sql = newSqlClient(driver, {
-            entityManager: ctx.entityManager,
-            filterManager: ctx.filterManager,
-            strategy: strategy.namingStrategy,
-          })
-          const value = await fn({
-            sql,
-            async query(text, params) {
-              return await runQuery(database, text, params)
-            },
-          })
-          database.exec('commit')
-          return value
-        } catch (error) {
-          try {
-            database.exec('rollback')
-          } catch {
-            // 回滚失败不覆盖原始错误。
-          }
-          throw error
-        }
-      },
-
-      async close() {
-        // 内存库由调用方持有（浏览器形态要把字节导出存进 IndexedDB），这里不 close。
-      },
-    }
+      ...(persist === undefined ? {} : { persist }),
+      ownsDatabase: owned,
+    })
   },
 }
 
 /**
- * 内存库从**连接参数**来，不是模块级全局。
+ * 在**同一份内存库**上组一份连接对象。
  *
- * ## 为什么不能是模块级变量（这是本轮实测出的缺陷，不是风格取舍）
+ * 抽成函数是为了 `withNaming()`：`Db` 接管宿主的连接时要在同一份库上换一份标识符
+ * 策略（见 `contract.ts` 的 `withNaming`）。复制一遍这五十行会让「换策略之后漏了
+ * 事务里的 `sql` 或漏了落盘」这类缺陷只在某一条路径上出现，而症状是
+ * 「同一个端点有时对有时错」。
  *
- * 之前这里有一个 `useSqlJsDatabase(db)` + 模块级 `activeDatabase`：宿主先 `await`
- * 建库、再调它、最后 `connect()`。它只在一个进程只有一个应用时成立。而本仓的常态是
- * **同一进程里多个应用**：契约测试每条用例起一个应用（各自一份内存库）、
- * `createApp()` 会被重复调用、浏览器形态重建应用也走同一路径。
- *
- * 全局变量的后果是「后建的应用把先建的库顶掉」：所有 `DbConnection` 都指向最后
- * 设置的那一份内存库。症状是「甲用例的写入出现在乙用例的表里」，而两边的断言各自
- * 都「有时对」，比直接报错难查得多。`DbConnectOptions.sqlJsDatabase` 把库绑到**连接**
- * 上，多个应用互不相干。
- *
- * 为什么不用「`connect()` 传第二个参数」：{@link DbDriver} 的签名只有一位，
- * 加参数要改两份实现与所有自定义驱动；而库句柄与「用哪个方言、连哪个库」同属
- * 一次连接的配置，本来就是 `DbConnectOptions` 里该有的东西。
+ * `ownsDatabase`：本对象是否有权 `close()` 那份库。视图（`withNaming` 的产物）
+ * 一律没有 —— 库归最初建它的那个连接。
  */
-function databaseOf(options: DbConnectOptions): SqlJsDatabase {
-  const given = options.sqlJsDatabase
-  if (given === undefined) {
-    throw new Error(
-      'grm-db: sql.js 方言缺内存库句柄。连接参数请给 sqlJsDatabase（已建好的 sql.js Database）。'
-      + '驱动不自己造空库：那会让「迁移跑的库」与「业务读写的库」变成两份，'
-      + '症状是业务表 no such table。',
-    )
+function connectionOn(input: {
+  readonly database: SqlJsDatabase
+  readonly tsGrmDriver: SqliteDriver
+  readonly strategy: DbConnection['strategy']
+  readonly persist?: () => Promise<void>
+  readonly ownsDatabase: boolean
+}): DbConnection {
+  const { database, tsGrmDriver, strategy, persist, ownsDatabase } = input
+
+  const sqlOf = (ctx: DbOpenContext) =>
+    newSqlClient(tsGrmDriver, {
+      entityManager: ctx.entityManager,
+      filterManager: ctx.filterManager,
+      strategy: strategy.namingStrategy,
+    })
+
+  return {
+    driver: 'sqljs',
+    placeholder: 'positional',
+    dialect: 'sqlite',
+    strategy,
+
+    sql: sqlOf,
+
+    async query<R extends object = Record<string, unknown>>(
+      text: string,
+      params?: readonly unknown[],
+    ): Promise<DbQueryResult<R>> {
+      const result = await runQuery<R>(database, text, params)
+      await commitIfNeeded(persist, text)
+      return result
+    },
+
+    // 两个重载（见 contract）：这里用 `any` 桥接会话形状 —— 否则实现签名
+    // 对两个重载都不成立（`(DbSession)=>T` 与 `(OrmSession)=>T` 互为逆变的参数）。
+    // 会话对象的形状由 `ctx` 决定，`fn` 只会拿到与调用方重载匹配的那一个。
+    async transaction<T>(fn: (session: any) => Promise<T>, ctx?: DbOpenContext): Promise<T> {
+      database.exec('begin')
+      try {
+        const query = async <R extends object = Record<string, unknown>>(
+          text: string,
+          params?: readonly unknown[],
+        ): Promise<DbQueryResult<R>> => {
+          // 事务内的写不在这里落盘：`commit` 之后统一写一次。
+          return await runQuery<R>(database, text, params)
+        }
+        const session = ctx === undefined ? { query } : { sql: sqlOf(ctx), query }
+        const value = await fn(session)
+        database.exec('commit')
+        await commitIfNeeded(persist, 'commit')
+        return value
+      } catch (error) {
+        try {
+          database.exec('rollback')
+        } catch {
+          // 回滚失败不覆盖原始错误。
+        }
+        throw error
+      }
+    },
+
+    sqlJsDatabase: () => database,
+    ...(persist === undefined ? {} : { persist }),
+
+    /**
+     * 同一份内存库上的另一个标识符策略视图。
+     *
+     * `close()` 是空操作：库归最初建它的那个连接。否则 `Db` 卸载时关掉视图，
+     * 宿主手里那份库就没了（浏览器形态还要 `export()` 存 IndexedDB）。
+     */
+    withNaming(overrides: NamingOverrides): DbConnection {
+      // 新驱动实例是必须的：`databaseStrategyOf` 要问驱动的 `quoteIdentifier`，
+      // 而命名策略是在**建客户端时**快照的，沿用旧驱动会拿到旧策略。
+      const renamedDriver = new SqliteDriver(compatDatabaseOf(database) as never)
+      escapeLikePredicates(renamedDriver.nodeRender)
+      return connectionOn({
+        database,
+        tsGrmDriver: renamedDriver,
+        strategy: databaseStrategyOf(renamedDriver, overrides),
+        ...(persist === undefined ? {} : { persist }),
+        ownsDatabase: false,
+      })
+    },
+
+    async close() {
+      await persist?.()
+      if (ownsDatabase) database.close?.()
+    },
   }
-  // 只校验本驱动真正会调的四个成员。不做 `instanceof Database`：`sql.js` 的
-  // `Database` 构造器在宿主侧由 wasm 决定（Vite 的 `?url`、CDN、内联各一份），
-  // 用构造器判身份会把「同一个库的另一份包装」误判成非法。
-  const candidate = given as Partial<SqlJsDatabase>
-  for (const member of ['exec', 'prepare', 'export'] as const) {
-    if (typeof candidate[member] !== 'function') {
-      throw new Error(
-        `grm-db: sqlJsDatabase 不是 sql.js 的 Database（缺成员 ${member}）`,
-      )
-    }
+}
+
+function persistOf(
+  database: SqlJsDatabase,
+  options: DbConnectOptions,
+): (() => Promise<void>) | undefined {
+  const writer: SqliteFileWriter | undefined = options.persistWriter
+  const location: string | undefined = options.location
+  if (writer === undefined || location === undefined) return undefined
+  let tail: Promise<void> = Promise.resolve()
+  return async () => {
+    const write = tail.then(() => writer.write(location, database.export()))
+    tail = write.catch(() => undefined)
+    await write
   }
-  return given as SqlJsDatabase
+}
+
+async function commitIfNeeded(
+  persist: (() => Promise<void>) | undefined,
+  text: string,
+): Promise<void> {
+  if (persist === undefined) return
+  if (isReadOnlyStatement(text)) return
+  await persist()
+}
+
+function isReadOnlyStatement(sql: string): boolean {
+  const normalized = sql.trimStart().toLowerCase()
+  return normalized.startsWith('select')
+    || normalized.startsWith('pragma')
+    || normalized.startsWith('explain')
 }
 
 /**
@@ -246,11 +377,11 @@ function compatDatabaseOf(database: SqlJsDatabase): unknown {
  * `sql.js` 的 `exec()` 不能带参数绑定，所以必须走 `prepare` / `bind` / `step`。
  * 返回形状与 PostgreSQL 驱动对齐（`{ rows, rowCount }`），业务侧不必分方言。
  */
-async function runQuery(
+async function runQuery<R extends object = Record<string, unknown>>(
   database: SqlJsDatabase,
   text: string,
   params: readonly unknown[] | undefined,
-): Promise<{ rows: never[]; rowCount: number }> {
+): Promise<DbQueryResult<R>> {
   const statement = database.prepare(text)
   try {
     if (params !== undefined && params.length > 0) {
@@ -275,7 +406,7 @@ async function runQuery(
     // 但实测 1.16 有这个成员；缺失时报 0 而不是瞎猜行数）。
     const modified = database.getRowsModified?.()
     const rowCount = rows.length > 0 ? rows.length : (modified ?? 0)
-    return { rows: rows as never[], rowCount }
+    return { rows: rows as R[], rowCount }
   } finally {
     statement.free()
   }

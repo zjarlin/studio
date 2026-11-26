@@ -60,8 +60,8 @@
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { smsChannel } = resolveSystemServices()
 
-import { DICT_TYPE } from '@ui-kit/host'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
 import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

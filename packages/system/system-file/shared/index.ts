@@ -1,4 +1,4 @@
-import type { EntityId, PageResult } from '@ui-kit/types/api'
+import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types/api'
 
 export interface FileRecord {
   id: EntityId
@@ -75,3 +75,7 @@ export type DirectoryInputElement = HTMLInputElement & {
   webkitdirectory: boolean
   directory: boolean
 }
+
+// 文件地址解析：把存储键 / `/infra/file/content/{id}` 落到本部署的 API 地址上。
+// 它属于文件领域（只回答「这条文件地址怎么访问」），所以在文件包的 shared 导出。
+export { formatStorageObjectPath, resolveApiFileUrl } from '../frontend/file/file-path.ts'

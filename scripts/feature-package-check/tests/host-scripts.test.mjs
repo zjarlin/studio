@@ -28,7 +28,7 @@ function write(root, rel, content) {
 }
 
 const ALIASES = [
-  ['@canvas-kernel/', 'studio/packages/common/canvas-kernel/frontend/'],
+  ['@canvas-kernel/', 'studio/packages/common/components/canvas-kernel/frontend/'],
   ['@scada-kernel/', 'studio/packages/biz/scada/scada-kernel/frontend/']
 ]
 const LOADER = 'node --import ./scripts/scada/register-dependencies.mjs'
@@ -40,7 +40,7 @@ function host(scripts) {
   write(root, 'ui/scripts/scada/register-dependencies.mjs', 'export {}\n')
   write(root, 'ui/scripts/scada/resolve-dependencies.mjs', 'export {}\n')
   write(root, 'studio/packages/biz/foo/src/scene.mjs', "import { x } from '@canvas-kernel/core/y.mjs'\nexport const v = x\n")
-  write(root, 'studio/packages/common/canvas-kernel/frontend/core/y.mjs', 'export const x = 1\n')
+  write(root, 'studio/packages/common/components/canvas-kernel/frontend/core/y.mjs', 'export const x = 1\n')
   return root
 }
 

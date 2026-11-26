@@ -16,7 +16,7 @@
 
 
 import type { FormRules } from 'element-plus'
-import type { FormExpose, FormSchema } from '@ui-kit/types'
+import type { FormExpose, FormSchema } from '@zjarlin/ui-foundation/types'
 import type { UserProfileUpdateReqVO } from '@ui-kit/system-services/system/user/profile'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useUserStore } from '@ui-kit/host'

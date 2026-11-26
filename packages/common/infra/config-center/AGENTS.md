@@ -48,7 +48,13 @@
 ## 验证
 
 ```bash
-node --test studio/packages/common/config-center/tests/config-center.test.mjs
+node --test studio/packages/common/infra/config-center/tests/config-center.test.mjs
 ```
 
 在仓库根执行；不依赖 `node_modules`。
+
+## 后端环境键值
+
+- `@zjarlin/config-center/backend` 注册 `DatabaseConfigCenter`，注入 `GRM_DB` 从 `infra_config(category = env)` 实现 `ConfigCenterService.getEnv(key)`。
+- 写入继续复用 system-foundation 的 `/infra/config` CRUD，配置中心包不复制写协议。
+- 数据库连接键只能作为下次启动配置保存；业务库连接建立前不能读取同一库里的配置中心。

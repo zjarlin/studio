@@ -124,8 +124,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import SocialUserDetail from './SocialUserDetail.vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { createImageViewer } from '@ui-kit/components/image-viewer'

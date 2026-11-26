@@ -1,4 +1,4 @@
-import { validateSymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // 图元定义已迁入数据库；单测用与迁移同源的夹具（fixtures 就是种子迁移的输入）。

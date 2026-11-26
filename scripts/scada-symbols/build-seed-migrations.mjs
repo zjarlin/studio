@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // 工业图元种子迁移生成器（按批次遍历）。
 //
-// 事实源：studio/packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json（批 1，254 条）
+// 事实源：studio/packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json（批 1，254 条）
 //        与 …/industrial-symbols-batch2.json（批 2，108 条）；逐批生成，互不影响
-//         studio/packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch2.json（第二批）
+//         studio/packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch2.json（第二批）
 // 产物：iot-scada 的 PostgreSQL / SQLite 两份迁移（每批各一份），把图元写成 iot_scada_asset 里的
 // `kind='SYMBOL'` 全局资产（tenant 0）并补一条 CREATE 历史。
 //

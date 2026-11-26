@@ -1,4 +1,5 @@
-import { FormSchema } from '../../../../types/schema'
+// 表单 schema 类型住在 `@zjarlin/ui-foundation/types/schema`（原 ui-kit `frontend/types/schema.ts`，已迁走）。
+import type { FormSchema } from '@zjarlin/ui-foundation/types/schema'
 import { ElRadio, ElRadioButton } from 'element-plus'
 import { defineComponent } from 'vue'
 

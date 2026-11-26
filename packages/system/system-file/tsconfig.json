@@ -1,7 +1,8 @@
 {
   // 本包只有后端半边（`/infra/file` 的 8 条路由）；页面（`frontend/**`）、
-  // `shared/index.ts` 与 `backend/di.ts`（浏览器 DI 适配器，第一行 import 的是
-  // `@zjarlin/cordis-ext/frontend`）由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  // `shared/index.ts` 与 `shared/api.ts`（API 默认实现，`exports['./di']` 指向它；
+  // 它从容器取传输层，本配置没有 `@zjarlin/http/contract` 的 paths）
+  // 由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ES2022",
@@ -33,5 +34,5 @@
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "backend/di.ts"]
+  "exclude": ["node_modules", "shared/api.ts"]
 }

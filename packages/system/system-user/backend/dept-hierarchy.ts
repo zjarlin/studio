@@ -24,7 +24,7 @@
  *    `keyword` 匹配要先判 null（Kotlin: `department.name?.contains(...) == true`）。
  */
 
-import { dropUnreachable, filterTree, listToTree, treeMap } from '@studio/common/infra/tree-kit/shared'
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 
 /**

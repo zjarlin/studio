@@ -12,7 +12,7 @@ Feature: 工业图元目录存数据库
       Then 它导出 `SYMBOL_CATEGORIES` / `SYMBOL_STATES` / `validateSymbolDefinition` / `symbolPalette` /
         `validateDefinition` / `EQUIPMENT_TYPES` / `findSymbol`
       And 文件里不存在任何 `parts` 字面量或设备几何；`findSymbol(code, catalog)` 找不到图元或没传 `catalog` 时直接抛错
-      # 证据：`node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs`（13/13，数据全取自夹具）
+      # 证据：`node --test studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.test.mjs`（13/13，数据全取自夹具）
 
     Scenario: R1.2 插件是工厂，空数组不注册
       Given 宿主拿到图元定义（来自 DB 资产或夹具）
@@ -270,7 +270,7 @@ Feature: 工业图元目录存数据库
   node studio/scripts/scada-symbols/verify-seed-sqlite.mjs
   for B in 2 3; do node studio/scripts/scada-symbols/audit-batch-fixture.mjs --batch $B; done
   # ↑ 两层判据：夹具层永远判；证据层在无 artifacts/symbols-batch<N>/ 时标 `evidence: "skipped"`，不假装验过
-  node --test studio/packages/common/canvas-kernel/frontend/catalog/catalog.test.mjs
+  node --test studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.test.mjs
   node docs/tools/check-feature-docs.mjs
 
   # 画布装配（放置 → 逐端口连线 → 导出 SVG → Chrome 区域采样），需要本机 Chrome

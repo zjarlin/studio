@@ -1,4 +1,4 @@
-import type { CanvasEventType } from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
+import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import type { DrawingReading } from './runtime.mjs'
 import type { DrawingScene } from './scene.mjs'
 

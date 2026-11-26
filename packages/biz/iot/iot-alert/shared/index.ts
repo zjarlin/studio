@@ -5,7 +5,7 @@
  * 页面只从这里取类型与 token，`backend/` 里的 HTTP 实现在另一个半边——
  * 换数据源（演示数据、sidecar、测试桩）只换 provider，页面一行不改。
  */
-import type { EntityId, PageResult } from '@ui-kit/types'
+import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 
 // ---------------------------------------------------------------------------
 // 推送人（告警接收人）

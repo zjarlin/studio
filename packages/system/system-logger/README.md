@@ -22,8 +22,8 @@
 - API 错误日志是唯一有写操作的页面：`updateApiErrorLogPage(id, processStatus)` 落「处理状态」。
 - 操作日志用 `@ui-kit/system-services/system/user` 的 `getSimpleUserList()` 填「操作人」下拉，
   这是本包唯一一次跨到 user 子路径的依赖。
-- 通用件全部来自 `@ui-kit`：`@ui-kit/utils/download`（导出 Excel）、
-  `@ui-kit/utils/format-time`（`formatDate`）、`@ui-kit/host`（`DICT_TYPE` / `getIntDictOptions`）。
+- 通用件全部来自 `@zjarlin/ui-foundation`：`file/download`（导出 Excel）、
+  `time/format-time`（`formatDate`）；`@ui-kit/host`（`DICT_TYPE` / `getIntDictOptions`）仍是宿主端口。
 
 > 「调度日志」（原 `infra/job/logger`）已于 2026-11-12 删除：后端从未有 `/infra/job-log` 接口
 > （`lib/system/logger` 里没有对应 Controller），页面只剩两个进不了菜单目录的孤儿权限码。

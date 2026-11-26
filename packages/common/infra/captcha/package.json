@@ -1,0 +1,19 @@
+{
+  "name": "@zjarlin/captcha",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./shared": "./shared/index.ts",
+    "./di": "./frontend/di.ts"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@zjarlin/cordis-ext": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "element-plus": "^2.9.0"
+  }
+}

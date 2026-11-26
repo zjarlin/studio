@@ -1,0 +1,112 @@
+{
+  "/api/library": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/list": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/assets": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/tree": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/categories": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/search": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/packs": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/icons": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/models": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/3d": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/svg": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/glb": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/catalog": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/library/items": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/asset/status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"notice\":\"素材仅限在本平台内用于工程设计，禁止批量下载、爬取、镜像或二次分发。\",\"terms\":\"/api/asset/terms\",\"loggedIn\":true,\"plan\":\"free\",\"quota\":{\"takeDay\":360,\"takeH3\":30,\"takeHour\":20,\"takeMin\":5,\"viewDay\":500,\"viewHour\":300,\"bytesDay\":629145600,\"dispHour\":80,\"dispDay\":1440},\"used\":{\"day\":0,\"hour\":0,\"minute\":0,\"bytesDay\":0,\"dispDay\":0,\"dispHour\":0},\"level\":\"ok\",\"risk\":0,\"suspendedUntil\":null,\"message\":\"\",\"verify\":null}"
+  },
+  "/api/asset/ack": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/asset-mine": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"items\":[],\"trashed\":[],\"limits\":{\"maxItems\":500,\"maxBytes\":8388608,\"maxTotal\":524288000},\"used\":{\"items\":0,\"bytes\":0}}"
+  },
+  "/api/asset/download/status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"enabled\":true,\"loggedIn\":true,\"subscribed\":false,\"can\":false,\"reason\":\"打包下载素材原件是订阅专业版的能力。订阅后可把选好的素材整批下载到本地。\",\"code\":\"subscribe\",\"perBatch\":20,\"perDay\":60,\"batchesPerDay\":20,\"usedFiles\":0,\"usedBatches\":0,\"leftFiles\":60,\"leftBatches\":20,\"notice\":\"素材仅限在本平台内用于工程设计，禁止批量下载、爬取、镜像或二次分发。\",\"terms\":\"/api/asset/terms\"}"
+  },
+  "/api/asset/download": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/asset/download/model3d/scene": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/asset/download/model3d": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"接口不存在\",\"code\":\"not_found\"}"
+  },
+  "/api/ai/asset/gen": {
+    "status": 402,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"error\":\"AI 生成需要订阅专业版后使用。开通后可用全部素材与 AI 能力。\",\"code\":\"subscribe\",\"feature\":\"ai\",\"plan\":\"free\"}"
+  }
+}

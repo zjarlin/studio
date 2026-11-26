@@ -11,6 +11,9 @@ import {
   updateSessionTenant
 } from '@zjarlin/system-auth/session'
 import { t } from '@zjarlin/i18n/messages'
+// 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），不写字面量：
+// 入站侧按同一个符号读，两侧各写一份时改一处会静默落到默认租户。
+import { TENANT_HEADER } from '@zjarlin/platform-http/shared'
 import { collectCatalogDrift } from '@ui-kit/features/navigation/catalog.mjs'
 import {
   accountState,
@@ -183,7 +186,7 @@ export const login = async (credentials: {
       password: credentials.password,
       captchaVerification: credentials.captchaVerification
     },
-    headers: credentials.tenantId ? { 'tenant-id': credentials.tenantId } : undefined
+    headers: credentials.tenantId ? { [TENANT_HEADER]: String(credentials.tenantId) } : undefined
   })
   if (typeof token?.accessToken !== 'string' || !token.accessToken.trim()) {
     throw new Error(t('account.missingToken'))

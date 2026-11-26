@@ -16,7 +16,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { ICellRendererParams } from 'ag-grid-community'
-import { useDictStore } from '@ui-kit/host'
+import { useDictStore } from '@zjarlin/system-dict-ui/dict'
 import type { ThingPropertyRow } from './thingModelDocument'
 
 const props = defineProps<{ params: ICellRendererParams }>()

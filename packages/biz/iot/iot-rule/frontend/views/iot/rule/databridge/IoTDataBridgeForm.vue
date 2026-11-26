@@ -46,7 +46,7 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getDictObj, getIntDictOptions } from '@ui-kit/host';
+import { DICT_TYPE, getDictObj, getIntDictOptions } from '@zjarlin/system-dict-ui/dict';
 import { useService } from '@zjarlin/cordis-ext/frontend/vue';
 import {
     DataBridgeService,

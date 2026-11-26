@@ -186,9 +186,9 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
-import { dateFormatter, formatDate } from '@ui-kit/utils/format-time'
-import download from '@ui-kit/utils/download'
+import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter, formatDate } from '@zjarlin/ui-foundation/time/format-time'
+import download from '@zjarlin/ui-foundation/file/download'
 import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
 import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

@@ -1,4 +1,4 @@
-import { Pagination, TableColumn } from '../../../types/schema'
+import type { Pagination, TableColumn } from '@zjarlin/ui-foundation/types/schema'
 
 export type TableProps = {
   pageSize?: number

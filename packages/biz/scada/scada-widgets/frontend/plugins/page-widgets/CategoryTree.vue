@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { ElButton, ElInput, ElTree } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { filterCategoryNodes, normalizeCategoryNodes, resolveTreeNodes } from './page-widgets.mjs'

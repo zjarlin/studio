@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { InversifyBridge } from '@zjarlin/cordis-ext/frontend'
+import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import type { PluginMarketManifest } from '@zjarlin/plugin-market/shared'
 import {
   HOST_REQUEST_CLIENT,
   HOST_REQUEST_CLIENT_NAME,
   type RequestClient
-} from '@zjarlin/ui-kit/shared/http'
+} from '@zjarlin/http'
 import { IOT_DEVICE_SERVICE_TOKEN, type IotDeviceService } from '../../shared/index.ts'
 import registration from '../../frontend/cordis-plugin.ts'
 
@@ -68,7 +68,7 @@ function serviceOf(root: Context): IotDeviceService | undefined {
 
 test('未装市场条目时解析不到设备服务（不再有启动期无条件绑定）', async () => {
   const root = new Context()
-  const di = await root.plugin(InversifyBridge)
+  const di = await root.plugin(InversifyBackend)
   try {
     root.di.bindInstance(HOST_REQUEST_CLIENT, request, { cordisName: HOST_REQUEST_CLIENT_NAME })
     expect(root.di.getAll(IOT_DEVICE_SERVICE_TOKEN)).toHaveLength(0)
@@ -79,7 +79,7 @@ test('未装市场条目时解析不到设备服务（不再有启动期无条�
 
 test('装上条目后绑定唯一实现，卸载后立刻解绑', async () => {
   const root = new Context()
-  const di = await root.plugin(InversifyBridge)
+  const di = await root.plugin(InversifyBackend)
   root.di.bindInstance(HOST_REQUEST_CLIENT, request, { cordisName: HOST_REQUEST_CLIENT_NAME })
   const { entry, market } = await installEntry(root)
 
@@ -96,7 +96,7 @@ test('装上条目后绑定唯一实现，卸载后立刻解绑', async () => {
 
 test('重复装卸两次不会留下重复绑定', async () => {
   const root = new Context()
-  const di = await root.plugin(InversifyBridge)
+  const di = await root.plugin(InversifyBackend)
   root.di.bindInstance(HOST_REQUEST_CLIENT, request, { cordisName: HOST_REQUEST_CLIENT_NAME })
   for (let round = 0; round < 2; round += 1) {
     const { entry, market } = await installEntry(root)

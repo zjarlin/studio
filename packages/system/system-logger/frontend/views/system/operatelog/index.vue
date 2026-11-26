@@ -133,8 +133,8 @@
 <script lang="ts" setup>
 
 
-import { dateFormatter } from '@ui-kit/utils/format-time'
-import download from '@ui-kit/utils/download'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
+import download from '@zjarlin/ui-foundation/file/download'
 import OperateLogDetail from './OperateLogDetail.vue'
 import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
 import type { UserVO } from '@ui-kit/system-services/system/user'

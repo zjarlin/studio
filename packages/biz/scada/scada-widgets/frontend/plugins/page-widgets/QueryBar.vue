@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus'
 import { computed, reactive, watch } from 'vue'
 import { effectiveQueryFields } from './page-widgets.mjs'

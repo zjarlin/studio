@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, '../../../..')
 const require = createRequire(path.join(repositoryRoot, 'ui/package.json'))
 const ts = require('typescript')
 const { validateApiContent } = await import(
-  pathToFileURL(path.join(repositoryRoot, 'studio/packages/common/online-openapi/frontend/api-content.mjs'))
+  pathToFileURL(path.join(repositoryRoot, 'studio/packages/common/components/online-openapi/frontend/api-content.mjs'))
 )
 
 const apiSource = [

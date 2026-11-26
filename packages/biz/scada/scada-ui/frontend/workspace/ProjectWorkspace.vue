@@ -24,6 +24,7 @@ import { dispatchFormSubmit, formSubmitPayload } from '@scada-host/workspace/for
 import { loadScadaAssets, scadaAssetsState } from '@scada-host/workspace/scada-asset-cache.ts'
 import { SCADA_SYMBOL_PLUGINS } from '@scada-widgets/workspace/symbol-plugins.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { CockpitSelectionPort } from '@zjarlin/large-screen-cockpit'
 import { ElDrawer, ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
@@ -136,6 +137,7 @@ const {
     enterRuntime,
     exitRuntime,
     dialogVisible,
+    screenPresets,
     nameError,
     form,
     controlsDisabled,
@@ -182,6 +184,10 @@ function openExplorerView(id: string) {
     void changeEditor(id)
 }
 
+// 「把这张画面设为首屏」改的是**当前用户**的偏好，不是工程配置：可选读取端口，
+// 没装配置中心时按钮直接不出现（而不是点了报错）。与发布对话框里的同名按钮共用同一个端口。
+const cockpit = useService(CockpitSelectionPort, { optional: true })
+
 const startupDialogVisible = ref(false)
 const startupTargetId = ref('')
 const bundleFileName = ref('')
@@ -205,6 +211,20 @@ async function handleToolbarCommand(command: string) {
     } else if (command === 'reload') {
         await reloadWorkspace()
     }
+}
+
+/**
+ * 把当前正在编辑的画面设为首屏驾驶舱。
+ *
+ * 用的是「画面工作台画面」呈现器（`scada/live-screen`）—— 它读的就是编辑中的图纸，
+ * 所以刚调好的分区不用先发布就能上首屏。该呈现器是可装卸的市场条目：
+ * 没装它时这里仍会写入偏好，首屏会按 `resolveCockpitView` 回落到默认画面并提示缺哪一个。
+ */
+function setAsCockpit() {
+    const view = selectedView.value
+    if (!view || !cockpit) return
+    cockpit.select({ kind: 'scada/live-screen', code: view.id, title: view.name })
+    ElMessage.success(t('scada.viewCockpitSet').replace('{name}', view.name))
 }
 
 function openStartupSettings() {
@@ -418,6 +438,15 @@ async function importBundle(event: Event) {
                     :screen-code="selectedViewId" :screen-name="selectedView.name"
                     :state-revision="drawingRef?.getSavedRevision() ?? ''"
                     :disabled="editorDirty || drawingSaving || busy" />
+                <!--
+                    「设为驾驶舱」与「发布」是两件事：发布产出可回滚的线上版本，这条只改当前用户的
+                    首屏偏好。放在发布按钮旁边是因为用户的意图就在这里 —— 刚调完一张大屏。
+                    没有驾驶舱端口（没装配置中心）时整颗按钮不出现。
+                -->
+                <ElButton v-if="cockpit && tool === 'drawing' && selectedView && mode === 'edit'" size="small"
+                    :title="t('scada.viewSetCockpit')" :disabled="controlsDisabled" @click="setAsCockpit">
+                    {{ t('scada.viewSetCockpit') }}
+                </ElButton>
                 <span v-if="editorDirty" class="unsaved-indicator">{{ t('scada.unsavedDrawing') }}</span>
                 <ElButton v-if="tool === 'drawing'" size="small" :type="editorDirty ? 'primary' : 'default'"
                     :disabled="!editorDirty || drawingSaving" :loading="drawingSaving" @click="saveDrawing">{{
@@ -652,8 +681,16 @@ async function importBundle(event: Event) {
                     <ElInput v-model="form.name" :aria-label="t('scada.viewName')" :disabled="dialogBusy"
                         maxlength="128" autofocus @input="nameError = ''" />
                 </ElFormItem>
+                <!--
+                    初始画面 = 建出来多大、里面有没有分区。以前这一行是固定文案「图元库（空白画面）」，
+                    想建 1920×1080 的大屏只能先建再进编辑器改尺寸、手画分区。
+                -->
                 <ElFormItem v-if="form.action === 'viewCreate'" :label="t('scada.viewTemplate')">
-                    <span>{{ t('scada.templateDrawing') }}</span>
+                    <ElRadioGroup v-model="form.preset" :disabled="dialogBusy" class="preset-group">
+                        <ElRadioButton v-for="preset in screenPresets" :key="preset.id" :value="preset.id">
+                            {{ t(preset.label) }}
+                        </ElRadioButton>
+                    </ElRadioGroup>
                 </ElFormItem>
             </ElForm>
             <template #footer>

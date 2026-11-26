@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { ElButton } from 'element-plus'
 import { computed } from 'vue'
 import AssetForm from './AssetForm.vue'

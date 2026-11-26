@@ -17,20 +17,20 @@ import Auth from '@ui-kit/components/high-level/auth/Auth.vue'
 import ContentWrap from '@ui-kit/components/high-level/content-wrap/ContentWrap.vue'
 import Dialog from '@ui-kit/components/dialog/Dialog.vue'
 import Drawer from '@ui-kit/components/drawer/Drawer.vue'
-import DictTag from '@ui-kit/components/dict-tag/DictTag.vue'
+import DictTag from '@zjarlin/system-dict-ui/DictTag.vue'
 import { Icon } from '@ui-kit/components/icon'
 import IconSelect from '@ui-kit/components/icon-select/IconSelect.vue'
 import Pagination from '@ui-kit/components/pagination/Pagination.vue'
 import Tooltip from '@ui-kit/components/tooltip/Tooltip.vue'
 import { UploadFileApi } from '@zjarlin/ui-kit/shared/upload'
 import { checkPermi, checkRole } from '@ui-kit/host'
-import type { RequestClient } from '@zjarlin/ui-kit/shared/http'
+import type { RequestClient } from '@zjarlin/http'
 import { createDecoratedContainer, Single } from '@zjarlin/cordis-ext/frontend'
 import { createVueDiPlugin } from '@zjarlin/cordis-ext/frontend/vue'
 import { HOST_DICT } from '@zjarlin/system-dict-ui/shared'
 import { HOST_PERMISSION } from '@zjarlin/system-permission/shared'
 import { HOST_I18N } from '@zjarlin/i18n/shared'
-import { HOST_REQUEST_CLIENT } from '@zjarlin/ui-kit/shared/http'
+import { HOST_REQUEST_CLIENT } from '@zjarlin/http'
 import { HOST_VIEWPORT } from '@zjarlin/ui-kit/shared/viewport'
 // 壳词条唯一实现在 `@zjarlin/i18n`：预览与宿主读同一份 `copyMessages()`。
 import { copyMessages, t as translate } from '@zjarlin/i18n/messages'
@@ -102,7 +102,7 @@ const previewHttp: RequestClient = {
   download: emptyResponse,
   upload: emptyResponse
 }
-// 预览宿主同样把请求绑到容器：`@ui-kit/http` 门面与功能包 `backend/di.ts`
+// 预览宿主同样把请求绑到容器：`@zjarlin/http` 契约与功能包 `shared/api.ts`
 // 都从 `HOST_REQUEST_CLIENT` 取传输，没有第二个注入点。
 previewDi.bind(HOST_REQUEST_CLIENT).toConstantValue(previewHttp)
 const emptyPage = async () => ({ list: [], total: 0 })

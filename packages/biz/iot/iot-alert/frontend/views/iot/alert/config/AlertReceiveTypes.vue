@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import type { TemplateOption } from '../../../../../shared/index.ts'
 
 /**

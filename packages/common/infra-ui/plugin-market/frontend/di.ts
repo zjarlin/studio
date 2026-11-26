@@ -57,7 +57,7 @@ export class PluginMarketCompiletimePlugin extends CompiletimePlugin {
     await root.plugin(pluginMarketRuntime);
     const market = root.get("plugin-market")!;
     // 市场自身不必作为卡片出现；其余内核插件的清单都在自己的类上。
-    const plugins = root.di.getAll(CompiletimePlugin).filter((plugin) => plugin !== this);
+    const plugins = root.di.useAll(CompiletimePlugin).filter((plugin) => plugin !== this);
     for (const plugin of plugins) {
       // `resolvedManifest` 已带上解析好的 `id`（省略时等于 `manifest.name`）：默认值规则只
       // 存在 `CompiletimePlugin` 一处，这里不要再自己 `{ ...manifest, id }` 拼一遍。
@@ -174,7 +174,7 @@ export class VueMountCompiletimePlugin extends CompiletimePlugin {
  *
  * 这个虚拟模块有两半：
  *   1. **副作用**：为每个直接依赖包的 `exports['./di']` 生成一句 `import '<abs>/di'`，
- *      而 `@Single` 就在那一刻登记。它必须早于 `new InversifyBridge()` —— 桥接构造时
+ *      而 `@Single` 就在那一刻登记。它必须早于 `new InversifyUi()` —— 桥接构造时
  *      把已登记的元数据一次性装进容器，之后再登记只是在数组里追加，容器不会回头再读
  *      （症状：服务名都在，容器里空的；业务插件一个都没装上）。所以那一句静态 import
  *      留在组合根 `ui/src/main.ts`，**不能**挪到这里（包在宿主之后才被求值）。
@@ -218,7 +218,7 @@ export class FeaturePluginsCompiletimePlugin extends CompiletimePlugin {
   override async apply(root: Context): Promise<void> {
     const { cordisPlugins } = await import("virtual:cordis-plugins");
     for (const plugin of cordisPlugins) await root.plugin(plugin);
-    for (const starter of root.di.getAll(MarketPluginStarter)) {
+    for (const starter of root.di.useAll(MarketPluginStarter)) {
       await root.plugin(createPluginMarketRegistration(marketStarterManifest(starter)));
     }
     // `plugin-market` 的服务在 `after-app` 里**同步**建好了（见本文件 `PluginMarketCompiletimePlugin`）：

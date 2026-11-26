@@ -4,8 +4,8 @@ import { configureCanvasModule, type CanvasModuleHost } from '@scada-host/api/ht
 import { htmlScriptEngine } from '@scada-kernel/runtime/html-script-engine.mjs'
 import { registerSymbolComponents } from '@scada-widgets/graphics/symbol-components.mjs'
 import { PROCESS_VALUE_COMPONENTS } from '@scada-widgets/plugins/process-instruments'
-import type { CanvasPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
-import { setHtmlScriptEngine } from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin/types'
+import { setHtmlScriptEngine } from '@zjarlin/canvas-kernel/template/html-symbol'
 
 // 图元取值脚本与 SCRIPT 资产共用同一份解释器：模块被导入即生效，
 // 不需要宿主额外接线，也不给 canvas-kernel 增加业务依赖。

@@ -12,7 +12,7 @@ import type { NamingOverrides } from '../../backend/naming.ts'
  * 「两边都绿」只能证明两份夹具各自自洽，证明不了业务代码在两边同形。
  *
  * PG 侧连的是本机 `pg-tst-252`（`127.0.0.1:55432`，`tst/tst`），库名由用例给，
- * 每个用例自己建/清表 —— 与 `platform-db` 的真库用例同一个口径。
+ * 每个用例自己建/清表 —— 与 `tests/connection/postgres.test.ts` 同一个口径。
  */
 
 export interface PostgresOptions {

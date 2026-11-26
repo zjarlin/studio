@@ -2,9 +2,23 @@
 
 壳按「一个文件只表达一件事」拆开，`AdminLayout.vue` 只做装配：
 
+## 目录切片
+
+本包遵循 [Studio 目录与导入边界](../../../../AGENTS.md#目录与导入边界)；`frontend/` 只保留两个内聚切片：
+
+| 目录 | 职责 |
+| --- | --- |
+| `frontend/shell/` | 布局壳：会话选壳、后台壳、移动壳、侧栏、顶栏、页脚、页签条与页签状态、设置抽屉、Logo 与菜单映射 |
+| `frontend/page/` | 页面运行期：`Page` 抽象、`PageHost`、`ctx.page` 接缝 |
+
+跨包只使用 `package.json` 声明的公开子路径（例如 `@zjarlin/layout/shell`），
+包内组件优先同目录相对引用；不要从外部直接引用 `frontend/shell/` 或 `frontend/page/` 的内部文件。
+
+下表文件均位于 `frontend/shell/`：
+
 | 文件 | 职责 |
 | --- | --- |
-| `SessionLayout.vue` | 登录后装配一次授权导航，根据路由页面选择业务壳或后台壳；装配占位页不挂后台 |
+| `useAppShell.ts` | 选壳 + 会话装配：`shellOf` 决定这一页挂 `AdminLayout` / `MobileLayout` / 不挂壳；宿主 `ui/src/App.vue` 只写这三个分支 |
 | `MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
@@ -24,7 +38,7 @@
 业务页面用 `page.css` 的公共类或自己的 `<style scoped>`。
 
 `Logo.vue` 从应用设置读取名称与图标；`LogoPicker.vue` 支持选择本机 SVG / PNG / JPEG / WebP / ICO 并预览、
-恢复默认（图标校验与解码的唯一实现在 `@ui-kit/utils/logoFile`，1 MB 上限）。`AppIcon.vue` 是左上图标与
+恢复默认（图标校验与解码的唯一实现在 `@zjarlin/ui-foundation/file/logoFile`，1 MB 上限）。`AppIcon.vue` 是左上图标与
 设置预览共用的默认图标回退；`settingsSaveState` 把存储失败展示为「当前页面临时生效」。
 
 页面用 `inject<() => void>('openSettings')` 打开设置。导航元数据由宿主路由随页面文件装配，
@@ -46,7 +60,7 @@
 | 注册 | `ctx.di.contribute(Token, value)`（插件 Fiber 内，随卸载回收）或 `@Single(Token)`（模块求值期，随进程） |
 | 消费 | `useAll(Token)`（`@zjarlin/cordis-ext/frontend/vue`），返回已按 `order` 升序的 `ComputedRef` |
 
-这样做是为了「一张表」：`page-runtime.ts` 早就在用 `ctx.di.getAll(Page)`，布局若再自建
+这样做是为了「一张表」：`frontend/page/page-runtime.ts` 早就在用 `ctx.di.getAll(Page)`，布局若再自建
 `Map<slot, items>` + `add/getAll/subscribe`，同一个容器就有两套读写方式，装卸语义要各自维护一遍。
 现在装卸全由 Cordis Fiber 负责，布局包不再持有任何可变状态集合。
 
@@ -104,7 +118,7 @@ Fiber，释放时一起消失。`AdminLayout` / `ShellHeader` 用 `useAll(...)` 
 也不需要谁去 `provide` 一个注册表。`builtIn: true` 随宿主启动和释放；省略时由用户在市场安装、卸载。
 完整例子见[数据库设置插件](../../biz/database-settings/frontend/starter.ts)。
 
-**不要用 `@Single(Token)` 写运行期贡献。** `InversifyBridge` 构造时会把当时的 `@Single` 注册表
+**不要用 `@Single(Token)` 写运行期贡献。** `InversifyUi` 构造时会把当时的 `@Single` 注册表
 一次性装进容器，之后再求值的模块不会补登记（实测：bridge 之后 import 的 `@Single` 既不在容器里、
 也不出现在 Cordis 服务名上）。市场插件、`./cordis-plugin`、`./layout-plugin` 都是运行期装载的，
 只能用 `contribute()`；写错的症状是「装上了但界面不出现」，类型检查全绿。
@@ -151,7 +165,7 @@ ctx.di.contribute(MobileFooterContribution, new FieldActionsContribution())
 
 - **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MobileHeaderContribution`、可选导航区 `MobileNavContribution`、正文、可选底栏 `MobileFooterContribution`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
 - **宿主装了 Vant 才有一个默认底栏。** 底栏没有注册型贡献时，若宿主已注册 `van-tabbar`，`MobileLayout` 渲染“主页 / 我的”两个固定项（`/m/home`、`/m/profile`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；一旦有注册型底栏贡献就以注册的为准，两者不会同时出现。
-- **要菜单就读同一份。** `SessionLayout` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `useService(MENU_ITEMS, { optional: true })` 即可，不需要、也不允许自己再遍历一次菜单树。
+- **要菜单就读同一份。** `useAppShell` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `useService(MENU_ITEMS, { optional: true })` 即可，不需要、也不允许自己再遍历一次菜单树。
 - **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。
 - 移动端想少一个入口：不贡献 `MobileNavContribution`，或贡献的组件里不渲染那一条。**不要**给菜单行加字段，也**不要**在菜单渲染处按屏宽过滤 —— 屏宽决定「这个壳长什么样」，不决定「这条菜单存不存在」。
 
@@ -198,7 +212,7 @@ export class PublishedCanvasPage extends CanvasPage {
 
 ## 多页签与页面缓存
 
-页签身份是 `route.path`（`pageTabs.mjs` 的 `tabKeyOf`），不是 `route.fullPath`：同一个页面里的 query 变化（组态工作台的 `tool` / `view` / `dash`）只更新该页签的落点，不新开页签。`upsertTab / withPinnedHome / applyTabCommand / closeTab` 都是纯函数，`pageTabs.test.mjs` 覆盖。
+页签身份是 `route.path`（`shell/pageTabs.mjs` 的 `tabKeyOf`），不是 `route.fullPath`：同一个页面里的 query 变化（组态工作台的 `tool` / `view` / `dash`）只更新该页签的落点，不新开页签。`upsertTab / withPinnedHome / applyTabCommand / closeTab` 都是纯函数，`tests/shell/pageTabs.test.mjs` 覆盖。
 
 `KeepAlive` 的缓存 key 同样按页面身份算（`cacheKeyOf`），**不能**用 `fullPath`：组态工作台每切一次工具就换一个 `fullPath`，会在 `KeepAlive` 里堆出多个同名实例，每个实例各持一份 `tool` / 选中画面，路由一变它们全部 `onActivated`，各自把「自己那份」写回 URL，形成乒乓（点一下「大屏」会连着在 `drawing → dashboards → workshop` 之间跳）。
 
@@ -236,7 +250,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 ## 页签状态
 
-多页签状态（身份、固定首页、批量关闭、刷新计数）收在 `usePageTabs.ts`，纯函数仍在 `pageTabs.mjs`；布局只渲染并转发命令。
+多页签状态（身份、固定首页、批量关闭、刷新计数）收在 `shell/usePageTabs.ts`，纯函数仍在 `shell/pageTabs.mjs`；布局只渲染并转发命令。
 
 ## 设置中心扩展
 

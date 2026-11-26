@@ -1,6 +1,6 @@
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import type { Equipment, EquipmentType, IndustrialScene, Vector } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
-import type { SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 export interface ConversionOptions {
     layout?: 'schematic' | 'plan'
     metersPerUnit?: number

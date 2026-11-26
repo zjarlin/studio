@@ -378,27 +378,28 @@ describe('部分可建的模型清单', () => {
 })
 
 /**
- * 服务名不能叫 `db`：`platform-db` 已经占了它。
+ * 服务名是 `grmDb`，不是 `db`。
  *
  * ## 为什么这条要进用例而不只是注释
  *
- * 两个包都写 `declare module '@deepseek-ai/cordis' { interface Context { db: … } }`，
- * 而 `declare module` 是**全局合并** —— 一个进程里只能有一个 `Context.db`。
- * 迁移期间两者必须并存（宿主还在用 `platform-db` 的 `DbConnection`，功能包逐个切过来），
- * 所以撞名不是「将来会疼」，而是**立即**变成编译错误：
+ * `declare module '@deepseek-ai/cordis' { interface Context { db: … } }` 是**全局合并**
+ * —— 一个进程里只能有一个 `Context.db`。迁移期 `platform-db` 也声明了它（装的是
+ * TypeORM 的 `DbConnection`），于是撞名不是「将来会疼」，而是**立即**变成编译错误：
  *
  * ```
- * ../studio/packages/common/grm-db/backend/index.ts(509,5):
- *   error TS2717: Subsequent property declarations must have the same type.
+ * error TS2717: Subsequent property declarations must have the same type.
  *   Property 'db' must be of type 'Db', but here has type 'Db'.
  * ```
  *
- * 文案里的两个 `Db` 看起来一模一样（来自两个包，各自都有 `Db` 类），这是它最难读的地方：
- * 报错点在声明行，不在用到它的地方。用例断言服务名与 `Context` 属性名，改名时这里先红，
- * 而不是等整个宿主的 `tsc` 报一条看不懂的 TS2717。
+ * 文案里的两个 `Db` 看起来一模一样（各自包都有同名类），这是它最难读的地方：
+ * 报错点在声明行，不在用到它的地方。
+ *
+ * 2026-12-06 起 `platform-db` 已经不存在，这条约束因此只剩「别改回 `db`」的一半：
+ * `db` 太泛（读不出是 ts-grm 的 `Db` 还是某个业务包的库端口），而改名的机械成本落在
+ * 所有 `Pick<Db, …>` 收窄点上。用例断言服务名与 `Context` 属性名，改名时这里先红。
  */
 describe('Cordis 服务名', () => {
-  test('是 grmDb 而不是 db（db 属于 platform-db）', () => {
+  test('是 grmDb 而不是泛名 db', () => {
     expect(provide).toBe('grmDb')
     expect(DbService.provide).toBe('grmDb')
   })

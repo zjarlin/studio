@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { createShellConfiguration } from '../frontend/config/application.ts'
+import { createShellConfiguration } from '@zjarlin/config-center/browser-platform'
 
 const build = {
   appId: 'example', basePath: '/console/', apiBase: '/admin-api',

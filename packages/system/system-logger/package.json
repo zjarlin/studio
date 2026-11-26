@@ -3,15 +3,43 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统日志页面包",
+  "description": "系统日志页面包：操作日志/登录日志/API 访问日志/API 错误日志四个页面，以及 `/system/operate-log`、`/system/login-log`、`/infra/api-access-log`、`/infra/api-error-log` 的读写两侧后端能力。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    }
   }
 }

@@ -169,8 +169,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import NotifyTemplateForm from './NotifyTemplateForm.vue'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

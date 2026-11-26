@@ -31,7 +31,7 @@
 <script lang="ts" setup>
 import { HttpConfig, IoTDataBridgeConfigType } from '../../../../../../shared/index.ts'
 import { useVModel } from '@vueuse/core'
-import { isEmpty } from '@ui-kit/utils/is'
+import { isEmpty } from '@zjarlin/ui-foundation/value/is'
 import KeyValueEditor from './components/KeyValueEditor.vue'
 
 defineOptions({ name: 'HttpConfigForm' })

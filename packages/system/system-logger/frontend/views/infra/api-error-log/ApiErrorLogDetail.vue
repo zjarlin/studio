@@ -55,8 +55,8 @@
 </template>
 <script lang="ts" setup>
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { DICT_TYPE } from '@ui-kit/host'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
 
 const { apiErrorLog } = resolveSystemServices()

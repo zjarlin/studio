@@ -23,7 +23,7 @@
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
-（`@ui-kit/host`、`@ui-kit/utils/{constants,download,format-time}`）。
+（`@ui-kit/host`、`@zjarlin/ui-foundation/{enum/constants,file/download,time/format-time}`）。
 
 接口子路径：`@ui-kit/system-services/system/sms/sms-channel`（`/system/sms-channel/*`）、
 `.../system/sms/smsTemplate`（`/system/sms-template/*`）、`.../system/sms/smsLog`（`/system/sms-log/*`）。

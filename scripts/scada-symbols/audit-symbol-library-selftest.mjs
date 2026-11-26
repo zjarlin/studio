@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const AUDIT = resolve(here, 'audit-symbol-library.mjs')
-const FIXTURE = resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json')
+const FIXTURE = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json')
 
 const { readFileSync } = await import('node:fs')
 const source = JSON.parse(readFileSync(FIXTURE, 'utf8'))

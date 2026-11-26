@@ -1,4 +1,4 @@
-import type { SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { VariableReading } from '@zjarlin/scada-evaluator/assets.mjs'
 import type {
     AppearanceRule,

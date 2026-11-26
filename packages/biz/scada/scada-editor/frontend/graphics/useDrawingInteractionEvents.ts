@@ -1,6 +1,6 @@
 import { createDrawingInteractionEvents } from '@scada-kernel/graphics/interaction-events.mjs'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import type { CanvasEventType } from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
+import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import { onMounted, onScopeDispose, watch } from 'vue'
 
 function acceptsText(target: EventTarget | null) {

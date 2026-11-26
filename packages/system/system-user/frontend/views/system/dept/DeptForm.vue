@@ -38,12 +38,12 @@
 <script lang="ts" setup>
 
 
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { defaultTreeProps, listToTree, type TreeNode } from '@zjarlin/tree-kit/shared'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { DeptVO } from '@ui-kit/system-services/system/dept'
 import type { UserVO } from '@ui-kit/system-services/system/user'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import { FormRules } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { dept, user } = resolveSystemServices()
@@ -151,7 +151,7 @@ const getTree = async () => {
     deptTree.value = []
     const data = await dept.getSimpleDeptList()
     // 变量名不要用 `dept`：会遮蔽注入的 dept service，触发 TDZ。
-    const rootNode: Tree = { id: 0, name: '顶级部门', children: [] }
+    const rootNode: TreeNode = { id: 0, name: '顶级部门', children: [] }
     rootNode.children = listToTree(data)
     deptTree.value.push(rootNode)
 }

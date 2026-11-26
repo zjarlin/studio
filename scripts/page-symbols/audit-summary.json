@@ -141,23 +141,23 @@
       "package": "packages/source-6c0bbed2a5f93cb70d67.json"
     },
     {
-      "entry": "studio/packages/common/canvas-kernel/src/core/CanvasSurface.vue",
+      "entry": "studio/packages/common/components/canvas-kernel/src/core/CanvasSurface.vue",
       "package": "packages/source-0678e758ba00088a74fe.json"
     },
     {
-      "entry": "studio/packages/common/canvas-kernel/src/core/ComponentLayer.vue",
+      "entry": "studio/packages/common/components/canvas-kernel/src/core/ComponentLayer.vue",
       "package": "packages/source-0a76edc01b01b2b2befe.json"
     },
     {
-      "entry": "studio/packages/common/canvas-kernel/src/core/HtmlLiveLayer.vue",
+      "entry": "studio/packages/common/components/canvas-kernel/src/core/HtmlLiveLayer.vue",
       "package": "packages/source-b39d8e35cded9ed1f74f.json"
     },
     {
-      "entry": "studio/packages/common/online-openapi/src/components/ApiFieldProbe.vue",
+      "entry": "studio/packages/common/components/online-openapi/src/components/ApiFieldProbe.vue",
       "package": "packages/source-aac2abee8d7a21df6d6c.json"
     },
     {
-      "entry": "studio/packages/common/permission-meta/examples/src/components/BizFilter.vue",
+      "entry": "studio/packages/common/infra-ui/permission-meta/examples/src/components/BizFilter.vue",
       "package": "packages/source-55355a6209d9e0b3c2b0.json"
     },
     {

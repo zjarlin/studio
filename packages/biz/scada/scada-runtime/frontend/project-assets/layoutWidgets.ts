@@ -2,7 +2,7 @@ import {
     PAGE_LAYOUT_CODES,
     PAGE_WIDGET_SYMBOLS
 } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
-import type { NodeDataRequest } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 
 // 布局图元里的子控件（树/查询/表格/表单）不在画面节点表里，但它们与平铺控件是同一批组件。
 // 这里把「布局节点 + 区域」映射成一个稳定的子控件 ID，交给同一套 pageDataProvider 处理——

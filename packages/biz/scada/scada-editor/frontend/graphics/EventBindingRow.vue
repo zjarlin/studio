@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DrawingEventBinding } from '@scada-kernel/graphics/events.mjs'
 import type { ScadaAction, ScadaActionType } from '@scada-kernel/types/scada.ts'
-import { CANVAS_EVENT_TYPES } from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '@zjarlin/canvas-kernel/events/event-map'
 import { useI18n } from 'vue-i18n'
 import EventActionEditor from './EventActionEditor.vue'
 import { graphicsMessages } from './messages.ts'

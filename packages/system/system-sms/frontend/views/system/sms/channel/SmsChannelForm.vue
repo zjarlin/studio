@@ -53,10 +53,10 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@zjarlin/system-dict-ui/dict'
 import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { smsChannel } = resolveSystemServices()
 

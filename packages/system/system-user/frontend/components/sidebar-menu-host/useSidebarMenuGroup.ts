@@ -1,4 +1,4 @@
-import { defaultTreeProps, listToTree, withoutSubtree } from '@studio/common/infra/tree-kit/shared'
+import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
 import { checkPermi, message } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'

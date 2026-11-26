@@ -7,7 +7,7 @@
  * 每次调用都重新解析、不缓存：宿主重新登录换 `apiBase` 后，这个 adapter 必须跟着换。
  */
 import { resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 
 export function requireRequestClient(): RequestClient {
   const client = resolveService<RequestClient>(HOST_REQUEST_CLIENT)

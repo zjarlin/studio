@@ -4,6 +4,7 @@ import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
 import { checkPermi } from '@ui-kit/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { CockpitSelectionPort } from '@zjarlin/large-screen-cockpit'
 import {
     ElAlert,
     ElButton,
@@ -26,6 +27,10 @@ const props = defineProps<{
 const { t } = useI18n()
 // 菜单登记是工作台的小动作之一：端点与字段归 backend，页面只关心「是新建还是已存在」。
 const workshopService = useService(ScadaWorkshopService)
+// 驾驶舱端口可能是选装能力（没装配置中心就没有偏好）：可选读取，按钮据此隐藏。
+// 「把这份画面设为首屏」是发布动作的一部分，但它改的是**当前用户**的偏好，
+// 所以不需要额外写权限 —— 与菜单登记（管理员动作）分成两个按钮。
+const cockpit = useService(CockpitSelectionPort, { optional: true })
 const visible = ref(false)
 const code = ref('')
 const name = ref('')
@@ -109,6 +114,16 @@ async function rollback() {
         notice.value = t('scada.pagePublished', { revision: result.revision })
     })
 }
+function setAsCockpit() {
+    const selected = current.value
+    if (!selected || !cockpit) return
+    // `kind` 必须与呈现器一致：首屏靠它找到「谁把这个 code 画出来」。
+    // 写成常量而不是从呈现器读，是因为对话框属于 scada-ui（装配壳），
+    // 引入 scada-runtime 的呈现器模块会形成「壳 → 运行器 → 壳」的环。
+    cockpit.select({ kind: 'scada/published-page', code: selected.code, title: selected.name })
+    notice.value = t('scada.pageCockpitSet').replace('{name}', selected.name)
+}
+
 async function addMenu() {
     const selected = current.value
     if (!selected || busy.value || !canCreateMenu.value) return
@@ -155,6 +170,9 @@ async function addMenu() {
             </ElFormItem>
         </ElForm>
         <template #footer>
+            <ElButton v-if="cockpit" :disabled="busy || !current" @click="setAsCockpit">{{
+                t('scada.pageSetCockpit')
+            }}</ElButton>
             <ElButton v-if="canCreateMenu" :disabled="busy || !current" @click="addMenu">{{
                 t('scada.pageAddMenu')
             }}</ElButton>

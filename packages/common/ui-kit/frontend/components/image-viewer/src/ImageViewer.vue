@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, type PropType } from 'vue'
 import { ElImageViewer } from 'element-plus'
-import { propTypes } from '@ui-kit/utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 
 defineOptions({ name: 'ImageViewer' })
 

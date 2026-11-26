@@ -21,6 +21,7 @@ export {
   receiveCrudWriteBody,
 } from './legacy-body.ts'
 export {
+  defaultedPropertiesOf,
   grmContractSource,
   isWritable,
   LowcodeContractResolver,

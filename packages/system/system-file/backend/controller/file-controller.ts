@@ -11,7 +11,7 @@ import { fileRouteApp } from '../route.ts'
  * ## 与其它功能包的 Controller 同一个形态
  *
  * `@Single(ApiController)` + `@inject` 两个服务 + 构造期建 `routeApp`。宿主组合根只需要
- * `root.di.get(StoredFileController).routeApp`，不必知道这个包有几个服务、
+ * `root.di.useService(StoredFileController).routeApp`，不必知道这个包有几个服务、
  * 它们的构造顺序是什么（`backend-ts/scripts/bundle-controllers.ts` 扫
  * `package.json` 的 `./controllers` 出口，副作用 import 就把这条 Controller 求值了）。
  *
@@ -26,7 +26,7 @@ import { fileRouteApp } from '../route.ts'
  * ## 两个服务都是 `@Single`
  *
  * `FileApplicationService` 与 `FileUploadProgressService` 各一个实例，被这一个
- * `@inject` 拿到 —— 与迁移前宿主 `root.di.get(FileApplicationService)` 再传进去等价。
+ * `@inject` 拿到 —— 与迁移前宿主 `root.di.useService(FileApplicationService)` 再传进去等价。
  * 读侧与写侧不拆：本模块的读（`find` / `findContent` / `readContent*`）全部嵌在
  * 上传去重与内容响应里，没有独立的读端点可以自成一条路径。
  */

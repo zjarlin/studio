@@ -1,0 +1,28 @@
+{
+  "name": "@zjarlin/http",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "请求层：端口契约（HOST_REQUEST_CLIENT / HOST_NETWORK_FETCH）、axios 策略实现（认证/租户/401 刷新），以及可复用的请求配置面板。",
+  "exports": {
+    ".": "./frontend/index.ts",
+    "./contract": "./frontend/contract.ts",
+    "./client": "./frontend/axios-client/index.ts",
+    "./service": "./frontend/axios-client/service.ts",
+    "./config": "./frontend/axios-client/config.ts",
+    "./error-code": "./frontend/axios-client/errorCode.ts",
+    "./model": "./frontend/model.mjs",
+    "./messages": "./frontend/messages.ts",
+    "./AxiosConfigPanel.vue": "./frontend/AxiosConfigPanel.vue",
+    "./frontend/*": "./frontend/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "axios": "^1.9.0",
+    "element-plus": "^2.9.0",
+    "qs": "^6.13.0",
+    "vue": "^3.5.0"
+  }
+}

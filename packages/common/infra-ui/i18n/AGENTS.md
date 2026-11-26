@@ -109,7 +109,7 @@ installServiceResolver(createStaticResolver([[HOST_I18N, createStaticI18nPort()]
 
 1. **`cordisValue` 必须原样返回端口。** 默认投影是 `{ value }`，而功能包写
    `ctx.get('host:i18n').registerMessages(...)`；投影错了就在 `apply` 阶段抛「不是函数」。
-2. **`./di` 必须在 `new InversifyBridge()` 之前 import。** `@Single` 在模块求值时写全局登记表，
+2. **`./di` 必须在 `new InversifyUi()` 之前 import。** `@Single` 在模块求值时写全局登记表，
    桥接只读构造那一刻的表；顺序反了插件静默消失、没有任何报错，症状只有「词条全是键名」。
    `tests/di.test.ts` 用 `bun` 子进程把这条钉成了断言。
 3. **`host:i18n` 只有一个归属。** 键名固定 `Symbol.for('host:i18n')`，由本包 `shared/index.ts` 定义。
@@ -135,7 +135,7 @@ installServiceResolver(createStaticResolver([[HOST_I18N, createStaticI18nPort()]
 ## 验证
 
 ```bash
-cd studio/packages/common/i18n
+cd studio/packages/common/infra-ui/i18n
 bun test tests                              # 16 pass / 0 fail
 bun x tsc --noEmit -p tsconfig.json         # 退出码 0
 ```

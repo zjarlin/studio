@@ -114,9 +114,9 @@ import {
   userIdOf,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
-import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   LowcodeContractResolver,
@@ -175,7 +175,7 @@ const PACKAGE_MODEL_CODE = 'tenantPackage'
  * 出现在业务里）。
  *
  * `connection()` 只为 `saveModelOnSession()` 而收：它要从连接取命名策略与占位符
- * 风格（见 `ts-grm-ext/backend/save.ts` 的 `executorOfSession()`）。
+ * 风格（见 `@zjarlin/grm-db` 的 `save/one.ts` 里的 `executorOfSession()`）。
  */
 export type TenantWriteDbConnection = Pick<
   Db,
@@ -673,7 +673,7 @@ export class TenantWriteService {
    * 每个集合的边表增删。等价于「这条 `update` 一共改了多少行」。
    */
   private async writeTenantRow(
-    session: DbSession,
+    session: OrmSession,
     input: {
       readonly mode: 'insert' | 'patch'
       readonly id: string
@@ -773,7 +773,7 @@ export class TenantWriteService {
 
   /** 顶层写响应的组装。 */
   private async tenantViewOf(
-    session: DbSession,
+    session: OrmSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -945,7 +945,7 @@ export class TenantPackageWriteService {
 
   /** 写响应的组装。 */
   private async packageViewOf(
-    session: DbSession,
+    session: OrmSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -986,7 +986,7 @@ export class TenantPackageWriteService {
  */
 async function insertTenantRow(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   id: string,
   patch: Record<string, unknown>,
 ): Promise<number> {
@@ -1008,7 +1008,7 @@ async function insertTenantRow(
  */
 async function deleteTenants(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   ids: readonly string[],
 ): Promise<boolean> {
   // 走按描述符的删除端口而不是 `save`：`save` 的每种模式都要求「一行的完整主键」，
@@ -1028,7 +1028,7 @@ async function deleteTenants(
  */
 async function deletePackages(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   ids: readonly string[],
 ): Promise<boolean> {
   const referenced = await db
@@ -1617,7 +1617,7 @@ function scalarOf(
  */
 async function applyRef(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   association: AssociationWrite | undefined,
   now: string,
@@ -1656,7 +1656,7 @@ async function applyRef(
  */
 async function writeAssociation(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
@@ -1689,7 +1689,7 @@ async function writeAssociation(
  */
 async function writeTargetRow(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
@@ -1765,7 +1765,7 @@ function auditColumnsOf(association: AssociationWrite): Record<string, unknown> 
  */
 async function syncNested(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   association: AssociationWrite,
   now: string,
@@ -1878,7 +1878,7 @@ function elementAsAssociation(element: ElementWrite): AssociationWrite {
  */
 async function syncCollection(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   name: CollectionName,
   ownerId: string,
@@ -1942,7 +1942,7 @@ async function syncCollection(
  */
 async function assertChildrenFree(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   mainId: string,
   children: readonly ElementWrite[],
 ): Promise<void> {
@@ -1978,7 +1978,7 @@ function kindOfCollection(name: CollectionName): TargetKind {
  */
 async function nodeOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   id: string,
   association: AssociationWrite,
@@ -2008,7 +2008,7 @@ async function nodeOf(
 /** 用户的完整内联节点（20 个标量 + 四个关联 + 两个字典键）。 */
 async function userNodeOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   snapshot: RowSnapshot,
   association: AssociationWrite,
 ): Promise<Readonly<Record<string, unknown>>> {
@@ -2044,7 +2044,7 @@ async function userNodeOf(
  */
 async function userAssociationsOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   nested: UserNestedWrites,
 ): Promise<readonly TenantUserAssociationView[]> {
   const views: TenantUserAssociationView[] = []
@@ -2082,7 +2082,7 @@ function singleRefViewOf(
 /** 一个集合关联在响应里的两格（值 + id 视图）。 */
 async function collectionViewOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   name: string,
   idName: string,
   kind: TargetKind,
@@ -2113,7 +2113,7 @@ async function collectionViewOf(
  */
 async function elementNodeOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   snapshot: RowSnapshot,
   element: ElementWrite,
@@ -2136,7 +2136,7 @@ async function elementNodeOf(
 /** 元素 / 目标行自己的关联在响应里的格子（按实体声明序排）。 */
 async function elementAssociationsOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   kind: TargetKind,
   association: AssociationWrite,
 ): Promise<readonly TenantUserAssociationView[]> {
@@ -2169,7 +2169,7 @@ async function elementAssociationsOf(
 /** 行的 `id` / 两个时间戳；不存在回 `null`。 */
 async function snapshotOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   entity: string,
   id: string,
 ): Promise<RowSnapshot | null> {
@@ -2340,7 +2340,7 @@ function packageValuesOf(
  */
 async function creatorViewOf(
   db: TenantWriteDbConnection,
-  session: DbSession,
+  session: OrmSession,
   creator: AssociationWrite | undefined,
   includeCreator: boolean,
   userId: string | null,

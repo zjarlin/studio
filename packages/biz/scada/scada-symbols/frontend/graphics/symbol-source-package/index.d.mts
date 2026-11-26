@@ -1,4 +1,4 @@
-export * from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs';
+export * from '@zjarlin/canvas-kernel/template/source-package';
 export interface NpmLockEntry { id: string; url: string; requestedUrl?: string; sha256: string; originalSha256: string; emission?: 'babel-compact-commonjs'; embeddedSha256?: string; embeddedStyleSha256?: string; bytes: number; transforms: Array<{ kind: string; start: number; end: number; original: string; replacement: string }> }
 export interface NpmGraph { entries: Record<string, string>; modules: Array<{ id: string; code: string; links: Record<string, string> }>; lock: NpmLockEntry[] }
 export interface NpmOptions { typescript?: typeof import('typescript'); previewEntry?: string; npmResolver?: (url: string) => Promise<{ code: string; url?: string }>; npmOrigin?: string }

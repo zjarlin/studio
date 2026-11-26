@@ -201,8 +201,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@ui-kit/system-services/system/notice'
 import type { NoticeReadStatsVO, NoticeRowVO, NoticeVO } from '@ui-kit/system-services/system/notice'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

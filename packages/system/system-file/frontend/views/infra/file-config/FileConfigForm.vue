@@ -71,11 +71,11 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import type { EntityId } from '@ui-kit/types/api'
+import type { EntityId } from '@zjarlin/ui-foundation/types/api'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileConfigService, type FileConfigInput } from '@zjarlin/system-file-ui/shared'
 
-import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { FormRules } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const fileConfig = useService(FileConfigService)

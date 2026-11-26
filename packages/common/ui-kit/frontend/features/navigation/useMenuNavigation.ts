@@ -1,9 +1,8 @@
-import { eachTree } from '@studio/common/infra/tree-kit/shared'
+import { eachTree } from '@zjarlin/tree-kit/shared'
 import request from '@ui-kit/config/axios'
 import { accountState, loadProfile } from '@ui-kit/features/account/account'
 import { appConfig } from '@ui-kit/host/config'
 import { availablePagePaths, installMenuRoutes, router } from '@ui-kit/host/router'
-import { setDictMap } from '@ui-kit/utils/dict'
 import { t } from '@zjarlin/i18n/messages'
 import { ref } from 'vue'
 import {
@@ -143,21 +142,6 @@ const appendRuntimeResourceMenus = (
 export function useMenuNavigation() {
     const navigation = ref<NavigationItem[]>([])
     const navigationError = ref('')
-    // 真实字典只加载一次；演示模式仍使用本地枚举，不请求后端。
-    let dictLoaded = false
-    const loadDictionaries = async () => {
-        if (dictLoaded || appConfig.dataMode === 'demo') {
-            return
-        }
-        try {
-            const list = await request.get<unknown[]>({ url: '/system/dict-data/simple-list' })
-            setDictMap(list)
-            dictLoaded = true
-        } catch (error) {
-            // 字典失败不应阻断路由；保留枚举默认值，下次进入布局时重试。
-            console.error('字典加载失败，保留默认枚举。', error)
-        }
-    }
     const loadRuntimeResources = async (): Promise<RuntimeResourceEntry[]> => {
         if (appConfig.dataMode === 'demo') return []
         try {
@@ -185,10 +169,13 @@ export function useMenuNavigation() {
         let failureKey = 'app.navigationPermissionFailed'
         try {
             // 资料与字典互不依赖：并行取，减少「菜单还没出来」的窗口。
+            //
+            // 字典**不在这里预热**：它属于 `system-dict`，由那个包的 Cordis 插件
+            // 自己拉（`system-dict/options`）。导航只关心菜单与路由 —— 让 ui-kit 去调
+            // 字典包会把 `common → system` 变成一条双向边（包级门禁实测成环）。
             const [runtimeResources] = await Promise.all([
                 loadRuntimeResources(),
                 loadProfile({ force: options.reload }),
-                loadDictionaries(),
             ])
             const baseMenus =
                 appConfig.dataMode === 'demo'

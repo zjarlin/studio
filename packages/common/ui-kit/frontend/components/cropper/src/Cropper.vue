@@ -15,7 +15,7 @@ import { computed, onMounted, onUnmounted, ref, unref, useAttrs, type CSSPropert
 import Cropper from 'cropperjs'
 import 'cropperjs/dist/cropper.css'
 import { useDebounceFn } from '@vueuse/core'
-import { propTypes } from '../../../utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import type { CropperOptions } from './types'
 
 defineOptions({ name: 'Cropper' })

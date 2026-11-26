@@ -1,4 +1,4 @@
-import type { DbSession } from '@zjarlin/grm-db/backend'
+import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { SystemAuthDbConnection } from './connection.ts'
 import type { PasswordHasher } from './types.ts'
 
@@ -154,7 +154,7 @@ async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPass
  */
 async function findAdminIn(
   db: BootstrapDatabase,
-  session?: DbSession,
+  session?: OrmSession,
 ): Promise<(Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow) | undefined> {
   const properties: readonly string[] = ['id', 'password']
   const filters = [{ kind: 'equals', property: 'username', value: ADMIN_USERNAME }] as const

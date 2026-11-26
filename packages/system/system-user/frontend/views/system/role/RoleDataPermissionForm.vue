@@ -39,11 +39,11 @@
 <script lang="ts" setup>
 
 
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared/index.ts'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
-import { SystemDataScopeEnum } from '@ui-kit/utils/constants'
+import { SystemDataScopeEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { ElTree, FormInstance } from 'element-plus'
 import type { RoleDataPermissionFormData } from '../../../../shared/index.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。

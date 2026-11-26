@@ -8,18 +8,26 @@
     "./pages": "./pages.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./frontend/*": "./frontend/*",
-    "./di": "./backend/di.ts",
-    "./shared": "./shared/index.ts"
+    "./di": "./shared/api.ts",
+    "./shared": "./shared/index.ts",
+    "./dict": "./frontend/dict-store.ts",
+    "./dict-data": "./shared/dict-data.mjs",
+    "./DictTag.vue": "./frontend/components/dict-tag/DictTag.vue",
+    "./DictSelect.vue": "./frontend/components/dict-select/DictSelect.vue",
+    "./page-components": "./frontend/page-components.ts"
   },
   "scripts": {
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/config-center": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -29,6 +37,12 @@
       "optional": true
     },
     "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/config-center": {
       "optional": true
     }
   },

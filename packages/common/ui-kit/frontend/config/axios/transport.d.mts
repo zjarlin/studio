@@ -1,5 +1,7 @@
 import type { DemoTransport } from '../../features/system-demo/model.mjs'
-import type { RequestFetcher } from '../../../shared/http.ts'
+// `RequestFetcher` 随请求层搬进 `@zjarlin/http/contract`（原 `ui-kit/shared/http.ts`，已删）。
+// 指向旧路径的类型声明不会报错，只会让 `fetcher` 退化成 `any` —— 最安静的那种失效。
+import type { RequestFetcher } from '@zjarlin/http/contract'
 export interface RequestOptions {
   url: string
   mode?: 'api'

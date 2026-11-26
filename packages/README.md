@@ -17,10 +17,11 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 用途 | 关键入口 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件（含兜底页 `RouteFallback`）、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
+| `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件（含兜底页 `RouteFallback`）、`@ui-kit/host` 宿主端口与登录/导航装配；纯函数与类型在 `@zjarlin/ui-foundation`，请求层在 `@zjarlin/http`，`utils/`（file-path / permission / dict / devtools）已按领域归还文件、权限、字典与排查工具四个包 | `./components/*`、`./host`、`./hooks/*`、`./features/*` | ✅ | — |
 | `@zjarlin/layout` | `common/layout` | 管理后台布局：侧栏、顶栏、页签、设置抽屉、首页装配态与页面缓存 | `.`、`./*` | ✅ | — |
 | `@zjarlin/finder` | `common/finder` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`Finder`、`FinderNode`）、`./frontend/columns.mjs` | ✅ | — |
 | `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |
+| `@zjarlin/large-screen-cockpit` | `common/components/large-screen-cockpit` | 首屏驾驶舱**槽位**：驾驶舱选择存用户偏好、呈现器 SPI（`CockpitCanvasContribution`）、首屏面板与设置页签；不渲染任何画面，画面由业务包注册成可装卸的市场条目 | `.`（`CockpitPanel`、`CockpitSettings`、`CockpitCanvasContribution`）、`./shared`、`./di`、`./cordis-plugin` | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
 | `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心与自治 Cordis 插件：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`、`./di`、`./shared` | ✅ | — |
 | `@zjarlin/login-ui` | `biz/login-ui` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |
@@ -32,11 +33,12 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`frontend/index.ts`） | — | — |
 | `@zjarlin/runtime-crud-ui` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
 | `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
-| `@zjarlin/axios-configuration` | `common/axios-configuration` | 请求配置面板：路径 + 请求头 + Query + JSON body，经宿主注入的客户端发送 | `.`、`./AxiosConfigPanel.vue`、`./model`、`./messages` | — | — |
+| `@zjarlin/http` | `common/infra-ui/http` | 请求层的三件事合在一个包：端口契约（`HOST_REQUEST_CLIENT` / `HOST_NETWORK_FETCH`）、axios 策略实现（`./client`）、请求配置面板（`./AxiosConfigPanel.vue`） | `.`、`./contract`、`./client`、`./service`、`./config`、`./error-code`、`./model`、`./messages`、`./AxiosConfigPanel.vue` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 | `@zjarlin/tree-kit` | `common/tree-kit` | 与领域无关的树能力（Node/浏览器通用）：平铺列表↔树、遍历、查找、过滤、映射、按 id 摘子树、`el-tree` 默认字段映射；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
+| `@zjarlin/ui-foundation` | `common/components/ui-foundation` | 通用 UI 底座：与业务无关、与组件像素无关的纯函数、类型与少量 Vue 辅助（值语义/样式与视觉/时间/文件/控制台/Vue 辅助/通用枚举/Table·Form·Crud 类型），八组各一个 barrel；不产出组件像素 | `./{value,style,time,file,log,vue,enum}`、`./{value,style,time,file,log,vue,enum}/<file>`、`./types` | ✅ | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
 
 ### system —— 平台系统域
@@ -45,7 +47,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `@ui-kit/system-services/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
 | `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@ui-kit/features/account`、`@zjarlin/system-user-ui` | ✅ | — |
-| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典类型与字典数据 | `@zjarlin/system-dict-ui/shared` | — | ✅ |
+| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域全量：字典类型/数据页面、读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | ✅ |
 | `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
 | `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `@ui-kit/system-services/system/tenant*` | ✅ | ✅ |
 | `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `@ui-kit/system-services/infra/*`、`@ui-kit/system-services/system/{loginLog,operatelog}` | ✅ | ✅ |
@@ -98,9 +100,9 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
 | **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除已归入 ui-kit 的系统客户端外的 12 个 |
-| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
+| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
-| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-db`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
+| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
 「纯后端包」这一行是**结构形态**（没有 `frontend/`、没有 `pages.ts`），不是运行环境：`json-kit` 与 `tree-kit` 的
@@ -108,10 +110,17 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 ### 包根只有半边，**没有 `src/` 这一层**
 
-一个功能包根下只放它真正拥有的那几块：`shared/`（Zod 物模型 / DTO / 事件名，Node·Bun·浏览器三边可 import）、
-`backend/`（Cordis 插件入口、`router.ts`、`service.ts`）、`frontend/`（页面与前端实现）、`tests/`、`migrations/`。
-不是每个包都要把这些目录凑齐 —— **纯后端包就到 `backend/` 为止，纯前端包就到 `frontend/` 为止**，
-`package.json` 的 `exports` 也只写真实存在的半边。
+一个功能包根下只放它真正拥有的那几块：`shared/`（Zod 物模型 / DTO / 事件名，Node·Bun·浏览器三边可 import；
+**API 默认实现 `shared/api.ts` 也在这里**，由 `exports['./di']` 暴露）、`backend/`（**只放服务端半边**：
+Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/`）、`frontend/`（页面与前端实现）、
+`tests/`、`migrations/`。不是每个包都要把这些目录凑齐 —— **纯后端包就到 `backend/` 为止，纯前端包就到
+`frontend/` 为止**，`package.json` 的 `exports` 也只写真实存在的半边。
+
+`shared/api.ts` 与 `backend/` 的分界（`frontend-architecture-check` 的 `di-impl-in-backend` 按文件存在判红）：
+`./di` 的默认实现只依赖本包 `shared/` 契约与 `HOST_REQUEST_CLIENT`，浏览器与 Node 编译同一份代码；
+`backend/` 里的是只有 Node 侧才成立的实现。把它放进 `backend/` 会让 `./di` 读起来像「服务端装配」，
+后来的人就会把「打哪个端点」的知识也塞进服务端目录。前后两侧都有 provider 的包（`common/ui-kit`、
+`biz/database-settings`）用包根 `di.ts` 汇合 `./shared/api.ts` 与 `./frontend/di.ts`，`exports['./di']` 仍指 `./di.ts`。
 
 带页面的功能包只有一种布局（本仓 47 个包全部如此）：
 
@@ -202,7 +211,7 @@ pnpm test              # openapi-workbench + permission-meta + cli + feature-pac
 pnpm typecheck         # openapi-workbench + permission-meta
 
 # 单个包的纯函数测试
-node --test studio/packages/common/runtime-crud/tests/controller.test.mjs
+node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs
 node --test packages/biz/scada-kernel/tests/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包的 tests/ 内
 
 # 宿主侧（页面包的真实入口）

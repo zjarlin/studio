@@ -34,7 +34,7 @@ const pending = () => {
 /**
  * 把「按 URL 分派的桩」包成服务端口。
  *
- * 组件现在通过 `ServerCaptchaService` 取挑战与作答，端点映射归 `backend/di.ts`；
+ * 组件现在通过 `ServerCaptchaService` 取挑战与作答，端点映射归 `shared/api.ts`；
  * 这里仍然按 URL 分派，是为了让「哪一步打哪个端点」这件事继续被断言到——
  * 映射一旦改错，这些用例会立刻红。
  */

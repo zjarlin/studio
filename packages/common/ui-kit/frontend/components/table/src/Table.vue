@@ -1,13 +1,18 @@
 <script lang="tsx">
 import { ElTable, ElTableColumn, ElPagination } from 'element-plus'
 import { defineComponent, PropType, ref, computed, unref, watch, onMounted } from 'vue'
-import { propTypes } from '../../../utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { setIndex } from './helper'
-import { getSlot } from '../../../utils/tsxHelper'
+import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
 import type { TableProps } from './types'
 import { set } from 'lodash-es'
-import { pageTotal } from '../../../utils/paging'
-import { Pagination, TableColumn, TableSetPropsType, TableSlotDefault } from '../../../types/schema'
+import { pageTotal } from '@zjarlin/ui-foundation/value/paging'
+import type {
+  Pagination,
+  TableColumn,
+  TableSetPropsType,
+  TableSlotDefault
+} from '@zjarlin/ui-foundation/types/schema'
 
 export default defineComponent({
   // eslint-disable-next-line vue/no-reserved-component-names

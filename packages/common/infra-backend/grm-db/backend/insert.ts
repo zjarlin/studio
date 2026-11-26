@@ -24,7 +24,7 @@ import { projectionOfDescriptor } from './projection.ts'
  * ## 为什么没有 `UPSERT` / `UPDATE`
  *
  * 两种都不需要：复合主键表的行只有「有」与「没有」两态（边表没有业务列），
- * 主键表的写全部走 `ts-grm-ext` 的 `saveModelOnSession()`（那里有完整的
+ * 主键表的写全部走 `grm-db` 的 `saveModelOnSession()`（那里有完整的
  * `UPSERT` 语义）。在这里再放一个半套的 `on conflict` 只会让人以为它能替代
  * `save`，而上游 `save` 落地后这一层应当缩到最小。
  *

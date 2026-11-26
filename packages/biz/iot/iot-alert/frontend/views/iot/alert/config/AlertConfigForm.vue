@@ -111,8 +111,8 @@ import {
   type RuleOption,
   type TemplateOption
 } from '../../../../../shared/index.ts'
-import type { EntityId } from '@ui-kit/types'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import type { EntityId } from '@zjarlin/ui-foundation/types'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
 import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/sms-template'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

@@ -24,6 +24,13 @@ export interface MetaFieldSpec {
   scope?: readonly MetaNodeKind[]
   /** 属于后端菜单配置（管理员可改），v-meta 里的值只是首次采集的默认值。 */
   backendOwned?: boolean
+  /**
+   * `string` 字段的枚举取值；写了它就等于「只能这几个字面量」。
+   *
+   * 没有这一条时 `string` 字段**完全不校验**，`layout: 'fulscreen'` 会一路采进构建产物、
+   * 写进路由 `meta`，直到页面渲染成后台壳才被人发现。枚举把这类拼写错误顶到构建期。
+   */
+  values?: readonly string[]
 }
 
 /**
@@ -57,9 +64,15 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
   alwaysShow: { type: 'boolean', summary: '目录始终展示（即使只有一个子项）' },
 
   // ---- 布局 ----
+  layout: {
+    type: 'string',
+    summary: '这一页渲染在哪个壳：admin（后台侧栏 + 页签）| mobile（现场页）| fullscreen（整页，无壳）',
+    scope: ['page'],
+    values: ['admin', 'mobile', 'fullscreen'],
+  },
   mobileScreen: {
     type: 'boolean',
-    summary: 'true = 这一页渲染在移动业务壳里（现场页），不挂管理后台的侧栏与页签',
+    summary: '`layout: \'mobile\'` 的旧写法，等价；新页面请写 layout',
     scope: ['page'],
   },
 
@@ -149,6 +162,12 @@ export function validateMetaFields(
     if (spec.type === 'number' && !/^-?\d+$/.test(value)) {
       throw new Error(
         `${where}: v-meta 的 \`${key}\` 是整数字段，当前是 ${JSON.stringify(value)}：${describe()}`,
+      )
+    }
+    if (spec.values !== undefined && !spec.values.includes(value)) {
+      throw new Error(
+        `${where}: v-meta 的 \`${key}\` 只能写 ${spec.values.map((item) => `'${item}'`).join(' / ')}，` +
+          `当前是 ${JSON.stringify(value)}：${describe()}`,
       )
     }
   }

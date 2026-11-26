@@ -17,7 +17,7 @@ const vueRuntime = fs.readFileSync(path.join(root, 'ui/node_modules/vue/dist/vue
 const load = (name) => import(pathToFileURL(path.join(root, name)))
 const { compileSourcePackageWithNpm, createNpmResolver } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-source-package/index.mjs')
 const { symbolContentFromHtml } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.mjs')
-const { validateSymbolDefinition } = await load('studio/packages/common/canvas-kernel/frontend/catalog/catalog.mjs')
+const { validateSymbolDefinition } = await load('studio/packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs')
 const { emptyScene, validateScene } = await load('studio/packages/biz/scada/scada-kernel/frontend/graphics/scene.mjs')
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
 const adapted = process.argv[4] === 'adapted'

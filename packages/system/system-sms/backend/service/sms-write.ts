@@ -9,7 +9,7 @@
  * POST /system/sms-channel/create
  *   → parseSmsBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:smsChannel
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（ts-grm-ext 的过渡实现）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
  *   → writeViewOf（modifiedEntity 的形状）
  * ```
  *
@@ -71,9 +71,9 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import type { DbSession } from '@zjarlin/grm-db/backend'
+import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   currentTimestamp,
   dateTimeText,
@@ -435,7 +435,7 @@ export class SmsWriteService {
 
   /** `upsert` 的「行存在吗」：只为拿 `id` 与预取的 `createTime`。 */
   private async existingOf(
-    session: DbSession,
+    session: OrmSession,
     spec: WriteSpec,
     id: string,
   ): Promise<{ readonly id: string; readonly createTime: string } | undefined> {
@@ -465,7 +465,7 @@ export class SmsWriteService {
    * `modifiedEntity` 里那个属性有没有被加载」，用三态表达比布尔更贴近实测。
    */
   private async writeViewOf(
-    session: DbSession,
+    session: OrmSession,
     spec: WriteSpec,
     audit: ViewAudit,
     parsed: ParsedSmsBody,
@@ -540,7 +540,7 @@ export class SmsWriteService {
    * 而池上的 `db.queries()` 在 PostgreSQL 上会看到事务外的快照。
    */
   private async dictLabelsOf(
-    session: DbSession,
+    session: OrmSession,
     spec: WriteSpec,
   ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
     const rows = await this.db
@@ -599,7 +599,7 @@ interface InsertAudit {
  */
 async function insertRow(
   db: SmsDbConnection,
-  session: DbSession,
+  session: OrmSession,
   spec: WriteSpec,
   parsed: ParsedSmsBody,
   audit: InsertAudit,

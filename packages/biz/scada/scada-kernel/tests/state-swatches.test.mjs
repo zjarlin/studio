@@ -1,4 +1,4 @@
-import { SYMBOL_STATES, symbolPalette } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import { SYMBOL_STATES, symbolPalette } from '@zjarlin/canvas-kernel/catalog/catalog'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { stateSwatches } from '../frontend/graphics/state-swatches.mjs'

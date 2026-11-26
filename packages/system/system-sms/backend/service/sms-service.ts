@@ -94,7 +94,7 @@
  */
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   businessError,
   currentTimestamp,

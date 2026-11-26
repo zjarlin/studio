@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
+import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { openTestDatabase, type TestDatabase } from './support/grm.ts'
 import {
@@ -111,7 +111,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const handle = await openTestDatabase(EMPTY_SCHEMA)
   opened.push(handle)
   const root = new Context()
-  await root.plugin(InversifyBridge)
+  await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, handle.db)
   root.di.bindInstance(MENU_CATALOG_LOCK, new InProcessMenuCatalogLock())
   return { root, db: handle.db }
@@ -183,7 +183,7 @@ describe('/system/user 的 DI 装配', () => {
 
     // 新容器绑新库：同样的 `@inject(GRM_DB)`，读到的是新库那一行。
     const fresh = new Context()
-    await fresh.plugin(InversifyBridge)
+    await fresh.plugin(InversifyBackend)
     fresh.di.bindInstance(GRM_DB, other.db)
     expect((await fresh.di.get(MenuReadService).findList({ name: null }))
       .map((row) => row.name)).toEqual(['换库之后'])
@@ -217,7 +217,7 @@ describe('/system/user 的 DI 装配', () => {
     const handle = await openTestDatabase(EMPTY_SCHEMA)
     opened.push(handle)
     const root = new Context()
-    await root.plugin(InversifyBridge)
+    await root.plugin(InversifyBackend)
     root.di.bindInstance(GRM_DB, handle.db)
     root.di.bindInstance(MENU_CATALOG_LOCK, alwaysBusy)
     const catalog = root.di.get(MenuCatalogService)

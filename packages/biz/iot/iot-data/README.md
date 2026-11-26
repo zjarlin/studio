@@ -38,7 +38,7 @@ shared/index.ts                         泛型服务契约与 DI token
 ```
 
 - 页面文件都是「Studio 生成后固化为源码」，生成链已退役，人工维护；接口契约与 DI token 在 `shared/`。
-- `backend/di.ts` 是唯一的注解 provider 入口；宿主只显式导入包的 `./di`，由 `cordis-ext` 统一 `getAll` provider 并调用 `ctx.provide`。不要扫描源码目录、为服务维护宿主 import 清单或新增空 Cordis 插件。
+- `shared/api.ts` 是唯一的注解 provider 入口；宿主只显式导入包的 `./di`，由 `cordis-ext` 统一 `getAll` provider 并调用 `ctx.provide`。不要扫描源码目录、为服务维护宿主 import 清单或新增空 Cordis 插件。
 - 没有 `public.ts`：单页切片，外部只看页面锚点，不导出任何 API 或组件。
 - 详情弹窗只在页面内部用相对路径引入，不经别名。
 
@@ -50,7 +50,7 @@ shared/index.ts                         泛型服务契约与 DI token
 | --- | --- |
 | `vue` `^3.5.0` | 框架 |
 | `element-plus` `^2.9.0` | `el-form` / `el-table` / `el-descriptions` / `el-button` |
-| `@zjarlin/ui-kit` `workspace:*` | `@ui-kit/utils/format-time`（`dateFormatter` / `formatDate`） |
+| `@zjarlin/ui-foundation` `workspace:*` | `@zjarlin/ui-foundation/time/format-time`（`dateFormatter` / `formatDate`） |
 
 `ref` / `reactive` / `onMounted` 与 `ContentWrap` / `Pagination` / `Dialog` / `Icon` 来自宿主的
 AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单（与 `iot-device` 的处理一致）。
@@ -70,7 +70,7 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 | `IotDeviceDataService` | `/iot/device-data/{page,get?id,list-by-condition}` |
 
 宿主的 `cordisPlugins()` 会自动加载本包导出的 `./di`。HTTP 实现通过
-`@Single(IOT_DEVICE_DATA_SERVICE)` 注册 `IotDeviceDataService<T>`，再由 `InversifyBridge` 转成 Cordis 服务。页面直接在
+`@Single(IOT_DEVICE_DATA_SERVICE)` 注册 `IotDeviceDataService<T>`，再由 `InversifyBackend` 转成 Cordis 服务。页面直接在
 `<script setup>` 中调用通用 `useService(IOT_DEVICE_DATA_SERVICE, { optional: true })`；缺少宿主服务时保持
 空数据，不在共享 resolver 中统一抛异常。Vue 只接入一次通用 resolver，业务服务不调用
 `app.provide()`。

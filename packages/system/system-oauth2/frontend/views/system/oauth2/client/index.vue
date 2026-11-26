@@ -135,8 +135,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import type { OAuth2ClientVO } from '@ui-kit/system-services/system/oauth2/client'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import ClientForm from './ClientForm.vue'

@@ -13,7 +13,7 @@ import {
     type ShapeKind
 } from '@scada-kernel/graphics/scene.mjs'
 import { defaultSymbolLabel, repairSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
-import { findSymbol, type SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import { findSymbol, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 

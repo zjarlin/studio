@@ -25,7 +25,24 @@ import type { EntityManager, SqlClient, spi } from '@ts-grm/core'
 import type { FilterManager } from '@ts-grm/sql'
 import type { NamingOverrides } from './naming.ts'
 
-/** 事务会话：参数化 SQL + 一个绑定在该会话上的 ts-grm 客户端。 */
+/**
+ * 一次参数化查询的结果。
+ *
+ * `rowCount` 而不是「行数」：`DELETE` / `UPDATE` 不带 `RETURNING` 时 `rows` 是空数组，
+ * 只有受影响行数能回答「命中没有」。名字与 `pg` 的 `QueryResult.rowCount` 对齐，
+ * 两种方言因此不需要在调用点翻译字段名。
+ */
+export interface DbQueryResult<R extends object = Record<string, unknown>> {
+  readonly rows: R[]
+  readonly rowCount: number
+}
+
+/**
+ * 事务会话：参数化 SQL。
+ *
+ * 只有「建表之前」的调用方（连接契约测试、将来可能的 DDL 编排）用它。业务写侧
+ * 要的是 {@link OrmSession} —— 那个多一个绑定在同一事务上的 `SqlClient`。
+ */
 export interface DbSession {
   /**
    * 参数化 SQL。**占位符风格由驱动决定**：
@@ -36,7 +53,11 @@ export interface DbSession {
   query<R extends object = Record<string, unknown>>(
     text: string,
     params?: readonly unknown[],
-  ): Promise<{ rows: R[]; rowCount: number }>
+  ): Promise<DbQueryResult<R>>
+}
+
+/** 业务写侧的事务会话：参数化 SQL + 一个绑定在该会话上的 ts-grm 客户端。 */
+export interface OrmSession extends DbSession {
   /** 绑在同一事务上的 ts-grm 客户端，能看到本事务未提交的写。 */
   readonly sql: SqlClient
 }
@@ -50,6 +71,8 @@ export interface DbDriver {
 
 /** 连接资源：能从它派生出任意多代 SqlClient，直到 close()。 */
 export interface DbConnection {
+  /** 驱动名（注册表键，不是方言名）。诊断与「同名驱动叠加」都靠它。 */
+  readonly driver: string
   /**
    * 本连接的**标识符策略**：命名策略 + 引号策略。
    *
@@ -96,9 +119,65 @@ export interface DbConnection {
   query<R extends object = Record<string, unknown>>(
     text: string,
     params?: readonly unknown[],
-  ): Promise<{ rows: R[]; rowCount: number }>
-  /** 开一个事务：BEGIN / COMMIT / ROLLBACK 与归还连接都由驱动负责。 */
-  transaction<T>(fn: (session: DbSession) => Promise<T>, ctx: DbOpenContext): Promise<T>
+  ): Promise<DbQueryResult<R>>
+  /**
+   * 开一个事务：BEGIN / COMMIT / ROLLBACK 与归还连接都由驱动负责。
+   *
+   * 两个重载而不是「必传 ctx」：建表之前的调用方（连接契约测试、将来可能的
+   * DDL 编排）没有 `EntityManager` / `FilterManager`，它们只要 `query`；
+   * 业务写侧才需要 `session.sql`。少一个重载就得让前一种调用方伪造一份
+   * `DbOpenContext`，而那会绕开过滤器快照。
+   */
+  transaction<T>(fn: (session: DbSession) => Promise<T>): Promise<T>
+  transaction<T>(fn: (session: OrmSession) => Promise<T>, ctx: DbOpenContext): Promise<T>
+  /**
+   * sql.js 方言的**内存库句柄**（`{ exec, prepare, export, close }`）。
+   *
+   * 迁移跑在它上面、业务读写也跑在它上面，必须是**同一份**库：各建一份的实测
+   * 症状是「迁移成功但业务表 no such table」，而两边各自都自洽。PostgreSQL 上
+   * 不提供这个成员 —— pg 那边没有「一份内存库」的概念。
+   */
+  sqlJsDatabase?(): unknown
+  /**
+   * 把当前连接中的可变状态刷入外部存储（sql.js 的原子写回）。
+   *
+   * PostgreSQL 不需要该能力；调用方不应依赖方言分支，存在即可在写入后统一调用。
+   */
+  persist?(): Promise<void>
+  /**
+   * 同一份连接资源上的**另一个标识符策略视图**。
+   *
+   * ## 为什么需要它
+   *
+   * 表名 / 列名覆盖（`SystemConfig.key → config_key`）是在 `connect()` 时固化到
+   * 连接上的（`strategy` 与 `sql()` 都按它生成 SQL）。而宿主实际有两条建连接的路径：
+   *
+   * - `driver.connect({ …naming })`：参数齐全，覆盖生效；
+   * - `Db.useConnection(宿主已开的连接)`：那条连接是**调用方**建的，覆盖不在它身上。
+   *
+   * 少了这个入口，第二条路径上生成的 SQL 会退回默认规则 —— 实测症状是
+   * `/infra/config/page` 直接 500：`no such column: tb_1_.key`（真表列名是
+   * `config_key`）。堆栈落在 SQL 生成里，看起来像 ORM 或实体声明的问题，
+   * 而实体声明是对的、迁移建的表也是对的，只有那一条连接不知道例外。
+   *
+   * ## 语义
+   *
+   * 返回值与 `this` **共享同一份资源**（同一个池 / 同一份内存库），只是换一份
+   * 命名策略；它的 `close()` 是空操作 —— 资源归最初开连接的那一方，视图不负责回收。
+   * 不实现这个成员的驱动（第三方）在需要覆盖时会得到一条明确的装配错误，
+   * 而不是静默退回默认命名。
+   */
+  withNaming?(overrides: NamingOverrides): DbConnection
+  /**
+   * 启动门禁：真正验证一次「能连上」。
+   *
+   * 驱动的 `connect()` 是同步的（`Db.connection()` / `db.client()` 不能变 async），
+   * 所以建池必须惰性。惰性的代价是「配置错、认证错」要到第一条业务查询才炸；
+   * `Db.ready()` 在装配期调这一句，把失败挪回启动路径。sql.js 没有远端可连，
+   * 不实现就是「无需验证」。
+   */
+  ping?(): Promise<void>
+  /** 关闭连接；sql.js 配置了文件位置时，关闭前先完成最后一次持久化。 */
   close(): Promise<void>
 }
 
@@ -121,29 +200,50 @@ export interface DbConnectOptions {
   readonly connectionTimeoutMillis?: number
   readonly statementTimeoutMillis?: number
   /**
-   * sql.js 用：**已建好的内存库句柄**，连接直接用它而不是按字节新建一份。
+   * sql.js 用：**已建好的内存库句柄**，连接直接用它而不是新建一份。
    *
-   * ## 为什么需要它（本轮实测的缺陷）
-   *
-   * 与 `platform-db` 的 `DbConnectOptions.sqlJsDatabase` 是同一条实测结论，
-   * 名字不同只是因为它是另一个包的契约：
-   * sql.js 形态（契约测试、单机 SQLite 交付）里只有**一份**内存库，
-   * 迁移（走 `platform-db`）、业务读写（走这里）、导出都必须落在它上面。
-   * 各建一份的后果是「迁移成功但业务表 no such table」，而两边各自都自洽。
+   * 契约测试与浏览器形态把宿主手里的 `Database` 交进来（句柄归调用方，
+   * 驱动不 `close()` 它）；服务端交付则让驱动自己按 `sqlJs` + `location` /
+   * `databaseBytes` 建库。`close()` 的归属只看「谁建的」这一条。
    *
    * 类型是 `unknown` 而不是 import `sql.js` 的类型：本包刻意不依赖 `sql.js`
    * （wasm 定位方式随宿主而异，见 `driver/sqljs.ts` 的 `SqlJsDatabase` 注释）。
    *
    * 名字不能叫 `database`：那个字段已经是「库名」（postgres 用），
    * 一个字段两种含义会让「传了句柄却仍在拼库名」这类缺陷静默通过。
-   *
-   * 曾经还有一个 `databaseBytes`（按字节恢复），本轮删掉：`sql.js` 的
-   * `Database` 构造器只存在于宿主手里的那一份 wasm 模块上（Vite 的 `?url`、CDN、
-   * 内联各不相同），本包拿不到它 —— 于是那个字段**永远没有被读过**，
-   * 而「看起来能按字节恢复」比没有这个字段更糟。要按字节恢复，宿主自己
-   * `new SQL.Database(bytes)` 之后把句柄传进来。
    */
   readonly sqlJsDatabase?: unknown
+  /**
+   * sql.js 用：**建库工厂**（宿主的 `initSqlJs()` 结果）。
+   *
+   * 与 `sqlJsDatabase` 二选一：给了句柄就不再建库。驱动自己建库时必须有它；
+   * 本包不 import `sql.js`，否则 wasm 的定位方式（Vite 的 `?url` / CDN / 内联）
+   * 就被写死成某一种，另一个宿主拿到 404。
+   */
+  readonly sqlJs?: SqlJsModule
+  /**
+   * sql.js 用：起始字节（单机 SQLite 交付的「读文件」结果）。
+   *
+   * 单独一个字段而不是复用 `database`：后者是 pg 的库名。给字节时由驱动
+   * `new sqlJs.Database(bytes)` 建一份**自有**句柄，`close()` 会释放它。
+   */
+  readonly databaseBytes?: Uint8Array
+  /**
+   * sql.js 用：内存库落盘的位置。
+   *
+   * 与 `persistWriter` 成对出现才生效；驱动在每次写语句之后与 `close()` 时
+   * 原子写回。浏览器形态不传（那里存 IndexedDB，不经过文件系统）。
+   */
+  readonly location?: string
+  /** sql.js 落盘端口；只在给了 `location` 时需要。 */
+  readonly persistWriter?: SqliteFileWriter
+  /**
+   * sql.js 读回起始字节的端口；给了 `location` 就需要。
+   *
+   * 文件不存在时返回 `undefined`（= 首次启动、空库起），驱动据此区分
+   * 「没有文件」与「读失败」——后者当成空库会让下一次落盘覆盖原有数据。
+   */
+  readonly fileReader?: SqliteFileReader
   /**
    * 表名 / 列名覆盖（见 `naming.ts` 的 `namingWithOverrides`）。
    *
@@ -181,6 +281,49 @@ export type DbDialect = 'postgres' | 'sqlite'
 /** 生成第 `index`（从 1 开始）个占位符。 */
 export function placeholderOf(style: PlaceholderStyle, index: number): string {
   return style === 'numbered' ? `$${index}` : '?'
+}
+
+/** sql.js 的 `Database` 最小面；本包不 import `sql.js` 的类型。 */
+export interface SqlJsDatabase {
+  exec(sql: string): unknown
+  prepare(sql: string): SqlJsStatement
+  export(): Uint8Array
+  close(): void
+  /**
+   * 上一条语句改动的行数。
+   *
+   * **不能省**：`prepare/step` 对 `insert` / `update` / `delete` 不产出任何行，
+   * 拿 `rows.length` 当 `rowCount` 会恒得 0 —— 实测症状是「PG 上 `rowCount: 1`、
+   * sql.js 上 `rowCount: 0`」，而业务侧用它判断「命中没有」，于是同一个写端点
+   * 只在浏览器形态看起来「什么都没改」。
+   */
+  getRowsModified?(): number
+}
+
+/** sql.js 的 `Statement` 最小面。 */
+export interface SqlJsStatement {
+  bind(params: readonly unknown[]): boolean
+  step(): boolean
+  get(): unknown[]
+  /** sql.js 的列名；不在最小面里时由驱动做一次能力探测。 */
+  getColumnNames?(): string[]
+  free(): boolean
+}
+
+/** 建库工厂：宿主把自己的 `initSqlJs()` 结果传进来。 */
+export interface SqlJsModule {
+  Database: new (data?: Uint8Array | null) => SqlJsDatabase
+}
+
+/** sql.js 内存库写回文件的端口。 */
+export interface SqliteFileWriter {
+  /** 原子写入：失败不得破坏已存在的目标文件。 */
+  write(location: string, bytes: Uint8Array): Promise<void>
+}
+
+/** sql.js 从文件读回起始字节的端口；文件不存在返回 `undefined`。 */
+export interface SqliteFileReader {
+  read(location: string): Promise<Uint8Array | undefined>
 }
 
 /** 一次写入的 SQL + 参数，由 {@link WriteExecutor} 交给驱动执行。 */

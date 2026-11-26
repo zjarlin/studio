@@ -44,9 +44,9 @@ export default {
         // 精确项：i18n 的 ./messages 出口是 frontend/messages/index.ts，不是 <root>/messages。
         {
           find: /^@zjarlin\/i18n\/messages$/,
-          replacement: fileURLToPath(new URL("../../common/i18n/frontend/messages/index.ts", import.meta.url))
+          replacement: fileURLToPath(new URL("../../common/infra-ui/i18n/frontend/messages/index.ts", import.meta.url))
         },
-        { find: "@zjarlin/i18n", replacement: fileURLToPath(new URL("../../common/i18n", import.meta.url)) },
+        { find: "@zjarlin/i18n", replacement: fileURLToPath(new URL("../../common/infra-ui/i18n", import.meta.url)) },
         {
           find: "@zjarlin/system-dict-ui",
           replacement: fileURLToPath(new URL("../../system/system-dict", import.meta.url))

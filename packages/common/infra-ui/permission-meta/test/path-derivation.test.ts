@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { collectCatalog } from '../frontend/catalog/lifecycle.ts'
@@ -10,7 +10,21 @@ import { pinyinSlug, slugSegment } from '../frontend/catalog/pinyin-slug.ts'
 
 // 拼音来自宿主依赖，所以「能解析到」的那组用例必须挂在真实宿主上；
 // 「宿主没装」的那组用一个没有 node_modules 的空目录。
-const HOST = path.resolve(import.meta.dirname, '../../../../../ui')
+//
+// 宿主位置**向上找**而不是写死 `../../../../../ui`：本包在 `packages/common/` 下时是
+// 五层、搬进 `packages/common/infra-ui/` 之后是六层，写死层数的结果是整组用例
+// 挂在「从 studio/ui/package.json 解析不到 pinyin-pro」上 —— 看起来像拼音坏了，
+// 实际只是路径少了一级。
+function findHost(): string {
+  for (let current = import.meta.dirname; ; current = path.dirname(current)) {
+    const candidate = path.join(current, 'ui', 'package.json')
+    if (existsSync(candidate)) return path.join(current, 'ui')
+    if (path.dirname(current) === current) {
+      throw new Error(`从 ${import.meta.dirname} 向上找不到宿主（含 ui/package.json 的那一层）`)
+    }
+  }
+}
+const HOST = findHost()
 const HOST_PINYIN = path.join(HOST, 'node_modules/pinyin-pro')
 
 const roots: string[] = []

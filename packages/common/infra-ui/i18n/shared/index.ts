@@ -3,7 +3,7 @@ import type { Token } from '@zjarlin/cordis-ext/resolver'
 /**
  * 宿主 i18n 端口的唯一注册键。
  *
- * 键名固定为 `host:i18n`：容器绑定后 `InversifyBridge` 会按 `Symbol.keyFor(token)` 把它
+ * 键名固定为 `host:i18n`：容器绑定后 `InversifyUi` 会按 `Symbol.keyFor(token)` 把它
  * 投影成 `ctx.get('host:i18n')`，功能包按名字读、页面按 `resolveService(HOST_I18N)` 读，
  * 两条读法是同一个对象。改名等于同时打断两边，且不会有编译错误 —— 只有运行时拿不到端口。
  */

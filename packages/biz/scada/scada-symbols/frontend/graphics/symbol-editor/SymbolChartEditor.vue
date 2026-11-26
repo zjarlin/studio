@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SymbolPart } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolPart } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed, ref, watch } from 'vue'
 import SymbolParts from '../SymbolParts.vue'
 import { chartPreview, emptyChartSpec, symbolContentFromChart } from './chart-symbol-model.mjs'

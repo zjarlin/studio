@@ -120,7 +120,7 @@ Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`
 `option.group[].column`（分组列）。这是照着 Avue `validateOption()` 的遍历范围来的 ——
 它校验哪几批列，这里就收敛哪几批列。
 
-映射函数是 `@zjarlin/platform-db/shared` 的 `avueTypeOf()` / `avueRenderTypeOf()`（与
+映射函数是 `@zjarlin/grm-db/shared` 的 `avueTypeOf()` / `avueRenderTypeOf()`（与
 `dbFieldTypeOf()` 互为反向），前端与后端取同一份。
 
 新增或更新成功后，调用方同时具备资源读取权限才返回完整行；仅有写权限时只返回资源主键，避免写接口扩大读取边界。
@@ -159,8 +159,8 @@ TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun run test  # 加上 Postgr
 
 ## 依赖与验证
 
-运行期依赖 `@zjarlin/grm-db`（ts-grm 半边）、`@zjarlin/json-kit`、`@zjarlin/platform-db/shared`
-（只有字段词表与标识符校验，**不含** TypeORM）与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，
+运行期依赖 `@zjarlin/grm-db`（ts-grm 半边；`./backend` 是端口与写失败分类，`./shared` 只有
+字段词表与标识符校验）、`@zjarlin/json-kit` 与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，
 连接由宿主提供。**本包不 import `typeorm`**（`grep -rn "from 'typeorm'" packages/system packages/biz --include='*.ts'` 零命中）。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
 
 需要 Bun 与 workspace 依赖；不是每个 checkout 都装了这两样，在 182 已安装 workspace 依赖的环境以 `packages/system/system-runtime-crud` 为工作目录执行：

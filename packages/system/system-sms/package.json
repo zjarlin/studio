@@ -12,20 +12,20 @@
     "./controllers": "./backend/controllers.ts"
   },
   "scripts": {
-    "test": "bun test tests",
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -35,6 +35,9 @@
       "optional": true
     },
     "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
       "optional": true
     }
   },

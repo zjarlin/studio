@@ -16,7 +16,7 @@ export interface DataBindingReading {
  * 取数端口：绑定读数只声明「要哪几块数据」，端点与传输归实现方。
  *
  * 以前这个函数直接收一个 `{ get(options) }` 的请求门面，等于把 URL 拼接与传输层
- * 塞进了纯计算模块；换成端口后，运行态包在 `backend/di.ts` 里给出 HTTP 实现，
+ * 塞进了纯计算模块；换成端口后，运行态包在 `shared/api.ts` 里给出 HTTP 实现，
  * 单测与演示宿主给内存桩，这里一行不改。
  */
 export interface DataBindingPorts {

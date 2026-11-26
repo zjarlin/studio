@@ -8,7 +8,7 @@
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
-    "./di": "./backend/di.ts",
+    "./di": "./shared/api.ts",
     "./layout-plugin": "./frontend/layout-plugin.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./backend": "./backend/index.ts",
@@ -26,10 +26,10 @@
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/system-auth": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-auth": "workspace:*"
   },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/layout": "workspace:*",
@@ -39,7 +39,9 @@
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
-    "@zjarlin/i18n": "workspace:*"
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -70,6 +72,9 @@
       "optional": true
     },
     "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
       "optional": true
     }
   },

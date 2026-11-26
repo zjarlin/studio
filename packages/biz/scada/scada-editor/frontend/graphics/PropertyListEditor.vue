@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PropertyContribution } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs';
+import type { PropertyContribution } from '@zjarlin/canvas-kernel/plugin/types';
 import { computed } from 'vue';
 
 // 列表配置编辑器：把 kind === 'list' 的属性渲染成可增删、可上下移的配置项，

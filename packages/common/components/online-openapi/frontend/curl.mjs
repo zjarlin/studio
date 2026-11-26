@@ -408,7 +408,7 @@ export function curlDraft(parsed, options = {}) {
 
 /**
  * 导出 curl 时默认打码的请求头。
- * 口径与 `packages/common/openapi-workbench` 的 `isSensitiveHeader` 一致：
+ * 口径与 `packages/common/infra-backend/openapi-workbench` 的 `isSensitiveHeader` 一致：
  * 两处都是「给人看的 curl 文本」，凭据不该出现在工单、截图和聊天记录里。
  * 判定只看头名，不看值：值可能本来就写成 `{{token}}`，替换掉反而更难排查。
  */

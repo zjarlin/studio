@@ -1,2 +1,2 @@
-import type { CanvasPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin/types'
 export const ALARM_DASHBOARD_PLUGIN: CanvasPlugin

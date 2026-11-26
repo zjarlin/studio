@@ -27,6 +27,23 @@
  *
  * 这些是**HTTP 状态码语义**，`platformError` 把它直接写在 `status` 上，不是自造的枚举。
  */
+/**
+ * 两个租户请求头名。**线协议的一部分，只有这一处定义。**
+ *
+ * 为什么单独导出、而不是各处写字面量：这两个字符串是**出站与入站唯一共享的契约**。
+ * 出站（`ui-kit/config/axios`、`@zjarlin/http` 的策略层）负责 `headers.set(...)`，
+ * 入站（`system-auth` 的 `parseTenantHeaders`、宿主的进程内传输）负责 `headers.get(...)`。
+ * 两边各写一遍字面量时，改一处忘另一处的症状是**所有人静默落到默认租户** ——
+ * 请求照常 200，只是查到了别的租户的数据；而两侧的测试里也各写一份字面量，
+ * 于是还能互相通过。头名必须能从同一个符号取。
+ *
+ * 值不能改：旧协议（Kotlin）与已发布的前端产物都按这两个字符串收发，改名是一次协议变更。
+ */
+export const TENANT_HEADER = "tenant-id"
+
+/** 本次调用实际访问的租户头（跨租户代访问时才与 {@link TENANT_HEADER} 不同）。 */
+export const VISIT_TENANT_HEADER = "visit-tenant-id"
+
 export const PLATFORM_ERROR_STATUS = {
   validation: 400,
   authentication: 401,
@@ -38,10 +55,32 @@ export const PLATFORM_ERROR_STATUS = {
 export type PlatformErrorKind = keyof typeof PLATFORM_ERROR_STATUS
 
 /**
+ * 成功信封的业务码。**旧协议全仓唯一的值是 `0`**（`legacy-app` 的 `successEnvelope`、
+ * JVM 的 `CommonResult.success`、进程内传输与浏览器策略层都认它）。
+ *
+ * 为什么值得一个常量：这个仓库曾经同时存在三种写法 —— `code === 0`、
+ * `[0, '0'].includes(code)`、以及一处从另一个后端抄来的 `code === 200`。
+ * 最后那种的失效方式最坏：**所有成功响应都被判成业务错误**，弹一条
+ * 「系统未知错误」，而请求本身 200、数据也在 body 里。它一直没爆，只是因为那段
+ * 实现当时没有调用方。
+ *
+ * `'0'` 也算成功：旧 JVM 网关在某些响应路径上把 `code` 序列化成字符串，
+ * 已发布的前端产物按宽松相等比对，收到哪种都得当成功。
+ */
+export const PLATFORM_SUCCESS_CODE = 0
+
+/** 判一个信封 `code` 是否表示成功；数字 `0` 与字符串 `'0'` 都算。 */
+export function isSuccessCode(code: unknown): boolean {
+  return code === PLATFORM_SUCCESS_CODE || code === String(PLATFORM_SUCCESS_CODE)
+}
+
+/**
  * Kotlin 的默认文案，逐字保留。
  *
- * 为什么不让调用方各自写：前端有按文案做分支的历史（例如 401 跳登录），
- * 换一套文案不会报错，只会让「跳登录」静默失效。
+ * 为什么不让调用方各自写：这些文案会出现在提示条与日志里，被运维与用户当作
+ * 「是哪一类错」的判据。逐字保留是为了**跨实现可对照**（JVM 与 TS 对同一次失败
+ * 说同一句话），不是为了给前端做分支 —— 前端的 401 分支判的是
+ * `status === 401 || Number(code) === 401`，不判文案。
  */
 export const PLATFORM_ERROR_MESSAGES = {
   authentication: "未登录",

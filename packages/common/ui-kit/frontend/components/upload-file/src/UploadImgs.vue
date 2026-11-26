@@ -48,7 +48,7 @@ import { Delete, Plus, ZoomIn } from '@element-plus/icons-vue'
 import { ref, watch } from 'vue'
 import { createImageViewer } from '@ui-kit/components/image-viewer'
 
-import { propTypes } from '@ui-kit/utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { useUpload } from '@ui-kit/components/upload-file/src/useUpload'
 import type { UploadImageFileType, UploadImgsEmits } from './types'
 

@@ -11,8 +11,10 @@
 // 所以规则是可机械判定的三条：
 //   A. `.vue` 的 `<script lang="ts">` 里不得出现模块级类型/模型/接口定义；
 //   B. `.vue` 不得自己声明接口调用（API 模块）或直接持有传输层；
-//   C. 每个功能包对外调用必须经 `shared` 里的服务契约 + `backend` 里的 HTTP 默认实现，
-//      页面用 `useService` 取实现。
+//   C. 每个功能包对外调用必须经 `shared` 里的服务契约 + `shared/api.ts`（`exports['./di']`）
+//      里的 HTTP 默认实现，页面用 `useService` 取实现。
+//   D. 该默认实现只能从容器取传输层（`@inject(HOST_REQUEST_CLIENT)`），不得直接 import 门面。
+//   E. `backend/` 下不得再出现 `di.ts` —— 那里只放 ORM/Repository/Controller。
 //
 // 例外必须写进 `baseline.json` 的 `exceptions`，带「为什么」与「何时该消失」——
 // 例外是债务台账，不是开关。
@@ -50,13 +52,20 @@ const PAGE_RE = /\.(vue|tsx)$/
 
 /** 直接持有传输层的写法：页面不该知道宿主是 axios、fetch 还是内存桩。 */
 const TRANSPORT_SPECS = new Set([
-  '@ui-kit/http',
-  '@ui-kit/http/axios',
-  '@ui-kit/config/axios',
+  '@zjarlin/http',
+  '@zjarlin/http/client',
+  '@zjarlin/http/service',
   'axios',
   'ofetch',
   'ky'
 ])
+/**
+ * 只取端口契约（`HOST_REQUEST_CLIENT` 等 token 与类型）不算「持有传输层」。
+ *
+ * `shared/api.ts` 的正确写法就是 `@inject(HOST_REQUEST_CLIENT)` —— 那必须先 import 这个 token；
+ * 把契约入口也算成传输层，会让唯一正确的写法被判违规。
+ */
+const TRANSPORT_CONTRACT_SPECS = new Set(['@zjarlin/http/contract'])
 /** 传输层方法名：`request.get(...)` / `$http.post(...)` 这类直接调用。 */
 const TRANSPORT_CALL_RE = /^(request|http|\$http|client|axios)\.(get|post|put|patch|delete|download|upload|postOriginal|request)$/
 /** 裸 `fetch(url, ...)`：返回类型本身就是 `any`，同样绕过了服务契约。 */
@@ -140,7 +149,7 @@ export function checkVueInjection(appRoot, options = {}) {
 /** 功能包拥有服务键；容器桥只允许使用自身命名空间的全局 symbol。 */
 export function checkHostTokenOwnership(appRoot, options = {}) {
   const ts = options.ts ?? loadTypeScript(appRoot)
-  const dir = join(appRoot, 'studio/packages/common/cordis-ext')
+  const dir = join(appRoot, 'studio/packages/common/infra/cordis-ext')
   const findings = []
   for (const file of walk(dir)) {
     if (!SOURCE_RE.test(file) || posixRelative(dir, file).startsWith('tests/')) continue
@@ -210,13 +219,25 @@ export function checkVueTypes(appRoot, options = {}) {
 }
 
 /**
- * 规则 D：功能包的 `backend/di.ts` 从容器取传输层，不 import 模块级请求门面。
+ * 规则 D + 规则 E：功能包的默认实现住 `shared/api.ts`，且从容器取传输层。
  *
- * `import request from '@ui-kit/http'` 在 `backend/di.ts` 里意味着「这个包只认进程里
- * 那一份门面单例」：应用壳与独立预览会互相覆盖，桩实现也只能靠全局开关切换。
- * 唯一的注入点是宿主绑定的 `HOST_REQUEST_CLIENT`（`@zjarlin/ui-kit/shared/http`）。
+ * ## 为什么是 `shared/` 而不是 `backend/`
  *
- * 传输层自己（提供 `./http` 或 `./shared/http` 导出的包）不受这条约束。
+ * `backend/` 是**服务端半边**：ORM、Repository、Controller、迁移与进程内端口。
+ * `di.ts` 的职责不是那个 —— 它是「这个包对外的 API 默认实现」，只依赖 `shared/`
+ * 的契约与 `HOST_REQUEST_CLIENT`，浏览器与 Node 两侧编译的是同一份代码。
+ * 把它放在 `backend/` 会让 `./di` 读起来像「服务端装配」，与真正住在 `backend/`
+ * 的 `GRM_DB` 实现混为一谈，也会诱导后来的包把「打哪个端点」的知识塞进服务端目录。
+ *
+ * 规则 E（`di-impl-in-backend`）：`backend/` 下不得再出现 `di.ts`。判据是文件是否存在，
+ * 不看内容 —— 内容能用 `export * from '../shared/api.ts'` 包装绕过，落点不行。
+ *
+ * 规则 D（`di-transport-import`）：`import request from '@ui-kit/http'` 在 `di.ts` 里意味着
+ * 「这个包只认进程里那一份门面单例」：应用壳与独立预览会互相覆盖，桩实现也只能靠全局
+ * 开关切换。唯一的注入点是宿主绑定的 `HOST_REQUEST_CLIENT`
+ * （`@zjarlin/ui-kit/shared/http`）。
+ *
+ * 传输层自己（提供 `./http` 或 `./shared/http` 导出的包）不受这两条约束。
  */
 export function checkTransportInjection(appRoot, options = {}) {
   const packagesRoot = join(appRoot, 'studio/packages')
@@ -224,16 +245,28 @@ export function checkTransportInjection(appRoot, options = {}) {
   const manifests = options.manifests ?? collectManifests(packagesRoot)
   for (const manifest of manifests) {
     const dir = dirname(manifest.file)
-    const diFile = join(dir, 'backend/di.ts')
+    const legacy = join(dir, 'backend/di.ts')
+    if (existsSync(legacy)) {
+      problems.push(
+        problem('di-impl-in-backend', legacy, appRoot, "backend/ 只放 ORM 实现；API 默认实现必须移到 shared/api.ts（exports['./di'] 同步改）", {
+          line: 1,
+          package: `${manifest.bucket}/${manifest.name}`
+        })
+      )
+    }
+    const diFile = join(dir, 'shared/api.ts')
     if (!existsSync(diFile)) continue
     // 提供传输门面的包本身就是「请求实现」，它当然可以直接持有门面。
-    if (manifest.exports?.['./http'] || manifest.exports?.['./shared/http']) continue
+    if (
+      manifest.exports?.['./http'] || manifest.exports?.['./shared/http'] ||
+      manifest.exports?.['./contract'] || manifest.exports?.['./client']
+    ) continue
     const code = readFileSync(diFile, 'utf8')
     for (const im of readImports(appRoot, code, { file: diFile, ts: options.ts })) {
-      if (!TRANSPORT_SPECS.has(im.spec)) continue
+      if (!TRANSPORT_SPECS.has(im.spec) || TRANSPORT_CONTRACT_SPECS.has(im.spec)) continue
       if (im.typeOnly) continue
       problems.push(
-        problem('di-transport-import', diFile, appRoot, `backend/di.ts 直接 import 了请求门面 ${im.spec}；传输层必须用 @inject(HOST_REQUEST_CLIENT) 从容器取`, {
+        problem('di-transport-import', diFile, appRoot, `shared/api.ts 直接 import 了请求门面 ${im.spec}；传输层必须用 @inject(HOST_REQUEST_CLIENT) 从容器取`, {
           line: im.line,
           package: `${manifest.bucket}/${manifest.name}`
         })
@@ -257,7 +290,7 @@ export function checkVueTransport(appRoot, options = {}) {
       for (const im of readImports(appRoot, block.code, { line: block.line, file, ts: options.ts })) {
         if (!TRANSPORT_SPECS.has(im.spec)) continue
         problems.push(
-          problem('vue-transport-import', file, appRoot, `页面直接引用了传输层 ${im.spec}；接口必须经 shared 服务契约 + backend 默认实现`, {
+          problem('vue-transport-import', file, appRoot, `页面直接引用了传输层 ${im.spec}；接口必须经 shared 服务契约 + shared/api.ts 默认实现`, {
             line: im.line
           })
         )
@@ -265,7 +298,7 @@ export function checkVueTransport(appRoot, options = {}) {
       for (const call of readCallNames(appRoot, block.code, { line: block.line, file, ts: options.ts })) {
         if (TRANSPORT_CALL_RE.test(call.name) || call.name === RAW_FETCH) {
           problems.push(
-            problem('vue-direct-request', file, appRoot, `页面直接调用了 ${call.name}；请求必须收敛到 backend 的 HTTP 实现`, {
+            problem('vue-direct-request', file, appRoot, `页面直接调用了 ${call.name}；请求必须收敛到 shared/api.ts 的 HTTP 实现`, {
               line: call.line
             })
           )
@@ -277,11 +310,11 @@ export function checkVueTransport(appRoot, options = {}) {
 }
 
 /**
- * 规则 C：功能包的对外调用必须先有 `shared` 契约，再有 `backend` 实现。
+ * 规则 C：功能包的对外调用必须先有 `shared` 契约，再有 `shared/api.ts` 默认实现。
  *
  * 判据：包内出现 `@ui-kit/http` 等传输引用时，该包必须同时存在
  *   - `shared/index.ts`（或 `shared/` 下任一入口导出）里的服务契约；
- *   - `backend/di.ts`（`./di` 导出）里的 `@Single(...)` 默认实现。
+ *   - `shared/api.ts`（`./di` 导出）里的 `@Single(...)` 默认实现。
  * 页面里的直接调用由规则 B 拦；这里拦「契约根本不存在」的包——否则页面只能退回直连。
  */
 export function checkPackageServiceContract(appRoot, options = {}) {
@@ -295,17 +328,27 @@ export function checkPackageServiceContract(appRoot, options = {}) {
     // 判据是「真的 import 了请求门面」，不是「文件里出现了 'axios' 这个词」：
     // 校验器自己的测试用例就是靠一串被拒绝的合格标识符（`'axios'`、`'https://…'`）
     // 来断言的，正则口径会把那份测试当成传输层使用者，再要求它配 shared/di。
+    // 只 import 端口契约（token / 类型）不算「发起 HTTP」：那是消费端口，不是持有实现。
+    // 契约已下沉到 `@zjarlin/http/contract` 后，ui-kit 这类包只剩这一种引用。
     const hasTransport = sources.some((f) =>
       readImports(appRoot, readFileSync(f, 'utf8'), { file: f, ts: options.ts })
-        .some((im) => TRANSPORT_SPECS.has(im.spec))
+        .some((im) => TRANSPORT_SPECS.has(im.spec) && !TRANSPORT_CONTRACT_SPECS.has(im.spec))
     )
     if (!hasTransport) continue
     const sharedEntry = ['shared/index.ts', 'shared/index.tsx', 'shared/http.ts'].find((p) => existsSync(join(dir, p)))
     const hasSharedExport = Boolean(manifest.exports?.['./shared'])
-    const hasDi = Boolean(manifest.exports?.['./di']) && existsSync(join(dir, 'backend/di.ts'))
+    const diTarget = manifest.exports?.['./di']
+    const diPath = typeof diTarget === 'string' ? diTarget : undefined
+    // 落点必须真的是 `shared/`：包根 `di.ts` 汇合两侧也接受（它与 shared/ 同级，
+    // 不是服务端目录）；`backend/` 一律不行，那由规则 E 单独报。
+    const hasDi = Boolean(diPath) && (diPath === './di.ts' || diPath === './shared/api.ts') && existsSync(join(dir, diPath.slice(2)))
     // 传输层自己就是「HTTP 默认实现」：ui-kit 提供 `@ui-kit/http` 门面，它不可能是
     // 「一个消费方」。判定口径是清单里导出了请求门面（`./http` 或 `./shared/http`）。
-    const providesTransport = Boolean(manifest.exports?.['./http'] || manifest.exports?.['./shared/http'])
+    // `@zjarlin/http` 自己就是传输层实现（`./contract` 导出端口、`./client` 导出实例）。
+    const providesTransport = Boolean(
+      manifest.exports?.['./contract'] || manifest.exports?.['./client'] ||
+      manifest.exports?.['./http'] || manifest.exports?.['./shared/http']
+    )
     if (providesTransport) continue
     if (!sharedEntry || !hasSharedExport) {
       problems.push(
@@ -316,7 +359,7 @@ export function checkPackageServiceContract(appRoot, options = {}) {
     }
     if (!hasDi) {
       problems.push(
-        problem('package-missing-di', manifest.file, appRoot, `${pkg} 有 HTTP 实现但没有 ./di 默认实现（缺 backend/di.ts 或 exports['./di']）`, {
+        problem('package-missing-di', manifest.file, appRoot, `${pkg} 有 HTTP 实现但没有 ./di 默认实现（缺 shared/api.ts 或 exports['./di']）`, {
           line: 1
         })
       )

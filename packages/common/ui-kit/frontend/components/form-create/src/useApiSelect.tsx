@@ -1,8 +1,13 @@
 import { defineComponent, onMounted, ref, useAttrs } from 'vue'
 import { ElCheckbox, ElCheckboxGroup, ElOption, ElRadio, ElRadioGroup, ElSelect } from 'element-plus'
-import request from '../../../http'
-import { isEmpty } from '../../../utils/is'
-import { jsonParse } from '../../../utils/json'
+// 请求实现从容器取 `HOST_REQUEST_CLIENT`，**不要** import `@zjarlin/http/client`：
+// 那个入口是「模块级单例 + 自己的 axios 实例」，与本包其余端口（`@ui-kit/host/*`）的
+// 解析路径不同源。两套入口的后果是「页面到底拿到哪个 client」有两个真相源：
+// 宿主要替换传输时，改容器对这里是不可见的，症状只在某几个下拉框上出现。
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { isEmpty } from '@zjarlin/ui-foundation/value/is'
+import { jsonParse } from '@zjarlin/ui-foundation/value/json'
 import type { ApiSelectProps } from './types'
 
 /**
@@ -68,6 +73,14 @@ export const useApiSelect = (option: ApiSelectProps) => {
     },
     setup(props) {
       const attrs = useAttrs()
+      // 每次调用都重新解析、不缓存：宿主可能在启动后替换传输（换 apiBase、预览态换内存桩）。
+      const transport = (): RequestClient => {
+        const client = resolveService(HOST_REQUEST_CLIENT)
+        if (!client) {
+          throw new Error('[form-create] 接口下拉需要宿主绑定 HOST_REQUEST_CLIENT')
+        }
+        return client
+      }
       const options = ref<any[]>([]) // 下拉数据
       const loading = ref(false) // 是否正在从远程获取数据
       const queryParam = ref<any>() // 当前输入的值
@@ -90,7 +103,7 @@ export const useApiSelect = (option: ApiSelectProps) => {
                 }
               }
             }
-            parseOptions(await request.get({ url }))
+            parseOptions(await transport().get({ url }))
             break
           }
           case 'POST': {
@@ -98,7 +111,7 @@ export const useApiSelect = (option: ApiSelectProps) => {
             if (props.remote) {
               data[props.remoteField] = queryParam.value
             }
-            parseOptions(await request.post({ url: props.url, data }))
+            parseOptions(await transport().post({ url: props.url, data }))
             break
           }
         }

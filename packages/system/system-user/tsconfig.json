@@ -27,5 +27,5 @@
     "types": ["bun"]
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "backend/di.ts"]
+  "exclude": ["node_modules", "shared/api.ts"]
 }

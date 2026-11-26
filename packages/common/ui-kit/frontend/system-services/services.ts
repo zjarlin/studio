@@ -1,6 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/frontend'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '../../shared/http.ts'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { SYSTEM_SERVICES } from '../../shared/system-services.ts'
 import { createApiAccessLogApi } from './infra/api-access-log/index.ts'
 import { createApiErrorLogApi } from './infra/api-error-log/index.ts'
@@ -123,6 +123,8 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
 /** 旧页面共用的系统服务 Bean；传输端口由容器注入，服务对象只创建一次。 */
 @Single(SYSTEM_SERVICES)
 export class SystemServicesBean {
+  static readonly cordisValue = (value: SystemServicesBean) => ({ value })
+
   constructor(@inject(HOST_REQUEST_CLIENT) transport: RequestClient) {
     Object.assign(this, createSystemServices({ transport }))
   }

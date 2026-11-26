@@ -4,7 +4,7 @@
  * 规则 DSL 是一份会被后端编译的协议：字段名、枚举取值、层级都不能在页面里各写一份，
  * 否则改一个算子要全仓 grep。这里同时放 DSL 模型与页面要调用的服务契约。
  */
-import type { EntityId, PageResult } from '@ui-kit/types'
+import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 
 export type { EntityId, PageResult }
 

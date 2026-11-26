@@ -6,7 +6,7 @@ import { ElMessage } from 'element-plus'
 import { appConfig } from '@ui-kit/host/config'
 import { createDemoTransport } from '@ui-kit/features/system-demo/model.mjs'
 import { resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_NETWORK_FETCH } from '../../../shared/http.ts'
+import { HOST_NETWORK_FETCH } from '@zjarlin/http/contract'
 import { createRequestClient, type RequestClient, type RequestOptions } from './transport.mjs'
 
 import {

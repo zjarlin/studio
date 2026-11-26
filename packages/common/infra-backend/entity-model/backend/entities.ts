@@ -237,6 +237,7 @@ export const SystemConfig = defineEntity("SystemConfig", "infra_config", BASE_AU
   type: { type: "integer" },
   visible: { type: "boolean" },
   value: { type: "varchar" },
+  deletable: { type: "boolean" },
 })
 
 /**
@@ -482,6 +483,274 @@ export const AuthSmsCode = defineEntity("AuthSmsCode", "system_sms_code", [
  * **顺序不重要**（ts-grm 按模型名登记，与列表顺序无关），保持「业务表 → 关联表」
  * 只是为了让报错时的模型清单好读。
  */
+/**
+ * `system_operate_log` —— 操作日志（`system/logger` 的四张表之一）。
+ *
+ * 四张日志表共用同一组 trait：雪花主键、创建/更新时间、审计两列、租户隔离、
+ * 逻辑删除。逐列与 `V20260811_*__system_logger*.sql` 对齐（本机真库
+ * `\d system_operate_log` 复核过：`type` / `sub_type` / `action` 是 `text NOT NULL`，
+ * `biz_id bigint NOT NULL`，`extra` / `request_*` / `user_*` / `trace_id` 可空）。
+ *
+ * ## 为什么这些 `text` 列声明成 `varchar`
+ *
+ * `ColumnType` 里没有 `text`，而本仓的 `varchar` 只用于**建元数据**、从不生成 DDL
+ * （见文件头第 1 条）。读侧没有长度约束，写侧 `grm-db` 也不校验长度，
+ * 所以 `text` 与 `varchar(255)` 在本仓是同一个东西 —— 为一个没人读的长度位
+ * 新增一种列类型，只会让低代码编辑器的类型表多一格它演进不动的枚举。
+ */
+export const OperateLog = defineEntity("OperateLog", "system_operate_log", [
+  ...BASE_AUDIT,
+  TENANT,
+  LOGICAL_DELETED,
+], {
+  action: { type: "varchar" },
+  bizId: { type: "bigint" },
+  extra: { type: "varchar", nullable: true },
+  requestMethod: { type: "varchar", nullable: true },
+  requestUrl: { type: "varchar", nullable: true },
+  subType: { type: "varchar" },
+  traceId: { type: "varchar", nullable: true },
+  type: { type: "varchar" },
+  userAgent: { type: "varchar", nullable: true },
+  userId: { type: "bigint", nullable: true },
+  userIp: { type: "varchar", nullable: true },
+})
+
+/**
+ * `system_login_log` —— 登录日志。
+ *
+ * `result` 是**整数**（0 = 成功，见字典 `system_login_result`），不是布尔：
+ * 契约 `MODEL:loginLog` 的 `status` 参数用 `STATE_SWITCH` 把它映射成
+ * 「true → `= 0`、false → `> 0`」（`/root/wt-probe/logger/p3.py` 实测：
+ * `status=true` 回 989 行、`false` 回 118 行，两者之和 = 该租户总行数）。
+ */
+export const LoginLog = defineEntity("LoginLog", "system_login_log", [
+  ...BASE_AUDIT,
+  TENANT,
+  LOGICAL_DELETED,
+], {
+  logType: { type: "integer" },
+  requestMethod: { type: "varchar", nullable: true },
+  requestUrl: { type: "varchar", nullable: true },
+  result: { type: "integer" },
+  traceId: { type: "varchar", nullable: true },
+  userAgent: { type: "varchar", nullable: true },
+  userIp: { type: "varchar", nullable: true },
+  username: { type: "varchar", nullable: true },
+  userId: { type: "bigint", nullable: true },
+})
+
+/** `infra_api_access_log` —— API 访问日志（`begin_time` / `end_time` / `duration` 都是必填）。 */
+export const ApiAccessLog = defineEntity("ApiAccessLog", "infra_api_access_log", [
+  ...BASE_AUDIT,
+  TENANT,
+  LOGICAL_DELETED,
+], {
+  applicationName: { type: "varchar" },
+  beginTime: { type: "varchar" },
+  duration: { type: "integer" },
+  endTime: { type: "varchar" },
+  operateModule: { type: "varchar", nullable: true },
+  operateName: { type: "varchar", nullable: true },
+  operateType: { type: "integer", nullable: true },
+  requestMethod: { type: "varchar", nullable: true },
+  requestParams: { type: "varchar", nullable: true },
+  requestUrl: { type: "varchar", nullable: true },
+  responseBody: { type: "varchar", nullable: true },
+  resultCode: { type: "integer" },
+  resultMsg: { type: "varchar", nullable: true },
+  traceId: { type: "varchar", nullable: true },
+  userAgent: { type: "varchar", nullable: true },
+  userIp: { type: "varchar", nullable: true },
+  userId: { type: "bigint", nullable: true },
+})
+
+/**
+ * `infra_api_error_log` —— API 错误日志。
+ *
+ * `processStatus` 是「处理状态」：`0` 未处理、非 0 已处理（`PUT /update-status` 写它，
+ * 第二次调用回 `1001002001 API 错误日志已处理`）。`processTime` / `processUserId`
+ * 可空 —— 未处理的行两列都是 `NULL`。
+ */
+export const ApiErrorLog = defineEntity("ApiErrorLog", "infra_api_error_log", [
+  ...BASE_AUDIT,
+  TENANT,
+  LOGICAL_DELETED,
+], {
+  applicationName: { type: "varchar" },
+  exceptionClassName: { type: "varchar" },
+  exceptionFileName: { type: "varchar" },
+  exceptionLineNumber: { type: "integer" },
+  exceptionMessage: { type: "varchar" },
+  exceptionMethodName: { type: "varchar" },
+  exceptionName: { type: "varchar" },
+  exceptionRootCauseMessage: { type: "varchar" },
+  exceptionStackTrace: { type: "varchar" },
+  exceptionTime: { type: "varchar" },
+  processStatus: { type: "integer" },
+  processTime: { type: "varchar", nullable: true },
+  processUserId: { type: "bigint", nullable: true },
+  requestMethod: { type: "varchar", nullable: true },
+  requestParams: { type: "varchar" },
+  requestUrl: { type: "varchar", nullable: true },
+  traceId: { type: "varchar", nullable: true },
+  userAgent: { type: "varchar", nullable: true },
+  userIp: { type: "varchar", nullable: true },
+  userId: { type: "bigint", nullable: true },
+})
+
+/**
+ * `system_user_message` —— 站内信（`system/message` 的主表）。
+ *
+ * ## 为什么 `readStatus` 与 `readTime` 两个都得声明
+ *
+ * Kotlin 实体上**两个都在**（`readStatus: Boolean` + `readTime: LocalDateTime?`），
+ * 而迁移链把 `read_status` 删掉之后没加回来（`V1000.313890272.20260711135422` /
+ * `…152744` 两条 `DROP COLUMN IF EXISTS`），于是 JVM 基线在干净库上
+ * `GET /system/user-message/list` 直接 500（`column tb_1_.read_status does not exist`）。
+ * 那处漂移已由 `V20261206_100000__restore_message_read_and_publish_status.sql`
+ * 补回，所以这里照实体声明两列 —— 不要因为「查询判据用的是 `readTime`」就把
+ * `readStatus` 省掉：省掉之后 `/list` 与 `/get` 的响应会少一个键与一个 `*_dictText`。
+ *
+ * ## `params` 为什么是 `varchar`
+ *
+ * `Map<String, String>` + `@Serialized`（PG `jsonb`）。与 `SystemRole.dataScopeDeptIds` /
+ * `SmsTemplate.params` 同一处置：读侧要把原文交给 service 自己解析，写侧要自己拼
+ * 字面量；声明成 `simple-json` 会在写入前再 `JSON.stringify` 一次，得到双重编码。
+ *
+ * ## `userId` 是可空列，不是必填关联
+ *
+ * 迁移建的是 `user_id BIGINT`（**没有** NOT NULL），Kotlin 上的 `inputNotNull = true`
+ * 只是 Jimmer 的草稿语义，不落 DDL。声明成 `nullable: true` 才不会在
+ * 「按 `source_id` 反查一条没有接收人的历史行」时读成 `undefined` 崩在 `idTextOf()`。
+ */
+export const UserMessage = defineEntity("UserMessage", "system_user_message", [
+  ...BASE_AUDIT,
+  TENANT,
+], {
+  content: { type: "varchar", nullable: true },
+  readStatus: { type: "boolean" },
+  readTime: { type: "varchar", nullable: true },
+  sourceId: { type: "bigint", nullable: true },
+  title: { type: "varchar", nullable: true },
+  type: { type: "varchar" },
+  urgentStatus: { type: "varchar", nullable: true },
+  params: { type: "varchar", nullable: true },
+  userId: { type: "bigint", nullable: true },
+})
+
+/**
+ * `system_notify_template` —— 通知模板（`sendNotify` 与公告发布的渲染源）。
+ *
+ * ## 真库里有两列「契约里没有、但 NOT NULL」
+ *
+ * `\d system_notify_template` 实测：`name TEXT NOT NULL`、`type INTEGER NOT NULL`
+ * （`type` 是历史遗留列，`V1000.313890272.20260715120212` 里被 `DROP COLUMN` 过
+ * ——**但那条迁移在交付库上没跑到那一版**，因为 `V20260715_191500` 的
+ * `INSERT … ON CONFLICT` 用的是旧列集合）。
+ *
+ * 后果是用户可见的：`POST /system/notify-template/create {"code":"t","content":"c","status":0}`
+ * 在 JVM 上**先过契约校验**（校验里 `name` 是 `required: false`，因为
+ * `V…130148` 把 `name` 的 NOT NULL 摘掉了），然后落库撞
+ * `null value in column "type" violates not-null constraint` → `500 Jimmer ExecutionException`。
+ * TS 侧不复刻这个 500（我们照契约校验，`type`/`nickname` 不在契约里所以不写这一列），
+ * 但必须声明它们才能让 `insert` 端口拼出完整列集合 —— 不声明就永远插不进去。
+ * 台账「有意偏离」已记账。
+ *
+ * `params` 是 `List<String>`（不是 `UserMessage.params` 那个 `Map`），同一处置：
+ * `varchar` 存原文。
+ */
+export const NotifyTemplate = defineEntity("NotifyTemplate", "system_notify_template", [
+  ...BASE_AUDIT,
+], {
+  code: { type: "varchar" },
+  content: { type: "varchar" },
+  name: { type: "varchar", nullable: true },
+  remark: { type: "varchar", nullable: true },
+  status: { type: "integer" },
+  params: { type: "varchar", nullable: true },
+  /** 历史遗留列（契约里没有），NOT NULL —— 不声明就插不进任何一行。 */
+  type: { type: "integer" },
+  nickname: { type: "varchar", nullable: true },
+})
+
+/**
+ * `system_notice` —— 通知公告。
+ *
+ * ## `publishStatus` 与 `publishedTime` 是**两列**
+ *
+ * Kotlin 上 `publishStatus: String`（字典 `system_notice_publish_status`，`"0"`/`"1"`）
+ * 与 `publishedTime: LocalDateTime?` 并存。契约里 `publishStatus` 的参数名绑的是
+ * **`publishedTime`**（`operator: STATE_SWITCH`，`0 → IS_NULL`、`1 → IS_NOT_NULL`）
+ * —— 那是筛选口径，不是列。所以两者都要声明。
+ *
+ * `publish_status` 这一列同样被迁移链漏建（PG 侧从未 `CREATE`），已由
+ * `V20261206_100000__restore_message_read_and_publish_status.sql` 补回。
+ *
+ * ## `system_notice_scope` 不进本清单
+ *
+ * 接收范围三张关联（`users` / `depts` / `roles`）在 Kotlin 上是 `@ManyToMany` +
+ * `@JoinTable(system_notice_scope)`，边表的 `scope_type ∈ {notice_user, notice_dept,
+ * notice_role}`。本仓不声明 TypeORM `relations`，边表也不建模型（`id` 是
+ * `nextval` 序列主键，但语义上是「三列联合唯一」，走 `insertsIn` / `deletesIn`
+ * 描述符端口即可）。
+ */
+export const Notice = defineEntity("Notice", "system_notice", [
+  ...BASE_AUDIT,
+  TENANT,
+], {
+  content: { type: "varchar", nullable: true },
+  endTime: { type: "varchar", nullable: true },
+  level: { type: "varchar", nullable: true },
+  messageType: { type: "varchar" },
+  publishStatus: { type: "varchar" },
+  publishedTime: { type: "varchar", nullable: true },
+  publisherDept: { type: "varchar", nullable: true },
+  startTime: { type: "varchar", nullable: true },
+  title: { type: "varchar" },
+})
+
+/**
+ * `system_notice_scope` —— 公告的接收范围边表。
+ *
+ * 三列联合唯一（`uk_notice_scope`），但**主键是 `id` 的序列**，所以它能建出
+ * ts-grm 模型（单 `idKey`）。仍然不建：`id` 是 `nextval(...)` 生成的、不在
+ * 属性集合里，而 `saveModel` 的 INSERT 要求主键有值。读写都走
+ * `insertsIn` / `deletesIn` 的描述符端口。
+ *
+ * `scope_type` 只有三个取值：`notice_user` / `notice_dept` / `notice_role`。
+ * ↑ 写成常量而不是枚举：值要能进 `runtime_resource.definition` 的 JSON
+ * （枚举在那边是 `undefined`）。
+ */
+export const NoticeScope = defineEntity("NoticeScope", "system_notice_scope", [
+  SNOWFLAKE_ID,
+  // `create_time` / `deleted` 的列定义与这两个 trait 逐字相同，所以**必须**用 trait
+  // 声明，不能写成自有列：`descriptorOf()` 会按定义把它们反推回 trait（那是
+  // 「编辑器能不能关掉某个能力」的可逆性前提），而 `grmModelOfDescriptor()` 展开时
+  // 把 trait 列排在自有列之前 —— 同一列在两条路径上的位置不同，症状就是
+  // `grm.test.ts` 的「列序与声明的键序一致」变红，而列序决定 INSERT 的列序。
+  CREATE_TIME,
+  LOGICAL_DELETED,
+], {
+  noticeId: { type: "bigint" },
+  scopeType: { type: "varchar" },
+  scopeId: { type: "bigint" },
+  // `creator` / `updater` 在这张表上是 **`varchar(64)`**（`\d system_notice_scope`
+  // 实测），不是 `bigint` —— 所以它们**不能**套 `AUDIT_STAFF`，套了就会把这张表
+  // 变成「审计列的类型是 bigint」，而 `insertsIn` 绑一个用户编号字符串进去在 PG 上
+  // 会以 `column "creator" is of type character varying but expression is of type bigint`
+  // 失败（不是静默，但报错点在那条 INSERT 的生成处，看不出根因是 trait 选错了）。
+  creator: { type: "varchar", nullable: true },
+  updater: { type: "varchar", nullable: true },
+  // `update_time` **NOT NULL 且有 `CURRENT_TIMESTAMP` 默认**，与 `UPDATE_TIME`
+  // trait 的「updateTime 可空」不同 —— 显式声明，让「这张表没有可空的审计列」成为
+  // 声明本身，而不是靠 trait 名去猜。
+  updateTime: { type: "varchar" },
+  tenantId: { type: "bigint" },
+  deletedTime: { type: "varchar" },
+})
+
+
 export const SYSTEM_ENTITIES = [
   SystemDept,
   SystemUser,
@@ -505,6 +774,14 @@ export const SYSTEM_ENTITIES = [
   SmsTemplate,
   SmsLog,
   AuthSmsCode,
+  OperateLog,
+  LoginLog,
+  ApiAccessLog,
+  ApiErrorLog,
+  UserMessage,
+  NotifyTemplate,
+  Notice,
+  NoticeScope,
 ] as const
 
 /**

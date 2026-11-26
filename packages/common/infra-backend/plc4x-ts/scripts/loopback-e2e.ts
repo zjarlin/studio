@@ -8,7 +8,7 @@
  * 这里起一个**本机 Modbus TCP 从站**（holding 0..N 存 0x1000+index），然后按生产路径读它。
  * 它验证的是「传输层 + 连接层在真 socket 上闭合」，**不代表任何真实 PLC 会这样应答**。
  *
- * 运行：`bun studio/packages/common/plc4x-ts/scripts/loopback-e2e.ts`
+ * 运行：`bun studio/packages/common/infra-backend/plc4x-ts/scripts/loopback-e2e.ts`
  */
 import * as net from "node:net"
 

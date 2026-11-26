@@ -22,7 +22,7 @@
 
   「物联网」目录的 URL 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住
   （一个目录只钉一处）。字段清单见
-  `studio/packages/common/permission-meta/frontend/catalog/meta-fields.ts`。
+  `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
 - `iot/plugin/index` 没写 `path`，由文件位置推导：去掉结尾 `index` → `/iot/plugin`。
 - 插件详情必须 `hidden: true`：它不是列表页的第二份入口，只能从行内「查看」跳入。
 
@@ -65,7 +65,7 @@ frontend/views/iot-driver-binding/           生成后固化的连接配置页�
   某天别的包要用健康标签，先在包内加 `public.ts`，而不是让对方伸手进来。
 - 依赖只声明 `peerDependencies`（`vue`、`vue-router`、`element-plus`、`@zjarlin/ui-kit`），
   不自带 `node_modules`。注意**没有** `@ui-kit/system-services`：本包不走系统服务的
-  实体 CRUD 客户端，全部接口都直接 `@ui-kit/http`（`IotDriverBinding` 那 4 个读接口也是手写的）。
+  实体 CRUD 客户端，全部接口都写在 `shared/api.ts`，经容器里的 `HOST_REQUEST_CLIENT` 发出（`IotDriverBinding` 那 4 个读接口也是手写的）。
 - 宿主别名 `@iot-driver` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见

@@ -163,7 +163,7 @@
 | `packages/biz/scada-symbols/frontend/graphics/symbol-editor/vue-symbol-compiler.mjs`                 | 单文件 JS/CSS Vue SFC，只接受 Vue/ECharts 导入     | TS、多文件依赖、资源与声明依赖解析、文件级诊断           |
 | `packages/biz/scada-symbols/frontend/graphics/symbol-editor/SymbolHtmlEditor.vue`                    | 单段源码编辑、预览、保存                           | 组件源码包编辑与子组件独立预览                           |
 | `packages/biz/scada-widgets/frontend/graphics/symbol-components.mjs`                                 | 注册宿主构建期组件，资产保存组件键                 | 数据库源码资产的加载与版本管理，不能仅扩充注册表代替入库 |
-| `packages/common/canvas-kernel/frontend/core/ComponentLayer.vue`                                | 可信构建期组件的原生绘制与 DOM 回退                | 数据库组件的执行边界和接入，需独立验证                   |
+| `packages/common/components/canvas-kernel/frontend/core/ComponentLayer.vue`                                | 可信构建期组件的原生绘制与 DOM 回退                | 数据库组件的执行边界和接入，需独立验证                   |
 | `lib/biz/iot/iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/ScadaAssetValidation.kt` | 校验单份 `html.vueSource` 与编译后的 `html.source` | 文件集、入口、依赖及版本的前后端一致校验                 |
 
 现有资产受单条总字节边界约束；源码包、资源和编译产物的存储布局与体积策略需在实现设计中明确，不能默默截断源码。数据库具体表结构、编译部署位置和依赖打包方式尚未选定，本次不锁死技术实现。
@@ -213,7 +213,7 @@
 
 `SymbolHtmlEditor` 已增加「多文件 Vue 组件」模式；旧 HTML/SVG/单文件 Vue 路径保留。多文件编辑器提供文件标签、新增/删除、入口选择、独立子组件预览、标签与数值样例输入；编译器与 TypeScript 按需加载。错误草稿保留上次成功 iframe，保存动作总是重新编译正式入口，失败不返回载荷。`symbol-draft` 与 HTML 模型将文件集存入 `content.html.sourcePackage`，编译 HTML 仍为 `content.html.source`，重开克隆文件集且保留端口与信号。
 
-纯契约已下沉到 `packages/common/canvas-kernel/frontend/template/source-package.mjs`，工坊与内核共享唯一 JS 校验；未知键显式拒绝。实际后端总资产边界为 **4 MiB**，前端按源码包保存载荷的 JSON UTF-8 字节检查，不扩大服务器限额。
+纯契约已下沉到 `packages/common/components/canvas-kernel/frontend/template/source-package.mjs`，工坊与内核共享唯一 JS 校验；未知键显式拒绝。实际后端总资产边界为 **4 MiB**，前端按源码包保存载荷的 JSON UTF-8 字节检查，不扩大服务器限额。
 
 新增 `ui/scripts/verify-code-in-database.mjs`：构建生产模式的工坊夹具、启动静态预览，再用真实 Chrome 输入编辑源码，验证包保存载荷与重开、子组件预览、样例输入、CSS、失败保留预览与拒绝保存、卸载 iframe。证据输出在 `ui/artifacts/code-in-database/`。该夹具只作内存保存，不连接数据库；也不宣称原生 canvas 绘制已通过。
 

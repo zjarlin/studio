@@ -223,7 +223,7 @@ describe('同进程多份内存库互不顶替', () => {
 
   test('不给句柄：报错点名该给什么，不自己造空库', async () => {
     const root = new Context()
-    // 不传 `sqlJsDatabase`：驱动必须**拒绝**而不是默默建一个空库。
+    // 不传 `sqlJsDatabase` / `sqlJs`：驱动必须**拒绝**而不是默默建一个空库。
     // 造空库的后果是「迁移跑的库」与「业务读写的库」变成两份（业务表 no such table），
     // 而两份库各自都自洽，极难定位。
     const fiber = await root.plugin(Db, { driver: 'sqljs', options: {} })
@@ -232,7 +232,7 @@ describe('同进程多份内存库互不顶替', () => {
       db.registerModels('probe', [SystemPostProbe])
       await db.ready()
       // `connection()` 是同步的（惰性建池），所以这里用 `toThrow` 而不是 rejects。
-      expect(() => db.connection()).toThrow(/缺内存库句柄/)
+      expect(() => db.connection()).toThrow(/缺建库能力/)
     } finally {
       await fiber.dispose()
     }

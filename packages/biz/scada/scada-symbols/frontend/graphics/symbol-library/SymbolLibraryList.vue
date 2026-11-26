@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import CardMatrix from '@ui-kit/components/high-level/card-matrix/CardMatrix.vue'
 import ContentCard from '@ui-kit/components/high-level/content-card/ContentCard.vue'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'

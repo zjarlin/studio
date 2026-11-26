@@ -1,5 +1,7 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
+// 租户头名取自平台线协议：入站侧（`system-auth` 的 `parseTenantHeaders`）读的是同一个符号。
+import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http/shared'
 import {
   normalizeChatOptions,
   normalizeConversationPage,
@@ -44,9 +46,9 @@ const authHeaders = (): Record<string, string> => {
   const token = getAccessToken()
   if (token) headers.Authorization = `Bearer ${token}`
   const tenantId = getTenantId()
-  if (tenantId) headers['tenant-id'] = String(tenantId)
+  if (tenantId) headers[TENANT_HEADER] = String(tenantId)
   const visitTenantId = getVisitTenantId()
-  if (visitTenantId) headers['visit-tenant-id'] = String(visitTenantId)
+  if (visitTenantId) headers[VISIT_TENANT_HEADER] = String(visitTenantId)
   return headers
 }
 

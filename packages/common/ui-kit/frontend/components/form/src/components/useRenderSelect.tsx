@@ -1,7 +1,9 @@
-import { FormSchema } from '../../../../types/schema'
-import { ComponentOptions } from '../../../../types/schema'
+// 表单 schema 类型住在 `@zjarlin/ui-foundation/types/schema`；原先这条相对路径指向
+// ui-kit 迁走前的 `frontend/types/schema.ts`，搬家后一直悬空（tsc 只在 include 到它时
+// 才报错，页面构建因为 isolatedModules 与 any 边界静默放过）。
+import type { ComponentOptions, FormSchema } from '@zjarlin/ui-foundation/types/schema'
 import { ElOption, ElOptionGroup } from 'element-plus'
-import { getSlot } from '../../../../utils/tsxHelper'
+import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
 import { Slots } from 'vue'
 
 export const useRenderSelect = (slots: Slots) => {

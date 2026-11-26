@@ -45,7 +45,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { useDictStore } from '@ui-kit/host'
+import { useDictStore } from '@zjarlin/system-dict-ui/dict'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PropertyConversionColumns from '../modbus/PropertyConversionColumns.vue'

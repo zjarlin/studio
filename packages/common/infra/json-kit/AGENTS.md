@@ -52,9 +52,9 @@ const stored = JSON.stringify(stripJsonDirectives(input))
 
 ```bash
 # 182 容器内
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/json-kit && bun install"
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/json-kit && bun test tests"
-docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/json-kit && bun x tsc --noEmit -p tsconfig.json"
+docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/infra/json-kit && bun install"
+docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/infra/json-kit && bun test tests"
+docker exec ts-bun-dev sh -c "cd /w/studio/packages/common/infra/json-kit && bun x tsc --noEmit -p tsconfig.json"
 ```
 
 宿主消费方的回归一并跑（它们调用了本包）：
@@ -67,7 +67,7 @@ docker exec ts-bun-dev sh -c "cd /w/studio/packages/system/system-runtime-crud &
 ## 不能做的事
 
 - 不要把资源定义校验、字段类型判断、业务必填规则搬进来：本包不认识表、租户、权限。
-- 不要 import `@zjarlin/platform-http` / `@zjarlin/platform-db` / `elysia` / `vue`：
+- 不要 import `@zjarlin/platform-http` / `@zjarlin/grm-db` / `elysia` / `vue`：
   本包是零依赖的纯函数层，加依赖就失去「三边都能用」的唯一价值。
 - 不要为了「统一入口」再加一层 1:1 转发包装：`parseJsonText` 本身已经是语义 API。
 - 不要在功能文件里保留第二份 `parseJson` / `cleanJson` / `isObject`：

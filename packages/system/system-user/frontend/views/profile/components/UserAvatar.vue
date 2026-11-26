@@ -13,13 +13,13 @@
 <script lang="ts" setup>
 
 
-import { propTypes } from '@ui-kit/utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { useUserStore } from '@ui-kit/host'
 import { CropperAvatar } from '@ui-kit/components/cropper'
 import { useUpload, type UploadResponse } from '@ui-kit/components/upload-file/src/useUpload'
 import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
+import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { profile } = resolveSystemServices()
 

@@ -4,7 +4,7 @@
  */
 declare module 'virtual:page-catalog' {
     import type { Component } from 'vue'
-    export const catalog: import('@studio/common/infra-ui/permission-meta/frontend/menu-catalog').MenuCatalog
+    export const catalog: import('@zjarlin/permission-meta/menu-catalog').MenuCatalog
     export const pages: Record<string, () => Promise<{ default: Component }>>
 }
 // `virtual:layout-plugins` 与 `virtual:cordis-plugins` 的声明在

@@ -2,8 +2,8 @@
 import { computed, defineComponent, onMounted, PropType, ref, unref, watch } from 'vue'
 import { ElCol, ElForm, ElFormItem, ElRow, ElTooltip } from 'element-plus'
 import { componentMap } from './componentMap'
-import { propTypes } from '../../../utils/propTypes'
-import { getSlot } from '../../../utils/tsxHelper'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
+import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
 import {
   initModel,
   setComponentProps,
@@ -18,7 +18,7 @@ import { useRenderCheckbox } from './components/useRenderCheckbox'
 import { set } from 'lodash-es'
 import { FormProps } from './types'
 import { Icon } from '../../icon'
-import { FormSchema, FormSetPropsType } from '../../../types/schema'
+import type { FormSchema, FormSetPropsType } from '@zjarlin/ui-foundation/types/schema'
 
 
 const prefixCls = 'ui-form'

@@ -119,7 +119,7 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 
 ```bash
 # 纯逻辑单测（零依赖，不含 DOM）
-node --test studio/packages/common/finder/tests/columns.test.mjs
+node --test studio/packages/common/components/finder/tests/columns.test.mjs
 ```
 
 组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && npm run typecheck && npm run build`。

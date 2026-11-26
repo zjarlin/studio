@@ -25,6 +25,8 @@
 </template>
 <script lang="ts" setup>
 import { appConfig, getAccessToken, getTenantId } from '@ui-kit/host'
+// 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），与入站侧同一符号。
+import { TENANT_HEADER } from '@zjarlin/platform-http/shared'
 
 defineOptions({ name: 'PluginImportForm' })
 
@@ -56,7 +58,7 @@ const submitForm = async () => {
   // 提交请求
   uploadHeaders.value = {
     Authorization: 'Bearer ' + getAccessToken(),
-    'tenant-id': getTenantId()
+    [TENANT_HEADER]: getTenantId()
   }
   formLoading.value = true
   uploadRef.value!.submit()

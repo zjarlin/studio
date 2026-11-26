@@ -38,6 +38,11 @@ const meta = (extra: string, name = '巡检路线') => `v-meta="{ name: '${name}
 describe('字段注册表：内置表不是白名单', () => {
   it('内置字段有名有类型有作用域，且 mobileScreen 是页面级布尔', () => {
     expect(BUILTIN_META_FIELDS.mobileScreen).toMatchObject({ type: 'boolean', scope: ['page'] })
+    expect(BUILTIN_META_FIELDS.layout).toMatchObject({
+      type: 'string',
+      scope: ['page'],
+      values: ['admin', 'mobile', 'fullscreen'],
+    })
     expect(BUILTIN_META_FIELDS.name?.type).toBe('string')
     expect(BUILTIN_META_FIELDS.order?.type).toBe('number')
     // 归属：icon / order 以后端菜单配置为准，v-meta 只作首扫默认值。
@@ -170,5 +175,52 @@ describe('目录 URL 钉在源码里：只钉一处，冲突就失败', () => {
     expect(() => host({ 'Repair/a/index.vue': page(meta("parentName: '/Repair'")) })).toThrow(
       /parentName 是另一个节点的中文名/,
     )
+  })
+})
+
+describe('layout：选壳声明 → 菜单声明', () => {
+  const pageOf = (catalog: { menus: readonly { name: string; type: number; layout?: string }[] }, name: string) =>
+    catalog.menus.find((menu) => menu.name === name)
+
+  it('三个合法字面量原样落到声明上；不写就是 admin', () => {
+    const catalog = host({
+      'Cockpit/main/index.vue': page(
+        meta("parentName: '驾驶舱', parent: '/cockpit', path: '/cockpit/main', layout: 'fullscreen'", '大屏驾驶舱'),
+      ),
+      'Field/task/index.vue': page(meta("parentName: '现场作业', parent: '/field', layout: 'mobile'", '现场任务')),
+      'System/plain/index.vue': page(meta("parentName: '系统', parent: '/system'", '普通页')),
+    })
+    expect(pageOf(catalog, '大屏驾驶舱')?.layout).toBe('fullscreen')
+    expect(pageOf(catalog, '现场任务')?.layout).toBe('mobile')
+    expect(pageOf(catalog, '普通页')?.layout).toBe('admin')
+  })
+
+  it('`mobileScreen: true` 是 `layout: mobile` 的旧写法：采集时归一到 layout', () => {
+    const catalog = host({
+      'Field/legacy/index.vue': page(meta("parentName: '现场作业', parent: '/field', mobileScreen: true", '旧写法页')),
+    })
+    const legacy = pageOf(catalog, '旧写法页')
+    expect(legacy?.layout).toBe('mobile')
+    // 旧字段照旧输出，读它的页面（页签 / 第三方包）不受影响。
+    expect((legacy as { mobileScreen?: boolean }).mobileScreen).toBe(true)
+  })
+
+  it('目录恒为 admin：目录没有自己的视口，写了 layout 也不生效', () => {
+    const catalog = host({
+      'Cockpit/main/index.vue': page(
+        meta("parentName: '驾驶舱', parent: '/cockpit', layout: 'fullscreen'", '大屏驾驶舱'),
+      ),
+    })
+    expect(catalog.menus.find((menu) => menu.type === 1)?.layout).toBe('admin')
+  })
+
+  it('写错字面量在构建期就失败：`string` 字段不再是「什么都收」', () => {
+    expect(() =>
+      host({
+        'Cockpit/main/index.vue': page(
+          meta("parentName: '驾驶舱', parent: '/cockpit', layout: 'fulscreen'", '大屏驾驶舱'),
+        ),
+      }),
+    ).toThrow(/只能写 'admin' \/ 'mobile' \/ 'fullscreen'/)
   })
 })

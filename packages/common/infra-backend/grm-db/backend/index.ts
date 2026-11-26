@@ -4,7 +4,17 @@ import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
 import { classifyDatabaseError, classifyDbWriteFailureOf } from './errors.ts'
 import { z } from 'zod'
-import type { DbConnectOptions, DbConnection, DbDialect, DbDriver, DbOpenContext, DbSession } from './contract.ts'
+import type {
+  DbConnectOptions,
+  DbConnection,
+  DbDialect,
+  DbDriver,
+  DbOpenContext,
+  OrmSession,
+  SqliteFileReader,
+  SqliteFileWriter,
+  SqlJsModule,
+} from './contract.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
@@ -26,6 +36,7 @@ export type {
   DbDriver,
   DbOpenContext,
   DbSession,
+  OrmSession,
   PlaceholderStyle,
   WriteStatement,
 } from './contract.ts'
@@ -41,6 +52,46 @@ export {
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
+/*
+ * `save` 一族：把「一次写」做成与上游 `SqlClient.save` 同形的一个入口。
+ *
+ * 它原先住在 `@zjarlin/grm-db`（一个只依赖本包的过渡包）。2026-12-06 并进来：
+ * 那个包的全部代码只用到本包的 `Db` / `DbStrategy` / `placeholderOf`，而它的
+ * `planOfModel()` 与 `write.ts` 的 `createWriteExecutor()` 是同一套元数据反查。
+ * 分居两个包时「按模型写」有两条实现（`saveModel` 与 `writes()`），谁改谁不知道。
+ *
+ * 上游 `@ts-grm/sql` 的 `save()` 落地后，`save/one.ts` 会退化成转交；
+ * `saveModel` / `saveNamed` 两条按模型/按名字的入口继续存在（上游只有 Input DTO 入口）。
+ */
+export {
+  save,
+  saveOnSession,
+  saveModel,
+  saveModelOnSession,
+  saveNamed,
+  saveNamedOnSession,
+} from './save/index.ts'
+export type {
+  SaveConnectionPort,
+  SaveDbPort,
+  SaveManyResult,
+  SaveNamed,
+  SaveNamedPort,
+  SaveNamedSessionPort,
+  SaveOneResult,
+  UpstreamSaveSignature,
+} from './save/index.ts'
+export { saveOne, saveOneWithPlan, planOf, planOfModel } from './save/index.ts'
+export type {
+  EntityPlan,
+  WriteFieldPlan,
+  RootSaveMode,
+  SaveExecutor,
+  SaveManyWithViewResult,
+  SaveOptions,
+  SaveResult,
+  SaveWithViewResult,
+} from './save/index.ts'
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort, readPortOfSession } from './read.ts'
 export type { ReadPort } from './read.ts'
@@ -69,8 +120,15 @@ export type {
   QueryPredicateBuilder,
   QueryRangeOptions,
 } from './query.ts'
-export type { SqlJsDatabase, SqlJsStatement } from './driver/sqljs.ts'
-export { sqljsDriver } from './driver/sqljs.ts'
+export type {
+  DbQueryResult,
+  SqliteFileReader,
+  SqliteFileWriter,
+  SqlJsDatabase,
+  SqlJsModule,
+  SqlJsStatement,
+} from './contract.ts'
+export { readSqliteDatabaseBytes, sqljsDriver } from './driver/sqljs.ts'
 export { textOf, textColumnOf } from './text.ts'
 export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
 export { renderFilter, renderFilters } from './filter.ts'
@@ -159,6 +217,24 @@ export const Config = z.object({
           columns: z.record(z.string(), z.record(z.string(), z.string())).optional(),
         })
         .optional(),
+      /**
+       * sql.js 用：**建库工厂**（宿主的 `initSqlJs()` 结果）。
+       *
+       * 必须是 schema 成员而不是「顺手塞进来的额外键」：zod 的 `.object()` 默认
+       * **剥掉**未声明的键，所以漏声明的后果不是类型报错，而是「宿主明明传了
+       * `location`，驱动那边看到的是 `undefined`」—— 症状是「写进去了、重启就没了」。
+       * 实测过这条：`registerGrmModels({ connect: { location, sqlJs } })` 一度静默
+       * 丢掉全部三个文件端口，落盘变成空操作。
+       */
+      sqlJs: z.custom<SqlJsModule>().optional(),
+      /** sql.js 用：起始字节（宿主先读文件，驱动同步建库）。 */
+      databaseBytes: z.custom<Uint8Array>().optional(),
+      /** sql.js 用：内存库落盘位置；与 `persistWriter` / `fileReader` 成对。 */
+      location: z.string().optional(),
+      /** sql.js 用：原子写回文件的端口。 */
+      persistWriter: z.custom<SqliteFileWriter>().optional(),
+      /** sql.js 用：读回起始字节的端口。 */
+      fileReader: z.custom<SqliteFileReader>().optional(),
     })
     .prefault({}),
 })
@@ -222,6 +298,17 @@ export class Db extends Service {
   private drivers = new Map<string, DriverEntry[]>()
   private models = new Map<string, AnyModel[]>()
   private connections = new Map<string, DbConnection>()
+  /**
+   * 由**外部**开好、交给本服务借用的连接名（{@link useConnection}）。
+   *
+   * 借来的连接不归 `Db` 关闭：卸载或换驱动时只丢引用，`close()` 由开它的人负责。
+   * 反过来的症状是「启动门禁跑完就把业务池关了」——`prepareBusinessConnection()`
+   * 临时装一个 `Db`、`finally` 里 `dispose()`，之后 `createApp()` 还要用同一条连接，
+   * 于是第一条业务查询报 `Cannot use a pool after calling end on the pool`，
+   * 而堆栈落在 pg 里，看着像连接池配置问题。所有权因此必须显式记账，
+   * 不能靠「谁调了 close 谁有理」。
+   */
+  private borrowed = new Set<string>()
   private clients = new Map<string, SqlClient>()
   private setups: FilterSetup[] = []
   private filters: GlobalFilterManager | undefined
@@ -273,8 +360,14 @@ export class Db extends Service {
     this.drivers.set('sqljs', [{ driver: sqljsDriver, owner: undefined }])
 
     ctx.effect(() => () => {
-      for (const connection of this.connections.values()) void connection.close()
+      for (const [name, connection] of this.connections) {
+        // 借来的连接归开它的人（见 `borrowed`）：这里关掉会让宿主手里的同一条连接
+        // 变成「已 end 的池」，症状出现在下一次无关的查询里。
+        if (this.borrowed.has(name)) continue
+        void connection.close()
+      }
       this.connections.clear()
+      this.borrowed.clear()
       this.clients.clear()
     })
   }
@@ -319,8 +412,10 @@ export class Db extends Service {
    */
   private invalidate(name: string): void {
     const connection = this.connections.get(name)
-    if (connection) void connection.close()
+    // 借来的连接不在这里关（理由见 `borrowed`），只丢引用。
+    if (connection && !this.borrowed.has(name)) void connection.close()
     this.connections.delete(name)
+    this.borrowed.delete(name)
     this.clients.delete(name)
     this.stale = true
   }
@@ -460,6 +555,71 @@ export class Db extends Service {
   }
 
   /**
+   * 接管一条**已经开好**的连接。
+   *
+   * 宿主必须在迁移之前就有一条连接（迁移引擎要用它证明「升级后的库连得上」，
+   * 而那时还没有模型），但 `Db` 又是唯一该持有连接的地方。所以由宿主开连接、
+   * 交给这里缓存：之后 `client()` / `writes()` / `dialect()` 都用这一条，
+   * 不会再建第二个池或第二份内存库。
+   *
+   * 同名只能接管一次：重复接管要么是装配写了两遍（应当报错），要么是宿主在
+   * 悄悄换库（那会让已经拿过客户端的调用方指向旧连接）。
+   *
+   * ## 连接所有权是**借**，不是「交给」
+   *
+   * 接管之后 `Db` 只借不占：本服务的 fiber 卸载、驱动换掉、模型全摘，都**不会**
+   * `close()` 这条连接。理由是调用方的实际形状 —— 生产启动的次序是
+   * `migrate → connect → prepare → listen`，`prepare`（管理员口令门禁）临时装一个
+   * `Db` 并在 `finally` 里 `dispose()`，接着 `listen` 阶段 `createApp()` 要用**同一条**
+   * 连接。若借来的连接在 `dispose()` 里被关掉，第一条业务查询会报
+   * `Cannot use a pool after calling end on the pool`，堆栈落在 pg 内部，
+   * 看起来像连接池参数问题（实测于把 `prepare` 改成接管之后）。
+   *
+   * 所以 `close()` 永远由开连接的那一方负责；`Db` 只保证自己不再用。
+   */
+  useConnection(connection: DbConnection): void {
+    const name = connection.driver
+    const existing = this.connections.get(name)
+    if (existing !== undefined) {
+      if (existing === connection) return
+      throw new Error(
+        `grm-db: 驱动 "${name}" 已经有一条连接，不能再用另一条顶替。`
+        + '装配处只该调用一次 useConnection()；换库请重新装整个应用。',
+      )
+    }
+    // 命名覆盖（`SystemConfig.key → config_key`）是**本服务**的建模事实，不是连接的：
+    // 宿主建那条连接时手上还没有模型描述符，所以覆盖一定不在它身上。借进来时补一层
+    // 视图（共享同一个池 / 同一份内存库，只换标识符策略），否则生成的 SQL 会退回
+    // 默认规则 —— 实测症状是 `/infra/config/page` 直接 500：
+    // `no such column: tb_1_.key`，而真表列名是 `config_key`。
+    this.connections.set(name, this.withNamingOf(connection))
+    this.borrowed.add(name)
+    this.stale = true
+  }
+
+  /**
+   * 给一条连接套上本服务配置的命名覆盖。
+   *
+   * `config.options.naming` 缺席 = 全是默认规则（绝大多数宿主），此时**原样返回**
+   * 同一个对象：多造一层视图没有收益，反而会让「两处必须是同一个连接」这条判据失效。
+   *
+   * 驱动没实现 `withNaming` 时抛装配错误而不是静默退回默认命名 —— 后者会让例外列
+   * 在查询里凭空变成另一个名字，而错误发生在第一条业务查询上，堆栈落在 SQL 生成里。
+   */
+  private withNamingOf(connection: DbConnection): DbConnection {
+    const naming = this.config.options.naming
+    if (naming === undefined) return connection
+    if (connection.withNaming === undefined) {
+      throw new Error(
+        `grm-db: 驱动 "${connection.driver}" 不支持 withNaming()，无法施加表名 / 列名覆盖。`
+        + '请让该驱动实现这个成员（共享同一份连接资源，只换标识符策略），'
+        + '或者在装配处自己按同一份覆盖建连接。',
+      )
+    }
+    return connection.withNaming(naming)
+  }
+
+  /**
    * 拿某驱动的 SqlClient。模型 / 过滤器变了会自动重建（不重建连接池）。
    *
    * 必须先 `await ready()`：`createGlobalFilterManager` 是异步的，过滤器快照只能在那一刻建立。
@@ -580,7 +740,7 @@ export class Db extends Service {
    * 与「哪个会话」是两件事，混在一位上会让「传了会话却仍在池上读」静默通过 ——
    * 而那个症状是「事务里写完立刻读，读到的是旧值」。
    */
-  readsIn<View>(session: DbSession, view: View): ReadPort<View> {
+  readsIn<View>(session: OrmSession, view: View): ReadPort<View> {
     return readPortOfSession(session, view)
   }
 
@@ -595,7 +755,7 @@ export class Db extends Service {
    * 硬在这里查一次只会让两个入口对「模型叫什么」有两种判据。
    */
   queriesIn<Row>(
-    session: DbSession,
+    session: OrmSession,
     modelName: string,
     properties: readonly string[],
   ): QueryPort<Row> {
@@ -635,11 +795,11 @@ export class Db extends Service {
   }
 
   /** 事务内同一个删除端口（语句落在 `session` 上）。 */
-  deletesIn(session: DbSession, modelName: string): DeletePort {
+  deletesIn(session: OrmSession, modelName: string): DeletePort {
     // 同 `deletes()`：不要求模型存在。
     // 命名策略与占位符风格都取**连接**的，与池上的 `deletes()` 同源 ——
     // 写死 `'numbered'` 只在「占位符恒为升序」这个巧合下成立，理由见
-    // `ts-grm-ext/backend/save.ts` 的 `executorOfSession()`。
+    // `./save/one.ts` 的 `executorOfSession()`。
     const strategy = this.connection().strategy
     const placeholder = this.connection().placeholder
     return createDeletePort(
@@ -700,7 +860,7 @@ export class Db extends Service {
    * 乐观锁必须在事务里用这一条：门禁的「事务内再读一次 → 按条件写」两步要在
    * 同一条连接上，否则读到的行与写下去的行可能来自两份快照。
    */
-  updatesIn(session: DbSession, modelName: string): UpdatePort {
+  updatesIn(session: OrmSession, modelName: string): UpdatePort {
     const strategy = this.connection().strategy
     const placeholder = this.connection().placeholder
     return createUpdatePort(
@@ -734,7 +894,7 @@ export class Db extends Service {
   }
 
   /** 事务内同一个 upsert 端口（语句落在 `session` 上）。 */
-  upsertsIn(session: DbSession, modelName: string): UpsertPort {
+  upsertsIn(session: OrmSession, modelName: string): UpsertPort {
     const strategy = this.connection().strategy
     const placeholder = this.connection().placeholder
     return createUpsertPort(
@@ -748,7 +908,7 @@ export class Db extends Service {
   }
 
   /** 事务内同一个插入端口（语句落在 `session` 上）。 */
-  insertsIn(session: DbSession, modelName: string): InsertPort {
+  insertsIn(session: OrmSession, modelName: string): InsertPort {
     const strategy = this.connection().strategy
     const placeholder = this.connection().placeholder
     return createInsertPort(
@@ -786,7 +946,7 @@ export class Db extends Service {
 
   /** 事务内同一个按描述符读的端口（语句落在 `session` 上）。 */
   selectsIn<Row = Record<string, unknown>>(
-    session: DbSession,
+    session: OrmSession,
     modelName: string,
     properties: readonly string[],
   ): SelectPort<Row> {
@@ -829,7 +989,7 @@ export class Db extends Service {
   }
 
   /** 事务内同一个分页读端口（两条语句都落在 `session` 上）。 */
-  pagesIn<Row = Record<string, unknown>>(session: DbSession, modelName: string): PagePort<Row> {
+  pagesIn<Row = Record<string, unknown>>(session: OrmSession, modelName: string): PagePort<Row> {
     // 命名策略 / 占位符风格 / 方言都取**连接**的，理由与 `deletesIn()` 相同：
     // 会话本身不携带这三样，同一个会话一定是同一个连接开的。
     const strategy = this.connection().strategy
@@ -857,7 +1017,7 @@ export class Db extends Service {
    * `run(...)`，若这里不翻译，唯一约束冲突与违反外键会原样冒到错误处理层变成 500。
    * `classifyDatabaseError` 对已翻译过的错误原样返回，嵌套 `run()` 不会二次包装。
    */
-  async transaction<T>(fn: (session: DbSession) => Promise<T>, driver?: string): Promise<T> {
+  async transaction<T>(fn: (session: OrmSession) => Promise<T>, driver?: string): Promise<T> {
     const name = driver ?? this.config.driver
     this.requireModels()
     const connection = this.connection(name)
@@ -986,6 +1146,17 @@ export class Db extends Service {
     await this.refreshFilters()
   }
 
+  /**
+   * 启动门禁：真正验证一次「能连上」。
+   *
+   * `connect()` 是同步的（`db.client()` / `dialect()` 不能变 async），池只能惰性建；
+   * 不在启动路径探测一次，配置/认证错误就要等第一条业务查询才炸。sql.js 没有远端
+   * 可连，`ping` 缺席即空操作。
+   */
+  async probe(driver?: string): Promise<void> {
+    await this.connection(driver).ping?.()
+  }
+
   /** 重新生成过滤器快照并重建客户端（模型集合变化后调用）。 */
   async refreshFilters(): Promise<void> {
     // 最后一个模型已卸载：没有可建的快照，走「作废」而不是「重建」。
@@ -1009,24 +1180,28 @@ export class Db extends Service {
 }
 
 /**
- * Cordis 服务名是 `grmDb`，不是 `db`。
+ * Cordis 服务名是 `grmDb`，**不是 `db`**。
  *
- * `platform-db` 已经占了 `db`（`static provide = "db"`，见
- * `platform-db/backend/index.ts:108`），而本轮迁移期间**两者必须同时存在**：
- * 宿主还在用 `platform-db` 的 `DbConnection`（迁移执行器、连接原语、库设置页都吃它），
- * 功能包则逐个切到 `grm-db`。
- *
- * 同名声明会撞类型：实测（`backend-ts` 的 `tsc`）
+ * 这个名字是迁移期的产物：当时 `platform-db` 占着 `db`（`static provide = "db"`），
+ * 而两个 `Db` 是不同的类（`platform-db` 的 `DbConnection` 与这里的 `Db`）。
+ * `declare module` 是**全局**合并，一个进程里只能有一个 `Context.db`，同名会撞：
  *
  * ```
- * ../studio/packages/common/grm-db/backend/index.ts(509,5):
- *   error TS2717: Subsequent property declarations must have the same type.
+ * error TS2717: Subsequent property declarations must have the same type.
  *   Property 'db' must be of type 'Db', but here has type 'Db'.
  * ```
  *
- * 两边的 `Db` 是不同的类（`platform-db` 的 `DbConnection` 与这里的 `Db`），
- * 而 `declare module` 是**全局**合并 —— 一个进程里只能有一个 `Context.db`。
- * 换名之后两边并存，迁移完成后删掉 `platform-db` 那一份即可。
+ * 2026-12-06 起 `platform-db` 已经不存在（连接原语并入 `system-database`、
+ * 词表并入 `./vocabulary.ts`），所以「撞名」这个理由本身已经消失。
+ * 但名字**不**改回 `db`：
+ *
+ * 1. `db` 太泛，`ctx.db` 读不出「这是 ts-grm 的 `Db` 服务还是某个业务包的库端口」；
+ * 2. 改名的机械成本落在所有 `Pick<Db, …>` 收窄点上（`system-post` 的
+ *    `PostDbConnection` 一类），收益是零；
+ * 3. `GRM_DB` token 与 `provide = 'grmDb'` 已经成对出现在功能包与测试里。
+ *
+ * 下面这段 `declare module` 因此留着，它现在是**唯一**的 `Context.db` 名字来源
+ * —— 没有第二份来争它了。
  */
 declare module '@deepseek-ai/cordis' {
   interface Context {

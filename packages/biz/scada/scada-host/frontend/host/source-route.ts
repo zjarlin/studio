@@ -1,4 +1,4 @@
-import type { HtmlRouteNavigator } from '@studio/common/components/canvas-kernel/frontend/core/html-router-bridge'
+import type { HtmlRouteNavigator } from '@zjarlin/canvas-kernel/core/html-router-bridge'
 import { computed, getCurrentInstance, getCurrentScope, onScopeDispose } from 'vue'
 import type { RouteLocationNormalized, Router } from 'vue-router'
 import { normalizeSourceRouteSnapshot } from './source-route.mjs'

@@ -40,7 +40,7 @@ export interface AppConfig {
 export interface DevToolsConfiguration {
     enabled?: boolean
     roles?: string[]
-    /** 拾取卡片的编辑器深链；形状由 `@ui-kit/utils/devtools` 校验，这里只透传。 */
+    /** 拾取卡片的编辑器深链；形状由 `@zjarlin/devtools` 校验，这里只透传。 */
     editorLink?: unknown
 }
 

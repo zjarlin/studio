@@ -1,4 +1,4 @@
-import { FormSchema } from '../../../types/schema'
+import type { FormSchema, Recordable } from '@zjarlin/ui-foundation/types/schema'
 
 export interface PlaceholderModel {
   placeholder?: string

@@ -30,7 +30,7 @@
 
 源码包最多 128 文件，每文件 UTF-8 不超过 128 KiB，总源码不超过 768 KiB；这是源码包专用边界，既有 `html.source`、`html.vueSource` 的规则不变，整条资产仍受 4 MiB 总边界保护。`html.source` 仍必须提供编译 HTML，源码包与编译产物同时落库，原文不得丢弃或改写。服务端不执行或编译源码；运行时继续由前端既有 sandbox 渲染编译产物，不能因声明依赖放宽外链脚本校验。
 
-校验入口为 `ScadaSymbolSourcePackage.kt`，与 `packages/common/canvas-kernel/src/template/source-package.mjs` 契约保持一致；真实持久化测试在 `ScadaAssetStoreTest.kt`，覆盖连接重开、全局图元角色授权、业务租户隔离、乐观锁、非法保存回滚与 UTF-8 字节边界。`ScadaSymbolNpmTest.kt` 验证依赖声明；`SCADA_SOURCE_ARTIFACTS=/absolute/import-bundle.json` 可启用 `ScadaSourceArtifactImportTest`，让真实编译产物经过 Controller、隔离 SQLite、重开与跨租户读取验证。该测试不代表所有资产已完成浏览器交互验收。 数百 MiB 整包使用显式 `TestApplication` 和五分钟 `withTimeout`，在 `finally` 中停止宿主；不要恢复为默认一分钟的 `testApplication` 包装器，也不要用通用协程 JVM 属性猜测覆盖其超时。
+校验入口为 `ScadaSymbolSourcePackage.kt`，与 `packages/common/components/canvas-kernel/src/template/source-package.mjs` 契约保持一致；真实持久化测试在 `ScadaAssetStoreTest.kt`，覆盖连接重开、全局图元角色授权、业务租户隔离、乐观锁、非法保存回滚与 UTF-8 字节边界。`ScadaSymbolNpmTest.kt` 验证依赖声明；`SCADA_SOURCE_ARTIFACTS=/absolute/import-bundle.json` 可启用 `ScadaSourceArtifactImportTest`，让真实编译产物经过 Controller、隔离 SQLite、重开与跨租户读取验证。该测试不代表所有资产已完成浏览器交互验收。 数百 MiB 整包使用显式 `TestApplication` 和五分钟 `withTimeout`，在 `finally` 中停止宿主；不要恢复为默认一分钟的 `testApplication` 包装器，也不要用通用协程 JVM 属性猜测覆盖其超时。
 
 ## 复合图元与实例快照
 

@@ -22,7 +22,7 @@ import {
 import InputPassword from '../../input-password/InputPassword.vue'
 import { Editor } from '../../editor'
 import { UploadImg, UploadImgs, UploadFile } from '../../upload-file'
-import { ComponentName } from '../../../types/schema'
+import type { ComponentName, Recordable } from '@zjarlin/ui-foundation/types/schema'
 
 const componentMap: Recordable<Component, ComponentName> = {
   Radio: ElRadioGroup,

@@ -11,10 +11,21 @@
     "./active": "./frontend/active.ts",
     "./frontend/*": "./frontend/*",
     "./shared": "./shared/index.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./backend": "./backend/index.ts",
+    "./backend/*": "./backend/*",
+    "./host-configuration": "./frontend/host-configuration.ts",
+    "./browser-platform": "./frontend/browser-platform.ts"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*"
+  },
+  "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "vue": "^3.5.0"
   }
 }

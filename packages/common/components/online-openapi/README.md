@@ -10,7 +10,7 @@
 ## 依赖方向
 
 ```
-ui (宿主) ──► studio/packages/biz/scada-ui ──► studio/packages/common/online-openapi
+ui (宿主) ──► studio/packages/biz/scada-ui ──► studio/packages/common/components/online-openapi
                                                         │
                                                         └─ 端口注入回宿主（保存 / 删除 / 调用）
 ```
@@ -64,7 +64,7 @@ interface ApiLibraryPorts {
 因为本包被 studio 内的 biz 包反向引用，软链展开后子路径导出解析不到：
 
 ```ts
-{ find: '@zjarlin/online-openapi-ui', replacement: pathResolve('../studio/packages/common/online-openapi/frontend') }
+{ find: '@zjarlin/online-openapi-ui', replacement: pathResolve('../studio/packages/common/components/online-openapi/frontend') }
 ```
 
 ## 验证
@@ -90,4 +90,4 @@ node --test test/*.test.mjs   # 54 项：取值路径、curl 解析、OpenAPI �
 
 画布作者通过 `await scada.invokeApi(code, variables)` 请求，成功得到宿主客户端已解包的 JSON 业务值（外部非 JSON 响应为字符串）；业务错误、超时、身份切换、文档变化和卸载均拒绝 Promise。宿主按当前会话重新读取已保存 API code，不接受作者指定 URL；iframe 仍为 `sandbox="allow-scripts"`，网络 CSP 不放宽。旧 `invokeProjectApi` 的轮询调用仍保留 status/body 输出契约。
 
-模型验证：`node --test studio/packages/common/online-openapi/test/*.test.mjs`。浏览器验证在宿主目录运行 `CHROME_EXECUTABLE=<chrome> node scripts/verify-host-symbol-api.mjs`；`HOST_API_NEGATIVE=1` 只在验收转换中丢弃 params，应使 GET 参数具名检查失败。隔离 HTTP 夹具不能替代生产权限验收。
+模型验证：`node --test studio/packages/common/components/online-openapi/test/*.test.mjs`。浏览器验证在宿主目录运行 `CHROME_EXECUTABLE=<chrome> node scripts/verify-host-symbol-api.mjs`；`HOST_API_NEGATIVE=1` 只在验收转换中丢弃 params，应使 GET 参数具名检查失败。隔离 HTTP 夹具不能替代生产权限验收。

@@ -8,7 +8,7 @@ import {
     type FlowDocument,
     type FlowNode
 } from '@scada-kernel/flow/flow-graph.mjs'
-import type { CanvasSurfaceHandle } from '@studio/common/components/canvas-kernel/frontend/core/types'
+import type { CanvasSurfaceHandle } from '@zjarlin/canvas-kernel/core/types'
 import { Group, Line, Path, Rect, Text } from 'leafer-ui'
 import { onBeforeUnmount, ref, watch } from 'vue'
 

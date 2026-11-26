@@ -1,4 +1,4 @@
-import type { CanvasPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin/types'
 
 /** 弹窗图元的稳定编码：图纸与模板参数都按这里的字符串落库。 */
 export const POPUP_WIDGET_CODES: {

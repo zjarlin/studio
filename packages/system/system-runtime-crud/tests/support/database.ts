@@ -177,8 +177,8 @@ function databaseOf(db: Db, dialect: 'postgres' | 'sqlite', dispose: () => Promi
  * 把判定写成「整串盲替换」就等于埋一颗「以后某个字面量带了问号就错位」的雷。
  * SQL 的单引号转义是 `''`，这里照它处理。
  *
- * 为什么不直接 import `@zjarlin/platform-db/shared` 的 `toDialectPlaceholders()`：
- * 那是 TypeORM 时代的共享层，而本包的目标是「夹具与被测代码用**同一条**连接」。
+ * 为什么不直接 import `@zjarlin/grm-db/shared` 的 `toDialectPlaceholders()`：
+ * 那是个只按方言名分支的纯函数，而本包的目标是「夹具与被测代码用**同一条**连接」。
  * 连接自己已经声明了 `placeholder`（`'numbered' | 'positional'`），照它翻就是夹具与
  * 驱动同源；抄一份方言判断则要维护第二份「postgres 用 $n」的知识。
  * 这一段与 `system-foundation/tests/support/database.ts` 的 `numberedPlaceholders()`

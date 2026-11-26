@@ -18,7 +18,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElPagination } from 'element-plus'
-import { pageTotal } from '@ui-kit/utils/paging'
+import { pageTotal } from '@zjarlin/ui-foundation/value/paging'
 
 defineOptions({ name: 'Pagination' })
 

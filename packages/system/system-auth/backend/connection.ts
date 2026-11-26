@@ -13,7 +13,7 @@ import type { Db } from '@zjarlin/grm-db/backend'
  * | --- | --- |
  * | `queries` | 有模型的表（`system_users` / `system_role` / `system_dept` / `system_post` / `system_menu`） |
  * | `selects` | 四张复合主键边表（`system_user_role` / `system_user_dept` / `system_user_post` / `role_menu_mapping`），它们建不出 ts-grm 模型 |
- * | `connection` / `client` / `modelNamed` | 个人中心改资料 / 改密码两处「按主键改几列」走 `@zjarlin/ts-grm-ext` 的 `saveNamed`（上游 `SqlClient.save` 的过渡实现），这三项是它的入口面 |
+ * | `connection` / `client` / `modelNamed` | 个人中心改资料 / 改密码两处「按主键改几列」走 `@zjarlin/grm-db` 的 `saveNamed`（上游 `SqlClient.save` 的过渡实现），这三项是它的入口面 |
  * | `queriesIn` / `updatesIn` | 管理员口令门禁的事务内复读与乐观锁写（**不**走 `save`：它是按 `username` + 摘要的乐观锁条件更新） |
  * | `transaction` | 门禁的「事务内再读一次 → 按条件写」 |
  *
@@ -30,7 +30,7 @@ export type SystemAuthDbConnection = Pick<
  * 用户没有 `tenant_id` 时的回落租户。
  *
  * 为什么是一个容器 token 而不是构造参数：本包的服务按 AGENTS 的纪律**由容器装配**
- * （`@Single()` + `@inject`），而 `root.di.get()` 不接受调用参数。宿主在装配处
+ * （`@Single()` + `@inject`），而 `root.di.useService()` 不接受调用参数。宿主在装配处
  * `root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, config.DEFAULT_TENANT_ID)`，
  * 于是「回落值从哪来」与「连接从哪来」是同一条路径 —— 不需要第二套手工 `new`。
  *

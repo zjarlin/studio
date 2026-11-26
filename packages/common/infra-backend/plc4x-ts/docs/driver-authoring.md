@@ -43,7 +43,7 @@
   `handler` 收到发出的帧、返回设备应答帧；`transport.sent` 记录所有发出的帧。
 - 断言两件事：**发出的帧逐字节正确**、**响应能解回正确值**。
 - 至少覆盖：正常读、正常写、异常响应（→ bad 样本 + 正确错误码）、地址解析表。
-- 运行：`bun test studio/packages/common/plc4x-ts/tests/<family>.test.ts`。
+- 运行：`bun test studio/packages/common/infra-backend/plc4x-ts/tests/<family>.test.ts`。
 
 ## 参考实现
 

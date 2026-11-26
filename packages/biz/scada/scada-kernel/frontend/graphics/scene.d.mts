@@ -1,4 +1,4 @@
-import type { SymbolDefinition, SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolDefinition, SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { DrawingDecoration } from './decoration.d.mts'
 import type { DrawingEventBinding } from './events.mjs'
 import type { ShapeInput } from './input.mjs'

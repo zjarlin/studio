@@ -1,4 +1,4 @@
-import { listToTree, treeMap } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
     GRM_DB,
@@ -6,7 +6,7 @@ import {
     type QueryOrder,
     type QueryPort,
 } from '@zjarlin/grm-db/backend'
-import { saveNamed } from '@zjarlin/ts-grm-ext/backend'
+import { saveNamed } from '@zjarlin/grm-db/backend'
 import { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 import type {
     AuthProfileUpdate,

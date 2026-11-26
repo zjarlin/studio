@@ -21,8 +21,8 @@
 
 ```ts
 import { checksumFlyway, parseMigrationFilename } from '@zjarlin/system-database/backend/flyway'
-import { createMigrationRuntime, openDatabaseConnection } from '@zjarlin/system-database/backend/runtime'
-import { startDatabaseResources } from '@zjarlin/system-database/backend/startup'
+import { createMigrationRuntime } from '@zjarlin/system-database/backend/runtime'
+import { startProductionResources } from '@zjarlin/system-database/backend/startup'
 ```
 
 不要在宿主源码中复制这些算法，也不要跨包引用 `backend-ts/src/database` 或包内深层相对路径。
@@ -30,11 +30,13 @@ import { startDatabaseResources } from '@zjarlin/system-database/backend/startup
 ## 公共 API
 
 - `createMigrationRuntime(options, bundle)`：创建可重复调用的迁移通道。
-- `openDatabaseConnection(options)`：用 `@zjarlin/platform-db/drivers` 打开业务连接。
-- `startProductionResources(...)`：迁移、连接、prepare、listen 的通用门禁。
-- `startDatabaseResources(options)`：基于 platform-db 的一体化启动门禁。
+- `startProductionResources(migration, open, listen, prepare?)`：迁移 → 连接 → prepare → listen 的通用门禁。
+- `startAfterMigrations(plan)` / `runMigrationsBeforeListen(migrate, listen)`：同一门禁的另两种形状（`plan` 对象式、两步式）。
 - `migratePostgres(...)` / `migrateSqlite(...)`：方言执行器。
 - `analyzeMigrations(...)`、`validateMigrationBundle(...)`、`checksumFlyway(...)`：分析与校验纯函数。
+
+连接**不是**本包开的：`startProductionResources` 的第一个动作之后就把控制权交给调用方的
+`open()` 回调，本包既不 import 宿主驱动表，也不持有业务连接。
 
 完整示例见 [README.md](README.md)。
 
@@ -42,9 +44,21 @@ import { startDatabaseResources } from '@zjarlin/system-database/backend/startup
 
 `MigrationRuntimeOptions` 用 `database: 'postgres' | 'sqlite'` 区分迁移方言。PostgreSQL 可提供 `url` 或拆分字段；SQLite 迁移必须提供 `location`。迁移策略集中在 `migration`：`schema`、`table`、`outOfOrder`、`ignoreMissing`、`installedBy`。
 
-平台驱动名称与迁移方言不同：迁移方言 `sqlite` 映射到 `@zjarlin/platform-db/drivers` 的 `sqljsDriver`。需要自定义驱动时传入 `driver`。
+迁移方言与驱动名的映射只有一份，在 `backend/runtime.ts`：`sqlite` 走 sql.js，`postgres` 走 `pg`。业务连接不归本包开 —— 见下。
 
-运行时依赖 `@zjarlin/platform-db`。`pg` 和 `sql.js` 是 peer/dev 依赖，由消费宿主提供并与 platform-db 保持一致。
+本包没有运行期 `dependencies`。`pg` 和 `sql.js` 是 peer/dev 依赖，由消费宿主提供。
+
+**业务连接不归本包**：2026-12-06 删掉了 `openDatabaseConnection()` /
+`startDatabaseResources()`，因为它们是「第二套驱动表」。现在驱动表只有一份，在
+`@zjarlin/grm-db` 的 `./postgres` 与 `./sqljs` 两个出口；宿主（`backend-ts/src/database/
+runtime.ts`）直接 `connect()` 它，中间不再有「按方言挑驱动」的一层。
+本包只提供 `startProductionResources()` 这类**接收 `open` 回调**的门禁编排。
+
+迁移侧的方言映射仍在本包内（`backend/runtime.ts`：`sqlite` → sql.js、`postgres` →
+`pg.Client`），那是**建表之前**自己的连接，与业务驱动表不共用也不应该共用：`Db` 是
+「模型注册表 + ts-grm 客户端」的服务，而迁移发生在任何模型存在之前。两边共享的只是
+方言与占位符的**判据**（`@zjarlin/grm-db/shared` 的 `DB_DIALECTS` /
+`toDialectPlaceholders`），不是实现。
 
 ## 生命周期与错误
 
@@ -54,11 +68,16 @@ import { startDatabaseResources } from '@zjarlin/system-database/backend/startup
 
 ## 验证
 
-本包测试需要 Bun 与容器内的 PostgreSQL / sql.js（本机没装 bun），在 182 执行：
-
 ```bash
-docker exec ts-bun-dev sh -c 'cd /w/studio/packages/system/system-database && bun x tsc --noEmit -p tsconfig.json'
-docker exec ts-bun-dev sh -c 'cd /w/studio/packages/system/system-database && bun test tests'
+cd studio/packages/system/system-database
+bun x tsc --noEmit -p tsconfig.json
+bun test tests
 ```
+
+本机（okm252，Bun 1.4.2）实测：`tsc` 退出码 0、零输出；`bun test tests`
+**51 pass / 0 fail / 190 expect()**（4 文件，35.00ms）。
+
+`migratePostgres` 的真库用例需要显式给 `TS_PG_URL`（本机 `pg-tst-252` 是
+`postgresql://tst:tst@127.0.0.1:55432/tst`）；不给时走 mock 连接，只验次序与 SQL 形状。
 
 行为验收需覆盖 PostgreSQL 与 SQLite 的真实迁移及失败回滚；纯 mock 测试不能替代数据库集成验证。

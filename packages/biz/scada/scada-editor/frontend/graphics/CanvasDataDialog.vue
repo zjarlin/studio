@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from '@scada-host/host/i18n';
 import type { DrawingReading } from '@scada-kernel/graphics/runtime.mjs';
-import type { EventPayload, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs';
+import type { EventPayload, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps<{ node: SymbolNodeView; data?: Record<string, unknown> }>()

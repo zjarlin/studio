@@ -68,11 +68,11 @@ else console.log(sample.value, sample.timestamp)
 
 ```bash
 # 182，容器内（宿主机没有 bun）
-docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/plc4x-ts oven/bun:1.3.14 \
+docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/infra-backend/plc4x-ts oven/bun:1.3.14 \
   sh -c 'bun install --frozen-lockfile && bun test tests && bun x tsc --noEmit -p tsconfig.json'
 
 # 链路级自检：本机起 Modbus TCP 从站，真 socket 跑通读写与关闭（单测全走假传输，不碰 socket）
-docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/plc4x-ts oven/bun:1.3.14 \
+docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/infra-backend/plc4x-ts oven/bun:1.3.14 \
   sh -c 'bun scripts/loopback-e2e.ts'
 ```
 

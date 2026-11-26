@@ -155,10 +155,10 @@ async function expectWriteSemantics({ db, write, read }: Harness): Promise<void>
   // `type` 被补进草稿后**按契约序**插在 `name` 与 `visible` 之间（g1.py F 组）。
   expect(Object.keys(config)).toEqual([
     'id', 'createTime', 'updateTime', 'updater', 'creator',
-    'category', 'key', 'name', 'type', 'visible', 'value',
+    'category', 'key', 'name', 'type', 'visible', 'value', 'deletable',
     'updaterId', 'creatorId',
   ])
-  expect(config).toMatchObject({ type: 2, visible: true })
+  expect(config).toMatchObject({ type: 2, visible: true, deletable: true })
   expect((await rowOf(db, 'infra_config', config.id))?.type).toBe(2)
 
   // 显式给的 `type` 不被覆盖（g1.py H 组）。

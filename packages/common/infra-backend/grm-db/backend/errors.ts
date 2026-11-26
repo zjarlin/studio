@@ -53,7 +53,7 @@ export function classifyDatabaseError<T>(error: T): T | Error {
 /**
  * 一次写入失败的**三类结局**。
  *
- * 与 `platform-db/shared` 的 `DbWriteFailure` 是同一条判据的两个词表
+ * 与 `./vocabulary.ts` 的 `DbWriteFailure` 是同一条判据的两个词表
  * （那边是 `'conflict' | 'rejected'`）：这里多一个 `'reference'`，因为
  * PostgreSQL 的 `23503`（违反外键）在领域上有独立含义 —— 「关联资源不存在或仍被
  * 使用」既不该报 409 也不该报 500，它是**调用方的输入**问题。
@@ -63,9 +63,9 @@ export type DbWriteFailure = 'conflict' | 'reference' | 'rejected'
 /**
  * 把「一次写操作为什么失败」判出来，**穿过 `transaction()` 的翻译层**。
  *
- * ## 为什么不能直接用 `platform-db/shared` 的 `classifyDbWriteFailure()`
+ * ## 为什么不能直接用 `./vocabulary.ts` 的 `classifyDbWriteFailure()`
  *
- * 实测（`okm252`，Bun 1.4.2，`grm-db/.probe/err-shape.ts`）两种方言的唯一冲突：
+ * 实测（`okm252`，Bun 1.4.2）两种方言的唯一冲突：
  *
  * | 场景 | 抛出的对象 | `classifyDbWriteFailure()` |
  * | --- | --- | --- |
@@ -114,7 +114,7 @@ export function classifyDbWriteFailureOf(error: unknown): DbWriteFailure {
     return 'conflict'
   }
   // sql.js 没有可用的码（`SQLITE_CONSTRAINT_PRIMARYKEY` 这个串不在上面的词表里），
-  // 只能读文案 —— 实测两种方言的文案与 `platform-db` 那条判据同一份。
+  // 只能读文案 —— 实测两种方言的文案与 `vocabulary.ts` 那条判据同一份。
   const message = String(
     candidate.driverError?.message ?? candidate.cause?.message ?? candidate.message ?? '',
   )

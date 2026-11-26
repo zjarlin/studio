@@ -5,8 +5,8 @@ import {
     chartSymbolParts,
     chartSymbolSvg,
     normalizeChartSpec
-} from '@studio/common/components/canvas-kernel/frontend/template/chart-symbol.mjs'
-import { svgSymbolParts } from '@studio/common/components/canvas-kernel/frontend/template/svg-symbol.mjs'
+} from '@zjarlin/canvas-kernel/template/chart-symbol'
+import { svgSymbolParts } from '@zjarlin/canvas-kernel/template/svg-symbol'
 
 export { normalizeChartSpec }
 

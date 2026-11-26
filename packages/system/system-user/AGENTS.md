@@ -220,7 +220,7 @@
   JSON number 在 2^53 以上丢精度，而 `el-tree` 的 `node-key` 拿它做等值比较。
   `id` 上限是 `Number.MAX_SAFE_INTEGER`，不是 int32。
 - **互斥目前是进程内锁**（`InProcessMenuCatalogLock`）。Kotlin 在 PostgreSQL 上走会话级
-  advisory lock；TS 侧做不到是因为 `platform-db` 的驱动契约没有「连接专属锁」，而 advisory lock
+  advisory lock；TS 侧做不到是因为 `grm-db` 的驱动契约没有「连接专属锁」，而 advisory lock
   必须绑同一会话（在 `transaction()` 里另开语句会锁在池化连接上、事务结束不一定释放）。
   影响仅限多实例共用同一 PG：不会损坏数据（各自事务整行覆盖），但后提交者赢、
   `applied` 可能落后一轮。修法是在 `MenuCatalogDbConnection` 加 `tryAdvisoryLock(key)`

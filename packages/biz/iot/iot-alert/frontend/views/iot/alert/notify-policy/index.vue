@@ -217,8 +217,8 @@
 </template>
 
 <script setup lang="ts">
-import { DICT_TYPE } from '@ui-kit/host'
-import type { EntityId } from '@ui-kit/types'
+import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
+import type { EntityId } from '@zjarlin/ui-foundation/types'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   ALERT_LEVELS,

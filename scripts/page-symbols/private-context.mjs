@@ -1,4 +1,4 @@
-import { HOST_BUILD_CONFIG_KEYS, isHostBuildConfigKey } from '../../packages/common/canvas-kernel/frontend/template/build-config.mjs'
+import { HOST_BUILD_CONFIG_KEYS, isHostBuildConfigKey } from '../../packages/common/components/canvas-kernel/frontend/template/build-config.mjs'
 
 export const HOST_AUTH_IMPLEMENTATION = 'studio/packages/system/system-auth/frontend/host/auth.ts'
 const HOST_AUTH_SAFE_EXPORTS = new Set(['getVisitTenantId', 'setVisitTenantId', 'getTenantId', 'hasSession', 'sessionRevision'])

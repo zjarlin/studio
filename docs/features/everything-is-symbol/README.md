@@ -15,7 +15,7 @@
 
 | 能力 | 当前入口与边界 | 本主题补齐的部分 |
 | --- | --- | --- |
-| 图元定义 | [SymbolDefinition](../../../packages/common/canvas-kernel/frontend/catalog/catalog.d.mts) 支持 parts、模板、HTML、SVG、图表、注册组件 | 保存完整子场景及其嵌套引用，保留绑定、事件和装饰 |
+| 图元定义 | [SymbolDefinition](../../../packages/common/components/canvas-kernel/frontend/catalog/catalog.d.mts) 支持 parts、模板、HTML、SVG、图表、注册组件 | 保存完整子场景及其嵌套引用，保留绑定、事件和装饰 |
 | 导出图元 | [exportSymbol](../../../packages/biz/scada-editor/frontend/graphics/useDrawingWorkspace.ts) 下载所选符号的 SVG | 将选择集或画面保存为可继续编辑、实例化的图元资产 |
 | 运行状态 | [runtime-state](../../../packages/biz/scada-kernel/frontend/graphics/runtime-state.mjs) 提供画面实例级标量状态及显示条件 | 实例作用域、显式共享绑定、父子输入与输出契约 |
 | 点击弹窗 | [ProjectDrawing](../../../packages/biz/scada-runtime/frontend/project-assets/ProjectDrawing.vue) 的 `SHOW_DIALOG` 调用消息框；[配置字段](../../../packages/biz/scada-editor/frontend/graphics/DialogActionFields.vue) 只有标题和正文 | 弹窗承载任意已保存图元，管理输入、返回事件和生命周期 |
@@ -51,7 +51,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 | C：图元弹窗 | 编辑器配置入口、目标选择、参数映射、打开与返回、并发实例及嵌套弹窗 | C5 |
 | D：完整验收 | 浏览器贯通链路、存储往返、兼容与失败路径、原始证据 | C6 |
 
-- `packages/common/canvas-kernel` 承担与行业无关的组合树、几何、实例上下文和呈现扩展；不得反向导入业务包或直接请求业务接口。
+- `packages/common/components/canvas-kernel` 承担与行业无关的组合树、几何、实例上下文和呈现扩展；不得反向导入业务包或直接请求业务接口。
 - `packages/biz/scada-ui` 承担组态文档适配、图库保存入口、属性/事件配置、数据绑定和动作编排；复用现有绘图命令、注册表及渲染通路。
 - `lib/biz/iot/iot-scada` 承担资产保存、版本依赖、完整性和租户权限校验；沿用现有资产存储入口，不旁路创建第二套资产系统。
 - 消费宿主负责装配、认证和运行环境；作者 HTML 保持既有沙箱边界，通过受控桥接读取获准数据与发出事件。

@@ -7,7 +7,6 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 import Auth from '@ui-kit/components/high-level/auth/Auth.vue'
 import ContentWrap from '@ui-kit/components/high-level/content-wrap/ContentWrap.vue'
 import Dialog from '@ui-kit/components/dialog/Dialog.vue'
-import DictTag from '@ui-kit/components/dict-tag/DictTag.vue'
 import { Icon } from '@ui-kit/components/icon'
 import IconSelect from '@ui-kit/components/icon-select/IconSelect.vue'
 import Pagination from '@ui-kit/components/pagination/Pagination.vue'
@@ -15,6 +14,10 @@ import Tooltip from '@ui-kit/components/tooltip/Tooltip.vue'
 
 /**
  * 把基础组件注册到 Vue 模板。
+ *
+ * 字典标签 `DictTag` 不在这一批里：它属于字典领域，跟着 `@zjarlin/system-dict-ui`
+ * 走（`installDictPageComponents`），装不装字典包由「要不要字典」决定，
+ * 不与通用 UI 组件捆绑。
  *
  * 只影响「模板里直接写 `<Icon>` / `<DictTag>`」这一种用法；页面脚本里需要这些组件时
  * 一律 `import` 本包的真实实现（与其余 60 处同类导入一致）。
@@ -26,7 +29,6 @@ export function installPageComponents(app: App): void {
     ContentWrap,
     Dialog,
     Drawer,
-    DictTag,
     Icon,
     IconSelect,
     Pagination,

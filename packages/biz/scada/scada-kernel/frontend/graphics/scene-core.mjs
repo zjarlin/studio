@@ -1,13 +1,13 @@
-import { SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import { normalizeSymbolConfig } from '@studio/common/components/canvas-kernel/frontend/plugin/config.mjs'
+import { SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
 import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { dataPorts, validateDataGraph } from './fbd/model.mjs'
 
 // 图元定义存数据库（iot_scada_asset, kind='SYMBOL'），内核不内置任何几何：
 // 各入口的 catalog 默认空数组，调用方必须注入宿主拿到的图元库；
 // 漏注入时对「引用了图元的场景」报 unknownSymbol，而不是悄悄画出另一套图元。
-import { htmlSymbolDataUrl } from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
-import { resolveSymbolHtml, resolveSymbolParts } from '@studio/common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
+import { htmlSymbolDataUrl } from '@zjarlin/canvas-kernel/template/html-symbol'
+import { resolveSymbolHtml, resolveSymbolParts } from '@zjarlin/canvas-kernel/template/symbol-runtime'
 import { decoratePalette, decoratedFill, decorationSvg, normalizeDecoration } from './decoration.mjs'
 import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'

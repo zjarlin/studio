@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { ConfigurationCenterCompiletimePlugin } from '@studio/common/infra/config-center/frontend/di.ts'
+import { ConfigurationCenterCompiletimePlugin } from '@zjarlin/config-center/di'
 import { CompiletimePlugin, Single, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
 import { HOST_AUTH, type HostAuthPort } from '../shared/session.mjs'
 import {

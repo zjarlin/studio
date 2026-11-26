@@ -34,7 +34,7 @@
 
 后端 `PageResult.total` 在 Kotlin 侧是 `Long` 且序列化成**字符串**（大表计数越过
 `Number.MAX_SAFE_INTEGER` 后仍要精确）。页面常把 `data.total` 直接塞进 `ref(0)`，所以这里两种形态
-都收，由 `@ui-kit/utils/paging` 的 `pageTotal()` 收敛成 number。
+都收，由 `@zjarlin/ui-foundation/value/paging` 的 `pageTotal()` 收敛成 number。
 
 不能省这一步：Element Plus 用 `typeof total !== 'number'` 判「这个 prop 没传」
 （`isAbsent`），收到字符串会让 `assertValidUsage` 为假 —— 表现为一条

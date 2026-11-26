@@ -60,7 +60,7 @@ ctx.get('host:i18n').registerMessages(flattenMessages(messagesZhCN, 'example'))
 之后 `getAll(CompiletimePlugin)` 自带 i18n：`before-app` 建实例并发布 `host:i18n`，
 `vue-app` 就绪时 `app.use(i18n)`。宿主不创建 vue-i18n、不 `bindInstance`、不维护词条。
 
-**`./di` 必须在 `new InversifyBridge()` 之前被 import**：`@Single` 在模块求值时登记，
+**`./di` 必须在 `new InversifyUi()` 之前被 import**：`@Single` 在模块求值时登记，
 桥接只读构造那一刻的表；顺序反了插件静默消失，症状只有「词条全是键名」。
 
 ## 依赖
@@ -74,7 +74,7 @@ ctx.get('host:i18n').registerMessages(flattenMessages(messagesZhCN, 'example'))
 ## 验证
 
 ```bash
-cd studio/packages/common/i18n && bun test tests          # 16 pass / 0 fail
-cd studio/packages/common/i18n && bun x tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra-ui/i18n && bun test tests          # 16 pass / 0 fail
+cd studio/packages/common/infra-ui/i18n && bun x tsc --noEmit -p tsconfig.json
 cd ui && npx vue-tsc --noEmit -p tsconfig.json && npm test
 ```

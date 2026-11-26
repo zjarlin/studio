@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs';
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types';
 
 // 按钮控件：把配置化的动作/链接上抛，宿主决定执行什么，控件不自行访问网络。
 const props = defineProps<{

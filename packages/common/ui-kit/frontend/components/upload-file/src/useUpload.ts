@@ -1,6 +1,7 @@
 import { appConfig } from '@ui-kit/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import axios from 'axios'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_NETWORK_FETCH, type RequestFetcher } from '@zjarlin/http/contract'
 import type {
     UploadRawFile,
     UploadRequestOptions
@@ -41,12 +42,17 @@ export const useUpload = (
         keepOriginalFileName
       )
       // 1.3 上传文件（不能使用 ElUpload 的 ajaxUpload 方法的原因：其使用的是 FormData 上传，Minio 不支持）
-      return axios
-        .put(presignedInfo.uploadUrl, options.file, {
-          headers: {
-            'Content-Type': options.file.type
-          }
-        })
+      //
+      // 走 `HOST_NETWORK_FETCH` 这个「物理那一跳」，不直接 import axios：预签名上传是
+      // 唯一一条不经过策略层的网络请求，直连 axios 会让宿主替换传输时**唯独这一条**漏掉
+      // （离线夹具、代理、演示环境都表现为「其他请求都拦住了，上传仍打到真实 MinIO」）。
+      const fetcher: RequestFetcher =
+        resolveService<RequestFetcher>(HOST_NETWORK_FETCH) ?? ((input, init) => globalThis.fetch(input, init))
+      return fetcher(presignedInfo.uploadUrl, {
+        method: 'PUT',
+        body: options.file,
+        headers: { 'Content-Type': options.file.type }
+      })
         .then(() => {
           // 1.4. 记录文件信息到后端（异步）
           createFile(fileApi, presignedInfo, options.file)

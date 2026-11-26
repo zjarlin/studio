@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
+import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { AUTH_DEFAULT_TENANT_ID } from '../backend/connection.ts'
 import { DatabaseAuthRepository } from '../backend/database-repository.ts'
@@ -35,7 +35,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const database = await openAuthSqlite()
   opened.push(database)
   const root = new Context()
-  await root.plugin(InversifyBridge)
+  await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, database.db)
   root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, 4242)
   return { root, db: database.db }

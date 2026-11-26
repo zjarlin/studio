@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { symbolPalette, type SymbolPart, type SymbolState } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs';
+import { symbolPalette, type SymbolPart, type SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog';
 import { computed } from 'vue';
 
 // 单一渲染实现：图库缩略图、模板预览与实时图元都走这里，避免出现第二份 SVG 模板。

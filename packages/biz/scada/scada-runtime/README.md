@@ -18,8 +18,10 @@
 | `frontend/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
 | `frontend/project-assets/pageDataProvider.ts` `layoutWidgets.ts` | 页面控件取数仓库（经 `ScadaPageDataService` 取数）、布局图元的子请求 |
 | `shared/index.ts` | 服务契约与模型：`ScadaRuntimeService` / `ScadaPageDataService` / `ScadaAssetService` 三个抽象类 token，以及读数、历史、资产分页等类型 |
-| `backend/di.ts` | 三个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）；宿主装上本包即得实现 |
+| `shared/api.ts` | 三个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）；宿主装上本包即得实现 |
 | `frontend/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
+| `frontend/cockpit/` | 本包提供给「驾驶舱」槽位的两个呈现器：`contributions.ts`（发布页，读快照）+ `live-screen.ts`（工作台画面，读编辑中的图纸）。各为一条市场条目，可分别装卸 |
+| `frontend/cordis-plugin.ts` | 市场入口：把上面两个呈现器装进各自的子 Fiber（`scada/cockpit-canvas` / `scada/cockpit-live-screen`），装卸互不影响 |
 | `frontend/published-pages/component-events.mjs` | 组件事件：`componentEvent`、`homeOpenTarget`、`homeOverviewRoutes`（纯函数，有本机用例） |
 | `frontend/capabilities/trend/trend.mjs` | 趋势与历史回放的纯计算（数值/布尔/数字串才可绘，其余视为断点） |
 | `frontend/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
@@ -31,7 +33,7 @@
 
 | 页面 | 组件路径 | `v-meta` | 说明 |
 | --- | --- | --- | --- |
-| 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `PublishedPage` 的快照 `code="home_overview"` |
+| 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `CockpitPanel`：按用户偏好（`custom.cockpit`）选一份画面；没选过时回落到发布页呈现器的 `home_overview` |
 | 移动端首页 | `frontend/views/mobile/home/index.vue`（`MobileHome`） | `parentName: '移动端'`、`name: '移动端首页'` | 使用 Vant 顶栏，并复用 `PublishedPage(code="home_overview")` |
 | 移动端个人中心 | `frontend/views/mobile/profile/index.vue`（`MobileProfile`） | `parentName: '移动端'`、`name: '我的'` | 复用 `PublishedPage(code="profile")`，由移动 Tabbar 进入 |
 | 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
@@ -75,7 +77,7 @@
 ## 边界
 
 - 不做编辑：不出现属性面板、图元编译器、撤销栈；编辑在 `scada-editor` / `scada-symbols`。
-- 不做存储：读数、历史、发布快照全部经 `shared/index.ts` 的服务契约，端点只在 `backend/di.ts` 出现一次
+- 不做存储：读数、历史、发布快照全部经 `shared/index.ts` 的服务契约，端点只在 `shared/api.ts` 出现一次
   （`code` 由路由给出）。页面里既没有 URL 也没有 `request.xxx` 调用。
 - 不做第二个执行引擎：运行事件与脚本执行沿用 kernel 的解释器与服务端 `RUN_SCRIPT`。
 - 不写数据副本：图纸只保存绑定的资源编码、记录主键、字段与时间范围，不保存数据值、地址或凭据。

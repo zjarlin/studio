@@ -42,11 +42,11 @@ export type * from './types'
 
 ## 与 `@zjarlin/page-agent` 的区别
 
-一句话：**`system-agent` 的是系统域的业务聊天面板**（模型配置、知识库、结构化写操作确认，面向系统管理场景）；[`@zjarlin/page-agent`](../../common/page-agent) 是**通用页面浮层助手**，跟着当前页面走、靠宿主注册白名单工具去读页面上下文，不含任何业务认知，也不知道「模型配置」「写操作」这些概念。两者互不复用代码。
+一句话：**`system-agent` 的是系统域的业务聊天面板**（模型配置、知识库、结构化写操作确认，面向系统管理场景）；[`@zjarlin/page-agent`](../../common/components/page-agent) 是**通用页面浮层助手**，跟着当前页面走、靠宿主注册白名单工具去读页面上下文，不含任何业务认知，也不知道「模型配置」「写操作」这些概念。两者互不复用代码。
 
 ## 依赖
 
-`vue@^3.5`、`element-plus@^2.9`、`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@ui-kit/system-services`、`@zjarlin/ui-kit`。直连模式不需要 `@ui-kit/http` / `@ui-kit/host`；后台模式需要宿主注入。
+`vue@^3.5`、`element-plus@^2.9`、`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@ui-kit/system-services`、`@zjarlin/ui-kit`。直连模式不需要 `@zjarlin/http` / `@ui-kit/host`；后台模式需要宿主注入。
 
 单测：
 

@@ -7,14 +7,5 @@ export interface ApiSelectProps {
   isDict?: boolean // 是否字典选择器
 }
 
-/** `DictSelect` 的 props：字典类型 + 值类型 + 选择器形态。 */
-export interface DictSelectProps {
-  /** 字典类型编码。 */
-  dictType: string
-  /** 字典值类型，决定用哪个宿主端口取选项。 */
-  valueType?: 'str' | 'int' | 'bool'
-  /** 选择器形态：下拉框 / 单选框 / 多选框。 */
-  selectType?: 'select' | 'radio' | 'checkbox'
-  /** form-create 注入的字段上下文，本组件只透传不消费。 */
-  formCreateInject?: unknown
-}
+// `DictSelectProps` 跟着 `DictSelect` 搬到 `@zjarlin/system-dict-ui`：
+// 「dictType → 选项」是字典领域知识，通用层不再持有这种形状的类型。

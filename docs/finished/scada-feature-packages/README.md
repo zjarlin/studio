@@ -7,7 +7,7 @@
 
 负责人：画布（`@owner-canvas`）。规格：[scada-feature-packages.feature](./scada-feature-packages.feature)。
 
-范围：把 `studio/packages/biz/scada-ui` 由一个包拆成 12 个功能包，让「装哪一个」成为独立决定 ——
+范围：把 `studio/packages/biz/scada/scada-ui`（拆包当时是 `packages/biz/scada-ui`）由一个包拆成 12 个功能包，让「装哪一个」成为独立决定 ——
 只装 `@zjarlin/scada-runtime` 就是一套运行态，只装 `@zjarlin/scada-editor` + `@zjarlin/scada-kernel`
 就是可嵌入的画面编辑器，装 `@zjarlin/scada-ui` 仍是完整组态（它只做装配，peer 依赖其余 11 个）。
 包内组件路径、后端菜单 `component`、页面 URL 与 `v-meta` 锚点逐字未变。
@@ -39,7 +39,7 @@
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
 图元口径：**254 个内置图元的定义已从代码迁到数据库**（2026-11-17）。几何的事实源是
-`packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
+`packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
 生成 iot-scada 的 PostgreSQL + SQLite 两份迁移 `V20261117_010000__seed_industrial_symbols.sql`，
 种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
 `catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
@@ -60,7 +60,7 @@
 口径验收（仓库根，本机可跑）：
 
 ```bash
-node --test studio/packages/common/canvas-kernel/tests/catalog.test.mjs            # 13/13
+node --test studio/packages/common/components/canvas-kernel/tests/catalog.test.mjs            # 13/13
 node --test studio/packages/biz/scada-3d/tests/bridge.test.mjs       # 19/19
 ```
 
@@ -364,3 +364,24 @@ CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts`
 - `ui/scripts/**/Probe.vue`（14 个浏览器验收宿主页面）原先按绝对相对路径引 `scada-editor/frontend/graphics/scada-theme.css`，
   已一并改指 `scada-widgets/frontend/graphics/scada-theme.css`。这类宿主脚本不进 Vite 生产构建，
   但 `verify:*:browser` 会在 182 上真实加载它们。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`aa630cd7`（2026-11-17，README 记录的最近一次验收提交）；宿主侧装配为 `73779e8`。
+  包目录后来由 `biz/scada-*` 搬进 `packages/biz/scada/`，搬迁提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的「`scada-ui` 拆成 12 个功能包、页面 `component` 与 URL 逐字未变」已完成，
+  2026-11-17 在 182 留下可复现证据：`npm test` 591/591、`test:scada:model` 441/441、`test:catalog` 40/40、
+  `verify:page-catalog` 211 条、`typecheck`、`lint`、`build` 全绿；浏览器
+  `verify-scada-feature-packages.mjs` 15/15 PASS（`VERIFY_EXIT=0`），`--self-test` 确认真实变红。
+  构建侧抓到并修好 1 处 `<style src>` 缺陷，该漏网已补进门禁第五条规则。
+- **计数口径说明**：本主题验收的是「原 `scada-ui` 拆成 12 个包」。当前 `packages/biz/scada/` 下有 14 个目录，
+  多出的两个不属于本次拆包范围：`scada-asset`（组态资产后端，走 ts-grm 查询端口）与
+  `scada-resource`（第三方 SVG/GLB 素材包，只放素材不含代码），两者都不被 `scada-ui` 依赖。
+- **残留（不在本主题约定范围内）**：
+  1. 未部署到公网 —— 归档只覆盖 182 检出的验收，不得对外宣称已发布可用；
+  2. 「12 个包是否各自成 chunk」不承诺，只看 Vite 实际切分结果；
+  3. `/tmp/scada-split/*` 迁移临时脚本不入库，长期等价检查是 `node studio/scripts/feature-package-check/cli.mjs`；
+  4. 拆包的连带约束仍在：`ui/scripts/verify-*.mjs` 里有 10 条必须用
+     `node --import ./scripts/scada/register-dependencies.mjs` 起，裸 `node` 会中断 CI。
+- **回看入口**：门禁 `node studio/scripts/feature-package-check/cli.mjs`（第十条给出包数、边数与问题列表）与
+  浏览器脚本 `ui/scripts/verify-scada-feature-packages.mjs`。

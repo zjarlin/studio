@@ -75,11 +75,11 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared'
-import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host"
+import { defaultTreeProps, listToTree, type TreeNode } from '@zjarlin/tree-kit/shared'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { UserVO } from '@ui-kit/system-services/system/user'
-import { CommonStatusEnum } from "@ui-kit/utils/constants"
+import { CommonStatusEnum } from "@zjarlin/ui-foundation/enum/constants"
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import { PostService } from '@zjarlin/system-post-ui/shared'
@@ -135,7 +135,7 @@ const formRules = reactive<FormRules>({
     ],
 });
 const formRef = ref(); // 表单 Ref
-const deptList = ref<Tree[]>([]); // 树形结构
+const deptList = ref<TreeNode[]>([]); // 树形结构
 const postList = ref([] as PostVO[]); // 岗位列表
 
 /** 打开弹窗 */

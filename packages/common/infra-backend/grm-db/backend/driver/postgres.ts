@@ -1,7 +1,13 @@
 import { newSqlClient, PostgresDriver } from '@ts-grm/sql'
 import { Pool, type PoolClient } from 'pg'
-import type { DbConnectOptions, DbConnection, DbDriver, DbOpenContext } from '../contract.ts'
-import { databaseStrategyOf } from '../naming.ts'
+import type {
+  DbConnectOptions,
+  DbConnection,
+  DbDriver,
+  DbOpenContext,
+  DbQueryResult,
+} from '../contract.ts'
+import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 
 /** 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。 */
@@ -48,61 +54,117 @@ export const postgresDriver: DbDriver = {
           statement_timeout: options.statementTimeoutMillis ?? 10_000,
         })
 
-    const driver = new PostgresDriver(pool)
+    const pgDriver = new PostgresDriver(pool)
     // `like` / `ilike` 的转义符统一。PostgreSQL 的**默认**转义符本来就是反斜杠，
     // 显式写出来是为了与 sql.js 对齐（那边默认不认），也是本仓既有 `likeClause`
     // 的口径 `ESCAPE '\'`。见 `like.ts` 文件头。
-    escapeLikePredicates(driver.nodeRender)
-    const strategy = databaseStrategyOf(driver, options.naming)
+    escapeLikePredicates(pgDriver.nodeRender)
 
-    return {
-      placeholder: 'numbered',
-      dialect: 'postgres',
-      strategy,
-
-      sql: (ctx: DbOpenContext) =>
-        newSqlClient(driver, {
-          entityManager: ctx.entityManager,
-          filterManager: ctx.filterManager,
-          strategy: strategy.namingStrategy,
-        }),
-
-      async query(text, params) {
-        const result = await pool.query(text, params as unknown[] | undefined)
-        return { rows: result.rows as never[], rowCount: result.rowCount ?? 0 }
-      },
-
-      async transaction(fn, ctx) {
-        const session = await pool.connect()
-        try {
-          await session.query('BEGIN')
-          const sql = newSqlClient(driverForSession(session), {
-            entityManager: ctx.entityManager,
-            filterManager: ctx.filterManager,
-            strategy: strategy.namingStrategy,
-          })
-          const value = await fn({
-            sql,
-            async query(text, params) {
-              const result = await session.query(text, params as unknown[] | undefined)
-              return { rows: result.rows as never[], rowCount: result.rowCount ?? 0 }
-            },
-          })
-          await session.query('COMMIT')
-          return value
-        } catch (error) {
-          try {
-            await session.query('ROLLBACK')
-          } catch {
-            // ROLLBACK 失败不覆盖原始错误，交给上层的连接归还处理。
-          }
-          throw error
-        } finally {
-          session.release()
-        }
-      },
-
-      close: () => pool.end(),
-    }
+    return connectionOnPool({
+      pool,
+      pgDriver,
+      strategy: databaseStrategyOf(pgDriver, options.naming),
+    })
   },
+}
+
+/**
+ * 在**一个已有的池**上组一份连接对象。
+ *
+ * 抽成函数是为了 `withNaming()`：宿主接管一条已建好的连接时要在同一份池上换一份
+ * 标识符策略（见 `contract.ts` 的 `withNaming`）。复制一遍这四十行会让「换策略之后
+ * 少了 `escapeLikePredicates`」这类缺陷只在某一条路径上出现。
+ */
+function connectionOnPool(input: {
+  readonly pool: Pool
+  readonly pgDriver: PostgresDriver
+  readonly strategy: DbConnection['strategy']
+  /** 只为 `withNaming` 的递归复用留着：池的所有者是否就是本对象。 */
+  readonly ownsPool?: boolean
+}): DbConnection {
+  const { pool, pgDriver, strategy } = input
+  const ownsPool = input.ownsPool ?? true
+
+  return {
+    driver: 'postgres',
+    placeholder: 'numbered',
+    dialect: 'postgres',
+    strategy,
+
+    sql: (ctx: DbOpenContext) =>
+      newSqlClient(pgDriver, {
+        entityManager: ctx.entityManager,
+        filterManager: ctx.filterManager,
+        strategy: strategy.namingStrategy,
+      }),
+
+    async query<R extends object = Record<string, unknown>>(
+      text: string,
+      params?: readonly unknown[],
+    ): Promise<DbQueryResult<R>> {
+      const result = await pool.query(text, params as unknown[] | undefined)
+      return { rows: result.rows as R[], rowCount: result.rowCount ?? 0 }
+    },
+
+    // 两个重载（见 contract）：实现签名的会话参数用 `any` 桥接，形状由 `ctx` 决定。
+    async transaction<T>(fn: (session: any) => Promise<T>, ctx?: DbOpenContext): Promise<T> {
+      const session = await pool.connect()
+      try {
+        await session.query('BEGIN')
+        const query = async <R extends object = Record<string, unknown>>(
+          text: string,
+          params?: readonly unknown[],
+        ): Promise<DbQueryResult<R>> => {
+          const result = await session.query(text, params as unknown[] | undefined)
+          return { rows: result.rows as R[], rowCount: result.rowCount ?? 0 }
+        }
+        const sql = ctx === undefined
+          ? undefined
+          : newSqlClient(driverForSession(session), {
+              entityManager: ctx.entityManager,
+              filterManager: ctx.filterManager,
+              strategy: strategy.namingStrategy,
+            })
+        const value = await fn(sql === undefined ? { query } : { sql, query })
+        await session.query('COMMIT')
+        return value
+      } catch (error) {
+        try {
+          await session.query('ROLLBACK')
+        } catch {
+          // ROLLBACK 失败不覆盖原始错误，交给上层的连接归还处理。
+        }
+        throw error
+      } finally {
+        session.release()
+      }
+    },
+
+    /**
+     * 同一份池上的另一个标识符策略视图。
+     *
+     * `close()` 是空操作：池归最初建它的那个连接对象。不这么做的话，
+     * `Db` 卸载时关掉视图就等于把宿主手里那条还在用的池 `end()` 掉 ——
+     * 症状是下一次无关的查询报 `Cannot use a pool after calling end on the pool`。
+     */
+    withNaming(overrides: NamingOverrides): DbConnection {
+      return connectionOnPool({
+        pool,
+        pgDriver,
+        strategy: databaseStrategyOf(pgDriver, overrides),
+        ownsPool: false,
+      })
+    },
+
+    /** 启动门禁：池是惰性的，这一句才真正验证连接串与认证。 */
+    async ping() {
+      await pool.query('SELECT 1')
+    },
+
+    async close() {
+      // 视图不关池（见 `withNaming`）。
+      if (!ownsPool) return
+      await pool.end()
+    },
+  }
 }

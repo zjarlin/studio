@@ -44,6 +44,16 @@
       // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
       // 缺少 ui-kit 别名会让页面包无法解析宿主端口。
       "@ui-kit/*": ["packages/common/ui-kit/frontend/*"],
+      // 请求层包（原 ui-kit/http + axios-configuration 合并）；通配 `*` 不会走包的 exports。
+      "@zjarlin/http": ["packages/common/infra-ui/http/frontend/index.ts"],
+      "@zjarlin/http/contract": ["packages/common/infra-ui/http/frontend/contract.ts"],
+      "@zjarlin/http/client": ["packages/common/infra-ui/http/frontend/axios-client/index.ts"],
+      "@zjarlin/http/service": ["packages/common/infra-ui/http/frontend/axios-client/service.ts"],
+      "@zjarlin/http/config": ["packages/common/infra-ui/http/frontend/axios-client/config.ts"],
+      "@zjarlin/http/error-code": ["packages/common/infra-ui/http/frontend/axios-client/errorCode.ts"],
+      "@zjarlin/http/model": ["packages/common/infra-ui/http/frontend/model.mjs"],
+      "@zjarlin/http/messages": ["packages/common/infra-ui/http/frontend/messages.ts"],
+      "@zjarlin/http/*": ["packages/common/infra-ui/http/frontend/*"],
       "@iot-alert/*": ["packages/biz/iot/iot-alert/frontend/*"],
       "@iot-rule/*": ["packages/biz/iot/iot-rule/frontend/*"],
       "@iot-assembly/*": ["packages/biz/iot/iot-assembly/frontend/*"],
@@ -83,9 +93,9 @@
         "packages/common/components/canvas-kernel/frontend/index.ts"
       ],
       "@zjarlin/canvas-kernel/*": ["packages/common/components/canvas-kernel/frontend/*"],
-      "@zjarlin/cordis-ext": ["packages/plugins/cordis-ext/frontend/index.ts"],
-      "@zjarlin/cordis-ext/frontend": ["packages/plugins/cordis-ext/frontend/index.ts"],
-      "@zjarlin/cordis-ext/frontend/*": ["packages/plugins/cordis-ext/frontend/*"],
+      "@zjarlin/cordis-ext": ["packages/common/infra/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend": ["packages/common/infra/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend/*": ["packages/common/infra/cordis-ext/frontend/*"],
       "@zjarlin/system-dict-ui/shared": ["packages/system/system-dict/shared/index.ts"],
       "@zjarlin/system-user-ui/shared": ["packages/system/system-user/shared/index.ts"],
       "@zjarlin/system-auth/session": ["packages/system/system-auth/frontend/session.ts"],
@@ -94,13 +104,13 @@
       "@zjarlin/config-center/active": ["packages/common/infra/config-center/frontend/active.ts"],
       "@zjarlin/config-center/application": ["packages/common/infra/config-center/frontend/application.ts"],
       "@zjarlin/config-center/di": ["packages/common/infra/config-center/frontend/di.ts"],
-      "@zjarlin/captcha/shared": ["packages/plugins/captcha/shared/index.ts"],
+      "@zjarlin/captcha/shared": ["packages/common/infra/captcha/shared/index.ts"],
       "@zjarlin/config-center/shared": ["packages/common/infra/config-center/shared/index.ts"],
       "@zjarlin/system-post-ui/shared": ["packages/system/system-post/shared/index.ts"],
       "@zjarlin/system-file-ui/shared": ["packages/system/system-file/shared/index.ts"],
-      "@zjarlin/cordis-ext/resolver": ["packages/plugins/cordis-ext/resolver.ts"],
-      "@zjarlin/cordis-ext/container": ["packages/plugins/cordis-ext/container.ts"],
-      "@zjarlin/cordis-ext/*": ["packages/plugins/cordis-ext/frontend/*"],
+      "@zjarlin/cordis-ext/resolver": ["packages/common/infra/cordis-ext/resolver.ts"],
+      "@zjarlin/cordis-ext/container": ["packages/common/infra/cordis-ext/container.ts"],
+      "@zjarlin/cordis-ext/*": ["packages/common/infra/cordis-ext/frontend/*"],
       "@zjarlin/plugin-market": [
         "packages/common/infra-ui/plugin-market/frontend/index.ts"
       ],
@@ -114,6 +124,11 @@
       "@zjarlin/tree-kit": ["packages/common/infra/tree-kit/shared/index.ts"],
       "@zjarlin/tree-kit/shared": ["packages/common/infra/tree-kit/shared/index.ts"],
       "@zjarlin/tree-kit/*": ["packages/common/infra/tree-kit/*"],
+      // UI 底座：与宿主 ui/tsconfig.json 同一张表，只是相对路径基准不同。
+      "@zjarlin/ui-foundation/types": [
+        "packages/common/components/ui-foundation/frontend/types/index.ts"
+      ],
+      "@zjarlin/ui-foundation/*": ["packages/common/components/ui-foundation/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
       "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],
       "@zjarlin/login-ui/page": ["packages/biz/login-ui/frontend/LoginPage.vue"],
@@ -128,14 +143,14 @@
       "@zjarlin/permission-meta/*": [
         "packages/common/infra-ui/permission-meta/frontend/*"
       ],
-      // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
+      // scada-ui 的入口在 packages/biz/scada/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
       // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。
       "@zjarlin/scada-ui": ["packages/biz/scada/scada-ui/pages.ts"],
       "@zjarlin/scada-ui/module": ["packages/biz/scada/scada-ui/frontend/module.ts"],
       "@zjarlin/scada-ui/frontend/*": ["packages/biz/scada/scada-ui/frontend/*"]
     }
   },
-  // 注：packages/biz/iot-device 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
+  // 注：packages/biz/iot/iot-device 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
   // 本地 tsconfig 不检查它们（由各自宿主的 typecheck 负责）。
   "include": [
     "packages/**/*.ts",
@@ -170,24 +185,26 @@
     "packages/common/infra/json-kit",
     // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立）。
     // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
-    "packages/biz/scada-kernel",
-    "packages/biz/scada-host",
-    "packages/biz/scada-widgets",
-    "packages/biz/scada-symbols",
-    "packages/biz/scada-fbd",
-    "packages/biz/scada-cad",
-    "packages/biz/scada-editor",
-    "packages/biz/scada-agent",
-    "packages/biz/scada-3d",
-    "packages/biz/scada-flow",
-    "packages/biz/scada-runtime",
-    "packages/biz/iot-device",
-    "packages/biz/iot-alert",
-    "packages/biz/iot-rule",
-    "packages/biz/iot-assembly",
-    "packages/biz/iot-overview",
-    "packages/biz/iot-driver",
-    "packages/biz/iot-data",
+    // 路径按三层布局（`packages/biz/<domain>/<pkg>`）写：写成两层时 tsc 不会报错，
+    // 只是这条 exclude 变成不存在的路径被静默忽略，包又悄悄回到 program 里。
+    "packages/biz/scada/scada-kernel",
+    "packages/biz/scada/scada-host",
+    "packages/biz/scada/scada-widgets",
+    "packages/biz/scada/scada-symbols",
+    "packages/biz/scada/scada-fbd",
+    "packages/biz/scada/scada-cad",
+    "packages/biz/scada/scada-editor",
+    "packages/biz/scada/scada-agent",
+    "packages/biz/scada/scada-3d",
+    "packages/biz/scada/scada-flow",
+    "packages/biz/scada/scada-runtime",
+    "packages/biz/iot/iot-device",
+    "packages/biz/iot/iot-alert",
+    "packages/biz/iot/iot-rule",
+    "packages/biz/iot/iot-assembly",
+    "packages/biz/iot/iot-overview",
+    "packages/biz/iot/iot-driver",
+    "packages/biz/iot/iot-data",
     "packages/**/examples"
   ]
 }

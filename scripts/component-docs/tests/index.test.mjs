@@ -157,7 +157,7 @@ test('README 里指向不存在的相对链接被拒', () => {
 
 test('独立组件包（icon-rail / finder）同样受约束', () => {
   const root = fixture()
-  write(root, 'packages/common/icon-rail/index.vue', '<template><div /></template>')
+  write(root, 'packages/common/components/icon-rail/index.vue', '<template><div /></template>')
   const { problems, units } = checkComponentDocs({ studioRoot: root })
   cleanup()
   assert.equal(units, 1)

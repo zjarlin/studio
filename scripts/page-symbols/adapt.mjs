@@ -20,7 +20,7 @@ const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const dom = require('@vue/compiler-dom')
 const lockedDependency = createLockedDependencyResolver(root, { yaml: require('js-yaml'), semver: require('semver') })
-const { demotePermissionDirectives } = await import(pathToFileURL(path.join(root, 'studio/packages/common/permission-meta/frontend/directive.ts')))
+const { demotePermissionDirectives } = await import(pathToFileURL(path.join(root, 'studio/packages/common/infra-ui/permission-meta/frontend/directive.ts')))
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8')
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex')
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
@@ -159,7 +159,7 @@ function transform(file) {
       result.changes.push({ kind: 'static-readonly-page-catalog', scope: 'empty-snapshot' })
     }
     const importNodes = ast.statements.filter(ts.isImportDeclaration).filter((node) => !virtualImports.imports.includes(node))
-    if (file === 'studio/packages/common/ui-kit/frontend/utils/download.ts') {
+    if (file === 'studio/packages/common/components/ui-foundation/frontend/file/download.ts') {
       const declaration = ast.statements.filter(ts.isVariableStatement).flatMap((statement) => [...statement.declarationList.declarations]).find((item) => ts.isIdentifier(item.name) && item.name.text === 'download0')
       if (!declaration?.initializer || !ts.isArrowFunction(declaration.initializer) || !ts.isBlock(declaration.initializer.body)) { throw new Error('原下载保存函数结构已变化，需要重新审阅适配') }
       const body = declaration.initializer.body
@@ -220,7 +220,7 @@ function transform(file) {
         pending.push({ start: block.offset + node.getStart(ast), end: block.offset + node.end, text: replacement })
       } else {
         const target = resolve(specifier, file)
-        if (target === 'studio/packages/common/ui-kit/frontend/utils/download.ts' && clause?.name) {
+        if (target === 'studio/packages/common/components/ui-foundation/frontend/file/download.ts' && clause?.name) {
           const local = clause.name.text
           const visitDownload = (item) => {
             if (ts.isPropertyAccessExpression(item) && item.expression.getText(ast) === local && ['image', 'base64ToFile'].includes(item.name.text)) { result.blockers.push(`generated-file-transport-required:${item.name.text}`) }
@@ -284,7 +284,7 @@ function transform(file) {
           pending.push({ start: template.loc.start.offset + rule.loc.start.offset, end: template.loc.start.offset + rule.loc.end.offset, text: '' })
         }
       }
-      result.changes.push({ kind: 'permission-directive', implementation: 'studio/packages/common/permission-meta/frontend/directive.ts', nodes: permissions.size })
+      result.changes.push({ kind: 'permission-directive', implementation: 'studio/packages/common/infra-ui/permission-meta/frontend/directive.ts', nodes: permissions.size })
     }
     const components = new Set()
     let loading = false

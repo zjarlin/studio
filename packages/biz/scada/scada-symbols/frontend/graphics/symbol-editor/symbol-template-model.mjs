@@ -4,7 +4,7 @@ import {
     compileSymbolTemplate,
     renderSymbolParts,
     symbolTemplateVariables
-} from '@studio/common/components/canvas-kernel/frontend/template/symbol-template.mjs'
+} from '@zjarlin/canvas-kernel/template/symbol-template'
 
 /** 与 JVM 的 SYMBOL_PALETTE 保持一致；图元只存调色板 token，不存任意色值。 */
 export const PALETTE_TOKENS = ['none', 'body', 'outline', 'muted', 'accent', 'accentDim', 'warm']

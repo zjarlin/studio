@@ -15,7 +15,7 @@ import {
     resolveTreeNodes,
     validateFormValues
 } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
-import type { NodeDataRequest } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 import { reactive } from 'vue'
 import type { PageDataSourceKind, ScadaPageDataService } from '../../shared/index.ts'
 

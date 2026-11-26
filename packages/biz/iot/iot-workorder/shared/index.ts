@@ -2,13 +2,13 @@
  * 工单功能包（维修 / 保养 / 巡检 / 抄表）对外契约。
  *
  * 这里回答两个问题：「工单域的对象长什么样」与「页面能向它要什么」。
- * 页面只从这里取类型、常量与 token；HTTP 实现在 `backend/di.ts`，换数据源
+ * 页面只从这里取类型、常量与 token；HTTP 实现在 `shared/api.ts`，换数据源
  * （演示数据、sidecar、测试桩）只换 provider，页面一行不改。
  *
  * 本包是历史资产：后端模块已退役、菜单入口已停用，但页面仍参与宿主装配与
  * 将来重建，所以类型不能退回页面里各写一份——那会让重建时又多出三份互相漂移的契约。
  */
-import type { EntityId, PageResult } from '@ui-kit/types'
+import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 
 export type { EntityId, PageResult }
 

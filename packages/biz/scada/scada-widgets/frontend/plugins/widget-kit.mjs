@@ -1,4 +1,4 @@
-import { renderSymbolTemplate } from '@studio/common/components/canvas-kernel/frontend/template/symbol-template.mjs'
+import { renderSymbolTemplate } from '@zjarlin/canvas-kernel/template/symbol-template'
 
 // 模板图元工具包：组合控件与基础控件共用同一套声明式几何，
 // 保证属性面板、缩略图与 SVG 导出读到的是同一种 parts 结构。

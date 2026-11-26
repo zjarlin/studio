@@ -2,8 +2,8 @@
  * 树数据结构与树组件字段映射的最小语义集合。
  *
  * 这里**只放与业务无关的树能力**：平铺列表 ↔ 树、遍历、查找、过滤、映射、按 id 摘子树，
- * 以及 `el-tree` / `el-cascader` 的默认字段映射。它不认识菜单、部门、租户、权限，
- * 也不做任何 I/O：Node、Bun、浏览器三边都能直接 import。
+ * 以及 `el-tree` / `el-cascader` 的默认字段映射与后台树数据的便利模型（`TreeNode`）。
+ * 它不认识菜单、部门、租户、权限，也不做任何 I/O：Node、Bun、浏览器三边都能直接 import。
  *
  * 设计约束（改之前先读）：
  *
@@ -25,6 +25,64 @@ export interface TreeFields {
   /** 子节点字段名，默认 `children`。 */
   children: string
 }
+
+/**
+ * 后台树数据的结构骨架：`id` / `name` / `parentId?` / `meta?` / `children?`。
+ *
+ * 不要直接用它——用下面的 {@link TreeNode}。单独导出只是为了让交叉类型能自引用：
+ * `TreeNode<F>` 需要把「带业务字段的自己」塞进 `children`。
+ *
+ * `name` 必须在骨架里，不能搬进 `meta`：`el-tree` 的 `:props.label` 只做**单层**取值
+ * （`data[config]`，见 element-plus `tree/src/model/node.mjs` 的 `getPropertyFromData`），
+ * 传 `'meta.name'` 拿到的是 `undefined`，整棵树立马没有标签。
+ */
+export interface TreeNodeShape<T = unknown, M = unknown> {
+  /** 节点主键。后端 BIGINT 可能超过 `Number.MAX_SAFE_INTEGER`，也可能序列化成字符串。 */
+  id: number | string
+  /** 显示文本：`defaultTreeProps.label` 指向的就是它（见上方说明，不能进 `meta`）。 */
+  name: string
+  /** 父节点 id。根节点是 `null` / 缺省；历史数据里的 `0` 由调用方按业务约定归一。 */
+  parentId?: number | string | null
+  /** 树组件不看的业务列。也可以不用它，直接把业务字段平铺进来（见 {@link TreeNode} 的 `F`）。 */
+  meta?: M
+  /** 子节点，元素类型是 `T`——由 {@link TreeNode} 传成「带业务字段的自己」。 */
+  children?: T[]
+}
+
+/**
+ * 后台树节点：结构骨架 + **任意数量的业务字段平铺在节点根上**。
+ *
+ * ```ts
+ * // 1) 不带业务字段：现成的平铺行（id / name / parentId）直接就是 TreeNode
+ * const tree: TreeNode[] = listToTree(rows)
+ *
+ * // 2) 业务字段平铺：`F` 里的字段直接长在节点根上，子节点同样带它们
+ * interface DeptExtra { status: number; sort: number; leaderUserId?: number }
+ * type DeptTreeNode = TreeNode<DeptExtra>
+ * const depts: DeptTreeNode[] = listToTree(deptRows)
+ * depts[0]?.status        // number
+ * depts[0]?.children?.[0]?.sort   // 子节点也有，不是 any
+ * ```
+ *
+ * 为什么是交叉类型而不是 `[key: string]: any`：索引签名虽然也「接受任意字段」，
+ * 但会把每个属性都变成 `any` —— 拼错字段名（`statuss`）、子节点漏字段、把
+ * `children` 覆盖成字符串，全都静默通过，类型检查等于关掉。`F` 由调用方给出，
+ * 字段数量不限、每个字段都有真实类型，拼错会报 `TS2551`。
+ *
+ * 与 `meta` 的分工：**平铺适合「这一棵树自己的字段」**（部门的状态、排序），
+ * **`meta` 适合「不想弄脏节点根」的聚合块**（接口返回的一整行原样带上）。
+ * 两者可以并用：`TreeNode<DeptExtra, { raw: DeptVO }>`。
+ *
+ * **它不是本包算法的契约**。`listToTree` / `withoutSubtree` / `findNode` 等只认
+ * {@link TreeFields} 里的三个键：传 `{ pid, upId, kids }` 的裸对象照样能用，不必先转成
+ * 这个类型。泛型也**不做形状转换**——`{ key, title }` 那种树要靠
+ * `treeMap(tree, { conversion })` 换过来，类型约束替代不了那次映射。
+ */
+export type TreeNode<F extends object = object, M = unknown> = TreeNodeShape<
+  TreeNode<F, M>,
+  M
+> &
+  F
 
 const DEFAULT_FIELDS: TreeFields = {
   id: 'id',

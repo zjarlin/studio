@@ -15,7 +15,7 @@
  * 另一个跟着展开」。JVM 也把 `id` 序列化成字符串。
  */
 
-import { dropUnreachable, filterTree, listToTree, treeMap } from '@studio/common/infra/tree-kit/shared'
+import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 
 /**

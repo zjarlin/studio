@@ -10,6 +10,12 @@
   没有 `backend/`、没有 `frontend/`、没有 `pages.ts`、没有 Vue 组件。
 - **只做与领域无关的树能力**：认 `id` / `parentId` / `children` 三个字段名（可覆盖），
   不认菜单、部门、租户、权限、路由，也不认识 `field` / `label` 之外的业务语义。
+- **模型只到「所有后台树都有的骨架」**：`TreeNode<F, M>` 的骨架是
+  `id` / `name` / `parentId?` / `meta?` / `children?`；`status` / `sort` / `type` / `permission`
+  这类业务列通过 `F` 平铺进来（`TreeNode<{ status: number }>`），数量不限且保留真实类型。
+  **不要**改用 `[key: string]: any`：那会让拼错字段名、子节点漏字段、覆盖 `children`
+  全部静默通过。`name` 不能搬进 `meta`：`el-tree` 的 `:props.label` 只单层取值，
+  `'meta.name'` 会得到 `undefined`。
 - **不做业务判定**：「这个节点能不能选」「父级要排除谁」属于调用方的领域规则。
   本包只提供 `withoutSubtree` 这类机械操作，谁该被排除由调用方算。
 - **不提供 Vue 组件**：树组件的渲染、键盘漫游、懒加载都不在这里。
@@ -38,6 +44,8 @@
 | `treeMap(tree, { conversion, children? })` | 每个节点经 `conversion` 换形状后按原层级重组；返回 `undefined` 的节点连子树一起丢弃 |
 | `withoutSubtree(tree, id, fields?)` | 按 id 摘掉整棵子树；`id` 为 `null` / `undefined` 时原样返回入参 |
 | `TreeFields` | 字段映射类型：`{ id, parentId, children }` |
+| `TreeNode<F, M>` | 后台树节点 = 结构骨架 + `F` 里的业务字段**平铺在根上**（交叉类型，不是索引签名）：`{ id, name, parentId?, meta?: M, children? } & F`。子节点同样带 `F`。`name` 必须在顶层（`el-tree` 的 `:props.label` 只做单层取值）。**不是**算法契约——算法只认 `TreeFields` |
+| `TreeNodeShape<T, M>` | 上面那个交叉类型的骨架半边，供需要单独引用骨架的场景用 |
 
 字段映射默认值是 `{ id: 'id', parentId: 'parentId', children: 'children' }`。后端返回
 `pid` / `upId` 之类时显式传 `{ parentId: 'pid' }`，不要改默认值。
@@ -45,10 +53,10 @@
 ## 最小使用
 
 ```ts
-import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
+import { defaultTreeProps, listToTree, withoutSubtree, type TreeNode } from '@zjarlin/tree-kit/shared'
 
 // 1) 后端给的是平铺列表（id / parentId），树组件要的是嵌套结构。
-const tree = ref<Tree[]>([])
+const tree = ref<TreeNode[]>([])
 tree.value = listToTree(await menu.getSimpleMenusList())
 
 // 2) 编辑节点时把自己和整棵子树从「上级候选」里去掉。
@@ -102,8 +110,8 @@ const candidates = withoutSubtree(listToTree(rows), editingId)
 
 ```bash
 # 包内（node 22+ 直接跑 .mjs + .ts，不需要构建）
-cd studio/packages/common/tree-kit && pnpm test        # = node --test 'tests/**/*.test.mjs'
-cd studio/packages/common/tree-kit && pnpm typecheck   # = tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra/tree-kit && pnpm test        # = node --test 'tests/**/*.test.mjs'
+cd studio/packages/common/infra/tree-kit && pnpm typecheck   # = tsc --noEmit -p tsconfig.json
 
 # 或在 studio 根统一跑（`pnpm run test` 的第一环）
 cd studio && pnpm run test:tree-kit

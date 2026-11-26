@@ -41,7 +41,7 @@ const manifest = (name, exports) => JSON.stringify({ name, version: '0.0.0', exp
 test('功能包拥有宿主 token，容器只拥有解析器 token', () => {
   const root = fixture()
   try {
-    const dir = 'studio/packages/common/cordis-ext'
+    const dir = 'studio/packages/common/infra/cordis-ext'
     write(root, 'studio/packages/system/system-auth/shared/session.mjs', "export const HOST_AUTH = Symbol.for('host:auth')")
     write(root, `${dir}/resolver.ts`, "// 示例：resolveService(HOST_AUTH)\nexport const key = Symbol.for('zjarlin.di.service-resolver')")
     assert.deepEqual(checkHostTokenOwnership(root, { ts }), [])
@@ -140,7 +140,7 @@ const x = 1
 test('R2.1 import 传输层被抓到', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', `<script setup lang="ts">
-import request from '@ui-kit/http'
+import request from 'axios'
 </script>
 `)
   const problems = checkVueTransport(root, { ts })
@@ -166,7 +166,7 @@ const load = async () => {
 test('R2.3 注释里的示例不计入', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', `<script setup lang="ts">
-// 不要写 import request from '@ui-kit/http'
+// 不要写 import request from '@zjarlin/http'
 // 也不要写 request.get(...) / fetch(url)
 const x = 1
 </script>
@@ -201,7 +201,7 @@ request.get({ url: '/iot/device/page' })
 test('R3.1 有请求无 shared 契约', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', { '.': './pages.ts', './pages': './pages.ts' }))
-  write(root, 'studio/packages/biz/demo/backend/di.ts', "import request from '@ui-kit/http'\nexport const x = request\n")
+  write(root, 'studio/packages/biz/demo/shared/api.ts', "import request from 'axios'\nexport const x = request\n")
   const rules = checkPackageServiceContract(root, { ts }).map((p) => p.rule)
   assert.ok(rules.includes('package-missing-shared'), rules.join(','))
   cleanup()
@@ -211,7 +211,7 @@ test('R3.2 有契约无 ./di 默认实现', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', { '.': './pages.ts', './shared': './shared/index.ts' }))
   write(root, 'studio/packages/biz/demo/shared/index.ts', 'export abstract class DemoService {}\n')
-  write(root, 'studio/packages/biz/demo/frontend/views/demo/api.ts', "import request from '@ui-kit/http'\n")
+  write(root, 'studio/packages/biz/demo/frontend/views/demo/api.ts', "import request from 'axios'\n")
   const rules = checkPackageServiceContract(root, { ts }).map((p) => p.rule)
   assert.ok(rules.includes('package-missing-di'), rules.join(','))
   cleanup()
@@ -220,7 +220,7 @@ test('R3.2 有契约无 ./di 默认实现', () => {
 test('R3.3 提供传输门面的包不受约束', () => {
   const root = fixture()
   write(root, 'studio/packages/common/kit/package.json', manifest('@demo/kit', { './http': './frontend/http/index.ts' }))
-  write(root, 'studio/packages/common/kit/frontend/http/index.ts', "import request from '@ui-kit/http'\nexport default request\n")
+  write(root, 'studio/packages/common/kit/frontend/http/index.ts', "import request from 'axios'\nexport default request\n")
   assert.deepEqual(checkPackageServiceContract(root, { ts }), [])
   cleanup()
 })
@@ -230,10 +230,10 @@ test('R3.4 契约 + ./di 都齐时通过', () => {
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {
     '.': './pages.ts',
     './shared': './shared/index.ts',
-    './di': './backend/di.ts'
+    './di': './shared/api.ts'
   }))
   write(root, 'studio/packages/biz/demo/shared/index.ts', 'export abstract class DemoService {}\n')
-  write(root, 'studio/packages/biz/demo/backend/di.ts', "import request from '@ui-kit/http'\nexport const x = request\n")
+  write(root, 'studio/packages/biz/demo/shared/api.ts', "import request from 'axios'\nexport const x = request\n")
   assert.deepEqual(checkPackageServiceContract(root, { ts }), [])
   cleanup()
 })
@@ -291,7 +291,7 @@ test('R5.1 宿主装配入口（预览壳）不在规则 A/B 的判定范围内'
   const root = fixture()
   // 预览壳自己就是第二个宿主：装端口、绑内存传输层，还要用 @Single 注册桩服务。
   write(root, 'studio/packages/biz/demo/preview-wrapper.vue', `<script setup lang="ts">
-import request from '@ui-kit/http'
+import request from 'axios'
 import { Single } from '@zjarlin/cordis-ext/frontend'
 import { DemoService } from './shared/index.ts'
 
@@ -310,7 +310,7 @@ request.get({ url: '/x' })
 test('R5.2 宿主装配豁免只认装配入口本身，同名规则不放过包内页面', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', `<script setup lang="ts">
-import request from '@ui-kit/http'
+import request from 'axios'
 interface DeviceVO { id: string }
 </script>
 `)
@@ -326,13 +326,13 @@ test('R5.3 宿主装配入口的豁免忽略文件名大小写与连字符（改
   // 组件文件名按约定是 Pascal；豁免名单若只写 `preview-wrapper.vue`，
   // 一次 `git mv` 就会让这条豁免变成死代码——门禁照样通过，但下一个人以为规则被关掉了。
   write(root, 'studio/packages/biz/demo/PreviewWrapper.vue', `<script setup lang="ts">
-import request from '@ui-kit/http'
+import request from 'axios'
 
 request.get({ url: '/x' })
 </script>
 `)
   write(root, 'studio/packages/biz/demo/preview_wrapper.vue', `<script setup lang="ts">
-import request from '@ui-kit/http'
+import request from 'axios'
 
 request.get({ url: '/x' })
 </script>
@@ -341,19 +341,19 @@ request.get({ url: '/x' })
   cleanup()
 })
 
-test('R6.1 backend/di.ts import 请求门面被抓到', () => {
+test('R6.1 shared/api.ts import 请求门面（axios）被抓到', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {
     '.': './pages.ts',
     './shared': './shared/index.ts',
-    './di': './backend/di.ts'
+    './di': './shared/api.ts'
   }))
   write(root, 'studio/packages/biz/demo/shared/index.ts', 'export abstract class DemoService {}\n')
-  write(root, 'studio/packages/biz/demo/backend/di.ts', `import request from '@ui-kit/http'
-import { DemoService } from '../shared/index.ts'
+  write(root, 'studio/packages/biz/demo/shared/api.ts', `import axios from 'axios'
+import { DemoService } from './index.ts'
 
 export class HttpDemoService extends DemoService {
-  page = () => request.get({ url: '/x' })
+  page = () => axios.get('/x')
 }
 `)
   const problems = checkTransportInjection(root, { ts })
@@ -368,12 +368,12 @@ test('R6.2 从容器注入 HOST_REQUEST_CLIENT 时不报', () => {
   write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {
     '.': './pages.ts',
     './shared': './shared/index.ts',
-    './di': './backend/di.ts'
+    './di': './shared/api.ts'
   }))
   write(root, 'studio/packages/biz/demo/shared/index.ts', 'export abstract class DemoService {}\n')
-  write(root, 'studio/packages/biz/demo/backend/di.ts', `import { inject, Single } from '@zjarlin/cordis-ext/frontend'
+  write(root, 'studio/packages/biz/demo/shared/api.ts', `import { inject, Single } from '@zjarlin/cordis-ext/frontend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'
-import { DemoService } from '../shared/index.ts'
+import { DemoService } from './index.ts'
 
 @Single(DemoService)
 export class HttpDemoService extends DemoService {
@@ -391,10 +391,27 @@ test('R6.3 提供传输门面的包不受约束（它自己就是请求实现）
   const root = fixture()
   write(root, 'studio/packages/common/kit/package.json', manifest('@demo/kit', {
     './http': './frontend/http/index.ts',
-    './di': './backend/di.ts'
+    './di': './shared/api.ts'
   }))
-  write(root, 'studio/packages/common/kit/backend/di.ts', "import request from '@ui-kit/http'\nexport const x = request\n")
+  write(root, 'studio/packages/common/kit/shared/api.ts', "import request from 'axios'\nexport const x = request\n")
   assert.deepEqual(checkTransportInjection(root, { ts }), [])
+  cleanup()
+})
+
+test('R6.4 backend/ 下仍有 di.ts 时报警（API 默认实现必须住 shared/）', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', manifest('@demo/ui', {
+    '.': './pages.ts',
+    './shared': './shared/index.ts',
+    './di': './shared/api.ts'
+  }))
+  write(root, 'studio/packages/biz/demo/shared/index.ts', 'export abstract class DemoService {}\n')
+  write(root, 'studio/packages/biz/demo/shared/api.ts', 'export class HttpDemoService {}\n')
+  // 即便内容只是转发，落点在 `backend/` 就算违规：这条判据看位置，不看内容。
+  write(root, 'studio/packages/biz/demo/backend/di.ts', 'export * from "../../shared/api.ts"\n')
+  const problems = checkTransportInjection(root, { ts })
+  assert.deepEqual(problems.map((p) => p.rule), ['di-impl-in-backend'])
+  assert.match(problems[0].message, /shared\/api\.ts/)
   cleanup()
 })
 

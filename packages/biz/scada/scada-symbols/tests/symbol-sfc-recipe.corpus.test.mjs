@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolvePackageImport, validateSourcePackage } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
+import { resolvePackageImport, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { symbolRecipePackage } from '../frontend/graphics/symbol-editor/symbol-sfc-recipe.mjs'
 import { ARTIFACT_VUE_RUNTIME } from '../frontend/graphics/symbol-editor/symbol-vue-artifact.testkit.mjs'
@@ -44,7 +44,7 @@ const PLUGIN_DIRS = [
 const symbols = []
 for (const dir of PLUGIN_DIRS) {
     const module = await import(
-        `../../../biz/scada/scada-widgets/frontend/plugins/${dir}/index.mjs`
+        `../../scada-widgets/frontend/plugins/${dir}/index.mjs`
     )
     const plugin = Object.values(module).find((value) => value && Array.isArray(value.symbols))
     assert.ok(plugin, `${dir} 没有导出带 symbols 的插件`)

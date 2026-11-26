@@ -1,4 +1,4 @@
-import { validateSourcePackage } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
+import { validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 // HTML 图元的草稿模型：把一段 HTML+CSS 变成图元 content。
 // 与「模板」模式并列，共用同一份参数表与表达式求值；HTML 求值、清洗与快照都在
 // canvas-kernel 的 template/html-symbol.mjs，这里只做「编辑器状态 ↔ 资产 content」。
@@ -13,7 +13,7 @@ import {
     htmlSymbolWarnings,
     renderHtmlSymbol,
     sanitizeHtmlSymbolLive
-} from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+} from '@zjarlin/canvas-kernel/template/html-symbol'
 import { guessParameter } from './symbol-template-model.mjs'
 
 /**

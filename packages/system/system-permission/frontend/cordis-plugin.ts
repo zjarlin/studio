@@ -1,4 +1,4 @@
-import type { } from '@studio/common/infra/config-center/frontend/application.ts'
+import type { } from '@zjarlin/config-center/application'
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import type { } from '@zjarlin/system-auth/di'
 import { HOST_PERMISSION, createPermissionChecks, type HostPermissionPort } from '../shared/index.ts'
@@ -21,7 +21,7 @@ export default createPluginMarketRegistration({
     builtIn: true,
     plugin: {
         name: 'host/global-properties',
-        // `di` 是 InversifyBridge 的服务名：`ctx.di` 只能通过 inject 声明后访问。
+        // `di` 是 InversifyBackend 的服务名：`ctx.di` 只能通过 inject 声明后访问。
         inject: ['di', 'vue-app', 'host:configuration', 'host:auth'],
         apply(ctx) {
             const { app } = ctx.get('vue-app')!

@@ -28,9 +28,24 @@ export interface MenuDeclaration {
   keepAlive: boolean
   alwaysShow: boolean
   permission: string
-  /** 移动业务壳（现场页）标记；目录与按钮恒为 false。 */
+  /**
+   * 这一页渲染在哪个壳里。
+   *
+   * - `admin`：后台外框（侧栏 + 顶栏 + 页签），绝大多数菜单页；
+   * - `mobile`：移动业务壳（现场页），不挂侧栏与页签；
+   * - `fullscreen`：整页自渲染，不挂任何壳（大屏驾驶舱这类要独占视口的页面）。
+   *
+   * 与 {@link mobileScreen} 的区别只是「表达能力」：后者是前者的 `'mobile'` 特例。
+   * 两者都**不进数据库**：它们描述「这一页长什么样」，不是管理员可改的展示配置
+   * （标题 / 图标 / 排序），落库只会多一份可能与源码不一致的副本。
+   */
+  layout: MenuLayout
+  /** 移动业务壳（现场页）标记；等价于 `layout === 'mobile'`，目录与按钮恒为 false。 */
   mobileScreen: boolean
 }
+
+/** 页面壳的唯一枚举；`v-meta` 的 `layout` 只接受这三个字面量（构建期校验）。 */
+export type MenuLayout = 'admin' | 'mobile' | 'fullscreen'
 
 /** 宿主后端消费的菜单目录载荷；扩展数据不进入这个对象。 */
 export interface MenuCatalog {

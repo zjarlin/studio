@@ -32,6 +32,7 @@ import type {
   CatalogExtension,
   CatalogSourceFile,
   MenuDeclaration,
+  MenuLayout,
 } from './contracts.ts'
 import { metaBoolean, validateMetaFields } from './meta-fields.ts'
 import { slugSegment } from './pinyin-slug.ts'
@@ -1229,6 +1230,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
       keepAlive: true,
       alwaysShow: true,
       permission: '',
+      layout: 'admin',
       mobileScreen: false,
     }
   }
@@ -1251,9 +1253,27 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     keepAlive: fields.keepAlive !== 'false',
     alwaysShow: fields.alwaysShow !== 'false',
     permission: raw.permission,
-    // 移动业务壳（现场页）标记：只对页面有意义，目录/按钮恒为 false。
-    mobileScreen: metaBoolean(fields, 'mobileScreen') === true,
+    // 选壳只对页面有意义：目录/按钮恒为 `admin`（它们没有自己的视口）。
+    //
+    // `mobileScreen: true` 是 `layout: 'mobile'` 的旧写法，两者等价；新页面写 `layout`。
+    // 这里把旧写法归一到 `layout` 上，下游（路由 `meta` / 选壳）就只剩一个判据，
+    // 不会出现「一处读 mobileScreen、一处读 layout」的双真相。
+    layout: pageLayout(fields, draft.kind),
+    mobileScreen: pageLayout(fields, draft.kind) === 'mobile',
   }
+}
+
+/**
+ * 页面的壳：`layout` 优先，`mobileScreen` 是它的旧写法。
+ *
+ * 目录与按钮没有自己的视口（它们不渲染页面），一律 `admin` —— 即便有人在目录锚点上
+ * 写了 `layout`，那也是配置错误，不该让一个目录拥有「渲染在哪个壳」的属性。
+ */
+function pageLayout(fields: Record<string, string>, kind: Draft['kind']): MenuLayout {
+  if (kind !== 'page') return 'admin'
+  const declared = fields.layout
+  if (declared === 'mobile' || declared === 'fullscreen' || declared === 'admin') return declared
+  return metaBoolean(fields, 'mobileScreen') === true ? 'mobile' : 'admin'
 }
 
 function sameContent(left: MenuDeclaration, right: MenuDeclaration): boolean {

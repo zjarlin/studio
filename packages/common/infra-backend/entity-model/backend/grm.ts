@@ -21,8 +21,7 @@ import { allTraits, type ColumnSpec } from "./traits.ts"
  * 而「忘了删」的表现是包体翻倍而不是报错。输出纯数据则相反：调用方（`grm-db`
  * 的 `modelOfDescriptor`）自己决定用哪个库去消费它，本包不背这个选择。
  *
- * 这条与 `@zjarlin/platform-db` 的 `DbEntityLike` 是同一种手法：**按形状交付，
- * 不按包交付**。`GrmModelDescriptor` 与 `grm-db` 的 `ModelDescriptor` 结构逐字相同，
+ * 这是「**按形状交付，不按包交付**」：`GrmModelDescriptor` 与 `grm-db` 的 `ModelDescriptor` 结构逐字相同，
  * 所以两者之间不需要任何适配代码，也不需要实体包依赖 db 包（那是反向依赖）。
  *
  * ## trait 展开成什么

@@ -12,17 +12,6 @@ export {
     DEFAULT_SETTINGS, reloadSettings, resetSettings, resolveAssetUrl, settings,
     settingsSaveState, type HostConfigPort
 } from './config'
-export {
-    DICT_TYPE, getBoolDictOptions, getDictLabel,
-    getDictMap, getDictObj,
-    getDictOptions, getDictTypes, getIntDictOptions,
-    getStrDictOptions,
-    loadDictOptions,
-    resetDict,
-    useDictStore, type DictDataType, type HostDictPort,
-    type HostDictStoreLike, type NumberDictDataType,
-    type StringDictDataType
-} from './dict'
 // i18n 已独立成包（`@zjarlin/i18n`）：端口契约、词条表与 vue-i18n 适配都在那里，
 // 这里**不转发**（与 `@ui-kit/utils/tree` 退役时同一条政策）：转发会让同一个符号有两条
 // import 路径，两处各自演进后就会出现「页面的 t 与宿主绑定的 t 是两份表」。

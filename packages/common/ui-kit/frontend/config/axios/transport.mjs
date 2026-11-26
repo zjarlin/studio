@@ -1,4 +1,12 @@
 import { parseRequest } from '../../features/system-demo/model.mjs'
+// 租户头名从平台线协议取，不在这里写字面量：入站侧（`system-auth` 的 `parseTenantHeaders`）
+// 读的是同一个符号。两边各写一遍的症状是**所有人静默落到默认租户** —— 请求 200，
+// 查到的却是别的租户的数据，两边的测试还各写一份字面量、互相通过。
+import {
+  isSuccessCode,
+  TENANT_HEADER,
+  VISIT_TENANT_HEADER
+} from '@zjarlin/platform-http/shared'
 
 export function createRequestClient({
   mode,
@@ -61,13 +69,13 @@ export function createRequestClient({
       headers.set('Authorization', `Bearer ${credentials.accessToken}`)
     }
     if (credentials.tenantId != null && credentials.tenantId !== '') {
-      headers.set('tenant-id', String(credentials.tenantId))
+      headers.set(TENANT_HEADER, String(credentials.tenantId))
     }
     // 被访问租户：租户是唯一的数据隔离维度。缺省为会话租户，
     // 有切换器时由 `TenantSelect` 写入 session（后端按权限校验，超管才能跨）。
     const visitTenantId = credentials.visitTenantId ?? credentials.tenantId
     if (visitTenantId != null && visitTenantId !== '') {
-      headers.set('visit-tenant-id', String(visitTenantId))
+      headers.set(VISIT_TENANT_HEADER, String(visitTenantId))
     }
     let body
     if (!['GET', 'HEAD'].includes(method) && options.data != null) {
@@ -106,7 +114,7 @@ export function createRequestClient({
     if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
       throw new Error('API 响应缺少业务状态码 code。')
     }
-    if (![0, '0'].includes(payload.code)) {
+    if (!isSuccessCode(payload.code)) {
       if (Number(payload.code) === 401 && !retried) {
         const refreshed = await refreshOnce()
         if (refreshed) {

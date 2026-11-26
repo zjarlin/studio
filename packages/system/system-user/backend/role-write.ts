@@ -554,7 +554,7 @@ export class RoleWriteService {
       // `undefined` 的键由 {@link roleColumnsOf} 滤掉（端口把每个出现的键都写进
       // SET，`undefined` 会变成 `= NULL`，所以过滤必须在构造 patch 时做完）。
       //
-      // 这一句**不**走 `saveRow`（= ts-grm-ext 的 `save`）：它按 `(id, tenant_id)`
+      // 这一句**不**走 `saveRow`（= `grm-db` 的 `save`）：它按 `(id, tenant_id)`
       // 定位，而 `save` 的语义是「按主键改这一行」。把租户条件折进 patch 会变成
       // 「跨租户改行」—— 那正是这条判据存在的理由。
       await this.db

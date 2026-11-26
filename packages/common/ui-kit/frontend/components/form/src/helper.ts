@@ -1,9 +1,8 @@
 import type { Slots } from 'vue'
 import { useI18n } from '@zjarlin/i18n/host'
-import { getSlot } from '../../../utils/tsxHelper'
+import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
 import { PlaceholderModel } from './types'
-import { FormSchema } from '../../../types/schema'
-import { ColProps } from '../../../types/schema'
+import type { ColProps, FormSchema, Recordable } from '@zjarlin/ui-foundation/types/schema'
 
 /**
  *

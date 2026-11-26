@@ -51,8 +51,8 @@
  * （`m11.py` 之后 `select tenant_id` 为空）。TS 侧照抄：不写就是 NULL，
  * 补一个「当前租户」会让两端在跨租户代访问时给出不同的行。
  */
-import { GRM_DB, type DbSession, type FieldFilter } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { GRM_DB, type OrmSession, type FieldFilter } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   businessError,
   currentTimestamp,
@@ -132,7 +132,7 @@ export class SmsCodeStore {
    * 而 JVM 侧这件事只能靠对 `system_sms_log.template_params` 反查。
    */
   async send(
-    session: DbSession,
+    session: OrmSession,
     mobile: string,
     scene: SmsCodeScene,
     createIp: string,
@@ -172,7 +172,7 @@ export class SmsCodeStore {
    * 「会员侧的码能用于管理端登录」。
    */
   async consume(
-    session: DbSession,
+    session: OrmSession,
     mobile: string,
     code: string,
     scene: SmsCodeScene,
@@ -205,7 +205,7 @@ export class SmsCodeStore {
    * 字典序与时间序一致 —— 加 `id DESC` 兜住「同一秒内插了两行」。
    */
   private async findLast(
-    session: DbSession,
+    session: OrmSession,
     mobile: string,
     code?: string,
     scene?: number,

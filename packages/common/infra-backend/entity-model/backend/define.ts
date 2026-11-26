@@ -32,7 +32,7 @@ export interface EntityColumn {
  * 这个包原先导出 `EntitySchema` 实例，是所有功能包与宿主的实体真相。本轮换掉
  * TypeORM 之后，`EntitySchema` 只剩一个作用：把列声明翻译成 TypeORM 的元数据 ——
  * 而那个翻译的目的地已经没有消费者了（读走 `grm-db` 的 `queries()`，写走
- * `ts-grm-ext` 的 `saveModel*`，迁移走 `system-database` 的 Flyway 兼容层）。
+ * `grm-db` 的 `saveModel*`，迁移走 `system-database` 的 Flyway 兼容层）。
  *
  * 留着它的代价是可核对性：`EntitySchema` 是**运行期对象**，带 `@instanceof`、
  * `options.target`、函数位的 `default` / `transformer`，既不能 `JSON.stringify`

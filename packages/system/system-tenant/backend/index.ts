@@ -15,7 +15,7 @@
  * | --- | --- |
  * | `db.queries()` / `queriesIn()` | 有模型的表，要判据渲染 / 排序 / 分页（六个别名、`page`、`get`） |
  * | `db.selectsIn()` / `insertsIn()` / `deletesIn()` | 四张**复合主键**边表（建不出模型），只要「按等值条件取若干列／写差集」 |
- * | `saveModelOnSession()`（`@zjarlin/ts-grm-ext`） | 主行与关联目标行的 INSERT / UPDATE —— 上游 `SqlClient.save()` 还是 `UnsupportedOperation` |
+ * | `saveModelOnSession()`（`@zjarlin/grm-db`） | 主行与关联目标行的 INSERT / UPDATE —— 上游 `SqlClient.save()` 还是 `UnsupportedOperation` |
  * | `@zjarlin/entity-model` 的 `longSetLiteralOf()` | 只有 JSON 数组的**落库文本形状**（`javaHashSetOrder`），不是库访问 |
  *
  * `DbSession` 全程跟着递归往下传：写侧要在**同一个事务**里读回刚写的行与字典，

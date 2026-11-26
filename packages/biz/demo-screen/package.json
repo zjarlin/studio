@@ -1,0 +1,21 @@
+{
+  "name": "@zjarlin/demo-screen-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "最小页面示例包：一个 v-meta 页面锚点 + 一个调用后台接口的屏幕组件",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

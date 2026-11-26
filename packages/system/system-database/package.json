@@ -25,9 +25,7 @@
     "test": "bun test tests",
     "typecheck": "bun x tsc --noEmit -p tsconfig.json"
   },
-  "dependencies": {
-    "@zjarlin/platform-db": "workspace:*"
-  },
+  "dependencies": {},
   "peerDependencies": {
     "pg": "^8.23.1",
     "sql.js": "^1.16.0"

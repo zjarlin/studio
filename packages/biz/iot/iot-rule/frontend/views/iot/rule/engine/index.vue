@@ -139,7 +139,7 @@ import {
   type RuleLifecycleState,
   type StatusTagType
 } from '../../../../../shared/index.ts'
-import { formatTime } from '@ui-kit/utils/format-time'
+import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
 
 defineOptions({ name: 'IoTGeneralRuleEngine' })

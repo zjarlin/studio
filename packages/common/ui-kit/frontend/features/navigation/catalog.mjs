@@ -27,7 +27,7 @@ const isButton = (row) => menuType(row) === 3
 /**
  * 菜单显隐的唯一判据：只看后端行的 `visible`（`v-meta` 里对应 `hidden`）。
  *
- * 为什么只有一条：侧栏（PC）与移动业务壳消费的是**同一份**菜单项 —— `SessionLayout` 把
+ * 为什么只有一条：侧栏（PC）与移动业务壳消费的是**同一份**菜单项 —— `useAppShell`（宿主 `App.vue`）把
  * 导航树映射一次、经 `MENU_ITEMS` 注入，两个壳都只是消费者；而移动壳默认压根不挂菜单
  * （只有可选的顶栏 / 导航区 / 底栏插槽，见 `@zjarlin/layout` 的 `MOBILE_*_SLOT`）。
  * 所以不存在「PC 显示、手机隐藏」的第二套开关 —— 要两端都不出现就写 `hidden: true`

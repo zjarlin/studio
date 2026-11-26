@@ -61,7 +61,7 @@ CREATE TABLE infra_config (
   id INTEGER PRIMARY KEY, create_time TEXT NOT NULL, update_time TEXT,
   updater INTEGER, creator INTEGER, category TEXT NOT NULL, config_key TEXT NOT NULL,
   name TEXT NOT NULL, remark TEXT, type INTEGER NOT NULL, visible INTEGER NOT NULL,
-  value TEXT NOT NULL
+  value TEXT NOT NULL, deletable INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE lowcode_runtime_contract (
   contract_key TEXT PRIMARY KEY, target_module TEXT NOT NULL,
@@ -296,6 +296,7 @@ export interface ConfigInput {
   readonly type?: number
   readonly visible?: boolean
   readonly remark?: string | null
+  readonly deletable?: boolean
 }
 
 /** 直接写一行系统参数。 */
@@ -303,8 +304,8 @@ export async function insertConfig(db: Db, input: ConfigInput): Promise<void> {
   await query(
     db,
     `INSERT INTO infra_config
-      (id, create_time, update_time, category, config_key, name, remark, type, visible, value)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, create_time, update_time, category, config_key, name, remark, type, visible, value, deletable)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       String(input.id),
       '2026-01-01 00:00:00',
@@ -316,6 +317,7 @@ export async function insertConfig(db: Db, input: ConfigInput): Promise<void> {
       input.type ?? 2,
       input.visible === false ? 0 : 1,
       input.value,
+      input.deletable === false ? 0 : 1,
     ],
   )
 }
@@ -387,7 +389,8 @@ const POSTGRES_SCHEMA: readonly string[] = [
     id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
     updater BIGINT, creator BIGINT, category VARCHAR(255) NOT NULL,
     config_key VARCHAR(255) NOT NULL, name VARCHAR(255) NOT NULL, remark VARCHAR(255),
-    type INTEGER NOT NULL, visible BOOLEAN NOT NULL, value VARCHAR(255) NOT NULL
+    type INTEGER NOT NULL, visible BOOLEAN NOT NULL, value VARCHAR(255) NOT NULL,
+    deletable BOOLEAN NOT NULL DEFAULT TRUE
   )`,
   'DROP TABLE IF EXISTS lowcode_runtime_contract',
   `CREATE TABLE lowcode_runtime_contract (

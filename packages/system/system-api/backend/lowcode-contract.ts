@@ -34,7 +34,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { Db } from '@zjarlin/grm-db/backend'
+import { descriptorOfModelNamed, type Db } from '@zjarlin/grm-db/backend'
 
 /** 校验阶段，与 Kotlin `LowcodeValidationPhase` 逐字对应。 */
 export type LowcodeValidationPhase = 'CREATE' | 'UPSERT' | 'UPDATE'
@@ -68,6 +68,15 @@ export interface LowcodeModelContract {
   readonly className: string | null
   /** 契约里的原始属性顺序；校验器的报错顺序就是它。 */
   readonly properties: readonly LowcodeModelProperty[]
+  /**
+   * 这个模型里**有库侧默认值**的属性（Kotlin `property.defaultValueRef != null`）。
+   *
+   * 契约快照本身不带默认值信息（`LowcodeSchemaProperty` 的 19 个字段里没有 default），
+   * 所以这一位在解释契约时用 `className` 去问实体描述符（见 {@link defaultedPropertiesOf}）。
+   * 放在契约对象上而不是让每个调用点各算一遍：漏传的症状是「某个接口的 400 文案
+   * 与 JVM 不同」，而那种分叉要在 86 个模型里按端点逐个对比才找得到。
+   */
+  readonly defaulted: ReadonlySet<string>
   /** 原始 JSON，调用方需要其它字段时自己取（本包不解释）。 */
   readonly route: Readonly<Record<string, unknown>>
 }
@@ -234,11 +243,13 @@ function toContract(
     // 契约里缺 `name` 的属性无法参与校验（校验器按名字取值），
     // 静默丢掉比在报错文案里塞 `undefined` 好。
     .filter((property): property is LowcodeModelProperty => property !== null)
+  const className = asText(route.className)
   return {
     contractKey,
     modelCode: asText(route.modelCode),
-    className: asText(route.className),
+    className,
     properties,
+    defaulted: defaultedPropertiesOfClass(className),
     route,
   }
 }
@@ -367,7 +378,7 @@ export function validateModelValues(
       property.required
       && isWritable(property, phase)
       && !property.identifier
-      && requiredValueMissing(phase, present, value)
+      && defaultedValueMissing(phase, present, value, contract.defaulted.has(property.name))
     ) {
       errors.push(`字段 ${property.name} 不能为空`)
     }
@@ -391,6 +402,105 @@ export function validateModelValues(
   if (errors.length > 0) {
     throw validationErrors(errors)
   }
+}
+
+/**
+ * 「必填且**没有**默认值才算缺」——Kotlin `defaultedValueMissing` 的逐条翻译。
+ *
+ * ```kotlin
+ * val defaultedValueMissing = requiredValueMissing && !value.hasDefaultValue(property.name, phase)
+ * ```
+ *
+ * ## 为什么必须补这一层（本轮实测的真缺陷）
+ *
+ * `deleted` 在四张日志表的契约里是 `required: true` + `createWritable: true`，
+ * 但 `BaseDeleted` 上还挂着 `@Default("0")`。JVM 的判据是「实体属性有
+ * `defaultValueRef` ⇒ 这一位不校验」：`create {}` 回的是
+ * `字段 action 不能为空；字段 bizId 不能为空；…`，**没有** `deleted`
+ * （252 干净库 `POST /admin-api/system/operate-log/create {}` 实测）。
+ *
+ * 漏掉这一层，`create {}` 的文案会凭空多一句 `字段 deleted 不能为空`，
+ * 于是「契约校验对拍」在第一个带 `@Default` 的模型上就红了。
+ *
+ * ## 上报集合由谁给
+ *
+ * 契约快照里**没有**默认值信息（`LowcodeSchemaProperty` 19 个字段里没有 default），
+ * 默认值只存在于实体声明。所以这一位是调用侧传进来的 —— 用
+ * {@link defaultedPropertiesOf} 从模型描述符投影，不要手抄列名。
+ *
+ * ## UPDATE 阶段恒不豁免
+ *
+ * Kotlin 的 `hasDefaultValue` 第一行是 `if (phase == UPDATE) return false`。
+ * 照抄：`update {id, deleted: null}` 在 JVM 上是 200（因为 Jimmer 把 NOT NULL 列
+ * 的显式 `null` 折成「未加载」，走的是另一条判据），不是因为默认值豁免。
+ * 把豁免放宽到 UPDATE 会让「显式把必填列清空」这条真的被漏掉。
+ */
+function defaultedValueMissing(
+  phase: LowcodeValidationPhase,
+  present: boolean,
+  value: LowcodeValue,
+  hasDefault: boolean,
+): boolean {
+  if (!requiredValueMissing(phase, present, value)) {
+    return false
+  }
+  return phase === 'UPDATE' || !hasDefault
+}
+
+/** 没有默认值信息时的空集：写成常量而不是每次 `new Set()`，热路径上少一次分配。 */
+const EMPTY_DEFAULTED: ReadonlySet<string> = new Set<string>()
+
+/**
+ * 契约里的 `className` → 默认值集合。
+ *
+ * 契约快照的 `className` 就是**实体类名**，也就是 `db.modelNamed()` 的口径
+ * （`MODEL:operateLog` 的 `className` 是 `OperateLog`）。核不上时回空集、不抛错：
+ * 这张表里也可能有运行期登记的表（低代码动态实体），它们的契约没有对应的
+ * `EntityDefinition` —— 那是正常的，不是部署事故。
+ */
+function defaultedPropertiesOfClass(className: string | null): ReadonlySet<string> {
+  if (className === null || descriptorOfModelNamed(className) === undefined) {
+    return EMPTY_DEFAULTED
+  }
+  return defaultedPropertiesOf(className)
+}
+
+/**
+ * 「这个模型哪些属性有**库侧默认值**」——`LowcodeModelContract.defaulted` 的来源。
+ *
+ * 判据只有一条：实体描述符里那一列写了 `default`。这正是 Kotlin
+ * `property.defaultValueRef != null` 的等价物 —— `@Default("0")` 编译进 Jimmer
+ * 元数据，`{ type: 'integer', default: 0 }` 编译进本仓的 `EntityColumn`，
+ * 两者都表示「没给这一列时库/实体自己会填」。
+ *
+ * ## 为什么不手抄一份列名清单
+ *
+ * `deleted` 现在只来自 `LOGICAL_DELETED` 这一个 trait，抄一份清单是 3 行的事。
+ * 但第二个带默认值的 trait 出现时（`CREATE_TIME` 加 `default` 之类），
+ * 手抄的那份不会报错、只会让某个模型重新开始多报一句必填 —— 而症状是
+ * 「某个接口的 400 文案与 JVM 不同」，在 86 个模型里找它要按端点逐个对比。
+ *
+ * ## 模型不存在就抛
+ *
+ * 调用侧的下一步一定是 `db.modelNamed(modelName)`（`saveModel` 要模型），
+ * 那一步同样会抛。这里提前抛并把模型名写进消息，比让「豁免集合静默为空
+ * ⇒ 多报一句必填」好：后者看起来像校验器缺陷。
+ */
+export function defaultedPropertiesOf(modelName: string): ReadonlySet<string> {
+  const descriptor = descriptorOfModelNamed(modelName)
+  if (descriptor === undefined) {
+    throw new Error(
+      `低代码契约校验：模型 "${modelName}" 没有对应的描述符，无法判断哪些必填列有默认值。`
+      + '检查装配层的 registerGrmModels() 是否漏了这张表。',
+    )
+  }
+  const defaulted = new Set<string>()
+  for (const [property, column] of Object.entries(descriptor.columns)) {
+    if (column.default !== undefined) {
+      defaulted.add(property)
+    }
+  }
+  return defaulted
 }
 
 /**

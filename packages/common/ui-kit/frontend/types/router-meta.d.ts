@@ -23,34 +23,34 @@ declare module 'vue-router' {
     /**
      * 不进页签栏。**侧栏菜单不看这个字段** —— 侧栏由菜单记录（`MenuRecord.visible`）算出来，
      * 这里只管页签。配 `showTab: true` 可让 hidden 页面仍然开页签。
-     * 读：`@zjarlin/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`@zjarlin/layout` 的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     hidden?: boolean
     /**
      * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
-     * 读：`@zjarlin/layout/useShellLayout.ts` 的 `useLayoutSession`、`@zjarlin/layout/usePageTabs.ts`、
+     * 读：`@zjarlin/layout` 的 `useLayoutSession`、`usePageTabs`、
      * `ui/src/router.ts` 的 `homePage`。
      */
     titleKey?: string
     /**
      * 页签图标名（Iconify 名；缺省时 `usePageTabs` 回落成 `'page'`）。
-     * 读：`@zjarlin/layout/usePageTabs.ts`、`ui/src/router.ts` 的 `homePage`。
+     * 读：`@zjarlin/layout` 的 `usePageTabs`、`ui/src/router.ts` 的 `homePage`。
      */
     icon?: string
     /**
      * 页面被标了 `hidden` 时，仍允许出现在页签栏（与 `hidden` 成对使用）。
-     * 读：`@zjarlin/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`@zjarlin/layout` 的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     showTab?: boolean
     /**
      * 参与 KeepAlive 缓存身份的 query 键（典型场景：详情页 `['id']`）。
      * 页面侧等价写法：`defineOptions({ cacheQueryKeys: ['id'] })`。
-     * 读：`@zjarlin/layout/pageTabs.mjs` 的 `cacheQueryKeysOf(route.meta, component)`。
+     * 读：`@zjarlin/layout` 页面页签实现里的 `cacheQueryKeysOf(route.meta, component)`。
      */
     cacheQuery?: string[]
     /**
      * 菜单 `keepAlive === false` 的落点。**目前布局并不读它**：
-     * `@zjarlin/layout/AdminLayout.vue` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
+     * `@zjarlin/layout` 的 `AdminLayout` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
      * 菜单装配时算好的 path 集合。这里只是把菜单字段原样带到路由对象上，
      * 别指望改它能关缓存（要关缓存得改菜单的 keepAlive）。
      */
@@ -58,11 +58,25 @@ declare module 'vue-router' {
     /**
      * 移动业务壳（现场页）：`true` 时整页渲染在 `MobileLayout` 里，不挂侧栏、页签与后台外框。
      *
-     * 来源是页面自己的 `v-meta="{ mobileScreen: true }"`（构建期采集），**不是**数据库菜单行：
+     * `layout: 'mobile'` 的旧写法，两者等价；路由装配时会把旧写法归一到 `layout`。
+     * 来源是页面自己的 `v-meta`（构建期采集），**不是**数据库菜单行：
      * 它描述「这一页长什么样」，与管理员可改的展示配置（标题 / 图标 / 排序）不同源。
-     * 读：`@zjarlin/layout/SessionLayout.vue` 的 `isMobilePage`。
+     * 读：宿主 `ui/src/App.vue` 的 `shellOf`（仅作为 `layout` 缺省时的兜底）。
      */
     mobileScreen?: boolean
+    /**
+     * 这一页渲染在哪个壳里 —— **选壳的唯一判据**。
+     *
+     * - `admin`：后台外框（侧栏 + 顶栏 + 页签），绝大多数菜单页，也是缺省值；
+     * - `mobile`：移动业务壳（现场页），不挂侧栏与页签；
+     * - `fullscreen`：整页自渲染，不挂任何壳（大屏驾驶舱这类要独占视口的页面）。
+     *
+     * 来源是页面 `.vue` 的 `v-meta="{ layout: '…' }"`（构建期采集进 `virtual:page-catalog`），
+     * **不是**数据库菜单行。菜单路由是运行期按数据库行动态挂载的，组件上没有静态
+     * `defineOptions({ layout })`，所以源码声明才是权威。
+     * 读：宿主 `ui/src/App.vue` 的 `shellOf`。
+     */
+    layout?: 'admin' | 'mobile' | 'fullscreen'
     /**
      * 该路由实际挂载的组件名（与构建产物 `virtual:page-catalog` 的 key 一致）。
      * 跨页面跳转只认「同一组件 + 末段页面标识」的真实已注册路由，不按约定路径拼接。

@@ -120,9 +120,9 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import download from '@ui-kit/utils/download'
-import { formatDate } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import download from '@zjarlin/ui-foundation/file/download'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/api-access-log'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import ApiAccessLogDetail from './ApiAccessLogDetail.vue'

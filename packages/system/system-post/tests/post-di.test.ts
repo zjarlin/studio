@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
+import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import { PostController, PostReadService, PostWriteService } from '../backend/index.ts'
@@ -39,7 +39,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const { db } = database
   await seedPostDatabase(db)
   const root = new Context()
-  await root.plugin(InversifyBridge)
+  await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, db)
   return { root, db }
 }

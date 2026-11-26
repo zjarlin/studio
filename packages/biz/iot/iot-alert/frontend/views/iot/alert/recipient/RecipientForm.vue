@@ -30,7 +30,7 @@
 import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
-import type { EntityId } from '@ui-kit/types'
+import type { EntityId } from '@zjarlin/ui-foundation/types'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const recipient = useService(PushRecipientService)

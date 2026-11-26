@@ -1,10 +1,8 @@
 /**
  * `/infra/file` 的后端半边（8 条旧协议路由 + 两个服务）。
  *
- * 前端页面、`shared/index.ts` 与 `backend/di.ts`（浏览器 DI 适配器）都不在这里：
- * 那份 `di.ts` 第一行 import 的是 `@zjarlin/cordis-ext/frontend`，把它拉进服务端
- * 入口会让 Cordis 的插件元数据被同名导出顶掉（见 `platform-http/shared/index.ts`
- * 关于「禁止 `export *`」的说明）。
+ * 前端页面、`shared/index.ts` 与 `shared/api.ts`（浏览器 DI 适配器）都不在这里：
+ * 那份 `di.ts` 属于浏览器形态，把它拉进服务端入口会把前端依赖带进后端。
  *
  * 路由的装载入口是 `./controllers`（`export` 里的 `"./controllers"`），
  * 这里只给「想按名字拿到服务/工厂」的调用方与用例。

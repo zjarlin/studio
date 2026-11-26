@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DrawingNode } from '@scada-kernel/graphics/scene.mjs'
-import type { SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import { normalizeSymbolConfig } from '@studio/common/components/canvas-kernel/frontend/plugin/config.mjs'
+import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Field } from './types.ts'

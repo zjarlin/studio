@@ -28,7 +28,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PluginConfigService, type PluginConfigFormData as PluginConfigFormValues, type PluginConfigVO } from '../../../../shared/index.ts'
 

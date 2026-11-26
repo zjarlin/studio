@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import initSqlJs from 'sql.js'
-import { InversifyBridge } from '@zjarlin/cordis-ext/backend'
+import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import { Area, grmModelOf } from '@zjarlin/entity-model/backend'
@@ -57,7 +57,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const SQL = await initSqlJs()
   const raw = new SQL.Database()
   const root = new Context()
-  await root.plugin(InversifyBridge)
+  await root.plugin(InversifyBackend)
   const fiber = await root.plugin(Db, {
     driver: 'sqljs',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors([grmModelOf(Area)]) },

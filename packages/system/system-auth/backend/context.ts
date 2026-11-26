@@ -1,4 +1,10 @@
-import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import {
+  platformError,
+  TENANT_HEADER,
+  VISIT_TENANT_HEADER,
+  type HttpContext,
+  type LoginPrincipal
+} from '@zjarlin/platform-http/shared'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'
@@ -11,8 +17,8 @@ export function parseTenantHeaders(headers: Headers): {
   readonly visitTenantId: number | null
 } {
   return {
-    tenantId: parseIntegerHeader(headers, 'tenant-id'),
-    visitTenantId: parseIntegerHeader(headers, 'visit-tenant-id'),
+    tenantId: parseIntegerHeader(headers, TENANT_HEADER),
+    visitTenantId: parseIntegerHeader(headers, VISIT_TENANT_HEADER),
   }
 }
 

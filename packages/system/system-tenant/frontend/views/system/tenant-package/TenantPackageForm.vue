@@ -39,11 +39,11 @@
 <script lang="ts" setup>
 
 
-import { defaultTreeProps, listToTree } from '@studio/common/infra/tree-kit/shared'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenant-package'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import { ElTree } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { tenantPackage, menu } = resolveSystemServices()

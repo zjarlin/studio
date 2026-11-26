@@ -18,7 +18,6 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/json-kit": "workspace:*",
-    "@zjarlin/platform-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*"
   },
   "devDependencies": {

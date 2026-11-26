@@ -26,16 +26,16 @@ const studioRoot = resolve(here, '../..')
 const repoRoot = resolve(studioRoot, '..')
 
 const { svgSymbolParts } = await import(
-  resolve(studioRoot, 'packages/common/canvas-kernel/frontend/template/svg-symbol.mjs')
+  resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/template/svg-symbol.mjs')
 )
 const { validateSymbolDefinition } = await import(
-  resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/catalog.mjs')
+  resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs')
 )
 const { symbolPalette } = await import(
-  resolve(studioRoot, 'packages/common/canvas-kernel/frontend/theme/canvas-theme.mjs')
+  resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/theme/canvas-theme.mjs')
 )
 
-const FIXTURE_DIR = resolve(studioRoot, 'packages/common/canvas-kernel/frontend/catalog/fixtures')
+const FIXTURE_DIR = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const GROUPS = ['machines', 'vessels', 'valves', 'pipes', 'instruments', 'treatment']

@@ -1,4 +1,4 @@
-import { filterTree, listToTree } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { filterTree, listToTree } from '@zjarlin/tree-kit/shared'
 import type { EntityId, EntityRecord, TreeNode } from '../shared/index.ts'
 
 /**

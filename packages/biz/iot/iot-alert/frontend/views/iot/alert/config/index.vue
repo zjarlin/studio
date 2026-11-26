@@ -104,9 +104,9 @@ import {
     formatRuleLabel,
     type AlertConfig
 } from '../../../../../shared/index.ts'
-import type { EntityId } from '@ui-kit/types'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { formatTime } from '@ui-kit/utils/format-time'
+import type { EntityId } from '@zjarlin/ui-foundation/types'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import AlertConfigForm from './AlertConfigForm.vue'
 
 defineOptions({ name: 'IotAlertConfig' })

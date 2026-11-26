@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import { computed, ref, unref, useAttrs, useSlots, type PropType } from 'vue'
 import dayjs from 'dayjs'
-import { propTypes } from '../../../utils/propTypes'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { mobile } from '../../../host/viewport'
-import type { DescriptionsSchema } from '../../../types/schema'
+import type { DescriptionsSchema } from '@zjarlin/ui-foundation/types/schema'
 
 defineOptions({ name: 'Descriptions' })
 

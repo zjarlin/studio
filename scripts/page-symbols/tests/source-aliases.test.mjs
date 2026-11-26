@@ -43,11 +43,11 @@ test('真实宿主解析到宿主源码根，包内源码可回落到宿主配�
   // 词条表搬进 `@zjarlin/i18n` 而退役，写死它只会变成「文件删了这条测试就红」。
   assert.equal(
     resolver.resolve('@zjarlin/i18n/host', 'ui/src/pages/home/index.vue'),
-    'studio/packages/common/i18n/frontend/host.ts',
+    'studio/packages/common/infra-ui/i18n/frontend/host.ts',
   )
   assert.equal(
     resolver.resolve('@zjarlin/i18n/shared', 'ui/src/pages/home/index.vue'),
-    'studio/packages/common/i18n/shared/index.ts',
+    'studio/packages/common/infra-ui/i18n/shared/index.ts',
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
   assert.equal(withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/PreviewWrapper.vue'), 'ui/src/router.ts')

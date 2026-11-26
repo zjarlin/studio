@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Setting } from '@element-plus/icons-vue'
-import type { NodeDataRequest, SymbolNodeView } from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
+import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import TreeCascader from '@ui-kit/components/tree-cascader/TreeCascader.vue'
 import { ElButton, ElInput } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

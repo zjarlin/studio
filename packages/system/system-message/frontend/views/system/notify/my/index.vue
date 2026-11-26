@@ -121,8 +121,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { DICT_TYPE, getBoolDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import MyNotifyMessageDetail from './MyNotifyMessageDetail.vue'

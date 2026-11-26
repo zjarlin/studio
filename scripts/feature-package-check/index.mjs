@@ -610,7 +610,7 @@ export function checkInstalledMenus(appRoot) {
 
 /** 允许出现在页面锚点里的键：从 `meta-fields.ts` 的 `BUILTIN_META_FIELDS` 抽取。 */
 function builtinMetaFields(appRoot) {
-  const file = join(appRoot, 'studio', 'packages', 'common', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
+  const file = join(appRoot, 'studio', 'packages', 'common', 'infra-ui', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
   if (!existsSync(file)) {
     throw new Error(`找不到 v-meta 字段注册表：${file}`)
   }
@@ -892,8 +892,10 @@ const HANDROLLED_TREE_PATTERNS = [
 /** 树操作所在目录/文件：只有这些位置才查，避免把绘图与 AST 也卷进来。 */
 const TREE_KIT_SCOPE = [
   'packages/common/ui-kit/frontend/features/navigation',
-  'packages/common/ui-kit/frontend/hooks',
-  'packages/common/layout/frontend',
+  // `ui-kit/frontend/hooks` 已删除：`useForm` 归表单域（`components/form/src/useForm.ts`），
+  // `useCache` 归存储端口（`host/storage-cache.ts`）。目录按后缀分组正是要消除的形态，
+  // 所以这里不再登记它 —— 若它重新出现，扫描会因为在 scope 里缺失而看得出来。
+  'packages/common/infra-ui/layout/frontend',
   'packages/system/system-user/backend',
   'packages/system/system-user/frontend',
   'packages/system/system-area/backend',
@@ -947,8 +949,8 @@ const MENU_EXCLUSIVE_HIDING_FIELDS = [
 /** 菜单语义的落点：菜单行契约、导航计算、菜单项映射。只查这几处。 */
 const MENU_SEMANTIC_FILES = [
   'packages/common/ui-kit/frontend/features/navigation',
-  'packages/common/layout/frontend/menuItems.ts',
-  'packages/common/permission-meta/frontend/catalog'
+  'packages/common/infra-ui/layout/frontend/shell/menuItems.ts',
+  'packages/common/infra-ui/permission-meta/frontend/catalog'
 ]
 
 export function checkSingleMenuVisibility(appRoot) {

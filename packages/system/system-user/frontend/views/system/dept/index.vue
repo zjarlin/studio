@@ -72,12 +72,12 @@
 <script lang="ts" setup>
 
 
-import { listToTree } from '@studio/common/infra/tree-kit/shared/index.ts'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { listToTree } from '@zjarlin/tree-kit/shared'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { DeptVO } from '@ui-kit/system-services/system/dept'
 import type { UserVO } from '@ui-kit/system-services/system/user'
-import { dateFormatter } from '@ui-kit/utils/format-time'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import DeptForm from './DeptForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { dept, user } = resolveSystemServices()

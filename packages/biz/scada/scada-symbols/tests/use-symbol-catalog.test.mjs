@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolveSymbolParts } from '@studio/common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
+import { resolveSymbolParts } from '@zjarlin/canvas-kernel/template/symbol-runtime'
 import {
     ORIGIN_LABELS,
     RECIPE_LABELS,

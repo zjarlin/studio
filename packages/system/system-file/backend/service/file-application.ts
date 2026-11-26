@@ -63,7 +63,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { classifyDbWriteFailureOf, GRM_DB } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   FILE_NOT_EXISTS,
   FILE_PATH_EXISTS,

@@ -121,9 +121,9 @@
 <script setup lang="ts">
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
-import type { EntityId } from '@ui-kit/types'
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { formatTime } from '@ui-kit/utils/format-time'
+import type { EntityId } from '@zjarlin/ui-foundation/types'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import DrawerForm from './RecipientForm.vue'
 
 // 告警接收人是 IoT 域能力，不是某个应用的私有页面：studio/packages/biz/iot 是唯一实现，

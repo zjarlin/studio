@@ -23,10 +23,10 @@ import {
 import { defaultSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
-import { findSymbol, validateSymbolDefinition, type SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
-import { CANVAS_EVENT_TYPES } from '@studio/common/components/canvas-kernel/frontend/events/event-map.mjs'
-import { normalizeSymbolConfig } from '@studio/common/components/canvas-kernel/frontend/plugin/config.mjs'
-import { industrialSymbolsPlugin } from '@studio/common/components/canvas-kernel/frontend/plugin/industrial-symbols.mjs'
+import { findSymbol, validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { CANVAS_EVENT_TYPES } from '@zjarlin/canvas-kernel/events/event-map'
+import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
+import { industrialSymbolsPlugin } from '@zjarlin/canvas-kernel/plugin/industrial-symbols'
 import {
     acquirePlugins,
     registeredSymbolCodes,
@@ -35,14 +35,14 @@ import {
     resolveSlots,
     resolveSymbol,
     subscribeRegistry
-} from '@studio/common/components/canvas-kernel/frontend/plugin/registry.mjs'
+} from '@zjarlin/canvas-kernel/plugin/registry'
 import type {
     CanvasPlugin,
     EventPayload,
     NodeDataRequest,
     PropertyContribution
-} from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs'
-import { templateProperties } from '@studio/common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
+} from '@zjarlin/canvas-kernel/plugin/types'
+import { templateProperties } from '@zjarlin/canvas-kernel/template/symbol-runtime'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import {
     computed,

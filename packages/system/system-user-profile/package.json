@@ -14,10 +14,14 @@
     "vue": "^3.5.0",
     "@zjarlin/system-user-ui": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/i18n": "workspace:*"
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
       "optional": true
     }
   }

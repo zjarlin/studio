@@ -31,8 +31,13 @@ import { dirname, join, relative, resolve } from 'node:path'
 /** 组件目录的默认位置；宿主 ui-kit、独立组件包都用这一层。 */
 export const COMPONENT_DIRS = [
   'packages/common/ui-kit/frontend/components',
-  'packages/common/icon-rail',
-  'packages/common/finder'
+  'packages/common/components/icon-rail',
+  'packages/common/components/finder',
+  // 驾驶舱槽位：组件住在 `frontend/components/<name>/`，与 ui-kit 同一布局。
+  'packages/common/components/large-screen-cockpit/frontend/components',
+  // 领域包里的组件：`DictTag` / `DictSelect` 从 ui-kit 搬到字典域后，文档与截图跟着实现走，
+  // 就必须继续被这条门禁盯着 —— 否则「搬走即失守」，下次改它没人发现文档腐化。
+  'packages/system/system-dict/frontend/components'
 ]
 
 const read = (p) => readFileSync(p, 'utf8')
@@ -96,7 +101,9 @@ function componentUnits(studioRoot) {
     const base = join(studioRoot, rel)
     if (!isDir(base)) continue
     // ui-kit 的 components/ 下一层是组件或分组；另外两个目录本身就是组件包。
-    if (rel.includes('/components')) units.push(...collectUnits(base))
+    // 用 endsWith 而不是 includes：`packages/common/components/icon-rail` 也含 `/components`，
+    // 按 includes 判会把独立组件包当成「组件容器」，进去找它下面的组件目录（一个也找不到）。
+    if (rel.endsWith('/components')) units.push(...collectUnits(base))
     else units.push(base)
   }
   return units
@@ -178,7 +185,7 @@ export function checkLinks(dir, problems = []) {
 export function checkIndexes(studioRoot, problems = []) {
   for (const rel of COMPONENT_DIRS) {
     const base = join(studioRoot, rel)
-    if (!isDir(base) || !rel.includes('/components')) continue
+    if (!isDir(base) || !rel.endsWith('/components')) continue
     // 包级 README 在 `frontend/` 的上一层：components 目录位于
     // `<pkg>/frontend/components/`，索引在 `<pkg>/README.md`。
     const indexFile = join(studioRoot, rel, '../../README.md')

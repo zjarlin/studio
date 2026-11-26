@@ -4,14 +4,14 @@
  * ## 为什么这里直接是 Elysia
  *
  * 四条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
- * （`packages/common/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
+ * （`packages/common/infra/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
  * 端点是 `app.get(...)` 链式注册的，`routes` 由 `app.routes` 反查 —— 不再有
  * 「手抄一张端点表」的可能。适配器（`system-api` 的 `LegacyHttpApplication`）
  * 只剩信封、错误翻译、鉴权次序与 404/405 判定。
  *
  * 形态与 `PostController` / `AreaController` 一致：`@Single(ApiController)` +
  * `@inject` 两个服务 + 构造期建 `routeApp`，宿主只写
- * `root.di.get(ScadaAssetController).routeApp`。
+ * `root.di.useService(ScadaAssetController).routeApp`。
  *
  * ## 端点表与 Kotlin `IotScadaAssetController` 的对应
  *
@@ -96,7 +96,7 @@ function segmentOf(request: Request, index: number): string {
  *
  * 与 `PostController` / `AreaController` 同一个形态（`@Single(ApiController)` +
  * `@inject` 两个服务 + 构造期建 `routeApp`），所以宿主的组合根只需要
- * `root.di.get(ScadaAssetController).routeApp`，不再
+ * `root.di.useService(ScadaAssetController).routeApp`，不再
  * `new ScadaPageService(new ScadaPageRepository(options.db))`。
  *
  * 后者不只是「写法丑」：`options.db` 是 `platform-db` 的 TypeORM 连接，而两个仓库

@@ -3,7 +3,7 @@
 // 这里每条断言都对应过一个真实缺陷；最关键的一条是**用 Babel 重新解析产物里的
 // module 脚本**——类型标注残留、死代码、importmap 拼错，都只有真解析才能发现。
 import { transform } from '@babel/standalone'
-import { htmlLiveDocument } from '@studio/common/components/canvas-kernel/frontend/template/html-symbol.mjs'
+import { htmlLiveDocument } from '@zjarlin/canvas-kernel/template/html-symbol'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ARTIFACT_VUE_RUNTIME } from '../frontend/graphics/symbol-editor/symbol-vue-artifact.testkit.mjs'

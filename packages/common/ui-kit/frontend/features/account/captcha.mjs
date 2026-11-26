@@ -53,7 +53,7 @@ function encrypt(value, secretKey) {
  * 建一次验证码交互。
  *
  * `port` 是 `ServerCaptchaService` 的子集（只要 `challenge` / `check` 两步）：端点、
- * 超时与鉴权都在 `backend/di.ts` 的实现里，这里只做协议校验与本地挑战状态机。
+ * 超时与鉴权都在 `shared/api.ts` 的实现里，这里只做协议校验与本地挑战状态机。
  */
 export function createCaptchaSession({
   type,

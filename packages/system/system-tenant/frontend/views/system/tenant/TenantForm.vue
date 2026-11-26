@@ -78,8 +78,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { TenantVO } from '@ui-kit/system-services/system/tenant'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenant-package'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

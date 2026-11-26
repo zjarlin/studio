@@ -433,7 +433,7 @@ export const SKIP_DIRECTORIES: readonly string[] = [
  * 只有「本身是独立工程」时才跳过的目录名。
  *
  * `examples` / `demo` 是常见业务页面目录（宿主就有 `src/pages/examples`），不能按名字一律跳过；
- * 而包内自带的示例工程（如 `packages/common/permission-meta/examples`）有自己的 package.json，
+ * 而包内自带的示例工程（如 `packages/common/infra-ui/permission-meta/examples`）有自己的 package.json，
  * 自带 v-meta，混进宿主元数据会造成重复锚点，所以按「目录内有 package.json」精确排除。
  */
 const STANDALONE_PROJECT_DIRECTORIES: ReadonlySet<string> = new Set(['examples', 'demo'])

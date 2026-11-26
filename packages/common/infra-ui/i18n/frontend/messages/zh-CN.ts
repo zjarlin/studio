@@ -99,7 +99,7 @@ export const messages: Record<string, string> = {
   'settings.footerText': '页脚文字',
   'settings.reset': '恢复默认',
   'settings.done': '完成',
-  // 线上排查入口（studio/packages/common/devtools）；DevTools 客户端文案保持英文原名。
+  // 线上排查入口（studio/packages/common/infra-ui/devtools）；DevTools 客户端文案保持英文原名。
   'settings.devtools': '开发者工具',
   'settings.devtoolsHint':
     '在页面底部打开 Vue DevTools 面板，可查看组件树、组件状态、路由与 Pinia；旁边的十字准星可点选页面元素并显示源码位置。仅用于排查问题。',

@@ -9,22 +9,22 @@
 （2）编辑器里的「原始 curl」与表单双向对照，凭据可打码；
 （3）画布组态把接口响应里的字段绑到图元（`[0].name`、`$`），一次请求喂多个读数。
 
-负责人：画布（`@owner-canvas`）。规则集在两处：`packages/common/online-openapi/frontend`
-（curl 与取值路径的纯函数、面板与试读组件）、`packages/biz/scada-runtime/frontend/project-assets`
+负责人：画布（`@owner-canvas`）。规则集在两处：`packages/common/components/online-openapi/frontend`
+（curl 与取值路径的纯函数、面板与试读组件）、`packages/biz/scada/scada-runtime/frontend/project-assets`
 （组态绑定弹窗）；服务端白名单与网关在 `lib/common/online-openapi`。
 
 ## 分层（谁负责哪一段）
 
 | 文件 | 职责 |
 | --- | --- |
-| `packages/common/online-openapi/frontend/curl.mjs` | 纯函数：`parseCurl`（curl → 配方）、`buildCurl`（配方 → curl）、`curlDraft`（配方 → 草稿）、`isSensitiveHeader` |
-| `packages/common/online-openapi/frontend/components/CurlImportDialog.vue` | ⌘O 的落点：一个输入框，粘完预览方法与地址，只回填编辑器不直接落库 |
-| `packages/common/online-openapi/frontend/components/ApiLibraryPanel.vue` | 快捷键作用域：`shortcutBlocked()` / `onShortcut`（页签、禁用、保存中、已有对话框、`v-show` 隐藏） |
-| `packages/common/online-openapi/frontend/components/ApiEditDialog.vue` | 「原始 curl」折叠面板：表单 → curl 重算、curl → 「应用到表单」、隐藏凭据 |
-| `packages/common/online-openapi/frontend/components/ApiFieldProbe.vue` | 试读一次真实响应，摊平成可点选路径（根数组分「整包 + 行模板」两层） |
-| `packages/common/online-openapi/frontend/api-value.mjs` | 取值路径语法与读取：`parseValuePath`、`readValuePath`、`flattenPaths`、`stripRootPrefix` |
-| `packages/common/online-openapi/frontend/runtime/api-polling.ts` | `fetchApiValues`：同 `code` 只请求一次，再按各自 `path` / 脚本取值 |
-| `packages/biz/scada-runtime/frontend/project-assets/DrawingApiBinding.vue` | 组态绑定：取值方式、路径校验与拒收回填、试读选字段接线 |
+| `packages/common/components/online-openapi/frontend/curl.mjs` | 纯函数：`parseCurl`（curl → 配方）、`buildCurl`（配方 → curl）、`curlDraft`（配方 → 草稿）、`isSensitiveHeader` |
+| `packages/common/components/online-openapi/frontend/components/CurlImportDialog.vue` | ⌘O 的落点：一个输入框，粘完预览方法与地址，只回填编辑器不直接落库 |
+| `packages/common/components/online-openapi/frontend/components/ApiLibraryPanel.vue` | 快捷键作用域：`shortcutBlocked()` / `onShortcut`（页签、禁用、保存中、已有对话框、`v-show` 隐藏） |
+| `packages/common/components/online-openapi/frontend/components/ApiEditDialog.vue` | 「原始 curl」折叠面板：表单 → curl 重算、curl → 「应用到表单」、隐藏凭据 |
+| `packages/common/components/online-openapi/frontend/components/ApiFieldProbe.vue` | 试读一次真实响应，摊平成可点选路径（根数组分「整包 + 行模板」两层） |
+| `packages/common/components/online-openapi/frontend/api-value.mjs` | 取值路径语法与读取：`parseValuePath`、`readValuePath`、`flattenPaths`、`stripRootPrefix` |
+| `packages/common/components/online-openapi/frontend/runtime/api-polling.ts` | `fetchApiValues`：同 `code` 只请求一次，再按各自 `path` / 脚本取值 |
+| `packages/biz/scada/scada-runtime/frontend/project-assets/DrawingApiBinding.vue` | 组态绑定：取值方式、路径校验与拒收回填、试读选字段接线 |
 | `lib/common/online-openapi/impl-online-openapi-ktor` | 服务端网关：origin 白名单、方法白名单、64 KiB 上限、超时 |
 | `ui/scripts/verify-api-curl*.mjs`、`ui/scripts/verify-api-binding*.mjs` | 浏览器验收与各自的负样本 |
 
@@ -34,9 +34,9 @@
 
 ```bash
 # 纯函数（本机也能跑）
-node --test studio/packages/common/online-openapi/test/curl.test.mjs
-node --test studio/packages/common/online-openapi/test/api-value.test.mjs
-node --test studio/packages/common/online-openapi/test/*.test.mjs
+node --test studio/packages/common/components/online-openapi/test/curl.test.mjs
+node --test studio/packages/common/components/online-openapi/test/api-value.test.mjs
+node --test studio/packages/common/components/online-openapi/test/*.test.mjs
 cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-kernel/tests/api-binding.test.mjs'
 
 # 浏览器（必须在 182，本地没有 Chrome 依赖）
@@ -154,3 +154,20 @@ studio 侧存量共 64 条问题（`everything-is-symbol` 缺证据块、`html-i
 
 规格见 [`online-api-curl-workbench.feature`](./online-api-curl-workbench.feature)。
 与之相邻的「接口里写 TypeScript」主题是 [接口调用逻辑](../api-call-logic/README.md)，两者共用同一份接口资产但不重叠。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`f65eb9ee`（2026-11-18，`curl.mjs` / `api-value.mjs` / `ApiFieldProbe.vue` 首次入库）；
+  目录搬迁到 `packages/common/components/online-openapi/` 的提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的三件事（⌘O 粘贴 curl 建接口、curl 与表单双向对照且凭据可打码、
+  画布图元按响应字段绑定取值含根数组 `[0].name`）全部完成，2026-11-19 在 182 隔离检出
+  `/root/ci/wt-curl-20261119` 留下可复现证据：curl 侧浏览器 12/12 + 负样本 PASS、绑定侧 5/5 + 负样本恰好一条红、
+  两处 `vue-tsc` EXIT=0、`iot-scada` 模块 176/176、包内纯函数 90/90、取值路径对齐 6/6；
+  提交前在同一检出复跑一轮，结果不变。
+- **残留（不在本主题约定范围内，已由规格「明确不做」排除）**：
+  1. 未部署到公网 —— 归档只覆盖隔离检出的验收；
+  2. 服务端 origin/方法白名单只做源码口径核对，未做线上运行验证；
+  3. 不做完整 Postman（无环境变量库/Collection/Cookie 罐/证书管理/请求历史）、不在浏览器直连目标地址、
+     不把 curl 当脚本执行、不让打码后的 curl 回写表单、不做取值表达式与聚合表达。
+- **回看入口**：纯函数用例 `studio/packages/common/components/online-openapi/test/curl.test.mjs` 与
+  `api-value.test.mjs`，浏览器脚本 `ui/scripts/verify-api-curl*.mjs`、`ui/scripts/verify-api-binding*.mjs`。

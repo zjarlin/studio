@@ -213,7 +213,7 @@ function packageKeyOfSpecifier(packagesRoot, rest) {
  */
 function packageKeyOfPath(posixPath, packagesRootPosix) {
   if (!posixPath.startsWith(packagesRootPosix)) return null
-  // 从路径本身开始向上找：别名目标多半是**目录**（`.../common/page-agent`），
+  // 从路径本身开始向上找：别名目标多半是**目录**（`.../common/components/page-agent`），
   // 先 `dirname` 会跳过它自己的 `package.json`，别名就整条失效。
   let dir = posixPath.endsWith('/') ? posixPath.slice(0, -1) : posixPath
   while (dir.length >= packagesRootPosix.length) {

@@ -23,7 +23,7 @@
  * 响应里的 `status_dictText` 会是旧文案）。两者是同一个 `QueryPort<Row>` 类型，
  * 所以判据只有一份，差别只在「哪条连接上执行」。
  */
-import type { Db, DbSession, QueryPort } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession, QueryPort } from '@zjarlin/grm-db/backend'
 
 /** 租户与套餐的 `status`、联系人用户的 `status`；三个地方同一份字典。 */
 export const COMMON_STATUS_DICT = 'common_status'
@@ -93,7 +93,7 @@ export function dictionaryPortOf(db: Pick<Db, 'queries'>): QueryPort<{ readonly 
 /** 事务内的字典端口（写侧用）：语句落在 `session` 上，看得到本事务未提交的写。 */
 export function dictionaryPortIn(
   db: Pick<Db, 'queriesIn'>,
-  session: DbSession,
+  session: OrmSession,
 ): QueryPort<{ readonly value: unknown; readonly label: unknown }> {
   return db.queriesIn<{ readonly value: unknown; readonly label: unknown }>(
     session,

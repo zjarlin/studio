@@ -5,13 +5,28 @@
   "type": "module",
   "exports": {
     "./shared": "./shared/index.ts",
-    "./backend": "./backend/connection-settings-service.ts",
+    "./backend": "./backend/service/connection-settings-service.ts",
+    "./backend/deployment": "./backend/deployment.ts",
+    "./backend/model": "./backend/model/connection-model.ts",
     "./backend/policy": "./backend/connection-policy.ts",
     "./di": "./di.ts",
     "./backend/route": "./backend/route.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "dependencies": {
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  },
   "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",

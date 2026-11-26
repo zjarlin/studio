@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { validateSymbolDefinition } from '../../packages/common/canvas-kernel/frontend/catalog/catalog.mjs'
+import { validateSymbolDefinition } from '../../packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
 import { validateScene } from '../../packages/biz/scada/scada-kernel/frontend/graphics/scene.mjs'
-import { validateApiContent } from '../../packages/common/online-openapi/frontend/api-content.mjs'
+import { validateApiContent } from '../../packages/common/components/online-openapi/frontend/api-content.mjs'
 
 // 聚合入口重新执行真实模型校验，不能把生产者的成功状态当作资产合法性证明。
 export function validateBundleAssets(assets) {

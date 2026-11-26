@@ -4,8 +4,8 @@
 **纯数据列声明**，加上方言安全的数值归一函数。
 
 **它是声明层，不是 ORM，也不碰连接。** 读走 `@zjarlin/grm-db` 的 `queries()` / `selects()` /
-`view()`，写走 `@zjarlin/ts-grm-ext` 的 `save` / `saveModel`。本包**没有任何运行期依赖** ——
-连 `@zjarlin/platform-db` 都不需要了（见下面的「与 TypeORM 的关系：没有了」）。
+`view()`，写走 `@zjarlin/grm-db` 的 `save` / `saveModel`。本包**没有任何运行期依赖** ——
+连数据库连接都不需要（见下面的「与 TypeORM 的关系：没有了」）。
 
 ## 与 TypeORM 的关系：没有了
 
@@ -81,8 +81,7 @@ export const Area = defineEntity("Area", "system_area", [], { id: { type: "integ
 import {
   grmModelOf, SYSTEM_ENTITIES, dateTimeText, longText,
 } from '@zjarlin/entity-model/backend'
-import { splitModelsOfDescriptors } from '@zjarlin/grm-db/backend'
-import { saveModel } from '@zjarlin/ts-grm-ext/backend'
+import { saveModel, splitModelsOfDescriptors } from '@zjarlin/grm-db/backend'
 
 // 1) 宿主装配（只有一处，见 backend-ts/src/app/grm-models.ts 的 registerGrmModels）
 const { models } = splitModelsOfDescriptors(SYSTEM_ENTITIES.map(grmModelOf))
@@ -142,8 +141,8 @@ const createdAt = dateTimeText(row.createTime)   // Date | 文本 → 'yyyy-MM-d
 
 ```bash
 export PATH="/tmp/bun142/bun-linux-x64:$PATH"
-cd studio/packages/common/entity-model && bun x tsc --noEmit -p tsconfig.json   # exit 0
-cd studio/packages/common/entity-model && bun test tests                        # 39 pass / 0 fail / 878 expect（3 文件）
+cd studio/packages/common/infra-backend/entity-model && bun x tsc --noEmit -p tsconfig.json   # exit 0
+cd studio/packages/common/infra-backend/entity-model && bun test tests                        # 39 pass / 0 fail / 878 expect（3 文件）
 ```
 
 2026-11-26 于 okm252 实测读数即上面两行（bun 1.4.2）。

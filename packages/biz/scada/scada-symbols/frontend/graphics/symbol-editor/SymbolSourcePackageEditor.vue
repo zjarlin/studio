@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { validateSourcePackage } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
+import { validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
 import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'

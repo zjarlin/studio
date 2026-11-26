@@ -7,7 +7,7 @@
  *   2. 数据绑定与图表取数要的端口形状（沿用 `scada-kernel` 的 `DataBindingPorts`）；
  *   3. 页面能向它要什么——`ScadaRuntimeService` / `ScadaAssetService` 抽象类就是页面唯一入口。
  *
- * 传输层是宿主的装配细节：默认实现在 `backend/di.ts`（`@inject(HOST_REQUEST_CLIENT)`），
+ * 传输层是宿主的装配细节：默认实现在 `shared/api.ts`（`@inject(HOST_REQUEST_CLIENT)`），
  * 换宿主（浏览器资产网关、Electron 桌面端、内存桩）只换 provider，页面一行不改。
  */
 import type {

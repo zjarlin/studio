@@ -1,6 +1,6 @@
 // 组态侧接线：把「租户资产库」翻译成 online-openapi 的端口，
 // 再把包的纯函数包成画布需要的读数函数。规则本身只有一份，在 online-openapi 里。
-import { HTML_DOWNLOAD_MAX_BYTES } from '@studio/common/components/canvas-kernel/frontend/core/html-api-bridge'
+import { HTML_DOWNLOAD_MAX_BYTES } from '@zjarlin/canvas-kernel/core/html-api-bridge'
 import {
     fetchApiValues as fetchValues, hostApiRequest, validateApiVariables, type ApiBinding,
     type ApiBindings,

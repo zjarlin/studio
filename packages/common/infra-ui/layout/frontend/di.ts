@@ -27,8 +27,8 @@ import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
 import Vant from 'vant'
 import 'vant/lib/index.css'
-import { LayoutHeaderContribution } from './extensions.ts'
-import { pageRuntime } from './page-runtime.ts'
+import { pageRuntime } from './page/page-runtime.ts'
+import { LayoutHeaderContribution } from './shell/extensions.ts'
 
 /**
  * 页面查询接缝。

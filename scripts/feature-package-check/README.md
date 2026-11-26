@@ -84,11 +84,11 @@ component 的现行状态从仓库里两种真实写法合成：
 | --- | --- | --- |
 | `name` / `parentName`（旧名 `group`） | 采集器 | 这页叫什么、挂在哪个中文目录下 |
 | `parent`（钉目录 URL）、`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | 采集器 | 页面自己的功能字段，跟着页面走 |
-| `mobileScreen` | 采集器 → 路由 `meta` → `SessionLayout` | 这一页渲染在移动业务壳里，不进后台侧栏/页签 |
+| `layout`（旧写法 `mobileScreen`） | 采集器 → 路由 `meta` → 宿主 `App.vue` 的 `shellOf` | 这一页渲染在哪个壳里：`admin` / `mobile` / `fullscreen`（不挂壳） |
 | `icon` / `order` | 后端菜单配置 | 采集只在首次生效；管理员界面能改，所以写了会劝删 |
 
 字段「谁读、什么类型」只有 `meta-fields.ts` 一处定义；字段清单看
-[permission-meta 的字段注册表](../../packages/common/permission-meta/README.md#字段注册表)。
+[permission-meta 的字段注册表](../../packages/common/infra-ui/permission-meta/README.md#字段注册表)。
 
 目录 URL 是这套设计里唯一需要跨文件协调的东西：它必须写在某个页面的 `parent` 上。
 

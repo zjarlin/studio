@@ -6,7 +6,7 @@
  * 前端把构建产物直接 POST 上来，任何一处改名都会让字段静默变成 `null`。
  */
 
-import type { Db, DbSession } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 
 /** 一条菜单/目录/按钮声明。 */
 export interface MenuDeclaration {
@@ -107,7 +107,7 @@ export type MenuCatalogDbQueryResult<R extends object = Record<string, unknown>>
   readonly rowCount: number
 }
 
-export type MenuCatalogDbSession = DbSession
+export type MenuCatalogDbSession = OrmSession
 
 export type MenuCatalogDbConnection = Pick<
   Db,

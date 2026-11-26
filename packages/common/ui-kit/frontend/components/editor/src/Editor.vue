@@ -2,9 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, PropType, ref, shallowRef, unref, watch } from 'vue'
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import { i18nChangeLanguage, IDomEditor, IEditorConfig } from '@wangeditor/editor'
-import { propTypes } from '../../../utils/propTypes'
-import { isNumber } from '../../../utils/is'
+import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
+import { isNumber } from '@zjarlin/ui-foundation/value/is'
 import { ElMessage } from 'element-plus'
+// 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），两侧同一符号。
+import { TENANT_HEADER } from '@zjarlin/platform-http/shared'
 import { getRefreshToken, getTenantId, getLocale } from '../../../host'
 import { getUploadUrl } from '../../upload-file/src/useUpload'
 import type { EditorInsertFn } from './types'
@@ -95,7 +97,7 @@ const editorConfig = computed((): IEditorConfig => {
           headers: {
             Accept: '*',
             Authorization: 'Bearer ' + getRefreshToken(), // 使用 getRefreshToken() 方法，而不使用 getAccessToken() 方法的原因：Editor 无法方便的刷新访问令牌
-            'tenant-id': getTenantId()
+            [TENANT_HEADER]: getTenantId()
           },
 
           // 超时时间，默认为 10 秒
@@ -143,7 +145,7 @@ const editorConfig = computed((): IEditorConfig => {
           headers: {
             Accept: '*',
             Authorization: 'Bearer ' + getRefreshToken(), // 使用 getRefreshToken() 方法，而不使用 getAccessToken() 方法的原因：Editor 无法方便的刷新访问令牌
-            'tenant-id': getTenantId()
+            [TENANT_HEADER]: getTenantId()
           },
 
           // 超时时间，默认为 30 秒

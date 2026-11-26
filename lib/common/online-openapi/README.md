@@ -10,7 +10,7 @@
 | `spi-online-openapi` | 调用契约（`OnlineOpenApiRequest` / `OnlineOpenApiResponse` / `OnlineOpenApiGateway`）、接口内容校验、`{{name}}` 插值、`OnlineOpenApiCaller` 单次调用流程。无网络实现、无宿主配置。 |
 | `impl-online-openapi-ktor` | JVM `HttpClient` 实现与宿主配置（`app.onlineOpenApi.*`）：精确 origin 白名单、本站 origin 自动注入调用者令牌、禁止重定向与凭据、请求/响应各限 64 KiB。 |
 
-前端对应的通用包是同名的 `studio/packages/common/online-openapi`
+前端对应的通用包是同名的 `studio/packages/common/components/online-openapi`
 （`@zjarlin/online-openapi-ui`）：接口库页面、编辑器、OpenAPI / curl 导入与取值轮询都在那里，
 见该目录 README。两端共用同一份接口内容规则（`api-content.mjs` 与 `OnlineOpenApiContent` 逐条比对测试守门）。
 

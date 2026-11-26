@@ -1,0 +1,26 @@
+{
+  // 本包只有 frontend/ 半边：不产出组件像素，只给纯函数、类型与少量 Vue 辅助。
+  // 独立 program 的价值是「不靠宿主 include 才被检查」——ui-kit 的 utils 以前只在
+  // ui/tsconfig.json 的 program 里顺带过一遍，改了签名要等宿主 typecheck 才发现。
+  // 测试是 node:test 的 .mjs（不进 program），类型检查只覆盖 frontend/。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": false,
+    "noImplicitOverride": true,
+    "jsx": "preserve",
+    "jsxImportSource": "vue",
+    "types": []
+  },
+  "include": ["frontend/**/*.ts", "frontend/**/*.tsx"],
+  "exclude": ["node_modules"]
+}

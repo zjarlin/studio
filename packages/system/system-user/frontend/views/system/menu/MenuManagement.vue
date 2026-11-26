@@ -47,7 +47,7 @@
 <script lang="tsx" setup>
 
 
-import { listToTree } from '@studio/common/infra/tree-kit/shared/index.ts'
+import { listToTree } from '@zjarlin/tree-kit/shared'
 import { Icon } from '@ui-kit/components/icon'
 import { CACHE_KEY, checkPermi, useCache } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'

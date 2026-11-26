@@ -63,6 +63,21 @@ export interface MenuMoveCommand {
 }
 
 /**
+ * 精简形状（`/system/menu/simple-list`）：与后端 `MenuSimpleView` 对齐，只有
+ * `id` / `name` / `parentId`（`parent` 仅在 `parentId` 有值时出现）。
+ *
+ * 三棵树（授权勾选、上级视图、租户套餐）都吃这个形状，所以声明成具名类型，
+ * 让 `listToTree` 的返回元素有可比对的字段，而不是退化成 `any`。
+ */
+export interface MenuSimpleVO {
+  id: string
+  name: string
+  parentId: string | null
+  /** 裸外键值，不看父行在不在。 */
+  parent?: string
+}
+
+/**
  * 「换个上级」的命令：侧栏右键的「移入分组」用它，视图管理的「上级视图」走的也是同一条。
  *
  * `parentId` 为 `0` / `null` / 缺省一律是**归根**（写 `parent_id = NULL`）——
@@ -83,8 +98,8 @@ export interface MenuParentCommand {
 export function createMenuApi(transport: SystemTransport) {
   const request = transport
 
-  const getSimpleMenusList = () => {
-    return request.get({ url: '/system/menu/simple-list' })
+  const getSimpleMenusList = (): Promise<MenuSimpleVO[]> => {
+    return request.get<MenuSimpleVO[]>({ url: '/system/menu/simple-list' })
   }
 
   const getMenuList = (params: Record<string, unknown>) => {

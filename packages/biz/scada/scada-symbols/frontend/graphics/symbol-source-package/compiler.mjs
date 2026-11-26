@@ -1,4 +1,4 @@
-import { resolveSourceRuntime, SOURCE_RUNTIME_DEPENDENCIES } from '@studio/common/components/canvas-kernel/frontend/template/source-runtime.mjs'
+import { resolveSourceRuntime, SOURCE_RUNTIME_DEPENDENCIES } from '@zjarlin/canvas-kernel/template/source-runtime'
 // 编译器运行在宿主；生成的作者代码交给实时 iframe 执行（该文档不设 sandbox、
 // 不限制 CSP，见 `canvas-kernel/template/html-symbol.mjs`）。所以这里不做「运行环境
 // 该不该允许某件事」的判断 —— `eval` / `new Function` 是作者的自由。
@@ -7,7 +7,7 @@ import { resolveSourceRuntime, SOURCE_RUNTIME_DEPENDENCIES } from '@studio/commo
 // - 顶层 await：每个模块编译成同步工厂，挂载时同步执行；
 // - `import.meta`：工厂是 CommonJS 形态，没有模块元信息；
 // - 变量说明符的动态 import：依赖图在编译期就要定下来（打包 / 内联 / 锁定）。
-import { resolvePackageImport, SourcePackageError, validateSourcePackage } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
+import { resolvePackageImport, SourcePackageError, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { babelParse, compileScript, compileStyle, compileTemplate, parse, walk } from 'vue/compiler-sfc'
 import { mountSourceComponent } from './component-runtime.mjs'
 import { SOURCE_COMPILE_LIMITS } from './limits.mjs'

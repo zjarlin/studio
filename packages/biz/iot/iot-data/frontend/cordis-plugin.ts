@@ -1,5 +1,5 @@
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
-import '../backend/di.ts'
+import '../shared/api.ts'
 
 export default createPluginMarketRegistration({
   id: 'host/iot-device-data-service',

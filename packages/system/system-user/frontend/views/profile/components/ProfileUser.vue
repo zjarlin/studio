@@ -49,7 +49,7 @@
 <script lang="ts" setup>
 
 
-import { formatDate } from '@ui-kit/utils/format-time'
+import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import UserAvatar from './UserAvatar.vue'
 
 import { resolveSystemServices } from '@ui-kit/system-services/services'

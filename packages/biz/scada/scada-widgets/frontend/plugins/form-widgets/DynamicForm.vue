@@ -4,7 +4,7 @@ import type {
     EventPayload,
     NodeDataRequest,
     SymbolNodeView
-} from '@studio/common/components/canvas-kernel/frontend/plugin/types.mjs';
+} from '@zjarlin/canvas-kernel/plugin/types';
 import { computed, reactive, ref, watch } from 'vue';
 import { formSchemaRules, formSubmitText } from './form-widgets.mjs';
 

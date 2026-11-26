@@ -12,7 +12,7 @@
 - [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，旧 `/admin-api/runtime-crud/**` 六端点；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
 - `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影与写失败分类都在那里。
-- `@zjarlin/platform-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验；**不**用它那份 TypeORM 连接、也不用它的 `classifyDbWriteFailure()`（不认 `cause`，会把事务内的唯一冲突判成 500）。
+- `@zjarlin/grm-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验（纯函数、零 import，浏览器侧也安全）；写失败分类**用** `grm-db` 根入口的 `classifyDbWriteFailureOf()` —— `shared` 那份 `classifyDbWriteFailure()` 不认 `cause`，会把事务内的唯一冲突判成 500。
 - `@zjarlin/platform-http/shared`：复用调用上下文与平台错误；认证上下文由宿主可信解析。
 
 宿主传入已打开、方言为 `postgres` 或 `sqlite` 的 ts-grm `Db`（收窄成 `RuntimeCrudDbConnection`），

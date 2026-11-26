@@ -1,5 +1,8 @@
 import { reactive, watch } from 'vue'
 import { canvasIdentity, canvasIdentityRevision } from '../host/identity'
+// 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），不在这里写字面量：
+// 入站侧按同一个符号取值，改一处忘一处会静默落到默认租户。
+import { TENANT_HEADER } from '@zjarlin/platform-http/shared'
 import type { CanvasViewStore, ScadaEndpoint, ScadaProjectState } from './view-store'
 import { configureScadaViewStore, injectedScadaViewStore } from './view-store'
 
@@ -41,7 +44,7 @@ async function webRequest<T>(
       ...(canvasIdentity().accessToken
         ? { Authorization: `Bearer ${canvasIdentity().accessToken}` }
         : {}),
-      'tenant-id': String(canvasIdentity().tenantId || '1')
+      [TENANT_HEADER]: String(canvasIdentity().tenantId || '1')
     },
     body: input === undefined ? undefined : JSON.stringify(input),
     signal: AbortSignal.timeout(150000)

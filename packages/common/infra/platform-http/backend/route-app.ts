@@ -965,7 +965,11 @@ function mergeRoutes(
  * 用在「路由层也要兜一次」的场景：适配器已经拦过，但功能包的用例会直接调
  * `RouteApp.handle`（不经过适配器），不能靠上游保证一定过了鉴权。
  * 文案与 `system-api` 的 `LEGACY_INVALID_TOKEN_MESSAGE` 一致
- * （`未登录或令牌已失效`），前端按这句判断「该跳登录了」。
+ * （`未登录或令牌已失效`）：旧协议（Kotlin）与已发布的前端产物都逐字比对过它。
+ *
+ * 但**前端不是按文案判断「该跳登录了」**：`ui-kit/config/axios` 与 `@zjarlin/http` 的
+ * 401 处理判的是 `status === 401 || Number(code) === 401`，文案只进提示条。
+ * 所以改这句话不会影响登录跳转，改**码**会 —— 这条注释早先写反了。
  */
 export function requirePrincipalOf(
   context: RouteHttpContext,
@@ -1179,7 +1183,7 @@ function forwardedRequest(
  * | `@Single` (Koin) | `@Single(ApiController)`（`@zjarlin/cordis-ext/backend`） |
  * | `Controller.routeKey` | {@link ApiController.routeKey} |
  * | `fun Route.install(route: Route)` | {@link ApiController.routeApp} |
- * | 宿主遍历 `getAll<Controller>()` | `root.di.getAll(ApiController)` |
+ * | 宿主遍历 `getAll<Controller>()` | `root.di.useAll(ApiController)` |
  *
  * ## 为什么是抽象类而不是 `interface`
  *
@@ -1251,7 +1255,7 @@ export abstract class ApiController {
  * 宿主侧唯一该写的一行：
  *
  * ```ts
- * const modules = routeAppsOf(root.di.getAll(ApiController))
+ * const modules = routeAppsOf(root.di.useAll(ApiController))
  * ```
  *
  * 这一行就是「装一个包 = 全部 Controller 自动挂上」的落点：宿主不认识任何功能包名，

@@ -20,6 +20,7 @@ export interface BuildConfiguration {
   /** 配置端点的启动引导地址；运行期 `apiBase` 可以由后端覆盖。 */
   apiBase: string
   dataMode: 'demo' | 'api'
+  dbDialect: 'postgres' | 'sqlite'
   /** 后端运行期配置端点的路径（相对 `apiBase`）。默认 `/system/app-config`。 */
   runtimeConfigPath: string
   /** 配置接口失败时使用的标题兜底；空串表示不兜底（由 index.html 的 <title> 负责）。 */
@@ -75,6 +76,8 @@ export function readBuildConfiguration(
   const apiBase = normalizeApiBase(bootstrap.apiBase, normalizeApiBase(env.VITE_API_BASE, '/admin-api'))
 
   const dataMode = text(env.VITE_DATA_MODE) || text(bootstrap.dataMode) || 'api'
+  const dbDialect = text(env.VITE_DB_DIALECT) || 'postgres'
+  if (dbDialect !== 'postgres' && dbDialect !== 'sqlite') throw new Error(`VITE_DB_DIALECT 只能是 postgres 或 sqlite：${dbDialect}`)
   if (dataMode !== 'api' && dataMode !== 'demo') {
     throw new Error(`VITE_DATA_MODE 只能是 api 或 demo：${dataMode}`)
   }
@@ -84,6 +87,7 @@ export function readBuildConfiguration(
     basePath,
     apiBase,
     dataMode,
+    dbDialect,
     runtimeConfigPath: normalizePath(
       text(bootstrap.runtimeConfigPath) || text(env.VITE_RUNTIME_CONFIG_PATH) || '/system/app-config'
     ),

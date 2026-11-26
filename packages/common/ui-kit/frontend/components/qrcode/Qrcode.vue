@@ -3,8 +3,8 @@ import { computed, nextTick, PropType, ref, unref, watch } from 'vue'
 import QRCode, { QRCodeRenderersOptions } from 'qrcode'
 import { cloneDeep } from 'lodash-es'
 import { Icon } from '../icon'
-import { isString } from '../../utils/is'
-import { getPrefixCls } from '../../utils/design'
+import { isString } from '@zjarlin/ui-foundation/value/is'
+import { getPrefixCls } from '@zjarlin/ui-foundation/style/design'
 import type { QrcodeLogo } from './types'
 
 defineOptions({ name: 'Qrcode' })

@@ -1,4 +1,4 @@
-import { appConfig } from '@studio/common/infra/config-center/frontend/active'
+import { appConfig } from '@zjarlin/config-center/active'
 import { ref, shallowRef } from 'vue'
 import { sameSessionIdentity, sessionIsActive, sessionWithTenant } from '../shared/session.mjs'
 export { safeRedirect } from '../shared/session.mjs'

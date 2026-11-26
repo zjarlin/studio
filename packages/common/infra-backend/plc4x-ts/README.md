@@ -13,7 +13,7 @@
 
 ## 在 studio 里的位置
 
-本包是 studio 的 `common` 能力包（`studio/packages/common/plc4x-ts`），**只有 `shared` + `backend`
+本包是 studio 的 `common` 能力包（`studio/packages/common/infra-backend/plc4x-ts`），**只有 `shared` + `backend`
 两半，没有前端半边**。`shared/` 是纯类型与纯函数，浏览器可以直接 import；`backend/` 是 Cordis
 服务与 socket 驱动，只能在 Node / Bun 侧跑。
 
@@ -440,7 +440,7 @@ console.log(hexDump(Uint8Array.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01, 0
 ## 目录结构
 
 ```text
-studio/packages/common/plc4x-ts/
+studio/packages/common/infra-backend/plc4x-ts/
 ├── shared/                 # 浏览器可安全 import 的一半：纯类型、纯函数、Zod schema
 │   ├── types.ts            #   PlcDataType / PlcScalar（int64/uint64 走 bigint）
 │   ├── tag.ts              #   PlcTag、写权限判据、length 校验、scale/bias 换算

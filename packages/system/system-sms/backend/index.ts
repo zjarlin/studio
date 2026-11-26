@@ -9,7 +9,7 @@
  *
  * ```
  * 读 → db.queries(modelName, properties).list/count/range   （grm-db 的谓词读端口）
- * 写 → saveModelOnSession(db, session)(model, values)        （ts-grm-ext 的过渡写入口）
+ * 写 → saveModelOnSession(db, session)(model, values)        （`grm-db` 的 save 一族）
  * 删 → db.deletesIn(session, modelName).whereIn(…)           （按描述符，复合主键表也覆盖）
  * ```
  *

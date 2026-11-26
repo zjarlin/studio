@@ -1,4 +1,4 @@
-import { SourcePackageError } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
+import { SourcePackageError } from '@zjarlin/canvas-kernel/template/source-package'
 import { babelParse, walk } from 'vue/compiler-sfc'
 
 export async function sha256(text) {

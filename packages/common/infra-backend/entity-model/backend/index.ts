@@ -3,7 +3,7 @@
  *
  * **这是实体声明的唯一真相。** 功能包不手写 `SELECT`/`INSERT` 字符串，也不各自声明
  * 列：实体在这里声明一次，读走 `grm-db` 的 `queries()` / `selects()`，写走
- * `ts-grm-ext` 的 `saveModel*`，编号精确性、布尔与时间戳的方言差异由这两个包归一。
+ * `grm-db` 的 `saveModel*`，编号精确性、布尔与时间戳的方言差异由这两个包归一。
  *
  * ## 与 TypeORM 的关系：没有了
  *
@@ -71,12 +71,19 @@ export type {
   TraitCode,
 } from "./traits.ts"
 export {
+  ApiAccessLog,
+  ApiErrorLog,
   Area,
   AuthSmsCode,
   DictData,
   DictType,
+  LoginLog,
   LowcodeRuntimeContract,
   MenuMetadata,
+  Notice,
+  NoticeScope,
+  NotifyTemplate,
+  OperateLog,
   Post,
   RoleMenuMapping,
   RuntimeResource,
@@ -93,6 +100,7 @@ export {
   SystemUserPost,
   SystemUserPreference,
   SystemUserRole,
+  UserMessage,
   SYSTEM_ENTITIES,
   SYSTEM_ENTITY_TRAITS,
 } from "./entities.ts"

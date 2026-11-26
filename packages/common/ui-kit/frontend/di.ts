@@ -13,42 +13,46 @@
 // 另外两个（Element Plus、排查工具）不由宿主「绑」什么，而是**本包自己的前提条件**：
 //   * 本包每个组件都写 `<el-*>`（`ElementPlus` 必须已 `app.use`），语言包取自运行期配置
 //     `appConfig.locale`，不再由某个宿主硬编码 `zhCn`；
-//   * 排查工具的开关判定（`utils/devtools.ts` 的 `devtoolsEnabled`）就在本包，安装动作跟着它走。
+//   * 排查工具整包自注册（`@zjarlin/devtools/di`）：开关与角色写成注解，宿主不再判。
 //
 // 现在它们跟着 `@zjarlin/ui-kit/di` 走：宿主 `import '@zjarlin/ui-kit/di'`（或经
 // `virtual:cordis-plugins` 自动发现）就有，宿主 `ui/src/` 里不再有这几段接线。
 //
-import type { Context } from '@deepseek-ai/cordis'
-import { ConfigurationCenterCompiletimePlugin } from '@studio/common/infra/config-center/frontend/di.ts'
+import type { Context } from "@deepseek-ai/cordis";
+import { ConfigurationCenterCompiletimePlugin } from "@zjarlin/config-center/di";
 import {
-    CompiletimePlugin,
-    Single,
-    type CompiletimePluginManifest
-} from '@zjarlin/cordis-ext/frontend'
-import ElementPlus from 'element-plus'
-import en from 'element-plus/es/locale/lang/en'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
+  CompiletimePlugin,
+  Single,
+  registerActivationSource,
+  type CompiletimePluginManifest,
+} from "@zjarlin/cordis-ext/frontend";
+import ElementPlus from "element-plus";
+import en from "element-plus/es/locale/lang/en";
+import zhCn from "element-plus/es/locale/lang/zh-cn";
 import {
-    HOST_REQUEST_CLIENT,
-    HOST_REQUEST_CLIENT_NAME,
-    type RequestClient
-} from '../shared/http.ts'
-import { HOST_STORAGE } from '../shared/storage.ts'
-import { SYSTEM_SERVICES } from '../shared/system-services.ts'
-import { CACHE_KEY, useCache } from './hooks/useCache.ts'
-import { appConfig } from './host/config.ts'
-import './system-services/services.ts'
-import { devtoolsEditorLink, devtoolsEnabled } from './utils/devtools.ts'
+  HOST_REQUEST_CLIENT,
+  HOST_REQUEST_CLIENT_NAME,
+  type RequestClient,
+} from "@zjarlin/http/contract";
+import { HOST_STORAGE } from "../shared/storage.ts";
+import { SYSTEM_SERVICES } from "../shared/system-services.ts";
+import {
+  CACHE_KEY as STORAGE_CACHE_KEY,
+  useCache as useStorageCache,
+} from "./host/storage-cache.ts";
+import { getSessionState } from "@zjarlin/system-auth/session";
+import { appConfig } from "./host/config.ts";
+import "./system-services/services.ts";
 
 // 这两条 `export … from` 同时是**求值入口**：`@Single` 在模块求值期登记，
 // `export … from` 与 `import` 一样会先求值那个模块。写成 export 而不是 import，
 // 是因为这两个类对外有用（独立预览、夹具要手动 `apply()` 一份），不留一条
 // 「import 了却没人引用」的无用导入。
-export { HostConfigurationInput } from './host-configuration.ts'
-export { IconRendererCompiletimePlugin } from './host-icon-renderer.ts'
+export { HostConfigurationInput } from '@zjarlin/config-center/host-configuration';
+export { IconRendererCompiletimePlugin } from "./host-icon-renderer.ts";
 
 /** 供 `apply` 里读端口用的最小内核上下文：只取本文件真正用到的两件事。 */
-type KernelContext = Context
+type KernelContext = Context;
 
 /**
  * `vue-app` 是本包唯一需要宿主提供的服务；形状按最小可用面声明。
@@ -57,10 +61,10 @@ type KernelContext = Context
  * `page-components`），引一句 `import type` 也会让 `ui-kit → plugin-market → ui-kit` 成环。
  * 装进应用只需要「有 `use()` 的东西」，不需要知道提供者是谁。
  */
-const VUE_APP = 'vue-app'
+const VUE_APP = "vue-app";
 
 interface VueAppLike {
-    use(plugin: unknown, ...options: unknown[]): void
+  use(plugin: unknown, ...options: unknown[]): void;
 }
 
 /**
@@ -72,83 +76,87 @@ interface VueAppLike {
  */
 @Single(CompiletimePlugin)
 export class HostRequestCompiletimePlugin extends CompiletimePlugin {
-    readonly manifest: CompiletimePluginManifest = {
-        id: 'host/request',
-        name: '请求客户端',
-        description: '把应用传输层绑定为宿主请求端口。'
-    }
+  readonly manifest: CompiletimePluginManifest = {
+    id: "host/request",
+    name: "请求客户端",
+    description: "把应用传输层绑定为宿主请求端口。",
+  };
 
-    // 必须是 `provide`：配置中心（`before-app`）要解析 `SettingsPersistencePort`，
-    // 而它的实现 `UserPreferences` 构造时 `@inject(HOST_REQUEST_CLIENT)`。
-    // 绑定晚一个阶段，整条装配就在第一次 `getOptional()` 处抛「没有绑定」。
-    override readonly phase = 'provide' as const
+  // 必须是 `provide`：配置中心（`before-app`）要解析 `SettingsPersistencePort`，
+  // 而它的实现 `UserPreferences` 构造时 `@inject(HOST_REQUEST_CLIENT)`。
+  // 绑定晚一个阶段，整条装配就在第一次 `getOptional()` 处抛「没有绑定」。
+  override readonly phase = "provide" as const;
 
-    override async apply(root: KernelContext): Promise<void> {
-        // **动态 import 而不是顶层 import**：策略层（`config/axios`）静态读
-        // `virtual:page-catalog`，那是宿主构建期才有的虚拟模块。写成顶层 import 会让
-        // `@zjarlin/ui-kit/di` 在「没有 vite 插件的地方」（单测、独立预览、别的宿主）
-        // 一加载就 `Cannot find package 'virtual:page-catalog'` —— 端口绑定这件小事不该
-        // 成为整个包不可 import 的理由。
-        //
-        // `provide` 阶段的 `apply` 是 `await` 的（组合根逐个 `await plugin.apply()`），
-        // 所以这次异步装载仍然确定早于 `before-app` 的配置中心 —— 同步绑定那条硬约束没有破。
-        const { default: request } = await import('./config/axios/index.ts')
-        // 唯一的请求门面注入点：容器绑定即可，`http/` 的门面自己从容器解析。
-        root.di.bindInstance(HOST_REQUEST_CLIENT, request as unknown as RequestClient, {
-            cordisName: HOST_REQUEST_CLIENT_NAME
-        })
-    }
+  override async apply(root: KernelContext): Promise<void> {
+    // **动态 import 而不是顶层 import**：策略层（`config/axios`）静态读
+    // `virtual:page-catalog`，那是宿主构建期才有的虚拟模块。写成顶层 import 会让
+    // `@zjarlin/ui-kit/di` 在「没有 vite 插件的地方」（单测、独立预览、别的宿主）
+    // 一加载就 `Cannot find package 'virtual:page-catalog'` —— 端口绑定这件小事不该
+    // 成为整个包不可 import 的理由。
+    //
+    // `provide` 阶段的 `apply` 是 `await` 的（组合根逐个 `await plugin.apply()`），
+    // 所以这次异步装载仍然确定早于 `before-app` 的配置中心 —— 同步绑定那条硬约束没有破。
+    const { default: request } = await import("./config/axios/index.ts");
+    // 唯一的请求门面注入点：容器绑定即可，`http/` 的门面自己从容器解析。
+    root.di.bindInstance(
+      HOST_REQUEST_CLIENT,
+      request as unknown as RequestClient,
+      {
+        cordisName: HOST_REQUEST_CLIENT_NAME,
+      },
+    );
+  }
 }
 
 /**
  * 本地缓存端口（页签、角色路由、字典）。
  *
  * `useCache()` 的键名前缀读 `appConfig.appId`，那个值是**调用时**才求值的闭包
- * （见 `hooks/useCache.ts` 的 `storageKey`），所以在这里绑定不会把构建期默认值固化成
+ * （见 `host/storage-cache.ts` 的 `storageKey`），所以在这里绑定不会把构建期默认值固化成
  * 命名空间 —— 真正影响行为的只有「端口有没有绑」，而那正是不该由宿主记住的事。
  */
 @Single(HOST_STORAGE)
 export class HostStorageBean {
-    static readonly cordisValue = (value: HostStorageBean) => ({ value })
+  static readonly cordisValue = (value: HostStorageBean) => ({ value });
 
-    readonly CACHE_KEY = CACHE_KEY
-    readonly useCache = useCache
+  readonly CACHE_KEY = STORAGE_CACHE_KEY;
+  readonly useCache = useStorageCache;
 }
 
 @Single(CompiletimePlugin)
 export class PageCacheCompiletimePlugin extends CompiletimePlugin {
-    readonly manifest = {
-        id: 'host/storage',
-        name: '页面缓存',
-        description: '提供页签、角色路由与字典的本地缓存端口。'
-    } satisfies CompiletimePluginManifest
+  readonly manifest = {
+    id: "host/storage",
+    name: "页面缓存",
+    description: "提供页签、角色路由与字典的本地缓存端口。",
+  } satisfies CompiletimePluginManifest;
 
-    override readonly phase = 'provide' as const
+  override readonly phase = "provide" as const;
 
-    override apply(root: KernelContext): void {
-        root.di.get(HOST_STORAGE)
-    }
+  override apply(root: KernelContext): void {
+    root.di.useService(HOST_STORAGE);
+  }
 }
 
 /** 传输端口在 provide 阶段绑定；旧页面共用的 API 于挂载前创建。 */
 @Single(CompiletimePlugin)
 export class SystemServicesCompiletimePlugin extends CompiletimePlugin {
-    readonly manifest = {
-        name: '系统服务',
-        description: '为尚未迁移的页面注入旧系统服务。',
-        category: 'system'
-    } satisfies CompiletimePluginManifest
+  readonly manifest = {
+    name: "系统服务",
+    description: "为尚未迁移的页面注入旧系统服务。",
+    category: "system",
+  } satisfies CompiletimePluginManifest;
 
-    override apply(root: KernelContext): void {
-        root.di.get(SYSTEM_SERVICES)
-    }
+  override apply(root: KernelContext): void {
+    root.di.useService(SYSTEM_SERVICES);
+  }
 }
 
 /** `appConfig.locale` → element-plus 语言包。缺省回落 `zh-CN`（与 `DEFAULT_APP_CONFIG` 一致）。 */
 const ELEMENT_PLUS_LOCALES: Record<string, unknown> = {
-    'zh-CN': zhCn,
-    'en-US': en
-}
+  "zh-CN": zhCn,
+  "en-US": en,
+};
 
 /**
  * Element Plus。
@@ -167,53 +175,39 @@ const ELEMENT_PLUS_LOCALES: Record<string, unknown> = {
  */
 @Single(CompiletimePlugin)
 export class ElementPlusCompiletimePlugin extends CompiletimePlugin {
-    readonly manifest: CompiletimePluginManifest = {
-        name: 'Element Plus',
-        description: '应用基础组件与主题能力。',
-        version: '2.x'
-    }
+  readonly manifest: CompiletimePluginManifest = {
+    name: "Element Plus",
+    description: "应用基础组件与主题能力。",
+    version: "2.x",
+  };
 
-    override readonly phase = 'after-app' as const
+  override readonly phase = "after-app" as const;
 
-    override apply(root: KernelContext): void {
-        const locale = ELEMENT_PLUS_LOCALES[appConfig.locale] ?? ELEMENT_PLUS_LOCALES['zh-CN']
-        root.plugin({
-            name: `${this.id}/vue-install`,
-            inject: [VUE_APP],
-            apply(ctx: Context): void {
-                (ctx.get(VUE_APP) as VueAppLike).use(ElementPlus, { locale })
-            }
-        })
-    }
+  override apply(root: KernelContext): void {
+    const locale =
+      ELEMENT_PLUS_LOCALES[appConfig.locale] ?? ELEMENT_PLUS_LOCALES["zh-CN"];
+    root.plugin({
+      name: `${this.id}/vue-install`,
+      inject: [VUE_APP],
+      apply(ctx: Context): void {
+        (ctx.get(VUE_APP) as VueAppLike).use(ElementPlus, { locale });
+      },
+    });
+  }
 }
 
 /**
- * 排查工具（页内 Vue DevTools + 元素拾取）。
+ * 把「登录后才知道」的两段事实登记成激活条件的来源。
  *
- * 开关判定 `devtoolsEnabled()` 就在本包 `utils/devtools.ts`：它读运行期配置的 `devtools` 段
- * （`infra_config` 里 `category='ui'`、`config_key='devtools'`）+ 超级管理员角色。
- * 判定和安装必须待在同一个包里，否则宿主又得把「读哪个配置、认哪个角色」抄一遍。
+ * 为什么在 ui-kit 而不是组合根：`appConfig` 与 `getSessionState()` 的**唯一**合法读法
+ * 就在本包（`@ui-kit/host/config`、`@zjarlin/system-auth/session`）。组合根若去读，
+ * 就等于把「配置从哪来、角色从哪来」再抄一遍 —— 那正是 starter 要消灭的知识。
  *
- * **必须是 `before-app`**：Vue 的 renderer 在 `createApp()` 时就 `setDevtoolsHook()`，
- * 钩子缺席 3 秒后事件即被丢弃 —— 迟到的钩子再也拿不到 `app:init` 与组件树。
- * 本插件 `dependsOn` 配置中心，保证读到的 `appConfig` 是后端下发过的那一份，而不是默认值。
- *
- * `installDevTools()` 用动态 import：未授权时连那个 chunk 都不下载（与宿主旧写法一致）。
+ * 惰性求值：每次 `explainActivation()` 都现读，所以登录、刷新权限、改后端配置后
+ * 再求值都能拿到新值，不需要任何人手动通知。
  */
-@Single(CompiletimePlugin)
-export class DevToolsCompiletimePlugin extends CompiletimePlugin {
-    readonly manifest: CompiletimePluginManifest = {
-        name: '排查工具',
-        description: '按权限安装页内 DevTools 与元素拾取。',
-        category: 'developer'
-    }
-
-    override readonly phase = 'before-app' as const
-    override readonly dependsOn = [ConfigurationCenterCompiletimePlugin]
-
-    override async apply(): Promise<void> {
-        if (!devtoolsEnabled()) return
-        const { installDevTools } = await import('@studio/common/infra-ui/devtools/frontend/runtime.ts')
-        await installDevTools({ editorLink: devtoolsEditorLink() })
-    }
-}
+registerActivationSource("ui-kit/runtime", () => ({
+  config: appConfig as unknown as Record<string, unknown>,
+  roles: getSessionState().roles ?? [],
+  demo: appConfig.dataMode === "demo",
+}));

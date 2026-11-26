@@ -14,7 +14,7 @@
   页面段按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` /
   `hidden` 这些字段一个都不用写。目录 URL 由 `system-user` 的 `system/user/index.vue` 里
   `parent: '/system'` 钉住（一个目录只钉一处），本包不参与。表单是列表页内的弹窗，不是独立路由。
-- 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
+- 租户列表用 `@zjarlin/ui-foundation/file/download` 导出 Excel，表单用 `@zjarlin/ui-foundation/enum/constants` 取状态枚举。
 - 租户套餐表单额外依赖 `@ui-kit/system-services/system/menu`（`getSimpleMenusList()` 拉菜单树）
   与 `@zjarlin/tree-kit/shared`（把菜单树转成 `el-tree` 可用的节点结构）。
 - 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），通过
@@ -128,10 +128,9 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 `peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/ui-kit`、`@zjarlin/layout`、
 `@zjarlin/cordis-ext`（全部 optional，见 [package.json](package.json)）；后端依赖
-`@zjarlin/grm-db`（ts-grm 的连接与读端口）/ `@zjarlin/ts-grm-ext`（上游
-`SqlClient.save()` 落地前的临时写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
+`@zjarlin/grm-db`（ts-grm 的连接、读端口与 `save` 写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
 `@zjarlin/platform-http`（`HttpContext`）/ `@zjarlin/entity-model`（只有两张表的声明与
-JSON 数组的落库文本形状）。**没有 `typeorm`，也没有 `platform-db`** —— 库访问全在 ts-grm 上。
+JSON 数组的落库文本形状）。**没有 `typeorm`，也没有第二套连接层** —— 库访问全在 ts-grm（`@zjarlin/grm-db`）上。
 宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 
 ## 验证

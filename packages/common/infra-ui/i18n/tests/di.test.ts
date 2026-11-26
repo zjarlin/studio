@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
-import { InversifyBridge, CompiletimePlugin, resolveCompiletimePluginOrder } from '@zjarlin/cordis-ext/frontend'
+import { InversifyUi, CompiletimePlugin, resolveCompiletimePluginOrder } from '@zjarlin/cordis-ext/frontend'
 // **静态 import 是本测试的前提**：`@Single` 在模块求值时把 provider 写进全局登记表，
-// 而 `new InversifyBridge()` 只读构造那一刻的表。宿主的顺序也是这样 ——
-// `virtual:cordis-plugins` 显式导入所有 `./di` 之后，组合根才 `root.plugin(InversifyBridge)`。
+// 而 `new InversifyUi()` 只读构造那一刻的表。宿主的顺序也是这样 ——
+// `virtual:cordis-plugins` 显式导入所有 `./di` 之后，组合根才 `root.plugin(InversifyUi)`。
 // （反向顺序的后果见最后一条测试：插件静默消失，没有任何报错。）
 import { I18nCompiletimePlugin } from '../frontend/di.ts'
 import { HOST_I18N } from '../shared/index.ts'
@@ -30,7 +30,7 @@ const stubConfigurationCenter = (root: Context): void => {
 
 const boot = async (): Promise<Context> => {
   const root = new Context()
-  await root.plugin(InversifyBridge)
+  await root.plugin(InversifyUi)
   stubConfigurationCenter(root)
   return root
 }
@@ -90,15 +90,15 @@ test('重复 apply 不叠加端口（重新装配后仍只有一个绑定）', a
 
 test('装配顺序反了（先建桥、后 import ./di）插件会静默消失', async () => {
   // 这条不是「期望行为」，是把宿主最贵的一类事故固化成断言：
-  // `main.ts` 先 `root.plugin(InversifyBridge)` 再 import `./di`，插件不会进清单，
+  // `main.ts` 先 `root.plugin(InversifyUi)` 再 import `./di`，插件不会进清单，
   // 也没有任何报错 —— 症状只有「词条全是键名」。用独立进程才能复现，
   // 所以这里用 `bun` 子进程跑一段最小脚本。
   const { spawnSync } = await import('node:child_process')
   const script = `
     import { Context } from '@deepseek-ai/cordis'
-    import { InversifyBridge, CompiletimePlugin } from '@zjarlin/cordis-ext/frontend'
+    import { InversifyUi, CompiletimePlugin } from '@zjarlin/cordis-ext/frontend'
     const root = new Context()
-    await root.plugin(InversifyBridge)
+    await root.plugin(InversifyUi)
     await import(${JSON.stringify(new URL('../frontend/di.ts', import.meta.url).href)})
     console.log(root.di.getAll(CompiletimePlugin).filter((p) => p.id === '国际化').length)
   `

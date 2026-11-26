@@ -1,5 +1,5 @@
 import ImageViewer from './src/ImageViewer.vue'
-import { isClient } from '@ui-kit/utils/is'
+import { isClient } from '@zjarlin/ui-foundation/value/is'
 import { createVNode, render, type VNode } from 'vue'
 import { ImageViewerProps } from './src/types'
 

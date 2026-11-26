@@ -1,5 +1,5 @@
-import { resolvePackageImport, SourcePackageError, validateSourcePackage } from '@studio/common/components/canvas-kernel/frontend/template/source-package.mjs'
-import { resolveSourceRuntime } from '@studio/common/components/canvas-kernel/frontend/template/source-runtime.mjs'
+import { resolvePackageImport, SourcePackageError, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
+import { resolveSourceRuntime } from '@zjarlin/canvas-kernel/template/source-runtime'
 import { compileStyle, parse } from 'vue/compiler-sfc'
 import { compileSfc, compileSourcePackage, importsOf, transpileRuntimeSource } from './compiler.mjs'
 import { SOURCE_COMPILE_LIMITS } from './limits.mjs'

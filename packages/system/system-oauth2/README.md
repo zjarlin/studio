@@ -24,7 +24,7 @@
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
 `peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
-（`@ui-kit/host`、`@ui-kit/components/image-viewer`、`@ui-kit/utils/{constants,format-time}`）。
+（`@ui-kit/host`、`@ui-kit/components/image-viewer`、`@zjarlin/ui-foundation/{enum/constants,time/format-time}`）。
 
 接口子路径：`@ui-kit/system-services/system/oauth2/client`（`/system/oauth2-client/*`）、
 `.../system/oauth2/token`（`/system/oauth2-token/*`）、`.../system/social/client`（`/system/social-client/*`）、

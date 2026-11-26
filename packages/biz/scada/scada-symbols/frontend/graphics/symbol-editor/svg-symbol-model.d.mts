@@ -1,4 +1,4 @@
-import type { SymbolPart } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import type { SymbolPart } from '@zjarlin/canvas-kernel/catalog/catalog'
 
 export interface SvgSymbolImport {
     source: string

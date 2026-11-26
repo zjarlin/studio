@@ -141,13 +141,13 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { dateFormatter } from '@ui-kit/utils/format-time'
-import download from '@ui-kit/utils/download'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
+import download from '@zjarlin/ui-foundation/file/download'
 import ApiErrorLogDetail from './ApiErrorLogDetail.vue'
 import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { InfraApiErrorLogProcessStatusEnum } from '@ui-kit/utils/constants'
+import { InfraApiErrorLogProcessStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { apiErrorLog } = resolveSystemServices()
 

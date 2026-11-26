@@ -71,7 +71,7 @@ import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-
 import {
   classifyDbWriteFailureOf,
   type Db,
-  type DbSession,
+  type OrmSession,
   type ModelDescriptor,
   type PageOrder,
   type TableFilter,
@@ -82,7 +82,7 @@ import {
   isDbFieldType,
   isDbIdentifier,
   type DbFieldType,
-} from '@zjarlin/platform-db/shared'
+} from '@zjarlin/grm-db/shared'
 import {
   isPlatformError,
   platformError,

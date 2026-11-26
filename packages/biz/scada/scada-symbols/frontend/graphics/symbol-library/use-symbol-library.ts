@@ -9,7 +9,7 @@ import {
     type ScadaArchivedAsset
 } from '@scada-host/api/scadaApi'
 import { canvasIdentityRevision } from '@scada-host/host/identity'
-import { validateSymbolDefinition, type SymbolDefinition } from '@studio/common/components/canvas-kernel/frontend/catalog/catalog.mjs'
+import { validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'

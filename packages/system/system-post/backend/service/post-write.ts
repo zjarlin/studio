@@ -9,7 +9,7 @@
  * POST /system/post/create
  *   → parsePostBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:post
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（ts-grm-ext 的过渡实现）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
  *   → writeView（modifiedEntity 的形状）
  * ```
  *
@@ -85,8 +85,8 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/ts-grm-ext/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   dateTimeText,
   grmContractSource,
@@ -313,7 +313,7 @@ export class PostWriteService {
   }
 
   /** 中间表先清，再删主行；返回「主行是否有被删的」。 */
-  private async deleteAll(session: DbSession, ids: readonly string[]): Promise<boolean> {
+  private async deleteAll(session: OrmSession, ids: readonly string[]): Promise<boolean> {
     // 中间表是复合主键（建不出模型），所以走按描述符的删除端口 —— 条件仍写属性名。
     await this.db.deletesIn(session, USER_POST_MODEL).whereIn('postId', ids)
     const removed = await this.db.deletesIn(session, POST_MODEL).whereIn('id', ids)
@@ -322,7 +322,7 @@ export class PostWriteService {
 
   /** `upsert` 的「行存在吗」：只为拿 `id` 与预取的 `createTime`。 */
   private async existingOf(
-    session: DbSession,
+    session: OrmSession,
     id: string,
   ): Promise<{ readonly id: string; readonly createTime: string } | undefined> {
     // 投影只要两列，且 `id` 由描述符的 `bigint` 自动 `cast(… as text)`
@@ -342,7 +342,7 @@ export class PostWriteService {
 
   /** 写响应 = `modifiedEntity`；键序见 {@link PostWriteView}。 */
   private async writeView(
-    session: DbSession,
+    session: OrmSession,
     input: {
       readonly id: string
       readonly createTime: string
@@ -499,7 +499,7 @@ function auditOf(context: HttpContext): string | null {
  */
 async function statusLabelsOf(
   db: PostDbConnection,
-  session: DbSession,
+  session: OrmSession,
 ): Promise<ReadonlyMap<string, string>> {
   const rows = await db
     .queriesIn<{ value: unknown; label: unknown }>(session, DICT_DATA_MODEL, ['value', 'label'])

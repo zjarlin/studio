@@ -440,7 +440,7 @@ describe('系统参数读取', () => {
       '2120913414637051904', '7', '2',
     ])
     expect(keysOf(page.list[0] as ConfigView)).toEqual([
-      'id', 'createTime', 'updateTime', 'category', 'key', 'name', 'remark', 'type', 'visible', 'value',
+      'id', 'createTime', 'updateTime', 'category', 'key', 'name', 'remark', 'type', 'visible', 'value', 'deletable',
     ])
     // `visible` 是布尔（PostgreSQL 的列就是 boolean，sql.js 存 0/1）。
     expect((page.list[1] as ConfigView).visible).toBe(true)

@@ -2,10 +2,10 @@
 
 - 本包唯一目录是 `packages/biz/iot-device`，不要再创建 `iot/acquisition` 或独立的 `iot-acquisition` 包。
 - 包根按四块组织：`shared/`、`backend/`、`frontend/`、`standalone/`。接口、模型、服务 token 放 `shared/`；Cordis 注册、HTTP/gRPC、PLC 等实现全部放 `backend/`；页面只通过通用 `useService(token)` 取服务（缺省必选并一次性读；`{ optional: true }` 表示可选能力；`{ reactive: true }` 跟着装卸重算），不新增业务 `InjectionKey` 或 hook；`standalone/` 是无后端消费入口（见下文）。
-- `frontend/` 只能依赖本包 `shared/` 与通用前端依赖，不能 import `backend/`、`@deepseek-ai/cordis`、`@ui-kit/http` 或 PLC 实现。
-- **本包服务的生命周期归市场 Fiber，不归 `@Single`**：`frontend/cordis-plugin.ts` 的 `apply(ctx)` 里 `ctx.di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, ...)`，装 = 绑、卸 = 解绑。`backend/di.ts` 只是「默认实现从哪来」的导出点，**不再声明 provider** —— 恢复成 `@Single` 会让「市场里卸载」退化成纯标签变化（容器里那份实现还在，页面照旧能开）。判据见 `backend/tests/device-di.test.ts`：未装时解析不到、卸载后立刻解析不到、重复装卸不残留。
+- `frontend/` 只能依赖本包 `shared/` 与通用前端依赖，不能 import `backend/`、`@deepseek-ai/cordis`、`@zjarlin/http` 的门面或 PLC 实现。
+- **本包服务的生命周期归市场 Fiber，不归 `@Single`**：`frontend/cordis-plugin.ts` 的 `apply(ctx)` 里 `ctx.di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, ...)`，装 = 绑、卸 = 解绑。`shared/api.ts` 只是「默认实现从哪来」的导出点，**不再声明 provider** —— 恢复成 `@Single` 会让「市场里卸载」退化成纯标签变化（容器里那份实现还在，页面照旧能开）。判据见 `backend/tests/device-di.test.ts`：未装时解析不到、卸载后立刻解析不到、重复装卸不残留。
 - 页面判断「服务在不在」必须用 `useService(token, { reactive: true })`（返回 `ComputedRef`，订阅 `notifyResolverChange`）。不带 `reactive` 的 `useService` 只在 `setup` 读一次，卸载后仍握着失效实例。模板里**不要**把 `useService` 的结果收进普通对象再 `panels.x` —— `<script setup>` 只解包顶层 ref，对象里的 ref 恒真，页签就再也去不掉（真实缺陷，见 `detail-workspace-panel/registry.ts` 里 `useWorkspacePanel` 的那段注释）。
-- `shared/index.ts` 定义产品、设备、分类接口与模型、采集契约和服务名；HTTP 传输契约只用 `@zjarlin/ui-kit/shared/http` 的 `RequestClient`，不要在包内镜像 `XxxTransport` / `XxxRequestOptions`；`backend/di.ts` 用 `@inject(HOST_REQUEST_CLIENT)` 取传输，不 import `@ui-kit/http`。不要把 URL、protobuf 消息或 PLC 地址放进 `PointRef`。
+- `shared/index.ts` 定义产品、设备、分类接口与模型、采集契约和服务名；HTTP 传输契约只用 `@zjarlin/http/contract` 的 `RequestClient`，不要在包内镜像 `XxxTransport` / `XxxRequestOptions`；`shared/http-service.ts` 用 `@inject(HOST_REQUEST_CLIENT)` 取传输，不 import `@zjarlin/http` 的 `./client` 门面。不要把 URL、protobuf 消息或 PLC 地址放进 `PointRef`。
 - `backend/local.ts`、`backend/remote.ts`、`backend/provider.ts` 的导出是 Cordis 函数插件或实现适配器，不要改成返回插件工厂。连接生命周期交给当前 Fiber 管理。
 - Vue 页面在 `<script setup>` 中直接从 `shared/` 取服务 token 并调用通用 `useService(token)`，不新增按业务命名的 hook，也不缓存全局单例。
 - 在同一进程并用多种采集实现时隔离 Cordis 服务名 `ACQUISITION`，不要覆盖其他作用域的实现；Vue/Inversify 服务统一使用 shared 导出的 `ACQUISITION_TOKEN`。新增适配器至少测请求映射、质量/零值和错误传播。

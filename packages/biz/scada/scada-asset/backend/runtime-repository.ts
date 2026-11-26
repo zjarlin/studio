@@ -13,7 +13,7 @@
  * 让驱动自动解会让「`"1"` 与 `1` 谁是数字」变成方言差异。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type DbSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import type { ScadaRuntimeSettings, ScadaVariableSample } from '../shared/index.ts'
 
 /**
@@ -160,7 +160,7 @@ export class ScadaRuntimeRepository {
 export class RuntimeSession {
   constructor(
     private readonly db: ScadaRuntimeDbConnection,
-    private readonly session: DbSession,
+    private readonly session: OrmSession,
   ) {}
 
   /** 运行配置；没有这一行时回 `null`（Kotlin `settings()` 的 `singleOrNull()`）。 */

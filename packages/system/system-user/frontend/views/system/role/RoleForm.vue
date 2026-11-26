@@ -39,8 +39,8 @@
 <script lang="ts" setup>
 
 
-import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
