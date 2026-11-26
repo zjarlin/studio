@@ -5,9 +5,12 @@
  * 任务内按现场连接轮询绑定点位，按 plc4x-ts 的样本质量标注质量码，再交给
  * `RuntimeTelemetryStore.append()` 做 revision 守卫与落库。
  *
+ * 历史数据按点位 `historyPrecision` 做线性拟合压缩（见 `telemetry-store.ts`），
+ * 因此任务结束时必须**提交缓冲里残留的尾部点**，否则最后一段历史随任务一起丢 ——
+ * 而设备离线/改版前的最后一段正是排查故障最想看的那段。
+ *
  * 与 Kotlin 的已知差异（不伪造能力）：plc4x-ts 没有订阅型事件通道，
- * 所以 `configuration.events` 目前不启动任务；`historyPrecision` 的线性压缩缓冲
- * 也尚未移植，历史表按每次采样写入。
+ * 所以 `configuration.events` 目前不启动任务。
  */
 import type { AssemblyView, ConnectionConfiguration, PropertySample } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -27,7 +30,16 @@ export interface CollectionWorkerOptions {
 interface RunningTask {
   readonly revision: string
   readonly controller: AbortController
-  readonly done: Promise<void>
+  /**
+   * 任务完成信号。非 readonly：必须先建出 `task` 对象再启动 `collect()`，
+   * 因为 `collect()` 要用 `task` 记视图、`done` 的回调又要用 `task`。
+   */
+  done: Promise<void>
+  /**
+   * 任务退出时要用来提交压缩缓冲的视图。`null` 表示视图还没读出来
+   * （`collect()` 在 `view()` 之前就被取消），那种情况下缓冲里也不可能有这台设备的点。
+   */
+  view: AssemblyView | null
 }
 
 const DEFAULT_TICK = 1_000
@@ -80,18 +92,44 @@ export class CollectionWorker {
 
   private start(active: ActiveAssembly): void {
     const controller = new AbortController()
-    const done = this.collect(active, controller.signal)
+    const task: RunningTask = { revision: active.revision, controller, done: Promise.resolve(), view: null }
+    task.done = this.collect(active, controller.signal, task)
       .catch((error) => {
         console.warn(`[iot-worker] 设备 ${active.deviceId} 采集任务结束：${errorMessage(error)}`)
       })
-      .finally(() => {
+      .finally(async () => {
+        // 先落盘压缩缓冲残留的尾部样本，再移除任务；任务被取消也要走这一步，
+        // 否则设备离线前的最后一段历史跟着任务一起丢。
+        await this.flushHistory(task)
         if (this.tasks.get(active.nodeId)?.controller === controller) this.tasks.delete(active.nodeId)
       })
-    this.tasks.set(active.nodeId, { revision: active.revision, controller, done })
+    this.tasks.set(active.nodeId, task)
   }
 
-  private async collect(active: ActiveAssembly, signal: AbortSignal): Promise<void> {
+  /**
+   * 把某任务视图的待定点写进历史表。
+   *
+   * 失败只记警告：这条路径总在任务收尾（可能正在被取消）时执行，把异常抛出去
+   * 会让 `.finally()` 变成未处理的 rejection，而丢掉剩下的清理步骤。
+   */
+  private async flushHistory(task: RunningTask): Promise<void> {
+    const view = task.view
+    if (view === null) return
+    try {
+      const pending = this.store.flushHistory(view)
+      if (pending.length === 0) return
+      // 复用 `append()` 的写库路径：它会重新做一次 revision 守卫。
+      // 改版后的视图守卫会返回 false，那些点本来也不该写进新版本的历史。
+      await this.store.appendHistory(view, pending)
+    } catch (error) {
+      console.warn(`[iot-worker] 提交压缩缓冲失败，设备 ${view.nodeId}：${errorMessage(error)}`)
+    }
+  }
+
+  private async collect(active: ActiveAssembly, signal: AbortSignal, task: RunningTask): Promise<void> {
     const view = await this.views.view('device', active.deviceId, active.tenantId)
+    // 先记下视图：后面任何一步抛错，收尾的 `flushHistory()` 才有视图可用。
+    task.view = view
     if (!view.configuration.enabled || view.revision !== active.revision) return
     const checkpoints = await this.store.checkpoints(view.nodeId, view.revision)
     const connections = view.configuration.connections.filter((item) => item.enabled)

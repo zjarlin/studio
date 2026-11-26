@@ -45,6 +45,17 @@ export { DevicePreviewService } from './runtime/device-preview-service.ts'
 export { sampleOf, scaled } from './runtime/sample-conversion.ts'
 export { OperationWorker } from './runtime/operation-worker.ts'
 export type { OperationWorkerOptions } from './runtime/operation-worker.ts'
+// 历史压缩（白皮书 §5.2.5）：纯计算，但只在 worker 侧被采集链路使用，
+// 浏览器半边没有它的事。缓冲缺省值同出于 `whitepaper-defaults.ts`，
+// 前端表单要引用缺省值时走 `./shared`，不要从 worker 入口 import。
+export { compressHistory, isCompressionEnabled } from './runtime/history-compression.ts'
+export { HistoryCompressionBuffer } from './runtime/history-compression-buffer.ts'
+export type { HistoryCompressionBufferOptions } from './runtime/history-compression-buffer.ts'
+export {
+  DEFAULT_HISTORY_PRECISION_PERCENT,
+  HISTORY_MAX_PENDING,
+  HISTORY_MAX_SILENCE_MILLIS,
+} from './runtime/whitepaper-defaults.ts'
 // 保留期清理与采集/指令循环同属 worker 侧（都要 node 侧连接），
 // 但与它们**没有**调用关系：Kotlin 侧它也是独立 Starter，只是挂在同一生命周期上。
 export {

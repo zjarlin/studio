@@ -3,8 +3,8 @@
  *
  * 与 Kotlin `TelemetryStore` 对齐的口径：
  * - 写入前复核装配的 `revision + enabled`，改版后旧任务采到的值不再落库；
- * - latest 每条都写（实时画面不因历史压缩滞后），history 当前实现不压缩，
- *   宁可多写也不丢点；`historyPrecision` 留待后续接入压缩缓冲；
+ * - **latest 每条都写**（实时画面不能因历史压缩而滞后）；**history 按点位的
+ *   `historyPrecision` 做线性拟合压缩**（白皮书 §5.2.5），未设精度的点位逐点写；
  * - 采集状态按「有没有读到东西」分 RUNNING / DEGRADED / ERROR；
  * - 操作记录用 `PENDING → RUNNING → SUCCEEDED|FAILED`，进程重启时把遗留的
  *   RUNNING 放回 PENDING。
@@ -13,6 +13,7 @@
  */
 import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
+import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 
 export interface ActiveAssembly {
   readonly nodeId: string
@@ -41,7 +42,56 @@ export interface ClaimedOperation {
 export interface OperationDb extends Pick<LegacyDbConnection, 'dialect' | 'query' | 'transaction'> {}
 
 export class RuntimeTelemetryStore {
+  /**
+   * 历史压缩缓冲：**单实例跨设备共用**。
+   *
+   * 线性拟合必须看到后续点才能判断中间点可否丢弃，所以每个变量要留住「上一个
+   * 已提交锚点以来的待定点」。键带 `nodeId:` 前缀，避免同名点位跨设备串味 ——
+   * 少了前缀，A 设备的 `temp` 会把 B 设备 `temp` 的锚点当基线用。
+   */
+  private readonly historyBuffer = new HistoryCompressionBuffer<PropertySample>({
+    // 采样自带 `sourceTimeMillis`；缺省时退到「现在」，与 Kotlin 一致。
+    timestamp: (sample) => sample.sourceTimeMillis ?? Date.now(),
+    // 只有数值参与拟合；`null`/非数值点由缓冲自己按「不可拟合」处理并原样保留。
+    value: (sample) => (typeof sample.value === 'number' && Number.isFinite(sample.value) ? sample.value : null),
+  })
+
   constructor(private readonly db: OperationDb) {}
+
+  /**
+   * 按变量的历史保存精度压缩本批采样。
+   *
+   * 返回的是「本批该写进历史表的点」，**不是**本批全部采样：段内中间点已由拟合
+   * 证明落在容差内，写它们只是白占磁盘。latest 表不看这个结果（实时不能滞后）。
+   */
+  private compressHistory(view: AssemblyView, samples: readonly PropertySample[]): readonly PropertySample[] {
+    const precision = new Map(
+      view.configuration.properties.map((property) => [property.key, property.historyPrecision] as const),
+    )
+    return samples.flatMap((sample) =>
+      this.historyBuffer.accept(`${view.nodeId}:${sample.key}`, sample, precision.get(sample.key)))
+  }
+
+  /**
+   * 提交某装配视图的全部待定点，返回应补写历史的点。
+   *
+   * 调用时机：采集任务结束或装配改版时（`CollectionWorker` 里）。不调它的话，
+   * 缓冲里最后一小段永远留在内存里 —— 进程重启就丢，而丢的恰好是「设备离线前
+   * 最后一段」，正是排查故障时最想看的那段。
+   */
+  flushHistory(view: Pick<AssemblyView, 'nodeId'>): readonly PropertySample[] {
+    return this.historyBuffer.flushView(view.nodeId).map(([, sample]) => sample)
+  }
+
+  /**
+   * 提交静默超时的待定点，返回应补写历史的点。
+   *
+   * 设备停发后不会再来新采样，`accept()` 里的静默判定也就再没有机会执行；
+   * 采集循环要周期性调它，否则尾部样本永远不落盘。
+   */
+  flushExpired(view: Pick<AssemblyView, 'nodeId'>, nowMillis: number): readonly PropertySample[] {
+    return this.historyBuffer.flushExpired(view.nodeId, nowMillis).map(([, sample]) => sample)
+  }
 
   /** 启动时把上次崩溃遗留的在途指令重新放回队列。单 worker 语义。 */
   async requeueRunning(): Promise<number> {
@@ -91,7 +141,23 @@ export class RuntimeTelemetryStore {
     nextPollAt: number,
     failures: number,
     connectionError?: string,
+    /**
+     * 「现在」的注入点。缺省真实时钟；用例与重放场景需要能推进时间，
+     * 否则静默超时这条分支只能靠 `await sleep(5 分钟)` 测 —— 实际上就是没测。
+     */
+    nowMillis: number = Date.now(),
   ): Promise<boolean> {
+    // 和历史压缩缓冲交互**必须在事务之前**：`accept()` 是有状态的（推进锚点、
+    // 清待定队列），放事务里的话，回滚不会把缓冲状态退回去 —— 数据没写进去，
+    // 但对应的采样已经被缓冲「吃掉」了，等于静默丢点。
+    //
+    // 代价是：若下面 revision 守卫失败（装配刚好改版），这批采样已经进了缓冲。
+    // 与 Kotlin 同一取舍，且改版路径上会调 `flushHistory()` 把缓冲清空，
+    // 所以残留不会跨版本累积。
+    const retained = this.compressHistory(view, samples)
+    // 静默超时也强制提交：设备停发且不再来新采样时，尾部点不能一直留在内存里。
+    const expired = this.flushExpired(view, nowMillis)
+
     return await this.db.transaction(async (session) => {
       const current = await session.query<Record<string, unknown>>(this.sql(
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
@@ -100,11 +166,13 @@ export class RuntimeTelemetryStore {
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
       if (current.rows.length === 0) return false
 
-      const now = this.timeValue(Date.now())
-      if (samples.length > 0 && !this.isSqlite) {
-        await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.timeValue(Date.now())])
+      const now = this.timeValue(nowMillis)
+      // 历史表只写压缩后的点（本批保留点 + 静默超时补交的尾部点）。
+      const history = [...retained, ...expired]
+      if (history.length > 0 && !this.isSqlite) {
+        await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [now])
       }
-      for (const sample of samples) {
+      for (const sample of history) {
         await session.query(this.sql(
           `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
           + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
@@ -117,6 +185,11 @@ export class RuntimeTelemetryStore {
           clip(sample.error),
           this.id(view.nodeId),
         ])
+      }
+
+      // 最新值表按**全部采样**写，不看压缩结果：实时画面不能因为历史压缩而滞后，
+      // 否则点位的实时值会「跳着变」，误操作风险比多写几行历史大得多。
+      for (const sample of samples) {
         await session.query(this.sql(
           `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
           + `quality,source_time,error) VALUES (?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?) `
@@ -152,6 +225,50 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId), this.id(connectionId), view.revision, now,
         healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
       ])
+      return true
+    })
+  }
+
+  /**
+   * 只写历史表（不碰 latest、不更新采集状态），供任务收尾时补写压缩缓冲的尾部点。
+   *
+   * 为什么不复用 `append()`：那会把 latest 用旧采样覆盖一遍（设备已离线，这些点
+   * 的时间戳可能比库里现有的还老，`sampled_at <= EXCLUDED.sampled_at` 守卫挡得住，
+   * 但「挡得住」不等于该这么做），还会把采集状态改成 ERROR、把 `next_poll_at`
+   * 推到未知时刻 —— 收尾补数据不该产生这些副作用。
+   *
+   * 仍然保留 revision 守卫：改版后旧版本残留的点不该写进新版本的历史。
+   */
+  async appendHistory(view: AssemblyView, samples: readonly PropertySample[]): Promise<boolean> {
+    if (samples.length === 0) return true
+    return await this.db.transaction(async (session) => {
+      const current = await session.query<Record<string, unknown>>(this.sql(
+        `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+        + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
+        + `AND n.archived = ?`,
+      ), [view.nodeId, view.revision, this.bool(false)])
+      // 注意这里**不**校验 `enabled`：任务是被「停用」取消的，停用前的采样仍然有效，
+      // 不该因为它刚好被停用就把最后一段历史丢掉。只挡改版（revision 变化）。
+      if (current.rows.length === 0) return false
+
+      const now = this.timeValue(Date.now())
+      if (!this.isSqlite) {
+        await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.timeValue(Date.now())])
+      }
+      for (const sample of samples) {
+        await session.query(this.sql(
+          `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
+          + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
+          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
+        ), [
+          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
+          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
+          sample.quality,
+          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          clip(sample.error),
+          this.id(view.nodeId),
+        ])
+      }
       return true
     })
   }
