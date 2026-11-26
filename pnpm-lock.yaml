@@ -391,7 +391,7 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
 
-  packages/biz/my-page:
+  packages/biz/m-me-ui:
     dependencies:
       vue:
         specifier: ^3.5.0
