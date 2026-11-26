@@ -83,3 +83,18 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 - 不把逻辑放到图元上：逻辑属于接口资产，图元只声明 `path` / `script`。
 
 规格见 [`api-call-logic.feature`](./api-call-logic.feature)。
+
+## 归档（2026-11-26）
+
+- **基线提交**：`f65eb9ee`（2026-11-18，`logic.mjs` / `logic-transpile.mjs` / `logic-sandbox.mjs` 首次入库）；
+  目录搬迁到 `packages/common/components/online-openapi/` 的提交是 `3c98d87f`（2026-11-25）。
+- **归档判据**：本主题约定的「接口资产可带一段 TypeScript、保存前编译、运行期沙箱执行、变量表取代响应体喂给节点取值」
+  全部完成，2026-11-15 在 182 隔离检出留下可复现证据：类型检查 EXIT=0、三条纯函数测试、浏览器 10/10；
+  验收过程中修掉两处产品缺陷（保存回写 id 把页签切回「请求」、创建成功提示恒为「已更新」）与一处字段可访问名缺陷。
+- **残留（不在本主题约定范围内，已由规格「明确不做」排除）**：
+  1. 未部署到公网 —— 归档只覆盖隔离检出的验收；
+  2. 不做完整类型检查：编译只去类型，类型写错不阻止保存；
+  3. 沙箱无网络/存储/Cookie/父窗口能力、不允许 `import`/`export`、不做断点调试器；
+  4. 逻辑属于接口资产，不放到图元上。
+- **回看入口**：纯函数用例 `studio/packages/common/components/online-openapi/test/logic.test.mjs`（另有
+  `api-content.test.mjs` / `api-value.test.mjs`），浏览器脚本 `ui/scripts/verify-api-library.mjs`。
