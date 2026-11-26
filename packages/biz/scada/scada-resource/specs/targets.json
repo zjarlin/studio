@@ -1,0 +1,797 @@
+{
+ "note": "id -> 目标路径的单一映射。svg 由 tools/blender 从同名 Blender 模型等轴测投影生成。",
+ "items": [
+  {
+   "id": "pump__three-lobe-centrifugal-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "三叶离心泵",
+   "svg": "svg/pump/三叶离心泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__smooth-pump-casing",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "光面泵壳",
+   "svg": "svg/pump/光面泵壳.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__acid-dosing-centrifugal-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "加酸搅拌离心泵",
+   "svg": "svg/pump/加酸搅拌离心泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__chemical-process-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "化工流程泵",
+   "svg": "svg/pump/化工流程泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__single-stage-end-suction-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "单级单吸离心泵",
+   "svg": "svg/pump/单级单吸离心泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-multistage-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "卧式多级离心泵",
+   "svg": "svg/pump/卧式多级离心泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-canned-motor-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "卧式屏蔽泵",
+   "svg": "svg/pump/卧式屏蔽泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-vortex-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "卧式漩涡泵",
+   "svg": "svg/pump/卧式漩涡泵.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-pump-body",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "卧式泵体",
+   "svg": "svg/pump/卧式泵体.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-magnetic-drive-pump",
+   "group": "fluid",
+   "cat": "pump",
+   "name": "卧式磁力驱动泵",
+   "svg": "svg/pump/卧式磁力驱动泵.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__three-way-plug-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "三通旋塞阀门",
+   "svg": "svg/valve/三通旋塞阀门.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__three-way-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "三通阀门",
+   "svg": "svg/valve/三通阀门.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__minimum-flow-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "最小流量阀",
+   "svg": "svg/valve/最小流量阀.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__sanitary-pneumatic-control-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "卫生级气动调节阀",
+   "svg": "svg/valve/卫生级气动调节阀.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__safety-relief-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "安全阀",
+   "svg": "svg/valve/安全阀.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__spring-pressure-reducing-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "弹簧式减压阀",
+   "svg": "svg/valve/弹簧式减压阀.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__globe-valve-symbol",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "截止阀·符号",
+   "svg": "svg/valve/截止阀-符号.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__manual-flanged-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "手动法兰阀",
+   "svg": "svg/valve/手动法兰阀.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__manual-ball-valve-lever",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "手动球阀·手柄",
+   "svg": "svg/valve/手动球阀-手柄.svg",
+   "glb": null
+  },
+  {
+   "id": "valve__manual-gate-valve",
+   "group": "fluid",
+   "cat": "valve",
+   "name": "手动闸阀 (1)",
+   "svg": "svg/valve/手动闸阀.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-45-swept",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "45°圆弧弯头",
+   "svg": "svg/pipe/45°圆弧弯头.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-45-mitered",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "45°弯头·斜接",
+   "svg": "svg/pipe/45°弯头-斜接.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-45-mitered-up",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "45°弯头·斜接（上出）",
+   "svg": "svg/pipe/45°弯头-斜接（上出）.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-45-mitered-reverse",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "45°弯头·斜接（反向）",
+   "svg": "svg/pipe/45°弯头-斜接（反向）.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-90-short-radius",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "90°弯头·短半径",
+   "svg": "svg/pipe/90°弯头-短半径.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-90-long-radius",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "90°弯头·长半径",
+   "svg": "svg/pipe/90°弯头-长半径.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__elbow-90-square",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "90°直角弯头",
+   "svg": "svg/pipe/90°直角弯头.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__bend-90-long-radius",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "90°长半径弯管",
+   "svg": "svg/pipe/90°长半径弯管.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__return-bend-u",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "U型回弯管",
+   "svg": "svg/pipe/U型回弯管.svg",
+   "glb": null
+  },
+  {
+   "id": "pipe__three-branch-fitting",
+   "group": "fluid",
+   "cat": "pipe",
+   "name": "三支管接头",
+   "svg": "svg/pipe/三支管接头.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__tank-control-cabinet-skid",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "储罐控制柜机组",
+   "svg": "svg/tank/储罐控制柜机组.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__horizontal-tank-saddle",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "卧式储罐·鞍座",
+   "svg": "svg/tank/卧式储罐-鞍座.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__horizontal-tank-top-nozzle",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "卧式储罐·顶部接管",
+   "svg": "svg/tank/卧式储罐-顶部接管.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__horizontal-pressure-tank-manhole",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "卧式压力罐·人孔",
+   "svg": "svg/tank/卧式压力罐-人孔.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__horizontal-heat-exchange-tank",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "卧式换热罐",
+   "svg": "svg/tank/卧式换热罐.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__horizontal-tank-skid-motor",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "卧式罐机组·带电机",
+   "svg": "svg/tank/卧式罐机组-带电机.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__fermenter",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "发酵罐",
+   "svg": "svg/tank/发酵罐.svg",
+   "glb": null
+  },
+  {
+   "id": "tank__vertical-cone-bottom-tank",
+   "group": "fluid",
+   "cat": "tank",
+   "name": "尖锥底立式罐",
+   "svg": "svg/tank/尖锥底立式罐.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__flow-controller",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "流量控制器",
+   "svg": "svg/meter/流量控制器.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__flow-totalizer",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "流量积算器",
+   "svg": "svg/meter/流量积算器.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__flowmeter-2",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "流量计 (1)",
+   "svg": "svg/meter/流量计-2.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__flowmeter",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "流量计",
+   "svg": "svg/meter/流量计.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__pressure-gauge",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "测压力器",
+   "svg": "svg/meter/测压力器.svg",
+   "glb": null
+  },
+  {
+   "id": "meter__level-bar-0",
+   "group": "instrument",
+   "cat": "meter",
+   "name": "液位条·0%",
+   "svg": "svg/meter/液位条-0%.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__u-tube-heat-exchanger",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "U型管换热器",
+   "svg": "svg/heat/U型管换热器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__portable-cooler",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "便携式冷却器",
+   "svg": "svg/heat/便携式冷却器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__cooler",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "冷却器",
+   "svg": "svg/heat/冷却器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__horizontal-flameless-thermal-oxidizer",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "卧式无焰热氧化器",
+   "svg": "svg/heat/卧式无焰热氧化器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__horizontal-steam-generator",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "卧式蒸汽发生器",
+   "svg": "svg/heat/卧式蒸汽发生器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__horizontal-shell-tube-exchanger",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "卧式管壳换热器",
+   "svg": "svg/heat/卧式管壳换热器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__horizontal-tank-cooler",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "卧式罐式冷却器",
+   "svg": "svg/heat/卧式罐式冷却器.svg",
+   "glb": null
+  },
+  {
+   "id": "heat__hyperbolic-cooling-tower",
+   "group": "instrument",
+   "cat": "heat",
+   "name": "双曲线冷却塔",
+   "svg": "svg/heat/双曲线冷却塔.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__stainless-gear-reducer",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "不锈钢减速机",
+   "svg": "svg/motor/不锈钢减速机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__double-shaft-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "双出轴电机",
+   "svg": "svg/motor/双出轴电机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__engine-drive-unit",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "发动机驱动机组",
+   "svg": "svg/motor/发动机驱动机组.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__cylindrical-horizontal-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "圆筒卧式电机",
+   "svg": "svg/motor/圆筒卧式电机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__high-power-finned-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "大功率散热筋电机",
+   "svg": "svg/motor/大功率散热筋电机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__tie-rod-dc-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "拉杆式直流电机",
+   "svg": "svg/motor/拉杆式直流电机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__terminal-box-horizontal-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "接线盒卧式电机",
+   "svg": "svg/motor/接线盒卧式电机.svg",
+   "glb": null
+  },
+  {
+   "id": "motor__finned-variable-speed-motor",
+   "group": "instrument",
+   "cat": "motor",
+   "name": "散热片调速电机",
+   "svg": "svg/motor/散热片调速电机.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__horizontal-centrifugal-fan",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "卧式离心风机",
+   "svg": "svg/fan/卧式离心风机.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__twin-axial-fan",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "双联轴流风机",
+   "svg": "svg/fan/双联轴流风机.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__multiblade-centrifugal-fan",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "多叶离心风机",
+   "svg": "svg/fan/多叶离心风机.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__centrifugal-blower",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "离心鼓风机",
+   "svg": "svg/fan/离心鼓风机.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__vertical-fan-inspection-window",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "立式风机·检视窗",
+   "svg": "svg/fan/立式风机-检视窗.svg",
+   "glb": null
+  },
+  {
+   "id": "fan__axial-fan",
+   "group": "instrument",
+   "cat": "fan",
+   "name": "轴流风机",
+   "svg": "svg/fan/轴流风机.svg",
+   "glb": null
+  },
+  {
+   "id": "device__nitrogen-generator",
+   "group": "instrument",
+   "cat": "device",
+   "name": "制氮机",
+   "svg": "svg/device/制氮机.svg",
+   "glb": null
+  },
+  {
+   "id": "device__horizontal-yeast-dryer",
+   "group": "instrument",
+   "cat": "device",
+   "name": "卧式酵母干燥器",
+   "svg": "svg/device/卧式酵母干燥器.svg",
+   "glb": null
+  },
+  {
+   "id": "device__deburring-machine",
+   "group": "instrument",
+   "cat": "device",
+   "name": "去毛刺机",
+   "svg": "svg/device/去毛刺机.svg",
+   "glb": null
+  },
+  {
+   "id": "device__coordinate-measuring-machine",
+   "group": "instrument",
+   "cat": "device",
+   "name": "坐标测量机",
+   "svg": "svg/device/坐标测量机.svg",
+   "glb": null
+  },
+  {
+   "id": "device__multi-axis-lathe",
+   "group": "instrument",
+   "cat": "device",
+   "name": "多轴车床",
+   "svg": "svg/device/多轴车床.svg",
+   "glb": null
+  },
+  {
+   "id": "device__soybean-processing-system",
+   "group": "instrument",
+   "cat": "device",
+   "name": "大豆处理系统",
+   "svg": "svg/device/大豆处理系统.svg",
+   "glb": null
+  },
+  {
+   "id": "device__stirring-emulsifier",
+   "group": "instrument",
+   "cat": "device",
+   "name": "搅拌乳化机",
+   "svg": "svg/device/搅拌乳化机.svg",
+   "glb": null
+  },
+  {
+   "id": "device__cnc-coordinate-measuring-machine",
+   "group": "instrument",
+   "cat": "device",
+   "name": "数控坐标测量机",
+   "svg": "svg/device/数控坐标测量机.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__agv-carrier",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "AGV 搬运车",
+   "svg": "svg/schematic/AGV-搬运车.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__belt-scale",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "皮带秤",
+   "svg": "svg/schematic/皮带秤.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__bucket-elevator",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "斗式提升机",
+   "svg": "svg/schematic/斗式提升机.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__cross-belt-sorter",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "交叉带分拣机",
+   "svg": "svg/schematic/交叉带分拣机.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__palletizing-robot",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "码垛机器人",
+   "svg": "svg/schematic/码垛机器人.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__pneumatic-conveying-unit",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "气力输送装置",
+   "svg": "svg/schematic/气力输送装置.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__as-rs-rack",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "立体货架",
+   "svg": "svg/schematic/立体货架.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__roller-conveyor",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "辊道输送机",
+   "svg": "svg/schematic/辊道输送机.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__scraper-conveyor",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "刮板输送机",
+   "svg": "svg/schematic/刮板输送机.svg",
+   "glb": null
+  },
+  {
+   "id": "schematic__screw-conveyor",
+   "group": "instrument",
+   "cat": "schematic",
+   "name": "螺旋输送机",
+   "svg": "svg/schematic/螺旋输送机.svg",
+   "glb": null
+  },
+  {
+   "id": "pump__horizontal-centrifugal-pump",
+   "group": "glb",
+   "cat": "pump",
+   "name": "卧式离心泵",
+   "svg": "svg/pump/horizontal-centrifugal-pump.svg",
+   "glb": "glb/pump/horizontal-centrifugal-pump.glb"
+  },
+  {
+   "id": "pump__vertical-multistage-pump",
+   "group": "glb",
+   "cat": "pump",
+   "name": "立式多级离心泵",
+   "svg": "svg/pump/vertical-multistage-pump.svg",
+   "glb": "glb/pump/vertical-multistage-pump.glb"
+  },
+  {
+   "id": "pump__submersible-sewage-pump",
+   "group": "glb",
+   "cat": "pump",
+   "name": "潜水排污泵",
+   "svg": "svg/pump/submersible-sewage-pump.svg",
+   "glb": "glb/pump/submersible-sewage-pump.glb"
+  },
+  {
+   "id": "valve__flanged-gate-valve",
+   "group": "glb",
+   "cat": "valve",
+   "name": "法兰闸阀",
+   "svg": "svg/valve/flanged-gate-valve.svg",
+   "glb": "glb/valve/flanged-gate-valve.glb"
+  },
+  {
+   "id": "valve__electric-butterfly-valve",
+   "group": "glb",
+   "cat": "valve",
+   "name": "电动蝶阀",
+   "svg": "svg/valve/electric-butterfly-valve.svg",
+   "glb": "glb/valve/electric-butterfly-valve.glb"
+  },
+  {
+   "id": "valve__check-valve",
+   "group": "glb",
+   "cat": "valve",
+   "name": "止回阀",
+   "svg": "svg/valve/check-valve.svg",
+   "glb": "glb/valve/check-valve.glb"
+  },
+  {
+   "id": "tank__vertical-storage-tank",
+   "group": "glb",
+   "cat": "tank",
+   "name": "立式储罐",
+   "svg": "svg/tank/vertical-storage-tank.svg",
+   "glb": "glb/tank/vertical-storage-tank.glb"
+  },
+  {
+   "id": "tank__stirred-reactor",
+   "group": "glb",
+   "cat": "tank",
+   "name": "搅拌反应釜",
+   "svg": "svg/tank/stirred-reactor.svg",
+   "glb": "glb/tank/stirred-reactor.glb"
+  },
+  {
+   "id": "heat__shell-tube-heat-exchanger",
+   "group": "glb",
+   "cat": "heat",
+   "name": "管壳式换热器",
+   "svg": "svg/heat/shell-tube-heat-exchanger.svg",
+   "glb": "glb/heat/shell-tube-heat-exchanger.glb"
+  },
+  {
+   "id": "heat__cooling-tower",
+   "group": "glb",
+   "cat": "heat",
+   "name": "冷却塔",
+   "svg": "svg/heat/cooling-tower.svg",
+   "glb": "glb/heat/cooling-tower.glb"
+  },
+  {
+   "id": "fan__centrifugal-fan",
+   "group": "glb",
+   "cat": "fan",
+   "name": "离心风机",
+   "svg": "svg/fan/centrifugal-fan.svg",
+   "glb": "glb/fan/centrifugal-fan.glb"
+  },
+  {
+   "id": "motor__three-phase-motor",
+   "group": "glb",
+   "cat": "motor",
+   "name": "三相异步电机",
+   "svg": "svg/motor/three-phase-motor.svg",
+   "glb": "glb/motor/three-phase-motor.glb"
+  },
+  {
+   "id": "meter__electromagnetic-flowmeter",
+   "group": "glb",
+   "cat": "meter",
+   "name": "电磁流量计",
+   "svg": "svg/meter/electromagnetic-flowmeter.svg",
+   "glb": "glb/meter/electromagnetic-flowmeter.glb"
+  },
+  {
+   "id": "meter__pressure-transmitter",
+   "group": "glb",
+   "cat": "meter",
+   "name": "压力变送器",
+   "svg": "svg/meter/pressure-transmitter.svg",
+   "glb": "glb/meter/pressure-transmitter.glb"
+  },
+  {
+   "id": "conveyor__belt-conveyor",
+   "group": "glb",
+   "cat": "conveyor",
+   "name": "皮带输送机",
+   "svg": "svg/conveyor/belt-conveyor.svg",
+   "glb": "glb/conveyor/belt-conveyor.glb"
+  }
+ ]
+}

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态画布 AI 助手：把编辑动作编排成画布工具的 Vue 挂件与词条；模型调用复用宿主 page-agent 端口",
+  "description": "组态画布 AI 助手：把编辑动作编排成画布工具的 Vue 挂件与词条；模型调用复用 system-agent 的 page-agent 端口",
   "exports": {
     ".": "./frontend/graphics/agent/CanvasAgentTools.vue",
     "./tools": "./frontend/graphics/agent/CanvasAgentTools.vue",
@@ -12,10 +12,10 @@
   },
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
-    "@zjarlin/page-agent": "workspace:*",
     "@zjarlin/scada-3d": "workspace:*",
     "@zjarlin/scada-cad": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
+    "@zjarlin/system-agent-ui": "workspace:*",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2"
   }

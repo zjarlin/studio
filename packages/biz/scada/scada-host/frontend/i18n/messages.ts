@@ -476,4 +476,6 @@ export const messages = {
   'scada.explorerCategoryReadonly': '分类来自图元元数据，请在图元编辑器里修改',
   'scada.explorerActions': '目录操作',
   'scada.explorerMenuHint': '右键：新建目录 / 重命名 / 移动到目录',
+  'scada.explorerCollapse': '收起目录栏',
+  'scada.explorerExpand': '展开目录栏',
 }

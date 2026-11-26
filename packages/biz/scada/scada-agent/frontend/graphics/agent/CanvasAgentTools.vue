@@ -16,7 +16,7 @@ import {
     type IndustrialScene
 } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
-import { usePageAgent } from '@zjarlin/page-agent'
+import { usePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
 import {
     computed,
     defineAsyncComponent,

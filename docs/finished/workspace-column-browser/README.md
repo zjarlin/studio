@@ -102,3 +102,21 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 - **回看入口**：浏览器脚本 `ui/scripts/verify-workspace-explorer.mjs`，纯函数用例
   `studio/packages/biz/scada/scada-ui/tests/explorer-tree.test.mjs` 与
   `studio/packages/common/components/finder/tests/columns.test.mjs`，均可随时重跑。
+
+## 追加：进入画面时折起目录栏（2026-11-26）
+
+归档后的一个回归点：工作台进入画布（`tool=drawing`）后，第二级 Finder 分栏仍占着
+`clamp(240px, 30vw, 460px)`，1440 宽的图纸被压到六七成才能整张看完。
+
+改法（`WorkspaceExplorer.vue`，只动组件内部状态，宿主无新属性）：
+
+- 折叠态 = 只留图标栏（68px）+ 顶部折叠按钮；展开/收起都在同一个按钮上，不另造第二个入口。
+- 进入画布（`tool` 变 `drawing`，含深链接首帧）自动折起；回到集合页自动展开；画布内换画面（`selectedViewId` 变化）重新折起。
+- 收起时点图标栏会先展开再切根（同根同页签时工具不变，否则「点了没变化」）。
+- 宽度规则留在 `ProjectWorkspace.css` 的 `.workspace-explorer`；组件用 `.workspace-explorer.is-collapsed { width: auto }`（0,3,0）覆盖父级 `[data-v]`（0,2,0），因此折叠态宽度由内容决定。
+
+证据：`ui/scripts/verify-workspace-explorer.mjs` 扩到 **12/12 PASS**（新增「进入画面自动折起」「画布内换画面重新折起、可再展开」两条），
+`vue-tsc -p scripts/workspace-explorer/tsconfig.json` EXIT=0，截图
+`ui/artifacts/workspace-explorer/{explorer.png,explorer-collapsed.png}`、`checks.json` 12 条 `passed: true`、`errors: []`。
+验收页同时补了 `@scada-host` / `@zjarlin/finder` / `@zjarlin/icon-rail` 三条源码别名 —— 脚本是 `configFile: false`，
+缺了它们整个页面白屏（表现为「图标栏 0 项」）。

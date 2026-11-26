@@ -3,22 +3,27 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统 Agent 页面与可复用 AI 助手聊天组件",
+  "description": "系统 Agent 能力包：通用页面助手（page-agent，两种 OpenAI 协议 + 白名单工具）与业务聊天面板（ai-agent-chat）。",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
+    ".": "./frontend/index.ts",
+    "./components/ai-agent-chat": "./frontend/components/ai-agent-chat/index.ts",
+    "./components/page-agent": "./frontend/components/page-agent/index.ts",
     "./frontend/*": "./frontend/*",
-    "./components/ai-agent-chat": "./frontend/components/ai-agent-chat/index.ts"
+    "./layout-plugin": "./frontend/layout/page-agent-contribution.ts"
   },
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
+    "@element-plus/icons-vue": "^2.3.1",
     "@microsoft/fetch-event-source": "^2.0.1",
-    "markdown-it": "^14.1.0",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "deep-chat": "2.5.1",
+    "element-plus": "^2.9.0",
+    "markdown-it": "^14.1.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "@zjarlin/ui-foundation": {

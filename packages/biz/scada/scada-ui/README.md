@@ -101,6 +101,9 @@ createCanvasModule({
 
 - 工作台顶部在「画面 / 图元工坊 / 接口库」三个集合间切换，各自是卡片矩阵；再次点击当前集合返回矩阵。
   编辑画面时左侧不再有第二套画面树，新建、搜索、回收站与画面管理动作集中在矩阵页。
+- 左侧双栏导航（图标栏 + Finder 分栏）**进入画面就折起**：`tool=drawing` 时只留图标栏，
+  画布吃掉原来被 clamp 到 240–460px 的那一列；回到集合页自动展开。图标栏顶部常驻折叠按钮，
+  展开/收起同一个位置，收起状态下点图标栏也会先展开再切根；深链接直接进画布同样从收起态开始。
 - 旧深链接继续可用：`?tool=drawing|flows|workshop|variables|functions|devices|run-link`、
   `?view=`、`?workshopTab=symbols|apis`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。

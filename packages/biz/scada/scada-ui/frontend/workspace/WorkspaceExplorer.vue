@@ -7,9 +7,13 @@
 
   这里只做「把数据摆成树 + 把操作翻译成事件」：读写资产、切工具、存布局都在宿主侧，
   组件本身不碰 HTTP。
+
+  进入画面（工具为 `drawing`）时第二级分栏折起、只留图标栏：画布才是这一屏的主角。
 -->
 <script setup lang="ts">
 import {
+    DArrowLeft,
+    DArrowRight,
     Folder,
     FolderAdd,
     Grid,
@@ -111,6 +115,39 @@ watch(
     { immediate: true }
 )
 
+// 没有选中画面时（`tool=drawing` 却一张图都没有）不算「在画布里」：空画布旁边更需要目录栏。
+const inCanvas = () => props.tool === 'drawing' && Boolean(props.selectedViewId)
+
+/**
+ * 目录栏是否折起。
+ *
+ * 画布是「画面」这一屏的主角：最宽 460px 的双栏摆在旁边，1440 宽的图纸要缩到六七成才能整张看完。
+ * 所以进入画面时收起第二级分栏，只留图标栏——根级导航仍是一下点得到，想找别的画面再展开一次即可；
+ * 回到集合页（矩阵 / 工坊 / 变量…）自动展开。
+ *
+ * 状态由工具与选中画面驱动而不是存偏好：深链接直接进画布，首帧就该是收起的；换浏览器也不残留上一种状态。
+ */
+const collapsed = ref(inCanvas())
+watch(
+    () => props.tool,
+    () => {
+        collapsed.value = inCanvas()
+    }
+)
+// 已在画布里再从分栏换一张画面：选中真的变了才收（草稿确认被取消时 `changeEditor` 不改选中，
+// 这时收起目录栏只会让人以为切换成功了）。收起后想换下一张，再点一次折叠按钮即可。
+watch(
+    () => props.selectedViewId,
+    () => {
+        if (props.tool === 'drawing') collapsed.value = true
+    }
+)
+
+/** 折叠按钮：图标栏顶部常驻，展开与收起是同一个位置，不另造第二个入口。 */
+function toggleCollapsed() {
+    collapsed.value = !collapsed.value
+}
+
 function contentOf(asset: ScadaResource): Record<string, unknown> {
     return (asset.content ?? {}) as Record<string, unknown>
 }
@@ -185,6 +222,8 @@ const rootLabel = computed(() => {
 })
 
 function onRootSelect(item: IconRailEntry) {
+    // 收起状态下点图标栏：先展开再切根，否则「点了没变化」（同根同页签时工具根本不变）。
+    collapsed.value = false
     if (item.id === 'views') {
         emit('selectTool', 'views')
         return
@@ -482,17 +521,30 @@ function submitMove() {
 </script>
 
 <template>
-    <aside class="workspace-explorer" :aria-label="t('scada.explorerLabel')">
-        <IconRail :items="railItems" :active-id="shownRoot" :label="t('scada.workspaceTools')" :disabled="disabled"
-            @select="onRootSelect">
-            <template #icon="{ item }">
+    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed }"
+        :aria-label="t('scada.explorerLabel')">
+        <div class="workspace-explorer__rail">
+            <!-- 折叠是纯布局动作：workspace 忙/只读时（disabled）也照样能用，所以不跟 disabled 联动。 -->
+            <button type="button" class="workspace-explorer__collapse"
+                :title="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
+                :aria-label="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
+                :aria-expanded="!collapsed" data-explorer-collapse @click="toggleCollapsed">
                 <ElIcon>
-                    <component :is="ROOT_ICONS[item.id as keyof typeof ROOT_ICONS] ?? Folder" />
+                    <DArrowRight v-if="collapsed" />
+                    <DArrowLeft v-else />
                 </ElIcon>
-            </template>
-        </IconRail>
+            </button>
+            <IconRail :items="railItems" :active-id="shownRoot" :label="t('scada.workspaceTools')"
+                :disabled="disabled" @select="onRootSelect">
+                <template #icon="{ item }">
+                    <ElIcon>
+                        <component :is="ROOT_ICONS[item.id as keyof typeof ROOT_ICONS] ?? Folder" />
+                    </ElIcon>
+                </template>
+            </IconRail>
+        </div>
 
-        <div class="workspace-explorer__panel">
+        <div v-if="!collapsed" class="workspace-explorer__panel">
             <header class="workspace-explorer__header">
                 <span class="workspace-explorer__title">{{ rootLabel }}</span>
                 <ElButton text size="small" :icon="FolderAdd" :title="t('scada.explorerNewFolder')"
@@ -572,6 +624,58 @@ function submitMove() {
     flex: 1;
     min-width: 0;
     min-height: 0;
+}
+
+/* 图标栏与折叠按钮同住一列：按钮常驻在顶部，展开/收起都在同一个位置。 */
+.workspace-explorer__rail {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: 0;
+    /* 与 IconRail 同底色：折叠按钮坐在图标栏头上，不留下一条白色横条。 */
+    background: var(--el-fill-color-light);
+}
+
+/* 分隔线只画在「图标栏与分栏之间」；收起时整列只剩外壳那条右边线，不会出现双线。 */
+.workspace-explorer:not(.is-collapsed) .workspace-explorer__rail {
+    border-right: 1px solid var(--el-border-color-lighter);
+}
+
+.workspace-explorer__rail :deep(.icon-rail) {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-right: 0;
+}
+
+.workspace-explorer__collapse {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    margin: 6px 6px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--el-text-color-secondary);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.workspace-explorer__collapse:hover {
+    background: var(--el-fill-color);
+    color: var(--el-color-primary);
+}
+
+.workspace-explorer__collapse:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 1px;
+}
+
+/* 收起后宽度交给内容（只剩图标栏），不再占 clamp 的 240–460px。 */
+.workspace-explorer.is-collapsed {
+    width: auto;
 }
 
 .workspace-explorer__header {

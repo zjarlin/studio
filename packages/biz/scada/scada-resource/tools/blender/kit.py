@@ -1,0 +1,287 @@
+"""scada-resource Blender 建模工具箱（无头）。
+
+一份参数化实体几何 → 两个产物：
+  1. GLB（真实网格，导出时自动转 Y-up，底面 y=0，长边 2.0）
+  2. parts JSON（零件世界坐标 + 旋转体截面），供 project-svg.py 正交投影出同源 SVG
+
+建模坐标系：Z 轴向上，长度单位米（物理尺寸），`finish()` 统一归一化。
+"""
+import bpy
+import bmesh
+import json
+import math
+import os
+from mathutils import Vector
+
+TARGET_LONG_EDGE = 2.0
+
+# hex, metallic, roughness —— 全站统一调色板
+PALETTE = {
+    "body":   ("4d8d9d", 0.55, 0.45),
+    "shell":  ("c6d2da", 0.60, 0.40),
+    "dark":   ("344d60", 0.50, 0.50),
+    "accent": ("daa65d", 0.70, 0.35),
+    "steel":  ("8fa3b0", 0.65, 0.42),
+    "glass":  ("dfe9f1", 0.35, 0.35),
+}
+
+
+def hex2rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def V(*a):
+    return Vector(a) if len(a) == 3 else Vector(a[0])
+
+
+def head_profile(r, h, n=9):
+    """椭圆封头：从 (r,0) 收到轴上的 (0,h)。"""
+    pts = []
+    for i in range(n + 1):
+        t = (math.pi / 2) * i / n
+        pts.append((r * math.cos(t), h * math.sin(t)))
+    return pts
+
+
+def cone_profile(r, h_top, n=1):
+    return [(r, 0.0), (0.0, h_top)]
+
+
+class Kit:
+    def __init__(self, name="model"):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        self.name = name
+        self.parts = []
+        self.objs = []
+        self._mats = {}
+        self.up = "Z"   # 建模时的竖直轴
+
+    # ---------------- material ----------------
+    def mat(self, key):
+        if key in self._mats:
+            return self._mats[key]
+        hx, metal, rough = PALETTE[key]
+        m = bpy.data.materials.new("m_" + key)
+        m.use_nodes = True
+        b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (*hex2rgb(hx), 1.0)
+        b.inputs["Metallic"].default_value = metal
+        b.inputs["Roughness"].default_value = rough
+        self._mats[key] = m
+        return m
+
+    def _register(self, obj, part, matkey):
+        obj.name = part.get("name") or part["k"]
+        obj.data.materials.clear()
+        obj.data.materials.append(self.mat(matkey))
+        self.objs.append(obj)
+        self.parts.append(part)
+        return obj
+
+    # ---------------- primitives ----------------
+    def cyl(self, r, h, c, axis=(0, 0, 1), mat="body", name="", verts=40, r2=None):
+        a = Vector(axis).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(a).to_euler()
+        if r2 is None:
+            bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=c,
+                                                rotation=rot, vertices=verts)
+        else:
+            bpy.ops.mesh.primitive_cone_add(radius1=r, radius2=r2, depth=h,
+                                            location=c, rotation=rot, vertices=verts)
+        o = bpy.context.active_object
+        return self._register(o, {"k": "cyl" if r2 is None else "cone", "c": list(c),
+                                 "axis": list(a), "r": r, "r2": r2, "h": h,
+                                 "mat": mat, "name": name}, mat)
+
+    def tube(self, ro, ri, h, c, axis=(0, 0, 1), mat="shell", name="", verts=48):
+        a = Vector(axis).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(a).to_euler()
+        bpy.ops.mesh.primitive_cylinder_add(radius=ro, depth=h, location=c,
+                                            rotation=rot, vertices=verts)
+        outer = bpy.context.active_object
+        bpy.ops.mesh.primitive_cylinder_add(radius=ri, depth=h * 1.02, location=c,
+                                            rotation=rot, vertices=verts)
+        inner = bpy.context.active_object
+        mod = outer.modifiers.new("bore", "BOOLEAN")
+        mod.operation = "DIFFERENCE"
+        mod.object = inner
+        bpy.ops.object.select_all(action="DESELECT")
+        outer.select_set(True)
+        bpy.context.view_layer.objects.active = outer
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        bpy.data.objects.remove(inner, do_unlink=True)
+        return self._register(outer, {"k": "tube", "c": list(c), "axis": list(a),
+                                     "r": ro, "ri": ri, "h": h,
+                                     "mat": mat, "name": name}, mat)
+
+    def box(self, size, c, rot=(0, 0, 0), mat="dark", name=""):
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=c, rotation=rot)
+        o = bpy.context.active_object
+        o.scale = tuple(size)
+        return self._register(o, {"k": "box", "c": list(c), "size": list(size),
+                                 "rot": list(rot), "mat": mat, "name": name}, mat)
+
+    def sphere(self, r, c, mat="steel", name="", segs=24, rings=12):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=c, segments=segs,
+                                             ring_count=rings)
+        o = bpy.context.active_object
+        return self._register(o, {"k": "sphere", "c": list(c), "r": r,
+                                 "mat": mat, "name": name}, mat)
+
+    def torus(self, R, r, c, axis=(0, 0, 1), mat="steel", name="", major=36, minor=12):
+        a = Vector(axis).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(a).to_euler()
+        bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, location=c,
+                                         rotation=rot, major_segments=major,
+                                         minor_segments=minor)
+        o = bpy.context.active_object
+        return self._register(o, {"k": "torus", "c": list(c), "axis": list(a),
+                                 "R": R, "r": r, "mat": mat, "name": name}, mat)
+
+    def revolve(self, profile, c=(0, 0, 0), mat="body", name="", segs=48,
+                axis=(0, 0, 1)):
+        """旋转体：profile = [(r, z), ...]，绕轴旋转 360°。罐体/阀体/锥斗/封头都用它。"""
+        a = Vector(axis).normalized()
+        me = bpy.data.meshes.new(name or "rev")
+        bm = bmesh.new()
+        vs = [bm.verts.new((q[0], 0.0, q[1])) for q in profile]
+        edges = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+        bmesh.ops.spin(bm, geom=vs + edges, axis=(0, 0, 1), steps=segs,
+                       angle=2 * math.pi, cent=(0, 0, 0))
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
+        me.calc_loop_triangles()
+        vol = 0.0
+        for tri in me.loop_triangles:
+            a, b, cc = (me.vertices[i].co for i in tri.vertices)
+            vol += a.dot(b.cross(cc)) / 6.0
+        if vol < 0:
+            me.flip_normals()
+        o = bpy.data.objects.new(name or "rev", me)
+        bpy.context.collection.objects.link(o)
+        o.location = Vector(c)
+        o.rotation_euler = Vector((0, 0, 1)).rotation_difference(a).to_euler()
+        bpy.context.view_layer.update()
+        return self._register(o, {"k": "revolve", "c": list(c),
+                                 "axis": list(a),
+                                 "profile": [list(q) for q in profile],
+                                 "mat": mat, "name": name}, mat)
+
+    # ---------------- composites ----------------
+    def bolts(self, n, ring_r, r, h, c, axis=(0, 0, 1), mat="steel", name="bolt"):
+        a = Vector(axis).normalized()
+        helper = Vector((1, 0, 0)) if abs(a.x) < 0.9 else Vector((0, 1, 0))
+        u = a.cross(helper).normalized()
+        v = a.cross(u).normalized()
+        out = []
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            p = Vector(c) + (u * math.cos(t) + v * math.sin(t)) * ring_r
+            out.append(self.cyl(r, h, tuple(p), axis=a, mat=mat,
+                                name=f"{name}{i}", verts=6))
+        return out
+
+    def pipe(self, pts, r, mat="body", name="pipe", verts=20):
+        out = []
+        pts = [Vector(p) for p in pts]
+        for i in range(len(pts) - 1):
+            p0, p1 = pts[i], pts[i + 1]
+            d = p1 - p0
+            if d.length < 1e-6:
+                continue
+            out.append(self.cyl(r, d.length, tuple((p0 + p1) / 2), axis=tuple(d),
+                                mat=mat, name=f"{name}_s{i}", verts=verts))
+        for i in range(1, len(pts) - 1):
+            out.append(self.sphere(r, tuple(pts[i]), mat=mat,
+                                   name=f"{name}_j{i}", segs=14, rings=8))
+        return out
+
+    def flange(self, r, at, axis=(0, 0, 1), thick=None, mat="steel", name="flange",
+               n_bolts=8):
+        thick = thick if thick is not None else max(0.03, r * 0.16)
+        a = Vector(axis).normalized()
+        f = self.tube(r, r * 0.55, thick, at, axis=a, mat=mat, name=name)
+        self.bolts(n_bolts, r * 0.78, max(0.012, r * 0.07), thick * 1.5, at,
+                   axis=a, name=name + "_b")
+        return f
+
+    def nozzle(self, r, pts, mat="body", name="nozzle", n_bolts=8, flange_r=None):
+        """接管：折线管 + 末端法兰。"""
+        self.pipe(pts, r, mat=mat, name=name)
+        end = Vector(pts[-1])
+        d = (end - Vector(pts[-2])).normalized()
+        self.flange(flange_r or r * 1.55, tuple(end), axis=tuple(d),
+                    mat="steel", name=name + "_fl", n_bolts=n_bolts)
+
+    # ---------------- finishing ----------------
+    def _bbox(self):
+        bpy.context.view_layer.update()
+        lo = Vector((1e9, 1e9, 1e9))
+        hi = Vector((-1e9, -1e9, -1e9))
+        for o in self.objs:
+            for corner in o.bound_box:
+                w = o.matrix_world @ Vector(corner)
+                lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
+                hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
+        return lo, hi
+
+    def finish(self, target=TARGET_LONG_EDGE):
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        lo, hi = self._bbox()
+        dim = hi - lo
+        s = target / max(dim.x, dim.y, dim.z, 1e-6)
+        cx, cy, z0 = (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z
+        for o in self.objs:
+            o.location = Vector(((o.location.x - cx) * s,
+                                 (o.location.y - cy) * s,
+                                 (o.location.z - z0) * s))
+            o.scale = (s, s, s)
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.context.view_layer.objects.active = self.objs[0]
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        bpy.context.view_layer.update()
+        try:
+            bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
+        except Exception:
+            for o in self.objs:
+                for p in o.data.polygons:
+                    p.use_smooth = True
+        for p in self.parts:
+            if "c" in p:
+                p["c"] = [(p["c"][0] - cx) * s, (p["c"][1] - cy) * s,
+                          (p["c"][2] - z0) * s]
+            for kk in ("r", "r2", "h", "R", "ri"):
+                if p.get(kk) is not None:
+                    p[kk] = p[kk] * s
+            if "size" in p:
+                p["size"] = [v * s for v in p["size"]]
+            if "profile" in p:
+                p["profile"] = [[v[0] * s, v[1] * s] for v in p["profile"]]
+        lo2, hi2 = self._bbox()
+        self.bbox = {"min": list(lo2), "max": list(hi2)}
+        return self
+
+    def stats(self):
+        tris = 0
+        for o in self.objs:
+            o.data.calc_loop_triangles()
+            tris += len(o.data.loop_triangles)
+        return tris, len(self.objs)
+
+    def export(self, glb_path, json_path=None):
+        os.makedirs(os.path.dirname(glb_path), exist_ok=True)
+        bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB",
+                                  export_apply=True, export_yup=True)
+        tris, n = self.stats()
+        size = os.path.getsize(glb_path)
+        if json_path:
+            os.makedirs(os.path.dirname(json_path), exist_ok=True)
+            payload = {"name": self.name, "bbox": self.bbox, "parts": self.parts}
+            with open(json_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"EXPORTED {glb_path} bytes={size} tris={tris} parts={n}")
+        return size, tris

@@ -41,6 +41,27 @@ export abstract class LayoutHeaderContribution extends Contribution {
 }
 
 /**
+ * 顶栏**页面助手**槽位：整个壳里只有一处，几何位置固定在头像左侧。
+ *
+ * 单列一个 token 而不是复用 {@link LayoutHeaderContribution}，是因为它有两处不同：
+ *
+ * 1. **位置是规格**：`设置 → 助手 → 头像` 有几何断言（`ui/scripts/menu-admin.e2e.mjs`），
+ *    混进普通贡献列表就会随他人的 `order` 漂移；这里由 `ShellHeader` 按固定槽位渲染。
+ * 2. **需要页面事实**：助手要拿到 `scopeKey` / `identityKey` / `pageTitle` / `context`，
+ *    这些只有壳算得出来。壳把已算好的值透传给它，实现方不必自己再遍历一遍路由与会话。
+ *
+ * 为什么不由壳直接 import 助手：助手属于 `system-agent`（AI 能力集中在那儿），
+ * 而本包在 `common` —— `common` 不得反向依赖 `system`。壳只声明「这里有一个槽」，
+ * 谁来实现、实现里用哪种模型协议，都由 `system-agent` 自己决定（`./layout-plugin`）。
+ * 未安装时 `useAll` 为空，顶栏少一个图标，其余功能不受影响。
+ */
+export abstract class LayoutHeaderAgentContribution extends Contribution {
+  abstract readonly component: Component
+  /** 顶栏形态的图标组件，由实现方注入（本包不依赖任何图标库）。 */
+  abstract readonly icon: Component
+}
+
+/**
  * 移动业务壳的扩展点基类（顶栏 / 导航区 / 底栏）。
  *
  * 三个子类各自是一个 token，而不是一个 token + 字段区分：注册时的类型就决定了

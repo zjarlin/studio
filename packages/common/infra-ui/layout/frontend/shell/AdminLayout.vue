@@ -9,7 +9,6 @@ import { appConfig, settings } from '@ui-kit/host/config'
 import { homePage } from '@ui-kit/host/router'
 import { bindScopedService, useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
-import { providePageAgent } from '@zjarlin/page-agent'
 import { getSessionState, getVisitTenantId } from '@zjarlin/system-auth/session'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -64,7 +63,8 @@ const sidebarMenuAdminRef = ref<SidebarMenuAdminHandle>()
 const openContextMenu = (item: MenuItem, event: MouseEvent) =>
   sidebarMenuAdminRef.value?.open(item, event)
 
-providePageAgent()
+// 页面助手的注册表由 `system-agent` 的布局插件装进容器（`./layout-plugin`），
+// 壳不 import 它：这里只把「谁来占顶栏助手槽」交给容器里的贡献点。
 const agentIdentity = computed(() => {
   const session = getSessionState()
   return [appConfig.appId, session.userId, session.tenantId, session.visitTenantId].join(':')

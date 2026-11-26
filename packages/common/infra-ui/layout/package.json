@@ -21,14 +21,13 @@
     "@element-plus/icons-vue": "^2.3.1",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
-    "@zjarlin/page-agent": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
     "vant": "^4.10.2",
     "vue": "^3.5.0",
-    "vue-router": "^4.4.5",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "vue-router": "^4.4.5"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {

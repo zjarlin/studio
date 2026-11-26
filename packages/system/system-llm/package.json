@@ -1,0 +1,24 @@
+{
+  "name": "@zjarlin/system-llm-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "系统 LLM 配置页面包：模型服务商与提示词的检索、分页与增删改查。",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    }
+  }
+}

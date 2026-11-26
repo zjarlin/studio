@@ -55,7 +55,7 @@ for (const file of glbs) {
 
 // ---- 覆盖度 ----
 const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/svg-groups.json'), 'utf8'))
-const clean = (name) => name.replace(/·.*$/, '').replace(/\s*\(\d+\)$/, '').trim().replace(/[.\s]/g, '-')
+const clean = (name) => name.replace(/\s*\(\d+\)$/, '').trim().replace(/·/g, '-').replace(/\s+/g, '-')
 let missing = 0
 for (const cats of Object.values(spec.groups)) {
   for (const { cat, names } of cats) {

@@ -31,6 +31,7 @@ export { usePageTabs } from './shell/usePageTabs.ts'
 export {
   MENU_ITEMS,
   OPEN_SETTINGS,
+  LayoutHeaderAgentContribution,
   LayoutHeaderContribution,
   MobileLayoutContribution,
   MobileHeaderContribution,
