@@ -388,6 +388,60 @@ export async function insertRelease(db: Db, row: ReleaseSeedRow): Promise<void> 
   )
 }
 
+/**
+ * 一条变更历史。
+ *
+ * 六个字段都是调用方给的**字面量**（而不是从资产行推）：本组用例要摆出「同一毫秒
+ * 两条记录靠 id 兜顺序」「旧行没有快照」「别的租户也有同 asset_id 的历史」这些形状，
+ * 而从资产行推不出它们。
+ *
+ * `contentSnapshot` 传 `null` 就是「两张补列之前的旧行」—— `restorable` 与
+ * `GET /changes/{changeId}` 的 409 都靠这一列区分，所以要能显式构造。
+ */
+export interface ChangeSeedRow {
+  readonly id: string
+  readonly assetId: string
+  readonly tenantId: number
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  readonly action?: string
+  readonly revision: number
+  readonly operatorId?: number | null
+  /** `yyyy-MM-dd HH:mm:ss`；两种方言都由驱动按列类型解释。 */
+  readonly changedAt?: string
+  readonly digest?: string | null
+  readonly contentBytes?: number | null
+  readonly contentSnapshot?: Record<string, unknown> | null
+}
+
+export async function insertChange(db: Db, row: ChangeSeedRow): Promise<void> {
+  await query(
+    db,
+    `INSERT INTO iot_scada_asset_change
+      (id, asset_id, tenant_id, code, name, kind, action, revision, operator_id, changed_at,
+       digest, content_bytes, content_snapshot)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      row.id,
+      row.assetId,
+      row.tenantId,
+      row.code,
+      row.name,
+      row.kind,
+      row.action ?? 'UPDATE',
+      row.revision,
+      row.operatorId ?? null,
+      row.changedAt ?? '2026-11-20 10:00:00',
+      row.digest ?? null,
+      row.contentBytes ?? null,
+      row.contentSnapshot === null || row.contentSnapshot === undefined
+        ? null
+        : JSON.stringify(row.contentSnapshot),
+    ],
+  )
+}
+
 /** 一条图元/画面资产。`id` 用字符串传，夹具里不经 JS number。 */
 export interface AssetSeedRow {
   readonly id: string

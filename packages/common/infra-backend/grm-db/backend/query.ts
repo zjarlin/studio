@@ -56,9 +56,27 @@ export type QueryOrder = ReadOrder
 /** 附加谓词的构造器。收 `table` 而不是列名，列名由命名策略给。 */
 export type QueryPredicateBuilder = (table: TableLike) => Predicate | undefined
 
+/**
+ * 一个**计算列**投影：键名进响应，值由 `table` 上的列算出来。
+ *
+ * 收 `table` 而不是列名，与 `QueryPredicateBuilder` 同一条理由：列名由命名策略给，
+ * 功能包写不出字面量列名也就不会与策略分叉。返回值是 ts-grm 的表达式（由本包的
+ * 助手函数造，调用方不 import `@ts-grm/core`）。
+ */
+export type QueryComputedBuilder = (table: TableLike) => unknown
+
 export interface QueryOptions {
   /** 结构化判据（`renderFilters` 的入参）；空数组 = 不挂 WHERE。 */
   readonly filters?: readonly FieldFilter[]
+  /**
+   * 计算列。键名会出现在投影里，**不能**与 `properties` 重名（重名是构造期错误，
+   * 不是「后者覆盖前者」：一行里出现两份同名列时，读到哪一份取决于方言）。
+   *
+   * 存在的理由只有一条：有的列**想读的只有一个布尔**，而列本身可能是几 MB 的
+   * 文本（`iot_scada_asset_change.content_snapshot`）。把整列读出来再在 JS 里判空，
+   * 会让「一页 100 条历史」变成一次几十 MB 的内存峰值。
+   */
+  readonly computed?: Readonly<Record<string, QueryComputedBuilder>>
   /** 附加谓词（租户列、`json_each` 之类的显式表达式）。与 `filters` 取 AND。 */
   readonly where?: QueryPredicateBuilder
   /** 排序。写**模型属性名**。不给 = 数据库返回顺序（两种方言不同，协议要稳定顺序时必须给）。 */
@@ -162,6 +180,8 @@ export function createQueryPortOnClient<Row>(
   const textProperties = new Set(
     properties.filter((property) => descriptor.columns[property]?.type === 'bigint'),
   )
+  /** 投影键集合：`computed` 的重名守卫要用（见 `build()` 里那条 throw）。 */
+  const declaredProperties = new Set(properties)
   /**
    * `jsonArray` / `longset` 判据要的方言。
    *
@@ -193,7 +213,20 @@ export function createQueryPortOnClient<Row>(
       // 收不住「键集合在运行期才知道」这件事。擦一次，返回值仍由本端口的
       // `Row` 泛型对外承诺（调用方的行形状来自功能包的 `XxxView` 接口）。
       const select = q.select as unknown as (value: Record<string, unknown>) => ReturnType<typeof q.select>
-      return select(projectionOf(table, properties, textProperties))
+      const projection = projectionOf(table, properties, textProperties)
+      for (const [key, builder] of Object.entries(options.computed ?? {})) {
+        // 重名是**构造期错误**而不是「后者覆盖前者」：一行里出现两份同名列时，
+        // 读到哪一份取决于方言（PG 取第一个、SQLite 取最后一个），症状是同一个
+        // 属性在两种方言上回不同的值 —— 那类缺陷只在一边的用例里露头。
+        if (declaredProperties.has(key)) {
+          throw new Error(
+            `grm-db: 计算列 "${key}" 与投影里的同名属性冲突（模型 ${modelName}）。`
+            + '计算列要起一个投影里没有的键名，否则两种方言会读到不同的那一份。',
+          )
+        }
+        projection[key] = builder(table)
+      }
+      return select(projection)
     })
   )
 
@@ -295,6 +328,30 @@ function requireDescriptor(modelName: string): ModelDescriptor {
     )
   }
   return descriptor
+}
+
+/**
+ * 「这一列有没有值」的**计算列**投影（`CASE WHEN <列> IS NULL THEN 0 ELSE 1 END`）。
+ *
+ * 为什么需要它：`iot_scada_asset_change.content_snapshot` 是几百 KB 的资产原文，
+ * 而历史列表只需要一个「能不能从这一版恢复」的布尔。先 `select` 原文再在 JS 里判空，
+ * 会让「一页 100 条」变成一次几十 MB 的内存峰值 —— 而那个代价换不到任何信息。
+ *
+ * 写成 `CASE WHEN … THEN 0 ELSE 1` 而不是方言函数（`ISNULL` / `COALESCE` + 比较），
+ * 是因为 `CASE WHEN` 是两种方言**共有**的最小公共子集，且两种方言都回整数 0/1，
+ * 调用方 `Number(value) === 1` 就能归一（`pg` 回 `number`、sql.js 也回 `number`）。
+ *
+ * 用法：
+ *
+ * ```ts
+ * .list({
+ *   filters: [...],
+ *   computed: { restorable: notNullFlagOf('contentSnapshot') },
+ * })
+ * ```
+ */
+export function notNullFlagOf(property: string): QueryComputedBuilder {
+  return (table) => dsl.native.num`case when ${table[property] as never} is null then 0 else 1 end`
 }
 
 /** 供功能包引用：`textOf()` 的投影在这里已经自动应用，别在业务里再 cast 一次。 */

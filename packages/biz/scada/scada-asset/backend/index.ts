@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 八条已实现端点与它们用到的实体、仓库、服务：
+ * 十条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -11,11 +11,12 @@
  * | `GET /state`（资产库状态） | `ScadaAssetService` |
  * | `POST /delete-resource`（画布「删除资产」） | `ScadaAssetService` |
  * | `GET /archived`（回收站按类型分页） | `ScadaAssetService` |
+ * | `GET /changes`、`GET /changes/{changeId}`（变更历史） | `ScadaAssetService` |
  *
- * 其余 35 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 33 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
- * `/restore-resource`、`/archived`、`/symbols`、`/bundle`、点表、流程执行……）
+ * `/restore-resource`、`/symbols`、`/bundle`、点表、流程执行……）
  * 各自还有一份资产协议校验（`ScadaAssetValidation.kt` 的 1260 行）。
  * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
  *
@@ -26,6 +27,11 @@
  * 为什么 `GET /archived` 能单独先落：它是纯读取，不碰 `ScadaAssetValidation`
  * 那 1260 行校验；而删除落地之后没有回收站，用户在工程树里删掉的东西就再也
  * 找不回来了 —— 两条端点是一件事的两半。
+ *
+ * 为什么 `GET /changes` 与 `GET /changes/{changeId}` 能单独先落：同样是一次有界的
+ * 读（一条 count + 一条分页，或一条按双主键定位的单行）。它们唯一的「写」是与
+ * `restore-resource` 共享的那条恢复路径，而那条仍留在 Kotlin —— 这一轮只提供
+ * 「看清楚是哪一版」，不提供「一键回到那一版」。
  */
 export {
   IotScadaAsset,

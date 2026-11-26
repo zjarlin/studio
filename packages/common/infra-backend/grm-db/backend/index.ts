@@ -95,7 +95,7 @@ export type {
 export type { WriteExecutor, WriteResult, InsertOptions, WriteWhere } from './write.ts'
 export { createReadPort, readPortOfSession } from './read.ts'
 export type { ReadPort } from './read.ts'
-export { createQueryPort, createQueryPortOnClient } from './query.ts'
+export { createQueryPort, createQueryPortOnClient, notNullFlagOf } from './query.ts'
 export { createDeletePort } from './delete.ts'
 export type { DeleteDeps, DeletePort } from './delete.ts'
 export { createInsertPort } from './insert.ts'
@@ -112,6 +112,7 @@ export { renderTableFilters, escapeLikeValue } from './table-filter.ts'
 export type { RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
 export { projectionOfDescriptor, doubleQuoted } from './projection.ts'
 export type {
+  QueryComputedBuilder,
   QueryOptions,
   QueryOrder,
   QueryPage,

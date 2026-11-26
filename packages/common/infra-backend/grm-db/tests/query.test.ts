@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import initSqlJs from 'sql.js'
-import { Db, modelOfDescriptor, namingOverridesOfDescriptors, placeholderOf, type QueryPort } from '../backend/index.ts'
+import { Db, modelOfDescriptor, namingOverridesOfDescriptors, notNullFlagOf, placeholderOf, type QueryPort } from '../backend/index.ts'
 import { postgresDriver } from '../backend/driver/postgres.ts'
 import { SYSTEM_POST_PROBE_DESCRIPTOR } from './support/models.ts'
 import { openPostgres, openSqlJs } from './support/harness.ts'
@@ -25,6 +25,8 @@ import { BIG_ID, POST_DDL_PG, POST_DDL_SQLITE, seedPosts } from './support/post-
  *    （`pageNo=99` 回最后一页）。旧协议回的是 `{rows: [], totalRowCount: <真实总数>}`。
  * 3. **`fetchCount()` 的返回值是对象**（`{ n: 3 }`），不是数字。
  * 4. **`-1` / `0` / `2147483647` 都是「不限量」**，且不限量那一支 `total` 是真实行数。
+ * 5. **计算列（`computed`）与投影合成一份 `select`**：`notNullFlagOf()` 在两种方言上
+ *    都回整数 0/1，且不与投影键重名（重名在构造期抛错，见 `expectComputed`）。
  */
 
 interface Row {
@@ -39,6 +41,60 @@ const PROPERTIES = ['id', 'code', 'name', 'sort', 'status'] as const
 
 function queries(db: Db): QueryPort<Row> {
   return db.queries<Row>(SYSTEM_POST_PROBE_DESCRIPTOR.name, PROPERTIES)
+}
+
+/**
+ * 计算列（`computed` / `notNullFlagOf`）的**双方言**验收。
+ *
+ * ## 为什么这条能力必须有用例
+ *
+ * 它是 `GET /changes` 的 `restorable` 那一列的唯一来源。`content_snapshot` 是几百 KB
+ * 的资产原文，历史列表只需要「这一版能不能恢复」这一个布尔 —— 若有人把实现退回
+ * 「把原文读出来再在 JS 里判空」，接口的响应形状**完全不变**，只会悄悄把一页 100 条
+ * 变成几十 MB 的内存峰值。用例是这条约束唯一的执行者。
+ *
+ * ## 守的三件事
+ *
+ * 1. **不读原文也能算出 0/1**：种子行里 `remark` 是 `''`（非空）、`null`（空）、
+ *    `'x'`（非空）三种，`''` 与 `null` 的区分正是 `IS NULL` 与「真值判断」的分水岭 ——
+ *    写成 `where remark <> ''` 或 JS 的 `Boolean()` 都会在这里回 0。
+ * 2. **两种方言同值**：`pg` 回 `number`、sql.js 也回 `number`，`Number(value) === 1` 归一。
+ * 3. **计算列与投影合成一次查询**（不是二次读），且重名在构造期抛错。
+ */
+async function expectComputed(db: Db): Promise<void> {
+  /**
+   * 投影只声明 `id` / `code`，**不声明** `remark` —— 计算列的存在理由就是
+   * 「列不进投影也能对它做判断」。`id` 是编号列（会被 `cast(… as text)`），
+   * 顺带守住「计算列不影响投影口径」。
+   */
+  const port = db.queries<{ id: unknown; code: string; hasRemark: unknown }>(
+    SYSTEM_POST_PROBE_DESCRIPTOR.name,
+    ['id', 'code'],
+  )
+  const rows = await port.list({
+    orders: [{ property: 'code', direction: 'asc' }],
+    computed: { hasRemark: notNullFlagOf('remark') },
+  })
+
+  // 键集合：投影两列 + 计算列一列，且 `remark` 原文**没有**进响应。
+  expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['code', 'hasRemark', 'id'])
+  // 值：`big` → 'x'、`se` → ''（**空串也算有值**）、`test` → null。
+  expect(rows.map((row) => [row.code, Number(row.hasRemark)])).toEqual([
+    ['big', 1],
+    ['se', 1],
+    ['test', 0],
+  ])
+  // 编号列仍是精确的 19 位（计算列不该把整条投影降级成 `select *`）。
+  expect(rows.find((row) => row.code === 'big')?.id).toBe(BIG_ID)
+
+  // 计算列与判据 / 计数可以同用：计数只取 `dsl.count()`，不受 `computed` 影响。
+  expect(await port.count({ filters: [{ kind: 'equals', property: 'code', value: 'big' }] })).toBe(1)
+
+  // 重名：构造期抛错而不是「后者覆盖前者」（两种方言读到不同的那一份）。
+  // 用 `rejects` 而不是 `toThrow`：`list()` 是 async 方法，`build()` 在它体内抛，
+  // 对外是一个 rejected promise —— 写成 `toThrow` 会恒绿（抛在 promise 里，同步没抛）。
+  await expect(port.list({ computed: { code: notNullFlagOf('remark') } }))
+    .rejects.toThrow(/计算列 "code" 与投影里的同名属性冲突/)
 }
 
 async function expectQueryPort(db: Db): Promise<void> {
@@ -111,6 +167,10 @@ describe('谓词读端口（PostgreSQL）', () => {
   test('投影 / 排序 / 判据 / 计数 / range / page / 不限量', async () => {
     await expectQueryPort(db)
   })
+
+  test('计算列 notNullFlagOf：不读原文也算得出 0/1', async () => {
+    await expectComputed(db)
+  })
 })
 
 describe('谓词读端口（sql.js）', () => {
@@ -133,6 +193,10 @@ describe('谓词读端口（sql.js）', () => {
 
   test('投影 / 排序 / 判据 / 计数 / range / page / 不限量', async () => {
     await expectQueryPort(db)
+  })
+
+  test('计算列 notNullFlagOf：不读原文也算得出 0/1', async () => {
+    await expectComputed(db)
   })
 })
 

@@ -9,6 +9,8 @@
  * | `state()`（`ScadaAssetStore.kt:24`） | {@link ScadaAssetService.state} |
  * | `deleteResource()`（`:840`） | {@link ScadaAssetService.deleteResource} |
  * | `archived()`（`:868`） | {@link ScadaAssetService.archived} |
+ * | `changes()`（`:650`） | {@link ScadaAssetService.changes} |
+ * | `version()`（`:685`） | {@link ScadaAssetService.version} |
  * | `authorize(write)`（`:974`） | 私有 `authorizeWrite` |
  * | `lockedState()` / `readState()` | 私有同名方法（`symbolState()` 见下，本轮未搬） |
  * | `archive()` / `recordChange()` / `advance()` | 仓库的 `archiveAsset` / `recordChange` / `advance` |
@@ -52,12 +54,14 @@ import {
 import {
   ARCHIVABLE_ASSET_KINDS,
   type ScadaArchivedAssetPage,
+  type ScadaAssetChangePage,
   type ScadaAssetState,
+  type ScadaAssetVersion,
   type ScadaAssetView,
   type ScadaResourceDelete,
 } from '../shared/index.ts'
 import { references } from './asset-references.ts'
-import { ScadaAssetRepository, type AssetSession } from './asset-repository.ts'
+import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
 
 /** 通配权限码。 */
 const WILDCARD_PERMISSION = '*:*'
@@ -205,6 +209,97 @@ export class ScadaAssetService {
     const tenantId = kind === 'SYMBOL' ? null : requireTenant(context)
     return this.repository.transact((session) =>
       this.repository.archivedPage(session, kind, tenantId, pageNo, pageSize))
+  }
+
+  /**
+   * 资产变更历史（`GET /changes`）。
+   *
+   * 与 Kotlin `changes()` 的四条判定逐字对齐：
+   *
+   * 1. **权限**：`symbolsOnly` 走图元菜单权限，其余只要登录 + 租户 —— 普通成员要能
+   *    看见自己那份资产的历史（审计不是管理员专属）。
+   * 2. **分页参数**：`pageNo` 1…100000、`pageSize` 1…100，文案是「分页参数无效」
+   *    （与 `/archived` 的「回收站类型或分页参数无效」不同 —— 那条把 kind 也一起说了）。
+   * 3. **`assetId` 形态**：给了就必须是 int64，否则 400「资产标识无效」。**不是**
+   *    「按任何字符串都能过滤」：`asset_id` 是 `BIGINT`，一个 `'abc'` 在 PG 上会
+   *    让整条语句 42883（`invalid input syntax for type bigint`）→ 500。
+   * 4. **图元那一支不按租户过滤**：同 `/archived`，图元是全局目录。
+   *
+   * 分页范围与 `assetId` 的校验放在**查询之前**：一条必然失败的请求不该先打两次库。
+   */
+  async changes(
+    context: HttpContext,
+    symbolsOnly: boolean,
+    assetId: string | null,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaAssetChangePage> {
+    if (symbolsOnly) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+    } else {
+      requireTenant(context)
+    }
+    if (pageNo < 1 || pageNo > 100_000 || pageSize < 1 || pageSize > 100) {
+      throw platformError('validation', '分页参数无效')
+    }
+    // `assetId` 走 int64 判据（Kotlin `toLongOrNull()`）：`+101` 与两侧空白都收，
+    // 而 `'abc'` / `1.0` / 越 int64 一律 400。
+    const owner = assetId === null ? null : requireInt64Text(assetId, '资产标识无效')
+    const tenantId = symbolsOnly ? null : requireTenant(context)
+    return this.repository.transact((session) => this.repository.changesPage(
+      session,
+      symbolsOnly ? 'symbols' : 'tenant',
+      tenantId,
+      owner,
+      pageNo,
+      pageSize,
+    ))
+  }
+
+  /**
+   * 某一版历史的内容快照（`GET /changes/{changeId}`）。
+   *
+   * 三个 4xx 各指向一种不同的情形，合成一个会让前端无法给出正确提示：
+   *
+   * | 情形 | 结果 | 前端该做什么 |
+   * | --- | --- | --- |
+   * | 两个 id 有一个不是数字 | 400 资产标识无效 / 变更标识无效 | 请求拼错了 |
+   * | 这一行不存在（或不属于本租户 / 不是图元那一支） | 404 资产历史版本不存在 | 列表过期，重拉 |
+   * | 行在但没快照（两张补列之前的旧行） | 409 该历史记录没有内容快照，无法恢复 | 换个版本 |
+   *
+   * `404` 那一条**不区分**「没有这一行」与「它在别的租户」：区分开就等于给了一个
+   * 「这个 changeId 存在吗」的探测口，而这条端点是唯一返回资产原文的读面。
+   */
+  async version(
+    context: HttpContext,
+    symbolsOnly: boolean,
+    assetId: string,
+    changeId: string,
+  ): Promise<ScadaAssetVersion> {
+    if (symbolsOnly) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+    } else {
+      requireTenant(context)
+    }
+    // Kotlin 是 `assetId.toLongOrNull() ?: throw ValidationException("资产标识无效")`，
+    // 顺序也是语义：先判资产号再判变更号（两个都坏时用户先看到前者）。
+    const owner = requireInt64Text(assetId, '资产标识无效')
+    const changeKey = requireInt64Text(changeId, '变更标识无效')
+    const tenantId = symbolsOnly ? null : requireTenant(context)
+    const row = await this.repository.transact((session) => this.repository.versionOf(
+      session,
+      symbolsOnly ? 'symbols' : 'tenant',
+      tenantId,
+      owner,
+      changeKey,
+    ))
+    if (row === null) {
+      throw platformError('notFound', '资产历史版本不存在')
+    }
+    if (row.contentSnapshot === null || row.contentSnapshot === undefined) {
+      throw platformError('conflict', '该历史记录没有内容快照，无法恢复')
+    }
+    return versionOfRow(row)
   }
 
   /**
@@ -359,6 +454,37 @@ function requireWritableSymbolCode(code: string): void {
   if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
     throw platformError('validation', '内置图库图元只读，请复制为项目图元后再修改')
   }
+}
+
+/**
+ * 一个十进制 int64（Kotlin `String.toLongOrNull()` 的等价物）。
+ *
+ * 与 `@zjarlin/system-api` 的 `convertToInt64()` 判据**完全相同**（trim、前导正号、
+ * int64 上下界），差别只在文案：那里是 `请求参数 X 格式错误`，而 Kotlin 这三处
+ * （`changes` / `version` / `restore-resource`）用的是「资产标识无效」「变更标识无效」。
+ *
+ * 不复用那一个，是因为改它的文案会牵动所有 CRUD 条件端点 —— 而那些端点在 182 上
+ * 逐条实测过是「请求参数 … 格式错误」。反过来，在前端把两句混成一句会让「路径里的
+ * 标识非法」看起来像「查询参数拼错了」，那是两种不同的修法。
+ *
+ * 不经过 `Number`：19 位雪花号转 double 就再也比不回同一行。
+ */
+function requireInt64Text(value: string, message: string): string {
+  const trimmed = value.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    throw platformError('validation', message)
+  }
+  let parsed: bigint
+  try {
+    parsed = BigInt(trimmed)
+  } catch {
+    // 位数过多时 `BigInt` 本身不抛（它会一直扩），但保留这一支以防解析器变更。
+    throw platformError('validation', message)
+  }
+  if (parsed < -(2n ** 63n) || parsed > 2n ** 63n - 1n) {
+    throw platformError('validation', message)
+  }
+  return parsed.toString()
 }
 
 /**

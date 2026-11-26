@@ -28,7 +28,9 @@
  * | `GET /state` | `GET /state` | 实现（删除的响应体就是它） |
  * | `POST /delete-resource` | `POST /delete-resource` | 实现（画布「删除资产」） |
  * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
- * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `GET /changes` | `GET /changes` | 实现（资产变更历史分页） |
+ * | `GET /changes/{changeId}` | `GET /changes/:changeId` | 实现（某一版的内容快照） |
+ * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -83,6 +85,15 @@ const ROUTE_KEY = '/iot/scada-asset'
  * 于是每条请求都变成 400「页面标识非法」或落进 `notFound`，看起来像「路由没注册」。
  */
 const PAGE_CODE_SEGMENT = 4
+
+/**
+ * `/iot/scada-asset/changes/{changeId}` 的段号。
+ *
+ * `split('/')` 得到 `['', 'iot', 'scada-asset', 'changes', '{changeId}']` ——
+ * `changeId` 是第 4 段（索引 4），与 `PAGE_CODE_SEGMENT` 恰好同号但**含义不同**：
+ * 两者都是「路径最后一个静态段之后的那一段」，改了任一路径都要一起核对。
+ */
+const CHANGE_ID_SEGMENT = 4
 
 /**
  * 请求路径的某一段，已百分号解码；解不开保留原文。
@@ -221,6 +232,38 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
+          })
+          // 资产变更历史：画布右侧的「历史」面板。
+          //
+          // `assetId` 是**可选**的（Kotlin `val assetId: String? by
+          // call.request.queryParameters`）：缺键就是「整个租户」。这里不能用
+          // `requiredTextOf()` —— 那会把「不带 assetId 看全租户」判成 400。
+          // `pageNo` / `pageSize` 与 `/archived` 同一处置（缺键报「不能为空」）。
+          .get('/changes', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.changes(
+              context,
+              false,
+              optionalTextOf(query, 'assetId'),
+              requiredIntOf(query, 'pageNo'),
+              requiredIntOf(query, 'pageSize'),
+            )
+          })
+          // 某一版历史的内容快照。
+          //
+          // `assetId` 在这里是**必填**（Kotlin `val assetId: String by
+          // call.queryParameters`），而 `changeId` 来自路径段。两个都要带，
+          // 只按 `changeId` 取会让跨租户的人拿到别人资产的原文。
+          .get('/changes/:changeId', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.version(
+              context,
+              false,
+              requiredTextOf(query, 'assetId'),
+              segmentOf(request, CHANGE_ID_SEGMENT),
+            )
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -284,6 +327,18 @@ function requiredTextOf(query: URLSearchParams, name: string): string {
     throw platformError('validation', `请求参数 ${name} 不能为空`)
   }
   return raw
+}
+
+/**
+ * 一个**可选**的文本查询参数（`val assetId: String? by call.queryParameters`）。
+ *
+ * 与 {@link requiredTextOf} 的差别只有一条：缺键回 `null` 而不是 400。重复键**仍然**
+ * 是 400 `请求参数 <name> 格式错误` —— `String?` 委托与 `String` 委托在 Ktor 里走
+ * 同一条解析路径，可空只影响「没有这个键」时的结局。`?assetId=`（空串）也照原样
+ * 交出空串，判它非法是 service 的 int64 判据（Kotlin 同一处）。
+ */
+function optionalTextOf(query: URLSearchParams, name: string): string | null {
+  return legacySingleParameter(query, name)
 }
 
 /**
@@ -397,10 +452,9 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'GET', path: `${ROUTE_KEY}/function-table` },
   { method: 'PUT', path: `${ROUTE_KEY}/function-table` },
   { method: 'POST', path: `${ROUTE_KEY}/function-table` },
-  // 变更历史与版本。
-  { method: 'GET', path: `${ROUTE_KEY}/changes` },
-  { method: 'GET', path: `${ROUTE_KEY}/changes/:changeId` },
   // 采样历史（`GET /runtime` 与 `PUT /runtime` 已实现，见上面的路由树）。
+  // `GET /changes` 与 `GET /changes/{changeId}` 也已实现（见上面的路由树），
+  // 所以不在这张表里。
   { method: 'GET', path: `${ROUTE_KEY}/history` },
   // 流程。
   { method: 'GET', path: `${ROUTE_KEY}/flows` },

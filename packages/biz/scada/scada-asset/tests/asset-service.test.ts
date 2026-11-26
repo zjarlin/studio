@@ -20,6 +20,7 @@ import {
 import { GLOBAL_TENANT_ID, type ScadaAssetView } from '../shared/index.ts'
 import {
   insertAsset,
+  insertChange,
   insertState,
   openScadaSqlite,
   query,
@@ -1131,3 +1132,340 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   }
   return out
 }
+
+/**
+ * `GET /changes` 与 `GET /changes/{changeId}` 的语义。
+ *
+ * 这一组守的是五件各不相同的事：
+ *
+ * | 用例组 | 少了它会发生什么 |
+ * | --- | --- |
+ * | 分页与排序 | 刚改的那一版落到第二页，用户以为「没记上」 |
+ * | `assetId` 缺省 / 显式 | 缺省被当成空串过滤 → 整租户历史变成空页 |
+ * | 图元那一支不按租户 | 别人租户归档的图元历史对本租户隐身（而它是全局目录） |
+ * | `restorable` | 界面给一个必然 409 的「恢复」按钮 |
+ * | 版本端点三个 4xx | 「行不存在」与「行在但没快照」混成一句，前端无法给正确提示 |
+ */
+describe('changes：变更历史分页', () => {
+  test('按 changedAt DESC, id DESC：同一秒靠 id 兜顺序', async () => {
+    const { db, assets } = await harness()
+    // 三条同一秒的记录。只按 changedAt 排会让顺序不确定（两种方言给出不同次序），
+    // 而历史面板的「内容是否变过」是拿相邻两条的 digest 比的 —— 顺序错了会误报。
+    for (const [index, digest] of ['d1', 'd2', 'd3'].entries()) {
+      await insertChange(db, {
+        id: `68151117000000071${index}`,
+        assetId: '681511170000000061',
+        tenantId: TENANT,
+        code: 'nh3n',
+        name: 'nh3n',
+        kind: 'VARIABLE',
+        revision: index + 1,
+        digest,
+        changedAt: '2026-11-20 10:00:00',
+      })
+    }
+    const page = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    // id DESC → 712, 711, 710。
+    expect(page.list.map((change) => change.id)).toEqual([
+      '681511170000000712',
+      '681511170000000711',
+      '681511170000000710',
+    ])
+    expect(page.total).toBe(3)
+  })
+
+  test('缺 assetId 是整个租户；给了 assetId 只收窄到它', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000721', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:01',
+    })
+    await insertChange(db, {
+      id: '681511170000000722', assetId: '681511170000000062', tenantId: TENANT,
+      code: 'cod', name: 'cod', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:02',
+    })
+    const all = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    expect(all.total).toBe(2)
+    const narrowed = await assets.changes(contextOf(ENGINEER), false, '681511170000000061', 1, 10)
+    expect(narrowed.total).toBe(1)
+    expect(narrowed.list.map((change) => change.assetId)).toEqual(['681511170000000061'])
+    // 一条都不匹配时回空列表而不是 404：这条端点问的是「有哪些」，不是「那一条」。
+    const missing = await assets.changes(contextOf(ENGINEER), false, '681511170000000999', 1, 10)
+    expect(missing).toEqual({ list: [], total: 0 })
+  })
+
+  test('非图元那一支按租户隔离，图元那一支不按租户过滤', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000731', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:00',
+    })
+    await insertChange(db, {
+      id: '681511170000000732', assetId: '681511170000000063', tenantId: OTHER_TENANT,
+      code: 'other', name: 'other', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:01',
+    })
+    // 图元是全局目录（`tenant_id=0`），而恢复它会影响所有租户 —— 「谁改过」必须人人可见。
+    await insertChange(db, {
+      id: '681511170000000733', assetId: '681511170000000064', tenantId: 0,
+      code: 'centrifugal-pump', name: '离心泵', kind: 'SYMBOL', revision: 1,
+      changedAt: '2026-11-20 10:00:02',
+    })
+    const tenantView = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    expect(tenantView.list.map((change) => change.code)).toEqual(['nh3n'])
+    // 图元那一支：本租户的位号历史不会出现，全局图元的会出现。
+    const symbolView = await assets.changes(contextOf(ENGINEER), true, null, 1, 10)
+    expect(symbolView.list.map((change) => change.code)).toEqual(['centrifugal-pump'])
+  })
+
+  test('分页：第二页、越界页（回空列表但 total 仍是真实总数）', async () => {
+    const { db, assets } = await harness()
+    for (const [index, code] of ['a', 'b', 'c'].entries()) {
+      await insertChange(db, {
+        id: `68151117000000074${index}`,
+        assetId: `68151117000000006${index}`,
+        tenantId: TENANT,
+        code,
+        name: code,
+        kind: 'FLOW',
+        revision: 1,
+        changedAt: `2026-11-20 10:00:0${index}`,
+      })
+    }
+    const second = await assets.changes(contextOf(ENGINEER), false, null, 2, 1)
+    expect(second.list.map((change) => change.code)).toEqual(['b'])
+    expect(second.total).toBe(3)
+    const beyond = await assets.changes(contextOf(ENGINEER), false, null, 9, 1)
+    expect(beyond.list).toEqual([])
+    expect(beyond.total).toBe(3)
+  })
+
+  test('分页参数越界是 400「分页参数无效」（文案与 /archived 不同）', async () => {
+    const { assets } = await harness()
+    for (const [pageNo, pageSize] of [[0, 10], [100_001, 10], [1, 0], [1, 101]] as const) {
+      await expectPlatformError(
+        assets.changes(contextOf(ENGINEER), false, null, pageNo, pageSize),
+        'validation',
+        '分页参数无效',
+      )
+    }
+  })
+
+  test('assetId 不是十进制 int64 → 400 资产标识无效', async () => {
+    const { assets } = await harness()
+    for (const bad of ['abc', '1.0', '', ' 1 0 ', '9223372036854775808']) {
+      await expectPlatformError(
+        assets.changes(contextOf(ENGINEER), false, bad, 1, 10),
+        'validation',
+        '资产标识无效',
+      )
+    }
+    // 两侧空白与前导正号都收（Kotlin `toLongOrNull()` 会 trim，`+101` 合法）。
+    const ok = await assets.changes(contextOf(ENGINEER), false, ' +681511170000000061 ', 1, 10)
+    expect(ok.total).toBe(0)
+  })
+
+  test('权限：普通账号能读本租户历史，图元那一支要图元菜单权限', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000751', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:00',
+    })
+    // 审计不是管理员专属：普通成员要能看见自己那份资产被谁改过。
+    const asViewer = await assets.changes(contextOf(VIEWER), false, null, 1, 10)
+    expect(asViewer.total).toBe(1)
+    await expectPlatformError(
+      assets.changes(contextOf(VIEWER), true, null, 1, 10),
+      'authorization',
+      '需要图元菜单权限',
+    )
+  })
+
+  test('没有租户上下文 → 403 资产需要明确的租户上下文', async () => {
+    const { assets } = await harness()
+    const tenantless = httpContext(principal({ userId: 7, tenantId: null, permissions: ENGINEER }))
+    await expectPlatformError(
+      assets.changes(tenantless, false, null, 1, 10),
+      'authorization',
+      '资产需要明确的租户上下文',
+    )
+  })
+
+  test('`restorable` 由 content_snapshot 是否为空算出（旧行是 false）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000761', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 2,
+      contentSnapshot: { unit: 'mg/L' }, changedAt: '2026-11-20 10:00:02',
+    })
+    // 两张补列（`V20261013_180000` / `_200000`）之前的旧行：有 digest 没有快照。
+    await insertChange(db, {
+      id: '681511170000000762', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1,
+      digest: 'd', contentSnapshot: null, changedAt: '2026-11-20 10:00:01',
+    })
+    const page = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    expect(page.list.map((change) => `${change.revision}:${change.restorable}`))
+      .toEqual(['2:true', '1:false'])
+  })
+
+  test('缺省列被省略：没有 operatorId / digest / contentBytes 时不出现 null', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000771', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 10:00:00',
+    })
+    const page = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    const [change] = page.list
+    expect(change).toBeDefined()
+    expect('operatorId' in (change as object)).toBe(false)
+    expect('digest' in (change as object)).toBe(false)
+    expect('contentBytes' in (change as object)).toBe(false)
+    // changedAt 归一成 `yyyy-MM-dd HH:mm:ss`（前端 `stamp()` 只截不解析）。
+    expect(change?.changedAt).toBe('2026-11-20 10:00:00')
+  })
+
+  test('带 operatorId / digest / contentBytes 的行原样透出', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000781', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', action: 'CREATE', revision: 3,
+      operatorId: 7, digest: 'abc123', contentBytes: 2048,
+      contentSnapshot: {}, changedAt: '2026-11-20 10:00:00',
+    })
+    const page = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    expect(page.list[0]).toMatchObject({
+      action: 'CREATE',
+      revision: '3',
+      operatorId: '7',
+      digest: 'abc123',
+      contentBytes: 2048,
+      restorable: true,
+    })
+  })
+
+  test('19 位 id / assetId / revision 都是精确字符串', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000791', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 7, changedAt: '2026-11-20 10:00:00',
+    })
+    const page = await assets.changes(contextOf(ENGINEER), false, null, 1, 10)
+    // 过 double 会变成 `…000`，而「按 assetId 恢复」就再也命不中那一行。
+    expect(page.list[0]).toMatchObject({
+      id: '681511170000000791',
+      assetId: '681511170000000061',
+      revision: '7',
+    })
+  })
+})
+
+describe('version：某一版的内容快照', () => {
+  test('命中一行：回原文与身份（assetId + changeId 双主键都对上）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000801', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 4,
+      contentSnapshot: { unit: 'mg/L', min: 0, max: 50 }, changedAt: '2026-11-20 10:00:00',
+    })
+    const version = await assets.version(
+      contextOf(ENGINEER), false, '681511170000000061', '681511170000000801',
+    )
+    expect(version).toEqual({
+      changeId: '681511170000000801',
+      assetId: '681511170000000061',
+      code: 'nh3n',
+      name: 'nh3n',
+      kind: 'VARIABLE',
+      revision: '4',
+      content: { unit: 'mg/L', min: 0, max: 50 },
+    })
+  })
+
+  test('assetId 对不上 → 404 资产历史版本不存在（不泄漏它属于别人）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000811', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 4,
+      contentSnapshot: {}, changedAt: '2026-11-20 10:00:00',
+    })
+    // 同一个 changeId 配错的 assetId：与「根本没这一行」同一句，前端据此重拉列表。
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, '681511170000000062', '681511170000000811'),
+      'notFound',
+      '资产历史版本不存在',
+    )
+  })
+
+  test('别的租户的历史 → 404（同一句，不区分「不存在」与「不是你的」）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000821', assetId: '681511170000000061', tenantId: OTHER_TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 4,
+      contentSnapshot: {}, changedAt: '2026-11-20 10:00:00',
+    })
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, '681511170000000061', '681511170000000821'),
+      'notFound',
+      '资产历史版本不存在',
+    )
+  })
+
+  test('旧行没有快照 → 409「该历史记录没有内容快照，无法恢复」（不是 404）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000831', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1,
+      digest: 'd', contentSnapshot: null, changedAt: '2026-11-20 10:00:00',
+    })
+    // 行**在**：回 404 会让前端去重拉列表（其实列表没错），而这一条是「换个版本」。
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, '681511170000000061', '681511170000000831'),
+      'conflict',
+      '该历史记录没有内容快照，无法恢复',
+    )
+  })
+
+  test('两个标识非法 → 各自己的文案，且资产号先判', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, 'abc', '681511170000000841'),
+      'validation',
+      '资产标识无效',
+    )
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, '681511170000000061', 'abc'),
+      'validation',
+      '变更标识无效',
+    )
+    // 两个都坏时先报资产号（Kotlin 同一顺序）。
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), false, 'abc', 'def'),
+      'validation',
+      '资产标识无效',
+    )
+  })
+
+  test('图元那一支：图元历史能取，非图元历史取不到（按 kind 分叉）', async () => {
+    const { db, assets } = await harness()
+    await insertChange(db, {
+      id: '681511170000000851', assetId: '681511170000000064', tenantId: 0,
+      code: 'centrifugal-pump', name: '离心泵', kind: 'SYMBOL', revision: 2,
+      contentSnapshot: { category: '图元' }, changedAt: '2026-11-20 10:00:00',
+    })
+    await insertChange(db, {
+      id: '681511170000000852', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 2,
+      contentSnapshot: {}, changedAt: '2026-11-20 10:00:00',
+    })
+    const symbol = await assets.version(
+      contextOf(ENGINEER), true, '681511170000000064', '681511170000000851',
+    )
+    expect(symbol.content).toEqual({ category: '图元' })
+    // 非图元那一行的 `kind<>'SYMBOL'` 条件在 symbolsOnly 分支下不成立。
+    await expectPlatformError(
+      assets.version(contextOf(ENGINEER), true, '681511170000000061', '681511170000000852'),
+      'notFound',
+      '资产历史版本不存在',
+    )
+  })
+})

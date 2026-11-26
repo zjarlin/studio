@@ -32,7 +32,7 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  *
  * 1. `getAll(ApiController)` 能拿到它 —— 这是宿主「不维护 import 清单」的前提；
  * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
- * 3. `routeApp.routes` 由实现反查，八条实现 + 三十五条 reserved，一条不多不少 ——
+ * 3. `routeApp.routes` 由实现反查，十条实现 + 三十三条 reserved，一条不多不少 ——
  *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
  *    （`defineRouteApp` 会当场抛错）；
  * 4. 六个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
@@ -68,14 +68,15 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
   })
 
-  test('路由表由实现反查：八条实现 + 三十五条 reserved', async () => {
+  test('路由表由实现反查：十条实现 + 三十三条 reserved', async () => {
     const { root } = await harness()
     const controller = root.di.get(ScadaAssetController)
 
     const specs = controller.routeApp.routes
       .map((route) => `${route.method} ${route.path}`)
       .sort()
-    // 八条实现：发布页读侧三条 + 运行态两条 + 资产库状态一条 + 删除资产一条 + 回收站一条。
+    // 十条实现：发布页读侧三条 + 运行态两条 + 资产库状态一条 + 删除资产一条 +
+    // 回收站一条 + 变更历史两条。
     for (const implemented of [
       'GET /iot/scada-asset/pages/resolve',
       'GET /iot/scada-asset/pages/:code',
@@ -85,11 +86,13 @@ describe('/iot/scada-asset 的 DI 装配', () => {
       'GET /iot/scada-asset/state',
       'POST /iot/scada-asset/delete-resource',
       'GET /iot/scada-asset/archived',
+      'GET /iot/scada-asset/changes',
+      'GET /iot/scada-asset/changes/:changeId',
     ]) {
       expect(specs).toContain(implemented)
     }
     // reserved 与 Kotlin `IotScadaAssetController.installEndpoints()` 同一批：
-    // 发布写侧（发布/回滚）、资产库剩下的写侧、点表、流程、变更历史。
+    // 发布写侧（发布/回滚）、资产库剩下的写侧、点表、流程。
     for (const reserved of [
       'POST /iot/scada-asset/pages',
       'POST /iot/scada-asset/pages/:code/rollback',
@@ -105,7 +108,7 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     // 实现与 reserved **不重叠**：重叠时 `mergeRoutes()` 会抛
     // 「已实现，不能再列进 reserved」，这里是同一件事的第二道保险。
     expect(new Set(specs).size).toBe(specs.length)
-    // 8 条实现 + 35 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 35 条）。
+    // 10 条实现 + 33 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 33 条）。
     expect(specs).toHaveLength(43)
   })
 

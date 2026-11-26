@@ -245,6 +245,77 @@ export const ARCHIVABLE_ASSET_KINDS: readonly string[] = [
 ]
 
 /**
+ * 资产变更历史里的一条（Kotlin `ScadaAssetChange` 逐字同形）。
+ *
+ * 这是**审计摘要**，不含资产原文：`content_snapshot` 只在 `version` 那一条端点上
+ * 按 `changeId` 单取一次。列表页要显示「谁在什么时候把哪个资产改成了第几版」，
+ * 一个字节的 `content` 都用不到，而它可能是几百 KB 的图纸。
+ *
+ * 四个字段的「可缺省」各有原因，都不是随手加的：
+ *
+ * | 字段 | 什么时候缺 |
+ * | --- | --- |
+ * | `operatorId` | 系统任务写入的历史没有操作者 |
+ * | `digest` / `contentBytes` | 两张补列是后加的迁移（`V20261013_180000` / `V20261014_200000`），旧行是 NULL |
+ * | `restorable` | 同上：旧行没有 `content_snapshot`，恢复不了 |
+ *
+ * `restorable` **不是** `contentSnapshot !== null` 的客户端推导 —— 前端不该知道
+ * 「哪一列是否存在」这种存储细节，而这条判定一旦分叉（比如某次只写了
+ * `content_bytes` 没写 `content_snapshot`），恢复按钮就会给一个必然 409 的入口。
+ */
+export interface ScadaAssetChange {
+  readonly id: string
+  readonly assetId: string
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  readonly action: string
+  /** `BIGINT`，十进制字符串。改完之后的资产修订。 */
+  readonly revision: string
+  /** 操作者用户号，`BIGINT` 的十进制文本；系统任务写入时缺省。 */
+  readonly operatorId?: string | null
+  /** `yyyy-MM-dd HH:mm:ss`（`TIMESTAMP WITHOUT TIME ZONE` 的旧协议形态）。 */
+  readonly changedAt: string
+  /** 该次写入的内容摘要（规范化 JSON 的 SHA-256 前 16 位）；两版相同说明内容没变。 */
+  readonly digest?: string | null
+  /** 该次写入的内容字节数；列表不返回原文。 */
+  readonly contentBytes?: number | null
+  /** 有没有内容快照 —— 只有带了才能从这一版恢复。 */
+  readonly restorable: boolean
+}
+
+/**
+ * 变更历史一页（Kotlin `ScadaAssetChangePage`）。
+ *
+ * `total` 是**当前筛选条件**下的总数（`assetId` 为空时是整个租户），
+ * 不是 `list.length`。
+ */
+export interface ScadaAssetChangePage {
+  readonly list: readonly ScadaAssetChange[]
+  readonly total: number
+}
+
+/**
+ * 某一版历史的内容快照（Kotlin `ScadaAssetVersion`）。
+ *
+ * 这是**唯一**会返回资产原文的读端点，所以它必须按 `changeId` + `assetId` 两个
+ * 条件命中一行：只按 `changeId` 取会让跨租户的人拿到别人资产的原文。
+ *
+ * 恢复仍走普通保存（`PUT /resource`），不在这里直接写库 —— 那一层要做乐观锁与
+ * 引用校验，把写能力藏进一个「读版本」的端点会让「谁改的」在审计里断链。
+ */
+export interface ScadaAssetVersion {
+  readonly changeId: string
+  readonly assetId: string
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  /** `BIGINT`，十进制字符串。这一版当时的资产修订。 */
+  readonly revision: string
+  readonly content: Record<string, unknown>
+}
+
+/**
  * `PUT /iot/scada-asset/runtime` 的请求体（Kotlin `ScadaRuntimeConfiguration` 逐字同形）。
  *
  * 五个字段都是**必填**：Kotlin 的数据类是五个非空属性，Jackson 对缺键抛

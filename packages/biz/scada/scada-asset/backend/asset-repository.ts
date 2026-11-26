@@ -27,9 +27,23 @@
  * 会与 `grm-db` 已经开好的事务打架。分叉是唯一与 Kotlin 等价的处置。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  notNullFlagOf,
+  placeholderOf,
+  type Db,
+  type FieldFilter,
+  type OrmSession,
+} from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { ScadaArchivedAssetPage, ScadaAssetView } from '../shared/index.ts'
+import { dateTimeText } from '@zjarlin/system-api/backend'
+import type {
+  ScadaArchivedAssetPage,
+  ScadaAssetChange,
+  ScadaAssetChangePage,
+  ScadaAssetVersion,
+  ScadaAssetView,
+} from '../shared/index.ts'
 
 /**
  * 本包需要的 ts-grm 能力。
@@ -60,6 +74,7 @@ export type AssetAggregateDbConnection = Pick<
 
 const ASSET_MODEL = 'IotScadaAsset'
 const STATE_MODEL = 'IotScadaState'
+const CHANGE_MODEL = 'IotScadaAssetChange'
 
 /** 资产投影：状态读取与引用判定都要 `content`（图纸与脚本的引用关系全在里面）。 */
 const ASSET_PROPERTIES: readonly string[] = [
@@ -83,6 +98,50 @@ const STATE_PROPERTIES: readonly string[] = ['revision', 'layout']
  * 表上的原始列，不需要它出现在 `select` 里）。
  */
 const ARCHIVED_PROPERTIES: readonly string[] = ['id', 'code', 'name', 'kind', 'revision']
+
+/**
+ * 变更历史的十一个投影（**不含 `content_snapshot`**）。
+ *
+ * 列表页一个字节的原文都用不到，而一页 100 条 × 每条几百 KB 的图纸就是几十 MB。
+ * 唯一要读原文的地方是 {@link ScadaAssetRepository.versionOf}，它按 `changeId`
+ * 单取一行 —— 那里才把 `contentSnapshot` 加进投影。
+ *
+ * `restorable` **不**从这一列推：它由 `contentSnapshot IS NOT NULL` 算出来，
+ * 所以下面用一个表达式投影单独给出（见 {@link RESTORABLE_TEXT}）。
+ */
+const CHANGE_PROPERTIES: readonly string[] = [
+  'id',
+  'assetId',
+  'code',
+  'name',
+  'kind',
+  'action',
+  'revision',
+  'operatorId',
+  'changedAt',
+  'digest',
+  'contentBytes',
+]
+
+/** `version` 那一支多读一列原文。 */
+const VERSION_PROPERTIES: readonly string[] = [...CHANGE_PROPERTIES, 'contentSnapshot']
+
+/** 变更历史的一行（键名是**模型属性名**；编号列已是十进制字符串，时间列见 `changeOf`）。 */
+export interface ChangeRow {
+  readonly id?: unknown
+  readonly assetId?: unknown
+  readonly code?: unknown
+  readonly name?: unknown
+  readonly kind?: unknown
+  readonly action?: unknown
+  readonly revision?: unknown
+  readonly operatorId?: unknown
+  readonly changedAt?: unknown
+  readonly digest?: unknown
+  readonly contentBytes?: unknown
+  readonly contentSnapshot?: unknown
+  readonly restorable?: unknown
+}
 
 /** 回收站的一行（键名是**模型属性名**，编号列已是十进制字符串）。 */
 interface ArchivedRow {
@@ -388,6 +447,113 @@ export class ScadaAssetRepository {
   }
 
   /**
+   * 变更历史一页（`GET /changes`）。
+   *
+   * ## 与 Kotlin 那句 `OR` 的等价拆分
+   *
+   * Kotlin 的 WHERE 是：
+   *
+   * ```sql
+   * ((kind='SYMBOL' AND ?) OR (kind<>'SYMBOL' AND tenant_id=?))
+   *   AND (CAST(? AS BIGINT) IS NULL OR asset_id=?)
+   * ```
+   *
+   * 第一个 `?` 是 `canWriteSymbols()`（布尔），第二个是租户号（图元那一支传
+   * `null`）。拆成两支之后与 `/archived` 同一套理由：`kind='SYMBOL'` 与
+   * `kind<>'SYMBOL'` 互斥且穷尽，两支的 OR 恒等于原句，而拆完每支都是普通的
+   * 等值过滤 —— 可以走 `queriesIn()` 端口而不是裸 SQL。
+   *
+   * | 分支 | 判据 |
+   * | --- | --- |
+   * | `includeSymbols` | `kind='SYMBOL'`（**不**按租户过滤：图元是全局目录） |
+   * | 其余 | `kind<>'SYMBOL' AND tenant_id=?` |
+   *
+   * ## 第二个括弧：`assetId` 为空时不加条件
+   *
+   * Kotlin 用 `CAST(? AS BIGINT) IS NULL OR asset_id=?` 表达「可选过滤」。TS 侧
+   * 直接按 `assetId === null` 决定加不加这条 —— 二者逐行等价（`assetId` 为空时
+   * 那个析取项恒真，非空时恒假），而「不加一条判据」比「加一条恒真的判据」更容易
+   * 让读的人确认范围。**这一步不能改成「传空串按空串过滤」**：`assetId` 缺省是
+   * 「整个租户」，不是「不匹配任何行」。
+   *
+   * ## `restorable` 是**算**出来的
+   *
+   * 它等于 `content_snapshot IS NOT NULL`。这一列是几百 KB 的资产原文，历史列表
+   * 一条都用不到 —— 所以投影里不含它，改用 {@link notNullFlagOf} 的 `CASE WHEN`
+   * 计算列。读出来再判空会让「一页 100 条」变成一次几十 MB 的内存峰值。
+   */
+  async changesPage(
+    session: AssetSession,
+    kind: 'tenant' | 'symbols',
+    tenantId: number | null,
+    assetId: string | null,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaAssetChangePage> {
+    // 图元那一支不按租户过滤（见上表第二行）。
+    const filters: FieldFilter[] = kind === 'symbols'
+      ? [{ kind: 'equals', property: 'kind', value: 'SYMBOL' }]
+      : [
+        { kind: 'notEquals', property: 'kind', value: 'SYMBOL' },
+        { kind: 'equals', property: 'tenantId', value: tenantId ?? 0 },
+      ]
+    if (assetId !== null) {
+      filters.push({ kind: 'equals', property: 'assetId', value: assetId })
+    }
+    const orders = [
+      { property: 'changedAt', direction: 'desc' as const },
+      { property: 'id', direction: 'desc' as const },
+    ]
+    const port = this.db.queriesIn<ChangeRow>(session.session, CHANGE_MODEL, CHANGE_PROPERTIES)
+    const total = await port.count({ filters })
+    if (total === 0) {
+      return { list: [], total: 0 }
+    }
+    const rows = await port.range({
+      filters,
+      orders,
+      computed: { restorable: notNullFlagOf('contentSnapshot') },
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+    })
+    return { list: rows.map(changeOf), total }
+  }
+
+  /**
+   * 某一版历史的内容快照（`GET /changes/{changeId}`）。
+   *
+   * 两个条件**都**要带：只按 `changeId` 取会让跨租户的人拿到别人资产的原文
+   * （雪花号在响应里出现过，猜不出来但会泄漏 —— 而这条端点是唯一返回原文的读面）。
+   * 取不到回 `null`，由 service 折成 404「资产历史版本不存在」。
+   *
+   * 没有快照的历史行（`content_snapshot IS NULL`，两张补列之前的旧行）**不**在这里
+   * 判 409：那一句「该历史记录没有内容快照，无法恢复」是 service 的判据，
+   * 因为它要区分「行不存在」（404）与「行在但没快照」（409），而仓库只回答「取到了什么」。
+   */
+  async versionOf(
+    session: AssetSession,
+    kind: 'tenant' | 'symbols',
+    tenantId: number | null,
+    assetId: string,
+    changeId: string,
+  ): Promise<ChangeRow | null> {
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'id', value: changeId },
+      { kind: 'equals', property: 'assetId', value: assetId },
+    ]
+    if (kind === 'symbols') {
+      filters.push({ kind: 'equals', property: 'kind', value: 'SYMBOL' })
+    } else {
+      filters.push({ kind: 'notEquals', property: 'kind', value: 'SYMBOL' })
+      filters.push({ kind: 'equals', property: 'tenantId', value: tenantId ?? 0 })
+    }
+    const rows = await this.db
+      .queriesIn<ChangeRow>(session.session, CHANGE_MODEL, VERSION_PROPERTIES)
+      .list({ filters })
+    return rows[0] ?? null
+  }
+
+  /**
    * 归档一个资产（`deleted=1` + `revision+1` + `update_time`）。
    *
    * 修订自增写在 SQL 里而不是「读出来 +1 再写」：两个并发删除都读到 3 时，
@@ -465,6 +631,62 @@ function assetOf(row: AssetRow): ScadaAssetView {
 }
 
 /**
+ * 变更历史的一行 → 协议形状。
+ *
+ * 三处归一都不是多余的：
+ *
+ * - `operatorId` 与 `contentBytes` 缺省时**省略**而不是给 `null`：Kotlin 的这两个
+ *   属性是 `String?` / `Int?`，Jackson 序列化 `null` 会写 `"operatorId": null`。
+ *   两者在前端都是 `xs == null` 判断，用户可见行为相同；这里选「省略」是因为
+ *   本包的 `ScadaAssetView` 等既有契约同样是省略风格，同一条响应里混两种会让人
+ *   以为某处漏了字段。
+ * - `changedAt` 走 `dateTimeText()`：PG 上 `TIMESTAMP` 是 `Date`（按**本地时区**
+ *   解释无时区字面量，实测 `2026-03-04 05:06:07` 读回 `Date` 后 local getters 正是
+ *   它），sql.js 上是 TEXT。两者都要落到 `yyyy-MM-dd HH:mm:ss` —— 前端
+ *   `stamp()` 只做 `replace('T',' ').slice(0,19)`，给它 ISO 串会显示 UTC 时间
+ *   （差 8 小时）。`dateTimeText()` 是日志包已在 182 验收过的同一份判据。
+ * - `restorable` 是 `CASE WHEN` 计算列回的 0/1，`Number(...) === 1` 归一。
+ */
+function changeOf(row: ChangeRow): ScadaAssetChange {
+  const operatorId = optionalTextOf(row.operatorId)
+  const digest = optionalTextOf(row.digest)
+  const contentBytes = optionalIntOf(row.contentBytes)
+  return {
+    id: textOf(row.id),
+    assetId: textOf(row.assetId),
+    code: textOf(row.code),
+    name: textOf(row.name),
+    kind: textOf(row.kind),
+    action: textOf(row.action),
+    revision: textOf(row.revision),
+    ...(operatorId === undefined ? {} : { operatorId }),
+    changedAt: dateTimeText(row.changedAt) ?? '',
+    ...(digest === undefined ? {} : { digest }),
+    ...(contentBytes === undefined ? {} : { contentBytes }),
+    restorable: Number(row.restorable ?? 0) === 1,
+  }
+}
+
+/**
+ * 一条历史行 → 版本内容（`GET /changes/{changeId}`）。
+ *
+ * `contentSnapshot` 走 `objectOf()`：PG 上是 `jsonb` 已是对象，sql.js 上是 TEXT。
+ * 解析失败回 `{}` 与资产读取同一口径 —— 但这里**不**静默兜底，调用方（service）
+ * 已经把「没有快照」判成 409，能走到这里的快照必然是写进去的那一份。
+ */
+export function versionOfRow(row: ChangeRow): ScadaAssetVersion {
+  return {
+    changeId: textOf(row.id),
+    assetId: textOf(row.assetId),
+    code: textOf(row.code),
+    name: textOf(row.name),
+    kind: textOf(row.kind),
+    revision: textOf(row.revision),
+    content: objectOf(row.contentSnapshot),
+  }
+}
+
+/**
  * JSON 列：字符串要 `parse`，已是对象直接用。
  *
  * | 方言 | 读回的类型 |
@@ -496,4 +718,29 @@ function objectOf(value: unknown): Record<string, unknown> {
 /** 非空文本列：`null` 兜底成空串，避免一行脏数据把整个响应打成 500。 */
 function textOf(value: unknown): string {
   return value === null || value === undefined ? '' : String(value)
+}
+
+/**
+ * 可空文本列：`null` / `undefined` 时给 `undefined`（调用方据此省略键）。
+ *
+ * 与 {@link textOf} 分开而不是「给它一个默认值」：这两个助手在同一个响应里服务
+ * 两种语义 —— 必填列（`code` / `kind`）缺值说明数据坏了，兜空串继续渲染；
+ * 可空列（`operatorId` / `digest`）缺值是**正常状态**（系统任务写入、旧迁移行）。
+ * 合成一个助手会让「审计里 operator 变成空串」看起来像真的有一个空用户。
+ */
+function optionalTextOf(value: unknown): string | undefined {
+  return value === null || value === undefined ? undefined : String(value)
+}
+
+/**
+ * 可空整数列（`content_bytes` 是 `INTEGER`）。
+ *
+ * `Number.isFinite` 而不是 `Number.isInteger`：`pg` 的 int4 回 `number`、
+ * sql.js 回 `number`，两者都已被驱动转成 JS number，再判一次整数没有额外信息；
+ * 而 `Number('')` 是 `0`（会伪造出一个「0 字节的快照」），所以先用 `typeof` 挡住。
+ */
+function optionalIntOf(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return value
 }
