@@ -3,8 +3,8 @@ Feature: 在线接口工作台：curl 导入与画布取值绑定
   一条 curl 应当能在编辑器里原样变成「方法 + 地址 + 请求头 + 请求体」，
   反过来表单也要能渲染成可直接粘贴的 curl；接口存下来之后，
   画布图元要能点选响应里的字段（含根数组的 `[0].name`）并读到那一行的值。
-  规则只有一份，在 `packages/common/components/online-openapi/frontend/curl.mjs` 与
-  `packages/common/components/online-openapi/frontend/api-value.mjs`；本文件只描述可观察行为。
+  规则只有一份，在 `packages/common/online-openapi/frontend/curl.mjs` 与
+  `packages/common/online-openapi/frontend/api-value.mjs`；本文件只描述可观察行为。
 
   Rule: R1 快捷键只在自己的页签、自己的时机响应
     Scenario: R1.1 ⌘O 打开、Esc 关闭、再打开
@@ -71,7 +71,7 @@ Feature: 在线接口工作台：curl 导入与画布取值绑定
     Scenario: R3.2 落库前的形状校验
       Then `validateApiContent` 与 JVM 侧 `OnlineOpenApiContent.validate` 同一套规则
       And 方法不在 `GET/POST/PUT/PATCH/DELETE/HEAD` 内、地址为空都报中文原因
-      # 证据：`node --test studio/packages/common/components/online-openapi/test/api-content.test.mjs`
+      # 证据：`node --test studio/packages/common/online-openapi/test/api-content.test.mjs`
 
   Rule: R4 画布绑定：点字段、读那一行
     Scenario: R4.1 试读把根数组拆成「整包 + 行模板」
@@ -131,11 +131,11 @@ Feature: 在线接口工作台：curl 导入与画布取值绑定
   静态验收命令（仓库根，本机可跑，不装依赖、不连库、不起 dev server）：
   ```bash
   # 纯函数：curl 解析/回写、取值路径语法与读取、资产内容校验
-  node --test studio/packages/common/components/online-openapi/test/curl.test.mjs
-  node --test studio/packages/common/components/online-openapi/test/api-value.test.mjs
-  node --test studio/packages/common/components/online-openapi/test/*.test.mjs
+  node --test studio/packages/common/online-openapi/test/curl.test.mjs
+  node --test studio/packages/common/online-openapi/test/api-value.test.mjs
+  node --test studio/packages/common/online-openapi/test/*.test.mjs
   # 取值路径在前端读取 / 组态绑定 / 后端校验 / 契约四处必须同一套语法（走别名加载器）
-  cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-kernel/tests/api-binding.test.mjs'
+  cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-kernel/frontend/graphics/api-binding.test.mjs'
   ```
   浏览器与会话级验收只能在 182 执行（本机没有 Chrome 依赖）：命令与逐项结果见
   [README](./README.md) 的「验收命令」与「验收结果」两节，证据目录

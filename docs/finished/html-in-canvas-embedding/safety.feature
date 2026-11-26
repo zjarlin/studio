@@ -104,7 +104,7 @@ Feature: iframe 与不可信内容在 HTML-in-Canvas 下的边界
   Rule: 交付门禁
 
     @security
-    Scenario: E4.1 不得用「画进了 canvas」当作隔离
+    Scenario: 不得用「画进了 canvas」当作隔离
       Given 任何安全结论
       Then 必须说明脚本与主文档是否同权限
       And 实测已知：drawable 内脚本可读 localStorage 与 document.body，受父文档 CSP 约束
