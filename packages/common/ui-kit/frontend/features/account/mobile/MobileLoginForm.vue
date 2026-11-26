@@ -8,12 +8,15 @@ import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig } from '@ui-kit/host/config'
 import { CaptchaService } from '@zjarlin/captcha/shared'
-import { injectService } from '@zjarlin/cordis-ext/frontend/vue'
-import { t } from '@ui-kit/locales/index.ts'
+// 与桌面版 `../LoginForm.vue` 同一套取法：词条门面来自 `@zjarlin/i18n`，服务用
+// `useService`（可选）—— `injectService` 与 `@ui-kit/locales` 都是已经退役的旧出口，
+// 桌面板早就改过，移动版是照旧代码复制过来的。
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { t } from '@zjarlin/i18n/messages'
 import { safeRedirect } from '@zjarlin/system-auth/session'
 import { login } from '../account.ts'
 const ServerCaptcha = defineAsyncComponent(() => import('../ServerCaptcha.vue'))
-const captcha = injectService(CaptchaService)
+const captcha = useService(CaptchaService, { optional: true })
 
 const props = withDefaults(defineProps<{
     showTenant?: boolean

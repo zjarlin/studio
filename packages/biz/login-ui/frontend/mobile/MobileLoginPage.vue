@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { resolveAssetUrl, settings } from '@ui-kit/host/config'
 import MobileLoginForm from '@ui-kit/features/account/mobile/MobileLoginForm.vue'
-import type { LoginConfiguration } from '../../../../common/config-center/frontend/login.mjs'
+import type { LoginConfiguration } from '../../../../common/infra/config-center/frontend/login.mjs'
 
 const props = defineProps<{ initialAccount?: { username: string; password: string } | null }>()
 

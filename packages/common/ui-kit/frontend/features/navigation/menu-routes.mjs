@@ -71,7 +71,8 @@ function shellOf(source) {
  * @param {readonly object[]} menus 后端下发的菜单行（可嵌套，也可扁平 + parentId）
  * @param {object} options
  * @param {readonly string[]} options.reservedPaths 壳自己的路由（菜单不得占用同一地址）
- * @param {Map<string, {componentName?: string, layout?: string}>} options.declarations
+ * @param {Map<string, {componentName?: string, layout?: string, mobileScreen?: boolean,
+ *   mobileFooter?: boolean}>} options.declarations
  *   构建期 catalog 的「组件名 → 页面声明」
  * @param {Map<string, string>} options.componentByPath 构建期 catalog 的「完整 URL → 组件」
  * @param {(component: string) => {kind: string, layout?: string} | undefined} options.describePage
@@ -160,6 +161,12 @@ export function planMenuRoutes(menus, options) {
         ...(declared?.mobileScreen === true || page.mobileScreen === true
           ? { mobileScreen: true }
           : {}),
+        // 底栏开关同理：它是页面自己的形状，来源是源码的 `v-meta="{ mobileFooter: true }"`。
+        // **未声明时不写**（`undefined` 与 `false` 在 `MobileLayout` 里都是隐藏），
+        // 写成 `mobileFooter: undefined` 只会让路由 meta 多一个无意义键。
+        ...(declared?.mobileFooter === undefined && page.mobileFooter === undefined
+          ? {}
+          : { mobileFooter: declared?.mobileFooter ?? page.mobileFooter }),
         ...(row.runtimeResource ? { runtimeResource: row.runtimeResource } : {})
       }
     })
