@@ -83,12 +83,38 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 业务连接和已注册的实体元数据，在 `prepare`（迁移 → 连接 → 门禁）完成后启动，退出时
 先停 worker 再停 HTTP。`IOT_WORKER_ENABLED=false` 可关闭。
 
-排障时可改用独立进程：`cd backend-ts && bun run worker`（开发期 `bun run worker:dev`），
-但必须同时把主进程的 `IOT_WORKER_ENABLED` 设为 false。**任何时刻只能有一个 worker 实例**：
-采集 tick 没有选主，多开会重复轮询、重复落库（操作领单本身有 RUNNING 乐观锁）。
+排障时可改用独立进程：`cd backend-ts && bun run worker`（开发期 `bun run worker:dev`）。
+两种形态可以同时存在 —— 它们抢**同一把**选主锁（`runtime/leader.ts`）。
+
+### 选主（`runtime/leader.ts`）
+
+采集是**状态**不是批次（每台设备一条长活任务、每条现场连接一条会话），两个实例
+同时跑就是重复轮询、重复落库、重复删历史。所以整段采集运行时包在
+`Db.tryLock('iot.assembly.runtime')` 里，键名**照抄** Kotlin `AssemblyRuntime` ——
+迁移期 JVM 与 TS 混跑时两边也互斥。
+
+| 环节 | 语义 |
+| --- | --- |
+| 当选 | 拿锁 → `setup()`（把上个进程遗留的 `RUNNING` 指令排回 `PENDING`）→ `run()` |
+| 退位 | `run()` 返回即释放锁，循环等一个间隔再试（**不是**关停） |
+| 落选 | `first` 给 `null`，继续按 `IOT_COLLECTION_RETRY_DELAY_MILLIS` 重试 |
+| 关停 | `stop()` 打断等待，`run` 里查 `tenure.stopped` 退出 |
+
+三条**不要改**的地方：
+
+1. **`setup()` 必须在锁里**。它把 `RUNNING` 排回 `PENDING`，从实例也做会把在位
+   实例正在下发的指令抢回队列 —— 同一条写指令被下发两次，这是「多开」唯一会
+   造成不可逆后果的那一步。
+2. **落选要继续重试**。「拿不到就退出」在单实例部署里看不出来，多实例下是功能性
+   缺陷：主实例挂掉之后备实例不接班，采集要等有人重启它。
+3. **键名不许加 `.ts` 之类的前后缀**。改键 = 两边都当选，而症状是重复落库。
+
+保留期清理**不选主**：每条语句独立、删的是已过期分区/行，重复执行只多一次空转
+（Kotlin 侧它也是独立 Starter，没有 `DatabaseLock`）。
 
 可选环境变量见 `backend-ts/.env.example`：`IOT_WORKER_ENABLED`、`PLC_TIMEOUT_MS`、
-`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、`WORKER_OPERATION_POLL_MS`。
+`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、`WORKER_OPERATION_POLL_MS`、
+`IOT_COLLECTION_RETRY_DELAY_MILLIS`。
 
 - `runtime/driver-mapping.ts` —— 平台 `driverId`（`plc4x:s7` / `S7` / `modbus-tcp`）
   与 plc4x-ts 协议名（`siemens-s7` / `modbus-tcp` …）互认，解析 `connectionString`
@@ -102,6 +128,8 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   `PENDING → RUNNING` 领单和终态回写，全部带 revision 守卫与方言分支。
 - `runtime/collection-worker.ts` —— 按装配启用状态起停轮询任务；部分成功按本轮成功，
   全失败才指数退避（与 Kotlin `AssemblyRuntime` 一致）。
+- `runtime/leader.ts` —— 选主循环：把 `Db.tryLock` 的「持锁跑完 block」翻译成
+  「长期当选 + 退位重试」，见上面「选主」一节。
 - `runtime/operation-worker.ts` —— WRITE 与 INVOKE 步骤编排；读取用平台的
   `q*raw²+scale*raw+offset` 换算，写入做线性逆运算；plc4x-ts 没有的原生方法调用
   落 `FAILED` 并写明原因。

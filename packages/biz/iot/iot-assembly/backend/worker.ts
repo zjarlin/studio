@@ -45,6 +45,10 @@ export { DevicePreviewService } from './runtime/device-preview-service.ts'
 export { sampleOf, scaled } from './runtime/sample-conversion.ts'
 export { OperationWorker } from './runtime/operation-worker.ts'
 export type { OperationWorkerOptions } from './runtime/operation-worker.ts'
+// 选主循环：把 `Db.tryLock` 的「持锁跑完 block」翻译成「长期当选 + 退位重试」。
+// 与采集/指令循环同属 worker 侧，故只在 node-only 入口导出。
+export { LeaderLoop } from './runtime/leader.ts'
+export type { LeaderDbPort, LeaderLoopOptions, LeaderTenure } from './runtime/leader.ts'
 // 历史压缩（白皮书 §5.2.5）：纯计算，但只在 worker 侧被采集链路使用，
 // 浏览器半边没有它的事。缓冲缺省值同出于 `whitepaper-defaults.ts`，
 // 前端表单要引用缺省值时走 `./shared`，不要从 worker 入口 import。
