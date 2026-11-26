@@ -36,6 +36,7 @@
 import {
   ApiController,
   defineRouteApp,
+  rawRouteResponse,
   receiveJsonBody,
   requirePrincipalOf,
   type AnyElysia,
@@ -44,6 +45,7 @@ import {
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import type { AssemblyConfiguration, AssemblyOperationInput } from '../../shared/index.ts'
+import { businessError } from '@zjarlin/system-api/backend'
 import { visibleDrivers } from '../driver-catalog.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -162,6 +164,63 @@ export class AssemblyRoutes {
           baseUrlOf(request),
         )
       })
+      // Kotlin `IotThingDescriptionController` 的两条单值端点：`/thing/properties/{key}`。
+      //
+      // 与批量端点不是同一件事：详情页只拉一格时不该把整套点位试读一遍。语义照抄 Kotlin：
+      // - GET 成功时**响应体就是那个值本身**（`respondRaw`，不套统一信封）；
+      // - 质量不是 `OK` 时是 **503**（不是 200 带空值，否则前端分不清「读到 0」和「没读到」）；
+      // - PUT 成功是 **204 无内容**；执行记录状态不是 `SUCCEEDED` 时是 **409**，
+      //   文案里带操作记录 id，让用户能拿它去操作历史里对照。
+      //
+      // 两条都要 `id` + `key`：Kotlin 的 `assemblyOwner(kind)` 读 `id` 查询参数，
+      // `key` 走路径参数，缺任一个都是 400。
+      .get('/assembly/thing/properties/:key', async ({ request, context }) => {
+        requirePrincipalOf(context)
+        // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
+        //（第 4 段是 `thing`、第 5 段是 `properties`）。
+        const key = requiredSegment(request, 6, 'key')
+        const samples = await this.telemetry.preview(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          null,
+        )
+        const sample = samples.find((item) => item.key === key)
+        if (sample === undefined) {
+          throw platformError('notFound', `属性 ${key} 不属于当前${kind === 'device' ? '设备' : '产品'}`)
+        }
+        if (sample.quality !== 'OK') {
+          // Kotlin `throw BusinessException(503, ...)`：HTTP 仍是 200，业务码是 503。
+          // 不能用 `platformError` —— 它的 kind 表里没有 5xx，硬塞 status 会被归一成 500。
+          throw businessError(503, `属性读取质量：${sample.quality}`)
+        }
+        return rawRouteResponse(jsonResponse(sample.value))
+      }, { detail: { rawResponse: true } })
+      .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
+        requirePrincipalOf(context)
+        const key = requiredSegment(request, 6, 'key')
+        const value = receiveAnyJson(rawBody, request.headers.get('content-type'))
+        const record = await this.operations.execute(
+          kind,
+          requiredId(request),
+          visitTenantIdOf(context),
+          'WRITE',
+          {
+            // Kotlin：`Idempotency-Key` 头缺省时现生成一个 UUID，**不**复用请求体里的值。
+            requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
+            // Kotlin 用 `reader.get(owner).revision` 做乐观锁基准，而不是让客户端传。
+            expectedRevision: (await this.views.view(kind, requiredId(request), visitTenantIdOf(context))).revision,
+            key,
+            // Kotlin `call.receive<Any>()`：请求体整体就是这个属性的值 ——
+            // 可以是 `42` / `"ON"` / `true` / `{"x":1}`，不限于对象。
+            value,
+          },
+        )
+        if (record.state !== 'SUCCEEDED') {
+          throw businessError(409, `设备写入状态：${record.state}，操作记录：${record.id}`)
+        }
+        return rawRouteResponse(new Response(null, { status: 204 }))
+      }, { detail: { rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
       .post('/assembly/read', ({ request, context }) => {
         requirePrincipalOf(context)
@@ -313,6 +372,46 @@ function segmentOf(request: Request, index: number): string {
   } catch {
     return raw
   }
+}
+
+/** 必填路径段：Kotlin `requireNotNull(call.parameters["key"])` 的对应物。 */
+function requiredSegment(request: Request, index: number, name: string): string {
+  const value = segmentOf(request, index)
+  if (value.length === 0) throw platformError('validation', `请求参数 ${name} 不能为空`)
+  return value
+}
+
+/**
+ * 读**任意** JSON 值（对齐 Kotlin `call.receive<Any>()`）。
+ *
+ * 不能用平台层的 `receiveJsonBody`：它显式拒绝非对象顶层（`42` / `"ON"` / `true` 全是 400），
+ * 而 `PUT /thing/properties/{key}` 的请求体**就是**那个属性的值本身。
+ * Content-Type 判据与平台层保持一致（只认 `application/json`，忽略 `;charset=`）。
+ */
+function receiveAnyJson(raw: string, contentType: string | null): unknown {
+  const mediaType = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+  if (mediaType !== 'application/json' || raw.trim().length === 0) {
+    throw platformError('validation', '请求体缺失、格式错误或 Content-Type 不受支持')
+  }
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw platformError('validation', '请求体缺失、格式错误或 Content-Type 不受支持')
+  }
+}
+
+/**
+ * 把任意值包成 `application/json` 响应。
+ *
+ * Kotlin 的 `markRawResponse()` + `respondRaw(value)` 是「响应体就是那个值本身」，
+ * 不套统一信封。这里必须原样序列化：`0` / `false` / `""` 都是**合法**读到的值，
+ * 走平台信封会被 `if (!body)` 之类的判断当成空响应。
+ */
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value ?? null), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 /** Kotlin `val id: String by queryParameters`：缺省走参数校验错误。 */
