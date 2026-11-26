@@ -40,6 +40,12 @@ import type {
   DeviceView,
   ProductView,
 } from '../model/asset-model.ts'
+import {
+  filterCategoryTree,
+  projectCategoryTree,
+  type CategoryEdgeRow,
+  type CategoryNodeRow,
+} from './category-tree.ts'
 
 /** 本模块只需要连接的这三项；收窄签名避免有人顺手写裸 SQL。 */
 export type AssetDbConnection = Pick<LegacyDbConnection, 'dialect' | 'manager' | 'transaction'>
@@ -168,10 +174,21 @@ interface CategoryRow {
   readonly sort?: unknown
 }
 
-/** `base_node_relation` 的一条 `contains` 边。 */
+/** `base_node_relation` 的一条 `contains` 边（`graph_version` 用于版本收敛）。 */
 interface RelationRow {
   readonly from_node_id: unknown
   readonly to_node_id: unknown
+  readonly graph_version: unknown
+}
+
+/** 分类树端点的查询参数（Kotlin `GraphController.get("/tree")`）。 */
+export interface CategoryTreeQuery {
+  /** 命名空间过滤；缺省 = 不过这层（分类都由 `nodeType` 区分）。 */
+  readonly namespace?: string
+  /** 名称关键词，服务端裁剪（与前端 `el-tree.filter()` 同口径）。 */
+  readonly keyword?: string
+  /** 类型流（`A,B` 或重复参数），取值见 {@link projectCategoryTree}。 */
+  readonly nodeTypeFlow?: readonly string[]
 }
 
 /**
@@ -287,8 +304,21 @@ export class AssetReadService {
 
   // ---------------------------------------------------------------- 分类
 
-  /** `GET /iot/product-category/tree` / `GET /iot/device-category/tree`。 */
-  async categoryTree(kind: 'product' | 'device'): Promise<readonly CategoryTreeNode[]> {
+  /**
+   * `GET /iot/product-category/tree` / `GET /iot/device-category/tree`。
+   *
+   * 对齐 Kotlin `GraphController` 的 `get("/tree")`：
+   * `findGraph(namespace, graphId, graphVersion, relation)` → `toTree(nodeTypeFlow)`
+   * → `filterTree(keyword)`。本包只服务分类，所以 `graphId` / `graphVersion` /
+   * `relation` 三个参数固定成「`graph_id IS NULL` 的 `contains` 边」，
+   * 其余三个（`namespace` / `nodeTypeFlow` / `keyword`）透传。
+   *
+   * 返回的树节点 `children` 恒为数组（与 `CategorySource` 的 el-tree 对接）。
+   */
+  async categoryTree(
+    kind: 'product' | 'device',
+    query: CategoryTreeQuery = {},
+  ): Promise<readonly CategoryTreeNode[]> {
     const entity = kind === 'product' ? PRODUCT_CATEGORY_ENTITY : DEVICE_CATEGORY_ENTITY
     const columns = [
       { select: 'CAST(c.id AS TEXT)', as: 'id' },
@@ -300,6 +330,7 @@ export class AssetReadService {
     const rows = await readRows<CategoryRow>({
       manager: this.db.manager(), entity, alias: 'c', columns,
       // 全量取分类节点；层级由下面的 base_node_relation 边决定，这里不加过滤。
+      // 命名空间也放到投影里筛（Kotlin `queryNodes(namespace)` 也是先取再判）。
       where: (qb) => qb,
       // 与 Kotlin `sortedNodes()` 一致：先按 sort（null 末尾），再按 id。
       order: kind === 'product'
@@ -313,12 +344,21 @@ export class AssetReadService {
       columns: [
         { select: 'CAST(r.fromNodeId AS TEXT)', as: 'from_node_id' },
         { select: 'CAST(r.toNodeId AS TEXT)', as: 'to_node_id' },
+        { select: 'r.graphVersion', as: 'graph_version' },
       ],
       where: (qb) => qb
         .where('r.relation = :contains', { contains: 'contains' })
         .andWhere('r.graphId IS NULL'),
     })
-    return assembleTree(rows, relations)
+    const tree = projectCategoryTree(
+      rows.map(categoryRowOf),
+      relations.map(relationRowOf),
+      {
+        ...(query.namespace === undefined ? {} : { namespace: query.namespace }),
+        ...(query.nodeTypeFlow === undefined ? {} : { nodeTypeFlow: query.nodeTypeFlow }),
+      },
+    )
+    return filterCategoryTree(tree, query.keyword)
   }
 
   /** `GET /iot/device-category/simple-list`（设备表单的分类候选项）。 */
@@ -546,49 +586,6 @@ function withTenant(
 const PRODUCT_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'p.id', direction: 'DESC' }]
 const DEVICE_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'd.id', direction: 'DESC' }]
 
-/** 把 `base_node_relation` 的 `contains` 边组装成树（含防环）。 */
-function assembleTree(
-  rows: readonly CategoryRow[],
-  relations: readonly RelationRow[],
-): readonly CategoryTreeNode[] {
-  const byId = new Map<string, CategoryTreeNode>()
-  for (const row of rows) {
-    byId.set(String(row.id), { ...categoryViewOf(row), children: [] })
-  }
-  const childrenOf = new Map<string, string[]>()
-  const hasParent = new Set<string>()
-  for (const relation of relations) {
-    const parent = String(relation.from_node_id)
-    const child = String(relation.to_node_id)
-    if (!byId.has(parent) || !byId.has(child) || parent === child) continue
-    const list = childrenOf.get(parent) ?? []
-    list.push(child)
-    childrenOf.set(parent, list)
-    hasParent.add(child)
-  }
-  const roots: CategoryTreeNode[] = []
-  for (const row of rows) {
-    const id = String(row.id)
-    if (hasParent.has(id)) continue
-    roots.push(buildBranch(id, byId, childrenOf, new Set()))
-  }
-  return roots
-}
-
-function buildBranch(
-  id: string,
-  byId: ReadonlyMap<string, CategoryTreeNode>,
-  childrenOf: ReadonlyMap<string, readonly string[]>,
-  seen: ReadonlySet<string>,
-): CategoryTreeNode {
-  const node = byId.get(id)!
-  if (seen.has(id)) return { ...node, children: [] }
-  const nextSeen = new Set(seen)
-  nextSeen.add(id)
-  const children = (childrenOf.get(id) ?? []).map((child) => buildBranch(child, byId, childrenOf, nextSeen))
-  return { ...node, children }
-}
-
 function productViewOf(row: ProductRow): ProductView {
   const view: ProductView = {
     id: String(row.id),
@@ -635,6 +632,32 @@ function deviceViewOf(row: DeviceRow): DeviceView {
     ...optional('namespace', textOrNull(row.namespace)),
     ...optional('createTime', dateTimeText(row.create_time)),
     ...optional('updateTime', dateTimeText(row.update_time)),
+  }
+}
+
+/**
+ * 行 → 投影输入。
+ *
+ * 这四个 `…Of()` 是**库形状**与**领域形状**之间的唯一转换点：投影模块只认字符串 id /
+ * 数字 sort，不认识 `CAST` 出来的驱动差异（pg 交字符串、sql.js 交 number）。
+ */
+function categoryRowOf(row: CategoryRow): CategoryNodeRow {
+  const sort = optionalInt(row.sort)
+  return {
+    id: String(row.id),
+    ...(textOrNull(row.name) === undefined ? {} : { name: textOrNull(row.name)! }),
+    ...(textOrNull(row.namespace) === undefined ? {} : { namespace: textOrNull(row.namespace)! }),
+    ...(textOrNull(row.node_type) === undefined ? {} : { nodeType: textOrNull(row.node_type)! }),
+    ...(sort === undefined ? {} : { sort }),
+  }
+}
+
+function relationRowOf(row: RelationRow): CategoryEdgeRow {
+  const version = optionalInt(row.graph_version)
+  return {
+    fromNodeId: String(row.from_node_id),
+    toNodeId: String(row.to_node_id),
+    ...(version === undefined ? {} : { graphVersion: version }),
   }
 }
 

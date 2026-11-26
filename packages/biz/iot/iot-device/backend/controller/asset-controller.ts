@@ -40,7 +40,7 @@ import {
   legacyOptionalInt,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
-import { AssetReadService } from '../service/asset-read.ts'
+import { AssetReadService, type CategoryTreeQuery } from '../service/asset-read.ts'
 import { AssetWriteService } from '../service/asset-write.ts'
 import type { AssetConditions } from '../model/asset-model.ts'
 
@@ -146,9 +146,9 @@ export class AssetRoutes {
     const routeKey = kind === 'product' ? PRODUCT_CATEGORY_ROUTE_KEY : DEVICE_CATEGORY_ROUTE_KEY
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => {
       let configured = app
-        .get('/tree', ({ context }) => {
+        .get('/tree', ({ context, request }) => {
           requirePrincipalOf(context)
-          return this.read.categoryTree(kind)
+          return this.read.categoryTree(kind, categoryTreeQueryOf(request))
         })
         .get('/get', ({ request, context }) => {
           requirePrincipalOf(context)
@@ -320,6 +320,28 @@ function conditionsOf(query: URLSearchParams, parameters: readonly string[]): As
     }
   }
   return conditions
+}
+
+/**
+ * `GET …/tree` 的三个查询参数（Kotlin `GraphController.get("/tree")`）。
+ *
+ * - `keyword`：`val keyword: String? by call.queryParameters` —— 重复键是 400
+ *   `请求参数 keyword 格式错误`，走 `legacySingleParameter` 的判据；
+ * - `namespace`：同上；
+ * - `nodeTypeFlow`：`val list: List<String>? by call.queryParameters` —— Ktor 收重复键，
+ *   元素里再按逗号拆（Kotlin `toTree()` 自己 `flatMap { it.split(',') }`）。
+ *   这里**两种形状都收**：`?nodeTypeFlow=A&nodeTypeFlow=B` 与 `?nodeTypeFlow=A,B`。
+ */
+function categoryTreeQueryOf(request: Request): CategoryTreeQuery {
+  const query = searchParamsOf(request)
+  const namespace = legacySingleParameter(query, 'namespace')
+  const keyword = legacySingleParameter(query, 'keyword')
+  const nodeTypeFlow = query.getAll('nodeTypeFlow')
+  return {
+    ...(namespace === null ? {} : { namespace }),
+    ...(keyword === null ? {} : { keyword }),
+    ...(nodeTypeFlow.length === 0 ? {} : { nodeTypeFlow }),
+  }
 }
 
 function requiredText(body: Readonly<Record<string, unknown>>, field: string): string {
