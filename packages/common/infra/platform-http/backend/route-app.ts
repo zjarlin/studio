@@ -8,7 +8,7 @@ import { Elysia, type AnyElysia } from "elysia"
 export type { AnyElysia }
 
 import { isPlatformError } from "../shared/index.ts"
-import { rawRouteResponse } from "../shared/index.ts"
+import { isRawRouteResponse, rawRouteResponse } from "../shared/index.ts"
 
 /** 字节端点的「原样返回」形状，定义在 `shared` 里（适配器那一层也要用它）。 */
 export type { RawRouteResponse } from "../shared/index.ts"
@@ -446,7 +446,33 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
         set.status = 200
         return { [ROUTE_ERROR_MARK]: payload }
       },
-    ),
+    )
+      /**
+       * 处理器把「已完成的 `Response`」交回来时，在这里换成真的 `Response`。
+       *
+       * ## 为什么必须有这一钩子
+       *
+       * Elysia 对处理器的返回值只有两条路：`Response` 原样写出，**其余一律
+       * `JSON.stringify`**。而 {@link rawRouteResponse} 返回的是普通对象
+       * `{ __rawResponse: true, response }` —— 它那个 `response` 字段是 `Response`，
+       * 而 `Response` 的字段全是不可枚举的 getter，于是序列化得到的是字面的
+       * `{"__rawResponse":true,"response":{}}`：状态码变 `200`、`content-type`
+       * 变 `application/json`、body 变那 38 个字节。
+       *
+       * 这个失效**不报错**。四条形态逐条实测过：`204` 变 `200` + 那串对象、
+       * SSE 流被当成普通对象一次性序列化、`PUT` 的成功响应多出一层、`handle()`
+       * 这一层仍然诚实地说「这是 rawResponse」—— 于是只断言 `isRawRouteResponse()`
+       * 的用例全绿，而客户端拿到的是 `{}`。
+       *
+       * 所以判据放在这里，让「包一层」与「直接返回 `Response`」在运行时同义。
+       * 两个都留：功能包写法上更该直接 `return new Response(...)`（少一层、类型也
+       * 更直白），但这条通道不能只靠「大家记得别包」来维持 —— 它的失败方式太安静。
+       */
+      .onAfterHandle({ as: "global" }, ({ response }) =>
+        // 返回 `undefined` 是 no-op（Elysia 用它表示「不改动响应」），所以普通
+        // JSON 端点不受影响。
+        isRawRouteResponse(response) ? response.response : undefined,
+      ),
   )
 
   // 「这条请求是不是字节端点」的判据**只在建路由时算一次**：`app.routes` 是静态的，

@@ -36,7 +36,6 @@
 import {
   ApiController,
   defineRouteApp,
-  rawRouteResponse,
   receiveJsonBody,
   requirePrincipalOf,
   type AnyElysia,
@@ -44,7 +43,7 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import type { AssemblyConfiguration, AssemblyOperationInput } from '../../shared/index.ts'
+import type { AssemblyConfiguration, AssemblyEventView, AssemblyOperationInput } from '../../shared/index.ts'
 import { businessError } from '@zjarlin/system-api/backend'
 import { visibleDrivers } from '../driver-catalog.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
@@ -194,7 +193,7 @@ export class AssemblyRoutes {
           // 不能用 `platformError` —— 它的 kind 表里没有 5xx，硬塞 status 会被归一成 500。
           throw businessError(503, `属性读取质量：${sample.quality}`)
         }
-        return rawRouteResponse(jsonResponse(sample.value))
+        return jsonResponse(sample.value)
       }, { detail: { rawResponse: true } })
       .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
         requirePrincipalOf(context)
@@ -219,7 +218,7 @@ export class AssemblyRoutes {
         if (record.state !== 'SUCCEEDED') {
           throw businessError(409, `设备写入状态：${record.state}，操作记录：${record.id}`)
         }
-        return rawRouteResponse(new Response(null, { status: 204 }))
+        return new Response(null, { status: 204 })
       }, { detail: { rawResponse: true } })
       // Kotlin `POST /thing/actions/{key}`：调用设备动作，把动作输出直接当响应体。
       //
@@ -247,7 +246,34 @@ export class AssemblyRoutes {
         if (record.state !== 'SUCCEEDED') {
           throw businessError(409, `设备动作状态：${record.state}，操作记录：${record.id}`)
         }
-        return rawRouteResponse(jsonResponse(actionOutputOf(record.result)))
+        return jsonResponse(actionOutputOf(record.result))
+      }, { detail: { rawResponse: true } })
+      // Kotlin `GET /thing/events/{key}`：SSE 事件流。
+      //
+      // 逐条对齐 Kotlin：
+      // 1. 先校验「这个事件键已在装配里绑定」，没绑定直接抛（Kotlin 的 `require(...)`）——
+      //    不能开了一条永远没数据的流让前端干等；
+      // 2. 游标优先级 `Last-Event-ID` 头 > `?after` > `"0"`（浏览器自动重连时只会带前者）；
+      // 3. 每秒拉一批最多 200 条，**只发 key 匹配的那些**，游标推到最后一条（含不匹配的
+      //    —— Kotlin 的 `cursor = event.id` 在过滤前赋值，跳过的事件不会重放）；
+      // 4. 一批为空就发 `: heartbeat`，让代理与浏览器知道连接还活着。
+      //
+      // 与 Kotlin 的差别只有取消路径：Kotlin 靠协程作用域随连接断开而取消，这里靠
+      // `ReadableStream.cancel()` 清定时器。漏了 cancel 会让每个断开的客户端在服务端
+      // 留一个永远跑着的定时器。
+      .get('/assembly/thing/events/:key', async ({ request, context }) => {
+        requirePrincipalOf(context)
+        const key = requiredSegment(request, 6, 'key')
+        const id = requiredId(request)
+        const tenantId = visitTenantIdOf(context)
+        // 绑定校验在开流**之前**做：`preview()` 之外的错误都该是普通 HTTP 错误。
+        const view = await this.views.view(kind, id, tenantId)
+        if (!view.configuration.events.some((item) => item.key === key)) {
+          throw platformError('validation', '事件尚未绑定')
+        }
+        const query = searchParamsOf(request)
+        const cursor = request.headers.get('last-event-id') ?? query.get('after') ?? '0'
+        return eventStream(this.telemetry, kind, id, tenantId, key, cursor)
       }, { detail: { rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
       .post('/assembly/read', ({ request, context }) => {
@@ -420,6 +446,108 @@ function requiredSegment(request: Request, index: number, name: string): string 
 function receiveNullableJson(raw: string, contentType: string | null): unknown {
   if (raw.trim().length === 0) return null
   return receiveAnyJson(raw, contentType)
+}
+
+/** SSE 心跳间隔与单批上限，取 Kotlin 的两个字面量（`delay(1000)` / `200`）。 */
+const EVENT_STREAM_INTERVAL_MILLIS = 1000
+const EVENT_STREAM_BATCH = 200
+
+/**
+ * `GET /thing/events/{key}` 的流本体。
+ *
+ * 报文格式（`id:` + `data:` + 空行）是 SSE 规范；`data` 只发事件的 `data` 字段
+ * （Kotlin `mapper.writeValueAsString(event.data)`），不是整条 `AssemblyEventView`。
+ *
+ * 三个必须幂等的出口：消费方 `cancel()`、拉取失败、宿主关闭。`controller.close()`
+ * 第二次会抛 `Invalid state`，而那种抛错发生在响应结束之后、不在任何请求调用栈里，
+ * 表现为「进程带着一个未捕获异常退出」，所以每一条都过 `finish()`。
+ *
+ * 导出**只为同包测试**（`backend/tests/events-endpoint.test.ts`）：流的三条出口
+ * 全靠定时器与 `controller` 状态，不导出就只能靠真实 HTTP + 真实数据库去观察，
+ * 而「cancel 后定时器还在跑」这种泄漏恰恰是最难在集成层看到的。
+ */
+export function eventStream(
+  telemetry: TelemetryQueryService,
+  kind: 'device' | 'product',
+  id: string,
+  tenantId: number | null,
+  key: string,
+  initialCursor: string,
+): Response {
+  const encoder = new TextEncoder()
+  let timer: ReturnType<typeof setInterval> | null = null
+  let finished = false
+  let running = false
+  const stopTimer = (): void => {
+    if (timer !== null) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const finish = (): void => {
+        if (finished) return
+        finished = true
+        stopTimer()
+        controller.close()
+      }
+      let cursor = initialCursor
+      const tick = async (): Promise<void> => {
+        // 一次 tick 没跑完就不发第二次：Kotlin 的 `while` 是顺序 await 的。
+        if (finished || running) return
+        running = true
+        let batch: readonly AssemblyEventView[]
+        try {
+          batch = await telemetry.events(kind, id, tenantId, cursor)
+        } catch (error) {
+          if (!finished) {
+            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({
+              message: error instanceof Error ? error.message : String(error),
+            })}\n\n`))
+            finish()
+          }
+          return
+        } finally {
+          running = false
+        }
+        // 取数据是一次 await：这期间消费方可能已经 cancel()。
+        if (finished) return
+        if (batch.length === 0) {
+          controller.enqueue(encoder.encode(': heartbeat\n\n'))
+          return
+        }
+        let payload = ''
+        for (const event of batch) {
+          // 游标**先**推进：Kotlin 的 `cursor = event.id` 在过滤前，
+          // 于是不匹配的事件被跳过但不会被重放。
+          cursor = event.id
+          if (event.key !== key) continue
+          payload += `id: ${event.id}\ndata: ${JSON.stringify(event.data)}\n\n`
+        }
+        if (payload.length > 0) controller.enqueue(encoder.encode(payload))
+      }
+      // 首帧同步跑：Kotlin 进循环第一件事就是拉一批，不是先等 1 秒。
+      void tick()
+      // `tick()` 可能已经把流关掉（首帧就报错），那时**不能再装定时器** ——
+      // 装了就会对着已关闭的 controller 反复 `enqueue`。
+      if (!finished) timer = setInterval(() => void tick(), EVENT_STREAM_INTERVAL_MILLIS)
+    },
+    cancel() {
+      finished = true
+      stopTimer()
+    },
+  })
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      // 关掉三层缓冲：任何一层留着，事件都会被攒到连接结束才到前端。
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    },
+  })
 }
 
 /**

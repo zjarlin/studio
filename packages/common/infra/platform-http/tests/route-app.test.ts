@@ -5,6 +5,7 @@ import {
   defineRouteApp,
   isRawRouteResponse,
   NOT_HANDLED,
+  rawRouteResponse,
   receiveJsonBody,
   receiveTextBody,
   requirePrincipalOf,
@@ -582,6 +583,63 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     expect(response.headers.get("content-range")).toBe("bytes 0-4/9")
     expect(response.headers.get("content-type")).toBe("application/octet-stream")
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5]))
+  })
+
+  test("处理器自己包一层 rawRouteResponse 也原样送出（不靠「记得别包」维持）", async () => {
+    // 这一条钉的是**实测踩过的**失效：`rawRouteResponse()` 返回的是普通对象
+    // `{ __rawResponse: true, response }`，而 Elysia 对处理器的返回值只认
+    // `Response`，其余一律 `JSON.stringify`。`Response` 的字段全是不可枚举 getter，
+    // 于是序列化得到字面的 `{"__rawResponse":true,"response":{}}` —— 状态码变 200、
+    // 头全丢、body 变那 38 个字节，而 `handle()` 这一层仍诚实地说「这是 rawResponse」。
+    //
+    // 所以断言必须看**字节**。只看 `isRawRouteResponse(result)` 的用例在这里全绿，
+    // 客户端拿到的却是 `{}`（`/iot/*/assembly/thing/properties/{key}` 就是这么
+    // 静默走样了一整轮）。
+    const app = defineRouteApp("/infra/file", (elysia) =>
+      elysia
+        .get("/wrapped", () => rawRouteResponse(new Response("plain-wrapped", {
+          status: 200,
+          headers: { "content-type": "text/plain" },
+        })), { detail: { rawResponse: true } })
+        .get("/wrapped-204", () => rawRouteResponse(new Response(null, { status: 204 })), {
+          detail: { rawResponse: true },
+        })
+        .get("/wrapped-stream", () => rawRouteResponse(new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(": heartbeat\n\n"))
+            controller.close()
+          },
+        }), { headers: { "content-type": "text/event-stream; charset=utf-8" } })), {
+          detail: { rawResponse: true },
+        }),
+    )
+    const direct = async (path: string): Promise<Response> => {
+      const result = await app.handle({
+        request: new Request(`http://localhost/admin-api${path}`),
+        path,
+        query: new URLSearchParams(),
+        context: {},
+      })
+      expect(isRawRouteResponse(result)).toBe(true)
+      // 适配器拿到的就是这个 `Response`：它再往下就直送 `Bun.serve`。
+      return (result as { response: Response }).response
+    }
+    const plain = await direct("/infra/file/wrapped")
+    expect(plain.status).toBe(200)
+    expect(plain.headers.get("content-type")).toBe("text/plain")
+    expect(await plain.text()).toBe("plain-wrapped")
+
+    // 204 是另一条独立的形态：Elysia 的 `JSON.stringify(payload)` 会把
+    // 「无内容」改写成 200 + 那串对象，而适配器那条分支只认 `status`。
+    const noContent = await direct("/infra/file/wrapped-204")
+    expect(noContent.status).toBe(204)
+    expect(await noContent.text()).toBe("")
+
+    // 流端点：被 JSON 化时 `content-type` 会变 `application/json`，前端
+    // `EventSource` 直接报「Invalid content type」。
+    const stream = await direct("/infra/file/wrapped-stream")
+    expect(stream.headers.get("content-type")).toBe("text/event-stream; charset=utf-8")
+    expect(await stream.text()).toBe(": heartbeat\n\n")
   })
 
   test("rawResponse 端点抛错仍走错误通道：业务码被还原，不被当成字节返回", async () => {

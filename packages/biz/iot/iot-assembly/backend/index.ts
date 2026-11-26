@@ -5,11 +5,16 @@
  * 模型（含发布/删除）/驱动/连接清单/有效物模型、装配保存/停用/试读/设备操作，
  * 运行时 latest/status/history/history-page/statistics/buckets/events/operations，
  * 以及协议接入的 capabilities / 两类绑定分页 / 两份通用 schema。
- * `/thing/**` 的三条请求-响应子资源也已迁移：属性值直读/写入（`GET`/`PUT
- * /thing/properties/{key}`）与动作调用（`POST /thing/actions/{key}`）。
- * 仍缺 `GET /thing/events/{key}`：那是 **SSE 长连接**（Kotlin 里是 `delay(1000)` 的
- * 无限轮询 + `text/event-stream`），不是请求-响应，本轮没做 —— 缺口登记在
- * `docs/features/ts-backend-migration/migration-ledger.md` 的「部分移植缺口」。
+ * `/thing/**` 四条子资源都已迁移：属性值直读/写入（`GET`/`PUT
+ * /thing/properties/{key}`）、动作调用（`POST /thing/actions/{key}`）与事件流
+ * （`GET /thing/events/{key}`，`text/event-stream` + 每秒一批 + `: heartbeat`）。
+ * 这四条都声明 `detail.rawResponse`：响应体就是值/流本身，套上统一信封会让
+ * `0` / `false` / `""` 变成 `{"code":0,"data":0}`、让 SSE 的 `content-type`
+ * 变成 `application/json`（浏览器 `EventSource` 直接拒收）。
+ *
+ * 剩下的后台能力（历史压缩、聚合留存、OPC UA 证书、节点草稿拦截器、白皮书缺省值）
+ * 不走请求-响应，缺口逐条登记在 `docs/features/ts-backend-migration/migration-ledger.md`
+ * 的「部分移植缺口」。
  *
  * 同目录 `runtime/**` 另提供纯 TS 采集/控制 worker（驱动映射、地址转换、
  * plc4x-ts 会话、样本落库、指令领单与回写），由 `backend-ts/src/worker.ts`
