@@ -1,27 +1,48 @@
 /**
- * `/iot/scada-asset/pages/**` 的功能包后端入口。
+ * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 读侧四条端点与它们用到的实体、仓库、服务：
+ * 七条已实现端点与它们用到的实体、仓库、服务：
  *
- * - 发布页：`GET /pages/resolve`、`GET /pages/{code}`、`GET /pages/{code}/history`;
- * - 运行态：`GET /runtime`（画布轮询，`ScadaRuntimeService`）。
+ * | 端点 | 服务 |
+ * | --- | --- |
+ * | `GET /pages/resolve`、`GET /pages/{code}`、`GET /pages/{code}/history` | `ScadaPageService` |
+ * | `GET /runtime`（画布轮询） | `ScadaRuntimeService` |
+ * | `PUT /runtime`（运行配置提交） | `ScadaRuntimeService` |
+ * | `GET /state`（资产库状态） | `ScadaAssetService` |
+ * | `POST /delete-resource`（画布「删除资产」） | `ScadaAssetService` |
  *
- * 写侧（`POST /pages` 发布、`POST /pages/{code}/rollback`、`PUT /runtime` 配置提交）
- * 与资产库（`/symbols`、`/state`、`/drawings`、`/bundle`、点表、流程执行……）仍是
- * Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 36 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
+ * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
+ * `/restore-resource`、`/archived`、`/symbols`、`/bundle`、点表、流程执行……）
+ * 各自还有一份资产协议校验（`ScadaAssetValidation.kt` 的 1260 行）。
+ * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
  *
- * 为什么这一轮只搬读侧：首页正文打不开的根因就是「读侧没人实现」，而写侧依赖
- * `ScadaAssetStore.readState()` 的聚合修订与 `lockAggregate`（发布不可变 +
- * 状态修订乐观锁）。把写侧**半搬**过来会让「发布不可变」这条最重要的不变量
- * 看起来已经实现 —— 那比没搬更危险。
+ * 为什么 `PUT /runtime` 能单独先落：它不碰「发布不可变」，只需要租户聚合锁 +
+ * 一条带修订条件的 UPDATE（乐观锁），两样都已经在 `RuntimeSession` 里了。
+ * 它是前端 `scada-runtime` 的运行配置面板唯一缺的那条端点。
  */
 export {
   IotScadaAsset,
+  IotScadaAssetChange,
   IotScadaPageRelease,
   IotScadaState,
   IotScadaVariableLatest,
   SCADA_ASSET_ENTITIES,
 } from './entities.ts'
+export {
+  controlVariables,
+  dashboardScreens,
+  dashboardVariables,
+  drawingActionReferences,
+  drawingApis,
+  drawingVariables,
+  references,
+} from './asset-references.ts'
+export type { DrawingActionReference } from './asset-references.ts'
+export { AssetSession, ScadaAssetRepository } from './asset-repository.ts'
+export type { AssetAggregateDbConnection } from './asset-repository.ts'
+export { ScadaAssetService } from './asset-service.ts'
 export { ScadaPageRepository } from './page-repository.ts'
 export type { ScadaAssetDbConnection } from './page-repository.ts'
 export { ScadaPageService, drawingSymbols } from './page-service.ts'

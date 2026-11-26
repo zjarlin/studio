@@ -1,16 +1,17 @@
 /**
- * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条 + 运行态一条）。
+ * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条 + 运行态两条 +
+ * 资产库状态一条 + 删除资产一条）。
  *
  * ## 为什么这里直接是 Elysia
  *
- * 四条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
+ * 六条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
  * （`packages/common/infra/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
  * 端点是 `app.get(...)` 链式注册的，`routes` 由 `app.routes` 反查 —— 不再有
  * 「手抄一张端点表」的可能。适配器（`system-api` 的 `LegacyHttpApplication`）
  * 只剩信封、错误翻译、鉴权次序与 404/405 判定。
  *
  * 形态与 `PostController` / `AreaController` 一致：`@Single(ApiController)` +
- * `@inject` 两个服务 + 构造期建 `routeApp`，宿主只写
+ * `@inject` 三个服务 + 构造期建 `routeApp`，宿主只写
  * `root.di.useService(ScadaAssetController).routeApp`。
  *
  * ## 端点表与 Kotlin `IotScadaAssetController` 的对应
@@ -23,8 +24,10 @@
  * | `POST /pages` | `POST /pages` | **reserved**（发布，写侧未迁） |
  * | `POST /pages/{code}/rollback` | `POST /pages/:code/rollback` | **reserved** |
  * | `GET /runtime` | `GET /runtime` | 实现 |
- * | `PUT /runtime` | `PUT /runtime` | **reserved**（配置提交，写侧未迁） |
- * | `GET/PUT/POST /symbols…`、`/state`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/archived`、`/delete-resource`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `PUT /runtime` | `PUT /runtime` | 实现（配置提交，带聚合锁与乐观锁） |
+ * | `GET /state` | `GET /state` | 实现（删除的响应体就是它） |
+ * | `POST /delete-resource` | `POST /delete-resource` | 实现（画布「删除资产」） |
+ * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/changes`、`/history`、`/archived`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -43,12 +46,23 @@
 import {
   ApiController,
   defineRouteApp,
+  receiveJsonBody,
   requirePrincipalOf,
   type RouteApp,
+  type RouteSpec,
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import type { RouteSpec } from '@zjarlin/platform-http/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  LEGACY_BODY_SHAPE_ERROR,
+  legacyBodyBool,
+  legacyBodyId,
+  legacyBodyInt,
+  legacyBodyLong,
+  legacyBodyText,
+} from '@zjarlin/system-api/backend'
+import type { ScadaResourceDelete, ScadaRuntimeConfiguration } from '../shared/index.ts'
+import { ScadaAssetService } from './asset-service.ts'
 import { ScadaPageService } from './page-service.ts'
 import { ScadaRuntimeService } from './runtime-service.ts'
 
@@ -85,17 +99,10 @@ function segmentOf(request: Request, index: number): string {
 }
 
 /**
- * 发布页读侧三条 + 写侧两条 reserved。
- *
- * `resolve` 必须注册在 `:code` **之前**：Elysia 按注册顺序匹配，`/pages/:code`
- * 在前会把 `GET /pages/resolve` 当成 `code = "resolve"` 吃掉，于是首页跳转
- * 拿到的是一个「页面 resolve 尚未发布」的 404，而不是解析结果。
- */
-/**
  * `/iot/scada-asset` 的 Controller。
  *
  * 与 `PostController` / `AreaController` 同一个形态（`@Single(ApiController)` +
- * `@inject` 两个服务 + 构造期建 `routeApp`），所以宿主的组合根只需要
+ * `@inject` 三个服务 + 构造期建 `routeApp`），所以宿主的组合根只需要
  * `root.di.useService(ScadaAssetController).routeApp`，不再
  * `new ScadaPageService(new ScadaPageRepository(options.db))`。
  *
@@ -121,17 +128,18 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 四条已实现端点的路由树。
+   * 七条已实现端点的路由树。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
-   * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` 还是 `undefined`
-   * （`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
+   * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
+   * 还是 `undefined`（`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
    */
   readonly routeApp: RouteApp<HttpContext>
 
   constructor(
     @inject(ScadaPageService) private readonly pages: ScadaPageService,
     @inject(ScadaRuntimeService) private readonly runtime: ScadaRuntimeService,
+    @inject(ScadaAssetService) private readonly assets: ScadaAssetService,
   ) {
     super()
     this.routeApp = this.defineRoutes()
@@ -162,6 +170,37 @@ export class ScadaAssetController extends ApiController {
           .get('/runtime', ({ context }) => {
             requirePrincipalOf(context)
             return this.runtime.view(context)
+          })
+          // 资产库状态：画布打开工程、以及每次删除之后重绘目录树都读它。
+          // 同样只要求租户上下文（图元目录对普通查看者可见，否则画面画不出来）。
+          .get('/state', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.state(context)
+          })
+          // 删除资产（归档）：画布工程树的「删除」。
+          //
+          // 三条与 Kotlin 的对应都在**处理器里**而不是 service 里：
+          // `call.receive<ScadaResourceDelete>()` 是**严格 JSON 通道**
+          // （`Content-Type` 必须是 `application/json`、空体/`null`/非对象一律 400
+          // `请求体缺失、格式错误或 Content-Type 不受支持`），而 `id` 走
+          // `legacyBodyId()` —— 19 位雪花号过 `number` 会丢精度，它对非安全整数
+          // 直接给 400 `请求参数 id 格式错误`，比「静默查错行」好。
+          .post('/delete-resource', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.deleteResource(context, deleteInputOf(body))
+          })
+          // 运行配置提交：采集周期 / 历史开关 / 保留天数。
+          //
+          // 与删除同一条严格 JSON 通道（`call.receive<ScadaRuntimeConfiguration>()`），
+          // 但数字走 `legacyBodyLong()` / `legacyBodyInt()` 而不是 `typeof === 'number'`：
+          // Jackson 对 `Long` / `Int` 收 `"1000"` 这种字符串、对浮点**截断**
+          // （`1000.9` → `1000`），构造一条「TS 拒绝、JVM 通过」的差异只会让同一个
+          // 前端表单在两端表现不同。两个助手的边界（int32 / int64）与 Jackson 一致。
+          .put('/runtime', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.runtime.configure(context, runtimeConfigurationOf(body))
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -179,11 +218,86 @@ function searchParamOf(request: Request, name: string): string | null {
 }
 
 /**
+ * `POST /delete-resource` 的请求体 → `ScadaResourceDelete`。
+ *
+ * `id` 走 `legacyBodyId()`（Kotlin 的 `Long` 反序列化 + 19 位精度）：
+ *
+ * - 字符串按 bigint 范围校验后规范化（`"+2"` → `"2"`）；
+ * - 数字**必须**是安全整数 —— `{"id": 2120395162380152832}` 经 `JSON.parse`
+ *   已经是 `2120395162380152000`，指向一个不存在的行；
+ * - 缺键或 `null` 回 `null`，这里给 400（Kotlin 的 `ScadaResourceDelete.id` 是
+ *   非空 `String`，Jackson 对缺键抛 `ContentTransformationException` →
+ *   同一句「请求体缺失、格式错误或 Content-Type 不受支持」）。
+ *
+ * `expectedRevision` 只收字符串：Kotlin 侧它是 `String`，而 Jackson 的
+ * `String` 反序列化收数字（`3` → `"3"`）—— 本仓的 `legacyBodyText()` 做的就是
+ * 这件事，但它对「容器」抛的文案是 `请求体缺失…`，与缺键同一句，所以直接用它。
+ */
+function deleteInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceDelete {
+  const id = legacyBodyId(body.id)
+  if (id === null) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  if (expectedRevision === null || expectedRevision === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { id, expectedRevision }
+}
+
+/**
+ * `PUT /runtime` 的请求体 → `ScadaRuntimeConfiguration`。
+ *
+ * 五个字段全部**必填**：Kotlin 的 `ScadaRuntimeConfiguration` 是五个非空属性，
+ * Jackson 对缺键抛 `ContentTransformationException` → 同一句
+ * `请求体缺失、格式错误或 Content-Type 不受支持`。所以 `null` / `undefined`
+ * 一律按「形状不对」处理，**不**兜默认值 —— 一次漏传 `enabled` 被兜成 `false`
+ * 会让采集静默停掉，而用户以为自己只是改了周期。
+ *
+ * 数字走 `legacyBodyLong()` / `legacyBodyInt()` 而不是 `typeof raw === 'number'`：
+ * Jackson 对 `Long` / `Int` 收 `"1000"` 这种字符串、对浮点**截断**
+ * （`1000.9` → `1000`），两个助手逐条照抄了那张实测表。写死成「只收 number」
+ * 会让同一个 Avue 表单在 JVM 上通过、在 TS 上 400。
+ *
+ * `intervalMillis` 用 `Long` 那一条（Kotlin 是 `Long`）、`retentionDays` 用 `Int`
+ * 那一条（Kotlin 是 `Int`）：两者的边界不同（int32 / int64），越界都回同一句形状错误。
+ * `expectedRevision` 是 `String`，走 `legacyBodyText()` —— 它对数字/布尔转文本，
+ * 与 Jackson 的 `String` 反序列化同口径。
+ */
+function runtimeConfigurationOf(body: Readonly<Record<string, unknown>>): ScadaRuntimeConfiguration {
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  const enabled = legacyBodyBool(body, 'enabled')
+  const intervalMillis = legacyBodyLong(body, 'intervalMillis')
+  const historyEnabled = legacyBodyBool(body, 'historyEnabled')
+  const retentionDays = legacyBodyInt(body, 'retentionDays')
+  if (
+    expectedRevision === null || expectedRevision === undefined
+    || enabled === null || enabled === undefined
+    || intervalMillis === null || intervalMillis === undefined
+    || historyEnabled === null || historyEnabled === undefined
+    || retentionDays === null || retentionDays === undefined
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return {
+    expectedRevision,
+    enabled,
+    // `legacyBodyLong()` 交出的是十进制字符串（主键会到 19 位，不能过 `number`），
+    // 而周期最大 3600000 —— 转 `number` 只在这个已知的小范围里发生，
+    // 且紧接着就被 service 的区间校验挡住越界值。
+    intervalMillis: Number(intervalMillis),
+    historyEnabled,
+    retentionDays,
+  }
+}
+
+/**
  * 已注册、未实现的端点。
  *
  * 这张表**手写**是必须的：`defineRouteApp` 从 `app.routes` 反查实现，反查不到
- * 没实现的东西。每一条都在 `tests/route.test.ts` 里有一条「带令牌 404、匿名 401」
- * 的断言 —— 没有断言的 reserved 会变成「声明了、既没实现也没报错」。
+ * 没实现的东西。每一条都在 `tests/scada-di.test.ts`（本包）与
+ * `backend-ts/tests/contracts/scada-pages.test.ts`（协议层）里有「带令牌 404、
+ * 匿名 401」的断言 —— 没有断言的 reserved 会变成「声明了、既没实现也没报错」。
  *
  * 顺序照抄 `IotScadaAssetController.installEndpoints()`，方便与源码逐条对读。
  */
@@ -205,11 +319,14 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
   { method: 'GET', path: `${ROUTE_KEY}/symbols/changes` },
   { method: 'GET', path: `${ROUTE_KEY}/symbols/changes/:changeId` },
-  // 资产库状态与保存。
-  { method: 'GET', path: `${ROUTE_KEY}/state` },
+  // 资产库的保存与回收站。
+  //
+  // `GET /state` 与 `POST /delete-resource` 已实现（见上面的路由树），所以不在这张表里；
+  // 剩下的四条是同一族的写侧：`/drawings`（画面整批替换）、`/resource`（资产保存）、
+  // `/restore-resource`（恢复，要判「当前租户的同标识资产不能被旧内容覆盖」）、
+  // `/archived`（回收站，按类型分页）。
   { method: 'PUT', path: `${ROUTE_KEY}/drawings` },
   { method: 'PUT', path: `${ROUTE_KEY}/resource` },
-  { method: 'POST', path: `${ROUTE_KEY}/delete-resource` },
   { method: 'POST', path: `${ROUTE_KEY}/restore-resource` },
   { method: 'GET', path: `${ROUTE_KEY}/archived` },
   // 打包导出/导入。
@@ -233,9 +350,7 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 变更历史与版本。
   { method: 'GET', path: `${ROUTE_KEY}/changes` },
   { method: 'GET', path: `${ROUTE_KEY}/changes/:changeId` },
-  // 运行时配置与采样历史（`GET /runtime` 已实现，见上面；
-  // `PUT /runtime` 是写侧配置提交，依赖 `lockAggregate` 与乐观锁，本轮未迁）。
-  { method: 'PUT', path: `${ROUTE_KEY}/runtime` },
+  // 采样历史（`GET /runtime` 与 `PUT /runtime` 已实现，见上面的路由树）。
   { method: 'GET', path: `${ROUTE_KEY}/history` },
   // 流程。
   { method: 'GET', path: `${ROUTE_KEY}/flows` },

@@ -1,11 +1,19 @@
 /**
- * 组态发布页与资产的实体声明。
+ * 组态发布页、资产库与变更历史的实体声明。
  *
- * 两张表都由 Kotlin `iot-scada` 的迁移建出来（`V20261113_234500__scada_page_release.sql`
- * 与 `V20261011_230000__scada_project_assets.sql`，`project_id` 已被
- * `V20261111_180000__retire_project_dimension.sql` 摘掉）。这里**只声明列映射**，
- * 不声明索引与外键 —— 本仓的 DDL 归迁移引擎，`synchronize` 永远是 `false`，
- * 声明了也不生效，只会让人误以为「改实体就改了库」。
+ * 五张表都由 Kotlin `iot-scada` / `iot-contracts` 的迁移建出来：
+ *
+ * | 表 | 建表迁移 |
+ * | --- | --- |
+ * | `iot_scada_page_release` | `V20261113_234500__scada_page_release.sql` |
+ * | `iot_scada_asset` | `V20261011_230000__scada_project_assets.sql` |
+ * | `iot_scada_state` | 同上，后经 `V20261011_234000` / `V20261111_180000` 两次改形 |
+ * | `iot_scada_variable_latest` | `V20261012_140000__scada_variable_alarm.sql` |
+ * | `iot_scada_asset_change` | `V20261013_140000` + 两条补列 + `V20261111_180000` 摘列 |
+ *
+ * `project_id` 已被 `V20261111_180000__retire_project_dimension.sql` 从上述各表摘掉。
+ * 这里**只声明列映射**，不声明索引与外键 —— 本仓的 DDL 归迁移引擎，`synchronize`
+ * 永远是 `false`，声明了也不生效，只会让人误以为「改实体就改了库」。
  *
  * `content` / `payload` 声明成 `varchar` 而不是 `simple-json`：与
  * `SystemRole.data_scope_dept_ids` 同一条实测理由 —— `simple-json` 会在写入前
@@ -136,10 +144,55 @@ export const IotScadaVariableLatest = defineEntity(
   },
 )
 
+/**
+ * `iot_scada_asset_change` —— 资产变更历史（追加式审计）。
+ *
+ * 列序与形状取自三条迁移的**最终**结果：
+ *
+ * | 迁移 | 变化 |
+ * | --- | --- |
+ * | `V20261013_140000__scada_asset_change_history.sql` | 建表（含 `project_id`） |
+ * | `V20261013_180000__scada_asset_change_digest.sql` | 补 `digest` / `content_bytes` |
+ * | `V20261014_200000__scada_asset_change_snapshot.sql` | 补 `content_snapshot` |
+ * | `V20261111_180000__retire_project_dimension.sql` | **摘掉 `project_id`** |
+ *
+ * 所以这里**没有** `projectId`：声明一个已被删掉的列会让 `INSERT` 生成
+ * `insert into iot_scada_asset_change (… project_id …)`，而两种方言的报错都是
+ * 驱动层的 `no such column` / `42703`，看不出根因是「实体比表老一版」。
+ *
+ * `changedAt` 声明成 `varchar` 而不是时间类型：写入侧用的是 SQL 的
+ * `CURRENT_TIMESTAMP`（SQLite 给 `'2026-11-26 08:21:17'` 文本、PostgreSQL 给
+ * `timestamptz`），本包只**写不读**，让驱动去解释时间类型只会给两种方言两种形状。
+ *
+ * `action` 声明成 `varchar`（不是枚举）：CHECK 约束
+ * `action IN ('CREATE','UPDATE','DELETE')` 在库里，本包只发这三个值。
+ */
+export const IotScadaAssetChange = defineEntity(
+  'IotScadaAssetChange',
+  'iot_scada_asset_change',
+  [],
+  {
+    id: { type: 'bigint', primary: true },
+    assetId: { type: 'bigint' },
+    tenantId: { type: 'bigint' },
+    code: { type: 'varchar' },
+    name: { type: 'varchar' },
+    kind: { type: 'varchar' },
+    action: { type: 'varchar' },
+    revision: { type: 'bigint' },
+    operatorId: { type: 'bigint', nullable: true },
+    changedAt: { type: 'varchar' },
+    digest: { type: 'varchar', nullable: true },
+    contentBytes: { type: 'integer', nullable: true },
+    contentSnapshot: { type: 'varchar', nullable: true },
+  },
+)
+
 /** 本包要注册进连接的实体。宿主把它拼进自己的 `setEntities` 列表。 */
 export const SCADA_ASSET_ENTITIES = [
   IotScadaPageRelease,
   IotScadaAsset,
   IotScadaState,
   IotScadaVariableLatest,
+  IotScadaAssetChange,
 ] as const

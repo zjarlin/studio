@@ -168,3 +168,68 @@ export interface ScadaRuntimeView {
   readonly values: readonly ScadaVariableReading[]
   readonly errors: readonly string[]
 }
+
+/**
+ * 资产库的完整状态：`GET /iot/scada-asset/state` 的响应，也是每次写操作的返回值。
+ *
+ * 与 Kotlin `ScadaAssetState` 逐字同形（`ScadaAssetModels.kt:14`）：
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `initialized` | `iot_scada_state` 里有没有本租户那一行 |
+ * | `revision` | **聚合修订**：一套画布 + 全部资产的乐观锁基准，不是任何单个资产的修订 |
+ * | `assets` | 本租户的非图元资产 + 全局图元目录（两次查询拼起来，见仓库注释） |
+ * | `layout` | 画布的目录树 / 起始页等前端布局，存储层只保证原样往返 |
+ *
+ * `initialized` 与「`assets` 为空」是**两件事**：新租户第一次进工程时
+ * `initialized=false` 且 `assets` 只有全局图元，前端据此给「创建第一张画面」的引导
+ * 而不是一个空列表。
+ *
+ * `assets` 的顺序会进响应（`ORDER BY kind,name,id` 之后追加图元），前端按它渲染
+ * 目录树 —— 所以这不是「随便一个集合」，换成 `Set` 或重新排序都会改变可见行为。
+ */
+export interface ScadaAssetState {
+  readonly initialized: boolean
+  readonly revision: string
+  readonly assets: readonly ScadaAssetView[]
+  readonly layout: Record<string, unknown>
+}
+
+/**
+ * `PUT /iot/scada-asset/runtime` 的请求体（Kotlin `ScadaRuntimeConfiguration` 逐字同形）。
+ *
+ * 五个字段都是**必填**：Kotlin 的数据类是五个非空属性，Jackson 对缺键抛
+ * `ContentTransformationException` → 400 `请求体缺失、格式错误或 Content-Type 不受支持`。
+ * 所以 TS 侧不允许任何一个字段缺省 —— 「不传 enabled 就当 false」会让一次漏传的
+ * 提交静默停掉采集。
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `expectedRevision` | **聚合修订**的乐观锁基准，十进制字符串（`bigint` 的精确投影） |
+ * | `enabled` | 采集总开关；关掉之后运行态视图是 `DISABLED` 且读数一律置空 |
+ * | `intervalMillis` | 采集周期，**1000…3600000**（越界是 400，不是「夹到边界」） |
+ * | `historyEnabled` | 是否落历史采样；关掉只影响历史查询，不影响最新值 |
+ * | `retentionDays` | 历史保留天数，**1…365**（同上，越界 400） |
+ *
+ * `expectedRevision` 用字符串而不是 `number`：聚合修订是 `BIGINT`，转 double 之后
+ * 19 位修订号会丢精度，而乐观锁判据的失效方式是「永远相等」（静默失效）。
+ */
+export interface ScadaRuntimeConfiguration {
+  readonly expectedRevision: string
+  readonly enabled: boolean
+  readonly intervalMillis: number
+  readonly historyEnabled: boolean
+  readonly retentionDays: number
+}
+
+/**
+ * `POST /iot/scada-asset/delete-resource` 的请求体（Kotlin `ScadaResourceDelete`）。
+ *
+ * `id` 是**十进制字符串**：19 位雪花号过 `number` 会丢精度（`legacyBodyId()` 对
+ * 非安全整数直接给 400，而不是静默查错行）。`expectedRevision` 是资产自己的修订，
+ * 不是聚合修订 —— 删的是一个资产，冲突判定也只在它身上。
+ */
+export interface ScadaResourceDelete {
+  readonly id: string
+  readonly expectedRevision: string
+}

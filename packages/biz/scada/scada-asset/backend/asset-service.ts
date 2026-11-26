@@ -1,0 +1,320 @@
+/**
+ * 资产库的读写语义：`GET /iot/scada-asset/state` 与
+ * `POST /iot/scada-asset/delete-resource`。
+ *
+ * 与 Kotlin `ScadaAssetStore` 的对应关系：
+ *
+ * | Kotlin | 这里 |
+ * | --- | --- |
+ * | `state()`（`ScadaAssetStore.kt:24`） | {@link ScadaAssetService.state} |
+ * | `deleteResource()`（`:840`） | {@link ScadaAssetService.deleteResource} |
+ * | `authorize(write)`（`:974`） | 私有 `authorizeWrite` |
+ * | `lockedState()` / `readState()` | 私有同名方法（`symbolState()` 见下，本轮未搬） |
+ * | `archive()` / `recordChange()` / `advance()` | 仓库的 `archiveAsset` / `recordChange` / `advance` |
+ *
+ * ## 为什么这一轮只搬两条端点
+ *
+ * 「删除资产」是画布上唯一一条会删数据的入口（画面删除走 `PUT /drawings` 的整批
+ * 替换），它 404 的直接后果是一个真实故障：在工程树里点「删除」得到
+ * `请求地址不存在`。所以它先迁。
+ *
+ * 同一轮顺带补 `GET /state`：删除的响应体就是它，而前端删完立刻用这份新状态重绘
+ * 目录树。只实现删除会让每次删除之后再多一条 404。
+ *
+ * `restore-resource` 与 `archived` 仍是 `reserved`：恢复要判「当前租户的同标识资产
+ * 不能被旧内容覆盖」以及依赖变化，回收站要按类型分页，各自还要一份新的校验；
+ * 塞进这一轮会让 review 无法只验证「删除」这一件事。
+ *
+ * 同理没做 `symbolsOnly` 那一支（Kotlin 的 `DELETE /symbols` / `POST /symbols/delete`）：
+ * 它与本端点的差别在**入参与锁**（不要租户上下文、返回图元快照），
+ * 不是同一个请求能走到的地方。所以 `authorizeSymbolWrite()`（`:175`，文案
+ * 「需要图元菜单权限」）与 `symbolState()` 这一轮**都没有** TS 对应物 ——
+ * 写了但没人调用等于给下一个改这块的人一个假的「已经搬过」的信号。
+ *
+ * ## 与 Kotlin 的两处有意偏离
+ *
+ * 1. **聚合锁分方言**：SQLite 上什么都不做，与
+ *    `AssemblySqlDialect.kt:57` 的 `if (!sqlite)` 一致（桌面宿主是单连接单实例）。
+ * 2. **`content` 的 JSON 序列化在数字形态上可能与 Jackson 不同**
+ *    （Jackson 保留 `1.0`，`JSON.stringify` 给 `1`）。影响只落在 `content_snapshot`
+ *    的字节与 `digest` 上，不影响任何判定 —— 台账已记账。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { legacyIdGenerator } from '@zjarlin/system-api/backend'
+import {
+  platformError,
+  type HttpContext,
+  userIdOf,
+  visitTenantIdOf,
+} from '@zjarlin/platform-http/shared'
+import type {
+  ScadaAssetState,
+  ScadaAssetView,
+  ScadaResourceDelete,
+} from '../shared/index.ts'
+import { references } from './asset-references.ts'
+import { ScadaAssetRepository, type AssetSession } from './asset-repository.ts'
+
+/** 通配权限码。 */
+const WILDCARD_PERMISSION = '*:*'
+/** 工程级权限码：能进工程就等于能改本租户的全部资产。 */
+const ENGINEERING_PERMISSION = 'scada:engineering:access'
+/** 项目图元的前缀；内置图库（随迁移种入）只读。 */
+const CUSTOM_SYMBOL_PREFIX = 'custom_'
+/** 图元目录的聚合锁键（Kotlin `lockAggregate("iot.scada:symbols")`）。 */
+const SYMBOL_LOCK_KEY = 'iot.scada:symbols'
+
+const utf8 = new TextEncoder()
+
+/**
+ * 资产库服务。
+ *
+ * `@Single()` + `@inject(ScadaAssetRepository)`，与 `ScadaPageService` /
+ * `ScadaRuntimeService` 同形：路由层从容器取同一个实例，宿主不手工拼装。
+ */
+@Single()
+export class ScadaAssetService {
+  constructor(@inject(ScadaAssetRepository) private readonly repository: ScadaAssetRepository) {}
+
+  /**
+   * 资产库状态（`GET /state`）。
+   *
+   * 权限只有一道：**要租户上下文**，不要求工程权限。理由是图元目录对所有登录用户
+   * 可见 —— 内置图元已经是库里的真实资产，图纸按 code 引用它们，普通查看者拿不到
+   * 就等于画面画不出来（Kotlin `state()` 的注释写着同一条）。读与写的差别留在
+   * 删除/保存那几条路径上。
+   */
+  async state(context: HttpContext): Promise<ScadaAssetState> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      // 读侧也取一次聚合锁（Kotlin `state()` 的 `lockAggregate(lockKey())`）：
+      // 不加的话「读到的资产集 + revision」可能来自两个不同的提交之间。
+      await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+      return this.readState(session, tenantId)
+    })
+  }
+
+  /**
+   * 删除（归档）一个资产。
+   *
+   * 判定次序**不能换**，每一步的实际后果都不同：
+   *
+   * 1. **权限**先于一切：没有工程权限时，不能让人靠错误码把「这个 id 存不存在」探出来。
+   * 2. **取快照**在聚合锁之后：两个并发删除都读到 `revision=3` 时，后者应当在下一条
+   *    409，而不是也去归档一次（那会让变更历史里出现两条 `revision=4` 的 DELETE）。
+   * 3. **`kind != 'SCREEN'` 的 404**：画面删除是 `PUT /drawings` 的整批替换，
+   *    按 id 删画面必须回「资产不存在」，否则 `layout.start` 会留下一个悬空引用。
+   * 4. **修订比对在引用判定之前**：一个过期的删除请求不该因为「恰好还有引用」而
+   *    得到 409「资产仍被引用」—— 那句话会让用户去清理一组其实已经清过的引用。
+   * 5. **引用判定**的候选集按 kind 分叉（见下面的注释）。
+   * 6. **归档 + 变更历史**同生共死，然后 `advance()` 推进聚合修订让运行态重算。
+   *
+   * 返回**整个**新状态而不是 `void`：前端删完立刻要用新的 `revision` 与 `assets`
+   * 重绘目录树。让前端再发一次 `GET /state` 会多一次往返，且中间那一刻可能有人
+   * 又改了东西 —— 两次响应互相矛盾。
+   */
+  async deleteResource(context: HttpContext, input: ScadaResourceDelete): Promise<ScadaAssetState> {
+    authorizeWrite(context)
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      // 画面不走这条端点（见上），与 Kotlin 的 `it.kind != "SCREEN"` 逐字一致。
+      const existing = previous.assets.find(
+        (asset) => asset.id === input.id && asset.kind !== 'SCREEN',
+      )
+      if (existing === undefined) {
+        throw platformError('notFound', '资产不存在')
+      }
+      if (existing.kind === 'SYMBOL') {
+        requireWritableSymbolCode(existing.code)
+      }
+      requireRevision(input.expectedRevision, existing.revision)
+      // 引用候选集按 kind 分叉：删图元要看**全库**（任何租户的图纸都可能按 code
+      // 引用它），删租户资产只看本租户快照 —— 租户资产的引用都落在同租户的图纸
+      // 与流程里，而快照本身就带着全局图元目录。
+      const candidates = existing.kind === 'SYMBOL'
+        ? await this.repository.allLiveAssets(session)
+        : previous.assets
+      const users = candidates.filter(
+        (asset) => asset.id !== existing.id && references(asset, existing),
+      )
+      if (users.length > 0) {
+        // 图元被引用时只报条数：全库的资产名会把别的租户的业务命名漏出去。
+        const detail = existing.kind === 'SYMBOL'
+          ? `${users.length} 项`
+          : users.map((asset) => asset.name).join(', ')
+        throw platformError('conflict', `资产仍被引用：${detail}`)
+      }
+      await this.archive(session, existing, tenantId, operatorId)
+      await this.repository.advance(session, tenantId)
+      return this.readState(session, tenantId)
+    })
+  }
+
+  /**
+   * 租户快照 `readState()`：状态行 + 非图元资产 + 全局图元目录。
+   *
+   * 两段拼接的顺序会进响应（前端按它渲染目录树），所以「非图元在前、图元在后」
+   * 不是随意选择 —— 与 Kotlin 的 `rows(...) + readSymbols(...)` 同序。
+   */
+  private async readState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+    const state = await this.repository.stateOf(session, tenantId)
+    const assets = [
+      ...await this.repository.assetsOf(session, tenantId),
+      ...await this.repository.symbols(session),
+    ]
+    return {
+      initialized: state !== null,
+      revision: state?.revision ?? '0',
+      assets,
+      layout: state?.layout ?? {},
+    }
+  }
+
+  /**
+   * 写侧快照 `lockedState()`：三件必须按序做的事。
+   *
+   * 1. 先锁**图元目录**（`iot.scada:symbols`）再锁**本租户**（`iot.scada:<tenant>`）：
+   *    次序与 Kotlin 一致，反过来会让两个并发事务互相等对方。
+   * 2. `INSERT … ON CONFLICT DO NOTHING` 保证状态行存在：`advance()` 是一句裸
+   *    `UPDATE`，行不存在时它命中 0 行、`revision` 悄悄不前进，于是前端拿到的
+   *    `revision` 与库里的资产对不上。
+   * 3. 然后才读快照 —— 读在插入之前会让第一次的 `initialized` 变成 `false`。
+   */
+  private async lockedState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+    await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+    await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+    await this.repository.ensureStateRow(session, tenantId)
+    return this.readState(session, tenantId)
+  }
+
+  /**
+   * `archive()`：归档资产并追加一条 `DELETE` 变更历史。
+   *
+   * 两条语句必须同事务（由 {@link ScadaAssetRepository.transact} 保证）：
+   * 只归档不记录会让审计断链，只记录不归档会让「历史说删了、资产还在」。
+   *
+   * 历史行的 `revision` 是**归档后**的修订（`existing.revision + 1`）—— 与资产行
+   * 那句 `revision = revision + 1` 的结果必然相等，不是另算一次。
+   *
+   * `tenant_id` 在图元上记 `0`（全局目录），与 Kotlin
+   * `if (kind == "SYMBOL") 0L else tenant()` 一致：图元不属于任何业务租户，
+   * 记成当前租户会让「谁删的」与「它属于谁」两件事混在一列里。
+   */
+  private async archive(
+    session: AssetSession,
+    asset: ScadaAssetView,
+    tenantId: number,
+    operatorId: number | null,
+  ): Promise<void> {
+    await this.repository.archiveAsset(session, asset.id)
+    const json = JSON.stringify(asset.content)
+    const bytes = utf8.encode(json)
+    // 摘要只对**内容**计算（不含名称），于是「改名」与「改内容」可以区分；
+    // 取前 16 位是因为这一列是 `VARCHAR(32)`，且它只用于两两对比同一份内容。
+    const digest = await sha256Hex(bytes)
+    await session.recordChange({
+      id: legacyIdGenerator.next(),
+      assetId: asset.id,
+      tenantId: asset.kind === 'SYMBOL' ? 0 : tenantId,
+      code: asset.code,
+      name: asset.name,
+      kind: asset.kind,
+      action: 'DELETE',
+      // `BigInt` 而不是 `Number`：修订号是 `bigint` 的十进制投影，转 double 会丢精度，
+      // 而这里算错的表现是「历史行的修订与资产行差一」。
+      revision: String(BigInt(asset.revision || '0') + 1n),
+      operatorId,
+      digest: digest.slice(0, 16),
+      contentBytes: bytes.length,
+      contentSnapshot: json,
+    })
+  }
+}
+
+/** `iot.scada:<tenant>` —— 每个租户一把聚合锁。 */
+function tenantLockKey(tenantId: number): string {
+  return `iot.scada:${tenantId}`
+}
+
+/**
+ * 写侧权限：只有通配码与工程码（Kotlin `authorize(write = true)`）。
+ *
+ * 三句话的次序照抄：
+ * 1. 先 `tenant()` —— 缺租户是 403「资产需要明确的租户上下文」；
+ * 2. 再取主体 —— **没有主体也是 403**（Kotlin `?: throw AuthorizationException()`），
+ *    不是「一个权限都没有」。区别在于缺主体时 `permissionsOf` 会把「会话坏了」
+ *    伪装成「权限不够」，排查方向完全不同；
+ * 3. 最后判两个权限码。
+ */
+function authorizeWrite(context: HttpContext): void {
+  requireTenant(context)
+  const principal = context.principal
+  if (principal === undefined || principal === null) {
+    throw platformError('authorization')
+  }
+  const permissions = principal.permissions
+  if (
+    !permissions.includes(WILDCARD_PERMISSION)
+    && !permissions.includes(ENGINEERING_PERMISSION)
+  ) {
+    throw platformError('authorization', '需要工程权限')
+  }
+}
+
+/**
+ * 内置图元的只读判定（Kotlin `requireWritableSymbolCode`）。
+ *
+ * 内置图元（不带 `custom_` 前缀的那些）是随迁移种入的只读图库：可以查看、引用、
+ * 复制，但不允许原地改写或归档 —— 否则升级迁移的幂等判定就再也对不上了。
+ * 用户要改就先「复制为项目图元」，那也是前端那条路径的文案所指。
+ */
+function requireWritableSymbolCode(code: string): void {
+  if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
+    throw platformError('validation', '内置图库图元只读，请复制为项目图元后再修改')
+  }
+}
+
+/**
+ * 乐观锁（Kotlin `requireRevision`）：比的是**字符串**。
+ *
+ * `revision` 是 `bigint` 的十进制投影，两侧都在字符串域里 —— 转 `number` 会让
+ * 19 位修订号（理论上可到）丢精度，而这条判据的失效方式是「永远相等」，
+ * 也就是乐观锁静默失效。
+ */
+function requireRevision(expected: string, actual: string): void {
+  if (expected !== actual) {
+    throw platformError('conflict', '资产已被其他成员修改，请保留草稿并重新加载')
+  }
+}
+
+/**
+ * 租户上下文：`visitTenantId` 优先，缺了就是 403（Kotlin 同一句文案）。
+ *
+ * Kotlin 的 `tenant()` 返回 `Long`，所以本包所有租户号都用 `number`（平台主键远小于
+ * 2^53，`LoginPrincipal.userId` 也是 `number`）。
+ */
+function requireTenant(context: HttpContext): number {
+  const tenantId = visitTenantIdOf(context)
+  if (tenantId === null) {
+    throw platformError('authorization', '资产需要明确的租户上下文')
+  }
+  return tenantId
+}
+
+/**
+ * SHA-256 的十六进制小写串。
+ *
+ * 用 `crypto.subtle` 而不是 `node:crypto`：本包的后端半边也要能在浏览器验收夹具里
+ * 跑，而 `node:crypto` 在浏览器产物里会被换成 `createHash` 恒为 undefined 的
+ * polyfill（`system-user/backend/catalog.ts` 的文件头记着那条实测）。
+ */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer)
+  let out = ''
+  for (const byte of new Uint8Array(digest)) {
+    out += byte.toString(16).padStart(2, '0')
+  }
+  return out
+}

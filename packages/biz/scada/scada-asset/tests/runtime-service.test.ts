@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
+import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { httpContext, isPlatformError, principal } from '@zjarlin/platform-http/shared'
 import {
   ScadaRuntimeRepository,
@@ -10,7 +11,9 @@ import {
   insertAsset,
   insertLatest,
   insertState,
+  openScadaPostgres,
   openScadaSqlite,
+  query,
   screenAsset,
   variableAsset,
   type ScadaDatabase,
@@ -368,5 +371,312 @@ describe('view：BIGINT 精度', () => {
     expect(view.values).toHaveLength(1)
     expect(view.values[0]!.id).toBe(id)
     expect(view.values[0]!.value).toBe(3.5)
+  })
+})
+
+/**
+ * `PUT /runtime`（配置提交）的用例。
+ *
+ * 这一组守的是「乐观锁真的锁住了」与「判定次序不换」两件事 —— 它们都不会在
+ * 一次串行调用里暴露：把 `revision=revision+1` 写成「先读 3 再写 4」、
+ * 把 `expectedRevision` 的比对去掉、或者把区间校验挪到事务外面，成功路径
+ * **一条都不会变红**。所以每条用例都改成断言「失败时库里的值没变」
+ * 或「成功时修订确实前进 1」。
+ */
+describe('configure：提交运行配置', () => {
+  /** 一条有工程权限的上下文；`configure` 要求 `*:*` 或 `scada:engineering:access`。 */
+  const ENGINEER = httpContext(
+    principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }),
+  )
+
+  const VALID = {
+    expectedRevision: '3',
+    enabled: true,
+    intervalMillis: 5000,
+    historyEnabled: false,
+    retentionDays: 7,
+  } as const
+
+  /** 库里那一行的原始值（用 `?` 占位符，夹具负责翻译风格）。 */
+  async function stateRow(db: Db): Promise<Record<string, unknown> | undefined> {
+    const result = await query(
+      db,
+      `SELECT revision, enabled, interval_millis, history_enabled, retention_days,
+              next_run_at, run_token, lease_until, last_error
+         FROM iot_scada_state WHERE tenant_id = ?`,
+      [TENANT],
+    )
+    return result.rows[0]
+  }
+
+  test('修订对得上：配置落库、revision 前进 1，响应就是新的视图', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, {
+      tenantId: TENANT, revision: 3, enabled: false, intervalMillis: 1000,
+      historyEnabled: true, retentionDays: 30, lastRunAt: 1_000_000,
+    })
+
+    const view = await runtime.configure(ENGINEER, VALID)
+
+    expect(view.revision).toBe('4')
+    expect(view.enabled).toBe(true)
+    expect(view.intervalMillis).toBe(5000)
+    expect(view.historyEnabled).toBe(false)
+    expect(view.retentionDays).toBe(7)
+    // 返回的是「提交之后」的视图，不是「提交之后重新发一次 GET」：
+    // Kotlin `configure()` 结尾就是 `return view()`。
+    expect(view.status).toBe('WAITING')
+  })
+
+  test('三列被清：next_run_at / run_token / lease_until 归零，last_error 置 NULL', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 3, lastError: '上一轮失败' })
+    // 先把租约与错误写进去 —— `insertState` 只填了 `last_error`。
+    await query(
+      db,
+      `UPDATE iot_scada_state SET next_run_at = ?, run_token = ?, lease_until = ?
+        WHERE tenant_id = ?`,
+      [999_000, 'token-abc', 999_000, TENANT],
+    )
+
+    await runtime.configure(ENGINEER, VALID)
+
+    const row = await stateRow(db)
+    expect(Number(row?.next_run_at)).toBe(0)
+    expect(row?.run_token).toBeNull()
+    expect(Number(row?.lease_until)).toBe(0)
+    expect(row?.last_error).toBeNull()
+  })
+
+  test('过期修订 → 409，且库里的配置一个字节都没动', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, {
+      tenantId: TENANT, revision: 5, enabled: false, intervalMillis: 1000, retentionDays: 30,
+    })
+
+    await expectPlatformError(
+      runtime.configure(ENGINEER, { ...VALID, expectedRevision: '3' }),
+      'conflict',
+      '运行配置已被修改，请重新加载后保存',
+    )
+
+    const row = await stateRow(db)
+    // 「先读出 revision 再比对」的写法在这条用例上也会红：它读到 5 之后
+    // 直接抛错，但**并发**场景下两个提交都读到 5 就都能过。所以这里还要求
+    // `revision` 没被推进 —— 只看错误码分不出「预检拦下」与「UPDATE 命中 0 行」。
+    expect(Number(row?.revision)).toBe(5)
+    expect(Number(row?.interval_millis)).toBe(1000)
+    expect(Boolean(row?.enabled)).toBe(false)
+  })
+
+  test('expectedRevision 不是数字 → 当成 -1 → 409（Kotlin toLongOrNull() ?: -1）', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 0 })
+
+    await expectPlatformError(
+      runtime.configure(ENGINEER, { ...VALID, expectedRevision: 'abc' }),
+      'conflict',
+      '运行配置已被修改，请重新加载后保存',
+    )
+    // **不是 400**：Kotlin 把解不出来的字符串当 -1，于是它走的是「修订对不上」
+    // 那条 409。换成 400 会让前端把「有人先改了」显示成「表单填错了」。
+    expect(Number((await stateRow(db))?.revision)).toBe(0)
+  })
+
+  test('首次配置（库里没有状态行）：先建行再改，expectedRevision=0 就能成功', async () => {
+    const { db, runtime } = await harness()
+
+    const view = await runtime.configure(ENGINEER, { ...VALID, expectedRevision: '0' })
+
+    // `revision` 从 0 变成 1：这条断言同时证明 `ensureStateRow()` 跑在 UPDATE 之前 ——
+    // 顺序反过来时那句 UPDATE 命中 0 行，于是这里会拿到 409 而不是 '1'。
+    expect(view.revision).toBe('1')
+    expect(view.enabled).toBe(true)
+    const row = await stateRow(db)
+    expect(row?.revision).toBeDefined()
+  })
+
+  test('周期越界（999 / 3600001）→ 400，文案是 Kotlin 那一句', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 3 })
+
+    for (const intervalMillis of [999, 3_600_001, 0, -1]) {
+      await expectPlatformError(
+        runtime.configure(ENGINEER, { ...VALID, intervalMillis }),
+        'validation',
+        '运行周期须为 1 秒至 1 小时，历史保留须为 1 至 365 天',
+      )
+    }
+    // 区间校验在**事务之外**：一条必然失败的请求不该先拿一次聚合锁。
+    expect(Number((await stateRow(db))?.revision)).toBe(3)
+  })
+
+  test('保留天数越界（0 / 366）→ 400，同一句文案', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 3 })
+
+    for (const retentionDays of [0, 366, -1]) {
+      await expectPlatformError(
+        runtime.configure(ENGINEER, { ...VALID, retentionDays }),
+        'validation',
+        '运行周期须为 1 秒至 1 小时，历史保留须为 1 至 365 天',
+      )
+    }
+    expect(Number((await stateRow(db))?.revision)).toBe(3)
+  })
+
+  test('边界值合法：周期 1000 / 3600000、保留 1 / 365 都能提交', async () => {
+    const { db, runtime } = await harness()
+
+    const lower = await runtime.configure(ENGINEER, {
+      ...VALID, expectedRevision: '0', intervalMillis: 1000, retentionDays: 1,
+    })
+    expect(lower.intervalMillis).toBe(1000)
+    expect(lower.retentionDays).toBe(1)
+
+    const upper = await runtime.configure(ENGINEER, {
+      ...VALID, expectedRevision: lower.revision, intervalMillis: 3_600_000, retentionDays: 365,
+    })
+    expect(upper.intervalMillis).toBe(3_600_000)
+    expect(upper.retentionDays).toBe(365)
+    expect(upper.revision).toBe(String(Number(lower.revision) + 1))
+    expect(db).toBeDefined()
+  })
+
+  test('没有工程权限 → 403「需要工程权限」，且不写库', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 3 })
+
+    await expectPlatformError(
+      runtime.configure(VIEWER, VALID),
+      'authorization',
+      '需要工程权限',
+    )
+    // 权限判在**最前面**：否则没有工程权限的人能靠 409/200 的差别把
+    // 「当前聚合修订是多少」摸出来。
+    expect(Number((await stateRow(db))?.revision)).toBe(3)
+  })
+
+  test('没有租户上下文 → 403「运行态需要租户上下文」', async () => {
+    const { runtime } = await harness()
+    const withoutTenant = httpContext(
+      principal({ userId: 1, tenantId: null, permissions: ['scada:engineering:access'] }),
+    )
+    await expectPlatformError(
+      runtime.configure(withoutTenant, VALID),
+      'authorization',
+      '运行态需要租户上下文',
+    )
+  })
+
+  test('通配权限 *:* 也能提交（与工程码等价）', async () => {
+    const { runtime } = await harness()
+    const wildcard = httpContext(
+      principal({ userId: 1, tenantId: TENANT, permissions: ['*:*'] }),
+    )
+    const view = await runtime.configure(wildcard, { ...VALID, expectedRevision: '0' })
+    expect(view.revision).toBe('1')
+  })
+
+  test('租户隔离：别的租户的行不会被改', async () => {
+    const { db, runtime } = await harness()
+    await insertState(db, { tenantId: OTHER_TENANT, revision: 3, intervalMillis: 1000 })
+    await insertState(db, { tenantId: TENANT, revision: 3, intervalMillis: 1000 })
+
+    await runtime.configure(ENGINEER, VALID)
+
+    const other = await query(
+      db,
+      `SELECT revision, interval_millis FROM iot_scada_state WHERE tenant_id = ?`,
+      [OTHER_TENANT],
+    )
+    expect(Number(other.rows[0]?.revision)).toBe(3)
+    expect(Number(other.rows[0]?.interval_millis)).toBe(1000)
+  })
+
+  test('expectedRevision 两侧空白与正号都归一（toLongOrNull 自己 trim）', async () => {
+    const { runtime } = await harness()
+    const view = await runtime.configure(ENGINEER, { ...VALID, expectedRevision: ' +0 ' })
+    expect(view.revision).toBe('1')
+  })
+})
+
+/**
+ * `lockAggregate()` 的 PostgreSQL 真库用例。
+ *
+ * 这一组**默认跳过**（`TS_PG_URL` 未设时 `describe.skip`）：本包要在 Mac、CI、
+ * 嵌入式交付里都能 `bun test` 通过，只有显式给了连接串才连库。
+ *
+ * 为什么单独一条：`lockAggregate()` 在 SQLite 上**直接 return**
+ * （`AssemblySqlDialect.kt` 的 `if (!sqlite)`，桌面宿主是单连接单实例）。
+ * 所以那句
+ *
+ * ```sql
+ * SELECT pg_advisory_xact_lock(hashtextextended($1,0))
+ * ```
+ *
+ * 在 sql.js 上一行都不会被执行 —— 语法错、`hashtextextended` 不存在（PG 14 才有）、
+ * 或者把它放到事务外（锁会落在池化连接上然后立刻释放），三种缺陷在 sql.js 上
+ * **全是绿的**。`configure()` 是第一个用它的写端点，正好在这一轮补。
+ */
+const pgUrl = process.env.TS_PG_URL
+const pgSuite = pgUrl === undefined ? describe.skip : describe
+
+pgSuite('configure：PostgreSQL 真库（聚合锁真的被执行）', () => {
+  const ENGINEER = httpContext(
+    principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }),
+  )
+
+  test('聚合锁、建行、乐观锁三句在 PG 上都成立', async () => {
+    const openedHandle = await openScadaPostgres(pgUrl!, postgresDriver)
+    opened.push(openedHandle)
+    const { db } = openedHandle
+    const runtime = new ScadaRuntimeService(new ScadaRuntimeRepository(db))
+
+    // 库里没有状态行：`ensureStateRow()` 的 `insert … on conflict do nothing`
+    // 是 PG 上的真语句（sql.js 那份走的是同一句，但 `do nothing` 的行为在
+    // 两种方言上不同 —— PG 会真的跳过，sql.js 也是，但只有 PG 会因
+    // `conflictOn` 拼错而报 `there is no unique or exclusion constraint`）。
+    const created = await runtime.configure(ENGINEER, {
+      expectedRevision: '0',
+      enabled: true,
+      intervalMillis: 5000,
+      historyEnabled: false,
+      retentionDays: 7,
+    })
+    expect(created.revision).toBe('1')
+    expect(created.enabled).toBe(true)
+    expect(created.intervalMillis).toBe(5000)
+
+    // 第二句：带 `AND revision=$6` 的 UPDATE 在 PG 上必须命中 1 行 ——
+    // `pg` 的 `rowCount` 与 sql.js 的 `getRowsModified()` 是两条完全不同的实现，
+    // 只跑 sql.js 会漏掉「PG 上参数类型推不出来 → 0 行命中」那类缺陷。
+    const updated = await runtime.configure(ENGINEER, {
+      expectedRevision: created.revision,
+      enabled: false,
+      intervalMillis: 60_000,
+      historyEnabled: true,
+      retentionDays: 30,
+    })
+    expect(updated.revision).toBe('2')
+    expect(updated.enabled).toBe(false)
+
+    // 过期修订：0 行命中 → 409，且库里的值不变。
+    await expectPlatformError(
+      runtime.configure(ENGINEER, {
+        expectedRevision: '1',
+        enabled: true,
+        intervalMillis: 1000,
+        historyEnabled: true,
+        retentionDays: 30,
+      }),
+      'conflict',
+      '运行配置已被修改，请重新加载后保存',
+    )
+    // `BOOLEAN` 列在 PG 上是真布尔，`BIGINT` 是字符串（防精度丢失）：
+    // 两边都由驱动的类型映射决定，这一句同时验两个。
+    const row = await query(db, 'SELECT revision, enabled::text AS enabled FROM iot_scada_state', [])
+    expect(String(row.rows[0]?.revision)).toBe('2')
+    expect(String(row.rows[0]?.enabled)).toBe('false')
   })
 })

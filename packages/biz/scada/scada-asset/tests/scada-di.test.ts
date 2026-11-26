@@ -5,6 +5,8 @@ import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import {
   ScadaAssetController,
+  ScadaAssetRepository,
+  ScadaAssetService,
   ScadaPageRepository,
   ScadaPageService,
   ScadaRuntimeRepository,
@@ -30,10 +32,10 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  *
  * 1. `getAll(ApiController)` 能拿到它 —— 这是宿主「不维护 import 清单」的前提；
  * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
- * 3. `routeApp.routes` 由实现反查，四条实现 + 四十条 reserved，一条不多不少 ——
+ * 3. `routeApp.routes` 由实现反查，七条实现 + 三十六条 reserved，一条不多不少 ——
  *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
  *    （`defineRouteApp` 会当场抛错）；
- * 4. 四个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
+ * 4. 六个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
  *    必须是同一个对象，否则每请求多开一次事务；
  * 5. 注入的连接就是宿主绑的那条 —— 读到的是真库里的行，不是空壳。
  */
@@ -66,31 +68,35 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
   })
 
-  test('路由表由实现反查：四条实现 + 三十九条 reserved', async () => {
+  test('路由表由实现反查：七条实现 + 三十六条 reserved', async () => {
     const { root } = await harness()
     const controller = root.di.get(ScadaAssetController)
 
     const specs = controller.routeApp.routes
       .map((route) => `${route.method} ${route.path}`)
       .sort()
-    // 四条实现（发布页读侧三条 + 运行态一条）。
+    // 七条实现：发布页读侧三条 + 运行态两条 + 资产库状态一条 + 删除资产一条。
     for (const implemented of [
       'GET /iot/scada-asset/pages/resolve',
       'GET /iot/scada-asset/pages/:code',
       'GET /iot/scada-asset/pages/:code/history',
       'GET /iot/scada-asset/runtime',
+      'PUT /iot/scada-asset/runtime',
+      'GET /iot/scada-asset/state',
+      'POST /iot/scada-asset/delete-resource',
     ]) {
       expect(specs).toContain(implemented)
     }
     // reserved 与 Kotlin `IotScadaAssetController.installEndpoints()` 同一批：
-    // 写侧（发布/回滚/配置提交）、资产库、点表、流程、变更历史。
+    // 发布写侧（发布/回滚）、资产库剩下的写侧、点表、流程、变更历史。
     for (const reserved of [
       'POST /iot/scada-asset/pages',
       'POST /iot/scada-asset/pages/:code/rollback',
-      'PUT /iot/scada-asset/runtime',
       'GET /iot/scada-asset/symbols',
-      'GET /iot/scada-asset/state',
       'PUT /iot/scada-asset/drawings',
+      'PUT /iot/scada-asset/resource',
+      'POST /iot/scada-asset/restore-resource',
+      'GET /iot/scada-asset/archived',
       'GET /iot/scada-asset/variable-table',
       'POST /iot/scada-asset/flows/:code/run',
     ]) {
@@ -99,15 +105,20 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     // 实现与 reserved **不重叠**：重叠时 `mergeRoutes()` 会抛
     // 「已实现，不能再列进 reserved」，这里是同一件事的第二道保险。
     expect(new Set(specs).size).toBe(specs.length)
+    // 7 条实现 + 36 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 36 条）。
     expect(specs).toHaveLength(43)
   })
 
-  test('四个 provider 都以类自身为 token 登记，且是单例', async () => {
+  test('六个 provider 都以类自身为 token 登记，且是单例', async () => {
     const { root } = await harness()
 
-    // 四行而不是一个循环 + 数组：`get<T>(token)` 的 `T` 由 token 推出来，而数组里的
+    // 逐行而不是一个循环 + 数组：`get<T>(token)` 的 `T` 由 token 推出来，而数组里的
     // 联合类型会退化成第一个元素的实例类型（实测 TS2345「缺少 5 个属性」——
     // 报的是 `ScadaPageService` 不是 `ScadaPageRepository`，看起来像命名冲突）。
+    expect(root.di.getAll(ScadaAssetRepository)).toHaveLength(1)
+    expect(root.di.get(ScadaAssetRepository)).toBe(root.di.get(ScadaAssetRepository))
+    expect(root.di.getAll(ScadaAssetService)).toHaveLength(1)
+    expect(root.di.get(ScadaAssetService)).toBe(root.di.get(ScadaAssetService))
     expect(root.di.getAll(ScadaPageRepository)).toHaveLength(1)
     expect(root.di.get(ScadaPageRepository)).toBe(root.di.get(ScadaPageRepository))
     expect(root.di.getAll(ScadaPageService)).toHaveLength(1)

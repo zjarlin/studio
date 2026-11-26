@@ -1,0 +1,393 @@
+/**
+ * 资产库的持久化（`iot_scada_asset` / `iot_scada_state` / `iot_scada_asset_change`）。
+ *
+ * 与 `page-repository.ts` / `runtime-repository.ts` 同一条纪律：读用**显式列投影**，
+ * 编号列靠描述符自动 `cast(… as text)`（`id` / `revision` / `tenant_id` 都声明成
+ * `bigint`），功能包里一个 `CAST`、一个列名都不出现。
+ *
+ * ## 三条写路径为什么必须有原始 SQL
+ *
+ * `db.updates()` 的 `set()` 全是**占位符绑定**（`update … set "revision" = ?, …`），
+ * 表达不了 `revision = revision + 1`。而「修订自增」是这里唯一正确的写法：
+ * 先读 3 再写 4 会让两个并发删除都成功（第二个基于过期的 3）。
+ * 所以 {@link ScadaAssetRepository.archiveAsset} / {@link advance} 走
+ * `session.query()`，语义与 Kotlin 的 `archive()` / `advance()` 逐字一致。
+ *
+ * `session.query()` 的占位符风格由**驱动**决定（PG `$1`、sql.js `?`），所以这里
+ * 一律用 `placeholderOf(connection.placeholder, n)` 拼，不手写任何一个。
+ *
+ * ## 聚合锁
+ *
+ * Kotlin `lockAggregate()` 在 PostgreSQL 上发
+ * `SELECT pg_advisory_xact_lock(hashtextextended(?,0))`，在 SQLite 上**什么都不做**
+ * （`AssemblySqlDialect.kt:57` 的 `if (!sqlite)`）—— 桌面宿主是单连接单实例，
+ * 事务本身就是串行的。这里照抄这个分叉：sqlite 直接 return，PG 才发语句。
+ *
+ * 为什么不「干脆都加一把锁」：SQLite 没有 advisory lock，而 `BEGIN IMMEDIATE`
+ * 会与 `grm-db` 已经开好的事务打架。分叉是唯一与 Kotlin 等价的处置。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { platformError } from '@zjarlin/platform-http/shared'
+import type { ScadaAssetView } from '../shared/index.ts'
+
+/**
+ * 本包需要的 ts-grm 能力。
+ *
+ * | 成员 | 用在 |
+ * | --- | --- |
+ * | `queriesIn` | 资产与状态的谓词读（**都在事务内**，没有池上读） |
+ * | `upsertsIn` | `ensureStateRow()` 的 `insert … on conflict do nothing` |
+ * | `transaction` | 删除必须在同一个会话里读-判-写 |
+ * | `connection` | 取方言与占位符风格（拼 `revision = revision + 1` 那两句） |
+ *
+ * 三个**故意不在**名单里的端口，各有一条具体理由：
+ *
+ * - `queries`（池上读）：本包所有读都在 `transact()` 里 —— 删除要「读到的快照」与
+ *   「写」在同一个会话，池上读的等价物在这里没有调用点。
+ * - `insertsIn`：变更历史那一列 `changed_at` 必须是**库侧**的 `CURRENT_TIMESTAMP`，
+ *   而 `InsertPort` 的每一列都是占位符绑定，没有「让库算」的位置（见 `recordChange`）。
+ * - `updates`：删除与推进修订都需要 `revision = revision + 1`，而 `UpdatePort.set()`
+ *   只能绑占位符 —— 收了它反而会诱导出一段「先读后写」的代码。
+ *
+ * 收一个用不到的端口不是「以后方便」：`Pick<>` 是这个类对外声明的能力面，
+ * 多收一个就等于承诺「本类会用它」，而下一处要加池上读的人会照着它写。
+ */
+export type AssetAggregateDbConnection = Pick<
+  Db,
+  'queriesIn' | 'upsertsIn' | 'transaction' | 'connection'
+>
+
+const ASSET_MODEL = 'IotScadaAsset'
+const STATE_MODEL = 'IotScadaState'
+
+/** 资产投影：状态读取与引用判定都要 `content`（图纸与脚本的引用关系全在里面）。 */
+const ASSET_PROPERTIES: readonly string[] = [
+  'id',
+  'code',
+  'name',
+  'kind',
+  'revision',
+  'content',
+]
+
+/** 只取状态的两个业务列：其余十列是运行配置，属于 `GET /runtime`。 */
+const STATE_PROPERTIES: readonly string[] = ['revision', 'layout']
+
+/**
+ * 事务内的资产库读写面。
+ *
+ * 只暴露**已实现**的操作，不给裸 `query` —— 与 `RuntimeSession` 同一处置：
+ * 「谁都能发一句 SQL」会让「哪些语句属于本事务」失去边界。
+ */
+export class AssetSession {
+  constructor(
+    private readonly db: AssetAggregateDbConnection,
+    readonly session: OrmSession,
+  ) {}
+
+  /**
+   * 资产变更历史追加一行。
+   *
+   * 走 `session.query()` 而不是 `insertsIn().values()`，只因为 `changed_at` 必须是
+   * **库侧**的 `CURRENT_TIMESTAMP`（Kotlin 那一句就是它），而 `InsertPort` 的每一列
+   * 都是占位符绑定，没有「让库算」的位置。
+   *
+   * 用库时钟而不是 TS 的 `currentTimestamp()`：进程时钟与库时钟可能差几秒，
+   * 而这条审计行的时间要与资产行的 `update_time`（同样是库算的）可比 ——
+   * 两套时钟会让「先改内容、后归档」这两条记录看起来顺序颠倒。
+   */
+  async recordChange(row: {
+    readonly assetId: string
+    readonly tenantId: number
+    readonly code: string
+    readonly name: string
+    readonly kind: string
+    readonly action: string
+    readonly revision: string
+    readonly operatorId: number | null
+    readonly digest: string
+    readonly contentBytes: number
+    readonly contentSnapshot: string
+    readonly id: string
+  }): Promise<void> {
+    const at = (index: number): string => this.placeholder(index)
+    await this.session.query(
+      `INSERT INTO iot_scada_asset_change`
+      + `(id,asset_id,tenant_id,code,name,kind,action,revision,operator_id,changed_at,digest,content_bytes,content_snapshot)`
+      + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${at(6)},${at(7)},${at(8)},${at(9)},`
+      + `CURRENT_TIMESTAMP,${at(10)},${at(11)},${at(12)})`,
+      [
+        row.id,
+        row.assetId,
+        row.tenantId,
+        row.code,
+        row.name,
+        row.kind,
+        row.action,
+        row.revision,
+        row.operatorId,
+        row.digest,
+        row.contentBytes,
+        row.contentSnapshot,
+      ],
+    )
+  }
+
+  /** 一个占位符；风格由驱动决定（PG `$1` / sql.js `?`）。 */
+  placeholder(index: number): string {
+    return placeholderOf(this.db.connection().placeholder, index)
+  }
+
+  /** 库里当前的方言 —— 只有「要不要发 advisory lock」与 `now()` 两处分叉读它。 */
+  get dialect(): string {
+    return this.db.connection().dialect
+  }
+}
+
+/** 一条资产行（键名是**模型属性名**，编号列已是十进制字符串）。 */
+interface AssetRow {
+  readonly id?: unknown
+  readonly code?: unknown
+  readonly name?: unknown
+  readonly kind?: unknown
+  readonly revision?: unknown
+  readonly content?: unknown
+}
+
+/** `iot_scada_state` 的一行（只取两列）。 */
+interface StateRow {
+  readonly revision?: unknown
+  readonly layout?: unknown
+}
+
+@Single()
+export class ScadaAssetRepository {
+  constructor(@inject(GRM_DB) private readonly db: AssetAggregateDbConnection) {}
+
+  /**
+   * 在一个事务里跑「读状态 → 判引用 → 归档 → 推进修订」。
+   *
+   * 包一层而不是把 `db.transaction` 交给 service：service 拿到的只能是一个有
+   * 明确方法面的会话对象，否则「事务边界」会散在业务代码里（`page-service.ts`
+   * 的写侧之所以没迁，正是因为它需要的东西比一次读多得多）。
+   */
+  async transact<T>(work: (session: AssetSession) => Promise<T>): Promise<T> {
+    return this.db.transaction((session) => work(new AssetSession(this.db, session)))
+  }
+
+  /**
+   * 本租户的聚合状态（`revision` + `layout`）；没有那一行时回 `null`。
+   *
+   * 回 `null` 而不是给一份默认值：`initialized` 是**响应里的一个字段**，
+   * 在这里把它抹成 `false` 就再也分不出「没这行」与「这行是 0」。
+   */
+  async stateOf(
+    session: AssetSession,
+    tenantId: number,
+  ): Promise<{ readonly revision: string; readonly layout: Record<string, unknown> } | null> {
+    const rows = await this.db
+      .queriesIn<StateRow>(session.session, STATE_MODEL, STATE_PROPERTIES)
+      .list({ filters: [{ kind: 'equals', property: 'tenantId', value: tenantId }] })
+    const row = rows[0]
+    if (row === undefined) return null
+    return { revision: textOf(row.revision) || '0', layout: objectOf(row.layout) }
+  }
+
+  /** 确保本租户有状态行（`INSERT … ON CONFLICT DO NOTHING`，Kotlin `lockedState` 的第一句）。 */
+  async ensureStateRow(session: AssetSession, tenantId: number): Promise<void> {
+    // `upsertsIn().values({ tenantId }, ['tenantId'], [])` 生成的是
+    // `insert … on conflict (tenant_id) do nothing` —— 覆盖名单为空即「已存在则不动」。
+    // 它比手写 SQL 好的一点：列名由描述符给，`upsert.ts` 会在构造期拒绝拼错的属性。
+    await this.db.upsertsIn(session.session, STATE_MODEL).values({ tenantId }, ['tenantId'], [])
+  }
+
+  /**
+   * 本租户的**非图元**资产，序与 Kotlin `readState()` 的 `ORDER BY kind,name,id` 相同。
+   *
+   * 排除 `kind='SYMBOL'`：图元是跨租户共享的全局目录，由 {@link symbols} 单独取。
+   * 两者在响应里是**拼起来**的（非图元在前、图元在后），顺序会进前端目录树。
+   */
+  async assetsOf(session: AssetSession, tenantId: number): Promise<ScadaAssetView[]> {
+    const rows = await this.db
+      .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
+      .list({
+        filters: [
+          { kind: 'equals', property: 'tenantId', value: tenantId },
+          { kind: 'equals', property: 'deleted', value: 0 },
+          { kind: 'notEquals', property: 'kind', value: 'SYMBOL' },
+        ],
+        orders: [
+          { property: 'kind', direction: 'asc' },
+          { property: 'name', direction: 'asc' },
+          { property: 'id', direction: 'asc' },
+        ],
+      })
+    return rows.map(assetOf)
+  }
+
+  /**
+   * 全局图元目录（`kind='SYMBOL' AND deleted=0 ORDER BY name,id`）。
+   *
+   * 同标识重复 → 409。这道判定不是防呆：`uk_iot_scada_global_symbol_code` 是
+   * `(code) WHERE kind='SYMBOL' AND deleted=0` 的全局唯一索引，而历史迁移
+   * （`V20261113` 那批）在**加索引之前**可能已经种进重复行。真出现时，
+   * 任何一次读都会撞同一个判定，所以它的文案要能指向「运行迁移预检」而不是
+   * 一句泛泛的冲突 —— 用户看到它才知道该找谁。
+   */
+  async symbols(session: AssetSession): Promise<ScadaAssetView[]> {
+    const rows = await this.db
+      .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
+      .list({
+        filters: [
+          { kind: 'equals', property: 'kind', value: 'SYMBOL' },
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+        orders: [
+          { property: 'name', direction: 'asc' },
+          { property: 'id', direction: 'asc' },
+        ],
+      })
+    const assets = rows.map(assetOf)
+    const counts = new Map<string, number>()
+    for (const asset of assets) {
+      counts.set(asset.code, (counts.get(asset.code) ?? 0) + 1)
+    }
+    const duplicates = [...counts.entries()].filter(([, size]) => size > 1).map(([code]) => code)
+    if (duplicates.length > 0) {
+      throw platformError(
+        'conflict',
+        `全局图元迁移存在同标识冲突，请运行迁移预检：${duplicates.sort().join(',')}`,
+      )
+    }
+    return assets
+  }
+
+  /**
+   * **全部**未归档资产，不按租户过滤。
+   *
+   * 只在删图元时用（Kotlin `DELETE /symbols` 分支的
+   * `SELECT * FROM iot_scada_asset WHERE deleted=0`）：图元是全局的，任何租户的
+   * 任何画面都可能引用它，所以「还有没有人在用」必须看全库。
+   *
+   * 这条查询会扫出全部资产的内容（含图纸），是本包唯一一次全表读 ——
+   * 代价换的是判据完整：按租户过滤会让「别的租户还在用」的图元被删掉，
+   * 而那群人的画面会静默画不出来。
+   */
+  async allLiveAssets(session: AssetSession): Promise<ScadaAssetView[]> {
+    const rows = await this.db
+      .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
+      .list({ filters: [{ kind: 'equals', property: 'deleted', value: 0 }] })
+    return rows.map(assetOf)
+  }
+
+  /**
+   * 归档一个资产（`deleted=1` + `revision+1` + `update_time`）。
+   *
+   * 修订自增写在 SQL 里而不是「读出来 +1 再写」：两个并发删除都读到 3 时，
+   * 后写的那个会把 4 覆盖成 4 —— 变更历史里于是有两条 `revision=4` 的 DELETE，
+   * 而资产其实只被删了一次（另一次应当 409）。`archive()` 的 `revision` 由
+   * 调用方给（它要写进历史行），所以这里回读一次真实修订没有意义：
+   * 调用方给的值就是「existing.revision + 1」，与自增结果必然相等。
+   */
+  async archiveAsset(session: AssetSession, assetId: string): Promise<void> {
+    const id = session.placeholder(1)
+    await session.session.query(
+      `UPDATE iot_scada_asset SET deleted=1,revision=revision+1,update_time=${this.nowSql(session)}`
+      + ` WHERE id=${id}`,
+      [assetId],
+    )
+  }
+
+  /**
+   * 推进聚合修订（Kotlin `advance()`）。
+   *
+   * `next_run_at=0` + `run_token=NULL` + `lease_until=0` 三列一起清：资产库变了，
+   * 上一轮采集的「下次运行时间 / 租约」就不再可信 —— 不清的话运行态会按旧配置
+   * 再跑一轮，读到的是刚被删掉的位号。
+   *
+   * **只按 `tenant_id` 更新**，不回读、不判命中行数：Kotlin 就是一句裸 `UPDATE`。
+   * 状态行由 `lockedState()` 里的 `INSERT … ON CONFLICT DO NOTHING` 保证存在。
+   */
+  async advance(session: AssetSession, tenantId: number): Promise<void> {
+    const tenant = session.placeholder(1)
+    await session.session.query(
+      `UPDATE iot_scada_state SET revision=revision+1,next_run_at=0,run_token=NULL,lease_until=0`
+      + ` WHERE tenant_id=${tenant}`,
+      [tenantId],
+    )
+  }
+
+  /**
+   * 聚合锁：PostgreSQL 上取事务级 advisory lock，SQLite 上跳过。
+   *
+   * 键的两种形状照抄 Kotlin：`iot.scada:symbols`（全局图元目录）与
+   * `iot.scada:<tenant>`（某租户的资产库）。顺序也照抄 —— 先图元后租户，
+   * 与 `lockedState()` 里的两句次序一致；反过来会让两个并发事务互相等对方
+   * （A 持租户锁等图元锁、B 持图元锁等租户锁）。
+   *
+   * `hashtextextended(key, 0)` 把文本映射成 bigint（PG 14+ 才有；本仓的生产
+   * 是 PG 15，实测可用）。用 `?` 传键而不是拼进 SQL：键里有租户号，拼接会让
+   * 「租户号来自请求」变成一次注入面。
+   */
+  async lockAggregate(session: AssetSession, key: string): Promise<void> {
+    if (session.dialect !== 'postgres') {
+      return
+    }
+    await session.session.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended(${session.placeholder(1)},0))`,
+      [key],
+    )
+  }
+
+  /** `nowSql` 的等价物：sqlite 按毫秒、PG 用 `now()`（`AssemblySqlDialect.kt:13`）。 */
+  private nowSql(session: AssetSession): string {
+    return session.dialect === 'sqlite' ? "(unixepoch('subsec') * 1000)" : 'now()'
+  }
+}
+
+/** 一行资产 → 视图。`content` 是 JSON 列，两种方言两种形状（见 `objectOf`）。 */
+function assetOf(row: AssetRow): ScadaAssetView {
+  return {
+    id: textOf(row.id),
+    code: textOf(row.code),
+    name: textOf(row.name),
+    kind: textOf(row.kind),
+    revision: textOf(row.revision),
+    content: objectOf(row.content),
+  }
+}
+
+/**
+ * JSON 列：字符串要 `parse`，已是对象直接用。
+ *
+ * | 方言 | 读回的类型 |
+ * | --- | --- |
+ * | PostgreSQL（`jsonb`） | 对象（`pg` 已解析） |
+ * | sql.js（`TEXT`） | 字符串 |
+ *
+ * 解析失败回 `{}` 而不是抛：`content` 是 `NOT NULL` 且由本仓自己写，
+ * 读不出来说明数据坏了 —— 但把整个状态打成 500 会让一屏资产全部不可见，
+ * 而那一行本来也只是「画不出来」。响应里保留它的身份（id/code/kind），
+ * 前端能显示一个空图元并提示，比整页崩掉接近真相。
+ */
+function objectOf(value: unknown): Record<string, unknown> {
+  if (value === null || value === undefined) return {}
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  if (typeof value !== 'string') return {}
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+/** 非空文本列：`null` 兜底成空串，避免一行脏数据把整个响应打成 500。 */
+function textOf(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}

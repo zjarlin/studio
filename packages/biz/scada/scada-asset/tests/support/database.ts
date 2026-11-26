@@ -5,19 +5,21 @@ import {
   Db,
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
+  type DbDriver,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { SCADA_ASSET_ENTITIES } from '../../backend/index.ts'
 import type { ScadaAssetView, ScadaPageRelease } from '../../shared/index.ts'
 
 /**
- * 发布页读侧用例的**真 sql.js** 夹具。
+ * 组态后端用例的**真 sql.js** 夹具。
  *
- * 两张表，DDL 逐字对齐迁移：
+ * 五张表，DDL 逐字对齐迁移：
  * - `iot_scada_page_release` ← `iot-scada/…/migration-sqlite/V20261113_234500__scada_page_release.sql`
  * - `iot_scada_asset` ← `iot-contracts/…/migration-sqlite/V20261011_230000__scada_project_assets.sql`
  *   （经 `V20261108_170000__scada_api_asset.sql` 扩过 `kind` 的 CHECK，
  *   再经 `V20261111_180000__retire_project_dimension.sql` 摘掉 `project_id`）
+ * - `iot_scada_asset_change` ← `V20261013_140000` + 两条补列 + `V20261111_180000` 摘列
  *
  * 为什么照抄而不是简化：本组用例里有一半断言与 `BIGINT` 精度有关，而
  * 「`id` 声明成 INTEGER PRIMARY KEY」与真表的亲和完全相同（SQLite 的
@@ -84,13 +86,127 @@ CREATE TABLE iot_scada_variable_latest (
   alarm_limit REAL,
   alarm_level VARCHAR(16)
 );
+-- 变更历史：列序是三条迁移叠加之后的**最终**结果
+-- （V20261013_140000 建表 → _180000 补 digest/content_bytes →
+--  _200000 补 content_snapshot → V20261111_180000 摘掉 project_id）。
+-- 这里也**不写** project_id：写了会让「实体声明与实际表差一列」这件事在夹具里
+-- 被掩盖，而那正是本组用例要防的形态。
+CREATE TABLE iot_scada_asset_change (
+  id INTEGER PRIMARY KEY,
+  asset_id INTEGER NOT NULL,
+  tenant_id INTEGER NOT NULL,
+  code VARCHAR(80) NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  action VARCHAR(16) NOT NULL,
+  revision INTEGER NOT NULL,
+  operator_id INTEGER,
+  changed_at TIMESTAMP NOT NULL,
+  digest VARCHAR(32),
+  content_bytes INTEGER,
+  content_snapshot TEXT,
+  CONSTRAINT iot_scada_asset_change_action CHECK (action IN ('CREATE', 'UPDATE', 'DELETE'))
+);
 `
 
 /**
- * 四张表 → ts-grm 描述符。
+ * PostgreSQL 的同列集合版本。
+ *
+ * 三处**必须**与 sql.js 那份不同，都是真库的硬约束（与 `system-auth` /
+ * `system-foundation` 的夹具同一条实测账）：
+ *
+ * - `id BIGINT`：19 位雪花编号装不进 `INTEGER`（`value out of range for type integer`）；
+ * - `enabled / history_enabled BOOLEAN`：PG 上必须是真 `boolean`，否则「传布尔参数」
+ *   会报 `column is boolean but expression is integer` —— 而 `configure()` 正好
+ *   要绑 `input.enabled`；
+ * - `value JSONB`：生产库上这一列是 `JSONB`（`V20261012_140000` 之后的形状），
+ *   夹具若写 `TEXT` 就会漏掉「`pg` 把 jsonb 解析成对象、sql.js 交回字符串」
+ *   那条两方言差异（`jsonValueOf()` 的两支）。
+ *
+ * 每个用例前都 `DROP TABLE`：PG 是**持久**的，不清表会让重跑的行数翻倍。
+ * 反过来说 sql.js 那份不需要（每次都是新的内存库）。
+ */
+const POSTGRES_SCHEMA: readonly string[] = [
+  'DROP TABLE IF EXISTS iot_scada_page_release',
+  'DROP TABLE IF EXISTS iot_scada_variable_latest',
+  'DROP TABLE IF EXISTS iot_scada_asset_change',
+  'DROP TABLE IF EXISTS iot_scada_asset',
+  'DROP TABLE IF EXISTS iot_scada_state',
+  `CREATE TABLE iot_scada_page_release (
+    tenant_id BIGINT NOT NULL,
+    code VARCHAR(80) NOT NULL,
+    revision BIGINT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    screen_code VARCHAR(80) NOT NULL,
+    published_at BIGINT NOT NULL,
+    operator_id BIGINT,
+    payload JSONB NOT NULL,
+    PRIMARY KEY (tenant_id, code, revision)
+  )`,
+  `CREATE TABLE iot_scada_asset (
+    id BIGINT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    code VARCHAR(80) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    content JSONB NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 1,
+    create_time TIMESTAMP NOT NULL,
+    update_time TIMESTAMP,
+    deleted INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE UNIQUE INDEX uk_iot_scada_global_symbol_code ON iot_scada_asset(code)
+    WHERE kind='SYMBOL' AND deleted=0`,
+  `CREATE TABLE iot_scada_state (
+    tenant_id BIGINT NOT NULL PRIMARY KEY,
+    revision BIGINT NOT NULL DEFAULT 0 CHECK (revision >= 0),
+    layout TEXT NOT NULL DEFAULT '{}',
+    enabled BOOLEAN NOT NULL DEFAULT false,
+    interval_millis BIGINT NOT NULL DEFAULT 1000,
+    history_enabled BOOLEAN NOT NULL DEFAULT true,
+    retention_days INTEGER NOT NULL DEFAULT 30,
+    next_run_at BIGINT NOT NULL DEFAULT 0,
+    run_token VARCHAR(36),
+    lease_until BIGINT NOT NULL DEFAULT 0,
+    last_run_at BIGINT,
+    last_error TEXT
+  )`,
+  `CREATE TABLE iot_scada_variable_latest (
+    asset_id BIGINT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    configuration_revision BIGINT NOT NULL,
+    sampled_at BIGINT,
+    recorded_at BIGINT NOT NULL,
+    value JSONB,
+    quality VARCHAR(32) NOT NULL,
+    error TEXT,
+    alarm VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
+    alarm_limit DOUBLE PRECISION,
+    alarm_level VARCHAR(16)
+  )`,
+  `CREATE TABLE iot_scada_asset_change (
+    id BIGINT PRIMARY KEY,
+    asset_id BIGINT NOT NULL,
+    tenant_id BIGINT NOT NULL,
+    code VARCHAR(80) NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    action VARCHAR(16) NOT NULL,
+    revision BIGINT NOT NULL,
+    operator_id BIGINT,
+    changed_at TIMESTAMP NOT NULL,
+    digest VARCHAR(32),
+    content_bytes INTEGER,
+    content_snapshot TEXT,
+    CONSTRAINT iot_scada_asset_change_action CHECK (action IN ('CREATE', 'UPDATE', 'DELETE'))
+  )`,
+]
+
+/**
+ * 五张表 → ts-grm 描述符。
  *
  * 描述符从 `SCADA_ASSET_ENTITIES` **投影**而不是在夹具里手写列名：手写会与装配层
- * 注册的那一份漂移，而漂移的症状是「用例里对、真应用 500」。生产路径上这四张表
+ * 注册的那一份漂移，而漂移的症状是「用例里对、真应用 500」。生产路径上这五张表
  * 由宿主 `backend-ts/src/app/grm-models.ts` 的 `grmDescriptors()` 用同一份
  * `SCADA_ASSET_ENTITIES` 注册。
  *
@@ -108,7 +224,7 @@ export interface ScadaDatabase {
 }
 
 /**
- * 打开一个**纯内存** sql.js 库并把它接进 ts-grm，然后建 `SCHEMA` 里的四张表。
+ * 打开一个**纯内存** sql.js 库并把它接进 ts-grm，然后建 `SCHEMA` 里的五张表。
  *
  * ## 为什么夹具本身也换了 ORM
  *
@@ -153,6 +269,41 @@ export async function openScadaSqlite(): Promise<ScadaDatabase> {
   for (const statement of SCHEMA.split(';')) {
     const trimmed = statement.trim()
     if (trimmed.length > 0) await db.connection().query(trimmed)
+  }
+  return {
+    db,
+    dispose: async () => {
+      await fiber.dispose()
+    },
+  }
+}
+
+/**
+ * PostgreSQL 夹具（`TS_PG_URL` 门控由调用方决定）。
+ *
+ * `postgresDriver` 由**调用方**注入，不在这里静态 import：`grm-db` 的根入口不含
+ * `pg`（那会让浏览器产物整片失败），本夹具照装配层的同一方式显式注册驱动。
+ *
+ * 为什么 `scada-asset` 也需要它：本包唯一一处**只有 PG 才执行**的逻辑是
+ * `lockAggregate()`（SQLite 直接 return，因为桌面宿主是单连接单实例）。
+ * 只跑 sql.js 的话，那句 `pg_advisory_xact_lock(hashtextextended($1,0))`
+ * 一次都不会被执行 —— 语法错、函数签名错、或者把它放在事务外，三种缺陷
+ * 在 sql.js 上都是全绿。`configure()` 落的写路径正好是第一个用它的写端点。
+ */
+export async function openScadaPostgres(url: string, driver: DbDriver): Promise<ScadaDatabase> {
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'postgres',
+    options: { url, naming: namingOverridesOfDescriptors(SCADA_DESCRIPTORS) },
+  })
+  const db = root.grmDb
+  db.useDriver(driver)
+  const { models } = splitModelsOfDescriptors(SCADA_DESCRIPTORS)
+  db.registerModels('scada-asset-tests', models)
+  await db.ready()
+  // `pg` 的多语句 `query()` 报 `42601`（`system-tenant` 的实测账），所以逐条发。
+  for (const statement of POSTGRES_SCHEMA) {
+    await db.connection().query(statement)
   }
   return {
     db,
