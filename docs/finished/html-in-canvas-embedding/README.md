@@ -2,6 +2,7 @@
 
 **负责人**：安全
 **范围**：`HtmlLiveLayer.vue` 的承载方式决策、不可信内容策略。
+**规格**：同目录 [`safety.feature`](./safety.feature)
 当前 [ComponentLayer 切片](../html-in-canvas-component-layer/README.md) 只接入构建期注册的可信 Vue 组件，作者 HTML 的现有 iframe 路径保留。
 
 ## 一句话结论
