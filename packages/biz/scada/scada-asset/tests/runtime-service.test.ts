@@ -679,4 +679,44 @@ pgSuite('configure：PostgreSQL 真库（聚合锁真的被执行）', () => {
     expect(String(row.rows[0]?.revision)).toBe('2')
     expect(String(row.rows[0]?.enabled)).toBe('false')
   })
+
+  /**
+   * `value` 是 JSON **标量**列：PostgreSQL 上必须 `cast(… as text)` 才与 sql.js 同形。
+   *
+   * 这一条是**回归**用例，不是新行为：`pg` 会把 `jsonb` 先 `JSON.parse` 再交给
+   * 驱动，于是「字符串型采样值」到 `jsonValueOf()` 手里时已经是一个裸的
+   * `运行` —— 它又不是合法 JSON，`JSON.parse` 抛异常 → `null`。而在 sql.js 上
+   * 同一行是 JSON 原文 `"运行"`（带引号），parse 成功。两端给出不同的值，
+   * 症状是「PG 部署上文本型点位全是空」。
+   *
+   * 数字与布尔看不出这个缺陷（它们 parse 与原样返回结果一致），所以必须专门
+   * 用字符串值验一次。
+   */
+  test('字符串型采样值在 PG 上不会变成 null（`cast(… as text)` 的回归）', async () => {
+    const openedHandle = await openScadaPostgres(pgUrl!, postgresDriver)
+    opened.push(openedHandle)
+    const { db } = openedHandle
+    const runtime = new ScadaRuntimeService(new ScadaRuntimeRepository(db))
+
+    await insertAsset(db, {
+      id: '681511170000000071',
+      tenantId: TENANT,
+      code: 'pump_state',
+      name: 'pump_state',
+      kind: 'VARIABLE',
+      content: {},
+    })
+    await insertState(db, {
+      tenantId: TENANT, enabled: true, revision: 1, intervalMillis: 60_000, lastRunAt: 1_000_000,
+    })
+    // 文本型点位（枚举量）。`insertLatest` 写的是 JSON 原文，由 PG cast 进 jsonb。
+    await insertLatest(db, {
+      assetId: '681511170000000071', tenantId: TENANT, configurationRevision: 1,
+      value: '运行', sampledAt: 999_000,
+    })
+
+    const view = await runtime.view(VIEWER, 1_010_000)
+    expect(view.status).toBe('RUNNING')
+    expect(view.values[0]).toMatchObject({ code: 'pump_state', value: '运行', quality: 'GOOD' })
+  })
 })

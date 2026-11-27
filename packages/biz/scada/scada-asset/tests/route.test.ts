@@ -7,6 +7,7 @@ import { ScadaAssetController } from '../backend/index.ts'
 import {
   insertAsset,
   insertChange,
+  insertHistory,
   openScadaSqlite,
   query,
   type ScadaDatabase,
@@ -1071,5 +1072,147 @@ describe('POST / PUT 点表四条：请求体判据', () => {
     expect(plan.canSave).toBe(true)
     expect(await failureOf(send(controller, 'PUT', '/variable-table', { expectedRevision: '0', text }, 'application/json', [])))
       .toEqual({ kind: 'authorization', message: '需要工程权限' })
+  })
+})
+
+/**
+ * `GET /history` 的**五个必填**查询参数。
+ *
+ * 这一节的存在理由与 `/changes` 那节相同、结论相反：`/changes` 的 `assetId` 是
+ * **可选**、给了才校验；`/history` 的五个全是**必填**，而且三个数字参数的解析器
+ * 并不相同 —— 五行的 Kotlin 委托是
+ *
+ * ```kotlin
+ * val assetId: String by call.queryParameters
+ * val from: Long by call.queryParameters
+ * val to: Long by call.queryParameters
+ * val pageNo: Int by call.queryParameters
+ * val pageSize: Int by call.queryParameters
+ * ```
+ *
+ * 于是一个「统一用 `requiredIntOf` / `requiredLongOf` 收一遍」的重构会把
+ * `?assetId=abc` 的文案从「变量标识无效」（service 说：改 URL 或目录过期）换成
+ * 「请求参数 assetId 格式错误」（路由说：URL 拼错）—— 前端按这两句给不同提示。
+ */
+describe('GET /history：五个必填参数与两种解析器', () => {
+  const HISTORY_ASSET = '681511170000000061'
+  const VALID = `assetId=${HISTORY_ASSET}&from=1700000000000&to=1700000060000&pageNo=1&pageSize=10`
+
+  test('五个参数齐全 → 200，回 `{ list, total }`', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: HISTORY_ASSET, tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {},
+    })
+    await insertHistory(db, {
+      id: 2001, assetId: HISTORY_ASSET, recordedAt: 1_700_000_030_000, value: '7.5',
+    })
+    const page = await getOn(controller, '/history', VALID) as {
+      list: readonly { id: string; value: unknown }[]
+      total: number
+    }
+    expect(page.total).toBe(1)
+    // `value` 的 JSON 原文由服务层解一次：路由层不再碰它。
+    expect(page.list[0]!.value).toBe(7.5)
+    expect(page.list[0]!.id).toBe('2001')
+  })
+
+  test('缺任一必填参数 → 各自那句「不能为空」（不是兜默认值）', async () => {
+    const { controller } = await harness()
+    const cases: readonly { readonly missing: string; readonly expected: string }[] = [
+      { missing: 'assetId', expected: '请求参数 assetId 不能为空' },
+      { missing: 'from', expected: '请求参数 from 不能为空' },
+      { missing: 'to', expected: '请求参数 to 不能为空' },
+      { missing: 'pageNo', expected: '请求参数 pageNo 不能为空' },
+      { missing: 'pageSize', expected: '请求参数 pageSize 不能为空' },
+    ]
+    for (const entry of cases) {
+      const search = VALID.split('&')
+        .filter((pair) => !pair.startsWith(`${entry.missing}=`))
+        .join('&')
+      expect(await failureOf(getOn(controller, '/history', search)))
+        .toEqual({ kind: 'validation', message: entry.expected })
+    }
+  })
+
+  test('`?assetId=abc` → 「变量标识无效」，**不是**「请求参数格式错误」', async () => {
+    const { controller } = await harness()
+    // 这一条是整个 describe 的重点：`assetId` 是 `String` 委托，判它是 service
+    // 的业务判定（它还要区分「不像标识」与「不在本租户」），路由层只管缺没缺、重没重。
+    expect(await failureOf(getOn(controller, '/history', VALID.replace(`assetId=${HISTORY_ASSET}`, 'assetId=abc'))))
+      .toEqual({ kind: 'validation', message: '变量标识无效' })
+  })
+
+  test('`from` 走 int64：毫秒时间戳放行，形状错才 400', async () => {
+    const { controller } = await harness()
+    for (const value of ['abc', '', '1.0', ' 1', '1e12']) {
+      expect(await failureOf(getOn(
+        controller, '/history', VALID.replace('from=1700000000000', `from=${encodeURIComponent(value)}`),
+      ))).toEqual({ kind: 'validation', message: '请求参数 from 格式错误' })
+    }
+    // 1.7e12 越过 int32：路由放行之后由 service 报「位号不存在」（库在这里是空的）。
+    // 按 `Int` 判的实现会在这一句之前就 400，症状是「每一条合法历史请求都失败」。
+    expect(await failureOf(getOn(controller, '/history', VALID)))
+      .toEqual({ kind: 'validation', message: '变量不存在或不属于当前租户' })
+  })
+
+  test('`pageNo` / `pageSize` 走 int32：越界是「格式错误」，形状对但越界留给 service', async () => {
+    const { controller } = await harness()
+    for (const [name, value] of [
+      ['pageNo', 'abc'],
+      ['pageNo', '2147483648'],
+      ['pageSize', '1.0'],
+      ['pageSize', '-2147483649'],
+    ] as const) {
+      // 用字符类而不是 `\d`：模板串里的 `\d` 会被吃成 `d`，于是 replace 静默不命中。
+      const search = VALID.replace(new RegExp(`${name}=[0-9]+`), `${name}=${encodeURIComponent(value)}`)
+      expect(await failureOf(getOn(controller, '/history', search)))
+        .toEqual({ kind: 'validation', message: `请求参数 ${name} 格式错误` })
+    }
+    // 形状对（int32 内）但越出业务区间（1..100000 / 1..100）：那句文案与
+    // 「跨度超 31 天」共用同一个 400（Kotlin 把五个条件写在同一个 `if` 里）。
+    for (const search of [VALID.replace('pageNo=1', 'pageNo=0'), VALID.replace('pageSize=10', 'pageSize=101')]) {
+      expect(await failureOf(getOn(controller, '/history', search)))
+        .toEqual({ kind: 'validation', message: '历史范围须不超过 31 天，页码与每页 1 至 100 条须有效' })
+    }
+  })
+
+  test('重复键 → `请求参数 <name> 格式错误`（不是取第一个）', async () => {
+    const { controller } = await harness()
+    for (const search of [
+      `${VALID}&assetId=${HISTORY_ASSET}`,
+      `${VALID}&from=1700000000001`,
+      `${VALID}&pageSize=20`,
+    ]) {
+      const caught = await failureOf(getOn(controller, '/history', search))
+      expect(caught.kind).toBe('validation')
+      expect(caught.message).toMatch(/^请求参数 \w+ 格式错误$/)
+    }
+  })
+
+  test('匿名 → 401 `未登录或令牌已失效`（鉴权在参数解析之前）', async () => {
+    const { controller } = await harness()
+    const path = '/iot/scada-asset/history'
+    const caught = await controller.routeApp
+      .handle({
+        request: new Request(`http://route.test${path}?${VALID}`),
+        path,
+        query: new URLSearchParams(VALID),
+        context: {} as never,
+      })
+      .catch((error: unknown) => error)
+    expect(isPlatformError(caught)).toBe(true)
+    expect((caught as { kind?: string }).kind).toBe('authentication')
+    expect((caught as Error).message).toBe('未登录或令牌已失效')
+  })
+
+  test('普通查看者（无工程权限）能读 —— 这条端点只要求租户', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: HISTORY_ASSET, tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {},
+    })
+    const page = await getOn(controller, '/history', VALID, []) as { total: number }
+    expect(page.total).toBe(0)
   })
 })

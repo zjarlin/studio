@@ -131,6 +131,21 @@ CREATE TABLE iot_scada_asset_change (
   content_snapshot TEXT,
   CONSTRAINT iot_scada_asset_change_action CHECK (action IN ('CREATE', 'UPDATE', 'DELETE'))
 );
+-- 采样历史：列序取自 V20261011_234000__scada_variable_runtime.sql 经
+-- V20261111_180000__retire_project_dimension.sql 摘掉 project_id 之后的形态。
+-- 这张表由**采集写入**（未迁），本包只读 —— 所以夹具只负责建表与塞行。
+CREATE TABLE iot_scada_variable_history (
+  id INTEGER PRIMARY KEY,
+  asset_id INTEGER NOT NULL,
+  tenant_id INTEGER NOT NULL,
+  configuration_revision INTEGER NOT NULL,
+  sampled_at INTEGER,
+  recorded_at INTEGER NOT NULL,
+  value TEXT,
+  quality VARCHAR(32) NOT NULL,
+  error TEXT
+);
+CREATE INDEX idx_scada_history_asset_time ON iot_scada_variable_history(asset_id,recorded_at,id);
 `
 
 /**
@@ -155,6 +170,7 @@ const POSTGRES_SCHEMA: readonly string[] = [
   'DROP TABLE IF EXISTS iot_node',
   'DROP TABLE IF EXISTS iot_device',
   'DROP TABLE IF EXISTS iot_scada_variable_latest',
+  'DROP TABLE IF EXISTS iot_scada_variable_history',
   'DROP TABLE IF EXISTS iot_scada_asset_change',
   'DROP TABLE IF EXISTS iot_scada_asset',
   'DROP TABLE IF EXISTS iot_scada_state',
@@ -223,6 +239,18 @@ const POSTGRES_SCHEMA: readonly string[] = [
     alarm_limit DOUBLE PRECISION,
     alarm_level VARCHAR(16)
   )`,
+  `CREATE TABLE iot_scada_variable_history (
+    id BIGINT PRIMARY KEY,
+    asset_id BIGINT NOT NULL,
+    tenant_id BIGINT NOT NULL,
+    configuration_revision BIGINT NOT NULL,
+    sampled_at BIGINT,
+    recorded_at BIGINT NOT NULL,
+    value JSONB,
+    quality VARCHAR(32) NOT NULL,
+    error TEXT
+  )`,
+  `CREATE INDEX idx_scada_history_asset_time ON iot_scada_variable_history(asset_id,recorded_at,id)`,
   `CREATE TABLE iot_scada_asset_change (
     id BIGINT PRIMARY KEY,
     asset_id BIGINT NOT NULL,
@@ -637,6 +665,53 @@ export async function insertDevice(db: Db, row: DeviceSeedRow): Promise<void> {
       row.id,
       row.tenantId === undefined ? 2002 : row.tenantId,
       row.archived ?? false ? 1 : 0,
+    ],
+  )
+}
+
+/** `iot_scada_variable_history` 一行（采集写入侧未迁，用例直接塞）。 */
+export interface HistorySeedRow {
+  readonly id: number | string
+  /**
+   * 位号编号。**字符串**优先：19 位雪花号过 `Number` 会被舍成另一个号
+   * （`681511170000000061` → `…064`），于是夹具塞的历史行与被测查询的
+   * `asset_id` 判据永远对不上 —— 而那看起来像「过滤没生效」。
+   */
+  readonly assetId: string | number
+  readonly tenantId?: number
+  readonly configurationRevision?: number | string
+  readonly sampledAt?: number | null
+  /** 毫秒时间戳；时间窗判据就是拿它比的。 */
+  readonly recordedAt: number
+  /** 用 JSON 原文写入（与生产写侧一致）。 */
+  readonly value?: string | null
+  readonly quality?: string
+  readonly error?: string | null
+}
+
+/**
+ * 直接写一行采样历史。
+ *
+ * `value` 收**JSON 原文**而不是 JS 值：两个方言的读法不同（PG 的 `JSONB` 被 `pg`
+ * 解成对象、sql.js 的 `TEXT` 交回字符串），而服务层要收敛成同一形状。夹具若替
+ * 调用方 `JSON.stringify`，就再也测不到「`1` 与 `"1"` 谁是数字」这件事。
+ */
+export async function insertHistory(db: Db, row: HistorySeedRow): Promise<void> {
+  await query(
+    db,
+    `INSERT INTO iot_scada_variable_history
+      (id, asset_id, tenant_id, configuration_revision, sampled_at, recorded_at, value, quality, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      row.id,
+      row.assetId,
+      row.tenantId ?? 2002,
+      row.configurationRevision ?? 1,
+      row.sampledAt ?? null,
+      row.recordedAt,
+      row.value ?? null,
+      row.quality ?? 'GOOD',
+      row.error ?? null,
     ],
   )
 }

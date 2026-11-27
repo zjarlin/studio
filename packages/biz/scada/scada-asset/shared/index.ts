@@ -170,6 +170,33 @@ export interface ScadaRuntimeView {
 }
 
 /**
+ * 一个位号的历史采样（Kotlin `ScadaVariableHistory` 逐字同形）。
+ *
+ * 三个编号列是**十进制字符串**：`id` 是雪花号、`configurationRevision` 是 `BIGINT`
+ * 的精确投影，两者过 `number` 都会丢精度。`sampledAt` / `recordedAt` 相反是
+ * **数字**：它们是毫秒时间戳（永远小于 2^53），而前端要拿它们做时间轴刻度与
+ * `new Date(...)` —— 给字符串会让页面自己再转一次，两处转法不一致就错位。
+ *
+ * `message` 对应库里的 `error` 列（Kotlin 里这个字段就叫 `message`）：它是
+ * 「这一次采样为什么失败」，与 `quality`（`GOOD` / `BAD`）是两件事。
+ */
+export interface ScadaVariableHistory {
+  readonly id: string
+  readonly configurationRevision: string
+  readonly sampledAt?: number
+  readonly recordedAt: number
+  readonly value: unknown
+  readonly quality: string
+  readonly message?: string
+}
+
+/** 变量历史一页（Kotlin `ScadaVariableHistoryPage`：只有 `list` 与 `total`）。 */
+export interface ScadaVariableHistoryPage {
+  readonly list: readonly ScadaVariableHistory[]
+  readonly total: number
+}
+
+/**
  * 资产库的完整状态：`GET /iot/scada-asset/state` 的响应，也是每次写操作的返回值。
  *
  * 与 Kotlin `ScadaAssetState` 逐字同形（`ScadaAssetModels.kt:14`）：

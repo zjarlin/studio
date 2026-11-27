@@ -11,13 +11,16 @@
  *    这不是「保守」，它是用户可见的事实：一个停用的采集器显示上次数值会让人以为还在跑。
  *
  * `configure()` 的判定次序（权限 → 区间 → 事务内锁 + 乐观锁）见该方法的注释；
- * 采样计算提交与历史查询仍未迁，见 `route.ts` 的 `SCADA_PAGE_RESERVED`。
+ * `history()` 的判定次序（权限 → 区间 → 形状 → 归属）见该方法的注释；
+ * 采样**计算提交**（`due` / `claim`）由采集侧写入，仍未迁，见 `route.ts` 的
+ * `SCADA_PAGE_RESERVED`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import type {
   ScadaRuntimeConfiguration,
   ScadaRuntimeView,
+  ScadaVariableHistoryPage,
   ScadaVariableReading,
   ScadaVariableSample,
 } from '../shared/index.ts'
@@ -48,6 +51,18 @@ const MAX_RETENTION_DAYS = 365
  * 所以这条不能写成 `max(interval * 2, 10000)` 之外的形式。
  */
 const STALE_FLOOR_MILLIS = 10_000
+
+/**
+ * 历史查询的上界（Kotlin `to - from > 31L * 86400000`）。
+ *
+ * 31 天而不是 30 天：那个数是 Kotlin 写的 `31L * 86400000`（一个月的宽松上界），
+ * 改成 30 天会让「选满一个月零几小时」被拦下，而用户在日历上选的就是一个月。
+ */
+const MAXIMUM_HISTORY_SPAN_MILLIS = 31 * 86_400_000
+/** 页码上界（Kotlin `pageNo !in 1..100000`）：挡住 `pageNo=1e9` 造出的巨大 OFFSET。 */
+const MAXIMUM_PAGE_NO = 100_000
+/** 每页条数上界（Kotlin `pageSize !in 1..100`）。 */
+const MAXIMUM_PAGE_SIZE = 100
 
 /** 状态五态。写成常量而不是字符串字面量散在代码里：判定次序与返回值是同一个决策。 */
 const STATUS = {
@@ -131,6 +146,57 @@ export class ScadaRuntimeService {
       throw platformError('conflict', '运行配置已被修改，请重新加载后保存')
     }
     return this.viewOf(tenantId, Date.now())
+  }
+
+  /**
+   * 变量采样历史（`GET /history`；Kotlin `ScadaRuntimeStore.history()`）。
+   *
+   * 三条判据的次序照抄，因为它们决定用户看到哪一句：
+   *
+   * | 次序 | 判据 | 文案 |
+   * | --- | --- | --- |
+   * | 1 | 权限（只要求租户，`assets.authorize()` 的读那一半） | 403 `运行态需要租户上下文` |
+   * | 2 | 时间窗与分页区间 | 400 `历史范围须不超过 31 天，页码与每页 1 至 100 条须有效` |
+   * | 3 | `assetId` 形状 → 归属 | 400 `变量标识无效` / 400 `变量不存在或不属于当前租户` |
+   *
+   * 第 2 与第 3 的**次序不能换**：`?assetId=abc&from=0&to=0` 在 JVM 上回的是范围
+   * 那一句（参数先解析、再进 `database.read`），换成「先查归属」会让同一个坏请求
+   * 在两端得到不同文案。
+   *
+   * 第 3 的归属判定是**两条**，不是一条：`assetId` 不是 int64 是「你传的东西不像标识」，
+   * 而查不到是「这个位号不在你的租户里」。合成一句会让前端无法区分「改 URL」与
+   * 「目录过期」。两者都用 400 而不是 404，同样照抄 Kotlin（`ValidationException`）。
+   */
+  async history(
+    context: HttpContext,
+    assetId: string,
+    from: string,
+    to: string,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaVariableHistoryPage> {
+    const tenantId = requireTenant(context)
+    // 两个时间戳用 `BigInt` 判区间而不是 `number`：`?from=9007199254740993` 过
+    // `Number` 会被舍成 `…992`，于是「重放大一个月」这种明显的坏请求可能刚好
+    // 落在 31 天以内而放行。Kotlin 的对比是 `Long` 算术，这里用 `BigInt` 等价。
+    const start = int64OrNull(from)
+    const end = int64OrNull(to)
+    if (start === null || end === null || !historyRangeValid(BigInt(start), BigInt(end), pageNo, pageSize)) {
+      throw platformError('validation', '历史范围须不超过 31 天，页码与每页 1 至 100 条须有效')
+    }
+    const id = int64OrNull(assetId)
+    if (id === null) {
+      throw platformError('validation', '变量标识无效')
+    }
+    // 时间戳在**通过区间判据之后**才降到 number：跨度不超过 31 天意味着 `to - from`
+    // 是个小数值，但 `from` 本身仍可能是 1.7e12 —— 那在 2^53 以内，安全。
+    // 超出安全整数区间的一定过不了区间判据（跨度早就超 31 天），所以这里不会截断。
+    return this.repository.transact(async (session) => {
+      if (!await session.variableExists(id, tenantId)) {
+        throw platformError('validation', '变量不存在或不属于当前租户')
+      }
+      return session.historyPage(id, Number(start), Number(end), pageNo, pageSize)
+    })
   }
 
   /**
@@ -277,6 +343,45 @@ function authorizeWrite(context: HttpContext): void {
     && !permissions.includes(ENGINEERING_PERMISSION)
   ) {
     throw platformError('authorization', '需要工程权限')
+  }
+}
+
+/**
+ * `from < 0 || to <= from || to - from > 31 天 || pageNo/pageSize 越界` 的等价物。
+ *
+ * 取出成函数是因为它**只有一处**：`history()` 的 400 文案把这四条判据合成了一句，
+ * 而它们各自的边界（31 天、100000 页、每页 100 条）必须在同一个地方可读 ——
+ * 散进 `if` 链之后，「31 天是从哪一天算起」这种问题会没人答得上来。
+ */
+function historyRangeValid(from: bigint, to: bigint, pageNo: number, pageSize: number): boolean {
+  const span = to - from
+  return from >= 0n
+    && span > 0n
+    && span <= BigInt(MAXIMUM_HISTORY_SPAN_MILLIS)
+    && pageNo >= 1
+    && pageNo <= MAXIMUM_PAGE_NO
+    && pageSize >= 1
+    && pageSize <= MAXIMUM_PAGE_SIZE
+}
+
+/**
+ * `assetId.toLongOrNull()` —— 解不出来回 `null`（Kotlin 就抛 400 `变量标识无效`）。
+ *
+ * `BigInt()` 而不是 `Number()`：19 位雪花号过 `number` 会丢精度，于是「查一个
+ * 不存在的位号」会静默命中另一行 —— 而这个端点的响应是**别人的采样曲线**。
+ *
+ * 不 `trim`：Kotlin 的 `toLongOrNull()` 自己 trim，`" 123 "` 是 123，所以这里也 trim。
+ * 空串因此回 `null`（不是「换成 0 再查」）。
+ */
+function int64OrNull(text: string): string | null {
+  const trimmed = text.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return null
+  }
+  try {
+    return BigInt(trimmed).toString()
+  } catch {
+    return null
   }
 }
 

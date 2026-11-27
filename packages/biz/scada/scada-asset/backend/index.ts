@@ -8,6 +8,7 @@
  * | `GET /pages/resolve`、`GET /pages/{code}`、`GET /pages/{code}/history` | `ScadaPageService` |
  * | `GET /runtime`（画布轮询） | `ScadaRuntimeService` |
  * | `PUT /runtime`（运行配置提交） | `ScadaRuntimeService` |
+ * | `GET /history`（位号采样历史） | `ScadaRuntimeService` |
  * | `GET /state`（资产库状态） | `ScadaAssetService` |
  * | `POST /delete-resource`（画布「删除资产」） | `ScadaAssetService` |
  * | `GET /archived`（回收站按类型分页） | `ScadaAssetService` |
@@ -20,7 +21,7 @@
  * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
  *
- * 其余 18 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 17 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/symbols/bundle`、流程执行……）各自还有一份资产协议校验

@@ -1,5 +1,5 @@
 /**
- * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态两条 + 资产库状态一条 +
+ * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
  * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条 +
  * 点表六条）。
  *
@@ -26,6 +26,7 @@
  * | `POST /pages/{code}/rollback` | `POST /pages/:code/rollback` | **reserved** |
  * | `GET /runtime` | `GET /runtime` | 实现 |
  * | `PUT /runtime` | `PUT /runtime` | 实现（配置提交，带聚合锁与乐观锁） |
+ * | `GET /history` | `GET /history` | 实现（位号采样历史，31 天窗口 + 右开区间） |
  * | `GET /state` | `GET /state` | 实现（删除的响应体就是它） |
  * | `POST /delete-resource` | `POST /delete-resource` | 实现（画布「删除资产」） |
  * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
@@ -46,7 +47,7 @@
  * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
  * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
  * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
- * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -74,6 +75,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   convertToInt32,
+  convertToInt64,
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyBool,
   legacyBodyId,
@@ -184,7 +186,7 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 二十五条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
+   * 二十六条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/回收站三条、
    * 变更历史两条、图元读侧四条、图元写侧三条、流程两条、点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
@@ -258,6 +260,41 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.runtime.configure(context, runtimeConfigurationOf(body))
+          })
+          // 位号采样历史：画布上「看这条曲线」。
+          //
+          // 五个查询参数**全部必填**（Kotlin 五行 `by call.queryParameters`），
+          // 缺一个就是 400 `请求参数 <name> 不能为空`。
+          //
+          // 三个必填参数各走各的解析器，**不能统一**：
+          //
+          // | 参数 | Kotlin 声明 | 这里 | `?assetId=abc` 的结局 |
+          // | --- | --- | --- | --- |
+          // | `assetId` | `String` | `requiredTextOf()` | 收下 → service 400 `变量标识无效` |
+          // | `from` / `to` | `Long` | `requiredLongOf()`（int64） | 400 `请求参数 from 格式错误` |
+          // | `pageNo` / `pageSize` | `Int` | `requiredIntOf()`（int32） | 400 同上 |
+          //
+          // 把 `assetId` 也塞进 `convertToInt64()` 会让 `?assetId=abc` 从
+          // 「变量标识无效」变成「请求参数 assetId 格式错误」—— 而前端按这两句给
+          // 不同提示（前者指向「目录过期」，后者指向「URL 拼错了」）。
+          //
+          // 时间戳那两个 `Long` 才要 int64：毫秒时间戳（1.7e12）早就越过 int32，
+          // 按 `Int` 判会把每一条合法历史请求变成 400。
+          //
+          // 范围判据（31 天窗口、页码与每页上下界）**不在这里**：它在 service 里，
+          // 与「`assetId` 是不是 int64」「这个位号属不属于本租户」共用同一个 400
+          // 文案，分成两处会让同一句错误有两种来源。
+          .get('/history', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.runtime.history(
+              context,
+              requiredTextOf(query, 'assetId'),
+              requiredLongOf(query, 'from'),
+              requiredLongOf(query, 'to'),
+              requiredIntOf(query, 'pageNo'),
+              requiredIntOf(query, 'pageSize'),
+            )
           })
           // 回收站分页：工程树的「最近删除」。
           //
@@ -681,6 +718,19 @@ function optionalTextOf(query: URLSearchParams, name: string): string | null {
 }
 
 /**
+ * 一个**必填**的 `Long` 查询参数（`val from: Long by call.queryParameters`）。
+ *
+ * 与 {@link requiredIntOf} 唯一的差别是范围：`Long` 收 int64（毫秒时间戳随便过），
+ * `Int` 只到 21 亿 —— 按 int32 判 `?from=1765000000000` 会把每一条历史请求变成 400。
+ *
+ * 返回十进制字符串（19 位编号过 `Number` 丢精度，而 `assetId` 就是那个量级）。
+ * 时间戳那两处由调用方 `Number(...)`：它们本来就小于 2^53，且要比大小。
+ */
+function requiredLongOf(query: URLSearchParams, name: string): string {
+  return convertToInt64(requiredTextOf(query, name), name)
+}
+
+/**
  * 一个**必填**的 `Int` 查询参数（`val pageNo: Int by call.queryParameters`）。
  *
  * 缺键是「不能为空」，形状/范围不对是「格式错误」—— 由 `convertToInt32()` 判，
@@ -782,10 +832,6 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'POST', path: `${ROUTE_KEY}/default-apis` },
   // 点表（变量/函数）：四条**全部实现**（`GET` 导出两条、`POST` 校验两条、`PUT` 保存两条），
   // 所以这张表里一条都不剩。
-  // 采样历史（`GET /runtime` 与 `PUT /runtime` 已实现，见上面的路由树）。
-  // `GET /changes` 与 `GET /changes/{changeId}` 也已实现（见上面的路由树），
-  // 所以不在这张表里。
-  { method: 'GET', path: `${ROUTE_KEY}/history` },
   // 流程。
   // `GET /flows` 与 `GET /flows/{code}` 已实现（见上面的路由树），所以不在这张表里；
   // 剩下的 `run` 要跑节点求值（`NodeScadaEvaluator`），是另一件事。

@@ -18,10 +18,19 @@
  * 让驱动自动解会让「`"1"` 与 `1` 谁是数字」变成方言差异。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  placeholderOf,
+  textOf as textProjectionOf,
+  type Db,
+  type OrmSession,
+  type QueryComputedBuilder,
+} from '@zjarlin/grm-db/backend'
 import type {
   ScadaRuntimeConfiguration,
   ScadaRuntimeSettings,
+  ScadaVariableHistory,
+  ScadaVariableHistoryPage,
   ScadaVariableSample,
 } from '../shared/index.ts'
 
@@ -58,6 +67,7 @@ export type ScadaRuntimeDbConnection = Pick<
 const STATE_MODEL = 'IotScadaState'
 const LATEST_MODEL = 'IotScadaVariableLatest'
 const ASSET_MODEL = 'IotScadaAsset'
+const HISTORY_MODEL = 'IotScadaVariableHistory'
 
 /**
  * 投影清单（**模型属性名**，不是列名）。
@@ -78,7 +88,6 @@ const STATE_PROPERTIES: readonly string[] = [
 
 const LATEST_PROPERTIES: readonly string[] = [
   'assetId',
-  'value',
   'quality',
   'sampledAt',
   'error',
@@ -87,7 +96,62 @@ const LATEST_PROPERTIES: readonly string[] = [
   'alarmLevel',
 ]
 
+/**
+ * 历史行的投影。
+ *
+ * 七个字段就是 Kotlin `ScadaVariableHistory` 的全部：少一个前端就少一列，
+ * 多一个（比如 `tenant_id`）会把「这一行属于谁」变成响应的一部分 ——
+ * 而它已经由「按 `asset_id` 确认归属」那道判据保证了。
+ */
+const HISTORY_PROPERTIES: readonly string[] = [
+  'id',
+  'configurationRevision',
+  'sampledAt',
+  'recordedAt',
+  'quality',
+  'error',
+]
+
 /** 运行态只需要资产的身份与内容，不需要修订号（那是发布页的语义）。 */
+/**
+ * **JSON 标量**列（`value`）的投影：`cast(<列> as text)`，由
+ * {@link jsonValueOf} 再解一次。
+ *
+ * ## 为什么这一列不能裸投影
+ *
+ * `iot_scada_variable_latest.value` / `iot_scada_variable_history.value` 在 SQLite
+ * 上是 `TEXT`（交回 JSON **原文**）、在 PostgreSQL 上是 `JSONB`（`pg` 已经
+ * `JSON.parse` 过，交回 **JS 值**）。`jsonValueOf()` 那一支「是字符串就 parse、
+ * 不是就原样返回」对对象没错，对**标量**却是错的：
+ *
+ * | 库里的值 | sql.js 交回 | `pg` 交回 | 不 cast 的结局 |
+ * | --- | --- | --- | --- |
+ * | `1` | `'1'` | `1` | 都对 |
+ * | `"运行"` | `'"运行"'` | `'运行'` | **PG 上 `JSON.parse('运行')` 抛 → `null`** |
+ * | `true` | `'true'` | `true` | 都对 |
+ *
+ * 也就是说：位号的值只要是个字符串（枚举量、工位名、`"STOP"` 这类文本点位），
+ * 在 PostgreSQL 上就会静默变成 `null` —— 而 sql.js 的用例全绿。
+ *
+ * `cast(… as text)` 把两方言拉回同一个起点：PG 的 `jsonb::text` 就是那份规范原文
+ * （字符串带引号），于是 `jsonValueOf()` 只需要「parse 文本」一条路。这与
+ * `grm-db` 的 `textOf()`（编号列 `cast(… as text)`）是同一条纪律 ——
+ * **让差异在 SQL 边界消失，而不是在 JS 里按方言分支**。
+ *
+ * ## 为什么不顺手把 `content` / `payload` 也这样写
+ *
+ * 那三列（`iot_scada_asset.content`、`iot_scada_page_release.payload`、
+ * `iot_scada_asset_change.content_snapshot`）存的**一定是 JSON 对象**，所以
+ * `jsonValueOf()` 的「不是字符串就原样返回」正好命中，两方言同结果。只有
+ * **标量** JSON 列有这条方言分歧 —— 判据是「这一列可能存 JSON 字符串吗」，
+ * 不是「这一列是不是 JSON」。
+ */
+function jsonScalarProjection(
+  property: string,
+): Readonly<Record<string, QueryComputedBuilder>> {
+  return { [property]: textProjectionOf(property).fn }
+}
+
 const ASSET_PROPERTIES: readonly string[] = ['id', 'code', 'name', 'kind', 'content']
 
 /**
@@ -117,6 +181,17 @@ interface LatestRow {
   readonly alarm?: unknown
   readonly alarmLimit?: unknown
   readonly alarmLevel?: unknown
+}
+
+/** `iot_scada_variable_history` 的一行（`historyPage()` 的投影）。 */
+interface HistoryRow {
+  readonly id?: unknown
+  readonly configurationRevision?: unknown
+  readonly sampledAt?: unknown
+  readonly recordedAt?: unknown
+  readonly value?: unknown
+  readonly quality?: unknown
+  readonly error?: unknown
 }
 
 /** `iot_scada_asset` 的一行（`assets()` 的投影）。 */
@@ -301,6 +376,9 @@ export class RuntimeSession {
           { kind: 'equals', property: 'tenantId', value: tenantId },
           { kind: 'equals', property: 'configurationRevision', value: configurationRevision },
         ],
+        // `value` 是 JSON **标量**列：必须 `cast(… as text)` 才能让两方言同形
+        // （见 {@link jsonScalarProjection}）。
+        computed: jsonScalarProjection('value'),
       })
     const samples = new Map<string, ScadaVariableSample>()
     for (const row of rows) {
@@ -323,6 +401,87 @@ export class RuntimeSession {
       })
     }
     return samples
+  }
+
+  /**
+   * 位号是否存在且属于本租户（Kotlin `history()` 的 `SELECT id FROM iot_scada_asset
+   * WHERE id=? AND tenant_id=? AND kind='VARIABLE'`）。
+   *
+   * 这条判据挡的不是 404 的措辞，而是**越权读**：`iot_scada_variable_history` 只按
+   * `asset_id` 存行，没有租户列参与过滤（`tenant_id` 在表里有，但历史查询不用它 -
+   * 因为 `asset_id` 已经是全局唯一的雪花号）。少了这句，知道别人 assetId 的人就能
+   * 读到别的租户的采样曲线。
+   *
+   * 走裸 SQL 而不是 `queriesIn(ASSET_MODEL)`：这一句只回一个 `id`，用描述符会把
+   * `content`（几十 KB 的 JSON）一起拖出来 —— 而这里连它有没有都不关心。
+   */
+  async variableExists(assetId: string, tenantId: number): Promise<boolean> {
+    const at = (index: number): string => this.placeholder(index)
+    const result = await this.session.query<{ id: unknown }>(
+      `SELECT id FROM iot_scada_asset WHERE id=${at(1)} AND tenant_id=${at(2)} AND kind='VARIABLE'`,
+      [assetId, tenantId],
+    )
+    return result.rows.length > 0
+  }
+
+  /**
+   * 一页位号采样历史（Kotlin `history()` 的两条 SELECT）。
+   *
+   * 三条判据都是语义，不是排版：
+   *
+   * | 判据 | 换成别的会怎样 |
+   * | --- | --- |
+   * | `recorded_at >= from AND recorded_at < to` | 右开改右闭会让「同一毫秒的两条」在相邻窗口各出现一次（翻页时重复） |
+   * | `ORDER BY recorded_at DESC, id DESC` | 只按时间排会让同一毫秒的多条在两次查询间换序，前端「加载更多」出现重复或丢失 |
+   * | `total` 用**同一组**时间条件 | 少了它，前端算出的总页数比实际多（点「最后一页」得到空表） |
+   *
+   * `total` 不能拿 `list.length` 代替：一页只有 20 条，而总数可能是几十万。
+   */
+  async historyPage(
+    assetId: string,
+    from: number,
+    to: number,
+    pageNo: number,
+    pageSize: number,
+  ): Promise<ScadaVariableHistoryPage> {
+    const filters = [
+      { kind: 'equals' as const, property: 'assetId', value: assetId },
+      { kind: 'gte' as const, property: 'recordedAt', value: from },
+      // 右开区间：`lte(to)` 会把 `recorded_at = to` 那条也算进本页，
+      // 而下一次翻页的第一条正是它 —— 同一条历史出现两次。
+      { kind: 'lte' as const, property: 'recordedAt', value: to - 1 },
+    ]
+    const port = this.db.queriesIn<HistoryRow>(this.session, HISTORY_MODEL, HISTORY_PROPERTIES)
+    const total = await port.count({ filters })
+    if (total === 0) {
+      return { list: [], total: 0 }
+    }
+    const rows = await port.range({
+      filters,
+      orders: [
+        { property: 'recordedAt', direction: 'desc' },
+        { property: 'id', direction: 'desc' },
+      ],
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+      // 与 `latest()` 同一处判据：`value` 是 JSON 标量列，两方言只有
+      // `cast(… as text)` 之后才同形（见 {@link jsonScalarProjection}）。
+      computed: jsonScalarProjection('value'),
+    })
+    return {
+      list: rows.map((row) => ({
+        id: textOf(row.id),
+        configurationRevision: textOf(row.configurationRevision),
+        ...(row.sampledAt === null || row.sampledAt === undefined
+          ? {}
+          : { sampledAt: numberOf(row.sampledAt) }),
+        recordedAt: numberOf(row.recordedAt),
+        value: jsonValueOf(row.value),
+        quality: textOf(row.quality),
+        ...(row.error === null || row.error === undefined ? {} : { message: String(row.error) }),
+      })),
+      total,
+    }
   }
 
   /**

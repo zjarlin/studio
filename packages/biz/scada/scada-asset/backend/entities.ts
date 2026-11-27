@@ -188,11 +188,45 @@ export const IotScadaAssetChange = defineEntity(
   },
 )
 
+/**
+ * `iot_scada_variable_history` —— 位号采样历史（追加式，按保留天数裁旧）。
+ *
+ * 建表迁移是 `V20261011_234000__scada_variable_runtime.sql`，`project_id` 随后被
+ * `V20261111_180000__retire_project_dimension.sql` 摘掉 —— 所以这里**没有**
+ * `projectId`（声明一个已删的列会让 `INSERT` 生成 `no such column`）。
+ *
+ * 这张表由**采集写入**（`ScadaRuntimeStore.complete()` 那一支，未迁），本包只读它：
+ * `GET /history` 是变量历史面板唯一的数据来源。读侧三条判据都与它有关 ——
+ * 时间窗是**左闭右开**（`recorded_at >= ? AND recorded_at < ?`）、排序是
+ * `recorded_at DESC, id DESC`、且要按 `asset_id` 先确认归属。
+ *
+ * `error` 在 Kotlin 的响应里叫 `message`：那是「这一次采样为什么失败」，与
+ * `quality`（`GOOD`/`BAD`）是两件事，改名会破坏前端契约。
+ */
+export const IotScadaVariableHistory = defineEntity(
+  'IotScadaVariableHistory',
+  'iot_scada_variable_history',
+  [],
+  {
+    id: { type: 'bigint', primary: true },
+    assetId: { type: 'bigint' },
+    tenantId: { type: 'bigint' },
+    configurationRevision: { type: 'bigint' },
+    sampledAt: { type: 'bigint', nullable: true },
+    recordedAt: { type: 'bigint' },
+    // 与 `latest.value` 同一条口径：两个方言都以字符串进实体，`JSON.parse` 留在 service。
+    value: { type: 'varchar', nullable: true },
+    quality: { type: 'varchar' },
+    error: { type: 'varchar', nullable: true },
+  },
+)
+
 /** 本包要注册进连接的实体。宿主把它拼进自己的 `setEntities` 列表。 */
 export const SCADA_ASSET_ENTITIES = [
   IotScadaPageRelease,
   IotScadaAsset,
   IotScadaState,
   IotScadaVariableLatest,
+  IotScadaVariableHistory,
   IotScadaAssetChange,
 ] as const
