@@ -30,10 +30,11 @@
  * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
  * | `GET /changes` | `GET /changes` | 实现（资产变更历史分页） |
  * | `GET /changes/{changeId}` | `GET /changes/:changeId` | 实现（某一版的内容快照） |
+ * | `GET /symbols` | `GET /symbols` | 实现（全局图元目录，文案是「需要图元查看权限」） |
  * | `GET /symbols/archived` | `GET /symbols/archived` | 实现（图元回收站分页，kind 固定 `SYMBOL`） |
  * | `GET /symbols/changes` | `GET /symbols/changes` | 实现（图元变更历史，不按租户过滤） |
  * | `GET /symbols/changes/{changeId}` | `GET /symbols/changes/:changeId` | 实现（图元某一版的内容快照） |
- * | `GET/PUT/POST /symbols`、`/symbols/delete`、`/symbols/restore`、`/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `PUT /symbols`、`/symbols/delete`、`/symbols/restore`、`/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -278,6 +279,18 @@ export class ScadaAssetController extends ApiController {
               segmentOf(request, CHANGE_ID_SEGMENT),
             )
           })
+          // 全局图元目录：图元库（`scada-symbols`）打开时先读它。
+          //
+          // 权限文案是「需要图元**查看**权限」（Kotlin `authorizeSymbolRead()`），
+          // 与下面三条的「需要图元菜单权限」**不同** —— 两者判据（三个等价码）相同，
+          // 只有文案不同，而前端按文案给提示。不要顺手统一。
+          //
+          // 不要租户上下文：图元是跨租户共用的全局目录，`GET /state` 已经含这一份，
+          // 但那条端点要求租户 —— 图元库在「还没选租户」时也要能单独打开。
+          .get('/symbols', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.symbols(context)
+          })
           // 图元回收站：工程树的「全局图元 → 最近删除」。
           //
           // 与 `/archived` 走**同一条** service（`kind` 固定成 `SYMBOL`），但路径不同
@@ -471,13 +484,10 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 半搬会让「发布不可变」看起来已经实现。
   { method: 'POST', path: `${ROUTE_KEY}/pages` },
   { method: 'POST', path: `${ROUTE_KEY}/pages/:code/rollback` },
-  // 图元库的写侧与打包：读侧（`GET /symbols`）也需要 `readSymbols()` 的
-  // 「同标识冲突」判定与全局唯一索引语义，属于资产库整体，与发布页读侧不是同一轮。
-  //
-  // `/symbols/archived`、`/symbols/changes`、`/symbols/changes/{changeId}` 已实现
-  // （见上面的路由树，与租户那三条共用同一 service 的 `symbolsOnly` 分支），
-  // 所以不在这张表里。
-  { method: 'GET', path: `${ROUTE_KEY}/symbols` },
+  // 图元库的写侧与打包。读侧四条（`/symbols`、`/symbols/archived`、
+  // `/symbols/changes`、`/symbols/changes/{changeId}`）已实现（见上面的路由树），
+  // 所以不在这张表里 —— 剩下的写侧要判「同标识冲突」与全局引用完整，
+  // 与 `POST /restore-resource` 同一族（`ScadaAssetValidation.kt` 的 1260 行）。
   { method: 'PUT', path: `${ROUTE_KEY}/symbols` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/delete` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/restore` },

@@ -1469,3 +1469,108 @@ describe('version：某一版的内容快照', () => {
     )
   })
 })
+
+/**
+ * `symbols()`：全局图元目录的独立读面。
+ *
+ * 它与 `state().assets` 里那一份**同源**（都走 `repository.symbols()`），所以这里
+ * 不重复「排序、排除已归档」那些断言（`state` 那一节已经钉住）。本组守的是
+ * 三条**只有这条端点才有**的判据：
+ *
+ * 1. 文案是「需要图元**查看**权限」而不是「菜单权限」—— `symbols()` 在 Kotlin 里
+ *    用的是 `authorizeSymbolRead()`，与 `changes` / `version` / `archived` 的写侧
+ *    那一个判据相同、文案不同。前端按文案给提示，混用会让「看图元」的人被提示去
+ *    「申请菜单权限」；
+ * 2. **不要租户上下文**：图元是跨租户共用的全局目录，图元库在「还没选租户」时
+ *    也要能打开；
+ * 3. 同标识重复 → 409 且文案指向「运行迁移预检」（历史迁移在加唯一索引之前
+ *    可能已经种进重复行）。
+ */
+describe('symbols：全局图元目录', () => {
+  test('回全部未归档图元，按 name,id 排序；不按租户过滤', async () => {
+    const { db, assets } = await harness()
+    for (const [index, tenantId] of [GLOBAL_TENANT_ID, TENANT, OTHER_TENANT].entries()) {
+      await seed(db, {
+        id: `68151117000000020${index}`,
+        code: `s${index}`,
+        // name 逆序于 code：排序断言才能分出「按 name 还是按 code」。
+        name: `图元${9 - index}`,
+        kind: 'SYMBOL',
+        revision: '1',
+        content: { category: '图元' },
+      }, tenantId)
+    }
+    // 位号与已归档的图元都不该出现。
+    await seed(db, variable('nh3n', '681511170000000209'))
+    await seed(db, {
+      id: '681511170000000208', code: 'gone', name: '已删', kind: 'SYMBOL',
+      revision: '1', content: {},
+    }, GLOBAL_TENANT_ID)
+    await query(db, 'UPDATE iot_scada_asset SET deleted = 1 WHERE code = ?', ['gone'])
+
+    // 图元目录要图元权限（文案是「查看权限」）：用工程码，普通查看者那一条在
+    // 下面的权限用例里单独验。
+    const symbols = await assets.symbols(contextOf(ENGINEER))
+    // `name` 升序：图元7（s2）/ 图元8（s1）/ 图元9（s0）。
+    expect(symbols.map((symbol) => symbol.name)).toEqual(['图元7', '图元8', '图元9'])
+    // 跨租户：`tenant_id=0` 与两个租户建的图元都在一份目录里。
+    expect(symbols.map((symbol) => symbol.id)).toEqual([
+      '681511170000000202', '681511170000000201', '681511170000000200',
+    ])
+  })
+
+  test('权限：普通账号 403「需要图元查看权限」（不是「菜单权限」）', async () => {
+    const { assets } = await harness()
+    // 与 `/symbols/changes`、`/symbols/archived` 的文案**不同**：那两条是写侧
+    // `authorizeSymbolWrite()`。判据（三个等价码）相同，只有这一句话不同。
+    await expectPlatformError(
+      assets.symbols(contextOf(VIEWER)),
+      'authorization',
+      '需要图元查看权限',
+    )
+    for (const permissions of [['*:*'], ENGINEER, ['scada:symbol:access']]) {
+      await assets.symbols(contextOf(permissions))
+    }
+  })
+
+  test('不要租户上下文：没有租户的会话也能读（图元库可能在选租户之前打开）', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000211', code: 'valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: {},
+    }, GLOBAL_TENANT_ID)
+    // `tenantId: null` = 没有租户（不是 undefined）。
+    const symbols = await assets.symbols(contextOf(ENGINEER, null as never))
+    expect(symbols.map((symbol) => symbol.code)).toEqual(['valve'])
+  })
+
+  test('同标识重复 → 409，文案指向迁移预检并列出全部冲突标识', async () => {
+    const { db, assets } = await harness()
+    // 先摘掉夹具里那条全局唯一索引：它本身就是**后加**的（`V20261113` 那批，
+    // `uk_iot_scada_global_symbol_code`），历史迁移在它之前可能已经种进重复行。
+    // 不摘就造不出那种库，而这正是 用例要判的形状 —— 也就是说读侧那道 409
+    // 是「旧库升级到新代码」时才唯一会走到的分支。
+    await query(db, 'DROP INDEX uk_iot_scada_global_symbol_code')
+    // 两个租户各建了一个 `valve`。
+    for (const [index, tenantId] of [TENANT, OTHER_TENANT].entries()) {
+      await seed(db, {
+        id: `68151117000000022${index}`, code: 'valve', name: '阀门', kind: 'SYMBOL',
+        revision: '1', content: {},
+      }, tenantId)
+    }
+    await seed(db, {
+      id: '681511170000000223', code: 'pump', name: '泵', kind: 'SYMBOL',
+      revision: '1', content: {},
+    }, OTHER_TENANT)
+    await seed(db, {
+      id: '681511170000000224', code: 'pump', name: '泵2', kind: 'SYMBOL',
+      revision: '1', content: {},
+    }, GLOBAL_TENANT_ID)
+    // 两个标识都冲突，且**排序后**列出（用结果直接拼会让文案随查询顺序变）。
+    await expectPlatformError(
+      assets.symbols(contextOf(ENGINEER)),
+      'conflict',
+      '全局图元迁移存在同标识冲突，请运行迁移预检：pump,valve',
+    )
+  })
+})

@@ -11,6 +11,7 @@
  * | `archived()`（`:868`） | {@link ScadaAssetService.archived} |
  * | `changes()`（`:650`） | {@link ScadaAssetService.changes} |
  * | `version()`（`:685`） | {@link ScadaAssetService.version} |
+ * | `symbols()`（`:149`） | {@link ScadaAssetService.symbols} |
  * | `authorize(write)`（`:974`） | 私有 `authorizeWrite` |
  * | `lockedState()` / `readState()` | 私有同名方法（`symbolState()` 见下，本轮未搬） |
  * | `archive()` / `recordChange()` / `advance()` | 仓库的 `archiveAsset` / `recordChange` / `advance` |
@@ -300,6 +301,36 @@ export class ScadaAssetService {
       throw platformError('conflict', '该历史记录没有内容快照，无法恢复')
     }
     return versionOfRow(row)
+  }
+
+  /**
+   * 全局图元目录（`GET /symbols`）。
+   *
+   * 与 `GET /state` 的关系：`state().assets` 里已经**含**这份目录（拼在非图元资产
+   * 之后），但那条端点要求租户上下文 —— 而图元库（`scada-symbols`）在「还没选租户」
+   * 或者跨租户管理的场景下也要能单独读目录。所以它是一条独立端点，不是重复。
+   *
+   * 三条判据：
+   *
+   * 1. **权限是「查看」不是「菜单」**：Kotlin `symbols()` 用的是
+   *    `authorizeSymbolRead()`（`:169`，文案「需要图元查看权限」），而
+   *    `changes` / `version` / `archived` 用的是写侧那一个（「需要图元菜单权限」）。
+   *    两者判据（三个等价码）相同，**只有文案不同** —— 照抄，不要「统一一下」。
+   * 2. **不要租户上下文**：图元是跨租户共用的全局目录（`tenant_id=0` 与各租户建的
+   *    自定义图元都在这一份里）。要求租户会让「刚登录还没选租户」的会话读不到目录，
+   *    而图元库正是那时要打开的页面。
+   * 3. **同标识重复 → 409**：真库里那条全局唯一索引
+   *    （`uk_iot_scada_global_symbol_code`）是后加的，历史迁移在加索引之前可能已经
+   *    种进重复行。判定在仓库里（{@link ScadaAssetRepository.symbols}），
+   *    文案要能指向「运行迁移预检」。
+   *
+   * 不加聚合锁（Kotlin 用 `database.read`）：目录是纯读，一次查询就是一份快照。
+   */
+  async symbols(context: HttpContext): Promise<ScadaAssetView[]> {
+    authorizeSymbolAccess(context, '需要图元查看权限')
+    // 仍然走 `transact()`：`AssetSession` 只有这一种形态（与 `archived` 同一处置）。
+    // 读的一致性上两者等价 —— 见 `archived()` 的注释。
+    return this.repository.transact((session) => this.repository.symbols(session))
   }
 
   /**

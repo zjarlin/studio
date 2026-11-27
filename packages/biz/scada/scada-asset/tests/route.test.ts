@@ -474,3 +474,69 @@ describe('GET /symbols/changes/:changeId：段号是 5', () => {
     )).toEqual({ kind: 'notFound', message: '资产历史版本不存在' })
   })
 })
+
+/**
+ * `GET /symbols`：全局图元目录。
+ *
+ * 与下面三条的区别只有一处，但那一处会让用户看到**错误的提示**：
+ * 这条的文案是「需要图元**查看**权限」（Kotlin `authorizeSymbolRead()`），
+ * 而 `/symbols/archived`、`/symbols/changes`、`/symbols/changes/{changeId}`
+ * 用的是写侧那句「需要图元菜单权限」。判据（三个等价码）相同 —— 照抄文案，
+ * 不要「统一一下」。
+ *
+ * 另外它**不要租户上下文**：`/state` 虽然也含这份目录，但它要求租户；而图元库
+ * 在「刚登录还没选租户」时就要能打开。
+ */
+describe('GET /symbols：图元目录读侧', () => {
+  test('200，回图元数组（不是信封里的对象）：跨租户、按 name 排序', async () => {
+    const { db, controller } = await harness()
+    for (const [index, tenantId] of [0, TENANT].entries()) {
+      await insertAsset(db, {
+        id: `68151117000000051${index}`, tenantId, code: `s${index}`,
+        // 用 ASCII 名字而不是中文：SQLite 的 `ORDER BY` 按**字节**比 UTF-8，
+        // 「甲」（E7…）排在「乙」（E4…）**之后**，与 `Intl.Collator` 的直觉相反。
+        // 这里要验的是「按 name 而不是按 code 排」，不该同时被字符集坑一次。
+        name: index === 0 ? 'beta' : 'alpha', kind: 'SYMBOL', content: {},
+      })
+    }
+    await insertAsset(db, {
+      id: '681511170000000519', tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {},
+    })
+    const symbols = await getOn(controller, '/symbols') as readonly { code: string; name: string }[]
+    // 返回的是**数组**：前端 `getGlobalSymbols()` 声明的就是 `ScadaResource[]`，
+    // 包成 `{ list }` 会让它 `.map()` 到 undefined。
+    expect(Array.isArray(symbols)).toBe(true)
+    // `name` 升序：alpha（s1）在前 —— 若实现按 `code` 排会得到 ['s0','s1']。
+    expect(symbols.map((symbol) => symbol.code)).toEqual(['s1', 's0'])
+  })
+
+  test('权限文案是「需要图元查看权限」（不是「菜单权限」）', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(getOn(controller, '/symbols', '', [])))
+      .toEqual({ kind: 'authorization', message: '需要图元查看权限' })
+    // 三个等价码都能进。
+    for (const permissions of [['*:*'], ['scada:engineering:access'], ['scada:symbol:access']]) {
+      await getOn(controller, '/symbols', '', permissions)
+    }
+  })
+
+  test('不要租户上下文：没有租户的会话也能读', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000521', tenantId: 0, code: 'valve', name: '阀门',
+      kind: 'SYMBOL', content: {},
+    })
+    // `tenantId: null` 表示「没有租户」；`/state` 在同样的会话上会 403。
+    const path = '/iot/scada-asset/symbols'
+    const symbols = await controller.routeApp.handle({
+      request: new Request(`http://route.test${path}`),
+      path,
+      query: new URLSearchParams(),
+      context: {
+        principal: principal({ userId: 7, tenantId: null, permissions: ['scada:engineering:access'] }),
+      } as never,
+    }) as readonly { code: string }[]
+    expect(symbols.map((symbol) => symbol.code)).toEqual(['valve'])
+  })
+})
