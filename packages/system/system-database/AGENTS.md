@@ -25,7 +25,7 @@ import { createMigrationRuntime } from '@zjarlin/system-database/backend/runtime
 import { startProductionResources } from '@zjarlin/system-database/backend/startup'
 ```
 
-不要在宿主源码中复制这些算法，也不要跨包引用 `backend-ts/src/database` 或包内深层相对路径。
+不要在宿主源码中复制这些算法，也不要跨包引用 `backend-ts/src/app/host/database` 或包内深层相对路径。
 
 ## 公共 API
 
@@ -50,7 +50,7 @@ import { startProductionResources } from '@zjarlin/system-database/backend/start
 
 **业务连接不归本包**：2026-12-06 删掉了 `openDatabaseConnection()` /
 `startDatabaseResources()`，因为它们是「第二套驱动表」。现在驱动表只有一份，在
-`@zjarlin/grm-db` 的 `./postgres` 与 `./sqljs` 两个出口；宿主（`backend-ts/src/database/
+`@zjarlin/grm-db` 的 `./postgres` 与 `./sqljs` 两个出口；宿主（`backend-ts/src/app/host/database/
 runtime.ts`）直接 `connect()` 它，中间不再有「按方言挑驱动」的一层。
 本包只提供 `startProductionResources()` 这类**接收 `open` 回调**的门禁编排。
 

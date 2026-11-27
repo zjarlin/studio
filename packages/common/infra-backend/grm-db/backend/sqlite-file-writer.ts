@@ -12,7 +12,7 @@ import type { SqliteFileReader, SqliteFileWriter } from './contract.ts'
  * 焊进模块求值期，构建器还可能把它降级成 `undefined` —— 缺陷只在真正写盘时才炸。
  *
  * 所以文件系统做成注入端口（{@link SqliteFileWriter} / {@link SqliteFileReader}），
- * 本文件只由「确实要有文件」的调用方 import：宿主 `backend-ts/src/database/runtime.ts`。
+ * 本文件只由「确实要有文件」的调用方 import：宿主 `backend-ts/src/app/host/database/runtime.ts`。
  */
 
 export const nodeSqliteFileWriter: SqliteFileWriter = {
