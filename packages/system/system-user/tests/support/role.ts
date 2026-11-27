@@ -65,7 +65,14 @@ CREATE TABLE system_menu (
 );
 CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
-  value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
+  value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER, status INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE lowcode_runtime_contract (
+  contract_key TEXT PRIMARY KEY,
+  target_module TEXT NOT NULL,
+  route_config TEXT,
+  contract_config TEXT
 );
 `
 
@@ -80,17 +87,25 @@ async function insertStatusLabel(
   id: string,
   value: string,
   label: string,
+  sort: number,
 ): Promise<void> {
   await query(db, 
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [id, 'common_status', label, value],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status)'
+      + ' VALUES (?, ?, ?, ?, 0, ?, 1)',
+    [id, 'common_status', label, value, sort],
   )
 }
 
-/** 真实种子里的两行（`0=关闭 / 1=开启`）。 */
+/**
+ * 真实种子里的两行（`0=关闭 / 1=开启`）。
+ *
+ * `sort` / `status` 两列照抄真表：Excel 的字典快照（`CrudExcelDictionaryImpl`）的
+ * 条件是 `dictType = ? AND status = 1 ORDER BY dictType, sort, id` —— 缺这两列
+ * 会让导出/模板在夹具里报 `no such column: status`，而真库上不会。
+ */
 export async function insertCommonStatus(db: Db): Promise<void> {
-  await insertStatusLabel(db, '8100000000000', '0', '关闭')
-  await insertStatusLabel(db, '8100000000001', '1', '开启')
+  await insertStatusLabel(db, '8100000000000', '0', '关闭', 1)
+  await insertStatusLabel(db, '8100000000001', '1', '开启', 2)
 }
 
 /**

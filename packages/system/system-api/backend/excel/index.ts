@@ -9,6 +9,8 @@
  * 工作表形状（sheet.ts） ←→ 容器与编码（cfb / biff / zip / xlsx / xml）
  *   ↓
  * CRUD 语义（operations.ts：模板 / 导出 / 导入）
+ *   ↓
+ * 协议翻译（route.ts：两个响应头 / 6 步上传判据 / 导出条件 / 错误翻 400）
  * ```
  *
  * ## 为什么在 `system-api` 而不是某个功能包
@@ -80,6 +82,16 @@ export {
   type ExcelColumnSpec,
   type ExcelSpec,
 } from './spec.ts'
+export {
+  excelExportConditionsOf,
+  excelFileResponse,
+  excelUploadOf,
+  lenientQueryBooleanOf,
+  MAX_EXCEL_FILE_BYTES,
+  strictFormBooleanOf,
+  withExcelValidation,
+  type ExcelUpload,
+} from './route.ts'
 export {
   convertRow,
   convertValue,

@@ -7,6 +7,7 @@ import { MenuReadService } from '../menu-read.ts'
 import { MenuTreeWriteService } from '../menu-tree-write.ts'
 import { MenuWriteService } from '../menu-write.ts'
 import { UserPreferenceService } from '../preference-service.ts'
+import { RoleExcelService } from '../role-excel.ts'
 import { RoleReadService } from '../role-read.ts'
 import { RoleWriteService } from '../role-write.ts'
 import { UserReadService } from '../service/user-read.ts'
@@ -69,9 +70,10 @@ export class RoleController extends ApiController {
   constructor(
     @inject(RoleReadService) private readonly read: RoleReadService,
     @inject(RoleWriteService) private readonly write: RoleWriteService,
+    @inject(RoleExcelService) private readonly excel: RoleExcelService,
   ) {
     super()
-    this.routeApp = roleRouteApp(this.read, this.write)
+    this.routeApp = roleRouteApp(this.read, this.write, this.excel)
   }
 }
 

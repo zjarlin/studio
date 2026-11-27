@@ -1,5 +1,8 @@
 import {
   crudRouteSpecs,
+  excelExportConditionsOf,
+  excelFileResponse,
+  excelUploadOf,
   requireLegacyPrincipal,
   legacyFirstParameter,
   legacyIdentifier,
@@ -8,6 +11,7 @@ import {
   legacySingleParameter,
   LEGACY_BODY_SHAPE_ERROR,
   queryDateTimeRange,
+  withExcelValidation,
 } from '@zjarlin/system-api/backend'
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
@@ -34,6 +38,7 @@ import type { MenuConditions, MenuReadService } from './menu-read.ts'
 import { receiveMenuWriteBody, type MenuWriteService } from './menu-write.ts'
 import type { MenuTreeWriteService } from './menu-tree-write.ts'
 import type { RoleConditions, RolePageQuery, RoleReadService } from './role-read.ts'
+import type { RoleExcelService } from './role-excel.ts'
 import type { RoleWriteService } from './role-write.ts'
 import { normalizeApplication, type UserPreferenceService } from './preference-service.ts'
 
@@ -468,6 +473,15 @@ function deptConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
 export function roleRouteApp(
   read: RoleReadService,
   write: RoleWriteService,
+  /**
+   * Excel 三端点（`export-excel` / `get-import-template` / `import`）。
+   *
+   * 可选形参只为**单元用例**（只测读侧/写侧端点形状时不必造真库与契约）。
+   * 容器里它由 `RoleController` 注入（`@inject(RoleExcelService)`），没有
+   * 「缺一个」的正当情形 —— 缺省时三条路由**仍在表里**，调用即抛，见
+   * {@link requireExcel}。与 `deptRouteApp(crud?)` 同一手法。
+   */
+  excel?: RoleExcelService,
 ): RouteApp<HttpContext> {
   /**
    * 六个 `SIMPLE_LIST` 别名，**相对**路径（`defineRouteApp` 已带前缀）。
@@ -546,11 +560,47 @@ export function roleRouteApp(
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.deleteList(context, legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }),
-    // Excel 三条在 182 上与写侧一样是**已注册**的（匿名 401），但实现要走 POI 层
-    // 的导入导出，与角色语义无关，属于独立一轮工作。它们继续回 `NOT_HANDLED`
-    // → 404 `请求地址不存在`，台账已记账。
-    roleExcelReserved(),
+        })
+        // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
+        // 请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
+        //
+        // 语义全部在平台层（`@zjarlin/system-api/backend` 的 `excel/`）：这里只做
+        // 「HTTP → 那层的入参」的翻译，逐条与 `/system/post` 的同名端点相同。
+        .get(
+          '/export-excel',
+          async ({ request, context }) => {
+            requireLegacyPrincipal(context)
+            const file = await requireExcel(excel).export(
+              excelExportConditionsOf(searchParamsOf(request)),
+              tenantOf(context),
+            )
+            return excelFileResponse(file)
+          },
+          { detail: { rawResponse: true } },
+        )
+        .get(
+          '/get-import-template',
+          async ({ context }) => {
+            requireLegacyPrincipal(context)
+            return excelFileResponse(await requireExcel(excel).importTemplate())
+          },
+          { detail: { rawResponse: true } },
+        )
+        .post(
+          '/import',
+          async ({ rawBytes, request, context }) => {
+            requireLegacyPrincipal(context)
+            const upload = excelUploadOf(rawBytes, request)
+            // `ExcelValidationError` → 400（其余异常照旧 500）：见
+            // `withExcelValidation` 的文件头。不翻的话「表头不匹配 / 缺必填 /
+            // 强转失败 / 解析失败」会一路冒成 `500 服务器内部错误`，
+            // 而 JVM 是 400 加一句具体文案。
+            return await withExcelValidation(
+              () => requireExcel(excel).import(upload.bytes, upload.updateSupport, context),
+            )
+          },
+          { detail: { rawBody: true } },
+        ),
   )
 }
 
@@ -568,15 +618,27 @@ const ROLE_SIMPLE_LIST_ALIASES: readonly string[] = [
 ]
 
 /**
- * 角色是唯一带 Excel 能力的模块：`export-excel`、`get-import-template`、`import`
- * 三条在 182 上匿名都是 401（dept / menu / foundation / config 的同名路径是 404）。
- * 所以它们要进路由表（匿名探测必须拿到 401），但实现尚未迁移。
+ * 角色的 Excel 能力是**全开**的（契约 `MODEL:systemRole.excel` 的
+ * `exportEnabled` + `importEnabled`）。
+ *
+ * 与部门不同：部门三个路径在 JVM 上四个方法全 404（没有 `ExcelController`），
+ * 角色与岗位则有 —— 匿名矩阵里这三条必须是 `200|401` 而不是 `404|404`。
+ *
+ * 这三条**曾经**在这个文件里叫 `roleExcelReserved()`（`NOT_HANDLED` → 404
+ * `请求地址不存在`）。现在是真实现：`mergeRoutes` 的判据是「已实现的端点不能再
+ * 列进 `reserved`」，两边同时改才不留清单。
  */
-function roleExcelReserved(): readonly LegacyRouteSpec[] {
-  return crudRouteSpecs(ROLE_ROUTE_KEY, {
-    operations: [],
-    excel: { exportEnabled: true, importEnabled: true },
-  })
+export const ROLE_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = crudRouteSpecs(ROLE_ROUTE_KEY, {
+  operations: [],
+  excel: { exportEnabled: true, importEnabled: true },
+})
+
+/** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
+function requireExcel(excel: RoleExcelService | undefined): RoleExcelService {
+  if (excel === undefined) {
+    throw new Error('角色 Excel 能力未装配：请在 roleRouteApp 传入 RoleExcelService')
+  }
+  return excel
 }
 
 /** `CrudController` 的 `pageNo ?: 1` / `toRolePageQuery()` 的 `DEFAULT_ROLE_PAGE_SIZE = 10`。 */

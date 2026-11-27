@@ -287,10 +287,12 @@ export function normalizedTitle(title: string): string {
  */
 export function importTemplate(spec: ExcelSpec, plan: ExcelPlan): ExcelFile {
   const fileName = toExcelFileName(spec.templateFileName)
+  const rows: readonly (readonly SheetCell[])[] = []
   const sheet: SheetSpec = {
     name: spec.templateSheetName,
     titles: plan.templateColumns.map((column) => headerTitle(column)),
-    rows: [],
+    rows,
+    widths: sheetWidthsOf(plan.templateColumns, rows),
   }
   return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
 }
@@ -339,6 +341,7 @@ export async function exportExcel(
     name: spec.sheetName,
     titles: plan.exportColumns.map((column) => headerTitle(column)),
     rows,
+    widths: sheetWidthsOf(plan.exportColumns, rows),
   }
   return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
 }
@@ -404,6 +407,30 @@ export function dateTimeTextOf(value: Date): string {
 /** 表头文本：必填列加 `*` 前缀（`CrudExcelSheetColumn.required`）。 */
 function headerTitle(column: PlanColumn): string {
   return column.required ? `${REQUIRED_HEADER_PREFIX}${column.title}` : column.title
+}
+
+/**
+ * 列宽：**按不带 `*` 的标题**算，与 Kotlin `calculateColumnWidth` 逐字对齐。
+ *
+ * ```kotlin
+ * val contentWidth = rows.take(200).mapNotNull { it.getOrNull(i)?.toString() }
+ *     .fold(column.title.displayWidth()) { cur, v -> maxOf(cur, v.displayWidth()) }
+ * val characters = (contentWidth + 2).coerceIn(12, 40)
+ * ```
+ *
+ * 关键在 `column.title` —— 那是 `CrudExcelColumn.title`（`编码`），不是写进单元格的
+ * `*编码`。`*` 只在 `writeRows` 里拼（`REQUIRED_HEADER_PREFIX + column.title`）。
+ *
+ * 这一位差 1 个字符宽度时**看不出来**（表格照样能打开），所以容易被当成"没对齐"
+ * 而放过。实测证据：角色导出的 `*状态（0: 关闭, 1: 开启）` 在 JVM 上是
+ * `6656/256 = 26` 字符（= 标题 24 + 2），而按带 `*` 的标题算会得到 27（6912）。
+ * 岗位的导出/模板同一列也是 6656，两处同源。
+ */
+function sheetWidthsOf(
+  columns: readonly PlanColumn[],
+  rows: readonly (readonly SheetCell[])[],
+): readonly number[] {
+  return columnWidthsOf({ name: 'sheet', titles: columns.map((column) => column.title), rows })
 }
 
 /**
@@ -624,9 +651,5 @@ export function convertValue(value: string, column: PlanColumn): unknown {
 
 /** 模板列的列宽（导出给用例断言用；`SheetSpec` 没写 `widths` 时按这套算）。 */
 export function templateWidthsOf(plan: ExcelPlan): readonly number[] {
-  return columnWidthsOf({
-    name: 'template',
-    titles: plan.templateColumns.map((column) => headerTitle(column)),
-    rows: [],
-  })
+  return sheetWidthsOf(plan.templateColumns, [])
 }

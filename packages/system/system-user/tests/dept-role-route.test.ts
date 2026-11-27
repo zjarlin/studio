@@ -7,12 +7,15 @@ import {
 } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { isRawRouteResponse } from '@zjarlin/platform-http/backend'
+import { writeWorkbook } from '@zjarlin/system-api/backend'
 import {
   deptRouteApp,
   roleRouteApp,
   type DeptReadService,
   type DeptTreeWriteService,
   type DeptWriteService,
+  type RoleExcelService,
   type RoleReadService,
   type RoleWriteService,
 } from '../backend/index.ts'
@@ -552,8 +555,119 @@ function recordingRole() {
   return { read, write, calls }
 }
 
-describe('角色路由：路由表与 Excel 预留', () => {
-  test('读侧十一条 + 写侧五条 + Excel 三条（已注册未实现）', () => {
+/** Excel 服务的记录式替身：只证明路由把参数原样交给了服务。 */
+interface ExcelCalls {
+  readonly export: { conditions: unknown; tenant: number | null }[]
+  importTemplate: number
+  readonly import: { size: number; updateSupport: boolean; tenant: number | null }[]
+}
+
+function recordingExcel() {
+  const calls: ExcelCalls = { export: [], importTemplate: 0, import: [] }
+  // 一份**真的**空 xls（模板的最小形态）：容器魔数必须是 OLE2，否则
+  // `excelFileResponse` 的 `content-type` 判据会按 `.xlsx` 走另一条分支。
+  const templateBytes = writeWorkbook('Role导入模板.xls', [{
+    name: 'data',
+    titles: ['*编码', '*状态（0: 关闭, 1: 开启）'],
+    rows: [],
+  }])
+  const service = {
+    async importTemplate() {
+      calls.importTemplate += 1
+      return { fileName: 'Role导入模板.xls', bytes: templateBytes }
+    },
+    async export(conditions: unknown, tenant: number | null) {
+      calls.export.push({ conditions, tenant })
+      return { fileName: 'role.xls', bytes: templateBytes }
+    },
+    async import(bytes: Uint8Array, updateSupport: boolean, context: HttpContext) {
+      calls.import.push({
+        size: bytes.length,
+        updateSupport,
+        tenant: context.visitTenantId ?? null,
+      })
+      return 0
+    },
+  } as unknown as RoleExcelService
+  return { service, calls, templateBytes }
+}
+
+/**
+ * 打一次**二进制**请求体（`rawBody` 是字符串通道，装不下 `.xls` 的字节）。
+ *
+ * `path` **不能**带查询串：适配器按 `(method, path)` 反查「这条是不是字节端点」
+ * （`wantsRawBodyRoute`），带 `?` 的 path 匹配不上，于是它去读文本通道、
+ * `rawBytes` 变 `undefined`，症状是「合法 multipart 被判成 malformed」。
+ */
+async function callBytes<C extends HttpContext>(
+  app: RouteApp<C>,
+  path: string,
+  init: {
+    readonly method: string
+    readonly bytes: Uint8Array
+    readonly contentType: string
+    readonly query?: string
+    readonly context?: C
+  },
+): Promise<unknown> {
+  const url = `http://route.test${path}${init.query === undefined ? '' : `?${init.query}`}`
+  const headers = new Headers({ 'content-type': init.contentType })
+  const request = new Request(url, {
+    method: init.method,
+    headers,
+    body: init.bytes as unknown as ConstructorParameters<typeof Request>[1] extends
+      { body?: infer B } | undefined ? B : never,
+  })
+  return app.handle({
+    request,
+    path,
+    query: new URL(url).searchParams,
+    context: init.context ?? (admin() as C),
+  })
+}
+
+/**
+ * 手搓一份 `multipart/form-data`（不引测试库）。
+ *
+ * `file` part 必须带 `filename` —— 平台层的 `parseMultipartBody` 用
+ * 「有没有 `filename`」区分文件与普通字段（`CrudExcelController` 的同一判据）。
+ */
+function multipartBodyOf(
+  parts: readonly (
+    | { readonly name: string; readonly value: string }
+    | { readonly name: string; readonly fileName: string; readonly bytes: Uint8Array }
+  )[],
+): { readonly bytes: Uint8Array; readonly contentType: string } {
+  const boundary = '----zjarlinTestBoundary'
+  const chunks: Uint8Array[] = []
+  const encoder = new TextEncoder()
+  for (const part of parts) {
+    chunks.push(encoder.encode(`--${boundary}\r\n`))
+    if ('fileName' in part) {
+      chunks.push(encoder.encode(
+        `content-disposition: form-data; name="${part.name}"; filename="${part.fileName}"\r\n`
+          + 'content-type: application/vnd.ms-excel\r\n\r\n',
+      ))
+      chunks.push(part.bytes)
+    } else {
+      chunks.push(encoder.encode(`content-disposition: form-data; name="${part.name}"\r\n\r\n`))
+      chunks.push(encoder.encode(part.value))
+    }
+    chunks.push(encoder.encode('\r\n'))
+  }
+  chunks.push(encoder.encode(`--${boundary}--\r\n`))
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return { bytes, contentType: `multipart/form-data; boundary=${boundary}` }
+}
+
+describe('角色路由：路由表与 Excel 三端点', () => {
+  test('读侧十一条 + 写侧五条 + Excel 三条（全部真实现）', () => {
     const { read, write } = recordingRole()
     const app = roleRouteApp(read, write)
     const specs = app.routes.map((route) => `${route.method} ${route.path}`).sort()
@@ -572,23 +686,182 @@ describe('角色路由：路由表与 Excel 预留', () => {
       'PUT /system/role/update',
       'DELETE /system/role/delete',
       'DELETE /system/role/delete-list',
-      // Excel：182 上匿名是 401，所以必须在表里；实现尚未迁移。
+      // Excel：182 上匿名是 401，所以必须在表里；三条都已是真实现。
       'GET /system/role/export-excel',
       'GET /system/role/get-import-template',
       'POST /system/role/import',
     ].sort())
   })
 
-  test('Excel 三条回 NOT_HANDLED，但匿名探测会先拿到 401', async () => {
+  test('没装配 Excel 服务时三条路由仍在表里，调用即抛（不是 404）', async () => {
     const { read, write } = recordingRole()
     const app = roleRouteApp(read, write)
+    // 与 `deptRouteApp(crud?)` 同一手法：缺省时端点**仍要在表里**，
+    // 否则匿名探测会靠 404/401 的差别把「哪些端点还没装配」读出来。
+    for (const path of ['/system/role/export-excel', '/system/role/get-import-template']) {
+      const error = await rejected(() => call(app, path))
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toContain('未装配')
+    }
+    // `POST /import` 上「装配缺失」排在**上传判据之后**（那六步在平台层，
+    // 与有没有 Excel 服务无关）—— 所以先给一份合法 multipart 才看得到它。
+    const upload = multipartBodyOf([{ name: 'file', fileName: 't.xls', bytes: new Uint8Array(8) }])
+    const error = await rejected(() => callBytes(app, '/system/role/import', {
+      method: 'POST', bytes: upload.bytes, contentType: upload.contentType,
+    }))
+    expect((error as Error).message).toContain('未装配')
+    // 而没有 multipart 时先撞的是那一步（不是 404、也不是「未装配」）。
+    expectRejected(
+      await rejected(() => call(app, '/system/role/import', { method: 'POST', rawBody: 'x', contentType: 'text/plain' })),
+      'validation', BODY_SHAPE,
+    )
+  })
+
+  test('装配后不再是 NOT_HANDLED：导出/模板回 Response，导入回数字', async () => {
+    const { read, write } = recordingRole()
+    const { service, calls: excelCalls } = recordingExcel()
+    const app = roleRouteApp(read, write, service)
+    // 两条 GET 走 `rawResponse`（正文是文件本身，不套信封）。`RouteApp.handle()`
+    // 把这类响应包成 `{ __rawResponse, response }`（适配器层再拆包），
+    // 所以这里按 `isRawRouteResponse` 取值，而不是期待一个裸 `Response`。
+    const exported = await call(app, '/system/role/export-excel', { query: 'code=super' })
+    expect(isRawRouteResponse(exported)).toBe(true)
+    const exportedResponse = (exported as { response: Response }).response
+    expect(exportedResponse.headers.get('content-type')).toBe('application/vnd.ms-excel')
+    expect(exportedResponse.headers.get('content-disposition'))
+      .toBe("attachment; filename*=UTF-8''role.xls")
+    expect([...new Uint8Array(await exportedResponse.arrayBuffer()).slice(0, 8)])
+      .toEqual([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+    const template = await call(app, '/system/role/get-import-template')
+    expect(isRawRouteResponse(template)).toBe(true)
+    // 中文文件名走 RFC 5987 的百分号转义。
+    expect((template as { response: Response }).response.headers.get('content-disposition'))
+      .toBe("attachment; filename*=UTF-8''Role%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF.xls")
+    // 导出条件是**全量透传**（不是六/七个别名那五个）：`pageNo` 这类无关键也照传。
+    expect(excelCalls.export[0]?.conditions).toEqual({ code: ['super'] })
+    expect(excelCalls.export[0]?.tenant).toBe(2002)
+    expect(excelCalls.importTemplate).toBe(1)
+  })
+
+  test('导入走 `rawBody` 通道：multipart 解析 + 信封里的数字', async () => {
+    const { read, write } = recordingRole()
+    const excel = recordingExcel()
+    const app = roleRouteApp(read, write, excel.service)
+    const template = excel.templateBytes
+    const upload = multipartBodyOf([
+      { name: 'file', fileName: 'Role导入模板.xls', bytes: template },
+    ])
+    const result = await callBytes(app, '/system/role/import', {
+      method: 'POST',
+      bytes: upload.bytes,
+      contentType: upload.contentType,
+    })
+    // `import` 的返回是**裸数字**（`affectedRows: Int`），由适配器包成信封 ——
+    // 这里拿到的是 handler 的返回值，所以就是那个数字。
+    expect(result).toBe(0)
+    expect(excel.calls.import[0]?.updateSupport).toBe(false)
+  })
+
+  test('导入的 `updateSupport` 两条通道：query 宽容、form 严格', async () => {
+    const { read, write } = recordingRole()
+    const excel = recordingExcel()
+    const app = roleRouteApp(read, write, excel.service)
+    const uploadOf = (value: string) => multipartBodyOf([
+      { name: 'updateSupport', value },
+      { name: 'file', fileName: 't.xls', bytes: excel.templateBytes },
+    ])
+
+    // query 通道：`Boolean?` 委托 = 只认 `true`，其余一律 false（**不报 400**）。
+    for (const value of ['abc', '1', 'yes', 'false', '']) {
+      const upload = multipartBodyOf([{ name: 'file', fileName: 't.xls', bytes: excel.templateBytes }])
+      await callBytes(app, '/system/role/import', {
+        method: 'POST',
+        bytes: upload.bytes,
+        contentType: upload.contentType,
+        query: `updateSupport=${encodeURIComponent(value)}`,
+      })
+      // 最后一次循环后 `calls.import` 里那条的 updateSupport 必须是 false。
+      expect(excel.calls.import.at(-1)?.updateSupport).toBe(false)
+    }
+
+    // form 通道：严格三分支，`abc` 是 400 —— 且**先于**正文解析（见 route.ts 6 步表）。
+    const badForm = uploadOf('abc')
+    expectRejected(
+      await rejected(() => callBytes(app, '/system/role/import', {
+        method: 'POST',
+        bytes: badForm.bytes,
+        contentType: badForm.contentType,
+      })),
+      'validation',
+      '请求参数 updateSupport 必须是 true 或 false',
+    )
+
+    // form 覆盖 query：`?updateSupport=abc` + form `true` → true。
+    const override = uploadOf('true')
+    await callBytes(app, '/system/role/import', {
+      method: 'POST',
+      bytes: override.bytes,
+      contentType: override.contentType,
+      query: 'updateSupport=abc',
+    })
+    expect(excel.calls.import.at(-1)?.updateSupport).toBe(true)
+  })
+
+  test('非 multipart / 缺 file part / 垃圾字节都是 400（且次序照抄 JVM）', async () => {
+    const { read, write } = recordingRole()
+    const excel = recordingExcel()
+    const app = roleRouteApp(read, write, excel.service)
+
+    // ① 非 multipart：`receiveMultipart()` 之前那层的 body-shape 文案。
+    expectRejected(
+      await rejected(() => call(app, '/system/role/import', {
+        method: 'POST', rawBody: 'x', contentType: 'text/plain',
+      })),
+      'validation', BODY_SHAPE,
+    )
+    // ② 重复键先于 Content-Type 判据。
+    expectRejected(
+      await rejected(() => call(app, '/system/role/import', {
+        method: 'POST',
+        rawBody: 'x',
+        contentType: 'text/plain',
+        query: 'updateSupport=true&updateSupport=false',
+      })),
+      'validation', '请求参数 updateSupport 格式错误',
+    )
+    // ③ 真 multipart 但没有 `file` part。
+    const noFile = multipartBodyOf([{ name: 'updateSupport', value: 'true' }])
+    expectRejected(
+      await rejected(() => callBytes(app, '/system/role/import', {
+        method: 'POST',
+        bytes: noFile.bytes,
+        contentType: noFile.contentType,
+      })),
+      'validation', 'Excel 文件不能为空',
+    )
+    // 一个 import 都没落到底（三个判据都在平台层就拦住了）。
+    expect(excel.calls.import).toEqual([])
+  })
+
+  test('匿名打 Excel 三条都是 401，且不碰 Excel 服务', async () => {
+    const { read, write } = recordingRole()
+    const excel = recordingExcel()
+    const app = roleRouteApp(read, write, excel.service)
     for (const [method, path] of [
       ['GET', '/system/role/export-excel'],
       ['GET', '/system/role/get-import-template'],
       ['POST', '/system/role/import'],
     ] as const) {
-      expect(await call(app, path, { method })).toBe(NOT_HANDLED)
+      expectRejected(
+        await rejected(() => call(app, path, {
+          method, context: anonymous(), rawBody: 'x', contentType: 'text/plain',
+        })),
+        'authentication', '未登录或令牌已失效',
+      )
     }
+    expect(excel.calls.export).toEqual([])
+    expect(excel.calls.importTemplate).toBe(0)
+    expect(excel.calls.import).toEqual([])
   })
 })
 

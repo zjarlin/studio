@@ -37,7 +37,13 @@ export type { MenuHierarchyNode, MenuHierarchyRow } from './hierarchy.ts'
 export { DatabaseMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './lock.ts'
 export type { MenuCatalogLock, MenuCatalogLockDbPort } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
-export { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from './route.ts'
+export {
+  deptRouteApp,
+  menuRouteApp,
+  ROLE_EXCEL_ROUTE_SPECS,
+  roleRouteApp,
+  userPreferenceRouteApp,
+} from './route.ts'
 export { UserReadService } from './service/user-read.ts'
 export type { UserPageQuery } from './service/user-read.ts'
 export type { UserConditions } from './model/user-model.ts'
@@ -68,6 +74,7 @@ export {
 } from './dept-hierarchy.ts'
 export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
 export { RoleReadService } from './role-read.ts'
+export { RoleExcelService, roleExportProperties } from './role-excel.ts'
 export { RoleWriteService } from './role-write.ts'
 export { javaHashSetOrder } from '@zjarlin/entity-model/backend'
 export { DeptTreeWriteService } from './dept-tree-write.ts'

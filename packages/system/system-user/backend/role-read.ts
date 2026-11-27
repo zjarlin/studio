@@ -158,7 +158,7 @@ const DICT_DATA_MODEL = 'DictData'
 const NO_LIMIT = 2147483647
 
 /** 一行 `system_role`（`db.queries()` 的返回形状：属性名，不是列名）。 */
-interface RoleRow {
+export interface RoleRow {
   readonly id: unknown
   readonly createTime: unknown
   readonly updateTime: unknown
@@ -385,6 +385,43 @@ export class RoleReadService {
     }
     const rows = await this.roleRows(filters, ROLE_ORDER_BY_SORT, { limit: pageSize, offset })
     return { list: await this.viewsOf(rows), total }
+  }
+
+  /**
+   * Excel 导出的行来源：`operations.page(1, -1, conditions)` 的翻译。
+   *
+   * ## 与 `findPage` **不是同一条**查询（照抄 Kotlin，不要合并）
+   *
+   * `SystemRoleExcelExportImpl.load` 调的是 `query.page(1, -1, conditions)` ——
+   * 那是**通用** `PersistentCrudOperations.page`，不是 `RoleServiceImpl.findPage`。
+   * 两者的差别是全套的：
+   *
+   * | | 导出（通用 page） | `/page`（findPage） |
+   * | --- | --- | --- |
+   * | 条件 | 契约 `queryFields` 的 **7** 个 | 手写 **4** 组（`name`/`code`/`status`/`createTime`） |
+   * | `code` | **EQ**（`?code=super` 0 行） | ilike（`?code=super` 1 行） |
+   * | 排序 | **`id DESC`**（无 `defaultOrders` 的兜底） | `sort ASC, id ASC` |
+   *
+   * 实测（`wt_user_probe`）：导出全部 4 行是 `id DESC → 155,3,2,1`；同一批数据在
+   * `/page?pageSize=-1` 上是 `1,2,3,155`。把两条合成一条会让「导出与列表顺序
+   * 不同」这条 JVM 事实消失，而前端从没依赖过一致 —— 迁移判据是同结果，不是更整齐。
+   *
+   * ## 导出行的**形状**是「宽行」，不是 {@link RoleView}
+   *
+   * 自定义导出的投影（`SystemRoleExcelExportImpl.toExportRow`）只读 6 个标量，
+   * 不碰 `menus` / `menuIds` / `status_dictText`。所以这里刻意**不走**
+   * `viewsOf()`（那会为每行多跑两条菜单查询与一条字典查询，导出 1000 行就是 3000 条）。
+   * 返回原始行，由服务层的 `projectRow` 取值 —— 与 Kotlin 的
+   * `rows.map { it.toExportRow(...) }` 同一条路径。
+   *
+   * 字典 label 由服务层查（`status_dictText` 在那里不存在：投影读的是原始 `status`）。
+   */
+  async findExportRows(
+    conditions: RoleConditions = {},
+    visitTenantId: number | null = null,
+  ): Promise<readonly RoleRow[]> {
+    const filters = withTenant(parameterFilters(conditions, ROLE_QUERY_FIELDS), visitTenantId)
+    return await this.roleRows(filters, ROLE_ORDER_BY_ID_DESC)
   }
 
   /**

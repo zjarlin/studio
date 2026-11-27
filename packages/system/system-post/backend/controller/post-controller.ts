@@ -27,15 +27,15 @@
  * 少注册一条就是 404（矩阵里写成 `404|404`），多注册一条就是 405 变成 401 ——
  * 两种偏差都会在矩阵里现形。
  *
- * ## Excel 三端点：注册但不实现
+ * ## Excel 三端点：已实现（语义在平台层）
  *
- * `export-excel` / `get-import-template` / `import` 在 JVM 上是**存在**的（匿名 401），
- * 所以它们必须进路由表；但实现要落 POI 那一层的导入导出，与岗位语义无关，
- * 属于独立一轮工作。它们走 `reserved`（`NOT_HANDLED` → 404 `请求地址不存在`），
- * 台账已记账。
+ * `export-excel` / `get-import-template` / `import` 的**语义**（表头合并、字典归一、
+ * 类型强转、容器编码）在 `@zjarlin/system-api/backend` 的 `excel/` 里 —— 那是平台
+ * 能力，服务任何低代码模型。本包只剩 {@link PostExcelService} 的三件岗位特有的事。
  *
- * **不注册空实现**：`export-excel` 回一个空 xls 与回 404 在前端是两种故障 ——
- * 前者让用户拿到一个「下载成功但打不开」的文件，后者立刻指向「端点没实现」。
+ * 这三条**曾经**走 `reserved`（`NOT_HANDLED` → 404 `请求地址不存在`）。
+ * **不注册空实现的理由仍然成立**：`export-excel` 回一个空 xls 与回 404 在前端是两种
+ * 故障 —— 前者让用户拿到一个「下载成功但打不开」的文件，后者立刻指向「端点没实现」。
  *
  * ## 与 Kotlin 的对应关系
  *
@@ -54,30 +54,29 @@
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import {
   crudRouteSpecs,
-  LEGACY_BODY_SHAPE_ERROR,
+  excelExportConditionsOf,
+  excelFileResponse,
+  excelUploadOf,
   legacyFirstParameter,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
   requireLegacyPrincipal,
+  withExcelValidation,
 } from '@zjarlin/system-api/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
-  isMultipartContentType,
-  parseMultipartBody,
-  rawRouteResponse,
   receiveJsonBody,
   receiveTextBody,
   type AnyElysia,
-  type RawRouteResponse,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 // 契约类与实现类都从 `service/` 取：Controller 只依赖**服务**，不碰库、不碰 SQL。
 import type { PostConditions } from '../service/post-read.ts'
-import { isExcelValidationError, PostExcelService } from '../service/post-excel.ts'
+import { PostExcelService } from '../service/post-excel.ts'
 import { PostReadService } from '../service/post-read.ts'
 import { PostWriteService } from '../service/post-write.ts'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
@@ -201,7 +200,7 @@ export class PostController extends ApiController {
           '/export-excel',
           async ({ request, context }) => {
             requireLegacyPrincipal(context)
-            const file = await this.excel.export(postExportConditionsOf(searchParamsOf(request)))
+            const file = await this.excel.export(excelExportConditionsOf(searchParamsOf(request)))
             return excelFileResponse(file)
           },
           { detail: { rawResponse: true } },
@@ -218,23 +217,12 @@ export class PostController extends ApiController {
           '/import',
           async ({ rawBytes, request, context }) => {
             requireLegacyPrincipal(context)
-            const upload = postExcelUploadOf(rawBytes, request)
-            // `ExcelValidationError` → 400，其余异常照旧 500。
-            //
-            // 为什么要这一层：`importExcel` 把「表头不匹配 / 缺必填 / 强转失败 /
-            // 解析失败」全部表达成**同一个异常类型**（语义层只关心「这是用户输入
-            // 的问题」），而平台层认的是 `kind` + `status` 那个形状。
-            // 不翻的话这些 400 会一路冒到 `normalizeError` 变成
-            // `500 服务器内部错误` —— 实测过一次：垃圾字节打回来是 500，
-            // 而 JVM 是 `400 Excel 文件解析失败…`。
-            try {
-              return await this.excel.import(upload.bytes, upload.updateSupport)
-            } catch (error) {
-              if (isExcelValidationError(error)) {
-                throw platformError('validation', error.message)
-              }
-              throw error
-            }
+            const upload = excelUploadOf(rawBytes, request)
+            // `ExcelValidationError` → 400（其余异常照旧 500）：见
+            // `withExcelValidation` 的文件头。不翻的话「表头不匹配 / 缺必填 /
+            // 强转失败 / 解析失败」会一路冒成 `500 服务器内部错误`，
+            // 而 JVM 是 400 加一句具体文案。
+            return await withExcelValidation(() => this.excel.import(upload.bytes, upload.updateSupport))
           },
           { detail: { rawBody: true } },
         ),
@@ -271,205 +259,18 @@ export const POST_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = crudRouteSpecs
 })
 
 /**
- * 导出的条件：**每个键取第一个值**（Kotlin `queryParameters.entries().associate { … }`）。
+ * 导出的条件与上传判据都在平台层（`system-api/backend/excel/route.ts`）。
  *
- * 与六个 `SIMPLE_LIST` 别名的 {@link postConditionsOf} 有一处不同：那边只认契约
- * `queryFields` 里的五个参数（`pageNo` / `pageSize` 与其它键被忽略），而导出这里是
- * **全量透传** —— Kotlin `export-excel` 的 `associate { … }` 把整个 query 交给
- * `operations.page(1, -1, conditions)`，由 `buildParameterCondition` 按
- * `queryFields` 自己挑。理由：导出的「与页面同一套筛选」是契约承诺，
- * 而哪些键算筛选属于契约（`queryFields`）的职责，不在路由层枚举。
+ * 这一份 Controller 曾经自己实现过：`postExportConditionsOf`（全量透传 + 重复键取
+ * 第一个）、`excelFileResponse`（两个响应头 + 裸字节）、`postExcelUploadOf`（6 步
+ * 上传判据）、`lenientQueryBooleanOf` / `strictFormBooleanOf`（两条布尔通道）。
+ * 角色要用同一套时它们就**必须**下沉 —— 复制第二份的后果不是「多几个函数」，
+ * 而是 `updateSupport` 的两条通道语义在第二处悄悄变成一种，而那是两端最难对齐的一处。
  *
- * ## 重复键：取**第一个**，不是最后一个
- *
- * `StringValues.entries()` 在 Ktor 里对重复键**只产出一次**，value 是
- * `get(name)` 的结果 = 第一个值。所以 `?code=e&code=z` 与 `?code=e` 同义、
- * `?code=z&code=e` 与 `?code=z` 同义（182 两向都实测过：前者 80 行含 e，
- * 后者 0 行）。
- *
- * 早先这里用 `for (const [key, value] of query.entries())` 逐个赋值，等价于
- * 「后者覆盖前者」—— `?code=e&code=z` 会按 `z` 过滤（0 行），与 JVM 相反。
- * 现在按「键在则**不覆盖**」写，与 `legacyFirstParameter` 同一口径。
+ * 留在本文件的只剩**岗位特有**的三件：`POST_EXCEL_ROUTE_SPECS` 的开关组合
+ * （`exportEnabled` + `importEnabled` 全开）与 `postConditionsOf`（六个别名只认契约
+ * `queryFields` 的五个参数，与导出的全量透传**不同**）。
  */
-function postExportConditionsOf(query: URLSearchParams): Readonly<Record<string, readonly string[]>> {
-  const conditions: Record<string, readonly string[]> = {}
-  for (const key of new Set(query.keys())) {
-    const first = legacyFirstParameter(query, key)
-    if (first !== null) {
-      conditions[key] = [first]
-    }
-  }
-  return conditions
-}
-
-/**
- * 一个 Excel 文件 → 裸二进制响应（不走信封）。
- *
- * 两个头逐字照抄 `CrudExcelController.respondCrudExcel`：
- *
- * - `Content-Disposition: attachment; filename*=UTF-8''<URL 编码>`
- *   （编码后把 `+` 换回 `%20`：`URLEncoder` 用 `+` 表示空格，而 RFC 5987 要 `%20`）；
- * - `Content-Type` 按**文件后缀**选，`.xls` → `application/vnd.ms-excel`，其余 xlsx。
- *
- * 不套信封的理由见 `Kotlin call.respondBytes`：这一条响应体就是文件本身，
- * 前端 `request.download()` 直接把它当 Blob 落盘；套上 `{code, data}` 会让
- * 用户双击打开一个 JSON。
- */
-function excelFileResponse(file: { readonly fileName: string; readonly bytes: Uint8Array }): RawRouteResponse {
-  const encoded = encodeURIComponent(file.fileName).replace(/[!'()*]/g, (character) =>
-    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  )
-  return rawRouteResponse(
-    new Response(file.bytes, {
-      status: 200,
-      headers: {
-        'content-type': file.fileName.toLowerCase().endsWith('.xls')
-          ? 'application/vnd.ms-excel'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'content-disposition': `attachment; filename*=UTF-8''${encoded}`,
-      },
-    }),
-  )
-}
-
-/**
- * `POST /import` 的请求体：`CrudExcelController.receiveCrudExcelUpload` 的翻译。
- *
- * ## 判据顺序（逐字照抄，**顺序也对** —— 182 逐条实测过交错时的先后）
- *
- * | 步 | 判据 | 结果 |
- * | --- | --- | --- |
- * | 1 | query 上的 `updateSupport` 重复键 | 400 `请求参数 updateSupport 格式错误` |
- * | 2 | 不是任意 `multipart/*` | 400 `请求体缺失、格式错误或 Content-Type 不受支持` |
- * | 3 | 结构坏了（缺 boundary / 缺分隔符） | 400 `请求体不是合法的 multipart/form-data` |
- * | 4 | 逐 part 顺序：`file` 超 10MB → `Excel 文件不能超过 10 MB`；`updateSupport` 非法 → `请求参数 updateSupport 必须是 true 或 false` | |
- * | 5 | 没有 `file` part | 400 `Excel 文件不能为空` |
- * | 6 | 都正常 | 交给服务层 |
- *
- * 第 1 步先于第 2 步：Kotlin 的 `val updateSupport: Boolean? by request.queryParameters`
- * 是 `receiveCrudExcelUpload()` 的第一行，委托求值先于 `receiveMultipart()`。
- *
- * 第 1 步的文案是**实测**的：`POST /system/post/import` 带 `content-type: text/plain`
- *（或不带）、或不带 `boundary` 的 `multipart/form-data` 时，Kotlin 抛的是
- * `ContentTransformationException`（`receiveMultipart()` 之前的 `receive` 那层），
- * 于是落到 `StatusPages` 的 body-shape 那一支 —— **不是**
- * `请求必须使用 multipart/form-data`（那是 `/infra/file/upload` 的 `requireMultipart()`
- * 才有的文案）。两条端点两条文案，不要合并。
- *
- * 第 3 步的 `请求体不是合法的 multipart/form-data` 仍然**没有** JVM 对照：
- * 结构真的坏掉时 Ktor 抛未分类 `IOException` → 500。TS 侧统一成 400（台账记账）。
- *
- * ## 第 4 步为什么是「逐 part」而不是「两趟」
- *
- * 实测：`updateSupport=abc` 的 form part **在** `file` part **之前** → 报
- * `updateSupport 必须是 true 或 false`；**在**它**之后**且文件超限 → 报
- * `Excel 文件不能超过 10 MB`。也就是 Kotlin 的 `forEachPart {}` 边读边判，
- * 先撞上哪条报哪条。所以这里**必须**在同一个循环里判两件事，不能先扫文件再扫布尔。
- *
- * ## `updateSupport` 的两条通道语义**不同**（最容易搞反的一处）
- *
- * | 通道 | 判据 | `abc` / `1` / `yes` / 空串 | 重复键 |
- * | --- | --- | --- | --- |
- * | query（`val updateSupport: Boolean? by request.queryParameters`） | 只认 `true`（trim + 大小写不敏感） | **false**，不报错 | 400 `请求参数 updateSupport 格式错误` |
- * | form part（`toOptionalBoolean()`） | `true` / `false` | **400** `请求参数 updateSupport 必须是 true 或 false` | 后者覆盖前者 |
- *
- * query 那条**宽容**是 Kotlin 委托 `Boolean?` 的行为：Ktor 的
- * `queryParameters.get(name)?.toBoolean()` 只有 `"true"`（忽略大小写）为真，
- * 其余一律 false；`null` 也 false。于是 `?updateSupport=abc` 与 `?updateSupport=false`
- * 在 JVM 上**同义**（182 实测：都插入 6 行）。写成严格版会让
- * `?updateSupport=abc` 从 200 变 400。
- *
- * form 那条**严格**来自 `toOptionalBoolean()` 里的 `when` 三分支（见 Kotlin 源码）：
- * 空/空白 → `null` → 调用方 `?: false`；`true`/`false` → 布尔；其余抛
- * `ValidationException`。所以空 part 是 false、`abc` 是 400。
- *
- * 合并方式：query 先解析成布尔（宽容），form 每个 part **覆盖**它（严格）。
- * 顺序不能反 —— `?updateSupport=true` + form `false` 实测走 `false`。
- *
- * ## 为什么先鉴权再解析
- *
- * 无令牌打 `POST /import` 带垃圾体在 JVM 上是 **401**（不是 400）—— 与写侧同一处置。
- * 路由里 `requireLegacyPrincipal(context)` 在解析之前。
- */
-function postExcelUploadOf(
-  rawBytes: Uint8Array | undefined,
-  request: Request,
-): { readonly bytes: Uint8Array; readonly updateSupport: boolean } {
-  // ① query 通道**最先**读，先于 Content-Type 判据。
-  //
-  // Kotlin 里 `receiveCrudExcelUpload()` 的第一行就是
-  // `val updateSupport: Boolean? by request.queryParameters` —— 委托在**函数体
-  // 开头**求值，于是重复键的 `ParameterConversionException` 会先于
-  // `receiveMultipart()` 抛出。182 实测三组都能印证这个次序：
-  // `text/plain` + 重复键、无 Content-Type + 重复键、`multipart/form-data`
-  // 不带 boundary + 重复键 —— 三种都回 `请求参数 updateSupport 格式错误`。
-  // 判据顺序写反会让这三条从 400（那句文案）变成 400（另一句文案）。
-  //
-  // 宽容语义与重复键判据见 {@link lenientQueryBooleanOf} 与
-  // {@link legacySingleParameter}。
-  const query = new URL(request.url).searchParams
-  let updateSupport = lenientQueryBooleanOf(legacySingleParameter(query, 'updateSupport'))
-  const contentType = request.headers.get('content-type')
-  if (!isMultipartContentType(contentType)) {
-    // 与 `PlatformWeb.kt` 的 `respondRequestBodyError()` 逐字相同。
-    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  }
-  const parts = parseMultipartBody(contentType, rawBytes ?? new Uint8Array(0))
-  let fileBytes: Uint8Array | null = null
-  for (const part of parts) {
-    // 逐 part 判，顺序就是 Kotlin `forEachPart {}` 的顺序（见文件头第 4 步）。
-    if (part.fileName !== null) {
-      if (part.name === 'file') {
-        if (part.bytes.length > MAX_EXCEL_FILE_BYTES) {
-          throw platformError('validation', 'Excel 文件不能超过 10 MB')
-        }
-        fileBytes = part.bytes
-      }
-      continue
-    }
-    if (part.name === 'updateSupport') {
-      updateSupport = strictFormBooleanOf(new TextDecoder('utf-8').decode(part.bytes))
-    }
-  }
-  if (fileBytes === null) {
-    throw platformError('validation', 'Excel 文件不能为空')
-  }
-  return { bytes: fileBytes, updateSupport }
-}
-
-/**
- * query 通道：`String?.toBoolean()` 的语义 —— 只有 `"true"`（trim、大小写不敏感）
- * 为真，其余（含 `null`、空串、`abc`、`1`）一律 **false**，不抛错。
- *
- * 与 {@link strictFormBooleanOf} 的分工见 {@link postExcelUploadOf} 文件头的表。
- */
-function lenientQueryBooleanOf(value: string | null): boolean {
-  return value?.trim().toLowerCase() === 'true'
-}
-
-/**
- * form part 通道：`String?.toOptionalBoolean("updateSupport")` 逐字翻译。
- *
- * 空白 → `false`（Kotlin 的 `isNullOrBlank()` → `null`，调用方 `?: false`）；
- * `true` / `false`（trim、大小写不敏感）→ 布尔；其余 **400**。
- */
-function strictFormBooleanOf(value: string): boolean {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) {
-    return false
-  }
-  const normalized = trimmed.toLowerCase()
-  if (normalized === 'true') {
-    return true
-  }
-  if (normalized === 'false') {
-    return false
-  }
-  throw platformError('validation', '请求参数 updateSupport 必须是 true 或 false')
-}
-
-/** `CrudExcelController.MAX_EXCEL_FILE_BYTES`。 */
-const MAX_EXCEL_FILE_BYTES = 10 * 1024 * 1024
 
 /** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`（那两个 `?:` 就在源码里）。 */
 const POST_DEFAULT_PAGE_NO = 1
