@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
  * 删除资产一条 + 画面整批保存一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 +
- * 图元写侧三条 + 接口两条 + 流程两条 + 点表六条）。
+ * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -38,6 +38,7 @@
  * | `GET /symbols/changes` | `GET /symbols/changes` | 实现（图元变更历史，不按租户过滤） |
  * | `GET /symbols/changes/{changeId}` | `GET /symbols/changes/:changeId` | 实现（图元某一版的内容快照） |
  * | `PUT /symbols` | `PUT /symbols` | 实现（图元保存：新建/改写，含快照版本核验） |
+ * | `PUT /resource` | `PUT /resource` | 实现（单条资产保存，八种 kind 共用；画面走 `/drawings`） |
  * | `POST /symbols/delete` | `POST /symbols/delete` | 实现（图元归档，判全库引用） |
  * | `POST /symbols/restore` | `POST /symbols/restore` | 实现（图元恢复） |
  * | `GET /flows` | `GET /flows` | 实现（流程列表，`content` 不进列表） |
@@ -50,7 +51,7 @@
  * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
  * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
  * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
- * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/preview`、`/control-preview`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -199,9 +200,9 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 二十九条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
-   * 回收站四条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、流程两条、
-   * 点表六条）。
+   * 三十条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
+   * 回收站/单条保存五条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、
+   * 流程两条、点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -454,6 +455,20 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreSymbol(context, restoreInputOf(body))
+          })
+          // 单条资产保存（八种 kind 共用一条入口；画面走 `PUT /drawings` 的整批替换）。
+          //
+          // 请求体与 `PUT /symbols` **同一套解析**（{@link saveInputOf}）：Kotlin 那两条
+          // 端点在控制器里各收一个 `ScadaResourceSave`，形状本来就相同 —— 差别全在
+          // service 里（图元支的权限、锁与返回形状）。共用解析器是刻意的：两份会让
+          // 「`id` 缺键 = 新建」这条判据有两次实现。
+          //
+          // 不在这里校验 `kind`：`SCREEN` 与未知 kind 由 `validateResourceContent()`
+          // 的兜底句拒掉（`该端点只管理画面、变量…`），而那属于协议层而不是形状层。
+          .put('/resource', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.saveResource(context, saveInputOf(body))
           })
           // 接口资产：取一条接口声明的内容 + 补齐九条内置声明。
           //
@@ -909,11 +924,10 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
   // 资产库的保存与回收站。
   //
-  // `GET /state` / `POST /delete-resource` / `GET /archived` / `PUT /drawings`
-  // 已实现（见上面的路由树），所以不在这张表里；剩下的两条是同一族的写侧：
-  // `/resource`（资产保存）、`/restore-resource`（恢复，要判「当前租户的同标识资产
-  // 不能被旧内容覆盖」，还要跑一遍 `ScadaAssetValidation` 的全部校验）。
-  { method: 'PUT', path: `${ROUTE_KEY}/resource` },
+  // `GET /state` / `POST /delete-resource` / `GET /archived` / `PUT /drawings` /
+  // `PUT /resource` 都已实现（见上面的路由树），所以不在这张表里；剩下的一条是
+  // 恢复：`/restore-resource` 要判「当前租户的同标识资产不能被旧内容覆盖」，还要
+  // 把恢复的画面补回 `layout`。
   { method: 'POST', path: `${ROUTE_KEY}/restore-resource` },
   // 打包导出/导入。
   { method: 'GET', path: `${ROUTE_KEY}/bundle` },

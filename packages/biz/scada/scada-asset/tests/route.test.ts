@@ -1442,3 +1442,117 @@ describe('GET /apis/:code 与 POST /default-apis：路由层', () => {
       })
   })
 })
+
+/**
+ * `PUT /resource`（单条资产保存）的**路由层**判据。
+ *
+ * 判定面（九步、五档配额、设备归属、短路）在 `resource-save.test.ts` 里用真库验；
+ * 这里只守四件**只在路由层**成立的事：
+ *
+ * 1. 匿名拿 401 而不是形状错误 —— 鉴权在 `receiveJsonBody()` 之前。反过来的话，
+ *    外部能靠「400 还是 401」把这条端点存在与否探出来；
+ * 2. 请求体形状错误是本包唯一那一句（`LEGACY_BODY_SHAPE_ERROR`）：`code` / `name` /
+ *    `kind` / `content` / `expectedRevision` 缺一即 400，且 `content` 是数组也算形状错。
+ *    形状层不细化到「哪个字段缺了」是刻意的（与 `PUT /symbols` 同一套解析器）；
+ * 3. `kind` 的值**不在路由层判**：`SCREEN` 一路走到 service 的兜底句，回的是业务
+ *    400 而不是形状 400（R3.46 的 `PUT /resource` 只认八种 kind）；
+ * 4. 写侧要工程权限：普通查看者拿到 403 `需要工程权限`，而不是 400/404。
+ */
+describe('PUT /resource：请求体与权限', () => {
+  /** 一份最小合法的变量内容。 */
+  const variable = { type: 'number', source: 'INTERNAL', value: 1 }
+
+  test('匿名 → 401 `未登录或令牌已失效`（鉴权先于读体）', async () => {
+    const { controller } = await harness()
+    const path = '/iot/scada-asset/resource'
+    // 体故意给一份**非法**的（缺 code）：如果实现先读体，这里会拿到 400。
+    const caught = await controller.routeApp
+      .handle({
+        request: new Request(`http://route.test${path}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind: 'VARIABLE' }),
+        }),
+        path,
+        query: new URLSearchParams(),
+        context: {} as never,
+      })
+      .catch((error: unknown) => error)
+    expect(isPlatformError(caught)).toBe(true)
+    expect((caught as { kind?: string }).kind).toBe('authentication')
+    expect((caught as Error).message).toBe('未登录或令牌已失效')
+  })
+
+  test('五个字段缺任一 → 形状错误那一句', async () => {
+    const { controller } = await harness()
+    const full = {
+      expectedRevision: '0',
+      code: 'v_a',
+      name: 'v_a',
+      kind: 'VARIABLE',
+      content: variable,
+    }
+    for (const missing of ['expectedRevision', 'code', 'name', 'kind', 'content'] as const) {
+      const body: Record<string, unknown> = { ...full }
+      delete body[missing]
+      expect(await failureOf(send(controller, 'PUT', '/resource', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+      // `null` 与缺键同判：Jackson 的非空字段对两者都抛变换异常。
+      expect(await failureOf(send(controller, 'PUT', '/resource', { ...full, [missing]: null })))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('`content` 是数组 / 标量 → 形状错误（`{}` 本身合法）', async () => {
+    const { controller } = await harness()
+    const body = { expectedRevision: '0', code: 'v_a', name: 'v_a', kind: 'VARIABLE' }
+    for (const content of [[], [1], 'x', 3, true]) {
+      expect(await failureOf(send(controller, 'PUT', '/resource', { ...body, content })))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+    // `{}` 能过形状层，随后在内容校验里报变量自己那一句 —— 形状层不替业务层先拒。
+    expect(await failureOf(send(controller, 'PUT', '/resource', { ...body, content: {} })))
+      .toEqual({ kind: 'validation', message: '变量类型应为 number、string 或 boolean' })
+  })
+
+  test('`Content-Type` 不是 JSON → 形状错误（合法 JSON 也一样）', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(
+          controller, 'PUT', '/resource',
+          { expectedRevision: '0', code: 'v_a', name: 'v_a', kind: 'VARIABLE', content: variable },
+          'text/plain',
+        ),
+      ),
+    ).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('`kind` 的值不在路由层判：`SCREEN` 走到 service 的兜底句', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(controller, 'PUT', '/resource', {
+          expectedRevision: '0', code: 'screen_a', name: '首页', kind: 'SCREEN', content: {},
+        }),
+      ),
+    ).toEqual({
+      kind: 'validation',
+      message: '该端点只管理画面、变量、函数、大屏、流程、脚本、项目图元与接口资产',
+    })
+  })
+
+  test('普通查看者 → 403 `需要工程权限`（写侧不是只读端点）', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(
+          controller, 'PUT', '/resource',
+          { expectedRevision: '0', code: 'v_a', name: 'v_a', kind: 'VARIABLE', content: variable },
+          'application/json',
+          [],
+        ),
+      ),
+    ).toEqual({ kind: 'authorization', message: '需要工程权限' })
+  })
+})

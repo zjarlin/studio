@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 二十九条已实现端点与它们用到的实体、仓库、服务：
+ * 三十条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -22,11 +22,12 @@
  * | `GET /variable-table`、`GET /function-table`（点表导出） | `ScadaAssetService`（拼表在 `asset-table.ts`） |
  * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
+ * | `PUT /resource`（单条资产保存，八种 kind 共用） | `ScadaAssetService`（校验在 `asset-resource-validation.ts`） |
  *
- * 其余 14 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 13 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
- * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
- * `/restore-resource`、`/symbols/bundle`、流程执行……）各自还有一份资产协议校验
+ * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/restore-resource`、
+ * `/symbols/bundle`、`/bundle`、流程执行……）各自还有一份资产协议校验
  * （`ScadaAssetValidation.kt` 的 1260 行）。
  * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
  * 点表六条已经**不在**这两族里：它的校验面是 `asset-variable.ts`（内容校验）与
@@ -77,6 +78,22 @@
  * 已经落地的部分；写库只需要 `insertAsset` / `updateAsset` / `restoreAsset` /
  * `archiveAsset` 四条语句。`POST /restore-resource` 的非图元支仍留在 Kotlin ——
  * 它要判「同标识占用」「画面 500 上限」以及把恢复的画面补回 `layout`。
+ *
+ * 为什么 `PUT /resource` 能单独落（先于 `/restore-resource` 与 `/bundle*`）：
+ * 它是**写侧唯一一条「一次一条」**的入口，八种 kind 共用，而它的九步里没有一步
+ * 需要「发布不可变」或「整批替换」。三块本来以为要一起搬的东西本轮各自落定：
+ *
+ * 1. 内容校验的**五支缺口**（大屏、流程、脚本、控制逻辑、兜底句）单独成文件
+ *    `asset-resource-validation.ts`，一个字节的库都不碰 —— 于是它可以先用
+ *    40 条纯函数判据钉住（`resource-validation.test.ts`），再谈落库；
+ * 2. 五档配额与三条设备判据只依赖 `readState()` / `deviceIdsOf()`，两样都在
+ *    `asset-repository.ts` 里已经存在（`PUT /drawings` 用过同一个 `readState`）；
+ * 3. 图元支的分锁与返回形状**复用** `saveSymbol()` 已经有的
+ *    `lockAggregate(SYMBOL_LOCK_KEY)` + `symbolSaveState()`，没有第二份实现。
+ *
+ * 剩下那 13 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
+ * 一次要过整库的引用图）或「节点求值」（`/preview`、`/actions`、`/flows/{code}/run`
+ * 要跑 `NodeScadaEvaluator`）—— 那两件都不在这条端点的射程里。
  */
 export {
   IotScadaAsset,

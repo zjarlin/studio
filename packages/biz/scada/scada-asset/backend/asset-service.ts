@@ -119,6 +119,10 @@ import { requireIntact } from './asset-guard.ts'
 import { parseVariableTable, planVariableTable } from './asset-variable-table.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
+import {
+  validateDashboardReferences,
+  validateResourceContent,
+} from './asset-resource-validation.ts'
 
 /** 通配权限码。 */
 const WILDCARD_PERMISSION = '*:*'
@@ -1124,6 +1128,125 @@ export class ScadaAssetService {
   }
 
   /**
+   * 单条资产保存（`PUT /resource`；Kotlin `saveResource()`，`ScadaAssetStore.kt:219`）。
+   *
+   * 这是资产库写侧**最后一条通用入口**：变量、函数、大屏、流程、脚本、控制逻辑、
+   * 接口、图元八种 kind 都从这里进（画面走 `PUT /drawings` 的整批替换，见那条的
+   * 注释）。`saveSymbol()` 是它的图元支 —— Kotlin 那边就是一个 `kind == "SYMBOL"`
+   * 分叉，这里保留两条方法名，是因为图元支的**返回形状**不同（图元快照 vs 租户
+   * 全量状态），而那个差别不该藏在同一个返回类型里。
+   *
+   * ## 九步，次序即语义
+   *
+   * | 步 | 判据 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | `kind === 'SYMBOL'` → 图元权限 + 内置图元只读；否则工程权限 | 权限先于一切：能改本租户资产是个大权限 |
+   * | 2 | `validateHeader` | 标识/名称的形状先于内容：改标识是用户第一个该看到的错 |
+   * | 3 | `validateResourceContent(kind, content)` | 内容形状先于任何读库 |
+   * | 4 | `validateSize` | 体积在内容之后：一份 4 MiB 的坏内容，先说内容哪里错 |
+   * | 5 | 事务：`lockedState()`（图元支只有图元锁） | 后面的判定都要一份一致的快照 |
+   * | 6 | `validateIdentity`（存在性 / 乐观锁 / 标识与类型不可改 / 同标识冲突） | 四条判据对应四种修法，次序不能换 |
+   * | 7 | 新建时的配额（按 kind 分五档） | 只在新建时判：改写一条已有的不会让条数变多 |
+   * | 8 | 引用与设备：大屏 / 流程 / 其余三支 | 判据宽度不同，见 {@link validateResourceReferences} |
+   * | 9 | `requireIntact`（候选集 + `scope`）→ 短路 → `persist` → `advance` + `readState` | 见下 |
+   *
+   * ## 第 9 步的三处细节
+   *
+   * 1. **候选集是「除了自己之外的全部 + 本次的新内容」**：`previous.assets` 里剔掉
+   *    同 id 的那条，再拼一条 `id` 为 `existing?.id ?? 'draft:<code>'` 的草稿。
+   *    `scope` 只有 `{input.code}` —— 租户里既有的无关脏数据（一张旧画面指向了
+   *    已删除的位号）不该阻断「改一个变量的名称」。
+   * 2. **「没变化」短路在 `requireIntact` 之后**：内容没变也仍要过引用守卫 ——
+   *    「每次提交都过同一道关」，否则一个坏引用能靠「重复提交同一份内容」逃过。
+   * 3. **`advance()` 只在**真有写入时：短路分支直接回 `previous`（一份未改动的状态）。
+   *    推进一次会让所有画布的乐观锁失效，而「双击保存」是最常见的用户行为。
+   *
+   * ## 配额为什么按 kind 分五档
+   *
+   * `200 / 1000 / 200 / 500 / 1000` 不是随手取的数：大屏 200、控制逻辑 200 与
+   * 画面 500 都是「一次 `GET /state` 要能装下」的量级；变量与函数共 1000 是因为
+   * 它们共用一张命名空间（同一个 code 不能既当变量又当函数）；图元 1000 是
+   * 内置 578 + 项目 422。
+   *
+   * `else` 那一支（`VARIABLE` / `FUNCTION`）**合并计数**：`counted` 是
+   * `{'VARIABLE','FUNCTION'}` 两个 kind 之和，与 Kotlin 的 `setOf(…)` 逐字一致。
+   */
+  async saveResource(context: HttpContext, input: ScadaResourceSave): Promise<ScadaAssetState> {
+    const global = input.kind === 'SYMBOL'
+    if (global) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+      // 内置图元随迁移种入，原地改写会让升级种子的幂等判定与真实内容对不上。
+      requireWritableSymbolCode(input.code)
+    } else {
+      authorizeWrite(context)
+    }
+    validateHeader(input.code, input.name, input.kind)
+    await validateResourceContent(input.kind, input.content)
+    validateSize(input.content)
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      // 图元支不读租户资产：`symbolState()` 只有图元，且不推进任何租户的修订。
+      // 锁也只有图元那一把（Kotlin `if (global) { lockAggregate("iot.scada:symbols"); symbolState() }`）。
+      let previous: ScadaAssetState
+      if (global) {
+        await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+        previous = await this.readSymbolsState(session)
+      } else {
+        previous = await this.lockedState(session, tenantId)
+      }
+      const existing = validateIdentity(previous.assets, input)
+      if (existing === null) {
+        const counted = countedKindsOf(input.kind)
+        const maximum = maximumOf(input.kind)
+        if (previous.assets.filter((asset) => counted.has(asset.kind)).length >= maximum) {
+          throw platformError('validation', maximumMessageOf(input.kind))
+        }
+      }
+      // 引用与设备归属：大屏 / 流程 / 其余三支的判据宽度不同（见那个函数的注释）。
+      // 设备集合惰性读 —— 一次都不到时一句 JOIN 都不发。
+      let devices: Promise<ReadonlySet<string>> | null = null
+      const deviceSet = (): Promise<ReadonlySet<string>> =>
+        (devices ??= this.repository.deviceIdsOf(session, tenantId))
+      await validateResourceReferences(input.kind, input.content, previous.assets, deviceSet)
+      const candidate = draftAssetOf(
+        existing?.id ?? `draft:${input.code}`,
+        input.code,
+        input.name,
+        input.kind,
+        input.content,
+      )
+      requireIntact(
+        [...previous.assets.filter((asset) => asset.id !== existing?.id), candidate],
+        new Set([input.code]),
+      )
+      if (
+        existing !== null && existing.name === input.name
+        && deepEqual(existing.content, input.content)
+      ) {
+        // 内容没变就不会走到 `persist()`，快照校验在这里补上 —— 与 Kotlin 同一句：
+        // 「每次提交都过同一道关」，否则一个坏快照能靠重复提交逃过校验。
+        if (input.kind === 'SYMBOL') {
+          await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+        }
+        // 图元支回**图元快照**（工程权限且有租户时是租户全量状态，图元用事务里
+        // 已有的那份快照拼）—— `symbolSaveState()` 自己判这两支。
+        return global ? this.symbolSaveState(context, session, previous.assets) : previous
+      }
+      // `tenant_id` 由 kind 决定（图元记 0），与 `persist()` 里那一句同源。
+      const saved = await this.persist(session, input, existing, global ? 0 : tenantId, operatorId)
+      if (global) {
+        // 不回表重读图元：`replacing()` 把新写入的那条插到正确位置上，
+        // 与「回表按 name,id 排」结果相同，但省掉一次整库 JSON 解析
+        // （Kotlin `symbolSaveState(connection, previous.assets.replacing(saved))`）。
+        return this.symbolSaveState(context, session, replacingAsset(previous.assets, saved))
+      }
+      await this.repository.advance(session, tenantId)
+      return this.readState(session, tenantId)
+    })
+  }
+
+  /**
    * 归档一个图元（`POST /symbols/delete`；Kotlin `deleteResource(input, symbolsOnly = true)`）。
    *
    * 与 {@link ScadaAssetService.deleteResource} 的差别只有三处，全是「不要租户」的直接后果：
@@ -1738,6 +1861,138 @@ export class ScadaAssetService {
       operatorId,
       json: JSON.stringify(asset.content),
     })
+  }
+}
+
+/**
+ * 新建时的配额「分母」：哪些 kind 一起算（Kotlin `saveResource()` 的 `counted`）。
+ *
+ * 只有两处是多个 kind：`VARIABLE` 与 `FUNCTION` 共用 1000 的额度（同一个 code 不能
+ * 既当变量又当函数，所以它们本来就是一张命名空间）。其余各算各的 —— 把大屏与
+ * 控制逻辑合起来数是错的：两者是两种完全不同的画布。
+ */
+function countedKindsOf(kind: string): ReadonlySet<string> {
+  if (kind === 'DASHBOARD') return new Set(['DASHBOARD'])
+  if (kind === 'SYMBOL') return new Set(['SYMBOL'])
+  if (kind === 'CONTROL_LOGIC') return new Set(['CONTROL_LOGIC'])
+  if (kind === 'API') return new Set(['API'])
+  return new Set(['VARIABLE', 'FUNCTION'])
+}
+
+/** 对应的上限（Kotlin 同一个 `when` 的第二个分支）。 */
+function maximumOf(kind: string): number {
+  if (kind === 'DASHBOARD') return 200
+  if (kind === 'SYMBOL') return SYMBOL_MAXIMUM
+  if (kind === 'CONTROL_LOGIC') return 200
+  if (kind === 'API') return API_MAXIMUM
+  return 1000
+}
+
+/** 对应的文案（Kotlin 同一个 `when` 的第三个分支，逐字）。 */
+function maximumMessageOf(kind: string): string {
+  if (kind === 'DASHBOARD') return '一个租户最多保存 200 个大屏'
+  if (kind === 'SYMBOL') return '全局目录最多保存 1000 个图库图元'
+  if (kind === 'CONTROL_LOGIC') return '一个租户最多保存 200 个控制逻辑'
+  if (kind === 'API') return '一个租户最多保存 500 个接口资产'
+  return '一个租户最多保存 1000 个变量与函数'
+}
+
+/**
+ * 保存一条资产时的**引用与设备归属**（Kotlin `saveResource()` 第 8 步的三个分支）。
+ *
+ * 三支的判据宽度不同，这不是笔误：
+ *
+ * | kind | 引用判定 | 设备判定 |
+ * | --- | --- | --- |
+ * | `DASHBOARD` | `validateDashboardReferences`：变量按 **id**、画面按 **code** | `validateDashboardDevices`：只查 `binding.deviceId` 且无 `variableId` 的组件 |
+ * | `FLOW` | 无（流程引用别的资产靠 `requireIntact` 的整图分析） | `validateFlowDevices`：只查 `DEVICE_READ` / `DEVICE_WRITE` 节点的 `config.deviceId` |
+ * | 其余 | 无 | `validateDevice`：只看 `content.source === 'DEVICE'` 的 `content.deviceId` |
+ *
+ * `DASHBOARD` 的引用判定**必须**在这里（而不是靠整图分析）：整图分析只判「被引用的
+ * 那条资产在不在候选集里」，而大屏按 id 引用变量 —— 一个指向**别的租户**的 id
+ * 在候选集里找不到，报的会是「悬空引用」；Kotlin 报的是「大屏引用了不存在或不属于
+ * 当前租户的变量」。两句文案指向两种完全不同的排查方向。
+ *
+ * 设备归属用惰性集合（`deviceSet()`）：一次提交里没有任何直接绑设备的节点时，
+ * 那一句两表 JOIN 一次都不发。判据与 Kotlin 逐个 `SELECT … WHERE d.id=?` 相同。
+ */
+async function validateResourceReferences(
+  kind: string,
+  content: Record<string, unknown>,
+  assets: readonly ScadaAssetView[],
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  if (kind === 'DASHBOARD') {
+    validateDashboardReferences(content, assets)
+    const widgets = Array.isArray(content.widgets) ? content.widgets : []
+    for (const widget of widgets) {
+      const binding = isRecord(widget) && isRecord(widget.binding) ? widget.binding : null
+      if (binding === null) {
+        continue
+      }
+      if (binding.variableId !== undefined && binding.variableId !== null) {
+        continue
+      }
+      if (binding.deviceId === undefined || binding.deviceId === null) {
+        continue
+      }
+      await requireDeviceOf(binding.deviceId, deviceSet)
+    }
+    return
+  }
+  if (kind === 'FLOW') {
+    const nodes = Array.isArray(content.nodes) ? content.nodes : []
+    for (const node of nodes) {
+      if (!isRecord(node)) {
+        continue
+      }
+      if (node.type !== 'DEVICE_READ' && node.type !== 'DEVICE_WRITE') {
+        continue
+      }
+      const config = isRecord(node.config) ? node.config : null
+      const deviceId = config?.deviceId
+      if (deviceId === undefined || deviceId === null) {
+        continue
+      }
+      await requireDeviceOf(deviceId, deviceSet)
+    }
+    return
+  }
+  // 其余（VARIABLE / FUNCTION / SCRIPT / CONTROL_LOGIC / API / SYMBOL）：Kotlin
+  // `validateDevice(connection, content)` 自己先判 `source == "DEVICE"` 才查。
+  if (content.source !== 'DEVICE') {
+    return
+  }
+  await requireDeviceOf(content.deviceId, deviceSet)
+}
+
+/**
+ * 一台设备必须在**本租户可用设备**里（Kotlin `validateDevice()`，`:1146`）。
+ *
+ * 两句文案是两种不同的修法：
+ *
+ * | 判据 | 结局 | 用户该做什么 |
+ * | --- | --- | --- |
+ * | `deviceId` 不是 int64 文本 | 400 `设备变量需要有效的设备标识` | 重新选一台设备（数据坏了） |
+ * | 不在本租户可用设备里 | 403 `变量只能引用当前租户内的设备` | 换一台本租户的设备 |
+ *
+ * 比较走**规范十进制文本**：库里的 id 是 `bigint`（PG 交回字符串、sql.js 交回
+ * number），而请求里的 `deviceId` 是任意文本 —— `"007"` 与 `7` 是同一台设备
+ * （Kotlin 的 `toLongOrNull()` 之后按 `long` 比）。
+ */
+async function requireDeviceOf(
+  deviceId: unknown,
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  // `(content["deviceId"] as? String)?.toLongOrNull()`：数字型 deviceId 在 JVM 上
+  // 也是 400（`as? String` 给 null），不是「自动转文本」。
+  const text = typeof deviceId === 'string' ? deviceId : null
+  const canonical = text === null ? null : int64TextOf(text)
+  if (canonical === null) {
+    throw platformError('validation', '设备变量需要有效的设备标识')
+  }
+  if (!(await deviceSet()).has(canonical)) {
+    throw platformError('authorization', '变量只能引用当前租户内的设备')
   }
 }
 
