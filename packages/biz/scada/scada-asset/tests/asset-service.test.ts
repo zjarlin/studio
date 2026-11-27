@@ -169,6 +169,26 @@ function screen(
   }
 }
 
+/**
+ * 一份流程资产（`kind='FLOW'`）。
+ *
+ * `nodes` 三种形态都要能造：`null`（缺键）、字符串（不是列表）、数组 —— 列表页的
+ * 角标在三种情况下分别是 0 / 0 / 长度，而 Kotlin 走的是 `as? List<*>`。
+ */
+function flow(
+  code: string,
+  id: string,
+  nodes: readonly string[] | string | null,
+  name = code,
+): ScadaAssetView {
+  const content: Record<string, unknown> = {
+    version: 1,
+    ...(nodes === null ? {} : { nodes: Array.isArray(nodes) ? nodes.map((node) => ({ id: node })) : nodes }),
+    connections: [],
+  }
+  return { id, code, name, kind: 'FLOW', revision: '1', content }
+}
+
 /** 一个大屏。 */
 function dashboard(code: string, id: string, widgets: readonly unknown[]): ScadaAssetView {
   return { id, code, name: code, kind: 'DASHBOARD', revision: '1', content: { widgets } }
@@ -1633,6 +1653,131 @@ function saveOf(
     ...overrides,
   }
 }
+
+describe('flows：流程列表与打开', () => {
+  test('列表只回 FLOW，按 name,id 排序，且不含 content', async () => {
+    const { db, assets } = await harness()
+    // 两个流程 + 一份不该出现的图元与位号。`name` 逆序于 `code`：排序断言才能分出
+    // 「按 name 还是按 code」。
+    //
+    // 用 ASCII 名字：SQLite 的 `ORDER BY` 按**字节**比 UTF-8，「乙」（E4…）排在
+    // 「甲」（E7…）之前，与 `Intl.Collator` 的直觉相反 —— 用中文名会让断言因为
+    // 字符集而不是被测行为变红（台账记过这一条）。
+    await seed(db, flow('f1', '681511170000000301', ['n1', 'n2', 'n3'], 'zeta'))
+    await seed(db, flow('f2', '681511170000000302', ['n1'], 'alpha'))
+    await seed(db, {
+      id: '681511170000000303', code: 'valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: { category: '图元' },
+    }, GLOBAL_TENANT_ID)
+    await seed(db, variable('nh3n', '681511170000000304'))
+
+    const flows = await assets.flows(contextOf(VIEWER))
+    expect(flows.map((item) => item.code)).toEqual(['f2', 'f1'])
+    // `nodeCount` 是**顶层** `nodes` 的长度：3 与 1，不是递归统计。
+    expect(flows.map((item) => item.nodeCount)).toEqual([1, 3])
+    // 列表里不能有 `content`：把每份流程图都塞进来会让「30 个流程」变成几 MB。
+    expect(Object.keys(flows[0]!).sort()).toEqual(['code', 'id', 'name', 'nodeCount', 'revision'])
+    expect(flows[0]!.revision).toBe('1')
+  })
+
+  test('`nodeCount`：`nodes` 缺失 / 非列表 / 空列表，三种都给 0（不是报错、不是 null）', async () => {
+    const { db, assets } = await harness()
+    // Kotlin 是 `(asset.content["nodes"] as? List<*>).orEmpty().size`：一个坏的
+    // `nodes` 不会让列表页 500，只是角标显示 0。
+    await seed(db, flow('no-nodes', '681511170000000311', null))
+    await seed(db, flow('not-list', '681511170000000312', 'oops'))
+    await seed(db, flow('empty', '681511170000000313', []))
+
+    const flows = await assets.flows(contextOf(VIEWER))
+    expect(flows.map((item) => [item.code, item.nodeCount])).toEqual([
+      ['empty', 0], ['no-nodes', 0], ['not-list', 0],
+    ])
+  })
+
+  test('按 kind=FLOW 过滤：别的租户的流程看不见，本租户的图画/大屏/位号也不出现', async () => {
+    const { db, assets } = await harness()
+    await seed(db, flow('mine', '681511170000000321', ['n1']))
+    await seed(db, flow('theirs', '681511170000000322', ['n1']), OTHER_TENANT)
+    await seed(db, screen('page', '681511170000000323', { nodes: [], shapes: [], connections: [] }))
+    await seed(db, dashboard('board', '681511170000000324', []))
+
+    const flows = await assets.flows(contextOf(VIEWER))
+    expect(flows.map((item) => item.code)).toEqual(['mine'])
+  })
+
+  test('权限：只要租户，不要求工程权限（普通查看者也能列流程）', async () => {
+    const { assets } = await harness()
+    // Kotlin `authorize(write = false)`：拿到租户就 return。流程面板是普通查看者
+    // 也要打开的东西 —— 看不到列表就进不去任何流程。
+    expect(await assets.flows(contextOf(VIEWER))).toEqual([])
+    // 没有租户 → 403「资产需要明确的租户上下文」（不是空列表）。
+    await expectPlatformError(
+      assets.flows(contextOf(VIEWER, null as never)),
+      'authorization',
+      '资产需要明确的租户上下文',
+    )
+  })
+
+  test('打开单个流程：回整份资产（含 content）；找不到是 404 `流程不存在：<code>`', async () => {
+    const { db, assets } = await harness()
+    await seed(db, flow('f1', '681511170000000331', ['n1', 'n2']), TENANT)
+    const asset = await assets.flow(contextOf(VIEWER), 'f1')
+    expect(asset.kind).toBe('FLOW')
+    // 列表不带 content，打开必须带 —— 编辑器要的就是文档。
+    expect(asset.content.nodes).toHaveLength(2)
+
+    await expectPlatformError(
+      assets.flow(contextOf(VIEWER), 'missing'),
+      'notFound',
+      '流程不存在：missing',
+    )
+  })
+
+  test('打开单个流程：别的租户的同标识流程看不见（回 404 而不是别人的文档）', async () => {
+    const { db, assets } = await harness()
+    await seed(db, flow('shared', '681511170000000341', ['n1']), OTHER_TENANT)
+    await expectPlatformError(
+      assets.flow(contextOf(VIEWER), 'shared'),
+      'notFound',
+      '流程不存在：shared',
+    )
+  })
+
+  test('打开单个流程：`kind` 不是 FLOW 的同标识资产不当成流程（404）', async () => {
+    const { db, assets } = await harness()
+    // 位号叫 `flow-ish`：`find { it.kind == "FLOW" && it.code == code }` 必须按两个键判，
+    // 只按 code 会让一个位号被当成流程打开，编辑器随后把点位数据覆盖成流程图。
+    await seed(db, variable('flow-ish', '681511170000000351'))
+    await expectPlatformError(
+      assets.flow(contextOf(VIEWER), 'flow-ish'),
+      'notFound',
+      '流程不存在：flow-ish',
+    )
+  })
+
+  test('打开单个流程：code 不校验形状 —— 不符合标识规则也是 404 而不是 400', async () => {
+    const { assets } = await harness()
+    // 与 `/pages/{code}` **不同**：那条用 `PAGE_CODE_PATTERN` 判 400。
+    // Kotlin `flow(code)` 没有形状判据，照抄。
+    await expectPlatformError(
+      assets.flow(contextOf(VIEWER), 'Not_A_Flow'),
+      'notFound',
+      '流程不存在：Not_A_Flow',
+    )
+  })
+
+  test('已归档的流程两条都看不见', async () => {
+    const { db, assets } = await harness()
+    await seed(db, flow('gone', '681511170000000361', ['n1']))
+    await query(db, 'UPDATE iot_scada_asset SET deleted = 1 WHERE code = ?', ['gone'])
+    expect(await assets.flows(contextOf(VIEWER))).toEqual([])
+    await expectPlatformError(
+      assets.flow(contextOf(VIEWER), 'gone'),
+      'notFound',
+      '流程不存在：gone',
+    )
+  })
+})
 
 describe('saveSymbol：图元保存', () => {
   test('新建：落库一行（tenant 0、修订 1）+ 一条 CREATE 历史，响应只有图元', async () => {

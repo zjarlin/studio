@@ -808,3 +808,73 @@ describe('POST /symbols/delete 与 /symbols/restore：请求体判据', () => {
     }
   })
 })
+
+describe('GET /flows 与 /flows/:code：段号与形状', () => {
+  test('列表：200，回流程数组；`nodeCount` 是顶层 nodes 长度', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000551', tenantId: TENANT, code: 'flow_a', name: 'alpha',
+      kind: 'FLOW', content: { version: 1, nodes: [{ id: 'n1' }, { id: 'n2' }], connections: [] },
+    })
+    await insertAsset(db, {
+      id: '681511170000000552', tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {},
+    })
+    const flows = await getOn(controller, '/flows') as readonly { code: string; nodeCount: number }[]
+    expect(Array.isArray(flows)).toBe(true)
+    expect(flows.map((flow) => [flow.code, flow.nodeCount])).toEqual([['flow_a', 2]])
+  })
+
+  test('打开：段号是 4 —— 取到的是 code 本身而不是字面量 `flows`', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000561', tenantId: TENANT, code: 'flow_a', name: 'alpha',
+      kind: 'FLOW', content: { version: 1, nodes: [{ id: 'n1' }], connections: [] },
+    })
+    const asset = await getOn(controller, '/flows/flow_a') as { code: string; content: unknown }
+    expect(asset.code).toBe('flow_a')
+    // 打开要带整份文档（编辑器要的就是它）。
+    expect(asset.content).toBeDefined()
+    // 段号取错的症状是「每条请求都回 `流程不存在：flows`」—— 看着像参数没传。
+    if (asset.code === 'flows') throw new Error('段号取到了字面量 `flows`')
+  })
+
+  test('打开：找不到是 404 `流程不存在：<code>`（不是 400、不是空对象）', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(getOn(controller, '/flows/missing')))
+      .toEqual({ kind: 'notFound', message: '流程不存在：missing' })
+  })
+
+  test('打开：code 里的百分号转义先解码再进 service', async () => {
+    const { db, controller } = await harness()
+    // 标识本身含 `-`；转义成 `%2D` 之后必须仍能命中 —— 不解码会得到「查不到」。
+    await insertAsset(db, {
+      id: '681511170000000571', tenantId: TENANT, code: 'flow-a', name: 'alpha',
+      kind: 'FLOW', content: { version: 1, nodes: [], connections: [] },
+    })
+    const asset = await getOn(controller, '/flows/flow%2Da') as { code: string }
+    expect(asset.code).toBe('flow-a')
+  })
+
+  test('权限：普通查看者两条都能读（流程面板不是管理员专属）', async () => {
+    const { controller } = await harness()
+    expect(await getOn(controller, '/flows', '', [])).toEqual([])
+    expect(await failureOf(getOn(controller, '/flows/missing', '', [])))
+      .toEqual({ kind: 'notFound', message: '流程不存在：missing' })
+  })
+
+  test('没有租户：两条都是 403「资产需要明确的租户上下文」', async () => {
+    const { controller } = await harness()
+    for (const pathAfterKey of ['/flows', '/flows/flow_a']) {
+      const path = `/iot/scada-asset${pathAfterKey}`
+      const failure = await controller.routeApp.handle({
+        request: new Request(`http://route.test${path}`),
+        path,
+        query: new URLSearchParams(),
+        context: { principal: principal({ userId: 7, tenantId: null, permissions: [] }) } as never,
+      }).catch((error: unknown) => error)
+      expect(isPlatformError(failure) ? { kind: failure.kind, message: failure.message } : failure)
+        .toEqual({ kind: 'authorization', message: '资产需要明确的租户上下文' })
+    }
+  })
+})

@@ -1,6 +1,6 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态两条 + 资产库状态一条 +
- * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条）。
+ * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -37,7 +37,9 @@
  * | `PUT /symbols` | `PUT /symbols` | 实现（图元保存：新建/改写，含快照版本核验） |
  * | `POST /symbols/delete` | `POST /symbols/delete` | 实现（图元归档，判全库引用） |
  * | `POST /symbols/restore` | `POST /symbols/restore` | 实现（图元恢复） |
- * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `GET /flows` | `GET /flows` | 实现（流程列表，`content` 不进列表） |
+ * | `GET /flows/{code}` | `GET /flows/:code` | 实现（单个流程，含文档正文） |
+ * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -173,8 +175,8 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 十七条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
-   * 变更历史两条、图元读侧四条、图元写侧三条）。
+   * 十九条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
+   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`

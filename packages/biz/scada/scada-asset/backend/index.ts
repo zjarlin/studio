@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 十七条已实现端点与它们用到的实体、仓库、服务：
+ * 十九条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -15,8 +15,9 @@
  * | `GET /symbols`（全局图元目录） | `ScadaAssetService` |
  * | `GET /symbols/archived`、`GET /symbols/changes`、`GET /symbols/changes/{changeId}` | `ScadaAssetService`（`symbolsOnly` 分支） |
  * | `PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore` | `ScadaAssetService`（图元写侧） |
+ * | `GET /flows`、`GET /flows/{code}`（流程面板的列表与打开） | `ScadaAssetService` |
  *
- * 其余 26 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 24 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/symbols`、`/bundle`、点表、流程执行……）
@@ -35,6 +36,11 @@
  * 读（一条 count + 一条分页，或一条按双主键定位的单行）。它们唯一的「写」是与
  * `restore-resource` 共享的那条恢复路径，而那条仍留在 Kotlin —— 这一轮只提供
  * 「看清楚是哪一版」，不提供「一键回到那一版」。
+ *
+ * 为什么流程两条能单独先落：它们是纯读（Kotlin `database.transaction { readState(...) }`，
+ * 没有 `lockAggregate`、不写状态行），判据只有 `authorize()` 的读那一半 —— 要租户、
+ * 不要求工程权限。而同一个前缀下的 `POST /flows/{code}/run` 要跑节点求值
+ * （`NodeScadaEvaluator`），那是另一件事，仍留在 Kotlin。
  *
  * 为什么图元写侧三条能成一组：它们共用一句「这次写入的都是图元，就不要租户上下文」
  * —— 权限走三个等价码、锁只有 `iot.scada:symbols` 一把、响应是图元快照。
