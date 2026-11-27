@@ -14,6 +14,7 @@ import os
 from mathutils import Matrix, Vector
 
 TARGET_LONG_EDGE = 2.0
+SMOOTH_ANGLE = math.radians(35)   # 超过这个夹角的相邻面保持硬边
 
 # hex, metallic, roughness —— 全站统一调色板
 PALETTE = {
@@ -317,6 +318,73 @@ class Kit:
         self.flange(flange_r or r * 1.55, tuple(end), axis=tuple(d),
                     mat="steel", name=name + "_fl", n_bolts=n_bolts)
 
+    # ---------------- determinism ----------------
+    def _canonical(self, o):
+        """把网格重写成**唯一的规范形式**，让同源重建得到逐字节相同的 GLB。
+
+        为什么需要：`bpy.ops.mesh.primitive_uv_sphere_add` 与
+        `bmesh.ops.remove_doubles`（revolve 的极点焊接）产出的顶点坐标是稳定的，
+        但**面的排列顺序、每个面的环起点**每次进程都不一样 —— Blender 内部用
+        指针哈希序遍历，跟 PYTHONHASHSEED 无关，改不了。
+        glTF 导出器按面顺序逐角分裂顶点，于是顶点顺序、索引缓冲、accessor 表
+        全部跟着漂，同一份源码两次构建会得到两个不同的 GLB（曾实测 32/99 个
+        文件字节不同，两个连长度都变）。
+
+        修法不是去改 Blender，而是建完就把它拍平：
+          1. 顶点不动（本来确定），按原顺序建回；
+          2. 每个面的环起点旋到最小顶点下标（保持绕向）；
+          3. 面按规范化后的顶点元组排序 → 面的顺序与起点彻底固定；
+          4. UV 跟着环一起旋（否则 UV 仍会漂）；
+          5. 平滑/锐边仍交给 shade_auto_smooth（顺序排好之后）。
+
+        注意这是**重排**不是重算：几何一个字节都不变，只是书写顺序确定。
+        """
+        me = o.data
+        if me is None or not len(me.polygons):
+            return
+        uvl = me.uv_layers.active
+        uvname = uvl.name if uvl else None
+        uvdata = uvl.data if uvl else None
+        faces = []
+        for p in me.polygons:
+            lo, n = p.loop_start, p.loop_total
+            idx = [me.loops[i].vertex_index for i in range(lo, lo + n)]
+            uvs = tuple((float(uvdata[i].uv[0]), float(uvdata[i].uv[1]))
+                        for i in range(lo, lo + n)) if uvdata else ()
+            k = idx.index(min(idx))
+            if k:
+                idx = idx[k:] + idx[:k]
+                uvs = uvs[k:] + uvs[:k]
+            faces.append((tuple(idx), p.material_index, uvs))
+        faces.sort()
+
+        co = [v.co.copy() for v in me.vertices]
+        bm = bmesh.new()
+        bv = [bm.verts.new(c) for c in co]
+        bm.verts.index_update()
+        lay = bm.loops.layers.uv.new(uvname or "UVMap") if uvdata else None
+        for idx, mi, uvs in faces:
+            f = bm.faces.new([bv[i] for i in idx])
+            f.material_index = mi
+            f.smooth = True
+            if lay:
+                for l, u in zip(f.loops, uvs):
+                    l[lay].uv = u
+        bm.verts.index_update()
+        bm.normal_update()
+
+        # 平滑/锐边仍走 Blender 自己的 shade_auto_smooth（在 finish() 里，
+        # 排好序之后调）。曾经试过在这里按 calc_face_angle 自己判，结果有 11 个
+        # 网格的法线跟原版不一致 —— 算子的"角度"语义跟我猜的不完全一样，
+        # 白白改掉着色。既然确定性只跟面顺序有关，就别动着色这条链。
+
+        # 三角剖分**不在这里做**：导出器自己切四边形，规则由几何决定（取较优的
+        # 那条对角线），实测跨进程稳定。若改成固定扇形，曲面上的四边形会被切在
+        # 较差的一条对角线上 —— 逐字节确实更"确定"，但渲染会真的变差。
+        bm.to_mesh(me)
+        bm.free()
+        me.update()
+
     # ---------------- finishing ----------------
     def _bbox(self):
         bpy.context.view_layer.update()
@@ -344,8 +412,10 @@ class Kit:
         bpy.context.view_layer.objects.active = self.objs[0]
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         bpy.context.view_layer.update()
-        try:
-            bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
+        for o in self.objs:                    # 见 _canonical：先拍平面顺序
+            self._canonical(o)
+        try:                                   # 再让算子按它自己的语义标锐边
+            bpy.ops.object.shade_auto_smooth(angle=SMOOTH_ANGLE)
         except Exception:
             for o in self.objs:
                 for p in o.data.polygons:

@@ -94,6 +94,74 @@ lib.seat(k, (x, 0), BASE_Z, bottom_z, w, d)            # 其它件手动托
 这个 bug 只在 GLB 里看得见（SVG 按 `parts` 记录的 `size` 投影，反而还是对的），
 表现是渲染图里一块块黑色方盒、设备完全没有形状。
 
+## 构建可复现：`finish()` 会做一次网格规范化
+
+`blender -b` 每起一个进程，`bpy.ops.mesh.primitive_uv_sphere_add` 和
+`bmesh.ops.remove_doubles`（`revolve()` 焊极点）产出的**顶点坐标是一样的**，
+但**面的排列顺序、每个面的环起点每次都不一样** —— Blender 内部按指针哈希序遍历，
+跟 `PYTHONHASHSEED` 无关，从外面改不了。
+
+glTF 导出器按面顺序逐角分裂顶点，于是顶点顺序 → 索引缓冲 → accessor 表整条链跟着漂，
+同一份源码两次构建得到两个不同的 GLB。实测：**99 个里有 32 个字节不同，两个连文件长度都变**
+（`glb/device/nitrogen-generator.glb` 165732 → 170480）。SVG 和 `parts/*.json` 反而是稳的，
+因为它们按 `parts` 记录的数据投影，不经过网格。
+
+顺带还发现一个更隐蔽的：**`shade_auto_smooth` 的顶点法线也不确定**。
+它按面顺序累加相邻面的法线，面顺序一变，浮点求和顺序就变。同一台罐体连跑三次，
+顶点法线得到三个不同哈希。所以「只把 GLB 存进仓库、不修工具链」这条路是走不通的：
+这份仓库里的 GLB 本来就重建不出来（实测 HEAD 里的 `horizontal-magnetic-drive-pump.glb`
+用当时的源码重建，渲染差 6402 个通道、峰值 152/255 —— 是个陈旧产物）。
+
+修法在 `Kit._canonical()`，`finish()` 对每个对象调一次，纯重排：
+
+1. 顶点原样建回（本来确定）；
+2. 每个面的环起点旋到最小顶点下标（保持绕向）；
+3. 面按规范化后的顶点元组排序 → 面顺序与环起点都固定；
+4. UV 跟着环一起旋（不旋的话 UV 仍会漂）。
+
+排完之后**再**调 `shade_auto_smooth`，于是法线也跟着确定（实测三次全同）。
+
+结果是 POSITION 与 NORMAL 与改动前**逐字节相同**，只有索引顺序不同；渲染实测差异
+只在噪声级（99 个模型里 88 个 max≤3/255，其余是四边形切对角线的平局选择，
+皱褶能量差 -0.03%、面积差 1.6e-15）。
+
+### 两个不要做的事
+
+- **不要自己三角化。** 试过在 `_canonical()` 里加
+  `bmesh.ops.triangulate(quad_method=...)`，逐字节确实更"确定"，但**渲染真的变差**：
+  非平面四边形（圆柱侧面、球面、回转体）沿哪条对角线切是有优劣的，固定成扇形会把
+  相当一部分切在较差的那条上（`SHORT_EDGE` 实测 342 个网格皱褶变大、39 个变小）。
+  **导出器按几何自己选对角线，规则是稳定的**，交回给它。
+- **不要用 `PYTHONHASHSEED` 之类去"修"。** 无头 Blender 的遍历序与 Python 哈希无关，
+  加了也没用（试过）。
+- **不要为了"确定"去改着色。** 试过按 `calc_face_angle` 自己标锐边，结果 11 个网格的
+  法线跟原版不一致（最大偏差 1.8e-6，肉眼看不出，但没必要动）。
+
+### 门槛：`specs/glb-sha256.json`
+
+```bash
+node .tools/hash-glb.mjs          # 重建 GLB 之后重新生成清单
+node .tools/hash-glb.mjs --check  # 只比对（verify.mjs 里也查这一条）
+```
+
+清单跟着 GLB 一起提交，`verify.mjs` 拿它当门槛：任何一处非确定性、或改了模型忘记
+重建，都会立刻红。**改完模型必须 `hash` 一次再提交**，否则 `verify` 会报字节不符。
+
+### 验收确定性的方法
+
+```bash
+# 连跑两遍，逐字节比对（正确输出：diffcount=0）
+$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b
+rsync -a --delete glb/ /tmp/run1/
+$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b
+for f in $(cd /tmp/run1 && ls */*.glb); do cmp -s "/tmp/run1/$f" "glb/$f" || echo "DIFF $f"; done
+```
+
+只比文件后缀没用，要比**几何**。GLB 层面的等价判定用不变量：
+顶点位置多重集合、顶点数、三角面数、表面积、体积、包围盒 —— 这六项全等
+才算「重排没有改几何」。（三角面集合**不能**用：同一组四点沿不同对角线切，
+三角面集合就不同，但那不是几何变了。）
+
 ## 硬约束（run.py 会打印 WARN）
 
 1. GLB 30–400KB，三角面 600–8000。**99 条全部要出 GLB**（`specs/targets.json` 里没有

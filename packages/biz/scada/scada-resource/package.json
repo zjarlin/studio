@@ -15,6 +15,8 @@
     "verify": "node .tools/verify.mjs",
     "parts": "node .tools/check-parts.mjs --prefix ",
     "build": "$BLENDER -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b",
-    "parts:all": "node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\\.json$//')"
+    "parts:all": "node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\\.json$//')",
+    "hash": "node .tools/hash-glb.mjs",
+    "check": "node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\\.json$//') && node .tools/verify.mjs"
   }
 }

@@ -3,6 +3,7 @@
  * 素材自检：SVG 结构合规 + GLB 魔数/体积 + 规格覆盖度。
  * 用法：node .tools/verify.mjs
  */
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -72,6 +73,27 @@ for (const file of glbs) {
   const tris = triCount(buf)
   if (tris < 600) problems.push(`${rel} 三角面过少（${tris}）`)
   if (tris > 8_000) problems.push(`${rel} 三角面过多（${tris}）`)
+}
+
+// ---- 构建可复现（字节清单） ----
+// finish() 会把网格规范化，同源重建必须得到一模一样的字节。清单由
+// `node .tools/hash-glb.mjs` 生成，跟着 GLB 一起提交；谁要是引入了一处
+// 非确定性（或改了模型却没重建），这里立刻红。注意只在装了 Blender 的
+// 机器上跑构建，CI 里没有 Blender 时这条依然有效——它只比字节。
+const MANIFEST = path.join(ROOT, 'specs', 'glb-sha256.json')
+if (fs.existsSync(MANIFEST)) {
+  const want = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'))
+  const seen = new Set()
+  for (const file of glbs) {
+    const rel = path.relative(ROOT, file).split(path.sep).join('/')
+    seen.add(rel)
+    const got = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    if (!want[rel]) problems.push(`${rel} 不在 glb-sha256.json 里（新增了没更新清单？）`)
+    else if (want[rel] !== got) problems.push(`${rel} 字节与 glb-sha256.json 不符（重建不确定，或改了模型没更新清单）`)
+  }
+  for (const rel of Object.keys(want)) if (!seen.has(rel)) problems.push(`glb-sha256.json 里的 ${rel} 已不存在`)
+} else {
+  problems.push('缺 specs/glb-sha256.json（跑 node .tools/hash-glb.mjs 生成）')
 }
 
 // ---- 覆盖度 ----
