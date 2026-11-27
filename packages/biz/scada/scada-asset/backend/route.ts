@@ -1,7 +1,8 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
  * 删除资产一条 + 画面整批保存一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 +
- * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条 + 发布写侧两条）。
+ * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条 + 发布写侧两条 +
+ * 工程包与图元包各三条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -51,7 +52,13 @@
  * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
  * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
  * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
- * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/preview`、`/control-preview`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `GET /symbols/bundle` | `GET /symbols/bundle` | 实现（图元包导出：滤掉内置图元、`layout` 恒 `{}`） |
+ * | `POST /symbols/bundle` | `POST /symbols/bundle` | 实现（图元包导入：只能装 SYMBOL、不带布局） |
+ * | `POST /symbols/bundle/preview` | `POST /symbols/bundle/preview` | 实现（图元包导入计划，只读） |
+ * | `GET /bundle` | `GET /bundle` | 实现（工程包导出：整库 + 布局，引用写成位号标识） |
+ * | `POST /bundle` | `POST /bundle` | 实现（工程包导入：先发号再还原引用） |
+ * | `POST /bundle/preview` | `POST /bundle/preview` | 实现（工程包导入计划，与提交同一份判定） |
+ * | `/actions`、`/preview`、`/control-preview`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -89,6 +96,8 @@ import {
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
 import type {
+  ScadaBundle,
+  ScadaBundleAsset,
   ScadaDrawingSave,
   ScadaPagePublish,
   ScadaPageRollback,
@@ -202,9 +211,10 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 三十三条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
+   * 三十九条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
    * 资产库状态/删除/画面保存/回收站/单条保存/恢复六条、变更历史两条、
-   * 图元读侧四条、图元写侧三条、接口两条、流程两条、点表六条）。
+   * 图元读侧四条、图元写侧三条、图元打包三条、接口两条、流程两条、点表六条、
+   * 工程包三条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -511,6 +521,63 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreResource(context, restoreInputOf(body))
+          })
+          // 工程包：整库的导出 / 导入预览 / 导入，以及图元目录的同名三条。
+          //
+          // 六个端点共用两个解析器：{@link bundleOf} 判请求体，{@link overwriteOf}
+          // 判查询参数。`symbolsOnly` 由路径决定（`/symbols/bundle*` 那三条为真），
+          // 于是「图元包只装图元、不带布局」这条判据在 service 里只写一次。
+          //
+          // ## 为什么 `GET` 也要 `requirePrincipalOf()`
+          //
+          // 六条都要主体。`/bundle` 这一条在 Kotlin 那边是 `authorize()`（要租户），
+          // `/symbols/bundle` 是 `authorizeSymbolWrite()`（图元菜单权限）——
+          // 两条都不可能匿名，所以适配器的 401 次序与带令牌时的 403 分工不变。
+          //
+          // ## `overwrite` 的解析为什么是 400 而不是「当 false」
+          //
+          // Kotlin 是 `val overwrite: Boolean? by call.queryParameters`，
+          // 平台的 `QueryValueConverter` 走 `String.toBooleanStrictOrNull()`：
+          // 只认 `true` / `false`，其余（`1`、`TRUE`、`yes`）抛
+          // `ParameterConversionException` → 400 `请求参数 overwrite 格式错误`。
+          // 用 `Boolean(raw)` 兜底会把 `overwrite=0` 读成 `true` —— 那是**静默的错**，
+          // 用户的「不覆盖」变成了「全部覆盖现网配置」。
+          //
+          // `overwrite == true`（而不是 `?: false` 之后的布尔）在 Kotlin 里就是
+          // 「缺省 = 不覆盖」。缺省不覆盖是安全默认：一份别人给的包不该无声改掉现网。
+          .get('/bundle', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.exportBundle(context, false)
+          })
+          .post('/bundle/preview', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.planBundle(context, bundleOf(body), overwriteOf(request), false)
+          })
+          .post('/bundle', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.importBundle(context, bundleOf(body), overwriteOf(request), false)
+          })
+          // 图元库打包三条：`GET` 导出、`POST` 导入、`POST /preview` 预览。
+          //
+          // 顺序与 Kotlin 的 `installEndpoints()` 一致（`GET` 在 `POST` 之前），
+          // 而 `POST /bundle` 与 `POST /bundle/preview` **必须**按「长的在前」注册 ——
+          // Elysia 的静态段匹配是精确的，但把 `/preview` 放前面会让
+          // `POST /symbols/bundle` 那条永远不被命中（`/preview` 不匹配时不会回退）。
+          .get('/symbols/bundle', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.exportBundle(context, true)
+          })
+          .post('/symbols/bundle/preview', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.planBundle(context, bundleOf(body), overwriteOf(request), true)
+          })
+          .post('/symbols/bundle', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.importBundle(context, bundleOf(body), overwriteOf(request), true)
           })
           // 接口资产：取一条接口声明的内容 + 补齐九条内置声明。
           //
@@ -893,6 +960,120 @@ function drawingSaveOf(body: Readonly<Record<string, unknown>>): ScadaDrawingSav
 }
 
 /**
+ * `POST /bundle` 与 `POST /symbols/bundle`（以及两条 `preview`）的请求体 →
+ * `ScadaBundle`。
+ *
+ * ## 六个字段的判据，逐条对齐 Jackson 的 `ScadaBundle`
+ *
+ * | 字段 | Kotlin 类型 | 判据 |
+ * | --- | --- | --- |
+ * | `format` / `revision` | 非空 `String` | `legacyBodyText()`；缺键或 `null` → 形状错误 |
+ * | `version` | 非空 `Int` | `legacyBodyInt()`；缺键 → 形状错误（**不**兜 1） |
+ * | `exportedAt` | 非空 `Long` | `legacyBodyLong()` → 十进制字符串再 `Number()`（见下） |
+ * | `assets` | `List<ScadaBundleAsset>` | 必须是数组；元素必须是对象且四个字段齐全 |
+ * | `layout` | `Map<String, Any?>` | 必须是对象（数组不算） |
+ *
+ * ## 两处刻意「先放行、后面再判」
+ *
+ * 1. **`format` / `version` 的形状对了但值不对**：由 `requireBundle()` 判 400
+ *    「不是本平台的工程包」/「工程包版本不受支持：N」。在这里拦会让「版本不对」
+ *    看起来像「请求封装错了」—— 而前者是用户该换一份包，后者是前端该改代码。
+ * 2. **`assets` 为空**：`requireBundle()` 也判（「工程包资产数量不合理」），
+ *    因为计划与导入共用那一句。这里只判「是不是数组」。
+ *
+ * ## `exportedAt` 为什么过一遍 `Number()`
+ *
+ * 它是 `Long`（epoch 毫秒），`legacyBodyLong()` 交出十进制字符串（主键会到 19 位）。
+ * epoch 毫秒现在约 `1.8e12`，稳稳在 `Number.MAX_SAFE_INTEGER` 内 —— 转 `number`
+ * 只在这个已知的安全范围里发生。反过来（全程用字符串）会让契约里的
+ * `exportedAt: number` 变成 `string`，而前端只是把它显示成时间。
+ *
+ * ## 为什么逐条判元素的四个字段
+ *
+ * `ScadaBundleAsset` 是四个非空属性，Jackson 对元素缺键抛变换异常 → 同一句
+ * 「请求体缺失、格式错误或 Content-Type 不受支持」。放行一条缺 `content` 的资产
+ * 会让 `requireBundle()` 之后的 `fromBundleContent(undefined, …)` 在
+ * `objectOf()` 里静默得到 `null` —— 于是那条资产「导入成功、内容是 `{}`」。
+ */
+function bundleOf(body: Readonly<Record<string, unknown>>): ScadaBundle {
+  const format = legacyBodyText(body, 'format')
+  const version = legacyBodyInt(body, 'version')
+  const revision = legacyBodyText(body, 'revision')
+  const exportedAt = legacyBodyLong(body, 'exportedAt')
+  const assets = body.assets
+  const layout = body.layout
+  if (
+    format === null || format === undefined
+    || version === null || version === undefined
+    || revision === null || revision === undefined
+    || exportedAt === null || exportedAt === undefined
+    || !Array.isArray(assets)
+    || layout === null || layout === undefined
+    || typeof layout !== 'object' || Array.isArray(layout)
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const parsed: ScadaBundleAsset[] = []
+  for (const asset of assets) {
+    // 元素必须是**普通对象**：`null`、数组、字符串都不算
+    // （Jackson 对 `List<ScadaBundleAsset>` 的元素同样抛变换异常）。
+    if (asset === null || typeof asset !== 'object' || Array.isArray(asset)) {
+      throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+    }
+    const item = asset as Readonly<Record<string, unknown>>
+    const code = legacyBodyText(item, 'code')
+    const name = legacyBodyText(item, 'name')
+    const kind = legacyBodyText(item, 'kind')
+    const content = item.content
+    if (
+      code === null || code === undefined
+      || name === null || name === undefined
+      || kind === null || kind === undefined
+      || content === null || content === undefined
+      || typeof content !== 'object' || Array.isArray(content)
+    ) {
+      throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+    }
+    parsed.push({ code, name, kind, content: content as Record<string, unknown> })
+  }
+  return {
+    format,
+    version,
+    revision,
+    exportedAt: Number(exportedAt),
+    assets: parsed,
+    layout: layout as Record<string, unknown>,
+  }
+}
+
+/**
+ * `?overwrite=` 查询参数（`val overwrite: Boolean? by call.queryParameters`）。
+ *
+ * 三条边界都照 Kotlin：
+ *
+ * | 输入 | Kotlin | 这里 |
+ * | --- | --- | --- |
+ * | 不带 | `null` → `overwrite == true` 为 false（**不覆盖**） | `false` |
+ * | `true` / `false` | 转成布尔 | 同 |
+ * | `1` / `TRUE` / `yes` / 空串 | `toBooleanStrictOrNull()` 给 `null` → Ktor 抛 `ParameterConversionException` → 400 `请求参数 overwrite 格式错误` | 400（同一句） |
+ *
+ * 复用 `optionalBooleanOf()`（`@zjarlin/system-foundation/backend`）？不复用：
+ * 那个函数是 `system-foundation` 的**查询条件**判据，它的文案是
+ * `请求参数 <name> 格式错误`、语义是「`null` = 不筛选」。这里三条都需要，
+ * 但引入一个跨域依赖只为 6 行判据，会让 `scada-asset` 的依赖面多一个 `system/**` 包
+ * —— 而这条端点的判据只有一处。写在本地、把上面那张表留在注释里，读的人不必跳包。
+ */
+function overwriteOf(request: Request): boolean {
+  const raw = searchParamOf(request, 'overwrite')
+  if (raw === null) {
+    return false
+  }
+  if (raw === 'true') return true
+  if (raw === 'false') return false
+  throw platformError('validation', '请求参数 overwrite 格式错误')
+}
+
+/**
  * 一个**必填**的文本查询参数（`val kind: String by call.queryParameters`）。
  *
  * 与 Kotlin 的两条边界逐字一致：
@@ -1006,21 +1187,14 @@ function runtimeConfigurationOf(body: Readonly<Record<string, unknown>>): ScadaR
  */
 const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 发布与回滚**已实现**（见上面的路由树），所以这张表里一条都不剩。
-  // 图元库的打包。读侧四条（`/symbols`、`/symbols/archived`、`/symbols/changes`、
+  // 图元库的读侧四条（`/symbols`、`/symbols/archived`、`/symbols/changes`、
   // `/symbols/changes/{changeId}`）与写侧三条（`PUT /symbols`、`/symbols/delete`、
   // `/symbols/restore`）都已实现（见上面的路由树），所以不在这张表里。
-  // 剩下三条打包要判「整包里的每个图元都能过同一套校验 + 依赖闭合」，那是
-  // `ScadaSymbolSourcePackage.kt` 之外的另一种整包语义。
-  { method: 'GET', path: `${ROUTE_KEY}/symbols/bundle` },
-  { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle` },
-  { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
+  // 图元库与资产库的打包三条（`/symbols/bundle` 与 `/bundle` 各三条）**已实现**
+  // （见上面的路由树），所以这张表里一条都不剩。
   // 资产库的保存与回收站：`GET /state` / `POST /delete-resource` / `GET /archived` /
   // `PUT /drawings` / `PUT /resource` / `POST /restore-resource` **都已实现**，
   // 所以这张表里一条都不剩。
-  // 打包导出/导入。
-  { method: 'GET', path: `${ROUTE_KEY}/bundle` },
-  { method: 'POST', path: `${ROUTE_KEY}/bundle` },
-  { method: 'POST', path: `${ROUTE_KEY}/bundle/preview` },
   // 预览与运行时动作。
   { method: 'POST', path: `${ROUTE_KEY}/preview` },
   { method: 'POST', path: `${ROUTE_KEY}/control-preview` },

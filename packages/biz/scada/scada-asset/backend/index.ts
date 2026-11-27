@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 三十三条已实现端点与它们用到的实体、仓库、服务：
+ * 三十九条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -26,12 +26,18 @@
  * | `POST /restore-resource`（归档资产恢复，八种 kind 共用） | `ScadaAssetService`（配额在 `requireRestoreQuota`，`layout` 补写在 `layoutWithRestoredScreen`） |
  * | `POST /pages`（发布页面：新修订 + 不可变快照） | `ScadaPageService`（七步在 `publish`，事务借自 `ScadaAssetService#transact`） |
  * | `POST /pages/{code}/rollback`（回滚到指定版本，本质是「再发一版」） | `ScadaPageService`（`rollback` 复用 `publish` 的同一条追加路径） |
+ * | `GET /bundle`、`POST /bundle`、`POST /bundle/preview`（工程包导出/导入/预览） | `ScadaAssetService`（编解码在 `asset-bundle.ts`） |
+ * | `GET /symbols/bundle`、`POST /symbols/bundle`、`POST /symbols/bundle/preview`（图元包三条） | `ScadaAssetService`（同一组方法，`symbolsOnly` 换掉权限与快照） |
  *
- * 其余 10 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
- * 它们只剩一族：打包与求值（`/bundle`、`/symbols/bundle` 各三条、`/preview`、
- * `/control-preview`、`/actions`、`/flows/{code}/run`），各自要一整库的引用图重算
- * 或节点求值（`NodeScadaEvaluator`）。半搬这一族会让「导出的工程包与运行期看到的
- * 是同一份图」这句话**看起来**已经成立 —— 那比没搬更危险。
+ * 其余 4 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 它们只剩一族：节点求值（`/preview`、`/control-preview`、`/actions`、
+ * `/flows/{code}/run`），每一条都要跑 `NodeScadaEvaluator`，而它还要
+ * 「按资产 id 取当前租户的设备采样」（`TelemetryQueries.latest()`）——
+ * 半搬这一族会让「运行态看到的值与试算看到的值是同一个」这句话**看起来**已经成立。
+ *
+ * 打包六条（`/bundle`、`/symbols/bundle` 各三条）**已经落地**（R3.49）：它们不带
+ * 节点求值、也不碰设备会话，只有「整库的引用图重算」这一件 —— 而那是
+ * `asset-guard.ts` 里已经有的一份（与 `PUT /drawings`、`PUT /resource` 共用）。
  *
  * 发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）**已经落地**（R3.48）：
  * 「发布不可变 + 聚合修订」的完整不变量由 `ScadaPageRepository#sessionOf` 一条会话
@@ -98,9 +104,10 @@
  * 3. 图元支的分锁与返回形状**复用** `saveSymbol()` 已经有的
  *    `lockAggregate(SYMBOL_LOCK_KEY)` + `symbolSaveState()`，没有第二份实现。
  *
- * 剩下那 10 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
- * 一次要过整库的引用图）或「节点求值」（`/preview`、`/actions`、`/flows/{code}/run`
- * 要跑 `NodeScadaEvaluator`）—— 那两件都不在这条端点的射程里。
+ * 剩下那 4 条要的共同件是「节点求值」（`/preview`、`/control-preview`、`/actions`、
+ * `/flows/{code}/run` 要跑 `NodeScadaEvaluator` 外加设备采样）—— 那件事不在这条
+ * 端点的射程里。打包六条已经落地（R3.49），它们要的「整库引用图重算」正是
+ * `asset-guard.ts` 里那份，与 `PUT /drawings` 同源。
  *
  * 为什么 `POST /restore-resource` 能接着落：它与 `PUT /resource` **共用九步里的
  * 七步**（内容校验、设备三支、配额、快照、头/体积、`requireIntact`、审计），差别只有

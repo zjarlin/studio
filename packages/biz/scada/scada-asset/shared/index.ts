@@ -584,3 +584,98 @@ export interface ScadaResourceRestore {
   readonly id: string
   readonly expectedRevision: string
 }
+
+/**
+ * 工程包的格式标识与版本（Kotlin `SCADA_BUNDLE_FORMAT` / `SCADA_BUNDLE_VERSION`）。
+ *
+ * `format` 不是品牌字符串而是**拒绝条件**：`requireBundle()` 的第一句把它与常量比，
+ * 不等就 400「不是本平台的工程包」。放在 shared 是因为三个端点（导出 / 预览 / 导入）
+ * 与前端落盘的文件都用它 —— 一处写错会让「导出的包自己都导不回来」。
+ */
+export const SCADA_BUNDLE_FORMAT = 'iot-platform.scada.bundle'
+
+/** 工程包版本；导入时**只**接受这一个值（版本升级要同时改两端）。 */
+export const SCADA_BUNDLE_VERSION = 1
+
+/**
+ * 一份工程包里的**一条**资产（Kotlin `ScadaBundleAsset`）。
+ *
+ * 与 {@link ScadaAssetView} 的差别是**没有 `id` 与 `revision`**：工程包是可离线
+ * 保存、可迁到别的租户的快照，里面的引用一律写成 `code`（位号标识）而不是内部
+ * 雪花号 —— 后者在目标租户里没有意义。`id` 只在落库那一刻按 `code` 现分配。
+ */
+export interface ScadaBundleAsset {
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  readonly content: Record<string, unknown>
+}
+
+/**
+ * 一份工程包（Kotlin `ScadaBundle`）。
+ *
+ * `revision` 是**导出时**的聚合修订，`exportedAt` 是 epoch 毫秒。
+ * 两者都是「这份包从哪个状态导出来的」的说明，导入时都不参与判定 ——
+ * 导入的乐观锁是另一条：`you` 提交时库里的聚合修订与包里那一个不一样也照样导
+ * （Kotlin 同样不判，因为包可能来自另一个租户）。
+ */
+export interface ScadaBundle {
+  readonly format: string
+  readonly version: number
+  readonly revision: string
+  readonly exportedAt: number
+  readonly assets: readonly ScadaBundleAsset[]
+  readonly layout: Record<string, unknown>
+}
+
+/**
+ * 导入结果（Kotlin `ScadaBundleResult`）：**只回报可读的数量**，内部身份不外泄。
+ *
+ * `state` 是导入后的整库快照，前端直接换掉本地目录 —— 与 `PUT /drawings` 的
+ * 响应同一个理由（导入可能凭空多出几十条资产，让前端自己算一遍没有意义）。
+ */
+export interface ScadaBundleResult {
+  readonly created: number
+  readonly skipped: number
+  readonly state: ScadaAssetState
+}
+
+/**
+ * 一条导入计划（Kotlin `ScadaBundlePlanItem`）。
+ *
+ * `action` 只有四个取值，而且是**给用户读的结论**而不是建议：
+ * `CREATE` / `UPDATE` / `SKIP` / `CONFLICT`。`reason` 只在 `SKIP` 与 `CONFLICT`
+ * 上有值（前者说明「为什么不覆盖」，后者说明「为什么不合法」）。
+ */
+export interface ScadaBundlePlanItem {
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  readonly action: string
+  readonly reason?: string | null
+}
+
+/** 一条阻断整包导入的冲突（Kotlin `ScadaBundleConflict`）。 */
+export interface ScadaBundleConflict {
+  readonly code: string
+  readonly name: string
+  readonly reason: string
+}
+
+/**
+ * 导入计划（Kotlin `ScadaBundlePlan`）：**只读**，不写库、不推进修订。
+ *
+ * `canImport` 为 `false` 时提交也一定会被拒 —— 预览与提交走同一份判定
+ * （`requireBundle` / 类型一致性 / 引用还原 / 配额 / 内容与设备 / 引用完整性），
+ * 所以不会出现「预览通过、提交失败」的分歧。这条一致性是刻意的：
+ * 用户在预览页看到「可导入」之后才点确认，两边判定一旦分叉，那个按钮就是在骗人。
+ */
+export interface ScadaBundlePlan {
+  readonly revision: string
+  readonly items: readonly ScadaBundlePlanItem[]
+  readonly creates: number
+  readonly updates: number
+  readonly skipped: number
+  readonly conflicts: readonly ScadaBundleConflict[]
+  readonly canImport: boolean
+}

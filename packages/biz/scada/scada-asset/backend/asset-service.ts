@@ -90,6 +90,11 @@ import {
   type ScadaAssetState,
   type ScadaAssetVersion,
   type ScadaAssetView,
+  type ScadaBundle,
+  type ScadaBundleConflict,
+  type ScadaBundlePlan,
+  type ScadaBundlePlanItem,
+  type ScadaBundleResult,
   type ScadaDrawingSave,
   type ScadaResourceDelete,
   type ScadaResourceRestore,
@@ -116,6 +121,12 @@ import {
 import { exportFunctionTable, exportVariableTable } from './asset-table.ts'
 import { planFunctionTable, parseFunctionTable } from './asset-function-table.ts'
 import { requireIntact } from './asset-guard.ts'
+import {
+  exportBundle as bundleOf,
+  fromBundleContent,
+  kindLabel,
+  requireBundle,
+} from './asset-bundle.ts'
 import { parseVariableTable, planVariableTable } from './asset-variable-table.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
@@ -1064,6 +1075,514 @@ export class ScadaAssetService {
   }
 
   /**
+   * 导出工程包（`GET /bundle`；Kotlin `exportBundle()`，`ScadaAssetStore.kt:432`）。
+   *
+   * ## 三条判据，`symbolsOnly` 换掉它们全部
+   *
+   * | | `symbolsOnly = false`（`/bundle`） | `symbolsOnly = true`（`/symbols/bundle`） |
+   * | --- | --- | --- |
+   * | 权限 | `authorize()`（要租户） | `authorizeSymbolWrite()`（图元菜单权限，**不要租户**） |
+   * | 快照 | `readState()`（租户全量） | `symbolState()`（全局图元目录，`revision="0"`、`layout={}`） |
+   * | 滤掉什么 | 内置图元（不带 `custom_` 前缀的） | 同上（对外语都一样） |
+   *
+   * ## 内置图元为什么**不**进工程包
+   *
+   * 它们随迁移交付、在所有部署里字节相同，带上只是把 520 KB 几何复制一份；
+   * 导入到另一台机器还会撞上 `requireWritableSymbolCode()` 那道「内置图元只读」的关卡
+   * —— 于是「导出的包导不回来」。这一句在 Kotlin 的注释里写得很清楚，不是优化。
+   *
+   * ## 为什么 `readState()` 而不加锁
+   *
+   * Kotlin 是 `database.read { }`：导出是纯读，一次查询就是一份快照。加聚合锁会让
+   * 「导出一个大工程」把一个正在保存画面的用户挡住几秒 —— 而导出对一致性要求
+   * 只是「不要读到半次提交」，那已经由事务隔离给了。
+   *
+   * `now` 用 `Date.now()`（Kotlin `System.currentTimeMillis()`）：`exportedAt` 是
+   * **给人看的说明**（「这份包是什么时候导的」），不参与任何判定，所以不需要库时钟。
+   */
+  async exportBundle(context: HttpContext, symbolsOnly: boolean): Promise<ScadaBundle> {
+    if (symbolsOnly) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+    } else {
+      // `authorize()` 的读那一半：要租户，不要求工程权限 —— 能看工程的人就能备份它。
+      requireTenant(context)
+    }
+    return this.repository.transact(async (session) => {
+      const state = symbolsOnly
+        ? await this.readSymbolsState(session)
+        : await this.readState(session, requireTenant(context))
+      // `!it.code.startsWith(CUSTOM_SYMBOL_PREFIX)` 的前缀在白名单里而不是黑名单：
+      // 内置图元的标识形如 `pump_centrifugal`、`valve_gate`（没有前缀），
+      // 只有项目图元带 `custom_`。见 `requireWritableSymbolCode()`。
+      return bundleOf(
+        state.assets.filter((asset) => asset.kind !== 'SYMBOL' || asset.code.startsWith(CUSTOM_SYMBOL_PREFIX)),
+        state.layout,
+        state.revision,
+        Date.now(),
+      )
+    })
+  }
+
+  /**
+   * 工程包导入计划（`POST /bundle/preview`；Kotlin `planBundle()`，`ScadaAssetStore.kt:449`）。
+   *
+   * ## 它是**只读**的，但也要锁
+   *
+   * 不写库、不推进修订，可是判定要用一份一致的快照：`lockAggregate` 之后才
+   * `readState()`。Kotlin 的注释把这件事说成「预览只锁定一致性读，不创建租户状态」
+   * —— 后半句是重点：这里调的是 `readState()`，**不是** `lockedState()`。
+   * 用后者会顺手 `INSERT … ON CONFLICT DO NOTHING` 建状态行，于是「用户在预览页
+   * 看了一眼就退出」会把一个空租户标成 `initialized=true`，首页据此以为工程已经
+   * 初始化过、不再给引导。
+   *
+   * ## 冲突是**收集**而不是抛第一个
+   *
+   * `canImport=false` 时界面上要一次看清「哪几条有问题、分别为什么」。所以三层判据
+   * 各收集各的：
+   *
+   * 1. **类型不一致**（同标识但 kind 不同）—— 逐条 `CONFLICT`；
+   * 2. **引用还原失败**（`fromBundleContent()` 抛的「位号不存在」）—— 逐条 `CONFLICT`；
+   * 3. **整包级判据**：配额（`CONTROL_LOGIC` 200 / `API` 500）与引用完整性
+   *    （`requireIntact` 的说明）—— 前者挂在 `controls` / `apis` 两个合成 code 上，
+   *    后者**挂到本次导入的每一条**（环与悬空引用是整体判定，说不清是哪一条的错）。
+   *
+   * ## 为什么内联「内容校验 / 设备归属」而不是复用 `validateResourceReferences()`
+   *
+   * 保存路径那一支是**大屏 / 流程 / 其余**三支分派；这里 Kotlin 是四支
+   * （`SCREEN` / `VARIABLE` / `DASHBOARD` / `FLOW` + `else` 走大屏那一支）。
+   * `else` 那一支看着像 Kotlin 的疏漏（`CONTROL_LOGIC` 走 `validateDashboardDevices`
+   * 恒为空），但它不是：`runCatching` 里任一异常都变成一条冲突，而**换成流程那一支
+   * 会让 `SCRIPT` 也去查设备**。照抄这一支的宽度，别「顺手修」——
+   * 修了会让某些包在 TS 上被拒、在 JVM 上通过。
+   */
+  async planBundle(
+    context: HttpContext,
+    bundle: ScadaBundle,
+    overwrite: boolean,
+    symbolsOnly: boolean,
+  ): Promise<ScadaBundlePlan> {
+    if (symbolsOnly) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+      // 图元包只能装图元、且不能带业务布局 —— 布局是租户的东西，图元是全局的。
+      if (bundle.assets.some((asset) => asset.kind !== 'SYMBOL') || Object.keys(bundle.layout).length > 0) {
+        throw platformError('validation', '图元包只能包含 SYMBOL 且不能包含业务布局')
+      }
+    } else {
+      authorizeWrite(context)
+    }
+    requireBundle(bundle)
+    const builtIns = bundle.assets.filter(
+      (asset) => asset.kind === 'SYMBOL' && !asset.code.startsWith(CUSTOM_SYMBOL_PREFIX),
+    )
+    const tenantId = symbolsOnly ? null : requireTenant(context)
+    return this.repository.transact(async (session) => {
+      let previous: ScadaAssetState
+      if (symbolsOnly) {
+        await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+        previous = await this.readSymbolsState(session)
+      } else {
+        await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+        await this.repository.lockAggregate(session, tenantLockKey(tenantId as number))
+        previous = await this.readState(session, tenantId as number)
+      }
+      if (builtIns.length > 0) {
+        // 自带内置图元的包**整包不可导入**，而不是静默跳过它们：跳过会让用户以为
+        // 「导入了」而图库里什么都没变。四条计数全是 0，`items` 只有这几条冲突行。
+        const reason = '内置图元由应用迁移提供，不能通过工程包导入'
+        return {
+          revision: previous.revision,
+          items: builtIns.map((asset) => ({
+            code: asset.code,
+            name: asset.name,
+            kind: asset.kind,
+            action: 'CONFLICT',
+            reason,
+          })),
+          creates: 0,
+          updates: 0,
+          skipped: 0,
+          conflicts: builtIns.map((asset) => ({ code: asset.code, name: asset.name, reason })),
+          canImport: false,
+        }
+      }
+      // 设备集合惰性读：包里没有一行带设备绑定时，那一声 JOIN 一次都不发。
+      let devices: Promise<ReadonlySet<string>> | null = null
+      const deviceSet = (): Promise<ReadonlySet<string>> => (devices ??= tenantId === null
+        ? Promise.resolve(new Set<string>())
+        : this.repository.deviceIdsOf(session, tenantId))
+      return await this.planBundleUnlocked(session, previous, bundle, overwrite, deviceSet)
+    })
+  }
+
+  /**
+   * `planBundle()` 在锁内那一半（Kotlin `planBundle()` 的事务体）。
+   *
+   * 抽成私有方法而不是模块级函数：它要调 {@link validateSnapshots}（私有，理由见那里），
+   * 而那一句在计划路径上是**必需的** —— Kotlin `conflictCodes()` 里就跑
+   * `validateSnapshots()`，于是「包里带了一个引用不存在的子图元版本」会变成一条
+   * 冲突而不是导入到一半才炸。
+   *
+   * ## 三层收集，各自的粒度不同
+   *
+   * | 层 | 粒度 | 挂到哪 |
+   * | --- | --- | --- |
+   * | 类型不一致 | 逐条 | 那一条 `code` 的 `CONFLICT` |
+   * | 引用还原失败 | 逐条 | 那一条 `code` 的 `CONFLICT` |
+   * | 配额 / 引用完整性 | 整包 | `controls` / `apis` 两个合成 code、或本次导入的每一条 |
+   *
+   * 逐条那条用 `runCatching`（TS 是 `try/catch`）而不是让异常穿透：一次导入可能有
+   * 十条不合格，界面要一次看全。整包那两条也收集 —— Kotlin 的 `conflictCodes()`
+   * 同样把它们并进 `conflicts` 而不是抢在前面抛。
+   *
+   * 最后 `finalItems` 把 `items` 里被冲突覆盖的那些改成 `CONFLICT` 并带上
+   * `why`：一条资产可能先被判 `CREATE`、随后在内容校验那里红掉，界面上要看到的是
+   * 后者的结论。
+   */
+  private async planBundleUnlocked(
+    session: AssetSession,
+    previous: ScadaAssetState,
+    bundle: ScadaBundle,
+    overwrite: boolean,
+    deviceSet: () => Promise<ReadonlySet<string>>,
+  ): Promise<ScadaBundlePlan> {
+    const existing = new Map(previous.assets.map((asset) => [asset.code, asset]))
+    const codes = new Map([...existing.values()].map((asset) => [asset.code, asset.id]))
+    const drafts: ScadaAssetView[] = []
+    const conflicts: ScadaBundleConflict[] = []
+    const items: ScadaBundlePlanItem[] = []
+    let creates = 0
+    let updates = 0
+    let skipped = 0
+    for (const asset of bundle.assets) {
+      const current = existing.get(asset.code)
+      if (current !== undefined && current.kind !== asset.kind) {
+        const reason = `目标租户里已有同标识的${kindLabel(current.kind)}，类型不一致`
+        conflicts.push({ code: asset.code, name: asset.name, reason })
+        items.push({ code: asset.code, name: asset.name, kind: asset.kind, action: 'CONFLICT', reason: '类型不一致' })
+        continue
+      }
+      if (current !== undefined && !overwrite) {
+        skipped += 1
+        items.push({
+          code: asset.code,
+          name: asset.name,
+          kind: asset.kind,
+          action: 'SKIP',
+          reason: '已存在同标识资产，默认不覆盖',
+        })
+        continue
+      }
+      if (current === undefined) {
+        creates += 1
+      } else {
+        updates += 1
+      }
+      items.push({
+        code: asset.code,
+        name: asset.name,
+        kind: asset.kind,
+        action: current === undefined ? 'CREATE' : 'UPDATE',
+      })
+      // 计划**不分配真实主键**：覆盖时沿用目标租户已有的身份，新建时用
+      // `draft:<code>`。引用映射与候选集合必须用同一个身份，否则会出现
+      // 「画面指向真实身份、候选集合里却是 draft」的假冲突。
+      //
+      // 与提交侧的差别就在这里：提交那一侧必须先分配真实雪花号（见
+      // `importBundleUnlocked()`），因为还原后的引用要落进真实的行。
+      const id = current?.id ?? `draft:${asset.code}`
+      codes.set(asset.code, id)
+      drafts.push({ id, code: asset.code, name: asset.name, kind: asset.kind, revision: '0', content: asset.content })
+    }
+    // 引用还原与逐条校验在这里做一次：缺失标识、非法内容、设备越权都以冲突形式
+    // 回报，而不是抛异常。
+    const restored: ScadaAssetView[] = []
+    for (const draft of drafts) {
+      let content: Record<string, unknown>
+      try {
+        content = fromBundleContent(draft.content, codes)
+      } catch (error) {
+        conflicts.push({
+          code: draft.code,
+          name: draft.name,
+          reason: messageOf(error, '引用无法还原'),
+        })
+        continue
+      }
+      restored.push({ ...draft, content })
+    }
+    const restoredCodes = new Set(restored.map((asset) => asset.code))
+    const universe = [
+      ...previous.assets.filter((asset) => !restoredCodes.has(asset.code)),
+      ...restored,
+    ]
+    if (universe.filter((asset) => asset.kind === 'CONTROL_LOGIC').length > 200) {
+      conflicts.push({ code: 'controls', name: '控制逻辑', reason: '一个租户最多保存 200 个控制逻辑' })
+    }
+    if (universe.filter((asset) => asset.kind === 'API').length > 500) {
+      conflicts.push({ code: 'apis', name: '接口资产', reason: '一个租户最多保存 500 个接口资产' })
+    }
+    for (const asset of restored) {
+      try {
+        validateHeader(asset.code, asset.name, asset.kind)
+        validateSize(asset.content)
+        await this.validateSnapshots(session, asset.kind, asset.code, asset.name, asset.content)
+        await validateBundleContent(asset.kind, asset.content, universe, deviceSet)
+      } catch (error) {
+        conflicts.push({ code: asset.code, name: asset.name, reason: messageOf(error, '内容不合法') })
+      }
+    }
+    // 引用完整性是一次**整体**判定：环与悬空引用说不清「是哪一条的错」，
+    // 所以挂到本次导入的每一条上。Kotlin 也是这个处置。
+    try {
+      requireIntact(universe, new Set(restored.map((asset) => asset.code)))
+    } catch (error) {
+      const reason = messageOf(error, '引用完整性不通过').replace(/^画面引用校验未通过：/, '')
+      for (const asset of restored) {
+        conflicts.push({ code: asset.code, name: asset.name, reason })
+      }
+    }
+    const conflicted = new Map<string, string>()
+    for (const conflict of conflicts) {
+      if (!conflicted.has(conflict.code)) conflicted.set(conflict.code, conflict.reason)
+    }
+    const finalItems = items.map((item): ScadaBundlePlanItem => {
+      const reason = conflicted.get(item.code)
+      return reason === undefined ? item : { ...item, action: 'CONFLICT', reason }
+    })
+    return {
+      revision: previous.revision,
+      items: finalItems,
+      creates,
+      updates,
+      skipped,
+      conflicts,
+      // 没有冲突就可以提交：全部跳过也是合法结果（重复导入是幂等的无操作）。
+      canImport: conflicts.length === 0,
+    }
+  }
+
+  /**
+   * `importBundle()` 在锁内那一半（Kotlin `importBundle()` 的事务体）。
+   *
+   * ## 主键**先分配、再还原引用**
+   *
+   * 这是与 `planBundleUnlocked()` 唯一的结构性差别：计划用 `draft:<code>`，
+   * 提交必须用真实雪花号。顺序不能换 ——
+   *
+   * 1. 给每条待写资产分配 id（覆盖时沿用已有行的 id），
+   * 2. 用**这些 id** 建 `codes` 映射，
+   * 3. 再 `fromBundleContent()` 把 `variableCode` 换回 `variableId`。
+   *
+   * 反过来（先还原再分配）会让同一批次内的画面指向一个不存在的 `variableId`；
+   * 而第一批的真实 id 是「还原时还不存在」的，所以只能先发号。
+   *
+   * ## 一条 `!overwrite` 的同标识资产**先跳过、不进 `drafts`**
+   *
+   * 于是它也不占 `allocatedIds`，也不参与「整包校验」的候选集。这与 Kotlin 一致：
+   * 它已经在目标租户里存在且内容不需要改，本次导入与它无关。
+   *
+   * ## `created` 数的是「真的写了几条」
+   *
+   * 含 `overwrite` 的更新 —— Kotlin 那行就是 `created += 1`（名字叫 created，
+   * 语义是「本次写入条数」）。所以 `result.created` 等于「计划里的 creates + updates」，
+   * 而不是只等于 `creates`。这一条与直觉相反，但与 JVM 逐字一致：
+   * 前端拿它拼「工程包已导入：新建 {created}，跳过 {skipped}」这句提示。
+   */
+  private async importBundleUnlocked(
+    session: AssetSession,
+    previous: ScadaAssetState,
+    bundle: ScadaBundle,
+    overwrite: boolean,
+    tenantId: number | null,
+    operatorId: number | null,
+    deviceSet: () => Promise<ReadonlySet<string>>,
+  ): Promise<ScadaBundleResult> {
+    const symbolsOnly = tenantId === null
+    const existing = new Map(previous.assets.map((asset) => [asset.code, asset]))
+    const codes = new Map([...existing.values()].map((asset) => [asset.code, asset.id]))
+    // 先把能直接写入的资产登记进标识表，供同一批次内的画面与大屏引用。
+    let created = 0
+    let skipped = 0
+    const drafts: ScadaAssetView[] = []
+    const allocatedIds = new Map<string, string>()
+    for (const asset of bundle.assets) {
+      const current = existing.get(asset.code)
+      if (current !== undefined && current.kind !== asset.kind) {
+        throw platformError('validation', `标识 ${asset.code} 在目标租户里已是${current.kind}，类型不一致`)
+      }
+      if (current !== undefined && !overwrite) {
+        skipped += 1
+        continue
+      }
+      // 先分配真实主键，让同一批次内的画面/大屏引用与最终落库的行指向同一个身份。
+      const allocated = current?.id ?? legacyIdGenerator.next()
+      codes.set(asset.code, allocated)
+      allocatedIds.set(asset.code, allocated)
+      drafts.push({ id: allocated, code: asset.code, name: asset.name, kind: asset.kind, revision: '0', content: asset.content })
+    }
+    // 引用还原：按标识找回目标身份，缺标识即整包拒绝（不落库、不改动目标租户）。
+    const restored = drafts.map((draft) => ({
+      ...draft,
+      content: fromBundleContent(draft.content, codes),
+    }))
+    if (restored.length === 0) {
+      // 全部跳过也是合法结果：**不推进修订、不写布局**，只回当前状态。
+      // 重复导入同一份包必须是幂等的无操作 —— 否则用户每点一次「导入」，
+      // 所有画布的乐观锁就失效一次。
+      return { created: 0, skipped, state: previous }
+    }
+    // 整包校验：任一资产不合法或引用缺失都不落库，也不改动目标租户已有内容。
+    const restoredCodes = new Set(restored.map((asset) => asset.code))
+    const universe = [
+      ...previous.assets.filter((asset) => !restoredCodes.has(asset.code)),
+      ...restored,
+    ]
+    if (universe.filter((asset) => asset.kind === 'CONTROL_LOGIC').length > 200) {
+      throw platformError('validation', '一个租户最多保存 200 个控制逻辑')
+    }
+    if (universe.filter((asset) => asset.kind === 'API').length > 500) {
+      throw platformError('validation', '一个租户最多保存 500 个接口资产')
+    }
+    for (const asset of restored) {
+      validateHeader(asset.code, asset.name, asset.kind)
+      validateSize(asset.content)
+      await this.validateSnapshots(session, asset.kind, asset.code, asset.name, asset.content)
+      await validateBundleContent(asset.kind, asset.content, universe, deviceSet)
+    }
+    // 整包引用完整性：导入后不得留下悬空引用或循环依赖。
+    requireIntact(universe, restoredCodes)
+    for (const asset of restored) {
+      const current = existing.get(asset.code) ?? null
+      // `persist()` 而不是 `insertAsset()`：它自己带快照校验、变更历史与
+      // 「内容没变就短路」—— 与 `PUT /resource` 走同一条写库路径，
+      // 于是「导入一条图元」与「保存一条图元」在库里产生的行逐字节相同。
+      //
+      // `expectedRevision` 传 `"0"`：`persist()` 不读这个字段（整包的乐观锁在
+      // 聚合修订上），留着它只是复用 `ScadaResourceSave` 的形状 —— Kotlin 同一句。
+      // `existing` 传的是「覆盖目标」：`overwrite` 关掉时同标识的行根本不在
+      // `restored` 里（上面已经 `skipped += 1` 并 `continue`），所以这里非空即覆盖。
+      // `allocatedIds` 里那个号必须传给 `persist()`：引用还原用的就是它。
+      await this.persist(
+        session,
+        {
+          expectedRevision: current?.revision ?? '0',
+          code: asset.code,
+          name: asset.name,
+          kind: asset.kind,
+          content: asset.content,
+        },
+        current,
+        symbolsOnly ? 0 : (tenantId as number),
+        operatorId,
+        allocatedIds.get(asset.code),
+      )
+      // 覆盖时 `persist()` 可能短路（内容没变）而**不写库**；Kotlin 仍然 `created += 1`
+      // —— 因为站在用户角度「这一条被本次导入处理过了」。照抄，别改成「只在真写了才加」。
+      created += 1
+    }
+    if (symbolsOnly) {
+      return { created, skipped, state: await this.readSymbolsState(session) }
+    }
+    // 画面型的导航布局按本次包内画面补齐：只添加不存在的画面标识。
+    const layout: Record<string, unknown> = { ...previous.layout }
+    const views = Array.isArray(layout.views) ? layout.views : []
+    const existingViews = new Set<string>(views
+      .map((view) => (isRecord(view) && typeof view.id === 'string' ? view.id : null))
+      .filter((id): id is string => id !== null))
+    const added: ScadaAssetView[] = []
+    for (const asset of restored) {
+      if (asset.kind !== 'SCREEN') continue
+      if (existingViews.has(asset.code)) continue
+      existingViews.add(asset.code)
+      added.push(asset)
+    }
+    if (added.length > 0) {
+      layout.views = [
+        ...views,
+        ...added.map((asset) => ({ id: asset.code, name: asset.name, editor: 'drawing' })),
+      ]
+    }
+    if (Object.keys(bundle.layout).length > 0 && Object.keys(layout).length === 0) {
+      Object.assign(layout, bundle.layout)
+    }
+    if (created > 0) {
+      await this.repository.updateStateLayoutAndAdvance(session, tenantId as number, JSON.stringify(layout))
+    }
+    return { created, skipped, state: await this.readState(session, tenantId as number) }
+  }
+
+  /**
+   * 导入工程包（`POST /bundle`；Kotlin `importBundle()`，`ScadaAssetStore.kt:537`）。
+   *
+   * ## 与 `planBundle()` 共用判定，差别是「冲突 → 异常」
+   *
+   * 预览把冲突收集进列表，提交把它们变成三句**抛出**：
+   *
+   * | 冲突类别 | 预览 | 提交 |
+   * | --- | --- | --- |
+   * | 类型不一致 | 一条 `CONFLICT` | 400 `标识 <code> 在目标租户里已是<kind>，类型不一致` |
+   * | 引用还原失败 | 一条 `CONFLICT` | 400（`fromBundleContent()` 自己抛） |
+   * | 配额超限 | 挂 `controls` / `apis` | 400 `一个租户最多保存 N 个…` |
+   * | 内容/设备不合法 | 一条 `CONFLICT` | 400（校验器自己抛） |
+   * | 引用完整性 | 挂到每一条 | 400 `画面引用校验未通过：…` |
+   *
+   * ## 三处只在提交侧成立的细节
+   *
+   * 1. **主键先分配、再还原引用**：`allocatedIds` 里放的是真实雪花号，
+   *    `codes` 映射用的也是它。这样同一批次内「画面按 code 引用位号」与「落库那一行」
+   *    指向同一个身份；用 `draft:` 假 id 会让引用还原后指向一个不存在的行
+   *    （预览里用 `draft:` 是可以的，因为它不落库，且候选集也用它）。
+   * 2. **`created` 数的是「真的写了几条」**，含 `overwrite` 的更新 —— Kotlin 那行
+   *    就是 `created += 1`（名字叫 created，语义是「本次写入条数」）。跳过的不算。
+   *    `result.created` 因此与 `plan.creates + plan.updates` 相等，而不是只等于 `creates`。
+   * 3. **布局补写只在真有写入时**：`created > 0 && !symbolsOnly`。
+   *    一次「全都跳过」的重复导入是幂等无操作，推进修订会让所有画布收一次假冲突。
+   */
+  async importBundle(
+    context: HttpContext,
+    bundle: ScadaBundle,
+    overwrite: boolean,
+    symbolsOnly: boolean,
+  ): Promise<ScadaBundleResult> {
+    if (symbolsOnly) {
+      authorizeSymbolAccess(context, '需要图元菜单权限')
+      if (bundle.assets.some((asset) => asset.kind !== 'SYMBOL') || Object.keys(bundle.layout).length > 0) {
+        throw platformError('validation', '图元包只能包含 SYMBOL 且不能包含业务布局')
+      }
+    } else {
+      authorizeWrite(context)
+    }
+    requireBundle(bundle)
+    const builtIns = bundle.assets.filter(
+      (asset) => asset.kind === 'SYMBOL' && !asset.code.startsWith(CUSTOM_SYMBOL_PREFIX),
+    )
+    if (builtIns.length > 0) {
+      throw platformError(
+        'validation',
+        `内置图元由应用迁移提供，不能通过工程包导入：${builtIns.map((asset) => asset.code).join(', ')}`,
+      )
+    }
+    const tenantId = symbolsOnly ? null : requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      let previous: ScadaAssetState
+      if (symbolsOnly) {
+        await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+        previous = await this.readSymbolsState(session)
+      } else {
+        previous = await this.lockedState(session, tenantId as number)
+      }
+      let devices: Promise<ReadonlySet<string>> | null = null
+      const deviceSet = (): Promise<ReadonlySet<string>> => (devices ??= tenantId === null
+        ? Promise.resolve(new Set<string>())
+        : this.repository.deviceIdsOf(session, tenantId))
+      return await this.importBundleUnlocked(
+        session, previous, bundle, overwrite, tenantId, operatorId, deviceSet,
+      )
+    })
+  }
+
+  /**
    * 保存一个图元（`PUT /symbols`；Kotlin `saveSymbol()` → `saveResource()` 的图元支）。
    *
    * ## 六步的次序都是语义
@@ -1663,6 +2182,7 @@ export class ScadaAssetService {
     existing: ScadaAssetView | null,
     tenantId: number,
     operatorId: number | null,
+    allocatedId?: string,
   ): Promise<ScadaAssetView> {
     // `validateSnapshots()` 只有 `SYMBOL` 与 `SCREEN` 两支有内容（`ScadaAssetStore.kt:1163`）：
     // 变量与函数的内容是标量 + 表达式，没有「内联图元快照」这回事。所以这里按 kind
@@ -1682,7 +2202,14 @@ export class ScadaAssetService {
     }
     const json = JSON.stringify(input.content)
     if (existing === null) {
-      const id = legacyIdGenerator.next()
+      // `allocatedId` 只有 `POST /bundle` 会传：工程包导入必须**先发号、再还原引用**
+      // （见 `importBundleUnlocked()`），于是真正落库的那一行必须用同一个号 ——
+      // 否则包里那些按 code 还原出来的 `variableId` 会指向一个不存在的行，
+      // 症状是「导入成功、画面里的位号全是 `--`」，而用例几乎抓不到。
+      //
+      // Kotlin 对应的是 `persist(connection, input, existing, allocatedId)` 的第四参
+      // （`ScadaAssetStore.kt:1018` 的 `val id = allocatedId ?: ids.generate(null)`）。
+      const id = allocatedId ?? legacyIdGenerator.next()
       await this.repository.insertAsset(session, {
         id,
         tenantId,
@@ -2109,6 +2636,107 @@ async function requireRestoreQuota(
     }
   }
   // `DASHBOARD` / `FLOW` / `SCRIPT`：Kotlin 那一串 `if` 里没有它们。
+}
+
+/**
+ * 工程包内**单条资产**的内容与设备判据（Kotlin `conflictCodes()` 的 `when`，`ScadaAssetStore.kt:880`）。
+ *
+ * ## 四支的宽度与保存路径**不同**，这是照抄
+ *
+ * | kind | 内容校验 | 设备归属 |
+ * | --- | --- | --- |
+ * | `SCREEN` | 不跑 `validateResourceContent` | `validateDrawingDevices()`（图纸节点） |
+ * | `VARIABLE` | `validateResourceContent` | `requireContentDevice()`（`source === "DEVICE"`） |
+ * | `DASHBOARD` | `validateResourceContent` | `requireDashboardDevices()`（无 `variableId` 的组件） |
+ * | `FLOW` | `validateResourceContent` | `requireFlowDevices()`（`DEVICE_READ` / `DEVICE_WRITE`） |
+ * | 其余（含 `CONTROL_LOGIC` / `API` / `SYMBOL` / `SCRIPT`） | `validateResourceContent` | **`requireDashboardDevices()`** |
+ *
+ * 最后一行看着像 Kotlin 的疏漏（`CONTROL_LOGIC` 去查大屏设备，恒为空），但它**不是**：
+ * 换成流程那一支会让 `SCRIPT` 也去查设备，而脚本内容里没有 `nodes[].type`
+ * —— `requireFlowDevices()` 对它同样恒为空，可一旦有人给脚本加上 `nodes`，
+ * 两支的行为就会分叉。照抄这一支的宽度，别「顺手修」：修了会让某些包在 TS 上被拒、
+ * 在 JVM 上通过，而用户没法解释为什么同一个包两台机器结论不同。
+ *
+ * `SCREEN` 为什么不跑 `validateResourceContent`：`validateResourceContent` 是
+ * 「按 kind 分派到八支校验器」的那个总入口，里面**没有** `SCREEN` 支
+ * （画面走 `validateDrawingReferences` + `drawingSymbolSnapshots`，见
+ * `asset-validation.ts`）。调它只会落到兜底那句 400。Kotlin 同样不调。
+ */
+async function validateBundleContent(
+  kind: string,
+  content: Record<string, unknown>,
+  universe: readonly ScadaAssetView[],
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  if (kind === 'SCREEN') {
+    // 图纸的图元引用在 `universe` 上判（不是当时的租户快照）：导入后的候选集
+    // 才是用户会看到的那个世界。
+    await validateDrawingReferences(content, universe)
+    await requireDrawingDevices(content, deviceSet)
+    return
+  }
+  await validateResourceContent(kind, content)
+  if (kind === 'VARIABLE') {
+    await requireContentDevice(content, deviceSet)
+    return
+  }
+  if (kind === 'FLOW') {
+    await requireFlowDevices(content, deviceSet)
+    return
+  }
+  await requireDashboardDevices(content, deviceSet)
+}
+
+/**
+ * 图纸节点的**直接**设备绑定（Kotlin `validateDrawingDevices()`，`ScadaAssetStore.kt:797`）。
+ *
+ * 与 `ScadaAssetService#validateDrawingDevices`（私有方法）是同一份判据，
+ * 复制到模块级是因为工程包的逐条校验在**事务体之外的辅助函数**里跑，拿不到
+ * `this`。改成「service 私有方法转发到这个函数」会让两个名字指一件事，
+ * 所以两边各自实现一次 —— 代价是 20 行重复，收益是「谁在什么时候跑它」一目了然。
+ *
+ * 只看「有 `deviceId` 而**没有** `variableId`」的节点：有变量的那种由
+ * `validateDrawingReferences()` 判「变量属于本租户」，而变量自己在保存时已校验过设备。
+ */
+async function requireDrawingDevices(
+  content: Record<string, unknown>,
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  const drawing = content.scadaDrawing
+  if (!isRecord(drawing)) {
+    return
+  }
+  const objects = [
+    ...(Array.isArray(drawing.nodes) ? drawing.nodes : []),
+    ...(Array.isArray(drawing.shapes) ? drawing.shapes : []),
+  ]
+  for (const value of objects) {
+    if (!isRecord(value) || !isRecord(value.binding)) {
+      continue
+    }
+    const binding = value.binding
+    if (binding.variableId !== undefined && binding.variableId !== null) {
+      continue
+    }
+    if (binding.deviceId === undefined || binding.deviceId === null) {
+      continue
+    }
+    await requireDeviceOf(binding.deviceId, deviceSet)
+  }
+}
+
+/**
+ * 一条异常的可读说明。
+ *
+ * `runCatching { … }.onFailure { add(code to (it.message ?: "兜底句")) }` 的等价物：
+ * 非 `Error` 的抛出（`throw "x"`、`throw {…}`）在 JS 里合法，而 `.message` 会是
+ * `undefined` —— 那种情况下给兜底句，而不是把 `undefined` 拼进用户可见的文案。
+ */
+function messageOf(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.length > 0) {
+    return error.message
+  }
+  return fallback
 }
 
 /**
