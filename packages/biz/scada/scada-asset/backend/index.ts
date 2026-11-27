@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 三十条已实现端点与它们用到的实体、仓库、服务：
+ * 三十一条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -23,12 +23,13 @@
  * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
  * | `PUT /resource`（单条资产保存，八种 kind 共用） | `ScadaAssetService`（校验在 `asset-resource-validation.ts`） |
+ * | `POST /restore-resource`（归档资产恢复，八种 kind 共用） | `ScadaAssetService`（配额在 `requireRestoreQuota`，`layout` 补写在 `layoutWithRestoredScreen`） |
  *
- * 其余 13 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 12 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
- * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/restore-resource`、
- * `/symbols/bundle`、`/bundle`、流程执行……）各自还有一份资产协议校验
- * （`ScadaAssetValidation.kt` 的 1260 行）。
+ * 「发布不可变 + 聚合修订」的完整不变量；打包与求值（`/bundle`、`/symbols/bundle`
+ * 各三条、`/preview`、`/control-preview`、`/actions`、`/flows/{code}/run`）
+ * 各自要一整库的引用图重算或节点求值（`NodeScadaEvaluator`）。
  * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
  * 点表六条已经**不在**这两族里：它的校验面是 `asset-variable.ts`（内容校验）与
  * `asset-guard.ts`（引用完整性），两者都已落地，所以能整组搬完。
@@ -91,9 +92,19 @@
  * 3. 图元支的分锁与返回形状**复用** `saveSymbol()` 已经有的
  *    `lockAggregate(SYMBOL_LOCK_KEY)` + `symbolSaveState()`，没有第二份实现。
  *
- * 剩下那 13 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
+ * 剩下那 12 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
  * 一次要过整库的引用图）或「节点求值」（`/preview`、`/actions`、`/flows/{code}/run`
  * 要跑 `NodeScadaEvaluator`）—— 那两件都不在这条端点的射程里。
+ *
+ * 为什么 `POST /restore-resource` 能接着落：它与 `PUT /resource` **共用九步里的
+ * 七步**（内容校验、设备三支、配额、快照、头/体积、`requireIntact`、审计），差别只有
+ * 「内容来源是归档行」与「归还形状是整份状态」。三块本来就有的能力直接复用：
+ * `archivedAssetOf()`（回收站那一轮）、`validateSnapshots()`（这一轮抽成按 kind 分派）、
+ * 三个设备判据（这一轮从 `validateResourceReferences()` 里拆出来）。
+ *
+ * 唯一**新增**的两件事都不大：`requireRestoreQuota()`（四条独立 `if`，与保存那一支
+ * 刻意不共用 —— 恢复不判 `FLOW`/`SCRIPT`/`DASHBOARD`）与
+ * `layoutWithRestoredScreen()`（幂等的两条「没有才加」）。
  */
 export {
   IotScadaAsset,

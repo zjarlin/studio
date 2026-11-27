@@ -200,8 +200,8 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 三十条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
-   * 回收站/单条保存五条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、
+   * 三十一条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
+   * 回收站/单条保存/恢复六条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、
    * 流程两条、点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
@@ -469,6 +469,21 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveResource(context, saveInputOf(body))
+          })
+          // 恢复一条归档的资产（回收站的「恢复」按钮）。
+          //
+          // 请求体与 `POST /symbols/restore` **同一个解析器**（{@link restoreInputOf}）：
+          // Kotlin 那两条端点收的是同一个 `ScadaResourceRestore`。差别全在 service 里
+          // （权限、锁、八种 kind 的内容校验、`layout` 补写）。
+          //
+          // 这一条的**返回形状与图元那条不同**（整份状态 vs 裸图元数组）：图元是全局
+          // 目录，回租户状态会让「刚恢复的图元」看起来像某人的资产；而这里回整份
+          // 租户状态是必需的 —— 恢复画面会连带改 `layout`（`views` / `navigation`），
+          // 调用方（`scada-host` 的资产库、`scada-ui` 的画面树）靠这一份状态刷新目录树。
+          .post('/restore-resource', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.restoreResource(context, restoreInputOf(body))
           })
           // 接口资产：取一条接口声明的内容 + 补齐九条内置声明。
           //
@@ -922,13 +937,9 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'GET', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
-  // 资产库的保存与回收站。
-  //
-  // `GET /state` / `POST /delete-resource` / `GET /archived` / `PUT /drawings` /
-  // `PUT /resource` 都已实现（见上面的路由树），所以不在这张表里；剩下的一条是
-  // 恢复：`/restore-resource` 要判「当前租户的同标识资产不能被旧内容覆盖」，还要
-  // 把恢复的画面补回 `layout`。
-  { method: 'POST', path: `${ROUTE_KEY}/restore-resource` },
+  // 资产库的保存与回收站：`GET /state` / `POST /delete-resource` / `GET /archived` /
+  // `PUT /drawings` / `PUT /resource` / `POST /restore-resource` **都已实现**，
+  // 所以这张表里一条都不剩。
   // 打包导出/导入。
   { method: 'GET', path: `${ROUTE_KEY}/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/bundle` },

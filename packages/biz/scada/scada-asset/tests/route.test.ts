@@ -1556,3 +1556,82 @@ describe('PUT /resource：请求体与权限', () => {
     ).toEqual({ kind: 'authorization', message: '需要工程权限' })
   })
 })
+
+/**
+ * `POST /restore-resource`（归档资产恢复）的**路由层**判据。
+ *
+ * 判定面（八步、同标识占用、四条配额、`layout` 补写）在 `restore-resource.test.ts`
+ * 里用真库验；这里只守三件**只在路由层**成立的事：
+ *
+ * 1. 匿名拿 401 而不是形状错误 —— 鉴权在 `receiveJsonBody()` 之前；
+ * 2. 请求体形状错误是本包唯一那一句（与 `POST /symbols/restore` **同一个解析器**，
+ *    两个字段缺一即 400）；
+ * 3. 写侧要工程权限：普通查看者拿到 403，而不是 400/404。
+ *
+ * 还多一条**形状层**与**语义层**的边界：`id` 不是 int64 时，路由层放行、service
+ * 回 400「资产标识无效」—— 与 `/symbols/restore` 同处置（形状判据只管「是不是
+ * 字符串」，不管「是不是数字」）。
+ */
+describe('POST /restore-resource：请求体与权限', () => {
+  test('匿名 → 401 `未登录或令牌已失效`（鉴权先于读体）', async () => {
+    const { controller } = await harness()
+    const path = '/iot/scada-asset/restore-resource'
+    // 体故意给一份**非法**的（缺 expectedRevision）：如果实现先读体，会拿到 400。
+    const caught = await controller.routeApp
+      .handle({
+        request: new Request(`http://route.test${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: '1' }),
+        }),
+        path,
+        query: new URLSearchParams(),
+        context: {} as never,
+      })
+      .catch((error: unknown) => error)
+    expect(isPlatformError(caught)).toBe(true)
+    expect((caught as { kind?: string }).kind).toBe('authentication')
+    expect((caught as Error).message).toBe('未登录或令牌已失效')
+  })
+
+  test('两个字段缺任一 / 给 `null` → 形状错误那一句', async () => {
+    const { controller } = await harness()
+    for (const body of [
+      { expectedRevision: '0' },
+      { id: '9000000001' },
+      {},
+      { id: null, expectedRevision: '0' },
+      { id: '9000000001', expectedRevision: null },
+    ]) {
+      expect(await failureOf(send(controller, 'POST', '/restore-resource', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('`id` 不是 int64 → 路由层放行，service 回 400 `资产标识无效`', async () => {
+    const { controller } = await harness()
+    // 形状层只管「是不是字符串」：`abc` 能过 `restoreInputOf()`，随后在
+    // `requireInt64Text()` 报 400。这与 `/symbols/restore` 是同一处置。
+    expect(
+      await failureOf(send(controller, 'POST', '/restore-resource', { id: 'abc', expectedRevision: '0' })),
+    ).toEqual({ kind: 'validation', message: '资产标识无效' })
+  })
+
+  test('`Content-Type` 不是 JSON → 形状错误（合法 JSON 也一样）', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(controller, 'POST', '/restore-resource', { id: '9000000001', expectedRevision: '0' }, 'text/plain'),
+      ),
+    ).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('普通查看者 → 403 `需要工程权限`（不是图元那一支的「需要图元菜单权限」）', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(controller, 'POST', '/restore-resource', { id: '9000000001', expectedRevision: '0' }, 'application/json', []),
+      ),
+    ).toEqual({ kind: 'authorization', message: '需要工程权限' })
+  })
+})

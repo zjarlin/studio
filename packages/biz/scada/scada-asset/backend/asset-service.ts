@@ -1366,6 +1366,140 @@ export class ScadaAssetService {
   }
 
   /**
+   * 恢复一条归档的资产（`POST /restore-resource`；Kotlin `restoreResource(input)`，`:892`）。
+   *
+   * 与 {@link ScadaAssetService.restoreSymbol} 是**同一个 Kotlin 函数**的两个分支
+   * （`symbolsOnly`），但两支的判据宽度差得很远，所以是两份实现而不是一个布尔参数：
+   *
+   * | 面 | 图元支 | 这一支 |
+   * | --- | --- | --- |
+   * | 权限 | 图元菜单权限（三个等价码） | 工程权限 |
+   * | 锁 | 只有 `iot.scada:symbols` 一把 | 图元锁 + 租户锁 + `ensureStateRow()` |
+   * | 归还 | 图元快照（`revision` 恒 `'0'`） | 租户全量状态，并推进聚合修订 |
+   * | 内容校验 | 只有 `validateSymbolContent` | 八种 kind 的 `validateResourceContent` |
+   * | 引用守卫 | 恒为空，跳过 | 真跑 `requireIntact`（候选集含恢复的那条） |
+   * | `layout` | 不碰 | 画面支要把视图与导航项补回去 |
+   *
+   * ## 八步次序
+   *
+   * | 步 | 判据 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | `authorizeWrite`（工程权限） | 先于一切 |
+   * | 2 | `id` 必须是 int64 → 400 `资产标识无效` | 先于事务：一个坏 id 不该先 `BEGIN` 再回滚 |
+   * | 3 | 锁两把 → 读租户快照 | 后续所有判定都基于这一份快照 |
+   * | 4 | 归档行取不到 → 404 `已归档的资产不存在` | 这一句**不区分**「没有这行」「在别的租户」「kind 不在八个里」，合成一个回答是为了不给探测口 |
+   * | 5 | `archived.kind == "SYMBOL"` → `requireWritableSymbolCode` | **这一支真会发生**：查询条件是 `(kind='SYMBOL' OR tenant_id=?)`，所以一条全局图元（`tenant_id=0`）在非图元支也能被捞到。内置图元归档行不许复活 |
+   * | 6 | 修订比对 → 同标识占用 → 409 `资产标识已被占用，无法恢复：<code>` | 占用在配额之前：占用了就根本不该走到配额判定 |
+   * | 7 | 配额 → 内容校验 → 设备 → 快照 → 头/体积 → `requireIntact` | 与 `saveResource` 同序，只是内容来源是**归档行**而不是请求体 |
+   * | 8 | `restoreAsset()` + 一条 `UPDATE` 历史 → 画面支补 `layout` → `advance()` + `readState()` | 历史行的修订是 `archived.revision + 1`，与资产行那句 `revision = revision + 1` 必然相等 |
+   *
+   * ## 第 6 步的同标识占用为什么有一串画面分叉
+   *
+   * Kotlin 原句是
+   * `previous.assets.any { (archived.kind == "SCREEN" || it.kind != "SCREEN") && it.code == archived.code }`
+   * —— 一个**非对称**判据：
+   *
+   * | 恢复的是 | 挡住它的 | 放行的 |
+   * | --- | --- | --- |
+   * | 画面 | 任何同标识的资产（画面也一样） | 无 |
+   * | 非画面 | 同标识的**非画面**资产 | 同标识的**画面** |
+   *
+   * 反过来写（「画面只挡画面」）会让一张画面与一个变量共用一个标识 —— 而画面在
+   * 大屏里按 code 引用、变量按 id 引用，两者共用一个 code 之后 `references()` 的
+   * 六条分支里就有两条会同时命中。
+   *
+   * ## 第 7 步的配额与 `saveResource` **不一样**
+   *
+   * 保存时 `when` 的 `else` 把 `FLOW` / `SCRIPT` / `CONTROL_LOGIC` 与
+   * `VARIABLE`/`FUNCTION` 混在同一档（1000，「变量与函数」那句）。恢复时 Kotlin 是
+   * 四条**独立**的 `if`：只有 `VARIABLE`/`FUNCTION` 合并计数，`SYMBOL` / `CONTROL_LOGIC` /
+   * `API` 各判各的，而 `FLOW` / `SCRIPT` / `DASHBOARD` **一条配额都不判**。
+   *
+   * 这不是漏写：恢复是「把已经存在过的东西拿回来」，一个装满 1000 个变量的租户
+   * 仍然应该能把归档的流程恢复回来 —— 而新建流程按保存那一支会被挡。
+   * 两边共用 `countedKindsOf()` 会让恢复多挡下 `FLOW`/`SCRIPT`，所以这里逐条写。
+   */
+  async restoreResource(
+    context: HttpContext,
+    input: ScadaResourceRestore,
+  ): Promise<ScadaAssetState> {
+    authorizeWrite(context)
+    const id = requireInt64Text(input.id, '资产标识无效')
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      // `archivedAssetOf(session, false, tenantId, id)` 的 `kind` 过滤含 `SYMBOL`：
+      // Kotlin 那句 `(kind='SYMBOL' OR tenant_id=?)` 里，全局图元（`tenant_id=0`）
+      // 靠第一个析取项命中，与本租户号无关。
+      const archived = await this.repository.archivedAssetOf(session, false, tenantId, id)
+      if (archived === null) {
+        throw platformError('notFound', '已归档的资产不存在')
+      }
+      if (archived.kind === 'SYMBOL') {
+        requireWritableSymbolCode(archived.code)
+      }
+      requireRevision(input.expectedRevision, archived.revision)
+      const clash = previous.assets.some(
+        (asset) => (archived.kind === 'SCREEN' || asset.kind !== 'SCREEN') && asset.code === archived.code,
+      )
+      if (clash) {
+        throw platformError('conflict', `资产标识已被占用，无法恢复：${archived.code}`)
+      }
+      // 设备集合惰性读：画面/流程里没有直接绑设备的节点时，那一声 JOIN 一次都不发。
+      let devices: Promise<ReadonlySet<string>> | null = null
+      const deviceSet = (): Promise<ReadonlySet<string>> =>
+        (devices ??= this.repository.deviceIdsOf(session, tenantId))
+      if (archived.kind === 'SCREEN') {
+        if (previous.assets.filter((asset) => asset.kind === 'SCREEN').length >= SCREEN_MAXIMUM) {
+          throw platformError('validation', '一个租户最多保存 500 个画面')
+        }
+        // 画面的引用判定在候选集上（`previous.assets` 已含全部活资产 + 全局图元），
+        // 而恢复的那条**不在**里面 —— 它还没有活行。恢复画面不会让它引用自己。
+        await validateDrawingReferences(archived.content, previous.assets)
+        await this.validateDrawingDevices(archived.content, deviceSet)
+      } else {
+        await requireRestoreQuota(previous.assets, archived.kind)
+        await validateResourceContent(archived.kind, archived.content)
+        if (archived.kind === 'FLOW') {
+          await requireFlowDevices(archived.content, deviceSet)
+        } else {
+          await requireContentDevice(archived.content, deviceSet)
+        }
+      }
+      await this.validateSnapshots(session, archived.kind, archived.code, archived.name, archived.content)
+      validateHeader(archived.code, archived.name, archived.kind)
+      validateSize(archived.content)
+      // 候选集是「全部活资产 + 恢复的这一条」，`scope` 只圈它的标识 ——
+      // 租户里既有的无关脏数据不该阻断「恢复一条本来好好的资产」。
+      requireIntact([...previous.assets, archived], new Set([archived.code]))
+      await this.repository.restoreAsset(session, id)
+      await this.recordChange(session, {
+        assetId: id,
+        tenantId,
+        code: archived.code,
+        name: archived.name,
+        kind: archived.kind,
+        action: 'UPDATE',
+        revision: String(BigInt(archived.revision || '0') + 1n),
+        operatorId,
+        json: JSON.stringify(archived.content),
+      })
+      if (archived.kind === 'SCREEN') {
+        // 画面支要把视图与导航项**补回** `layout`：归档时它们被摘掉了，而
+        // 「资产活着但目录树里没有入口」在界面上就是「恢复没生效」。
+        //
+        // 走 `updateLayout()` 而不是 `updateStateLayoutAndAdvance()`：`revision`
+        // 下面那一句 `advance()` 会推进，这里再推一次会让运行态白重算两轮。
+        const layout = layoutWithRestoredScreen(previous.layout, archived)
+        await this.repository.updateLayout(session, tenantId, JSON.stringify(layout))
+      }
+      await this.repository.advance(session, tenantId)
+      return this.readState(session, tenantId)
+    })
+  }
+
+  /**
    * 租户快照 `readState()`：状态行 + 非图元资产 + 全局图元目录。
    *
    * 两段拼接的顺序会进响应（前端按它渲染目录树），所以「非图元在前、图元在后」
@@ -1631,6 +1765,35 @@ export class ScadaAssetService {
   }
 
   /**
+   * 按 kind 分派快照校验（Kotlin `validateSnapshots(connection, kind, code, name, content)`，`:1164`）。
+   *
+   * 三分支：`SYMBOL` → {@link validateSymbolSnapshots}、`SCREEN` →
+   * {@link validateScreenSnapshots}、其余**什么都不做**。第三支不是漏写：
+   * 变量/函数/脚本/流程/控制逻辑/接口/大屏的内容里没有「内联图元快照」这回事。
+   *
+   * 这个分派器只在 `POST /restore-resource` 里用（`persist()` 里是两支内联的 if）。
+   * 单独抽出来是因为恢复的 kind 是**数据驱动**的 —— 它来自归档行而不是请求，
+   * 写成三行内联 if 会让「为什么 `persist()` 那两处不共用一个函数」变成一个
+   * 需要解释两遍的问题；而 `persist()` 那两处的 if 各自带了「`PUT /drawings` 已跑过
+   * 一遍」这类上下文，合成一个函数反而丢信息。
+   */
+  private async validateSnapshots(
+    session: AssetSession,
+    kind: string,
+    code: string,
+    name: string,
+    content: Record<string, unknown>,
+  ): Promise<void> {
+    if (kind === 'SYMBOL') {
+      await this.validateSymbolSnapshots(session, code, name, content)
+      return
+    }
+    if (kind === 'SCREEN') {
+      await this.validateScreenSnapshots(session, content)
+    }
+  }
+
+  /**
    * 画面快照校验（`validateSnapshots(kind = "SCREEN")`，`ScadaAssetStore.kt:1176`）。
    *
    * ```kotlin
@@ -1865,6 +2028,111 @@ export class ScadaAssetService {
 }
 
 /**
+ * 恢复一条归档资产时的配额判据（Kotlin `restoreResource()` 的四个独立 `if`，`:930`）。
+ *
+ * 与 `saveResource()` 的 {@link countedKindsOf} / {@link maximumOf} **不能共用**，
+ * 四条差异都是语义：
+ *
+ * | kind | 保存那一支 | 恢复这一支 |
+ * | --- | --- | --- |
+ * | `VARIABLE` / `FUNCTION` | 合并 1000 | 合并 1000（唯一相同的一条） |
+ * | `SYMBOL` | 1000 | 1000 |
+ * | `CONTROL_LOGIC` | 200 | 200 |
+ * | `API` | 500 | 500 |
+ * | `DASHBOARD` | 200 | **不判** |
+ * | `FLOW` / `SCRIPT` | 落到「变量与函数」那 1000 里 | **不判** |
+ * | `SCREEN` | 走 `PUT /drawings`，这里到不了 | 500（由调用方判，因为那时还没有 `layout` 的事） |
+ *
+ * 恢复不判大屏/流程/脚本的配额，是因为恢复是「把已经存在过的东西拿回来」：
+ * 一个装满 1000 个变量的租户仍然应该能把归档的流程恢复回来。共用
+ * `countedKindsOf()` 会让恢复多挡下 `FLOW`/`SCRIPT` 两类。
+ */
+async function requireRestoreQuota(
+  assets: readonly ScadaAssetView[],
+  kind: string,
+): Promise<void> {
+  const count = (kinds: readonly string[]): number =>
+    assets.filter((asset) => kinds.includes(asset.kind)).length
+  if (kind === 'VARIABLE' || kind === 'FUNCTION') {
+    if (count(['VARIABLE', 'FUNCTION']) >= 1000) {
+      throw platformError('validation', '一个租户最多保存 1000 个变量与函数')
+    }
+    return
+  }
+  if (kind === 'SYMBOL') {
+    if (count(['SYMBOL']) >= SYMBOL_MAXIMUM) {
+      throw platformError('validation', '全局目录最多保存 1000 个图库图元')
+    }
+    return
+  }
+  if (kind === 'CONTROL_LOGIC') {
+    if (count(['CONTROL_LOGIC']) >= 200) {
+      throw platformError('validation', '一个租户最多保存 200 个控制逻辑')
+    }
+    return
+  }
+  if (kind === 'API') {
+    if (count(['API']) >= API_MAXIMUM) {
+      throw platformError('validation', '一个租户最多保存 500 个接口资产')
+    }
+  }
+  // `DASHBOARD` / `FLOW` / `SCRIPT`：Kotlin 那一串 `if` 里没有它们。
+}
+
+/**
+ * 把恢复的画面补回 `layout` 的 `views` 与 `navigation.items`
+ * （Kotlin `restoreResource()` 的画面支，`:952`）。
+ *
+ * 两条判据都是「**没有才加**」：`views.none { it["id"] == code }` 与
+ * `items.none { it["view"] == code }`。所以这个函数是幂等的 —— 一份已经含有该画面
+ * 的布局原样返回。这不只是优化：`layout` 是整份写回的，无脑 append 会让用户
+ * 反复恢复/归档同一张画面后，目录树里出现一串重复项。
+ *
+ * ## `editor` 取值的依据
+ *
+ * `content` 里有 `scadaDrawing` 才是 `drawing`，否则 `unsupported`。这是**前端
+ * 渲染器的能力声明**：没有图纸内容的画面（历史遗留的空壳行）用组态画布打不开，
+ * 标成 `unsupported` 会让目录树显示成「不支持的画面」而不是一个空白画布。
+ *
+ * ## 为什么导航项的图标写死 `dashboard`
+ *
+ * Kotlin 也写死。`layout.navigation.items` 的 `icon` 是 Element Plus 的图标名，
+ * 而恢复路径拿不到「这张画面本来用什么图标」——那个信息不在 `iot_scada_asset` 里。
+ * 给一个通用图标比让后端猜（比如按名称猜）更可预期。
+ *
+ * 返回新对象而不是原地改 `previous.layout`：`previous.layout` 属于那份快照，
+ * 原地改会让「短路分支返回 `previous`」那条路径把改动带出去。
+ */
+function layoutWithRestoredScreen(
+  layout: Record<string, unknown>,
+  screen: ScadaAssetView,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...layout }
+  const views = Array.isArray(next.views) ? next.views : []
+  if (!views.some((view) => isRecord(view) && view.id === screen.code)) {
+    next.views = [
+      ...views,
+      {
+        id: screen.code,
+        name: screen.name,
+        editor: Object.hasOwn(screen.content, 'scadaDrawing') ? 'drawing' : 'unsupported',
+      },
+    ]
+  }
+  const navigation = isRecord(next.navigation) ? { ...next.navigation } : {}
+  const items = Array.isArray(navigation.items) ? navigation.items : []
+  if (!items.some((item) => isRecord(item) && item.view === screen.code)) {
+    navigation.items = [...items, { icon: 'dashboard', view: screen.code, text: screen.name, link: '' }]
+  }
+  // 只有真的补过导航项才写回 `navigation`：本来没有这个键、也没有该项时，
+  // 多写一个空对象会让 `layout` 的字节与恢复前不同（而它进 `iot_scada_state`）。
+  if (Object.keys(navigation).length > 0) {
+    next.navigation = navigation
+  }
+  return next
+}
+
+/**
  * 新建时的配额「分母」：哪些 kind 一起算（Kotlin `saveResource()` 的 `counted`）。
  *
  * 只有两处是多个 kind：`VARIABLE` 与 `FUNCTION` 共用 1000 的额度（同一个 code 不能
@@ -1924,42 +2192,87 @@ async function validateResourceReferences(
 ): Promise<void> {
   if (kind === 'DASHBOARD') {
     validateDashboardReferences(content, assets)
-    const widgets = Array.isArray(content.widgets) ? content.widgets : []
-    for (const widget of widgets) {
-      const binding = isRecord(widget) && isRecord(widget.binding) ? widget.binding : null
-      if (binding === null) {
-        continue
-      }
-      if (binding.variableId !== undefined && binding.variableId !== null) {
-        continue
-      }
-      if (binding.deviceId === undefined || binding.deviceId === null) {
-        continue
-      }
-      await requireDeviceOf(binding.deviceId, deviceSet)
-    }
+    await requireDashboardDevices(content, deviceSet)
     return
   }
   if (kind === 'FLOW') {
-    const nodes = Array.isArray(content.nodes) ? content.nodes : []
-    for (const node of nodes) {
-      if (!isRecord(node)) {
-        continue
-      }
-      if (node.type !== 'DEVICE_READ' && node.type !== 'DEVICE_WRITE') {
-        continue
-      }
-      const config = isRecord(node.config) ? node.config : null
-      const deviceId = config?.deviceId
-      if (deviceId === undefined || deviceId === null) {
-        continue
-      }
-      await requireDeviceOf(deviceId, deviceSet)
-    }
+    await requireFlowDevices(content, deviceSet)
     return
   }
-  // 其余（VARIABLE / FUNCTION / SCRIPT / CONTROL_LOGIC / API / SYMBOL）：Kotlin
-  // `validateDevice(connection, content)` 自己先判 `source == "DEVICE"` 才查。
+  await requireContentDevice(content, deviceSet)
+}
+
+/**
+ * 大屏组件的**直接**设备绑定（Kotlin `validateDashboardDevices()`，`:771`）。
+ *
+ * 只看「有 `deviceId` 而**没有** `variableId`」的组件：有变量的那种由
+ * `validateDashboardReferences()` 判「变量属于本租户」，而变量自己在保存时已经校验
+ * 过设备 —— 再查一次等于同一件事问两遍。
+ *
+ * 单列成函数而不是内联在 {@link validateResourceReferences} 里，是因为
+ * `POST /restore-resource` 的画面支要的是 `validateDrawingDevices()`（图纸节点），
+ * 大屏这一支只在保存路径上跑；两条路径各自调用自己那一支，别让「谁该查」
+ * 靠读一个 if 的上下文推。
+ */
+async function requireDashboardDevices(
+  content: Record<string, unknown>,
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  const widgets = Array.isArray(content.widgets) ? content.widgets : []
+  for (const widget of widgets) {
+    const binding = isRecord(widget) && isRecord(widget.binding) ? widget.binding : null
+    if (binding === null) {
+      continue
+    }
+    if (binding.variableId !== undefined && binding.variableId !== null) {
+      continue
+    }
+    if (binding.deviceId === undefined || binding.deviceId === null) {
+      continue
+    }
+    await requireDeviceOf(binding.deviceId, deviceSet)
+  }
+}
+
+/**
+ * 流程节点里 `DEVICE_READ` / `DEVICE_WRITE` 的设备归属（Kotlin `validateFlowDevices()`，`:782`）。
+ *
+ * 其它节点（`SCRIPT` / `CONDITION` / `LOG`…）没有设备概念，所以整支跳过。
+ * 保存（`PUT /resource`）与恢复（`POST /restore-resource`）都调这一支 ——
+ * Kotlin 那两处也是同一个函数。
+ */
+async function requireFlowDevices(
+  content: Record<string, unknown>,
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+  const nodes = Array.isArray(content.nodes) ? content.nodes : []
+  for (const node of nodes) {
+    if (!isRecord(node)) {
+      continue
+    }
+    if (node.type !== 'DEVICE_READ' && node.type !== 'DEVICE_WRITE') {
+      continue
+    }
+    const config = isRecord(node.config) ? node.config : null
+    const deviceId = config?.deviceId
+    if (deviceId === undefined || deviceId === null) {
+      continue
+    }
+    await requireDeviceOf(deviceId, deviceSet)
+  }
+}
+
+/**
+ * 内容自己带 `source === "DEVICE"` 时判设备归属（Kotlin `validateDevice()`，`:1146`）。
+ *
+ * 变量是这样，图元/函数/脚本/控制逻辑/接口**产不出**这种内容（它们的 `source`
+ * 是别的枚举），所以这一句在它们身上恒为空 —— 与 Kotlin 逐字一致：那一句
+ * 也是先判 `if (content["source"] != "DEVICE") return`，不是按 kind 分派。
+ */
+async function requireContentDevice(
+  content: Record<string, unknown>,
+  deviceSet: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
   if (content.source !== 'DEVICE') {
     return
   }

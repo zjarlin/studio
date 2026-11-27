@@ -733,6 +733,11 @@ export class ScadaAssetRepository {
    * 按 {@link archivedPage} 同一套理由拆成两支而不是照抄那句 `OR`：`kind='SYMBOL'`
    * 与 `kind IN (其余七个)` 互斥且穷尽，拆完每支都是普通等值过滤。
    *
+   * **两支不是「按租户过滤」**：`kind='SYMBOL'` 那一支**不带** `tenant_id`。全局图元的
+   * `tenant_id` 是 `0`，带上本租户号会让它永远查不到 —— 而「非图元支也能捞到全局
+   * 图元」是至关重要的：那条路径要把它交给 `requireWritableSymbolCode()`，
+   * 内置图元的归档行才不会被复活。
+   *
    * 取不到回 `null`，由 service 折成 404「已归档的资产不存在」—— 那一句**不区分**
    * 「没有这一行」「在别的租户」「kind 不在八个里」，三者合成一个回答是为了不给
    * 「这个 id 存在吗」的探测口。
@@ -745,26 +750,44 @@ export class ScadaAssetRepository {
     tenantId: number | null,
     assetId: string,
   ): Promise<ScadaAssetView | null> {
+    const port = this.db.queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
     const base: FieldFilter[] = [
       { kind: 'equals', property: 'id', value: assetId },
       { kind: 'equals', property: 'deleted', value: 1 },
     ]
-    const filters: FieldFilter[] = symbolsOnly
-      ? [{ kind: 'equals', property: 'kind', value: 'SYMBOL' }, ...base]
-      : [
+    if (symbolsOnly) {
+      const rows = await port.list({
+        filters: [{ kind: 'equals', property: 'kind', value: 'SYMBOL' }, ...base],
+      })
+      return rows[0] === undefined ? null : assetOf(rows[0])
+    }
+    // 非图元支的 `(kind='SYMBOL' OR tenant_id=?)` **不能**改写成
+    // `tenant_id=? AND kind IN (…)`：全局图元的 `tenant_id` 是 `0`，那一条会
+    // 永远查不到 —— 而它正是「内置图元在非图元支也要被 `requireWritableSymbolCode`
+    // 挡住」这条判据的**唯一**入口（没有这一支，那些归档行根本不可能被捞到）。
+    //
+    // `FieldFilter` 没有析取（`OR`），所以照 {@link archivedPage} 同一套理由拆成
+    // 两句、按 Kotlin 的次序合并：先 `kind='SYMBOL'`（不分租户），再本租户的其余七个。
+    // 两句互斥（前者 `kind='SYMBOL'`、后者 `kind<>'SYMBOL'` 的显式集合），所以
+    // 「先取到的那条」就是 Kotlin 的 `singleOrNull()` 的唯一答案。
+    const symbols = await port.list({
+      filters: [{ kind: 'equals', property: 'kind', value: 'SYMBOL' }, ...base],
+    })
+    if (symbols[0] !== undefined) {
+      return assetOf(symbols[0])
+    }
+    const scoped = await port.list({
+      filters: [
         { kind: 'equals', property: 'tenantId', value: tenantId ?? 0 },
-        // 八个 kind 是 Kotlin 那句 `kind IN (...)` 的逐字展开。`SYMBOL` **留在**里面：
-        // 非图元那一支的判据是 `(kind='SYMBOL' OR tenant_id=?)`，而全局图元的
-        // `tenant_id` 是 `0` —— 只有 `tenantId===0` 时才命中。这一支原样保留这句
-        // 语义，不在 TS 侧「顺手帮它排除掉」：那会让两条分支的边界与 Kotlin 不同。
-        { kind: 'oneOf', property: 'kind', value: [...ARCHIVABLE_ASSET_KINDS] },
+        {
+          kind: 'oneOf',
+          property: 'kind',
+          value: ARCHIVABLE_ASSET_KINDS.filter((kind) => kind !== 'SYMBOL'),
+        },
         ...base,
-      ]
-    const rows = await this.db
-      .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
-      .list({ filters })
-    const row = rows[0]
-    return row === undefined ? null : assetOf(row)
+      ],
+    })
+    return scoped[0] === undefined ? null : assetOf(scoped[0])
   }
 
   /**
