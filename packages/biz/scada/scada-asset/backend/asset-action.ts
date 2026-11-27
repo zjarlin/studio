@@ -3,20 +3,31 @@
  *
  * 对应 Kotlin `ScadaActionService.execute()`（`ScadaActionService.kt:36`）。
  *
- * ## 六种 type，两种能执行、四种显式失败
+ * ## 六种 type，四种能执行、两种显式失败
  *
  * | type | 这一层 | 理由 |
  * | --- | --- | --- |
  * | `SET_VARIABLE` | **执行**：改内部变量的当前值 | 纯资产事务（`ScadaAssetStore.setInternalVariable()`，`:302`） |
  * | `WRITE_INPUT` | **执行**（解析后落成上一种，或判成 `WRITE_DEVICE`） | 交互输入的目标由已保存画面的 binding 决定，服务端复核 |
+ * | `RUN_FLOW` | **执行**：`ScadaFlowService#run()`（R3.52 起流程引擎就在这个宿主里） | 入参只有一个 `value`，出参是整份 `ScadaFlowRunView` |
+ * | `RUN_SCRIPT` | **执行**：`ScadaFlowService#runScript()` | 同一件事的另一半（脚本资产独立入口） |
  * | `WRITE_DEVICE` | **400 `直接写设备点位需要设备会话，TS 宿主当前未移交设备动作`** | 要 `DeviceSessionRegistry`（plc4x / mqtt 的真实连接），那是 worker 进程的资源 |
- * | `RUN_FLOW` | 同上（`流程执行需要流程引擎…`） | 流程引擎未移植（R3.52） |
- * | `RUN_SCRIPT` | 同上（`脚本执行需要流程引擎…`） | 同一件事的另一半 |
- * | `HTTP_REQUEST` | 同上（`HTTP 动作需要调用者令牌透传…`） | 要 `OnlineOpenApiGateway` 与 principal token |
+ * | `HTTP_REQUEST` | **400 `HTTP 动作需要调用者令牌透传…`** | 要 `OnlineOpenApiGateway` 与 principal token |
  *
- * 「显式失败」不是偷懒：这四种在 Kotlin 上是六种 type 里的四种，只实现两种就宣称
- * 「画面动作已接通」会让运维在点下去时收到一条内部错误，而 400 + 一句写明缺什么
- * 至少告诉他们「这个宿主还没这个能力」。
+ * 「显式失败」不是偷懒：剩下这两种在 Kotlin 上是六种 type 里的两种，只实现别的
+ * 就宣称「画面动作已接通」会让运维在点下去时收到一条内部错误，而 400 + 一句写明
+ * 缺什么至少告诉他们「这个宿主还没这个能力」。
+ *
+ * ## `RUN_FLOW` 为什么到 R3.52 才能接
+ *
+ * 它要的是**流程解释器**，而那正是 `GET/POST /flows/**` 那一族缺的东西。R3.52 把
+ * `ScadaFlowService` 落地（含 `ScadaFlowExpression.kt` 的逐行移植）之后，这里就只剩
+ * 一次委托 —— Kotlin `ScadaActionService` 也是这么写的：
+ * `flows.run(required(input.flowKey, "流程标识"), mapOf("value" to input.value))`。
+ *
+ * 入参**只有一个** `value`（不是整张变量表）：画面上的按钮/事件能带出去的只有它。
+ * 所以流程作者要知道「从画面触发时，变量表里只有 `value`」，想传更多得让流程自己
+ * 用 `INJECT` 或读位号。这是 Kotlin 的协议，不是这里的简化。
  *
  * ## 为什么 `WRITE_INPUT` 要复核「服务端已保存画面」
  *
@@ -49,6 +60,7 @@ import type {
   ScadaRuntimeActionResult,
   ScadaSecurityRequest,
 } from '../shared/index.ts'
+import { ScadaFlowService } from './asset-flow.ts'
 import { ScadaAssetService } from './asset-service.ts'
 
 /** `ScadaRuntimeActionInput.type` 的六种值（Kotlin `ScadaRuntimeActionType`）。 */
@@ -74,14 +86,26 @@ const TARGET_MAX = 2048
 /**
  * 画面运行态动作服务（Kotlin `ScadaActionService`）。
  *
- * 只注入 `ScadaAssetService`：读库、授权与那次「改内部变量」的事务全在那一侧，
- * 与 Kotlin 的 `ScadaActionService(assets: ScadaAssetStore)` 同一个分工。
- * 四种未实现的能力**不注入端口**：绑一个永远不存在的端口会让「这个宿主缺什么」
- * 从一句 400 变成一次启动期异常。
+ * 注入两个服务，都只用它们的**已有方法面**：
+ *
+ * | 服务 | 用在哪 |
+ * | --- | --- |
+ * | `ScadaAssetService` | 读库、授权、那次「改内部变量」的事务（Kotlin 的 `assets: ScadaAssetStore`） |
+ * | `ScadaFlowService` | `RUN_FLOW` 与 `RUN_SCRIPT`（Kotlin 的 `flows: ScadaFlowService`） |
+ *
+ * 剩下两种没有能力执行的动作（设备会话 / HTTP 网关）**不注入端口**：绑一个永远
+ * 不存在的端口会让「这个宿主缺什么」从一句 400 变成一次启动期异常。
+ *
+ * 注意 `ScadaFlowService` 自己会**再判一次**写权限（Kotlin 的 `run()` 第一行也是
+ * `assets.authorize(write = true)`）：两处不是冗余，与下面 `SET_VARIABLE` 那条
+ * 同一个道理 —— 后者守的是「任何调用方都过这道关」，前者守的是「次序与 Kotlin 一致」。
  */
 @Single()
 export class ScadaActionService {
-  constructor(@inject(ScadaAssetService) private readonly assets: ScadaAssetService) {}
+  constructor(
+    @inject(ScadaAssetService) private readonly assets: ScadaAssetService,
+    @inject(ScadaFlowService) private readonly flows: ScadaFlowService,
+  ) {}
 
   /**
    * `POST /actions`：按 `type` 分派；两条可执行的走资产事务，其余四条显式失败。
@@ -113,6 +137,23 @@ export class ScadaActionService {
     if (input.type === 'SET_VARIABLE') {
       const target = requiredTarget(input.target, '变量动作目标')
       const output = await this.setVariable(context, target, input.value)
+      return { type: input.type, status: 'COMPLETED', output }
+    }
+    // 流程两条（Kotlin `RUN_FLOW -> flows.run(...)` / `RUN_SCRIPT -> flows.runScript(...)`）。
+    //
+    // 入参是 `{ value }` 这一张**只有一项**的变量表：画面上能带出去的只有它，
+    // 流程作者想在流程里用别的值得自己 `INJECT` 或读位号（见文件头）。
+    // 出参原样透传 —— `RUN_FLOW` 给整份 `ScadaFlowRunView`（`flowKey`/`state`/
+    // `outputs`/`logs`），`RUN_SCRIPT` 给脚本的结果（`__result` 或整张变量表）。
+    // 前端 `ProjectDrawing.vue` 读的是 `result.output`，两者都能直接渲染。
+    if (input.type === 'RUN_FLOW') {
+      const flowKey = requiredTarget(input.flowKey, '流程标识')
+      const output = await this.flows.run(context, flowKey, { value: input.value ?? null })
+      return { type: input.type, status: 'COMPLETED', output }
+    }
+    if (input.type === 'RUN_SCRIPT') {
+      const scriptCode = requiredTarget(input.scriptCode, '脚本标识')
+      const output = await this.flows.runScript(scriptCode, { value: input.value ?? null }, context)
       return { type: input.type, status: 'COMPLETED', output }
     }
     throw unsupported(input.type)
@@ -314,8 +355,12 @@ function requiredTarget(value: unknown, name: string): string {
 /** 四种「TS 宿主现在没有这个能力」的统一回答。 */
 function unsupported(type: string): Error {
   if (type === 'WRITE_DEVICE') return deviceSessionMissing('直接写设备点位')
-  if (type === 'RUN_FLOW') return platformError('validation', '流程执行需要流程引擎，TS 宿主当前未移交流程动作')
-  if (type === 'RUN_SCRIPT') return platformError('validation', '脚本执行需要流程引擎，TS 宿主当前未移交流程动作')
+  // `RUN_FLOW` / `RUN_SCRIPT` 不在这里：R3.52 起它们由 `ScadaFlowService` 执行，
+  // 走的是上面那两条分派分支。仍然留一句兜底文案而不是让它们落到「类型不受支持」：
+  // 万一有人把上面两条分派删了，报出来的应该是「缺流程引擎」而不是「你传错了 type」。
+  if (type === 'RUN_FLOW' || type === 'RUN_SCRIPT') {
+    return platformError('validation', '流程执行需要流程引擎，TS 宿主当前未移交流程动作')
+  }
   if (type === 'HTTP_REQUEST') {
     return platformError('validation', 'HTTP 动作需要调用者令牌透传，TS 宿主当前未移交 HTTP 动作网关')
   }

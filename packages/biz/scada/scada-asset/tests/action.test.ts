@@ -13,6 +13,7 @@ import {
   ScadaActionService,
   ScadaAssetRepository,
   ScadaAssetService,
+  ScadaFlowService,
 } from '../backend/index.ts'
 import type {
   ScadaRuntimeActionInput,
@@ -43,7 +44,8 @@ import {
  * | `WRITE_INPUT` 的五步复核 | 伪造 `shapeId` 就能写进任意图形绑的点 |
  * | `security` 三项逐字比对 | 只要 `scope`/`action` 对、`target` 随便填也通过 |
  * | 数值按 `step` 归一化 + 安全区 | 「拖到 100.4」在界面是 100，在库里是 100.4 |
- * | 四种未实现的 `type` 各一句 400 | 前端拿到一句 `成功` 而设备/流程一个字节都没动 |
+ * | 两种未实现的 `type` 各一句 400 | 前端拿到一句 `成功` 而设备/HTTP 一个字节都没动 |
+ * | `RUN_FLOW` / `RUN_SCRIPT` 交到流程引擎 | 画面上的「运行流程」按钮永远回「没有流程引擎」 |
  * | 权限先于读画面 | 普通查看者能靠 400 与 403 的差别把资产结构探出来 |
  *
  * ## 「复核的是**服务端已保存**的画面」这条怎么验
@@ -84,12 +86,13 @@ async function harness(): Promise<Harness> {
   const handle = await openScadaSqlite()
   opened.push(handle)
   const assets = new ScadaAssetService(new ScadaAssetRepository(handle.db))
-  return { db: handle.db, actions: new ScadaActionService(assets) }
+  return { db: handle.db, actions: new ScadaActionService(assets, new ScadaFlowService(assets)) }
 }
 
 /**
  * 走容器的夹具（与生产同一条装配路径）：
- * `ScadaActionService` 由 `@Single()` 登记，只注入 `ScadaAssetService`。
+ * `ScadaActionService` 由 `@Single()` 登记，注入 `ScadaAssetService` 与
+ * `ScadaFlowService` 两个服务（R3.52 起 `RUN_FLOW` / `RUN_SCRIPT` 委托给后者）。
  *
  * 只在「DI 能装出来」那一组用 —— 其余组直接 `new`，否则每次断言都要起一个
  * Cordis 上下文，而用例本身与装配无关。
@@ -817,34 +820,16 @@ describe('POST /actions：WRITE_INPUT（服务端复核已保存画面）', () =
 })
 
 // ---------------------------------------------------------------------------
-// 四种未实现的动作
+// 两种没有能力执行的动作
 // ---------------------------------------------------------------------------
 
-describe('POST /actions：四种没有能力执行的动作（显式 400，各一句）', () => {
+describe('POST /actions：两种没有能力执行的动作（显式 400，各一句）', () => {
   test('`WRITE_DEVICE` → 设备会话', async () => {
     const h = await harness()
     await expectPlatformError(
       h.actions.execute(contextOf(), inputOf({ type: 'WRITE_DEVICE', target: '8800000001.speed', value: 1 })),
       'validation',
       '直接写设备点位需要设备会话，TS 宿主当前未移交设备动作',
-    )
-  })
-
-  test('`RUN_FLOW` → 流程引擎', async () => {
-    const h = await harness()
-    await expectPlatformError(
-      h.actions.execute(contextOf(), inputOf({ type: 'RUN_FLOW', flowKey: 'flow_a', value: 1 })),
-      'validation',
-      '流程执行需要流程引擎，TS 宿主当前未移交流程动作',
-    )
-  })
-
-  test('`RUN_SCRIPT` → 同一件事的另一半', async () => {
-    const h = await harness()
-    await expectPlatformError(
-      h.actions.execute(contextOf(), inputOf({ type: 'RUN_SCRIPT', scriptCode: 'script_a', value: 1 })),
-      'validation',
-      '脚本执行需要流程引擎，TS 宿主当前未移交流程动作',
     )
   })
 
@@ -857,7 +842,7 @@ describe('POST /actions：四种没有能力执行的动作（显式 400，各�
     )
   })
 
-  test('这四种**不**先判各自的必填字段（Kotlin 的 `required()` 在 `when` 分支里）', async () => {
+  test('这两种**不**先判各自的必填字段（Kotlin 的 `required()` 在 `when` 分支里）', async () => {
     const h = await harness()
     // `target` 缺省也给同一句：Kotlin 的 `WRITE_DEVICE -> writeDevice(required(...))`
     // 是先求 `required(input.target, "设备动作目标")`，而这里四种是**能力**问题 ——
@@ -878,6 +863,117 @@ describe('POST /actions：四种没有能力执行的动作（显式 400，各�
       h.actions.execute(contextOf(), inputOf({ type: 'set_variable' as ScadaRuntimeActionType, target: 'v_a', value: 1 })),
       'validation',
       '画面动作类型不受支持',
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 流程两条：委托给 ScadaFlowService（R3.52）
+// ---------------------------------------------------------------------------
+
+describe('POST /actions：`RUN_FLOW` 与 `RUN_SCRIPT` 委托给流程引擎', () => {
+  /** 一条只有 `INJECT` 的流程（`code` 就是动作里的 `flowKey`）。 */
+  async function seedPlainFlow(db: Db, code = 'flow_a'): Promise<void> {
+    await seed(db, '9100000001', code, 'FLOW', {
+      version: 1,
+      nodes: [{ nodeId: 'a', type: 'INJECT', name: 'a', config: { variable: 'value', value: 0 } }],
+      connections: [],
+    })
+  }
+
+  test('`RUN_FLOW` → 200，`output` 是整份 `ScadaFlowRunView`（`flowKey`/`state`/`outputs`/`logs`）', async () => {
+    const h = await harness()
+    await seedPlainFlow(h.db)
+    const result = await h.actions.execute(
+      contextOf(),
+      inputOf({ type: 'RUN_FLOW', flowKey: 'flow_a', value: 1 }),
+    )
+    expect(result.type).toBe('RUN_FLOW')
+    // Kotlin 的 `status` 只有 `COMPLETED`（失败一律抛，不是回 `FAILED`）。
+    expect(result.status).toBe('COMPLETED')
+    const view = result.output as { flowKey: string; state: string; outputs: unknown; logs: unknown[] }
+    expect(view.flowKey).toBe('flow_a')
+    expect(view.state).toBe('COMPLETED')
+    // 画面动作只带一个 `value`；`INJECT` 把它写成同名变量 0，所以输出是 0。
+    expect(view.outputs).toEqual({ value: 0 })
+    expect(view.logs).toHaveLength(1)
+  })
+
+  test('`RUN_FLOW` 的入参只有 `value` 一项：画面传 `9`，流程里 `INJECT` 之后仍是自己的值', async () => {
+    const h = await harness()
+    // 一条把 `value` 搬进输出的流程：`WS_OUT` 缺省会读同名的 `value`。
+    await seed(h.db, '9100000002', 'echo', 'FLOW', {
+      version: 1,
+      nodes: [{ nodeId: 'a', type: 'WS_OUT', name: 'a', config: {} }],
+      connections: [],
+    })
+    const result = await h.actions.execute(
+      contextOf(),
+      inputOf({ type: 'RUN_FLOW', flowKey: 'echo', value: 9 }),
+    )
+    const view = result.output as { outputs: Record<string, unknown> }
+    // 画面动作把 `input.value` 铺成 `{ value: <那个值> }`，`WS_OUT` 再把它搬进输出。
+    expect(view.outputs).toEqual({ value: 9 })
+  })
+
+  test('`RUN_FLOW` 缺 `flowKey` → 400「流程标识 不能为空或过长」', async () => {
+    const h = await harness()
+    await expectPlatformError(
+      h.actions.execute(contextOf(), inputOf({ type: 'RUN_FLOW', value: 1 })),
+      'validation',
+      '流程标识 不能为空或过长',
+    )
+  })
+
+  test('`RUN_FLOW` 指向不存在的流程 → 400「流程不存在：X」（流程引擎那一句，不是「没有引擎」）', async () => {
+    const h = await harness()
+    await expectPlatformError(
+      h.actions.execute(contextOf(), inputOf({ type: 'RUN_FLOW', flowKey: 'ghost', value: 1 })),
+      'validation',
+      '流程不存在：ghost',
+    )
+  })
+
+  test('`RUN_SCRIPT` → 200，`output` 是脚本结果（`__result` 或整张变量表）', async () => {
+    const h = await harness()
+    await seed(h.db, '9200000001', 'script_a', 'SCRIPT', { source: '__result = value * 2' })
+    const result = await h.actions.execute(
+      contextOf(),
+      inputOf({ type: 'RUN_SCRIPT', scriptCode: 'script_a', value: 21 }),
+    )
+    expect(result.type).toBe('RUN_SCRIPT')
+    expect(result.status).toBe('COMPLETED')
+    // 动作把 `{ value }` 交给脚本，脚本读 `value` 算 42。
+    expect(result.output).toBe(42)
+  })
+
+  test('`RUN_SCRIPT` 缺 `scriptCode` → 400「脚本标识 不能为空或过长」', async () => {
+    const h = await harness()
+    await expectPlatformError(
+      h.actions.execute(contextOf(), inputOf({ type: 'RUN_SCRIPT', value: 1 })),
+      'validation',
+      '脚本标识 不能为空或过长',
+    )
+  })
+
+  test('`RUN_SCRIPT` 指向不存在的脚本 → 400「脚本不存在：X」', async () => {
+    const h = await harness()
+    await expectPlatformError(
+      h.actions.execute(contextOf(), inputOf({ type: 'RUN_SCRIPT', scriptCode: 'ghost', value: 1 })),
+      'validation',
+      '脚本不存在：ghost',
+    )
+  })
+
+  test('流程两条也是**写侧**权限：查看者伪造 `flowKey` 得到 403 而不是「流程不存在」', async () => {
+    const h = await harness()
+    await seedPlainFlow(h.db)
+    // 与 `WRITE_INPUT` 同一条纪律：权限判在前，于是 400/403 的差别不构成
+    // 「这个流程存不存在」的探针。
+    await expectPlatformError(
+      h.actions.execute(contextOf(VIEWER), inputOf({ type: 'RUN_FLOW', flowKey: 'ghost', value: 1 })),
+      'authorization',
+      '需要工程权限',
     )
   })
 })

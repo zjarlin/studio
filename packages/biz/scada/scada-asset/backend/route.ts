@@ -60,12 +60,16 @@
  * | `POST /bundle/preview` | `POST /bundle/preview` | 实现（工程包导入计划，与提交同一份判定） |
  * | `POST /preview` | `POST /preview` | 实现（变量/函数试算，草稿不落库） |
  * | `POST /control-preview` | `POST /control-preview` | 实现（FBD/SFC 试算，读已保存版本） |
- * | `POST /actions` | `POST /actions` | 实现（六种动作：两种执行、四种显式 400） |
- * | `POST /flows/{code}/run` | `POST /flows/:code/run` | **reserved** |
+ * | `POST /actions` | `POST /actions` | 实现（六种动作：四种执行、两种显式 400） |
+ * | `POST /flows/{code}/run` | `POST /flows/:code/run` | 实现（流程执行：十一类节点，设备两类显式 400） |
  *
- * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
+ * 四十三条端点**全部实现**，`SCADA_PAGE_RESERVED` 现在是空数组。
+ *
+ * reserved 原本的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
  * 那一条会变成 404，外部就能靠 401/404 的差别把「哪些端点还没迁」读出来。
+ * 空表之后这套机制仍然保留（常量与分支都还在）：万一将来要临时摘掉某条端点，
+ * 是「往数组里加一行」，而不是「改适配器」。
  *
  * ## 动态段为什么不读 Elysia 的 `params.code`
  *
@@ -103,6 +107,7 @@ import type {
   ScadaBundleAsset,
   ScadaControlPreviewInput,
   ScadaDrawingSave,
+  ScadaFlowRunView,
   ScadaPagePublish,
   ScadaPageRollback,
   ScadaPreviewInput,
@@ -118,6 +123,7 @@ import type {
 } from '../shared/index.ts'
 import { ACTION_TYPES, ScadaActionService } from './asset-action.ts'
 import { ScadaAssetService } from './asset-service.ts'
+import { ScadaFlowService } from './asset-flow.ts'
 import { ScadaPreviewService } from './asset-preview.ts'
 import { ScadaPageService } from './page-service.ts'
 import { ScadaRuntimeService } from './runtime-service.ts'
@@ -221,9 +227,9 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 四十二条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
+   * 四十三条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
    * 资产库状态/删除/画面保存/回收站/单条保存/恢复六条、变更历史两条、
-   * 图元读侧四条、图元写侧三条、图元打包三条、接口两条、流程两条、点表六条、
+   * 图元读侧四条、图元写侧三条、图元打包三条、接口两条、流程三条、点表六条、
    * 工程包三条、节点求值两条、画面动作一条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
@@ -238,6 +244,7 @@ export class ScadaAssetController extends ApiController {
     @inject(ScadaAssetService) private readonly assets: ScadaAssetService,
     @inject(ScadaPreviewService) private readonly previews: ScadaPreviewService,
     @inject(ScadaActionService) private readonly actions: ScadaActionService,
+    @inject(ScadaFlowService) private readonly flows: ScadaFlowService,
   ) {
     super()
     this.routeApp = this.defineRoutes()
@@ -637,11 +644,12 @@ export class ScadaAssetController extends ApiController {
           })
           // 画面运行态动作：画布上「点一下按钮 / 拖一次滑杆」的服务端一侧。
           //
-          // 六种 `type` 里**两种能执行**（`SET_VARIABLE` 改内部变量的当前值、
-          // `WRITE_INPUT` 先按已保存画面解析再落成前两种），另四种是**显式 400**
-          // 并写明缺什么（设备会话 / 流程引擎 / HTTP 网关）。半搬一条会让前端在
-          // `WRITE_DEVICE` 上拿到一句「成功」而设备一个字节都没动 —— 那比 400
-          // 难查得多，所以宁可让这四种此刻就红。
+          // 六种 `type` 里**四种能执行**：`SET_VARIABLE` 改内部变量的当前值、
+          // `WRITE_INPUT` 先按已保存画面解析再落成前两种、`RUN_FLOW` 与
+          // `RUN_SCRIPT` 委托给流程引擎（`ScadaFlowService`，R3.52）。
+          // 剩下两种是**显式 400** 并写明缺什么（设备会话 / HTTP 网关）。
+          // 半搬一条会让前端在 `WRITE_DEVICE` 上拿到一句「成功」而设备一个字节
+          // 都没动 —— 那比 400 难查得多，所以宁可让这两种此刻就红。
           //
           // 请求体走严格 JSON 通道（`receiveJsonBody`）：`type` 是六种字面量之一，
           // 而宽容通道会把 `null` 体读成 `{}` 再在 service 里变成一句「画面动作
@@ -673,6 +681,25 @@ export class ScadaAssetController extends ApiController {
           .get('/flows/:code', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.assets.flow(context, segmentOf(request, FLOW_CODE_SEGMENT))
+          })
+          // 流程执行：把已保存的流程在进程内跑一遍。
+          //
+          // 与上面两条读侧**不同**，这一条要**工程权限**（service 的
+          // `requireWriteAccess`）：流程能改内部变量、能跑脚本，普通查看者不该
+          // 触发它。所以这里不能顺手统一成「读侧只要租户」。
+          //
+          // 请求体走严格 JSON 通道：Kotlin 是 `call.receive<ScadaFlowRunInput>()`，
+          // 而空体在 JVM 上是 400（`ContentTransformationException`），不是
+          // 「当成不带入参」。`{}` 合法（`input` 有默认值 `emptyMap()`），
+          // 所以「不带初始变量跑一遍」要发 `{}` 而不是不发体。
+          //
+          // `input` 必须是对象：它是流程变量表，数组/标量交给 `parseIdentifier()`
+          // 会让每个变量引用都报「未知变量」—— 那是「流程内容写错了」的口气，
+          // 而真相是「请求体形状不对」。
+          .post('/flows/:code/run', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.flows.run(context, segmentOf(request, FLOW_CODE_SEGMENT), flowRunInputOf(body))
           })
           // 点表导出（变量 / 函数）。两条都是纯读、只要租户，不加聚合锁。
           //
@@ -820,6 +847,35 @@ function controlPreviewInputOf(
     state: (state ?? null) as Record<string, unknown> | null,
     singleStep: singleStep === true,
   }
+}
+
+/**
+ * `POST /flows/{code}/run` 的请求体 → 流程变量表（Kotlin `ScadaFlowRunInput`）。
+ *
+ * | 字段 | Kotlin 类型 | 判据 |
+ * | --- | --- | --- |
+ * | `input` | `Map<String, Any?> = emptyMap()` | 缺键 / `null` → `{}`；非对象（数组、标量）→ 形状错误 |
+ *
+ * 返回的是**扁平的那一层**而不是 `{ input }`：`this.flows.run(context, code, vars)`
+ * 的第三参就是变量表本身（Kotlin `flows.run(code, input.input)` 也是多解一层再传）。
+ *
+ * 缺键回 `{}` 是照抄 `= emptyMap()`：KotlinModule 对缺键填默认值，不抛变换异常。
+ * 写成「缺键 = 形状错误」会让「跑一个只有 `INJECT` 节点的流程」（前端发 `{}`）
+ * 在 TS 上 400 而在 JVM 上 200。
+ *
+ * 显式 `null` 也回 `{}`：Kotlin 那侧 `Map` 是非空类型，`null` 会抛变换异常 ——
+ * 但没有任何前端会发 `null`，而给它 400 会让「不带入参」这件小事多一条错误路径。
+ * 这与 `controlPreviewInputOf()` 对 `state` 的处置同一口径（那边也是 `null` 放行）。
+ */
+function flowRunInputOf(body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  const input = body.input
+  if (input === null || input === undefined) {
+    return {}
+  }
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return input as Readonly<Record<string, unknown>>
 }
 
 /**
@@ -1418,6 +1474,19 @@ function runtimeConfigurationOf(body: Readonly<Record<string, unknown>>): ScadaR
  * 顺序照抄 `IotScadaAssetController.installEndpoints()`，方便与源码逐条对读。
  */
 const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
+  // **这张表现在是空的**：43 条端点全部实现（R3.52 把最后一条
+  // `POST /flows/{code}/run` 也接上了）。
+  //
+  // 空表不是「删掉这张表」—— `ApiController` 的 `reserved` 抽象成员还在，
+  // 而它的语义是「已注册但未实现」：一条都没有时它就是空数组。保留常量本身
+  // 是为了让以后新增一条「声明了但暂时不实现」的端点有地方放，
+  // 也让 `tests/scada-di.test.ts` 那条「43 = 实现数 + reserved 数」的断言
+  // 有个可以继续对读的锚点。
+  //
+  // 下面这一长串注释是历史（每迁一批就在这里划掉一批），保留它们是因为
+  // 「哪条端点什么时候迁的」在这份文件里比在台账里更好查 —— 台账按轮次写，
+  // 这里按 Kotlin 的 `installEndpoints()` 顺序写。
+  //
   // 发布与回滚**已实现**（见上面的路由树），所以这张表里一条都不剩。
   // 图元库的读侧四条（`/symbols`、`/symbols/archived`、`/symbols/changes`、
   // `/symbols/changes/{changeId}`）与写侧三条（`PUT /symbols`、`/symbols/delete`、
@@ -1437,9 +1506,7 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 所以不在这张表里。
   // 点表（变量/函数）：四条**全部实现**（`GET` 导出两条、`POST` 校验两条、`PUT` 保存两条），
   // 所以这张表里一条都不剩。
-  // 流程。
-  // `GET /flows` 与 `GET /flows/{code}` 已实现（见上面的路由树），所以不在这张表里；
-  // 剩下的 `run` 要跑节点求值（`NodeScadaEvaluator` 那套递归下降表达式求值器），
-  // 是另一件事 —— 它是**唯一**一条 reserved。
-  { method: 'POST', path: `${ROUTE_KEY}/flows/:code/run` },
+  // 流程三条**全部实现**：`GET /flows` 与 `GET /flows/{code}`（R3.40）、
+  // `POST /flows/{code}/run`（R3.52 —— 十一类节点里九类纯 TS，两类设备节点
+  // 回显式 400）。
 ]

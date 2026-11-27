@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 四十二条已实现端点与它们用到的实体、仓库、服务：
+ * 四十三条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -17,6 +17,7 @@
  * | `GET /symbols/archived`、`GET /symbols/changes`、`GET /symbols/changes/{changeId}` | `ScadaAssetService`（`symbolsOnly` 分支） |
  * | `PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore` | `ScadaAssetService`（图元写侧） |
  * | `GET /flows`、`GET /flows/{code}`（流程面板的列表与打开） | `ScadaAssetService` |
+ * | `POST /flows/{code}/run`（流程执行：十一类节点，九类纯 TS） | `ScadaFlowService`（表达式求值在 `asset-flow-expression.ts`，脚本调 `@zjarlin/scada-evaluator/script.mjs`） |
  * | `GET /apis/{code}`（接口声明的裸 `content`） | `ScadaAssetService`（校验在 `asset-validation.ts` 的 `validateApiResource`） |
  * | `POST /default-apis`（补齐九条内置接口声明，幂等） | `ScadaAssetService`（内置表是同文件的 `DEFAULT_SCADA_PAGE_APIS`） |
  * | `POST /preview`（变量/函数试算，草稿不落库） | `ScadaPreviewService`（求值在 `@zjarlin/scada-evaluator`，读库在 `ScadaAssetService#previewState`） |
@@ -30,20 +31,23 @@
  * | `POST /pages/{code}/rollback`（回滚到指定版本，本质是「再发一版」） | `ScadaPageService`（`rollback` 复用 `publish` 的同一条追加路径） |
  * | `GET /bundle`、`POST /bundle`、`POST /bundle/preview`（工程包导出/导入/预览） | `ScadaAssetService`（编解码在 `asset-bundle.ts`） |
  * | `GET /symbols/bundle`、`POST /symbols/bundle`、`POST /symbols/bundle/preview`（图元包三条） | `ScadaAssetService`（同一组方法，`symbolsOnly` 换掉权限与快照） |
- * | `POST /actions`（画面运行态动作：六种 `type`） | `ScadaActionService`（两种能执行、四种显式 400；写内部变量在 `ScadaAssetService#setInternalVariable`） |
+ * | `POST /actions`（画面运行态动作：六种 `type`） | `ScadaActionService`（四种能执行、两种显式 400；`RUN_FLOW` / `RUN_SCRIPT` 委托 `ScadaFlowService`，写内部变量在 `ScadaAssetService#setInternalVariable`） |
  *
- * 其余 1 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
- * 它不是「还没搬」，而是「TS 宿主现在没有那个能力」：
+ * **`SCADA_PAGE_RESERVED` 现在是空的**：43 条端点全部实现（R3.52 接上最后一条
+ * `POST /flows/{code}/run`）。
  *
- * - `POST /flows/{code}/run` 要 `ScadaFlowExpression` 那套递归下降表达式求值
- *   加上设备读写节点（`DEVICE_READ` / `DEVICE_WRITE` 要设备会话），
- *   而 P3 宿主没有 `DeviceSessionRegistry`。
+ * 两处「不是还没搬，而是这个宿主没有那个能力」留在服务层，都回**显式 400**
+ * 并写明缺什么（不是 404、不是悄悄成功）：
  *
- * `POST /actions` 已于 R3.51 接通：六种动作里 `SET_VARIABLE`（写内部变量）与
- * `WRITE_INPUT`（按**服务端已保存**的画面解析出绑定与安全区，再落成前一种或
- * `WRITE_DEVICE`）能执行；`WRITE_DEVICE` / `RUN_FLOW` / `RUN_SCRIPT` /
- * `HTTP_REQUEST` 四种是**显式 400** 并写明缺什么。半搬会让前端在 `WRITE_DEVICE`
- * 上拿到一句「成功」而设备一个字节都没动 —— 那比 400 难查得多。
+ * - `POST /actions` 的六种 `type` 里，`WRITE_DEVICE` 与 `HTTP_REQUEST` 要设备会话
+ *   与 HTTP 网关（这两种确实没移交）；`SET_VARIABLE` 与 `WRITE_INPUT`（按**服务端
+ *   已保存**的画面解析绑定与安全区）自 R3.51 起能执行，`RUN_FLOW` 与 `RUN_SCRIPT`
+ *   自 R3.52 起委托给 `ScadaFlowService` —— 六种里四种能跑。
+ * - `POST /flows/{code}/run` 的十一类节点里，`DEVICE_READ` / `DEVICE_WRITE`
+ *   要 `DeviceSessionRegistry` 租一条真连接；其余九类纯 TS（R3.52）。
+ *
+ * 剩下的这四句 400 全都是「同一件事的两种失败形状」：半搬会让前端拿到一句
+ * 「成功」而设备一个字节都没动 —— 那比 400 难查得多。
  *
  * 节点求值的**读侧**两条（`/preview` 与 `/control-preview`）已于 R3.50 落地：
  * 它们只需要「已保存的资产 + 设备采样快照」，两样都有 —— 采样走
@@ -157,6 +161,9 @@ export type { DrawingActionReference } from './asset-references.ts'
 export { AssetSession, ScadaAssetRepository } from './asset-repository.ts'
 export type { AssetAggregateDbConnection } from './asset-repository.ts'
 export { ACTION_TYPES, ScadaActionService } from './asset-action.ts'
+export { evaluateFlowBoolean, evaluateFlowExpression } from './asset-flow-expression.ts'
+export type { FlowValues } from './asset-flow-expression.ts'
+export { ScadaFlowService } from './asset-flow.ts'
 export {
   ScadaPreviewService,
   TELEMETRY_LATEST,

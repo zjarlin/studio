@@ -859,3 +859,63 @@ export interface ScadaRuntimeActionResult {
   readonly output: unknown
   readonly priority?: number
 }
+
+// ---------------------------------------------------------------------------
+// 流程执行：`POST /flows/{code}/run`
+// ---------------------------------------------------------------------------
+
+/**
+ * `POST /iot/scada-asset/flows/{code}/run` 的请求体（Kotlin `ScadaFlowRunInput`）。
+ *
+ * 只有一个字段、且有默认值 `= emptyMap()`：缺键是合法的「不带初始变量跑一遍」。
+ * 这不是「宽容」—— 前端 `scada-ui/shared/api.ts:225` 的
+ * `run(code, input)` 一定带 `{ input }`，但空体也必须能跑，因为「跑一个
+ * 只有 `INJECT` 节点的流程」不需要任何入参。
+ *
+ * 值类型是 `Record<string, unknown>` 而不是「标量表」：流程变量可以是数组或对象
+ * （`WS_OUT` 节点会把它们原样搬进 `outputs`），而服务端一个字节都不解释它们。
+ */
+export interface ScadaFlowRunInput {
+  readonly input?: Readonly<Record<string, unknown>> | null
+}
+
+/**
+ * 一条流程运行日志（Kotlin `ScadaFlowRunLog` 逐字同形）。
+ *
+ * 三个字段都必填，与 Kotlin 的非空数据类一致：
+ *
+ * | 字段 | 来源 |
+ * | --- | --- |
+ * | `nodeId` | 产生这条日志的节点标识 |
+ * | `level` | `DEBUG`（进入每个节点时）/ `INFO`（`LOG` 节点缺省）/ 用户给的值 |
+ * | `message` | `执行节点 <name>` / `LOG` 节点的 `message`（缺省 `流程日志`）/ 写入设备那句 |
+ *
+ * 顺序就是执行顺序（`logs` 是追加的），前端按它渲染时间线 —— **不要重排**：
+ * `visit()` 是深度优先，重排会让「先进入 A 再进入 B」变成随机。
+ */
+export interface ScadaFlowRunLog {
+  readonly nodeId: string
+  readonly level: string
+  readonly message: string
+}
+
+/**
+ * 流程执行结果（Kotlin `ScadaFlowRunView`）。
+ *
+ * `state` 恒 `'COMPLETED'`：与 {@link ScadaRuntimeActionResult} 的 `status` 同一条
+ * 理由 —— 失败一律抛异常，没有第二种状态。
+ *
+ * `flowKey` 是**请求里的** `code`（不是资产 id）：前端 `run(code, input)` 拿它对齐
+ * 「刚才跑的是哪一个」，而 id 在编辑器里从不出现。
+ *
+ * `outputs` 只有被节点显式写过的变量（`INJECT` / `FUNCTION` / `DEVICE_READ` /
+ * `WS_OUT` / `SCRIPT` 五类写它）。**不是**「全部变量」：`values` 里还有从
+ * `input` 铺进来的那些，回显它们会让「这个流程产出了什么」与「我传进去了什么」
+ * 混成一团。
+ */
+export interface ScadaFlowRunView {
+  readonly flowKey: string
+  readonly state: string
+  readonly outputs: Readonly<Record<string, unknown>>
+  readonly logs: readonly ScadaFlowRunLog[]
+}
