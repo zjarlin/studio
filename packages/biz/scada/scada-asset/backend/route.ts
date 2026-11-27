@@ -30,7 +30,10 @@
  * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
  * | `GET /changes` | `GET /changes` | 实现（资产变更历史分页） |
  * | `GET /changes/{changeId}` | `GET /changes/:changeId` | 实现（某一版的内容快照） |
- * | `GET/PUT/POST /symbols…`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `GET /symbols/archived` | `GET /symbols/archived` | 实现（图元回收站分页，kind 固定 `SYMBOL`） |
+ * | `GET /symbols/changes` | `GET /symbols/changes` | 实现（图元变更历史，不按租户过滤） |
+ * | `GET /symbols/changes/{changeId}` | `GET /symbols/changes/:changeId` | 实现（图元某一版的内容快照） |
+ * | `GET/PUT/POST /symbols`、`/symbols/delete`、`/symbols/restore`、`/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -94,6 +97,16 @@ const PAGE_CODE_SEGMENT = 4
  * 两者都是「路径最后一个静态段之后的那一段」，改了任一路径都要一起核对。
  */
 const CHANGE_ID_SEGMENT = 4
+
+/**
+ * `/iot/scada-asset/symbols/changes/{changeId}` 的段号。
+ *
+ * 与上面两个**不同号**：`split('/')` 得到
+ * `['', 'iot', 'scada-asset', 'symbols', 'changes', '{changeId}']` —— `changeId`
+ * 是第 **5** 段。照抄 `CHANGE_ID_SEGMENT`（4）会取到 `'changes'` 这个字面量，
+ * 症状是每条请求都回 400「变更标识无效」，看着像「参数没传」。
+ */
+const SYMBOL_CHANGE_ID_SEGMENT = 5
 
 /**
  * 请求路径的某一段，已百分号解码；解不开保留原文。
@@ -264,6 +277,51 @@ export class ScadaAssetController extends ApiController {
               requiredTextOf(query, 'assetId'),
               segmentOf(request, CHANGE_ID_SEGMENT),
             )
+          })
+          // 图元回收站：工程树的「全局图元 → 最近删除」。
+          //
+          // 与 `/archived` 走**同一条** service（`kind` 固定成 `SYMBOL`），但路径不同
+          // 且**没有** `kind` 参数 —— Kotlin 是 `store.archived("SYMBOL", pageNo, pageSize)`
+          // 直接传字面量。所以这里只需两个 `Int`，用 `requiredIntOf()` 保证缺键报
+          // 「不能为空」而不是兜默认值。
+          .get('/symbols/archived', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.archived(
+              context,
+              'SYMBOL',
+              requiredIntOf(query, 'pageNo'),
+              requiredIntOf(query, 'pageSize'),
+            )
+          })
+          // 图元变更历史。与 `/changes` 同一条 service，`symbolsOnly = true`：
+          // 那一支**不按租户过滤**（图元是跨租户共用的全局目录），权限换成图元菜单权限。
+          //
+          // `assetId` 仍是**可选**的（Kotlin `val assetId: String? by …`）：缺键就是
+          // 全部图元的历史。
+          .get('/symbols/changes', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.changes(
+              context,
+              true,
+              optionalTextOf(query, 'assetId'),
+              requiredIntOf(query, 'pageNo'),
+              requiredIntOf(query, 'pageSize'),
+            )
+          })
+          // 图元某一版的内容快照。`assetId` 在这里是必填 query（同 `/changes/:changeId`）。
+          //
+          // 段号是 **5** 不是 4：路径多了一层 `symbols`（见 `SYMBOL_CHANGE_ID_SEGMENT`）。
+          .get('/symbols/changes/:changeId', ({ request, context }) => {
+            requirePrincipalOf(context)
+            const query = new URL(request.url).searchParams
+            return this.assets.version(
+              context,
+              true,
+              requiredTextOf(query, 'assetId'),
+              segmentOf(request, SYMBOL_CHANGE_ID_SEGMENT),
+            )
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -413,18 +471,19 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 半搬会让「发布不可变」看起来已经实现。
   { method: 'POST', path: `${ROUTE_KEY}/pages` },
   { method: 'POST', path: `${ROUTE_KEY}/pages/:code/rollback` },
-  // 图元库：读侧（`GET /symbols`）也需要 `readSymbols()` 的「同标识冲突」判定与
-  // 全局唯一索引语义，属于资产库整体，与发布页读侧不是同一轮。
+  // 图元库的写侧与打包：读侧（`GET /symbols`）也需要 `readSymbols()` 的
+  // 「同标识冲突」判定与全局唯一索引语义，属于资产库整体，与发布页读侧不是同一轮。
+  //
+  // `/symbols/archived`、`/symbols/changes`、`/symbols/changes/{changeId}` 已实现
+  // （见上面的路由树，与租户那三条共用同一 service 的 `symbolsOnly` 分支），
+  // 所以不在这张表里。
   { method: 'GET', path: `${ROUTE_KEY}/symbols` },
   { method: 'PUT', path: `${ROUTE_KEY}/symbols` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/delete` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/restore` },
-  { method: 'GET', path: `${ROUTE_KEY}/symbols/archived` },
   { method: 'GET', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
-  { method: 'GET', path: `${ROUTE_KEY}/symbols/changes` },
-  { method: 'GET', path: `${ROUTE_KEY}/symbols/changes/:changeId` },
   // 资产库的保存与回收站。
   //
   // `GET /state` / `POST /delete-resource` / `GET /archived` 已实现（见上面的路由树），

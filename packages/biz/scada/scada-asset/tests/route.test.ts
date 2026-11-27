@@ -321,3 +321,156 @@ describe('GET /changes/:changeId：路径段与查询串', () => {
       .toEqual({ kind: 'validation', message: '变更标识无效' })
   })
 })
+
+/**
+ * 图元那三条（`/symbols/archived`、`/symbols/changes`、`/symbols/changes/:changeId`）。
+ *
+ * 它们与租户那三条共用**同一份** service 实现，差别只有三处：路径、权限（图元菜单
+ * 权限）与「不按租户过滤」。这一节存在的理由不是重复业务断言，而是钉住三件**只在
+ * 路由层**才成立的事：
+ *
+ * 1. **`/symbols/archived` 没有 `kind` 参数**：Kotlin 是 `store.archived("SYMBOL", …)`
+ *    直接传字面量。一个「把三条查询参数解析器合并成一个」的重构会顺手给它加上
+ *    `kind` 必填 —— 症状是「图元回收站每条请求都 400 缺 kind」；
+ * 2. **`/symbols/changes/:changeId` 的段号是 5 不是 4**：路径多了一层 `symbols`。
+ *    照抄 `CHANGE_ID_SEGMENT`（4）会取到字面量 `'changes'`，症状是「每条请求都回
+ *    变更标识无效」，看着像参数没传；
+ * 3. **权限文案是「需要图元菜单权限」而不是「需要工程权限」**：图元是跨租户共用的
+ *    全局目录，一个租户改它会伤到所有租户 —— 但看它属于「图元菜单」这个功能面。
+ */
+describe('GET /symbols/archived：图元回收站分页', () => {
+  test('两个参数齐全 → 200；缺 pageNo / pageSize → 各自的「不能为空」', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000601', tenantId: 0, code: 'valve', name: 'valve',
+      kind: 'SYMBOL', content: {}, deleted: 1,
+    })
+    // 注意：**没有** `kind`。有它反而是缺陷（Kotlin 那里是字面量）。
+    const page = await getOn(controller, '/symbols/archived', 'pageNo=1&pageSize=10') as
+      { list: readonly { code: string }[]; total: number }
+    expect(page.list.map((asset) => asset.code)).toEqual(['valve'])
+    expect(page.total).toBe(1)
+    for (const [search, name] of [
+      ['pageSize=10', 'pageNo'],
+      ['pageNo=1', 'pageSize'],
+    ] as const) {
+      expect(await failureOf(getOn(controller, '/symbols/archived', search)))
+        .toEqual({ kind: 'validation', message: `请求参数 ${name} 不能为空` })
+    }
+  })
+
+  test('不按租户过滤：别的租户与 `tenant_id=0` 的图元都在（同 `/archived?kind=SYMBOL`）', async () => {
+    const { db, controller } = await harness()
+    // `insertAsset` 不写 `update_time`（真库里批量删除时它就是同一秒），所以
+    // 实际排序是 `id DESC` 兜底 —— 与「同一秒删除」那种真实形状同一条路径。
+    for (const [index, tenantId] of [0, TENANT, 2003].entries()) {
+      await insertAsset(db, {
+        id: `68151117000000061${index}`, tenantId, code: `s${index}`, name: `s${index}`,
+        kind: 'SYMBOL', content: {}, deleted: 1,
+      })
+    }
+    // 一条位号也标成已归档：它不该出现在图元回收站里。
+    await insertAsset(db, {
+      id: '681511170000000619', tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {}, deleted: 1,
+    })
+    const page = await getOn(controller, '/symbols/archived', 'pageNo=1&pageSize=10') as
+      { list: readonly { code: string }[]; total: number }
+    expect(page.list.map((asset) => asset.code)).toEqual(['s2', 's1', 's0'])
+    expect(page.total).toBe(3)
+  })
+
+  test('权限：只要工程码就能读，普通账号 403「需要图元菜单权限」', async () => {
+    const { controller } = await harness()
+    await getOn(controller, '/symbols/archived', 'pageNo=1&pageSize=10')
+    // 图元那一支走 `authorizeSymbolAccess()`：文案是「菜单权限」不是「查看权限」。
+    expect(await failureOf(getOn(controller, '/symbols/archived', 'pageNo=1&pageSize=10', [])))
+      .toEqual({ kind: 'authorization', message: '需要图元菜单权限' })
+    // 权 - 参数次序同 `/archived`：坏页号也是 403（否则可探测图元回收站）。
+    expect(await failureOf(getOn(controller, '/symbols/archived', 'pageNo=0&pageSize=10', [])))
+      .toEqual({ kind: 'authorization', message: '需要图元菜单权限' })
+    // `scada:symbol:access` 单独也能进（三个等价码之一）。
+    await getOn(controller, '/symbols/archived', 'pageNo=1&pageSize=10', ['scada:symbol:access'])
+  })
+})
+
+describe('GET /symbols/changes：图元变更历史', () => {
+  test('不带 assetId 是全部图元（200），`assetId` 可选', async () => {
+    const { db, controller } = await harness()
+    for (const [index, tenantId] of [0, 2003].entries()) {
+      await insertChange(db, {
+        id: `68151117000000062${index}`, assetId: `68151117000000006${index}`, tenantId,
+        code: `s${index}`, name: `s${index}`, kind: 'SYMBOL', revision: index + 1,
+        changedAt: `2026-11-20 10:00:0${index}`, contentSnapshot: {},
+      })
+    }
+    // 位号的历史不该出现在图元那一支里。
+    await insertChange(db, {
+      id: '681511170000000629', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1, changedAt: '2026-11-20 11:00:00',
+    })
+    const all = await getOn(controller, '/symbols/changes', 'pageNo=1&pageSize=10') as
+      { list: readonly { code: string }[]; total: number }
+    // 不按租户过滤：`tenant_id=0` 与 2003 的图元都在（图元是全局目录）。
+    expect(all.list.map((change) => change.code)).toEqual(['s1', 's0'])
+    expect(all.total).toBe(2)
+    const narrowed = await getOn(
+      controller, '/symbols/changes', 'assetId=681511170000000060&pageNo=1&pageSize=10',
+    ) as { list: readonly { code: string }[]; total: number }
+    expect(narrowed.list.map((change) => change.code)).toEqual(['s0'])
+    expect(narrowed.total).toBe(1)
+    // `assetId` 的形状判据与 `/changes` 同一句。
+    expect(await failureOf(getOn(controller, '/symbols/changes', 'assetId=abc&pageNo=1&pageSize=10')))
+      .toEqual({ kind: 'validation', message: '资产标识无效' })
+    // 分页文案同样与 `/archived` 不同（这条端点没有 kind）。
+    expect(await failureOf(getOn(controller, '/symbols/changes', 'pageNo=0&pageSize=10')))
+      .toEqual({ kind: 'validation', message: '分页参数无效' })
+  })
+
+  test('权限：普通账号 403「需要图元菜单权限」', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(getOn(controller, '/symbols/changes', 'pageNo=1&pageSize=10', [])))
+      .toEqual({ kind: 'authorization', message: '需要图元菜单权限' })
+  })
+})
+
+describe('GET /symbols/changes/:changeId：段号是 5', () => {
+  test('取到图元的某一版内容快照', async () => {
+    const { db, controller } = await harness()
+    await insertChange(db, {
+      id: '681511170000000631', assetId: '681511170000000060', tenantId: 0,
+      code: 'valve', name: 'valve', kind: 'SYMBOL', revision: 3,
+      contentSnapshot: { category: '图元', path: 'M0 0' }, changedAt: '2026-11-20 10:00:00',
+    })
+    const version = await getOn(
+      controller, '/symbols/changes/681511170000000631', 'assetId=681511170000000060',
+    ) as { changeId: string; kind: string; content: unknown }
+    expect(version.changeId).toBe('681511170000000631')
+    expect(version.kind).toBe('SYMBOL')
+    expect(version.content).toEqual({ category: '图元', path: 'M0 0' })
+  })
+
+  test('段号读错会现形：4 取到字面量 `changes` → 400 变更标识无效', async () => {
+    const { controller } = await harness()
+    // 这条用例守的是常量本身：`SYMBOL_CHANGE_ID_SEGMENT` 写成 4 时，处理器会拿到
+    // `'changes'`，而这一条断言会在那种情况下也笑着通过 —— 所以真正的守卫是上面
+    // 那条「取到内容快照」。这里显式钉住「非数字回 400」这一半。
+    expect(await failureOf(getOn(controller, '/symbols/changes/abc', 'assetId=681511170000000060')))
+      .toEqual({ kind: 'validation', message: '变更标识无效' })
+    expect(await failureOf(getOn(controller, '/symbols/changes/681511170000000631')))
+      .toEqual({ kind: 'validation', message: '请求参数 assetId 不能为空' })
+  })
+
+  test('位号的历史不会从图元那一支取出来 → 404（kind 不匹配）', async () => {
+    const { db, controller } = await harness()
+    await insertChange(db, {
+      id: '681511170000000641', assetId: '681511170000000061', tenantId: TENANT,
+      code: 'nh3n', name: 'nh3n', kind: 'VARIABLE', revision: 1,
+      contentSnapshot: {}, changedAt: '2026-11-20 10:00:00',
+    })
+    // 两个 id 都对，但 `kind` 不是 SYMBOL：同一句 404，不区分「没有」与「不是图元」。
+    expect(await failureOf(
+      getOn(controller, '/symbols/changes/681511170000000641', 'assetId=681511170000000061'),
+    )).toEqual({ kind: 'notFound', message: '资产历史版本不存在' })
+  })
+})

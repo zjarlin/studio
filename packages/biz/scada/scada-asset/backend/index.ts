@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 十条已实现端点与它们用到的实体、仓库、服务：
+ * 十三条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -12,8 +12,9 @@
  * | `POST /delete-resource`（画布「删除资产」） | `ScadaAssetService` |
  * | `GET /archived`（回收站按类型分页） | `ScadaAssetService` |
  * | `GET /changes`、`GET /changes/{changeId}`（变更历史） | `ScadaAssetService` |
+ * | `GET /symbols/archived`、`GET /symbols/changes`、`GET /symbols/changes/{changeId}` | `ScadaAssetService`（`symbolsOnly` 分支） |
  *
- * 其余 33 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 30 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/symbols`、`/bundle`、点表、流程执行……）
