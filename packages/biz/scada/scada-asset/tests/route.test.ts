@@ -4,7 +4,13 @@ import { Context } from '@deepseek-ai/cordis'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError, principal } from '@zjarlin/platform-http/shared'
 import { ScadaAssetController } from '../backend/index.ts'
-import { insertAsset, insertChange, openScadaSqlite, type ScadaDatabase } from './support/database.ts'
+import {
+  insertAsset,
+  insertChange,
+  openScadaSqlite,
+  query,
+  type ScadaDatabase,
+} from './support/database.ts'
 
 /**
  * `/iot/scada-asset` 的**路由层**判据。
@@ -538,5 +544,267 @@ describe('GET /symbols：图元目录读侧', () => {
       } as never,
     }) as readonly { code: string }[]
     expect(symbols.map((symbol) => symbol.code)).toEqual(['valve'])
+  })
+})
+
+/**
+ * 一条带请求体的路由请求（`PUT /symbols` 与两条 `POST`）。
+ *
+ * 体走真实的 `Request` 流：`defineRouteApp().handle()` 会自己
+ * `readRawBody(request)` 之后再挂到符号上，所以这里**不必**手工挂 `RAW_BODY`
+ * —— 手工挂反而绕过了被测的那一段（「原文怎么来」）。
+ *
+ * `contentType` 单独给：`receiveJsonBody()` 的第一道判据就是它，
+ * 而 `text/plain` + 合法 JSON 在 JVM 上同样是 400。
+ */
+async function send(
+  controller: ScadaAssetController,
+  method: 'PUT' | 'POST',
+  pathAfterKey: string,
+  body: unknown,
+  contentType = 'application/json',
+  permissions: readonly string[] = ['scada:engineering:access'],
+): Promise<unknown> {
+  const path = `/iot/scada-asset${pathAfterKey}`
+  return controller.routeApp.handle({
+    request: new Request(`http://route.test${path}`, {
+      method,
+      headers: { 'content-type': contentType },
+      // 用 `JSON.stringify` 而不是传对象：`Request` 的 body 只接受字符串/字节，
+      // 而这里要验的正是「原文怎么被解析」。
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+    path,
+    query: new URLSearchParams(),
+    context: { principal: principal({ userId: 7, tenantId: TENANT, permissions }) } as never,
+  })
+}
+
+/** 一份最小合法的图元内容（与 `asset-service.test.ts` 的夹具同形，不复用）。 */
+function symbolBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    expectedRevision: '0',
+    code: 'custom_valve',
+    name: '阀门',
+    kind: 'SYMBOL',
+    content: {
+      category: '工艺',
+      width: 64,
+      height: 64,
+      parts: [{ id: 'body', d: 'M0 0 L64 0 L64 64 Z', fill: 'body', stroke: 'outline', strokeWidth: 1 }],
+      ports: [],
+      signals: [],
+    },
+    ...overrides,
+  }
+}
+
+describe('PUT /symbols：请求体判据', () => {
+  test('六个字段齐全 → 200，回图元数组（新建）', async () => {
+    const { controller } = await harness()
+    const saved = await send(controller, 'PUT', '/symbols', symbolBody()) as readonly {
+      code: string
+      revision: string
+    }[]
+    expect(Array.isArray(saved)).toBe(true)
+    expect(saved.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+    expect(saved[0]!.revision).toBe('1')
+  })
+
+  test('`id` 缺省 = 新建；给了 `id` = 改写（同一个端点两件事）', async () => {
+    const { db, controller } = await harness()
+    const [created] = await send(controller, 'PUT', '/symbols', symbolBody()) as readonly {
+      id: string
+      revision: string
+    }[]
+    const [renamed] = await send(controller, 'PUT', '/symbols', symbolBody({
+      id: created!.id,
+      expectedRevision: created!.revision,
+      name: '新名',
+    })) as readonly { name: string; revision: string }[]
+    expect(renamed!.name).toBe('新名')
+    expect(renamed!.revision).toBe('2')
+    const row = await query<{ name: unknown }>(
+      db, 'SELECT name FROM iot_scada_asset WHERE id = ?', [created!.id],
+    )
+    expect(row.rows[0]?.name).toBe('新名')
+  })
+
+  test('缺任一必填字段 → 400 形状错误（不兜默认值）', async () => {
+    const { controller } = await harness()
+    // 五个非空字段各缺一次。兜默认值会让「漏传 kind」看起来像「新建了一个空资产」。
+    for (const key of ['expectedRevision', 'code', 'name', 'kind', 'content']) {
+      const body = symbolBody()
+      delete body[key]
+      expect(await failureOf(send(controller, 'PUT', '/symbols', body)))
+        .toEqual({
+          kind: 'validation',
+          message: '请求体缺失、格式错误或 Content-Type 不受支持',
+        })
+    }
+  })
+
+  test('`content` 不是对象（数组 / 字符串 / 数字）→ 同一句形状错误；空对象**放行**到业务校验', async () => {
+    const { controller } = await harness()
+    for (const content of [[], 'x', 3, true]) {
+      expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody({ content }))))
+        .toEqual({
+          kind: 'validation',
+          message: '请求体缺失、格式错误或 Content-Type 不受支持',
+        })
+    }
+    // `{}` 是「合法形状、非法内容」：Jackson 收它，报的是业务那一句。
+    // 拦在形状这一层会让 JVM 与 TS 对同一个请求给两种错误。
+    expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody({ content: {} }))))
+      .toEqual({ kind: 'validation', message: '项目图元的分类、尺寸或部件数量无效' })
+  })
+
+  test('`Content-Type: text/plain` → 形状错误（`receive<T>()` 只认 application/json）', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody(), 'text/plain')))
+      .toEqual({
+        kind: 'validation',
+        message: '请求体缺失、格式错误或 Content-Type 不受支持',
+      })
+  })
+
+  test('坏 JSON / 字面量 null → 同一句形状错误', async () => {
+    const { controller } = await harness()
+    for (const body of ['{', 'null', '[]']) {
+      expect(await failureOf(send(controller, 'PUT', '/symbols', body)))
+        .toEqual({
+          kind: 'validation',
+          message: '请求体缺失、格式错误或 Content-Type 不受支持',
+        })
+    }
+  })
+
+  test('`id` 形态：数字要安全整数；字符串原样交给服务（Kotlin `id: String`）', async () => {
+    const { controller } = await harness()
+    // 数字：2120395162380152832 过 `JSON.parse` 已经是 …000，指向一个不存在的行。
+    for (const id of [2120395162380152832, 1.5]) {
+      expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody({ id }))))
+        .toEqual({ kind: 'validation', message: '请求参数 id 格式错误' })
+    }
+    // 布尔 / 对象 / 数组：Jackson 把它们读成 `String` 会抛变换异常 → 形状错误。
+    for (const id of [true, {}, []]) {
+      expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody({ id }))))
+        .toEqual({
+          kind: 'validation',
+          message: '请求体缺失、格式错误或 Content-Type 不受支持',
+        })
+    }
+    // 字符串：`"abc"` 就是「目录里没有这一行」，不是参数格式问题。
+    const stringId = await failureOf(send(controller, 'PUT', '/symbols', symbolBody({ id: 'abc' })))
+    expect(stringId.kind).toBe('notFound')
+    expect(stringId.message).toBe('资产不存在或不属于当前租户')
+    // 字符串形态的 19 位号能过（`bodyIdOf` 原样透出，不经 `number`）。
+    const [created] = await send(controller, 'PUT', '/symbols', symbolBody()) as readonly {
+      id: string
+      revision: string
+    }[]
+    const ok = await send(controller, 'PUT', '/symbols', symbolBody({
+      id: created!.id,
+      expectedRevision: created!.revision,
+      name: '改过的名字',
+    })) as readonly { name: string }[]
+    expect(ok[0]!.name).toBe('改过的名字')
+    // 但 `"+<id>"` **不**归一：Kotlin 的 `saveResource` 是
+    // `state.assets.find { it.id == id }`（字符串比较），所以带正号的是另一行。
+    // 只有 `restoreResource` 走 `toLongOrNull()`，那里 `"+id"` 才等价于 `id`。
+    expect(await failureOf(send(controller, 'PUT', '/symbols', symbolBody({
+      id: `+${created!.id}`,
+      expectedRevision: '1',
+      name: '改过的名字',
+    })))).toEqual({ kind: 'notFound', message: '资产不存在或不属于当前租户' })
+  })
+
+  test('没有主体 → 401（鉴权在请求体解析之前）', async () => {
+    const { controller } = await harness()
+    const path = '/iot/scada-asset/symbols'
+    const caught = await controller.routeApp.handle({
+      request: new Request(`http://route.test${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: '{',
+      }),
+      path,
+      query: new URLSearchParams(),
+      // 空 context：`requirePrincipalOf()` 会给 401，而不是让坏 JSON 变成 400
+      // （那会泄露「这个端点存在」）。
+      context: {} as never,
+    }).catch((error: unknown) => error)
+    expect(isPlatformError(caught)).toBe(true)
+  })
+})
+
+describe('POST /symbols/delete 与 /symbols/restore：请求体判据', () => {
+  test('delete：两个字段齐全 → 200，回剩下的图元数组', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000601', tenantId: 0, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: {}, revision: 2,
+    })
+    const left = await send(controller, 'POST', '/symbols/delete', {
+      id: '681511170000000601',
+      expectedRevision: '2',
+    }) as readonly unknown[]
+    expect(left).toEqual([])
+  })
+
+  test('delete：缺 `id` 或 `expectedRevision` → 形状错误', async () => {
+    const { controller } = await harness()
+    for (const body of [{ expectedRevision: '1' }, { id: '681511170000000601' }, {}]) {
+      expect(await failureOf(send(controller, 'POST', '/symbols/delete', body)))
+        .toEqual({
+          kind: 'validation',
+          message: '请求体缺失、格式错误或 Content-Type 不受支持',
+        })
+    }
+  })
+
+  test('restore：两个字段齐全 → 200；缺 `id` → 形状错误（不是「恢复全部」）', async () => {
+    const { db, controller } = await harness()
+    // 归档内容必须是**合法**图元：恢复会把它再过一遍 `validateSymbolContent()`。
+    await insertAsset(db, {
+      id: '681511170000000602', tenantId: 0, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: symbolBody().content as Record<string, unknown>,
+      revision: 3, deleted: 1,
+    })
+    const restored = await send(controller, 'POST', '/symbols/restore', {
+      id: '681511170000000602',
+      expectedRevision: '3',
+    }) as readonly { code: string }[]
+    expect(restored.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+    expect(await failureOf(send(controller, 'POST', '/symbols/restore', {
+      expectedRevision: '3',
+    }))).toEqual({
+      kind: 'validation',
+      message: '请求体缺失、格式错误或 Content-Type 不受支持',
+    })
+  })
+
+  test('restore：`id` 不是 int64 → 400「资产标识无效」（形状正确之后才判）', async () => {
+    const { controller } = await harness()
+    // 这里走的是 service 的 int64 判据，不是 `legacyBodyId()` 那句：
+    // 请求体形状合法、值不合法时，Kotlin 抛的是 `资产标识无效`。
+    for (const id of ['   ', 'abc', '1.0', '9223372036854775808']) {
+      expect(await failureOf(send(controller, 'POST', '/symbols/restore', {
+        id,
+        expectedRevision: '1',
+      }))).toEqual({ kind: 'validation', message: '资产标识无效' })
+    }
+  })
+
+  test('权限：普通账号 403「需要图元菜单权限」（三条端点同一句）', async () => {
+    const { controller } = await harness()
+    for (const [method, path, body] of [
+      ['PUT', '/symbols', symbolBody()],
+      ['POST', '/symbols/delete', { id: '681511170000000601', expectedRevision: '1' }],
+      ['POST', '/symbols/restore', { id: '681511170000000602', expectedRevision: '1' }],
+    ] as const) {
+      expect(await failureOf(send(controller, method, path, body, 'application/json', [])))
+        .toEqual({ kind: 'authorization', message: '需要图元菜单权限' })
+    }
   })
 })

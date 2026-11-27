@@ -1,48 +1,72 @@
 /**
- * 资产库的读写语义：`GET /iot/scada-asset/state` 与
- * `POST /iot/scada-asset/delete-resource`。
+ * 资产库的读写语义。
  *
  * 与 Kotlin `ScadaAssetStore` 的对应关系：
  *
  * | Kotlin | 这里 |
  * | --- | --- |
  * | `state()`（`ScadaAssetStore.kt:24`） | {@link ScadaAssetService.state} |
- * | `deleteResource()`（`:840`） | {@link ScadaAssetService.deleteResource} |
+ * | `deleteResource()`（`:840`，`symbolsOnly=false`） | {@link ScadaAssetService.deleteResource} |
+ * | `deleteResource(symbolsOnly=true)`（`:840`） | {@link ScadaAssetService.deleteSymbol} |
+ * | `restoreResource(symbolsOnly=true)`（`:892`） | {@link ScadaAssetService.restoreSymbol} |
  * | `archived()`（`:868`） | {@link ScadaAssetService.archived} |
  * | `changes()`（`:650`） | {@link ScadaAssetService.changes} |
  * | `version()`（`:685`） | {@link ScadaAssetService.version} |
  * | `symbols()`（`:149`） | {@link ScadaAssetService.symbols} |
- * | `authorize(write)`（`:974`） | 私有 `authorizeWrite` |
- * | `lockedState()` / `readState()` | 私有同名方法（`symbolState()` 见下，本轮未搬） |
- * | `archive()` / `recordChange()` / `advance()` | 仓库的 `archiveAsset` / `recordChange` / `advance` |
+ * | `saveSymbol()`（`:162`）/ `saveResource()`（`:195`）的图元支 | {@link ScadaAssetService.saveSymbol} |
+ * | `persist()`（`:1018`） | 私有 `persist` |
+ * | `validateIdentity()`（`:756`） | 文件末尾的 `validateIdentity` |
+ * | `validateSnapshots()`（`:1164`）的图元支 | 私有 `validateSymbolSnapshots` |
+ * | `verifySnapshotVersion()`（`:1186`） | 私有 `verifySnapshotVersion` |
+ * | `normalizedSnapshot()`（`:1226`） | `asset-validation.ts` 的同名导出 |
+ * | `symbolState()` / `symbolSaveState()` | 私有 `symbolsState` / `symbolSaveState` |
+ * | `authorize(write)`（`:974`）/ `authorizeSymbolWrite()`（`:175`） | `authorizeWrite` / `authorizeSymbolAccess` |
+ * | `lockedState()` / `readState()` | 私有同名方法 |
+ * | `archive()` / `recordChange()` / `advance()` | 私有 `archive` / `recordChange`；仓库的 `advance` |
  *
- * ## 为什么这一轮只搬两条端点
+ * ## 已搬的端点与仍然 reserved 的那几条
  *
- * 「删除资产」是画布上唯一一条会删数据的入口（画面删除走 `PUT /drawings` 的整批
- * 替换），它 404 的直接后果是一个真实故障：在工程树里点「删除」得到
- * `请求地址不存在`。所以它先迁。
+ * 已搬：`GET /state`、`POST /delete-resource`、`GET /archived`、`GET /changes`、
+ * `GET /changes/{changeId}`、`GET /symbols`、`GET /symbols/archived`、
+ * `GET /symbols/changes`、`GET /symbols/changes/{changeId}`、`PUT /symbols`、
+ * `POST /symbols/delete`、`POST /symbols/restore`。
  *
- * 同一轮顺带补 `GET /state`：删除的响应体就是它，而前端删完立刻用这份新状态重绘
- * 目录树。只实现删除会让每次删除之后再多一条 404。
+ * 仍然 reserved 的写侧都卡在**同一批东西**上：`validateDrawingReferences` 的整串
+ * 画面校验器（`PUT /drawings`）、`validateDevice` 的设备归属查询（`PUT /resource`、
+ * `POST /restore-resource` 的非图元支）、以及 `Guard.requireIntactBlocking` 的
+ * 引用完整性（同样只在非图元上非空）。图元这一支恰好三条都不碰，所以它先落。
  *
- * `restore-resource` 仍是 `reserved`：恢复要判「当前租户的同标识资产不能被旧内容
- * 覆盖」以及依赖变化，还要跑一遍 `ScadaAssetValidation`（1260 行）的全部校验；
- * 塞进这一轮会让 review 无法只验证「删除」这一件事。回收站（`archived`）是纯读取、
- * 不碰那份校验，所以它与删除同轮落地 —— 前端删完就要能看见自己在回收站里。
+ * ## 图元三条为什么能成一组
  *
- * 同理没做 `symbolsOnly` 那一支（Kotlin 的 `DELETE /symbols` / `POST /symbols/delete`）：
- * 它与本端点的差别在**入参与锁**（不要租户上下文、返回图元快照），
- * 不是同一个请求能走到的地方。所以 `authorizeSymbolWrite()`（`:175`，文案
- * 「需要图元菜单权限」）与 `symbolState()` 这一轮**都没有** TS 对应物 ——
- * 写了但没人调用等于给下一个改这块的人一个假的「已经搬过」的信号。
+ * 它们共用一句话：**「这次写入的都是图元，就不要租户上下文」**。具体是三条：
  *
- * ## 与 Kotlin 的两处有意偏离
+ * 1. 权限走 `authorizeSymbolWrite()`（三个等价码之一，文案「需要图元菜单权限」），
+ *    不要 `tenant()`；
+ * 2. 锁只有 `iot.scada:symbols` 一把（`lockedState()` 的租户锁与
+ *    `ensureStateRow()` 都不参与）—— 图元写入不推进任何租户的 `iot_scada_state.revision`；
+ * 3. 响应是**图元快照**（`assets.filter { it.kind == "SYMBOL" }`），不是租户全量状态。
+ *
+ * 反过来，`POST /restore-resource` 的非图元支要判「同标识占用」「画面 500 上限」
+ * 「`REQUIRED_KINDS` 八种」「把恢复的画面补回 `layout`」，与这三条只共享入参形状。
+ *
+ * ## 与 Kotlin 的有意偏离
  *
  * 1. **聚合锁分方言**：SQLite 上什么都不做，与
  *    `AssemblySqlDialect.kt:57` 的 `if (!sqlite)` 一致（桌面宿主是单连接单实例）。
  * 2. **`content` 的 JSON 序列化在数字形态上可能与 Jackson 不同**
  *    （Jackson 保留 `1.0`，`JSON.stringify` 给 `1`）。影响只落在 `content_snapshot`
  *    的字节与 `digest` 上，不影响任何判定 —— 台账已记账。
+ * 3. **图元支不调 `validateDevice()`**：Kotlin 的 `saveResource` / `restoreResource`
+ *    在 `validateResource("SYMBOL", …)` 之后还会走一句 `validateDevice(connection, content)`，
+ *    而它只在 `content.source == "DEVICE"` 时才查 `iot_device` / `iot_node`。
+ *    那两张表属于 `iot-device` 包，本包没有它们的实体。图元定义里没有 `source`
+ *    这个键（`validateSymbolContent` 也不读它），所以前端产不出这种内容；
+ *    真要构造一个 `{"source":"DEVICE"}` 的图元，在 TS 上能存进库、在 Kotlin 上会
+ *    400/403 —— 这是本轮唯一的**放宽**方向差异，随 `PUT /resource` 那一轮补齐。
+ * 4. **图元支不调 `Guard.requireIntactBlocking()`**：不是漏搬。那一句的判据是
+ *    `scoped.all { it.kind == "SYMBOL" } → return emptyList()`（`ScadaReferenceGuard.kt:44`），
+ *    而图元写入的 `scope` 恰好只圈住本次那条 `SYMBOL`，所以它在图元上**恒为空**。
+ *    调用它只会把整库序列化一遍再丢掉结果。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
@@ -60,7 +84,19 @@ import {
   type ScadaAssetVersion,
   type ScadaAssetView,
   type ScadaResourceDelete,
+  type ScadaResourceRestore,
+  type ScadaResourceSave,
 } from '../shared/index.ts'
+import {
+  deepEqual,
+  isRecord,
+  normalizedSnapshot,
+  requireWritableSymbolCode,
+  validateHeader,
+  validateSize,
+  validateSymbolContent,
+  validateSymbolSnapshot,
+} from './asset-validation.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
 
@@ -72,6 +108,18 @@ const ENGINEERING_PERMISSION = 'scada:engineering:access'
 const CUSTOM_SYMBOL_PREFIX = 'custom_'
 /** 图元目录的聚合锁键（Kotlin `lockAggregate("iot.scada:symbols")`）。 */
 const SYMBOL_LOCK_KEY = 'iot.scada:symbols'
+
+/**
+ * 全局图元目录的条数上限（Kotlin `maximum = 1000` 的图元那一支）。
+ *
+ * 1000 的构成写在 Kotlin 注释里：内置图库 578 条（批 1 254 + 批 2/3/4 各 108）
+ * 随迁移种入，余下 422 留给项目图元。这个数字同时被**保存**与**恢复**两条路径用，
+ * 所以提成常量：两处各写一次 `1000` 会让「调上限」变成改两行、且很容易只改一行。
+ */
+const SYMBOL_MAXIMUM = 1000
+
+/** `Number.MAX_SAFE_INTEGER` —— `assetVersion.revision` 的上界（Kotlin `9007199254740991.0`）。 */
+const MAX_SAFE_INTEGER = 9007199254740991
 
 const utf8 = new TextEncoder()
 
@@ -334,16 +382,206 @@ export class ScadaAssetService {
   }
 
   /**
+   * 保存一个图元（`PUT /symbols`；Kotlin `saveSymbol()` → `saveResource()` 的图元支）。
+   *
+   * ## 六步的次序都是语义
+   *
+   * | 步 | 判据 | 换了次序会怎样 |
+   * | --- | --- | --- |
+   * | 1 | `kind !== 'SYMBOL'` → 400 `图元入口只接受 SYMBOL` | 把它放在权限之后，无权限的人就能靠错误码探出「这条端点接受哪些 kind」 |
+   * | 2 | `authorizeSymbolWrite()` → 403 `需要图元菜单权限` | 同上：参数校验先跑会让「有没有权限」变成可探测的 |
+   * | 3 | `requireWritableSymbolCode()` → 400 内置图元只读 | 放在事务里会让一次必然失败的写入先取锁，挡住别人 |
+   * | 4 | `validateHeader` → `validateSymbolContent` → `validateSize` | 形状先于内容先于体积：一句「超过 4 MiB」但标识也非法时，用户先该改标识 |
+   * | 5 | 事务：锁 → 读图元快照 → `validateIdentity` → 配额 | `validateIdentity` 要在**锁内**的快照上判，否则两个并发新建能各看到一个「没有同标识」的世界 |
+   * | 6 | 快照校验 → 落库/短路 | 见下 |
+   *
+   * ## 「内容没变」短路
+   *
+   * Kotlin 在 `persist()` 之前先比一次 `existing.name == input.name && existing.content == input.content`：
+   * 相等就**不落库、不记历史、不推进修订**，但仍然要过 `validateSnapshots()`
+   * ——「每次提交都过同一道关」，否则一个坏快照能靠「重复提交同一份内容」逃过校验。
+   *
+   * 返回**只有图元**（Kotlin `saveResource(input).assets.filter { it.kind == "SYMBOL" }`）：
+   * 图元库页面拿这份列表直接替换本地目录，带上租户的图纸与变量会让它误以为
+   * 那些也是图元。
+   */
+  async saveSymbol(
+    context: HttpContext,
+    input: ScadaResourceSave,
+  ): Promise<readonly ScadaAssetView[]> {
+    if (input.kind !== 'SYMBOL') {
+      throw platformError('validation', '图元入口只接受 SYMBOL')
+    }
+    authorizeSymbolAccess(context, '需要图元菜单权限')
+    requireWritableSymbolCode(input.code)
+    validateHeader(input.code, input.name, input.kind)
+    await validateSymbolContent(input.content)
+    validateSize(input.content)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+      const previous = await this.readSymbolsState(session)
+      const existing = validateIdentity(previous.assets, input)
+      // 配额只在**新建**时判（Kotlin `if (existing == null)`）：改写一条已有的图元
+      // 不会让条数变多，而把它一起挡住会让「目录满了之后连改名都不行」。
+      if (existing === null && previous.assets.length >= SYMBOL_MAXIMUM) {
+        throw platformError('validation', '全局目录最多保存 1000 个图库图元')
+      }
+      // 图元支跳过 `Guard.requireIntactBlocking()`：它的判据在图元上恒为空
+      // （见文件头偏离第 4 条），调用它只是把整库序列化一遍。
+      if (existing !== null && existing.name === input.name
+        && deepEqual(existing.content, input.content)) {
+        await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+        return (await this.symbolSaveState(context, session, previous.assets))
+          .assets.filter(isSymbol)
+      }
+      // `tenant_id` 由调用方给：图元记 0（全局目录），与 Kotlin
+      // `if (input.kind == "SYMBOL") 0L else tenant()` 的前半句一致。
+      // 做成入参而不是在 `persist` 里读 `kind`：非图元支随 `PUT /resource` 落地时，
+      // 它要在**那里**取租户上下文，取不到就 403 —— 那件事不该藏在写库助手里面。
+      const saved = await this.persist(session, input, existing, 0, operatorId)
+      const symbols = replacingAsset(previous.assets, saved)
+      return (await this.symbolSaveState(context, session, symbols)).assets.filter(isSymbol)
+    })
+  }
+
+  /**
+   * 归档一个图元（`POST /symbols/delete`；Kotlin `deleteResource(input, symbolsOnly = true)`）。
+   *
+   * 与 {@link ScadaAssetService.deleteResource} 的差别只有三处，全是「不要租户」的直接后果：
+   *
+   * 1. **锁只有图元那一把**：`iot.scada:symbols`。租户锁与 `ensureStateRow()` 都不参与
+   *    —— 删图元不该推进任何租户的聚合修订（`advance()` 在这一支不调用）。
+   * 2. **引用候选集是**全库（`allLiveAssets()`）：任何租户的图纸都可能按 code 引用它。
+   *    报错只给条数（`${n} 项`）—— 全库的资产名会把别的租户的业务命名漏出去。
+   * 3. **返回图元快照**而不是租户状态。
+   *
+   * 三处判定照抄且**不合并**：`kind != 'SYMBOL'` 的 404（这一支的快照里只有图元，
+   * 所以实际只可能是「这个 id 不在图元目录里」）、`requireWritableSymbolCode`
+   * （内置图元只读）、`requireRevision`（乐观锁）。次序是：找不到 → 只读 → 修订
+   * —— 修订比对放在只读之后，是因为「内置图元」是比「你拿的是旧版本」更根本的错误。
+   */
+  async deleteSymbol(
+    context: HttpContext,
+    input: ScadaResourceDelete,
+  ): Promise<readonly ScadaAssetView[]> {
+    authorizeSymbolAccess(context, '需要图元菜单权限')
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+      const previous = await this.readSymbolsState(session)
+      const existing = previous.assets.find((asset) => asset.id === input.id)
+      if (existing === undefined) {
+        throw platformError('notFound', '资产不存在')
+      }
+      // Kotlin 那句是共享函数里的 `if (existing.kind == "SYMBOL") requireWritableSymbolCode(...)`：
+      // 这一支的快照只含图元，所以条件恒真，直接调。
+      requireWritableSymbolCode(existing.code)
+      requireRevision(input.expectedRevision, existing.revision)
+      const candidates = await this.repository.allLiveAssets(session)
+      const users = candidates.filter(
+        (asset) => asset.id !== existing.id && references(asset, existing),
+      )
+      if (users.length > 0) {
+        throw platformError('conflict', `资产仍被引用：${users.length} 项`)
+      }
+      // `tenantId` 传 0：图元不属于任何业务租户，历史行的 `tenant_id` 记 0
+      // （Kotlin `if (kind == "SYMBOL") 0L else tenant()`，这一支恒为前者）。
+      await this.archive(session, existing, 0, operatorId)
+      // 归档之后重读目录（Kotlin `symbolState(connection)`）：返回给前端的必须是
+      // 删完之后的那一份，不能靠「在本地的旧数组里剔一条」—— 免得漏掉别人刚种的图元。
+      const state = await this.readSymbolsState(session)
+      return state.assets
+    })
+  }
+
+  /**
+   * 恢复一个归档的图元（`POST /symbols/restore`；Kotlin `restoreResource(input, symbolsOnly = true)`）。
+   *
+   * 八步，每一步的**代价**都不同，所以次序不能换：
+   *
+   * | 步 | 判据 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | 权限 | 先于一切（同删除） |
+   * | 2 | `id` 必须是 int64 → 400 `资产标识无效` | 先于事务：一个坏 id 不该先 `BEGIN` 再回滚 |
+   * | 3 | 锁图元目录 → 读图元快照 | 后续所有判定都基于这一份快照 |
+   * | 4 | 归档行取不到 → 404 `已归档的资产不存在` | 这一句**不区分**「没有这行」「不是图元」「已被别人恢复」，合成一个回答是为了不给探测口 |
+   * | 5 | 内置图元只读 → 修订比对 | 同删除（只读优先于乐观锁） |
+   * | 6 | 同标识已被占用 → 409 `资产标识已被占用，无法恢复：<code>` | 这一步必须在配额之前：占用了就根本不该走到配额判定 |
+   * | 7 | 配额 1000 → 内容校验 → 快照校验 → 头/体积 | 与保存同序，只是来源是**归档内容**而不是请求体 |
+   * | 8 | `restoreAsset()` + 记录一条 `UPDATE` 历史 | 历史行的修订是**归档后**的 `archived.revision + 1`，与资产行那句 `revision = revision + 1` 必然相等 |
+   *
+   * 第 6 步的判据在 Kotlin 里是
+   * `previous.assets.any { (archived.kind == "SCREEN" || it.kind != "SCREEN") && it.code == archived.code }`
+   * —— 那一串 `SCREEN` 分叉只在非图元支有意义（画面与画面可以同名，画面与非画面不行）。
+   * 这一支的 `archived.kind` 恒为 `SYMBOL`，条件退化成 `it.code == archived.code`，
+   * 所以这里直接写等值比较。
+   *
+   * `guard.requireIntactBlocking` 与保存一样跳过（恒为空，见文件头偏离第 4 条）。
+   */
+  async restoreSymbol(
+    context: HttpContext,
+    input: ScadaResourceRestore,
+  ): Promise<readonly ScadaAssetView[]> {
+    authorizeSymbolAccess(context, '需要图元菜单权限')
+    // Kotlin `input.id.toLongOrNull() ?: throw ValidationException("资产标识无效")`。
+    // 规范化后的十进制串（`+7` → `7`）才拿去查库 —— 与 `version()` 同一处置。
+    const id = requireInt64Text(input.id, '资产标识无效')
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
+      const previous = await this.readSymbolsState(session)
+      const archived = await this.repository.archivedAssetOf(session, true, null, id)
+      if (archived === null) {
+        throw platformError('notFound', '已归档的资产不存在')
+      }
+      requireWritableSymbolCode(archived.code)
+      requireRevision(input.expectedRevision, archived.revision)
+      if (previous.assets.some((asset) => asset.code === archived.code)) {
+        throw platformError('conflict', `资产标识已被占用，无法恢复：${archived.code}`)
+      }
+      if (previous.assets.length >= SYMBOL_MAXIMUM) {
+        throw platformError('validation', '全局目录最多保存 1000 个图库图元')
+      }
+      await validateSymbolContent(archived.content)
+      await this.validateSymbolSnapshots(session, archived.code, archived.name, archived.content)
+      validateHeader(archived.code, archived.name, archived.kind)
+      validateSize(archived.content)
+      await this.repository.restoreAsset(session, id)
+      await this.recordChange(session, {
+        assetId: id,
+        tenantId: 0,
+        code: archived.code,
+        name: archived.name,
+        kind: archived.kind,
+        action: 'UPDATE',
+        revision: String(BigInt(archived.revision || '0') + 1n),
+        operatorId,
+        json: JSON.stringify(archived.content),
+      })
+      const state = await this.readSymbolsState(session)
+      return state.assets
+    })
+  }
+
+  /**
    * 租户快照 `readState()`：状态行 + 非图元资产 + 全局图元目录。
    *
    * 两段拼接的顺序会进响应（前端按它渲染目录树），所以「非图元在前、图元在后」
    * 不是随意选择 —— 与 Kotlin 的 `rows(...) + readSymbols(...)` 同序。
    */
-  private async readState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+  private async readState(
+    session: AssetSession,
+    tenantId: number,
+    symbols?: readonly ScadaAssetView[],
+  ): Promise<ScadaAssetState> {
     const state = await this.repository.stateOf(session, tenantId)
     const assets = [
       ...await this.repository.assetsOf(session, tenantId),
-      ...await this.repository.symbols(session),
+      // 传了快照就不再回表（Kotlin `symbols ?: readSymbols(connection)`）：
+      // 保存路径刚在同一个事务里读过图元，再读一次纯属重复，而且两份可能不一致
+      // —— 事务内不会，但「同一份数据读两次」这种写法会让后来的人以为是两批。
+      ...(symbols ?? await this.repository.symbols(session)),
     ]
     return {
       initialized: state !== null,
@@ -371,6 +609,302 @@ export class ScadaAssetService {
   }
 
   /**
+   * 图元快照（`symbolState()`）：**不读状态行、不读租户资产**。
+   *
+   * 三个字段的取值就是 Kotlin 的 `ScadaAssetState(true, "0", symbols, emptyMap())`：
+   *
+   * - `initialized` 恒 `true`：图元目录没有「还没初始化」这个状态（内置图元随迁移
+   *   种入，目录永远是存在的）；
+   * - `revision` 恒 `"0"`：图元写入不推进任何租户的聚合修订，回一个假的递增会让
+   *   画布误以为「本租户的资产也变了」而去重拉 `/state`；
+   * - `layout` 恒 `{}`：布局是租户的，图元没有。
+   *
+   * 两个重载合成一个（Kotlin 有 `symbolState(connection)` 与 `symbolState(symbols)`）：
+   * 这里只保留「拿一份已有的图元列���拼状态」这一半，读库由调用方显式写
+   * `await this.symbolsState(session)`（内部走 `repository.symbols()`，那里带同标识冲突判定）。
+   */
+  private symbolsState(assets: readonly ScadaAssetView[]): ScadaAssetState {
+    return {
+      initialized: true,
+      revision: '0',
+      assets: [...assets],
+      layout: {},
+    }
+  }
+
+  /**
+   * 读库取图元目录再拼成状态（Kotlin `symbolState(connection)`）。
+   *
+   * `repository.symbols()` 会顺带判「全局同标识冲突」（真库里那条全局唯一索引是后加的，
+   * 加之前可能已种进重复行）—— 那条 409 的文案指向「运行迁移预检」，所以读路径也要过它。
+   *
+   * 不叫 `symbolsState(session)` 做成重载：同名同参的两个声明在 TS 里只能表达
+   * 「一个签名、一个实现」，而这两个是**真正不同的两件事**（一个拼、一个读库）。
+   */
+  private async readSymbolsState(session: AssetSession): Promise<ScadaAssetState> {
+    return this.symbolsState(await this.repository.symbols(session))
+  }
+
+  /**
+   * 图元写入后的返回状态（`symbolSaveState()`）。
+   *
+   * 两支的差别是**给谁看**：
+   *
+   * | 条件 | 返回 |
+   * | --- | --- |
+   * | 有租户上下文且是工程权限（`*:*` / `scada:engineering:access`） | 租户全量状态，图元用**事务里已有的那份快照**拼（`readState(session, tenantId, symbols)`，不回表重读） |
+   * | 其余 | 图元快照 |
+   *
+   * 为什么第一支要多读一遍租户资产：图元保存与工程视角的保存共用一条返回契约，
+   * 工程端拿到的必须是「整个资产库现在长什么样」。而图元那一支只取 `.assets`
+   * 里的 `SYMBOL`，所以两支对 `PUT /symbols` 的**响应**是同一份 —— 这一支的
+   * 价值在 `PUT /resource` 的返回（下一轮），保留它是因为它与 Kotlin 同形，
+   * 下一个人不必再猜「这里少了一个分支吗」。
+   */
+  private async symbolSaveState(
+    context: HttpContext,
+    session: AssetSession,
+    symbols: readonly ScadaAssetView[],
+  ): Promise<ScadaAssetState> {
+    const permissions = context.principal?.permissions ?? []
+    const engineering = permissions.includes(WILDCARD_PERMISSION)
+      || permissions.includes(ENGINEERING_PERMISSION)
+    const tenantId = visitTenantIdOf(context)
+    if (tenantId !== null && engineering) {
+      // 传了 `symbols` 就不再回表读图元（Kotlin `readState(connection, symbols = symbols)`）。
+      return this.readState(session, tenantId, symbols)
+    }
+    return this.symbolsState(symbols)
+  }
+
+  /**
+   * 写一条资产并返回落库后的快照（Kotlin `persist()`，`:1018`）。
+   *
+   * 快照校验在**这里**做而不是调用方：Kotlin 把 `validateSnapshots()` 放在 `persist()`
+   * 的第一行，于是「新建」与「改写」共用同一道关，而「内容没变」的短路分支要在
+   * 调用方单独补一次（两处都写了，注释互相指向）。
+   *
+   * 修订号：新建由库侧 `DEFAULT 1` 决定（这里回 `"1"` 是因为响应要立刻用），
+   * 改写走 `revision = revision + 1`（由仓库的 SQL 算，进程不参与）。
+   *
+   * `tenant_id` 是 `kind === "SYMBOL" ? 0 : tenant()` —— 图元是全局目录。
+   * 这一轮只有图元能走到这里，非图元支随 `PUT /resource` 落地。
+   */
+  private async persist(
+    session: AssetSession,
+    input: ScadaResourceSave,
+    existing: ScadaAssetView | null,
+    tenantId: number,
+    operatorId: number | null,
+  ): Promise<ScadaAssetView> {
+    await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+    const json = JSON.stringify(input.content)
+    if (existing === null) {
+      const id = legacyIdGenerator.next()
+      await this.repository.insertAsset(session, {
+        id,
+        tenantId,
+        code: input.code,
+        name: input.name,
+        kind: input.kind,
+        content: json,
+      })
+      await this.recordChange(session, {
+        assetId: id,
+        tenantId,
+        code: input.code,
+        name: input.name,
+        kind: input.kind,
+        action: 'CREATE',
+        // 新建的修订固定是 1（Kotlin `recordChange(..., "CREATE", 1, json)`），
+        // 与 `iot_scada_asset.revision` 的列默认值同一个数。
+        revision: '1',
+        operatorId,
+        json,
+      })
+      return {
+        id,
+        code: input.code,
+        name: input.name,
+        kind: input.kind,
+        revision: '1',
+        content: input.content,
+      }
+    }
+    await this.repository.updateAsset(session, {
+      id: existing.id,
+      name: input.name,
+      content: json,
+    })
+    // `code` / `kind` 写回的是**请求里的**值：`validateIdentity` 已经判过它们与
+    // 旧行相同，所以两者等价；写请求那一份是为了与 Kotlin 逐字对齐。
+    const revision = String(BigInt(existing.revision || '0') + 1n)
+    await this.recordChange(session, {
+      assetId: existing.id,
+      tenantId,
+      code: input.code,
+      name: input.name,
+      kind: input.kind,
+      action: 'UPDATE',
+      revision,
+      operatorId,
+      json,
+    })
+    return {
+      id: existing.id,
+      code: input.code,
+      name: input.name,
+      kind: input.kind,
+      revision,
+      content: input.content,
+    }
+  }
+
+  /**
+   * 图元快照校验（`validateSnapshots()` 的图元支，`ScadaAssetStore.kt:1164`）。
+   *
+   * 两件事：
+   *
+   * 1. **根图元不得自带 `assetVersion`**：根图元正要被写入，它的版本由这次写入决定，
+   *    带一个「我自己是第几版」等于让客户端声明身份。子快照可以带（它们引用的是
+   *    别处的真实版本）。
+   * 2. **每个子快照都要能对回库里某个真实版本**（`verifySnapshotVersion`）：
+   *    画面的图元快照是内联的整份定义，不核的话「引用了某个自定义图元、但内容
+   *    是手改的」会静默存进库，而运行期按内联内容渲染 —— 与目录里那一份不一致。
+   *
+   * 画面支（`kind === "SCREEN"`）不在这一轮：它要 `drawingSymbolSnapshots()` 逐个核，
+   * 而那条路径属于 `validateDrawingReferences`（`PUT /drawings`、`POST /pages`）。
+   * 这里不写一个「只有图元会走到」的 `switch`：等到写侧搬过来时它会自然出现。
+   */
+  private async validateSymbolSnapshots(
+    session: AssetSession,
+    code: string,
+    name: string,
+    content: Record<string, unknown>,
+  ): Promise<void> {
+    if (Object.hasOwn(content, 'assetVersion')) {
+      throw platformError('validation', '保存根图元不能携带自身 assetVersion')
+    }
+    // Kotlin `content + mapOf("code" to code, "name" to name)`：请求体里的
+    // `code` / `name` 覆盖内容里可能存在的同名字段（前端两个对话框字段不同步时会这样）。
+    const root: Record<string, unknown> = { ...content, code, name }
+    await validateSymbolSnapshot(root, async (snapshot) => {
+      // Kotlin `if (snapshot !== root)`：根图元不核自己（它正要被写入）。
+      // 引用比较而不是结构比较 —— `validateSymbolSnapshot` 把根对象原样回传，
+      // 建一个新对象会让「哪些是子快照」变得不可判。
+      if (snapshot !== root) {
+        await this.verifySnapshotVersion(session, snapshot)
+      }
+    })
+  }
+
+  /**
+   * 一份子快照必须对回库里某个真实版本（`verifySnapshotVersion()`，`:1186`）。
+   *
+   * 四条判定：
+   *
+   * 1. **内置图元（不带 `custom_`）不能声明 `assetVersion`**：它们的版本随迁移走，
+   *    客户端声明一个版本号就成了「伪造升级来源」。不带版本就直接放行 ——
+   *    内置图元按 code 就能定位，内容由画面带不带内联定义决定。
+   * 2. **`custom_` 图元必须带一个形状正确的版本**：键恰为 `{id, revision}`、
+   *    `id` 匹配 `[A-Za-z0-9_-]{1,80}`、`revision` 是 1…2^53-1 的整数。
+   *    上限取 `Number.MAX_SAFE_INTEGER` 而不是 int64 上限：这个数字是从 JSON
+   *    读出来的 double，超过 2^53 的整数在 JS 里已经不可信（Kotlin 同一句
+   *    `9007199254740991.0` 也是这个理由）。
+   * 3. **`id` 还要能当主键**（> 0）——「形状正确」与「能查到」是两件事。
+   * 4. **内容必须与那一版真实资产一致**（`normalizedSnapshot` 之后深比较）：
+   *    版本号对了但内容被改过，就是「客户端拿旧定义冒充版本」。
+   *
+   * 取数面是 {@link ScadaAssetRepository.symbolVersionOf}（先活行、后变更历史）。
+   */
+  private async verifySnapshotVersion(
+    session: AssetSession,
+    snapshot: Record<string, unknown>,
+  ): Promise<void> {
+    // `code` 一定存在且是字符串：`validateSymbolSnapshot` 在调用 `verify` 之前
+    // 已经判过 `code`（`图元快照缺少 code`）。
+    const code = String(snapshot.code)
+    if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
+      if (Object.hasOwn(snapshot, 'assetVersion')) {
+        throw platformError('validation', '内置图元不能声明资产版本')
+      }
+      return
+    }
+    const version = snapshot.assetVersion
+    const keys = isRecord(version) ? Object.keys(version) : []
+    const id = isRecord(version) ? version.id : undefined
+    const revision = isRecord(version) ? version.revision : undefined
+    if (
+      keys.length !== 2 || !keys.includes('id') || !keys.includes('revision')
+      || typeof id !== 'string' || !SNAPSHOT_ASSET_ID.test(id)
+      || typeof revision !== 'number' || !Number.isInteger(revision)
+      || revision < 1 || revision > MAX_SAFE_INTEGER
+    ) {
+      throw platformError('validation', '自定义图元快照需要真实的资产 id 和整数 revision')
+    }
+    const assetKey = requireInt64Text(id, `图元快照资产 id 无效：${code}`)
+    if (BigInt(assetKey) <= 0n) {
+      throw platformError('validation', `图元快照资产 id 无效：${code}`)
+    }
+    const stored = await this.repository.symbolVersionOf(session, assetKey, String(revision))
+    if (stored === null) {
+      throw platformError('validation', `图元快照版本不存在：${code}`)
+    }
+    const expected: Record<string, unknown> = { ...stored.content, code: stored.code, name: stored.name }
+    const { assetVersion: _dropped, ...actual } = snapshot
+    if (!deepEqual(normalizedSnapshot(expected), normalizedSnapshot(actual))) {
+      throw platformError('validation', `图元快照内容与真实资产版本不一致：${code}`)
+    }
+  }
+
+  /**
+   * 追加一条变更历史（Kotlin `recordChange()`，`:1056`）。
+   *
+   * `json` 是**已序列化**的内容：写入与历史共用同一份字节，所以摘要与字节数
+   * 必然与落库的 `content` 一致。让这个助手自己再 `JSON.stringify` 一次会让
+   * 「保存」与「历史」各自序列化 —— 键序一致时结果相同，不一致时审计就与事实
+   * 对不上，而这种差异在测试里几乎抓不到。
+   *
+   * `tenant_id` 由图元与非图元分叉（图元记 0），`operator_id` 取当前登录用户
+   * （后台运行没有登录态时留空）。
+   */
+  private async recordChange(
+    session: AssetSession,
+    row: {
+      readonly assetId: string
+      readonly tenantId: number
+      readonly code: string
+      readonly name: string
+      readonly kind: string
+      readonly action: string
+      readonly revision: string
+      readonly operatorId: number | null
+      readonly json: string
+    },
+  ): Promise<void> {
+    const bytes = utf8.encode(row.json)
+    // 摘要只对**内容**计算（不含名称），于是「改名」与「改内容」可以区分；
+    // 取前 16 位是因为这一列是 `VARCHAR(32)`，且它只用于两两对比同一份内容。
+    const digest = await sha256Hex(bytes)
+    await session.recordChange({
+      id: legacyIdGenerator.next(),
+      assetId: row.assetId,
+      // 图元恒记 0（调用方已经传了 0，这里再钉一次是 Kotlin 那一句的逐字照抄：
+      // `if (kind == "SYMBOL") 0L else tenant()`）。
+      tenantId: row.kind === 'SYMBOL' ? 0 : row.tenantId,
+      code: row.code,
+      name: row.name,
+      kind: row.kind,
+      action: row.action,
+      revision: row.revision,
+      operatorId: row.operatorId,
+      digest: digest.slice(0, 16),
+      contentBytes: bytes.length,
+      contentSnapshot: row.json,
+    })
+  }
+
+  /**
    * `archive()`：归档资产并追加一条 `DELETE` 变更历史。
    *
    * 两条语句必须同事务（由 {@link ScadaAssetRepository.transact} 保证）：
@@ -390,15 +924,9 @@ export class ScadaAssetService {
     operatorId: number | null,
   ): Promise<void> {
     await this.repository.archiveAsset(session, asset.id)
-    const json = JSON.stringify(asset.content)
-    const bytes = utf8.encode(json)
-    // 摘要只对**内容**计算（不含名称），于是「改名」与「改内容」可以区分；
-    // 取前 16 位是因为这一列是 `VARCHAR(32)`，且它只用于两两对比同一份内容。
-    const digest = await sha256Hex(bytes)
-    await session.recordChange({
-      id: legacyIdGenerator.next(),
+    await this.recordChange(session, {
       assetId: asset.id,
-      tenantId: asset.kind === 'SYMBOL' ? 0 : tenantId,
+      tenantId,
       code: asset.code,
       name: asset.name,
       kind: asset.kind,
@@ -407,11 +935,114 @@ export class ScadaAssetService {
       // 而这里算错的表现是「历史行的修订与资产行差一」。
       revision: String(BigInt(asset.revision || '0') + 1n),
       operatorId,
-      digest: digest.slice(0, 16),
-      contentBytes: bytes.length,
-      contentSnapshot: json,
+      json: JSON.stringify(asset.content),
     })
   }
+}
+
+/**
+ * 资产身份的三条判定（Kotlin `validateIdentity()`，`ScadaAssetStore.kt:756`）。
+ *
+ * 四个判据，四种不同的修法：
+ *
+ * | 判据 | 结果 | 用户该做什么 |
+ * | --- | --- | --- |
+ * | 给了 `id` 但快照里没有这一行 | 404 `资产不存在或不属于当前租户` | 目录过期了，重拉 |
+ * | 修订对不上 | 409 `资产已被其他成员修改，请保留草稿并重新加载` | 保留草稿、重载 |
+ * | `code` 或 `kind` 被改 | 400 `资产标识与类型不可修改；名称可以修改` | 改回标识（要换标识请新建） |
+ * | 同标识（且**不是**画面）已存在 | 409 `变量或函数标识已存在` | 换个标识 |
+ *
+ * 三处细节不是随手写的：
+ *
+ * 1. **`existing?.revision ?? '0'`**：新建时拿请求里的 `expectedRevision` 与 `"0"` 比
+ *    —— 新建的乐观锁基准是「空库」，前端传别的值说明它以为自己在改一条已有资产。
+ * 2. **`kind != "SCREEN"` 才查重**：画面允许与其他资产同标识（画面靠 `code` 找的是
+ *    `kind='SCREEN'` 那一行），而变量/函数/图元共用一张命名空间。
+ * 3. **`existing?.id` 参与排除**：改自己的名字不算「同标识已存在」。
+ */
+function validateIdentity(
+  assets: readonly ScadaAssetView[],
+  input: ScadaResourceSave,
+): ScadaAssetView | null {
+  const existing = input.id === undefined
+    ? null
+    : assets.find((asset) => asset.id === input.id) ?? null
+  if (input.id !== undefined && existing === null) {
+    throw platformError('notFound', '资产不存在或不属于当前租户')
+  }
+  requireRevision(input.expectedRevision, existing?.revision ?? '0')
+  if (existing !== null && (existing.code !== input.code || existing.kind !== input.kind)) {
+    throw platformError('validation', '资产标识与类型不可修改；名称可以修改')
+  }
+  const clash = assets.some(
+    (asset) => asset.id !== existing?.id && asset.kind !== 'SCREEN' && asset.code === input.code,
+  )
+  if (clash) {
+    throw platformError('conflict', '变量或函数标识已存在')
+  }
+  return existing
+}
+
+/**
+ * 用刚写入的快照替换同一标识的旧快照，并重新落位（Kotlin `List<ScadaAsset>.replacing()`，`:1253`）。
+ *
+ * 三件事，缺一件就会让「保存后的响应」与「回表读到的目录」次序不一致：
+ *
+ * 1. **先剔掉旧的同 id 行**：改名之后那一行要换位置，留着它会出现两条同 id 的图元；
+ * 2. **按 `name, id` 插进对应位置**：新建的图元必须**插进去**（不是追加），因为目录
+ *    是按名称排的，追加会让新图元跑到末尾，前端拿它重绘之后立刻又会跳回去；
+ * 3. **比较用 UTF-16 码元序**：Kotlin 的 `String.compareTo` 逐 `Char` 比，JS 的
+ *    `<`/`>` 逐 UTF-16 码元比 —— 两者**完全一致**。库里的 `ORDER BY name` 是另一种序
+ *    （PG 按 collation、SQLite 按字节），只在非 ASCII 名称上可能有差异（Kotlin 注释
+ *    里也这么写）。所以这里跟 Kotlin 一样用字符串序，而不是再查一次库。
+ *
+ * 不直接 `map` 原地替换：新建时 `saved.id` 在旧数组里根本不存在，`map` 会把新行
+ * 静默丢掉 —— 表现是「保存成功但目录里没有它」，直到下一次刷新才出现。
+ */
+function replacingAsset(
+  assets: readonly ScadaAssetView[],
+  saved: ScadaAssetView,
+): ScadaAssetView[] {
+  const rest = assets.filter((asset) => asset.id !== saved.id)
+  const order = int64Of(saved.id) ?? INT64_MAX
+  const index = rest.findIndex(
+    (asset) => asset.name > saved.name
+      || (asset.name === saved.name && (int64Of(asset.id) ?? INT64_MAX) > order),
+  )
+  if (index < 0) {
+    return [...rest, saved]
+  }
+  return [...rest.slice(0, index), saved, ...rest.slice(index)]
+}
+
+/** `Long.MAX_VALUE` —— `replacing` 里「id 不是数字」时的排序占位（Kotlin 同一个数）。 */
+const INT64_MAX = 9223372036854775807n
+
+/**
+ * `String.toLongOrNull()` 的非抛版本：能解析就回 `bigint`，否则 `null`。
+ *
+ * 与 `requireInt64Text()` 的判据相同，但**不抛** —— `replacing` 要拿它当排序键，
+ * 一个不是数字的 id 只是「排到最后」，不是请求错误。不复用那一个是因为它一抛就是
+ * 400，而排序键不该改变请求的结果。
+ */
+function int64Of(value: string): bigint | null {
+  const trimmed = value.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return null
+  }
+  try {
+    return BigInt(trimmed)
+  } catch {
+    return null
+  }
+}
+
+/** 快照里的图元标识（`Regex("[A-Za-z0-9_-]{1,80}")`）—— 比 `custom_*` 更宽，因为它可能是内置图元的 id 形态。 */
+const SNAPSHOT_ASSET_ID = /^[A-Za-z0-9_-]{1,80}$/
+
+/** `it.kind == "SYMBOL"` —— 三处过滤器共用。 */
+function isSymbol(asset: ScadaAssetView): boolean {
+  return asset.kind === 'SYMBOL'
 }
 
 /** `iot.scada:<tenant>` —— 每个租户一把聚合锁。 */
@@ -471,19 +1102,6 @@ function authorizeSymbolAccess(context: HttpContext, message: string): void {
     && !permissions.includes(SYMBOL_PERMISSION)
   ) {
     throw platformError('authorization', message)
-  }
-}
-
-/**
- * 内置图元的只读判定（Kotlin `requireWritableSymbolCode`）。
- *
- * 内置图元（不带 `custom_` 前缀的那些）是随迁移种入的只读图库：可以查看、引用、
- * 复制，但不允许原地改写或归档 —— 否则升级迁移的幂等判定就再也对不上了。
- * 用户要改就先「复制为项目图元」，那也是前端那条路径的文案所指。
- */
-function requireWritableSymbolCode(code: string): void {
-  if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
-    throw platformError('validation', '内置图库图元只读，请复制为项目图元后再修改')
   }
 }
 

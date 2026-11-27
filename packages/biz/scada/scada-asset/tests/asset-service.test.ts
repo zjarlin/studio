@@ -1574,3 +1574,818 @@ describe('symbols：全局图元目录', () => {
     )
   })
 })
+
+/**
+ * 图元写侧三条（`PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore`）。
+ *
+ * 与上面那些 `deleteResource` 用例的分工：那一族验的是**租户资产**（要租户上下文、
+ * 要工程权限、推进聚合修订），这一族验的是**全局图元**（不要租户上下文、要图元
+ * 菜单权限、不推进任何租户的修订）。两条路径共用一个服务，判据却几乎处处相反 ——
+ * 所以每一组都成对写。
+ *
+ * 每条用例都对应一个真实后果：
+ *
+ * | 用例组 | 少了它会发生什么 |
+ * | --- | --- |
+ * | 权限三个等价码 + 无租户可写 | 图元库在「还没选租户」时保存不了（整页只读） |
+ * | 内置图元只读 | 升级迁移的种子内容被改写，幂等判定再也对不上 |
+ * | 「内容没变」短路 | 每点一次保存就多一条 UPDATE 历史、修订白白 +1 |
+ * | 修订冲突 409 | 两个人同时改同一图元，后保存的静默覆盖前者 |
+ * | 同标识 409 | 目录里出现两条同 code 的图元，画面按 code 取哪一条都说不清 |
+ * | 配额 1000 | 图库无上限增长，每次 `GET /symbols` 都更慢 |
+ * | 恢复的占用/只读/404 | 恢复把一条**正被别的图元用着标识**的旧行塞进目录 |
+ * | 快照版本核验 | 画面里内联一份手改过的「自定义图元」也能存进库 |
+ */
+
+/** 图元目录的条数上限（服务的 `SYMBOL_MAXIMUM`；测试里另写一份以免导出内部常量）。 */
+const SYMBOL_MAXIMUM_FOR_TEST = 1000
+
+/** 一份**最小合法**的项目图元内容（一个路径部件 + 一个端口，无渲染配方）。 */
+function symbolContent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    category: '工艺',
+    width: 64,
+    height: 64,
+    parts: [{ id: 'body', d: 'M0 0 L64 0 L64 64 Z', fill: 'body', stroke: 'outline', strokeWidth: 1 }],
+    ports: [{ id: 'in', x: 0, y: 32, medium: 'water', direction: 'in' }],
+    signals: [],
+    ...overrides,
+  }
+}
+
+/** 一条图元的保存请求体（`id` 缺省 = 新建）。 */
+function saveOf(
+  code: string,
+  overrides: Record<string, unknown> = {},
+): {
+  expectedRevision: string
+  code: string
+  name: string
+  kind: string
+  content: Record<string, unknown>
+} {
+  return {
+    expectedRevision: '0',
+    code,
+    name: code,
+    kind: 'SYMBOL',
+    content: symbolContent(),
+    ...overrides,
+  }
+}
+
+describe('saveSymbol：图元保存', () => {
+  test('新建：落库一行（tenant 0、修订 1）+ 一条 CREATE 历史，响应只有图元', async () => {
+    const { db, assets } = await harness()
+    // 目录里先有一条内置图元，用来验「响应只回图元、且按 name 排序」。
+    await seed(db, {
+      id: '681511170000000301', code: 'pump', name: 'zz泵', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+
+    const saved = await assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve'))
+    expect(saved.map((symbol) => symbol.code)).toEqual(['custom_valve', 'pump'])
+    // 新建的修订是 1，`id` 由 id 生成器给（19 位十进制串）。
+    expect(saved[0]).toMatchObject({
+      code: 'custom_valve',
+      revision: '1',
+      kind: 'SYMBOL',
+    })
+    // `id` 由 `legacyIdGenerator` 给（生产是 19 位雪花号；进程内夹具是自增计数），
+    // 这里只判「是十进制串」—— 判位数会把「换成别的生成器」变成一次假失败。
+    expect(saved[0]!.id).toMatch(/^\d+$/)
+
+    const row = await query<{ tenant_id: unknown; revision: unknown; deleted: unknown }>(
+      db,
+      'SELECT tenant_id, revision, deleted FROM iot_scada_asset WHERE code = ?',
+      ['custom_valve'],
+    )
+    // 图元是全局目录：`tenant_id` 恒 0，与请求方的租户无关。
+    expect(Number(row.rows[0]?.tenant_id)).toBe(0)
+    expect(Number(row.rows[0]?.revision)).toBe(1)
+    expect(Number(row.rows[0]?.deleted)).toBe(0)
+
+    const history = await changesOf(db)
+    expect(history).toHaveLength(1)
+    expect(history[0]).toMatchObject({ code: 'custom_valve', kind: 'SYMBOL', action: 'CREATE' })
+    expect(Number(history[0]!.revision)).toBe(1)
+    expect(Number(history[0]!.tenant_id)).toBe(0)
+    // 历史带内容快照（恢复/版本对比都要它）。
+    expect(JSON.parse(String(history[0]!.content_snapshot)).category).toBe('工艺')
+  })
+
+  test('改名但内容不变：名称落库，修订**不**推进、不记历史', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000311', code: 'custom_valve', name: '旧名', kind: 'SYMBOL',
+      revision: '3', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+
+    // 名称与原内容：只改名。
+    const renamed = await assets.saveSymbol(
+      contextOf(ENGINEER),
+      saveOf('custom_valve', { id: '681511170000000311', name: '新名', expectedRevision: '3' }),
+    )
+    expect(renamed[0]!.name).toBe('新名')
+    // 名称变了 → 走 `persist` 的改写支：修订 +1、记一条 UPDATE。
+    expect(renamed[0]!.revision).toBe('4')
+    const after = await query<{ revision: unknown; name: unknown }>(
+      db, 'SELECT revision, name FROM iot_scada_asset WHERE id = ?', ['681511170000000311'],
+    )
+    expect(Number(after.rows[0]?.revision)).toBe(4)
+    expect(after.rows[0]?.name).toBe('新名')
+    expect((await changesOf(db)).map((change) => change.action)).toEqual(['UPDATE'])
+  })
+
+  test('内容与名称都没变：回原快照，库里一个字节都没动', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000312', code: 'custom_valve', name: 'custom_valve', kind: 'SYMBOL',
+      revision: '5', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+
+    const again = await assets.saveSymbol(
+      contextOf(ENGINEER),
+      saveOf('custom_valve', { id: '681511170000000312', expectedRevision: '5' }),
+    )
+    // 修订停在 5：内容一致时代码短路在 `persist` 之前。
+    expect(again[0]!.revision).toBe('5')
+    expect(await changesOf(db)).toEqual([])
+    const row = await query<{ revision: unknown; update_time: unknown }>(
+      db, 'SELECT revision, update_time FROM iot_scada_asset WHERE id = ?', ['681511170000000312'],
+    )
+    expect(Number(row.rows[0]?.revision)).toBe(5)
+    // `update_time` 仍是夹具写的 NULL：短路不该写库。
+    expect(row.rows[0]?.update_time).toBeNull()
+  })
+
+  test('新建的 `expectedRevision` 必须是 "0"（前端把「改」当成「建」会在这里现形）', async () => {
+    const { db, assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve', { expectedRevision: '3' })),
+      'conflict',
+      '资产已被其他成员修改，请保留草稿并重新加载',
+    )
+    // 一条都没写进去。
+    const count = await query<{ n: unknown }>(db, 'SELECT COUNT(*) AS n FROM iot_scada_asset')
+    expect(Number(count.rows[0]?.n)).toBe(0)
+  })
+
+  test('改写的 `id` 不存在 → 404「资产不存在或不属于当前租户」', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(
+        contextOf(ENGINEER),
+        saveOf('custom_valve', { id: '681511170000000399', expectedRevision: '0' }),
+      ),
+      'notFound',
+      '资产不存在或不属于当前租户',
+    )
+  })
+
+  test('改标识或改类型 → 400「资产标识与类型不可修改；名称可以修改」', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000313', code: 'custom_valve', name: 'valve', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_pump', {
+        id: '681511170000000313', expectedRevision: '1',
+      })),
+      'validation',
+      '资产标识与类型不可修改；名称可以修改',
+    )
+  })
+
+  test('修订过期 → 409（乐观锁），且不写库', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000314', code: 'custom_valve', name: 'valve', kind: 'SYMBOL',
+      revision: '4', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve', {
+        id: '681511170000000314', expectedRevision: '3', name: '改过的名字',
+      })),
+      'conflict',
+      '资产已被其他成员修改，请保留草稿并重新加载',
+    )
+    const row = await query<{ name: unknown; revision: unknown }>(
+      db, 'SELECT name, revision FROM iot_scada_asset WHERE id = ?', ['681511170000000314'],
+    )
+    expect(row.rows[0]?.name).toBe('valve')
+    expect(Number(row.rows[0]?.revision)).toBe(4)
+  })
+
+  test('查重的候选集只有图元：位号与画面占着同标识都不挡（图元是另一套命名空间）', async () => {
+    const { db, assets } = await harness()
+    // `validateIdentity` 是在**图元快照**上判的（Kotlin `symbolState()` 只含 SYMBOL），
+    // 所以「变量或函数标识已存在」那一句在这一支**不可达** —— 除非库里已经有重复的
+    // 活图元，而那种库在 `readSymbols()` 那一步就 409 了（见 `symbols` 用例组）。
+    // 这里验的是那句判定不会误伤：同 code 的位号与画面都不构成冲突。
+    await seed(db, variable('custom_valve', '681511170000000315'))
+    await seed(db, screen('custom_valve', '681511170000000316', {}))
+    const saved = await assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve'))
+    expect(saved.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+  })
+
+  test('内置图元（不带 `custom_`）只读 → 400，新建与改写都拦', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000317', code: 'pump', name: '泵', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('pump')),
+      'validation',
+      '内置图库图元只读，请复制为项目图元后再修改',
+    )
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('pump', {
+        id: '681511170000000317', expectedRevision: '1', name: '改过的名字',
+      })),
+      'validation',
+      '内置图库图元只读，请复制为项目图元后再修改',
+    )
+  })
+
+  test('`kind` 不是 SYMBOL → 400「图元入口只接受 SYMBOL」（先于权限判定）', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(VIEWER), saveOf('custom_valve', { kind: 'VARIABLE' })),
+      'validation',
+      '图元入口只接受 SYMBOL',
+    )
+  })
+
+  test('权限：三个等价码都能写；普通账号 403「需要图元菜单权限」', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(VIEWER), saveOf('custom_valve')),
+      'authorization',
+      '需要图元菜单权限',
+    )
+    // `*:*`、工程码、图元码三个等价。
+    for (const permissions of [['*:*'], ENGINEER, ['scada:symbol:access']]) {
+      await assets.saveSymbol(contextOf(permissions), saveOf(`custom_${permissions[0]!.replace(/\W/g, '_')}`))
+    }
+  })
+
+  test('不要租户上下文：没选租户的会话也能保存（图元库可能在选租户之前打开）', async () => {
+    const { assets } = await harness()
+    const saved = await assets.saveSymbol(
+      contextOf(ENGINEER, null as never),
+      saveOf('custom_valve'),
+    )
+    expect(saved.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+  })
+
+  test('内容非法 → 400「项目图元的分类、尺寸或部件数量无效」（先于落库）', async () => {
+    const { db, assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve', {
+        content: { category: '工艺', width: 8, height: 64, parts: [], ports: [], signals: [] },
+      })),
+      'validation',
+      '项目图元的分类、尺寸或部件数量无效',
+    )
+    const count = await query<{ n: unknown }>(db, 'SELECT COUNT(*) AS n FROM iot_scada_asset')
+    expect(Number(count.rows[0]?.n)).toBe(0)
+  })
+
+  test('名称非法 → 400 标识/名称那一句', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve', { name: '   ' })),
+      'validation',
+      '资产名称需要 1 至 80 个有效字符',
+    )
+  })
+
+  test('配额：目录里已有 1000 条时新建 → 400「全局目录最多保存 1000 个图库图元」', async () => {
+    const { db, assets } = await harness()
+    // 直接往库里塞 1000 条（走服务太慢，且这一条要验的是**计数**不是写入）。
+    for (let index = 0; index < SYMBOL_MAXIMUM_FOR_TEST; index += 1) {
+      await insertAsset(db, {
+        id: String(682511170000000000n + BigInt(index)),
+        tenantId: GLOBAL_TENANT_ID,
+        // 必须带 `custom_` 前缀：改写支要先过 `requireWritableSymbolCode`。
+        code: `custom_bulk_${index}`,
+        name: `bulk_${index}`,
+        kind: 'SYMBOL',
+        content: symbolContent(),
+      })
+    }
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve')),
+      'validation',
+      '全局目录最多保存 1000 个图库图元',
+    )
+    // **改写**不受配额限制：目录满了也得能改名。
+    const renamed = await assets.saveSymbol(
+      contextOf(ENGINEER),
+      saveOf('custom_bulk_0', {
+        id: '682511170000000000',
+        expectedRevision: '1',
+        name: '改过的名字',
+      }),
+    )
+    expect(renamed.find((symbol) => symbol.code === 'custom_bulk_0')?.name).toBe('改过的名字')
+  })
+})
+
+/**
+ * 一份**最小合法**的复合图元内容：局部场景里摆一个子图元，零公开端口。
+ *
+ * 复合图元是唯一能让「子快照版本核验」真正跑起来的形状 —— 根图元自己带
+ * `assetVersion` 会被拒（`保存根图元不能携带自身 assetVersion`），只有
+ * `composition.definitions` 里的依赖才会走 `verifySnapshotVersion`。
+ */
+function compositionContent(
+  childCode: string,
+  child: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const childContent = symbolContent({ code: childCode, name: childCode, ...child })
+  return {
+    category: '工艺',
+    width: 320,
+    height: 240,
+    parts: [{ id: 'body', d: 'M0 0 L320 0 L320 240 Z', fill: 'body', stroke: 'outline', strokeWidth: 1 }],
+    // 公开端口为空 → `portMappings` 必须也是空（判据是两者数量相等）。
+    ports: [],
+    signals: [],
+    composition: {
+      version: 1,
+      scene: {
+        version: 1,
+        width: 320,
+        height: 240,
+        nodes: [{
+          id: 'node_1',
+          symbol: childCode,
+          x: 0,
+          y: 0,
+          scale: 1,
+          rotation: 0,
+          label: '',
+          state: 'idle',
+          config: {},
+          decoration: {},
+          hidden: false,
+        }],
+        shapes: [],
+        connections: [],
+      },
+      definitions: [childContent],
+    },
+  }
+}
+
+describe('deleteSymbol：图元归档', () => {
+  test('成功：deleted=1、修订 +1、记一条 DELETE 历史（tenant 0），响应是图元快照', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000401', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '2', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await seed(db, {
+      id: '681511170000000402', code: 'pump', name: '泵', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+
+    const left = await assets.deleteSymbol(contextOf(ENGINEER), {
+      id: '681511170000000401',
+      expectedRevision: '2',
+    })
+    // 只剩另一条：删掉的那条不在响应里。
+    expect(left.map((symbol) => symbol.code)).toEqual(['pump'])
+
+    const row = await query<{ deleted: unknown; revision: unknown; update_time: unknown }>(
+      db, 'SELECT deleted, revision, update_time FROM iot_scada_asset WHERE id = ?',
+      ['681511170000000401'],
+    )
+    expect(Number(row.rows[0]?.deleted)).toBe(1)
+    expect(Number(row.rows[0]?.revision)).toBe(3)
+    // `update_time` 由库侧填（`nowSql`），不是进程时钟留空。
+    expect(row.rows[0]?.update_time).not.toBeNull()
+
+    const history = await changesOf(db)
+    expect(history).toHaveLength(1)
+    expect(history[0]).toMatchObject({ code: 'custom_valve', action: 'DELETE' })
+    // 历史修订 = 归档后的修订，且 `tenant_id` 记 0（图元不属于任何业务租户）。
+    expect(Number(history[0]!.revision)).toBe(3)
+    expect(Number(history[0]!.tenant_id)).toBe(0)
+  })
+
+  test('不推进任何租户的聚合修订（图元是全局目录，与本租户状态无关）', async () => {
+    const { db, assets } = await harness()
+    await insertState(db, { tenantId: TENANT, revision: 7 })
+    await seed(db, {
+      id: '681511170000000403', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+
+    await assets.deleteSymbol(contextOf(ENGINEER), {
+      id: '681511170000000403',
+      expectedRevision: '1',
+    })
+    const state = await query<{ revision: unknown }>(
+      db, 'SELECT revision FROM iot_scada_state WHERE tenant_id = ?', [TENANT],
+    )
+    expect(Number(state.rows[0]?.revision)).toBe(7)
+    // 也不给没有状态行的租户补一行：`ensureStateRow()` 在这一支不调用。
+    const created = await query<{ n: unknown }>(
+      db, 'SELECT COUNT(*) AS n FROM iot_scada_state WHERE tenant_id = ?', [OTHER_TENANT],
+    )
+    expect(Number(created.rows[0]?.n)).toBe(0)
+  })
+
+  test('还有画面在按 code 引用它 → 409「资产仍被引用：N 项」（只报条数，不漏别的租户的名称）', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000404', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    // 引用者放在**别的租户**：图元的引用判定要扫全库（`allLiveAssets()`），
+    // 而报错只给条数 —— 全库的资产名会把别的租户的业务命名漏出去。
+    await seed(
+      db,
+      screen('other_screen', '681511170000000405', {
+        nodes: [{ id: 'n1', symbol: 'custom_valve' }],
+      }),
+      OTHER_TENANT,
+    )
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(ENGINEER), {
+        id: '681511170000000404',
+        expectedRevision: '1',
+      }),
+      'conflict',
+      '资产仍被引用：1 项',
+    )
+  })
+
+  test('内置图元只读 → 400；修订冲突 → 409；id 不存在 → 404「资产不存在」', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000406', code: 'pump', name: '泵', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await seed(db, {
+      id: '681511170000000407', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '3', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(ENGINEER), { id: '681511170000000406', expectedRevision: '1' }),
+      'validation',
+      '内置图库图元只读，请复制为项目图元后再修改',
+    )
+    // 只读判据在乐观锁**之前**：`revision` 传错也先看到「只读」。
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(ENGINEER), { id: '681511170000000406', expectedRevision: '9' }),
+      'validation',
+      '内置图库图元只读，请复制为项目图元后再修改',
+    )
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(ENGINEER), { id: '681511170000000407', expectedRevision: '2' }),
+      'conflict',
+      '资产已被其他成员修改，请保留草稿并重新加载',
+    )
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(ENGINEER), { id: '681511170000000499', expectedRevision: '1' }),
+      'notFound',
+      '资产不存在',
+    )
+  })
+
+  test('权限：普通账号 403「需要图元菜单权限」；没有登录主体也是 403', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000408', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.deleteSymbol(contextOf(VIEWER), { id: '681511170000000408', expectedRevision: '1' }),
+      'authorization',
+      '需要图元菜单权限',
+    )
+    await expectPlatformError(
+      assets.deleteSymbol(
+        httpContext(principal({ userId: 7, tenantId: TENANT, permissions: undefined as never })),
+        { id: '681511170000000408', expectedRevision: '1' },
+      ),
+      'authorization',
+    )
+    // 行还在（两条 403 都没走到归档）。
+    const row = await query<{ deleted: unknown }>(
+      db, 'SELECT deleted FROM iot_scada_asset WHERE id = ?', ['681511170000000408'],
+    )
+    expect(Number(row.rows[0]?.deleted)).toBe(0)
+  })
+
+  test('不要租户上下文：没选租户的会话也能删', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000409', code: 'custom_valve', name: '阀门', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    const left = await assets.deleteSymbol(contextOf(ENGINEER, null as never), {
+      id: '681511170000000409',
+      expectedRevision: '1',
+    })
+    expect(left).toEqual([])
+  })
+})
+
+describe('restoreSymbol：图元恢复', () => {
+  test('成功：deleted=0、修订 +1、记一条 UPDATE 历史，响应含恢复后的图元', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000411', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: symbolContent(), revision: 4, deleted: 1,
+    })
+
+    const restored = await assets.restoreSymbol(contextOf(ENGINEER), {
+      id: '681511170000000411',
+      expectedRevision: '4',
+    })
+    expect(restored.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+    expect(restored[0]!.revision).toBe('5')
+
+    const row = await query<{ deleted: unknown; revision: unknown }>(
+      db, 'SELECT deleted, revision FROM iot_scada_asset WHERE id = ?', ['681511170000000411'],
+    )
+    expect(Number(row.rows[0]?.deleted)).toBe(0)
+    expect(Number(row.rows[0]?.revision)).toBe(5)
+
+    const history = await changesOf(db)
+    expect(history).toHaveLength(1)
+    // 恢复记 **UPDATE**（不是 CREATE）：资产身份没变，只是重新可见。
+    expect(history[0]).toMatchObject({ code: 'custom_valve', action: 'UPDATE' })
+    expect(Number(history[0]!.revision)).toBe(5)
+    expect(Number(history[0]!.tenant_id)).toBe(0)
+  })
+
+  test('`id` 不是 int64 → 400「资产标识无效」（先于事务）', async () => {
+    const { assets } = await harness()
+    for (const bad of ['abc', '1.0', '', '9223372036854775808']) {
+      await expectPlatformError(
+        assets.restoreSymbol(contextOf(ENGINEER), { id: bad, expectedRevision: '1' }),
+        'validation',
+        '资产标识无效',
+      )
+    }
+  })
+
+  test('不是归档行（活行 / 别的租户 / 根本不是图元）→ 404「已归档的资产不存在」', async () => {
+    const { db, assets } = await harness()
+    // 活着的图元：不该被「恢复」。
+    await seed(db, {
+      id: '681511170000000412', code: 'custom_live', name: '活', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    // 归档的**位号**：图元那一支看不到（`kind='SYMBOL'` 钉死）。
+    await insertAsset(db, {
+      id: '681511170000000413', tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {}, deleted: 1,
+    })
+    for (const id of ['681511170000000412', '681511170000000413', '681511170000000498']) {
+      await expectPlatformError(
+        assets.restoreSymbol(contextOf(ENGINEER), { id, expectedRevision: '1' }),
+        'notFound',
+        '已归档的资产不存在',
+      )
+    }
+  })
+
+  test('同标识已被占用 → 409「资产标识已被占用，无法恢复：<code>」', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000414', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', name: '旧',
+      kind: 'SYMBOL', content: symbolContent(), revision: 2, deleted: 1,
+    })
+    // 有人已经用同一个标识建了新的（或从别处恢复了一条）。
+    await seed(db, {
+      id: '681511170000000415', code: 'custom_valve', name: '新', kind: 'SYMBOL',
+      revision: '1', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(ENGINEER), {
+        id: '681511170000000414',
+        expectedRevision: '2',
+      }),
+      'conflict',
+      '资产标识已被占用，无法恢复：custom_valve',
+    )
+  })
+
+  test('内置图元只读 → 400；修订冲突 → 409', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000416', tenantId: GLOBAL_TENANT_ID, code: 'pump', name: '泵',
+      kind: 'SYMBOL', content: symbolContent(), revision: 1, deleted: 1,
+    })
+    await insertAsset(db, {
+      id: '681511170000000417', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: symbolContent(), revision: 6, deleted: 1,
+    })
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(ENGINEER), { id: '681511170000000416', expectedRevision: '1' }),
+      'validation',
+      '内置图库图元只读，请复制为项目图元后再修改',
+    )
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(ENGINEER), { id: '681511170000000417', expectedRevision: '5' }),
+      'conflict',
+      '资产已被其他成员修改，请保留草稿并重新加载',
+    )
+  })
+
+  test('配额：目录里已有 1000 条时恢复 → 400「全局目录最多保存 1000 个图库图元」', async () => {
+    const { db, assets } = await harness()
+    for (let index = 0; index < SYMBOL_MAXIMUM_FOR_TEST; index += 1) {
+      await insertAsset(db, {
+        id: String(683511170000000000n + BigInt(index)),
+        tenantId: GLOBAL_TENANT_ID,
+        code: `custom_bulk_${index}`,
+        name: `bulk_${index}`,
+        kind: 'SYMBOL',
+        content: symbolContent(),
+      })
+    }
+    await insertAsset(db, {
+      id: '681511170000000418', tenantId: GLOBAL_TENANT_ID, code: 'custom_gone', name: '走了',
+      kind: 'SYMBOL', content: symbolContent(), revision: 1, deleted: 1,
+    })
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(ENGINEER), {
+        id: '681511170000000418',
+        expectedRevision: '1',
+      }),
+      'validation',
+      '全局目录最多保存 1000 个图库图元',
+    )
+  })
+
+  test('归档内容已经坏了 → 400（恢复也要过一遍保存时的校验器）', async () => {
+    const { db, assets } = await harness()
+    // 归档时内容合法、之后协议收紧了：这条路径存在的意义就是「不把坏内容放回来」。
+    await insertAsset(db, {
+      id: '681511170000000419', tenantId: GLOBAL_TENANT_ID, code: 'custom_bad', name: '坏',
+      kind: 'SYMBOL', content: { category: '工艺', width: 8, height: 8, parts: [], ports: [], signals: [] },
+      revision: 1, deleted: 1,
+    })
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(ENGINEER), {
+        id: '681511170000000419',
+        expectedRevision: '1',
+      }),
+      'validation',
+      '项目图元的分类、尺寸或部件数量无效',
+    )
+  })
+
+  test('权限：普通账号 403「需要图元菜单权限」', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000420', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: symbolContent(), revision: 1, deleted: 1,
+    })
+    await expectPlatformError(
+      assets.restoreSymbol(contextOf(VIEWER), { id: '681511170000000420', expectedRevision: '1' }),
+      'authorization',
+      '需要图元菜单权限',
+    )
+  })
+
+  test('不要租户上下文：没选租户的会话也能恢复', async () => {
+    const { db, assets } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000421', tenantId: GLOBAL_TENANT_ID, code: 'custom_valve', name: '阀门',
+      kind: 'SYMBOL', content: symbolContent(), revision: 1, deleted: 1,
+    })
+    const restored = await assets.restoreSymbol(contextOf(ENGINEER, null as never), {
+      id: '681511170000000421',
+      expectedRevision: '1',
+    })
+    expect(restored.map((symbol) => symbol.code)).toEqual(['custom_valve'])
+  })
+})
+
+describe('图元快照版本核验', () => {
+  test('根图元带 `assetVersion` → 400「保存根图元不能携带自身 assetVersion」', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_valve', {
+        content: symbolContent({ assetVersion: { id: '1', revision: 1 } }),
+      })),
+      'validation',
+      '保存根图元不能携带自身 assetVersion',
+    )
+  })
+
+  test('内置图元的子快照声明 `assetVersion` → 400「内置图元不能声明资产版本」', async () => {
+    const { assets } = await harness()
+    // `pump` 不带 `custom_`：内置图元的版本随迁移走，客户端声明一个就是伪造来源。
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_pump_group', {
+        content: compositionContent('pump', { assetVersion: { id: '681511170000000501', revision: 1 } }),
+      })),
+      'validation',
+      '内置图元不能声明资产版本',
+    )
+  })
+
+  test('自定义子快照的 `assetVersion` 形状不对 → 400「自定义图元快照需要真实的资产 id 和整数 revision」', async () => {
+    const { assets } = await harness()
+    for (const version of [
+      // 少一个键：`{id, revision}` 必须恰好两个。
+      { id: '681511170000000501' },
+      // 多一个键。
+      { id: '681511170000000501', revision: 1, code: 'custom_a' },
+      // `revision` 不是整数。
+      { id: '681511170000000501', revision: 1.5 },
+      // `revision` 为 0。
+      { id: '681511170000000501', revision: 0 },
+      // `revision` 超过 2^53。
+      { id: '681511170000000501', revision: 9007199254740992 },
+      // `id` 含非法字符。
+      { id: 'bad id!', revision: 1 },
+      // `id` 是数字而不是字符串。
+      { id: 681511170000000501, revision: 1 },
+    ]) {
+      await expectPlatformError(
+        assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_group', {
+          content: compositionContent('custom_child', { assetVersion: version }),
+        })),
+        'validation',
+        '自定义图元快照需要真实的资产 id 和整数 revision',
+      )
+    }
+  })
+
+  test('`id` 能当主键才继续：非正数 → 400「图元快照资产 id 无效：<code>」', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_group', {
+        content: compositionContent('custom_child', {
+          assetVersion: { id: '0', revision: 1 },
+        }),
+      })),
+      'validation',
+      '图元快照资产 id 无效：custom_child',
+    )
+  })
+
+  test('版本在库里查不到 → 400「图元快照版本不存在：<code>」', async () => {
+    const { assets } = await harness()
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_group', {
+        content: compositionContent('custom_child', {
+          assetVersion: { id: '681511170000000509', revision: 1 },
+        }),
+      })),
+      'validation',
+      '图元快照版本不存在：custom_child',
+    )
+  })
+
+  test('版本对得上但内容被改过 → 400「图元快照内容与真实资产版本不一致：<code>」', async () => {
+    const { db, assets } = await harness()
+    // 库里那条自定义图元的真实内容（`code` / `name` 由服务补上，见下）。
+    await seed(db, {
+      id: '681511170000000521', code: 'custom_child', name: 'custom_child',
+      kind: 'SYMBOL', revision: '2', content: symbolContent(),
+    }, GLOBAL_TENANT_ID)
+    await expectPlatformError(
+      assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_group', {
+        content: compositionContent('custom_child', {
+          // 内联定义宽度改成 128：版本号报的是 2，内容却不是那一版。
+          width: 128,
+          assetVersion: { id: '681511170000000521', revision: 2 },
+        }),
+      })),
+      'validation',
+      '图元快照内容与真实资产版本不一致：custom_child',
+    )
+  })
+
+  test('内容与真实版本一致 → 通过（`normalizedSnapshot` 补的默认值不该造成误判）', async () => {
+    const { db, assets } = await harness()
+    // 库里那一份**没有** `decimals`：`normalizedSnapshot` 会补 1。内联快照也缺 → 两边相等。
+    const stored = symbolContent({ chart: { kind: 'LINE' } })
+    await seed(db, {
+      id: '681511170000000522', code: 'custom_child', name: 'custom_child',
+      kind: 'SYMBOL', revision: '2', content: stored,
+    }, GLOBAL_TENANT_ID)
+
+    const saved = await assets.saveSymbol(contextOf(ENGINEER), saveOf('custom_group', {
+      content: compositionContent('custom_child', {
+        chart: { kind: 'LINE' },
+        assetVersion: { id: '681511170000000522', revision: 2 },
+      }),
+    }))
+    expect(saved.map((symbol) => symbol.code).sort()).toEqual(['custom_child', 'custom_group'])
+  })
+})

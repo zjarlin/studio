@@ -353,3 +353,48 @@ export interface ScadaResourceDelete {
   readonly id: string
   readonly expectedRevision: string
 }
+
+/**
+ * `PUT /iot/scada-asset/symbols` 的请求体（Kotlin `ScadaResourceSave`）。
+ *
+ * 六个字段里只有 `id` 可缺省：`null`/缺键 = **新建**，给了 = 改写那一行。
+ * 这个「可选」不能换成「另一个端点」—— 前端的新建与编辑共用同一个对话框，
+ * 它只知道「这次有没有 id」。
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `id` | 目标行的十进制标识；缺省是新建 |
+ * | `expectedRevision` | 乐观锁基准：新建时必须是 `"0"`（`requireRevision(input.expectedRevision, "0")`） |
+ * | `code` | 资产标识；**不可修改**（改了报 400 `资产标识与类型不可修改；名称可以修改`） |
+ * | `name` | 显示名，1…80 个有效字符 |
+ * | `kind` | 资产类型；同样不可修改 |
+ * | `content` | 内容对象，各 kind 各自校验 |
+ *
+ * 五个非空字段都**不给默认值**：Kotlin 的数据类是五个非空属性（只有 `id` 可空），
+ * Jackson 对缺键抛 `ContentTransformationException` → 400
+ * `请求体缺失、格式错误或 Content-Type 不受支持`。兜一个默认值会让「漏传 kind 的
+ * 一次提交」看起来像「新建了一个空资产」。
+ */
+export interface ScadaResourceSave {
+  readonly id?: string
+  readonly expectedRevision: string
+  readonly code: string
+  readonly name: string
+  readonly kind: string
+  readonly content: Record<string, unknown>
+}
+
+/**
+ * `POST /iot/scada-asset/symbols/restore`（以及 `POST /restore-resource`）的请求体
+ * （Kotlin `ScadaResourceRestore`）。
+ *
+ * 只有两个字段，两个都必填：`id` 是要恢复的**已归档**行，`expectedRevision` 是它
+ * 归档后仍然保留的那个修订号（回收站列表把它给了前端，恢复时前端原样带回）。
+ *
+ * `id` 与 `expectedRevision` 都是十进制字符串：19 位雪花号过 `number` 会丢精度，
+ * 而 `revision` 是 `BIGINT` 的精确投影 —— 两者的失效方式都是「静默查错行」。
+ */
+export interface ScadaResourceRestore {
+  readonly id: string
+  readonly expectedRevision: string
+}

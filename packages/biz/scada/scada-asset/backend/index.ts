@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 十四条已实现端点与它们用到的实体、仓库、服务：
+ * 十七条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -14,8 +14,9 @@
  * | `GET /changes`、`GET /changes/{changeId}`（变更历史） | `ScadaAssetService` |
  * | `GET /symbols`（全局图元目录） | `ScadaAssetService` |
  * | `GET /symbols/archived`、`GET /symbols/changes`、`GET /symbols/changes/{changeId}` | `ScadaAssetService`（`symbolsOnly` 分支） |
+ * | `PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore` | `ScadaAssetService`（图元写侧） |
  *
- * 其余 29 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 26 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/symbols`、`/bundle`、点表、流程执行……）
@@ -34,6 +35,15 @@
  * 读（一条 count + 一条分页，或一条按双主键定位的单行）。它们唯一的「写」是与
  * `restore-resource` 共享的那条恢复路径，而那条仍留在 Kotlin —— 这一轮只提供
  * 「看清楚是哪一版」，不提供「一键回到那一版」。
+ *
+ * 为什么图元写侧三条能成一组：它们共用一句「这次写入的都是图元，就不要租户上下文」
+ * —— 权限走三个等价码、锁只有 `iot.scada:symbols` 一把、响应是图元快照。
+ * 于是它们不碰 `validateDrawingReferences`（画面那一串校验器）、不碰 `validateDevice`
+ * （设备归属查询）、也不碰 `Guard.requireIntactBlocking`（在图元上恒为空）。
+ * 校验面只有 `validateSymbolContent()` 那一支，也就是 `asset-validation.ts` 里
+ * 已经落地的部分；写库只需要 `insertAsset` / `updateAsset` / `restoreAsset` /
+ * `archiveAsset` 四条语句。`POST /restore-resource` 的非图元支仍留在 Kotlin ——
+ * 它要判「同标识占用」「画面 500 上限」以及把恢复的画面补回 `layout`。
  */
 export {
   IotScadaAsset,

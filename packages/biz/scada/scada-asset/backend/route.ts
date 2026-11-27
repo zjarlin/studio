@@ -1,6 +1,6 @@
 /**
- * `/iot/scada-asset` 的旧协议路由（本轮：发布页**读侧**三条 + 运行态两条 +
- * 资产库状态一条 + 删除资产一条 + 回收站一条）。
+ * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态两条 + 资产库状态一条 +
+ * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -34,7 +34,10 @@
  * | `GET /symbols/archived` | `GET /symbols/archived` | 实现（图元回收站分页，kind 固定 `SYMBOL`） |
  * | `GET /symbols/changes` | `GET /symbols/changes` | 实现（图元变更历史，不按租户过滤） |
  * | `GET /symbols/changes/{changeId}` | `GET /symbols/changes/:changeId` | 实现（图元某一版的内容快照） |
- * | `PUT /symbols`、`/symbols/delete`、`/symbols/restore`、`/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
+ * | `PUT /symbols` | `PUT /symbols` | 实现（图元保存：新建/改写，含快照版本核验） |
+ * | `POST /symbols/delete` | `POST /symbols/delete` | 实现（图元归档，判全库引用） |
+ * | `POST /symbols/restore` | `POST /symbols/restore` | 实现（图元恢复） |
+ * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/flows`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -70,7 +73,12 @@ import {
   legacyBodyText,
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
-import type { ScadaResourceDelete, ScadaRuntimeConfiguration } from '../shared/index.ts'
+import type {
+  ScadaResourceDelete,
+  ScadaResourceRestore,
+  ScadaResourceSave,
+  ScadaRuntimeConfiguration,
+} from '../shared/index.ts'
 import { ScadaAssetService } from './asset-service.ts'
 import { ScadaPageService } from './page-service.ts'
 import { ScadaRuntimeService } from './runtime-service.ts'
@@ -156,7 +164,8 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 八条已实现端点的路由树。
+   * 十七条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
+   * 变更历史两条、图元读侧四条、图元写侧三条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -335,6 +344,30 @@ export class ScadaAssetController extends ApiController {
               requiredTextOf(query, 'assetId'),
               segmentOf(request, SYMBOL_CHANGE_ID_SEGMENT),
             )
+          })
+          // 图元保存（新建与改写共用，`id` 缺省即新建）。
+          //
+          // 走与 `/delete-resource` 同一条**严格 JSON 通道**，但 `content` 是唯一
+          // 一个不经过 `legacyBody*` 助手的字段：Kotlin 那边它是
+          // `Map<String, Any?>`，Jackson 只要「是个对象」就收（数组与标量一律
+          // `ContentTransformationException`）。这里判「非空且不是数组的 object」。
+          .put('/symbols', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.saveSymbol(context, saveInputOf(body))
+          })
+          // 图元归档与恢复。二者都**不要租户上下文**（图元是全局目录），
+          // 所以处理器里没有任何 `tenant` 相关的东西 —— 那条判定在 service 的
+          // `authorizeSymbolAccess()` 里，缺租户是允许的。
+          .post('/symbols/delete', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.deleteSymbol(context, deleteInputOf(body))
+          })
+          .post('/symbols/restore', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.restoreSymbol(context, restoreInputOf(body))
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -354,11 +387,13 @@ function searchParamOf(request: Request, name: string): string | null {
 /**
  * `POST /delete-resource` 的请求体 → `ScadaResourceDelete`。
  *
- * `id` 走 `legacyBodyId()`（Kotlin 的 `Long` 反序列化 + 19 位精度）：
+ * `id` 走 {@link bodyIdOf}（Kotlin 的 `id: String` + `JSON.parse` 的精度陷阱）：
  *
- * - 字符串按 bigint 范围校验后规范化（`"+2"` → `"2"`）；
+ * - 字符串**原样**透出：Kotlin 那边 `id` 是 `String`，`"abc"` 就是「查不到这一行」，
+ *   由服务给 404 `资产不存在`；这里也照抄，不提前拦成「请求参数 id 格式错误」；
  * - 数字**必须**是安全整数 —— `{"id": 2120395162380152832}` 经 `JSON.parse`
- *   已经是 `2120395162380152000`，指向一个不存在的行；
+ *   已经是 `2120395162380152000`，放行等于去删另一行（这是全仓唯一一处
+ *   与 Jackson **有意**不一致的地方，台账已记账）；
  * - 缺键或 `null` 回 `null`，这里给 400（Kotlin 的 `ScadaResourceDelete.id` 是
  *   非空 `String`，Jackson 对缺键抛 `ContentTransformationException` →
  *   同一句「请求体缺失、格式错误或 Content-Type 不受支持」）。
@@ -368,12 +403,109 @@ function searchParamOf(request: Request, name: string): string | null {
  * 这件事，但它对「容器」抛的文案是 `请求体缺失…`，与缺键同一句，所以直接用它。
  */
 function deleteInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceDelete {
-  const id = legacyBodyId(body.id)
+  const id = bodyIdOf(body.id)
   if (id === null) {
     throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
   }
   const expectedRevision = legacyBodyText(body, 'expectedRevision')
   if (expectedRevision === null || expectedRevision === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { id, expectedRevision }
+}
+
+/**
+ * 三个写侧端点共用的 `id` 读取：**字符串原样透出**，数字走 `legacyBodyId()`。
+ *
+ * 与 `legacyBodyId()` 的分叉只在一处，但那一处必须分：
+ *
+ * | 输入 | Kotlin（`id: String` / `String?`） | 这里 |
+ * | --- | --- | --- |
+ * | `"681511170000000601"` | 原样用 | 原样用 |
+ * | `"+681511170000000601"` | 原样用：`save` / `delete` 在**字符串**上比 id，所以查不到；`restore` 先 `toLongOrNull()` 再查，所以能查到 | 同（两边的分叉都发生在服务里，不在这里） |
+ * | `"abc"` | 原样用 → 找不到那一行（`restore` 上则是 `资产标识无效`） | 同 |
+ * | `true` / `{}` / `[]` | Jackson 读 `String` 抛变换异常 → 形状错误 | 形状错误 |
+ * | `2120395162380152832`（数字） | Jackson 按字面量转成字符串（**精确**） | `JSON.parse` 已经舍入，`legacyBodyId()` 判不安全整数 → 400 |
+ *
+ * 最后一行是唯一的不一致，而且是**有意**的：`JSON.parse` 在读取那一刻就把 19 位
+ * 雪花号改掉了（`…832` → `…000`），放行等于「改写/删除另一行」。宁可 400。
+ * 字符串形态没有这个问题，所以照抄 Kotlin 的字符串语义 —— 把 `"abc"` 拦成
+ * `请求参数 id 格式错误` 会让「id 里有个字母」看起来像参数格式问题，而它其实是
+ * 「没有这一行」（或者，在 `restore` 上，是那句 `资产标识无效`）。
+ */
+function bodyIdOf(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null
+  }
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value === 'number') {
+    return legacyBodyId(value)
+  }
+  // 布尔 / 对象 / 数组：Jackson 把它们读成 `String` 会抛变换异常 → 同一句形状错误。
+  // 走 `legacyBodyId()` 的话会得到「请求参数 id 格式错误」，那是查询参数的口气。
+  throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+}
+
+/**
+ * `PUT /symbols` 的请求体 → `ScadaResourceSave`。
+ *
+ * 六个字段里 `id` **可缺省**（`null`/缺键 = 新建），另五个必填。必填的判定与
+ * `/delete-resource` 同口径：缺键或 `null` 一律 `请求体缺失、格式错误或 Content-Type 不受支持`
+ * —— Kotlin 的 `ScadaResourceSave` 是五个非空属性，Jackson 对缺键抛
+ * `ContentTransformationException`，落到那句统一文案。
+ *
+ * `content` 单独判：它是唯一一个**对象**字段。Jackson 对
+ * `Map<String, Any?>` 收空对象 `{}`（后续由 `validateSymbolContent()` 判
+ * 「分类、尺寸或部件数量无效」），收数组/字符串/数字则抛变换异常 → 同一句形状错误。
+ * 所以这里的判据是「非 `null` 的普通对象」，空对象**放行**：拦它会让
+ * `{}` 得到「请求体格式错误」，而 JVM 上给的是「项目图元的分类、尺寸或部件数量无效」。
+ *
+ * `id` 走 `legacyBodyId()`（19 位雪花号过 `number` 会丢精度，非安全整数直接 400）
+ * —— 与 `/delete-resource` 同一个助手、同一个理由。
+ */
+function saveInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceSave {
+  // `undefined`（缺键）与 `null` 都是「这次是新建」；`legacyBodyId()` 恰好就回 `null`。
+  const id = bodyIdOf(body.id) ?? undefined
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  const code = legacyBodyText(body, 'code')
+  const name = legacyBodyText(body, 'name')
+  const kind = legacyBodyText(body, 'kind')
+  const content = body.content
+  if (
+    expectedRevision === null || expectedRevision === undefined
+    || code === null || code === undefined
+    || name === null || name === undefined
+    || kind === null || kind === undefined
+    || content === null || content === undefined
+    || typeof content !== 'object' || Array.isArray(content)
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  // `id` 用条件展开而不是 `id: undefined`：`exactOptionalPropertyTypes`
+  // 打开之后，把 `undefined` 显式赋给 `id?: string` 是一个类型错误 —— 而那个
+  // 开关是必要的（见 tsconfig 的注释）。条件展开同时表达「缺省 = 新建」。
+  return {
+    ...(id === undefined ? {} : { id }),
+    expectedRevision,
+    code,
+    name,
+    kind,
+    content: content as Record<string, unknown>,
+  }
+}
+
+/**
+ * `POST /symbols/restore` 的请求体 → `ScadaResourceRestore`。
+ *
+ * 两个字段都必填，`id` 缺键是**形状错误**而不是「恢复全部」：
+ * Kotlin 的 `ScadaResourceRestore.id` 是非空 `String`，Jackson 对缺键抛变换异常。
+ */
+function restoreInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceRestore {
+  const id = bodyIdOf(body.id)
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  if (id === null || expectedRevision === null || expectedRevision === undefined) {
     throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
   }
   return { id, expectedRevision }
@@ -484,13 +616,11 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 半搬会让「发布不可变」看起来已经实现。
   { method: 'POST', path: `${ROUTE_KEY}/pages` },
   { method: 'POST', path: `${ROUTE_KEY}/pages/:code/rollback` },
-  // 图元库的写侧与打包。读侧四条（`/symbols`、`/symbols/archived`、
-  // `/symbols/changes`、`/symbols/changes/{changeId}`）已实现（见上面的路由树），
-  // 所以不在这张表里 —— 剩下的写侧要判「同标识冲突」与全局引用完整，
-  // 与 `POST /restore-resource` 同一族（`ScadaAssetValidation.kt` 的 1260 行）。
-  { method: 'PUT', path: `${ROUTE_KEY}/symbols` },
-  { method: 'POST', path: `${ROUTE_KEY}/symbols/delete` },
-  { method: 'POST', path: `${ROUTE_KEY}/symbols/restore` },
+  // 图元库的打包。读侧四条（`/symbols`、`/symbols/archived`、`/symbols/changes`、
+  // `/symbols/changes/{changeId}`）与写侧三条（`PUT /symbols`、`/symbols/delete`、
+  // `/symbols/restore`）都已实现（见上面的路由树），所以不在这张表里。
+  // 剩下三条打包要判「整包里的每个图元都能过同一套校验 + 依赖闭合」，那是
+  // `ScadaSymbolSourcePackage.kt` 之外的另一种整包语义。
   { method: 'GET', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle` },
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },

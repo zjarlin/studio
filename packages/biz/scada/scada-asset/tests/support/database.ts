@@ -50,7 +50,12 @@ CREATE TABLE iot_scada_asset (
   kind TEXT NOT NULL,
   content TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
-  create_time TEXT NOT NULL,
+  -- 两条 DEFAULT 都是迁移里的原文：revision 的 1 与 create_time 的库侧毫秒。
+  -- create_time 这一条不是装饰 —— 写入路径（Kotlin persist()、TS 的
+  -- insertAsset()）都不传这一列，靠的就是库默认值。夹具漏掉它时表现为
+  -- NOT NULL constraint failed: iot_scada_asset.create_time，而那正是
+  -- 「新建图元 500」的形状，会被误读成业务错误。
+  create_time TEXT NOT NULL DEFAULT (unixepoch('subsec') * 1000),
   update_time TEXT,
   deleted INTEGER NOT NULL DEFAULT 0
 );

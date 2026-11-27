@@ -37,12 +37,13 @@ import {
 } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
-import type {
-  ScadaArchivedAssetPage,
-  ScadaAssetChange,
-  ScadaAssetChangePage,
-  ScadaAssetVersion,
-  ScadaAssetView,
+import {
+  ARCHIVABLE_ASSET_KINDS,
+  type ScadaArchivedAssetPage,
+  type ScadaAssetChange,
+  type ScadaAssetChangePage,
+  type ScadaAssetVersion,
+  type ScadaAssetView,
 } from '../shared/index.ts'
 
 /**
@@ -610,6 +611,201 @@ export class ScadaAssetRepository {
       `SELECT pg_advisory_xact_lock(hashtextextended(${session.placeholder(1)},0))`,
       [key],
     )
+  }
+
+  /**
+   * 一条**已归档**资产（`POST /restore-resource` 的第二步）。
+   *
+   * 与 Kotlin 那句 SQL 等值：
+   *
+   * ```sql
+   * SELECT * FROM iot_scada_asset WHERE id=?
+   *   AND (kind='SYMBOL' OR tenant_id=?)
+   *   AND deleted=1
+   *   AND kind IN ('SCREEN','VARIABLE','FUNCTION','SCRIPT','FLOW','SYMBOL','CONTROL_LOGIC','API')
+   * ```
+   *
+   * 按 {@link archivedPage} 同一套理由拆成两支而不是照抄那句 `OR`：`kind='SYMBOL'`
+   * 与 `kind IN (其余七个)` 互斥且穷尽，拆完每支都是普通等值过滤。
+   *
+   * 取不到回 `null`，由 service 折成 404「已归档的资产不存在」—— 那一句**不区分**
+   * 「没有这一行」「在别的租户」「kind 不在八个里」，三者合成一个回答是为了不给
+   * 「这个 id 存在吗」的探测口。
+   *
+   * 这条要读 `content`：恢复要用它的**归档前内容**原样回写，而回收站列表只给身份。
+   */
+  async archivedAssetOf(
+    session: AssetSession,
+    symbolsOnly: boolean,
+    tenantId: number | null,
+    assetId: string,
+  ): Promise<ScadaAssetView | null> {
+    const base: FieldFilter[] = [
+      { kind: 'equals', property: 'id', value: assetId },
+      { kind: 'equals', property: 'deleted', value: 1 },
+    ]
+    const filters: FieldFilter[] = symbolsOnly
+      ? [{ kind: 'equals', property: 'kind', value: 'SYMBOL' }, ...base]
+      : [
+        { kind: 'equals', property: 'tenantId', value: tenantId ?? 0 },
+        // 八个 kind 是 Kotlin 那句 `kind IN (...)` 的逐字展开。`SYMBOL` **留在**里面：
+        // 非图元那一支的判据是 `(kind='SYMBOL' OR tenant_id=?)`，而全局图元的
+        // `tenant_id` 是 `0` —— 只有 `tenantId===0` 时才命中。这一支原样保留这句
+        // 语义，不在 TS 侧「顺手帮它排除掉」：那会让两条分支的边界与 Kotlin 不同。
+        { kind: 'oneOf', property: 'kind', value: [...ARCHIVABLE_ASSET_KINDS] },
+        ...base,
+      ]
+    const rows = await this.db
+      .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
+      .list({ filters })
+    const row = rows[0]
+    return row === undefined ? null : assetOf(row)
+  }
+
+  /**
+   * 一条图元在**某个修订**上的定义（`verifySnapshotVersion` 的取数面）。
+   *
+   * 两处来源，**次序**是语义：
+   *
+   * | 先 | 后 |
+   * | --- | --- |
+   * | `iot_scada_asset` 里 id+revision 命中的活行 | `iot_scada_asset_change` 里同一对 id+revision 的快照 |
+   *
+   * 先查活行是因为「当前版本」的快照是常态；历史版本的快照（画面里内联的旧定义）
+   * 才回落到变更历史。反过来会让每次保存都对历史表做一次全表扫描级的查询。
+   *
+   * `kind='SYMBOL'` 两个条件都带：不带的话，「同号的非图元资产」也能满足
+   * id+revision，而它的内容与图元快照一定不一致 —— 报出来的会是
+   * 「内容与真实资产版本不一致」而不是更准的「版本不存在」。
+   *
+   * 取不到回 `null`，由 service 折成 400「图元快照版本不存在：<code>」。
+   */
+  async symbolVersionOf(
+    session: AssetSession,
+    assetId: string,
+    revision: string,
+  ): Promise<{ readonly code: string; readonly name: string; readonly content: Record<string, unknown> } | null> {
+    const at = (index: number): string => session.placeholder(index)
+    const live = await session.session.query<{ code: unknown; name: unknown; content: unknown }>(
+      'SELECT code,name,content FROM iot_scada_asset'
+      + ` WHERE id=${at(1)} AND revision=${at(2)} AND kind='SYMBOL'`,
+      [assetId, revision],
+    )
+    const liveRow = live.rows[0]
+    if (liveRow !== undefined) {
+      return {
+        code: textOf(liveRow.code),
+        name: textOf(liveRow.name),
+        content: objectOf(liveRow.content),
+      }
+    }
+    const archived = await session.session.query<{ code: unknown; name: unknown; contentSnapshot: unknown }>(
+      'SELECT code,name,content_snapshot FROM iot_scada_asset_change'
+      + ` WHERE asset_id=${at(1)} AND revision=${at(2)} AND kind='SYMBOL' AND content_snapshot IS NOT NULL`,
+      [assetId, revision],
+    )
+    const archivedRow = archived.rows[0]
+    if (archivedRow === undefined) {
+      return null
+    }
+    return {
+      code: textOf(archivedRow.code),
+      name: textOf(archivedRow.name),
+      content: objectOf(archivedRow.contentSnapshot),
+    }
+  }
+
+  /**
+   * 恢复一条归档资产（`UPDATE … SET deleted=0, revision=revision+1, update_time=…`）。
+   *
+   * 修订自增同样写在 SQL 里（与 {@link archiveAsset} 同一条理由）：调用方算出的
+   * `revision + 1` 只用于写入变更历史，两边的值必须由同一句话决定。
+   *
+   * **不回读、不判命中行数**：调用方已经在本事务里锁到了同一行（`deleted=1`
+   * 那条 `SELECT`），它要么被这次 UPDATE 命中、要么被并发恢复抢先 ——
+   * 后者会在乐观锁那一关就 409（`requireRevision` 比的是它读到的
+   * `archived.revision`，而抢先的那个已经把它加过一了）。
+   */
+  async restoreAsset(session: AssetSession, assetId: string): Promise<void> {
+    const id = session.placeholder(1)
+    await session.session.query(
+      `UPDATE iot_scada_asset SET deleted=0,revision=revision+1,update_time=${this.nowSql(session)}`
+      + ` WHERE id=${id}`,
+      [assetId],
+    )
+  }
+
+  /**
+   * 新建一条资产（`INSERT INTO iot_scada_asset …`，修订为库侧默认的 1）。
+   *
+   * 走 `session.query()` 而不是 `insertsIn().values()`：`content` 是 JSON 列，
+   * PostgreSQL 上要 `?::jsonb` 才能从文本参数落进 `jsonb`，而 `InsertPort`
+   * 只做占位符绑定（没有「让列参与表达式」的位置）。`create_time` 同理 ——
+   * 它必须由库侧 `DEFAULT` 填，不能让进程时钟参与。
+   *
+   * `tenant_id` 由图元与非图元分叉：图元是全局目录（`0`），与 Kotlin
+   * `if (kind == "SYMBOL") 0L else tenant()` 一致。
+   */
+  async insertAsset(
+    session: AssetSession,
+    asset: {
+      readonly id: string
+      readonly tenantId: number
+      readonly code: string
+      readonly name: string
+      readonly kind: string
+      readonly content: string
+    },
+  ): Promise<void> {
+    const at = (index: number): string => session.placeholder(index)
+    await session.session.query(
+      'INSERT INTO iot_scada_asset(id,tenant_id,code,name,kind,content)'
+      + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${this.jsonParam(session, 6)})`,
+      [asset.id, asset.tenantId, asset.code, asset.name, asset.kind, asset.content],
+    )
+  }
+
+  /**
+   * 改写一条资产的名称与内容（`UPDATE … SET name=?,content=?,revision=revision+1`）。
+   *
+   * 与 Kotlin `persist()` 的第二支逐列一致。`code` / `kind` 不在 SET 里：Kotlin 在
+   * 更早的一步就拒掉了「改标识或改类型」（`资产标识与类型不可修改；名称可以修改`），
+   * 在这里再写一遍只会让那句话的边界变得含糊。
+   */
+  async updateAsset(
+    session: AssetSession,
+    asset: {
+      readonly id: string
+      readonly name: string
+      readonly content: string
+    },
+  ): Promise<void> {
+    const at = (index: number): string => session.placeholder(index)
+    await session.session.query(
+      `UPDATE iot_scada_asset SET name=${at(1)},content=${this.jsonParam(session, 2)},`
+      + `revision=revision+1,update_time=${this.nowSql(session)} WHERE id=${at(3)}`,
+      [asset.name, asset.content, asset.id],
+    )
+  }
+
+  /**
+   * 改写租户的 `layout`（`POST /restore-resource` 恢复画面后补写视图与导航）。
+   *
+   * 也是 JSON 列，同样要方言分叉。`revision` **不动**：布局是运行态视图的
+   * 派生数据（`views` / `navigation` 由资产推导），推进聚合修订会让运行态
+   * 白重算一轮，而它读到的资产并没有变。
+   */
+  async updateLayout(session: AssetSession, tenantId: number, layout: string): Promise<void> {
+    const at = (index: number): string => session.placeholder(index)
+    await session.session.query(
+      `UPDATE iot_scada_state SET layout=${this.jsonParam(session, 1)} WHERE tenant_id=${at(2)}`,
+      [layout, tenantId],
+    )
+  }
+
+  /** JSON 列的占位符：PostgreSQL 要 `?::jsonb`，sql.js 是裸 `?`。 */
+  private jsonParam(session: AssetSession, index: number): string {
+    return session.dialect === 'sqlite' ? session.placeholder(index) : `${session.placeholder(index)}::jsonb`
   }
 
   /** `nowSql` 的等价物：sqlite 按毫秒、PG 用 `now()`（`AssemblySqlDialect.kt:13`）。 */
