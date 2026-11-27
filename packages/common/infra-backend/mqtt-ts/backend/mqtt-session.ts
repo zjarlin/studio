@@ -7,7 +7,7 @@
  * 避免残留订阅在会话对象里假活。
  */
 import { connect, type MqttClient } from 'mqtt'
-import type { DeviceSession, DeviceReading } from '../shared/contract.ts'
+import type { DeviceSession, DeviceReading } from '@zjarlin/device-client-ts/shared'
 import type { BrokerSettings } from '../shared/broker-settings.ts'
 import { MessageInbox, readingOf } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'

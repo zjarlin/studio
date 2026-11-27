@@ -13,7 +13,8 @@
  * `DeviceProtocol(...)` 声明。
  *
  * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换，
- * MQTT 由 `@zjarlin/mqtt-ts` 协议包接入（见 `IMPLEMENTED_DRIVER_IDS`）。全量
+ * MQTT / OPC UA 分别由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` 协议包接入
+ * （见 `IMPLEMENTED_DRIVER_IDS`）。全量
  * `allDrivers()` 仍供写服务校验已保存装配，避免隐藏协议后旧数据无法保存。未接入的
  * Kotlin 协议继续留在全量清单里，等 TS 驱动落地后把 driverId 加入放行集合即可。
  */
@@ -98,9 +99,25 @@ const INSTALLED: readonly Descriptor[] = [
         { name: 'password', type: 'STRING', required: false, secret: true, description: 'Broker 密码' },
       ],
     }),
-  descriptor('opcua', 'OPC UA（原生 · 方法/事件/签名加密）', 'opcua',
-    ['READ', 'WRITE', 'INVOKE', 'OBSERVE', 'EVENTS'], ['tcp'], 'tcp',
-    'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature'),
+  descriptor('opcua', 'OPC UA', 'opcua',
+    // 阶段 2 放开 INVOKE（OPC UA Call Service 已实现）；OBSERVE/EVENTS 待后续阶段。
+    ['READ', 'WRITE', 'INVOKE'], ['tcp'], 'tcp',
+    'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature',
+    {
+      // 连接页按这份清单渲染；凭证模型已从 Kotlin Milo 的 JKS 换成 node-opcua 的 PEM。
+      // JKS 专用的 client-key-password / client-key-alias / client-keystore-type 已移除；
+      // client-keystore-password 也移除：协议层把 PEM 私钥原样写入 PKI 目录，不支持加密私钥口令。
+      // # 需写成 %23（连接串按 URL 解析），与 Kotlin 口径一致。
+      options: [
+        { name: 'security-policy', type: 'STRING', required: false, defaultValue: 'None', secret: false, description: 'None / Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss；服务器不提供该端点时直接报错，不自动降级' },
+        { name: 'security-mode', type: 'STRING', required: false, defaultValue: 'None', secret: false, description: 'None / Sign / SignAndEncrypt；策略非 None 时必须选 Sign 或 SignAndEncrypt' },
+        { name: 'username', type: 'STRING', required: false, secret: false, description: '可选的用户名身份' },
+        { name: 'password', type: 'STRING', required: false, secret: true, description: '用户名身份的密码' },
+        { name: 'client-keystore', type: 'STRING', required: false, secret: false, description: '客户端 PEM 证书（含 CERTIFICATE + 未加密的 PRIVATE KEY）；推荐界面上传后的 cert://引用，未配置时 node-opcua 自动生成证书' },
+        { name: 'trust-certificates', type: 'STRING', required: false, secret: false, description: '服务端证书/CA 的 PEM（可含多张）；推荐界面上传后的 cert://引用，配置后严格校验服务端证书；与 trust-all 二选一' },
+        { name: 'trust-all', type: 'BOOLEAN', required: false, defaultValue: 'false', secret: false, description: '跳过服务端证书校验，仅限隔离测试环境；生产必须配置 trust-certificates' },
+      ],
+    }),
 ]
 
 /**
@@ -173,6 +190,8 @@ const IMPLEMENTED_DRIVER_IDS = new Set([
   'plc4x:s7',
   // MQTT 走 @zjarlin/mqtt-ts 独立协议包（订阅型，不塞进 plc4x-ts 的一问一答会话）。
   'mqtt',
+  // OPC UA 走 @zjarlin/opcua-ts 独立协议包（阶段 1：READ/WRITE）。
+  'opcua',
 ])
 
 /** 界面下拉按驱动库实现放行；服务端校验已保存装配仍用全量 `allDrivers()`。 */

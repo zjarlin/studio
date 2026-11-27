@@ -21,18 +21,20 @@ export interface PlcTag {
   readonly id: string
   readonly address: string
   readonly dataType: PlcDataType
+  // 点表解析器会显式写出这些字段（值为 undefined 表示走驱动默认），
+  // exactOptionalPropertyTypes 下必须把 undefined 声明进类型。
   /** 元素个数：数组长度 / 字符串字节数 / 位个数。默认 1。 */
-  readonly length?: number
-  readonly dataFormat?: PlcDataFormat
-  readonly scale?: number
-  readonly bias?: number
-  readonly unit?: string
+  readonly length?: number | undefined
+  readonly dataFormat?: PlcDataFormat | undefined
+  readonly scale?: number | undefined
+  readonly bias?: number | undefined
+  readonly unit?: string | undefined
   /** 字符串是否按 16 位字交换字节（Modbus 现场常见，等价上游 `IsStringReverse`）。 */
-  readonly stringReverse?: boolean
-  readonly access?: PlcTagAccess
-  readonly description?: string
+  readonly stringReverse?: boolean | undefined
+  readonly access?: PlcTagAccess | undefined
+  readonly description?: string | undefined
   /** 业务附加信息（设备号、工位等）。不参与协议编解码。 */
-  readonly metadata?: Readonly<Record<string, unknown>>
+  readonly metadata?: Readonly<Record<string, unknown>> | undefined
 }
 
 /** 只读点位判据：显式声明才可写。 */

@@ -534,7 +534,7 @@ export class AssetReadService {
       const list = result.get(key) ?? []
       list.push({
         id: String(row.category_id),
-        ...optional('name', textOrNull(row.name)),
+        ...optional('name', textOrUndefined(row.name)),
       })
       result.set(key, list)
     }
@@ -563,7 +563,7 @@ export class AssetReadService {
     const found: readonly { id: unknown; name: unknown }[] = await withTenant(query, PRODUCT_ALIAS, tenantId).getRawMany()
     return new Map(found.map((row) => [String(row.id), {
       id: String(row.id),
-      ...optional('name', textOrNull(row.name)),
+      ...optional('name', textOrUndefined(row.name)),
     }]))
   }
 }
@@ -589,18 +589,18 @@ const DEVICE_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'd.id', directio
 function productViewOf(row: ProductRow): ProductView {
   const view: ProductView = {
     id: String(row.id),
-    ...optional('name', textOrNull(row.name)),
-    ...optional('productKey', textOrNull(row.productKey)),
-    ...optional('categoryId', idOrNull(row.categoryId)),
-    ...optional('manufacturer', textOrNull(row.manufacturer)),
-    ...optional('model', textOrNull(row.model)),
-    ...optional('icon', textOrNull(row.icon)),
-    ...optional('description', textOrNull(row.description)),
-    ...optional('remark', textOrNull(row.remark)),
-    ...optional('image', textOrNull(row.image)),
+    ...optional('name', textOrUndefined(row.name)),
+    ...optional('productKey', textOrUndefined(row.productKey)),
+    ...optional('categoryId', idOrUndefined(row.categoryId)),
+    ...optional('manufacturer', textOrUndefined(row.manufacturer)),
+    ...optional('model', textOrUndefined(row.model)),
+    ...optional('icon', textOrUndefined(row.icon)),
+    ...optional('description', textOrUndefined(row.description)),
+    ...optional('remark', textOrUndefined(row.remark)),
+    ...optional('image', textOrUndefined(row.image)),
     ...optional('state', optionalInt(row.state)),
-    ...optional('nodeType', textOrNull(row.nodeType)),
-    ...optional('namespace', textOrNull(row.namespace)),
+    ...optional('nodeType', textOrUndefined(row.nodeType)),
+    ...optional('namespace', textOrUndefined(row.namespace)),
     ...optional('createTime', dateTimeText(row.create_time)),
     ...optional('updateTime', dateTimeText(row.update_time)),
   }
@@ -614,22 +614,22 @@ function productViewOf(row: ProductRow): ProductView {
 function deviceViewOf(row: DeviceRow): DeviceView {
   return {
     id: String(row.id),
-    ...optional('name', textOrNull(row.name)),
-    ...optional('deviceKey', textOrNull(row.deviceKey)),
-    ...optional('serialNumber', textOrNull(row.serialNumber)),
-    ...optional('industryType', textOrNull(row.industryType)),
-    ...optional('address', textOrNull(row.address)),
-    ...optional('image', textOrNull(row.image)),
-    ...optional('videoUrl', textOrNull(row.videoUrl)),
+    ...optional('name', textOrUndefined(row.name)),
+    ...optional('deviceKey', textOrUndefined(row.deviceKey)),
+    ...optional('serialNumber', textOrUndefined(row.serialNumber)),
+    ...optional('industryType', textOrUndefined(row.industryType)),
+    ...optional('address', textOrUndefined(row.address)),
+    ...optional('image', textOrUndefined(row.image)),
+    ...optional('videoUrl', textOrUndefined(row.videoUrl)),
     ...optional('status', optionalInt(row.status)),
-    ...optional('deviceStatus', textOrNull(row.deviceStatus)),
+    ...optional('deviceStatus', textOrUndefined(row.deviceStatus)),
     ...optional('keepaliveTime', optionalInt(row.keepaliveTime)),
     ...optional('latitude', numberOrNull(row.latitude)),
     ...optional('longitude', numberOrNull(row.longitude)),
     ...optional('installDate', dateOrNull(row.install_date)),
-    ...optional('productId', idOrNull(row.productId)),
-    ...optional('nodeType', textOrNull(row.nodeType)),
-    ...optional('namespace', textOrNull(row.namespace)),
+    ...optional('productId', idOrUndefined(row.productId)),
+    ...optional('nodeType', textOrUndefined(row.nodeType)),
+    ...optional('namespace', textOrUndefined(row.namespace)),
     ...optional('createTime', dateTimeText(row.create_time)),
     ...optional('updateTime', dateTimeText(row.update_time)),
   }
@@ -645,9 +645,9 @@ function categoryRowOf(row: CategoryRow): CategoryNodeRow {
   const sort = optionalInt(row.sort)
   return {
     id: String(row.id),
-    ...(textOrNull(row.name) === undefined ? {} : { name: textOrNull(row.name)! }),
-    ...(textOrNull(row.namespace) === undefined ? {} : { namespace: textOrNull(row.namespace)! }),
-    ...(textOrNull(row.node_type) === undefined ? {} : { nodeType: textOrNull(row.node_type)! }),
+    ...(textOrUndefined(row.name) === undefined ? {} : { name: textOrUndefined(row.name)! }),
+    ...(textOrUndefined(row.namespace) === undefined ? {} : { namespace: textOrUndefined(row.namespace)! }),
+    ...(textOrUndefined(row.node_type) === undefined ? {} : { nodeType: textOrUndefined(row.node_type)! }),
     ...(sort === undefined ? {} : { sort }),
   }
 }
@@ -664,9 +664,9 @@ function relationRowOf(row: RelationRow): CategoryEdgeRow {
 function categoryViewOf(row: CategoryRow): CategoryView {
   return {
     id: String(row.id),
-    ...optional('name', textOrNull(row.name)),
-    ...optional('namespace', textOrNull(row.namespace)),
-    ...optional('nodeType', textOrNull(row.node_type)),
+    ...optional('name', textOrUndefined(row.name)),
+    ...optional('namespace', textOrUndefined(row.namespace)),
+    ...optional('nodeType', textOrUndefined(row.node_type)),
     ...optional('sort', optionalInt(row.sort)),
   }
 }
@@ -687,11 +687,13 @@ function revisionOf(productId: unknown, updateTime: unknown): string {
  * `{ name?: string | null }` 与 `name?: string` 不相容，报 TS2375 / TS2379 ——
  * 那意味着「空」在契约里只有一种写法：字段缺席。
  */
-function textOrNull(value: unknown): string | undefined {
+// 视图字段是可选属性（exactOptionalPropertyTypes），这里归一成 undefined，
+// 交给 optional() 决定省略键；不要把 DB 的 null 透进响应模型。
+function textOrUndefined(value: unknown): string | undefined {
   return value === null || value === undefined ? undefined : String(value)
 }
 
-function idOrNull(value: unknown): string | undefined {
+function idOrUndefined(value: unknown): string | undefined {
   return value === null || value === undefined ? undefined : String(value)
 }
 

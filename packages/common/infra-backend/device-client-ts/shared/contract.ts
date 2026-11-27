@@ -8,6 +8,10 @@
  * `DeviceReading.quality` 与平台 `PropertySample` 用同一套字符串口径（OK /
  * NO_DATA / RETAINED / STALE / INVALID_VALUE / 具体错误码），但本包不认识
  * `PropertySample` 类型——样本适配由业务包完成。
+ *
+ * INVOKE / EVENTS 是**独立的可选能力**：只有支持的协议（OPC UA）才实现
+ * `DeviceInvokable` / 订阅事件，用 `supportsInvoke()` 类型守卫探测。DeviceSession
+ * 本身保持最小集，不因为某一个协议多了能力就给所有协议加空方法。
  */
 /** 订阅型点位的一次读取结果；`quality` 与平台 `PropertySample` 同口径。 */
 export interface DeviceReading {
@@ -36,6 +40,8 @@ export interface DeviceSession {
 /** 能创建某类协议会话的客户端；按平台 driverId 匹配。 */
 export interface DeviceClient {
   readonly driverIds: readonly string[]
+  /** 该客户端创建的会话是否支持服务端方法调用；缺省 false。 */
+  readonly supportsInvoke?: boolean
   createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession
 }
 
@@ -47,4 +53,38 @@ export interface DeviceConnectionLike {
   readonly protocolCode: string
   readonly connectionString: string
   readonly timeoutMillis: number
+}
+
+/** 一次服务端方法调用（OPC UA Call Service）的请求。 */
+export interface DeviceInvocation {
+  readonly objectAddress: string
+  readonly methodAddress: string
+  readonly arguments: readonly unknown[]
+}
+
+/** 一次方法调用的结果；`outputs` 是服务端 outputArguments 归一后的值。 */
+export interface DeviceInvocationResult {
+  readonly quality: string
+  readonly outputs: readonly unknown[]
+}
+
+/** 可选能力：服务端方法调用。与 DeviceSession 分开声明，让不支持的协议根本不出现 invoke 方法。 */
+export interface DeviceInvokable {
+  invoke(request: DeviceInvocation): Promise<DeviceInvocationResult>
+}
+
+/** 类型守卫：会话是否实现了方法调用能力。 */
+export function supportsInvoke(session: DeviceSession): session is DeviceSession & DeviceInvokable {
+  return typeof (session as DeviceSession & Partial<DeviceInvokable>).invoke === 'function'
+}
+
+/** 事件订阅的声明：事件源节点地址 + 按声明顺序映射的字段名（空则用协议缺省集）。 */
+export interface DeviceEventSubscription {
+  readonly address: string
+  readonly fields: readonly string[]
+}
+
+/** 一次结构化事件；`data` 的键对应订阅时声明的字段名。 */
+export interface DeviceEvent {
+  readonly data: Record<string, unknown>
 }

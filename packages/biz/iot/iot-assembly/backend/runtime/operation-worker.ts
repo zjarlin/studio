@@ -7,10 +7,10 @@
  * 不把「没执行」伪装成成功。
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
-import type { AssemblyView, PropertyConfiguration } from '../../shared/index.ts'
+import type { ActionBinding, AssemblyView, PropertyConfiguration } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
-import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { resolvePlcDriver } from './driver-mapping.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { RuntimeTelemetryStore, type ClaimedOperation } from './telemetry-store.ts'
@@ -80,7 +80,9 @@ export class OperationWorker {
     const action = view.configuration.actions.find((item) => item.key === key)
     if (action === undefined) throw new Error(`动作不存在或未绑定：${key}`)
     if (action.methodAddress) {
-      throw new Error('原生动作（objectAddress/methodAddress）在 plc4x-ts 中没有方法调用实现，请改用 WRITE 步骤编排')
+      // 原生方法调用：OPC UA Call Service（其它协议不支持时 devices.invoke 会明确抛错）。
+      const result = await this.invokeMethod(view, action, input)
+      return { state: result.state, steps: [{ state: result.state }], outputs: result.outputs }
     }
     const steps: StepResult[] = []
     const outputs: unknown[] = []
@@ -126,6 +128,37 @@ export class OperationWorker {
       throw new Error(`未知的动作步骤类型：${String(step.kind)}`)
     }
     return { state: 'SUCCEEDED', steps, outputs }
+  }
+
+  /**
+   * 原生方法调用：从动作的 connectionId 取现场连接，按 argumentKeys 顺序把输入对象
+   * 映射成参数数组，交给 DeviceClientRuntime.invoke()。不支持的协议会明确抛错落到 FAILED，
+   * 不把「没执行」伪装成成功。
+   */
+  private async invokeMethod(
+    view: AssemblyView,
+    action: ActionBinding,
+    input: Record<string, unknown>,
+  ): Promise<{ readonly state: string; readonly outputs: readonly unknown[] }> {
+    if (action.connectionId === undefined || action.connectionId === '') {
+      throw new Error(`原生动作 ${action.key} 未绑定现场连接`)
+    }
+    const connection = view.configuration.connections.find((item) => item.id === action.connectionId)
+    if (connection === undefined) throw new Error(`原生动作 ${action.key} 的现场连接不存在`)
+    const objectAddress = text(action.objectAddress)
+    const methodAddress = text(action.methodAddress)
+    if (objectAddress === '' || methodAddress === '') {
+      throw new Error(`原生动作 ${action.key} 缺少 objectAddress 或 methodAddress`)
+    }
+    const argumentsList = action.argumentKeys.map((argKey) => {
+      if (!Object.prototype.hasOwnProperty.call(input, argKey)) {
+        throw new Error(`原生动作 ${action.key} 缺少参数 ${argKey}`)
+      }
+      return input[argKey]
+    })
+    const result = await this.devices.invoke(connection, { objectAddress, methodAddress, arguments: argumentsList })
+    if (result.quality !== 'OK') return { state: result.quality, outputs: result.outputs }
+    return { state: 'SUCCEEDED', outputs: result.outputs }
   }
 
   private async writePoint(view: AssemblyView, key: string, inputValue: unknown): Promise<StepResult> {

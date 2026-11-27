@@ -23,13 +23,32 @@ export {
 } from './runtime/address-converter.ts'
 export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
 export { PlcRuntime } from './runtime/plc-runtime.ts'
-export { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+export { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+export { supportsInvoke } from '@zjarlin/device-client-ts/backend'
 export type {
   DeviceClient,
   DeviceConnectionLike,
+  DeviceInvocation,
+  DeviceInvocationResult,
+  DeviceInvokable,
   DeviceReading,
   DeviceSession,
-} from '@zjarlin/mqtt-ts/shared'
+} from '@zjarlin/device-client-ts/shared'
+export type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
+// 协议实现集中注册在这里：宿主 worker 只调工厂，不直接依赖 mqtt-ts / opcua-ts。
+// 新增订阅型协议时只需在此追加一个 create*DeviceClient()。
+import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
+import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
+
+/** `certificateStore` 透传给 OPC UA 客户端，兑现 cert:// 信任证书/客户端证书引用。 */
+export function createDeviceClientRuntime(certificateStore?: OpcUaCertificateStore): DeviceClientRuntime {
+  return new DeviceClientRuntime([
+    createMqttDeviceClient(),
+    createOpcUaDeviceClient(certificateStore),
+  ])
+}
 export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
 export type {
   ActiveAssembly,

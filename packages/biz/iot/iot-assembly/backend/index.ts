@@ -64,6 +64,7 @@ export { OperationExecutionService } from './service/operation-execution-service
 export type { OperationKind, OperationDbConnection } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
 export {
+  asOpcUaCertificateStore,
   CERT_KEY_PREFIX,
   CERT_REFERENCE_PREFIX,
   MISSING_SECRET_MESSAGE,

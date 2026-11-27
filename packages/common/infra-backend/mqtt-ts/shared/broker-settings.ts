@@ -6,7 +6,7 @@
  * `protocol-version` 用于选择线协议版本。未知参数必须报错，不能静默忽略——
  * 否则连接页填错一个字母，现场会一直读到空数据。
  */
-import type { DeviceConnectionLike } from './contract.ts'
+import type { DeviceConnectionLike } from '@zjarlin/device-client-ts/shared'
 
 export interface BrokerSettings {
   /** `mqtt://host:port` 或 `mqtts://host:port`，交给 mqtt.js 直接连接。 */

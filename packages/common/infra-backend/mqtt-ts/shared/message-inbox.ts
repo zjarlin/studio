@@ -7,7 +7,7 @@
  * 这里不设消费者队列：调用方按轮询取最新值，不是 Kotlin 的流式 observe。
  * 断线/超大报文通过 `fail()` 记录原因，让下一次 ensure 重建会话，而不是静默返回旧值。
  */
-import type { DeviceReading } from './contract.ts'
+import type { DeviceReading } from '@zjarlin/device-client-ts/shared'
 import { valueAt, type TopicAddress } from './topic-address.ts'
 
 export interface MessageFrame {

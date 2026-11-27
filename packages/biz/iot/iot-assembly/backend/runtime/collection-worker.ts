@@ -15,7 +15,7 @@
 import type { AssemblyView, ConnectionConfiguration, PropertySample } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
-import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from './driver-mapping.ts'
 import { PlcRuntime } from './plc-runtime.ts'
