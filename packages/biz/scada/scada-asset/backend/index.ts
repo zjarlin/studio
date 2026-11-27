@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 二十一条已实现端点与它们用到的实体、仓库、服务：
+ * 二十五条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -17,13 +17,17 @@
  * | `PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore` | `ScadaAssetService`（图元写侧） |
  * | `GET /flows`、`GET /flows/{code}`（流程面板的列表与打开） | `ScadaAssetService` |
  * | `GET /variable-table`、`GET /function-table`（点表导出） | `ScadaAssetService`（拼表在 `asset-table.ts`） |
+ * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
+ * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
  *
- * 其余 22 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 18 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
- * `/restore-resource`、`/symbols`、`/bundle`、点表、流程执行……）
- * 各自还有一份资产协议校验（`ScadaAssetValidation.kt` 的 1260 行）。
+ * `/restore-resource`、`/symbols/bundle`、流程执行……）各自还有一份资产协议校验
+ * （`ScadaAssetValidation.kt` 的 1260 行）。
  * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
+ * 点表六条已经**不在**这两族里：它的校验面是 `asset-variable.ts`（内容校验）与
+ * `asset-guard.ts`（引用完整性），两者都已落地，所以能整组搬完。
  *
  * 为什么 `PUT /runtime` 能单独先落：它不碰「发布不可变」，只需要租户聚合锁 +
  * 一条带修订条件的 UPDATE（乐观锁），两样都已经在 `RuntimeSession` 里了。
@@ -38,11 +42,15 @@
  * `restore-resource` 共享的那条恢复路径，而那条仍留在 Kotlin —— 这一轮只提供
  * 「看清楚是哪一版」，不提供「一键回到那一版」。
  *
- * 为什么点表导出能单独先落：`GET /variable-table` 与 `GET /function-table` 是纯读
- * （`readState()` 之后拼成一段 TSV），判据只有 `authorize()` 的读那一半。而同一个
- * 路径下的 `PUT`（保存）与 `POST`（校验）要跑整份行解析与「同标识更新还是新建」，
- * 那是另一件事，仍留在 Kotlin。导出与导入**共用表头与列序**，所以这一轮先把
- * 列序钉死，导入落地时它就不用再动。
+ * 为什么点表六条能成一组：导出（`GET` 两条）、校验（`POST` 两条）、保存（`PUT` 两条）
+ * 共用**同一份列序与逐格解析**（`asset-table.ts` 的表头常量 + `asset-variable-table.ts`
+ * / `asset-function-table.ts` 的解析器）。导出先落地是「先钉死列序」，导入随后落地时
+ * 一个字节的协议都没再动 —— 这一轮补上的是「能看不能改」那半边。
+ *
+ * 点表这一组的引用完整性走 `asset-guard.ts`，它的判据是 `@zjarlin/scada-evaluator`
+ * 的 `analyzeAssetGraph()` —— **浏览器运行期用的同一个文件**。Kotlin 那边要靠起一个
+ * Node 子进程 + 序列化才能用上它，所以它写了「桥接失败就退化成环路检测」那一套；
+ * 这里没有桥，也就没有那一整类退化（见 `asset-guard.ts` 的文件头）。
  *
  * 为什么流程两条能单独先落：它们是纯读（Kotlin `database.transaction { readState(...) }`，
  * 没有 `lockAggregate`、不写状态行），判据只有 `authorize()` 的读那一半 —— 要租户、

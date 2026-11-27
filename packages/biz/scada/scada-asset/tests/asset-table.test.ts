@@ -82,10 +82,10 @@ describe('escapeCell / tableNumber：两个共用写法', () => {
 
 describe('archiveConfig：越界给 0，不是夹到边界', () => {
   test('缺 `history` 时归档默认**开**、无死区、不限制周期与保留', () => {
-    expect(archiveConfig({})).toEqual({ enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0 })
+    expect(archiveConfig({})).toEqual({ enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0, gated: false })
     // `history` 不是对象也当缺：`as? Map<*, *>` 给 null。
     expect(archiveConfig({ history: 'x' })).toEqual({
-      enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0,
+      enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0, gated: false,
     })
   })
 
@@ -114,6 +114,7 @@ describe('engineering：默认换算与未配置等价', () => {
   test('缺 `engineering` 整块 → 七个字段全 null', () => {
     expect(engineering({})).toEqual({
       description: null, unit: null, decimals: null, rangeMin: null, rangeMax: null, scale: null, offset: null,
+      empty: true,
     })
   })
 
@@ -142,7 +143,9 @@ describe('engineering：默认换算与未配置等价', () => {
 
 describe('alarmConfig：拼错的等级当未配置', () => {
   test('缺 `alarm` 整块 → 四个限与等级全 null、死区 0', () => {
-    expect(alarmConfig({})).toEqual({ level: null, hihi: null, hi: null, lo: null, lolo: null, deadband: 0 })
+    expect(alarmConfig({})).toEqual({
+      level: null, hihi: null, hi: null, lo: null, lolo: null, deadband: 0, configured: false,
+    })
   })
 
   test('只认 WARN / ALARM / CRITICAL；别的字符串当未配置（不是原样带出）', () => {

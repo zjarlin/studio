@@ -88,6 +88,9 @@ import {
   type ScadaResourceSave,
   type ScadaFlowSummary,
   type ScadaTableExport,
+  type ScadaTableInput,
+  type ScadaTablePlan,
+  type ScadaTableSave,
 } from '../shared/index.ts'
 import {
   deepEqual,
@@ -100,6 +103,9 @@ import {
   validateSymbolSnapshot,
 } from './asset-validation.ts'
 import { exportFunctionTable, exportVariableTable } from './asset-table.ts'
+import { planFunctionTable, parseFunctionTable } from './asset-function-table.ts'
+import { requireIntact } from './asset-guard.ts'
+import { parseVariableTable, planVariableTable } from './asset-variable-table.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
 
@@ -120,6 +126,14 @@ const SYMBOL_LOCK_KEY = 'iot.scada:symbols'
  * 所以提成常量：两处各写一次 `1000` 会让「调上限」变成改两行、且很容易只改一行。
  */
 const SYMBOL_MAXIMUM = 1000
+
+/**
+ * 点表拒绝时报几条问题（Kotlin `plan.issues.take(3)`）。
+ *
+ * 一份 5000 行的点表可能有几千条问题，全塞进响应会让「第 1 行写错了标识」这条
+ * 最要紧的信息淹在末尾；三条是「够用户开始修」的数量。
+ */
+const MAXIMUM_TABLE_ISSUES = 3
 
 /** `Number.MAX_SAFE_INTEGER` —— `assetVersion.revision` 的上界（Kotlin `9007199254740991.0`）。 */
 const MAX_SAFE_INTEGER = 9007199254740991
@@ -421,6 +435,178 @@ export class ScadaAssetService {
     return this.repository.transact(async (session) => ({
       text: exportFunctionTable((await this.readState(session, tenantId)).assets),
     }))
+  }
+
+  /**
+   * 变量点表**校验**（`POST /variable-table`；Kotlin `variableTable()`，`:328`）。
+   *
+   * 纯读：只回答「这份点表会发生什么」，一个字节都不写。权限与导出同一条
+   * （`requireTenant()`）：要能先看计划才能决定要不要提交，而看计划不该要求
+   * 比看导出更高的权限 —— 否则「能导出、不能预览」变成一句空话。
+   *
+   * 三件事必须一起做，少一件结果就不对：
+   *
+   * 1. `readState()` 的**聚合修订**进计划（`plan.revision`）—— 前端拿它去提交；
+   * 2. `readDevices()` 交给计划 —— 少了它，`DEVICE` 行永远不会被判
+   *    「设备不属于当前租户或尚未装配」；
+   * 3. `deleteMissing` 原样透传 —— 预览与提交必须用同一档语义，否则「预览说删 3 个、
+   *    提交删了 5 个」。
+   */
+  async variableTablePlan(context: HttpContext, input: ScadaTableInput): Promise<ScadaTablePlan> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      const state = await this.readState(session, tenantId)
+      return planVariableTable(
+        input.text,
+        state.assets,
+        await this.repository.deviceIdsOf(session, tenantId),
+        state.revision,
+        input.deleteMissing ?? false,
+      )
+    })
+  }
+
+  /**
+   * 函数点表校验（`POST /function-table`；Kotlin `functionTable()`，`:345`）。
+   *
+   * 与变量表同形，少一条设备归属：函数不绑设备，`readDevices()` 在 Kotlin 那边
+   * 也是 `emptySet()` —— 这里干脆不查（多一次两表 JOIN 只为传一个空集）。
+   */
+  async functionTablePlan(context: HttpContext, input: ScadaTableInput): Promise<ScadaTablePlan> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      const state = await this.readState(session, tenantId)
+      return planFunctionTable(input.text, state.assets, state.revision, input.deleteMissing ?? false)
+    })
+  }
+
+  /** 变量点表提交（`PUT /variable-table`；Kotlin `saveVariableTable()`，`:342`）。 */
+  async saveVariableTable(context: HttpContext, input: ScadaTableSave): Promise<ScadaAssetState> {
+    return this.saveTable(context, input, 'VARIABLE')
+  }
+
+  /** 函数点表提交（`PUT /function-table`；Kotlin `saveFunctionTable()`，`:358`）。 */
+  async saveFunctionTable(context: HttpContext, input: ScadaTableSave): Promise<ScadaAssetState> {
+    return this.saveTable(context, input, 'FUNCTION')
+  }
+
+  /**
+   * 两张点表的提交共用实现（Kotlin `saveTable()`，`ScadaAssetStore.kt:375`）。
+   *
+   * 十三步，次序即语义（照抄，不合并、不提前）：
+   *
+   * | 步 | 做什么 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | `authorizeWrite`（工程权限） | 先于一切：批量改本租户全部位号 |
+   * | 2 | `lockedState()`（锁图元 → 锁租户 → 建状态行 → 读快照） | 后面每一步都基于这份快照 |
+   * | 3 | `requireRevision` | 乐观锁：拿旧修订提交会被 409 挡在写之前 |
+   * | 4 | `readDevices()`（只变量表） | 计划里的「设备归属」判据要它 |
+   * | 5 | 计划 → 有问题整批拒绝 | **一行有问题就一行都不写**，`take(3)` 先给最要紧的三条 |
+   * | 6 | 计划为空 → 「没有可保存的变量/函数」 | 与 5 分开：一份空表**没有** issues，但它同样不能提交 |
+   * | 7 | **再解析一次**拿 content | 计划里的行只有身份（`code`/`name`/`action`），没有内容 |
+   * | 8 | 只取 `CREATE` / `UPDATE` 为「变化行」 | `UNCHANGED` 不落库、不记历史、不推进修订 |
+   * | 9 | 引用完整性守卫（候选集 + `scope`） | 必须在写库**之前**：写一半再拒绝会留下半份点表 |
+   * | 10 | 逐行 `persist()` | 每行一条资产 + 一条历史（`revision` 由库侧自增） |
+   * | 11 | `DELETE` 行 `archive()` | 引用方已在计划阶段被拦下（`missingRows()`） |
+   * | 12 | 有任何变化才 `advance()` | 一次空提交不该让所有画布的乐观锁失效 |
+   * | 13 | `readState()` 回整份新状态 | 响应就是新的 `/state`，前端直接换掉本地目录 |
+   *
+   * ## 第 9 步的候选集合怎么拼
+   *
+   * 三部分，缺一部分就会出现「本次写入引入的悬空引用没被拦」：
+   *
+   * 1. **其他类型的全部资产**（画面、大屏、脚本…）—— 它们可能是引用方；
+   * 2. **保留的同类型资产**：`UNCHANGED` 行用库里的原样，`UPDATE` 行用**本次新内容**
+   *    （`drafting`）替换 —— 用旧内容判会让「本次把引用改坏」通过；
+   * 3. **本次新建的行**（`draft:code` 的草稿身份）—— 它们还没进库，不在前两部分里。
+   *
+   * `DELETE` 的行**不在**候选集里：提交后它们就归档了，留着它们参与判定会让
+   * 「删掉最后一条对某个函数的引用」永远过不了。
+   *
+   * `scope` 取 `drafting.keys`：只拦本次写入引入的违规（Kotlin 同一处置）。
+   * 租户里既有的无关脏数据（一张旧画面指向已删的位号）不该阻断「改一个变量的名称」。
+   */
+  private async saveTable(
+    context: HttpContext,
+    input: ScadaTableSave,
+    kind: 'VARIABLE' | 'FUNCTION',
+  ): Promise<ScadaAssetState> {
+    authorizeWrite(context)
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    const deleteMissing = input.deleteMissing ?? false
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      requireRevision(input.expectedRevision, previous.revision)
+      const devices = kind === 'VARIABLE'
+        ? await this.repository.deviceIdsOf(session, tenantId)
+        : new Set<string>()
+      const plan = kind === 'VARIABLE'
+        ? planVariableTable(input.text, previous.assets, devices, previous.revision, deleteMissing)
+        : planFunctionTable(input.text, previous.assets, previous.revision, deleteMissing)
+      if (plan.issues.length > 0) {
+        // `第 N 行 <原因>`：行号是**原文**行号（注释与表头也算在内），前端据此高亮。
+        const detail = plan.issues
+          .slice(0, MAXIMUM_TABLE_ISSUES)
+          .map((issue) => `第 ${issue.line} 行 ${issue.message}`)
+          .join('；')
+        throw platformError('validation', `点表校验未通过：${detail}`)
+      }
+      if (plan.rows.length === 0) {
+        throw platformError('validation', kind === 'VARIABLE' ? '点表没有可保存的变量' : '点表没有可保存的函数')
+      }
+      // 第 7 步：计划里的行没有 content，所以再解析一次。两次解析用的是同一份文本
+      // 与同一档 `deleteMissing`，结论必然一致 —— 第 5 步已经保证解析不会抛。
+      const parsed = kind === 'VARIABLE'
+        ? parseVariableTable(input.text, deleteMissing)
+        : parseFunctionTable(input.text, deleteMissing)
+      const rows = new Map(parsed.rows.map((row) => [row.code, row]))
+      const existing = new Map(
+        previous.assets.filter((asset) => asset.kind === kind).map((asset) => [asset.code, asset]),
+      )
+      // 未变化的行不写入、不增加资产修订；整批没有变化时也不惊动租户修订与后台运行。
+      const changed = plan.rows.filter((row) => row.action === 'CREATE' || row.action === 'UPDATE')
+      const drafting = new Map(changed.map((row) => {
+        const current = existing.get(row.code)
+        const content = rows.get(row.code)?.content ?? {}
+        return [row.code, draftAssetOf(current?.id ?? `draft:${row.code}`, row.code, row.name, kind, content)]
+      }))
+      const removed = new Set(plan.rows.filter((row) => row.action === 'DELETE').map((row) => row.code))
+      requireIntact(
+        [
+          ...previous.assets.filter((asset) => asset.kind !== kind),
+          ...previous.assets
+            .filter((asset) => asset.kind === kind && !removed.has(asset.code))
+            .map((asset) => drafting.get(asset.code) ?? asset),
+          ...[...drafting.values()].filter((draft) => previous.assets.every((asset) => asset.id !== draft.id)),
+        ],
+        new Set(drafting.keys()),
+      )
+      for (const row of changed) {
+        const content = rows.get(row.code)?.content ?? {}
+        // `expectedRevision` 在这里不参与判定（`persist()` 不看它）：计划已经与
+        // `lockedState()` 的同一份快照对齐，逐行再比一次会是「拿批量的锁去比单行的号」。
+        await this.persist(
+          session,
+          { expectedRevision: '0', code: row.code, name: row.name, kind, content },
+          existing.get(row.code) ?? null,
+          tenantId,
+          operatorId,
+        )
+      }
+      // 删除只作用于点表中缺失且未被引用的现有资产；引用方在计划阶段已被拦下。
+      const removals = plan.rows.filter((row) => row.action === 'DELETE')
+      for (const row of removals) {
+        const target = existing.get(row.code)
+        if (target !== undefined) {
+          await this.archive(session, target, tenantId, operatorId)
+        }
+      }
+      if (changed.length > 0 || removals.length > 0) {
+        await this.repository.advance(session, tenantId)
+      }
+      return this.readState(session, tenantId)
+    })
   }
 
   /**
@@ -808,7 +994,13 @@ export class ScadaAssetService {
     tenantId: number,
     operatorId: number | null,
   ): Promise<ScadaAssetView> {
-    await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+    // `validateSnapshots()` 只有 `SYMBOL` 与 `SCREEN` 两支有内容（`ScadaAssetStore.kt:1163`）：
+    // 变量与函数的内容是标量 + 表达式，没有「内联图元快照」这回事。所以这里按 kind
+    // 分叉而不是无条件跑 —— 图元那一支会去 `iot_scada_asset` 里逐个核版本，对
+    // 点表批量写入的上千行来说那是纯白工。画面支随 `PUT /drawings` 落地。
+    if (input.kind === 'SYMBOL') {
+      await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+    }
     const json = JSON.stringify(input.content)
     if (existing === null) {
       const id = legacyIdGenerator.next()
@@ -1276,6 +1468,22 @@ function requireRevision(expected: string, actual: string): void {
 function nodeCountOf(content: Record<string, unknown>): number {
   const nodes = content.nodes
   return Array.isArray(nodes) ? nodes.length : 0
+}
+
+/**
+ * 一份还没落库的资产（Kotlin `ScadaAsset(existing?.id ?: "draft:${code}", …)`）。
+ *
+ * 引用完整性守卫要的是「本次提交之后的租户资产」：新建行还没有 id，用一个
+ * `draft:<code>` 顶上 —— 守卫只按 `code`/`kind`/`content` 判，不看 id 是否真实。
+ */
+function draftAssetOf(
+  id: string,
+  code: string,
+  name: string,
+  kind: string,
+  content: Record<string, unknown>,
+): ScadaAssetView {
+  return { id, code, name, kind, revision: '0', content }
 }
 
 function requireTenant(context: HttpContext): number {

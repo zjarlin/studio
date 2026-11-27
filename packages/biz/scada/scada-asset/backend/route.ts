@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态两条 + 资产库状态一条 +
  * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条 +
- * 点表导出两条）。
+ * 点表六条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -42,7 +42,11 @@
  * | `GET /flows/{code}` | `GET /flows/:code` | 实现（单个流程，含文档正文） |
  * | `GET /variable-table` | `GET /variable-table` | 实现（变量点表导出，26 列 TSV） |
  * | `GET /function-table` | `GET /function-table` | 实现（函数点表导出，6 列 TSV） |
- * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run`、`/variable-table`（`PUT`/`POST`）、`/function-table`（`PUT`/`POST`） | 同上 | **reserved** |
+ * | `POST /variable-table` | `POST /variable-table` | 实现（点表校验：只回计划，不写库） |
+ * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
+ * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
+ * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
+ * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -83,6 +87,8 @@ import type {
   ScadaResourceRestore,
   ScadaResourceSave,
   ScadaRuntimeConfiguration,
+  ScadaTableInput,
+  ScadaTableSave,
 } from '../shared/index.ts'
 import { ScadaAssetService } from './asset-service.ts'
 import { ScadaPageService } from './page-service.ts'
@@ -178,8 +184,8 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 二十一条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
-   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条、点表导出两条）。
+   * 二十五条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
+   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条、点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -406,8 +412,10 @@ export class ScadaAssetController extends ApiController {
           // 前端会拿到 `undefined` 再被 `?? ''` 静默吞成空表 —— 那个错在页面上
           // 看起来是「点表是空的」，比报错难查得多。
           //
-          // 只有导出（`GET`）先落；同一个路径下的 `PUT`（保存）与 `POST`（校验）
-          // 要跑整份行解析与「同标识更新还是新建」，那是另一件事，仍 reserved。
+          // 同一个路径下的 `POST`（校验）与 `PUT`（保存）在下面：六条端点合起来
+          // 才是「导出 → 改 → 预览 → 提交」的完整闭环，服务端**共用同一份**
+          // 解析与比较规则（`parseVariableTable()` / `sameVariable()`），所以
+          // 「预览说 UNCHANGED、提交却多一版历史」这种错在这里不可能发生。
           .get('/variable-table', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.variableTable(context)
@@ -415,10 +423,91 @@ export class ScadaAssetController extends ApiController {
           .get('/function-table', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.functionTable(context)
+          })
+          // 点表**校验**（预览）：只回计划，一个字节都不写。
+          //
+          // 只要登录 + 租户（Kotlin `variableTable()` / `functionTable()` 的
+          // `authorize()` 读那一半）：能看导出就该能看预览，否则「先预览再提交」
+          // 这件事对普通查看者变成了「盲提交」。
+          //
+          // 为什么预览与保存分成 `POST` / `PUT` 两条而不是一条带 `dryRun`：这是
+          // Kotlin 的原始形状，而前端的「导入预览」对话框与「确认导入」是两个
+          // 不同时刻的动作（中间用户可能在别处改了资产）。合成一条会让第二次请求
+          // 带着上一次的意图，语义反而更模糊。
+          .post('/variable-table', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.variableTablePlan(context, tableInputOf(body))
+          })
+          .post('/function-table', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.functionTablePlan(context, tableInputOf(body))
+          })
+          // 点表**保存**：整批替换，整批校验通过才写。
+          //
+          // `expectedRevision` 是**聚合修订**（不是某个资产的修订）：点表是批量改写，
+          // 它要防的是「这期间别人改了别的资产」。所以正文里的版本号与
+          // `PUT /runtime` 同一个来源 —— 前端从 `GET /state` 拿到它。
+          .put('/variable-table', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.saveVariableTable(context, tableSaveOf(body))
+          })
+          .put('/function-table', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.saveFunctionTable(context, tableSaveOf(body))
           }),
       SCADA_PAGE_RESERVED,
     )
   }
+}
+
+/**
+ * `POST /variable-table` 与 `POST /function-table` 的请求体 → `ScadaTableInput`。
+ *
+ * 两个字段的判据与 Kotlin 的 `ScadaTableInput` 一一对应：
+ *
+ * | 字段 | Kotlin | 这里 |
+ * | --- | --- | --- |
+ * | `text` | 非空 `String`（缺键抛 `ContentTransformationException`） | 缺键 / `null` / 容器 → 同一句形状错误；**空串放行**（由 service 判「点表内容为空」） |
+ * | `deleteMissing` | `Boolean = false`（有默认值，缺键合法） | 缺键 → `false`；给了非法值（`"yes"`、`1.5`）→ 形状错误 |
+ *
+ * `text` 空串**放行**是刻意的：Kotlin 那边 `""` 是合法的 `String`，回的是
+ * 「点表内容为空」（`tableLines()` 的第一条判据）；在这里拦成「请求体格式错误」
+ * 会让同一个前端表单在两端得到不同提示。
+ *
+ * `deleteMissing` 走 `legacyBodyBool()`：它照抄 Jackson 的 `Boolean` 反序列化
+ * （`"true"` / `1` 都收、`"yes"` 拒），而 Avue 的开关在某些表单里真的会发 `"true"`。
+ */
+function tableInputOf(body: Readonly<Record<string, unknown>>): ScadaTableInput {
+  const text = legacyBodyText(body, 'text')
+  if (text === null || text === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const deleteMissing = legacyBodyBool(body, 'deleteMissing')
+  // `undefined` = 缺键 → 默认 `false`；`null` = 显式传了 `null` → 与缺键同（Kotlin 的
+  // `?: false` 默认值只对缺键生效，`null` 因为属性是非空 `Boolean` 会抛变换异常；
+  // 两边的差别只在「显式 null」，而那个形状没有任何前端会发）。
+  return { text, deleteMissing: deleteMissing === true }
+}
+
+/**
+ * `PUT /variable-table` 与 `PUT /function-table` 的请求体 → `ScadaTableSave`。
+ *
+ * 比 `tableInputOf()` 多一个 `expectedRevision`（Kotlin 的 `String`，走
+ * `legacyBodyText()` —— 它对数字转文本，与 Jackson 同口径）。
+ *
+ * 三个字段的次序与 `saveInputOf()` 一致：先 `expectedRevision`（乐观锁的对照面），
+ * 再 `text` —— 报错文案相同，但代码读起来是「先看版本、再看内容」。
+ */
+function tableSaveOf(body: Readonly<Record<string, unknown>>): ScadaTableSave {
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  if (expectedRevision === null || expectedRevision === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { expectedRevision, ...tableInputOf(body) }
 }
 
 /**
@@ -691,13 +780,8 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 接口资产。
   { method: 'GET', path: `${ROUTE_KEY}/apis/:code` },
   { method: 'POST', path: `${ROUTE_KEY}/default-apis` },
-  // 点表（变量/函数）。
-  // 点表的**导出**（`GET` 两条）已实现（见上面的路由树），所以不在这张表里；
-  // 剩下的保存与校验要跑行解析，是另一件事。
-  { method: 'PUT', path: `${ROUTE_KEY}/variable-table` },
-  { method: 'POST', path: `${ROUTE_KEY}/variable-table` },
-  { method: 'PUT', path: `${ROUTE_KEY}/function-table` },
-  { method: 'POST', path: `${ROUTE_KEY}/function-table` },
+  // 点表（变量/函数）：四条**全部实现**（`GET` 导出两条、`POST` 校验两条、`PUT` 保存两条），
+  // 所以这张表里一条都不剩。
   // 采样历史（`GET /runtime` 与 `PUT /runtime` 已实现，见上面的路由树）。
   // `GET /changes` 与 `GET /changes/{changeId}` 也已实现（见上面的路由树），
   // 所以不在这张表里。

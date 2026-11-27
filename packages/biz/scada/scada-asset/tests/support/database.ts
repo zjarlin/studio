@@ -31,6 +31,25 @@ import type { ScadaAssetView, ScadaPageRelease } from '../../shared/index.ts'
  * 由 `tests/page-service.test.ts` 各覆盖一次（后者直接把对象写进 payload）。
  */
 const SCHEMA = `
+-- 设备与装配节点：点表保存（PUT /variable-table）判「设备归属」时用
+-- （Kotlin readDevices() 那句两表 JOIN）。这里只建 JOIN 用到的列 —— 与
+-- iot_scada_* 五张表的取舍相反（那五张逐字对齐迁移），因为这两张表的其余
+-- 二十几列（config、display_config、address…）与本包一个断言都无关，
+-- 抄过来只会让「迁移加了一列」变成夹具的维护负担。列名与类型照迁移原文。
+CREATE TABLE iot_device (
+  id INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+);
+CREATE TABLE iot_node (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  source_type TEXT,
+  source_id INTEGER,
+  tenant_id INTEGER,
+  archived INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (source_type, source_id)
+);
 CREATE TABLE iot_scada_page_release (
   tenant_id INTEGER NOT NULL,
   code TEXT NOT NULL,
@@ -133,10 +152,25 @@ CREATE TABLE iot_scada_asset_change (
  */
 const POSTGRES_SCHEMA: readonly string[] = [
   'DROP TABLE IF EXISTS iot_scada_page_release',
+  'DROP TABLE IF EXISTS iot_node',
+  'DROP TABLE IF EXISTS iot_device',
   'DROP TABLE IF EXISTS iot_scada_variable_latest',
   'DROP TABLE IF EXISTS iot_scada_asset_change',
   'DROP TABLE IF EXISTS iot_scada_asset',
   'DROP TABLE IF EXISTS iot_scada_state',
+  `CREATE TABLE iot_device (
+    id BIGINT PRIMARY KEY,
+    deleted INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE iot_node (
+    id BIGINT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    source_type TEXT,
+    source_id BIGINT,
+    tenant_id BIGINT,
+    archived BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (source_type, source_id)
+  )`,
   `CREATE TABLE iot_scada_page_release (
     tenant_id BIGINT NOT NULL,
     code VARCHAR(80) NOT NULL,
@@ -572,6 +606,41 @@ export interface StateSeedRow {
 }
 
 /** 直接写一行运行配置。默认值照迁移里的 `DEFAULT`，不照 Kotlin 的 `?: 1000` 兜底。 */
+/** 一台设备（`iot_device`）与它的装配节点（`iot_node`）。 */
+export interface DeviceSeedRow {
+  readonly id: number
+  /** 设备是否已删除（`iot_device.deleted`）。 */
+  readonly deleted?: 0 | 1
+  /** 装配节点是否已从树上摘下（`iot_node.archived`）。 */
+  readonly archived?: boolean
+  /** 装配节点的租户；`null` 表示平台级设备（所有租户都能引用）。 */
+  readonly tenantId?: number | null
+}
+
+/**
+ * 直接写一台设备 + 一个装配节点。
+ *
+ * 为什么是**两条 INSERT 一起**：点表的设备归属判据是
+ * `iot_device ⋈ iot_node`（`source_type='iot_device' AND source_id=d.id`），
+ * 只写 `iot_device` 的话那台设备在判定里**不存在** —— 一个「加了设备却仍然报
+ * 设备不属于当前租户」的夹具会让人以为是判定写错了。
+ */
+export async function insertDevice(db: Db, row: DeviceSeedRow): Promise<void> {
+  await query(db, 'INSERT INTO iot_device (id, deleted) VALUES (?, ?)', [row.id, row.deleted ?? 0])
+  await query(
+    db,
+    `INSERT INTO iot_node (id, kind, source_type, source_id, tenant_id, archived)
+     VALUES (?, 'DEVICE', 'iot_device', ?, ?, ?)`,
+    [
+      // 节点 id 只要唯一即可（真实库是雪花号；夹具里用 `设备号 + 1` 这种可读的数）。
+      row.id + 1,
+      row.id,
+      row.tenantId === undefined ? 2002 : row.tenantId,
+      row.archived ?? false ? 1 : 0,
+    ],
+  )
+}
+
 export async function insertState(db: Db, row: StateSeedRow): Promise<void> {
   await query(
     db,

@@ -206,6 +206,76 @@ export interface ScadaTableExport {
 }
 
 /**
+ * 点表的**提交/校验入参**（Kotlin `ScadaTableInput` 逐字同形）。
+ *
+ * 两个字段都必填：
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `text` | 整份点表原文（TSV 或 CSV，可以带表头与注释行） |
+ * | `deleteMissing` | 为真时「点表里不再出现的现有资产」进入删除计划；默认关闭 |
+ *
+ * `deleteMissing` 默认关闭是**安全默认**：用户从 Excel 里只粘了三行想改三个位号，
+ * 开着它等于一键删掉另外九百多个。
+ */
+export interface ScadaTableInput {
+  readonly text: string
+  readonly deleteMissing?: boolean
+}
+
+/**
+ * 点表**保存**的入参（Kotlin `ScadaTableSave` 逐字同形）：比 {@link ScadaTableInput}
+ * 多一个 `expectedRevision`。
+ *
+ * 乐观锁的对照面是**聚合修订**（`iot_scada_state.revision`），不是某个资产的修订：
+ * 点表是一次批量改写，它要防的是「另一个成员在这期间改了别的资产」，而那件事
+ * 只体现在聚合修订上。
+ */
+export interface ScadaTableSave {
+  readonly expectedRevision: string
+  readonly text: string
+  readonly deleteMissing?: boolean
+}
+
+/** 计划里的一条问题。`line` 为 0 表示整体问题（容量、未列入删除这类不属于某一行）。 */
+export interface ScadaTableIssue {
+  readonly line: number
+  readonly code: string | null
+  readonly message: string
+}
+
+/** 计划里的一行；`action` 取值 `CREATE` / `UPDATE` / `UNCHANGED` / `DELETE` / `INVALID`。 */
+export interface ScadaTableRowPlan {
+  readonly line: number
+  readonly code: string
+  readonly name: string
+  readonly action: string
+}
+
+/**
+ * 一份点表计划（Kotlin `ScadaTablePlan` 逐字同形）。
+ *
+ * 它是 `POST /variable-table` 与 `POST /function-table` 的**响应** —— 预览不写库，
+ * 只回答「会发生什么」：多少个新增、多少个修改、多少个没变化、多少个会被删、
+ * 哪几行有问题。前端拿它渲染「导入预览」对话框。
+ *
+ * `canSave` 是 `issues.isEmpty() && rows.isNotEmpty()`：**两个条件都要**。一份
+ * 「每行都有问题」的点表在 `issues` 里已经体现了，但一份**空**点表（只有表头与
+ * 注释）不产生任何问题，那时要靠 `rows` 为空来拒绝 —— 否则「保存了 0 行」会静默成功。
+ */
+export interface ScadaTablePlan {
+  readonly revision: string
+  readonly rows: readonly ScadaTableRowPlan[]
+  readonly issues: readonly ScadaTableIssue[]
+  readonly creates: number
+  readonly updates: number
+  readonly unchanged: number
+  readonly deleted: number
+  readonly invalid: number
+  readonly canSave: boolean
+}
+
+/**
  * 流程列表里的一行（Kotlin `ScadaFlowSummary` 逐字同形）。
  *
  * **不含 `content`**：流程面板的列表只要「哪个流程、多少节点」，把每份流程图

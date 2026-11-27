@@ -32,7 +32,7 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  *
  * 1. `getAll(ApiController)` 能拿到它 —— 这是宿主「不维护 import 清单」的前提；
  * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
- * 3. `routeApp.routes` 由实现反查，十七条实现 + 二十六条 reserved，一条不多不少 ——
+ * 3. `routeApp.routes` 由实现反查，二十五条实现 + 十八条 reserved，一条不多不少 ——
  *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
  *    （`defineRouteApp` 会当场抛错）；
  * 4. 六个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
@@ -68,17 +68,18 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
   })
 
-  test('路由表由实现反查：二十一条实现 + 二十二条 reserved', async () => {
+  test('路由表由实现反查：二十五条实现 + 十八条 reserved', async () => {
     const { root } = await harness()
     const controller = root.di.get(ScadaAssetController)
 
     const specs = controller.routeApp.routes
       .map((route) => `${route.method} ${route.path}`)
       .sort()
-    // 十九条实现：发布页读侧三条 + 运行态两条 + 资产库状态一条 + 删除资产一条 +
+    // 二十五条实现：发布页读侧三条 + 运行态两条 + 资产库状态一条 + 删除资产一条 +
     // 回收站一条 + 变更历史两条 + 图元读侧四条（目录本身 + 回收站 + 变更历史两条；
     // 后三条共用 `ScadaAssetService` 的 `symbolsOnly` 分支）+ 图元写侧三条
-    // （保存 / 归档 / 恢复）+ 流程两条（列表 / 打开）+ 点表导出两条（变量 / 函数）。
+    // （保存 / 归档 / 恢复）+ 流程两条（列表 / 打开）+ 点表六条（同一路径的
+    // `GET` 导出 / `POST` 校验 / `PUT` 保存，变量与函数各一套）。
     for (const implemented of [
       'GET /iot/scada-asset/pages/resolve',
       'GET /iot/scada-asset/pages/:code',
@@ -100,14 +101,18 @@ describe('/iot/scada-asset 的 DI 装配', () => {
       'GET /iot/scada-asset/flows',
       'GET /iot/scada-asset/flows/:code',
       'GET /iot/scada-asset/variable-table',
+      'POST /iot/scada-asset/variable-table',
+      'PUT /iot/scada-asset/variable-table',
       'GET /iot/scada-asset/function-table',
+      'POST /iot/scada-asset/function-table',
+      'PUT /iot/scada-asset/function-table',
     ]) {
       expect(specs).toContain(implemented)
     }
     // reserved 与 Kotlin `IotScadaAssetController.installEndpoints()` 同一批：
-    // 发布写侧（发布/回滚）、资产库剩下的写侧、点表、流程运行。
+    // 发布写侧（发布/回滚）、资产库剩下的写侧、工程包、流程运行。
     // `GET /flows` 与 `GET /flows/{code}` 已实现，所以**不**在这张清单里；
-    // 点表只迁了导出（`GET` 两条），`PUT` / `POST` 四条还在。
+    // 点表六条已经全实现（导出 / 校验 / 保存），也**不**在这张清单里。
     for (const reserved of [
       'POST /iot/scada-asset/pages',
       'POST /iot/scada-asset/pages/:code/rollback',
@@ -117,10 +122,6 @@ describe('/iot/scada-asset 的 DI 装配', () => {
       'PUT /iot/scada-asset/drawings',
       'PUT /iot/scada-asset/resource',
       'POST /iot/scada-asset/restore-resource',
-      'PUT /iot/scada-asset/variable-table',
-      'POST /iot/scada-asset/variable-table',
-      'PUT /iot/scada-asset/function-table',
-      'POST /iot/scada-asset/function-table',
       'POST /iot/scada-asset/flows/:code/run',
     ]) {
       expect(specs).toContain(reserved)
@@ -128,7 +129,7 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     // 实现与 reserved **不重叠**：重叠时 `mergeRoutes()` 会抛
     // 「已实现，不能再列进 reserved」，这里是同一件事的第二道保险。
     expect(new Set(specs).size).toBe(specs.length)
-    // 21 条实现 + 22 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 22 条）。
+    // 25 条实现 + 18 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 18 条）。
     // 总数 43 是 Kotlin `installEndpoints()` 的端点数 —— 它**不**随迁移进度变化，
     // 所以这一条只守「有没有人少注册一条」，不守「迁了几条」。
     expect(specs).toHaveLength(43)

@@ -41,7 +41,16 @@
  *    真的塞进对象时 Kotlin 那边导出的也不是可再导入的文本 —— 这一条只在
  *    「库里的 JSON 被人手工改坏」时才走到。
  */
-import type { ScadaAssetView } from '../shared/index.ts'
+import type {
+  ScadaAssetView,
+  ScadaTableIssue,
+  ScadaTablePlan,
+  ScadaTableRowPlan,
+} from '../shared/index.ts'
+
+// 计划与问题三个类型定义在 `shared`（它们是 `POST /variable-table` 的响应体），
+// 这里只**转出**：同包的点表模块从任一路径拿到的是同一个类型。
+export type { ScadaTableIssue, ScadaTablePlan, ScadaTableRowPlan }
 import { isRecord } from './asset-validation.ts'
 
 /** 变量点表的列数（Kotlin `VARIABLE_TABLE_COLUMNS`）。 */
@@ -229,20 +238,32 @@ export function archiveConfig(content: Record<string, unknown>): {
   readonly deadband: number
   readonly intervalMillis: number
   readonly retentionDays: number
+  /**
+   * 是否配了死区或归档周期（Kotlin `ScadaArchiveConfig.gated`）。
+   *
+   * **不含** `retentionDays`：保留天数是清理策略，不是「这一轮采到的值要不要入库」
+   * 的闸门。`effectiveContent()` 靠它决定「显式写出的默认归档块能不能抹掉」，
+   * 把这个字段算进去会让 `{enabled: true, retentionDays: 30}` 与「没写」判成不同，
+   * 于是每次导入都凭空多一版历史。
+   */
+  readonly gated: boolean
 } {
   const history = content.history
   if (!isRecord(history)) {
-    return { enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0 }
+    return { enabled: true, deadband: 0, intervalMillis: 0, retentionDays: 0, gated: false }
   }
   const enabled = typeof history.enabled === 'boolean' ? history.enabled : true
   const rawDeadband = numberOr(history.deadband, 0)
   const seconds = intOr(history.intervalSeconds, 0)
   const days = intOr(history.retentionDays, 0)
+  const deadband = Number.isFinite(rawDeadband) && rawDeadband > 0 ? rawDeadband : 0
+  const intervalMillis = seconds >= 1 && seconds <= ARCHIVE_MAX_INTERVAL_SECONDS ? seconds * 1000 : 0
   return {
     enabled,
-    deadband: Number.isFinite(rawDeadband) && rawDeadband > 0 ? rawDeadband : 0,
-    intervalMillis: seconds >= 1 && seconds <= ARCHIVE_MAX_INTERVAL_SECONDS ? seconds * 1000 : 0,
+    deadband,
+    intervalMillis,
     retentionDays: days >= 1 && days <= ARCHIVE_MAX_RETENTION_DAYS ? days : 0,
+    gated: deadband > 0 || intervalMillis > 0,
   }
 }
 
@@ -265,10 +286,20 @@ export function engineering(content: Record<string, unknown>): {
   readonly rangeMax: number | null
   readonly scale: number | null
   readonly offset: number | null
+  /**
+   * 七个字段是否全都没配（Kotlin `ScadaEngineering.empty`）。
+   *
+   * `effectiveContent()` 用它决定「空的工程属性块能不能抹掉」：缺块与 `{unit: ''}`
+   * 在位号语义上是同一件事，而在 JSON 里是两份不同的字节。
+   */
+  readonly empty: boolean
 } {
   const block = content.engineering
   if (!isRecord(block)) {
-    return { description: null, unit: null, decimals: null, rangeMin: null, rangeMax: null, scale: null, offset: null }
+    return {
+      description: null, unit: null, decimals: null, rangeMin: null, rangeMax: null, scale: null, offset: null,
+      empty: true,
+    }
   }
   const description = nonBlankText(block.description)
   const unit = nonBlankText(block.unit)
@@ -277,15 +308,19 @@ export function engineering(content: Record<string, unknown>): {
   const rangeMax = numberOrNull(block.rangeMax)
   const scale = numberOrNull(block.scale)
   const offset = numberOrNull(block.offset)
+  // 默认换算与未配置等价（Kotlin 的 `takeIf { it != DEFAULT }`）。
+  const configuredScale = scale !== null && scale !== SCALING_DEFAULT_SCALE ? scale : null
+  const configuredOffset = offset !== null && offset !== SCALING_DEFAULT_OFFSET ? offset : null
   return {
     description,
     unit,
     decimals,
     rangeMin,
     rangeMax,
-    // 默认换算与未配置等价（Kotlin 的 `takeIf { it != DEFAULT }`）。
-    scale: scale !== null && scale !== SCALING_DEFAULT_SCALE ? scale : null,
-    offset: offset !== null && offset !== SCALING_DEFAULT_OFFSET ? offset : null,
+    scale: configuredScale,
+    offset: configuredOffset,
+    empty: description === null && unit === null && decimals === null
+      && rangeMin === null && rangeMax === null && configuredScale === null && configuredOffset === null,
   }
 }
 
@@ -305,19 +340,33 @@ export function alarmConfig(content: Record<string, unknown>): {
   readonly lo: number | null
   readonly lolo: number | null
   readonly deadband: number
+  /**
+   * 有没有配过任何一条告警（Kotlin `ScadaAlarmConfig.configured`）。
+   *
+   * **只看等级与四个限值**，不含 `deadband`：一个只写了死区、没有限值的位号
+   * 不会产生任何告警，它那一块与「没配」等价（`effectiveContent()` 靠这一条
+   * 抹掉空告警块）。
+   */
+  readonly configured: boolean
 } {
   const block = content.alarm
   if (!isRecord(block)) {
-    return { level: null, hihi: null, hi: null, lo: null, lolo: null, deadband: 0 }
+    return { level: null, hihi: null, hi: null, lo: null, lolo: null, deadband: 0, configured: false }
   }
   const level = textOr(block.level, '')
+  const configuredLevel = ALARM_LEVELS.has(level) ? level : null
+  const hihi = numberOrNull(block.hihi)
+  const hi = numberOrNull(block.hi)
+  const lo = numberOrNull(block.lo)
+  const lolo = numberOrNull(block.lolo)
   return {
-    level: ALARM_LEVELS.has(level) ? level : null,
-    hihi: numberOrNull(block.hihi),
-    hi: numberOrNull(block.hi),
-    lo: numberOrNull(block.lo),
-    lolo: numberOrNull(block.lolo),
+    level: configuredLevel,
+    hihi,
+    hi,
+    lo,
+    lolo,
     deadband: Math.max(numberOr(block.deadband, 0), 0),
+    configured: configuredLevel !== null || hihi !== null || hi !== null || lo !== null || lolo !== null,
   }
 }
 
@@ -330,7 +379,7 @@ export function alarmConfig(content: Record<string, unknown>): {
  * 会让「点表」与「资产协议」看起来是同一件事。协议适配层按 `isPlatformError()`
  * 判形状，不看具体类。
  */
-function tableError(message: string): Error {
+export function tableError(message: string): Error {
   const error = new Error(message) as Error & { kind: string; status: number }
   error.kind = 'validation'
   error.status = 400
@@ -375,4 +424,225 @@ function intOr(value: unknown, fallback: number): number {
 /** `Any?.toString()`：非字符串的标量也按 JS 的字面量形态输出。 */
 function stringOf(value: unknown): string {
   return typeof value === 'string' ? value : String(value)
+}
+
+// ---------------------------------------------------------------------------
+// 点表文本的公共书写规则（Kotlin `ScadaTableSupport.kt`，133 行）
+// ---------------------------------------------------------------------------
+
+/**
+ * 一份点表文本的上限：256 KiB。
+ *
+ * 卡的是**原文**而不是「解析后的行数」：5000 行 × 26 列的正常点表在 1 MB 上下，
+ * 而 256 KiB 定的是一次粘贴的合理规模。超限直接 400，不进入逐行解析 ——
+ * 否则一次 20 MB 的粘贴会先把整份文本切成几十万格再报「列数超出」。
+ */
+export const TABLE_MAX_BYTES = 256 * 1024
+
+/** 一次最多维护的记录数（`TABLE_MAX_ROWS`）。注释行与空行不计数。 */
+export const TABLE_MAX_ROWS = 5000
+
+/**
+ * 表头别名（`TABLE_HEADER_ALIASES`）。
+ *
+ * 首行写表头就跳过：用户从 Excel 复制时总会带上表头，而导出的文本本身就有表头。
+ * 只认「第一列是这几个字」—— 认第二列会把一行真数据（名称恰好叫「标识」）吞掉。
+ */
+export const TABLE_HEADER_ALIASES: ReadonlySet<string> = new Set(['标识', '变量标识', '函数标识', 'code'])
+
+/** 一行解析出来的内容；仍可能在计划阶段因重名、归属或类型被判定为无效。 */
+export interface ScadaTableRow {
+  /** 1 起的**原文行号**（跳过注释之后仍按原始下标算，报错要能对回编辑器行号）。 */
+  readonly line: number
+  readonly code: string
+  readonly name: string
+  readonly content: Record<string, unknown>
+}
+
+/** 逐行解析的中间结果：已解析的行 + 已发现的问题（问题不抛，交给计划阶段汇总）。 */
+export interface ScadaTableIssues {
+  readonly rows: ScadaTableRow[]
+  readonly list: ScadaTableIssue[]
+}
+
+/** 新建一个空的解析结果。 */
+export function emptyTableIssues(): ScadaTableIssues {
+  return { rows: [], list: [] }
+}
+
+/**
+ * 校验整体输入并切行（Kotlin `tableLines()`）。
+ *
+ * 三条整体判据的**次序**是语义：空表 → 超长 → 超行数。反过来的话，一份 20 MB
+ * 的点表会先被切成几十万行再把行数报出来，而用户真正该看到的是「不得超过 256 KiB」。
+ *
+ * 换行归一（`\r\n` 与裸 `\r` 都变成 `\n`）在切行**之前**：从 Windows 上复制的
+ * 文本带 `\r\n`，不归一会让每一格的末尾多一个 `\r`，于是「数字 30」变成
+ * `"30\r"`、`toDoubleOrNull()` 给 `null`、整表报「有效秒数应为 1 至 3600 的整数」。
+ */
+export function tableLines(text: string): readonly string[] {
+  if (text.trim().length === 0) {
+    throw tableError('点表内容为空')
+  }
+  // 字节数按 UTF-8：一列中文名 3 字节，按字符数判会让「刚好 256 KiB」的中文点表在库侧超限。
+  if (new TextEncoder().encode(text).length > TABLE_MAX_BYTES) {
+    throw tableError('点表内容不得超过 256 KiB')
+  }
+  const lines = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')
+  if (lines.filter((line) => !isComment(line)).length > TABLE_MAX_ROWS) {
+    throw tableError('点表一次最多维护 5000 条记录')
+  }
+  return lines
+}
+
+/** 空行、`#` 与 `//` 开头的行都是注释（`isComment()`）。 */
+export function isComment(line: string): boolean {
+  const trimmed = line.trim()
+  return trimmed.length === 0 || trimmed.startsWith('#') || trimmed.startsWith('//')
+}
+
+/** 首行表头的判定：第一格 trim + 小写之后落在别名表里（`isTableHeader()`）。 */
+export function isTableHeader(cells: readonly string[]): boolean {
+  const first = cells[0]
+  return first !== undefined && TABLE_HEADER_ALIASES.has(first.trim().toLowerCase())
+}
+
+/**
+ * 行切分（Kotlin `splitRow()`）。
+ *
+ * 双引号**只在一格的开头**才有包裹语义（RFC 4180 的基本规则）：单元格内部的引号
+ * 是普通字符。这一条不是实现偷懒 —— 粘贴自 Excel 的函数体或文本里常有 `"`，
+ * 把它们当引号会静默改写用户内容（`a"b` 变成 `ab`），而用户看不到任何提示。
+ *
+ * `""` 在包裹段内表示一个字面双引号（`escapeCell()` 的反函数）。
+ */
+export function splitRow(line: string, delimiter: string): readonly string[] {
+  const cells: string[] = []
+  let current = ''
+  let quoted = false
+  let cellStart = true
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index] as string
+    if (quoted && char === '"' && line[index + 1] === '"') {
+      current += '"'
+      index += 1
+    } else if (quoted && char === '"') {
+      quoted = false
+    } else if (quoted) {
+      current += char
+    } else if (char === '"' && cellStart) {
+      quoted = true
+      cellStart = false
+    } else if (char === delimiter) {
+      cells.push(current)
+      current = ''
+      cellStart = true
+    } else {
+      current += char
+      cellStart = false
+    }
+  }
+  cells.push(current)
+  return cells
+}
+
+/**
+ * 逐行读取点表（Kotlin `eachTableRow()`）：跳过注释与首行表头，把**行号与单元格**
+ * 交给各表的字段解析。
+ *
+ * 分隔符按行决定：这一行含制表符就是 TSV，否则按逗号切。逐行判而不是全局判，
+ * 是因为「从网页表格复制一行、从 Excel 复制另一行」拼出来的点表真实存在，
+ * 而两种分隔符在单元格里不会同时出现（真同时出现时，含 `\t` 优先 —— 与 Kotlin 同）。
+ *
+ * 行号是**原文下标**（1 起），不是「第几条数据」：报错要能对回编辑器里那一行。
+ */
+export function eachTableRow(
+  text: string,
+  issues: ScadaTableIssues,
+  handle: (line: number, cells: readonly string[]) => void,
+): void {
+  let headerPending = true
+  tableLines(text).forEach((raw, index) => {
+    if (isComment(raw)) {
+      return
+    }
+    const cells = splitRow(raw, raw.includes('\t') ? '\t' : ',')
+    if (headerPending) {
+      headerPending = false
+      if (isTableHeader(cells)) {
+        return
+      }
+    }
+    handle(index + 1, cells)
+  })
+}
+
+/**
+ * 数值跨 JSON 往返可能是 `1`、`1.0` 或 `1.0000000000000002` 的兄弟：整数形态统一按整数比。
+ *
+ * `Math.abs(double) < 1e15` 那一条与 Kotlin 一致：超过之后 `toLong()` 会溢出，
+ * 而这种量级的配置值本来就是错的（校验阶段会按 1e12 上限拦掉）。
+ */
+export function normalizedNumber(value: unknown): unknown {
+  if (typeof value !== 'number') {
+    return value
+  }
+  if (!Number.isFinite(value)) {
+    return value
+  }
+  return value === Math.floor(value) && Math.abs(value) < 1e15 ? Math.trunc(value) : value
+}
+
+/**
+ * 内容逐项比较：嵌套对象逐键递归，数组逐位递归，数值按整数形态归一
+ * （`sameContentValue()`）。
+ *
+ * 数组那一支不能省：Kotlin 里 `left == right` 对 `List` 是**结构相等**
+ * （`AbstractList.equals()` 逐元素比），而 JS 的 `===` 比的是引用。少了这一支，
+ * 函数的 `params: ["a"]` 每次读入都是新数组，于是「导出再导入」把每个函数
+ * 都判成 `UPDATE`，凭空多一版历史 —— 正是 `UNCHANGED` 这一档要防的事。
+ */
+export function sameContentValue(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => sameContentValue(item, right[index]))
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const leftKeys = Object.keys(left)
+    const rightKeys = Object.keys(right)
+    if (leftKeys.length !== rightKeys.length) {
+      return false
+    }
+    return leftKeys.every((key) => Object.hasOwn(right, key) && sameContentValue(left[key], right[key]))
+  }
+  return normalizedNumber(left) === normalizedNumber(right)
+}
+
+/**
+ * 资产是否与点表一行语义相同（Kotlin `sameAsset()`）：名称与内容都一致才算未变化。
+ *
+ * `effective` 用来忽略写入方显式写出的默认块（变量归档的默认值、空工程属性块、
+ * 未配置的告警块）—— 少了它，一份「导出再导入」的点表会把每个位号都判成 `UPDATE`，
+ * 于是每次导入都凭空多出一版历史与一次聚合修订推进。
+ *
+ * 键集合相等是**双向**的：只有 `left.keys == right.keys` 才算相同。少了这一条，
+ * 「点表里少写了一个字段」会被判成未变化，而少了 `deadband` 与 `deadband: 0`
+ * 在位号语义上并不总是等价（死区 0 与「没配」在归档闸门上是同一件事，但那由
+ * `effective` 负责抹平，不该由比较函数来猜）。
+ */
+export function sameAsset(
+  name: string,
+  current: ScadaAssetView,
+  row: ScadaTableRow,
+  effective: (content: Record<string, unknown>) => Record<string, unknown> = (content) => content,
+): boolean {
+  if (current.name !== name) {
+    return false
+  }
+  const left = effective(current.content)
+  const right = effective(row.content)
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) {
+    return false
+  }
+  return leftKeys.every((key) => Object.hasOwn(right, key) && sameContentValue(left[key], right[key]))
 }

@@ -592,6 +592,37 @@ export class ScadaAssetRepository {
   }
 
   /**
+   * 本租户**可用**的设备标识集合（Kotlin `readDevices()`，`ScadaAssetStore.kt:750`）。
+   *
+   * 为什么是「设备 ⋈ 节点」两句表而不是一句 `iot_device`：设备是否「已装配」记在
+   * `iot_node` 上（`source_type='iot_device' AND source_id=d.id`），而装配节点的
+   * `archived` 才是「这台设备还在不在树上」的真相。只查 `iot_device.deleted=0`
+   * 会放过一台**已从装配树上摘下**的设备，于是点表能把位号绑到一台界面上根本
+   * 看不到的设备上 —— 那条位号随后永远 BAD。
+   *
+   * `tenant_id IS NULL` 的那一支是**平台级设备**：它们没有租户归属，所有租户
+   * 都能引用（与 Kotlin 的括号同形）。去掉这个括号会让平台设备在所有租户里
+   * 变成「不属于当前租户」，点表导入全线报错。
+   *
+   * 返回值是**字符串集合**：`id` 在 PG 上是 BIGINT（`pg` 交回字符串）、在 sql.js
+   * 上是 INTEGER（交回 number），而点表里的设备列永远是文本 —— 统一成字符串
+   * 才比得上（与 Kotlin `it.getLong(1).toString()` 同一处置）。
+   *
+   * 走裸 SQL 而不是 `queriesIn()`：本包没有 `IotDevice` / `IotNode` 的模型描述符
+   * （它们属于 `iot-device` / `iot-assembly` 两个功能包），为一次两表 JOIN 去
+   * 声明实体等于把别的功能包的表结构复制一份。
+   */
+  async deviceIdsOf(session: AssetSession, tenantId: number): Promise<Set<string>> {
+    const tenant = session.placeholder(1)
+    const result = await session.session.query<{ id: unknown }>(
+      `SELECT d.id FROM iot_device d JOIN iot_node n ON n.source_type='iot_device' AND n.source_id=d.id`
+      + ` WHERE d.deleted=0 AND n.archived=false AND (n.tenant_id IS NULL OR n.tenant_id=${tenant})`,
+      [tenantId],
+    )
+    return new Set(result.rows.map((row) => String(row.id)))
+  }
+
+  /**
    * 聚合锁：PostgreSQL 上取事务级 advisory lock，SQLite 上跳过。
    *
    * 键的两种形状照抄 Kotlin：`iot.scada:symbols`（全局图元目录）与

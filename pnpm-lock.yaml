@@ -460,6 +460,9 @@ importers:
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../../common/infra/platform-http
+      '@zjarlin/scada-evaluator':
+        specifier: workspace:*
+        version: link:../scada-evaluator
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../../../system/system-api

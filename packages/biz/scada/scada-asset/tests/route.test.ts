@@ -580,6 +580,31 @@ async function send(
   })
 }
 
+/**
+ * 变量点表的 26 列表头（与 `VARIABLE_TABLE_HEADER` 同一份列序）。
+ *
+ * 这里**不** import 产品常量：路由用例要验的是「用户粘进来的文本怎么被读」，
+ * 从产品代码取表头会让「列序改错了」在两侧一起改、对拍永远绿。
+ */
+const VARIABLE_HEADER = [
+  '标识', '名称', '类型', '来源', '值/表达式', '设备', '点位', '有效秒数',
+  '归档', '死区', '归档周期(秒)', '保留天数', '单位', '小数位', '量程下限', '量程上限', '说明',
+  '低低限', '低限', '高限', '高高限', '告警等级', '换算系数', '换算偏移', '接口', '取值路径',
+]
+
+/** 函数点表的 6 列表头。 */
+const FUNCTION_HEADER = ['标识', '名称', '参数', '返回类型', '函数体', '参数类型']
+
+/** 一行变量（26 格，未给的补空串）。 */
+function variableTableRow(cells: Partial<Record<number, string>>): string {
+  return VARIABLE_HEADER.map((_, index) => cells[index] ?? '').join('\t')
+}
+
+/** 表头 + 若干变量行。 */
+function variableTableText(...rows: readonly string[]): string {
+  return [VARIABLE_HEADER.join('\t'), ...rows].join('\n')
+}
+
 /** 一份最小合法的图元内容（与 `asset-service.test.ts` 的夹具同形，不复用）。 */
 function symbolBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -930,24 +955,121 @@ describe('GET /variable-table 与 /function-table：点表导出', () => {
     }
   })
 
-  test('`PUT` / `POST` 四条仍 reserved：只导出先落，保存与校验没迁', async () => {
+})
+
+/**
+ * 点表**校验与保存**（`POST` / `PUT` 四条）的**路由层**判据。
+ *
+ * 与 service 用例分工：那里验「落库后果」，这里只验「请求体怎么被读进来」——
+ * 五个形状判据一个都不能挪到 service，因为 service 收到的是已经解析好的
+ * `ScadaTableInput`，看不到「缺键」与「`deleteMissing: "yes"`」这两种提交。
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | 缺 `text` / `text` 是 `null` / `text` 是数组 | 400 `请求体缺失、格式错误或 Content-Type 不受支持` |
+ * | `text: ""` | 400 `点表内容为空`（**放行**到业务层，与 JVM 同一句） |
+ * | `deleteMissing` 缺键 | 200，按 `false` 处理 |
+ * | `deleteMissing: "yes"` / `1.5` | 400 形状错误（Jackson 的 `Boolean` 只认 `"true"`/`"false"`/整数） |
+ * | `PUT` 缺 `expectedRevision` | 400 形状错误（乐观锁的对照面不能兜默认值） |
+ */
+describe('POST / PUT 点表四条：请求体判据', () => {
+  test('校验（POST）：`{ text }` 齐全 → 200，回计划', async () => {
     const { controller } = await harness()
-    const reserved = controller.reserved.map((spec) => `${spec.method} ${spec.path}`)
-    // 导出（`GET` 两条）已在实现里，不在 reserved；同一个路径下的保存与校验还在。
-    for (const spec of [
-      'PUT /iot/scada-asset/variable-table',
-      'POST /iot/scada-asset/variable-table',
-      'PUT /iot/scada-asset/function-table',
-      'POST /iot/scada-asset/function-table',
-    ]) {
-      expect(reserved).toContain(spec)
+    const plan = await send(controller, 'POST', '/variable-table', {
+      text: variableTableText(variableTableRow({ 0: 'a1', 1: '氨氮', 2: 'number', 3: '内部', 4: '1' })),
+    }) as { rows: readonly { code: string; action: string }[]; canSave: boolean }
+    expect(plan.rows.map((row) => [row.code, row.action])).toEqual([['a1', 'CREATE']])
+    expect(plan.canSave).toBe(true)
+  })
+
+  test('校验（POST）：函数表同一形状，回计划', async () => {
+    const { controller } = await harness()
+    const plan = await send(controller, 'POST', '/function-table', {
+      text: [FUNCTION_HEADER.join('\t'), 'f1\tf1\ta\tnumber\ta\t'].join('\n'),
+    }) as { creates: number }
+    expect(plan.creates).toBe(1)
+  })
+
+  test('`text` 缺键 / `null` / 容器 → 形状错误（不是「点表内容为空」）', async () => {
+    const { controller } = await harness()
+    for (const body of [{}, { text: null }, { text: [] }, { text: { a: 1 } }, { deleteMissing: true }]) {
+      for (const [method, path] of [
+        ['POST', '/variable-table'],
+        ['PUT', '/variable-table'],
+        ['POST', '/function-table'],
+        ['PUT', '/function-table'],
+      ] as const) {
+        expect(await failureOf(send(controller, method, path, { expectedRevision: '0', ...body })))
+          .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+      }
     }
-    for (const spec of ['GET /iot/scada-asset/variable-table', 'GET /iot/scada-asset/function-table']) {
-      expect(reserved).not.toContain(spec)
+  })
+
+  test('`text: ""` 放行到业务层，报「点表内容为空」（与 JVM 同一句）', async () => {
+    const { controller } = await harness()
+    for (const [method, path] of [
+      ['POST', '/variable-table'],
+      ['PUT', '/variable-table'],
+      ['POST', '/function-table'],
+      ['PUT', '/function-table'],
+    ] as const) {
+      expect(await failureOf(send(controller, method, path, { expectedRevision: '0', text: '' })))
+        .toEqual({ kind: 'validation', message: '点表内容为空' })
     }
-    // reserved 是**路由存在、处理器回 `NOT_HANDLED`**：这里验的是「注册了」，
-    // 而不是「未注册」（未注册会让匿名也回 404，迁移进度就变成外部可探测的状态）。
-    expect(controller.routeApp.routes.map((route) => `${route.method} ${route.path}`))
-      .toContain('GET /iot/scada-asset/variable-table')
+  })
+
+  test('`deleteMissing` 缺键按 `false`；给了非法值 → 形状错误', async () => {
+    const { controller } = await harness()
+    const text = variableTableText(variableTableRow({ 0: 'a1', 1: 'x', 2: 'number', 3: '内部', 4: '1' }))
+    const plan = await send(controller, 'POST', '/variable-table', { text }) as { deleted: number }
+    // 缺键 = 不删缺失项：兜成 `true` 会让一次「只想预览」的调用报出一堆 DELETE。
+    expect(plan.deleted).toBe(0)
+    for (const deleteMissing of ['yes', 1.5, {}, []]) {
+      expect(await failureOf(send(controller, 'POST', '/variable-table', { text, deleteMissing })))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+    // `"true"` / `1` 是**合法**的（Jackson 的 `Boolean` 反序列化收它们，Avue 的开关真的会发 `"true"`）。
+    for (const deleteMissing of ['true', 1]) {
+      const accepted = await send(controller, 'POST', '/variable-table', { text, deleteMissing }) as {
+        rows: readonly unknown[]
+      }
+      expect(accepted.rows).toHaveLength(1)
+    }
+  })
+
+  test('`PUT` 缺 `expectedRevision` → 形状错误（乐观锁基准不兜默认值）', async () => {
+    const { controller } = await harness()
+    const text = variableTableText(variableTableRow({ 0: 'a1', 1: 'x', 2: 'number', 3: '内部', 4: '1' }))
+    for (const [path] of [['/variable-table'], ['/function-table']] as const) {
+      expect(await failureOf(send(controller, 'PUT', path, { text })))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+    // 数字形态的修订号被读成文本（Jackson 的 `String` 收数字），所以 `1` 与 `"1"` 等价。
+    const saved = await send(controller, 'PUT', '/variable-table', {
+      expectedRevision: 0, text,
+    }) as { revision: string }
+    expect(saved.revision).toBe('1')
+  })
+
+  test('保存（PUT）：200，回新的 `/state`（前端直接换掉本地目录）', async () => {
+    const { controller } = await harness()
+    const state = await send(controller, 'PUT', '/variable-table', {
+      expectedRevision: '0',
+      text: variableTableText(variableTableRow({ 0: 'a1', 1: '氨氮', 2: 'number', 3: '内部', 4: '1' })),
+    }) as { revision: string; initialized: boolean; assets: readonly { code: string }[] }
+    expect(state.initialized).toBe(true)
+    expect(state.revision).toBe('1')
+    expect(state.assets.map((asset) => asset.code)).toEqual(['a1'])
+  })
+
+  test('普通查看者能校验、不能保存（写侧要工程权限）', async () => {
+    const { controller } = await harness()
+    const text = variableTableText(variableTableRow({ 0: 'a1', 1: 'x', 2: 'number', 3: '内部', 4: '1' }))
+    const plan = await send(controller, 'POST', '/variable-table', { text }, 'application/json', []) as {
+      canSave: boolean
+    }
+    expect(plan.canSave).toBe(true)
+    expect(await failureOf(send(controller, 'PUT', '/variable-table', { expectedRevision: '0', text }, 'application/json', [])))
+      .toEqual({ kind: 'authorization', message: '需要工程权限' })
   })
 })
