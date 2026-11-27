@@ -58,7 +58,9 @@
  * | `GET /bundle` | `GET /bundle` | 实现（工程包导出：整库 + 布局，引用写成位号标识） |
  * | `POST /bundle` | `POST /bundle` | 实现（工程包导入：先发号再还原引用） |
  * | `POST /bundle/preview` | `POST /bundle/preview` | 实现（工程包导入计划，与提交同一份判定） |
- * | `/actions`、`/preview`、`/control-preview`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `POST /preview` | `POST /preview` | 实现（变量/函数试算，草稿不落库） |
+ * | `POST /control-preview` | `POST /control-preview` | 实现（FBD/SFC 试算，读已保存版本） |
+ * | `/actions`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -98,9 +100,11 @@ import {
 import type {
   ScadaBundle,
   ScadaBundleAsset,
+  ScadaControlPreviewInput,
   ScadaDrawingSave,
   ScadaPagePublish,
   ScadaPageRollback,
+  ScadaPreviewInput,
   ScadaResourceDelete,
   ScadaResourceRestore,
   ScadaResourceSave,
@@ -109,6 +113,7 @@ import type {
   ScadaTableSave,
 } from '../shared/index.ts'
 import { ScadaAssetService } from './asset-service.ts'
+import { ScadaPreviewService } from './asset-preview.ts'
 import { ScadaPageService } from './page-service.ts'
 import { ScadaRuntimeService } from './runtime-service.ts'
 
@@ -211,10 +216,10 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 三十九条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
+   * 四十一条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
    * 资产库状态/删除/画面保存/回收站/单条保存/恢复六条、变更历史两条、
    * 图元读侧四条、图元写侧三条、图元打包三条、接口两条、流程两条、点表六条、
-   * 工程包三条）。
+   * 工程包三条、节点求值两条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -226,6 +231,7 @@ export class ScadaAssetController extends ApiController {
     @inject(ScadaPageService) private readonly pages: ScadaPageService,
     @inject(ScadaRuntimeService) private readonly runtime: ScadaRuntimeService,
     @inject(ScadaAssetService) private readonly assets: ScadaAssetService,
+    @inject(ScadaPreviewService) private readonly previews: ScadaPreviewService,
   ) {
     super()
     this.routeApp = this.defineRoutes()
@@ -601,6 +607,28 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             return this.assets.ensureDefaultApis(context)
           })
+          // 节点求值两条：变量/函数试算 + 控制逻辑试算。
+          //
+          // 两条都**只给工程权限**（service 的 `authorizeWrite`）：试算能读到设备采样
+          // 与控制逻辑的中间量，那不是普通查看者该拿的数据。所以这里与 `/runtime`
+          // 那一族（登录即可）**不同**，别顺手统一。
+          //
+          // 请求体走严格 JSON 通道（`receiveJsonBody`）与其余写侧端点同口径：
+          // 两条都收一个**结构化草稿**（`resource.content` 是任意 JSON 对象），
+          // 宽容通道会把 `null` 请求体读成 `{}` 再在 service 里炸成一句不相干的错误。
+          //
+          // 为什么它们叫 POST 而不是 PUT：试算**不写任何东西**，但它的入参（一整份
+          // 草稿 + 参数表）放不进 URL。Kotlin 也是 `post`，照抄。
+          .post('/preview', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.previews.preview(context, previewInputOf(body))
+          })
+          .post('/control-preview', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.previews.control(context, controlPreviewInputOf(body))
+          })
           // 流程面板的列表与打开。
           //
           // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），不要求工程权限：
@@ -673,6 +701,96 @@ export class ScadaAssetController extends ApiController {
           }),
       SCADA_PAGE_RESERVED,
     )
+  }
+}
+
+/**
+ * `POST /preview` 的请求体 → `ScadaPreviewInput`（Kotlin `ScadaPreviewInput`）。
+ *
+ * 两个字段的判据逐条对齐 Jackson 对那个数据类的反序列化：
+ *
+ * | 字段 | Kotlin 类型 | 判据 |
+ * | --- | --- | --- |
+ * | `resource` | 非空 `ScadaResourceSave` | 必须是对象，且过 {@link saveInputOf} 的同一条道路 |
+ * | `arguments` | `List<Any?> = emptyList()` | **可以缺键**（有默认值）；给了就必须是数组 |
+ *
+ * `arguments` 缺键回 `[]` 是照抄 `= emptyList()`：KotlinModule 会把缺键填成默认值，
+ * 不会抛变换异常。写成「缺键 = 形状错误」会让「试算一个变量」（前端只传
+ * `{ resource }`）在 TS 上 400 而在 JVM 上 200。
+ *
+ * 元素的类型判据**不在这里**：那一句「试算参数最多 16 项，仅接受数值、文本或布尔值」
+ * 属于 service（Kotlin 也在那里）。在这里拦会让 `arguments: [null]` 得到
+ * 「请求体格式错误」—— 而用户该看到的是「只接受数值、文本或布尔值」。
+ */
+function previewInputOf(body: Readonly<Record<string, unknown>>): ScadaPreviewInput {
+  const resource = body.resource
+  if (resource === null || resource === undefined || typeof resource !== 'object' || Array.isArray(resource)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const args = body.arguments
+  if (args !== null && args !== undefined && !Array.isArray(args)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return {
+    resource: saveInputOf(resource as Readonly<Record<string, unknown>>),
+    arguments: (args ?? []) as readonly unknown[],
+  }
+}
+
+/**
+ * `POST /control-preview` 的请求体 → `ScadaControlPreviewInput`。
+ *
+ * 五个字段，**只有后两个可缺**：
+ *
+ * | 字段 | Kotlin 类型 | 判据 |
+ * | --- | --- | --- |
+ * | `assetId` | 非空 `String` | 走 {@link bodyIdOf}（字符串原样；数字必须是安全整数） |
+ * | `expectedRevision` | 非空 `String` | `legacyBodyText()`（与 `PUT /resource` 同一个助手） |
+ * | `mode` | 非空 `String` | `legacyBodyText()`；**值**的判据在 service（`fbd` / `sfc`） |
+ * | `state` | `Map<String, Any?>?` | 缺键或 `null` 都给 `null`；给了必须是对象 |
+ * | `singleStep` | `Boolean = false` | 缺键 → `false`；非法值（`"yes"`）→ 形状错误 |
+ *
+ * `assetId` 用 `bodyIdOf()` 而不是 `legacyBodyText()` 的理由与 `POST /delete-resource`
+ * 那条一样：19 位雪花号以**数字**形态出现时，`JSON.parse` 在读取那一刻就已经把它
+ * 舍成另一个号（`…832` → `…000`），放行等于去试算另一条控制逻辑。宁可 400。
+ *
+ * `mode` 的**值**不在这里判：`"FBD"` 与 `"bad"` 在 service 里得到同一句
+ * 「请选择功能块图或顺序功能图」，而它们在这里被拦成「请求体格式错误」会让
+ * 「图类型没选对」看起来像「请求封装错了」。
+ *
+ * `state` 收 `null`（不是形状错误）：Kotlin 的 `state: Map<String, Any?>? = null`
+ * 显式可空，前端「从头跑一次 SFC」就是传 `null`。这一条与
+ * `PUT /runtime` 那五个非空字段的处置**相反**，别顺手统一。
+ */
+function controlPreviewInputOf(
+  body: Readonly<Record<string, unknown>>,
+): ScadaControlPreviewInput {
+  const assetId = bodyIdOf(body.assetId)
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  const mode = legacyBodyText(body, 'mode')
+  if (
+    assetId === null
+    || expectedRevision === null || expectedRevision === undefined
+    || mode === null || mode === undefined
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const state = body.state
+  if (state !== null && state !== undefined && (typeof state !== 'object' || Array.isArray(state))) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  // `singleStep` 走 `legacyBodyBool()`：它照抄 Jackson 的 `Boolean` 反序列化
+  // （`"true"` / `1` 都收、`"yes"` 拒）。缺键是 `undefined` → 默认 `false`
+  // （Kotlin 的 `= false`）；显式 `null` 也当 `false` —— 那一支在 JVM 上会抛
+  // 变换异常（`Boolean` 是非空类型），但没有任何前端会发 `null`，而给它 400
+  // 会让「不传就是一整步」这件小事多一条错误路径。
+  const singleStep = legacyBodyBool(body, 'singleStep')
+  return {
+    assetId,
+    expectedRevision,
+    mode,
+    state: (state ?? null) as Record<string, unknown> | null,
+    singleStep: singleStep === true,
   }
 }
 
@@ -1195,9 +1313,10 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 资产库的保存与回收站：`GET /state` / `POST /delete-resource` / `GET /archived` /
   // `PUT /drawings` / `PUT /resource` / `POST /restore-resource` **都已实现**，
   // 所以这张表里一条都不剩。
-  // 预览与运行时动作。
-  { method: 'POST', path: `${ROUTE_KEY}/preview` },
-  { method: 'POST', path: `${ROUTE_KEY}/control-preview` },
+  // 预览两条（`/preview` 与 `/control-preview`）**已经实现**（R3.50，见上面的路由树），
+  // 所以这张表里一条都不剩它们。剩下的两条是**运行时动作**与**流程执行**：
+  // 前者要设备会话（`WRITE_DEVICE`）与 HTTP 网关（`HTTP_REQUEST`），后者要
+  // 设备会话加流程表达式解释器 —— 都是「TS 宿主现在没有的能力」，不是「还没搬」。
   { method: 'POST', path: `${ROUTE_KEY}/actions` },
   // 接口资产：`GET /apis/{code}` 与 `POST /default-apis` 都已实现（见上面的路由树），
   // 所以不在这张表里。

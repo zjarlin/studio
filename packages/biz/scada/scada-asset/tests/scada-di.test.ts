@@ -9,6 +9,7 @@ import {
   ScadaAssetService,
   ScadaPageRepository,
   ScadaPageService,
+  ScadaPreviewService,
   ScadaRuntimeRepository,
   ScadaRuntimeService,
 } from '../backend/index.ts'
@@ -32,10 +33,10 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  *
  * 1. `getAll(ApiController)` 能拿到它 —— 这是宿主「不维护 import 清单」的前提；
  * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
- * 3. `routeApp.routes` 由实现反查，三十九条实现 + 四条 reserved，一条不多不少 ——
+ * 3. `routeApp.routes` 由实现反查，四十一条实现 + 两条 reserved，一条不多不少 ——
  *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
  *    （`defineRouteApp` 会当场抛错）；
- * 4. 六个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
+ * 4. 七个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
  *    必须是同一个对象，否则每请求多开一次事务；
  * 5. 注入的连接就是宿主绑的那条 —— 读到的是真库里的行，不是空壳。
  */
@@ -68,14 +69,14 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
   })
 
-  test('路由表由实现反查：三十九条实现 + 四条 reserved', async () => {
+  test('路由表由实现反查：四十一条实现 + 两条 reserved', async () => {
     const { root } = await harness()
     const controller = root.di.get(ScadaAssetController)
 
     const specs = controller.routeApp.routes
       .map((route) => `${route.method} ${route.path}`)
       .sort()
-    // 三十九条实现：发布页读侧三条 + 发布页写侧两条（发布 / 回滚）+ 运行态三条
+    // 四十一条实现：发布页读侧三条 + 发布页写侧两条（发布 / 回滚）+ 运行态三条
     // （读 / 写 / 位号历史）+ 资产库状态一条 +
     // 画面整批保存一条 + 删除资产一条 +
     // 回收站一条 + 变更历史两条 + 图元读侧四条（目录本身 + 回收站 + 变更历史两条；
@@ -85,7 +86,8 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     // （`GET /apis/:code` 取一条声明的内容、`POST /default-apis` 补齐九条内置声明）+
     // 流程两条（列表 / 打开）+ 点表六条（同一路径的 `GET` 导出 / `POST` 校验 /
     // `PUT` 保存，变量与函数各一套）+ 工程包三条（`GET` 导出 / `POST /preview` 预览 /
-    // `POST` 导入）+ 图元包三条（同一组方法，`symbolsOnly` 为真）。
+    // `POST` 导入）+ 图元包三条（同一组方法，`symbolsOnly` 为真）+ 节点求值两条
+    // （`POST /preview` 变量/函数试算、`POST /control-preview` FBD/SFC 试算，R3.50）。
     for (const implemented of [
       'GET /iot/scada-asset/pages/resolve',
       'GET /iot/scada-asset/pages/:code',
@@ -126,17 +128,22 @@ describe('/iot/scada-asset 的 DI 装配', () => {
       'GET /iot/scada-asset/symbols/bundle',
       'POST /iot/scada-asset/symbols/bundle',
       'POST /iot/scada-asset/symbols/bundle/preview',
+      'POST /iot/scada-asset/preview',
+      'POST /iot/scada-asset/control-preview',
     ]) {
       expect(specs).toContain(implemented)
     }
     // reserved 与 Kotlin `IotScadaAssetController.installEndpoints()` 同一批，
-    // 现在只剩**节点求值**那一族四条：三条预览/动作 + 流程运行。
-    // 六条打包（`/bundle` 与 `/symbols/bundle` 各三条）**已经实现**（R3.49），
-    // 所以**不**在这张清单里；`GET /flows` 与 `GET /flows/{code}`、点表六条、
-    // 发布写侧两条同样都已实现。
+    // 现在只剩**两条写侧动作**：运行时动作与流程运行。它们不是「还没搬」，
+    // 而是「TS 宿主现在没有那个能力」—— `WRITE_DEVICE` 要设备会话租一条真连接、
+    // `HTTP_REQUEST` 要宿主 HTTP 网关、流程运行还要 `ScadaFlowExpression` 那套
+    // 递归下降求值器。半搬会让前端拿到一句「成功」，而设备一个字节都没动。
+    //
+    // 预览两条（`POST /preview` / `POST /control-preview`）**已经实现**（R3.50），
+    // 所以**不**在这张清单里；六条打包（`/bundle` 与 `/symbols/bundle` 各三条，
+    // R3.49）、`GET /flows` 与 `GET /flows/{code}`、点表六条、发布写侧两条
+    // 同样都已实现。
     for (const reserved of [
-      'POST /iot/scada-asset/preview',
-      'POST /iot/scada-asset/control-preview',
       'POST /iot/scada-asset/actions',
       'POST /iot/scada-asset/flows/:code/run',
     ]) {
@@ -145,14 +152,14 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     // 实现与 reserved **不重叠**：重叠时 `mergeRoutes()` 会抛
     // 「已实现，不能再列进 reserved」，这里是同一件事的第二道保险。
     expect(new Set(specs).size).toBe(specs.length)
-    // 39 条实现 + 4 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 4 条）。
+    // 41 条实现 + 2 条 reserved：一条不多不少（`SCADA_PAGE_RESERVED` 现在 2 条）。
     // 总数 43 是 Kotlin `installEndpoints()` 的端点数 —— 它**不**随迁移进度变化，
     // 所以这一条只守「有没有人少注册一条」，不守「迁了几条」。
     expect(specs).toHaveLength(43)
     expect(controller.routeApp.routes).toHaveLength(43)
   })
 
-  test('六个 provider 都以类自身为 token 登记，且是单例', async () => {
+  test('七个 provider 都以类自身为 token 登记，且是单例', async () => {
     const { root } = await harness()
 
     // 逐行而不是一个循环 + 数组：`get<T>(token)` 的 `T` 由 token 推出来，而数组里的
@@ -170,6 +177,11 @@ describe('/iot/scada-asset 的 DI 装配', () => {
     expect(root.di.get(ScadaRuntimeRepository)).toBe(root.di.get(ScadaRuntimeRepository))
     expect(root.di.getAll(ScadaRuntimeService)).toHaveLength(1)
     expect(root.di.get(ScadaRuntimeService)).toBe(root.di.get(ScadaRuntimeService))
+    // 试算服务是 R3.50 加的第七个 provider：它只注入 `ScadaAssetService`，
+    // 而 `TELEMETRY_LATEST` **不是** `@inject`（调用期 `resolveService`）——
+    // 所以容器里没有它也能装配，这正是「浏览器内嵌后端无 worker」那种形态。
+    expect(root.di.getAll(ScadaPreviewService)).toHaveLength(1)
+    expect(root.di.get(ScadaPreviewService)).toBe(root.di.get(ScadaPreviewService))
   })
 
   test('注入的连接就是宿主绑定的那条：读到的是真库里的行（不是空壳/副本）', async () => {

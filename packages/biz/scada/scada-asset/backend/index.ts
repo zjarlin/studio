@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 三十九条已实现端点与它们用到的实体、仓库、服务：
+ * 四十一条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -19,6 +19,8 @@
  * | `GET /flows`、`GET /flows/{code}`（流程面板的列表与打开） | `ScadaAssetService` |
  * | `GET /apis/{code}`（接口声明的裸 `content`） | `ScadaAssetService`（校验在 `asset-validation.ts` 的 `validateApiResource`） |
  * | `POST /default-apis`（补齐九条内置接口声明，幂等） | `ScadaAssetService`（内置表是同文件的 `DEFAULT_SCADA_PAGE_APIS`） |
+ * | `POST /preview`（变量/函数试算，草稿不落库） | `ScadaPreviewService`（求值在 `@zjarlin/scada-evaluator`，读库在 `ScadaAssetService#previewState`） |
+ * | `POST /control-preview`（FBD/SFC 试算，读已保存版本） | `ScadaPreviewService`（读库在 `ScadaAssetService#controlPreviewState`） |
  * | `GET /variable-table`、`GET /function-table`（点表导出） | `ScadaAssetService`（拼表在 `asset-table.ts`） |
  * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
@@ -29,11 +31,22 @@
  * | `GET /bundle`、`POST /bundle`、`POST /bundle/preview`（工程包导出/导入/预览） | `ScadaAssetService`（编解码在 `asset-bundle.ts`） |
  * | `GET /symbols/bundle`、`POST /symbols/bundle`、`POST /symbols/bundle/preview`（图元包三条） | `ScadaAssetService`（同一组方法，`symbolsOnly` 换掉权限与快照） |
  *
- * 其余 4 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
- * 它们只剩一族：节点求值（`/preview`、`/control-preview`、`/actions`、
- * `/flows/{code}/run`），每一条都要跑 `NodeScadaEvaluator`，而它还要
- * 「按资产 id 取当前租户的设备采样」（`TelemetryQueries.latest()`）——
- * 半搬这一族会让「运行态看到的值与试算看到的值是同一个」这句话**看起来**已经成立。
+ * 其余 2 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 它们不是「还没搬」，而是「TS 宿主现在没有那个能力」：
+ *
+ * - `POST /actions` 的六种动作里，`WRITE_DEVICE` 要设备会话（`DeviceSessionRegistry`
+ *   租一条真连接）、`RUN_FLOW` / `RUN_SCRIPT` 要流程执行、`HTTP_REQUEST` 要宿主
+ *   HTTP 网关。只有 `SET_VARIABLE`（写内部位号）与 `WRITE_INPUT`（按已保存画面
+ *   解析安全区后写设备）能纯 TS 实现 —— 半搬一条会让前端在 `WRITE_DEVICE` 上
+ *   拿到一句「成功」，而设备一个字节都没动。
+ * - `POST /flows/{code}/run` 要 `ScadaFlowExpression` 那套递归下降表达式求值
+ *   加上设备读写节点，理由同上。
+ *
+ * 节点求值的**读侧**两条（`/preview` 与 `/control-preview`）已于 R3.50 落地：
+ * 它们只需要「已保存的资产 + 设备采样快照」，两样都有 —— 采样走
+ * `TELEMETRY_LATEST` 端口（调用期解析，缺席时特征值原样报 `MISSING`），
+ * 求值走 `@zjarlin/scada-evaluator/assets.mjs` 的 `previewResource()` /
+ * `previewControl()`，与 `runner.mjs` 的子进程里跑的是**同一份函数**。
  *
  * 打包六条（`/bundle`、`/symbols/bundle` 各三条）**已经落地**（R3.49）：它们不带
  * 节点求值、也不碰设备会话，只有「整库的引用图重算」这一件 —— 而那是
@@ -140,6 +153,12 @@ export {
 export type { DrawingActionReference } from './asset-references.ts'
 export { AssetSession, ScadaAssetRepository } from './asset-repository.ts'
 export type { AssetAggregateDbConnection } from './asset-repository.ts'
+export {
+  ScadaPreviewService,
+  TELEMETRY_LATEST,
+  type ScadaTelemetryLatest,
+} from './asset-preview.ts'
+export type { ScadaControlPreviewState, ScadaPreviewState } from './asset-preview.ts'
 export { ScadaAssetService } from './asset-service.ts'
 export { ScadaPageRepository } from './page-repository.ts'
 export type { ScadaAssetDbConnection } from './page-repository.ts'

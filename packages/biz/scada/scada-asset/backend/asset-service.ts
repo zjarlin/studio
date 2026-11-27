@@ -95,7 +95,9 @@ import {
   type ScadaBundlePlan,
   type ScadaBundlePlanItem,
   type ScadaBundleResult,
+  type ScadaControlPreviewInput,
   type ScadaDrawingSave,
+  type ScadaPreviewInput,
   type ScadaResourceDelete,
   type ScadaResourceRestore,
   type ScadaResourceSave,
@@ -105,6 +107,7 @@ import {
   type ScadaTablePlan,
   type ScadaTableSave,
 } from '../shared/index.ts'
+import type { ScadaPreviewState } from './asset-preview.ts'
 import {
   deepEqual,
   drawingSymbolSnapshots,
@@ -2048,6 +2051,136 @@ export class ScadaAssetService {
   async publishedState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
     await this.repository.lockAggregate(session, tenantLockKey(tenantId))
     return await this.readState(session, tenantId)
+  }
+
+  /**
+   * 试算读库（Kotlin `previewState()`，`ScadaAssetStore.kt:723`）。
+   *
+   * 八步，**次序即语义**：
+   *
+   * | 步 | 做什么 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | `authorizeWrite` | 先于一切：试算能读到设备采样，那不是普通查看者该拿的数据 |
+   * | 2 | `validateHeader` / `validateResourceContent` / `validateSize` | 内容形状先于任何读库 —— 一份坏草稿不该先占一次事务与聚合锁 |
+   * | 3 | 参数判据（≤16 项、只收数值/文本/布尔） | 同上；两句合成一句文案（Kotlin 也是合成的） |
+   * | 4 | 事务 + **只锁租户**（不锁图元、不建状态行） | 试算不写库，见下 |
+   * | 5 | `readState()` | 读在锁之后：否则「读到的资产集 + revision」可能来自两个提交之间 |
+   * | 6 | `validateIdentity` | 前端带 `id` + `expectedRevision` 来，就说明它以为自己在改一条已有资产 |
+   * | 7 | `validateDevice`（`requireContentDevice`） | 绑定别的租户设备是 403，不是「试算时再报」 |
+   * | 8 | 拼草稿 + 回 `assets.filter{kind != SCREEN}` | 见下 |
+   *
+   * ## 第 4 步为什么只锁租户
+   *
+   * `lockedState()` 会先锁 `iot.scada:symbols` 再锁租户、还会 `ensureStateRow()`。
+   * 试算三样都不要：它不读图元目录以外的东西（`readState()` 会读，但读不需要那把锁
+   * 来保护 —— 图元写入推进的是图元自己的修订）、它也不该因为「有人试着算了一下」
+   * 就给租户建一行 `iot_scada_state`。建行会顺手把 `initialized` 从 `false` 翻成
+   * `true`，而那一位是「这个租户有没有开始用组态」的唯一判据。
+   *
+   * ## 第 8 步为什么滤掉画面
+   *
+   * 一份工程里 500 张画面可以是几 MB，而表达式/函数/控制逻辑求值一个字节都
+   * 用不到画面（画面不参与 `analyzeAssetReferences` 的表达式边）。Kotlin 那句
+   * `filter { it.kind != "SCREEN" }` 是性能取舍，不是语义取舍 —— 唯一的语义影响
+   * 是「画面里的悬空引用不会让试算失败」，而那一类错误本来也该在保存时报。
+   *
+   * 草稿 id：新建时 Kotlin 给**字面量** `"draft"`（不是 `draft:<code>`）。
+   * 求值器要靠这个 id 把草稿插进引用图（`analyzeAssetReferences(assets)` 按 id 建边），
+   * 而 `draft` 在本租户的资产集里不可能撞上真实雪花号。
+   */
+  async previewState(context: HttpContext, input: ScadaPreviewInput): Promise<ScadaPreviewState> {
+    authorizeWrite(context)
+    const resource = input.resource
+    validateHeader(resource.code, resource.name, resource.kind)
+    await validateResourceContent(resource.kind, resource.content)
+    validateSize(resource.content)
+    // 两句话一条文案（Kotlin 也是 `input.arguments.size > 16 || invalidArgument`）。
+    // 只收**有限**数值：`Infinity` / `NaN` 经 JSON 会变成 `null`（前者）或直接
+    // 无法表达（后者），而它们一路走到 `typed()` 会得到「运行结果与 number 类型不一致」
+    // —— 那是「试算算错了」的口气，而真相是「你传的参数不合法」。
+    const invalid = input.arguments.some((value) => {
+      if (typeof value === 'number') return !Number.isFinite(value)
+      if (typeof value === 'string') return value.length > 16384
+      if (typeof value === 'boolean') return false
+      return true
+    })
+    if (input.arguments.length > 16 || invalid) {
+      throw platformError('validation', '试算参数最多 16 项，仅接受数值、文本或布尔值')
+    }
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+      const state = await this.readState(session, tenantId)
+      const existing = validateIdentity(state.assets, resource)
+      let devices: Promise<ReadonlySet<string>> | null = null
+      await requireContentDevice(
+        resource.content,
+        () => (devices ??= this.repository.deviceIdsOf(session, tenantId)),
+      )
+      return {
+        revision: state.revision,
+        assets: state.assets.filter((asset) => asset.kind !== 'SCREEN'),
+        resource: draftAssetOf(
+          existing?.id ?? 'draft',
+          resource.code,
+          resource.name,
+          resource.kind,
+          resource.content,
+        ),
+        devices: await (devices ?? this.repository.deviceIdsOf(session, tenantId)),
+      }
+    })
+  }
+
+  /**
+   * 控制逻辑试算读库（Kotlin `controlPreviewState()`，`ScadaAssetStore.kt:707`）。
+   *
+   * 与 {@link previewState} 的四处差别，全是「试算的是**已保存**的那一条」的后果：
+   *
+   * 1. **不收草稿**，只收 `assetId`：未保存的控制逻辑没有 id，也没有「插进引用图」这回事。
+   * 2. **`mode` 白名单在这里**（`fbd` / `sfc`）而不是在求值器里：Kotlin 那句
+   *    `请选择功能块图或顺序功能图` 在 store 层，求值器的 `controlInputs()` 里还有
+   *    一句同义的兜底（`请选择控制逻辑及图类型`）。**两句都留着** —— 前者是
+   *    协议层的参数判据，后者是求值器对「传进来的资源根本不是控制逻辑」的拒绝。
+   * 3. **`state` 也过 `validateSize`**：SFC 的临时状态是调用方带上来的 JSON，
+   *    一个 4 MiB 的 `since` 表能让求值器遍历几百万个键。它与资产内容同一个上限，
+   *    因为 Kotlin 那边就是 `validateSize(input.state.orEmpty())`。
+   * 4. **返回全部资产**（不滤画面）：`controlInputs()` 要沿引用图取变量依赖，
+   *    而它的分析范围是「除控制逻辑之外的全部资产」，滤掉画面会让画面里按 id
+   *    绑定的位号在依赖链上出现断口 —— 虽然控制逻辑不引用画面，但 `assets.mjs`
+   *    的 `analyzeAssetReferences()` 是全量入参，少一类资产就可能少一条传递边。
+   */
+  async controlPreviewState(
+    context: HttpContext,
+    input: ScadaControlPreviewInput,
+  ): Promise<ScadaPreviewState> {
+    authorizeWrite(context)
+    if (input.mode !== 'fbd' && input.mode !== 'sfc') {
+      throw platformError('validation', '请选择功能块图或顺序功能图')
+    }
+    validateSize(input.state ?? {})
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+      const state = await this.readState(session, tenantId)
+      // `singleOrNull` 而不是 `find`：Kotlin 用 `singleOrNull`，同 id 两行是一个
+      // 不该存在的状态（主键唯一），而它在那里的表现为「查不到」→ 404。
+      // 这里用 `find` 会让同一份坏数据在两端给出不同答案，所以照抄 `singleOrNull`。
+      const matches = state.assets.filter(
+        (asset) => asset.id === input.assetId && asset.kind === 'CONTROL_LOGIC',
+      )
+      const resource = matches.length === 1 ? matches[0] : undefined
+      if (resource === undefined) {
+        throw platformError('notFound', '控制逻辑不存在或已归档')
+      }
+      requireRevision(input.expectedRevision, resource.revision)
+      return {
+        revision: state.revision,
+        assets: state.assets,
+        resource,
+        devices: await this.repository.deviceIdsOf(session, tenantId),
+      }
+    })
   }
 
   /**

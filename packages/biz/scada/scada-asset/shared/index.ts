@@ -679,3 +679,94 @@ export interface ScadaBundlePlan {
   readonly conflicts: readonly ScadaBundleConflict[]
   readonly canImport: boolean
 }
+
+// ---------------------------------------------------------------------------
+// 节点求值：`POST /preview` 与 `POST /control-preview`
+// ---------------------------------------------------------------------------
+
+/**
+ * `POST /iot/scada-asset/preview` 的请求体（Kotlin `ScadaPreviewInput` 逐字同形）。
+ *
+ * 这是「函数/变量试算」：用户改完表达式点「试算」，服务端拿**库里的已保存版本**
+ * 当世界、把请求里这份草稿当成一条临时资产插进去算一次，一个字节都不落库。
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `resource` | 草稿资产（`ScadaResourceSave` 形状，`id` 可缺省）；它替换掉同 id 的已保存版本 |
+ * | `arguments` | 函数参数（变量试算必须为空）；最多 16 项，只收数值/文本/布尔 |
+ *
+ * `arguments` 的下标与函数 `params` **按位置**对应（Kotlin 那边也是位置语义）：
+ * 求值器把每个参数包成一个临时内部变量，再拼成 `code(a, b, c)` 的表达式。
+ */
+export interface ScadaPreviewInput {
+  readonly resource: ScadaResourceSave
+  readonly arguments: readonly unknown[]
+}
+
+/**
+ * `POST /iot/scada-asset/control-preview` 的请求体（Kotlin `ScadaControlPreviewInput`）。
+ *
+ * 与 {@link ScadaPreviewInput} 的差别是**它试算的是已保存的控制逻辑**，不是草稿：
+ *
+ * | 字段 | 语义 |
+ * | --- | --- |
+ * | `assetId` | 已保存的 `CONTROL_LOGIC` 资产 id（不是 code：未保存的草稿没有 id） |
+ * | `expectedRevision` | 那个资产的修订（乐观锁；与 `PUT /resource` 同一句 409） |
+ * | `mode` | `fbd`（功能块图）或 `sfc`（顺序功能图）—— 一份文档里两张图，试算只跑一张 |
+ * | `state` | SFC 的临时状态（哪几步活着、各自何时开始、告警位）；`null` = 从头跑 |
+ * | `singleStep` | 单步执行（SFC 只推进一个转换） |
+ *
+ * `state` 与 `singleStep` **不落库**：试算的临时状态永远由调用方带着来回传，
+ * 服务端不记「上一次跑到哪一步」。Kotlin 注释「临时状态不持久化」就是这条。
+ */
+export interface ScadaControlPreviewInput {
+  readonly assetId: string
+  readonly expectedRevision: string
+  readonly mode: string
+  readonly state?: Record<string, unknown> | null
+  readonly singleStep: boolean
+}
+
+/**
+ * 一次试算的结果（Kotlin `ScadaPreviewResult`）。
+ *
+ * `value` 是**任意 JSON 标量**：变量试算给标量，函数试算给返回类型的值，
+ * 控制逻辑试算给一个对象（FBD 的 `{ outputs, state }` / SFC 的推进结果）。
+ * 所以这里是 `unknown` 而不是 `number | string | boolean` —— 收紧会让
+ * `/control-preview` 只能靠类型断言塞进去。
+ *
+ * `inputs` 是这次求值**真的读到**的位号读数（按依赖顺序）：试算面板用它显示
+ * 「算了哪几个位号、各自质量如何」。求值失败时它是 `[]`（`previewResource` 的
+ * catch 分支），因为那时连依赖都没走完。
+ */
+export interface ScadaPreviewResult {
+  readonly value: unknown
+  readonly quality: string
+  /**
+   * 这个值的采样时刻（epoch 毫秒），**总是有值**。
+   *
+   * 求值器在每条失败路径上都会把它填成一个有限数（`cause.sampledAt ?? now`），
+   * 所以这里不写成 `sampledAt?`：写成可缺省会让前端 `ResourcePreviewView.sampledAt: number`
+   * 在类型上不成立，而那一位是「这份值有多旧」的唯一依据。
+   */
+  readonly sampledAt: number
+  readonly message?: string
+  readonly inputs: readonly ScadaVariableReading[]
+}
+
+/**
+ * 试算的完整响应（Kotlin `ScadaPreviewView`）。
+ *
+ * `tenantRevision` 是**试算当时**的聚合修订：前端拿它与自己手里的对比，
+ * 不一致说明「你看到的资产库已经变了，这次试算的结论可能不是你以为的那份」——
+ * 它不阻断任何东西，只是让那句提示有依据。
+ *
+ * `evaluatedAt` 是服务端算这次求值时用的 `now`（epoch 毫秒）。它与
+ * `result.sampledAt` 的差就是「这份采样有多旧」，而这个差值必须由**同一个时钟**
+ * 算出：让客户端 `Date.now()` 参与会得到一个含网络往返与两端时钟偏差的假陈旧。
+ */
+export interface ScadaPreviewView {
+  readonly tenantRevision: string
+  readonly evaluatedAt: number
+  readonly result: ScadaPreviewResult
+}
