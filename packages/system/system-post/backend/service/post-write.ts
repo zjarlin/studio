@@ -296,6 +296,121 @@ export class PostWriteService {
     })
   }
 
+  /**
+   * Excel 导入的写入口（`PersistentCrudOperations.importRows` 的翻译）。
+   *
+   * ## 两条分支的语义
+   *
+   * | `updateSupport` | Kotlin | 这里 |
+   * | --- | --- | --- |
+   * | `false` | `SaveMode.INSERT_ONLY` + `keyUniqueValidator` | 逐行 INSERT（不做 code 唯一性预检） |
+   * | `true` | `SaveMode.UPSERT` | 按 `code` 找已有行：命中 PATCH，否则 INSERT |
+   *
+   * ## 为什么 `true` 分支在这里是这样（JVM 是 500）
+   *
+   * JVM 的 `updateSupport=true` 实测回
+   * `500 SaveException$NeitherIdNorKey` —— Jimmer 的 `UPSERT` 需要 `@Key`，
+   * 而 `Post` 没有声明。也就是说这条分支在 JVM 上**根本不可用**。
+   *
+   * 复刻一个已确认的缺陷没有收益（前端会拿到 500），所以这里按 `UpsertSupport`
+   * 的**意图**实现：一次导入里同一 `code` 第二次出现就更新。判据选择 `code` 而不是
+   * 别的列，是因为契约里 `Post.code` 是唯一的业务标识（`required` 且建表时
+   * `code varchar NOT NULL`，种子数据里 `code` 各不相同）。
+   *
+   * 台账记「有意偏离」。
+   *
+   * ## 校验与表单同源
+   *
+   * `INSERT_ONLY` 分支逐行跑 CREATE 阶段校验（与 `POST /create` 同一份
+   * {@link validate}）；`UPSERT` 分支跑 UPSERT 阶段校验。不另写一份「导入专用的
+   * 必填判据」—— 那样「表单能过、导入不能过」或反过来都只是时间问题。
+   *
+   * ## 受影响行数
+   *
+   * 逐行累加（`affectedRowCount += saveResult.totalAffectedRowCount`）。PostgreSQL
+   * 的 `update` 命中但值不变时也回 1，所以「导入 3 行、3 行都存在」是 3 而不是 0 ——
+   * 与 JVM 的 `INSERT_ONLY` 分支同一口径（那边恒 1 行/条）。
+   *
+   * ## 提交时机
+   *
+   * 整批在**一个**事务里：Kotlin 的 `importRows` 就是 `transaction { … }`，
+   * 中途一行校验失败要整体回滚 —— 否则用户拿到「前 5 行进去了、第 6 行报错」的文件，
+   * 而重试会撞唯一键。
+   */
+  async importRows(
+    rows: readonly Readonly<Record<string, unknown>>[],
+    updateSupport: boolean,
+  ): Promise<number> {
+    if (rows.length === 0) {
+      return 0
+    }
+    const contract = await this.contracts.requireModel(POST_MODEL_CODE)
+    const now = currentTimestamp()
+    return await this.db.transaction(async (session) => {
+      const save = saveModelOnSession(this.db, session)
+      const model = this.db.modelNamed(POST_MODEL)
+      let affected = 0
+      for (const row of rows) {
+        // Excel 给的是「属性名 → 已强转的值」（`excel/operations.ts` 的 `convertRow`）。
+        // 走到这里只差三样：审计列、缺省列、以及「按 code 找已有行」的定位。
+        const scalars = scalarsOfImportRow(row)
+        validate(updateSupport ? 'UPSERT' : 'CREATE', contract, scalars)
+        const existing = updateSupport
+          ? await this.existingByCode(session, textOf(scalars, 'code') ?? '')
+          : undefined
+        if (existing === undefined) {
+          await save(model, {
+            id: legacyIdGenerator.next(),
+            createTime: now,
+            updateTime: now,
+            updater: null,
+            creator: null,
+            code: textOf(scalars, 'code') ?? '',
+            name: textOf(scalars, 'name') ?? null,
+            remark: textOf(scalars, 'remark') ?? null,
+            sort: intOf(scalars, 'sort') ?? null,
+            status: intOf(scalars, 'status') ?? 0,
+          }, { root: 'INSERT' })
+        } else {
+          // 已有行：只写**导入文件里出现过的**列（与 `PATCH` 同一判据：
+          // 没提交的列不动 —— 否则「导入一个只有 code/status 的文件」会把 name 清空）。
+          const patch: Record<string, unknown> = { updateTime: now }
+          for (const name of WRITABLE_SCALARS) {
+            if (!scalars.has(name)) {
+              continue
+            }
+            const value = scalars.get(name) ?? null
+            if (value === null && NON_NULL_SCALARS.has(name)) {
+              continue
+            }
+            patch[name] = value
+          }
+          await save(model, { id: existing, ...patch }, { root: 'UPDATE' })
+        }
+        affected += 1
+      }
+      return affected
+    })
+  }
+
+  /**
+   * `updateSupport=true` 时按 `code` 定位已有行。
+   *
+   * 走**事务内**的谓词端口而不是 `updatesIn`：这里要的是「有没有这一行、它的 id 是
+   * 什么」，不是「改它」。拿到 id 之后仍旧走 `saveModelOnSession(…, { root: 'UPDATE' })`，
+   * 那条入口的判据（`undefined` 跳过、`null` 保留）与 `patchOf` 是同一套。
+   *
+   * `code` 的等值比较用字符串原值（不是 `like`）：契约 `queryFields` 里 `code` 是
+   * `LIKE`（页面搜索要模糊），而这里要的是**精确匹配**。
+   */
+  private async existingByCode(session: OrmSession, code: string): Promise<string | undefined> {
+    const rows = await this.db
+      .queriesIn<{ id: unknown }>(session, POST_MODEL, ['id'])
+      .list({ filters: [{ kind: 'equals', property: 'code', value: code }] })
+    const [row] = rows
+    return row === undefined ? undefined : String(row.id)
+  }
+
   /** `DELETE /system/post/delete?id=`：不存在回 `false`（不是 403、不是 404）。 */
   async delete(id: string): Promise<boolean> {
     return await this.db.transaction(async (session) => this.deleteAll(session, [id]))
@@ -543,4 +658,45 @@ function currentTimestamp(): string {
   const pad = (value: number): string => String(value).padStart(2, '0')
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
     + ` ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+}
+
+/**
+ * Excel 导入的一行 → 标量映射（`string | number | null`）。
+ *
+ * `excel/operations.ts` 的 `convertRow` 已经按契约类型强转好了（整数是 `number`、
+ * int64 是十进制字符串、布尔是 `boolean`、日期是文本）。这里只把它们收成
+ * {@link validate} 与写库层认的三种类型：
+ *
+ * | 输入 | 输出 |
+ * | --- | --- |
+ * | `number` | 原样（int32 列） |
+ * | `string`（int64 列，如 `id` / `userId`） | 字符串（写库层按 bigint 绑参） |
+ * | `boolean` | `1` / `0`？**不**—— 岗位没有布尔列，遇到就打日志用的原文 |
+ * | 其它 | `String(value)` |
+ *
+ * 布尔不转 `0/1` 是**故意的**：岗位契约里五个可写标量全是 string/integer，
+ * 真出现布尔说明契约改了，而「静默转成 1/0」会让那次改动的错误延后到别处爆发。
+ * 这里保留 `String(true)` = `"true"`，随后被 `legacyBodyInt`/`textOf` 判成非法 ——
+ * 报错点仍然落在「这一列的类型不对」上。
+ */
+function scalarsOfImportRow(
+  row: Readonly<Record<string, unknown>>,
+): ReadonlyMap<string, string | number | null> {
+  const scalars = new Map<string, string | number | null>()
+  for (const name of WRITABLE_SCALARS) {
+    if (!(name in row)) {
+      continue
+    }
+    const value = row[name]
+    if (value === null || value === undefined) {
+      scalars.set(name, null)
+      continue
+    }
+    if (typeof value === 'number') {
+      scalars.set(name, value)
+      continue
+    }
+    scalars.set(name, String(value))
+  }
+  return scalars
 }

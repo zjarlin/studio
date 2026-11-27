@@ -101,3 +101,6 @@ export type {
   QueryFilterSpec,
 } from './legacy-conditions.ts'
 export { boolOf, dateTimeText, legacyDateText, optional, optionalInt, optionalText } from './legacy-rows.ts'
+// Excel 三端点（`export-excel` / `get-import-template` / `import`）的实现底座。
+// 见 `excel/index.ts` 的目录说明：它是**契约驱动**的平台能力，任何低代码模型共用。
+export * from './excel/index.ts'

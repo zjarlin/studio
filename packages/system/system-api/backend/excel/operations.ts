@@ -1,0 +1,632 @@
+/**
+ * **CRUD Excel 三部曲**：模板 / 导出 / 导入。
+ *
+ * 这一层是 Kotlin `PersistentCrudExcelOperations` + `CrudExcelCodec` +
+ * `CrudExcelRowReader` + `CrudExcelSheetMapper` + `CrudExcelDictionarySnapshot`
+ * 五个文件的合成翻译。它只认三样东西：
+ *
+ * ```
+ * ExcelSpec（契约的 excel 段） │ SheetContent / SheetSpec（工作表形状） │ 一组回调（读库、写库、字典）
+ * ```
+ *
+ * 于是它既不知道 ts-grm 也不知道 Elysia —— 上层的 Controller 把库访问包成
+ * {@link ExcelRowSource} / {@link ExcelRowSink} / {@link ExcelDictionarySource}
+ * 三个小接口传进来。这样「岗位用 Post 表、日志用 operate_log 表」不需要复制业务逻辑，
+ * 而「某天换 ORM」也不需要重写这一层。
+ *
+ * ## 三处必须逐字照抄的判据
+ *
+ * 一、**表头的合并方式**（`CrudExcelSheetMapper`）。模板列 = `importColumns ∪ exportColumns`
+ *    **按标题重叠合并**：岗位的 import 有 5 列（含 remark）、export 有 4 列（不含 remark），
+ *    合并后模板是 5 列（remark 在 import 里），而导出是 4 列。写成「两个数组拼接」
+ *    会让 remark 出现两次 —— 于是导入时 `Excel 表头重复：备注`。
+ *    合并的**标题比较**要用 `normalizedExcelTitle()`（去 `*` 前缀 + trim），因为
+ *    import 的 `*编码` 与 export 的 `编码` 指的是同一列。
+ *
+ * 二、**表头校验的先后顺序**（`readValidatedRows`）：
+ *
+ *    ```
+ *    重复表头 → 一个已知表头都没有 → 缺必填表头 → 逐行（空行跳过 → 必填单元格）
+ *    ```
+ *
+ *    四条的顺序不可换。实测 JVM：表头是 `甲/乙` 时报「不匹配」而不是「缺少必填表头」；
+ *    表头是 `名称`（只有一个合法列且不是必填列）时报「缺少必填表头」而不是「不匹配」；
+ *    表头重复时先报重复。三条交错着改就会得到另一句话。
+ *
+ * 三、**字典归一的四种情形**（`CrudExcelDictionarySnapshot.normalize`）：
+ *
+ *    | 输入 | 结果 |
+ *    | --- | --- |
+ *    | 命中某个 `value` | 原样返回（**不再看 label**） |
+ *    | 未命中 value，label 唯一命中 | 返回那个 `value` |
+ *    | 未命中 value，label 命中多个 | 400 `Excel 列 X 的字典标签 'Y' 对应多个值` |
+ *    | 都没命中 | 原样返回（让后续类型强转去报错） |
+ *
+ *    第四行是最反直觉的：`状态=99` 在 JVM 上是 **200 + 落库**（`status` 是 int 列，
+ *    99 能塞进去）。把「字典里没有」当成 400 会让这条行为分叉。
+ *
+ * ## 与 JVM 的三处**有意偏离**（台账已记）
+ *
+ * 1. `updateSupport=true` 在 JVM 上 500（`SaveException$NeitherIdNorKey`，Jimmer 缺
+ *    `@Key`）。这里按 **Kotlin 的意图**实现 UPSERT，而不是复刻 500 —— 复刻一个
+ *    已确认的缺陷会把它永久固化。
+ * 2. 表头样式（深蓝底白字、必填红字、批注、下拉、冻结、筛选、1000 行空样式）
+ *    不复刻，见 `sheet.ts` 的 `SheetSpec` 注释。
+ * 3. JVM 的数值强转错误文案是**Java 原文**（`For input string: "abc"`）。这里给
+ *    中文（`Excel 列 顺序 必须是整数`）—— 与平台其余 400 文案同一语言。
+ */
+import {
+  columnWidthsOf,
+  type SheetCell,
+  type SheetContent,
+  type SheetSpec,
+} from './sheet.ts'
+import { toExcelFileName, type ExcelColumnSpec, type ExcelSpec } from './spec.ts'
+import { EXCEL_EMPTY_MESSAGE, readWorkbookSheet, writeWorkbook } from './workbook.ts'
+
+/** 必填表头的前缀（`RequiredCrudExcelColumn *= "*"`）。 */
+const REQUIRED_HEADER_PREFIX = '*'
+
+/** 一份 Excel 文件（名字 + 字节）。 */
+export interface ExcelFile {
+  readonly fileName: string
+  readonly bytes: Uint8Array
+}
+
+/**
+ * 导出时的行来源：`page(1, -1, conditions)` 的那一半。
+ *
+ * 收 `conditions` 而不是已经过滤好的行：Kotlin 的 `export` 是
+ * `operations.page(1, -1, conditions)` —— 即「导出走**同一条**查询路径」。
+ * 在 Controller 里先查好再传进来，会让「导出用的条件」与「`/page` 用的条件」
+ * 有机会分叉（最典型：导出忘了 `tenantCondition()`）。
+ */
+export interface ExcelRowSource {
+  /** 全量行（`page(1, -1, …)` 的语义）；每行是「属性名 → 值」。 */
+  list(conditions: Readonly<Record<string, readonly string[]>>): Promise<readonly Readonly<Record<string, unknown>>[]>
+}
+
+/** 导入时的行去处。`updateSupport` 决定 INSERT_ONLY 还是 UPSERT。 */
+export interface ExcelRowSink {
+  /**
+   * 写入若干行（属性名 → 已强转的值）。
+   *
+   * 返回**受影响行数之和**（JVM 是 `affectedRowCount += saveResult.totalAffectedRowCount`，
+   * 逐行累加）。整批在一个事务里：Kotlin 的 `importRows` 就是 `transaction { … }`。
+   */
+  insert(rows: readonly Readonly<Record<string, unknown>>[], updateSupport: boolean): Promise<number>
+}
+
+/** 字典项（`value` / `label`）。 */
+export interface DictionaryOption {
+  readonly value: string
+  readonly label: string
+}
+
+/** 字典来源：按字典码批量取（一次请求只查一次）。 */
+export interface ExcelDictionarySource {
+  /** 返回「字典码 → 选项表」，顺序按 `dictType asc, sort asc, id asc`（Kotlin 的 orderBy）。 */
+  options(codes: ReadonlySet<string>): Promise<Readonly<Record<string, readonly DictionaryOption[]>>>
+}
+
+/** 三个端点的入参之一：字典来源。可省（没有字典列的模型不需要）。 */
+export type ExcelDictionarySourceLike = ExcelDictionarySource
+
+/**
+ * 字典快照：一趟请求内**只读一次库**。
+ *
+ * 与 Kotlin `CrudExcelDictionarySnapshot` 同职责，含那四条归一判据（见文件头第三节）。
+ * 过滤 `value` / `label` 为空白的项并**按 value 去重**（`distinctBy(value)`）：
+ * 字典表里同一个 value 出现两次是运维能造出来的，而去重之前 `normalize` 的
+ * 「唯一命中」判定会被那两条记录破坏。
+ */
+export class ExcelDictionarySnapshot {
+  private readonly optionsByCode: ReadonlyMap<string, readonly DictionaryOption[]>
+
+  constructor(optionsByCode: Readonly<Record<string, readonly DictionaryOption[]>>) {
+    const normalized = new Map<string, readonly DictionaryOption[]>()
+    for (const [code, options] of Object.entries(optionsByCode)) {
+      const seen = new Set<string>()
+      const kept: DictionaryOption[] = []
+      for (const option of options) {
+        if (option.value.trim().length === 0 || option.label.trim().length === 0) {
+          continue
+        }
+        if (seen.has(option.value)) {
+          continue
+        }
+        seen.add(option.value)
+        kept.push(option)
+      }
+      normalized.set(code, kept)
+    }
+    this.optionsByCode = normalized
+  }
+
+  static empty(): ExcelDictionarySnapshot {
+    return new ExcelDictionarySnapshot({})
+  }
+
+  /** 某个字典的全部 label（模板里的下拉选项）。 */
+  labels(code: string): readonly string[] {
+    const options = this.optionsByCode.get(code) ?? []
+    return [...new Set(options.map((option) => option.label))]
+  }
+
+  /** 值 → 标签；没有这一项时回 `null`（导出时**保留原值**）。 */
+  labelOf(code: string, value: string): string | null {
+    return this.optionsByCode.get(code)?.find((option) => option.value === value)?.label ?? null
+  }
+
+  /** 见文件头第三节的四条判据。 */
+  normalize(code: string, rawValue: string, columnTitle: string): string {
+    const value = rawValue.trim()
+    const options = this.optionsByCode.get(code) ?? []
+    if (options.some((option) => option.value === value)) {
+      return value
+    }
+    const matches = options.filter((option) => option.label === value)
+    if (matches.length > 1) {
+      throw new ExcelValidationError(`Excel 列 ${columnTitle} 的字典标签 '${value}' 对应多个值`)
+    }
+    const single = matches[0]
+    return single === undefined ? value : single.value
+  }
+}
+
+/**
+ * 400 类的 Excel 错误：文案**原样**进响应信封的 `msg`。
+ *
+ * 用类而不是 `platformError('validation', …)`：本文件在 `system-api` 里，而
+ * `platform-http` 的 `platformError` 会把文案包进一个带 `status` 的对象 ——
+ * 那没问题，但导出层（`operations`）**不该**依赖 HTTP 语义（它也可能被命令行
+ * 导出工具调用）。上层的路由把这里抛的错翻成 400 即可。
+ */
+export class ExcelValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ExcelValidationError'
+  }
+}
+
+/** 一次导出/模板的规格（由 {@link planOf} 从契约算出）。 */
+export interface ExcelPlan {
+  /** 模板列（`importColumns ∪ exportColumns`，按标题合并）。 */
+  readonly templateColumns: readonly PlanColumn[]
+  /** 导出列（`exportColumns`，按标题与模板列对齐取 `required` / `options`）。 */
+  readonly exportColumns: readonly PlanColumn[]
+  /** 导入列（`importColumns`）；`customImport` 为真时是空数组。 */
+  readonly importColumns: readonly PlanColumn[]
+}
+
+/** 规划好的一列：契约列 + 模板/导出的展示信息。 */
+export interface PlanColumn {
+  readonly column: ExcelColumnSpec
+  readonly title: string
+  readonly required: boolean
+  readonly options: readonly string[]
+  readonly description: string | null
+}
+
+/**
+ * 从契约 + 字典算出三份列表。
+ *
+ * 三个 if 的次序照抄 `PersistentCrudExcelOperations`（见文件头第一节）：
+ * `customExport` 时 `exportColumns` 仍然是**表头来源**，只是取值走 SPI。
+ */
+export function planOf(spec: ExcelSpec, dictionary: ExcelDictionarySnapshot): ExcelPlan {
+  const importColumns: readonly PlanColumn[] = spec.importColumns.map((column) => ({
+    column,
+    title: column.title,
+    required: column.required,
+    options: column.dictionaryCode === null ? [] : dictionary.labels(column.dictionaryCode),
+    description: column.description,
+  }))
+
+  // `toImportSheetColumns(spec.importColumns + spec.exportColumns)`：注意是**两个数组合并**
+  // 之后按标题去重，顺序是 import 在前、export 在后。
+  const templateColumns = mergeByTitle(
+    [...spec.importColumns, ...spec.exportColumns].map((column) => ({
+      column,
+      title: column.title,
+      required: column.required,
+      options: column.dictionaryCode === null ? [] : dictionary.labels(column.dictionaryCode),
+      description: column.description,
+    })),
+  )
+
+  // `toExportSheetColumns(importSheetColumns)`：导出的 `required` / `options` **取自**
+  // 模板列（同标题），取不到才用自己的。这一点容易反：导出的表头不带 `*`
+  // （`exportColumns` 的 `required` 在契约里全是 false），但导入模板带。
+  const importByTitle = new Map(templateColumns.map((column) => [normalizedTitle(column.title), column]))
+  const exportColumns: readonly PlanColumn[] = spec.exportColumns.map((column) => {
+    const matched = importByTitle.get(normalizedTitle(column.title))
+    return {
+      column,
+      title: column.title,
+      required: matched?.required ?? column.required,
+      options: matched?.options ?? (column.dictionaryCode === null ? [] : dictionary.labels(column.dictionaryCode)),
+      description: column.description ?? matched?.description ?? null,
+    }
+  })
+
+  return { templateColumns, exportColumns, importColumns }
+}
+
+/** 按 `normalizedTitle` 去重合并，保留首次出现的顺序。 */
+export function mergeByTitle(columns: readonly PlanColumn[]): readonly PlanColumn[] {
+  const seen = new Set<string>()
+  const merged: PlanColumn[] = []
+  for (const column of columns) {
+    const key = normalizedTitle(column.title)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    merged.push(column)
+  }
+  return merged
+}
+
+/**
+ * `normalizedExcelTitle()`：`trim().removePrefix("*").trim()`。
+ *
+ * 只去**一个**前缀：`**编码` 会变成 `*编码`（Kotlin 的 `removePrefix` 也是这个语义）。
+ * 用正则的 `^\*` 也能做到，但字符串操作更不容易被转义规则绊住。
+ */
+export function normalizedTitle(title: string): string {
+  const trimmed = title.trim()
+  return (trimmed.startsWith(REQUIRED_HEADER_PREFIX) ? trimmed.slice(REQUIRED_HEADER_PREFIX.length) : trimmed).trim()
+}
+
+/**
+ * `GET /get-import-template`：导出模板。
+ *
+ * 模板**没有数据行**、表头带 `*` 前缀（必填列）。文件名取 `templateFileName`，
+ * 工作表名取 `templateSheetName`。
+ */
+export function importTemplate(spec: ExcelSpec, plan: ExcelPlan): ExcelFile {
+  const fileName = toExcelFileName(spec.templateFileName)
+  const sheet: SheetSpec = {
+    name: spec.templateSheetName,
+    titles: plan.templateColumns.map((column) => headerTitle(column)),
+    rows: [],
+  }
+  return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
+}
+
+/**
+ * `GET /export-excel`：导出数据。
+ *
+ * 两条分支：
+ *
+ * | `customExport` | 表头 | 每一行 |
+ * | --- | --- | --- |
+ * | `false` | `exportColumns` | 按 `readCell` 口径从行里取值（bigint → 字符串、字典 value → label） |
+ * | `true` | `exportColumns`（**同上**） | 由调用方的 `projectRow` 给（岗位：4 列，status 是 label） |
+ */
+export async function exportExcel(
+  spec: ExcelSpec,
+  plan: ExcelPlan,
+  options: {
+    readonly conditions: Readonly<Record<string, readonly string[]>>
+    readonly rows: ExcelRowSource
+    readonly dictionary: ExcelDictionarySnapshot
+    /** `customExport` 时由功能包给的投影；其余情况忽略。 */
+    readonly projectRow?: (row: Readonly<Record<string, unknown>>) => readonly SheetCell[]
+  },
+): Promise<ExcelFile> {
+  const fileName = toExcelFileName(spec.fileName)
+  const records = await options.rows.list(options.conditions)
+  const rows: readonly (readonly SheetCell[])[] = records.map((record) => {
+    if (spec.customExport) {
+      if (options.projectRow === undefined) {
+        throw new Error(`Excel 自定义导出提供器不存在：${spec.fileName}`)
+      }
+      const projected = options.projectRow(record)
+      // `resolveRows` 的判据：投影的列数必须与 `exportColumns` 一致。
+      // 少一列的症状在 JVM 上是 `Excel 自定义导出第 N 行字段与元数据不一致`。
+      if (projected.length !== plan.exportColumns.length) {
+        throw new Error(
+          `Excel 自定义导出第 ${rows.length + 1} 行字段与元数据不一致（期望 ${plan.exportColumns.length} 列，实际 ${projected.length} 列）`,
+        )
+      }
+      return projected
+    }
+    return plan.exportColumns.map((column) => exportCellOf(record, column, options.dictionary))
+  })
+  const sheet: SheetSpec = {
+    name: spec.sheetName,
+    titles: plan.exportColumns.map((column) => headerTitle(column)),
+    rows,
+  }
+  return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
+}
+
+/**
+ * 一个单元格的导出值（`CrudExcelCodec.readCell` 的翻译）。
+ *
+ * 五条：
+ *
+ * 1. **属性没被加载 → 空单元格**（`ImmutableObjects.isLoaded` 为假）。在 TS 侧等价于
+ *    「这个键在行对象里不存在」—— 与 Jimmer 的「部分投影」同义。
+ * 2. 有字典码且值非 null → 字典 **label**；查不到就用原值（`?: value`）。
+ * 3. `Long` → 十进制字符串（19 位编号过 `Number` 会丢精度）。
+ * 4. `BigDecimal` → `toPlainString()`（不能出现 `1E+3`）。
+ * 5. 日期 → `yyyy-MM-dd HH:mm:ss`。
+ *
+ * 其余原样。`null` 写成空单元格（Kotlin 那边 `values.getOrNull(index)` 给 `null`，
+ * `writeValue` 只在非 null 时写，于是也是空）。
+ */
+export function exportCellOf(
+  record: Readonly<Record<string, unknown>>,
+  column: PlanColumn,
+  dictionary: ExcelDictionarySnapshot,
+): SheetCell {
+  const name = column.column.propertyName
+  if (!(name in record)) {
+    return null
+  }
+  const value = record[name]
+  if (value === null || value === undefined) {
+    return null
+  }
+  const dictionaryCode = column.column.dictionaryCode
+  if (dictionaryCode !== null) {
+    const label = dictionary.labelOf(dictionaryCode, String(value))
+    if (label !== null) {
+      return label
+    }
+  }
+  if (typeof value === 'boolean') {
+    return value
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  if (value instanceof Date) {
+    return dateTimeTextOf(value)
+  }
+  // `bigint`（19 位编号）：直接给字符串，不经 `Number`。
+  if (typeof value === 'bigint') {
+    return value.toString()
+  }
+  return String(value)
+}
+
+/** `yyyy-MM-dd HH:mm:ss`（本地墙钟，与平台其余时间列同口径）。 */
+export function dateTimeTextOf(value: Date): string {
+  const pad = (input: number): string => String(input).padStart(2, '0')
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+    + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+}
+
+/** 表头文本：必填列加 `*` 前缀（`CrudExcelSheetColumn.required`）。 */
+function headerTitle(column: PlanColumn): string {
+  return column.required ? `${REQUIRED_HEADER_PREFIX}${column.title}` : column.title
+}
+
+/**
+ * `POST /import`：解析 + 校验 + 强转 + 落库。
+ *
+ * 判据顺序见文件头第二节。返回值是**受影响行数**（裸数字，不是信封里的对象）。
+ */
+export async function importExcel(
+  spec: ExcelSpec,
+  options: {
+    readonly bytes: Uint8Array
+    readonly updateSupport: boolean
+    readonly dictionary: ExcelDictionarySnapshot
+    readonly sink: ExcelRowSink
+    /** `customImport` 时的自定义模板（本轮不实现，留接口）。 */
+    readonly customColumns?: readonly PlanColumn[]
+  },
+): Promise<number> {
+  if (options.bytes.length === 0) {
+    throw new ExcelValidationError(EXCEL_EMPTY_MESSAGE)
+  }
+  const columns = options.customColumns ?? spec.importColumns.map((column) => ({
+    column,
+    title: column.title,
+    required: column.required,
+    options: column.dictionaryCode === null ? [] : options.dictionary.labels(column.dictionaryCode),
+    description: column.description,
+  }))
+  let content: SheetContent
+  try {
+    content = readWorkbookSheet(options.bytes)
+  } catch (cause) {
+    // `readWorkbookSheet` 已经把「解析失败」统一成契约文案；这里只把它翻成 400。
+    throw new ExcelValidationError(cause instanceof Error ? cause.message : EXCEL_EMPTY_MESSAGE)
+  }
+  const parsed = readValidatedRows(content, columns, 'Excel 表头与当前实体不匹配')
+  const records = parsed.map((row) => convertRow(row.values, columns, options.dictionary))
+  if (records.length === 0) {
+    // 空模板（没有数据行）→ 0，不写库。JVM 实测 `{"code":0,"data":0}`。
+    return 0
+  }
+  return await options.sink.insert(records, options.updateSupport)
+}
+
+/** 一行解析结果：`{ rowNumber, values: 标题 → 文本 }`。 */
+interface ParsedRow {
+  readonly rowNumber: number
+  readonly values: ReadonlyMap<string, string>
+}
+
+/**
+ * `readValidatedRows` 的逐字翻译（四条判据，顺序不可换）。
+ *
+ * 细节三条：
+ *
+ * - 表头**去 `*` 后**才比较（`headers.mapValues { trim().removePrefix("*") }`），
+ *   于是 `*编码` 与 `编码` 都能匹配到 `编码` 这一列；
+ * - `knownTitles` 是**规范化后**的标题集合（`ExcelColumnSpec.title` 本身不带 `*`）；
+ * - 空行判定是「**所有**单元格 trim 后都空」，一条有值的行不会因为「值都在未知列」
+ *   而被跳过 —— 那条走的是「必填单元格为空」。
+ */
+export function readValidatedRows(
+  content: SheetContent,
+  columns: readonly PlanColumn[],
+  mismatchMessage: string,
+): readonly ParsedRow[] {
+  const knownTitles = new Set(columns.map((column) => normalizedTitle(column.title)))
+  const requiredTitles = new Set(
+    columns.filter((column) => column.required).map((column) => normalizedTitle(column.title)),
+  )
+
+  const headers = new Map<number, string>()
+  for (const [index, raw] of content.headers) {
+    headers.set(index, normalizedTitle(raw))
+  }
+  const duplicates = duplicateTitles(headers)
+  if (duplicates.length > 0) {
+    throw new ExcelValidationError(`Excel 表头重复：${duplicates.join(', ')}`)
+  }
+  const titlesByIndex = new Map<number, string>()
+  for (const [index, title] of headers) {
+    if (knownTitles.has(title)) {
+      titlesByIndex.set(index, title)
+    }
+  }
+  if (titlesByIndex.size === 0) {
+    throw new ExcelValidationError(mismatchMessage)
+  }
+  const presentTitles = new Set(headers.values())
+  const missingHeaders = [...requiredTitles].filter((title) => !presentTitles.has(title))
+  if (missingHeaders.length > 0) {
+    throw new ExcelValidationError(`Excel 缺少必填表头：${missingHeaders.join(', ')}`)
+  }
+
+  const rows: ParsedRow[] = []
+  for (const row of content.rows) {
+    const values = new Map<string, string>()
+    for (const [index, raw] of row.values) {
+      const value = raw.trim()
+      if (value.length === 0) {
+        continue
+      }
+      const title = titlesByIndex.get(index)
+      if (title !== undefined) {
+        values.set(title, value)
+      }
+    }
+    if (values.size === 0) {
+      continue
+    }
+    const missingValues = [...requiredTitles].filter((title) => !values.has(title))
+    if (missingValues.length > 0) {
+      throw new ExcelValidationError(
+        `Excel 第${row.rowNumber}行必填字段不能为空：${missingValues.join(', ')}`,
+      )
+    }
+    rows.push({ rowNumber: row.rowNumber, values })
+  }
+  return rows
+}
+
+/** 表头里出现多次的标题（`groupBy { it }.eachCount().filter { > 1 }`）。 */
+function duplicateTitles(headers: ReadonlyMap<number, string>): readonly string[] {
+  const counts = new Map<string, number>()
+  for (const title of headers.values()) {
+    if (title.length === 0) {
+      // 空表头（`<c>` 存在但无文本）不参与重复判定 —— Kotlin 那边是
+      // `filter(String::isNotEmpty)`。
+      continue
+    }
+    counts.set(title, (counts.get(title) ?? 0) + 1)
+  }
+  return [...counts.entries()].filter(([, count]) => count > 1).map(([title]) => title)
+}
+
+/**
+ * 一行文本 → 落库值（`CrudExcelCodec.putConverted` 的翻译）。
+ *
+ * 强转按契约的 `type` / `format` 分派：
+ *
+ * | `type` / `format` | 强转 | 失败文案 |
+ * | --- | --- | --- |
+ * | `string` | 原样（已 trim） | — |
+ * | `integer` + `int32` | `Number`，必须 int32 范围内 | `Excel 列 X 必须是整数` |
+ * | `integer` + `int64` | 十进制字符串（**不经 `Number`**，19 位会丢精度） | `Excel 列 X 必须是整数` |
+ * | `boolean` | `true/false/1/0` | `Excel 列 X 必须是 true、false、1 或 0` |
+ * | `string` + `date` | `yyyy-MM-dd`（`/` 当 `-`） | `Excel 列 X 必须是 yyyy-MM-dd` |
+ * | `string` + `date-time` | `yyyy-MM-dd HH:mm:ss` | `Excel 列 X 必须是 yyyy-MM-dd HH:mm:ss` |
+ *
+ * 字典列的**归一在前、强转在后**：`状态=关闭` → `0` → `Number(0)`。顺序反了会
+ * 让「中文标签」先撞上整数强转。
+ */
+export function convertRow(
+  values: ReadonlyMap<string, string>,
+  columns: readonly PlanColumn[],
+  dictionary: ExcelDictionarySnapshot,
+): Readonly<Record<string, unknown>> {
+  const record: Record<string, unknown> = {}
+  for (const column of columns) {
+    const raw = values.get(normalizedTitle(column.title))
+    if (raw === undefined) {
+      continue
+    }
+    const dictionaryCode = column.column.dictionaryCode
+    const value = dictionaryCode === null ? raw.trim() : dictionary.normalize(dictionaryCode, raw, column.title)
+    record[column.column.propertyName] = convertValue(value, column)
+  }
+  return record
+}
+
+/** 见 {@link convertRow} 的表。 */
+export function convertValue(value: string, column: PlanColumn): unknown {
+  const { type, format } = column.column
+  if (type === 'integer') {
+    if (format === 'int64') {
+      if (!/^[+-]?\d+$/.test(value)) {
+        throw new ExcelValidationError(`Excel 列 ${column.title} 必须是整数`)
+      }
+      // 19 位编号必须保持字符串，交给写库层按 bigint 绑参（`legacyBodyLong` 同口径）。
+      return value.startsWith('+') ? value.slice(1) : value
+    }
+    if (!/^[+-]?\d+$/.test(value)) {
+      throw new ExcelValidationError(`Excel 列 ${column.title} 必须是整数`)
+    }
+    const parsed = Number(value)
+    if (!Number.isSafeInteger(parsed) || parsed < -2147483648 || parsed > 2147483647) {
+      throw new ExcelValidationError(`Excel 列 ${column.title} 必须是整数`)
+    }
+    return parsed
+  }
+  if (type === 'boolean') {
+    const lower = value.trim().toLowerCase()
+    if (lower === 'true' || lower === '1') {
+      return true
+    }
+    if (lower === 'false' || lower === '0') {
+      return false
+    }
+    throw new ExcelValidationError(`Excel 列 ${column.title} 必须是 true、false、1 或 0`)
+  }
+  if (format === 'date') {
+    const normalized = value.replace(/\//g, '-')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+      throw new ExcelValidationError(`Excel 列 ${column.title} 必须是 yyyy-MM-dd`)
+    }
+    return normalized
+  }
+  if (format === 'date-time') {
+    // 接受 `yyyy-MM-dd HH:mm:ss` 与 ISO 的 `T` 分隔（Excel 里手填两种都有）。
+    const normalized = value.replace('T', ' ')
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(normalized)) {
+      throw new ExcelValidationError(`Excel 列 ${column.title} 必须是 yyyy-MM-dd HH:mm:ss`)
+    }
+    return normalized
+  }
+  return value
+}
+
+/** 模板列的列宽（导出给用例断言用；`SheetSpec` 没写 `widths` 时按这套算）。 */
+export function templateWidthsOf(plan: ExcelPlan): readonly number[] {
+  return columnWidthsOf({
+    name: 'template',
+    titles: plan.templateColumns.map((column) => headerTitle(column)),
+    rows: [],
+  })
+}

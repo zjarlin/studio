@@ -25,6 +25,7 @@
  * 页面清单）仍由宿主 `ui` 的 `vue-tsc` 与 Vite 检查，本 tsconfig 只含后端。
  */
 export { PostController } from './controller/post-controller.ts'
+export { PostExcelService } from './service/post-excel.ts'
 export { PostReadService } from './service/post-read.ts'
 export type { PostConditions, PostDbConnection } from './service/post-read.ts'
 export { PostWriteService } from './service/post-write.ts'

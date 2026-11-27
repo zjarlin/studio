@@ -66,7 +66,8 @@ CREATE TABLE system_post (
 );
 CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
-  value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
+  value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER, status INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE system_user_post (
   user_id INTEGER NOT NULL,
@@ -216,13 +217,15 @@ export async function insertPost(db: Db, row: PostSeedRow): Promise<void> {
 
 /** `common_status` 的两行（`0=关闭 / 1=开启`），编号照抄迁移脚本。 */
 export async function insertCommonStatus(db: Db): Promise<void> {
+  // `sort` 也照抄迁移（`关闭` 在 `开启` 前），因为 Excel 字典快照按 `sort asc` 排，
+  // 而模板里的下拉选项顺序要与此一致。
   await db.connection().query(
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [8100000000000, 'common_status', '关闭', '0'],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status) VALUES (?, ?, ?, ?, 0, ?, 1)',
+    [8100000000000, 'common_status', '关闭', '0', 1],
   )
   await db.connection().query(
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [8100000000001, 'common_status', '开启', '1'],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status) VALUES (?, ?, ?, ?, 0, ?, 1)',
+    [8100000000001, 'common_status', '开启', '1', 2],
   )
 }
 

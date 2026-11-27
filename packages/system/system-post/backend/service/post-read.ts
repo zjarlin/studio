@@ -78,13 +78,14 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
  * | `connection` | 写侧 | `saveModelOnSession()` 从连接取命名策略与占位符风格 |
  * | `transaction` | 写侧 | 五条写端点的原子边界 |
  * | `deletesIn` | 写侧 | 按**描述符**删表（复合主键的 `system_user_post` 建不出模型） |
+ * | `updatesIn` | 写侧 | 按**描述符**条件更新（Excel 导入的「按 code 命中就 PATCH」） |
  *
  * `deletes`（池上版本）**不在**名单里：岗位的删除全在事务里，池上那条会让
  * 「中间表已清、主行没删」的半条数据留下来。
  */
 export type PostDbConnection = Pick<
   Db,
-  'queries' | 'queriesIn' | 'modelNamed' | 'connection' | 'transaction' | 'deletesIn'
+  'queries' | 'queriesIn' | 'modelNamed' | 'connection' | 'transaction' | 'deletesIn' | 'updatesIn'
 >
 
 /** `common_status` 字典码；岗位状态与角色、菜单、部门共用同一份字典。 */

@@ -83,11 +83,39 @@ const HEADER_END = new Uint8Array([0x0d, 0x0a, 0x0d, 0x0a])
  * 只看 type/subtype，与 Ktor 的 `request.contentType().match(ContentType.MultiPart.FormData)`
  * 同一条判据 —— 于是 `multipart/form-data`（无 boundary）在这一步**通过**，
  * 到 {@link boundaryOf} 才因为拿不到边界而报错，与 JVM 的两级判定一致。
+ *
+ * ## 为什么另有 {@link isMultipartContentType}
+ *
+ * 「是不是 multipart」在旧协议里**不是**一条判据，而是两条，两处端点各用一条：
+ *
+ * | 端点 | 判据 | 非 multipart 的响应 |
+ * | --- | --- | --- |
+ * | `/infra/file/upload`（`FileUploadSupport.requireMultipart()`） | 必须**正好** `multipart/form-data` | 400 `请求必须使用 multipart/form-data` |
+ * | `/system/post/import`（`CrudExcelController` 直接 `receiveMultipart()`） | 任意 `multipart/*` | 400 `请求体缺失、格式错误或 Content-Type 不受支持` |
+ *
+ * 第二行是 182 实测（`:48096`）：`multipart/mixed; boundary=…` 带上真模板能成功导入
+ * 并回 `data: 0`，`multipart/related` 同样；而 `multipart/mixed` 打
+ * `/infra/file/upload` 是 `400 请求必须使用 multipart/form-data`。Ktor 的
+ * `receiveMultipart()` 不校验子类型（它只解析 multipart 的**线格式**），
+ * 而 `requireMultipart()` 显式 `match(ContentType.MultiPart.FormData)` ——
+ * 两条路都在 Kotlin 源码里，语义确实不同。
  */
 export function isMultipartFormData(contentType: string | null | undefined): boolean {
   if (contentType === null || contentType === undefined) return false
   const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase()
   return mediaType === 'multipart/form-data'
+}
+
+/**
+ * 请求的 `Content-Type` 是不是**任意** `multipart/*`（`form-data` / `mixed` / `related`）。
+ *
+ * 对应 Ktor `receiveMultipart()` 的判据（见 {@link isMultipartFormData} 的表）。
+ * 参数段（`boundary` / `charset`）不参与判定；大小写不敏感。
+ */
+export function isMultipartContentType(contentType: string | null | undefined): boolean {
+  if (contentType === null || contentType === undefined) return false
+  const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  return mediaType.startsWith('multipart/')
 }
 
 /** 从 `Content-Type` 里取 `boundary` 参数（去引号）；没有则 `null`。 */
@@ -126,6 +154,26 @@ export function parseMultipartFormData(
   if (!isMultipartFormData(contentType)) {
     throw platformError('validation', '请求必须使用 multipart/form-data')
   }
+  return parseMultipartBody(contentType, body)
+}
+
+/**
+ * 解析一份**任意** `multipart/*` 的正文（不校验子类型）。
+ *
+ * 只有 `CrudExcelController` 那条路需要它：Kotlin 在那里调 `receiveMultipart()`
+ * 而**不**先 `requireMultipart()`，于是 `multipart/mixed` 也能进（182 实测）。
+ * 调用方必须自己先判 {@link isMultipartContentType}，并按那条端点自己的文案报错 ——
+ * 本函数只在「是 multipart 但结构坏了」时抛
+ * `请求体不是合法的 multipart/form-data`。
+ *
+ * 与 {@link parseMultipartFormData} 的分工是**契约**而不是实现细节：
+ * `/infra/file/upload` 与 `/iot/opcua/certificates/upload` 那两个入口在 JVM 上
+ * 确实会拒 `multipart/mixed`，把宽松判据塞进它们会让两边的 400 文案换掉。
+ */
+export function parseMultipartBody(
+  contentType: string | null | undefined,
+  body: Uint8Array,
+): readonly MultipartPart[] {
   const boundary = boundaryOf(contentType)
   if (boundary === null) {
     throw malformed()

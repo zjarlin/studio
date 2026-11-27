@@ -24,8 +24,10 @@
  */
 export {
   boundaryOf,
+  isMultipartContentType,
   isMultipartFormData,
   MULTIPART_PROBE,
+  parseMultipartBody,
   parseMultipartFormData,
   type MultipartPart,
 } from "./multipart.ts"
