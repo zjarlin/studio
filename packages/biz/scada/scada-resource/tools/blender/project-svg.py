@@ -9,6 +9,7 @@
   python3 tools/blender/project-svg.py <parts.json> <out.svg> [--width 170] [--max-elems 34]
 """
 import json
+import re
 import math
 import sys
 
@@ -83,10 +84,24 @@ def ring(c, axis, r, half, n=10):
     return out
 
 
+# 只丢「螺栓」这一种零件，判据是名字以 _b<数字> 结尾（kit.flange/nozzle/bolts
+# 统一用 `<父名>_b<i>` 命名）。
+#
+# 曾经的写法是子串匹配 `any(t in name for t in ("_b", "bolt"))`，它把**真实几何
+# 也一起删了**：`cab_base`、`cab_btm`、`fan_base`、`fan_back`、`bv_ball`、
+# `motor_body`、`tbox_body`、`chamber_cap_b`、`noz_b_s0` 等 38 个模型里共 122
+# 个零件被静默丢掉 —— 「储罐控制柜机组」的罐体与机柜因此整件消失，SVG 只剩几根
+# 散落型材；所有风机/冷却塔的 `fan_blade*` 也因含 `_b` 被判成螺栓而不进线稿。
+# 线稿看着「结构合规」（viewBox、元素数、体积都过），但那台设备其实没画出来。
+BOLT_NAME = re.compile(r"_b\d+$")
+
+
 def part_elements(p, skip):
     name = p.get("name") or ""
-    if any(t in name for t in skip):
-        return []
+    for t in skip:
+        hit = t.search(name) if hasattr(t, "search") else (t in name)
+        if hit:
+            return []
     k = p["k"]
     mat = p.get("mat", "body")
     accent = mat == "accent"
@@ -255,7 +270,7 @@ def part_elements(p, skip):
 
 
 def render(parts_json, out_svg, width=170, max_elems=48,
-           skip=("_b", "bolt")):
+           skip=(BOLT_NAME,)):
     data = json.load(open(parts_json, encoding="utf-8"))
     els = []
     for p in data["parts"]:
@@ -273,10 +288,18 @@ def render(parts_json, out_svg, width=170, max_elems=48,
     if len(keep) < 8:
         keep = els
     if len(keep) > max_elems:
-        caps = [e for e in keep if e["class"] in ("cap", "swept")]
+        # swept 是管路的走向线，丢了一台设备就「断」了，无条件保留。
+        # cap 只是圆柱的端面椭圆，同一台设备上会重复几十个 —— 必须限制名额，
+        # 否则像「卧式蒸汽发生器」这种多圆柱设备，55 个 cap 会把 48 个名额全占满，
+        # 画出来是一堆椭圆、没有筒身。剩下的名额按外接尺寸从大到小留给侧面/轮廓。
+        swept = [e for e in keep if e["class"] == "swept"]
+        caps = sorted([e for e in keep if e["class"] == "cap"],
+                      key=lambda e: -e["diag"])
         rest = sorted([e for e in keep if e["class"] not in ("cap", "swept")],
                       key=lambda e: -e["diag"])
-        keep = (caps + rest)[:max_elems]
+        cap_budget = max(4, (max_elems - len(swept)) // 2)
+        keep = swept + caps[:cap_budget] + rest
+        keep = keep[:max_elems]
     keep.sort(key=lambda e: e["d"])
 
     pad = 7.0
@@ -305,11 +328,15 @@ def render(parts_json, out_svg, width=170, max_elems=48,
                 + "\n".join(body) + "\n</svg>\n")
 
     svg = draw(keep)
-    # 4KB 硬上限：由小到大逐步裁掉次要面（保留 swept / 主体）
+    # 4KB 硬上限：由小到大逐步裁掉次要面。先裁侧/轮廓，再退让端面椭圆；
+    # swept（管路走向）留到最后。旧版一旦候选为空就 break，而「名额全被 cap
+    # 占满」时候选恰好为空 —— 于是 4309 字节的 SVG 带着超限直接落盘。
     while len(svg.encode()) > MAX_BYTES and len(keep) > 10:
         cand = [j for j, e in enumerate(keep) if e["class"] not in ("swept", "cap")]
         if not cand:
-            break
+            cand = [j for j, e in enumerate(keep) if e["class"] == "cap"]
+        if not cand:
+            cand = list(range(len(keep)))
         drop = min(cand, key=lambda j: keep[j]["diag"])
         keep.pop(drop)
         svg = draw(keep)

@@ -141,5 +141,48 @@ for (const f of have) if (!want.has(f)) problems.push(`glb-items.json 有多余�
   }
 }
 
+// ---- SVG 不许把真实几何静默丢掉 ----
+// 投影器靠「零件名」过滤掉螺栓（线稿会糊），判据必须**精确**到 `_b<数字>`
+// 结尾（kit.flange/nozzle/bolts 统一按 `<父名>_b<i>` 命名）。
+//
+// 曾经的写法是子串匹配 `("_b", "bolt")`，它把真实几何一起删了：
+// `cab_base`/`cab_btm`/`fan_base`/`bv_ball`/`motor_body`/`fan_blade*` 等
+// 38 个模型共 122 个零件被判成螺栓，「储罐控制柜机组」的罐体与机柜整件消失、
+// 所有风机叶片不进线稿 —— 而 SVG 的 viewBox/元素数/体积全都合规，结构检查
+// 一概看不出来。这里把「已知非螺栓但含 _b」的零件名钉成黑名单：以后谁把
+// 过滤判据改回子串匹配，这条立刻红。
+{
+  const partsDir = path.join(ROOT, '.tools/parts')
+  const BOLT = /_b\d+$/
+  const victims = new Map()
+  if (fs.existsSync(partsDir)) {
+    for (const f of fs.readdirSync(partsDir).filter((x) => x.endsWith('.json'))) {
+      const d = JSON.parse(fs.readFileSync(path.join(partsDir, f), 'utf8'))
+      for (const pt of d.parts ?? []) {
+        const nm = pt.name ?? ''
+        // 当前判据会把它当螺栓丢掉吗？
+        const droppedByCurrent = BOLT.test(nm) || nm.includes('bolt')
+        if (droppedByCurrent) continue
+        // 若换成旧的子串匹配就会被丢掉 —— 这些零件必须能进线稿
+        if (nm.includes('_b')) {
+          const id = f.replace(/\.json$/, '')
+          if (!victims.has(id)) victims.set(id, [])
+          victims.get(id).push(nm)
+        }
+      }
+    }
+  }
+  // victims 非空本身是正常的（这些零件就该保留）；真正要守的是：投影器不得
+  // 因为名字含 _b 而丢它们。判据与 project-svg.py 的 part_elements 保持一致。
+  const proj = fs.readFileSync(path.join(ROOT, 'tools/blender/project-svg.py'), 'utf8')
+  if (!/BOLT_NAME\s*=\s*re\.compile\(r"_b\\d\+\$"\)/.test(proj)) {
+    problems.push('project-svg.py 的螺栓过滤判据不是 `_b<数字>$`，会把真实零件误删（见 part_elements）')
+  }
+  if (/skip=\(\s*"_b"\s*,/.test(proj)) {
+    problems.push('project-svg.py 仍在使用子串匹配 "_b" 过滤，会误删 base/ball/body/blade 等真实零件')
+  }
+  void victims
+}
+
 console.log(`SVG ${svgs.length} 个，GLB ${glbs.length}/${glbPlanned} 个，缺口 ${missing}，问题 ${problems.length}`)
 if (problems.length) { console.log(problems.slice(0, 40).join('\n')); process.exit(1) }
