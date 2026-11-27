@@ -1654,6 +1654,98 @@ function saveOf(
   }
 }
 
+describe('variableTable / functionTable：点表导出', () => {
+  test('变量点表：表头 26 列 + 一行一个位号，按 code 升序', async () => {
+    const { db, assets } = await harness()
+    // `name` 逆序于 `code`：排序断言才能分出「按 code 还是按 name」。
+    await seed(db, { id: '681511170000000701', code: 'zeta', name: 'aaa', kind: 'VARIABLE', revision: '1', content: {} })
+    await seed(db, { id: '681511170000000702', code: 'alpha', name: 'zzz', kind: 'VARIABLE', revision: '1', content: {} })
+    const exported = await assets.variableTable(contextOf(VIEWER))
+    const lines = exported.text.trimEnd().split('\n')
+    expect(lines[0]!.split('\t')).toHaveLength(26)
+    // 按 code 升序：点表是给运维对表用的，标识才是主键。
+    expect(lines.slice(1).map((line) => line.split('\t')[0])).toEqual(['alpha', 'zeta'])
+  })
+
+  test('变量点表：`data` 是 `{ text }`，不是裸字符串（裸字符串会被 `?? \'\'` 吞成空表）', async () => {
+    const { assets } = await harness()
+    const exported = await assets.variableTable(contextOf(VIEWER))
+    expect(Object.keys(exported)).toEqual(['text'])
+    expect(typeof exported.text).toBe('string')
+  })
+
+  test('变量点表：只含 `kind=VARIABLE`；函数/图元/画面都不出现', async () => {
+    const { db, assets } = await harness()
+    await seed(db, { id: '681511170000000711', code: 'v1', name: 'v1', kind: 'VARIABLE', revision: '1', content: {} })
+    await seed(db, { id: '681511170000000712', code: 'f1', name: 'f1', kind: 'FUNCTION', revision: '1', content: {} })
+    await seed(db, { id: '681511170000000713', code: 's1', name: 's1', kind: 'SYMBOL', revision: '1', content: {} }, GLOBAL_TENANT_ID)
+    const codes = (await assets.variableTable(contextOf(VIEWER))).text
+      .trimEnd().split('\n').slice(1).map((line) => line.split('\t')[0])
+    expect(codes).toEqual(['v1'])
+  })
+
+  test('变量点表：另一租户的位号不会被导出（与目录里的图元不同，它按租户过滤）', async () => {
+    const { db, assets } = await harness()
+    await seed(db, variable('mine', '681511170000000721'))
+    await seed(db, variable('theirs', '681511170000000722'), OTHER_TENANT)
+    const codes = (await assets.variableTable(contextOf(VIEWER))).text
+      .trimEnd().split('\n').slice(1).map((line) => line.split('\t')[0])
+    expect(codes).toEqual(['mine'])
+  })
+
+  test('函数点表：六列表头；参数与参数类型按 `, ` 连接', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000731', code: 'f1', name: 'f1', kind: 'FUNCTION', revision: '1',
+      content: { params: ['a', 'b'], returns: 'number', body: 'return a + b', paramTypes: { a: 'number', b: 'number' } },
+    })
+    const lines = (await assets.functionTable(contextOf(VIEWER))).text.trimEnd().split('\n')
+    expect(lines[0]!.split('\t')).toEqual(['标识', '名称', '参数', '返回类型', '函数体', '参数类型'])
+    expect(lines[1]!.split('\t')).toEqual(['f1', 'f1', 'a, b', 'number', 'return a + b', 'a:number, b:number'])
+  })
+
+  test('两条都只要租户、不要工程权限（普通查看者也能导出点表）', async () => {
+    const { assets } = await harness()
+    // 运维对表用的东西：普通查看者也要能把当前配置导出来核对。
+    expect((await assets.variableTable(contextOf(VIEWER))).text).toContain('标识')
+    expect((await assets.functionTable(contextOf(VIEWER))).text).toContain('标识')
+    // 没有租户 → 403「资产需要明确的租户上下文」（不是空表）。
+    await expectPlatformError(
+      assets.variableTable(contextOf(VIEWER, null as never)),
+      'authorization',
+      '资产需要明确的租户上下文',
+    )
+    await expectPlatformError(
+      assets.functionTable(contextOf(VIEWER, null as never)),
+      'authorization',
+      '资产需要明确的租户上下文',
+    )
+  })
+
+  test('含换行的变量文本：导出直接拒绝（不是静默改写）', async () => {
+    const { db, assets } = await harness()
+    await seed(db, variable('bad', '681511170000000741', { value: 'line1\nline2' }))
+    await expectPlatformError(
+      assets.variableTable(contextOf(VIEWER)),
+      'validation',
+      '变量 bad 的文本含换行，无法导出为点表，请在变量编辑器中处理',
+    )
+  })
+
+  test('含换行的函数体：导出直接拒绝', async () => {
+    const { db, assets } = await harness()
+    await seed(db, {
+      id: '681511170000000751', code: 'bad', name: 'bad', kind: 'FUNCTION', revision: '1',
+      content: { body: 'return 1\nreturn 2' },
+    })
+    await expectPlatformError(
+      assets.functionTable(contextOf(VIEWER)),
+      'validation',
+      '函数 bad 的函数体含换行，无法导出为点表，请在函数编辑器中处理',
+    )
+  })
+})
+
 describe('flows：流程列表与打开', () => {
   test('列表只回 FLOW，按 name,id 排序，且不含 content', async () => {
     const { db, assets } = await harness()

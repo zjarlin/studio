@@ -1,6 +1,7 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态两条 + 资产库状态一条 +
- * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条）。
+ * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条 +
+ * 点表导出两条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -39,7 +40,9 @@
  * | `POST /symbols/restore` | `POST /symbols/restore` | 实现（图元恢复） |
  * | `GET /flows` | `GET /flows` | 实现（流程列表，`content` 不进列表） |
  * | `GET /flows/{code}` | `GET /flows/:code` | 实现（单个流程，含文档正文） |
- * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/variable-table`、`/function-table`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `GET /variable-table` | `GET /variable-table` | 实现（变量点表导出，26 列 TSV） |
+ * | `GET /function-table` | `GET /function-table` | 实现（函数点表导出，6 列 TSV） |
+ * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/history`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run`、`/variable-table`（`PUT`/`POST`）、`/function-table`（`PUT`/`POST`） | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -175,8 +178,8 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 十九条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
-   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条）。
+   * 二十一条已实现端点的路由树（发布页三条、运行态两条、资产库状态/删除/回收站三条、
+   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条、点表导出两条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -396,6 +399,22 @@ export class ScadaAssetController extends ApiController {
           .get('/flows/:code', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.assets.flow(context, segmentOf(request, FLOW_CODE_SEGMENT))
+          })
+          // 点表导出（变量 / 函数）。两条都是纯读、只要租户，不加聚合锁。
+          //
+          // 返回 `{ text }` 而不是裸字符串：旧协议的信封只认 JSON 对象，包错一层
+          // 前端会拿到 `undefined` 再被 `?? ''` 静默吞成空表 —— 那个错在页面上
+          // 看起来是「点表是空的」，比报错难查得多。
+          //
+          // 只有导出（`GET`）先落；同一个路径下的 `PUT`（保存）与 `POST`（校验）
+          // 要跑整份行解析与「同标识更新还是新建」，那是另一件事，仍 reserved。
+          .get('/variable-table', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.variableTable(context)
+          })
+          .get('/function-table', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.functionTable(context)
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -673,10 +692,10 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'GET', path: `${ROUTE_KEY}/apis/:code` },
   { method: 'POST', path: `${ROUTE_KEY}/default-apis` },
   // 点表（变量/函数）。
-  { method: 'GET', path: `${ROUTE_KEY}/variable-table` },
+  // 点表的**导出**（`GET` 两条）已实现（见上面的路由树），所以不在这张表里；
+  // 剩下的保存与校验要跑行解析，是另一件事。
   { method: 'PUT', path: `${ROUTE_KEY}/variable-table` },
   { method: 'POST', path: `${ROUTE_KEY}/variable-table` },
-  { method: 'GET', path: `${ROUTE_KEY}/function-table` },
   { method: 'PUT', path: `${ROUTE_KEY}/function-table` },
   { method: 'POST', path: `${ROUTE_KEY}/function-table` },
   // 采样历史（`GET /runtime` 与 `PUT /runtime` 已实现，见上面的路由树）。

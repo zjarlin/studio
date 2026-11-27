@@ -87,6 +87,7 @@ import {
   type ScadaResourceRestore,
   type ScadaResourceSave,
   type ScadaFlowSummary,
+  type ScadaTableExport,
 } from '../shared/index.ts'
 import {
   deepEqual,
@@ -98,6 +99,7 @@ import {
   validateSymbolContent,
   validateSymbolSnapshot,
 } from './asset-validation.ts'
+import { exportFunctionTable, exportVariableTable } from './asset-table.ts'
 import { references } from './asset-references.ts'
 import { ScadaAssetRepository, versionOfRow, type AssetSession } from './asset-repository.ts'
 
@@ -380,6 +382,45 @@ export class ScadaAssetService {
     // 仍然走 `transact()`：`AssetSession` 只有这一种形态（与 `archived` 同一处置）。
     // 读的一致性上两者等价 —— 见 `archived()` 的注释。
     return this.repository.transact((session) => this.repository.symbols(session))
+  }
+
+  /**
+   * 变量点表导出（`GET /variable-table`；Kotlin `exportVariableTable()`，`:337`）。
+   *
+   * 判据只有 `authorize()` 的读那一半 —— **要租户、不要求工程权限**。点表是
+   * 运维对表用的：普通查看者也要能把当前配置导出来核对，否则「看不了点表」
+   * 会被误当成「没权限」。
+   *
+   * 纯读、不加聚合锁（Kotlin 用 `database.read`）：一次查询就是一份快照。
+   *
+   * 返回是 `{ text }` 而不是裸字符串：旧协议的信封只认 JSON 对象。前端
+   * `variableTable()` 读的正是 `result.text`，包错一层会让它拿到 `undefined`
+   * 再被 `?? ''` 静默吞成空表 —— 那个错在页面上看起来是「点表是空的」。
+   */
+  async variableTable(context: HttpContext): Promise<ScadaTableExport> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => ({
+      text: exportVariableTable((await this.readState(session, tenantId)).assets),
+    }))
+  }
+
+  /**
+   * 函数点表导出（`GET /function-table`；Kotlin `exportFunctionTable()`，`:353`）。
+   *
+   * 与 {@link ScadaAssetService.variableTable} 同形（同一句 `authorize()`、同样纯读、
+   * 同样 `{ text }`），差别只在拼表用的是 `exportFunctionTable()` —— 六列、没有
+   * 归档与工程属性。
+   *
+   * 拆成两个方法而不是 `table(kind)`：两条端点的路径不同（`/variable-table` 与
+   * `/function-table`），而 Kotlin 的 controller 也是两个 `get {}` 各调各的。
+   * 合成一个 `kind` 参数会让路由层多一次「kind 从哪来」的判断，而那个判断
+   * 在 Kotlin 里根本不存在。
+   */
+  async functionTable(context: HttpContext): Promise<ScadaTableExport> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => ({
+      text: exportFunctionTable((await this.readState(session, tenantId)).assets),
+    }))
   }
 
   /**

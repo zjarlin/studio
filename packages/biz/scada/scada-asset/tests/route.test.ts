@@ -878,3 +878,76 @@ describe('GET /flows 与 /flows/:code：段号与形状', () => {
     }
   })
 })
+
+describe('GET /variable-table 与 /function-table：点表导出', () => {
+  test('变量点表：200，`data` 是 `{ text }`，26 列表头', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000801', tenantId: TENANT, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: { type: 'number', unit: 'mg/L' },
+    })
+    const exported = await getOn(controller, '/variable-table') as { text: string }
+    // 包错一层（裸字符串）会让前端 `result.text` 拿到 `undefined` 再被 `?? ''`
+    // 静默吞成空表 —— 那个错在页面上看起来是「点表是空的」。
+    expect(Object.keys(exported)).toEqual(['text'])
+    const lines = exported.text.trimEnd().split('\n')
+    expect(lines[0]!.split('\t')).toHaveLength(26)
+    expect(lines[1]!.split('\t')[0]).toBe('nh3n')
+  })
+
+  test('函数点表：200，六列表头', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000811', tenantId: TENANT, code: 'add', name: 'add',
+      kind: 'FUNCTION', content: { body: 'return a + b', params: ['a', 'b'] },
+    })
+    const exported = await getOn(controller, '/function-table') as { text: string }
+    const lines = exported.text.trimEnd().split('\n')
+    expect(lines[0]!.split('\t')).toHaveLength(6)
+    expect(lines[1]!.split('\t')[0]).toBe('add')
+  })
+
+  test('普通查看者两条都能读（不是「需要工程权限」）', async () => {
+    const { controller } = await harness()
+    for (const path of ['/variable-table', '/function-table']) {
+      const exported = await getOn(controller, path, '', []) as { text: string }
+      expect(exported.text).toContain('标识')
+    }
+  })
+
+  test('没有租户：两条都 403「资产需要明确的租户上下文」', async () => {
+    const { controller } = await harness()
+    for (const pathAfterKey of ['/variable-table', '/function-table']) {
+      const path = `/iot/scada-asset${pathAfterKey}`
+      const failure = await controller.routeApp.handle({
+        request: new Request(`http://route.test${path}`),
+        path,
+        query: new URLSearchParams(),
+        context: { principal: principal({ userId: 7, tenantId: null, permissions: [] }) } as never,
+      }).catch((error: unknown) => error)
+      expect(isPlatformError(failure) ? { kind: failure.kind, message: failure.message } : failure)
+        .toEqual({ kind: 'authorization', message: '资产需要明确的租户上下文' })
+    }
+  })
+
+  test('`PUT` / `POST` 四条仍 reserved：只导出先落，保存与校验没迁', async () => {
+    const { controller } = await harness()
+    const reserved = controller.reserved.map((spec) => `${spec.method} ${spec.path}`)
+    // 导出（`GET` 两条）已在实现里，不在 reserved；同一个路径下的保存与校验还在。
+    for (const spec of [
+      'PUT /iot/scada-asset/variable-table',
+      'POST /iot/scada-asset/variable-table',
+      'PUT /iot/scada-asset/function-table',
+      'POST /iot/scada-asset/function-table',
+    ]) {
+      expect(reserved).toContain(spec)
+    }
+    for (const spec of ['GET /iot/scada-asset/variable-table', 'GET /iot/scada-asset/function-table']) {
+      expect(reserved).not.toContain(spec)
+    }
+    // reserved 是**路由存在、处理器回 `NOT_HANDLED`**：这里验的是「注册了」，
+    // 而不是「未注册」（未注册会让匿名也回 404，迁移进度就变成外部可探测的状态）。
+    expect(controller.routeApp.routes.map((route) => `${route.method} ${route.path}`))
+      .toContain('GET /iot/scada-asset/variable-table')
+  })
+})

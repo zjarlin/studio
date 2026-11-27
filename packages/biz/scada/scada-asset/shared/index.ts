@@ -196,6 +196,16 @@ export interface ScadaAssetState {
 }
 
 /**
+ * 点表导出的响应（Kotlin `ScadaTableExport` 逐字同形：只有一个 `text`）。
+ *
+ * 包成对象而不是直接回字符串：旧协议的信封只认 JSON 对象，裸字符串会让
+ * `data` 变成一个字符串，而前端 `variableTable()` 读的是 `result.text`。
+ */
+export interface ScadaTableExport {
+  readonly text: string
+}
+
+/**
  * 流程列表里的一行（Kotlin `ScadaFlowSummary` 逐字同形）。
  *
  * **不含 `content`**：流程面板的列表只要「哪个流程、多少节点」，把每份流程图
