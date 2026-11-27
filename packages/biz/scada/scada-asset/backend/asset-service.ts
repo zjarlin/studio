@@ -1500,6 +1500,38 @@ export class ScadaAssetService {
   }
 
   /**
+   * 开一条「资产库聚合」事务会话，供同一聚合里的其他写共用。
+   *
+   * 现在唯一的调用方是 `ScadaPageService` 的发布与回滚：Kotlin 的
+   * `ScadaPageStore` 拿到的也是 `AssemblyDatabase` 的连接，`lockAggregate` 与
+   * `readState` 都作用在**同一个事务**上。如果发布自己开一个事务、再让资产库
+   * 另开一个，两边的锁一放一取之间就会插进一次资产写入 —— 发布快照于是混进了
+   * 下一个修订的图库内容，而那正是 `iot.scada:<tenant>` 这把锁要防的事。
+   */
+  async transact<T>(work: (session: AssetSession) => Promise<T>): Promise<T> {
+    return await this.repository.transact(work)
+  }
+
+  /**
+   * 发布/回滚共用的「聚合锁 + 租户快照」。
+   *
+   * 两句必须在一处：Kotlin `ScadaPageStore.publish()` 里就是
+   * `connection.lockAggregate("iot.scada:${tenant()}")` 接
+   * `assets.readState(connection)`。拆成两个公开方法也能用，但那样「先锁后读」
+   * 这条次序就散在调用方，下一处照着写很容易只抄到 `readState`。
+   *
+   * 与 {@link lockedState} 的差别是**没有**图元锁、也**不建状态行**：
+   * 发布不写资产，不需要 `iot.scada:symbols`；而「第一次发布时库里还没有
+   * `iot_scada_state` 行」在 Kotlin 那边也是合法的（`readState` 回 `revision=0`，
+   * `expectedStateRevision` 传 `"0"` 就过）。建行会顺手推进一次语义上并不存在的
+   * 「第一次初始化」。
+   */
+  async publishedState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+    await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+    return await this.readState(session, tenantId)
+  }
+
+  /**
    * 租户快照 `readState()`：状态行 + 非图元资产 + 全局图元目录。
    *
    * 两段拼接的顺序会进响应（前端按它渲染目录树），所以「非图元在前、图元在后」

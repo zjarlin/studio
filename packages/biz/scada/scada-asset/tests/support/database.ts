@@ -600,6 +600,50 @@ export function screenAsset(
   }
 }
 
+/**
+ * 一张画面的内容 —— **带绑定位号的节点与形状**（发布用例的入口图纸）。
+ *
+ * 与 {@link screenContent} 的差别只在「节点能不能绑位号」：发布要挑「入口图纸 +
+ * 引用的图元 + 按 id 引用的位号」这三类，而 `screenContent` 只造得出图元引用。
+ * 单独一个函数而不是给 `screenContent` 加参数：现有六处调用点的节点形状是
+ * 「只有 symbol」，多一个可选参数会让「这次到底绑没绑位号」在调用处看不出来。
+ *
+ * 位号分两处给：`nodeVariables` 走 `nodes`、`shapeVariables` 走 `shapes`。
+ * 分开的原因是 `drawingVariables()` 读的是 `nodes + shapes`（与 Kotlin 同一条），
+ * 只造 `nodes` 就测不到「形状里绑的位号也进发布包」—— 而那正是当年漏判过的形态
+ * （`drawingObjects()` 的注释：只查 `nodes` 会让只绑在管道上的位号被删掉）。
+ */
+export function screenWithBinding(
+  code: string,
+  symbols: readonly string[] = [],
+  nodeVariables: readonly string[] = [],
+  shapeVariables: readonly string[] = [],
+): Record<string, unknown> {
+  return {
+    id: code,
+    name: code,
+    scadaDrawing: {
+      version: 1,
+      width: 1024,
+      height: 640,
+      nodes: [
+        ...symbols.map((symbol, index) => ({ id: `${code}_sym_${index}`, symbol, x: 0, y: 0 })),
+        ...nodeVariables.map((variableId, index) => ({
+          id: `${code}_var_${index}`,
+          x: 0,
+          y: 0,
+          binding: { variableId },
+        })),
+      ],
+      shapes: shapeVariables.map((variableId, index) => ({
+        id: `${code}_shape_${index}`,
+        kind: 'pipe',
+        binding: { variableId },
+      })),
+    },
+  }
+}
+
 /** 一个图元资产。 */
 export function symbolAsset(code: string, id: string, revision = '1'): ScadaAssetView {
   return {

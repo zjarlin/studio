@@ -75,6 +75,36 @@ export function drawingVariables(content: Content): readonly string[] {
   return [...ids]
 }
 
+/**
+ * 图纸里**按 code 引用、且没有内联快照**的图元。
+ *
+ * `symbolSnapshot` 非空的节点自带固定版本定义，不该被库里更新的一版顶掉 ——
+ * 那是「发布时定版」的语义，与「补齐历史快照」是两件事。所以这里也**只读
+ * `nodes`、不读 `shapes`**：`shapes` 是装饰形状，它上面的 `symbol` 不是图元引用
+ * （与 Kotlin `drawingSymbols()` 同一条取舍，见 `ScadaAssetValidation.kt:655`）。
+ *
+ * 与 {@link drawingVariables} 的分工值得留意：那一条读 `nodes + shapes`，
+ * 这一条只读 `nodes`。两份判据服务两件事（「删位号会不会打断画面」与
+ * 「发布快照要带哪些图元定义」），把它们合成一个函数会让其中一件事悄悄变宽。
+ *
+ * 三处边界都照 Kotlin 的 `as? String` + `orEmpty()` 之后的行为：非对象的节点跳过、
+ * `symbol` 不是字符串跳过（数字 `3` 不算标识）、空串跳过。Kotlin 会把 `""` 收进
+ * 集合（`""` 是合法 `String`），但那个标识在库里永远查不到，收进来只会让
+ * `pageAssets()` 多一个恒空的分支 —— 跳过是更窄的等价。
+ */
+export function drawingSymbols(content: Content): readonly string[] {
+  const codes = new Set<string>()
+  for (const node of listOf(objectOf(content.scadaDrawing)?.nodes)) {
+    const item = objectOf(node)
+    if (item === null) continue
+    const snapshot = item.symbolSnapshot
+    if (snapshot !== null && snapshot !== undefined) continue
+    const code = textOf(item.symbol)
+    if (code !== null && code.length > 0) codes.add(code)
+  }
+  return [...codes]
+}
+
 /** 图纸对象上绑定的接口资产标识（`binding.api.code`）。 */
 export function drawingApis(content: Content): readonly string[] {
   const codes = new Set<string>()

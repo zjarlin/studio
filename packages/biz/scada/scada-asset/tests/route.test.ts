@@ -1635,3 +1635,220 @@ describe('POST /restore-resource：请求体与权限', () => {
     ).toEqual({ kind: 'authorization', message: '需要工程权限' })
   })
 })
+
+/**
+ * 发布页**写侧**两条端点的路由层判据。
+ *
+ * 与 `page-publish.test.ts` 分工：那边直接调 service（验七步语义与落库），这里走
+ * `routeApp.handle()`（验「处理器收到什么、抛了什么」）。三条只在路由层存在的
+ * 行为，全是用户可见的契约：
+ *
+ * 1. 两条都 `requirePrincipalOf` —— 匿名拿到 401 而不是业务错误；
+ * 2. 五个（发布）/ 两个（回滚）字段全必填，缺任一 → 400 同一句形状错误；
+ * 3. `/pages/:code/rollback` 的 `{code}` 在第 **4** 段（不是 5）：写成 5 会取到
+ *    字面量 `'rollback'`，症状是每条回滚请求都 400「页面标识非法」。
+ *
+ * 还有一条**只在路由层**能验的分工：形状层不判业务值。`revision: "abc"` 能过
+ * `pageRollbackOf()`，随后在 service 的 `positiveRevisionOf()` 报
+ * 「发布版本无效」—— 两层回答两个不同的问题（请求封装对不对 / 版本号是不是
+ * 一个能回滚的目标），合成一层会让两个提示互相顶替。
+ */
+describe('POST /pages 与 POST /pages/:code/rollback：路由层', () => {
+  /** 一份可发布的资产集（与 `page-publish.test.ts` 的夹具同形，不复用）。 */
+  async function seedPublishable(db: Db): Promise<void> {
+    await insertAsset(db, {
+      id: '9000003001', tenantId: TENANT, code: 'level', name: '液位',
+      kind: 'VARIABLE', content: { unit: 'm' },
+    })
+    await insertAsset(db, {
+      id: '9000003002', tenantId: TENANT, code: 'line_a', name: 'A 线',
+      kind: 'SCREEN',
+      content: {
+        id: 'line_a',
+        name: 'A 线',
+        scadaDrawing: {
+          version: 1,
+          width: 1024,
+          height: 640,
+          nodes: [{ id: 'n1', binding: { variableId: '9000003001' } }],
+          shapes: [],
+        },
+      },
+    })
+  }
+
+  const publishBody = {
+    code: 'line_a',
+    name: 'A 线',
+    screenCode: 'line_a',
+    expectedStateRevision: '0',
+    expectedRevision: '0',
+  }
+
+  test('匿名 → 401 `未登录或令牌已失效`（两条都是）', async () => {
+    const { controller } = await harness()
+    for (const [method, pathAfterKey] of [
+      ['POST', '/pages'],
+      ['POST', '/pages/line_a/rollback'],
+    ] as const) {
+      const path = `/iot/scada-asset${pathAfterKey}`
+      const caught = await controller.routeApp
+        .handle({
+          request: new Request(`http://route.test${path}`, { method }),
+          path,
+          query: new URLSearchParams(),
+          // `context: {}`（没有 principal）而不是省略：`requirePrincipalOf` 的两支
+          // 是「没有主体」与「主体过期」，省略 context 走的是前者，与 HTTP 上的匿名
+          // 请求同一个形状。
+          context: {} as never,
+        })
+        .catch((error: unknown) => error)
+      expect(isPlatformError(caught)).toBe(true)
+      expect((caught as { kind?: string }).kind).toBe('authentication')
+      expect((caught as Error).message).toBe('未登录或令牌已失效')
+    }
+  })
+
+  test('发布：五个字段齐全 → 200，回完整快照', async () => {
+    const { db, controller } = await harness()
+    await seedPublishable(db)
+    const release = await send(controller, 'POST', '/pages', publishBody) as {
+      revision: string
+      assets: readonly { kind: string }[]
+    }
+    expect(release.revision).toBe('1')
+    expect(release.assets.map((asset) => asset.kind)).toEqual(['SCREEN', 'VARIABLE'])
+  })
+
+  test('发布：五个字段缺任一 → 400 形状错误', async () => {
+    const { controller } = await harness()
+    for (const key of Object.keys(publishBody)) {
+      const body: Record<string, unknown> = { ...publishBody }
+      delete body[key]
+      expect(await failureOf(send(controller, 'POST', '/pages', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('发布：`null` 与容器值同属形状错误', async () => {
+    const { controller } = await harness()
+    for (const body of [
+      { ...publishBody, code: null },
+      { ...publishBody, name: [] },
+      { ...publishBody, screenCode: {} },
+      { ...publishBody, expectedStateRevision: null },
+      // `screenCode: {}` / `[]` 抛（Jackson 无法把容器读成 `String`）；`false` 不抛 ——
+      // 它走 `String.valueOf` 变成 `"false"`，与 JVM 上 `String` 反序列化同口径，
+      // 随后在 service 的乐观锁那一关 409（那一条由 `page-publish.test.ts` 覆盖）。
+      { ...publishBody, expectedRevision: {} },
+    ]) {
+      expect(await failureOf(send(controller, 'POST', '/pages', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('发布：数字形态的文本字段放行（Jackson 的 `String` 收数字）', async () => {
+    const { db, controller } = await harness()
+    await seedPublishable(db)
+    // `expectedRevision: 0` 与 `expectedStateRevision: 0` 是**非字符串**，
+    // `legacyBodyText()` 转成 `"0"` —— 与 JVM 上 `String` 反序列化同口径。
+    // 前端 `request.post` 在某些封装里会把这两条当数字发出去。
+    const release = await send(controller, 'POST', '/pages', {
+      ...publishBody,
+      expectedStateRevision: 0,
+      expectedRevision: 0,
+    }) as { revision: string }
+    expect(release.revision).toBe('1')
+  })
+
+  test('发布：`Content-Type` 不是 JSON → 形状错误', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(send(controller, 'POST', '/pages', publishBody, 'text/plain')))
+      .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('发布：没有工程权限 → 403 `需要工程权限`', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(send(controller, 'POST', '/pages', publishBody, 'application/json', [])),
+    ).toEqual({ kind: 'authorization', message: '需要工程权限' })
+  })
+
+  test('发布：空串 `code` 放行到 service，回 400「页面标识以小写字母开头…」', async () => {
+    const { controller } = await harness()
+    // 形状层不拦空串：`""` 是合法 `String`。分成两层是刻意的 —— 这里的 400 指向
+    // 「你填的标识不对」，形状错误指向「请求封装错了」。
+    expect(await failureOf(send(controller, 'POST', '/pages', { ...publishBody, code: '' })))
+      .toEqual({
+        kind: 'validation',
+        message: '页面标识以小写字母开头，仅含小写字母、数字、下划线或短横线，最多 64 位',
+      })
+  })
+
+  test('回滚：两个字段齐全 → 200；`{code}` 取的是第 4 段', async () => {
+    const { db, controller } = await harness()
+    await seedPublishable(db)
+    await send(controller, 'POST', '/pages', publishBody)
+    await send(controller, 'POST', '/pages', { ...publishBody, name: '第二版', expectedRevision: '1' })
+    // 段号写错成 5 会取到字面量 `'rollback'`，于是这里会得到 400 标识非法。
+    const rolled = await send(controller, 'POST', '/pages/line_a/rollback', {
+      revision: '1',
+      expectedRevision: '2',
+    }) as { revision: string; name: string }
+    expect(rolled.revision).toBe('3')
+    expect(rolled.name).toBe('A 线')
+  })
+
+  test('回滚：两个字段缺任一 → 400 形状错误', async () => {
+    const { controller } = await harness()
+    for (const body of [{ revision: '1' }, { expectedRevision: '1' }, {}, { revision: null, expectedRevision: '1' }]) {
+      expect(await failureOf(send(controller, 'POST', '/pages/line_a/rollback', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('回滚：`revision: "abc"` 过形状层，service 回 400「发布版本无效」', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(send(controller, 'POST', '/pages/line_a/rollback', { revision: 'abc', expectedRevision: '0' })),
+    ).toEqual({ kind: 'validation', message: '发布版本无效' })
+  })
+
+  test('回滚：没有工程权限 → 403；`Content-Type` 不对 → 形状错误', async () => {
+    const { controller } = await harness()
+    expect(
+      await failureOf(
+        send(controller, 'POST', '/pages/line_a/rollback', { revision: '1', expectedRevision: '0' }, 'application/json', []),
+      ),
+    ).toEqual({ kind: 'authorization', message: '需要工程权限' })
+    expect(
+      await failureOf(
+        send(controller, 'POST', '/pages/line_a/rollback', { revision: '1', expectedRevision: '0' }, 'text/plain'),
+      ),
+    ).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('没有租户上下文 → 403「资产需要明确的租户上下文」（两条都是）', async () => {
+    const { controller } = await harness()
+    for (const [pathAfterKey, body] of [
+      ['/pages', publishBody],
+      ['/pages/line_a/rollback', { revision: '1', expectedRevision: '0' }],
+    ] as const) {
+      const path = `/iot/scada-asset${pathAfterKey}`
+      const rejected = controller.routeApp.handle({
+        request: new Request(`http://route.test${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        path,
+        query: new URLSearchParams(),
+        context: {
+          principal: principal({ userId: 7, tenantId: null, permissions: ['scada:engineering:access'] }),
+        } as never,
+      })
+      expect(await failureOf(rejected as Promise<unknown>))
+        .toEqual({ kind: 'authorization', message: '资产需要明确的租户上下文' })
+    }
+  })
+})

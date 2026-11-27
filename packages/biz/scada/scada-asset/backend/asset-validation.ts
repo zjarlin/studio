@@ -51,9 +51,9 @@ import { validateApiContent } from '@zjarlin/scada-evaluator/assets.mjs'
 import {
   type DrawingActionReference,
   drawingApis,
+  drawingSymbols,
   drawingVariables,
 } from './asset-references.ts'
-import { drawingSymbols } from './page-service.ts'
 
 /** 一份资产内容（JSON 对象）。 */
 type Content = Record<string, unknown>

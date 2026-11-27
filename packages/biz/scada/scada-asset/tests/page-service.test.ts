@@ -6,7 +6,13 @@ import {
   principal,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
-import { ScadaPageRepository, ScadaPageService, drawingSymbols } from '../backend/index.ts'
+import {
+  ScadaAssetRepository,
+  ScadaAssetService,
+  ScadaPageRepository,
+  ScadaPageService,
+  drawingSymbols,
+} from '../backend/index.ts'
 import { GLOBAL_TENANT_ID } from '../shared/index.ts'
 import {
   insertAsset,
@@ -56,7 +62,13 @@ const ENGINEER = httpContext(principal({ userId: 1, tenantId: TENANT, permission
 async function harness(): Promise<{ readonly db: Db; readonly pages: ScadaPageService }> {
   const openedHandle = await openScadaSqlite()
   opened.push(openedHandle)
-  return { db: openedHandle.db, pages: new ScadaPageService(new ScadaPageRepository(openedHandle.db)) }
+  return {
+    db: openedHandle.db,
+    pages: new ScadaPageService(
+      new ScadaPageRepository(openedHandle.db),
+      new ScadaAssetService(new ScadaAssetRepository(openedHandle.db)),
+    ),
+  }
 }
 
 /** 只比文案的校验/权限类错误；入参是**已经调用**的 Promise。 */

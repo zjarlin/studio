@@ -28,7 +28,7 @@
  * `grm-db/tests/select.test.ts` 的「排序按原始列」一组的注释。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { GLOBAL_PAGE_CODES, GLOBAL_TENANT_ID } from '../shared/index.ts'
 import type {
   ScadaAssetView,
@@ -40,19 +40,37 @@ import type {
 /**
  * 本包需要的 ts-grm 能力。
  *
- * 两张表走**两条不同的端口**，原因是主键形状不同，不是风格选择：
+ * 两张表走**两条不同的读端口**，原因是主键形状不同，不是风格选择：
  *
  * | 表 | 主键 | 端口 | 为什么 |
  * | --- | --- | --- | --- |
- * | `iot_scada_page_release` | 复合 `(tenant_id, code, revision)` | `selects()` | `model()` 只收一个 `idKey`，复合主键**建不出模型**（`grm-db/model.ts` 实测抛错） |
+ * | `iot_scada_page_release` | 复合 `(tenant_id, code, revision)` | `selects()` / `selectsIn()` | `model()` 只收一个 `idKey`，复合主键**建不出模型**（`grm-db/model.ts` 实测抛错） |
  * | `iot_scada_asset` | 单 `id` | `queries()` | 有模型，且要 `oneOf` / `notEquals` / 多列排序 |
  *
  * `queries()` 的判据、投影、排序、限量都比 `selects()` 全；发布页那边只用到
  * 「等值 AND + 排序 + 限量」，`selects().list()` 刚好够 —— 而如果为了整齐把发布页
  * 也塞进 `queries()`，就得先给这张表造一个假主键，那条路会让写侧条件少一半
  * （`model.ts` 的报错原文：「静默改到别的行」）。
+ *
+ * ## 写侧为什么多收四个端口（R3.48 发布写侧）
+ *
+ * | 成员 | 用在 |
+ * | --- | --- |
+ * | `connection` 之外的会话入口 | 不开自己事务：见 {@link ScadaPageRepository.sessionOf} —— 锁、读、写必须在**资产库那一条**事务上 |
+ * | `selectsIn` | 事务内取 `MAX(revision)`：走池上的 `selects()` 会读到另一个快照，于是 `nextRevision` 与 `append` 之间可以插进一版 |
+ * | `connection` | 取方言与占位符风格（`payload` 在 PG 上要 `?::jsonb`，sql.js 上是裸 `?`） |
+ * | `queries` / `selects` | 池上的纯读（`read` / `history` / `resolve`），与事务无关 |
+ * | `queriesIn` | 回滚补齐图元（`PageSession.symbolsOf`）：读图元与写快照必须同一会话 |
+ *
+ * **`insertsIn` 故意不在名单里**：`payload` 是 JSON 列，`InsertPort` 的每一列都是
+ * 占位符绑定，没有「让列参与表达式」的位置（`?::jsonb` 写不出来）。所以
+ * {@link ScadaPageRepository.appendRelease} 走 `session.query()` + 一个方言分叉，
+ * 与 `asset-repository.insertAsset()` 同一处置。
  */
-export type ScadaAssetDbConnection = Pick<Db, 'queries' | 'selects'>
+export type ScadaAssetDbConnection = Pick<
+  Db,
+  'queries' | 'queriesIn' | 'selects' | 'selectsIn' | 'connection'
+>
 
 /**
  * 发布行与资产的**模型名**（`db.queries()` / `db.selects()` 的口径，不是表名）。
@@ -114,6 +132,165 @@ function jsonValueOf(value: unknown): unknown {
 }
 
 /**
+ * 发布页写侧的事务会话。
+ *
+ * 与 `AssetSession` / `RuntimeSession` 同一形态：只暴露**已实现**的操作，不给裸
+ * `query` —— 「谁都能发一句 SQL」会让「哪些语句属于本事务」失去边界。
+ *
+ * 三条方法各自对应 Kotlin `ScadaPageStore` 的一句：
+ *
+ * | Kotlin | 这里 |
+ * | --- | --- |
+ * | `connection.lockAggregate("iot.scada:${tenant()}")` | {@link lockAggregate} |
+ * | `SELECT COALESCE(MAX(revision),0) …` | {@link maxRevisionOf} |
+ * | `INSERT INTO iot_scada_page_release …` | {@link appendRelease} |
+ *
+ * 还有一处**读**：回滚要按 `(tenant, code, revision)` 取到被回滚那一版的 payload，
+ * 而这一句必须在事务里（Kotlin 的 `readRelease(connection, code, revision)` 就是在
+ * `database.transaction` 内调的）—— 在锁外面读会让「读到的旧版」与「写下的新版」
+ * 之间插进一次别人的回滚。
+ */
+export class PageSession {
+  constructor(
+    private readonly db: ScadaAssetDbConnection,
+    readonly session: OrmSession,
+  ) {}
+
+  /** 一个占位符；风格由驱动决定（PG `$1` / sql.js `?`）。 */
+  placeholder(index: number): string {
+    return placeholderOf(this.db.connection().placeholder, index)
+  }
+
+  /** 库里当前的方言 —— 只有「`payload` 要不要 `::jsonb`」这一处分叉读它。 */
+  get dialect(): string {
+    return this.db.connection().dialect
+  }
+
+  /**
+   * 聚合锁：PostgreSQL 上取事务级 advisory lock，SQLite 上跳过。
+   *
+   * 与 `AssetSession.lockAggregate` 是**同一个键、同一条语句**（`iot.scada:<tenant>`），
+   * 这正是这一轮要保住的不变量：发布与图纸保存抢同一把锁，所以发布快照不可能
+   * 混进另一个修订的图库内容。SQLite 上直接 return 的理由也照抄 —— 桌面宿主是
+   * 单连接单实例，事务本身就是串行的。
+   */
+  async lockAggregate(key: string): Promise<void> {
+    if (this.dialect !== 'postgres') {
+      return
+    }
+    await this.session.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended(${this.placeholder(1)},0))`,
+      [key],
+    )
+  }
+
+  /**
+   * 本租户本页面的**当前最大修订**（没有行时回 `0`）。
+   *
+   * 用「`revision` 降序取第一条」而不是 `SELECT COALESCE(MAX(revision),0)`：
+   * `SelectPort` 没有聚合能力，而给这一句单开一条裸 SQL 端口会让「编号列的精度
+   * 由描述符兜」这条纪律出现例外 —— `selectsIn()` 的投影会 `cast(… as text)`，
+   * 于是返回的修订号是精确十进制串，可以直接与 `expectedRevision` 比、也可以
+   * 直接 `+1`。
+   *
+   * 两种写法的语义在此处等价：`revision` 上有 `CHECK`/主键约束且只增不减，
+   * 所以「最大的一行」与「`MAX()`」是同一个值。差一点的地方是**空表**：
+   * `MAX()` 回一行 `0`，这里回零行 —— 由调用方 `?? 0` 兜住，一行代码的差别，
+   * 换来的是不必为一句 SQL 再开一个端口。
+   */
+  async maxRevisionOf(tenantId: number, code: string): Promise<string> {
+    const rows = await this.db
+      .selectsIn<ReleaseRow>(this.session, RELEASE_MODEL, ['revision'])
+      .list(
+        { kind: 'equals', match: { tenantId, code } },
+        { orders: [{ property: 'revision', direction: 'desc' }], limit: 1 },
+      )
+    const row = rows[0]
+    return row === undefined ? '0' : textOf(row.revision) || '0'
+  }
+
+  /**
+   * 取某一确定版本的快照（回滚的来源）。
+   *
+   * 三个条件都是等值，与 `ScadaPageRepository.releaseAt` 同一套判据，只是落在
+   * 事务会话上。取不到回 `null`：404 那一句文案属于 service（与
+   * `archivedAssetOf` 同一处置 —— 仓库只回答「取到了什么」）。
+   */
+  async releaseOf(tenantId: number, code: string, revision: string): Promise<ScadaPageRelease | null> {
+    const rows = await this.db
+      .selectsIn<ReleaseRow>(this.session, RELEASE_MODEL, [...RELEASE_PROPERTIES, 'payload'])
+      .list({ kind: 'equals', match: { tenantId, code, revision } }, { limit: 1 })
+    const row = rows[0]
+    return row === undefined ? null : releaseOf(row.payload)
+  }
+
+  /**
+   * 按标识取图元定义（**事务内**版本，回滚补齐用）。
+   *
+   * 判据与 `ScadaPageRepository.symbols()` 逐字一致：不按租户过滤（图元是跨租户共享
+   * 的全局目录）、`deleted=0`、`ORDER BY name,id`（补齐进来的图元顺序会直接进响应）。
+   * 事务外那条留给读侧 `enrich()`；这一条存在的唯一理由是**回滚要写库**：
+   * 补齐的图元随新快照一起落库，所以读图元与写快照必须在同一个会话里，
+   * 否则「读到的图元目录」与「锁内那份」可以是两个修订。
+   */
+  async symbolsOf(codes: readonly string[]): Promise<ScadaAssetView[]> {
+    if (codes.length === 0) {
+      return []
+    }
+    const rows = await this.db
+      .queriesIn<AssetRow>(this.session, ASSET_MODEL, SYMBOL_PROPERTIES)
+      .list({
+        filters: [
+          { kind: 'equals', property: 'kind', value: 'SYMBOL' },
+          { kind: 'equals', property: 'deleted', value: 0 },
+          { kind: 'oneOf', property: 'code', value: [...new Set(codes)].sort() },
+        ],
+        orders: [
+          { property: 'name', direction: 'asc' },
+          { property: 'id', direction: 'asc' },
+        ],
+      })
+    return rows.map((row) => assetOf(row)).filter((asset): asset is ScadaAssetView => asset !== null)
+  }
+
+  /**
+   * 追加一行发布（`INSERT INTO iot_scada_page_release …`）。
+   *
+   * 走 `session.query()` 而不是 `insertsIn().values()`：`payload` 是 JSON 列，
+   * PostgreSQL 上要 `?::jsonb` 才能从文本参数落进 `jsonb`，而 `InsertPort` 只做
+   * 占位符绑定（没有「让列参与表达式」的位置）。与 `asset-repository.insertAsset()`
+   * 同一处置，理由也同一句。
+   *
+   * `operatorId` 可空：Kotlin 传的是 `context.current.principal?.userId`，
+   * 系统任务（无主体）写进去的是 `NULL`。
+   */
+  async appendRelease(row: {
+    readonly tenantId: number
+    readonly release: ScadaPageRelease
+    readonly operatorId: number | null
+    readonly payload: string
+  }): Promise<void> {
+    const at = (index: number): string => this.placeholder(index)
+    const json = this.dialect === 'sqlite' ? at(8) : `${at(8)}::jsonb`
+    await this.session.query(
+      'INSERT INTO iot_scada_page_release'
+      + '(tenant_id,code,revision,name,screen_code,published_at,operator_id,payload)'
+      + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${at(6)},${at(7)},${json})`,
+      [
+        row.tenantId,
+        row.release.code,
+        row.release.revision,
+        row.release.name,
+        row.release.screenCode,
+        row.release.publishedAt,
+        row.operatorId,
+        row.payload,
+      ],
+    )
+  }
+}
+
+/**
  * 发布页与图元的读仓库。
  *
  * `@Single()` 以**类自身**为 token（与 Koin `@Single` 的默认行为一致）：消费者注入
@@ -125,6 +302,19 @@ function jsonValueOf(value: unknown): unknown {
 @Single()
 export class ScadaPageRepository {
   constructor(@inject(GRM_DB) private readonly db: ScadaAssetDbConnection) {}
+
+  /**
+   * 把一个**已在事务里**的会话包成发布页读写面。
+   *
+   * 为什么这里不开自己的事务（与 `ScadaAssetRepository.transact()` 不同）：
+   * 发布与回滚都是**资产库聚合的一部分** —— 它们要在同一把 `iot.scada:<tenant>`
+   * 锁里读聚合修订（`readState`）与写发布行。若这里另开一个事务，锁与读、读与写
+   * 就分在三条连接上，那把锁等于没加。所以事务由 `ScadaAssetService.transact()`
+   * 开，这里只在同一个 `OrmSession` 上补发布表的读写面。
+   */
+  sessionOf(session: OrmSession): PageSession {
+    return new PageSession(this.db, session)
+  }
 
   /**
    * 一条发布行的原始投影：`payload` 是**原文**，解析在 service 里做。

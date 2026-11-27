@@ -88,6 +88,41 @@ export interface ScadaPageResolution {
   readonly target?: ScadaPageTarget
 }
 
+/**
+ * `POST /iot/scada-asset/pages` 的请求体（Kotlin `ScadaPagePublish` 逐字同形）。
+ *
+ * 五个字段全必填，两条修订各管一件事：
+ *
+ * | 字段 | 防的是什么 |
+ * | --- | --- |
+ * | `expectedStateRevision` | 资产库改过（有人存了画面 / 位号）→ 409，先重载再发 |
+ * | `expectedRevision` | 这个页面已经有人发过新版本 → 409，先看历史再发 |
+ *
+ * 两者不能合成一个：同一份资产可以有多个页面，而「资产变了」与「这个页面变了」
+ * 是两条独立的线索。合成一个会让「别人发了另一个页面」也挡住你发这一个。
+ */
+export interface ScadaPagePublish {
+  readonly code: string
+  readonly name: string
+  readonly screenCode: string
+  readonly expectedStateRevision: string
+  readonly expectedRevision: string
+}
+
+/**
+ * `POST /iot/scada-asset/pages/{code}/rollback` 的请求体（Kotlin `ScadaPageRollback`）。
+ *
+ * 回滚**不是**「删掉新版本」，而是**再发一版**：新一版的 `revision` 是
+ * `max(revision) + 1`，内容取被回滚那一版的 payload。这样追溯链仍然是一条
+ * 单向递增的序列，「回到第 N 版」这件事本身也是一次发布。
+ */
+export interface ScadaPageRollback {
+  /** 要回到的那一版（十进制文本）。 */
+  readonly revision: string
+  /** 这个页面当前的最新修订（乐观锁）。 */
+  readonly expectedRevision: string
+}
+
 /** 页面标识的合法形状；与 Kotlin `ScadaPageStore.validateCode()` 逐字一致。 */
 export const PAGE_CODE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/
 

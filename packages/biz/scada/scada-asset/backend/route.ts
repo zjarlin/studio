@@ -1,11 +1,11 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
  * 删除资产一条 + 画面整批保存一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 +
- * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条）。
+ * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条 + 发布写侧两条）。
  *
  * ## 为什么这里直接是 Elysia
  *
- * 六条端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
+ * 全部端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
  * （`packages/common/infra/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
  * 端点是 `app.get(...)` 链式注册的，`routes` 由 `app.routes` 反查 —— 不再有
  * 「手抄一张端点表」的可能。适配器（`system-api` 的 `LegacyHttpApplication`）
@@ -22,8 +22,8 @@
  * | `GET /pages/resolve` | `GET /pages/resolve` | 实现 |
  * | `GET /pages/{code}` | `GET /pages/:code` | 实现 |
  * | `GET /pages/{code}/history` | `GET /pages/:code/history` | 实现 |
- * | `POST /pages` | `POST /pages` | **reserved**（发布，写侧未迁） |
- * | `POST /pages/{code}/rollback` | `POST /pages/:code/rollback` | **reserved** |
+ * | `POST /pages` | `POST /pages` | 实现（发布页面：新修订 + 不可变快照 + 聚合乐观锁） |
+ * | `POST /pages/{code}/rollback` | `POST /pages/:code/rollback` | 实现（回滚＝再发一版，被回滚那版逐字节不变） |
  * | `GET /runtime` | `GET /runtime` | 实现 |
  * | `PUT /runtime` | `PUT /runtime` | 实现（配置提交，带聚合锁与乐观锁） |
  * | `GET /history` | `GET /history` | 实现（位号采样历史，31 天窗口 + 右开区间） |
@@ -90,6 +90,8 @@ import {
 } from '@zjarlin/system-api/backend'
 import type {
   ScadaDrawingSave,
+  ScadaPagePublish,
+  ScadaPageRollback,
   ScadaResourceDelete,
   ScadaResourceRestore,
   ScadaResourceSave,
@@ -200,9 +202,9 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 三十一条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
-   * 回收站/单条保存/恢复六条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、
-   * 流程两条、点表六条）。
+   * 三十三条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
+   * 资产库状态/删除/画面保存/回收站/单条保存/恢复六条、变更历史两条、
+   * 图元读侧四条、图元写侧三条、接口两条、流程两条、点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -238,6 +240,31 @@ export class ScadaAssetController extends ApiController {
           .get('/pages/:code/history', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.pages.history(context, segmentOf(request, PAGE_CODE_SEGMENT))
+          })
+          // 发布：把「入口图纸 + 它引用的图元/位号」冻结成一份不可变快照。
+          //
+          // 三个字段之外还有两条修订号，**都不是**防重复提交：
+          // `expectedStateRevision` 挡「资产库被人改了」（有人刚改了位号量程，
+          // 你发布的页面就不该按旧量程画）；`expectedRevision` 挡「这个页面被人
+          // 发过新版」。两者冲突时同一句 409「内容或发布版本已变化，请刷新后重试」。
+          //
+          // 处理器只做形状解析；七步语义（含与图纸保存共用的聚合锁）在
+          // `ScadaPageService.publish()`。
+          .post('/pages', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.pages.publish(context, pagePublishOf(body))
+          })
+          // 回滚：**不是**删版本，而是拿旧 payload 再发一版（`revision + 1`）。
+          // 追溯链因此始终单向递增，「回到第 N 版」本身也成了一次发布。
+          //
+          // `:code` 的段号与 `/pages/:code` 相同（都是第 4 段）：路径只多一层尾部
+          // `/rollback`，标识的位置没变。写成 5 会取到字面量 `'rollback'`，
+          // 症状是每条回滚请求都 400「页面标识非法」。
+          .post('/pages/:code/rollback', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.pages.rollback(context, segmentOf(request, PAGE_CODE_SEGMENT), pageRollbackOf(body))
           })
           // 运行态视图：画布登录后轮询这一条（实测首页 7 次）。
           // 只要求租户上下文、**不要求工程权限** —— 普通账号要能在画布上看到读数。
@@ -766,6 +793,60 @@ function restoreInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceR
 }
 
 /**
+ * `POST /pages` 的请求体 → `ScadaPagePublish`（Kotlin `ScadaPagePublish`）。
+ *
+ * 五个字段全必填、全部走 `legacyBodyText()`（Kotlin 侧五个都是**非空 `String`**）：
+ *
+ * | 字段 | 缺键 / `null` | 数字 | 容器 |
+ * | --- | --- | --- | --- |
+ * | `code` / `name` / `screenCode` | 形状错误 | 转成文本（Jackson 的 `String` 收数字） | 形状错误 |
+ * | `expectedStateRevision` / `expectedRevision` | 形状错误 | 同上 | 形状错误 |
+ *
+ * 空串**放行**：`code: ""` 由 service 的 `PAGE_CODE_PATTERN` 报
+ * 「页面标识以小写字母开头…」，`name: ""` 由「页面名称应为 1 到 100 个字符」报。
+ * 在这里拦成「请求体格式错误」会让同一个前端表单在两端得到不同提示 ——
+ * 而「标识写错了」与「请求封装错了」是两张不同的修法。
+ */
+function pagePublishOf(body: Readonly<Record<string, unknown>>): ScadaPagePublish {
+  const code = legacyBodyText(body, 'code')
+  const name = legacyBodyText(body, 'name')
+  const screenCode = legacyBodyText(body, 'screenCode')
+  const expectedStateRevision = legacyBodyText(body, 'expectedStateRevision')
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  if (
+    code === null || code === undefined
+    || name === null || name === undefined
+    || screenCode === null || screenCode === undefined
+    || expectedStateRevision === null || expectedStateRevision === undefined
+    || expectedRevision === null || expectedRevision === undefined
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { code, name, screenCode, expectedStateRevision, expectedRevision }
+}
+
+/**
+ * `POST /pages/{code}/rollback` 的请求体 → `ScadaPageRollback`。
+ *
+ * 两个字段都必填，都走 `legacyBodyText()`：Kotlin 的 `ScadaPageRollback.revision`
+ * 是**非空 `String`**（不是 `Long`），所以 `{"revision": 3}` 在 JVM 上被接受、
+ * 值变成 `"3"` —— `legacyBodyText()` 做的正是同一件事。
+ *
+ * 正整数的判据**不在这一层**：`"3.0"` / `"abc"` / `"0"` 都会一路走到 service 的
+ * `positiveRevisionOf()` 才报「发布版本无效」。分两层是刻意的 —— 这一层只回答
+ * 「请求封装对不对」，那一层回答「版本号是不是一个能回滚的目标」。
+ */
+function pageRollbackOf(body: Readonly<Record<string, unknown>>): ScadaPageRollback {
+  const revision = legacyBodyText(body, 'revision')
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  if (revision === null || revision === undefined
+    || expectedRevision === null || expectedRevision === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { revision, expectedRevision }
+}
+
+/**
  * `PUT /drawings` 的请求体 → `ScadaDrawingSave`（Kotlin `ScadaDrawingSave`）。
  *
  * 三个字段全部必填，两种**不同**的形状判据：
@@ -924,11 +1005,7 @@ function runtimeConfigurationOf(body: Readonly<Record<string, unknown>>): ScadaR
  * 顺序照抄 `IotScadaAssetController.installEndpoints()`，方便与源码逐条对读。
  */
 const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
-  // 发布与回滚：写侧依赖 `ScadaAssetStore.readState()` 的聚合修订与
-  // `lockAggregate`（`iot.scada:<tenant>`），以及 16 MiB 的体积上限。
-  // 半搬会让「发布不可变」看起来已经实现。
-  { method: 'POST', path: `${ROUTE_KEY}/pages` },
-  { method: 'POST', path: `${ROUTE_KEY}/pages/:code/rollback` },
+  // 发布与回滚**已实现**（见上面的路由树），所以这张表里一条都不剩。
   // 图元库的打包。读侧四条（`/symbols`、`/symbols/archived`、`/symbols/changes`、
   // `/symbols/changes/{changeId}`）与写侧三条（`PUT /symbols`、`/symbols/delete`、
   // `/symbols/restore`）都已实现（见上面的路由树），所以不在这张表里。

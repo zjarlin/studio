@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 三十一条已实现端点与它们用到的实体、仓库、服务：
+ * 三十三条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -24,13 +24,19 @@
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
  * | `PUT /resource`（单条资产保存，八种 kind 共用） | `ScadaAssetService`（校验在 `asset-resource-validation.ts`） |
  * | `POST /restore-resource`（归档资产恢复，八种 kind 共用） | `ScadaAssetService`（配额在 `requireRestoreQuota`，`layout` 补写在 `layoutWithRestoredScreen`） |
+ * | `POST /pages`（发布页面：新修订 + 不可变快照） | `ScadaPageService`（七步在 `publish`，事务借自 `ScadaAssetService#transact`） |
+ * | `POST /pages/{code}/rollback`（回滚到指定版本，本质是「再发一版」） | `ScadaPageService`（`rollback` 复用 `publish` 的同一条追加路径） |
  *
- * 其余 12 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
- * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
- * 「发布不可变 + 聚合修订」的完整不变量；打包与求值（`/bundle`、`/symbols/bundle`
- * 各三条、`/preview`、`/control-preview`、`/actions`、`/flows/{code}/run`）
- * 各自要一整库的引用图重算或节点求值（`NodeScadaEvaluator`）。
- * 半搬任何一族都会让那条不变量**看起来**已经实现 —— 那比没搬更危险。
+ * 其余 10 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 它们只剩一族：打包与求值（`/bundle`、`/symbols/bundle` 各三条、`/preview`、
+ * `/control-preview`、`/actions`、`/flows/{code}/run`），各自要一整库的引用图重算
+ * 或节点求值（`NodeScadaEvaluator`）。半搬这一族会让「导出的工程包与运行期看到的
+ * 是同一份图」这句话**看起来**已经成立 —— 那比没搬更危险。
+ *
+ * 发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）**已经落地**（R3.48）：
+ * 「发布不可变 + 聚合修订」的完整不变量由 `ScadaPageRepository#sessionOf` 一条会话
+ * 承担（`pg_advisory_xact_lock` 绑会话，锁/读聚合修订/读写发布表必须同一条连接），
+ * 于是这一族不再是「两族之一」，只剩打包与求值那一族。
  * 点表六条已经**不在**这两族里：它的校验面是 `asset-variable.ts`（内容校验）与
  * `asset-guard.ts`（引用完整性），两者都已落地，所以能整组搬完。
  *
@@ -92,7 +98,7 @@
  * 3. 图元支的分锁与返回形状**复用** `saveSymbol()` 已经有的
  *    `lockAggregate(SYMBOL_LOCK_KEY)` + `symbolSaveState()`，没有第二份实现。
  *
- * 剩下那 12 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
+ * 剩下那 10 条要的共同件是「整批 + 跨 kind 的引用重算」（`/bundle*` 三条导出/导入
  * 一次要过整库的引用图）或「节点求值」（`/preview`、`/actions`、`/flows/{code}/run`
  * 要跑 `NodeScadaEvaluator`）—— 那两件都不在这条端点的射程里。
  *
@@ -120,6 +126,7 @@ export {
   dashboardVariables,
   drawingActionReferences,
   drawingApis,
+  drawingSymbols,
   drawingVariables,
   references,
 } from './asset-references.ts'
@@ -129,7 +136,7 @@ export type { AssetAggregateDbConnection } from './asset-repository.ts'
 export { ScadaAssetService } from './asset-service.ts'
 export { ScadaPageRepository } from './page-repository.ts'
 export type { ScadaAssetDbConnection } from './page-repository.ts'
-export { ScadaPageService, drawingSymbols } from './page-service.ts'
+export { ScadaPageService } from './page-service.ts'
 export { ScadaRuntimeRepository, RuntimeSession } from './runtime-repository.ts'
 export type { RuntimeAsset, ScadaRuntimeDbConnection } from './runtime-repository.ts'
 export { ScadaRuntimeService } from './runtime-service.ts'
