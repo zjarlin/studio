@@ -107,6 +107,15 @@ export interface ConfigCenterEntryInput {
 /** 供后端业务服务注入的配置中心端口。 */
 export abstract class ConfigCenterService {
   abstract getEnv(key: string): Promise<string | undefined>;
+
+  /**
+   * 列出全部 `category = env` 的可见行（键 → 文本值）。
+   *
+   * 与 `getEnv` 的分工：`getEnv` 是「你已知键名」时的读法；宿主启动要用的是
+   * 这一条 —— 只有全量读，配置中心里新增一个键才不需要改宿主代码。
+   * 缺表（首次启动、契约夹具）时返回空对象，不抛错。
+   */
+  abstract listEnv(): Promise<Readonly<Record<string, string>>>;
 }
 
 export const CONFIG_CENTER_ENV_CATEGORY = "env" as const;

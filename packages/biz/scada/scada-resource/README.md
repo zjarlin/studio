@@ -1,25 +1,48 @@
 # 组态素材资源包（@zjarlin/scada-resource）
 
-水处理主线设备的 SVG 图元与 GLB 模型。**本包只放素材文件，不含代码**，不被任何包 `import`。
+水处理主线设备的 SVG 图元与 GLB 模型。**本包只放素材文件，不含运行时代码**，不被任何包 `import`。
+
+## 一句话原理：SVG 不是画的，是 GLB 的等轴测投影
+
+`tools/blender/` 里每个素材是**一份**参数化实体几何（Blender 无头建模）。
+同一份几何出两个产物：
+
+| 产物 | 怎么来的 |
+| --- | --- |
+| `glb/<cat>/<slug>.glb` | Blender 导出真实网格（Y-up、底面贴地、长边归一化 2.0） |
+| `svg/<cat>/<名字>.svg` | 同一份几何按等轴测投影成线稿（`project-svg.py`） |
+
+所以「SVG 就是投影」这件事是真的、而且是**结构保证**：改模型尺寸，SVG 立刻跟着变，
+不存在「手绘图与 3D 模型对不上」。想看某个素材的实体，同名 GLB 就是它。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `svg/<分类>/` | SVG 图元，按站点分类分目录（pump / valve / pipe / tank / meter / heat / motor / fan / device / schematic） |
-| `glb/<分类>/` | GLB 设备模型（二进制 glTF），同上分目录 |
-| `specs/` | 目标清单与绘制规范：`svg-groups.json`（84 个图元名）、`glb-items.json`（15 个设备）、`SPEC.md`、`GLB.md` |
-| `manifest.json` | 站点原始清单快照（19462 条素材 + 1961 个模型，含原始 `file` 路径与 sha256 时点） |
-| `.tools/` | `verify.mjs`（结构与覆盖自检）、`glb-export.mjs`（three + GLTFExporter 的 Node harness） |
+| `svg/<分类>/` | 101 个 SVG 图元（pump / valve / pipe / tank / heat / meter / motor / fan / device / schematic / conveyor） |
+| `glb/<分类>/` | 33 个 GLB 设备模型，与同名 SVG 同源 |
+| `tools/blender/` | 建模管线：`kit.py`（图元）、`models/`（装配）、`project-svg.py`（投影）、`render.py`（预览）、`run.py`（批处理） |
+| `specs/` | `targets.json`（id → svg/glb 唯一映射）、`glb-items.json`、`svg-groups.json`、`SPEC.md`/`GLB.md` |
+| `.tools/` | `verify.mjs`（结构+覆盖自检）、`check-parts.mjs`（装配连通性自检）、`parts/`（每个模型的零件世界坐标快照） |
+| `manifest.json` | 站点原始清单快照（19462 条素材 + 1961 个模型，仅作命名与分类来源） |
 
-## 自检
+## 自检（两条都必须绿）
 
 ```bash
-node .tools/verify.mjs        # SVG 结构 + GLB 魔数 + 规格覆盖度，问题非 0 即失败
+node .tools/verify.mjs                              # 结构合规 + 规格覆盖
+node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\.json$//')   # 装配连通性
 ```
 
-判据：SVG 必须带 `viewBox`、无 `width/height`、纯几何（无 `<style>`/渐变/滤镜/文字）、≤60 元素、≤4KB；
-GLB 头必须是 `glTF`、30–400KB。`specs/` 里每个名字都要有对应文件。
+`check-parts` 是这套管线的关键门禁：它把每个模型的零件按世界包围盒做连通簇判定，
+**簇数 > 1 说明装配是断的**（设备悬在底座上方、接管与阀体脱开、手轮飘在半空……）。
+它抓到的都是真几何 bug，不是渲染问题 —— 详见 `tools/blender/README.md` 的「铁律」一节。
+
+## 重建
+
+```bash
+B=/nix/store/a9y0mfjy6lsw1hi67krbvrwmwcy8219c-blender-5.2.3/bin/blender
+$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b inst_a inst_b
+```
 
 ## 来源与授权边界
 
@@ -38,8 +61,13 @@ GLB 头必须是 `glTF`、30–400KB。`specs/` 里每个名字都要有对应�
 
 ## 生成方式
 
-- SVG：按 `specs/SPEC.md` 逐个手写，纯几何、统一描边配色（`#33475b` / 1.6px / 浅填充）。
-- GLB：按 `specs/GLB.md` 用 three 程序化拼装后经 `GLTFExporter` 导出（见 `.tools/glb-export.mjs`）。
+全部由 Blender 5.2 无头程序化建模：
+
+- 建模坐标系 Z 向上、米制；`finish()` 统一归一化到长边 2.0、底面贴地、XY 居中。
+- 材质只用固定 6 色调色板（`body/shell/dark/accent/steel/glass`），SVG 端用同一套浅色填充。
+- SVG 硬约束：< 4KB、单 `<path>` < 400 字符、元素 ≤ 60、根元素只写 `viewBox`、
+  禁止 `<style>`/渐变/滤镜/文字。
+- 名字含 `bolt` / `_b` 的零件只进 GLB 不进 SVG（否则线稿全是螺栓点）。
 
 ## 与既有包的分工
 
@@ -49,4 +77,5 @@ GLB 头必须是 `glTF`、30–400KB。`specs/` 里每个名字都要有对应�
 ## 已知限制
 
 - 站点 `robots.txt` 对 GPTBot / ClaudeBot / CCBot 整站 `Disallow`；本包属于「按名重绘」，不主张原件授权。
-- 重绘是**形似**，不是逐像素还原；对尺寸链、接口法兰标准有严格要求的场合仍需以原站或厂商图为准。
+- 是**形似**，不是逐像素还原；对尺寸链、接口法兰标准有严格要求的场合仍需以原站或厂商图为准。
+- GLB 长边统一归一化到 2.0，是「看起来比例正确」的展示模型，不是可直接用于施工的尺寸模型。

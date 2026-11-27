@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assetQuery, compactQuery, sameQuery } from '../frontend/workspace/query-sync.mjs'
+import {
+  assetQuery,
+  compactQuery,
+  missingRequestedView,
+  sameQuery
+} from '../frontend/workspace/query-sync.mjs'
 import { resolveTool } from '../frontend/workspace/tool-route.mjs'
 
 const drawing = { id: 'v_1', editor: 'drawing' }
@@ -35,4 +40,22 @@ test('旧大屏深链接回到画面并清掉 dash', () => {
     ...assetQuery(drawing)
   })
   assert.deepEqual(query, { tool: 'drawing', mode: 'edit', view: 'v_1' })
+})
+
+// 切租户后 URL 里的 `view` 还是上一个租户的画面：它必须被当成「失效深链接」，
+// 也就是退回本租户默认画面，而不是抛错让整块工作台变成红色错误页。
+test('链接里的画面不在当前租户时判为失效', () => {
+  assert.equal(missingRequestedView([{ id: 'v_2' }], 'v_1'), true)
+})
+
+test('链接里的画面存在、或链接没写画面时不判失效', () => {
+  assert.equal(missingRequestedView([{ id: 'v_1' }], 'v_1'), false)
+  assert.equal(missingRequestedView([{ id: 'v_1' }], ''), false)
+  assert.equal(missingRequestedView([], ''), false)
+})
+
+test('清单没返回或是脏数据时，凡有指定画面都判失效', () => {
+  assert.equal(missingRequestedView([], 'v_1'), true)
+  assert.equal(missingRequestedView(undefined, 'v_1'), true)
+  assert.equal(missingRequestedView([null, {}], 'v_1'), true)
 })

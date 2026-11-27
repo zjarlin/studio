@@ -1,0 +1,23 @@
+# Page Agent 使用与维护
+
+职责：通用页面对话 UI、OpenAI 两协议 SSE 和页面能力生命周期。业务上下文、工具实现、授权与参数校验均由消费方负责。
+
+**归属**：本组件原先是 `common/components/page-agent`（包名 `@zjarlin/page-agent`），现已并入本包。它是平台内置的 AI 能力，本来就该在 `system`；当初放进 `common` 只是为了避免 `common → system` 的反向依赖。搬到 system 后这份别扭消失：壳（`common` 的 `@zjarlin/layout`）只声明顶栏槽位抽象类 `LayoutHeaderAgentContribution`，由本包 `./layout-plugin` 往里 `contribute()`，**壳绝不 import 本包**。
+
+**与同包 `ai-agent-chat` 的关系**：两个组件、两套 `.mjs` 协议实现，**没有融合** —— 合并只是搬家，融合是行为改动，必须单独评估。改一边不要顺手改另一边。
+
+**不要把它搬回 `common`**：那会让 `common` 需要 import `system` 才能渲染顶栏助手，或者又要在壳里实现一份 AI 能力。
+
+真实公共入口 `index.ts`：`PageAgent`、`providePageAgent()`、`usePageAgent(options)`、`PageAgentTool`、`PageAgentOptions`、`JSONSchema`。最小示例与配置参见 README。源码依赖 Vue 3 与 Deep Chat 2.5.1；不安装第二套 Vue。
+
+**注册表走容器，不走「祖先 provider」**：`PAGE_AGENT_REGISTRY`（`Symbol.for('zjarlin.page-agent.registry')`）由 `./layout-plugin` 的 `ctx.di.bindInstance` 绑进唯一容器，`usePageAgent` / `injectPageAgent` 用可选取法读。所以页面深处的 `usePageAgent` 也能注册工具，不再要求祖先恰好是壳组件。`providePageAgent()` 保留给无 Cordis 的夹具与探针（作用域覆盖同一 token），**不要**把它再写回宿主 layout —— 那会造出第二个注册表，顶层页面注册的工具在面板里看不见。`injectPageAgent()` 做兜底：容器里没有时返回空注册表，面板退化成「能聊但没有页面工具」，绝不抛错白屏。
+
+props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?（zh/en）、placement?（`bottom` 默认 / `header` 内联进宿主顶栏，须排在头像左侧）、icon?（顶栏形态的图标组件，由使用方注入，本组件不引图标库；不传回退 ✦）。`placement="header"` 是纯图标按钮：宽度取 `tokens.css` 的 `--top-icon-button-width`（与 `.icon-button` 同源），与壳里主题/全屏/设置同尺寸，文字只进 aria-label 与 title，顶栏不出现可见文案。identityKey 必须随用户、租户变化；scopeKey 随页面变化（identityKey 不传时回退 scopeKey）；context 不可带认证凭据。配置/密钥/消息禁止持久化。库使用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
+
+页面 setup 调用 usePageAgent；id getter 必须反映当前编辑实体标识。工具参数为未知值，执行函数必须验证参数、业务权限与 AbortSignal。不得提供 eval、任意脚本执行或泄漏认证 store 的工具。工具失败返回模型可见错误；网络/协议/轮次上限错误显示到页面。
+
+注册使用真实栈，不允许 previous 快照回退；更改 runtime.mjs 同步 runtime.d.mts。onActivated / onDeactivated / onScopeDispose 与 id watcher 不可省略。切页/目标变化时取消并清空，迟到网络结果不得再触发工具。
+
+在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）。浏览器验收由消费宿主负责，两种协议和真实工具交互均需证据。测试入口 `tests/page-agent-runtime.test.mjs`，不伪造通过结果。
+
+注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数是 17 —— 直接 `node <file>` 才逐条列出。别把 `1` 当成「只剩一条测试」。

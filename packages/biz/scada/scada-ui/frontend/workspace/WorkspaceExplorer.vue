@@ -139,7 +139,7 @@ watch(
 watch(
     () => props.selectedViewId,
     () => {
-        if (props.tool === 'drawing') collapsed.value = true
+        if (inCanvas()) collapsed.value = true
     }
 )
 

@@ -8,7 +8,8 @@ import { homePage } from '@ui-kit/host/router'
 import UserMenu from './UserMenu.vue'
 import { iconFor } from './menuIcons.ts'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
-import type { LayoutHeaderAgentContribution, LayoutHeaderContribution } from './extensions.ts'
+// 槽位 token 是抽象类：既是类型也是值，`useAll` 要的是值，不能 `import type`。
+import { LayoutHeaderAgentContribution, type LayoutHeaderContribution } from './extensions.ts'
 
 /**
  * 顶栏：折叠按钮 + 面包屑 + 业务扩展 + 主题 / 全屏 / 设置 / 页面助手 / 头像。

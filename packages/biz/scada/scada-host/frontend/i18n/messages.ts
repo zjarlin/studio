@@ -209,6 +209,7 @@ export const messages = {
   'scada.drawingFailureHint': '本地修改仍保留，可下载备份；重新加载会丢弃本地修改。',
   'scada.drawingTooLarge': '画面内容 {size} MiB，超过后端 {limit} MiB 上限，请精简 3D 场景或图纸后再保存',
   'scada.viewUnavailable': '链接中的画面不存在或无权访问',
+  'scada.viewFallback': '链接里的画面不属于当前租户（或已被删除），已改用当前租户的画面并修正链接。',
   'scada.templateDrawing': '图元库（空白画面）',
   'scada.legacyView': '历史画面（已停用）',
   'scada.legacyViewHint':

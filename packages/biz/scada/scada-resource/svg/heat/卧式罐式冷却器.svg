@@ -1,11 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 110" fill="none" stroke="#33475b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M30 100h70" />
-  <path d="M40 100V70h50v30" fill="#eef3f8" />
-  <path d="M40 70h50" />
-  <path d="M40 58v-8M90 58v-8" />
-  <path d="M30 100v-6M100 100v-6" />
-  <rect x="58" y="40" width="14" height="18" fill="#dbe6f0" />
-  <circle cx="65" cy="50" r="4" fill="#33475b" stroke="none" />
-  <path d="M48 78h34" stroke="#4d8d9d" />
-  <path d="M60 52h4M76 52h4" stroke="#4d8d9d" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 142" fill="none" stroke="#33475b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M36 118 56 129 77 118 56 106Z" fill="#c8d8e4"/>
+  <path d="M56 111 77 123 77 118 56 106Z" fill="#f2f7fb"/>
+  <path d="M56 135 77 123 77 118 56 129Z" fill="#dfe9f1"/>
+  <path d="M54 113 72 123 72 87 54 77Z" fill="#f2f7fb"/>
+  <path d="M58 131 72 123 72 87 58 95Z" fill="#dfe9f1"/>
+  <path d="M40 85 58 95 72 87 54 77Z" fill="#c8d8e4"/>
+  <path d="M93 84 114 96 134 84 114 73Z" fill="#c8d8e4"/>
+  <path d="M7 88 10 104 19 118 30 129 34 130 47 133 51 133 146 77 156 72 159 69 162 56 163 52 160 37 151 22 140 12 136 11 123 7 119 8 24 63 14 69 11 72 8 85Z" fill="#dfe9f1"/>
+  <path d="M114 78 134 90 134 84 114 73Z" fill="#f2f7fb"/>
+  <path d="M114 102 134 90 134 84 114 96Z" fill="#dfe9f1"/>
+  <path d="M112 79 130 90 130 54 112 44Z" fill="#f2f7fb"/>
+  <path d="M116 98 130 90 130 54 116 62Z" fill="#dfe9f1"/>
+  <path d="M62 48 69 54 79 57 91 57 101 54 108 48 108 37 101 31 91 28 79 28 69 31 62 37Z" fill="#dfe9f1"/>
+  <path d="M62 44 69 50 79 54 91 54 101 50 108 44 108 37 101 31 91 28 79 28 69 31 62 37Z" fill="#f2f7fb"/>
+  <path d="M98 52 116 62 130 54 112 44Z" fill="#c8d8e4"/>
+  <path d="M65 46 70 51 80 54 90 54 100 51 105 46 105 21 100 16 90 13 80 13 70 16 65 21Z" fill="#dfe9f1"/>
+  <path d="M82 39 83 40 84 40 86 40 87 40 88 39 88 28 87 28 86 27 84 27 83 28 82 28Z" fill="#dfe9f1"/>
+  <path d="M82 29 83 30 84 30 86 30 87 30 88 29 88 28 87 28 86 27 84 27 83 28 82 28Z" fill="#f2f7fb"/>
+  <path d="M62 30 69 36 79 39 91 39 101 36 108 30 108 19 101 13 91 10 79 10 69 13 62 19Z" fill="#dfe9f1"/>
+  <path d="M65 28 70 33 80 36 90 36 100 33 105 28 105 21 100 16 90 13 80 13 70 16 65 21Z" fill="#f2f7fb"/>
+  <path d="M62 26 69 32 79 36 91 36 101 32 108 26 108 19 101 13 91 10 79 10 69 13 62 19Z" fill="#f2f7fb"/>
 </svg>

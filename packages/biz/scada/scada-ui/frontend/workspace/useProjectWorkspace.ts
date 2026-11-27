@@ -27,7 +27,7 @@ import {
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/index.ts'
 import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
-import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
+import { assetQuery, compactQuery, missingRequestedView, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import { SCREEN_PRESETS, buildScreenScene, isScreenPreset } from './screen-preset.mjs'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
@@ -52,6 +52,8 @@ interface WorkspaceSnapshot {
     viewState: ScadaViewState
     selectedId: string
     selectedTool?: WorkspaceTool
+    /** 地址栏里指向本租户不存在画面的 `?view=`；只有 `fetchWorkspace` 会带。 */
+    unavailableView?: string
 }
 
 export function useProjectWorkspace(
@@ -113,6 +115,9 @@ export function useProjectWorkspace(
     const busy = ref(false)
     const confirming = ref(false)
     const operationError = ref('')
+    // 地址栏里的 `?view=` 指向本租户不存在的画面时（切换租户、画面被删、转发别人的链接），
+    // 只把它记下来做页内提示，不再让整块工作台失败。
+    const unavailableViewId = ref('')
     const editorSuspended = ref(false)
     const editorDirty = ref(false)
     const generation = ref(0)
@@ -193,10 +198,20 @@ export function useProjectWorkspace(
         const requestedView = queryString('view')
         const preferredId = requestedView || selectedViewId.value
         const snapshot = await fetchViews(projectState, preferredId)
-        if (requestedView && !snapshot.viewState.views.some((view) => view.id === requestedView)) {
+        // 链接里的画面在**当前租户**找不到（切租户、画面被删、转发了别的租户的链接）时：
+        //
+        // - 设计态：退回本租户的默认画面，把死参数从地址栏摘掉，页内提示一句。旧实现在这里
+        //   直接 throw，异常被 performChange 写成 operationError，于是整块编辑区变成红色
+        //   错误页：本租户的画面、图元工坊、接口库一起进不去，左侧目录也停在空态
+        //   （工坊没挂载，资产缓存刚被租户切换清空且没人再拉）。一个失效的 URL 参数
+        //   不该锁死整页。
+        // - 运行态：不替代成别的画面 —— 运行链接是给操作员看的那一张，换成同租户的
+        //   另一张等于展示了错误的生产画面。这里保持原来的明确报错。
+        const missingView = missingRequestedView(snapshot.viewState.views, requestedView)
+        if (missingView && mode.value === 'run') {
             throw new Error(t('scada.viewUnavailable'))
         }
-        return snapshot
+        return missingView ? { ...snapshot, unavailableView: requestedView } : snapshot
     }
 
     async function loadArchivedViews(page = 1) {
@@ -269,6 +284,7 @@ export function useProjectWorkspace(
             explorerTree.value = normalizeExplorerTree(snapshot.viewState.explorer)
         }
         selectedViewId.value = snapshot.selectedId
+        unavailableViewId.value = snapshot.unavailableView ?? ''
         if (snapshot.selectedTool) {
             const requested = resolveTool(snapshot.selectedTool)
             if (requested.tool && tools.includes(requested.tool as WorkspaceTool)) {
@@ -374,6 +390,7 @@ export function useProjectWorkspace(
 
     async function changeEditor(viewId: string, nextMode = mode.value) {
         const target = views.value.find((view) => view.id === viewId)
+        unavailableViewId.value = ''
         const nextTool: WorkspaceTool = 'drawing'
         if (
             controlsDisabled.value ||
@@ -721,6 +738,10 @@ export function useProjectWorkspace(
         }
     }
 
+    function dismissUnavailableView() {
+        unavailableViewId.value = ''
+    }
+
     function pauseWorkspace() {
         revision++
         busy.value = false
@@ -762,6 +783,7 @@ export function useProjectWorkspace(
         if (!tools.includes(value as WorkspaceTool) || controlsDisabled.value) {
             return
         }
+        unavailableViewId.value = ''
         if (value === tool.value) {
             // 同一工具内的页签切换不需要未保存确认，也不重建编辑器。
             if (tab) changeWorkshopTab(tab)
@@ -785,6 +807,7 @@ export function useProjectWorkspace(
         if (!(await confirmReload())) {
             return
         }
+        unavailableViewId.value = ''
         deviceId.value = id
         deviceTab.value = 'live'
         tool.value = 'devices'
@@ -952,6 +975,8 @@ export function useProjectWorkspace(
         updateDeviceContext,
         busy,
         operationError,
+        unavailableViewId,
+        dismissUnavailableView,
         generation,
         fullscreen,
         runtimePresentation,

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态素材资源包：从 tool.savehmi.com 采下的 SVG 图元与 GLB 设备模型，按站点原始分类落盘，manifest.json 逐条记录原始 URL 与 sha256；只放素材文件，不含代码。",
+  "description": "组态素材资源包：SVG 图元与 GLB 设备模型，全部由 tools/blender 里同一份参数化实体几何生成（SVG 是这份几何的等轴测投影，不是另画的），按 scada 分类落盘；只放素材文件，不含运行时代码。",
   "license": "Apache-2.0",
   "exports": {
     "./manifest.json": "./manifest.json",
@@ -12,6 +12,8 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "check": "node ../../../scripts/scada-resource/fetch.mjs --check"
+    "verify": "node .tools/verify.mjs",
+    "parts": "node .tools/check-parts.mjs --prefix ",
+    "build": "$BLENDER -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b inst_a inst_b"
   }
 }

@@ -88,7 +88,7 @@ test('取值脚本仍然优先，但 path 合法性与脚本无关', () => {
 
 test('运行时变量表的路径正则与图元绑定一致', () => {
   const source = readFileSync(
-    new URL('../../../scada-evaluator/assets.mjs', import.meta.url),
+    new URL('../../scada-evaluator/assets.mjs', import.meta.url),
     'utf8'
   )
   const match = /export const VARIABLE_API_PATH =\s*(\/.*\/)\n/.exec(source)

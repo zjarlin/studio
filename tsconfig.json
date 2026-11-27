@@ -77,8 +77,7 @@
       "@scada/*": ["packages/biz/scada/scada-ui/frontend/*"],
       // 组态包引用的平台源码浅别名（与 ui/vite.config.ts 同口径）。
       "@canvas-kernel/*": ["packages/common/components/canvas-kernel/frontend/*"],
-      "@page-agent": ["packages/common/components/page-agent/index.ts"],
-      "@page-agent/*": ["packages/common/components/page-agent/*"],
+      // 页面助手已并入 system-agent：`@page-agent` 浅别名退役，组态包改按包名入口引用。
       "@studio/*": ["packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
       "@zjarlin/finder": [

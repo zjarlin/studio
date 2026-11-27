@@ -1,6 +1,6 @@
 # 画布页面 Agent
 
-`CanvasAgentTools.vue` 挂在 `IndustrialLibrary` 的编辑态。页面底部聊天复用 [`common/page-agent`](../../../../../common/components/page-agent/README.md)，没有独立文生 3D 聊天窗口。未提供 PageAgent 的宿主仍可使用 CAD 导入与直接转换。
+`CanvasAgentTools.vue` 挂在 `IndustrialLibrary` 的编辑态。页面底部聊天复用 [`system-agent` 的页面助手](../../../../../../system/system-agent/frontend/components/page-agent/README.md)，没有独立文生 3D 聊天窗口。未提供 PageAgent 的宿主仍可使用 CAD 导入与直接转换。
 
 - DWG / DXF → 浏览器 Worker 解码 → 按图层预览 → 应用到现有可编辑图元。应用作为一次撤销记录，随后使用宿主原有保存按钮保存 2D。
 - 画布 → `drawingToIndustrial` → 已有工业 DSL 校验器 → 已有 `IndustrialViewport` / Three.js 编译器。

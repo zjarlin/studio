@@ -106,6 +106,11 @@ createCanvasModule({
   展开/收起同一个位置，收起状态下点图标栏也会先展开再切根；深链接直接进画布同样从收起态开始。
 - 旧深链接继续可用：`?tool=drawing|flows|workshop|variables|functions|devices|run-link`、
   `?view=`、`?workshopTab=symbols|apis`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
+- **失效的 `?view=` 只降级、不锁死整页**：画面清单按租户隔离，切换租户（或画面被删、链接来自别的租户）后
+  URL 里的旧 id 必然查不到。这种情形退回本租户默认画面、摘掉死参数、页内给一条可关闭的提示；
+  早先的实现直接 `throw`，异常被 `performChange` 写成 `operationError`，编辑区整块变成红色错误页，
+  图元工坊/接口库也一起进不去（工坊没挂载，资产缓存又被租户切换清空，于是左侧目录停在「（空）」）。
+  判据是纯函数 `query-sync.mjs` 的 `missingRequestedView()`，单测在 `tests/query-sync.test.mjs`。
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 - 独立运行态由 `mode=run` 表达（`standalone=1` 自动补齐），进入后隐藏应用外壳与工作台；
   浏览器全屏只在用户手势内申请，深链接进入时保留右上角手动全屏按钮。

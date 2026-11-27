@@ -23,13 +23,9 @@ export const DEFAULT_ALIASES = [
   ['@scada-flow/', 'studio/packages/biz/scada/scada-flow/frontend/'],
   ['@scada-runtime/', 'studio/packages/biz/scada/scada-runtime/frontend/'],
   ['@scada/', 'studio/packages/biz/scada/scada-ui/frontend/'],
-  // 平台源码浅别名：组态各包按它引用画布内核与页面助手端口。
+  // 平台源码浅别名：组态各包按它引用画布内核。
+  // 页面助手（`@page-agent`）已并入 `system-agent`，组态包改按包名入口引用，浅别名退役。
   ['@canvas-kernel/', 'studio/packages/common/components/canvas-kernel/frontend/'],
-  // 无尾斜杠的精确别名：`scada-agent` 写的是 `import { usePageAgent } from '@page-agent'`。
-  // 只给 `@page-agent/` 会让这条被当成「没声明依赖的裸包」——门禁与宿主 vite/tsconfig 必须一致，
-  // 那两处本来就是「精确 + 通配」两条。
-  ['@page-agent/', 'studio/packages/common/components/page-agent/'],
-  ['@page-agent', 'studio/packages/common/components/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/frontend/'],
   // 国际化包：与 ui-kit 同形态 —— 前缀指到 `frontend/`，`shared/` 单列一条精确别名。
@@ -99,5 +95,4 @@ export const PACKAGE_PROVIDERS = [
   ['@scada-runtime/', '@zjarlin/scada-runtime'],
   ['@scada/', '@zjarlin/scada-ui'],
   ['@canvas-kernel/', '@zjarlin/canvas-kernel'],
-  ['@page-agent/', '@zjarlin/page-agent']
 ]

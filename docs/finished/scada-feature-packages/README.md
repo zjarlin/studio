@@ -32,7 +32,7 @@
 | `@zjarlin/scada-fbd` | `biz/scada-fbd` | 功能块图引擎与呈现 |
 | `@zjarlin/scada-cad` | `biz/scada-cad` | CAD（DWG/DXF）导入与预览 |
 | `@zjarlin/scada-editor` | `biz/scada-editor` | 画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板 |
-| `@zjarlin/scada-agent` | `biz/scada-agent` | 画布 AI 助手工具编排（模型调用复用宿主 `page-agent`） |
+| `@zjarlin/scada-agent` | `biz/scada-agent` | 画布 AI 助手工具编排（模型调用复用 `@zjarlin/system-agent-ui/components/page-agent`） |
 | `@zjarlin/scada-3d` | `biz/scada-3d` | 文字生成三维场景：工业 DSL 编译与 three.js 视口 |
 | `@zjarlin/scada-flow` | `biz/scada-flow` | 流程画布 |
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
@@ -188,8 +188,9 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 
 三处真实误报边界已经用夹具钉住（`host-scripts.test.mjs`，9 条）：
 
-- `aliases.mjs` 的说明注释里写着 `import { usePageAgent } from '@page-agent'` 当例子 → 注释不是引用。
-  `test:scada-packages:browser` 就是这样被误报的；
+- `aliases.mjs` 的说明注释里写着 `import ... from '<某个浅别名>'` 当例子 → 注释不是引用。
+  `test:scada-packages:browser` 就是这样被误报的（当时的例子是 `@page-agent`，该别名已随页面助手并入
+  `system-agent` 而退役，夹具现在改用仍然存在的别名）；
 - 字符串里的 `https://` 不能被当成行注释起点，否则会吞掉其后的真实 import；
 - 相对 import 解析不到真实文件的，记入 `unresolved` 取证清单（真实树上 5 条，全部是验收脚本里
   夹具字符串内部的 `./Child.vue` / `./message` 之类）。**不算命中，也不静默当成「没有依赖」** ——
@@ -200,10 +201,10 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 
 ## 与 Kotlin 共用的运行时脚本
 
-`@zjarlin/scada-evaluator/assets.mjs` 和 `@zjarlin/scada-evaluator/script.mjs` 直接导出
-`lib/biz/scada/src/main/resources/scada-runtime/` 下的实际实现。浏览器通过包子路径消费，
-Kotlin 仍从 `/scada-runtime/` 加载同一份源码，两个运行时不用各维护一份。业务包须声明该依赖；
-包边界检查不再豁免跨目录相对转发。
+`@zjarlin/scada-evaluator/assets.mjs` 和 `@zjarlin/scada-evaluator/script.mjs` 是同一个包
+`packages/biz/scada/scada-evaluator/` 里的实际实现（Kotlin 那半退役后由本包唯一持有，不再有
+`lib/` 或宿主副本）。浏览器通过包子路径消费，`scada-kernel` / `scada-host` / `scada-symbols`
+等业务包按 `workspace:*` 声明该依赖；包边界检查不再豁免跨目录相对转发。
 
 ## 验收命令
 

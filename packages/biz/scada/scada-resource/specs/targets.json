@@ -535,7 +535,7 @@
    "cat": "device",
    "name": "制氮机",
    "svg": "svg/device/制氮机.svg",
-   "glb": null
+   "glb": "glb/device/nitrogen-generator.glb"
   },
   {
    "id": "device__horizontal-yeast-dryer",
@@ -543,7 +543,7 @@
    "cat": "device",
    "name": "卧式酵母干燥器",
    "svg": "svg/device/卧式酵母干燥器.svg",
-   "glb": null
+   "glb": "glb/device/horizontal-yeast-dryer.glb"
   },
   {
    "id": "device__deburring-machine",
@@ -551,7 +551,7 @@
    "cat": "device",
    "name": "去毛刺机",
    "svg": "svg/device/去毛刺机.svg",
-   "glb": null
+   "glb": "glb/device/deburring-machine.glb"
   },
   {
    "id": "device__coordinate-measuring-machine",
@@ -559,7 +559,7 @@
    "cat": "device",
    "name": "坐标测量机",
    "svg": "svg/device/坐标测量机.svg",
-   "glb": null
+   "glb": "glb/device/coordinate-measuring-machine.glb"
   },
   {
    "id": "device__multi-axis-lathe",
@@ -567,7 +567,7 @@
    "cat": "device",
    "name": "多轴车床",
    "svg": "svg/device/多轴车床.svg",
-   "glb": null
+   "glb": "glb/device/multi-axis-lathe.glb"
   },
   {
    "id": "device__soybean-processing-system",
@@ -575,7 +575,7 @@
    "cat": "device",
    "name": "大豆处理系统",
    "svg": "svg/device/大豆处理系统.svg",
-   "glb": null
+   "glb": "glb/device/soybean-processing-system.glb"
   },
   {
    "id": "device__stirring-emulsifier",
@@ -583,7 +583,7 @@
    "cat": "device",
    "name": "搅拌乳化机",
    "svg": "svg/device/搅拌乳化机.svg",
-   "glb": null
+   "glb": "glb/device/stirring-emulsifier.glb"
   },
   {
    "id": "device__cnc-coordinate-measuring-machine",
@@ -591,7 +591,7 @@
    "cat": "device",
    "name": "数控坐标测量机",
    "svg": "svg/device/数控坐标测量机.svg",
-   "glb": null
+   "glb": "glb/device/cnc-coordinate-measuring-machine.glb"
   },
   {
    "id": "schematic__agv-carrier",
@@ -599,7 +599,7 @@
    "cat": "schematic",
    "name": "AGV 搬运车",
    "svg": "svg/schematic/AGV-搬运车.svg",
-   "glb": null
+   "glb": "glb/schematic/agv-carrier.glb"
   },
   {
    "id": "schematic__belt-scale",
@@ -607,7 +607,7 @@
    "cat": "schematic",
    "name": "皮带秤",
    "svg": "svg/schematic/皮带秤.svg",
-   "glb": null
+   "glb": "glb/schematic/belt-scale.glb"
   },
   {
    "id": "schematic__bucket-elevator",
@@ -615,7 +615,7 @@
    "cat": "schematic",
    "name": "斗式提升机",
    "svg": "svg/schematic/斗式提升机.svg",
-   "glb": null
+   "glb": "glb/schematic/bucket-elevator.glb"
   },
   {
    "id": "schematic__cross-belt-sorter",
@@ -623,7 +623,7 @@
    "cat": "schematic",
    "name": "交叉带分拣机",
    "svg": "svg/schematic/交叉带分拣机.svg",
-   "glb": null
+   "glb": "glb/schematic/cross-belt-sorter.glb"
   },
   {
    "id": "schematic__palletizing-robot",
@@ -631,7 +631,7 @@
    "cat": "schematic",
    "name": "码垛机器人",
    "svg": "svg/schematic/码垛机器人.svg",
-   "glb": null
+   "glb": "glb/schematic/palletizing-robot.glb"
   },
   {
    "id": "schematic__pneumatic-conveying-unit",
@@ -639,7 +639,7 @@
    "cat": "schematic",
    "name": "气力输送装置",
    "svg": "svg/schematic/气力输送装置.svg",
-   "glb": null
+   "glb": "glb/schematic/pneumatic-conveying-unit.glb"
   },
   {
    "id": "schematic__as-rs-rack",
@@ -647,7 +647,7 @@
    "cat": "schematic",
    "name": "立体货架",
    "svg": "svg/schematic/立体货架.svg",
-   "glb": null
+   "glb": "glb/schematic/as-rs-rack.glb"
   },
   {
    "id": "schematic__roller-conveyor",
@@ -655,7 +655,7 @@
    "cat": "schematic",
    "name": "辊道输送机",
    "svg": "svg/schematic/辊道输送机.svg",
-   "glb": null
+   "glb": "glb/schematic/roller-conveyor.glb"
   },
   {
    "id": "schematic__scraper-conveyor",
@@ -663,7 +663,7 @@
    "cat": "schematic",
    "name": "刮板输送机",
    "svg": "svg/schematic/刮板输送机.svg",
-   "glb": null
+   "glb": "glb/schematic/scraper-conveyor.glb"
   },
   {
    "id": "schematic__screw-conveyor",
@@ -671,7 +671,7 @@
    "cat": "schematic",
    "name": "螺旋输送机",
    "svg": "svg/schematic/螺旋输送机.svg",
-   "glb": null
+   "glb": "glb/schematic/screw-conveyor.glb"
   },
   {
    "id": "pump__horizontal-centrifugal-pump",

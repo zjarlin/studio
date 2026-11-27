@@ -1,12 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 100" fill="none" stroke="#33475b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M30 90h60" />
-  <path d="M40 90V60h40v30" fill="#eef3f8" />
-  <path d="M40 60h40" />
-  <path d="M80 75c0 15-15 15-30 0" fill="none" stroke="#4d8d9d" />
-  <circle cx="65" cy="75" r="14" fill="#eef3f8" />
-  <path d="M65 63v24M51 75h28" stroke="#4d8d9d" />
-  <path d="M20 80h-8M90 80h8" />
-  <circle cx="65" cy="75" r="4" fill="#33475b" stroke="none" />
-  <path d="M48 66h4M82 66h4" stroke="#4d8d9d" />
-  <path d="M55 82h20" stroke="#dbe6f0" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 170" fill="none" stroke="#33475b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M29 89 35 115 49 140 69 158 89 163 135 136 141 116 135 90 121 65 101 47 81 42 49 60 35 69Z" fill="#dfe9f1"/>
+  <path d="M61 70 66 96 81 122 101 139 121 145 135 136 141 116 135 90 121 65 101 47 81 42 66 50Z" fill="#f2f7fb"/>
+  <path d="M73 77 77 95 87 113 101 125 115 129 118 127 128 121 132 108 128 89 118 72 104 59 90 56 77 63Z" fill="#dfe9f1"/>
+  <path d="M76 75 80 94 90 111 104 124 118 127 128 121 132 108 128 89 118 72 104 59 90 56 80 61Z" fill="#f2f7fb"/>
+  <path d="M83 84 85 95 91 106 100 114 109 116 115 113 136 101 138 92 136 80 130 69 121 62 112 59 106 63 91 71 85 75Z" fill="#dfe9f1"/>
+  <path d="M103 72 106 83 112 94 121 102 130 104 136 101 138 92 136 80 130 69 121 62 112 59 106 63Z" fill="#f2f7fb"/>
+  <path d="M73 53 75 61 79 69 85 74 91 76 109 65 110 59 109 51 105 44 99 39 93 37 75 47Z" fill="#dfe9f1"/>
+  <path d="M87 45 88 53 93 61 99 66 105 68 109 65 110 59 109 51 105 44 99 39 93 37 88 39Z" fill="#f2f7fb"/>
+  <path d="M82 64 87 68 94 71 103 71 110 68 115 64 115 21 110 16 103 14 94 14 87 16 82 21Z" fill="#dfe9f1"/>
+  <path d="M82 26 87 30 94 33 103 33 110 30 115 26 115 21 110 16 103 14 94 14 87 16 82 21Z" fill="#f2f7fb"/>
+  <path d="M75 28 81 34 92 38 105 38 116 34 122 28 122 17 116 11 105 7 92 7 81 11 75 17Z" fill="#dfe9f1"/>
+  <path d="M75 25 81 31 92 35 105 35 116 31 122 25 122 17 116 11 105 7 92 7 81 11 75 17Z" fill="#f2f7fb"/>
 </svg>

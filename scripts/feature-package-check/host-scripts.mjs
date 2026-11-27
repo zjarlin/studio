@@ -33,9 +33,10 @@ const toPosix = (p) => p.split('\\').join('/')
 /**
  * 去掉注释再扫 import。
  *
- * 必须做：`aliases.mjs` 的说明注释里写着 ``import { usePageAgent } from '@page-agent'`` 当例子，
- * 直接正则会把这条注释当成真实引用，于是「只引别名表做比对」的脚本被误报成缺加载器
- * （`test:scada-packages:browser` 就是这种误报）。字符串里的 `//`（`https://`）不能当行注释。
+ * 必须做：脚本里常把 ``import { usePageAgent } from '<别名>'`` 写在注释里当例子（`aliases.mjs`
+ * 的说明注释就是这种形状），直接正则会把注释当成真实引用，于是「只引别名表做比对」的脚本
+ * 被误报成缺加载器（`test:scada-packages:browser` 就是这种误报）。
+ * 字符串里的 `//`（`https://`）不能当行注释。
  */
 function stripComments(text) {
   let out = ''

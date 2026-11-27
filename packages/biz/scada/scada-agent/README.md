@@ -2,7 +2,7 @@
 
 `IndustrialLibrary` 编辑态底部那个「页面助手」：把 AI/工具编排成**画布工具**——读当前画布、
 按指令改 2D、把 CAD 图元映射成工业设备族、用自然语言生成三维场景。
-模型调用不在这里：它复用宿主 `common/page-agent` 的 `usePageAgent`，本包只提供工具实现与界面。
+模型调用不在这里：它复用 `@zjarlin/system-agent-ui/components/page-agent` 的 `usePageAgent`，本包只提供工具实现与界面。
 
 单独成包的理由是**它同时依赖三维与 CAD**：`scada-3d`（DSL 校验 + 视口 + 转换桥）与 `scada-cad`
 （DXF/DWG 解码）都是重依赖。若把 AI 挂件写进 `scada-editor`，每个不想开助手、不装 WASM 的宿主
@@ -49,10 +49,10 @@
 | `@zjarlin/scada-kernel` | `peerDependencies` | 场景命令应用、SVG 导出、工业场景 DSL 校验 |
 | `@zjarlin/scada-3d` | `peerDependencies` | 转换桥 `drawingToIndustrial`、设备族表、`IndustrialViewport` |
 | `@zjarlin/scada-cad` | `peerDependencies` | DXF/DWG 解码与图层预览类型 |
-| `@zjarlin/page-agent`（`common/page-agent`） | `peerDependencies` | 模型调用与会话；未提供时 CAD 导入与直接转换仍可用 |
+| `@zjarlin/system-agent-ui`（`components/page-agent`） | `peerDependencies` | 模型调用与会话；未提供时 CAD 导入与直接转换仍可用 |
 | `vue` `vue-i18n` | `peerDependencies` | 组件与词条 |
 
-方向：**只能依赖 `scada-kernel` / `scada-3d` / `scada-cad` 与 `page-agent`**。
+方向：**只能依赖 `scada-kernel` / `scada-3d` / `scada-cad` 与页面助手（`system-agent`）**。
 本包不依赖 `scada-editor`（编辑器依赖本包，装法是编辑器把 `CanvasAgentTools` 挂到编辑态）。
 
 ## 边界

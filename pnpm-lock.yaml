@@ -149,6 +149,9 @@ importers:
       '@zjarlin/system-dict-ui':
         specifier: workspace:*
         version: link:../../../system/system-dict
+      '@zjarlin/system-file-ui':
+        specifier: workspace:*
+        version: link:../../../system/system-file
       '@zjarlin/ts-grm-ext':
         specifier: workspace:*
         version: link:../../../common/infra-backend/ts-grm-ext
@@ -424,9 +427,6 @@ importers:
       '@zjarlin/canvas-kernel':
         specifier: workspace:*
         version: link:../../../common/components/canvas-kernel
-      '@zjarlin/page-agent':
-        specifier: workspace:*
-        version: link:../../../common/components/page-agent
       '@zjarlin/scada-3d':
         specifier: workspace:*
         version: link:../scada-3d
@@ -436,6 +436,9 @@ importers:
       '@zjarlin/scada-kernel':
         specifier: workspace:*
         version: link:../scada-kernel
+      '@zjarlin/system-agent-ui':
+        specifier: workspace:*
+        version: link:../../../system/system-agent
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
@@ -882,15 +885,6 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@6.0.3)
 
-  packages/common/components/page-agent:
-    dependencies:
-      '@zjarlin/cordis-ext':
-        specifier: workspace:*
-        version: link:../../infra/cordis-ext
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@6.0.3)
-
   packages/common/components/ui-foundation:
     devDependencies:
       dayjs:
@@ -1107,9 +1101,6 @@ importers:
       '@zjarlin/i18n':
         specifier: workspace:*
         version: link:../i18n
-      '@zjarlin/page-agent':
-        specifier: workspace:*
-        version: link:../../components/page-agent
       '@zjarlin/plugin-market':
         specifier: workspace:*
         version: link:../plugin-market
@@ -1362,9 +1353,6 @@ importers:
       '@zjarlin/i18n':
         specifier: workspace:*
         version: link:../infra-ui/i18n
-      '@zjarlin/page-agent':
-        specifier: workspace:*
-        version: link:../components/page-agent
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../infra/platform-http
@@ -1419,9 +1407,18 @@ importers:
 
   packages/system/system-agent:
     dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.1
+        version: 2.3.2(vue@3.5.44(typescript@6.0.3))
       '@microsoft/fetch-event-source':
         specifier: ^2.0.1
         version: 2.0.1
+      '@zjarlin/cordis-ext':
+        specifier: workspace:*
+        version: link:../../common/infra/cordis-ext
+      '@zjarlin/layout':
+        specifier: workspace:*
+        version: link:../../common/infra-ui/layout
       '@zjarlin/platform-http':
         specifier: workspace:*
         version: link:../../common/infra/platform-http
@@ -1434,6 +1431,9 @@ importers:
       '@zjarlin/ui-kit':
         specifier: workspace:*
         version: link:../../common/ui-kit
+      deep-chat:
+        specifier: 2.5.1
+        version: 2.5.1
       element-plus:
         specifier: ^2.9.0
         version: 2.14.8(vue@3.5.44(typescript@6.0.3))
@@ -1713,6 +1713,24 @@ importers:
       typescript:
         specifier: '>=6.0.3 <6.1.0'
         version: 6.0.3
+
+  packages/system/system-llm:
+    dependencies:
+      '@zjarlin/system-dict-ui':
+        specifier: workspace:*
+        version: link:../system-dict
+      '@zjarlin/ui-foundation':
+        specifier: workspace:*
+        version: link:../../common/components/ui-foundation
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.8(vue@3.5.44(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@6.0.3)
 
   packages/system/system-logger:
     dependencies:
@@ -3142,6 +3160,9 @@ packages:
     resolution: {integrity: sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==}
     engines: {node: '>=8'}
 
+  argparse@1.0.10:
+    resolution: {integrity: sha512-o5Roy6tNG4SL/FOkCAN6RzjiakZS25RLYFrcMttJqbdd8BWrnA+fGz57iN5Pb06pvBGvl5gQ0B48dJlslXvoTg==}
+
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
 
@@ -3157,6 +3178,9 @@ packages:
 
   asynckit@0.4.0:
     resolution: {integrity: sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==}
+
+  autolinker@3.16.2:
+    resolution: {integrity: sha512-JiYl7j2Z19F9NdTmirENSUUIIL/9MytEWtmzhfmsKPCp9E+G35Y0UNCMoM9tFigxT59qSc8Ml2dlZXOCVTYwuA==}
 
   available-typed-arrays@1.0.7:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
@@ -3303,6 +3327,9 @@ packages:
 
   decimal.js@10.6.0:
     resolution: {integrity: sha512-YpgQiITW3JXGntzdUmyUR1V812Hn8T1YVXhCu+wO3OpS4eU9l4YdD3qjyiKdV6mvV29zapkMeD390UVEf2lkUg==}
+
+  deep-chat@2.5.1:
+    resolution: {integrity: sha512-ZLyaSx6z5tScVtIEtqLDQ+zfWqbexntiz0hAdY0N+G68QkH7we5K/WFlo1xczxlF/L8VvCw0O2aKL6fVcpHmZA==}
 
   define-data-property@1.1.4:
     resolution: {integrity: sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A==}
@@ -4035,6 +4062,11 @@ packages:
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
 
+  remarkable@2.0.1:
+    resolution: {integrity: sha512-YJyMcOH5lrR+kZdmB0aJJ4+93bEojRZ1HGDn9Eagu6ibg7aVZhc3OWbbShRid+Q5eAfsEqWxpe+g5W5nYNfNiA==}
+    engines: {node: '>= 6.0.0'}
+    hasBin: true
+
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
     engines: {node: '>=0.10.0'}
@@ -4125,9 +4157,15 @@ packages:
     resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
     engines: {node: '>=6.0.0'}
 
+  speech-to-element@2.0.0:
+    resolution: {integrity: sha512-p5xdDL/CNvjfuxWBARXydlUyiVztHcm45ZkTMpaDg4SZF/VACDEzQyWX+iMmsiEKTjsmrY0RjBlzXqJHo976xA==}
+
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
+
+  sprintf-js@1.0.3:
+    resolution: {integrity: sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g==}
 
   sql.js@1.17.0:
     resolution: {integrity: sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==}
@@ -5745,6 +5783,10 @@ snapshots:
     dependencies:
       color-convert: 2.0.1
 
+  argparse@1.0.10:
+    dependencies:
+      sprintf-js: 1.0.3
+
   argparse@2.0.1: {}
 
   assert@2.1.0:
@@ -5760,6 +5802,10 @@ snapshots:
   async-validator@4.2.5: {}
 
   asynckit@0.4.0: {}
+
+  autolinker@3.16.2:
+    dependencies:
+      tslib: 2.9.1
 
   available-typed-arrays@1.0.7:
     dependencies:
@@ -5924,6 +5970,12 @@ snapshots:
   decamelize@1.2.0: {}
 
   decimal.js@10.6.0: {}
+
+  deep-chat@2.5.1:
+    dependencies:
+      '@microsoft/fetch-event-source': 2.0.1
+      remarkable: 2.0.1
+      speech-to-element: 2.0.0
 
   define-data-property@1.1.4:
     dependencies:
@@ -6630,6 +6682,11 @@ snapshots:
 
   reflect-metadata@0.2.2: {}
 
+  remarkable@2.0.1:
+    dependencies:
+      argparse: 1.0.10
+      autolinker: 3.16.2
+
   require-directory@2.1.1: {}
 
   require-from-string@2.0.2: {}
@@ -6743,7 +6800,11 @@ snapshots:
 
   source-map-js@1.2.4: {}
 
+  speech-to-element@2.0.0: {}
+
   split2@4.2.0: {}
+
+  sprintf-js@1.0.3: {}
 
   sql.js@1.17.0: {}
 

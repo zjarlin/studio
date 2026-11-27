@@ -5,68 +5,41 @@
 import math
 
 from kit import Kit
+import lib
 
 MODELS = [
-    {"name": "卧式离心泵", "glb": "pump/horizontal-centrifugal-pump.glb",
-     "svg": "pump/卧式离心泵.svg", "view": "front", "build": "horizontal"},
+    {"id": "pump__horizontal-centrifugal-pump", "name": "卧式离心泵",
+     "glb": "pump/horizontal-centrifugal-pump.glb",
+     "svg": "svg/pump/horizontal-centrifugal-pump.svg", "build": "horizontal"},
 ]
 
 
 def horizontal():
+    """标准卧式离心泵总成：公共底架 + 泵壳 + 联轴器护罩 + 带散热筋电机。
+
+    所有支腿都从底架顶面 z=0.22 起算，且由 lib.seat() 生成，保证没有悬空件。
+    """
     k = Kit("卧式离心泵")
     x0 = 0.0          # 泵中心
-    xm = 1.28         # 电机中心
+    xm = 1.30         # 电机中心
+    base_z = 0.22
 
-    # 公共底座（长边沿 X）+ 两条支脚
-    k.box((2.60, 0.72, 0.09), (0.30, 0.00, 0.10), mat="dark", name="base")
-    for x in (-0.72, 0.30, 1.32, 2.06):
-        k.box((0.18, 0.64, 0.11), (x, 0.00, 0.05), mat="dark", name="foot")
+    # 公共底架（长边沿 X），顶面正好 base_z
+    lib.plinth(k, 2.95, 0.74, z_top=base_z, mat="dark", name="base",
+               c=(0.42, 0.0))
 
-    # 蜗壳：轴线沿 X 的圆盘
-    k.cyl(0.46, 0.40, (x0, 0.0, 0.62), axis=(1, 0, 0), mat="body",
-          name="volute", verts=48)
-    # 前盖（带螺栓圈）+ 后盖
-    k.flange(0.40, (x0 + 0.23, 0.0, 0.62), axis=(1, 0, 0), thick=0.05,
-             mat="steel", name="cover", n_bolts=10)
-    k.cyl(0.34, 0.05, (x0 - 0.22, 0.0, 0.62), axis=(1, 0, 0), mat="steel",
-          name="back_cover", verts=32)
-
-    # 切向出口：从蜗壳顶部升起，末端法兰
-    k.pipe([(x0 + 0.14, 0.0, 0.92), (x0 + 0.14, 0.0, 1.26)], 0.115, mat="body",
-           name="outlet")
-    k.flange(0.175, (x0 + 0.14, 0.0, 1.28), axis=(0, 0, 1), mat="steel",
-             name="outlet_flange", n_bolts=8)
-    k.pipe([(x0, 0.0, 1.02), (x0 + 0.14, 0.0, 1.02)], 0.115, mat="body",
-           name="outlet_elbow")
-
-    # 轴向吸入接管 + 法兰
-    k.cyl(0.15, 0.24, (x0 + 0.38, 0.0, 0.62), axis=(1, 0, 0), mat="body",
-          name="suction", verts=28)
-    k.flange(0.235, (x0 + 0.52, 0.0, 0.62), axis=(1, 0, 0), mat="steel",
-             name="suction_flange", n_bolts=8)
-
-    # 轴承箱 + 联轴器护罩
-    k.cyl(0.20, 0.18, (x0 - 0.36, 0.0, 0.62), axis=(1, 0, 0), mat="dark",
+    # 蜗壳（含泵脚）：圆盘泵体 + 前盖螺栓圈 + 切向出口 + 轴向吸入
+    lib.pump_volute(k, (x0, 0.0, 0.64), axis=(1, 0, 0), r=0.44, th=0.40,
+                    name="volute", base=base_z)
+    # 后轴承箱 + 联轴器护罩（护罩自带托架，不悬空）
+    k.cyl(0.20, 0.18, (x0 - 0.38, 0.0, 0.64), axis=(1, 0, 0), mat="dark",
           name="bearing", verts=28)
-    k.cyl(0.175, 0.20, (x0 - 0.54, 0.0, 0.62), axis=(1, 0, 0), mat="accent",
+    k.cyl(0.175, 0.20, (x0 - 0.58, 0.0, 0.64), axis=(1, 0, 0), mat="accent",
           name="coupling_guard", verts=28)
+    lib.seat(k, (x0 - 0.58, 0.0), base_z, 0.64 - 0.175, 0.14, 0.28,
+             name="cguard_ped")
 
-    # 电机：机体 + 散热筋 + 端盖 + 接线盒
-    k.cyl(0.24, 0.56, (xm, 0.0, 0.62), axis=(1, 0, 0), mat="body",
-          name="motor", verts=36)
-    for i in range(10):
-        a = 2 * math.pi * i / 10
-        k.box((0.46, 0.035, 0.05),
-              (xm, 0.243 * math.cos(a), 0.62 + 0.243 * math.sin(a)),
-              rot=(-a, 0, 0), mat="body", name=f"fin{i}")
-    k.cyl(0.235, 0.06, (xm + 0.30, 0.0, 0.62), axis=(1, 0, 0), mat="steel",
-          name="motor_end", verts=32)
-    k.box((0.16, 0.14, 0.10), (xm, 0.0, 0.90), mat="dark", name="terminal_box")
-    # 电机底脚
-    k.box((0.16, 0.50, 0.10), (xm - 0.20, 0.0, 0.26), mat="dark", name="motor_foot_a")
-    k.box((0.16, 0.50, 0.10), (xm + 0.20, 0.0, 0.26), mat="dark", name="motor_foot_b")
-
-    # 泵体支脚
-    k.box((0.16, 0.46, 0.12), (x0 - 0.14, 0.0, 0.28), mat="dark", name="pump_foot_a")
-    k.box((0.16, 0.46, 0.12), (x0 + 0.16, 0.0, 0.28), mat="dark", name="pump_foot_b")
+    # 电机：机体 + 散热筋 + 端盖 + 接线盒 + 底脚（带支座）
+    lib.motor(k, (xm, 0.0, 0.64), axis=(1, 0, 0), r=0.24, L=0.56, fins=10,
+              name="motor", base=base_z)
     return k

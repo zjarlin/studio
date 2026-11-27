@@ -75,7 +75,6 @@
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
-    "@zjarlin/page-agent": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",

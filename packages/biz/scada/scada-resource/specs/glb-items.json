@@ -1,21 +1,171 @@
 {
-  "note": "水处理主线设备，最小可用集：泵/阀/罐/换热/风机/电机/仪表/输送各取代表",
-  "source": "tool.savehmi.com /models3d/index.json",
-  "items": [
-    { "cat": "pump",  "name": "卧式离心泵",   "file": "glb/pump/horizontal-centrifugal-pump.glb" },
-    { "cat": "pump",  "name": "立式多级离心泵", "file": "glb/pump/vertical-multistage-pump.glb" },
-    { "cat": "pump",  "name": "潜水排污泵",   "file": "glb/pump/submersible-sewage-pump.glb" },
-    { "cat": "valve", "name": "法兰闸阀",     "file": "glb/valve/flanged-gate-valve.glb" },
-    { "cat": "valve", "name": "电动蝶阀",     "file": "glb/valve/electric-butterfly-valve.glb" },
-    { "cat": "valve", "name": "止回阀",       "file": "glb/valve/check-valve.glb" },
-    { "cat": "tank",  "name": "立式储罐",     "file": "glb/tank/vertical-storage-tank.glb" },
-    { "cat": "tank",  "name": "搅拌反应釜",   "file": "glb/tank/stirred-reactor.glb" },
-    { "cat": "heat",  "name": "管壳式换热器", "file": "glb/heat/shell-tube-heat-exchanger.glb" },
-    { "cat": "heat",  "name": "冷却塔",       "file": "glb/heat/cooling-tower.glb" },
-    { "cat": "fan",   "name": "离心风机",     "file": "glb/fan/centrifugal-fan.glb" },
-    { "cat": "motor", "name": "三相异步电机", "file": "glb/motor/three-phase-motor.glb" },
-    { "cat": "meter", "name": "电磁流量计",   "file": "glb/meter/electromagnetic-flowmeter.glb" },
-    { "cat": "meter", "name": "压力变送器",   "file": "glb/meter/pressure-transmitter.glb" },
-    { "cat": "conveyor", "name": "皮带输送机","file": "glb/conveyor/belt-conveyor.glb" }
-  ]
+ "note": "GLB 模型清单：除水处理主线 15 件外，device/schematic 类也导出实体，便于在 3D 场景里直接摆放。",
+ "source": "Blender 程序化建模（tools/blender），非原站下载",
+ "items": [
+  {
+   "cat": "device",
+   "name": "制氮机",
+   "file": "glb/device/nitrogen-generator.glb"
+  },
+  {
+   "cat": "device",
+   "name": "卧式酵母干燥器",
+   "file": "glb/device/horizontal-yeast-dryer.glb"
+  },
+  {
+   "cat": "device",
+   "name": "去毛刺机",
+   "file": "glb/device/deburring-machine.glb"
+  },
+  {
+   "cat": "device",
+   "name": "坐标测量机",
+   "file": "glb/device/coordinate-measuring-machine.glb"
+  },
+  {
+   "cat": "device",
+   "name": "多轴车床",
+   "file": "glb/device/multi-axis-lathe.glb"
+  },
+  {
+   "cat": "device",
+   "name": "大豆处理系统",
+   "file": "glb/device/soybean-processing-system.glb"
+  },
+  {
+   "cat": "device",
+   "name": "搅拌乳化机",
+   "file": "glb/device/stirring-emulsifier.glb"
+  },
+  {
+   "cat": "device",
+   "name": "数控坐标测量机",
+   "file": "glb/device/cnc-coordinate-measuring-machine.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "AGV 搬运车",
+   "file": "glb/schematic/agv-carrier.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "皮带秤",
+   "file": "glb/schematic/belt-scale.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "斗式提升机",
+   "file": "glb/schematic/bucket-elevator.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "交叉带分拣机",
+   "file": "glb/schematic/cross-belt-sorter.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "码垛机器人",
+   "file": "glb/schematic/palletizing-robot.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "气力输送装置",
+   "file": "glb/schematic/pneumatic-conveying-unit.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "立体货架",
+   "file": "glb/schematic/as-rs-rack.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "辊道输送机",
+   "file": "glb/schematic/roller-conveyor.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "刮板输送机",
+   "file": "glb/schematic/scraper-conveyor.glb"
+  },
+  {
+   "cat": "schematic",
+   "name": "螺旋输送机",
+   "file": "glb/schematic/screw-conveyor.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式离心泵",
+   "file": "glb/pump/horizontal-centrifugal-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "立式多级离心泵",
+   "file": "glb/pump/vertical-multistage-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "潜水排污泵",
+   "file": "glb/pump/submersible-sewage-pump.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "法兰闸阀",
+   "file": "glb/valve/flanged-gate-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "电动蝶阀",
+   "file": "glb/valve/electric-butterfly-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "止回阀",
+   "file": "glb/valve/check-valve.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "立式储罐",
+   "file": "glb/tank/vertical-storage-tank.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "搅拌反应釜",
+   "file": "glb/tank/stirred-reactor.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "管壳式换热器",
+   "file": "glb/heat/shell-tube-heat-exchanger.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "冷却塔",
+   "file": "glb/heat/cooling-tower.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "离心风机",
+   "file": "glb/fan/centrifugal-fan.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "三相异步电机",
+   "file": "glb/motor/three-phase-motor.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "电磁流量计",
+   "file": "glb/meter/electromagnetic-flowmeter.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "压力变送器",
+   "file": "glb/meter/pressure-transmitter.glb"
+  },
+  {
+   "cat": "conveyor",
+   "name": "皮带输送机",
+   "file": "glb/conveyor/belt-conveyor.glb"
+  }
+ ]
 }

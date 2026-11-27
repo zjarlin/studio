@@ -125,6 +125,8 @@ const {
     changeTool,
     highlightNode,
     inspectDevice,
+    unavailableViewId,
+    dismissUnavailableView,
     updateDeviceContext,
     busy,
     operationError,
@@ -506,6 +508,13 @@ async function importBundle(event: Event) {
                         :title="selectedView.assetId ? t('scada.assetId') + ': ' + selectedView.assetId : ''">{{
                             selectedView.width }} × {{ selectedView.height }}</span>
                 </header>
+                <!-- 地址栏里的画面不在当前租户：已退回本租户默认画面，这里只说清发生了什么，
+                     正文照常渲染（切租户后原来的实现会整块变成红色错误页，工坊也一起打不开）。
+                     只在看画面/画面矩阵时提示——当时人在图元工坊或接口库，那条失效的画面参数
+                     与他此刻要做的事无关，静默修正即可；独立运行态是给别人看的画面，也不挂提示。 -->
+                <ElAlert v-if="unavailableViewId && !runPresentation && (tool === 'drawing' || tool === 'views')"
+                    class="view-fallback-hint" type="warning" :closable="true" show-icon
+                    :title="t('scada.viewFallback')" @close="dismissUnavailableView" />
                 <div class="editor-content" :aria-busy="busy">
                     <div v-if="desktopState.error || operationError" class="workspace-state" role="alert">
                         <ElIcon class="state-icon error-icon">

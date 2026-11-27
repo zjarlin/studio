@@ -2,7 +2,7 @@
 //
 // 这三条误报都真实发生过（2026-11-17 写这条门禁时）：
 //   1. `--import ./scripts/scada/register-dependencies.mjs` 的值也是 `.mjs`，被当成入口；
-//   2. 别名表的说明注释里写着 `import ... from '@page-agent'` 当例子；
+//   2. 别名表的说明注释里写着 `import ... from '<某个浅别名>'` 当例子；
 //   3. 只引别名表做比对的脚本根本没加载 studio 源码，不该要求加载器。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -82,10 +82,13 @@ test('不碰 studio 源码的脚本不要求加载器', () => {
 
 test('注释里的别名示例不算真实引用', () => {
   const root = host({ 'test:x': 'node scripts/verify-x.mjs' })
+  // 两条注释都用**当前别名表里真实存在**的前缀：行注释守 `//` 分支、块注释守 `/* */` 分支。
+  // 示例若改用已退役的别名（`@page-agent` 已并入 `system-agent`），这条断言会退化成恒真 ——
+  // 解析不出别名本来就不会算命中，剥离逻辑坏了也照样绿。
   write(
     root,
     'ui/scripts/verify-x.mjs',
-    "// 例子：import { usePageAgent } from '@page-agent'\n/* import x from '@canvas-kernel/core/y.mjs' */\nexport const ok = 1\n"
+    "// 例子：import { build } from '@scada-kernel/graphics/scene.mjs'\n/* import x from '@canvas-kernel/core/y.mjs' */\nexport const ok = 1\n"
   )
   const { problems, guarded } = checkHostScripts(root, { aliases: ALIASES })
   assert.equal(guarded, 0)

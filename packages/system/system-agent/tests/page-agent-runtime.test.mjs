@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRegistry, endpoint, runAgent } from '../frontend/runtime.mjs'
+import { createRegistry, endpoint, runAgent } from '../frontend/components/page-agent/runtime.mjs'
 
 const response = payload => ({ ok: true, json: async () => payload })
 const options = protocol => ({ config: { baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model', protocol }, history: [{ role: 'user', content: 'change' }], getInstructions: () => 'current page', tools: [], signal: new AbortController().signal, isCurrent: () => true })

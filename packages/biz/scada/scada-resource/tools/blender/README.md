@@ -1,0 +1,111 @@
+# Blender 建模管线（scada-resource）
+
+一份参数化实体几何 → **两个产物**：
+
+| 产物 | 生成方式 |
+| --- | --- |
+| `glb/<cat>/<slug>.glb` | Blender 真实网格，导出即 Y-up、底面 y=0、长边 2.0 |
+| `svg/<cat>/<名字>.svg` | **同一份几何的等轴测投影**（不是手绘、不是 SVG 挤出） |
+
+改模型 → SVG 自动跟着变，结构上不可能漂移。
+
+## 目录
+
+```
+tools/blender/
+  kit.py            图元库：cyl / cone / tube / box / sphere / torus / revolve
+                    + pipe / nozzle / flange / bolts
+                    + finish()（归一化、平滑、底面归零）+ export()
+  models/lib.py     装配件库：电机、蜗壳、阀体、阀盖、手轮、罐体、搅拌、
+                    换热器、冷却塔、风机、仪表、输送机、机柜、机器人……
+  models/<group>.py 每批一个模块，暴露 MODELS 列表与若干 build 函数
+  run.py            批处理入口（产出 GLB + SVG）
+  project-svg.py    等轴测投影器（也可单独跑）
+  render.py         预览渲染（Cycles CPU）
+```
+
+## 一键构建
+
+```bash
+B=/nix/store/a9y0mfjy6lsw1hi67krbvrwmwcy8219c-blender-5.2.3/bin/blender
+cd studio/packages/biz/scada/scada-resource
+$B -b --python tools/blender/run.py -- fluid_a fluid_b inst_a inst_b
+```
+
+## 写一个新模型（三步）
+
+```python
+# models/fluid_a.py
+from kit import Kit
+import lib
+
+MODELS = [
+    {"id": "pump__chemical-process-pump", "name": "化工流程泵",
+     "glb": None,                       # 纯 SVG 图示件就写 None
+     "svg": "svg/pump/化工流程泵.svg", "build": "chemical_pump"},
+]
+
+def chemical_pump():
+    k = Kit("化工流程泵")
+    lib.pump_volute(k, (0, 0, 0.55), axis=(1, 0, 0), r=0.42, th=0.36)
+    lib.motor(k, (1.15, 0, 0.55), axis=(1, 0, 0), r=0.22, L=0.5)
+    lib.skid(k, 2.5, 0.7, z=0.06)
+    return k
+```
+
+`id` 必须与 `specs/targets.json` 里的 `id` 一字不差（那是唯一映射）。
+`svg` 必须与 `targets.json` 里该条的 `svg` 一致。
+
+## 铁律：模型必须是一个连通实体
+
+`node .tools/check-parts.mjs --prefix <cat>__` 会把每个模型的零件按世界包围盒做
+连通簇判定，**簇数 > 1 就是模型断了**，退出码非 0。
+
+这条检查抓到过一整批真 bug（不是投影问题，是几何真的悬空）：
+
+| 症状 | 真实原因 |
+| --- | --- |
+| 泵/电机悬在底板上方 0.2m | `_base_and_feet` 底板顶面 0.16，电机底脚 0.40，中间没东西 |
+| 阀门中段与两侧接管之间一圈空缝 | `valve_body` 鼓形只到 ±L/4，接管却从 ±L/2 起 |
+| 闸阀手轮浮在半空 | 手轮放到 `z + 1.45r`，阀盖顶面只到 `z + 1.0r` |
+| 集尘罩/主轴飘在台面外侧 | 机床坐标系没跟台面对齐，x 偏出 0.5m |
+
+**正确做法：先定基准面，再放设备，用 `seat()` 把设备托上去。**
+
+```python
+BASE_Z = 0.22                                # 底架顶面
+lib.plinth(k, 2.95, 0.74, z_top=BASE_Z, c=(0.42, 0))   # 顶面正好 BASE_Z
+lib.pump_volute(k, (0, 0, 0.64), r=0.44, base=BASE_Z)  # 自动补泵脚
+lib.motor(k, (1.3, 0, 0.64), r=0.24, L=0.56, base=BASE_Z)  # 自动补底脚支座
+lib.seat(k, (x, 0), BASE_Z, bottom_z, w, d)            # 其它件手动托
+```
+
+`seat()` 只在 `bottom - z_top >= 0.02` 时生成，且自动插入 30mm 消除视觉缝隙。
+
+### 另一个坑：方块尺寸必须烘进网格
+
+`kit.box()` 用 `o.data.transform(Matrix.Diagonal((sx, sy, sz, 1)))` 把长宽高写进顶点，
+**不能**用 `object.scale` 存 —— `finish()` 会把所有对象的 scale 统一改成归一化系数，
+存在 scale 上的尺寸会被直接覆盖，于是所有方块退化成等边立方体。
+这个 bug 只在 GLB 里看得见（SVG 按 `parts` 记录的 `size` 投影，反而还是对的），
+表现是渲染图里一块块黑色方盒、设备完全没有形状。
+
+## 硬约束（run.py 会打印 WARN）
+
+1. GLB 30–400KB，三角面 600–8000；`glb` 为 `None` 时不受此限（只出 SVG）。
+2. SVG < 4KB、单 `<path>` < 400 字符、元素 ≤ 60（投影器自动回收）。
+3. Y 轴向上、底面贴地、长边归一化 2.0 —— `finish()` 全包，不要自己缩放。
+4. 材质只用 `kit.PALETTE` 的六个 key；不要加灯光/相机/动画。
+
+## 预览（必须肉眼确认）
+
+```bash
+$B -b --python tools/blender/render.py -- glb/pump/x.glb /tmp/x.png 40 24
+```
+
+`40 24` 是方位角/仰角（度）。看图确认「像那台设备」，不像就改尺寸再跑。
+
+## 命名约定（影响投影密度）
+
+名字里带 `bolt` / `_b` / `fin` 的零件**不进 SVG**（投影会糊），但保留在 GLB。
+螺栓圈、散热筋、垫片请用这些后缀，否则线稿会碎掉。

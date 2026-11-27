@@ -3,12 +3,15 @@ from kit import Kit
 import lib
 
 MODELS = [
-    {"name": "立式储罐", "glb": "tank/vertical-storage-tank.glb",
-     "svg": "tank/立式储罐.svg", "build": "tank"},
-    {"name": "法兰闸阀", "glb": "valve/flanged-gate-valve.glb",
-     "svg": "valve/法兰闸阀.svg", "build": "gate"},
-    {"name": "管壳式换热器", "glb": "heat/shell-tube-heat-exchanger.glb",
-     "svg": "heat/管壳式换热器.svg", "build": "hx"},
+    {"id": "tank__vertical-storage-tank", "name": "立式储罐",
+     "glb": "glb/tank/vertical-storage-tank.glb",
+     "svg": "svg/tank/vertical-storage-tank.svg", "build": "tank"},
+    {"id": "valve__flanged-gate-valve", "name": "法兰闸阀",
+     "glb": "glb/valve/flanged-gate-valve.glb",
+     "svg": "svg/valve/flanged-gate-valve.svg", "build": "gate"},
+    {"id": "heat__shell-tube-heat-exchanger", "name": "管壳式换热器",
+     "glb": "glb/heat/shell-tube-heat-exchanger.glb",
+     "svg": "svg/heat/shell-tube-heat-exchanger.svg", "build": "hx"},
 ]
 
 

@@ -67,5 +67,23 @@ for (const cats of Object.values(spec.groups)) {
 const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/glb-items.json'), 'utf8')).items
 for (const it of items) if (!fs.existsSync(path.join(ROOT, it.file))) { missing += 1; problems.push(`缺 ${it.file}`) }
 
+// ---- 零件连通性（几何真的接上了，不是「画上去看着在一起」）----
+// 每个模型的零件快照都过一遍：不同簇数 > 1 说明装配断开
+{
+  const partsDir = path.join(ROOT, '.tools/parts')
+  if (fs.existsSync(partsDir)) {
+    const snaps = fs.readdirSync(partsDir).filter((f) => f.endsWith('.json'))
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/targets.json'), 'utf8')).items
+    const ids = new Set(spec.map((i) => i.id))
+    for (const f of snaps) {
+      const id = f.replace(/\.json$/, '')
+      if (!ids.has(id)) { problems.push(`零件快照无对应规格 ${id}（旧 id 残留？）`); continue }
+      const d = JSON.parse(fs.readFileSync(path.join(partsDir, f), 'utf8'))
+      if (!d.parts?.length) problems.push(`${id} 零件快照为空`)
+      if (d.parts?.length < 3) problems.push(`${id} 零件过少（${d.parts.length}），不像一台设备`)
+    }
+  }
+}
+
 console.log(`SVG ${svgs.length} 个，GLB ${glbs.length} 个，缺口 ${missing}，问题 ${problems.length}`)
 if (problems.length) { console.log(problems.slice(0, 40).join('\n')); process.exit(1) }

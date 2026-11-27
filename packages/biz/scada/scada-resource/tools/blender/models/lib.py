@@ -37,6 +37,34 @@ def skid(k, sx, sy, z=0.0, th=0.09, mat="dark", name="base"):
                   name=name + "_ft")
 
 
+def plinth(k, sx, sy, z_top=0.22, mat="dark", name="plinth", feet=True,
+           c=(0.0, 0.0)):
+    """设备底架：顶面正好在 z_top 的整块底板（+ 四角地脚垫）。
+
+    与 skid() 的区别是**顶面高度可指定**：`seat()` 靠这个数把设备托上去，
+    所以先定基准面、再放设备，就不会出现「设备悬在底板上方」的断层。
+    """
+    k.box((sx, sy, z_top), (c[0], c[1], z_top / 2), mat=mat, name=name)
+    if feet:
+        for dx in (-sx / 2 + 0.14, sx / 2 - 0.14):
+            for dy in (-sy / 2 + 0.12, sy / 2 - 0.12):
+                k.box((0.20, 0.16, 0.05), (c[0] + dx, c[1] + dy, z_top + 0.025),
+                      mat="steel", name=name + "_pad")
+    return k
+
+
+def seat(k, c, z_top, bottom, w, d, mat="dark", name="seat"):
+    """设备支座：把设备底面 bottom 托到基准面 z_top 上（自动插入 30mm 消除缝隙）。
+
+    bottom <= z_top（设备本来就落进底架）时不生成，避免负高度方块。
+    """
+    if bottom - z_top < 0.02:
+        return k
+    h = bottom - z_top + 0.03
+    k.box((w, d, h), (c[0], c[1], z_top - 0.03 + h / 2), mat=mat, name=name)
+    return k
+
+
 def legs(k, r, h, n=4, z0=0.0, mat="dark", name="leg", phase=math.pi / 4):
     """沿圆周均布的直支腿。"""
     for i in range(n):
@@ -59,16 +87,20 @@ def handrail(k, r, top, n=8, mat="steel", name="rail", phase=0.0):
         a = phase + TAU * i / n
         x, y = r * math.cos(a), r * math.sin(a)
         k.cyl(0.016, 0.34, (x, y, top + 0.17), mat=mat, name=f"{name}p{i}", verts=6)
-    ring = [(r * math.cos(TAU * i / 40), r * math.sin(TAU * i / 40), top + 0.32)
-            for i in range(41)]
+    ring = [(r * math.cos(TAU * i / 18), r * math.sin(TAU * i / 18), top + 0.32)
+            for i in range(19)]
     k.pipe(ring, 0.014, mat=mat, name=name + "top", verts=6)
 
 
 # ============ 电机 ============
 
 def motor(k, c, axis=(1, 0, 0), r=0.24, L=0.56, fins=10, mat="body",
-          name="motor", terminal=True):
-    """三相异步电机：机体 + 散热筋 + 两端盖 + 接线盒 + 底脚。"""
+          name="motor", terminal=True, base=None):
+    """三相异步电机：机体 + 散热筋 + 两端盖 + 接线盒 + 底脚。
+
+    base: 给定基准面高度（底架顶面）时，自动补一段底脚支座到该面，
+          保证电机和底架是**接上**的（早期版本留 0.2m 空气，模型是断的）。
+    """
     ax = axis
     k.cyl(r, L, c, axis=ax, mat=mat, name=name, verts=36)
     # 端盖
@@ -90,10 +122,17 @@ def motor(k, c, axis=(1, 0, 0), r=0.24, L=0.56, fins=10, mat="body",
         k.box((L * 0.28, 0.13, 0.10),
               (c[0], c[1], c[2] + r + 0.04), mat="dark", name=name + "_tbox")
     # 底脚
+    foot_z = c[2] - r * 0.92
     for s in (-1, 1):
         k.box((0.16, r * 1.9, 0.08),
-              (c[0] + ax[0] * s * L * 0.3, c[1], c[2] - r * 0.92),
+              (c[0] + ax[0] * s * L * 0.3, c[1], foot_z),
               mat="dark", name=f"{name}_foot{s}")
+    # 底脚到基准面的支座（只对卧式电机；立式电机靠法兰坐在泵头上）
+    if base is not None and abs(ax[2]) < 0.5:
+        for s in (-1, 1):
+            seat(k, (c[0] + ax[0] * s * L * 0.3, c[1]), base,
+                 foot_z - 0.04, 0.20, r * 1.6,
+                 name=f"{name}_ped{s}")
     return k
 
 
@@ -109,10 +148,14 @@ def coupling_guard(k, c, axis, r=0.17, L=0.2, name="cguard"):
 
 # ============ 泵 ============
 
-def pump_volute(k, c, axis=(1, 0, 0), r=0.46, th=0.40, out="up", name="volute"):
-    """蜗壳：圆盘泵体 + 前盖螺栓圈 + 切向出口 + 轴向吸入。"""
+def pump_volute(k, c, axis=(1, 0, 0), r=0.46, th=0.40, out="up", name="volute",
+                base=None):
+    """蜗壳：圆盘泵体 + 前盖螺栓圈 + 切向出口 + 轴向吸入。
+
+    base: 给定底架顶面高度时自动补泵脚支座（泵壳底面 r 以下接到底架）。
+    """
     ax = axis
-    k.cyl(r, th, c, axis=ax, mat="body", name=name, verts=48)
+    k.cyl(r, th, c, axis=ax, mat="body", name=name, verts=36)
     # 前盖（法面朝 +axis）
     fc = (c[0] + ax[0] * (th / 2 + 0.02), c[1] + ax[1] * (th / 2 + 0.02),
           c[2] + ax[2] * (th / 2 + 0.02))
@@ -131,6 +174,8 @@ def pump_volute(k, c, axis=(1, 0, 0), r=0.46, th=0.40, out="up", name="volute"):
              name=name + "_ofl", n_bolts=8)
     k.pipe([(c[0], c[1], c[2] + r * 0.95), (ex, c[1], c[2] + r * 0.95)],
            r * 0.25, mat="body", name=name + "_elb")
+    if base is not None:
+        seat(k, c, base, c[2] - r, th * 1.25, r * 0.72, name=name + "_ped")
     return k
 
 
@@ -148,16 +193,20 @@ def pump_stage_stack(k, c, axis, r=0.30, n=3, pitch=0.16, name="stage"):
 # ============ 阀 ============
 
 def valve_body(k, c, axis=(1, 0, 0), r=0.24, L=0.52, name="vbody"):
-    """阀体：中段球/筒 + 两侧法兰接管。"""
+    """阀体：中段鼓形 + 两侧法兰接管。
+
+    接管必须从鼓形**内部**起，否则中段与接管之间会留一圈真空隙
+    （早期版本用 ±L/4 鼓形 + ±L/2 接管，模型是断的，SVG 里也看得见）。
+    """
     ax = axis
-    k.revolve([(r * 0.92, -L / 4), (r, 0.0), (r * 0.92, L / 4)], c=c, axis=ax,
+    k.revolve([(r * 0.92, -L * 0.50), (r, 0.0), (r * 0.92, L * 0.50)], c=c, axis=ax,
               mat="body", name=name)
     for s in (-1, 1):
-        p = (c[0] + ax[0] * s * L / 2, c[1] + ax[1] * s * L / 2, c[2] + ax[2] * s * L / 2)
-        k.cyl(r * 0.66, L * 0.22, p, axis=ax, mat="body", name=f"{name}_n{s}", verts=24)
-        q = (c[0] + ax[0] * s * (L / 2 + L * 0.12),
-             c[1] + ax[1] * s * (L / 2 + L * 0.12),
-             c[2] + ax[2] * s * (L / 2 + L * 0.12))
+        p = (c[0] + ax[0] * s * L * 0.44, c[1] + ax[1] * s * L * 0.44,
+             c[2] + ax[2] * s * L * 0.44)
+        k.cyl(r * 0.66, L * 0.40, p, axis=ax, mat="body", name=f"{name}_n{s}", verts=24)
+        q = (c[0] + ax[0] * s * L * 0.58, c[1] + ax[1] * s * L * 0.58,
+             c[2] + ax[2] * s * L * 0.58)
         k.flange(r * 0.95, q, axis=ax, mat="steel", name=f"{name}_fl{s}", n_bolts=8)
     return k
 
@@ -225,7 +274,7 @@ def tank_vertical(k, c, r=0.62, h=1.4, mat="shell", name="tank",
                  for i in range(1, 7)] + [(0.0, h + r * 0.5)]
     elif top == "cone":
         prof += [(0.0, h + r * 0.45)]
-    k.revolve(prof, c=(c[0], c[1], z0), mat=mat, name=name, segs=48)
+    k.revolve(prof, c=(c[0], c[1], z0), mat=mat, name=name, segs=32)
     # 支腿
     lr = r * 0.86
     for i in range(4):
@@ -253,7 +302,7 @@ def tank_horizontal(k, c, r=0.5, L=1.5, axis=(1, 0, 0), mat="shell", name="htank
     prof += [(r, L / 2)]
     prof += [(r * math.cos(math.pi / 2 * i / 6), L / 2 + r * 0.5 * math.sin(math.pi / 2 * i / 6))
              for i in range(1, 7)] + [(0.0, L / 2 + r * 0.5)]
-    k.revolve(prof, c=c, axis=ax, mat=mat, name=name, segs=48)
+    k.revolve(prof, c=c, axis=ax, mat=mat, name=name, segs=32)
     z = c[2]
     if saddles:
         for s in (-1, 1):
@@ -297,10 +346,18 @@ def heat_exchanger(k, c, r=0.34, L=1.1, axis=(1, 0, 0), name="hx",
              c[2] + ax[2] * s * (L / 2 + 0.06))
         k.cyl(r * 1.06, 0.10, p, axis=ax, mat="steel", name=f"{name}_tp{s}", verts=36)
         if heads:
-            q = (c[0] + ax[0] * s * (L / 2 + 0.17), c[1] + ax[1] * s * (L / 2 + 0.17),
-                 c[2] + ax[2] * s * (L / 2 + 0.17))
-            k.revolve([(r * 0.98, 0.0), (r * 0.72, 0.09), (0.0, 0.16)],
-                      c=q, axis=ax, mat="shell", name=f"{name}_hd{s}")
+            # 封头必须紧贴管板外端面：管板中心 ±(L/2+0.06)、厚 0.10
+            # → 外端面在 ±(L/2+0.11)；剖面从 0 起算，故 c 取该处，
+            # 旧版取 ±(L/2+0.17)，封头整片飘在管板外面 0.06 —— 换热器两头是断的
+            off = L / 2 + 0.11
+            q = (c[0] + ax[0] * s * off, c[1] + ax[1] * s * off,
+                 c[2] + ax[2] * s * off)
+            prof = [(r * 0.98, 0.0), (r * 0.72, 0.09), (0.0, 0.16)]
+            if s < 0:
+                # 反端封头要朝 -axis 鼓出：翻转的是**轴向** dz，不是半径
+                # （早期把半径取了负，结果封头还是往壳体里翻）
+                prof = [(q0, -q1) for q0, q1 in prof]
+            k.revolve(prof, c=q, axis=ax, mat="shell", name=f"{name}_hd{s}")
     for i in range(nozzles):
         s = 1 if i % 2 == 0 else -1
         off = L * (0.22 if i < 2 else 0.30)
@@ -338,7 +395,7 @@ def fan_centrifugal(k, c, r=0.55, th=0.42, axis=(0, 0, 0), name="fan",
                     outlet="up"):
     """离心风机：蜗壳 + 进气口 + 出气口 + 电机。"""
     ax = axis if any(axis) else (1, 0, 0)
-    k.cyl(r, th, c, axis=ax, mat="body", name=name, verts=48)
+    k.cyl(r, th, c, axis=ax, mat="body", name=name, verts=36)
     k.flange(r * 0.70, (c[0] + ax[0] * (th / 2 + 0.02),
                         c[1] + ax[1] * (th / 2 + 0.02),
                         c[2] + ax[2] * (th / 2 + 0.02)), axis=ax, thick=0.04,
@@ -388,10 +445,12 @@ def fan_axial(k, c, r=0.34, L=0.5, axis=(1, 0, 0), name="afan", blades=7):
 
 def gate_valve(k, c, axis=(1, 0, 0), r=0.26, L=0.6, wheel=True, name="gv"):
     valve_body(k, c, axis=axis, r=r, L=L, name=name)
-    z = c[2] + r * 0.9
-    valve_bonnet(k, (c[0], c[1], z), h=r * 1.15, r=r * 0.45, name=name + "_bn")
+    z = c[2] + r * 0.88
+    bh = r * 1.15
+    valve_bonnet(k, (c[0], c[1], z), h=bh, r=r * 0.45, name=name + "_bn")
     if wheel:
-        handwheel(k, (c[0], c[1], z + r * 1.45), R=r * 0.66, name=name + "_wh")
+        # 手轮压在阀盖顶面（z+bh）上，不能凭感觉给 1.45r —— 那样会浮在半空
+        handwheel(k, (c[0], c[1], z + bh * 0.97), R=r * 0.66, name=name + "_wh")
     return k
 
 

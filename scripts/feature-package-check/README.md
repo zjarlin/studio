@@ -245,7 +245,7 @@ bash studio/scripts/verify-submodule-pin.sh
 `node_modules` 提供，与别名无关），闭包里出现 `studio/` 前缀的别名就要求加载器。三处边界必须有：
 
 - `--import <值>` 的值本身也是 `.mjs`，当成入口会让「已带加载器」的脚本反判成缺加载器；
-- 注释里的 `import ... from '@page-agent'` 是别名表的说明示例，不是真实引用；
+- 注释里的 `import ... from '<某个浅别名>'` 是别名表的说明示例，不是真实引用（夹具用的是别名表里仍然存在的条目，否则这条断言会退化成恒真）；
 - 字符串里的 `https://` 不能当行注释起点，否则其后的真实 import 被吞掉。
 
 三处都真实误报过，夹具在 `host-scripts.test.mjs`（9 条）。另外：相对 import 解析不到真实文件时

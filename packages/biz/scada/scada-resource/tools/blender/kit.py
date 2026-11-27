@@ -11,7 +11,7 @@ import bmesh
 import json
 import math
 import os
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 TARGET_LONG_EDGE = 2.0
 
@@ -116,9 +116,17 @@ class Kit:
                                      "mat": mat, "name": name}, mat)
 
     def box(self, size, c, rot=(0, 0, 0), mat="dark", name=""):
+        """长方体：尺寸**烘进网格顶点**，不用 object.scale 存。
+
+        这是被坑过的地方：finish() 会把每个对象的 scale 统一设为归一化系数 s，
+        如果长宽高存在 object.scale 上，会被直接覆盖掉 —— 所有方块退化成
+        等边立方体（GLB 里看着像一块块黑方盒，而 SVG 因为按 parts 记录的
+        size 投影所以看起来又是对的，两边就此分叉）。
+        """
         bpy.ops.mesh.primitive_cube_add(size=1.0, location=c, rotation=rot)
         o = bpy.context.active_object
-        o.scale = tuple(size)
+        sx, sy, sz = size
+        o.data.transform(Matrix.Diagonal((sx, sy, sz, 1.0)))
         return self._register(o, {"k": "box", "c": list(c), "size": list(size),
                                  "rot": list(rot), "mat": mat, "name": name}, mat)
 
@@ -139,6 +147,99 @@ class Kit:
         return self._register(o, {"k": "torus", "c": list(c), "axis": list(a),
                                  "R": R, "r": r, "mat": mat, "name": name}, mat)
 
+    def swept(self, pts, r, mat="body", name="sweep", segs=14, cap=True):
+        """沿折线扫掠圆截面 —— 真正的弯管/弯头。
+
+        与「一堆圆柱拼接」不同：相邻截面共享顶点，表面连续、无接缝、
+        壁厚均匀，导出的 GLB 是干净的水密管件。投影时按 2D 偏移带绘制。
+        """
+        P = [Vector(q) for q in pts]
+        # 去掉重复点
+        clean = [P[0]]
+        for q in P[1:]:
+            if (q - clean[-1]).length > 1e-6:
+                clean.append(q)
+        P = clean
+        if len(P) < 2:
+            raise ValueError("swept needs >= 2 points")
+
+        # 每个点的切向 + 平行传输参考系（避免扭转）
+        tans = []
+        for i in range(len(P)):
+            if i == 0:
+                t = P[1] - P[0]
+            elif i == len(P) - 1:
+                t = P[-1] - P[-2]
+            else:
+                t = (P[i + 1] - P[i - 1])
+            tans.append(t.normalized())
+
+        ref = Vector((0, 0, 1))
+        if abs(tans[0].dot(ref)) > 0.95:
+            ref = Vector((1, 0, 0))
+        u = (ref - tans[0] * ref.dot(tans[0])).normalized()
+        frames = []
+        for i, t in enumerate(tans):
+            if i:
+                prev = tans[i - 1]
+                axis = prev.cross(t)
+                if axis.length < 1e-6:
+                    pass
+                else:
+                    axis.normalize()
+                    ang = math.acos(max(-1.0, min(1.0, prev.dot(t))))
+                    u = (u * math.cos(ang) +
+                         axis.cross(u) * math.sin(ang) +
+                         axis * axis.dot(u) * (1 - math.cos(ang)))
+            u = (u - t * u.dot(t)).normalized()
+            v = t.cross(u).normalized()
+            frames.append((u, v))
+
+        me = bpy.data.meshes.new(name or "sweep")
+        bm = bmesh.new()
+        rings = []
+        for (p, (u, v)) in zip(P, frames):
+            rings.append([bm.verts.new(p + (u * math.cos(2 * math.pi * k / segs) +
+                                            v * math.sin(2 * math.pi * k / segs)) * r)
+                          for k in range(segs)])
+        for a, b in zip(rings, rings[1:]):
+            for k in range(segs):
+                k2 = (k + 1) % segs
+                bm.faces.new((a[k], a[k2], b[k2], b[k]))
+        if cap:
+            bm.faces.new(tuple(reversed(rings[0])))
+            bm.faces.new(tuple(rings[-1]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
+        me.calc_loop_triangles()
+        vol = 0.0
+        for tri in me.loop_triangles:
+            v0, v1, v2 = (me.vertices[i].co for i in tri.vertices)
+            vol += v0.dot(v1.cross(v2)) / 6.0
+        if vol < 0:
+            me.flip_normals()
+        o = bpy.data.objects.new(name or "sweep", me)
+        bpy.context.collection.objects.link(o)
+        return self._register(o, {"k": "swept", "pts": [list(q) for q in P],
+                                 "r": r, "mat": mat, "name": name}, mat)
+
+    def elbow(self, start, tangent, normal, bend_r, sweep_deg, r, mat="body",
+              name="elbow", n=16, segs=14):
+        """圆弧弯头：由起点、切向、指向圆心的法向、弯曲半径、扫掠角决定。"""
+        t = Vector(tangent).normalized()
+        nr = Vector(normal).normalized()
+        C = Vector(start) + bend_r * nr
+        pts = []
+        for i in range(n + 1):
+            th = math.radians(sweep_deg) * i / n
+            pts.append(tuple(C + bend_r * (-math.cos(th) * nr + math.sin(th) * t)))
+        self.swept(pts, r, mat=mat, name=name, segs=segs)
+        # 返回末端点与末端切向，供接管/法兰正确对齐
+        th = math.radians(sweep_deg)
+        end_t = (math.sin(th) * nr + math.cos(th) * t).normalized()
+        return (tuple(pts[-1]), tuple(end_t))
+
     def revolve(self, profile, c=(0, 0, 0), mat="body", name="", segs=48,
                 axis=(0, 0, 1)):
         """旋转体：profile = [(r, z), ...]，绕轴旋转 360°。罐体/阀体/锥斗/封头都用它。"""
@@ -156,8 +257,8 @@ class Kit:
         me.calc_loop_triangles()
         vol = 0.0
         for tri in me.loop_triangles:
-            a, b, cc = (me.vertices[i].co for i in tri.vertices)
-            vol += a.dot(b.cross(cc)) / 6.0
+            v0, v1, v2 = (me.vertices[i].co for i in tri.vertices)
+            vol += v0.dot(v1.cross(v2)) / 6.0
         if vol < 0:
             me.flip_normals()
         o = bpy.data.objects.new(name or "rev", me)
@@ -230,7 +331,6 @@ class Kit:
 
     def finish(self, target=TARGET_LONG_EDGE):
         bpy.ops.object.select_all(action="SELECT")
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
         lo, hi = self._bbox()
         dim = hi - lo
         s = target / max(dim.x, dim.y, dim.z, 1e-6)
@@ -261,6 +361,9 @@ class Kit:
                 p["size"] = [v * s for v in p["size"]]
             if "profile" in p:
                 p["profile"] = [[v[0] * s, v[1] * s] for v in p["profile"]]
+            if "pts" in p:      # swept 的中心线同样要跟着归一化
+                p["pts"] = [[(q[0] - cx) * s, (q[1] - cy) * s, (q[2] - z0) * s]
+                            for q in p["pts"]]
         lo2, hi2 = self._bbox()
         self.bbox = {"min": list(lo2), "max": list(hi2)}
         return self

@@ -34,10 +34,10 @@ ctr = (lo + hi) / 2
 radius = max((hi - lo).length / 2, 1e-3)
 
 cam_data = bpy.data.cameras.new("cam")
-cam_data.lens = 62
+cam_data.lens = 50
 cam = bpy.data.objects.new("cam", cam_data)
 sc.collection.objects.link(cam)
-dist = radius * 3.05
+dist = radius * 3.35   # lens 50 时 2.78r 刚好贴边，留一成余量
 a, e = math.radians(azim), math.radians(elev)
 cam.location = ctr + Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e),
                              math.sin(e))) * dist

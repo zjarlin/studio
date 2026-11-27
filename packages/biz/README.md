@@ -22,7 +22,7 @@
 | `scada-3d` | 1 | 文字生成三维：工业场景 DSL 编译与 three.js 视口；「文字生成 3D」页 |
 | `scada-editor` | 0 | 画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、组合图元 |
 | `scada-widgets` | 0 | 图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值组件 |
-| `scada-agent` | 0 | 画布 AI 助手：编辑动作编排成画布工具（模型调用复用宿主 `page-agent`） |
+| `scada-agent` | 0 | 画布 AI 助手：编辑动作编排成画布工具（模型调用复用 `@zjarlin/system-agent-ui/components/page-agent`） |
 | `scada-flow` | 0 | 流程画布：节点式流程的编辑与呈现 |
 | `scada-fbd` | 0 | 功能块图：块模型求值引擎、连线呈现与插件定义 |
 | `scada-cad` | 0 | CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 |

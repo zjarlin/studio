@@ -1,10 +1,10 @@
 import { ChatDotRound } from '@element-plus/icons-vue'
 import type { Context } from '@deepseek-ai/cordis'
-import {
-  createPageAgentRegistry,
-  PAGE_AGENT_REGISTRY,
-  PageAgent
-} from '../components/page-agent/index.ts'
+// `PageAgent` 走公开入口；注册表与 token 是**包内实现**，`./components/page-agent` 有意不导出它们
+// （那是给宿主看的门面）。布局插件是同一个包内的兄弟模块，所以直接引 registry.ts —— 从 index.ts
+// 取会变成 [MISSING_EXPORT]，而 tsc 看不出来（rollup 的静态导出校验比 TS 严格）。
+import { PageAgent } from '../components/page-agent/index.ts'
+import { createPageAgentRegistry, PAGE_AGENT_REGISTRY } from '../components/page-agent/registry.ts'
 import { LayoutHeaderAgentContribution, type LayoutPlugin } from '@zjarlin/layout'
 
 /**

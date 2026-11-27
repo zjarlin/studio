@@ -22,7 +22,7 @@
 | `shell/MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏（底栏需页面声明 `mobileFooter: true`）；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
-| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮，页面助手传 `ChatDotRound`） |
+| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
 | `ShellFooter.vue` | 页脚：`footer · © 年份 站点名` |
 | `useShellLayout.ts` | 折叠 / 移动端抽屉 / 全屏状态与三个监听器（组件不各自 addEventListener） |
 | `TagsView.vue` | 页签条（独立的 DOM 结构与滚动逻辑，保持单独文件） |
@@ -51,7 +51,7 @@
 ## 自动装配
 
 布局扩展点**就是容器里的多绑定 token**，没有第二个注册表对象。每个槽位是一个抽象类
-（`extensions.ts` 的 `LayoutHeaderContribution` / `SettingsTabContribution` …），继承
+（`extensions.ts` 的 `LayoutHeaderContribution` / `LayoutHeaderAgentContribution` / `SettingsTabContribution` …），继承
 `@zjarlin/cordis-ext` 的 `Contribution`：
 
 | 环节 | 写法 |
@@ -224,6 +224,23 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 ```
 
 也可以在路由 `meta.cacheQuery` 里声明（优先级更高）。默认不声明 = query 完全不参与缓存身份。路由名同样参与 key，且 `not-found` / `login` 不入缓存 —— 菜单路由是异步装配的，首帧可能先命中兜底路由，与真实页面同 path。
+
+## 顶栏页面助手槽位
+
+`LayoutHeaderAgentContribution` 是本包**唯一一个不按 `order` 排队、只渲染第一条**的槽位，位置固定在头像左侧。
+
+它当初从 `LayoutHeaderContribution` 里单列出来，是因为两处规格不同：
+
+1. **位置是规格**：`设置 → 助手 → 头像` 的顺序有几何断言（`ui/scripts/menu-admin.e2e.mjs`），混进普通贡献列表会随他人的 `order` 漂移；
+2. **需要页面事实**：助手要 `scopeKey` / `identityKey` / `pageTitle` / `context`，只有壳算得出来，壳把算好的值透传。
+
+**实现方是 `system-agent`（`system`），不是本包。** 本包在 `common`，`common` 不得反向依赖 `system` ——
+所以壳只声明「这里有一个槽」，由 `system-agent` 的 `./layout-plugin` 通过
+`ctx.di.contribute(LayoutHeaderAgentContribution, contribution)` 填进来，连图标都由贡献方给（`icon`）。
+未安装时 `useAll` 为空，顶栏少一个图标，其余功能不受影响。
+
+同理，助手读的**注册表**（页面用 `usePageAgent` 注册工具的那个）也由那条布局插件
+`bindInstance` 进容器，不由壳 `provide` —— 壳不该知道页面助手的存在。
 
 ## 顶栏租户切换器
 

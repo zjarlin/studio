@@ -1,6 +1,9 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**（65 个里的 25 个）额外带一个 `pages.ts`，其余 40 个是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**额外带一个 `pages.ts`，其余是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+
+> 这里不写死包的总数：那种数字每次拆分就过期一次，而没有任何门禁会拦住它（真实的页面包数量由
+> `feature-package-check` 自己数，本次实测 26 个）。要数字就读门禁输出，不要读这段散文。
 
 约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit` 与 `common/tree-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
 
@@ -32,7 +35,6 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/online-openapi-ui` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
 | `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`frontend/index.ts`） | — | — |
 | `@zjarlin/runtime-crud-ui` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
-| `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
 | `@zjarlin/http` | `common/infra-ui/http` | 请求层的三件事合在一个包：端口契约（`HOST_REQUEST_CLIENT` / `HOST_NETWORK_FETCH`）、axios 策略实现（`./client`）、请求配置面板（`./AxiosConfigPanel.vue`） | `.`、`./contract`、`./client`、`./service`、`./config`、`./error-code`、`./model`、`./messages`、`./AxiosConfigPanel.vue` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
@@ -56,7 +58,8 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/system-oauth2-ui` | `system/system-oauth2` | OAuth2 客户端/令牌、第三方登录绑定 | `@ui-kit/system-services/system/{oauth2,social}/*` | — | ✅ |
 | `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
 | `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | `@ui-kit/system-services/system/area` | — | ✅ |
-| `@zjarlin/system-agent-ui` | `system/system-agent` | 模型配置页；另可复用 `components/ai-agent-chat` 聊天面板 | `@ui-kit/system-services/system/llm` | — | ✅ |
+| `@zjarlin/system-agent-ui` | `system/system-agent` | **平台 AI 能力的唯一归属**：`components/page-agent` 通用页面助手（两种 OpenAI 协议 + 白名单工具，顶栏入口由本包 `./layout-plugin` 贡献）× `components/ai-agent-chat` 系统域业务聊天面板 | 自身协议实现；`@ui-kit/system-services` | ✅ | — |
+| `@zjarlin/system-llm-ui` | `system/system-llm` | 模型服务商与提示词配置页（`/system/llm/config`）；端点尚未迁移，**未装进宿主** | `@ui-kit/system-services/system/llm` | — | ✅ |
 
 ### biz —— 业务域
 
@@ -75,7 +78,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/scada-fbd` | `biz/scada-fbd` | 组态功能块图：块模型求值引擎、连线呈现与插件定义 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel` | ✅ | — |
 | `@zjarlin/scada-cad` | `biz/scada-cad` | 组态 CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 | `@zjarlin/scada-kernel` | ✅ | — |
 | `@zjarlin/scada-editor` | `biz/scada-editor` | 组态画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、组合图元 | `@zjarlin/scada-symbols`、`@zjarlin/scada-fbd`、`@zjarlin/scada-widgets`、`@zjarlin/scada-agent`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/ui-kit` | ✅ | — |
-| `@zjarlin/scada-agent` | `biz/scada-agent` | 组态画布 AI 助手：编辑动作编排成画布工具（模型调用复用 `page-agent`） | `@zjarlin/scada-3d`、`@zjarlin/scada-cad`、`@zjarlin/scada-kernel`、`@zjarlin/page-agent` | ✅ | — |
+| `@zjarlin/scada-agent` | `biz/scada-agent` | 组态画布 AI 助手：编辑动作编排成画布工具（模型调用复用页面助手） | `@zjarlin/scada-3d`、`@zjarlin/scada-cad`、`@zjarlin/scada-kernel`、`@zjarlin/system-agent-ui` | ✅ | — |
 | `@zjarlin/scada-3d` | `biz/scada-3d` | 组态文字生成三维：工业场景 DSL 编译与 three.js 视口 +「文字生成 3D」页 | `@zjarlin/scada-host`、`@zjarlin/scada-kernel` | ✅ | ✅ |
 | `@zjarlin/scada-flow` | `biz/scada-flow` | 组态流程画布：节点式流程的编辑与呈现 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel` | ✅ | — |
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 组态运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域 +「首页」「个人中心」「已发布页面」 | `@zjarlin/scada-editor`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | ✅ |
@@ -99,8 +102,8 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除已归入 ui-kit 的系统客户端外的 12 个 |
-| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`http` |
+| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
+| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 | **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
@@ -154,7 +157,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 `pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：
 
-- 25 个页面包里 23 个统一写 `./frontend/views/**/*.{vue,tsx}`；
+- 页面包里绝大多数统一写 `./frontend/views/**/*.{vue,tsx}`；
 - 两处例外：`system-user` 只 glob `./frontend/views/system/**/index.vue`（`frontend/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./frontend/views/**/*.vue`（没有 tsx 页面）。
 
 组件路径与后端菜单 `component` 字段一一对应。
