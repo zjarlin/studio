@@ -306,6 +306,80 @@ export class ScadaAssetRepository {
   }
 
   /**
+   * 一条接口资产的**内容**（`GET /apis/{code}`；Kotlin `apiContent()`，`ScadaAssetStore.kt:807`）。
+   *
+   * 与 {@link assetsOf} 的差别只有三处，每一处都是那条端点的语义：
+   *
+   * 1. **只投影 `content`**：运行态轮询每个绑定了接口的图元都会打这条端点，返回
+   *    一份图纸大小的响应会让画布每秒多几百 KB 的白流量。Kotlin 那句 SQL 也只有
+   *    `SELECT content`。
+   * 2. **`kind='API'` + `deleted=0`**：接口是「当前租户的活资产」，归档行不能靠
+   *    这条端点复活；图元/画面即使 code 相同也不该被当成接口返回。
+   * 3. **找不到回 `null`**，由 service 翻成那一句 404。仓库不抛业务错误（与
+   *    `archivedAssetOf` 同一处置）：一句 404 的文案属于协议，属于 service。
+   *
+   * 不加聚合锁 —— Kotlin 那里就是 `database.transaction { rows(...) }`，没有
+   * `lockAggregate`；这条端点会被反复轮询，加锁会把一次纯读变成排队。
+   */
+  async apiContentOf(
+    session: AssetSession,
+    tenantId: number,
+    code: string,
+  ): Promise<Record<string, unknown> | null> {
+    const rows = await this.db
+      .queriesIn<{ readonly content?: unknown }>(session.session, ASSET_MODEL, ['content'])
+      .list({
+        filters: [
+          { kind: 'equals', property: 'tenantId', value: tenantId },
+          { kind: 'equals', property: 'kind', value: 'API' },
+          { kind: 'equals', property: 'code', value: code },
+          { kind: 'equals', property: 'deleted', value: 0 },
+        ],
+      })
+    const row = rows[0]
+    if (row === undefined) return null
+    return objectOf(row.content)
+  }
+
+  /**
+   * 本租户**已占用**的接口标识与名称（`POST /default-apis` 的判据）。
+   *
+   * 两个刻意的选择：
+   *
+   * 1. **不过滤 `deleted`**：Kotlin 那一句是
+   *    `SELECT code,name FROM iot_scada_asset WHERE tenant_id=? AND kind='API'`
+   *    —— 回收站里的接口也算「占用」。少了这一条，一次初始化就会把用户特意归档的
+   *    内置声明**复活**成新行，而用户以为它已经被删掉了。
+   * 2. **`code` 与 `name` 两个集合分别判**：Kotlin 用
+   *    `asset.code !in occupiedCodes && asset.name !in occupiedNames`，两个集合
+   *    不交叉。改成「成对判」会让 `code` 相同但 `name` 不同的一条被重复插入
+   *    （接口没有唯一索引兜底，于是库里真会出现两条同 code 的活行）。
+   *
+   * 只投影两列且不排序：调用方把它们装进两个 `Set`，序不参与任何判定。
+   */
+  async occupiedApisOf(
+    session: AssetSession,
+    tenantId: number,
+  ): Promise<{ readonly codes: ReadonlySet<string>; readonly names: ReadonlySet<string> }> {
+    const rows = await this.db
+      .queriesIn<{ readonly code?: unknown; readonly name?: unknown }>(
+        session.session,
+        ASSET_MODEL,
+        ['code', 'name'],
+      )
+      .list({
+        filters: [
+          { kind: 'equals', property: 'tenantId', value: tenantId },
+          { kind: 'equals', property: 'kind', value: 'API' },
+        ],
+      })
+    return {
+      codes: new Set(rows.map((row) => textOf(row.code))),
+      names: new Set(rows.map((row) => textOf(row.name))),
+    }
+  }
+
+  /**
    * 全局图元目录（`kind='SYMBOL' AND deleted=0 ORDER BY name,id`）。
    *
    * 同标识重复 → 409。这道判定不是防呆：`uk_iot_scada_global_symbol_code` 是

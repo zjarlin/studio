@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 二十五条已实现端点与它们用到的实体、仓库、服务：
+ * 二十九条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -17,11 +17,13 @@
  * | `GET /symbols/archived`、`GET /symbols/changes`、`GET /symbols/changes/{changeId}` | `ScadaAssetService`（`symbolsOnly` 分支） |
  * | `PUT /symbols`、`POST /symbols/delete`、`POST /symbols/restore` | `ScadaAssetService`（图元写侧） |
  * | `GET /flows`、`GET /flows/{code}`（流程面板的列表与打开） | `ScadaAssetService` |
+ * | `GET /apis/{code}`（接口声明的裸 `content`） | `ScadaAssetService`（校验在 `asset-validation.ts` 的 `validateApiResource`） |
+ * | `POST /default-apis`（补齐九条内置接口声明，幂等） | `ScadaAssetService`（内置表是同文件的 `DEFAULT_SCADA_PAGE_APIS`） |
  * | `GET /variable-table`、`GET /function-table`（点表导出） | `ScadaAssetService`（拼表在 `asset-table.ts`） |
  * | `POST /variable-table`、`POST /function-table`（点表校验） | `ScadaAssetService`（计划在 `asset-variable-table.ts` / `asset-function-table.ts`） |
  * | `PUT /variable-table`、`PUT /function-table`（点表保存） | `ScadaAssetService`（共用 `saveTable`，引用完整性走 `asset-guard.ts`） |
  *
- * 其余 17 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 其余 14 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
  * 它们分成两族：发布写侧（`POST /pages`、`POST /pages/{code}/rollback`）需要
  * 「发布不可变 + 聚合修订」的完整不变量；资产库写侧（`/drawings`、`/resource`、
  * `/restore-resource`、`/symbols/bundle`、流程执行……）各自还有一份资产协议校验
@@ -52,6 +54,15 @@
  * 的 `analyzeAssetGraph()` —— **浏览器运行期用的同一个文件**。Kotlin 那边要靠起一个
  * Node 子进程 + 序列化才能用上它，所以它写了「桥接失败就退化成环路检测」那一套；
  * 这里没有桥，也就没有那一整类退化（见 `asset-guard.ts` 的文件头）。
+ *
+ * 为什么接口两条能成一组：它们共用「接口是**本租户**的活资产」这一句话 ——
+ * `GET` 只投影 `content` 且带 `deleted=0`，`POST` 只新增（`code` 或 `name` 任一已
+ * 占用就跳过，占用集**含回收站**）。九条内置声明的形状校验只有一支
+ * （`validateApiResource` → `@zjarlin/scada-evaluator` 的 `validateApiContent`，
+ * 也就是运行态沙箱用的同一份判据），所以这一组不需要动画面校验器、不需要读引用图、
+ * 也不需要判设备归属。它们最高优先：`scada-asset-cache.ts#loadScadaAssets()`
+ * 在第一次加载资产库之前就打 `/default-apis`，这条 404 会让整个组态工作台的
+ * 资产库打不开。
  *
  * 为什么流程两条能单独先落：它们是纯读（Kotlin `database.transaction { readState(...) }`，
  * 没有 `lockAggregate`、不写状态行），判据只有 `authorize()` 的读那一半 —— 要租户、

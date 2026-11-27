@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
- * 删除资产一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 + 图元写侧三条 + 流程两条 +
- * 点表六条）。
+ * 删除资产一条 + 画面整批保存一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 +
+ * 图元写侧三条 + 接口两条 + 流程两条 + 点表六条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -42,13 +42,15 @@
  * | `POST /symbols/restore` | `POST /symbols/restore` | 实现（图元恢复） |
  * | `GET /flows` | `GET /flows` | 实现（流程列表，`content` 不进列表） |
  * | `GET /flows/{code}` | `GET /flows/:code` | 实现（单个流程，含文档正文） |
+ * | `GET /apis/{code}` | `GET /apis/:code` | 实现（接口声明内容，只回裸 `content`） |
+ * | `POST /default-apis` | `POST /default-apis` | 实现（补齐九条内置接口声明，幂等） |
  * | `GET /variable-table` | `GET /variable-table` | 实现（变量点表导出，26 列 TSV） |
  * | `GET /function-table` | `GET /function-table` | 实现（函数点表导出，6 列 TSV） |
  * | `POST /variable-table` | `POST /variable-table` | 实现（点表校验：只回计划，不写库） |
  * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
  * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
  * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
- * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -142,6 +144,15 @@ const SYMBOL_CHANGE_ID_SEGMENT = 5
 const FLOW_CODE_SEGMENT = 4
 
 /**
+ * `GET /apis/{code}` 里接口标识的段号（索引 4）。
+ *
+ * `/iot/scada-asset/apis/{code}` → `['', 'iot', 'scada-asset', 'apis', '{code}']`。
+ * 四个常量同号是四条路径前层数一样的结果，**不能合并**：含义不同，
+ * 任何一条加一层就会静默取到字面量（`'apis'`）而不是标识。
+ */
+const API_CODE_SEGMENT = 4
+
+/**
  * 请求路径的某一段，已百分号解码；解不开保留原文。
  *
  * 段号是**去掉 routeKey 后**的（`/iot/scada-asset/pages/home_overview` → 段 2 是
@@ -188,8 +199,9 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 二十六条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/回收站三条、
-   * 变更历史两条、图元读侧四条、图元写侧三条、流程两条、点表六条）。
+   * 二十九条已实现端点的路由树（发布页三条、运行态三条、资产库状态/删除/画面保存/
+   * 回收站四条、变更历史两条、图元读侧四条、图元写侧三条、接口两条、流程两条、
+   * 点表六条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -442,6 +454,28 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreSymbol(context, restoreInputOf(body))
+          })
+          // 接口资产：取一条接口声明的内容 + 补齐九条内置声明。
+          //
+          // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），**不要求工程
+          // 权限**：接口是画面运行态要用的东西（普通查看者打开一张绑了接口的画面就得
+          // 能读到它），而 `/default-apis` 是受控的系统初始化 —— 首页第一次打开时
+          // 前端就会打它，普通查看者拿不到等于资产库加载不出来。它的「只能新增、
+          // 不能覆盖、不能恢复」三条判据在 service 里。
+          //
+          // `GET` 返回**裸 content**（不是 `{ content }`）：调用方
+          // `project-assets/api-polling.ts` 拿到响应就地读 `content.transport` /
+          // `content.url`，Kotlin 那句 SQL 也只 `SELECT content`。
+          //
+          // `{code}` 不在这里校验形状（与 `/flows/:code` 同处置）：不符合标识规则的
+          // code 就是「查不到」，回 404 `接口不存在或无权访问` 而不是 400。
+          .get('/apis/:code', ({ request, context }) => {
+            requirePrincipalOf(context)
+            return this.assets.apiContent(context, segmentOf(request, API_CODE_SEGMENT))
+          })
+          .post('/default-apis', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.ensureDefaultApis(context)
           })
           // 流程面板的列表与打开。
           //
@@ -889,9 +923,8 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'POST', path: `${ROUTE_KEY}/preview` },
   { method: 'POST', path: `${ROUTE_KEY}/control-preview` },
   { method: 'POST', path: `${ROUTE_KEY}/actions` },
-  // 接口资产。
-  { method: 'GET', path: `${ROUTE_KEY}/apis/:code` },
-  { method: 'POST', path: `${ROUTE_KEY}/default-apis` },
+  // 接口资产：`GET /apis/{code}` 与 `POST /default-apis` 都已实现（见上面的路由树），
+  // 所以不在这张表里。
   // 点表（变量/函数）：四条**全部实现**（`GET` 导出两条、`POST` 校验两条、`PUT` 保存两条），
   // 所以这张表里一条都不剩。
   // 流程。

@@ -3,6 +3,7 @@ import { isPlatformError, platformError } from '@zjarlin/platform-http/shared'
 import {
   deepEqual,
   normalizedSnapshot,
+  validateApiResource,
   validateSymbolSnapshot,
 } from '../backend/asset-validation.ts'
 
@@ -213,5 +214,64 @@ describe('validateSymbolSnapshot：异步遍历的次序', () => {
         kind: 'validation',
         message: '画面引用了不存在或不属于当前租户的图库图元：custom_b',
       })
+  })
+})
+
+/**
+ * 接口内容校验（`validateResource("API", …)` 那一支）。
+ *
+ * 判据本身不在这里实现 —— 它来自 `@zjarlin/scada-evaluator/assets.mjs` 的
+ * `validateApiContent()`（运行态沙箱用的同一份文件）。本包只负责把它的裸
+ * `Error` 翻成 `platformError('validation', …)`，所以这里验的是**这层翻译**：
+ *
+ * 1. `kind` 必须是 `validation`（翻错了会变成 500 或「未知错误」）；
+ * 2. 文案**原样透传**（前端按字符串分支，改一个字就是改协议）；
+ * 3. 合法内容不抛（九条内置声明就是这一条的端到端证据，见 `api-asset.test.ts`）。
+ */
+describe('validateApiResource：裸 Error → 平台 400', () => {
+  test('缺 method → 400，文案与沙箱一致', () => {
+    let thrown: unknown = null
+    try {
+      validateApiResource({ url: '/x' })
+    } catch (error) {
+      thrown = error
+    }
+    expect(isPlatformError(thrown)).toBe(true)
+    expect((thrown as { kind?: string }).kind).toBe('validation')
+    expect((thrown as Error).message).toBe('接口方法只支持 GET、POST、PUT、PATCH、DELETE 或 HEAD')
+  })
+
+  test('宿主相对路径不接受带协议头的地址', () => {
+    let thrown: unknown = null
+    try {
+      validateApiResource({ transport: 'host', method: 'GET', url: 'https://example.com/x' })
+    } catch (error) {
+      thrown = error
+    }
+    expect(isPlatformError(thrown)).toBe(true)
+    expect((thrown as Error).message).toBe('宿主接口必须使用安全的根相对路径')
+  })
+
+  test('多出未支持的字段也被拒（不是「忽略未知字段」）', () => {
+    let thrown: unknown = null
+    try {
+      validateApiResource({ method: 'GET', url: '/x', extra: 1 })
+    } catch (error) {
+      thrown = error
+    }
+    expect((thrown as Error).message).toBe('接口内容包含未支持字段')
+  })
+
+  test('九条内置声明的形状全部通过（含 multipart 上传那一条）', () => {
+    // 这里只断「不抛」：逐字内容与落库字节在 `api-asset.test.ts` 里对。
+    for (const content of [
+      { transport: 'host', method: 'GET', url: '/iot/scada-asset/pages/{{code}}', params: '{{params}}' },
+      { transport: 'host', method: 'POST', url: '/iot/scada-asset/pages', data: '{{data}}' },
+      { transport: 'host', method: 'POST', url: '/infra/file/upload', requestType: 'multipart' },
+      { transport: 'host', method: 'PUT', url: '/system/user/profile/update', data: '{{data}}' },
+      { method: 'GET', url: 'https://example.com/a' },
+    ]) {
+      expect(() => validateApiResource(content)).not.toThrow()
+    }
   })
 })

@@ -1343,3 +1343,102 @@ describe('GET /history：五个必填参数与两种解析器', () => {
     expect(page.total).toBe(0)
   })
 })
+
+/**
+ * 发一条**指定方法**的路由请求（`POST /default-apis` 用）。
+ *
+ * `getOn()` 只能发 GET（`new Request(url)` 的默认方法），而这条端点是 `POST`。
+ * 不把 `getOn()` 改成收一个方法参数：那三节 `GET` 用例里「验的是哪条端点」
+ * 全靠调用点的字面路径读出来，多一个参数会让它们全变成「传对了吗」的审查。
+ */
+async function sendOn(
+  controller: ScadaAssetController,
+  method: string,
+  pathAfterKey: string,
+  permissions: readonly string[] = ['scada:engineering:access'],
+): Promise<unknown> {
+  const path = `/iot/scada-asset${pathAfterKey}`
+  return controller.routeApp.handle({
+    request: new Request(`http://route.test${path}`, { method }),
+    path,
+    query: new URLSearchParams(),
+    context: { principal: principal({ userId: 7, tenantId: TENANT, permissions }) } as never,
+  })
+}
+
+/**
+ * 接口资产两条端点的**路由层**判据。
+ *
+ * 与 `api-asset.test.ts` 分工：那边直接调 service（验判定面），这里走
+ * `routeApp.handle()`（验「处理器收到什么、抛了什么」）。三条只在路由层存在的
+ * 行为，全是用户可见的契约：
+ *
+ * 1. 两条都 `requirePrincipalOf` —— 匿名拿到 401 而不是业务错误（反过来的话，
+ *    外部能靠 401/404 的差别把「这条端点存在吗」探出来）；
+ * 2. `/apis/:code` 的 `{code}` **不校验形状**：一个不符合标识规则的 code 就是
+ *    「查不到」，一路走到 service 回 404 `接口不存在或无权访问`，**不是**路由层 400。
+ *    （与 `/pages/:code` 相反 —— 那条的 `PAGE_CODE_PATTERN` 判 400。）
+ * 3. 段号取对了：写错成 3 会拿到字面量 `'apis'`，症状是每条请求都 404。
+ */
+describe('GET /apis/:code 与 POST /default-apis：路由层', () => {
+  test('匿名 → 401 `未登录或令牌已失效`（两条都是）', async () => {
+    const { controller } = await harness()
+    for (const [method, pathAfterKey] of [
+      ['GET', '/apis/scada_page_read'],
+      ['POST', '/default-apis'],
+    ] as const) {
+      const path = `/iot/scada-asset${pathAfterKey}`
+      const caught = await controller.routeApp
+        .handle({
+          request: new Request(`http://route.test${path}`, { method }),
+          path,
+          query: new URLSearchParams(),
+          context: {} as never,
+        })
+        .catch((error: unknown) => error)
+      expect(isPlatformError(caught)).toBe(true)
+      expect((caught as { kind?: string }).kind).toBe('authentication')
+      expect((caught as Error).message).toBe('未登录或令牌已失效')
+    }
+  })
+
+  test('标识形状不合法也走 service：回 404 而不是路由层 400', async () => {
+    const { controller } = await harness()
+    // 五种都不符合 `[A-Za-z_][A-Za-z0-9_]{0,79}`：点、空格、连字符、大写开头的
+    // 中文、以及空段。Ktor 那边也不校验形状（`store.apiContent(code)` 直接查）。
+    for (const code of ['a.b', 'has%20space', 'has-hyphen', '%E4%B8%AD%E6%96%87', 'x'.repeat(81)]) {
+      expect(await failureOf(getOn(controller, `/apis/${code}`)))
+        .toEqual({ kind: 'notFound', message: '接口不存在或无权访问' })
+    }
+  })
+
+  test('段号取对：`/apis/<code>` 里的 code 就是第 4 段（不是字面量 `apis`）', async () => {
+    const { db, controller } = await harness()
+    await insertAsset(db, {
+      id: '681511170000000901', tenantId: TENANT, code: 'page_api_probe', name: '探针',
+      kind: 'API', content: { transport: 'host', method: 'GET', url: '/system/user/profile/get' },
+    })
+    // 走路由拿到的是那条接口的 content —— 段号写错时这里会 404（取到 `'apis'`）。
+    expect(await getOn(controller, '/apis/page_api_probe'))
+      .toEqual({ transport: 'host', method: 'GET', url: '/system/user/profile/get' })
+  })
+
+  test('普通查看者能读、也能初始化（两条都只要租户，不要工程权限）', async () => {
+    const { controller } = await harness()
+    const state = await sendOn(controller, 'POST', '/default-apis', []) as {
+      assets: readonly { kind: string }[]
+      revision: string
+    }
+    expect(state.assets.filter((asset) => asset.kind === 'API')).toHaveLength(9)
+    expect(state.revision).toBe('1')
+    // 初始化之后再读一条：走的是同一份库，`apiContent` 的 404 判据与
+    // `ensureDefaultApis` 的写入在同一个租户上下文里闭合。
+    expect(await getOn(controller, '/apis/scada_page_read', '', []))
+      .toEqual({
+        transport: 'host',
+        method: 'GET',
+        url: '/iot/scada-asset/pages/{{code}}',
+        params: '{{params}}',
+      })
+  })
+})

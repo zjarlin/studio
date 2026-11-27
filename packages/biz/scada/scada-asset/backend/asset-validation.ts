@@ -47,6 +47,7 @@
  *    （Jackson 默认不转义）、`1.0` 与 `1`、`1e21` 的科学计数。台账已有条目。
  */
 import { platformError } from '@zjarlin/platform-http/shared'
+import { validateApiContent } from '@zjarlin/scada-evaluator/assets.mjs'
 import {
   type DrawingActionReference,
   drawingApis,
@@ -249,6 +250,46 @@ export function validateSize(content: Content): void {
 export function requireWritableSymbolCode(code: string): void {
   if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
     throw platformError('validation', '内置图库图元只读，请复制为项目图元后再修改')
+  }
+}
+
+/**
+ * 接口资产内容的校验（`validateResource("API", content)`）。
+ *
+ * ## 为什么是「薄封装」而不是第四份实现
+ *
+ * Kotlin 侧这一支只有三行：`validateApiContent(content) = OnlineOpenApiContent.validate(content)`
+ * —— 判据只有**一份实现**。TS 侧同一份判据在仓里有两个落地：
+ *
+ * | 位置 | 谁用 | 形态 |
+ * | --- | --- | --- |
+ * | `common/components/online-openapi/frontend/api-content.mjs` | 浏览器保存前 + JVM `OnlineOpenApiContent` 的对照 | Vue 组件包（`peerDependencies: element-plus / vue`） |
+ * | `biz/scada/scada-evaluator/assets.mjs` | scada 运行态沙箱（独立分发的 JS 资源，不能 import 别的包） | 零依赖纯 JS |
+ *
+ * 两份之间有逐条对拍（`online-openapi/test/api-content.test.mjs` 比对「接受/拒绝 +
+ * 错误文案」）。后端这里选 `scada-evaluator` 那一份，两条理由：
+ *
+ * 1. **依赖已经在了**：`asset-guard.ts` 的引用完整性走的就是这个包的
+ *    `analyzeAssetGraph()` —— 后端不因为这一条判定多引一个 Vue 组件包；
+ * 2. **它就是运行期用的那一份**：接口内容存进去之后由 `scada-host` 的沙箱执行，
+ *    保存判定与执行判定共用同一个文件，「存得进去但跑不起来」这一类缺口不存在。
+ *
+ * 唯一要做的翻译是 `Error → platformError('validation', message)`：那两份实现都
+ * 抛裸 `Error`（它们同时给浏览器与沙箱用，不该依赖平台错误类型），而本包的协议层
+ * 只认 `platformError` 的 `kind`。**文案原样透传** —— 前端按字符串分支。
+ *
+ * ## 一处已知的文案差异（已记账）
+ *
+ * 宿主 multipart / blob 那几句两份实现措辞不同（`scada-evaluator` 写「宿主文件上传
+ * 只支持 POST、JSON响应且不能配置data模板」，`online-openapi` 更短）。九条内置默认
+ * 接口全都走 `host` 分支但不触发这两句（它们分别是 `requestType: 'multipart'` 与
+ * 普通 GET/POST），所以本轮的判定结果与 JVM 逐条相同。
+ */
+export function validateApiResource(content: Content): void {
+  try {
+    validateApiContent(content)
+  } catch (error) {
+    throw platformError('validation', error instanceof Error ? error.message : String(error))
   }
 }
 

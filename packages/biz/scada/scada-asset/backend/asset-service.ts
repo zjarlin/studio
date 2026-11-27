@@ -106,6 +106,7 @@ import {
   isRecord,
   normalizedSnapshot,
   requireWritableSymbolCode,
+  validateApiResource,
   validateDrawingReferences,
   validateHeader,
   validateSize,
@@ -144,6 +145,122 @@ const SYMBOL_MAXIMUM = 1000
  * 资产连同内容一次性交出去，500 是这个形状还能被浏览器吃下的数量级。
  */
 const SCREEN_MAXIMUM = 500
+
+/**
+ * 一个租户最多保存多少个接口资产（Kotlin `ensureDefaultApis()` 的配额判据）。
+ *
+ * 与 {@link SCREEN_MAXIMUM} 同量级但不是同一个数：接口是「运行态每个绑定了接口的
+ * 图元都会轮询」的东西，500 条 × 15 s 的超时已经能把一个工控机打满。
+ */
+const API_MAXIMUM = 500
+
+/**
+ * 首页要用的九条内置接口声明（Kotlin `DEFAULT_SCADA_PAGE_APIS`，`ScadaAssetStore.kt:1290`）。
+ *
+ * 逐字抄自 Kotlin，包括**键序**：`content` 会原样落库成为 `iot_scada_asset.content`
+ * 的 JSON 文本，而变更历史的 `digest` 是对那份字节算的 —— 键序变了摘要就变了，
+ * 「同一条内置接口在 JVM 与 TS 上算不算同一版」会得到一个假的差异。
+ *
+ * 九条都是 `transport: 'host'`（走宿主注入的请求通道，不打外网）：四条是本组态
+ * 自己的发布页读/写，五条是个人资料与权限这一组平台接口。前端
+ * `asset-client.ts#ensureDefaultScadaApis()` 在第一次加载资产库之前打一次
+ * `POST /default-apis` 把它们补齐，否则首页的「读取发布页面」这类绑定在空租户上
+ * 全部是悬空引用。
+ */
+const DEFAULT_SCADA_PAGE_APIS: readonly {
+  readonly code: string
+  readonly name: string
+  readonly content: Record<string, unknown>
+}[] = [
+  {
+    code: 'scada_page_read',
+    name: '读取发布页面',
+    content: {
+      transport: 'host',
+      method: 'GET',
+      url: '/iot/scada-asset/pages/{{code}}',
+      params: '{{params}}',
+    },
+  },
+  {
+    code: 'scada_page_history',
+    name: '读取发布历史',
+    content: {
+      transport: 'host',
+      method: 'GET',
+      url: '/iot/scada-asset/pages/{{code}}/history',
+      params: '{{params}}',
+    },
+  },
+  {
+    code: 'scada_page_publish',
+    name: '发布页面',
+    content: {
+      transport: 'host',
+      method: 'POST',
+      url: '/iot/scada-asset/pages',
+      data: '{{data}}',
+    },
+  },
+  {
+    code: 'scada_page_rollback',
+    name: '回滚发布页面',
+    content: {
+      transport: 'host',
+      method: 'POST',
+      url: '/iot/scada-asset/pages/{{code}}/rollback',
+      data: '{{data}}',
+    },
+  },
+  {
+    code: 'page_api_7d99c3fec2169696c7e3',
+    name: '读取个人资料',
+    content: {
+      transport: 'host',
+      method: 'GET',
+      url: '/system/user/profile/get',
+    },
+  },
+  {
+    code: 'page_api_0a36a5119818202dee10',
+    name: '读取当前权限',
+    content: {
+      transport: 'host',
+      method: 'GET',
+      url: '/system/auth/get-permission-info',
+    },
+  },
+  {
+    code: 'page_api_07bf0a60bd2125c436e2',
+    name: '上传头像',
+    content: {
+      transport: 'host',
+      method: 'POST',
+      url: '/infra/file/upload',
+      requestType: 'multipart',
+    },
+  },
+  {
+    code: 'page_api_3153e05ddfb1a9caeb3d',
+    name: '更新个人资料',
+    content: {
+      transport: 'host',
+      method: 'PUT',
+      url: '/system/user/profile/update',
+      data: '{{data}}',
+    },
+  },
+  {
+    code: 'page_api_27a2a0246513954b8ac6',
+    name: '更新登录密码',
+    content: {
+      transport: 'host',
+      method: 'PUT',
+      url: '/system/user/profile/update-password',
+      data: '{{data}}',
+    },
+  },
+]
 
 /**
  * 点表拒绝时报几条问题（Kotlin `plan.issues.take(3)`）。
@@ -548,6 +665,118 @@ export class ScadaAssetService {
     // 仍然走 `transact()`：`AssetSession` 只有这一种形态（与 `archived` 同一处置）。
     // 读的一致性上两者等价 —— 见 `archived()` 的注释。
     return this.repository.transact((session) => this.repository.symbols(session))
+  }
+
+  /**
+   * 一条接口资产的内容（`GET /apis/{code}`；Kotlin `apiContent()`，`ScadaAssetStore.kt:807`）。
+   *
+   * ## 为什么返回裸 `content` 而不是包一层
+   *
+   * 这条端点的调用方是运行态：`scada-host/frontend/project-assets/api-polling.ts`
+   * 拿到响应之后立刻 `content.transport` / `content.url`，它要的就是那份声明本身。
+   * 包成 `{ content }` 会让每个调用点都多一层解包，而 Kotlin 那句 SQL 也只
+   * `SELECT content`。
+   *
+   * ## 一条 404 不分四种情况
+   *
+   * 「不在本租户」「已归档」「kind 不是 API」「根本没这个 code」全部回同一句
+   * `接口不存在或无权访问`。分开回答会让这条端点变成一个探测口：拿着一个 code
+   * 反复问，就能读出别的租户存了哪些接口标识。
+   *
+   * 判据只有 `authorize()` 的**读**那一半（要租户、不要求工程权限）：接口是画面
+   * 运行态要用的东西，普通查看者打开一张绑了接口的画面就得能读到它。
+   *
+   * 不加聚合锁（Kotlin 就是裸 `database.transaction`）：这条端点会被每个绑定了
+   * 接口的图元按周期轮询，加锁会把一次纯读变成排队等写。
+   */
+  async apiContent(context: HttpContext, code: string): Promise<Record<string, unknown>> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      const content = await this.repository.apiContentOf(session, tenantId, code)
+      if (content === null) {
+        throw platformError('notFound', '接口不存在或无权访问')
+      }
+      return content
+    })
+  }
+
+  /**
+   * 为当前租户补齐首页所需的九条内置接口声明（`POST /default-apis`；
+   * Kotlin `ensureDefaultApis()`，`ScadaAssetStore.kt:44`）。
+   *
+   * ## 它是「受控的系统初始化」，不是普通保存
+   *
+   * 权限只有 `authorize()` 的读那一半（要租户、**不要求工程权限**）：首页第一次
+   * 打开时前端就会打一次这条端点，普通查看者也必须能让它成功，否则他连资产库都
+   * 加载不出来。但它的写权限面被三条判据钉死了：
+   *
+   * 1. **只能新增**：显式 `existing = null` 走 `persist()` 的新建支，`id` 无处可传；
+   * 2. **不能覆盖**：`code` 或 `name` 任一已被占用就跳过（占用集**含回收站记录**，
+   *    见 {@link ScadaAssetRepository.occupiedApisOf}）—— 用户特意归档掉的声明
+   *    不会被初始化流程复活；
+   * 3. **不能恢复**：全程不调 `restoreAsset()`，归档行原样留在回收站。
+   *
+   * ## 次序：九条全量校验 → 事务
+   *
+   * Kotlin 在 `database.transaction` **之前**对九条逐条跑 `validateHeader` /
+   * `validateResource("API", …)` / `validateSize`，一条不合格就整批 400，一个字节
+   * 都不写。放在事务里会让一次必然失败的初始化先取锁（并且可能已经把前几条写进去了
+   * —— 虽然会被回滚，但锁的等待时间白花）。而且这九条是编译期常量：校验它们
+   * 在每次请求里都跑一遍只是为了「改错了内置声明能在测试里当场红」。
+   *
+   * ## 配额判据为什么用 `previous.assets` 里的 API 条数
+   *
+   * `previous.assets.count { it.kind == "API" } + missing.size > 500` —— 注意
+   * 分母是**活**接口（`readState()` 只带 `deleted=0`），而占用集含归档行。两者刻意
+   * 不同：归档的接口不占配额（它不在 `/state` 里，不会撑大响应），但它挡住同标识的
+   * 复活。判据放在 `missing` 算出来之后：没有缺口时（幂等的第二次调用）不该因为
+   * 「已经有 500 条」而 400 —— 否则一条正好满载的租户再也调不通这条端点。
+   *
+   * ## `advance()` 只在真有新增时
+   *
+   * 一次「全都已存在」的调用是纯读，推进聚合修订会让所有画布的乐观锁失效
+   * （下一次保存收到 409「请保留草稿并重新加载」）。
+   */
+  async ensureDefaultApis(context: HttpContext): Promise<ScadaAssetState> {
+    const tenantId = requireTenant(context)
+    for (const asset of DEFAULT_SCADA_PAGE_APIS) {
+      validateHeader(asset.code, asset.name, 'API')
+      validateApiResource(asset.content)
+      validateSize(asset.content)
+    }
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      const occupied = await this.repository.occupiedApisOf(session, tenantId)
+      const missing = DEFAULT_SCADA_PAGE_APIS.filter(
+        (asset) => !occupied.codes.has(asset.code) && !occupied.names.has(asset.name),
+      )
+      const liveApis = previous.assets.filter((asset) => asset.kind === 'API').length
+      if (liveApis + missing.length > API_MAXIMUM) {
+        throw platformError('validation', '一个租户最多保存 500 个接口资产')
+      }
+      for (const asset of missing) {
+        // `expectedRevision: '0'` 是新建的基准（`persist()` 不看它，批量写入的
+        // 乐观锁在聚合修订上已经判过一次）—— 与 `screenSaveOf()` 同一处置。
+        await this.persist(
+          session,
+          {
+            expectedRevision: '0',
+            code: asset.code,
+            name: asset.name,
+            kind: 'API',
+            content: asset.content,
+          },
+          null,
+          tenantId,
+          operatorId,
+        )
+      }
+      if (missing.length > 0) {
+        await this.repository.advance(session, tenantId)
+      }
+      return this.readState(session, tenantId)
+    })
   }
 
   /**
