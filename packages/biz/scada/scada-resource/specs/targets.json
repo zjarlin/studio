@@ -1,5 +1,5 @@
 {
- "note": "id -> 目标路径的单一映射。svg 由 tools/blender 从同名 Blender 模型等轴测投影生成。",
+ "note": "id -> 目标路径的单一映射（glb 路径的唯一真源：run.py 只认这张表，模型模块里的 glb 字段不再参与决策）。svg 与 glb 都由 tools/blender 里同一份参数化实体几何产出：glb 是网格，svg 是它的等轴测投影。",
  "items": [
   {
    "id": "pump__three-lobe-centrifugal-pump",
@@ -7,7 +7,7 @@
    "cat": "pump",
    "name": "三叶离心泵",
    "svg": "svg/pump/三叶离心泵.svg",
-   "glb": null
+   "glb": "glb/pump/three-lobe-centrifugal-pump.glb"
   },
   {
    "id": "pump__smooth-pump-casing",
@@ -15,7 +15,7 @@
    "cat": "pump",
    "name": "光面泵壳",
    "svg": "svg/pump/光面泵壳.svg",
-   "glb": null
+   "glb": "glb/pump/smooth-pump-casing.glb"
   },
   {
    "id": "pump__acid-dosing-centrifugal-pump",
@@ -23,7 +23,7 @@
    "cat": "pump",
    "name": "加酸搅拌离心泵",
    "svg": "svg/pump/加酸搅拌离心泵.svg",
-   "glb": null
+   "glb": "glb/pump/acid-dosing-centrifugal-pump.glb"
   },
   {
    "id": "pump__chemical-process-pump",
@@ -31,7 +31,7 @@
    "cat": "pump",
    "name": "化工流程泵",
    "svg": "svg/pump/化工流程泵.svg",
-   "glb": null
+   "glb": "glb/pump/chemical-process-pump.glb"
   },
   {
    "id": "pump__single-stage-end-suction-pump",
@@ -39,7 +39,7 @@
    "cat": "pump",
    "name": "单级单吸离心泵",
    "svg": "svg/pump/单级单吸离心泵.svg",
-   "glb": null
+   "glb": "glb/pump/single-stage-end-suction-pump.glb"
   },
   {
    "id": "pump__horizontal-multistage-pump",
@@ -47,7 +47,7 @@
    "cat": "pump",
    "name": "卧式多级离心泵",
    "svg": "svg/pump/卧式多级离心泵.svg",
-   "glb": null
+   "glb": "glb/pump/horizontal-multistage-pump.glb"
   },
   {
    "id": "pump__horizontal-canned-motor-pump",
@@ -55,7 +55,7 @@
    "cat": "pump",
    "name": "卧式屏蔽泵",
    "svg": "svg/pump/卧式屏蔽泵.svg",
-   "glb": null
+   "glb": "glb/pump/horizontal-canned-motor-pump.glb"
   },
   {
    "id": "pump__horizontal-vortex-pump",
@@ -63,7 +63,7 @@
    "cat": "pump",
    "name": "卧式漩涡泵",
    "svg": "svg/pump/卧式漩涡泵.svg",
-   "glb": null
+   "glb": "glb/pump/horizontal-vortex-pump.glb"
   },
   {
    "id": "pump__horizontal-pump-body",
@@ -71,7 +71,7 @@
    "cat": "pump",
    "name": "卧式泵体",
    "svg": "svg/pump/卧式泵体.svg",
-   "glb": null
+   "glb": "glb/pump/horizontal-pump-body.glb"
   },
   {
    "id": "pump__horizontal-magnetic-drive-pump",
@@ -79,7 +79,7 @@
    "cat": "pump",
    "name": "卧式磁力驱动泵",
    "svg": "svg/pump/卧式磁力驱动泵.svg",
-   "glb": null
+   "glb": "glb/pump/horizontal-magnetic-drive-pump.glb"
   },
   {
    "id": "valve__three-way-plug-valve",
@@ -87,7 +87,7 @@
    "cat": "valve",
    "name": "三通旋塞阀门",
    "svg": "svg/valve/三通旋塞阀门.svg",
-   "glb": null
+   "glb": "glb/valve/three-way-plug-valve.glb"
   },
   {
    "id": "valve__three-way-valve",
@@ -95,7 +95,7 @@
    "cat": "valve",
    "name": "三通阀门",
    "svg": "svg/valve/三通阀门.svg",
-   "glb": null
+   "glb": "glb/valve/three-way-valve.glb"
   },
   {
    "id": "valve__minimum-flow-valve",
@@ -103,7 +103,7 @@
    "cat": "valve",
    "name": "最小流量阀",
    "svg": "svg/valve/最小流量阀.svg",
-   "glb": null
+   "glb": "glb/valve/minimum-flow-valve.glb"
   },
   {
    "id": "valve__sanitary-pneumatic-control-valve",
@@ -111,7 +111,7 @@
    "cat": "valve",
    "name": "卫生级气动调节阀",
    "svg": "svg/valve/卫生级气动调节阀.svg",
-   "glb": null
+   "glb": "glb/valve/sanitary-pneumatic-control-valve.glb"
   },
   {
    "id": "valve__safety-relief-valve",
@@ -119,7 +119,7 @@
    "cat": "valve",
    "name": "安全阀",
    "svg": "svg/valve/安全阀.svg",
-   "glb": null
+   "glb": "glb/valve/safety-relief-valve.glb"
   },
   {
    "id": "valve__spring-pressure-reducing-valve",
@@ -127,7 +127,7 @@
    "cat": "valve",
    "name": "弹簧式减压阀",
    "svg": "svg/valve/弹簧式减压阀.svg",
-   "glb": null
+   "glb": "glb/valve/spring-pressure-reducing-valve.glb"
   },
   {
    "id": "valve__globe-valve-symbol",
@@ -135,7 +135,7 @@
    "cat": "valve",
    "name": "截止阀·符号",
    "svg": "svg/valve/截止阀-符号.svg",
-   "glb": null
+   "glb": "glb/valve/globe-valve-symbol.glb"
   },
   {
    "id": "valve__manual-flanged-valve",
@@ -143,7 +143,7 @@
    "cat": "valve",
    "name": "手动法兰阀",
    "svg": "svg/valve/手动法兰阀.svg",
-   "glb": null
+   "glb": "glb/valve/manual-flanged-valve.glb"
   },
   {
    "id": "valve__manual-ball-valve-lever",
@@ -151,7 +151,7 @@
    "cat": "valve",
    "name": "手动球阀·手柄",
    "svg": "svg/valve/手动球阀-手柄.svg",
-   "glb": null
+   "glb": "glb/valve/manual-ball-valve-lever.glb"
   },
   {
    "id": "valve__manual-gate-valve",
@@ -159,7 +159,7 @@
    "cat": "valve",
    "name": "手动闸阀 (1)",
    "svg": "svg/valve/手动闸阀.svg",
-   "glb": null
+   "glb": "glb/valve/manual-gate-valve.glb"
   },
   {
    "id": "pipe__elbow-45-swept",
@@ -167,7 +167,7 @@
    "cat": "pipe",
    "name": "45°圆弧弯头",
    "svg": "svg/pipe/45°圆弧弯头.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-45-swept.glb"
   },
   {
    "id": "pipe__elbow-45-mitered",
@@ -175,7 +175,7 @@
    "cat": "pipe",
    "name": "45°弯头·斜接",
    "svg": "svg/pipe/45°弯头-斜接.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-45-mitered.glb"
   },
   {
    "id": "pipe__elbow-45-mitered-up",
@@ -183,7 +183,7 @@
    "cat": "pipe",
    "name": "45°弯头·斜接（上出）",
    "svg": "svg/pipe/45°弯头-斜接（上出）.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-45-mitered-up.glb"
   },
   {
    "id": "pipe__elbow-45-mitered-reverse",
@@ -191,7 +191,7 @@
    "cat": "pipe",
    "name": "45°弯头·斜接（反向）",
    "svg": "svg/pipe/45°弯头-斜接（反向）.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-45-mitered-reverse.glb"
   },
   {
    "id": "pipe__elbow-90-short-radius",
@@ -199,7 +199,7 @@
    "cat": "pipe",
    "name": "90°弯头·短半径",
    "svg": "svg/pipe/90°弯头-短半径.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-90-short-radius.glb"
   },
   {
    "id": "pipe__elbow-90-long-radius",
@@ -207,7 +207,7 @@
    "cat": "pipe",
    "name": "90°弯头·长半径",
    "svg": "svg/pipe/90°弯头-长半径.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-90-long-radius.glb"
   },
   {
    "id": "pipe__elbow-90-square",
@@ -215,7 +215,7 @@
    "cat": "pipe",
    "name": "90°直角弯头",
    "svg": "svg/pipe/90°直角弯头.svg",
-   "glb": null
+   "glb": "glb/pipe/elbow-90-square.glb"
   },
   {
    "id": "pipe__bend-90-long-radius",
@@ -223,7 +223,7 @@
    "cat": "pipe",
    "name": "90°长半径弯管",
    "svg": "svg/pipe/90°长半径弯管.svg",
-   "glb": null
+   "glb": "glb/pipe/bend-90-long-radius.glb"
   },
   {
    "id": "pipe__return-bend-u",
@@ -231,7 +231,7 @@
    "cat": "pipe",
    "name": "U型回弯管",
    "svg": "svg/pipe/U型回弯管.svg",
-   "glb": null
+   "glb": "glb/pipe/return-bend-u.glb"
   },
   {
    "id": "pipe__three-branch-fitting",
@@ -239,7 +239,7 @@
    "cat": "pipe",
    "name": "三支管接头",
    "svg": "svg/pipe/三支管接头.svg",
-   "glb": null
+   "glb": "glb/pipe/three-branch-fitting.glb"
   },
   {
    "id": "tank__tank-control-cabinet-skid",
@@ -247,7 +247,7 @@
    "cat": "tank",
    "name": "储罐控制柜机组",
    "svg": "svg/tank/储罐控制柜机组.svg",
-   "glb": null
+   "glb": "glb/tank/tank-control-cabinet-skid.glb"
   },
   {
    "id": "tank__horizontal-tank-saddle",
@@ -255,7 +255,7 @@
    "cat": "tank",
    "name": "卧式储罐·鞍座",
    "svg": "svg/tank/卧式储罐-鞍座.svg",
-   "glb": null
+   "glb": "glb/tank/horizontal-tank-saddle.glb"
   },
   {
    "id": "tank__horizontal-tank-top-nozzle",
@@ -263,7 +263,7 @@
    "cat": "tank",
    "name": "卧式储罐·顶部接管",
    "svg": "svg/tank/卧式储罐-顶部接管.svg",
-   "glb": null
+   "glb": "glb/tank/horizontal-tank-top-nozzle.glb"
   },
   {
    "id": "tank__horizontal-pressure-tank-manhole",
@@ -271,7 +271,7 @@
    "cat": "tank",
    "name": "卧式压力罐·人孔",
    "svg": "svg/tank/卧式压力罐-人孔.svg",
-   "glb": null
+   "glb": "glb/tank/horizontal-pressure-tank-manhole.glb"
   },
   {
    "id": "tank__horizontal-heat-exchange-tank",
@@ -279,7 +279,7 @@
    "cat": "tank",
    "name": "卧式换热罐",
    "svg": "svg/tank/卧式换热罐.svg",
-   "glb": null
+   "glb": "glb/tank/horizontal-heat-exchange-tank.glb"
   },
   {
    "id": "tank__horizontal-tank-skid-motor",
@@ -287,7 +287,7 @@
    "cat": "tank",
    "name": "卧式罐机组·带电机",
    "svg": "svg/tank/卧式罐机组-带电机.svg",
-   "glb": null
+   "glb": "glb/tank/horizontal-tank-skid-motor.glb"
   },
   {
    "id": "tank__fermenter",
@@ -295,7 +295,7 @@
    "cat": "tank",
    "name": "发酵罐",
    "svg": "svg/tank/发酵罐.svg",
-   "glb": null
+   "glb": "glb/tank/fermenter.glb"
   },
   {
    "id": "tank__vertical-cone-bottom-tank",
@@ -303,7 +303,7 @@
    "cat": "tank",
    "name": "尖锥底立式罐",
    "svg": "svg/tank/尖锥底立式罐.svg",
-   "glb": null
+   "glb": "glb/tank/vertical-cone-bottom-tank.glb"
   },
   {
    "id": "meter__flow-controller",
@@ -311,7 +311,7 @@
    "cat": "meter",
    "name": "流量控制器",
    "svg": "svg/meter/流量控制器.svg",
-   "glb": null
+   "glb": "glb/meter/flow-controller.glb"
   },
   {
    "id": "meter__flow-totalizer",
@@ -319,7 +319,7 @@
    "cat": "meter",
    "name": "流量积算器",
    "svg": "svg/meter/流量积算器.svg",
-   "glb": null
+   "glb": "glb/meter/flow-totalizer.glb"
   },
   {
    "id": "meter__flowmeter-2",
@@ -327,7 +327,7 @@
    "cat": "meter",
    "name": "流量计 (1)",
    "svg": "svg/meter/流量计-2.svg",
-   "glb": null
+   "glb": "glb/meter/flowmeter-2.glb"
   },
   {
    "id": "meter__flowmeter",
@@ -335,7 +335,7 @@
    "cat": "meter",
    "name": "流量计",
    "svg": "svg/meter/流量计.svg",
-   "glb": null
+   "glb": "glb/meter/flowmeter.glb"
   },
   {
    "id": "meter__pressure-gauge",
@@ -343,7 +343,7 @@
    "cat": "meter",
    "name": "测压力器",
    "svg": "svg/meter/测压力器.svg",
-   "glb": null
+   "glb": "glb/meter/pressure-gauge.glb"
   },
   {
    "id": "meter__level-bar-0",
@@ -351,7 +351,7 @@
    "cat": "meter",
    "name": "液位条·0%",
    "svg": "svg/meter/液位条-0%.svg",
-   "glb": null
+   "glb": "glb/meter/level-bar-0.glb"
   },
   {
    "id": "heat__u-tube-heat-exchanger",
@@ -359,7 +359,7 @@
    "cat": "heat",
    "name": "U型管换热器",
    "svg": "svg/heat/U型管换热器.svg",
-   "glb": null
+   "glb": "glb/heat/u-tube-heat-exchanger.glb"
   },
   {
    "id": "heat__portable-cooler",
@@ -367,7 +367,7 @@
    "cat": "heat",
    "name": "便携式冷却器",
    "svg": "svg/heat/便携式冷却器.svg",
-   "glb": null
+   "glb": "glb/heat/portable-cooler.glb"
   },
   {
    "id": "heat__cooler",
@@ -375,7 +375,7 @@
    "cat": "heat",
    "name": "冷却器",
    "svg": "svg/heat/冷却器.svg",
-   "glb": null
+   "glb": "glb/heat/cooler.glb"
   },
   {
    "id": "heat__horizontal-flameless-thermal-oxidizer",
@@ -383,7 +383,7 @@
    "cat": "heat",
    "name": "卧式无焰热氧化器",
    "svg": "svg/heat/卧式无焰热氧化器.svg",
-   "glb": null
+   "glb": "glb/heat/horizontal-flameless-thermal-oxidizer.glb"
   },
   {
    "id": "heat__horizontal-steam-generator",
@@ -391,7 +391,7 @@
    "cat": "heat",
    "name": "卧式蒸汽发生器",
    "svg": "svg/heat/卧式蒸汽发生器.svg",
-   "glb": null
+   "glb": "glb/heat/horizontal-steam-generator.glb"
   },
   {
    "id": "heat__horizontal-shell-tube-exchanger",
@@ -399,7 +399,7 @@
    "cat": "heat",
    "name": "卧式管壳换热器",
    "svg": "svg/heat/卧式管壳换热器.svg",
-   "glb": null
+   "glb": "glb/heat/horizontal-shell-tube-exchanger.glb"
   },
   {
    "id": "heat__horizontal-tank-cooler",
@@ -407,7 +407,7 @@
    "cat": "heat",
    "name": "卧式罐式冷却器",
    "svg": "svg/heat/卧式罐式冷却器.svg",
-   "glb": null
+   "glb": "glb/heat/horizontal-tank-cooler.glb"
   },
   {
    "id": "heat__hyperbolic-cooling-tower",
@@ -415,7 +415,7 @@
    "cat": "heat",
    "name": "双曲线冷却塔",
    "svg": "svg/heat/双曲线冷却塔.svg",
-   "glb": null
+   "glb": "glb/heat/hyperbolic-cooling-tower.glb"
   },
   {
    "id": "motor__stainless-gear-reducer",
@@ -423,7 +423,7 @@
    "cat": "motor",
    "name": "不锈钢减速机",
    "svg": "svg/motor/不锈钢减速机.svg",
-   "glb": null
+   "glb": "glb/motor/stainless-gear-reducer.glb"
   },
   {
    "id": "motor__double-shaft-motor",
@@ -431,7 +431,7 @@
    "cat": "motor",
    "name": "双出轴电机",
    "svg": "svg/motor/双出轴电机.svg",
-   "glb": null
+   "glb": "glb/motor/double-shaft-motor.glb"
   },
   {
    "id": "motor__engine-drive-unit",
@@ -439,7 +439,7 @@
    "cat": "motor",
    "name": "发动机驱动机组",
    "svg": "svg/motor/发动机驱动机组.svg",
-   "glb": null
+   "glb": "glb/motor/engine-drive-unit.glb"
   },
   {
    "id": "motor__cylindrical-horizontal-motor",
@@ -447,7 +447,7 @@
    "cat": "motor",
    "name": "圆筒卧式电机",
    "svg": "svg/motor/圆筒卧式电机.svg",
-   "glb": null
+   "glb": "glb/motor/cylindrical-horizontal-motor.glb"
   },
   {
    "id": "motor__high-power-finned-motor",
@@ -455,7 +455,7 @@
    "cat": "motor",
    "name": "大功率散热筋电机",
    "svg": "svg/motor/大功率散热筋电机.svg",
-   "glb": null
+   "glb": "glb/motor/high-power-finned-motor.glb"
   },
   {
    "id": "motor__tie-rod-dc-motor",
@@ -463,7 +463,7 @@
    "cat": "motor",
    "name": "拉杆式直流电机",
    "svg": "svg/motor/拉杆式直流电机.svg",
-   "glb": null
+   "glb": "glb/motor/tie-rod-dc-motor.glb"
   },
   {
    "id": "motor__terminal-box-horizontal-motor",
@@ -471,7 +471,7 @@
    "cat": "motor",
    "name": "接线盒卧式电机",
    "svg": "svg/motor/接线盒卧式电机.svg",
-   "glb": null
+   "glb": "glb/motor/terminal-box-horizontal-motor.glb"
   },
   {
    "id": "motor__finned-variable-speed-motor",
@@ -479,7 +479,7 @@
    "cat": "motor",
    "name": "散热片调速电机",
    "svg": "svg/motor/散热片调速电机.svg",
-   "glb": null
+   "glb": "glb/motor/finned-variable-speed-motor.glb"
   },
   {
    "id": "fan__horizontal-centrifugal-fan",
@@ -487,7 +487,7 @@
    "cat": "fan",
    "name": "卧式离心风机",
    "svg": "svg/fan/卧式离心风机.svg",
-   "glb": null
+   "glb": "glb/fan/horizontal-centrifugal-fan.glb"
   },
   {
    "id": "fan__twin-axial-fan",
@@ -495,7 +495,7 @@
    "cat": "fan",
    "name": "双联轴流风机",
    "svg": "svg/fan/双联轴流风机.svg",
-   "glb": null
+   "glb": "glb/fan/twin-axial-fan.glb"
   },
   {
    "id": "fan__multiblade-centrifugal-fan",
@@ -503,7 +503,7 @@
    "cat": "fan",
    "name": "多叶离心风机",
    "svg": "svg/fan/多叶离心风机.svg",
-   "glb": null
+   "glb": "glb/fan/multiblade-centrifugal-fan.glb"
   },
   {
    "id": "fan__centrifugal-blower",
@@ -511,7 +511,7 @@
    "cat": "fan",
    "name": "离心鼓风机",
    "svg": "svg/fan/离心鼓风机.svg",
-   "glb": null
+   "glb": "glb/fan/centrifugal-blower.glb"
   },
   {
    "id": "fan__vertical-fan-inspection-window",
@@ -519,7 +519,7 @@
    "cat": "fan",
    "name": "立式风机·检视窗",
    "svg": "svg/fan/立式风机-检视窗.svg",
-   "glb": null
+   "glb": "glb/fan/vertical-fan-inspection-window.glb"
   },
   {
    "id": "fan__axial-fan",
@@ -527,7 +527,7 @@
    "cat": "fan",
    "name": "轴流风机",
    "svg": "svg/fan/轴流风机.svg",
-   "glb": null
+   "glb": "glb/fan/axial-fan.glb"
   },
   {
    "id": "device__nitrogen-generator",

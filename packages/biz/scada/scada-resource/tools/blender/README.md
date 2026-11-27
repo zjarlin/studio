@@ -19,6 +19,8 @@ tools/blender/
   models/lib.py     装配件库：电机、蜗壳、阀体、阀盖、手轮、罐体、搅拌、
                     换热器、冷却塔、风机、仪表、输送机、机柜、机器人……
   models/<group>.py 每批一个模块，暴露 MODELS 列表与若干 build 函数
+                    （fluid_a 泵阀管 / fluid_b 罐与换热 / fluid_c 三叶泵与安全阀 /
+                      inst_a 仪表电机风机 / inst_b 装置与输送 / pump_horizontal 标杆泵）
   run.py            批处理入口（产出 GLB + SVG）
   project-svg.py    等轴测投影器（也可单独跑）
   render.py         预览渲染（Cycles CPU）
@@ -29,8 +31,10 @@ tools/blender/
 ```bash
 B=/nix/store/a9y0mfjy6lsw1hi67krbvrwmwcy8219c-blender-5.2.3/bin/blender
 cd studio/packages/biz/scada/scada-resource
-$B -b --python tools/blender/run.py -- fluid_a fluid_b inst_a inst_b
+$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b
 ```
+
+必须看到 `DONE models=99 warnings=0`。
 
 ## 写一个新模型（三步）
 
@@ -92,7 +96,8 @@ lib.seat(k, (x, 0), BASE_Z, bottom_z, w, d)            # 其它件手动托
 
 ## 硬约束（run.py 会打印 WARN）
 
-1. GLB 30–400KB，三角面 600–8000；`glb` 为 `None` 时不受此限（只出 SVG）。
+1. GLB 30–400KB，三角面 600–8000。**99 条全部要出 GLB**（`specs/targets.json` 里没有
+   `glb: null` 的条目）；`glb` 落盘路径只认 `targets.json`，模块里的 `glb` 字段不再决定路径。
 2. SVG < 4KB、单 `<path>` < 400 字符、元素 ≤ 60（投影器自动回收）。
 3. Y 轴向上、底面贴地、长边归一化 2.0 —— `finish()` 全包，不要自己缩放。
 4. 材质只用 `kit.PALETTE` 的六个 key；不要加灯光/相机/动画。
@@ -104,6 +109,24 @@ $B -b --python tools/blender/render.py -- glb/pump/x.glb /tmp/x.png 40 24
 ```
 
 `40 24` 是方位角/仰角（度）。看图确认「像那台设备」，不像就改尺寸再跑。
+
+### 自检绿灯 ≠ 模型对：三个真实反例
+
+连通性检查只证明「零件互相碰上了」，它证明不了「这台设备长得像它名字」。
+这一轮有三台是全绿但语义错的，记在这里当反面教材：
+
+| 模型 | 渲出来像什么 | 根因 |
+| --- | --- | --- |
+| 去毛刺机 | 一盏台灯 | 砂轮被锥形集尘罩整个包住，看不见；罩子还挂在悬臂末端 |
+| 去毛刺机（第二版） | 砂轮跑到机顶 | 把砂轮塞进实心箱体，而主轴中心 z 高于箱体顶面 —— 差 0.035 就出腔了 |
+| 坐标测量机 | 秋千/摆锤 | Z 滑枕用细长圆杆（0.085×0.30），立柱也是细圆杆 |
+
+对应的正确做法：
+- **磨削类**：床身做成**前开口**的 C 型（后壁+两侧壁+顶梁），砂轮与工作台都落在腔内；
+  防护罩**只包上半圆**，让砂轮下半露出来。砂轮轴向取 Y（盘面朝正前），正面看才是完整圆盘；
+  轴向取 X 时正面只能看到薄轮缘，会读成一根弯管。
+- **龙门类**：立柱用**方箱截面**（圆细杆会被读成秋千架支腿），Z 滑枕用**短粗方箱**
+  而不是细杆，测针要短、尖端离台面留 0.08~0.15 的间隙。
 
 ## 命名约定（影响投影密度）
 

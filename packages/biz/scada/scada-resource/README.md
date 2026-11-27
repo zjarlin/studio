@@ -19,10 +19,10 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `svg/<分类>/` | 101 个 SVG 图元（pump / valve / pipe / tank / heat / meter / motor / fan / device / schematic / conveyor） |
-| `glb/<分类>/` | 33 个 GLB 设备模型，与同名 SVG 同源 |
+| `svg/<分类>/` | 99 个 SVG 图元（pump / valve / pipe / tank / heat / meter / motor / fan / device / schematic / conveyor），与 99 个 GLB 一一对应 |
+| `glb/<分类>/` | 99 个 GLB 设备模型，与同名 SVG 一一同源（targets.json 里 99 条全部出 GLB） |
 | `tools/blender/` | 建模管线：`kit.py`（图元）、`models/`（装配）、`project-svg.py`（投影）、`render.py`（预览）、`run.py`（批处理） |
-| `specs/` | `targets.json`（id → svg/glb 唯一映射）、`glb-items.json`、`svg-groups.json`、`SPEC.md`/`GLB.md` |
+| `specs/` | `targets.json`（**glb 路径的唯一真源**，99 条）、`glb-items.json`（由 targets 派生的清单视图，勿手改）、`svg-groups.json`、`SPEC.md`/`GLB.md` |
 | `.tools/` | `verify.mjs`（结构+覆盖自检）、`check-parts.mjs`（装配连通性自检）、`parts/`（每个模型的零件世界坐标快照） |
 | `manifest.json` | 站点原始清单快照（19462 条素材 + 1961 个模型，仅作命名与分类来源） |
 
@@ -41,8 +41,26 @@ node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\.json$//')   # 装配连
 
 ```bash
 B=/nix/store/a9y0mfjy6lsw1hi67krbvrwmwcy8219c-blender-5.2.3/bin/blender
-$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b inst_a inst_b
+$B -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b
 ```
+
+必须看到 `DONE models=99 warnings=0`。`run.py` 会自己卡两道门槛并打 `WARN`：
+单个 GLB `30KB ≤ size ≤ 400KB`、`600 ≤ tris ≤ 8000` —— 有 WARN 就是有模型细节不足或堆料过头。
+
+`glb` 落盘路径只认 `specs/targets.json`，模型模块里的 `glb` 字段不再参与路径决策
+（历史上六个模块里有五种写法，`pump/x.glb` 和 `glb/pump/x.glb` 混着用，互相打架）。
+
+## 单台预览
+
+```bash
+$B -b --python tools/blender/render.py -- glb/device/deburring-machine.glb /tmp/x.png 38 24 620
+```
+
+**自检绿灯 ≠ 模型对。** 这一轮踩过的两类「全绿但错」的例子：
+- 去毛刺机把砂轮整个罩进锥形罩里，渲出来像台灯（连通性检查发现不了语义错误）；
+- 坐标测量机用细长圆杆做 Z 滑枕，整体读成秋千/摆锤（同样是「零件都连着」但不像机床）。
+
+所以每台改完都要渲图看一眼，再决定收工。
 
 ## 来源与授权边界
 

@@ -1,7 +1,338 @@
 {
- "note": "GLB 模型清单：除水处理主线 15 件外，device/schematic 类也导出实体，便于在 3D 场景里直接摆放。",
+ "note": "GLB 模型清单（99 项全覆盖）：由 specs/targets.json 的 glb 字段派生，不要手改。全部由 tools/blender 里的参数化实体几何程序化生成，SVG 是同一份几何的等轴测投影。",
  "source": "Blender 程序化建模（tools/blender），非原站下载",
+ "count": 99,
  "items": [
+  {
+   "cat": "pump",
+   "name": "三叶离心泵",
+   "file": "glb/pump/three-lobe-centrifugal-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "光面泵壳",
+   "file": "glb/pump/smooth-pump-casing.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "加酸搅拌离心泵",
+   "file": "glb/pump/acid-dosing-centrifugal-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "化工流程泵",
+   "file": "glb/pump/chemical-process-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "单级单吸离心泵",
+   "file": "glb/pump/single-stage-end-suction-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式多级离心泵",
+   "file": "glb/pump/horizontal-multistage-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式屏蔽泵",
+   "file": "glb/pump/horizontal-canned-motor-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式漩涡泵",
+   "file": "glb/pump/horizontal-vortex-pump.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式泵体",
+   "file": "glb/pump/horizontal-pump-body.glb"
+  },
+  {
+   "cat": "pump",
+   "name": "卧式磁力驱动泵",
+   "file": "glb/pump/horizontal-magnetic-drive-pump.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "三通旋塞阀门",
+   "file": "glb/valve/three-way-plug-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "三通阀门",
+   "file": "glb/valve/three-way-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "最小流量阀",
+   "file": "glb/valve/minimum-flow-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "卫生级气动调节阀",
+   "file": "glb/valve/sanitary-pneumatic-control-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "安全阀",
+   "file": "glb/valve/safety-relief-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "弹簧式减压阀",
+   "file": "glb/valve/spring-pressure-reducing-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "截止阀·符号",
+   "file": "glb/valve/globe-valve-symbol.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "手动法兰阀",
+   "file": "glb/valve/manual-flanged-valve.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "手动球阀·手柄",
+   "file": "glb/valve/manual-ball-valve-lever.glb"
+  },
+  {
+   "cat": "valve",
+   "name": "手动闸阀 (1)",
+   "file": "glb/valve/manual-gate-valve.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "45°圆弧弯头",
+   "file": "glb/pipe/elbow-45-swept.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "45°弯头·斜接",
+   "file": "glb/pipe/elbow-45-mitered.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "45°弯头·斜接（上出）",
+   "file": "glb/pipe/elbow-45-mitered-up.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "45°弯头·斜接（反向）",
+   "file": "glb/pipe/elbow-45-mitered-reverse.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "90°弯头·短半径",
+   "file": "glb/pipe/elbow-90-short-radius.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "90°弯头·长半径",
+   "file": "glb/pipe/elbow-90-long-radius.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "90°直角弯头",
+   "file": "glb/pipe/elbow-90-square.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "90°长半径弯管",
+   "file": "glb/pipe/bend-90-long-radius.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "U型回弯管",
+   "file": "glb/pipe/return-bend-u.glb"
+  },
+  {
+   "cat": "pipe",
+   "name": "三支管接头",
+   "file": "glb/pipe/three-branch-fitting.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "储罐控制柜机组",
+   "file": "glb/tank/tank-control-cabinet-skid.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "卧式储罐·鞍座",
+   "file": "glb/tank/horizontal-tank-saddle.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "卧式储罐·顶部接管",
+   "file": "glb/tank/horizontal-tank-top-nozzle.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "卧式压力罐·人孔",
+   "file": "glb/tank/horizontal-pressure-tank-manhole.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "卧式换热罐",
+   "file": "glb/tank/horizontal-heat-exchange-tank.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "卧式罐机组·带电机",
+   "file": "glb/tank/horizontal-tank-skid-motor.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "发酵罐",
+   "file": "glb/tank/fermenter.glb"
+  },
+  {
+   "cat": "tank",
+   "name": "尖锥底立式罐",
+   "file": "glb/tank/vertical-cone-bottom-tank.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "流量控制器",
+   "file": "glb/meter/flow-controller.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "流量积算器",
+   "file": "glb/meter/flow-totalizer.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "流量计 (1)",
+   "file": "glb/meter/flowmeter-2.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "流量计",
+   "file": "glb/meter/flowmeter.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "测压力器",
+   "file": "glb/meter/pressure-gauge.glb"
+  },
+  {
+   "cat": "meter",
+   "name": "液位条·0%",
+   "file": "glb/meter/level-bar-0.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "U型管换热器",
+   "file": "glb/heat/u-tube-heat-exchanger.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "便携式冷却器",
+   "file": "glb/heat/portable-cooler.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "冷却器",
+   "file": "glb/heat/cooler.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "卧式无焰热氧化器",
+   "file": "glb/heat/horizontal-flameless-thermal-oxidizer.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "卧式蒸汽发生器",
+   "file": "glb/heat/horizontal-steam-generator.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "卧式管壳换热器",
+   "file": "glb/heat/horizontal-shell-tube-exchanger.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "卧式罐式冷却器",
+   "file": "glb/heat/horizontal-tank-cooler.glb"
+  },
+  {
+   "cat": "heat",
+   "name": "双曲线冷却塔",
+   "file": "glb/heat/hyperbolic-cooling-tower.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "不锈钢减速机",
+   "file": "glb/motor/stainless-gear-reducer.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "双出轴电机",
+   "file": "glb/motor/double-shaft-motor.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "发动机驱动机组",
+   "file": "glb/motor/engine-drive-unit.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "圆筒卧式电机",
+   "file": "glb/motor/cylindrical-horizontal-motor.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "大功率散热筋电机",
+   "file": "glb/motor/high-power-finned-motor.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "拉杆式直流电机",
+   "file": "glb/motor/tie-rod-dc-motor.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "接线盒卧式电机",
+   "file": "glb/motor/terminal-box-horizontal-motor.glb"
+  },
+  {
+   "cat": "motor",
+   "name": "散热片调速电机",
+   "file": "glb/motor/finned-variable-speed-motor.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "卧式离心风机",
+   "file": "glb/fan/horizontal-centrifugal-fan.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "双联轴流风机",
+   "file": "glb/fan/twin-axial-fan.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "多叶离心风机",
+   "file": "glb/fan/multiblade-centrifugal-fan.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "离心鼓风机",
+   "file": "glb/fan/centrifugal-blower.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "立式风机·检视窗",
+   "file": "glb/fan/vertical-fan-inspection-window.glb"
+  },
+  {
+   "cat": "fan",
+   "name": "轴流风机",
+   "file": "glb/fan/axial-fan.glb"
+  },
   {
    "cat": "device",
    "name": "制氮机",

@@ -14,6 +14,7 @@
   "scripts": {
     "verify": "node .tools/verify.mjs",
     "parts": "node .tools/check-parts.mjs --prefix ",
-    "build": "$BLENDER -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b inst_a inst_b"
+    "build": "$BLENDER -b --python tools/blender/run.py -- probe pump_horizontal fluid_a fluid_b fluid_c inst_a inst_b",
+    "parts:all": "node .tools/check-parts.mjs $(ls .tools/parts | sed 's/\\.json$//')"
   }
 }

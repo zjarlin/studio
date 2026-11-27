@@ -5,8 +5,10 @@
 模块放 models/ 下，暴露 MODELS = [{id, name, glb, svg, build}, ...]，
 build 是模块内返回 Kit 的函数名。`glb` 为 None 时只出 SVG（纯图示件）。
 
-GLB 只在目标清单里确实要 3D 时才写盘（避免 98 个模型撑爆仓库），
-SVG 一律写盘 —— 它是等轴测投影，与 GLB 同一份几何。
+glb 路径的唯一真源是 specs/targets.json：模块里的 `glb` 字段只用于
+「这台要不要出 GLB」，真正的落盘路径从 targets 里按 id 查，避免六个模块里
+五种路径写法（`pump/xxx.glb` / `glb/pump/xxx.glb`）打架。
+SVG 与 GLB 是同一份几何的两个产物，一一对应。
 """
 import importlib
 import json
@@ -22,6 +24,10 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 GLB_DIR = os.path.join(ROOT, "glb")
 PARTS_DIR = os.path.join(ROOT, ".tools", "parts")
 PROJECT = os.path.join(HERE, "project-svg.py")
+TARGETS = os.path.join(ROOT, "specs", "targets.json")
+
+with open(TARGETS, encoding="utf-8") as f:
+    TARGET_GLB = {it["id"]: it.get("glb") for it in json.load(f)["items"]}
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if not argv:
@@ -40,10 +46,10 @@ for mod_name in argv:
             continue
         tag = entry["id"].replace("/", "_")
         parts = os.path.join(PARTS_DIR, tag + ".json")
-        glb = entry.get("glb")
+        glb = TARGET_GLB.get(entry["id"], entry.get("glb"))
         tris = 0
         if glb:
-            out = os.path.join(ROOT, glb) if glb.startswith('glb/') else os.path.join(GLB_DIR, glb)
+            out = glb if os.path.isabs(glb) else os.path.join(ROOT, glb)
             size, tris = kit.export(out, parts)
             if not (30_000 <= size <= 400_000):
                 warn.append(f"{glb}: SIZE_OUT({size})")

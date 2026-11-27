@@ -421,22 +421,68 @@ def spring_pressure_reducing_valve():
 
 
 def globe_valve_symbol():
-    """截止阀-符号：图形符号（非实体）。两三角形对顶 + 竖线 + 圆圈，薄板绘制。"""
-    k = Kit("截止阀-符号")
-    # 管道中心线（水平，薄板）
-    k.box((0.85, 0.035, 0.035), (0.0, 0.0, 0.30), mat="dark", name="pipe")
-    # 两三角形对顶（用两个沿 X 朝相反方向的圆锥，侧面呈三角形，顶点相向）
-    k.cyl(0.13, 0.42, (-0.10, 0.0, 0.30), axis=(1, 0, 0), r2=0.02,
-          mat="steel", name="tri_l", verts=16)
-    k.cyl(0.13, 0.42, (0.10, 0.0, 0.30), axis=(-1, 0, 0), r2=0.02,
-          mat="steel", name="tri_r", verts=16)
-    # 竖线（阀杆，从阀体中心一直顶到手轮）
-    # 杆顶 = 0.30 + 0.30/2 = 0.45，原来手轮放在 0.77，中间空 0.3 —— 符号断了
-    k.cyl(0.022, 0.46, (0.0, 0.0, 0.30 + 0.23), axis=(0, 0, 1), mat="steel",
-          name="stem", verts=12)
-    # 圆圈（手轮：压在杆顶的短圆柱，顶面椭圆读作圆圈）
-    k.cyl(0.09, 0.05, (0.0, 0.0, 0.53 + 0.02), axis=(0, 0, 1), mat="dark",
-          name="wheel", verts=24)
+    """截止阀（globe valve）：阀体 + 内部阀座 + 阀杆 + 手轮 + 两端法兰。
+
+    原名带「符号」，因为当初只做了线稿符号的实体化。既然要出入场景的 GLB，
+    这里直接做成真实的截止阀：球形阀体中段有隔板/阀座，阀杆沿 Z 穿出阀盖，
+    顶端手轮；两端带螺栓法兰。符号形态由 SVG 投影继续保留。
+    """
+    k = Kit("截止阀")
+    c = (0.0, 0.0, 0.42)
+    r_body, L_body = 0.24, 0.52
+
+    # ---- 阀体：中段球壳 + 两端短筒（用 revolve 做真阀体轮廓）----
+    prof = [(r_body * 0.62, -L_body / 2)]
+    prof += [(r_body * 0.86, -L_body * 0.34), (r_body, -L_body * 0.16)]
+    prof += [(r_body, L_body * 0.16), (r_body * 0.86, L_body * 0.34),
+             (r_body * 0.62, L_body / 2)]
+    k.revolve(prof, c=c, axis=(1, 0, 0), mat="body", name="vbody", segs=36)
+    # 两端法兰（压在阀体端面上，配螺栓圈）
+    for s_ in (-1, 1):
+        k.flange(r_body * 1.55, (s_ * L_body / 2, 0, c[2]), axis=(s_, 0, 0),
+                 thick=0.05, mat="steel", name=f"fl{s_:+}", n_bolts=8)
+
+    # ---- 内部阀座隔板（从阀体底部升起，把流道分成两侧）----
+    k.box((0.035, r_body * 1.5, r_body * 0.86), (0, 0, c[2] - r_body * 0.42),
+          mat="steel", name="seat")
+    k.cyl(r_body * 0.42, 0.030, (0, 0, c[2] - r_body * 0.06), axis=(0, 0, 1),
+          mat="steel", name="seat_ring", verts=24)
+
+    # ---- 阀盖 + 填料函 + 阀杆 + 手轮 ----
+    bn_z = c[2] + r_body * 0.92          # 阀盖底面：埋进阀体外壁
+    k.cyl(r_body * 0.60, 0.045, (0, 0, bn_z + 0.02), axis=(0, 0, 1),
+          mat="steel", name="bn_fl", verts=24)
+    k.cyl(r_body * 0.46, 0.20, (0, 0, bn_z + 0.14), axis=(0, 0, 1),
+          mat="body", name="bonnet", verts=22)
+    k.cyl(r_body * 0.52, 0.05, (0, 0, bn_z + 0.265), axis=(0, 0, 1),
+          mat="steel", name="packing", verts=22)
+    # 阀杆：从阀座一路顶到手轮（连续，不留缝）
+    stem_top = bn_z + 0.52
+    k.cyl(0.026, stem_top - (c[2] - r_body * 0.30),
+          (0, 0, (stem_top + c[2] - r_body * 0.30) / 2), axis=(0, 0, 1),
+          mat="steel", name="stem", verts=14)
+    # 阀芯（cone，压在阀座上）
+    k.cyl(0.085, 0.070, (0, 0, c[2] - r_body * 0.02), axis=(0, 0, 1),
+          r2=0.050, mat="steel", name="disc", verts=20)
+    # 手轮：轮毂 + 轮缘 + 辐条
+    k.cyl(0.045, 0.055, (0, 0, stem_top + 0.02), axis=(0, 0, 1), mat="dark",
+          name="wheel_hub", verts=18)
+    k.torus(0.185, 0.020, (0, 0, stem_top + 0.02), axis=(0, 0, 1),
+            mat="dark", name="wheel_rim", major=30, minor=8)
+    for i in range(4):
+        a = math.pi / 2 * i
+        k.box((0.175, 0.026, 0.020),
+              (0.088 * math.cos(a), 0.088 * math.sin(a), stem_top + 0.02),
+              rot=(0, 0, a), mat="dark", name=f"spoke{i}")
+    # 手轮顶端螺母（收口）
+    k.cyl(0.036, 0.030, (0, 0, stem_top + 0.062), axis=(0, 0, 1),
+          mat="steel", name="wheel_nut", verts=14)
+
+    # ---- 阀体底部：支架/垫墩，把阀体托到地面（不留悬空）----
+    z_bot = c[2] - r_body
+    k.cyl(0.075, z_bot - 0.02, (0, 0, (z_bot + 0.02) / 2), axis=(0, 0, 1),
+          mat="dark", name="pedestal", verts=18)
+    k.box((0.30, 0.24, 0.045), (0, 0, 0.0225), mat="dark", name="ped_plate")
     return k
 
 

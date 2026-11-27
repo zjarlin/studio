@@ -239,25 +239,64 @@ def flow_totalizer():
 
 
 def flowmeter_2():
-    """流量计-2：夹装式（卡箍无大法兰）+ 更长直管段 + 偏置表头带颈管。"""
+    """流量计-2：夹装式（非法兰），长直测量管 + 卡箍 + 偏置表头 + 接地环 + 管托。"""
     k = Kit("流量计-2")
-    r = 0.17
-    # 长直管段（明显比法兰式更长）
-    k.cyl(r, 1.30, (0, 0, 0.42), axis=(1, 0, 0), mat="body", name="tube",
-          verts=32)
-    # 两处卡箍（薄环，不是法兰盘）
-    for x in (-0.30, 0.30):
+    r = 0.18
+    # 长直测量管（tube，体现内衬/衬里端面可见）
+    k.tube(r, r * 0.82, 1.40, (0, 0, 0.42), axis=(1, 0, 0), mat="body", name="tube", verts=36)
+    # 衬里端面可见环（两端）
+    for x in (-0.68, 0.68):
+        k.tube(r * 1.02, r * 0.80, 0.018, (x, 0, 0.42), axis=(1, 0, 0),
+               mat="accent", name="liner_end", verts=24)
+    # 两处卡箍（薄环）+ 卡箍上的紧固螺栓
+    for x in (-0.60, 0.60):
         k.tube(r * 1.30, r * 1.06, 0.045, (x, 0, 0.42), axis=(1, 0, 0),
-               mat="steel", name="clamp", verts=26)
-    # 偏置在 +X 一侧的表头，用颈管连到管壁
-    k.cyl(0.055, 0.22, (0.30, 0, 0.42 + r * 1.05), mat="steel", name="neck",
-          verts=16)
-    k.box((0.30, 0.20, 0.14), (0.30, 0, 0.42 + r * 1.05 + 0.16), mat="shell",
-          name="head")
-    k.box((0.22, 0.015, 0.09), (0.30, -0.105, 0.42 + r * 1.05 + 0.16),
-          mat="accent", name="screen")
+               mat="steel", name=f"clamp_{x:+}", verts=26)
+        # 卡箍螺栓（4 颗，90° 分布）
+        k.bolts(4, r * 1.18, 0.012, 0.07, (x, 0, 0.42), axis=(1, 0, 0),
+                name=f"clamp_b_{x:+}")
+    # 偏置在 +X 一侧的表头：颈管连到管壁
+    neck_x = 0.60
+    neck_base_z = 0.42 + r * 1.08
+    k.cyl(0.055, 0.22, (neck_x, 0, neck_base_z), mat="steel", name="neck", verts=16)
+    # 颈管上的安装法兰/锁紧环
+    k.tube(0.11, 0.055, 0.018, (neck_x, 0, neck_base_z + 0.21), axis=(0, 0, 1),
+           mat="steel", name="neck_flange", verts=18)
+    # 表头壳体
+    k.box((0.30, 0.20, 0.14), (neck_x, 0, neck_base_z + 0.25), mat="shell", name="head")
+    # 显示屏（accent 色）
+    k.box((0.22, 0.015, 0.09), (neck_x, -0.105, neck_base_z + 0.25), mat="accent", name="screen")
+    # 4 个面板按键
+    for i, (dy, dz) in enumerate([(-0.06, 0.03), (0.0, 0.03), (0.06, 0.03), (0.0, -0.03)]):
+        k.box((0.025, 0.025, 0.008), (neck_x + 0.12, dy, neck_base_z + 0.25 + dz),
+              mat="dark", name=f"btn{i}")
+    # 铭牌凸台
+    k.box((0.14, 0.008, 0.04), (neck_x, 0.10, neck_base_z + 0.25), mat="steel", name="nameplate")
+    # 接地环（电磁流量计典型特征，套在管壁外）
+    k.torus(r * 1.05, 0.008, (0, 0, 0.42), axis=(1, 0, 0), mat="steel", name="ground_ring", major=28, minor=6)
+    # 接地线（从接地环到表头壳体）
+    k.pipe([(0, r * 1.05, 0.42), (0, r * 1.05, 0.55), (neck_x * 0.6, r * 1.05, 0.55),
+            (neck_x * 0.6, 0.05, 0.55), (neck_x, 0.05, neck_base_z + 0.18)], 0.006,
+           mat="steel", name="ground_wire")
+    # 管道支架：底部滑轨 + 两根立柱管托，把管道托到工作高度
+    base_w, base_d, base_h = 1.30, 0.34, 0.06
+    k.box((base_w, base_d, base_h), (0, 0, base_h / 2), mat="dark", name="base_plate")
+    for x in (-0.42, 0.42):
+        # 立柱：从底板上表面一直顶到管道底部
+        post_top = 0.42 - r * 0.95
+        post_bot = base_h
+        post_h = post_top - post_bot
+        k.box((0.10, 0.12, post_h), (x, 0, post_bot + post_h / 2),
+              mat="dark", name=f"post_{x:+}")
+        # 立柱脚板
+        k.box((0.20, 0.22, 0.02), (x, 0, base_h + 0.01),
+              mat="steel", name=f"post_pad_{x:+}")
+        # 管托（半圆鞍座，两侧立板包住管底）
+        for s in (-1, 1):
+            k.box((0.10, 0.03, r * 0.72),
+                  (x, s * (r * 0.80), post_top - r * 0.20),
+                  mat="dark", name=f"shoe_s_{x:+}_{s:+}")
     return k
-
 
 def flowmeter_plain():
     """流量计：标准法兰两侧形式，复用 lib.flowmeter。"""
@@ -274,13 +313,91 @@ def pressure_gauge():
 
 
 def level_bar_0():
-    """液位条-0%：HMI 图形，细长竖向框 + 内部空 + 顶部刻度线。"""
-    k = Kit("液位条-0%")
-    k.box((0.10, 1.10, 0.06), (0, 0, 0.55), mat="dark", name="frame")
-    k.box((0.085, 0.06, 0.05), (0, 0.545, 0.55), mat="steel", name="tick0")
-    for i in range(1, 5):
-        k.box((0.085, 0.04, 0.05), (0, 0.545 - i * 0.215, 0.55), mat="steel",
-              name=f"tick{i}")
+    """液位条-0%（磁翻板液位计）：测量筒 + 一排翻板 + 上下过程接口 + 排污/放空。
+
+    为什么不是玻璃管：源站这是 HMI 上的「液位条」图元。要用**真实存在的设备**
+    来承载这个名字，磁翻板液位计最贴切 —— 它本体就是一竖条翻板（bar），
+    而「0%」正好对应「全部翻板都显示空液位」。
+
+    前一版做的是玻璃管液位计，渲出来玻璃（浅色、低金属度）在刻度板前几乎看不见，
+    整台读成了一堆立柱。翻板是实体薄板，颜色对比明确，读得出来。
+    """
+    k = Kit("液位计")
+    # ---- 测量筒本体（竖直，上下带封头）----
+    ch_r, ch_h = 0.072, 1.02
+    z0 = 0.20
+    k.cyl(ch_r, ch_h, (0, 0, z0 + ch_h / 2), axis=(0, 0, 1), mat="shell",
+          name="chamber", verts=28)
+    for tag, zz in (("b", z0), ("t", z0 + ch_h)):
+        k.cyl(ch_r * 1.06, 0.030, (0, 0, zz), axis=(0, 0, 1), mat="steel",
+              name=f"chamber_cap_{tag}", verts=26)
+
+    # ---- 翻板：沿 Z 排一列，正面可见（0% = 全部显示空液位，统一浅色）----
+    n_flap = 12
+    f_w, f_h, f_t = 0.115, 0.055, 0.020
+    for i in range(n_flap):
+        zz = z0 + 0.075 + (ch_h - 0.15) * i / (n_flap - 1)
+        # 0% 液位：所有翻板都停在「空」色（shell），与「已到液位」的 accent 区分
+        k.box((f_w, f_t, f_h), (0, -ch_r - 0.014, zz), mat="shell",
+              name=f"flap{i}")
+        # 翻板之间的分隔筋
+        if i:
+            k.box((f_w * 0.96, f_t * 0.68, 0.008),
+                  (0, -ch_r - 0.016, zz - f_h / 2 - 0.004), mat="steel",
+                  name=f"flap_sep{i}")
+
+    # ---- 翻板框架：两侧压条 + 上下端档 ----
+    for sx_ in (-1, 1):
+        k.box((0.016, 0.038, ch_h - 0.10),
+              (sx_ * (f_w / 2 + 0.008), -ch_r - 0.012, z0 + ch_h / 2),
+              mat="dark", name=f"flap_frame{sx_:+}")
+    for tag, zz in (("b", z0 + 0.035), ("t", z0 + ch_h - 0.035)):
+        k.box((f_w + 0.045, 0.040, 0.020), (0, -ch_r - 0.012, zz),
+              mat="dark", name=f"flap_end_{tag}")
+
+    # ---- 刻度标尺（翻板右侧，0% 在最下）----
+    sc_x = f_w / 2 + 0.052
+    k.box((0.055, 0.014, ch_h - 0.10), (sc_x, -ch_r - 0.012, z0 + ch_h / 2),
+          mat="shell", name="scale_plate")
+    for i in range(6):
+        pct = i * 20
+        zz = z0 + 0.055 + (ch_h - 0.11) * i / 5
+        w = 0.046 if i % 5 == 0 else (0.032 if i % 2 == 0 else 0.022)
+        k.box((w, 0.008, 0.008), (sc_x - 0.004, -ch_r - 0.021, zz),
+              mat="dark", name=f"tick{pct}")
+
+    # ---- 上下过程接口：侧向短管 + 法兰 + 手轮阀 ----
+    for tag, zz in (("bot", z0 + 0.10), ("top", z0 + ch_h - 0.10)):
+        k.pipe([(ch_r * 0.7, 0, zz), (0.21, 0, zz)], 0.030, mat="body",
+               name=f"{tag}_stub")
+        k.flange(0.068, (0.21, 0, zz), axis=(1, 0, 0), mat="steel",
+                 name=f"{tag}_fl", n_bolts=6)
+        # 接口阀阀体 + 阀杆 + 手轮
+        k.cyl(0.052, 0.095, (0.125, 0, zz), axis=(1, 0, 0), mat="body",
+              name=f"{tag}_vb", verts=20)
+        k.cyl(0.013, 0.075, (0.125, 0, zz + 0.070), axis=(0, 0, 1),
+              mat="steel", name=f"{tag}_stem", verts=10)
+        k.torus(0.048, 0.010, (0.125, 0, zz + 0.118), axis=(0, 0, 1),
+                mat="dark", name=f"{tag}_hw", major=18, minor=6)
+
+    # ---- 排污阀（底部侧向）+ 放空堵头（顶部）----
+    k.cyl(0.028, 0.075, (0, 0, z0 - 0.038), axis=(0, 0, 1), mat="body",
+          name="drain_body", verts=16)
+    k.cyl(0.011, 0.055, (0, -0.052, z0 - 0.070), axis=(0, 1, 0), mat="steel",
+          name="drain_spout", verts=10)
+    k.torus(0.036, 0.009, (0, -0.052, z0 - 0.070), axis=(0, 1, 0), mat="dark",
+            name="drain_hw", major=16, minor=6)
+    k.cyl(0.024, 0.050, (0, 0, z0 + ch_h + 0.040), axis=(0, 0, 1),
+          mat="steel", name="vent_plug", verts=14)
+
+    # ---- 安装支架：把测量筒托到地面（不留悬空）----
+    k.box((0.20, 0.16, 0.032), (0, 0.02, 0.016), mat="dark", name="foot_plate")
+    k.cyl(0.034, 0.090, (0, 0, 0.075), axis=(0, 0, 1), mat="dark",
+          name="foot_post", verts=16)
+    # 抱箍（把筒体箍在支架上）
+    for zz in (z0 + 0.06, z0 + ch_h - 0.06):
+        k.tube(ch_r * 1.16, ch_r * 1.02, 0.026, (0, 0, zz), axis=(0, 0, 1),
+               mat="steel", name="clamp", verts=24)
     return k
 
 
@@ -304,13 +421,56 @@ def pressure_transmitter():
 # ---------------- 电机 build（同上，补回） ----------------
 
 
+def _motor_extras(k, c, r, L, name):
+    """给卧式电机补「真机上必然存在、但不改变型号分类特征」的部件。
+
+    只加：非驱动端风扇罩（含同心格栅环）、驱动端轴头+键、双吊环、
+    侧面铭牌、接地螺栓。**不加散热筋** —— 散热筋是「大功率散热筋电机 /
+    散热片调速电机」的识别特征，给别的电机加上去会把型号标签搞乱。
+
+    存在的理由：这几台原先只有 392~584 个三角面，低于 GLB 600 的下限，
+    导出的模型细节太少、在 3D 场景里像个光板圆柱。
+    """
+    x0, y0, z = c
+    # 非驱动端风扇罩 + 一圈格栅（罩体与端盖相贴，不留缝）
+    cov_x = x0 - L / 2 - 0.045
+    k.cyl(r * 1.02, 0.09, (cov_x, y0, z), axis=(1, 0, 0), mat="shell",
+          name=name + "_fcover", verts=28)
+    k.torus(r * 0.78, 0.008, (cov_x - 0.030, y0, z), axis=(1, 0, 0),
+            mat="steel", name=name + "_fgrille", major=22, minor=6)
+    # 驱动端轴头 + 键（轴头压进端盖 0.02）
+    k.cyl(r * 0.27, 0.18, (x0 + L / 2 + 0.07, y0, z), axis=(1, 0, 0),
+          mat="steel", name=name + "_shaft", verts=18)
+    k.box((0.12, 0.028, 0.018), (x0 + L / 2 + 0.10, y0, z + r * 0.16),
+          mat="steel", name=name + "_key")
+    # 双吊环（避开顶部接线盒，摆在 ±0.24L 处）
+    for s in (-1, 1):
+        k.torus(0.042, 0.008, (x0 + s * L * 0.24, y0, z + r + 0.02),
+                axis=(0, 1, 0), mat="steel", name=f"{name}_eye{s:+}",
+                major=16, minor=6)
+    # 侧面铭牌 + 底部接地螺栓
+    k.box((0.13, 0.006, 0.055), (x0, y0 - r - 0.004, z - r * 0.25),
+          mat="steel", name=name + "_plate")
+    k.cyl(0.010, 0.026, (x0 + L * 0.18, y0 - r * 0.40, z - r * 0.92),
+          axis=(0, 1, 0), mat="steel", name=name + "_gnd", verts=10)
+    return k
+
+
 def stainless_gear_reducer():
     """减速机：电机 + 方正减速箱 + 输出轴。"""
     k = Kit("不锈钢减速机")
     lib.motor(k, (0, 0, 0.5), axis=(1, 0, 0), r=0.22, L=0.62, name="motor")
+    _motor_extras(k, (0, 0, 0.5), 0.22, 0.62, "motor")
+    # 减速箱压在电机驱动端（箱体左端埋进轴头 0.06，不留缝）
     k.box((0.20, 0.26, 0.26), (-0.44, 0, 0.5), mat="body", name="gearbox")
     k.cyl(0.055, 0.30, (-0.66, 0, 0.5), axis=(1, 0, 0), mat="steel",
           name="out_shaft", verts=16)
+    # 输出轴端键 + 减速箱顶部的注油/透气塞 + 油位视镜
+    k.box((0.10, 0.026, 0.016), (-0.72, 0, 0.556), mat="steel", name="out_key")
+    k.cyl(0.022, 0.045, (-0.44, 0, 0.645), axis=(0, 0, 1), mat="steel",
+          name="breather", verts=12)
+    k.cyl(0.028, 0.02, (-0.44, -0.135, 0.53), axis=(0, 1, 0), mat="glass",
+          name="sight", verts=16)
     return k
 
 
@@ -338,18 +498,55 @@ def engine_drive_unit():
 
 
 def cylindrical_horizontal_motor():
-    """圆筒卧式电机：光滑无筋。"""
+    """圆筒卧式电机：光滑无筋，多段机体 + 底脚 + 接线盒 + 风扇罩 + 吊环。"""
     k = Kit("圆筒卧式电机")
-    lib.motor(k, (0, 0, 0.5), axis=(1, 0, 0), r=0.22, L=0.62, fins=0,
-              name="motor")
+    r = 0.22
+    L = 0.62
+    # 机体：中间筒 + 两端端盖（直径略小形成台阶）
+    k.cyl(r, L, (0, 0, 0.52), axis=(1, 0, 0), mat="body", name="motor_body", verts=36)
+    for s in (-1, 1):
+        p = (s * L / 2, 0, 0.52)
+        k.cyl(r * 0.92, 0.045, p, axis=(1, 0, 0), mat="steel", name=f"end_cap_{s:+}", verts=30)
+    # 驱动端轴头 + 键 + 轴端中心孔（+X 端）
+    k.cyl(0.062, 0.20, (L / 2 + 0.10, 0, 0.52), axis=(1, 0, 0), mat="steel", name="shaft", verts=18)
+    k.box((0.14, 0.03, 0.02), (L / 2 + 0.165, 0, 0.57), mat="steel", name="key")
+    # 轴端中心孔（小圆柱，凹进表示中心孔）
+    k.cyl(0.018, 0.04, (L / 2 + 0.20, 0, 0.52), axis=(1, 0, 0), mat="dark", name="shaft_center_hole", verts=12)
+    # 非驱动端风扇罩（带同心圆环格栅，-X 端）
+    cov_x = -L / 2 - 0.05      # 风罩中心
+    cov_t = 0.10               # 风罩厚度
+    k.cyl(0.24, cov_t, (cov_x, 0, 0.52), axis=(1, 0, 0), mat="shell", name="fan_cover", verts=28)
+    face_x = cov_x - cov_t / 2  # 风罩外端面
+    for i in range(4):
+        R = 0.075 + i * 0.045
+        # 格栅环贴在外端面上（半径半径 0.008，中心刚好在外端面，一半嵌入风罩）
+        k.torus(R, 0.008, (face_x + 0.006, 0, 0.52), axis=(1, 0, 0), mat="steel",
+                name=f"grille{i}", major=24, minor=6)
+    # 顶部接线盒（盒体 + 盖板 + 出线口 + 电缆格兰头）
+    k.box((0.30, 0.16, 0.16), (0, 0, 0.80), mat="dark", name="tbox_body")
+    k.box((0.28, 0.14, 0.012), (0, 0, 0.90), mat="steel", name="tbox_cover")
+    k.box((0.05, 0.05, 0.03), (0.145, 0.085, 0.875), mat="steel", name="tbox_outlet")
+    k.cyl(0.012, 0.03, (0.145, 0.085, 0.905), axis=(0, 0, 1), mat="steel", name="tbox_gland", verts=12)
+    # 吊环（k.torus）两个
+    k.torus(0.045, 0.008, (-0.15, 0, 0.72), axis=(0, 1, 0), mat="steel", name="eye1", major=18, minor=6)
+    k.torus(0.045, 0.008, (0.15, 0, 0.72), axis=(0, 1, 0), mat="steel", name="eye2", major=18, minor=6)
+    # 底脚：两块底板 + 立板，通过 lib.seat(...) 落到基准面
+    for s in (-1, 1):
+        foot_z = 0.52 - r * 0.92
+        k.box((0.16, r * 1.9, 0.08), (s * L * 0.3, 0, foot_z), mat="dark", name=f"foot{s:+}")
+        lib.seat(k, (s * L * 0.3, 0), 0.00, foot_z - 0.04, 0.20, r * 1.6,
+                 mat="dark", name=f"ped{s:+}")
+    # 铭牌（薄板）+ 接地螺栓
+    k.box((0.12, 0.005, 0.05), (0, -0.23, 0.60), mat="steel", name="nameplate")
+    k.cyl(0.010, 0.025, (0, -0.22, 0.66), axis=(0, 1, 0), mat="steel", name="ground_bolt", verts=10)
     return k
-
 
 def high_power_finned_motor():
     """大功率散热筋电机：lib.motor(fins=12)。"""
     k = Kit("大功率散热筋电机")
     lib.motor(k, (0, 0, 0.5), axis=(1, 0, 0), r=0.24, L=0.70, fins=12,
               name="motor")
+    _motor_extras(k, (0, 0, 0.5), 0.24, 0.70, "motor")
     return k
 
 
@@ -367,7 +564,14 @@ def terminal_box_horizontal_motor():
     """接线盒卧式电机：顶部大接线盒。"""
     k = Kit("接线盒卧式电机")
     lib.motor(k, (0, 0, 0.5), axis=(1, 0, 0), r=0.22, L=0.62, name="motor")
-    k.box((0.30, 0.16, 0.16), (0, 0, 0.84), mat="dark", name="tbox")
+    _motor_extras(k, (0, 0, 0.5), 0.22, 0.62, "motor")
+    # 顶部大接线盒：座 + 盒体 + 盖板 + 三个格兰头（左边那台是同规格的小盒）
+    k.box((0.34, 0.18, 0.04), (0, 0, 0.775), mat="dark", name="tbox_seat")
+    k.box((0.30, 0.16, 0.16), (0, 0, 0.86), mat="dark", name="tbox")
+    k.box((0.32, 0.18, 0.014), (0, 0, 0.947), mat="steel", name="tbox_lid")
+    for i, dy in enumerate((-0.05, 0.0, 0.05)):
+        k.cyl(0.014, 0.035, (-0.155, dy, 0.86), axis=(1, 0, 0), mat="steel",
+              name=f"tbox_g{i}", verts=12)
     return k
 
 
@@ -376,5 +580,12 @@ def finned_variable_speed_motor():
     k = Kit("散热片调速电机")
     lib.motor(k, (0, 0, 0.5), axis=(1, 0, 0), r=0.22, L=0.62, fins=14,
               name="motor")
-    k.box((0.10, 0.14, 0.12), (0, 0, 0.84), mat="dark", name="drive_box")
+    _motor_extras(k, (0, 0, 0.5), 0.22, 0.62, "motor")
+    # 调速器盒：压在机体顶部，带旋钮与散热片
+    k.box((0.12, 0.15, 0.13), (0, 0, 0.845), mat="dark", name="drive_box")
+    k.cyl(0.030, 0.020, (0, -0.082, 0.845), axis=(0, 1, 0), mat="accent",
+          name="speed_knob", verts=18)
+    for i in range(3):
+        k.box((0.10, 0.012, 0.05), (-0.045 + i * 0.045, 0, 0.905),
+              mat="steel", name=f"drive_fin{i}")
     return k

@@ -44,6 +44,24 @@ for (const file of svgs) {
 }
 
 // ---- GLB ----
+// 字节数与三角面数都卡门槛：字节太少说明细节不足（3D 场景里就是一根光板圆柱），
+// 太多说明有人把螺栓/格栅堆过头了。三角面数直接解析 glTF 的 accessor 计数。
+function triCount(buf) {
+  const jsonLen = buf.readUInt32LE(12)
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'))
+  let tris = 0
+  const perMode = { 4: 1, 5: 1, 6: 1, 0: 0 }
+  for (const m of gltf.meshes ?? []) {
+    for (const p of m.primitives ?? []) {
+      const mode = p.mode ?? 4
+      if (mode === 4) tris += Math.floor((gltf.accessors[p.indices]?.count ?? 0) / 3)
+      else if (mode === 5 || mode === 6) tris += Math.floor((gltf.accessors[p.indices]?.count ?? 0) / 3)
+      else if (mode === 0) tris += (gltf.accessors[p.indices ?? p.attributes.POSITION]?.count ?? 0)
+      void perMode
+    }
+  }
+  return tris
+}
 const glbs = walk(path.join(ROOT, 'glb'), '.glb')
 for (const file of glbs) {
   const rel = path.relative(ROOT, file)
@@ -51,6 +69,9 @@ for (const file of glbs) {
   if (buf.subarray(0, 4).toString('latin1') !== 'glTF') problems.push(`${rel} magic 不是 glTF`)
   if (buf.length < 30_000) problems.push(`${rel} 太小（${buf.length}B）`)
   if (buf.length > 400_000) problems.push(`${rel} 太大（${buf.length}B）`)
+  const tris = triCount(buf)
+  if (tris < 600) problems.push(`${rel} 三角面过少（${tris}）`)
+  if (tris > 8_000) problems.push(`${rel} 三角面过多（${tris}）`)
 }
 
 // ---- 覆盖度 ----
@@ -64,8 +85,21 @@ for (const cats of Object.values(spec.groups)) {
     }
   }
 }
-const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/glb-items.json'), 'utf8')).items
-for (const it of items) if (!fs.existsSync(path.join(ROOT, it.file))) { missing += 1; problems.push(`缺 ${it.file}`) }
+// GLB 覆盖度：以 targets.json 为唯一真源（glb-items.json 是它的派生视图）
+const targets = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/targets.json'), 'utf8')).items
+let glbPlanned = 0
+for (const it of targets) {
+  if (!it.glb) continue
+  glbPlanned += 1
+  if (!fs.existsSync(path.join(ROOT, it.glb))) { missing += 1; problems.push(`缺 ${it.glb}（${it.id}）`) }
+}
+// 派生视图必须与真源同步，否则以后会有人照着过期的清单办事
+const derived = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/glb-items.json'), 'utf8'))
+const want = new Set(targets.filter((i) => i.glb).map((i) => i.glb))
+const have = new Set((derived.items ?? []).map((i) => i.file))
+if (want.size !== have.size) problems.push(`glb-items.json 条目数 ${have.size} 与 targets.json 的 ${want.size} 不一致`)
+for (const f of want) if (!have.has(f)) problems.push(`glb-items.json 缺派生条目 ${f}`)
+for (const f of have) if (!want.has(f)) problems.push(`glb-items.json 有多余条目 ${f}`)
 
 // ---- 零件连通性（几何真的接上了，不是「画上去看着在一起」）----
 // 每个模型的零件快照都过一遍：不同簇数 > 1 说明装配断开
@@ -85,5 +119,5 @@ for (const it of items) if (!fs.existsSync(path.join(ROOT, it.file))) { missing 
   }
 }
 
-console.log(`SVG ${svgs.length} 个，GLB ${glbs.length} 个，缺口 ${missing}，问题 ${problems.length}`)
+console.log(`SVG ${svgs.length} 个，GLB ${glbs.length}/${glbPlanned} 个，缺口 ${missing}，问题 ${problems.length}`)
 if (problems.length) { console.log(problems.slice(0, 40).join('\n')); process.exit(1) }

@@ -11,3 +11,6 @@ build/
 # 组态资源抓取缓存（scripts/scada-resource/.cache）：按 URL 落盘的远端资源与索引，
 # 每次抓取重建。体积以 GB 计且随上游变动，不进版本库。
 scripts/scada-resource/.cache/
+
+# Blender 无头建模的 Python 字节码缓存（tools/blender/models/__pycache__）
+__pycache__/
