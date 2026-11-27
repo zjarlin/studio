@@ -304,6 +304,22 @@ export class ScadaAssetService {
   constructor(@inject(ScadaAssetRepository) private readonly repository: ScadaAssetRepository) {}
 
   /**
+   * 写侧权限的**对外可调**形态（Kotlin `authorize(write = true)`）。
+   *
+   * 只有一处调用方：`ScadaActionService.execute()` 的第一句。它必须与 Kotlin 同
+   * 次序 —— 先验权限、再去读「这张画面存不存在」。写成私有就会逼着动作服务
+   * 自己复制那三条判据（租户 → 主体 → 两个权限码），而那三条一旦分叉，同一份坏
+   * 会话在两条端点上会给出不同的错误码。
+   *
+   * 为什么不在这一层再加别的判据（`requireTenant` 已在里面）：调用方要的只是
+   * 「这条路能不能往下走」，它不该知道权限码长什么样 ——
+   * `scada:engineering:access` 这个字面量在 `asset-service.ts` 里出现一次就够了。
+   */
+  requireWriteAccess(context: HttpContext): void {
+    authorizeWrite(context)
+  }
+
+  /**
    * 资产库状态（`GET /state`）。
    *
    * 权限只有一道：**要租户上下文**，不要求工程权限。理由是图元目录对所有登录用户
@@ -2129,6 +2145,82 @@ export class ScadaAssetService {
         ),
         devices: await (devices ?? this.repository.deviceIdsOf(session, tenantId)),
       }
+    })
+  }
+
+  /**
+   * 画面的**运行态写**：只改内部变量的当前值（Kotlin `setInternalVariable()`，`ScadaAssetStore.kt:302`）。
+   *
+   * 与 `saveResource()` 的三处差别，全是「运行态不该能改结构」的直接后果：
+   *
+   * 1. **不接受客户端给的内容**：`content` 是「库里那条 + 一个 `value`」拼出来的，
+   *    客户端只能定 `value`。走 `saveResource()` 会让运行态具备「改表达式、改设备绑定」
+   *    的能力，而画面动作的唯一合法用途是「改一个内部变量的当前值」。
+   * 2. **`source` 必须是 `INTERNAL`**：写设备点有另一条路（`WRITE_DEVICE`，要会话），
+   *    计算变量是「算出来的」不该被覆盖，接口变量来自外部请求。这条判据的一句话是
+   *    `只有内部变量允许由画面动作写入：X`。
+   * 3. **内容没变就短路、不推进修订**：`content == existing.content` 返回上一次的快照
+   *    而不是 409 —— 运维连点两次同一个值不该让整库的乐观锁失效一次。
+   *
+   * 四步次序照抄：
+   *
+   * | 步 | 判据 | 文案 |
+   * | --- | --- | --- |
+   * | 1 | `authorizeWrite`（工程权限） | `需要工程权限` |
+   * | 2 | 按 `code` 找 `VARIABLE` | `变量不存在或不属于当前租户：X` |
+   * | 3 | `source === 'INTERNAL'` | `只有内部变量允许由画面动作写入：X` |
+   * | 4 | `validateResource` + `validateSize` | 与保存同一个函数、同一句 |
+   *
+   * 第 4 步不可省：`value` 是任意 JSON，一个 `{"a":1}` 会让变量从 `number` 变成对象，
+   * 而 `validateVariableContent()` 的 `internalValueMatches()` 就是查这件事。
+   * 之后 `persist()` 会再跑一次快照校验（变量没有内联图元，对它是空操作），
+   * 与「每次提交都过同一道关」那条规则一致。
+   */
+  async setInternalVariable(
+    context: HttpContext,
+    code: string,
+    value: unknown,
+  ): Promise<ScadaAssetState> {
+    authorizeWrite(context)
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      const variables = previous.assets.filter((asset) => asset.kind === 'VARIABLE' && asset.code === code)
+      // `find` 而不是 `singleOrNull`：`code` 在真库上有唯一索引（`tenant_id, kind, code`），
+      // 同 code 两行是不该存在的状态。这里用 `find` 与 Kotlin 逐字一致。
+      const existing = variables[0]
+      if (existing === undefined) {
+        throw platformError('notFound', `变量不存在或不属于当前租户：${code}`)
+      }
+      if (existing.content.source !== 'INTERNAL') {
+        throw platformError('validation', `只有内部变量允许由画面动作写入：${code}`)
+      }
+      const content: Record<string, unknown> = { ...existing.content, value }
+      await validateResourceContent('VARIABLE', content)
+      validateSize(content)
+      if (deepEqual(existing.content, content)) {
+        // 内容没变：回上一次的快照，不落库、不推进修订。
+        // 这条短路在「操作员连点两次同一个值」时是常态，不是优化：
+        // 少了它，每点一次都会让所有画布的乐观锁失效一次。
+        return previous
+      }
+      await this.persist(
+        session,
+        {
+          id: existing.id,
+          expectedRevision: existing.revision,
+          code: existing.code,
+          name: existing.name,
+          kind: existing.kind,
+          content,
+        },
+        existing,
+        tenantId,
+        operatorId,
+      )
+      await this.repository.advance(session, tenantId)
+      return this.readState(session, tenantId)
     })
   }
 

@@ -1,7 +1,7 @@
 /**
  * `/iot/scada-asset/**` 的功能包后端入口 —— 后端半边对外的**唯一**出口。
  *
- * 四十一条已实现端点与它们用到的实体、仓库、服务：
+ * 四十二条已实现端点与它们用到的实体、仓库、服务：
  *
  * | 端点 | 服务 |
  * | --- | --- |
@@ -30,17 +30,20 @@
  * | `POST /pages/{code}/rollback`（回滚到指定版本，本质是「再发一版」） | `ScadaPageService`（`rollback` 复用 `publish` 的同一条追加路径） |
  * | `GET /bundle`、`POST /bundle`、`POST /bundle/preview`（工程包导出/导入/预览） | `ScadaAssetService`（编解码在 `asset-bundle.ts`） |
  * | `GET /symbols/bundle`、`POST /symbols/bundle`、`POST /symbols/bundle/preview`（图元包三条） | `ScadaAssetService`（同一组方法，`symbolsOnly` 换掉权限与快照） |
+ * | `POST /actions`（画面运行态动作：六种 `type`） | `ScadaActionService`（两种能执行、四种显式 400；写内部变量在 `ScadaAssetService#setInternalVariable`） |
  *
- * 其余 2 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
- * 它们不是「还没搬」，而是「TS 宿主现在没有那个能力」：
+ * 其余 1 条仍是 Kotlin 独占 —— 见 `route.ts` 的 `SCADA_PAGE_RESERVED` 与台账。
+ * 它不是「还没搬」，而是「TS 宿主现在没有那个能力」：
  *
- * - `POST /actions` 的六种动作里，`WRITE_DEVICE` 要设备会话（`DeviceSessionRegistry`
- *   租一条真连接）、`RUN_FLOW` / `RUN_SCRIPT` 要流程执行、`HTTP_REQUEST` 要宿主
- *   HTTP 网关。只有 `SET_VARIABLE`（写内部位号）与 `WRITE_INPUT`（按已保存画面
- *   解析安全区后写设备）能纯 TS 实现 —— 半搬一条会让前端在 `WRITE_DEVICE` 上
- *   拿到一句「成功」，而设备一个字节都没动。
  * - `POST /flows/{code}/run` 要 `ScadaFlowExpression` 那套递归下降表达式求值
- *   加上设备读写节点，理由同上。
+ *   加上设备读写节点（`DEVICE_READ` / `DEVICE_WRITE` 要设备会话），
+ *   而 P3 宿主没有 `DeviceSessionRegistry`。
+ *
+ * `POST /actions` 已于 R3.51 接通：六种动作里 `SET_VARIABLE`（写内部变量）与
+ * `WRITE_INPUT`（按**服务端已保存**的画面解析出绑定与安全区，再落成前一种或
+ * `WRITE_DEVICE`）能执行；`WRITE_DEVICE` / `RUN_FLOW` / `RUN_SCRIPT` /
+ * `HTTP_REQUEST` 四种是**显式 400** 并写明缺什么。半搬会让前端在 `WRITE_DEVICE`
+ * 上拿到一句「成功」而设备一个字节都没动 —— 那比 400 难查得多。
  *
  * 节点求值的**读侧**两条（`/preview` 与 `/control-preview`）已于 R3.50 落地：
  * 它们只需要「已保存的资产 + 设备采样快照」，两样都有 —— 采样走
@@ -153,6 +156,7 @@ export {
 export type { DrawingActionReference } from './asset-references.ts'
 export { AssetSession, ScadaAssetRepository } from './asset-repository.ts'
 export type { AssetAggregateDbConnection } from './asset-repository.ts'
+export { ACTION_TYPES, ScadaActionService } from './asset-action.ts'
 export {
   ScadaPreviewService,
   TELEMETRY_LATEST,

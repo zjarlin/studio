@@ -2,7 +2,7 @@
  * `/iot/scada-asset` 的旧协议路由（发布页读侧三条 + 运行态三条 + 资产库状态一条 +
  * 删除资产一条 + 画面整批保存一条 + 回收站一条 + 变更历史两条 + 图元读侧四条 +
  * 图元写侧三条 + 资产保存一条 + 接口两条 + 流程两条 + 点表六条 + 发布写侧两条 +
- * 工程包与图元包各三条）。
+ * 工程包与图元包各三条 + 节点求值两条 + 画面动作一条）。
  *
  * ## 为什么这里直接是 Elysia
  *
@@ -60,11 +60,12 @@
  * | `POST /bundle/preview` | `POST /bundle/preview` | 实现（工程包导入计划，与提交同一份判定） |
  * | `POST /preview` | `POST /preview` | 实现（变量/函数试算，草稿不落库） |
  * | `POST /control-preview` | `POST /control-preview` | 实现（FBD/SFC 试算，读已保存版本） |
- * | `/actions`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `POST /actions` | `POST /actions` | 实现（六种动作：两种执行、四种显式 400） |
+ * | `POST /flows/{code}/run` | `POST /flows/:code/run` | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
- * 那两条都会变成 404，外部就能靠 401/404 的差别把「哪些端点还没迁」读出来。
+ * 那一条会变成 404，外部就能靠 401/404 的差别把「哪些端点还没迁」读出来。
  *
  * ## 动态段为什么不读 Elysia 的 `params.code`
  *
@@ -108,10 +109,14 @@ import type {
   ScadaResourceDelete,
   ScadaResourceRestore,
   ScadaResourceSave,
+  ScadaRuntimeActionInput,
+  ScadaRuntimeActionType,
   ScadaRuntimeConfiguration,
+  ScadaSecurityRequest,
   ScadaTableInput,
   ScadaTableSave,
 } from '../shared/index.ts'
+import { ACTION_TYPES, ScadaActionService } from './asset-action.ts'
 import { ScadaAssetService } from './asset-service.ts'
 import { ScadaPreviewService } from './asset-preview.ts'
 import { ScadaPageService } from './page-service.ts'
@@ -216,10 +221,10 @@ export class ScadaAssetController extends ApiController {
   override readonly reserved: readonly RouteSpec[] = SCADA_PAGE_RESERVED
 
   /**
-   * 四十一条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
+   * 四十二条已实现端点的路由树（发布页读侧三条 + 写侧两条、运行态三条、
    * 资产库状态/删除/画面保存/回收站/单条保存/恢复六条、变更历史两条、
    * 图元读侧四条、图元写侧三条、图元打包三条、接口两条、流程两条、点表六条、
-   * 工程包三条、节点求值两条）。
+   * 工程包三条、节点求值两条、画面动作一条）。
    *
    * **必须在构造函数里赋值**：TS 的求值顺序是 `super()` → 字段初始化器 →
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
@@ -232,6 +237,7 @@ export class ScadaAssetController extends ApiController {
     @inject(ScadaRuntimeService) private readonly runtime: ScadaRuntimeService,
     @inject(ScadaAssetService) private readonly assets: ScadaAssetService,
     @inject(ScadaPreviewService) private readonly previews: ScadaPreviewService,
+    @inject(ScadaActionService) private readonly actions: ScadaActionService,
   ) {
     super()
     this.routeApp = this.defineRoutes()
@@ -629,6 +635,28 @@ export class ScadaAssetController extends ApiController {
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.previews.control(context, controlPreviewInputOf(body))
           })
+          // 画面运行态动作：画布上「点一下按钮 / 拖一次滑杆」的服务端一侧。
+          //
+          // 六种 `type` 里**两种能执行**（`SET_VARIABLE` 改内部变量的当前值、
+          // `WRITE_INPUT` 先按已保存画面解析再落成前两种），另四种是**显式 400**
+          // 并写明缺什么（设备会话 / 流程引擎 / HTTP 网关）。半搬一条会让前端在
+          // `WRITE_DEVICE` 上拿到一句「成功」而设备一个字节都没动 —— 那比 400
+          // 难查得多，所以宁可让这四种此刻就红。
+          //
+          // 请求体走严格 JSON 通道（`receiveJsonBody`）：`type` 是六种字面量之一，
+          // 而宽容通道会把 `null` 体读成 `{}` 再在 service 里变成一句「画面动作
+          // 类型不受支持」—— 那是「你传了个不认识的 type」的口气，不是「你没传体」。
+          //
+          // `type` 的**白名单判据不在适配层**：一个不认识的 type 在 Kotlin 上是
+          // Jackson 的枚举反序列化失败（→ 请求体形状错误那句），在 TS 上归
+          // service 的 `画面动作类型不受支持` —— 两条文案分开写着，因为它们的修法
+          // 不同（改 JSON vs 改一个拼错的字面量），而合成一句会让
+          // 「`{type:'set_variable'}`（小写）」看起来像请求封装错了。
+          .post('/actions', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.actions.execute(context, actionInputOf(body))
+          })
           // 流程面板的列表与打开。
           //
           // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），不要求工程权限：
@@ -792,6 +820,92 @@ function controlPreviewInputOf(
     state: (state ?? null) as Record<string, unknown> | null,
     singleStep: singleStep === true,
   }
+}
+
+/**
+ * `POST /actions` 的请求体 → `ScadaRuntimeActionInput`（Kotlin `ScadaRuntimeActionInput`）。
+ *
+ * | 字段 | Kotlin 类型 | 判据 |
+ * | --- | --- | --- |
+ * | `type` | 非空 `ScadaRuntimeActionType`（六值枚举） | 缺键 / `null` / 容器 / **六个字面量之外** → 形状错误 |
+ * | `target`、`apiKey`、`flowKey`、`scriptCode`、`screenCode`、`shapeId` | `String? = null` | 走 `legacyBodyText()`，缺键与 `null` **都归成 `null`**（Kotlin 的默认值让两者等价） |
+ * | `value` | `Any? = null` | 原样；缺键归一成 `null`（见下） |
+ * | `security` | `ScadaSecurityRequest? = null` | 缺键 / `null` → `null`；非对象 → 形状错误；三个子字段**非空** `String` |
+ *
+ * ## 为什么 `type` 的六个字面量在**这一层**判
+ *
+ * Kotlin 上 `type` 是 `enum class` 属性，Jackson 反序列化一个不在枚举里的字符串
+ * （`"set_variable"` 小写、`"WRITE_INPUTS"` 多一个字母）抛的是
+ * `ContentTransformationException`，经 `PlatformWeb.kt` 落到那句
+ * `请求体缺失、格式错误或 Content-Type 不受支持`。就在这一层照抄：绕过适配层的
+ * `ScadaActionService.execute()` 仍有一条 `画面动作类型不受支持` 的兜底（TS 的
+ * `type` 是闭集联合，那条分支只在测试里直接构造入参时可达），但**走 HTTP 的
+ * 未知 type 得到的是 Kotlin 那一句**。
+ *
+ * 两者分开报的理由：形状错误说「你的 JSON 与这个数据类的形状对不上」（改请求），
+ * `画面动作类型不受支持` 说「服务端不认识这个动作」（改服务端）。合成一句会让
+ * 「少传了一个字段」与「多传了一个动作」看起来是同一件事。
+ *
+ * ## 为什么 `value` 缺键要归一成 `null`
+ *
+ * Kotlin 的 `val value: Any? = null` 是有默认值的可空属性：缺键拿到的是 `null`，
+ * 显式 `null` 也是 `null`。TS 里 `body.value` 缺键是 **`undefined`**，而
+ * `undefined` 在 `{ ...existing.content, value }` 之后会被 `JSON.stringify`
+ * **整个键丢掉** —— 库里的变量于是「没有 value 这一列」，而不是「value 是 null」。
+ * 那在 `validateVariableContent()` 上是两种不同的错，前端看到的提示也不同。
+ *
+ * `??` 而不是 `typeof === 'undefined' ? null : value`：`0` / `false` / `''` 都是
+ * 合法值，`??` 只吞 `null` 与 `undefined` 两个。
+ *
+ * ## 为什么 `security` 的三个子字段在这里判非空
+ *
+ * `ScadaSecurityRequest` 的三个属性都是**非空** `String`：Jackson 对缺键或显式
+ * `null` 抛变换异常 → 同一句形状错误。放行到 service 只会得到
+ * `交互输入缺少匹配的 POINT/write 安全作用域` —— 那是「作用域对不上」的口气，
+ * 而「少传了 action」是「请求封装错了」。两种修法不同，所以不合并。
+ *
+ * 三个值**都不 trim**：Kotlin 那边直接 `security.target != expectedTarget`，
+ * 大小写与空格都是判据的一部分（`" POINT"` 就是错的作用域）。
+ */
+function actionInputOf(body: Readonly<Record<string, unknown>>): ScadaRuntimeActionInput {
+  const type = legacyBodyText(body, 'type')
+  if (type === null || type === undefined || !ACTION_TYPES.has(type)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const security = body.security
+  return {
+    type: type as ScadaRuntimeActionType,
+    // 六个 `String?` 字段的缺键与显式 `null` **在本层就归一**成 `null`：
+    // Kotlin 的 `= null` 默认值让两者在 JVM 上等价，而 TS 的 `undefined` 会
+    // 在对象展开 / `JSON.stringify` 时被当成「没有这个键」再变出第三种状态。
+    target: legacyBodyText(body, 'target') ?? null,
+    apiKey: legacyBodyText(body, 'apiKey') ?? null,
+    value: body.value ?? null,
+    flowKey: legacyBodyText(body, 'flowKey') ?? null,
+    scriptCode: legacyBodyText(body, 'scriptCode') ?? null,
+    screenCode: legacyBodyText(body, 'screenCode') ?? null,
+    shapeId: legacyBodyText(body, 'shapeId') ?? null,
+    security: security === null || security === undefined ? null : securityRequestOf(security),
+  }
+}
+
+/** {@link actionInputOf} 的 `security` 那一半：三个非空字符串，一个都不能省。 */
+function securityRequestOf(raw: unknown): ScadaSecurityRequest {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  const record = raw as Readonly<Record<string, unknown>>
+  const scope = legacyBodyText(record, 'scope')
+  const action = legacyBodyText(record, 'action')
+  const target = legacyBodyText(record, 'target')
+  if (
+    scope === null || scope === undefined
+    || action === null || action === undefined
+    || target === null || target === undefined
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { scope, action, target }
 }
 
 /**
@@ -1314,16 +1428,18 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // `PUT /drawings` / `PUT /resource` / `POST /restore-resource` **都已实现**，
   // 所以这张表里一条都不剩。
   // 预览两条（`/preview` 与 `/control-preview`）**已经实现**（R3.50，见上面的路由树），
-  // 所以这张表里一条都不剩它们。剩下的两条是**运行时动作**与**流程执行**：
-  // 前者要设备会话（`WRITE_DEVICE`）与 HTTP 网关（`HTTP_REQUEST`），后者要
-  // 设备会话加流程表达式解释器 —— 都是「TS 宿主现在没有的能力」，不是「还没搬」。
-  { method: 'POST', path: `${ROUTE_KEY}/actions` },
+  // 所以这张表里一条都不剩它们。
+  // 画面动作（`POST /actions`）**已实现**（R3.51）：六种 `type` 里
+  // `SET_VARIABLE` 与 `WRITE_INPUT`（解析后落成前一种或 `WRITE_DEVICE`）能执行，
+  // 另四种是显式 400 并写明缺什么 —— 那四种仍然是「TS 宿主现在没有的能力」，
+  // 但它们已经是**已注册的实现**（处理器在，只是对那四个分支回 400）。
   // 接口资产：`GET /apis/{code}` 与 `POST /default-apis` 都已实现（见上面的路由树），
   // 所以不在这张表里。
   // 点表（变量/函数）：四条**全部实现**（`GET` 导出两条、`POST` 校验两条、`PUT` 保存两条），
   // 所以这张表里一条都不剩。
   // 流程。
   // `GET /flows` 与 `GET /flows/{code}` 已实现（见上面的路由树），所以不在这张表里；
-  // 剩下的 `run` 要跑节点求值（`NodeScadaEvaluator`），是另一件事。
+  // 剩下的 `run` 要跑节点求值（`NodeScadaEvaluator` 那套递归下降表达式求值器），
+  // 是另一件事 —— 它是**唯一**一条 reserved。
   { method: 'POST', path: `${ROUTE_KEY}/flows/:code/run` },
 ]

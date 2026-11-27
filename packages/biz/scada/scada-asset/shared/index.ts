@@ -770,3 +770,92 @@ export interface ScadaPreviewView {
   readonly evaluatedAt: number
   readonly result: ScadaPreviewResult
 }
+
+// ---------------------------------------------------------------------------
+// 画面运行态动作：`POST /actions`
+// ---------------------------------------------------------------------------
+
+/**
+ * 画面运行态动作的六种类型（Kotlin `ScadaRuntimeActionType`）。
+ *
+ * | 类型 | TS 宿主现在能不能执行 |
+ * | --- | --- |
+ * | `SET_VARIABLE` | **能**：改内部变量的当前值，走资产事务 |
+ * | `WRITE_INPUT` | **能**（间接）：把画面交互输入先归一化，再落成上面两种之一 |
+ * | `WRITE_DEVICE` | **不能**：要设备会话（plc4x / mqtt 的真实连接） |
+ * | `RUN_FLOW` | **不能**：要流程引擎（R3.52） |
+ * | `RUN_SCRIPT` | **不能**：要流程引擎里的脚本动作 |
+ * | `HTTP_REQUEST` | **不能**：要 HTTP 动作网关与调用者令牌透传 |
+ *
+ * 「能不能」这件事在这里写成四个显式失败分支而不是「悄悄跳过」：只实现一半会让
+ * 「画面动作能用了」这句话在其余分支上是假的，而用户点下去看到的是内部错误——
+ * 比 404 更难查（见 `backend/asset-action.ts` 的说明）。
+ */
+export type ScadaRuntimeActionType =
+  | 'WRITE_INPUT'
+  | 'WRITE_DEVICE'
+  | 'SET_VARIABLE'
+  | 'RUN_FLOW'
+  | 'RUN_SCRIPT'
+  | 'HTTP_REQUEST'
+
+/**
+ * 画面交互输入的**安全作用域**（Kotlin `ScadaSecurityRequest`）。
+ *
+ * 它不是「客户端自报目标」，而是「客户端声明自己知道这次写的是哪个点」：
+ * 服务端拿它与已保存画面里那个图形的绑定逐字比对（`screenCode:shapeId`），
+ * 缺一项就是 `交互输入缺少匹配的 POINT/write 安全作用域`。
+ * 这一条挡的是「前端伪造 shapeId 去写别的图元绑的点」。
+ */
+export interface ScadaSecurityRequest {
+  readonly scope: string
+  readonly action: string
+  readonly target: string
+}
+
+/**
+ * `POST /iot/scada-asset/actions` 的请求体（Kotlin `ScadaRuntimeActionInput`）。
+ *
+ * 六个目标字段**按 `type` 二选一**，不是「都可选」：
+ *
+ * | `type` | 必填 |
+ * | --- | --- |
+ * | `WRITE_INPUT` | `screenCode` + `shapeId` + `security`（`value` 可空，由输入定义判） |
+ * | `SET_VARIABLE` | `target`（变量标识） |
+ * | `WRITE_DEVICE` | `target`（`deviceId.propertyKey`） |
+ * | `RUN_FLOW` | `flowKey` |
+ * | `RUN_SCRIPT` | `scriptCode` |
+ * | `HTTP_REQUEST` | `apiKey` 或 `target`（二选一，两个都给是 400） |
+ *
+ * 必填项缺席时由 service 回 `X 不能为空或过长` —— 那条判据在**服务层**而不是
+ * 适配层，因为不同 `type` 的必填集不同，写成「六选一必须有」会把
+ * 「`SET_VARIABLE` 没给 target」变成「请求体格式错误」。
+ */
+export interface ScadaRuntimeActionInput {
+  readonly type: ScadaRuntimeActionType
+  readonly target?: string | null
+  readonly apiKey?: string | null
+  readonly value?: unknown
+  readonly flowKey?: string | null
+  readonly scriptCode?: string | null
+  readonly screenCode?: string | null
+  readonly shapeId?: string | null
+  readonly security?: ScadaSecurityRequest | null
+}
+
+/**
+ * 动作执行结果（Kotlin `ScadaRuntimeActionResult`）。
+ *
+ * `status` 恒 `COMPLETED`：Kotlin 那个数据类有默认值且没有第二条赋值路径 ——
+ * 「失败」一律是抛异常（→ 信封 400/403/500），不是回一个 `FAILED` 状态。
+ * 前端 `ProjectDrawing.vue` 只看 `priority` 与 `output`，`status` 从不分支。
+ *
+ * `priority` 只在 `WRITE_INPUT` 上有值（来自图形的 `input.priority`）：
+ * 它是「这次写入的优先级」，前端拿它拼提示语。
+ */
+export interface ScadaRuntimeActionResult {
+  readonly type: ScadaRuntimeActionType
+  readonly status: string
+  readonly output: unknown
+  readonly priority?: number
+}
