@@ -834,6 +834,34 @@ export class ScadaAssetRepository {
     )
   }
 
+  /**
+   * 改写 `layout` **并**推进聚合修订（`PUT /drawings` 的最后一句）。
+   *
+   * 与 {@link updateLayout} 的差别只有一处，但那一处正是这条端点的语义：
+   * 画面整批保存改的是**资产内容**，运行态必须重算，所以 `revision` 要自增；
+   * 而 `POST /restore-resource` 补写 `layout` 时资产行没有变（只把归档行拉回来，
+   * 那件事自己已经推进过一次修订），再自增会让所有画布收到一次假冲突。
+   *
+   * 三列一起清（`next_run_at` / `run_token` / `lease_until`）与 `advance()` 同一理由：
+   * 资产库变了，上一轮采集的租约就不再可信。**不复用 `advance()`** 是因为它分成
+   * 两句发的话，`layout` 与 `revision+1` 之间会有一个可被读到的中间态 ——
+   * 一次 `GET /state` 撞上它就会拿到「新布局 + 旧修订」或反过来。
+   *
+   * JSON 列照样走 {@link jsonParam}（PG 要 `?::jsonb`）。
+   */
+  async updateStateLayoutAndAdvance(
+    session: AssetSession,
+    tenantId: number,
+    layout: string,
+  ): Promise<void> {
+    const at = (index: number): string => session.placeholder(index)
+    await session.session.query(
+      `UPDATE iot_scada_state SET layout=${this.jsonParam(session, 1)},revision=revision+1,`
+      + `next_run_at=0,run_token=NULL,lease_until=0 WHERE tenant_id=${at(2)}`,
+      [layout, tenantId],
+    )
+  }
+
   /** JSON 列的占位符：PostgreSQL 要 `?::jsonb`，sql.js 是裸 `?`。 */
   private jsonParam(session: AssetSession, index: number): string {
     return session.dialect === 'sqlite' ? session.placeholder(index) : `${session.placeholder(index)}::jsonb`

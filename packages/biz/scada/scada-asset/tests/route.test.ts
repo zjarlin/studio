@@ -581,6 +581,133 @@ async function send(
   })
 }
 
+describe('PUT /drawings：请求体判据', () => {
+  /** 一份最小合法的画面内容（`views` 的元素）。 */
+  const view = { id: 'screen_a', name: '首页', scadaDrawing: { version: 1, width: 800, height: 600, nodes: [] } }
+
+  test('三个字段齐全 → 200，回整份新状态', async () => {
+    const { controller } = await harness()
+    const state = await send(controller, 'PUT', '/drawings', {
+      expectedRevision: '0',
+      views: [view],
+      layout: { start: 'screen_a' },
+    }) as { revision: string; assets: readonly { code: string }[] }
+    expect(state.revision).toBe('1')
+    expect(state.assets.map((asset) => asset.code)).toEqual(['screen_a'])
+  })
+
+  test('`expectedRevision` 缺键 / `null` → 形状错误', async () => {
+    const { controller } = await harness()
+    for (const body of [
+      { views: [view], layout: {} },
+      { expectedRevision: null, views: [view], layout: {} },
+    ]) {
+      expect(await failureOf(send(controller, 'PUT', '/drawings', body)))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('`views` 不是数组 → 形状错误（`[]` 本身合法）', async () => {
+    const { controller } = await harness()
+    for (const views of [undefined, null, {}, 'x', 3]) {
+      expect(await failureOf(send(controller, 'PUT', '/drawings', { expectedRevision: '0', views, layout: {} })))
+        .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('`views` 的元素不是对象（`1` / `"x"` / 数组 / `null`）→ 形状错误', async () => {
+    const { controller } = await harness()
+    for (const element of [1, 'x', [], null, true]) {
+      expect(await failureOf(send(controller, 'PUT', '/drawings', {
+        expectedRevision: '0', views: [element], layout: {},
+      }))).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+  })
+
+  test('`views` 的元素是 `{}` → 通过路由，由服务层报「画面缺少标识」', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(send(controller, 'PUT', '/drawings', {
+      expectedRevision: '0', views: [{}], layout: {},
+    }))).toEqual({ kind: 'validation', message: '画面缺少标识' })
+  })
+
+  test('`layout` 不是对象（缺键 / `null` / 数组 / 字符串）→ 形状错误（`{}` 合法）', async () => {
+    const { controller } = await harness()
+    for (const layout of [undefined, null, [], 'x', 3]) {
+      expect(await failureOf(send(controller, 'PUT', '/drawings', {
+        expectedRevision: '0', views: [], layout,
+      }))).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+    }
+    // `{}`（空布局）合法。回的是 `revision: "0"` / `initialized: true`：
+    // `lockedState()` 会先 `INSERT … ON CONFLICT DO NOTHING` 建出状态行（Kotlin 同一句），
+    // 随后「没变化」短路直接回 `previous` —— 所以状态行存在、修订仍是 0。
+    // 这两条一起钉住的是「短路发生在 `revision+1` 之前」。
+    const state = await send(controller, 'PUT', '/drawings', {
+      expectedRevision: '0', views: [], layout: {},
+    }) as { revision: string; initialized: boolean }
+    expect(state.initialized).toBe(true)
+    expect(state.revision).toBe('0')
+  })
+
+  test('`views: []` 是合法提交：先存两张再交空集，两张都归档', async () => {
+    const { controller } = await harness()
+    const view = { id: 'screen_a', name: '首页', scadaDrawing: { version: 1, width: 800, height: 600, nodes: [] } }
+    const view2 = { id: 'screen_b', name: '第二页', scadaDrawing: { version: 1, width: 800, height: 600, nodes: [] } }
+    await send(controller, 'PUT', '/drawings', { expectedRevision: '0', views: [view, view2], layout: {} })
+    const state = await send(controller, 'PUT', '/drawings', {
+      expectedRevision: '1', views: [], layout: {},
+    }) as { revision: string; assets: readonly unknown[] }
+    expect(state.revision).toBe('2')
+    expect(state.assets).toEqual([])
+  })
+
+  test('Content-Type 不是 JSON → 形状错误（严格 JSON 通道）', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(send(
+      controller, 'PUT', '/drawings',
+      { expectedRevision: '0', views: [], layout: {} },
+      'text/plain',
+    ))).toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('JSON 原文坏掉 → 形状错误', async () => {
+    const { controller } = await harness()
+    expect(await failureOf(send(controller, 'PUT', '/drawings', '{')))
+      .toEqual({ kind: 'validation', message: '请求体缺失、格式错误或 Content-Type 不受支持' })
+  })
+
+  test('没有工程权限 → 403「需要工程权限」', async () => {
+    const { controller } = await harness()
+    // 不 `await`：`send()` 回的就是那条 promise，`failureOf()` 自己会 catch。
+    // `await` 在这里会把拒绝提前抛出来，用例变成「未捕获的 403」。
+    expect(await failureOf(send(
+      controller, 'PUT', '/drawings',
+      { expectedRevision: '0', views: [view], layout: {} },
+      'application/json',
+      [],
+    ))).toEqual({ kind: 'authorization', message: '需要工程权限' })
+  })
+
+  test('没有租户上下文 → 403「资产需要明确的租户上下文」', async () => {
+    const { controller } = await harness()
+    const path = '/iot/scada-asset/drawings'
+    const rejected = controller.routeApp.handle({
+      request: new Request(`http://route.test${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expectedRevision: '0', views: [], layout: {} }),
+      }),
+      path,
+      query: new URLSearchParams(),
+      context: {
+        principal: principal({ userId: 7, tenantId: null, permissions: ['scada:engineering:access'] }),
+      } as never,
+    })
+    expect(await failureOf(rejected as Promise<unknown>))
+      .toEqual({ kind: 'authorization', message: '资产需要明确的租户上下文' })
+  })
+})
+
 /**
  * 变量点表的 26 列表头（与 `VARIABLE_TABLE_HEADER` 同一份列序）。
  *

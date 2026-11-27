@@ -206,7 +206,11 @@ const POSTGRES_SCHEMA: readonly string[] = [
     kind VARCHAR(16) NOT NULL,
     content JSONB NOT NULL,
     revision BIGINT NOT NULL DEFAULT 1,
-    create_time TIMESTAMP NOT NULL,
+    -- 默认值照迁移原文（V20261011_230000 的 DEFAULT CURRENT_TIMESTAMP）：
+    -- 写入路径（Kotlin persist() / TS insertAsset()）都不传这一列，靠的就是它。
+    -- 漏掉的表现是 23502 null value in column "create_time" —— 而那正是
+    -- 「新建画面 500」的形状，会被误读成业务错误。
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP,
     deleted INTEGER NOT NULL DEFAULT 0
   )`,
@@ -631,6 +635,14 @@ export interface StateSeedRow {
   readonly retentionDays?: number
   readonly lastRunAt?: number | null
   readonly lastError?: string | null
+  /**
+   * 租户布局的**原文**。缺省 `'{}'`（与迁移的列默认值同）。
+   *
+   * `PUT /drawings` 的「没变化」短路判的就是这一列的原样内容：夹具必须能造一份
+   * 与提交里的 `layout` 结构相同（键序可以不同）的库值，否则「布局没变」那条
+   * 断言永远在测「布局变了」。
+   */
+  readonly layout?: Record<string, unknown>
 }
 
 /** 直接写一行运行配置。默认值照迁移里的 `DEFAULT`，不照 Kotlin 的 `?: 1000` 兜底。 */
@@ -722,10 +734,11 @@ export async function insertState(db: Db, row: StateSeedRow): Promise<void> {
     `INSERT INTO iot_scada_state
       (tenant_id, revision, layout, enabled, interval_millis, history_enabled,
        retention_days, next_run_at, run_token, lease_until, last_run_at, last_error)
-     VALUES (?, ?, '{}', ?, ?, ?, ?, 0, NULL, 0, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, 0, ?, ?)`,
     [
       row.tenantId,
       row.revision ?? 0,
+      JSON.stringify(row.layout ?? {}),
       row.enabled ?? false ? 1 : 0,
       row.intervalMillis ?? 1000,
       row.historyEnabled ?? true ? 1 : 0,

@@ -14,6 +14,9 @@
  * | `version()`（`:685`） | {@link ScadaAssetService.version} |
  * | `symbols()`（`:149`） | {@link ScadaAssetService.symbols} |
  * | `saveSymbol()`（`:162`）/ `saveResource()`（`:195`）的图元支 | {@link ScadaAssetService.saveSymbol} |
+ * | `saveDrawings()`（`:85`） | {@link ScadaAssetService.saveDrawings} |
+ * | `validateDrawingDevices()`（`:797`） | 私有 `validateDrawingDevices` |
+ * | `validateSnapshots()`（`:1164`）的 SCREEN 支 | 私有 `validateScreenSnapshots` |
  * | `persist()`（`:1018`） | 私有 `persist` |
  * | `validateIdentity()`（`:756`） | 文件末尾的 `validateIdentity` |
  * | `validateSnapshots()`（`:1164`）的图元支 | 私有 `validateSymbolSnapshots` |
@@ -26,15 +29,19 @@
  *
  * ## 已搬的端点与仍然 reserved 的那几条
  *
- * 已搬：`GET /state`、`POST /delete-resource`、`GET /archived`、`GET /changes`、
- * `GET /changes/{changeId}`、`GET /symbols`、`GET /symbols/archived`、
+ * 已搬：`GET /state`、`PUT /drawings`、`POST /delete-resource`、`GET /archived`、
+ * `GET /changes`、`GET /changes/{changeId}`、`GET /symbols`、`GET /symbols/archived`、
  * `GET /symbols/changes`、`GET /symbols/changes/{changeId}`、`PUT /symbols`、
  * `POST /symbols/delete`、`POST /symbols/restore`。
  *
- * 仍然 reserved 的写侧都卡在**同一批东西**上：`validateDrawingReferences` 的整串
- * 画面校验器（`PUT /drawings`）、`validateDevice` 的设备归属查询（`PUT /resource`、
- * `POST /restore-resource` 的非图元支）、以及 `Guard.requireIntactBlocking` 的
- * 引用完整性（同样只在非图元上非空）。图元这一支恰好三条都不碰，所以它先落。
+ * 仍然 reserved 的写侧只剩 `PUT /resource`（资产保存）、`POST /restore-resource`
+ * （非图元支）与打包/发布那几条。`PUT /drawings` 在本轮落地的同时把
+ * 「`validateDrawingReferences` 的整串画面校验器」「`validateDevice` 的设备归属查询」
+ * 「`Guard.requireIntactBlocking` 的引用完整性」三件东西一并补齐了（见
+ * {@link ScadaAssetService.saveDrawings}、私有的 `validateDrawingDevices`、
+ * {@link requireIntact}），所以 `/resource` 与 `/restore-resource` 现在已经没有
+ * 「缺能力」的借口 —— 它们缺的只是那一轮自己的判据（八种 kind 的
+ * `validateResource` 分支、恢复的「同标识占用」判定）。
  *
  * ## 图元三条为什么能成一组
  *
@@ -83,6 +90,7 @@ import {
   type ScadaAssetState,
   type ScadaAssetVersion,
   type ScadaAssetView,
+  type ScadaDrawingSave,
   type ScadaResourceDelete,
   type ScadaResourceRestore,
   type ScadaResourceSave,
@@ -94,9 +102,11 @@ import {
 } from '../shared/index.ts'
 import {
   deepEqual,
+  drawingSymbolSnapshots,
   isRecord,
   normalizedSnapshot,
   requireWritableSymbolCode,
+  validateDrawingReferences,
   validateHeader,
   validateSize,
   validateSymbolContent,
@@ -126,6 +136,14 @@ const SYMBOL_LOCK_KEY = 'iot.scada:symbols'
  * 所以提成常量：两处各写一次 `1000` 会让「调上限」变成改两行、且很容易只改一行。
  */
 const SYMBOL_MAXIMUM = 1000
+
+/**
+ * 一个租户最多保存多少张画面（Kotlin `saveDrawings()` 的第一条判据）。
+ *
+ * 500 张 × 4 MiB 的单张上限是 `GET /state` 的隐式预算：`/state` 会把整个租户的
+ * 资产连同内容一次性交出去，500 是这个形状还能被浏览器吃下的数量级。
+ */
+const SCREEN_MAXIMUM = 500
 
 /**
  * 点表拒绝时报几条问题（Kotlin `plan.issues.take(3)`）。
@@ -164,6 +182,140 @@ export class ScadaAssetService {
       // 读侧也取一次聚合锁（Kotlin `state()` 的 `lockAggregate(lockKey())`）：
       // 不加的话「读到的资产集 + revision」可能来自两个不同的提交之间。
       await this.repository.lockAggregate(session, tenantLockKey(tenantId))
+      return this.readState(session, tenantId)
+    })
+  }
+
+  /**
+   * 画面整批保存（`PUT /drawings`；Kotlin `saveDrawings()`，`ScadaAssetStore.kt:85`）。
+   *
+   * 这是画布**唯一的画面写入口**：`scada-host` 的 `asset-client.ts` 每次点保存都
+   * 把「当前全部画面 + 布局」整份交上来（`writeViews → saveDrawings`），而不是逐张
+   * 提交。于是这条端点的语义是**整批替换**：交上来的那些写入/改写，没交上来的归档。
+   *
+   * ## 十二步，次序即语义
+   *
+   * | 步 | 做什么 | 为什么在这个位置 |
+   * | --- | --- | --- |
+   * | 1 | `authorizeWrite`（工程权限） | 先于一切：一次提交能改掉整个租户的画面集 |
+   * | 2 | 500 张上限 | 在权限**之后**、解析**之前**：没权限的人不该靠错误码探出条数上限 |
+   * | 3 | 逐条取 `id` / `name`、`validateHeader` / `validateSize` | 内容形状先于任何读库 |
+   * | 4 | 标识重复 → 400 | 重复的两个 draft 会让下一步的 `associateBy` 静默丢一张 |
+   * | 5 | `validateSize(layout)` | 布局也是内容（几 MB 的视图表），同样 4 MiB |
+   * | 6 | `lockedState()` → `requireRevision` | 乐观锁比的是**聚合修订**，不是某张画面的 |
+   * | 7 | 每张画面三连校验（快照 → 引用 → 设备） | 候选集是「非画面资产 + 本批 draft」，与 `saveTable` 同一拼法 |
+   * | 8 | 被删画面仍被大屏引用 → 409 | 与 `deleteResource` 的「资产仍被引用」同一条纪律，只是文案带名字 |
+   * | 9 | `requireIntact`（替换后的集合，`scope` = 本批标识） | 整批换完之后不能有悬空引用/环 |
+   * | 10 | 「没变化」短路 | 一次空保存不该推进修订、不该多一版历史 |
+   * | 11 | 逐条 `persist()`、删掉的 `archive()`、布局写回并推进修订 | 三条都在同一个事务里 |
+   * | 12 | `readState()` 回整份新状态 | 响应就是新的 `/state`，前端直接换掉本地目录 |
+   *
+   * ## 第 10 步为什么必须是**短路**而不是「写了但结果相同」
+   *
+   * 前端每次点保存都会把 500 张画面全传一遍，其中绝大多数一个字节都没变。
+   * 照常落库的后果是三件真事故：
+   *
+   * 1. 每张没变的画面都 `revision+1` 并写一条 `UPDATE` 历史 —— 一次保存 500 条审计；
+   * 2. 聚合修订推进后，所有画布下一次提交都会收到假冲突（409「请保留草稿并重新加载」）；
+   * 3. 运行态被 `next_run_at=0` 唤醒，白重算一轮。
+   *
+   * 判据三条（删空、布局变、任一张新增/改名/改内容）任一成立才算「有变化」，
+   * 与 Kotlin 的 `changed` 逐字一致。
+   *
+   * ## 分批校验的候选集怎么拼
+   *
+   * `validationAssets = 非 SCREEN 资产 + 本批 draft`（Kotlin 同一句）。三条理由：
+   *
+   * 1. **旧画面不在里面**：本批没交上来的画面马上要被归档，留着它们参与判定会让
+   *    「删掉那张引用了坏位号的画面」永远过不了；
+   * 2. **本批 draft 的 id 是 `draft:<code>`**：变量是按 **id** 引用的，新建画面
+   *    还没有真实 id，但画面之间不互相引用 id（大屏引用画面是按 **code**），
+   *    所以这个假 id 不会被任何判定读到；
+   * 3. **图元目录在 `previous.assets` 里**：`readState()` 拼出来的资产已含全局图元，
+   *    而 `custom_*` 的引用判定要靠它。
+   */
+  async saveDrawings(context: HttpContext, input: ScadaDrawingSave): Promise<ScadaAssetState> {
+    authorizeWrite(context)
+    if (input.views.length > SCREEN_MAXIMUM) {
+      throw platformError('validation', '一个租户最多保存 500 个画面')
+    }
+    const incoming = input.views.map((view) => screenSaveOf(view))
+    const codes = incoming.map((item) => item.code)
+    if (new Set(codes).size !== codes.length) {
+      throw platformError('validation', '画面标识重复')
+    }
+    validateSize(input.layout)
+    const tenantId = requireTenant(context)
+    const operatorId = userIdOf(context)
+    return this.repository.transact(async (session) => {
+      const previous = await this.lockedState(session, tenantId)
+      requireRevision(input.expectedRevision, previous.revision)
+      const existing = new Map(
+        previous.assets.filter((asset) => asset.kind === 'SCREEN').map((asset) => [asset.code, asset]),
+      )
+      const incomingAssets = incoming.map(
+        (item) => draftAssetOf(`draft:${item.code}`, item.code, item.name, item.kind, item.content),
+      )
+      const validationAssets = [
+        ...previous.assets.filter((asset) => asset.kind !== 'SCREEN'),
+        ...incomingAssets,
+      ]
+      // 设备集合按需读一次（Kotlin 是逐个绑定查一次；这里合成一句 `readDevices()`，
+      // 判据完全相同 —— 同一句 SQL，只是把「逐条 EXISTS」换成「一次取集合」）。
+      // 一次都不需要时（没有直接绑设备的节点）就一次都不发。
+      let devices: Promise<Set<string>> | null = null
+      const deviceSet = (): Promise<ReadonlySet<string>> =>
+        (devices ??= this.repository.deviceIdsOf(session, tenantId))
+      for (const item of incoming) {
+        // 快照（`validateSnapshots(kind = "SCREEN")`）：画面里的内联图元定义要能对回
+        // 库里某个真实版本。次序照抄 —— 先把「配置本身写错了」报出来，再报「引用的
+        // 东西不在了」，否则用户去修引用却仍然保存不了。
+        await this.validateScreenSnapshots(session, item.content)
+        await validateDrawingReferences(item.content, validationAssets)
+        await this.validateDrawingDevices(item.content, deviceSet)
+      }
+      const retained = new Set(codes)
+      const removed = [...existing.values()].filter((asset) => !retained.has(asset.code))
+      for (const screen of removed) {
+        // 409 而不是 400：这不是「请求写错了」，是「现在还不能删」——
+        // 用户该做的是先去大屏里取消引用，而不是改这次提交的内容。
+        const users = previous.assets.filter(
+          (asset) => asset.kind === 'DASHBOARD' && references(asset, screen),
+        )
+        if (users.length > 0) {
+          throw platformError('conflict', `画面仍被大屏引用：${users.map((asset) => asset.name).join(', ')}`)
+        }
+      }
+      // 画面集合整批替换，因此按**替换后**的结果做一次引用完整性检查。
+      // `scope` 只圈本批标识：租户里既有的无关脏数据（一张旧画面指向已删位号）
+      // 不该阻断「保存另一张画面」。
+      requireIntact(
+        [
+          ...previous.assets.filter((asset) => asset.kind !== 'SCREEN' || !retained.has(asset.code)),
+          ...incomingAssets,
+        ],
+        retained,
+      )
+      const changed = removed.length > 0
+        || !deepEqual(input.layout, previous.layout)
+        || incoming.some((item) => {
+          const current = existing.get(item.code)
+          return current === undefined
+            || current.name !== item.name
+            || !deepEqual(current.content, item.content)
+        })
+      if (!changed) {
+        return previous
+      }
+      for (const item of incoming) {
+        await this.persist(session, item, existing.get(item.code) ?? null, tenantId, operatorId)
+      }
+      for (const asset of removed) {
+        await this.archive(session, asset, tenantId, operatorId)
+      }
+      // 布局与修订一起写：分成两句会在中间留下「新布局 + 旧修订」的可读状态，
+      // 而那一刻正好有人 `GET /state` 就会拿到一份自相矛盾的快照。
+      await this.repository.updateStateLayoutAndAdvance(session, tenantId, JSON.stringify(input.layout))
       return this.readState(session, tenantId)
     })
   }
@@ -997,9 +1149,18 @@ export class ScadaAssetService {
     // `validateSnapshots()` 只有 `SYMBOL` 与 `SCREEN` 两支有内容（`ScadaAssetStore.kt:1163`）：
     // 变量与函数的内容是标量 + 表达式，没有「内联图元快照」这回事。所以这里按 kind
     // 分叉而不是无条件跑 —— 图元那一支会去 `iot_scada_asset` 里逐个核版本，对
-    // 点表批量写入的上千行来说那是纯白工。画面支随 `PUT /drawings` 落地。
+    // 点表批量写入的上千行来说那是纯白工。
     if (input.kind === 'SYMBOL') {
       await this.validateSymbolSnapshots(session, input.code, input.name, input.content)
+    }
+    if (input.kind === 'SCREEN') {
+      // `PUT /drawings` 在调用 `persist()` **之前**已经对整批画面跑过同一句
+      // （Kotlin `saveDrawings()` 的第 7 步），这里再来一次是**照抄的重复**：
+      // Kotlin 的 `persist()` 第一行就是 `validateSnapshots()`，而 `saveDrawings()`
+      // 也单独调了一次。理由是要让「写库助手自己保证内容合法」这件事恒成立 ——
+      // 少这一句，将来任何新的调用方都会绕过这道关。代价是一次纯内存遍历
+      // （快照里没有 `composition` 时 `verify` 只查一次版本）。
+      await this.validateScreenSnapshots(session, input.content)
     }
     const json = JSON.stringify(input.content)
     if (existing === null) {
@@ -1033,6 +1194,22 @@ export class ScadaAssetService {
         revision: '1',
         content: input.content,
       }
+    }
+    // 「内容与名称都没变」的行**原样返回**，不落库、不写历史、不推进单行修订
+    // （Kotlin `persist()` 的 `if (existing.name == input.name && existing.content == input.content) return existing`）。
+    //
+    // 这一句在 `PUT /drawings` 上是**必需**的，不是优化：一次保存会把租户里
+    // 全部画面整份传上来，其中绝大多数一个字节都没变。少了这一句，改一张画面会让
+    // 其余 499 张各自 `revision=revision+1` 并各写一条 `UPDATE` 历史 —— 审计面板
+    // 被 500 条噪声填满，而且每张画面下一次提交都会撞上一次假冲突。
+    //
+    // 对本轮之前的两个调用方无害：`saveTable()` 只把 `CREATE`/`UPDATE` 行进交，
+    // `saveSymbol()` 在调用前已经自己判过一次相同条件 —— 走到这里都已经是「有变化」。
+    //
+    // `deepEqual` 而不是 `===`：`content` 是刚 `JSON.parse` 出来的新对象，
+    // 引用相等永远是 `false`。键序无关（Kotlin 的 `Map.equals` 也是按 entries 比）。
+    if (existing.name === input.name && deepEqual(existing.content, input.content)) {
+      return existing
     }
     await this.repository.updateAsset(session, {
       id: existing.id,
@@ -1099,6 +1276,98 @@ export class ScadaAssetService {
         await this.verifySnapshotVersion(session, snapshot)
       }
     })
+  }
+
+  /**
+   * 画面快照校验（`validateSnapshots(kind = "SCREEN")`，`ScadaAssetStore.kt:1176`）。
+   *
+   * ```kotlin
+   * if (kind == "SCREEN") drawingSymbolSnapshots(content).forEach { snapshot ->
+   *     validateSymbolSnapshot(snapshot) { verifySnapshotVersion(connection, it) }
+   * }
+   * ```
+   *
+   * 与图元那一支（{@link validateSymbolSnapshots}）的**两处**不同，都不是笔误：
+   *
+   * 1. **没有「根」**：画面的内容不是图元，所以 `drawingSymbolSnapshots()` 取出来的
+   *    每一个内联快照都是「子」—— 连最外层那个也要核版本。图元那一支要跳过根
+   *    （它正要被写入），这里没有可跳过的东西。
+   * 2. **没有 `assetVersion` 的禁止**：那句「保存根图元不能携带自身 assetVersion」
+   *    只针对图元。画面上的节点快照**必须**带版本，否则 `verifySnapshotVersion()`
+   *    会判「自定义图元快照需要真实的资产 id 和整数 revision」。
+   *
+   * 次序由 `validateSymbolSnapshot()` 自己保证（`validateSymbolContent` → `verify`
+   * → 下钻），这里只负责逐个喂进去：顺序 DFS 而不是 `Promise.all` —— 报错次序
+   * 是契约（同一份坏快照在两个实现上必须报同一句话）。
+   */
+  private async validateScreenSnapshots(
+    session: AssetSession,
+    content: Record<string, unknown>,
+  ): Promise<void> {
+    for (const snapshot of drawingSymbolSnapshots(content)) {
+      await validateSymbolSnapshot(snapshot, async (value) => {
+        await this.verifySnapshotVersion(session, value)
+      })
+    }
+  }
+
+  /**
+   * 画面的**直接设备绑定**归属校验（Kotlin `validateDrawingDevices()`，`:797`）。
+   *
+   * 只看一种节点：带 `binding.deviceId` 而**没有** `binding.variableId` 的。
+   * 有 `variableId` 的那种由 `validateDrawingReferences()` 判「变量属于本租户」——
+   * 变量已经在保存时校验过自己的设备，画面这边再查一次等于同一件事问两遍。
+   *
+   * 两句文案是两种不同的修法，不能合并：
+   *
+   * | 判据 | 结局 | 用户该做什么 |
+   * | --- | --- | --- |
+   * | `deviceId` 不是 int64 文本 | 400 `设备变量需要有效的设备标识` | 重新选一台设备（数据坏了） |
+   * | 不在本租户可用设备里 | 403 `变量只能引用当前租户内的设备` | 换一台本租户的设备 |
+   *
+   * 设备集合由调用方**惰性**提供（`deviceSet()`）：一次提交里没有任何直接绑设备的
+   * 节点时，那一句两表 JOIN 一次都不发。Kotlin 是逐个绑定查一次
+   * （`validateDevice()` 里的 `SELECT … WHERE d.id=?`），判据相同、成本不同 ——
+   * 集合版在一次提交里少发 N-1 句，而这里 N 可能上百。
+   *
+   * 比较走**规范十进制文本**：库里的 id 是 `bigint`（PG 交回字符串、sql.js 交回
+   * number），而请求里的 `deviceId` 是任意文本 —— `"007"` 与 `7` 是同一台设备
+   * （Kotlin 的 `toLongOrNull()` 之后按 `long` 比），所以两边都规整成十进制串再比。
+   */
+  private async validateDrawingDevices(
+    content: Record<string, unknown>,
+    deviceSet: () => Promise<ReadonlySet<string>>,
+  ): Promise<void> {
+    const drawing = content.scadaDrawing
+    if (!isRecord(drawing)) {
+      return
+    }
+    const objects = [
+      ...(Array.isArray(drawing.nodes) ? drawing.nodes : []),
+      ...(Array.isArray(drawing.shapes) ? drawing.shapes : []),
+    ]
+    for (const value of objects) {
+      if (!isRecord(value) || !isRecord(value.binding)) {
+        continue
+      }
+      const binding = value.binding
+      if (binding.variableId !== undefined && binding.variableId !== null) {
+        continue
+      }
+      if (binding.deviceId === undefined || binding.deviceId === null) {
+        continue
+      }
+      // `binding["deviceId"] as? String ?: throw ValidationException(…)`：
+      // 数字型 deviceId 在 JVM 上也是 400（`as? String` 给 null），不是「自动转文本」。
+      const deviceId = typeof binding.deviceId === 'string' ? binding.deviceId : null
+      const canonical = deviceId === null ? null : int64TextOf(deviceId)
+      if (canonical === null) {
+        throw platformError('validation', '设备变量需要有效的设备标识')
+      }
+      if (!(await deviceSet()).has(canonical)) {
+        throw platformError('authorization', '变量只能引用当前租户内的设备')
+      }
+    }
   }
 
   /**
@@ -1340,6 +1609,19 @@ function int64Of(value: string): bigint | null {
   }
 }
 
+/**
+ * 同一个判据的**文本**版：能解析就回规范十进制串（`"+007"` → `"7"`），否则 `null`。
+ *
+ * 与 {@link int64Of} 分开是因为用途不同：那边拿 `bigint` 当排序键，这边要拿它和
+ * 库里的设备 id 比 —— 而 `deviceIdsOf()` 交回的是字符串集合（PG 的 BIGINT 由 `pg`
+ * 交回字符串、sql.js 交回 number 再 `String()`）。`"007"` 与 `"7"` 是同一台设备，
+ * 直接用原文比会把一台真设备判成「不属于当前租户」。
+ */
+function int64TextOf(value: string): string | null {
+  const parsed = int64Of(value)
+  return parsed === null ? null : parsed.toString()
+}
+
 /** 快照里的图元标识（`Regex("[A-Za-z0-9_-]{1,80}")`）—— 比 `custom_*` 更宽，因为它可能是内置图元的 id 形态。 */
 const SNAPSHOT_ASSET_ID = /^[A-Za-z0-9_-]{1,80}$/
 
@@ -1484,6 +1766,39 @@ function draftAssetOf(
   content: Record<string, unknown>,
 ): ScadaAssetView {
   return { id, code, name, kind, revision: '0', content }
+}
+
+/**
+ * 一张画面（`views` 的一个元素）→ 一条 `ScadaResourceSave`（Kotlin `saveDrawings()` 的 `map` 体）。
+ *
+ * 四步**次序是语义**：
+ *
+ * 1. `id` 必须是字符串 → 否则 400 `画面缺少标识`；
+ * 2. `name` 必须是字符串 → 否则 400 `画面缺少名称`；
+ * 3. `validateHeader(code, name, "SCREEN")`：标识是 `[A-Za-z0-9_-]{1,80}`（画面允许
+ *    连字符与数字开头，因为现场命名有 `1f_main`），名称 1…80 个有效字符；
+ * 4. `validateSize(view)`：整份画面内容 4 MiB。
+ *
+ * 注意第 1、2 步用的是**内容里的** `id` / `name`，而第 3 步校验的名称也是同一个 —
+ * 前端传上来的 `{...asset.content, id, name}` 里那两个字段就是「这张画面」的身份，
+ * 没有第二处来源。空串能过 `as? String`，但过不了 `validateHeader`（标识规则与
+ * 「名称 1 至 80 个有效字符」），所以空串得到的是那两句而不是「缺少」。
+ *
+ * `expectedRevision` 固定 `"0"`：`persist()` 不看它（批量提交的乐观锁在聚合修订上
+ * 已经判过一次），留着这个字段只是复用 `ScadaResourceSave` 的形状。
+ */
+function screenSaveOf(view: Readonly<Record<string, unknown>>): ScadaResourceSave {
+  const code = typeof view.id === 'string' ? view.id : null
+  if (code === null) {
+    throw platformError('validation', '画面缺少标识')
+  }
+  const name = typeof view.name === 'string' ? view.name : null
+  if (name === null) {
+    throw platformError('validation', '画面缺少名称')
+  }
+  validateHeader(code, name, 'SCREEN')
+  validateSize(view)
+  return { expectedRevision: '0', code, name, kind: 'SCREEN', content: { ...view } }
 }
 
 function requireTenant(context: HttpContext): number {

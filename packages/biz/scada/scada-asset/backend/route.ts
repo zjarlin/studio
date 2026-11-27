@@ -27,6 +27,7 @@
  * | `GET /runtime` | `GET /runtime` | 实现 |
  * | `PUT /runtime` | `PUT /runtime` | 实现（配置提交，带聚合锁与乐观锁） |
  * | `GET /history` | `GET /history` | 实现（位号采样历史，31 天窗口 + 右开区间） |
+ * | `PUT /drawings` | `PUT /drawings` | 实现（画面整批替换 + 布局写回，聚合乐观锁） |
  * | `GET /state` | `GET /state` | 实现（删除的响应体就是它） |
  * | `POST /delete-resource` | `POST /delete-resource` | 实现（画布「删除资产」） |
  * | `GET /archived` | `GET /archived` | 实现（回收站按类型分页） |
@@ -47,7 +48,7 @@
  * | `PUT /variable-table` | `PUT /variable-table` | 实现（点表保存：整批校验通过才写，带聚合乐观锁） |
  * | `POST /function-table` | `POST /function-table` | 实现（同上，函数表） |
  * | `PUT /function-table` | `PUT /function-table` | 实现（同上，函数表） |
- * | `/symbols/bundle*`、`/drawings`、`/bundle`、`/actions`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
+ * | `/symbols/bundle*`、`/bundle`、`/actions`、`/restore-resource`、`/default-apis`、`/apis/{code}`、`/preview`、`/control-preview`、`/resource`、`/flows/{code}/run` | 同上 | **reserved** |
  *
  * reserved 的语义是「路由存在、处理器回 `NOT_HANDLED`」：适配器因此对匿名请求回
  * 401、对带令牌请求回 404 `请求地址不存在`（与迁移前一致）。**不能干脆不注册** ——
@@ -85,6 +86,7 @@ import {
   legacySingleParameter,
 } from '@zjarlin/system-api/backend'
 import type {
+  ScadaDrawingSave,
   ScadaResourceDelete,
   ScadaResourceRestore,
   ScadaResourceSave,
@@ -229,6 +231,21 @@ export class ScadaAssetController extends ApiController {
           .get('/runtime', ({ context }) => {
             requirePrincipalOf(context)
             return this.runtime.view(context)
+          })
+          // 画面整批保存：画布的**唯一**画面写入口。
+          //
+          // `scada-host` 的每次「保存」都走这里（`writeViews → saveDrawings`），
+          // 把「当前全部画面 + 布局」整份交上来 —— 所以它是**整批替换**：交上来的
+          // 写入/改写，没交上来的归档。逐张保存的端点不存在，也不该存在
+          // （「这张删了那张没删」这种中间态会让 `layout.start` 指向一个已归档的画面）。
+          //
+          // 三个字段全部必填，形状判据见 `drawingSaveOf()`。`expectedRevision` 是
+          // **聚合**修订：拿旧修订提交会被 409「请保留草稿并重新加载」挡在写之前，
+          // 而不会把别人的改动覆盖掉。
+          .put('/drawings', ({ request, context, rawBody }) => {
+            requirePrincipalOf(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+            return this.assets.saveDrawings(context, drawingSaveOf(body))
           })
           // 资产库状态：画布打开工程、以及每次删除之后重绘目录树都读它。
           // 同样只要求租户上下文（图元目录对普通查看者可见，否则画面画不出来）。
@@ -685,6 +702,52 @@ function restoreInputOf(body: Readonly<Record<string, unknown>>): ScadaResourceR
 }
 
 /**
+ * `PUT /drawings` 的请求体 → `ScadaDrawingSave`（Kotlin `ScadaDrawingSave`）。
+ *
+ * 三个字段全部必填，两种**不同**的形状判据：
+ *
+ * | 字段 | 判据 | 为什么这样判 |
+ * | --- | --- | --- |
+ * | `expectedRevision` | `legacyBodyText()`，`null`/`undefined` → 形状错误 | `String` 非空属性；`legacyBodyText()` 对数字转文本，与 Jackson 的 `String` 反序列化同口径 |
+ * | `views` | `Array.isArray()` | `List<Map<String, Any?>>`；Jackson 收 `[]`，收非数组抛变换异常 |
+ * | `layout` | 非 `null` 的普通对象（数组不算） | `Map<String, Any?>`；Jackson 收 `{}`，收数组/字符串/数字抛变换异常 |
+ *
+ * **元素只判「是不是对象」**，不判里面的 `id` / `name`：Kotlin 的
+ * `List<Map<String, Any?>>` 对 `1` / `"x"` / `[1]` 这种元素抛变换异常（→ 形状错误），
+ * 对 `{}` 则照收 —— 缺标识由**服务层**的 `view["id"] as? String` 报「画面缺少标识」。
+ * 两层分工是刻意的：形状错误指向「你的请求封装错了」，而「缺少标识」指向「这张画面
+ * 没填名字」，用户要做的事完全不同。
+ *
+ * `[]` 与 `{}` 都**放行**：一份空画面集是合法提交（它表示「本租户一张画面都不留」，
+ * 被大屏引用的那些会在服务层 409），一份空布局同样合法（新租户第一次保存）。
+ */
+function drawingSaveOf(body: Readonly<Record<string, unknown>>): ScadaDrawingSave {
+  const expectedRevision = legacyBodyText(body, 'expectedRevision')
+  const views = body.views
+  const layout = body.layout
+  if (
+    expectedRevision === null || expectedRevision === undefined
+    || !Array.isArray(views)
+    || layout === null || layout === undefined
+    || typeof layout !== 'object' || Array.isArray(layout)
+  ) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  // 元素必须是对象（`null` 与数组都不算）：这是 `List<Map<String, Any?>>` 的
+  // 反序列化判据，不是业务判据。里面的 `id` / `name` 交给服务层（见函数注释）。
+  for (const view of views) {
+    if (view === null || typeof view !== 'object' || Array.isArray(view)) {
+      throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+    }
+  }
+  return {
+    expectedRevision,
+    views: views as readonly Readonly<Record<string, unknown>>[],
+    layout: layout as Record<string, unknown>,
+  }
+}
+
+/**
  * 一个**必填**的文本查询参数（`val kind: String by call.queryParameters`）。
  *
  * 与 Kotlin 的两条边界逐字一致：
@@ -812,11 +875,10 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   { method: 'POST', path: `${ROUTE_KEY}/symbols/bundle/preview` },
   // 资产库的保存与回收站。
   //
-  // `GET /state` / `POST /delete-resource` / `GET /archived` 已实现（见上面的路由树），
-  // 所以不在这张表里；剩下的三条是同一族的写侧：`/drawings`（画面整批替换）、
+  // `GET /state` / `POST /delete-resource` / `GET /archived` / `PUT /drawings`
+  // 已实现（见上面的路由树），所以不在这张表里；剩下的两条是同一族的写侧：
   // `/resource`（资产保存）、`/restore-resource`（恢复，要判「当前租户的同标识资产
   // 不能被旧内容覆盖」，还要跑一遍 `ScadaAssetValidation` 的全部校验）。
-  { method: 'PUT', path: `${ROUTE_KEY}/drawings` },
   { method: 'PUT', path: `${ROUTE_KEY}/resource` },
   { method: 'POST', path: `${ROUTE_KEY}/restore-resource` },
   // 打包导出/导入。

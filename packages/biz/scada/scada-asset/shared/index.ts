@@ -511,6 +511,31 @@ export interface ScadaResourceSave {
 }
 
 /**
+ * `PUT /iot/scada-asset/drawings` 的请求体（Kotlin `ScadaDrawingSave`）。
+ *
+ * 三个字段全部必填，而且**形状判据与 `ScadaResourceSave` 不同**：
+ *
+ * | 字段 | Kotlin 类型 | 注意 |
+ * | --- | --- | --- |
+ * | `expectedRevision` | `String` | **聚合**修订（`iot_scada_state.revision`），不是某张画面的修订 |
+ * | `views` | `List<Map<String, Any?>>` | 每个元素是**一整份画面内容**（不是「画面列表 + 单独内容」） |
+ * | `layout` | `Map<String, Any?>` | 租户级布局（视图与导航），同一次提交里整份替换 |
+ *
+ * `views` 的元素里 `id` / `name` 由**服务层**从内容里取（`view["id"]` / `view["name"]`），
+ * 不在这一层投影成字段：Kotlin 的 `List<Map<String, Any?>>` 就是这样收的，而
+ * 「缺少标识」「缺少名称」两句 400 也归服务层给。
+ *
+ * 三个字段都不给默认值：Kotlin 的数据类是三个非空属性，Jackson 对缺键抛
+ * `ContentTransformationException` → 400 `请求体缺失、格式错误或 Content-Type 不受支持`。
+ * `views: []` **合法**（它表示「本租户一张画面都不保留」，被引用的那些会在服务层 409）。
+ */
+export interface ScadaDrawingSave {
+  readonly expectedRevision: string
+  readonly views: readonly Readonly<Record<string, unknown>>[]
+  readonly layout: Record<string, unknown>
+}
+
+/**
  * `POST /iot/scada-asset/symbols/restore`（以及 `POST /restore-resource`）的请求体
  * （Kotlin `ScadaResourceRestore`）。
  *
