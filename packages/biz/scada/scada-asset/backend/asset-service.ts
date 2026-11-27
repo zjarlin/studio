@@ -86,6 +86,7 @@ import {
   type ScadaResourceDelete,
   type ScadaResourceRestore,
   type ScadaResourceSave,
+  type ScadaFlowSummary,
 } from '../shared/index.ts'
 import {
   deepEqual,
@@ -379,6 +380,75 @@ export class ScadaAssetService {
     // 仍然走 `transact()`：`AssetSession` 只有这一种形态（与 `archived` 同一处置）。
     // 读的一致性上两者等价 —— 见 `archived()` 的注释。
     return this.repository.transact((session) => this.repository.symbols(session))
+  }
+
+  /**
+   * 流程列表（`GET /flows`；Kotlin `flows()`，`ScadaAssetStore.kt:819`）。
+   *
+   * 判据只有一条：`authorize()` 的**读**那一半 —— 要租户上下文，但不要求工程权限
+   * （`authorize(write = false)` 在拿到租户之后直接 return）。理由是流程面板是
+   * 组态工作台里普通查看者也要打开的东西：看不到流程列表就无法进入任何流程。
+   *
+   * 三件容易写错的事：
+   *
+   * 1. **数据源是 `readState()` 而不是 `assetsOf()`**：Kotlin 是
+   *    `readState(connection).assets.filter { it.kind == "FLOW" }`，而 `readState`
+   *    的 `assets` 里**含全局图元目录**。这一条不影响结果（图元不是 `FLOW`），
+   *    但它决定了聚合锁与状态行的读法：走 `readState` 与 `/state` 是同一次读，
+   *    换成 `assetsOf` 会漏掉「状态行不存在时 `initialized=false`」那条语义，
+   *    将来若有人拿它去拼别的响应就会不一致。
+   * 2. **不加聚合锁**：Kotlin 用的是 `database.transaction { readState(...) }`，
+   *    事务里没有 `lockAggregate`。加锁会把一次纯读变成会排队等写的东西，
+   *    而列表页会被反复轮询。
+   * 3. **`nodeCount` 只数顶层 `nodes`**：`as? List<*>).orEmpty().size`。
+   *    `nodes` 缺失、不是列表、为空，三种都给 `0` —— 不是「报错」也不是「null」。
+   *
+   * 顺序：`readState` 的资产是 `ORDER BY kind,name,id`（非图元）接图元目录，
+   * 过滤之后 `FLOW` 之间仍是 `name,id` 序。这个序会进响应（流程面板按它渲染），
+   * 所以不重新排序。
+   */
+  async flows(context: HttpContext): Promise<readonly ScadaFlowSummary[]> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      const state = await this.readState(session, tenantId)
+      return state.assets
+        .filter((asset) => asset.kind === 'FLOW')
+        .map((asset) => ({
+          id: asset.id,
+          code: asset.code,
+          name: asset.name,
+          revision: asset.revision,
+          nodeCount: nodeCountOf(asset.content),
+        }))
+    })
+  }
+
+  /**
+   * 单个流程（`GET /flows/{code}`；Kotlin `flow(code)`，`ScadaAssetStore.kt:832`）。
+   *
+   * 判据两条，**次序是语义**：
+   *
+   * 1. **权限/租户**先于查找：`authorize()` 在 `database.transaction` 之前。反过来
+   *    （先查再判）会让无租户的会话靠「404 还是 403」探出某个流程标识存不存在。
+   * 2. **找不到 → 404 `流程不存在：<code>`**，文案带标识本身（Kotlin 是
+   *    `NotFoundException("流程不存在：$code")` 的字符串模板）。把标识去掉会让
+   *    「哪个流程打开失败」在日志里丢线索。
+   *
+   * 返回的是**整份资产**（含 `content`），与列表不同：编辑器要的就是文档。
+   * `code` 不在这里校验形状 —— Kotlin 也没有：一个不符合 `FLOW_CODE` 的 code
+   * 就是「查不到」，回那句 404 而不是 400。这与 `/pages/{code}` 那条**不同**
+   * （那条要 `PAGE_CODE_PATTERN` 判 400），照抄各自的 Kotlin。
+   */
+  async flow(context: HttpContext, code: string): Promise<ScadaAssetView> {
+    const tenantId = requireTenant(context)
+    return this.repository.transact(async (session) => {
+      const state = await this.readState(session, tenantId)
+      const asset = state.assets.find((item) => item.kind === 'FLOW' && item.code === code)
+      if (asset === undefined) {
+        throw platformError('notFound', `流程不存在：${code}`)
+      }
+      return asset
+    })
   }
 
   /**
@@ -1155,6 +1225,18 @@ function requireRevision(expected: string, actual: string): void {
  * Kotlin 的 `tenant()` 返回 `Long`，所以本包所有租户号都用 `number`（平台主键远小于
  * 2^53，`LoginPrincipal.userId` 也是 `number`）。
  */
+/**
+ * 流程的节点数（Kotlin `(asset.content["nodes"] as? List<*>).orEmpty().size`）。
+ *
+ * 三种「不是列表」的输入都给 `0`：缺键、给 `null`、给非列表。照抄 `as? List<*>` +
+ * `orEmpty()`：Kotlin 那里一个坏的 `nodes` 不会让列表页 500，只是角标显示 0。
+ * 不递归、不数 `connections` —— 它只是列表角标。
+ */
+function nodeCountOf(content: Record<string, unknown>): number {
+  const nodes = content.nodes
+  return Array.isArray(nodes) ? nodes.length : 0
+}
+
 function requireTenant(context: HttpContext): number {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {

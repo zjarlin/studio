@@ -112,7 +112,7 @@ root.di.get(PostController).routeApp,
 这是 Kotlin `@Single class PostController(override val service: PostService, …)` 的
 一比一对照，宿主侧不再出现 `new PostReadService(db)`。
 
-读侧另外进入 `SystemService`（`backend-ts/src/system-service.ts` 的
+读侧另外进入 `SystemService`（`backend-ts/src/app/host/system-service.ts` 的
 `readonly posts: PostReadService`），供不需要走 HTTP 的进程内调用方使用。它现在是
 `ctx.di.get(PostReadService)` —— 与路由拿的是**同一个单例**，不再手工 `new`。
 

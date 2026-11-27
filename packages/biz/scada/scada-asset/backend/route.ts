@@ -118,6 +118,15 @@ const CHANGE_ID_SEGMENT = 4
 const SYMBOL_CHANGE_ID_SEGMENT = 5
 
 /**
+ * `GET /flows/{code}` 里 `code` 的段号（索引 4）。
+ *
+ * `/iot/scada-asset/flows/{code}` → `['', 'iot', 'scada-asset', 'flows', '{code}']`。
+ * 与 `PAGE_CODE_SEGMENT` / `CHANGE_ID_SEGMENT` 同号是巧合而不是可以共用常量：
+ * 三条路径的前缀层数一样，但**含义**不同，将来任何一条加一层就会静默取错段。
+ */
+const FLOW_CODE_SEGMENT = 4
+
+/**
  * 请求路径的某一段，已百分号解码；解不开保留原文。
  *
  * 段号是**去掉 routeKey 后**的（`/iot/scada-asset/pages/home_overview` → 段 2 是
@@ -368,6 +377,23 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreSymbol(context, restoreInputOf(body))
+          })
+          // 流程面板的列表与打开。
+          //
+          // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），不要求工程权限：
+          // 普通查看者也要能打开流程面板，否则「看不了流程」会被误当成「没权限」。
+          // 不加聚合锁 —— 列表页是会被反复轮询的一次纯读。
+          //
+          // `{code}` 不在这里校验形状：Kotlin `flow(code)` 也没有，一个不符合标识
+          // 规则的 code 就是「查不到」，回 404 `流程不存在：<code>` 而不是 400。
+          // 这与旁边的 `/pages/:code` **不同**（那条用 `PAGE_CODE_PATTERN` 判 400）。
+          .get('/flows', ({ context }) => {
+            requirePrincipalOf(context)
+            return this.assets.flows(context)
+          })
+          .get('/flows/:code', ({ request, context }) => {
+            requirePrincipalOf(context)
+            return this.assets.flow(context, segmentOf(request, FLOW_CODE_SEGMENT))
           }),
       SCADA_PAGE_RESERVED,
     )
@@ -656,7 +682,7 @@ const SCADA_PAGE_RESERVED: readonly RouteSpec[] = [
   // 所以不在这张表里。
   { method: 'GET', path: `${ROUTE_KEY}/history` },
   // 流程。
-  { method: 'GET', path: `${ROUTE_KEY}/flows` },
-  { method: 'GET', path: `${ROUTE_KEY}/flows/:code` },
+  // `GET /flows` 与 `GET /flows/{code}` 已实现（见上面的路由树），所以不在这张表里；
+  // 剩下的 `run` 要跑节点求值（`NodeScadaEvaluator`），是另一件事。
   { method: 'POST', path: `${ROUTE_KEY}/flows/:code/run` },
 ]

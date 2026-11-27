@@ -24,7 +24,7 @@ import {
  * ## 为什么这个文件必须有
  *
  * 迁移前本包的十个服务全是 `new XxxService(db)` 手工拼装（宿主
- * `backend-ts/src/system-service.ts` 与 `app/assembly.ts` 里各一处）。那个形态下
+ * `backend-ts/src/app/host/system-service.ts` 与 `app/assembly.ts` 里各一处）。那个形态下
  * 业务用例全绿**不能**证明宿主装配是对的 —— 它们自己也 `new`，根本不走容器。
  * 本轮改成 `@Single()` + `@inject(GRM_DB)`、宿主改成 `root.di.get(...)` 之后，
  * 「容器里有没有这一份」「注入的是不是宿主绑的那条连接」成了必须单独断言的契约。

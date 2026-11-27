@@ -196,6 +196,25 @@ export interface ScadaAssetState {
 }
 
 /**
+ * 流程列表里的一行（Kotlin `ScadaFlowSummary` 逐字同形）。
+ *
+ * **不含 `content`**：流程面板的列表只要「哪个流程、多少节点」，把每份流程图
+ * 都塞进来会让「有 30 个流程」的请求变成一次几 MB 的响应，而列表里一个节点也
+ * 不画。真文档由 `GET /flows/{code}` 单独取。
+ *
+ * `nodeCount` 是**顶层** `content.nodes` 的长度（Kotlin `(asset.content["nodes"] as? List<*>).orEmpty().size`）：
+ * 不是递归统计、也不数连线 —— 它只是列表页那个「12 个节点」的角标。
+ */
+export interface ScadaFlowSummary {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  /** `BIGINT`，转成十进制字符串。 */
+  readonly revision: string
+  readonly nodeCount: number
+}
+
+/**
  * 资产库回收站里的一个归档资产（Kotlin `ScadaArchivedAsset` 逐字同形）。
  *
  * **不含 `content`**：回收站只列身份，列表页要显示的是「谁在什么时候被删了」。

@@ -121,8 +121,11 @@ export abstract class ConfigCenterService {
 export const CONFIG_CENTER_ENV_CATEGORY = "env" as const;
 
 /**
- * 约定的环境键。配置中心仍接受任意键，但这些键由宿主和基础设施统一消费。
- * 数据库连接键用于下一次启动的引导；存储与 MinIO 键可在业务库连接后覆盖运行期环境。
+ * **推荐**的环境键清单：给配置中心的管理界面做「常见键」提示用。
+ *
+ * 它不是白名单 —— 宿主启动用 `listEnv()` 读全量，任何键都能生效；这里列出的
+ * 只是「有标准名字、多个消费者会共享」的那一批。数据库连接键用于下一次启动的引导，
+ * 存储与 MinIO 键在业务库连接后覆盖运行期环境。
  */
 export const CONFIG_CENTER_ENV_KEYS = {
   DB_DIALECT: "DB_DIALECT",
