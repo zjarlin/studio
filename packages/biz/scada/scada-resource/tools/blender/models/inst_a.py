@@ -123,39 +123,88 @@ def multiblade_centrifugal_fan():
     现在：盖板贴壳端面（x=+0.21），轮毂沿轴贯穿壳腔，叶片套在轮毂外圈上。
     """
     k = Kit("多叶离心风机")
-    th = 0.40                                  # 蜗壳厚度
-    k.cyl(0.50, th, (0, 0, 0.50), axis=(1, 0, 0), mat="body", name="volute",
-          verts=34)
-    # 前盖：贴在蜗壳前端面（x = th/2）上，稍微压进去 10mm
-    k.flange(0.62, (th / 2 - 0.01, 0, 0.50), axis=(1, 0, 0), thick=0.045,
-             mat="steel", name="cover", n_bolts=10)
-    # 轮毂：沿轴贯穿整个壳腔（长度略小于壳厚）
-    k.cyl(0.10, th * 0.86, (0, 0, 0.50), axis=(1, 0, 0), mat="dark",
-          name="hub", verts=20)
-    # 多叶：16 片窄长叶片，根部在轮毂上（0.10）、外缘在蜗壳内壁（0.46）
-    r_mid, blade_r, blade_len = 0.30, 0.16, th * 0.80
-    for i in range(16):
-        a = math.tau * i / 16
-        # 叶片厚度沿切向、宽度沿径向、长度沿轴
-        k.box((blade_len, 0.035, 2 * blade_r),
+    th = 0.40                                  # 蜗壳厚度（轴向）
+    R_OUT, WALL = 0.50, 0.06                   # 蜗壳外半径 / 壁厚
+    R_IN = R_OUT - WALL                        # 内腔半径
+    # 蜗壳必须是**中空筒体**（tube），不是实心圆柱。
+    # 这是这一台最要命的坑：旧版写 k.cyl(0.50, th, ...) —— 一根实心圆盘，
+    # 叶轮整片埋在实体内部（叶片径向 0.13~0.58 全 < 0.50，轴向也在壳厚内），
+    # 从任何角度都看不见，渲出来就是个带螺栓的闷筒，完全读不出「多叶」。
+    k.tube(R_OUT, R_IN, th, (0, 0, 0.50), axis=(1, 0, 0), mat="body",
+           name="volute", verts=34)
+    # 后盖：封住背面，否则从正面进风口能一眼看穿到背景
+    k.cyl(R_OUT, 0.03, (-th / 2 + 0.015, 0, 0.50), axis=(1, 0, 0),
+          mat="body", name="back", verts=34)
+    # 前侧进风口：大口径中空法兰圈（内径贴着内腔），叶轮从正面完整可见
+    cp_r, cp_ri = 0.58, R_IN - 0.005
+    k.tube(cp_r, cp_ri, 0.05, (th / 2 + 0.015, 0, 0.50), axis=(1, 0, 0),
+           mat="steel", name="cover", verts=34)
+    k.bolts(12, cp_r * 0.90, 0.028, 0.075, (th / 2 + 0.015, 0, 0.50),
+            axis=(1, 0, 0), name="cover_b")
+    # 叶轮：多叶离心风机的识别特征是「窄而密、后向倾斜的短叶」——
+    # 32 片、径向高度约占内腔半径一半，端面顶到进气法兰背面。
+    r_hub, r_tip = 0.065, R_IN - 0.03
+    n_blade = 32
+    blade_x0, blade_x1 = -th / 2 + 0.05, th / 2 + 0.005
+    blade_len = blade_x1 - blade_x0
+    k.cyl(r_hub, blade_len, ((blade_x0 + blade_x1) / 2, 0, 0.50),
+          axis=(1, 0, 0), mat="dark", name="hub", verts=24)
+    r_mid = (r_hub + r_tip) / 2
+    w_blade = 0.40 * math.tau * r_mid / n_blade
+    for i in range(n_blade):
+        a = math.tau * i / n_blade
+        k.box((blade_len, w_blade, r_tip - r_hub),
               (0, r_mid * math.cos(a), 0.50 + r_mid * math.sin(a)),
-              rot=(a, 0, 0), mat="shell", name=f"blade{i}")
+              rot=(-a, math.radians(20), 0), mat="steel", name=f"blade{i}")
+    # 切向出口：离心风机的出口在蜗壳外圆的切线方向（这里取正上方）。
+    # 旧版没有出口，只剩一个筒子。箱体压进壳壁 0.04 保证不是飘着的。
+    rim = R_OUT + 0.50
+    k.box((0.34, 0.30, 0.24), (0, 0, rim + 0.08), mat="body", name="outlet_box")
+    k.cyl(0.13, 0.26, (0, 0, rim + 0.31), axis=(0, 0, 1), mat="body",
+          name="outlet", verts=20)
+    k.flange(0.19, (0, 0, rim + 0.45), axis=(0, 0, 1), thick=0.038,
+             mat="steel", name="outlet_fl", n_bolts=8)
     return k
 
 
 def centrifugal_blower():
-    """离心鼓风机：蜗壳 + 出口扩压段 + 出口管。"""
+    """离心鼓风机：蜗壳 + 进气叶轮 + 切向扩压段 + 出口管。
+
+    与另外三台离心机同一处坑：旧版 `k.cyl(0.45, th, ...)` 是实心圆盘，
+    叶轮和内腔全被填死，前盖又是中空法兰 —— 从进风口看进去只有壳体的端面，
+    读成「闷筒」。现在蜗壳用 tube、补后盖与真实的窄密后向叶轮。
+    """
     k = Kit("离心鼓风机")
-    th = 0.40
-    k.cyl(0.45, th, (0, 0, 0.50), axis=(1, 0, 0), mat="body", name="volute",
-          verts=32)
-    # 前盖贴壳端面（壳半厚 0.20），旧版 0.38 → 盖板飘出 0.14
-    k.flange(0.56, (th / 2 - 0.01, 0, 0.50), axis=(1, 0, 0), thick=0.045,
-             mat="steel", name="cover", n_bolts=8)
+    th, R_OUT, WALL = 0.40, 0.45, 0.055
+    R_IN = R_OUT - WALL
+    k.tube(R_OUT, R_IN, th, (0, 0, 0.50), axis=(1, 0, 0), mat="body",
+           name="volute", verts=32)
+    k.cyl(R_OUT, 0.03, (-th / 2 + 0.015, 0, 0.50), axis=(1, 0, 0), mat="body",
+          name="back", verts=32)
+    # 进气法兰圈：大口径，叶轮可见（同 fan_centrifugal 的理由）
+    cp_r, cp_ri = R_OUT * 0.95, R_IN - 0.005
+    k.tube(cp_r, cp_ri, 0.05, (th / 2 + 0.015, 0, 0.50), axis=(1, 0, 0),
+           mat="steel", name="cover", verts=32)
+    k.bolts(10, cp_r * 0.90, 0.026, 0.072, (th / 2 + 0.015, 0, 0.50),
+            axis=(1, 0, 0), name="cover_b")
+    # 叶轮：窄而密、后向倾斜
+    r_hub, r_tip = R_OUT * 0.13, R_IN - 0.03
+    n_blade = 28
+    bx0, bx1 = -th / 2 + 0.05, th / 2 + 0.005
+    blen = bx1 - bx0
+    k.cyl(r_hub, blen, ((bx0 + bx1) / 2, 0, 0.50), axis=(1, 0, 0),
+          mat="dark", name="hub", verts=22)
+    r_mid = (r_hub + r_tip) / 2
+    wb = 0.40 * math.tau * r_mid / n_blade
+    for i in range(n_blade):
+        a = math.tau * i / n_blade
+        k.box((blen, wb, r_tip - r_hub),
+              (0, r_mid * math.cos(a), 0.50 + r_mid * math.sin(a)),
+              rot=(-a, math.radians(20), 0), mat="steel", name=f"blade{i}")
     # 切向出口：离心机出口在蜗壳外圆的切线方向 —— 这里取正上方。
     # 旧版把扩压箱摆在 x=+0.42 处（蜗壳半厚才 0.20），箱体与壳体之间空 0.22，
     # 出口管又接在箱体另一头，整条出口都是飘着的。
-    rim = 0.50 + 0.45 - 0.05          # 蜗壳外圆顶，向下压 50mm 保证相交
+    rim = 0.50 + R_OUT - 0.05          # 蜗壳外圆顶，向下压 50mm 保证相交
     d_h = 0.34
     k.box((0.40, 0.38, d_h), (0, 0, rim + d_h / 2), mat="body", name="diffuser")
     k.cyl(0.155, 0.30, (0, 0, rim + d_h + 0.13), axis=(0, 0, 1), mat="body",

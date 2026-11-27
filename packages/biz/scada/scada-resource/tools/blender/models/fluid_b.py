@@ -701,13 +701,23 @@ def cooling_tower():
     h = 1.5
     lib.cooling_tower(k, (0, 0, 0.0), r_bottom=0.70, r_waist=0.50, h=h,
                       name="tower")
-    # 顶部风机：机座压在塔顶（塔身顶 z = h），叶片在机座里
+    # 顶部风机：风筒压在塔顶（塔身顶 z = h），叶轮在筒内。
+    #
+    # 风筒必须是 tube（中空筒），不能是 k.cyl 实心盘 —— 实心盘会把 6 片叶片整个
+    # 埋进实体，从任何角度都看不见，塔顶就只剩一根带螺栓的圆柱，读不出「机械
+    # 通风冷却塔」。这与离心风机蜗壳是同一个坑（见 lib.fan_centrifugal 的注释）。
     z_top = h
-    k.cyl(0.45, 0.12, (0, 0, z_top + 0.04), axis=(0, 0, 1), mat="dark",
-          name="fan_housing", verts=32)
+    hh = 0.22                                   # 风筒高
+    k.tube(0.45, 0.40, hh, (0, 0, z_top + hh / 2 - 0.02), axis=(0, 0, 1),
+           mat="body", name="fan_housing", verts=40)
+    z_blade = z_top + 0.15
+    r_tip = 0.40                                # 叶尖贴风筒内壁
+    k.cyl(0.075, hh, (0, 0, z_top + hh / 2 - 0.02), axis=(0, 0, 1), mat="dark",
+          name="fan_hub", verts=20)
     for i in range(6):
         a = TAU * i / 6
-        k.box((0.05, 0.30, 0.03),
-              (0.30 * math.cos(a), 0.30 * math.sin(a), z_top + 0.04),
+        r_mid = (0.075 + r_tip) / 2
+        k.box((r_tip - 0.075, 0.075, 0.035),
+              (r_mid * math.cos(a), r_mid * math.sin(a), z_blade),
               rot=(0, 0, a), mat="steel", name=f"fan_blade{i}")
     return k

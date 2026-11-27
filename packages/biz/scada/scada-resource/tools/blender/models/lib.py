@@ -379,8 +379,8 @@ def cooling_tower(k, c, r_bottom=0.75, r_waist=0.52, h=1.5, name="tower"):
         rr = r_waist + (r_bottom - r_waist) * ((t - 0.62) / 0.62) ** 2
         prof.append((rr, z))
     k.revolve(prof, c=c, mat="shell", name=name, segs=56)
-    for i in range(12):
-        a = TAU * i / 12
+    for i in range(18):
+        a = TAU * i / 18
         k.cyl(0.04, 0.24, (c[0] + r_bottom * 0.94 * math.cos(a),
                            c[1] + r_bottom * 0.94 * math.sin(a), c[2] + 0.12),
               mat="dark", name=f"{name}_c{i}", verts=8)
@@ -393,16 +393,62 @@ def cooling_tower(k, c, r_bottom=0.75, r_waist=0.52, h=1.5, name="tower"):
 
 def fan_centrifugal(k, c, r=0.55, th=0.42, axis=(0, 0, 0), name="fan",
                     outlet="up"):
-    """离心风机：蜗壳 + 进气口 + 出气口 + 电机。"""
+    """离心风机：蜗壳 + 进气口 + 出气口 + 叶轮。
+
+    蜗壳必须是**中空筒体**（tube），不是实心圆柱。旧版写 k.cyl(r, th, c)，
+    整根实心圆盘把叶轮和内腔全填死，加上进气口也是实心柱塞，渲出来就是个
+    「带螺栓的闷筒」，从任何角度都读不出离心风机 —— 三台离心机
+    （离心风机 / 卧式离心风机 / 离心鼓风机）都栽在这同一句上。
+    """
     ax = axis if any(axis) else (1, 0, 0)
-    k.cyl(r, th, c, axis=ax, mat="body", name=name, verts=36)
-    k.flange(r * 0.70, (c[0] + ax[0] * (th / 2 + 0.02),
-                        c[1] + ax[1] * (th / 2 + 0.02),
-                        c[2] + ax[2] * (th / 2 + 0.02)), axis=ax, thick=0.04,
-             mat="steel", name=name + "_cp", n_bolts=12)
-    # 进气口（轴向）
-    k.cyl(r * 0.44, 0.26, (c[0] + ax[0] * (th / 2 + 0.12), c[1], c[2]), axis=ax,
-          mat="shell", name=name + "_in", verts=32)
+    L = math.sqrt(sum(v * v for v in ax)) or 1.0
+    A = tuple(v / L for v in ax)          # 单位轴，纯元组够用
+    WALL = max(0.05, r * 0.12)
+    r_in = r - WALL
+    k.tube(r, r_in, th, c, axis=ax, mat="body", name=name, verts=36)
+    # 后盖：封住背面，否则从正面进气口一眼看穿到背景
+    d = th / 2 - 0.015
+    back = (c[0] - A[0] * d, c[1] - A[1] * d, c[2] - A[2] * d)
+    k.cyl(r, 0.03, back, axis=ax, mat="body", name=name + "_back", verts=36)
+    # 前侧进气法兰圈（中空）
+    f = th / 2 + 0.02
+    front = (c[0] + A[0] * f, c[1] + A[1] * f, c[2] + A[2] * f)
+    # 进气法兰圈用 tube 直接画：flange() 的内径固定 r*0.55，会把叶轮挡住大半；
+    # 离心风机进风口本来就该接近叶轮外径（风从整个叶轮面轴向进入）
+    cp_r, cp_ri = r * 0.95, r_in - r * 0.01
+    k.tube(cp_r, cp_ri, 0.05, front, axis=ax, mat="steel",
+           name=name + "_cp", verts=36)
+    k.bolts(12, cp_r * 0.90, max(0.012, r * 0.05), 0.075, front, axis=ax,
+            name=name + "_cpb")
+    # 叶轮：轮毂沿轴贯穿内腔，N 片后向窄叶，端面顶到进气法兰背面 → 正面透视可见
+    # 叶轮要按离心风机的真实比例做：**轮毂小、叶片窄而密、后向倾斜**。
+    # 前面几版把叶片做成 18 片很宽的径向板，渲染出来被读成「三脚架式的撑杆」，
+    # 还是不像叶轮。真实的多叶离心叶轮是几十片窄长圆弧叶，径向高度约占半径一半。
+    r_hub, r_tip = r * 0.12, r_in - r * 0.045
+    n_blade = 32
+    x0, x1 = -th / 2 + 0.05, th / 2 + 0.005
+    blade_len = x1 - x0
+    m = (x0 + x1) / 2
+    cen = (c[0] + A[0] * m, c[1] + A[1] * m, c[2] + A[2] * m)
+    k.cyl(r_hub, blade_len, cen, axis=ax, mat="dark", name=name + "_hub",
+          verts=24)
+    r_mid = (r_hub + r_tip) / 2
+    h_blade = r_tip - r_hub
+    # 叶片厚 = 切向宽度；取 (2π·r_mid / n) 的四成，片间留出可见缝隙
+    w_blade = 0.40 * TAU * r_mid / n_blade
+    for i in range(n_blade):
+        a = TAU * i / n_blade
+        # 后向倾斜 20°：叶片沿径向伸出时向旋转反方向偏，这是离心叶轮的识别特征
+        tilt = math.radians(20)
+        if abs(A[0]) > 0.5:                     # 轴沿 X：叶片绕 X 排布
+            p = (cen[0], c[1] + r_mid * math.cos(a), c[2] + r_mid * math.sin(a))
+            rot = (-a, tilt, 0)
+            size = (blade_len, w_blade, h_blade)
+        else:                                  # 轴沿 Z：叶片绕 Z 排布
+            p = (c[0] + r_mid * math.cos(a), c[1] + r_mid * math.sin(a), cen[2])
+            rot = (0, 0, a)
+            size = (h_blade, w_blade, blade_len)
+        k.box(size, p, rot=rot, mat="steel", name=f"{name}_b{i}")
     # 出气口（切向）
     ex = c[0] + r * 0.34
     k.pipe([(ex, c[1], c[2] + r * 0.72), (ex, c[1], c[2] + r * 1.55)], r * 0.30,
