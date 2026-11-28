@@ -57,7 +57,14 @@ export {
   parseXml,
   type XmlElement,
 } from './xml.ts'
-export { looksLikeBiff, readBiffSheet, readBiffSheets, sanitizeSheetName, writeBiffStream } from './biff.ts'
+export {
+  ExcelRowLimitError,
+  looksLikeBiff,
+  readBiffSheet,
+  readBiffSheets,
+  sanitizeSheetName,
+  writeBiffStream,
+} from './biff.ts'
 export {
   columnWidthsOf,
   displayWidthOf,

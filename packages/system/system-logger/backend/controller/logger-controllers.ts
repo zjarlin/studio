@@ -11,10 +11,13 @@
  *
  * | Controller | 注入 | 为什么 |
  * | --- | --- | --- |
- * | `OperateLogController` | 读 + 写 + `page-list` | `/system/operate-log/page-list` 是手写查询 |
- * | `LoginLogController` | 读 + 写 + `page-list` | 同上（登录日志也有） |
- * | `ApiAccessLogController` | 读 + 写 | 契约里**没有** `page-list`（JVM 404） |
- * | `ApiErrorLogController` | 读 + 写 + 命令服务 | 唯一有 `PUT /update-status` 的模型 |
+ * | `OperateLogController` | 读 + 写 + `page-list` + Excel | `/system/operate-log/page-list` 是手写查询 |
+ * | `LoginLogController` | 读 + 写 + `page-list` + Excel | 同上（登录日志也有） |
+ * | `ApiAccessLogController` | 读 + 写 + Excel | 契约里**没有** `page-list`（JVM 404） |
+ * | `ApiErrorLogController` | 读 + 写 + 命令服务 + Excel | 唯一有 `PUT /update-status` 的模型 |
+ *
+ * 四个**全部**有 Excel（契约 `excel` 段的 `exportEnabled` / `importEnabled` 都是 true），
+ * 所以那一位不是「某些类有」—— 它是共同项，只是都放在构造参数**最后**一位。
  *
  * ## Kotlin 对照
  *
@@ -37,6 +40,7 @@ import {
   loginLogRouteApp,
   operateLogRouteApp,
 } from '../route.ts'
+import { LoggerExcelService } from '../logger-excel.ts'
 import { ApiErrorLogCommandService } from '../service/logger-error.ts'
 import { LoggerPageService } from '../service/logger-page.ts'
 import { LoggerReadService } from '../service/logger-read.ts'
@@ -52,12 +56,13 @@ export class OperateLogController extends ApiController {
     @inject(LoggerReadService) private readonly read: LoggerReadService,
     @inject(LoggerWriteService) private readonly write: LoggerWriteService,
     @inject(LoggerPageService) private readonly pages: LoggerPageService,
+    @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段 `this.read` 还是
     // `undefined`（`studio/AGENTS.md` 的第二条硬约束）。
-    this.routeApp = operateLogRouteApp(this.read, this.write, this.pages)
+    this.routeApp = operateLogRouteApp(this.read, this.write, this.pages, this.excel)
   }
 }
 
@@ -71,9 +76,10 @@ export class LoginLogController extends ApiController {
     @inject(LoggerReadService) private readonly read: LoggerReadService,
     @inject(LoggerWriteService) private readonly write: LoggerWriteService,
     @inject(LoggerPageService) private readonly pages: LoggerPageService,
+    @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = loginLogRouteApp(this.read, this.write, this.pages)
+    this.routeApp = loginLogRouteApp(this.read, this.write, this.pages, this.excel)
   }
 }
 
@@ -86,9 +92,10 @@ export class ApiAccessLogController extends ApiController {
   constructor(
     @inject(LoggerReadService) private readonly read: LoggerReadService,
     @inject(LoggerWriteService) private readonly write: LoggerWriteService,
+    @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = apiAccessLogRouteApp(this.read, this.write)
+    this.routeApp = apiAccessLogRouteApp(this.read, this.write, this.excel)
   }
 }
 
@@ -102,8 +109,9 @@ export class ApiErrorLogController extends ApiController {
     @inject(LoggerReadService) private readonly read: LoggerReadService,
     @inject(LoggerWriteService) private readonly write: LoggerWriteService,
     @inject(ApiErrorLogCommandService) private readonly commands: ApiErrorLogCommandService,
+    @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = apiErrorLogRouteApp(this.read, this.write, this.commands)
+    this.routeApp = apiErrorLogRouteApp(this.read, this.write, this.commands, this.excel)
   }
 }

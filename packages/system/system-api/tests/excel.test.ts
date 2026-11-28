@@ -3,6 +3,7 @@ import {
   EXCEL_EMPTY_MESSAGE,
   EXCEL_NO_SHEET_MESSAGE,
   EXCEL_PARSE_MESSAGE,
+  ExcelRowLimitError,
   columnWidthsOf,
   excelSpecOf,
   writeCfb,
@@ -176,6 +177,58 @@ describe('长内容：SST + CONTINUE 分块（BIFF8 的 8224 字节上限）', (
     expect(content.rows).toHaveLength(3000)
     expect(content.rows[0]?.values.get(0)).toBe(rows[0]?.[0] as string)
     expect(content.rows[2999]?.values.get(0)).toBe(rows[2999]?.[0] as string)
+  })
+})
+
+describe('BIFF8 的行数上限：超限必须报错，不能静默回绕', () => {
+  // JVM 实测（`GET /infra/api-access-log/export-excel`，该租户 111180 行）：
+  // `{"code":400,"msg":"Invalid row number (65536) outside allowable range (0..65535)"}`。
+  // 这条不是「用户输入格式错」，而是「这个模型的行数超过 .xls 能表达的上限」——
+  // 但它在协议上同样是 400，所以由 `exportExcel` 翻成 `ExcelValidationError`。
+  const message = 'Invalid row number (65536) outside allowable range (0..65535)'
+
+  test('数据行 65535（+ 表头 = 65536 行）刚好装下', () => {
+    // 最后一个合法行号是 65535（0 起），也就是「表头 1 行 + 数据 65535 行」。
+    // 这一条**必须**过：否则上限判据会把最大的合法导出也挡掉。
+    const rows = Array.from({ length: 65535 }, (_, index) => [String(index)])
+    const bytes = writeWorkbook('max.xls', [{ name: 'data', titles: ['列'], rows }])
+    // 不自往返（65535 行读回来要几秒）：只断言「写成功了、是 OLE2」。
+    expect([...bytes.slice(0, 8)]).toEqual([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+  })
+
+  test('数据行 65536 → 抛 `ExcelRowLimitError`，文案逐字照抄 POI', () => {
+    // 关键在「抛」而不在「截断」：`u16(65536)` 会回绕成 0，那一行的内容会被
+    // 写到表头上，Excel 打开时报「文件已损坏」，而写入侧一个字都不说。
+    const rows = Array.from({ length: 65536 }, (_, index) => [String(index)])
+    expect(() => writeWorkbook('over.xls', [{ name: 'data', titles: ['列'], rows }]))
+      .toThrow(new ExcelRowLimitError(65536))
+    let thrown: unknown = null
+    try {
+      writeWorkbook('over.xls', [{ name: 'data', titles: ['列'], rows }])
+    } catch (error) {
+      thrown = error
+    }
+    expect((thrown as Error).message).toBe(message)
+  })
+
+  test('没有表头的表：65536 行刚好装下、65537 行才越界', () => {
+    // `_import_options` 那种隐藏表没有表头行，数据从**第 1 行**（下标 0）起。
+    // 判据不能写成「数据行 ≤ 65534」（带表头时会少放一行），也不能写成
+    // 「数据行 ≤ 65536」——那一条在无表头时刚好合法、在有表头时越界一行。
+    const exact = Array.from({ length: 65536 }, (_, index) => [String(index)])
+    expect([...writeWorkbook('exact.xls', [{ name: 'data', titles: [], rows: exact }]).slice(0, 4)])
+      .toEqual([0xd0, 0xcf, 0x11, 0xe0])
+    const over = Array.from({ length: 65537 }, (_, index) => [String(index)])
+    expect(() => writeWorkbook('over.xls', [{ name: 'data', titles: [], rows: over }]))
+      .toThrow(new ExcelRowLimitError(65536))
+  })
+
+  test('`.xlsx` 不受这条限制（上限是 1048576 行）', () => {
+    // 判据只在 BIFF8 里 —— `.xlsx` 走 SpreadsheetML，行号是任意整数。
+    const rows = Array.from({ length: 65536 }, (_, index) => [String(index)])
+    const bytes = writeWorkbook('over.xlsx', [{ name: 'data', titles: ['列'], rows }])
+    // ZIP 魔术字节。
+    expect([...bytes.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04])
   })
 })
 

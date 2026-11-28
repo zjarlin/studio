@@ -86,6 +86,32 @@ const RID = {
 /** 一条记录的最大载荷（BIFF8 规范值）。 */
 const MAX_RECORD_PAYLOAD = 8224
 
+/**
+ * BIFF8 的行号上限（`row:u16`）：一行最多 65536 行，下标 `0..65535`。
+ *
+ * 超限**必须报错**，不能截断、也不能让 `u16()` 把行号回绕：回绕写出的文件
+ * Excel 打开时要么报「文件已损坏」、要么把第 65537 行覆盖到第 1 行上 ——
+ * 两种都比一句 400 糟得多，而且**不报错**。
+ *
+ * 判据来自 JVM 实测：`GET /infra/api-access-log/export-excel`（该租户 111180 行）
+ * 回 `{"code":400,"msg":"Invalid row number (65536) outside allowable range (0..65535)"}`
+ * —— 文案是 POI 的原文，这里逐字照抄（这条不是「用户输入格式错误」，前端也不展示，
+ * 所以不做中文化，与 `Excel 列 X 必须是整数` 那类**有意偏离**不同类）。
+ *
+ * 为什么用单独的类而不是 `ExcelValidationError`：那是一层 HTTP 语义（400），
+ * 而本文件是纯 BIFF8 编码器，`operations.ts` 才是把「语义错」翻成
+ * `ExcelValidationError` 的地方 —— 反过来 import 会让编解码层依赖 CRUD 层。
+ */
+export class ExcelRowLimitError extends Error {
+  constructor(row: number) {
+    super(`Invalid row number (${row}) outside allowable range (0..65535)`)
+    this.name = 'ExcelRowLimitError'
+  }
+}
+
+/** BIFF8 能容纳的最大行号（0 起）。 */
+const MAX_BIFF8_ROW = 65535
+
 /** 工作表 BOF 的类型；globals 是 0x0005。 */
 const BOF_GLOBALS = 0x0005
 const BOF_WORKSHEET = 0x0010
@@ -313,7 +339,15 @@ function encodeSheetBody(sheet: SheetSpec, sst: SharedStrings): Uint8Array {
   const columnCount = sheet.titles.length
   // 表头占一行；`titles` 为空是「没有表头行」，数据从第 1 行开始（见 `SheetSpec`）。
   const firstDataRow = sheet.titles.length === 0 ? 0 : 1
-  const lastRow = Math.max(1, sheet.rows.length + firstDataRow)
+  const dimensionEnd = Math.max(1, sheet.rows.length + firstDataRow)
+
+  // 行数上限先判：`u16(excelRow)` 越界会**静默回绕**（第 65537 行落到第 1 行上），
+  // 写出来的文件既没有合法结构也不报错。判据用「最后一个数据行」而不是运行时
+  // 逐行判，理由只是省一遍扫描 —— 报出来的行号都是 65536（第一个越界行）。
+  const lastRow = firstDataRow + sheet.rows.length - 1
+  if (lastRow > MAX_BIFF8_ROW) {
+    throw new ExcelRowLimitError(MAX_BIFF8_ROW + 1)
+  }
 
   const headerCells = sheet.titles.map((title, column) =>
     record(RID.LABELSST, concat([u16(0), u16(column), u16(XF_HEADER_CELL), u32(sst.add(title))])),
@@ -358,7 +392,7 @@ function encodeSheetBody(sheet: SheetSpec, sst: SharedStrings): Uint8Array {
 
   return concat([
     record(RID.BOF, concat([u16(0x0600), u16(BOF_WORKSHEET), u16(0x0dbb), u16(0x07cc), u32(0), u32(6)])),
-    record(RID.DIMENSIONS, concat([u32(0), u32(lastRow), u16(0), u16(Math.max(1, columnCount)), u16(0)])),
+    record(RID.DIMENSIONS, concat([u32(0), u32(dimensionEnd), u16(0), u16(Math.max(1, columnCount)), u16(0)])),
     record(RID.WINDOW2, concat([u16(0x07be), u16(0), u16(0), u16(0x0040), u32(0), u32(0), u32(0), u16(0), u16(0)])),
     ...colInfos,
     ...headerCells,

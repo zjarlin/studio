@@ -23,17 +23,23 @@
  *    一个端点都没覆盖）。补上去会让匿名矩阵从 `404|404` 变成 `401`。
  * 2. `update-status` 只在 `ApiErrorLogController` 里。
  *
- * ## Excel 三条：注册但不实现
+ * ## Excel 三条：已实现（R3.56）
  *
- * 四个模型的契约里 `exportEnabled` / `importEnabled` **都是 true**（四个 `excel`
- * 对象的 `fileName` / `sheetName` / `importColumns` 都在），所以这三条在 JVM 上
- * 是**存在**的（匿名 401，带令牌回真 xls/xlsx 字节：操作日志 2.3MB、错误日志 9.1MB）。
- * 它们必须进路由表，但实现要落 POI/xlsx 那一层的导入导出，与日志语义无关，
- * 属于独立一轮工作 —— 与 `system-post` 的处置完全相同：走 `reserved`
- * （`NOT_HANDLED` → 404 `请求地址不存在`），台账已记账。
+ * 四个模型的契约里 `exportEnabled` / `importEnabled` **都是 true**，所以这三条
+ * 在 JVM 上一直是**存在**的（匿名 401，带令牌回真 `.xls` 字节：操作日志 2.3 MB、
+ * 错误日志 9.1 MB）。R3.56 之前它们走 `reserved`（带令牌 404 `请求地址不存在`）——
+ * 前端「导出操作日志」按钮点了没反应，而控制台里连一条错误都没有。
  *
- * **不注册空实现**：回一个空 xls 与回 404 在前端是两种故障 —— 前者让用户拿到
- * 一个「下载成功但打不开」的文件，后者立刻指向「端点没实现」。
+ * 现在三层分工（与 `/system/post`、`/system/role`、`/system/user` 逐条同形）：
+ *
+ * | 层 | 在哪 | 管什么 |
+ * | --- | --- | --- |
+ * | 格式 + 语义 | `@zjarlin/system-api/backend` 的 `excel/` | 表头合并、必填表头、类型强转、容器编码 |
+ * | 行来源 / 行去处 | {@link LoggerExcelService} | `page(1, -1, conditions)` 与 `importRows` |
+ * | 协议翻译 | 本文件的 {@link excelEndpoints} | 两个响应头、6 步上传判据、错误翻 400 |
+ *
+ * **三种失败形状不能混**：404 是「端点没有」、400 是「文件有问题」、500 是
+ * 「服务炸了」。`withExcelValidation` 只把前者里的第二类翻成 400。
  *
  * ## 请求体两条通道
  *
@@ -50,12 +56,16 @@ import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   crudRouteSpecs,
   convertToInt32,
+  excelExportConditionsOf,
+  excelFileResponse,
+  excelUploadOf,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
   receiveCrudWriteBody,
   requireLegacyPrincipal,
+  withExcelValidation,
 } from '@zjarlin/system-api/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import {
@@ -69,6 +79,7 @@ import { LoggerPageService } from './service/logger-page.ts'
 import { LoggerReadService, type LoggerConditions, type LoggerModelCode } from './service/logger-read.ts'
 import { LoggerWriteService } from './service/logger-write.ts'
 import { ApiErrorLogCommandService } from './service/logger-error.ts'
+import { LoggerExcelService } from './logger-excel.ts'
 
 /** 四个 `routeKey`（与 Kotlin 的 `override val routeKey` 逐字一致）。 */
 export const OPERATE_LOG_ROUTE_KEY = '/system/operate-log'
@@ -101,49 +112,54 @@ export function operateLogRouteApp(
   read: LoggerReadService,
   write: LoggerWriteService,
   pages: LoggerPageService,
+  /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
+  excel?: LoggerExcelService,
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(OPERATE_LOG_ROUTE_KEY, (app) =>
-    writeEndpoints(
-      simpleListEndpoints(
-        app
-          .get('/page-list', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            return pages.findOperateLogPage(
-              pageNumberOf(query),
-              pageSizeOf(query),
-              conditionsOf(query),
-              visitTenantIdOf(context),
-            )
-          })
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            // 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
-            // `pageNo` → `pageSize` → 条件。**不要**内联进下面那次调用。
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('operateLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-          })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            return read.findOne(
-              'operateLog',
-              legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-              visitTenantIdOf(context),
-            )
-          })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
-            return read.findListByCondition('operateLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-          }),
-        read,
+    excelEndpoints(
+      'operateLog',
+      writeEndpoints(
+        simpleListEndpoints(
+          app
+            .get('/page-list', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              return pages.findOperateLogPage(
+                pageNumberOf(query),
+                pageSizeOf(query),
+                conditionsOf(query),
+                visitTenantIdOf(context),
+              )
+            })
+            .get('/page', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              // 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
+              // `pageNo` → `pageSize` → 条件。**不要**内联进下面那次调用。
+              const pageNo = pageNumberOf(query)
+              const pageSize = pageSizeOf(query)
+              return read.findPage('operateLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
+            })
+            .get('/get', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              return read.findOne(
+                'operateLog',
+                legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+                visitTenantIdOf(context),
+              )
+            })
+            .post('/list-by-condition', ({ context, rawBody }) => {
+              requireLegacyPrincipal(context)
+              return read.findListByCondition('operateLog', receiveTextBody(rawBody), visitTenantIdOf(context))
+            }),
+          read,
+          'operateLog',
+        ),
+        write,
         'operateLog',
       ),
-      write,
-      'operateLog',
+      excel,
     ),
-    excelReserved(OPERATE_LOG_ROUTE_KEY),
   )
 }
 
@@ -152,47 +168,52 @@ export function loginLogRouteApp(
   read: LoggerReadService,
   write: LoggerWriteService,
   pages: LoggerPageService,
+  /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
+  excel?: LoggerExcelService,
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(LOGIN_LOG_ROUTE_KEY, (app) =>
-    writeEndpoints(
-      simpleListEndpoints(
-        app
-          .get('/page-list', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            return pages.findLoginLogPage(
-              pageNumberOf(query),
-              pageSizeOf(query),
-              conditionsOf(query),
-              visitTenantIdOf(context),
-            )
-          })
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('loginLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-          })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            return read.findOne(
-              'loginLog',
-              legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-              visitTenantIdOf(context),
-            )
-          })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
-            return read.findListByCondition('loginLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-          }),
-        read,
+    excelEndpoints(
+      'loginLog',
+      writeEndpoints(
+        simpleListEndpoints(
+          app
+            .get('/page-list', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              return pages.findLoginLogPage(
+                pageNumberOf(query),
+                pageSizeOf(query),
+                conditionsOf(query),
+                visitTenantIdOf(context),
+              )
+            })
+            .get('/page', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              const pageNo = pageNumberOf(query)
+              const pageSize = pageSizeOf(query)
+              return read.findPage('loginLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
+            })
+            .get('/get', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              return read.findOne(
+                'loginLog',
+                legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+                visitTenantIdOf(context),
+              )
+            })
+            .post('/list-by-condition', ({ context, rawBody }) => {
+              requireLegacyPrincipal(context)
+              return read.findListByCondition('loginLog', receiveTextBody(rawBody), visitTenantIdOf(context))
+            }),
+          read,
+          'loginLog',
+        ),
+        write,
         'loginLog',
       ),
-      write,
-      'loginLog',
+      excel,
     ),
-    excelReserved(LOGIN_LOG_ROUTE_KEY),
   )
 }
 
@@ -200,37 +221,42 @@ export function loginLogRouteApp(
 export function apiAccessLogRouteApp(
   read: LoggerReadService,
   write: LoggerWriteService,
+  /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
+  excel?: LoggerExcelService,
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(API_ACCESS_LOG_ROUTE_KEY, (app) =>
-    writeEndpoints(
-      simpleListEndpoints(
-        app
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('apiAccessLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-          })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            return read.findOne(
-              'apiAccessLog',
-              legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-              visitTenantIdOf(context),
-            )
-          })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
-            return read.findListByCondition('apiAccessLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-          }),
-        read,
+    excelEndpoints(
+      'apiAccessLog',
+      writeEndpoints(
+        simpleListEndpoints(
+          app
+            .get('/page', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              const pageNo = pageNumberOf(query)
+              const pageSize = pageSizeOf(query)
+              return read.findPage('apiAccessLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
+            })
+            .get('/get', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              return read.findOne(
+                'apiAccessLog',
+                legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+                visitTenantIdOf(context),
+              )
+            })
+            .post('/list-by-condition', ({ context, rawBody }) => {
+              requireLegacyPrincipal(context)
+              return read.findListByCondition('apiAccessLog', receiveTextBody(rawBody), visitTenantIdOf(context))
+            }),
+          read,
+          'apiAccessLog',
+        ),
+        write,
         'apiAccessLog',
       ),
-      write,
-      'apiAccessLog',
+      excel,
     ),
-    excelReserved(API_ACCESS_LOG_ROUTE_KEY),
   )
 }
 
@@ -239,49 +265,128 @@ export function apiErrorLogRouteApp(
   read: LoggerReadService,
   write: LoggerWriteService,
   commands: ApiErrorLogCommandService,
+  /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
+  excel?: LoggerExcelService,
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(API_ERROR_LOG_ROUTE_KEY, (app) =>
-    writeEndpoints(
-      simpleListEndpoints(
-        app
-          .put('/update-status', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            // 两个参数都是**必填**（Kotlin 侧 `val id: Long by …`、`val processStatus: Int by …`）。
-            // 实测缺一个就是 400 `请求参数 X 不能为空`，不是「用默认值」。
-            return commands.updateProcessStatus(
-              legacyIdentifier(legacySingleParameter(query, 'id')),
-              requiredIntOf(query, 'processStatus'),
-              context,
-            )
-          })
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            const query = searchParamsOf(request)
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('apiErrorLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-          })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
-            return read.findOne(
-              'apiErrorLog',
-              legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-              visitTenantIdOf(context),
-            )
-          })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
-            return read.findListByCondition('apiErrorLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-          }),
-        read,
+    excelEndpoints(
+      'apiErrorLog',
+      writeEndpoints(
+        simpleListEndpoints(
+          app
+            .put('/update-status', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              // 两个参数都是**必填**（Kotlin 侧 `val id: Long by …`、`val processStatus: Int by …`）。
+              // 实测缺一个就是 400 `请求参数 X 不能为空`，不是「用默认值」。
+              return commands.updateProcessStatus(
+                legacyIdentifier(legacySingleParameter(query, 'id')),
+                requiredIntOf(query, 'processStatus'),
+                context,
+              )
+            })
+            .get('/page', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              const query = searchParamsOf(request)
+              const pageNo = pageNumberOf(query)
+              const pageSize = pageSizeOf(query)
+              return read.findPage('apiErrorLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
+            })
+            .get('/get', ({ request, context }) => {
+              requireLegacyPrincipal(context)
+              return read.findOne(
+                'apiErrorLog',
+                legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+                visitTenantIdOf(context),
+              )
+            })
+            .post('/list-by-condition', ({ context, rawBody }) => {
+              requireLegacyPrincipal(context)
+              return read.findListByCondition('apiErrorLog', receiveTextBody(rawBody), visitTenantIdOf(context))
+            }),
+          read,
+          'apiErrorLog',
+        ),
+        write,
         'apiErrorLog',
       ),
-      write,
-      'apiErrorLog',
+      excel,
     ),
-    excelReserved(API_ERROR_LOG_ROUTE_KEY),
   )
+}
+
+/**
+ * Excel 三端点：`GET /export-excel`、`GET /get-import-template`、`POST /import`。
+ *
+ * 四张表的这三条**逐字同形**（Kotlin 侧是同一个 `CrudExcelController` 混入），
+ * 差别只有「哪个模型」—— 所以是这一个包装函数，而不是四份抄写。
+ *
+ * 两处 `detail` 开关各自只出现一次，且**必须**出现：
+ *
+ * | 路由 | 开关 | 不写会怎样 |
+ * | --- | --- | --- |
+ * | 两条 `GET` | `rawResponse: true` | 文件字节被 `JSON.stringify`，客户端拿到 `{}` |
+ * | `POST /import` | `rawBody: true` | `rawBytes` 恒 `undefined` → 每条上传都 `Excel 文件不能为空` |
+ *
+ * 都不是编译错误，也不报运行错 —— 只有端到端用例能抓到，所以它们写在这里而不是
+ * 各工厂的链式调用里（四个工厂共用一处，漏一个的概率从 4 次降到 1 次）。
+ *
+ * 鉴权在**第一句**：`requireLegacyPrincipal` 抛 401 时请求体还没解析，与 JVM
+ * 「`AuthenticationChecked` 先于 `receiveMultipart()`」一致（匿名带坏 multipart
+ * 打 `import` 在 JVM 上是 401，不是 400）。
+ */
+function excelEndpoints(
+  model: LoggerModelCode,
+  app: AnyElysia,
+  excel: LoggerExcelService | undefined,
+): AnyElysia {
+  return app
+    .get(
+      '/export-excel',
+      async ({ request, context }) => {
+        requireLegacyPrincipal(context)
+        const file = await requireExcel(excel).export(
+          model,
+          // 导出的条件是**全量透传**（不是六别名那五个/七个白名单）：
+          // Kotlin 把整个 query 交给 `operations.page(1, -1, conditions)`，
+          // 由 `queryFields` 自己挑 —— 哪些键算筛选属于契约的职责。
+          excelExportConditionsOf(searchParamsOf(request)),
+          visitTenantIdOf(context),
+        )
+        return excelFileResponse(file)
+      },
+      { detail: { rawResponse: true } },
+    )
+    .get(
+      '/get-import-template',
+      async ({ context }) => {
+        requireLegacyPrincipal(context)
+        return excelFileResponse(await requireExcel(excel).importTemplate(model))
+      },
+      { detail: { rawResponse: true } },
+    )
+    .post(
+      '/import',
+      async ({ rawBytes, request, context }) => {
+        requireLegacyPrincipal(context)
+        const upload = excelUploadOf(rawBytes, request)
+        // `ExcelValidationError` → 400（其余异常照旧 500）：见 `withExcelValidation`
+        // 的文件头。不翻的话「表头不匹配 / 缺必填 / 强转失败 / 解析失败」会一路冒成
+        // `500 服务器内部错误`，而 JVM 是 400 加一句具体文案。
+        return await withExcelValidation(
+          () => requireExcel(excel).import(model, upload.bytes, upload.updateSupport, context),
+        )
+      },
+      { detail: { rawBody: true } },
+    )
+}
+
+/** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
+function requireExcel(excel: LoggerExcelService | undefined): LoggerExcelService {
+  if (excel === undefined) {
+    throw new Error('日志 Excel 能力未装配：请在 xxxRouteApp 传入 LoggerExcelService')
+  }
+  return excel
 }
 
 /**
@@ -346,18 +451,48 @@ function writeEndpoints(
     })
 }
 
-/** 四个模型的 Excel 三条都是 `reserved`（见文件头）。 */
-function excelReserved(routeKey: string): readonly LegacyRouteSpec[] {
-  return crudRouteSpecs(routeKey, {
+/**
+ * 四张表的 Excel 三条（九条端点）的**端点账**。
+ *
+ * 这九条**曾经**在 `reserved` 里（`NOT_HANDLED` → 404 `请求地址不存在`）。
+ * 现在是真实现：`mergeRoutes` 的判据是「已实现的端点不能再列进 `reserved`」，
+ * 所以四个工厂的 `defineRouteApp` 一律不传第二个实参 —— 端点表完全由
+ * `app.routes` 反查出来。留着这份常量是为了让用例能问「这九条应该有吗」，
+ * 它**不参与**路由装配。
+ *
+ * 四张表全开（契约 `excel` 段 `exportEnabled` / `importEnabled` 都是 true），
+ * 与部门相反（部门在 JVM 上四条全 404，没有 `ExcelController`）。
+ */
+export const LOGGER_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = [
+  OPERATE_LOG_ROUTE_KEY,
+  LOGIN_LOG_ROUTE_KEY,
+  API_ACCESS_LOG_ROUTE_KEY,
+  API_ERROR_LOG_ROUTE_KEY,
+].flatMap((routeKey) =>
+  crudRouteSpecs(routeKey, {
     operations: [],
     excel: { exportEnabled: true, importEnabled: true },
-  })
-}
+  }),
+)
 
-/** 满 CRUD 的端点表（只为把 {@link CRUD_OPERATIONS} 挂到类型上，`reserved` 不用它）。 */
-export const LOGGER_CRUD_OPERATIONS = crudRouteSpecs(OPERATE_LOG_ROUTE_KEY, {
-  operations: CRUD_OPERATIONS,
-})
+/**
+ * 四张表的满 CRUD 端点表（`reserved` 不用它，用例用它问「应该有哪几条」）。
+ *
+ * `crudRouteSpecs` 只认契约里那九项 CRUD 与 Excel 三条，**不含**两条手写端点
+ * （`page-list` 只有 operate-log / login-log、`update-status` 只有 api-error-log）——
+ * 那两条在 `route.ts` 的工厂里手写注册，没有「声明表」可抄。
+ */
+export const LOGGER_CRUD_ROUTE_SPECS: readonly LegacyRouteSpec[] = [
+  OPERATE_LOG_ROUTE_KEY,
+  LOGIN_LOG_ROUTE_KEY,
+  API_ACCESS_LOG_ROUTE_KEY,
+  API_ERROR_LOG_ROUTE_KEY,
+].flatMap((routeKey) =>
+  crudRouteSpecs(routeKey, {
+    operations: CRUD_OPERATIONS,
+    excel: { exportEnabled: true, importEnabled: true },
+  }),
+)
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams

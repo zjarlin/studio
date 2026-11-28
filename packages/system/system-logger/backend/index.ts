@@ -24,6 +24,7 @@
  * | {@link LoggerWriteService} | `create` / `upsert` / `update` / `delete` / `delete-list` | 同一份的写半边 |
  * | {@link LoggerPageService} | 两条手写 `page-list` | `LoggerPageQueriesImpl` |
  * | {@link ApiErrorLogCommandService} | `PUT /update-status` | `ApiErrorLogCommandsImpl` |
+ * | {@link LoggerExcelService} | 四张表的 Excel 三条 | `CrudExcelController` 混入（通用路径） |
  *
  * 前两个共用一个「一份引擎跑四个模型」的形状（元数据在各自的 `SPECS` 里）；
  * 后两个是 Kotlin 的手写类，各自只有一两条方法 —— 合进前两个会变成空壳。
@@ -43,11 +44,14 @@ export { LoggerWriteService } from './service/logger-write.ts'
 export type { LoggerWriteViewOf } from './service/logger-write.ts'
 export { LoggerPageService, operateLogExtraOf } from './service/logger-page.ts'
 export { ApiErrorLogCommandService } from './service/logger-error.ts'
+export { LoggerExcelService } from './logger-excel.ts'
 export {
   API_ACCESS_LOG_ROUTE_KEY,
   API_ERROR_LOG_ROUTE_KEY,
   LOGIN_LOG_ROUTE_KEY,
   OPERATE_LOG_ROUTE_KEY,
+  LOGGER_CRUD_ROUTE_SPECS,
+  LOGGER_EXCEL_ROUTE_SPECS,
   apiAccessLogRouteApp,
   apiErrorLogRouteApp,
   loginLogRouteApp,

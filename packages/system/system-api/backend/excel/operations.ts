@@ -62,6 +62,7 @@ import {
   type SheetSpec,
 } from './sheet.ts'
 import { toExcelFileName, type ExcelColumnSpec, type ExcelSpec } from './spec.ts'
+import { ExcelRowLimitError } from './biff.ts'
 import { EXCEL_EMPTY_MESSAGE, readWorkbookSheet, writeWorkbook } from './workbook.ts'
 
 /** 必填表头的前缀（`RequiredCrudExcelColumn *= "*"`）。 */
@@ -490,7 +491,42 @@ export async function exportExcel(
   const columns = options.templateColumns === undefined
     ? plan.exportColumns.map((column) => planColumnToTemplate(column))
     : withTemplateOptions(plan.exportColumns, options.templateColumns)
-  return writeSheetWorkbook(fileName, spec.sheetName, columns, rows)
+  // 导出是**唯一**可能撞上 BIFF8 行数上限的一条（模板最多一行示例、导出是整表），
+  // 所以只有这里走带上限判据的包装。见 `writeBoundedWorkbook`。
+  return writeBoundedWorkbook(fileName, spec.sheetName, columns, rows)
+}
+
+/**
+ * `writeSheetWorkbook` 的包装：把 BIFF8 的行数上限翻成本层的 400 语义。
+ *
+ * `.xls` 一行最多 65536 行（表头占一行 → 数据最多 65535 行）。超了 JVM 是
+ * **400** 加 POI 原文 `Invalid row number (65536) outside allowable range (0..65535)`
+ * （实测：`GET /infra/api-access-log/export-excel`，该租户 111180 行）。
+ *
+ * 两边都必须做：
+ *
+ * - 编码器（`biff.ts`）**抛错**而不是静默回绕 —— 否则写出的是一份坏文件；
+ * - 本层把那个错翻成 {@link ExcelValidationError} —— 否则路由层的
+ *   `withExcelValidation` 认不出它，客户端拿到 `500 服务器内部错误`。
+ *
+ * 为什么不干脆在 `biff.ts` 里直接抛 `ExcelValidationError`：那会让纯编码器
+ * 依赖 CRUD 语义（`biff.ts` 连"契约"这个词都不认识）。这里的 catch 只有一段，
+ * 换来的是「编码器可以单独给命令行导出工具用」。
+ */
+function writeBoundedWorkbook(
+  fileName: string,
+  sheetName: string,
+  columns: readonly TemplateColumn[],
+  rows: readonly (readonly SheetCell[])[],
+): ExcelFile {
+  try {
+    return writeSheetWorkbook(fileName, sheetName, columns, rows)
+  } catch (error) {
+    if (error instanceof ExcelRowLimitError) {
+      throw new ExcelValidationError(error.message)
+    }
+    throw error
+  }
 }
 
 /**
