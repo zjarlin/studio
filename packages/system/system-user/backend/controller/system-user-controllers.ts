@@ -6,6 +6,8 @@ import { DeptWriteService } from '../dept-write.ts'
 import { MenuReadService } from '../menu-read.ts'
 import { MenuTreeWriteService } from '../menu-tree-write.ts'
 import { MenuWriteService } from '../menu-write.ts'
+import { PermissionService } from '../permission.ts'
+import { permissionRouteApp } from '../permission-route.ts'
 import { UserPreferenceService } from '../preference-service.ts'
 import { RoleExcelService } from '../role-excel.ts'
 import { RoleReadService } from '../role-read.ts'
@@ -90,6 +92,28 @@ export class MenuController extends ApiController {
   ) {
     super()
     this.routeApp = menuRouteApp(this.read, this.catalog, this.write, this.treeWrite)
+  }
+}
+
+/**
+ * `/system/permission` 五条：角色-菜单、角色数据范围、用户-角色。
+ *
+ * 单独一个 Controller 而不是并进 `RoleController` / `UserController`：
+ * `routeKey` 是 `/system/permission`，与 `/system/role`、`/system/user` 平级。
+ * 并进去就等于给那两个 Controller 各加一个「第二个基址」，而适配器只按最长前缀
+ * 分流 —— `/system/permission/**` 会被 `/system/role` 的入口先吃掉一条，
+ * 结果是「哪一侧先返回 `NOT_HANDLED` 就落到另一侧」，取决于 `getAll()` 顺序。
+ *
+ * 依赖只有 `PermissionService` 一个：五条端点的读写都收敛在它里面。
+ */
+@Single(ApiController)
+export class PermissionController extends ApiController {
+  readonly routeKey = '/system/permission'
+  readonly routeApp: RouteApp<RouteHttpContext>
+
+  constructor(@inject(PermissionService) private readonly permission: PermissionService) {
+    super()
+    this.routeApp = permissionRouteApp(this.permission)
   }
 }
 

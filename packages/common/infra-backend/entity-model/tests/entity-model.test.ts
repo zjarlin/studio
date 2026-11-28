@@ -9,6 +9,7 @@ import {
   decimalText,
   intOf,
   isIdentifierColumn,
+  javaHashSetOrder,
   jsonOf,
   longSetLiteralOf,
   longSetOf,
@@ -117,6 +118,81 @@ describe("方言归一的最后一跳", () => {
     expect(longSetLiteralOf(["112", "100"])).toBe("[112,100]")
     expect(longSetLiteralOf([9223372036854775807n.toString()])).toBe("[9223372036854775807]")
     expect(longSetLiteralOf([null, "1"])).toBe("[null,1]")
+  })
+})
+
+describe("HashSet 遍历序（落库顺序的契约）", () => {
+  /**
+   * 七组全部来自 182 真容器（`:48095`）的落库实测：写
+   * `data_scope_dept_ids` / `role_menu_mapping` 之后读 `::text` 的原文。
+   *
+   * 这一组用例存在的理由是本轮修掉的一个真缺陷：最早的实现只做
+   * `hash & (capacity - 1)`，漏了 `HashMap.hash()` 的位扩散 `h ^ (h >>> 16)`。
+   * 前六组在**漏扩散**的实现下也全绿（所以缺陷活了很久），后三组（哈希高 16 位
+   * 非零的大编号）才会红。留下前六组是为了说明「为什么当初看不出错」。
+   */
+  const CASES: readonly (readonly [readonly string[], readonly string[]])[] = [
+    [["100", "112"], ["112", "100"]],
+    [["33", "17", "1"], ["33", "17", "1"]],
+    [["200", "100", "8", "17", "300", "5", "999"], ["17", "100", "5", "999", "200", "8", "300"]],
+    [["7", "8", "23", "24"], ["7", "23", "8", "24"]],
+    [["1", "2", "3", "17"], ["1", "17", "2", "3"]],
+    // ↓ 以下三组是「漏扩散就会错」的那批：哈希高 16 位非零。
+    [["9000000000020", "9000000000021"], ["9000000000020", "9000000000021"]],
+    [["65537", "131073", "1"], ["65537", "1", "131073"]],
+    [["70000", "70001", "70002", "70003"], ["70001", "70000", "70003", "70002"]],
+  ]
+
+  for (const [input, expected] of CASES) {
+    test(`[${input.join(",")}] → [${expected.join(",")}]`, () => {
+      expect(javaHashSetOrder(input)).toEqual(expected)
+    })
+  }
+
+  test("桶内按插入序：同一桶的顺序跟着提交顺序走", () => {
+    // `4032` / `4048` / `4064` 的扩散哈希低 4 位都是 0（容量 16 时同桶），
+    // 所以遍历序就是提交序。182 实测三个排列的落库序都是提交序。
+    expect(javaHashSetOrder(["4032", "4048", "4064"])).toEqual(["4032", "4048", "4064"])
+    expect(javaHashSetOrder(["4064", "4048", "4032"])).toEqual(["4064", "4048", "4032"])
+    expect(javaHashSetOrder(["4048", "4032", "4064"])).toEqual(["4048", "4032", "4064"])
+  })
+
+  test("重复元素只留第一次出现（HashSet.add 不改变结构）", () => {
+    expect(javaHashSetOrder(["4032", "4032", "4000"])).toEqual(["4032", "4000"])
+  })
+
+  test("null 在 0 号桶，与 0 同桶且排在 0 之前", () => {
+    // `HashMap.hash(null) === 0`，`Long` 的 `0L` 散列后也是 0 —— 桶内按插入序。
+    expect(javaHashSetOrder([null, "100", "112"])).toEqual([null, "112", "100"])
+    expect(javaHashSetOrder(["16", "0", null])).toEqual(["16", "0", null])
+  })
+
+  test("负编号：`-1` 与 `0` 同落在 0 号桶（桶内按插入序）", () => {
+    // 182 实测（`assign-role-data-scope` 后读 `::text`）：
+    //   `[-1,0]` → `[-1, 0]`、`[0,-1]` → `[0, -1]`、`[-1,1]` → `[-1, 1]`。
+    // 前两条证明二者同桶（否则顺序不会跟着提交序走）：`-1` 的哈希是 `0xFFFFFFFF`，
+    // 扩散后 `0xFFFF0000`，低 4 位为 0；`0L` 的哈希与扩散哈希都是 0。
+    // 第三条是 `-1`（桶 0）排在 `1`（桶 1）之前。
+    expect(javaHashSetOrder(["-1", "0"])).toEqual(["-1", "0"])
+    expect(javaHashSetOrder(["0", "-1"])).toEqual(["0", "-1"])
+    expect(javaHashSetOrder(["-1", "1"])).toEqual(["-1", "1"])
+  })
+
+  test("容量随元素数翻倍，装载因子 0.75", () => {
+    // 182 实测：12 个与 13 个都回升序 `[1..12]` / `[1..13]`。
+    //
+    // 这一条**证明不了**翻倍发生过（`1..13` 在容量 16 与 32 下的桶号都是自身，
+    // 遍历序都是升序）—— 所以它不是翻倍的证据，只是「小哈希值下顺序不抖动」的
+    // 守门用例。真正的翻倍证据在下面那一条：`role 2` 的 204 条授权在容量 512 下
+    // 的遍历序（`grm-db` 与 `role-write` 的落库对拍覆盖）。
+    //
+    // 留着是因为它是 `n > cap * 0.75` 这条判据最容易被改成 `>=` 的位置：
+    // 改成 `>=` 会让 12 个元素就翻倍，而在这一组输入上看不出差别 —— 也正是因此
+    // 判据要在这里显式写成「翻倍与否都不变」，避免有人以为它验的是翻倍。
+    const twelve = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+    const thirteen = [...twelve, "13"]
+    expect(javaHashSetOrder(twelve)).toEqual(twelve)
+    expect(javaHashSetOrder(thirteen)).toEqual(thirteen)
   })
 })
 

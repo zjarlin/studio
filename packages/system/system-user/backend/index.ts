@@ -78,6 +78,14 @@ export {
   validateDeptParentChange,
 } from './dept-hierarchy.ts'
 export type { DeptHierarchyNode, DeptHierarchyRow } from './dept-hierarchy.ts'
+export {
+  parseRoleDataScopeCommand,
+  parseRoleMenuCommand,
+  parseUserRoleCommand,
+  PermissionService,
+} from './permission.ts'
+export type { PermissionDbConnection } from './permission.ts'
+export { permissionRouteApp } from './permission-route.ts'
 export { RoleReadService } from './role-read.ts'
 export { RoleExcelService, roleExportProperties } from './role-excel.ts'
 export { RoleWriteService } from './role-write.ts'

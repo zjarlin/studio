@@ -8,6 +8,7 @@
 export {
   DeptController,
   MenuController,
+  PermissionController,
   RoleController,
   UserController,
   UserPreferenceController,
@@ -15,6 +16,7 @@ export {
 import {
   DeptController,
   MenuController,
+  PermissionController,
   RoleController,
   UserController,
   UserPreferenceController,
@@ -29,6 +31,7 @@ import {
 export const CONTROLLERS = [
   DeptController,
   MenuController,
+  PermissionController,
   RoleController,
   UserController,
   UserPreferenceController,

@@ -227,8 +227,30 @@ export function longSetLiteralOf(values: readonly (string | number | null)[]): s
  * 序列化时按它的迭代序写出）。
  *
  * `HashSet` 是「数组 + 链表」的开链哈希：容量 16 起、装载因子 0.75，
- * 元素落在 `hash & (capacity - 1)` 这个桶里，遍历时**按桶号升序、桶内按插入序**。
+ * 元素落在 `spread(hash) & (capacity - 1)` 这个桶里，遍历时**按桶号升序、桶内按插入序**。
  * `Long.hashCode()` 是 `(int)(value ^ (value >>> 32))`。
+ *
+ * ## 桶号要**再过一次** `HashMap.hash()` 的位扩散
+ *
+ * 这是本节最早的实现漏掉的一步，症状只有大编号才看得见：`HashMap.hash(h)` 是
+ * `h ^ (h >>> 16)`（无符号右移），它把高 16 位折回低位。漏掉它时，只要编号的
+ * 哈希高 16 位非零、且低 16 位相同（或者哈希小于容量），桶号就会算错。
+ *
+ * 两条实测（JVM `:48095`，`/system/permission/assign-role-data-scope` 后读
+ * `data_scope_dept_ids::text`）：
+ *
+ * | 提交 | 落库 |
+ * | --- | --- |
+ * | `[9000000000020, 9000000000021]` | `[9000000000020, 9000000000021]` |
+ * | `[65537, 131073, 1]` | `[65537, 1, 131073]` |
+ * | `[70000, 70001, 70002, 70003]` | `[70001, 70000, 70003, 70002]` |
+ *
+ * 第一条：两个哈希是 `2043516987` / `2043516986`（只差最低位），不做扩散时
+ * 容量 16 下低 4 位是 `11` / `10`，顺序会反过来；扩散后是 `54` / `55`，与 JVM 一致。
+ * 第二条同理：`65537` 与 `1` 的低位相同，不扩散就无法把 `1` 摆在中间。
+ *
+ * 前六条（`[100,112]` 到 `[1,2,3,17,null]`）在两种算法下结果相同 —— 正因为如此，
+ * 这个缺陷在被大编号撞到之前一直没被发现。
  *
  * 为什么值得照抄：`role 155` 的 8 个编号在真库里就是 `["112","100",…]` 这个
  * 非升序，前端把它直接渲染成多选框的选中值，对拍按字节比。写成升序会让
@@ -267,7 +289,7 @@ export function javaHashSetOrder(
   const buckets = new Map<number, (bigint | null)[]>()
   for (const value of unique) {
     // `null` 的桶号是 0（`HashMap.hash(null) === 0`）。
-    const index = value === null ? 0 : (longHashCode(value) & (capacity - 1)) >>> 0
+    const index = value === null ? 0 : (spreadHash(longHashCode(value)) & (capacity - 1)) >>> 0
     const bucket = buckets.get(index)
     if (bucket === undefined) {
       buckets.set(index, [value])
@@ -297,4 +319,21 @@ function longHashCode(value: bigint): number {
   const high = Number(BigInt.asUintN(32, value >> 32n))
   // `| 0` 把结果收成有符号 32 位，与 Java 的 `(int)` 强转一致。
   return (low ^ high) | 0
+}
+
+/**
+ * Java `HashMap.hash(Object)` 的位扩散：`h ^ (h >>> 16)`。
+ *
+ * `>>> 16` 是**逻辑**右移，所以要先按 32 位无符号解释再异或（`h >> 16` 在 JS 里
+ * 对负数是**算术**右移，会把符号位带下来，结果多出一堆 1）。返回值仍是 32 位
+ * 无符号整数 —— 调用方还要 `& (capacity - 1)`，那一步才决定桶号。
+ *
+ * JDK 8 起 `HashMap` 用这一层把高位的差异折回低位：容量是 2 的幂时，`& (cap-1)`
+ * 只看低几位，而 `Long` 的哈希在高 32 位被折叠进低 32 位之后，差异常常落在
+ * 高 16 位（`9000000000020` 与 `9000000000021` 就是一对）。少了这一层，
+ * 「差 1 的两个大编号」会被放进两个不相邻的桶。
+ */
+function spreadHash(hash: number): number {
+  const unsigned = hash >>> 0
+  return (unsigned ^ (unsigned >>> 16)) >>> 0
 }
