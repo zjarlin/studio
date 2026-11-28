@@ -105,6 +105,30 @@ frontend/views/iot/assets/                 产品与设备切片
 - `asset-tree.mjs` 是纯函数模块（无 import、无副作用），但**当前没有测试文件**；
   想单测先补 `asset-tree.test.mjs`，再写进「验证」一节，不要凭空引用不存在的脚本。
 
+## 产品/设备标识：前端派生、后端透传
+
+`product_key` / `device_key` 在**前端**由名称派生（表单只读回显），在**后端**（本包，
+旧协议写侧）则**原样透传** —— 两侧口径不同是有意的，理由见下。
+
+- **前端**：标识由名称派生、表单只读。派生规则只有一份 ——
+  `@zjarlin/ui-foundation/value/name-identifier` 的 `identifierFromName`（中文转拼音 +
+  camelCase，`1号泵` → `_1HaoBeng`）。**别在本包再写一份 `toPinyinIdentifier` 或手写字符表**：
+  两套规则会生成两个不同的标识，而标识落库后无法纠正。
+- **后端（本包，`backend/service/grm-asset-write.ts`）**：两列都在 `PRODUCT_TEXT` /
+  `DEVICE_TEXT` 里，`create` / `createMany` / `update` 一律**照 body 原样写** ——
+  不派生、不 trim、不去重；显式 `null` 落 NULL，缺键则不动这一列。
+
+**为什么后端不跟着派生**：本包后端现在是 JVM 旧协议的**翻译层**，判据是「同一请求两端
+（JVM / TS）同结果」，而 JVM 的 `create` / `update` 拿什么写什么。后端自己派生会让
+「接口直调」与「表单提交」两条路给出**两个不同的键**，而键一旦落库，采集绑定、告警规则、
+组态点位就集体挂空且库里看不出线索。所以宿主 `AGENTS.md` 的「标识由名称派生」在
+后端一侧写成**迁移期例外**；SCADA 资产那一族的「后端拒改」**没有**跟着变。
+
+唯一性由库上的唯一索引兜底：`device_key` 是租户内唯一
+（`uk_iot_device_device_key ON (tenant_id, device_key) WHERE device_key <> ''`），
+撞了就是 409/500，**不再**悄悄改成 `_1HaoBeng2`。`tests/asset-key.test.ts` 六条守住
+「两列都在白名单里 / 原样透传 / 不派生 / 显式 `null` 落 NULL」。
+
 ## 边界与门禁
 
 - 宿主与其它切片只能从 `views/iot/assets/public` 取能力；不得直引
@@ -318,8 +342,14 @@ cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
 与 `ui-kit` 的 `access.test.ts`），不是本包的锚点快照：它能证明「`v-meta` + 包配置」的解析规则没坏，
 不能证明本包这两条页面的名字/路径没被人改过。要后者只能看 diff 与 182 上的实际菜单。
 
-- 本包**没有 `*.test.mjs`**：纯函数只有 `views/iot/assets/asset-tree.mjs`，当前没有测试文件，
-  所以「能单测」只是设计上的可能，不是现状。补测试后在这里写命令，不要凭空引用。
+- 用例在 `backend/tests/`（DI 装配）与 `tests/`（分类树投影、标识透传），都用 Bun runner：
+
+  ```bash
+  cd studio/packages/biz/iot/iot-device && bun test backend/tests tests
+  # 实测 50 pass / 0 fail（含 asset-key.test.ts 六条：标识列只透传、不派生、显式 null 落 NULL）
+  ```
+
+  `asset-tree.mjs` 仍没有测试文件，别凭空引用它的用例。
 - `ui/scripts/verify-retired-route.mjs` 的夹具菜单里有 `iot/assets/index`，但它验的是
   **宿主兜底路由**（旧收藏进来不落 404 卡片，需要 `ui/dist`，在 182 跑），
   不是「产品与设备」这个页面本身。不要拿它的通过当本包的界面证据。

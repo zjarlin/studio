@@ -1,0 +1,1498 @@
+/**
+ * 「产品与设备」四组端点的**读侧**。
+ *
+ * ## 这一层的形状从哪来
+ *
+ * 响应键序、哪些键「有值才出」、哪些「恒出可 null」，全部来自 JVM `:48095` 上逐字段
+ * 打印的实测（台账 R3.59 §4 有完整矩阵）。Jimmer 的 `@Formula` / `@ManyToMany` /
+ * `@Serialized` 三种属性在这里各自对应一段手写投影：
+ *
+ * | Jimmer | 这里 |
+ * | --- | --- |
+ * | `category` / `protocol` / `area`（`@ManyToOne`，FK 是 `ForeignKeyType.FAKE`） | 一次 `in (…)` 批量取，再按 id 拼 |
+ * | `thingModels` / `protocols`（`@ManyToMany`） | 关联表 `in (…)` → 目标表 `in (…)`，顺序按目标表返回序 |
+ * | `devices`（`@OneToMany mappedBy="product"`） | 视图 `iot_device_product_link` 反查 |
+ * | `allProtocols`（`@Formula`） | merge([默认协议], 边协议, …)，按 id 去重保首次 |
+ * | `allThingModels`（`@Formula`） | merge(产品物模型, 设备物模型)，键 `(type, identifier)`，设备覆盖产品 |
+ * | `deviceCount`（`@Formula`） | `devices.size`（**不过滤 `deleted`**） |
+ * | `config` / `displayConfig`（`@Serialized`） | 显式归一（见 `asset-model.ts` 的类型注释） |
+ *
+ * ## 三处不能「顺手优化」的地方
+ *
+ * 1. **产品的 `allProtocols` 只在默认协议能查出时才出现**：实测 31 行里 26 行没有这个
+ *    键，而那 26 行里有 23 行 `protocols[]` 非空。写成「merge 结果非空就出」会让
+ *    `r367B` 从 15 键变 16 键。设备的 `allProtocols` / `allThingModels` 相反：**恒出**。
+ * 2. **`devices[]` 与 `deviceCount` 不过滤 `deleted`**：JVM 的 `@Formula devices` 就是
+ *    `product.devices` 这一条 `@OneToMany`，不带删除过滤。实测「产品1」`deviceCount: 3`，
+ *    其中 `999000000777` 是 `deleted = 1`。
+ * 3. **`productId` 只从视图读**：`iot_device.product_id` 这一列在 PG 上全是 NULL
+ *    （实体里也删了它，见 `entities.ts` 的文件头第 2 条）。
+ *
+ * ## 为什么不是一条大 SQL
+ *
+ * 每条关系一条 `in (…)` 语句，行数是「本页行数 × 关系数」，而一次分页最多 10~100 行。
+ * 换成一条多表 JOIN 要在两种方言各写一遍（含 `jsonb` 与 `TEXT` 的差异），而 Kotlin 侧
+ * 本来就是 Jimmer 发多条语句。这里选的是「可读 + 可逐条对拍」，不是「最少往返」。
+ *
+ * ## 关联元素的顺序
+ *
+ * `thingModels` / `protocols` / `devices` 的元素顺序 = 目标表的**返回序**（`in (…)`
+ * 不带 `order by`，PG 是 `ctid` 物理序、sql.js 是主键序）。Kotlin 那边 Jimmer 的
+ * `@ManyToMany` 也是这个形状（按目标表主键查，不按关联表顺序重排）。两种方言之间的
+ * 行序差异是已知的，`sqljs` 用例不断言跨行相对顺序。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import {
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOrder,
+} from '@zjarlin/grm-db/backend'
+import {
+  boolOf,
+  dateTimeText,
+  entityFilters,
+  legacyDateText,
+  legacyIdentifier,
+  optionalInt,
+  optionalText,
+  parameterFilters,
+  type EntityFilterSpec,
+  type QueryFilterSpec,
+} from '@zjarlin/system-api/backend'
+import { platformError } from '@zjarlin/platform-http/shared'
+import type {
+  AreaView,
+  AssetConditions,
+  AssetPage,
+  CategoryTreeNode,
+  CategoryView,
+  DeviceBriefView,
+  DeviceConfigView,
+  DeviceProductView,
+  DeviceView,
+  DisplayConfigView,
+  GraphPayload,
+  GraphQuery,
+  GraphRelationView,
+  GraphTreeQuery,
+  ProductView,
+  ProtocolView,
+  ThingModelProtocolSpec,
+  ThingModelView,
+} from '../model/asset-model.ts'
+import {
+  filterCategoryTree,
+  projectCategoryTree,
+  type CategoryNodeRow,
+} from './category-tree.ts'
+import { filterGraphTree, projectGraphTree, type GraphNodeRow, type GraphTreeNodeView } from './graph-tree.ts'
+import '../model/asset-relations.ts'
+
+// ------------------------------------------------------------------ 常量
+
+const PRODUCT = 'IotProduct'
+const DEVICE = 'IotDevice'
+const PRODUCT_CATEGORY = 'IotProductCategory'
+const DEVICE_CATEGORY = 'IotDeviceCategory'
+const PROTOCOL = 'IotProtocol'
+const THING_MODEL = 'IotThingModel'
+const RELATION = 'BaseNodeRelation'
+const MAPPING = 'DeviceCategoryMapping'
+const PRODUCT_PROTOCOL_LINK = 'IotProductProtocolLink'
+const PRODUCT_THING_MODEL_LINK = 'IotProductThingModelLink'
+const DEVICE_PROTOCOL_LINK = 'IotDeviceProtocolLink'
+const DEVICE_THING_MODEL_LINK = 'IotDeviceThingModelLink'
+const DEVICE_PRODUCT_LINK = 'IotDeviceProductLinkView'
+const AREA = 'IotAreaView'
+
+const ID_ASC: readonly QueryOrder[] = [{ property: 'id', direction: 'asc' }]
+const ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
+
+/** `CrudController` 的「不分页」取值集合（Kotlin `pageSize in (-1, 0, Int.MAX_VALUE)`）。 */
+const NO_LIMIT = new Set([-1, 0, 2147483647])
+
+/**
+ * 产品读侧投影的**列集合**（顺序即响应键序里的实体段）。
+ *
+ * 结尾的 `updater` / `creator` / `deleted` 只给 graph 投影用（`ProductView` 自己不含
+ * 它们），但同一条投影能同时喂两处，省一次往返。
+ */
+const PRODUCT_PROPERTIES = [
+  'id', 'name', 'namespace', 'nodeType', 'createTime', 'updateTime',
+  'description', 'remark', 'tenantId',
+  'authType', 'config', 'dataFormat', 'icon', 'image', 'manufacturer', 'model',
+  'netType', 'productKey', 'state', 'useScenarios',
+  'categoryId', 'protocolId',
+  'updater', 'creator', 'deleted',
+] as const
+
+const DEVICE_PROPERTIES = [
+  'id', 'name', 'namespace', 'nodeType', 'createTime', 'updateTime', 'status', 'tenantId',
+  'activeTime', 'address', 'deviceKey', 'deviceStatus', 'image', 'industryType',
+  'installDate', 'keepaliveTime', 'latitude', 'longitude', 'offlineTime', 'onlineTime',
+  'ratedCurrent', 'rulePlanId', 'serialNumber', 'topologyLimitCurrent', 'videoUrl',
+  'config', 'displayConfig', 'areaId',
+  'updater', 'creator', 'deleted',
+] as const
+
+const PRODUCT_CATEGORY_PROPERTIES = ['id', 'name', 'namespace', 'nodeType', 'sort'] as const
+const DEVICE_CATEGORY_PROPERTIES = ['id', 'name', 'namespace', 'nodeType'] as const
+
+const PROTOCOL_PROPERTIES = [
+  'id', 'createTime', 'updateTime', 'name', 'protocolKey', 'protocolType', 'builtin',
+  'protocolCategory', 'boundedContext', 'communicationModel', 'pointTerm', 'addressTerm',
+  'description',
+] as const
+
+const THING_MODEL_PROPERTIES = [
+  'id', 'createTime', 'updateTime', 'accessMode', 'dataType', 'description', 'identifier',
+  'name', 'type', 'unit', 'protocolSpec', 'eventSpec', 'serviceSpec', 'propertySpec',
+] as const
+
+const AREA_PROPERTIES = ['id', 'createTime', 'updateTime', 'name', 'type'] as const
+
+const RELATION_PROPERTIES = [
+  'id', 'createTime', 'updateTime', 'graphVersion', 'fromNodeId', 'toNodeId', 'relation',
+] as const
+
+// ------------------------------------------------------------------ 查询参数判据
+
+/**
+ * `?query=` 一族的判据（`queryFields`）。
+ *
+ * 产品的 `categoryId` 是**主表上的列**（`equals`，不 JOIN）；设备的 `categoryId` /
+ * `productId` 是关联条件，走 SQL 手写（见 `deviceFilters()`）。
+ *
+ * `errorName: 'id'` 是实测的：契约里这两个属性的类型是 `Long`（`@IdView`），Ktor 的
+ * 转换失败文案用的是属性名 `id` 而不是参数名 —— `?categoryId=abc` 回
+ * `请求参数 id 格式错误`。写成 `categoryId` 会让按文案分支的前端提示错位。
+ */
+const PRODUCT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'categoryId', property: 'categoryId', kind: 'long', errorName: 'id' },
+  { parameter: 'model', property: 'model', kind: 'text', errorName: 'model' },
+]
+
+const DEVICE_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'deviceName', property: 'name', kind: 'like', errorName: 'deviceName' },
+  { parameter: 'serialNumber', property: 'serialNumber', kind: 'text', errorName: 'serialNumber' },
+]
+
+/**
+ * 两张主表的 `POST list-by-condition` 判据表。
+ *
+ * 只登记**参与查询**的标量；其余属性走 `ignored`（形状仍要校验，`thingModelIds: [null]`
+ * 是 400），而实体上根本没有的键（`driverBindStatus` / `deviceCount` / `thingValues`）
+ * 连 `ignored` 都不登记 —— `entityFilters()` 与 Jimmer 的 `buildCondition` 对未知属性
+ * 都是静默跳过。
+ *
+ * **全部忽略的六个**（实测）：产品 `categoryId` / `protocolId`；设备 `productId` /
+ * `areaId`。它们是 `@IdView`，`buildCondition` 明确不展开 —— 也就是说
+ * `{"productId": 123}` 在 JVM 上是**返回全部行**，不是过滤。
+ */
+const PRODUCT_ENTITY_SPEC: EntityFilterSpec = {
+  scalars: {
+    id: { property: 'id', kind: 'long' },
+    name: { property: 'name', kind: 'text' },
+    namespace: { property: 'namespace', kind: 'text' },
+    nodeType: { property: 'nodeType', kind: 'text' },
+    createTime: { property: 'createTime', kind: 'datetime' },
+    updateTime: { property: 'updateTime', kind: 'datetime' },
+    deleted: { property: 'deleted', kind: 'int' },
+    tenantId: { property: 'tenantId', kind: 'long' },
+    description: { property: 'description', kind: 'text' },
+    remark: { property: 'remark', kind: 'text' },
+    config: { property: 'config', kind: 'text' },
+    icon: { property: 'icon', kind: 'text' },
+    image: { property: 'image', kind: 'text' },
+    manufacturer: { property: 'manufacturer', kind: 'text' },
+    model: { property: 'model', kind: 'text' },
+    productKey: { property: 'productKey', kind: 'text' },
+    useScenarios: { property: 'useScenarios', kind: 'text' },
+    authType: { property: 'authType', kind: 'int' },
+    dataFormat: { property: 'dataFormat', kind: 'int' },
+    netType: { property: 'netType', kind: 'int' },
+    state: { property: 'state', kind: 'int' },
+  },
+  ignored: {
+    updater: 'association', creator: 'association', category: 'association', protocol: 'association',
+    thingModels: 'associationlist', devices: 'associationlist', protocols: 'associationlist',
+    allProtocols: 'associationlist', thingModelIds: 'longlist', deviceIds: 'longlist',
+    protocolIds: 'longlist', categoryId: 'long', protocolId: 'long',
+  },
+}
+
+const DEVICE_ENTITY_SPEC: EntityFilterSpec = {
+  scalars: {
+    id: { property: 'id', kind: 'long' },
+    name: { property: 'name', kind: 'text' },
+    namespace: { property: 'namespace', kind: 'text' },
+    nodeType: { property: 'nodeType', kind: 'text' },
+    createTime: { property: 'createTime', kind: 'datetime' },
+    updateTime: { property: 'updateTime', kind: 'datetime' },
+    deleted: { property: 'deleted', kind: 'int' },
+    status: { property: 'status', kind: 'int' },
+    tenantId: { property: 'tenantId', kind: 'long' },
+    address: { property: 'address', kind: 'text' },
+    deviceKey: { property: 'deviceKey', kind: 'text' },
+    deviceStatus: { property: 'deviceStatus', kind: 'text' },
+    industryType: { property: 'industryType', kind: 'text' },
+    serialNumber: { property: 'serialNumber', kind: 'text' },
+    videoUrl: { property: 'videoUrl', kind: 'text' },
+    activeTime: { property: 'activeTime', kind: 'datetime' },
+    offlineTime: { property: 'offlineTime', kind: 'datetime' },
+    onlineTime: { property: 'onlineTime', kind: 'datetime' },
+    installDate: { property: 'installDate', kind: 'localdate' },
+    keepaliveTime: { property: 'keepaliveTime', kind: 'int' },
+    // 四个 `numeric` / `double precision` 列按 `long` 判据强转（整数文本）。
+    // 契约里它们的 `format` 没有小数位说明，Kotlin 侧的 `equals` 也只比整数字面量。
+    latitude: { property: 'latitude', kind: 'long' },
+    longitude: { property: 'longitude', kind: 'long' },
+    ratedCurrent: { property: 'ratedCurrent', kind: 'long' },
+    topologyLimitCurrent: { property: 'topologyLimitCurrent', kind: 'long' },
+    rulePlanId: { property: 'rulePlanId', kind: 'long' },
+  },
+  ignored: {
+    updater: 'association', creator: 'association', product: 'association', area: 'association',
+    categories: 'associationlist', thingModels: 'associationlist', protocols: 'associationlist',
+    allProtocols: 'associationlist', allThingModels: 'associationlist',
+    categoryIds: 'longlist', thingModelIds: 'longlist', protocolIds: 'longlist',
+    productId: 'long', areaId: 'long',
+  },
+}
+
+const PRODUCT_CATEGORY_SPEC: EntityFilterSpec = {
+  scalars: {
+    id: { property: 'id', kind: 'long' },
+    name: { property: 'name', kind: 'text' },
+    namespace: { property: 'namespace', kind: 'text' },
+    nodeType: { property: 'nodeType', kind: 'text' },
+    sort: { property: 'sort', kind: 'int' },
+  },
+  ignored: {},
+}
+
+const DEVICE_CATEGORY_SPEC: EntityFilterSpec = {
+  scalars: {
+    id: { property: 'id', kind: 'long' },
+    name: { property: 'name', kind: 'text' },
+    namespace: { property: 'namespace', kind: 'text' },
+    nodeType: { property: 'nodeType', kind: 'text' },
+  },
+  ignored: {},
+}
+
+// ------------------------------------------------------------------ 行类型
+
+interface ProductRow {
+  readonly id: unknown
+  readonly name?: unknown
+  readonly namespace?: unknown
+  readonly nodeType?: unknown
+  readonly createTime?: unknown
+  readonly updateTime?: unknown
+  readonly description?: unknown
+  readonly remark?: unknown
+  readonly tenantId?: unknown
+  readonly authType?: unknown
+  readonly config?: unknown
+  readonly dataFormat?: unknown
+  readonly icon?: unknown
+  readonly image?: unknown
+  readonly manufacturer?: unknown
+  readonly model?: unknown
+  readonly netType?: unknown
+  readonly productKey?: unknown
+  readonly state?: unknown
+  readonly useScenarios?: unknown
+  readonly categoryId?: unknown
+  readonly protocolId?: unknown
+  readonly updater?: unknown
+  readonly creator?: unknown
+  readonly deleted?: unknown
+}
+
+interface DeviceRow {
+  readonly id: unknown
+  readonly name?: unknown
+  readonly namespace?: unknown
+  readonly nodeType?: unknown
+  readonly createTime?: unknown
+  readonly updateTime?: unknown
+  readonly status?: unknown
+  readonly tenantId?: unknown
+  readonly activeTime?: unknown
+  readonly address?: unknown
+  readonly deviceKey?: unknown
+  readonly deviceStatus?: unknown
+  readonly image?: unknown
+  readonly industryType?: unknown
+  readonly installDate?: unknown
+  readonly keepaliveTime?: unknown
+  readonly latitude?: unknown
+  readonly longitude?: unknown
+  readonly offlineTime?: unknown
+  readonly onlineTime?: unknown
+  readonly ratedCurrent?: unknown
+  readonly rulePlanId?: unknown
+  readonly serialNumber?: unknown
+  readonly topologyLimitCurrent?: unknown
+  readonly videoUrl?: unknown
+  readonly config?: unknown
+  readonly displayConfig?: unknown
+  readonly areaId?: unknown
+  readonly updater?: unknown
+  readonly creator?: unknown
+  readonly deleted?: unknown
+}
+
+interface CategoryRow {
+  readonly id: unknown
+  readonly name?: unknown
+  readonly namespace?: unknown
+  readonly nodeType?: unknown
+  readonly sort?: unknown
+}
+
+/** 任意一张表的原始行（协议 / 物模型 / 地区 / 边）。 */
+type Row = Readonly<Record<string, unknown>>
+
+// ------------------------------------------------------------------ 服务
+
+@Single()
+export class GrmAssetReadService {
+  constructor(@inject(GRM_DB) private readonly db: Db) {}
+
+  // ---------------------------------------------------------------- 产品
+
+  async productPage(
+    pageNo: number,
+    pageSize: number,
+    conditions: AssetConditions = {},
+    tenantId: number | null = null,
+  ): Promise<AssetPage<ProductView>> {
+    return this.page<ProductRow, ProductView>(
+      PRODUCT,
+      PRODUCT_PROPERTIES,
+      productFilters(conditions, tenantId),
+      pageNo,
+      pageSize,
+      (rows) => decorateProducts(this.db, rows),
+    )
+  }
+
+  async productGet(id: string, tenantId: number | null = null): Promise<ProductView | null> {
+    const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters({ id: [id] }, tenantId))
+    return (await decorateProducts(this.db, rows))[0] ?? null
+  }
+
+  /**
+   * 六个「简单列表」别名共用的一条。
+   *
+   * **不排序**：Kotlin 的 `list()` 是 `createQuery { select(...) }` 不带 `orderBy`，
+   * PG 交回的是物理序。实测产品 `simple-list` 与 `page` 的首行不同（前者按插入序，
+   * 后者 `id desc`）。写上 `id desc` 会让六个别名与 `page` 变成同一条路径 ——
+   * 看起来更整齐，但它不是 JVM 的行为。
+   */
+  async productSimpleList(
+    conditions: AssetConditions = {},
+    tenantId: number | null = null,
+  ): Promise<readonly ProductView[]> {
+    const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters(conditions, tenantId))
+    return await decorateProducts(this.db, rows)
+  }
+
+  async productListByCondition(
+    body: Readonly<Record<string, unknown>>,
+    tenantId: number | null = null,
+  ): Promise<readonly ProductView[]> {
+    const rows = await this.list<ProductRow>(
+      PRODUCT,
+      PRODUCT_PROPERTIES,
+      productFilters({}, tenantId).concat(entityFilters(body, PRODUCT_ENTITY_SPEC)),
+      ID_DESC,
+    )
+    return await decorateProducts(this.db, rows)
+  }
+
+  // ---------------------------------------------------------------- 设备
+
+  async devicePage(
+    pageNo: number,
+    pageSize: number,
+    conditions: AssetConditions = {},
+    tenantId: number | null = null,
+  ): Promise<AssetPage<DeviceView>> {
+    return this.page<DeviceRow, DeviceView>(
+      DEVICE,
+      DEVICE_PROPERTIES,
+      await this.deviceFilters(conditions, tenantId),
+      pageNo,
+      pageSize,
+      (rows) => decorateDevices(this.db, rows),
+    )
+  }
+
+  async deviceGet(id: string, tenantId: number | null = null): Promise<DeviceView | null> {
+    const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters({ id: [id] }, tenantId))
+    return (await decorateDevices(this.db, rows))[0] ?? null
+  }
+
+  async deviceSimpleList(
+    conditions: AssetConditions = {},
+    tenantId: number | null = null,
+  ): Promise<readonly DeviceView[]> {
+    const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters(conditions, tenantId))
+    return await decorateDevices(this.db, rows)
+  }
+
+  async deviceListByCondition(
+    body: Readonly<Record<string, unknown>>,
+    tenantId: number | null = null,
+  ): Promise<readonly DeviceView[]> {
+    const rows = await this.list<DeviceRow>(
+      DEVICE,
+      DEVICE_PROPERTIES,
+      (await this.deviceFilters({}, tenantId)).concat(entityFilters(body, DEVICE_ENTITY_SPEC)),
+      ID_DESC,
+    )
+    return await decorateDevices(this.db, rows)
+  }
+
+  // ---------------------------------------------------------------- 分类
+
+  async categoryPage(kind: 'product' | 'device', pageNo: number, pageSize: number): Promise<AssetPage<CategoryView>> {
+    const [model, properties] = categoryTableOf(kind)
+    return this.page<CategoryRow, CategoryView>(
+      model,
+      properties,
+      [],
+      pageNo,
+      pageSize,
+      (rows) => rows.map(categoryViewOf),
+    )
+  }
+
+  /** 分类也**不排序**（`list()` 不带 `orderBy`；实测与 `page` 的顺序不同）。 */
+  async categorySimpleList(kind: 'product' | 'device'): Promise<readonly CategoryView[]> {
+    const [model, properties] = categoryTableOf(kind)
+    const rows = await this.list<CategoryRow>(model, properties, [])
+    return rows.map(categoryViewOf)
+  }
+
+  async categoryListByCondition(
+    kind: 'product' | 'device',
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<readonly CategoryView[]> {
+    const [model, properties] = categoryTableOf(kind)
+    const spec = kind === 'product' ? PRODUCT_CATEGORY_SPEC : DEVICE_CATEGORY_SPEC
+    const rows = await this.list<CategoryRow>(model, properties, entityFilters(body, spec), ID_DESC)
+    return rows.map(categoryViewOf)
+  }
+
+  async categoryGet(kind: 'product' | 'device', id: string): Promise<CategoryView | null> {
+    const [model, properties] = categoryTableOf(kind)
+    const rows = await this.list<CategoryRow>(model, properties, [{ kind: 'equals', property: 'id', value: id }])
+    return rows[0] === undefined ? null : categoryViewOf(rows[0])
+  }
+
+  // ---------------------------------------------------------------- 图与树
+
+  /**
+   * `GET …/graph`（四组共用）。
+   *
+   * 节点集合的判据分两族（实测）：
+   *
+   * | | 产品 / 设备 | 两个分类 |
+   * | --- | --- | --- |
+   * | `deleted = 0` | 有 | **没有**（分类表连 `deleted` 列都被删了） |
+   * | `tenant_id` | 有 | **没有**（分类表没有租户列） |
+   * | `namespace` | 传了才过滤 | 同左 |
+   *
+   * 成员之外**不再筛**：`relation: 'contains'` 之类的参数只作用于边，不影响节点集
+   * （实测 `?relation=contains` 的产品图节点数仍是 146）。
+   */
+  async graph(kind: AssetKindName, query: GraphQuery = {}): Promise<GraphPayload> {
+    const { model, properties, scoped } = graphTableOf(kind)
+    const filters: FieldFilter[] = []
+    if (query.namespace !== undefined) filters.push({ kind: 'equals', property: 'namespace', value: query.namespace })
+    if (scoped) {
+      filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+      if (query.tenantId !== null && query.tenantId !== undefined) {
+        filters.push({ kind: 'equals', property: 'tenantId', value: String(query.tenantId) })
+      }
+    }
+    const rows = await this.list<Row>(model, properties, filters, nodeOrdersOf(kind))
+    const ids = rows.map((row) => String(row.id))
+    const relations = await this.relations({
+      ...(query.graphId === undefined ? {} : { graphId: query.graphId }),
+      ...(query.graphVersion === undefined ? {} : { graphVersion: query.graphVersion }),
+      ...(query.relation === undefined ? {} : { relation: query.relation }),
+      nodeIds: ids,
+    })
+    const version = resolveGraphVersion(relations, query.graphVersion)
+    return {
+      namespace: query.namespace ?? null,
+      graphId: query.graphId ?? null,
+      graphVersion: version,
+      nodes: rows.map((row) => graphNodeOf(row, kind)),
+      relations: relations
+        .filter((row) => (intOf(row.graphVersion) ?? 1) === version)
+        .map((row) => relationViewOf(row)),
+    }
+  }
+
+  /**
+   * `GET …/tree`（四组共用）。
+   *
+   * 节点集与边的取法与 {@link graph} **逐字相同**，差别只在最后一步投影：
+   * 产品/设备走泛化的 `graph-tree.ts`，两个分类走钉住 26 条用例的 `category-tree.ts`。
+   * 两条路的语义一致（版本收敛 / 去重 / 防环 / 两段根 / 排序 / 类型流 / 关键词），
+   * 分开的理由见 `graph-tree.ts` 的文件头。
+   */
+  async tree(
+    kind: AssetKindName,
+    query: GraphTreeQuery = {},
+  ): Promise<readonly Readonly<Record<string, unknown>>[]> {
+    const payload = await this.graph(kind, query)
+    const edges = payload.relations.map((relation) => ({
+      fromNodeId: relation.fromNodeId,
+      toNodeId: relation.toNodeId,
+      graphVersion: relation.graphVersion,
+    }))
+    const project = (rows: readonly GraphNodeRow[]): readonly GraphTreeNodeView[] =>
+      projectGraphTree(rows, edges, {
+        ...(query.namespace === undefined ? {} : { namespace: query.namespace }),
+        ...(query.nodeTypeFlow === undefined ? {} : { nodeTypeFlow: query.nodeTypeFlow }),
+      })
+    if (kind === 'product-category' || kind === 'device-category') {
+      const projected = projectCategoryTree(
+        payload.nodes as unknown as readonly CategoryNodeRow[],
+        edges,
+        {
+          ...(query.namespace === undefined ? {} : { namespace: query.namespace }),
+          ...(query.nodeTypeFlow === undefined ? {} : { nodeTypeFlow: query.nodeTypeFlow }),
+        },
+      )
+      return filterCategoryTree(projected, query.keyword) as unknown as readonly Readonly<Record<string, unknown>>[]
+    }
+    return filterGraphTree(
+      project(payload.nodes as unknown as readonly GraphNodeRow[]),
+      query.keyword,
+    ) as readonly Readonly<Record<string, unknown>>[]
+  }
+
+  /** 分类树（`GET /iot/{product,device}-category/tree`）。 */
+  async categoryTree(
+    kind: 'product' | 'device',
+    query: GraphTreeQuery = {},
+  ): Promise<readonly CategoryTreeNode[]> {
+    const nodes = await this.tree(kind === 'product' ? 'product-category' : 'device-category', query)
+    return nodes as unknown as readonly CategoryTreeNode[]
+  }
+
+  // ---------------------------------------------------------------- 内部
+
+  /** 一条 `in (…)` 或无条件读。 */
+  private list<RowT>(
+    model: string,
+    properties: readonly string[],
+    filters: readonly FieldFilter[],
+    orders?: readonly QueryOrder[],
+  ): Promise<readonly RowT[]> {
+    return this.db.queries<RowT>(model, properties).list({
+      filters,
+      ...(orders === undefined ? {} : { orders }),
+    })
+  }
+
+  /**
+   * 分页（`CrudController.page` 的 12 格矩阵）。
+   *
+   * | `pageSize` | `pageNo` | 结果 |
+   * | --- | --- | --- |
+   * | `-1` / `0` / `2147483647` | 任意 | 全量、`total = 行数` |
+   * | `-3` / `-2` | `>= 1` | 400（JVM `offset is too big`；TS 统一成 `分页范围非法`） |
+   * | `-3` / `-2` | `<= 0` | `total = 0`、`list = []` |
+   * | `>= 1` | `<= 0` | `total = 0`、`list = []` |
+   *
+   * `total` 是**字符串**（Kotlin `PageResult.total: Long`，19 位不丢精度）。
+   * 排序恒 `id desc`（契约的 `defaultOrders`）。
+   */
+  private async page<RowT, View>(
+    model: string,
+    properties: readonly string[],
+    filters: readonly FieldFilter[],
+    pageNo: number,
+    pageSize: number,
+    map: (rows: readonly RowT[]) => Promise<readonly View[]> | readonly View[],
+  ): Promise<AssetPage<View>> {
+    if (NO_LIMIT.has(pageSize)) {
+      const rows = await this.list<RowT>(model, properties, filters, ID_DESC)
+      return { list: await map(rows), total: String(rows.length) }
+    }
+    if (pageNo < 1) return { list: [], total: '0' }
+    if (pageSize < 0) throw platformError('validation', '分页范围非法')
+    // `db.queries().page()` 走 `fetchCount()` + `fetchRange()`（不是 `fetchPage`：
+    // 那个会把越界页号钳回最后一页，见 grm-db `query.ts` 文件头）。
+    const result = await this.db.queries<RowT>(model, properties).page({ filters, orders: ID_DESC, pageNo, pageSize })
+    return { list: await map(result.rows), total: String(result.totalRowCount) }
+  }
+
+  /**
+   * 设备读侧条件：两个关联参数各要一次子查询，所以这条是**异步**的。
+   *
+   * `categoryId` 走 `device_category_mapping`、`productId` 走 `iot_device_product_link`
+   * —— 两条都不是 `iot_device` 上的列（`product_id` 那一列在 PG 上全是 NULL）。
+   * 子查询先取 id 列表、主查询再用 `oneOf`：一次取全，之后主查询仍是「一张表 + 若干
+   * 等值/包含条件」，两种方言的 SQL 完全一致。
+   *
+   * 强转与文案复用 `legacyIdentifier`（`请求参数 id 格式错误`），因为契约里这两个
+   * 属性的类型是 `Long` —— 见 `PRODUCT_QUERY_FIELDS` 的注释。
+   */
+  private async deviceFilters(
+    conditions: AssetConditions,
+    tenantId: number | null,
+  ): Promise<readonly FieldFilter[]> {
+    const filters: FieldFilter[] = [...parameterFilters(conditions, DEVICE_QUERY_FIELDS)]
+    const categoryId = associationParameterOf(conditions, 'categoryId')
+    if (categoryId !== undefined) {
+      const ids = await this.linkedIds(MAPPING, 'deviceId', 'categoryId', [categoryId])
+      filters.push({ kind: 'oneOf', property: 'id', value: ids })
+    }
+    const productId = associationParameterOf(conditions, 'productId')
+    if (productId !== undefined) {
+      const ids = await this.linkedIds(DEVICE_PRODUCT_LINK, 'deviceId', 'productId', [productId])
+      filters.push({ kind: 'oneOf', property: 'id', value: ids })
+    }
+    filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+    if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: String(tenantId) })
+    return filters
+  }
+
+  /** 关联表里「目标方 in (…)」的源方 id 列表。 */
+  private async linkedIds(
+    model: string,
+    sourceProperty: string,
+    targetProperty: string,
+    targets: readonly string[],
+  ): Promise<readonly string[]> {
+    const rows = await this.db.selects<Row>(model, [sourceProperty, targetProperty])
+      .whereIn(targetProperty, targets)
+    return rows.map((row) => String(row[sourceProperty]))
+  }
+
+  /** `base_node_relation` 的边（`graphId` 缺省 = 只认 `graph_id IS NULL`）。 */
+  private relations(options: {
+    readonly graphId?: string
+    readonly graphVersion?: number
+    readonly relation?: string
+    readonly nodeIds: readonly string[]
+  }): Promise<readonly Row[]> {
+    if (options.nodeIds.length === 0) return Promise.resolve([])
+    const filters: FieldFilter[] = [
+      { kind: 'oneOf', property: 'fromNodeId', value: options.nodeIds },
+      { kind: 'oneOf', property: 'toNodeId', value: options.nodeIds },
+      options.graphId === undefined
+        ? { kind: 'isNull', property: 'graphId' }
+        : { kind: 'equals', property: 'graphId', value: options.graphId },
+    ]
+    if (options.graphVersion !== undefined) {
+      filters.push({ kind: 'equals', property: 'graphVersion', value: options.graphVersion })
+    }
+    if (options.relation !== undefined) {
+      filters.push({ kind: 'equals', property: 'relation', value: options.relation })
+    }
+    const orders: QueryOrder[] = [
+      { property: 'graphVersion', direction: 'desc' },
+      { property: 'id', direction: 'asc' },
+    ]
+    return this.list<Row>(RELATION, RELATION_PROPERTIES, filters, orders)
+  }
+}
+
+// ------------------------------------------------------------------ 视图投影
+
+/**
+ * 产品一行 → 响应（`page` / `get` / `simple-list` / `list-by-condition` 共用）。
+ *
+ * 键序照 182 实测的 31 键最全样例（台账 R3.59 §4.1）。`allProtocols` 的判据是
+ * 「默认协议存在」而不是「merge 后非空」—— 见文件头第 1 条。
+ */
+async function decorateProducts(db: Db, rows: readonly ProductRow[]): Promise<readonly ProductView[]> {
+  if (rows.length === 0) return []
+  const ids = rows.map((row) => String(row.id))
+  const categoryIds = distinctText(rows.map((row) => row.categoryId))
+  const protocolIds = distinctText(rows.map((row) => row.protocolId))
+  const [categories, defaultProtocols, thingModels, devices, protocols, thingModelLinks, protocolLinks] = await Promise.all([
+    loadByIds<CategoryRow>(db, PRODUCT_CATEGORY, PRODUCT_CATEGORY_PROPERTIES, categoryIds),
+    loadByIds<Row>(db, PROTOCOL, PROTOCOL_PROPERTIES, protocolIds),
+    loadByLinks(db, PRODUCT_THING_MODEL_LINK, 'productId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES),
+    loadDevicesOfProducts(db, ids),
+    loadByLinks(db, PRODUCT_PROTOCOL_LINK, 'productId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES),
+    linkIdsOf(db, PRODUCT_THING_MODEL_LINK, 'productId', 'thingModelId', ids),
+    linkIdsOf(db, PRODUCT_PROTOCOL_LINK, 'productId', 'protocolId', ids),
+  ])
+  const categoryById = new Map(categories.map((row) => [String(row.id), categoryViewOf(row)]))
+  const protocolById = new Map(defaultProtocols.map((row) => [String(row.id), protocolViewOf(row)]))
+  const thingModelById = new Map(thingModels.map((row) => [String(row.id), thingModelViewOf(row)]))
+  const protocolViewById = new Map(protocols.map((row) => [String(row.id), protocolViewOf(row)]))
+
+  return rows.map((row) => {
+    const id = String(row.id)
+    const categoryId = optionalText(row.categoryId)
+    const protocolId = optionalText(row.protocolId)
+    const category = categoryId === undefined ? undefined : categoryById.get(categoryId)
+    const protocol = protocolId === undefined ? undefined : protocolById.get(protocolId)
+
+    const ownThingModels = (thingModelLinks.get(id) ?? [])
+      .map((linkId) => thingModelById.get(linkId))
+      .filter((view): view is ThingModelView => view !== undefined)
+    const ownProtocols = (protocolLinks.get(id) ?? [])
+      .map((linkId) => protocolViewById.get(linkId))
+      .filter((view): view is ProtocolView => view !== undefined)
+    const briefs = devices.get(id) ?? []
+
+    return {
+      id,
+      ...optional('name', optionalText(row.name)),
+      ...optional('namespace', optionalText(row.namespace)),
+      ...optional('nodeType', optionalText(row.nodeType)),
+      ...optional('createTime', dateTimeText(row.createTime)),
+      ...optional('updateTime', dateTimeText(row.updateTime)),
+      ...optional('description', optionalText(row.description)),
+      ...optional('remark', optionalText(row.remark)),
+      ...optional('tenantId', optionalText(row.tenantId)),
+      ...optional('authType', optionalInt(row.authType)),
+      ...optional('config', optionalText(row.config)),
+      ...optional('dataFormat', optionalInt(row.dataFormat)),
+      ...optional('icon', optionalText(row.icon)),
+      ...optional('image', optionalText(row.image)),
+      ...optional('manufacturer', optionalText(row.manufacturer)),
+      ...optional('model', optionalText(row.model)),
+      ...optional('netType', optionalInt(row.netType)),
+      ...optional('productKey', optionalText(row.productKey)),
+      ...optional('state', optionalInt(row.state)),
+      ...optional('useScenarios', optionalText(row.useScenarios)),
+      ...(protocol === undefined
+        ? {}
+        : { allProtocols: mergeProtocols([protocol], ownProtocols) }),
+      deviceCount: briefs.length,
+      ...(category === undefined ? {} : { category }),
+      ...(protocol === undefined ? {} : { protocol }),
+      thingModels: ownThingModels,
+      devices: briefs,
+      protocols: ownProtocols,
+      categoryId: categoryId ?? null,
+      protocolId: protocolId ?? null,
+      thingModelIds: ownThingModels.map((view) => view.id),
+      deviceIds: briefs.map((brief) => brief.id),
+      protocolIds: ownProtocols.map((view) => view.id),
+    } satisfies ProductView
+  })
+}
+
+/**
+ * 设备一行 → 响应（39 键最全样例，台账 R3.59 §4.2）。
+ *
+ * 四处与产品不同：
+ *
+ * 1. **`allProtocols` / `allThingModels` 恒出**（可为空数组）；
+ * 2. **`categories`** 元素**没有 `sort`**（设备分类表没有那一列）；
+ * 3. **`product` 对象是产品的「去关联版」**（没有 `categoryId` / `deviceCount` /
+ *    `devices` / `allProtocols` / `category`）；
+ * 4. **`latitude` / `longitude` 是数字**（PG `numeric` 交回字符串，要 `Number()`）。
+ */
+async function decorateDevices(db: Db, rows: readonly DeviceRow[]): Promise<readonly DeviceView[]> {
+  if (rows.length === 0) return []
+  const ids = rows.map((row) => String(row.id))
+  const areaIds = distinctText(rows.map((row) => row.areaId))
+  const [mappings, areas, productLinks, things, protocols, thingModelLinks, protocolLinks] = await Promise.all([
+    db.selects<Row>(MAPPING, ['deviceId', 'categoryId']).whereIn('deviceId', ids),
+    loadByIds<Row>(db, AREA, AREA_PROPERTIES, areaIds),
+    db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId']).whereIn('deviceId', ids),
+    loadByLinks(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES),
+    loadByLinks(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES),
+    linkIdsOf(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids),
+    linkIdsOf(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids),
+  ])
+
+  const categoryIds = distinctText(mappings.map((row) => row.categoryId))
+  const categories = categoryIds.length === 0
+    ? []
+    : await loadByIds<CategoryRow>(db, DEVICE_CATEGORY, DEVICE_CATEGORY_PROPERTIES, categoryIds)
+  const categoryById = new Map(categories.map((row) => [String(row.id), categoryViewOf(row)]))
+  const categoriesOfDevice = new Map<string, CategoryView[]>()
+  for (const mapping of mappings) {
+    const category = categoryById.get(String(mapping.categoryId))
+    if (category === undefined) continue
+    const deviceId = String(mapping.deviceId)
+    categoriesOfDevice.set(deviceId, [...(categoriesOfDevice.get(deviceId) ?? []), category])
+  }
+
+  const productIdOfDevice = new Map(productLinks.map((link) => [String(link.deviceId), String(link.productId)]))
+  const productRows = await loadByIds<ProductRow>(
+    db,
+    PRODUCT,
+    PRODUCT_PROPERTIES,
+    distinctText(productLinks.map((link) => link.productId)),
+  )
+  const products = await decorateProducts(db, productRows)
+  const productById = new Map(products.map((view) => [view.id, view]))
+
+  const areaById = new Map(areas.map((row) => [String(row.id), areaViewOf(row)]))
+  const thingModelById = new Map(things.map((row) => [String(row.id), thingModelViewOf(row)]))
+  const protocolViewById = new Map(protocols.map((row) => [String(row.id), protocolViewOf(row)]))
+
+  return rows.map((row) => {
+    const id = String(row.id)
+    const areaId = optionalText(row.areaId)
+    const productId = productIdOfDevice.get(id)
+    const product = productId === undefined ? undefined : productById.get(productId)
+    const ownThingModels = (thingModelLinks.get(id) ?? [])
+      .map((linkId) => thingModelById.get(linkId))
+      .filter((view): view is ThingModelView => view !== undefined)
+    const ownProtocols = (protocolLinks.get(id) ?? [])
+      .map((linkId) => protocolViewById.get(linkId))
+      .filter((view): view is ProtocolView => view !== undefined)
+    const categoriesOfThis = categoriesOfDevice.get(id) ?? []
+    const area = areaId === undefined ? undefined : areaById.get(areaId)
+    const config = normalizeDeviceConfig(row.config)
+    const displayConfig = normalizeDisplayConfig(row.displayConfig)
+    return {
+      id,
+      ...optional('name', optionalText(row.name)),
+      ...optional('namespace', optionalText(row.namespace)),
+      ...optional('nodeType', optionalText(row.nodeType)),
+      ...optional('createTime', dateTimeText(row.createTime)),
+      ...optional('updateTime', dateTimeText(row.updateTime)),
+      ...optional('status', optionalInt(row.status)),
+      ...optional('tenantId', optionalText(row.tenantId)),
+      ...optional('activeTime', dateTimeText(row.activeTime)),
+      ...optional('address', optionalText(row.address)),
+      ...optional('deviceKey', optionalText(row.deviceKey)),
+      ...optional('deviceStatus', optionalText(row.deviceStatus)),
+      ...optional('image', optionalText(row.image)),
+      ...optional('industryType', optionalText(row.industryType)),
+      ...optional('installDate', legacyDateText(row.installDate)),
+      ...optional('keepaliveTime', optionalInt(row.keepaliveTime)),
+      ...optional('latitude', numberOf(row.latitude)),
+      ...optional('longitude', numberOf(row.longitude)),
+      ...optional('offlineTime', dateTimeText(row.offlineTime)),
+      ...optional('onlineTime', dateTimeText(row.onlineTime)),
+      ...optional('ratedCurrent', numberOf(row.ratedCurrent)),
+      ...optional('rulePlanId', optionalText(row.rulePlanId)),
+      ...optional('serialNumber', optionalText(row.serialNumber)),
+      ...optional('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+      ...optional('videoUrl', optionalText(row.videoUrl)),
+      ...(config === undefined ? {} : { config }),
+      ...(displayConfig === undefined ? {} : { displayConfig }),
+      allProtocols: mergeProtocols(
+        product === undefined
+          ? []
+          : [product.protocol, ...(product.protocols ?? [])].filter(
+            (item): item is ProtocolView => item !== undefined,
+          ),
+        ownProtocols,
+      ),
+      allThingModels: mergeThingModels(product?.thingModels ?? [], ownThingModels),
+      categories: categoriesOfThis,
+      ...(product === undefined ? {} : { product: deviceProductViewOf(product) }),
+      ...(area === undefined ? {} : { area }),
+      thingModels: ownThingModels,
+      protocols: ownProtocols,
+      categoryIds: categoriesOfThis.map((category) => category.id),
+      productId: productId ?? null,
+      areaId: areaId ?? null,
+      thingModelIds: ownThingModels.map((view) => view.id),
+      protocolIds: ownProtocols.map((view) => view.id),
+    } satisfies DeviceView
+  })
+}
+
+/** 协议整对象（13 键，后半段「有值才出」）。 */
+function protocolViewOf(row: Row): ProtocolView {
+  return {
+    id: String(row.id),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('name', optionalText(row.name)),
+    ...optional('protocolKey', optionalText(row.protocolKey)),
+    ...optional('protocolType', optionalInt(row.protocolType)),
+    ...optional('builtin', boolOf(row.builtin)),
+    ...optional('protocolCategory', optionalText(row.protocolCategory)),
+    ...optional('boundedContext', optionalText(row.boundedContext)),
+    ...optional('communicationModel', optionalText(row.communicationModel)),
+    ...optional('pointTerm', optionalText(row.pointTerm)),
+    ...optional('addressTerm', optionalText(row.addressTerm)),
+    ...optional('description', optionalText(row.description)),
+  }
+}
+
+/**
+ * 物模型视图。
+ *
+ * 四个 `*Spec` 的判据见 `asset-model.ts` 的 `ThingModelView` 注释。要点是
+ * **`protocolSpec` 的两个子键恒在**（缺 = `null`），而 `eventSpec` / `propertySpec`
+ * 恒 `{}`、`serviceSpec` 只留 `value`。`null` 列 → 键缺席。
+ */
+function thingModelViewOf(row: Row): ThingModelView {
+  const protocolSpec = normalizeThingModelProtocolSpec(row.protocolSpec)
+  const serviceSpec = normalizeThingModelServiceSpec(row.serviceSpec)
+  return {
+    id: String(row.id),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('accessMode', optionalText(row.accessMode)),
+    ...optional('dataType', optionalText(row.dataType)),
+    ...optional('description', optionalText(row.description)),
+    ...optional('identifier', optionalText(row.identifier)),
+    ...optional('name', optionalText(row.name)),
+    ...optional('type', optionalText(row.type)),
+    ...optional('unit', optionalText(row.unit)),
+    ...(protocolSpec === undefined ? {} : { protocolSpec }),
+    ...(isBlankJson(row.eventSpec) ? {} : { eventSpec: {} }),
+    ...(serviceSpec === undefined ? {} : { serviceSpec }),
+    ...(isBlankJson(row.propertySpec) ? {} : { propertySpec: {} }),
+  }
+}
+
+/** `system_area` 的 5 键（`id` 是 `integer`，响应里是字符串）。 */
+function areaViewOf(row: Row): AreaView {
+  return {
+    id: String(row.id),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('name', optionalText(row.name)),
+    ...optional('type', optionalInt(row.type)),
+  }
+}
+
+/** 分类行（产品分类多一个 `sort`；设备分类那一列不存在，键自然缺席）。 */
+function categoryViewOf(row: CategoryRow): CategoryView {
+  return {
+    id: String(row.id),
+    ...optional('name', optionalText(row.name)),
+    ...optional('namespace', optionalText(row.namespace)),
+    ...optional('nodeType', optionalText(row.nodeType)),
+    ...optional('sort', optionalInt(row.sort)),
+  }
+}
+
+/** `base_node_relation` → 一条边视图（`id` 是**关系行自己的** id）。 */
+function relationViewOf(row: Row): GraphRelationView {
+  return {
+    id: String(row.id),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    graphVersion: intOf(row.graphVersion) ?? 1,
+    fromNodeId: String(row.fromNodeId),
+    toNodeId: String(row.toNodeId),
+    ...optional('relation', optionalText(row.relation)),
+  }
+}
+
+/**
+ * 图节点：实体整行（`有值才出`）+ 恒出的派生键。
+ *
+ * | kind | 恒出的键 |
+ * | --- | --- |
+ * | 产品 | `updaterId` / `creatorId` / `categoryId` / `protocolId` |
+ * | 设备 | `updaterId` / `creatorId` / `areaId` |
+ * | 分类 | 无（节点就 4~5 键） |
+ *
+ * 「恒出可 null」与「有值才出」的分界是实测的：`zzP5` 的 `creatorId` 是 `null` 但键在，
+ * 而它的 `creator` 键不在。类型上两者都写 `?: T | null`（TS 无法表达这个差别），
+ * 判据只在这一个函数里。
+ *
+ * 关联对象在图里退化成 **id 字符串**（`page` / `get` 里同名字段是完整对象）——
+ * 同一份实体两种形状，这是最容易写错的一处。
+ */
+function graphNodeOf(row: Row, kind: AssetKindName): Readonly<Record<string, unknown>> {
+  const isProductCategory = kind === 'product-category'
+  const isCategory = isProductCategory || kind === 'device-category'
+  const node: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    // 设备分类表没有 `sort` 列，但 `list()` 的投影里也没有它 —— 不用刻意跳过；
+    // 这一句只为「万一投影变了」兜住形状。
+    if (key === 'sort' && kind === 'device-category') continue
+    if (value === null || value === undefined) continue
+    node[key] = typeof value === 'bigint' ? String(value) : value
+  }
+  if (isCategory) return node
+  const categoryId = optionalText(row.categoryId)
+  const protocolId = optionalText(row.protocolId)
+  const areaId = optionalText(row.areaId)
+  if (categoryId !== undefined) node.category = categoryId
+  if (protocolId !== undefined) node.protocol = protocolId
+  if (areaId !== undefined) node.area = areaId
+  node.updaterId = optionalText(row.updater) ?? null
+  node.creatorId = optionalText(row.creator) ?? null
+  if (kind === 'product') {
+    node.categoryId = categoryId ?? null
+    node.protocolId = protocolId ?? null
+  } else {
+    node.areaId = areaId ?? null
+  }
+  return node
+}
+
+// ------------------------------------------------------------------ 归一
+
+/**
+ * `config` 归一（`IotDeviceConfig` DTO）。
+ *
+ * 只留 `modbus` / `s7`，未知键丢；两个子对象**键恒在**（缺席 = `null`），数值一律转
+ * **字符串**（`502` → `"502"`）。`null` / 无法解析 → `undefined`（键缺席）。
+ */
+export function normalizeDeviceConfig(value: unknown): DeviceConfigView | undefined {
+  const parsed = jsonObjectOf(value)
+  if (parsed === undefined) return undefined
+  const modbus = jsonObjectOf(parsed.modbus)
+  const s7 = jsonObjectOf(parsed.s7)
+  return {
+    modbus: modbus === undefined
+      ? null
+      : {
+        host: optionalText(modbus.host) ?? null,
+        port: scalarText(modbus.port),
+        unitId: scalarText(modbus.unitId),
+        baseAddress: scalarText(modbus.baseAddress),
+      },
+    s7: s7 === undefined
+      ? null
+      : {
+        ip: optionalText(s7.ip) ?? null,
+        port: scalarText(s7.port),
+        plcType: optionalText(s7.plcType) ?? null,
+      },
+  }
+}
+
+/**
+ * `displayConfig` 归一（`IotDeviceDisplayConfig` DTO）。
+ *
+ * 与 `config` 的两处差别都是实测的：
+ *
+ * 1. **未知顶层键保留**（`{"aaa": 5}` 原样带出），且排在两个已知键**之后**；
+ * 2. 子对象里的数值是 **float**（`1` → `1.0`），不是字符串。
+ *
+ * `twoDimensional` 的键序是 `x, y, height, width`（`height` 在 `width` 前 ——
+ * 照 DTO 的字段声明序，不是字典序）。
+ */
+export function normalizeDisplayConfig(value: unknown): DisplayConfigView | undefined {
+  const parsed = jsonObjectOf(value)
+  if (parsed === undefined) return undefined
+  const two = jsonObjectOf(parsed.twoDimensional)
+  const three = jsonObjectOf(parsed.threeDimensional)
+  const extra: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(parsed)) {
+    if (key === 'twoDimensional' || key === 'threeDimensional') continue
+    extra[key] = item
+  }
+  return {
+    twoDimensional: two === undefined
+      ? null
+      : {
+        x: numberOf(two.x) ?? null,
+        y: numberOf(two.y) ?? null,
+        height: numberOf(two.height) ?? null,
+        width: numberOf(two.width) ?? null,
+      },
+    threeDimensional: three === undefined
+      ? null
+      : {
+        x: numberOf(three.x) ?? null,
+        y: numberOf(three.y) ?? null,
+        z: numberOf(three.z) ?? null,
+        angle: numberOf(three.angle) ?? null,
+        moduleName: optionalText(three.moduleName) ?? null,
+      },
+    ...extra,
+  }
+}
+
+/** `protocolSpec`：`modbus` / `s7` 两键恒在，未知键丢。`null` → `undefined`（键缺席）。 */
+function normalizeThingModelProtocolSpec(value: unknown): ThingModelProtocolSpec | undefined {
+  const parsed = jsonObjectOf(value)
+  if (parsed === undefined) return undefined
+  const modbus = jsonObjectOf(parsed.modbus)
+  const s7 = jsonObjectOf(parsed.s7)
+  return {
+    modbus: modbus === undefined ? null : { offset: optionalInt(modbus.offset) ?? null },
+    s7: s7 === undefined
+      ? null
+      : {
+        area: optionalText(s7.area) ?? null,
+        areaNumber: optionalInt(s7.areaNumber) ?? null,
+        byteOffset: optionalInt(s7.byteOffset) ?? null,
+        bitOffset: optionalInt(s7.bitOffset) ?? null,
+      },
+  }
+}
+
+/**
+ * `serviceSpec`：DTO 只有一个 `value` 字段，其余丢掉（实测库里 `{"a":1}` → `{"value":null}`）。
+ *
+ * `eventSpec` / `propertySpec` 的 DTO 一个可序列化字段都没有，所以恒 `{}` ——
+ * 见 `thingModelViewOf()`。
+ */
+function normalizeThingModelServiceSpec(value: unknown): { readonly value: unknown } | undefined {
+  const parsed = jsonObjectOf(value)
+  if (parsed === undefined) return undefined
+  return { value: parsed.value ?? null }
+}
+
+// ------------------------------------------------------------------ 合并
+
+/**
+ * 协议合并（Kotlin `ThingModelMerge.mergeProtocols`）。
+ *
+ * 按 `id` 去重、保首次出现的位置。产品用 `merge([默认协议], 边协议)`，
+ * 设备用 `merge([产品默认协议], 产品边协议, 设备协议)`。
+ */
+export function mergeProtocols(...groups: readonly (readonly ProtocolView[])[]): readonly ProtocolView[] {
+  const seen = new Set<string>()
+  const merged: ProtocolView[] = []
+  for (const group of groups) {
+    for (const item of group) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      merged.push(item)
+    }
+  }
+  return merged
+}
+
+/**
+ * 物模型合并：键 `(type, identifier)`，**后者覆盖前者**（设备覆盖产品）。
+ *
+ * 位置保**首次出现**：产品那批先排，设备里同键的只替换内容不换位置，设备独有的键
+ * 追加在后面。实测 `dv358bFull`：产品的 `Voltage` 被设备同名物模型替换。
+ */
+export function mergeThingModels(
+  base: readonly ThingModelView[],
+  overrides: readonly ThingModelView[],
+): readonly ThingModelView[] {
+  const position = new Map<string, number>()
+  const merged: ThingModelView[] = []
+  for (const item of [...base, ...overrides]) {
+    const key = `${item.type ?? ''}\u0000${item.identifier ?? ''}`
+    const existing = position.get(key)
+    if (existing === undefined) {
+      position.set(key, merged.length)
+      merged.push(item)
+      continue
+    }
+    merged[existing] = item
+  }
+  return merged
+}
+
+/**
+ * 设备的 `product` 对象 = 产品行**去掉**五个键
+ * （`categoryId` / `deviceCount` / `devices` / `allProtocols` / `category`）。
+ *
+ * 不复用「`ProductView` 再删键」：那会留下一个「看起来像产品行、少五列」的类型，
+ * 而 `DeviceProductView` 是契约里独立的一段（键序也不同：`protocol` 之后直接是
+ * `thingModels`，没有 `deviceCount`）。
+ */
+function deviceProductViewOf(product: ProductView): DeviceProductView {
+  return {
+    id: product.id,
+    ...optional('name', product.name),
+    ...optional('namespace', product.namespace),
+    ...optional('nodeType', product.nodeType),
+    ...optional('createTime', product.createTime),
+    ...optional('updateTime', product.updateTime),
+    ...optional('description', product.description),
+    ...optional('remark', product.remark),
+    ...optional('tenantId', product.tenantId),
+    ...optional('authType', product.authType),
+    ...optional('config', product.config),
+    ...optional('dataFormat', product.dataFormat),
+    ...optional('icon', product.icon),
+    ...optional('image', product.image),
+    ...optional('manufacturer', product.manufacturer),
+    ...optional('model', product.model),
+    ...optional('netType', product.netType),
+    ...optional('productKey', product.productKey),
+    ...optional('state', product.state),
+    ...optional('useScenarios', product.useScenarios),
+    ...(product.protocol === undefined ? {} : { protocol: product.protocol }),
+    thingModels: product.thingModels ?? [],
+    protocols: product.protocols ?? [],
+    protocolId: product.protocolId ?? null,
+    thingModelIds: product.thingModelIds ?? [],
+    protocolIds: product.protocolIds ?? [],
+  }
+}
+
+// ------------------------------------------------------------------ 表元数据
+
+/** 四组端点的名字（产品/设备/两个分类）。 */
+export type AssetKindName = 'product' | 'device' | 'product-category' | 'device-category'
+
+/** 两张分类表 + 各自的投影列。 */
+function categoryTableOf(kind: 'product' | 'device'): readonly [string, readonly string[]] {
+  return kind === 'product'
+    ? [PRODUCT_CATEGORY, PRODUCT_CATEGORY_PROPERTIES]
+    : [DEVICE_CATEGORY, DEVICE_CATEGORY_PROPERTIES]
+}
+
+/** 图/树四组元数据：模型名、投影列、是否带租户与删除过滤。 */
+function graphTableOf(kind: AssetKindName): {
+  readonly model: string
+  readonly properties: readonly string[]
+  readonly scoped: boolean
+} {
+  switch (kind) {
+    case 'product':
+      return { model: PRODUCT, properties: PRODUCT_PROPERTIES, scoped: true }
+    case 'device':
+      return { model: DEVICE, properties: DEVICE_PROPERTIES, scoped: true }
+    case 'product-category':
+      return { model: PRODUCT_CATEGORY, properties: PRODUCT_CATEGORY_PROPERTIES, scoped: false }
+    case 'device-category':
+      return { model: DEVICE_CATEGORY, properties: DEVICE_CATEGORY_PROPERTIES, scoped: false }
+  }
+}
+
+/** 节点顺序：产品 / 产品分类 `sort asc, id asc`；设备 / 设备分类 `id asc`。 */
+function nodeOrdersOf(kind: AssetKindName): readonly QueryOrder[] {
+  return kind === 'product' || kind === 'product-category'
+    ? [{ property: 'sort', direction: 'asc' }, { property: 'id', direction: 'asc' }]
+    : ID_ASC
+}
+
+/**
+ * 关系的版本收敛：`graphVersion` 显式给了就用它，否则取边里的**最大值**，
+ * 一条边都没有时回 `DEFAULT_GRAPH_VERSION`（= 1）。
+ */
+function resolveGraphVersion(relations: readonly Row[], requested: number | undefined): number {
+  if (requested !== undefined) return requested
+  let max = 0
+  for (const row of relations) {
+    const version = intOf(row.graphVersion) ?? 1
+    if (version > max) max = version
+  }
+  return max === 0 ? 1 : max
+}
+
+// ------------------------------------------------------------------ 取数工具
+
+/** 按 id 批量取行（`in (…)`；空集合不发语句）。 */
+async function loadByIds<RowT>(
+  db: Db,
+  model: string,
+  properties: readonly string[],
+  ids: readonly string[],
+): Promise<readonly RowT[]> {
+  if (ids.length === 0) return []
+  return db.queries<RowT>(model, properties).list({
+    filters: [{ kind: 'oneOf', property: 'id', value: ids }],
+  })
+}
+
+/**
+ * 关联表 → 目标表：一次 `in (…)` 取关联行，再一次 `in (…)` 取目标行。
+ *
+ * 返回的目标行顺序是**目标表的返回序**（`in (…)` 不带 `order by`）。实测产品的
+ * `thingModels` / `protocols` 就是这个顺序 —— 关联表的插入序不参与。
+ */
+async function loadByLinks(
+  db: Db,
+  linkModel: string,
+  sourceProperty: string,
+  targetProperty: string,
+  sources: readonly string[],
+  targetModel: string,
+  targetProperties: readonly string[],
+): Promise<readonly Row[]> {
+  if (sources.length === 0) return []
+  const links = await db.selects<Row>(linkModel, [sourceProperty, targetProperty])
+    .whereIn(sourceProperty, sources)
+  return loadByIds<Row>(db, targetModel, targetProperties, distinctText(links.map((link) => link[targetProperty])))
+}
+
+/** 关联表：源 id → 目标 id 列表（顺序按关联表返回序）。 */
+async function linkIdsOf(
+  db: Db,
+  linkModel: string,
+  sourceProperty: string,
+  targetProperty: string,
+  sources: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const result = new Map<string, string[]>()
+  if (sources.length === 0) return result
+  const links = await db.selects<Row>(linkModel, [sourceProperty, targetProperty])
+    .whereIn(sourceProperty, sources)
+  for (const link of links) {
+    const source = String(link[sourceProperty])
+    const list = result.get(source) ?? []
+    list.push(String(link[targetProperty]))
+    result.set(source, list)
+  }
+  return result
+}
+
+/**
+ * 产品的 `devices[]`（`@OneToMany mappedBy = "product"`）。
+ *
+ * 走视图 `iot_device_product_link`（`product_id` 是目标方）。**不过滤 `deleted`** ——
+ * 见文件头第 2 条。元素是「设备读侧的有值才出标量」+ 归一后的 `config` /
+ * `displayConfig`，**不含**任何关联。
+ */
+async function loadDevicesOfProducts(
+  db: Db,
+  productIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly DeviceBriefView[]>> {
+  const result = new Map<string, DeviceBriefView[]>()
+  if (productIds.length === 0) return result
+  const links = await db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId'])
+    .whereIn('productId', productIds)
+  const devices = await loadByIds<DeviceRow>(
+    db,
+    DEVICE,
+    DEVICE_PROPERTIES,
+    distinctText(links.map((link) => link.deviceId)),
+  )
+  const briefById = new Map(devices.map((row) => [String(row.id), deviceBriefViewOf(row)]))
+  for (const link of links) {
+    const productId = String(link.productId)
+    const brief = briefById.get(String(link.deviceId))
+    if (brief === undefined) continue
+    result.set(productId, [...(result.get(productId) ?? []), brief])
+  }
+  return result
+}
+
+/** 产品的 `devices[]` 元素（无关联、有归一后的 config/displayConfig）。 */
+function deviceBriefViewOf(row: DeviceRow): DeviceBriefView {
+  const config = normalizeDeviceConfig(row.config)
+  const displayConfig = normalizeDisplayConfig(row.displayConfig)
+  return {
+    id: String(row.id),
+    ...optional('name', optionalText(row.name)),
+    ...optional('namespace', optionalText(row.namespace)),
+    ...optional('nodeType', optionalText(row.nodeType)),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
+    ...optional('status', optionalInt(row.status)),
+    ...optional('tenantId', optionalText(row.tenantId)),
+    ...optional('activeTime', dateTimeText(row.activeTime)),
+    ...optional('address', optionalText(row.address)),
+    ...optional('deviceKey', optionalText(row.deviceKey)),
+    ...optional('deviceStatus', optionalText(row.deviceStatus)),
+    ...optional('image', optionalText(row.image)),
+    ...optional('industryType', optionalText(row.industryType)),
+    ...optional('installDate', legacyDateText(row.installDate)),
+    ...optional('keepaliveTime', optionalInt(row.keepaliveTime)),
+    ...optional('latitude', numberOf(row.latitude)),
+    ...optional('longitude', numberOf(row.longitude)),
+    ...optional('offlineTime', dateTimeText(row.offlineTime)),
+    ...optional('onlineTime', dateTimeText(row.onlineTime)),
+    ...optional('ratedCurrent', numberOf(row.ratedCurrent)),
+    ...optional('rulePlanId', optionalText(row.rulePlanId)),
+    ...optional('serialNumber', optionalText(row.serialNumber)),
+    ...optional('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+    ...optional('videoUrl', optionalText(row.videoUrl)),
+    ...(config === undefined ? {} : { config }),
+    ...(displayConfig === undefined ? {} : { displayConfig }),
+  }
+}
+
+// ------------------------------------------------------------------ 条件构造
+
+/**
+ * 产品读侧条件：`?query=` 一族 + `deleted = 0` + 租户。
+ *
+ * 顺序不含语义，但保持「查询条件在前、固定条件在后」与本文件其余几处一致，
+ * 便于把生成的 SQL 与用例里的期望对照。
+ */
+function productFilters(conditions: AssetConditions, tenantId: number | null): readonly FieldFilter[] {
+  const filters: FieldFilter[] = [...parameterFilters(conditions, PRODUCT_QUERY_FIELDS)]
+  filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+  if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: String(tenantId) })
+  return filters
+}
+
+/**
+ * 关联参数（`?categoryId=` / `?productId=`）→ 已强转的 id。
+ *
+ * 复用 `legacyIdentifier`（`null` → 400 `请求参数 id 不能为空`、非法 → `格式错误`）：
+ * 它与 Kotlin 的 `val id: Long? by call.queryParameters` 逐字同口径，只是那个委托对
+ * 「没传」回 `null` 而不是报错 —— 所以这里先判「有没有这个参数」，再交给它强转。
+ */
+function associationParameterOf(conditions: AssetConditions, name: string): string | undefined {
+  const values = conditions[name]
+  const first = values?.[0]
+  if (first === undefined) return undefined
+  return legacyIdentifier(first, 'id')
+}
+
+// ------------------------------------------------------------------ 标量工具
+
+/** `undefined` → 不产生键；有值 → `{ [key]: value }`（理由见 `system-api/legacy-rows.ts`）。 */
+function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+  return value === undefined ? {} : ({ [key]: value } as { [P in K]: V })
+}
+
+/** 非 null 的十进制文本清单（去重、保序）。 */
+function distinctText(values: readonly unknown[]): readonly string[] {
+  const seen = new Set<string>()
+  for (const value of values) {
+    const text = optionalText(value)
+    if (text !== undefined) seen.add(text)
+  }
+  return [...seen]
+}
+
+/** 数字（`numeric` 交回字符串、`double precision` 交回 number，两种都收）。 */
+function numberOf(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined
+  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/** 整数（`int` 列；用于 `graphVersion` / `sort` / `type`）。 */
+function intOf(value: unknown): number | undefined {
+  return optionalInt(value)
+}
+
+/** 可空标量 → 可空字符串（`502` → `"502"`，`null` 保持 `null`）。 */
+function scalarText(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  return String(value)
+}
+
+/** JSON 列「没有值」：`null` / `undefined` / 空白串 / `"null"`。 */
+function isBlankJson(value: unknown): boolean {
+  if (value === null || value === undefined) return true
+  if (typeof value !== 'string') return false
+  const text = value.trim()
+  return text.length === 0 || text === 'null'
+}
+
+/**
+ * 一段 JSON 列 → 对象。`undefined` / `null` / 无法解析 / 不是对象 → `undefined`。
+ *
+ * 两种方言两种形状：PG 的 `jsonb` 已经 parse 成对象，SQLite 的 `TEXT` 是字符串。
+ * 数组也当 `undefined`：DTO 是对象，一行脏数据不该让整个响应 500。
+ */
+function jsonObjectOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (value === null || value === undefined) return undefined
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    const text = value.trim()
+    if (text.length === 0 || text === 'null') return undefined
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      return undefined
+    }
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  return parsed as Readonly<Record<string, unknown>>
+}

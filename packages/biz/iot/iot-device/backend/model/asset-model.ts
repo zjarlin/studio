@@ -2,72 +2,138 @@
  * 「产品与设备」的响应模型。
  *
  * 这里只描述「数据长什么样」，不含任何库访问 —— 与 Kotlin 的
- * `generated/entity` + `generated/dto` 同一职责。前端真正读的字段见
- * `frontend/views/iot/assets/**`：产品页读 `id/name/categoryId(s)/deviceCount`，
- * 设备页读 `id/name/serialNumber/status`，两棵树读 `id/name/children`（产品分类还读 `sort`）。
+ * `generated/entity` + `generated/dto` 同一职责。
  *
- * 编号在协议里是字符串（雪花号超 2^53，JSON 里用 string 才不丢精度）；
- * `status` / `sort` 是数字；时间由 service 统一成 `yyyy-MM-dd HH:mm:ss`。
+ * ## 这个文件的形状是**从 182 实测抄下来的**，不是从 Kotlin 源码推的
+ *
+ * 四组端点（产品 / 设备 / 产品分类 / 设备分类）的响应键序、哪些键「有值才出」、
+ * 哪些键「恒出可 null」，全部来自 JVM `:48095` 上逐字段打印的实测（台账 R3.59 有
+ * 完整矩阵）。所以：
+ *
+ * - **可选键一律写 `?: T`**（`exactOptionalPropertyTypes` 下「没这个键」与
+ *   「键是 undefined」是两件事，而协议里它们必须区分）；
+ * - **恒出但可空的键写 `?: T | null`** —— 类型上没有更精确的表达（TS 无法表达
+ *   「键存在且值为 null」与「键缺席」的差别同时保持可选），判据写在 service 的
+ *   投影函数里，用例逐字断言键集合；
+ * - 编号一律 `string`（19 位雪花号超 2^53，JSON 里只能用字符串）。
+ *
+ * ## 三处最容易写错的地方（都是实测出来的）
+ *
+ * 1. **`latitude` / `longitude` 是数字不是字符串**。PG 的列是 `numeric`、`pg` 交回
+ *    字符串 `"39.9"`，而 JVM 的 `BigDecimal` 序列化成数字 `39.9`。读侧必须
+ *    `Number(...)`，否则前端 `el-input-number` 收到字符串会静默变成 0。
+ * 2. **`config` / `displayConfig` 是**归一后**的对象**（见 `normalizeDeviceConfig()`
+ *    与 `normalizeDisplayConfig()`）：库里的 JSONB 可能是 `{"a":1}` 这种未知形状，
+ *    响应里只剩契约 DTO 认识的键。
+ * 3. **graph / tree 节点里的 `category` / `protocol` / `area` 是 id 字符串**，
+ *    不是对象；而 page / get 里同名字段是完整对象。同一份实体、两种形状。
  */
-import type { EntityInput } from '../../shared/index.ts'
 
 /** 条件集合：参数名 → 原始字符串值。解析在 service 里做。 */
 export type AssetConditions = Readonly<Record<string, readonly string[]>>
 
-/** 产品行（`page` / `get` / `simple-list` 共用）。 */
-export interface ProductView extends EntityInput {
+/** 分页响应。`total` 是字符串（Kotlin `PageResult.total: Long`）。 */
+export interface AssetPage<T> {
+  readonly list: readonly T[]
+  readonly total: string
+}
+
+/** 分页范围（Kotlin `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`）。 */
+export interface PageRange {
+  readonly pageNo: number
+  readonly pageSize: number
+}
+
+// ------------------------------------------------------------------ 协议
+
+/**
+ * `IotProtocol` 的整对象视图（13 键）。
+ *
+ * 「有值才出」的是 `name` / `protocolKey` / `protocolCategory` / `boundedContext` /
+ * `communicationModel` / `pointTerm` / `addressTerm` / `description`；
+ * `id` / `createTime` / `protocolType` / `builtin` 恒出（后两个在库里 NOT NULL）。
+ *
+ * 上一版 README 与实体注释里写的「7 键精简视图」是错的：182 实测
+ * `962000003001`（CUSTOM 协议）把 13 键全带出来了。
+ */
+export interface ProtocolView {
   readonly id: string
+  readonly createTime?: string
+  readonly updateTime?: string
   readonly name?: string
-  readonly productKey?: string
-  readonly categoryId?: string
-  readonly categoryIds?: readonly string[]
-  readonly manufacturer?: string
-  readonly model?: string
-  readonly icon?: string
+  readonly protocolKey?: string
+  readonly protocolType?: number
+  readonly builtin?: boolean
+  readonly protocolCategory?: string
+  readonly boundedContext?: string
+  readonly communicationModel?: string
+  readonly pointTerm?: string
+  readonly addressTerm?: string
   readonly description?: string
-  readonly remark?: string
-  readonly image?: string
-  readonly state?: number
-  readonly status?: number
-  readonly sort?: number
-  readonly nodeType?: string
-  readonly namespace?: string
-  readonly createTime?: string
-  readonly updateTime?: string
-  /** `@Formula` 计算属性：产品下挂的设备台数（前端徽标）。 */
-  readonly deviceCount?: number
 }
 
-/** 设备行（`page` / `get` 共用）。 */
-export interface DeviceView extends EntityInput {
+// ------------------------------------------------------------------ 物模型
+
+/** `protocolSpec.modbus`：`offset` 恒在（可 null），未知键丢弃。 */
+export interface ThingModelModbusSpec {
+  readonly offset: number | null
+}
+
+/** `protocolSpec.s7`：四键恒在（可 null），未知键丢弃。 */
+export interface ThingModelS7Spec {
+  readonly area: string | null
+  readonly areaNumber: number | null
+  readonly byteOffset: number | null
+  readonly bitOffset: number | null
+}
+
+/**
+ * `protocolSpec`：`modbus` / `s7` 两键**恒在**（各自可 null），未知键丢弃。
+ *
+ * 实测：库里 `{"a":1}` → 响应 `{"modbus":null,"s7":null}`；库里
+ * `{"modbus":{"offset":1},"s7":{"area":"DB","areaNumber":2,"byteOffset":3,"bitOffset":4}}`
+ * 原样带出。
+ */
+export interface ThingModelProtocolSpec {
+  readonly modbus: ThingModelModbusSpec | null
+  readonly s7: ThingModelS7Spec | null
+}
+
+/**
+ * 物模型视图（8~12 键）。
+ *
+ * 四个 `*Spec` 互不相同，**不要**「统一成同一个形状」：
+ *
+ * | 列 | 响应 |
+ * | --- | --- |
+ * | `protocolSpec` | 结构化的 `{modbus, s7}`（未知键丢） |
+ * | `eventSpec` | 恒 `{}`（DTO 没有可序列化字段） |
+ * | `serviceSpec` | `{"value": <DTO 的 value 字段>\|null}` |
+ * | `propertySpec` | 恒 `{}` |
+ *
+ * 实测 `962000003003`（库里 `serviceSpec={"a":1}`）→ `{"value":null}`。
+ */
+export interface ThingModelView {
   readonly id: string
-  readonly name?: string
-  readonly deviceKey?: string
-  readonly serialNumber?: string
-  readonly industryType?: string
-  readonly address?: string
-  readonly image?: string
-  readonly videoUrl?: string
-  readonly status?: number
-  readonly deviceStatus?: string
-  readonly keepaliveTime?: number
-  readonly latitude?: number
-  readonly longitude?: number
-  readonly installDate?: string
-  readonly productId?: string
-  readonly nodeType?: string
-  readonly namespace?: string
   readonly createTime?: string
   readonly updateTime?: string
-  /** 关联对象列表（表单回显用）；平铺的 `categoryIds` 用于提交。 */
-  readonly categories?: readonly { readonly id: string; readonly name?: string }[]
-  readonly categoryIds?: readonly string[]
-  /** 产品关联（`get` 详情里读 `product.name`）。 */
-  readonly product?: { readonly id: string; readonly name?: string }
+  readonly accessMode?: string
+  readonly dataType?: string
+  readonly description?: string
+  readonly identifier?: string
+  readonly name?: string
+  readonly type?: string
+  readonly unit?: string
+  readonly protocolSpec?: ThingModelProtocolSpec
+  readonly eventSpec?: Readonly<Record<string, never>>
+  readonly serviceSpec?: { readonly value: unknown }
+  readonly propertySpec?: Readonly<Record<string, never>>
 }
 
-/** 分类行。产品分类多一个 `sort`（设备分类没有）。 */
-export interface CategoryView extends EntityInput {
+// ------------------------------------------------------------------ 分类
+
+/** 分类行。产品分类多一个 `sort`（设备分类没有这一列）。 */
+export interface CategoryView {
   readonly id: string
   readonly name?: string
   readonly namespace?: string
@@ -80,33 +146,315 @@ export interface CategoryTreeNode extends CategoryView {
   readonly children: CategoryTreeNode[]
 }
 
-/** 分页响应。`total` 是字符串（Kotlin `PageResult.total: Long`）。 */
-export interface AssetPage<T> {
-  readonly list: readonly T[]
-  readonly total: string
+// ------------------------------------------------------------------ 设备配置
+
+/** `config.modbus`：四键恒在；数值一律转**字符串**（`502` → `"502"`）。 */
+export interface DeviceModbusConfigView {
+  readonly host: string | null
+  readonly port: string | null
+  readonly unitId: string | null
+  readonly baseAddress: string | null
 }
 
-/** 装配视图：前端只读 `revision`，用于 `apply-product` 的乐观锁。 */
-export interface DeviceAssemblyView {
-  readonly revision: string
+/** `config.s7`：三键恒在；`port` 也转字符串。 */
+export interface DeviceS7ConfigView {
+  readonly ip: string | null
+  readonly port: string | null
+  readonly plcType: string | null
 }
 
-/** 树移动入参。 */
+/** `config`：只保留 `modbus` / `s7` 两键（未知键丢），键序 `modbus` 在前。 */
+export interface DeviceConfigView {
+  readonly modbus: DeviceModbusConfigView | null
+  readonly s7: DeviceS7ConfigView | null
+}
+
+/** `displayConfig.twoDimensional`：四键恒在，数值是 float（`1` → `1.0`）。 */
+export interface DeviceTwoDimensionalView {
+  readonly x: number | null
+  readonly y: number | null
+  readonly height: number | null
+  readonly width: number | null
+}
+
+/** `displayConfig.threeDimensional`：五键恒在。 */
+export interface DeviceThreeDimensionalView {
+  readonly x: number | null
+  readonly y: number | null
+  readonly z: number | null
+  readonly angle: number | null
+  readonly moduleName: string | null
+}
+
+/**
+ * `displayConfig`：`twoDimensional` / `threeDimensional` 两键**在前且恒在**，
+ * **未知顶层键保留在后面**（与 `config` 不同 —— 那个丢未知键）。
+ */
+export interface DisplayConfigView {
+  readonly twoDimensional: DeviceTwoDimensionalView | null
+  readonly threeDimensional: DeviceThreeDimensionalView | null
+  readonly [extra: string]: unknown
+}
+
+// ------------------------------------------------------------------ 地区
+
+/** `system_area` 的响应形状（5 键，`id` 在前）。 */
+export interface AreaView {
+  readonly id: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly name?: string
+  readonly type?: number
+}
+
+// ------------------------------------------------------------------ 产品
+
+/**
+ * 产品行（`page` / `get` / `simple-list` 共用）。
+ *
+ * 键序与「有值才出」照 182 实测（31 键的最全样例见台账 R3.59 §4.1）。
+ * 注意这里**没有** `updater` / `creator` / `deleted` —— 那三个键只在
+ * graph / tree 的节点投影里出现（同一实体、两种形状）。
+ */
+export interface ProductView {
+  readonly id: string
+  readonly name?: string
+  readonly namespace?: string
+  readonly nodeType?: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly description?: string
+  readonly remark?: string
+  readonly tenantId?: string
+  readonly authType?: number
+  readonly config?: string
+  readonly dataFormat?: number
+  readonly icon?: string
+  readonly image?: string
+  readonly manufacturer?: string
+  readonly model?: string
+  readonly netType?: number
+  readonly productKey?: string
+  readonly state?: number
+  readonly useScenarios?: string
+  /** 仅当 `protocolId` 能查出协议行时出现（`[默认协议] + 边协议`，去重保首次）。 */
+  readonly allProtocols?: readonly ProtocolView[]
+  /** `@Formula deviceCount`：设备台数，**不过滤 deleted**（实测 3 台含一条已删）。 */
+  readonly deviceCount?: number
+  readonly category?: CategoryView
+  readonly protocol?: ProtocolView
+  readonly thingModels?: readonly ThingModelView[]
+  readonly devices?: readonly DeviceBriefView[]
+  readonly protocols?: readonly ProtocolView[]
+  readonly categoryId?: string | null
+  readonly protocolId?: string | null
+  readonly thingModelIds?: readonly string[]
+  readonly deviceIds?: readonly string[]
+  readonly protocolIds?: readonly string[]
+}
+
+/**
+ * 产品 `devices[]` 的元素：设备读侧的「有值才出」标量，**不含**关联
+ * （无 `allProtocols` / `thingModels` / `categories` / `product` / `area`）。
+ *
+ * 实测 `devFull` 在这里是 27 键，含归一后的 `config` / `displayConfig`。
+ * `999000000777` 这条 `deleted = 1` 的行也在里面 —— `deviceCount` 与 `devices`
+ * 都不过滤 `deleted`（JVM 的 `@Formula devices` 就是 `product.devices`）。
+ */
+export interface DeviceBriefView {
+  readonly id: string
+  readonly name?: string
+  readonly namespace?: string
+  readonly nodeType?: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly status?: number
+  readonly tenantId?: string
+  readonly activeTime?: string
+  readonly address?: string
+  readonly deviceKey?: string
+  readonly deviceStatus?: string
+  readonly image?: string
+  readonly industryType?: string
+  readonly installDate?: string
+  readonly keepaliveTime?: number
+  readonly latitude?: number
+  readonly longitude?: number
+  readonly offlineTime?: string
+  readonly onlineTime?: string
+  readonly ratedCurrent?: number
+  readonly rulePlanId?: string
+  readonly serialNumber?: string
+  readonly topologyLimitCurrent?: number
+  readonly videoUrl?: string
+  readonly config?: DeviceConfigView
+  readonly displayConfig?: DisplayConfigView
+}
+
+/**
+ * 设备 `product` 关联对象：**产品读侧去掉** `categoryId` / `deviceCount` /
+ * `devices` / `allProtocols` / `category`，其余保留。
+ *
+ * 实测「产品1」：`description: ""`、`remark: ""` 是**空串**（不是键缺席），
+ * 因为这两列在库里是 `''` —— 「有值才出」只判 null，不判真值。
+ */
+export interface DeviceProductView {
+  readonly id: string
+  readonly name?: string
+  readonly namespace?: string
+  readonly nodeType?: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly description?: string
+  readonly remark?: string
+  readonly tenantId?: string
+  readonly authType?: number
+  readonly config?: string
+  readonly dataFormat?: number
+  readonly icon?: string
+  readonly image?: string
+  readonly manufacturer?: string
+  readonly model?: string
+  readonly netType?: number
+  readonly productKey?: string
+  readonly state?: number
+  readonly useScenarios?: string
+  readonly protocol?: ProtocolView
+  readonly thingModels?: readonly ThingModelView[]
+  readonly protocols?: readonly ProtocolView[]
+  readonly protocolId?: string | null
+  readonly thingModelIds?: readonly string[]
+  readonly protocolIds?: readonly string[]
+}
+
+/**
+ * 设备行（`page` / `get` / `simple-list` 共用）。
+ *
+ * 键序与「有值才出」照 182 实测（39 键的最全样例见台账 R3.59 §4.2）。
+ */
+export interface DeviceView {
+  readonly id: string
+  readonly name?: string
+  readonly namespace?: string
+  readonly nodeType?: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly status?: number
+  readonly tenantId?: string
+  readonly activeTime?: string
+  readonly address?: string
+  readonly deviceKey?: string
+  readonly deviceStatus?: string
+  readonly image?: string
+  readonly industryType?: string
+  readonly installDate?: string
+  readonly keepaliveTime?: number
+  readonly latitude?: number
+  readonly longitude?: number
+  readonly offlineTime?: string
+  readonly onlineTime?: string
+  readonly ratedCurrent?: number
+  readonly rulePlanId?: string
+  readonly serialNumber?: string
+  readonly topologyLimitCurrent?: number
+  readonly videoUrl?: string
+  readonly config?: DeviceConfigView
+  readonly displayConfig?: DisplayConfigView
+  /** merge([product.protocol], product.protocols, device.protocols)，去重保首次。 */
+  readonly allProtocols?: readonly ProtocolView[]
+  /** merge(product.thingModels, device.thingModels)，键 `(type, identifier)`，设备覆盖产品。 */
+  readonly allThingModels?: readonly ThingModelView[]
+  readonly categories?: readonly CategoryView[]
+  readonly product?: DeviceProductView
+  readonly area?: AreaView
+  readonly thingModels?: readonly ThingModelView[]
+  readonly protocols?: readonly ProtocolView[]
+  readonly categoryIds?: readonly string[]
+  readonly productId?: string | null
+  readonly areaId?: string | null
+  readonly thingModelIds?: readonly string[]
+  readonly protocolIds?: readonly string[]
+}
+
+// ------------------------------------------------------------------ 图与树
+
+/** 一张关系图的一条边（`base_node_relation` 的子集，键序照实测）。 */
+export interface GraphRelationView {
+  readonly id: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly graphVersion: number
+  readonly fromNodeId: string
+  readonly toNodeId: string
+  readonly relation?: string
+}
+
+/**
+ * 图节点：实体整行投影 + 派生 id 键。
+ *
+ * 用 `Record<string, unknown>` 而不是逐字段接口：四组端点（产品 / 设备 /
+ * 产品分类 / 设备分类）共用这一个形状，而它们的字段集合不同；逐字段声明会让
+ * 「分类节点不该有 config」这类事实变成四个几乎一样的接口。
+ * 键序由 service 的投影函数决定（照实体列序 + Jimmer 属性序）。
+ */
+export type GraphNodeView = Readonly<Record<string, unknown>>
+
+/** `GET …/graph` 的响应体。`namespace` / `graphId` 缺省是 `null`（不是缺席）。 */
+export interface GraphPayload {
+  readonly namespace: string | null
+  readonly graphId: string | null
+  readonly graphVersion: number
+  readonly nodes: readonly GraphNodeView[]
+  readonly relations: readonly GraphRelationView[]
+}
+
+/** `GET …/tree` 的节点：图节点平铺 + `children`（恒在）。 */
+export interface AssetTreeNodeView extends Readonly<Record<string, unknown>> {
+  readonly children: readonly AssetTreeNodeView[]
+}
+
+/**
+ * `graph` / `tree` 的查询参数。
+ *
+ * `namespace` / `graphId` 传了才过滤（空串是「过滤空串」，实测 0 行）；
+ * `graphVersion` 缺省 = 边最大版本，无边 → 1；`graphId` 缺省只认
+ * `graph_id IS NULL`；`relation` 传了才过滤。
+ */
+export interface GraphQuery {
+  readonly namespace?: string
+  readonly graphId?: string
+  readonly graphVersion?: number
+  readonly relation?: string
+  readonly tenantId?: number | null
+}
+
+/** `GET …/tree` 的查询参数（图参数 + 两个投影参数）。 */
+export interface GraphTreeQuery extends GraphQuery {
+  readonly keyword?: string
+  /** 类型流：可重复键，元素里再按逗号拆（Kotlin `flatMap { it.split(',') }`）。 */
+  readonly nodeTypeFlow?: readonly string[]
+}
+
+/** 分类树的查询参数（`GET /iot/{product,device}-category/tree`）。 */
+export type CategoryTreeQuery = GraphTreeQuery
+
+// ------------------------------------------------------------------ 写侧入参
+
+/** 树移动入参（`PUT /move`）。 */
 export interface TreeMoveInput {
   readonly sourceId: string
   readonly targetId: string
   readonly dropType: 'before' | 'after' | 'inner'
 }
 
-/** 改父级入参。`parentId: null` 表示挂到根。 */
+/** 改父级入参（`PUT /change-parent`）。`parentId: null` 表示挂到根。 */
 export interface TreeParentInput {
   readonly nodeId: string
   readonly parentId?: string | null
 }
 
-/** 设备归入产品的入参。 */
-export interface DeviceProductAssignment {
-  readonly deviceId: string
-  readonly productId: string
-  readonly expectedRevision: string
-}
+/** 四组端点共用的一族名字（避免各处再抄一遍字面量）。 */
+export type AssetKind = 'product' | 'device' | 'product-category' | 'device-category'
+
+/** 分类两组的简写。 */
+export type CategoryKind = 'product' | 'device'

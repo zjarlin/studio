@@ -10,6 +10,15 @@
 - Vue 页面在 `<script setup>` 中直接从 `shared/` 取服务 token 并调用通用 `useService(token)`，不新增按业务命名的 hook，也不缓存全局单例。
 - 在同一进程并用多种采集实现时隔离 Cordis 服务名 `ACQUISITION`，不要覆盖其他作用域的实现；Vue/Inversify 服务统一使用 shared 导出的 `ACQUISITION_TOKEN`。新增适配器至少测请求映射、质量/零值和错误传播。
 - 页面路径与菜单 `component` 保持现有 `iot/assets/index`，包改名不得顺手改页面目录和 URL。
+- **`product_key` / `device_key` 只透传、不派生**：后端把 body 里的值原样落库
+  （`PRODUCT_TEXT` / `DEVICE_TEXT` 里**在**这两列），更新路径同样可写，显式 `null` 落
+  NULL。**别在这里补 `uniqueKey()` / 拼音派生** —— 宿主那份「标识由名称派生」的约定只覆盖
+  **前端**（`identifierFromName` 生成初值、表单只读），后端一旦也派生，同一份数据在
+  「接口直调」与「表单提交」两条路上会得到两个键；而 TS 侧现在是旧协议的翻译层，判据是
+  「同一请求两端同结果」，JVM 那边不派生。
+  判定由 `tests/asset-key.test.ts` 钉住（六条：两列都在白名单里、原样透传、不派生、
+  显式 `null` 落 NULL）。
+
 - 消费示例及发布命令见 [README](README.md)。源码工作区仍用 `workspace:*`，发布脚本会生成不含工作区依赖的 tarball；只发布 `verify:package` 在 182 上实际验证的 tarball。
 
 ## 两种消费形态（同一份页面、同一份服务契约）

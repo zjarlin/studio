@@ -515,23 +515,40 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
        */
       // 同一 `routeKey` 下可以有多个 RouteApp（旧协议把不同子路径分给不同模块，
       // 例如 `/iot/device` 同时挂着设备目录与装配工作台）。适配器按最长前缀
-      // 逐个试，没命中的模块返回 NOT_HANDLED 再试下一个；`readRawBody()` 会消耗
-      // 原始 Request 的流，第二个模块于是读到空串，带体的 PUT/POST 被误判成
+      // 逐个试，没命中的模块返回 NOT_HANDLED 再试下一个；读体函数会消耗
+      // 原始 Request 的流，第二个模块于是读到空，带体的 PUT/POST 被误判成
       // 「请求体缺失」。把原字节缓存到**原始** Request 上：第一个模块读完后，
-      // 后续模块复用同一份字节（含空的真实无体请求，用 typeof 判定而不是真值）。
+      // 后续模块复用同一份字节（含空的真实无体请求，用类型而非真值判定）。
+      //
+      // ## 为什么**只读字节**，文本由字节解出
+      //
+      // 原来的实现在这里按端点二选一读：文本端点 `request.text()`、字节端点
+      // `request.arrayBuffer()`，并断言「同一 `routeKey` 下多个模块都声明 `rawBody`
+      // 在上传端点上不存在（`/infra/file/*` 只有一块），字节通道不需要缓存」。
+      // 那句话被 IoT 打破了：`/iot/product` 与 `/iot/device` 各挂着**两块**
+      // Controller（资产目录一块、装配工作台一块），`/import` 只有资产那块声明
+      // `rawBody: true`，而装配那块按装载顺序可能**先**跑 —— 它走文本通道把流读空，
+      // 资产那块再 `arrayBuffer()` 已经一字不剩，于是每一次上传都变成
+      // `请求体不是合法的 multipart/form-data`（而 `export-excel` /
+      // `get-import-template` 全好，因为它们一个字节都不读）。
+      //
+      // 让字节通道也缓存**不够**：第一块已经把流换成了文本，缓存文本救不了字节。
+      // 所以这里是「一次读取、两条通道共用」：原字节是唯一无损形态，文本由它按
+      // UTF-8 解出 —— 与 `request.text()` 同一条解码规则（非法字节替换成 U+FFFD，
+      // BOM 被吃掉），所以文本端点拿到的原文与改动前逐字节一致。
       const carrier = request as unknown as Record<symbol, unknown>
       const method = request.method.toUpperCase()
-      // 两条通道互斥：同一个体不能既被 `text()` 读又被 `arrayBuffer()` 读（第二次
-      // 一定抛 `Body already used`）。这里按声明**二选一**，没有声明就一律走文本。
+      // `wantsBytes` 只决定「要不要把字节交给处理器」：无论哪条通道，流都只读这一次。
       const wantsBytes = wantsRawBodyRoute(method, path)
+      const cachedBytes = carrier[RAW_BYTES]
+      const allBytes = cachedBytes instanceof Uint8Array ? cachedBytes : await readRawBytes(request)
+      if (!(cachedBytes instanceof Uint8Array)) carrier[RAW_BYTES] = allBytes
       const cachedRaw = carrier[RAW_BODY]
       const raw = wantsBytes
         ? ""
-        : typeof cachedRaw === "string" ? cachedRaw : await readRawBody(request)
+        : typeof cachedRaw === "string" ? cachedRaw : textOfBytes(allBytes)
       if (!wantsBytes && typeof cachedRaw !== "string") carrier[RAW_BODY] = raw
-      // 字节通道仍然只读一次：`arrayBuffer()` 同样消耗流，但「同一 `routeKey` 下多个模块
-      // 都声明 `rawBody`」在上传端点上不存在（`/infra/file/*` 只有一块），这里不缓存。
-      const bytes = wantsBytes ? await readRawBytes(request) : undefined
+      const bytes = wantsBytes ? allBytes : undefined
       const response = await app.handle(
         forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod, clientIp),
       )
@@ -1071,37 +1088,18 @@ export function isHeadRequest(request: Request): boolean {
 }
 
 /**
- * 把客户端的请求体**原字节**读出来。
- *
- * `GET` / `HEAD` 不读：它们的语义里没有体，读了只会把「无体」变成空字符串，
- * 于是这一对本该区分的形状被抹平（旧协议里 `POST` 无体与 `POST` 空体在部分
- * 端点上给不同结果）。
- *
- * 读失败（流被上游读过、连接中断）返回空字符串而不是抛：抛在这里会让一条
- * 「客户端没把体发完」的请求变成 500 服务器内部错误，而它在任何实现下都该是
- * 4xx。真正的判定交给处理器 —— 它拿到空串会走「请求体缺失」那一支。
- */
-async function readRawBody(request: Request): Promise<string> {
-  if (request.method === "GET" || request.method === "HEAD") return ""
-  if (request.body === null) return ""
-  try {
-    return await request.text()
-  } catch {
-    return ""
-  }
-}
-
-/**
  * 把客户端的请求体**原字节**读出来（二进制端点用）。
  *
- * 与 {@link readRawBody} 的分工：那个读文本（有损，只服务「先看原文再判格式」的
- * JSON 端点），这个读字节（无损，服务上传）。两者都只能读一次流，所以调用方
- * 必须**按端点二选一**，不能两个都读。
+ * 这是**唯一**一次读到流的地方：文本通道不再自己 `request.text()`，而是由
+ * {@link textOfBytes} 从这同一份字节解出（见 `defineRouteApp` 的 `handle()`）。
+ * 两条通道同源之后，「同一 `routeKey` 下前一块读走了流、后一块读到空」那类
+ * 装配顺序缺陷才不可能再出现。
  *
  * `GET` / `HEAD` 返回空数组：它们没有体，`arrayBuffer()` 也只会给空。
  *
- * 读失败返回空数组而不是抛，理由与 {@link readRawBody} 相同（客户端没把体发完
- * 该走 4xx，不该变成 500）。空体会在处理器里落到「文件内容不能为空」那一支。
+ * 读失败返回空数组而不是抛：抛在这里会让一条「客户端没把体发完」的请求变成
+ * 500 服务器内部错误，而它在任何实现下都该是 4xx。空体会在处理器里落到
+ * 「文件内容不能为空」那一支（文本通道则落到「请求体缺失」，见 {@link textOfBytes}）。
  *
  * ## 全量进内存，这是**有意**的偏差
  *
@@ -1119,6 +1117,25 @@ async function readRawBytes(request: Request): Promise<Uint8Array> {
     return new Uint8Array(await request.arrayBuffer())
   } catch {
     return new Uint8Array(0)
+  }
+}
+
+/**
+ * 把原字节按 UTF-8 解成文本（{@link RAW_BODY} 通道的唯一来源）。
+ *
+ * 与 `request.text()` 等价：同一个 `TextDecoder("utf-8")`、同样把非法序列替换成
+ * U+FFFD、同样吃掉 BOM。写成一个函数是为了让「文本通道只是字节通道的一种视图」
+ * 这件事在代码里成立 —— 两处各写一次解码，迟早会有一处偷偷变成 `fatal: true`
+ * 或者 `ignoreBOM: true`，而症状是「某条老接口对同一个请求体换了文案」。
+ */
+function textOfBytes(bytes: Uint8Array): string {
+  if (bytes.length === 0) return ""
+  try {
+    return new TextDecoder("utf-8").decode(bytes)
+  } catch {
+    // `TextDecoder` 在非 fatal 模式下不会抛；留这条兜底只为让「读不出文本」
+    // 退化成本改动之前的行为（空原文 → 处理器走「请求体缺失」那一支）。
+    return ""
   }
 }
 
