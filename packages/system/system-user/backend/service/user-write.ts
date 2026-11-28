@@ -775,6 +775,32 @@ export class UserWriteService {
   }
 
   /**
+   * 导入通道的 `validateForSave`：**同一套 14 步判据**，只是入参形状不同。
+   *
+   * `importRows` 的校验与 `create` / `update` 是同一句
+   * （`UserServiceImpl.importRows` 里 `validateForSave(identified, original?.id)`），
+   * 所以这里不能另写一份 —— 两份判据分叉的后果是「表单能填、导入报错」
+   * 或反过来，而那种分叉只在真库里才看得见。
+   *
+   * `scalars` 是「属性名 → 值」的扁平映射（Excel 那一侧只有标量、没有关联对象），
+   * 与 {@link ParsedUserBody.scalars} 同一个口径，于是 `validateForSave` 里
+   * `textOf()` / `intOf()` 那一套读法原样可用。
+   *
+   * ## 与 `create` / `update` 的**一处**差别：`password` 不在这里
+   *
+   * Kotlin 的 `validateForSave` 本来就不含密码两项（那是 `withPreparedPassword`），
+   * 而导入的密码来源是**系统参数**（`system.user.init-password`）不是请求体 ——
+   * 所以这条通道上 ⑬⑭ 由 `UserExcelService` 自己判（`requiredPasswordOf`）。
+   */
+  async validateImportRow(
+    session: OrmSession,
+    scalars: ReadonlyMap<string, string | number | null>,
+    id: string | null,
+  ): Promise<void> {
+    await this.validateForSave(session, importedBodyOf(scalars), id)
+  }
+
+  /**
    * `validateForSave`（14 步，次序即错误优先级，见文件头第二节）。
    *
    * 十一项判据全在这里；**密码的两项不在**（第 ⑬⑭ 步属于 `withPreparedPassword`，
@@ -1552,6 +1578,28 @@ function requiredPassword(
     throw platformError('validation', '密码长度为 4-16 位')
   }
   return trimmed
+}
+
+/**
+ * 扁平标量映射 → {@link ParsedUserBody}（只填 `scalars` 一格）。
+ *
+ * 导入通道没有关联对象、没有 `password`、也没有 `id`：三格各取「没提交」的缺省
+ * （`undefined` / `null`），于是 `validateForSave` 里凡是读那三格的分支都走不到。
+ */
+function importedBodyOf(
+  scalars: ReadonlyMap<string, string | number | null>,
+): ParsedUserBody {
+  return {
+    requestedId: null,
+    scalars,
+    password: undefined,
+    depts: undefined,
+    roles: undefined,
+    posts: undefined,
+    currentArea: undefined,
+    updater: undefined,
+    creator: undefined,
+  }
 }
 
 /** `BusinessException(USER_NOT_EXISTS, "用户不存在")`：HTTP 200 + `code`。 */

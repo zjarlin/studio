@@ -38,6 +38,7 @@ import {
   type SheetContent,
   type SheetRow,
   type SheetSpec,
+  type WorkbookSheet,
 } from './sheet.ts'
 import {
   childOf,
@@ -121,7 +122,8 @@ function rootRelsXml(): string {
 function workbookXml(sheets: readonly SheetSpec[]): string {
   const entries = sheets
     .map((sheet, index) =>
-      `<sheet name="${encodeXmlAttribute(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`,
+      `<sheet name="${encodeXmlAttribute(sheet.name)}" sheetId="${index + 1}"`
+      + `${sheet.hidden === true ? ' state="hidden"' : ''} r:id="rId${index + 1}"/>`,
     )
     .join('')
   return `${XML_DECLARATION}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${entries}</sheets></workbook>`
@@ -158,12 +160,22 @@ function stylesXml(): string {
 /** 一张表 → `sheetN.xml`。 */
 function sheetXml(sheet: SheetSpec): string {
   const widths = sheet.widths ?? columnWidthsOf(sheet)
-  const columnCount = Math.max(1, sheet.titles.length)
-  const lastRow = Math.max(1, sheet.rows.length + 1)
+  // 表头占一行；`titles` 为空是「没有表头行」（`_import_options` 那张就是），
+  // 数据从第 1 行开始。行号偏移只有这一处，两处必须同源。
+  const firstDataRow = sheet.titles.length === 0 ? 0 : 1
+  const columnCount = Math.max(
+    1,
+    sheet.titles.length,
+    ...sheet.rows.map((row) => row.length),
+  )
+  const lastRow = Math.max(1, sheet.rows.length + firstDataRow)
   const parts: string[] = [XML_DECLARATION]
   parts.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">')
   parts.push(`<dimension ref="A1:${columnNameOf(columnCount)}${lastRow}"/>`)
-  parts.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>')
+  // 冻结窗格只在有表头行时有意义（没有表头还冻结会冻住第一条数据）。
+  parts.push(firstDataRow === 1
+    ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>')
   parts.push('<sheetFormatPr defaultRowHeight="15"/>')
   parts.push('<cols>')
   widths.forEach((width, index) => {
@@ -171,9 +183,11 @@ function sheetXml(sheet: SheetSpec): string {
   })
   parts.push('</cols>')
   parts.push('<sheetData>')
-  parts.push(`<row r="1">${sheet.titles.map((title, index) => stringCell(`${columnNameOf(index + 1)}1`, title, 1)).join('')}</row>`)
+  if (sheet.titles.length > 0) {
+    parts.push(`<row r="1">${sheet.titles.map((title, index) => stringCell(`${columnNameOf(index + 1)}1`, title, 1)).join('')}</row>`)
+  }
   sheet.rows.forEach((row, rowIndex) => {
-    const excelRow = rowIndex + 2
+    const excelRow = rowIndex + 1 + firstDataRow
     const cells = row
       .map((cell, column) => cellXmlOf(cell, `${columnNameOf(column + 1)}${excelRow}`))
       .join('')
@@ -233,6 +247,45 @@ export function readXlsx(source: Uint8Array): SheetContent {
     throw new Error('Excel 文件缺少工作表内容')
   }
   return sheetContentOf(sheetEntry.data, shared)
+}
+
+/**
+ * 读 `.xlsx` 的**全部**工作表（含名字与隐藏位）。
+ *
+ * 与 {@link readXlsx} 同一套解析，只是不再「取第一张就收工」：`workbook.xml` 的
+ * `<sheets>` 里每一项都有 `name` / `state` / `r:id`，逐个按 rels 反查 sheet XML。
+ * 隐藏位是 `state="hidden"`（POI 的 `setSheetHidden(…, true)` 写这个；
+ * `veryHidden` 是另一档，本实现不写也不认）。
+ */
+export function readXlsxSheets(source: Uint8Array): WorkbookSheet[] {
+  const entries = readZip(source)
+  const sharedEntry = zipEntryOf(entries, 'xl/sharedStrings.xml')
+  const shared = sharedEntry === undefined ? [] : sharedStringsOf(sharedEntry.data)
+  const workbookEntry = zipEntryOf(entries, 'xl/workbook.xml')
+  if (workbookEntry === undefined) {
+    throw new Error('Excel 文件缺少 xl/workbook.xml')
+  }
+  const relsEntry = zipEntryOf(entries, 'xl/_rels/workbook.xml.rels')
+  const [workbookRoot] = parseXml(new TextDecoder('utf-8').decode(workbookEntry.data))
+  const sheetsElement = workbookRoot === undefined ? undefined : childOf(workbookRoot, 'sheets')
+  const sheetElements = sheetsElement === undefined ? [] : childrenOf(sheetsElement, 'sheet')
+  if (sheetElements.length === 0) {
+    throw new Error('Excel 文件没有工作表')
+  }
+  return sheetElements.map((element, index) => {
+    const relationId = element.attributes['r:id'] ?? element.attributes['id'] ?? `rId${index + 1}`
+    const target = targetOfRelation(relsEntry?.data, relationId) ?? `worksheets/sheet${index + 1}.xml`
+    const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`
+    const sheetEntry = zipEntryOf(entries, path) ?? zipEntryOf(entries, `xl/worksheets/sheet${index + 1}.xml`)
+    if (sheetEntry === undefined) {
+      throw new Error('Excel 文件缺少工作表内容')
+    }
+    return {
+      name: element.attributes.name ?? `Sheet${index + 1}`,
+      hidden: element.attributes.state === 'hidden' || element.attributes.state === 'veryHidden',
+      content: sheetContentOf(sheetEntry.data, shared),
+    }
+  })
 }
 
 /** `sharedStrings.xml` → 文本数组。 */

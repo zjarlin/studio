@@ -44,6 +44,11 @@ export {
   roleRouteApp,
   userPreferenceRouteApp,
 } from './route.ts'
+export { USER_EXCEL_ROUTE_SPECS } from './controller/user-controller.ts'
+export {
+  SYSTEM_USER_IMPORT_COLUMNS,
+  UserExcelService,
+} from './user-excel.ts'
 export { UserReadService } from './service/user-read.ts'
 export type { UserPageQuery } from './service/user-read.ts'
 export type { UserConditions } from './model/user-model.ts'

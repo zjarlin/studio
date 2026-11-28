@@ -93,8 +93,25 @@ export interface ExcelRowSink {
    *
    * 返回**受影响行数之和**（JVM 是 `affectedRowCount += saveResult.totalAffectedRowCount`，
    * 逐行累加）。整批在一个事务里：Kotlin 的 `importRows` 就是 `transaction { … }`。
+   *
+   * ## 第三个参数：Excel 行号（与 `rows` **同序**）
+   *
+   * `customImport = true` 的模型（用户）报错文案里带行号
+   * （`Excel第2行：入职日期 格式错误`），而判据在**功能包**里 —— 平台层
+   * 只做「按标题取值 + 原样透传」（见 {@link templateColumnToPlan}）。
+   * 于是行号必须跟着行进 sink，否则功能包只能自己再读一遍文件。
+   *
+   * 通用路径（`customImport = false`）也照样给：Kotlin 那边的
+   * `CrudExcelRawRow(rowNumber, values)` 两条路都有，只是通用路径的按行判据
+   * （必填单元格 / 类型强转）已经在平台层做完，用不上它。
+   *
+   * 省掉它不影响任何现有实现（`role-excel.ts` / `post-excel.ts` 都不读）。
    */
-  insert(rows: readonly Readonly<Record<string, unknown>>[], updateSupport: boolean): Promise<number>
+  insert(
+    rows: readonly Readonly<Record<string, unknown>>[],
+    updateSupport: boolean,
+    rowNumbers?: readonly number[],
+  ): Promise<number>
 }
 
 /** 字典项（`value` / `label`）。 */
@@ -145,6 +162,17 @@ export class ExcelDictionarySnapshot {
 
   static empty(): ExcelDictionarySnapshot {
     return new ExcelDictionarySnapshot({})
+  }
+
+  /**
+   * 某个字典的全部选项（`value` / `label` 对）。
+   *
+   * 功能包要自己按 `label → value` 归一（用户的 `dictionaryValue()` 与平台的
+   * {@link normalize} 文案不同，且要带行号），所以把原始选项表也露出来 ——
+   * 而不是让它在功能包里再查一次库（那会让「一趟请求只读一次字典」失效）。
+   */
+  optionsOf(code: string): readonly DictionaryOption[] {
+    return this.optionsByCode.get(code) ?? []
   }
 
   /** 某个字典的全部 label（模板里的下拉选项）。 */
@@ -207,6 +235,34 @@ export interface PlanColumn {
   readonly options: readonly string[]
   readonly description: string | null
 }
+
+/**
+ * 一个**自定义**模板列（Kotlin `CrudExcelTemplateColumn`）。
+ *
+ * `customImport = true` 的模型（用户、IoT 设备）不走「`importColumns ∪ exportColumns`
+ * 按标题合并」那条路：它们的模板列、标题、必填、示例值、下拉选项全部来自功能包里的
+ * `CrudExcelImportSpi.template()`。这不是「更灵活的实现」，而是**契约里没有**这些
+ * 信息 —— 用户的 `importColumns` 的 `description` 全是 `null`（标题会退化成属性名），
+ * 而 JVM 的模板表头是 `账号` / `姓名` / `启用状态` 这些常量。
+ */
+export interface TemplateColumn {
+  /** 不带 `*` 的标题；必填前缀由写侧拼。 */
+  readonly title: string
+  readonly required: boolean
+  /** 示例值：模板第 2 行那一格。`null` 表示不填（整行示例值都为空时不写示例行）。 */
+  readonly example: string | null
+  /** 下拉选项（已按字典 / 目录算好）；空数组表示这一列没有下拉。 */
+  readonly options: readonly string[]
+}
+
+/**
+ * 下拉选项的隐藏工作表名（Kotlin `IMPORT_DROPDOWN_OPTION_SHEET`）。
+ *
+ * 它是 POI 那一侧 `DV` 的 `named range` 数据源：第 i 列 = 第 i 个「有 options 的列」。
+ * 我们不写 `DV`（见 `sheet.ts` 的「不复刻」表），但这张表的**存在与内容**是契约级
+ * 可断言的（实测 JVM 的模板与导出都带它），所以照写。
+ */
+export const IMPORT_OPTIONS_SHEET = '_import_options'
 
 /**
  * 从契约 + 字典算出三份列表。
@@ -282,19 +338,102 @@ export function normalizedTitle(title: string): string {
 /**
  * `GET /get-import-template`：导出模板。
  *
- * 模板**没有数据行**、表头带 `*` 前缀（必填列）。文件名取 `templateFileName`，
- * 工作表名取 `templateSheetName`。
+ * 表头带 `*` 前缀（必填列）。文件名取 `templateFileName`，工作表名取
+ * `templateSheetName`。两条分支：
+ *
+ * | `customImport` | 列 | 数据行 |
+ * | --- | --- | --- |
+ * | `false` | `importColumns ∪ exportColumns`（按标题合并） | **没有** |
+ * | `true` | 功能包给的 `templateColumns`（13 列，带自己的标题与下拉） | **一行示例值** |
+ *
+ * 「示例行」不是装饰：它是**列宽的来源**。JVM 的模板 `*身份证号` 列宽是 5120
+ * （= 18 字符 `410***************` + 2），只按标题 `身份证号`（4 字符）算会得 12。
+ * 同理 `详细地址` 是 5888。写成「示例行只写单元格、不参与列宽」会让整张模板的
+ * 宽度与 JVM 不一致，而那是能一眼看出来的东西（表格一打开就窄了一半）。
+ *
+ * `_import_options` 是空数据行的隐藏表（见 {@link IMPORT_OPTIONS_SHEET}）：它只在
+ * **有列带 options** 时出现（用户的模板有 3 列，角色/岗位的模板有 1 列，
+ * 而没有字典列的模型一张都没有）。
  */
-export function importTemplate(spec: ExcelSpec, plan: ExcelPlan): ExcelFile {
+export function importTemplate(
+  spec: ExcelSpec,
+  plan: ExcelPlan,
+  options: {
+    /** `customImport` 时的列定义（标题 / 必填 / 示例值 / 下拉）。 */
+    readonly templateColumns?: readonly TemplateColumn[]
+  } = {},
+): ExcelFile {
   const fileName = toExcelFileName(spec.templateFileName)
-  const rows: readonly (readonly SheetCell[])[] = []
-  const sheet: SheetSpec = {
-    name: spec.templateSheetName,
-    titles: plan.templateColumns.map((column) => headerTitle(column)),
-    rows,
-    widths: sheetWidthsOf(plan.templateColumns, rows),
+  const columns = options.templateColumns ?? plan.templateColumns.map(planColumnToTemplate)
+  const example = columns.map((column) => column.example)
+  // 整行示例值都为空 → **不写**示例行（Kotlin `rows.any { it != null }`）。
+  const rows: readonly (readonly SheetCell[])[] = example.some((value) => value !== null)
+    ? [example]
+    : []
+  return writeSheetWorkbook(fileName, spec.templateSheetName, columns, rows)
+}
+
+/**
+ * `PlanColumn` → {@link TemplateColumn}（`customImport = false` 那条分支）。
+ *
+ * `example` 恒 `null`：契约的 `excel` 段里**没有**示例值这一位，所以非自定义模型
+ * 的模板没有示例行 —— 与 JVM 一致（角色的模板 `nrows = 1`，只有表头）。
+ */
+export function planColumnToTemplate(column: PlanColumn): TemplateColumn {
+  return {
+    title: column.title,
+    required: column.required,
+    example: null,
+    options: column.options,
   }
-  return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
+}
+
+/**
+ * 一张数据表 +（可选）`_import_options` → 工作簿字节。
+ *
+ * 三处「必须与 JVM 同形」的地方：
+ *
+ * 1. `_import_options` 的第 i 列 = **第 i 个带 options 的列**，顺序按数据表的列序
+ *    （用户模板是 `启用状态` / `所属部门` / `人员角色` → 三列）；
+ * 2. 它的**数据从第 1 行开始**（没有表头行），因为 POI 那边直接把选项值从
+ *    `(0, optionColumnIndex)` 写起、然后 `setSheetHidden`；
+ * 3. 它的列宽不写（JVM 的 `colinfo_map` 里那张表是空的）。
+ *
+ * 没有列带 options 时**整张表都不写** —— 而不是写一张 0 列的空表：
+ * 后者在 Excel 里会报「发现不可读取的内容」。
+ */
+function writeSheetWorkbook(
+  fileName: string,
+  sheetName: string,
+  columns: readonly TemplateColumn[],
+  rows: readonly (readonly SheetCell[])[],
+): ExcelFile {
+  const titles = columns.map((column) => headerTitleOf(column))
+  const dataSheet: SheetSpec = {
+    name: sheetName,
+    titles,
+    rows,
+    // 列宽按**不带 `*`** 的标题 + 数据行算（见 `sheetWidthsOf`）。
+    widths: columnWidthsOf({ name: sheetName, titles: columns.map((column) => column.title), rows }),
+  }
+  const optionColumns = columns
+    .map((column) => column.options)
+    .filter((options) => options.length > 0)
+  if (optionColumns.length === 0) {
+    return { fileName, bytes: writeWorkbook(fileName, [dataSheet]) }
+  }
+  const optionRows = Array.from(
+    { length: Math.max(...optionColumns.map((options) => options.length)) },
+    (_, rowIndex) => optionColumns.map((options) => options[rowIndex] ?? null),
+  )
+  const optionSheet: SheetSpec = {
+    name: IMPORT_OPTIONS_SHEET,
+    // 没有表头行 —— 选项值就从第 1 行开始（见本节第 2 条）。
+    titles: [],
+    rows: optionRows,
+    hidden: true,
+  }
+  return { fileName, bytes: writeWorkbook(fileName, [dataSheet, optionSheet]) }
 }
 
 /**
@@ -316,6 +455,17 @@ export async function exportExcel(
     readonly dictionary: ExcelDictionarySnapshot
     /** `customExport` 时由功能包给的投影；其余情况忽略。 */
     readonly projectRow?: (row: Readonly<Record<string, unknown>>) => readonly SheetCell[]
+    /**
+     * `customImport` 时的模板列 —— **只用来算 `options`**，不改表头、不改行。
+     *
+     * 这是 `toExportSheetColumns(importSheetColumns)`：导出的 `required` / `options`
+     * **取自**模板列（按 `normalizedTitle` 匹配），匹配不到的用自己的。
+     * 用户的导出能直接看出这条的作用：`所属部门` / `人员角色` 的表头在模板列里
+     * 有对应项，于是这一列带上部门/角色下拉；而 `用户状态` 在模板里叫 `启用状态`
+     * （标题不同 → 匹配不到）→ **没有下拉**。实测 JVM 的导出 `_import_options`
+     * 正是 2 列（部门 + 角色），不是 3 列。
+     */
+    readonly templateColumns?: readonly TemplateColumn[]
   },
 ): Promise<ExcelFile> {
   const fileName = toExcelFileName(spec.fileName)
@@ -337,13 +487,46 @@ export async function exportExcel(
     }
     return plan.exportColumns.map((column) => exportCellOf(record, column, options.dictionary))
   })
-  const sheet: SheetSpec = {
-    name: spec.sheetName,
-    titles: plan.exportColumns.map((column) => headerTitle(column)),
-    rows,
-    widths: sheetWidthsOf(plan.exportColumns, rows),
-  }
-  return { fileName, bytes: writeWorkbook(fileName, [sheet]) }
+  const columns = options.templateColumns === undefined
+    ? plan.exportColumns.map((column) => planColumnToTemplate(column))
+    : withTemplateOptions(plan.exportColumns, options.templateColumns)
+  return writeSheetWorkbook(fileName, spec.sheetName, columns, rows)
+}
+
+/**
+ * 导出列 + 模板列的 `required` / `options`（`toExportSheetColumns` 的翻译）。
+ *
+ * 两条都按**规范化标题**匹配模板列，取不到才用 `exportColumns` 自己的
+ * （`required = importColumn?.required ?: column.required`）。
+ *
+ * 这一位很容易搞反，所以把判据写清楚：契约 `exportColumns[].required` **全是
+ * `false`**，而实测 JVM 的导出表头 `*` 前缀与模板**完全一致** ——
+ *
+ * ```
+ * *账号 *姓名 *联系方式 *性别 *身份证号 工号 *入职日期 *民族 *籍贯 现住址
+ * 用户状态 *所属部门 *人员角色 创建时间 备注
+ * ```
+ *
+ * 十列带 `*`，其余五列不带，而它们的差别恰好是「模板里有这一列吗」：
+ * `工号` / `详细地址` 在模板里 `required = false`；`现住址` / `用户状态` /
+ * `创建时间` / `备注` 在模板里**根本没有同名标题**（模板叫 `详细地址` / `启用状态`）。
+ * 所以 `*` 只能来自模板匹配 —— 用 `exportColumns` 自己的 `required` 会让 15 列
+ * 一个 `*` 都没有，角色/岗位的导出（R3.53/R3.54）也会一起变。
+ */
+function withTemplateOptions(
+  exportColumns: readonly PlanColumn[],
+  templateColumns: readonly TemplateColumn[],
+): readonly TemplateColumn[] {
+  const byTitle = new Map(templateColumns.map((column) => [normalizedTitle(column.title), column]))
+  return exportColumns.map((column) => {
+    const matched = byTitle.get(normalizedTitle(column.title))
+    return {
+      title: column.title,
+      required: matched?.required ?? column.required,
+      example: null,
+      options: matched?.options ?? column.options,
+    }
+  })
 }
 
 /**
@@ -409,6 +592,11 @@ function headerTitle(column: PlanColumn): string {
   return column.required ? `${REQUIRED_HEADER_PREFIX}${column.title}` : column.title
 }
 
+/** 同上，`TemplateColumn` 那一侧（两条分支的表头拼法必须是同一处）。 */
+function headerTitleOf(column: TemplateColumn): string {
+  return column.required ? `${REQUIRED_HEADER_PREFIX}${column.title}` : column.title
+}
+
 /**
  * 列宽：**按不带 `*` 的标题**算，与 Kotlin `calculateColumnWidth` 逐字对齐。
  *
@@ -437,6 +625,23 @@ function sheetWidthsOf(
  * `POST /import`：解析 + 校验 + 强转 + 落库。
  *
  * 判据顺序见文件头第二节。返回值是**受影响行数**（裸数字，不是信封里的对象）。
+ *
+ * ## `customImport` 与通用路径的三处差别
+ *
+ * | | 通用（`customImport = false`） | 自定义（`true`） |
+ * | --- | --- | --- |
+ * | 列 | 契约 `importColumns` | 功能包给的 `templateColumns`（标题/必填/下拉） |
+ * | 表头不匹配的文案 | `Excel 表头与当前实体不匹配` | `Excel 表头与当前导入模板不匹配` |
+ * | 0 数据行 | **回 0**，不写库 | 交给 `sink`（用户模型要抛 `1002003004 导入用户数据不能为空！`） |
+ *
+ * 第二行不是笔误：JVM 上这两句话分属两个实现
+ * （`CrudExcelCodec` 与 `CrudExcelRowReader`），实测同一个坏表头在
+ * `/system/role/import` 与 `/system/user/import` 上**报的不是同一句**。
+ *
+ * 第三行同源：`PersistentCrudExcelOperations.import` 在通用路径上先
+ * `codec.readEntities`（0 行 → `importRows(emptyList)` → 0）；而自定义路径把
+ * `readCrudExcelRows` 的结果直接交给 SPI，用户的 `importRows` 第一句就是
+ * 「行数为空 → 抛业务码」。
  */
 export async function importExcel(
   spec: ExcelSpec,
@@ -445,20 +650,26 @@ export async function importExcel(
     readonly updateSupport: boolean
     readonly dictionary: ExcelDictionarySnapshot
     readonly sink: ExcelRowSink
-    /** `customImport` 时的自定义模板（本轮不实现，留接口）。 */
-    readonly customColumns?: readonly PlanColumn[]
+    /**
+     * `customImport` 时的自定义模板列。给了它就走「自定义模板」那三条分支
+     * （见本函数的表），**不给**才按契约 `importColumns` 走通用路径。
+     */
+    readonly templateColumns?: readonly TemplateColumn[]
   },
 ): Promise<number> {
   if (options.bytes.length === 0) {
     throw new ExcelValidationError(EXCEL_EMPTY_MESSAGE)
   }
-  const columns = options.customColumns ?? spec.importColumns.map((column) => ({
-    column,
-    title: column.title,
-    required: column.required,
-    options: column.dictionaryCode === null ? [] : options.dictionary.labels(column.dictionaryCode),
-    description: column.description,
-  }))
+  const custom = options.templateColumns !== undefined
+  const columns: readonly PlanColumn[] = options.templateColumns === undefined
+    ? spec.importColumns.map((column) => ({
+      column,
+      title: column.title,
+      required: column.required,
+      options: column.dictionaryCode === null ? [] : options.dictionary.labels(column.dictionaryCode),
+      description: column.description,
+    }))
+    : options.templateColumns.map((column) => templateColumnToPlan(column))
   let content: SheetContent
   try {
     content = readWorkbookSheet(options.bytes)
@@ -466,13 +677,63 @@ export async function importExcel(
     // `readWorkbookSheet` 已经把「解析失败」统一成契约文案；这里只把它翻成 400。
     throw new ExcelValidationError(cause instanceof Error ? cause.message : EXCEL_EMPTY_MESSAGE)
   }
-  const parsed = readValidatedRows(content, columns, 'Excel 表头与当前实体不匹配')
+  const parsed = readValidatedRows(
+    content,
+    columns,
+    custom ? CUSTOM_IMPORT_MISMATCH_MESSAGE : 'Excel 表头与当前实体不匹配',
+  )
   const records = parsed.map((row) => convertRow(row.values, columns, options.dictionary))
-  if (records.length === 0) {
+  if (records.length === 0 && !custom) {
     // 空模板（没有数据行）→ 0，不写库。JVM 实测 `{"code":0,"data":0}`。
     return 0
   }
-  return await options.sink.insert(records, options.updateSupport)
+  // 行号与 `records` 同序（`parsed` 与 `records` 是一次 `map`，没有过滤）。
+  return await options.sink.insert(
+    records,
+    options.updateSupport,
+    parsed.map((row) => row.rowNumber),
+  )
+}
+
+/**
+ * 自定义模板的「表头不匹配」文案。
+ *
+ * 与通用路径那句**差四个字**（`当前导入模板` vs `当前实体`），而这是 JVM 的实测原话：
+ * `CrudExcelRowReader.readCrudExcelRows` 显式传 `"Excel 表头与当前导入模板不匹配"`，
+ * 通用那条在 `CrudExcelCodec` 里写的是 `"Excel 表头与当前实体不匹配"`。
+ * 别为了「统一文案」把这两句合成一句 —— 前端有按文案做的提示分支。
+ */
+export const CUSTOM_IMPORT_MISMATCH_MESSAGE = 'Excel 表头与当前导入模板不匹配'
+
+/**
+ * {@link TemplateColumn} → {@link PlanColumn}。
+ *
+ * 自定义模板的列**没有契约列**（`ExcelColumnSpec`）：`convertRow` 按
+ * `column.propertyName` 写键、按 `type` / `format` / `dictionaryCode` 强转，而自定义
+ * 模板的东西全在功能包里（键是哪个属性、要不要强转都由它的 `sink` 决定）。
+ *
+ * 所以这里造一个「文本列」：`propertyName` 就是**标题**（与 `readValidatedRows`
+ * 产出的键一致），`type = 'string'` / `format = null` / `dictionaryCode = null` ——
+ * 于是 `convertRow` 只做「按标题取值 + 原样透传」，字典归一等判据由功能包自己按
+ * 自己的顺序做（用户的顺序是 status → sex → dept → role → username…，
+ * **不是**按列序，那个顺序只有它自己知道）。
+ */
+function templateColumnToPlan(column: TemplateColumn): PlanColumn {
+  return {
+    column: {
+      propertyName: column.title,
+      title: column.title,
+      required: column.required,
+      type: 'string',
+      format: null,
+      dictionaryCode: null,
+      description: null,
+    },
+    title: column.title,
+    required: column.required,
+    options: column.options,
+    description: null,
+  }
 }
 
 /** 一行解析结果：`{ rowNumber, values: 标题 → 文本 }`。 */

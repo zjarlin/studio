@@ -8,6 +8,7 @@ import {
   writeCfb,
   excelTitleOf,
   readWorkbookSheet,
+  readWorkbookSheets,
   toExcelFileName,
   writeWorkbook,
   type SheetSpec,
@@ -106,6 +107,60 @@ describe('自往返：两种容器产出同一个 SheetContent', () => {
     ])
     const content = readWorkbookSheet(bytes)
     expect([...content.headers.values()]).toEqual(['A'])
+  })
+})
+
+describe('readWorkbookSheets：全部工作表 + 隐藏位（两种容器同一套判据）', () => {
+  /**
+   * 两张表：可见的数据表 + 隐藏的 `_import_options` 形状（无表头、值从第 1 行起）。
+   *
+   * 这个形状就是模板/导出的真实产物，见 `system-api` 的
+   * `writeSheetWorkbook()`：`_import_options` 没有标题行，所以读回来时
+   * `SheetContent` 会把第一行当成「表头」—— 那是读侧口径，不是写错了。
+   */
+  const TWO_SHEETS: readonly SheetSpec[] = [
+    { name: '数据', titles: ['*账号', '开启状态'], rows: [['a1', '开启']] },
+    { name: '_import_options', titles: [], rows: [['开启'], ['关闭']], hidden: true },
+  ]
+
+  for (const extension of ['.xls', '.xlsx'] as const) {
+    test(`${extension}：两张表按序返回，第二张 hidden`, () => {
+      const sheets = readWorkbookSheets(writeWorkbook(`a${extension}`, TWO_SHEETS))
+      expect(sheets.map((sheet) => [sheet.name, sheet.hidden])).toEqual([
+        ['数据', false],
+        ['_import_options', true],
+      ])
+      // 第一张：表头 + 一行数据（与 `readWorkbookSheet` 完全同形）。
+      expect([...sheets[0]?.content.headers.values() ?? []]).toEqual(['*账号', '开启状态'])
+      expect(sheets[0]?.content.rows.map((row) => [...row.values.values()]))
+        .toEqual([['a1', '开启']])
+    })
+
+    test(`${extension}：没有表头行的表，值从「表头」位开始（读侧口径）`, () => {
+      const sheets = readWorkbookSheets(writeWorkbook(`a${extension}`, TWO_SHEETS))
+      const options = sheets[1]?.content
+      // `titles: []` → 第一条数据落在 rowIndex 0 → 读侧当表头。
+      expect([...options?.headers.values() ?? []]).toEqual(['开启'])
+      expect(options?.rows.map((row) => [...row.values.values()])).toEqual([['关闭']])
+    })
+  }
+
+  test('单张表时也只回一张（不是「回两张、第二张空」）', () => {
+    const sheets = readWorkbookSheets(writeWorkbook('a.xls', [
+      { name: 'only', titles: ['A'], rows: [['1']] },
+    ]))
+    expect(sheets.map((sheet) => sheet.name)).toEqual(['only'])
+  })
+
+  test('错误：0 字节 / 非 Excel 也走同一文案', () => {
+    expect(() => readWorkbookSheets(new Uint8Array(0))).toThrow(EXCEL_EMPTY_MESSAGE)
+    expect(() => readWorkbookSheets(new TextEncoder().encode('nil')))
+      .toThrow(EXCEL_PARSE_MESSAGE)
+  })
+
+  test('OLE2 里没有 Workbook 流 → `Excel 文件没有工作表`', () => {
+    const bytes = writeCfb([{ name: 'WordDocument', data: new Uint8Array([1, 2, 3, 4]) }])
+    expect(() => readWorkbookSheets(bytes)).toThrow(EXCEL_NO_SHEET_MESSAGE)
   })
 })
 

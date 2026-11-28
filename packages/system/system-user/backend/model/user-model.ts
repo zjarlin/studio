@@ -311,6 +311,21 @@ export const USER_BUSINESS_CODE = {
   NOT_EXISTS: 1002003003,
   /** `用户密码校验失败` */
   PASSWORD_FAILED: 1002003005,
+  /**
+   * `导入用户数据不能为空！`（`USER_IMPORT_LIST_IS_EMPTY`）。
+   *
+   * 只有 Excel 导入的第 1 步会抛它：模板一行数据都没有时**不是**回 0，
+   * 而是回这个业务码 —— 与岗位/角色那两个通用路径相反（那两个回 `data: 0`）。
+   */
+  IMPORT_LIST_IS_EMPTY: 1002003004,
+  /**
+   * `初始密码不能为空`（`USER_IMPORT_INIT_PASSWORD`）。
+   *
+   * `system.user.init-password` 这条配置缺失或全空白时抛。实测真库里有
+   * `123456`（`infra_config.value`），所以正常路径走不到；但把它漏掉会让
+   * 「配置被删了」表现成 `密码不能为空`（另一句话、另一个码），排查时先怀疑导入文件。
+   */
+  IMPORT_INIT_PASSWORD: 1002003009,
 } as const
 
 /** `UserConstants.ENABLED_STATUS`。 */
@@ -329,3 +344,17 @@ export const PROTECTED_ADMIN_USERNAME = 'admin'
 /** `common_status` 与 `system_user_sex` 两个字典码。 */
 export const COMMON_STATUS_DICT = 'common_status'
 export const USER_SEX_DICT = 'system_user_sex'
+
+/**
+ * `UserConstants.ADMIN_USER_TYPE` = 2。
+ *
+ * 用户在 JVM 上有三个取值（真库分布：`1` 211 行、`2` 4 行、`9` 2 行），
+ * `2` 是「后台管理员」—— 登录、注册、短信登录三处都写它。Excel 导入**应当**也写它，
+ * 但 `SystemUserExcelImpl.toImportedSystemUser` 没写，于是
+ * `user_type INTEGER NOT NULL` 直接炸成 500（台账记「JVM 已知缺陷」）。
+ * 本实现的导入按**意图**补 2，不复刻那个 500。
+ */
+export const ADMIN_USER_TYPE = 2
+
+/** `UserConstants.USER_INITIAL_PASSWORD_KEY`：初始密码那条系统参数的键。 */
+export const USER_INITIAL_PASSWORD_KEY = 'system.user.init-password'

@@ -1,7 +1,7 @@
 /**
  * `/system/user` 的旧协议路由。
  *
- * 十四个 CRUD 端点 + 三个 Excel 预留端点：
+ * 十四个 CRUD 端点 + 三个 Excel 端点：
  *
  * | 端点 | 方法 | 服务 |
  * | --- | --- | --- |
@@ -12,7 +12,7 @@
  * | `create` / `upsert` | POST | `UserWriteService` |
  * | `update` / `update-password` / `update-status` | PUT | `UserWriteService` |
  * | `delete` / `delete-list` | DELETE | `UserWriteService` |
- * | `export-excel` / `get-import-template` / `import` | GET / GET / POST | **预留**（404） |
+ * | `export-excel` / `get-import-template` / `import` | GET / GET / POST | `UserExcelService` |
  *
  * ## 为什么只有两个 SIMPLE_LIST 别名
  *
@@ -40,19 +40,29 @@
  * /system/user/list-by-condition  405|-        200|401  405|-      405|-
  * /system/user/update-password    405|-        405|-    200|401    405|-
  * /system/user/update-status      405|-        405|-    200|401    405|-
- * /system/user/export-excel       200|401      ...
- * /system/user/get-import-template 200|401     ...
- * /system/user/import             405|-        200|401  ...
+ * /system/user/export-excel       200|401      405|-    405|-      405|-
+ * /system/user/get-import-template 200|401     405|-    405|-      405|-
+ * /system/user/import             405|-        200|401  405|-      405|-
  * ```
  *
  * 这张表由宿主 `backend-ts/tests/contracts/anonymous-matrix.test.ts` 逐格回放。
  *
- * ## 三条 Excel 端点：注册但不实现
+ * ## 三条 Excel 端点：现在是真实现
  *
  * `export-excel` / `get-import-template` / `import` 在 JVM 上是**存在**的
  * （`SystemUserController` 同时实现 `CrudController` 与 `ExcelController`），
- * 匿名探测回 401 而不是 404，所以它们必须进路由表；实现要落 POI 那一层的导入导出，属于独立一轮工作。它们走 `reserved`
- * （`NOT_HANDLED` → 404 `请求地址不存在`），台账已记账。
+ * 匿名探测回 401 而不是 404，所以它们必须进路由表。
+ *
+ * 它们**曾经**是 `reserved`（`NOT_HANDLED` → 404 `请求地址不存在`）。现在是真实现
+ * （{@link UserExcelService}）：`mergeRoutes` 的判据是「已实现的端点不能再列进
+ * `reserved`」，两边同时改才不留清单。
+ *
+ * ## 用户是全仓第一个 `customImport = true` 的模型
+ *
+ * 于是三条端点的**列来源**与角色/岗位不同：模板的 13 列来自功能包
+ * （`SYSTEM_USER_IMPORT_COLUMNS`），而契约的 `importColumns` 只用来算导出的
+ * `required` / `options`。语义在 `system-api/backend/excel/operations.ts` 的
+ * `templateColumns` 分支里，这里只做协议翻译。
  *
  * ## 写侧的请求体通道与部门 / 角色一致
  *
@@ -67,6 +77,9 @@
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import {
   crudRouteSpecs,
+  excelExportConditionsOf,
+  excelFileResponse,
+  excelUploadOf,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
@@ -74,6 +87,7 @@ import {
   legacySingleParameter,
   queryDateTimeRange,
   requireLegacyPrincipal,
+  withExcelValidation,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { visitTenantIdOf } from '@zjarlin/platform-http/shared'
@@ -90,6 +104,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { UserPageQuery } from '../service/user-read.ts'
 import { UserReadService } from '../service/user-read.ts'
 import { UserWriteService } from '../service/user-write.ts'
+import { UserExcelService } from '../user-excel.ts'
 
 /** `/system/user`，与 Kotlin `SystemUserController.routeKey` 逐字一致。 */
 const USER_ROUTE_KEY = '/system/user'
@@ -125,6 +140,23 @@ export class UserController extends ApiController {
   constructor(
     @inject(UserReadService) private readonly read: UserReadService,
     @inject(UserWriteService) private readonly write: UserWriteService,
+    /**
+     * Excel 三端点。
+     *
+     * **必需注入**，不是可选 —— 与 `RoleController` 的第三位同一个写法。
+     *
+     * 这里曾经写成 `@unmanaged() excel?: UserExcelService`（为了「单元用例不必造
+     * 真库与契约」），而那是一个**装配级缺陷**：`@unmanaged()` 的语义是
+     * 「容器不为这一位注入」，于是容器里的 `UserExcelService` 永远递不进来 ——
+     * `RoleController` 好端端地能导出，而 `/system/user/export-excel` 每条都是
+     * 500「服务器内部错误」（`requireExcel()` 抛的错被 `normalizeError` 归一）。
+     * 症状与「服务没实现」一模一样，只有打真应用才看得见。
+     *
+     * 单元用例要「没装配」那一支时显式传 `undefined`（见
+     * `user-route.test.ts` 的「未装配」用例），把可选性留在**调用方**而不是
+     * 交给容器 —— 容器里没有「缺一个」的正当情形。
+     */
+    @inject(UserExcelService) private readonly excel: UserExcelService,
   ) {
     super()
     this.routeApp = this.defineRoutes()
@@ -232,8 +264,49 @@ export class UserController extends ApiController {
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }),
-      userExcelReserved(),
+        })
+        // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
+        // 请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
+        //
+        // 语义在平台层（`system-api/backend/excel/`），本文件的三个 handler 与
+        // `/system/role` / `/system/post` 的同名端点逐字同形：判据只有一份。
+        .get(
+          '/export-excel',
+          async ({ request, context }) => {
+            requireLegacyPrincipal(context)
+            const file = await requireExcel(this.excel).export(
+              excelExportConditionsOf(searchParamsOf(request)),
+              visitTenantIdOf(context),
+            )
+            return excelFileResponse(file)
+          },
+          { detail: { rawResponse: true } },
+        )
+        .get(
+          '/get-import-template',
+          async ({ context }) => {
+            requireLegacyPrincipal(context)
+            return excelFileResponse(
+              await requireExcel(this.excel).importTemplate(visitTenantIdOf(context)),
+            )
+          },
+          { detail: { rawResponse: true } },
+        )
+        .post(
+          '/import',
+          async ({ rawBytes, request, context }) => {
+            requireLegacyPrincipal(context)
+            // 6 步上传判据（两条布尔通道 + 10MB + 缺 `file` part）在平台层；
+            // 用户与角色/岗位逐字相同。
+            const upload = excelUploadOf(rawBytes, request)
+            // `ExcelValidationError` → 400：不翻的话「表头不匹配 / 缺必填 /
+            // 强转失败 / 解析失败」会一路冒成 `500 服务器内部错误`，而 JVM 是 400。
+            return await withExcelValidation(
+              () => requireExcel(this.excel).import(upload.bytes, upload.updateSupport, context),
+            )
+          },
+          { detail: { rawBody: true } },
+        ),
     )
   }
 }
@@ -243,12 +316,22 @@ export class UserController extends ApiController {
  *
  * 与岗位 / 角色相同、与部门不同：部门三个路径在 JVM 上四个方法全 404（没有
  * `ExcelController`），用户与岗位则有 —— 匿名矩阵里这三条必须是 `200|401`。
+ *
+ * 这三条**曾经**叫 `userExcelReserved()`（`NOT_HANDLED` → 404 `请求地址不存在`），
+ * 现在是真实现：`mergeRoutes` 的判据是「已实现的端点不能再列进 `reserved`」，
+ * 两边同时改才不留清单。
  */
-function userExcelReserved(): readonly LegacyRouteSpec[] {
-  return crudRouteSpecs(USER_ROUTE_KEY, {
-    operations: [],
-    excel: { exportEnabled: true, importEnabled: true },
-  })
+export const USER_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = crudRouteSpecs(USER_ROUTE_KEY, {
+  operations: [],
+  excel: { exportEnabled: true, importEnabled: true },
+})
+
+/** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
+function requireExcel(excel: UserExcelService | undefined): UserExcelService {
+  if (excel === undefined) {
+    throw new Error('用户 Excel 能力未装配：请在 UserController 传入 UserExcelService')
+  }
+  return excel
 }
 
 function searchParamsOf(request: Request): URLSearchParams {

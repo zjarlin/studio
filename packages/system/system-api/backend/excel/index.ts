@@ -46,7 +46,7 @@ export {
 } from './bytes.ts'
 export { readCfb, workbookStreamOf, writeCfb, type CfbStream } from './cfb.ts'
 export { crc32, readZip, writeZip, zipEntryOf, type ZipEntry } from './zip.ts'
-export { cellReferenceOf, columnNameOf, readXlsx, writeXlsx } from './xlsx.ts'
+export { cellReferenceOf, columnNameOf, readXlsx, readXlsxSheets, writeXlsx } from './xlsx.ts'
 export {
   childOf,
   childrenOf,
@@ -57,7 +57,7 @@ export {
   parseXml,
   type XmlElement,
 } from './xml.ts'
-export { looksLikeBiff, readBiffSheet, sanitizeSheetName, writeBiffStream } from './biff.ts'
+export { looksLikeBiff, readBiffSheet, readBiffSheets, sanitizeSheetName, writeBiffStream } from './biff.ts'
 export {
   columnWidthsOf,
   displayWidthOf,
@@ -67,12 +67,14 @@ export {
   type SheetContent,
   type SheetRow,
   type SheetSpec,
+  type WorkbookSheet,
 } from './sheet.ts'
 export {
   EXCEL_EMPTY_MESSAGE,
   EXCEL_NO_SHEET_MESSAGE,
   EXCEL_PARSE_MESSAGE,
   readWorkbookSheet,
+  readWorkbookSheets,
   writeWorkbook,
 } from './workbook.ts'
 export {
@@ -95,15 +97,18 @@ export {
 export {
   convertRow,
   convertValue,
+  CUSTOM_IMPORT_MISMATCH_MESSAGE,
   dateTimeTextOf,
   ExcelDictionarySnapshot,
   ExcelValidationError,
   exportCellOf,
   exportExcel,
+  IMPORT_OPTIONS_SHEET,
   importExcel,
   importTemplate,
   mergeByTitle as mergePlanColumnsByTitle,
   normalizedTitle,
+  planColumnToTemplate,
   planOf,
   readValidatedRows,
   templateWidthsOf,
@@ -114,4 +119,5 @@ export {
   type ExcelRowSink,
   type ExcelRowSource,
   type PlanColumn,
+  type TemplateColumn,
 } from './operations.ts'

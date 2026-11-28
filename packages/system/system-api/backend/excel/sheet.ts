@@ -35,6 +35,21 @@ export interface SheetContent {
   readonly rows: readonly SheetRow[]
 }
 
+/**
+ * 一张工作表：名字 + 可见性 + 内容（`readWorkbookSheets` 的产物）。
+ *
+ * 为什么单独一个类型而不是「给 `SheetContent` 加字段」：读侧**第一张**表的
+ * 那个入口（`readWorkbookSheet`）是导入判据用的，它不该知道「名字」与
+ * 「隐藏」—— 那两件事只对「翻一整个工作簿」的调用方有意义（模板的
+ * `_import_options` 断言、导出形状核对）。
+ */
+export interface WorkbookSheet {
+  readonly name: string
+  /** `true` = hidden 或 very-very hidden（BIFF8 `hsState` / OOXML `state`）。 */
+  readonly hidden: boolean
+  readonly content: SheetContent
+}
+
 /** 写侧：一个单元格的值。`null` 与 `undefined` 都写成空单元格。 */
 export type SheetCell = string | number | boolean | null | undefined
 
@@ -46,6 +61,18 @@ export interface SheetSpec {
   readonly rows: readonly (readonly SheetCell[])[]
   /** 列宽（字符数）；缺省按表头与内容的显示宽度算（见 `columnWidthsOf`）。 */
   readonly widths?: readonly number[]
+  /**
+   * 隐藏这张表（BIFF8 `BOUNDSHEET.grbit` 低字节 = 1 / OOXML `state="hidden"`）。
+   *
+   * 只有一个用它的地方：模板与导出附带的 `_import_options` —— 那是给
+   * `DV`（数据校验 + named range）读的下拉源，人看不见。POI 侧是
+   * `workbook.setSheetHidden(getSheetIndex(sheet), true)`。
+   *
+   * 不复刻「very hidden」（`grbit = 2`）：POI 的 `setSheetHidden(…, true)` 写的
+   * 就是 1，两者在 Excel 的「取消隐藏」菜单里差别只在 extreme（那一档连菜单项
+   * 都没有）。实测 JVM 的 `_import_options` 是 `grbit = 0x0001`。
+   */
+  readonly hidden?: boolean
   /**
    * 表头行之外**不写**任何样式。
    *

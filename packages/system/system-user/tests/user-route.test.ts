@@ -5,10 +5,12 @@ import {
   type PlatformErrorKind,
 } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { isRawRouteResponse, type RouteApp } from '@zjarlin/platform-http/backend'
 import { UserController } from '../backend/controller/user-controller.ts'
 import { UserReadService } from '../backend/service/user-read.ts'
 import { UserWriteService } from '../backend/service/user-write.ts'
+import type { UserExcelService } from '../backend/user-excel.ts'
+import type { ExcelFile } from '@zjarlin/system-api/backend'
 
 /**
  * `/system/user` 的 REST 契约（端点集合 + 参数解析次序 + 请求体通道 + 鉴权兜底）。
@@ -49,6 +51,9 @@ interface Calls {
   readonly updateStatus: unknown[]
   readonly remove: string[]
   readonly deleteList: (readonly string[])[]
+  readonly exportConditions: { conditions: unknown; tenant: number | null }[]
+  readonly importTemplate: (number | null)[]
+  readonly importUpload: { bytes: number; updateSupport: boolean }[]
 }
 
 function recording() {
@@ -56,6 +61,7 @@ function recording() {
     simpleList: [], page: [], one: [], listByCondition: [],
     create: [], upsert: [], update: [], updatePassword: [], updateStatus: [],
     remove: [], deleteList: [],
+    exportConditions: [], importTemplate: [], importUpload: [],
   }
   const read = {
     async findSimpleList(tenant: number | null) {
@@ -105,9 +111,24 @@ function recording() {
       return true
     },
   }
+  const excel = {
+    async export(conditions: unknown, tenant: number | null) {
+      calls.exportConditions.push({ conditions, tenant })
+      return excelFileOf('用户数据.xls')
+    },
+    async importTemplate(tenant: number | null) {
+      calls.importTemplate.push(tenant)
+      return excelFileOf('用户导入模板.xls')
+    },
+    async import(bytes: Uint8Array, updateSupport: boolean) {
+      calls.importUpload.push({ bytes: bytes.length, updateSupport })
+      return 3
+    },
+  }
   const app = new UserController(
     read as unknown as UserReadService,
     write as unknown as UserWriteService,
+    excel as unknown as UserExcelService,
   ).routeApp
   return { calls, app }
 }
@@ -143,6 +164,12 @@ async function call<C extends HttpContext>(
   })
 }
 
+/** 一个假的 Excel 产物（只关心文件名与字节数）。 */
+function excelFileOf(fileName: string): ExcelFile {
+  // 三个字节不够当 xlsx 报头（`writeWorkbook` 会补），但这条用例只断言响应头。
+  return { fileName, bytes: new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) }
+}
+
 /** `app.routes` 反查出来的端点表（`METHOD path`，排序后比）。 */
 function routesOf(app: RouteApp<HttpContext>): string[] {
   return [...app.routes].map((route) => `${route.method} ${route.path}`).sort()
@@ -161,7 +188,7 @@ async function expectValidation(pending: Promise<unknown>, message: string): Pro
 }
 
 describe('/system/user 的端点表', () => {
-  test('14 个 CRUD 端点 + 3 个 Excel 预留，**只有两个** SIMPLE_LIST 别名', () => {
+  test('14 个 CRUD 端点 + 3 个 Excel 端点，**只有两个** SIMPLE_LIST 别名', () => {
     const { app } = recording()
     expect(routesOf(app)).toEqual([
       'DELETE /system/user/delete',
@@ -190,11 +217,58 @@ describe('/system/user 的端点表', () => {
     expect(await call(app, '/system/user/list-by-condition')).toBe(NOT_HANDLED)
   })
 
-  test('Excel 三条是预留（NOT_HANDLED → 404），不是空实现', async () => {
+  test('Excel 两条 GET 是真实现（二进制响应，不套信封）', async () => {
+    const { calls, app } = recording()
+    const exported = await call(app, '/system/user/export-excel', { query: 'username=zm' })
+    expect(isRawRouteResponse(exported)).toBe(true)
+    const response = (exported as { response: Response }).response
+    expect(response.headers.get('content-type')).toBe('application/vnd.ms-excel')
+    // 中文文件名走 RFC 5987 的百分号转义。
+    expect(response.headers.get('content-disposition'))
+      .toBe("attachment; filename*=UTF-8''%E7%94%A8%E6%88%B7%E6%95%B0%E6%8D%AE.xls")
+    const template = await call(app, '/system/user/get-import-template')
+    expect(isRawRouteResponse(template)).toBe(true)
+    expect((template as { response: Response }).response.headers.get('content-disposition'))
+      .toBe("attachment; filename*=UTF-8''%E7%94%A8%E6%88%B7%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF.xls")
+    // 导出条件是**全量透传**：`username` 原样进服务，租户来自上下文。
+    expect(calls.exportConditions).toEqual([{ conditions: { username: ['zm'] }, tenant: 2002 }])
+    expect(calls.importTemplate).toEqual([2002])
+  })
+
+  test('`POST /import` 的装配缺失排在**上传判据之后**（先撞 6 步，不是 404）', async () => {
     const { app } = recording()
-    expect(await call(app, '/system/user/export-excel')).toBe(NOT_HANDLED)
-    expect(await call(app, '/system/user/get-import-template')).toBe(NOT_HANDLED)
-    expect(await call(app, '/system/user/import', { method: 'POST' })).toBe(NOT_HANDLED)
+    // 与 `roleRouteApp(excel?)` 同一手法：没 multipart 时先撞那一步。
+    await expectValidation(
+      call(app, '/system/user/import', { method: 'POST', rawBody: 'x', contentType: 'text/plain' }),
+      '请求体缺失、格式错误或 Content-Type 不受支持',
+    )
+  })
+
+  test('没装配 Excel 服务时三条路由仍在表里，调用即抛（不是 404）', async () => {
+    const read = {
+      async findSimpleList() { return [] },
+      async findPage() { return { list: [], total: '0' } },
+      async findOne() { return null },
+      async findListByCondition() { return [] },
+    }
+    const write = {}
+    // 显式传 `undefined` 造出「未装配」这一支：容器里第三位是**必需注入**
+    // （`@inject(UserExcelService)`），所以「缺装配」只可能是宿主漏了这个包 ——
+    // 那种情形在真应用上是启动期错，这里用构造参数钉住抛错文案。
+    const app = new UserController(
+      read as unknown as UserReadService,
+      write as unknown as UserWriteService,
+      undefined as unknown as UserExcelService,
+    ).routeApp
+    for (const path of ['/system/user/export-excel', '/system/user/get-import-template']) {
+      let thrown: unknown = null
+      try {
+        await call(app, path)
+      } catch (error) {
+        thrown = error
+      }
+      expect((thrown as Error | null)?.message).toContain('未装配')
+    }
   })
 })
 

@@ -130,7 +130,10 @@ CREATE TABLE system_user_post (
 CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
   value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
-  creator INTEGER, updater INTEGER
+  creator INTEGER, updater INTEGER,
+  -- 两列只有 Excel 那条路用（按 status = 1 过滤 + sort asc, id asc 排序）。
+  -- 读侧走的是另一套（静态目录 ∪ deleted = 0），所以两列留成可空。
+  sort INTEGER, status INTEGER
 );
 CREATE TABLE system_area (
   id INTEGER PRIMARY KEY, name TEXT, type INTEGER NOT NULL, parent_id INTEGER,
@@ -142,8 +145,17 @@ CREATE TABLE system_dict_type (
 CREATE TABLE system_menu (
   id INTEGER PRIMARY KEY, creator INTEGER, updater INTEGER
 );
+CREATE TABLE lowcode_runtime_contract (
+  contract_key TEXT PRIMARY KEY,
+  target_module TEXT NOT NULL,
+  route_config TEXT,
+  contract_config TEXT
+);
 CREATE TABLE infra_config (
-  id INTEGER PRIMARY KEY, creator INTEGER, updater INTEGER
+  id INTEGER PRIMARY KEY, creator INTEGER, updater INTEGER,
+  -- SystemConfig 的三列（key 落库是 config_key，本仓唯一的列名例外）。
+  -- 两列可空：insertReferenceRows() 只灌 id（反向引用检查用）。
+  config_key TEXT, value TEXT
 );
 `
 
@@ -340,16 +352,35 @@ export async function insertUserPost(db: Db, userId: number, postId: number): Pr
 /** 字典行（`common_status` 的 0/1 与 `system_user_sex` 的 1；`2=女` 走静态目录）。 */
 export async function insertDictionaries(db: Db): Promise<void> {
   await query(db,
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [8100000000000, 'common_status', '关闭', '0'],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status) VALUES (?, ?, ?, ?, 0, ?, ?)',
+    [8100000000000, 'common_status', '关闭', '0', 2, 1],
   )
   await query(db,
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [8100000000001, 'common_status', '开启', '1'],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status) VALUES (?, ?, ?, ?, 0, ?, ?)',
+    [8100000000001, 'common_status', '开启', '1', 1, 1],
   )
   await query(db,
-    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted) VALUES (?, ?, ?, ?, 0)',
-    [8100000000002, 'system_user_sex', '男', '1'],
+    'INSERT INTO system_dict_data (id, dict_type, label, value, deleted, sort, status) VALUES (?, ?, ?, ?, 0, ?, ?)',
+    // 真库这一行的 `status` 是 **0**（停用），所以 Excel 那条路（过滤 `status = 1`）
+    // 看不到它 —— 于是模板里「性别」**没有下拉**、导出里 `sex = '1'` 翻不成「男」。
+    // 这是 JVM 的既成行为（`CrudExcelDictionaryImpl`），不是夹具的疏漏。
+    [8100000000002, 'system_user_sex', '男', '1', 1, 0],
+  )
+}
+
+/**
+ * 一行 `infra_config`（`system.user.init-password` 那条系统参数）。
+ *
+ * 只有 Excel 导入用它：`SystemUserExcelImpl.import` 的第一句就是读它，
+ * 空 → 业务码 `1002003009 初始密码不能为空`。真库（`wt_user_probe`）里是 `123456`。
+ */
+export async function insertConfig(
+  db: Db,
+  row: { readonly id: number; readonly key: string; readonly value: string },
+): Promise<void> {
+  await query(db,
+    'INSERT INTO infra_config (id, config_key, value) VALUES (?, ?, ?)',
+    [row.id, row.key, row.value],
   )
 }
 
@@ -394,6 +425,8 @@ export async function insertArea(
 export async function seedUserDatabase(db: Db): Promise<void> {
   await insertDictionaries(db)
   await insertReferenceRows(db)
+  // 初始密码那条系统参数（Excel 导入要用）。真库值是 `123456`。
+  await insertConfig(db, { id: 9000000000001, key: 'system.user.init-password', value: '123456' })
 
   // 部门：101 → 103/104/105 的那棵树（与真库一致，`101.parent_id = 100`）。
   await insertDept(db, { id: 100, name: '深圳总公司', parentId: 0, sort: 0, status: 1, leafFlag: false })

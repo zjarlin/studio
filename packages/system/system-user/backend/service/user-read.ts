@@ -177,11 +177,52 @@ const USER_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', directio
  */
 const USER_ORDER_BY_ID_ASC: readonly QueryOrder[] = [{ property: 'id', direction: 'asc' }]
 
+/**
+ * 契约 `MODEL:systemUser.queryFields` 的 19 项，顺序即**错误优先级**。
+ *
+ * 顺序不是「看起来整齐」：`buildParameterCondition` 按 `queryFields` 的顺序遍历，
+ * 两个参数都非法时先出现的那个先报错。契约里的顺序是**字母序**
+ * （`avatar` → `currentAreaId` → `detailAddress` → … → `workNo`），
+ * 于是 `?username=1×&workNo=abc` 报的是 `userType`… 这类顺序只能照抄。
+ *
+ * 三处容易写错：
+ *
+ * - `currentAreaId` 的 `errorName` 是 **`id`** 不是 `currentAreaId`：
+ *   实测 `?currentAreaId=abc` 回 `请求参数 id 格式错误` —— 它是 `@IdView` 属性，
+ *   Jimmer 的 `convertTo` 报的是**目标主键名**；
+ * - `entryDate` 是 `localdate`（只认纯日期 / ISO），`loginDate` 是 `datetime`
+ *   （认 `yyyy-MM-dd HH:mm:ss` 与 ISO）。两者不能混：
+ *   `?entryDate=2024-01-01 00:00:00` 在 JVM 上是 400；
+ * - `detailAddress` / `idCard` / `mobile` / `nation` / `nativePlace` / `nickname` /
+ *   `realname` / `username` / `workNo` 是 **`like`**；其余字符串是 `text`（EQ）。
+ */
+const USER_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'avatar', property: 'avatar', kind: 'text', errorName: 'avatar' },
+  { parameter: 'currentAreaId', property: 'currentAreaId', kind: 'long', errorName: 'id' },
+  { parameter: 'detailAddress', property: 'detailAddress', kind: 'like', errorName: 'detailAddress' },
+  { parameter: 'email', property: 'email', kind: 'text', errorName: 'email' },
+  { parameter: 'entryDate', property: 'entryDate', kind: 'localdate', errorName: 'entryDate' },
+  { parameter: 'idCard', property: 'idCard', kind: 'like', errorName: 'idCard' },
+  { parameter: 'loginDate', property: 'loginDate', kind: 'datetime', errorName: 'loginDate' },
+  { parameter: 'loginIp', property: 'loginIp', kind: 'text', errorName: 'loginIp' },
+  { parameter: 'mobile', property: 'mobile', kind: 'like', errorName: 'mobile' },
+  { parameter: 'nation', property: 'nation', kind: 'like', errorName: 'nation' },
+  { parameter: 'nativePlace', property: 'nativePlace', kind: 'like', errorName: 'nativePlace' },
+  { parameter: 'nickname', property: 'nickname', kind: 'like', errorName: 'nickname' },
+  { parameter: 'realname', property: 'realname', kind: 'like', errorName: 'realname' },
+  { parameter: 'remark', property: 'remark', kind: 'text', errorName: 'remark' },
+  { parameter: 'sex', property: 'sex', kind: 'text', errorName: 'sex' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
+  { parameter: 'userType', property: 'userType', kind: 'int', errorName: 'userType' },
+  { parameter: 'username', property: 'username', kind: 'like', errorName: 'username' },
+  { parameter: 'workNo', property: 'workNo', kind: 'like', errorName: 'workNo' },
+]
+
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
 const NO_LIMIT = 2147483647
 
 /** 一行 `system_users`（`db.queries()` 的返回形状：属性名，不是列名）。 */
-interface UserRow {
+export interface UserRow {
   readonly id: unknown
   readonly createTime: unknown
   readonly updateTime: unknown
@@ -672,6 +713,43 @@ export class UserReadService {
       return port.list({ filters, orders })
     }
     return port.range({ filters, orders, limit: page.limit, offset: page.offset ?? 0 })
+  }
+
+  /**
+   * `GET /system/user/export-excel` 的行来源（通用 `page(1, -1, conditions)`）。
+   *
+   * ## 为什么不是 `findPage`
+   *
+   * Kotlin 的 `SystemUserExcelImpl.load` 第一句是
+   * `query.page(1, -1, conditions).list` —— 那是
+   * `PersistentCrudOperations.page`，判据来自契约 `queryFields`（19 项），
+   * 而 {@link findPage} 是 `UserServiceImpl.findPage` 的翻译（四组手写条件 +
+   * `username`/`mobile` 的 ilike + `deptId` 整棵子树 + `roleId`）。
+   * 两条**不是同一条查询**，实测差异：
+   *
+   * | 参数 | 这个端点（契约 `queryFields`） | `/page`（`findPage`） |
+   * | --- | --- | --- |
+   * | `username` | `LIKE`（任意位置） | ilike + **trim** |
+   * | `sex` / `remark` / `email` / `avatar` / `loginIp` | **EQ** | 不认 |
+   * | `detailAddress` / `idCard` / `nation` / `nativePlace` / `nickname` / `realname` / `workNo` | `LIKE` | 不认 |
+   * | `entryDate` / `loginDate` / `currentAreaId` / `userType` | 认 | 不认 |
+   * | `createTime` | 不认 | **认**（区间） |
+   * | `deptId` / `roleId` | 不认 | 认 |
+   * | 排序 | `id DESC`（`defaultOrders` 空 → 兜底） | `id DESC` |
+   *
+   * 实测两端点：`?sex=9` 在导出上回 3 行（`zi001` / `zord01` / `zx13`）、
+   * `?username=zm` 回 2 行（`zm002` / `zm001`）；`?deptId=101` 在导出上**回全表**
+   * （不是过滤后 13 行）。
+   *
+   * 租户条件照挂（`withTenant`）：`PersistentCrudOperations.page` 里也有
+   * `where(table.tenantCondition())`。
+   */
+  async findExportRows(
+    conditions: Readonly<Record<string, readonly string[]>> = {},
+    visitTenantId: number | null = null,
+  ): Promise<readonly UserRow[]> {
+    const filters = withTenant(parameterFilters(conditions, USER_QUERY_FIELDS), visitTenantId)
+    return await this.userRows(filters, USER_ORDER_BY_ID_DESC)
   }
 
   /**

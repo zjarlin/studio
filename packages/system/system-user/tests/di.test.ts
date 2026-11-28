@@ -16,8 +16,12 @@ import {
   RoleExcelService,
   RoleReadService,
   RoleWriteService,
+  UserExcelService,
   UserPreferenceService,
+  UserReadService,
+  UserWriteService,
 } from '../backend/index.ts'
+import { AUTH_PASSWORD_PORT } from '@zjarlin/system-auth/backend'
 
 /**
  * `system/user` 的 **DI 装配**测试。
@@ -51,6 +55,21 @@ import {
  * 4. 可选构造参数都标了 `@unmanaged()`：这两条一旦少标，桥接构造期就抛，
  *    所以「能 `get` 到」本身就是判据。
  */
+
+/**
+ * 假的口令端口：`PasswordVerifier & PasswordHasher` 两位（`verify` + `hash`）。
+ *
+ * 用假的而不是 `Bun.password`：这一份用例只验装配，摘要算法是 `system-auth`
+ * 的事，而 bcrypt 会让本文件慢 200ms 且断言不出任何东西。
+ */
+const FAKE_PASSWORD_PORT = {
+  async hash(raw: string): Promise<string> {
+    return `hashed:${raw}`
+  },
+  async verify(raw: string, encoded: string): Promise<boolean> {
+    return encoded === `hashed:${raw}`
+  },
+}
 
 const opened: TestDatabase[] = []
 
@@ -115,11 +134,14 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, handle.db)
   root.di.bindInstance(MENU_CATALOG_LOCK, new DatabaseMenuCatalogLock(handle.db))
+  // `UserWriteService` / `UserExcelService` 都要口令摘要能力。用一个**不碰 bcrypt**
+  // 的假实现：这一份用例只验装配，摘要算法是 `system-auth` 的事。
+  root.di.bindInstance(AUTH_PASSWORD_PORT, FAKE_PASSWORD_PORT)
   return { root, db: handle.db }
 }
 
 describe('/system/user 的 DI 装配', () => {
-  test('十一个服务都由 @Single() 登记，能 get 到且是单例', async () => {
+  test('十四个服务都由 @Single() 登记，能 get 到且是单例', async () => {
     const { root } = await harness()
 
     // 每个类都以**自身**为 token 登记（与 Koin `@Single` 的默认行为一致）。
@@ -134,10 +156,13 @@ describe('/system/user 的 DI 装配', () => {
     expect(root.di.get(DeptTreeWriteService)).toBeInstanceOf(DeptTreeWriteService)
     expect(root.di.get(RoleWriteService)).toBeInstanceOf(RoleWriteService)
     expect(root.di.get(MenuCatalogService)).toBeInstanceOf(MenuCatalogService)
-    // Excel 能力的十一个服务：`@Single()` + `@inject(GRM_DB)` + `@inject(RoleReadService)`。
-    // 少了它 `RoleController` 会因「可选的 Excel 形参缺席」在**每条** Excel 请求上抛
-    // 「未装配」，而读/写两半照样全绿 —— 那种状态只有宿主契约用例能发现。
+    // 两个 Excel 能力：`RoleExcelService`（`@inject(GRM_DB)` + `@inject(RoleReadService)`）
+    // 与 `UserExcelService`（外加 `@inject(UserReadService)` / `@inject(UserWriteService)`
+    // / `@inject(AUTH_PASSWORD_PORT)`）。少了它们，两个 Controller 会因「可选的 Excel
+    // 形参缺席」在**每条** Excel 请求上抛「未装配」，而读/写两半照样全绿 ——
+    // 那种状态只有宿主契约用例能发现。
     expect(root.di.get(RoleExcelService)).toBeInstanceOf(RoleExcelService)
+    expect(root.di.get(UserExcelService)).toBeInstanceOf(UserExcelService)
 
     // 单例：两次 `get` 是同一个对象，且同一个 token 只有一个绑定。
     // 这条不能用业务用例替代 —— `@Single` 写成 transient 时它们照样全绿，
@@ -160,6 +185,15 @@ describe('/system/user 的 DI 装配', () => {
     expect(root.di.getAll(MenuCatalogService)).toHaveLength(1)
     expect(root.di.get(RoleExcelService)).toBe(root.di.get(RoleExcelService))
     expect(root.di.getAll(RoleExcelService)).toHaveLength(1)
+    expect(root.di.get(UserExcelService)).toBe(root.di.get(UserExcelService))
+    expect(root.di.getAll(UserExcelService)).toHaveLength(1)
+    // `UserReadService` / `UserWriteService` 也是 `@Single()`：用户页的读/写两半与
+    // Excel 的导入共用同一份（Excel 那份**必须**是同一份 —— 它调
+    // `write.validateImportRow`，那一句要和 `create` 用的是同一套判据）。
+    expect(root.di.get(UserReadService)).toBe(root.di.get(UserReadService))
+    expect(root.di.getAll(UserReadService)).toHaveLength(1)
+    expect(root.di.get(UserWriteService)).toBe(root.di.get(UserWriteService))
+    expect(root.di.getAll(UserWriteService)).toHaveLength(1)
   })
 
   test('服务读的是容器绑定的那条连接：换绑定后单例不动，新容器看得到新库', async () => {

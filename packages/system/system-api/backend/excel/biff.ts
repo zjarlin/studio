@@ -56,7 +56,13 @@ import {
   startsWithBytes,
 } from './bytes.ts'
 import type { CfbStream } from './cfb.ts'
-import { columnWidthsOf, type SheetContent, type SheetRow, type SheetSpec } from './sheet.ts'
+import {
+  columnWidthsOf,
+  type SheetContent,
+  type SheetRow,
+  type SheetSpec,
+  type WorkbookSheet,
+} from './sheet.ts'
 
 /** BIFF8 记录号（只列这里用到的）。 */
 const RID = {
@@ -217,7 +223,15 @@ export function writeBiffStream(sheets: readonly SheetSpec[]): CfbStream[] {
   const prologue = globalsPrologue()
   const names = sheets.map((sheet) => shortUnicodeString(sanitizeSheetName(sheet.name)))
   const boundsheetOf = (position: number, index: number): Uint8Array =>
-    record(RID.BOUNDSHEET, concat([u32(position), u8(0), u8(0), names[index] ?? new Uint8Array(0)]))
+    record(RID.BOUNDSHEET, concat([
+      u32(position),
+      // `hsState`（可见性）：0 = visible / 1 = hidden / 2 = very hidden。
+      // 位置是「4 字节 `streamPos` 之后的那一个字节」—— 写成第 1 字节会让
+      // `streamPos` 变成 `pos | 0x100`，症状是「工作表整张消失」而不是「没隐藏」。
+      u8(sheets[index]?.hidden === true ? 1 : 0),
+      u8(0),
+      names[index] ?? new Uint8Array(0),
+    ]))
   const boundsheetsLength = names.reduce((total, _, index) => total + boundsheetOf(0, index).length, 0)
   const globalsLength = prologue.length
     + boundsheetsLength
@@ -297,14 +311,16 @@ function xfRecords(): Uint8Array[] {
 function encodeSheetBody(sheet: SheetSpec, sst: SharedStrings): Uint8Array {
   const widths = sheet.widths ?? columnWidthsOf(sheet)
   const columnCount = sheet.titles.length
-  const lastRow = Math.max(1, sheet.rows.length + 1)
+  // 表头占一行；`titles` 为空是「没有表头行」，数据从第 1 行开始（见 `SheetSpec`）。
+  const firstDataRow = sheet.titles.length === 0 ? 0 : 1
+  const lastRow = Math.max(1, sheet.rows.length + firstDataRow)
 
   const headerCells = sheet.titles.map((title, column) =>
     record(RID.LABELSST, concat([u16(0), u16(column), u16(XF_HEADER_CELL), u32(sst.add(title))])),
   )
   const dataCells: Uint8Array[] = []
   sheet.rows.forEach((row, rowIndex) => {
-    const excelRow = rowIndex + 1
+    const excelRow = rowIndex + firstDataRow
     row.forEach((cell, column) => {
       if (cell === null || cell === undefined || cell === '') {
         return
@@ -407,6 +423,82 @@ export function readBiffSheet(stream: Uint8Array): SheetContent {
   }
   const sst = parseSst(sstChunks)
   return parseSheetRecords(stream, sheetStart, sheetEnd < 0 ? stream.length : sheetEnd, sst)
+}
+
+/**
+ * 读**全部**工作表（含名字与隐藏位）。
+ *
+ * 为什么需要它：`_import_options` 这张表是**隐藏的、第二张**，而
+ * {@link readBiffSheet} 只回第一张。模板/导出的契约断言有一半落在那张表上
+ * （下拉选项是「第 i 个带 options 的列」），不读它就等于不验。
+ *
+ * ## 三处与 `readBiffSheet` 共享、一处不同
+ *
+ * 共享：`SST` 解析（工作簿级，只有一份）、`parseSheetRecords`、错误文案。
+ * 不同：表的位置来自 `BOUNDSHEET.lbPlyPos`（**wb 流内绝对偏移**），不是
+ * 「扫到第一个 sheet BOF」。用绝对偏移是唯一可靠的做法 —— `SST` 也可以出现在
+ * 第一张表 BOF 之后（分块 `CONTINUE`），靠「扫到 BOF 就停」会把表头算错。
+ */
+export function readBiffSheets(stream: Uint8Array): WorkbookSheet[] {
+  const view = viewOf(stream)
+  const entries: { name: string; hidden: boolean; position: number }[] = []
+  const sstChunks: Uint8Array[] = []
+  let collectingSst = false
+  let offset = 0
+  while (offset + 4 <= stream.length) {
+    const rid = readU16(view, offset)
+    const length = readU16(view, offset + 2)
+    const payloadStart = offset + 4
+    const payloadEnd = Math.min(stream.length, payloadStart + length)
+    const payload = stream.subarray(payloadStart, payloadEnd)
+    if (rid === RID.BOF) {
+      // globals 段的 BOF（type = 5）之后紧跟第一张表的 BOF（type = 0x10）：
+      // 到那里 globals 就结束了，`BOUNDSHEET` 全部收齐。
+      if (readU16(view, payloadStart + 2) === BOF_WORKSHEET) {
+        break
+      }
+    } else if (rid === RID.BOUNDSHEET) {
+      entries.push({
+        position: readU32(view, payloadStart),
+        hidden: (payload[4] ?? 0) !== 0,
+        name: readShortUnicodeString(view, payloadStart + 6),
+      })
+    } else if (rid === RID.SST) {
+      collectingSst = true
+      sstChunks.push(payload)
+    } else if (rid === 0x003c && collectingSst) {
+      sstChunks.push(payload)
+    } else {
+      collectingSst = false
+    }
+    offset = payloadStart + length
+  }
+  if (entries.length === 0) {
+    throw new Error('Excel 文件没有工作表')
+  }
+  const sst = parseSst(sstChunks)
+  return entries.map((entry, index) => {
+    // 下一张表的起点就是这一张的终点（`lbPlyPos` 单调递增）；最后一张到流尾。
+    const end = entries[index + 1]?.position ?? stream.length
+    return {
+      name: entry.name,
+      hidden: entry.hidden,
+      content: parseSheetRecords(stream, entry.position, end, sst),
+    }
+  })
+}
+
+/** `ShortXLUnicodeString`：`cch(1) + flags(1) + 字符`（`BOUNDSHEET` 的表名）。 */
+function readShortUnicodeString(view: DataView, offset: number): string {
+  const chars = view.getUint8(offset)
+  const flags = view.getUint8(offset + 1)
+  const wide = (flags & 0x01) !== 0
+  const source = new Uint8Array(
+    view.buffer,
+    view.byteOffset + offset + 2,
+    chars * (wide ? 2 : 1),
+  )
+  return wide ? decodeUtf16le(source) : decodeLatin1(source)
 }
 
 /**

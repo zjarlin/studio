@@ -28,10 +28,10 @@
  * 但底层原因不能丢 —— 它进 `cause`，由 `console.error` 落到服务日志。
  */
 import { readCfb, workbookStreamOf, writeCfb } from './cfb.ts'
-import { readBiffSheet, writeBiffStream } from './biff.ts'
-import { readXlsx, writeXlsx } from './xlsx.ts'
+import { readBiffSheet, readBiffSheets, writeBiffStream } from './biff.ts'
+import { readXlsx, readXlsxSheets, writeXlsx } from './xlsx.ts'
 import { startsWithBytes } from './bytes.ts'
-import type { SheetContent, SheetSpec } from './sheet.ts'
+import type { SheetContent, SheetSpec, WorkbookSheet } from './sheet.ts'
 
 /** 空文件。 */
 export const EXCEL_EMPTY_MESSAGE = 'Excel 文件不能为空'
@@ -74,6 +74,35 @@ export function readWorkbookSheet(bytes: Uint8Array): SheetContent {
     }
     throw new Error(EXCEL_PARSE_MESSAGE, { cause })
   }
+}
+
+/**
+ * 读**全部**工作表（名字 + 隐藏位 + 内容）。
+ *
+ * 与 {@link readWorkbookSheet} 的关系：那一个是**导入判据**的入口（只认第一张，
+ * 因为用户上传的文件只需要第一张），这一个给「验证产物形状」的调用方用 ——
+ * 模板/导出附带的 `_import_options` 是**隐藏的第二张**，不读它就等于没验
+ * 「下拉选项落在哪一列」。
+ *
+ * 错误**不**统一成 {@link EXCEL_PARSE_MESSAGE}：调用方都是自家测试或一次性
+ * 核对工具，底层原因（缺 `xl/workbook.xml`、`BOUNDSHEET` 越界）比一句
+ * 「解析失败」有用得多。对外协议那条路径仍然走 {@link readWorkbookSheet}。
+ */
+export function readWorkbookSheets(bytes: Uint8Array): WorkbookSheet[] {
+  if (bytes.length === 0) {
+    throw new Error(EXCEL_EMPTY_MESSAGE)
+  }
+  if (startsWithBytes(bytes, OLE2_MAGIC)) {
+    const stream = workbookStreamOf(readCfb(bytes))
+    if (stream === undefined) {
+      throw new Error(EXCEL_NO_SHEET_MESSAGE)
+    }
+    return readBiffSheets(stream)
+  }
+  if (startsWithBytes(bytes, ZIP_MAGIC)) {
+    return readXlsxSheets(bytes)
+  }
+  throw new Error(EXCEL_PARSE_MESSAGE)
 }
 
 /**

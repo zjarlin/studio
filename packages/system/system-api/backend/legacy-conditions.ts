@@ -1276,8 +1276,16 @@ export interface QueryFilterSpec {
   readonly parameter: string
   /** 模型属性名（驼峰）。 */
   readonly property: string
-  /** 与 {@link QueryFieldSpec} 的 `kind` 逐字同义（含 `like` = 任意位置包含）。 */
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime'
+  /**
+   * 与 {@link QueryFieldSpec} 的 `kind` 逐字同义（含 `like` = 任意位置包含），
+   * 外加一个只在这条通道上出现的 `localdate`。
+   *
+   * `localdate` 是 `LocalDate` 列（目前只有 `systemUser.entryDate`）。它**不能**
+   * 并进 `datetime`：JetBrains 的 `LocalDateDeserializer` 只认纯日期与 ISO，
+   * 实测 `?entryDate=2024-01-01 00:00:00` 与 `?entryDate=2024-01-01T00:00:00`
+   * 在导出端点上都是 `400 请求参数 entryDate 格式错误`，而 `coerceDateTime` 两条都收。
+   */
+  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime' | 'localdate'
   /** 转换失败时的文案参数名（id 视图别名报的是**目标主键名**，不是参数名）。 */
   readonly errorName: string
 }
@@ -1365,6 +1373,20 @@ export function parameterFilters(
           value: coerceDateTime(first) ?? invalidParameter(field.errorName),
         })
         break
+      case 'localdate': {
+        // `LocalDate` 的判据（{@link localDateOf}，与 `POST list-by-condition` 的
+        // `localdate` 分支同一份）：`""` / `"  "` 等于没提交，`"abc"` / 带时间 是 400。
+        const coerced = localDateOf(first)
+        if (coerced.kind === 'absent') {
+          break
+        }
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: coerced.kind === 'value' ? coerced.text : invalidParameter(field.errorName),
+        })
+        break
+      }
     }
   }
   return filters
