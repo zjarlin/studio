@@ -1,7 +1,7 @@
 # 装配功能包（@zjarlin/iot-assembly-ui）
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
-`"@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot-assembly"`，
+`"@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot/iot-assembly"`，
 产品/设备详情页的七个装配页签（模型、组件、接入、动作、事件、实时数据、采集历史）、
 产品栏上的「组件库」按钮与「接入」里用的协议接入面板就同时到位，不需要再引用包内任何深层文件。
 
@@ -139,7 +139,7 @@ frontend/views/iot/ingestion/
 
 ```bash
 # 纯函数单测（17 个用例：连接校验、实例作用域、物模型文件往返命名）
-cd studio/packages/biz/iot-assembly && node --test \
+cd studio/packages/biz/iot/iot-assembly && node --test \
   frontend/views/iot/assembly/access/instanceScope.test.mjs \
   frontend/views/iot/assembly/connection/connectionValidation.test.mjs \
   frontend/views/iot/assembly/thing-model/modelTransfer.test.mjs

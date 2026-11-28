@@ -34,8 +34,7 @@
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/system-file-ui": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-file-ui": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
@@ -82,6 +81,9 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
     "typescript": "6.0.3"
   }
 }

@@ -9,7 +9,7 @@
  * TS 侧没有 PLC4X SDK，`plc4x-ts` 只有协议名没有 operations/示例，所以这里把 Kotlin
  * 的声明静态还原成一份等价清单。前端只用 code/name/driverId/operations/transports/
  * addressExample 渲染下拉与地址提示；options 按契约给出（连接配置页读的是另一端点，
- * 这里保留字段只为契约完整）。新增协议时同步 `studio/lib/biz/iot/protocol-*` 的
+ * 这里保留字段只为契约完整）。新增协议时同步 Kotlin 侧 `protocol-*` 的
  * `DeviceProtocol(...)` 声明。
  *
  * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换，

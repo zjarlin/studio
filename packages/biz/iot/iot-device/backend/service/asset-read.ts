@@ -7,29 +7,26 @@
  * `GraphController`，所以分类 `tree` 走 `base_node_relation` 的 `contains` 边，
  * 不是分类表上的 `parent_id`（那列已经被迁移删掉，见 `../entities.ts`）。
  *
- * 读侧的所有数字编号列都 `CAST(... AS TEXT)`：pg 交字符串、sql.js 交 number，
- * 19 位雪花号在后者会被舍成同一个 double。时间用 `dateTimeText()` 归一成
- * `yyyy-MM-dd HH:mm:ss`，不让 `Date.toString()` 的本地格式漏到前端。
+ * ## 读侧只用 `grm-db` 的端口
+ *
+ * - `db.queries()`：条件由 `system-api` 的强转判据产出 `FieldFilter[]`，投影写
+ *   **模型属性名**（驼峰）。19 位雪花号的 `cast(… as text)` 由描述符自动加，
+ *   不再在业务里手写 `CAST(x AS TEXT)`；
+ * - `db.selects()`：`DeviceCategoryMapping` 是复合主键表，建不出模型（见
+ *   `grm-db/model.ts`），只能按描述符读。
+ *
+ * 以前这里每条查询都要拼一份 `QueryBuilder` + 别名 + 列清单；现在「读哪几列」
+ * 集中在 {@link PRODUCT_PROPERTIES} / {@link DEVICE_PROPERTIES} 两处，
+ * 条件与投影共用同一份属性名口径。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
-import type { LegacyQueryBuilder as SelectQueryBuilder, ObjectLiteral } from '@zjarlin/ts-grm-ext'
-import {
-  andCondition,
-  type ConditionClause,
-  countRows,
-  type Ordering,
-  readRows,
-} from '@zjarlin/ts-grm-ext'
+import { GRM_DB, type Db, type FieldFilter } from '@zjarlin/grm-db/backend'
 import {
   dateTimeText,
   optional,
   optionalInt,
-  parameterConditions,
-  type QueryFieldSpec,
+  parameterFilters,
+  type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
 import type {
   AssetConditions,
@@ -47,16 +44,21 @@ import {
   type CategoryNodeRow,
 } from './category-tree.ts'
 
-/** 本模块只需要连接的这三项；收窄签名避免有人顺手写裸 SQL。 */
-export type AssetDbConnection = Pick<LegacyDbConnection, 'dialect' | 'manager' | 'transaction'>
+/**
+ * 本包读侧需要的连接面。
+ *
+ * 只收 `queries` / `selects` 两项：`writes()` / `registerModels()` /
+ * `useDriver()` 不该出现在业务实现里 —— 少几把刀，就没人会「顺手」在业务里
+ * 换驱动或建模型。写侧需要的端口在 `asset-write.ts` 单独声明。
+ */
+export type AssetDbConnection = Pick<Db, 'queries' | 'selects'>
 
 const PRODUCT_ENTITY = 'IotProduct'
-const PRODUCT_ALIAS = 'p'
-const PRODUCT_CATEGORY_ENTITY = 'IotProductCategory'
 const DEVICE_ENTITY = 'IotDevice'
-const DEVICE_ALIAS = 'd'
+const PRODUCT_CATEGORY_ENTITY = 'IotProductCategory'
 const DEVICE_CATEGORY_ENTITY = 'IotDeviceCategory'
 const DEVICE_CATEGORY_MAPPING_ENTITY = 'DeviceCategoryMapping'
+const RELATION_ENTITY = 'BaseNodeRelation'
 
 /** `Int.MAX_VALUE`：Jimmer 用它以及 `-1` / `0` 表示「不限」。 */
 const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, 2147483647])
@@ -64,11 +66,13 @@ const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, 2147483647])
 /**
  * `MODEL:iotProduct.queryFields`：契约里是 `name LIKE` / `categoryId EQ` / `model EQ`。
  * 顺序逐字照抄契约 —— 两个参数都非法时先报靠前的那个。
+ *
+ * `property` 写模型属性名（驼峰），不是列名 —— 列名由命名策略给。
  */
-const PRODUCT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'name', column: 'p.name', kind: 'like', errorName: 'name' },
-  { parameter: 'categoryId', column: 'p.categoryId', kind: 'long', errorName: 'categoryId' },
-  { parameter: 'model', column: 'p.model', kind: 'text', errorName: 'model' },
+const PRODUCT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
+  { parameter: 'categoryId', property: 'categoryId', kind: 'long', errorName: 'categoryId' },
+  { parameter: 'model', property: 'model', kind: 'text', errorName: 'model' },
 ]
 
 /**
@@ -76,55 +80,39 @@ const PRODUCT_QUERY_FIELDS: readonly QueryFieldSpec[] = [
  * 与 `asset-tree.mjs` 的 `deviceQuery()` 一致；`categoryIds` 的查询参数名是 `categoryId`，
  * 但设备与分类是多对多，条件走 `device_category_mapping` 子查询，单独在 `where` 里拼。
  */
-const DEVICE_QUERY_FIELDS: readonly QueryFieldSpec[] = [
-  { parameter: 'serialNumber', column: 'd.serialNumber', kind: 'text', errorName: 'serialNumber' },
-  { parameter: 'productId', column: 'd.productId', kind: 'long', errorName: 'productId' },
-  { parameter: 'status', column: 'd.status', kind: 'int', errorName: 'status' },
+const DEVICE_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+  { parameter: 'serialNumber', property: 'serialNumber', kind: 'text', errorName: 'serialNumber' },
+  { parameter: 'productId', property: 'productId', kind: 'long', errorName: 'productId' },
+  { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
 ]
 
-const PRODUCT_COLUMNS = [
-  { select: 'CAST(p.id AS TEXT)', as: 'id' },
-  { select: 'p.name', as: 'name' },
-  { select: 'p.productKey', as: 'productKey' },
-  { select: 'p.categoryId', as: 'categoryId' },
-  { select: 'p.manufacturer', as: 'manufacturer' },
-  { select: 'p.model', as: 'model' },
-  { select: 'p.icon', as: 'icon' },
-  { select: 'p.description', as: 'description' },
-  { select: 'p.remark', as: 'remark' },
-  { select: 'p.image', as: 'image' },
-  { select: 'p.state', as: 'state' },
-  { select: 'p.nodeType', as: 'nodeType' },
-  { select: 'p.namespace', as: 'namespace' },
-  { select: 'p.createTime', as: 'create_time' },
-  { select: 'p.updateTime', as: 'update_time' },
-  // `deviceCount` 在 Kotlin 是 `@Formula`。用相关子查询在两种方言上算同一件事，
-  // 比再查一遍视图（SQLite 迁移链里视图是否在取决于方言）稳。
-  { select: '(SELECT COUNT(*) FROM iot_device c WHERE c.product_id = p.id)', as: 'deviceCount' },
-] as const
+/**
+ * 产品投影：属性名与 `IotProduct` 描述符一致，`id` 自动 cast 成文本。
+ *
+ * `remark` 只在 `ProductView` 契约里存在，`iot_product` 没有这一列（见
+ * `../entities.ts`）；把它写进投影会在 `queries()` 校验属性时直接抛
+ * `模型 IotProduct 没有属性 remark`，症状是整个产品端点 500。
+ */
+const PRODUCT_PROPERTIES: readonly string[] = [
+  'id', 'name', 'productKey', 'categoryId', 'manufacturer', 'model', 'icon',
+  'description', 'image', 'state', 'nodeType', 'namespace',
+  'createTime', 'updateTime',
+]
 
-const DEVICE_COLUMNS = [
-  { select: 'CAST(d.id AS TEXT)', as: 'id' },
-  { select: 'd.name', as: 'name' },
-  { select: 'd.deviceKey', as: 'deviceKey' },
-  { select: 'd.serialNumber', as: 'serialNumber' },
-  { select: 'd.industryType', as: 'industryType' },
-  { select: 'd.address', as: 'address' },
-  { select: 'd.image', as: 'image' },
-  { select: 'd.videoUrl', as: 'videoUrl' },
-  { select: 'd.status', as: 'status' },
-  { select: 'd.deviceStatus', as: 'deviceStatus' },
-  { select: 'd.keepaliveTime', as: 'keepaliveTime' },
-  { select: 'd.latitude', as: 'latitude' },
-  { select: 'd.longitude', as: 'longitude' },
-  { select: 'd.installDate', as: 'install_date' },
-  { select: 'd.productId', as: 'productId' },
-  { select: 'd.nodeType', as: 'nodeType' },
-  { select: 'd.namespace', as: 'namespace' },
-  { select: 'd.createTime', as: 'create_time' },
-  { select: 'd.updateTime', as: 'update_time' },
-] as const
+/** 设备投影：属性名与 `IotDevice` 描述符一致。 */
+const DEVICE_PROPERTIES: readonly string[] = [
+  'id', 'name', 'deviceKey', 'serialNumber', 'industryType', 'address', 'image',
+  'videoUrl', 'status', 'deviceStatus', 'keepaliveTime', 'latitude', 'longitude',
+  'installDate', 'productId', 'nodeType', 'namespace', 'createTime', 'updateTime',
+]
 
+/** 分类投影：`device_category` 没有 `sort` 列，取属性时按种类裁掉。 */
+const CATEGORY_PROPERTIES: readonly string[] = ['id', 'name', 'namespace', 'nodeType', 'sort']
+
+/** `base_node_relation` 的 `contains` 边所需的三列。 */
+const RELATION_PROPERTIES: readonly string[] = ['fromNodeId', 'toNodeId', 'graphVersion']
+
+/** `queries()` 返回的键是属性名（驼峰），与以前的 snake_case 输出别名不同。 */
 interface ProductRow {
   readonly id: unknown
   readonly name: unknown
@@ -139,9 +127,13 @@ interface ProductRow {
   readonly state: unknown
   readonly nodeType: unknown
   readonly namespace: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
-  readonly deviceCount: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
+}
+
+/** `@Formula` 的 `deviceCount` 由一次分组读补齐，不进 `queries()` 的投影。 */
+interface ProductWithCount extends ProductRow {
+  readonly deviceCount: number
 }
 
 interface DeviceRow {
@@ -158,27 +150,27 @@ interface DeviceRow {
   readonly keepaliveTime: unknown
   readonly latitude: unknown
   readonly longitude: unknown
-  readonly install_date: unknown
+  readonly installDate: unknown
   readonly productId: unknown
   readonly nodeType: unknown
   readonly namespace: unknown
-  readonly create_time: unknown
-  readonly update_time: unknown
+  readonly createTime: unknown
+  readonly updateTime: unknown
 }
 
 interface CategoryRow {
   readonly id: unknown
   readonly name: unknown
   readonly namespace: unknown
-  readonly node_type: unknown
+  readonly nodeType: unknown
   readonly sort?: unknown
 }
 
-/** `base_node_relation` 的一条 `contains` 边（`graph_version` 用于版本收敛）。 */
+/** `base_node_relation` 的一条 `contains` 边（`graphVersion` 用于版本收敛）。 */
 interface RelationRow {
-  readonly from_node_id: unknown
-  readonly to_node_id: unknown
-  readonly graph_version: unknown
+  readonly fromNodeId: unknown
+  readonly toNodeId: unknown
+  readonly graphVersion: unknown
 }
 
 /** 分类树端点的查询参数（Kotlin `GraphController.get("/tree")`）。 */
@@ -200,20 +192,7 @@ export interface CategoryTreeQuery {
  */
 @Single()
 export class AssetReadService {
-  private readonly db: AssetDbConnection
-
-  /**
-   * 连接由容器给：`@inject(GRM_DB)` 拿到的是 ts-grm 的服务，这里立刻用
-   * `legacyDbOf()` 收窄成读写用的 `manager()` / `transaction()` / `dialect`
-   * 三件套。宿主因此不需要知道本包读过哪几张表 —— 它只负责绑 `GRM_DB`。
-   */
-  constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
-  }
-
-  private get dialect(): string {
-    return this.db.dialect
-  }
+  constructor(@inject(GRM_DB) private readonly db: AssetDbConnection) {}
 
   // ---------------------------------------------------------------- 产品
 
@@ -227,25 +206,23 @@ export class AssetReadService {
     conditions: AssetConditions = {},
     tenantId: number | null = null,
   ): Promise<AssetPage<ProductView>> {
-    const where = this.productWhere(conditions, tenantId)
+    const filters = this.productWhere(conditions, tenantId)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.productRows(where, PRODUCT_ORDER_BY_ID_DESC)
+      const rows = await this.productRows(filters, PRODUCT_ORDER_BY_ID_DESC)
       return { list: rows.map(productViewOf), total: String(rows.length) }
     }
     if (pageNo < 1) return { list: [], total: '0' }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await countRows({
-      manager: this.db.manager(), entity: PRODUCT_ENTITY, alias: PRODUCT_ALIAS, where,
-    }))
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) return { list: [], total }
-    const rows = await this.productRows(where, PRODUCT_ORDER_BY_ID_DESC, { limit: pageSize, offset })
-    return { list: rows.map(productViewOf), total }
+    const total = await this.db.queries<ProductRow>(PRODUCT_ENTITY, PRODUCT_PROPERTIES).count({ filters })
+    if (!Number.isSafeInteger(offset) || offset >= total) return { list: [], total: String(total) }
+    const rows = await this.productRows(filters, PRODUCT_ORDER_BY_ID_DESC, { limit: pageSize, offset })
+    return { list: rows.map(productViewOf), total: String(total) }
   }
 
   /** `GET /iot/product/get?id=`。不存在的行（含不属于当前租户）回 `null`。 */
   async productGet(id: string, tenantId: number | null = null): Promise<ProductView | null> {
     const rows = await this.productRows(
-      (qb) => withTenant(qb.where('CAST(p.id AS TEXT) = :id', { id }), PRODUCT_ALIAS, tenantId),
+      [{ kind: 'equals', property: 'id', value: id }, ...tenantFilters(tenantId)],
       [], { limit: 1 },
     )
     return rows.length === 0 ? null : productViewOf(rows[0]!)
@@ -275,25 +252,26 @@ export class AssetReadService {
     conditions: AssetConditions = {},
     tenantId: number | null = null,
   ): Promise<AssetPage<DeviceView>> {
-    const where = this.deviceWhere(conditions, tenantId)
+    const filters = [
+      ...this.deviceWhere(conditions, tenantId),
+      ...await this.deviceCategoryFilter(conditions),
+    ]
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
-      const rows = await this.deviceRows(where, DEVICE_ORDER_BY_ID_DESC)
+      const rows = await this.deviceRows(filters, DEVICE_ORDER_BY_ID_DESC)
       return { list: await this.decorateDevices(rows, tenantId), total: String(rows.length) }
     }
     if (pageNo < 1) return { list: [], total: '0' }
     const offset = (pageNo - 1) * pageSize
-    const total = String(await countRows({
-      manager: this.db.manager(), entity: DEVICE_ENTITY, alias: DEVICE_ALIAS, where,
-    }))
-    if (!Number.isSafeInteger(offset) || offset >= Number(total)) return { list: [], total }
-    const rows = await this.deviceRows(where, DEVICE_ORDER_BY_ID_DESC, { limit: pageSize, offset })
-    return { list: await this.decorateDevices(rows, tenantId), total }
+    const total = await this.db.queries<DeviceRow>(DEVICE_ENTITY, DEVICE_PROPERTIES).count({ filters })
+    if (!Number.isSafeInteger(offset) || offset >= total) return { list: [], total: String(total) }
+    const rows = await this.deviceRows(filters, DEVICE_ORDER_BY_ID_DESC, { limit: pageSize, offset })
+    return { list: await this.decorateDevices(rows, tenantId), total: String(total) }
   }
 
   /** `GET /iot/device/get?id=`。带上分类回显与产品名，供表单/详情用。 */
   async deviceGet(id: string, tenantId: number | null = null): Promise<DeviceView | null> {
     const rows = await this.deviceRows(
-      (qb) => withTenant(qb.where('CAST(d.id AS TEXT) = :id', { id }), DEVICE_ALIAS, tenantId),
+      [{ kind: 'equals', property: 'id', value: id }, ...tenantFilters(tenantId)],
       [], { limit: 1 },
     )
     const row = rows[0]
@@ -319,36 +297,16 @@ export class AssetReadService {
     kind: 'product' | 'device',
     query: CategoryTreeQuery = {},
   ): Promise<readonly CategoryTreeNode[]> {
-    const entity = kind === 'product' ? PRODUCT_CATEGORY_ENTITY : DEVICE_CATEGORY_ENTITY
-    const columns = [
-      { select: 'CAST(c.id AS TEXT)', as: 'id' },
-      { select: 'c.name', as: 'name' },
-      { select: 'c.namespace', as: 'namespace' },
-      { select: 'c.nodeType', as: 'node_type' },
-      ...(kind === 'product' ? [{ select: 'c.sort', as: 'sort' }] : []),
-    ]
-    const rows = await readRows<CategoryRow>({
-      manager: this.db.manager(), entity, alias: 'c', columns,
-      // 全量取分类节点；层级由下面的 base_node_relation 边决定，这里不加过滤。
-      // 命名空间也放到投影里筛（Kotlin `queryNodes(namespace)` 也是先取再判）。
-      where: (qb) => qb,
+    const rows = await this.db.queries<CategoryRow>(categoryEntity(kind), categoryProperties(kind)).list({
       // 与 Kotlin `sortedNodes()` 一致：先按 sort（null 末尾），再按 id。
-      order: kind === 'product'
-        ? [{ column: 'c.sort', direction: 'ASC' }, { column: 'c.id', direction: 'ASC' }]
-        : [{ column: 'c.id', direction: 'ASC' }],
+      orders: kind === 'product'
+        ? [{ property: 'sort', direction: 'asc' }, { property: 'id', direction: 'asc' }]
+        : [{ property: 'id', direction: 'asc' }],
     })
-    const relations = await readRows<RelationRow>({
-      manager: this.db.manager(),
-      entity: 'BaseNodeRelation',
-      alias: 'r',
-      columns: [
-        { select: 'CAST(r.fromNodeId AS TEXT)', as: 'from_node_id' },
-        { select: 'CAST(r.toNodeId AS TEXT)', as: 'to_node_id' },
-        { select: 'r.graphVersion', as: 'graph_version' },
-      ],
-      where: (qb) => qb
-        .where('r.relation = :contains', { contains: 'contains' })
-        .andWhere('r.graphId IS NULL'),
+    const relations = await this.db.queries<RelationRow>(RELATION_ENTITY, RELATION_PROPERTIES).list({
+      filters: [{ kind: 'equals', property: 'relation', value: 'contains' }],
+      // `graph_id IS NULL`：`FieldFilter` 没有 isNull 判据，用端口的谓词构造器。
+      where: (table) => (table as unknown as RelationTable).graphId.isNull() as never,
     })
     const tree = projectCategoryTree(
       rows.map(categoryRowOf),
@@ -363,37 +321,17 @@ export class AssetReadService {
 
   /** `GET /iot/device-category/simple-list`（设备表单的分类候选项）。 */
   async deviceCategorySimpleList(): Promise<readonly CategoryView[]> {
-    const rows = await readRows<CategoryRow>({
-      manager: this.db.manager(),
-      entity: DEVICE_CATEGORY_ENTITY,
-      alias: 'c',
-      columns: [
-        { select: 'CAST(c.id AS TEXT)', as: 'id' },
-        { select: 'c.name', as: 'name' },
-        { select: 'c.namespace', as: 'namespace' },
-        { select: 'c.nodeType', as: 'node_type' },
-      ],
-      where: (qb) => qb,
-      order: [{ column: 'c.id', direction: 'ASC' }],
-    })
+    const rows = await this.db.queries<CategoryRow>(
+      DEVICE_CATEGORY_ENTITY, categoryProperties('device'),
+    ).list({ orders: [{ property: 'id', direction: 'asc' }] })
     return rows.map(categoryViewOf)
   }
 
   /** `GET /iot/product-category/get` / `GET /iot/device-category/get`。 */
   async categoryGet(kind: 'product' | 'device', id: string): Promise<CategoryView | null> {
-    const entity = kind === 'product' ? PRODUCT_CATEGORY_ENTITY : DEVICE_CATEGORY_ENTITY
-    const rows = await readRows<CategoryRow>({
-      manager: this.db.manager(), entity, alias: 'c',
-      columns: [
-        { select: 'CAST(c.id AS TEXT)', as: 'id' },
-        { select: 'c.name', as: 'name' },
-        { select: 'c.namespace', as: 'namespace' },
-        { select: 'c.nodeType', as: 'node_type' },
-        ...(kind === 'product' ? [{ select: 'c.sort', as: 'sort' }] : []),
-      ],
-      where: (qb) => qb.where('CAST(c.id AS TEXT) = :id', { id }),
-      order: [],
-      page: { limit: 1 },
+    const rows = await this.db.queries<CategoryRow>(categoryEntity(kind), categoryProperties(kind)).range({
+      filters: [{ kind: 'equals', property: 'id', value: id }],
+      limit: 1,
     })
     const row = rows[0]
     return row === undefined ? null : categoryViewOf(row)
@@ -411,17 +349,8 @@ export class AssetReadService {
    * 「新建设备归入产品」这条链路走通，不引入对 `iot_node` / UUID 的依赖。
    */
   async deviceAssembly(id: string): Promise<DeviceAssemblyView> {
-    const rows = await readRows<{ readonly productId: unknown; readonly updateTime: unknown }>({
-      manager: this.db.manager(),
-      entity: DEVICE_ENTITY,
-      alias: 'd',
-      columns: [
-        { select: 'd.productId', as: 'productId' },
-        { select: 'd.updateTime', as: 'updateTime' },
-      ],
-      where: (qb) => qb.where('CAST(d.id AS TEXT) = :id', { id }),
-      order: [],
-      page: { limit: 1 },
+    const rows = await this.db.queries<DeviceRow>(DEVICE_ENTITY, ['productId', 'updateTime']).list({
+      filters: [{ kind: 'equals', property: 'id', value: id }],
     })
     const row = rows[0]
     return { revision: revisionOf(row?.productId, row?.updateTime) }
@@ -429,57 +358,91 @@ export class AssetReadService {
 
   // ---------------------------------------------------------------- 私有
 
-  /** 产品查询条件 + 租户隔离；`countRows` 与 `readRows` 共用同一条 where。 */
-  private productWhere(
-    conditions: AssetConditions,
-    tenantId: number | null,
-  ): (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral> {
-    const built = parameterConditions(conditions, PRODUCT_QUERY_FIELDS, null, this.dialect, '')
-    return (qb) => withTenant(andCondition(qb, built), PRODUCT_ALIAS, tenantId)
+  /**
+   * 产品查询条件 + 租户隔离；`count` 与 `list` 共用同一组过滤判据。
+   *
+   * `parameterFilters()` 走的是 `system-api` 那份与 DB 无关的强转判据
+   * （顺序、错误文案、越界都逐字对齐旧协议），这里只把「列名」换成「属性名」。
+   */
+  private productWhere(conditions: AssetConditions, tenantId: number | null): readonly FieldFilter[] {
+    return [
+      ...parameterFilters(conditions, PRODUCT_QUERY_FIELDS),
+      ...tenantFilters(tenantId),
+    ]
   }
 
   /** 设备查询条件 + 租户隔离；`deviceName` / `categoryId` 两条件保持原判据。 */
-  private deviceWhere(
-    conditions: AssetConditions,
-    tenantId: number | null,
-  ): (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral> {
-    const built = parameterConditions(conditions, DEVICE_QUERY_FIELDS, null, this.dialect, '')
-    return (qb) => {
-      const scoped = andCondition(qb, built)
-      const keyword = conditions.deviceName?.[0]
-      if (keyword !== undefined && keyword.length > 0) {
-        scoped.andWhere('d.name LIKE :deviceName', { deviceName: `%${keyword}%` })
-      }
-      const categoryId = conditions.categoryId?.[0]
-      if (categoryId !== undefined && categoryId.length > 0) {
-        scoped.andWhere('EXISTS (SELECT 1 FROM device_category_mapping m WHERE m.device_id = d.id AND CAST(m.iot_device_category_do_id AS TEXT) = :categoryId)', { categoryId })
-      }
-      return withTenant(scoped, DEVICE_ALIAS, tenantId)
+  private deviceWhere(conditions: AssetConditions, tenantId: number | null): readonly FieldFilter[] {
+    const filters: FieldFilter[] = [
+      ...parameterFilters(conditions, DEVICE_QUERY_FIELDS),
+      ...tenantFilters(tenantId),
+    ]
+    const keyword = conditions.deviceName?.[0]
+    if (keyword !== undefined && keyword.length > 0) {
+      filters.push({ kind: 'contains', property: 'name', value: keyword })
     }
+    return filters
   }
 
-  private productRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly Ordering[] = [],
+  /**
+   * `device_category_mapping` 的 `categoryId` 条件：先按描述符读中间表，
+   * 得到设备 id 集合，再作为 `oneOf` 判据挂到设备查询上。
+   *
+   * 复合主键表没有模型，走不了 `queries()` 的子查询/谓词，所以这里是两次读，
+   * 而不是把 `m.device_id = d.id` 拼进 SQL。空集合渲染成恒假（`oneOf([])`），
+   * 与旧实现的 `EXISTS (…)` 在「没有关联」时同样回 0 行。
+   */
+  private async deviceCategoryFilter(conditions: AssetConditions): Promise<readonly FieldFilter[]> {
+    const categoryId = conditions.categoryId?.[0]
+    if (categoryId === undefined || categoryId.length === 0) return []
+    const links = await this.db.selects<{ readonly deviceId: unknown }>(
+      DEVICE_CATEGORY_MAPPING_ENTITY, ['deviceId'],
+    ).where({ categoryId })
+    return [{ kind: 'oneOf', property: 'id', value: links.map((row) => String(row.deviceId)) }]
+  }
+
+  private async productRows(
+    filters: readonly FieldFilter[],
+    orders: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[] = [],
     page?: { readonly limit: number; readonly offset?: number },
-  ): Promise<ProductRow[]> {
-    return readRows<ProductRow>({
-      manager: this.db.manager(), entity: PRODUCT_ENTITY, alias: PRODUCT_ALIAS,
-      columns: PRODUCT_COLUMNS, where, order,
-      ...(page === undefined ? {} : { page }),
-    })
+  ): Promise<ProductWithCount[]> {
+    const port = this.db.queries<ProductRow>(PRODUCT_ENTITY, PRODUCT_PROPERTIES)
+    const options = { filters, orders }
+    const rows = page === undefined
+      ? await port.list(options)
+      : await port.range({ ...options, limit: page.limit, offset: page.offset ?? 0 })
+    const counts = await this.deviceCountsOf(rows.map((row) => String(row.id)))
+    return rows.map((row) => ({ ...row, deviceCount: counts.get(String(row.id)) ?? 0 }))
   }
 
-  private deviceRows(
-    where: (qb: SelectQueryBuilder<ObjectLiteral>) => SelectQueryBuilder<ObjectLiteral>,
-    order: readonly Ordering[] = [],
+  /**
+   * Kotlin 的 `@Formula deviceCount` 用一次按 `productId` 分组的读代替相关子查询：
+   * 既有行才查，空集合不发光 SQL；两种方言都由 `oneOf` 渲染层处理。
+   */
+  private async deviceCountsOf(productIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    if (productIds.length === 0) return new Map()
+    const rows = await this.db.queries<{ readonly productId: unknown }>(DEVICE_ENTITY, ['productId']).list({
+      filters: [{ kind: 'oneOf', property: 'productId', value: productIds }],
+    })
+    const counts = new Map<string, number>()
+    for (const row of rows) {
+      if (row.productId === null || row.productId === undefined) continue
+      const id = String(row.productId)
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    return counts
+  }
+
+  private async deviceRows(
+    filters: readonly FieldFilter[],
+    orders: readonly { readonly property: string; readonly direction: 'asc' | 'desc' }[] = [],
     page?: { readonly limit: number; readonly offset?: number },
   ): Promise<DeviceRow[]> {
-    return readRows<DeviceRow>({
-      manager: this.db.manager(), entity: DEVICE_ENTITY, alias: DEVICE_ALIAS,
-      columns: DEVICE_COLUMNS, where, order,
-      ...(page === undefined ? {} : { page }),
-    })
+    const port = this.db.queries<DeviceRow>(DEVICE_ENTITY, DEVICE_PROPERTIES)
+    const options = { filters, orders }
+    return page === undefined
+      ? await port.list(options)
+      : await port.range({ ...options, limit: page.limit, offset: page.offset ?? 0 })
   }
 
   /** 给设备行补 `categoryIds` / `categories` 与 `product`。批量查，避免 N+1。 */
@@ -515,27 +478,23 @@ export class AssetReadService {
     deviceIds: readonly string[],
   ): Promise<ReadonlyMap<string, readonly { readonly id: string; readonly name?: string }[]>> {
     if (deviceIds.length === 0) return new Map()
-    const bound = deviceIds.map((id) => bindId(id) ?? id)
-    // 走 QueryBuilder + 命名参数（`:...deviceIds`），两种方言同一份 SQL ——
-    // `manager().query()` 的 `?` 占位符在 PostgreSQL 上不认（那是 $1 形态）。
-    const rows: readonly { device_id: unknown; category_id: unknown; name: unknown }[] =
-      await repoOf(this.db.manager(), DEVICE_CATEGORY_MAPPING_ENTITY)
-        .createQueryBuilder('m')
-        .select([])
-        .addSelect('CAST(m.deviceId AS TEXT)', 'device_id')
-        .addSelect('CAST(m.categoryId AS TEXT)', 'category_id')
-        .leftJoin(DEVICE_CATEGORY_ENTITY, 'c', 'c.id = m.categoryId')
-        .addSelect('c.name', 'name')
-        .where('m.deviceId IN (:...deviceIds)', { deviceIds: bound })
-        .getRawMany()
+    const links = await this.db.selects<{
+      readonly deviceId: unknown
+      readonly categoryId: unknown
+    }>(DEVICE_CATEGORY_MAPPING_ENTITY, ['deviceId', 'categoryId']).whereIn('deviceId', deviceIds)
+    const categoryIds = [...new Set(links.map((row) => String(row.categoryId)))]
+    const names = categoryIds.length === 0
+      ? new Map<string, unknown>()
+      : new Map((await this.db.queries<{ readonly id: unknown; readonly name: unknown }>(
+        DEVICE_CATEGORY_ENTITY, ['id', 'name'],
+      ).list({ filters: [{ kind: 'oneOf', property: 'id', value: categoryIds }] }))
+        .map((row) => [String(row.id), row.name]))
     const result = new Map<string, { readonly id: string; readonly name?: string }[]>()
-    for (const row of rows) {
-      const key = String(row.device_id)
+    for (const row of links) {
+      const key = String(row.deviceId)
+      const id = String(row.categoryId)
       const list = result.get(key) ?? []
-      list.push({
-        id: String(row.category_id),
-        ...optional('name', textOrUndefined(row.name)),
-      })
+      list.push({ id, ...optional('name', textOrUndefined(names.get(id))) })
       result.set(key, list)
     }
     return result
@@ -553,14 +512,14 @@ export class AssetReadService {
         .map(String),
     )]
     if (ids.length === 0) return new Map()
-    const bound = ids.map((id) => bindId(id) ?? id)
-    const query = repoOf(this.db.manager(), PRODUCT_ENTITY)
-      .createQueryBuilder('p')
-      .select([])
-      .addSelect('CAST(p.id AS TEXT)', 'id')
-      .addSelect('p.name', 'name')
-      .where('p.id IN (:...productIds)', { productIds: bound })
-    const found: readonly { id: unknown; name: unknown }[] = await withTenant(query, PRODUCT_ALIAS, tenantId).getRawMany()
+    const found = await this.db.queries<{ readonly id: unknown; readonly name: unknown }>(
+      PRODUCT_ENTITY, ['id', 'name'],
+    ).list({
+      filters: [
+        { kind: 'oneOf', property: 'id', value: ids },
+        ...tenantFilters(tenantId),
+      ],
+    })
     return new Map(found.map((row) => [String(row.id), {
       id: String(row.id),
       ...optional('name', textOrUndefined(row.name)),
@@ -568,25 +527,37 @@ export class AssetReadService {
   }
 }
 
+/** `queries()` 的 `where` 构造器收的是弱类型 table，这里声明实际用到的列。 */
+interface RelationTable {
+  readonly graphId: { isNull(): unknown }
+}
+
 /**
  * Kotlin `TenantFilter` 的 SQL 等价物：`visitTenantId` 非空时严格
- * `tenant_id = visitTenantId`，为空时不过滤。用 `andWhere` 接在调用方已有的
- * `where` 之后（TypeORM 对首条 `andWhere` 会自动降级成 `WHERE`）。
+ * `tenant_id = visitTenantId`，为空时不过滤。
  */
-function withTenant(
-  qb: SelectQueryBuilder,
-  alias: string,
-  tenantId: number | null | undefined,
-): SelectQueryBuilder {
-  if (tenantId === null || tenantId === undefined || !Number.isSafeInteger(tenantId)) return qb
-  return qb.andWhere(`${alias}.tenantId = :visitTenantId`, { visitTenantId: tenantId })
+function tenantFilters(tenantId: number | null | undefined): readonly FieldFilter[] {
+  if (tenantId === null || tenantId === undefined || !Number.isSafeInteger(tenantId)) return []
+  return [{ kind: 'equals', property: 'tenantId', value: tenantId }]
+}
+
+function categoryEntity(kind: 'product' | 'device'): string {
+  return kind === 'product' ? PRODUCT_CATEGORY_ENTITY : DEVICE_CATEGORY_ENTITY
+}
+
+function categoryProperties(kind: 'product' | 'device'): readonly string[] {
+  return kind === 'product' ? CATEGORY_PROPERTIES : CATEGORY_PROPERTIES.filter((name) => name !== 'sort')
 }
 
 /** `id DESC`：通用 CRUD `page` 的排序（无 `defaultOrders` 的兜底）。 */
-const PRODUCT_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'p.id', direction: 'DESC' }]
-const DEVICE_ORDER_BY_ID_DESC: readonly Ordering[] = [{ column: 'd.id', direction: 'DESC' }]
+const PRODUCT_ORDER_BY_ID_DESC: readonly { readonly property: string; readonly direction: 'desc' }[] = [
+  { property: 'id', direction: 'desc' },
+]
+const DEVICE_ORDER_BY_ID_DESC: readonly { readonly property: string; readonly direction: 'desc' }[] = [
+  { property: 'id', direction: 'desc' },
+]
 
-function productViewOf(row: ProductRow): ProductView {
+function productViewOf(row: ProductWithCount): ProductView {
   const view: ProductView = {
     id: String(row.id),
     ...optional('name', textOrUndefined(row.name)),
@@ -601,8 +572,8 @@ function productViewOf(row: ProductRow): ProductView {
     ...optional('state', optionalInt(row.state)),
     ...optional('nodeType', textOrUndefined(row.nodeType)),
     ...optional('namespace', textOrUndefined(row.namespace)),
-    ...optional('createTime', dateTimeText(row.create_time)),
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
   }
   const count = Number(row.deviceCount)
   if (Number.isFinite(count)) {
@@ -626,56 +597,13 @@ function deviceViewOf(row: DeviceRow): DeviceView {
     ...optional('keepaliveTime', optionalInt(row.keepaliveTime)),
     ...optional('latitude', numberOrNull(row.latitude)),
     ...optional('longitude', numberOrNull(row.longitude)),
-    ...optional('installDate', dateOrNull(row.install_date)),
+    ...optional('installDate', dateOrNull(row.installDate)),
     ...optional('productId', idOrUndefined(row.productId)),
     ...optional('nodeType', textOrUndefined(row.nodeType)),
     ...optional('namespace', textOrUndefined(row.namespace)),
-    ...optional('createTime', dateTimeText(row.create_time)),
-    ...optional('updateTime', dateTimeText(row.update_time)),
+    ...optional('createTime', dateTimeText(row.createTime)),
+    ...optional('updateTime', dateTimeText(row.updateTime)),
   }
-}
-
-/**
- * 行 → 投影输入。
- *
- * 这四个 `…Of()` 是**库形状**与**领域形状**之间的唯一转换点：投影模块只认字符串 id /
- * 数字 sort，不认识 `CAST` 出来的驱动差异（pg 交字符串、sql.js 交 number）。
- */
-function categoryRowOf(row: CategoryRow): CategoryNodeRow {
-  const sort = optionalInt(row.sort)
-  return {
-    id: String(row.id),
-    ...(textOrUndefined(row.name) === undefined ? {} : { name: textOrUndefined(row.name)! }),
-    ...(textOrUndefined(row.namespace) === undefined ? {} : { namespace: textOrUndefined(row.namespace)! }),
-    ...(textOrUndefined(row.node_type) === undefined ? {} : { nodeType: textOrUndefined(row.node_type)! }),
-    ...(sort === undefined ? {} : { sort }),
-  }
-}
-
-function relationRowOf(row: RelationRow): CategoryEdgeRow {
-  const version = optionalInt(row.graph_version)
-  return {
-    fromNodeId: String(row.from_node_id),
-    toNodeId: String(row.to_node_id),
-    ...(version === undefined ? {} : { graphVersion: version }),
-  }
-}
-
-function categoryViewOf(row: CategoryRow): CategoryView {
-  return {
-    id: String(row.id),
-    ...optional('name', textOrUndefined(row.name)),
-    ...optional('namespace', textOrUndefined(row.namespace)),
-    ...optional('nodeType', textOrUndefined(row.node_type)),
-    ...optional('sort', optionalInt(row.sort)),
-  }
-}
-
-/** revision = 当前产品编号 + 更新时间的文本；绑定变化后自然不同（乐观锁）。 */
-function revisionOf(productId: unknown, updateTime: unknown): string {
-  const product = productId === null || productId === undefined ? 'none' : String(productId)
-  const time = dateTimeText(updateTime) ?? 'none'
-  return `${product}@${time}`
 }
 
 /**
@@ -687,8 +615,6 @@ function revisionOf(productId: unknown, updateTime: unknown): string {
  * `{ name?: string | null }` 与 `name?: string` 不相容，报 TS2375 / TS2379 ——
  * 那意味着「空」在契约里只有一种写法：字段缺席。
  */
-// 视图字段是可选属性（exactOptionalPropertyTypes），这里归一成 undefined，
-// 交给 optional() 决定省略键；不要把 DB 的 null 透进响应模型。
 function textOrUndefined(value: unknown): string | undefined {
   return value === null || value === undefined ? undefined : String(value)
 }
@@ -708,4 +634,47 @@ function dateOrNull(value: unknown): string | undefined {
   if (value instanceof Date) return value.toISOString().slice(0, 10)
   const text = String(value)
   return text.length >= 10 ? text.slice(0, 10) : text
+}
+
+/**
+ * 行 → 投影输入。
+ *
+ * 这三个 `…Of()` 是**库形状**与**领域形状**之间的唯一转换点：投影模块只认字符串 id /
+ * 数字 sort，不认识两种方言对 `bigint` 的返回差异。
+ */
+function categoryRowOf(row: CategoryRow): CategoryNodeRow {
+  const sort = optionalInt(row.sort)
+  return {
+    id: String(row.id),
+    ...(textOrUndefined(row.name) === undefined ? {} : { name: textOrUndefined(row.name)! }),
+    ...(textOrUndefined(row.namespace) === undefined ? {} : { namespace: textOrUndefined(row.namespace)! }),
+    ...(textOrUndefined(row.nodeType) === undefined ? {} : { nodeType: textOrUndefined(row.nodeType)! }),
+    ...(sort === undefined ? {} : { sort }),
+  }
+}
+
+function relationRowOf(row: RelationRow): CategoryEdgeRow {
+  const version = optionalInt(row.graphVersion)
+  return {
+    fromNodeId: String(row.fromNodeId),
+    toNodeId: String(row.toNodeId),
+    ...(version === undefined ? {} : { graphVersion: version }),
+  }
+}
+
+function categoryViewOf(row: CategoryRow): CategoryView {
+  return {
+    id: String(row.id),
+    ...optional('name', textOrUndefined(row.name)),
+    ...optional('namespace', textOrUndefined(row.namespace)),
+    ...optional('nodeType', textOrUndefined(row.nodeType)),
+    ...optional('sort', optionalInt(row.sort)),
+  }
+}
+
+/** revision = 当前产品编号 + 更新时间的文本；绑定变化后自然不同（乐观锁）。 */
+function revisionOf(productId: unknown, updateTime: unknown): string {
+  const product = productId === null || productId === undefined ? 'none' : String(productId)
+  const time = dateTimeText(updateTime) ?? 'none'
+  return `${product}@${time}`
 }

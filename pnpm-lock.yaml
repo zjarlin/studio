@@ -158,9 +158,6 @@ importers:
       '@zjarlin/system-file-ui':
         specifier: workspace:*
         version: link:../../../system/system-file
-      '@zjarlin/ts-grm-ext':
-        specifier: workspace:*
-        version: link:../../../common/infra-backend/ts-grm-ext
       '@zjarlin/ui-foundation':
         specifier: workspace:*
         version: link:../../../common/components/ui-foundation
@@ -186,6 +183,15 @@ importers:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.5
+      '@types/sql.js':
+        specifier: ^1.4.9
+        version: 1.16.0
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      sql.js:
+        specifier: ^1.16.0
+        version: 1.17.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -255,9 +261,6 @@ importers:
       '@zjarlin/tree-kit':
         specifier: workspace:*
         version: link:../../../common/infra/tree-kit
-      '@zjarlin/ts-grm-ext':
-        specifier: workspace:*
-        version: link:../../../common/infra-backend/ts-grm-ext
       '@zjarlin/ui-foundation':
         specifier: workspace:*
         version: link:../../../common/components/ui-foundation

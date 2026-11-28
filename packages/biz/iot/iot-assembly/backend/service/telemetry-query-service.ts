@@ -5,23 +5,21 @@
  * 入口统一走 `AssemblyViewService.ownerNodeId()`（资产存在性 + 归档 + 租户），
  * 所以这里只处理「拿到 nodeId 之后」的时序与状态查询。
  *
- * 跨方言要点：
+ * ## 跨方言
  *
+ * - 所有查询都是多表 join / 聚合 / CASE，`grm-db` 的模型端口表达不了，走裸
+ *   `query()`；占位符由 {@link bindingsOf} 生成（PG `$n`、sql.js `?`）；
  * - PG 的 `sampled_at` 等是 `timestamptz`，`pg` 交 `Date`；sql.js 写的是整数
- *   毫秒，`getRawMany()` 交 number。读侧统一经 {@link isoText} 转 ISO 字符串，
- *   前端 `new Date(value)` 两种方言都能解析。
- * - `value` / `raw_value` / `data` / `input` / `result` 在 PG 是 JSONB、sql.js
- *   是 TEXT；读侧显式 `CAST(... AS TEXT)` 后由 {@link jsonValue} 还原对象。
- * - 所有编号列 `CAST(... AS TEXT)`，避免 19 位雪花号在 sql.js 被舍成 double。
- * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
- *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
+ *   毫秒，`getRawMany` 交 number。读侧统一经 {@link isoText} 转 ISO 字符串；
+ * - JSONB / TEXT 混用的列在 SELECT 里显式 `CAST(... AS TEXT)`（裸 SQL 不经
+ *   描述符投影），由 {@link jsonValue} 还原对象；
+ * - 19 位雪花号列同样显式 `CAST(... AS TEXT)`，避免 sql.js 舍成 double；
+ * - 时间比较参数按方言给：PG 用 ISO 字符串，sql.js 用整数毫秒（见 `sql.ts` 的方言适配器）。
  */
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { LegacyQueryBuilder as SelectQueryBuilder, ObjectLiteral } from '@zjarlin/ts-grm-ext'
+import { bindingsOf, dialectOf, type SqlDialect } from '../sql.ts'
 import type {
   AssemblyEventView,
   AssemblyHistoryPage,
@@ -32,7 +30,6 @@ import type {
   PropertyConfiguration,
   AssemblyView,
 } from '../../shared/index.ts'
-import type { AssemblyDbConnection } from './assembly-view-service.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
 /**
@@ -61,14 +58,8 @@ export interface DevicePreview {
  */
 export const DEVICE_PREVIEW: unique symbol = Symbol.for('zjarlin.iot.device-preview')
 
-const LATEST = 'IotAggregateLatest'
-const TELEMETRY = 'IotAggregateTelemetry'
-const COLLECTION_STATE = 'IotConnectionCollectionState'
-const EVENT = 'IotObservedEvent'
-const OPERATION = 'IotOperation'
-const CONNECTION = 'IotConnection'
-const RELATION = 'BaseNodeRelation'
-const STATE = 'IotAssemblyState'
+/** 本包运行时查询面：裸 SQL 读 + 方言判定（由 `sql.ts` 的适配器收口）。 */
+export interface TelemetryDbConnection extends Pick<Db, 'connection' | 'query' | 'dialect'> {}
 
 /** Kotlin `TelemetryQueries.events(owner, after, 200)` 的硬编码上限。 */
 const EVENT_LIMIT = 200
@@ -83,15 +74,23 @@ const DEFAULT_HISTORY_LIMIT = 200
 const MINUTE_MILLIS = 60_000
 const DAY_MILLIS = 24 * 60 * 60 * 1000
 
+/** 遥测列表的统一投影；`id` / `property_id` 的 CAST 为裸 SQL 必需。 */
+function sampleColumns(): string {
+  return `CAST(t.id AS TEXT) AS id, t.sampled_at AS sampled_at, `
+    + `CAST(t.property_id AS TEXT) AS property_id, t.identifier AS identifier, `
+    + `CAST(t.value AS TEXT) AS value, CAST(t.raw_value AS TEXT) AS raw_value, `
+    + `t.quality AS quality, t.source_time AS source_time, t.error AS error`
+}
+
 @Single()
 export class TelemetryQueryService {
-  private readonly db: AssemblyDbConnection
+  private readonly dialect: SqlDialect
 
   constructor(
-    @inject(GRM_DB) connection: Db,
+    @inject(GRM_DB) private readonly db: TelemetryDbConnection,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
   ) {
-    this.db = legacyDbOf(connection)
+    this.dialect = dialectOf(this.db)
   }
 
   /**
@@ -112,24 +111,21 @@ export class TelemetryQueryService {
     id: string,
     tenantId: number | null,
   ): Promise<readonly Observation[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const rows = await repoOf(manager, LATEST)
-      .createQueryBuilder('l')
-      .select([])
-      .addSelect('CAST(l.propertyId AS TEXT)', 'id')
-      .addSelect('l.sampledAt', 'sampled_at')
-      .addSelect('CAST(l.propertyId AS TEXT)', 'property_id')
-      .addSelect('l.identifier', 'identifier')
-      .addSelect('CAST(l.value AS TEXT)', 'value')
-      .addSelect('CAST(l.rawValue AS TEXT)', 'raw_value')
-      .addSelect('l.quality', 'quality')
-      .addSelect('l.sourceTime', 'source_time')
-      .addSelect('l.error', 'error')
-      .innerJoin('IotNode', 'p', 'p.id = l.propertyId AND p.archived = :notArchived', { notArchived: false })
-      .where('CAST(l.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('l.identifier', 'ASC')
-      .getRawMany<SampleRow>()
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const b = bindingsOf(this.db)
+    // 参数必须在拼 SQL 前按出现顺序 add：PG 的 $n 编号跟着 add 顺序走。
+    const node = this.dialect.idEquals('l.device_node_id', nodeId, b)
+    const rows = (await this.db.query<SampleRow>(
+      `SELECT CAST(l.property_id AS TEXT) AS id, l.sampled_at AS sampled_at, `
+      + `CAST(l.property_id AS TEXT) AS property_id, l.identifier AS identifier, `
+      + `CAST(l.value AS TEXT) AS value, CAST(l.raw_value AS TEXT) AS raw_value, `
+      + `l.quality AS quality, l.source_time AS source_time, l.error AS error `
+      + `FROM iot_aggregate_latest l `
+      + `JOIN iot_node p ON p.id = l.property_id AND p.archived = FALSE `
+      + `WHERE ${node} `
+      + `ORDER BY l.identifier ASC`,
+      b.bindings,
+    )).rows
     return rows.map(observationOf)
   }
 
@@ -206,28 +202,28 @@ export class TelemetryQueryService {
     id: string,
     tenantId: number | null,
   ): Promise<readonly ConnectionStatusView[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const cutoff = this.timeValue(Date.now() - 120_000)
-    const rows = await repoOf(manager, CONNECTION)
-      .createQueryBuilder('c')
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'connection_id')
-      .addSelect(
-        "CASE WHEN NOT a.enabled OR NOT c.enabled THEN 'DISABLED' "
-        + "WHEN s.connectionId IS NULL OR CAST(s.configurationRevision AS TEXT) <> CAST(a.revision AS TEXT) THEN 'WAITING' "
-        + "WHEN s.nextPollAt < :cutoff THEN 'STALE' ELSE s.state END",
-        'effective_state',
-      )
-      .addSelect('s.lastAttemptAt', 'last_attempt_at')
-      .addSelect('s.lastSuccessAt', 'last_success_at')
-      .addSelect('s.error', 'error')
-      .innerJoin(RELATION, 'l', "l.toNodeId = c.id AND l.relation = 'USES_CONNECTION'")
-      .innerJoin(STATE, 'a', 'a.ownerId = l.fromNodeId')
-      .leftJoin(COLLECTION_STATE, 's', 's.deviceNodeId = l.fromNodeId AND s.connectionId = c.id')
-      .where('CAST(l.fromNodeId AS TEXT) = :nodeId', { nodeId: nodeParam, cutoff })
-      .orderBy('c.name', 'ASC')
-      .getRawMany<StatusRow>()
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const b = bindingsOf(this.db)
+    // CASE 在 SELECT 里先出现，cutoff 的参数必须先 add。
+    const cutoff = b.add(this.dialect.timeValue(Date.now() - 120_000))
+    const node = this.dialect.idEquals('l.from_node_id', nodeId, b)
+    const rows = (await this.db.query<StatusRow>(
+      `SELECT CAST(c.id AS TEXT) AS connection_id, `
+      + `CASE WHEN NOT a.enabled OR NOT c.enabled THEN 'DISABLED' `
+      + `WHEN s.connection_id IS NULL `
+      + `  OR CAST(s.configuration_revision AS TEXT) <> CAST(a.revision AS TEXT) THEN 'WAITING' `
+      + `WHEN s.next_poll_at < ${cutoff} THEN 'STALE' ELSE s.state END AS effective_state, `
+      + `s.last_attempt_at AS last_attempt_at, s.last_success_at AS last_success_at, `
+      + `s.error AS error `
+      + `FROM iot_connection c `
+      + `JOIN base_node_relation l ON l.to_node_id = c.id AND l.relation = 'USES_CONNECTION' `
+      + `JOIN iot_assembly_state a ON a.owner_id = l.from_node_id `
+      + `LEFT JOIN iot_connection_collection_state s `
+      + `  ON s.device_node_id = l.from_node_id AND s.connection_id = c.id `
+      + `WHERE ${node} `
+      + `ORDER BY c.name ASC`,
+      b.bindings,
+    )).rows
     return rows.map((row) => ({
       connectionId: text(row.connection_id),
       state: text(row.effective_state),
@@ -268,39 +264,36 @@ export class TelemetryQueryService {
       throw platformError('validation', '分页参数无效')
     }
 
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
     const property = query.propertyKey?.trim() ? query.propertyKey.trim() : null
-    const params = {
-      nodeId: nodeParam,
-      from: this.timeValue(start.getTime()),
-      to: this.timeValue(end.getTime()),
-      property,
+    // count 与列表用同一段 WHERE 文本，参数按同一顺序绑定。
+    const whereOf = (b: ReturnType<typeof bindingsOf>): string => {
+      const node = this.dialect.idEquals('t.device_node_id', nodeId, b)
+      const from = b.add(this.dialect.timeValue(start.getTime()))
+      const to = b.add(this.dialect.timeValue(end.getTime()))
+      // 显式 CAST：property 为 null 时 pg 无法从 "$1 IS NULL" 推断参数类型。
+      const p1 = b.add(property)
+      const p2 = b.add(property)
+      return `WHERE ${node} `
+        + `AND t.sampled_at >= ${from} AND t.sampled_at < ${to} `
+        + `AND (CAST(${p1} AS TEXT) IS NULL OR t.identifier = CAST(${p2} AS TEXT))`
     }
-    const where = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => qb
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: params.nodeId })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', { from: params.from, to: params.to })
-      // 显式 CAST：property 为 null 时 pg 无法从 ":property IS NULL" 推断参数类型。
-      .andWhere('(CAST(:property AS TEXT) IS NULL OR t.identifier = CAST(:property AS TEXT))', { property: params.property })
+    const countBindings = bindingsOf(this.db)
+    const countRows = (await this.db.query<{ readonly n: unknown }>(
+      `SELECT COUNT(*) AS n FROM iot_aggregate_telemetry t ${whereOf(countBindings)}`,
+      countBindings.bindings,
+    )).rows
+    const total = Number(countRows[0]?.n ?? 0)
 
-    const total = await where(repoOf(manager, TELEMETRY).createQueryBuilder('t')).getCount()
-    const rows = await where(repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('CAST(t.id AS TEXT)', 'id')
-      .addSelect('t.sampledAt', 'sampled_at')
-      .addSelect('CAST(t.propertyId AS TEXT)', 'property_id')
-      .addSelect('t.identifier', 'identifier')
-      .addSelect('CAST(t.value AS TEXT)', 'value')
-      .addSelect('CAST(t.rawValue AS TEXT)', 'raw_value')
-      .addSelect('t.quality', 'quality')
-      .addSelect('t.sourceTime', 'source_time')
-      .addSelect('t.error', 'error'))
-      .orderBy('t.sampledAt', 'DESC')
-      .addOrderBy('t.id', 'DESC')
-      .limit(pageSize)
-      .offset((pageNo - 1) * pageSize)
-      .getRawMany<SampleRow>()
+    const b = bindingsOf(this.db)
+    const where = whereOf(b)
+    const limit = b.add(pageSize)
+    const offset = b.add((pageNo - 1) * pageSize)
+    const rows = (await this.db.query<SampleRow>(
+      `SELECT ${sampleColumns()} FROM iot_aggregate_telemetry t ${where} `
+      + `ORDER BY t.sampled_at DESC, t.id DESC LIMIT ${limit} OFFSET ${offset}`,
+      b.bindings,
+    )).rows
     return { list: rows.map(observationOf), total: String(total) }
   }
 
@@ -326,32 +319,24 @@ export class TelemetryQueryService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
       throw platformError('validation', '查询条数须为 1 至 1000')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
     const propertyParam = cleanId(query.propertyId)
-    const qb = repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('CAST(t.id AS TEXT)', 'id')
-      .addSelect('t.sampledAt', 'sampled_at')
-      .addSelect('CAST(t.propertyId AS TEXT)', 'property_id')
-      .addSelect('t.identifier', 'identifier')
-      .addSelect('CAST(t.value AS TEXT)', 'value')
-      .addSelect('CAST(t.rawValue AS TEXT)', 'raw_value')
-      .addSelect('t.quality', 'quality')
-      .addSelect('t.sourceTime', 'source_time')
-      .addSelect('t.error', 'error')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(start.getTime()),
-        to: this.timeValue(end.getTime()),
-      })
-    if (propertyParam !== null) {
-      const bound = bindId(propertyParam) ?? propertyParam
-      qb.andWhere('CAST(t.propertyId AS TEXT) = :propertyId', { propertyId: bound })
-    }
-    const rows = await qb.orderBy('t.sampledAt', 'DESC').addOrderBy('t.id', 'DESC')
-      .limit(limit).getRawMany<SampleRow>()
+    const b = bindingsOf(this.db)
+    const node = this.dialect.idEquals('t.device_node_id', nodeId, b)
+    const from = b.add(this.dialect.timeValue(start.getTime()))
+    const to = b.add(this.dialect.timeValue(end.getTime()))
+    // add 顺序必须与 SQL 里的出现顺序一致：SQLite 的 `?` 按位置取 bindings。
+    // propertyId 来自 URL，可能是非十进制串；idEquals 对这种值直接给恒假，不查库。
+    const property = propertyParam === null ? '' : ` AND ${this.dialect.idEquals('t.property_id', propertyParam, b)}`
+    const where = `WHERE ${node} `
+      + `AND t.sampled_at >= ${from} `
+      + `AND t.sampled_at < ${to}`
+      + property
+    const rows = (await this.db.query<SampleRow>(
+      `SELECT ${sampleColumns()} FROM iot_aggregate_telemetry t ${where} `
+      + `ORDER BY t.sampled_at DESC, t.id DESC LIMIT ${b.add(limit)}`,
+      b.bindings,
+    )).rows
     return rows.map(observationOf)
   }
 
@@ -363,27 +348,23 @@ export class TelemetryQueryService {
     query: { from?: string | null; to?: string | null },
   ): Promise<readonly PropertyStatistics[]> {
     const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const numeric = this.numericValueSql('t')
-    const rows = await repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('t.identifier', 'identifier')
-      .addSelect(`COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END)`, 'counted')
-      .addSelect(`MIN(${numeric})`, 'min_value')
-      .addSelect(`MAX(${numeric})`, 'max_value')
-      .addSelect(`AVG(${numeric})`, 'avg_value')
-      .addSelect('MIN(t.sampledAt)', 'first_at')
-      .addSelect('MAX(t.sampledAt)', 'last_at')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(start.getTime()),
-        to: this.timeValue(end.getTime()),
-      })
-      .groupBy('t.identifier')
-      .orderBy('t.identifier', 'ASC')
-      .getRawMany<StatisticsRow>()
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const numeric = this.dialect.numericValueSql('t')
+    const b = bindingsOf(this.db)
+    const node = this.dialect.idEquals('t.device_node_id', nodeId, b)
+    const rows = (await this.db.query<StatisticsRow>(
+      `SELECT t.identifier AS identifier, `
+      + `COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted, `
+      + `MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, `
+      + `AVG(${numeric}) AS avg_value, MIN(t.sampled_at) AS first_at, `
+      + `MAX(t.sampled_at) AS last_at `
+      + `FROM iot_aggregate_telemetry t `
+      + `WHERE ${node} `
+      + `AND t.sampled_at >= ${b.add(this.dialect.timeValue(start.getTime()))} `
+      + `AND t.sampled_at < ${b.add(this.dialect.timeValue(end.getTime()))} `
+      + `GROUP BY t.identifier ORDER BY t.identifier ASC`,
+      b.bindings,
+    )).rows
     return rows.map((row) => ({
       key: text(row.identifier),
       count: Number(row.counted ?? 0),
@@ -417,32 +398,27 @@ export class TelemetryQueryService {
     if (!Number.isInteger(bucketMillis) || bucketMillis < 1000 || bucketMillis > DAY_MILLIS) {
       throw platformError('validation', '分桶宽度须在 1 秒至 24 小时之间')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const numeric = this.numericValueSql('t')
-    const epoch = this.epochMillisSql('t', 'sampled_at')
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const numeric = this.dialect.numericValueSql('t')
+    const epoch = this.dialect.epochMillisSql('t', 'sampled_at')
     const startMillis = start.getTime()
     const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketMillis}) * ${bucketMillis} + ${startMillis}`
-    const rows = await repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('t.identifier', 'identifier')
-      .addSelect(bucketExpr, 'bucket_at')
-      .addSelect(`COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END)`, 'counted')
-      .addSelect(`MIN(${numeric})`, 'min_value')
-      .addSelect(`MAX(${numeric})`, 'max_value')
-      .addSelect(`AVG(${numeric})`, 'avg_value')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('CAST(t.propertyId AS TEXT) = :propertyId', {
-        propertyId: bindId(propertyParam) ?? propertyParam,
-      })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(startMillis),
-        to: this.timeValue(end.getTime()),
-      })
-      .groupBy('t.identifier').addGroupBy(bucketExpr)
-      .orderBy(bucketExpr, 'ASC')
-      .getRawMany<BucketRow>()
+    const b = bindingsOf(this.db)
+    const node = this.dialect.idEquals('t.device_node_id', nodeId, b)
+    const property = this.dialect.idEquals('t.property_id', propertyParam, b)
+    const rows = (await this.db.query<BucketRow>(
+      `SELECT t.identifier AS identifier, ${bucketExpr} AS bucket_at, `
+      + `COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted, `
+      + `MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, `
+      + `AVG(${numeric}) AS avg_value `
+      + `FROM iot_aggregate_telemetry t `
+      + `WHERE ${node} `
+      + `AND ${property} `
+      + `AND t.sampled_at >= ${b.add(this.dialect.timeValue(startMillis))} `
+      + `AND t.sampled_at < ${b.add(this.dialect.timeValue(end.getTime()))} `
+      + `GROUP BY t.identifier, ${bucketExpr} ORDER BY ${bucketExpr} ASC`,
+      b.bindings,
+    )).rows
     return rows.map((row) => ({
       key: text(row.identifier),
       bucketAt: Number(row.bucket_at ?? 0),
@@ -464,24 +440,20 @@ export class TelemetryQueryService {
     if (!Number.isSafeInteger(cursor) || cursor < 0 || (after !== null && after !== undefined && !/^\d+$/.test(after.trim()))) {
       throw platformError('validation', '事件游标无效')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const cursorParam = String(cursor)
-    const rows = await repoOf(manager, EVENT)
-      .createQueryBuilder('e')
-      .select([])
-      .addSelect('CAST(e.id AS TEXT)', 'id')
-      .addSelect('e.interactionKey', 'interaction_key')
-      .addSelect('e.source', 'source')
-      .addSelect('e.sourceTime', 'source_time')
-      .addSelect('e.receivedAt', 'received_at')
-      .addSelect('CAST(e.data AS TEXT)', 'data')
-      .where('CAST(e.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const b = bindingsOf(this.db)
+    const node = this.dialect.idEquals('e.device_node_id', nodeId, b)
+    const rows = (await this.db.query<EventRow>(
+      `SELECT CAST(e.id AS TEXT) AS id, e.interaction_key AS interaction_key, `
+      + `e.source AS source, e.source_time AS source_time, `
+      + `e.received_at AS received_at, CAST(e.data AS TEXT) AS data `
+      + `FROM iot_observed_event e `
+      + `WHERE ${node} `
       // 两方言都能把十进制字符串参数按 bigint 列 affinity 解析，不用 PG 专有的 ::bigint。
-      .andWhere('e.id > :cursor', { cursor: cursorParam })
-      .orderBy('e.id', 'ASC')
-      .limit(EVENT_LIMIT)
-      .getRawMany<EventRow>()
+      + `AND e.id > ${b.add(String(cursor))} `
+      + `ORDER BY e.id ASC LIMIT ${b.add(EVENT_LIMIT)}`,
+      b.bindings,
+    )).rows
     return rows.map((row) => ({
       id: text(row.id),
       key: text(row.interaction_key),
@@ -498,24 +470,19 @@ export class TelemetryQueryService {
     id: string,
     tenantId: number | null,
   ): Promise<readonly OperationRecord[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const rows = await repoOf(manager, OPERATION)
-      .createQueryBuilder('o')
-      .select([])
-      .addSelect('CAST(o.id AS TEXT)', 'id')
-      .addSelect('o.requestKey', 'request_key')
-      .addSelect('o.kind', 'kind')
-      .addSelect('o.interactionKey', 'interaction_key')
-      .addSelect('o.state', 'state')
-      .addSelect('CAST(o.input AS TEXT)', 'input')
-      .addSelect('CAST(o.result AS TEXT)', 'result')
-      .addSelect('o.createdAt', 'created_at')
-      .addSelect('o.completedAt', 'completed_at')
-      .where('CAST(o.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('o.createdAt', 'DESC')
-      .limit(OPERATION_LIMIT)
-      .getRawMany<OperationRow>()
+    const nodeId = await this.views.ownerNodeId(kind, id, tenantId)
+    const b = bindingsOf(this.db)
+    const node = this.dialect.idEquals('o.device_node_id', nodeId, b)
+    const rows = (await this.db.query<OperationRow>(
+      `SELECT CAST(o.id AS TEXT) AS id, o.request_key AS request_key, o.kind AS kind, `
+      + `o.interaction_key AS interaction_key, o.state AS state, `
+      + `CAST(o.input AS TEXT) AS input, CAST(o.result AS TEXT) AS result, `
+      + `o.created_at AS created_at, o.completed_at AS completed_at `
+      + `FROM iot_operation o `
+      + `WHERE ${node} `
+      + `ORDER BY o.created_at DESC LIMIT ${b.add(OPERATION_LIMIT)}`,
+      b.bindings,
+    )).rows
     return rows.map((row) => ({
       id: text(row.id),
       requestKey: text(row.request_key),
@@ -544,29 +511,6 @@ export class TelemetryQueryService {
     return { start, end }
   }
 
-  /** Kotlin `Connection.numericValueSql`：仅数值 JSON 参与 min/max/avg。 */
-  private numericValueSql(alias: string): string {
-    if (this.db.dialect === 'sqlite') {
-      return `CASE WHEN json_valid(${alias}.value) AND json_type(${alias}.value) IN ('integer','real') `
-        + `THEN CAST(json_extract(${alias}.value,'$') AS REAL) END`
-    }
-    return `CASE WHEN jsonb_typeof(${alias}.value)='number' THEN (${alias}.value #>> '{}')::double precision END`
-  }
-
-  /** Kotlin `Connection.epochMillisSql`：`bucket_at` 用 UTC 毫秒，跨方言一致。 */
-  private epochMillisSql(alias: string, column: string): string {
-    const value = `${alias}.${column}`
-    if (this.db.dialect === 'sqlite') {
-      return `CASE WHEN typeof(${value})='text' THEN CAST(ROUND((julianday(${value}) - 2440587.5) * 86400000) AS INTEGER) `
-        + `ELSE CAST(${value} AS INTEGER) END`
-    }
-    return `(extract(epoch from ${value}) * 1000)::bigint`
-  }
-
-  /** PG 用 ISO 字符串、sql.js 用整数毫秒，与两种方言的列物理类型对齐。 */
-  private timeValue(millis: number): string | number {
-    return this.db.dialect === 'sqlite' ? millis : new Date(millis).toISOString()
-  }
 }
 
 // ------------------------------------------------------------------ 行形状

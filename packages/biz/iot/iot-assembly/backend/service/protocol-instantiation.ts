@@ -15,10 +15,8 @@
  * 与 Kotlin 的差异：物模型属性存在性与读写方向校验所需 document 由调用方
  * 通过 `model(id)` 回调按需读取（不额外缓存），解析失败时抛业务错误。
  */
-import { bindId } from '@zjarlin/entity-model/backend'
-import { repoOf } from '@zjarlin/ts-grm-ext'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import type { LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
 import type {
   AssemblyConfiguration,
   ComponentInstance,
@@ -35,13 +33,20 @@ type ModelLookup = (modelId: string) => string | null
 const MODEL = 'IotModelDocument'
 const NODE = 'IotNode'
 
+/** 预读物模型文档只需要谓词读端口；不给写入端口。 */
+export type ModelLookupDb = Pick<Db, 'queries'>
+
 /**
  * 按 Kotlin `models.get(connection, modelId).document` 的口径预读物模型文档：
  * 文档节点须未归档且对当前租户可见；缺失的 id 不进 map，由补点校验报错。
  * 与 `AssemblyViewService.view()` 读 models 的过滤条件一致（§⑨）。
+ *
+ * 旧实现是一条 `IotModelDocument JOIN IotNode`；`queries()` 只查单模型，
+ * 所以拆成「文档表按 id 取」+「节点表按 id 取后在 JS 里判归档与租户」两次读。
+ * 两次读都用 `oneOf` 批量判据，没有 N+1；归档/租户判据与旧 SQL 逐条等价。
  */
 export async function loadModelLookup(
-  manager: EntityManager,
+  db: ModelLookupDb,
   modelIds: readonly (string | null | undefined)[],
   tenantId: number | null,
 ): Promise<ModelLookup> {
@@ -50,19 +55,22 @@ export async function loadModelLookup(
   )
   const documents = new Map<string, string>()
   if (ids.length === 0) return (id) => documents.get(id) ?? null
-  const rows = await repoOf(manager, MODEL)
-    .createQueryBuilder('m')
-    .select([])
-    .addSelect('CAST(m.id AS TEXT)', 'id')
-    .addSelect('CAST(m.document AS TEXT)', 'document')
-    .innerJoin(NODE, 'n', 'n.id = m.id')
-    .where('CAST(m.id AS TEXT) IN (:...ids)', { ids: ids.map((id) => bindId(id) ?? id) })
-    .andWhere('n.archived = :notArchived', { notArchived: false })
-    .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-    .getRawMany<{ id: unknown; document: unknown }>()
+  const [rows, nodes] = await Promise.all([
+    db.queries<{ readonly id: unknown; readonly document: unknown }>(MODEL, ['id', 'document']).list({
+      filters: [{ kind: 'oneOf', property: 'id', value: ids }],
+    }),
+    db.queries<{ readonly id: unknown; readonly archived: unknown; readonly tenantId: unknown }>(
+      NODE, ['id', 'archived', 'tenantId'],
+    ).list({ filters: [{ kind: 'oneOf', property: 'id', value: ids }] }),
+  ])
+  const visible = new Set(nodes
+    .filter((node) => !node.archived
+      && (node.tenantId === null || node.tenantId === undefined || String(node.tenantId) === String(tenantId)))
+    .map((node) => String(node.id)))
   for (const row of rows) {
     const id = row.id === null || row.id === undefined ? null : String(row.id)
-    if (id !== null) documents.set(id, row.document === null || row.document === undefined ? '' : String(row.document))
+    if (id === null || !visible.has(id)) continue
+    documents.set(id, row.document === null || row.document === undefined ? '' : String(row.document))
   }
   return (id) => documents.get(id) ?? null
 }

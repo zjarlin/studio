@@ -7,25 +7,26 @@
  * 通过的指令**保持 `PENDING`**，由后续采集/控制 worker 领单、下发并回写终态。
  * 绝不伪造成功状态，也不会把可执行的指令提前写成终态。
  */
-import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { AssemblyOperationInput, OperationRecord } from '../../shared/index.ts'
+import { dialectOf, type SqlDialect } from '../sql.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
 const NODE = 'IotNode'
 const OPERATION = 'IotOperation'
 
 /**
- * 本服务用到的连接面：`manager()`（读写 `iot_operation`）、`transaction()`（幂等领单
- * 与回写）、`dialect`（时间与 JSONB 参数的方言分支），外加 `query()` ——
- * `complete()` 要在事务外单独回读一行，走的是池上的参数化执行，不是 builder。
+ * 本服务用到的连接面：`transaction()`（幂等领单与回写）、`dialect()` / `connection()`
+ * （交给 `sql.ts` 的方言适配器）、`query()`（池上回读一行）。
+ *
+ * 幂等键是 `(device_node_id, request_key)` 的 `ON CONFLICT DO NOTHING`，摘要要用
+ * PG 的 `md5(?::jsonb::text)` 与 SQLite 的 JS 规范化串两套写法 —— 这些形状走不了
+ * 模型读端口，是直接使用参数化 SQL 的正当场景；占位符与方言差异统一由适配器给。
  */
 export interface OperationDbConnection
-  extends Pick<LegacyDbConnection, 'manager' | 'transaction' | 'dialect' | 'query'> {}
+  extends Pick<Db, 'dialect' | 'query' | 'transaction' | 'connection'> {}
 
 interface Claim {
   readonly id: string
@@ -40,13 +41,13 @@ export type OperationKind = 'WRITE' | 'INVOKE'
 
 @Single()
 export class OperationExecutionService {
-  private readonly db: OperationDbConnection
+  private readonly dialect: SqlDialect
 
   constructor(
-    @inject(GRM_DB) connection: Db,
+    @inject(GRM_DB) private readonly db: OperationDbConnection,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
   ) {
-    this.db = legacyDbOf(connection)
+    this.dialect = dialectOf(this.db)
   }
 
   async execute(
@@ -89,21 +90,21 @@ export class OperationExecutionService {
   ): Promise<Claim> {
     const node = bindId(nodeId) ?? nodeId
     const inputJson = JSON.stringify(input)
-    const digestExpr = this.db.dialect === 'sqlite' ? '?' : 'md5(?::jsonb::text)'
+    const digestExpr = this.dialect.digestExpr('?')
     // SQLite 没有 PG 的 jsonb 规范化；按 Kotlin canonicalRequestDigest 的键序做摘要。
-    const digest = this.db.dialect === 'sqlite'
+    const digest = this.dialect.isSqlite
       ? await sha256Hex(canonicalJson(inputJson))
       : inputJson
 
     return await this.db.transaction(async (session) => {
       const tenantRow = await session.query<{ readonly tenant_id: unknown }>(
-        this.sql('SELECT tenant_id FROM iot_node WHERE CAST(id AS TEXT) = ?'),
+        this.dialect.sql(`SELECT tenant_id FROM iot_node WHERE ${this.dialect.idEqualsParam('id')}`),
         [node],
       )
       const tenant = tenantRow.rows[0]?.tenant_id ?? null
-      const jsonParam = this.db.dialect === 'sqlite' ? '?' : '?::jsonb'
+      const jsonParam = this.dialect.jsonParam()
       const inserted = await session.query(
-        this.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
+        this.dialect.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
         + `configuration_revision,kind,interaction_key,state,input) `
         + `VALUES (?,?,?,${digestExpr},?,?,?,'PENDING',${jsonParam}) `
         + `ON CONFLICT(device_node_id,request_key) DO NOTHING`),
@@ -113,7 +114,7 @@ export class OperationExecutionService {
         ],
       )
       const rows = await session.query<Record<string, unknown>>(
-        this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
+        this.dialect.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
         + `(request_digest = ${digestExpr}) AS matches, `
         + `CAST(kind AS TEXT) AS kind, CAST(configuration_revision AS TEXT) AS configuration_revision, `
         + `CAST(interaction_key AS TEXT) AS interaction_key, CAST(state AS TEXT) AS state, `
@@ -130,7 +131,7 @@ export class OperationExecutionService {
       }
       return {
         id: record.id,
-        created: inserted.affected > 0,
+        created: inserted.rowCount > 0,
         record,
         matches: truthy(row.matches),
         kind: text(row.kind),
@@ -138,29 +139,27 @@ export class OperationExecutionService {
     })
   }
 
-  /** platform-db 的 QueryRunner 在 PG 下不替换 `?`，这里显式转成 `$n`。 */
-  private sql(text: string): string {
-    if (this.db.dialect !== 'postgres') return text
-    let index = 0
-    return text.replace(/\?/g, () => `$${++index}`)
-  }
-
   private async complete(id: string, state: string, result: unknown): Promise<OperationRecord> {
-    const jsonParam = this.db.dialect === 'sqlite' ? '?' : '?::jsonb'
-    const completedAt = this.db.dialect === 'sqlite' ? currentTimestampMillis() : 'now()'
+    const params: unknown[] = [
+      state,
+      JSON.stringify(result),
+      ...this.dialect.completedAtParams(currentTimestampMillis()),
+      id,
+    ]
     await this.db.transaction(async (session) => {
       await session.query(
-        this.sql(`UPDATE iot_operation SET state = ?, result = ${jsonParam}, completed_at = ${completedAt} `
-        + `WHERE CAST(id AS TEXT) = ? AND state = 'PENDING'`),
-        [state, JSON.stringify(result), id],
+        this.dialect.sql(`UPDATE iot_operation SET state = ?, result = ${this.dialect.jsonParam()}, `
+        + `completed_at = ${this.dialect.completedAtExpr()} `
+        + `WHERE ${this.dialect.idEqualsParam('id')} AND state = 'PENDING'`),
+        params,
       )
     })
     const rows = await this.db.query<Record<string, unknown>>(
-      this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
+      this.dialect.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
       + `CAST(kind AS TEXT) AS kind, CAST(interaction_key AS TEXT) AS interaction_key, `
       + `CAST(state AS TEXT) AS state, CAST(input AS TEXT) AS input, CAST(result AS TEXT) AS result, `
       + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
-      + `FROM iot_operation WHERE CAST(id AS TEXT) = ?`),
+      + `FROM iot_operation WHERE ${this.dialect.idEqualsParam('id')}`),
       [id],
     )
     const row = rows.rows[0]

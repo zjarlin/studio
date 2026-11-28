@@ -3,11 +3,11 @@
 本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 只在 `shared/`；HTTP 传输契约复用 `@zjarlin/http/contract` 的 `RequestClient`，不在包内镜像；API 默认实现在 `shared/api.ts`（适配器本体 `shared/http-service.ts`），Cordis、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
-`"@zjarlin/iot-device-ui": "file:../studio/packages/biz/iot-device"`，
+`"@zjarlin/iot-device-ui": "file:../studio/packages/biz/iot/iot-device"`，
 「物联网 → 产品与设备」（左产品树、右设备列表，含分类维护与详情工作台）就完整可用，
 不需要再引用包内任何深层文件。
 
-包名是 `@zjarlin/iot-device-ui`，目录是 `packages/biz/iot-device`；页面 `component`
+包名是 `@zjarlin/iot-device-ui`，目录是 `packages/biz/iot/iot-device`；页面 `component`
 （`iot/assets/index`）与 URL 保持不变，包名变化只影响宿主依赖和元数据包身份。
 
 ## 采集边界
@@ -216,7 +216,7 @@ HTTP 路由只定义在 `backend/http-service.ts`。宿主的 `cordisPlugins()` 
 "@zjarlin/iot-device-ui": "workspace:*"
 
 # B) 跨仓：pnpm pack 出 tgz，消费方以 file:vendor/<name>.tgz 依赖
-cd studio/packages/biz/iot-device && pnpm pack
+cd studio/packages/biz/iot/iot-device && pnpm pack
 ```
 
 真要让外人 `npm i`，得先做一件本包没做的事：`private: false` + 把 `.vue` / `.ts` 编译成
@@ -276,7 +276,7 @@ app.use(
 
 ```bash
 # 1) 首次或 ui/node_modules 有增减后跑一次（幂等）
-node studio/packages/biz/iot-device/link-host-modules.mjs
+node studio/packages/biz/iot/iot-device/link-host-modules.mjs
 # 2) VS Code 里打开目标 .vue，点 __PREVIEW__ CodeLens，或右键「Preview.js: Preview」
 ```
 
@@ -287,7 +287,7 @@ node studio/packages/biz/iot-device/link-host-modules.mjs
   但预览**不执行** `installAssemblyPanels()`，所以「组件库」按钮与七个装配页签都不出现
   —— 那与「市场里没装装配包」是同一种状态，不是坏了。要连页签一起预览，去 `biz/iot-assembly` 开预览。
 - 软链形态的 `node_modules` 靠 `studio/.gitignore` 的 `**/node_modules`（**不带尾斜杠**）忽略；
-  写成 `**/node_modules/` 匹配不到软链，`git status` 会冒出一条 `?? packages/biz/iot-device/node_modules`。
+  写成 `**/node_modules/` 匹配不到软链，`git status` 会冒出一条 `?? packages/biz/iot/iot-device/node_modules`。
 - **不要**把整个 `ui/node_modules` 软链过来：`ui/node_modules/@zjarlin/iot-device-ui` 指回本包，
   会形成软链环，Preview.js 的文件观察器报 `ELOOP: too many symbolic links`。
   脚本对每个条目先 `realpathSync` 解一层，解不开的（宿主里本身是坏自指软链）跳过并告警。
@@ -327,7 +327,7 @@ cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
   批量删除）、设备详情能进七个页签、筛选命中 0 与「真的没有」两种空态给出不同提示、
   组件库抽屉能打开。（设备遥测数据的界面验收在 `@zjarlin/iot-data-ui`，不在本包。）
 - 本包的 `frontend/views/**` 与 `backend/**` 不在 `ui/tsconfig.json` 的 include 内（它只覆盖
-  `ui/src`），`studio/tsconfig.json` 也明确 exclude 了 `packages/biz/iot-device`，所以
+  `ui/src`），`studio/tsconfig.json` 也明确 exclude 了 `packages/biz/iot/iot-device`，所以
   `ui` 的 `npm run typecheck` **不检查本包源码**。要覆盖本包，跑夹具的 tsconfig（它们从
   `standalone/` 与 `views/**` 逐级 import 进来）：
 

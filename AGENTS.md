@@ -114,19 +114,19 @@
 
 业务放 `biz`、系统放 `system`、通用放 `common`：**前后端同住一个包**，`packages/{biz,system,common}/<name>/{shared,backend,frontend}`。本仓没有独立的「后端库」目录 —— 后端就是功能包的 `backend/` 半边，`shared/` 是两端共用的契约。一个功能只落一处。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。`packages/biz/iot/{iot-device,iot-data,iot-overview,iot-assembly,iot-driver,iot-alert,iot-rule,iot-workorder}`、`packages/biz/scada/{scada-ui,scada-kernel,scada-evaluator,scada-asset,…}`、`packages/biz/login-ui` —— 一个功能一个包，`iot-device` 只承载产品与设备，其他 IoT 能力各自独立成包，拆分只搬目录不改组件路径。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。`packages/biz/iot/{iot-device,iot-data,iot-overview,iot-assembly,iot-driver,iot-alert,iot-rule,iot-workorder}`（都在 `biz/iot/` 之下，目录名仍带 `iot-` 前缀）、`packages/biz/scada/{scada-ui,scada-kernel,scada-evaluator,scada-asset,…}`、`packages/biz/login-ui` —— 一个功能一个包，`iot-device` 只承载产品与设备，其他 IoT 能力各自独立成包，拆分只搬目录不改组件路径。
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。`packages/system/{system-user,system-tenant,system-file,system-message,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-llm,system-api,system-auth,system-database,system-dict,system-permission,system-post,system-runtime-crud,system-user-profile}`（`system/mail` 的页面已删，三张表改由运行期资源 `mail_account` / `mail_template` / `mail_log` 接管），系统服务契约由 `common/ui-kit/system-services` 提供。`system-agent` 是**平台 AI 能力的唯一归属**（通用页面助手 + 业务聊天面板 + 两套 OpenAI 协议，原 `common/components/page-agent` 已并入）；它的模型配置页面因端点未迁移而单独拆成 `system-llm` 且**未装进宿主**，装页与装助手是两个独立决定。
-- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{captcha,config-center,cordis-ext,json-kit,platform-bus,platform-http,runtime-crud,tree-kit},infra-backend/{entity-model,grm-db,mqtt-ts,openapi-workbench,plc4x-ts,ts-grm-ext},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit` 与 `packages/common/infra/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
+- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{captcha,config-center,cordis-ext,json-kit,platform-bus,platform-http,runtime-crud,tree-kit},infra-backend/{device-client-ts,entity-model,grm-db,mqtt-ts,opcua-ts,openapi-workbench,plc4x-ts},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit` 与 `packages/common/infra/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
 通用工具函数不许堆在功能文件里：判据是「这段逻辑认不认识表、租户、权限、字段类型」。不认识的通用能力（JSON 解析、时间格式化、标识生成等）一律落 `packages/common/<domain>-kit`，纯函数、零运行时依赖、带自己的 `AGENTS.md` + `README.md` 与测试；认识的业务校验（报错文案带业务字段名、默认值按业务语义取）留在功能文件。功能文件只写编排——不要在同一份代码里内置一套私有 `parseJson` / `isObject`，两份副本会各自漂移且让真实依赖关系看不出来。
 
 - 依赖方向单向：`biz → system | common`；`system`、`common` 反向依赖 `biz` 属缺陷。
-- **IoT 只有一个家：`packages/biz/iot/`。** 业务聚合（`iot` 本体：产品、设备、装配、采集、告警、组态资产）与协议驱动（`iot-driver` 的驱动编解码、`common/infra-backend` 的 `plc4x-ts` / `mqtt-ts`）在这个目录下平级共存：协议实现只服务设备采集，与具体租户无关也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。两者本来就由同一个宿主一起引入，拆成 `biz/iot` + `common/iot` 只会让人以为可以单独使用；不要为了「分层好看」把它们再拆开，也不要在别处留第二份协议或驱动。
-- 判断一个模块该不该进 `biz/iot`：它是否只对 IoT 领域有意义。协议编解码、驱动 SPI、物模型映射都只服务设备采集，跟具体租户无关但也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。
+- **IoT 业务只有一个家：`packages/biz/iot/`。** 产品、设备、装配、采集、告警等业务聚合放这里；协议与驱动设施（`device-client-ts` / `mqtt-ts` / `opcua-ts` / `plc4x-ts`）放 `packages/common/infra-backend/`。两者由同一个宿主一起引入，但**同宿主 ≠ 同层**：依赖方向恒为 `biz → common`，协议包不得反过来 import 任何 `biz` 包；也不要在别处留第二份协议实现。
+- 判断一个模块该不该进 `biz/iot`：看它**认不认识业务概念**（租户、产品、设备、装配、告警规则）。只做连接、编解码、点位质量与会话生命周期的技术能力不认识这些概念，归 `common/infra-backend`；「目前只有 IoT 包在用」不构成把它降进 `biz` 的理由。旧 Kotlin 树里 `lib/biz/iot` 收纳协议实现的规则只适用于那份历史代码，TS `packages/` 不套用。
 - 顶层 `packages/<name>`、`packages/system-<feature>` 已全部迁入三桶；新增一律按三桶归位，不得再往顶层或旧命名添新库。
 - 搬迁一个包是改一组登记面，不是只挪目录：本仓 `pnpm-workspace.yaml` 的 glob、包内 `package.json` 的 `exports` 与相对依赖、`tsconfig.json` 的 `paths`、`scripts/feature-package-check/aliases.mjs` 的别名，以及宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
 
@@ -248,13 +248,17 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
 `@zjarlin/grm-db/backend` 的 `save/*`。`grep -rn 'typeorm' studio/packages backend-ts`
 零命中；`@zjarlin/platform-db` 现在只应出现在「它去哪了」这类历史说明里。
 
-`@zjarlin/ts-grm-ext` 是**唯一的例外**，而且是**临时**的：它是承接「TypeORM 形状
-的调用点」的垫片（`manager()` / `transaction()` / `repoOf().createQueryBuilder()` /
-`In()` / `affectedOf()`），本身只翻译属性名与方言占位符，真正的执行仍落到
-`GRM_DB`。存在理由是把「换 ORM」与「改写 200+ 处调用点」拆成两次独立风险 ——
-**新写的代码不要 import 它**，新增读写直接走 `grm-db` 的 `queries()` / `save/*`。
-退役条件写在 `packages/common/infra-backend/ts-grm-ext/backend/index.ts` 的文件头
-（三条都满足时整包删除）。
+`@zjarlin/ts-grm-ext`（TypeORM 形状的临时垫片：`manager()` / `repoOf()` /
+QueryBuilder）**已退役**：功能包与宿主都不再 import 它，包目录只是历史残留，
+不应再作为依赖声明。读写统一走 `grm-db/backend` 的原生端口：
+
+- 单表谓词读：`db.queries()` + `FieldFilter`；等值 / IN 读：`db.reads()` / `db.selects()`；
+  事务内读：`queriesIn()` / `selectsIn()` / `readsIn()`；
+- 单主键表写：`saveNamedOnSession()`；复合主键表写：`deletesIn()` / `insertsIn()` /
+  `updatesIn()` / `upsertsIn()`；
+- 多表 join / CASE / 子查询等模型端口表达不了的查询：走 `db.query()` /
+  `session.query()` 裸 SQL，占位符必须由 `placeholderOf()` 生成，雪花号列自己
+  `CAST(x AS TEXT)`；PG 的方言差异由 `db.dialect()` 判断，受影响行数读 `rowCount`。
 
 - 严禁 `new XxxService(options.db)` 手工拼装再传给 `xxxRouteApp()` —— 那是「装配知识散落在宿主」的旧形态，加了新依赖就要改宿主。
 - 严禁宿主维护 Controller 的 import 清单；`getAll(ApiController)` 才是目录来源。批量迁移期间可以逐条 `root.di.get(XxxController)`，但不要同时保留旧的手工构造。

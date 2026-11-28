@@ -3,9 +3,14 @@
  * 分类的 `change-parent` / `move`。`/assembly/apply-product` 属装配域，已由
  * iot-assembly 的 `AssemblyWriteService` 实现（复制产品模板 + 设备装配乐观锁）。
  *
- * 与读侧共用一条 `DB_CONNECTION`，写走 `repoOf()` + `transaction()`，编号用
- * `bindId()` 把协议里的字符串主键绑回 bigint、用 `legacyIdGenerator` 补雪花号 ——
- * 与 `system-post` 的写侧同一套基础设施（见 `system-post/backend/service/post-write.ts`）。
+ * 与读侧共用一条 `GRM_DB` 服务，但写侧按端点声明自己需要的端口：
+ *
+ * | 端口 | 用来做什么 |
+ * | --- | --- |
+ * | `saveNamedOnSession()` | 单主键表的 INSERT / UPDATE（按模型名解析写入计划） |
+ * | `deletesIn()` | 按**描述符**删表；复合主键的 `DeviceCategoryMapping` 建不出模型 |
+ * | `insertsIn()` | 复合主键中间表的批量插入 |
+ * | `queriesIn()` | 事务内读 `base_node_relation`（`graph_id IS NULL` 谓词） |
  *
  * ## 契约字段白名单
  *
@@ -28,9 +33,7 @@
  * 与 Kotlin `PersistentGraphOperations.changeParentInternal()` 一致。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { bindId } from '@zjarlin/entity-model/backend'
-import { affectedOf, legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
+import { GRM_DB, saveNamedOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import {
   currentTimestamp,
@@ -39,8 +42,6 @@ import {
   legacyBodyText,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
-import { In, type LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
-import type { AssetDbConnection } from './asset-read.ts'
 import type {
   TreeMoveInput,
   TreeParentInput,
@@ -53,6 +54,18 @@ const DEVICE_CATEGORY_ENTITY = 'IotDeviceCategory'
 const RELATION_ENTITY = 'BaseNodeRelation'
 const DEVICE_CATEGORY_MAPPING_ENTITY = 'DeviceCategoryMapping'
 
+/**
+ * 写侧需要的连接面。
+ *
+ * 比读侧多 `connection` / `modelNamed` / `transaction` / `deletesIn` / `insertsIn` /
+ * `queriesIn`：前两项是 `saveNamedOnSession()` 的输入，后四项是每一步写要落到的端口。
+ * 不放 `writes()` —— 本包每一条写都得能说清是哪一个端点的哪一步。
+ */
+export type AssetWriteDbConnection = Pick<
+  Db,
+  'connection' | 'modelNamed' | 'transaction' | 'queriesIn' | 'deletesIn' | 'insertsIn'
+>
+
 /** `node_type` / `namespace` 的默认值（`V20260824_171300` + `V20260826_091600` 种子）。 */
 const PRODUCT_NODE_TYPE = 'PRODUCT'
 const DEVICE_NODE_TYPE = 'DEVICE'
@@ -60,8 +73,13 @@ const PRODUCT_CATEGORY_NODE_TYPE = 'PRODUCT_CATEGORY'
 const DEVICE_CATEGORY_NODE_TYPE = 'DEVICE_CATEGORY'
 const DEFAULT_NAMESPACE = 'iot'
 
-/** 产品写侧白名单（标量列，属性名）。 */
-const PRODUCT_TEXT_FIELDS = ['name', 'description', 'remark', 'icon', 'image', 'model', 'productKey'] as const
+/**
+ * 产品写侧白名单（标量列，属性名）。
+ *
+ * `remark` 只存在于 `ProductView` 契约，`iot_product` 没有这一列；`saveNamedOnSession`
+ * 会拒绝计划外的键，留在这里会让产品 create/update 报 500。
+ */
+const PRODUCT_TEXT_FIELDS = ['name', 'description', 'icon', 'image', 'model', 'productKey'] as const
 const PRODUCT_LONG_FIELDS = ['categoryId'] as const
 
 /** 设备写侧白名单。 */
@@ -75,14 +93,14 @@ const DEVICE_NUMBER_FIELDS = ['latitude', 'longitude', 'ratedCurrent', 'topology
 /** 分类写侧白名单。 */
 const CATEGORY_TEXT_FIELDS = ['name', 'namespace'] as const
 
+/** `queriesIn()` 的 `where` 构造器收的是弱类型 table，这里声明实际用到的列。 */
+interface RelationTable {
+  readonly graphId: { isNull(): unknown }
+}
+
 @Single()
 export class AssetWriteService {
-  private readonly db: AssetDbConnection
-
-  /** 与读侧同一个端口（`@inject(GRM_DB)`），写侧只多要 `transaction()`。 */
-  constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
-  }
+  constructor(@inject(GRM_DB) private readonly db: AssetWriteDbConnection) {}
 
   // ---------------------------------------------------------------- 产品
 
@@ -91,12 +109,14 @@ export class AssetWriteService {
     tenantId: number | null = null,
   ): Promise<{ readonly id: string }> {
     const id = legacyIdGenerator.next()
+    const now = currentTimestamp()
     const values = productValues(body)
     await this.db.transaction(async (session) => {
-      await repoOf(session.manager(), PRODUCT_ENTITY).insert({
-        id: bindId(id) ?? id,
-        createTime: currentTimestamp(),
-        updateTime: currentTimestamp(),
+      const write = saveNamedOnSession(this.db, session)
+      await write(PRODUCT_ENTITY, {
+        id,
+        createTime: now,
+        updateTime: now,
         deleted: 0,
         nodeType: PRODUCT_NODE_TYPE,
         namespace: DEFAULT_NAMESPACE,
@@ -106,45 +126,32 @@ export class AssetWriteService {
         ...values,
         // 契约 `state` createWritable=false；默认 0（未发布），忽略客户端值。
         state: 0,
-      })
+      }, { root: 'INSERT' })
     })
     return { id }
   }
 
   async updateProduct(body: Readonly<Record<string, unknown>>): Promise<number> {
     const id = requireId(body)
+    const patch: Record<string, unknown> = {
+      updateTime: currentTimestamp(),
+      ...productValues(body),
+    }
     return await this.db.transaction(async (session) => {
-      const patch: Record<string, unknown> = {
-        updateTime: currentTimestamp(),
-        ...productValues(body),
-      }
-      return affectedOf(await repoOf(session.manager(), PRODUCT_ENTITY).update(
-        { id: bindId(id) ?? id }, patch,
-      ))
+      const result = await saveNamedOnSession(this.db, session)(PRODUCT_ENTITY, { id, ...patch }, { root: 'UPDATE' })
+      return result.affected.$total
     })
   }
 
   async deleteProducts(ids: readonly string[]): Promise<boolean> {
     if (ids.length === 0) return true
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const bound = ids.map((id) => bindId(id) ?? id)
-      await this.deleteProductRelations(manager, bound)
-      const removed = await repoOf(manager, PRODUCT_ENTITY).delete({ id: In(bound) })
-      return affectedOf(removed) > 0
+      // 产品作为边的目标节点（device → product）。DELETE 条件写属性名，
+      // 列名由描述符给 —— 两种方言都不用手写 `to_node_id`。
+      await this.db.deletesIn(session, RELATION_ENTITY).whereIn('toNodeId', ids, { relation: 'PRODUCT' })
+      const removed = await this.db.deletesIn(session, PRODUCT_ENTITY).whereIn('id', ids)
+      return removed > 0
     })
-  }
-
-  /** 删产品时清掉 `base_node_relation` 的 PRODUCT 边（分类 contains 边保留）。 */
-  private async deleteProductRelations(manager: EntityManager, bound: readonly (string | number)[]): Promise<void> {
-    // 产品作为边的目标节点（device → product）。QueryBuilder + 命名参数，两种方言同形。
-    // DELETE 用表列名（不加别名）—— SQLite 的 DELETE 不支持别名列引用。
-    await repoOf(manager, RELATION_ENTITY)
-      .createQueryBuilder()
-      .delete()
-      .where("relation = 'PRODUCT'")
-      .andWhere('to_node_id IN (:...ids)', { ids: [...bound] })
-      .execute()
   }
 
   // ---------------------------------------------------------------- 设备
@@ -156,12 +163,12 @@ export class AssetWriteService {
     const id = legacyIdGenerator.next()
     const categoryIds = body.categoryIds
     const values = deviceValues(body)
+    const now = currentTimestamp()
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      await repoOf(manager, DEVICE_ENTITY).insert({
-        id: bindId(id) ?? id,
-        createTime: currentTimestamp(),
-        updateTime: currentTimestamp(),
+      await saveNamedOnSession(this.db, session)(DEVICE_ENTITY, {
+        id,
+        createTime: now,
+        updateTime: now,
         deleted: 0,
         nodeType: DEVICE_NODE_TYPE,
         namespace: DEFAULT_NAMESPACE,
@@ -169,26 +176,24 @@ export class AssetWriteService {
         // `status` 契约 required=true，前端默认 1；没给时按 0（停用）落。
         status: 0,
         ...values,
-      })
-      await this.replaceDeviceCategories(manager, id, categoryIds)
+      }, { root: 'INSERT' })
+      await this.replaceDeviceCategories(session, id, categoryIds)
     })
     return { id }
   }
 
   async updateDevice(body: Readonly<Record<string, unknown>>): Promise<number> {
     const id = requireId(body)
+    const patch: Record<string, unknown> = {
+      updateTime: currentTimestamp(),
+      ...deviceValues(body),
+    }
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const patch: Record<string, unknown> = {
-        updateTime: currentTimestamp(),
-        ...deviceValues(body),
-      }
-      const affected = affectedOf(await repoOf(manager, DEVICE_ENTITY).update(
-        { id: bindId(id) ?? id }, patch,
-      ))
+      const result = await saveNamedOnSession(this.db, session)(DEVICE_ENTITY, { id, ...patch }, { root: 'UPDATE' })
+      const affected = result.affected.$total
       // 只有显式提交 categoryIds 才改关联（update 表单总是提交，包括空数组）。
       if (Object.hasOwn(body, 'categoryIds')) {
-        await this.replaceDeviceCategories(manager, id, body.categoryIds)
+        await this.replaceDeviceCategories(session, id, body.categoryIds)
       }
       return affected
     })
@@ -197,37 +202,28 @@ export class AssetWriteService {
   async deleteDevices(ids: readonly string[]): Promise<boolean> {
     if (ids.length === 0) return true
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const bound = ids.map((id) => bindId(id) ?? id)
-      await repoOf(manager, DEVICE_CATEGORY_MAPPING_ENTITY).delete({ deviceId: In(bound) })
-      await repoOf(manager, RELATION_ENTITY)
-        .createQueryBuilder()
-        .delete()
-        .where("relation = 'PRODUCT'")
-        .andWhere('from_node_id IN (:...ids)', { ids: [...bound] })
-        .execute()
-      const removed = await repoOf(manager, DEVICE_ENTITY).delete({ id: In(bound) })
-      return affectedOf(removed) > 0
+      await this.db.deletesIn(session, DEVICE_CATEGORY_MAPPING_ENTITY).whereIn('deviceId', ids)
+      await this.db.deletesIn(session, RELATION_ENTITY).whereIn('fromNodeId', ids, { relation: 'PRODUCT' })
+      const removed = await this.db.deletesIn(session, DEVICE_ENTITY).whereIn('id', ids)
+      return removed > 0
     })
   }
 
   /** 重建 `device_category_mapping`：先删旧关联，再按提交的 id 插新行。 */
   private async replaceDeviceCategories(
-    manager: EntityManager,
+    session: OrmSession,
     deviceId: string,
     raw: unknown,
   ): Promise<void> {
-    await repoOf(manager, DEVICE_CATEGORY_MAPPING_ENTITY).delete({ deviceId: bindId(deviceId) ?? deviceId })
+    await this.db.deletesIn(session, DEVICE_CATEGORY_MAPPING_ENTITY).where({ deviceId })
     const ids = Array.isArray(raw) ? raw : []
-    for (const value of ids) {
-      const categoryId = typeof value === 'string' || typeof value === 'number'
-        ? String(value)
-        : null
-      if (categoryId === null || categoryId.length === 0) continue
-      await repoOf(manager, DEVICE_CATEGORY_MAPPING_ENTITY).insert({
-        deviceId: bindId(deviceId) ?? deviceId,
-        categoryId: bindId(categoryId) ?? categoryId,
-      })
+    const rows = ids
+      .map((value) => typeof value === 'string' || typeof value === 'number' ? String(value) : null)
+      .filter((id): id is string => id !== null && id.length > 0)
+      .map((categoryId) => ({ deviceId, categoryId }))
+    // 复合主键表建不出模型：走按描述符的插入端口，空集合不发语句。
+    if (rows.length > 0) {
+      await this.db.insertsIn(session, DEVICE_CATEGORY_MAPPING_ENTITY).values(rows)
     }
   }
 
@@ -239,7 +235,7 @@ export class AssetWriteService {
   ): Promise<{ readonly id: string }> {
     const id = legacyIdGenerator.next()
     const values: Record<string, unknown> = {
-      id: bindId(id) ?? id,
+      id,
       namespace: DEFAULT_NAMESPACE,
       nodeType: kind === 'product' ? PRODUCT_CATEGORY_NODE_TYPE : DEVICE_CATEGORY_NODE_TYPE,
     }
@@ -252,7 +248,7 @@ export class AssetWriteService {
       if (sort !== undefined) values.sort = sort
     }
     await this.db.transaction(async (session) => {
-      await repoOf(session.manager(), categoryEntity(kind)).insert(values)
+      await saveNamedOnSession(this.db, session)(categoryEntity(kind), values, { root: 'INSERT' })
     })
     return { id }
   }
@@ -272,41 +268,34 @@ export class AssetWriteService {
       if (sort !== undefined) patch.sort = sort
     }
     if (Object.keys(patch).length === 0) return 0
-    return await this.db.transaction(async (session) => affectedOf(
-      await repoOf(session.manager(), categoryEntity(kind)).update(
-        { id: bindId(id) ?? id }, patch,
-      ),
-    ))
+    return await this.db.transaction(async (session) => {
+      const result = await saveNamedOnSession(this.db, session)(
+        categoryEntity(kind), { id, ...patch }, { root: 'UPDATE' },
+      )
+      return result.affected.$total
+    })
   }
 
   async deleteCategories(kind: 'product' | 'device', ids: readonly string[]): Promise<boolean> {
     if (ids.length === 0) return true
     return await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const bound = ids.map((id) => bindId(id) ?? id)
       // 连带清掉这些节点参与的所有 contains 边（作为父或作为子）。
-      await repoOf(manager, RELATION_ENTITY)
-        .createQueryBuilder()
-        .delete()
-        .where("relation = 'contains'")
-        .andWhere('(from_node_id IN (:...fromIds) OR to_node_id IN (:...toIds))', {
-          fromIds: [...bound], toIds: [...bound],
-        })
-        .execute()
+      // 旧实现是 `(from IN (…) OR to IN (…))`；`DeletePort` 只收 AND 组合，
+      // 拆成两次删除后语义相同（两次的受影响行数不需要回传）。
+      await this.db.deletesIn(session, RELATION_ENTITY).whereIn('fromNodeId', ids, { relation: 'contains' })
+      await this.db.deletesIn(session, RELATION_ENTITY).whereIn('toNodeId', ids, { relation: 'contains' })
       if (kind === 'device') {
-        await repoOf(manager, DEVICE_CATEGORY_MAPPING_ENTITY).delete({
-          categoryId: In(bound as (string | number)[]),
-        })
+        await this.db.deletesIn(session, DEVICE_CATEGORY_MAPPING_ENTITY).whereIn('categoryId', ids)
       }
-      const removed = await repoOf(manager, categoryEntity(kind)).delete({ id: In(bound) })
-      return affectedOf(removed) > 0
+      const removed = await this.db.deletesIn(session, categoryEntity(kind)).whereIn('id', ids)
+      return removed > 0
     })
   }
 
   /** `PUT /iot/{product,device}-category/change-parent`。 */
   async changeParent(kind: 'product' | 'device', input: TreeParentInput): Promise<boolean> {
     await this.db.transaction(async (session) => {
-      await this.relocateNode(session.manager(), input.nodeId, input.parentId ?? null)
+      await this.relocateNode(session, input.nodeId, input.parentId ?? null)
     })
     return true
   }
@@ -315,78 +304,84 @@ export class AssetWriteService {
   async move(kind: 'product' | 'device', input: TreeMoveInput): Promise<boolean> {
     await this.db.transaction(async (session) => {
       if (input.dropType === 'inner') {
-        await this.relocateNode(session.manager(), input.sourceId, input.targetId)
+        await this.relocateNode(session, input.sourceId, input.targetId)
         return
       }
       // before / after：落到目标的同一父级下（与 Kotlin reorder 同级插入的语义接近，
       // 但不改 sort —— 前端 UI 显式拦截了这两个值，这条分支只为直接调接口兜底）。
-      const parentId = await this.parentOf(session.manager(), input.targetId)
-      await this.relocateNode(session.manager(), input.sourceId, parentId)
+      const parentId = await this.parentOf(session, input.targetId)
+      await this.relocateNode(session, input.sourceId, parentId)
     })
     return true
   }
 
-  /** 删掉节点的旧 contains 入边，按新父级插一条；`null` 父级 = 挂到根。 */
+  /**
+   * 删掉节点的旧 contains 入边，按新父级插一条；`null` 父级 = 挂到根。
+   *
+   * 旧入边的判定带 `graph_id IS NULL`，而 `DeletePort` 只支持等值 + IN，
+   * 所以先用事务内的谓词端口查出这批边的 id，再按 id 删 —— 条件仍写属性名，
+   * `from/to` 与排序都交给描述符，业务里不出现一个字面量列名。
+   */
   private async relocateNode(
-    manager: EntityManager,
+    session: OrmSession,
     nodeId: string,
     parentId: string | null,
   ): Promise<void> {
     if (parentId === nodeId) {
       throw platformError('validation', '不能把节点挂到自己下面')
     }
-    const node = bindId(nodeId) ?? nodeId
-    await repoOf(manager, RELATION_ENTITY)
-      .createQueryBuilder()
-      .delete()
-      .where("relation = 'contains'")
-      .andWhere('graph_id IS NULL')
-      .andWhere('to_node_id = :nodeId', { nodeId: node })
-      .execute()
+    const edges = await this.db.queriesIn<{ readonly id: unknown }>(session, RELATION_ENTITY, ['id']).list({
+      filters: [
+        { kind: 'equals', property: 'relation', value: 'contains' },
+        { kind: 'equals', property: 'toNodeId', value: nodeId },
+      ],
+      where: (table) => (table as unknown as RelationTable).graphId.isNull() as never,
+    })
+    const edgeIds = edges.map((row) => String(row.id))
+    if (edgeIds.length > 0) {
+      await this.db.deletesIn(session, RELATION_ENTITY).whereIn('id', edgeIds)
+    }
     if (parentId === null) return
-    if (await this.wouldCycle(manager, nodeId, parentId)) {
+    if (await this.wouldCycle(session, nodeId, parentId)) {
       throw platformError('validation', '不能把节点挂到自己的子树下')
     }
-    const parent = bindId(parentId) ?? parentId
-    await repoOf(manager, RELATION_ENTITY).insert({
+    await saveNamedOnSession(this.db, session)(RELATION_ENTITY, {
       id: legacyIdGenerator.next(),
       createTime: currentTimestamp(),
       graphVersion: 1,
-      fromNodeId: parent,
-      toNodeId: node,
+      fromNodeId: parentId,
+      toNodeId: nodeId,
       relation: 'contains',
       slot: '',
-    })
+    }, { root: 'INSERT' })
   }
 
   /** 查 `nodeId` 当前父节点。 */
-  private async parentOf(manager: EntityManager, nodeId: string): Promise<string | null> {
-    const node = bindId(nodeId) ?? nodeId
-    const rows: readonly { parent: unknown }[] = await repoOf(manager, RELATION_ENTITY)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(r.fromNodeId AS TEXT)', 'parent')
-      .where("r.relation = 'contains'")
-      .andWhere('r.graphId IS NULL')
-      .andWhere('r.toNodeId = :nodeId', { nodeId: node })
-      .limit(1)
-      .getRawMany()
-    const parent = rows[0]?.parent
+  private async parentOf(session: OrmSession, nodeId: string): Promise<string | null> {
+    const rows = await this.db.queriesIn<{ readonly fromNodeId: unknown }>(
+      session, RELATION_ENTITY, ['fromNodeId'],
+    ).list({
+      filters: [
+        { kind: 'equals', property: 'relation', value: 'contains' },
+        { kind: 'equals', property: 'toNodeId', value: nodeId },
+      ],
+      where: (table) => (table as unknown as RelationTable).graphId.isNull() as never,
+    })
+    const parent = rows[0]?.fromNodeId
     return parent === null || parent === undefined ? null : String(parent)
   }
 
   /** 沿父链向上走，看 `parentId` 是否落在 `nodeId` 的子树里。 */
-  private async wouldCycle(manager: EntityManager, nodeId: string, parentId: string): Promise<boolean> {
+  private async wouldCycle(session: OrmSession, nodeId: string, parentId: string): Promise<boolean> {
     let cursor: string | null = parentId
     const seen = new Set<string>()
     while (cursor !== null && !seen.has(cursor)) {
       if (cursor === nodeId) return true
       seen.add(cursor)
-      cursor = await this.parentOf(manager, cursor)
+      cursor = await this.parentOf(session, cursor)
     }
     return false
   }
-
 }
 
 /** 把 `categoryId` 等 bigint body 字段收成字符串；`undefined` 表示没提交。 */
@@ -403,7 +398,7 @@ function productValues(body: Readonly<Record<string, unknown>>): Record<string, 
   }
   for (const field of PRODUCT_LONG_FIELDS) {
     const value = longOrNull(body, field)
-    if (value !== undefined) values[field] = value === null ? null : bindId(value) ?? value
+    if (value !== undefined) values[field] = value
   }
   return values
 }

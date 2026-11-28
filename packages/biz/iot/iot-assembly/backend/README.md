@@ -7,10 +7,11 @@
 ## 装配形态：DI 托管，宿主不认识任何类名
 
 Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inject(GRM_DB)`，
-连接由 `legacyDbOf()`（`@zjarlin/ts-grm-ext`）把 ts-grm 的 `Db` 收窄成本域需要的
-`manager()` / `transaction()` / `dialect`。宿主只写一句
-`routeAppsOf(root.di.useAll(ApiController))`，本包靠 `package.json` 的 `./controllers`
-出口 + `scripts/bundle-controllers.ts` 被自动发现。
+按用途把 `Db` 收窄成 `Pick<Db, 'connection' | 'query' | 'transaction' | …>`：
+单表读写走 `queries()` / `saveNamedOnSession()` / `deletesIn()` / `insertsIn()`，
+多表 join 走裸 SQL `query()`（占位符由本包 `sql.ts` 的 `bindingsOf()` 按方言生成）。
+宿主只写一句 `routeAppsOf(root.di.useAll(ApiController))`，本包靠 `package.json` 的
+`./controllers` 出口 + `scripts/bundle-controllers.ts` 被自动发现。
 
 一个 `routeKey` 只能对应一个 `ApiController`，而装配工作台要挂 `/iot/device` 与
 `/iot/product` 两个前缀 —— 所以路由体只建一次（`AssemblyRoutes` / `IngestionRoutes`，
@@ -169,8 +170,16 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 - 模型发布按 `(model_key, 租户)` 取 `MAX(version)+1`，文档 id 改写成 `urn:iot:model:<id>`，
   digest 为 SHA-256；发布后不可变（DB 触发器），本域只 INSERT。
 - 删除组件前查 `iot_component_instance(catalog_id, archived=false)` 引用数，有引用则拒绝。
-- 跨方言只用 QueryBuilder + 命名参数，不用 `?` 占位符（PostgreSQL 不认）。
-  可选参数为 `null` 时要显式 `CAST(:param AS TEXT)`，否则 pg 报「无法确定参数类型」。
+- 跨方言的裸 SQL 只由 `sql.ts` 的 `bindingsOf()` 生成占位符（PG `$n`、sql.js `?`），
+  **每条 SQL 用独立绑定器**，参数顺序与 SQL 中的出现顺序一致。
+  可选参数为 `null` 时要显式 `CAST(? AS TEXT)`，否则 pg 报「无法确定参数类型」。
+- 雪花号列的等值比较一律走 `SqlDialect.idEquals()`（绑定器风格）或
+  `idEqualsParam()`（`dialect.sql()` 风格）：PG 出 `col = $n::bigint`，列上的索引
+  可用；sql.js 仍出 `CAST(col AS TEXT) = ?`。**不要**再写 `CAST(col AS TEXT) = ?`
+  去比 bigint 列 —— PG 会对列做函数变换而放弃索引。SELECT 投影里的 CAST 保留。
+  varchar 列（如 `configuration_revision`）的 CAST 不是雪花号，保持原样。
+- 关键词 `LIKE` 的用户输入先经 grm-db 的 `escapeLikeValue()` 转义，并显式写
+  `ESCAPE '\'`：否则 `%` / `_` 会被当通配符，`\` 在两种方言上的默认含义又相反。
 - 运行时的时间列 PG 交 `Date`、sql.js 交整数毫秒，读侧统一转 ISO-8601；
   时间比较参数按方言分别传 ISO 字符串与毫秒整数。
 - JSONB / TEXT 的 `value` / `raw_value` / `data` / `input` / `result` 先
@@ -179,3 +188,11 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   共用同一条 WHERE。`total` 前端 `Number(...)` 消费，返回字符串安全。
 - `/thing-binding/page` 有意比 Kotlin 契约多加了 `ownerNodeId` 过滤：Kotlin 的
   queryFields 是空的，前端却总是带该参数，不加会混入其它资产的绑定。
+
+## 双方言测试
+
+`bun test` 默认跑 sql.js 内存库用例与不依赖数据库的 SQL 适配器用例（PG 的 `$n`
+改写也有纯函数覆盖）。设置 `TS_IOT_DIALECT_PG_URL` 指向**专用测试库**后，
+`tests/dialect-integration.test.ts` 会额外跑同一组 PostgreSQL 真库用例 —— 夹具会
+先 `DROP TABLE IF EXISTS` 自己那几张表，不能复用其它套件的测试库。
+`sql.ts` 是本域唯一读方言与占位符策略的地方：新增裸 SQL 前先看它有没有现成 helper。

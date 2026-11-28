@@ -3,9 +3,9 @@
 Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**额外带一个 `pages.ts`，其余是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
 
 > 这里不写死包的总数：那种数字每次拆分就过期一次，而没有任何门禁会拦住它（真实的页面包数量由
-> `feature-package-check` 自己数，本次实测 26 个）。要数字就读门禁输出，不要读这段散文。
+> `feature-package-check` 自己数）。要数字就读门禁输出，不要读这段散文。
 
-约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit` 与 `common/tree-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
+约定外的形态：`common/infra-backend` 下的协议与后端能力包（`device-client-ts` / `mqtt-ts` / `opcua-ts` / `plc4x-ts` / `grm-db` / `entity-model`）只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit` 与 `common/tree-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -38,10 +38,15 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/http` | `common/infra-ui/http` | 请求层的三件事合在一个包：端口契约（`HOST_REQUEST_CLIENT` / `HOST_NETWORK_FETCH`）、axios 策略实现（`./client`）、请求配置面板（`./AxiosConfigPanel.vue`） | `.`、`./contract`、`./client`、`./service`、`./config`、`./error-code`、`./model`、`./messages`、`./AxiosConfigPanel.vue` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
-| `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
+| `@zjarlin/device-client-ts` | `common/infra-backend/device-client-ts` | 设备客户端统一抽象（Node 半边）：会话、点位读写与质量/时间戳；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared` | — | — |
+| `@zjarlin/mqtt-ts` | `common/infra-backend/mqtt-ts` | MQTT 订阅型协议（Node 半边）：会话、主题、报文与质量语义 | `.` / `./backend`、`./shared` | — | — |
+| `@zjarlin/opcua-ts` | `common/infra-backend/opcua-ts` | OPC UA 采集型协议（Node 半边）：连接、节点读取与证书凭据适配 | `.` / `./backend`、`./shared` | — | — |
+| `@zjarlin/plc4x-ts` | `common/infra-backend/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 | `@zjarlin/tree-kit` | `common/tree-kit` | 与领域无关的树能力（Node/浏览器通用）：平铺列表↔树、遍历、查找、过滤、映射、按 id 摘子树、`el-tree` 默认字段映射；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
 | `@zjarlin/ui-foundation` | `common/components/ui-foundation` | 通用 UI 底座：与业务无关、与组件像素无关的纯函数、类型与少量 Vue 辅助（值语义/样式与视觉/时间/文件/控制台/Vue 辅助/通用枚举/Table·Form·Crud 类型），八组各一个 barrel；不产出组件像素 | `./{value,style,time,file,log,vue,enum}`、`./{value,style,time,file,log,vue,enum}/<file>`、`./types` | ✅ | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
+
+**common 中的协议基础设施**：`device-client-ts` 是设备侧统一客户端抽象，`mqtt-ts`（订阅）、`opcua-ts` / `plc4x-ts`（采集）是它下面的具体协议实现。它们不认识产品、设备、租户这些业务概念，也不 import 任何 `biz` 包，所以归 `common/infra-backend`；「目前只有 IoT 业务包在用」不构成改归 `biz/iot` 的理由。依赖方向恒为 `biz → common`。这里只是索引分组，不是物理迁移：四个包的真实目录一直都在 `common/infra-backend/`。旧 Kotlin 树里 `lib/biz/iot` 收纳协议实现的规则只适用于那份历史代码。
 
 ### system —— 平台系统域
 
@@ -65,10 +70,10 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/iot-device-ui` | `biz/iot-device` | 产品与设备（左产品右设备，含分类维护与详情工作台；契约在 `shared`，实现分 `backend`，前端只走 DI） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-device-ui` | `biz/iot/iot-device` | 产品与设备（左产品右设备，含分类维护与详情工作台；契约在 `shared`，实现分 `backend`，前端只走 DI） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-data-ui` | `biz/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点） | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-overview-ui` | `biz/iot-overview` | 物联网概览（统计数字 + 趋势图表，按需注册 echarts） | `@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/iot-assembly-ui` | `biz/iot-assembly` | 装配工作台（模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）+ 协议接入字段编辑 | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-assembly-ui` | `biz/iot/iot-assembly` | 装配工作台（模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）+ 协议接入字段编辑 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动插件列表/详情（上传、重载、试读）+ 驱动连接配置 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-rule-ui` | `biz/iot-rule` | 规则引擎（条件/动作/模拟）+ 数据桥接 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/scada-kernel` | `biz/scada-kernel` | 组态场景模型、图元目录与纯协议（零 Vue / 零 HTTP / 零路由） | `@zjarlin/canvas-kernel` | ✅ | — |
@@ -84,7 +89,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 组态运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域 +「首页」「个人中心」「已发布页面」 | `@zjarlin/scada-editor`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | ✅ |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 | `@zjarlin/scada-editor`、`@zjarlin/scada-runtime`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-flow`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/finder`、`@zjarlin/icon-rail`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 
-`biz/iot-overview`、`biz/iot-assembly`、`biz/iot-driver`、`biz/iot-alert`、`biz/iot-rule`、
+`biz/iot/iot-overview`、`biz/iot/iot-assembly`、`biz/iot/iot-driver`、`biz/iot/iot-alert`、`biz/iot/iot-rule`、
 
 组态（SCADA）也是同一套规则：`biz/scada-ui` 已按功能拆成 12 个包（上表 12 行），依赖方向只允许向下
 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`。**装 `@zjarlin/scada-ui` 仍是完整组态**（它只做装配，
@@ -92,7 +97,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 `@zjarlin/scada-kernel` 就是可嵌入的画面编辑器。页面 `component`、URL 与 `v-meta` 锚点逐字未变，
 新增门禁是 `studio/scripts/feature-package-check/boundaries.mjs`（包清单契约 / 跨包相对路径 / 伸手进别人
 源码目录（`frontend/*` 或历史 `src/*`）/ 包级成环 / 模板与样式引用可解析）。规格见 [Studio 组态功能包](../docs/features/scada-feature-packages/README.md)。
-`biz/iot-data` 等六个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
+`biz/iot/iot-data` 等六个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
 不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
 所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
 
@@ -105,7 +110,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 | **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
-| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
+| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 ts-grm 描述符在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
 「纯后端包」这一行是**结构形态**（没有 `frontend/`、没有 `pages.ts`），不是运行环境：`json-kit` 与 `tree-kit` 的
@@ -125,7 +130,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 后来的人就会把「打哪个端点」的知识也塞进服务端目录。前后两侧都有 provider 的包（`common/ui-kit`、
 `biz/database-settings`）用包根 `di.ts` 汇合 `./shared/api.ts` 与 `./frontend/di.ts`，`exports['./di']` 仍指 `./di.ts`。
 
-带页面的功能包只有一种布局（本仓 47 个包全部如此）：
+带页面的功能包只有一种布局：
 
 | 页面位置 | `pages.ts` | `component` 推导 |
 | --- | --- | --- |
@@ -175,7 +180,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 ## 源码形态：`.mjs` + `.d.mts` 还是 `.ts`
 
-29 个包全部**不产物化**（脚手架 CLI 的 `code-studio` 是唯一的 npm 发布物，2026-11-14 已删除），Vite 直接吃源码，因此：
+本目录的包全部**不产物化**（脚手架 CLI 的 `code-studio` 是唯一的 npm 发布物，2026-11-14 已删除），Vite 直接吃源码，因此：
 
 | 文件 | 何时用 |
 | --- | --- |
@@ -187,7 +192,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 ### 为什么明明 `type: "module"` 还写 `.mjs`
 
-29 个包的 `package.json` 全部声明了 `"type": "module"`，理论上裸 `.js` 就已经是 ESM。仍然一律写 `.mjs`，是为了**让扩展名自己说明模块制式**：
+这些包的 `package.json` 全部声明了 `"type": "module"`，理论上裸 `.js` 就已经是 ESM。仍然一律写 `.mjs`，是为了**让扩展名自己说明模块制式**：
 
 - 文件被复制/软链到别人的工程（宿主侧车、Electron 壳）时，最近的 `package.json` 未必是 `type: module`，`.mjs` 在任何作用域下都是 ESM，不会因为落点变了而 `Cannot use import statement outside a module`。
 - 反过来，`studio/package.json` **没有** `type` 字段（CJS 作用域），`studio/scripts/**` 里那 4 个脚本（`feature-package-check/*`）全是 `.mjs` —— 这是必需的，写成 `.js` 会在 `import` 那行直接语法错误。

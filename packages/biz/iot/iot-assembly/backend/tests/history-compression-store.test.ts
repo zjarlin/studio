@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
+import type { Db } from '@zjarlin/grm-db/backend'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
 
@@ -70,19 +71,21 @@ function memoryDb(): { db: OperationDb; raw: Database } {
   raw.run(`INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '5', 1)`)
 
   const db: OperationDb = {
-    dialect: 'sqlite',
+    dialect: () => 'sqlite',
+    connection: () => ({ placeholder: 'positional' as const, dialect: 'sqlite' as const }) as unknown as Db['connection'],
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       const statement = raw.query(text)
       if (/^\s*select/i.test(text)) {
         const rows = statement.all(...(params as never[])) as R[]
-        return { rows, rowCount: rows.length, affected: rows.length }
+        return { rows, rowCount: rows.length }
       }
       const result = statement.run(...(params as never[]))
-      return { rows: [] as R[], rowCount: result.changes, affected: result.changes }
+      return { rows: [] as R[], rowCount: result.changes }
     },
     transaction: async <R>(work: (session: OperationDb) => Promise<R>) => {
       const session: OperationDb = {
-        dialect: 'sqlite',
+        dialect: () => 'sqlite',
+        connection: () => ({ placeholder: 'positional' as const, dialect: 'sqlite' as const }) as unknown as Db['connection'],
         query: db.query,
         transaction: async <T>(inner: (s: OperationDb) => Promise<T>) => inner(session),
       }

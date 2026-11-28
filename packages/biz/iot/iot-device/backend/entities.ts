@@ -2,7 +2,7 @@
  * 「产品与设备」域的实体声明。
  *
  * 四张主表加上分类树依赖的 `base_node_relation`。列形状取自
- * `lib/biz/iot/iot-contracts` 的完整迁移链（基础 `V1000.*__model_jimmer_generated.sql`
+ * Kotlin 侧 `iot-contracts` 的完整迁移链（基础 `V1000.*__model_jimmer_generated.sql`
  * 加上其后所有 `ALTER`），两种方言的迁移 bundle 里都已建表。
  *
  * 两处与「Kotlin 实体字段」不同、但必须照库来的事实：
@@ -21,8 +21,9 @@
  * `IotScadaAsset.content` 同一条理由 —— `simple-json` 会在写入前 `JSON.stringify`，
  * 而这里要保证两种方言都收同一份**原文**，编解码留在 service 里显式做。
  *
- * `id` 是 BIGINT 雪花号：读侧一律 `CAST(... AS TEXT)`（sql.js 会把 19 位号舍成
- * 同一个 double），写侧用 `bindId()` 把字符串主键绑回 bigint。
+ * `id` 是 BIGINT 雪花号：模型端口按描述符自动 `cast(... as text)`，裸 SQL 查询
+ * 自己写 `CAST(... AS TEXT)`（sql.js 会把 19 位号舍成
+ * 同一个 double），写侧把十进制字符串直接交给 `grm-db` 的描述符写入端口。
  */
 import { defineEntity } from '@zjarlin/entity-model/backend'
 

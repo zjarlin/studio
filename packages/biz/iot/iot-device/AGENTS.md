@@ -1,6 +1,6 @@
 # 产品与设备功能包维护约定
 
-- 本包唯一目录是 `packages/biz/iot-device`，不要再创建 `iot/acquisition` 或独立的 `iot-acquisition` 包。
+- 本包唯一目录是 `packages/biz/iot/iot-device`，不要再创建 `iot/acquisition` 或独立的 `iot-acquisition` 包。
 - 包根按四块组织：`shared/`、`backend/`、`frontend/`、`standalone/`。接口、模型、服务 token 放 `shared/`；Cordis 注册、HTTP/gRPC、PLC 等实现全部放 `backend/`；页面只通过通用 `useService(token)` 取服务（缺省必选并一次性读；`{ optional: true }` 表示可选能力；`{ reactive: true }` 跟着装卸重算），不新增业务 `InjectionKey` 或 hook；`standalone/` 是无后端消费入口（见下文）。
 - `frontend/` 只能依赖本包 `shared/` 与通用前端依赖，不能 import `backend/`、`@deepseek-ai/cordis`、`@zjarlin/http` 的门面或 PLC 实现。
 - **本包服务的生命周期归市场 Fiber，不归 `@Single`**：`frontend/cordis-plugin.ts` 的 `apply(ctx)` 里 `ctx.di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, ...)`，装 = 绑、卸 = 解绑。`shared/api.ts` 只是「默认实现从哪来」的导出点，**不再声明 provider** —— 恢复成 `@Single` 会让「市场里卸载」退化成纯标签变化（容器里那份实现还在，页面照旧能开）。判据见 `backend/tests/device-di.test.ts`：未装时解析不到、卸载后立刻解析不到、重复装卸不残留。

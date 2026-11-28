@@ -51,8 +51,7 @@
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": { "optional": true },
