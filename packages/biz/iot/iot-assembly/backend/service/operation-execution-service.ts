@@ -88,7 +88,8 @@ export class OperationExecutionService {
     kind: OperationKind,
     input: AssemblyOperationInput,
   ): Promise<Claim> {
-    const node = bindId(nodeId) ?? nodeId
+    // 雪花号按十进制字符串绑定（view 回读就是字符串，不能再经 Number）。
+    const node = nodeId
     const inputJson = JSON.stringify(input)
     const digestExpr = this.dialect.digestExpr('?')
     // SQLite 没有 PG 的 jsonb 规范化；按 Kotlin canonicalRequestDigest 的键序做摘要。

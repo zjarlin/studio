@@ -511,13 +511,14 @@ export class AssemblyWriteService {
     tenantId: number | null,
   ): Promise<string | null> {
     const b = bindingsOf(this.db)
-    const row = (await session.query<{ readonly id: unknown }>(
+    const rows = (await session.query<{ readonly id: unknown }>(
       `SELECT CAST(n.id AS TEXT) AS id FROM iot_node n `
       + `WHERE CAST(n.id AS TEXT) = ${b.add(id)} `
       + `AND n.kind = ${b.add(kind)} AND n.archived = FALSE `
       + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
       b.bindings,
     )).rows
+    const row = rows[0]
     return row === undefined ? null : String(row.id)
   }
 
@@ -780,11 +781,12 @@ export class AssemblyWriteService {
     let tenantId = fallbackTenantId
     if (owner !== null) {
       const b = bindingsOf(this.db)
-      const row = (await session.query<{ readonly tenant_id: unknown }>(
+      const rows = (await session.query<{ readonly tenant_id: unknown }>(
         `SELECT n.tenant_id AS tenant_id FROM iot_node n `
         + `WHERE CAST(n.id AS TEXT) = ${b.add(owner)}`,
         b.bindings,
       )).rows
+      const row = rows[0]
       tenantId = row === undefined ? fallbackTenantId : numberOr(row.tenant_id, fallbackTenantId ?? 0)
     }
     const id = legacyIdGenerator.next()

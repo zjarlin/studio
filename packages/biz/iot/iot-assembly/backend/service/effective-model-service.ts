@@ -38,8 +38,6 @@ const SECTIONS = [
 
 @Single()
 export class EffectiveModelService {
-  private readonly db: EffectiveModelDbConnection
-
   constructor(
     @inject(GRM_DB) private readonly db: EffectiveModelDbConnection,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
