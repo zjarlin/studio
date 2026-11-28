@@ -12,6 +12,9 @@ export type {
   DeviceConnectionLike,
   DeviceReading,
   DeviceSession,
+  DeviceWriteAckOptions,
+  DeviceWriteAcknowledged,
+  DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
 export type {
   BrokerSettings,

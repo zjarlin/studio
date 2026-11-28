@@ -7,8 +7,12 @@ export function createMqttDeviceClient(): DeviceClient {
   return {
     driverIds: ['mqtt'],
     createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession {
-      void timeoutMs // 超时已在 BrokerSettings 里按连接的 timeoutMillis 算好
-      return new MqttSession(parseBrokerSettings(connection))
+      const settings = parseBrokerSettings(connection)
+      return new MqttSession({
+        ...settings,
+        // 调用方（DeviceClientRuntime）显式传入的超时优先于连接串默认值。
+        connectTimeoutMs: timeoutMs > 0 ? timeoutMs : settings.connectTimeoutMs,
+      })
     },
   }
 }

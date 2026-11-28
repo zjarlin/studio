@@ -21,6 +21,7 @@ import ShellHeader from './ShellHeader.vue'
 import ShellSidebar from './ShellSidebar.vue'
 import {
   LayoutHeaderContribution,
+  LayoutOverlayContribution,
   MENU_ITEMS,
   OPEN_SETTINGS,
   SidebarMenuAdminContribution,
@@ -83,6 +84,8 @@ const showNavigationAlert = computed(
 // 顶栏业务组件由功能包贡献；组件自身负责权限与数据可见性。
 // 顺序已由 `useAll` 按 `order` 排好，壳不再自己排一次。
 const headerContributions = useAll<LayoutHeaderContribution>(LayoutHeaderContribution)
+// 覆盖层由业务包贡献；组件自身可能不渲染任何 DOM，但必须有挂载点才能建立 WS 订阅。
+const overlayContributions = useAll<LayoutOverlayContribution>(LayoutOverlayContribution)
 const adminExtensions = useAll(SidebarMenuAdminContribution)
 const sidebarMenuAdmin = computed(() => adminExtensions.value[0]?.component)
 const {
@@ -205,6 +208,11 @@ bindScopedService(OPEN_SETTINGS, openSettings)
       <ShellFooter v-if="settings.showFooter" :footer="settings.footer" :title="title" />
     </div>
     <SettingsDrawer v-model="settingsVisible" :initial-section="settingsTab" />
+    <component
+      v-for="contribution of overlayContributions"
+      :is="contribution.component"
+      :key="contribution.id"
+    />
     <component
       :is="sidebarMenuAdmin"
       v-if="sidebarMenuAdmin"

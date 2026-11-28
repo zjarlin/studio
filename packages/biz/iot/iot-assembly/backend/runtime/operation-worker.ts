@@ -1,9 +1,10 @@
 /**
- * 操作指令 worker：`PENDING` → `RUNNING` → `SUCCEEDED|FAILED`。
+ * 操作指令 worker：`PENDING` → `RUNNING` → `SUCCEEDED|TIMED_OUT|FAILED`。
  *
  * 这是 Kotlin `DeviceExecutions.write()/invoke()` 的 TS 落地：装配视图里取点位，
  * 经过 `driver-mapping` + `address-converter` 生成 plc4x-ts 点表，再真的调用
- * `PlcConnection.write()`。没有可用的 plc4x-ts 实现时落 FAILED 并写明原因，
+ * `PlcConnection.write()`。订阅型协议（MQTT）点位配了 `parameters.ackAddress` 时
+ * 等设备上送回执，超时落 TIMED_OUT；没有可用实现时落 FAILED 并写明原因，
  * 不把「没执行」伪装成成功。
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
@@ -167,7 +168,21 @@ export class OperationWorker {
     const connection = this.connectionOf(view, point)
     const raw = rawValue(inputValue, point)
     if (this.devices.supports(connection)) {
-      // MQTT 发布成功只代表 Broker 收到，不自动重发、不伪装成设备已执行。
+      const ackAddress = ackAddressOf(point.parameters)
+      if (ackAddress !== undefined) {
+        // 配了回执地址才等设备上送确认；超时只落终态，不自动重试控制现场。
+        const result = await this.devices.writeAndWait(
+          connection,
+          String(point.writeAddress),
+          raw,
+          { ackAddress },
+        )
+        return result.quality === 'OK'
+          ? { state: 'SUCCEEDED' }
+          : { state: 'TIMED_OUT', error: result.error ?? '等待设备回执超时' }
+      }
+      // 未配回执时只能是「Broker 收到」的成功；显式记 warn 便于排查误判。
+      console.warn(`[iot-worker] 点位 ${point.key} 未配置回执主题，发布成功即按成功处理`)
       await this.devices.write(connection, String(point.writeAddress), raw)
       return { state: 'SUCCEEDED' }
     }
@@ -223,6 +238,17 @@ function scaledValue(raw: unknown, point: PropertyConfiguration): unknown {
   if (q === 0 && scale === 1 && offset === 0) return raw
   const value = q * raw * raw + scale * raw + offset
   return Number.isFinite(value) ? value : raw
+}
+
+/** 严格读取点位自定义参数里的回执主题：非字符串/超长直接抛错，不让 any 漏进协议层。 */
+function ackAddressOf(parameters: PropertyConfiguration['parameters']): string | undefined {
+  const raw = parameters?.ackAddress
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'string') throw new Error(`点位回执地址 ackAddress 必须是字符串：${String(raw)}`)
+  const value = raw.trim()
+  if (value === '') return undefined
+  if (value.length > 512) throw new Error('点位回执地址 ackAddress 不能超过 512 字符')
+  return value
 }
 
 function rawValue(value: unknown, point: PropertyConfiguration): PlcScalar {

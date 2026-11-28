@@ -90,6 +90,17 @@ declare module 'vue' {
   }
 }
 
+/**
+ * 管理壳的覆盖层扩展点：贡献没有可见 DOM 的组件（告警弹窗、全局监听器）。
+ *
+ * 不复用顶栏槽位：顶栏组件受布局约束（头像、助手的固定几何位置），覆盖层组件
+ * 需要的是「始终挂载、不参与布局」的生命周期。未安装时 `useAll` 为空，壳不变。
+ * 沉浸式展示页不走 AdminLayout，天然不挂载。
+ */
+export abstract class LayoutOverlayContribution extends Contribution {
+  abstract readonly component: Component
+}
+
 /** 侧栏右键管理扩展点。业务包通过这个 token 注入菜单管理层。 */
 export abstract class SidebarMenuAdminContribution extends Contribution {
   abstract readonly component: Component

@@ -2,11 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ALARM_LEVEL_OPTIONS,
+  alarmCursorKey,
+  alarmEventId,
   alarmLevelLabel,
   alarmLevelTagType,
   alarmNotificationText,
   alarmNotificationType,
   alarmSocketUrl,
+  isFreshEvent,
   parseAlarmFrame,
   subscribeFrame
 } from '../frontend/views/iot/alert/alarm/alarmSocket.mjs'
@@ -111,4 +114,46 @@ test('告警级别标签颜色按严重度分级', () => {
   assert.equal(alarmLevelTagType('LO'), 'primary')
   assert.equal(alarmLevelTagType('1'), 'info')
   assert.equal(alarmLevelTagType(undefined), 'info')
+})
+
+test('WebSocket 重连可带事件游标', () => {
+  const url = alarmSocketUrl('/admin-api', 'abc', 'https://iot.example.com', '42')
+  assert.equal(
+    url,
+    'wss://iot.example.com/admin-api/iot/alarm-ws?token=abc&lastEventId=42'
+  )
+  assert.equal(
+    alarmSocketUrl('/admin-api', 'abc', 'https://iot.example.com'),
+    'wss://iot.example.com/admin-api/iot/alarm-ws?token=abc'
+  )
+})
+
+test('游标按租户与用户隔离', () => {
+  assert.equal(alarmCursorKey('t1', 'u1'), 'iot-alert:alarm-cursor:t1:u1')
+  assert.notEqual(alarmCursorKey('t1', 'u1'), alarmCursorKey('t2', 'u1'))
+  assert.notEqual(alarmCursorKey('t1', 'u1'), alarmCursorKey('t1', 'u2'))
+})
+
+test('事件游标优先 payload.eventId，其次 id，最后兜底', () => {
+  assert.equal(alarmEventId({ payload: { eventId: 7, id: 3 } }), '7')
+  assert.equal(alarmEventId({ payload: { id: 3 } }), '3')
+  const fallback = alarmEventId(
+    { type: 'iot.fault-alarm.created', payload: { alarmId: 9 } },
+    1000
+  )
+  assert.equal(fallback, 'iot.fault-alarm.created:9:1000')
+})
+
+test('数字游标严格递增，非数字游标不重复弹窗', () => {
+  assert.equal(isFreshEvent('8', '7'), true)
+  assert.equal(isFreshEvent('7', '7'), false)
+  assert.equal(isFreshEvent('6', '7'), false)
+  assert.equal(isFreshEvent('abc', 'abc'), false)
+  assert.equal(isFreshEvent('def', 'abc'), true)
+  assert.equal(isFreshEvent('abc', undefined), true)
+})
+
+test('解析后的告警帧带事件游标', () => {
+  const frame = parseAlarmFrame(event('iot.fault-alarm.created', { id: 11, alarmLevel: '5' }))
+  assert.equal(frame.eventId, '11')
 })

@@ -92,9 +92,15 @@ importers:
       '@zjarlin/http':
         specifier: workspace:*
         version: link:../../../common/infra-ui/http
+      '@zjarlin/layout':
+        specifier: workspace:*
+        version: link:../../../common/infra-ui/layout
       '@zjarlin/runtime-crud-ui':
         specifier: workspace:*
         version: link:../../../common/infra/runtime-crud
+      '@zjarlin/system-auth':
+        specifier: workspace:*
+        version: link:../../../system/system-auth
       '@zjarlin/system-dict-ui':
         specifier: workspace:*
         version: link:../../../system/system-dict

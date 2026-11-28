@@ -1,5 +1,5 @@
 /** 协议层纯半边：类型定义，浏览器也能 import（不碰 mqtt / opcua / node:*）。 */
-export { supportsInvoke } from './contract.ts'
+export { supportsInvoke, supportsWriteAck } from './contract.ts'
 export type {
   DeviceClient,
   DeviceConnectionLike,
@@ -10,4 +10,7 @@ export type {
   DeviceInvokable,
   DeviceReading,
   DeviceSession,
+  DeviceWriteAckOptions,
+  DeviceWriteAcknowledged,
+  DeviceWriteResult,
 } from './contract.ts'

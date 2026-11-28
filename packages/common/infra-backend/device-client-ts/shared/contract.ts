@@ -78,6 +78,30 @@ export function supportsInvoke(session: DeviceSession): session is DeviceSession
   return typeof (session as DeviceSession & Partial<DeviceInvokable>).invoke === 'function'
 }
 
+/** 带设备回执的写入结果；发布失败仍以异常抛出，不伪装成 OK。 */
+export interface DeviceWriteResult {
+  readonly quality: 'OK' | 'TIMED_OUT'
+  readonly error?: string
+}
+
+/** 写入回执选项：`ackAddress` 是设备应答主题；超时缺省由协议连接参数决定。 */
+export interface DeviceWriteAckOptions {
+  readonly ackAddress: string
+  readonly timeoutMs?: number
+}
+
+/** 可选能力：写入后等待设备回执。`write()` 本身不因此改变语义。 */
+export interface DeviceWriteAcknowledged {
+  writeAndWait(address: string, value: unknown, options: DeviceWriteAckOptions): Promise<DeviceWriteResult>
+}
+
+/** 类型守卫：会话是否支持写入回执。 */
+export function supportsWriteAck(
+  session: DeviceSession,
+): session is DeviceSession & DeviceWriteAcknowledged {
+  return typeof (session as DeviceSession & Partial<DeviceWriteAcknowledged>).writeAndWait === 'function'
+}
+
 /** 事件订阅的声明：事件源节点地址 + 按声明顺序映射的字段名（空则用协议缺省集）。 */
 export interface DeviceEventSubscription {
   readonly address: string

@@ -1,7 +1,7 @@
 /**
  * MQTT 连接串解析：翻译 Kotlin `protocol-mqtt/BrokerSettings.kt`。
  *
- * 连接串形如 `mqtt:tcp://127.0.0.1:1883?protocol-version=3.1.1&qos=1&max-age-ms=10000`，
+ * 连接串形如 `mqtt:tcp://127.0.0.1:1883?protocol-version=3.1.1&qos=1&max-age-ms=10000&ack-timeout-ms=5000`，
  * scheme 只接受 tcp/ssl。参数白名单以 Kotlin 的 BrokerSettings 为基础，另增
  * `protocol-version` 用于选择线协议版本。未知参数必须报错，不能静默忽略——
  * 否则连接页填错一个字母，现场会一直读到空数据。
@@ -20,11 +20,13 @@ export interface BrokerSettings {
   readonly username?: string
   readonly password?: string
   readonly connectTimeoutMs: number
+  /** 写回执等待上限；0 表示配置回执但不等待（发布成功即返回 OK）。 */
+  readonly ackTimeoutMs: number
   readonly clientId: string
 }
 
 const ALLOWED_OPTIONS = new Set([
-  'protocol-version', 'username', 'password', 'qos', 'max-age-ms', 'keep-alive',
+  'protocol-version', 'username', 'password', 'qos', 'max-age-ms', 'keep-alive', 'ack-timeout-ms',
 ])
 
 function integerOption(
@@ -89,6 +91,7 @@ export function parseBrokerSettings(connection: DeviceConnectionLike): BrokerSet
   const qos = integerOption(url.searchParams, 'qos', 1, 0, 2)
   const maxAgeMillis = integerOption(url.searchParams, 'max-age-ms', 10_000, 500, 86_400_000)
   const keepAliveSeconds = integerOption(url.searchParams, 'keep-alive', 10, 1, 65_535)
+  const ackTimeoutMs = integerOption(url.searchParams, 'ack-timeout-ms', 5_000, 0, 30_000)
   const timeoutMs = connection.timeoutMillis > 0 ? connection.timeoutMillis : 3_000
   const username = url.searchParams.get('username') ?? undefined
   const password = url.searchParams.get('password') ?? undefined
@@ -101,6 +104,7 @@ export function parseBrokerSettings(connection: DeviceConnectionLike): BrokerSet
     ...(username === undefined || username === '' ? {} : { username }),
     ...(password === undefined || password === '' ? {} : { password }),
     connectTimeoutMs: timeoutMs,
+    ackTimeoutMs,
     clientId: `device-${crypto.randomUUID()}`,
   }
 }
