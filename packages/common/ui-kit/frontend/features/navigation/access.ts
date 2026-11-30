@@ -95,7 +95,7 @@ export const menuAccessPending = computed(
 )
 
 // 登录页、壳入口、个人中心和 404 兜底不依赖菜单授权。
-const ALWAYS_ALLOWED = new Set(['/login', '/', '/user/profile'])
+const ALWAYS_ALLOWED = new Set(['/login', '/m/login', '/m', '/', '/user/profile'])
 
 export const isPathAccessible = (path: string): boolean => {
   if (ALWAYS_ALLOWED.has(path) || path === '/:pathMatch(.*)*') return true

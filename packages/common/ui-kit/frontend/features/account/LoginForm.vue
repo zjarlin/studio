@@ -86,7 +86,8 @@ const performLogin = async (captchaVerification?: string) => {
         })
         saveUsername()
         if (mounted) {
-            await router.replace(safeRedirect(route.query.redirect))
+            // 无目标地址时明确回应用入口；由 HomeEntry 等菜单装配后选择真实首页。
+            await router.replace(safeRedirect(route.query.redirect, '/'))
         }
     } catch (error) {
         // 只在认证端明确要求自己的凭证时加载旧协议；本地交互不能签发它。
