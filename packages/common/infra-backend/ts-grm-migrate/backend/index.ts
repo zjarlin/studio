@@ -21,7 +21,7 @@ export { SchemaDiffer } from './differ.ts'
 export { abnormalDrift, describeDiff, type SchemaDrift } from './drift.ts'
 export type { DdlContext, DdlGenerator } from './ddl.ts'
 export { PostgresDdlGenerator } from './ddl/postgres.ts'
-export type { Dialect, Introspector } from './introspector.ts'
+export type { Dialect, IntrospectionOptions, Introspector } from './introspector.ts'
 export type { PostgresIntrospectorOptions } from './introspector/postgres.ts'
 export { PostgresIntrospector } from './introspector/postgres.ts'
 export type { SchemaDriver } from './schema/adapter.ts'
@@ -32,6 +32,15 @@ export type {
   ModelTableDescriptor,
 } from './schema/descriptors.ts'
 export { descriptorsToSchema } from './schema/descriptors.ts'
+export type {
+  MetadataColumn,
+  MetadataIndex,
+  MetadataTable,
+  MetadataToSchemaOptions,
+} from './schema/metadata.ts'
+export { genDDL, mergeSchemas, metadataToSchema } from './schema/metadata.ts'
+export type { TableMatcher, TablePattern } from './table-filter.ts'
+export { createTableMatcher, globToRegExp } from './table-filter.ts'
 export type {
   CheckConstraint,
   Column,

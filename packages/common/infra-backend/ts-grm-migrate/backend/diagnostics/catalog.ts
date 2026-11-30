@@ -1,5 +1,25 @@
 /** 成对的中英诊断模板。路径、SQL、标识符等取值不做翻译。 */
 export const diagnostics = {
+  exclude_config: {
+    en: 'excludeTables must be an array of non-empty glob strings without null bytes, or RegExp objects.',
+    'zh-CN': 'excludeTables 必须为 glob 字符串或 RegExp 组成的数组；字符串不能为空或包含空字符。',
+  },
+  exclude_regex_flags: {
+    en: 'excludeTables RegExp {0} must not use stateful g or y flags.',
+    'zh-CN': 'excludeTables 中的正则 {0} 不能使用有状态的 g 或 y flags。',
+  },
+  exclude_glob_negation: {
+    en: 'excludeTables glob {0} must not start with !. List excluded patterns directly.',
+    'zh-CN': 'excludeTables 中的 glob {0} 不能以 ! 开头，请直接列出需要排除的模式。',
+  },
+  exclude_glob: {
+    en: 'Invalid excludeTables glob {0}: {1}',
+    'zh-CN': 'excludeTables 中的 glob {0} 无效：{1}',
+  },
+  exclude_reference: {
+    en: 'Foreign key crosses the managed table boundary: {0} -> {1}. Refusing this operation.',
+    'zh-CN': '外键跨越表管理范围：{0} -> {1}。拒绝此操作。',
+  },
   structure_table: {
     en: 'special table semantics cannot be synchronized',
     'zh-CN': '无法同步该表的特殊语义',

@@ -9,6 +9,7 @@
     "./page": "./frontend/LoginPage.vue",
     "./mobile-page": "./frontend/mobile/MobileLoginPage.vue",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./di": "./frontend/di.ts",
     "./presentation": "./frontend/LoginPresentation.vue",
     "./settings": "./frontend/LoginSettings.vue",
     "./preview": "./frontend/LoginPreviewDialog.vue",
@@ -20,15 +21,19 @@
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
     "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "@zjarlin/i18n": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
     "@zjarlin/i18n": {
       "optional": true
     },

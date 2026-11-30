@@ -4,7 +4,7 @@ import { appConfig, resolveAssetUrl, settings } from '@ui-kit/host/config'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { normalizeLoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
 import { exportLoginConfiguration, LoginExportError } from './export.mjs'
-import { t } from './i18n'
+import { t } from '@zjarlin/i18n/host'
 import ImagePicker from './ImagePicker.vue'
 
 withDefaults(defineProps<{ previewAvailable?: boolean }>(), { previewAvailable: true })

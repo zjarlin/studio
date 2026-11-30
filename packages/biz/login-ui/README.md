@@ -13,13 +13,31 @@
 | `.`              | `frontend/index.ts`，公开组件与配置契约的再导出                       |
 | `./page`         | `LoginPage.vue`，路由页（可选 `initialAccount` 传入开发预览表单初值） |
 | `./presentation` | `LoginPresentation.vue`，纯展示层，接收 `configuration` 与插槽   |
-| `./cordis-plugin` | 内置插件 `login-ui/settings`，注册「登录页」设置页签            |
+| `./cordis-plugin` | 市场条目 `login-ui/settings`，注册「登录页」设置页签              |
+| `./di`           | `LoginMessagesCompiletimePlugin`，装载时把 `login.*` 词条并入宿主词表 |
 | `./settings`     | `LoginSettings.vue`，可独立使用的编辑器                          |
 | `./preview`      | `LoginPreviewDialog.vue`，可独立使用的预览弹窗                   |
-| `./messages`     | `messages.ts`，登录页词条（由宿主 locales 合并）                  |
+| `./messages`     | `messages.ts`，登录页词条（扁平表，供 `./di` 与下游合并）          |
 | `./export`       | `export.mjs`，把展示配置导出为可复用 JSON（内嵌本地图片）         |
 
 插件在 `apply(ctx)` 里通过 `ctx.di.contribute(SettingsTabContribution, tab)` 贡献公开页签（`public: true`），自己组合编辑器与预览。设置抽屉用 `useAll(SettingsTabContribution)` 读同一张表，不依赖登录包；插件卸载后页签随之移除。
+
+独立使用（`app.use(LoginSettings)`、只挂一个 `.vue` 的 Preview.js 预览）时没有宿主装配，端口会退回「返回键名」。要看到中文，消费方在挂载前自己把词条交出去：
+
+```ts
+import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'
+import { createStaticI18nPort } from '@zjarlin/i18n/vue'
+import { HOST_I18N } from '@zjarlin/i18n/shared'
+import { loginMessages } from '@zjarlin/login-ui'
+
+const port = createStaticI18nPort()
+port.registerMessages(loginMessages)
+installServiceResolver(createStaticResolver([[HOST_I18N, port]]))
+```
+
+`loginMessages` 与 `./di` 注册的是同一张表，不存在第二份文案。
+
+组件里的文案统一 `import { t } from '@zjarlin/i18n/host'`，查的是宿主词表；`login.*` 由本包 `./di` 的 `LoginMessagesCompiletimePlugin` 在 `after-app` 阶段 `registerMessages()` 并入 —— 比市场条目的 `final` 阶段早，登录页首帧就是中文。包内不再保留自己的查表函数（`frontend/i18n.ts` 已删除）：那样会绕开 `appConfig.locale`，切换语言后登录页永远停在构建期中文。
 
 ## 配置与预览
 

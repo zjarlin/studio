@@ -443,13 +443,36 @@ export class PluginMarket extends Service {
     }
   }
 
+  /**
+   * 卸载一个条目。
+   *
+   * 落库写的是 **`enabled: false`，不是删行** —— 这两件事只在「用户是不是还能改主意」
+   * 上不同：
+   *
+   * - `builtIn`（开机接线）不能卸，市场也没有按钮，所以它不会走到这里；
+   * - `defaultEnabled`（构建期带上的业务功能）**必须能关掉并且关掉之后不再自己回来**。
+   *   删行做不到这一点：`installBuiltIns()` 的判据是「这条 id 在 `disabledPersisted`
+   *   里吗」，而库里没有这一行时它就是「没被关过」，下一次启动又装回来 ——
+   *   实测「卸载 → 刷新 → 它自己开着」。写成 `enabled: false` 才留下用户的选择。
+   *
+   * `config` 一并带上：用户关掉一个配过的插件、过几天再打开，配置应该还在。
+   */
   async uninstall(id: string): Promise<void> {
-    if (this.manifests.get(id)?.builtIn) {
+    const manifest = this.manifests.get(id);
+    if (manifest?.builtIn) {
       throw new Error(`内置插件由宿主生命周期管理：${id}`);
     }
     await this.disposeEntry(id);
     this.disabledPersisted.add(id);
-    await this.persist({ id });
+    await this.persist({
+      id,
+      options: {
+        name: manifest?.plugin?.name ?? id,
+        ...(manifest?.config === undefined ? {} : { config: manifest.config }),
+        enabled: false,
+        sort: Math.max(0, this.registrationOrder.indexOf(id)),
+      },
+    });
   }
 
   /**
@@ -684,6 +707,10 @@ export class PluginMarket extends Service {
       onChange: (current) => this.observeEntry(current),
     });
     this.entries.set(id, entry);
+    // 用户重新装回一个**自己关掉过**的插件：那一行要从 `enabled: false` 里出来，
+    // 否则下次启动会按库里那行把它当成「用户不要」而不再装（热插拔只往一个方向生效）。
+    // 这一句必须在上面的 `persist(...)` 之前生效，所以放在建条目的地方，而不是等 active。
+    this.disabledPersisted.delete(id);
     try {
       // 等「本代有结论」，而不是 `await fiber`：后者对 PENDING（依赖还没来）立刻返回，
       // 对 LOADING 的 inner 又会一直挂着，而我们要的是「装完/失败/在等依赖」三者之一。

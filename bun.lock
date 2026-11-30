@@ -238,6 +238,7 @@
       "peerDependencies": {
         "@element-plus/icons-vue": "^2.3.1",
         "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
         "@zjarlin/i18n": "workspace:*",
         "@zjarlin/layout": "workspace:*",
         "@zjarlin/plugin-market": "workspace:*",
@@ -247,6 +248,7 @@
         "vue": "^3.5.0",
       },
       "optionalPeers": [
+        "@zjarlin/cordis-ext",
         "@zjarlin/i18n",
         "@zjarlin/ui-foundation",
       ],
@@ -559,7 +561,7 @@
       "version": "0.1.0",
       "devDependencies": {
         "@types/bun": "^1.4.2",
-        "typescript": ">=6.0.3 <6.1.0",
+        "typescript": "6.0.3",
       },
     },
     "packages/common/infra-backend/entity-model": {
@@ -619,7 +621,7 @@
       },
       "devDependencies": {
         "@types/bun": "^1.4.2",
-        "typescript": ">=6.0.3 <6.1.0",
+        "typescript": "6.0.3",
       },
     },
     "packages/common/infra-backend/openapi-workbench": {
@@ -655,8 +657,8 @@
         "typescript": "6.0.3",
       },
     },
-    "packages/common/infra-backend/ts-grm-planner": {
-      "name": "@zjarlin/ts-grm-planner",
+    "packages/common/infra-backend/ts-grm-migrate": {
+      "name": "@zjarlin/ts-grm-migrate",
       "version": "0.1.0",
       "dependencies": {
         "@ts-grm/core": "0.0.13",
@@ -2167,7 +2169,7 @@
 
     "@zjarlin/ts-grm-ext": ["@zjarlin/ts-grm-ext@workspace:packages/common/infra-backend/ts-grm-ext"],
 
-    "@zjarlin/ts-grm-planner": ["@zjarlin/ts-grm-planner@workspace:packages/common/infra-backend/ts-grm-planner"],
+    "@zjarlin/ts-grm-migrate": ["@zjarlin/ts-grm-migrate@workspace:packages/common/infra-backend/ts-grm-migrate"],
 
     "@zjarlin/ui-foundation": ["@zjarlin/ui-foundation@workspace:packages/common/components/ui-foundation"],
 

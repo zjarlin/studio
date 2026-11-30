@@ -3,7 +3,7 @@ import { Moon, Sunny } from '@element-plus/icons-vue'
 import { resolveAssetUrl, settings } from '@ui-kit/host/config'
 import { computed } from 'vue'
 import type { LoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
-import { t } from './i18n'
+import { t } from '@zjarlin/i18n/host'
 
 const props = withDefaults(
     defineProps<{ configuration: LoginConfiguration; embedded?: boolean }>(),

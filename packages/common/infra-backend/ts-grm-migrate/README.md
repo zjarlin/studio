@@ -1,4 +1,4 @@
-# @zjarlin/ts-grm-planner
+# @zjarlin/ts-grm-migrate
 
 **增量迁移规划器**：读真库 + 比 ts-grm 模型，算出差异，产出 Flyway 命名的增量 SQL。
 

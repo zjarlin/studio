@@ -4,7 +4,7 @@ import { Setting } from '@element-plus/icons-vue'
 import { settings } from '@ui-kit/host/config'
 import LoginForm from '@ui-kit/features/account/LoginForm.vue'
 import SettingsDrawer from '@zjarlin/layout/SettingsDrawer.vue'
-import { t } from './i18n'
+import { t } from '@zjarlin/i18n/host'
 import LoginPresentation from './LoginPresentation.vue'
 
 // 展示层（布局/品牌/背景/欢迎区）归本包，真实账号表单与验证码交互归 `@ui-kit/features/account`。

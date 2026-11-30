@@ -11,8 +11,25 @@
 - **默认隐藏的是内核接线，不是业务功能**：默认视图按**分类**过滤，判定只有 `isKernelPluginCategory()` 一处（`./shared`），`KERNEL_PLUGIN_CATEGORIES = ['platform','layout','developer']`。面板变量名 `showBuiltIn` 是历史遗留，语义是「显示内核条目」；开关默认关、不持久化。**禁止**改回按 `builtIn` 过滤 —— 那会把 `business` 类的内置功能（物联网产品与设备、装配页签）一起藏掉，用户只会以为功能没装（已发生过）。空态在「全部被内核过滤掉」时要给出打开开关的出口，与「搜索没命中」区分开。
 - **`builtIn` 与 `defaultEnabled` 不能混用**：`builtIn` = 开机接线、卸掉就白屏、市场不给按钮；`defaultEnabled` = 构建期就带上的业务功能、默认装、**但必须能卸**（这就是热插拔）。两者都由 `installBuiltIns()` 启动；卡片徽标分别是「内置」与「默认启用」。给内核插件标 `defaultEnabled` 等于把不可卸的东西变成可卸的。
 - `./shared`：插件清单、分类、授权和 Cordis Fiber 状态模型；UI 不在页面里重复定义状态码或分类文案。
-  其中 `PluginRegistryPort` 是可选的持久化端口：市场启动先读回已安装条目，装卸成功后写回
+  其中 `PluginRegistryPort` 是可选的持久化端口：市场启动先读回已安装条目，**用户**装卸成功后写回
   `EntryChange`。没有绑定端口时保持纯内存行为；端口实现由系统功能包提供，市场不能直接依赖数据库。
+
+### 持久化契约（三条，违反任一条都会在真实浏览器里看得到）
+
+1. **登录前不读写注册表**，靠 `PluginRegistryGate`（`./shared`）。注册表落在 `/system/runtime-plugin`，
+   只允许超管；而市场的装配发生在**登录页**，那时本来就没有会话。没有这道门时启动会打一次 GET
+   加 15 次 PUT，登录页刷出 16 条「未登录或令牌已失效」——在登录页报「令牌失效」本身就是错的诊断。
+   闸门由宿主适配层回答（`appConfig.dataMode === 'demo' || hasSession()`，见 `frontend/di.ts`），
+   市场不认识 `system-auth`（那会成一条新的包边）。闸门关着时的持久化动作进 `pendingPersist`，
+   打开后**先重放再读回**（顺序不能反：读回会装出条目，再被登录前的旧快照写回去）。
+2. **启动与读回一律不写库**（`quietDepth`）。`installBuiltIns()` 每次启动都按代码清单重来，
+   `restorePersisted()` 是单向读回 —— 它们的安装都不是用户动作。让它们写库有两个真实后果：
+   登录瞬间闸门刚开、库里真正的值还没读回，写进去的是构建期默认 `config`（把用户改过的配置清空）；
+   读回时 `install()` 按注册顺序重算 `sort`，把用户在面板里排过的顺序顶掉。
+3. **卸载写 `enabled: false`，不是删行**。删行会让启动判据（「库里没有这一行 = 用户没关过」）
+   把 `defaultEnabled` 插件又装回来 —— 实测「卸载 → 刷新 → 它自己开着」，热插拔变成装饰。
+   反过来，`install()` 要清掉 `disabledPersisted` 里的记号，否则「装回来 → 刷新 → 又变回关着」。
+   双向都有用例守着：`ui/test/market-starter.test.ts` 的「defaultEnabled 的开关是双向持久的」。
 
 ## 本包自注册的内核插件（`exports['./di']`）
 

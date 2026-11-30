@@ -48,7 +48,6 @@ export const messages = {
   'login.removeImage': '移除图片',
   'login.imageEmpty': '尚未选择图片',
   'login.imageHint': '支持 SVG、PNG、JPEG、WebP、ICO，最大 1 MB。',
-  'login.imagePreview': '图片预览',
   'login.imageReadFailed': '无法读取图片，请重新选择。',
   'login.imageDecodeFailed': '图片无效或已损坏，请重新选择。'
 }

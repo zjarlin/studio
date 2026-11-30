@@ -45,7 +45,7 @@ import { toPhysicalName, type SchemaDriver } from './adapter.ts';
 /**
  * 一列的声明 —— 与 `@zjarlin/entity-model` 的 `GrmDescriptorColumn` 结构等价。
  *
- * 本包不 import 那个类型：`ts-grm-planner` 是通用基础设施，而 `entity-model` 属于
+ * 本包不 import 那个类型：`ts-grm-migrate` 是通用基础设施，而 `entity-model` 属于
  * 业务实体层（依赖方向反了会成环）。靠结构匹配，调用方直接把手上的描述符传进来即可
  * —— TS 的结构化类型让「形状相同」就等于「类型相容」。
  */
@@ -202,7 +202,7 @@ function scalarKindOf(type: string): string {
       return 'F64';
     default:
       throw new Error(
-        `ts-grm-planner: 描述符里的列类型 "${type}" 没有对应的 ts-grm ScalarKind。`
+        `ts-grm-migrate: 描述符里的列类型 "${type}" 没有对应的 ts-grm ScalarKind。`
           + '本投影只认 bigint / integer / varchar / simple-json / boolean / double precision —— '
           + '与 grm-db 的 basePropOf() 保持同一份清单。新增类型时两边要一起改。',
       );

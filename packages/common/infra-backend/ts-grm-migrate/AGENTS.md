@@ -1,6 +1,6 @@
-# ts-grm-planner Agent 使用指南
+# ts-grm-migrate Agent 使用指南
 
-`@zjarlin/ts-grm-planner` 是**增量迁移规划器**：读真库 + 比 ts-grm 模型，算出「要改什么」，
+`@zjarlin/ts-grm-migrate` 是**增量迁移规划器**：读真库 + 比 ts-grm 模型，算出「要改什么」，
 产出 Flyway 命名的增量 SQL。
 
 **它只做「算」。不记账、不执行、不新增历史表。** 执行与记账的唯一归属是
@@ -107,7 +107,7 @@ plan({ managed: scope.managed, pruneTables: scope.pruneTables })      // 算侧
 ### 只算差异（CI 门禁，永不抛错）
 
 ```ts
-import { compare } from '@zjarlin/ts-grm-planner/backend'
+import { compare } from '@zjarlin/ts-grm-migrate/backend'
 
 const result = await compare({
   introspector: new PostgresIntrospector({ query: pool, tables, structuralTables }),
@@ -123,7 +123,7 @@ const result = await compare({
 ### 交付安全增量（只写文件）
 
 ```ts
-import { plan, renderFlywayFile, flywayVersion, nextVersionAfter } from '@zjarlin/ts-grm-planner/backend'
+import { plan, renderFlywayFile, flywayVersion, nextVersionAfter } from '@zjarlin/ts-grm-migrate/backend'
 
 const result = await plan({ ...same, destructive: 'omit' })
 if (result.statements.length > 0) {
@@ -139,7 +139,7 @@ if (result.statements.length > 0) {
 ### 补齐 `createSchema()` 看不到的表
 
 ```ts
-import { descriptorsToSchema, tableDefsToSchema } from '@zjarlin/ts-grm-planner/backend'
+import { descriptorsToSchema, tableDefsToSchema } from '@zjarlin/ts-grm-migrate/backend'
 
 // 建成模型的那批：走 ts-grm 自己
 const modeled = tableDefsToSchema(tableDefs, driver, { columnDefaultsManaged: false })
@@ -193,7 +193,7 @@ ORM 端口层，反向依赖会成环。描述符形状靠**结构匹配**（见
 ## 验证命令
 
 ```bash
-cd studio/packages/common/infra-backend/ts-grm-planner
+cd studio/packages/common/infra-backend/ts-grm-migrate
 bun x tsc --noEmit -p tsconfig.json   # 类型检查
 bun test tests                         # 73 条用例，全部不需要数据库
 ```

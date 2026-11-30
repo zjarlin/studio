@@ -324,7 +324,7 @@ describe('Flyway 产出', () => {
       generatedAt: new Date(Date.UTC(2026, 11, 7, 10, 0, 0)),
     })
     expect(file.filename).toBe('V20261207.100000__add_nickname.sql')
-    expect(file.sql).toContain('ts-grm-planner')
+    expect(file.sql).toContain('ts-grm-migrate')
     expect(file.sql.trimEnd().endsWith(';')).toBe(true)
     expect(file.sql).not.toContain(';;')
   })

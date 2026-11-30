@@ -219,19 +219,42 @@ describe('upsert：新建与已有行是两份不同的键集', () => {
     expect(row.alarmContent).toBe('zzafter')
   }, 60_000)
 
-  test('`create` 给默认值键、`upsert` 已有行不给 —— 同一张表的对照组', async () => {
-    const spec = specOfCode('iotProtocol')
-    const created = await harness.write.create(adminContext(), spec, { protocolType: 1 })
-    expect(created).toHaveProperty('builtin')
-
-    // `protocolType` 必须一起提交：`upsert` 的**两条分支都按 CREATE 阶段校验**
-    // （本文件另一半的用例钉着这条），所以「只在 create 里给过」不算。
-    const updated = await harness.write.upsert(adminContext(), spec, {
-      id: String(created.id), protocolType: 1, name: 'zzup',
+  /**
+   * 「`create` 给默认值键、`upsert` 已有行不给」这张对照组只能落在**同时**
+   * 有 `upsert` 端点、且有「库默认值 + 契约可写」列的表上。
+   *
+   * 18 张表里同时满足的只有 `iotDeviceEvent`（`upsert`: 200；
+   * `deleted` 默认值 0 且契约 `createWritable`）与 `iotDeviceCommandLog`。
+   * 挑错表会得到一条**假红** —— 下面这几张都试过：
+   *
+   * | 表 | 为什么不合适 |
+   * | --- | --- |
+   * | `iotProtocol` | 有 `builtin`（默认 `false`）但契约 `enabledOperations` 里**没有 UPSERT**（JVM 404） |
+   * | `iotDriverBinding` / `iotThingBinding` | 有 `deleted` / `status` 默认值、也有 `upsert`，但 JVM 的 `create` 自己就 500（`capabilityKey` unloaded） |
+   * | `iotAlertConfig` / `iotPushRecipient` / `iotSceneRule` | 同样有默认值，但 JVM 上没有 `upsert`（404） |
+   *
+   * 所以判据是 `JVM 实测有 upsert` ∧ `有库默认值`，两条都要。
+   */
+  test('`create` 给默认值键、`upsert` 已有行不给 —— `iotDeviceEvent` 对照组', async () => {
+    const spec = specOfCode('iotDeviceEvent')
+    const created = await harness.write.create(adminContext(), spec, {
+      eventType: 'zzdef', eventTime: T,
     })
-    expect(updated).not.toHaveProperty('builtin')
+    // JVM 实测 `POST /iot/device-event/create {"eventType":…,"eventTime":…}`：
+    // `{"id":…,"createTime":…,"updateTime":…,"updater":"1","creator":"1","deleted":0,
+    //   "eventTime":…,"eventType":"zzdef","tenantId":"2002","updaterId":"1","creatorId":"1"}`
+    expect(created).toHaveProperty('deleted')
+    expect(created.deleted).toBe(0)
+
+    const updated = await harness.write.upsert(adminContext(), spec, {
+      id: String(created.id), eventType: 'zzdef2', eventTime: T,
+    })
+    // JVM 实测 `upsert` 已有行：
+    // `{"id":…,"createTime":…,"updateTime":…,"updater":"1","eventTime":…,
+    //   "eventType":"zzdef2","tenantId":"2002","updaterId":"1"}` —— **没有 `deleted`**。
     expect(updated).not.toHaveProperty('deleted')
-    expect(updated.name).toBe('zzup')
+    expect(updated).not.toHaveProperty('creator')
+    expect(updated.eventType).toBe('zzdef2')
   }, 60_000)
 
   test('已有行提交 `creatorId` 才会写 `creator`（提交 `creator` 对象不算）', async () => {

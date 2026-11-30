@@ -46,6 +46,26 @@
 ## 装配
 
 - `./di`（[shared/api.ts](shared/api.ts)）注册后端那半边；
-- `./cordis-plugin`（[frontend/cordis-plugin.ts](frontend/cordis-plugin.ts)）在启动后按类型拉字典；
-- `./page-components` 里的 `installDictPageComponents` 注册 `<DictTag>` 全局组件——
-  它以前混在 ui-kit 的 `installPageComponents` 里，装不装字典包无法单独决定。
+- `./cordis-plugin`（[frontend/cordis-plugin.ts](frontend/cordis-plugin.ts)）**拿到会话之后**拉字典，
+  并在同一个插件里用 `createVueEffectPlugin` 调用 `installDictPageComponents` 注册 `<DictTag>`。
+
+### 取数时机：登录之后，不是装配期
+
+本插件在 `final` 阶段装配，那时登录页已经在渲染、**还没有令牌**。装配期硬拉一次只会得到
+`{"code":401}`，并在登录页弹一条红条（实测与插件注册表那批 401 一起刷满屏）。
+所以「没有会话」不是失败，是还没到该拉的时候：
+
+- 装配期只在 `host:auth.hasSession()` 为真时拉（没有认证端口 = 独立预览/夹具，照拉）；
+- 订阅 `sessionRevision`：**无 → 有**补拉一次（否则登录后字典永远是空的 ——
+  症状是 `/system/user` 的类型/性别列全空白，只有手动进一次字典数据页才好）；
+  **有 → 无**（退出/换人）调 `clearDictMap()` 清空三个强类型缓存，避免沿用上一个人的标签文案。
+
+登录不是重新装配：`final` 阶段的插件一共只 `apply` 一次，所以补拉只能走订阅，不能指望重装。
+
+### `<DictTag>` 的全局注册必须挂在本包的插件上
+
+组件随包拆分从 ui-kit 搬到本包时，注册动作也搬到了 `./page-components`，但有一段时间
+**没有任何调用点**：字典数据全都加载好了（`getDictTypes()` 有 19 个类型），页面里
+`<dict-tag :type="common_status" :value="1" />` 却渲染成空行，只有 dev 下 Vue 打一行
+`Failed to resolve component: dict-tag`。所以注册写在 `./cordis-plugin` 里 ——
+「装不装字典」与「装不装 ui-kit 的通用组件」仍然是两个独立决定，不需要在宿主里多写一句。

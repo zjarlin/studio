@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { settings } from '@ui-kit/host/config'
-import { t } from './i18n'
+import { t } from '@zjarlin/i18n/host'
 import LoginPresentation from './LoginPresentation.vue'
 
 // 预览开关由宿主（设置抽屉）通过 v-model 驱动；弹窗本体归本包，

@@ -7,6 +7,8 @@ import type { Introspector } from './introspector.ts'
 import type { Schema, Table } from './schema/model.ts'
 import { SchemaDiffer } from './differ.ts'
 import { describeDiff, type SchemaDrift } from './drift.ts'
+import { createTableMatcher, type TablePattern } from './table-filter.ts'
+import { diagnostic } from './diagnostics/error.ts'
 
 /**
  * 增量规划器 —— 把「模型 vs 真实库」的差异翻译成一份**增量 SQL 文件**。
@@ -248,6 +250,28 @@ export interface PlannerOptions {
    * （理由见 `AGENTS.md` 的「运行期动态表为什么不进模型」）。
    */
   readonly pruneTables?: ReadonlyArray<string>
+  /**
+   * 这些表**不归迁移管**：精确名、glob 或 `RegExp`（上游 `alpha.8` 的能力）。
+   *
+   * ## 与 `managed` / `pruneTables` 的三方分工
+   *
+   * | 字段 | 回答的问题 | 表在名单里意味着 |
+   * | --- | --- | --- |
+   * | `managed.tables` / `.prefixes` | 「模型管哪些」 | 只比这些（白名单，其余忽略） |
+   * | `excludeTables` | 「哪些明确不管」 | 无论模型声明与否都剔除（黑名单，**优先**） |
+   * | `pruneTables` | 「哪几张要删」 | 逐张点名删除（受管 ∪ 待删是读取范围） |
+   *
+   * 优先级：`excludeTables` **先于** `managed` 生效。模型声明了一张表、但又把它排除，
+   * 结果是「不建、不比、不删」—— 这是「表还在，只是迁移不管它」的语义，也是上游
+   * `alpha.8` 让 `tgm` 接管存量库子集的做法。
+   *
+   * ## 为什么与 `managed` 不合并
+   *
+   * 白名单与黑名单的**失败方向**相反。白名单漏一项 = 静默少管一张表（有症状：
+   * 表里的新列没进迁移）；黑名单漏一项 = 静默多管一张表（有症状：生成一条不该有的
+   * `alter` 甚至 `drop`）。两种错误要能分开声明、分开审，合并成一个字段就只剩一条规则。
+   */
+  readonly excludeTables?: ReadonlyArray<TablePattern>
 }
 
 /** 破坏性变更的处理策略，见 {@link PlannerOptions.destructive}。 */
@@ -346,7 +370,17 @@ export interface CompareResult {
 export async function compare(options: PlannerOptions): Promise<CompareResult> {
   const dialect = options.dialect ?? 'postgres'
   const pruneTables = normalizePrune(options.pruneTables, options.managed)
-  const actual = await options.introspector.introspect()
+  // 排除项先编译一次：非法写法（空串 / `!` 取反 / 有状态的 g 正则 / 不闭合的集合）
+  // 必须在**连库之前**抛错，否则症状是「连上了、读完了、才报配置错」。
+  const excluded = createTableMatcher(options.excludeTables)
+
+  // 排除项在**读取侧**也要生效：被排除的表连列都不该读进来。
+  // 传下去而不是读完再筛，理由与受管范围下推同一个（见 `PostgresIntrospectorOptions.tables`）。
+  const references: Array<{ readonly table: string; readonly referencedTable: string }> = []
+  const actual = await options.introspector.introspect({
+    ...(options.excludeTables == null ? {} : { excludeTables: options.excludeTables }),
+    onExcludedReference: (table, referencedTable) => references.push({ table, referencedTable }),
+  })
   const target = await options.targetSchema()
 
   // 生效范围 = 受管 ∪ 待删。**只在 diff 里**并起来，不并进 `options.managed`：
@@ -356,24 +390,68 @@ export async function compare(options: PlannerOptions): Promise<CompareResult> {
   const from = restrict(actual, effective)
   const to = restrict(target, effective)
 
+  // 黑名单在**两侧**再筛一次（白名单之外的第二道）：
+  //
+  // - 现状侧：自定义 introspector 可能忽略 `excludeTables` 选项（本包的
+  //   `PostgresIntrospector` 会听，但 `Introspector` 是个开放接口，用例里的假实现
+  //   就完全可能不理会它）。不在这里筛，症状是「配了排除项、表还是进了 DROP」。
+  // - 目标侧：模型声明了一张被排除的表时，它必须**不进**目标态 —— 否则 differ
+  //   会认为「模型要建它」，而建的表正是调用方说「迁移别管」的那张。
+  const filteredFrom = dropTables(from.schema, excluded)
+  const filteredTo = dropTables(to.schema, excluded)
+  // 剔除之后 `ignored` 要跟着变：「被排除」与「范围外」在诊断上是同一件事
+  // （这张表这次没被处理），分成两条会让 CLI 打出两份意思相同的清单。
+  const ignored = [
+    ...from.ignored,
+    ...from.schema.tables.filter((table) => excluded(table.name)).map((table) => table.name),
+  ]
+
   const differ = new SchemaDiffer(dialect)
-  const raw = differ.diff(from.schema, to.schema)
+  const raw = differ.diff(filteredFrom, filteredTo)
   // 待删表的 DROP_TABLE 从破坏性清单里摘出来：它们是**声明过的意图**，
   // 不该再被 `destructive: 'reject' | 'omit'` 拦一道（理由见 pruneTables 注释）。
   const diff = suppressStructural(splitPrune(raw, pruneTables), options.structuralTables)
 
   // 「待删」只报库里确实还在的 —— 点一张已不存在的表不该出现在删除清单里。
-  const existing = new Set(from.schema.tables.map((table) => table.name))
+  const existing = new Set(filteredFrom.tables.map((table) => table.name))
   const pruned = pruneTables.filter((table) => existing.has(table))
+
+  // 越界变更：某张受管表被改，而它的外键指向一张**被排除**的表 —— 改这张受管表
+  // 就要连带动那条外键。这是上游 `alpha.8` 的 `exclude_reference` 判据，本包
+  // 收在同一处（`Migrator._diffAgainstDatabase()` 是上游的位置）。
+  //
+  // 判据只认「真的产生了变更的表」：被排除的表被外键指着但本次一行 DDL 都不涉及它，
+  // 那就没有越界动作，不该拦。
+  const changed = new Set(
+    diff.changes
+      .filter((change) => change.kind !== 'CREATE_TABLE')
+      .map((change) => change.table),
+  )
+  const violating = references.filter((ref) => changed.has(ref.table))
+  if (violating.length > 0) {
+    const [first] = violating as [typeof violating[number]]
+    throw diagnostic('exclude_reference', first.table, first.referencedTable)
+  }
 
   return {
     diff,
-    from: from.schema,
-    to: to.schema,
-    ignored: from.ignored,
+    from: filteredFrom,
+    to: filteredTo,
+    ignored,
     pruned,
     drift: describeDiff(diff, options.driftLanguage ?? 'zh-CN'),
   }
+}
+
+/**
+ * 从 schema 里剔除命中黑名单的表。
+ *
+ * 只删表、不动 `to` 里别的东西：`ddl.ts` 的 `DdlContext` 要整表定义，
+ * 所以「留下的表」必须与原 schema 结构一致（同一批表对象，不重建）。
+ */
+function dropTables(schema: Schema, excluded: (table: string) => boolean): Schema {
+  const tables = schema.tables.filter((table) => !excluded(table.name))
+  return tables.length === schema.tables.length ? schema : { tables }
 }
 
 /**
@@ -715,7 +793,7 @@ export function renderFlywayFile(
   }
   const at = options.generatedAt ?? new Date()
   const header = [
-    `-- 由 ${options.generator ?? '@zjarlin/ts-grm-planner'} 生成于 ${at.toISOString()}`,
+    `-- 由 ${options.generator ?? '@zjarlin/ts-grm-migrate'} 生成于 ${at.toISOString()}`,
     '-- 依据：ts-grm 模型 vs 数据库现状的差异。生成后请人工审查再提交。',
     '',
   ].join('\n')

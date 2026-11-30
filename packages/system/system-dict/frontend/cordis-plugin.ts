@@ -1,7 +1,9 @@
 import type { Plugin } from '@deepseek-ai/cordis'
+import { createVueEffectPlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { HOST_DICT, type HostDictPort } from '../shared/index.ts'
 import { clearDictMap, getDictMap, getDictOptions, setDictMap } from './dict-store.ts'
+import { installDictPageComponents } from './page-components.ts'
 import { watch } from 'vue'
 
 /**
@@ -54,7 +56,7 @@ declare module '@deepseek-ai/cordis' {
  */
 export default {
   name: 'system-dict/options',
-  inject: ['di'],
+  inject: ['di', 'vue-app'],
   apply(ctx) {
     // 请求端口**调用时**再取，不在 `apply` 时取：绑定的顺序由宿主决定
     // （请求端口在 `provide` 阶段绑，本插件可能先被求值）。取早一次拿到 `undefined`
@@ -132,5 +134,25 @@ export default {
       )
       return stop
     }, 'system-dict/options-session')
+
+    /**
+     * `<dict-tag>` 的全局注册。
+     *
+     * 它以前在 `ui-kit` 的 `installPageComponents` 里，与通用组件一起注册；包拆分时
+     * 组件搬到了本包，注册动作也跟着搬到了 `./page-components`，但**没有任何调用点**——
+     * 症状极其隐蔽：字典数据全都加载好了（`getDictTypes()` 有 19 个类型），页面里
+     * `<dict-tag :type="common_status" :value="1" />` 却渲染成空行，只有 Vue 在 dev 下
+     * 打一行 "Failed to resolve component: dict-tag"。所以注册挂在**本包自己的插件**上：
+     * 「装不装字典」与「装不装 ui-kit 的通用组件」仍然是两个独立决定。
+     *
+     * 用 `createVueEffectPlugin` 而不是在这里直接 `app.component(...)`：它是本仓
+     * 「把一次 `app.use()` / 全局注册变成可卸载 effect」的唯一写法（`vue-app` 的 inject
+     * 与卸载清理都在那一层）。本插件因此在装配期就能挂上，不必等挂载。
+     */
+    ctx.plugin(
+      createVueEffectPlugin(`${ctx.fiber.name ?? 'system-dict'}/page-components`, (runtime) =>
+        installDictPageComponents(runtime.app)
+      )
+    )
   }
 } satisfies Plugin

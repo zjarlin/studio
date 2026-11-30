@@ -151,6 +151,20 @@ export {
   type ModelDescriptor,
   type SplitModelsResult,
 } from './model.ts'
+export {
+  buildModelsFromSpecs,
+  describeSpecAsCode,
+  ModelSpecError,
+  resetModelSpecCacheForTests,
+  SpecChangedError,
+  validateModelSpecs,
+} from './model-loader.ts'
+export type {
+  AssociationSpec,
+  ColumnSpec,
+  ModelSpec,
+  ScalarSpec,
+} from './model-loader.ts'
 export type { NamingOverrides } from './naming.ts'
 export type { TextProjection } from './text.ts'
 

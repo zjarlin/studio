@@ -1,6 +1,7 @@
 import { asError, diagnostic } from '../diagnostics/error.ts';
-import type { Dialect, Introspector, SqlQueryable } from '../introspector.ts';
+import type { Dialect, IntrospectionOptions, Introspector, SqlQueryable } from '../introspector.ts';
 import type { Column, Constraint, Index, OnDelete, Schema } from '../schema/model.ts';
+import { createTableMatcher } from '../table-filter.ts';
 /**
  * Postgres Introspector —— 从 pg_catalog 读取数据库现状，产出 migrate 的 `Schema`。
  *
@@ -92,7 +93,7 @@ export class PostgresIntrospector implements Introspector {
 
   constructor(private readonly _options: PostgresIntrospectorOptions) {}
 
-  async introspect(): Promise<Schema> {
+  async introspect(options: IntrospectionOptions = {}): Promise<Schema> {
     const schemaName = this._options.schema ?? 'public';
     const { query } = this._options;
     // 受管范围：参数恒定三个（`$1` schema、`$2` 全名数组、`$3` 前缀数组），空数组 = 不限。
@@ -106,16 +107,60 @@ export class PostgresIntrospector implements Introspector {
     // 全名也走 `startsWith` 会把历史迁移链管的表一起卷进来。
     const [fullNames, prefixes] = scopeParams(this._options.tables, this._options.prefixes)
     const params = [schemaName, fullNames, prefixes];
+    const excluded = createTableMatcher(options.excludeTables);
     try {
       // 串行执行：调用方可能传单个连接（pg 的 Client），并发查同一连接是未定义行为
       // （pg 会警告 "client is already executing a query"）。introspection 是低频操作，
       // 串行换取「不要求调用方必须提供连接池」的健壮性。
-      const tables = await query.query(TABLES_SQL, params);
-      const columns = await query.query(COLUMNS_SQL, params);
-      const constraints = await query.query(CONSTRAINTS_SQL, params);
-      const indexes = await query.query(INDEXES_SQL, params);
+      //
+      // **两阶段读取**（上游 alpha.8 的 `excludeTables` 落到本包的下推形态）：
+      //
+      // 1. 先只读表名（`TABLES_SQL` 本来就只 select 名字、kind 与继承位）；
+      // 2. 按 glob / RegExp 筛掉排除项，把**剩下的名单**当 `$2` 传给后三条查询。
+      //
+      // 为什么不「先全读再内存筛」：那会让被排除的表**连列与约束都被读进进程**，
+      // 于是「读到了但不用」的中间态诱使后面的代码去信任它 —— 本包的
+      // `scope` 下推当初就是为这个理由做的（见 `PostgresIntrospectorOptions.tables`）。
+      //
+      // 为什么不把 glob 翻成 `LIKE` 下推：见 `table-filter.ts` 文件头（`%` / `_` /
+      // `escape` 三处语义对齐 + `standard_conforming_strings` 会让同一个模板发出不同 SQL）。
+      //
+      // 没有排除项时**原样复用** `params`（只查一次表名）：多传一个精确名单在语义上
+      // 等价，但会把「范围由调用方声明」变成「范围由本次读到的表拍平」——
+      // 两者的差别在「读表名」与「读列」之间有并发建表时可见。
+      const narrowed = hasExclusions(options.excludeTables);
+      const tableRows = narrowed
+        ? (await query.query(TABLES_SQL, params)).rows.filter(
+            (row) => !excluded(asString(row['name'])),
+          )
+        : (await query.query(TABLES_SQL, params)).rows;
+      const keptNames = narrowed ? tableRows.map((row) => asString(row['name'])) : [];
+      // ⚠️ 空数组在 `SCOPE_PREDICATE` 里的语义是「**该维度不限**」，不是「一张都不要」。
+      // 于是「排除项把所有表都排掉了」会退化成「读全部表」—— 方向正好相反。
+      // 这个形状只在调用方把 `excludeTables` 写成 `['*']` 一类时出现，但它一旦出现，
+      // 症状是「说好不读的表全读进来了、还进了 diff」，比报错难查得多。
+      if (narrowed && keptNames.length === 0) {
+        return { tables: [] };
+      }
+      // 排除项落地成 `$2` 的**精确名单**（前缀维度置空）：`keptNames` 已经含前缀命中，
+      // 再把前缀传下去只会重复命中同一批表。
+      const scoped: ReadonlyArray<unknown> = narrowed ? [schemaName, keptNames, []] : params;
+      const columns = await query.query(COLUMNS_SQL, scoped);
+      const constraints = await query.query(CONSTRAINTS_SQL, scoped);
+      const indexes = await query.query(INDEXES_SQL, scoped);
+      // 被排除的表仍然可能被受管表用外键指着 —— 把事实报给调用方，
+      // 由它判断「改这张受管表会不会动到跨范围的外键」（见 IntrospectionOptions）。
+      if (narrowed && options.onExcludedReference != null) {
+        const keptSet = new Set(keptNames);
+        for (const row of constraints.rows) {
+          const referenced = row['referenced_table'];
+          if (referenced != null && !keptSet.has(asString(referenced))) {
+            options.onExcludedReference(asString(row['table_name']), asString(referenced));
+          }
+        }
+      }
       const structural = new Set(this._options.structuralTables ?? []);
-      for (const row of tables.rows) {
+      for (const row of tableRows) {
         if (row['kind'] === 'p' || row['inherited'] === true) {
           // 显式声明的结构性表：跳过结构同步（不参与 diff），但仍可读它的列。
           if (structural.has(asString(row['name']))) continue;
@@ -156,7 +201,7 @@ export class PostgresIntrospector implements Introspector {
       // 「库里没有这张表」而生成 crate table（实测踩到：`iot_aggregate_telemetry`
       // 被排除后，规划器要重建它）。排除的只有「结构校验」与「DDL 里的建/删表」，
       // 后者由 planner 的 `structuralTables` 在 diff 之后拦下。
-      return assemble(tables.rows, columns.rows, constraints.rows, indexes.rows);
+      return assemble(tableRows, columns.rows, constraints.rows, indexes.rows);
     } catch (e) {
       throw diagnostic('introspector_postgres_1', schemaName, asError(e));
     }
@@ -424,6 +469,17 @@ function toIndex(row: Row): Index {
  * 返回定长二元组 `[全名数组, 前缀数组]`，与 {@link SCOPE_PREDICATE} 的 `$2` / `$3` 对应。
  * 定长（而不是返回可选参数）是为了让「多筛一个维度却少绑一个参数」在类型层就报错。
  */
+/**
+ * 调用点是否给了排除项 —— 决定走不走两阶段读取。
+ *
+ * 单独判一次而不是看 `createTableMatcher()` 的结果：匹配器是「表名 → 是否排除」的
+ * 函数，没有「一共排不排除任何东西」的等价可判定形式（空数组与 `undefined` 都表示
+ * 不排除，但一个调用了 compile、一个没有）。
+ */
+function hasExclusions(patterns: ReadonlyArray<unknown> | undefined): boolean {
+  return patterns != null && patterns.length > 0;
+}
+
 export function scopeParams(
   tables: ReadonlyArray<string> | undefined,
   prefixes: ReadonlyArray<string> | undefined,
