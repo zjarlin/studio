@@ -174,13 +174,22 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
       // `GET` 没有请求体：给 `{}` 而不是 `undefined`，让内核签名只有一种形状。
       return app.get(relative, ({ context }) => dispatch(context, {}), { detail })
     case 'POST':
-      return app.post(relative, ({ context, rawBody }) => dispatch(context, receiveOperationBody(rawBody)), { detail })
+      return app.post(
+        relative,
+        ({ context, rawBody, request }) => dispatch(context, receiveOperationBody(rawBody, request.headers.get('content-type'))),
+        { detail },
+      )
     case 'PUT':
-      return app.put(relative, ({ context, rawBody }) => dispatch(context, receiveOperationBody(rawBody)), { detail })
+      return app.put(
+        relative,
+        ({ context, rawBody, request }) => dispatch(context, receiveOperationBody(rawBody, request.headers.get('content-type'))),
+        { detail },
+      )
     case 'DELETE':
       // `DELETE` 的请求体是**可选**的（`DELETE /infra/file/delete?id=` 就没有体）。
-      // 用宽容的读法而不是 `receiveOperationBody`：后者对空体回 400，那会让一条
-      // JVM 上能过的 DELETE 变成 400。判据：空体 = `{}`，非空就必须是 JSON 对象。
+      // 用宽容的读法而不是 `receiveOperationBody`：后者对空体回 400、也会判
+      // `content-type`，那会让一条 JVM 上能过的 DELETE 变成 400 —— JVM 的
+      // `DELETE` 读的是 query，不看这两个。判据：空体 = `{}`，非空就必须是 JSON 对象。
       return app.delete(relative, ({ context, rawBody }) => dispatch(context, optionalJsonBody(rawBody)), { detail })
   }
 }

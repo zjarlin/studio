@@ -20,13 +20,20 @@ import {
  *
  * | 函数族 | 复刻的是 | 判据来源 |
  * | --- | --- | --- |
- * | `receiveOperationBody` | JSON 文本 → 对象，**保留超大整数原文** | Jackson 读数字的精度语义 |
+ * | `receiveOperationBody` | `content-type` 必须宽松等于 `application/json`；JSON 文本 → 对象，**保留超大整数原文** | Ktor `ContentNegotiation` / Jackson 读数字的精度语义 |
  * | `operationBodyLong` / `requireBodyLong` | `Long` / `Long?` 属性 | `NumberDeserializers.LongDeserializer` |
  * | `operationBodyText` / `requireBodyText` | `String` / `String?` 属性 | `StringDeserializer` |
  * | `operationBodyObject` | 嵌套 DTO（`processor`） | 该 DTO 的 `id` 非空 |
  */
 
 const BODY_SHAPE = '请求体缺失、格式错误或 Content-Type 不受支持'
+
+/**
+ * `receiveOperationBody()` 现在**必须**给 `content-type`：JVM 的
+ * `ContentNegotiation` 先过这一关，非 `application/json` 在反序列化阶段就抛。
+ * 这些用例测的是**解析**（超大整数保真），所以都喂这一个头。
+ */
+const JSON_CT = 'application/json'
 
 /** 记下一次抛错（只关心文案，`platformError` 的 kind/status 由平台层用自己的用例守）。 */
 function failureOf(run: () => unknown): string {
@@ -43,7 +50,7 @@ describe('receiveOperationBody：保留超大整数的原文', () => {
     // 这条是本层存在的**唯一理由**。`JSON.parse` 单跑会给
     // 2126811930165989400（邻近值），从此指不回那一行 —— 实测在
     // `POST /iot/fault-alarm/process` 上表现为「JVM 200 已处理 / TS 不存在」。
-    const body = receiveOperationBody('{"id":2126811930165989376}')
+    const body = receiveOperationBody('{"id":2126811930165989376}', JSON_CT)
     expect(body['id']).toBe('2126811930165989376')
     expect(typeof body['id']).toBe('string')
     // 反证：原生 `JSON.parse` 在这一句上就已经丢了精度。
@@ -54,6 +61,7 @@ describe('receiveOperationBody：保留超大整数的原文', () => {
   test('嵌套对象与数组里的超大整数同样保真', () => {
     const body = receiveOperationBody(
       '{"processor":{"id":9223372036854775807},"ids":[12345678901234567890]}',
+      JSON_CT,
     )
     expect((body['processor'] as Record<string, unknown>)['id']).toBe('9223372036854775807')
     expect((body['ids'] as readonly unknown[])[0]).toBe('12345678901234567890')
@@ -61,7 +69,7 @@ describe('receiveOperationBody：保留超大整数的原文', () => {
 
   test('安全整数与浮点**保持 number**（不把普通数字也变成字符串）', () => {
     // 若把整数值一律转串，`{"n":1}` 会从 `1` 变成 `"1"`，落进 jsonb 列就变了形状。
-    const body = receiveOperationBody('{"n":1,"f":1.5,"neg":-42,"big":9007199254740993}')
+    const body = receiveOperationBody('{"n":1,"f":1.5,"neg":-42,"big":9007199254740993}', JSON_CT)
     expect(body['n']).toBe(1)
     expect(body['f']).toBe(1.5)
     expect(body['neg']).toBe(-42)
@@ -71,8 +79,79 @@ describe('receiveOperationBody：保留超大整数的原文', () => {
 
   test('非对象与坏 JSON 都是 body shape 400', () => {
     for (const raw of ['', '   ', '[]', '123', '"x"', 'true', 'null', '{', '{}x']) {
-      expect(failureOf(() => receiveOperationBody(raw))).toBe(BODY_SHAPE)
+      expect(failureOf(() => receiveOperationBody(raw, JSON_CT))).toBe(BODY_SHAPE)
     }
+  })
+})
+
+/**
+ * `content-type` 判据。
+ *
+ * 表格逐行来自 `:48095` 的实测（两条 `POST` 契约操作都一样：
+ * `/iot/fault-alarm/process`、`/system/mail-template/send-mail`）。
+ * 这一组存在的理由：**此前 TS 完全不看这个头**，`text/plain` 被静默当 JSON 收下，
+ * 于是 JVM 400 的请求在 TS 上 200 —— 而两条通道的响应体里都有合法 JSON，
+ * 靠「响应能不能解析」永远看不出来。
+ */
+describe('receiveOperationBody：content-type 必须宽松等于 application/json', () => {
+  /** 合法的体：只要 `content-type` 过了，就不会再抛。 */
+  const BODY = '{"templateCode":"T","toMail":"a@b.c"}'
+
+  test('接受的十一种拼法（大小写 / 空白 / 参数 / 逐字重复）', () => {
+    for (const contentType of [
+      'application/json',
+      'APPLICATION/JSON',
+      'Application/Json',
+      '  application/json  ',
+      'application /json',
+      'application/  json',
+      'application/json ',
+      'application/json; charset=UTF-8',
+      'application/json;charset',
+      'application/json;;;;',
+      'application/json; charset=utf-8; foo=bar',
+      // 逐字重复：Ktor 的 `withParameters` 后写覆盖前写，类型本身没变。
+      'application/json,application/json',
+      'application/json;x,application/json',
+    ]) {
+      expect(failureOf(() => receiveOperationBody(BODY, contentType)))
+        .toBe('<没有抛错>')
+    }
+  })
+
+  test('拒绝的十四种拼法（子类型不等 / 多类型含非 json / 缺头）', () => {
+    for (const contentType of [
+      // 子类型不是 `json`：Ktor 是**精确**匹配，`+json` 后缀一律不认。
+      'application/jsonx',
+      'application/json-patch+json',
+      'application/vnd.api+json',
+      'application/ld+json',
+      'text/json',
+      'application/json/',
+      'application//json',
+      'applicationx/json',
+      'application\t/x',
+      'application\tjson',
+      // 逗号分隔：**每一段**都要匹配。
+      'application/json, text/plain',
+      'application/json , text/plain',
+      'application/json,x',
+      'application/json,json',
+      // 完全没有这个头。
+      '',
+    ]) {
+      expect(failureOf(() => receiveOperationBody(BODY, contentType))).toBe(BODY_SHAPE)
+    }
+    // `null` / `undefined`（头不存在）同样是 body shape 400。
+    expect(failureOf(() => receiveOperationBody(BODY, null))).toBe(BODY_SHAPE)
+    expect(failureOf(() => receiveOperationBody(BODY))).toBe(BODY_SHAPE)
+  })
+
+  test('先判 content-type、还是先判空体，不可见（同一句文案）', () => {
+    // 两条都在反序列化阶段抛、文案一字不差，所以先后无从观测 —— 这里只钉住
+    // 「两头都不对时只可能是这一句」，避免以后有人给它俩分配两句不同的话。
+    expect(failureOf(() => receiveOperationBody('', 'text/plain'))).toBe(BODY_SHAPE)
+    expect(failureOf(() => receiveOperationBody('', JSON_CT))).toBe(BODY_SHAPE)
   })
 })
 

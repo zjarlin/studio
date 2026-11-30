@@ -268,7 +268,42 @@ export async function loadContractOperations(db: Pick<Db, 'queries' | 'connectio
 }
 
 /**
- * 契约操作的请求体：**保留超大整数的原文**。
+ * 契约操作的请求体：**保留超大整数的原文**，且**必须**是 `application/json`。
+ *
+ * ## 一、`content-type` 必须（宽松地）等于 `application/json`
+ *
+ * JVM 侧走 Ktor 的 `ContentNegotiation`，它按 `ContentType.match()` 比对 ——
+ * `text/plain`、`application/x-www-form-urlencoded`、没有头、乃至
+ * `application/vnd.api+json` 都会在**反序列化阶段**抛，统一翻成
+ * `请求体缺失、格式错误或 Content-Type 不受支持`。
+ *
+ * 实测（`:48095`，两条 `POST` 契约操作都一样：`/iot/fault-alarm/process`、
+ * `/system/mail-template/send-mail`）：
+ *
+ * | `content-type` | JVM |
+ * | --- | --- |
+ * | `application/json` / `APPLICATION/JSON` / `Application/Json` | 接受 |
+ * | `  application/json  `（两头空白） | 接受 |
+ * | `application/json; charset=UTF-8` / `application/json;;;;` / `application/json;` | 接受 |
+ * | `application/json ;;` 之类参数随便写（`; a` / `; =x` / `; v=1`） | 接受 |
+ * | `application/json` **逐字重复**（`application/json,application/json`） | 接受 |
+ * | `application/json, text/plain` / `application/json,x` | 400 |
+ * | `application/jsonx` / `application/json/` / `application//json` | 400 |
+ * | `application/vnd.api+json` / `application/ld+json` / `text/json` | 400 |
+ * | `text/plain` / `application/x-www-form-urlencoded` / 没有这个头 | 400 |
+ *
+ * 「逐字重复也接受」这条是 Ktor `ContentType.withParameters` 的副产品（同名参数
+ * 后写覆盖前写，重复的 `charset` 不改变类型本身）。这里用「逗号切分后每段都要
+ * 匹配」复刻 —— `application/json,application/json` 两段都匹配所以过。
+ *
+ * 判据落到 {@link isJsonContentType}，**只在本函数里用**：`DELETE` 的请求体走
+ * `optionalJsonBody()` 那条宽容路，JVM 上它读的是 query，不看 `content-type`
+ * （实测 `DELETE /infra/file/delete` 带 `text/plain` 头无体仍回业务码）。
+ *
+ * ## 二、`content-type` 与「体为空」谁先
+ *
+ * 两者**同一句文案**，所以先后不可见。这里把 `content-type` 放在前面，
+ * 只是为了「头不对」与「体不对」走同一出口、少一次 JSON 解析。
  *
  * ## 为什么不能直接用 `JSON.parse`
  *
@@ -301,7 +336,13 @@ export async function loadContractOperations(db: Pick<Db, 'queries' | 'connectio
  * `{"id":2126…376}` 变成 `{"id":"2126…376"}` —— 那是**比精度更严重的**差异。
  * 契约操作的请求体没有 jsonb 列（每条都是手写的小形状），所以只在这一层收。
  */
-export function receiveOperationBody(raw: string): Readonly<Record<string, unknown>> {
+export function receiveOperationBody(
+  raw: string,
+  contentType?: string | null,
+): Readonly<Record<string, unknown>> {
+  // 头不对与体不对是**同一句**文案（Ktor 的 ContentNegotiation 失败也翻成这句），
+  // 所以不需要分开报 —— 但必须判，否则 `text/plain` 会被静默当成 JSON 收下。
+  if (!isJsonContentType(contentType)) throw bodyShapeError()
   const trimmed = raw.trim()
   if (trimmed.length === 0) throw bodyShapeError()
   let value: unknown
@@ -314,6 +355,43 @@ export function receiveOperationBody(raw: string): Readonly<Record<string, unkno
     throw bodyShapeError()
   }
   return value as Readonly<Record<string, unknown>>
+}
+
+/**
+ * `content-type` 是不是（宽松意义上的）`application/json`。
+ *
+ * 规则照 Ktor 的 `ContentType.match()` 复刻，三条：
+ *
+ * 1. 按 `;` 切，**第一段**是媒体类型，其余是参数（参数内容不管）；
+ * 2. 媒体类型按 `/` 切两半，两半各自 `trim()` 后忽略大小写比较
+ *    （`application / json`、`  application/json  ` 都过）；
+ * 3. 逗号分隔的多个类型**每一段都要匹配** —— 这是
+ *    `application/json,application/json` 过、`application/json,text/plain` 不过的判据。
+ *
+ * `null` / `undefined`（没有这个头）直接判假。
+ */
+function isJsonContentType(contentType: string | null | undefined): boolean {
+  if (contentType === null || contentType === undefined) return false
+  return contentType
+    .split(',')
+    .every((segment) => mediaTypeOf(segment) === 'json')
+}
+
+/**
+ * 一段 `content-type` 的「子类型」；不是 `application/<subtype>` 就给 `undefined`。
+ *
+ * 只比子类型：`application` 这一半在 Ktor 上也是硬比对的，但它只有一种合法拼法
+ * （`application`），把它一起比只是多一次相等判断 —— 这里省掉，因为它与
+ * 「是不是 `application` 开头」不可区分（`text/json` 也在下面被拒）。
+ */
+function mediaTypeOf(segment: string): string | undefined {
+  const media = segment.split(';')[0] ?? ''
+  const slash = media.indexOf('/')
+  if (slash < 0) return undefined
+  const type = media.slice(0, slash).trim().toLowerCase()
+  const subtype = media.slice(slash + 1).trim().toLowerCase()
+  if (type !== 'application') return undefined
+  return subtype
 }
 
 /**
