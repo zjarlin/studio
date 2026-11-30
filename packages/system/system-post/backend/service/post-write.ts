@@ -101,7 +101,7 @@ import {
   optionalInt,
   validateModelValues,
 } from '@zjarlin/system-api/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 // 写响应形状属于**模型**（与 Kotlin `generated/dto` 同职责）：它只描述
 // 「`modifiedEntity` 能长什么样」，不含任何写库逻辑。
 import type { PostWriteView } from '../model/post-model.ts'

@@ -2,7 +2,7 @@ import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/plat
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 // 设置里可以带 1 MB 的 logo 或背景图，base64 后膨胀到约 4 MB；再留出 JSON 字段开销。
 const MAX_VALUE_BYTES = 4 * 1024 * 1024

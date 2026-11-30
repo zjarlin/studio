@@ -58,7 +58,7 @@ import {
   dateTimeText,
   isAfter,
   isBefore,
-  nowText as currentTimestamp,
+  nowUtcText as currentTimestamp,
   plusMinutes,
   plusSeconds,
 } from '@zjarlin/date-kit/shared'
@@ -303,7 +303,7 @@ function randomCode(): string {
  *
  * 这里原先手写了 `epochMillisOf` / `timestampOf` / `plusSeconds` / `plusMinutes` /
  * `isBefore` / `isAfter` / `localDateOf` 七个函数，与 `system-api` 的
- * `currentTimestamp()`、`system-auth` 的 `nowText()` 是同一条判据的又一份副本 ——
+ * `currentTimestamp()`、`system-auth` 的 `nowUtcText()` 是同一条判据的又一份副本 ——
  * 改一处格式就会有半张表写另一种形状。
  *
  * 保留下来的两个别名只为本文件的措辞服务：

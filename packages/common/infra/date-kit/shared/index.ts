@@ -12,9 +12,11 @@
  *
  * ## 三条硬语义（都是实测，不是风格）
  *
- * 1. **本地墙钟，不是 UTC。** `toISOString()` 在东八区整体偏 8 小时；两种方言的时间列
- *    都是无时区（PostgreSQL `timestamp without time zone`、sql.js `TEXT`），写 UTC 会让
- *    「今天建的租户」显示成昨天。
+ * 1. **落库用 UTC 墙钟**（{@link nowUtcText}），**读回用本地 getter**（{@link dateTimeText}）。
+ *    这一对看起来矛盾，其实是同一个偏移在两次穿越里抵消：`pg` 把无时区字面量按**进程**
+ *    时区解析成 `Date`，本地 getter 再还原成原文。写侧要是也用本地 getter，存进库的
+ *    就成了「本地墙钟」，与 JVM（容器 `Etc/UTC`）写的值差 8 小时 —— 详见
+ *    {@link utcDateTimeTextOfDate} 里那两行实测。
  * 2. **不传 `Date` 对象给写侧。** `pg` 把 `Date` 按本地时区解释后序列化，列再按本地
  *    时区解析 —— 一次穿越两种解释，夏令时地区会漂一小时。文本是两种方言上唯一稳定的形态。
  * 3. **截到秒。** Kotlin 写库的是 `LocalDateTime.now()`（带微秒），但平台 Jackson 格式化器
@@ -54,11 +56,78 @@ export function dateTimeTextOfDate(value: Date): string | null {
 }
 
 /**
+ * `Date` → **UTC 墙钟** `yyyy-MM-dd HH:mm:ss`（落库字面量的唯一来源）。
+ *
+ * ## 为什么写库用 UTC 而不是本地墙钟
+ *
+ * 这是本仓**与 JVM 逐字对拍出来**的口径，不是风格选择。
+ *
+ * 时间列在两种方言里都是无时区的（PostgreSQL `timestamp without time zone`、
+ * sql.js `TEXT`），所以「存进去的那串数字」本身没有时区标签 —— 它表示哪个绝对时刻，
+ * 完全取决于**写它的那个进程**当时认为「现在」是什么。JVM 那边写的是
+ * `LocalDateTime.now()`，而它的容器是 `Etc/UTC`（`docker exec wt-jvm-user date`
+ * 实测 `UTC`），所以它存进库的是 **UTC 墙钟**。实测（`:48095`，写后立刻查库）：
+ *
+ * ```
+ * 真实 UTC 15:22:25  →  JVM 落库 create_time = 2026-11-30 15:22:25.498591
+ * ```
+ *
+ * 修前本仓（`date-kit` 的 `nowText`）走的是**本地 getter**，于是同一时刻在 CST
+ * 进程里存成 `23:22:25` —— 同一张表的两行差 8 小时：
+ *
+ * ```
+ * system_post，同一秒内两行：
+ *   JVM 写的  create_time = 2026-11-30 15:22:57   ← = 真实 UTC
+ *   TS  写的  create_time = 2026-11-30 23:22:43   ← = 本地 CST（错 8 小时）
+ * ```
+ *
+ * ## 为什么生产环境「看不出来」
+ *
+ * `oven/bun:*-slim` 的容器也是 UTC（`docker exec wt-dress bun -e
+ * 'console.log(Intl.DateTimeFormat().resolvedOptions().timeZone)'` 实测 `UTC`），
+ * 于是本地 == UTC、两种写法同值。**这正是它几个月没被发现的原因**：生产对、
+ * 开发机（CST）与桌面壳（用户本机时区）全错，而错误只在「混部读同一张表」或
+ * 「跨机器比时间戳」时才显形。
+ *
+ * ## 读侧为什么不跟着改
+ *
+ * 因为 `pg` 对无时区字面量按**进程**时区解释：库里 `15:22:57` 在 CST 进程读回
+ * `2026-11-30T07:22:57Z`（UTC getter 是 07:22），本地 getter 才还原成 `15:22:57`。
+ * 所以 {@link dateTimeText} 必须继续用本地 getter —— 它与「写进去的那串字面量」
+ * 对称。写侧换 UTC、读侧留本地，两边恰好都还原出库里的原文，这不是巧合：
+ * 一个进程的本地偏移在「解析字面量」与「格式化 Date」里各出现一次、方向相反。
+ */
+export function utcDateTimeTextOfDate(value: Date): string | null {
+  if (Number.isNaN(value.getTime())) {
+    return null
+  }
+  return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())} `
+    + `${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}`
+}
+
+/**
+ * 现在的 **UTC 墙钟** `yyyy-MM-dd HH:mm:ss` —— 写 `create_time` / `update_time` 用它。
+ *
+ * `toISOString().slice(0, 19).replace('T', ' ')` 的等价物，但走显式 getter：
+ * 字符串手术在 `toISOString()` 的 `+00:00` 变体或未来的格式微调下会静默错位。
+ *
+ * 与 {@link dateTimeTextOfDate}（本地墙钟，给**读侧归一**与**同进程内的时间显示**）
+ * 是两个不同的东西，名字里带 `utc` 是为了让调用点一眼看出用的是哪个口径。
+ */
+export function nowUtcText(): string {
+  return utcDateTimeTextOfDate(new Date()) ?? ''
+}
+
+/**
  * 现在的本地墙钟 `yyyy-MM-dd HH:mm:ss`。
  *
- * 写 `create_time` / `update_time` 时用它，**不要**用 SQL 的 `CURRENT_TIMESTAMP`：
+ * ⚠️ **不要用它写库**（`create_time` / `update_time` 一律用 {@link nowUtcText}）：
+ * 它依赖进程时区，在 CST 开发机上会比 JVM 写出的值大 8 小时。留给「与库无关的
+ * 本地时间显示 / 文件名时间戳」这类用途。
+ *
+ * 写 `create_time` / `update_time` 时**不要**用 SQL 的 `CURRENT_TIMESTAMP`：
  * 两种方言都支持它，但 `pg` 读回时给的是带时区的 `Date`，而本仓所有时间列都是
- * 「不带时区的墙钟文本」。用同一个函数生成，写进去与读回来逐字相同。
+ * 「不带时区的墙钟文本」。
  */
 export function nowText(): string {
   // `new Date()` 恒有效，`dateTimeTextOfDate` 的 `null` 分支到不了；`?? ''` 只为类型收口。

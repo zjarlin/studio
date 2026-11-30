@@ -217,7 +217,7 @@ import {
 
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'

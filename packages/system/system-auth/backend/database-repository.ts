@@ -7,7 +7,7 @@ import {
     type QueryPort,
 } from '@zjarlin/grm-db/backend'
 import { saveNamed } from '@zjarlin/grm-db/backend'
-import { nowText } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 import {
     boolOr,
     safeIntegerOf,
@@ -320,9 +320,9 @@ export class DatabaseAuthRepository implements AuthRepository {
         // 这正是「只写允许自助修改的列」要的形状。缺省（`UPSERT`）才是整行覆盖语义，
         // 缺的列会被写成 NULL —— 所以这里必须显式给 `root`。
         //
-        // `updateTime` 显式给 `nowText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
+        // `updateTime` 显式给 `nowUtcText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
         // `CURRENT_TIMESTAMP` 有支持，但 `pg` 会交回一个带时区的 `Date`，而本仓所有时间列
-        // 都是「不带时区的墙钟文本」。用同一个 `nowText()` 让读回来与写进去逐字相同。
+        // 都是「不带时区的墙钟文本」。用同一个 `nowUtcText()` 让读回来与写进去逐字相同。
         const affected = await saveNamed(
             this.db,
             USER_MODEL,
@@ -335,7 +335,7 @@ export class DatabaseAuthRepository implements AuthRepository {
                 // 写 null 而不是字符串 '0'，前端读回来仍是「未设置」。
                 sex: input.sex === 0 ? null : String(input.sex),
                 avatar: nullableText(input.avatar),
-                updateTime: nowText(),
+                updateTime: nowUtcText(),
             },
             { root: 'UPDATE' },
         )
@@ -352,7 +352,7 @@ export class DatabaseAuthRepository implements AuthRepository {
         const affected = await saveNamed(
             this.db,
             USER_MODEL,
-            { id: String(userId), password: passwordHash, updateTime: nowText() },
+            { id: String(userId), password: passwordHash, updateTime: nowUtcText() },
             { root: 'UPDATE' },
         )
         return affected.affected.$total > 0

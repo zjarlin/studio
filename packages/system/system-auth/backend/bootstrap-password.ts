@@ -1,5 +1,5 @@
 import type { OrmSession } from '@zjarlin/grm-db/backend'
-import { nowText } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 import type { SystemAuthDbConnection } from './connection.ts'
 import type { PasswordHasher } from './types.ts'
 
@@ -114,7 +114,7 @@ export async function ensureBootstrapAdminPassword(
       .updatesIn(session, USER_MODEL)
       .where({ username: ADMIN_USERNAME })
       .whereIn('password', [...PUBLIC_ADMIN_PASSWORD_HASHES])
-      .set({ password: encoded, updateTime: nowText() })
+      .set({ password: encoded, updateTime: nowUtcText() })
   })
 
   if (affected === 0) {

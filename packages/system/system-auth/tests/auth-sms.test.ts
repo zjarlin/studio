@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { textOfEpochMillis } from '@zjarlin/date-kit/shared'
+import { utcDateTimeTextOfDate } from '@zjarlin/date-kit/shared'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import { SmsCodeStore, SmsReadService, SmsService } from '@zjarlin/system-sms-ui/backend'
@@ -89,14 +89,19 @@ function h(): Harness {
 }
 
 /**
- * 本地时间 `yyyy-MM-dd HH:mm:ss`，往过去推 `seconds` 秒（`currentTimestamp()` 的口径）。
+ * **UTC** 墙钟 `yyyy-MM-dd HH:mm:ss`，往过去推 `seconds` 秒 —— 与写侧同一口径。
  *
- * 走 `@zjarlin/date-kit` 的 `textOfEpochMillis`：夹具造的「过去时刻」必须与写侧
- * （同包里的 `currentTimestamp()`，也就是同一个 `nowText`）逐字同形，否则 60 秒/每日
- * 上限这两条判据会因为格式差异而误判 —— 而那种误判只在跨秒边界偶发。
+ * 走 `@zjarlin/date-kit` 的 `utcDateTimeTextOfDate`：夹具造的「过去时刻」必须与写侧
+ * （同包里的 `currentTimestamp()`，也就是 `nowUtcText`）**同一套 getter**，否则
+ * 60 秒 / 每日上限这两条判据会整体错一个时区偏移，而且只在非 UTC 机器上错。
+ *
+ * 这一条曾经写成 `textOfEpochMillis`（本地 getter）。写侧改成 UTC 之后两者就分家了：
+ * 在 CST（UTC+8）机器上，夹具给 `23:33:32`（本地）、写侧给 `15:34:32`（UTC），
+ * 「60 秒内不算重发」会被算成「已经在未来 8 小时」—— 判据恒真，用例全绿而语义全错。
+ * 也就是说这个分家**不会**让用例变红，只会让它测的东西变掉；所以这里改成显式 UTC。
  */
 function stampBefore(seconds: number): string {
-  return textOfEpochMillis(Date.now() - seconds * 1000)
+  return utcDateTimeTextOfDate(new Date(Date.now() - seconds * 1000)) ?? ''
 }
 
 /** 往 `system_users` 插一行（只填投影要读的列 + 身份列）。 */

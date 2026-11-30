@@ -14,6 +14,8 @@ import {
   isBefore,
   calendarDateOf,
   nowText,
+  nowUtcText,
+  utcDateTimeTextOfDate,
   plusMinutes,
   plusSeconds,
   textOfEpochMillis,
@@ -112,4 +114,74 @@ test('timeText：time 列只取时分秒（PostgreSQL 给的是 1970-01-01 那�
   assert.equal(timeText(undefined), null)
   assert.equal(timeText(new Date(Number.NaN)), null)
   assert.equal(timeText('不认识的形状'), '不认识的形状')
+})
+
+
+// ───────────────────── 落库口径：UTC 墙钟（跨实现一致性的唯一保证） ─────────────────────
+
+/**
+ * `nowUtcText` 是**落库**字面量的唯一来源，`nowText` 只留给「与库无关的本地显示」。
+ *
+ * 这一组用例的核心断言只有一条：**输出与进程时区无关**。修前 `nowText` 在 CST 进程
+ * 里比真实 UTC 大 8 小时，而 JVM 容器是 `Etc/UTC`（它写库的是 UTC 墙钟）—— 于是
+ * 同一张表混部时，同一秒的两行差 8 小时。实测（`:48095` 写后立刻查库）：
+ *
+ * ```
+ * 真实 UTC 15:22:25  →  JVM 落库 create_time = 2026-11-30 15:22:25.498591
+ *                      TS  落库 create_time = 2026-11-30 23:22:25   ← 修前
+ * ```
+ *
+ * `nowUtcText` 自身读的是 `Date` 的 UTC getter，**结构上**就不依赖进程时区——
+ * 但在同一进程里断言它「等于 `toISOString` 的前 19 位」只能证明它自洽，证明不了
+ * 「换个时区也一样」。所以判据写成「与 `toISOString()` 对齐」：后者按定义是 UTC，
+ * 若实现偷偷用了本地 getter，在非 UTC 机器上会立刻错位。
+ */
+test('nowUtcText：与 Date 的 UTC getter 同源（不是本地 getter）', () => {
+  const text = nowUtcText()
+  assert.match(text, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  // `toISOString()` 的前 19 位恒为 UTC 墙钟（`2026-11-30T15:27:12.345Z`）。
+  const iso = new Date().toISOString()
+  const expected = `${iso.slice(0, 10)} ${iso.slice(11, 19)}`
+  // 允许跨秒：两次 `new Date()` 之间可能正好进位。
+  const drift = Math.abs(epochMillisOf(text) - epochMillisOf(expected))
+  assert.ok(text === expected || drift <= 1000, `nowUtcText=${text} 与 UTC=${expected} 差 ${drift}ms`)
+})
+
+test('nowUtcText：不出现毫秒、不出现 T 分隔符（与 JVM 落库的字面量同形）', () => {
+  const text = nowUtcText()
+  assert.equal(text.includes('.'), false)
+  assert.equal(text.includes('T'), false)
+})
+
+test('utcDateTimeTextOfDate：用 UTC getter，本地时区不参与', () => {
+  // `Date.UTC` 造的绝对时刻在**任何**进程时区下都该格式化成同一串。
+  const absolute = new Date(Date.UTC(2026, 10, 30, 15, 27, 12))
+  assert.equal(utcDateTimeTextOfDate(absolute), '2026-11-30 15:27:12')
+  // 同一时刻若用**本地** getter，在非 UTC 机器上会得到别的钟点 —— 两者必须不同，
+  // 除非本机恰好是 UTC。用 `dateTimeTextOfDate` 做对照，把「用了哪套 getter」钉住。
+  const localText = dateTimeTextOfDate(absolute)
+  const offsetMinutes = absolute.getTimezoneOffset()
+  if (offsetMinutes !== 0) {
+    assert.notEqual(localText, '2026-11-30 15:27:12', '本地 getter 不该给出 UTC 钟点')
+  }
+})
+
+test('utcDateTimeTextOfDate：无效 Date 回 null（与 dateTimeTextOfDate 同口径）', () => {
+  assert.equal(utcDateTimeTextOfDate(new Date(Number.NaN)), null)
+})
+
+/**
+ * 写侧换 UTC 之后，**同进程内**的墙钟运算必须仍然正确。
+ *
+ * `plusSeconds` / `plusMinutes` / `isBefore` 都经 `epochMillisOf` ↔
+ * `textOfEpochMillis` 来回穿越。它们保持「本地解析 + 本地格式化」这一对（两者都
+ * 用本地 getter/构造器），偏移在来回里抵消，所以换掉写侧口径不影响它们。
+ * 复述这条是为了防止将来有人「顺手把 `epochMillisOf` 也改成 UTC」——那会让
+ * `plusMinutes` 直接偏 8 小时（只改一半的后果，实测：本地墙钟 `10:00` 加 60 分钟
+ * 得到 `19:00`）。
+ */
+test('写侧换成 UTC 之后，墙钟加减仍然只差声明的那个量', () => {
+  assert.equal(plusMinutes('2026-11-30 10:00:00', 60), '2026-11-30 11:00:00')
+  assert.equal(plusSeconds('2026-11-30 10:00:00', 90), '2026-11-30 10:01:30')
+  assert.equal(isBefore('2026-11-30 09:00:00', '2026-11-30 10:00:00'), true)
 })

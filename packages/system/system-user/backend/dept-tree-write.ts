@@ -109,7 +109,7 @@ import {
   legacyBodyLong,
   legacyBodyText,
 } from '@zjarlin/system-api/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter } from './write-row.ts'

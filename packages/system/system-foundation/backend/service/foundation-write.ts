@@ -117,7 +117,7 @@ import {
   type LowcodeModelContract,
   type LowcodeValidationPhase,
 } from '@zjarlin/system-api/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 import type {
   FoundationDbConnection,
   FoundationWriteApi,

@@ -180,7 +180,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 /** `UserConstants.ROLE_NOT_EXISTS`：角色查不到（含 `roleId` 缺键）。 */
 const ROLE_NOT_EXISTS = 1002002000

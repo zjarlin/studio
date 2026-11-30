@@ -1,7 +1,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import { nowText } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
 import {
   captureOverrides,
@@ -507,7 +507,7 @@ export class MenuCatalogService implements MenuCatalogApi {
    * 实测 okm252 / typeorm 0.3.31），而 `values()` 要写属性名 —— 一个调用点两种命名。
    * `grm-db` 的端口把这条差异吸收在内部，调用点只剩一种命名。
    *
-   * `values()` 里显式给 `createTime` 与 `updateTime` 同一个 `nowText()`：新建行的
+   * `values()` 里显式给 `createTime` 与 `updateTime` 同一个 `nowUtcText()`：新建行的
    * 两列相同（Kotlin 的拦截器也是同一时刻两次取 `now()`，秒级相同）。
    */
   private async saveMenuRow(
@@ -516,7 +516,7 @@ export class MenuCatalogService implements MenuCatalogApi {
     values: MenuValues,
   ): Promise<void> {
     const row = valuesToRow(menuId, values)
-    const now = nowText()
+    const now = nowUtcText()
     await this.db
       .upsertsIn(session, MENU_MODEL)
       .values({
