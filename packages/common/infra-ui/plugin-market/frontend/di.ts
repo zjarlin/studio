@@ -167,7 +167,7 @@ export class VueDiCompiletimePlugin extends CompiletimePlugin {
     root.plugin({
       name: `${this.id}/vue-install`,
       // 两个依赖都要写：`vue-app` 决定何时装，`di` 是 `ctx.di` 的读取许可（见上）。
-      inject: [VUE_APP],
+      inject: [VUE_APP, "di"],
       apply(ctx: Context): void {
         (ctx.get(VUE_APP) as VueAppLike).use(createVueDiPlugin(ctx.di));
       },
