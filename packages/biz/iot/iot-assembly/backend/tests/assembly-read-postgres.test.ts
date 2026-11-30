@@ -608,7 +608,8 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
         pageSize: 2,
         propertyKey: 'flow',
       })
-      expect(page.total).toBe('3')
+      // `total` 是数字：Kotlin `ObservationPage.total: Long` → JSON number。
+      expect(page.total).toBe(3)
       expect(page.list).toHaveLength(2)
     })
   })

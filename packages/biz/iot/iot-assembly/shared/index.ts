@@ -62,7 +62,12 @@ export interface ActionStep { kind: 'WRITE' | 'WAIT' | 'DELAY'; propertyKey?: st
 export interface ActionBinding { key: string; connectionId?: string; objectAddress?: string; methodAddress?: string; argumentKeys: string[]; steps: ActionStep[] }
 export interface EventBinding { key: string; connectionId?: string; subscription?: { address: string; fields: string[] }; condition?: { propertyKey: string; operator: string; value: unknown }; intervalMillis: number }
 export interface AssemblyConfiguration {
-  expectedRevision: string; modelId?: string; productId?: string; components: ComponentInstance[]
+  /**
+   * 本体模型的 id。**可空**：`data class AssemblyConfiguration(val modelId: String? = null, …)`
+   * 上 Jackson 恒出键、无模型时给 `null`，所以这里的类型必须允许 `null` 而不只是缺席
+   * （`modelId?: string` 会让服务端「按契约恒出 `null`」编译不过 —— 实测 TS2322）。
+   */
+  expectedRevision: string; modelId?: string | null; productId?: string | null; components: ComponentInstance[]
   connections: ConnectionConfiguration[]; properties: PropertyConfiguration[]; actions: ActionBinding[]; events: EventBinding[]; enabled: boolean
   /** 本体协议：装配自身的协议与型号点位模板；点位键不带组件前缀。 */
   protocol?: ComponentProtocol | null

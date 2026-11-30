@@ -17,7 +17,7 @@ export {
   ProductCategoryController,
   ProductController,
 } from './controller/asset-controller.ts'
-export { GrmAssetReadService } from './service/grm-asset-read.ts'
+export { GrmAssetReadService, graphNodeOf } from './service/grm-asset-read.ts'
 export { GrmAssetWriteService } from './service/grm-asset-write.ts'
 export {
   AssetExcelService,

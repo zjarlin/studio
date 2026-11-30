@@ -79,7 +79,7 @@
  *   `customImport` 分支会把空行集直接交给 sink，本实现照抄这句文案。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
@@ -126,6 +126,26 @@ const S7_PLC_TYPE_DICT = 'iot_s7_plc_type'
 /** 设备导入只认 Modbus TCP / S7 两种协议（`IMPORTABLE_PROTOCOL_TYPES`）。 */
 const MODBUS_PROTOCOL_TYPE = 4
 const S7_PROTOCOL_TYPE = 5
+
+/**
+ * 逻辑删除的判据：`deleted <> 1`，**不是** `deleted = 0`。
+ *
+ * Kotlin 那边这条语义是 Jimmer 的 `@LogicalDeleted("1")`（`BaseDeleted`），它给
+ * **每一条实体读**自动补 `deleted <> 1`；Excel 的行来源是
+ * `operations.page(1, -1, conditions).list`，也就是一条实体读，所以拿到的正是
+ * `<> 1` 那一批。本包早先五处写成 `equals(0)`，症状是：
+ *
+ * - 导出的行比 JVM 少（本库真实存在 `deleted = 2/3` 的行 —— 早前探针留下的，
+ *   它们语义上**没删**）；
+ * - 实测 `GET /iot/device/export-excel`：JVM 112 行、TS 107 行，差的 5 行
+ *   （`devDel3` / `devDel2` / `deleted3Dev` / `delTwoDev` / `faDevDeleted2`）
+ *   全是 `deleted in (2,3)`。
+ *
+ * 与 `grm-asset-read.ts` 的 `NOT_DELETED` 是同一条判据的两种写法（那边是模块内
+ * 常量，本文件原来没引它）。**不要**改回 `= 0`：那会让「按删除值分组的下拉、
+ * 导出、查重」三处一起与 JVM 分叉，而每一处单看都「跑得通」。
+ */
+const NOT_DELETED: FieldFilter = { kind: 'notEquals', property: 'deleted', value: 1 }
 
 /** 产品落库可写列（白名单之外的一律不写 —— 含 `id` / 审计列 / 关联列）。 */
 const PRODUCT_IMPORT_COLUMNS = ['remark', 'name', 'productKey', 'model', 'icon', 'description', 'image'] as const
@@ -207,6 +227,9 @@ interface ProductRow {
   readonly id: string
   readonly name?: string
   readonly model?: string
+  /** 当前产品行的默认协议（`iot_product.protocol_id`），判「可导入」用。 */
+  readonly protocolId?: unknown
+  /** 判完 `∈ {4,5}` 后补上的协议类型（`iot_protocol.protocol_type`）。 */
   readonly protocolType?: number
 }
 
@@ -332,7 +355,7 @@ export class AssetExcelService {
         void current
         const rows = await this.db.queries<ExcelRecord>(PRODUCT, productReadProperties()).list({
           filters: [
-            { kind: 'equals', property: 'deleted', value: 0 },
+            NOT_DELETED,
             ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
           ],
           orders: [{ property: 'id', direction: 'desc' }],
@@ -427,7 +450,7 @@ export class AssetExcelService {
     const rows = await this.db.queriesIn<{ id: unknown }>(session, PRODUCT, ['id']).list({
       filters: [
         { kind: 'equals', property: 'productKey', value: key },
-        { kind: 'equals', property: 'deleted', value: 0 },
+        NOT_DELETED,
         ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
       ],
     })
@@ -446,7 +469,7 @@ export class AssetExcelService {
   }> {
     const spec = await this.requireExcelSpec(DEVICE_MODEL_CODE)
     const dictionary = await this.dictionarySnapshot([COMMON_STATUS_DICT, S7_PLC_TYPE_DICT])
-    const catalog = await this.loadDeviceCatalog()
+    const catalog = await this.loadDeviceCatalog(tenantId)
     const columns: readonly TemplateColumn[] = DEVICE_IMPORT_COLUMNS.map((column) => ({
       title: column.title,
       required: column.required,
@@ -455,7 +478,6 @@ export class AssetExcelService {
         ? dictionary.labels(column.dictionaryCode)
         : catalogOptionsOf(column.catalog, catalog),
     }))
-    void tenantId
     return { spec, plan: planOf(spec, dictionary), dictionary, columns, catalog }
   }
 
@@ -469,7 +491,7 @@ export class AssetExcelService {
         void current
         const rows = await this.db.queries<ExcelRecord>(DEVICE, deviceReadProperties()).list({
           filters: [
-            { kind: 'equals', property: 'deleted', value: 0 },
+            NOT_DELETED,
             ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
           ],
           orders: [{ property: 'id', direction: 'desc' }],
@@ -720,7 +742,7 @@ export class AssetExcelService {
         filters: [
           { kind: 'equals', property: 'name', value: device.name },
           { kind: 'oneOf', property: 'id', value: candidates },
-          { kind: 'equals', property: 'deleted', value: 0 },
+          NOT_DELETED,
         ],
       })
     if (duplicated.length > 0) {
@@ -896,7 +918,10 @@ export class AssetExcelService {
 
   // ---------------------------------------------------------------- 目录与字典
 
-  private async loadDeviceCatalog(): Promise<DeviceCatalog> {
+  private async loadDeviceCatalog(tenantId: number | null): Promise<DeviceCatalog> {
+    // 分类是 `BaseNode`（无 `tenant_id` 列），所以这一条**不带租户判据** —— 与 JVM
+    // 的 `TenantFilter` 一致：那是 `KShardingFilter<BaseTenant>`，`IotDeviceCategory`
+    // 根本不实现 `BaseTenant`，谓词加不上去。
     const categories = await this.db.queries<CategoryRow>(DEVICE_CATEGORY, ['id', 'name']).list({})
     const categoriesByPath = new Map<string, CategoryRow[]>()
     for (const category of categories) {
@@ -904,7 +929,9 @@ export class AssetExcelService {
       categoriesByPath.set(path, [...(categoriesByPath.get(path) ?? []), category])
     }
     // 只取协议类型 ∈ {4,5} 的产品（`where(table.productProtocol.protocolType valueIn …)`）。
-    const products = await this.importableProducts()
+    // 产品是 `BaseTenant`：JVM 的 `TenantFilter` 会自动给这条查询补
+    // `tenant_id = <visit tenant>`，所以下拉里只可能出现当前租户的产品。
+    const products = await this.importableProducts(tenantId)
     const productsByName = new Map<string, ProductRow[]>()
     for (const product of products) {
       const name = (product.name ?? '').trim()
@@ -917,50 +944,61 @@ export class AssetExcelService {
   /**
    * 「可导入的产品」= 其 `protocol` 的 `protocolType ∈ {4,5}`。
    *
-   * 走**关联**（`iot_product_protocol`）而不是 `iot_product.protocol_id` 那一列：
-   * 生产库上 `protocol_id` 与关联边不一致（实测 53 行有 `protocol_id`、但
-   * `iot_product_protocol` 里只有 47 条边），而 JVM 的 `productProtocol` 是
-   * `@ManyToMany`，读的是关联表。
+   * 判据是 `iot_product.protocol_id`（**默认协议那一列**），取它的 `protocol_type`,
+   * 只留 `∈ {4,5}`（Modbus TCP / S7）。
    *
-   * ## 顺序：先产品、再关联、最后协议
+   * ## 早先这里是错的：走的是关联表，不是这一列
    *
-   * `iot_product_protocol` 是**复合主键表**，只有描述符、没有 ts-grm 模型
-   * （见 `asset-relations.ts` 文件头），于是它只能走按描述符读的 `selects()` ——
-   * 那条端口**没有「读全表」**这种形状（`kind: 'equals'` 传空对象是显式拒绝，
-   * `kind: 'in'` 传空数组回空结果）。所以这里从产品侧起手：先取全部未删除产品的
-   * id，再用 `whereIn('productId', ids)` 取它们的关联边。
+   * 本文件早先写「走关联 `iot_product_protocol`」并给了两条理由，两条都站不住：
    *
-   * 好处不只是「绕开端口的限制」：产品只有几条到几十条，先缩范围再读边表比
-   * 「先扫整张边表再回查产品」少一次往返。
+   * | 当时的说法 | 事实 |
+   * | --- | --- |
+   * | JVM 的 `productProtocol` 是 `@ManyToMany` | Kotlin 里 `IotProduct.protocol` 是 `@ManyToOne`（`@JoinColumn(name = "protocol_id")`），`protocols` 才是 `@ManyToMany`；`IotDeviceExcelImpl` 里 `import … product.generated.entity.protocol as productProtocol` 是**给 `protocol` 起的别名**，取的正是那一列 |
+   * | `protocol_id` 与关联边不一致 | 正因为不一致，两者的结果**不同**才必须逐字照抄 JVM —— 实测可导入产品：`protocol_id` 口径 3 条（`演示 Modbus 电力采集产品` / `演示 S7 电力采集产品` / `r368S7P`），关联表口径 1 条（`r359proto3`） |
+   *
+   * 症状是设备导入模板的「所属产品」下拉只有一个值，且是**错的那一个**：
+   *
+   * ```
+   * GET /iot/device/get-import-template   _import_options col2
+   *   JVM → ["r368S7P"]
+   *   TS  → ["r359proto3"]        ← 修前
+   * ```
+   *
+   * ## 形状：一次 `oneOf` 读协议就够
+   *
+   * 产品行里本来就有 `protocolId`（`PRODUCT_PROPERTIES` 声明过那一列），所以不必
+   * 再去读边表：先取全部未删除产品，收集它们的 `protocolId`，一次 `oneOf` 拿到
+   * 各协议的 `protocolType`，最后在 JS 里按 `∈ {4,5}` 过滤。两次往返，与原来相同。
+   *
+   * `protocolId` 为 `null` 的产品**不进入**候选（Kotlin 那边 `product.protocol`
+   * 为空时 `checkNotNull(protocol.protocolType)` 会抛，但那条查询 `where` 已经把
+   * 空协议的产品筛掉了，所以到不了那一句）。
    */
-  private async importableProducts(): Promise<readonly ProductRow[]> {
-    const products = await this.db.queries<ProductRow>(PRODUCT, ['id', 'name', 'model']).list({
-      filters: [{ kind: 'equals', property: 'deleted', value: 0 }],
+  private async importableProducts(tenantId: number | null): Promise<readonly ProductRow[]> {
+    const products = await this.db.queries<ProductRow>(PRODUCT, ['id', 'name', 'model', 'protocolId']).list({
+      filters: [
+        NOT_DELETED,
+        ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
+      ],
     })
     if (products.length === 0) return []
-    const productIds = products.map((product) => String(product.id))
-    const links = await this.db.selects<{ productId: unknown; protocolId: unknown }>(
-      'IotProductProtocolLink', ['productId', 'protocolId'],
-    ).whereIn('productId', productIds)
-    if (links.length === 0) return []
-    const protocolIds = [...new Set(links.map((row) => String(row.protocolId)))]
+    const protocolIds = [...new Set(
+      products
+        .map((product) => textOf(product.protocolId))
+        .filter((id): id is string => id !== null && id.length > 0),
+    )]
+    if (protocolIds.length === 0) return []
     const protocols = await this.db.queries<{ id: unknown; protocolType: unknown }>(
       PROTOCOL, ['id', 'protocolType'],
     ).list({ filters: [{ kind: 'oneOf', property: 'id', value: protocolIds }] })
     const protocolTypeById = new Map(protocols.map((row) => [String(row.id), Number(row.protocolType)]))
 
-    /** 产品 id → 它第一条「协议类型 ∈ {4,5}」的边的类型（多协议的取第一条命中）。 */
-    const protocolTypeByProduct = new Map<string, number>()
-    for (const link of links) {
-      const type = protocolTypeById.get(String(link.protocolId))
-      if (type !== MODBUS_PROTOCOL_TYPE && type !== S7_PROTOCOL_TYPE) continue
-      const productId = String(link.productId)
-      if (!protocolTypeByProduct.has(productId)) protocolTypeByProduct.set(productId, type)
-    }
-    if (protocolTypeByProduct.size === 0) return []
     return products.flatMap((product): ProductRow[] => {
-      const type = protocolTypeByProduct.get(String(product.id))
-      return type === undefined ? [] : [{ ...product, protocolType: type }]
+      const protocolId = textOf(product.protocolId)
+      if (protocolId === null) return []
+      const type = protocolTypeById.get(protocolId)
+      if (type !== MODBUS_PROTOCOL_TYPE && type !== S7_PROTOCOL_TYPE) return []
+      return [{ ...product, protocolType: type }]
     })
   }
 

@@ -435,22 +435,31 @@ export class AssemblyViewService {
       }))
 
     const coreProtocol = asProtocol(parseJson<AssemblyProtocolConfiguration>(state?.protocolConfiguration))
+    // 键集是契约的一部分：`modelId` / `productId` / `protocol` 三个**可空**字段在
+    // Kotlin 侧是 `data class` 的 `val …: T? = null`，Jackson 序列化**恒出键**、值为
+    // `null`。早先这里写成「有值才出键」（`...(x === null ? {} : { x })`），于是
+    // 「设备没有本体模型」这类最常见的情形反而少三个键 —— 形状对、键集错，单看
+    // 一条响应看不出来。实测 `GET /iot/device/assembly?id=<无模型设备>`：
+    // JVM `{modelId: null, productId: null, protocol: null}`，TS 三个键全缺。
     const configuration: AssemblyConfiguration = {
       expectedRevision: revision,
-      ...(modelId === null ? {} : { modelId }),
-      ...(productId === undefined ? {} : { productId }),
+      modelId: modelId ?? null,
+      productId: productId ?? null,
       components,
       connections,
       properties,
       actions,
       events,
       enabled: boolOf(state?.enabled),
-      ...(coreProtocol === null ? {} : { protocol: coreProtocol }),
+      protocol: coreProtocol,
       connectionId: nullText(state?.connectionId),
     }
+    // 顶层键序照 `data class AssemblyView(nodeId, owner, revision, configuration,
+    // models, interactions)` 的声明序：JSON 的对象键序对 `JSON.stringify` 之后逐字节
+    // 比对是可见的，而 `nodeId` 在 `owner` 之前。
     return {
-      owner: { kind: kind === 'device' ? 'DEVICE' : 'PRODUCT', id },
       nodeId,
+      owner: { kind: kind === 'device' ? 'DEVICE' : 'PRODUCT', id },
       revision,
       configuration,
       models,

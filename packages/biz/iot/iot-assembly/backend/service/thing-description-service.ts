@@ -9,6 +9,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, rawResponse } from '@zjarlin/platform-http/shared'
 import type { AssemblyConfiguration } from '../../shared/index.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
+import { compileAssemblyPlan } from './assembly-plan.ts'
 import { EffectiveModelService } from './effective-model-service.ts'
 
 const SECTIONS = [
@@ -37,6 +38,12 @@ export class ThingDescriptionService {
       throw platformError('validation', '产品请导出物模型，设备实例才能导出 Thing Description')
     }
     const view = await this.views.view(kind, id, tenantId)
+    // Kotlin `ThingDescriptionService.describe()` 的**第二步**是 `reader.plan(view)`，
+    // 它在生成文档之前先把「这台设备到底有没有可用装配」判掉：
+    // `require(configuration.core != null || configuration.components.isNotEmpty())`。
+    // 少了这一步，空装配在这里会凭空得到一份只有骨架的 TD（200），而 JVM 是
+    // `400 设备尚未配置物模型` —— 前端会把这份空 TD 当成「导出成功」。
+    compileAssemblyPlan(view)
     const document = JSON.parse(await this.effective.document(kind, id, tenantId)) as Record<string, unknown>
     const configuration = view.configuration
 

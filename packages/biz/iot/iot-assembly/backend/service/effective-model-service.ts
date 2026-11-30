@@ -65,8 +65,10 @@ export class EffectiveModelService {
     )
 
     const affordances: Affordance[] = []
+    // `modelId` 在契约上是 `string | null`（Jackson 恒出键，无模型时给 null），
+    // 所以这里两个空值都要挡：只挡 `undefined` 会让 null 流进 `documents.get`。
     const coreId = view.configuration.modelId
-    if (coreId !== undefined) {
+    if (coreId !== undefined && coreId !== null) {
       const core = documents.get(coreId)
       if (core !== undefined) affordances.push(...affordancesOf(core.document))
     }

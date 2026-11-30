@@ -1080,6 +1080,69 @@ function relationViewOf(row: Row): GraphRelationView {
  * 同一份实体两种形状，这是最容易写错的一处。
  */
 /**
+ * graph 节点的**键序**（每组一张表，实测得出）。
+ *
+ * ## 为什么要有这张表
+ *
+ * `graphNodeOf()` 原来按 `Object.entries(row)` 的顺序出键，也就是**投影里的列序**。
+ * 而 JVM 那边交的是 Jimmer 的 DTO —— 键序由**实体声明序**（含 `MappedSuperclass`
+ * 展开）决定，与列序是两件事。实测两张表的差别：
+ *
+ * ```
+ * GET /iot/product/graph
+ *   JVM → id,name,nodeType,createTime,updateTime,updater,creator,deleted,tenantId,…
+ *   TS  → id,name,nodeType,createTime,updateTime,tenantId,updater,creator,deleted,…   ← tenantId 提前
+ * GET /iot/device/graph
+ *   JVM → …,updateTime,updater,creator,deleted,status,tenantId,…
+ *   TS  → …,updateTime,status,tenantId,updater,creator,…                              ← status 提前
+ * ```
+ *
+ * 单看一条响应看不出来（值都对）；可它对**逐字节比对**、对 `Object.keys()` 驱动的
+ * 表格列序、对前端「按第一个键判断节点类型」那类代码都是可见的。
+ *
+ * ## 表是怎么来的
+ *
+ * 把四组各 100+ 个节点的键序并起来求**拓扑约束**（每个节点的键序都是它的子序列），
+ * 得到的唯一全序就是下面这四行。它与 Kotlin 的声明序逐字对应：
+ *
+ * | 来源 | 段 |
+ * | --- | --- |
+ * | `BaseNode` → `BaseSnowflakeId` / `BaseNamed` / `BaseNamespace` | `id` / `name` / `namespace` / `nodeType` |
+ * | `BaseCreateTime` / `BaseUpdateTime` | `createTime` / `updateTime` |
+ * | `BaseAudit` | `updater` / `creator` |
+ * | `BaseDeleted` | `deleted` |
+ * | 实体自己声明的列 | `authType` … `protocol` / `status` … `area` |
+ * | 末尾那一组 | `updaterId` / `creatorId` / `categoryId` / `protocolId`（或 `areaId`）|
+ *
+ * 末组是**关联投影**：Jimmer 把 `@ManyToOne` 的 id 视图与两个审计人的 id 视图
+ * 排在所有标量列之后。所以 `updaterId` 出现在 `updater` 之后，两处都得有。
+ *
+ * 写入这张表时**只写实测存在的键**，不要顺手补上「语义上该有」的键：JVM 的
+ * `null` 标量列是**缺席**（不是 `null`），补进来会凭空多一个键。
+ */
+const GRAPH_KEY_ORDER: Readonly<Record<AssetKindName, readonly string[]>> = {
+  product: [
+    'id', 'name', 'namespace', 'nodeType', 'createTime', 'updateTime',
+    'updater', 'creator', 'deleted', 'description', 'remark', 'tenantId',
+    'authType', 'config', 'dataFormat', 'icon', 'image', 'manufacturer', 'model',
+    'netType', 'productKey', 'state', 'useScenarios',
+    'category', 'protocol',
+    'updaterId', 'creatorId', 'categoryId', 'protocolId',
+  ],
+  device: [
+    'id', 'name', 'namespace', 'nodeType', 'createTime', 'updateTime',
+    'updater', 'creator', 'deleted', 'status', 'tenantId',
+    'activeTime', 'address', 'deviceKey', 'deviceStatus', 'image', 'industryType',
+    'installDate', 'keepaliveTime', 'latitude', 'longitude', 'offlineTime', 'onlineTime',
+    'ratedCurrent', 'rulePlanId', 'serialNumber', 'topologyLimitCurrent', 'videoUrl',
+    'config', 'displayConfig', 'area',
+    'updaterId', 'creatorId', 'areaId',
+  ],
+  'product-category': ['id', 'name', 'namespace', 'nodeType', 'sort'],
+  'device-category': ['id', 'name', 'namespace', 'nodeType'],
+}
+
+/**
  * graph 节点的一行 → 响应。
  *
  * **不能直接照搬 `list()` 交回的原始值**：那一步只做了「`bigint` → 字符串」。
@@ -1101,33 +1164,46 @@ function relationViewOf(row: Row): GraphRelationView {
  * `deleted` 是**唯一一个「值为 0 也要出」**的整型列（其它整型列 `0` 也出，这里特别
  * 提是因为它容易被当成「已删除就不要」而误删键）。
  */
-function graphNodeOf(row: Row, kind: AssetKindName): Readonly<Record<string, unknown>> {
+export function graphNodeOf(row: Row, kind: AssetKindName): Readonly<Record<string, unknown>> {
   const isCategory = kind === 'product-category' || kind === 'device-category'
-  const node: Record<string, unknown> = {}
+  // 关联 id 视图（`category` / `protocol` / `area`）由 `updater` / `creator` 两列派生，
+  // 在投影里没有自己的列 —— 先算出来，再按 {@link GRAPH_KEY_ORDER} 的顺序装配。
+  const categoryId = optionalText(row.categoryId)
+  const protocolId = optionalText(row.protocolId)
+  const areaId = optionalText(row.areaId)
+  /** 键 → 值；`undefined` 表示这个键不该出现（JVM 的 `null` 标量列是缺席）。 */
+  const values = new Map<string, unknown>()
   for (const [key, value] of Object.entries(row)) {
     // 设备分类表没有 `sort` 列，但 `list()` 的投影里也没有它 —— 不用刻意跳过；
     // 这一句只为「万一投影变了」兜住形状。
     if (key === 'sort' && kind === 'device-category') continue
     const normalized = graphScalarOf(key, value, kind)
-    // `null` / `undefined` / 空白 JSON 一律**不出键**（JVM 的 DTO 序列化非空字段）
     if (normalized === undefined) continue
-    node[key] = normalized
+    values.set(key, normalized)
   }
-  if (isCategory) return node
-  const categoryId = optionalText(row.categoryId)
-  const protocolId = optionalText(row.protocolId)
-  const areaId = optionalText(row.areaId)
-  if (categoryId !== undefined) node.category = categoryId
-  if (protocolId !== undefined) node.protocol = protocolId
-  if (areaId !== undefined) node.area = areaId
-  node.updaterId = optionalText(row.updater) ?? null
-  node.creatorId = optionalText(row.creator) ?? null
-  if (kind === 'product') {
-    node.categoryId = categoryId ?? null
-    node.protocolId = protocolId ?? null
-  } else {
-    node.areaId = areaId ?? null
+  if (!isCategory) {
+    if (categoryId !== undefined) values.set('category', categoryId)
+    if (protocolId !== undefined) values.set('protocol', protocolId)
+    if (areaId !== undefined) values.set('area', areaId)
+    // 审计与关联 id 视图**恒出键**（JVM `@ManyToOne` 的 id view 序列化成 `null` 也不缺席）。
+    values.set('updaterId', optionalText(row.updater) ?? null)
+    values.set('creatorId', optionalText(row.creator) ?? null)
+    if (kind === 'product') {
+      values.set('categoryId', categoryId ?? null)
+      values.set('protocolId', protocolId ?? null)
+    } else {
+      values.set('areaId', areaId ?? null)
+    }
   }
+  // 按契约键序装配。不在表里的键（投影改了而表没跟上）**追加在末尾**而不是丢掉：
+  // 丢掉一个键是静默缺陷，多一个键至少能被对拍看见。表本身有 `backend/tests` 钉住。
+  const node: Record<string, unknown> = {}
+  for (const key of GRAPH_KEY_ORDER[kind]) {
+    if (!values.has(key)) continue
+    node[key] = values.get(key)
+    values.delete(key)
+  }
+  for (const [key, value] of values) node[key] = value
   return node
 }
 

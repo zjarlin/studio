@@ -50,6 +50,7 @@ import type {
   AssemblyView,
 } from '../../shared/index.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
+import { compileAssemblyPlan } from './assembly-plan.ts'
 import { greaterThan, lessThan } from './value-predicates.ts'
 
 /**
@@ -185,6 +186,16 @@ export class TelemetryQueryService {
       throw platformError('validation', '真实试读仅适用于设备，产品模板请使用离线校验')
     }
     const view = await this.views.view(kind, id, tenantId)
+    // Kotlin `DeviceOperations.preview()` 的第一句是 `reader.plan(view)`，而那一句会
+    // 先撞 `DevicePlans.compile` 的 `require(core != null || components.isNotEmpty())`。
+    // 少了它，空装配在这里走「可读点位为 0 → 返回空数组」这条路，于是：
+    //
+    // - `POST /assembly/read`            JVM `400 设备尚未配置物模型` / 本仓 200 `[]`
+    // - `GET /thing/properties/<key>`    JVM 同一句 400     / 本仓 `400 属性 x 不属于…`
+    //
+    // 三条端点（`read` / `thing/properties` / `thing/actions`）共用本方法，所以
+    // 校验补在这里一处，错误顺序与文案就一起对齐了。
+    compileAssemblyPlan(view)
     const points = view.configuration.properties ?? []
     const components = view.configuration.components ?? []
     const prefixes = components.map((item) => `${item.key}.${item.instanceKey}.`)
@@ -373,7 +384,16 @@ export class TelemetryQueryService {
     }
     const port = this.db.queries<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES])
     const total = await port.count(options)
-    if (total === 0) return { list: [], total: '0' }
+    // `total` 是**数字**：Kotlin `ObservationPage(val list, val total: Long)`，Jackson 序列化
+    // 成 JSON number。早先这里写成 `String(total)`，实测
+    // `GET /iot/{device,product}/assembly/history-page` 回 `"total":"0"` 而 JVM 回 `0`
+    // —— 类型从数字变成字符串，前端 `Number(data.total)` 侥幸能算，但
+    // 「`total === 0` 就隐藏分页」这类判断在严格比较下会失效。
+    //
+    // 与 CRUD 分页那条约定**不冲突**：`pages().page()` 的 `total` 是
+    // `cast(count(*) as text)` 出来的十进制字符串（PG 的 `bigint` 精度），那是
+    // 平台级分页的既有口径；本域这条走 `queries().count()`，端口给的是 `Number`。
+    if (total === 0) return { list: [], total: 0 }
     const rows = await port.range({
       ...options,
       orders: [
@@ -383,7 +403,7 @@ export class TelemetryQueryService {
       limit: pageSize,
       offset: (pageNo - 1) * pageSize,
     })
-    return { list: rows.map((row) => observationOf(row)), total: String(total) }
+    return { list: rows.map((row) => observationOf(row)), total }
   }
 
   /**

@@ -645,8 +645,36 @@ describe('运行时查询（真 sql.js）', () => {
         pageSize: 2,
         propertyKey: 'flow',
       })
-      expect(page.total).toBe('3')
+      // `total` 是数字：Kotlin `ObservationPage.total: Long` → JSON number。
+      expect(page.total).toBe(3)
       expect(page.list).toHaveLength(2)
+    })
+  })
+
+  test('historyPage：`total` 的**类型**是 number（不是十进制字符串）', async () => {
+    // 这一条守的是「类型」而不是「值」：早先实现写成 `String(total)`，于是
+    // `GET /iot/{device,product}/assembly/history-page` 回 `"total":"3"` 而 JVM 回 `3`。
+    // 前端 `Number(data.total)` 侥幸能算，但 `total === 0` / `typeof total` 这类判断会走偏；
+    // 逐字节对拍也直接是红的。
+    //
+    // 两条分支都要判：非空那支（走 `range()`）与空结果那支（提前 `return`）。
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const filled = await telemetry.historyPage('device', DEVICE, 7, {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+        propertyKey: 'flow',
+      })
+      expect(typeof filled.total).toBe('number')
+      // 空结果那支：窗口挪到数据之外。
+      const empty = await telemetry.historyPage('device', DEVICE, 7, {
+        from: new Date(1_900_000_000_000).toISOString(),
+        to: new Date(1_900_000_060_000).toISOString(),
+      })
+      expect(empty.list).toEqual([])
+      expect(empty.total).toBe(0)
+      expect(typeof empty.total).toBe('number')
     })
   })
 

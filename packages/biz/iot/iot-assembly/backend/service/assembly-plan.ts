@@ -1,0 +1,298 @@
+/**
+ * 装配的**配置校验**：Kotlin `DevicePlans.compile()` + `ThingModels.compose()` 的等价物。
+ *
+ * ## 为什么必须有这一层
+ *
+ * Kotlin 侧任何真正「用」装配的地方（导出 TD、试读点位、执行写入、采集 worker）
+ * 都先过 `reader.plan(view)`，而那一步会 `require(...)` 掉一整套不自洽的配置。
+ * 本仓早先把这些判据分散着写（有的在写侧 `assembly-write-service`，有的干脆没有），
+ * 于是**空装配**这类最常见的情形出现了两种答案：
+ *
+ * | 端点 | JVM | 本仓（修前） |
+ * | --- | --- | --- |
+ * | `GET /iot/device/assembly/description` | `400 设备尚未配置物模型` | 200，凭空生成一份 TD |
+ * | `GET /iot/device/assembly/thing/properties/x` | `400 设备尚未配置物模型` | `400 属性 x 不属于当前设备` |
+ * | `POST /iot/device/assembly/read` | `400 设备尚未配置物模型` | 200 `[]` |
+ *
+ * 三处的分叉不是三个 bug，而是「缺了同一道前置校验」。补在这里之后，三条端点
+ * 的错误顺序与文案就自动对齐了 —— 这也是为什么它是独立文件而不是各服务里各抄一遍。
+ *
+ * ## 判据与文案逐条照抄
+ *
+ * 文案是**契约的一部分**：前端按 `msg` 直接展示，运维拿它搜日志。所以下面每一条
+ * `require` 都对着 `DevicePlans.kt` 的行，一个字都没改（含 `动作步骤不能超过 100 项`
+ * 这种带数字的）。改动前请先回读 Kotlin 原文。
+ *
+ * ## 一处**有意**的宽容
+ *
+ * Kotlin 的 `ThingModels.parse()` 会把文档喂给 WoT 的 JSON Schema。本仓的
+ * `EffectiveModelService.affordancesOf()` 早先就定下「坏文档按空处理，不让整张装配页
+ * 500」（见该文件注释），这里沿用同一处置：文档解析不出来就当它没有能力项，
+ * 于是「有本体模型但文档坏了」会落到「属性不存在：x」而不是 schema 报错。
+ * 这不是遗漏 —— 平台还没有 JS 侧的 WoT schema，硬造一套校验会引入比它挡住的更多偏差。
+ */
+import { businessError } from '@zjarlin/system-api/backend'
+import type {
+  ActionBinding,
+  AssemblyConfiguration,
+  AssemblyView,
+  PropertyConfiguration,
+} from '../../shared/index.ts'
+
+/** 组件标识的形状（Kotlin `ThingComponent.init` 的两条正则，逐字相同）。 */
+const COMPONENT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
+
+/** 组合后的一份能力项；`kind` 与 Kotlin `InteractionKind` 同名。 */
+export interface PlanInteraction {
+  readonly key: string
+  readonly kind: 'PROPERTY' | 'ACTION' | 'EVENT'
+  /** 原始 schema 的 JSON 文本（Kotlin `ThingInteraction.schema`）。 */
+  readonly schema: string
+  readonly readable: boolean
+  readonly writable: boolean
+}
+
+/** `DevicePlans.compile()` 的产物：校验过的配置 + 有效能力清单。 */
+export interface AssemblyPlan {
+  readonly configuration: AssemblyConfiguration
+  readonly interactions: readonly PlanInteraction[]
+}
+
+/**
+ * 校验一份装配视图，返回它的「可执行计划」。
+ *
+ * 参数是 `view`（不是 `configuration`）是因为 Kotlin 那一侧也是这样：能力清单来自
+ * `view.models`（各模型文档），点位/动作/事件的合法性要对**组合后**的键判，
+ * 而组合规则本身就要求文档在场。
+ */
+export function compileAssemblyPlan(view: AssemblyView): AssemblyPlan {
+  const configuration = view.configuration
+  const nodeId = String(view.nodeId ?? '')
+  const revision = String(view.revision ?? '')
+  // ① `require(configuration.deviceId.isNotBlank() && configuration.revision.isNotBlank())`
+  // —— 摸不到 `iot_assembly_state` 行时 revision 是字符串 `"0"`（非空），所以这一条
+  // 只在 nodeId 缺失时才会命中；文案照抄。
+  if (nodeId.trim().length === 0 || revision.trim().length === 0) {
+    throw businessError(400, '设备标识及配置版本不能为空')
+  }
+
+  // ② 「本体模型或至少一个组件」—— 空装配就是这一条命中，它是三条端点的共同根因。
+  const components = configuration.components ?? []
+  if ((configuration.modelId === undefined || configuration.modelId === null) && components.length === 0) {
+    throw businessError(400, '设备尚未配置物模型')
+  }
+
+  // ③ `ThingModels.compose()`：前缀形状 → 前缀重复 → 组合后键冲突。
+  const interactions = composeInteractions(view)
+  if (interactions.length === 0) {
+    // 与 ② 同义：模型边在，但文档里一个能力也没有 —— Kotlin 那边 `compose` 给出
+    // 空清单，随后 `DevicePlans.compile` 的 per-binding 校验自然会以「属性不存在」失败。
+    // 这里不额外抛错，交给 ⑦ 那一段（它对每条绑定都有话说）。
+  }
+
+  // ④ 五组唯一性（Kotlin 的五个 `unique(...)`，顺序也照抄）。
+  uniqueOf((configuration.connections ?? []).map((connection) => String(connection.id ?? '')), '连接标识')
+  uniqueOf((configuration.properties ?? []).map((point) => String(point.key ?? '')), '属性绑定')
+  uniqueOf((configuration.properties ?? []).map((point) => String(point.id ?? '')), '属性实例标识')
+  uniqueOf((configuration.actions ?? []).map((action) => String(action.key ?? '')), '动作绑定')
+  uniqueOf((configuration.events ?? []).map((event) => String(event.key ?? '')), '事件绑定')
+
+  const connectionIds = new Set((configuration.connections ?? []).map((connection) => String(connection.id ?? '')))
+  const properties = configuration.properties ?? []
+  const actions = configuration.actions ?? []
+  const events = configuration.events ?? []
+
+  // ⑤ `configuration.properties.forEach { … }`
+  for (const point of properties) {
+    const key = point.key
+    const property = interactions.find((item) => item.kind === 'PROPERTY' && item.key === key)
+    if (property === undefined) throw businessError(400, `属性不存在：${key}`)
+    if (!connectionIds.has(String(point.connectionId ?? ''))) {
+      throw businessError(400, `属性连接不存在：${key}`)
+    }
+    const readAddress = addressOf(point.readAddress)
+    const writeAddress = addressOf(point.writeAddress)
+    if (readAddress === null && writeAddress === null) {
+      throw businessError(400, `属性尚未绑定协议地址：${key}`)
+    }
+    if (readAddress !== null && !property.readable) throw businessError(400, `属性不可读：${key}`)
+    if (writeAddress !== null && !property.writable) throw businessError(400, `属性只读：${key}`)
+    if (![point.scale, point.offset, point.quadratic].every(isFiniteNumber)) {
+      throw businessError(400, '点位二次项、倍率和偏移必须是有限数值')
+    }
+    if (writeAddress !== null && numberOr(point.quadratic, 0) !== 0) {
+      throw businessError(400, '可写属性暂不支持二次项补偿')
+    }
+    if (writeAddress !== null && numberOr(point.scale, 1) === 0) {
+      throw businessError(400, '可写属性倍率不能为零')
+    }
+  }
+
+  // ⑥ `configuration.actions.forEach { … }`
+  for (const action of actions) {
+    if (!interactions.some((item) => item.kind === 'ACTION' && item.key === action.key)) {
+      throw businessError(400, `动作不存在：${action.key}`)
+    }
+    const steps = action.steps ?? []
+    const hasMethod = action.methodAddress !== undefined && action.methodAddress !== null
+    // Kotlin: `require((action.methodAddress != null) != action.steps.isNotEmpty())`
+    if (hasMethod === (steps.length > 0)) {
+      throw businessError(400, '动作必须选择原生方法或步骤编排')
+    }
+    if (hasMethod) {
+      const objectAddress = addressOf(action.objectAddress)
+      if (!connectionIds.has(String(action.connectionId ?? '')) || objectAddress === null) {
+        throw businessError(400, '原生动作需要连接及对象地址')
+      }
+    }
+    if (steps.length > 100) throw businessError(400, '动作步骤不能超过 100 项')
+    for (const step of steps) {
+      if (!inRange(step.timeoutMillis, 100, 60_000) || !inRange(step.delayMillis, 0, 60_000)) {
+        throw businessError(400, '动作步骤时间不合法')
+      }
+      if (step.kind !== 'DELAY') {
+        const binding = propertyBindingOf(properties, step.propertyKey)
+        if (binding === undefined) {
+          throw businessError(400, `动作引用的属性尚未绑定：${step.propertyKey ?? ''}`)
+        }
+        // Kotlin: WRITE 要求 writeAddress，其余（WAIT）要求 readAddress。
+        const address = step.kind === 'WRITE' ? addressOf(binding.writeAddress) : addressOf(binding.readAddress)
+        if (address === null) throw businessError(400, '动作引用的属性不支持指定操作')
+      }
+    }
+  }
+
+  // ⑦ `configuration.events.forEach { … }`
+  for (const event of events) {
+    if (!interactions.some((item) => item.kind === 'EVENT' && item.key === event.key)) {
+      throw businessError(400, `事件不存在：${event.key}`)
+    }
+    const hasSubscription = event.subscription !== undefined && event.subscription !== null
+    const hasCondition = event.condition !== undefined && event.condition !== null
+    // Kotlin: `require((event.subscription != null) != (event.condition != null))`
+    if (hasSubscription === hasCondition) {
+      throw businessError(400, '事件必须选择原生订阅或触发条件')
+    }
+    if (!inRange(event.intervalMillis, 100, 86_400_000)) {
+      throw businessError(400, '事件观察周期不合法')
+    }
+    if (hasSubscription && !connectionIds.has(String(event.connectionId ?? ''))) {
+      throw businessError(400, '事件连接不存在')
+    }
+    if (hasCondition) {
+      const key = event.condition?.propertyKey
+      const readable = properties.some((point) => point.key === key && addressOf(point.readAddress) !== null)
+      if (!readable) throw businessError(400, '条件引用的属性不可读')
+    }
+  }
+
+  return { configuration, interactions }
+}
+
+// -------------------------------------------------------------------- 组合
+
+/**
+ * `ThingModels.compose(core, components)`：本体能力保持原键，组件能力加
+ * `组件键.实例键.` 前缀；前缀形状/重复/组合后键冲突都在这里判。
+ */
+function composeInteractions(view: AssemblyView): readonly PlanInteraction[] {
+  const documents = new Map((view.models ?? []).map((model) => [String(model.id), model.document]))
+  const result: PlanInteraction[] = []
+  const coreId = view.configuration.modelId
+  if (coreId !== undefined && coreId !== null) {
+    // Kotlin `documents.getValue(it)` 在文档缺失时抛 `NoSuchElementException` → 500。
+    // 这里给空清单：装配页对「模型边指向已归档文档」的现有处置就是「看不见就当没有」，
+    // 与 `EffectiveModelService.affordancesOf()` 一致。
+    result.push(...interactionsOf(documents.get(String(coreId)), ''))
+  }
+  const components = view.configuration.components ?? []
+  // `require(components.map { it.prefix }.distinct().size == components.size)`
+  const prefixes = new Set<string>()
+  for (const component of components) {
+    if (!COMPONENT_KEY_PATTERN.test(component.key)) throw businessError(400, '组件键格式不合法')
+    if (!COMPONENT_KEY_PATTERN.test(component.instanceKey)) throw businessError(400, '组件实例键格式不合法')
+    const prefix = `${component.key}.${component.instanceKey}`
+    if (prefixes.has(prefix)) throw businessError(400, '组件实例键不能重复')
+    prefixes.add(prefix)
+    result.push(...interactionsOf(documents.get(String(component.modelId)), `${prefix}.`))
+  }
+  // `require(interactions.map { it.kind to it.key }.distinct().size == interactions.size)`
+  const seen = new Set<string>()
+  for (const item of result) {
+    const identity = `${item.kind}:${item.key}`
+    if (seen.has(identity)) throw businessError(400, '组合后的能力标识冲突')
+    seen.add(identity)
+  }
+  return result
+}
+
+/**
+ * 一份模型文档的能力清单（`ThingModels.parse()` 的 `interactions` 那一段）。
+ *
+ * 与 `EffectiveModelService.affordancesOf()` 同一套宽容：文档解析不出来就当作
+ * 没有能力项。`readable` / `writable` 的判据照抄：
+ * `writeOnly != true` → 可读，`readOnly != true` → 可写（**只对 PROPERTY 有意义**）。
+ */
+function interactionsOf(document: string | undefined, prefix: string): readonly PlanInteraction[] {
+  if (document === undefined || document.trim().length === 0) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(document)
+  } catch {
+    return []
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return []
+  const root = parsed as Record<string, unknown>
+  const result: PlanInteraction[] = []
+  for (const [section, kind] of [['properties', 'PROPERTY'], ['actions', 'ACTION'], ['events', 'EVENT']] as const) {
+    const definitions = root[section]
+    if (definitions === null || typeof definitions !== 'object' || Array.isArray(definitions)) continue
+    for (const [key, schema] of Object.entries(definitions as Record<string, unknown>)) {
+      if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) continue
+      const fields = schema as Record<string, unknown>
+      result.push({
+        key: `${prefix}${key}`,
+        kind,
+        schema: JSON.stringify(fields),
+        readable: kind === 'PROPERTY' && fields.writeOnly !== true,
+        writable: kind === 'PROPERTY' && fields.readOnly !== true,
+      })
+    }
+  }
+  return result
+}
+
+// -------------------------------------------------------------------- 小工具
+
+function uniqueOf(values: readonly string[], label: string): void {
+  const allPresent = values.every((value) => value.trim().length > 0)
+  if (!allPresent || new Set(values).size !== values.length) {
+    throw businessError(400, `${label}不能为空或重复`)
+  }
+}
+
+/** 空串与缺省都算「没填地址」（Kotlin 侧是 `null`，写侧会 trim 成 undefined）。 */
+function addressOf(value: string | undefined | null): string | null {
+  if (value === undefined || value === null) return null
+  return value.trim().length === 0 ? null : value
+}
+
+function propertyBindingOf(
+  properties: readonly PropertyConfiguration[],
+  key: string | undefined,
+): PropertyConfiguration | undefined {
+  if (key === undefined) return undefined
+  return properties.find((point) => point.key === key)
+}
+
+function isFiniteNumber(value: number | undefined): boolean {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function numberOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function inRange(value: number | undefined, low: number, high: number): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high
+}
