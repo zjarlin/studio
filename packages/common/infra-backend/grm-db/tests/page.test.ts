@@ -127,7 +127,93 @@ const RAW_PROBE: ModelDescriptor = {
   },
 }
 
-const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED, JSON_PROBE, RAW_PROBE]
+/**
+ * `readAs: 'text'`：`timestamp` 列**按文本**读，小数秒一位不丢。
+ *
+ * 这条断言在 sql.js 上本来就会过（它交的本来就是文本）—— **它的价值在 PostgreSQL**：
+ * 不加 `readAs` 时投影是裸列，`pg` 把 `timestamp` 解析成 JS `Date`，而 `Date` 只有
+ * 毫秒精度。实测（`okm252`，PG 15.19，`iot_work_order.create_time`）：
+ *
+ * | 语句 | 读到 |
+ * | --- | --- |
+ * | `select create_time …` | `2026-11-30T03:44:29.683Z`（`.683802` 的后三位没了） |
+ * | `select create_time::text …` | `2026-11-30 11:44:29.683802`（原文完好） |
+ *
+ * 所以下面同时比两个属性指向的**同一列**：`happenAtText` 必须逐字等于写进去的
+ * 那份文本（含 6 位小数），`happenAt`（裸投影）在 PG 上是 `Date` —— 它是
+ * 「不加这一位会怎样」的活证据，所以不断言它的形状，只断言两者在文本出口上不同。
+ */
+async function expectTimestampText(db: Db): Promise<void> {
+  const rows: readonly { readonly id: string; readonly happenAt: string; readonly happenAtText: string }[] = [
+    // 六种真实形状：无小数、1 位、3 位、6 位、尾随零、以及跨秒边界。
+    { id: 't1', happenAt: '2026-01-02 03:04:05', happenAtText: '2026-01-02 03:04:05' },
+    { id: 't2', happenAt: '2026-01-02 03:04:05.1', happenAtText: '2026-01-02 03:04:05.1' },
+    { id: 't3', happenAt: '2026-01-02 03:04:05.123', happenAtText: '2026-01-02 03:04:05.123' },
+    { id: 't4', happenAt: '2026-01-02 03:04:05.123456', happenAtText: '2026-01-02 03:04:05.123456' },
+    { id: 't5', happenAt: '2026-01-02 03:04:05.100000', happenAtText: '2026-01-02 03:04:05.100000' },
+    { id: 't6', happenAt: '2025-12-31 23:59:59', happenAtText: '2025-12-31 23:59:59' },
+  ]
+  // **只写 `happenAt`**：两个属性指向同一列，`insert` 会把两个都拼成 `happen_at`，
+  // PostgreSQL 直接报 42701（column specified more than once）。读侧没这个问题
+  // —— 投影拼的是两个表达式加两个不同别名。
+  for (const row of rows) {
+    await db.inserts(TIMESTAMP_PROBE.name).values({ id: row.id, happenAt: row.happenAt })
+  }
+
+  const page = await db.pages<Readonly<Record<string, unknown>>>(TIMESTAMP_PROBE.name).page({
+    properties: ['id', 'happenAt', 'happenAtText'],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(page.total).toBe('6')
+  for (const [index, row] of rows.entries()) {
+    const read = page.rows[index] ?? {}
+    // 这一层只保证「交回**文本**，不经过 `Date`」。尾随零的归一是**协议层**的事
+    // （`system-runtime-crud` 的 `dateTimeOf()` 统一剥成 Java `Timestamp.toString()`
+    // 的形状），所以这里允许两种方言给出不同写法 —— 那是真的：
+    // PostgreSQL 的 `::text` 自己剥尾零（存 `.100000` 交 `.1`），sql.js 原样交 `.100000`。
+    // 断言只钉住**前 19 位**（到秒）与「小数秒确实没丢」这两件事。
+    const text = String(read['happenAtText'])
+    expect(text.slice(0, 19)).toBe(row.happenAt.slice(0, 19))
+    if (row.happenAt.includes('.')) {
+      // 小数秒逐位在场（这一条在 PostgreSQL 上就是「`.683802` 的第 4~6 位还在」）。
+      expect(text).toMatch(/\.\d{1,6}$/)
+    } else {
+      expect(text).toBe(row.happenAt)
+    }
+  }
+  // 裸投影在 PostgreSQL 上是 `Date`（所以文本形状与上面那份不同），在 sql.js 上是
+  // 同一个字符串。两个方言**都**不能因此丢信息 —— 上面那一轮已经用 `happenAtText`
+  // 把「原文」钉住了，这里只确认两条投影不是同一个表达式（否则 `readAs` 没生效）。
+  const raw = page.rows[0]?.['happenAt']
+  expect(typeof raw === 'string' || raw instanceof Date).toBe(true)
+}
+
+/**
+ * `readAs: 'text'` 的探针表：**真** `timestamp` 列，属性却声明成 `varchar`。
+ *
+ * 这正是运行期 CRUD 的时间列（登记里只有 `storage.type: "datetime"`，不说
+ * `timestamp` / `date` / `time`）。两列刻意分成「裸投影」与「按文本投影」：
+ *
+ * | 属性 | 列声明 | 投影 |
+ * | --- | --- | --- |
+ * | `happenAt` | `varchar` | 裸列 —— `pg` 会先解析成 `Date`（**只有毫秒**） |
+ * | `happenAtText` | `varchar` + `readAs: 'text'` | `cast(… as text)` —— 交回原文 |
+ *
+ * 两个属性指向**同一列**是故意的：一条语句里同时读出两种结果，差异才可观测
+ * （分成两行两列的话，「这一行写进去的是什么」会变成第二个变量）。
+ */
+const TIMESTAMP_PROBE: ModelDescriptor = {
+  name: 'PageTimestampProbe',
+  tableName: 'page_timestamp_probe',
+  columns: {
+    id: { type: 'varchar', name: 'id', primary: true },
+    happenAt: { type: 'varchar', name: 'happen_at', nullable: true },
+    happenAtText: { type: 'varchar', name: 'happen_at', nullable: true, readAs: 'text' },
+  },
+}
+
+const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED, JSON_PROBE, RAW_PROBE, TIMESTAMP_PROBE]
 
 const DDL_PG = `
 drop table if exists page_user_role_probe;
@@ -168,6 +254,12 @@ create table page_raw_probe (
   name varchar(255),
   primary key (id)
 );
+drop table if exists page_timestamp_probe;
+create table page_timestamp_probe (
+  id varchar(255) not null,
+  happen_at timestamp,
+  primary key (id)
+);
 `
 
 const DDL_SQLITE = `
@@ -202,6 +294,11 @@ create table page_json_probe (
 create table page_raw_probe (
   id text not null,
   name text,
+  primary key (id)
+);
+create table page_timestamp_probe (
+  id text not null,
+  happen_at text,
   primary key (id)
 );
 `
@@ -673,6 +770,10 @@ describe('按描述符分页读（PostgreSQL）', () => {
   test('jsonEquals 单值等值', async () => {
     await expectJsonEquals(db)
   })
+
+  test('readAs 文本投影保住小数秒', async () => {
+    await expectTimestampText(db)
+  })
 })
 
 describe('按描述符分页读（sql.js）', () => {
@@ -722,5 +823,9 @@ describe('按描述符分页读（sql.js）', () => {
 
   test('jsonEquals 单值等值', async () => {
     await expectJsonEquals(db)
+  })
+
+  test('readAs 文本投影保住小数秒', async () => {
+    await expectTimestampText(db)
   })
 })

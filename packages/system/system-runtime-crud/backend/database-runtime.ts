@@ -877,6 +877,10 @@ function sameDescriptor(left: ModelDescriptor, right: ModelDescriptor): boolean 
     const a = left.columns[property]!
     const b = right.columns[property]!
     if (a.type !== b.type || a.name !== b.name) return false
+    // `readAs` 决定投影拼不拼 `cast(… as text)`，也就决定这一列交回文本还是 `Date`。
+    // 漏比这一位，编辑器把某列在 `datetime` 与 `string` 之间来回改时不会重新登记描述符 ——
+    // 症状是「改回 datetime 之后那列的小数秒又丢了」，而两边的登记看起来一模一样。
+    if ((a.readAs ?? undefined) !== (b.readAs ?? undefined)) return false
     if ((a.nullable ?? false) !== (b.nullable ?? false)) return false
     if ((a.primary ?? false) !== (b.primary ?? false)) return false
   }
@@ -892,6 +896,12 @@ function descriptorOf(resource: RuntimeResourceDefinition): ModelDescriptor {
       type: DESCRIPTOR_TYPE_OF[field.type],
       name: field.column,
       ...(primary ? {} : { nullable: field.nullable }),
+      // 时间列一律按**文本**读（`cast(列 as text)`）。登记上说 `storage.type: "datetime"`，
+      // 库里可能是 `timestamp` / `date` / `time`，而 `pg` 遇到 `timestamp` 会先解析成
+      // 只有毫秒精度的 `Date` —— 库里 `.683802` 到 JS 手里就成了 `.683`。JVM 那条
+      // 运行期 CRUD 给的是原文（实测），所以要绕开驱动的解析。完整实测见
+      // `grm-db` 的 `DescriptorColumn.readAs` 与下面的 {@link dateTimeOf}。
+      ...(field.type === 'datetime' ? { readAs: 'text' as const } : {}),
     }
   }
   if (resource.tenantColumn !== undefined) {
@@ -1373,15 +1383,89 @@ function decimalText(value: unknown): string {
 }
 
 /**
- * `timestamp` → `yyyy-MM-dd HH:mm:ss`。
+ * `timestamp` → `yyyy-MM-dd HH:mm:ss[.fraction]` —— **小数秒原样保留**。
  *
- * PostgreSQL 的交回 `Date`（`pg` 按字面量当**本地**时间解释），sql.js 交回文本。
- * 用本地 getter 而不是 `toISOString()`：后者在东八区会把 `2026-01-02 00:00` 退成
- * 前一天（`+08:00` 的零点 = 前一日 `16:00Z`）。sql.js 的原文可能带毫秒，截到秒即可
- * —— JVM 的格式化器不带小数秒。
+ * 这一条与静态 CRUD 的 `date-kit` 口径**不同**，是 182 上逐值实测的：
+ *
+ * | 库内值 | 运行期 CRUD（JVM） |
+ * | --- | --- |
+ * | `2026-01-02 03:04:05` | `"2026-01-02 03:04:05.0"` |
+ * | `2026-01-02 03:04:05.1` | `"2026-01-02 03:04:05.1"` |
+ * | `2026-01-02 03:04:05.123` | `"2026-01-02 03:04:05.123"` |
+ * | `2026-01-02 03:04:05.123456` | `"2026-01-02 03:04:05.123456"` |
+ * | `2026-01-02 03:04:05.123456789` | `"2026-01-02 03:04:05.123457"`（PG 自己先舍到 6 位） |
+ *
+ * 也就是 Java `LocalDateTime.toString()` 的形状：**没有小数秒补 `.0`，有就照出**。
+ * 登记里 `createTime` 的 `format: "YYYY-MM-DD HH:mm:ss"` **不参与** —— JVM 那条
+ * 运行期 CRUD 读侧是 `select *` 后逐列按存储类型映射，不走 Avue 的格式化器。
+ *
+ * 为什么不能复用 `dateTimeTextOf()`：它按 `system-api` 的静态 CRUD 契约截到秒，
+ * 而运行期表是低代码表，列值由用户自己建、自己写，截秒会把 JVM 已经给出的
+ * 精度信息丢掉 —— 「两套表两套精度」不是这里要统一的东西。
+ *
+ * 仍用**本地** getter 而不是 `toISOString()`：后者在东八区会把 `2026-01-02 00:00`
+ * 退成前一天（`+08:00` 的零点 = 前一日 `16:00Z`）。
+ *
+ * ## 那三位小数是怎么保住的（实测链路）
+ *
+ * `pg` 把 `timestamp` 解析成 JS `Date`，而 `Date` 只有**毫秒**精度：库里的
+ * `2026-11-30 11:44:29.683802` 到 JS 手里是 `2026-11-30T03:44:29.683Z`，第 4~6 位
+ * 已经变 0，任何后置格式化都补不回来。所以这一列**不让驱动解析**：描述符上挂
+ * `readAs: 'text'`，投影拼 `cast(<列> as text)`，`pg` 于是交回
+ * `2026-11-30 11:44:29.683802` 原文（实测同一行的两条语句对照见 `grm-db` 的
+ * `DescriptorColumn.readAs`）。`Date` 分支只剩兜底作用。
  */
 function dateTimeOf(value: unknown): string {
-  return dateTimeTextOf(value) ?? ''
+  if (value === null || value === undefined) return ''
+  /**
+   * 主路径是**文本**（`DescriptorColumn.readAs: 'text'` 让投影拼
+   * `cast(<列> as text)`），这里是「库方言自己交文本」的那一支：
+   *
+   * | 输入 | 出口 | 依据 |
+   * | --- | --- | --- |
+   * | `2026-01-02 03:04:05` | `2026-01-02 03:04:05.0` | JVM 补 `.0`（实测） |
+   * | `2026-01-02 03:04:05.1` | 原样 | 小数秒照出 |
+   * | `2026-01-02 03:04:05.100000` | `2026-01-02 03:04:05.1` | **尾随零剥掉**（同 Java `Timestamp.toString()`） |
+   * | `2026-01-02 03:04:05.000` | `2026-01-02 03:04:05.0` | 全零的小数秒等价于「没有小数秒」 |
+   * | `2026-01-02T03:04:05` | `2026-01-02 03:04:05.0` | ISO 的 `T` 归一成空格 |
+   * | 认不出的形状 | 原样（只换 `T`） | 不静默改写（同 `date-kit` 的理由） |
+   */
+  const text = (value instanceof Date ? wallClockOf(value) : String(value)).replace('T', ' ')
+  const matched = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)?$/.exec(text)
+  if (matched === null) return text
+  /**
+   * 尾随零必须**在这一层**剥，不能指望驱动。
+   *
+   * 两种方言对「小数秒的尾随零」各有各的处置：PostgreSQL 的 `::text` 自己就剥
+   * （存 `.100000` 交 `.1`），而 sql.js 把它当普通文本**原样**交回 `.100000`。
+   * 不归一的话，同一个值在嵌入式部署与 PG 部署上会给出两个 JSON —— 而它们本该
+   * 是同一份数据。归到**Java `Timestamp.toString()` 的形状**（剥尾零），因为这个
+   * 端点的对拍基准就是 JVM（实测 `.100000` → `.1`）。
+   *
+   * `matched[3]` 缺席 = 库里这一格没有小数秒（`timestamp` 的 `typmod` 允许）→ 补 `.0`；
+   * 剥完只剩 `'.'` 的（`.000`）同理 —— 两种写法都是「没有小数秒」。
+   */
+  const fraction = (matched[3] ?? '').replace(/0+$/, '')
+  return `${matched[1]} ${matched[2]}${fraction.length > 1 ? fraction : '.0'}`
+}
+
+/**
+ * `Date` → 本地墙钟 `yyyy-MM-dd HH:mm:ss`（**不带**小数秒）。
+ *
+ * 只有兜底路径会走到（正常路径的 timestamp 列已被投影成文本，见
+ * {@link dateTimeOf}）。仍按本地 getter 取：`toISOString()` 在东八区会把
+ * `2026-01-02 00:00` 退成前一天。
+ */
+function wallClockOf(value: Date): string {
+  if (Number.isNaN(value.getTime())) return ''
+  return `${value.getFullYear()}-${padded(value.getMonth() + 1)}-${padded(value.getDate())}`
+    + ` ${padded(value.getHours())}:${padded(value.getMinutes())}:${padded(value.getSeconds())}`
+    + (value.getMilliseconds() === 0 ? '' : `.${padded(value.getMilliseconds(), 3)}`)
+}
+
+/** 两位（或指定位数）左补零。`date-kit` 的那个同名函数是模块私有的，没导出。 */
+function padded(part: number, width = 2): string {
+  return String(part).padStart(width, '0')
 }
 
 /** `date` → `yyyy-MM-dd`；理由同 {@link dateTimeOf}（不能用 `toISOString()`）。 */

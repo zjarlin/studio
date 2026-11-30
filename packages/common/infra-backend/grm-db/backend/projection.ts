@@ -15,6 +15,9 @@ import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
  * 1. **`bigint` 走 `cast(… as text)`**：19 位雪花编号在**离开数据库时**就已经经过
  *    JS `number`（sql.js 自己 parse、pg 侧的 `parseInt`），任何后置转换都补不回来。
  *    与 `text.ts` / `query.ts` 的 `projectionOf()` 同一口径。
+ * 1b. **`readAs: 'text'` 的列也走 `cast(… as text)`**，理由同族但不同位：那里丢的是
+ *    **小数秒的第 4~6 位**（`pg` 把 `timestamp` 先解析成只有毫秒精度的 `Date`）。
+ *    详见 `model.ts` 的 `DescriptorColumn.readAs`。
  * 2. **别名一律加双引号**：`keywordStrategy.quoteIdentifier()` 只给**保留字**加引号，
  *    驼峰名会原样输出，而 PostgreSQL 对未加引号的标识符做小写折叠 —— 实测
  *    （`wt_grm_db_test`）`as roleId` 读回键是 `roleid`，`as "roleId"` 才是要的形状。
@@ -36,8 +39,11 @@ export function projectionOfDescriptor(
   }
   return properties
     .map((property) => {
-      const column = quote(descriptor.columns[property]!.name)
-      const expr = descriptor.columns[property]!.type === 'bigint' ? `cast(${column} as text)` : column
+      const declared = descriptor.columns[property]!
+      const column = quote(declared.name)
+      const expr = declared.type === 'bigint' || declared.readAs === 'text'
+        ? `cast(${column} as text)`
+        : column
       return `${expr} as ${doubleQuoted(property)}`
     })
     .join(', ')

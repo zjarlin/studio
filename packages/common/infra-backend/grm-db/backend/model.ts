@@ -67,6 +67,40 @@ export interface DescriptorColumn {
   readonly primary?: boolean
   /** 库侧默认值。只有字面量 —— ts-grm 的 prop 没有「让库算」的位置。 */
   readonly default?: string | number | boolean
+  /**
+   * 读侧把这个列**当文本取**（投影成 `cast(<列> as text)`），而不是让驱动先解析成 `Date`。
+   *
+   * ## 为什么需要它
+   *
+   * 声明成 `varchar` 的「低代码时间列」在库里其实是 `timestamp` / `date` / `time`
+   * （登记表 `runtime_resource.definition` 只说 `storage.type: "datetime"`，不区分三者）。
+   * `pg` 遇到 `timestamp` 会解析成 JS `Date`，而 `Date` **只有毫秒精度** ——
+   * 实测（`okm252`，PG 15.19，`iot_work_order.create_time`）：
+   *
+   * | 语句 | 读到 |
+   * | --- | --- |
+   * | `select create_time …` | `2026-11-30T03:44:29.683Z`（`.683802` 的第 4~6 位没了） |
+   * | `select create_time::text …` | `2026-11-30 11:44:29.683802`（原文完好） |
+   *
+   * 而 JVM 那条运行期 CRUD 的出口是 `java.sql.Timestamp.toString()`，它给的是
+   * **库里的真值**（`.683802`）。少三位不是「格式差异」，是**信息丢失**：任何后置
+   * 补零都补不回来（`Date` 里那三位已经是 0）。所以这一位让「这一列按文本读」
+   * 显式挂在描述符上，投影层照办。
+   *
+   * ## 为什么不是新增一个 `timestamp` 列类型
+   *
+   * 列类型是**模型**层的词表（`entity-model` 的 `ColumnType` 逐字对齐），加一个词
+   * 就要同时改 `basePropOf()` 的穷尽 switch、`ts-grm-migrate` 的 `scalarKindOf()` 与
+   * `modelFamily()` —— 三处都会因为「这个类型到底对应哪种 ts-grm 标量」而只能抛错。
+   * 而这件事根本不是类型问题：列的类型没变（`varchar` 的绑定与写侧一字不改），
+   * 变的只是**读的时候取哪一列**（表达式而不是裸列）。
+   *
+   * 只对**描述符端口**（`pages` / `selects` / `inserts` / `updates` 的 `returning`）
+   * 生效：那四条端口都按描述符拼投影。静态实体建的模型（`modelOfDescriptor`）
+   * 走 ts-grm 自己的查询，不看这一位 —— 那里的时间列本来就声明成 `varchar`，
+   * 库里也是 `varchar`（见 `entity-model/traits.ts` 的 `CREATE_TIME`）。
+   */
+  readonly readAs?: 'text'
 }
 
 const BUILT_MODELS = new Map<string, AnyModel>()

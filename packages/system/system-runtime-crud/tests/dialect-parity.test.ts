@@ -186,15 +186,18 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
   ).catch((error: unknown) => error)
   expect(isPlatformError(conflict) && conflict.kind).toBe('conflict')
 
-  // 时间列三种形状：`date` 不带 ` 00:00:00`、`time` 不带日期、`datetime` 到秒。
-  // PostgreSQL 把这些列交回 `Date`（本地时区），sql.js 交回原文本 —— 出口必须同一份文本。
+  // 时间列三种形状：`date` 不带 ` 00:00:00`、`time` 不带日期、`datetime` 到**小数秒**。
+  // 三列在两种方言上都经同一个投影取回：描述符给它们挂 `readAs: 'text'`，
+  // 投影拼 `cast(列 as text)` —— PostgreSQL 于是不把它先解析成只有毫秒精度的
+  // `Date`（库里 `.683802` 会变成 `.683`），sql.js 本来就是文本，两边一致。
+  // `datetime` 一列没有小数秒时补 `.0`，是 Java `Timestamp.toString()` 的形状（实测）。
   expect(await runtime.create(
     'DatetimeRecord',
     signedIn(['POST:/datetime', 'GET:/datetime']),
     { id: 1, happenAt: '2026-11-22 10:11:12', startDate: '2026-01-02', startTime: '03:04:05' },
   )).toEqual({
     id: '1',
-    happenAt: '2026-11-22 10:11:12',
+    happenAt: '2026-11-22 10:11:12.0',
     startDate: '2026-01-02',
     startTime: '03:04:05',
   })

@@ -365,7 +365,9 @@ describe('写入', () => {
       amount: '1.23',
       serial: '1',
       flag: true,
-      happenAt: '2026-11-22 10:00:00',
+      // `.0` 是 JVM 的形状（`java.sql.Timestamp.toString()` 对没有小数秒的值补一位），
+      // 实测 `iot_work_order.create_time = '2026-01-02 03:04:05'` → `"…03:04:05.0"`。
+      happenAt: '2026-11-22 10:00:00.0',
       readonlyValue: null,
       nestedOwner: null,
     })
@@ -515,9 +517,11 @@ describe('精确数值与时间列', () => {
       },
     ) as Record<string, unknown>
     // 三种形状都必须是「登记里写的那个长度」，不能一律按 datetime 格式化。
+    // `datetime` 这一支不带小数秒时 JVM 会补 `.0`（Java `Timestamp.toString()` 的形状，
+    // 实测见 `dateTimeOf()` 的对照表）—— `date` / `time` 两支不补。
     expect(created).toEqual({
       id: '1',
-      happenAt: '2026-11-22 10:11:12',
+      happenAt: '2026-11-22 10:11:12.0',
       startDate: '2026-01-02',
       startTime: '03:04:05',
     })
