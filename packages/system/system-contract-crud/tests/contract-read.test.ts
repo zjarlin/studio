@@ -47,6 +47,7 @@ import {
   associationViewsOf,
   modelNameOf,
   ordersOf,
+  SIMPLE_LIST_SEMANTICS,
   projectionOf,
   type ContractCrudSpec,
 } from '../backend/index.ts'
@@ -59,6 +60,15 @@ const T = '2024-01-02 03:04:05'
 const T_FRACTION = '2024-01-02 03:04:05.987654'
 /** 一个合法的 `infra_file.content_sha256`（库上有 64 位小写十六进制的 check 约束）。 */
 const SHA256 = 'a'.repeat(64)
+/**
+ * 迁移种子里的那条 `system_mail_template`（`V20260702_171000`，`status = 1`）。
+ *
+ * 它不是我插的夹具，而是**真迁移链**的一部分 —— 所以 `simple-list` 的手写覆盖
+ * 断言里必然有它。写常量而不是散落字面量：判据是「只回 `status = 1` 的」，
+ * 少算这一行会让「多回了一行」看起来像「过滤没生效」。
+ */
+const SEED_MAIL_TEMPLATE = '15'
+
 /** 超 `Number.MAX_SAFE_INTEGER`（9007199254740992）的 19 位编号：证明 `bigint` 不丢精度。 */
 const BIG_ID = '9007199254740993123'
 
@@ -81,6 +91,10 @@ const ID = {
   commandLog: '1810000000000000027',
   mailTemplateEnabled: '1810000000000000028',
   mailTemplateUnknown: '1810000000000000029',
+  /** `status = 0`：`GET /simple-list` 的手写实现（`status = 1`）不该回它。 */
+  mailTemplateDisabled: '1810000000000000032',
+  /** 第二条 `status = 1` 的模板：判 `id ASC` 需要两行以上才看得出。 */
+  mailTemplateSecond: '1810000000000000033',
   oauth2Client: '1810000000000000030',
   protocolField: '1810000000000000031',
   /** 关联目标是 `deleted=1` 的设备的告警。 */
@@ -280,6 +294,11 @@ async function seed(): Promise<void> {
     id: ID.mailTemplateUnknown, createTime: T, updateTime: T, code: 'C9', content: 'b',
     name: 'n', status: 99, title: 'ti',
   })
+  // `GET /simple-list` 的手写实现只看 `status = 1`，这一行是**不该出现**的对照组。
+  await insert('mailTemplate', {
+    id: ID.mailTemplateDisabled, createTime: T, updateTime: T, code: 'C0', content: 'b',
+    name: 'n', status: 0, title: 'ti',
+  })
   await insert('oauth2Client', {
     id: ID.oauth2Client, createTime: T, updateTime: T, accessTokenValiditySeconds: 100,
     additionalInformation: '{}', authorities: '["a"]', clientId: 'cid',
@@ -297,10 +316,14 @@ async function seed(): Promise<void> {
   })
 
   // ---- 关联目标表 ---------------------------------------------------------------
+  // `config` 刻意只给 `modbus.host` 一个子键：`IotDeviceConfig` DTO 的两个子对象、
+  // 以及子对象里的每个字段都是**恒序列化**的，缺的那一半必须补 `null`
+  // （见 `deviceConfigOf()` 的注释那张三层表）。
   await insertAssociation(ASSOCIATION_MODELS.iotDevice, {
     id: ASSOC.device, createTime: T, updateTime: T, name: 'DEV-1', namespace: 'ns',
     nodeType: 'DEVICE', status: 1, tenantId: '2002', deleted: 0,
     deviceKey: 'dk-1', address: 'addr',
+    config: '{"modbus":{"host":"h"}}',
   })
   await insertAssociation(ASSOCIATION_MODELS.iotDevice, {
     id: ASSOC.deviceDeleted, createTime: T, updateTime: T, name: 'DEV-DELETED',
@@ -898,6 +921,25 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     expect(Object.keys(device)).not.toContain('categoryIds')
   })
 
+  test('嵌套 `device.config`：DTO 子对象与子字段都**恒在**，缺席补 `null`', async () => {
+    // 库里存的是 `{"modbus":{"host":"h"}}`。252 实测（`/iot/device-event/page`
+    // 与 `/iot/device/get`）JVM 回：
+    //   {"modbus":{"host":"h","port":null,"unitId":null,"baseAddress":null},"s7":null}
+    // 上一版按「普通标量 null ⇒ 键缺席」处理，回的是 `{"modbus":{"host":"h"},"s7":null}`
+    // —— 三个子键静默消失，前端 `config.modbus.port ?? 502` 会拿到默认值而不是
+    // 「没配」。这条与 `protocolSpec` 那条是同一个判据在两层嵌套上的两个面：
+    // 强类型 DTO 槽位一律「键恒在」。
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const config = (row.device as Record<string, unknown>).config as Record<string, unknown>
+    expect(config).toEqual({
+      modbus: { host: 'h', port: null, unitId: null, baseAddress: null },
+      s7: null,
+    })
+    // 键序也是判据（照 DTO 的字段声明序，不是字典序）。
+    expect(Object.keys(config.modbus as object)).toEqual(['host', 'port', 'unitId', 'baseAddress'])
+    expect(Object.keys(config)).toEqual(['modbus', 's7'])
+  })
+
   test('iotDeviceCommandLog：响应里没有 device（契约有、fetchPaths 没有）', async () => {
     const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLog, 2002), 'iotDeviceCommandLog')
     expect('device' in row).toBe(false)
@@ -1116,23 +1158,39 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
 
 // ================================================================== 排序来源
 
-describe('排序来源：simpleList 无 ORDER BY，listByCondition 用 defaultOrders', () => {
+describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listByCondition 是 id DESC，page 用 defaultOrders', () => {
   /** `uploadTime` 倒序（= `iot_device_data.defaultOrders`）。 */
-  const EXPECTED = [ID.deviceData2, ID.deviceData4, ID.deviceData0, ID.deviceData3, ID.deviceData1]
+  const BY_UPLOAD_TIME = [ID.deviceData2, ID.deviceData4, ID.deviceData0, ID.deviceData3, ID.deviceData1]
+  /** `id` 倒序 —— `listByCondition` 的**恒定**排序。 */
+  const BY_ID_DESC = [ID.deviceData4, ID.deviceData3, ID.deviceData2, ID.deviceData1, ID.deviceData0]
 
-  test('listByCondition / page 用 `defaultOrders`（iotDeviceData 是 uploadTime DESC）', async () => {
+  test('page 用 `defaultOrders`（iotDeviceData 是 uploadTime DESC）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     expect(ordersOf(spec)).toEqual([{ property: 'uploadTime', direction: 'desc' }])
-    const rows = await harness.read.listByCondition(spec, {}, 2002)
-    expect(rows.map((row) => row.id)).toEqual(EXPECTED)
+    const page = await harness.read.page(spec, 1, 10, {}, 2002)
+    expect(page.list.map((row) => row.id)).toEqual(BY_UPLOAD_TIME)
     // 列的插入序与 `uploadTime` 序是**反的**（夹具刻意如此），所以这条断言
     // 不可能被「恰好按 id 或按物理序返回」蒙对。
-    expect(rows.map((row) => row.uploadTime)).toEqual([
+    expect(page.list.map((row) => row.uploadTime)).toEqual([
       '2024-01-05 00:00:00', '2024-01-04 00:00:00', '2024-01-03 00:00:00',
       '2024-01-02 00:00:00', '2024-01-01 00:00:00',
     ])
-    const page = await harness.read.page(spec, 1, 10, {}, 2002)
-    expect(page.list.map((row) => row.id)).toEqual(EXPECTED)
+  })
+
+  test('listByCondition **不读** `defaultOrders`：恒是 `id DESC`', async () => {
+    // 这一条是 252 真库实测推翻上一版的：`iotDeviceData` 的
+    // `POST /list-by-condition {}` 回 `0403 0402 0401 0101`（id DESC），
+    // 而同表的 `GET /page` 回 `0101 0402 0403 0401`（uploadTime DESC）。
+    // 两者不同源，所以「跑通任一条」都不能证明另一条对。
+    const spec = specOf(harness.catalog, 'iotDeviceData')
+    const rows = await harness.read.listByCondition(spec, {}, 2002)
+    expect(rows.map((row) => row.id)).toEqual(BY_ID_DESC)
+    // 反证：若它错用了 `ordersOf(spec)`，序列会等于 `BY_UPLOAD_TIME`。
+    expect(rows.map((row) => row.id)).not.toEqual(BY_UPLOAD_TIME)
+    expect(rows.map((row) => row.uploadTime)).toEqual([
+      '2024-01-04 00:00:00', '2024-01-02 00:00:00', '2024-01-05 00:00:00',
+      '2024-01-01 00:00:00', '2024-01-03 00:00:00',
+    ])
   })
 
   test('simpleList **不下发** ORDER BY：不抛错、条数对、集合对（不断言顺序）', async () => {
@@ -1142,7 +1200,57 @@ describe('排序来源：simpleList 无 ORDER BY，listByCondition 用 defaultOr
     // 这一条的价值在于：`simpleList` 若被「顺手」加上 `ordersOf(spec)`，前端那六个
     // 别名端点的顺序就从「库序」变成「契约序」，而那是一次静默的行为变更。
     expect(rows).toHaveLength(5)
-    expect([...rows.map((row) => row.id)].sort()).toEqual([...EXPECTED].sort())
+    expect([...rows.map((row) => row.id)].sort()).toEqual([...BY_UPLOAD_TIME].sort())
+  })
+
+  test('`simple-list` 的手写覆盖：只回 `status = 1`、按 id ASC、且不读任何查询参数', async () => {
+    // 252 实测（`wt_user_probe`，6 行：13/14/15 + 三个雪花号，其中 13 / 14 /
+    // 2127192423956959232 是 `status = 0`）：
+    //
+    //   GET /system/mail-template/simple-list                   → 3 行，id ASC
+    //   GET /system/mail-template/simple-list?code=c            → 同 3 行
+    //   GET /system/mail-template/simple-list?status=0          → 同 3 行
+    //   GET /system/mail-template/simple-list?pageNo=2&pageSize=1 → 同 3 行
+    //
+    // 对照 JVM 的字节码：`MailApplicationServiceImpl.findEnabledTemplates` 的全部逻辑是
+    // `templateService.page(1, -1, mapOf("status" to 1)).list.reversed()`
+    // —— 不读 `call.request`，所以查询参数全部被忽略。
+    // 通用 `simpleList` 回的是「无条件、无 ORDER BY」，6 行里含三行 status=0。
+    const spec = specOf(harness.catalog, 'mailTemplate')
+    expect(SIMPLE_LIST_SEMANTICS.mailTemplate).toEqual({ property: 'status', equals: 1 })
+
+    // 夹具里 `status = 1` 的有三行：迁移种子的 `15`、`#…028`、以及关联目标那一行
+    // `1830…020`。另外两行是 99 / 0 —— 判据是「只回 status=1 的」，不是「只回一行」。
+    const enabled = [SEED_MAIL_TEMPLATE, ID.mailTemplateEnabled, ASSOC.mailTemplate].sort()
+    const rows = await harness.read.simpleList(spec, {}, 2002)
+    expect(rows.map((row) => row.id)).toEqual(enabled)
+    // 对照组：`status = 1` 之外的两行（99 / 0）一行都不在。
+    expect(rows.map((row) => row.id)).not.toContain(ID.mailTemplateUnknown)
+    expect(rows.map((row) => row.id)).not.toContain(ID.mailTemplateDisabled)
+
+    // 查询参数一律忽略：给 `status=0`（那两行的值）仍是同一份结果。
+    const ignored = await harness.read.simpleList(spec, { status: ['0'] }, 2002)
+    expect(ignored.map((row) => row.id)).toEqual(enabled)
+    const ignoredByCode = await harness.read.simpleList(spec, { code: ['C9'] }, 2002)
+    expect(ignoredByCode.map((row) => row.id)).toEqual(enabled)
+  })
+
+  test('`simple-list` 的手写覆盖：排序是 id **ASC**（JVM 的 page 是 id DESC + reversed）', async () => {
+    // 判据只能靠多行才看得出：夹一行 `status = 1` 且 id 更小的进去，
+    // 若沿用通用兜底的 `id DESC` 它就会排到最后。
+    await insert('mailTemplate', {
+      id: ID.mailTemplateSecond, createTime: T, updateTime: T, code: 'C2', content: 'b',
+      name: 'n', status: 1, title: 'ti',
+    })
+    const rows = await harness.read.simpleList(specOf(harness.catalog, 'mailTemplate'), {}, 2002)
+    // `15` < `#…028` < `#…033` < `1830…020`：四行的 id 升序。
+    expect(rows.map((row) => row.id)).toEqual([
+      SEED_MAIL_TEMPLATE, ID.mailTemplateEnabled, ID.mailTemplateSecond, ASSOC.mailTemplate,
+    ])
+    // 反证：若沿用通用兜底的 `id DESC`，序列恰好是它的倒序。
+    expect(rows.map((row) => row.id)).not.toEqual([
+      ASSOC.mailTemplate, ID.mailTemplateSecond, ID.mailTemplateEnabled, SEED_MAIL_TEMPLATE,
+    ])
   })
 
   test('`ordersOf` 的兜底是 `id DESC`（其余 17 个模型的 defaultOrders 为空）', async () => {

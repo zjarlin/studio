@@ -45,6 +45,18 @@
  * [parent], [personInCharge], parentId, personInChargeId, status_dictText
  * ```
  *
+ * ## `status_dictText` 查不到就**整键消失**，不是空串
+ *
+ * 252 实测：`status = 9`（`common_status` 里没有这个值）的部门行，`get` / `page` /
+ * `simple-list` / `tree` / `breadcrumb` **五个形状全都没有** `status_dictText` 这个键。
+ * 同一判据在 `role-read.ts` 早已落地（`roleViewOf()` 的注释写着「写成 `?? ''` 会让
+ * `status=9` 那行多出一个空串键」），部门这里上一版写成了 `?? ''`，于是脏数据行
+ * （`status = 7` / `9`，`wt_user_probe` 里确有两条）多出一个 `"status_dictText": ""` ——
+ * 前端 `v-if="row.status_dictText"` 的两条分支会走错。
+ *
+ * `parent` 内联对象与 `personInCharge` 里的 `status_dictText` 同一条判据：它们都是
+ * 「某一行部门的字典翻译」，不是各自的独立规则。
+ *
  * `parentId` / `personInChargeId` **恒在**、值可为 `null`
  * （`AssociationIdPropertyWriter` 只要关联被 fetch 过就写，不看值是不是空）；
  * 其余可空列（`email` / `phone` / `tenantId` / `updateTime` / `name` / `sort`）为 `null`
@@ -223,7 +235,8 @@ export interface DeptView extends DeptHierarchyRow {
   readonly parent?: DeptParentView
   readonly personInCharge?: DeptPersonInCharge
   readonly personInChargeId: string | null
-  readonly status_dictText: string
+  /** 字典翻译；`common_status` 里没有该值时**整个键不出现**（不是空串）。 */
+  readonly status_dictText?: string
 }
 
 /** 父级的内联对象：`allScalarFields()`，不带它自己的 `parent` / `personInCharge`。 */
@@ -238,7 +251,8 @@ export interface DeptParentView {
   readonly sort?: number
   readonly status: number
   readonly tenantId?: string
-  readonly status_dictText: string
+  /** 字典翻译；`common_status` 里没有该值时**整个键不出现**（不是空串）。 */
+  readonly status_dictText?: string
 }
 
 /** 部门负责人：`SystemUser` 全标量减 `password`，`null` 即缺键。 */
@@ -265,7 +279,8 @@ export interface DeptPersonInCharge {
   readonly userType: number
   readonly username: string
   readonly workNo?: string
-  readonly status_dictText: string
+  /** 字典翻译；`common_status` 里没有该值时**整个键不出现**（不是空串）。 */
+  readonly status_dictText?: string
 }
 
 /** `tree` / `breadcrumb` 的节点：`parent` 是裸 id，另有 `children` / `childrenIds`。 */
@@ -283,7 +298,8 @@ export interface DeptTreeNode extends DeptHierarchyRow {
   readonly parent?: string
   readonly children: readonly DeptTreeNode[]
   readonly childrenIds: readonly string[]
-  readonly status_dictText: string
+  /** 字典翻译；`common_status` 里没有该值时**整个键不出现**（不是空串）。 */
+  readonly status_dictText?: string
 }
 
 /** `/system/dept/breadcrumb` 的响应。`nodeId` 是**字符串**（实测 JVM 回 `"103"`）。 */
@@ -465,7 +481,7 @@ export class DeptReadService {
    *
    * 字典翻译在这里就补上（`deptTreeRowOf` 收 `labels`），不留到上层：树节点会经过
    * `withChildren` 重建，重建只搬运已有字段，**不会再查一次字典** —— 那种设计会让
-   * 「`tree` 的 `status_dictText` 是空串」成为一个只在改字段顺序时才暴露的缺陷。
+   * 「`tree` 的 `status_dictText` 少了」成为一个只在改字段顺序时才暴露的缺陷。
    */
   private async treeRows(visitTenantId: number | null): Promise<readonly DeptTreeRow[]> {
     const rows = await this.deptRows([], DEPT_ORDER_BY_SORT, visitTenantId)
@@ -629,9 +645,10 @@ export function deptTreeRowOf(
     ...optional('parent', optionalText(row.parentId)),
     parentId: optionalText(row.parentId) ?? null,
     // `tree` / `breadcrumb` 的 `status_dictText` 与 `list` 是同一份字典翻译：
-    // 182 实测 `tree` 的每个节点都带 `"status_dictText":"开启"`（`113` 是 `"关闭"`），
-    // 而 `breadcrumb` 的节点同样带。留成空串会让部门树的状态标签显示成空白。
-    status_dictText: labels.get(String(status)) ?? '',
+    // 实测 `tree` 的每个节点都带 `"status_dictText":"开启"`（`113` 是 `"关闭"`），
+    // 而 `breadcrumb` 的节点同样带。**字典查不到时整键消失**（`status = 9` 那两行），
+    // 写成 `?? ''` 会多出一个空串键 —— 判据见文件头。
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
@@ -663,7 +680,7 @@ function deptViewOf(
     ...optional('personInCharge', charge),
     parentId: parent === undefined ? null : String(parent.id),
     personInChargeId: charge?.id ?? null,
-    status_dictText: labels.get(String(status)) ?? '',
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
@@ -681,7 +698,7 @@ function deptParentViewOf(row: DeptRow, labels: ReadonlyMap<string, string>): De
     ...optional('sort', optionalInt(row.sort)),
     status,
     ...optional('tenantId', optionalText(row.tenantId)),
-    status_dictText: labels.get(String(status)) ?? '',
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
@@ -711,7 +728,7 @@ function personInChargeOf(user: UserRow, labels: ReadonlyMap<string, string>): D
     userType: Number(user.userType),
     username: optionalText(user.username) ?? '',
     ...optional('workNo', optionalText(user.workNo)),
-    status_dictText: labels.get(String(status)) ?? '',
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
@@ -751,7 +768,9 @@ function withDeptChildren(
       children,
       parentId: node.parentId,
       childrenIds: children.map((child) => child.id),
-      status_dictText: node.status_dictText,
+      // 节点上的 `status_dictText` 是 {@link deptTreeRowOf} 给的**可选**值：
+      // 字典里没有就整键消失，这里原样搬运（不能写成 `?? ''`）。
+      ...optional('status_dictText', node.status_dictText),
     }
   })
 }

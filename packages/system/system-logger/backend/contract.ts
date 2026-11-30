@@ -129,13 +129,21 @@ export const OPERATE_LOG_EXTRA_KEYS: readonly string[] = [
  * JVM 内联的是 **Jimmer 实体**，不是 `/system/user/get` 那个投影 ——
  * 它没有 `depts` / `roles` / `posts` / `*_dictText`，但有 `password`
  * （bcrypt 哈希）。**照抄**：两端逐字节相同是迁移判据，脱敏要两端一起改。
+ *
+ * **`updater` / `creator` 不在这份清单里**：它们是 `SystemAuditable` 上的
+ * `@ManyToOne` **关联**（指向 `SystemUser` 自身），不在 Jimmer
+ * `allScalarFields()` 里，所以实体内联时这两个键压根不出现。252 实测
+ * `GET /infra/api-error-log/page?pageSize=1` 的 `user` 恰好 10 个键：
+ * `id, createTime, updateTime, nickname, password, sex, status, tenantId,
+ * userType, username`。上一版照抄「列清单」时把这两列当成普通标量加了进来，
+ * 于是 TS 侧多出 `creator`（`updater` 因为该行 `update_time` 非空而
+ * `updater_id` 也非空 —— 真库里两个都可能出现）。
+ * `dept-read.ts` 的 `personInChargeOf()` 是同一条判据的**正确**样板。
  */
 export const SYSTEM_USER_ROW_PROPERTIES: readonly string[] = [
   'id',
   'createTime',
   'updateTime',
-  'updater',
-  'creator',
   'avatar',
   'detailAddress',
   'email',
@@ -159,11 +167,14 @@ export const SYSTEM_USER_ROW_PROPERTIES: readonly string[] = [
   'currentAreaId',
 ]
 
-/** `system_users` 里 `bigint` 的列（响应里是**字符串**）。 */
+/**
+ * `system_users` 里 `bigint` 的列（响应里是**字符串**）。
+ *
+ * 与 {@link SYSTEM_USER_ROW_PROPERTIES} 对齐：`updater` / `creator` 是关联不是
+ * 标量列，两份清单里都不出现。
+ */
 export const SYSTEM_USER_LONG_PROPERTIES: readonly string[] = [
   'id',
-  'updater',
-  'creator',
   'tenantId',
   'currentAreaId',
 ]

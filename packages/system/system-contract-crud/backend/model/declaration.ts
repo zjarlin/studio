@@ -368,6 +368,17 @@ function text(value: unknown): string | undefined {
   return String(value)
 }
 
+/**
+ * 可空标量 → 可空字符串（`502` → `"502"`，`null` / 缺席 → `null`）。
+ *
+ * 与 {@link text} 的差别就是「没值」的表示：`text` 回 `undefined`（调用方据此
+ * **省略整个键**），这个回 `null`（键在、值 `null`）—— 强类型 DTO 槽位（见
+ * {@link deviceConfigOf}）走的是后者。
+ */
+function nullableText(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
+}
+
 /** 数字（`numeric` 交字符串、`double precision` 交 number，两种都收）。 */
 function numberOf(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined
@@ -452,6 +463,25 @@ function present<K extends string, V>(key: K, value: V | undefined): { [P in K]?
  * 只留 `modbus` / `s7`，未知键丢；两个子对象**键恒在**（缺席 = `null`），
  * 子字段的数值一律转**字符串**（`502` → `"502"`）。与 JVM 的 DTO 逐字一致 ——
  * 这一条在 `iot-device` 包里已经实现过一份，这里照抄而**不 import**（见文件头）。
+ *
+ * **子字段的两个层级要分开读**：
+ *
+ * | 层 | 库里缺席 / `null` | JVM 响应 |
+ * | --- | --- | --- |
+ * | `modbus` / `s7` 本身 | 缺席或 `null` | **键在，值 `null`** |
+ * | 子对象里的 `host` / `ip` / `plcType` | 缺席或 `null` | **键在，值 `null`** |
+ * | 子对象里的 `port` / `unitId` / `baseAddress` | 缺席或 `null` | **键在，值 `null`** |
+ *
+ * 三层是同一条「DTO 字段恒序列化」判据，所以子字段一律用
+ * {@link nullableText}（给 `null`）而不是 {@link text}（给 `undefined` ⇒ 键消失）。
+ * 252 实测：库里 `{"modbus":{"host":"h"}}` 时 JVM 回
+ * `{"modbus":{"host":"h","port":null,"unitId":null,"baseAddress":null},"s7":null}`
+ * （`GET /iot/device-event/page` 的 `device.config`），上一版只回
+ * `{"modbus":{"host":"h"},"s7":null}` —— 三个子键静默消失，前端
+ * `config.modbus.port ?? 502` 会拿到默认值而不是「没配」。
+ *
+ * `iot-device` 包的 `normalizeDeviceConfig()` 用的是同一个函数
+ * （那边叫 `scalarText`），两份实现必须同形。
  */
 function deviceConfigOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
   const parsed = jsonOf(value)
@@ -465,15 +495,15 @@ function deviceConfigOf(value: unknown): Readonly<Record<string, unknown>> | und
   const s7 = child('s7')
   return {
     modbus: modbus === undefined ? null : {
-      host: text(modbus.host) ?? null,
-      port: text(modbus.port),
-      unitId: text(modbus.unitId),
-      baseAddress: text(modbus.baseAddress),
+      host: nullableText(modbus.host),
+      port: nullableText(modbus.port),
+      unitId: nullableText(modbus.unitId),
+      baseAddress: nullableText(modbus.baseAddress),
     },
     s7: s7 === undefined ? null : {
-      ip: text(s7.ip) ?? null,
-      port: text(s7.port),
-      plcType: text(s7.plcType) ?? null,
+      ip: nullableText(s7.ip),
+      port: nullableText(s7.port),
+      plcType: nullableText(s7.plcType),
     },
   }
 }

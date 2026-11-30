@@ -41,6 +41,7 @@ import type { Db, PageOrder, TableFilter } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { grmContractSource, LowcodeContractResolver } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
+import { SIMPLE_LIST_SEMANTICS } from '../model/contract-spec.ts'
 import { scopeFiltersOf, type Conditions, filtersOf } from '../model/contract-conditions.ts'
 import { contractFiltersOf } from '../model/contract-filters.ts'
 import type { Row } from '../model/contract-rows.ts'
@@ -56,6 +57,16 @@ export interface ContractPage {
 
 /** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
 const NO_LIMIT = 2147483647
+
+/**
+ * 通用兜底排序：`id DESC`。
+ *
+ * 两处用它：`ordersOf()` 在契约**没有** `defaultOrders` 时的兜底，以及
+ * `listByCondition()` —— 后者**恒**用它，与契约无关（判据见那段注释）。
+ * 抽成常量而不是两处各写一遍字面量：`list-by-condition` 漏掉这一条时
+ * 症状只有「行序变了」，读代码看不出来。
+ */
+const ID_DESC: readonly PageOrder[] = [{ property: 'id', direction: 'desc' }]
 
 /**
  * `pageSize` 的三个「不限」取值。
@@ -150,16 +161,65 @@ export class ContractReadService {
     return { list: await this.viewsOf(spec, page.rows, tenantId), total: page.total }
   }
 
-  /** 六个 `SIMPLE_LIST` 别名：**没有 ORDER BY**（实测，见文件头）。 */
+  /**
+   * 六个 `SIMPLE_LIST` 别名：**没有 ORDER BY**（实测，见文件头）。
+   *
+   * **例外**：{@link SIMPLE_LIST_SEMANTICS} 点名的模型走手写实现，行集与排序都不同
+   * —— 那一支**不读** `conditions`（手写实现不读请求参数）也不走通用的「无
+   * `ORDER BY`」。
+   */
   async simpleList(
     spec: ContractCrudSpec,
     conditions: Conditions,
     tenantId: number | null,
   ): Promise<readonly Record<string, unknown>[]> {
+    const semantics = SIMPLE_LIST_SEMANTICS[spec.modelCode]
+    if (semantics !== undefined) {
+      return await this.handWrittenSimpleList(spec, semantics, tenantId)
+    }
     const rows = await this.rows(
       spec,
       [...filtersOf(spec, conditions), ...scopeFiltersOf(spec, tenantId)],
       undefined,
+      NO_LIMIT,
+      0,
+    )
+    return this.viewsOf(spec, rows, tenantId)
+  }
+
+  /**
+   * `SIMPLE_LIST_SEMANTICS` 那一支：`?k=v` 全部忽略、条件写死、按 `id ASC`。
+   *
+   * 判据来自 JVM 的字节码（`MailApplicationServiceImpl.findEnabledTemplates`
+   * 的全部逻辑就是 `templateService.page(1, -1, mapOf("status" to 1)).list.reversed()`），
+   * 三件事一一对应：
+   *
+   * | JVM | 这里 |
+   * | --- | --- |
+   * | `page(1, -1, …)` | `pageSize = -1` → 全量，不分页 |
+   * | `mapOf("status" to 1)` | 一条写死的等值条件 |
+   * | `.list.reversed()` | `page` 的 `id DESC` **逆序** → `id ASC` |
+   *
+   * 排序写成显式的 `id ASC` 而不是「取回来再 `reverse()`」：`page` 的 `id DESC`
+   * 来自 `ordersOf(spec)`（契约没 `defaultOrders` 时的兜底），把「逆序它」当实现
+   * 会让这条端点悄悄依赖另一个兜底常量 —— 而那正是 #1 里
+   * `listByCondition` 出过的那类错。
+   *
+   * 逻辑删除 / 租户照旧叠加（`scopeFiltersOf`）：`system_mail_template` 两者都没有，
+   * 那两条恒为空，写在这里是为了「换了表也不会漏」。
+   */
+  private async handWrittenSimpleList(
+    spec: ContractCrudSpec,
+    semantics: { readonly property: string; readonly equals: number },
+    tenantId: number | null,
+  ): Promise<readonly Record<string, unknown>[]> {
+    const rows = await this.rows(
+      spec,
+      [
+        { kind: 'equals', property: semantics.property, value: semantics.equals },
+        ...scopeFiltersOf(spec, tenantId),
+      ],
+      [{ property: 'id', direction: 'asc' }],
       NO_LIMIT,
       0,
     )
@@ -186,9 +246,28 @@ export class ContractReadService {
   /**
    * `POST <base>/list-by-condition`：请求体直接是「属性 → 值」。
    *
-   * 排序**恒**是契约 `defaultOrders`（空则 `id DESC`）—— 与 `page` 共用
-   * {@link ordersOf}，因为实测两者一致（`iotDeviceData` 是 `uploadTime DESC`，
-   * 其余是 `id DESC`）。六个别名那一族才没有排序。
+   * 排序**恒**是 `id DESC`，**不读**契约 `defaultOrders` —— 这一条是实测推翻的。
+   *
+   * ## 为什么 `page` 与它不同源
+   *
+   * `iotDeviceData` 是全库唯一带 `defaultOrders` 的模型（`uploadTime DESC`），
+   * 于是它成了唯一能把两条通道分开的探针。真库（`wt_user_probe`，4 行、
+   * `uploadTime` 依次 2026 / 2025 / 2022 / 2020）实测：
+   *
+   * ```
+   * GET  /iot/device-data/page?pageNo=1&pageSize=10
+   *        → 0101(2026) 0402(2025) 0403(2022) 0401(2020)      ← uploadTime DESC
+   * POST /iot/device-data/list-by-condition   {}
+   *        → 0403 0402 0401 0101                                ← id DESC
+   * ```
+   *
+   * 也就是说 JVM 的 `listByCondition` 不是 `page` 的另一半入口，它走通用
+   * `PersistentCrudOperations.listByCondition`，那里只有一个写死的 `id DESC`；
+   * `defaultOrders` 只喂 `fetchPage`。上一版把两者当成同一套排序，症状是
+   * **这一条端点的行序与首行都错**，而单看形状（键集、`total`）完全正常 ——
+   * 正是「对拍形状」抓不到、必须比 `id` 序列的那一类缺陷。
+   *
+   * 六个别名那一族仍然**没有** `ORDER BY`（见 {@link simpleList}），三族三套判据。
    */
   async listByCondition(
     spec: ContractCrudSpec,
@@ -198,7 +277,7 @@ export class ContractReadService {
     const rows = await this.rows(
       spec,
       [...contractFiltersOf(spec, condition), ...scopeFiltersOf(spec, tenantId)],
-      ordersOf(spec),
+      ID_DESC,
       NO_LIMIT,
       0,
     )
@@ -256,7 +335,7 @@ export class ContractReadService {
  */
 export function ordersOf(spec: ContractCrudSpec): readonly PageOrder[] {
   if (spec.defaultOrders.length === 0) {
-    return [{ property: 'id', direction: 'desc' }]
+    return ID_DESC
   }
   return spec.defaultOrders.map((order) => ({
     property: order.propertyName,

@@ -420,6 +420,43 @@ export const EXTRA_ENDPOINTS: Readonly<Record<string, readonly string[]>> = {
   mailTemplate: ['GET /simple-list'],
 }
 
+/**
+ * 六个 `SIMPLE_LIST` 别名里，**行集被手写实现覆盖**的那几个。
+ *
+ * ## 为什么「端点存在」和「端点回什么」是两张表
+ *
+ * {@link EXTRA_ENDPOINTS} 只回答「这条路径在 JVM 上存不存在」。它不回答「回哪些行」——
+ * 而 `GET /system/mail-template/simple-list` 恰好两者都不是通用实现：
+ *
+ * ```kotlin
+ * // MailApplicationServiceImpl.findEnabledTemplates（jar 里反编译出来的全部逻辑）
+ * templateService.page(1, (-1) as Int, mapOf("status" to 1)).list.reversed()
+ * ```
+ *
+ * 也就是说它是**带条件的一次 page 再逆序**，而通用 `simpleList` 是「无条件、无
+ * `ORDER BY`、原序」。两者在真库（`wt_user_probe`，6 行：`13/14/15` +
+ * 三个雪花号，其中 `13` / `14` / `2127192423956959232` 是 `status = 0`）上的差别：
+ *
+ * ```
+ * GET /system/mail-template/simple-list      → 3 行，id ASC：[15, …666048, …551616]
+ * 通用 simpleList（上一版）                    → 6 行，含三行 status=0，且顺序不定
+ * ```
+ *
+ * 查询参数同样被忽略（实测 `?code=c` / `?status=0` / `?pageNo=2&pageSize=1` 都回
+ * 同一份 3 行）—— 手写实现根本不读 `call.request`，所以这里也不读 `Conditions`。
+ *
+ * ## 判据只收「常量状态」这一位
+ *
+ * `findEnabledTemplates` 的条件是写死的 `status = 1`，没有第二个变量。把它抽象成
+ * 「一条可配置的查询」会让人以为别的模型也能这么配 —— 而别的模型没有手写实现。
+ * 所以表里只有「按哪一列、等于哪个值」，排序恒 `id ASC`（`page` 的 `id DESC`
+ * 再 `reversed()`）。
+ */
+export const SIMPLE_LIST_SEMANTICS: Readonly<Record<string, { readonly property: string; readonly equals: number }>> = {
+  // `MailApplicationServiceImpl.findEnabledTemplates`：`status = 1` 的行，按 id 升序。
+  mailTemplate: { property: 'status', equals: 1 },
+}
+
 export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   // `iot-assembly` 的 `IngestionRoutes` 已经注册了这四条（`defineBindingRoutes`）。
   iotDriverBinding: ['/page', '/create', '/update', '/delete'],

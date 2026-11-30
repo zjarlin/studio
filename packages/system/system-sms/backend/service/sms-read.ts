@@ -592,8 +592,13 @@ export class SmsReadService {
           .map((row) => templateViewOf(row, labels, channels))
       }
       case 'smsLog': {
+        // `COMMON_STATUS_DICT` 不是给日志本行用的（日志没有 `status`），而是给
+        // 两个**嵌套**形状用的：`channel.status_dictText`、`template.status_dictText`、
+        // `template.channel.status_dictText`。少查这一个字典不会报错、不会缺行，
+        // 只会让这三处在响应里静默少一个键 —— 252 实测 JVM 三处都是 `"关闭"`
+        // （`/system/sms-log/page?pageSize=2`）。
         const labels = await this.labelsOf([
-          RECEIVE_STATUS_DICT, SEND_STATUS_DICT, TEMPLATE_TYPE_DICT,
+          COMMON_STATUS_DICT, RECEIVE_STATUS_DICT, SEND_STATUS_DICT, TEMPLATE_TYPE_DICT,
         ])
         const templates = await this.relatedTemplates(rows.map((row) => row.templateId))
         // 槽位的渠道 = 日志自己的 `channel_id` ∪ 模板的 `channel_id`。一条 `oneOf`

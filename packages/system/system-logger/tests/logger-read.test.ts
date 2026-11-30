@@ -224,6 +224,38 @@ describe('fetchPaths：user.* 内联', () => {
     expect(user).toHaveProperty('password')
   })
 
+  test('内联的行恰好 10 个标量键，`updater` / `creator` 是关联不是列', async () => {
+    // 252 实测 `GET /infra/api-error-log/page?pageSize=1` 的 `user`：
+    //   id, createTime, updateTime, nickname, password, sex, status,
+    //   tenantId, userType, username
+    // `updater` / `creator` 在 `SystemAuditable` 上是 `@ManyToOne` 关联，不在
+    // Jimmer `allScalarFields()` 里 —— 所以这一行就算 `creator_id` / `updater_id`
+    // 都非空，响应里也没有这两个键。这里把三列都写成非空来当对照组：
+    // 一旦有人把「列清单」当成「内联清单」，`creator` / `updater` 就会冒出来。
+    const { db, read } = await harness()
+    await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
+    await db
+      .connection()
+      .query(`UPDATE system_users SET sex = '0', creator = 1, updater = 1 WHERE id = 9`)
+    await insertApiAccessLogs(db, [
+      { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 9 },
+    ])
+    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    const user = row.user as Record<string, unknown>
+    expect(Object.keys(user)).toEqual([
+      'id',
+      'createTime',
+      'updateTime',
+      'nickname',
+      'password',
+      'sex',
+      'status',
+      'tenantId',
+      'userType',
+      'username',
+    ])
+  })
+
   test('userId 为空时不内联（键不出现，不是 null）', async () => {
     const { db, read } = await harness()
     await insertApiAccessLogs(db, [{ id: 1, applicationName: 'catalog-app', resultCode: 0 }])

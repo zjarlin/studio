@@ -28,8 +28,9 @@
  * | `CONTRACT:mailApplication` | `INTERNAL` | ✗ |
  *
  * 同一批里的 `findEnabledTemplates`（`GET /system/mail-template/simple-list`）**不注册** ——
- * 它已经有手写实现（`system-contract-crud` 的 `EXTRA_ENDPOINTS`），再注册一次会在
- * 装配期撞端点，`routeAppsOf()` 直接抛。
+ * 它已经有手写实现（`system-contract-crud` 的 `EXTRA_ENDPOINTS` 注册端点、
+ * `SIMPLE_LIST_SEMANTICS` 给行集与排序），再注册一次会在装配期撞端点，
+ * `routeAppsOf()` 直接抛。
  */
 import { registerContractOperation } from '@zjarlin/system-api/backend'
 import { createTestMailLog } from './service/mail-send.ts'

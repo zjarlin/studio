@@ -169,6 +169,52 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     expect(await labelOf('100')).toBe('开启')
   })
 
+  test('字典里查不到的状态：status_dictText **整键消失**（不是空串）', async () => {
+    // 252 实测：`status = 7` / `9` 的部门行在 `get` / `page` / `simple-list` /
+    // `tree` / `breadcrumb` 五个形状里**都没有** `status_dictText` 这个键。
+    // 写成 `?? ''` 会让这些行多出一个 `"status_dictText": ""` —— 前端
+    // `v-if="row.status_dictText"` 的两条分支会走错（「查到了但文案为空」≠「不存在」）。
+    const { db, read } = await harness()
+    // 把 113 的 status 改成字典里没有的值（`common_status` 只有 0 / 1）。
+    await query(db, `UPDATE system_dept SET status = 9 WHERE id = 113`)
+
+    const simple = (await read.findSimpleList()).find((row) => row.id === '113') as DeptView
+    expect('status_dictText' in (simple as object)).toBe(false)
+    // 对照组：同一行仍带 `status`，说明消失的只是翻译那一位。
+    expect(simple.status).toBe(9)
+
+    const page = await read.findPage(1, 20)
+    const paged = page.list.find((row) => row.id === '113') as DeptView
+    expect('status_dictText' in (paged as object)).toBe(false)
+
+    const one = (await read.findOne('113')) as DeptView
+    expect('status_dictText' in (one as object)).toBe(false)
+
+    // `tree` / `breadcrumb` 走另一条搬运路径（`withDeptChildren`），也要同判据。
+    const flatten = (nodes: readonly DeptTreeNode[]): DeptTreeNode[] =>
+      nodes.flatMap((node) => [node, ...flatten(node.children)])
+    const treeNode = flatten(await read.findTree(null)).find((node) => node.id === '113')
+    expect(treeNode).toBeDefined()
+    expect('status_dictText' in (treeNode as object)).toBe(false)
+
+    const crumb = await read.findBreadcrumb('113')
+    const crumbNode = crumb.nodes.find((node) => node.id === '113')
+    expect(crumbNode).toBeDefined()
+    expect('status_dictText' in (crumbNode as object)).toBe(false)
+  })
+
+  test('personInCharge 里的 status_dictText 同一条判据：查不到就整键消失', async () => {
+    // 负责人的形状是「`SystemUser` 全标量减 `password` + 字典翻译」，判据与部门行一致。
+    const { db, read } = await harness()
+    await query(db, `UPDATE system_users SET status = 9 WHERE id = 1`)
+    const rows = await read.findSimpleList()
+    const node = rows.find((row) => row.id === '103') as DeptView
+    expect(node.personInCharge).toBeDefined()
+    expect('status_dictText' in (node.personInCharge as object)).toBe(false)
+    // 部门行自己的翻译还在（它俩各查各的 status，不是同一个值）。
+    expect(node.status_dictText).toBe('开启')
+  })
+
   test('租户过滤生效，且不影响其它租户的行', async () => {
     const { db, read } = await harness()
     await query(db, 
