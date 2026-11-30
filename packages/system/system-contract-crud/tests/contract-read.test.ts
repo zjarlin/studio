@@ -102,6 +102,9 @@ const ID = {
   alertConfigNoEdges: '1810000000000000060',
   /** 挂了 3 条场景规则边（存在 / `deleted=1` / 别的租户）的告警配置。 */
   alertConfigSceneEdges: '1810000000000000061',
+  /** 物模型主表两行：`*Spec` 是**强类型 DTO 槽位**（见 `DTO_NORMALIZERS` 那条用例）。 */
+  thingModelSparse: '1820000000000000030',
+  thingModelNoisy: '1820000000000000031',
 } as const
 
 /** 关联目标行（`iot_device` / `system_users` / …）的 id。 */
@@ -205,6 +208,26 @@ async function seed(): Promise<void> {
   // 插行时必须显式给 0 —— 这正是 `contract-spec.test.ts` 里那条默认值用例的另一面。
   await insert('iotProtocol', {
     id: ID.protocolSparse, createTime: T, deleted: 0, protocolType: 1, builtin: false,
+  })
+  // 物模型的四个 `*Spec` 是**强类型 DTO 槽位**（与自由 JSON 不同）：
+  //   protocolSpec  库里只给 `s7.byteOffset`，响应必须把另外三个子键补 `null`
+  //                 （JVM 逐个实测：`/iot/thing-model/get?id=962000005011`）
+  //   serviceSpec   DTO 只有 `value`
+  //   eventSpec / propertySpec  DTO 没有可序列化字段 ⇒ 列非空就出空对象
+  // 第二行专测「未知键丢」与「空对象列也算非空」两件事。
+  await insertAssociation(ASSOCIATION_MODELS.iotThingModel, {
+    id: ID.thingModelSparse, createTime: T, updateTime: T, deleted: 0,
+    accessMode: 'READ_ONLY', dataType: 'FLOAT', identifier: 'Voltage', name: '电压',
+    type: '1', unit: 'V', protocolSpec: '{"s7":{"byteOffset":0}}',
+    propertySpec: '{}',
+  })
+  await insertAssociation(ASSOCIATION_MODELS.iotThingModel, {
+    id: ID.thingModelNoisy, createTime: T, updateTime: T, deleted: 0,
+    accessMode: 'READ_ONLY', dataType: 'FLOAT', identifier: 'Voltage2', name: '电压2',
+    type: '1', unit: 'V',
+    protocolSpec: '{"s7":{"area":"DB","extra":1,"bitOffset":4,"areaNumber":2,"byteOffset":3},"top":5,"modbus":{"zzz":9,"offset":1}}',
+    serviceSpec: '{"a":1}',
+    eventSpec: '{}',
   })
   await insert('iotAlertConfig', {
     id: ID.alertConfig, createTime: T, updateTime: T, updater: '1', creator: '1',
@@ -702,6 +725,46 @@ describe('id 视图与 null 的两种处置', () => {
     expect(row.pushRecipientIds).toEqual([])
     expect(row.pushRecipients).toEqual([])
     expect(Object.keys(row)).toContain('pushRecipientIds')
+  })
+
+  test('强类型 DTO 槽位：子键缺席补 null、未知键丢（`protocolSpec` 一族）', async () => {
+    // 契约里 `protocolSpec` 的类型是 `object`，`cellOf()` 照它走就会**原样透传**；
+    // 而 JVM 上这一列是强类型 DTO，Jackson 序列化时子键**恒全出**（缺席补 `null`）、
+    // 未知键丢掉。两者对同一个 `jsonb` 列给出不同形状：
+    //
+    //   库里 {"s7":{"byteOffset":0}}
+    //   JVM  {"modbus":null,"s7":{"area":null,"areaNumber":null,"byteOffset":0,"bitOffset":null}}
+    //   透传 {"s7":{"byteOffset":0}}                     ← 差 3 个子键 + 1 个顶层键
+    //
+    // 这在前端不是审美问题：`row.protocolSpec.s7.bitOffset` 从 `undefined` 变 `null`，
+    // `?? null` 与直接取会走到不同分支。
+    const sparse = rowOrFail(
+      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelSparse, 2002),
+      'iotThingModel(sparse)',
+    )
+    expect(sparse.protocolSpec).toEqual({
+      modbus: null,
+      s7: { area: null, areaNumber: null, byteOffset: 0, bitOffset: null },
+    })
+    // `propertySpec` 的 DTO 没有可序列化字段 ⇒ 恒空对象。库里存的就是空对象，
+    // 它**算非空**（所以键要在），判据不能用「键数为 0」。
+    expect(sparse.propertySpec).toEqual({})
+    // 这一行没给 `serviceSpec` / `eventSpec`，两键都缺席（列是 NULL）。
+    expect(Object.keys(sparse)).not.toContain('serviceSpec')
+    expect(Object.keys(sparse)).not.toContain('eventSpec')
+
+    const noisy = rowOrFail(
+      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelNoisy, 2002),
+      'iotThingModel(noisy)',
+    )
+    // 顶层未知键 `top` 丢、`modbus` 里的未知键 `zzz` 丢、`s7` 里的 `extra` 丢。
+    expect(noisy.protocolSpec).toEqual({
+      modbus: { offset: 1 },
+      s7: { area: 'DB', areaNumber: 2, byteOffset: 3, bitOffset: 4 },
+    })
+    // `serviceSpec` 只留 `value`（库里 `{"a":1}` → `{"value":null}`）。
+    expect(noisy.serviceSpec).toEqual({ value: null })
+    expect(noisy.eventSpec).toEqual({})
   })
 
   test('有列的 id 视图给 null 时**键仍在**（值 `null`），普通标量才缺席', async () => {

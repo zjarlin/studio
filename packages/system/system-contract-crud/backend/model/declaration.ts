@@ -595,10 +595,37 @@ export function categoryViewOf(row: Row): Record<string, unknown> {
  * protocolSpec?, eventSpec?, serviceSpec?, propertySpec?`（实测两处：`device-command-log`
  * 与 `thing-binding`）。
  *
- * `protocolSpec` **原样透传**（不解析、不归一）：JVM 那边它是强类型 DTO，写坏 JSON
- * 会让 `/page` 直接 500。TS 侧透传原文是**有意偏离**（台账已记）—— 复刻一个
- * 「坏数据让整页 500」的行为没有收益，而前端的读法（按需取 `modbus` / `s7`）
- * 在两种形状上都成立。
+ * ## 四个 `*Spec` 各有各的归一，不能「统一处理」
+ *
+ * 以前这里是**原样透传**（`jsonOf`），理由是「JVM 那边写坏 JSON 会让整页 500，
+ * 复刻它没收益」。那个理由只覆盖了**坏数据**那一半，漏了**好数据**这一半：
+ *
+ * | 库里 | JVM 响应 | 原样透传 |
+ * | --- | --- | --- |
+ * | `{"s7":{"byteOffset":0}}` | `{"modbus":null,"s7":{"area":null,"areaNumber":null,"byteOffset":0,"bitOffset":null}}` | `{"s7":{"byteOffset":0}}` ← **差三个键** |
+ * | `{"modbus":{"offset":1},"s7":{...},"top":5}` | 只留 `modbus`/`s7`，`s7` 四键 | 连 `top` 一起带出 ← **多一个键** |
+ *
+ * 那三个键在前端不是「多出来的噪音」：`row.protocolSpec.s7.bitOffset` 从
+ * `undefined` 变 `null`，而代码里 `?? null` 与直接读的行为不同。所以这一格
+ * 必须照 JVM 归一。
+ *
+ * JVM 的四条判据（逐个实测，`/iot/thing-model/get?id=` 三次）：
+ *
+ * | 列 | 响应 |
+ * | --- | --- |
+ * | `protocolSpec` | `{modbus, s7}` 两键**恒在**（缺席 = `null`）；`modbus` 只留 `offset`、`s7` 只留四键，未知键丢 |
+ * | `serviceSpec` | 只留 `value`（缺席 = `null`） |
+ * | `eventSpec` / `propertySpec` | DTO 没有可序列化字段 → 恒 `{}`（列非空时出键） |
+ *
+ * 与 `grm-asset-read.ts` 的 `thingModelViewOf()` 是**同一份判据的两处实现**
+ * （那一处服务 `iot-device` 手写的 `/iot/thing-model/*`，这一处服务 runtime CRUD
+ * 的 `/iot/thing-model/page`）。照抄而不 import，理由见文件头。
+ *
+ * ## 仍然保留的一处有意偏离
+ *
+ * 写坏的 JSON（比如 `{"modbus": 1}`，`1` 不是对象）在 JVM 上让**整页 500**；
+ * 这里按「该子对象缺席」处理成 `{"modbus":null,"s7":null}`。复刻 500 没有收益，
+ * 台账已记。
  */
 export function thingModelViewOf(row: Row): Record<string, unknown> {
   return {
@@ -612,11 +639,59 @@ export function thingModelViewOf(row: Row): Record<string, unknown> {
     ...present('name', text(row.name)),
     ...present('type', text(row.type)),
     ...present('unit', text(row.unit)),
-    ...present('protocolSpec', jsonOf(row.protocolSpec)),
-    ...present('eventSpec', jsonOf(row.eventSpec)),
-    ...present('serviceSpec', jsonOf(row.serviceSpec)),
-    ...present('propertySpec', jsonOf(row.propertySpec)),
+    ...present('protocolSpec', thingProtocolSpecOf(row.protocolSpec)),
+    // 两份 DTO 一个可序列化字段都没有，所以列非空就出 `{}`、列空就不出键。
+    ...(isBlankJsonColumn(row.eventSpec) ? {} : { eventSpec: {} }),
+    ...present('serviceSpec', thingServiceSpecOf(row.serviceSpec)),
+    ...(isBlankJsonColumn(row.propertySpec) ? {} : { propertySpec: {} }),
   }
+}
+
+/**
+ * `protocolSpec` 归一：`{modbus, s7}` 两键**恒在**（缺席 = `null`），未知键丢。
+ *
+ * `modbus` 只有 `offset`、`s7` 只有 `area` / `areaNumber` / `byteOffset` /
+ * `bitOffset`；**子对象内部的键也恒在**（缺席 = `null`）。后者是原样透传时
+ * 漏掉的那一半：库里 `{"s7":{"byteOffset":0}}` 少三个键，JVM 会补成 `null`。
+ */
+function thingProtocolSpecOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  const parsed = jsonOf(value)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  const source = parsed as Row
+  const child = (name: string): Row | undefined => {
+    const item = source[name]
+    return item !== null && typeof item === 'object' && !Array.isArray(item) ? item as Row : undefined
+  }
+  const modbus = child('modbus')
+  const s7 = child('s7')
+  return {
+    modbus: modbus === undefined ? null : { offset: numberOf(modbus.offset) ?? null },
+    s7: s7 === undefined ? null : {
+      area: text(s7.area) ?? null,
+      areaNumber: numberOf(s7.areaNumber) ?? null,
+      byteOffset: numberOf(s7.byteOffset) ?? null,
+      bitOffset: numberOf(s7.bitOffset) ?? null,
+    },
+  }
+}
+
+/** `serviceSpec` 归一：DTO 只有一个 `value`，其余丢掉。 */
+function thingServiceSpecOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  const parsed = jsonOf(value)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  return { value: (parsed as Row).value ?? null }
+}
+
+/**
+ * 这一列是否「没有 JSON 值」（`null` / 空串 / 字面量 `"null"`）。
+ *
+ * `eventSpec` 与 `propertySpec` 的响应恒空对象，但**列非空**才出键。关键在于
+ * 库里存**空对象**的那一列算**非空**：实测 `property_spec` 就是 `{}`，
+ * JVM 回 `"propertySpec":{}`。所以判据只能是「`jsonOf()` 拿不到值」，
+ * 不能是「键数为 0」—— 后者会把这半张表的那两个键凭空删掉。
+ */
+function isBlankJsonColumn(value: unknown): boolean {
+  return jsonOf(value) === undefined
 }
 
 /**

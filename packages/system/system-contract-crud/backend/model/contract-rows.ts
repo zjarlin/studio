@@ -232,6 +232,127 @@ export function writeKeyOrderOf(spec: ContractCrudSpec): readonly string[] {
  *    在此之前这里只有**无列**那一支给 `null`，有列的 id 视图走 `cellOf()` 拿回
  *    `ABSENT` ⇒ 键缺席。症状是前端 `'accountId' in row` 为假 —— 与 JVM 不同形。
  */
+/**
+ * **强类型 DTO 槽位**的响应归一：模型 + 属性 → 一个纯函数。
+ *
+ * ## 为什么需要这一层
+ *
+ * `cellOf()` 的分派判据是**契约类型**（`integer` / `string` / `object` …）。
+ * 但契约里 `protocolSpec` 这类属性的类型是 `object`，而 JVM 上它是**强类型 DTO**：
+ * DTO 的子键在 Jackson 序列化时**恒全出**（缺席补 `null`），未知键被 Jackson 丢掉。
+ * 两者对同一个 `jsonb` 列给出**不同形状**：
+ *
+ * | 库里 | JVM | 契约类型分派（修复前） |
+ * | --- | --- | --- |
+ * | `{"s7":{"byteOffset":0}}` | `{"modbus":null,"s7":{"area":null,"areaNumber":null,"byteOffset":0,"bitOffset":null}}` | `{"s7":{"byteOffset":0}}` |
+ * | `{"modbus":{"offset":1,"zzz":9},"top":5}` | `{"modbus":{"offset":1},"s7":null}` | 原样，连 `top` / `zzz` 一起 |
+ *
+ * 这不是「多几个键」的审美问题：`row.protocolSpec.s7.bitOffset` 从 `undefined`
+ * 变 `null`，前端的 `?? null` 与直接取会走到不同分支。
+ *
+ * ## 为什么按「模型 + 属性」而不是按「契约类型」
+ *
+ * 同一张表里可能既有 DTO 槽位（`protocolSpec`）又有真的自由 JSON（`config`）。
+ * 按类型分派会把后者也归一，那是**改数据**而不是**对齐协议**。
+ * 这张表因此逐条手写、逐条实测 —— 与 `KEY_ORDER` 同一个性质。
+ */
+const DTO_NORMALIZERS: Readonly<Record<string, Readonly<Record<string, (value: unknown) => unknown>>>> = {
+  /**
+   * `iot_thing_model` 的四个 `*Spec`。
+   *
+   * 四个 DTO 形状各不相同（见 `declaration.ts` 的 `thingModelViewOf` 注释）：
+   * `protocolSpec` 是 `{modbus, s7}` 两键恒在且子键也恒在；`serviceSpec` 只有
+   * `value`；`eventSpec` / `propertySpec` 一个可序列化字段都没有，因此**列非空
+   * 就出空对象**（库里 `property_spec` 存的就是空对象，JVM 回 `"propertySpec":{}`）。
+   */
+  iotThingModel: {
+    protocolSpec: thingProtocolSpecOf,
+    serviceSpec: thingServiceSpecOf,
+    eventSpec: emptyDtoOf,
+    propertySpec: emptyDtoOf,
+  },
+}
+
+/**
+ * `protocolSpec` 归一（`IotThingModelProtocolSpec`）。
+ *
+ * `modbus` 只有 `offset`、`s7` 只有 `area` / `areaNumber` / `byteOffset` /
+ * `bitOffset`；未知键丢，子键缺席补 `null`，两个子对象本身缺席补 `null`。
+ *
+ * 非对象值（实测库里有一行 `{"modbus": 1}`）→ 该子对象按缺席处理，即 `null`。
+ * JVM 上这一行让**整页 500**（Jackson 转不了 `IotThingProtocolSpec`）；这里按
+ * 「值坏 → 该位缺席」处理，是台账里已记的**有意偏离**。
+ */
+function thingProtocolSpecOf(value: unknown): unknown {
+  const source = asJsonObject(value)
+  if (source === undefined) return ABSENT
+  const modbus = asJsonObject(source['modbus'])
+  const s7 = asJsonObject(source['s7'])
+  return {
+    modbus: modbus === undefined ? null : { offset: numberOf(modbus['offset']) ?? null },
+    s7: s7 === undefined ? null : {
+      area: textOrNull(s7['area']),
+      areaNumber: numberOf(s7['areaNumber']) ?? null,
+      byteOffset: numberOf(s7['byteOffset']) ?? null,
+      bitOffset: numberOf(s7['bitOffset']) ?? null,
+    },
+  }
+}
+
+/** `serviceSpec` 归一（`IotThingModelServiceSpec`）：DTO 只有 `value`，其余丢掉。 */
+function thingServiceSpecOf(value: unknown): unknown {
+  const source = asJsonObject(value)
+  if (source === undefined) return ABSENT
+  return { value: source['value'] ?? null }
+}
+
+/**
+ * 没有可序列化字段的 DTO：列非空 → 空对象，列空 → 键缺席。
+ *
+ * 库里存**空对象**的那一列**算非空**（实测 `property_spec` 就是那样，JVM 回
+ * `"propertySpec":{}`），所以不能用「键数为 0」判空。
+ */
+function emptyDtoOf(value: unknown): unknown {
+  return asJsonObject(value) === undefined ? ABSENT : {}
+}
+
+/** JSON 列 → 对象（`jsonb` 驱动已解析；SQLite 交原文，就地解析）。 */
+function asJsonObject(value: unknown): Row | undefined {
+  if (value === null || value === undefined) return undefined
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || trimmed === 'null') return undefined
+    try {
+      parsed = JSON.parse(trimmed)
+    } catch {
+      return undefined
+    }
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  return parsed as Row
+}
+
+/** 数字（`numeric` 交字符串、`int` 交 number，两种都收）；判不出来给 `undefined`。 */
+function numberOf(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined
+  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/** 非空文本；`null` / 非标量 → `null`（DTO 的 `String?` 槽位）。 */
+function textOrNull(value: unknown): string | null {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return null
+}
+
+/** `DTO_NORMALIZERS` 的分派；没有登记就原样返回。 */
+function normalizeCellOf(modelCode: string, property: string, value: unknown): unknown {
+  const normalizer = DTO_NORMALIZERS[modelCode]?.[property]
+  return normalizer === undefined ? value : normalizer(value)
+}
+
 export function rowOf(
   spec: ContractCrudSpec,
   row: Row,
@@ -255,7 +376,11 @@ export function rowOf(
       assign(out, name, property.type === 'array' ? [] : null)
       continue
     }
-    const value = cellOf(property, spec.columnTypes.get(name) ?? '', row[name])
+    const cell = cellOf(property, spec.columnTypes.get(name) ?? '', row[name])
+    // DTO 归一：`cellOf` 只按契约类型分派（int64 / boolean / object …），
+    // 它不知道「这个模型的这一列在 JVM 上是强类型 DTO、要补全子键」。
+    // 那张表见 `DTO_NORMALIZERS`。
+    const value = cell === ABSENT ? cell : normalizeCellOf(spec.modelCode, name, cell)
     // 有列的 id 视图给 `null` 时**键仍在**（见本节第 3 条）：`cellOf()` 对 `null`
     // 回 `ABSENT` 哨兵，那是「普通标量缺席」的语义，而 id 视图的语义是「外键为空，
     // 但这一位在协议里」。`array` 类型给 `[]`（Jimmer 的非空集合 DTO 同形）。
