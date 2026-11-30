@@ -408,8 +408,22 @@ export class GrmAssetReadService {
     )
   }
 
+  /**
+   * `GET …/product/get?id=`
+   *
+   * `id` **必须显式拼成条件**，不能靠 `productFilters({ id: [id] })`：那个函数只认
+   * `PRODUCT_QUERY_FIELDS` 里登记的参数（`name` / `categoryId` / `model`），`id`
+   * 不在其中 —— 传进去会被**静默丢弃**，于是这条读退化成「该租户的第一行」。
+   * 症状与真实缺陷都很难看：`?id=2126779607663988736` 回的是
+   * `2126533990593286144`（`id desc` 的末行），HTTP 200、`code: 0`，前端只会觉得
+   * 「点详情打开的是别的产品」。
+   */
   async productGet(id: string, tenantId: number | null = null): Promise<ProductView | null> {
-    const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters({ id: [id] }, tenantId))
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'id', value: id },
+      ...productFilters({}, tenantId),
+    ]
+    const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, filters)
     return (await decorateProducts(this.db, rows, tenantId))[0] ?? null
   }
 
@@ -460,8 +474,13 @@ export class GrmAssetReadService {
     )
   }
 
+  /** `GET …/device/get?id=` —— `id` 为什么要显式拼，见 `productGet()` 的注释。 */
   async deviceGet(id: string, tenantId: number | null = null): Promise<DeviceView | null> {
-    const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters({ id: [id] }, tenantId))
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'id', value: id },
+      ...(await this.deviceFilters({}, tenantId)),
+    ]
+    const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, filters)
     return (await decorateDevices(this.db, rows, tenantId))[0] ?? null
   }
 
@@ -858,7 +877,7 @@ async function decorateDevices(
   const [mappings, areas, productLinks, things, protocols, thingModelLinks, protocolLinks] = await Promise.all([
     db.selects<Row>(MAPPING, ['deviceId', 'categoryId']).whereIn('deviceId', ids),
     // `system_area` 没有 `deleted` 列（表上只有 updater/creator），只按 id 取。
-    loadByIds<Row>(db, AREA, AREA_PROPERTIES, areaIds),
+    loadByIds<Row>(db, AREA, AREA_PROPERTIES, areaIds, [], 'descriptor'),
     db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId']).whereIn('deviceId', ids),
     loadByLinks(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES, [NOT_DELETED]),
     loadByLinks(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES, [NOT_DELETED]),
@@ -1060,16 +1079,39 @@ function relationViewOf(row: Row): GraphRelationView {
  * 关联对象在图里退化成 **id 字符串**（`page` / `get` 里同名字段是完整对象）——
  * 同一份实体两种形状，这是最容易写错的一处。
  */
+/**
+ * graph 节点的一行 → 响应。
+ *
+ * **不能直接照搬 `list()` 交回的原始值**：那一步只做了「`bigint` → 字符串」。
+ * 实测 182 上节点键序与类型与 `page` 那侧一致 —— 时分秒用 `"YYYY-MM-DD HH:mm:ss"`、
+ * `numeric` / `double` 是数字、JSON 列探过再出、空串照出 —— 所以这里按列类型
+ * 归一，规则与 `productViewOf` / `deviceViewOf` 用的是同一批工具函数。
+ *
+ * ## 逐列的判据从哪来
+ *
+ * | 列 | 归一 | 理由 |
+ * | --- | --- | --- |
+ * | `createTime` / `updateTime` / `activeTime` / `onlineTime` / `offlineTime` | {@link dateTimeText} | PG 交回 `Date`（`timestamptz`）或字符串（`varchar`），JVM 恒为定长文本 |
+ * | `installDate` | {@link legacyDateText} | `date` 列 → `"YYYY-MM-DD"` |
+ * | `latitude` / `longitude` / `ratedCurrent` / `topologyLimitCurrent` | {@link numberOf} | PG `numeric` / `double` 交回字符串或数字，JVM 是 JSON 数字 |
+ * | `config` / `displayConfig` | `normalizeDeviceConfig` / `normalizeDisplayConfig` | 未知键要不要留、子对象键序，见那两个函数 |
+ * | `keepaliveTime` / `status` / `authType` / `dataFormat` / `netType` / `state` / `sort` / `deleted` / `type` | {@link optionalInt} | `int` 列 |
+ * | `id` / `tenantId` / 各类 `*Id` | 字符串 | `bigint`（雪花号，19 位不丢精度） |
+ *
+ * `deleted` 是**唯一一个「值为 0 也要出」**的整型列（其它整型列 `0` 也出，这里特别
+ * 提是因为它容易被当成「已删除就不要」而误删键）。
+ */
 function graphNodeOf(row: Row, kind: AssetKindName): Readonly<Record<string, unknown>> {
-  const isProductCategory = kind === 'product-category'
-  const isCategory = isProductCategory || kind === 'device-category'
+  const isCategory = kind === 'product-category' || kind === 'device-category'
   const node: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(row)) {
     // 设备分类表没有 `sort` 列，但 `list()` 的投影里也没有它 —— 不用刻意跳过；
     // 这一句只为「万一投影变了」兜住形状。
     if (key === 'sort' && kind === 'device-category') continue
-    if (value === null || value === undefined) continue
-    node[key] = typeof value === 'bigint' ? String(value) : value
+    const normalized = graphScalarOf(key, value, kind)
+    // `null` / `undefined` / 空白 JSON 一律**不出键**（JVM 的 DTO 序列化非空字段）
+    if (normalized === undefined) continue
+    node[key] = normalized
   }
   if (isCategory) return node
   const categoryId = optionalText(row.categoryId)
@@ -1087,6 +1129,56 @@ function graphNodeOf(row: Row, kind: AssetKindName): Readonly<Record<string, unk
     node.areaId = areaId ?? null
   }
   return node
+}
+
+/**
+ * graph 节点里一列的归一；`undefined` 表示「这个键不该出现」。
+ *
+ * `kind` 参与判断，因为**同名列在两张表里是不同类型**：
+ *
+ * | 列 | `iot_product` | `iot_device` |
+ * | --- | --- | --- |
+ * | `config` | `text`（可能根本不是 JSON：`cfg` / `c` / `{"x":1}` / `{}`） | `jsonb`（DTO 形状） |
+ * | `displayConfig` | 没有这一列 | `jsonb` |
+ *
+ * 产品侧照**原文**透传（实测 `{"a":1}` 原样出、`cfg` 也原样出，都不补默认键），
+ * 设备侧才走 `normalizeDeviceConfig()` / `normalizeDisplayConfig()`。
+ * 把两者合成一条「都归一」会让产品的 `config: "cfg"` 变成键缺席 —— 少一个键不报错。
+ */
+function graphScalarOf(key: string, value: unknown, kind: AssetKindName): unknown {
+  if (value === null || value === undefined) return undefined
+  switch (key) {
+    case 'createTime':
+    case 'updateTime':
+    case 'activeTime':
+    case 'onlineTime':
+    case 'offlineTime':
+      return dateTimeText(value)
+    case 'installDate':
+      return legacyDateText(value)
+    case 'latitude':
+    case 'longitude':
+    case 'ratedCurrent':
+    case 'topologyLimitCurrent':
+      return numberOf(value)
+    case 'config':
+      // 见上面那张表：产品是 `text` 原文透传，设备是 `jsonb` 走 DTO 归一。
+      return kind === 'product' ? value : normalizeDeviceConfig(value)
+    case 'displayConfig':
+      return normalizeDisplayConfig(value)
+    case 'keepaliveTime':
+    case 'status':
+    case 'authType':
+    case 'dataFormat':
+    case 'netType':
+    case 'state':
+    case 'sort':
+    case 'deleted':
+    case 'type':
+      return optionalInt(value)
+    default:
+      return typeof value === 'bigint' ? String(value) : value
+  }
 }
 
 // ------------------------------------------------------------------ 归一
@@ -1310,9 +1402,26 @@ function graphTableOf(kind: AssetKindName): {
   }
 }
 
-/** 节点顺序：产品 / 产品分类 `sort asc, id asc`；设备 / 设备分类 `id asc`。 */
+/**
+ * 节点顺序：**只有产品分类**是 `sort asc, id asc`，其余三组都是 `id asc`。
+ *
+ * 这个函数早先把 `product` 也算进 `sort` 那一支 —— 而 `iot_product` **没有
+ * `sort` 列**（`PRODUCT_PROPERTIES` 里也没有）。`queries().list()` 会对未知属性
+ * 拼出一个空排序项，于是 `@ts-grm/sql` 在渲染 `ORDER BY` 时抛
+ * `undefined is not an object (evaluating 'order.expression.accept')`，
+ * `GET /iot/product/graph` 与 `/iot/product/tree` 直接 500。
+ *
+ * 182 实测四组的节点序：
+ *
+ * | 组 | 顺序 | 证据 |
+ * | --- | --- | --- |
+ * | 产品 | `id asc` | 148 个节点全序递增（`123456789` 起） |
+ * | 设备 | `id asc` | 106 个节点全序递增（`999000000777` 起） |
+ * | 产品分类 | `sort asc, id asc` | 首 8 个 `sort` = 1,2,2,3,4,5,5,6 |
+ * | 设备分类 | `id asc` | 20 个节点全序递增（`1`、`2`、…） |
+ */
 function nodeOrdersOf(kind: AssetKindName): readonly QueryOrder[] {
-  return kind === 'product' || kind === 'product-category'
+  return kind === 'product-category'
     ? [{ property: 'sort', direction: 'asc' }, { property: 'id', direction: 'asc' }]
     : ID_ASC
 }
@@ -1333,15 +1442,34 @@ function resolveGraphVersion(relations: readonly Row[], requested: number | unde
 
 // ------------------------------------------------------------------ 取数工具
 
-/** 按 id 批量取行（`in (…)`；空集合不发语句）。 */
+/**
+ * 按 id 批量取行（`in (…)`；空集合不发语句）。
+ *
+ * `via` 决定走哪条端口，两者**不能混**：
+ *
+ * | | `queries()` | `selects()` |
+ * | --- | --- | --- |
+ * | 认什么 | `entities.ts` 里 `defineEntity()` 的**静态模型** | `registerDescriptors()` 登记的**描述符** |
+ * | 典型 | `IotProduct` / `IotDevice` / `IotProtocol` | `IotAreaView` / `*Link` / `*LinkView` |
+ *
+ * 传错不会「差不多能跑」：`queries('IotAreaView')` 当场抛
+ * `没有名为 "IotAreaView" 的模型`，但只在 `ids` 非空时才抛 —— 于是
+ * 「`device.area_id` 全是 NULL 的探针库」上一路绿，真库上一有设备填了地区就整页 500。
+ */
 async function loadByIds<RowT>(
   db: Db,
   model: string,
   properties: readonly string[],
   ids: readonly string[],
   extra: readonly FieldFilter[] = [],
+  via: 'model' | 'descriptor' = 'model',
 ): Promise<readonly RowT[]> {
   if (ids.length === 0) return []
+  if (via === 'descriptor') {
+    // 描述符端口只收一个等值 / `in` 条件，没有 `filters` 数组；`extra` 的两种
+    // 用法（`deleted` / 租户）在描述符表上都不需要 —— 那些表没有这两列。
+    return db.selects<RowT>(model, properties).whereIn('id', ids)
+  }
   return db.queries<RowT>(model, properties).list({
     filters: [{ kind: 'oneOf', property: 'id', value: ids }, ...extra],
   })
@@ -1431,37 +1559,49 @@ async function loadDevicesOfProducts(
   const result = new Map<string, DeviceBriefView[]>()
   if (productIds.length === 0) return result
   /**
-   * 查询方向必须**按目标方**（`product_id`）过滤，不能按源方（`device_id`）：
+   * 两次查询，顺序取**第二次**（设备表）的：
    *
-   * 视图 `iot_device_product_link` 是 `base_node_relation` 上的一段 JOIN。按
-   * `product_id in (…)` 走的是「扫 `base_node_relation` 的 `PRODUCT` 边再逐条
-   * 回查节点」，交回的是边的物理序；而按 `device_id in (…)` 会命中
-   * `iot_node_source_type_source_id_key` 索引，交回的是**索引序**
-   * （实测 `999000000777` 被排到第一位）。
+   * 1. 先在关联视图上按目标方 `product_id in (…)` 取边 —— 这一步只负责「哪些设备
+   *    属于这个产品」；
+   * 2. 再用这批 `device_id in (…)` 读设备表 —— `deviceIds` / `devices` 的元素顺序
+   *    就是这一步的行序。
    *
-   * JVM 的 `@OneToMany` 是按外键（`product_id`）查的，`deviceIds` / `devices`
-   * 的顺序也就跟着走边表物理序。查询方向写反不会少行，只会让顺序不同 ——
-   * 这类分叉最容易在「元素个数对、内容也对」的假绿里藏住。
+   * ## 为什么不能直接用第一步的行序
+   *
+   * 关联视图是 `base_node_relation` 上的一段 JOIN，行序取决于执行计划：`IN` 列表
+   * 短时走 `Seq Scan`（物理序），列表长时走 `iot_node_source_type_source_id_key`
+   * 索引（索引序）—— 同一份数据、不同页大小，元素顺序会**变**。
+   *
+   * 182 上的实测钉住了 JVM 的口径：给「产品1」的三台设备按各种方式改顺序
+   * （边的 `create_time` / `sort` / `slot` / `id`、`iot_node.id`），`deviceIds`
+   * 一个字都不动；只有设备表本身的物理序与它一致。Jimmer 的 `@OneToMany`
+   * 先查 `iot_device`（`id in (…)` 不带 `order by`），关联边只用来做归属判定。
+   *
+   * 照抄成「先读设备表、再按它过滤」还有第二个收益：`deviceAssociationFilters()`
+   * 的 `deleted` / 租户口径作用在同一个 `in (…)` 上，被过滤掉的设备不会留下
+   * 「边有、行没有」的空位。
    */
   const links = await db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId'])
     .whereIn('productId', productIds)
+  const linkOfDevice = new Map<string, string[]>()
+  for (const link of links) {
+    const deviceId = String(link.deviceId)
+    linkOfDevice.set(deviceId, [...(linkOfDevice.get(deviceId) ?? []), String(link.productId)])
+  }
+  const deviceIds = [...linkOfDevice.keys()]
   const devices = await loadByIds<DeviceRow>(
     db,
     DEVICE,
     DEVICE_PROPERTIES,
-    distinctText(links.map((link) => link.deviceId)),
+    deviceIds,
     deviceAssociationFilters(tenantId),
   )
-  /**
-   * 顺序跟着 `links` 的行序（= JVM `@OneToMany` 的关联行序），不是设备表的返回序。
-   * `links` 的方向为什么必须是 `product_id in (…)`，见上面那段。
-   */
-  const briefById = new Map(devices.map((row) => [String(row.id), deviceBriefViewOf(row)]))
-  for (const link of links) {
-    const productId = String(link.productId)
-    const brief = briefById.get(String(link.deviceId))
-    if (brief === undefined) continue
-    result.set(productId, [...(result.get(productId) ?? []), brief])
+  // 元素顺序 = 设备表的返回序（见上面那段）；`linkOfDevice` 只做归属映射。
+  for (const row of devices) {
+    const brief = deviceBriefViewOf(row)
+    for (const productId of linkOfDevice.get(String(row.id)) ?? []) {
+      result.set(productId, [...(result.get(productId) ?? []), brief])
+    }
   }
   return result
 }
