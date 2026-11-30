@@ -16,18 +16,71 @@ const LONG_MIN = -9223372036854775808n
 const LONG_MAX = 9223372036854775807n
 
 /**
+ * Ktor 委托参数失败时的**原始**异常消息。
+ *
+ * 与 HTTP 响应的中文文案是**两套**：响应走平台的 `ValidationException` 翻译表，
+ * 而 `progress.fail(uploadId, totalBytes, uploadedBytes, e.message)` 存的是
+ * `e.message` —— 也就是 Ktor 自己的英文原文。实测（`/infra/file/upload-progress`
+ * 查回来）三条：
+ *
+ * ```text
+ * 键缺失        Request parameter name is missing
+ * 重复键        Request parameter name couldn't be parsed/converted to String
+ * 布尔重复键    Request parameter keepOriginalName couldn't be parsed/converted to Boolean
+ * ```
+ *
+ * 前端按这一列做断言就会看到英文 —— 所以不能拿中文文案去凑，必须原样复刻。
+ */
+export type ParameterValueType = 'String' | 'Long' | 'Boolean'
+
+export function missingParameterMessage(name: string): string {
+  return `Request parameter ${name} is missing`
+}
+
+export function unconvertibleParameterMessage(name: string, type: ParameterValueType): string {
+  return `Request parameter ${name} couldn't be parsed/converted to ${type}`
+}
+
+/**
+ * 挂一条「Kotlin 原始消息」到 platformError 上。
+ *
+ * 只用于写进度记录（`progress.fail` 的第四个参数），**不影响** HTTP 响应 ——
+ * 响应仍然用中文文案。取名 `legacyParameterMessage` 而不是塞进 `message`：
+ * 后者会改变 `instanceof Error` 的 `message`，而路由层的信封读的就是它。
+ */
+function withLegacyMessage(error: Error, legacy: string): Error {
+  return Object.assign(error, { legacyParameterMessage: legacy })
+}
+
+/** 取 {@link withLegacyMessage} 挂上的那条消息；没有就用 `message` 兜底。 */
+export function legacyParameterMessageOf(error: unknown): string | null {
+  if (!(error instanceof Error)) return null
+  const legacy = (error as Error & { legacyParameterMessage?: unknown }).legacyParameterMessage
+  return typeof legacy === 'string' ? legacy : error.message
+}
+
+/**
  * 读一个「委托参数」：没有就是 `null`，重复键是 400。
  *
  * 判据与 `system-api` 的 `legacySingleParameter` 逐字相同（Ktor 的委托参数对重复键
  * 抛 `ParameterConversionException` → `请求参数 <name> 格式错误`）。这里不 import 它
  * 而是重写一遍，是为了让本文件对入参的**成对约定**（`?name=` 空串合法、键缺失才
  * 400）能在一处读完；真正的文案仍取自 `platformError('validation', …)` 的同一条翻译。
+ *
+ * `type` 只用于拼那条**原始**消息（`String` / `Long` / `Boolean`），中文文案里不出现它。
  */
-function singleValueOf(query: URLSearchParams, name: string): string | null {
+function singleValueOf(
+  query: URLSearchParams,
+  name: string,
+  type: ParameterValueType = 'String',
+): string | null {
   const values = query.getAll(name)
   if (values.length === 0) return null
   if (values.length > 1) {
-    throw platformError('validation', `请求参数 ${name} 格式错误`)
+    throw withLegacyMessage(
+      platformError('validation', `请求参数 ${name} 格式错误`),
+      unconvertibleParameterMessage(name, type),
+    )
   }
   return values[0] ?? null
 }
@@ -50,9 +103,27 @@ function singleValueOf(query: URLSearchParams, name: string): string | null {
 export function requiredTextOf(query: URLSearchParams, name: string): string {
   const value = singleValueOf(query, name)
   if (value === null) {
-    throw platformError('validation', `请求参数 ${name} 不能为空`)
+    throw withLegacyMessage(
+      platformError('validation', `请求参数 ${name} 不能为空`),
+      missingParameterMessage(name),
+    )
   }
   return value
+}
+
+/**
+ * 必填的布尔查询参数（`?keepOriginalName=`）。
+ *
+ * 与 {@link lenientBooleanOf} 的区别只在**失败**时：Ktor 的 `Boolean` 委托转换
+ * 对重复键抛 `Request parameter … couldn't be parsed/converted to Boolean`
+ * （实测原文就是 `Boolean`，不是 `String`），所以原始消息要按布尔拼。
+ *
+ * 值本身仍走 `lenientBooleanOf` 的**宽松**判据（只认 `"true"`）—— 那是另一条
+ * 实测结论（`?keepOriginalName=maybe` 在 JVM 上是正常上传），两条不矛盾：
+ * 「值不合法」不抛，只有「键重复」抛。
+ */
+export function requiredBooleanOf(query: URLSearchParams, name: string): boolean {
+  return lenientBooleanOf(singleValueOf(query, name, 'Boolean'))
 }
 
 /** 可选文本查询参数：键缺失是 `null`，空串原样返回，重复键仍是 400。 */
@@ -78,13 +149,26 @@ export function optionalTextOf(query: URLSearchParams, name: string): string | n
  * 「文件太大」变成「参数格式错误」，前端按文案分支的地方就误导用户去改参数格式。
  */
 export function requiredLongOf(query: URLSearchParams, name: string): bigint {
-  const value = requiredTextOf(query, name)
+  // 重复键在 `singleValueOf` 里就抛了，且已经挂上 `Long` 的原始消息。
+  const value = singleValueOf(query, name, 'Long')
+  if (value === null) {
+    throw withLegacyMessage(
+      platformError('validation', `请求参数 ${name} 不能为空`),
+      missingParameterMessage(name),
+    )
+  }
   if (!INTEGER_PATTERN.test(value)) {
-    throw platformError('validation', `请求参数 ${name} 格式错误`)
+    throw withLegacyMessage(
+      platformError('validation', `请求参数 ${name} 格式错误`),
+      unconvertibleParameterMessage(name, 'Long'),
+    )
   }
   const parsed = BigInt(value)
   if (parsed < LONG_MIN || parsed > LONG_MAX) {
-    throw platformError('validation', `请求参数 ${name} 格式错误`)
+    throw withLegacyMessage(
+      platformError('validation', `请求参数 ${name} 格式错误`),
+      unconvertibleParameterMessage(name, 'Long'),
+    )
   }
   return parsed
 }

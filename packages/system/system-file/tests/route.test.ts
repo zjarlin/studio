@@ -653,11 +653,17 @@ describe('上传四条', () => {
 })
 
 describe('`/upload-stream-with-id` 的查询串', () => {
-  /** 一条参数齐全的流上传；`query` 由调用方覆盖单条。 */
+  /**
+   * 一条参数齐全的流上传；`query` 由调用方覆盖单条。
+   *
+   * 第三个参数是**额外**的头（覆盖/追加），第四个是显式 `content-length`。不给就按
+   * 体长发 —— 少了这个头 `B2` 整条跳过（`chunked` 形状），那是另一组用例的事。
+   */
   async function streamOf(
     query: string,
     body: Uint8Array = encoder.encode('hello'),
     headers: Record<string, string> = {},
+    contentLength: string | null = String(body.byteLength),
   ): Promise<{ readonly app: RouteApp; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
     const { app, service } = appOf()
     return {
@@ -665,7 +671,11 @@ describe('`/upload-stream-with-id` 的查询串', () => {
       service,
       run: call(app, '/infra/file/upload-stream-with-id', {
         method: 'POST',
-        headers: { 'content-type': 'application/octet-stream', ...headers },
+        headers: {
+          'content-type': 'application/octet-stream',
+          ...(contentLength === null ? {} : { 'content-length': contentLength }),
+          ...headers,
+        },
         body,
         query,
       }),
@@ -733,6 +743,294 @@ describe('`/upload-stream-with-id` 的查询串', () => {
       fileId: '7',
       errorMessage: null,
     })
+  })
+})
+
+/**
+ * 十四步的**次序**本身。
+ *
+ * 这一组是「组合报文」的快照：每条用例都在制造**两个**同时成立的错误，断言的是
+ * 「哪一个先被报出来」。单条参数的文案上面已经覆盖，这里抓的是次序 —— 次序错了
+ * 上面那些用例**一条都不会红**（每个字段单独看都对）。
+ *
+ * 全部 68 条来自 JVM `48095` 的实测（`?size` / 体长 / `chunked` 三维度），
+ * 逐条依据见 `backend/route.ts` 的 `receiveStreamUpload()` 文件头那张表。
+ */
+describe('`/upload-stream-with-id` 的十四步次序', () => {
+  /** 跑一条流上传并回「`code|msg`」，与服务层的记录实现解耦。 */
+  async function outcomeOf(
+    query: string,
+    options: {
+      readonly body?: Uint8Array
+      readonly contentLength?: string | null
+    } = {},
+  ): Promise<string> {
+    const { app } = appOf()
+    const body = options.body ?? encoder.encode('hello')
+    const headers: Record<string, string> = { 'content-type': 'application/octet-stream' }
+    // `null` 表示**不发**这个头（JVM 上等价于 `transfer-encoding: chunked`：没有定长）。
+    // `new Request` 不会自己补，所以这两条路径在 Bun 上是可区分的（实测）。
+    if (options.contentLength !== null) {
+      headers['content-length'] = options.contentLength ?? String(body.byteLength)
+    }
+    try {
+      const payload = await call(app, '/infra/file/upload-stream-with-id', {
+        method: 'POST', headers, body, query,
+      }) as { readonly id?: string }
+      return payload.id === undefined ? 'PLAIN' : 'OK'
+    } catch (error) {
+      return String((error as Error).message)
+    }
+  }
+
+  test('`A1` 永远第一：`size` 缺失/格式错压住后面所有参数', async () => {
+    // 六个参数全错也只报 `size`。
+    expect(await outcomeOf('')).toBe('请求参数 size 不能为空')
+    expect(await outcomeOf('name=a&uploadId=x&type=y&directory=z')).toBe('请求参数 size 不能为空')
+    expect(await outcomeOf('size=abc&uploadId=x&uploadId=y')).toBe('请求参数 size 格式错误')
+    expect(await outcomeOf('size=5&size=6')).toBe('请求参数 size 格式错误')
+    expect(await outcomeOf('size=999999999999999999999')).toBe('请求参数 size 格式错误')
+    expect(await outcomeOf('size=10.5')).toBe('请求参数 size 格式错误')
+  })
+
+  test('`B1a` 压住 `B2`：判的是查询串的 `size`，与体长无关', async () => {
+    // 体长 10、`size=0`：不是「体长不一致」，是「内容不能为空」。
+    expect(await outcomeOf('size=0')).toBe('文件内容不能为空')
+    expect(await outcomeOf('size=0', { body: encoder.encode('') })).toBe('文件内容不能为空')
+    // 同理 `size` 越界也压住 `B2`。
+    expect(await outcomeOf('size=2147483648')).toBe('文件大小不能超过 2147483647 字节')
+    expect(await outcomeOf('size=3000000000&uploadId=x&name=a')).toBe('文件大小不能超过 2147483647 字节')
+    // 空体 + 越界：仍然是 `B1a` 赢（`B1b` 只判「等于 0」，越界不归它）。
+    expect(await outcomeOf('size=-1', { body: encoder.encode('') })).toBe('文件内容不能为空')
+  })
+
+  test('`B2` 压住 `A2`/`A3`：`content-length` 不等时请求在这一步就断了', async () => {
+    // 同一个 `uploadId` 重复键：只在体长对上时才轮到 `A2`。
+    expect(await outcomeOf('size=5&uploadId=x&uploadId=y&name=a'))
+      .toBe('请求参数 uploadId 格式错误')
+    expect(await outcomeOf('size=7&uploadId=x&uploadId=y&name=a', { body: encoder.encode('hello') }))
+      .toBe('文件大小与请求体长度不一致')
+    // `A3` 的重复键同样被 `B2` 压住。
+    expect(await outcomeOf('size=7&uploadId=x&name=a&name=b', { body: encoder.encode('hello') }))
+      .toBe('文件大小与请求体长度不一致')
+    // `B3`（`uploadId` 空串）也被压住。
+    expect(await outcomeOf('size=7&uploadId=&name=a', { body: encoder.encode('hello') }))
+      .toBe('文件大小与请求体长度不一致')
+    // 但体长对上时 `B3` 反而**早于** `A3`：`uploadId` 空串报服务层文案，不看 `name`。
+    expect(await outcomeOf('size=5&uploadId=&name=a')).toBe('uploadId 不能为空')
+    expect(await outcomeOf('size=5&uploadId=&name=a&name=b')).toBe('uploadId 不能为空')
+    // `A2` 也早于 `A3`：`uploadId` 重复键 + `name` 全缺，报的是 `uploadId`。
+    // （把 `name` 的读取提到 `uploadId` 之前，这一条会变成 `请求参数 name 不能为空`。）
+    expect(await outcomeOf('size=5&uploadId=x&uploadId=y')).toBe('请求参数 uploadId 格式错误')
+    expect(await outcomeOf('size=5')).toBe('请求参数 uploadId 不能为空')
+  })
+
+  test('`B2` 在没有 `content-length` 时整条跳过（`chunked` 那条路）', async () => {
+    // 同一句 query：有定长 → `B2` 报；无定长 → 落到 `A2`。
+    expect(await outcomeOf('size=5&uploadId=x&uploadId=y&name=a'))
+      .toBe('请求参数 uploadId 格式错误')
+    expect(await outcomeOf('size=5&uploadId=x&uploadId=y&name=a', { contentLength: null }))
+      .toBe('请求参数 uploadId 格式错误')
+    // `size` 与实到不等、又没定长头：跳过 `B2`，报 `B4`。
+    expect(await outcomeOf('size=10&uploadId=x&name=a', { contentLength: null }))
+      .toBe('文件大小与实际内容不一致')
+    // 有定长但要求 5、实到 5：两边都过。
+    expect(await outcomeOf('size=5&uploadId=x&name=a')).toBe('OK')
+  })
+
+  test('`A3` 压住 `A4`，`A4` 压住 `B1b`（空体的那条特例）', async () => {
+    expect(await outcomeOf('size=5&uploadId=x&name=a&name=b&type=x&type=y'))
+      .toBe('请求参数 name 格式错误')
+    // 空体 + `type` 重复键：`A4` 赢 `B1b` —— 这是整个次序里最反直觉的一条。
+    expect(await outcomeOf('size=1&uploadId=x&name=a&type=x&type=y', { body: encoder.encode('') }))
+      .toBe('请求参数 type 格式错误')
+    // 但 `A3` 仍然压住 `B1b`（空体也一样）。
+    expect(await outcomeOf('size=1&uploadId=x&name=a&name=b', { body: encoder.encode('') }))
+      .toBe('请求参数 name 格式错误')
+    // 空体本身：`B1b` 的文案。
+    expect(await outcomeOf('size=5&uploadId=x&name=a', { body: encoder.encode('') }))
+      .toBe('文件内容不能为空')
+  })
+
+  test('`B4` 夹在 `A4` 与 `A5`/`A6` 之间', async () => {
+    const five = encoder.encode('hello')
+    const seven = encoder.encode('1234567')
+    // 体长对不上 → `B4` 赢 `A5`/`A6`。
+    expect(await outcomeOf('size=10&uploadId=x&name=a&directory=d&directory=e', { contentLength: null }))
+      .toBe('文件大小与实际内容不一致')
+    expect(await outcomeOf('size=10&uploadId=x&name=a&keepOriginalName=1&keepOriginalName=2', { contentLength: null }))
+      .toBe('文件大小与实际内容不一致')
+    // 体长对上 → `A5`/`A6` 赢（`B4` 已经过了）。
+    expect(await outcomeOf('size=7&uploadId=x&name=a&directory=d&directory=e', { body: seven, contentLength: null }))
+      .toBe('请求参数 directory 格式错误')
+    expect(await outcomeOf('size=7&uploadId=x&name=a&keepOriginalName=1&keepOriginalName=2', { body: seven, contentLength: null }))
+      .toBe('请求参数 keepOriginalName 格式错误')
+    // `A4` 压住 `B4`。
+    expect(await outcomeOf('size=10&uploadId=x&name=a&type=x&type=y', { body: five, contentLength: null }))
+      .toBe('请求参数 type 格式错误')
+  })
+
+  test('`A5` 压住 `A6`：`directory` 排在 `keepOriginalName` 之前', async () => {
+    expect(await outcomeOf('size=5&uploadId=x&name=a&directory=d&directory=e&keepOriginalName=1&keepOriginalName=2'))
+      .toBe('请求参数 directory 格式错误')
+    // `A4` 压住 `A5`。
+    expect(await outcomeOf('size=5&uploadId=x&name=a&type=x&type=y&directory=d&directory=e'))
+      .toBe('请求参数 type 格式错误')
+  })
+
+  test('空串与缺失的两种语义：`name=` 合法、`uploadId=` 不合法', async () => {
+    // `A3` 的「必填」只要求**键出现**：空串交给下游退化成 uuid。
+    expect(await outcomeOf('size=5&uploadId=x&name=')).toBe('OK')
+    // `B3` 却把空串当非法（去空白后为空）—— 两条判据故意不同。
+    expect(await outcomeOf('size=5&uploadId=&name=')).toBe('uploadId 不能为空')
+    // 纯空白也算空。
+    expect(await outcomeOf('size=5&uploadId=%20&name=a')).toBe('uploadId 不能为空')
+    expect(await outcomeOf('size=5&uploadId=x&name=%20')).toBe('OK')
+  })
+})
+
+/**
+ * 失败路径写进进度记录的东西。
+ *
+ * JVM 每抛一次都写 `status=FAILED` + `errorMessage`，**从 `A3` 起**才写
+ * （`A1`/`B1a`/`B2`/`A2`/`B3` 在 `progress.start()` 之前，查回来是 `WAITING`）。
+ * 不写会让前端轮询永远停在 `WAITING`，把「400 参数错」显示成「正在上传」。
+ */
+describe('`/upload-stream-with-id` 失败时写进度', () => {
+  /**
+   * 跑一条流上传，回 `[响应文案, 进度快照]`。
+   *
+   * `contentLength` **默认**按体长显式发：少了这个头 `B2` 整条跳过，报的会变成
+   * `B4`（这是 `chunked` 那条路，上面「自变量」那组用例专测它）。`null` 表示
+   * 故意不发，用来构造 `chunked` 形状。
+   */
+  async function probeOf(
+    query: string,
+    body: Uint8Array = encoder.encode('hello'),
+    headers: Record<string, string> = {},
+    contentLength: string | null = String(body.byteLength),
+  ): Promise<readonly [string, unknown]> {
+    const progress = progressServiceOf()
+    const app = fileRouteApp(new RecordingFileService(), progress)
+    const uploadId = new URLSearchParams(query).get('uploadId') ?? ''
+    let outcome = 'OK'
+    try {
+      await call(app, '/infra/file/upload-stream-with-id', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/octet-stream',
+          ...(contentLength === null ? {} : { 'content-length': contentLength }),
+          ...headers,
+        },
+        body,
+        query,
+      })
+    } catch (error) {
+      outcome = String((error as Error).message)
+    }
+    // `uploadId` 为空时这条查不回来（`requireUploadId` 自己抛），用 `WAITING` 代替断言。
+    if (uploadId.trim().length === 0) return [outcome, null]
+    return [outcome, await progress.get(uploadId)]
+  }
+
+  test('`B1a`/`B2`/`B3` 的失败**不**写进度（查到 `WAITING`）', async () => {
+    expect(await probeOf('size=0&uploadId=p1&name=a')).toEqual([
+      '文件内容不能为空',
+      expect.objectContaining({ status: 'WAITING', uploadedBytes: '0', totalBytes: '0' }),
+    ])
+    expect(await probeOf('size=7&uploadId=p2&name=a')).toEqual([
+      '文件大小与请求体长度不一致',
+      expect.objectContaining({ status: 'WAITING', uploadedBytes: '0', totalBytes: '0' }),
+    ])
+    // `A2`（`uploadId` 重复键）与 `B3`（`uploadId` 空串）同样不写：也在 `start()` 之前。
+    expect(await probeOf('size=5&uploadId=x&uploadId=y&name=a')).toEqual([
+      '请求参数 uploadId 格式错误',
+      expect.objectContaining({ status: 'WAITING', uploadedBytes: '0', totalBytes: '0' }),
+    ])
+    expect(await probeOf('size=5&uploadId=&name=a')).toEqual([
+      'uploadId 不能为空',
+      // `uploadId` 空串时 `progress.get()` 自己也抛，这里用 `null` 占位。
+      null,
+    ])
+  })
+
+  test('`A3`/`A4` 写 **Kotlin 英文原文**，`uploadedBytes` 是 `0`', async () => {
+    // 这两句是 Ktor 的 `e.message`，不是中文响应文案 —— 进度里存的是它。
+    expect(await probeOf('size=5&uploadId=p3')).toEqual([
+      '请求参数 name 不能为空',
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: 'Request parameter name is missing',
+        uploadedBytes: '0',
+        totalBytes: '5',
+      }),
+    ])
+    expect(await probeOf('size=5&uploadId=p4&name=a&name=b')).toEqual([
+      '请求参数 name 格式错误',
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: "Request parameter name couldn't be parsed/converted to String",
+        uploadedBytes: '0',
+        totalBytes: '5',
+      }),
+    ])
+    expect(await probeOf('size=5&uploadId=p5&name=a&type=x&type=y')).toEqual([
+      '请求参数 type 格式错误',
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: "Request parameter type couldn't be parsed/converted to String",
+        uploadedBytes: '0',
+        totalBytes: '5',
+      }),
+    ])
+  })
+
+  test('`A6` 的原文是 `to Boolean`，不是 `to String`', async () => {
+    expect(await probeOf('size=5&uploadId=p6&name=a&keepOriginalName=1&keepOriginalName=2')).toEqual([
+      '请求参数 keepOriginalName 格式错误',
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: "Request parameter keepOriginalName couldn't be parsed/converted to Boolean",
+        uploadedBytes: '5',
+        totalBytes: '5',
+      }),
+    ])
+  })
+
+  test('`A5`/`B1b`/`B4` 写中文文案，`uploadedBytes` 按实到夹到 `size`', async () => {
+    expect(await probeOf('size=5&uploadId=p7&name=a&directory=d&directory=e')).toEqual([
+      '请求参数 directory 格式错误',
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: "Request parameter directory couldn't be parsed/converted to String",
+        uploadedBytes: '5',
+        totalBytes: '5',
+      }),
+    ])
+    expect(await probeOf('size=5&uploadId=p8&name=a', encoder.encode(''), {}, '0')).toEqual([
+      '文件内容不能为空',
+      expect.objectContaining({
+        status: 'FAILED', errorMessage: '文件内容不能为空', uploadedBytes: '0', totalBytes: '5',
+      }),
+    ])
+    // 实到 5、要求 3，且**不发** `content-length` 让 `B2` 跳过，才能落到 `B4`：
+    // `uploadedBytes` 夹到 `3`（JVM 的 `report()` 夹 `[0, totalBytes]`）。
+    expect(await probeOf('size=3&uploadId=p9&name=a', encoder.encode('hello'), {}, null)).toEqual([
+      '文件大小与实际内容不一致',
+      expect.objectContaining({
+        status: 'FAILED', errorMessage: '文件大小与实际内容不一致', uploadedBytes: '3', totalBytes: '3',
+      }),
+    ])
+  })
+
+  test('成功路径照旧：起一次、成一次', async () => {
+    expect(await probeOf('size=5&uploadId=p10&name=a')).toEqual([
+      'OK',
+      expect.objectContaining({
+        status: 'COMPLETED', uploadedBytes: '5', totalBytes: '5', percent: 100,
+        fileId: '7', errorMessage: null,
+      }),
+    ])
   })
 })
 

@@ -67,8 +67,9 @@ import type {
 } from './contract.ts'
 import {
   addStagedFileBytes,
-  lenientBooleanOf,
+  legacyParameterMessageOf,
   optionalTextOf,
+  requiredBooleanOf,
   requiredLongOf,
   requiredTextOf,
   strictBooleanOf,
@@ -76,7 +77,7 @@ import {
 } from './parameters.ts'
 import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-http/backend'
 import { sha256Hex } from './digest.ts'
-import { isTerminalStatus } from './model/upload-progress.ts'
+import { isTerminalStatus, requireUploadId } from './model/upload-progress.ts'
 import type { FileApplicationService } from './service/file-application.ts'
 import { storedFileResponse } from './service/file-content.ts'
 import type { FileUploadProgressService } from './service/upload-progress.ts'
@@ -360,36 +361,74 @@ function fileUploadOutputOf(file: StoredFileView): FileUploadOutput {
 /**
  * `upload-stream-with-id`：查询串给元数据、请求体是裸字节。
  *
- * ## 六个查询参数，两条严格度不同
+ * ## 十四步，**不是**「先读完参数再统一校验」
  *
- * | 参数 | 缺失 | 空串 |
- * | --- | --- | --- |
- * | `uploadId` | 400 `请求参数 uploadId 不能为空` | 400 `uploadId 不能为空`（服务层文案） |
- * | `name` | 400 `请求参数 name 不能为空` | **合法**（文件名退化成 uuid，`f12.py`） |
- * | `size` | 400 `请求参数 size 不能为空` | 400 `请求参数 size 格式错误` |
- * | `type` / `directory` | `null` | 原样（`resolveContentType` 再判空） |
- * | `keepOriginalName` | `false` | `false`（**宽松**：只认 `"true"`） |
+ * Kotlin 那份实现（`FileUploadSupportKt.receiveStreamUpload`）把六个参数写成
+ * `call.parameters` 上的委托属性 —— **随用随取**；请求体是 `call.receiveChannel()`
+ * 的 `ByteReadChannel`，包进 `ProgressInputStream` 后由 `Files.copy` 逐块抽干。
+ * 于是「读第 k 个参数」与「抽第 k 块字节」在同一个栈上**交错**执行，任何一步抛出
+ * 都会立刻终止后面所有步骤。
  *
- * 最后一行与 multipart 表单字段那条**故意不同**：`?keepOriginalName=maybe` 在 JVM 上
- * 是正常上传（`f12.py`），而表单字段里同一句是 400（`f9.py`）。
+ * 这个次序**猜不出来**。本节是拿 68 条真实报文逐条对拍出来的（JVM `48095`，
+ * `?size` / 体长 / `chunked` 三维度组合）。三条最容易写错的：
  *
- * ## 大小校验三道，次序不能动
+ * ```text
+ * ?size=5&uploadId=x&uploadId=y&name=a    body=5  → 请求参数 uploadId 格式错误
+ * ?size=7&uploadId=x&uploadId=y&name=a    body=5  → 文件大小与请求体长度不一致   ← B2 赢 A2
+ * ?size=1&uploadId=x&name=a&type=x&type=y body=0  → 请求参数 type 格式错误       ← A4 赢 B1b
+ * ```
  *
- * 1. `validateFileContentLength(size)` —— 先判 `<= 0` 与 `> Int.MAX_VALUE`
- *    （`f12.py`：`?size=0` → `文件内容不能为空`；`?size=2147483648` →
- *    `文件大小不能超过 2147483647 字节`）；
- * 2. `Content-Length` 与 `size` 不一致 → `文件大小与请求体长度不一致`
- *    （读的是转发请求上的 `content-length` 头：`platform-http` 对声明了
- *    `rawBody` 的端点**保留**这个头，正是为了这条判据）；
- * 3. 实际字节数与 `size` 不一致 → `文件大小与实际内容不一致`。
+ * 同一个 `uploadId` 重复键，只因 `size` 与 `content-length` 是否相等就换了报错 ——
+ * 因为 `B2` 在**绑定 `name` 之前**就把请求打断了。
  *
- * 三道文案各不相同，前端据此区分「参数填错」与「传输被截断」。
+ * ## 完整次序
  *
- * ## 进度：起、报、成/败各一次
+ * | 步 | 判据 | 文案 | 写进度 |
+ * | --- | --- | --- | --- |
+ * | `A1` | `size` 键缺失 | `请求参数 size 不能为空` | — |
+ * | `A1` | `size` 非 int64 或重复键 | `请求参数 size 格式错误` | — |
+ * | `B1a` | `size <= 0` | `文件内容不能为空` | — |
+ * | `B1a` | `size > Int.MAX_VALUE` | `文件大小不能超过 2147483647 字节` | — |
+ * | `B2` | `content-length` 存在且与 `size` 不等 | `文件大小与请求体长度不一致` | — |
+ * | `A2` | `uploadId` 键缺失 | `请求参数 uploadId 不能为空` | — |
+ * | `A2` | `uploadId` 重复键 | `请求参数 uploadId 格式错误` | — |
+ * | `B3` | `uploadId` 去空白后为空 | `uploadId 不能为空` | — |
+ * | `A3` | `name` 键缺失 / 重复键 | `请求参数 name 不能为空` / `格式错误` | ✔ 键缺失与重复键都写 |
+ * | `A4` | `type` 重复键 | `请求参数 type 格式错误` | ✔ |
+ * | `B1b` | 体长 0 | `文件内容不能为空` | ✔ |
+ * | `B4` | 实到字节数 ≠ `size` | `文件大小与实际内容不一致` | ✔ |
+ * | `A5` | `directory` 重复键 | `请求参数 directory 格式错误` | ✔（`A5`/`A6` 的进度是第 13 步那条） |
+ * | `A6` | `keepOriginalName` 重复键 | `请求参数 keepOriginalName 格式错误` | ✔（同上） |
  *
- * Kotlin 每 256 KiB 报一次（它逐块读流）；本仓的体是 `platform-http` 一次
- * `readRawBytes()` 读出来的整块字节，所以只能按阶段报 —— 见
- * `service/upload-progress.ts` 文件头第三节，已记台账。
+ * ### 五处反直觉的边界，都已实测
+ *
+ * 1. **`B1a` 无条件执行，且早于 `B2`**：`?size=0` 配 `content-length: 10` 报的是
+ *    `文件内容不能为空`，不是体长不一致。`B1a` 判的是**查询串里的 `size`**。
+ * 2. **`B1b` 是另一步，判的是体长**：`?size=5` + 空体报 `文件内容不能为空`，
+ *    而 `?size=9` + 5 字节报 `文件大小与请求体长度不一致`（`B2` 先命中，
+ *    因为 `content-length=5 ≠ 9`）。`B1b` 只在 `A4` **之后**才判 ——
+ *    `?size=1&...&type=x&type=y` + 空体报的是 `type` 格式错误。
+ * 3. **`B2` 只在 `content-length` 头存在时生效**：`transfer-encoding: chunked`
+ *    没有这个头，整条跳过，直接落到 `B4`。所以同一个 query 在 chunked 下报
+ *    `uploadId 格式错误`、在定长下报 `文件大小与请求体长度不一致`。
+ * 4. **`B4` 夹在 `A4` 与 `A5` 之间**：`?size=10&name=a&directory=d&directory=e`
+ *    + chunked 5 字节 → `文件大小与实际内容不一致`（`B4` 赢 `A5`）；
+ *    换成 7 字节体（`size=7`）→ `请求参数 directory 格式错误`（`A5` 赢 `B4`，
+ *    因为 `B4` 过了）。
+ * 5. **`A3` 的进度记录里是英文原文**：`progress.fail()` 存的是 Kotlin 的 `e.message`，
+ *    不是中文响应文案 —— `Request parameter name is missing` /
+ *    `Request parameter name couldn't be parsed/converted to String`。
+ *    见 `parameters.ts` 的 `legacyParameterMessageOf()`。
+ *
+ * ### `B2` 读的是转发请求上的 `content-length` 头
+ *
+ * `platform-http` 对声明了 `rawBody` 的端点**保留**这个头，正是为了这条判据。
+ *
+ * ### 失败写进度，但只在 `A3` 之后
+ *
+ * `A1`/`B1a`/`B2`/`A2`/`B3` 五步的失败在 `progress.start()` 之前，JVM 不写记录
+ * （查回来是 `WAITING`）。从 `A3` 起 JVM 会写 `FAILED` —— 不写会让前端轮询永远停在
+ * `WAITING`，把「400 参数错」显示成「正在上传」。
  */
 async function receiveStreamUpload(
   bytes: Uint8Array,
@@ -399,50 +438,186 @@ async function receiveStreamUpload(
   userId: string | null,
 ): Promise<StoredFileView> {
   const query = searchParamsOf(request)
-  const uploadId = requiredTextOf(query, 'uploadId')
-  const name = requiredTextOf(query, 'name')
+  const bodyLength = bytes.byteLength
+
+  // ── A1 ── `size` 先绑：缺失 / 格式错都在这一句里抛，后面五个参数一个都不读。
   const size = requiredLongOf(query, 'size')
-  const type = optionalTextOf(query, 'type')
-  const directory = optionalTextOf(query, 'directory')
-  const keepOriginalName = lenientBooleanOf(optionalTextOf(query, 'keepOriginalName'))
+
+  // ── B1a ── 判的是**查询串里的** `size`，与体长无关，且早于 B2。
   validateFileContentLength(size)
 
-  const declaredLength = request.headers.get('content-length')
-  if (declaredLength !== null) {
-    const parsedLength = Number(declaredLength)
-    if (Number.isSafeInteger(parsedLength) && parsedLength > 0 && BigInt(parsedLength) !== size) {
-      throw platformError('validation', '文件大小与请求体长度不一致')
-    }
+  // ── B2 ── 有 `content-length` 头才判；chunked 没有这个头，整条跳过。
+  assertDeclaredLengthMatches(declaredContentLengthOf(request), size)
+
+  // ── A2 ──
+  const rawUploadId = requiredTextOf(query, 'uploadId')
+
+  // ── B3 ── 去空白后为空 → 服务层文案（无 `请求参数` 前缀）；`?uploadId=%20` 也走这里。
+  const uploadId = requireUploadId(rawUploadId)
+
+  // `A3` 起的失败要写进度 —— 见文件头「失败写进度，但只在 A3 之后」。
+  // `totalBytes` 在这里就定了：`A1`/`B1a`/`B2` 已经过，`size` 一定是正的 int32。
+  const totalBytes = Number(size)
+
+  // ── A3 ── 空串**合法**（文件名退化成 uuid）；只有键缺失 / 重复键才 400。
+  // 写进进度的是 Kotlin 的**英文原文**（文件头第 5 条），不是中文响应文案 ——
+  // `A3` 是第一步会写进度的，所以它要单独 catch。
+  const name = await progressFailOnError(
+    progress,
+    uploadId,
+    totalBytes,
+    0,
+    () => requiredTextOf(query, 'name'),
+  )
+
+  // ── A4 ── 同上，`type` 的重复键也写英文原文（`to String`）。
+  const type = await progressFailOnError(
+    progress,
+    uploadId,
+    totalBytes,
+    0,
+    () => optionalTextOf(query, 'type'),
+  )
+
+  // ── B1b ── 空体：`A4` 已经过了，这才轮到「内容不能为空」。
+  if (bodyLength === 0) {
+    await progressFailQuietly(progress, uploadId, totalBytes, 0, '文件内容不能为空')
+    throw platformError('validation', '文件内容不能为空')
   }
-  // `Number(size)` 在这里是安全的：`validateFileContentLength()` 已经把它卡在
-  // `Int.MAX_VALUE` 以内，远小于 2^53。
-  await progress.start(uploadId, Number(size))
+
+  // ── B4 ── 夹在 `A4` 与 `A5` 之间。`uploadedBytes` 夹到 `min(实到, size)`：
+  // JVM 的 `ProgressInputStream` 计数被 `report()` 夹进 `[0, totalBytes]`，
+  // 实测 `size=3 body=5` 记的是 `3/3`。
+  if (BigInt(bodyLength) !== size) {
+    await progressFailQuietly(
+      progress,
+      uploadId,
+      totalBytes,
+      Math.min(bodyLength, totalBytes),
+      '文件大小与实际内容不一致',
+    )
+    throw platformError('validation', '文件大小与实际内容不一致')
+  }
+
+  // ── A5 / A6 ── 两个纯元数据参数排在最末：能走到这里说明体已读完、长度也对上了。
+  // 失败写进进度的 `uploadedBytes` 是 `bodyLength`（即 `size`）—— 实测
+  // `?size=7` + 7 字节 + directory 重复键，记录里是 `FAILED 7/7`。
+  const directory = await progressFailOnError(
+    progress,
+    uploadId,
+    totalBytes,
+    bodyLength,
+    () => optionalTextOf(query, 'directory'),
+  )
+  const keepOriginalName = await progressFailOnError(
+    progress,
+    uploadId,
+    totalBytes,
+    bodyLength,
+    () => requiredBooleanOf(query, 'keepOriginalName'),
+  )
+
+  await progress.start(uploadId, totalBytes)
   try {
-    if (BigInt(bytes.byteLength) !== size) {
-      throw platformError('validation', '文件大小与实际内容不一致')
-    }
-    await progress.report(uploadId, Number(size), bytes.byteLength)
+    await progress.report(uploadId, totalBytes, bodyLength)
     const stored = await service.upload({
       name,
       directory,
       contentType: type,
-      contentLength: bytes.byteLength,
+      contentLength: bodyLength,
       contentSha256: await sha256Hex(bytes),
       keepOriginalName,
       publicAccess: true,
       bytes,
       userId,
     })
-    await progress.complete(uploadId, Number(size), stored.id)
+    await progress.complete(uploadId, totalBytes, stored.id)
     return stored
   } catch (error) {
     await progress.fail(
       uploadId,
-      Number(size),
-      bytes.byteLength,
-      error instanceof Error ? error.message : null,
+      totalBytes,
+      bodyLength,
+      legacyParameterMessageOf(error),
     )
     throw error
+  }
+}
+
+/**
+ * 跑一个「会抛 Kotlin 原始消息」的参数读取，抛了就先写进度再原样抛出。
+ *
+ * `uploadedBytes` 由调用方给，因为这个数只由「体读到哪儿了」决定：
+ * `A3`/`A4` 在读体之前 → `0`；`A5`/`A6` 在体读完、长度也对上之后 → `size`。
+ */
+async function progressFailOnError<T>(
+  progress: FileUploadProgressService,
+  uploadId: string,
+  totalBytes: number,
+  uploadedBytes: number,
+  read: () => T,
+): Promise<T> {
+  try {
+    return read()
+  } catch (error) {
+    // `legacyParameterMessageOf()` 取的是挂上来的 Kotlin 原文；没有就用 `message`。
+    await progressFailQuietly(
+      progress,
+      uploadId,
+      totalBytes,
+      uploadedBytes,
+      legacyParameterMessageOf(error) ?? '文件上传失败',
+    )
+    throw error
+  }
+}
+
+/**
+ * 回写一条 `FAILED` 进度，**吞掉**它自己可能抛的错。
+ *
+ * 进度是旁路观测，不是这次请求的结论：写失败不该把「参数校验失败」（400）盖成 500。
+ *
+ * 与主流程 `catch` 里那个 `progress.fail()` 的分工：那一条在 `start()` 之后
+ * （记录已存在），这一条专给 `start()` 之前的失败用（JVM 也要写，见文件头）。
+ */
+async function progressFailQuietly(
+  progress: FileUploadProgressService,
+  uploadId: string,
+  totalBytes: number,
+  uploadedBytes: number,
+  errorMessage: string,
+): Promise<void> {
+  try {
+    await progress.fail(uploadId, totalBytes, uploadedBytes, errorMessage)
+  } catch {
+    // 故意吞掉。
+  }
+}
+
+/**
+ * `content-length` 头，读不出来给 `null`。
+ *
+ * `null`（而不是 `0`）表示「没有这个头」：`transfer-encoding: chunked` 的请求
+ * 就是这种形状，那时 `B2` 整条跳过 —— 拿它当 `0` 会误报体长不一致。
+ */
+function declaredContentLengthOf(request: Request): bigint | null {
+  const raw = request.headers.get('content-length')
+  if (raw === null) return null
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return null
+  return BigInt(parsed)
+}
+
+/**
+ * `B2`：声明的 `content-length` 必须与 `size` 相等。
+ *
+ * 两边都是 `bigint`：`size` 上限是 `Int.MAX_VALUE`，但 `content-length` 是客户端
+ * 给的，可能超出 `2^53`，用 `Number` 比会静默失真。
+ */
+function assertDeclaredLengthMatches(declaredLength: bigint | null, size: bigint): void {
+  if (declaredLength === null) return
+  if (declaredLength !== size) {
+    throw platformError('validation', '文件大小与请求体长度不一致')
   }
 }
 
