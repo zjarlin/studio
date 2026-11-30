@@ -44,13 +44,29 @@ export interface IntrospectionOptions {
    */
   readonly excludeTables?: ReadonlyArray<TablePattern>;
   /**
-   * 被排除的表仍然被别处的**外键**引用的回调。
+   * **跨出管理范围**的外键边，参数顺序 `(持有方, 被指向方)`。
    *
-   * 上游用它做「越界变更」闸：如果某个受管表被改，而它的外键指向一张被排除的表，
-   * 那么改这张受管表就要动那条外键 —— 那是跨管理范围的破坏。
+   * ## 两种方向都要报，因为它们是两件不同的事
    *
-   * 本包保留这个回调而不是直接抛错：是否构成破坏取决于调用方要做什么变更，
-   * introspector 只负责把事实报出来（它不知道 differ 会算出什么）。
+   * | 方向 | 事实 | 危险在于 |
+   * | --- | --- | --- |
+   * | 受管表 M → 被排除表 E | M 的外键依赖一张迁移不管的表 | 改 M 时那条外键要跟着动，而 E 的结构没人保证 |
+   * | 被排除表 E → 受管表 M | E 的外键依赖 M | 改 M（换类型、去掉主键/唯一约束）会让 E 的外键失效，而 E 不在补丁范围内 |
+   *
+   * 上游 `alpha.8` 把这两种情况分散在 `migrator.ts` 的两处（`_diffAgainstDatabase()`
+   * 里两个循环），一处是「拿到 diff 后按 `referencedTable` 查」，一处是「先扫一遍
+   * `actual.tables` 与 `target.tables` 的约束」。本包把它收成一个回调，由规划器
+   * 一次判完 —— introspector 只知道「有哪些边」，不知道 differ 会算出什么变更。
+   *
+   * ## 为什么由 introspector 报而不是自己抛
+   *
+   * 抛出时机决定可用性：`compare()` 承诺**永不抛错**（它是 `--json` 与漂移门禁的入口），
+   * 而「跨范围外键」只是一条结构事实，不是本次算出来的错误。上游在 `_diffAgainstDatabase()`
+   * 里无条件抛，于是同一个库在 `tgm check` 里永远失败 —— 这在本包是退步，所以判定
+   * 推迟到「这条边真的被本次变更碰到」时（见 `planner.ts` 的越界闸）。
+   *
+   * 与上游的差异只有这一处**时机**；「拦不拦」的判据一致：只要边的任一端出现在
+   * 本次变更里就拦。
    */
   readonly onExcludedReference?: (table: string, referencedTable: string) => void;
 }

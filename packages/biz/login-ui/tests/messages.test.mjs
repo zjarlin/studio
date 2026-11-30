@@ -17,6 +17,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.join(here, '..', 'frontend')
 const read = (name) => fs.readFileSync(path.join(frontend, name), 'utf8')
 
+/**
+ * 去掉注释后的源码。
+ *
+ * 断言「有没有某个调用」必须看代码，不看注释 —— 这两个文件里恰好都**用注释讨论**
+ * `registerMessages` 该放哪，正则匹配原文会把注释当成调用，测试永远红。
+ */
+const code = (name) =>
+  read(name)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|\s)\/\/.*$/gm, '$1')
+
 /** 组件源码：桌面与移动端的全部 .vue，加市场条目的 .ts。 */
 const sources = [
   'ImagePicker.vue',
@@ -41,7 +52,9 @@ const sources = [
  * 「文件里有 `login.${` 时，把该文件里出现过的所有后缀拼回前缀」是准确的做法。
  */
 function loginKeysIn(text, declared) {
-  const keys = new Set([...text.matchAll(/'login\.[A-Za-z0-9_.]*'/g)].map((match) => match[0].slice(1, -1)))
+  const keys = new Set(
+    [...text.matchAll(/'login\.[A-Za-z0-9_.]*'/g)].map((match) => match[0].slice(1, -1))
+  )
   if (text.includes('login.${')) {
     for (const key of declared) {
       const suffix = key.slice('login.'.length)
@@ -99,18 +112,29 @@ test('词条在 after-app 注册（早于 final 的 mount），而不是在市�
   const di = read('di.ts')
   // `after-app` 是唯一正确的阶段：`before-app` 时 i18n 端口刚发布（端口在 before-app 建），
   // `final` 时应用已经 `mount()`（登录页首帧已经画完），两头都会让首帧露出键名。
-  assert.match(di, /phase\s*=\s*'after-app'/, 'ld 词条注册必须留在 after-app')
+  assert.match(di, /phase\s*=\s*'after-app'/, '词条注册必须留在 after-app')
   assert.match(di, /registerMessages\(messages\)/, './di 没有把 login.* 并入宿主词表')
   assert.match(di, /@Single\(CompiletimePlugin\)/, './di 里的插件没有登记进组合根')
 
   // 市场条目在 final 阶段才 apply：在这里注册会让首帧的登录页直出键名。
   assert.equal(
-    /registerMessages/.test(read('cordis-plugin.ts')),
+    /registerMessages/.test(code('cordis-plugin.ts')),
     false,
     '市场条目不得注册词条：它比 mount 晚'
   )
 
-  const manifest = JSON.parse(read('package.json'))
+  // `title` 必须是 getter：模块体在 i18n 端口发布前就执行（`virtual:cordis-plugins`
+  // 静态 import 本文件），字段初始化会把键名冻进去，设置抽屉永远显示 `login.tab`。
+  assert.match(
+    code('cordis-plugin.ts'),
+    /get title\(\): string \{\s*return t\('login\.tab'\)/,
+    '页签标题必须写成 getter，字段初始化会在端口就绪前冻成键名'
+  )
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8'))
   assert.equal(manifest.exports['./di'], './frontend/di.ts', '宿主依赖发现器只认 exports["./di"]')
-  assert.ok(manifest.peerDependencies['@zjarlin/cordis-ext'], 'di.ts 用了 cordis-ext，必须声明 peer')
+  assert.ok(
+    manifest.peerDependencies['@zjarlin/cordis-ext'],
+    'di.ts 用了 cordis-ext，必须声明 peer'
+  )
 })

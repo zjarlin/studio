@@ -148,8 +148,17 @@ export class PostgresIntrospector implements Introspector {
       const columns = await query.query(COLUMNS_SQL, scoped);
       const constraints = await query.query(CONSTRAINTS_SQL, scoped);
       const indexes = await query.query(INDEXES_SQL, scoped);
-      // 被排除的表仍然可能被受管表用外键指着 —— 把事实报给调用方，
-      // 由它判断「改这张受管表会不会动到跨范围的外键」（见 IntrospectionOptions）。
+      // 跨出管理范围的外键边有**两个方向**，危险的也是两件不同的事
+      // （见 `IntrospectionOptions.onExcludedReference` 的对照表）。分别取证：
+      //
+      // | 方向 | 从哪里读到 | 为什么不能从同一份结果里取 |
+      // | --- | --- | --- |
+      // | 受管表 M → 被排除表 E | 上面 `constraints.rows`（持有方 M 在 `keptNames` 里，本来就读了） | 不需要额外查询 |
+      // | 被排除表 E → 受管表 M | **必须另查**：`CONSTRAINTS_SQL` 按持有方（`c.relname`）下推范围，E 不在 `keptNames` 里，所以 E 身上的约束一条都没读 |
+      //
+      // 第二行是本包第一版漏掉的：只报了 M→E，于是「别人指着你」这条边完全不可见。
+      // 补查**不拉宽** `CONSTRAINTS_SQL` 的谓词（那会把被排除表的全部约束读进进程，
+      // 与本文件一直坚持的「范围外的表连列都不该读」相悖），只单独取它需要的三列。
       if (narrowed && options.onExcludedReference != null) {
         const keptSet = new Set(keptNames);
         for (const row of constraints.rows) {
@@ -157,6 +166,14 @@ export class PostgresIntrospector implements Introspector {
           if (referenced != null && !keptSet.has(asString(referenced))) {
             options.onExcludedReference(asString(row['table_name']), asString(referenced));
           }
+        }
+        // 反向：持有方在范围外、指向的表在范围内。
+        // 谓词写成「被指向方 ∈ keptNames 且 持有方 ∉ keptNames」，于是**不需要**
+        // 把 glob 翻成 SQL（`excludeTables` 支持 RegExp，翻不过去）—— 判定用的是
+        // 已经算好的精确名单，glob 只在选 `keptNames` 时用了一次。
+        const inbound = await query.query(INBOUND_REFERENCES_SQL, [schemaName, keptNames]);
+        for (const row of inbound.rows) {
+          options.onExcludedReference(asString(row['table_name']), asString(row['referenced_table']));
         }
       }
       const structural = new Set(this._options.structuralTables ?? []);
@@ -307,6 +324,26 @@ where n.nspname = $1
   and ${SCOPE_PREDICATE}
   and con.contype in ('p', 'u', 'f', 'c', 'x')
 order by c.relname, con.conname
+`;
+
+/** 跨边界的入向外键：持有方**在范围外**、被指向方**在范围内**。
+ *
+ * 只在配了 `excludeTables` 时执行（见 `introspect()` 的注释：另一个方向本来就读到了）。
+ * `$2` 是筛选后的精确表名名单；持有方用 `<> all($2)` 取补集，所以不必把 glob 翻成 SQL。
+ */
+const INBOUND_REFERENCES_SQL = `
+select c.relname as table_name, fc.relname as referenced_table
+from pg_constraint con
+join pg_class c on c.oid = con.conrelid
+join pg_namespace n on n.oid = c.relnamespace
+join pg_class fc on fc.oid = con.confrelid
+join pg_namespace fn on fn.oid = fc.relnamespace
+where n.nspname = $1
+  and fn.nspname = $1
+  and con.contype = 'f'
+  and c.relname <> all($2::text[])
+  and fc.relname = any($2::text[])
+order by c.relname
 `;
 
 /** 独立索引：排除主键索引与约束背后的索引（那些由约束表达） */

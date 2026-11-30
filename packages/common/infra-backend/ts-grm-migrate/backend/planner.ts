@@ -165,6 +165,36 @@ function validatePrune(managed: ManagedScope, pruneTables: ReadonlyArray<string>
   }
 }
 
+/**
+ * `excludeTables` 与 `pruneTables` 不能指向同一张表。
+ *
+ * 两者是**相反**的意图：「排除」= 这次迁移不管它（不建、不比、不删），
+ * 「点名删除」= 这次就要删它。同时出现时无论取哪一边，都是「开关拨了但没反应」：
+ *
+ * | 取谁赢 | 症状 |
+ * | --- | --- |
+ * | 排除优先 | 点了名却什么都没删，`pruned` 也是空的 |
+ * | 删除优先 | 排除项被绕过，一张「明确不管」的表被删了 |
+ *
+ * 而且这个组合几乎总是**改配置时漏删一行**（先加了 `--prune`，后来改用
+ * `excludeTables` 接管那批表）。这种「两边都留着」的状态如果静默通过，
+ * 下一次规划时人的意图就是猜的 —— 所以直接报错，让人显式选一条。
+ */
+function validateExcludePrune(
+  excludeTables: ReadonlyArray<TablePattern> | undefined,
+  pruneTables: ReadonlyArray<string>,
+): void {
+  if (excludeTables == null || excludeTables.length === 0 || pruneTables.length === 0) return
+  const excluded = createTableMatcher(excludeTables)
+  const conflicts = pruneTables.filter((table) => excluded(table))
+  if (conflicts.length > 0) {
+    throw new Error(
+      `表 ${conflicts.join(', ')} 同时出现在 excludeTables（迁移不管它）与 pruneTables（点名删除）里。`
+        + '两者意图相反：要么从 excludeTables 移除后删除它，要么去掉 pruneTables 保留它。',
+    )
+  }
+}
+
 export interface PlannerOptions {
   /** 现状读取 */
   readonly introspector: Introspector
@@ -370,6 +400,8 @@ export interface CompareResult {
 export async function compare(options: PlannerOptions): Promise<CompareResult> {
   const dialect = options.dialect ?? 'postgres'
   const pruneTables = normalizePrune(options.pruneTables, options.managed)
+  // 自相矛盾的组合要在这里就报，不能等到筛完再看结果（那时已经分不清是谁赢了）。
+  validateExcludePrune(options.excludeTables, pruneTables)
   // 排除项先编译一次：非法写法（空串 / `!` 取反 / 有状态的 g 正则 / 不闭合的集合）
   // 必须在**连库之前**抛错，否则症状是「连上了、读完了、才报配置错」。
   const excluded = createTableMatcher(options.excludeTables)
@@ -416,18 +448,26 @@ export async function compare(options: PlannerOptions): Promise<CompareResult> {
   const existing = new Set(filteredFrom.tables.map((table) => table.name))
   const pruned = pruneTables.filter((table) => existing.has(table))
 
-  // 越界变更：某张受管表被改，而它的外键指向一张**被排除**的表 —— 改这张受管表
-  // 就要连带动那条外键。这是上游 `alpha.8` 的 `exclude_reference` 判据，本包
-  // 收在同一处（`Migrator._diffAgainstDatabase()` 是上游的位置）。
+  // 越界变更：本次要改的表与**被排除表**之间有外键边。两个方向都拦，因为它们是
+  // 两件不同的事（见 `IntrospectionOptions.onExcludedReference` 的对照表）：
   //
-  // 判据只认「真的产生了变更的表」：被排除的表被外键指着但本次一行 DDL 都不涉及它，
-  // 那就没有越界动作，不该拦。
+  // | 边 | 本次改了谁 | 为什么是越界 |
+  // | --- | --- | --- |
+  // | M（受管）→ E（排除） | M | 改 M 时那条外键要跟着动，而 E 的结构没人保证 |
+  // | E（排除）→ M（受管） | M | 改 M 的主键/类型/唯一约束会让 E 的外键失效，而 E 不在补丁范围内 |
+  //
+  // 判据是「边的**任一端**出现在本次变更里」，且只认**真的产生变更**的表：
+  // 一条边存在但本次一行 DDL 都不涉及它，就没有越界动作，不该拦 —— 否则任何
+  // 「配了 excludeTables 的库」连加一列都做不了，第一次接管必然抛错。
+  // `CREATE_TABLE` 排除在外：新建一张表不会动到已有对象的外键。
   const changed = new Set(
     diff.changes
       .filter((change) => change.kind !== 'CREATE_TABLE')
       .map((change) => change.table),
   )
-  const violating = references.filter((ref) => changed.has(ref.table))
+  const violating = references.filter(
+    (ref) => changed.has(ref.table) || changed.has(ref.referencedTable),
+  )
   if (violating.length > 0) {
     const [first] = violating as [typeof violating[number]]
     throw diagnostic('exclude_reference', first.table, first.referencedTable)

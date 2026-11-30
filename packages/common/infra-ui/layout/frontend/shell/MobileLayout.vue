@@ -49,6 +49,17 @@ const VanTabbar = resolveComponent('van-tabbar')
 const VanTabbarItem = resolveComponent('van-tabbar-item')
 const hasVantTabbar = computed(() => typeof VanTabbar !== 'string')
 
+/**
+ * 底栏有两种来源，判据不同，所以 `v-if` 分开写：
+ *
+ * - 宿主**显式**传了 `footer` 插槽：它自己就在组合这个壳，静默丢掉没有道理
+ *   （顶栏、导航区都是「插槽优先」，底栏不该是例外）；
+ * - 注册型贡献与默认 `van-tabbar`：这两者会出现在**菜单页**上，必须由页面显式声明
+ *   `v-meta.mobileFooter: true`（经 `planMenuRoutes()` 写进 `route.meta`）才渲染，
+ *   否则每个现场页都多一条底栏 —— 移动壳的设计前提是「默认什么都不挂」。
+ *
+ * 判据不能合成一条 `||`：合成之后「宿主传了插槽」会连带把注册型贡献也放出来。
+ */
 const activeTab = computed(
     () => tabs.find(tab => tab.path === route.path)?.name ?? tabs[0].name,
 )
@@ -77,8 +88,8 @@ function navigateToTab(name: string | number) {
             </slot>
         </main>
         <footer v-if="
-            route.meta.mobileFooter === true &&
-            ($slots.footer || footer.length || hasVantTabbar)
+            $slots.footer ||
+            (route.meta.mobileFooter === true && (footer.length || hasVantTabbar))
         ">
             <slot name="footer">
                 <component :is="entry.component" v-for="entry in footer" :key="entry.id" :class="entry.className" />

@@ -117,9 +117,22 @@ describe('tryLock（PostgreSQL，两条独立连接 = 两个实例）', () => {
     // 少 `session.release()` 的症状是第 3 次开始挂到 `connectionTimeoutMillis`。
     expect(results).toEqual([0, 1, 2, 3, 4, 5])
 
-    // 少 `pg_advisory_unlock` 的症状是这里不是 0，且此后同一键永久拿不到。
+    // 少 `pg_advisory_unlock` 的症状是次数不是 0，且此后同一键永久拿不到。
+    //
+    // 判据必须**按键过滤**，不能只数 `locktype = 'advisory'`：
+    // `pg_locks` 是整个**实例**的视图，不只是当前库。这条断言原先数全实例，
+    // 于是同一台机器上任何一个邻居库（实测：`wt_dress`，2026-11-27 起一条 idle
+    // 会话持有的锁）都会让它红 —— 而那次红与本包的解锁逻辑一个字都没关系。
+    // 这不是「偶发」：邻居库只要还有人在用，这条就永远红，且假红的方向是
+    // 「看起来像自己没解锁」。锁的键就是 `hashtextextended($1, 0)`（见
+    // `driver/postgres.ts` 的 `tryLock`），按同一表达式过滤才是这条用例想问的问题。
     const { rows } = await first.db.connection().query<{ n: unknown }>(
-      "select count(*) as n from pg_locks where locktype = 'advisory'",
+      `select count(*) as n from pg_locks
+        where locktype = 'advisory'
+          and database = (select oid from pg_database where datname = current_database())
+          and ((classid::bigint << 32) | objid::bigint)
+              = (hashtextextended($1, 0) & x'ffffffffffffffff'::bigint)`,
+      ['probe.sequential'],
     )
     expect(Number(rows[0]?.n)).toBe(0)
   })
