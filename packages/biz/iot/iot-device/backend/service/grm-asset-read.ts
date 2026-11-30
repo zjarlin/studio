@@ -106,6 +106,16 @@ const PRODUCT_THING_MODEL_LINK = 'IotProductThingModelLink'
 const DEVICE_PROTOCOL_LINK = 'IotDeviceProtocolLink'
 const DEVICE_THING_MODEL_LINK = 'IotDeviceThingModelLink'
 const DEVICE_PRODUCT_LINK = 'IotDeviceProductLinkView'
+/**
+ * 设备行的 `area` 关联对象。
+ *
+ * 走本包自己的只读描述符 `IotAreaView`（`model/asset-relations.ts`，表
+ * `system_area`），不是系统域的实体 `Area`。两者列集合不同：`Area` 刻意只有
+ * `id/name/type/parentId` 四列（`entity-model/backend/entities.ts` 的文件头写了
+ * 为什么不能碰 `create_time` 那一族），而设备的 `area` 对象实测要 5 键
+ * （`id/createTime/updateTime/name/type`）—— 用 `Area` 会在真库上撞
+ * `no such column: create_time`，用 `IotAreaView` 才对。
+ */
 const AREA = 'IotAreaView'
 
 const ID_ASC: readonly QueryOrder[] = [{ property: 'id', direction: 'asc' }]
@@ -763,10 +773,21 @@ async function decorateProducts(
 
   return rows.map((row) => {
     const id = String(row.id)
-    const categoryId = optionalText(row.categoryId)
-    const protocolId = optionalText(row.protocolId)
-    const category = categoryId === undefined ? undefined : categoryById.get(categoryId)
-    const protocol = protocolId === undefined ? undefined : protocolById.get(protocolId)
+    /**
+     * `categoryId` / `protocolId` 是 Jimmer 的 `@IdView`：它取的是**关联对象**的 id，
+     * 不是实体上的那一列。所以「列里有值、但目标行不存在」时必须回 `null` ——
+     * 实测 `/iot/product/page` 里 4 行的 `category_id` 指向已物理删除的分类、
+     * 十几行的 `protocol_id` 指向不存在的协议（`962000003001` / `962000003002` /
+     * `999999` / `3001`），JVM 一律给 `null`，而这里早先照列直给，于是对不上。
+     *
+     * 映射到真实表：`category` 命中 → `category.id`，`protocol` 命中 → `protocol.id`。
+     */
+    const categoryKey = optionalText(row.categoryId)
+    const protocolKey = optionalText(row.protocolId)
+    const category = categoryKey === undefined ? undefined : categoryById.get(categoryKey)
+    const protocol = protocolKey === undefined ? undefined : protocolById.get(protocolKey)
+    const categoryId = category === undefined ? undefined : category.id
+    const protocolId = protocol === undefined ? undefined : protocol.id
 
     const ownThingModels = (thingModelLinks.get(id) ?? [])
       .map((linkId) => thingModelById.get(linkId))
@@ -1409,6 +1430,19 @@ async function loadDevicesOfProducts(
 ): Promise<ReadonlyMap<string, readonly DeviceBriefView[]>> {
   const result = new Map<string, DeviceBriefView[]>()
   if (productIds.length === 0) return result
+  /**
+   * 查询方向必须**按目标方**（`product_id`）过滤，不能按源方（`device_id`）：
+   *
+   * 视图 `iot_device_product_link` 是 `base_node_relation` 上的一段 JOIN。按
+   * `product_id in (…)` 走的是「扫 `base_node_relation` 的 `PRODUCT` 边再逐条
+   * 回查节点」，交回的是边的物理序；而按 `device_id in (…)` 会命中
+   * `iot_node_source_type_source_id_key` 索引，交回的是**索引序**
+   * （实测 `999000000777` 被排到第一位）。
+   *
+   * JVM 的 `@OneToMany` 是按外键（`product_id`）查的，`deviceIds` / `devices`
+   * 的顺序也就跟着走边表物理序。查询方向写反不会少行，只会让顺序不同 ——
+   * 这类分叉最容易在「元素个数对、内容也对」的假绿里藏住。
+   */
   const links = await db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId'])
     .whereIn('productId', productIds)
   const devices = await loadByIds<DeviceRow>(
@@ -1418,6 +1452,10 @@ async function loadDevicesOfProducts(
     distinctText(links.map((link) => link.deviceId)),
     deviceAssociationFilters(tenantId),
   )
+  /**
+   * 顺序跟着 `links` 的行序（= JVM `@OneToMany` 的关联行序），不是设备表的返回序。
+   * `links` 的方向为什么必须是 `product_id in (…)`，见上面那段。
+   */
   const briefById = new Map(devices.map((row) => [String(row.id), deviceBriefViewOf(row)]))
   for (const link of links) {
     const productId = String(link.productId)
