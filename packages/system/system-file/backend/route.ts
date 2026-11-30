@@ -842,8 +842,13 @@ export function fileRouteApp(
         const id = legacyIdentifier(segmentOf(request, CONTENT_ID_SEGMENT))
         // `publicOnly` 恒为 `true`：实测（`f16.py`）`public_access=false` 的文件
         // **带令牌**访问也是 `1001003001`，登录态不参与这条判定。
-        const file = await service.findContent(id, true)
-        return await storedFileResponse({ service, file, publicOnly: true, request })
+        //
+        // 用 `findContentDetail()` 而不是 `findContent()`：后者的视图时间已被协议
+        // 口径截到秒，而 `ETag` 的时间基要**毫秒**（Kotlin 用内存里带微秒的
+        // `LocalDateTime`）。两者来自同一次查询，`Last-Modified` 与 `updateTime`
+        // 不会互相矛盾。
+        const { file, modifiedTimeText } = await service.findContentDetail(id, true)
+        return await storedFileResponse({ service, file, publicOnly: true, request, modifiedTimeText })
       },
       { detail: { anonymous: true, rawResponse: true, ...fileDocOf('读取文件内容（匿名，原样回字节）') } },
     )

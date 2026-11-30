@@ -73,7 +73,7 @@ import {
   type StoredFileRow,
   type StoredFileView,
 } from '../contract.ts'
-import { storedFileView } from '../rows.ts'
+import { storedFileTimeText, storedFileView } from '../rows.ts'
 import { sha256Hex } from '../digest.ts'
 import { completeFileName, resolveContentType } from '../model/content-type.ts'
 import { validateFileContentLength } from '../parameters.ts'
@@ -121,6 +121,24 @@ export abstract class FileApplicationService {
 
   /** `findContent(id, publicOnly)`：多一道公开访问判定。 */
   abstract findContent(id: string, publicOnly: boolean): Promise<StoredFileView>
+
+  /**
+   * 内容端点要的「行 + 毫秒精度的时间基」。
+   *
+   * 默认实现回落成 {@link findContent}，`modifiedTimeText` 给 `undefined` —— 那时
+   * `storedFileResponse()` 用视图里的 `updateTime ?? createTime`（已截到秒），
+   * `ETag` 会少最多 999ms。协议测试里的视图替身走的就是这一支。
+   *
+   * 真实现覆盖它，多带一个**未截秒**的原文出来（见 `rows.ts` 的
+   * `storedFileTimeText`）：Kotlin 的 `entityTag()` 用的是内存里带微秒的
+   * `LocalDateTime`，`toEpochMilli()` 保留到毫秒。
+   */
+  async findContentDetail(
+    id: string,
+    publicOnly: boolean,
+  ): Promise<{ readonly file: StoredFileView; readonly modifiedTimeText: string | undefined }> {
+    return { file: await this.findContent(id, publicOnly), modifiedTimeText: undefined }
+  }
 
   /** 读整段内容；对象缺失抛 `1001003001 文件内容不存在`。 */
   abstract readContent(id: string, publicOnly: boolean): Promise<Uint8Array>
@@ -218,6 +236,23 @@ export class FileApplicationServiceImpl extends FileApplicationService {
     const file = await this.find(id)
     requireContentAccess(file, publicOnly)
     return file
+  }
+
+  override async findContentDetail(
+    id: string,
+    publicOnly: boolean,
+  ): Promise<{ readonly file: StoredFileView; readonly modifiedTimeText: string | undefined }> {
+    // 一次查询同时得到视图与毫秒精度原文：分两次查会让「视图里的 updateTime」
+    // 与「ETag 的时间基」来自两个快照，并发改成不同值时 `Last-Modified` 与
+    // `updateTime` 会互相矛盾。
+    const row = await this.findFileRow(id)
+    if (row === null) {
+      throw fileNotExists()
+    }
+    const file = storedFileView(row)
+    requireContentAccess(file, publicOnly)
+    // `updateTime ?: createTime` —— 与 Kotlin `entityTag()` 同一条取值次序。
+    return { file, modifiedTimeText: storedFileTimeText(row.updateTime ?? row.createTime) }
   }
 
   override async readContent(id: string, publicOnly: boolean): Promise<Uint8Array> {
@@ -412,13 +447,22 @@ export class FileApplicationServiceImpl extends FileApplicationService {
   }
 
   private async findFile(id: string): Promise<StoredFileView | null> {
-    // `id` 是 `bigint`：判据值用**字符串**（19 位编号过 `Number` 会丢精度），
-    // 端口把它绑到 `cast(id as text) = ?` 上，两种方言都精确。
+    const row = await this.findFileRow(id)
+    return row === null ? null : storedFileView(row)
+  }
+
+  /**
+   * 按 id 取**原始行**（时间列还是 `Date` / `TEXT` 的形状，没截秒）。
+   *
+   * `id` 是 `bigint`：判据值用**字符串**（19 位编号过 `Number` 会丢精度），
+   * 端口把它绑到 `cast(id as text) = ?` 上，两种方言都精确。
+   */
+  private async findFileRow(id: string): Promise<StoredFileRow | null> {
     const rows = await this.port().list({
       filters: [{ kind: 'equals', property: 'id', value: id }],
     })
     const [row] = rows
-    return row === undefined ? null : storedFileView(row)
+    return row === undefined ? null : row
   }
 
   /** 三处查找共用一个投影（于是「某个查找忘了一列」不可能发生）。 */

@@ -19,14 +19,17 @@
  *    {@link utcDateTimeTextOfDate} 里那两行实测。
  * 2. **不传 `Date` 对象给写侧。** `pg` 把 `Date` 按本地时区解释后序列化，列再按本地
  *    时区解析 —— 一次穿越两种解释，夏令时地区会漂一小时。文本是两种方言上唯一稳定的形态。
- * 3. **截到秒。** Kotlin 写库的是 `LocalDateTime.now()`（带微秒），但平台 Jackson 格式化器
- *    不带小数，响应里永远只有秒；读侧的 {@link dateTimeText} 也只保留秒。
+ * 3. **响应里截到秒。** Kotlin 写库的是 `LocalDateTime.now()`（带微秒），平台 Jackson
+ *    格式化器不带小数，所以**协议**里的时间永远只有秒；读侧的 {@link dateTimeText}
+ *    也只保留秒。但库里的原文可以带微秒，拿它算 `ETag` 时必须保留到毫秒
+ *    （{@link epochMillisOf} 保留小数，见那里的实测）。
  *
  * ## 职责边界
  *
  * - 纯函数、零运行时依赖：Node / Bun / 浏览器三边都能直接 import。
- * - **不认时区配置**：本仓的时间列语义就是「服务器本地墙钟」，没有 `tz` 参数。
- *   真要 UTC 或带偏移，那是另一套协议（`Date.toISOString()` 已经给了），不在这里。
+ * - **不认时区配置**：本仓没有 `tz` 参数，口径是写死的两条 —— 落库用 UTC 墙钟、
+ *   读回用本地 getter（第 1 条）。要带偏移的绝对时刻用 `Date.toISOString()`，
+ *   那不属于本包。
  * - **不认业务语义**：不判断「超过 60 秒」「今天第几条」，那是调用方的判据。
  *   本包只做「格式化 / 归一 / 换算 / 加减 / 比较」这五件机械操作。
  * - 前端的时间**显示**格式化在 `@zjarlin/ui-foundation` 的 `time/format-time.ts`
@@ -42,7 +45,8 @@ function pad(value: number, width = 2): string {
  * `Date` → 本地墙钟 `yyyy-MM-dd HH:mm:ss`。
  *
  * 用**本地 getter**（`getFullYear` / `getHours` …）而不是 `toISOString()`：后者按 UTC
- * 输出，东八区会整体偏 8 小时。这是落库字面量的**唯一**允许的来源。
+ * 输出，东八区会整体偏 8 小时。**落库不要用它**（那是 {@link utcDateTimeTextOfDate}
+ * 的职责）：它的用途是「读侧归一」与「同进程内的时间显示 / 墙钟加减」。
  *
  * `Date` 无效（`NaN`）时回 `null` 而不是抛：读侧一条坏行不该让整个列表 500，
  * 调用方对 `null` 做「键缺失」处理即可。写侧不要传 `new Date()` —— 见文件头第 2 条。
@@ -134,23 +138,82 @@ export function nowText(): string {
   return dateTimeTextOfDate(new Date()) ?? ''
 }
 
-/** epoch 毫秒 → 本地墙钟 `yyyy-MM-dd HH:mm:ss`。 */
+/**
+ * epoch 毫秒 → **本地**墙钟 `yyyy-MM-dd HH:mm:ss`。
+ *
+ * 与 {@link epochMillisOf}（UTC 解释）**不是**一对：这个函数是给「同一个进程内的
+ * 墙钟加减」用的，{@link plusSeconds} / {@link plusMinutes} 用它把算完的毫秒折回文本。
+ * 两者都走本地语义，偏移在「本地解析 → 本地格式化」里抵消，所以加减结果只差声明的那个量。
+ *
+ * **不要**用它把库里的绝对时刻转回落库字面量 —— 那要用
+ * {@link utcDateTimeTextOfDate}，否则在 CST 进程里会整体大 8 小时。
+ */
 export function textOfEpochMillis(epochMillis: number): string {
   return dateTimeTextOfDate(new Date(epochMillis)) ?? ''
 }
 
 /**
- * 本地墙钟 `yyyy-MM-dd HH:mm:ss` → **本地时区**的 epoch 毫秒；认不出来回 `NaN`。
+ * 落库字面量 → **绝对时刻**（epoch 毫秒）。认不出来回 `NaN`。
  *
- * 用 `new Date(y, m-1, d, …)` 而不是 `Date.parse()`：后者对 `yyyy-MM-dd HH:mm:ss`
- * 这种**非 ISO** 串在各引擎上的行为不一致（V8 当本地时间、别的引擎当 UTC 或直接 `NaN`）。
- * 构造器形式明确是本地时间，与 Kotlin 的 `LocalDateTime` 语义相同。
+ * ## 它为什么按 UTC 解释
  *
- * 秒以下的小数被忽略（`2026-11-25 06:04:26.220965` 按 `:26` 算）：读侧的
- * {@link dateTimeText} 已经截到秒，而 PG 里原文可能带微秒。忽略它比四舍五入更接近
- * Kotlin ——「60 秒间隔」这类判据因此只会**更宽松**最多 1 秒。
+ * 库里那串 `yyyy-MM-dd HH:mm:ss[.ffffff]` 是**无时区**的，它表示哪个绝对时刻只取决于
+ * 「谁把它写进去」—— 而写侧已经统一成 **UTC 墙钟**（见 {@link nowUtcText}，与 JVM 容器
+ * `Etc/UTC` 的 `LocalDateTime.now()` 同口径）。所以把它换回绝对时刻必须按 UTC 解释，
+ * 用本地时区会整体偏一个时区偏移：
+ *
+ * ```
+ * 库  2026-11-30 15:22:25.498591（JVM 写的，= 真实 UTC 15:22:25）
+ * UTC 进程 → 1796052145498  ✓（= JVM 的 ETag / Last-Modified）
+ * CST 进程 → 1796023345000  ✗ 差 8 小时（修前就是这一支）
+ * ```
+ *
+ * 这是 `system-file` 的 `ETag` / `Last-Modified` 在 CST 开发机上对不上 JVM 的根因：
+ * Kotlin 写的是 `LocalDateTime.atZone(systemDefault()).toInstant().toEpochMilli()`，
+ * 容器时区是 UTC，所以它等价于「按 UTC 解释库里的串」。
+ *
+ * ## 秒以下的小数要**保留**
+ *
+ * Kotlin 那行 `toEpochMilli()` 把微秒截到毫秒（`.498591` → `498`），**不是**丢掉。
+ * `infra_file.update_time` 带微秒（JVM 写的是 `2026-11-05 17:05:36.562593`），
+ * 所以 `ETag` 里那一串数字的末三位是真实的毫秒数。先前这里把小数整段忽略，
+ * 于是即使进程是 UTC，ETag 也会差最多 999ms（实测 `…336562` vs `…336000`）。
+ *
+ * 用 `Date.UTC(y, m-1, d, h, mi, s, ms)` 而不是 `Date.parse()`：后者对
+ * `yyyy-MM-dd HH:mm:ss` 这种**非 ISO** 串在各引擎上行为不一致（V8 当本地时间、
+ * 别的引擎当 UTC 或直接 `NaN`）。`Date.UTC()` 的语义是定义好的，也与时区无关。
+ *
+ * ⚠️ **不要拿它做墙钟运算**（加减、比较「同一天」）。`plusSeconds` / `plusMinutes` /
+ * `isBefore` / `isAfter` 在**同一个进程**里成对使用，本地解析 + 本地格式化会把偏移
+ * 抵掉；把它们改成 UTC 一侧会让加减偏一个时区。库里字面量与绝对时刻之间的换算只有
+ * 本函数与 {@link textOfEpochMillis} 这一对，其余一律用 {@link plusSeconds} 这类
+ * 墙钟函数。
  */
 export function epochMillisOf(text: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?/.exec(text)
+  if (match === null) {
+    return Number.NaN
+  }
+  // 微秒 → 毫秒：右补零到 3 位再取前 3 位（`.5` 是 500ms，`.562593` 是 562ms）。
+  const fraction = (match[7] ?? '').padEnd(3, '0').slice(0, 3)
+  return Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6]),
+    Number(fraction),
+  )
+}
+
+/**
+ * 墙钟 `yyyy-MM-dd HH:mm:ss` → **本地** epoch 毫秒（内部工具，不导出）。
+ *
+ * 只给「同进程内的墙钟运算」用：解析与 {@link localTextOfMillis} 的格式化都在本地，
+ * 偏移成对抵消。落库字面量换绝对时刻走 {@link epochMillisOf}（UTC），两者不能混。
+ */
+function localMillisOf(text: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(text)
   if (match === null) {
     return Number.NaN
@@ -165,24 +228,29 @@ export function epochMillisOf(text: string): number {
   ).getTime()
 }
 
+/** 墙钟加减的折回端（本地 getter），与 {@link localMillisOf} 成对。 */
+function localTextOfMillis(epochMillis: number): string {
+  return dateTimeTextOfDate(new Date(epochMillis)) ?? ''
+}
+
 /** 时间戳 + 秒（本地墙钟进、本地墙钟出）。 */
 export function plusSeconds(text: string, seconds: number): string {
-  return textOfEpochMillis(epochMillisOf(text) + seconds * 1000)
+  return localTextOfMillis(localMillisOf(text) + seconds * 1000)
 }
 
 /** 时间戳 + 分钟（本地墙钟进、本地墙钟出）。 */
 export function plusMinutes(text: string, minutes: number): string {
-  return textOfEpochMillis(epochMillisOf(text) + minutes * 60 * 1000)
+  return localTextOfMillis(localMillisOf(text) + minutes * 60 * 1000)
 }
 
-/** `a` 早于 `b`（Kotlin `LocalDateTime.isBefore`）。两边都是本地墙钟文本。 */
+/** `a` 早于 `b`（Kotlin `LocalDateTime.isBefore`）。两边都是同一种墙钟文本。 */
 export function isBefore(a: string, b: string): boolean {
-  return epochMillisOf(a) < epochMillisOf(b)
+  return localMillisOf(a) < localMillisOf(b)
 }
 
 /** `a` 晚于 `b`（Kotlin `LocalDateTime.isAfter`）。 */
 export function isAfter(a: string, b: string): boolean {
-  return epochMillisOf(a) > epochMillisOf(b)
+  return localMillisOf(a) > localMillisOf(b)
 }
 
 /**

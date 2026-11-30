@@ -70,20 +70,55 @@ test('dateText：date 列的 yyyy-MM-dd，本地 getter（东八区不会退一�
   assert.equal(dateText(new Date(Number.NaN)), null)
 })
 
-test('epochMillisOf / textOfEpochMillis：本地时区往返，且忽略秒以下小数', () => {
-  const millis = epochMillisOf(wall)
-  assert.equal(new Date(millis).getFullYear(), 2026)
-  assert.equal(new Date(millis).getMonth(), 10)
-  assert.equal(new Date(millis).getDate(), 24)
-  assert.equal(new Date(millis).getHours(), 10)
-  assert.equal(textOfEpochMillis(millis), wall)
-  // 微秒被忽略：同一秒内的两条记录判据只会更宽松最多 1 秒。
-  assert.equal(epochMillisOf('2026-11-24 10:00:00.9'), millis)
+test('epochMillisOf：按 UTC 解释库里的墙钟（JS 的毫秒数与时区无关）', () => {
+  // 库里那串是 UTC 墙钟（写侧 `nowUtcText` 的口径，与 JVM 容器 `Etc/UTC` 一致），
+  // 所以「把它换回绝对时刻」必须按 UTC 解释 —— 用本地时区会整体偏一个偏移。
+  const millis = epochMillisOf('2026-11-30 15:22:25.498591')
+  assert.equal(millis, Date.UTC(2026, 10, 30, 15, 22, 25, 498))
+  // 与 JVM 实测的 ETag 时间基逐毫秒相等：
+  // `etag: "file-2127423008528879616-17-1796052145498"`。
+  assert.equal(millis, 1796052145498)
+  assert.equal(new Date(millis).toISOString(), '2026-11-30T15:22:25.498Z')
+})
+
+test('epochMillisOf：秒以下的小数**保留到毫秒**（Kotlin toEpochMilli 的口径）', () => {
+  // JVM 的 `infra_file.update_time` 带微秒：`2026-11-05 17:05:36.562593`，
+  // 它的 ETag 末三位是 `562`。整段丢掉小数会得到 `…336000`（实测差 562ms）。
+  assert.equal(
+    epochMillisOf('2026-11-05 17:05:36.562593'),
+    Date.UTC(2026, 10, 5, 17, 5, 36, 562),
+  )
+  // 与 JVM 实测一致：`etag: "file-2118268483134140416-10475-1793898336562"`。
+  assert.equal(epochMillisOf('2026-11-05 17:05:36.562593'), 1793898336562)
+  // 不足三位的按「右补零」理解：`.5` 是 500ms，不是 5ms。
+  assert.equal(epochMillisOf('2026-11-05 17:05:36.5'), Date.UTC(2026, 10, 5, 17, 5, 36, 500))
+  // 没有小数就是整秒。
+  assert.equal(epochMillisOf('2026-11-05 17:05:36'), Date.UTC(2026, 10, 5, 17, 5, 36, 0))
+})
+
+test('epochMillisOf：与进程时区无关（4 个时区给出同一个数）', () => {
+  // 这一条只能靠「换 TZ 重跑」验，所以断言写成「等于 Date.UTC 的显式值」，
+  // 再在 CI 里用 `TZ=Asia/Shanghai bun test` 复跑一遍（脚本见包 README）。
+  const value = epochMillisOf('2026-11-30 15:22:25')
+  assert.equal(value, Date.UTC(2026, 10, 30, 15, 22, 25))
+  // 反向钉住：本地 getter 拼出来的绝对值**不该**等于它（除非本机就是 UTC）。
+  const localMillis = new Date(2026, 10, 30, 15, 22, 25).getTime()
+  if (new Date().getTimezoneOffset() !== 0) {
+    assert.notEqual(value, localMillis, '本地解释会偏一个时区偏移')
+  }
 })
 
 test('epochMillisOf：非墙钟文本回 NaN（不用 Date.parse 的引擎相关行为）', () => {
   assert.ok(Number.isNaN(epochMillisOf('2026-11-24')))
   assert.ok(Number.isNaN(epochMillisOf('')))
+})
+
+test('textOfEpochMillis：本地墙钟（给墙钟加减用的折回端，不是落库口径）', () => {
+  // 与 `dateTimeTextOfDate` 同源：本地 getter。
+  assert.equal(textOfEpochMillis(new Date(2026, 10, 24, 10, 0, 0).getTime()), wall)
+  // 单独用它把「库里的绝对时刻」折回文本会偏 —— 那要用 utcDateTimeTextOfDate。
+  const absolute = Date.UTC(2026, 10, 30, 15, 22, 25)
+  assert.equal(textOfEpochMillis(absolute), dateTimeTextOfDate(new Date(absolute)))
 })
 
 test('plusSeconds / plusMinutes 跨分钟、跨小时', () => {

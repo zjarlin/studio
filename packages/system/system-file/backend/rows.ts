@@ -44,6 +44,45 @@ export function storedFileView(row: StoredFileRow): StoredFileView {
   }
 }
 
+/**
+ * 时间列 → `yyyy-MM-dd HH:mm:ss.SSS`（**毫秒精度**的墙钟原文，给 `ETag` 的时间基用）。
+ *
+ * 与 {@link storedFileView} 里的 `updateTime` 是同一个值，只差精度：协议口径截到秒
+ * （Jackson 不带小数），而 Kotlin 的 `entityTag()` 拿的是内存里那个 `LocalDateTime`，
+ * `toEpochMilli()` 会把微秒截到毫秒 —— 实测 `infra_file.update_time` 就是
+ * `2026-11-05 17:05:36.562593`，`ETag` 末尾是 `…562`。
+ *
+ * 两种方言各取其所：
+ *
+ * | 来源 | 处置 |
+ * | --- | --- |
+ * | `pg` 的 `Date`（按**本地**时区解释无时区字面量） | 本地 getter 取年月日时分秒 + 毫秒 |
+ * | sql.js 的 `TEXT` | 有小数就保留三位，没有就补 `.000` |
+ *
+ * 用本地 getter 的理由与 `dateTimeText` 完全相同：偏移在「解析字面量」与
+ * 「格式化 Date」里各出现一次、方向相反，所以还原出的永远是库里那串原文。
+ */
+export function storedFileTimeText(value: unknown): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined
+  }
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return undefined
+    }
+    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+    return `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+      + `.${pad(value.getMilliseconds(), 3)}`
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?/.exec(String(value))
+  if (match === null) {
+    return undefined
+  }
+  // 微秒 → 毫秒：右补零到 3 位再取前 3 位（`.5` 是 500ms，`.562593` 是 562ms）。
+  return `${match[1]} ${match[2]}.${(match[3] ?? '').padEnd(3, '0').slice(0, 3)}`
+}
+
 /** 可空文本：`null` / `undefined` → `null`，其余原样（空串保留成空串）。 */
 export function optionalTextOf(value: unknown): string | null {
   if (value === null || value === undefined) return null

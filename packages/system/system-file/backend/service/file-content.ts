@@ -69,6 +69,17 @@ export interface StoredFileResponseInput {
   /** 只允许公开访问的文件（内容端点恒为 `true`，见 `file-application.ts` 第五节）。 */
   readonly publicOnly: boolean
   readonly request: Request
+  /**
+   * `updateTime ?: createTime` 的**毫秒精度**原文（可选）。
+   *
+   * 视图里的 `updateTime` 已被协议口径截到秒（`dateTimeText`），而 Kotlin 的
+   * `entityTag()` 用的是内存里那个 `LocalDateTime`（带微秒）—— `toEpochMilli()`
+   * 保留到毫秒。真库上 `infra_file.update_time` 就是 `…36.562593`，所以
+   * 拿截过秒的视图算 `ETag` 会少最多 999ms（实测 `…336000` vs `…336562`）。
+   *
+   * 给了就用它；没给（例如协议测试里的视图替身）回落到视图的 `updateTime ?? createTime`。
+   */
+  readonly modifiedTimeText?: string | undefined
 }
 
 /**
@@ -87,7 +98,10 @@ export async function storedFileResponse(input: StoredFileResponseInput): Promis
   const contentType = storedContentTypeOf(file.type)
   const fileName = file.name ?? `file-${file.id}`
   // Kotlin `StoredFile.entityTag()`：`updateTime ?: createTime` 的毫秒值。
-  const modifiedMillis = epochMillisOf(file.updateTime ?? file.createTime)
+  // 优先用毫秒精度原文（见 `modifiedTimeText`）：视图里的值是截过秒的。
+  const modifiedMillis = epochMillisOf(
+    input.modifiedTimeText ?? file.updateTime ?? file.createTime,
+  )
   const etag = `"file-${file.id}-${file.size}-${modifiedMillis}"`
   const lastModified = httpDateOf(modifiedMillis)
   // 用 `isHeadRequest()` 而不是 `request.method`：适配器已经把 HEAD 重派成 GET
@@ -239,10 +253,15 @@ function bodyResponse(isHead: boolean, status: number, headers: Headers, body: U
 /**
  * Kotlin `StoredFileContent.entityTag()` 里的时间基。
  *
- * `updateTime ?: createTime` 是 `yyyy-MM-dd HH:mm:ss` 的**本地墙钟**文本
- * （写侧就是这么写的，见 `system-api` 的 `currentTimestamp()`），所以按本地时间
- * 解析成毫秒，不能加 `Z`：那会把东八区整体偏 8 小时，`Last-Modified` 与
- * `ETag` 一起错。
+ * `updateTime ?: createTime` 是 `yyyy-MM-dd HH:mm:ss[.ffffff]` 的**UTC 墙钟**文本
+ * （写侧统一写 UTC，见 `date-kit` 的 `nowUtcText` 与 `system-api` 的
+ * `currentTimestamp()`）。Kotlin 那行是
+ * `LocalDateTime.atZone(systemDefault()).toInstant().toEpochMilli()`，而容器时区是
+ * `Etc/UTC` —— 所以它等价于「按 UTC 解释库里的串，并把微秒截到毫秒」。
+ *
+ * 这就是 {@link epochMillisOfDateKit} 现在的口径（UTC + 保留小数），所以这里只做
+ * 「解析不出来怎么办」。修前 shared 那份按**本地**时区解析且丢掉小数，于是在 CST
+ * 进程里 `ETag` / `Last-Modified` 整体偏 8 小时，在 UTC 进程上也差最多 999ms。
  */
 function epochMillisOf(timestamp: string): number {
   const millis = epochMillisOfDateKit(timestamp)

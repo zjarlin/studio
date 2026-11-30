@@ -29,6 +29,7 @@ import {
   InMemoryCacheStore,
   PlatformFileUploadProgressService,
   fileRouteApp,
+  storedFileResponse,
   type FileUploadInput,
   type StoredFileView,
 } from '../backend/index.ts'
@@ -36,7 +37,7 @@ import {
 /** 内容端点那份 20 字节样本（就是 `f15.py` 里 `cond.bin` 的长度）。 */
 const CONTENT_BYTES = new TextEncoder().encode('0123456789abcdefghij')
 
-/** 落库时间列的形状：`yyyy-MM-dd HH:mm:ss` 的**本地墙钟**（不是 ISO）。 */
+/** 落库时间列的形状：`yyyy-MM-dd HH:mm:ss` 的 **UTC 墙钟**（不是 ISO，也不带小数）。 */
 const CONTENT_TIME = '2026-11-24 22:49:52'
 
 /** `hello` 的 SHA-256 —— 拿一个**外部**常量比，而不是用被测的 `sha256Hex()` 自证。 */
@@ -113,6 +114,25 @@ class RecordingFileService extends FileApplicationService {
       throw businessFailure(FILE_NOT_EXISTS, '文件不存在')
     }
     return file
+  }
+
+  /**
+   * 内容端点走的是这一条（不是 `findContent`）：它要**毫秒精度**的时间基。
+   *
+   * 默认实现（基类）回落成 `findContent` + `modifiedTimeText: undefined`，会把
+   * `ETag` 打回「截到秒」—— `detailTimeRequests` 让用例能断言路由确实走了这一条。
+   */
+  readonly detailTimeRequests: string[] = []
+  /** 覆盖 {@link findContentDetail} 返回的时间基；`undefined` 表示不覆盖（回落到视图）。 */
+  modifiedTimeText: string | undefined = undefined
+
+  override async findContentDetail(
+    id: string,
+    publicOnly: boolean,
+  ): Promise<{ readonly file: StoredFileView; readonly modifiedTimeText: string | undefined }> {
+    this.detailTimeRequests.push(id)
+    const file = await this.findContent(id, publicOnly)
+    return { file, modifiedTimeText: this.modifiedTimeText }
   }
 
   override async readContent(id: string, publicOnly: boolean): Promise<Uint8Array> {
@@ -1112,8 +1132,15 @@ describe('`/upload-progress` 与 SSE', () => {
 })
 
 describe('`/content/:id` 的条件请求与 Range', () => {
-  /** 20 字节文件的时间基（与 `storedFileResponse()` 同一份推导，独立写一遍）。 */
-  const MODIFIED_MILLIS = new Date(2026, 10, 24, 22, 49, 52).getTime()
+  /**
+   * 20 字节文件的时间基（与 `storedFileResponse()` 同一份推导，独立写一遍）。
+   *
+   * ⚠️ 用 `Date.UTC`，**不是** `new Date(y, m, d, …)`：`CONTENT_TIME` 是**UTC 墙钟**
+   * （写侧 `nowUtcText` 的口径，与 JVM 容器 `Etc/UTC` 一致），Kotlin 那行
+   * `LocalDateTime.atZone(systemDefault()).toInstant().toEpochMilli()` 在 UTC 容器上
+   * 等价于按 UTC 解释。用本地构造器会让这组用例只在 UTC 机器上绿。
+   */
+  const MODIFIED_MILLIS = Date.UTC(2026, 10, 24, 22, 49, 52)
   const ETAG = `"file-7-20-${MODIFIED_MILLIS}"`
   const LAST_MODIFIED = new Date(MODIFIED_MILLIS).toUTCString()
 
@@ -1225,6 +1252,52 @@ describe('`/content/:id` 的条件请求与 Range', () => {
       expect(response.status).toBe(200)
       expect(response.headers.get('content-range')).toBeNull()
     }
+  })
+
+  test('路由用 `findContentDetail`：毫秒精度的时间基一路传到响应头', async () => {
+    // 服务层与响应层各自的用例都绿，也可能「路由压根没接上」—— 这一条钉住接线：
+    // 只要路由改回 `findContent()`，`ETag` 就会退回截到秒的值。
+    const { app, service } = appOf()
+    service.row = fileOf('7', {
+      createTime: '2026-11-05 17:05:36',
+      updateTime: '2026-11-05 17:05:36',
+    })
+    const millis = Date.UTC(2026, 10, 5, 17, 5, 36, 562)
+    service.modifiedTimeText = '2026-11-05 17:05:36.562593'
+    const response = await rawResponseOf(call(app, '/infra/file/content/7', {}))
+    expect(service.detailTimeRequests).toEqual(['7'])
+    expect(response.headers.get('etag')).toBe(`"file-7-20-${millis}"`)
+    expect(response.headers.get('last-modified')).toBe(new Date(millis).toUTCString())
+  })
+
+  test('ETag 的时间基保留毫秒：`modifiedTimeText` 覆盖被截到秒的视图', async () => {
+    // `infra_file.update_time` 在真库上带微秒（JVM 写的是 `…36.562593`），而协议视图
+    // 里的 `updateTime` 按 Jackson 口径截到秒。Kotlin 的 `entityTag()` 用的是内存里
+    // 那个 `LocalDateTime`，`toEpochMilli()` 保留到毫秒 —— 所以这一格必须能分开。
+    const millis = Date.UTC(2026, 10, 5, 17, 5, 36, 562)
+    const headersOf = (modifiedTimeText: string) => {
+      const service = new RecordingFileService()
+      service.row = fileOf('7', {
+        createTime: '2026-11-05 17:05:36',
+        updateTime: '2026-11-05 17:05:36',
+      })
+      return storedFileResponse({
+        service,
+        file: service.row,
+        modifiedTimeText,
+        publicOnly: true,
+        request: new Request('http://x/infra/file/content/7'),
+      })
+    }
+
+    const withFraction = await headersOf('2026-11-05 17:05:36.562593')
+    expect(withFraction.headers.get('etag')).toBe(`"file-7-20-${millis}"`)
+    expect(withFraction.headers.get('last-modified')).toBe(new Date(millis).toUTCString())
+
+    // 不给 `modifiedTimeText` 时回落到视图（截到秒）—— 这就是缺陷 11 的第二面，
+    // 用它钉住「毫秒精度必须由调用方显式交给响应层」。
+    const without = await headersOf('2026-11-05 17:05:36')
+    expect(without.headers.get('etag')).toBe(`"file-7-20-${Date.UTC(2026, 10, 5, 17, 5, 36, 0)}"`)
   })
 
   test('多段：`multipart/byteranges` 逐段带 `Content-Range`，段里没有 `Content-Length`', async () => {
