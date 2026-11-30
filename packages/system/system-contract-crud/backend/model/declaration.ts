@@ -660,11 +660,25 @@ export function mailAccountViewOf(row: Row): Record<string, unknown> {
  * `system_mail_template` 的一行 → 邮件模板嵌套对象。
  *
  * 键序：`id, createTime?, updateTime?, code?, content?, name?, nickname?, remark?,
- * status?, title?, params?, account?, accountId?`。
+ * status?, title?, params?, account?, accountId`。
  *
- * `account` 是**二级关联**（`mailLog.template.account` 在契约 `fetchPaths` 里写着
- * `template.account.*`）：给了 `account` 参数就带上整对象，`accountId` 恒在
- * （库里那一列非空才出）。
+ * ## `accountId` 是 **id 视图**：键恒在，值可以是 `null`
+ *
+ * 这一位与主表读侧 `rowOf()` 的 id 视图语义**必须一致**（那一头已经写对了，
+ * 见 `contract-rows.ts` 的 `rowOf()`）。实测（`:48095`，
+ * `GET /system/mail-log/page`，模板 `2126898481453551616` 的 `account_id` 是 NULL）：
+ *
+ * ```json
+ * "template": { …, "params": ["name"], "accountId": null }
+ * ```
+ *
+ * 键在、值是 `null`。此前这里写的是 `present('accountId', text(row.accountId))`，
+ * 于是 NULL 那一列让整键消失 —— 症状是嵌套 `template` 对象比 JVM 少一个键，
+ * 而顶层的 `GET /system/mail-template/page` 反而对（它走 `rowOf()`）。
+ *
+ * `account` 与它相反：**真缺席**（null 时不出键）。实测同一响应里没有
+ * `"account"` 键，尽管契约 `fetchPaths` 里写着 `template.account.*` ——
+ * 外键为空时 Jimmer 连对象都不给。
  */
 export function mailTemplateViewOf(
   row: Row,
@@ -685,7 +699,10 @@ export function mailTemplateViewOf(
     // 顺序照抄实测：`account` 对象在 `accountId` 之前（与 `fault-alarm` 里
     // 「关联对象先、id 视图后」同一条规律）。
     ...(account === undefined ? {} : { account }),
-    ...present('accountId', text(row.accountId)),
+    // id 视图：**键恒在**，`null` 也出键（见本函数的注释）。
+    accountId: row.accountId === null || row.accountId === undefined
+      ? null
+      : String(row.accountId),
   }
 }
 

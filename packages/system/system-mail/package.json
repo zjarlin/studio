@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/system-mail-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "邮件功能包的**后端半边**：`POST /system/mail-template/send-mail` 的契约操作内核（模板渲染 + 发送记录写入）。页面由 @zjarlin/system-runtime-crud 按元数据渲染，本包不贡献 Controller 与前端。",
+  "license": "Apache-2.0",
+  "exports": {
+    "./backend": "./backend/index.ts",
+    "./operations": "./backend/operations.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@zjarlin/entity-model": "workspace:*",
+    "typescript": "6.0.3"
+  }
+}

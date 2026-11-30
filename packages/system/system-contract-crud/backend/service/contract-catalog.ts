@@ -29,7 +29,11 @@
  */
 
 import type { Db, ModelDescriptor, DescriptorColumn } from '@zjarlin/grm-db/backend'
-import { grmContractSource } from '@zjarlin/system-api/backend'
+import {
+  grmContractSource,
+  loadContractOperations,
+  type ContractOperationSpec,
+} from '@zjarlin/system-api/backend'
 import { tableColumnsOf, type TableColumn } from './contract-schema.ts'
 import {
   CONTRACT_CRUD_MODELS,
@@ -62,12 +66,23 @@ const CONTRACT_TABLE = 'lowcode_runtime_contract'
 /** 目录（模型码 → 规格）。 */
 export type ContractCrudCatalog = ReadonlyMap<string, ContractCrudSpec>
 
-/** 一次加载的结果：目录 + 登记过的描述符（供 `useDescriptors` 与用例断言）。 */
+/** 一次加载的结果：目录 + 登记过的描述符 + 自定义操作（供 `useDescriptors` 与用例断言）。 */
 export interface ContractCrudCatalogResult {
   readonly catalog: ContractCrudCatalog
   readonly descriptors: readonly ModelDescriptor[]
   /** 被跳过的模型（契约缺、或表在库里不存在），键是模型码。 */
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
+  /**
+   * 契约里声明的自定义操作（`transport === 'HTTP'`）。
+   *
+   * 在这一层读而不是让 `ContractOperationController` 自己读：Controller 的
+   * `routeApps` 是**同步**求值的，而读契约是异步的 —— 必须由先于它的编译期插件
+   * 把结果算好绑进快照（理由与 `catalog` 逐字相同，见 `contract-snapshot.ts`）。
+   *
+   * 与 `catalog` 的失败口径一致：读不到就回空表，不抛。空表 → 一条操作端点都不注册，
+   * 与「JVM 上没有这些端点」同形。
+   */
+  readonly operations: readonly ContractOperationSpec[]
 }
 
 /**
@@ -122,6 +137,7 @@ export async function loadContractCrudCatalog(
       catalog,
       descriptors,
       skipped: CONTRACT_CRUD_MODELS.map((modelCode) => ({ modelCode, reason })),
+      operations: [],
     }
   }
 
@@ -155,7 +171,10 @@ export async function loadContractCrudCatalog(
   if (all.length > 0) {
     db.useDescriptors(CONTRACT_CRUD_DESCRIPTOR_OWNER, all)
   }
-  return { catalog, descriptors: all, skipped }
+  // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
+  // 目录读完了、操作还没读」的窗口期里出现「18 个基址有端点、自定义操作全 404」。
+  const operations = await loadContractOperations(db)
+  return { catalog, descriptors: all, skipped, operations }
 }
 
 /** 规格 → `grm-db` 的描述符（只含**契约里声明过**的那些列）。 */

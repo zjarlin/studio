@@ -873,6 +873,51 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     expect(nested.mail).toBe('a@x')
   })
 
+  test('嵌套视图 `template` 里的 `accountId` **恒在**（null 也出键）', async () => {
+    // 这一位是**嵌套**视图（`mailTemplateViewOf`），走的不是主表的 `rowOf()`，
+    // 所以 id 视图的「键恒在」语义要在这里**单独**成立。
+    //
+    // 实测（`:48095`，JVM）—— 模板 `2126898481453551616` 的 `account_id` 是 NULL：
+    //
+    //   GET /system/mail-log/page
+    //   "template": { …, "params": ["name"], "accountId": null }
+    //
+    // 键在、值 null。此前 `mailTemplateViewOf()` 写的是
+    // `present('accountId', text(row.accountId))`，NULL 那一列让整键消失 ——
+    // 于是同一份数据在「顶层 mail-template 分页」里键在（走 `rowOf()`）、
+    // 在「嵌套进 mail-log」里键缺席（走这个函数）。前端按 `'accountId' in t`
+    // 分支时表现为两个页面行为不一致。
+    const withAccount = rowOrFail(
+      await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, 2002),
+      'mailLog',
+    )
+    const template = withAccount.template as Record<string, unknown>
+    // 有外键时是十进制**字符串**（`bigint` 列，与 `deviceId` 同口径）。
+    expect(template.accountId).toBe(ASSOC.mailAccount)
+    expect(typeof template.accountId).toBe('string')
+
+    // 外键为 NULL 那一行：`mailTemplateUnknown` 没有 `accountId`。
+    await insert('mailLog', {
+      id: '1810000000000000099', createTime: T, updateTime: T, updater: '1', creator: '1',
+      content: 'c', params: '{}', title: 't', userId: '1', userType: 2,
+      toMails: '[]', ccMails: '[]', bccMails: '[]',
+      accountId: null, templateId: ID.mailTemplateUnknown,
+    })
+    const sparse = rowOrFail(
+      await harness.read.findOne(
+        specOf(harness.catalog, 'mailLog'),
+        '1810000000000000099',
+        2002,
+      ),
+      'mailLog(sparse template)',
+    )
+    const sparseTemplate = sparse.template as Record<string, unknown>
+    expect(Object.keys(sparseTemplate)).toContain('accountId')
+    expect(sparseTemplate.accountId).toBeNull()
+    // 对照：**关联对象** `account` 才是真缺席（外键为空时 Jimmer 连对象都不给）。
+    expect(Object.keys(sparseTemplate)).not.toContain('account')
+  })
+
   test('一批行只发一趟 `in (…)`：行数从 1 变 6，关联 `selects` 仍是 3 次', async () => {
     const counter = { pages: 0, selects: 0 }
     const read = ContractReadService.of(countingDb(database.db, counter))

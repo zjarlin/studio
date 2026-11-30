@@ -40,6 +40,28 @@ export type {
   LowcodeValidationPhase,
   LowcodeValue,
 } from './lowcode-contract.ts'
+export {
+  contractOperationHandlerOf,
+  loadContractOperations,
+  operationActorIdOf,
+  operationBodyLong,
+  operationBodyObject,
+  operationBodyText,
+  operationKeyOf,
+  operationsOfContractConfig,
+  registerContractOperation,
+  registeredContractOperationKeys,
+  receiveOperationBody,
+  requireBodyLong,
+  requireBodyText,
+  resetContractOperationsForTests,
+} from './contract-operations.ts'
+export type {
+  ContractOperationDb,
+  ContractOperationHandler,
+  ContractOperationSpec,
+  EndpointMethod,
+} from './contract-operations.ts'
 export { LegacyBusinessError, businessError, isBusinessError } from './legacy-business-error.ts'
 export { normalizeError } from './errors.ts'
 export type { LegacyCode, NormalizedError } from './errors.ts'

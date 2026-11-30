@@ -131,6 +131,8 @@ const CONTRACT_MODEL = 'LowcodeRuntimeContract'
 const CONTRACT_KEY_PROPERTY = 'contractKey'
 /** 投影列的模型属性名。 */
 const CONTRACT_ROUTE_PROPERTY = 'routeConfig'
+/** `contract_config` 的模型属性名（`CONTRACT:*` 行的操作表在这一列）。 */
+const CONTRACT_CONFIG_PROPERTY = 'contractConfig'
 
 /**
  * 读取并缓存 `MODEL:*` 契约。

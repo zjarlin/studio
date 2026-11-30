@@ -1,0 +1,37 @@
+/**
+ * 「邮件」功能包的后端半边。
+ *
+ * ## 为什么这个包只有后端
+ *
+ * 页面早在 `57b96cda`（2026-11-22）就删了 —— 三张邮件表由
+ * `@zjarlin/system-runtime-crud` 按 `runtime_resource` 的元数据统一渲染。但**两条
+ * 业务操作**当时跟着页面一起消失了：
+ *
+ * | 端点 | 现状 |
+ * | --- | --- |
+ * | `GET /system/mail-template/simple-list` | 由 `system-contract-crud` 的 `EXTRA_ENDPOINTS` 手写覆盖（已实现） |
+ * | `POST /system/mail-template/send-mail` | 已由本包的 `./operations` 注册（契约键 `MODEL:mailTemplate`） |
+ *
+ * 本包补的是第二行。包名沿用删除前的 `@zjarlin/system-mail-ui` 会让「这是页面包」
+ * 的误读回来，但换名字的代价是契约测试里每一条 `MODEL:mailTemplate` 路径都要跟着改，
+ * 而包名的语义只需要在这一段里说清楚：**它现在只有后端**。
+ *
+ * ## 不导出 `./controllers`
+ *
+ * 端点由 `system-contract-crud` 的 `ContractOperationController` 按契约注册，
+ * 谁实现由 `./operations` 的注册决定。
+ */
+export {
+  CREATE_TEST_MAIL_LOG_OPERATION,
+  MAIL_TEMPLATE_CONTRACT,
+} from './operations.ts'
+export { createTestMailLog } from './service/mail-send.ts'
+export {
+  javaDoubleToString,
+  javaStringOf,
+  javaToString,
+  renderMailTemplate,
+  replaceAllLiteral,
+} from './service/mail-template-render.ts'
+export { MailAccountRecord, MailLogRecord, MailTemplateRecord } from './model/mail-model.ts'
+export type { MailLogId } from './model/mail-model.ts'

@@ -29,6 +29,7 @@
 
 import { Single } from '@zjarlin/cordis-ext/backend'
 import type { ModelDescriptor } from '@zjarlin/grm-db/backend'
+import type { ContractOperationSpec } from '@zjarlin/system-api/backend'
 import type { ContractCrudCatalog } from './service/contract-catalog.ts'
 
 /**
@@ -39,11 +40,23 @@ import type { ContractCrudCatalog } from './service/contract-catalog.ts'
  */
 export const CONTRACT_CATALOG: unique symbol = Symbol.for('zjarlin.system-contract-crud.catalog')
 
-/** 一次加载的完整结果（目录 + 描述符 + 被跳过的模型）。 */
+/** 一次加载的完整结果（目录 + 描述符 + 被跳过的模型 + 自定义操作）。 */
 export interface ContractCatalogSnapshot {
   readonly catalog: ContractCrudCatalog
   readonly descriptors: readonly ModelDescriptor[]
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
+  /**
+   * 契约里声明的**自定义操作**（`CONTRACT:*` 的 `operations` +
+   * `MODEL:*` 的 `customOperations`，只留 `transport === 'HTTP'` 的那些）。
+   *
+   * 与 `catalog` 分开而不是塞进 `ContractCrudSpec`：自定义操作不属于某张表的
+   * 九条 CRUD，它们的基址是**每条操作自己的绝对路径**，与 18 个基址没有共同前缀。
+   * 合成一个字段会让「这张表有哪些 CRUD」与「这条操作用哪个路径」两件事混在一起。
+   *
+   * 空表是正常状态：空库首启、或契约里一条自定义操作都没有。`ContractOperationController`
+   * 据此一条路由都不注册（与 JVM 上端点不存在时同形）。
+   */
+  readonly operations: readonly ContractOperationSpec[]
 }
 
 /**
@@ -75,6 +88,10 @@ export class ContractCatalogHolder implements ContractCatalogSnapshot {
 
   get skipped(): readonly { readonly modelCode: string; readonly reason: string }[] {
     return required().skipped
+  }
+
+  get operations(): readonly ContractOperationSpec[] {
+    return required().operations
   }
 }
 
