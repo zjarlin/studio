@@ -75,13 +75,18 @@ export interface AssemblyView {
   interactions: { id: string; key: string; kind: string }[]
 }
 export interface DriverDescriptor {
-  code: string; name: string; driverId: string; operations: string[]; connectionExample?: string; addressExample?: string
+  code: string; name: string; driverId: string; operations: string[]
+  // descriptor() 工厂会把可选示例参数原样透传，可能是显式 undefined。
+  connectionExample?: string | undefined; addressExample?: string | undefined
   transports?: string[]; defaultTransport?: string
   subscriptionBased?: boolean
   options: { name: string; type: string; required: boolean; defaultValue?: string; description?: string; secret: boolean; transport?: string }[]
 }
 export interface Affordance { key: string; title: string; kind: 'PROPERTY' | 'ACTION' | 'EVENT'; schema: Record<string, any> }
-export interface PropertySample { propertyId: string; key: string; value: unknown; rawValue: unknown; quality: string; sourceTimeMillis?: number; error?: string }
+export interface PropertySample {
+  propertyId: string; key: string; value: unknown; rawValue: unknown; quality: string
+  sourceTimeMillis?: number | undefined; error?: string | undefined
+}
 export interface Observation { id: string; sampledAt: string; sample: PropertySample }
 export interface OperationRecord { id: string; requestKey: string; kind: string; key: string; state: string; input: unknown; result: unknown; createdAt: string; completedAt?: string }
 

@@ -10,6 +10,7 @@ import {
 } from '@element-plus/icons-vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -292,7 +293,6 @@ function handleMore(command: string) {
 }
 
 async function poll() {
-    if (disposed) return
     if (!busy.value && !configVisible.value && !modelVisible.value) {
         try {
             await refresh()
@@ -300,17 +300,17 @@ async function poll() {
             error.value = failure instanceof Error ? failure.message : String(failure)
         }
     }
-    if (!disposed) timer = setTimeout(poll, 5000)
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined
+// 页面隐藏/KeepAlive 停用时自动停表，恢复可见补一轮；慢接口不会叠出并发请求。
+useVisibilityPolling({ callback: poll, intervalMs: 5000, immediate: false })
+
 let disposed = false
 let initializing = true
 
 onMounted(async () => {
     await run(loadDevices)
     initializing = false
-    if (!disposed) timer = setTimeout(poll, 5000)
 })
 watch(
     () => props.initialDeviceId,
@@ -334,7 +334,6 @@ watch([selected, tab], ([id, value]) => {
 
 onBeforeUnmount(() => {
     disposed = true
-    clearTimeout(timer)
 })
 </script>
 

@@ -32,6 +32,8 @@ test('授权只跟随生效菜单，隐藏页面与旧首页地址没有额外�
   applyMenuAccess([], [])
   expect(isPathAccessible(paths[0])).toBe(false)
   expect(isPathAccessible('/')).toBe(true)
+  expect(isPathAccessible('/m')).toBe(true)
+  expect(isPathAccessible('/m/login')).toBe(true)
   expect(isPathAccessible('/user/profile')).toBe(true)
 })
 

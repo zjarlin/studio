@@ -10,7 +10,7 @@
  * 值会打架，用户会以为设备读数跳变。
  */
 import type { PlcSample } from '@zjarlin/plc4x-ts/shared'
-import type { DeviceReading } from '@zjarlin/mqtt-ts/shared'
+import type { DeviceReading } from '@zjarlin/device-client-ts/shared'
 import type { PropertyConfiguration, PropertySample } from '../../shared/index.ts'
 
 /** plc4x-ts 样本 → 平台 `PropertySample`，按装配的二次换算求工程值。 */

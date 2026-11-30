@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "MQTT 订阅型设备协议抽象：连接串、主题地址、报文收件箱、会话与客户端运行时。只有 shared + backend 两半，没有前端半边。",
+  "description": "MQTT 订阅型设备协议抽象：连接串、主题地址、报文收件箱、会话与客户端。通用契约与连接运行时在 @zjarlin/device-client-ts，本包重导出以保持兼容。只有 shared + backend 两半，没有前端半边。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",
@@ -11,6 +11,7 @@
     "./shared": "./shared/index.ts"
   },
   "dependencies": {
+    "@zjarlin/device-client-ts": "workspace:*",
     "mqtt": "^5.10.0"
   },
   "devDependencies": {

@@ -95,7 +95,7 @@ export function parseModbusAddress(
 interface Body {
   readonly area: ModbusArea
   readonly offset: number
-  readonly bit?: number
+  readonly bit?: number | undefined
   readonly zeroBased: boolean
   readonly functionCode: number
 }

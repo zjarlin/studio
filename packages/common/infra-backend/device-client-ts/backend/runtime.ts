@@ -1,0 +1,243 @@
+/**
+ * 非 plc4x 设备客户端运行时。
+ *
+ * 与 plc4x-ts 的 `Plc4x` 平行：一个进程一个实例，按连接 id 管会话；连接串/驱动
+ * 变化时先关旧会话，避免改了 broker/endpoint 还往老地址发。会话断开不自愈——
+ * 下一轮 ensure 检测到 `isConnected() === false` 才重建，写操作从不重放。
+ *
+ * 本运行时不认识任何具体协议：调用方在构造时注入 DeviceClient 列表（MQTT、
+ * OPC UA 等），按 driverId / protocolCode 分派。连接信息只认 DeviceConnectionLike，
+ * 装配契约是它的超集，业务包可以直接传入，但本包不反向依赖业务包。
+ *
+ * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
+ * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
+ */
+import { supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import type {
+  DeviceClient,
+  DeviceConnectionLike,
+  DeviceInvocation,
+  DeviceInvocationResult,
+  DeviceReading,
+  DeviceSession,
+  DeviceWriteAckOptions,
+  DeviceWriteResult,
+} from '../shared/contract.ts'
+
+interface Managed {
+  readonly client: DeviceClient
+  readonly session: DeviceSession
+  readonly signature: string
+  /** 已成功订阅的地址；重复 ensure 不再发无用 SUBSCRIBE。 */
+  readonly subscribed: Set<string>
+}
+
+interface PendingSession {
+  readonly signature: string
+  readonly generation: number
+  readonly promise: Promise<DeviceSession>
+}
+
+const DEFAULT_TIMEOUT_MS = 3_000
+/** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
+const MAX_ENSURE_ATTEMPTS = 3
+
+export class DeviceClientRuntime {
+  private readonly clients = new Map<string, DeviceClient>()
+  private readonly managed = new Map<string, Managed>()
+  /** 同一 id 正在建链的 promise：并发 ensure 共用一次 connect/subscribe。 */
+  private readonly pending = new Map<string, PendingSession>()
+  /** close() 递增，建链写入 managed 前校验，避免 close 返回后会话又被塞回。 */
+  private readonly generations = new Map<string, number>()
+
+  /** 必须显式注入具体协议客户端；通用包本身不依赖 MQTT / OPC UA。 */
+  constructor(clients: readonly DeviceClient[] = []) {
+    for (const client of clients) {
+      for (const id of client.driverIds) this.clients.set(id.toLowerCase(), client)
+    }
+  }
+
+  /** 分派用：这条连接是否归非 plc4x 运行时处理。 */
+  supports(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection) !== undefined
+  }
+
+  /**
+   * 确保会话可用并订阅给定地址；返回会话供批量读。
+   *
+   * 同一个 id 的并发调用共享一次建链；连接参数变化或 close() 会让正在建链的
+   * 会话作废后重建。地址集合不进 signature：读写指令只订阅单地址，不能把采集
+   * 会话顶掉；改版时的订阅清理由调用方 close(id) 完成（见第 4 项装配改版）。
+   */
+  async ensure(connection: DeviceConnectionLike, addresses: readonly string[]): Promise<DeviceSession> {
+    for (let attempt = 0; attempt < MAX_ENSURE_ATTEMPTS; attempt++) {
+      const client = this.clientOf(connection)
+      if (client === undefined) {
+        throw new Error(`协议 ${connection.driverId || connection.protocolCode} 没有可用的设备客户端`)
+      }
+      const id = connection.id ?? connection.name
+      const signature = this.signatureOf(connection)
+      const pending = this.pending.get(id)
+
+      if (pending !== undefined) {
+        if (pending.signature === signature) {
+          const session = await pending.promise
+          const managed = this.managed.get(id)
+          // 等待期间可能发生了 close/改版；会话已作废就重走一轮。
+          if (
+            managed?.session === session &&
+            managed.signature === signature &&
+            this.generationOf(id) === pending.generation
+          ) {
+            await this.subscribeMissing(managed, addresses)
+            return session
+          }
+          continue
+        }
+        // 连接参数变化：等旧建链结束（无论成败），再按新参数重建。
+        await pending.promise.catch(() => undefined)
+        continue
+      }
+
+      const current = this.managed.get(id)
+      if (
+        current !== undefined &&
+        (current.client !== client || current.signature !== signature || !current.session.isConnected())
+      ) {
+        await this.close(id)
+        continue
+      }
+      if (current !== undefined) {
+        await this.subscribeMissing(current, addresses)
+        return current.session
+      }
+
+      const generation = this.generationOf(id)
+      const timeoutMs = connection.timeoutMillis > 0 ? connection.timeoutMillis : DEFAULT_TIMEOUT_MS
+      const creating = this.createSession(id, client, connection, timeoutMs, signature, generation, addresses)
+      this.pending.set(id, { signature, generation, promise: creating })
+      try {
+        return await creating
+      } finally {
+        if (this.pending.get(id)?.promise === creating) this.pending.delete(id)
+      }
+    }
+    throw new Error('设备会话并发变更过于频繁，请稍后重试')
+  }
+
+  async readMany(connection: DeviceConnectionLike, addresses: readonly string[]): Promise<readonly DeviceReading[]> {
+    const session = await this.ensure(connection, addresses)
+    return await session.read(addresses)
+  }
+
+  async read(connection: DeviceConnectionLike, address: string): Promise<DeviceReading> {
+    const readings = await this.readMany(connection, [address])
+    const first = readings[0]
+    if (first === undefined) throw new Error('设备客户端读取没有返回样本')
+    return first
+  }
+
+  async write(connection: DeviceConnectionLike, address: string, value: unknown): Promise<void> {
+    const session = await this.ensure(connection, [address])
+    await session.write(address, value)
+  }
+
+  /** 带回执的写入：不支持该能力的协议明确抛错，不退化成「发布成功即成功」。 */
+  async writeAndWait(
+    connection: DeviceConnectionLike,
+    address: string,
+    value: unknown,
+    options: DeviceWriteAckOptions,
+  ): Promise<DeviceWriteResult> {
+    const session = await this.ensure(connection, [address])
+    if (!supportsWriteAck(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持写入回执`)
+    }
+    return await session.writeAndWait(address, value, options)
+  }
+
+  /**
+   * 服务端方法调用（OPC UA Call Service）。用 ensure 拿到的会话经 supportsInvoke
+   * 守卫探测能力；不支持的协议明确抛错，绝不把「没执行」伪装成成功。
+   */
+  async invoke(connection: DeviceConnectionLike, request: DeviceInvocation): Promise<DeviceInvocationResult> {
+    const session = await this.ensure(connection, [])
+    if (!supportsInvoke(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持服务端方法调用`)
+    }
+    return await session.invoke(request)
+  }
+
+  async close(id: string): Promise<void> {
+    // 先提升代际：建链中的 promise 在写入 managed 前会校验并自我作废。
+    this.generations.set(id, this.generationOf(id) + 1)
+    const pending = this.pending.get(id)
+    if (pending !== undefined) await pending.promise.catch(() => undefined)
+    const current = this.managed.get(id)
+    if (current === undefined) return
+    this.managed.delete(id)
+    await current.session.close().catch(() => undefined)
+  }
+
+  async dispose(): Promise<void> {
+    const ids = new Set([...this.pending.keys(), ...this.managed.keys()])
+    await Promise.all([...ids].map((id) => this.close(id)))
+  }
+
+  private clientOf(connection: DeviceConnectionLike): DeviceClient | undefined {
+    for (const key of [connection.driverId, connection.protocolCode]) {
+      const client = this.clients.get(key.trim().toLowerCase())
+      if (client !== undefined) return client
+    }
+    return undefined
+  }
+
+  private generationOf(id: string): number {
+    return this.generations.get(id) ?? 0
+  }
+
+  private signatureOf(connection: DeviceConnectionLike): string {
+    return JSON.stringify([
+      connection.driverId,
+      connection.protocolCode,
+      connection.connectionString,
+      connection.timeoutMillis,
+    ])
+  }
+
+  private async subscribeMissing(managed: Managed, addresses: readonly string[]): Promise<void> {
+    const missing = addresses.filter((address) => !managed.subscribed.has(address))
+    if (missing.length === 0) return
+    await managed.session.subscribe(missing)
+    for (const address of missing) managed.subscribed.add(address)
+  }
+
+  private async createSession(
+    id: string,
+    client: DeviceClient,
+    connection: DeviceConnectionLike,
+    timeoutMs: number,
+    signature: string,
+    generation: number,
+    addresses: readonly string[],
+  ): Promise<DeviceSession> {
+    const session = client.createSession(connection, timeoutMs)
+    try {
+      await session.connect()
+      // close() 可能发生在建链途中；此时不得把新会话交出去。
+      if (this.generationOf(id) !== generation) {
+        await session.close().catch(() => undefined)
+        throw new Error(`设备会话 ${id} 在建立过程中已关闭`)
+      }
+      const managed: Managed = { client, session, signature, subscribed: new Set() }
+      this.managed.set(id, managed)
+      await this.subscribeMissing(managed, addresses)
+      return session
+    } catch (error) {
+      const current = this.managed.get(id)
+      if (current?.session === session) this.managed.delete(id)
+      await session.close().catch(() => undefined)
+      throw error
+    }
+  }
+}

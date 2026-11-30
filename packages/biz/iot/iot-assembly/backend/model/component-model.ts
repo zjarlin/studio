@@ -59,8 +59,9 @@ export interface ModelDocumentView {
 
 /** `POST /iot/component` 的入参（key 由服务端派生，前端不传）。 */
 export interface ComponentSaveInput {
-  readonly id?: string | null
-  readonly title?: string | null
+  // saveInputOf 会把非字符串字段归一成显式 undefined；空值在写服务里另有 null 语义。
+  readonly id?: string | null | undefined
+  readonly title?: string | null | undefined
   readonly modelId: string
   readonly protocol: ProtocolConfiguration
 }

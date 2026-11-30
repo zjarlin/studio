@@ -33,6 +33,7 @@ export {
   OPEN_SETTINGS,
   LayoutHeaderAgentContribution,
   LayoutHeaderContribution,
+  LayoutOverlayContribution,
   MobileLayoutContribution,
   MobileHeaderContribution,
   MobileNavContribution,

@@ -1,17 +1,19 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { ElNotification } from 'element-plus'
 import { getAccessToken, getTenantId, sessionRevision } from '@ui-kit/host'
+import { getSessionState } from '@zjarlin/system-auth/session'
 import {
+  alarmCursorKey,
   alarmNotificationText,
   alarmNotificationType,
   alarmSocketUrl,
+  isFreshEvent,
   parseAlarmFrame,
   subscribeFrame
 } from './alarmSocket.mjs'
 
-/** 连上后最多重试几次；恢复登录态（会话修订号变化）会立刻重建连接。 */
-const MAX_RETRY = 5
-const RETRY_INTERVAL = 3000
+/** 指数退避：1/2/4/8/16/30 秒封顶；登录态有效期间不限次数。 */
+const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 const HEARTBEAT_INTERVAL = 30_000
 
 interface DesktopAlarmBridge {
@@ -48,6 +50,32 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
   let closedByUser = false
   // 用令牌内容做去重：同一会话里 authRevision 抖动不应该反复重建连接。
   let activeToken = ''
+  let cursorKey = alarmCursorKey(getTenantId(), getSessionState().userId)
+  let lastEventId: string | undefined = readCursor()
+  let lastIdentity = ''
+
+  function readCursor(): string | undefined {
+    if (typeof sessionStorage === 'undefined') return undefined
+    try {
+      return sessionStorage.getItem(cursorKey) ?? undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  function writeCursor(value: string): void {
+    if (typeof sessionStorage === 'undefined') return
+    try {
+      sessionStorage.setItem(cursorKey, value)
+    } catch {
+      // 隐私模式下 sessionStorage 可能抛错：游标只影响补发，不影响本帧弹窗。
+    }
+  }
+
+  function refreshCursor(tenant: string | number | undefined): void {
+    cursorKey = alarmCursorKey(tenant, getSessionState().userId)
+    lastEventId = readCursor()
+  }
 
   const notifyEnabled = () =>
     typeof options.notify === 'boolean' ? options.notify : options.notify?.value !== false
@@ -55,7 +83,16 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
   // 浏览器直连与桌面主进程转发共用同一段解析/弹窗逻辑，只写一份。
   const showAlarm = (text: string) => {
     const frame = parseAlarmFrame(text)
-    if (!frame || frame.kind !== 'alarm' || !notifyEnabled()) return
+    if (!frame) return
+    if (frame.kind === 'alarm') {
+      // 即使关掉弹窗也推进游标：重新开启提醒时不会补一堆旧告警。
+      if (!isFreshEvent(frame.eventId, lastEventId)) return
+      if (frame.eventId !== undefined) {
+        lastEventId = frame.eventId
+        writeCursor(frame.eventId)
+      }
+    }
+    if (frame.kind !== 'alarm' || !notifyEnabled()) return
     const { title, message } = alarmNotificationText(frame)
     ElNotification({
       title,
@@ -121,7 +158,7 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
 
     let next: WebSocket
     try {
-      next = new WebSocket(alarmSocketUrl(options.apiBase, token))
+      next = new WebSocket(alarmSocketUrl(options.apiBase, token, undefined, lastEventId))
     } catch {
       scheduleRetry()
       return
@@ -155,21 +192,30 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
 
   const scheduleRetry = () => {
     if (closedByUser) return
-    if (retryCount >= MAX_RETRY) return
+    const delay = RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)] ?? 30_000
     retryCount += 1
     retryTimer = setTimeout(() => {
       retryTimer = null
       connect()
-    }, RETRY_INTERVAL)
+    }, delay)
   }
 
   // 桌面主进程转发同一份 app-event 帧，解析与弹窗逻辑和浏览器完全一致。
   const stopBridge = desktop()?.onEvent(showAlarm)
 
   // 登录、退出、切租户都可能换掉令牌或租户；令牌不一致时重建连接。
+  // 会话身份（租户 + 修订号）变化立即清零退避计数并切换游标，不再受上一次断线的节奏拖累。
   watch(
     () => [getAccessToken(), getTenantId(), sessionRevision.value] as const,
-    () => connect(),
+    ([, tenant, revision]) => {
+      const identity = `${tenant}:${revision}`
+      if (identity !== lastIdentity) {
+        lastIdentity = identity
+        retryCount = 0
+        refreshCursor(tenant)
+      }
+      connect()
+    },
     { immediate: true }
   )
 

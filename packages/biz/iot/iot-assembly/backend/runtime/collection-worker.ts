@@ -15,7 +15,7 @@
 import type { AssemblyView, ConnectionConfiguration, PropertySample } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
-import { DeviceClientRuntime } from '@zjarlin/mqtt-ts/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from './driver-mapping.ts'
 import { PlcRuntime } from './plc-runtime.ts'
@@ -69,12 +69,16 @@ export class CollectionWorker {
     try {
       const active = await this.store.active()
       const wanted = new Map(active.map((item) => [item.nodeId, item.revision]))
+      const stopped: RunningTask[] = []
       for (const [nodeId, task] of [...this.tasks]) {
         if (wanted.get(nodeId) !== task.revision) {
           task.controller.abort()
           await task.done
+          if (this.tasks.get(nodeId)?.controller === task.controller) this.tasks.delete(nodeId)
+          stopped.push(task)
         }
       }
+      await this.closeUnused(stopped)
       for (const item of active) {
         if (!this.tasks.has(item.nodeId)) this.start(item)
       }
@@ -85,9 +89,41 @@ export class CollectionWorker {
 
   /** 停止全部任务并关闭连接；worker 退出时调用。 */
   async dispose(): Promise<void> {
-    for (const task of [...this.tasks.values()]) task.controller.abort()
-    await Promise.all([...this.tasks.values()].map((task) => task.done))
+    const tasks = [...this.tasks.values()]
+    for (const task of tasks) task.controller.abort()
+    await Promise.all(tasks.map((task) => task.done))
     this.tasks.clear()
+    await this.closeUnused(tasks)
+  }
+
+  /**
+   * 任务已退出后关掉不再被任何存活任务使用的连接。
+   *
+   * 订阅型协议（MQTT）的旧主题订阅只能靠重建会话清除；多个任务共用同一连接时
+   * 必须跳过，否则改版一台设备会把另一台设备的会话掐掉。关闭异常只记警告，
+   * 不能让清理失败卡住 worker 主循环。
+   */
+  private async closeUnused(stopped: readonly RunningTask[]): Promise<void> {
+    const inUse = new Set<string>()
+    for (const task of this.tasks.values()) {
+      for (const id of connectionIdsOf(task.view)) inUse.add(id)
+    }
+    const stale = new Set<string>()
+    for (const task of stopped) {
+      for (const id of connectionIdsOf(task.view)) {
+        if (!inUse.has(id)) stale.add(id)
+      }
+    }
+    await Promise.all(
+      [...stale].map(async (id) => {
+        await this.devices.close(id).catch((error) => {
+          console.warn(`[iot-worker] 关闭设备会话 ${id} 失败：${errorMessage(error)}`)
+        })
+        await this.plc.close(id).catch((error) => {
+          console.warn(`[iot-worker] 关闭 PLC 会话 ${id} 失败：${errorMessage(error)}`)
+        })
+      }),
+    )
   }
 
   private start(active: ActiveAssembly): void {
@@ -208,6 +244,16 @@ export class CollectionWorker {
       if (!accepted) return
     }
   }
+}
+
+/** 任务视图里实际使用的连接 id 集合；视图还没读出时自然为空。 */
+function connectionIdsOf(view: AssemblyView | null): readonly string[] {
+  if (view === null) return []
+  const ids = new Set<string>()
+  for (const connection of view.configuration.connections) {
+    ids.add(connection.id ?? connection.name)
+  }
+  return [...ids]
 }
 
 /** 可中断等待：取消采集时要立刻醒来，不能等下一次 nextPollAt 到期。 */

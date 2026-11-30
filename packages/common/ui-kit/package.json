@@ -56,6 +56,7 @@
     "./system-services/*": "./frontend/system-services/*",
     "./page-components": "./frontend/page-components.ts",
     "./features/*": "./frontend/features/*",
+    "./composables/*": "./frontend/composables/*",
     "./styles/theme.css": "./frontend/styles/theme.css",
     "./host/*": "./frontend/host/*",
     "./host/router": "./frontend/host/router.ts",

@@ -202,15 +202,26 @@ export const login = async (credentials: {
   })
   const loginRevision = sessionRevision.value
   try {
-    const profile = await loadProfile()
-    if (!profile) {
+    await loadProfile()
+    if (
+      loginRevision !== sessionRevision.value ||
+      !hasSession()
+    ) {
       throw new Error(t('account.sessionChanged'))
     }
   } catch (error) {
-    if (loginRevision === sessionRevision.value) {
+    if (loginRevision === sessionRevision.value && sessionExpired(error)) {
       invalidateSession()
+      throw error
     }
-    throw error
+    if (
+      loginRevision !== sessionRevision.value ||
+      !hasSession()
+    ) {
+      throw error
+    }
+    // 登录令牌已经签发成功。资料或菜单的网络/服务端错误由布局继续装配重试，
+    // 不应把一次成功登录当成认证失败，也不应让登录页停留在原地址。
   }
 }
 

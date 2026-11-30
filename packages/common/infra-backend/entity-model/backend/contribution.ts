@@ -27,7 +27,7 @@ import type { EntityDefinition } from './define.ts'
  *
  * ## 为什么这个抽象类不依赖 cordis-ext
  *
- * 本包是「实体声明唯一真相」，被 `grm-db` / `ts-grm-ext` / 每个业务后端依赖，
+ * 本包是「实体声明唯一真相」，被 `grm-db` / 每个业务后端依赖，
  * 而它们里有一部分刻意不依赖 DI（`grm-db` 要能进浏览器产物）。契约用纯抽象类声明，
  * 装饰器 `@Single(...)` 由**贡献方**从 `@zjarlin/cordis-ext/backend` 取 —— 于是
  * 「实体长什么样」与「用哪个容器装」是两件可以分开演进的事。
@@ -64,8 +64,7 @@ export abstract class EntityContribution {
  * 按 `order` 升序、同 `order` 保持容器原序地摊平全部实体。
  *
  * 去重判据是**实体名**而不是 `id`：同一张表被两个包各声明一次时，后到的那份赢 ——
- * 与 `grm-db.registerModels()` / `ts-grm-ext.useEntityShapes()` 的既有语义一致，
- * 三处不该有三种规则。
+ * 与 `grm-db.registerModels()` 的既有语义一致，两处不该有两种规则。
  */
 export function entitiesOfContributions(
   contributions: Iterable<EntityContribution>,
