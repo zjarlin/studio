@@ -96,4 +96,4 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 
-验证入口：`node ui/scripts/access-instances.e2e.mjs`、`node ui/scripts/protocol-setup.e2e.mjs`、`node --test ui/scripts/connection-endpoint.test.mjs ui/scripts/product-template.test.mjs`、`node --test studio/packages/biz/iot-assembly/tests/instanceScope.test.mjs studio/packages/biz/iot-assembly/tests/connectionValidation.test.mjs`、`./studio/kotlin test -m iot-assembly`。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
+验证入口：`node ui/scripts/access-instances.e2e.mjs`、`node ui/scripts/protocol-setup.e2e.mjs`、`node --test ui/scripts/connection-endpoint.test.mjs ui/scripts/product-template.test.mjs`、`node --test studio/packages/biz/iot/iot-assembly/tests/instanceScope.test.mjs studio/packages/biz/iot/iot-assembly/tests/connectionValidation.test.mjs`。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。

@@ -14,14 +14,47 @@ export const ALARM_RECOVERED = 'iot.fault-alarm.recovered'
  * @param {string} apiBase 形如 `/iot-platform/admin-api` 的管理端前缀
  * @param {string} token   访问令牌（WebSocket 构造函数无法设置请求头，只能走查询参数）
  * @param {string} [origin] 形如 `https://host` 或 `http://127.0.0.1:1234`；缺省取当前页面
+ * @param {string} [lastEventId] 已收到的最后一个事件游标；后端支持事件补发时才有意义
  * @returns {string} `wss://host/.../iot/alarm-ws?token=...`（桌面直接传 ws:// 完整前缀也可以）
  */
-export function alarmSocketUrl(apiBase, token, origin) {
+export function alarmSocketUrl(apiBase, token, origin, lastEventId) {
   const base = origin || (typeof location === 'undefined' ? '' : location.origin)
   const url = new URL(`${trimSlash(apiBase)}/iot/alarm-ws`, base)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   if (token) url.searchParams.set('token', token)
+  if (lastEventId !== undefined && lastEventId !== null && String(lastEventId) !== '') {
+    url.searchParams.set('lastEventId', String(lastEventId))
+  }
   return url.toString()
+}
+
+/** 告警游标按租户 + 用户隔离，避免切租户/切用户后沿用别人的已读位置。 */
+export function alarmCursorKey(tenantId, userId) {
+  return `iot-alert:alarm-cursor:${tenantId ?? ''}:${userId ?? ''}`
+}
+
+/**
+ * 事件游标提取：优先业务事件 id，其次记录 id，最后用「类型 + 告警 id + 时间」兜底。
+ * 兜底值不是稳定递增序号，只在后端尚未发 eventId 时防止同一帧重复弹窗。
+ */
+export function alarmEventId(event, now = Date.now()) {
+  const payload = event?.payload ?? {}
+  for (const key of ['eventId', 'id']) {
+    const value = payload[key]
+    if (value !== undefined && value !== null && String(value) !== '') return String(value)
+  }
+  const alarmId = payload.alarmId ?? payload.alarmCode ?? ''
+  return `${event?.type ?? ALARM_TOPIC}:${String(alarmId)}:${now}`
+}
+
+/** 数字游标严格递增；非数字游标按不重复处理（后端稳定 eventId 落地前的保守策略）。 */
+export function isFreshEvent(eventId, cursor) {
+  if (eventId === undefined || eventId === null || String(eventId) === '') return true
+  if (cursor === undefined || cursor === null || String(cursor) === '') return true
+  const next = Number(eventId)
+  const previous = Number(cursor)
+  if (Number.isFinite(next) && Number.isFinite(previous)) return next > previous
+  return String(eventId) !== String(cursor)
 }
 
 /** 订阅帧：服务端按 `{"type","content"}` 的字符串包裹格式解析。 */
@@ -61,7 +94,7 @@ export function parseAlarmFrame(text) {
     return { kind: 'subscribed', subscribed: false }
   }
   if (![ALARM_CREATED, ALARM_UPDATED, ALARM_RECOVERED].includes(event.type)) return null
-  return { kind: 'alarm', type: event.type, payload: event.payload ?? {} }
+  return { kind: 'alarm', type: event.type, payload: event.payload ?? {}, eventId: alarmEventId(event) }
 }
 
 /** 告警级别展示文案；兼容字典值（1/3/5）与规则引擎的字符串级别。 */

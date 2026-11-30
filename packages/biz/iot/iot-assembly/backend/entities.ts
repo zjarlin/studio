@@ -4,9 +4,9 @@
  * 只声明这一域新增/独占的四张表：`iot_component_catalog`、`iot_model_document`、
  * `iot_node`、`iot_component_instance`。`base_node_relation` 已在 `iot-device-ui`
  * 的后端半边以同名实体 `BaseNodeRelation` 注册，本域通过同一个实体名读写
- * MODEL 边，绝不能在这里再声明一份（TypeORM 会以同名元数据冲突报错）。
+ * MODEL 边，绝不能在这里再声明一份（ts-grm 会以同名模型冲突报错）。
  *
- * 列形状来自 `studio/lib/biz/iot/iot-contracts/.../db/migration/` 的最终态：
+ * 列形状来自 Kotlin 侧 `iot-contracts` 的 `db/migration/` 最终态：
  * 雪花号统一后 `iot_node.id` / `iot_model_document.id` 都是 BIGINT（不再是 UUID），
  * `iot_node.tenant_id` 可空（NULL = 共享），`iot_component_catalog` 自身没有租户列。
  */
@@ -186,7 +186,7 @@ export const IotAggregateLatest = defineEntity(
  * `iot_aggregate_telemetry` —— 历史时序表（PG 按 sampled_at 分区）。
  *
  * 主键是 `(sampled_at, id)`，PG 的 id 是 UUID、SQLite 是 INTEGER；这里只声明
- * 一个 id 主键供只读 QueryBuilder 使用，不写这张表。
+ * 一个 id 主键供按描述符的只读端口使用，不写这张表。
  */
 export const IotAggregateTelemetry = defineEntity(
   'IotAggregateTelemetry',

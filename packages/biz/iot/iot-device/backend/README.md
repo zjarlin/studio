@@ -51,9 +51,9 @@
 
 ## 跨方言纪律
 
-- 所有 19 位编号列 `CAST(... AS TEXT)` 投影、字符串传参（`bindId`），不让 sql.js 的
-  number 舍入丢精度。
-- 关联读与树操作用 QueryBuilder + 命名参数（`:...ids`），**不用** `manager().query()` 的
-  `?` 占位符（PostgreSQL 不认）。
+- 19 位编号列由 `grm-db` 描述符自动 `CAST(... AS TEXT)`；裸 SQL 里要自己显式 cast，
+  `connection_binding_id` 之类的大数在 JS 侧按字符串比较，不让 sql.js 舍入丢精度。
+- 关联读与树操作走 `queries()` 谓词端口与 `selects()` 描述符端口（复合主键表用后者），
+  不手写占位符；确实需要裸 SQL 时用 `connection().placeholder` 生成方言占位符。
 - `time` 列写本地墙钟字符串 `yyyy-MM-dd HH:mm:ss`，读侧 `dateTimeText()` 归一，避免
   `Date.toString()` 与 UTC 偏移在两种方言间漂移。

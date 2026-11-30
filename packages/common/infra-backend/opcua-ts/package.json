@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/opcua-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OPC UA 订阅型设备协议实现（READ/WRITE/INVOKE + cert:// 信任列表）。只依赖细粒度 node-opcua-* 包，通用契约在 @zjarlin/device-client-ts。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "dependencies": {
+    "@zjarlin/device-client-ts": "workspace:*",
+    "node-opcua-certificate-manager": "^2.187.0",
+    "node-opcua-client": "^2.187.0",
+    "node-opcua-data-value": "^2.187.0",
+    "node-opcua-nodeid": "^2.187.0",
+    "node-opcua-variant": "^2.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": ">=6.0.3 <6.1.0"
+  }
+}

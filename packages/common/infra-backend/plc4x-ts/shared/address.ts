@@ -27,7 +27,7 @@ export interface PlcAddress {
   /** 区内的协议偏移。字/字节/位由 `driver.byteWidth` 与 `bit` 决定，不在这里。 */
   readonly offset: number
   /** 位偏移：Modbus 寄存器内 0–15，S7 字节内 0–7。 */
-  readonly bit?: number
+  readonly bit?: number | undefined
   /** `offset` 是否为设备原始地址（零基）。false 表示按手册写法（一基，如 40001）。 */
   readonly zeroBased: boolean
   /** 协议附加项（Modbus 的 `functionCode` / `writeCode` / `format` 等），键名由驱动定义。 */

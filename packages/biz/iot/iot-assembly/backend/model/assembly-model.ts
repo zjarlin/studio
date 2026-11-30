@@ -1,8 +1,8 @@
 /**
  * 装配工作台读侧的中间行类型。
  *
- * 字段名是 QueryBuilder `addSelect(..., 'alias')` 的**输出别名**（snake_case，
- * 与 Kotlin JDBC `getString("...")` 读到的列名一致），不是 TypeORM 属性名。
+ * 字段名是裸 SQL `SELECT ... AS alias` 的**输出别名**（snake_case，与 Kotlin JDBC
+ * `getString("...")` 读到的列名一致），不是模型属性名（驼峰）。
  * 统一在此收口，service 里不再出现散落的 `row.foo` 猜测。
  */
 

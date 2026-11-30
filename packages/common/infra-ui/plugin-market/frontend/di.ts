@@ -116,8 +116,9 @@ export class PageComponentsCompiletimePlugin extends CompiletimePlugin {
 /**
  * Inversify 解析器接进 Vue 组件树。
  *
- * `createVueDiPlugin` 就在本包的 peer `@zjarlin/cordis-ext`，而 `root.di` 在任何 `inject`
- * fiber 里都能读到 —— 宿主那行 `root.plugin(createVuePlugin(this.id, createVueDiPlugin(root.di)))`
+ * `createVueDiPlugin` 就在本包的 peer `@zjarlin/cordis-ext`，而 `root.di` 只有在 `inject`
+ * 里声明了 `"di"` 的 Fiber 里才能读到（Cordis 4.1 起是显式服务追踪属性）——
+ * 宿主那行 `root.plugin(createVuePlugin(this.id, createVueDiPlugin(root.di)))`
  * 没有任何宿主专属知识。
  */
 @Single(CompiletimePlugin)
@@ -129,10 +130,14 @@ export class VueDiCompiletimePlugin extends CompiletimePlugin {
 
   override readonly phase = "after-app" as const;
 
-  override apply(root: Context): void {
-    root.plugin({
+  override async apply(root: Context): Promise<void> {
+    // `ctx.di` 是 Cordis 的服务追踪属性，必须先在 `inject` 里声明才能读。漏掉 `"di"`
+    // 会在子 Fiber 里抛 `cannot get property "di" without inject`，且被 Cordis 吞掉：
+    // 解析器没装进 Vue 应用，必选服务抛「未装配服务」，可选服务静默为空。
+    // 子 Fiber 也要 await，否则 mount() 可能抢在 app.use() 之前渲染首屏。
+    await root.plugin({
       name: `${this.id}/vue-install`,
-      inject: [VUE_APP],
+      inject: [VUE_APP, "di"],
       apply(ctx: Context): void {
         (ctx.get(VUE_APP) as VueAppLike).use(createVueDiPlugin(ctx.di));
       },

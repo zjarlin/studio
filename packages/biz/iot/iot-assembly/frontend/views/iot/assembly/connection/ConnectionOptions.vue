@@ -104,8 +104,10 @@ const certificateKinds: Record<string, string> = {
     'client-keystore': 'keystore',
     'trust-certificates': 'trust'
 }
+// node-opcua 的客户端凭证是 PEM 私钥 + 证书（不是 Milo 的 Java KeyStore），
+// 所以两个槽位都收 PEM；客户端证书需在同一文件里含 CERTIFICATE 与 PRIVATE KEY 块。
 const certificateAccept: Record<string, string> = {
-    'client-keystore': '.p12,.pfx,.jks,.keystore',
+    'client-keystore': '.pem,.crt,.cer',
     'trust-certificates': '.pem,.crt,.cer'
 }
 const isCertificateOption = (name: string) =>

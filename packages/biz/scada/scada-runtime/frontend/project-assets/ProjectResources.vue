@@ -9,6 +9,7 @@ import {
     type VariableReading
 } from '@scada-host/workspace/desktop.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -273,7 +274,6 @@ const draft = computed<ScadaResourceInput>(() => {
 let disposed = false
 let loadId = 0
 let pointId = 0
-let timer: ReturnType<typeof setTimeout> | undefined
 
 watch([dirty, runtimeDirty], ([asset, settings]) => emit('dirty', asset || settings))
 watch([assetSaving, runtimeSaving], ([asset, settings]) => emit('saving', asset || settings))
@@ -804,8 +804,14 @@ async function poll() {
         readings.value = []
         runtimeError.value = String((cause as Error).message ?? cause)
     }
-    if (!disposed) timer = setTimeout(poll, 2000)
 }
+
+// 运行态读数只在变量页轮询；页面隐藏或 KeepAlive 停用时自动停表。
+useVisibilityPolling({
+    callback: poll,
+    intervalMs: 2000,
+    enabled: () => props.kind === 'VARIABLE'
+})
 
 async function searchDevices(keyword = '') {
     try {
@@ -858,12 +864,10 @@ onBeforeRouteUpdate(async (to) => {
     }
 })
 void load()
-void poll()
 onBeforeUnmount(() => {
     disposed = true
     loadId++
     pointId++
-    clearTimeout(timer)
 })
 </script>
 

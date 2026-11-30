@@ -1,8 +1,10 @@
 # mqtt-ts Agent 使用指南
 
-`@zjarlin/mqtt-ts` 是 MQTT 设备协议抽象，与 `packages/common/plc4x-ts` 同属协议层：
-后者管一问一答的寄存器协议（Modbus / S7 / MC / FINS），本包管订阅型协议
-（当前 MQTT，OPC UA 后续按同一契约接入）。
+`@zjarlin/mqtt-ts` 是 MQTT 设备协议抽象，与 `packages/common/infra-backend/plc4x-ts` 同属协议层：
+后者管一问一答的寄存器协议（Modbus / S7 / MC / FINS），本包管订阅型协议中的
+MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-client-ts`，本包
+单向依赖它并原样重导出契约符号（消费方 import 路径不变）；OPC UA 由
+`@zjarlin/opcua-ts` 按同一契约实现，不经过本包。
 
 ## 职责边界
 
@@ -16,10 +18,11 @@
 
 ## 真实依赖入口
 
-- `./shared`：类型与纯函数。`DeviceClient` / `DeviceSession` / `DeviceConnectionLike`
-  定义在 `shared/contract.ts`；主题地址与报文解析在 `topic-address.ts`、`message-inbox.ts`。
-- `./backend`（等同包根）：`MqttSession` / `createMqttDeviceClient` / `DeviceClientRuntime`。
-  这一半依赖 `mqtt`，只能由 Node/Bun 进程导入，浏览器产物不得引用。
+- `./shared`：类型与纯函数。`DeviceClient` / `DeviceSession` / `DeviceConnectionLike` /
+  `DeviceReading` 由 `@zjarlin/device-client-ts` 定义，本包仅重导出；MQTT 专有的
+  主题地址与报文解析在 `topic-address.ts`、`message-inbox.ts`、`broker-settings.ts`。
+- `./backend`（等同包根）：`MqttSession` / `createMqttDeviceClient`，以及从通用包重导出的
+  `DeviceClientRuntime`。这一半依赖 `mqtt`，只能由 Node/Bun 进程导入，浏览器产物不得引用。
 
 ## 不能做的事
 

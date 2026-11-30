@@ -4,7 +4,7 @@ export type {
   DeviceConnectionLike,
   DeviceReading,
   DeviceSession,
-} from './contract.ts'
+} from '@zjarlin/device-client-ts/shared'
 export { parseBrokerSettings, type BrokerSettings } from './broker-settings.ts'
 export { parseTopicAddress, valueAt, payloadOf, type TopicAddress } from './topic-address.ts'
 export { MessageInbox, readingOf, type MessageFrame } from './message-inbox.ts'

@@ -3,7 +3,7 @@
  *
  * 按 Kotlin 的分层摆：`controller/`（端点编排）、`service/`（读写与树）、
  * `model/`（行形状）、`entities.ts`（表声明）。Controller 只认 Service，
- * Service 只认 `GRM_DB`（ts-grm 的 `Db`，经 `legacyDbOf()` 收窄），Model 不含逻辑
+ * Service 只认 `GRM_DB`（ts-grm 的 `Db`，按端点收窄成 `Pick<Db, …>`），Model 不含逻辑
  * —— 与 `system-post` 同一套切法。
  *
  * 前端半边（`frontend/**` 与 `shared/{api,http-service}.ts` 的 HTTP 适配器、`pages.ts`）

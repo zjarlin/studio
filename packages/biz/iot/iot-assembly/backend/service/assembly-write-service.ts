@@ -8,20 +8,30 @@
  * 与 Kotlin 的差异（有意为之，且不影响前端契约）：
  * - 不实现 PG advisory lock / FOR UPDATE；事务与 revision 校验已挡住常规并发写。
  * - 不实现 `client.validate()` 的设备试读；TS 宿主没有设备运行时。
- * - 不实现协议模板自动补点：前端保存时提交的是**完整** configuration（含
- *   properties/actions/events），数据此时已由前端向导展开，无需再展开一次。
+ * - 不实现协议模板自动补点：数据此时已由前端向导展开。实际补点由
+ *   `instantiateProtocols()` 在保存时做，见下方 `loadModelLookup()`。
  * - 连接内容变更时不给其它引用该连接的装配自增 revision（Kotlin 会做），
  *   避免跨装配的隐式乐观锁失效；本装配自身的 revision 照常 +1。
  *
- * 所有编号以十进制字符串写入（`bindId`），避免 sql.js 把雪花号舍成 double。
+ * ## 端口分工
+ *
+ * - 事务内 join 读 / `CAST(id AS TEXT)` 条件读 → `session.query()` 裸 SQL，
+ *   占位符由 {@link bindingsOf} 按方言生成；
+ * - 单主键表写 → `saveNamedOnSession()`；图边增删 → `deletesIn()` / `insertsIn()`；
+ * - 存在性判定 → `selectsIn()`（按描述符，不手写表名）。
+ *
+ * 裸 SQL 不经描述符投影，雪花号列一律 `CAST(x AS TEXT)` 后再比较 / 输出，
+ * 避免 sql.js 把 19 位号舍成 double。
  */
-import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
-import type { LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
+import {
+  GRM_DB,
+  saveNamedOnSession,
+  type Db,
+  type OrmSession,
+} from '@zjarlin/grm-db/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
+import { bindingsOf } from '../sql.ts'
 import type {
   AssemblyConfiguration,
   AssemblyView,
@@ -40,8 +50,6 @@ const COMPONENT = 'IotComponentInstance'
 const CONNECTION = 'IotConnection'
 const INTERACTION = 'IotInteractionInstance'
 const BINDING = 'IotInteractionBinding'
-const LATEST = 'IotAggregateLatest'
-const CATALOG = 'IotComponentCatalog'
 const DEVICE = 'IotDevice'
 
 const MODEL_EDGE = 'MODEL'
@@ -61,8 +69,16 @@ interface ResolvedComponent extends ComponentInstance {
   nodeId: string
 }
 
-/** 写侧需要事务；读侧回读复用 `AssemblyViewService`。 */
-export interface AssemblyWriteDbConnection extends Pick<LegacyDbConnection, 'manager' | 'transaction' | 'dialect'> {}
+/**
+ * 写侧连接面。每个端口都对应一类确切的写，额外收一个就是多给一把刀：
+ * - `queries` 只给 `loadModelLookup()` 读物模型文档；
+ * - `selectsIn` 判定「行是否已存在」（ upsertRow ）；
+ * - `connection` / `modelNamed` 是 `saveNamedOnSession()` 的输入。
+ */
+export interface AssemblyWriteDbConnection extends Pick<
+  Db,
+  'connection' | 'query' | 'transaction' | 'modelNamed' | 'queries' | 'selectsIn' | 'deletesIn' | 'insertsIn'
+> {}
 
 interface DesiredInteraction {
   readonly ownerNodeId: string
@@ -92,14 +108,10 @@ interface Row {
 
 @Single()
 export class AssemblyWriteService {
-  private readonly db: AssemblyWriteDbConnection
-
   constructor(
-    @inject(GRM_DB) connection: Db,
+    @inject(GRM_DB) private readonly db: AssemblyWriteDbConnection,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
-  ) {
-    this.db = legacyDbOf(connection)
-  }
+  ) {}
 
   /** `PUT /assembly`：保存成功返回新的完整 `AssemblyView`（与 Kotlin 一致）。 */
   async save(
@@ -117,27 +129,20 @@ export class AssemblyWriteService {
       events: input.events ?? [],
     }
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const node = await this.ownerNode(manager, kind, id, tenantId)
-      const nodeParam = bindId(node) ?? node
+      const node = await this.ownerNode(session, kind, id, tenantId)
 
-      const stateRow = await repoOf(manager, STATE)
-        .createQueryBuilder('s')
-        .select([])
-        .addSelect('s.revision', 'revision')
-        .where('CAST(s.ownerId AS TEXT) = :node', { node: nodeParam })
-        .getRawOne<Row>()
+      const stateRow = await this.stateOf(session, node)
       const currentRevision = textOrNull(stateRow?.revision) ?? '0'
       if (currentRevision !== String(input.expectedRevision ?? '0')) {
         throw businessError(400, '装配已被修改，请刷新后重试')
       }
 
-      const components = await this.resolveComponents(manager, input.components, tenantId)
+      const components = await this.resolveComponents(session, input.components, tenantId)
       // 协议模板补点（Kotlin `AssemblyWriter.save()` 的 `assemblyProtocols()`）：
       // 模型页写的是 protocol.properties，接入页读的是 properties；设备绑连接后
       // 在这里把模板点位补进现场点位，地址/倍率/偏移才会出现在接入页。
       const modelLookup = await loadModelLookup(
-        manager,
+        this.db,
         [input.modelId, ...components.map((component) => component.modelId)],
         tenantId,
       )
@@ -147,7 +152,7 @@ export class AssemblyWriteService {
       }
       const productNode = input.productId === undefined || input.productId === null || input.productId === ''
         ? null
-        : await this.ownerNode(manager, 'product', input.productId, tenantId)
+        : await this.ownerNode(session, 'product', input.productId, tenantId)
       if (kind === 'product' && input.enabled) throw businessError(400, '产品模板不能启用实际设备采集')
       if (input.enabled && productNode === null) throw businessError(400, '启用采集前请指定产品')
       if (input.components.length > 100 || input.connections.length > 100) {
@@ -156,25 +161,24 @@ export class AssemblyWriteService {
 
       // 首次保存时把 owner 的共享节点落到当前租户（Kotlin Writer :52）。
       if (currentRevision === '0' && tenantId !== null) {
-        await repoOf(manager, NODE)
-          .createQueryBuilder()
-          .update()
-          .set({ tenantId })
-          .where('CAST(id AS TEXT) = :node', { node: nodeParam })
-          .andWhere('tenant_id IS NULL')
-          .execute()
+        const b = bindingsOf(this.db)
+        await session.query(
+          `UPDATE iot_node SET tenant_id = ${b.add(tenantId)} `
+          + `WHERE CAST(id AS TEXT) = ${b.add(node)} AND tenant_id IS NULL`,
+          b.bindings,
+        )
       }
 
-      await this.singleLink(manager, node, cleanId(input.modelId), MODEL_EDGE)
-      await this.singleLink(manager, node, productNode, PRODUCT_EDGE)
+      await this.singleLink(session, node, cleanId(input.modelId), MODEL_EDGE)
+      await this.singleLink(session, node, productNode, PRODUCT_EDGE)
 
-      const componentNodes = await this.saveComponents(manager, node, components, tenantId)
-      const connectionIds = await this.saveConnections(manager, node, input.connections, tenantId)
+      const componentNodes = await this.saveComponents(session, node, components, tenantId)
+      const connectionIds = await this.saveConnections(session, node, input.connections, tenantId)
       for (let index = 0; index < components.length; index++) {
         const component = components[index]!
         const localId = component.connectionId
         await this.singleLink(
-          manager,
+          session,
           componentNodes[index]!,
           localId === undefined || localId === null || localId === ''
             ? null
@@ -184,7 +188,7 @@ export class AssemblyWriteService {
       }
 
       await this.saveInteractions(
-        manager, node, componentNodes, components, input, connectionIds, tenantId,
+        session, node, componentNodes, components, input, connectionIds, tenantId,
       )
 
       if (input.enabled === true) {
@@ -215,32 +219,18 @@ export class AssemblyWriteService {
         ? null
         : JSON.stringify(input.protocol)
       const revision = Number(currentRevision) + 1
-      const exists = await repoOf(manager, STATE)
-        .createQueryBuilder('s')
-        .select([])
-        .addSelect('s.revision', 'revision')
-        .where('CAST(s.ownerId AS TEXT) = :node', { node: nodeParam })
-        .getRawOne<Row>()
-      if (exists === undefined) {
-        await repoOf(manager, STATE).insert({
-          ownerId: nodeParam,
-          revision,
-          enabled: input.enabled === true,
-          protocolConfiguration: protocolJson,
-          connectionId: bindId(boundCore),
-        })
+      const write = saveNamedOnSession(this.db, session)
+      const stateValues = {
+        ownerId: node,
+        revision,
+        enabled: input.enabled === true,
+        protocolConfiguration: protocolJson,
+        connectionId: boundCore,
+      }
+      if (stateRow === undefined) {
+        await write(STATE, stateValues, { root: 'INSERT' })
       } else {
-        await repoOf(manager, STATE)
-          .createQueryBuilder()
-          .update()
-          .set({
-            revision,
-            enabled: input.enabled === true,
-            protocolConfiguration: protocolJson,
-            connectionId: bindId(boundCore),
-          })
-          .where('CAST(owner_id AS TEXT) = :node', { node: nodeParam })
-          .execute()
+        await write(STATE, stateValues, { root: 'UPDATE' })
       }
     })
     return this.views.view(kind, id, tenantId)
@@ -249,22 +239,14 @@ export class AssemblyWriteService {
   /** `POST /iot/{kind}/assembly/stop`：停用采集并自增 revision（Kotlin `AssemblyWriter.stop()`）。 */
   async stop(kind: Kind, id: string, tenantId: number | null): Promise<AssemblyView> {
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const node = await this.ownerNode(manager, kind, id, tenantId)
-      const nodeParam = bindId(node) ?? node
-      const stateRow = await repoOf(manager, STATE)
-        .createQueryBuilder()
-        .select([])
-        .addSelect('revision', 'revision')
-        .where('CAST(owner_id AS TEXT) = :node', { node: nodeParam })
-        .getRawOne<Row>()
+      const node = await this.ownerNode(session, kind, id, tenantId)
+      const stateRow = await this.stateOf(session, node)
       const revision = Number(textOrNull(stateRow?.revision) ?? '0') + 1
-      await repoOf(manager, STATE)
-        .createQueryBuilder()
-        .update()
-        .set({ enabled: false, revision })
-        .where('CAST(owner_id AS TEXT) = :node', { node: nodeParam })
-        .execute()
+      await saveNamedOnSession(this.db, session)(STATE, {
+        ownerId: node,
+        enabled: false,
+        revision,
+      }, { root: 'UPDATE' })
     })
     return this.views.view(kind, id, tenantId)
   }
@@ -308,56 +290,62 @@ export class AssemblyWriteService {
     const view = await this.save(kind, id, configuration, tenantId)
     // 列表页仍读遗留列 `iot_device.product_id`；图边已由 save() 写入，这里同步一次，
     // 免得「装配里已归属产品、列表产品列还是空」。放在 save() 之后，乐观锁失败时不会误写。
-    await repoOf(this.db.manager(), DEVICE)
-      .createQueryBuilder()
-      .update()
-      .set({
-        productId: bindId(input.productId) ?? input.productId,
+    await this.db.transaction(async (session) => {
+      await saveNamedOnSession(this.db, session)(DEVICE, {
+        id,
+        productId: input.productId,
         updateTime: currentTimestamp(),
-      })
-      .where('CAST(id AS TEXT) = :id', { id: bindId(id) ?? id })
-      .execute()
+      }, { root: 'UPDATE' })
+    })
     return view
   }
 
   // ------------------------------------------------------------------ owner
 
-  /** 与 `AssemblyViewService.ownerNodeId()` 同口径，但在事务的 manager 上执行。 */
+  /** 与 `AssemblyViewService.ownerNodeId()` 同口径，但在事务的 session 上执行。 */
   private async ownerNode(
-    manager: EntityManager,
+    session: OrmSession,
     kind: Kind,
     id: string,
     tenantId: number | null,
   ): Promise<string> {
-    const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
+    let b = bindingsOf(this.db)
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
-    const asset = await repoOf(manager, sourceEntity)
-      .createQueryBuilder('a')
-      .select([])
-      .addSelect('CAST(a.id AS TEXT)', 'id')
-      .where('CAST(a.id AS TEXT) = :id', { id })
-      .andWhere('a.deleted = :notDeleted', { notDeleted: 0 })
-      .getRawOne()
-    if (asset === undefined) throw businessError(403, '设备或产品不属于当前租户')
-    const rows = await repoOf(manager, NODE)
-      .createQueryBuilder('n')
-      .select([])
-      .addSelect('CAST(n.id AS TEXT)', 'node_id')
-      .where('n.sourceType = :sourceTable', { sourceTable })
-      .andWhere('CAST(n.sourceId AS TEXT) = :id', { id })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawMany<Row>()
+    const asset = (await session.query(
+      `SELECT CAST(a.id AS TEXT) AS id FROM ${sourceTable} a `
+      + `WHERE CAST(a.id AS TEXT) = ${b.add(id)} AND a.deleted = 0`,
+      b.bindings,
+    )).rows
+    if (asset.length === 0) throw businessError(403, '设备或产品不属于当前租户')
+    b = bindingsOf(this.db)
+    const rows = (await session.query<{ readonly node_id: unknown }>(
+      `SELECT CAST(n.id AS TEXT) AS node_id FROM iot_node n `
+      + `WHERE n.source_type = ${b.add(sourceTable)} `
+      + `AND CAST(n.source_id AS TEXT) = ${b.add(id)} `
+      + `AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
     const value = rows[0]?.node_id
     if (value === undefined || value === null) throw businessError(403, '设备或产品不属于当前租户')
     return String(value)
+  }
+
+  private async stateOf(session: OrmSession, node: string): Promise<Row | undefined> {
+    const b = bindingsOf(this.db)
+    const rows = (await session.query<Row>(
+      `SELECT s.revision AS revision FROM iot_assembly_state s `
+      + `WHERE CAST(s.owner_id AS TEXT) = ${b.add(node)}`,
+      b.bindings,
+    )).rows
+    return rows[0]
   }
 
   // ------------------------------------------------------------- components
 
   /** Kotlin `ComponentCatalog.resolve()`：按 catalogId 回填 key/title/model/protocol。 */
   private async resolveComponents(
-    manager: EntityManager,
+    session: OrmSession,
     values: readonly ComponentInstance[],
     tenantId: number | null,
   ): Promise<readonly ResolvedComponent[]> {
@@ -367,41 +355,42 @@ export class AssemblyWriteService {
       const catalogId = cleanId(value.catalogId)
       const entry = catalogId === null || catalogId.startsWith('draft:')
         ? null
-        : await repoOf(manager, CATALOG)
-          .createQueryBuilder('c')
-          .select([])
-          .addSelect('c.componentKey', 'component_key')
-          .addSelect('c.title', 'title')
-          .addSelect('CAST(r.toNodeId AS TEXT)', 'model_id')
-          .addSelect('c.protocolConfiguration', 'protocol_configuration')
-          .innerJoin(NODE, 'n', 'n.id = c.id AND n.archived = :notArchived', { notArchived: false })
-          .leftJoin(RELATION, 'r', `r.fromNodeId = c.id AND r.relation = '${MODEL_EDGE}'`)
-          .where('CAST(c.id AS TEXT) = :id', { id: catalogId })
-          .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-          .getRawOne<Row>()
-      if (catalogId !== null && !catalogId.startsWith('draft:') && entry === undefined) {
+        : (() => {
+          const b = bindingsOf(this.db)
+          return session.query<Row>(
+            `SELECT c.component_key AS component_key, c.title AS title, `
+            + `CAST(r.to_node_id AS TEXT) AS model_id, `
+            + `c.protocol_configuration AS protocol_configuration `
+            + `FROM iot_component_catalog c `
+            + `JOIN iot_node n ON n.id = c.id AND n.archived = FALSE `
+            + `LEFT JOIN base_node_relation r ON r.from_node_id = c.id AND r.relation = '${MODEL_EDGE}' `
+            + `WHERE CAST(c.id AS TEXT) = ${b.add(catalogId)} `
+            + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+            b.bindings,
+          )
+        })()
+      const found = entry === null ? undefined : (await entry).rows[0]
+      if (catalogId !== null && !catalogId.startsWith('draft:') && found === undefined) {
         throw businessError(400, '组件不存在')
       }
-      const key = entry === undefined || entry === null
+      const key = found === undefined
         ? String(value.key ?? '')
-        : String(entry.component_key ?? '')
+        : String(found.component_key ?? '')
       const instanceKey = String(value.instanceKey ?? '').trim().length > 0
         ? String(value.instanceKey)
         : nextInstanceKey(key, slots)
       const slot = `${key}.${instanceKey}`
       if (slots.has(slot)) throw businessError(400, '组件实例键不能重复')
       slots.add(slot)
-      const protocol = entry === undefined || entry === null
+      const protocol = found === undefined
         ? value.protocol ?? null
-        : parseJson<ComponentProtocol>(entry.protocol_configuration)
+        : parseJson<ComponentProtocol>(found.protocol_configuration)
       resolved.push({
         ...value,
         key,
         instanceKey,
-        title: entry === undefined || entry === null ? String(value.title ?? '') : String(entry.title ?? ''),
-        modelId: entry === undefined || entry === null
-          ? String(value.modelId ?? '')
-          : String(entry.model_id ?? ''),
+        title: found === undefined ? String(value.title ?? '') : String(found.title ?? ''),
+        modelId: found === undefined ? String(value.modelId ?? '') : String(found.model_id ?? ''),
         protocol,
         nodeId: '',
       })
@@ -411,18 +400,18 @@ export class AssemblyWriteService {
 
   /** Kotlin `AssemblyComponents.saveComponents()`：组件实例与 COMPONENT 边。 */
   private async saveComponents(
-    manager: EntityManager,
+    session: OrmSession,
     owner: string,
     values: readonly ResolvedComponent[],
     tenantId: number | null,
   ): Promise<readonly string[]> {
-    const previousRows = await repoOf(manager, RELATION)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'id')
-      .where('CAST(r.fromNodeId AS TEXT) = :owner', { owner: bindId(owner) ?? owner })
-      .andWhere('r.relation = :relation', { relation: COMPONENT_EDGE })
-      .getRawMany<Row>()
+    const b = bindingsOf(this.db)
+    const previousRows = (await session.query<{ readonly id: unknown }>(
+      `SELECT CAST(r.to_node_id AS TEXT) AS id FROM base_node_relation r `
+      + `WHERE CAST(r.from_node_id AS TEXT) = ${b.add(owner)} `
+      + `AND r.relation = '${COMPONENT_EDGE}'`,
+      b.bindings,
+    )).rows
     const previous = new Set(previousRows.map((row) => String(row.id ?? '')))
 
     const ids: string[] = []
@@ -431,7 +420,7 @@ export class AssemblyWriteService {
       const existing = supplied !== null && !supplied.startsWith('draft:') && previous.has(supplied)
         ? supplied
         : null
-      const nodeId = existing ?? await createNode(manager, 'COMPONENT', owner, tenantId)
+      const nodeId = existing ?? await this.createNode(session, 'COMPONENT', owner, tenantId)
       const catalogId = cleanId(value.catalogId)
       const fields = {
         componentKey: String(value.key ?? ''),
@@ -443,28 +432,23 @@ export class AssemblyWriteService {
         catalogId: catalogId === null || catalogId.startsWith('draft:') ? null : catalogId,
         archived: false,
       }
-      await upsertRow(manager, COMPONENT, nodeId, fields)
-      await this.singleLink(manager, nodeId, cleanId(value.modelId), MODEL_EDGE)
+      await this.upsertRow(session, COMPONENT, nodeId, fields)
+      await this.singleLink(session, nodeId, cleanId(value.modelId), MODEL_EDGE)
       ids.push(nodeId)
       value.nodeId = nodeId
     }
 
-    await this.deleteEdges(manager, { from: owner, relation: COMPONENT_EDGE })
+    await this.deleteEdges(session, { from: owner, relation: COMPONENT_EDGE })
     for (let index = 0; index < ids.length; index++) {
-      await insertEdge(manager, owner, ids[index]!, COMPONENT_EDGE, {
+      await this.insertEdge(session, owner, ids[index]!, COMPONENT_EDGE, {
         slot: `${values[index]!.key}.${values[index]!.instanceKey}`,
         sort: index,
       })
     }
     const removed = [...previous].filter((id) => !ids.includes(id))
     for (const id of removed) {
-      await repoOf(manager, COMPONENT)
-        .createQueryBuilder()
-        .update()
-        .set({ archived: true })
-        .where('CAST(id AS TEXT) = :id', { id })
-        .execute()
-      await this.archiveNode(manager, id)
+      await saveNamedOnSession(this.db, session)(COMPONENT, { id, archived: true }, { root: 'UPDATE' })
+      await this.archiveNode(session, id)
     }
     return ids
   }
@@ -473,7 +457,7 @@ export class AssemblyWriteService {
 
   /** Kotlin `AssemblyConnections.saveConnections()`：连接行 + USES_CONNECTION 边。 */
   private async saveConnections(
-    manager: EntityManager,
+    session: OrmSession,
     owner: string,
     values: readonly ConnectionConfiguration[],
     tenantId: number | null,
@@ -499,10 +483,10 @@ export class AssemblyWriteService {
 
       const supplied = cleanId(value.id)
       const existing = supplied !== null && !supplied.startsWith('draft:')
-        ? await this.nodeOfKind(manager, supplied, 'CONNECTION', tenantId)
+        ? await this.nodeOfKind(session, supplied, 'CONNECTION', tenantId)
         : null
-      const nodeId = existing ?? await createNode(manager, 'CONNECTION', owner, tenantId)
-      await upsertRow(manager, CONNECTION, nodeId, {
+      const nodeId = existing ?? await this.createNode(session, 'CONNECTION', owner, tenantId)
+      await this.upsertRow(session, CONNECTION, nodeId, {
         name,
         driverId: String(value.driverId ?? ''),
         protocolCode: String(value.protocolCode ?? ''),
@@ -515,26 +499,26 @@ export class AssemblyWriteService {
       nodeIds.push(nodeId)
     }
 
-    await this.deleteEdges(manager, { from: owner, relation: USES_CONNECTION_EDGE })
-    for (const nodeId of nodeIds) await insertEdge(manager, owner, nodeId, USES_CONNECTION_EDGE)
+    await this.deleteEdges(session, { from: owner, relation: USES_CONNECTION_EDGE })
+    for (const nodeId of nodeIds) await this.insertEdge(session, owner, nodeId, USES_CONNECTION_EDGE)
     return result
   }
 
   private async nodeOfKind(
-    manager: EntityManager,
+    session: OrmSession,
     id: string,
     kind: string,
     tenantId: number | null,
   ): Promise<string | null> {
-    const row = await repoOf(manager, NODE)
-      .createQueryBuilder('n')
-      .select([])
-      .addSelect('CAST(n.id AS TEXT)', 'id')
-      .where('CAST(n.id AS TEXT) = :id', { id })
-      .andWhere('n.kind = :kind', { kind })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawOne<Row>()
+    const b = bindingsOf(this.db)
+    const rows = (await session.query<{ readonly id: unknown }>(
+      `SELECT CAST(n.id AS TEXT) AS id FROM iot_node n `
+      + `WHERE CAST(n.id AS TEXT) = ${b.add(id)} `
+      + `AND n.kind = ${b.add(kind)} AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
+    const row = rows[0]
     return row === undefined ? null : String(row.id)
   }
 
@@ -545,7 +529,7 @@ export class AssemblyWriteService {
    * 决定；identifier 是去掉组件前缀后的原始键，前缀只体现在图的 from 边上。
    */
   private async saveInteractions(
-    manager: EntityManager,
+    session: OrmSession,
     owner: string,
     componentNodes: readonly string[],
     components: readonly ResolvedComponent[],
@@ -554,40 +538,48 @@ export class AssemblyWriteService {
     tenantId: number | null,
   ): Promise<void> {
     const owners = [owner, ...componentNodes]
-    const previousRows = await repoOf(manager, RELATION)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'id')
-      .addSelect('CAST(r.fromNodeId AS TEXT)', 'owner_node_id')
-      .addSelect('i.kind', 'kind')
-      .addSelect('i.identifier', 'identifier')
-      .innerJoin(INTERACTION, 'i', 'i.id = r.toNodeId')
-      .where('CAST(r.fromNodeId AS TEXT) IN (:...owners)', {
-        owners: owners.map((item) => bindId(item) ?? item),
-      })
-      .andWhere('r.relation IN (:...kinds)', { kinds: [...INTERACTION_KINDS] })
-      .getRawMany<Row>()
+    let b = bindingsOf(this.db)
+    const previousRows = (await session.query<{
+      readonly id: unknown
+      readonly owner_node_id: unknown
+      readonly kind: unknown
+      readonly identifier: unknown
+    }>(
+      `SELECT CAST(r.to_node_id AS TEXT) AS id, CAST(r.from_node_id AS TEXT) AS owner_node_id, `
+      + `i.kind AS kind, i.identifier AS identifier `
+      + `FROM base_node_relation r `
+      + `JOIN iot_interaction_instance i ON i.id = r.to_node_id `
+      + `WHERE CAST(r.from_node_id AS TEXT) IN (${b.many(owners)}) `
+      + `AND r.relation IN ('PROPERTY', 'ACTION', 'EVENT')`,
+      b.bindings,
+    )).rows
     const prior: PriorInteraction[] = previousRows.map((row) => ({
       id: String(row.id),
       ownerNodeId: String(row.owner_node_id),
       kind: String(row.kind),
       identifier: String(row.identifier),
     }))
-    const bindingRows = await repoOf(manager, RELATION)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(r.fromNodeId AS TEXT)', 'binding_id')
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'interaction_id')
-      .where('r.relation = :relation', { relation: INTERACTION_EDGE })
-      .andWhere('CAST(r.toNodeId AS TEXT) IN (:...ids)', {
-        ids: prior.length === 0 ? ['0'] : prior.map((item) => item.id),
-      })
-      .getRawMany<Row>()
-    const oldBindings = new Map(bindingRows.map((row) => [String(row.interaction_id), String(row.binding_id)]))
+    b = bindingsOf(this.db)
+    const bindingRows = (await session.query<{
+      readonly binding_id: unknown
+      readonly interaction_id: unknown
+    }>(
+      `SELECT CAST(r.from_node_id AS TEXT) AS binding_id, `
+      + `CAST(r.to_node_id AS TEXT) AS interaction_id `
+      + `FROM base_node_relation r `
+      + `WHERE r.relation = '${INTERACTION_EDGE}' `
+      + `AND CAST(r.to_node_id AS TEXT) IN (${b.many(
+        prior.length === 0 ? ['0'] : prior.map((item) => item.id),
+      )})`,
+      b.bindings,
+    )).rows
+    const oldBindings = new Map(bindingRows.map((row) => [
+      String(row.interaction_id), String(row.binding_id),
+    ]))
 
     // 先清掉本装配所有交互边（绑定边不受影响），再按下述身份逐条重建。
     for (const node of owners) {
-      await this.deleteEdges(manager, { from: node, kinds: [...INTERACTION_KINDS] })
+      await this.deleteEdges(session, { from: node, kinds: [...INTERACTION_KINDS] })
     }
 
     const desired = this.desiredInteractions(owner, componentNodes, components, input, connectionIds)
@@ -600,24 +592,22 @@ export class AssemblyWriteService {
         ? supplied
         : prior.find((row) => row.ownerNodeId === item.ownerNodeId
           && row.kind === item.kind && row.identifier === item.identifier)?.id
-      const interactionId = previous ?? await createNode(manager, item.kind, owner, tenantId)
-      await repoOf(manager, NODE)
-        .createQueryBuilder()
-        .update()
-        .set({ archived: false })
-        .where('CAST(id AS TEXT) = :id', { id: interactionId })
-        .execute()
-      await upsertRow(manager, INTERACTION, interactionId, {
+      const interactionId = previous ?? await this.createNode(session, item.kind, owner, tenantId)
+      await saveNamedOnSession(this.db, session)(NODE, {
+        id: interactionId,
+        archived: false,
+      }, { root: 'UPDATE' })
+      await this.upsertRow(session, INTERACTION, interactionId, {
         identifier: item.identifier,
         kind: item.kind,
       })
-      await insertEdge(manager, item.ownerNodeId, interactionId, item.kind, { slot: item.identifier })
+      await this.insertEdge(session, item.ownerNodeId, interactionId, item.kind, { slot: item.identifier })
       retained.add(interactionId)
 
       // `desiredInteractions` 已把局部 id 解析成图节点 id，这里不能再查一次映射。
       const target = cleanId(item.connectionId)
-      const bindingId = oldBindings.get(interactionId) ?? await createNode(manager, 'BINDING', owner, tenantId)
-      await upsertRow(manager, BINDING, bindingId, {
+      const bindingId = oldBindings.get(interactionId) ?? await this.createNode(session, 'BINDING', owner, tenantId)
+      await this.upsertRow(session, BINDING, bindingId, {
         readAddress: nullText(item.readAddress),
         writeAddress: nullText(item.writeAddress),
         scale: item.scale,
@@ -625,25 +615,25 @@ export class AssemblyWriteService {
         quadratic: item.quadratic,
         configuration: JSON.stringify(item.binding),
       })
-      await this.singleLink(manager, bindingId, target, CONNECTION_EDGE)
+      await this.singleLink(session, bindingId, target, CONNECTION_EDGE)
       // 复用的 binding 还留着上一次的 INTERACTION 边；图边有唯一约束，先清再插。
-      await this.deleteEdges(manager, { from: bindingId, relation: INTERACTION_EDGE })
-      await insertEdge(manager, bindingId, interactionId, INTERACTION_EDGE)
+      await this.deleteEdges(session, { from: bindingId, relation: INTERACTION_EDGE })
+      await this.insertEdge(session, bindingId, interactionId, INTERACTION_EDGE)
       usedBindings.add(bindingId)
     }
 
     for (const row of prior) {
       if (retained.has(row.id)) continue
-      await this.archiveNode(manager, row.id)
-      await repoOf(manager, LATEST)
-        .createQueryBuilder()
-        .delete()
-        .where('CAST(property_id AS TEXT) = :id', { id: row.id })
-        .execute()
+      await this.archiveNode(session, row.id)
+      const b2 = bindingsOf(this.db)
+      await session.query(
+        `DELETE FROM iot_aggregate_latest WHERE CAST(property_id AS TEXT) = ${b2.add(row.id)}`,
+        b2.bindings,
+      )
     }
     for (const [interactionId, bindingId] of oldBindings) {
       if (retained.has(interactionId) && usedBindings.has(bindingId)) continue
-      await this.deleteEdges(manager, { to: bindingId, relation: INTERACTION_EDGE })
+      await this.deleteEdges(session, { to: bindingId, relation: INTERACTION_EDGE })
     }
   }
 
@@ -736,123 +726,121 @@ export class AssemblyWriteService {
 
   /** Kotlin `singleLink()`：先删 from+relation 下的全部边，再按需插一条。 */
   private async singleLink(
-    manager: EntityManager,
+    session: OrmSession,
     from: string,
     to: string | null,
     relation: string,
   ): Promise<void> {
-    await this.deleteEdges(manager, { from, relation })
-    if (to !== null) await insertEdge(manager, from, to, relation)
+    await this.deleteEdges(session, { from, relation })
+    if (to !== null) await this.insertEdge(session, from, to, relation)
   }
 
+  /**
+   * 删边。三种形状各对应一条 `deletesIn()` 端口：
+   * 等值（from/to + relation）、带 kinds 的 IN、只有一端条件。
+   */
   private async deleteEdges(
-    manager: EntityManager,
+    session: OrmSession,
     filter: { readonly from?: string; readonly to?: string; readonly relation?: string; readonly kinds?: readonly string[] },
   ): Promise<void> {
-    // DELETE 在 PG 上不支持别名列引用（`missing FROM-clause entry for table "r"`）；
-    // 与 asset-write 的删边口径一致：无别名 + 物理列名，两种方言同形。
-    const qb = repoOf(manager, RELATION).createQueryBuilder().delete()
-    if (filter.from !== undefined) {
-      qb.where('CAST(from_node_id AS TEXT) = :from', { from: bindId(filter.from) ?? filter.from })
-    } else if (filter.to !== undefined) {
-      qb.where('CAST(to_node_id AS TEXT) = :to', { to: bindId(filter.to) ?? filter.to })
-    } else {
-      throw businessError(500, '删除边必须指定 from 或 to')
+    const port = this.db.deletesIn(session, RELATION)
+    if (filter.kinds !== undefined && filter.from !== undefined) {
+      await port.whereIn('relation', [...filter.kinds], { fromNodeId: filter.from })
+      return
     }
-    if (filter.relation !== undefined) qb.andWhere('relation = :relation', { relation: filter.relation })
-    if (filter.kinds !== undefined) qb.andWhere('relation IN (:...kinds)', { kinds: [...filter.kinds] })
-    await qb.execute()
+    if (filter.from !== undefined && filter.relation !== undefined) {
+      await port.where({ fromNodeId: filter.from, relation: filter.relation })
+      return
+    }
+    if (filter.to !== undefined && filter.relation !== undefined) {
+      await port.where({ toNodeId: filter.to, relation: filter.relation })
+      return
+    }
+    if (filter.from !== undefined) {
+      await port.where({ fromNodeId: filter.from })
+      return
+    }
+    if (filter.to !== undefined) {
+      await port.where({ toNodeId: filter.to })
+      return
+    }
+    throw businessError(500, '删除边必须指定 from 或 to')
   }
 
-  private async archiveNode(manager: EntityManager, id: string): Promise<void> {
-    await repoOf(manager, NODE)
-      .createQueryBuilder()
-      .update()
-      .set({ archived: true })
-      .where('CAST(id AS TEXT) = :id', { id })
-      .execute()
+  private async archiveNode(session: OrmSession, id: string): Promise<void> {
+    await saveNamedOnSession(this.db, session)(NODE, { id, archived: true }, { root: 'UPDATE' })
+  }
+
+  /** 新建图节点，继承 owner 的租户（Kotlin `AssemblyDatabase.node()`）。 */
+  private async createNode(
+    session: OrmSession,
+    kind: string,
+    owner: string | null,
+    fallbackTenantId: number | null,
+  ): Promise<string> {
+    let tenantId = fallbackTenantId
+    if (owner !== null) {
+      const b = bindingsOf(this.db)
+      const rows = (await session.query<{ readonly tenant_id: unknown }>(
+        `SELECT n.tenant_id AS tenant_id FROM iot_node n `
+        + `WHERE CAST(n.id AS TEXT) = ${b.add(owner)}`,
+        b.bindings,
+      )).rows
+      const row = rows[0]
+      tenantId = row === undefined ? fallbackTenantId : numberOr(row.tenant_id, fallbackTenantId ?? 0)
+    }
+    const id = legacyIdGenerator.next()
+    await saveNamedOnSession(this.db, session)(NODE, {
+      id,
+      kind,
+      sourceType: null,
+      sourceId: null,
+      tenantId,
+      archived: false,
+      createTime: currentTimestamp(),
+    }, { root: 'INSERT' })
+    return id
+  }
+
+  private async insertEdge(
+    session: OrmSession,
+    from: string,
+    to: string,
+    relation: string,
+    options: { readonly slot?: string; readonly sort?: number } = {},
+  ): Promise<void> {
+    const id = legacyIdGenerator.next()
+    await this.db.insertsIn(session, RELATION).values([{
+      id,
+      fromNodeId: from,
+      toNodeId: to,
+      relation,
+      graphId: null,
+      graphVersion: 1,
+      slot: options.slot ?? '',
+      sort: options.sort ?? 0,
+      createTime: currentTimestamp(),
+    }])
+  }
+
+  /** 同一 id 的行存在则更新、否则插入；在事务里逐条执行，避免方言相关的 upsert SQL。 */
+  private async upsertRow(
+    session: OrmSession,
+    entity: string,
+    id: string,
+    values: Record<string, unknown>,
+  ): Promise<void> {
+    const found = await this.db.selectsIn(session, entity, ['id']).where({ id })
+    const write = saveNamedOnSession(this.db, session)
+    if (found.length === 0) {
+      await write(entity, { id, ...values }, { root: 'INSERT' })
+    } else {
+      await write(entity, { id, ...values }, { root: 'UPDATE' })
+    }
   }
 }
 
 // -------------------------------------------------------------------- 工具
-
-/** 新建图节点，继承 owner 的租户（Kotlin `AssemblyDatabase.node()`）。 */
-async function createNode(
-  manager: EntityManager,
-  kind: string,
-  owner: string | null,
-  fallbackTenantId: number | null,
-): Promise<string> {
-  let tenantId = fallbackTenantId
-  if (owner !== null) {
-    const row = await repoOf(manager, NODE)
-      .createQueryBuilder('n')
-      .select([])
-      .addSelect('n.tenantId', 'tenant_id')
-      .where('CAST(n.id AS TEXT) = :id', { id: bindId(owner) ?? owner })
-      .getRawOne<Row>()
-    tenantId = row === undefined ? fallbackTenantId : numberOr(row.tenant_id, fallbackTenantId ?? 0)
-  }
-  const id = legacyIdGenerator.next()
-  const bound = bindId(id) ?? String(id)
-  await repoOf(manager, NODE).insert({
-    id: bound,
-    kind,
-    sourceType: null,
-    sourceId: null,
-    tenantId,
-    archived: false,
-    createTime: currentTimestamp(),
-  })
-  return bound
-}
-
-async function insertEdge(
-  manager: EntityManager,
-  from: string,
-  to: string,
-  relation: string,
-  options: { readonly slot?: string; readonly sort?: number } = {},
-): Promise<void> {
-  const id = legacyIdGenerator.next()
-  await repoOf(manager, RELATION).insert({
-    id: bindId(id) ?? String(id),
-    fromNodeId: bindId(from) ?? from,
-    toNodeId: bindId(to) ?? to,
-    relation,
-    graphId: null,
-    graphVersion: 1,
-    slot: options.slot ?? '',
-    sort: options.sort ?? 0,
-    createTime: currentTimestamp(),
-  })
-}
-
-/** 同一 id 的行存在则更新、否则插入；在事务里逐条执行，避免方言相关的 upsert SQL。 */
-async function upsertRow(
-  manager: EntityManager,
-  entity: string,
-  id: string,
-  values: Record<string, unknown>,
-): Promise<void> {
-  const bound = bindId(id) ?? id
-  const found = await repoOf(manager, entity)
-    .createQueryBuilder('e')
-    .select([])
-    .addSelect('e.id', 'id')
-    .where('CAST(e.id AS TEXT) = :id', { id: bound })
-    .getRawOne<Row>()
-  if (found === undefined) {
-    await repoOf(manager, entity).insert({ id: bound, ...values })
-  } else {
-    await repoOf(manager, entity)
-      .createQueryBuilder()
-      .update()
-      .set(values)
-      .where('CAST(id AS TEXT) = :id', { id: bound })
-      .execute()
-  }
-}
 
 function nextInstanceKey(key: string, used: ReadonlySet<string>): string {
   let index = 1

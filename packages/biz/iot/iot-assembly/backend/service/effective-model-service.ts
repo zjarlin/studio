@@ -12,15 +12,13 @@
  * 产品自身没有第二份字段，所以「成套清单的并集」就是它的完整物模型；空装配
  * （没有本体模型也没有组件）返回只有标题的空文档，与 Kotlin 的短路分支一致。
  */
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import type { ModelDocument } from '../../shared/index.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
-/** 本域只需要 manager；不碰方言分支。 */
-export interface EffectiveModelDbConnection extends Pick<LegacyDbConnection, 'manager'> {}
+/** 本域只有一次按主键取名：谓词读端口足够，不碰方言分支。 */
+export interface EffectiveModelDbConnection extends Pick<Db, 'queries'> {}
 
 /** 从模型文档里抽出的一段能力定义。 */
 interface Affordance {
@@ -40,14 +38,10 @@ const SECTIONS = [
 
 @Single()
 export class EffectiveModelService {
-  private readonly db: EffectiveModelDbConnection
-
   constructor(
-    @inject(GRM_DB) connection: Db,
+    @inject(GRM_DB) private readonly db: EffectiveModelDbConnection,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
-  ) {
-    this.db = legacyDbOf(connection)
-  }
+  ) {}
 
   /**
    * `tenantId` 为 `visit-tenant-id`（缺省时由登录主体租户补齐）。资产不属于当前
@@ -93,15 +87,12 @@ export class EffectiveModelService {
 
   /** Kotlin 从 `iot_device` / `iot_product` 直接取 `name`；装配视图已校验归属。 */
   private async titleOf(kind: 'device' | 'product', id: string): Promise<string> {
-    const manager = await this.db.manager()
     const entity = kind === 'device' ? 'IotDevice' : 'IotProduct'
-    const row = await repoOf(manager, entity)
-      .createQueryBuilder('a')
-      .select([])
-      .addSelect('a.name', 'name')
-      .where('CAST(a.id AS TEXT) = :id', { id })
-      .getRawOne<{ readonly name?: unknown }>()
-    return row?.name === null || row?.name === undefined ? '' : String(row.name)
+    const rows = await this.db.queries<{ readonly name: unknown }>(entity, ['name']).list({
+      filters: [{ kind: 'equals', property: 'id', value: id }],
+    })
+    const name = rows[0]?.name
+    return name === null || name === undefined ? '' : String(name)
   }
 }
 

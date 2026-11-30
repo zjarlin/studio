@@ -6,16 +6,27 @@
  * - 组件与模型的归档标记在 `iot_node.archived`，不在各自的表上；
  * - 组件→模型是 `base_node_relation(relation='MODEL')` 的一条单边（singleLink）；
  * - 模型 key 与组件 key 都由服务端派生，文档发布后不可变；
- * - 跨方言只用 QueryBuilder + 命名参数，不用 `?` 占位符（PG 不认）。
+ *
+ * ## 端口分工
+ *
+ * 组件列表 / 模型列表 / 引用数都是多表 join + 子查询，`queries()` 表达不了，
+ * 走 `query()` 裸 SQL（占位符由 {@link bindingsOf} 生成、雪花号显式 CAST）；
+ * 单主键表的写走 `saveNamedOnSession()`，MODEL 边的增删走 `deletesIn()` /
+ * `insertsIn()`（按描述符，属性名落列名）。事务内读统一走 `session.query()`，
+ * 保证「读到的快照」与「写」在同一条连接上。
  */
 import { createHash } from 'node:crypto'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  escapeLikeValue,
+  saveNamedOnSession,
+  type Db,
+  type OrmSession,
+} from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
-import type { LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
+import { bindingsOf } from '../sql.ts'
 import type {
   ComponentDefinitionView,
   ComponentRow,
@@ -27,60 +38,68 @@ import type {
   ProtocolPoint,
 } from '../model/component-model.ts'
 
-/** 本域只需要连接的这三项；收窄签名避免有人顺手写裸 SQL。 */
-export interface ComponentDbConnection extends Pick<LegacyDbConnection, 'manager' | 'transaction' | 'dialect'> {}
+/** 本域的连接面：裸 SQL 读 + 按描述符写 + 事务。 */
+export interface ComponentDbConnection extends Pick<
+  Db,
+  'connection' | 'query' | 'transaction' | 'modelNamed' | 'deletesIn' | 'insertsIn'
+> {}
 
 const CATALOG_ENTITY = 'IotComponentCatalog'
-const CATALOG_ALIAS = 'c'
 const MODEL_ENTITY = 'IotModelDocument'
-const MODEL_ALIAS = 'm'
 const NODE_ENTITY = 'IotNode'
-const NODE_ALIAS = 'n'
 const RELATION_ENTITY = 'BaseNodeRelation'
-const RELATION_ALIAS = 'r'
-const INSTANCE_ENTITY = 'IotComponentInstance'
 
 const MODEL_EDGE = 'MODEL'
 const COMPONENT_KIND = 'COMPONENT_DEFINITION'
 const MODEL_KIND = 'MODEL'
 const MAX_LIST_LIMIT = 1000
 
-/** `MODEL_REFERENCES`：引用该模型版本的未归档节点数（Kotlin 同名常量）。 */
-const MODEL_REFERENCES =
-  `(SELECT COUNT(*) FROM base_node_relation ref JOIN iot_node ref_owner ON ref_owner.id = ref.from_node_id `
-  + `WHERE ref.to_node_id = ${MODEL_ALIAS}.id AND ref.relation = '${MODEL_EDGE}' AND ref_owner.archived = :notArchived)`
+/**
+ * 物模型投影 + `MODEL_REFERENCES`（引用该模型版本的未归档节点数，Kotlin 同名常量）。
+ * 不含 join / where，由调用方接 `JOIN iot_node n …` 与条件。
+ *
+ * `CAST(m.document AS TEXT)` 是裸 SQL 必须自己写的：模型端口会按描述符给 bigint
+ * 加 cast，但 JSONB → TEXT 这一条本来就要显式写（两种方言都接受）。
+ */
+function modelSelect(): string {
+  return `SELECT CAST(m.id AS TEXT) AS id, m.model_key AS model_key, `
+    + `m.version AS version, m.title AS title, CAST(m.document AS TEXT) AS document, `
+    + `(SELECT COUNT(*) FROM base_node_relation ref `
+    + `JOIN iot_node ref_owner ON ref_owner.id = ref.from_node_id `
+    + `WHERE ref.to_node_id = m.id AND ref.relation = '${MODEL_EDGE}' `
+    + `AND ref_owner.archived = FALSE) AS reference_count `
+    + `FROM iot_model_document m`
+}
 
 @Single()
 export class ComponentCatalogService {
-  private readonly db: ComponentDbConnection
-
-  constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
-  }
+  constructor(@inject(GRM_DB) private readonly db: ComponentDbConnection) {}
 
   // ---------------------------------------------------------------- 读
 
   /** `GET /iot/component?keyword=`。 */
   async list(keyword: string | null, tenantId: number | null): Promise<readonly ComponentDefinitionView[]> {
-    const manager = await this.db.manager()
-    const qb = repoOf(manager, CATALOG_ENTITY)
-      .createQueryBuilder(CATALOG_ALIAS)
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'id')
-      .addSelect('c.componentKey', 'component_key')
-      .addSelect('c.title', 'title')
-      .addSelect('c.protocolConfiguration', 'protocol_configuration')
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'model_id')
-      .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = c.id')
-      .leftJoin(RELATION_ENTITY, RELATION_ALIAS, `r.fromNodeId = c.id AND r.relation = '${MODEL_EDGE}'`)
-      .where('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-    if (keyword !== null && keyword.length > 0) {
-      const pattern = `%${keyword.trim().toLowerCase()}%`
-      qb.andWhere('(LOWER(c.componentKey) LIKE :keyword OR LOWER(c.title) LIKE :keyword)', { keyword: pattern })
-    }
-    qb.orderBy('c.title', 'ASC').addOrderBy('c.componentKey', 'ASC').limit(MAX_LIST_LIMIT)
-    const rows = await qb.getRawMany<ComponentRow>()
+    const b = bindingsOf(this.db)
+    // 占位符按 SQL 里的出现顺序生成：租户条件在前，关键词条件在后。
+    const tenant = b.add(tenantId)
+    // 关键词里的 `%` / `_` / `\` 先转义，避免用户输入被当成通配表达式；
+    // `ESCAPE '\'` 对 PG 是显式写出默认值，对 sql.js 是补上它缺的转义符。
+    const keywordClause = keyword !== null && keyword.length > 0
+      ? ` AND (LOWER(c.component_key) LIKE ${b.add(`%${escapeLikeValue(keyword.trim().toLowerCase())}%`)} ESCAPE '\\'`
+        + ` OR LOWER(c.title) LIKE ${b.add(`%${escapeLikeValue(keyword.trim().toLowerCase())}%`)} ESCAPE '\\')`
+      : ''
+    const rows = (await this.db.query<ComponentRow>(
+      `SELECT CAST(c.id AS TEXT) AS id, c.component_key AS component_key, c.title AS title, `
+      + `c.protocol_configuration AS protocol_configuration, `
+      + `CAST(r.to_node_id AS TEXT) AS model_id `
+      + `FROM iot_component_catalog c `
+      + `JOIN iot_node n ON n.id = c.id `
+      + `LEFT JOIN base_node_relation r ON r.from_node_id = c.id AND r.relation = '${MODEL_EDGE}' `
+      + `WHERE n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${tenant})${keywordClause} `
+      + `ORDER BY c.title ASC, c.component_key ASC LIMIT ${MAX_LIST_LIMIT}`,
+      b.bindings,
+    )).rows
     return rows.map(componentViewOf)
   }
 
@@ -91,37 +110,39 @@ export class ComponentCatalogService {
     limit: number,
     tenantId: number | null,
   ): Promise<readonly ModelDocumentView[]> {
-    const manager = await this.db.manager()
-    const qb = this.modelQuery(manager)
-      .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = m.id')
-      .where('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
+    const b = bindingsOf(this.db)
+    // 同一个租户值在 WHERE 与 latestOnly 子查询里各出现一次，共用一个占位符。
+    const tenant = b.add(tenantId)
+    let where = `WHERE n.archived = FALSE AND (n.tenant_id IS NULL OR n.tenant_id = ${tenant})`
     if (keyword !== null && keyword.length > 0) {
-      const pattern = `%${keyword.trim().toLowerCase()}%`
-      qb.andWhere('(LOWER(m.modelKey) LIKE :keyword OR LOWER(m.title) LIKE :keyword)', { keyword: pattern })
+      // 与 list() 同一转义口径；两个占位符共用同一份已转义的模式。
+      const pattern = `%${escapeLikeValue(keyword.trim().toLowerCase())}%`
+      where += ` AND (LOWER(m.model_key) LIKE ${b.add(pattern)} ESCAPE '\\'`
+        + ` OR LOWER(m.title) LIKE ${b.add(pattern)} ESCAPE '\\')`
     }
     if (latestOnly) {
-      qb.andWhere(
-        `m.version = (SELECT MAX(v.version) FROM iot_model_document v JOIN iot_node vn ON vn.id = v.id `
-        + `WHERE v.model_key = m.model_key AND vn.archived = :notArchived `
-        + `AND (vn.tenant_id IS NULL OR vn.tenant_id = :tenantId))`,
-      )
+      where += ` AND m.version = (SELECT MAX(v.version) FROM iot_model_document v `
+        + `JOIN iot_node vn ON vn.id = v.id `
+        + `WHERE v.model_key = m.model_key AND vn.archived = FALSE `
+        + `AND (vn.tenant_id IS NULL OR vn.tenant_id = ${tenant}))`
     }
-    qb.orderBy('m.title', 'ASC').addOrderBy('m.modelKey', 'ASC').addOrderBy('m.version', 'DESC')
-      .limit(clampLimit(limit))
-    const rows = await qb.getRawMany<ModelRow>()
+    const rows = (await this.db.query<ModelRow>(
+      `${modelSelect()} JOIN iot_node n ON n.id = m.id ${where} `
+      + `ORDER BY m.title ASC, m.model_key ASC, m.version DESC LIMIT ${b.add(clampLimit(limit))}`,
+      b.bindings,
+    )).rows
     return rows.map(modelViewOf)
   }
 
   /** `GET /iot/component/models/{id}`。 */
   async model(id: string, tenantId: number | null): Promise<ModelDocumentView> {
-    const manager = await this.db.manager()
-    const rows = await this.modelQuery(manager)
-      .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = m.id')
-      .where('CAST(m.id AS TEXT) = :id', { id })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawMany<ModelRow>()
+    const b = bindingsOf(this.db)
+    const rows = (await this.db.query<ModelRow>(
+      `${modelSelect()} JOIN iot_node n ON n.id = m.id `
+      + `WHERE CAST(m.id AS TEXT) = ${b.add(id)} AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
     const row = rows[0]
     if (row === undefined) throw businessError(400, '物模型版本不存在')
     return modelViewOf(row)
@@ -146,38 +167,39 @@ export class ComponentCatalogService {
     const id = legacyIdGenerator.next()
     const boundId = bindId(id) ?? id
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
+      const b = bindingsOf(this.db)
       // 版本号按 (model_key, 租户) 取 MAX+1；共享 NULL 不与具体租户共用版本。
-      const versionRows = await repoOf(manager, MODEL_ENTITY)
-        .createQueryBuilder(MODEL_ALIAS)
-        .select('COALESCE(MAX(m.version), 0) + 1', 'next')
-        .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = m.id')
-        .where('m.modelKey = :key', { key: input.key })
-        .andWhere(tenantId === null ? 'n.tenantId IS NULL' : 'n.tenantId = :tenantId', { tenantId })
-        .getRawOne<{ readonly next: unknown }>()
-      const version = Number(versionRows?.next ?? 1)
+      const versionRows = (await session.query<{ readonly next: unknown }>(
+        `SELECT COALESCE(MAX(m.version), 0) + 1 AS next FROM iot_model_document m `
+        + `JOIN iot_node n ON n.id = m.id `
+        + `WHERE m.model_key = ${b.add(input.key)} `
+        + (tenantId === null ? `AND n.tenant_id IS NULL` : `AND n.tenant_id = ${b.add(tenantId)}`),
+        b.bindings,
+      )).rows
+      const version = Number(versionRows[0]?.next ?? 1)
 
       // 文档里的 id 改写成本平台 URN。
       definition.id = `urn:iot:model:${id}`
       const normalized = JSON.stringify(definition)
       const digest = createHash('sha256').update(normalized, 'utf8').digest('hex')
-
-      await repoOf(manager, NODE_ENTITY).insert({
+      const now = currentTimestamp()
+      const write = saveNamedOnSession(this.db, session)
+      await write(NODE_ENTITY, {
         id: boundId,
         kind: MODEL_KIND,
-        tenantId: tenantId === null ? null : tenantId,
+        tenantId,
         archived: false,
-        createTime: currentTimestamp(),
-      })
-      await repoOf(manager, MODEL_ENTITY).insert({
+        createTime: now,
+      }, { root: 'INSERT' })
+      await write(MODEL_ENTITY, {
         id: boundId,
         modelKey: input.key,
         version,
         title,
         document: normalized,
         digest,
-        createdAt: currentTimestamp(),
-      })
+        createdAt: now,
+      }, { root: 'INSERT' })
     })
     return this.model(id, tenantId)
   }
@@ -190,37 +212,35 @@ export class ComponentCatalogService {
    */
   async removeModel(id: string, tenantId: number | null): Promise<{ readonly deleted: true }> {
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
+      let b = bindingsOf(this.db)
       const node = bindId(id) ?? id
-      const rows = await repoOf(manager, NODE_ENTITY)
-        .createQueryBuilder(NODE_ALIAS)
-        .select([])
-        .addSelect('n.tenantId', 'tenant_id')
-        .where('CAST(n.id AS TEXT) = :id', { id: node })
-        .andWhere('n.archived = :notArchived', { notArchived: false })
-        .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-        .getRawOne<{ readonly tenant_id: unknown }>()
-      if (rows === undefined) throw businessError(400, '物模型版本不存在')
-      if (tenantId !== null && rows.tenant_id === null) {
+      const owned = (await session.query<{ readonly tenant_id: unknown }>(
+        `SELECT n.tenant_id AS tenant_id FROM iot_node n `
+        + `WHERE CAST(n.id AS TEXT) = ${b.add(node)} AND n.archived = FALSE `
+        + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+        b.bindings,
+      )).rows
+      const row = owned[0]
+      if (row === undefined) throw businessError(400, '物模型版本不存在')
+      if (tenantId !== null && row.tenant_id === null) {
         throw businessError(400, '共享模型只能由所属租户删除')
       }
-      const modelRows = await this.modelQuery(manager)
-        .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = m.id')
-        .where('CAST(m.id AS TEXT) = :id', { id: node })
-        .andWhere('n.archived = :notArchived', { notArchived: false })
-        .getRawMany<ModelRow>()
+      b = bindingsOf(this.db)
+      const modelRows = (await session.query<ModelRow>(
+        `${modelSelect()} JOIN iot_node n ON n.id = m.id `
+        + `WHERE CAST(m.id AS TEXT) = ${b.add(node)} AND n.archived = FALSE`,
+        b.bindings,
+      )).rows
       const model = modelRows[0]
       if (model === undefined) throw businessError(400, '物模型版本不存在')
       const used = Number(model.reference_count ?? 0)
       if (used > 0) {
         throw businessError(400, `该模型版本仍被 ${used} 个产品、设备或组件引用，请先解除引用并保存配置`)
       }
-      await repoOf(manager, NODE_ENTITY)
-        .createQueryBuilder()
-        .update()
-        .set({ archived: true })
-        .where('CAST(id AS TEXT) = :id', { id: node })
-        .execute()
+      await saveNamedOnSession(this.db, session)(NODE_ENTITY, {
+        id: node,
+        archived: true,
+      }, { root: 'UPDATE' })
     })
     return { deleted: true }
   }
@@ -235,9 +255,8 @@ export class ComponentCatalogService {
     }
 
     const id = await this.db.transaction(async (session) => {
-      const manager = session.manager()
       // 取模型（未归档 + 租户可见），拿 model.key / title 与文档做点位校验。
-      const model = await this.modelRow(manager, input.modelId, tenantId)
+      const model = await this.modelRow(session, input.modelId, tenantId)
       const definition = parseObject(model.document, '物模型文档格式不合法')
       // 物模型是 WoT 文档：属性是 `properties` 对象的键，不存在 `interactions` 数组。
       // 与装配侧 `protocol-instantiation.ts` / Kotlin `ThingModels.parse()` 同口径。
@@ -261,52 +280,57 @@ export class ComponentCatalogService {
       const title = input.title?.trim() || String(model.title)
       const key = componentKey(`${protocol.protocolCode}-${model.model_key}`)
       const protocolJson = JSON.stringify(normalizeProtocol(protocol))
+      const now = currentTimestamp()
 
       const isUpdate = input.id !== undefined && input.id !== null
         && input.id.length > 0 && !input.id.startsWith('draft:')
       const id = isUpdate ? input.id! : legacyIdGenerator.next()
       const boundId = bindId(id) ?? id
+      const write = saveNamedOnSession(this.db, session)
 
       if (isUpdate) {
-        await repoOf(manager, CATALOG_ENTITY).update(
-          { id: boundId },
-          { componentKey: key, title, protocolConfiguration: protocolJson, updatedAt: currentTimestamp() },
-        )
-      } else {
-        await repoOf(manager, NODE_ENTITY).insert({
-          id: boundId, kind: COMPONENT_KIND,
-          tenantId: tenantId === null ? null : tenantId,
-          archived: false, createTime: currentTimestamp(),
-        })
-        await repoOf(manager, CATALOG_ENTITY).insert({
-          id: boundId, componentKey: key, title,
+        await write(CATALOG_ENTITY, {
+          id: boundId,
+          componentKey: key,
+          title,
           protocolConfiguration: protocolJson,
-          createdAt: currentTimestamp(), updatedAt: currentTimestamp(),
-        })
+          updatedAt: now,
+        }, { root: 'UPDATE' })
+      } else {
+        await write(NODE_ENTITY, {
+          id: boundId,
+          kind: COMPONENT_KIND,
+          tenantId,
+          archived: false,
+          createTime: now,
+        }, { root: 'INSERT' })
+        await write(CATALOG_ENTITY, {
+          id: boundId,
+          componentKey: key,
+          title,
+          protocolConfiguration: protocolJson,
+          createdAt: now,
+          updatedAt: now,
+        }, { root: 'INSERT' })
       }
       // singleLink：先删该组件的 MODEL 边，再插一条指向本次模型。
-      // DELETE 在 PG 上不能用别名列引用，改用物理列名（与 asset-write 一致）。
-      await repoOf(manager, RELATION_ENTITY)
-        .createQueryBuilder()
-        .delete()
-        .where('from_node_id = :fromId', { fromId: boundId })
-        .andWhere('relation = :relation', { relation: MODEL_EDGE })
-        .execute()
-      const edgeNo = legacyIdGenerator.next()
-      const edgeId = bindId(edgeNo) ?? String(edgeNo)
-      await repoOf(manager, RELATION_ENTITY).insert({
-        id: edgeId,
+      await this.db.deletesIn(session, RELATION_ENTITY).where({
         fromNodeId: boundId,
-        // `model.id` 是 `unknown`（原始行）：`bindId()` 只收 string|number，
-        // 所以先按 `String()` 归一。雪花号在这里已经是 CAST(... AS TEXT) 的产物，
-        // 二次 `Number()` 会丢精度，`bindId` 的字符串分支也正好原样返回。
-        toNodeId: bindId(String(model.id)),
+        relation: MODEL_EDGE,
+      })
+      const edgeNo = legacyIdGenerator.next()
+      await this.db.insertsIn(session, RELATION_ENTITY).values([{
+        id: bindId(edgeNo) ?? String(edgeNo),
+        fromNodeId: boundId,
+        // `model.id` 来自裸 SQL 的 CAST(... AS TEXT)，已经是十进制字符串；
+        // 不再二次 Number()，否则 19 位雪花号会被舍成 double。
+        toNodeId: String(model.id),
         relation: MODEL_EDGE,
         graphId: null,
         graphVersion: 1,
         slot: '',
-        createTime: currentTimestamp(),
-      } as Record<string, unknown>)
+        createTime: now,
+      }])
       return id
     })
     return this.componentById(id, tenantId)
@@ -315,77 +339,63 @@ export class ComponentCatalogService {
   /** `DELETE /iot/component/{id}` —— 仍被引用则拒绝，否则软删节点。 */
   async remove(id: string, tenantId: number | null): Promise<{ readonly deleted: true }> {
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
+      let b = bindingsOf(this.db)
       const node = bindId(id) ?? id
-      const owned = await repoOf(manager, NODE_ENTITY)
-        .createQueryBuilder(NODE_ALIAS)
-        .select([])
-        .addSelect('CAST(n.id AS TEXT)', 'id')
-        .where('CAST(n.id AS TEXT) = :id', { id })
-        .andWhere('n.archived = :notArchived', { notArchived: false })
-        .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-        .getRawOne()
-      if (owned === undefined) throw businessError(400, '组件不存在')
-      const usedRows = await repoOf(manager, INSTANCE_ENTITY)
-        .createQueryBuilder('i')
-        .select('COUNT(*)', 'used')
-        .where('i.catalogId = :id', { id: node })
-        .andWhere('i.archived = :notArchived', { notArchived: false })
-        .getRawOne<{ readonly used: unknown }>()
-      const used = Number(usedRows?.used ?? 0)
+      const owned = (await session.query(
+        `SELECT CAST(n.id AS TEXT) AS id FROM iot_node n `
+        + `WHERE CAST(n.id AS TEXT) = ${b.add(id)} AND n.archived = FALSE `
+        + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+        b.bindings,
+      )).rows
+      if (owned.length === 0) throw businessError(400, '组件不存在')
+      b = bindingsOf(this.db)
+      const usedRows = (await session.query<{ readonly used: unknown }>(
+        `SELECT COUNT(*) AS used FROM iot_component_instance i `
+        + `WHERE i.catalog_id = ${b.add(node)} AND i.archived = FALSE`,
+        b.bindings,
+      )).rows
+      const used = Number(usedRows[0]?.used ?? 0)
       if (used > 0) {
         throw businessError(400, `该组件仍被 ${used} 个产品清单或设备装配引用，请先取消勾选并保存`)
       }
-      await repoOf(manager, NODE_ENTITY).update({ id: node }, { archived: true })
+      await saveNamedOnSession(this.db, session)(NODE_ENTITY, {
+        id: node,
+        archived: true,
+      }, { root: 'UPDATE' })
     })
     return { deleted: true }
   }
 
   // ---------------------------------------------------------------- 私有
 
-  /** 物模型投影（不含 join / where，由调用方拼）。 */
-  private modelQuery(manager: EntityManager) {
-    return repoOf(manager, MODEL_ENTITY)
-      .createQueryBuilder(MODEL_ALIAS)
-      .select([])
-      .addSelect('CAST(m.id AS TEXT)', 'id')
-      .addSelect('m.modelKey', 'model_key')
-      .addSelect('m.version', 'version')
-      .addSelect('m.title', 'title')
-      .addSelect('CAST(m.document AS TEXT)', 'document')
-      .addSelect(MODEL_REFERENCES, 'reference_count')
-  }
-
   /** 单组件读取（保存后回读用），带 MODEL 边与租户过滤。 */
   private async componentById(id: string, tenantId: number | null): Promise<ComponentDefinitionView> {
-    const manager = await this.db.manager()
-    const rows = await repoOf(manager, CATALOG_ENTITY)
-      .createQueryBuilder(CATALOG_ALIAS)
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'id')
-      .addSelect('c.componentKey', 'component_key')
-      .addSelect('c.title', 'title')
-      .addSelect('c.protocolConfiguration', 'protocol_configuration')
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'model_id')
-      .leftJoin(RELATION_ENTITY, RELATION_ALIAS, `r.fromNodeId = c.id AND r.relation = '${MODEL_EDGE}'`)
-      .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = c.id')
-      .where('CAST(c.id AS TEXT) = :id', { id })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawMany<ComponentRow>()
+    const b = bindingsOf(this.db)
+    const rows = (await this.db.query<ComponentRow>(
+      `SELECT CAST(c.id AS TEXT) AS id, c.component_key AS component_key, c.title AS title, `
+      + `c.protocol_configuration AS protocol_configuration, `
+      + `CAST(r.to_node_id AS TEXT) AS model_id `
+      + `FROM iot_component_catalog c `
+      + `LEFT JOIN base_node_relation r ON r.from_node_id = c.id AND r.relation = '${MODEL_EDGE}' `
+      + `JOIN iot_node n ON n.id = c.id `
+      + `WHERE CAST(c.id AS TEXT) = ${b.add(id)} AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
     const row = rows[0]
     if (row === undefined) throw businessError(400, '组件不存在')
     return componentViewOf(row)
   }
 
   /** 取模型行（含 model_key/title/document），供 save 校验点位与派生 key。 */
-  private async modelRow(manager: EntityManager, id: string, tenantId: number | null): Promise<ModelRow> {
-    const rows = await this.modelQuery(manager)
-      .innerJoin(NODE_ENTITY, NODE_ALIAS, 'n.id = m.id')
-      .where('CAST(m.id AS TEXT) = :id', { id })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawMany<ModelRow>()
+  private async modelRow(session: OrmSession, id: string, tenantId: number | null): Promise<ModelRow> {
+    const b = bindingsOf(this.db)
+    const rows = (await session.query<ModelRow>(
+      `${modelSelect()} JOIN iot_node n ON n.id = m.id `
+      + `WHERE CAST(m.id AS TEXT) = ${b.add(id)} AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
     const row = rows[0]
     if (row === undefined) throw businessError(400, '物模型版本不存在')
     return row

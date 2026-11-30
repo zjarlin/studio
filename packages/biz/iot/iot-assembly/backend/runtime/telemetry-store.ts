@@ -11,8 +11,9 @@
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
+import type { Db } from '@zjarlin/grm-db/backend'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
+import { dialectOf, type SqlDialect } from '../sql.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 
 export interface ActiveAssembly {
@@ -39,7 +40,14 @@ export interface ClaimedOperation {
   readonly input: unknown
 }
 
-export interface OperationDb extends Pick<LegacyDbConnection, 'dialect' | 'query' | 'transaction'> {}
+/**
+ * 本 worker 用到的 `grm-db` 面：方言名、池上参数化执行、事务、占位符风格。
+ *
+ * 这里没有 ORM QueryBuilder：采集写的是分区表、upsert 与跨表守卫，
+ * 那些形状用 ts-grm 的模型读端口表达不出来，走参数化 SQL 是**刻意**的选择。
+ * 但占位符与受影响行数都取 `grm-db` 的连接原语，不再自己判方言填 `$n`。
+ */
+export interface OperationDb extends Pick<Db, 'dialect' | 'query' | 'transaction' | 'connection'> {}
 
 export class RuntimeTelemetryStore {
   /**
@@ -56,7 +64,11 @@ export class RuntimeTelemetryStore {
     value: (sample) => (typeof sample.value === 'number' && Number.isFinite(sample.value) ? sample.value : null),
   })
 
-  constructor(private readonly db: OperationDb) {}
+  private readonly dialect: SqlDialect
+
+  constructor(private readonly db: OperationDb) {
+    this.dialect = dialectOf(this.db)
+  }
 
   /**
    * 按变量的历史保存精度压缩本批采样。
@@ -95,19 +107,19 @@ export class RuntimeTelemetryStore {
 
   /** 启动时把上次崩溃遗留的在途指令重新放回队列。单 worker 语义。 */
   async requeueRunning(): Promise<number> {
-    const result = await this.db.query(this.sql('UPDATE iot_operation SET state = ? WHERE state = ?'),
+    const result = await this.db.query(this.dialect.sql('UPDATE iot_operation SET state = ? WHERE state = ?'),
       ['PENDING', 'RUNNING'])
-    return result.affected
+    return result.rowCount
   }
 
   /** `TelemetryStore.active()`：只看设备装配，且 enabled + 未归档。 */
   async active(): Promise<readonly ActiveAssembly[]> {
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = await this.db.query<Record<string, unknown>>(this.dialect.sql(
       `SELECT CAST(n.id AS TEXT) AS node_id, CAST(n.source_id AS TEXT) AS device_id, `
       + `CAST(n.tenant_id AS TEXT) AS tenant_id, CAST(s.revision AS TEXT) AS revision `
       + `FROM iot_node n JOIN iot_assembly_state s ON s.owner_id = n.id `
       + `WHERE n.kind = ? AND n.archived = ? AND s.enabled = ? ORDER BY n.id`,
-    ), ['DEVICE', this.bool(false), this.bool(true)])
+    ), ['DEVICE', this.dialect.bool(false), this.dialect.bool(true)])
     return rows.rows.map((row) => ({
       nodeId: text(row.node_id),
       deviceId: text(row.device_id),
@@ -118,10 +130,11 @@ export class RuntimeTelemetryStore {
 
   /** `TelemetryStore.checkpoints()`：只认当前 revision，改版后从头开始。 */
   async checkpoints(nodeId: string, revision: string): Promise<ReadonlyMap<string, CollectionCheckpoint>> {
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = await this.db.query<Record<string, unknown>>(this.dialect.sql(
       `SELECT CAST(connection_id AS TEXT) AS connection_id, next_poll_at, failures `
       + `FROM iot_connection_collection_state `
-      + `WHERE CAST(device_node_id AS TEXT) = ? AND CAST(configuration_revision AS TEXT) = ?`,
+      + `WHERE ${this.dialect.idEqualsParam('device_node_id')} `
+      + `AND CAST(configuration_revision AS TEXT) = ?`,
     ), [nodeId, revision])
     return new Map(rows.rows.map((row) => [text(row.connection_id), {
       connectionId: text(row.connection_id),
@@ -159,49 +172,49 @@ export class RuntimeTelemetryStore {
     const expired = this.flushExpired(view, nowMillis)
 
     return await this.db.transaction(async (session) => {
-      const current = await session.query<Record<string, unknown>>(this.sql(
+      const current = await session.query<Record<string, unknown>>(this.dialect.sql(
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
-        + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
+        + `WHERE ${this.dialect.idEqualsParam('s.owner_id')} AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`,
-      ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
+      ), [view.nodeId, view.revision, this.dialect.bool(true), this.dialect.bool(false)])
       if (current.rows.length === 0) return false
 
-      const now = this.timeValue(nowMillis)
+      const now = this.dialect.timeValue(nowMillis)
       // 历史表只写压缩后的点（本批保留点 + 静默超时补交的尾部点）。
       const history = [...retained, ...expired]
-      if (history.length > 0 && !this.isSqlite) {
-        await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [now])
+      if (history.length > 0 && !this.dialect.isSqlite) {
+        await session.query(this.dialect.sql('SELECT iot_ensure_aggregate_partition(?)'), [now])
       }
       for (const sample of history) {
-        await session.query(this.sql(
+        await session.query(this.dialect.sql(
           `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
           + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
+          + `VALUES (?,?,?,?,?,${this.dialect.jsonParam()},${this.dialect.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
         ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
+          now, this.dialect.id(sample.propertyId), this.dialect.id(view.nodeId), view.revision, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined ? null : this.dialect.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
-          this.id(view.nodeId),
+          this.dialect.id(view.nodeId),
         ])
       }
 
       // 最新值表按**全部采样**写，不看压缩结果：实时画面不能因为历史压缩而滞后，
       // 否则点位的实时值会「跳着变」，误操作风险比多写几行历史大得多。
       for (const sample of samples) {
-        await session.query(this.sql(
+        await session.query(this.dialect.sql(
           `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
-          + `quality,source_time,error) VALUES (?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?) `
+          + `quality,source_time,error) VALUES (?,?,?,?,${this.dialect.jsonParam()},${this.dialect.jsonParam()},?,?,?) `
           + `ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
           + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
           + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
           + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
         ), [
-          this.id(sample.propertyId), this.id(view.nodeId), now, sample.key,
+          this.dialect.id(sample.propertyId), this.dialect.id(view.nodeId), now, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined ? null : this.dialect.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
         ])
       }
@@ -212,7 +225,7 @@ export class RuntimeTelemetryStore {
       const state = connectionError !== undefined || samples.length === 0
         ? 'ERROR'
         : healthy === samples.length ? 'RUNNING' : healthy > 0 ? 'DEGRADED' : 'ERROR'
-      await session.query(this.sql(
+      await session.query(this.dialect.sql(
         `INSERT INTO iot_connection_collection_state(device_node_id,connection_id,configuration_revision,`
         + `last_attempt_at,last_success_at,next_poll_at,failures,state,error) `
         + `VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(device_node_id,connection_id) DO UPDATE SET `
@@ -222,8 +235,8 @@ export class RuntimeTelemetryStore {
         + `next_poll_at = EXCLUDED.next_poll_at, failures = EXCLUDED.failures, `
         + `state = EXCLUDED.state, error = EXCLUDED.error`,
       ), [
-        this.id(view.nodeId), this.id(connectionId), view.revision, now,
-        healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
+        this.dialect.id(view.nodeId), this.dialect.id(connectionId), view.revision, now,
+        healthy > 0 ? now : null, this.dialect.timeValue(nextPollAt), failures, state, clip(error),
       ])
       return true
     })
@@ -242,31 +255,31 @@ export class RuntimeTelemetryStore {
   async appendHistory(view: AssemblyView, samples: readonly PropertySample[]): Promise<boolean> {
     if (samples.length === 0) return true
     return await this.db.transaction(async (session) => {
-      const current = await session.query<Record<string, unknown>>(this.sql(
+      const current = await session.query<Record<string, unknown>>(this.dialect.sql(
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
-        + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
+        + `WHERE ${this.dialect.idEqualsParam('s.owner_id')} AND CAST(s.revision AS TEXT) = ? `
         + `AND n.archived = ?`,
-      ), [view.nodeId, view.revision, this.bool(false)])
+      ), [view.nodeId, view.revision, this.dialect.bool(false)])
       // 注意这里**不**校验 `enabled`：任务是被「停用」取消的，停用前的采样仍然有效，
       // 不该因为它刚好被停用就把最后一段历史丢掉。只挡改版（revision 变化）。
       if (current.rows.length === 0) return false
 
-      const now = this.timeValue(Date.now())
-      if (!this.isSqlite) {
-        await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.timeValue(Date.now())])
+      const now = this.dialect.timeValue(Date.now())
+      if (!this.dialect.isSqlite) {
+        await session.query(this.dialect.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.dialect.timeValue(Date.now())])
       }
       for (const sample of samples) {
-        await session.query(this.sql(
+        await session.query(this.dialect.sql(
           `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
           + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
+          + `VALUES (?,?,?,?,?,${this.dialect.jsonParam()},${this.dialect.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
         ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
+          now, this.dialect.id(sample.propertyId), this.dialect.id(view.nodeId), view.revision, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined ? null : this.dialect.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
-          this.id(view.nodeId),
+          this.dialect.id(view.nodeId),
         ])
       }
       return true
@@ -276,7 +289,7 @@ export class RuntimeTelemetryStore {
   /** 查 PENDING 并乐观置 RUNNING，避免同一条指令被两个循环重复下发。 */
   async claimOperations(limit: number): Promise<readonly ClaimedOperation[]> {
     return await this.db.transaction(async (session) => {
-      const rows = await session.query<Record<string, unknown>>(this.sql(
+      const rows = await session.query<Record<string, unknown>>(this.dialect.sql(
         `SELECT CAST(o.id AS TEXT) AS id, CAST(o.device_node_id AS TEXT) AS node_id, `
         + `CAST(n.source_id AS TEXT) AS device_id, CAST(n.tenant_id AS TEXT) AS tenant_id, `
         + `o.kind, o.interaction_key, CAST(o.configuration_revision AS TEXT) AS revision, `
@@ -286,10 +299,10 @@ export class RuntimeTelemetryStore {
       ), ['PENDING', limit])
       const claimed: ClaimedOperation[] = []
       for (const row of rows.rows) {
-        const updated = await session.query(this.sql(
-          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
+        const updated = await session.query(this.dialect.sql(
+          `UPDATE iot_operation SET state = ? WHERE ${this.dialect.idEqualsParam('id')} AND state = ?`,
         ), ['RUNNING', text(row.id), 'PENDING'])
-        if (updated.affected === 0) continue
+        if (updated.rowCount === 0) continue
         claimed.push({
           id: text(row.id),
           nodeId: text(row.node_id),
@@ -307,48 +320,20 @@ export class RuntimeTelemetryStore {
 
   /** 写指令终态；RUNNING 与 PENDING 都接受，兼容重启后的重放。 */
   async completeOperation(id: string, state: string, result: unknown): Promise<void> {
-    // PG 的 now() 必须是 SQL 字面量：当字符串参数传进去会失败在 timestamptz 转换上。
-    const completedAt = this.isSqlite ? '?' : 'now()'
-    const params: unknown[] = [state, JSON.stringify(result ?? null)]
-    if (this.isSqlite) params.push(Date.now())
-    params.push(this.id(id), 'RUNNING', 'PENDING')
-    await this.db.query(this.sql(
-      `UPDATE iot_operation SET state = ?, result = ${this.jsonParam()}, completed_at = ${completedAt} `
-      + `WHERE CAST(id AS TEXT) = ? AND state IN (?, ?)`,
+    // PG 的 now() 必须是 SQL 字面量；SQLite 用参数化毫秒。两者由适配器配套给出。
+    const params: unknown[] = [
+      state,
+      JSON.stringify(result ?? null),
+      ...this.dialect.completedAtParams(Date.now()),
+      this.dialect.id(id),
+      'RUNNING',
+      'PENDING',
+    ]
+    await this.db.query(this.dialect.sql(
+      `UPDATE iot_operation SET state = ?, result = ${this.dialect.jsonParam()}, `
+      + `completed_at = ${this.dialect.completedAtExpr()} `
+      + `WHERE ${this.dialect.idEqualsParam('id')} AND state IN (?, ?)`,
     ), params)
-  }
-
-  get isSqlite(): boolean {
-    return this.db.dialect === 'sqlite'
-  }
-
-  private jsonParam(): string {
-    return this.isSqlite ? '?' : '?::jsonb'
-  }
-
-  private timeValue(millis: number): string | number {
-    return this.isSqlite ? millis : new Date(millis).toISOString()
-  }
-
-  private bool(value: boolean): boolean | number {
-    return this.isSqlite ? (value ? 1 : 0) : value
-  }
-
-  /**
-   * 雪花号始终以十进制字符串绑定：sql.js 里转 Number 会先丢精度，
-   * 由 INTEGER 列的 affinity 把文本转成 64 位整数才是无损路径。
-   */
-  private id(value: string): string {
-    return value
-  }
-
-  /** platform-db 的 QueryRunner 在 PG 下不替换 `?`，这里显式转成 `$n`。 */
-  private sql(statement: string): string {
-    if (!this.isSqlite) {
-      let index = 0
-      return statement.replace(/\?/g, () => `$${++index}`)
-    }
-    return statement
   }
 }
 

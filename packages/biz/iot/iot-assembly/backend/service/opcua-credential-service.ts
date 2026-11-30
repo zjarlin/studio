@@ -35,6 +35,7 @@ import { randomUUID } from 'node:crypto'
 import { inject, resolveService, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
+import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
 import { SecretTextCipher } from './secret-text-cipher.ts'
 
 /**
@@ -181,5 +182,25 @@ function bytesOfBase64(encoded: string, key: string): Uint8Array {
     return new Uint8Array(Buffer.from(encoded, 'base64'))
   } catch (error) {
     throw Object.assign(new Error(undecryptableMessage(key)), { cause: error })
+  }
+}
+
+/**
+ * 把凭证服务适配成协议层的 `OpcUaCertificateStore`。
+ *
+ * 两边刻意不合并成一个类：`OpcUaCredentialService.load(key)` 收的是**裸 key**（给上传
+ * 端点与内部回退用，`STORED_KEY` 正则只认 `opcua-cert-*`），而协议层契约的 `load` 收的是
+ * **完整 `cert://` 引用**（见 `opcua-certificates.ts` 的 `store.load(trustRef)`）。直接把服务
+ * 塞给 `createDeviceClientRuntime()`，协议层传进来的 `cert://…` 会被 `load` 的正则挡掉、
+ * 静默返回 `null`，建连时表现为「信任证书引用不存在」。
+ *
+ * 适配器把契约的 `load(reference)` 转到服务的 `loadReference(reference)`（它负责剥前缀），
+ * 并把服务的 `null`（非本实现生成的 key / 旧本地引用）转成契约要求的 `undefined` —— 让
+ * 协议层据此回退读本地路径，正是升级兼容语义。`save` 语义两边一致，直接透传。
+ */
+export function asOpcUaCertificateStore(credentials: OpcUaCredentialService): OpcUaCertificateStore {
+  return {
+    save: (content) => credentials.save(content),
+    load: async (reference) => (await credentials.loadReference(reference)) ?? undefined,
   }
 }

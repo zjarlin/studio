@@ -18,10 +18,15 @@
  * 不生效」，而清理失败的原因通常是**权限或表结构**，恰恰是最该被日志喊出来的。
  * 所以这里直接抛，由循环记一条 error 再等下一轮 —— 与 Kotlin `Starter` 的分工一致。
  */
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { dialectOf } from '../sql.ts'
 
-/** 清理只用到 `dialect` + `query`；收窄避免把整个连接面递给 worker 侧。 */
-export interface RetentionDb extends Pick<LegacyDbConnection, 'dialect' | 'query'> {}
+/**
+ * 清理只用到方言名、池上参数化执行与占位符风格；收窄避免把整个连接面递给 worker 侧。
+ * 分区 DDL 与按批删除没有可移植写法，这里走原生 SQL 是刻意的，但占位符与行数
+ * 都取 `grm-db` 的连接原语，不再自己判方言填 `$n`。
+ */
+export interface RetentionDb extends Pick<Db, 'dialect' | 'query' | 'connection'> {}
 
 /** Kotlin `IotRuntimeConfigSpi` 的两个缺省值。 */
 export const DEFAULT_RETENTION_DAYS = 180
@@ -31,26 +36,19 @@ export const DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS = 6 * 60 * 60 * 1000
 const PRUNE_BATCH = 1_000
 
 /**
- * 一条按方言执行的语句。
+ * 一条参数化语句。
  *
- * 占位符统一写成 `?`，PG 上转 `$n`：`ts-grm-ext` 的 `query()` 是**直通**连接资源的，
- * 不做替换（`telemetry-store` 里那句「platform-db 的 QueryRunner 在 PG 下不替换
- * `?`」是同一件事的实测结论）。写死 `?` 在 SQLite 上看着能跑，到 PG 上就是
- * `syntax error at or near "?"` —— 而保留期清理只在真实部署里跑，用例若也只用
- * sqlite 就永远看不见。
+ * 占位符统一写成 `?`，执行前用 `grm-db` 连接的占位符策略按顺序替换。写死 `?`
+ * 在 SQLite 上看着能跑，到 PG 上就是 `syntax error at or near "?"` —— 而保留期
+ * 清理只在真实部署里跑，用例若也只用 sqlite 就永远看不见。
  */
 async function run(
   db: RetentionDb,
   statement: string,
   params: readonly unknown[] = [],
-): Promise<{ readonly rows: readonly Record<string, unknown>[]; readonly affected: number }> {
-  let text = statement
-  if (db.dialect !== "sqlite") {
-    let index = 0
-    text = statement.replace(/\?/g, () => `$${++index}`)
-  }
-  const result = await db.query<Record<string, unknown>>(text, params)
-  return { rows: result.rows, affected: result.affected }
+): Promise<{ readonly rows: readonly Record<string, unknown>[]; readonly rowCount: number }> {
+  const result = await db.query<Record<string, unknown>>(dialectOf(db).sql(statement), params)
+  return { rows: result.rows, rowCount: result.rowCount }
 }
 
 /** PG 分区名的严格格式：`iot_aggregate_telemetry_{YYYYMM}`。 */
@@ -88,7 +86,7 @@ export async function pruneAggregates(
     throw new Error(`保留天数须在 1 到 3650 之间：${retentionDays}`)
   }
   const cutoff = now - retentionDays * 24 * 60 * 60 * 1000
-  return db.dialect === 'sqlite' ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
+  return dialectOf(db).isSqlite ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
 }
 
 /**
@@ -176,11 +174,11 @@ async function deleteBatches(
     if (batch.rows.length === 0) break
     const ids = batch.rows.map((row) => Object.values(row)[0])
     const placeholders = ids.map(() => '?').join(',')
-    const affected = await run(db, plan.delete.replace(':batch', placeholders), [...plan.params, ...ids])
-    removed += affected.affected
+    const result = await run(db, plan.delete.replace(':batch', placeholders), [...plan.params, ...ids])
+    removed += result.rowCount
     // 选到了行但一行也没删掉：再循环就是死循环（并发写入把行改成不匹配，
     // 或 `params` 与 `select` 的条件不一致）。停下并让调用方从计数上看出异常。
-    if (affected.affected === 0) break
+    if (result.rowCount === 0) break
   }
   return removed
 }

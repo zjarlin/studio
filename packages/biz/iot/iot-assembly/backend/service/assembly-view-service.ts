@@ -11,20 +11,22 @@
  *   `COMPONENT_CONNECTION` 边（实例 → 连接）；
  * - 点位/动作/事件走 `PROPERTY|ACTION|EVENT` 边（本体或组件 → 交互实例）
  *   加 `INTERACTION` 边（交互实例 → 绑定），绑定的现场连接是 `CONNECTION` 边；
- * - 所有编号列 `CAST(... AS TEXT)` 后再出 HTTP，避免 sql.js 把雪花号舍成 double；
- * - 只用 QueryBuilder + 命名参数，不用 `?`（PostgreSQL 不认）。
+ *
+ * ## 为什么这里保留裸 SQL
+ *
+ * 一次 view 要拼七张表、含 CASE 与动态 IN。`grm-db` 的模型端口 `queries()` 只表达
+ * 单表谓词读，所以本文件走原生 `query()`：占位符由 {@link bindingsOf} 按方言生成
+ * （PG `$n` / sql.js `?`），雪花号列在 SELECT 里显式 `CAST(... AS TEXT)`（裸 SQL
+ * 不经过描述符投影），布尔列用 `FALSE` 字面量。输出别名维持 snake_case。
  *
  * `/assembly/models` 与 `/assembly/capabilities` 由 Controller 直接复用
  * `ComponentCatalogService.models()` 与 `allDrivers()` —— 它们与 Kotlin 的
  * `ModelDocumentStore.list()` / `DeviceClient.protocols()` 同源。
  */
-import { bindId } from '@zjarlin/entity-model/backend'
-import { repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { legacyDbOf } from '@zjarlin/ts-grm-ext'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import { businessError } from '@zjarlin/system-api/backend'
+import { bindingsOf } from '../sql.ts'
 import type { ModelRow } from '../model/component-model.ts'
 import type {
   AssemblyProtocolConfiguration,
@@ -47,99 +49,77 @@ import type {
   PropertyConfiguration,
 } from '../../shared/index.ts'
 
-/** 本域只需要连接的这两项；收窄签名避免有人顺手写裸 SQL。 */
-export interface AssemblyDbConnection extends Pick<LegacyDbConnection, 'manager' | 'dialect'> {}
-
-const NODE = 'IotNode'
-const RELATION = 'BaseNodeRelation'
-const INSTANCE = 'IotComponentInstance'
-const STATE = 'IotAssemblyState'
-const CONNECTION = 'IotConnection'
-const INTERACTION = 'IotInteractionInstance'
-const BINDING = 'IotInteractionBinding'
-const MODEL = 'IotModelDocument'
+/** 收窄连接面：本文件只做只读 join 查询，不给 `transaction` / `writes`。 */
+export interface AssemblyDbConnection extends Pick<Db, 'connection' | 'query'> {}
 
 const DEFAULT_POINT_TYPE = 'NUMERIC'
-const INTERACTION_KINDS = ['PROPERTY', 'ACTION', 'EVENT']
+
+/* 组件/连接/交互/模型三列清单在下方 SQL 里各写一次；列名是物理列名，
+ * 与 `backend/entities.ts` 的 `name` 覆盖保持一致（`sourceType → source_type` 等）。 */
 
 @Single()
 export class AssemblyViewService {
-  private readonly db: AssemblyDbConnection
-
-  /** 连接由容器给（`GRM_DB`），收窄成 `manager()` + `dialect` 两件套。 */
-  constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
-  }
+  constructor(@inject(GRM_DB) private readonly db: AssemblyDbConnection) {}
 
   /**
    * `GET /iot/{kind}/assembly?id=`。`kind` 决定资产表，`tenantId` 来自请求上下文。
    * 资产不属于当前租户时抛 403（Kotlin `AuthorizationException` / `ValidationException`）。
    */
   async view(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<AssemblyView> {
-    const manager = await this.db.manager()
     const nodeId = await this.ownerNodeId(kind, id, tenantId)
-    const nodeParam = bindId(nodeId) ?? nodeId
-    const notArchived = { notArchived: false }
-    const tenant = { tenantId }
+    let b = bindingsOf(this.db)
 
     // ③ 装配状态（可能没有 —— 那就是一个全新装配）。
-    const stateRows = await repoOf(manager, STATE)
-      .createQueryBuilder('s')
-      .select([])
-      .addSelect('s.revision', 'revision')
-      .addSelect('s.enabled', 'enabled')
-      .addSelect('s.protocolConfiguration', 'protocol_configuration')
-      .addSelect('CAST(s.connectionId AS TEXT)', 'connection_id')
-      .where('CAST(s.ownerId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .getRawMany<AssemblyStateRow>()
+    const stateRows = (await this.db.query<AssemblyStateRow>(
+      `SELECT s.revision AS revision, s.enabled AS enabled, `
+      + `s.protocol_configuration AS protocol_configuration, `
+      + `CAST(s.connection_id AS TEXT) AS connection_id `
+      + `FROM iot_assembly_state s WHERE CAST(s.owner_id AS TEXT) = ${b.add(nodeId)}`,
+      b.bindings,
+    )).rows
     const state = stateRows[0]
     const revision = textOrNull(state?.revision) ?? '0'
 
-    // ④ 本体 MODEL / PRODUCT 边。
-    const targetRows = await repoOf(manager, RELATION)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(r.toNodeId AS TEXT)', 'target_id')
-      .addSelect('r.relation', 'relation')
-      .where('CAST(r.fromNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('r.relation IN (:...relations)', { relations: ['MODEL', 'PRODUCT'] })
-      .getRawMany<TargetRow & { readonly relation: unknown }>()
+    // ④ 本体 MODEL / PRODUCT 边。每条 SQL 用独立绑定器，绑定表不能跨查询累积。
+    b = bindingsOf(this.db)
+    const targetRows = (await this.db.query<TargetRow & { readonly relation: unknown }>(
+      `SELECT CAST(r.to_node_id AS TEXT) AS target_id, r.relation AS relation `
+      + `FROM base_node_relation r `
+      + `WHERE CAST(r.from_node_id AS TEXT) = ${b.add(nodeId)} `
+      + `AND r.relation IN ('MODEL', 'PRODUCT')`,
+      b.bindings,
+    )).rows
     const modelTarget = targetRows.find((row) => row.relation === 'MODEL')
     const productTarget = targetRows.find((row) => row.relation === 'PRODUCT')
     const modelId = nullText(modelTarget?.target_id)
     const productId = productTarget === undefined
       ? undefined
-      : await sourceIdOfNode(manager, String(productTarget.target_id))
+      : await this.sourceIdOfNode(String(productTarget.target_id))
 
     // ⑤ 组件实例 + 它指向的模型 / 现场连接。
-    const componentRows = await repoOf(manager, INSTANCE)
-      .createQueryBuilder('c')
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'id')
-      .addSelect('CAST(c.catalogId AS TEXT)', 'catalog_id')
-      .addSelect('c.componentKey', 'component_key')
-      .addSelect('c.instanceKey', 'instance_key')
-      .addSelect('c.title', 'title')
-      .addSelect('CAST(m.toNodeId AS TEXT)', 'model_id')
-      .addSelect('CAST(b.toNodeId AS TEXT)', 'connection_id')
-      .addSelect('c.protocolConfiguration', 'protocol_configuration')
-      .innerJoin(NODE, 'cn', 'cn.id = c.id AND cn.archived = :notArchived', notArchived)
-      .innerJoin(RELATION, 'o', "o.toNodeId = c.id AND o.relation = 'COMPONENT'")
-      .innerJoin(RELATION, 'm', "m.fromNodeId = c.id AND m.relation = 'MODEL'")
-      .leftJoin(RELATION, 'b', "b.fromNodeId = c.id AND b.relation = 'COMPONENT_CONNECTION'")
-      .where('CAST(o.fromNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('o.sort', 'ASC')
-      .addOrderBy('c.componentKey', 'ASC')
-      .addOrderBy('c.instanceKey', 'ASC')
-      .getRawMany<ComponentRow>()
+    b = bindingsOf(this.db)
+    const componentRows = (await this.db.query<ComponentRow>(
+      `SELECT CAST(c.id AS TEXT) AS id, CAST(c.catalog_id AS TEXT) AS catalog_id, `
+      + `c.component_key AS component_key, c.instance_key AS instance_key, c.title AS title, `
+      + `CAST(m.to_node_id AS TEXT) AS model_id, `
+      + `CAST(cn.to_node_id AS TEXT) AS connection_id, `
+      + `c.protocol_configuration AS protocol_configuration `
+      + `FROM iot_component_instance c `
+      + `JOIN iot_node n ON n.id = c.id AND n.archived = FALSE `
+      + `JOIN base_node_relation o ON o.to_node_id = c.id AND o.relation = 'COMPONENT' `
+      + `LEFT JOIN base_node_relation m ON m.from_node_id = c.id AND m.relation = 'MODEL' `
+      + `LEFT JOIN base_node_relation cn ON cn.from_node_id = c.id AND cn.relation = 'COMPONENT_CONNECTION' `
+      + `WHERE CAST(o.from_node_id AS TEXT) = ${b.add(nodeId)} `
+      + `ORDER BY o.sort ASC, c.component_key ASC, c.instance_key ASC`,
+      b.bindings,
+    )).rows
     const components: ComponentInstance[] = componentRows.map((row) => {
       const connectionId = nullText(row.connection_id)
       const protocol = asProtocol(parseJson<AssemblyProtocolConfiguration>(row.protocol_configuration))
       const componentId = nullText(row.id)
       return {
         // `id` 是可选的（`string | undefined`）：库里读出来是 `string | null`，
-        // 换成「键缺席」而不是 `id: null`，否则与 `ComponentInstance.id?: string`
-        // 不相容（exactOptionalPropertyTypes）。
+        // 换成「键缺席」而不是 `id: null`（exactOptionalPropertyTypes）。
         ...(componentId === null ? {} : { id: componentId }),
         catalogId: nullText(row.catalog_id),
         key: String(row.component_key ?? ''),
@@ -152,77 +132,62 @@ export class AssemblyViewService {
     })
 
     // ⑥ 本体使用的现场连接（USES_CONNECTION 边）。
-    const connectionRows = await repoOf(manager, CONNECTION)
-      .createQueryBuilder('c')
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'id')
-      .addSelect('c.name', 'name')
-      .addSelect('c.driverId', 'driver_id')
-      .addSelect('c.protocolCode', 'protocol_code')
-      .addSelect('c.connectionString', 'connection_string')
-      .addSelect('c.timeoutMillis', 'timeout_millis')
-      .addSelect('c.intervalMillis', 'interval_millis')
-      .addSelect('c.enabled', 'enabled')
-      .innerJoin(RELATION, 'o', "o.toNodeId = c.id AND o.relation = 'USES_CONNECTION'")
-      .where('CAST(o.fromNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('o.sort', 'ASC')
-      .addOrderBy('c.name', 'ASC')
-      .getRawMany<ConnectionRow>()
+    b = bindingsOf(this.db)
+    const connectionRows = (await this.db.query<ConnectionRow>(
+      `SELECT CAST(c.id AS TEXT) AS id, c.name AS name, c.driver_id AS driver_id, `
+      + `c.protocol_code AS protocol_code, c.connection_string AS connection_string, `
+      + `c.timeout_millis AS timeout_millis, c.interval_millis AS interval_millis, c.enabled AS enabled `
+      + `FROM iot_connection c `
+      + `JOIN base_node_relation o ON o.to_node_id = c.id AND o.relation = 'USES_CONNECTION' `
+      + `WHERE CAST(o.from_node_id AS TEXT) = ${b.add(nodeId)} `
+      + `ORDER BY o.sort ASC, c.name ASC`,
+      b.bindings,
+    )).rows
     const connections: ConnectionConfiguration[] = connectionRows.map(connectionViewOf)
 
     // ⑦ 交互实例：本体（前缀空）+ 每个组件（前缀 `key.instanceKey.`）。
-    //    Kotlin 用 CTE + UNION ALL；这里用一条带 CASE 的查询复刻同样的 full_key。
+    //    Kotlin 用 CTE + UNION ALL；这里用 CASE 表达式复刻同样的 full_key。
+    //    SELECT 里的 CASE 先出现，所以它的参数必须先 add（bindings 按出现顺序编号）。
     const componentIds = componentRows.map((row) => String(row.id))
-    const ownerClause = componentIds.length === 0
-      ? 'CAST(r.fromNodeId AS TEXT) = :nodeId'
-      : '(CAST(r.fromNodeId AS TEXT) = :nodeId OR CAST(r.fromNodeId AS TEXT) IN (:...componentIds))'
-    const interactionRows = await repoOf(manager, RELATION)
-      .createQueryBuilder('r')
-      .select([])
-      .addSelect('CAST(i.id AS TEXT)', 'id')
-      .addSelect(
-        `(CASE WHEN CAST(r.fromNodeId AS TEXT) = :nodeId THEN '' `
-        + `ELSE COALESCE(c.componentKey, '') || '.' || COALESCE(c.instanceKey, '') || '.' END) || i.identifier`,
-        'full_key',
-      )
-      .addSelect('i.kind', 'kind')
-      .addSelect('i.identifier', 'identifier')
-      .innerJoin(INTERACTION, 'i', 'i.id = r.toNodeId')
-      .innerJoin(NODE, 'n', 'n.id = i.id AND n.archived = :notArchived', notArchived)
-      .leftJoin(INSTANCE, 'c', 'c.id = r.fromNodeId')
-      .where('r.relation IN (:...kinds)', { kinds: INTERACTION_KINDS })
-      .andWhere(ownerClause, {
-        nodeId: nodeParam,
-        ...(componentIds.length === 0 ? {} : { componentIds: componentIds.map((id) => bindId(id) ?? id) }),
-      })
-      // 不用 addSelect 的 `full_key` 别名排序：TypeORM 对 raw 别名的解析跨版本不稳，
-      // 直接按 `kind + identifier` 排，等价于 Kotlin 的 prefix/kind/identifier 次序。
-      .orderBy('i.kind', 'ASC')
-      .addOrderBy('i.identifier', 'ASC')
-      .getRawMany<InteractionRow>()
-
+    b = bindingsOf(this.db)
+    const caseNode = b.add(nodeId)
+    const fullKey =
+      `(CASE WHEN CAST(r.from_node_id AS TEXT) = ${caseNode} THEN '' `
+      + `ELSE COALESCE(c.component_key, '') || '.' || COALESCE(c.instance_key, '') || '.' END) || i.identifier`
+    const whereNode = b.add(nodeId)
+    const componentClause = componentIds.length === 0
+      ? ''
+      : ` OR CAST(r.from_node_id AS TEXT) IN (${b.many(componentIds)})`
+    const interactionRows = (await this.db.query<InteractionRow>(
+      `SELECT CAST(i.id AS TEXT) AS id, ${fullKey} AS full_key, `
+      + `i.kind AS kind, i.identifier AS identifier `
+      + `FROM base_node_relation r `
+      + `JOIN iot_interaction_instance i ON i.id = r.to_node_id `
+      + `JOIN iot_node n ON n.id = i.id AND n.archived = FALSE `
+      + `LEFT JOIN iot_component_instance c ON c.id = r.from_node_id `
+      + `WHERE r.relation IN ('PROPERTY', 'ACTION', 'EVENT') `
+      + `AND (CAST(r.from_node_id AS TEXT) = ${whereNode}${componentClause}) `
+      + `ORDER BY i.kind ASC, i.identifier ASC`,
+      b.bindings,
+    )).rows
     // ⑧ 点位绑定（含现场连接边）。
     const interactionIds = interactionRows.map((row) => String(row.id))
     const bindings = new Map<string, BindingRow>()
     if (interactionIds.length > 0) {
-      const bindingRows = await repoOf(manager, RELATION)
-        .createQueryBuilder('r')
-        .select([])
-        .addSelect('CAST(r.toNodeId AS TEXT)', 'interaction_id')
-        .addSelect('CAST(c.toNodeId AS TEXT)', 'connection_id')
-        .addSelect('b.readAddress', 'read_address')
-        .addSelect('b.writeAddress', 'write_address')
-        .addSelect('b.scale', 'scale')
-        .addSelect('b.offsetValue', 'offset_value')
-        .addSelect('b.quadratic', 'quadratic')
-        .addSelect('b.configuration', 'configuration')
-        .innerJoin(BINDING, 'b', 'b.id = r.fromNodeId')
-        .leftJoin(RELATION, 'c', "c.fromNodeId = b.id AND c.relation = 'CONNECTION'")
-        .where("r.relation = 'INTERACTION'")
-        .andWhere('CAST(r.toNodeId AS TEXT) IN (:...interactionIds)', {
-          interactionIds: interactionIds.map((id) => bindId(id) ?? id),
-        })
-        .getRawMany<BindingRow>()
+      b = bindingsOf(this.db)
+      const bindingRows = (await this.db.query<BindingRow>(
+        `SELECT CAST(r.to_node_id AS TEXT) AS interaction_id, `
+        + `CAST(c.to_node_id AS TEXT) AS connection_id, `
+        + `b.read_address AS read_address, b.write_address AS write_address, `
+        + `b.scale AS scale, b.offset_value AS offset_value, b.quadratic AS quadratic, `
+        + `b.configuration AS configuration `
+        + `FROM base_node_relation r `
+        + `JOIN iot_interaction_binding b ON b.id = r.from_node_id `
+        + `LEFT JOIN base_node_relation c ON c.from_node_id = b.id AND c.relation = 'CONNECTION' `
+        + `WHERE r.relation = 'INTERACTION' `
+        + `AND CAST(r.to_node_id AS TEXT) IN (${b.many(interactionIds)})`,
+        b.bindings,
+      )).rows
       for (const row of bindingRows) {
         const key = textOrNull(row.interaction_id)
         if (key !== null) bindings.set(key, row)
@@ -282,21 +247,17 @@ export class AssemblyViewService {
       ...(modelId === null ? [] : [modelId]),
       ...componentRows.map((row) => nullText(row.model_id)).filter((id): id is string => id !== null),
     ])]
-    const modelRows = modelIds.length === 0 ? [] : await repoOf(manager, MODEL)
-      .createQueryBuilder('m')
-      .select([])
-      .addSelect('CAST(m.id AS TEXT)', 'id')
-      .addSelect('m.modelKey', 'model_key')
-      .addSelect('m.version', 'version')
-      .addSelect('m.title', 'title')
-      .addSelect('CAST(m.document AS TEXT)', 'document')
-      .innerJoin(NODE, 'n', 'n.id = m.id')
-      .where('CAST(m.id AS TEXT) IN (:...modelIds)', {
-        modelIds: modelIds.map((id) => bindId(id) ?? id),
-      })
-      .andWhere('n.archived = :notArchived', notArchived)
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', tenant)
-      .getRawMany<ModelRow>()
+    b = bindingsOf(this.db)
+    const modelRows = modelIds.length === 0 ? [] : (await this.db.query<ModelRow>(
+      `SELECT CAST(m.id AS TEXT) AS id, m.model_key AS model_key, m.version AS version, `
+      + `m.title AS title, CAST(m.document AS TEXT) AS document `
+      + `FROM iot_model_document m `
+      + `JOIN iot_node n ON n.id = m.id `
+      + `WHERE CAST(m.id AS TEXT) IN (${b.many(modelIds)}) `
+      + `AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
     const models: ModelDocument[] = modelRows.map((row) => ({
       id: String(row.id),
       key: String(row.model_key ?? ''),
@@ -341,26 +302,21 @@ export class AssemblyViewService {
    * query 参数；前端 `listConnections()` 传的 `id` 只是沿用了统一的服务签名。
    */
   async availableConnections(tenantId: number | null): Promise<readonly ConnectionConfiguration[]> {
-    const manager = await this.db.manager()
-    const qb = repoOf(manager, CONNECTION)
-      .createQueryBuilder('c')
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'id')
-      .addSelect('c.name', 'name')
-      .addSelect('c.driverId', 'driver_id')
-      .addSelect('c.protocolCode', 'protocol_code')
-      .addSelect('c.connectionString', 'connection_string')
-      .addSelect('c.timeoutMillis', 'timeout_millis')
-      .addSelect('c.intervalMillis', 'interval_millis')
-      .addSelect('c.enabled', 'enabled')
-      .innerJoin(NODE, 'n', 'n.id = c.id AND n.archived = :notArchived', { notArchived: false })
-      .orderBy('c.name', 'ASC')
-      .limit(1000)
+    const b = bindingsOf(this.db)
     // Kotlin 的 `tenant_id IS NOT DISTINCT FROM ?`：租户为空时不过滤，NULL 行始终共享。
-    if (tenantId !== null && tenantId !== undefined) {
-      qb.where('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-    }
-    const rows = await qb.getRawMany<ConnectionRow>()
+    const tenantClause = tenantId === null || tenantId === undefined
+      ? ''
+      : ` AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`
+    const rows = (await this.db.query<ConnectionRow>(
+      `SELECT CAST(c.id AS TEXT) AS id, c.name AS name, c.driver_id AS driver_id, `
+      + `c.protocol_code AS protocol_code, c.connection_string AS connection_string, `
+      + `c.timeout_millis AS timeout_millis, c.interval_millis AS interval_millis, c.enabled AS enabled `
+      + `FROM iot_connection c `
+      + `JOIN iot_node n ON n.id = c.id AND n.archived = FALSE `
+      + `WHERE TRUE${tenantClause} `
+      + `ORDER BY c.name ASC LIMIT 1000`,
+      b.bindings,
+    )).rows
     return rows.map(connectionViewOf)
   }
 
@@ -374,35 +330,43 @@ export class AssemblyViewService {
     id: string,
     tenantId: number | null,
   ): Promise<string> {
-    const manager = await this.db.manager()
-    const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
+    let b = bindingsOf(this.db)
 
     // ① 资产存在且未删除。
-    const asset = await repoOf(manager, sourceEntity)
-      .createQueryBuilder('a')
-      .select([])
-      .addSelect('CAST(a.id AS TEXT)', 'id')
-      .where('CAST(a.id AS TEXT) = :id', { id })
-      .andWhere('a.deleted = :notDeleted', { notDeleted: 0 })
-      .getRawOne()
-    if (asset === undefined) throw businessError(403, '设备或产品不属于当前租户')
+    const asset = (await this.db.query(
+      `SELECT CAST(a.id AS TEXT) AS id FROM ${sourceTable} a `
+      + `WHERE CAST(a.id AS TEXT) = ${b.add(id)} AND a.deleted = 0`,
+      b.bindings,
+    )).rows
+    if (asset.length === 0) throw businessError(403, '设备或产品不属于当前租户')
 
     // ② 找到图节点（Kotlin `AssemblyDatabase.owner`）。
-    const nodeRows = await repoOf(manager, NODE)
-      .createQueryBuilder('n')
-      .select([])
-      .addSelect('CAST(n.id AS TEXT)', 'node_id')
-      .where('n.sourceType = :sourceTable', { sourceTable })
-      .andWhere('CAST(n.sourceId AS TEXT) = :id', { id })
-      .andWhere('n.archived = :notArchived', { notArchived: false })
-      .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-      .getRawMany<{ readonly node_id: unknown }>()
-    const nodeValue = nodeRows[0]?.node_id
+    b = bindingsOf(this.db)
+    const nodes = (await this.db.query<{ readonly node_id: unknown }>(
+      `SELECT CAST(n.id AS TEXT) AS node_id FROM iot_node n `
+      + `WHERE n.source_type = ${b.add(sourceTable)} `
+      + `AND CAST(n.source_id AS TEXT) = ${b.add(id)} `
+      + `AND n.archived = FALSE `
+      + `AND (n.tenant_id IS NULL OR n.tenant_id = ${b.add(tenantId)})`,
+      b.bindings,
+    )).rows
+    const nodeValue = nodes[0]?.node_id
     if (nodeValue === undefined || nodeValue === null) {
       throw businessError(403, '设备或产品不属于当前租户')
     }
     return String(nodeValue)
+  }
+
+  /** `iot_node.source_id`（PRODUCT 边指向的节点）→ 产品 id。 */
+  private async sourceIdOfNode(id: string): Promise<string | undefined> {
+    const b = bindingsOf(this.db)
+    const rows = (await this.db.query<{ readonly source_id: unknown }>(
+      `SELECT CAST(n.source_id AS TEXT) AS source_id FROM iot_node n `
+      + `WHERE CAST(n.id AS TEXT) = ${b.add(id)}`,
+      b.bindings,
+    )).rows
+    return nullText(rows[0]?.source_id) ?? undefined
   }
 }
 
@@ -421,17 +385,6 @@ function connectionViewOf(row: ConnectionRow): ConnectionConfiguration {
     intervalMillis: numberOr(row.interval_millis, 5000),
     enabled: boolOf(row.enabled),
   }
-}
-
-/** `iot_node.source_id`（PRODUCT 边指向的节点）→ 产品 id。 */
-async function sourceIdOfNode(manager: Awaited<ReturnType<AssemblyDbConnection['manager']>>, id: string): Promise<string | undefined> {
-  const rows = await repoOf(manager, NODE)
-    .createQueryBuilder('n')
-    .select([])
-    .addSelect('CAST(n.sourceId AS TEXT)', 'source_id')
-    .where('CAST(n.id AS TEXT) = :id', { id })
-    .getRawMany<{ readonly source_id: unknown }>()
-  return nullText(rows[0]?.source_id) ?? undefined
 }
 
 /**

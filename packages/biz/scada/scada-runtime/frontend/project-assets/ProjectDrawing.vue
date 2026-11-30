@@ -34,6 +34,7 @@ import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog
 import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import type { CanvasPlugin, EventPayload, NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
@@ -566,9 +567,13 @@ const screenAsset = computed(() =>
 const variableValues = ref<VariableReading[]>([])
 const observations = ref<Record<string, DrawingObservation[]>>({})
 const now = ref(Date.now())
-const freshnessTimer = setInterval(() => {
-    now.value = Date.now()
-}, 1000)
+// 读数新鲜度每秒刷新一次；页面隐藏时暂停，避免后台标签页持续重算整屏读数。
+useVisibilityPolling({
+    callback: () => {
+        now.value = Date.now()
+    },
+    intervalMs: 1000
+})
 // 运行期读数只带值/质量/告警；量程在资产内容里，先补上再交给运行态解析，
 // 这样位号量程才能驱动图元填充刻度。
 const mergedValues = computed(() => mergeEngineering(variableValues.value, resources.value))
@@ -628,7 +633,6 @@ watch([() => props.viewId, () => props.mode], () => {
     inputRequest.value = undefined
 })
 let disposed = false
-let timer: ReturnType<typeof setTimeout> | undefined
 
 async function load(confirm = true) {
     if (confirm && (editor.value?.dirty || industrialDirty.value)) {
@@ -833,10 +837,15 @@ async function poll(current: number) {
         )
     )
     now.value = Date.now()
-    timer = setTimeout(() => {
-        void poll(current)
-    }, 2000)
 }
+
+// 数据轮询交给统一节奏管理：隐藏/停用停表、恢复补一轮，旧序号的 in-flight 结果仍由 poll 守卫丢弃。
+const polling = useVisibilityPolling({
+    callback: () => poll(pollSequence),
+    intervalMs: 2000,
+    enabled: () => props.mode === 'run' && !!document.value,
+    immediate: false
+})
 watch(
     () => props.viewId,
     () => {
@@ -847,15 +856,13 @@ watch(
 watch(
     [() => props.mode, deviceIds, apiBindings],
     () => {
-        clearTimeout(timer)
         observations.value = {}
         apiValues.value = {}
         variableValues.value = []
         runtimeErrors.value = []
-        const current = ++pollSequence
-        if (props.mode === 'run') {
-            void poll(current)
-        }
+        // 递增序号让上一轮 in-flight 结果作废；refresh 由统一轮询节奏防重叠。
+        pollSequence++
+        polling.refresh()
     },
     { immediate: true }
 )
@@ -863,8 +870,6 @@ onBeforeUnmount(() => {
     disposed = true
     loadSequence++
     pollSequence++
-    clearTimeout(timer)
-    clearInterval(freshnessTimer)
     // 调用逻辑的沙箱 iframe 与消息监听属于全局单例：图纸卸载不拆就会在切画面后越积越多。
     disposeApiPolling()
 })
