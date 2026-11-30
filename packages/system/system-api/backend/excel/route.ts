@@ -78,17 +78,22 @@ export function excelFileResponse(file: ExcelFile): RawRouteResponse {
   const encoded = encodeURIComponent(file.fileName).replace(/[!'()*]/g, (character) =>
     `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )
-  return rawRouteResponse(
-    new Response(file.bytes as unknown as ResponseBody, {
-      status: 200,
-      headers: {
-        'content-type': file.fileName.toLowerCase().endsWith('.xls')
-          ? 'application/vnd.ms-excel'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'content-disposition': `attachment; filename*=UTF-8''${encoded}`,
-      },
-    }),
-  )
+  const headers = new Headers({
+    'content-type': file.fileName.toLowerCase().endsWith('.xls')
+      ? 'application/vnd.ms-excel'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'content-disposition': `attachment; filename*=UTF-8''${encoded}`,
+  })
+  /**
+   * `content-length` 必须由这里写：`HEAD` 的长度只有生产者知道。
+   *
+   * 适配器按 Ktor `AutoHeadResponse` 的形状把正文丢掉、造一个 `body: null` 的响应，
+   * 而那之后运行时**再也量不到**原来的字节数（实测 `Bun.serve` 在 `body: null` 上
+   * 直接发 `Content-Length: 0`）—— 于是修前 `HEAD /system/user/export-excel` 说的是
+   * 「这个文件是 0 字节」，而 JVM 说的是 `26112`。前端拿这个值判进度与断点续传。
+   */
+  headers.set('content-length', String(file.bytes.byteLength))
+  return rawRouteResponse(new Response(file.bytes as unknown as ResponseBody, { status: 200, headers }))
 }
 
 /**

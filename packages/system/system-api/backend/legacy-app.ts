@@ -160,7 +160,7 @@ export class LegacyHttpApplication {
        */
       if (isRawRouteResponse(payload)) {
         if (!isHead) return payload.response
-        return new Response(null, { status: payload.response.status, headers: payload.response.headers })
+        return await headOnlyOf(payload.response)
       }
       /**
        * 文本端点：正文换 `content-type` 后**不套信封**直接交出去。
@@ -171,12 +171,13 @@ export class LegacyHttpApplication {
        */
       const raw = asRawResponse(payload)
       if (raw !== undefined) {
-        const response = new Response(raw.body, {
-          status: 200,
-          headers: { 'content-type': raw.contentType },
-        })
+        const responseHeaders = new Headers({ 'content-type': raw.contentType })
+        // 与 `jsonResponse` 同一条理由（见 `envelope.ts`）：正文长度只有这里知道，
+        // 交出去之后 HEAD 分支造 `body: null` 就再也没人知道了。
+        responseHeaders.set('content-length', String(new TextEncoder().encode(raw.body).byteLength))
+        const response = new Response(raw.body, { status: 200, headers: responseHeaders })
         if (!isHead) return response
-        return new Response(null, { status: response.status, headers: response.headers })
+        return await headOnlyOf(response)
       }
       const response = jsonResponse(successEnvelope(payload))
       if (!isHead) {
@@ -184,9 +185,16 @@ export class LegacyHttpApplication {
       }
       // body 丢掉、头保留（含 `content-length`）：这是 Ktor `AutoHeadResponse` 的形状，
       // 也是 HTTP 对 HEAD 的要求 —— 客户端靠 `content-length` 判断资源大小。
-      return new Response(null, { status: response.status, headers: response.headers })
+      return await headOnlyOf(response)
     } catch (error) {
-      return this.errorResponse(error)
+      // `HEAD` 在**错误路径**上同样要丢正文：Ktor 的 `AutoHeadResponse` 是引擎层
+      // 行为，`/nope` 的 404 信封在 JVM 上 `HEAD` 与 `GET` 同头、正文为空。
+      // 修前这一支直接把 `errorResponse` 的响应交出去 —— 进程内调用 `HEAD /nope`
+      // 会真的拿到那 54 字节信封（真 `Bun.serve` 下被运行时按 HEAD 丢掉，所以
+      // 只有进程内才看得见，而桌面壳 / CLI / 契约夹具全走进程内）。
+      const failure = this.errorResponse(error)
+      if (request.method.toUpperCase() !== 'HEAD') return failure
+      return await headOnlyOf(failure)
     }
   }
 
@@ -381,7 +389,12 @@ export class LegacyHttpApplication {
     if (error instanceof MethodNotAllowed) {
       // 空体、无 `content-type`：Ktor 的 405 由引擎直接产生，不进 `StatusPages`，
       // 所以既没有信封也没有 JSON 头。加一个信封会让前端以为「有 msg 可展示」。
-      return new Response(null, { status: 405 })
+      //
+      // `content-length: 0` 显式写出来：JVM 线上就是 `Content-Length: 0`
+      // （182 实测），真 `Bun.serve` 自己也会写一个 `0`，但**进程内**不写 ——
+      // 而桌面壳 / CLI / 契约夹具全走进程内，于是同一个响应在两条通道上
+      // 一个说 `0`、一个说 `null`。显式写让两边同源。
+      return new Response(null, { status: 405, headers: { 'content-length': '0' } })
     }
     if (error instanceof RouteNotRegistered) {
       return jsonResponse(failureEnvelope(404, error.message), 404)
@@ -514,4 +527,37 @@ function decodePath(path: string): string {
  */
 function isRouteApp(module: LegacyRouteSource): module is RouteApp {
   return (module as { __routeApp?: unknown }).__routeApp === true
+}
+
+/**
+ * 把一条「`GET` 的响应」翻成 `HEAD` 该有的响应：**头照带，正文丢掉**。
+ *
+ * ## 为什么不能直接 `new Response(null, { headers })`
+ *
+ * 那是修前的写法，它有两个在真 `Bun.serve` 下看不见、只在进程内调用时现形的缺陷：
+ *
+ * 1. **长度丢了**。`body: null` 让运行时把 `content-length` 算成 `0`（实测），
+ *    而 JVM 的 `AutoHeadResponse` 保留 `GET` 的长度。所以生产者必须自己写这个头
+ *    （见 `envelope.ts` 的 `jsonResponse`），这里只负责**照抄**。
+ * 2. **流没有取消**。正文可能是一条 `ReadableStream`（两条 SSE：上传进度与装配
+ *    事件流）。丢掉它而不 `cancel()`，流里的 `setInterval` 会一直跑 —— 实测
+ *    （`/tmp/pg.ts`）：一次 `HEAD` 之后 200 ms 内 `tick` 了 9 次，
+ *    `cancel` 计数是 `0`。每个 `HEAD` 都在服务端留一个永不停止的定时器。
+ *
+ * ## 为什么长度要搬成新值而不是原样留
+ *
+ * 头照抄即可 —— 但 `body: null` 时运行时不会替你抹掉 `content-length`
+ * （实测 `content-length: 5` + `null` 体，线上仍是 `5`），所以「照抄」是安全的。
+ * 反过来 `content-length` 缺席时也不补 `0`：405 空体那条在 JVM 上是
+ * `Content-Length: 0`，由运行时自己写（实测线上确实是 `0`），补一遍只会让
+ * 进程内断言与线上值来自两个来源。
+ */
+async function headOnlyOf(response: Response): Promise<Response> {
+  if (response.body !== null) {
+    // 取消而不是「读空」：`arrayBuffer()` 在无限流上会永久挂住。
+    // `cancel()` 也可能抛（流已经 errored），这里吞掉 —— 一条已经结束的流
+    // 取消失败不该让整条请求变成 500，而它后面没有任何可补救的动作。
+    await response.body.cancel().catch(() => undefined)
+  }
+  return new Response(null, { status: response.status, headers: response.headers })
 }

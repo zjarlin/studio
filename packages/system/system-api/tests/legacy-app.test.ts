@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, rawResponse, type HttpContext } from '@zjarlin/platform-http/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
 import type { LegacyRouteModule, SystemRequestContextResolver } from '../shared/index.ts'
@@ -200,6 +200,199 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
     // Ktor 的 `AutoHeadResponse` 让 HEAD 走 GET 的处理器、但丢掉 body。
     expect(response.status).toBe(200)
     expect(contexts.authenticatedCalls).toBe(1)
+  })
+
+  /**
+   * `HEAD` 的 `content-length`：**必须等于 `GET` 的正文长度**。
+   *
+   * 这条用例钉住的是适配器那三处 `new Response(null, …)`。
+   *
+   * ## 为什么会错，错成什么样
+   *
+   * Ktor 的 `AutoHeadResponse` 跑一遍 `GET` 的处理器、把正文丢掉，但**长度留着**——
+   * 客户端靠它判断资源大小（`HttpURLConnection` 的 `getContentLength`、Go
+   * `http.Client` 的 `ContentLength`、浏览器的预检都读它）。
+   *
+   * 本仓丢掉正文的方式是造一个 `body: null` 的 `Response`。问题在于运行时**不会**
+   * 把上一个响应的长度带过来：实测（`Bun.serve` + 裸 socket 看线上字节）
+   * `body: null` 一律发 `Content-Length: 0`。于是修前：
+   *
+   * | 请求 | JVM | 本仓（修前） |
+   * | --- | --- | --- |
+   * | `GET  /system/dept/list` | `6165` | `6165` |
+   * | `HEAD /system/dept/list` | `6165` | `0` |
+   *
+   * ## 为什么断言在适配器这一层，而修法在生产者那一层
+   *
+   * 适配器**不该**自己去量长度：它拿到的 `Response` 可能挂着无限流（两条 SSE），
+   * 对着它 `arrayBuffer()` 会永久挂住 —— 而流式端点恰恰是「本来就没有长度」的
+   * 那一类（JVM 的 `HEAD` 也给 `0`）。判「这个体能不能先量」在适配器里只能靠猜。
+   *
+   * 所以三处 `new Response(null, …)` **保持不动**（它们照抄生产者的 `headers`），
+   * 责任落在生产者：`jsonResponse()` / 文本 `rawResponse` 分支 / Excel 字节响应
+   * 各自写自己的 `content-length`。这条用例守的就是「照抄之后仍然等于 GET 的长度」。
+   */
+  test('HEAD 的 content-length 等于 GET 的正文长度（不是 0）', async () => {
+    const contexts = new RecordingContexts()
+    const app = createLegacyApp({ contexts, modules: [countingModule().module] })
+
+    const get = await app.handleRequest(new Request('http://example.test/admin-api/system/dept/list'))
+    const getText = await get.text()
+    const head = await app.handleRequest(new Request(
+      'http://example.test/admin-api/system/dept/list',
+      { method: 'HEAD' },
+    ))
+
+    expect(head.status).toBe(200)
+    // 正文仍然是空的（这是 HEAD 的定义），但长度照带。
+    expect(await head.text()).toBe('')
+    expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(getText, 'utf8')))
+  })
+
+  test('HEAD 的中文正文按**字节**算长度，不是码元数', async () => {
+    const contexts = new RecordingContexts()
+    // `countingModule` 回 `[]`，中文要靠一条读端点回值 —— 直接用 RouteApp 造一条。
+    const app = createLegacyApp({
+      contexts,
+      modules: [defineRouteApp('/system/dept', (router) => router.get('/list', () => '配电柜'))],
+    })
+
+    const get = await app.handleRequest(new Request('http://example.test/admin-api/system/dept/list'))
+    const text = await get.text()
+    // 信封里 `"配电柜"` 三个汉字 = 9 字节，`length` 只数 3。
+    expect(text.length).toBeLessThan(Buffer.byteLength(text, 'utf8'))
+    const head = await app.handleRequest(new Request(
+      'http://example.test/admin-api/system/dept/list',
+      { method: 'HEAD' },
+    ))
+    expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(text, 'utf8')))
+  })
+
+  test('404 信封的 HEAD 也带真实长度（不是 0）', async () => {
+    const contexts = new RecordingContexts()
+    const app = createLegacyApp({ contexts })
+
+    const get = await app.handleRequest(new Request('http://example.test/admin-api/nope'))
+    const text = await get.text()
+    const head = await app.handleRequest(new Request('http://example.test/admin-api/nope', { method: 'HEAD' }))
+
+    // 182 实测：`HEAD /nope` 是 `404` + `Content-Length: 54`（与 GET 同长）。
+    expect(head.status).toBe(404)
+    expect(await head.text()).toBe('')
+    expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(text, 'utf8')))
+  })
+
+  test('405 空体的 HEAD 长度是 0（这条不能「顺手」补成非零）', async () => {
+    const contexts = new RecordingContexts()
+    const app = createLegacyApp({ contexts, modules: [countingModule().module] })
+
+    // 182 实测：`HEAD /system/dept/create` 是 `405` + `Content-Length: 0`，没有信封。
+    const head = await app.handleRequest(new Request(
+      'http://example.test/admin-api/system/dept/create',
+      { method: 'HEAD' },
+    ))
+
+    expect(head.status).toBe(405)
+    expect(head.headers.get('content-length')).toBe('0')
+  })
+
+  /**
+   * `HEAD` 丢掉流式响应体时**必须 cancel 那条流**。
+   *
+   * ## 这条为什么必须单独测
+   *
+   * 两条 SSE 端点（`/infra/file/upload-progress/stream` 与装配的事件流）的正文是
+   * `ReadableStream` + `setInterval`。丢掉体而不 `cancel()`，那个定时器会一直跑：
+   * 实测（`/tmp/pg.ts`，复刻本适配器的 HEAD 分支）一次 `HEAD` 之后 200 ms 内
+   * 回调了 9 次、`cancel` 计数为 `0`。
+   *
+   * 失败方式是**静默的**：响应从头到尾都正确，`content-type` 与状态码都对，
+   * 只是进程里多了一个永不停止的定时器。它不打日志、不返回错误，只会让「某个
+   * 客户端做了一次字段探测」变成「服务端永久占一个定时器 + 一直查库」——
+   * 而 `HEAD` 恰恰是探测会用的方法。
+   *
+   * 真 `Bun.serve` 下这条泄漏**看不见**：运行时在写出响应之后自己把体丢掉了。
+   * 所以这段断言只能落在进程内 —— 桌面壳、CLI、契约夹具都是那条通道。
+   */
+  test('HEAD 丢掉流式正文时必须 cancel（否则定时器永久泄漏）', async () => {
+    const state = { started: 0, cancelled: 0 }
+    const streamingModule = defineRouteApp('/system/stream', (router) =>
+      router.get('/events', () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            state.started += 1
+            // 无限流：不 cancel 就永远不结束。
+            controller.enqueue(new TextEncoder().encode('id: 1\ndata: {}\n\n'))
+          },
+          cancel() {
+            state.cancelled += 1
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        })
+      }, { detail: { rawResponse: true } }))
+
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [streamingModule] })
+
+    const head = await app.handleRequest(new Request(
+      'http://example.test/admin-api/system/stream/events',
+      { method: 'HEAD' },
+    ))
+
+    expect(head.status).toBe(200)
+    expect(await head.text()).toBe('')
+    // 生产者跑过一次（HEAD 是「跑 GET 再丢体」，不是「不跑」）。
+    expect(state.started).toBe(1)
+    // 但那条流必须已经被取消 —— 这一条是修前唯一做不到的。
+    expect(state.cancelled).toBe(1)
+  })
+
+  /**
+   * 文本 `rawResponse`（设备 TD 下载）的 `HEAD` 也带真实长度。
+   *
+   * 这一支与 `jsonResponse` 那支的区别是**载荷形状**：端点回的是
+   * `{ body, contentType }`，由适配器自己 `new Response(raw.body, …)` —— 也就是说
+   * 这里的 `Response` 是**适配器造的**，不是生产者造的。所以 `content-length`
+   * 必须由这一支自己补（`jsonResponse` 的补法覆盖不到它）。
+   *
+   * 修前它没补：`HEAD /iot/device/assembly/description?id=<id>` 的
+   * `Transfer-Encoding`/长度信息全无，而这条端点的正文是一份 Thing Description，
+   * 客户端靠长度判「下载完了没有」。
+   */
+  test('文本 rawResponse 的 HEAD 带真实长度（TD 下载那一支）', async () => {
+    const contexts = new RecordingContexts()
+    const document = JSON.stringify({ id: 'urn:iot:device:1', title: '配电柜', properties: {} })
+    const app = createLegacyApp({
+      contexts,
+      modules: [defineRouteApp('/iot/device', (router) => router.get(
+        '/assembly/description',
+        // `rawResponse` 走的是「正文 + content-type」那条通道，不套信封。
+        //
+        // **不要加 `detail.rawResponse: true`**：那是另一个开关（「响应原样交回」，
+        // 给文件字节与 SSE 用），加了它 `RouteApp` 会把 `Response` 直接交出去、
+        // 适配器就看不到 `RAW_RESPONSE_MARK` 了。真实端点也没加 —— 见
+        // `iot-assembly` 的 `assembly-controller.ts` 里 `/assembly/description`。
+        () => rawResponse(document, 'application/td+json; charset=utf-8'),
+      ))],
+    })
+
+    const get = await app.handleRequest(new Request(
+      'http://example.test/admin-api/iot/device/assembly/description',
+    ))
+    const getText = await get.text()
+    expect(getText).toBe(document)
+    const head = await app.handleRequest(new Request(
+      'http://example.test/admin-api/iot/device/assembly/description',
+      { method: 'HEAD' },
+    ))
+
+    expect(head.status).toBe(200)
+    expect(await head.text()).toBe('')
+    // `content-type` 保留（TD 必须是 `application/td+json`），长度是**字节**数。
+    expect(head.headers.get('content-type')).toBe('application/td+json; charset=utf-8')
+    expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(getText, 'utf8')))
   })
 
   test('租户头校验发生在路由之前：未知路径也先报租户头错误', async () => {

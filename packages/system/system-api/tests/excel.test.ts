@@ -12,8 +12,62 @@ import {
   readWorkbookSheets,
   toExcelFileName,
   writeWorkbook,
+  excelFileResponse,
   type SheetSpec,
 } from '../backend/index.ts'
+
+/**
+ * `excelFileResponse` 的 `content-length`。
+ *
+ * ## 这个头为什么必须由生产者写
+ *
+ * 导出走 `rawRouteResponse`，适配器的 `HEAD` 分支会跑一遍 `GET`、把正文丢掉，
+ * 再 `new Response(null, { headers })` 交出去。那之后运行时量不到长度 ——
+ * 实测（`Bun.serve` + 裸 socket）`body: null` 一律发 `Content-Length: 0`。
+ *
+ * 修前对拍（2026-11-30，`/system/user/export-excel`）：
+ *
+ * | | JVM | 本仓（修前） |
+ * | --- | --- | --- |
+ * | `GET` | `102912` | `26112` |
+ * | `HEAD` | `102912` | **`0`** |
+ *
+ * `HEAD` 那个 `0` 是本轮修的（`GET` 那 26112 vs 102912 是行列投影的既有差异，
+ * 与这个头无关）。前端拿 `content-length` 算下载进度，`0` 会让进度条永远是 0%。
+ */
+describe('excelFileResponse 的 content-length：HEAD 的长度只有生产者知道', () => {
+  const FILE = {
+    fileName: '配电柜.xlsx',
+    // 内容是什么不重要：这条用例只钉「长度等于字节数」这一件事。
+    bytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5]),
+  }
+
+  test('等于字节数（不是文件名字节数、不是字符数）', () => {
+    const response = excelFileResponse(FILE).response
+    expect(response.headers.get('content-length')).toBe(String(FILE.bytes.byteLength))
+    expect(response.headers.get('content-length')).not.toBe(String(FILE.fileName.length))
+  })
+
+  test('`.xls` 与 `.xlsx` 都带（改后缀不能把长度弄丢）', () => {
+    for (const fileName of ['a.xls', 'a.xlsx', 'a']) {
+      const response = excelFileResponse({ ...FILE, fileName }).response
+      expect(response.headers.get('content-length')).toBe(String(FILE.bytes.byteLength))
+    }
+  })
+
+  test('空文件是 0（这条是「真的 0」，不能因为「补 0」而变得不可区分）', async () => {
+    const response = excelFileResponse({ fileName: 'a.xlsx', bytes: new Uint8Array(0) }).response
+    expect(response.headers.get('content-length')).toBe('0')
+    expect((await response.arrayBuffer()).byteLength).toBe(0)
+  })
+
+  test('长度与实际字节数一致（没有把 `byteLength` 写成 `length`）', async () => {
+    const response = excelFileResponse(FILE).response
+    const body = await response.arrayBuffer()
+    expect(Number(response.headers.get('content-length'))).toBe(body.byteLength)
+  })
+})
+
 
 /**
  * `backend/excel/` 的**格式层**用例。

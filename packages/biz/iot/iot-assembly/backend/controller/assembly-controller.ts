@@ -685,11 +685,14 @@ function receiveAnyJson(raw: string, contentType: string | null): unknown {
  * 不套统一信封。这里必须原样序列化：`0` / `false` / `""` 都是**合法**读到的值，
  * 走平台信封会被 `if (!body)` 之类的判断当成空响应。
  */
-function jsonResponse(value: unknown): Response {
-  return new Response(JSON.stringify(value ?? null), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
+export function jsonResponse(value: unknown): Response {
+  const text = JSON.stringify(value ?? null)
+  const headers = new Headers({ 'content-type': 'application/json' })
+  // `content-length` 必须由生产者写：适配器的 HEAD 分支会把正文换成 `null`，
+  // 那之后运行时量不到长度、直接发 `0`（实测 `Bun.serve`）。修前
+  // `HEAD /iot/device/assembly/thing/properties/<key>` 说「正文 0 字节」而 GET 有内容。
+  headers.set('content-length', String(new TextEncoder().encode(text).byteLength))
+  return new Response(text, { status: 200, headers })
 }
 
 /** Kotlin `val id: String by queryParameters`：缺省走参数校验错误。 */

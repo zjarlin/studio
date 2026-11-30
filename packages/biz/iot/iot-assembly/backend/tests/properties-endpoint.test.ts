@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { AssemblyRoutes, actionOutputOf } from '../controller/assembly-controller.ts'
+import { AssemblyRoutes, actionOutputOf, jsonResponse } from '../controller/assembly-controller.ts'
 
 /**
  * `GET/PUT /iot/{kind}/assembly/thing/properties/{key}` 的注册契约。
@@ -70,4 +70,48 @@ test('动作输出：没有输出是 null，不是空数组也不是抛错', () 
   // 形状不认识的 result（采集侧写了别的列）同样当「没有输出」，不能让整条调用 500。
   expect(actionOutputOf('raw-text')).toBeNull()
   expect(actionOutputOf({ outputs: 'not-an-array' })).toBeNull()
+})
+
+
+/**
+ * 那三条 `rawResponse` 端点回的是**裸 JSON**，`content-length` 得由生产者写。
+ *
+ * ## 为什么这条必须在这里钉住
+ *
+ * 适配器（`system-api` 的 `legacy-app.ts`）处理 `HEAD` 的方式是：跑一遍 `GET` 的
+ * 处理器、把正文丢掉、再 `new Response(null, { headers })` 交出去 —— 与 Ktor 的
+ * `AutoHeadResponse` 同形。那之后运行时**量不到长度**：实测 `Bun.serve` 在
+ * `body: null` 上一律发 `Content-Length: 0`。
+ *
+ * 于是修前 `HEAD /iot/device/assembly/thing/properties/<key>` 对客户端说
+ * 「这个属性的值是 0 字节」，而 `GET` 有内容。**探测型客户端**（前端的
+ * 「先 HEAD 看一下有没有值」、CDN、健康检查）都会据此判成空。
+ *
+ * ## 为什么断言 `jsonResponse` 而不是整条路由
+ *
+ * 这一层拿不到真 socket，而 `body: null` → 线上 `0` 那一步发生在运行时里。
+ * 这里能钉的是「生产者写了这个头、且值等于正文的**字节**数」；线上那一段由
+ * 台账里的 `backend-ts/audit-*.tmp.ts` 真服务对拍记录（本轮 9 条端点 × GET/HEAD
+ * 逐条与 JVM 一致）。
+ */
+test('裸露 JSON 响应自带 content-length：HEAD 的长度只有生产者知道', () => {
+  // 中文必须走**字节**：`"配电柜"` 是 3 个码元、9 个字节。
+  const value = { key: '配电柜', quality: 'OK' }
+  const text = JSON.stringify(value)
+  expect(text.length).toBeLessThan(Buffer.byteLength(text, 'utf8'))
+
+  const response = jsonResponse(value)
+  expect(response.headers.get('content-length')).toBe(String(Buffer.byteLength(text, 'utf8')))
+  expect(response.headers.get('content-type')).toBe('application/json')
+})
+
+test('合法但「假值」的读到值也带正确长度（0 / false / "" 不能被当成空响应）', async () => {
+  for (const value of [0, false, '', null, [], {}]) {
+    const text = JSON.stringify(value ?? null)
+    const response = jsonResponse(value)
+    expect(response.headers.get('content-length')).toBe(String(Buffer.byteLength(text, 'utf8')))
+    // 长度与实际字节数一致，不是「算完就丢」。
+    expect(Number(response.headers.get('content-length')))
+      .toBe(Buffer.byteLength(await response.text(), 'utf8'))
+  }
 })
