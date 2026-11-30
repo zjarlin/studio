@@ -3,6 +3,12 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_AUTH, type HostAuthPort } from '@zjarlin/system-auth/shared'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { watch } from 'vue'
+import {
+    PermissionService,
+    type PermissionAssignRoleDataScopeReqVO,
+    type PermissionAssignRoleMenuReqVO,
+    type PermissionAssignUserRoleReqVO
+} from './index.ts'
 
 @Single(SettingsPersistencePort)
 export class UserPreferences implements SettingsPersistencePort {
@@ -33,5 +39,43 @@ export class UserPreferences implements SettingsPersistencePort {
             url: '/system/user/preferences/update',
             data: { application, value }
         })
+    }
+}
+
+/**
+ * `/system/permission` 五条的 HTTP 默认实现。
+ *
+ * URL、方法、参数与旧聚合 `@ui-kit/system-services/services` 的
+ * `createPermissionApi()` **逐字一致**（含 `?roleId=` / `?userId=` 这种自己拼
+ * 查询串的写法 —— 后端 `legacySingleParameter` 判重复键，改走 `params` 会让
+ * 「重复键 → 400」那条实测契约看不见）。
+ *
+ * 返回类型照契约写 `number[]`（页面把它直接赋给 `RoleMenuFormData.menuIds`），
+ * 线上元素其实是字符串，见 `PermissionService.listRoleMenuIds` 的注释。
+ */
+@Single(PermissionService)
+export class HttpPermissionService extends PermissionService {
+    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+        super()
+    }
+
+    listRoleMenuIds(roleId: number): Promise<number[]> {
+        return this.request.get<number[]>({ url: '/system/permission/list-role-menus?roleId=' + roleId })
+    }
+
+    assignRoleMenus(data: PermissionAssignRoleMenuReqVO): Promise<boolean> {
+        return this.request.post<boolean>({ url: '/system/permission/assign-role-menu', data })
+    }
+
+    assignRoleDataScope(data: PermissionAssignRoleDataScopeReqVO): Promise<boolean> {
+        return this.request.post<boolean>({ url: '/system/permission/assign-role-data-scope', data })
+    }
+
+    listUserRoleIds(userId: number): Promise<number[]> {
+        return this.request.get<number[]>({ url: '/system/permission/list-user-roles?userId=' + userId })
+    }
+
+    assignUserRoles(data: PermissionAssignUserRoleReqVO): Promise<boolean> {
+        return this.request.post<boolean>({ url: '/system/permission/assign-user-role', data })
     }
 }

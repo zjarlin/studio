@@ -7,7 +7,29 @@ import {
 } from "@deepseek-ai/cordis";
 import type { ResolvedCompiletimePluginManifest } from "@zjarlin/cordis-ext/frontend";
 import {
+  createPluginEntry,
+  type PluginEntry,
+  type PluginEntryPhase,
+} from "@zjarlin/plugin-loader";
+import type { EntryChange, EntryShape } from "@zjarlin/plugin-loader/shared";
+
+/**
+ * 条目的 `phase` 直接就是市场的 `runtimeState`。
+ *
+ * 不写一个换算函数：两边是**逐字相同**的七个字符串（`pending` / `loading` /
+ * `active` / `failed` / `unloading` / `disposed`），`not-loaded` 只由
+ * `register()` 自己写（「清单登记了、从来没装过」，条目还不存在）。
+ * 加一层恒等映射只会让读代码的人以为两者有差异，进而去两边对字段。
+ *
+ * 代价是这份一致性没有被类型系统钉住：`createPluginEntry` 的 `PluginEntryPhase`
+ * 若改名，这里会编译报错（`PluginRuntimeState` 不收那个字符串），所以不是静默的。
+ */
+const runtimeStateOf = (phase: PluginEntryPhase): PluginRuntimeState => phase;
+import {
   normalizePluginManifest,
+  type PluginRegistryEntry,
+  type PluginRegistryGate,
+  type PluginRegistryPort,
   type PluginEntitlement,
   type PluginEntitlementCheckInput,
   type PluginEntitlementProvider,
@@ -111,18 +133,83 @@ export class PluginMarket extends Service {
   readonly records = shallowRef<readonly PluginMarketRecord[]>([]);
   private readonly manifests = new Map<string, PluginMarketManifest>();
   private readonly registrationOrder: string[] = [];
-  private readonly fibers = new Map<string, Fiber>();
+  private readonly entries = new Map<string, PluginEntry>();
+  /**
+   * 正在经历**首次安装**的条目。
+   *
+   * 只在集合里时，条目状态变化不会把记录推到 `installed`：`createPluginEntry` 会同步
+   * 回调一次（outer 刚建出来，`phase` 还是 `loading`），此时卡片应当继续显示「安装中」，
+   * 否则用户看到「已安装」比真装完早了一个远端 chunk 的时间。
+   */
+  private readonly installing = new Set<string>();
   private readonly pending = new Map<string, Promise<void>>();
   private readonly entitlementChecks = new Map<string, Promise<boolean>>();
+  private readonly persistedFibers = new Map<string, Fiber>();
   private readonly entitlementProvider: PluginEntitlementProvider | undefined;
+  private readonly registry: PluginRegistryPort | undefined;
+  /**
+   * 注册表读写闸门（登录后 / 演示模式才 true）。
+   *
+   * 见 `PluginRegistryGate` 的说明：市场的装配发生在登录之前，那时既读不出也写不进
+   * `runtime_plugin`（只允许超管），硬打只会得到一串 401。
+   */
+  private readonly registryGate: PluginRegistryGate | undefined;
+  /** 闸门关闭期间挂起的持久化动作；闸门打开后按原始顺序重放。 */
+  private readonly pendingPersist = new Map<string, EntryChange>();
+  /**
+   * 「这段流程不要写库」的嵌套深度（`installBuiltIns()` 与 `restorePersisted()`
+   * 共用一层，所以是计数器而不是布尔）。
+   *
+   * 这两段里的安装**都不是用户动作**：
+   * - `installBuiltIns()` 每次启动都按代码里的清单重来一遍；
+   * - `restorePersisted()` 是**读回**这条单向路，它装出来的条目正是库里的那一行。
+   *
+   * 让它们写库有两个真实后果。第一，登录瞬间闸门刚打开，库里真正的值还没读回来
+   * （重放排在 `restorePersisted()` 之前），写进去的是构建期默认 `config`，等于把
+   * 用户改过的配置清空；第二，读回时 `install()` 会按**注册顺序**重算 `sort`，
+   * 把用户在面板里排过的顺序顶掉 —— 症状是「每次刷新顺序又变回默认」。
+   *
+   * 所以：读与启动一律不写；只有真正的用户装卸、改配置才落库。
+   */
+  private quietDepth = 0;
+
+  private readonly disabledPersisted = new Set<string>();
   private readonly registrationRuntimes = new WeakMap<object, string>();
-  private readonly implementationRuntimes = new WeakMap<object, string>();
   private readonly registrationOwners = new Map<string, Fiber>();
   private readonly placeholders = new Set<string>();
+  /** 在「不写库」的模式里跑一段流程；异常照常往外抛。 */
+  private async quietly<T>(task: () => Promise<T>): Promise<T> {
+    this.quietDepth += 1;
+    try {
+      return await task();
+    } finally {
+      this.quietDepth -= 1;
+    }
+  }
 
   constructor(ctx: Context, config: PluginMarketOptions = {}) {
     super(ctx, PluginMarket.provide);
     this.entitlementProvider = config.entitlementProvider;
+    this.registry = config.registry;
+    this.registryGate = config.registryGate;
+    ctx.effect(() => {
+      // 「登录前攒下的东西」在登录那一刻补上。
+      //
+      // 闸门第一次打开时做两件事，顺序不能反：
+      //   1. 补写本次启动已经产生的变更（登录前装上/卸掉的条目）；
+      //   2. 读回库里的状态并恢复。
+      // 反过来的话，第 2 步读到的旧行会盖掉第 1 步刚写的 `enabled`。
+      let wasOpen = this.registryAllowed();
+      const unsubscribe = this.registryGate?.subscribe?.(() => {
+        const open = this.registryAllowed();
+        if (open && !wasOpen) void this.flushPending().catch(() => undefined);
+        wasOpen = open;
+      });
+      if (unsubscribe !== undefined) ctx.effect(() => unsubscribe, "plugin-market.registry-gate");
+      // 装配时闸门已经开着（演示模式，或宿主在装配前就恢复了会话）：直接补一次，
+      // 不依赖订阅者的第一次回调 —— 有些闸门只在真的变化时才通知。
+      if (wasOpen) void this.flushPending().catch(() => undefined);
+    }, "plugin-market.registry-gate");
     ctx.effect(() => {
       const disposePlugin = ctx.on("internal/plugin", (fiber: Fiber) => {
         this.observeRegistrationFiber(fiber);
@@ -228,7 +315,7 @@ export class PluginMarket extends Service {
     this.registrationOwners.set(id, owner.fiber);
     owner.effect(
       () => async () => {
-        await this.disposeFiber(id);
+        await this.disposeEntry(id);
         this.unregister(id);
       },
       `plugin-market.register(${id})`,
@@ -265,7 +352,7 @@ export class PluginMarket extends Service {
     }
     if (!manifest) return;
     this.register(manifest, fiber.ctx);
-    if (this.fibers.has(metadata.id)) return;
+    if (this.entries.has(metadata.id)) return;
     const registrationState = pluginRuntimeStateOf(fiber);
     this.refresh(metadata.id, {
       runtimeState:
@@ -278,16 +365,16 @@ export class PluginMarket extends Service {
     });
   }
 
+  /**
+   * 只盯**注册**插件自己的 Fiber。
+   *
+   * 被市场装出来的插件不在路由表里：它的状态由 `createPluginEntry` 的 `onChange`
+   * 直接送过来（那条通道还负责依赖消失后的 `pending`、装载失败后的 `failed`）。
+   * 两处都写一遍，会让「谁最后写谁生效」变成一场竞态。
+   */
   private observeRuntimeState(fiber: Fiber): void {
     const runtime = fiber.runtime;
     if (!runtime) return;
-    const implementationId = this.implementationRuntimes.get(runtime);
-    if (implementationId) {
-      this.refresh(implementationId, {
-        runtimeState: pluginRuntimeStateOf(fiber),
-      });
-      return;
-    }
     const registrationId = this.registrationRuntimes.get(runtime);
     if (!registrationId) return;
     const registrationState = pluginRuntimeStateOf(fiber);
@@ -306,7 +393,7 @@ export class PluginMarket extends Service {
   }
 
   unregister(id: string): void {
-    if (this.fibers.has(id))
+    if (this.entries.has(id))
       throw new Error(`插件仍在运行，不能移除清单：${id}`);
     this.manifests.delete(id);
     this.registrationOwners.delete(id);
@@ -330,11 +417,18 @@ export class PluginMarket extends Service {
    * `hostManaged` 的条目已经由宿主启动流程应用过，这里只负责真正需要装 Fiber 的项。
    */
   async installBuiltIns(): Promise<void> {
-    for (const id of [...this.registrationOrder]) {
-      const manifest = this.manifests.get(id);
-      if (!manifest || manifest.hostManaged) continue;
-      if (manifest.builtIn || manifest.defaultEnabled) await this.install(id);
-    }
+    // 这一段里的安装全部是「按代码清单把应用装起来」，不是用户的选择，
+    // 因此不往注册表里写（见 `quietDepth` 的说明）。
+    await this.quietly(async () => {
+      await this.restorePersisted();
+      for (const id of [...this.registrationOrder]) {
+        const manifest = this.manifests.get(id);
+        if (!manifest || manifest.hostManaged) continue;
+        if (manifest.builtIn || (manifest.defaultEnabled && !this.disabledPersisted.has(id))) {
+          await this.install(id);
+        }
+      }
+    });
   }
 
   async install(id: string): Promise<void> {
@@ -353,7 +447,119 @@ export class PluginMarket extends Service {
     if (this.manifests.get(id)?.builtIn) {
       throw new Error(`内置插件由宿主生命周期管理：${id}`);
     }
-    await this.disposeFiber(id);
+    await this.disposeEntry(id);
+    this.disabledPersisted.add(id);
+    await this.persist({ id });
+  }
+
+  /**
+   * 读回库里的状态并装载。
+   *
+   * 整段包在 `quietly()` 里：读回是**单向**的，它装出来的条目正是库里那一行，
+   * 再写回去只会把注册顺序算出的 `sort` 与清单默认 `config` 覆盖掉用户的值
+   * （见 `quietDepth`）。包在自己身上而不是只包调用点，是因为这段以后还会被
+   * 别处调用（比如定时对齐），漏包一次就是一次静默的数据覆盖。
+   */
+  private restorePersisted(): Promise<void> {
+    return this.quietly(() => this.restorePersistedNow());
+  }
+
+  private async restorePersistedNow(): Promise<void> {
+    if (!this.registryAllowed()) return;
+    let rows: readonly PluginRegistryEntry[];
+    try {
+      rows = await this.registry.list();
+    } catch (error) {
+      console.warn('[plugin-market] 读取运行期插件注册表失败，继续使用内存状态', error);
+      return;
+    }
+    this.disabledPersisted.clear();
+    for (const row of rows) {
+      const manifest = this.manifests.get(row.id);
+      if (!manifest) {
+        console.warn(`[plugin-market] 注册表中的插件当前未提供：${row.id}`);
+        continue;
+      }
+      this.manifests.set(row.id, { ...manifest, config: row.config });
+      if (!row.enabled) this.disabledPersisted.add(row.id);
+    }
+    for (const row of rows) {
+      const manifest = this.manifests.get(row.id);
+      if (!manifest || !row.enabled || manifest.hostManaged) continue;
+      const running = this.entries.get(row.id);
+      // 登录前就已经装上的条目：不重新装一遍（那会让运行中的插件闪一下），
+      // 只把库里的配置就地写进去。少了这一步，「登录前装上、登录后读回配置」的
+      // 插件会一直用到默认配置，直到用户手动重装或刷新页面 —— 而这条路径
+      // 正是登录前装配 + 登录后恢复的常态。
+      if (running !== undefined && row.config !== undefined) {
+        await running.updateConfig(row.config);
+        continue;
+      }
+      if (running !== undefined) continue;
+      await this.install(row.id);
+    }
+  }
+
+  /**
+   * 现在能不能读写注册表。
+   *
+   * 没有注册表就无所谓闸门；有注册表但没给闸门时按「总是可写」处理 ——
+   * 单测、独立预览这类没有会话概念的运行形态不该被迫伪造一份「已登录」。
+   */
+  private registryAllowed(): boolean {
+    return this.registry !== undefined && (this.registryGate?.active() ?? true);
+  }
+
+  /**
+   * 闸门打开后补上登录前攒下的动作。
+   *
+   * 两件事，顺序不能反：
+   *   1. 重放 `pendingPersist`（本次启动装上/卸掉的条目）——先落地「用户做了什么」；
+   *   2. `restorePersisted()` 读回库并装载 —— 再对齐「库里说过什么」。
+   *
+   * 反过来的话，第 2 步先装出来的条目会被第 1 步里同样的 id 再写一遍，
+   * 而那份 `EntryChange` 是登录前的快照，`sort` 与 `config` 都还是旧值。
+   */
+  private async flushPending(): Promise<void> {
+    if (!this.registryAllowed()) return;
+    const queued = [...this.pendingPersist.values()];
+    this.pendingPersist.clear();
+    for (const change of queued) await this.persist(change);
+    // 重放完再读回：先落地「登录前用户做了什么」，再用库里的值对齐运行中的配置。
+    await this.restorePersisted();
+  }
+
+  /**
+   * 持久化失败只影响下次恢复，不能阻断当前插件的装卸。
+   *
+   * 闸门关闭期间**不丢弃**这次变更：它进 `pendingPersist`，等登录后重放。
+   * 丢弃会让「登录前装上的插件在刷新后消失」，而那条变更本来就是用户动作的结果。
+   */
+  private async persist(change: EntryChange): Promise<void> {
+    if (!this.registry) return;
+    // 启动 / 读回流程里的安装不是用户动作，不落库（见 `quietDepth`）。
+    if (this.quietDepth > 0) return;
+    if (!this.registryAllowed()) {
+      this.pendingPersist.set(change.id, change);
+      return;
+    }
+    try {
+      await this.registry.apply(change);
+    } catch (error) {
+      console.warn(`[plugin-market] 写入运行期插件注册表失败：${change.id}`, error);
+    }
+  }
+
+  private installedChange(id: string): EntryChange {
+    const manifest = this.manifests.get(id);
+    if (!manifest) throw new Error(`插件不存在：${id}`);
+    const options: EntryShape = {
+      name: manifest.plugin?.name ?? manifest.id,
+      ...(manifest.config === undefined ? {} : { config: manifest.config }),
+      enabled: true,
+      sort: Math.max(0, this.registrationOrder.indexOf(id)),
+    };
+    return { id, options };
   }
 
   /** 查询一个付费插件的授权状态；免费插件始终视为已授权。 */
@@ -381,61 +587,154 @@ export class PluginMarket extends Service {
     globalThis.window?.open(purchaseUrl, "_blank", "noopener,noreferrer");
   }
 
-  private async disposeFiber(id: string): Promise<void> {
-    const fiber = this.fibers.get(id);
-    if (!fiber) return;
-    await fiber.dispose();
-    this.fibers.delete(id);
-    this.refresh(id, { state: "available", runtimeState: "disposed" });
+  /**
+   * 卸载一条条目。
+   *
+   * 名字里没有 `Fiber`：它已经**不再直接碰 Fiber** —— 卸载是
+   * `PluginEntry.dispose()` 的事（先落 outer 的 disposer，再卸 inner）。
+   * 叫 `disposeFiber` 会让人以为这里还能拿到 `Fiber` 去 `.dispose()`，
+   * 而那正是迁移前那段代码的形状。
+   */
+  private async disposeEntry(id: string): Promise<void> {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    // 先摘表再卸载：`dispose()` 会同步回调 `onChange`，那时条目已经在拆，
+    // 继续照它的状态推记录会把卡片闪一下 `installed` 再变 `available`。
+    this.entries.delete(id);
+    this.installing.delete(id);
+    this.persistedFibers.delete(id);
+    await entry.dispose();
+    this.refresh(id, { state: "available", runtimeState: "disposed", error: undefined });
   }
 
+  /**
+   * 装一个条目（或对上一代失败的条目重试一代）。
+   *
+   * ## 为什么不再是一段 `ctx.plugin()` + `await fiber`
+   *
+   * 旧实现在 `await fiber` **之前**就把 Fiber 塞进了表里，于是有两处实测出来的坏状态：
+   *
+   * 1. **插件自己在 `apply()` 里抛错之后，条目永久装不回去**。Fiber 已经在表里，
+   *    第二次 `install()` 在第一行「表里已有这个 id 就直接返回」就返回了 ——
+   *    按钮从「重试」点成「已安装」，而实现一次都没跑起来（探针实测 attempts 停在 1，
+   *    只有先 `uninstall()` 再装才会重试）。
+   * 2. **依赖消失再回来之后，`load()` 不会再执行**。旧代码把 `load()` 放在安装流程里，
+   *    而重建是 Cordis 自己做的事；于是「远端 chunk 只在第一次拉到过」的插件在依赖
+   *    重启后拿到的是上一代的实现对象（探针实测 loads=1、apply 跑了两次）。
+   *
+   * `createPluginEntry` 同时解决这两条：`load` 是**每一代**的装载动作（重建时自然重跑），
+   * 而条目本身在失败后仍然在表里、`retry()` 可用。
+   *
+   * ## 失败不再往外抛
+   *
+   * 失败落成记录上的 `state: 'error'` + `error` 文案（面板显示「重试」）。抛出去只会
+   * 变成 `@click` 里的未处理拒绝，还会让 `installBuiltIns()` 的循环在一个坏插件上中断 ——
+   * 后面那些插件一个都装不上，而用户看到的是「应用起来了一半」。
+   */
   private async installNow(id: string): Promise<void> {
     const manifest = this.manifests.get(id);
     if (!manifest) throw new Error(`插件不存在：${id}`);
     if (manifest.hostManaged) {
       throw new Error(`插件由宿主生命周期管理，不能从市场安装：${id}`);
     }
-    if (this.fibers.has(id)) return;
+    const existing = this.entries.get(id);
+    if (existing !== undefined) {
+      // 已经在跑（或正在等依赖）：重复点「安装」不该再造一代。
+      if (existing.phase !== "failed") return;
+      // 上一代失败了：这才是「重试」该做的事 —— 不先卸载也能重来。
+      this.installing.add(id);
+      try {
+        await existing.retry();
+        await existing.whenReady();
+      } finally {
+        this.installing.delete(id);
+      }
+      this.observeEntry(existing);
+      return;
+    }
     const entitled = await this.checkEntitlement(id);
     if (!entitled) return;
+    if (manifest.load === undefined && manifest.plugin === undefined) {
+      this.refresh(id, {
+        state: "available",
+        runtimeState: "pending",
+        error: "等待插件依赖就绪。",
+      });
+      return;
+    }
     this.refresh(id, {
       state: "installing",
       runtimeState: "pending",
       error: undefined,
     });
+    this.installing.add(id);
+    const entry = createPluginEntry(this.ctx, {
+      id,
+      // 依赖门放在**装载动作**上：依赖不在时连远端 chunk 都不拉，依赖回来后才重跑
+      // `load()`。靠插件对象自己的 `inject` 只能让内层 PENDING，装载动作不会被重跑。
+      ...(manifest.inject === undefined ? {} : { inject: manifest.inject }),
+      config: manifest.config,
+      // 每一代都重新取一次：远端 chunk、授权后的动态导入都在这层。
+      // 返回 `manifest.plugin` 的那一支是编译期插件，取的是同一个对象，重挂即重建。
+      load: async () => {
+        const plugin = manifest.load ? await manifest.load() : manifest.plugin;
+        if (!plugin) throw new Error(`插件没有可装载的实现：${id}`);
+        return plugin;
+      },
+      onChange: (current) => this.observeEntry(current),
+    });
+    this.entries.set(id, entry);
     try {
-      const plugin = manifest.load ? await manifest.load() : manifest.plugin;
-      if (!plugin) {
-        this.refresh(id, {
-          state: "available",
-          runtimeState: "pending",
-          error: "等待插件依赖就绪。",
-        });
-        return;
+      // 等「本代有结论」，而不是 `await fiber`：后者对 PENDING（依赖还没来）立刻返回，
+      // 对 LOADING 的 inner 又会一直挂着，而我们要的是「装完/失败/在等依赖」三者之一。
+      await entry.whenReady();
+    } finally {
+      this.installing.delete(id);
+    }
+    this.observeEntry(entry);
+  }
+
+  /**
+   * 条目的每一次状态/错误变化都从这里落到市场记录上。
+   *
+   * 单一写入口：依赖消失后的 `pending`、插件 `apply()` 抛错后的 `failed`、
+   * `retry()` 之后的 `active`，全都由 `createPluginEntry` 的事件送来。
+   * 市场不再自己订阅 Fiber 推状态 —— 两条通道写同一份记录，谁最后写谁生效。
+   */
+  private observeEntry(entry: PluginEntry): void {
+    const id = entry.id;
+    if (!this.manifests.has(id)) return;
+    const phase = entry.phase;
+    const runtimeState = runtimeStateOf(phase);
+    const error = entry.error;
+    const message =
+      error === undefined
+        ? undefined
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    // 首次安装期间只更新运行态：卡片要停在「安装中」，不能提前显示「已安装」。
+    if (this.installing.has(id)) {
+      this.refresh(id, { runtimeState, error: message });
+      return;
+    }
+    this.refresh(id, {
+      state:
+        phase === "disposed"
+          ? "available"
+          : phase === "failed"
+            ? "error"
+            : "installed",
+      runtimeState,
+      error: message,
+      ...(phase === "active" ? { licenseStatus: "active" as const } : {}),
+    });
+    if (phase === "active") {
+      const fiber = entry.innerFiber;
+      if (fiber !== undefined && this.persistedFibers.get(id) !== fiber) {
+        this.persistedFibers.set(id, fiber);
+        void this.persist(this.installedChange(id));
       }
-      const fiber = this.ctx.plugin(plugin, manifest.config);
-      this.fibers.set(id, fiber);
-      if (fiber.runtime) this.implementationRuntimes.set(fiber.runtime, id);
-      this.refresh(id, {
-        state: "installing",
-        runtimeState: pluginRuntimeStateOf(fiber),
-        licenseStatus: "active",
-        error: undefined,
-      });
-      await fiber;
-      this.refresh(id, {
-        state: "installed",
-        runtimeState: pluginRuntimeStateOf(fiber),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const fiber = this.fibers.get(id);
-      this.refresh(id, {
-        state: "error",
-        runtimeState: fiber ? pluginRuntimeStateOf(fiber) : "failed",
-        error: message,
-      });
-      throw error;
     }
   }
 
@@ -517,7 +816,7 @@ export class PluginMarket extends Service {
         plan: pricing.plan,
       });
       const active = entitlement.status === "active";
-      if (!active) await this.disposeFiber(manifest.id);
+      if (!active) await this.disposeEntry(manifest.id);
       this.refresh(manifest.id, {
         state: active ? "available" : "locked",
         licenseStatus: entitlement.status,

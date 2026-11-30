@@ -137,7 +137,7 @@ cd ui && ./node_modules/.bin/vue-tsc --noEmit -p tsconfig.symbol-composition.jso
 cd ui && ./node_modules/.bin/vitest run --config vitest.catalog.config.ts           # 40/40
 node docs/tools/check-feature-docs.mjs                               # EXIT 0：本文件的结构门禁
 
-# 与 ui 的 `npm test` 同一组 glob（只是把 vitest 换成 node:test 的 .mjs 直跑，仍不构建）
+# 与 ui 的 `bun run test` 同一组 glob（只是把 vitest 换成 node:test 的 .mjs 直跑，仍不构建）
 cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
   '../studio/packages/common/ui-kit/tests/**/*.test.mjs' \
   '../studio/packages/common/components/finder/tests/**/*.test.mjs' \
@@ -160,7 +160,7 @@ cd ui && node scripts/scada/run-tests.mjs 'test/**/*.test.mjs' \
 
 ```bash
 cd studio && ./kotlin test -m iot-scada      # 含 IndustrialSymbolSeedMigrationTest 五例
-cd ui && npm ci && npm test && npm run test:catalog && npm run typecheck && npm run lint && npm run build
+cd ui && bun install --frozen-lockfile && bun run test && bun run test:catalog && bun run typecheck && bun run lint && bun run build
 cd ui && node scripts/verify-page-catalog.mjs        # 274 条（目录 8 / 页面 46 / 按钮 220）
 # 两条浏览器套件都要 playwright-core + 真实 Chromium：
 cd ui && LANG=C.UTF-8 LC_ALL=C.UTF-8 PLAYWRIGHT_MODULE=playwright-core \
@@ -213,7 +213,7 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | `vue-tsc -p tsconfig.symbol-composition.json` | **本机已跑 2026-11-17：EXIT 0**（首跑抓出 3 条真实回归并已修） |
 | `test:catalog`（40 条） | **本机已跑 2026-11-17：40/40** |
 | `verify:page-catalog` | **已在 182 跑通（2026-11-18）**：真实工作树 **274** 条（目录 8 / 页面 46 / 按钮 220），诊断 29 条（`el-button` 无静态文案的既有提示），`✓ 页面目录验收通过`。条数从 211 变 274 来自其它后台工作新增的页面，与本规格无关 |
-| `npm run typecheck`（主 `tsconfig.json`） | **本机未通过，与本改动无关**：`ui/src/main.ts` 两处 `TS2307`（`@zjarlin/scada-host/*` 无软链，`main.ts` 本次未改动）；`tsconfig.pages.json` 与 `tsconfig.html-in-canvas.json` 均 EXIT 0 |
+| `bun run typecheck`（主 `tsconfig.json`） | **本机未通过，与本改动无关**：`ui/src/main.ts` 两处 `TS2307`（`@zjarlin/scada-host/*` 无软链，`main.ts` 本次未改动）；`tsconfig.pages.json` 与 `tsconfig.html-in-canvas.json` 均 EXIT 0 |
 | 批 2 / 批 3 / 批 4 的形状（像素） | **本机已看**：三批各 6 张联系表逐格可辨认、可区分，判据（着色区间、长短边比例、贴边、部件数）脚本自证；批 2 / 批 3 另有生产页面二次确认（见上表浏览器行）。批 4 联系表参数：着色 16.3%–59.1%（`silent-check-valve` / `chemical-precipitation-basin`）、部件 6–14，18 格两两不同（vessels 按「立式 / 卧式 / 锥底 / 三腔 / 拱顶 / 棱锥斗 / 树脂层」区分，instruments 按仪表本体 + 一次元件 + 信号牌区分） |
 | 放置/连线/导出 SVG（批 2） | **已跑（2026-11-18 本机）**：`audit-batch-canvas-export.mjs --batch 2` 走生产导出引擎（`scada-kernel/frontend/graphics/scene-core.mjs`），不另写几何。108 条单图导出全合法（`data-scada-id` 合计 = 983 个部件：969 path + 14 text）；108 条同进 1500×1800 场景过 `validateScene` 且**无坐标被夹取**；76 条带 in/out 的图元连成 19 条链 / 57 条连线，导出 **803** 个唯一 id；**239 个声明端口逐个求锚点，239 可解析 / 0 失败**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，76 条全部着色（覆盖率最小 0.132、中位 0.327）。产物 `artifacts/symbols-batch2/canvas-export-20261118.json` + `canvas-pipeline.png` |
 | 放置/连线/导出 SVG（批 3） | **已跑（2026-11-18 本机，`--batch 3`）**：108 条单图导出全合法（`bytesMin 946` / `bytesMax 2573`，合计 955 path + 18 text = **973** 个部件）；108 条同进 1500×1800 场景过 `validateScene` 且无坐标被夹取；92 条带 in/out 的图元连成 **23 条链 / 69 条连线**，导出 **984** 个唯一 id（163632 B）；**272 个声明端口全部可解析、0 失败**（16 条图元没有 in/out，属设计）；三条负样本均被拒；真实 Chrome 按 bbox 区域采样，92 条全部着色（覆盖率最小 0.165、中位 0.413）。产物 `artifacts/symbols-batch3/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4570） |

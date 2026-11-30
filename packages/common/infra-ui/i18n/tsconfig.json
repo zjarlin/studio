@@ -31,7 +31,7 @@
   },
   // `frontend/types/**` 故意不在 include 里：那是**全局增强**（`declare module '@deepseek-ai/cordis'`），
   // 只由消费方项目 include（宿主 `ui/tsconfig.json`）。它与跨包源码同处一个 program 时，
-  // `@deepseek-ai/cordis` 会被解析成两份模块身份（软链穿过 pnpm store 后再回到 studio），
+  // `@deepseek-ai/cordis` 会被解析成两份模块身份（软链穿过 node_modules 后再回到 studio），
   // 模块增强只作用于其中一份，于是 `ctx.get` / `ctx.provide` 全报「不存在」。
   // ui-kit 的 `frontend/types/cordis-host.d.ts` 用的是同一条约定。
   "include": ["shared/**/*.ts", "frontend/*.ts", "frontend/**/*.mjs", "frontend/**/*.d.mts", "tests/**/*.ts"],

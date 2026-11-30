@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { requireFrom } from '../lib/packages.mjs'
 
 /**
  * 从已编译图元的多文件源码生成直接 invokeApi 调用映射。
@@ -55,7 +56,7 @@ if (process.argv[1] && path.basename(process.argv[1]) === 'source-invoke-api-ass
     process.exit(2)
   }
   const { createRequire } = await import('node:module')
-  const require = createRequire(path.join(root, 'ui/package.json'))
+  const require = requireFrom(root)
   const ts = require('typescript')
   const { extractSourceInvokeApiCalls } = await import('./source-api-calls.mjs')
   const report = buildSourceInvokeApiAssets({

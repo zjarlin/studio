@@ -17,28 +17,22 @@
  * 的 CAST 投影（那是唯一能保住 19 位编号的路径，原因见 `column.ts`）。两条路径各有
  * 各的形状，收在一处只会让「哪种情况跑 transformer」变成要看源码才知道的事。
  * 所以：**读一律 raw + 这里归一；写一律显式给值**。
+ *
+ * 时间两列（`timestamp` / `date`）的归一实现不在本文件：它们搬到了
+ * `@zjarlin/date-kit`，这里只是**同名的薄导出**，供既有 import 继续可用。
  */
+import { dateText as dateTextOf, dateTimeText as dateTimeTextOf } from "@zjarlin/date-kit/shared"
+import {
+  boolOf as boolOfOf,
+  boolOrNull as boolOrNullOf,
+  intOf as intOfOf,
+  longText as longTextOf,
+  optionalText as optionalTextOf,
+  textOf as textOfOf,
+} from "@zjarlin/scalar-kit/shared"
 
 /** 十进制字符串；`null`/`undefined` 保持 `null`（由调用方决定省略键还是写 null）。 */
-export function longText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (typeof value === "string") {
-    return value
-  }
-  if (typeof value === "number") {
-    // 走到这里说明 SQL 层忘了 CAST：报错比静默舍入好，后者会让「查不到刚写的那行」。
-    if (!Number.isSafeInteger(value)) {
-      throw new Error("entity-model: 编号超出安全整数范围，读取路径必须用 CAST(... AS TEXT)")
-    }
-    return String(value)
-  }
-  if (typeof value === "bigint") {
-    return value.toString()
-  }
-  return String(value)
-}
+export const longText = longTextOf
 
 /**
  * `numeric` / `decimal` → 十进制字符串，**保留数据库给的标度**。
@@ -58,103 +52,38 @@ export function decimalText(value: unknown): string | null {
 }
 
 /** `boolean`：PostgreSQL 给布尔，sql.js 给 `0`/`1`（也接受 `'t'`/`'true'`，历史夹具里有）。 */
-export function boolOf(value: unknown): boolean {
-  if (typeof value === "boolean") {
-    return value
-  }
-  if (typeof value === "number") {
-    return value !== 0
-  }
-  if (value === null || value === undefined) {
-    return false
-  }
-  const text = String(value).trim().toLowerCase()
-  return text === "t" || text === "true" || text === "1"
-}
+export const boolOf = boolOfOf
 
 /** `boolean` 的可空版：`null` 键留在 SQL 里是 NULL，不该被读成 `false`。 */
-export function boolOrNull(value: unknown): boolean | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  return boolOf(value)
-}
+export const boolOrNull = boolOrNullOf
 
-/** `Int` → number；`null` 保持 `null`。 */
-export function intOf(value: unknown): number | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (typeof value === "number") {
-    return Math.trunc(value)
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
-}
+/** `Int` → number；`null` 保持 `null`（`toInt()` 语义：截断）。 */
+export const intOf = intOfOf
 
 /** 非空文本列：`null` 兜底成空串，避免整个列表因为一行脏数据 500。 */
-export function textOf(value: unknown): string {
-  if (value === null || value === undefined) {
-    return ""
-  }
-  return String(value)
-}
+export const textOf = textOfOf
 
 /** 可空文本：`null`/`undefined` 都是 `null`。 */
-export function optionalText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  return String(value)
-}
-
-function pad(part: number): string {
-  return String(part).padStart(2, "0")
-}
+export const optionalText = optionalTextOf
 
 /**
  * `timestamp` → `yyyy-MM-dd HH:mm:ss`（平台 Jackson 的 pattern）。
  *
- * PostgreSQL 的 `timestamp without time zone` 被 `pg` 解析成 `Date`：**按本地时区
- * 解释那个字面量**，所以要用本地 getter 取回墙钟时间（用 `toISOString()` 会整体
- * 移动时区偏移，前端「最近更新」列会错位 8 小时）。sql.js 直接给文本，截到秒即可
- * —— JVM 的格式化器不带小数秒，而 sql.js 的 `TIMESTAMP` 可以是带毫秒的文本。
+ * 实现搬到 `@zjarlin/date-kit` 的 {@link dateTimeTextOf}：这条判据（本地 getter、
+ * 截到秒、`null` 不抛）在仓里有十几份逐字副本，任何一处单独改格式都会让某张表的
+ * 「最近更新」整体错位。这里保留同名导出只是为了不动 40 个使用方的 import。
  */
 export function dateTimeText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return null
-    }
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-  }
-  const text = String(value)
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
-  return match === null ? text : `${match[1]} ${match[2]}`
+  return dateTimeTextOf(value)
 }
 
 /**
- * `date` → `yyyy-MM-dd`。
+ * `date` → `yyyy-MM-dd`（本地 getter，东八区不会退一天）。
  *
- * PostgreSQL 的 `date` 也被 `pg` 解析成 `Date`，且是**本地** 00:00 —— 用
- * `toISOString().slice(0, 10)` 在东八区会退一天（`2026-01-02 00:00 +08:00`
- * = `2026-01-01T16:00Z`），`entry_date` 就会整体错一天。所以用本地 getter。
+ * 同 {@link dateTimeText}：实现在 `@zjarlin/date-kit` 的 {@link dateTextOf}。
  */
 export function dateText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return null
-    }
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value))
-  return match === null ? String(value) : (match[1] ?? String(value))
+  return dateTextOf(value)
 }
 
 /**

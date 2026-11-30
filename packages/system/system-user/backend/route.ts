@@ -1,5 +1,7 @@
 import {
+  crudDetailOf,
   crudRouteSpecs,
+  excelDetailOf,
   excelExportConditionsOf,
   excelFileResponse,
   excelUploadOf,
@@ -12,6 +14,7 @@ import {
   LEGACY_BODY_SHAPE_ERROR,
   queryDateTimeRange,
   withExcelValidation,
+  type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
@@ -93,7 +96,8 @@ export function deptRouteApp(
     let configured = app
     for (const alias of DEPT_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request, context }) =>
-        read.findSimpleList(deptConditionsOf(searchParamsOf(request)), tenantOf(context)))
+        read.findSimpleList(deptConditionsOf(searchParamsOf(request)), tenantOf(context)),
+      { detail: crudDetailOf(DEPT_META, 'SIMPLE_LIST') })
     }
     return configured
   }
@@ -118,23 +122,23 @@ export function deptRouteApp(
             deptConditionsOf(query),
             tenantOf(context),
           )
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'PAGE') })
         .get('/get', ({ request, context }) =>
           read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             tenantOf(context),
-          ))
+          ), { detail: crudDetailOf(DEPT_META, 'GET') })
         .get('/tree', ({ request, context }) =>
           // `keyword` 是「剪枝」不是过滤，空白等于没给（service 里判）。
           read.findTree(
             legacySingleParameter(searchParamsOf(request), 'keyword'),
             tenantOf(context),
-          ))
+          ), { detail: { summary: '查询部门树', tags: [DEPT_META.tag] } })
         .get('/breadcrumb', ({ request, context }) =>
           read.findBreadcrumb(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
             tenantOf(context),
-          ))
+          ), { detail: { summary: '查询部门面包屑', tags: [DEPT_META.tag] } })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
         // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
@@ -143,7 +147,7 @@ export function deptRouteApp(
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(deptConditionBody(rawBody), tenantOf(context))
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'LIST_BY_CONDITION') })
         // 两个手写树写端点，走 `receive<T>()` 路径（只认 `application/json`）。
         // 次序与 role 的写侧一致：**先过鉴权，再解析请求体**。
         .put('/change-parent', ({ context, rawBody, request }) => {
@@ -152,14 +156,14 @@ export function deptRouteApp(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        })
+        }, { detail: { summary: '调整部门父节点', tags: [DEPT_META.tag] } })
         .put('/move', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return write.move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        })
+        }, { detail: { summary: '移动部门节点', tags: [DEPT_META.tag] } })
         // 通用 CRUD 写侧：`receiveText()` 通道（**不看** `Content-Type`，
         // 空体/坏 JSON/字面量 `null` 一律 400），与上面两条 `receive<T>()`
         // 不是同一条路径 —— 见 `dept-write.ts` 第九节。
@@ -169,33 +173,41 @@ export function deptRouteApp(
         .post('/create', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireCrudWrite(crud).create(context, receiveDeptWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireCrudWrite(crud).upsert(context, receiveDeptWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireCrudWrite(crud).update(context, receiveDeptWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return requireCrudWrite(crud).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        })
+        }, { detail: crudDetailOf(DEPT_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return requireCrudWrite(crud).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }),
+        }, { detail: crudDetailOf(DEPT_META, 'DELETE_LIST') }),
   )
 }
 
 const DEPT_ROUTE_KEY = '/system/dept'
+
+/**
+ * 接口文档元数据：`displayName` 进每条的 `summary`（「新建部门」），`tag` 进分栏。
+ *
+ * 与 `/system/post` 的 `POST_META` 同一形状 —— 动作词表只有一份，在
+ * `system-api/backend/legacy-routes.ts` 的 `crudDetailOf` 里；这里只给「对象名」。
+ */
+const DEPT_META: LegacyCrudMetadata = { displayName: '部门', tag: '部门' }
 
 /**
  * 通用 CRUD 写侧的服务实例。
@@ -500,7 +512,7 @@ export function roleRouteApp(
         // 不能靠上游保证「一定先过了鉴权」。
         requireLegacyPrincipal(context)
         return read.findSimpleList(roleConditionsOf(searchParamsOf(request)), tenantOf(context))
-      })
+      }, { detail: crudDetailOf(ROLE_META, 'SIMPLE_LIST') })
     }
     return configured
   }
@@ -520,19 +532,19 @@ export function roleRouteApp(
           const pageNo = rolePageNoOf(query)
           const pageSize = rolePageSizeOf(query)
           return read.findPage(pageNo, pageSize, pageQuery, tenantOf(context))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             tenantOf(context),
           )
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'GET') })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(roleConditionBody(rawBody), tenantOf(context))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'LIST_BY_CONDITION') })
         // ③ 写侧：先鉴权，再读请求体。无令牌打 `POST /create` 带坏 JSON 在 JVM 上
         // 是 401（182 实测），而不是 400 —— 否则错误文案泄露「这个端点存在」。
         //
@@ -541,26 +553,26 @@ export function roleRouteApp(
         .post('/create', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.deleteList(context, legacyIdentifiers(searchParamsOf(request), 'ids'))
-        })
+        }, { detail: crudDetailOf(ROLE_META, 'DELETE_LIST') })
         // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
         // 请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
         //
@@ -576,7 +588,7 @@ export function roleRouteApp(
             )
             return excelFileResponse(file)
           },
-          { detail: { rawResponse: true } },
+          { detail: { ...excelDetailOf(ROLE_META, 'EXPORT'), rawResponse: true } },
         )
         .get(
           '/get-import-template',
@@ -584,7 +596,7 @@ export function roleRouteApp(
             requireLegacyPrincipal(context)
             return excelFileResponse(await requireExcel(excel).importTemplate())
           },
-          { detail: { rawResponse: true } },
+          { detail: { ...excelDetailOf(ROLE_META, 'TEMPLATE'), rawResponse: true } },
         )
         .post(
           '/import',
@@ -599,12 +611,15 @@ export function roleRouteApp(
               () => requireExcel(excel).import(upload.bytes, upload.updateSupport, context),
             )
           },
-          { detail: { rawBody: true } },
+          { detail: { ...excelDetailOf(ROLE_META, 'IMPORT'), rawBody: true } },
         ),
   )
 }
 
 const ROLE_ROUTE_KEY = '/system/role'
+
+/** 接口文档元数据：`summary` = 动作 + 「角色」，分栏只有一个词。 */
+const ROLE_META: LegacyCrudMetadata = { displayName: '角色', tag: '角色' }
 
 /**
  * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `ROLE_ROUTE_KEY`。
@@ -631,6 +646,7 @@ const ROLE_SIMPLE_LIST_ALIASES: readonly string[] = [
 export const ROLE_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = crudRouteSpecs(ROLE_ROUTE_KEY, {
   operations: [],
   excel: { exportEnabled: true, importEnabled: true },
+  metadata: ROLE_META,
 })
 
 /** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
@@ -806,7 +822,8 @@ export function menuRouteApp(
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of MENU_SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, () => read.findSimpleList())
+      configured = configured.get(alias, () => read.findSimpleList(),
+        { detail: crudDetailOf(MENU_META, 'SIMPLE_LIST') })
     }
     return configured
   }
@@ -825,30 +842,32 @@ export function menuRouteApp(
           return catalog.synchronize(
             catalogBody(rawBody, request.headers.get('content-type')),
           )
-        })
+        }, { detail: { summary: '同步菜单目录元数据', tags: [MENU_META.tag] } })
         .get('/metadata/exists', ({ context, request }) => {
           requireCatalogInstaller(context)
           return catalog.hasDefaults(menuIdOf(searchParamsOf(request).get('id')))
-        })
+        }, { detail: { summary: '查询菜单目录是否有默认元数据', tags: [MENU_META.tag] } })
         .put('/metadata/reset', ({ context, request }) => {
           requireCatalogInstaller(context)
           return catalog.reset(menuIdOf(searchParamsOf(request).get('id')))
-        })
+        }, { detail: { summary: '重置菜单目录元数据', tags: [MENU_META.tag] } })
         // ---- 读侧 ----
         //
         // 不要求 `super_admin`：这些都是「登录后当前用户能看什么」，准入由
         // `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，Kotlin 侧
         // 也没有给它们加角色门（只有 `metadata/*` 有）。
-        .get('/list', ({ request }) => read.findList(menuListQueryOf(searchParamsOf(request))))
+        .get('/list', ({ request }) => read.findList(menuListQueryOf(searchParamsOf(request))),
+          { detail: { summary: '查询菜单列表（含隐藏项）', tags: [MENU_META.tag] } })
         .get('/tree', ({ request }) =>
-          read.findTree(legacySingleParameter(searchParamsOf(request), 'keyword')))
+          read.findTree(legacySingleParameter(searchParamsOf(request), 'keyword')),
+        { detail: { summary: '查询菜单树', tags: [MENU_META.tag] } })
         .get('/breadcrumb', ({ request }) =>
           // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
           // 用 `legacyIdentifier` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
           // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串。
           read.findBreadcrumb(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
-          ))
+          ), { detail: { summary: '查询菜单面包屑', tags: [MENU_META.tag] } })
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
@@ -859,11 +878,11 @@ export function menuRouteApp(
           const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
             ?? DEFAULT_PAGE_SIZE
           return read.findPage(pageNo, pageSize, menuConditionsOf(query))
-        })
+        }, { detail: crudDetailOf(MENU_META, 'PAGE') })
         .get('/get', ({ request }) =>
           read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-          ))
+          ), { detail: crudDetailOf(MENU_META, 'GET') })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
         // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
@@ -871,7 +890,7 @@ export function menuRouteApp(
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(menuConditionBody(rawBody))
-        })
+        }, { detail: crudDetailOf(MENU_META, 'LIST_BY_CONDITION') })
         // ---- 写侧：两个手写树操作（`call.receive<T>()` 通道）----
         //
         // 次序与 role / dept 一致：**先过鉴权，再解析请求体**。
@@ -881,14 +900,14 @@ export function menuRouteApp(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        })
+        }, { detail: { summary: '调整菜单父节点', tags: [MENU_META.tag] } })
         .put('/move', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return requireTreeWrite(treeWrite).move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        })
+        }, { detail: { summary: '移动菜单节点', tags: [MENU_META.tag] } })
         // ---- 写侧：通用 CRUD 五条（`receiveText()` 通道）----
         //
         // **不看** `Content-Type`，空体/坏 JSON/字面量 `null` 一律 400，与上面两条
@@ -896,29 +915,29 @@ export function menuRouteApp(
         .post('/create', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).create(context, receiveMenuWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(MENU_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).upsert(context, receiveMenuWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(MENU_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).update(context, receiveMenuWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(MENU_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        })
+        }, { detail: crudDetailOf(MENU_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }),
+        }, { detail: crudDetailOf(MENU_META, 'DELETE_LIST') }),
     /**
      * **没有预留项**：菜单的十二条端点全部真实注册了。
      *
@@ -957,6 +976,16 @@ function requireTreeWrite(treeWrite: MenuTreeWriteService | undefined): MenuTree
 }
 
 const MENU_ROUTE_KEY = '/system/menu'
+
+/**
+ * 接口文档元数据。
+ *
+ * 菜单只有两个 `SIMPLE_LIST` 别名（`simple-list` / `list-all-simple`），且 `/list`
+ * 是 `MenuServiceImpl.findList` 这个**另一个**读方法 —— 见
+ * {@link MENU_SIMPLE_LIST_ALIASES} 的说明。所以 `SIMPLE_LIST` 词表只落在那两个
+ * 别名上，不会把 `/list` 的卡片说成「查询菜单列表」。
+ */
+const MENU_META: LegacyCrudMetadata = { displayName: '菜单', tag: '菜单' }
 
 /** 声明里每个字段的类型，与 Kotlin `MenuDeclaration` 的属性声明一致。 */
 const DECLARATION_TEXT_FIELDS = [
@@ -1119,7 +1148,8 @@ export function userPreferenceRouteApp(preferences: UserPreferenceService): Rout
   return defineRouteApp<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
     app
       .get('/get', ({ context, query }) =>
-        preferences.load(context, normalizeApplication(queryText(query, 'application'))))
+        preferences.load(context, normalizeApplication(queryText(query, 'application'))),
+      { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag] } })
       .put('/update', ({ context, rawBody }) => {
         // 先要主体，再解析请求体 —— 顺序在这里显式写出来，不靠 `save()` 内部那一步。
         //
@@ -1135,11 +1165,19 @@ export function userPreferenceRouteApp(preferences: UserPreferenceService): Rout
           preferenceTextField(body, 'application', '应用标识'),
           preferenceObjectField(body, 'value', '设置'),
         )
-      }))
+      }, { detail: { summary: '保存当前用户的偏好设置', tags: [PREFERENCE_META.tag] } }))
 }
 
 /** `/system/user/preferences`，与 Kotlin `UserPreferenceController` 的 `routeKey` 一致。 */
 const PREFERENCE_ROUTE_KEY = '/system/user/preferences'
+
+/**
+ * 偏好的分栏。
+ *
+ * 只有两条端点、且是「设置中心」独占的一小块，所以 `tag` 用 `设置中心` 而不是
+ * 跟着路径前缀叫 `user` —— 接口库里它该和「用户管理」分成两栏。
+ */
+const PREFERENCE_META: LegacyCrudMetadata = { displayName: '偏好设置', tag: '设置中心' }
 
 /**
  * 文本字段：非空、最长 128 字符。

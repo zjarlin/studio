@@ -147,7 +147,7 @@ test('悬空引用：搬家没改完的路径', () => {
 
 // —— 第七条：后端下发 ≠ 前端能渲染 ——
 //
-// 这是 water-treatment 的真实坏法：告警/规则已经拆成独立功能包，宿主却没加依赖。
+// 这是真实踩过的坏法：告警/规则已经拆成独立功能包，宿主却没加依赖。
 // 目录齐全、构建全绿、CI 全绿，只有点菜单时是空页。
 
 // 一个「宿主 + 一个页面包」的最小夹具：宿主装与不装由 withDependency 决定。
@@ -214,7 +214,7 @@ test('后续迁移停用过的 component 不再算下发', () => {
   assert.deepEqual(checkInstalledMenus(root).problems, [])
 })
 
-test('白名单放行（water-treatment 写法）也按同一套判定', () => {
+test('白名单放行（宿主历史写法）也按同一套判定', () => {
   const root = fixture()
   goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies: {} }))
@@ -245,8 +245,8 @@ test('迁移重放只认准动了显隐状态的语句', () => {
 
 // —— 第八条：宿主声明的 studio 依赖必须真实存在 ——
 //
-// water-treatment 的 main 曾引用 @zjarlin/axios-configuration，而 studio 的 pin 停在
-// 那个包被合入之前：干净检出上 npm ci 直接失败，本地因 node_modules 残留而看不出来。
+// 某宿主的 main 曾引用 @zjarlin/axios-configuration，而 studio 的 pin 停在
+// 那个包被合入之前：干净检出上 bun install --frozen-lockfile 直接失败，本地因 node_modules 残留而看不出来。
 
 test('宿主依赖指向 studio 里不存在的目录：报出且点明 pin 可能没升', () => {
   const root = fixture()

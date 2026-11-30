@@ -13,16 +13,16 @@
 //      `"." / "./scene"`，等于把「包边界」退回成目录约定——改内部文件名就对外破坏。
 //
 // 第四条是包级成环（`scada-editor → scada-agent → scada-editor`）：成环之后两个包谁也不能
-// 单独发布、单独测试，「装一个依赖就完备」直接失效，而且 `pnpm install` 只是建软链，
+// 单独发布、单独测试，「装一个依赖就完备」直接失效，而且工作区安装只建软链，
 // 构建期看不出来。这里用 Tarjan 在同一张图上判定，把平台包也作为节点一起算，
 // 这样「功能包 → 平台包 → 功能包」这种间接环也能抓到。
 //
 // 判据都是静态的、可复现的：只读文件，不装依赖、不构建。浏览器侧「包真的进了产物」由
 // `ui/scripts/verify-scada-feature-packages.mjs` 在 182 上断言。
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_ALIASES } from './aliases.mjs'
+import { mapStudioPath, studioDir } from '../lib/packages.mjs'
 import { SCADA_PACKAGES } from './scada-packages.mjs'
 
 /**
@@ -46,13 +46,11 @@ const TS_CACHE = new Map()
 function typescriptOf(appRoot) {
   if (TS_CACHE.has(appRoot)) return TS_CACHE.get(appRoot)
   let loaded = null
-  for (const base of [join(appRoot, 'ui'), join(appRoot, 'studio')]) {
-    try {
-      loaded = createRequire(join(base, 'package.json'))('typescript')
-      break
-    } catch {
-      // 换下一个候选。
-    }
+  try {
+    loaded = requireFrom(appRoot)('typescript')
+  } catch {
+    // 缺 TypeScript 时 `scriptSpecs` 自己退回「去注释后跑正则」，所以这里不抛。
+    loaded = null
   }
   TS_CACHE.set(appRoot, loaded)
   return loaded
@@ -291,10 +289,10 @@ function collectSpecs(file, text, ts) {
  * 也映射到该文件所在的包，否则「用了平台包却没声明」这条会漏。
  */
 function aliasTable(appRoot, aliases) {
-  const packagesRootPosix = toPosix(join(appRoot, 'studio', 'packages')) + '/'
+  const packagesRootPosix = toPosix(studioDir(appRoot, 'packages')) + '/'
   const out = []
   for (const [prefix, target] of aliases) {
-    const abs = toPosix(isAbsolute(target) ? target : join(appRoot, target))
+    const abs = toPosix(isAbsolute(target) ? target : join(appRoot, mapStudioPath(appRoot, target)))
     const key = packageKeyOfPath(abs, packagesRootPosix)
     if (!key) continue
     out.push([prefix, key])
@@ -312,7 +310,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
   const problems = []
   const packages = options.packages ?? SCADA_PACKAGES
   const aliases = aliasTable(appRoot, options.aliases ?? DEFAULT_ALIASES)
-  const packagesRoot = join(appRoot, 'studio', 'packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   // 源码 import 走 TS AST（注释里的 `import … from '…'` 不算边）；缺 typescript 时
   // `scriptSpecs` 自己退回「去注释后跑正则」。
   const ts = typescriptOf(appRoot)
@@ -624,7 +622,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
     problems.push(
       `包级成环：${cycle.join(' ↔ ')}。` +
         `成环之后两个包不能各自单独安装/测试，「装一个依赖就完备组装」失效，` +
-        `而 pnpm 只建软链，构建期看不出来。把共用部分下沉到更靠下的包（通常是 scada-kernel），` +
+        `而工作区安装只建软链，构建期看不出来。把共用部分下沉到更靠下的包（通常是 scada-kernel），` +
         `或改成运行期注册表注入。`
     )
   }

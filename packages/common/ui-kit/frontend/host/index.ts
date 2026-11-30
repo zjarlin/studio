@@ -6,7 +6,11 @@ export {
     isHostAuthConfigured,
     sessionRevision, setVisitTenantId, type HostAuthPort
 } from '../../../../system/system-auth/frontend/host/auth.ts'
-export type { AppConfigLike, AppSettings } from '../../../infra/config-center/shared/settings.ts'
+export type {
+    AppConfigLike,
+    AppSettings,
+    ShellMenuMode
+} from '../../../infra/config-center/shared/settings.ts'
 export {
     appConfig, DEFAULT_APP_CONFIG,
     DEFAULT_SETTINGS, reloadSettings, resetSettings, resolveAssetUrl, settings,

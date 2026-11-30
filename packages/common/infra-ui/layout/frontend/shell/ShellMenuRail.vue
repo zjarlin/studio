@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import type { NavigationItem } from '@ui-kit/components/navigation-menu'
+import { t } from '@zjarlin/i18n/messages'
+import { iconFor } from './menuIcons.ts'
+
+/**
+ * 双栏侧栏的左栏：一级菜单。
+ *
+ * 只负责「怎么画 + 点了哪一个」，不决定点完发生什么 —— 叶级项跳转、目录项只切右列，
+ * 这条策略在 `ShellColumnsSidebar` 里（它同时要维护右列该显示谁）。
+ *
+ * 左栏不是第二个菜单数据源：`items` 仍是 `MENU_ITEMS` 里那棵树的根节点，
+ * 显隐早在装配导航时按后端 `visible` 过滤完了。
+ */
+defineProps<{
+  items: NavigationItem[]
+  /** 当前高亮的一级项：命中路由的那一支，或用户刚点开的那一支。 */
+  activeId: string
+  label: string
+}>()
+
+const emit = defineEmits<{ select: [item: NavigationItem] }>()
+</script>
+
+<template>
+  <nav class="app-menu-rail" :aria-label="label || t('app.navigation')">
+    <button
+      v-for="item in items"
+      :key="item.id"
+      type="button"
+      class="app-menu-rail__item"
+      :class="{ 'is-active': item.id === activeId }"
+      :aria-current="item.id === activeId ? 'page' : undefined"
+      :title="item.label"
+      @click="emit('select', item)"
+    >
+      <ElIcon :size="18">
+        <component :is="iconFor(item.icon)" />
+      </ElIcon>
+      <span class="app-menu-rail__label">{{ item.label }}</span>
+    </button>
+  </nav>
+</template>

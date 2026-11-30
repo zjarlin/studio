@@ -69,7 +69,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/alarm-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/alarm-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:alarm-widgets:model
+bun run test:alarm-widgets:model
 ```
 
 用例覆盖：14 个图元编码唯一且参数声明与模板参数一一对应、默认模板与静态预览逐部件一致、
@@ -91,9 +91,9 @@ npm run test:alarm-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认出现「报警」分类与 14 个图元；拖入等级灯柱把 `level`

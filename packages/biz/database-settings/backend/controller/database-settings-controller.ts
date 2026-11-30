@@ -1,8 +1,16 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import {
+  ApiController,
+  defineRouteApp,
+  receiveObjectBody,
+  requirePrincipalOf,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { ConnectionSettingsService } from '../service/connection-settings-service.ts'
 import type { DatabaseConnectionApi } from '../model/connection-model.ts'
-import { databaseConnectionRouteApp } from '../route.ts'
+import { DATABASE_SETTINGS_PATH, type ConnectionInput } from '../../shared/index.ts'
+import { parseConnection } from '../connection-policy.ts'
 
 /**
  * `/system/database-connection`：当前连接、下次启动生效的连接、重启提示。
@@ -51,7 +59,34 @@ export class DatabaseSettingsController extends ApiController {
 
   get routeApp(): RouteApp | undefined {
     if (!this.settings.available) return undefined
-    this.mounted ??= databaseConnectionRouteApp(this.settings)
+    this.mounted ??= this.defineRoutes()
     return this.mounted
+  }
+
+  private defineRoutes(): RouteApp {
+    return defineRouteApp<HttpContext>(DATABASE_SETTINGS_PATH, (app) => app
+      .get('', async ({ context }) => {
+        requirePrincipalOf(context)
+        await this.settings.authorize(context)
+        return this.settings.state()
+      })
+      .put('', async ({ context, rawBody }) => {
+        requirePrincipalOf(context)
+        await this.settings.authorize(context)
+        let value: ConnectionInput
+        try {
+          value = parseConnection(receiveObjectBody(rawBody))
+        } catch {
+          throw platformError('validation', '数据库连接格式无效')
+        }
+        await this.settings.save(value)
+        return this.settings.state()
+      })
+      .delete('', async ({ context }) => {
+        requirePrincipalOf(context)
+        await this.settings.authorize(context)
+        await this.settings.reset()
+        return this.settings.state()
+      }))
   }
 }

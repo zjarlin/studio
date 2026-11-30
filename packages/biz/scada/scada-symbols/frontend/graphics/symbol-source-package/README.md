@@ -156,7 +156,7 @@ Vue 宏只可通过编译器虚拟 fs 读取源码包内文件，类型导入由
 ## 浏览器 Vue JSX 编译器接入
 
 宿主安装精确版本 `@babel/standalone@7.29.7`、`@vue/babel-plugin-jsx@2.0.1`、`assert@2.1.0`；
-库声明 peer，宿主维护 npm 锁，Studio 维护 pnpm 锁，不互换包管理器。
+库声明 peer，依赖统一由仓库根 `bun.lock` 解析，不再有「宿主 npm 锁 + Studio pnpm 锁」两套。
 TypeScript 先擦除 TSX 类型并保留 JSX，再交给官方 Vue JSX 插件处理事件、slots、v-model；
 不能用字符串替换或 JSX→普通字符串代替此过程。源码包支持 `.tsx`、`.jsx`，普通 script 的 render SFC 可不带 template。
 

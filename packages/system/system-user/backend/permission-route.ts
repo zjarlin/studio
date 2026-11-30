@@ -5,7 +5,11 @@ import {
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
-import { legacyIdentifier, legacySingleParameter } from '@zjarlin/system-api/backend'
+import {
+  legacyIdentifier,
+  legacySingleParameter,
+  type LegacyCrudMetadata,
+} from '@zjarlin/system-api/backend'
 import {
   parseRoleDataScopeCommand,
   parseRoleMenuCommand,
@@ -60,19 +64,19 @@ export function permissionRouteApp(permission: PermissionService): RouteApp<Http
         permission.listRoleMenuIds(
           context,
           legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'roleId'), 'roleId'),
-        ))
+        ), { detail: { summary: '查询角色已授权的菜单编号', tags: [PERMISSION_META.tag] } })
       .get('/list-user-roles', ({ context, request }) =>
         permission.listUserRoleIds(
           context,
           legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'userId'), 'userId'),
-        ))
+        ), { detail: { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-menu', ({ context, rawBody, request }) => {
         requirePrincipalOf(context)
         return permission.assignRoleMenus(
           context,
           parseRoleMenuCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
         )
-      })
+      }, { detail: { summary: '为角色分配菜单权限', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-data-scope', ({ context, rawBody, request }) => {
         requirePrincipalOf(context)
         return permission.assignRoleDataScope(
@@ -81,14 +85,14 @@ export function permissionRouteApp(permission: PermissionService): RouteApp<Http
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           ),
         )
-      })
+      }, { detail: { summary: '为角色分配数据范围', tags: [PERMISSION_META.tag] } })
       .post('/assign-user-role', ({ context, rawBody, request }) => {
         requirePrincipalOf(context)
         return permission.assignUserRoles(
           context,
           parseUserRoleCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
         )
-      }))
+      }, { detail: { summary: '为用户分配角色', tags: [PERMISSION_META.tag] } }))
 }
 
 /**
@@ -98,6 +102,14 @@ export function permissionRouteApp(permission: PermissionService): RouteApp<Http
  * 挂到那两个下面都会让本路由的 `NOT_HANDLED` 落到隔壁模块的兜底上。
  */
 const PERMISSION_ROUTE_KEY = '/system/permission'
+
+/**
+ * 接口文档元数据。
+ *
+ * 五条端点全是**授权命令**，没有 CRUD 词表可用（`CrudOperation` 的十二个动作
+ * 里没有「授权」），所以 `displayName` 只用于分栏，五条 summary 各自写在注册行上。
+ */
+const PERMISSION_META: LegacyCrudMetadata = { displayName: '授权', tag: '授权' }
 
 /** 与 `route.ts` 里那几处同义；`Request` 上没有直接可用的 `URLSearchParams`。 */
 function searchParamsOf(request: Request): URLSearchParams {

@@ -1,0 +1,34 @@
+{
+  "name": "@zjarlin/system-contract-crud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "契约驱动的运行时 CRUD/RESTful：按 lowcode_runtime_contract 的 route_config 自动产出 page/get/别名/create/update/delete 全套端点，不写一行模块代码。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  }
+}

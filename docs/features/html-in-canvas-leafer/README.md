@@ -14,4 +14,4 @@
 
 静态组件不主动轮询；DOM 或数据变化后请求 paint。合成动画可显式设置 `continuous`，rAF 只请求 paint，实际绘制仍在 paint 事件。CSS opacity 动画已验证区域像素变化；transform 动画与复杂视觉仍需按组件验收。
 
-当前测试从消费仓库 `ui/` 在构建机运行：`npm run test:html-in-canvas:types` 与 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。历史原型 `/tmp/hic/{ov,lfr,mix,tf3}` 仅为研究证据，不能代替当前门禁。B/C 仍在活动规格中。
+当前测试从消费仓库 `ui/` 在构建机运行：`bun run test:html-in-canvas:types` 与 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run test:html-in-canvas:browser`。历史原型 `/tmp/hic/{ov,lfr,mix,tf3}` 仅为研究证据，不能代替当前门禁。B/C 仍在活动规格中。

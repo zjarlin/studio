@@ -12,7 +12,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `frontend/flow/FlowEditor.vue` | 对外主组件：调色板 + 画布 + 属性面板；props `{ flowApi }`，emits `dirty` / `saving`，expose `save` / `execute` / `openFlow` |
+| `frontend/flow/FlowEditor.vue` | 对外主组件：调色板 + 画布 + 属性面板；props `{ flowApi }`，emits `dirty` / `saving`，expose `save` / `execute` / `openFlow`。新建流程时只问**流程名称**，`code` 由名称拼音派生（见 `flow-code.mjs`），保存后不可改 |
+| `frontend/flow/flow-code.mjs` | 流程标识派生：`FLOW_CODE_MAX_LENGTH = 80`（对齐后端 `PLAIN_CODE`）、`flowCodeFromName(name, taken)`（`温度联锁` → `wenDuLianSuo`，重名加序号；名称里没有可转写字母数字时返回空串，由调用方提示「请填写名称」） |
 | `frontend/flow/FlowCanvas.vue` | 画布：复用 `CanvasSurface` 的 App/world/editor/缩放/坐标/生命周期，只绘制流程节点与连线 |
 
 流程的**纯内核**不在本包，在 `@scada-kernel/flow/flow-graph.mjs`：`FLOW_NODE_CATALOG`（节点定义与字段）、
@@ -46,9 +47,10 @@ interface FlowApi {
 | `@zjarlin/canvas-kernel` | `peerDependencies` | `CanvasSurface` 画布底座（与画面共用同一份实现） |
 | `leafer-ui` | `peerDependencies`，`2.3.1` | 节点与连线绘制 |
 | `element-plus` | `peerDependencies` | 调色板、属性表单、确认框 |
+| `@zjarlin/ui-foundation` | `peerDependencies` | 标识派生：`value/identifier`（`uniqueIdentifier`）与 `value/name-identifier`（`identifierFromName`，拼音转写，全仓唯一实现） |
 | `vue` | `peerDependencies` | 组件 |
 
-方向：**只能依赖 `scada-kernel` 与 `canvas-kernel`**。本包不依赖 `scada-editor` / `scada-runtime`：
+方向：**只能依赖 `scada-kernel`、`canvas-kernel` 与 `ui-foundation`**。本包不依赖 `scada-editor` / `scada-runtime`：
 流程与画面互不依赖，装配壳同时装两者。
 
 ## 边界
@@ -64,5 +66,5 @@ interface FlowApi {
 本包暂无纯函数用例（内核用例在 `scada-kernel`），验证由宿主的类型检查与浏览器路径覆盖：
 
 ```bash
-cd ui && npm run typecheck && npm test
+cd ui && bun run typecheck && bun run test
 ```

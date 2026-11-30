@@ -26,7 +26,7 @@ const result = await previewCadFile(source, selectedLayers, controller.signal)
 ```sh
 node --test studio/packages/biz/scada-cad/tests/*.test.mjs
 cd ui
-DWG_FIXTURE=/path/to/sample.dwg npm run test:cad:browser
+DWG_FIXTURE=/path/to/sample.dwg bun run test:cad:browser
 ```
 
 实际 DWG 样本由环境变量提供，不将客户原图入库。浏览器证据写入宿主 `ui/artifacts/cad-import/`。

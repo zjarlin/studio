@@ -1,4 +1,22 @@
+import {
+  EQUIPMENT_GROUP_LABELS,
+  EQUIPMENT_TYPE_LABELS,
+  SYMBOL_CATEGORY_LABELS
+} from '@scada-kernel/graphics/symbol-taxonomy.mjs'
+
+// 图元分类与设备族的中文名不在本文件里再写一遍：词典的真源是
+// `scada-kernel` 的 `symbol-taxonomy`（画布调色板、图元工坊、工作台分栏共用）。
+// 这里只把同一份常量投影成扁平词条，让宿主可以用 `t()` 覆盖（例如换语言）。
+const symbolTaxonomyMessages = Object.fromEntries([
+  ...Object.entries(SYMBOL_CATEGORY_LABELS).map(([key, label]) => [`scada.symbolCategories.${key}`, label]),
+  ...Object.entries(EQUIPMENT_TYPE_LABELS).map(([key, label]) => [`scada.symbolEquipment.${key}`, label]),
+  ...Object.entries(EQUIPMENT_GROUP_LABELS).map(([key, label]) => [`scada.symbolEquipmentGroup.${key}`, label])
+])
+
 export const messages = {
+  ...symbolTaxonomyMessages,
+  // 分类里没声明设备族的条目：一旦该分类分了子族，它们要有落脚处。
+  'scada.symbolsNoFamily': '其他',
   'scada.globalSymbolsDenied': '当前角色未获图元菜单权限',
   'scada.globalSymbolsLoading': '正在加载共享图库…',
   'scada.globalSymbolsRetry': '重试',
@@ -95,6 +113,7 @@ export const messages = {
   'scada.assetId': '资产 ID',
   'scada.assetRevision': '修订',
   'scada.assetCode': '标识（保存后不可修改）',
+  'scada.assetCodeHint': '填写名称后自动转拼音生成，保存后不可修改',
   'scada.assetName': '名称',
   'scada.assetUnavailable': '资产不存在或无权访问，请重新加载',
   'scada.bindingVariable': '选择租户变量',
@@ -136,6 +155,7 @@ export const messages = {
   'scada.toolWorkshop': '工作台',
   'scada.workshopSymbols': '图元工坊',
   'scada.workshopApis': '接口库',
+  'scada.workshopModels': '模型素材',
   'scada.workshopSwitch': '工作台内容',
   'scada.toolDevices': '设备工作台',
   'scada.toolFlows': '流程编排',
@@ -300,8 +320,8 @@ export const messages = {
   'scada.deleteConfirm': '确认删除该设备？',
   'scada.stopConfirm': '确认停止当前设备的采集？',
   'scada.modelPublished': '模型已发布，ID：',
-  'scada.modelKeyRequired': '请输入模型标识',
-  'scada.modelKeyPlaceholder': '例如 meter',
+  'scada.modelKeyHint': '由文档里的 title 自动转拼音生成，不可手工修改',
+  'scada.modelTitleRequired': '文档缺少标题，无法生成模型标识：请先填写 title',
   'scada.writeValue': '写入值（JSON）',
   'scada.engineering': '工作台',
   'scada.viewPreview': '画面预览',

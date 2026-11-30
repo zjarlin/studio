@@ -85,7 +85,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/input-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/input-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:input-widgets:model
+bun run test:input-widgets:model
 ```
 
 用例覆盖默认模板与静态预览一致、实例配置隔离、注册归一化、SVG 尺寸、复选/开关/下拉/单选的状态切换、
@@ -117,9 +117,9 @@ npm run test:input-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认出现「输入」分类与 30 个图元；拖入级联面板、树选择、穿梭框、评分、

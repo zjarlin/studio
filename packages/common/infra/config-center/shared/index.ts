@@ -7,6 +7,7 @@ export { SettingsPersistencePort } from "./settings.ts";
 export type {
   AppConfigLike,
   AppSettings,
+  ShellMenuMode,
   ShellSettingsPort,
   ShellPlatform,
 } from "./settings.ts";

@@ -6,9 +6,10 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { createSourceAliasResolver } from '../source-aliases.mjs'
+import { hostRootFrom, requireFrom } from '../../lib/packages.mjs'
 
-const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url))
-const require = createRequire(path.join(repositoryRoot, 'ui/package.json'))
+const repositoryRoot = hostRootFrom(import.meta.url)
+const require = requireFrom(repositoryRoot)
 const ts = require('typescript')
 
 function write(file, content) {
@@ -33,7 +34,17 @@ test('入口使用最近的 tsconfig，并解析注释中的别名与扩展名',
   }
 })
 
-test('真实宿主解析到宿主源码根，包内源码可回落到宿主配置', () => {
+// 这条用例守的是两条**只在宿主检出里成立**的语义：
+//   1. `@/` 落到宿主 `ui/src/**`；
+//   2. 包内源码（`studio/packages/**`）解释不了的说明符回落到宿主 `ui/tsconfig.json`。
+//
+// studio 单独检出（`zjarlin/studio` 仓库）没有宿主 `ui/`，两条都无从谈起 ——
+// 跳过而不是改成「两种形态各断言一遍」：后者会让用例在宿主里绿、在单独检出里断言一个
+// 不存在的目录，制造一个看起来像回归的假红。宿主形态由本仓的宿主构建（TeamCity）覆盖。
+const hostMode = path.join(repositoryRoot, 'ui', 'tsconfig.json')
+const describeIfHost = fs.existsSync(hostMode) ? test : test.skip
+
+describeIfHost('真实宿主解析到宿主源码根，包内源码可回落到宿主配置', () => {
   const resolver = createSourceAliasResolver(repositoryRoot, { ts })
   // 断言的是「`@/` 落到宿主 `ui/src/**`」这条别名语义，不是某个具体文件：
   // `@/config` 已经随配置中心下沉到 `@ui-kit/host/config` 一起删掉，写死它会变成
@@ -49,8 +60,11 @@ test('真实宿主解析到宿主源码根，包内源码可回落到宿主配�
     resolver.resolve('@zjarlin/i18n/shared', 'ui/src/pages/home/index.vue'),
     'studio/packages/common/infra-ui/i18n/shared/index.ts',
   )
-  const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: path.join(repositoryRoot, 'ui/tsconfig.json') })
-  assert.equal(withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/PreviewWrapper.vue'), 'ui/src/router.ts')
+  const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: hostMode })
+  assert.equal(
+    withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/PreviewWrapper.vue'),
+    'ui/src/router.ts',
+  )
 })
 
 test('越界、缺失文件和无别名配置都返回空', () => {
@@ -72,7 +86,7 @@ test('越界、缺失文件和无别名配置都返回空', () => {
 test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'source-aliases-workspace-'))
   try {
-    write(path.join(root, 'studio/pnpm-workspace.yaml'), 'packages:\n  - packages/*/*\n')
+    write(path.join(root, 'studio/package.json'), JSON.stringify({ name: 'studio', private: true, workspaces: ['packages/*/*'] }))
     write(path.join(root, 'studio/packages/common/ui-kit/package.json'), JSON.stringify({ name: '@scope/ui-kit' }))
     write(path.join(root, 'studio/packages/common/ui-kit/frontend/components/table/index.ts'), 'export const t = String\n')
     write(path.join(root, 'studio/packages/other/ui-kit/package.json'), JSON.stringify({ name: '@scope/not-listed' }))

@@ -55,6 +55,7 @@
  * （`f16.py` 里那个 `IncompleteRead` 就是它），本仓选择让响应自洽。
  * 数据正常时两者相等，所以这条只在坏数据上可见，台账已记账。
  */
+import { epochMillisOf as epochMillisOfDateKit } from '@zjarlin/date-kit/shared'
 import { isHeadRequest } from '@zjarlin/platform-http/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { FILE_NOT_EXISTS, type StoredFileView } from '../contract.ts'
@@ -244,21 +245,10 @@ function bodyResponse(isHead: boolean, status: number, headers: Headers, body: U
  * `ETag` 一起错。
  */
 function epochMillisOf(timestamp: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(timestamp)
-  if (match === null) {
-    // 解析不出就给 0：`ETag` 里会变成 `-0`，`Last-Modified` 变成 epoch。
-    // 抛错更糟 —— 一行坏时间戳会让那个文件永远下载不了。
-    return 0
-  }
-  const [, year, month, day, hour, minute, second] = match
-  return new Date(
-    Number(year),
-    Number(month) - 1,
-    Number(day),
-    Number(hour),
-    Number(minute),
-    Number(second),
-  ).getTime()
+  const millis = epochMillisOfDateKit(timestamp)
+  // 解析不出就给 0：`ETag` 里会变成 `-0`，`Last-Modified` 变成 epoch。
+  // 抛错更糟 —— 一行坏时间戳会让那个文件永远下载不了。判据本身在 `@zjarlin/date-kit`。
+  return Number.isNaN(millis) ? 0 : millis
 }
 
 /** HTTP-date（`Last-Modified` 的形状：`Tue, 24 Nov 2026 22:49:52 GMT`）。 */

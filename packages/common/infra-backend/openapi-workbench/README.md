@@ -72,8 +72,8 @@ OpenAPI 文档的子集（`ApiDocument` / `ApiPathItem` / `ApiOperationDocument`
 `package.json` 里的真实脚本（仓库根 `studio/` 也有同名转发）：
 
 ```sh
-cd studio && pnpm --dir packages/common/infra-backend/openapi-workbench test        # vitest run
-cd studio && pnpm --dir packages/common/infra-backend/openapi-workbench typecheck   # tsc --noEmit
+cd studio && bun run --cwd packages/common/infra-backend/openapi-workbench test        # vitest run
+cd studio && bun run --cwd packages/common/infra-backend/openapi-workbench typecheck   # tsc --noEmit
 ```
 
 测试在 [test/](test/) 下四个文件、共 34 个用例：`openapi.test.ts`（投影与分组、参数合并、别名去重、multipart/文件引用、响应文档）、`api-client.test.ts`（URL 前缀规则、Bearer 与请求头优先级、三种 body、必填校验、二进制下载、curl 生成）、`studio-openapi.test.ts`（回环地址改写、业务 404 不重试、临时失败重试）、`typescript-codegen.test.ts`（axios/alova 两套渲染、multipart 可选体、保留字、二进制下载）。测试环境是 `jsdom`（[vitest.config.ts](vitest.config.ts)），生成代码的正确性用 `typescript` 编译器 API 校验。

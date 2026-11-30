@@ -18,7 +18,7 @@
  * 四张表都有 `deleted`（`BaseDeleted` 的 `@LogicalDeleted("1")`），Jimmer 把
  * `delete` 翻成 `update … set deleted = 1 where id in (…) and deleted = 0`。
  * **不动 `update_time` / `updater`** —— 干净库实测（252 `:48088` /
- * `water_treatment`，`w6.py`）：
+ * 真库，`w6.py`）：
  *
  * | 时刻 | `deleted` | `update_time` | `updater` |
  * | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ import type { LoggerModelCode } from './logger-read.ts'
  * 属性 ⇒ 校验器看到的是「键缺失」而不是 `NullNode` ⇒ UPDATE 的判据
  * （`propertyValue?.isNull == true`）不成立 ⇒ 放行。写库那一步同样跳过这一列。
  *
- * 干净库实测（252 `:48088` / `water_treatment`，`w6.py`）：
+ * 干净库实测（252 `:48088` / 当时的应用库，`w6.py`）：
  *
  * | 请求 | `data` | 落库 |
  * | --- | --- | --- |
@@ -465,7 +465,7 @@ export class LoggerWriteService {
   /**
    * `DELETE /{module}/delete-list?ids=`：整批原子，**不要求全存在**。
    *
-   * 干净库实测（252 `:48088` / `water_treatment`，`w1.py` 的 C 组）：
+   * 干净库实测（252 `:48088` / 当时的应用库，`w1.py` 的 C 组）：
    *
    * | `ids` | 回 |
    * | --- | --- |

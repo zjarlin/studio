@@ -1,0 +1,325 @@
+/**
+ * 契约驱动的**读侧**：`page` / `get` / 六个 `SIMPLE_LIST` 别名 /
+ * `POST list-by-condition`，四类端点共用一份「行 → 响应对象」的投影。
+ *
+ * ## 一条 SQL 都不手写
+ *
+ * 全部走 `grm-db` 的**按描述符**读端口：
+ *
+ * ```
+ * 请求 →（契约判据）→ TableFilter[] → db.pages() / db.selects() → 行
+ *          ↓ 关联投影（第二条 selects）
+ *        一行 → rowOf()（键序 + 类型收口）
+ * ```
+ *
+ * 为什么不是 `db.queries()`：那条端口工作在 `client().createQuery(model, …)` 上，
+ * 而运行期的 18 张表**建不出模型**（`model()` 只收一个静态 `idKey`，见
+ * `grm-db/backend/model.ts` 文件头）。`db.pages()` / `db.selects()` 只读描述符，
+ * 于是「表名与列名在运行期才知道」这件事在这里不构成阻塞。
+ *
+ * ## 分页的四条分支，顺序即语义
+ *
+ * `pageSize ∈ {-1, 0, 2147483647}` → 全量（Jimmer 的 `fetchPage` 里 `limit <= 0`
+ * 就不下发 `LIMIT`）；否则 `pageNo < 1` → 空页；否则 `pageSize < -1` → 400
+ * `offset is too big`；否则真分页。
+ *
+ * **顺序不能换**：实测 `?pageSize=-2&pageNo=0` 是 200 空页（`pageNo<1` 先命中），
+ * 而 `?pageSize=-2` 单独是 400；`?pageSize=-1&pageNo=0` 又是**全量**（不限量那一支
+ * 在 `pageNo<1` **之前**）。三条相互矛盾的实测只可能由这一个顺序同时满足。
+ *
+ * ## `pageSize=-2` 的文案是**照抄**的 `offset is too big`
+ *
+ * 与岗位 / 角色 / 部门那几个手写模块的 `分页范围非法` **不同**：它们的 JVM 侧
+ * 也是 `offset is too big`，但那几个包已经统一成中文了。本包服务的是 18 个
+ * 「原来就有 JVM 实现」的模块，逐字节对齐优先于全仓文案统一 —— 台账记着这条
+ * 有意偏离（偏离的不是 JVM，而是别的 TS 包）。
+ */
+
+import { platformError } from '@zjarlin/platform-http/shared'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import type { Db, PageOrder, TableFilter } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { grmContractSource, LowcodeContractResolver } from '@zjarlin/system-api/backend'
+import type { ContractCrudSpec } from '../model/contract-spec.ts'
+import { scopeFiltersOf, type Conditions, filtersOf } from '../model/contract-conditions.ts'
+import { contractFiltersOf } from '../model/contract-filters.ts'
+import type { Row } from '../model/contract-rows.ts'
+import { rowOf } from '../model/contract-rows.ts'
+import { associationViewsOf } from './contract-associations.ts'
+import { dictionaryOf } from './dictionary.ts'
+
+/** 一页的响应形状（`{list, total}`，`total` 是十进制字符串）。 */
+export interface ContractPage {
+  readonly list: readonly Record<string, unknown>[]
+  readonly total: string
+}
+
+/** `Int.MAX_VALUE`：Jimmer 用它表示「不限」。 */
+const NO_LIMIT = 2147483647
+
+/**
+ * `pageSize` 的三个「不限」取值。
+ *
+ * `-1` 是平台约定；`0` 与 `Int.MAX_VALUE` 是 Jimmer `fetchPage(pageNo - 1, pageSize)`
+ * 自己的判据（`limit <= 0` 就不下发 `LIMIT`）。只抄显式的那一条会让 `pageSize=0`
+ * 掉进「offset 越界」分支 —— 而 JVM 回全量。
+ */
+const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
+
+/** 读侧真正需要的 `Db` 表面（收窄成 `Pick`，见下）。 */
+export type ContractReadDb = Pick<
+  Db,
+  'pages' | 'selects' | 'queries' | 'connection' | 'dialect' | 'modelNamed' | 'transaction'
+>
+
+/**
+ * 读侧的四个入口。
+ *
+ * ## 为什么收窄成 `Pick<Db, …>` 而不是收整个 `Db`
+ *
+ * `writes()` / `registerModels()` / `useDriver()` 出现在签名上就会有人「顺手」
+ * 在业务里再建一个模型或换一次驱动 —— 契约驱动的 CRUD 不该有那几把刀。
+ * 名单是**枚举**的，所以将来 `Db` 上多一个入口时这里不会自动获得它。
+ */
+@Single()
+export class ContractReadService {
+  /**
+   * 契约解析器（进程级缓存）。
+   *
+   * 构造期建而不是每次用：`LowcodeContractResolver` 的缓存是**进程级**的，
+   * 每条请求新建一份就等于「每条请求多一次 `select`」，而那正是它要消掉的东西。
+   */
+  private readonly contracts: LowcodeContractResolver
+
+  /**
+   * 生产构造点（容器）。
+   *
+   * 只注入 `GRM_DB`：读侧的**规格**由调用方逐条传进来（`page(spec, …)`），
+   * 所以它不需要目录快照 —— 那一位只给 Controller 用来枚举「有哪些基址」。
+   * 少一个依赖的收益是「读侧服务能在没有契约目录的夹具里直接 new 出来」。
+   */
+  constructor(@inject(GRM_DB) private readonly db: ContractReadDb) {
+    this.contracts = new LowcodeContractResolver(grmContractSource(db as unknown as Pick<Db, 'queries'>))
+  }
+
+  /** 造一份读侧服务（用例与「不走容器」的宿主路径用）。 */
+  static of(db: ContractReadDb): ContractReadService {
+    return new ContractReadService(db)
+  }
+
+  /**
+   * `GET <base>/page`。
+   *
+   * 条件来自契约 `queryFields`（**不是** `list-by-condition` 那一套）：
+   * 两条通道的判据不同，理由见 `contract-conditions.ts` 与 `contract-filters.ts`
+   * 的文件头。
+   */
+  async page(
+    spec: ContractCrudSpec,
+    pageNo: number,
+    pageSize: number,
+    conditions: Conditions,
+    tenantId: number | null,
+  ): Promise<ContractPage> {
+    const filters: readonly TableFilter[] = [
+      ...filtersOf(spec, conditions),
+      ...scopeFiltersOf(spec, tenantId),
+    ]
+    const orders = ordersOf(spec)
+    if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
+      const rows = await this.rows(spec, filters, orders, NO_LIMIT, 0)
+      return { list: await this.viewsOf(spec, rows, tenantId), total: String(rows.length) }
+    }
+    if (pageNo < 1) {
+      return { list: [], total: '0' }
+    }
+    if (pageSize < -1) {
+      throw platformError('validation', 'offset is too big')
+    }
+    // `(pageNo - 1) * pageSize` 在 `pageNo` 很大时会越过 `Number.MAX_SAFE_INTEGER`，
+    // 那时 `offset` 已经比任何表的行数都大 —— 但**仍然要把真实 total 交回去**，
+    // 所以只把 offset 钳成一个安全的大数，不改分支。
+    const offset = offsetOf(pageNo, pageSize)
+    const page = await this.db.pages<Row>(modelNameOf(spec)).page({
+      properties: projectionOf(spec),
+      filters,
+      orders,
+      limit: pageSize,
+      offset,
+    })
+    return { list: await this.viewsOf(spec, page.rows, tenantId), total: page.total }
+  }
+
+  /** 六个 `SIMPLE_LIST` 别名：**没有 ORDER BY**（实测，见文件头）。 */
+  async simpleList(
+    spec: ContractCrudSpec,
+    conditions: Conditions,
+    tenantId: number | null,
+  ): Promise<readonly Record<string, unknown>[]> {
+    const rows = await this.rows(
+      spec,
+      [...filtersOf(spec, conditions), ...scopeFiltersOf(spec, tenantId)],
+      undefined,
+      NO_LIMIT,
+      0,
+    )
+    return this.viewsOf(spec, rows, tenantId)
+  }
+
+  /** `GET <base>/get?id=`：不存在时回 `null`（不是 404）。 */
+  async findOne(
+    spec: ContractCrudSpec,
+    id: string,
+    tenantId: number | null,
+  ): Promise<Record<string, unknown> | null> {
+    const rows = await this.rows(
+      spec,
+      [{ kind: 'equals', property: 'id', value: id }, ...scopeFiltersOf(spec, tenantId)],
+      undefined,
+      1,
+      0,
+    )
+    const [view] = await this.viewsOf(spec, rows, tenantId)
+    return view ?? null
+  }
+
+  /**
+   * `POST <base>/list-by-condition`：请求体直接是「属性 → 值」。
+   *
+   * 排序**恒**是契约 `defaultOrders`（空则 `id DESC`）—— 与 `page` 共用
+   * {@link ordersOf}，因为实测两者一致（`iotDeviceData` 是 `uploadTime DESC`，
+   * 其余是 `id DESC`）。六个别名那一族才没有排序。
+   */
+  async listByCondition(
+    spec: ContractCrudSpec,
+    condition: Readonly<Record<string, unknown>>,
+    tenantId: number | null,
+  ): Promise<readonly Record<string, unknown>[]> {
+    const rows = await this.rows(
+      spec,
+      [...contractFiltersOf(spec, condition), ...scopeFiltersOf(spec, tenantId)],
+      ordersOf(spec),
+      NO_LIMIT,
+      0,
+    )
+    return this.viewsOf(spec, rows, tenantId)
+  }
+
+  /** 一趟带条件的读（不限量）。`pages()` 的两条语句都由它发。 */
+  private async rows(
+    spec: ContractCrudSpec,
+    filters: readonly TableFilter[],
+    orders: readonly PageOrder[] | undefined,
+    limit: number,
+    offset: number,
+  ): Promise<readonly Row[]> {
+    const page = await this.db.pages<Row>(modelNameOf(spec)).page({
+      properties: projectionOf(spec),
+      filters,
+      ...(orders === undefined ? {} : { orders }),
+      limit,
+      offset,
+    })
+    return page.rows
+  }
+
+  /**
+   * 一批行 → 响应对象：**字典翻译 + 关联投影**两组 `extras`。
+   *
+   * 两件事都必须发生在**整批**之上而不是逐行：
+   *
+   * - `_dictText` 要按 `dictType` 查一次字典（逐行查会把 20 行的列表变成 20 条
+   *   `select`，而 JVM 是一趟 `@BatchSize`）；
+   * - 关联投影要按「这批行里出现过的外键」一次 `in (…)` 取回（逐行查是 N+1）。
+   */
+  private async viewsOf(
+    spec: ContractCrudSpec,
+    rows: readonly Row[],
+    tenantId: number | null,
+  ): Promise<readonly Record<string, unknown>[]> {
+    if (rows.length === 0) return []
+    const associations = await associationViewsOf(this.db, spec, rows, tenantId)
+    const dictionary = await dictionaryOf(this.db, spec, rows)
+    return rows.map((row, index) => rowOf(
+      spec,
+      row,
+      { ...associations[index], ...dictionary[index], ...computedViewsOf(spec, row) },
+    ))
+  }
+}
+
+/**
+ * 排序：契约 `defaultOrders`，空则 `id DESC`。
+ *
+ * 写**模型属性名**（不是列名）：`pages()` 的 `PageOrder` 按属性名解析，
+ * 列名由描述符给 —— 于是「排序键写成列名」这类错误在类型上就不存在。
+ */
+export function ordersOf(spec: ContractCrudSpec): readonly PageOrder[] {
+  if (spec.defaultOrders.length === 0) {
+    return [{ property: 'id', direction: 'desc' }]
+  }
+  return spec.defaultOrders.map((order) => ({
+    property: order.propertyName,
+    direction: order.direction,
+  }))
+}
+
+/**
+ * 投影清单：**有列的那些契约属性**，按契约声明序。
+ *
+ * 不选没有列的属性（关联对象 / 计算值）：`pages()` 的投影列表里出现一个
+ * 描述符未声明的属性会直接抛错，而「响应里该不该有这一位」是 `rowOf` 的事。
+ *
+ * `id` 不手写 `CAST`：描述符把它声明成 `bigint`，投影自动 `cast(… as text)`。
+ */
+export function projectionOf(spec: ContractCrudSpec): readonly string[] {
+  return spec.properties
+    .map((property) => property.name)
+    .filter((name) => spec.columnTypes.has(name))
+}
+
+/**
+ * 纯**计算**列：库里没有那一列、值由别的列算出来的那些属性。
+ *
+ * 目前只有一位 —— `storedFile.url`。它的形状是实测的：
+ * `GET /infra/file/page` 的第一行给 `"url": "/infra/file/content/2118268483134140416"`，
+ * 而库里 `infra_file` 没有 `url` 列（见 `/tmp/pg_cols_probe.txt`）。
+ *
+ * 为什么放在这一层而不是 `rowOf`：`rowOf` 是同步纯函数（用例要在不连库的地方
+ * 断言行的形状），而「哪些属性是计算列」是**模型的知识**，属于规格而不是序列化。
+ * 写成一张小表而不是 `if (spec.modelCode === 'storedFile')` 散在读侧，是因为
+ * 下一个计算列出现时只加一行、不改分支。
+ */
+function computedViewsOf(
+  spec: ContractCrudSpec,
+  row: Row,
+): Readonly<Record<string, unknown>> {
+  switch (spec.modelCode) {
+    case 'storedFile': {
+      const id = row.id
+      if (id === null || id === undefined) return {}
+      // 路径前缀与 `system-file` 的 `contentRouteKey` 一致（JVM 的 `FileController`
+      // 也是 `/infra/file/content/{id}`）。这里拼字符串而不是 import 那边的常量：
+      // `system` 分层里两个包互不依赖，而这个前缀是**对外契约**的一部分（前端直接请求它）。
+      return { url: `/infra/file/content/${String(id)}` }
+    }
+    default:
+      return {}
+  }
+}
+
+/** 分页偏移：`(pageNo - 1) * pageSize`，越过安全整数时钳到 `NO_LIMIT`。 */
+function offsetOf(pageNo: number, pageSize: number): number {
+  const offset = (pageNo - 1) * pageSize
+  if (!Number.isSafeInteger(offset)) {
+    // 越界时任何 offset 都比表大，钳成一个安全的大数即可 —— `pages()` 不做
+    // 「先数再判」的短路，`total` 仍由库给出真实值。
+    return NO_LIMIT
+  }
+  return offset
+}
+
+/** 本包登记描述符时的模型名口径（带 `Contract` 前缀，见 `contract-catalog.ts`）。 */
+export function modelNameOf(spec: ContractCrudSpec): string {
+  return `Contract${spec.className}`
+}

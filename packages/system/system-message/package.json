@@ -22,14 +22,15 @@
   },
   "scripts": {
     "test": "bun test tests",
-    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@ts-grm/core": "0.0.13",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
-    "@ts-grm/core": "0.0.13"
+    "@zjarlin/scalar-kit": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vue": {

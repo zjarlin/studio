@@ -1,0 +1,30 @@
+{
+  "name": "@zjarlin/system-plugin-registry",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "运行期插件注册表的 HTTP 与数据库实现。",
+  "exports": {
+    "./shared": "./shared/index.ts",
+    "./di": "./di.ts",
+    "./backend": "./backend/index.ts",
+    "./backend/persistence": "./backend/service/runtime-plugin-persistence.ts",
+    "./controllers": "./backend/controllers.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/plugin-loader": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
+  }
+}

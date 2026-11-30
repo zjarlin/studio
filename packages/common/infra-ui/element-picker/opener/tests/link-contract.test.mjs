@@ -29,19 +29,19 @@ test('本地工程路径：浏览器生成的链接，扩展能还原出 root/fi
 test('远程工程路径（含中文目录）：remote 与 root 都完整过河', () => {
   const link = {
     base: BASE,
-    root: '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/water-treatment',
+    root: '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/sample-app',
     remote: 'okm182',
   }
   const url = editorLinkUrl(link, { file: 'ui/src/甲.vue', line: 7, column: 2 })
   const args = parseQuery(new URL(url).search.slice(1))
 
   assert.equal(args.remote, 'okm182')
-  assert.equal(args.root, '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/water-treatment')
+  assert.equal(args.root, '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/sample-app')
   assert.equal(args.file, 'ui/src/甲.vue')
   assert.deepEqual(folderSpec(args.root, args.remote), {
     scheme: 'vscode-remote',
     authority: 'ssh-remote+okm182',
-    path: '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/water-treatment',
+    path: '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/sample-app',
   })
 })
 

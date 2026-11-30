@@ -42,6 +42,63 @@ export interface RoleDataPermissionFormData {
 }
 
 /**
+ * 三个授权请求体（`/system/permission` 的三条 POST）。
+ *
+ * 名字里的 `ReqVO` 与旧聚合 `SystemServices.permission` 里的那三份逐字相同：
+ * 它们描述的是**线上形状**，不是页面表单 —— `RoleMenuFormData` 多带了 `name` /
+ * `code` 两个只用于回显的字段、没有 `roleId`，直接当请求体会少发参数。
+ */
+export interface PermissionAssignRoleMenuReqVO {
+  roleId: number
+  menuIds: number[]
+}
+
+export interface PermissionAssignRoleDataScopeReqVO {
+  roleId: number
+  dataScope: number
+  dataScopeDeptIds: number[]
+}
+
+export interface PermissionAssignUserRoleReqVO {
+  userId: number
+  roleIds: number[]
+}
+
+/**
+ * 授权契约：角色-菜单、角色数据范围、用户-角色。
+ *
+ * 五条端点在 `system-user` 的后端半边（`backend/permission-route.ts`，routeKey
+ * `/system/permission`），所以契约与 HTTP 默认实现的归属也在这里 —— 不要新建包，
+ * 也不要放进 `system-permission`（那个包只做前端权限指令与宿主端口）。
+ *
+ * 页面通过 `useService(PermissionService)` 取实现，不认 URL、不认传输。
+ * 方法名照后端 `PermissionService`（`listRoleMenuIds` / `assignRoleMenus` …），
+ * 只是省掉了那一侧永远在第一个的 `HttpContext`。
+ */
+export abstract class PermissionService {
+  /**
+   * `GET /system/permission/list-role-menus?roleId=`
+   *
+   * 返回类型照旧聚合与页面（`RoleMenuFormData.menuIds: number[]`）写 `number[]`，
+   * 但**线上元素是字符串**：后端是 Kotlin 的 `Set<Long>`，序列化后是
+   * `["4032","4033",…]`（`system-user/tests/permission.test.ts` 钉的是
+   * `readonly string[]`）。消费方只把它喂给 `el-tree` 的 `node-key` /
+   * `setCheckedKeys` / `getNode`，那三处都按字符串键匹配，所以现在两端都跑得通；
+   * 要收紧成 `string[]` 得连表单模型一起改并在 182 实测，不要只改这一行 ——
+   * 那样 TS 会在页面里报「`string[]` 不能赋给 `number[]`」，而运行时一行没变。
+   */
+  abstract listRoleMenuIds(roleId: number): Promise<number[]>
+  /** `POST /system/permission/assign-role-menu` */
+  abstract assignRoleMenus(data: PermissionAssignRoleMenuReqVO): Promise<boolean>
+  /** `POST /system/permission/assign-role-data-scope` */
+  abstract assignRoleDataScope(data: PermissionAssignRoleDataScopeReqVO): Promise<boolean>
+  /** `GET /system/permission/list-user-roles?userId=`；元素同上，线上是字符串。 */
+  abstract listUserRoleIds(userId: number): Promise<number[]>
+  /** `POST /system/permission/assign-user-role` */
+  abstract assignUserRoles(data: PermissionAssignUserRoleReqVO): Promise<boolean>
+}
+
+/**
  * 菜单表单模型。
  *
  * 侧栏可见性由页面源码里的 `v-meta`（`hidden`）维护，它是**唯一**的显隐开关

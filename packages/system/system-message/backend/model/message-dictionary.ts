@@ -53,6 +53,10 @@
  * 运维在字典页把 `system_notice_level` 的 `1` 改成「严重」之后，JVM 的响应立刻
  * 变「严重」（库行覆盖静态），而按「静态优先」写死在前面会让那条改动不生效。
  */
+import {
+  intOrUndefined as intOrUndefinedOf,
+  optionalTextOrUndefined as optionalTextOrUndefinedOf,
+} from '@zjarlin/scalar-kit/shared'
 import type { QueryPort } from '@zjarlin/grm-db/backend'
 
 /** 消息类型（`UserMessage.type` / `NotifyTemplate.code`）。 */
@@ -198,12 +202,8 @@ async function configuredMessageTypes(
     .filter((value): value is string => value !== undefined)
 }
 
-function textOf(value: unknown): string | undefined {
-  return value === null || value === undefined ? undefined : String(value)
-}
+/** 可空文本，`null` / `undefined` → 键缺失（口径见 `@zjarlin/scalar-kit`）。 */
+const textOf = optionalTextOrUndefinedOf
 
-function intOf(value: unknown): number | undefined {
-  if (value === null || value === undefined) return undefined
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined
-}
+/** 可空整数，`null` / `undefined` → 键缺失（`toInt()` 语义：截断）。 */
+const intOf = intOrUndefinedOf

@@ -19,7 +19,7 @@
   studio/packages/biz/iot/frontend/features/alarm/**                        ← 通道/纯函数
 ```
 
-装 `@zjarlin/iot-device-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
+装 `@zjarlin/iot-device-ui` 并不等于装上告警。换一个宿主（比如本应用）就得把这些目录
 再拼一遍，拼错一处就是白屏或静默不注册。
 
 ## 十二条判定
@@ -43,8 +43,8 @@
 ### 第 8 条：装得上才算「装一个依赖」
 
 `"@zjarlin/xxx": "file:../studio/packages/<桶>/<目录>"` 指向的目录不存在时，干净检出上的
-`npm ci` 直接失败；本地反而因为 `node_modules` 里留着上一轮的软链而看不出来。
-water-treatment 的 `main` 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
+`bun install --frozen-lockfile` 直接失败；本地反而因为 `node_modules` 里留着上一轮的软链而看不出来。
+某宿主的 `main` 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
 studio 的 pin 却停在该包合入之前（包只在另一条分支上）。引出这一条的教训是：
 **门禁必须能独立发现「宿主的依赖世界是坏的」**，而不是等人去构建才发现。
 
@@ -53,7 +53,7 @@ studio 的 pin 却停在该包合入之前（包只在另一条分支上）。�
 ### 第 7 条为什么不能按「菜单前缀」判
 
 前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device-ui` 覆盖，所以 `iot-alert`、`iot-rule` 整个包都没装，
-「前缀下有没有页面」照样通过——这条判定对 water-treatment 那次事故完全失效。
+「前缀下有没有页面」照样通过——这条判定对那次事故完全失效。
 
 改成按 component 判：先算出「最终仍下发」的 component，再看它由谁提供。
 component 的现行状态从仓库里两种真实写法合成：
@@ -61,7 +61,7 @@ component 的现行状态从仓库里两种真实写法合成：
 - **显式启停**（iot-platform 写法）：按版本顺序重放迁移，只认 `SET ... "status" = 0/1`、
   `"visible" = FALSE/TRUE` 这类真动状态的语句；`SET "component" = 'x'` 的 `x` 是新锚点，
   同语句 `WHERE` 里的旧路径被改写走记停用。只改排序/名称/图标的不动状态。
-- **白名单放行**（water-treatment 写法）：`NOT (... "component" LIKE 'x/%' ...)` 内的前缀继续下发。
+- **白名单放行**（宿主历史写法）：`NOT (... "component" LIKE 'x/%' ...)` 内的前缀继续下发。
   只认这个上下文——停用清单也写 `LIKE 'x/%'`，一并收进来会把「刻意停用」误判成「承诺下发」。
 
 两条都不展开 `LIKE` 通配、不重建数据库终态，也不会替「没有提供方」的 component
@@ -188,7 +188,7 @@ bash studio/scripts/verify-submodule-pin.sh
 ```
 
 两个都是只读脚本，非 0 即中断构建。CI 里已经是独立步骤（见 `.teamcity-*/settings.kts` 的
-「前端静态门禁」），本仓库自身也用 `pnpm run test:feature-package` 覆盖夹具回归。
+「前端静态门禁」），本仓库自身也用 `bun run test:feature-package` 覆盖夹具回归。
 
 ## 子模块 pin 为什么也要查
 
@@ -238,7 +238,7 @@ bash studio/scripts/verify-submodule-pin.sh
 ## 第十一条为什么必须静态查
 
 `--import` 漏掉的报错长得像「环境没装依赖」（`Cannot find package '@canvas-kernel/template'`），
-但 `npm ci` 是好的，缺的只是脚本入口那一段。等 CI 跑到一半再发现，dev 与 prod 两条流水线
+但 `bun install --frozen-lockfile` 是好的，缺的只是脚本入口那一段。等 CI 跑到一半再发现，dev 与 prod 两条流水线
 都已经断了；静态扫一遍 `ui/package.json` 只要几百毫秒。
 
 判据与 Node 的实际加载顺序一致：从脚本入口**只沿相对 import** 走传递闭包（裸包名由各包自己的

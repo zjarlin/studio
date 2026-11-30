@@ -21,7 +21,7 @@ import {
 
 const codes = (nodes) => nodes.map((node) => node.id)
 
-test('空树三个根都有 folders 与 placement', () => {
+test('空树四个根都有 folders 与 placement', () => {
   const tree = emptyExplorerTree()
   assert.deepEqual(Object.keys(tree.folders).sort(), [...EXPLORER_ROOTS].sort())
   for (const root of EXPLORER_ROOTS) {
@@ -149,7 +149,8 @@ test('buildExplorerNodes：目录、条目与空目录可展开', () => {
     root: 'views',
     kind: 'item',
     code: 'v_1',
-    category: ''
+    category: '',
+    group: ''
   })
 })
 
@@ -174,6 +175,63 @@ test('buildExplorerNodes：图元根下游离条目按分类分组，分类目�
     tree.folders.symbols.map((folder) => folder.name),
     ['自定义']
   )
+})
+
+test('buildExplorerNodes：分类目录的 id 用原始键、label 用宿主给的展示名', () => {
+  const nodes = buildExplorerNodes({
+    root: 'symbols',
+    items: [
+      { code: 's_1', label: '离心泵', category: 'machines', categoryLabel: '泵与传动', group: 'pump', groupLabel: '泵' },
+      { code: 's_2', label: '闸阀', category: 'valves', categoryLabel: '阀门', group: 'valve', groupLabel: '阀门' }
+    ],
+    tree: emptyExplorerTree()
+  })
+  // 身份不跟着翻译走：`category:valves` 与用户点分类、落 URL 的那一刻逐字对齐。
+  // 顺序也由调用方（条目顺序）决定，本函数不重排。
+  assert.deepEqual(codes(nodes), ['category:machines', 'category:valves'])
+  assert.deepEqual(nodes.map((node) => node.label), ['泵与传动', '阀门'])
+  assert.equal(nodes[0].data.category, 'machines')
+  // 每个分类只有一个设备族：不插「泵与传动 › 泵」这一层。
+  assert.deepEqual(codes(nodes[0].children), ['symbols:s_1'])
+  assert.equal(nodes[0].children[0].data.group, 'pump')
+})
+
+test('buildExplorerNodes：同一分类 ≥2 个设备族时插一层子族目录', () => {
+  const nodes = buildExplorerNodes({
+    root: 'symbols',
+    items: [
+      { code: 's_1', label: '矩形池', category: 'treatment', categoryLabel: '处理设备', group: 'basin', groupLabel: '池体' },
+      { code: 's_2', label: '曝气池', category: 'treatment', categoryLabel: '处理设备', group: 'basin', groupLabel: '池体' },
+      { code: 's_3', label: '砂滤罐', category: 'treatment', categoryLabel: '处理设备', group: 'filter', groupLabel: '过滤与生化' },
+      // 没有设备族的那一条不能因为分了子族就消失。
+      { code: 's_4', label: '自定义装置', category: 'treatment', categoryLabel: '处理设备' }
+    ],
+    tree: emptyExplorerTree()
+  })
+  assert.deepEqual(codes(nodes), ['category:treatment'])
+  assert.deepEqual(codes(nodes[0].children), [
+    'category:treatment/basin',
+    'category:treatment/filter',
+    'symbols:s_4'
+  ])
+  assert.deepEqual(nodes[0].children.map((node) => node.label), ['池体', '过滤与生化', '自定义装置'])
+  assert.equal(nodes[0].children[0].expandable, true)
+  assert.deepEqual(codes(nodes[0].children[0].children), ['symbols:s_1', 'symbols:s_2'])
+  assert.deepEqual(nodes[0].children[1].data, {
+    root: 'symbols',
+    kind: 'category',
+    category: 'treatment',
+    group: 'filter'
+  })
+})
+
+test('buildExplorerNodes：分类展示名缺省时用原始键', () => {
+  const nodes = buildExplorerNodes({
+    root: 'symbols',
+    items: [{ code: 's_1', label: '图元', category: '工艺一区' }],
+    tree: emptyExplorerTree()
+  })
+  assert.deepEqual(nodes.map((node) => [node.id, node.label]), [['category:工艺一区', '工艺一区']])
 })
 
 test('buildExplorerNodes：引用指向已删目录时条目回到根层', () => {

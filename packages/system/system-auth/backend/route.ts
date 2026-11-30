@@ -7,6 +7,7 @@ import {
   requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
 import type { AuthSmsApi } from './types.ts'
 
@@ -14,6 +15,43 @@ import type { AuthSmsApi } from './types.ts'
 const AUTH_ROUTE_KEY = '/system/auth'
 const PROFILE_ROUTE_KEY = '/system/user/profile'
 const CAPTCHA_ROUTE_KEY = '/system/captcha'
+
+/**
+ * 三条 `routeKey` 在接口库里的分栏名（OpenAPI `tags`）。
+ *
+ * 三处**共用同一个词**：`/system/auth`、`/system/user/profile`、`/system/captcha/config`
+ * 全是「登录这一件事」的不同阶段（登录前读验证码配置、登录、刷新、登出、
+ * 忘记密码、登录后改自己的资料）。按前缀分成「认证 / 个人中心 / 验证码」三栏
+ * 会让「我要改密码」的人在两处找 —— 而且 `/system/user/profile` 这个前缀
+ * 属于认证包，不是 `system-user` 包的 `/system/user` 那一族。
+ */
+const DOC_TAG = '认证'
+
+/**
+ * 一条端点的文档字段（`summary` + `tags`）。
+ *
+ * ## 为什么这里不用 `crudDetailOf`
+ *
+ * 那九句动作词表是给标准 CRUD 表的（「新建 / 分页查询 / 导出…」）。认证这十一条
+ * 一条 CRUD 都没有：`POST /login` 是换令牌、`PUT /update-password` 是改口令并撤销
+ * 当前令牌。硬套只会得到「新建登录」这种标题。
+ *
+ * ## 为什么必须是「合并」而不是第二个 `detail`
+ *
+ * 十一条里有六条是**匿名**的，而匿名标注也写在 `detail.anonymous` 上 ——
+ * Elysia 的 `detail` 是**单槽**，同一行写两个对象字面量时后者整个替换前者，
+ * 「`anonymous` 还在、只是没生效」这种缺陷在类型上是合法的、在用例里只表现为
+ * 匿名探测从 `200|0` 变成 `200|401`。所以下面每一条都用对象展开把文档字段
+ * 与 `anonymous` 合成**一个** `detail`。
+ */
+function authDetailOf(summary: string): LegacyRouteDetail {
+  return { summary, tags: [DOC_TAG] }
+}
+
+/** 匿名端点的文档字段：文档字段与 `anonymous` 合成同一个 `detail`。 */
+function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anonymous: true } {
+  return { ...authDetailOf(summary), anonymous: true }
+}
 
 /**
  * `/system/auth` 的旧协议路由。
@@ -35,11 +73,15 @@ const CAPTCHA_ROUTE_KEY = '/system/captcha'
  *
  * ## 匿名访问
  *
- * `login` / `refresh-token` / `captcha/config` 用 `detail: { anonymous: true }`
- * 标出来，`defineRouteApp` 从 `app.routes[i].hooks.detail` 反查后写进
- * `RouteSpec.anonymous`（实测该槽原样保留），适配器据此走 `anonymous()`
+ * 六条（`login` / `refresh-token` / 三条短信 / `captcha/config`）用
+ * `detail.anonymous = true` 标出来，`defineRouteApp` 从 `app.routes[i].hooks.detail`
+ * 反查后写进 `RouteSpec.anonymous`（实测该槽原样保留），适配器据此走 `anonymous()`
  * 而不是 `authenticated()`。这不是「先判 HTTP 方法再判路径」那种两处真相 ——
  * 标注就在注册那一行。
+ *
+ * 同一个 `detail` 槽还装着接口文档字段（`summary` / `tags`，见 {@link anonymousDetailOf}）：
+ * Elysia 的 `detail` 是**单槽**，匿名标注与文档字段必须在**同一份对象**里合并 ——
+ * 拆成两处写会让后者整个替换前者，症状是「标了匿名却仍然 401」。
  *
  * ## 请求体：本文件里**两种**通道各管一半
  *
@@ -77,21 +119,23 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
           return auth.login(body.username, body.password)
         },
         // 匿名：登录页没有令牌，适配器不能对它要求主体。
-        { detail: { anonymous: true } },
+        { detail: anonymousDetailOf('账号密码登录') },
       )
       // 刷新令牌走**查询参数**而不是请求体（Kotlin `call.queryParameters`）。
       // 缺失时 Service 抛「刷新令牌不能为空」，所以这里 `?? ''` 而不是预判。
       .post(
         '/refresh-token',
         ({ query }) => auth.refresh(queryText(query, 'refreshToken')),
-        { detail: { anonymous: true } },
+        { detail: anonymousDetailOf('刷新访问令牌') },
       )
       // 注销：令牌从**已验签上下文**取，不接受客户端传。`accessToken` 为 null
       // 时 Service 直接返回 true —— 无令牌注销是幂等的，不是错误。
-      .post('/logout', ({ context }) => auth.revoke(context.accessToken ?? null))
+      .post('/logout', ({ context }) => auth.revoke(context.accessToken ?? null),
+        { detail: authDetailOf('登出并撤销令牌') })
       // 权限信息：userId 只认上下文里的主体，不接受查询参数。
       .get('/get-permission-info', ({ context }) =>
-        auth.permissionInfo(requirePrincipalOf(context).userId))
+        auth.permissionInfo(requirePrincipalOf(context).userId),
+        { detail: authDetailOf('读取当前用户权限信息') })
       // 以下三条是**短信认证**：Kotlin 侧与上面四条同属一个 `AuthController`
       // （`installAuthEndpoints` 里挨着注册），所以留在同一个 app、同一个 `routeKey`。
       // 服务不同（`AuthSmsServiceImpl`），但路由归属不分家 —— 拆成第二个 Controller
@@ -107,7 +151,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
           return sms.sendCode(body.mobile, body.scene, clientIpOf(request) ?? '')
         },
         // 匿名：登录页在**没有令牌**时就要发码（注册场景 22 更是「还没有这个用户」）。
-        { detail: { anonymous: true } },
+        { detail: anonymousDetailOf('发送短信验证码') },
       )
       .post(
         '/sms-login',
@@ -115,7 +159,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
           const body = smsBody(rawBody, request)
           return sms.login(body.mobile, body.code, clientIpOf(request) ?? '')
         },
-        { detail: { anonymous: true } },
+        { detail: anonymousDetailOf('短信验证码登录') },
       )
       .post(
         '/reset-password',
@@ -129,7 +173,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
           )
         },
         // 匿名：忘记密码时用户手上没有令牌 —— 这条端点的**全部**凭据是短信验证码。
-        { detail: { anonymous: true } },
+        { detail: anonymousDetailOf('按短信验证码重置密码') },
       ),
   )
 }
@@ -160,11 +204,12 @@ function smsBody(
 export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
   return defineRouteApp(PROFILE_ROUTE_KEY, (app) =>
     app
-      .get('/get', ({ context }) => auth.profile(requirePrincipalOf(context).userId))
+      .get('/get', ({ context }) => auth.profile(requirePrincipalOf(context).userId),
+        { detail: authDetailOf('读取个人资料') })
       .put('/update', ({ context, rawBody }) => auth.updateProfile(
         requirePrincipalOf(context).userId,
         receiveObjectBody(rawBody),
-      ))
+      ), { detail: authDetailOf('修改个人资料') })
       .put('/update-password', ({ context, rawBody }) => auth.updatePassword(
         requirePrincipalOf(context).userId,
         // 三个参数逐个交给 Service：它要在**同一处**做「新旧相同 → 校验旧口令 →
@@ -172,7 +217,7 @@ export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
         // 「新口令不合策略」的报错次序变得依赖参数求值顺序。
         ...passwordPair(receiveObjectBody(rawBody)),
         context.accessToken ?? null,
-      )),
+      ), { detail: authDetailOf('修改个人密码') }),
   )
 }
 
@@ -204,7 +249,7 @@ export function captchaRouteApp(): RouteApp {
       // 匿名：登录页在**没有令牌**时就要读它决定渲染哪种验证码。
       // 少了这个标注，适配器会按「受保护路由」走 `authenticated()`，
       // 于是匿名探测从 JVM 的 `200|0` 变成 `200|401`。
-      { detail: { anonymous: true } },
+      { detail: anonymousDetailOf('读取验证码配置') },
     ))
 }
 

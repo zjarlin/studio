@@ -11,15 +11,16 @@ import { createLockedDependencyResolver } from './locked-dependencies.mjs'
 import { inspectSourceRouteSource } from './route-capabilities.mjs'
 import { createSourceAliasResolver } from './source-aliases.mjs'
 import { inspectVirtualImports, virtualPageCatalogPath, virtualPageCatalogSource } from './virtual-page-catalog.mjs'
+import { packageDirectory, packageManifest, packagePath } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const selected = process.argv[4]
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const dom = require('@vue/compiler-dom')
-const lockedDependency = createLockedDependencyResolver(root, { yaml: require('js-yaml'), semver: require('semver') })
+const lockedDependency = createLockedDependencyResolver(root, { semver: require('semver') })
 const { demotePermissionDirectives } = await import(pathToFileURL(path.join(root, 'studio/packages/common/infra-ui/permission-meta/frontend/directive.ts')))
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8')
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex')
@@ -39,8 +40,8 @@ function resolve(specifier, file) {
   if (aliased) { return aliased }
   if (specifier.startsWith('@zjarlin/')) {
     const name = specifier.split('/').slice(0, 2).join('/')
-    const installed = path.join(root, 'ui/node_modules', name)
-    if (fs.existsSync(installed)) {
+    const installed = packageDirectory(root, name)
+    if (installed !== undefined) {
       const packageRoot = fs.realpathSync(installed)
       const marker = '/studio/packages/'
       const offset = packageRoot.lastIndexOf(marker)
@@ -64,7 +65,7 @@ const relativeImport = (file, target) => {
 }
 const autoImports = new Map([...read('studio/packages/common/ui-kit/frontend/types/auto-imports.d.ts').matchAll(/const\s+(\w+):\s*\(typeof import\('([^']+)'\)\)\['([^']+)'\]/g)].map((match) => [match[1], { module: match[2], name: match[3] }]))
 // 原页面可能直接调用 ElMessageBox 等服务；按已安装包的真实公开导出补接线，不猜全局函数名。
-const elementExports = ts.createSourceFile('element-plus.mjs', read('ui/node_modules/element-plus/es/index.mjs'), ts.ScriptTarget.Latest, true)
+const elementExports = ts.createSourceFile('element-plus.mjs', read(path.relative(root, packagePath(root, 'element-plus', 'es/index.mjs'))), ts.ScriptTarget.Latest, true)
 for (const declaration of elementExports.statements.filter(ts.isExportDeclaration)) {
   if (!declaration.exportClause || !ts.isNamedExports(declaration.exportClause)) { continue }
   for (const entry of declaration.exportClause.elements) {
@@ -383,8 +384,8 @@ for (const entry of manifest.entries.filter((entry) => !selected || entry.entry 
     const npmLockSources = {}
     for (const name of bare) {
       if (['vue', 'echarts'].includes(name) || name.startsWith('@vue/')) { continue }
-      const installed = path.join(root, 'ui/node_modules', name, 'package.json')
-      if (!fs.existsSync(installed)) {
+      const installed = packageManifest(root, name)
+      if (installed === undefined) {
         const locked = lockedDependency(name, files)
         if (!locked) { blockers.push(`uninstalled-package:${name}`); continue }
         npmDependencies[name] = locked.version

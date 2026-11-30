@@ -55,6 +55,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
+import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import {
   GRM_DB,
   type Db,
@@ -319,7 +320,7 @@ export class RoleReadService {
    *
    * **没有 `ORDER BY`**（`simpleList` 的查询里只有 `where`），行序由数据库决定。
    * 182 实测六个别名逐字节相同（75639 字节，id 升序 `1,2,3,155`），但那恰好也等于
-   * `sort ASC, id ASC` —— 是 `water_treatment` 的物理顺序，不是契约。
+   * `sort ASC, id ASC` —— 是当时真库的物理顺序，不是契约。
    * 不要「顺手」加排序来让它看起来一致。
    */
   async findSimpleList(
@@ -657,14 +658,8 @@ function withTenant(
  */
 const UNLIMITED_PAGE_SIZES: ReadonlySet<number> = new Set([-1, 0, NO_LIMIT])
 
-/** `optionalTrim()?.let`：`null`、空串、全空白都是「没给」。 */
-function trimmedOrNull(value: string | null): string | null {
-  if (value === null) {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed.length === 0 ? null : trimmed
-}
+/** `optionalTrim()?.let`：`null`、空串、全空白都是「没给」（实现见 `@zjarlin/scalar-kit`）。 */
+const trimmedOrNull = trimmedOrNullOf
 
 /**
  * 一行 `system_role` → 响应里的角色对象。

@@ -57,7 +57,7 @@ Vite 6 起配置文件走 ESM，可以直接 `import` 本包；但 **Vite 5 会�
 `exports` 用 `import` / `require` 两个条件分发，宿主不需要额外配置，也不需要锁 vite 版本。
 
 入口一律指向 `dist/`（`main` / `module` / `types` / `exports` 同源），**从仓库直接引用前必须先
-`pnpm build`**。
+`bun run build`**。
 
 ### `dist/` 被 git 跟踪，因此有两条纪律
 
@@ -68,11 +68,11 @@ prepare 构建，所以产物必须在仓库里就有。
 
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm build` | 重建 `dist/`（ESM + `.d.ts` + CJS + `dist/cjs/package.json`） |
-| `pnpm check:dist` | 在临时目录重建一次，与仓库 `dist/` **逐字节**比对；不一致就失败并提示提交 |
+| `bun run build` | 重建 `dist/`（ESM + `.d.ts` + CJS + `dist/cjs/package.json`） |
+| `bun run check:dist` | 在临时目录重建一次，与仓库 `dist/` **逐字节**比对；不一致就失败并提示提交 |
 
-- **改了 `frontend/` 就必须 `pnpm build` 并一并提交 `dist/`**，否则宿主构建拿到的是新旧混杂的产物。
-  `pnpm check:dist` 就是这条的机器判定，已接进 `studio` 的 `pnpm check`。
+- **改了 `frontend/` 就必须 `bun run build` 并一并提交 `dist/`**，否则宿主构建拿到的是新旧混杂的产物。
+  `bun run check:dist` 就是这条的机器判定，已接进 `studio` 的 `bun run check`。
 - `dist/cjs/package.json`（`{"type":"commonjs"}`）不是手写的：`build.mjs` 产出它。缺了它
   **不会报错** —— Node 会把 `dist/cjs/*.js` 当 ESM 解析，`require()` 得到**空对象**，
   Vite 5 的 CJS 配置加载器拿到的 `sourceLocatorPlugin` 就是 `undefined`，源码标记被静默跳过。
@@ -187,7 +187,7 @@ vscode://vscode-remote/ssh-remote+okm182/opt/.../App.vue:12:3       # 同上
 
 ```
 vscode://zjarlin.zj-opener/open?root=/Users/me/proj&file=ui/src/App.vue&line=12&column=3
-vscode://zjarlin.zj-opener/open?root=/opt/.../water-treatment&file=ui/src/App.vue&line=12&column=3&remote=okm182
+vscode://zjarlin.zj-opener/open?root=/opt/.../<repo>&file=ui/src/App.vue&line=12&column=3&remote=okm182
 ```
 
 语义：**永远是当前这台电脑的 VS Code 打开**。两条配置不是「两台机器」，而是同一份仓库的
@@ -201,7 +201,7 @@ createSourcePicker({
     {
       label: '远程开发项目路径（okm182）',
       base: 'vscode://zjarlin.zj-opener/open',
-      root: '/opt/.../water-treatment',
+      root: '/opt/.../<repo>',
       remote: 'okm182'
     }
   ]
@@ -232,12 +232,12 @@ createSourcePicker({
 ## 开发
 
 ```bash
-pnpm install
-pnpm typecheck      # tsc --noEmit
-pnpm build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
-pnpm check:dist     # 改了 frontend 却没重建 dist 时失败（CI 用同一条）
+bun install
+bun run typecheck      # tsc --noEmit
+bun run build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
+bun run check:dist     # 改了 frontend 却没重建 dist 时失败（CI 用同一条）
 node --test frontend/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
-npm pack            # 检查发布内容：dist + frontend + README/LICENSE
+bun pm pack --dry-run   # 检查发布内容：dist + frontend + README/LICENSE
 ```
 
 ## 发布

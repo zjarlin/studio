@@ -1,12 +1,15 @@
 // 工作台分栏浏览的数据模型（纯函数）。
 //
-// 三个根（画面 / 图元 / 接口）共用同一套「目录树 + 条目归属」结构：
+// 四个根（画面 / 图元 / 接口 / 模型素材）共用同一套「目录树 + 条目归属」结构：
 // - 目录是用户自己建的，可以任意嵌套，跟着租户布局（layout.explorer）落库；
 // - 条目本身仍以资产库为唯一事实源，目录里只存 `<code>` 引用；资产被删掉时引用自然失效；
 // - 图元的分类是资产自带的元数据，所以分类目录由数据推导，不可改名，也不落库。
 //
 // 这里不出现任何业务名词：根名、空目录提示、未分类名都由调用方传入。
-export const EXPLORER_ROOTS = ['views', 'symbols', 'apis']
+// `models` 不进目录树：模型素材是随包发布的静态文件，不是租户资产，没有「归属」可存。
+// 它仍留在根名单里，是为了让 `shownRoot` 的类型与图标栏共用同一个联合类型；
+// 对应分区始终为空，侧栏在这个根下只显示图标栏。
+export const EXPLORER_ROOTS = ['views', 'symbols', 'apis', 'models']
 const VERSION = 1
 const MAX_NAME = 40
 
@@ -14,8 +17,8 @@ const MAX_NAME = 40
 export function emptyExplorerTree() {
   return {
     version: VERSION,
-    folders: { views: [], symbols: [], apis: [] },
-    placement: { views: {}, symbols: {}, apis: {} }
+    folders: { views: [], symbols: [], apis: [], models: [] },
+    placement: { views: {}, symbols: {}, apis: {}, models: {} }
   }
 }
 
@@ -71,12 +74,14 @@ function cloneTree(tree) {
     folders: {
       views: cloneFolders(tree.folders.views),
       symbols: cloneFolders(tree.folders.symbols),
-      apis: cloneFolders(tree.folders.apis)
+      apis: cloneFolders(tree.folders.apis),
+      models: cloneFolders(tree.folders.models)
     },
     placement: {
       views: { ...tree.placement.views },
       symbols: { ...tree.placement.symbols },
-      apis: { ...tree.placement.apis }
+      apis: { ...tree.placement.apis },
+      models: { ...tree.placement.models }
     }
   }
 }
@@ -245,9 +250,14 @@ export function folderOptions(tree, root, emptyLabel = '') {
 /**
  * 生成分栏节点。
  *
- * `items` 是当前根的条目（`{ code, label, category?, disabled? }`），
+ * `items` 是当前根的条目（`{ code, label, category?, categoryLabel?, group?, groupLabel?, disabled? }`），
  * 已归属某个现存目录的条目出现在该目录里，其余留在根层；
- * 带 `category` 的条目（图元）在根层按分类自动分组，分类名原样作为目录名。
+ * 带 `category` 的条目（图元）在根层按分类自动分组。
+ *
+ * 分类节点的 **id 永远用原始 `category` 键**（`category:treatment`）：它要和「移动到目录」
+ * 之后的筛选、URL、用户习惯逐字对齐，换显示名不能改身份。`categoryLabel` 只改 `label`。
+ * 同一分类里若有 ≥2 个非空 `group`，再插入一层设备族目录（`category:treatment/basin`）。
+ * 分不分、按什么顺序，全由调用方决定（本文件里的标签与顺序都来自条目自己，不查词典）。
  */
 export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel = '' }) {
   const folders = tree?.folders?.[root] ?? []
@@ -267,7 +277,13 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     id: `${root}:${item.code}`,
     label: item.label,
     ...(item.disabled ? { disabled: true } : {}),
-    data: { root, kind: item.kind ?? 'item', code: item.code, category: item.category ?? '' }
+    data: {
+      root,
+      kind: item.kind ?? 'item',
+      code: item.code,
+      category: item.category ?? '',
+      group: item.group ?? ''
+    }
   })
   const folderNode = (folder) => ({
     id: `folder:${folder.id}`,
@@ -278,6 +294,7 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
   })
   const nodes = folders.map(folderNode)
   if (root === 'symbols') {
+    // 按分类归堆；顺序就是条目顺序（调用方已按词典排好），本函数不再排序。
     const groups = new Map()
     for (const item of loose) {
       const key = text(item.category) || uncategorizedLabel
@@ -286,18 +303,48 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     }
     for (const [name, group] of groups) {
       // 分类目录不落库：它是资产的元数据，改名要在图元编辑器里改。
-      nodes.push({
+      const categoryNode = {
         id: `category:${name}`,
-        label: name,
+        label: text(group[0]?.categoryLabel) || name,
         expandable: true,
         data: { root, kind: 'category', category: name },
         children: group.map(leaf)
-      })
+      }
+      const families = subfamiliesOf(group)
+      // 没有设备族的条目（分类里那几条没声明 equipmentType 的）直接挂在分类下，
+      // 不能因为分了子族就被漏掉。
+      const ungrouped = group.filter((item) => !text(item.group))
+      // 只有一个设备族的分类不插中间层：「阀门 › 阀门」是噪音，不是信息。
+      if (families.length > 1) {
+        categoryNode.children = [
+          ...families.map((family) => ({
+            id: `category:${name}/${family.key}`,
+            label: family.label,
+            expandable: true,
+            data: { root, kind: 'category', category: name, group: family.key },
+            children: family.items.map(leaf)
+          })),
+          ...ungrouped.map(leaf)
+        ]
+      }
+      nodes.push(categoryNode)
     }
   } else {
     nodes.push(...loose.map(leaf))
   }
   return nodes
+}
+
+/** 分类里的设备族：只收非空 `group`，顺序按条目出现顺序（调用方已排好）。 */
+function subfamiliesOf(items) {
+  const families = new Map()
+  for (const item of items) {
+    const key = text(item.group)
+    if (!key) continue
+    if (!families.has(key)) families.set(key, { key, label: text(item.groupLabel) || key, items: [] })
+    families.get(key).items.push(item)
+  }
+  return [...families.values()]
 }
 
 function flattenFolders(folders) {

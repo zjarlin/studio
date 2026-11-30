@@ -67,11 +67,11 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 在包含 Studio 子模块的宿主仓库 `ui` 执行：
 
 ```bash
-corepack pnpm test:industrial-graphics
-corepack pnpm typecheck:industrial-graphics
-corepack pnpm typecheck
-corepack pnpm build
-corepack pnpm build:official
+bun run test:industrial-graphics
+bun run typecheck:industrial-graphics
+bun run typecheck
+bun run build
+bun run build:official
 ```
 
 纯函数测试也可从 Studio 根执行 `node --test studio/packages/biz/scada-kernel/tests/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
@@ -167,7 +167,7 @@ corepack pnpm build:official
 
 `decoration.color` 只接受六位十六进制色。它覆盖符号调色板的 `accent/accentDim` 或形状填充，保留原填充以便移除恢复；启用时优先于形状填充（含运行态阈值填充）。图片、作者写死的色值和自定义 Vue 组件不自动着色。`enabled:false` 仅关闭背景/边框/阴影外框，颜色与透明度仍作用于本体。SVG 导出与画布共用颜色求值。后端保存校验同样接受该字段并拒绝非法色值。
 
-模型测试：`capabilities.test.mjs`、`decoration.test.mjs`、`motion.test.mjs`。消费宿主的 `ui/scripts/composable-properties/` 挂载真实编辑器，`verify-composable-properties.mjs` 验证真实输入、撤销、重载、主题/尺寸与区域像素；在构建机 `ui/` 执行 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run verify:composable-properties`。
+模型测试：`capabilities.test.mjs`、`decoration.test.mjs`、`motion.test.mjs`。消费宿主的 `ui/scripts/composable-properties/` 挂载真实编辑器，`verify-composable-properties.mjs` 验证真实输入、撤销、重载、主题/尺寸与区域像素；在构建机 `ui/` 执行 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run verify:composable-properties`。
 
 ## 图元编辑器（`symbol-editor/`）
 
@@ -220,7 +220,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 - HTTP 统一走 `scada-host/frontend/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。
 
-验证（Studio 根）：`node --test packages/biz/scada-symbols/frontend/graphics/symbol-editor/*.test.mjs`；浏览器行为测试在 `ui` 根执行 `npm run test:symbol-library:browser`（真实挂载本目录 SFC，夹具写入证据到 `ui/artifacts/symbol-library/`）。
+验证（Studio 根）：`node --test packages/biz/scada-symbols/frontend/graphics/symbol-editor/*.test.mjs`；浏览器行为测试在 `ui` 根执行 `bun run test:symbol-library:browser`（真实挂载本目录 SFC，夹具写入证据到 `ui/artifacts/symbol-library/`）。
 
 ## 页面对话、CAD 与 3D
 

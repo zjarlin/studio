@@ -17,6 +17,7 @@
  * 两个方言交给 service 的必须是同一形状（由 `jsonValueOf()` 收敛），
  * 让驱动自动解会让「`"1"` 与 `1` 谁是数字」变成方言差异。
  */
+import { boolOf as boolOfOf, textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
@@ -586,16 +587,11 @@ function objectOf(value: unknown): Record<string, unknown> {
  * 只写 `Boolean(value)` 会把字符串 `'false'` 判成真 —— 而 PG 的驱动在某些
  * 配置下就是给字符串。
  */
-function boolOf(value: unknown): boolean {
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'number') return value !== 0
-  if (typeof value === 'string') return value === '1' || value.toLowerCase() === 'true'
-  return false
-}
+/** 布尔：`boolean` / `0`-`1` / `'1'` / `'true'`（口径见 `@zjarlin/scalar-kit` 的 `boolOf`）。 */
+const boolOf = boolOfOf
 
-function textOf(value: unknown): string {
-  return value === null || value === undefined ? '' : String(value)
-}
+/** 非空文本列：`null` 兜底成空串（口径见 `@zjarlin/scalar-kit` 的 `textOf`）。 */
+const textOf = textOfOf
 
 /** `BIGINT` → number。只用于 `sampledAt` / `lastRunAt` / `alarmLimit` 这三个非编号列。 */
 function numberOf(value: unknown): number {

@@ -73,6 +73,13 @@ export {
   type CompiletimePluginType,
   type ResolvedCompiletimePluginManifest,
 } from './compiletime-plugin.ts'
+// 前后端**同构的启动那一段**：建根 + 装桥、排序 + 复核 + 逐个 `apply()`。
+// 两个宿主以前各写一份，漂移的症状（前端调了 `shouldApply()`、后端没调）没有报错。
+export {
+  applyCompiletimePlugins,
+  createCompiletimeContext,
+  type CompiletimeContextOptions,
+} from './bootstrap.ts'
 export type { ServiceToken, Token } from './tokens.ts'
 export { Container, ContainerModule } from './container.ts'
 export type { BindOptions } from './bridge.ts'

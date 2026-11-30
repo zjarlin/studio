@@ -31,7 +31,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 
-import { buildGraph, DEFAULT_ROOTS } from './graph.mjs'
+import { buildGraph, defaultRoots } from './graph.mjs'
 import {
   directoryCohesion,
   graphDistance,
@@ -41,13 +41,14 @@ import {
   structuralDistance
 } from './metrics.mjs'
 import { DEFAULT_RULES, applyRules } from './rules.mjs'
+import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 /**
  * @param {string} appRoot
  * @param {{ roots?: string[], rules?: object }} [options]
  */
 export function checkCohesion(appRoot, options = {}) {
-  const graph = buildGraph(appRoot, { roots: options.roots ?? DEFAULT_ROOTS })
+  const graph = buildGraph(appRoot, { roots: options.roots ?? defaultRoots(appRoot) })
   const rules = { ...DEFAULT_RULES, ...(options.rules ?? {}) }
   const problems = applyRules(graph, rules, { directoryCohesion, graphDistance, structuralDistance })
   return { graph, problems, rules }
@@ -60,11 +61,11 @@ const here = dirname(fileURLToPath(import.meta.url))
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // 位置参数是仓库根；`--json` / `--report` 是开关，不能当成路径吃掉。
   const positional = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
-  const appRoot = resolve(positional[0] ?? resolve(here, '../../..'))
+  const appRoot = resolve(positional[0] ?? hostRootFrom(import.meta.url))
   const json = process.argv.includes('--json')
   const report = process.argv.includes('--report')
-  if (!existsSync(join(appRoot, 'studio', 'packages'))) {
-    console.error(`[cohesion-check] 不是应用仓库根（缺少 studio/packages）：${appRoot}`)
+  if (!existsSync(join(appRoot, studioRel(appRoot, 'packages')))) {
+    console.error(`[cohesion-check] 不是应用仓库根（缺少 studio/packages 或 packages）：${appRoot}`)
     process.exit(2)
   }
   const { graph, problems } = checkCohesion(appRoot)

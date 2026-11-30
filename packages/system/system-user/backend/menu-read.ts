@@ -56,6 +56,7 @@
  * 键集到 `visible` 为止），所以不能套用 {@link MenuView}。
  */
 
+import { dateTimeText as dateTimeTextOf } from '@zjarlin/date-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 import {
   GRM_DB,
@@ -761,20 +762,18 @@ function optionalParentId(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
 }
 
-/** 时间列在 pg 上是 `Date`、在 sql.js 上是 TEXT，统一成 `yyyy-MM-dd HH:mm:ss`。 */
+/**
+ * 时间列在 pg 上是 `Date`、在 sql.js 上是 TEXT，统一成 `yyyy-MM-dd HH:mm:ss`；
+ * 「没值」按本文件的形状约定落成空串（`allScalarFields()` 里这两列是 `NOT NULL`，
+ * 空串只会在夹具缺列时出现）。
+ *
+ * **走 `@zjarlin/date-kit` 的 `dateTimeText`**（本地 getter）。这里原先手写了一份
+ * 用 `getUTCFullYear()` / `getUTCHours()` 的私有实现：`pg` 把
+ * `timestamp without time zone` 按**本地**时区解析成 `Date`，再用 UTC getter 取回来
+ * 就整体偏了一个时区偏移量（东八区偏 8 小时），于是 `createTime` / `updateTime`
+ * 与同端点的其它时间列（`@zjarlin/date-kit` 口径）互相矛盾。共用一份后，
+ * 「墙钟还是 UTC」这件事只剩一个答案。
+ */
 function dateTimeText(value: unknown): string {
-  if (value === null || value === undefined) {
-    return ''
-  }
-  if (value instanceof Date) {
-    const pad = (part: number): string => String(part).padStart(2, '0')
-    return (
-      `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}` +
-      ` ${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}`
-    )
-  }
-  const text = String(value)
-  // sql.js 的 TEXT 可能带毫秒；Kotlin 侧是 `yyyy-MM-dd HH:mm:ss`，截到秒。
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
-  return match === null ? text : `${match[1]} ${match[2]}`
+  return dateTimeTextOf(value) ?? ''
 }

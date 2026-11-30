@@ -17,9 +17,4 @@
  * 182 实测（`/system/tenant/create` 与 `/system/post/create` 同一结论）：
  * 响应里的 `createTime` 与 `updateTime` 逐字相等、形如 `2026-11-22 13:33:09`。
  */
-export function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-    + ` ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}
+export { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'

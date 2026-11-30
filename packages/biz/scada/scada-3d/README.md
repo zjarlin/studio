@@ -21,6 +21,7 @@
 | `frontend/views/scada/text-to-3d/Text3dWorkbench.vue` `SceneViewport.vue` | 基础几何工作台与视口（撤销 20 步、本地草稿、GLB 导出） |
 | `frontend/views/scada/text-to-3d/generation.ts` | 智能体传输：`/agent/definitions/{code}`、`/agent/structured-output`、`/agent/settings`、`/agent/models` |
 | `frontend/graphics/three-bridge/bridge.mjs` | `drawingToIndustrial(drawing, catalog, options)`：2D 图元 → 工业 DSL，含默认设备族映射与尺寸覆盖 |
+| `frontend/graphics/model-library/` | GLB 素材预览：`GLTFLoader` 载入 `@zjarlin/scada-resource` 的实体模型，只读看点/材质/包围盒；图元工坊「模型素材」页签的正文（[README](frontend/graphics/model-library/README.md)） |
 | `frontend/views/scada/text-to-3d/messages.ts` | 本包中英文词条 |
 
 ## 页面
@@ -52,6 +53,7 @@
 | `@zjarlin/scada-kernel` | `peerDependencies` | 工业场景 DSL 校验、设备族表、场景类型 |
 | `@zjarlin/scada-host` | `peerDependencies` | `canvasRequest` 与身份，智能体接口统一经此 |
 | `three` | `peerDependencies`，`0.186.1` | 唯一使用 Three.js 的包；几何通过 `disposeScene` 释放 |
+| `@zjarlin/scada-resource` | `peerDependencies` | GLB 素材与 `specs/targets.json`；按 `?url` 与 `?raw` 取用，不复制名单 |
 | `vue` `vue-i18n` | `peerDependencies` | 页面、工作台与词条 |
 
 方向：**只能依赖 `scada-kernel` 与 `scada-host`**。本包不依赖 `scada-editor`；编辑器与 `scada-agent`
@@ -65,11 +67,13 @@
 - 不做任意网格生成：输出是参数化几何，不是扩散模型产出的任意网格。
 - 不做扩散/文生图：只调用宿主的结构化输出接口。
 - 不引第二个 Three 实例：`buildScene(THREE, document)` 显式接收宿主 Three，禁止包内自建副本。
+- 不做素材编辑：模型素材库只读。素材由 `tools/blender` 程序化生成，改形状改那份脚本，
+  不在浏览器里改网格并回写。
 
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 node --test studio/packages/biz/scada-3d/tests/bridge.test.mjs \
            studio/packages/biz/scada-3d/tests/compile.test.mjs
 ```
@@ -79,7 +83,7 @@ node --test studio/packages/biz/scada-3d/tests/bridge.test.mjs \
 两条命令在本机直接可跑，其余验证在 182 TeamCity 的消费仓库执行：
 
 ```bash
-cd ui && npm run typecheck && npm test
+cd ui && bun run typecheck && bun run test
 ```
 
 浏览器验证由 `ui/scripts/verify-web.mjs`（画布与 AI 挂件）与页面手工路径覆盖。

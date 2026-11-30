@@ -6,7 +6,17 @@
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head']
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/
+/**
+ * 一次导入的条数上限。
+ *
+ * 500 是**导入**的保护：一份粘贴错的文件（比如把整个 Swagger Hub 导出丢进来）不该
+ * 在浏览器里跑几千次 `PUT /resource`。后端同步（`openapi-sync.mjs`）要放宽它 ——
+ * 那边的文档由本应用的路由表生成（当前 570 条 operation），而「建几条」由配额与
+ * 用户在同步对话框里的勾选决定，不由这个数决定。
+ */
 const MAX_OPERATIONS = 500
+/** 放宽后的硬顶：再大就不是「一份文档」而是「一份目录」了。 */
+const MAX_OPERATIONS_LIMIT = 5000
 
 export class OpenApiError extends Error {
   constructor(message) {
@@ -152,7 +162,15 @@ function parameters(document, pathItem, operation) {
  * - 请求体只写 OpenAPI 里给出的 example，不编造字段。
  */
 export function openApiOperations(document, options = {}) {
-  const baseUrl = openApiBaseUrl(document, options.baseUrl)
+  // `pathsOnly`：文档里的 `servers[0].url` 是**宿主**的部署前缀（`/admin-api`），
+  // 而宿主接口资产存的是「前缀之后」的路径 —— 前缀由宿主请求客户端的 baseURL 补。
+  // 用它而不是 `baseUrl: ''`：后者在 `openApiBaseUrl` 里与「没传」同义，会回落
+  // 到 `servers[0]`，于是每条 URL 都多一段 `/admin-api`（症状是运维在资产里看到
+  // 一个前端从来不这么写的地址，而请求仍然能通）。
+  const baseUrl = options.pathsOnly === true ? '' : openApiBaseUrl(document, options.baseUrl)
+  const maxOperations = Number.isInteger(options.maxOperations) && options.maxOperations > 0
+    ? Math.min(options.maxOperations, MAX_OPERATIONS_LIMIT)
+    : MAX_OPERATIONS
   const taken = new Set()
   const result = []
   for (const [path, pathItem] of Object.entries(document.paths ?? {})) {
@@ -160,8 +178,8 @@ export function openApiOperations(document, options = {}) {
     for (const method of METHODS) {
       const operation = pathItem[method]
       if (!operation || typeof operation !== 'object') continue
-      if (result.length >= MAX_OPERATIONS) {
-        throw new OpenApiError(`一次最多导入 ${MAX_OPERATIONS} 个接口`)
+      if (result.length >= maxOperations) {
+        throw new OpenApiError(`一次最多导入 ${maxOperations} 个接口`)
       }
       const upper = method.toUpperCase()
       const { headers, query } = parameters(document, pathItem, operation)

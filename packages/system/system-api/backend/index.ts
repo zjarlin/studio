@@ -3,8 +3,13 @@ export type { LegacyAppOptions } from './legacy-app.ts'
 export { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 export { requireLegacyPrincipal } from './legacy-principal.ts'
 export { currentTimestamp } from './legacy-clock.ts'
-export { crudRouteSpecs, SIMPLE_LIST_ALIASES } from './legacy-routes.ts'
-export type { CrudOperation, LegacyExcelSpec } from './legacy-routes.ts'
+export {
+  crudDetailOf,
+  crudRouteSpecs,
+  excelDetailOf,
+  SIMPLE_LIST_ALIASES,
+} from './legacy-routes.ts'
+export type { CrudOperation, LegacyCrudMetadata, LegacyExcelSpec, LegacyRouteDetail } from './legacy-routes.ts'
 export { LegacyIdGenerator, legacyBodyId, legacyIdGenerator } from './legacy-ids.ts'
 export {
   LEGACY_BODY_SHAPE_ERROR,
@@ -73,6 +78,7 @@ export {
   entityFilters,
   entityScalarPredicate,
   invalidParameter,
+  jsonArrayLiteral,
   likeClause,
   localDateOf,
   localDateOfArray,

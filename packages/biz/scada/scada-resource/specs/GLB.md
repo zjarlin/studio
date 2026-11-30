@@ -1,6 +1,6 @@
 # GLB 设备模型生成规范
 
-用 `three`（0.186.1，在 `/home/zjarlin/projects/water-treatment/ui/node_modules/three`）写 Node 脚本，
+用 `three`（0.186.1，在 `<repo>/ui/node_modules/three`）写 Node 脚本，
 程序化拼装几何，再用 `GLTFExporter` 导出二进制 `.glb`。
 
 ## 落盘位置

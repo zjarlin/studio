@@ -31,13 +31,14 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | `frontend/workspace/ProjectWorkspace.vue` | 工作台容器：集合导航（画面/图元/接口）、编辑与运行切换、全屏、URL 同步、右键菜单；工具条含「设为驾驶舱」 |
 | `frontend/workspace/screen-preset.mjs` | 新建画面的初始图纸预设（空白 / 16:9 驾驶舱 / 9:16 竖屏）与「工作台画面 → 驾驶舱」的纯规则，有本机用例 |
 | `frontend/workspace/useProjectWorkspace.ts` | 工作台状态机：工具（`views`/`drawing`/`workshop`/`variables`/`functions`/`devices`/`flows`/`run-link`）、选中、保存、脏标记、深链接 |
-| `frontend/workspace/DeviceWorkspace.vue` | 设备页：`live` / `history` / `query` / `operations` 四页签，含查询向导 |
+| `frontend/workspace/DeviceWorkspace.vue` | 设备页：`live` / `history` / `query` / `operations` 四页签，含查询向导；发布 WoT 模型对话框的标识只读回显（键由服务端按文档 `title` 派生） |
 | `frontend/workspace/ViewMatrix.vue` `WorkspaceExplorer.vue` `WorkshopPanel.vue` | 画面矩阵（SVG 缩略图）、目录树浏览器、图元/接口工坊面板 |
 | `frontend/workspace/RuntimeControls.vue` `RuntimeEntryPanel.vue` `useRuntimeFullscreen.ts` | 独立运行态的退出/全屏、运行入口面板、浏览器全屏（只在用户手势内申请） |
 | `frontend/workspace/WorkspaceContextMenu.vue` `context-menu.ts` | 右键菜单展示与键盘导航（命令由调用方解释） |
 | `frontend/workspace/explorer-tree.mjs` | 目录树纯模型：三个根共用「目录 + 条目归属」，目录跟租户 `layout.explorer` 落库 |
 | `frontend/workspace/query-sync.mjs` | URL 同步纯函数：该写哪些参数、是否真的变了（空值不落 URL） |
-| `frontend/workspace/tool-route.mjs` | 旧工具深链接映射：`dashboards→drawing`、`symbols/apis→workshop` |
+| `frontend/workspace/tool-route.mjs` | 旧工具深链接映射：`dashboards→drawing`、`symbols/apis/models→workshop` |
+| `frontend/workspace/model-key.mjs` | 物模型标识只读回显：`modelKeyOfDocument` / `modelTitleOfDocument`，与后端 `modelKeyOfTitle` 同一套规则 |
 | `frontend/workspace/drawing-preview.mjs` | 画面缩略图：与画布共用目录与 SVG 导出器，只读静态内容，不启运行态 |
 | `frontend/workspace/screen-navigation.mjs` | `openDrawingScreen`：按 key 找到画面并切到运行态，找不到即回调 |
 | `frontend/workspace/runtime-presentation.mjs` | 独立运行态 URL 契约：`mode=run` + `standalone=1` 可分享 |
@@ -99,13 +100,14 @@ createCanvasModule({
 
 ## 工作台与运行态
 
-- 工作台顶部在「画面 / 图元工坊 / 接口库」三个集合间切换，各自是卡片矩阵；再次点击当前集合返回矩阵。
+- 工作台顶部在「画面 / 图元工坊 / 接口库 / 模型素材」四个集合间切换，各自是卡片矩阵；再次点击当前集合返回矩阵。
+  「模型素材」读的是素材包里的 GLB（只读），没有租户目录树——切到它时侧栏只留图标栏。
   编辑画面时左侧不再有第二套画面树，新建、搜索、回收站与画面管理动作集中在矩阵页。
 - 左侧双栏导航（图标栏 + Finder 分栏）**进入画面就折起**：`tool=drawing` 时只留图标栏，
   画布吃掉原来被 clamp 到 240–460px 的那一列；回到集合页自动展开。图标栏顶部常驻折叠按钮，
   展开/收起同一个位置，收起状态下点图标栏也会先展开再切根；深链接直接进画布同样从收起态开始。
 - 旧深链接继续可用：`?tool=drawing|flows|workshop|variables|functions|devices|run-link`、
-  `?view=`、`?workshopTab=symbols|apis`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
+  `?view=`、`?workshopTab=symbols|apis|models`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
 - **失效的 `?view=` 只降级、不锁死整页**：画面清单按租户隔离，切换租户（或画面被删、链接来自别的租户）后
   URL 里的旧 id 必然查不到。这种情形退回本租户默认画面、摘掉死参数、页内给一条可关闭的提示；
   早先的实现直接 `throw`，异常被 `performChange` 写成 `operationError`，编辑区整块变成红色错误页，
@@ -128,12 +130,14 @@ createCanvasModule({
 | `@zjarlin/scada-editor` | `peerDependencies` | 画布与 `IndustrialLibrary`（工作台编辑区） |
 | `@zjarlin/scada-runtime` | `peerDependencies` | 运行态画面与发布页 |
 | `@zjarlin/scada-symbols` | `peerDependencies` | 图元工坊与图库 |
+| `@zjarlin/scada-3d` | `peerDependencies` | 「模型素材」页签；按需动态载入，不进首屏 |
 | `@zjarlin/scada-flow` | `peerDependencies` | 流程工具页 |
 | `@zjarlin/scada-host` | `peerDependencies` | 注入的 request/identity、资产端点、发布页 API、词条（本包引用最多） |
 | `@zjarlin/scada-kernel` | `peerDependencies` | 缩略图导出、场景类型、流程内核 |
 | `@zjarlin/scada-widgets` | `peerDependencies` | 图元清单与页面控件 |
 | `@zjarlin/canvas-kernel` | `peerDependencies` | 画布底座与插件契约 |
 | `@zjarlin/ui-kit` `@zjarlin/icon-rail` `@zjarlin/finder` | `peerDependencies` | 卡片矩阵、内容容器、图标导轨、列浏览器、权限判定 |
+| `@zjarlin/ui-foundation` | `peerDependencies` | `value/name-identifier`：物模型键的派生规则（与后端同源） |
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产 |
 | `vue` `vue-router` `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 界面、路由、控件与图标 |
 | `@zjarlin/cordis-ext` | `peerDependencies` | `useService` 取服务、`@Single`/`@inject` 装配默认实现 |
@@ -146,7 +150,13 @@ createCanvasModule({
 
 - 不做画布实现：不存在第二套 `DrawingCanvas`；编辑用 `scada-editor`，运行用 `scada-runtime`。
 - 不做图元编译：模板/HTML/SVG/源码包编译在 `scada-kernel` + `scada-symbols`。
-- 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`。
+- 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`；「模型素材」页签只是把它的
+  `graphics/model-library/ModelLibrary.vue` 挂进来，装配壳不 import `three`。
+- 不为只读页签付首屏代价：`defineAsyncComponent` 之外还加了一层「首次访问才挂载」
+  （`WorkshopPanel` 的 `modelsVisited`）。两层各管一件事——前者拆 chunk，后者保证
+  打开工坊但只看图元时，连那个 chunk 都不请求；挂载之后改用 `v-show` 保留筛选与选中，
+  所以别把它改成 `v-if`。这条由 `bun run test:workshop-models:browser` 的
+  第一条/最后一条断言守着。
 - 不做设备/流程引擎：设备页只调接口，流程执行在服务端。
 - 不做请求注入实现：端点集中在 `shared/api.ts` 的四个服务实现里，页面只 `useService(token)`；
   页面里既没有 URL 常量也没有 `request.xxx` 调用。传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。
@@ -155,31 +165,51 @@ createCanvasModule({
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
-node --test studio/packages/biz/scada-ui/tests/explorer-tree.test.mjs \
-           studio/packages/biz/scada-ui/tests/query-sync.test.mjs \
-           studio/packages/biz/scada-ui/tests/tool-route.test.mjs
+cd <repo>
+node --test studio/packages/biz/scada/scada-ui/tests/explorer-tree.test.mjs \
+           studio/packages/biz/scada/scada-ui/tests/query-sync.test.mjs \
+           studio/packages/biz/scada/scada-ui/tests/tool-route.test.mjs
 ```
 
-本机最近一次实测：三个文件合计 `# tests 24 / pass 24 / fail 0`。
+本机最近一次实测（2026-11-28）：三个文件合计 `# tests 27 / pass 27 / fail 0`。
+（路径曾经漏掉 `biz/scada/` 这一层，照抄会得到 `Could not find …`。）
 
-`drawing-preview.test.mjs` 本机报 `Cannot find package '@scada-kernel/graphics'`（本机未安装 `studio` 依赖的
-别名软链，不是用例失败），须在 182 TeamCity 执行。构建、类型检查与浏览器验证同样只在构建机跑：
+`drawing-preview.test.mjs` 直接 `node --test` 会报 `Cannot find package '@canvas-kernel/catalog'`：
+它 import 的是源码别名，裸 `node` 不认别名。这不是用例失败，用宿主自带的别名运行器即可：
 
 ```bash
-cd ui && npm run typecheck && npm test && npm run build
+cd ui
+node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-ui/tests/drawing-preview.test.mjs'
+# 4 pass（2026-11-28 本机实测）
+```
+
+构建、类型检查与浏览器验证在构建机跑：
+
+```bash
+cd ui && bun run typecheck && bun run test && bun run build
 # 页面包/菜单结构
-npm run verify:page-catalog
+bun run verify:page-catalog
 ```
 
 结构门禁是纯 Node 脚本，本机可直接跑（不需要装依赖）：
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd <repo>
 node studio/scripts/feature-package-check/cli.mjs
 node docs/tools/check-feature-docs.mjs
 ```
 
-本机最近一次实测：功能包门禁通过（25 个页面包，包清单契约 / 半成品包 / 依赖声明 / 平行目录 /
-跨切片引用 / 悬空引用 / 页面锚点与目录登记 全部为 0）；本包 4 个测试文件 2026-11-21 本地实测
-`# tests 28 / pass 28 / fail 0`。生产打包与浏览器验证在 182 TeamCity 执行。
+本包全部用例走宿主的别名运行器：
+
+```bash
+cd ui
+node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-ui/tests/*.test.mjs'
+```
+
+本机最近一次实测（2026-11-28）：功能包门禁通过（26 个页面包，包清单契约 / 半成品包 / 依赖声明 /
+平行目录 / 跨切片引用 / 悬空引用 / 页面锚点与目录登记 全部为 0）；本包 5 个测试文件
+`# tests 35 / pass 35 / fail 0`。
+
+「模型素材」页签的两套浏览器验收在 `scada-3d/frontend/graphics/model-library/README.md`：
+`test:model-library:browser` 验组件本身，`test:workshop-models:browser` 验它接进本包的
+`WorkshopPanel` 之后的行为（首屏不下载、切回来状态还在）。

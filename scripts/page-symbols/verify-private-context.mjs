@@ -10,9 +10,10 @@ import {
   privateContextImportBlocked,
   buildEnvironmentTransform
 } from './private-context.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const dom = require('@vue/compiler-dom')

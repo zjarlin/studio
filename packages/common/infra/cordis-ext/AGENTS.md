@@ -32,6 +32,7 @@
 - `useService(token, options?)`：主动取一个服务；缺省必选，`{ optional: true }` 表示可选。后端从 `@zjarlin/cordis-ext` / `@zjarlin/cordis-ext/resolver` 使用，Vue 从 `@zjarlin/cordis-ext/frontend/vue` 使用；后端不依赖 Vue。
 - `useAll(token)`：主动取全部服务；后端返回数组，Vue 返回响应式 `ComputedRef`。它对应容器的多实现读取，不表示 provider 注册。
 - `apply`：各半边的 Cordis 插件入口，使用 `await root.plugin(InversifyBackend)` / `await root.plugin(InversifyUi)` 装载。
+- `createCompiletimeContext(bridge, { baseUrl? })` / `applyCompiletimePlugins(root, plugins?)`：**前后端同构的启动面**，住在 `backend/bootstrap.ts`，两半边入口各转出同一对函数（用例断言它们是同一个函数对象）。前者建根 + 装桥，后者 = `resolveCompiletimePluginOrder()` + `shouldApply()` 复核 + 逐个 `apply()`，返回已应用清单。宿主只剩「传哪一半桥 + 组合根输入」；**不要**在宿主重写这段循环，也不要绕过 `shouldApply()`（症状是「声明了条件却照样装」，不报错）。`baseUrl` 必须由宿主传（后端 `import.meta.url`），浏览器省略。
 - `useAll(token)`：取一个贡献点的**全部**实现，`ComputedRef<readonly T[]>`，已按 `order` 升序、引用稳定、随容器绑定变化重算并自带退订。页面不要自己 `subscribe + shallowRef`，也不要有第二个「贡献注册表」对象。
 - `createVueDiPlugin(resolver)`：把唯一的通用解析器接入 Vue；`vueAppPlugin` / `createVuePlugin` / `createVueEffectPlugin` / `vueMountPlugin`：把 Vue 应用的创建、`app.use()`、初始化清理和挂载接入 Cordis Fiber；取服务只有 `useService(token)` 一个入口：缺省必选（未装配立即抛错），`{ optional: true }` 表示可选能力，`{ reactive: true }` 返回随容器装卸重算的 `ComputedRef`。组件不使用 Vue `inject`。每个应用绑定自己的解析器，布局用 `bindScopedService` 绑定局部值；嵌入的独立容器使用 `useResolverScope`。
 
@@ -62,7 +63,7 @@
 ```bash
 cd studio/packages/common/infra/cordis-ext
 bun x tsc --noEmit -p tsconfig.json
-bun test tests      # 3 个文件全绿
+bun test tests      # 7 个文件全绿（59 条）
 ```
 
 `inversify@8.3.0` 对同一 token 的重复绑定是**后者覆盖前者**，不报「Ambiguous bindings」；

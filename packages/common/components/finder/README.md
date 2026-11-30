@@ -122,7 +122,7 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 node --test studio/packages/common/components/finder/tests/columns.test.mjs
 ```
 
-组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && npm run typecheck && npm run build`。
+组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && bun run typecheck && bun run build`。
 
 ## 形态
 

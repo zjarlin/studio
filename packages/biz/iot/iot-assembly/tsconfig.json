@@ -1,12 +1,24 @@
 {
-  // 本包**后端半边**的类型检查（`backend/{controller,service,model,entities}.ts` 与
-  // `shared/index.ts`）。三处刻意排除，与 `system-post` / `scada-asset` 同一处置：
+  // 本包**后端半边**的类型检查（`backend/{controller,service,model,entities}.ts`、
+  // `backend/tests/**` 与 `shared/index.ts`）。两处刻意排除，与 `system-post` /
+  // `scada-asset` 同一处置：
   //
   // - `backend/runtime/**` / `backend/worker.ts`：依赖
   //   `plc4x-ts`（`node:net`、串口）与 `mqtt-ts`，属独立 worker 进程与浏览器
   //   适配器半边，由宿主 `ui` 的 `vue-tsc` 与 worker 自己的用例覆盖。
   // - `shared/api.ts`：前端 API 默认实现（`exports['./di']`），它从容器取传输层，
   //   需要 `@zjarlin/http` 与 `ui-kit` 的类型环境。
+  //
+  // ## 为什么 `backend/tests/**` **要**纳入
+  //
+  // 这组用例是本次 ts-grm 改造的验收面：它们建真表、插真行、调真服务。类型检查
+  // 不覆盖它们的代价实测过 —— 一个 `InstanceType<(await initSqlJs)['Database']>`
+  // 这样的**语法错**在文件里躺了整整一轮，`bun test` 只在「解析」阶段把它当运行期
+  // 错误报出来，`tsc` 一声不出（因为文件根本不在 program 里）。
+  //
+  // 测试替身（`OperationDb` / `RetentionDb` 那类 `Pick<Db, …>`）也正需要这一层：
+  // `transaction()` 的回调参数是 `OrmSession` 而不是替身自己，签名偏一格时
+  // 只有 `tsc` 会说话 —— 运行期 `as OperationDb` 一句断言就盖过去了。
   //
   // 装饰器两个开关的必要性不对称（`system-post` 有同一份实测）：
   // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是参数装饰器，不开报 TS1206。
@@ -35,7 +47,6 @@
   "exclude": [
     "node_modules",
     "backend/worker.ts",
-    "backend/runtime/**",
-    "backend/tests/**"
+    "backend/runtime/**"
   ]
 }

@@ -34,8 +34,24 @@ function booleanColumn(field: string, headerName: string, width = 72): ColDef {
   }
 }
 
+/**
+ * 标识列：**只读**。
+ *
+ * 标识由「名称」自动派生（中文转拼音），且一旦写进数据库就不可更改 —— 点位、告警规则、
+ * 组态绑定全都按这个字符串对齐，允许手工改会把既有绑定全部挂空。`valueFormatter`
+ * 负责在「新增了行但名称还没填」时给出占位文案，而不是留一片空白让用户以为列坏了。
+ */
+const keyColumn = (width: number): ColDef => ({
+  field: 'key',
+  headerName: '标识（按名称生成）',
+  minWidth: width,
+  editable: false,
+  headerTooltip: '由「名称」自动转拼音生成；已保存的标识不可修改',
+  valueFormatter: (params) => (params.value ? params.value : '（填写名称后自动生成）')
+})
+
 export const propertyColumns: ColDef[] = [
-  { field: 'key', headerName: '标识', minWidth: 150 },
+  keyColumn(150),
   { field: 'title', headerName: '名称', minWidth: 130 },
   selectColumn('type', '类型', typeOptions),
   { field: 'unit', headerName: '单位', width: 100, minWidth: 90, flex: 0 },
@@ -78,7 +94,7 @@ export const propertyColumns: ColDef[] = [
 ]
 
 export const actionColumns: ColDef[] = [
-  { field: 'key', headerName: '标识', minWidth: 170 },
+  keyColumn(170),
   { field: 'title', headerName: '名称', minWidth: 140 },
   { field: 'description', headerName: '说明', minWidth: 160 },
   {
@@ -98,7 +114,7 @@ export const actionColumns: ColDef[] = [
 ]
 
 export const eventColumns: ColDef[] = [
-  { field: 'key', headerName: '标识', minWidth: 170 },
+  keyColumn(170),
   { field: 'title', headerName: '名称', minWidth: 140 },
   { field: 'description', headerName: '说明', minWidth: 160 },
   {

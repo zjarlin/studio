@@ -39,6 +39,7 @@ import { containsPattern } from './like.ts'
  * | `contains` | `queryFields` 的 `like`（`ilike(value, ANYWHERE)`）、`buildCondition` 的字符串标量 | 大小写不敏感的 `%v%` |
  * | `oneOf` | 「按一批主键再查一次」（关联对象、边表目标行） | `in (…)` |
  * | `notEquals` | `@LogicalDeleted("1")` 的 `deleted <> 1` | `<>` |
+ * | `isNull` | `base_node_relation.graph_id is null`（「默认图」的边，Kotlin `where(graphId.isNull())`） | `is null` |
  * | `anyContains` | 「一个关键字同时搜三列」（`dict-data/page` 的 `keyword`） | `or(ilike, ilike, ilike)` |
  * | `gte` / `lte` | 角色的 `createTime` 区间（`RolePageQuery.createTimeStart/End`） | `>=` / `<=` |
  *
@@ -63,6 +64,29 @@ export type FieldFilter =
     readonly kind: 'contains'
     readonly property: string
     readonly value: string
+  }
+  | {
+    /**
+     * `is null`：**这一列没有值**。
+     *
+     * 唯一的使用者是 `base_node_relation.graph_id`：Kotlin `PersistentGraphOperations`
+     * 的 `queryRelations()` 里写死
+     *
+     * ```kotlin
+     * if (query.graphId == null) where(table.get<Long>("graphId").isNull())
+     * else where(table.get<Long>("graphId") eq query.graphId)
+     * ```
+     *
+     * 也就是「不指定 `graphId` 时只认默认图（`graph_id IS NULL`）的边」——
+     * 少了这一位，带 `graph_id` 的其它图的边会混进分类树，症状是树上多出几条
+     * 现实中不存在的父子关系（而不是报错）。
+     *
+     * 为什么不做成 `equals: null`：`equals` 的渲染是 `column = $1`，而
+     * `= NULL` 在两种方言上恒为 `NULL`（不是 `true`），命中 0 行 —— 静默空结果。
+     * 那是本仓反复踩的那类「不报错但给错数据」，所以判据单开一支。
+     */
+    readonly kind: 'isNull'
+    readonly property: string
   }
   | {
     /**
@@ -198,7 +222,7 @@ interface TableLike {
  * | `ilike` | `contains` / `anyContains`（配 `EXACT`） |
  * | `in` | `oneOf` |
  * | `gte` / `lte` | `gte` / `lte`（角色 `page` 的时间区间） |
- * | `isNull` / `isNotNull` | `oneOf` 的空数组分支（恒假） |
+ * | `isNull` / `isNotNull` | `oneOf` 的空数组分支（恒假）、`isNull` 判据 |
  */
 interface FilterableColumn {
   eq(value: unknown): unknown
@@ -263,6 +287,11 @@ export function renderFilter(table: TableLike, filter: FieldFilter, context?: Re
   }
   if (filter.kind === 'notEquals') {
     return column.ne(filter.value) as Predicate
+  }
+  if (filter.kind === 'isNull') {
+    // `is null` 是**一元**谓词：只取列、不带值。用 `isNull()` 而不是 `eq(null)`，
+    // 理由见 `FieldFilter.isNull` 的注释（`= NULL` 恒为 NULL，静默空结果）。
+    return column.isNull()
   }
   if (filter.kind === 'gte') {
     return column.gte(filter.value) as Predicate

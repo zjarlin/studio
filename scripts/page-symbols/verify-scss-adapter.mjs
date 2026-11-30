@@ -3,8 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { preprocessSourceStyles } from './scss-adapter.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 const root = path.resolve(process.argv[2])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const sass = require('sass'), vue = require('@vue/compiler-sfc')
 const convert = content => preprocessSourceStyles({ entry: 'Main.vue', files: [{ path: 'Main.vue', content }] }, { sass, vue })
 for (const file of ['studio/packages/biz/demo-screen/frontend/views/demo/screen/DemoScreen.vue', 'studio/packages/common/ui-kit/frontend/components/descriptions/src/Descriptions.vue']) {

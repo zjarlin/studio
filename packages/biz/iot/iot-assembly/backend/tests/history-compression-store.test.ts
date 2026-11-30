@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
+import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
 
@@ -69,22 +70,29 @@ function memoryDb(): { db: OperationDb; raw: Database } {
   raw.run(`INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (1, 11, 7, 'DEVICE', 0)`)
   raw.run(`INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '5', 1)`)
 
+  // `OperationDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`）；`query()`
+  // 回的是 `DbQueryResult`（只有 `rowCount`，没有垫片的 `affected` 别名）。
   const db: OperationDb = {
-    dialect: 'sqlite',
+    dialect: () => 'sqlite',
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       const statement = raw.query(text)
       if (/^\s*select/i.test(text)) {
         const rows = statement.all(...(params as never[])) as R[]
-        return { rows, rowCount: rows.length, affected: rows.length }
+        return { rows, rowCount: rows.length }
       }
       const result = statement.run(...(params as never[]))
-      return { rows: [] as R[], rowCount: result.changes, affected: result.changes }
+      return { rows: [] as R[], rowCount: result.changes }
     },
-    transaction: async <R>(work: (session: OperationDb) => Promise<R>) => {
-      const session: OperationDb = {
-        dialect: 'sqlite',
+    transaction: async <R>(work: (session: OrmSession) => Promise<R>) => {
+      // 回调收到的是 `OrmSession`（`Db['transaction']` 的签名），比本用例用到的多一个
+      // `sql`。采集写侧全程只走 `session.query()`，碰 `sql` 就是本用例漏了一条断言，
+      // 所以这里给它一个**抛异常**的 getter 而不是 `null` —— 假装有会让漏掉的
+      // 语句在真库上才炸。
+      const session: OrmSession = {
         query: db.query,
-        transaction: async <T>(inner: (s: OperationDb) => Promise<T>) => inner(session),
+        get sql(): never {
+          throw new Error('本用例不碰 ts-grm 客户端：采集写侧只走 session.query()')
+        },
       }
       raw.run('BEGIN')
       try {

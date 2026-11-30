@@ -21,6 +21,7 @@ import {
     type ShapeKind
 } from '@scada-kernel/graphics/scene.mjs'
 import { defaultSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
+import { categoryLabel as dictionaryCategoryLabel } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
 import { findSymbol, validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
@@ -762,7 +763,10 @@ function symbolLabel(code: string) {
 }
 
 function categoryLabel(value: string) {
-    return te('categories.' + value) ? t('categories.' + value) : value
+    // 本包的 local 词条优先（带 en），其余分类键交给 kernel 的同一份词典：
+    // `page` / `fbd` / 中文键（库里那条 `页面`）在调色板与图元工坊里必须同名。
+    if (te('categories.' + value)) return t('categories.' + value)
+    return dictionaryCategoryLabel(value)
 }
 
 function drag(event: DragEvent, code: string) {

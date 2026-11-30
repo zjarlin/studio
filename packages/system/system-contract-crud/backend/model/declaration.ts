@@ -1,0 +1,748 @@
+/**
+ * **静态声明**：契约里那几个「关联目标表」与两张中间表的列集合，加上它们的
+ * 读侧归一口径。
+ *
+ * ## 为什么本包要自己声明一遍表，而不是 import 别处的实体
+ *
+ * 18 个契约模型的关联目标只有八张表（`iot_device` / `iot_thing_model` /
+ * `system_users` / `system_mail_account` / `system_mail_template` /
+ * `iot_push_recipient` / `iot_scene_rule` / `iot_device_category`），它们**已经**
+ * 在 `@zjarlin/iot-device-ui` 与 `@zjarlin/entity-model` 里声明过了。但那两份
+ * 声明属于各自的功能包，本包去 import 会造出两条不该有的依赖：
+ *
+ * | 不 import 的理由 | 具体后果 |
+ * | --- | --- |
+ * | `biz` 不许被 `system` 依赖 | 本仓的分层是 `system → biz` 单向，反过来就是环 |
+ * | 列集合会漂移 | 那两份声明服务各自的读侧，缺列是常态（`iot_device` 里没有 `product_id`）；关联投影要的正是「这一列在不在」 |
+ * | 名字会撞 | `defineEntity` 撞名会静默覆盖（`model()` 的同名会抛），而静态实体是按进程级 `ALL_MODEL_MAP` 登记的 |
+ *
+ * 所以这里写的是**只读投影用的最小列集合**，而且每张表的列名都是对着
+ * `information_schema` 抄的（不是按属性名推的）—— 这一层不追求「建出完整模型」，
+ * 追求的是「关联对象长什么样」。
+ *
+ * ## 两层结构
+ *
+ * ```
+ * associationDescriptors()   → 登记进 grm-db 的 ModelDescriptor[]（描述符名带 ContractView 前缀）
+ * <target>ViewOf(row, …)     → 库里一行 → 响应里的嵌套对象（键序 + 有值才出）
+ * ```
+ *
+ * 两者分开是因为**读侧键序与列序无关**：JVM 的 `ResponseFetcher` 按 DTO 的字段
+ * 声明序输出，而列序由迁移给。实测 `iotFaultAlarm` 的 `device` 对象里
+ * `updater` / `creator` **有列但没有键** —— 光有列集合推不出这个。
+ */
+
+import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/grm-db/backend'
+import type { TableColumn } from '../service/contract-schema.ts'
+import { columnNameOf } from './contract-spec.ts'
+
+/** 一列的声明：`bigint` / `varchar` / `integer` / `boolean` / `double precision`。 */
+type ColumnKind = DescriptorColumn['type']
+
+/**
+ * `属性名 → 列类型` 的小 DSL。
+ *
+ * 列名一律由 {@link columnNameOf} 推（驼峰转蛇形）。这 8 张关联目标表逐列对过
+ * 真库，**没有例外**（例外只出现在 `SystemConfig.key → config_key` 那种「属性名
+ * 本身是关键字」的场合，这一批里没有）。所以省掉一份手抄列名，也就省掉了
+ * 「属性名改了、列名忘了改」这种只在真库上炸的漂移。
+ *
+ * 时间列声明成 `varchar`：描述符没有时间类型（见 `contract-catalog.ts` 的
+ * `descriptorTypeOf`），`varchar` 让两种方言都交回原文，读侧再格式化。
+ */
+function columnsOf(
+  spec: Readonly<Record<string, ColumnKind | readonly [ColumnKind, 'nullable'] | readonly [ColumnKind, 'primary']>>,
+): Readonly<Record<string, DescriptorColumn>> {
+  const columns: Record<string, DescriptorColumn> = {}
+  for (const [property, value] of Object.entries(spec)) {
+    const kind: ColumnKind = Array.isArray(value) ? value[0] : value
+    const mark = Array.isArray(value) ? value[1] : undefined
+    columns[property] = {
+      type: kind,
+      name: columnNameOf(property),
+      ...(mark === 'nullable' ? { nullable: true } : {}),
+      ...(mark === 'primary' ? { primary: true } : {}),
+    }
+  }
+  return columns
+}
+
+/** 关联目标表的描述符名。**带 `ContractView` 前缀**：与静态实体（若同名）并存不覆盖。 */
+export const ASSOCIATION_MODELS = {
+  iotDevice: 'ContractViewIotDevice',
+  iotDeviceCategory: 'ContractViewIotDeviceCategory',
+  iotThingModel: 'ContractViewIotThingModel',
+  systemUser: 'ContractViewSystemUser',
+  mailAccount: 'ContractViewMailAccount',
+  mailTemplate: 'ContractViewMailTemplate',
+  iotPushRecipient: 'ContractViewIotPushRecipient',
+  iotSceneRule: 'ContractViewIotSceneRule',
+  /** 设备 ↔ 分类（复合主键，只读）。 */
+  deviceCategoryMapping: 'ContractViewDeviceCategoryMapping',
+  /** 告警配置 ↔ 场景规则（复合主键，读 + 写）。 */
+  alertConfigSceneRule: 'ContractViewAlertConfigSceneRule',
+  /** 告警配置 ↔ 推送对象（复合主键，读 + 写）。 */
+  alertConfigPushRecipient: 'ContractViewAlertConfigPushRecipient',
+} as const
+
+/**
+ * 关联目标表的**读侧列集合**（投影清单）。
+ *
+ * 只有出现在这里的列才会被 `db.selects()` 选出来 —— 少一列的症状是响应里整键
+ * 缺席（而不是报错），所以清单按实测的响应键逐条给。
+ *
+ * 与 DTO 的差别（刻意的）：
+ *
+ * - `iot_device` **不选** `updater` / `creator`：实测 `device-event` 的 `device`
+ *   对象里从来没有这两个键，尽管库里两列都有值；
+ * - `iot_device` **不选** `deleted` / `productId`：`product_id` 在 PG 上全是 NULL
+ *   （真实边在视图 `iot_device_product_link` 里），`deleted` 不进响应；
+ * - `system_users` **选** `password`：实测 `processor` 对象里**有**它（JVM 没做脱敏），
+ *   照抄而不是「顺手修掉」—— 改了就是前端契约变更，得单独一轮。
+ */
+export const ASSOCIATION_PROPERTIES: Readonly<Record<string, readonly string[]>> = {
+  [ASSOCIATION_MODELS.iotDevice]: [
+    'id', 'name', 'namespace', 'nodeType', 'createTime', 'updateTime', 'status', 'tenantId',
+    'activeTime', 'address', 'deviceKey', 'deviceStatus', 'image', 'industryType', 'installDate',
+    'keepaliveTime', 'latitude', 'longitude', 'offlineTime', 'onlineTime', 'ratedCurrent',
+    'rulePlanId', 'serialNumber', 'topologyLimitCurrent', 'videoUrl', 'config', 'displayConfig',
+  ],
+  [ASSOCIATION_MODELS.iotDeviceCategory]: ['id', 'name', 'namespace', 'nodeType'],
+  [ASSOCIATION_MODELS.iotThingModel]: [
+    'id', 'createTime', 'updateTime', 'accessMode', 'dataType', 'description', 'identifier',
+    'name', 'type', 'unit', 'protocolSpec', 'eventSpec', 'serviceSpec', 'propertySpec',
+  ],
+  [ASSOCIATION_MODELS.systemUser]: [
+    'id', 'createTime', 'updateTime', 'nickname', 'password', 'sex', 'status', 'tenantId',
+    'userType', 'username',
+  ],
+  [ASSOCIATION_MODELS.mailAccount]: [
+    'id', 'createTime', 'updateTime', 'host', 'mail', 'port', 'sslEnable', 'starttlsEnable',
+    'username',
+  ],
+  [ASSOCIATION_MODELS.mailTemplate]: [
+    'id', 'createTime', 'updateTime', 'code', 'content', 'name', 'nickname', 'remark', 'status',
+    'title', 'params', 'accountId',
+  ],
+  [ASSOCIATION_MODELS.iotPushRecipient]: [
+    'id', 'createTime', 'updateTime', 'tenantId', 'status', 'name', 'email', 'mobile',
+  ],
+  [ASSOCIATION_MODELS.iotSceneRule]: [
+    'id', 'createTime', 'updateTime', 'tenantId', 'status', 'name', 'triggers', 'actions',
+  ],
+  [ASSOCIATION_MODELS.deviceCategoryMapping]: ['deviceId', 'categoryId'],
+  [ASSOCIATION_MODELS.alertConfigSceneRule]: ['alertConfigId', 'sceneRuleId'],
+  [ASSOCIATION_MODELS.alertConfigPushRecipient]: ['alertConfigId', 'pushRecipientId'],
+}
+
+/**
+ * 关联目标表 → 它按哪一列做**逻辑删除过滤**（`deleted`）、按哪一列做租户过滤。
+ *
+ * ## 为什么关联也要过滤
+ *
+ * 实测（`/tmp` 的探针，见 `docs/features/ts-backend-migration/migration-ledger.md`）：
+ *
+ * | 表 | 边 | `/get` 回什么 |
+ * | --- | --- | --- |
+ * | `iot_alert_config_scene_rule` | 3 条（存在 / `deleted=1` / `tenant=3000`） | 只回**存在**那条 |
+ * | `iot_alert_config_push_recipient` | 4 条（存在 / 同租户 / 别的租户 / `deleted=1`） | 只回**存在 + 同租户** |
+ *
+ * 也就是说关联走的是**完整可见性**（逻辑删 + 租户），不是「按外键直取」。
+ * 少了这一层，`/get` 会把别的租户的接收人一起返回 —— 那是一条越权读。
+ *
+ * `null` = 这张表没有那一列（`iot_device_category` 两列都没有，`system_users`
+ * 没有 `deleted`）。**不按列名推**：多一条 `deleted <> 1` 会让「手工插入的
+ * `deleted=2` 行」在 TS 上被藏起来、在 JVM 上可见。
+ */
+export const ASSOCIATION_SCOPE: Readonly<Record<string, {
+  readonly deleted: string | null
+  readonly tenant: string | null
+}>> = {
+  [ASSOCIATION_MODELS.iotDevice]: { deleted: 'deleted', tenant: 'tenantId' },
+  [ASSOCIATION_MODELS.iotDeviceCategory]: { deleted: null, tenant: null },
+  [ASSOCIATION_MODELS.iotThingModel]: { deleted: 'deleted', tenant: null },
+  [ASSOCIATION_MODELS.systemUser]: { deleted: null, tenant: 'tenantId' },
+  [ASSOCIATION_MODELS.mailAccount]: { deleted: null, tenant: null },
+  [ASSOCIATION_MODELS.mailTemplate]: { deleted: null, tenant: null },
+  [ASSOCIATION_MODELS.iotPushRecipient]: { deleted: 'deleted', tenant: 'tenantId' },
+  [ASSOCIATION_MODELS.iotSceneRule]: { deleted: 'deleted', tenant: 'tenantId' },
+  [ASSOCIATION_MODELS.deviceCategoryMapping]: { deleted: null, tenant: null },
+  [ASSOCIATION_MODELS.alertConfigSceneRule]: { deleted: null, tenant: null },
+  [ASSOCIATION_MODELS.alertConfigPushRecipient]: { deleted: null, tenant: null },
+}
+
+/**
+ * 关联目标表的静态描述符（纯数据，登记进 `grm-db`）。
+ *
+ * 十一个都**不建模型**：它们要么是复合主键（两张中间表 + 设备分类映射），要么
+ * 与本包的主表一样走「按描述符读」（`db.selects()`）。登记描述符而不是建模型，
+ * 还有一个直接好处：`db.selects()` / `db.inserts()` / `db.deletes()` 那族端口
+ * 只读描述符，于是「运行期才知道表名」这件事在这里根本不构成阻塞。
+ */
+export function associationDescriptors(): readonly ModelDescriptor[] {
+  return [
+    {
+      name: ASSOCIATION_MODELS.iotDevice,
+      tableName: 'iot_device',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        name: ['varchar', 'nullable'],
+        namespace: ['varchar', 'nullable'],
+        nodeType: 'varchar',
+        status: 'integer',
+        tenantId: ['bigint', 'nullable'],
+        activeTime: ['varchar', 'nullable'],
+        address: ['varchar', 'nullable'],
+        deviceKey: ['varchar', 'nullable'],
+        deviceStatus: ['varchar', 'nullable'],
+        image: ['varchar', 'nullable'],
+        industryType: ['varchar', 'nullable'],
+        installDate: ['varchar', 'nullable'],
+        keepaliveTime: ['integer', 'nullable'],
+        latitude: ['double precision', 'nullable'],
+        longitude: ['double precision', 'nullable'],
+        offlineTime: ['varchar', 'nullable'],
+        onlineTime: ['varchar', 'nullable'],
+        ratedCurrent: ['double precision', 'nullable'],
+        rulePlanId: ['bigint', 'nullable'],
+        serialNumber: ['varchar', 'nullable'],
+        topologyLimitCurrent: ['double precision', 'nullable'],
+        videoUrl: ['varchar', 'nullable'],
+        config: ['varchar', 'nullable'],
+        displayConfig: ['varchar', 'nullable'],
+        // 逻辑删除列在**描述符里必须有**：关联过滤要用它拼条件，而 `selects()` 的
+        // 条件只能写描述符声明过的属性（未声明的属性是显式拒绝，不是「当没给」）。
+        deleted: 'integer',
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.iotDeviceCategory,
+      tableName: 'iot_device_category',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        name: ['varchar', 'nullable'],
+        namespace: 'varchar',
+        nodeType: 'varchar',
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.iotThingModel,
+      tableName: 'iot_thing_model',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        deleted: 'integer',
+        accessMode: ['varchar', 'nullable'],
+        dataType: ['varchar', 'nullable'],
+        description: ['varchar', 'nullable'],
+        identifier: 'varchar',
+        name: ['varchar', 'nullable'],
+        type: 'varchar',
+        unit: ['varchar', 'nullable'],
+        protocolSpec: ['varchar', 'nullable'],
+        eventSpec: ['varchar', 'nullable'],
+        serviceSpec: ['varchar', 'nullable'],
+        propertySpec: ['varchar', 'nullable'],
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.systemUser,
+      tableName: 'system_users',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        nickname: ['varchar', 'nullable'],
+        password: ['varchar', 'nullable'],
+        sex: ['varchar', 'nullable'],
+        status: 'integer',
+        tenantId: ['bigint', 'nullable'],
+        userType: 'integer',
+        username: 'varchar',
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.mailAccount,
+      tableName: 'system_mail_account',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        host: 'varchar',
+        mail: 'varchar',
+        port: 'integer',
+        sslEnable: ['boolean', 'nullable'],
+        starttlsEnable: ['boolean', 'nullable'],
+        username: ['varchar', 'nullable'],
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.mailTemplate,
+      tableName: 'system_mail_template',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        code: 'varchar',
+        content: 'varchar',
+        name: 'varchar',
+        nickname: ['varchar', 'nullable'],
+        remark: ['varchar', 'nullable'],
+        status: 'integer',
+        title: 'varchar',
+        params: ['varchar', 'nullable'],
+        accountId: ['bigint', 'nullable'],
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.iotPushRecipient,
+      tableName: 'iot_push_recipient',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        tenantId: ['bigint', 'nullable'],
+        deleted: 'integer',
+        status: 'integer',
+        name: 'varchar',
+        email: ['varchar', 'nullable'],
+        mobile: ['varchar', 'nullable'],
+      }),
+    },
+    {
+      name: ASSOCIATION_MODELS.iotSceneRule,
+      tableName: 'iot_scene_rule',
+      columns: columnsOf({
+        id: ['bigint', 'primary'],
+        createTime: 'varchar',
+        updateTime: ['varchar', 'nullable'],
+        tenantId: ['bigint', 'nullable'],
+        deleted: 'integer',
+        status: 'integer',
+        name: 'varchar',
+        triggers: 'varchar',
+        actions: 'varchar',
+      }),
+    },
+    // 三张复合主键表：只读 + （两张告警关联表）写。属性名刻意与库列名同形
+    // （`deviceId → device_id`），于是 `columnNameOf` 就能给出正确列名。
+    {
+      name: ASSOCIATION_MODELS.deviceCategoryMapping,
+      tableName: 'device_category_mapping',
+      columns: {
+        deviceId: { type: 'bigint', name: 'device_id' },
+        // 这一列的列名**推不出来**（`categoryId → category_id` 是错的），所以显式写。
+        categoryId: { type: 'bigint', name: 'iot_device_category_do_id' },
+      },
+    },
+    {
+      name: ASSOCIATION_MODELS.alertConfigSceneRule,
+      tableName: 'iot_alert_config_scene_rule',
+      columns: {
+        alertConfigId: { type: 'bigint', name: 'alert_config_id' },
+        sceneRuleId: { type: 'bigint', name: 'scene_rule_id' },
+      },
+    },
+    {
+      name: ASSOCIATION_MODELS.alertConfigPushRecipient,
+      tableName: 'iot_alert_config_push_recipient',
+      columns: {
+        alertConfigId: { type: 'bigint', name: 'alert_config_id' },
+        pushRecipientId: { type: 'bigint', name: 'push_recipient_id' },
+      },
+    },
+  ]
+}
+
+// ------------------------------------------------------------------ 归一：库行 → 嵌套对象
+
+/** 一行库值（属性名 → 值）。 */
+type Row = Readonly<Record<string, unknown>>
+
+/** `null` / `undefined` → 键缺席；有值 → 十进制文本（保留空串）。 */
+function text(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  return String(value)
+}
+
+/** 数字（`numeric` 交字符串、`double precision` 交 number，两种都收）。 */
+function numberOf(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined
+  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/** 整数（`int` 列）。 */
+function intOf(value: unknown): number | undefined {
+  const parsed = numberOf(value)
+  return parsed === undefined ? undefined : Math.trunc(parsed)
+}
+
+/** PostgreSQL 给布尔、sql.js 给 0/1；`null` → 键缺席。 */
+function boolOf(value: unknown): boolean | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  if (value === 't' || value === 'true' || value === '1') return true
+  if (value === 'f' || value === 'false' || value === '0') return false
+  return undefined
+}
+
+/** 时间列 → `yyyy-MM-dd HH:mm:ss`（本地墙钟，截到秒）。 */
+function dateTimeOf(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return undefined
+    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+    return `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+  }
+  const raw = String(value).trim()
+  if (raw.length === 0) return undefined
+  // 已经是 `yyyy-MM-dd HH:mm:ss[.fff]`：截掉小数（契约格式不带小数）。
+  const flat = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(raw)
+  if (flat !== null) return `${flat[1]} ${flat[2]}`
+  return raw
+}
+
+/** `date` 列 → `yyyy-MM-dd`（不换算儒略历：关联对象里没有历史日期）。 */
+function dateOf(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return undefined
+    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+    return `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+  }
+  const raw = String(value).trim()
+  if (raw.length === 0) return undefined
+  return raw.slice(0, 10)
+}
+
+/**
+ * JSON 列 → 结构化值。`null` / 空串 / `"null"` / 解析失败 → `undefined`（键缺席）。
+ *
+ * 与主表的 `structuredOf()` 有一处**刻意不同**：那里解析失败回原值（`config` 是
+ * `text` 列，原文就是它该交出去的东西），这里回 `undefined`。因为这张表上的
+ * JSON 列在两种方言里都是 `jsonb` / `TEXT` 二选一，解析失败只可能是脏数据，
+ * 而脏数据在嵌套对象里会变成 `"{\"a\":1"` 这种半个 JSON 字符串 —— 不如整键缺席。
+ */
+function jsonOf(value: unknown): unknown {
+  if (value === null || value === undefined) return undefined
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  if (trimmed.length === 0 || trimmed === 'null') return undefined
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    return undefined
+  }
+}
+
+/** `undefined` → 不产生键（映射类型，避免十几个展开点撞 TS2590）。 */
+function present<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+  return value === undefined ? {} : ({ [key]: value } as { [P in K]: V })
+}
+
+/**
+ * `config` 归一（`IotDeviceConfig` DTO）。
+ *
+ * 只留 `modbus` / `s7`，未知键丢；两个子对象**键恒在**（缺席 = `null`），
+ * 子字段的数值一律转**字符串**（`502` → `"502"`）。与 JVM 的 DTO 逐字一致 ——
+ * 这一条在 `iot-device` 包里已经实现过一份，这里照抄而**不 import**（见文件头）。
+ */
+function deviceConfigOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  const parsed = jsonOf(value)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  const source = parsed as Row
+  const child = (name: string): Row | undefined => {
+    const item = source[name]
+    return item !== null && typeof item === 'object' && !Array.isArray(item) ? item as Row : undefined
+  }
+  const modbus = child('modbus')
+  const s7 = child('s7')
+  return {
+    modbus: modbus === undefined ? null : {
+      host: text(modbus.host) ?? null,
+      port: text(modbus.port),
+      unitId: text(modbus.unitId),
+      baseAddress: text(modbus.baseAddress),
+    },
+    s7: s7 === undefined ? null : {
+      ip: text(s7.ip) ?? null,
+      port: text(s7.port),
+      plcType: text(s7.plcType) ?? null,
+    },
+  }
+}
+
+/**
+ * `displayConfig` 归一（`IotDeviceDisplayConfig` DTO）。
+ *
+ * 与 `config` 的两处差别：未知顶层键**保留**（排在两个已知键之后），
+ * 子对象的数值是 **float**（不是字符串）。
+ */
+function deviceDisplayConfigOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  const parsed = jsonOf(value)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  const source = parsed as Row
+  const child = (name: string): Row | undefined => {
+    const item = source[name]
+    return item !== null && typeof item === 'object' && !Array.isArray(item) ? item as Row : undefined
+  }
+  const two = child('twoDimensional')
+  const three = child('threeDimensional')
+  const extra: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(source)) {
+    if (key === 'twoDimensional' || key === 'threeDimensional') continue
+    extra[key] = item
+  }
+  return {
+    twoDimensional: two === undefined ? null : {
+      x: numberOf(two.x) ?? null,
+      y: numberOf(two.y) ?? null,
+      height: numberOf(two.height) ?? null,
+      width: numberOf(two.width) ?? null,
+    },
+    threeDimensional: three === undefined ? null : {
+      x: numberOf(three.x) ?? null,
+      y: numberOf(three.y) ?? null,
+      z: numberOf(three.z) ?? null,
+      angle: numberOf(three.angle) ?? null,
+      moduleName: text(three.moduleName) ?? null,
+    },
+    ...extra,
+  }
+}
+
+/**
+ * `iot_device` 的一行 → 设备嵌套对象（**27 键上限，有值才出**）。
+ *
+ * 键序照抄实测（`/iot/fault-alarm/get` 与 `/iot/device-event/page` 两处互相印证）：
+ * `id, name?, namespace?, nodeType?, createTime?, updateTime?, status?, tenantId?,
+ * activeTime?, address?, deviceKey?, deviceStatus?, image?, industryType?, installDate?,
+ * keepaliveTime?, latitude?, longitude?, offlineTime?, onlineTime?, ratedCurrent?,
+ * rulePlanId?, serialNumber?, topologyLimitCurrent?, videoUrl?, config?, displayConfig?`
+ *
+ * `config` / `displayConfig` 出现在**最后**（归一后的对象），且只在能解析成对象时才出。
+ */
+export function deviceViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('name', text(row.name)),
+    ...present('namespace', text(row.namespace)),
+    ...present('nodeType', text(row.nodeType)),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('status', intOf(row.status)),
+    ...present('tenantId', text(row.tenantId)),
+    ...present('activeTime', dateTimeOf(row.activeTime)),
+    ...present('address', text(row.address)),
+    ...present('deviceKey', text(row.deviceKey)),
+    ...present('deviceStatus', text(row.deviceStatus)),
+    ...present('image', text(row.image)),
+    ...present('industryType', text(row.industryType)),
+    ...present('installDate', dateOf(row.installDate)),
+    ...present('keepaliveTime', intOf(row.keepaliveTime)),
+    ...present('latitude', numberOf(row.latitude)),
+    ...present('longitude', numberOf(row.longitude)),
+    ...present('offlineTime', dateTimeOf(row.offlineTime)),
+    ...present('onlineTime', dateTimeOf(row.onlineTime)),
+    ...present('ratedCurrent', numberOf(row.ratedCurrent)),
+    ...present('rulePlanId', text(row.rulePlanId)),
+    ...present('serialNumber', text(row.serialNumber)),
+    ...present('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+    ...present('videoUrl', text(row.videoUrl)),
+    ...present('config', deviceConfigOf(row.config)),
+    ...present('displayConfig', deviceDisplayConfigOf(row.displayConfig)),
+  }
+}
+
+/**
+ * `fault-alarm` 的 `device` 比别处**多两个键**：`categories` / `categoryIds`。
+ *
+ * 实测（`/iot/fault-alarm/get`）它们排在 `displayConfig` **之后**，而且
+ * **恒在**（没有分类时是 `[]`）—— 与主表行里「null 整键缺席」是两套口径，
+ * 因为它们在 DTO 里被声明成非空集合。
+ */
+export function faultAlarmDeviceViewOf(
+  row: Row,
+  categories: readonly Record<string, unknown>[],
+): Record<string, unknown> {
+  return {
+    ...deviceViewOf(row),
+    categories: [...categories],
+    categoryIds: categories.map((category) => String(category.id)),
+  }
+}
+
+/** `iot_device_category` 的一行 → 分类嵌套对象（4 键，`id` 恒在）。 */
+export function categoryViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('name', text(row.name)),
+    ...present('namespace', text(row.namespace)),
+    ...present('nodeType', text(row.nodeType)),
+  }
+}
+
+/**
+ * `iot_thing_model` 的一行 → 物模型嵌套对象。
+ *
+ * 键序：`id, createTime?, updateTime?, description?, identifier?, name?, type?,
+ * protocolSpec?, eventSpec?, serviceSpec?, propertySpec?`（实测两处：`device-command-log`
+ * 与 `thing-binding`）。
+ *
+ * `protocolSpec` **原样透传**（不解析、不归一）：JVM 那边它是强类型 DTO，写坏 JSON
+ * 会让 `/page` 直接 500。TS 侧透传原文是**有意偏离**（台账已记）—— 复刻一个
+ * 「坏数据让整页 500」的行为没有收益，而前端的读法（按需取 `modbus` / `s7`）
+ * 在两种形状上都成立。
+ */
+export function thingModelViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('accessMode', text(row.accessMode)),
+    ...present('dataType', text(row.dataType)),
+    ...present('description', text(row.description)),
+    ...present('identifier', text(row.identifier)),
+    ...present('name', text(row.name)),
+    ...present('type', text(row.type)),
+    ...present('unit', text(row.unit)),
+    ...present('protocolSpec', jsonOf(row.protocolSpec)),
+    ...present('eventSpec', jsonOf(row.eventSpec)),
+    ...present('serviceSpec', jsonOf(row.serviceSpec)),
+    ...present('propertySpec', jsonOf(row.propertySpec)),
+  }
+}
+
+/**
+ * `system_users` 的一行 → `processor` 嵌套对象。
+ *
+ * 键序：`id, createTime?, updateTime?, nickname?, password?, sex?, status?, tenantId?,
+ * userType?, username?`。**含 `password`**：JVM 没脱敏，照抄（见
+ * {@link ASSOCIATION_PROPERTIES} 的说明）。
+ */
+export function processorViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('nickname', text(row.nickname)),
+    ...present('password', text(row.password)),
+    ...present('sex', text(row.sex)),
+    ...present('status', intOf(row.status)),
+    ...present('tenantId', text(row.tenantId)),
+    ...present('userType', intOf(row.userType)),
+    ...present('username', text(row.username)),
+  }
+}
+
+/** `system_mail_account` 的一行 → 邮件账户嵌套对象（**无 `password`**，实测）。 */
+export function mailAccountViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('host', text(row.host)),
+    ...present('mail', text(row.mail)),
+    ...present('port', intOf(row.port)),
+    ...present('sslEnable', boolOf(row.sslEnable)),
+    ...present('starttlsEnable', boolOf(row.starttlsEnable)),
+    ...present('username', text(row.username)),
+  }
+}
+
+/**
+ * `system_mail_template` 的一行 → 邮件模板嵌套对象。
+ *
+ * 键序：`id, createTime?, updateTime?, code?, content?, name?, nickname?, remark?,
+ * status?, title?, params?, account?, accountId?`。
+ *
+ * `account` 是**二级关联**（`mailLog.template.account` 在契约 `fetchPaths` 里写着
+ * `template.account.*`）：给了 `account` 参数就带上整对象，`accountId` 恒在
+ * （库里那一列非空才出）。
+ */
+export function mailTemplateViewOf(
+  row: Row,
+  account?: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('code', text(row.code)),
+    ...present('content', text(row.content)),
+    ...present('name', text(row.name)),
+    ...present('nickname', text(row.nickname)),
+    ...present('remark', text(row.remark)),
+    ...present('status', intOf(row.status)),
+    ...present('title', text(row.title)),
+    ...present('params', jsonOf(row.params)),
+    // 顺序照抄实测：`account` 对象在 `accountId` 之前（与 `fault-alarm` 里
+    // 「关联对象先、id 视图后」同一条规律）。
+    ...(account === undefined ? {} : { account }),
+    ...present('accountId', text(row.accountId)),
+  }
+}
+
+/** `iot_push_recipient` 的一行 → 推送对象（`alert-config.pushRecipients[]` 的元素）。 */
+export function pushRecipientViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('tenantId', text(row.tenantId)),
+    ...present('status', intOf(row.status)),
+    ...present('name', text(row.name)),
+    ...present('email', text(row.email)),
+    ...present('mobile', text(row.mobile)),
+  }
+}
+
+/** `iot_scene_rule` 的一行 → 场景策略（`alert-config.sceneRules[]` 的元素）。 */
+export function sceneRuleViewOf(row: Row): Record<string, unknown> {
+  return {
+    id: String(row.id),
+    ...present('createTime', dateTimeOf(row.createTime)),
+    ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('tenantId', text(row.tenantId)),
+    ...present('status', intOf(row.status)),
+    ...present('name', text(row.name)),
+    ...present('triggers', jsonOf(row.triggers)),
+    ...present('actions', jsonOf(row.actions)),
+  }
+}
+
+/**
+ * 契约的属性名 → 它是**谁**的 id 视图。
+ *
+ * 判据来自契约本身：`deviceId` 上写着 `referenceTargetModelCode: 'iotDevice'` +
+ * `referencePropertyName: 'device'` —— 于是 `deviceId` 是 `device` 的 id 视图。
+ * 这一条同时解释了读侧键序为什么是「关联对象先、id 视图后」：Jimmer 的
+ * `@IdView` 属性在序列化时排在它的基属性之后、且被 `ResponseFetcher` 统一追加。
+ *
+ * `xxxIds`（`pushRecipientIds` / `sceneRuleIds`）同理：契约里挂在
+ * `referencePropertyName: 'pushRecipients'` 上。
+ */
+export interface IdViewOf {
+  /** id 视图的属性名（`deviceId` / `pushRecipientIds`）。 */
+  readonly name: string
+  /** 它对应的**集合或单值**关联属性名（`device` / `pushRecipients`）。 */
+  readonly of: string
+}
+
+/** 从契约属性清单里挑出全部 id 视图（顺序 = 契约声明序）。 */
+export function idViewsOf(
+  properties: readonly { readonly name: string; readonly referenceProperty: string | null }[],
+): readonly IdViewOf[] {
+  return properties.flatMap((property) => property.referenceProperty === null
+    ? []
+    : [{ name: property.name, of: property.referenceProperty }])
+}
+
+/** 一张表的内省列集合（用例与 `contract-catalog.ts` 共用这个形状）。 */
+export type { TableColumn }

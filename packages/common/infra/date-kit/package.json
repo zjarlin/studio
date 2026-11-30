@@ -1,0 +1,19 @@
+{
+  "name": "@zjarlin/date-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "与领域无关的时间能力：本地墙钟 `yyyy-MM-dd HH:mm:ss` 的格式化与归一、`date` 列的 `yyyy-MM-dd` 归一、墙钟↔epoch 毫秒换算、秒/分钟加减与比较。纯函数、零运行时依赖，不认租户、表、时区配置。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

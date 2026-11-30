@@ -5,7 +5,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 > 这里不写死包的总数：那种数字每次拆分就过期一次，而没有任何门禁会拦住它（真实的页面包数量由
 > `feature-package-check` 自己数，本次实测 26 个）。要数字就读门禁输出，不要读这段散文。
 
-约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit` 与 `common/tree-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
+约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit`、`common/tree-kit`、`common/date-kit` 与 `common/scalar-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -40,6 +40,8 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 | `@zjarlin/tree-kit` | `common/tree-kit` | 与领域无关的树能力（Node/浏览器通用）：平铺列表↔树、遍历、查找、过滤、映射、按 id 摘子树、`el-tree` 默认字段映射；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
+| `@zjarlin/date-kit` | `common/date-kit` | 与领域无关的时间能力：本地墙钟 `yyyy-MM-dd HH:mm:ss` 的格式化与归一、`date` / `time` 列的读侧归一、墙钟↔epoch 毫秒换算、秒/分钟加减与比较；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
+| `@zjarlin/scalar-kit` | `common/scalar-kit` | 与领域无关的标量归一：驱动交回的原始值 → 协议要的形状，三种「没值」口径（写 `null` / 键缺失 / trim 后判空）各自显式命名；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
 | `@zjarlin/ui-foundation` | `common/components/ui-foundation` | 通用 UI 底座：与业务无关、与组件像素无关的纯函数、类型与少量 Vue 辅助（值语义/样式与视觉/时间/文件/控制台/Vue 辅助/通用枚举/Table·Form·Crud 类型），八组各一个 barrel；不产出组件像素 | `./{value,style,time,file,log,vue,enum}`、`./{value,style,time,file,log,vue,enum}/<file>`、`./types` | ✅ | — |
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
 
@@ -105,11 +107,11 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 | **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
-| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
+| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
-「纯后端包」这一行是**结构形态**（没有 `frontend/`、没有 `pages.ts`），不是运行环境：`json-kit` 与 `tree-kit` 的
-`shared/` 都可被 Vue 页面直接 import，只是它们自己不拥有任何组件与页面。
+「纯后端包」这一行是**结构形态**（没有 `frontend/`、没有 `pages.ts`），不是运行环境：`json-kit`、`tree-kit`、
+`date-kit` 与 `scalar-kit` 的 `shared/` 都可被 Vue 页面直接 import，只是它们自己不拥有任何组件与页面。
 
 ### 包根只有半边，**没有 `src/` 这一层**
 
@@ -139,7 +141,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 三条路径必须同时成立，少一条就 `Cannot find module`：
 
-1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "file:../studio/packages/<group>/<name>"`（pnpm workspace 内部用 `workspace:*`）。
+1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "workspace:*"`（根 `package.json` 的 `workspaces` 已经覆盖 `studio/packages/*/*`；历史写法 `file:../studio/packages/...` 会逐文件建链，studio 里新增的文件看不见）。
 2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@studio` 等前缀指到 `studio/packages/*/*/frontend`（纯后端包指 `backend`），让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
 3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
 
@@ -210,8 +212,8 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 ```bash
 # Studio 自身的测试与类型检查（仓库根 studio/）
 cd studio
-pnpm test              # openapi-workbench + permission-meta + cli + feature-package
-pnpm typecheck         # openapi-workbench + permission-meta
+bun run test              # openapi-workbench + permission-meta + cli + feature-package
+bun run typecheck         # openapi-workbench + permission-meta
 
 # 单个包的纯函数测试
 node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs
@@ -219,7 +221,7 @@ node --test packages/biz/scada-kernel/tests/*.test.mjs   # 组态拆包后纯模
 
 # 宿主侧（页面包的真实入口）
 cd ../ui
-npm run typecheck && npm test && npm run build
+bun run typecheck && bun run test && bun run build
 ```
 
 宿主侧的浏览器验收（截图/交互断言）在各包的 `README.md` 里单独给出，例如 `ui/scripts/verify-web.mjs`（page-agent）、`verify-symbol-library.mjs`（图元库）。**纯协议测试不能替代真实浏览器证据。**

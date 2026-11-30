@@ -1,0 +1,91 @@
+/**
+ * 契约驱动 CRUD/runtime RESTful 的装配面。
+ *
+ * ## 与 `@zjarlin/system-runtime-crud` 的分工
+ *
+ * 两个包都能「不写一行代码就提供 CRUD」，但它们服务的是**两种不同的表**：
+ *
+ * | 维度 | `system-runtime-crud`（`/runtime-crud/**`） | 本包（18 个真实基址） |
+ * | --- | --- | --- |
+ * | 表从哪来 | 运行期登记（`runtime_resource` 登记表，用户在建表向导里建） | 迁移里的**静态表**（`iot_protocol` / `system_mail_template` …） |
+ * | 端点形状 | 一套通用端点（`/runtime-crud/:resourceCode/…`），资源码是路径参数 | 每张表**自己的**基址与端点表（`/iot/protocol/page` …），由契约的 `enabledOperations` 决定 |
+ * | 契约从哪来 | 无（列信息即契约） | `lowcode_runtime_contract` 的 `route_config`（`required` / `queryFields` / `defaultOrders` / `excel`） |
+ * | 快照键序 | 按列序 | **逐模型实测**（`contract-rows.ts` 的 `KEY_ORDER`）—— 与 JVM 的 DTO 声明序对齐 |
+ * | 与前端的关系 | 新建的表自己造页面 | 这 18 个模块的页面**已经存在**，它们按旧协议的形状取值 |
+ *
+ * 一句话：`runtime-crud` 给「用户新建的表」用，本包给「迁移里已有的表」用。
+ * 两者的判据不通用 —— 前者的响应形状由列序决定，后者必须与 JVM 逐字节对齐
+ * （键序、`_dictText` 的缺席规则、`modifiedEntity` 的三份键集都不一样）。
+ *
+ * ## 这个出口给谁
+ *
+ * | 消费方 | 用哪几位 |
+ * | --- | --- |
+ * | 宿主组合根（`backend-ts/src/app/host/plugins.ts`） | `loadContractCrudCatalog` + `CONTRACT_CATALOG` + `bindContractCatalog` |
+ * | 本包的用例 | 上面那些 + 两个 Service 类 |
+ * | 别的功能包 | **不该**用（契约驱动的表由本包独占；手写包走自己的 service） |
+ */
+export {
+  bindContractCatalog,
+  CONTRACT_CATALOG,
+  ContractCatalogHolder,
+} from './contract-snapshot.ts'
+export type { ContractCatalogSnapshot } from './contract-snapshot.ts'
+export {
+  CONTRACT_CRUD_DESCRIPTOR_OWNER,
+  loadContractCrudCatalog,
+} from './service/contract-catalog.ts'
+export type { ContractCrudCatalog, ContractCrudCatalogResult } from './service/contract-catalog.ts'
+export { ContractReadService, modelNameOf, ordersOf, projectionOf } from './service/contract-read.ts'
+export type { ContractPage, ContractReadDb } from './service/contract-read.ts'
+export { ContractExcelService, faultAlarmExportRowOf } from './service/contract-excel.ts'
+export type { ContractExcelDb } from './service/contract-excel.ts'
+export { ContractWriteService } from './service/contract-write.ts'
+export type { ContractWriteDb } from './service/contract-write.ts'
+export { conditionsOf, filtersOf, scopeFiltersOf } from './model/contract-conditions.ts'
+export { dictionaryOptionsOf, statusLabels } from './service/dictionary.ts'
+export type { Conditions } from './model/contract-conditions.ts'
+export { contractFiltersOf, filterKindOf } from './model/contract-filters.ts'
+export {
+  CONTRACT_CRUD_MODELS,
+  DICT_TEXT_DICTIONARY,
+  DICT_TEXT_PROPERTIES,
+  HANDLED_ELSEWHERE,
+  EXTRA_ENDPOINTS,
+  TABLE_SCOPE,
+  columnNameOf,
+  endpointsOf,
+  excelEndpointsOf,
+  operationsOf,
+  partialSpecOf,
+  propertiesOf,
+  queryFieldsOf,
+  defaultOrdersOf,
+  specOf,
+  tableNameOf,
+} from './model/contract-spec.ts'
+export type {
+  ContractCrudShape,
+  ContractCrudSpec,
+  ContractEndpoint,
+  ContractEndpointOperation,
+  EndpointMethod,
+  ContractProperty,
+  ContractRoute,
+  DefaultOrder,
+  QueryField,
+} from './model/contract-spec.ts'
+export { KEY_ORDER, cellOf, isIdListProperty, isIdView, keyOrderOf, rowOf, writeKeyOrderOf, writeRowOf } from './model/contract-rows.ts'
+export type { Row } from './model/contract-rows.ts'
+export {
+  ASSOCIATION_MODELS,
+  ASSOCIATION_PROPERTIES,
+  ASSOCIATION_SCOPE,
+  associationDescriptors,
+  idViewsOf,
+} from './model/declaration.ts'
+export type { IdViewOf } from './model/declaration.ts'
+export { tableColumnsOf } from './service/contract-schema.ts'
+export type { TableColumn } from './service/contract-schema.ts'
+export { dictionaryOf, writeDictTextOf } from './service/dictionary.ts'
+export { associationViewsOf } from './service/contract-associations.ts'

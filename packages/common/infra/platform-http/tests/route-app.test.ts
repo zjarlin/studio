@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { t } from "elysia"
 
 import {
+  ApiController,
   defineRouteApp,
   isRawRouteResponse,
   NOT_HANDLED,
@@ -10,6 +11,7 @@ import {
   receiveTextBody,
   requirePrincipalOf,
   ROUTE_BUSINESS_CODE,
+  routeAppsOf,
   type RouteApp,
 } from "../backend/route-app.ts"
 import { isPlatformError, platformError } from "../shared/index.ts"
@@ -662,6 +664,75 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     expect(await call(fileModule(), "/infra/file/plain")).toEqual({ ok: true })
   })
 
+  test("同一 routeKey 下两块控制器：先跑的文本模块不能把字节吃掉", async () => {
+    // 适配器（`system-api` 的 `moduleDispatch`）按最长前缀逐个试同一 `routeKey`
+    // 下的每个模块，没命中就交给下一个 —— 于是**同一个** `Request` 会被 `handle()`
+    // 走两遍，而请求体流只有一条。
+    //
+    // 这一条复刻的是 IoT 的真实形状：`/iot/product` 同时挂着装配工作台（只声明
+    // 子路径、跑不到 `/import`，于是返回 `NOT_HANDLED`）与资产目录（`/import` 声明
+    // `rawBody: true`）。装配那块在装载顺序里先跑，改动之前它会 `request.text()`
+    // 把流读空，随后资产那块 `arrayBuffer()` 得到零字节，**每一次**上传都被判成
+    // `请求体不是合法的 multipart/form-data`。
+    //
+    // 所以断言的不是「第一块读到了什么」，而是**第二块仍然拿到原字节**。
+    const { body, contentType } = multipartBody()
+    const assembly = defineRouteApp("/iot/product", (elysia) =>
+      elysia.get("/assembly/tree", () => []),
+    )
+    const assets = defineRouteApp("/iot/product", (elysia) =>
+      elysia.post("/import", ({ rawBytes }) => ({
+        size: rawBytes === undefined ? -1 : rawBytes.length,
+        head: rawBytes === undefined ? [] : [...rawBytes.slice(0, 4)],
+      }), { detail: { rawBody: true, anonymous: true } }),
+    )
+    // 与适配器同一条路径：一条 `Request` 交给两个模块，第一条回 NOT_HANDLED 后
+    // 原样传下去（不重建请求 —— 重建就没有「流已被读过」这件事可测了）。
+    const request = new Request("http://localhost/admin-api/iot/product/import", {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body,
+    })
+    const query = new URLSearchParams()
+    expect(await assembly.handle({ request, path: "/iot/product/import", query, context: {} }))
+      .toBe(NOT_HANDLED)
+    expect(await assets.handle({ request, path: "/iot/product/import", query, context: {} }))
+      .toEqual({ size: body.length, head: [0x2d, 0x2d, 0x2d, 0x2d] })
+  })
+
+  test("文本通道与 `request.text()` 逐字符等价（BOM 与非 UTF-8 字节）", async () => {
+    // 修复「一次读取、两条通道共用」之后，文本不再来自 `request.text()`，而是由
+    // 同一份字节 `TextDecoder("utf-8")` 解出。这条用例钉住两者**逐字符等价**：
+    // BOM 被吃掉、非法序列替换成 U+FFFD、合法多字节序列原样保留。
+    // 不等价的症状很具体 —— `receiveTextBody()` 的「请求体缺失 / 格式非法」会对
+    // 同一个请求改变判据（`fatal: true` 会抛错、`ignoreBOM: true` 会让带 BOM 的
+    // JSON 解析失败），而那种改动的表现是「某条老接口换了文案」。
+    const app = defineRouteApp("/iot/device", (elysia) =>
+      elysia.post("/create", ({ rawBody }) => ({ rawBody })),
+    )
+    const bytes = new Uint8Array([
+      0xef, 0xbb, 0xbf, // BOM
+      0x7b, 0x22, 0x61, 0x22, 0x3a, 0x31, 0x7d, // {"a":1}
+      0x2c, // ,
+      0xff, 0xfe, // 非法 UTF-8
+      0xe4, 0xbd, 0xa0, // 你
+    ])
+    // 参照值：从**另一条**同字节请求上取 `text()`，避免与被测实现共用同一次读。
+    const reference = await new Request("http://localhost/x", { method: "POST", body: bytes }).text()
+    expect(reference).toBe('{"a":1},\u{fffd}\u{fffd}你')
+    const payload = await app.handle({
+      request: new Request("http://localhost/admin-api/iot/device/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: bytes,
+      }),
+      path: "/iot/device/create",
+      query: new URLSearchParams(),
+      context: {},
+    }) as { rawBody: string }
+    expect(payload.rawBody).toBe(reference)
+  })
+
   test("尾斜杠不命中判定：`/content/1/` 的段数与模板不等", async () => {
     // 段数严格相等才有这一条。放宽成「前缀匹配」会让 `/content/1/` 也走字节通道，
     // 于是 JVM 的 404 信封（`/root/wt-probe/f10.py` 实测）在 TS 侧变成 206。
@@ -678,5 +749,139 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     // 「段数相等」这一半：模板 4 段 vs 路径 5 段。
     expect(app.routes.some((route) => route.rawResponse === true)).toBe(true)
     expect(response).not.toBe(NOT_HANDLED)
+  })
+})
+
+/**
+ * 一个 Controller 贡献多条基址（{@link ApiController.routeApps}）。
+ *
+ * 存在理由：`routeKey` 是单值的，而「一个能力横跨 N 个基址」在本仓是常态
+ * （`system-message` 四条、`iot-assembly` 四条、契约驱动的通用 CRUD 十八条）。
+ * 旧形状下只能写 N 个薄壳类，每个类一行赋值、零逻辑 —— 到 18 条时就成了纯噪音。
+ *
+ * 这里钉住五件事：
+ * 1. 多条基址**真的**都进了 `routeAppsOf` 的结果（不是只有 `routeKey` 那条）；
+ * 2. `routeKey` 只作诊断标识 —— 它不必是任何一条 `RouteApp` 的基址；
+ * 3. `routeApp` 与 `routeApps` 同时声明时取并集，`routeApp` 在前；
+ * 4. 同一个 `RouteApp` 实例声明两次不会被判成「自己和自己冲突」；
+ * 5. 端点冲突判据在**跨 Controller** 时仍然响亮失败，且文案点名两个类。
+ */
+describe("一个 Controller 贡献多条基址", () => {
+  test("全部基址都装载，且 routeKey 只作诊断标识", () => {
+    const apps = [
+      defineRouteApp("/crud/a", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
+      defineRouteApp("/crud/b", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
+    ]
+    class MultiController extends ApiController {
+      override readonly routeKey = "/crud"
+      // 只贡献多条基址：`routeApp` 是 `abstract`，这里显式声明「本次没有单条」。
+      override readonly routeApp = undefined
+      override readonly routeApps = apps
+    }
+    const loaded = routeAppsOf([new MultiController()])
+    expect(loaded.map((app) => app.routeKey)).toEqual(["/crud/a", "/crud/b"])
+    expect(loaded.map((app) => app.routes.map((route) => route.path))).toEqual([
+      ["/crud/a/page"],
+      ["/crud/b/page"],
+    ])
+  })
+
+  test("routeApp 与 routeApps 同时声明时取并集，routeApp 在前", () => {
+    const single = defineRouteApp("/crud/c", (app) => app.get("/page", () => null))
+    const apps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+    class BothController extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = single
+      override readonly routeApps = apps
+    }
+    expect(routeAppsOf([new BothController()]).map((app) => app.routeKey)).toEqual(["/crud/c", "/crud/a"])
+  })
+
+  test("同一条 RouteApp 实例声明两次不会被判成「自己和自己冲突」", () => {
+    const only = defineRouteApp("/crud/a", (app) => app.get("/page", () => null))
+    class DupController extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = only
+      override readonly routeApps = [only]
+    }
+    expect(routeAppsOf([new DupController()]).map((app) => app.routeKey)).toEqual(["/crud/a"])
+  })
+
+  test("跨 Controller 的端点冲突仍然响亮失败，并点名两个类", () => {
+    class First extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = undefined
+      override readonly routeApps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+    }
+    class Second extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = undefined
+      override readonly routeApps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+    }
+    expect(() => routeAppsOf([new First(), new Second()])).toThrow(/GET \/crud\/a\/page/)
+    expect(() => routeAppsOf([new First(), new Second()])).toThrow(/First 与 Second/)
+  })
+
+  test("两条声明都省略 = 本次不贡献路由（被跳过，不报错）", () => {
+    class Inert extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = undefined
+    }
+    expect(routeAppsOf([new Inert()])).toEqual([])
+  })
+})
+
+/**
+ * `ApiController.routeApp` 必须是 `abstract` —— 不能是带初始值的字段，也不能是
+ * 有默认实现的访问器。
+ *
+ * ## 这条用例守的是一个「构建全绿、日志干净」的静默故障
+ *
+ * `DatabaseSettingsController` 的 `routeApp` 必须是 getter（Service 挂着**可选**
+ * 宿主端口，`cordis-ext` 会在端口绑上之前 eager 实例化它，构造期赋值会永久固化成
+ * `undefined`）。而基类若写成 `readonly routeApp = undefined`，ES2022 的类字段语义
+ * 会在**每个实例**上定义自有属性，自有属性遮住原型链上的 getter —— 那个端点静默
+ * 404，`tsc`、包内用例、门禁全绿。2026-11-29 就是靠一条宿主契约用例才发现的。
+ *
+ * 写成「有默认实现的访问器」也不成立：类型上 `routeApp` 变成 accessor，
+ * 四十四处子类的字段写法会集体 TS2610。
+ *
+ * `abstract` 是唯一同时成立的三边：无自有属性（getter 生效）、类型上是属性
+ * （字段写法通过）、不发射代码。
+ *
+ * ## 为什么这条用例必须是运行期判据
+ *
+ * `abstract` 与「带初始值的字段」在**类型层完全等价**（都能被子类字段覆盖），
+ * 唯一的差别是运行期有没有自有属性。所以只能靠 `Object.hasOwn` 判。
+ */
+describe("ApiController.routeApp 不能是带初始值的字段（会遮住子类 getter）", () => {
+  test("getter 实现能真的拿到路由，且实例上没有自有 routeApp", () => {
+    // `abstract` 允许子类用 getter 实现；若基类改成字段，这里会变成 TS2611 /
+    // 运行期拿到基类的 `undefined`。
+    class GetterController extends ApiController {
+      override readonly routeKey = "/crud"
+      private mounted?: ReturnType<typeof defineRouteApp>
+      get routeApp(): ReturnType<typeof defineRouteApp> | undefined {
+        this.mounted ??= defineRouteApp("/crud", (app) => app.get("/page", () => null))
+        return this.mounted
+      }
+    }
+    const controller = new GetterController()
+    // 判据一：没有自有属性（有的话就是基类字段把它定义死的）。
+    expect(Object.hasOwn(controller, "routeApp")).toBe(false)
+    // 判据二：getter 真的被调用。
+    expect(controller.routeApp?.routes).toEqual([{ method: "GET", path: "/crud/page" }])
+    // 判据三：装配层能挂上 —— 这才是故障现场的真实后果。
+    expect(routeAppsOf([controller])).toHaveLength(1)
+  })
+
+  test("字段写法仍然可用，且「本次不贡献」只靠值，不靠自有属性的有无", () => {
+    class FieldController extends ApiController {
+      override readonly routeKey = "/crud"
+      override readonly routeApp = defineRouteApp("/crud", (app) => app.get("/page", () => null))
+    }
+    expect(new FieldController().routeApp?.routes).toHaveLength(1)
+    // 字段写法**应该**有自有属性：那是子类自己的声明，不是基类强加的。
+    expect(Object.hasOwn(new FieldController(), "routeApp")).toBe(true)
   })
 })

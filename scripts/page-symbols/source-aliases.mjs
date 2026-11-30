@@ -34,31 +34,33 @@ function globPattern(pattern) {
   return new RegExp(`^${source}$`)
 }
 
-function readWorkspacePatterns(file) {
-  const patterns = []
-  let inPackages = false
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (/^packages:\s*$/.test(line)) {
-      inPackages = true
-      continue
-    }
-    if (inPackages && line && !/^\s/.test(line)) {
-      break
-    }
-    const entry = inPackages && line.match(/^\s*-\s*['"]?([^'"]+?)['"]?\s*(?:#.*)?$/)
-    if (entry) {
-      patterns.push(entry[1])
-    }
-  }
-  return patterns
-}
-
-function workspaceFileFor(root, directory) {
+/**
+ * 工作区根的清单：`package.json` 里的 `workspaces`（bun / npm / yarn 的形状）。
+ *
+ * 历史读的是 `pnpm-workspace.yaml`。本仓 2026-11 从 pnpm 换到 bun workspaces 之后，
+ * 工作区清单只有一个真源 —— 根 `package.json`。继续读 YAML 的后果是：
+ * glob 在两个文件里各写一份，改了一个忘了另一个，表现成「本地能解析、CI 报找不到包」，
+ * 而报错点离真正漂掉的那份清单很远。
+ *
+ * 返回 `{ file, patterns }` 或 `null`（往上找到仓库根都没有 `workspaces`）。
+ */
+function workspaceFor(root, directory) {
   let current = directory
   while (insideRoot(root, current)) {
-    const candidate = path.join(current, 'pnpm-workspace.yaml')
-    if (fs.existsSync(candidate)) {
-      return candidate
+    const manifest = path.join(current, 'package.json')
+    if (fs.existsSync(manifest)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+        if (Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0) {
+          // `workspaces` 也允许写成 `{ packages: [...] }`（yarn 的对象形态）。
+          const patterns = Array.isArray(parsed.workspaces)
+            ? parsed.workspaces
+            : (parsed.workspaces.packages ?? [])
+          if (patterns.length > 0) return { file: manifest, patterns }
+        }
+      } catch {
+        // 清单坏了由别的门禁报，这里当作「这层没有工作区」继续往上找。
+      }
     }
     if (current === root) {
       break
@@ -86,9 +88,9 @@ function collectPackageDirectories(workspaceRoot) {
   return directories
 }
 
-function readWorkspacePackages(root, workspaceFile) {
-  const workspaceRoot = fs.realpathSync(path.dirname(workspaceFile))
-  const matchers = readWorkspacePatterns(workspaceFile).map(globPattern)
+function readWorkspacePackages(root, workspace) {
+  const workspaceRoot = fs.realpathSync(path.dirname(workspace.file))
+  const matchers = workspace.patterns.map(globPattern)
   const packages = new Map()
   for (const directory of collectPackageDirectories(workspaceRoot)) {
     const relative = toPosix(path.relative(workspaceRoot, directory))
@@ -159,10 +161,21 @@ function readConfig(config, ts, root) {
       const specificity = right.pattern.replaceAll('*', '').length - left.pattern.replaceAll('*', '').length
       return specificity || right.pattern.length - left.pattern.length || left.pattern.localeCompare(right.pattern)
     })
-  const workspaceFile = workspaceFileFor(root, path.dirname(config))
-  return { config, baseUrl, aliases, workspaceFile }
+  const workspace = workspaceFor(root, path.dirname(config))
+  return { config, baseUrl, aliases, workspace }
 }
 
+/**
+ * 建一个「把别名解析成仓库内相对路径」的解析器。
+ *
+ * `fallbackConfig` 是**宿主**配置（`ui/tsconfig.json`）。它的语义是「包里那层配置解释不了
+ * 这个说明符时，按宿主的同名别名再试一次」，**不是**「包里没有 tsconfig 时才用它」：
+ * 功能包自己的 tsconfig 往往只声明 `include` / 编译开关而完全不写 `paths`
+ * （`iot-device/tsconfig.json` 就是这样，它只管后端半边的类型检查），
+ * 于是包内源码里的 `@/…`、`@ui-kit/…` 只能靠宿主那张表落地 —— 而这些包正是要被
+ * 「抽出宿主单独发布」的，它们在宿主构建里能解析、脱离宿主就断，而这层回退就是
+ * 让抽取检查（page-symbols）看得见宿主提供的那部分。
+ */
 export function createSourceAliasResolver(rootValue, { ts, fallbackConfig } = {}) {
   const root = fs.realpathSync(path.resolve(rootValue))
   const configCache = new Map()
@@ -171,13 +184,13 @@ export function createSourceAliasResolver(rootValue, { ts, fallbackConfig } = {}
   const fallback = fallbackConfig ? path.resolve(fallbackConfig) : null
 
   function workspacePackages(config) {
-    if (!config.workspaceFile) {
+    if (!config.workspace) {
       return null
     }
-    if (!workspaceCache.has(config.workspaceFile)) {
-      workspaceCache.set(config.workspaceFile, readWorkspacePackages(root, config.workspaceFile))
+    if (!workspaceCache.has(config.workspace.file)) {
+      workspaceCache.set(config.workspace.file, readWorkspacePackages(root, config.workspace))
     }
-    return workspaceCache.get(config.workspaceFile)
+    return workspaceCache.get(config.workspace.file)
   }
 
   function resolveWorkspaceTarget(config, target) {
@@ -197,53 +210,64 @@ export function createSourceAliasResolver(rootValue, { ts, fallbackConfig } = {}
     return existingFile(targetPath)
   }
 
-  function configFor(file) {
+  /**
+   * 候选配置链：最近的那份在前，宿主配置垫底（两者相同时只留一份）。
+   *
+   * 顺序就是解析优先级 —— 越靠近源码的配置越权威，宿主只补它没说的那部分。
+   */
+  function configsFor(file) {
     if (fileConfigCache.has(file)) {
       return fileConfigCache.get(file)
     }
     const nearest = closestConfig(root, file)
-    const config = nearest ?? fallback
-    if (!config) {
-      fileConfigCache.set(file, null)
-      return null
+    const chain = []
+    for (const config of [nearest, fallback]) {
+      if (config && !chain.includes(config)) chain.push(config)
     }
-    if (!configCache.has(config)) {
-      configCache.set(config, readConfig(config, ts, root))
-    }
-    const value = configCache.get(config)
+    const value = chain.map((config) => {
+      if (!configCache.has(config)) {
+        configCache.set(config, readConfig(config, ts, root))
+      }
+      return configCache.get(config)
+    })
     fileConfigCache.set(file, value)
     return value
   }
 
   return {
     resolve(specifier, sourceFile) {
-      const config = configFor(sourceFile)
-      if (!config) {
-        return null
-      }
-      for (const entry of config.aliases) {
-        const wildcard = aliasMatch(entry.pattern, specifier)
-        if (wildcard === null) {
-          continue
-        }
-        for (const target of entry.targets) {
-          const rendered = target.replace('*', wildcard)
-          const candidate = path.resolve(config.baseUrl, rendered)
-          if (!insideRoot(root, candidate)) {
-            continue
-          }
-          const resolved = existingFile(candidate) ?? resolveWorkspaceTarget(config, rendered)
-          if (!resolved) {
-            continue
-          }
-          const real = fs.realpathSync(resolved)
-          if (!insideRoot(root, real)) {
-            continue
-          }
-          return toPosix(path.relative(root, real))
-        }
+      for (const config of configsFor(sourceFile)) {
+        const hit = resolveInConfig(config, specifier)
+        if (hit !== null) return hit
       }
       return null
     },
+  }
+
+  /** 在单份配置的 `paths` 里解析；解析不到（或越界 / 文件不存在）返回 `null`。 */
+  function resolveInConfig(config, specifier) {
+    for (const entry of config.aliases) {
+      const wildcard = aliasMatch(entry.pattern, specifier)
+      if (wildcard === null) {
+        continue
+      }
+      for (const target of entry.targets) {
+        const rendered = target.replace('*', wildcard)
+        const candidate = path.resolve(config.baseUrl, rendered)
+        if (!insideRoot(root, candidate)) {
+          continue
+        }
+        const resolved = existingFile(candidate) ?? resolveWorkspaceTarget(config, rendered)
+        if (!resolved) {
+          continue
+        }
+        const real = fs.realpathSync(resolved)
+        if (!insideRoot(root, real)) {
+          continue
+        }
+        return toPosix(path.relative(root, real))
+      }
+    }
+    return null
   }
 }

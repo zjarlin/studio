@@ -3,7 +3,7 @@
 侧栏展开时，有菜单编辑权限的用户可直接拖动菜单到同级条目的上半区或下半区；
 蓝色插入线表示落点。将首页拖到首条菜单上方即可置顶，松手保存到后端，刷新后保持顺序。
 实现复用 `NavigationMenu`，排序能力由 `system-user` 的布局插件注册到 `@zjarlin/layout` 扩展点；没有该插件时导航保持只读。
-浏览器验收 `npm run test:menu-admin:browser` 覆盖真实拖放、刷新持久化、无效放置和保存失败。
+浏览器验收 `bun run test:menu-admin:browser` 覆盖真实拖放、刷新持久化、无效放置和保存失败。
 
 业务入口来自依赖包 `/pages` 与页面 `v-meta:id` 锚点。后端生效菜单决定名称、图标、路径、层级、显隐及缓存；菜单行到路由的规则在 `menu-routes.mjs`，宿主只做「规格 → `RouteRecordRaw`」的适配，不从组件文件名猜路径。
 
@@ -51,6 +51,31 @@ import `layout` 会成环；而它唯一的漂移判据 `menuComponentWarning()`
 
 告警只在「数据库写了组件名、本次构建里却没有那个文件」时发 —— 那是旧客户端同步过的过期值，
 兜底发生了、也应当留下痕迹。两处判定口径必须一致，否则同一行会一边「不算漂移」一边每轮刷告警。
+
+## 装完菜单路由后的重解析判据（`route-refresh.mjs`）
+
+`refreshNavigation()` 装完菜单路由后必须让 vue-router 重新解析当前地址，否则深层地址
+会永远挂在首帧命中的兜底记录上。但**重新解析不是无条件的**：同址 `replace()` 在
+vue-router 里是一次「覆盖 `pendingLocation` 再判 duplicated」的空导航，它会把同一刻
+正在进行的那次导航判成 `cancelled`。
+
+2026-11-28 实测（本地 dev 与生产产物都复现，5 组共 9 次全部命中）的失败链：
+
+1. 登录表单 `await login()` 成功后 `router.replace(safeRedirect(...))` 发起回跳；
+2. 同一刻 `sessionRevision` 变化唤醒 `refreshNavigation()`，`loadProfile()` 命中缓存立刻返回，
+   装完路由后执行 `replace(current.fullPath)` —— 而 `current` 仍是 `/login`（回跳还没落地）；
+3. 回跳被判 `cancelled`（`type=8`），`replace('/login')` 自己又判 `duplicated`（`type=16`）；
+4. 结果：**登录接口 200、会话已写入，页面停在登录页不动**，控制台没有任何错误
+   —— 现场看起来像「密码错」，实际刷新一下就能进。
+
+判据因此是**路由记录同一性**（`needsRouteRefresh(current, router.resolve(current.fullPath))`）：
+把当前地址重新解析一遍，命中的路由记录逐条 `===` 与已生效的完全相同就跳过这次 replace。
+不用 `matched.length` 或 `name` 代替 —— 菜单重装（`removeRoute()` + `addRoute()`）后路径不变
+但记录对象是新的，只比长度 / 名字会把「重装」误判成「没变」，页面于是留着旧的 `meta.titleKey`
+与 `keepAlive`。
+
+回归用例：`tests/route-refresh.test.mjs`（用真实 `vue-router` 跑，含一条
+「空导航确实会取消进行中的导航」的反证）。
 
 ## 侧栏右键菜单管理（共享件）
 

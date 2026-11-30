@@ -214,13 +214,17 @@ watch(visible, (open) => {
         <label>
           标识
           <input
-            v-model="form.code"
-            :disabled="saving || existing"
-            :aria-describedby="existing ? codeHintId : undefined"
-            placeholder="api_alarm_hook"
+            :value="form.code"
+            readonly
+            :aria-describedby="codeHintId"
+            :aria-label="'标识'"
+            :placeholder="existing ? '' : '填写名称后自动转拼音生成'"
           />
         </label>
-        <span v-if="existing" :id="codeHintId" class="api-form__hint">标识创建后不可修改，引用它的配置按标识定位。</span>
+        <!-- 标识由名称派生、落库只读：手输的值会被服务端拒绝改（动作与变量按它定位）。 -->
+        <span :id="codeHintId" class="api-form__hint">
+          {{ existing ? '标识创建后不可修改，引用它的配置按标识定位。' : '填写名称后自动转拼音生成，保存后不可修改。' }}
+        </span>
       </div>
       <label>
         请求通道

@@ -18,11 +18,11 @@
                             label-class-name="workspace-form__label--required"><el-form-item prop="name"><el-input
                                     aria-label="设备名称" v-model="formData.name"
                                     placeholder="请输入设备名称" /></el-form-item></el-descriptions-item>
-                        <el-descriptions-item label="设备唯一标识"
-                            label-class-name="workspace-form__label--required"><el-form-item prop="deviceKey"><el-input
-                                    aria-label="设备唯一标识" v-model="formData.deviceKey"
-                                    @input="identifierManual.deviceKey = true"
-                                    placeholder="请输入设备唯一标识" /></el-form-item></el-descriptions-item>
+                        <!-- 标识由名称派生、保存后不可改：标签不带必填星号，否则用户会去找一个
+                        「我没填、也不让我填」的必填项。 -->
+                        <el-descriptions-item label="设备唯一标识"><el-form-item prop="deviceKey"><el-input
+                                    aria-label="设备唯一标识" :model-value="formData.deviceKey" readonly
+                                    placeholder="填写设备名称后自动生成，保存后不可修改" /></el-form-item></el-descriptions-item>
                         <el-descriptions-item label="所属产品">{{ readSummary('product.name') }}</el-descriptions-item>
                         <el-descriptions-item label="设备状态"
                             label-class-name="workspace-form__label--required"><el-form-item prop="status"><el-select
@@ -71,7 +71,7 @@ import { useMessage } from '@ui-kit/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import { pinyin } from 'pinyin-pro'
+import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/upload-file'
 import AMap from '@ui-kit/components/map/Map.vue'
@@ -115,8 +115,9 @@ const initialFormData = () => ({
 const formData = ref(initialFormData())
 const formRules = reactive({
     name: [{ required: true, message: '设备名称不能为空', trigger: 'blur' }],
-    status: [{ required: true, message: '设备状态不能为空', trigger: 'change' }],
-    deviceKey: [{ required: true, message: '设备唯一标识不能为空', trigger: 'blur' }]
+    status: [{ required: true, message: '设备状态不能为空', trigger: 'change' }]
+    // 设备唯一标识**不在这里校验**：它由名称派生且输入框只读，名称为空时它自然为空，
+    // 再挂一条「标识不能为空」只会让用户看到一条自己改不了的红字。
 })
 const addressMapRef = ref<{ form: { address?: string; lng?: number | string | null; lat?: number | string | null } }>()
 const categoriesOptions = ref<RelationOption[]>([])
@@ -128,30 +129,24 @@ const loadRelationOptions = async () => {
     categoriesOptions.value = Array.isArray(categoriesOptionsResult) ? categoriesOptionsResult : []
 }
 
-const identifierManual = reactive({ deviceKey: false })
-const identifierSuppress = ref(false)
-const toPinyinIdentifier = (value: unknown): string => {
-    const words = pinyin(String(value ?? ''), { toneType: 'none', type: 'array' })
-        .flatMap((word) => word.split(/[^a-zA-Z0-9]+/)).filter(Boolean)
-    const identifier = words.map((word, index) => index === 0
-        ? word.charAt(0).toLowerCase() + word.slice(1)
-        : word.charAt(0).toUpperCase() + word.slice(1)).join('')
-    return /^\d/.test(identifier) ? '_' + identifier : identifier
+/**
+ * 设备唯一标识由设备名称派生（中文转拼音），**保存后不再变化**。
+ *
+ * 与产品同一口径：页面只显示，落库口径在后端 `grm-asset-write.ts`（新建按 `name` 派生、
+ * 更新丢弃该字段）。这里不再保留「用户手改标识」的开关 —— 标识一旦被改，
+ * 采集绑定、告警规则、组态点位全部按旧值对齐，等于静默断开现场。
+ */
+const syncDeviceKey = () => {
+    if (formType.value !== 'create') return
+    formData.value.deviceKey = identifierFromName(formData.value.name)
 }
 
-const updateIdentifierdeviceKey = () => {
-    if (identifierSuppress.value || formType.value !== 'create' || identifierManual.deviceKey) return
-    formData.value.deviceKey = toPinyinIdentifier(formData.value.name)
-}
-
-watch(() => formData.value.name, updateIdentifierdeviceKey, { flush: 'sync' })
+watch(() => formData.value.name, syncDeviceKey, { flush: 'sync' })
 
 const resetIdentifiers = () => {
-    identifierManual.deviceKey = Boolean(formData.value.deviceKey)
-    if (formType.value === 'create' && !identifierManual.deviceKey) {
-        formData.value.deviceKey = toPinyinIdentifier(formData.value.name)
-    }
+    if (formType.value === 'create') formData.value.deviceKey = identifierFromName(formData.value.name)
 }
+
 const props = withDefaults(defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(), { readonly: false, showTitle: true })
 const { width } = useWindowSize()
 // 基本资料与其余字段合并成一张栅格：屏幕越宽列数越多。
@@ -188,7 +183,6 @@ const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial
     if (!service) return
     formReady.value = false
     formLoading.value = true
-    identifierSuppress.value = true
     formType.value = type
     editingId.value = id
 
@@ -207,7 +201,6 @@ const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial
         formReady.value = true
     } finally {
         resetIdentifiers()
-        identifierSuppress.value = false
         formLoading.value = false
         await nextTick()
         formRef.value?.clearValidate()

@@ -5,6 +5,7 @@ import { archiveScadaAsset, saveScadaAsset } from '@scada-host/api/scadaApi.ts'
 import { canvasIdentity, canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { prepareApiLogic, runApiLogic } from '@scada-host/project-assets/api-logic.ts'
 import { invokeProjectApi } from '@scada-host/project-assets/api-polling.ts'
+import { fetchOpenApiDocument } from '@scada-host/api/http'
 import type { WorkshopTab } from '@scada-host/workspace/contracts.ts'
 import {
     applyScadaAssets,
@@ -13,13 +14,17 @@ import {
     scadaAssetsState
 } from '@scada-host/workspace/scada-asset-cache.ts'
 import type { ScadaResource } from '@scada-host/workspace/view-store.ts'
-import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
+import { apiLibraryAssets } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ApiLibraryPanel, type ApiLibraryPorts } from '@zjarlin/online-openapi-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { ScadaWorkshopService } from '../../shared/index.ts'
 
-// 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏，
+// 模型素材页只在这一屏打开时才下载 three + GLTFLoader（约 700 KB）；
+// 静态 import 会让每张组态画面都为它付首屏代价。
+const ModelLibrary = defineAsyncComponent(() => import('@scada-3d/graphics/model-library/ModelLibrary.vue'))
+
+// 「工作台」正文：图元工坊、接口库与模型素材的页签切换已经上移到宿主顶栏，
 // 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。
 // 图元从全局目录取数；接口仍从租户读取，回写时只替换各自负责的资产分区。
 //
@@ -67,14 +72,37 @@ const apiPorts: ApiLibraryPorts = {
             setAssets(state.assets ?? [])
             return scadaAssetsState.assets
         }),
-    refineCurl: (curl) => workshopService.refineCurl(curl)
+    refineCurl: (curl) => workshopService.refineCurl(curl),
+    // 后端实时 OpenAPI：接口库的「同步后端」按钮靠它。
+    //
+    // 走 `fetchOpenApiDocument()`（`@scada-host/api/http`）而不是
+    // `canvasRequest().get(...)`：后者是策略层，要求 `{code,data,msg}` 信封，而
+    // 文档端点是裸 JSON —— 实测会抛「API 响应缺少业务状态码 code。」（那条读取
+    // 走 `HOST_NETWORK_FETCH` 物理跳，理由写在 `fetchOpenApiDocument` 的注释里）。
+    fetchOpenApi: () => fetchOpenApiDocument()
 }
 
 const assets = computed(() => scadaAssetsState.assets)
 
 /**
- * 接口库回写的资产清单与租户资产同一形状；这里只做类型收敛，不复制一份结构。
- * 图元分区由全局图元接口维护，回写时保留缓存里已有的图元，避免被租户清单覆盖。
+ * 全局图元库回写的**整份**清单。
+ *
+ * `GlobalSymbolLibrary` 交上来的已经是「租户资产 + 刚取到的全局图元」合并好的结果
+ * （它自己调 `mergeGlobalSymbols(props.assets, symbols)`），所以这里直接整份替换。
+ *
+ * 曾经它和接口库共用下面那个 `setAssets`，而那条分支的语义是「保留**缓存里**的图元」——
+ * 于是刚取到的 579 个图元被当作「不是缓存的」全部丢掉：右侧卡片有内容，
+ * 左侧分栏却永远显示「（空）」。合并方向相反的坑，只有分开两个入口才守得住。
+ */
+function applySymbolLibraryAssets(next: ScadaResource[]) {
+    applyScadaAssets(next)
+}
+
+/**
+ * 接口库回写的资产清单（保存/删除后的整租户状态）与租户资产同一形状；
+ * 这里只做类型收敛，不复制一份结构。
+ * 图元的真源是全局图元接口（`GET /iot/scada-asset/symbols`），租户清单里没有图元分区，
+ * 所以回写时必须把缓存里已有的图元拼回去，避免一次接口保存把整库图元清空。
  */
 function setAssets(
     next: {
@@ -86,12 +114,7 @@ function setAssets(
         content: Record<string, unknown>
     }[]
 ) {
-    applyScadaAssets(
-        mergeGlobalSymbols(
-            next as ScadaResource[],
-            scadaAssetsState.assets.filter((asset) => asset.kind === 'SYMBOL')
-        )
-    )
+    applyScadaAssets(apiLibraryAssets(scadaAssetsState.assets, next as ScadaResource[]))
 }
 
 // 两个页签都保持挂载、只切换可见性：切回来时未保存草稿与对话框状态仍在。
@@ -102,8 +125,28 @@ const busy = ref(0)
 // 两个页签各自有未保存状态：只要任一侧脏就算脏，单独关掉一个对话框不能清掉另一侧。
 const dirty = ref<Record<WorkshopTab, boolean>>({
     symbols: false,
-    apis: false
+    apis: false,
+    // 模型素材只读：永远不脏，进这份记录只是为了页面标签状态形状完整。
+    models: false
 })
+
+/**
+ * 模型素材是否已经打开过一次。
+ *
+ * 另外两个页签共用租户资产缓存，进工作台本来就要拉；模型素材只读静态文件，
+ * 没有理由为「用户只想看图元」付它的载入代价（列表 chunk + 99 条 glob 注册）。
+ * 打开过一次就保持挂载：再切回来时筛选与选中项都还在，和另外两个页签的手感一致。
+ */
+const modelsVisited = computed(() => visited.value.models)
+const visited = ref<Record<WorkshopTab, boolean>>({ symbols: false, apis: false, models: false })
+watch(
+    () => props.tab,
+    (tab) => {
+        if (visited.value[tab]) return
+        visited.value = { ...visited.value, [tab]: true }
+    },
+    { immediate: true }
+)
 
 function setDirty(tab: WorkshopTab, value: boolean) {
     if (dirty.value[tab] === value) return
@@ -126,7 +169,10 @@ watch(
     canvasIdentityRevision(),
     () => {
         resetScadaAssets()
-        dirty.value = { symbols: false, apis: false }
+        dirty.value = { symbols: false, apis: false, models: false }
+        // 租户切换后模型素材没有需要重取的东西（静态文件），保留「已访问」即可；
+        // 但把它一起复位，避免有人后来给它接上租户数据时忘了这里。
+        visited.value = { symbols: false, apis: false, models: false }
         busy.value = 0
         emit('dirty', false)
         emit('saving', false)
@@ -148,7 +194,11 @@ watch(
         <div v-show="tab === 'symbols'" class="workshop-panel__body">
             <ElAlert v-if="symbolLibrary === false" type="info" :closable="false" title="当前宿主未提供共享图库。" />
             <GlobalSymbolLibrary v-else :assets="assets" :disabled="disabled" :selected-code="selectedCode"
-                @assets="setAssets" @dirty="setDirty('symbols', $event)" @saving="onSaving" />
+                @assets="applySymbolLibraryAssets" @dirty="setDirty('symbols', $event)" @saving="onSaving" />
+        </div>
+        <!-- 只在访问过之后才挂载：见 `modelsVisited` 的注释。 -->
+        <div v-if="modelsVisited" v-show="tab === 'models'" class="workshop-panel__body">
+            <ModelLibrary />
         </div>
         <div v-show="tab === 'apis'" class="workshop-panel__body" :aria-busy="loading">
             <ElAlert v-if="apiLibrary === false || error" type="error" :closable="false"

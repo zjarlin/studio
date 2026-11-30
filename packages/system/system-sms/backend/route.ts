@@ -41,6 +41,25 @@
  *
  * 三条不能合并：JVM 侧它们是三个不同的入口（`receiveCrudEntity` /
  * `receiveOptionalCrudEntity` / `call.receive<SmsLog>()`），行为确实不同。
+ *
+ * ## 接口文档字段（`summary` / `tags`）
+ *
+ * 43 条 operation 每条都声明了 `{ detail: { summary, tags } }`：接口库把 operation
+ * 变成卡片时，`summary` 是标题、`tags` 是分栏。不声明时标题回落成 `operationId`
+ * （`post_system_sms_callback_aliyun`），分栏回落成路径前两段 —— 于是
+ * `sms-channel` / `sms-template` / `sms-log` / `sms` 被切成四栏，最后一栏里只有
+ * 一个 `callback`。
+ *
+ * 两条约定：
+ *
+ * | 约定 | 为什么 |
+ * | --- | --- |
+ * | 分栏**只有** {@link SMS_DOC_TAG} 一个词 | 四个基址是同一条业务链（回调是渠道的服务商入口） |
+ * | 通用 CRUD 的动作只用 `crudDetailOf`，不在本文件写第二份词表 | 抄错一个字不是编译错误，是某张卡片写成「新建短信模板」却在日志下面 |
+ *
+ * 五条手写端点各有自己的句子：渠道的两条只回 `status = 1`（与通用 `simpleList`
+ * 语义不同），`send-sms` 是命令不是查询，四条回调是收据 —— 套通用词表会得到
+ * 「查询短信渠道列表」「新建短信模板」这种既对又没用的标题。
  */
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
@@ -51,6 +70,7 @@ import {
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import {
+  crudDetailOf,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
@@ -58,6 +78,8 @@ import {
   receiveCrudWriteBody,
   requireLegacyPrincipal,
   type CrudOperation,
+  type LegacyCrudMetadata,
+  type LegacyRouteDetail,
 } from '@zjarlin/system-api/backend'
 import type { SmsModelCode } from './service/sms-read.ts'
 import { SmsReadService, type SmsConditions } from './service/sms-read.ts'
@@ -73,6 +95,21 @@ export const SMS_CALLBACK_ROUTE_KEY = '/system/sms/callback'
 /** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`。 */
 const DEFAULT_PAGE_NO = 1
 const DEFAULT_PAGE_SIZE = 10
+
+/**
+ * 三个模块 + 回调在接口库里的名字与分栏。
+ *
+ * 四个基址归「短信」一栏：渠道 / 模板 / 日志是同一组菜单下的三个页面，回调是渠道的
+ * 服务商入口（UI 上不出现，但它属于同一条业务链）。按前缀劈成「短信」与
+ * 「短信回调」两块，只会让人在接口库里为了找一条回执再翻一栏。
+ *
+ * `displayName` 是**显示名**，不是路径末段 —— 拼进标题的是「短信模板」，
+ * 不是 `sms-template`。
+ */
+const SMS_DOC_TAG = '短信'
+const SMS_CHANNEL_META: LegacyCrudMetadata = { displayName: '短信渠道', tag: SMS_DOC_TAG }
+const SMS_TEMPLATE_META: LegacyCrudMetadata = { displayName: '短信模板', tag: SMS_DOC_TAG }
+const SMS_LOG_META: LegacyCrudMetadata = { displayName: '短信日志', tag: SMS_DOC_TAG }
 
 /**
  * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `routeKey`。
@@ -119,31 +156,36 @@ export function smsChannelRouteApp(
           const pageNo = pageNumberOf(query)
           const pageSize = pageSizeOf(query)
           return read.findPage('smsChannel', pageNo, pageSize, conditionsOf(query))
-        })
+        }, { detail: crudDetailOf(SMS_CHANNEL_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return read.findOne('smsChannel', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        })
+        }, { detail: crudDetailOf(SMS_CHANNEL_META, 'GET') })
         // 两条**手写**读：Kotlin `installSmsChannelEndpoints` 把它们都指向
         // `SmsService.findEnabledChannels()`，且**完全不读查询参数**（`r1.py`：
         // `?code=ALIYUN` / `?status=0` / `?pageNo=2&pageSize=1` 都回全部启用渠道）。
+        //
+        // 它们的 `summary` 也**不**用通用词表的「查询短信渠道列表」：这两条只回
+        // `status = 1` 的行，与 `/simple-list` 在别的基址上的语义（通用 `simpleList`）
+        // 不同。接口库里写成同一句话，会让调用方以为它也能按 `?status=0` 筛。
         .get('/simple-list', ({ context }) => {
           requireLegacyPrincipal(context)
           return sms.findEnabledChannels()
-        })
+        }, { detail: { summary: '查询启用中的短信渠道', tags: [SMS_CHANNEL_META.tag] } })
         .get('/list-all-simple', ({ context }) => {
           requireLegacyPrincipal(context)
           return sms.findEnabledChannels()
-        })
+        }, { detail: { summary: '查询启用中的短信渠道', tags: [SMS_CHANNEL_META.tag] } })
         // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
         // = `receiveText()` + `readValue`，所以判据是宽容的 `receiveTextBody`
         // （空体 / `null` / 裸 `text/plain` 都能进），**不是**写侧那条严格通道。
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition('smsChannel', receiveTextBody(rawBody))
-        }),
+        }, { detail: crudDetailOf(SMS_CHANNEL_META, 'LIST_BY_CONDITION') }),
       write,
       'smsChannel',
+      SMS_CHANNEL_META,
     ),
   )
 }
@@ -170,24 +212,26 @@ export function smsTemplateRouteApp(
             const pageNo = pageNumberOf(query)
             const pageSize = pageSizeOf(query)
             return read.findPage('smsTemplate', pageNo, pageSize, conditionsOf(query))
-          })
+          }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'PAGE') })
           .get('/get', ({ request, context }) => {
             requireLegacyPrincipal(context)
             return read.findOne('smsTemplate', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-          })
+          }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'GET') })
           .post('/send-sms', ({ context, rawBody, request }) => {
             requireLegacyPrincipal(context)
             return sms.send(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-          })
+          }, { detail: { summary: '按模板发送短信', tags: [SMS_TEMPLATE_META.tag] } })
           .post('/list-by-condition', ({ context, rawBody }) => {
             requireLegacyPrincipal(context)
             return read.findListByCondition('smsTemplate', receiveTextBody(rawBody))
-          }),
+          }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'LIST_BY_CONDITION') }),
         read,
         'smsTemplate',
+        SMS_TEMPLATE_META,
       ),
       write,
       'smsTemplate',
+      SMS_TEMPLATE_META,
     ),
   )
 }
@@ -212,20 +256,22 @@ export function smsLogRouteApp(
             const pageNo = pageNumberOf(query)
             const pageSize = pageSizeOf(query)
             return read.findPage('smsLog', pageNo, pageSize, conditionsOf(query))
-          })
+          }, { detail: crudDetailOf(SMS_LOG_META, 'PAGE') })
           .get('/get', ({ request, context }) => {
             requireLegacyPrincipal(context)
             return read.findOne('smsLog', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-          })
+          }, { detail: crudDetailOf(SMS_LOG_META, 'GET') })
           .post('/list-by-condition', ({ context, rawBody }) => {
             requireLegacyPrincipal(context)
             return read.findListByCondition('smsLog', receiveTextBody(rawBody))
-          }),
+          }, { detail: crudDetailOf(SMS_LOG_META, 'LIST_BY_CONDITION') }),
         read,
         'smsLog',
+        SMS_LOG_META,
       ),
       write,
       'smsLog',
+      SMS_LOG_META,
     ),
   )
 }
@@ -248,7 +294,11 @@ export function smsCallbackRouteApp(): RouteApp<HttpContext> {
         () => true,
         // 匿名标注写在这一行：适配器据此走 `anonymous()` 而不是 `authenticated()`
         // （`defineRouteApp` 从 `app.routes[i].hooks.detail` 反查）。
-        { detail: { anonymous: true } },
+        //
+        // `summary` 展开在同一个对象里而不是再传一次 `detail`：后者会把
+        // `anonymous` 覆盖掉，症状是四条回调突然要令牌（服务商那边只会看到 401，
+        // 而本仓的用例全绿 —— 它们直接 `new` 工厂、不读 `anonymous` 的消费方）。
+        { detail: { ...callbackDetailOf(provider), anonymous: true } },
       )
     }
     return configured
@@ -257,6 +307,29 @@ export function smsCallbackRouteApp(): RouteApp<HttpContext> {
 
 /** `SmsCallbackController.kt` 的四个服务商，顺序逐字。 */
 const SMS_CALLBACK_PROVIDERS: readonly string[] = ['aliyun', 'tencent', 'huawei', 'qiniu']
+
+/**
+ * 四条回调端点的显示名。
+ *
+ * 用**表**而不是把厂商名 `switch` 进模板串：`aliyun` 拼成「阿里云」不是拼写规则
+ * （`tencent` → 「腾讯云」、`qiniu` → 「七牛云」，每个都多一个字），只能查表。
+ * 查不到的厂商直接抛错 —— 更可能是「加了第五个服务商却忘了这里是中文名」，
+ * 而回落成 `接收aliyun短信回执` 会把这个疏漏一路带到接口库里。
+ */
+const SMS_CALLBACK_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  aliyun: '阿里云',
+  tencent: '腾讯云',
+  huawei: '华为云',
+  qiniu: '七牛云',
+}
+
+function callbackDetailOf(provider: string): LegacyRouteDetail {
+  const displayName = SMS_CALLBACK_DISPLAY_NAMES[provider]
+  if (displayName === undefined) {
+    throw new Error(`短信回调 ${provider} 没有中文名：请在 SMS_CALLBACK_DISPLAY_NAMES 里补一条`)
+  }
+  return { summary: `接收${displayName}短信回执`, tags: [SMS_DOC_TAG] }
+}
 
 /**
  * 六个 `SIMPLE_LIST` 别名（template / log 用，channel 不用 —— 见文件头第 1 条）。
@@ -272,6 +345,7 @@ function simpleListEndpoints(
   app: AnyElysia,
   read: SmsReadService,
   model: SmsModelCode,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   let configured = app
   for (const alias of SMS_SIMPLE_LIST_ALIASES) {
@@ -281,7 +355,7 @@ function simpleListEndpoints(
     configured = configured.get(alias, ({ request, context }) => {
       requireLegacyPrincipal(context)
       return read.findSimpleList(model, conditionsOf(searchParamsOf(request)))
-    })
+    }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
   return configured
 }
@@ -307,28 +381,29 @@ function writeEndpoints(
   app: AnyElysia,
   write: SmsWriteService,
   model: SmsModelCode,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   return app
     .post('/create', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.create(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.upsert(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.update(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return write.delete(model, legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids'))
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE_LIST') })
 }
 
 function searchParamsOf(request: Request): URLSearchParams {

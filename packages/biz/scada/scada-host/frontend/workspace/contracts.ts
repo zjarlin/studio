@@ -11,5 +11,5 @@ export type WorkspaceTool =
   | 'flows'
   | 'run-link'
 
-/** 工作台内的两个页签；图元工坊与接口库不再各占一个侧栏入口。 */
-export type WorkshopTab = 'symbols' | 'apis'
+/** 工作台内的页签：图元工坊、接口库与模型素材各自一个，不各占一个侧栏工具。 */
+export type WorkshopTab = 'symbols' | 'apis' | 'models'

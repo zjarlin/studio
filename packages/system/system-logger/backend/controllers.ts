@@ -2,7 +2,7 @@
  * 本包贡献的 Controller 的**运行时数组**。
  *
  * 宿主 `backend-ts/scripts/bundle-controllers.ts` 扫 `package.json` 的直接依赖里
- * 谁导出 `./controllers`，把这一组装进 `src/app/controllers.generated.ts`；
+ * 谁导出 `./controllers`，把这一组装进 `backend-ts/generated/controllers.generated.ts`；
  * 运行时 `routeAppsOf(root.di.useAll(ApiController))` 一次取齐，组合根里
  * **不出现**任何功能包名（`宿主 AGENTS.md` 的「Controller 自动装载」）。
  *

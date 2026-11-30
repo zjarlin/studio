@@ -108,11 +108,11 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 在父仓 `ui` 执行：
 
 ```bash
-npm run verify:page-filter-bar    # 单元测试 + 浏览器验收 + 负样本，一条命令全跑
-npm run test:page-filter-bar      # 只跑纯函数测试（node --test）
-npm run test:page-filter-bar:browser   # 只跑浏览器验收（真 Chrome + Playwright）
-npm run test:page-filter-bar:negative  # 负样本：证明分类断言会红
-npx vue-tsc --noEmit              # 类型
+bun run verify:page-filter-bar    # 单元测试 + 浏览器验收 + 负样本，一条命令全跑
+bun run test:page-filter-bar      # 只跑纯函数测试（node --test）
+bun run test:page-filter-bar:browser   # 只跑浏览器验收（真 Chrome + Playwright）
+bun run test:page-filter-bar:negative  # 负样本：证明分类断言会红
+bun x --no-install vue-tsc --noEmit   # 类型
 ```
 
 浏览器验收的夹具在 `ui/scripts/page-filter-bar/`（`flat` 与 `layout` 两个场景，覆盖平铺与布局内两种画法），

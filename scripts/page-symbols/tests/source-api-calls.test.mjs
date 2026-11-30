@@ -4,9 +4,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractSourceApiCalls, extractSourceInvokeApiCalls } from '../source-api-calls.mjs'
+import { hostRootFrom, requireFrom } from '../../lib/packages.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const require = createRequire(path.join(root, 'ui/package.json'))
+const root = hostRootFrom(import.meta.url)
+const require = requireFrom(root)
 const ts = require('typescript')
 
 test('从覆盖源码提取请求调用并保留真实偏移', () => {

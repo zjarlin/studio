@@ -24,7 +24,7 @@
  * 前端半边（`frontend/` 的页面、`shared/api.ts` 里的 HTTP 适配器、`pages.ts` 的
  * 页面清单）仍由宿主 `ui` 的 `vue-tsc` 与 Vite 检查，本 tsconfig 只含后端。
  */
-export { PostController } from './controller/post-controller.ts'
+export { POST_EXCEL_ROUTE_SPECS, PostController } from './controller/post-controller.ts'
 export { PostExcelService } from './service/post-excel.ts'
 export { PostReadService } from './service/post-read.ts'
 export type { PostConditions, PostDbConnection } from './service/post-read.ts'

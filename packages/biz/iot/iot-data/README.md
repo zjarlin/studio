@@ -103,7 +103,7 @@ AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单
 node studio/scripts/feature-package-check/cli.mjs
 
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁的夹具回归
 node --test studio/scripts/feature-package-check/tests/index.test.mjs
@@ -118,4 +118,4 @@ node --test studio/scripts/feature-package-check/tests/index.test.mjs
 - 「设备编号」查询命中 0 条与「真的没有数据」给出不同空态，翻页边界正确；
 - 点「查看」弹只读详情，四个字段回显与列表一致，弹窗里没有编辑/删除按钮。
 
-本包源码不在任何 tsconfig 的 include 内，`ui` 下的 `npm run typecheck` 不覆盖它；以上界面结论只能来自 182 的部署产物。
+本包源码不在任何 tsconfig 的 include 内，`ui` 下的 `bun run typecheck` 不覆盖它；以上界面结论只能来自 182 的部署产物。

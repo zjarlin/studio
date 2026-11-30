@@ -15,10 +15,11 @@
   },
   "scripts": {
     "test": "bun test tests",
-    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
@@ -30,7 +31,7 @@
     "@zjarlin/entity-model": "workspace:*",
     "pg": "^8.23.1",
     "sql.js": "^1.16.0",
-    "typescript": ">=6.0.3 <6.1.0"
+    "typescript": "6.0.3"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",

@@ -31,6 +31,7 @@
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/scada-symbols": "workspace:*",
     "@zjarlin/scada-widgets": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
     "echarts": "^5.5.0",

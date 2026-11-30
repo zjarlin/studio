@@ -59,7 +59,7 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 顶栏按钮只对 `super_admin` / `*:*:*` 可见（装卸插件会改当前运行的 Fiber，属平台级操作）。
 普通角色仍可从侧栏页面查看插件清单，能否进入由菜单授权决定。
 
-浏览器证据在宿主：`cd ui && npm run test:plugin-market-header:browser`。夹具不重画顶栏，
+浏览器证据在宿主：`cd ui && bun run test:plugin-market-header:browser`。夹具不重画顶栏，
 用的是真实 `ShellHeader` 与真实容器（`useAll(LayoutHeaderContribution)`），所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
 
 ## 默认隐藏的是内核接线，不是业务功能

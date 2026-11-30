@@ -4,8 +4,7 @@
 // 为什么不用 `@vue/compiler-sfc`：门禁要在应用仓库里裸 `node` 跑，不能要求宿主先装
 // 一个编译期依赖。属性里可能出现 `>`（泛型）和引号，所以属性段按「跳过字符串」扫，
 // 不能用 `<script[^>]*>` 这种朴素正则。
-import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { requireFrom } from '../lib/packages.mjs'
 
 const SUFFIX = '>'
 
@@ -76,14 +75,14 @@ export function isTypeScriptBlock(attrs) {
   return lang === 'ts' || lang === 'tsx' || lang === 'mts'
 }
 
-/** 从宿主仓库解析 TypeScript：门禁与 `vue-tsc` 用同一份编译器，避免两套语法判定。 */
+/**
+ * 从宿主仓库解析 TypeScript：门禁与 `vue-tsc` 用同一份编译器，避免两套语法判定。
+ *
+ * ⚠️ **本文件是历史副本**：门禁实际用的是同目录的 `sfc.mjs`（`rules.mjs` 与
+ * `cohesion-check` 都从那里 import，本文件当前没有任何调用方）。保留它属于另一笔改动
+ * 的范围，但两处的 `loadTypeScript` 必须是同一实现 —— 否则哪天有人把它接回去，
+ * 会拿到一份「studio 单独检出时解析不到」的旧逻辑。
+ */
 export function loadTypeScript(appRoot) {
-  const require = createRequire(join(appRoot, 'ui', 'package.json'))
-  try {
-    return require('typescript')
-  } catch {
-    // studio 自己也可能装了一份（`pnpm install` 之后）；兜底到 studio。
-    const studioRequire = createRequire(join(appRoot, 'studio', 'package.json'))
-    return studioRequire('typescript')
-  }
+  return requireFrom(appRoot)('typescript')
 }

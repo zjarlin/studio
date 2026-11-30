@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showLogo: true,
     showBreadcrumb: true,
     uniqueOpened: true,
+    menuMode: 'side',
     showFooter: false,
     footer: '',
     login: { ...DEFAULT_LOGIN_CONFIGURATION }

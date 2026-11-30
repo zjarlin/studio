@@ -31,7 +31,7 @@ import type { PostDatabase } from './support/database.ts'
  * | 断言 | JVM 实测 |
  * | --- | --- |
  * | 导出 4 列（`remark` 不在） | `customExport = true` → `PostExcelExportImpl` 只给四列 |
- * | 模板 5 列（含 `remark`） | `importColumns ∪ exportColumns` 按标题合并 |
+ * | 模板 5 列（含 `remark`） | 模板列只取 `importColumns`（那 5 列就是 importColumns） |
  * | 导出的状态是**中文标签** | `statusOptions[status]?.label` |
  * | 空模板导入回 `0` | `data: 0`，不写库 |
  * | 同一个 `code` 导两次 → 两行 | `INSERT_ONLY`，不做 code 唯一性预检 |
@@ -103,7 +103,7 @@ async function expectValidationError(pending: Promise<unknown>, message: string)
   expect(thrown).toBeInstanceOf(ExcelValidationError)
 }
 
-describe('get-import-template：五列模板（importColumns ∪ exportColumns）', () => {
+describe('get-import-template：五列模板（= importColumns）', () => {
   test('文件名、工作表名、表头逐字对齐契约；必填列带 `*` 前缀', async () => {
     const { excel } = await harness()
     const file = await excel.importTemplate()
@@ -114,8 +114,9 @@ describe('get-import-template：五列模板（importColumns ∪ exportColumns�
       new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
     )
     const decoded = decode(file)
-    // 五列：`编码` `名称` `顺序` `备注` `状态…`。`remark` 只在 importColumns 里，
-    // 合并后仍然出现（JVM `/tmp/b4.bin` 的 ncols = 5）。
+    // 五列：`编码` `名称` `顺序` `备注` `状态…`。`remark` 只在 importColumns 里
+    // （exportColumns 是 4 列、不含它），而模板列**只取** importColumns，
+    // 所以 `备注` 在模板里出现、在导出里不出现 —— 与 JVM `/tmp/b4.bin` 的 ncols = 5 一致。
     expect(decoded.headers).toEqual([
       '*编码',
       '名称',

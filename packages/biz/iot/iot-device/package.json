@@ -20,7 +20,7 @@
   },
   "scripts": {
     "test": "bun test backend/tests tests",
-    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
@@ -55,18 +55,44 @@
     "@zjarlin/ts-grm-ext": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "vue": { "optional": true },
-    "vue-i18n": { "optional": true },
-    "vue-router": { "optional": true },
-    "element-plus": { "optional": true },
-    "@element-plus/icons-vue": { "optional": true },
-    "@vueuse/core": { "optional": true },
-    "pinyin-pro": { "optional": true },
-    "@zjarlin/ui-kit": { "optional": true },
-    "@zjarlin/plugin-market": { "optional": true },
-    "@zjarlin/plc4x-ts": { "optional": true },
-    "@zjarlin/i18n": { "optional": true },
-    "@zjarlin/system-dict-ui": { "optional": true },
-    "@zjarlin/system-permission": { "optional": true }
+    "vue": {
+      "optional": true
+    },
+    "vue-i18n": {
+      "optional": true
+    },
+    "vue-router": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@element-plus/icons-vue": {
+      "optional": true
+    },
+    "@vueuse/core": {
+      "optional": true
+    },
+    "pinyin-pro": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    },
+    "@zjarlin/plc4x-ts": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/system-dict-ui": {
+      "optional": true
+    },
+    "@zjarlin/system-permission": {
+      "optional": true
+    }
   }
 }

@@ -9,6 +9,7 @@
 - 租户选择器、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。
 - 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.layout === 'mobile'`（源码 `v-meta` 的 `layout`，旧写法 `mobileScreen: true`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`；`layout: 'fullscreen'` 的页面（大屏驾驶舱）不挂任何壳，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。移动页底栏默认关闭：只有 `route.meta.mobileFooter === true`（源码 `v-meta.mobileFooter`）才渲染注册型底栏，或在无贡献且宿主已注册 `van-tabbar` 时渲染"主页 / 我的"两个固定项（`/m/home`、`/m/me`）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。`mobileFooter` 未声明与 `false` 都隐藏。不按屏宽切壳或重复注册。
 - **菜单项只算一次。** `useAppShell` 算好 `MENU_ITEMS`（`ComputedRef<NavigationItem[]>`）再注入；`AdminLayout` 与移动端任何导航条都读它。禁止在别处再遍历一次导航树 —— 那会多出一个「哪份数据说了算」的问题。显隐唯一判据是后端行的 `visible`（源码 `hidden`），没有 `mobileHidden` 这类字段，也没有按屏宽过滤菜单的写法；守卫是 `feature-package-check` 第十四条。
+- **菜单形态是壳的形态，不是第二份菜单。** 桌面三选一（`settings.menuMode`：`side` / `columns` / `top`，实现在 `menuMode.ts` + `ShellSidebar` / `ShellColumnsSidebar` / `ShellHeader` 顶部菜单分支），窄屏一律 `side` 抽屉（`menuModeForViewport`）。新增形态时：切分逻辑写成纯函数并放 `tests/shell/`，不要在三个组件里各写一遍「哪一支是当前项」；默认值必须是 `side`，保证升级前后视觉不变。
 - 侧栏菜单右键管理在本包**只有扩展点抽象类**（`extensions.ts` 的 `SidebarMenuAdminContribution` / `SidebarMenuSortContribution` 与 `SidebarMenuSort`）。通用弹层在 `@ui-kit/components/context-menu`，菜单域状态机与装配件在 `@zjarlin/system-user-ui`；本包不 import 系统包，也不复制其中任何一层。
 - 主题样式仍由 `@ui-kit/styles/theme.css` 提供，本包只产出布局结构与行为。
 
@@ -62,7 +63,7 @@
 
 ## 验证
 
-宿主工作目录执行 `npm test` 与 `npm run test:catalog`；后者覆盖贡献点的 Fiber 装载/卸载、
+宿主工作目录执行 `bun run test` 与 `bun run test:catalog`；后者覆盖贡献点的 Fiber 装载/卸载、
 `order` 排序与重复 `id` 报错、移动壳和 `expectedIds` 里的四个插件（`布局运行时` / `布局扩展` /
 `插件市场入口` / `Vant`）。
 类型检查和构建按宿主 `ui/AGENTS.md` 的验证环境执行。

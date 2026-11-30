@@ -1,0 +1,10 @@
+# studio 单独检出时（GitHub Actions 的 `zjarlin/studio` 仓库）的行为。
+# 宿主仓库 `water-treatment` 里 studio 是 submodule、**不是**自己的工作区根：
+# 那时候装依赖由宿主的 `bun install`（仓库根）统一负责，本文件不会被读。
+#
+# linker = "hoisted"：本仓源码按扁平布局写（包内裸依赖靠提升到上一级命名空间，
+# `paths` 的 `*` 指到 `node_modules/*`）。bun 默认的隔离布局只把直接依赖放进
+# node_modules，传递依赖留在 node_modules/.bun 里，于是这些解析全部变成 TS2307。
+[install]
+linker = "hoisted"
+exact = true

@@ -58,6 +58,7 @@
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { dateTimeText, optionalText } from '@zjarlin/system-api/backend'
+import { intOf as intOfOf } from '@zjarlin/scalar-kit/shared'
 import {
   DICT_DATA_MODEL,
   LOGIN_RESULT_DICT_TYPE,
@@ -232,7 +233,12 @@ function operatorOf(
   }
 }
 
+/**
+ * `integer` 列 → 数字；读不到回 `0`。
+ *
+ * 判据（`toInt()` 语义，截断）在 `@zjarlin/scalar-kit` 的 `intOf`；`?? 0` 是本域的
+ * 选择：这几列在契约里是 `required`，空值只可能是夹具缺陷，回 `0` 比 `NaN` 更好发现。
+ */
 function intOf(value: unknown): number {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : 0
+  return intOfOf(value) ?? 0
 }

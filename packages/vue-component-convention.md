@@ -39,7 +39,7 @@
 2. **通用层禁止出现业务域名词**：`Dict`、`User`、`Dept`、`Tenant`、`Role`、`Iot`、`Device`、`Product`、`Scada`、`Alarm`、`Report`、`Order` 等。它们只能出现在特化包装层。`Menu` 作为通用导航形态可以使用（如 `NavigationMenu`），但 `SystemMenu`、`MenuManagement` 这类系统域语义不得进入通用层。
 3. **通用层禁止出现页面名、宿主名、位置名**：`Login`、`Dashboard`、`Sidebar`、`Fullscreen`、`Mobile`、`Web`、`Desktop` 不得作为通用组件的区分词；位置差异用插槽、页面组合或语义化 props（`dense`、`readonly`）表达。
 4. **props / events / slots 同样必须泛化**：用 `options`、`modelValue`、`labelKey`、`valueKey`、`disabledKey`、`load`、`loading`、`search`、`clear`，不得用 `dictType`、`userId`、`deptId`、`tenantId`、`productId`。
-5. **目录名、文件名、导出名、`defineOptions({ name })` 四处必须能对上**，避免同一个组件在 import 路径、DevTools 和文档里出现三套名字。分工是固定的：**目录与包标识用 kebab-case，组件名用 PascalCase**——普通组件是 `dict-tag/DictTag.vue`、高阶组合件是 `high-level/content-wrap/ContentWrap.vue`；不使用 `index.vue`，文件式路由的 `views/**/index.vue` 保持路由约定。这条已由 `pnpm test:naming` 强制（包名、组件目录、`.vue` 文件名、`defineOptions({ name })` 四处一起查）。同一道门禁还要求**目录名不带大写**：`components/**` 与 `system-services/**` 的目录名会原样进入 import 说明符，`views/**` 的页面目录名会原样成为页面键（也就是后端 `system_menu.component` 的值），三者都属于包标识，没有例外目录。页面目录改名要连带一条改 `system_menu.component` 的迁移（样例见 `backend-ts/migrations/host/postgres/V20261125_100000__menu_component_kebab_case.sql`），做法记在 `scripts/naming-check/README.md`。
+5. **目录名、文件名、导出名、`defineOptions({ name })` 四处必须能对上**，避免同一个组件在 import 路径、DevTools 和文档里出现三套名字。分工是固定的：**目录与包标识用 kebab-case，组件名用 PascalCase**——普通组件是 `dict-tag/DictTag.vue`、高阶组合件是 `high-level/content-wrap/ContentWrap.vue`；不使用 `index.vue`，文件式路由的 `views/**/index.vue` 保持路由约定。这条已由 `bun run test:naming` 强制（包名、组件目录、`.vue` 文件名、`defineOptions({ name })` 四处一起查）。同一道门禁还要求**目录名不带大写**：`components/**` 与 `system-services/**` 的目录名会原样进入 import 说明符，`views/**` 的页面目录名会原样成为页面键（也就是后端 `system_menu.component` 的值），三者都属于包标识，没有例外目录。页面目录改名要连带一条改 `system_menu.component` 的迁移（样例见 `backend-ts/migrations/host/postgres/V20261125_100000__menu_component_kebab_case.sql`），做法记在 `scripts/naming-check/README.md`。
 6. **一个名字只表达一个职责**：不要用 `And`、`With`、`Manager`、`Helper` 把多个职责塞进一个名字；出现组合词时优先拆分组件。
 7. **禁止在通用层用别名把业务名指向通用组件**：例如在 `common` 里写 `export { OptionSelect as DictSelect }`。迁移期确实需要兼容旧导出时，只能保留**一个实现**，并在 JSDoc 上标 `@deprecated`，注明迁移目标与删除条件。
 8. **不把“模式”写进名字**：不要 `DictSelectForForm`、`UserSelectInDialog`；特化场景用包装层或页面组合解决。
@@ -83,7 +83,7 @@
 - 自带控件、图元、动作按钮或交互状态 → 留在 `components/<component-name>/`。`Dialog` / `Drawer` 虽然内容全是插槽，
   但标题栏、全屏与关闭动作是它们自己的，属于控件而不是组合件。
 - 分组只有一层，`high-level/` 自身不是组件（没有源码、没有截图、不进组件索引）；再需要一层说明应当拆成独立包。
-  组件文档门禁 `pnpm test:component-docs` 按这个规则收集单元，并在包级 README 里按**真实路径**校验索引。
+  组件文档门禁 `bun run test:component-docs` 按这个规则收集单元，并在包级 README 里按**真实路径**校验索引。
 
 ### 3.3 二次封装（特化接口）
 

@@ -1,5 +1,10 @@
-/** 分栏浏览的三个根：画面 / 图元 / 接口。 */
-export const EXPLORER_ROOTS: readonly ['views', 'symbols', 'apis']
+/**
+ * 分栏浏览的四个根：画面 / 图元 / 接口 / 模型素材。
+ *
+ * `models` 没有租户目录（素材随包发布），但仍在名单里：图标栏与「当前根」共用一个
+ * 联合类型，少一项会让 `shownRoot = 'models'` 这类赋值在模板里报错。
+ */
+export const EXPLORER_ROOTS: readonly ['views', 'symbols', 'apis', 'models']
 export type ExplorerRoot = (typeof EXPLORER_ROOTS)[number]
 
 export interface ExplorerFolder {
@@ -19,7 +24,14 @@ export interface ExplorerTree {
 export interface ExplorerItem {
     code: string
     label: string
+    /** 图元自带的分类键（原始值，不做展示用）；分类目录的 `id` 用它。 */
     category?: string
+    /** 分类的展示名（宿主查词典得来）；缺省时分类目录直接用 `category`。 */
+    categoryLabel?: string
+    /** 分类内的设备族键；缺省表示这一条没有设备族。 */
+    group?: string
+    /** 设备族的展示名；缺省时子族目录直接用 `group`。 */
+    groupLabel?: string
     kind?: string
     disabled?: boolean
 }

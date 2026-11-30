@@ -21,7 +21,10 @@
 | `useAppShell.ts` | 选壳 + 会话装配：`shellOf` 决定这一页挂 `AdminLayout` / `MobileLayout` / 不挂壳；宿主 `ui/src/App.vue` 只写这三个分支 |
 | `shell/MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏（底栏需页面声明 `mobileFooter: true`）；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
-| `ShellSidebar.vue` | 侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
+| `ShellSidebar.vue` | 单列侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
+| `ShellColumnsSidebar.vue` | 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项；`collapsed` 只留左栏 |
+| `ShellMenuRail.vue` | 双栏左栏：一级菜单按钮，只 emit 选中项 |
+| `menuMode.ts` | 菜单形态与树切分纯函数（形态收敛、一级命中、双栏右列、叶级判定） |
 | `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
 | `ShellFooter.vue` | 页脚：`footer · © 年份 站点名` |
 | `useShellLayout.ts` | 折叠 / 移动端抽屉 / 全屏状态与三个监听器（组件不各自 addEventListener） |
@@ -44,9 +47,27 @@
 页面用 `inject<() => void>('openSettings')` 打开设置。导航元数据由宿主路由随页面文件装配，
 本包不拥有业务菜单，也不依赖后端账号。
 
-布局沿用「单列可折叠暗侧栏 + 顶栏 + 页签」，**不是** `ui-convention` 里的「导航导轨 + 树」两栏形态：
-本仓一级菜单数量少、层级不超过 3 级，折叠后靠悬浮子菜单即可覆盖；换形态会同时改动宿主与模板，
-且与既有站点的视觉基线不一致。这是有意的偏离，不是遗漏。
+## 菜单形态
+
+桌面壳的菜单形态是**用户偏好** `settings.menuMode`（`@ui-kit/host/config`），三选一：
+
+| 值 | 形态 | 组件 |
+| --- | --- | --- |
+| `side`（默认） | 单列可折叠暗侧栏树 + 顶栏 + 页签 | `ShellSidebar` |
+| `columns` | 双栏：左栏一级菜单、右栏当前一级的子项 | `ShellColumnsSidebar` + `ShellMenuRail` |
+| `top` | 顶栏「标识 + 一级菜单 + 下拉子树」，无侧栏 | `ShellHeader` 的顶部菜单分支 |
+
+三条约束：
+
+1. **一份菜单数据。** 三种形态读的都是 `MENU_ITEMS`（`useAppShell` 算一次的那份）；形态只决定
+   「在哪画」，不决定「哪条菜单可见」。显隐仍然只认后端行的 `visible`（`feature-package-check` 第十四条）。
+2. **窄屏只认单列抽屉。** `menuModeForViewport()` 在 `isMobile` 时把三种形态统一成 `side`：
+   抽屉里放不下双栏，顶栏也排不开一排一级菜单。这是壳的响应式，不是第二套菜单显隐。
+3. **默认值保持原样。** `menuMode` 默认 `side`，历史缓存里没有这个键（或存了未知值）时由
+   `normalizeShellMenuMode()` 收敛回 `side`，升级不会改变既有站点的样子。
+
+点击策略在 `menuMode.ts` 的纯函数里：目录节点（有子项）只切列 / 展开浮层，不跳转 ——
+它们的 id 是目录路径，直接 `push` 会落 404；`/iot` 也不会误命中 `/iot-x`（按路径段比较）。
 
 ## 自动装配
 

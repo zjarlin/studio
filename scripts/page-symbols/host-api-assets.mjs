@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { analyzeFiniteUrl, finiteCodeExpression } from './finite-url.mjs'
 import { createArchiveReader } from './archive-source.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 
 /**
  * 接口调用 → 接口库资产的映射器。
@@ -153,7 +154,7 @@ const cliEntry = pathToFileURL(process.argv[1] ?? '').href === import.meta.url
 if (cliEntry) {
   const root = path.resolve(process.argv[2])
   const output = path.resolve(process.argv[3])
-  const require = createRequire(path.join(root, 'ui/package.json'))
+  const require = requireFrom(root)
   const ts = require('typescript')
   const { validateApiContent } = await import(pathToFileURL(path.join(root, 'studio/packages/common/components/online-openapi/frontend/api-content.mjs')))
   const plans = JSON.parse(fs.readFileSync(path.join(output, 'migration-plans.json'), 'utf8'))

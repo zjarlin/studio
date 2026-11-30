@@ -9,6 +9,7 @@ import {
     type ScadaArchivedAsset
 } from '@scada-host/api/scadaApi'
 import { canvasIdentityRevision } from '@scada-host/host/identity'
+import { useSymbolTaxonomy } from '@scada-host/i18n/symbol-taxonomy.ts'
 import { validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -19,9 +20,10 @@ import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 import {
     SYMBOL_CANVAS,
     draftFromSymbol,
-    emptySymbolDraft,
-    nextCustomSymbolCode
+    emptySymbolDraft
 } from '../symbol-editor/symbol-draft.mjs'
+import { SYMBOL_PREFIX, isSymbolCode, symbolCodeFromName } from '../symbol-editor/symbol-code.mjs'
+import { groupSymbols } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import { mergeGlobalSymbols } from './global-symbols'
 import type { SymbolDraftForm } from './symbol-library-types'
 
@@ -37,6 +39,9 @@ export interface SymbolLibraryIo {
 
 export function useSymbolLibrary(io: SymbolLibraryIo) {
     const { t } = useI18n({ useScope: 'global' })
+    // 分类与设备族的中文名来自 kernel 的同一份词典（画布调色板与工作台分栏也用它），
+    // 这里不复制第二套映射；宿主换语言时由词条覆盖。
+    const taxonomy = useSymbolTaxonomy()
     let context = 0
     let archiveRequest = 0
     const editorVisible = ref(false)
@@ -58,15 +63,40 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
     const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
     // runtime 标记 = 该图元存了模板 / HTML 配方，画布上可按节点参数覆盖后实时求值。
+    // 分组用的标签也在这里算好：卡片副标题要显示「处理设备 › 池体」而不是原始键
+    // `treatment / basin`，而排序与分组规则只有 taxonomy 一处。
     const items = computed(() =>
         symbols.value.map((asset) => {
             const symbol = definition(asset)
             return {
                 asset,
                 category: symbol.category,
+                // 展示名在这里算好（不是渲染时再算）：卡片副标题与分组小节头用的是同一个函数，
+                // 换语言后不会出现「标题中文、卡片英文」的两套观感。
+                categoryLabel: taxonomy.categoryLabel(symbol.category),
+                // 原始设备族键留给 `groupSymbols` 分组，展示名留给卡片。
+                equipmentType: symbol.equipmentType ?? '',
+                groupLabel: taxonomy.equipmentLabel(symbol.equipmentType ?? '', symbol.category),
                 runtime: Boolean(symbol.template?.source || symbol.html?.source),
                 html: Boolean(symbol.html?.source)
             }
+        })
+    )
+
+    /**
+     * 按「分类 › 设备族」分好组的条目。
+     *
+     * 只有真的能分（≥2 个设备族）的分类才有第二层 —— 判断规则在 taxonomy 里，
+     * 卡片列表与左侧分栏看到的是同一份分组，不会一边有两级一边只有一级。
+     */
+    const groups = computed(() =>
+        groupSymbols(items.value, {
+            otherLabel: t('scada.symbolsNoFamily'),
+            // 分组标题与卡片副标题必须来自同一个函数，否则换语言后会出现
+            // 「标题是英文、卡片是中文」这种两套观感。
+            categoryLabel: (key, fallback) => taxonomy.categoryLabel(key, fallback),
+            equipmentLabel: (equipment, category, fallback) =>
+                taxonomy.equipmentLabel(equipment, category, fallback)
         })
     )
 
@@ -105,8 +135,14 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         return validateSymbolDefinition({ code: asset.code, name: asset.name, ...asset.content })
     }
 
-    function nextCustomCode() {
-        return nextCustomSymbolCode(symbols.value.map((asset) => asset.code))
+    /**
+     * 名称 → 项目图元标识（`custom_` + 拼音）。**这是图元标识唯一的写入点。**
+     *
+     * 编辑已有图元时 `taken` 里会有它自己：`symbolCodeFromName` 比的是「前缀之后的主体」，
+     * 名称没变就派生出同一个标识，序号不会被自己顶成 `2`。
+     */
+    function derivedCode(name: string) {
+        return symbolCodeFromName(name, symbols.value.map((asset) => asset.code))
     }
 
     /** 导入图标也是新建图元：文件变成草稿里的图片部件，随后在同一个编辑器里继续改。 */
@@ -119,9 +155,11 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         try {
             const image = await imageFileSource(file)
             if (current !== context) return
+            // 导入的文件名就是名称：标识按它派生，不再是 `custom_1` 这种与名字无关的序号。
+            const name = file.name.replace(/\.[^.]+$/, '') || '全局图元'
             const draft: SymbolDraft = {
-                ...emptySymbolDraft(nextCustomCode()),
-                name: file.name.replace(/\.[^.]+$/, '') || '全局图元',
+                ...emptySymbolDraft(derivedCode(name)),
+                name,
                 parts: [
                     { id: 'icon', image, x: 4, y: 4, width: SYMBOL_CANVAS.width - 8, height: SYMBOL_CANVAS.height - 8 }
                 ]
@@ -138,7 +176,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
      */
     function openEditor(asset?: ScadaResource) {
         if (io.disabled() || saving.value) return
-        if (!asset) return openEditorWith(null, emptySymbolDraft(nextCustomCode()))
+        // 新建：名称先空着，标识也只有前缀（`custom_`），等用户填名称后由 `syncCode` 派生。
+        // 不编 `custom_untitled` 之类回退名 —— 那会跟着发布进库，而标识落库后不可改。
+        if (!asset) return openEditorWith(null, emptySymbolDraft(SYMBOL_PREFIX, ''))
         const symbol = definition(asset)
         const draft = draftFromSymbol(asset)
         draft.name = asset.name
@@ -159,10 +199,40 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         editorVisible.value = true
     }
 
+    /**
+     * 名称变了就把标识跟着重算，**仅限新建**。
+     *
+     * 已有图元的标识已经落库：它被画面节点 `node.symbol`、复合图元的依赖快照与
+     * `base_node_relation` 按值引用，改名再改标识等于让这些引用集体悬空，
+     * 而服务端也会以「资产标识与类型不可修改」拒掉。所以这一条只在 `form.id` 为空时生效。
+     *
+     * `flush: 'sync'`：对话框里名称与标识是同一屏的两个输入框，异步刷新会让用户
+     * 在「名称已经改了、标识还是旧的」那一帧里点保存。
+     */
+    watch(
+        () => form.name,
+        () => {
+            if (form.id) return
+            const next = derivedCode(form.name)
+            form.code = next
+            // 草稿也要跟着换：`symbolContentFromDraft` 会校验 `draft.code`，
+            // 而「从组件图元还原」那条路径读的也是草稿。
+            if (editorDraft.value) editorDraft.value.code = next
+        },
+        { flush: 'sync' }
+    )
+
     /** 草稿提交：编辑器只交内容，标识与名称以表单为准，保存一次后关闭对话框。 */
     async function saveDraft(content: Record<string, unknown>) {
         const draft = editorDraft.value
         if (!draft || saving.value || io.disabled()) return
+        // 新建时标识由名称派生：名称为空 / 只有符号 → `custom_` 后面没内容。
+        // 这一句必须在这里报：`custom_` 本身能过 `SYMBOL_CODE` 与图元校验，
+        // 让它落库就是一条「看起来有标识、其实没有」的脏数据。
+        if (!isSymbolCode(form.code)) {
+            ElMessage.error('请填写名称：图元标识由名称自动转拼音生成')
+            return
+        }
         const current = context
         const target = editorTarget.value
         saving.value = true
@@ -339,6 +409,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         symbols,
         catalog,
         items,
+        groups,
         editorDraft,
         importFile,
         openEditor,

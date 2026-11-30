@@ -18,7 +18,7 @@
 </div>
 <el-descriptions class="workspace-form__summary" :column="summaryColumns" border>
 <el-descriptions-item label="产品名称" label-class-name="workspace-form__label--required"><el-form-item prop="name"><el-input aria-label="产品名称" v-model="formData.name" placeholder="请输入产品名称" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="产品标识"><el-form-item prop="productKey"><el-input aria-label="产品标识" v-model="formData.productKey" @input="identifierManual.productKey = true" placeholder="请输入产品标识" /></el-form-item></el-descriptions-item>
+<el-descriptions-item label="产品标识"><el-form-item prop="productKey"><el-input aria-label="产品标识" :model-value="formData.productKey" readonly placeholder="填写产品名称后自动生成，保存后不可修改" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="产品分类"><el-form-item prop="categoryId"><el-tree-select aria-label="产品分类" v-model="formData.categoryId" :data="categoryOptions" :props="categoryOptionsProps" :filter-node-method="filterCategoryIdTreeNode" check-strictly default-expand-all filterable clearable node-key="id" placeholder="不分类（可选）" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="产品型号"><el-form-item prop="model"><el-input aria-label="产品型号" v-model="formData.model" placeholder="请输入产品型号" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="描述" :span="wideSpan"><el-form-item prop="description"><el-input v-model="formData.description" :rows="3" placeholder="请输入描述" type="textarea" /></el-form-item></el-descriptions-item>
@@ -36,7 +36,7 @@ import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { useMessage } from '@ui-kit/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { pinyin } from 'pinyin-pro'
+import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/upload-file'
 import {
@@ -96,30 +96,24 @@ const loadRelationOptions = async () => {
   categoryOptions.value = await service.getIotProductCategoryTree()
 }
 
-const identifierManual = reactive({ productKey: false })
-const identifierSuppress = ref(false)
-const toPinyinIdentifier = (value: unknown): string => {
-  const words = pinyin(String(value ?? ''), { toneType: 'none', type: 'array' })
-    .flatMap((word) => word.split(/[^a-zA-Z0-9]+/)).filter(Boolean)
-  const identifier = words.map((word, index) => index === 0
-    ? word.charAt(0).toLowerCase() + word.slice(1)
-    : word.charAt(0).toUpperCase() + word.slice(1)).join('')
-  return /^\d/.test(identifier) ? '_' + identifier : identifier
+/**
+ * 产品标识由产品名称派生（中文转拼音），**保存后不再变化**。
+ *
+ * 页面只做显示：新增时跟着名称实时刷新，编辑已有记录时原样展示库里那个值（`open()` 会
+ * 先从后端取回记录）。真正的落库口径在后端（`grm-asset-write.ts`：新建时按 `name` 派生、
+ * 更新时丢弃该字段），所以绕过表单直接打接口也改不动标识。
+ */
+const syncProductKey = () => {
+  if (formType.value !== 'create') return
+  formData.value.productKey = identifierFromName(formData.value.name)
 }
 
-const updateIdentifierproductKey = () => {
-  if (identifierSuppress.value || formType.value !== 'create' || identifierManual.productKey) return
-  formData.value.productKey = toPinyinIdentifier(formData.value.name)
-}
-
-watch(() => formData.value.name, updateIdentifierproductKey, { flush: 'sync' })
+watch(() => formData.value.name, syncProductKey, { flush: 'sync' })
 
 const resetIdentifiers = () => {
-  identifierManual.productKey = Boolean(formData.value.productKey)
-  if (formType.value === 'create' && !identifierManual.productKey) {
-    formData.value.productKey = toPinyinIdentifier(formData.value.name)
-  }
+  if (formType.value === 'create') formData.value.productKey = identifierFromName(formData.value.name)
 }
+
 const props = withDefaults(defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(), { readonly: false, showTitle: true })
 const { width } = useWindowSize()
 // 基本资料与其余字段合并成一张栅格：屏幕越宽列数越多，长文本占两列。
@@ -153,7 +147,6 @@ const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial
   if (!service) return
   formReady.value = false
   formLoading.value = true
-  identifierSuppress.value = true
   formType.value = type
   editingId.value = id
 
@@ -172,7 +165,6 @@ const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial
     formReady.value = true
   } finally {
     resetIdentifiers()
-    identifierSuppress.value = false
     formLoading.value = false
     await nextTick()
     formRef.value?.clearValidate()

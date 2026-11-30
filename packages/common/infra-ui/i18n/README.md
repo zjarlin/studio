@@ -76,5 +76,5 @@ ctx.get('host:i18n').registerMessages(flattenMessages(messagesZhCN, 'example'))
 ```bash
 cd studio/packages/common/infra-ui/i18n && bun test tests          # 16 pass / 0 fail
 cd studio/packages/common/infra-ui/i18n && bun x tsc --noEmit -p tsconfig.json
-cd ui && npx vue-tsc --noEmit -p tsconfig.json && npm test
+cd ui && bun x --no-install vue-tsc --noEmit -p tsconfig.json && bun run test
 ```

@@ -104,7 +104,7 @@ cd /w/backend-ts && bun142 test tests          # 含 tests/contracts/dict.test.t
   `/w/probe/e2e-foundation-pg.ts`。**sql.js 单测不能证明 PG 能执行。**
 - 探针**只允许 GET，或已知 404 的 POST**。本轮有过一次生产库误写：
   清单里一条 `DELETE /system/dict-data/delete?id=16` 打到了**已实现该端点的 JVM**，
-  把 `water_treatment` 的 `system_dict_data.id=16` 软删了（已恢复，并逐列为证）。
+  把当时生产库的 `system_dict_data.id=16` 软删了（已恢复，并逐列为证）。
 
 ## 三处有意偏离（不是缺陷，别修回去）
 

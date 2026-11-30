@@ -19,6 +19,7 @@ import {
     type MenuRecord,
     type NavigationItem
 } from './catalog.mjs'
+import { needsRouteRefresh } from './route-refresh.mjs'
 
 /**
  * 装配失败后的自动重试间隔（只对网络/服务端暂时不可用重试，401 不重试）。
@@ -197,7 +198,17 @@ export function useMenuNavigation() {
             // （弱网、手机、兜底页 chunk 加载慢）时出现。
             await router.isReady()
             const current = router.currentRoute.value
-            await router.replace(current.fullPath)
+            // 只在「当前地址的解析确实过期」时才 replace —— 判据与反例见
+            // `route-refresh.mjs` 顶部注释，一句话：同步判据必须是**路由记录同一性**，
+            // 不能只看 `name` / `matched.length`。
+            //
+            // 无条件 `replace(current.fullPath)` 是一个空导航：同址时 vue-router
+            // 先覆盖 `pendingLocation` 再判 duplicated，于是同一刻正在进行的那次导航
+            // 被 cancel。登录成功后的回跳正是这样丢的（接口 200、会话已写入，
+            // 页面却停在登录页不动，控制台没有报错）。
+            if (needsRouteRefresh(current, router.resolve(current.fullPath))) {
+                await router.replace(current.fullPath)
+            }
             navigation.value = buildNavigation(menus, availablePagePaths)
             navigationError.value = ''
         } catch (error) {

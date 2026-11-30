@@ -21,6 +21,15 @@
  * 「都照着 Kotlin 的样子抄」，混在一起之后读的人会以为改入参要顺带看出参。
  */
 
+/** 时间归一走 `@zjarlin/date-kit`：墙钟口径只能有一份实现。 */
+import { dateTimeText as dateTimeTextOf } from '@zjarlin/date-kit/shared'
+/** 标量归一走 `@zjarlin/scalar-kit`：三种「没值」口径在那一处显式命名。 */
+import {
+  boolOf as boolOfOf,
+  intOrUndefined as intOrUndefinedOf,
+  optionalTextOrUndefined as optionalTextOrUndefinedOf,
+} from '@zjarlin/scalar-kit/shared'
+
 /**
  * `undefined` → 不产生键；有值 → `{ [key]: value }`。
  *
@@ -36,29 +45,14 @@ export function optional<K extends string, V>(key: K, value: V | undefined): { [
   return value === undefined ? {} : ({ [key]: value } as { [P in K]: V })
 }
 
-export function optionalText(value: unknown): string | undefined {
-  return value === null || value === undefined ? undefined : String(value)
-}
+/** 可空文本，`null` / `undefined` → 键缺失（口径见 `@zjarlin/scalar-kit` 的 `optionalTextOrUndefined`）。 */
+export const optionalText = optionalTextOrUndefinedOf
 
-export function optionalInt(value: unknown): number | undefined {
-  if (value === null || value === undefined) {
-    return undefined
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined
-}
+/** 可空整数，`null` / `undefined` → 键缺失（`toInt()` 语义：截断）。 */
+export const optionalInt = intOrUndefinedOf
 
-/** PostgreSQL 给布尔，sql.js 给 0/1。 */
-export function boolOf(value: unknown): boolean {
-  if (typeof value === 'boolean') {
-    return value
-  }
-  if (typeof value === 'number') {
-    return value !== 0
-  }
-  const text = String(value).trim().toLowerCase()
-  return text === 't' || text === 'true' || text === '1'
-}
+/** PostgreSQL 给布尔，sql.js 给 0/1，历史夹具里还有 `'t'` / `'f'`。 */
+export const boolOf = boolOfOf
 
 /**
  * 时间列 → `yyyy-MM-dd HH:mm:ss`。
@@ -72,21 +66,7 @@ export function boolOf(value: unknown): boolean {
  * 里的 `.004693` 在响应里是看不到的。
  */
 export function dateTimeText(value: unknown): string | undefined {
-  if (value === null || value === undefined) {
-    return undefined
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return undefined
-    }
-    const pad = (part: number): string => String(part).padStart(2, '0')
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-  }
-  const text = String(value)
-  // sql.js 的 TEXT 可能带毫秒；Kotlin 侧是 `yyyy-MM-dd HH:mm:ss`，截到秒。
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
-  return match === null ? text : `${match[1]} ${match[2]}`
+  return dateTimeTextOf(value) ?? undefined
 }
 
 /**

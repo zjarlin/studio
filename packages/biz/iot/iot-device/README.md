@@ -236,16 +236,16 @@ HTTP 路由只定义在 `backend/http-service.ts`。宿主的 `cordisPlugins()` 
 （`npm view @zjarlin/iot-device-ui` 是 404）。当前只有两条路：
 
 ```bash
-# A) 同仓/同工作区：pnpm workspace
+# A) 同仓/同工作区：bun workspaces
 "@zjarlin/iot-device-ui": "workspace:*"
 
-# B) 跨仓：pnpm pack 出 tgz，消费方以 file:vendor/<name>.tgz 依赖
-cd studio/packages/biz/iot-device && pnpm pack
+# B) 跨仓：bun pm pack 出 tgz，消费方以 file:vendor/<name>.tgz 依赖
+cd studio/packages/biz/iot-device && bun pm pack
 ```
 
 真要让外人 `npm i`，得先做一件本包没做的事：`private: false` + 把 `.vue` / `.ts` 编译成
 `dist/`（宿主 Node 的类型剥离不支持 `node_modules` 下的 `.ts`，源码 exports 只在 workspace 内有效，
-与 `@zjarlin/permission-meta` 是同一个约束与同一套 `pnpm pack` 接法）。在那之前，
+与 `@zjarlin/permission-meta` 是同一个约束与同一套 `bun pm pack` 接法）。在那之前，
 本节其余内容说的是**装配方式**，不是「已经发布的 npm 包」。
 
 ```ts
@@ -326,7 +326,7 @@ node studio/packages/biz/iot-device/link-host-modules.mjs
 
 ```bash
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁（仓库根）：最近一次实测 EXIT=0
 node studio/scripts/feature-package-check/cli.mjs
@@ -335,7 +335,7 @@ node studio/scripts/feature-package-check/cli.mjs
 182 上另跑（本地可跑静态门禁与类型检查；需要页面目录扫描与真实菜单的部分在 182）：
 
 ```bash
-cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（permission-meta + 导航鉴权）
+cd ui && bun run test:catalog   # 跑共享的 page-catalog 扫描器测试（permission-meta + 导航鉴权）
 ```
 
 `test:catalog` 跑的是**扫描器本身**的用例（`studio/packages/common/infra-ui/permission-meta/test/page-catalog.test.ts`
@@ -358,13 +358,13 @@ cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
   组件库抽屉能打开。（设备遥测数据的界面验收在 `@zjarlin/iot-data-ui`，不在本包。）
 - 本包的 `frontend/views/**` 与 `backend/**` 不在 `ui/tsconfig.json` 的 include 内（它只覆盖
   `ui/src`），`studio/tsconfig.json` 也明确 exclude 了 `packages/biz/iot-device`，所以
-  `ui` 的 `npm run typecheck` **不检查本包源码**。要覆盖本包，跑夹具的 tsconfig（它们从
+  `ui` 的 `bun run typecheck` **不检查本包源码**。要覆盖本包，跑夹具的 tsconfig（它们从
   `standalone/` 与 `views/**` 逐级 import 进来）：
 
   ```bash
   cd ui
-  npx vue-tsc --noEmit -p scripts/iot-device-standalone/tsconfig.json   # 覆盖 standalone/ 与页面
-  npx vue-tsc --noEmit -p scripts/iot-hotplug/tsconfig.json            # 覆盖热插拔夹具涉及的全部源码
+  bun x --no-install vue-tsc --noEmit -p scripts/iot-device-standalone/tsconfig.json   # 覆盖 standalone/ 与页面
+  bun x --no-install vue-tsc --noEmit -p scripts/iot-hotplug/tsconfig.json            # 覆盖热插拔夹具涉及的全部源码
   ```
 
   这两条是**目前唯一会真的检查本包类型**的命令，改完必须跑。历史上正因为两边都排除，
@@ -373,8 +373,8 @@ cd ui && npm run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
 
   ```bash
   cd ui
-  npm run test:iot-hotplug:browser            # 热插拔：装卸真的改变行为，7 项
-  npm run test:iot-device-standalone:browser  # 独立消费：一行入口 + 零后端请求，6 项
+  bun run test:iot-hotplug:browser            # 热插拔：装卸真的改变行为，7 项
+  bun run test:iot-device-standalone:browser  # 独立消费：一行入口 + 零后端请求，6 项
   ```
 
   `verify-iot-hotplug.mjs` 的已知边界：`virtual:page-catalog` 是**构建期**产物，卸载后菜单路由

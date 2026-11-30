@@ -1,5 +1,12 @@
 // WoT Thing Model 文档与表格行之间的无损映射。
 // 表格只负责展示和编辑平台实际消费的字段，未建模字段保留在 extra 中，发布时原样回写。
+//
+// **标识一律由名称派生**：模型标题 → 模型标识，属性/动作/事件的名称 → 对应键。
+// 派生规则只有一份（`@zjarlin/ui-foundation/value/name-identifier`：中文转拼音 + camelCase），
+// 已经写进文档的键在再次编辑时**不再重算** —— 那是已落库的标识，改了会让点位绑定全部失联。
+import { IDENTIFIER_MAX_LENGTH, uniqueIdentifier } from '@zjarlin/ui-foundation/value/identifier'
+import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
+
 export type JsonObject = Record<string, any>
 
 export const thingModelContext = 'https://www.w3.org/2022/wot/td/v1.1'
@@ -23,6 +30,8 @@ export interface ThingSelectOption {
 
 export interface ThingPropertyRow {
   rid: string
+  /** 已落库（或来自导入文件）的键：只读，标题再改也不重算。 */
+  keyLocked: boolean
   key: string
   title: string
   type: string
@@ -42,6 +51,7 @@ export interface ThingPropertyRow {
 
 export interface ThingActionRow {
   rid: string
+  keyLocked: boolean
   key: string
   title: string
   description: string
@@ -52,6 +62,7 @@ export interface ThingActionRow {
 
 export interface ThingEventRow {
   rid: string
+  keyLocked: boolean
   key: string
   title: string
   description: string
@@ -156,16 +167,20 @@ function parseSchemaText(value: unknown, label: string, errors: string[]): JsonO
   }
 }
 
-/** 新建物模型的默认文档；标题与示例属性由调用方按语言传入。 */
+/**
+ * 新建物模型的默认文档；标题与示例属性由调用方按语言传入。
+ *
+ * 示例属性的键**由属性名派生**（`温度` → `wenDu`），不再写死 `temperature`：
+ * 写死会让中文界面出现「名称=温度、标识=temperature」这种两套语言并存的模型。
+ */
 export function newThingModelDocument(title: string, propertyTitle: string): string {
+  const propertyKey = identifierFromName(propertyTitle)
   return JSON.stringify(
     {
       '@context': thingModelContext,
       '@type': thingModelType,
       title,
-      properties: {
-        temperature: { title: propertyTitle, type: 'number', readOnly: true }
-      },
+      properties: propertyKey === '' ? {} : { [propertyKey]: { title: propertyTitle, type: 'number', readOnly: true } },
       actions: {},
       events: {}
     },
@@ -174,12 +189,40 @@ export function newThingModelDocument(title: string, propertyTitle: string): str
   )
 }
 
+/**
+ * 模型标题 → 模型标识。标题为空或没有任何可用字母/数字时返回空串，
+ * 由调用方报「请填写模型标题」而不是编一个 `untitled`。
+ */
+export function modelKeyOfTitle(title: unknown): string {
+  return identifierFromName(title)
+}
+
+/** 模型文档 → 模型标识：按文档里的 `title` 派生，文档坏了返回空串（不抛，校验另有出口）。 */
+export function modelKeyOfDocument(document: unknown): string {
+  try {
+    const parsed = JSON.parse(text(document))
+    return isObject(parsed) ? modelKeyOfTitle(parsed.title) : ''
+  } catch {
+    return ''
+  }
+}
+
 export function emptyThingModelRows(title = '设备模型'): ThingModelRows {
   return { title, description: '', properties: [], actions: [], events: [], extra: {} }
 }
 
-/** 解析已发布模型或导入文件的 JSON，保留未建模字段以便无损回写。 */
-export function parseThingModelRows(document: string): ThingModelRows {
+/**
+ * 解析 JSON 为表格行，保留未建模字段以便无损回写。
+ *
+ * `lockKeys` 决定解析出来的键是不是**已落库的标识**（默认是）：
+ *
+ * - 编辑已有模型 → `true`：库里那个键已经写进点位/告警/组态，改标题也不能动它；
+ * - 新建草稿（含导入的文件）→ `false`：这个键还没进过库、没有任何外部引用，
+ *   所以它跟着名称派生。否则默认示例行（`温度`/`wenDu`）一改名就露馅 ——
+ *   用户看到「名称改了、标识没变」，会以为标识那一列坏了。
+ */
+export function parseThingModelRows(document: string, options: { lockKeys?: boolean } = {}): ThingModelRows {
+  const lockKeys = options.lockKeys !== false
   const trimmed = text(document).trim()
   if (trimmed === '') return emptyThingModelRows()
   let parsed: unknown
@@ -197,6 +240,7 @@ export function parseThingModelRows(document: string): ThingModelRows {
     description: text(parsed.description),
     properties: Object.entries(properties).map(([key, definition]) => ({
       rid: nextRowId(),
+      keyLocked: lockKeys,
       key,
       title: text((definition as JsonObject)?.title),
       type: text((definition as JsonObject)?.type),
@@ -214,6 +258,7 @@ export function parseThingModelRows(document: string): ThingModelRows {
     })),
     actions: Object.entries(actions).map(([key, definition]) => ({
       rid: nextRowId(),
+      keyLocked: lockKeys,
       key,
       title: text((definition as JsonObject)?.title),
       description: text((definition as JsonObject)?.description),
@@ -223,6 +268,7 @@ export function parseThingModelRows(document: string): ThingModelRows {
     })),
     events: Object.entries(events).map(([key, definition]) => ({
       rid: nextRowId(),
+      keyLocked: lockKeys,
       key,
       title: text((definition as JsonObject)?.title),
       description: text((definition as JsonObject)?.description),
@@ -324,11 +370,15 @@ export function validateThingModelRows(rows: ThingModelRows): string[] {
   const properties = rowsOf(rows.properties)
   const actions = rowsOf(rows.actions)
   const events = rowsOf(rows.events)
-  const interactionRows: { key: string }[] = [...properties, ...actions, ...events]
+  const interactionRows: { key: string; title: string; keyLocked?: boolean }[] = [...properties, ...actions, ...events]
   interactionRows.forEach((row) => {
-    const key = text(row.key)
-    if (!key.trim()) errors.push('存在未填写标识的行')
-    else if (/\s/.test(key)) errors.push(`标识不能包含空白字符：${key}`)
+    const label = text(row.title).trim()
+    const key = text(row.key).trim()
+    // 本会话新增的行（未锁定）：标识由名称派生，没有名称就没有标识 ——
+    // 报错要指向用户真正能改的那一列，而不是一个只读框。
+    if (!row.keyLocked && !label) errors.push('存在未填写名称的行（标识由名称自动生成）')
+    if (!key) errors.push(`「${label || '未命名'}」的标识为空：请先填写名称`)
+    else if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/.test(key)) errors.push(`标识不合法：${key}`)
   })
   duplicateKeys(properties).forEach((key) => errors.push(`属性标识重复：${key}`))
   duplicateKeys(actions).forEach((key) => errors.push(`动作标识重复：${key}`))
@@ -351,24 +401,52 @@ export function validateThingModelRows(rows: ThingModelRows): string[] {
   return errors
 }
 
-export function createPropertyRow(key = 'property'): ThingPropertyRow {
-  return { rid: nextRowId(), key, title: '', type: 'number', unit: '', readOnly: false, writeOnly: false, dictType: '', enumText: '', defaultText: '', hasDefault: false, minimum: '', maximum: '', description: '', extra: {} }
+/**
+ * 新增行：键留空，等名称填进来再派生（见 `keyForTitle`）。
+ *
+ * 不在这里给 `property` / `action` / `event` 这类占位键：占位键会随文档发布进库，
+ * 而标识一旦落库就不可改，占位键等于永久错名。空键在发布校验里会被明确拦下。
+ */
+export function createPropertyRow(key = ''): ThingPropertyRow {
+  return { rid: nextRowId(), keyLocked: false, key, title: '', type: 'number', unit: '', readOnly: false, writeOnly: false, dictType: '', enumText: '', defaultText: '', hasDefault: false, minimum: '', maximum: '', description: '', extra: {} }
 }
 
-export function createActionRow(key = 'action'): ThingActionRow {
-  return { rid: nextRowId(), key, title: '', description: '', input: '', output: '', extra: {} }
+export function createActionRow(key = ''): ThingActionRow {
+  return { rid: nextRowId(), keyLocked: false, key, title: '', description: '', input: '', output: '', extra: {} }
 }
 
-export function createEventRow(key = 'event'): ThingEventRow {
-  return { rid: nextRowId(), key, title: '', description: '', data: '', extra: {} }
+export function createEventRow(key = ''): ThingEventRow {
+  return { rid: nextRowId(), keyLocked: false, key, title: '', description: '', data: '', extra: {} }
 }
 
-/** 生成不与现有行冲突的标识，避免用户添加行后立即出现重复标识。 */
-export function uniqueKey(keys: string[], base: string): string {
-  if (!keys.includes(base)) return base
-  let index = 2
-  while (keys.includes(`${base}${index}`)) index += 1
-  return `${base}${index}`
+/**
+ * 名称 → 与同表其它行不冲突的键。`温度` → `wenDu`，重名时 `wenDu2`、`wenDu3`…
+ *
+ * 只在「这一行还没进过库」时调用（新增行、或标题仍在编辑中的本会话新行）：
+ * 已落库的键再重算会让点位绑定全部失联，那正是「标识只读」要防的事。
+ */
+export function keyForTitle(title: unknown, taken: Iterable<string>): string {
+  const base = identifierFromName(title, IDENTIFIER_MAX_LENGTH)
+  return uniqueIdentifier(base, taken, IDENTIFIER_MAX_LENGTH)
+}
+
+/**
+ * 名称变了就把这一行的键跟着重算（**仅限未锁定的行**），返回是否改动。
+ *
+ * `taken` 必须排除本行自己的键，否则「重算成同一个值」会被自己占着而变成 `wenDu2`。
+ * 这是「标识由名称派生」在表格编辑时的唯一入口：锁定的行原样返回 false。
+ *
+ * 名称为空时**保留现有的键**（对刚添加的行来说就是 `property` 这类临时键）：
+ * 派生出空串会让 `buildThingModelDocument()` 把这一行从文档里丢掉，于是
+ * 「加了一行 → 切到 JSON 看一眼 → 切回来」那行就没了。缺名称由发布校验报出来，
+ * 不靠「把行悄悄删掉」表达。
+ */
+export function syncRowKey(row: { keyLocked: boolean; key: string; title: string }, taken: Iterable<string>): boolean {
+  if (row.keyLocked) return false
+  const next = keyForTitle(row.title, [...taken].filter((key) => key !== row.key))
+  if (next === '' || next === row.key) return false
+  row.key = next
+  return true
 }
 
 /** 在列表内上移/下移一行，越界时保持原顺序。 */

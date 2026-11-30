@@ -14,7 +14,11 @@ import type {
     CustomConfig,
     CustomConfigHandle,
 } from '../shared/index.ts'
-import { normalizePreferences, resolveAssetUrl as resolvePreferenceAssetUrl } from './preferences.ts'
+import {
+    normalizePreferences,
+    normalizeShellMenuMode,
+    resolveAssetUrl as resolvePreferenceAssetUrl
+} from './preferences.ts'
 import type { AppSettings, SettingsPersistencePort, ShellPlatform, ShellSettingsPort } from '../shared/settings.ts'
 export type { AppSettings, SettingsPersistencePort, ShellPlatform } from '../shared/settings.ts'
 
@@ -133,6 +137,7 @@ export function createShellConfiguration(
         showLogo: true,
         showBreadcrumb: true,
         uniqueOpened: true,
+        menuMode: 'side',
         showFooter: appConfig.showFooter,
         footer: appConfig.footer
     })
@@ -320,6 +325,8 @@ export function createShellConfiguration(
         const fallback = defaults()
         const result = normalizePreferences(raw, fallback)
         result.login = normalizeLoginConfiguration(raw.login, fallback.login)
+        // 形态是枚举，不是「类型对就收」的自由字符串。
+        result.menuMode = normalizeShellMenuMode(result.menuMode)
         const rawCustom = raw.custom
         const nextStoredCustom = Object.create(null) as Record<string, unknown>
         if (rawCustom !== null && typeof rawCustom === 'object' && !Array.isArray(rawCustom)) {

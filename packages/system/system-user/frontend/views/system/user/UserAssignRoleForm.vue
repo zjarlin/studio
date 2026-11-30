@@ -22,11 +22,15 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PermissionService } from '@zjarlin/system-user-ui/shared'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { UserVO } from '@ui-kit/system-services/system/user'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
-// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { permission, role } = resolveSystemServices()
+// 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
+// 后者的 `permission` 成员已在 2026-11-29 移除。`role` 仍是旧聚合成员（本批范围外）。
+const role = resolveSystemServices().role
+const permission = useService(PermissionService)
 
 defineOptions({ name: 'SystemUserAssignRoleForm' })
 
@@ -55,7 +59,7 @@ const open = async (row: UserVO) => {
   // 获得角色拥有的菜单集合
   formLoading.value = true
   try {
-    formData.value.roleIds = await permission.getUserRoleList(row.id)
+    formData.value.roleIds = await permission.listUserRoleIds(row.id)
   } finally {
     formLoading.value = false
   }
@@ -74,7 +78,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    await permission.assignUserRole({
+    await permission.assignUserRoles({
       userId: formData.value.id,
       roleIds: formData.value.roleIds
     })

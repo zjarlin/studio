@@ -1,7 +1,39 @@
 import type { Plugin } from '@deepseek-ai/cordis'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { HOST_DICT, type HostDictPort } from '../shared/index.ts'
-import { getDictMap, getDictOptions, setDictMap } from './dict-store.ts'
+import { clearDictMap, getDictMap, getDictOptions, setDictMap } from './dict-store.ts'
+import { watch } from 'vue'
+
+/**
+ * 「有会话吗」在 Cordis 上的服务名。
+ *
+ * 用**服务名**而不是 `HOST_AUTH` 符号：本包只用到「一个布尔 + 一个修订号」，
+ * 为此和 `@zjarlin/system-auth` 建立一条包边不值得 —— 更何况那条边现在
+ * 由 `system-auth → system-sms-ui → system-dict-ui` 反向占着，两边都写就是一条环。
+ * 名字与 `system-auth` 的 `BrowserAuthBean`（`@Single(HOST_AUTH)`，
+ * `Symbol.keyFor` 得 `host:auth`）逐字相同；宿主换实现时只要求它仍然投影成这个名字。
+ *
+ * 形状 `{ value: HostAuthPort }` 来自 `bindValue` 的默认投影
+ * （`cordis-ext/backend/bridge.ts` 的 `BindOptions.cordisValue`），与
+ * `system-permission` / `scada-ui` 读 `ctx.get('host:auth').value` 是同一个约定。
+ */
+const HOST_AUTH_SERVICE = 'host:auth'
+
+/**
+ * 本包只用到会话的两件事，所以按**结构**声明，不 import `@zjarlin/system-auth`。
+ *
+ * `import type` 也算一条包边（`feature-package-check` 的成环判定把它们一起算），
+ * 而 `system-auth` 已经通过 `system-sms-ui` 依赖到本包 —— 为两个字段引一条类型，
+ * 换来的是一条环。结构类型在这里更准确：本包确实不需要 `HostAuthPort` 的其余部分。
+ */
+interface SessionLike {
+  readonly hasSession: () => boolean
+  readonly sessionRevision: { readonly value: number }
+}
+
+interface HostAuthService {
+  readonly value: SessionLike
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -42,11 +74,63 @@ export default {
       loadDictOptions,
       resetDict: loadDictOptions
     })
-    // 装配期就拉一次：页面渲染时标签要能直接查到值，而不是等某个壳「顺手预热」。
-    // 失败不抛 —— 字典不是启动前提（`DICT_TYPE` 的枚举值仍可用），
-    // 抛出去只会让整个应用起不来。
-    void loadDictOptions().catch((error: unknown) => {
-      console.error('字典加载失败，保留空字典。', error)
-    })
+    /**
+     * 拉取时机：**有会话之后**，而不是装配期。
+     *
+     * 本插件在 `final` 阶段装配，那时登录页已经在渲染 —— 还没有令牌。装配期硬拉一次
+     * 只会得到 `{"code":401,"msg":"未登录或令牌已失效"}`，并在登录页弹一条红条
+     * （实测与插件注册表那批 401 一起刷满屏）。字典数据本来就要登录权限，
+     * 所以「没有会话」不是失败，是**还没到该拉的时候**。
+     *
+     * 登录不是重新装配：`final` 阶段的插件一共只 `apply` 一次。所以这里订阅会话修订号，
+     * 从「无会话」跨到「有会话」时补拉一次 —— 否则用户登录后字典一直是空的
+     * （症状：`/system/user` 的类型/性别列全是空白标签，只有手动进一次字典数据页才好）。
+     *
+     * 演示模式同样走这条：宿主的请求客户端在演示下是本地传输层，
+     * `/system/dict-data/simple-list` 由它按种子数据作答，「有没有令牌」无从判断，
+     * 因此有 `HOST_AUTH` 就按它回答，没有就按「可以拉」处理（独立预览/沙箱）。
+     */
+    // `ctx.get(name)` 在未提供时返回 `undefined`（不是抛错），见 Cordis 的
+    // `ReflectService.get`：`strict` 为真时只认「提供者 fiber 当前 active」的实现。
+    const auth = (): SessionLike | undefined =>
+      (ctx.get(HOST_AUTH_SERVICE) as HostAuthService | undefined)?.value
+    const canLoad = (): boolean => {
+      const port = auth()
+      // 没有认证端口（独立预览、夹具、别的宿主）：拉一次是唯一的选择，
+      // 由那一侧的请求实现自行决定要不要真的打网络。
+      return port === undefined || port.hasSession()
+    }
+    const pull = (): void => {
+      if (!canLoad()) return
+      // 失败不抛 —— 字典不是启动前提（`DICT_TYPE` 的枚举值仍可用），
+      // 抛出去只会让整个应用起不来。
+      void loadDictOptions().catch((error: unknown) => {
+        console.warn('字典加载失败，保留空字典。', error)
+      })
+    }
+    pull()
+
+    // 会话从「无」跨到「有」时补拉、从「有」落到「无」时清空。
+    //
+    // 只在**跨过**的那一次动作：令牌续期不递增 `sessionRevision`，换租户会递增 ——
+    // 换租户确实该重拉（可见字典随租户不同），但重拉路径是 `pull()`，
+    // 与「跨过边界」分开写会让一次换租户触发两次取数。所以这里把两种边界
+    // 各判一次，中间态（有→有）什么都不做。
+    let hadSession = canLoad()
+    ctx.effect(() => {
+      const port = auth()
+      if (port === undefined) return
+      const stop = watch(
+        () => port.sessionRevision.value,
+        () => {
+          const now = canLoad()
+          if (now && !hadSession) pull()
+          if (!now && hadSession) clearDictMap()
+          hadSession = now
+        },
+        { flush: 'sync' }
+      )
+      return stop
+    }, 'system-dict/options-session')
   }
 } satisfies Plugin

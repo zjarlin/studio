@@ -21,6 +21,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { readScriptBlocks, readTypeScriptBlocks, loadTypeScript } from './sfc.mjs'
+import { studioDir } from '../lib/packages.mjs'
 import { readImports, readCallNames } from './imports.mjs'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifacts', 'public'])
@@ -86,9 +87,20 @@ function walk(dir, acc = []) {
   return acc
 }
 
-/** 功能包根目录：`studio/packages/<bucket>/<name>`。 */
-export function packageOf(file) {
-  const hit = /studio\/packages\/([^/]+)\/([^/]+)\//.exec(toPosix(file))
+/**
+ * 功能包根目录：`<studio/>packages/<bucket>/<name>`。
+ *
+ * 单独检出时没有 `studio/` 这一层，所以按 `appRoot` 求相对路径再匹配；不给 `appRoot`
+ * 时退回「路径里任意位置出现 `studio/packages/…`」的旧口径（夹具与直接调用都用它）。
+ * 两种形状都不能靠「把 `studio/` 当成可选前缀」硬猜：`packages/` 也可能是别人的目录。
+ */
+export function packageOf(file, appRoot) {
+  const posix = toPosix(file)
+  if (appRoot !== undefined) {
+    const hit = /^(?:studio\/)?packages\/([^/]+)\/([^/]+)\//.exec(toPosix(relative(appRoot, file)))
+    if (hit) return `${hit[1]}/${hit[2]}`
+  }
+  const hit = /studio\/packages\/([^/]+)\/([^/]+)\//.exec(posix)
   return hit ? `${hit[1]}/${hit[2]}` : null
 }
 
@@ -101,16 +113,28 @@ function problem(rule, file, appRoot, message, extra = {}) {
   return {
     rule,
     file: posixRelative(appRoot, file),
-    package: packageOf(file) ?? 'host',
+    package: packageOf(file, appRoot) ?? 'host',
     message,
     ...extra
   }
 }
 
+/**
+ * 「宿主的某一棵树 + 功能包树」的源码绝对路径清单。
+ *
+ * `ui/src` / `ui/scripts` 只存在于宿主检出；studio 单独检出时它们不存在，`walk` 返回空，
+ * 规则于是只查功能包 —— 这是正确行为，不是漏查：那些文件本来就不在这个仓库里。
+ */
+function hostAndStudio(appRoot, ...hostRelative) {
+  return [...hostRelative.map((dir) => join(appRoot, dir)), studioDir(appRoot, 'packages')]
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) => walk(dir))
+}
+
 /** 禁止在前端引入另一套服务解析入口；Cordis 声明和 Inversify 装饰器不在此列。 */
 export function checkVueInjection(appRoot, options = {}) {
   const ts = options.ts ?? loadTypeScript(appRoot)
-  const files = options.files ?? ['ui/src', 'ui/scripts', 'studio/packages'].flatMap(dir => walk(join(appRoot, dir)))
+  const files = options.files ?? hostAndStudio(appRoot, 'ui/src', 'ui/scripts')
   const findings = []
   for (const file of files) {
     if (!SOURCE_RE.test(file) || isTestFile(file)) continue
@@ -149,7 +173,7 @@ export function checkVueInjection(appRoot, options = {}) {
 /** 功能包拥有服务键；容器桥只允许使用自身命名空间的全局 symbol。 */
 export function checkHostTokenOwnership(appRoot, options = {}) {
   const ts = options.ts ?? loadTypeScript(appRoot)
-  const dir = join(appRoot, 'studio/packages/common/infra/cordis-ext')
+  const dir = studioDir(appRoot, 'packages', 'common', 'infra', 'cordis-ext')
   const findings = []
   for (const file of walk(dir)) {
     if (!SOURCE_RE.test(file) || posixRelative(dir, file).startsWith('tests/')) continue
@@ -189,7 +213,7 @@ export function checkHostTokenOwnership(appRoot, options = {}) {
 export function checkVueTypes(appRoot, options = {}) {
   const tsCache = new Map()
   const problems = []
-  const files = options.files ?? [join(appRoot, 'ui/src'), join(appRoot, 'studio/packages')].flatMap((d) => walk(d))
+  const files = options.files ?? hostAndStudio(appRoot, 'ui/src')
   const ts = options.ts ?? loadTypeScript(appRoot)
   const TYPE_KINDS = new Set(['InterfaceDeclaration', 'TypeAliasDeclaration', 'EnumDeclaration', 'ClassDeclaration', 'ModuleDeclaration'])
   for (const file of files) {
@@ -240,7 +264,7 @@ export function checkVueTypes(appRoot, options = {}) {
  * 传输层自己（提供 `./http` 或 `./shared/http` 导出的包）不受这两条约束。
  */
 export function checkTransportInjection(appRoot, options = {}) {
-  const packagesRoot = join(appRoot, 'studio/packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   const problems = []
   const manifests = options.manifests ?? collectManifests(packagesRoot)
   for (const manifest of manifests) {
@@ -280,7 +304,7 @@ export function checkTransportInjection(appRoot, options = {}) {
  * 规则 B：`.vue` 不得直接持有传输层、也不得自己声明 API 模块调用。
  */
 export function checkVueTransport(appRoot, options = {}) {
-  const files = options.files ?? [join(appRoot, 'ui/src'), join(appRoot, 'studio/packages')].flatMap((d) => walk(d))
+  const files = options.files ?? hostAndStudio(appRoot, 'ui/src')
   const problems = []
   for (const file of files) {
     if (!file.endsWith('.vue')) continue
@@ -318,7 +342,7 @@ export function checkVueTransport(appRoot, options = {}) {
  * 页面里的直接调用由规则 B 拦；这里拦「契约根本不存在」的包——否则页面只能退回直连。
  */
 export function checkPackageServiceContract(appRoot, options = {}) {
-  const packagesRoot = join(appRoot, 'studio/packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   const problems = []
   const manifests = options.manifests ?? collectManifests(packagesRoot)
   for (const manifest of manifests) {

@@ -1,6 +1,6 @@
 # @zjarlin/permission-meta
 
-> 位置：`studio/packages/common/infra-ui/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `pnpm pack`
+> 位置：`studio/packages/common/infra-ui/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `bun pm pack`
 > 出的 tgz（宿主以 `file:vendor/<tgz>` 依赖），不复制源码、不走外网 git；详见
 > [AGENTS.md](AGENTS.md#跨仓库接入当前唯一方式)。
 
@@ -285,14 +285,14 @@ createApp(App)
 以及运行期指令一次演完：
 
 ```bash
-pnpm --filter @zjarlin/permission-meta-demo dev     # 或
+bun run --cwd examples dev                          # 或
 node node_modules/vite/bin/vite.js --config packages/common/infra-ui/permission-meta/examples/vite.config.ts
 ```
 
 构建一次看产物（会在示例目录生成 `meta-tree.json`）：
 
 ```bash
-pnpm demo:meta
+bun run demo
 ```
 
 ## 目录

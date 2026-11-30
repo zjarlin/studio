@@ -180,6 +180,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 /** `UserConstants.ROLE_NOT_EXISTS`：角色查不到（含 `roleId` 缺键）。 */
 const ROLE_NOT_EXISTS = 1002002000
@@ -644,14 +645,6 @@ function tenantScoped(
   return tenantId === null
     ? filters
     : [...filters, { kind: 'equals', property: 'tenantId', value: String(tenantId) }]
-}
-
-/** `yyyy-MM-dd HH:mm:ss`（本地时区，与 `role-write.ts` 的 `currentTimestamp` 同口径）。 */
-function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 }
 
 /**

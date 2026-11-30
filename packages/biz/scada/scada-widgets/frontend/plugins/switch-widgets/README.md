@@ -126,7 +126,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/switch-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/switch-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:switch-widgets:model
+bun run test:switch-widgets:model
 ```
 
 用例覆盖（35 条，共 165 条族内断言）：默认模板与静态预览一致、实例配置隔离、注册归一化与 JSON 重载、42 个图元 SVG 使用真实尺寸、
@@ -199,9 +199,9 @@ npm run test:switch-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收（图库与属性面板，42 个图元）：

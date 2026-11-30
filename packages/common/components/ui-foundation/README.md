@@ -31,6 +31,8 @@
 | | `blob.ts` | 18 | `dataURLtoBlob` |
 | | `id.ts` | 4 | `generateUUID` |
 | | `paging.ts` | 20 | `pageTotal`：后端字符串 `total` 收敛成合法 `number` |
+| | `identifier.ts` | 84 | 零依赖的标识拼装：`identifierFromTokens` / `clampIdentifier` / `uniqueIdentifier` / `IDENTIFIER_MAX_LENGTH`（camelCase、数字前缀补 `_`、去重加序号） |
+| | `name-identifier.ts` | 46 | 名称 → 标识：`pinyinTokens` / `identifierFromName` / `uniqueIdentifierFromName`。**全仓唯一的拼音切词处**，`设备模型` → `sheBeiMoXing`；依赖可选 peer `pinyin-pro` |
 | `style/` | `css.ts` | 28 | `setCssVar`、`humpToUnderline`、`underlineToHump`（主题字段名 ↔ CSS 变量名） |
 | | `color.ts` | 216 | 十六进制/RGB/HSL 换算、`mix`、`isHexColor` |
 | | `design.ts` | 28 | `getPrefixCls`、`useDesign`、`configureDesignVariables`（类名前缀命名空间） |
@@ -113,9 +115,10 @@ import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 - **不 import 宿主模块**：没有 `@/`、没有 `@ui-kit/*`、没有 Cordis 容器。
 - **不产出组件、不含 CSS**：`style/css.ts` 只写 CSS 变量，不定义样式表。
 - **不引 Cordis**：没有 `ctx`、没有 `provide`、没有生命周期。
-- **运行时依赖只有 4 个可选 peer**：`vue`（只有 `import type`）、`vue-types`（`propTypes`）、
-  `dayjs`（`format-time`）、`element-plus`（`format-time` 里只有 `import type { TableColumnCtx }`）。
-  四个都标了 `optional`：只用 `pageTotal` 的后端包不该因为装不上 vue 而失败。
+- **运行时依赖只有 5 个可选 peer**：`vue`（只有 `import type`）、`vue-types`（`propTypes`）、
+  `dayjs`（`format-time`）、`element-plus`（`format-time` 里只有 `import type { TableColumnCtx }`）、
+  `pinyin-pro`（只有 `value/name-identifier.ts` 用，155 KB 词典）。
+  五个全标 `optional`：只用 `pageTotal` 的后端包不该因为装不上 vue 或拼音词典而失败。
 
 ## 两个不可合并的 `jsonParse`
 
@@ -133,11 +136,11 @@ import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 
 ```bash
 # 包内（node 22+ 直接跑 .mjs + .ts，不需要构建）
-cd studio/packages/common/components/ui-foundation && pnpm test        # 4 个文件 / 14 条用例
-cd studio/packages/common/components/ui-foundation && pnpm typecheck   # 独立 program，不借宿主 include
+cd studio/packages/common/components/ui-foundation && node --test "tests/*.test.mjs"  # 6 个文件 / 28 条用例
+cd studio/packages/common/components/ui-foundation && bun run typecheck               # 独立 program，不借宿主 include
 
 # 或在 studio 根统一跑
-cd studio && pnpm run test:ui-foundation
+cd studio && bun run test:ui-foundation
 
 # 消费方回归（宿主两个 program）
 cd ui && ./node_modules/.bin/vue-tsc --noEmit

@@ -7,7 +7,7 @@
 // 全绿，只有真正用到 `dist/` 的消费方才会拿到新旧混杂的产物。
 //
 // 做法：把构建输出写到临时目录，再与仓库 `dist/` 逐文件比字节。不碰工作区，
-// 所以可以在 CI 里跑，也可以在 `pnpm check` 里跑。
+// 所以可以在 CI 里跑，也可以在 `bun run check` 里跑。
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -34,7 +34,7 @@ const walk = (root, prefix = '') => {
 
 const fail = (message) => {
   console.error(`[element-picker] dist/ 与 src/ 不一致：${message}`)
-  console.error('[element-picker] 修复：pnpm build，然后把 dist/ 一并提交')
+  console.error('[element-picker] 修复：bun run build，然后把 dist/ 一并提交')
   process.exit(1)
 }
 

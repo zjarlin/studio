@@ -6,4 +6,4 @@
 
 实际装配示例见宿主 `ui/src/pages/**` 里的个人中心页。页面只依赖 `@ui-kit/features/account/profileAccount.ts` 中的资料快照、资料更新、密码修改与头像上传；登录、退出、菜单声明同步仍由 `account.ts` 负责。图片读取复用 `@zjarlin/ui-foundation/file/logoFile`（唯一实现），限制格式与 1 MB 大小并完成浏览器解码校验。所有依赖由宿主注入，页面包不启动独立服务。
 
-验证：在宿主仓库执行 `cd ui && npm run check`，再通过浏览器验证资料持久化、头像预览、暗色主题和移动端布局。
+验证：在宿主仓库执行 `cd ui && bun run check`，再通过浏览器验证资料持久化、头像预览、暗色主题和移动端布局。

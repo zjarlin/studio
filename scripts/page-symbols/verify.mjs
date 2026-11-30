@@ -4,9 +4,10 @@ import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { hostRootFrom } from '../lib/packages.mjs'
 
 const script = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(process.argv[2] ?? path.join(script, '../../..'))
+const root = path.resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
 const output = path.resolve(process.argv[3] ?? path.join(root, 'ui/scripts/page-symbol-assets/generated'))
 const result = spawnSync(process.execPath, [path.join(script, 'build.mjs'), root, output], { stdio: 'inherit' })
 assert.equal(result.status, 0, '源码盘点生成失败')

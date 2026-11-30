@@ -48,7 +48,13 @@ export function createCanvasModule(host?: CanvasModuleHost): CanvasModuleManifes
 /** 默认清单；宿主可先取清单，再按自己的登录/请求客户端调用 configure。 */
 export const canvasModule = createCanvasModule()
 
-export { canvasApiBase, canvasRequest, configureCanvasModule } from '@scada-host/api/http'
+export {
+    canvasApiBase,
+    canvasRequest,
+    configureCanvasModule,
+    fetchOpenApiDocument,
+    OPENAPI_DOCS_PATH
+} from '@scada-host/api/http'
 export type { CanvasModuleHost, CanvasRequest, CanvasRequestOptions } from '@scada-host/api/http'
 export type { CanvasIdentity } from '@scada-host/host/identity'
 export { messages as scadaMessages } from '@scada-host/i18n/messages'

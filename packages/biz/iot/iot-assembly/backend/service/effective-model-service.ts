@@ -12,15 +12,19 @@
  * 产品自身没有第二份字段，所以「成套清单的并集」就是它的完整物模型；空装配
  * （没有本体模型也没有组件）返回只有标题的空文档，与 Kotlin 的短路分支一致。
  */
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
+import { GRM_DB, type Db, type FieldFilter } from '@zjarlin/grm-db/backend'
 import type { ModelDocument } from '../../shared/index.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
-/** 本域只需要 manager；不碰方言分支。 */
-export interface EffectiveModelDbConnection extends Pick<LegacyDbConnection, 'manager'> {}
+/**
+ * 本域只需要谓词读端口。
+ *
+ * 收窄成 `Pick<Db, 'queries'>` 而不是整个 `Db`：写端口（`writes()` / `save*`）与
+ * 装配入口（`registerModels()` / `useDriver()`）出现在签名上就会有人「顺手」在
+ * 读服务里写库 —— 这个服务只读 `iot_device` / `iot_product` 的 `name` 一列。
+ */
+export type EffectiveModelDbConnection = Pick<Db, 'queries'>
 
 /** 从模型文档里抽出的一段能力定义。 */
 interface Affordance {
@@ -46,7 +50,7 @@ export class EffectiveModelService {
     @inject(GRM_DB) connection: Db,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
   ) {
-    this.db = legacyDbOf(connection)
+    this.db = connection
   }
 
   /**
@@ -91,17 +95,20 @@ export class EffectiveModelService {
     return JSON.stringify(result)
   }
 
-  /** Kotlin 从 `iot_device` / `iot_product` 直接取 `name`；装配视图已校验归属。 */
+  /**
+   * Kotlin 从 `iot_device` / `iot_product` 直接取 `name`；装配视图已校验归属。
+   *
+   * 走 `db.queries()` 而不是 TypeORM 形状的 `repoOf(...).createQueryBuilder()`：
+   * 主键比较不需要手写 `CAST(... AS TEXT)` —— 描述符把 `id` 声明成 `bigint`，
+   * 端口投影时自动 cast（见 `grm-db/backend/text.ts`），而条件侧按 `pg` 的
+   * 「参数不带类型 OID、按上下文推定」传字符串即可。
+   */
   private async titleOf(kind: 'device' | 'product', id: string): Promise<string> {
-    const manager = await this.db.manager()
-    const entity = kind === 'device' ? 'IotDevice' : 'IotProduct'
-    const row = await repoOf(manager, entity)
-      .createQueryBuilder('a')
-      .select([])
-      .addSelect('a.name', 'name')
-      .where('CAST(a.id AS TEXT) = :id', { id })
-      .getRawOne<{ readonly name?: unknown }>()
-    return row?.name === null || row?.name === undefined ? '' : String(row.name)
+    const model = kind === 'device' ? 'IotDevice' : 'IotProduct'
+    const filters: readonly FieldFilter[] = [{ kind: 'equals', property: 'id', value: id }]
+    const rows = await this.db.queries<{ readonly name?: unknown }>(model, ['name']).list({ filters })
+    const name = rows[0]?.name
+    return name === null || name === undefined ? '' : String(name)
   }
 }
 

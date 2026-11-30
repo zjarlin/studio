@@ -63,6 +63,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { classifyDbWriteFailureOf, GRM_DB } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
+import { calendarDateOf, nowText } from '@zjarlin/date-kit/shared'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
   FILE_NOT_EXISTS,
@@ -501,11 +502,14 @@ function generatePath(name: string, directory: string | null | undefined, keepOr
     .join('/')
 }
 
-/** `yyyy/MM/dd`，本地墙钟。 */
+/**
+ * `yyyy/MM/dd`，本地墙钟。
+ *
+ * 日期部分由 `@zjarlin/date-kit` 的 `calendarDateOf(nowText())` 给出（本地 getter，
+ * 东八区不会退一天），这里只把分隔符换成存储路径用的斜杠。
+ */
 function todayPath(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())}`
+  return calendarDateOf(nowText()).replaceAll('-', '/')
 }
 
 /** `uuid 去横杠 + 原扩展名`；没有扩展名就只留 uuid（Kotlin 的 `extension == null` 分支）。 */

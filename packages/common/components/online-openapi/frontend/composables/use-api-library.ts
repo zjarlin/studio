@@ -3,9 +3,11 @@
 // 落库与调用都走宿主注入的端口（ApiLibraryPorts），包本身不认识任何业务项目。
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { apiCodeFromName } from '../api-code.mjs'
 import { validateApiContent } from '../api-content.mjs'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { openApiContent, openApiOperations, parseOpenApiDocument } from '../openapi.mjs'
+import { hostContentOf, hostDraftsOf, openApiSyncPlan, type ApiSyncDraft } from '../openapi-sync.mjs'
 
 export interface ApiHeader {
   name: string
@@ -60,6 +62,14 @@ export interface ApiLibraryState {
   importVisible: Ref<boolean>
   importBusy: Ref<boolean>
   curlVisible: Ref<boolean>
+  /** 「同步后端 OpenAPI」的进度：文档下载 + 逐条保存都在一次点击里完成。 */
+  syncBusy: Ref<boolean>
+  /** 最近一次同步的结果摘要（新建/未变/冲突/跳过/遗留），空串表示还没同步过。 */
+  syncSummary: Ref<string>
+  /** 宿主是否提供文档端口；没提供时面板不该显示同步按钮。 */
+  syncAvailable: ComputedRef<boolean>
+  /** 拉后端文档 → 比对 → 新建缺的那些，返回一句摘要。 */
+  syncFromBackend: () => Promise<void>
   apis: ComputedRef<ApiAsset[]>
   filtered: ComputedRef<ApiAsset[]>
   openCreate: () => void
@@ -84,12 +94,73 @@ export interface ApiLibraryState {
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
 const CODE = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/
+/**
+ * 一个租户的接口资产上限，与后端 `ScadaAssetService` 的 `API_MAXIMUM` 同一个数。
+ *
+ * 抄一份常量而不是问后端：同步要在**发请求之前**算出「还能建几条」，否则第 N 条
+ * 保存时 400，前面 N-1 条已经写进去 —— 用户看到的是一次点到一半失败的同步。
+ * 后端仍会再判一次（那是真源）；这里的值只影响「怎么切分计划」，不当成保证。
+ */
+const API_SYNC_QUOTA = 500
 
 /** 文件接口由图元上传/下载入口验证，文本测试端口不能执行。 */
 export function apiTestUnavailableReason(form: ApiForm): string {
   return form.transport === 'host' && (form.requestType === 'multipart' || form.responseType === 'blob')
     ? '文件接口请保存后在图元中测试上传或下载；此处只支持 JSON/文本测试。'
     : ''
+}
+
+/**
+ * 文档响应可能是裸 JSON，也可能是旧信封 `{code,data,msg}`。
+ *
+ * 宿主端口由宿主实现：组态走 `ui-kit` 的 axios 适配器（它会把信封拆成 `data`
+ * 并直接返回裸文档），而独立应用可能直接把 `fetch().json()` 给它。两种都收，
+ * 判据是「顶层有没有 `paths`」—— 信封里的 OpenAPI 文档在 `data` 上，
+ * 而 OpenAPI 文档自己永远不会有一个叫 `paths` 之外的歧义（`data` 也是合法键名，
+ * 所以不能只按「有 data 就拆」判）。
+ */
+function envelopeDataOf(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  if (record.paths !== undefined) return value
+  const data = record.data
+  if (data && typeof data === 'object' && (data as Record<string, unknown>).paths !== undefined) {
+    return data
+  }
+  return value
+}
+
+/** 同步结果的摘要：一句能复述完的话，界面上一行就够。 */
+function syncSummaryOf(
+  plan: {
+    create: ApiSyncDraft[]
+    unchanged: ApiSyncDraft[]
+    conflict: unknown[]
+    alias: unknown[]
+    stale: unknown[]
+    skipped: ApiSyncDraft[]
+    total: number
+    limit: number
+  },
+  created: number,
+  failures: readonly string[]
+): string {
+  const parts = [`文档 ${plan.total} 个接口`, `新建 ${created} 个`]
+  if (plan.unchanged.length) parts.push(`未变 ${plan.unchanged.length} 个`)
+  // 「已有同地址」与「未变」分开报：前者是标识不同（内置九条用手写标识），
+  // 后者是标识相同。合成一个数会让人以为内置接口也走了同一条比对路径。
+  if (plan.alias.length) parts.push(`库里已有同地址 ${plan.alias.length} 个`)
+  if (plan.conflict.length) parts.push(`冲突 ${plan.conflict.length} 个（保留库里的版本）`)
+  if (plan.skipped.length) {
+    parts.push(
+      plan.limit === 0
+        ? `${plan.skipped.length} 个未建（接口库已满 ${API_SYNC_QUOTA} 条）`
+        : `${plan.skipped.length} 个配额已满跳过`
+    )
+  }
+  if (plan.stale.length) parts.push(`后端已无 ${plan.stale.length} 个（不自动删除）`)
+  if (failures.length) parts.push(`失败 ${failures.length} 个：${failures.slice(0, 3).join('；')}`)
+  return parts.join('，')
 }
 
 /**
@@ -136,6 +207,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const logicError = ref('')
   const importVisible = ref(false)
   const importBusy = ref(false)
+  const syncBusy = ref(false)
+  const syncSummary = ref('')
+  const syncAvailable = computed(() => typeof io.ports.fetchOpenApi === 'function')
   // 粘贴 curl：解析结果只回填编辑器，保存入口仍然只有「保存」一处。
   const curlVisible = ref(false)
   let context = 0
@@ -149,6 +223,8 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     logicRunning.value = false
     logicResult.value = ''
     logicError.value = ''
+    // 摘要不清：它是「上一次同步发生了什么」的结论，切租户之后仍然是一句对的话
+    // （`跨租户可比的是文档，不是资产`）—— 清掉反而让人以为从没同步过。
   }
   onScopeDispose(invalidateContext)
 
@@ -169,7 +245,8 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   }, { flush: 'sync' })
   watch(importVisible, (value) => io.onDirty(value))
   watch(curlVisible, (value) => io.onDirty(value))
-  watch([saving, importBusy], ([savingValue, importValue]) => io.onSaving(savingValue || importValue), {
+  watch([saving, importBusy, syncBusy], ([savingValue, importValue, syncValue]) =>
+    io.onSaving(savingValue || importValue || syncValue), {
     immediate: true
   })
   watch(
@@ -181,6 +258,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       curlVisible.value = false
       saving.value = false
       importBusy.value = false
+      syncBusy.value = false
       testing.value = false
       testResult.value = ''
       testError.value = ''
@@ -204,7 +282,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   function openCreate() {
     if (io.disabled() || saving.value) return
     reset()
-    form.code = nextCode()
+    // 标识留空：填了名称由 `syncCode()` 派生。先给 `api_N` 会让人以为那是可用的标识，
+    // 改完名称又被覆盖，中间那一帧的值没有意义。
+    form.code = ''
     dialogVisible.value = true
   }
 
@@ -243,8 +323,30 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     dialogVisible.value = true
   }
 
+  /**
+   * 新建接口的标识：名称转拼音，重名按已占用 code 追加序号。
+   *
+   * 只跟随**新建**（`form.id === ''`）；编辑已有接口时标识是落库值，
+   * 服务端 `validateIdentity()` 会拒绝改（`资产标识与类型不可修改`）。
+   * 导入（OpenAPI / curl）仍由文档里的 `operationId` 决定 —— 那是「与源文档对得上」
+   * 的确定性标识，重导入不该因为改了几个字就换一套 code。
+   */
+  function syncCode() {
+    if (form.id !== '') return
+    const taken = apis.value.map((asset) => asset.code)
+    const derived = apiCodeFromName(form.name, taken)
+    if (derived !== form.code) form.code = derived
+  }
+  // `flush: 'sync'`：保存按钮的禁用条件读 `form.code`，异步刷新会晚一帧。
+  watch(() => form.name, syncCode, { flush: 'sync' })
+
   function nextCode() {
     const taken = new Set(apis.value.map((asset) => asset.code))
+    return apiCodeFromName(form.name, taken) || nextIndexedCode(taken)
+  }
+
+  /** 名称转写不出任何字母/数字时的兜底：`api_N`，仍与既有 code 不冲突。 */
+  function nextIndexedCode(taken: Set<string>) {
     let index = apis.value.length + 1
     while (taken.has(`api_${index}`)) index += 1
     return `api_${index}`
@@ -264,6 +366,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   }
 
   function content() {
+    if (!form.code.trim()) throw new Error('请填写名称：接口标识由名称自动转拼音生成')
     if (!CODE.test(form.code.trim())) throw new Error('接口标识需使用字母、数字和下划线，且以字母或下划线开头')
     if (!form.name.trim() || form.name.trim().length > 80) throw new Error('接口名称需要 1 至 80 个字符')
     const headers = Object.fromEntries(
@@ -446,8 +549,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     description?: string
   }) {
     reset()
-    form.code = nextCode()
+    // 名称先落地再派生标识：`nextCode()` 读 `form.name`，反过来会用上一份空名称。
     form.name = draft.name.slice(0, 80)
+    form.code = nextCode()
     form.method = draft.method
     form.url = draft.url
     form.description = (draft.description ?? '').slice(0, 200)
@@ -513,6 +617,79 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     }
   }
 
+  /**
+   * 从后端同步：拉实时 OpenAPI 文档 → 与库里的接口比对 → **只新建缺的那些**。
+   *
+   * 三条语义必须写清（也是这个功能能不能用的关键）：
+   *
+   * 1. **不覆盖人工修改**。两边都有但声明不一致的算「冲突」，只在摘要里报数，
+   *    不写库。理由在 `openapi-sync.mjs` 的文件头：接口资产上可能已经有人填过
+   *    占位符、改过说明、加过调用逻辑，没人看着覆盖回去等于悄悄改掉画面事件的取值路径。
+   * 2. **不删除**。后端少一条的可能原因太多（端点改名、包没装、文档端点被关掉），
+   *    而删掉一条仍被画面事件引用的接口对现场是可见故障。删除仍走「删除」按钮（后端还会拦引用）。
+   * 3. **不推进未变资产**。指纹一致的直接跳过 —— 否则每次同步都会给每条接口
+   *    各写一条 `UPDATE` 历史、推进聚合修订，把所有画布的下一次保存变成假冲突 409。
+   *
+   * 配额（一个租户 500 条接口）在**新建之前**就按缺口算，超出的归到「跳过」而不是
+   * 让第 N 条保存时 400 —— 一次点到一半失败的同步比不点更难解释。
+   */
+  async function syncFromBackend() {
+    if (syncBusy.value || io.disabled()) return
+    if (typeof io.ports.fetchOpenApi !== 'function') {
+      ElMessage.error('当前宿主没有提供后端 OpenAPI 文档地址')
+      return
+    }
+    const current = context
+    syncBusy.value = true
+    syncSummary.value = ''
+    try {
+      const document = await io.ports.fetchOpenApi()
+      // 文档可能是信封（宿主走了旧的 axios 适配器）也可能是裸 JSON：两种都收。
+      const payload = envelopeDataOf(document)
+      const drafts = hostDraftsOf(parseOpenApiDocument(JSON.stringify(payload)))
+      const existing = apis.value
+      const limit = Math.max(0, API_SYNC_QUOTA - existing.length)
+      const plan = openApiSyncPlan(drafts, existing, { limit })
+      let created = 0
+      const failures: string[] = []
+      // 进度必须逐条报：实测一次同步要建 491 条、每条约 140 ms（保存会回整份租户状态，
+      // 500 条时响应体 1.2 MB）—— 一分钟里只有一个转圈，看起来就是卡死。
+      for (const draft of plan.create) {
+        if (current !== context) return
+        try {
+          const content = hostContentOf(draft)
+          validateApiContent(content)
+          // 进度写在摘要里（不是 toast）：它要一直在屏幕上，直到同步结束被最终摘要替换。
+          syncSummary.value = `正在新建 ${created + 1}/${plan.create.length}：${draft.code}`
+          const assets = await io.ports.save({
+            expectedRevision: '0',
+            code: draft.code,
+            name: draft.name || draft.code,
+            kind: 'API',
+            content
+          })
+          if (current !== context) return
+          io.onAssets(assets)
+          created += 1
+        } catch (error) {
+          failures.push(`${draft.code}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (current !== context) return
+      syncSummary.value = syncSummaryOf(plan, created, failures)
+      if (failures.length) ElMessage.warning(syncSummary.value)
+      else ElMessage.success(syncSummary.value)
+    } catch (error) {
+      if (current !== context) return
+      // 失败也要留在界面上（不只是弹一下）：最常见的原因是文档端点被关掉或前缀配错，
+      // 而那正是「为什么点不动」的答案，用户会想再看一眼。
+      syncSummary.value = `同步失败：${error instanceof Error ? error.message : String(error)}`
+      ElMessage.error(syncSummary.value)
+    } finally {
+      if (current === context) syncBusy.value = false
+    }
+  }
+
   /** 从接口库真正移除资产：仍被画面/事件引用时后端会拒绝并告知引用方。 */
   async function remove(asset: ApiAsset) {
     if (io.disabled() || saving.value) return
@@ -552,6 +729,10 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     importVisible,
     importBusy,
     curlVisible,
+    syncBusy,
+    syncSummary,
+    syncAvailable,
+    syncFromBackend,
     apis,
     filtered,
     openCreate,

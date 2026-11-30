@@ -68,8 +68,13 @@ export interface SystemRequestContextResolver {
  */
 export interface LegacyEnvelope<T> {
   readonly code: number
-  readonly data: T | null
+  /**
+   * 失败文案。**声明顺序不决定运行期键序** —— `JSON.stringify` 走对象自身属性顺序，
+   * 由 `backend/envelope.ts` 的字面量排列决定；这里按 JVM `CommonResult` 的
+   * `code → msg → data` 排列只是让读者看到的形状与线上字节一致。
+   */
   readonly msg: string
+  readonly data: T | null
 }
 
 /**
@@ -144,4 +149,19 @@ export interface LegacyRouteSpec {
   readonly path: string
   /** 允许匿名访问；缺省（含 `false`）表示必须先有主体。 */
   readonly anonymous?: boolean
+  /**
+   * 一句话说明（OpenAPI `summary`），由 {@link crudRouteSpecs} 按动作词表生成。
+   *
+   * 与 `RouteSpec.summary` 同义：旧协议的「端点账」也要能被接口库读懂，
+   * 否则这些资源在卡片上只剩 `get_system_post_page` 这样的标识。
+   * **只在有值时出现** —— `RouteSpec` 的逐字断言依赖「没声明就没这个键」。
+   */
+  readonly summary?: string
+  /**
+   * 接口库分栏名（OpenAPI `tags`）。
+   *
+   * 只在有值时出现；缺省时文档生成器按路径首段兜底（`system/post`），
+   * 那是「没有更好的分组」时的退路，不是分组本身。
+   */
+  readonly tags?: readonly string[]
 }

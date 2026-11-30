@@ -60,7 +60,7 @@ function resolveSource(source) {
 
 if (!existsSync(hostNodeModules)) {
   console.error(`[link-host-modules] 宿主依赖不存在：${hostNodeModules}`)
-  console.error('先在 ui/ 里 npm ci（构建机上），再回来执行本脚本。')
+  console.error('先在仓库根 bun install（构建机上），再回来执行本脚本。')
   process.exit(1)
 }
 
@@ -101,6 +101,6 @@ console.log(
   `[link-host-modules] 已就绪：${localNodeModules}（逐项软链自 ${hostNodeModules}，vue -> ${readlinkSync(vueLink)}）`
 )
 if (broken.length > 0) {
-  console.warn(`[link-host-modules] 跳过 ${broken.length} 个解不开的条目（宿主里是坏软链，需 npm ci 修复）：`)
+  console.warn(`[link-host-modules] 跳过 ${broken.length} 个解不开的条目（宿主里是坏软链，需 bun install 修复）：`)
   for (const item of broken) console.warn(`  - ${item}`)
 }

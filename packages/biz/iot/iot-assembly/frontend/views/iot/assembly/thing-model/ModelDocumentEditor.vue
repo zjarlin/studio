@@ -11,7 +11,7 @@
             </div>
         </div>
         <el-alert v-if="error" :title="error" type="error" :closable="false" />
-        <ThingModelDraft ref="draftRef" v-model:model-key="key" v-model:document="document" :key-disabled="!!model"
+        <ThingModelDraft ref="draftRef" v-model:model-key="key" v-model:document="document" :key-locked="!!model"
             :before-import="beforeLeave" />
     </section>
 </template>
@@ -26,13 +26,13 @@ const props = defineProps<{
     model?: ModelDocument
     busy: boolean
     error: string
-    /** 从文件导入时预填：模型标识来自文件名，文档来自文件内容。 */
-    initialKey?: string
+    /** 从文件导入时的文档内容。标识**不**从文件名取：它由文档标题派生，见 `ThingModelDraft`。 */
     initialDocument?: string
 }>()
 const emit = defineEmits<{ publish: [key: string, document: string]; cancel: [] }>()
 const { t } = useI18n()
-const key = ref(props.model?.key || props.initialKey || '')
+// 已有模型：键定稿在库里那一条；新草稿：键由标题派生，`ThingModelDraft` 会在 watcher 里写入。
+const key = ref(props.model?.key || '')
 const initial =
     props.model?.document ||
     props.initialDocument ||
@@ -41,7 +41,7 @@ const document = ref(initial)
 const draftRef = ref<{ validate: () => string[]; flushEdits: () => void }>()
 async function beforeLeave() {
     draftRef.value?.flushEdits()
-    if (document.value === initial && key.value === (props.model?.key || props.initialKey || '')) return true
+    if (document.value === initial && key.value === (props.model?.key || '')) return true
     try {
         await ElMessageBox.confirm(t('iotModels.draftConfirm'), t('iotModels.editing'), {
             confirmButtonText: t('iotModels.discard'),

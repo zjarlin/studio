@@ -61,5 +61,25 @@ export {
   queryText,
   requirePrincipalOf,
   type RouteHttpContext,
+  type RouteInput,
   type RouteSpec,
 } from "./route-app.ts"
+/**
+ * 路由表 → OpenAPI 3.1（纯函数）。
+ *
+ * 放在**本包**而不是某个业务包：它只读 `RouteSpec`，而 `RouteSpec` 是这一层定义的；
+ * 放到上层去，任何一次字段扩展都会让文档生成器变成「另一个需要同步的地方」。
+ * 它也不读配置、不查库、不发请求 —— 宿主决定「什么时候发布、挂在哪个前缀」。
+ */
+export {
+  openApiDocumentOf,
+  openApiPathOf,
+  openApiTextOf,
+  pathParametersOf,
+  type OpenApiDocument,
+  type OpenApiDocumentOptions,
+  type OpenApiInfo,
+  type OpenApiOperation,
+  type OpenApiSecurityScheme,
+  type OpenApiServer,
+} from "./openapi.ts"

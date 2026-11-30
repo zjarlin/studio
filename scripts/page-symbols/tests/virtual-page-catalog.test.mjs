@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRequire } from 'node:module'
 import { inspectVirtualImports, virtualPageCatalogSource } from '../virtual-page-catalog.mjs'
-const require = createRequire(new URL('../../../../ui/package.json', import.meta.url))
+import { hostRootFrom, requireFrom } from '../../lib/packages.mjs'
+const require = requireFrom(hostRootFrom(import.meta.url))
 const ts = require('typescript')
 const inspect = (source) => inspectVirtualImports(ts.createSourceFile('sample.ts', source, ts.ScriptTarget.Latest, true), ts)
 

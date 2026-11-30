@@ -14,7 +14,7 @@
 ## 2026-11-15 最新断点：首页源码退役，Profile 继续迁移
 
 - 用户已明确授权：多文件图元、菜单和验收都完整后，可以删除被替代的原源码。首页已达到门槛，`ui/src/pages/home/index.vue` 已删除；Profile 尚未达到门槛，继续保留。
-- 首页使用真实的 7 文件源码包和精确 `@element-plus/icons-vue@2.3.1`，由 `compileSourcePackageWithNpm` 编译后写入固定修订 SYMBOL/SCREEN。菜单浏览器验收从侧栏进入 `/home`，经 `/iot/scada-asset/pages/home_overview` 加载全局图元并在 iframe 中检查真实欢迎标题、3 张快捷卡、至少 9 个 npm 图标、背景色与 bbox。隔离验收机 `192.168.31.183:/opt/water-treatment-home-20261115` 结果 **16/16 通过**，`pageerror=[]`、`console.error=[]`。证据为 `ui/artifacts/home-overview-menu/checks.json` 与 `superadmin-home.png`。
+- 首页使用真实的 7 文件源码包和精确 `@element-plus/icons-vue@2.3.1`，由 `compileSourcePackageWithNpm` 编译后写入固定修订 SYMBOL/SCREEN。菜单浏览器验收从侧栏进入 `/home`，经 `/iot/scada-asset/pages/home_overview` 加载全局图元并在 iframe 中检查真实欢迎标题、3 张快捷卡、至少 9 个 npm 图标、背景色与 bbox。隔离验收机（当时的隔离目录，路径含应用短名 `home-overview-20261115`）结果 **16/16 通过**，`pageerror=[]`、`console.error=[]`。证据为 `ui/artifacts/home-overview-menu/checks.json` 与 `superadmin-home.png`。
 - 首页角色菜单持久化测试走真实 SQLite + Jimmer + `MenuCatalogService.synchronize` + `findPermissionSnapshot`，**1/1 通过**：同步不自动授权；租户 A 授权后可见、租户 B 未授权不可见；分别授权后两租户看到同一个菜单 ID 且菜单不按租户复制；重复同步不丢授权；停用后包括超管也不可见。测试 SHA-256 `4ae83b7f7165316972b9bf545f7a7f10f2fa4230aa87e08bb9f0a3f6a1a884f6`，日志 `/tmp/menu-grant-home-20261115.log` SHA-256 `4904ae24c48fd2eb84cc347ba6708857d9dcff7c8e8dee6ccaf7f8f0fae0d4ec`。非 UTF-8 环境需设置 `LANG=C.utf8 LC_ALL=C.utf8 JAVA_TOOL_OPTIONS='-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8'`。
 - 已修 `archive-source.mjs`：已登记源码文件不存在时，从 manifest 指向的 immutable 原稿归档恢复并校验 SHA-256；归档可在切片目录或父目录。显式覆盖稿、`newSource`、未登记文件缺失仍抛出 `ENOENT`，目录等非 `ENOENT` I/O 错误原样传播。
 - 已在 `archive-source.test.mjs` 增加删除文本、删除二进制、父目录归档、缺归档、结构/编码/hash损坏、覆盖禁止回退和异常透传回归。由于 182 当前离线，尚未运行；本机只做 `node --check` 与 diff 核对。

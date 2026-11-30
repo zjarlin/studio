@@ -14,13 +14,15 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "@zjarlin/scada-evaluator": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
-    "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "typescript": ">=6.0.3 <6.1.0",
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/scada-evaluator": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "typescript": "6.0.3",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2",
     "vue-router": "^4.4.5"

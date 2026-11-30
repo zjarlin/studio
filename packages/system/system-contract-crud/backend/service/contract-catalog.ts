@@ -1,0 +1,248 @@
+/**
+ * 契约**目录**：把「库里的 `lowcode_runtime_contract` 契约 + 真表结构」一次性投影成
+ * 运行期要用的 {@link ContractCrudSpec} 表，并顺手把每张表的**描述符**登记进 `grm-db`。
+ *
+ * ## 为什么要有「一次全量、同步可得」的目录
+ *
+ * `ApiController.routeApp` 是**同步**求值的东西（`routeAppsOf()` 在装配期一次取齐），
+ * 而读契约是异步的。所以「注册端点」这件事必须发生在一个**先于** Controller 构造的
+ * 异步阶段：本文件的 {@link loadContractCrudCatalog} 在宿主的一个编译期插件里跑完，
+ * 把结果绑成 `CONTRACT_SNAPSHOT`；Controller 构造期只是从容器里读那份快照。
+ *
+ * 另一种做法是让 Controller 自己 `await` 契约 —— 那要求 `routeApp` 变成 Promise，
+ * 等于把「路由表在装配期就是确定的」这条前提推翻（适配器的 404/405 判定、OpenAPI
+ * 文档、匿名矩阵都建立在它上面）。
+ *
+ * ## 描述符名为什么带 `Contract` 前缀
+ *
+ * 本包给每张表登记一份描述符（`db.useDescriptors()`），读走 `db.pages()`、写走
+ * `db.inserts()` —— 三条端口都只读描述符、不建模型（理由见 `grm-db/backend/model.ts`）。
+ *
+ * 名字**不能**直接用契约的 `className`：`IotProtocol` / `IotThingModel` /
+ * `IotDriverBinding` / `IotThingBinding` 四张表已经有**静态**实体声明
+ * （`iot-device` / `iot-assembly` 的 `backend/entities.ts`），而那两份声明覆盖
+ * 各自的**全部**列。`descriptorOfModelNamed()` 的查找顺序是「先运行期、后静态」，
+ * 于是同名登记会让静态那份被这 17 张表的**契约子集**盖掉 —— 症状是别的包按列名
+ * 取类型时突然取不到（`viewOfDescriptor()` 抛「没有属性」）。
+ *
+ * 带前缀之后两套并存、互不影响，而「哪份描述符属于谁」在错误文案里也一眼可辨。
+ */
+
+import type { Db, ModelDescriptor, DescriptorColumn } from '@zjarlin/grm-db/backend'
+import { grmContractSource } from '@zjarlin/system-api/backend'
+import { tableColumnsOf, type TableColumn } from './contract-schema.ts'
+import {
+  CONTRACT_CRUD_MODELS,
+  partialSpecOf,
+  specOf,
+  type ContractCrudSpec,
+} from '../model/contract-spec.ts'
+import { associationDescriptors } from '../model/declaration.ts'
+
+/**
+ * 本包在 `grm-db` 里登记描述符的 owner（`db.useDescriptors()` 的整组替换单位）。
+ *
+ * 与包名一致：同一个 owner 再登记是**整组替换**，卸载时整组摘除 —— 于是「重新加载
+ * 契约」不会留下上一轮的表名。
+ */
+export const CONTRACT_CRUD_DESCRIPTOR_OWNER = 'system-contract-crud'
+
+/**
+ * 契约表的**表名**（`LowcodeRuntimeContract` 实体 → 命名策略蛇形）。
+ *
+ * 只用于装配期的**存在性探测**：这一列没有任何业务语义，它回答的是「库建出来了没有」。
+ * 其余所有契约读都走 `system-api` 的 `grmContractSource()`（按模型名读，不认表名），
+ * 所以这里写死一个表名不会变成第二处「表名真相」——它是唯一一处，而且只在这一条探测里出现。
+ *
+ * 派生不出来的原因：模型名 → 表名要过 `grm-db` 的命名策略（`SystemConfig` 那类有例外），
+ * 而本包不持有那个策略实例；`db.modelNamed(name)` 也拿不到表名（`AnyModel` 没暴露）。
+ */
+const CONTRACT_TABLE = 'lowcode_runtime_contract'
+
+/** 目录（模型码 → 规格）。 */
+export type ContractCrudCatalog = ReadonlyMap<string, ContractCrudSpec>
+
+/** 一次加载的结果：目录 + 登记过的描述符（供 `useDescriptors` 与用例断言）。 */
+export interface ContractCrudCatalogResult {
+  readonly catalog: ContractCrudCatalog
+  readonly descriptors: readonly ModelDescriptor[]
+  /** 被跳过的模型（契约缺、或表在库里不存在），键是模型码。 */
+  readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
+}
+
+/**
+ * 读全部契约 → 内省真表 → 产出规格表 + 描述符。
+ *
+ * ## 失败口径：缺表跳过、缺契约跳过
+ *
+ * 两种都**不抛**，而是进 {@link ContractCrudCatalogResult.skipped}：
+ *
+ * | 情形 | 症状 | 谁该负责 |
+ * | --- | --- | --- |
+ * | 契约**表**不存在 | 整库空着（`createSqliteConnection()`、单机包首启） | 正常状态：18 条全进 `skipped`，端点全 404 |
+ * | 契约行缺失 | 迁移没跑 / 模型没发布 | 部署事故，日志里能看到 |
+ * | 表不存在 | 迁移没跑（该模块的 DDL 缺） | 同上 |
+ *
+ * 第一行是**装配期**唯一一条「库是空的」入口：不认它的话，宿主用空库起
+ * `createApp()` 会在启动期抛 `no such table: lowcode_runtime_contract`，
+ * 而那正是 `backend-ts/tests/contracts/app.test.ts` 与
+ * `tests/database/grm-assembly.test.ts` 的姿态（不跑迁移，只验接线）。
+ *
+ * 抛错会让**一条**契约的缺失把其余十六个模型的端点一起弄没 —— 而那 16 条在 JVM 上
+ * 是好的。跳过的代价是「这个模块的端点是 404」，与 JVM 上没有该端点时的表现一致，
+ * 而 `skipped` 与日志给出根因。
+ *
+ * 与 `LowcodeContractResolver.requireModel()` 的「缺契约抛 500」不冲突：那条是
+ * **写请求期**的判据（一次写请求拿不到契约就不能校验），这里是**装配期**的清单。
+ */
+export async function loadContractCrudCatalog(
+  db: Pick<Db, 'queries' | 'useDescriptors' | 'connection' | 'dialect'>,
+): Promise<ContractCrudCatalogResult> {
+  const source = grmContractSource(db)
+  const connection = db.connection()
+  const catalog = new Map<string, ContractCrudSpec>()
+  const descriptors: ModelDescriptor[] = []
+  const skipped: { modelCode: string; reason: string }[] = []
+
+  // 契约表**自己**不存在时，`grmContractSource()` 的第一条读就抛
+  // `no such table: lowcode_runtime_contract`（sqlite）/ `relation … does not exist`
+  // （postgres，42P01）。而那是本文件失败口径里**最该**跳过的一种：宿主用一份空库
+  // 起 `createApp()`（用例里的 `createSqliteConnection()`、单机包首次启动、迁移还没跑）
+  // 时「没有契约」是正常状态，不是装配事故。
+  //
+  // 判据只能是探测：`information_schema` / `pragma` 对不存在的表都只是「查不到行」，
+  // 而按错误文案判要同时匹配两种方言的两种拼法（还有一个会随驱动版本变的 SQLSTATE），
+  // 那比多一条内省语句脆得多。
+  //
+  // **不能**改成逐模型 try/catch：那会把真的装配事故（列名拼错、权限不足）吞成
+  // 18 条 skipped，症状是「所有端点 404 而日志里只有『契约缺失』」。
+  if ((await tableColumnsOf(connection, CONTRACT_TABLE)).length === 0) {
+    const reason = `契约表 ${CONTRACT_TABLE} 不存在（迁移没跑或库是空的）`
+    return {
+      catalog,
+      descriptors,
+      skipped: CONTRACT_CRUD_MODELS.map((modelCode) => ({ modelCode, reason })),
+    }
+  }
+
+  for (const modelCode of CONTRACT_CRUD_MODELS) {
+    const route = await routeConfigOf(source, modelCode)
+    if (route === null) {
+      skipped.push({ modelCode, reason: '契约缺失（lowcode_runtime_contract 没有这一行）' })
+      continue
+    }
+    const shape = partialSpecOf(route)
+    const columns = await tableColumnsOf(connection, shape.table)
+    if (columns.length === 0) {
+      skipped.push({ modelCode, reason: `表 ${shape.table} 不存在（information_schema 查不到列）` })
+      continue
+    }
+    const spec = specOf(shape, columns)
+    catalog.set(modelCode, spec)
+    descriptors.push(descriptorOf(spec, columns))
+  }
+
+  // 关联目标表的描述符**必须**一起登记：读侧 `associationViewsOf()` 走的是
+  // `db.selects('ContractViewIotDevice', …)`，而 `selects()` 只认已登记的描述符。
+  // 少了这一步，任何带 `fetchPaths` 的读都会抛
+  // `grm-db: 模型 "ContractViewIotDevice" 没有对应的描述符`（`iotFaultAlarm` /
+  // `iotDeviceCommandLog` / `iotThingBinding` / `mailLog` / `mailTemplate` /
+  // `iotAlertConfig` 六条基址全部 500）。
+  //
+  // 与主表同一组登记：同一个 owner 再登记是**整组替换**，所以两者必须在这一次
+  // `useDescriptors()` 里一起给 —— 分两次给会让后一次把前一次整组换掉。
+  const all = [...descriptors, ...associationDescriptors()]
+  if (all.length > 0) {
+    db.useDescriptors(CONTRACT_CRUD_DESCRIPTOR_OWNER, all)
+  }
+  return { catalog, descriptors: all, skipped }
+}
+
+/** 规格 → `grm-db` 的描述符（只含**契约里声明过**的那些列）。 */
+export function descriptorOf(
+  spec: ContractCrudSpec,
+  columns: readonly TableColumn[],
+): ModelDescriptor {
+  const byColumn = new Map(columns.map((column) => [column.name, column] as const))
+  const declared: Record<string, DescriptorColumn> = {}
+  for (const property of spec.properties) {
+    if (!spec.columnTypes.has(property.name)) continue
+    const column = byColumn.get(columnNameOfProperty(property.name))
+    if (column === undefined) continue
+    declared[property.name] = {
+      type: descriptorTypeOf(column.dataType, property.name),
+      name: column.name,
+      ...(column.nullable ? { nullable: true } : {}),
+      ...(property.identifier ? { primary: true } : {}),
+    }
+  }
+  return {
+    // 见文件头：带前缀，避免盖掉同名静态实体。
+    name: `Contract${spec.className}`,
+    tableName: spec.table,
+    columns: declared,
+  }
+}
+
+/**
+ * 库侧 `data_type` → 描述符列类型。
+ *
+ * 三条映射看着像妥协，每条都有具体原因：
+ *
+ * | 库侧 | 描述符 | 为什么 |
+ * | --- | --- | --- |
+ * | `timestamp*` / `date` | `varchar` | 描述符没有时间类型（见 `grm-db` 的 `DescriptorColumnType`）。落 `varchar` 之后两种方言都交**原文**，读侧再按契约类型序列化 —— 与静态实体把 `create_time` 声明成 `varchar` 是同一条口径。 |
+ * | `jsonb` / `json` | `varchar` | 同 `iot-device` 的 `IotThingModel.*_spec`：`simple-json` 会在写出前 `JSON.stringify`，而这 17 个模型的契约要的是「原样交给调用方」。 |
+ * | `numeric` | `double precision` | `numeric` 在本仓静态实体里根本不存在，`grm-db` 的 `basePropOf()` 对它显式抛错（`prop.num` 需要精度位，描述符没有位置存）。 |
+ *
+ * `bigint` 保持 `bigint`：投影会自动 `cast(… as text)`，19 位编号不丢精度。
+ */
+function descriptorTypeOf(dataType: string, property: string): DescriptorColumn['type'] {
+  const text = dataType.toLowerCase()
+  if (text.includes('timestamp') || text === 'date' || text.includes('time')) return 'varchar'
+  if (text.includes('json')) return 'varchar'
+  if (text.includes('bool')) return 'boolean'
+  if (text === 'bigint') return 'bigint'
+  if (text.includes('int')) return 'integer'
+  if (text.includes('double') || text.includes('real') || text.includes('numeric')
+    || text.includes('decimal')) {
+    return 'double precision'
+  }
+  if (text.includes('char') || text.includes('text') || text.includes('uuid')) return 'varchar'
+  throw new Error(
+    `system-contract-crud: 属性 ${property} 的列类型 "${dataType}" 没有对应的描述符类型。`
+    + '新增一种列类型时要在 descriptorTypeOf() 里显式给出映射 —— 猜一个会在读回时静默走错序列化分支。',
+  )
+}
+
+/** 属性名 → 列名。与 `contract-spec.ts` 的 `columnNameOf()` 同一规则（那里是导出点）。 */
+function columnNameOfProperty(property: string): string {
+  let out = ''
+  for (const char of property) {
+    if (char >= 'A' && char <= 'Z') out += `_${char.toLowerCase()}`
+    else out += char
+  }
+  return out
+}
+
+/** 读一行契约的 `route_config` 原文（`routeConfigOf` 已经返回解析后的对象或字符串）。 */
+async function routeConfigOf(
+  source: ReturnType<typeof grmContractSource>,
+  modelCode: string,
+): Promise<Readonly<Record<string, unknown>> | null> {
+  const raw = await source.routeConfigOf(`MODEL:${modelCode}`)
+  if (raw === null || raw === undefined) return null
+  const value = typeof raw === 'string' ? parseJson(raw, modelCode) : raw
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`system-contract-crud: 契约 MODEL:${modelCode} 的 route_config 不是对象`)
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+function parseJson(text: string, modelCode: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`system-contract-crud: 契约 MODEL:${modelCode} 的 route_config 不是合法 JSON`)
+  }
+}

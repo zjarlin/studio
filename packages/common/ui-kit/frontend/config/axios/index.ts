@@ -13,6 +13,7 @@ import {
   getRefreshToken,
   getSessionState,
   getVisitTenantId,
+  hasSession,
   invalidateSession,
   sessionRevision,
   updateSessionTokens
@@ -103,11 +104,25 @@ const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): 
       throw error
     }
     const failure = error as { status?: number; code?: number | string }
-    if (
-      requestSession === sessionRevision.value &&
-      (failure.status === 401 || Number(failure.code) === 401)
-    )
-      invalidateSession()
+    if (failure.status === 401 || Number(failure.code) === 401) {
+      // 401 有两种，只有一种该提示。
+      //
+      // 「会话过期」：本来有令牌、服务端说它无效 —— 清会话，由根组件跳登录页，
+      // 并且提示**一次**。并发 15 条 401 只弹一条：第一条把会话置为 signedOut
+      // 之后 `hasSession()` 就是 false，其余请求自然走静默分支，不需要另一份
+      // 去重状态（两份判据会各自漂移）。
+      //
+      // 「本来就没有会话」：登录页装配期（字典、运行期插件注册表）的取数。
+      // 那时没有令牌是**正常状态**，不是「失效」—— 既不该清会话（会把
+      // `signedOut` 写进存储、无谓地递增 revision，打断登录中的资料请求），
+      // 也不该弹提示（会在登录页刷出一屏同样的红条，实测 16 条）。
+      const stale = hasSession()
+      if (stale && requestSession === sessionRevision.value) {
+        invalidateSession()
+        ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
+      }
+      throw error
+    }
     ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
     throw error
   }

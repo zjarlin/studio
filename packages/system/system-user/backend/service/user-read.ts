@@ -856,7 +856,7 @@ export class UserReadService {
   /**
    * `currentArea` 的行：**手写小查询**，因为 `system_area` 的 schema 在两个环境不同。
    *
-   * 真库 `water_treatment.system_area` 有 8 列（含 `create_time` / `update_time`）；
+   * 真库 真库 `system_area` 有 8 列（含 `create_time` / `update_time`）；
    * 而 `V1000.151668242__model_jimmer_generated.sql` 建的那份只有
    * `id / name / type / parent_id`。`entity-model` 的 `Area` 刻意只声明 4 列
    * （见那个实体的注释），所以这里不能走 `queries()` —— 投影里多两列就会在

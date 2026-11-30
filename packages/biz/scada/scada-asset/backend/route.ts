@@ -101,6 +101,7 @@ import {
   legacyBodyLong,
   legacyBodyText,
   legacySingleParameter,
+  type LegacyRouteDetail,
 } from '@zjarlin/system-api/backend'
 import type {
   ScadaBundle,
@@ -130,6 +131,33 @@ import { ScadaRuntimeService } from './runtime-service.ts'
 
 /** 与 Kotlin `IotScadaAssetController.routeKey` 逐字一致。 */
 const ROUTE_KEY = '/iot/scada-asset'
+
+/**
+ * 接口库里的分栏名（OpenAPI `tags`）。
+ *
+ * 四十三条端点**共用**同一个词：它们在页面上本来就是「组态工程」一个工作区的
+ * 若干面板（画布 / 图元库 / 点表 / 工程包 / 流程），一端点一栏会把侧边栏
+ * 打散成四十三项。分栏要少而稳定，理由与 `system-logger` 的四张日志表同款。
+ */
+const DOC_TAG = '组态资产'
+
+/**
+ * 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ *
+ * ## 为什么不复用 `crudDetailOf` 的动作词表
+ *
+ * 那九句是「新建 / 分页查询 / 导出…」+ 对象名，对应的是**同一张表的标准 CRUD**。
+ * 这四十三条里一条 CRUD 都没有：`PUT /drawings` 是整批替换、`POST /bundle/preview`
+ * 是只读计划、`POST /flows/:code/run` 是跑一遍流程。硬套词表只会得到
+ * 「新建组态资产」「分页查询组态资产」这种标题 —— 那是**错的**，而且错得很安静
+ * （编译通过、用例通过，只有接口库里那几张卡片的标题说不通）。
+ *
+ * 所以这里只收一句话：对象与动作都由调用点在注册那一行写清楚，改路径时
+ * 说明就在旁边（见 `RouteMeta.summary` 的注释）。
+ */
+function assetDetailOf(summary: string): LegacyRouteDetail {
+  return { summary, tags: [DOC_TAG] }
+}
 
 /**
  * 页面标识在路径里的段下标（0 起，按 `/` 切）。
@@ -261,15 +289,15 @@ export class ScadaAssetController extends ApiController {
             // `resolve` 的长度校验抛出），不是 Ktor 的 500。`orEmpty()` 的等价物
             // 就是 `?? ''`，空串再被判成「1 到 160 个字符」。
             return this.pages.resolve(context, searchParamOf(request, 'screen') ?? '')
-          })
+          }, { detail: assetDetailOf('解析入口画面') })
           .get('/pages/:code', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.pages.read(context, segmentOf(request, PAGE_CODE_SEGMENT))
-          })
+          }, { detail: assetDetailOf('读取画面发布快照') })
           .get('/pages/:code/history', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.pages.history(context, segmentOf(request, PAGE_CODE_SEGMENT))
-          })
+          }, { detail: assetDetailOf('查询画面发布历史') })
           // 发布：把「入口图纸 + 它引用的图元/位号」冻结成一份不可变快照。
           //
           // 三个字段之外还有两条修订号，**都不是**防重复提交：
@@ -283,7 +311,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.pages.publish(context, pagePublishOf(body))
-          })
+          }, { detail: assetDetailOf('发布画面') })
           // 回滚：**不是**删版本，而是拿旧 payload 再发一版（`revision + 1`）。
           // 追溯链因此始终单向递增，「回到第 N 版」本身也成了一次发布。
           //
@@ -294,13 +322,13 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.pages.rollback(context, segmentOf(request, PAGE_CODE_SEGMENT), pageRollbackOf(body))
-          })
+          }, { detail: assetDetailOf('回滚画面到上一版') })
           // 运行态视图：画布登录后轮询这一条（实测首页 7 次）。
           // 只要求租户上下文、**不要求工程权限** —— 普通账号要能在画布上看到读数。
           .get('/runtime', ({ context }) => {
             requirePrincipalOf(context)
             return this.runtime.view(context)
-          })
+          }, { detail: assetDetailOf('读取运行态视图') })
           // 画面整批保存：画布的**唯一**画面写入口。
           //
           // `scada-host` 的每次「保存」都走这里（`writeViews → saveDrawings`），
@@ -315,13 +343,13 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveDrawings(context, drawingSaveOf(body))
-          })
+          }, { detail: assetDetailOf('保存画面整批资源') })
           // 资产库状态：画布打开工程、以及每次删除之后重绘目录树都读它。
           // 同样只要求租户上下文（图元目录对普通查看者可见，否则画面画不出来）。
           .get('/state', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.state(context)
-          })
+          }, { detail: assetDetailOf('读取资产库状态') })
           // 删除资产（归档）：画布工程树的「删除」。
           //
           // 三条与 Kotlin 的对应都在**处理器里**而不是 service 里：
@@ -334,7 +362,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.deleteResource(context, deleteInputOf(body))
-          })
+          }, { detail: assetDetailOf('删除资产') })
           // 运行配置提交：采集周期 / 历史开关 / 保留天数。
           //
           // 与删除同一条严格 JSON 通道（`call.receive<ScadaRuntimeConfiguration>()`），
@@ -346,7 +374,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.runtime.configure(context, runtimeConfigurationOf(body))
-          })
+          }, { detail: assetDetailOf('保存运行配置') })
           // 位号采样历史：画布上「看这条曲线」。
           //
           // 五个查询参数**全部必填**（Kotlin 五行 `by call.queryParameters`），
@@ -381,7 +409,7 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
-          })
+          }, { detail: assetDetailOf('查询位号采样历史') })
           // 回收站分页：工程树的「最近删除」。
           //
           // 三个查询参数都是**必填**（Kotlin `val kind: String by call.queryParameters`
@@ -398,7 +426,7 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
-          })
+          }, { detail: assetDetailOf('分页查询回收站资产') })
           // 资产变更历史：画布右侧的「历史」面板。
           //
           // `assetId` 是**可选**的（Kotlin `val assetId: String? by
@@ -415,7 +443,7 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
-          })
+          }, { detail: assetDetailOf('分页查询资产变更历史') })
           // 某一版历史的内容快照。
           //
           // `assetId` 在这里是**必填**（Kotlin `val assetId: String by
@@ -430,7 +458,7 @@ export class ScadaAssetController extends ApiController {
               requiredTextOf(query, 'assetId'),
               segmentOf(request, CHANGE_ID_SEGMENT),
             )
-          })
+          }, { detail: assetDetailOf('读取资产变更快照') })
           // 全局图元目录：图元库（`scada-symbols`）打开时先读它。
           //
           // 权限文案是「需要图元**查看**权限」（Kotlin `authorizeSymbolRead()`），
@@ -442,7 +470,7 @@ export class ScadaAssetController extends ApiController {
           .get('/symbols', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.symbols(context)
-          })
+          }, { detail: assetDetailOf('读取全局图元目录') })
           // 图元回收站：工程树的「全局图元 → 最近删除」。
           //
           // 与 `/archived` 走**同一条** service（`kind` 固定成 `SYMBOL`），但路径不同
@@ -458,7 +486,7 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
-          })
+          }, { detail: assetDetailOf('分页查询图元回收站') })
           // 图元变更历史。与 `/changes` 同一条 service，`symbolsOnly = true`：
           // 那一支**不按租户过滤**（图元是跨租户共用的全局目录），权限换成图元菜单权限。
           //
@@ -474,7 +502,7 @@ export class ScadaAssetController extends ApiController {
               requiredIntOf(query, 'pageNo'),
               requiredIntOf(query, 'pageSize'),
             )
-          })
+          }, { detail: assetDetailOf('分页查询图元变更历史') })
           // 图元某一版的内容快照。`assetId` 在这里是必填 query（同 `/changes/:changeId`）。
           //
           // 段号是 **5** 不是 4：路径多了一层 `symbols`（见 `SYMBOL_CHANGE_ID_SEGMENT`）。
@@ -487,7 +515,7 @@ export class ScadaAssetController extends ApiController {
               requiredTextOf(query, 'assetId'),
               segmentOf(request, SYMBOL_CHANGE_ID_SEGMENT),
             )
-          })
+          }, { detail: assetDetailOf('读取图元变更快照') })
           // 图元保存（新建与改写共用，`id` 缺省即新建）。
           //
           // 走与 `/delete-resource` 同一条**严格 JSON 通道**，但 `content` 是唯一
@@ -498,7 +526,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveSymbol(context, saveInputOf(body))
-          })
+          }, { detail: assetDetailOf('保存图元') })
           // 图元归档与恢复。二者都**不要租户上下文**（图元是全局目录），
           // 所以处理器里没有任何 `tenant` 相关的东西 —— 那条判定在 service 的
           // `authorizeSymbolAccess()` 里，缺租户是允许的。
@@ -506,12 +534,12 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.deleteSymbol(context, deleteInputOf(body))
-          })
+          }, { detail: assetDetailOf('归档图元') })
           .post('/symbols/restore', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreSymbol(context, restoreInputOf(body))
-          })
+          }, { detail: assetDetailOf('恢复图元') })
           // 单条资产保存（八种 kind 共用一条入口；画面走 `PUT /drawings` 的整批替换）。
           //
           // 请求体与 `PUT /symbols` **同一套解析**（{@link saveInputOf}）：Kotlin 那两条
@@ -525,7 +553,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveResource(context, saveInputOf(body))
-          })
+          }, { detail: assetDetailOf('保存单条资产') })
           // 恢复一条归档的资产（回收站的「恢复」按钮）。
           //
           // 请求体与 `POST /symbols/restore` **同一个解析器**（{@link restoreInputOf}）：
@@ -540,7 +568,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.restoreResource(context, restoreInputOf(body))
-          })
+          }, { detail: assetDetailOf('恢复归档资产') })
           // 工程包：整库的导出 / 导入预览 / 导入，以及图元目录的同名三条。
           //
           // 六个端点共用两个解析器：{@link bundleOf} 判请求体，{@link overwriteOf}
@@ -567,17 +595,17 @@ export class ScadaAssetController extends ApiController {
           .get('/bundle', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.exportBundle(context, false)
-          })
+          }, { detail: assetDetailOf('导出工程包') })
           .post('/bundle/preview', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.planBundle(context, bundleOf(body), overwriteOf(request), false)
-          })
+          }, { detail: assetDetailOf('预览工程包导入计划') })
           .post('/bundle', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.importBundle(context, bundleOf(body), overwriteOf(request), false)
-          })
+          }, { detail: assetDetailOf('导入工程包') })
           // 图元库打包三条：`GET` 导出、`POST` 导入、`POST /preview` 预览。
           //
           // 顺序与 Kotlin 的 `installEndpoints()` 一致（`GET` 在 `POST` 之前），
@@ -587,17 +615,17 @@ export class ScadaAssetController extends ApiController {
           .get('/symbols/bundle', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.exportBundle(context, true)
-          })
+          }, { detail: assetDetailOf('导出图元包') })
           .post('/symbols/bundle/preview', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.planBundle(context, bundleOf(body), overwriteOf(request), true)
-          })
+          }, { detail: assetDetailOf('预览图元包导入计划') })
           .post('/symbols/bundle', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.importBundle(context, bundleOf(body), overwriteOf(request), true)
-          })
+          }, { detail: assetDetailOf('导入图元包') })
           // 接口资产：取一条接口声明的内容 + 补齐九条内置声明。
           //
           // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），**不要求工程
@@ -615,11 +643,11 @@ export class ScadaAssetController extends ApiController {
           .get('/apis/:code', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.assets.apiContent(context, segmentOf(request, API_CODE_SEGMENT))
-          })
+          }, { detail: assetDetailOf('读取接口声明内容') })
           .post('/default-apis', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.ensureDefaultApis(context)
-          })
+          }, { detail: assetDetailOf('补齐内置接口声明') })
           // 节点求值两条：变量/函数试算 + 控制逻辑试算。
           //
           // 两条都**只给工程权限**（service 的 `authorizeWrite`）：试算能读到设备采样
@@ -636,12 +664,12 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.previews.preview(context, previewInputOf(body))
-          })
+          }, { detail: assetDetailOf('试算变量或函数表达式') })
           .post('/control-preview', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.previews.control(context, controlPreviewInputOf(body))
-          })
+          }, { detail: assetDetailOf('试算控制逻辑') })
           // 画面运行态动作：画布上「点一下按钮 / 拖一次滑杆」的服务端一侧。
           //
           // 六种 `type` 里**四种能执行**：`SET_VARIABLE` 改内部变量的当前值、
@@ -664,7 +692,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.actions.execute(context, actionInputOf(body))
-          })
+          }, { detail: assetDetailOf('执行画面动作') })
           // 流程面板的列表与打开。
           //
           // 两条都只要登录 + 租户（Kotlin `authorize()` 的读那一半），不要求工程权限：
@@ -677,11 +705,11 @@ export class ScadaAssetController extends ApiController {
           .get('/flows', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.flows(context)
-          })
+          }, { detail: assetDetailOf('查询流程列表') })
           .get('/flows/:code', ({ request, context }) => {
             requirePrincipalOf(context)
             return this.assets.flow(context, segmentOf(request, FLOW_CODE_SEGMENT))
-          })
+          }, { detail: assetDetailOf('读取流程详情') })
           // 流程执行：把已保存的流程在进程内跑一遍。
           //
           // 与上面两条读侧**不同**，这一条要**工程权限**（service 的
@@ -700,7 +728,7 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.flows.run(context, segmentOf(request, FLOW_CODE_SEGMENT), flowRunInputOf(body))
-          })
+          }, { detail: assetDetailOf('执行流程') })
           // 点表导出（变量 / 函数）。两条都是纯读、只要租户，不加聚合锁。
           //
           // 返回 `{ text }` 而不是裸字符串：旧协议的信封只认 JSON 对象，包错一层
@@ -714,11 +742,11 @@ export class ScadaAssetController extends ApiController {
           .get('/variable-table', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.variableTable(context)
-          })
+          }, { detail: assetDetailOf('导出变量点表') })
           .get('/function-table', ({ context }) => {
             requirePrincipalOf(context)
             return this.assets.functionTable(context)
-          })
+          }, { detail: assetDetailOf('导出函数点表') })
           // 点表**校验**（预览）：只回计划，一个字节都不写。
           //
           // 只要登录 + 租户（Kotlin `variableTable()` / `functionTable()` 的
@@ -733,12 +761,12 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.variableTablePlan(context, tableInputOf(body))
-          })
+          }, { detail: assetDetailOf('校验变量点表') })
           .post('/function-table', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.functionTablePlan(context, tableInputOf(body))
-          })
+          }, { detail: assetDetailOf('校验函数点表') })
           // 点表**保存**：整批替换，整批校验通过才写。
           //
           // `expectedRevision` 是**聚合修订**（不是某个资产的修订）：点表是批量改写，
@@ -748,12 +776,12 @@ export class ScadaAssetController extends ApiController {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveVariableTable(context, tableSaveOf(body))
-          })
+          }, { detail: assetDetailOf('保存变量点表') })
           .put('/function-table', ({ request, context, rawBody }) => {
             requirePrincipalOf(context)
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveFunctionTable(context, tableSaveOf(body))
-          }),
+          }, { detail: assetDetailOf('保存函数点表') }),
       SCADA_PAGE_RESERVED,
     )
   }

@@ -56,7 +56,7 @@ node --check studio/packages/biz/scada-widgets/frontend/plugins/widget-kit.mjs
 node --check studio/packages/biz/scada-widgets/frontend/plugins/composite-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/composite-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:composite-widgets:model
+bun run test:composite-widgets:model
 ```
 
 用例覆盖默认模板与静态预览一致、实例配置隔离、注册归一化、SVG 尺寸、状态切换、非法几何，以及「文字不越界、不互压、不压住图标底板」的布局回归（全角按 1em、半角按 0.56em 估算宽度）。
@@ -65,9 +65,9 @@ npm run test:composite-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认「组合控件」分类出现 26 个图元；拖入设备面板、数据表格与启动条件，修改属性后画布实时更新；导出 SVG 检查尺寸、文字与状态色。

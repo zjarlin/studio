@@ -16,7 +16,9 @@ fi
 VERSION="$(node -p "require('./package.json').version")"
 VSIX="zj-opener-${VERSION}.vsix"
 rm -f ./*.vsix
-npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository --out "$VSIX" >/dev/null
+# 本仓唯一包管理器是 bun（宿主根 `bun install`）；`bun x` 与 `npx --yes` 等价，
+# 但不需要机器上另有一套 npm。vsce 会装到 bun 的全局缓存，不写本目录的 node_modules。
+bun x @vscode/vsce package --no-dependencies --allow-missing-repository --out "$VSIX" >/dev/null
 "$CLI" --install-extension "$VSIX" --force
 echo "已安装：$PWD/$VSIX"
 echo "Remote-SSH 场景请在**本地** VS Code 安装（${CLI} --install-extension 默认装本地）；扩展声明了 extensionKind:[ui]。"

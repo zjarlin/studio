@@ -11,7 +11,7 @@
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
+import type { Db } from '@zjarlin/grm-db/backend'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 
@@ -39,7 +39,18 @@ export interface ClaimedOperation {
   readonly input: unknown
 }
 
-export interface OperationDb extends Pick<LegacyDbConnection, 'dialect' | 'query' | 'transaction'> {}
+/**
+ * 本 store 要的连接面：`dialect()`（时间与 JSONB 参数的方言分支）、`query()`
+ * （池上的参数化读写）、`transaction()`（同一条连接上的会话）。
+ *
+ * 直接取 `grm-db` 的 `Db` 三项，不经 `ts-grm-ext` 的垫片：采集/指令循环的语句
+ * 本来就全是裸 SQL（`INSERT … ON CONFLICT`、`iot_ensure_aggregate_partition()`
+ * 这类端口表达不了的形状），套一层 `EntityManager` 只是多一次转手。
+ *
+ * 事务回调拿到的是 {@link OrmSession}：它的 `query()` 落在**同一条**连接上，
+ * 所以写进去的行在同一事务里读得回来（池上另开一条连接会看不到未提交的行）。
+ */
+export interface OperationDb extends Pick<Db, 'dialect' | 'query' | 'transaction'> {}
 
 export class RuntimeTelemetryStore {
   /**
@@ -97,7 +108,7 @@ export class RuntimeTelemetryStore {
   async requeueRunning(): Promise<number> {
     const result = await this.db.query(this.sql('UPDATE iot_operation SET state = ? WHERE state = ?'),
       ['PENDING', 'RUNNING'])
-    return result.affected
+    return result.rowCount
   }
 
   /** `TelemetryStore.active()`：只看设备装配，且 enabled + 未归档。 */
@@ -289,7 +300,7 @@ export class RuntimeTelemetryStore {
         const updated = await session.query(this.sql(
           `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
         ), ['RUNNING', text(row.id), 'PENDING'])
-        if (updated.affected === 0) continue
+        if (updated.rowCount === 0) continue
         claimed.push({
           id: text(row.id),
           nodeId: text(row.node_id),
@@ -319,7 +330,7 @@ export class RuntimeTelemetryStore {
   }
 
   get isSqlite(): boolean {
-    return this.db.dialect === 'sqlite'
+    return this.db.dialect() === 'sqlite'
   }
 
   private jsonParam(): string {

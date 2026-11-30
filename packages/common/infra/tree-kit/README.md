@@ -115,9 +115,9 @@ const nodes = treeMap(kept, {
 ## 验证
 
 ```bash
-cd studio/packages/common/infra/tree-kit && pnpm test        # node --test 'tests/**/*.test.mjs'
-cd studio/packages/common/infra/tree-kit && pnpm typecheck   # tsc --noEmit -p tsconfig.json
-cd studio && pnpm run test:tree-kit
+cd studio/packages/common/infra/tree-kit && bun run test        # node --test 'tests/**/*.test.mjs'
+cd studio/packages/common/infra/tree-kit && bun run typecheck   # tsc --noEmit -p tsconfig.json
+cd studio && bun run test:tree-kit
 ```
 
 用例 38 条（含 `dropUnreachable` 的孤儿/环/长链/不改入参，`eachTree` 的上下文，`removeNode` 的引用保持）。
@@ -125,6 +125,6 @@ cd studio && pnpm run test:tree-kit
 IoT 分类页与 standalone store）一并回归：
 
 ```bash
-cd ui && npx vue-tsc --noEmit
-cd ui && npm test
+cd ui && bun x --no-install vue-tsc --noEmit
+cd ui && bun run test
 ```

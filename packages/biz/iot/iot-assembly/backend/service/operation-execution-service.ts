@@ -8,10 +8,8 @@
  * 绝不伪造成功状态，也不会把可执行的指令提前写成终态。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { AssemblyOperationInput, OperationRecord } from '../../shared/index.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
@@ -25,7 +23,7 @@ const OPERATION = 'IotOperation'
  * `complete()` 要在事务外单独回读一行，走的是池上的参数化执行，不是 builder。
  */
 export interface OperationDbConnection
-  extends Pick<LegacyDbConnection, 'manager' | 'transaction' | 'dialect' | 'query'> {}
+  extends Pick<Db, 'dialect' | 'transaction' | 'query'> {}
 
 interface Claim {
   readonly id: string
@@ -46,7 +44,7 @@ export class OperationExecutionService {
     @inject(GRM_DB) connection: Db,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
   ) {
-    this.db = legacyDbOf(connection)
+    this.db = connection
   }
 
   async execute(
@@ -89,9 +87,9 @@ export class OperationExecutionService {
   ): Promise<Claim> {
     const node = bindId(nodeId) ?? nodeId
     const inputJson = JSON.stringify(input)
-    const digestExpr = this.db.dialect === 'sqlite' ? '?' : 'md5(?::jsonb::text)'
+    const digestExpr = this.db.dialect() === 'sqlite' ? '?' : 'md5(?::jsonb::text)'
     // SQLite 没有 PG 的 jsonb 规范化；按 Kotlin canonicalRequestDigest 的键序做摘要。
-    const digest = this.db.dialect === 'sqlite'
+    const digest = this.db.dialect() === 'sqlite'
       ? await sha256Hex(canonicalJson(inputJson))
       : inputJson
 
@@ -101,7 +99,7 @@ export class OperationExecutionService {
         [node],
       )
       const tenant = tenantRow.rows[0]?.tenant_id ?? null
-      const jsonParam = this.db.dialect === 'sqlite' ? '?' : '?::jsonb'
+      const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
       const inserted = await session.query(
         this.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
         + `configuration_revision,kind,interaction_key,state,input) `
@@ -130,7 +128,7 @@ export class OperationExecutionService {
       }
       return {
         id: record.id,
-        created: inserted.affected > 0,
+        created: inserted.rowCount > 0,
         record,
         matches: truthy(row.matches),
         kind: text(row.kind),
@@ -140,14 +138,14 @@ export class OperationExecutionService {
 
   /** platform-db 的 QueryRunner 在 PG 下不替换 `?`，这里显式转成 `$n`。 */
   private sql(text: string): string {
-    if (this.db.dialect !== 'postgres') return text
+    if (this.db.dialect() !== 'postgres') return text
     let index = 0
     return text.replace(/\?/g, () => `$${++index}`)
   }
 
   private async complete(id: string, state: string, result: unknown): Promise<OperationRecord> {
-    const jsonParam = this.db.dialect === 'sqlite' ? '?' : '?::jsonb'
-    const completedAt = this.db.dialect === 'sqlite' ? currentTimestampMillis() : 'now()'
+    const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
+    const completedAt = this.db.dialect() === 'sqlite' ? currentTimestampMillis() : 'now()'
     await this.db.transaction(async (session) => {
       await session.query(
         this.sql(`UPDATE iot_operation SET state = ?, result = ${jsonParam}, completed_at = ${completedAt} `

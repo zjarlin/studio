@@ -15,6 +15,9 @@
   -webkit-font-smoothing: antialiased;
   --left-menu-max-width: 200px;
   --left-menu-min-width: 64px;
+  /* 双栏侧栏：左栏（一级菜单）固定宽度，右栏沿用 `--left-menu-max-width`。 */
+  --left-menu-rail-width: 88px;
+  --left-menu-columns-width: calc(var(--left-menu-rail-width) + var(--left-menu-max-width));
   --left-menu-bg-color: #001529;
   --left-menu-bg-light-color: #0f2438;
   --left-menu-bg-active-color: var(--el-color-primary);

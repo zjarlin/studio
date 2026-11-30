@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { modelFileName, modelKeyFromFileName, sanitizeModelKey, isValidModelKey } from '../frontend/views/iot/assembly/thing-model/modelTransfer.mjs'
+import { modelFileName, sanitizeModelKey, isValidModelKey } from '../frontend/views/iot/assembly/thing-model/modelTransfer.mjs'
 
 test('模型键清洗与后端规则一致', () => {
   assert.equal(sanitizeModelKey('三相电表'), 'importedModel')
@@ -13,12 +13,6 @@ test('模型键清洗与后端规则一致', () => {
 test('导出文件名带模型键与版本', () => {
   assert.equal(modelFileName('meter', 3), 'meter.v3.tm.json')
   assert.equal(modelFileName('meter', 0), 'meter.tm.json')
-})
-
-test('导入文件名还原模型键', () => {
-  assert.equal(modelKeyFromFileName('powerMeter.v2.tm.json'), 'powerMeter')
-  assert.equal(modelKeyFromFileName('power meter.json'), 'power_meter')
-  assert.equal(modelKeyFromFileName('9lives.tm.json'), '_9lives')
 })
 
 test('合法模型键判断', () => {

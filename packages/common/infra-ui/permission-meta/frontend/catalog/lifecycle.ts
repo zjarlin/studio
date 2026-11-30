@@ -21,6 +21,8 @@ export interface BuildCatalogOptions {
   root: string
   packages?: readonly PagePackage[]
   hostViews?: readonly string[]
+  /** 菜单目录的应用标识；省略时回落到 `root/package.json` 的 `name`。 */
+  application?: string
   extensions: readonly CatalogExtension[]
   log?: (message: string) => void
   /** 写盘/发请求等真正的产出动作；beforeEmit 与 afterEmit 会包住它。 */
@@ -36,7 +38,7 @@ interface SourceRoot {
 export function collectCatalog(options: BuildCatalogOptions): CatalogSnapshot {
   const packages = options.packages ?? []
   const hostViews = options.hostViews ?? ['src/views']
-  const application = readApplication(options.root)
+  const application = readApplication(options.root, options.application)
   const log = options.log ?? (() => {})
   // 同一文件可能被多个扩展/页面壳读取；缓存保证「一次构建只读一遍盘」，也保证读到的内容一致。
   const sourceCache = new Map<string, string | undefined>()
@@ -73,7 +75,11 @@ export function collectCatalog(options: BuildCatalogOptions): CatalogSnapshot {
       }
       for (const extension of extensions) {
         const contribution = extension.scanFile?.(file, context)
-        if (contribution !== undefined) merge(draft, contribution)
+        // 用显式谓词而不是 `!== undefined`：扩展的返回类型是 `CatalogContribution | void`，
+        // 而本文件在 `strict: false` 的视图里也会被编译（studio 根 tsconfig）。那时
+        // `void` 并不参与 undefined 收窄，`if (contribution !== undefined)` 之后仍是
+        // `CatalogContribution | void`，于是这一行变成一个「只有非严格视图才红」的假错。
+        if (isContribution(contribution)) merge(draft, contribution)
       }
     }
   }
@@ -145,6 +151,11 @@ class CatalogDraftImpl implements CatalogDraft {
   }
 }
 
+/** `scanFile` 的返回值是「一份或没有」；谓词让两种 strict 模式都收得干净。 */
+function isContribution(value: CatalogContribution | void): value is CatalogContribution {
+  return value !== undefined
+}
+
 function merge(draft: CatalogDraft, contribution: CatalogContribution): void {
   for (const menu of contribution.menus ?? []) draft.addMenu(menu)
   for (const name of contribution.packages ?? []) draft.addPackage(name)
@@ -158,7 +169,16 @@ function sourceRoots(root: string, application: string, packages: readonly PageP
   ]
 }
 
-function readApplication(root: string): string {
+/**
+ * 应用标识：显式传入的值优先，否则读 `root/package.json` 的 `name`。
+ *
+ * 显式值来自宿主构建期环境变量（`APP_CATALOG_APPLICATION`）。这条回落只服务
+ * Studio 自己的夹具：真实宿主的 `package.json` 名字是 `<app>-admin` 这类
+ * **包名**，它与部署身份没有必然关系，改包名不该动菜单身份。
+ */
+function readApplication(root: string, explicit?: string): string {
+  const provided = explicit?.trim()
+  if (provided) return provided
   const manifest = JSON.parse(readFileSync(path.resolve(root, 'package.json'), 'utf8')) as { name?: string }
   if (!manifest.name) throw new Error('package.json 缺少 name，无法确定应用标识')
   return manifest.name

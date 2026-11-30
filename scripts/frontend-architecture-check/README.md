@@ -99,4 +99,4 @@ node --test studio/scripts/frontend-architecture-check/tests/index.test.mjs
 - 不把 `shared/api.ts` 再折进 `shared/index.ts`：`api.ts` 里 `class X extends Service` 依赖
   `index.ts` 声明的抽象类，index 再 re-export api 就成环，ESM 的 TDZ 会让容器装载阶段抛
   `Cannot access 'X' before initialization`。入口是 `exports['./di']`，不是 `index.ts`。
-- 不重写页面交互与视觉；行为验收仍由 `ui/scripts/verify-*.mjs` 与 `ui` 的 `npm test` 负责。
+- 不重写页面交互与视觉；行为验收仍由 `ui/scripts/verify-*.mjs` 与 `ui` 的 `bun run test` 负责。

@@ -3,8 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { inlineImageModule } from './binary-resource.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 const root = path.resolve(process.argv[2])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const runtime = { dom: require('@vue/compiler-dom'), vue: require('@vue/compiler-sfc') }
 for (const code of ['403', '404', '500']) {
   const file = `studio/packages/common/ui-kit/frontend/assets/svgs/${code}.svg`

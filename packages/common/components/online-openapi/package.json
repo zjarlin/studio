@@ -14,14 +14,17 @@
     "./api-matrix.mjs": "./frontend/api-matrix.mjs",
     "./logic.mjs": "./frontend/logic.mjs",
     "./logic-sandbox.mjs": "./frontend/logic-sandbox.mjs",
-    "./logic-transpile.mjs": "./frontend/logic-transpile.mjs"
+    "./logic-transpile.mjs": "./frontend/logic-transpile.mjs",
+    "./openapi-sync.mjs": "./frontend/openapi-sync.mjs",
+    "./api-code.mjs": "./frontend/api-code.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
   "peerDependencies": {
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "@zjarlin/ui-kit": "workspace:*"
+    "vue": "^3.5.0"
   }
 }

@@ -16,6 +16,7 @@
 | `frontend/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、模板、HTML、图表、组件、源码包五个页签 + Monaco、草稿模型、Vue 预编译 |
 | `frontend/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
 | `frontend/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
+| `frontend/graphics/symbol-editor/symbol-code.mjs` | 项目图元标识派生：`custom_` 前缀 + 名称拼音（主体上限 73 位 = 后端 `SYMBOL_CODE` 的 80 位减前缀），重名加序号；与 `scada-editor` 的复合图元同一规则 |
 | `frontend/graphics/symbol-editor/svg-symbol-model.mjs` | 把 SVG 文本规范成图元 `parts`（路径、取色 token、viewBox 换算） |
 | `frontend/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与保存判据入口（静态快照清洗在 `canvas-kernel/template`；`htmlSymbolSavable` 决定「有脚本」时不再用快照否决保存） |
 | `frontend/graphics/symbol-editor/symbol-template-model.mjs` | 模板图元的源码/参数模型与表达式变量抽取 |
@@ -23,8 +24,8 @@
 | `frontend/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
 | `frontend/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
 | `frontend/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
-| `frontend/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回 |
-| `frontend/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元） |
+| `frontend/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回；`SymbolLibraryList.vue` / `SymbolLibraryCard.vue` 是列表与卡片的两个半边 |
+| `frontend/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元），以及**两个回写方向相反**的合并函数（见下文「分类与分层」） |
 | `frontend/graphics/symbol-source-package/` | 源码包编译：`index.mjs` 入口、`compiler.mjs`、`compact.mjs`、`limits.mjs`、npm 依赖解析与完整性校验、props 契约、组件运行时 |
 | `frontend/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
 | `frontend/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
@@ -32,6 +33,62 @@
 | `frontend/graphics/symbol-catalog/` | 「组件库」的数据层与页面：内置 + 租户图元的条目表、筛选、预览与源码导出（`use-symbol-catalog.ts` / `SymbolCatalog.vue`） |
 | `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、实时 iframe 舞台（有脚本 / Vue 图元走它，无脚本的纯排版才用 `sandbox=""`） |
 | `frontend/views/scada/symbols/index.vue` `frontend/views/scada/catalog/index.vue` | 「共享图库」与「组件库」两张页面 |
+
+## 图元标识由名称派生（落库只读）
+
+图元 `code` 不是作者填的，而是**名称的中文转拼音**：
+
+- 新建 / 导入（导入时文件名就是名称）时，`symbol-editor/symbol-code.mjs` 的
+  `symbolCodeFromName(name, taken)` 给出 `custom_` + 拼音（`三相电表` → `custom_sanXiangDianBiao`，
+  撞名按 `uniqueIdentifier` 加序号 → `custom_bengZu2`），对话框里标识框 `readonly`。
+- 空名称 / 纯符号（`——`）派不出主体，此时标识只剩 `custom_`，保存被拦下并提示
+  「请填写名称：图元标识由名称自动转拼音生成」—— 不编 `custom_untitled` 这类回退名。
+- 已有图元改名**不改标识**：它被画面节点 `node.symbol`、复合图元依赖快照与 `base_node_relation`
+  按值引用，服务端也会以「资产标识与类型不可修改」拒掉。
+- 规则与 `scada-editor` 的复合图元（`compositionCodeFromName`）同形同前缀，两包各留一份实现是
+  因为互不依赖；派生算法本身仍只有 `@zjarlin/ui-foundation/value/name-identifier` 一处。
+
+## 分类与两级分层
+
+图元的 `category`（分类）与 `equipmentType`（设备族）是**图元定义的一部分**（`validateSymbolDefinition`
+已经在校验这两个字段），所以「怎么把这些键读成中文、按什么顺序排」也必须只有一份。
+
+真源在 **`scada-kernel` 的 `frontend/graphics/symbol-taxonomy.mjs`**：分类词典、设备族词典、
+「分类/设备族」组合名、展示顺序与 `groupSymbols()`。三个包共用它 —— 画布调色板（`scada-editor`）、
+图元工坊（本包）、工作台左列（`scada-ui`）。早先中文映射只存在于 `scada-editor` 的 local 词条里，
+于是工坊里 579 张卡片的副标题一直是原始键（`treatment / valves / machines / vessels`）。
+
+分两层，但**只在真的能分时才分**：
+
+- 一级永远是分类：`处理设备 118`、`泵与传动 88`、`容器 80`、`阀门 92`…；
+- 二级是设备族，仅当该分类下出现 ≥2 个非空设备族。阀门 92 条全是 `valve`，多插一层
+  「阀门 › 阀门」只是噪音，所以平铺；子族按条数从多到少排。
+- 没有声明设备族的条目不会被漏掉：分类分了子族时它们落在最后的「其他」格里。
+
+同一个 `equipmentType` 在不同分类下含义不同（`tank` 在 `vessels` 是储罐、在 `treatment` 是罐与成套装置），
+所以组合名逐条给：`EQUIPMENT_GROUP_LABELS`。
+
+![图元工坊按分类与设备族分层](docs/workshop-symbol-families.png)
+
+左侧分栏（`scada-ui` 的 `WorkspaceExplorer`）用的是同一份分组：分类节点 id 仍用原始键
+（`category:treatment`），只把 `label` 换成中文；能分的分类下再插一层设备族节点。
+
+### 两个回写入口的合并方向相反
+
+工作台的租户资产缓存（`scada-host` 的 `scada-asset-cache.ts`）同时服务左侧分栏与本包的工坊，
+两条链路写它的方式不同，混用一次就静默丢图元：
+
+| 入口 | 交上来的形状 | 正确做法 |
+| --- | --- | --- |
+| 全局图元库 `GlobalSymbolLibrary` | 已经是「租户资产 + 刚取到的图元」合并好的整份 | 直接替换缓存 |
+| 接口库 `ApiLibraryPanel` | 整租户状态（`/resource` 等端点的响应末尾也拼了全局图元） | `apiLibraryAssets()`：载荷带图元就以载荷为准，不带才拼回缓存里的图元 |
+
+早先两个入口共用一句 `mergeGlobalSymbols(next, 缓存里的图元)` —— 它先把 `next` 里的 `SYMBOL`
+过滤掉再拼缓存，而首次加载时缓存里还没有图元，于是 579 个图元被换成 0 个：
+右侧卡片正常（走自己那份数据），左侧分栏永远显示「（空）」。
+
+回归用例：`tests/global-symbols.test.mjs`（公式本身）+ `ui/scripts/verify-workshop-symbols.mjs`
+（真实的 `WorkshopPanel` + 真实的 `WorkspaceExplorer` 共用一份缓存，从「（空）」到分类树的整条链路）。
 
 ## 页面
 
@@ -57,6 +114,7 @@
 | `@zjarlin/scada-widgets` | `peerDependencies` | 组件图元注册表与内置图元，供图库列表展示 |
 | `@zjarlin/canvas-kernel` | `peerDependencies` | 模板/HTML/SVG 的共享编译与清洗实现 |
 | `@zjarlin/ui-kit` | `peerDependencies` | 图库列表与弹窗的布局组件 |
+| `@zjarlin/ui-foundation` | `peerDependencies` | 标识派生：`value/identifier`（`uniqueIdentifier`）与 `value/name-identifier`（`identifierFromName`，拼音转写，全仓唯一实现）；`symbol-editor/symbol-code.mjs` 用它把图元名称转成 `custom_*` 标识 |
 | `typescript` `@babel/standalone` `@vue/babel-plugin-jsx` | `peerDependencies`，版本由宿主钉住 | 源码包与 Vue SFC 编译 |
 | `monaco-editor` | `peerDependencies` | 源码页签的编辑器 |
 | `vue` `vue-i18n` `vue-router` `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 界面、词条、路由与控件 |
@@ -86,7 +144,7 @@
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 # 纯模型用例，本机可跑
 node --test studio/packages/biz/scada-symbols/tests/editor-wrap.test.mjs \
            studio/packages/biz/scada-symbols/tests/symbol-draft.test.mjs
@@ -113,4 +171,4 @@ node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-symbols/tests/**/
 
 宿主 `package.json` 里 `test:code-in-database:model` 与 `test:symbol-npm:model` 引用的就是同一批用例。
 
-类型检查与生产打包走 `cd ui && npm run typecheck`、`npm run build`；打包需要完整依赖树，在 182 TeamCity 执行。
+类型检查与生产打包走 `cd ui && bun run typecheck`、`bun run build`；打包需要完整依赖树，在 182 TeamCity 执行。

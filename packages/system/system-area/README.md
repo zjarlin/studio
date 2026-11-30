@@ -64,7 +64,7 @@ const area = root.di.get(AreaService)
 1. **只选真实存在的列。** Kotlin 的 `AREA_TREE_FETCHER = FetcherImpl.allScalarFields()` 会去选
    `create_time / update_time / updater / creator`，但
    `V1000.151668242__model_jimmer_generated.sql` 只建了 `name / parent_id / id / type`。
-   实测（182 `water-treatment` JVM 容器，生产库 3662 行）`GET /admin-api/system/area/tree`
+   实测（182 当时的 JVM 容器，生产库 3662 行）`GET /admin-api/system/area/tree`
    回 `code 500`，`msg` 是 `Cannot execute SQL statement: select tb_1_.ID, tb_1_.create_time, …`。
    所以这里**显式列名**，不复制那条 SQL。**这条意味着 JVM 侧的该端点本来就是坏的**，
    TS 迁过来是「新实现可用」，不是「回归」。
@@ -127,7 +127,7 @@ cd /w/studio/packages/system/system-area
 cd /w/backend-ts && bun142 test ../studio/packages/system/system-area/tests
 
 # 前端侧
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 ```
 
 真库验收不只是「各跑一次」，已经跑过的清单见仓库

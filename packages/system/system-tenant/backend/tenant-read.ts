@@ -50,6 +50,7 @@
  * 「先取 id 集合、再按 id 查一次、最后按 id 装配」—— 一次 `oneOf` 判据，
  * 两种方言上都是 `in (…)`。
  */
+import { dateText } from '@zjarlin/date-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
@@ -652,18 +653,7 @@ function jsonArrayValueOf(value: unknown): readonly unknown[] | undefined {
  * （实测 `"entryDate":"2024-03-04"`）不一致。
  */
 function dateOnlyText(value: unknown): string | undefined {
-  if (value === null || value === undefined) {
-    return undefined
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return undefined
-    }
-    const pad = (part: number): string => String(part).padStart(2, '0')
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value))
-  return match === null ? String(value) : match[1] ?? String(value)
+  return dateText(value) ?? undefined
 }
 
 /**

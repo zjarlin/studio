@@ -1,5 +1,5 @@
 // tree-kit 的行为契约：迁移等价，外加明确修掉旧实现的三个坑（改入参、空 children、静默丢节点）。
-// 用 node:test 而不是 bun:test：本包被 Vue 页面直接 import，宿主 `npm test` 用 node 跑，
+// 用 node:test 而不是 bun:test：本包被 Vue 页面直接 import，宿主 `bun run test` 用 node 跑，
 // 断言必须能在同一个运行时下复现。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

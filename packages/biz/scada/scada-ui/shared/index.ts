@@ -195,8 +195,13 @@ export abstract class ScadaDeviceWorkspaceService {
         value: unknown
     ): Promise<AssemblyOperationView>
 
-    /** 发布物模型：`document` 是已序列化的 JSON 文本。 */
-    abstract publishModel(key: string, document: string): Promise<{ id: string }>
+    /**
+     * 发布物模型：`document` 是已序列化的 JSON 文本。
+     *
+     * **不传标识**：新模型的键由服务端按文档 `title` 派生，已有模型沿用库里的键，
+     * 客户端传什么都会被忽略。留一个 `key` 参数只会让人以为它能改标识。
+     */
+    abstract publishModel(document: string): Promise<{ id: string }>
 }
 
 /**

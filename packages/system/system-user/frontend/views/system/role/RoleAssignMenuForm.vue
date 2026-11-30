@@ -36,13 +36,16 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { PermissionService, type RoleMenuFormData } from '@zjarlin/system-user-ui/shared'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { ElTree, FormInstance } from 'element-plus'
-import type { RoleMenuFormData } from '../../../../shared/index.ts'
-// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { menu, permission } = resolveSystemServices()
+// 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
+// 后者的 `permission` 成员已在 2026-11-29 移除。`menu` 仍是旧聚合成员（本批范围外）。
+const menu = resolveSystemServices().menu
+const permission = useService(PermissionService)
 
 defineOptions({ name: 'SystemRoleAssignMenuForm' })
 
@@ -74,7 +77,7 @@ const open = async (row: RoleVO) => {
         formData.id = row.id
         formData.name = row.name
         formData.code = row.code
-        formData.menuIds = await permission.getRoleMenuList(row.id)
+        formData.menuIds = await permission.listRoleMenuIds(row.id)
         await nextTick()
         // 仅恢复叶子权限，父节点的半选状态由树组件推导，避免扩大权限范围。
         const selectedLeafIds = formData.menuIds.filter(
@@ -115,7 +118,7 @@ const submitForm = async () => {
             roleId,
             menuIds
         }
-        await permission.assignRoleMenu(data)
+        await permission.assignRoleMenus(data)
         message.success(t('common.updateSuccess'))
         dialogVisible.value = false
         // 发送操作成功的事件

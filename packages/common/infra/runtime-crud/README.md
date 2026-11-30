@@ -99,11 +99,11 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 
 ```bash
 node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
-cd ui && npm run test:runtime-crud                                       # 同一条用例的宿主入口
-cd ui && npm run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
+cd ui && bun run test:runtime-crud                                       # 同一条用例的宿主入口
+cd ui && bun run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-单测（实测 10 条全绿）与类型检查（`cd ui && npm run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
+单测（实测 10 条全绿）与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配
 

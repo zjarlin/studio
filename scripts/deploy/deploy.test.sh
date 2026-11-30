@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 发行引擎的回归测试：只验证纯文件系统逻辑（历史资源继承、发行保留、同 id 隔离），
-# 不触碰 systemd、docker、真实宿主目录或任何网络。用 bash 直接执行：
+# 发行引擎的回归测试：只验证纯文件系统逻辑（历史资源继承、发行保留、同 id 隔离、
+# 编排模板归属），不触碰 systemd、docker、真实宿主目录或任何网络。用 bash 直接执行：
 #   bash studio/scripts/deploy/deploy.test.sh
 set -Eeuo pipefail
 
@@ -93,43 +93,33 @@ prune_stale_assets "${web_state_root}/current/assets"
 [[ -e "${case_four}/web/current/assets/chunk-old.js" ]] || fail 'asset_retention_days=0 时不应老化'
 pass '资源老化：按天清理过期 chunk，0 表示不清理'
 
-# —— 回归：compose 服务定义必须携带「现役发行身份」——
-# 绑定挂载源是 backend/current 符号链接，Docker 建容器时即解析成 inode；切链接不重建容器，
-# 发行目录文件又是原地重写（inode 不变）。服务定义不变 => `docker compose up -d` 判 no-op，
-# 新 JAR 永远不生效（2026-10-30 实际踩到：三次发布全报成功、运行态一直是最初的容器）。
-case_three="${sandbox}/identity"
-mkdir -p "${case_three}/backend/releases/aaaa" "${case_three}/runtime"
-engine_compose="$(dirname -- "$deploy_script")/docker-compose.yml"
-grep -q 'code-studio.backend-release' "$engine_compose" || fail '引擎 compose 缺少发行身份 label'
-grep -q 'BACKEND_RELEASE' "$engine_compose" || fail '引擎 compose 未参数化发行身份'
-
-render_block="$(awk '/^render_compose\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
-[[ -n "$render_block" ]] || fail '无法从 deploy.sh 抽取 render_compose'
-
-backend_root="${case_three}/backend"
-compose_file="${case_three}/runtime/docker-compose.yml"
+# —— 回归：套件不再自带运行编排模板 ——
+# 2026-11-30 删除 studio/scripts/deploy/docker-compose.yml（JVM 遗留形态）。
+# 套件只负责发行目录、链接切换、验收与回滚；镜像 / command / healthcheck / 网络
+# 这些运行时事实由应用模板提供，经 RUNTIME_RESTART_COMMAND 钩子渲染并启动。
 engine_dir="$(dirname -- "$deploy_script")"
-nginx_mode=unmanaged
-rendered_nginx="${case_three}/runtime/nginx.conf"
-runtime_mode=compose
-ln -s releases/aaaa "${backend_root}/current"
-set +u
-eval "$render_block"
-set -u
-render_compose
-grep -q 'code-studio.backend-release: aaaa' "$compose_file" || fail '发行身份没有写进服务定义'
-grep -qF '${BACKEND_RELEASE' "$compose_file" && fail '占位符未被替换'
-# 身份随现役链接变化而变化，否则重建触发器还是死的。
-mkdir -p "${backend_root}/releases/bbbb"
-ln -sfn releases/bbbb "${backend_root}/current"
-render_compose
-grep -q 'code-studio.backend-release: bbbb' "$compose_file" || fail '切链接后发行身份未刷新'
-pass 'compose 服务定义携带现役发行身份，且随链接变化刷新'
+[[ -f "${engine_dir}/docker-compose.yml" ]] \
+    && fail '套件不应再自带 docker-compose.yml（运行编排属于应用）'
+grep -q 'RUNTIME_RESTART_COMMAND' "$deploy_script" || fail '缺少运行态钩子'
+grep -q 'render_compose' "$deploy_script" && fail '套件仍在渲染自带 compose（应交给应用钩子）'
+
+# compose 态既没有自备模板也没有钩子时，必须在启动前响亮失败，而不是跑到 up -d 才报错。
+runtime_guard="$(awk '/^# 套件不自带运行编排/,/^fi$/' "$deploy_script")"
+[[ -n "$runtime_guard" ]] || fail '无法从 deploy.sh 抽取 compose 运行态前置断言'
+grep -q 'docker-compose.yml' <<<"$runtime_guard" || fail '前置断言未检查运行目录的 compose 文件'
+
+# 钩子由 restart_runtime 调用，且正向发布与回滚走同一条路径。
+restart_block="$(awk '/^restart_runtime\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
+[[ -n "$restart_block" ]] || fail '无法从 deploy.sh 抽取 restart_runtime'
+grep -q 'sh -c "$RUNTIME_RESTART_COMMAND"' <<<"$restart_block" || fail 'restart_runtime 未调用应用钩子'
+rollback_block_check="$(awk '/^rollback\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
+grep -q 'restart_runtime' <<<"$rollback_block_check" || fail '回滚路径未走 restart_runtime'
+pass '套件不带编排模板：compose 运行态由应用钩子渲染并启动'
 
 # 发布结束后必须核对运行态身份，不能只信任 HTTP 200（旧进程同样能让健康检查通过）。
 grep -q 'verify_runtime_release || fail' "$deploy_script" || fail '发布流程缺少运行态身份断言'
 grep -q 'runtime_active_release' "$deploy_script" || fail '缺少运行态身份读取'
-grep -q 'render_compose' <<<"$(awk '/^rollback\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")" \
+grep -q 'restart_runtime' <<<"$(awk '/^rollback\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")" \
     || fail '回滚路径没有重渲染身份（回滚会是空操作）'
 pass '发布/回滚两侧都有运行态身份断言与重渲染'
 

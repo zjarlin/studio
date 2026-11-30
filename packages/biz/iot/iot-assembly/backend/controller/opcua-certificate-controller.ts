@@ -42,9 +42,32 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { OpcUaCredentialService } from '../service/opcua-credential-service.ts'
 
 const ROUTE_KEY = '/iot/opcua/certificates'
+
+/**
+ * 证书上传端点的接口库分栏与标题。
+ *
+ * 分栏与协议接入面板同一栏（`protocol-ingestion` 的 `INGESTION_TAG`）：证书只在
+ * 「配置 OPC UA 连接」时上传（`ConnectionOptions.vue` 的两个 `certificateKinds` 槽位），
+ * 它是那块面板的一个动作，不是独立的资源域。单独开一栏会在接口库里多出一条只有
+ * 一个端点的栏目 —— 分栏的判据是「少而稳定」，不是「一 Controller 一栏」。
+ *
+ * 两处字面量而不是跨文件 import 那个常量：分栏只是一个展示字符串，为它建立
+ * controller 之间的模块依赖不值当（那会让求值顺序变成一个隐含约束）。
+ *
+ * 标题只写「上传 OPC UA 客户端证书」，不写「加密保存」——响应体里看得见的是
+ * `cert://<uuid>` 引用与展示用文件名（见下面「响应形状」），把加密细节写进卡片标题
+ * 只会挤掉真正需要一眼看到的那件事。
+ *
+ * 注意这条**只有 `rawBody`**（正文是 multipart 字节），**没有** `rawResponse`
+ * （响应是普通 JSON 信封里的 `{reference, fileName}`）。两个开关正交，这里刻意只带一个。
+ */
+const OPCUA_TAG = '协议接入'
+
+const UPLOAD_DETAIL: LegacyRouteDetail = { summary: '上传 OPC UA 客户端证书', tags: [OPCUA_TAG] }
 
 /**
  * 证书文件很小，1 MiB 足够装下证书链；限制上限避免把上传端点当通用文件中转
@@ -91,8 +114,10 @@ export class OpcUaCertificateController extends ApiController {
           return { reference, fileName: `opcua-certificate.${certificate.suffix}` }
         },
         // `rawBody`：正文是 multipart 字节，必须原样转发（上面文件头有理由）。
-        // **不**标 `anonymous`：上传私钥要求登录态。
-        { detail: { rawBody: true } },
+        // **不**标 `anonymous`：上传私钥要求登录态。`detail` 与文档字段**展开合并**
+        // 成同一个对象 —— 拆成两次传会覆盖掉 `rawBody`，症状是正文不被转发、
+        // 服务端拿到空 multipart。
+        { detail: { ...UPLOAD_DETAIL, rawBody: true } },
       ))
   }
 }

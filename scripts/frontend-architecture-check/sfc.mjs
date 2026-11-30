@@ -3,8 +3,7 @@
 // 为什么不引 `@vue/compiler-sfc`：门禁要在应用仓库根裸 `node` 跑，不能要求宿主先装一个
 // 编译期依赖，也不能因为 SFC 编译器升级改口径。属性段可能含 `>`（泛型）与引号，所以
 // 按「跳过字符串里的一切」扫到真正的 `>`，不能用 `<script[^>]*>` 这种朴素正则。
-import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { requireFrom } from '../lib/packages.mjs'
 
 /** 从 `from` 起扫到属性段结束的 `>`；跳过 `"…"` / `'…'` 内部。找不到返回 -1。 */
 function scanTagEnd(text, from) {
@@ -76,15 +75,25 @@ export function readTypeScriptBlocks(text) {
 }
 
 /**
- * 复用宿主 `ui/node_modules` 里的 TypeScript：门禁与 `vue-tsc` 必须用同一份编译器，
- * 否则两处对语法的判定会分叉（例如 decorator / `satisfies`）。
+ * 复用宿主的 TypeScript 编译器：门禁与 `vue-tsc` 必须用同一份编译器，否则两处对语法
+ * 的判定会分叉（例如 decorator / `satisfies`）。
+ *
+ * 解析上下文交给 `requireFrom`，因为本仓有**两种检出形态**：
+ *   - 宿主仓库（studio 是 submodule）：`ui/package.json` 是 peer 真源；
+ *   - studio 单独检出（`zjarlin/studio` 仓库）：根本没有 `ui/`，`package.json` 才是真源。
+ * 写死 `ui/package.json` 的后果不是报错而是 `MODULE_NOT_FOUND: typescript` ——
+ * 看起来像依赖没装，实际是路径形态不对（裸 `node` 跑门禁时尤其明显）。
+ *
+ * 注意这里要的是 **TS 6 的 JS 编译器 API**：`@typescript/native`（TS 7）只提供 `tsc`
+ * 二进制，`require('typescript')` 只返回 `{ version }`。见根 `AGENTS.md` 的双 TS 说明。
  */
 export function loadTypeScript(appRoot) {
-  const fromHost = createRequire(join(appRoot, 'ui', 'package.json'))
   try {
-    return fromHost('typescript')
-  } catch {
-    const fromStudio = createRequire(join(appRoot, 'studio', 'package.json'))
-    return fromStudio('typescript')
+    return requireFrom(appRoot)('typescript')
+  } catch (error) {
+    throw new Error(
+      `无法从 ${appRoot} 解析 TypeScript 编译器 API（需要 TS 6 的 typescript 包，不能是只提供 tsc 的 @typescript/native）：` +
+        `${error instanceof Error ? error.message : String(error)}`
+    )
   }
 }

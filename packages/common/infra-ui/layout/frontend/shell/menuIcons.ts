@@ -24,4 +24,7 @@ const icons = {
   system: Setting,
   infra: Tools
 }
-export const iconFor = (name: string) => icons[name as keyof typeof icons] || resolveIcon(name)
+// 菜单行的 `icon` 是可选的：没有图标时返回 `undefined`，由调用方的 `:is` 渲染成空，
+// 不要在入口处强制成空串再让 `resolveIcon` 去找一个叫 "" 的图标。
+export const iconFor = (name?: string) =>
+  name ? icons[name as keyof typeof icons] || resolveIcon(name) : undefined

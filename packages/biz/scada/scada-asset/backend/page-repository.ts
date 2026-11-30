@@ -27,6 +27,7 @@
  * 「最新一版」会变成字典序最大的那一版（99 > 105）。实测输出见
  * `grm-db/tests/select.test.ts` 的「排序按原始列」一组的注释。
  */
+import { textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { GLOBAL_PAGE_CODES, GLOBAL_TENANT_ID } from '../shared/index.ts'
@@ -604,9 +605,8 @@ function assetOf(row: unknown): ScadaAssetView | null {
 }
 
 /** 非空文本列：`null` 兜底成空串，避免一行脏数据把整个响应打成 500。 */
-function textOf(value: unknown): string {
-  return value === null || value === undefined ? '' : String(value)
-}
+/** 非空文本列：`null` 兜底成空串（口径见 `@zjarlin/scalar-kit` 的 `textOf`）。 */
+const textOf = textOfOf
 
 /**
  * `BIGINT` → number。

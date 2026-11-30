@@ -31,5 +31,5 @@
 - 独立形态**不碰 HTTP**，也不要求消费方先装 `@zjarlin/cordis-ext` / `system-dict` / `system-permission`：`standalone/index.ts` 自建一个只服务于本功能的容器，并把 `HOST_DICT` / `HOST_I18N` / `HOST_PERMISSION` / `HOST_VIEWPORT` / `UploadFileApi` 绑成能跑的最小实现。
 - 想接自己的数据库就传 `store: { load(), save() }`（IndexedDB / SQLite WASM / 自己的后端都行）；想整体换实现就传 `service`。`initial` 是**首次种子**，不是「永远这份数据」——用内存存储会让「保存成功、刷新丢了」，那是最容易被当成包坏了的失败。
 - 独立形态的验收：`ui/scripts/verify-iot-device-standalone.mjs`（断言「一行入口渲染出完整功能」+「零后端请求」+「读路径真的走服务」+「写路径落进同一份存储」）。
-- **不要写「`npm i @zjarlin/iot-device-ui`」**：本包 `private: true`、没有 `dist/`，npm 上取不到。当前只有 `workspace:*`（同工作区）与 `pnpm pack` 出的 tgz（跨仓）两种接法，与 `@zjarlin/permission-meta` 同一套。要变成真的公开包，得先改 `private` 并把 `.vue` / `.ts` 编成 `dist/`——那是一个独立任务，不是顺手改文档。
+- **不要写「`npm i @zjarlin/iot-device-ui`」**：本包 `private: true`、没有 `dist/`，npm 上取不到。当前只有 `workspace:*`（同工作区）与 `bun pm pack` 出的 tgz（跨仓）两种接法，与 `@zjarlin/permission-meta` 同一套。要变成真的公开包，得先改 `private` 并把 `.vue` / `.ts` 编成 `dist/`——那是一个独立任务，不是顺手改文档。
 - 热插拔的验收：`ui/scripts/verify-iot-hotplug.mjs`（装上有数据与工具按钮、卸掉改口供为「未启用」、再装回来不刷新即恢复、装配页签随装卸增减）。

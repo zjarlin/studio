@@ -165,7 +165,7 @@ export interface UserView {
  * 用户行里内联的地区（`fetchPaths = ['currentArea']`）。
  *
  * 键序按实测：`id, createTime, updateTime, name, type`。两个时间戳是**可选**的：
- * 真库 `water_treatment.system_area` 只有 `id / name / type / parent_id` 四列，
+ * 真库 `system_area` 只有 `id / name / type / parent_id` 四列，
  * 而 sqlite 的 Flyway 基线有 8 列 —— 读侧手写一条小查询取它们，取不到就省略这两个
  * 键（不是写空串、也不是 `null`）。
  */

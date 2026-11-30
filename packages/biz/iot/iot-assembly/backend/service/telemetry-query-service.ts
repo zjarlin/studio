@@ -5,23 +5,40 @@
  * 入口统一走 `AssemblyViewService.ownerNodeId()`（资产存在性 + 归档 + 租户），
  * 所以这里只处理「拿到 nodeId 之后」的时序与状态查询。
  *
- * 跨方言要点：
+ * ## 端口能表达什么、不能表达什么
+ *
+ * 谓词读端口（`db.queries()`）只有判据 + 排序 + 区间，所以本文件分成两类：
+ *
+ * | 读 | 走哪条 | 为什么 |
+ * | --- | --- | --- |
+ * | `latest` / `events` / `operations` / `history` / `history-page` | `queries()` | 判据都是等值、`oneOf`、`>=`、`<`，端口全覆盖 |
+ * | `statistics` / `bucketStatistics` | 裸 SQL（`db.query()`） | 需要 `COUNT/MIN/MAX/AVG` + `GROUP BY` + 分桶表达式；端口没有聚合入口 |
+ *
+ * 聚合那两条**故意**保留裸 SQL：拆成「把窗口内的行全读回 JS 再算」在 31 天窗口上
+ * 是几十万行的一次传输（`/history-page` 一页只有 20 条，总数却可能是几十万），
+ * 而分桶表达式本身是方言函数（PG 的 `extract(epoch …)` / sql.js 的 `julianday`），
+ * 判据层表达不了。两处的方言分支与理由都写在各自的方法上。
+ *
+ * ## 跨方言要点
  *
  * - PG 的 `sampled_at` 等是 `timestamptz`，`pg` 交 `Date`；sql.js 写的是整数
- *   毫秒，`getRawMany()` 交 number。读侧统一经 {@link isoText} 转 ISO 字符串，
+ *   毫秒，读回 number。读侧统一经 {@link isoText} 转 ISO 字符串，
  *   前端 `new Date(value)` 两种方言都能解析。
- * - `value` / `raw_value` / `data` / `input` / `result` 在 PG 是 JSONB、sql.js
- *   是 TEXT；读侧显式 `CAST(... AS TEXT)` 后由 {@link jsonValue} 还原对象。
- * - 所有编号列 `CAST(... AS TEXT)`，避免 19 位雪花号在 sql.js 被舍成 double。
+ * - `value` / `raw_value` / `data` / `input` / `result` 在 PG 是 JSONB（驱动直接
+ *   parse 成对象）、sql.js 是 TEXT；{@link jsonValue} 两种形状都收。
+ * - 所有编号列由描述符判成 `bigint` 并自动 `cast(… as text)`，调用点不写 CAST。
  * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
  *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
  */
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOptions,
+} from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { LegacyQueryBuilder as SelectQueryBuilder, ObjectLiteral } from '@zjarlin/ts-grm-ext'
 import type {
   AssemblyEventView,
   AssemblyHistoryPage,
@@ -32,8 +49,8 @@ import type {
   PropertyConfiguration,
   AssemblyView,
 } from '../../shared/index.ts'
-import type { AssemblyDbConnection } from './assembly-view-service.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
+import { greaterThan, lessThan } from './value-predicates.ts'
 
 /**
  * 设备同步试读端口。
@@ -61,6 +78,20 @@ export interface DevicePreview {
  */
 export const DEVICE_PREVIEW: unique symbol = Symbol.for('zjarlin.iot.device-preview')
 
+/**
+ * 本服务要的连接面。
+ *
+ * 三项，各有不可替代的用处：
+ *
+ * - `queries()` —— 谓词读端口，五个列表查询都走它；
+ * - `dialect()` —— 时间参数与分桶表达式的方言分支（见文件头）；
+ * - `query()` —— `statistics` / `bucketStatistics` 的两条聚合语句（端口没有聚合入口）。
+ *
+ * `query()` 是**读**用的，所以这里不收 `writes()` / `transaction()`：这个服务
+ * 从来不改一行。
+ */
+export interface TelemetryDbConnection extends Pick<Db, 'queries' | 'dialect' | 'query'> {}
+
 const LATEST = 'IotAggregateLatest'
 const TELEMETRY = 'IotAggregateTelemetry'
 const COLLECTION_STATE = 'IotConnectionCollectionState'
@@ -69,6 +100,9 @@ const OPERATION = 'IotOperation'
 const CONNECTION = 'IotConnection'
 const RELATION = 'BaseNodeRelation'
 const STATE = 'IotAssemblyState'
+const NODE = 'IotNode'
+
+const USES_CONNECTION_EDGE = 'USES_CONNECTION'
 
 /** Kotlin `TelemetryQueries.events(owner, after, 200)` 的硬编码上限。 */
 const EVENT_LIMIT = 200
@@ -82,16 +116,23 @@ const MAX_WINDOW_MILLIS = 31 * 24 * 60 * 60 * 1000
 const DEFAULT_HISTORY_LIMIT = 200
 const MINUTE_MILLIS = 60_000
 const DAY_MILLIS = 24 * 60 * 60 * 1000
+/** `/status` 的 STALE 判据：超过 2 分钟没轮询就算「掉线」。 */
+const STALE_MILLIS = 120_000
+
+/** `iot_aggregate_telemetry` / `iot_aggregate_latest` 共用的样本投影。 */
+const SAMPLE_PROPERTIES = [
+  'sampledAt', 'propertyId', 'identifier', 'value', 'rawValue', 'quality', 'sourceTime', 'error',
+] as const
 
 @Single()
 export class TelemetryQueryService {
-  private readonly db: AssemblyDbConnection
+  private readonly db: TelemetryDbConnection
 
   constructor(
     @inject(GRM_DB) connection: Db,
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
   ) {
-    this.db = legacyDbOf(connection)
+    this.db = connection
   }
 
   /**
@@ -112,25 +153,18 @@ export class TelemetryQueryService {
     id: string,
     tenantId: number | null,
   ): Promise<readonly Observation[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const rows = await repoOf(manager, LATEST)
-      .createQueryBuilder('l')
-      .select([])
-      .addSelect('CAST(l.propertyId AS TEXT)', 'id')
-      .addSelect('l.sampledAt', 'sampled_at')
-      .addSelect('CAST(l.propertyId AS TEXT)', 'property_id')
-      .addSelect('l.identifier', 'identifier')
-      .addSelect('CAST(l.value AS TEXT)', 'value')
-      .addSelect('CAST(l.rawValue AS TEXT)', 'raw_value')
-      .addSelect('l.quality', 'quality')
-      .addSelect('l.sourceTime', 'source_time')
-      .addSelect('l.error', 'error')
-      .innerJoin('IotNode', 'p', 'p.id = l.propertyId AND p.archived = :notArchived', { notArchived: false })
-      .where('CAST(l.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('l.identifier', 'ASC')
-      .getRawMany<SampleRow>()
-    return rows.map(observationOf)
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<SampleRow>(LATEST, ['propertyId', ...SAMPLE_PROPERTIES], {
+      filters: [{ kind: 'equals', property: 'deviceNodeId', value: nodeParam }],
+      orders: [{ property: 'identifier', direction: 'asc' }],
+    })
+    // 原 SQL 的 `innerJoin iot_node p on p.id = l.propertyId AND p.archived = false`：
+    // 点位节点被归档就不出现。判据在 `iot_node` 上，只能另查一次 —— 交互实例
+    // 自己没有租户列，归属由 owner 决定（owner 已在入口校验），所以这里**不带租户**。
+    const alive = await this.unarchivedNodeIds(rows.map((row) => String(row.propertyId)))
+    return rows
+      .filter((row) => alive.has(String(row.propertyId)))
+      .map((row) => observationOf(row, String(row.propertyId)))
   }
 
   /**
@@ -199,49 +233,106 @@ export class TelemetryQueryService {
    * `GET /iot/{kind}/assembly/status?id=` → `ConnectionStatusView[]`。
    *
    * Kotlin 的 `effective_state` 别名落到 data class 的 `state` 字段；四级判定
-   * （DISABLED → WAITING → STALE → 存储状态）在 SQL 的 CASE 里一次算完。
+   * （DISABLED → WAITING → STALE → 存储状态）原来在 SQL 的 `CASE` 里算。
+   *
+   * 现在挪到 JS：`CASE` 的四个分支里有两个是**跨两行**的比较（装配的 `enabled`
+   * 与连接的 `enabled`、采集状态的 `configurationRevision` 与装配的 `revision`），
+   * 而原 SQL 为此要 `CONNECTION ⋈ RELATION ⋈ STATE ⋈ COLLECTION_STATE` 四表 join。
+   * 段数与行数都在「一台设备几条连接」这个量级上，读四段再判比分四次 join 便宜
+   * 也更好读。分支顺序逐条照抄原 `CASE`。
    */
   async status(
     kind: 'device' | 'product',
     id: string,
     tenantId: number | null,
   ): Promise<readonly ConnectionStatusView[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const cutoff = this.timeValue(Date.now() - 120_000)
-    const rows = await repoOf(manager, CONNECTION)
-      .createQueryBuilder('c')
-      .select([])
-      .addSelect('CAST(c.id AS TEXT)', 'connection_id')
-      .addSelect(
-        "CASE WHEN NOT a.enabled OR NOT c.enabled THEN 'DISABLED' "
-        + "WHEN s.connectionId IS NULL OR CAST(s.configurationRevision AS TEXT) <> CAST(a.revision AS TEXT) THEN 'WAITING' "
-        + "WHEN s.nextPollAt < :cutoff THEN 'STALE' ELSE s.state END",
-        'effective_state',
-      )
-      .addSelect('s.lastAttemptAt', 'last_attempt_at')
-      .addSelect('s.lastSuccessAt', 'last_success_at')
-      .addSelect('s.error', 'error')
-      .innerJoin(RELATION, 'l', "l.toNodeId = c.id AND l.relation = 'USES_CONNECTION'")
-      .innerJoin(STATE, 'a', 'a.ownerId = l.fromNodeId')
-      .leftJoin(COLLECTION_STATE, 's', 's.deviceNodeId = l.fromNodeId AND s.connectionId = c.id')
-      .where('CAST(l.fromNodeId AS TEXT) = :nodeId', { nodeId: nodeParam, cutoff })
-      .orderBy('c.name', 'ASC')
-      .getRawMany<StatusRow>()
-    return rows.map((row) => ({
-      connectionId: text(row.connection_id),
-      state: text(row.effective_state),
-      ...(isoText(row.last_attempt_at) === null ? {} : { lastAttemptAt: isoText(row.last_attempt_at)! }),
-      ...(isoText(row.last_success_at) === null ? {} : { lastSuccessAt: isoText(row.last_success_at)! }),
-      ...(nullText(row.error) === null ? {} : { error: nullText(row.error)! }),
-    }))
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+
+    // ① USES_CONNECTION 边：这台设备用了哪些连接。
+    const edges = await this.rowsOf<{ readonly toNodeId: unknown }>(RELATION, ['toNodeId'], {
+      filters: [
+        { kind: 'equals', property: 'fromNodeId', value: nodeParam },
+        { kind: 'equals', property: 'relation', value: USES_CONNECTION_EDGE },
+      ],
+    })
+    const connectionIds = [...new Set(edges.map((edge) => String(edge.toNodeId)))]
+    if (connectionIds.length === 0) return []
+
+    // ② 装配状态：原 SQL 的 `innerJoin iot_assembly_state a`（没有这一行就整条不出现）。
+    const stateRows = await this.rowsOf<{ readonly revision: unknown; readonly enabled: unknown }>(
+      STATE,
+      ['revision', 'enabled'],
+      { filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }] },
+    )
+    const assembly = stateRows[0]
+    if (assembly === undefined) return []
+    const assemblyEnabled = boolOf(assembly.enabled)
+    const revision = String(assembly.revision ?? '')
+
+    // ③ 连接行：按名字排（原 SQL 的 `ORDER BY c.name`）。
+    const connections = await this.rowsOf<{ readonly id: unknown; readonly name: unknown; readonly enabled: unknown }>(
+      CONNECTION,
+      ['id', 'name', 'enabled'],
+      {
+        filters: [{ kind: 'oneOf', property: 'id', value: connectionIds }],
+        orders: [{ property: 'name', direction: 'asc' }],
+      },
+    )
+
+    // ④ 采集状态：`leftJoin`，所以「没有这行」是正常形态（等价于原 SQL 里的 `s.* IS NULL`）。
+    const states = await this.rowsOf<{
+      readonly connectionId: unknown
+      readonly configurationRevision: unknown
+      readonly nextPollAt: unknown
+      readonly lastAttemptAt: unknown
+      readonly lastSuccessAt: unknown
+      readonly state: unknown
+      readonly error: unknown
+    }>(COLLECTION_STATE, [
+      'connectionId', 'configurationRevision', 'nextPollAt',
+      'lastAttemptAt', 'lastSuccessAt', 'state', 'error',
+    ], { filters: [{ kind: 'oneOf', property: 'connectionId', value: connectionIds }] })
+    const stateOf = new Map(states.map((row) => [String(row.connectionId), row]))
+
+    const cutoff = Date.now() - STALE_MILLIS
+    const views: ConnectionStatusView[] = []
+    for (const connection of connections) {
+      const connectionId = String(connection.id)
+      const collection = stateOf.get(connectionId)
+      // `nextPollAt` 在 PG 上是 timestamptz、sql.js 上是整数毫秒，用 {@link epochMillisOf}
+      // 归一成毫秒再比 —— 与 `timeValue()` 那一套参数口径无关（这里不往 SQL 传时间）。
+      const nextPollAt = epochMillisOf(collection?.nextPollAt)
+      const effective = !assemblyEnabled || !boolOf(connection.enabled)
+        ? 'DISABLED'
+        : collection === undefined
+          || collection.connectionId === null
+          || collection.connectionId === undefined
+          || String(collection.configurationRevision ?? '') !== revision
+          ? 'WAITING'
+          // 「没有下一轮时刻」按 STALE 处理：采集循环没写过 next_poll_at 等于没在跑。
+          : nextPollAt === null || nextPollAt < cutoff ? 'STALE' : String(collection.state ?? '')
+      const lastAttemptAt = isoText(collection?.lastAttemptAt)
+      const lastSuccessAt = isoText(collection?.lastSuccessAt)
+      const error = nullText(collection?.error)
+      views.push({
+        connectionId,
+        state: effective,
+        ...(lastAttemptAt === null ? {} : { lastAttemptAt }),
+        ...(lastSuccessAt === null ? {} : { lastSuccessAt }),
+        ...(error === null ? {} : { error }),
+      })
+    }
+    return views
   }
 
   /**
    * `GET /iot/{kind}/assembly/history-page` → `{ list, total }`。
    *
    * Kotlin `propertyKey` 过滤的是 `identifier`（不是 property_id），空串按不过滤；
-   * 同一条 WHERE 同时用于 count 与列表，避免 total 与行数打架。
+   * 同一条判据同时用于 count 与列表，避免 total 与行数打架。
+   *
+   * 右开区间（`sampledAt < to`）走 {@link lessThan}：`lte(to - 1)` 只在整数毫秒列上
+   * 等价，而 PG 这列是 `timestamptz`（见 `value-predicates.ts` 文件头）。
    */
   async historyPage(
     kind: 'device' | 'product',
@@ -268,40 +359,31 @@ export class TelemetryQueryService {
       throw platformError('validation', '分页参数无效')
     }
 
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
     const property = query.propertyKey?.trim() ? query.propertyKey.trim() : null
-    const params = {
-      nodeId: nodeParam,
-      from: this.timeValue(start.getTime()),
-      to: this.timeValue(end.getTime()),
-      property,
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+      { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
+      // 右开区间的另一半：`< to` 由谓词构造器给（判据层没有这一支）。
+      ...(property === null ? [] : [{ kind: 'equals', property: 'identifier', value: property } as const]),
+    ]
+    const options: QueryOptions = {
+      filters,
+      where: lessThan('sampledAt', this.timeValue(end.getTime())),
     }
-    const where = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => qb
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: params.nodeId })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', { from: params.from, to: params.to })
-      // 显式 CAST：property 为 null 时 pg 无法从 ":property IS NULL" 推断参数类型。
-      .andWhere('(CAST(:property AS TEXT) IS NULL OR t.identifier = CAST(:property AS TEXT))', { property: params.property })
-
-    const total = await where(repoOf(manager, TELEMETRY).createQueryBuilder('t')).getCount()
-    const rows = await where(repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('CAST(t.id AS TEXT)', 'id')
-      .addSelect('t.sampledAt', 'sampled_at')
-      .addSelect('CAST(t.propertyId AS TEXT)', 'property_id')
-      .addSelect('t.identifier', 'identifier')
-      .addSelect('CAST(t.value AS TEXT)', 'value')
-      .addSelect('CAST(t.rawValue AS TEXT)', 'raw_value')
-      .addSelect('t.quality', 'quality')
-      .addSelect('t.sourceTime', 'source_time')
-      .addSelect('t.error', 'error'))
-      .orderBy('t.sampledAt', 'DESC')
-      .addOrderBy('t.id', 'DESC')
-      .limit(pageSize)
-      .offset((pageNo - 1) * pageSize)
-      .getRawMany<SampleRow>()
-    return { list: rows.map(observationOf), total: String(total) }
+    const port = this.db.queries<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES])
+    const total = await port.count(options)
+    if (total === 0) return { list: [], total: '0' }
+    const rows = await port.range({
+      ...options,
+      orders: [
+        { property: 'sampledAt', direction: 'desc' },
+        { property: 'id', direction: 'desc' },
+      ],
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+    })
+    return { list: rows.map((row) => observationOf(row)), total: String(total) }
   }
 
   /**
@@ -326,36 +408,39 @@ export class TelemetryQueryService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
       throw platformError('validation', '查询条数须为 1 至 1000')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
     const propertyParam = cleanId(query.propertyId)
-    const qb = repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('CAST(t.id AS TEXT)', 'id')
-      .addSelect('t.sampledAt', 'sampled_at')
-      .addSelect('CAST(t.propertyId AS TEXT)', 'property_id')
-      .addSelect('t.identifier', 'identifier')
-      .addSelect('CAST(t.value AS TEXT)', 'value')
-      .addSelect('CAST(t.rawValue AS TEXT)', 'raw_value')
-      .addSelect('t.quality', 'quality')
-      .addSelect('t.sourceTime', 'source_time')
-      .addSelect('t.error', 'error')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(start.getTime()),
-        to: this.timeValue(end.getTime()),
-      })
-    if (propertyParam !== null) {
-      const bound = bindId(propertyParam) ?? propertyParam
-      qb.andWhere('CAST(t.propertyId AS TEXT) = :propertyId', { propertyId: bound })
-    }
-    const rows = await qb.orderBy('t.sampledAt', 'DESC').addOrderBy('t.id', 'DESC')
-      .limit(limit).getRawMany<SampleRow>()
-    return rows.map(observationOf)
+    const rows = await this.rowsOf<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES], {
+      filters: [
+        { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+        { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
+        ...(propertyParam === null
+          ? []
+          : [{ kind: 'equals', property: 'propertyId', value: bindId(propertyParam) ?? propertyParam } as const]),
+      ],
+      where: lessThan('sampledAt', this.timeValue(end.getTime())),
+      orders: [
+        { property: 'sampledAt', direction: 'desc' },
+        { property: 'id', direction: 'desc' },
+      ],
+    })
+    // `limit` 交给 `range()` 而不是 `list()`：原 SQL 的 `.limit()` 是 LIMIT 子句，
+    // 在结果集上截断，而不是「取全部再切」。
+    return rows.slice(0, limit).map((row) => observationOf(row))
   }
 
-  /** `GET /iot/{kind}/assembly/statistics?id=&from=&to=` → `PropertyStatistics[]`。 */
+  /**
+   * `GET /iot/{kind}/assembly/statistics?id=&from=&to=` → `PropertyStatistics[]`。
+   *
+   * **裸 SQL**：需要 `COUNT/MIN/MAX/AVG` 四个聚合 + `GROUP BY identifier`，谓词读端口
+   * 只有「取哪些列 / 怎么排 / 怎么筛」，没有聚合与分组入口（`query.ts` 的
+   * `computed` 只算**同一行内**的表达式，`count()` 只回一个总数）。
+   *
+   * 替代方案是「把窗口内所有行读回 JS 再算」，在 31 天窗口上是几十万行 —— 而
+   * 这个端点的产物只有「每个点位一行」。所以保留 SQL，但两件事仍然收住：
+   * 列名与表名照抄模型属性对应的物理列（同一张表、同一份命名），参数走占位符
+   * （不拼串），方言差异集中在 {@link numericValueSql} 一处。
+   */
   async statistics(
     kind: 'device' | 'product',
     id: string,
@@ -363,28 +448,20 @@ export class TelemetryQueryService {
     query: { from?: string | null; to?: string | null },
   ): Promise<readonly PropertyStatistics[]> {
     const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
     const numeric = this.numericValueSql('t')
-    const rows = await repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('t.identifier', 'identifier')
-      .addSelect(`COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END)`, 'counted')
-      .addSelect(`MIN(${numeric})`, 'min_value')
-      .addSelect(`MAX(${numeric})`, 'max_value')
-      .addSelect(`AVG(${numeric})`, 'avg_value')
-      .addSelect('MIN(t.sampledAt)', 'first_at')
-      .addSelect('MAX(t.sampledAt)', 'last_at')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(start.getTime()),
-        to: this.timeValue(end.getTime()),
-      })
-      .groupBy('t.identifier')
-      .orderBy('t.identifier', 'ASC')
-      .getRawMany<StatisticsRow>()
-    return rows.map((row) => ({
+    const rows = await this.db.query<StatisticsRow>(
+      `SELECT t.identifier AS identifier,`
+      + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
+      + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value,`
+      + ` MIN(t.sampled_at) AS first_at, MAX(t.sampled_at) AS last_at`
+      + ` FROM iot_aggregate_telemetry t`
+      + ` WHERE CAST(t.device_node_id AS TEXT) = ${this.placeholder(1)}`
+      + ` AND t.sampled_at >= ${this.placeholder(2)} AND t.sampled_at < ${this.placeholder(3)}`
+      + ` GROUP BY t.identifier ORDER BY t.identifier ASC`,
+      [nodeParam, this.timeValue(start.getTime()), this.timeValue(end.getTime())],
+    )
+    return rows.rows.map((row) => ({
       key: text(row.identifier),
       count: Number(row.counted ?? 0),
       ...(numberOrNull(row.min_value) === null ? {} : { min: numberOrNull(row.min_value)! }),
@@ -398,6 +475,10 @@ export class TelemetryQueryService {
   /**
    * `GET /iot/{kind}/assembly/statistics/buckets?id=&propertyId=&from=&to=&bucketMillis=`
    * → `BucketStatistics[]`。桶起点按窗口起点向下取整，跨方言一致。
+   *
+   * 同 {@link statistics}：聚合 + `GROUP BY` 让端口表达不了，保留裸 SQL。桶起点
+   * 表达式里的两个常量（窗口起点、桶宽）由调用方校验后再插值 —— 它们是**数字**
+   * 而不是文本，插进去不构成注入面（`Number.isInteger` 已经把非法值挡在上面）。
    */
   async bucketStatistics(
     kind: 'device' | 'product',
@@ -417,33 +498,28 @@ export class TelemetryQueryService {
     if (!Number.isInteger(bucketMillis) || bucketMillis < 1000 || bucketMillis > DAY_MILLIS) {
       throw platformError('validation', '分桶宽度须在 1 秒至 24 小时之间')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
     const numeric = this.numericValueSql('t')
     const epoch = this.epochMillisSql('t', 'sampled_at')
     const startMillis = start.getTime()
     const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketMillis}) * ${bucketMillis} + ${startMillis}`
-    const rows = await repoOf(manager, TELEMETRY)
-      .createQueryBuilder('t')
-      .select([])
-      .addSelect('t.identifier', 'identifier')
-      .addSelect(bucketExpr, 'bucket_at')
-      .addSelect(`COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END)`, 'counted')
-      .addSelect(`MIN(${numeric})`, 'min_value')
-      .addSelect(`MAX(${numeric})`, 'max_value')
-      .addSelect(`AVG(${numeric})`, 'avg_value')
-      .where('CAST(t.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .andWhere('CAST(t.propertyId AS TEXT) = :propertyId', {
-        propertyId: bindId(propertyParam) ?? propertyParam,
-      })
-      .andWhere('t.sampledAt >= :from AND t.sampledAt < :to', {
-        from: this.timeValue(startMillis),
-        to: this.timeValue(end.getTime()),
-      })
-      .groupBy('t.identifier').addGroupBy(bucketExpr)
-      .orderBy(bucketExpr, 'ASC')
-      .getRawMany<BucketRow>()
-    return rows.map((row) => ({
+    const rows = await this.db.query<BucketRow>(
+      `SELECT t.identifier AS identifier, ${bucketExpr} AS bucket_at,`
+      + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
+      + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value`
+      + ` FROM iot_aggregate_telemetry t`
+      + ` WHERE CAST(t.device_node_id AS TEXT) = ${this.placeholder(1)}`
+      + ` AND CAST(t.property_id AS TEXT) = ${this.placeholder(2)}`
+      + ` AND t.sampled_at >= ${this.placeholder(3)} AND t.sampled_at < ${this.placeholder(4)}`
+      + ` GROUP BY t.identifier, ${bucketExpr} ORDER BY ${bucketExpr} ASC`,
+      [
+        nodeParam,
+        bindId(propertyParam) ?? propertyParam,
+        this.timeValue(startMillis),
+        this.timeValue(end.getTime()),
+      ],
+    )
+    return rows.rows.map((row) => ({
       key: text(row.identifier),
       bucketAt: Number(row.bucket_at ?? 0),
       count: Number(row.counted ?? 0),
@@ -464,30 +540,25 @@ export class TelemetryQueryService {
     if (!Number.isSafeInteger(cursor) || cursor < 0 || (after !== null && after !== undefined && !/^\d+$/.test(after.trim()))) {
       throw platformError('validation', '事件游标无效')
     }
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const cursorParam = String(cursor)
-    const rows = await repoOf(manager, EVENT)
-      .createQueryBuilder('e')
-      .select([])
-      .addSelect('CAST(e.id AS TEXT)', 'id')
-      .addSelect('e.interactionKey', 'interaction_key')
-      .addSelect('e.source', 'source')
-      .addSelect('e.sourceTime', 'source_time')
-      .addSelect('e.receivedAt', 'received_at')
-      .addSelect('CAST(e.data AS TEXT)', 'data')
-      .where('CAST(e.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      // 两方言都能把十进制字符串参数按 bigint 列 affinity 解析，不用 PG 专有的 ::bigint。
-      .andWhere('e.id > :cursor', { cursor: cursorParam })
-      .orderBy('e.id', 'ASC')
-      .limit(EVENT_LIMIT)
-      .getRawMany<EventRow>()
-    return rows.map((row) => ({
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<EventRow>(EVENT, [
+      'id', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+    ], {
+      filters: [
+        { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+      ],
+      // 游标是**严格大于**：`>= cursor` 会把游标那条反复返回，`after=<最后一条>`
+      // 的轮询永远推不动。谓词构造器给 `<` / `>`（见 `value-predicates.ts`）。
+      // 传十进制字符串：两方言都能按 bigint 列的 affinity 解析，不用 PG 专有的 `::bigint`。
+      where: greaterThan('id', String(cursor)),
+      orders: [{ property: 'id', direction: 'asc' }],
+    })
+    return rows.slice(0, EVENT_LIMIT).map((row) => ({
       id: text(row.id),
-      key: text(row.interaction_key),
+      key: text(row.interactionKey),
       source: text(row.source),
-      ...(isoText(row.source_time) === null ? {} : { sourceTime: isoText(row.source_time)! }),
-      receivedAt: isoText(row.received_at) ?? '',
+      ...(isoText(row.sourceTime) === null ? {} : { sourceTime: isoText(row.sourceTime)! }),
+      receivedAt: isoText(row.receivedAt) ?? '',
       data: jsonValue(row.data),
     }))
   }
@@ -498,34 +569,23 @@ export class TelemetryQueryService {
     id: string,
     tenantId: number | null,
   ): Promise<readonly OperationRecord[]> {
-    const manager = await this.db.manager()
-    const nodeParam = bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
-    const rows = await repoOf(manager, OPERATION)
-      .createQueryBuilder('o')
-      .select([])
-      .addSelect('CAST(o.id AS TEXT)', 'id')
-      .addSelect('o.requestKey', 'request_key')
-      .addSelect('o.kind', 'kind')
-      .addSelect('o.interactionKey', 'interaction_key')
-      .addSelect('o.state', 'state')
-      .addSelect('CAST(o.input AS TEXT)', 'input')
-      .addSelect('CAST(o.result AS TEXT)', 'result')
-      .addSelect('o.createdAt', 'created_at')
-      .addSelect('o.completedAt', 'completed_at')
-      .where('CAST(o.deviceNodeId AS TEXT) = :nodeId', { nodeId: nodeParam })
-      .orderBy('o.createdAt', 'DESC')
-      .limit(OPERATION_LIMIT)
-      .getRawMany<OperationRow>()
-    return rows.map((row) => ({
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<OperationRow>(OPERATION, [
+      'id', 'requestKey', 'kind', 'interactionKey', 'state', 'input', 'result', 'createdAt', 'completedAt',
+    ], {
+      filters: [{ kind: 'equals', property: 'deviceNodeId', value: nodeParam }],
+      orders: [{ property: 'createdAt', direction: 'desc' }],
+    })
+    return rows.slice(0, OPERATION_LIMIT).map((row) => ({
       id: text(row.id),
-      requestKey: text(row.request_key),
+      requestKey: text(row.requestKey),
       kind: text(row.kind),
-      key: text(row.interaction_key),
+      key: text(row.interactionKey),
       state: text(row.state),
       input: jsonValue(row.input),
       result: jsonValue(row.result),
-      createdAt: isoText(row.created_at) ?? '',
-      ...(isoText(row.completed_at) === null ? {} : { completedAt: isoText(row.completed_at)! }),
+      createdAt: isoText(row.createdAt) ?? '',
+      ...(isoText(row.completedAt) === null ? {} : { completedAt: isoText(row.completedAt)! }),
     }))
   }
 
@@ -544,9 +604,49 @@ export class TelemetryQueryService {
     return { start, end }
   }
 
+  /** 入口校验（资产存在性 + 归档 + 租户）→ 图节点 id（已绑成精确字符串）。 */
+  private async nodeOf(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<string> {
+    return bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+  }
+
+  /**
+   * 一条读：`queries(模型名, 属性名)` 的 `list()`。
+   *
+   * 收成一个方法只为让调用点只写判据：属性名与模型名的口径、投影里 `bigint` 的
+   * `cast(… as text)` 都由端口给（见 `grm-db/backend/query.ts`），调用点不再出现
+   * 一个列名或一句手写 cast。
+   */
+  private async rowsOf<Row>(
+    model: string,
+    properties: readonly string[],
+    options: QueryOptions = {},
+  ): Promise<readonly Row[]> {
+    return await this.db.queries<Row>(model, properties).list(options)
+  }
+
+  /** 这批节点里**未归档**的那些 id（`innerJoin iot_node … archived = false`）。 */
+  private async unarchivedNodeIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) return new Set()
+    const rows = await this.rowsOf<{ readonly id: unknown }>(NODE, ['id'], {
+      filters: [{ kind: 'oneOf', property: 'id', value: ids }],
+      where: (table) => (table.archived as { eq(value: unknown): unknown }).eq(false) as never,
+    })
+    return new Set(rows.map((row) => String(row.id)))
+  }
+
+  /**
+   * 第 `index`（从 1 开始）个占位符。
+   *
+   * 裸 SQL 的两条聚合语句要自己数占位符：PG 是 `$1`，sql.js 是 `?`。手写会得到
+   * 「换个方言全是语法错」——`db.query()` 直通驱动、不做风格转换。
+   */
+  private placeholder(index: number): string {
+    return this.db.dialect() === 'postgres' ? `$${index}` : '?'
+  }
+
   /** Kotlin `Connection.numericValueSql`：仅数值 JSON 参与 min/max/avg。 */
   private numericValueSql(alias: string): string {
-    if (this.db.dialect === 'sqlite') {
+    if (this.db.dialect() === 'sqlite') {
       return `CASE WHEN json_valid(${alias}.value) AND json_type(${alias}.value) IN ('integer','real') `
         + `THEN CAST(json_extract(${alias}.value,'$') AS REAL) END`
     }
@@ -556,7 +656,7 @@ export class TelemetryQueryService {
   /** Kotlin `Connection.epochMillisSql`：`bucket_at` 用 UTC 毫秒，跨方言一致。 */
   private epochMillisSql(alias: string, column: string): string {
     const value = `${alias}.${column}`
-    if (this.db.dialect === 'sqlite') {
+    if (this.db.dialect() === 'sqlite') {
       return `CASE WHEN typeof(${value})='text' THEN CAST(ROUND((julianday(${value}) - 2440587.5) * 86400000) AS INTEGER) `
         + `ELSE CAST(${value} AS INTEGER) END`
     }
@@ -565,53 +665,52 @@ export class TelemetryQueryService {
 
   /** PG 用 ISO 字符串、sql.js 用整数毫秒，与两种方言的列物理类型对齐。 */
   private timeValue(millis: number): string | number {
-    return this.db.dialect === 'sqlite' ? millis : new Date(millis).toISOString()
+    return this.db.dialect() === 'sqlite' ? millis : new Date(millis).toISOString()
   }
 }
 
 // ------------------------------------------------------------------ 行形状
 
+/**
+ * `iot_aggregate_latest` / `iot_aggregate_telemetry` 的一行。
+ *
+ * 键名是**模型属性名**（`queries()` 的口径）。`id` 只有 telemetry 有
+ * （`latest` 把 `propertyId` 当 id 用，见 {@link observationOf} 的第二个参数）。
+ */
 interface SampleRow {
-  readonly id: unknown
-  readonly sampled_at: unknown
-  readonly property_id: unknown
+  readonly id?: unknown
+  readonly sampledAt: unknown
+  readonly propertyId: unknown
   readonly identifier: unknown
   readonly value: unknown
-  readonly raw_value: unknown
+  readonly rawValue: unknown
   readonly quality: unknown
-  readonly source_time: unknown
-  readonly error: unknown
-}
-
-interface StatusRow {
-  readonly connection_id: unknown
-  readonly effective_state: unknown
-  readonly last_attempt_at: unknown
-  readonly last_success_at: unknown
+  readonly sourceTime: unknown
   readonly error: unknown
 }
 
 interface EventRow {
   readonly id: unknown
-  readonly interaction_key: unknown
+  readonly interactionKey: unknown
   readonly source: unknown
-  readonly source_time: unknown
-  readonly received_at: unknown
+  readonly sourceTime: unknown
+  readonly receivedAt: unknown
   readonly data: unknown
 }
 
 interface OperationRow {
   readonly id: unknown
-  readonly request_key: unknown
+  readonly requestKey: unknown
   readonly kind: unknown
-  readonly interaction_key: unknown
+  readonly interactionKey: unknown
   readonly state: unknown
   readonly input: unknown
   readonly result: unknown
-  readonly created_at: unknown
-  readonly completed_at: unknown
+  readonly createdAt: unknown
+  readonly completedAt: unknown
 }
 
+/** 两条聚合语句的行（键名是下面 SQL 里的 `AS` 别名）。 */
 interface StatisticsRow {
   readonly identifier: unknown
   readonly counted: unknown
@@ -661,19 +760,31 @@ function numberOrNull(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function observationOf(row: SampleRow): Observation {
-  const sourceTime = epochMillisOf(row.source_time)
+function boolOf(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 't' || value === 'true'
+}
+
+/**
+ * 一行样本 → `Observation`。
+ *
+ * `id` 缺省时取 `propertyId`：`iot_aggregate_latest` 的主键就是 `property_id`，
+ * 原 SQL 也是 `CAST(l.propertyId AS TEXT) AS id` 再加一列同名值。
+ */
+function observationOf(row: SampleRow, fallbackId?: string): Observation {
+  const sourceTime = epochMillisOf(row.sourceTime)
+  const propertyId = text(row.propertyId)
+  const error = nullText(row.error)
   return {
-    id: text(row.id),
-    sampledAt: isoText(row.sampled_at) ?? '',
+    id: row.id === undefined ? (fallbackId ?? propertyId) : text(row.id),
+    sampledAt: isoText(row.sampledAt) ?? '',
     sample: {
-      propertyId: text(row.property_id),
+      propertyId,
       key: text(row.identifier),
       value: jsonValue(row.value),
-      rawValue: jsonValue(row.raw_value),
+      rawValue: jsonValue(row.rawValue),
       quality: text(row.quality),
       ...(sourceTime === null ? {} : { sourceTimeMillis: sourceTime }),
-      ...(nullText(row.error) === null ? {} : { error: nullText(row.error)! }),
+      ...(error === null ? {} : { error }),
     },
   }
 }

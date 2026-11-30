@@ -21,6 +21,7 @@ import {
     type DeviceSampleView
 } from '../../shared/index.ts'
 import QueryGuidePanel from '../capabilities/query-guide/QueryGuidePanel.vue'
+import { modelKeyOfDocument } from './model-key.mjs'
 import type { CollectionState } from './types.ts'
 
 const { t } = useI18n()
@@ -54,7 +55,6 @@ const tab = ref(tabs.includes(props.initialTab ?? '') ? props.initialTab! : 'liv
 const configVisible = ref(false)
 const configText = ref('')
 const modelVisible = ref(false)
-const modelKey = ref('')
 const modelText = ref(
     JSON.stringify(
         {
@@ -67,6 +67,14 @@ const modelText = ref(
         2
     )
 )
+
+/**
+ * 模型标识由文档标题派生，对话框里只读展示。
+ *
+ * 服务端 `publishModel()` 只采信库里已存在的键，新模型一律按标题重新派生，
+ * 所以这里**必须**与服务端同一个函数算出来 —— 否则用户看到一个值、库里存另一个。
+ */
+const modelKey = computed(() => modelKeyOfDocument(modelText.value))
 
 const selectedName = computed(
     () =>
@@ -238,9 +246,11 @@ async function save() {
 }
 
 async function publish() {
-    if (!modelKey.value.trim()) throw new Error(t('scada.modelKeyRequired'))
+    // 标识不传：新模型由标题派生，已有模型由服务端的键判定沿用 —— 传什么都不影响落库值。
+    // 只有「标题转写不出字母数字」需要在这里拦住，交给服务端只会得到一句 400。
+    if (!modelKey.value) throw new Error(t('scada.modelTitleRequired'))
     const document = JSON.stringify(JSON.parse(modelText.value))
-    const model = await deviceService.publishModel(modelKey.value.trim(), document)
+    const model = await deviceService.publishModel(document)
     ElMessage.success(t('scada.modelPublished') + model.id)
     modelVisible.value = false
 }
@@ -677,8 +687,12 @@ onBeforeUnmount(() => {
         <ElDialog v-model="modelVisible" :title="t('scada.model')" width="min(880px, 94vw)"
             :close-on-click-modal="false" destroy-on-close>
             <ElForm label-position="top">
+                <!-- 标识由标题派生，只读：手填的值会被服务端忽略（见 model-key.mjs 的注释）。 -->
                 <ElFormItem :label="t('scada.modelKey')">
-                    <ElInput v-model="modelKey" :placeholder="t('scada.modelKeyPlaceholder')" />
+                    <ElInput :model-value="modelKey" :placeholder="t('scada.modelKeyHint')" readonly
+                        :aria-label="t('scada.modelKey')" />
+                    <!-- title 一填就有值，placeholder 永远看不到：说明常显。 -->
+                    <div class="model-key-hint">{{ t('scada.modelKeyHint') }}</div>
                 </ElFormItem>
                 <ElFormItem :label="t('scada.modelJson')">
                     <ElInput v-model="modelText" class="code-editor" type="textarea" :rows="18" spellcheck="false" />
@@ -707,6 +721,12 @@ onBeforeUnmount(() => {
 
 .mono {
     font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+.model-key-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
 }
 
 .console-header,
@@ -1166,12 +1186,12 @@ h1 {
 
 /* ---- 页签 ---- */
 
-/* 与 .el-tabs--top 同向：column-reverse 保证页签头在内容上方，写 column 会掉到底部。 */
+/* 方向由 Element Plus 的 .el-tabs--top 决定（2.10.7 起 column + order:-1，之前是 column-reverse）；
+   这里只分配高度，写死某一版的 flex-direction 会在升级后把页签头翻到内容下方。 */
 .detail-tabs {
     display: flex;
     min-height: 0;
     flex: 1;
-    flex-direction: column-reverse;
 }
 
 .detail-tabs :deep(.el-tabs__header) {

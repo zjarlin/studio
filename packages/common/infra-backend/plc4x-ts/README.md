@@ -313,7 +313,7 @@ interface PlcSample<T> {
 - TCP / UDP 内置（`node:net` / `node:dgram`），无需额外依赖。
 - 串口通过**可选依赖** `serialport`：`open()` 时才 `await import("serialport")`，
   没装只在真正用串口时报 `CONNECT_FAILED`（消息里给出安装命令），不影响其它协议的加载。
-  本包**不把 `serialport` 写进 `dependencies` / `peerDependencies`**：一旦声明，`pnpm install`
+  本包**不把 `serialport` 写进 `dependencies` / `peerDependencies`**：一旦声明，`bun run install`
   就会连它的原生绑定（`@serialport/bindings-cpp`）一起装，而 `--ignore-scripts` 下绑定不编译、
   无串口的 CI 只是在为一个用不到的能力付代价。真正需要串口的宿主自己 `bun add serialport`，
   类型由本包内的最小声明 `backend/serialport.d.ts` 提供，不需要 `@types/serialport`。

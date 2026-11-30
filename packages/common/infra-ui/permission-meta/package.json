@@ -76,15 +76,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
-    "pack": "pnpm build && npm pack",
-    "demo": "pnpm --dir examples dev",
-    "demo:install": "pnpm --dir examples install --ignore-workspace",
-    "demo:build": "pnpm build && pnpm --dir examples build"
+    "pack": "bun run build && bun pm pack",
+    "demo": "bun run --cwd examples dev",
+    "demo:install": "bun install --cwd examples",
+    "demo:build": "bun run --cwd examples build"
   },
   "devDependencies": {
     "@types/node": "24.1.0",
     "jsdom": "27.4.0",
-    "typescript": "5.8.3",
+    "typescript": "6.0.3",
     "vite": "8.2.2",
     "vitest": "4.1.0",
     "vue": "3.5.44"

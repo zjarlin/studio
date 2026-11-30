@@ -16,7 +16,7 @@
 
 ```bash
 node --test studio/packages/common/ui-kit/tests/application.test.mjs
-cd ui && npm run test:runtime-config:browser
+cd ui && bun run test:runtime-config:browser
 ```
 
 主题只在初始化完成或偏好变动时写 document；浏览器验收必须使用本轮构建产物。

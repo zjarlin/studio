@@ -1,6 +1,6 @@
 <template>
     <div v-if="config" class="model-page">
-        <ModelDocumentEditor v-if="editing" ref="editorRef" :model="editingModel" :initial-key="importKey"
+        <ModelDocumentEditor v-if="editing" ref="editorRef" :model="editingModel"
             :initial-document="importDocument" :busy="publishing" :error="error" @publish="publish"
             @cancel="closeEditor" />
         <template v-else>
@@ -40,7 +40,7 @@ import type { AssemblyContext } from '../shared/useAssembly.ts'
 import ModelDocumentEditor from './ModelDocumentEditor.vue'
 import { mergeModels } from './modelLibrary.mjs'
 import ModelLibraryTable from './ModelLibraryTable.vue'
-import { downloadJsonFile, modelFileName, modelKeyFromFileName } from './modelTransfer.mjs'
+import { downloadJsonFile, modelFileName } from './modelTransfer.mjs'
 import { parseThingModelRows } from './thingModelDocument.ts'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
@@ -62,7 +62,6 @@ const loading = ref(false)
 const error = ref('')
 const editing = ref(false)
 const editingModel = ref<ModelDocument>()
-const importKey = ref('')
 const importDocument = ref('')
 const importInput = ref<HTMLInputElement>()
 const publishing = ref(false)
@@ -105,7 +104,6 @@ onBeforeUnmount(() => {
 })
 function editModel(model?: ModelDocument) {
     editingModel.value = model
-    importKey.value = ''
     importDocument.value = ''
     error.value = ''
     editing.value = true
@@ -113,16 +111,19 @@ function editModel(model?: ModelDocument) {
 function closeEditor() {
     editing.value = false
     editingModel.value = undefined
-    importKey.value = ''
     importDocument.value = ''
 }
-/** 导入物模型文件：先读入草稿，用户确认模型标识后再发布，不直接落库。 */
+/**
+ * 导入物模型文件：先把内容读成草稿，由文档标题派生模型标识后再发布，不直接落库。
+ *
+ * 不从文件名取标识：文件名是导出时的键（可能来自另一个宿主），而本平台的标识
+ * 是「服务端按标题算出来的那个值」，两者混用会出现同名模型两个键。
+ */
 async function importModelFile(event: Event) {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
     try {
         const text = await file.text()
-        importKey.value = modelKeyFromFileName(file.name)
         importDocument.value = text
         editingModel.value = undefined
         error.value = ''

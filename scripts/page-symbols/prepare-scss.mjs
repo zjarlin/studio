@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { preprocessSourceStyles } from './scss-adapter.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 const root = path.resolve(process.argv[2]), source = path.resolve(process.argv[3]), output = path.resolve(process.argv[4])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const sass = require('sass'), vue = require('@vue/compiler-sfc')
 const diagnostics = JSON.parse(fs.readFileSync(path.join(source, 'adapted-compile-report.json')))
 const selected = new Set(diagnostics.filter(entry => entry.status === 'compile-blocked' && /不支持 style lang=(scss|sass)/.test(entry.error)).map(entry => entry.id))

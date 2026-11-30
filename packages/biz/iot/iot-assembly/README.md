@@ -103,7 +103,9 @@ frontend/views/iot/ingestion/
 - 跨切片只认 `public.ts`：`assembly/**`、`ingestion/**` 内部文件（含 `api`、`useAssembly.ts`
   之外的子组件）不得被其他切片或宿主直连，门禁第 5 条会判。
 - 依赖只声明 `peerDependencies`（`vue`、`vue-i18n`、`element-plus`、`ag-grid-community` /
-  `ag-grid-vue3` 固定 `32.3.9`、`@zjarlin/ui-kit`），不自带 `node_modules`。
+  `ag-grid-vue3` 固定 `32.3.9`、`@zjarlin/ui-kit`、`@zjarlin/ui-foundation`、`pinyin-pro`），
+  不自带 `node_modules`。`pinyin-pro` 是 `@zjarlin/ui-foundation/value/name-identifier`
+  的运行期依赖 —— 物模型标识要靠它转拼音，所以本包必须声明这个 peer，不能指望宿主顺手装过。
   AG Grid 的两个包必须同版本，否则 `ag-grid-vue3` 运行期拿不到 `ag-grid-community` 的 API。
 - 宿主别名 `@iot-assembly` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
@@ -115,6 +117,26 @@ frontend/views/iot/ingestion/
   `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住。本包不供菜单页面，天然不参与这两半。
   **不要给 `frontend/` 里的组件补 `v-meta`**：装了锚点就从「详情页签」变成侧栏菜单项。
 - 目录 URL（`物联网 → /iot`）只影响页面目录，与本包无关：这里没有页面，也就不需要为本包钉任何东西。
+
+## 标识：由标题/名称派生，落库只读
+
+物模型标识（库里的 `model_key`）、属性/动作/事件标识，全部由对应的**名称/标题**派生
+（中文转拼音 + camelCase：`设备模型` → `sheBeiMoXing`、`温度` → `wenDu`），不接受手输：
+
+| 位置 | 行为 |
+| --- | --- |
+| 模型标识输入框（`ThingModelDraft.vue`） | `readonly`，跟着「模型标题」实时变；已有模型（`keyLocked`）连标题也不再影响它 —— 改标题只发布新版本 |
+| 属性/动作/事件「标识」列（`thingModelColumns.ts`） | `editable: false`；**新建草稿与导入文件里的行随「名称」重算**（它们还没进库、没有任何引用），已落库（`keyLocked`）的行永不动 |
+| `parseThingModelRows(doc, { lockKeys })` | 新草稿/导入传 `false`（`ThingModelDraft` → `ThingModelEditor` 的 `key-locked`），编辑已有模型默认 `true`。两个语义差别只在「这一行还能不能重算」，键值本身不会因为锁定/解锁而回到旧值 |
+| 导出文件名（`modelTransfer.mjs`） | 只是文件名的字符清洗（`sanitizeModelKey`），**不生成标识**、也不回写；导入时不再从文件名取键，一律按文档标题派生 |
+| `POST /iot/component/models`（`publishModel`） | 标题必填，键按标题派生；客户端传的 `key` **只有该键在库里已存在时才沿用**（编辑旧模型：标题可变、键不变），不存在的键不予采信 |
+
+派生规则只有一份：`@zjarlin/ui-foundation/value/name-identifier`（切词，全仓唯一拼音入口）
++ 同包 `value/identifier`（拼装、长度上限 128、重名加序号 `wenDu2`）。
+同表重名按 `uniqueIdentifier` 加序号；跨表同名合法（属性 `wenDu` 与事件 `wenDu` 住在不同对象里）。
+
+为什么要「落库只读」：标识是点位完整标识（`组件标识.实例键.属性键`）的一段，也是告警、组态绑定
+的对齐键。允许改名等于把既有引用静默挂空，而库里没有任何线索能把它改回来。
 
 ## 接口
 
@@ -138,25 +160,24 @@ frontend/views/iot/ingestion/
 ## 验证
 
 ```bash
-# 纯函数单测（17 个用例：连接校验、实例作用域、物模型文件往返命名）
-cd studio/packages/biz/iot-assembly && node --test \
-  frontend/views/iot/assembly/access/instanceScope.test.mjs \
-  frontend/views/iot/assembly/connection/connectionValidation.test.mjs \
-  frontend/views/iot/assembly/thing-model/modelTransfer.test.mjs
+# 纯函数单测（24 个用例：连接校验、实例作用域、物模型文件命名、标识派生与锁定）
+cd studio/packages/biz/iot/iot-assembly && node --test tests/*.mjs
 
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁（仓库根）：最近一次实测 EXIT=0
 node studio/scripts/feature-package-check/cli.mjs
 ```
 
-- 三个 `*.test.mjs` 是纯 `.mjs`、无依赖，**本机可跑**（实测 `pass 17 / fail 0`）。
+- 四个 `*.test.mjs` 在包的 `tests/`（纯 `.mjs`、无依赖），**本机可跑**（实测 `pass 24 / fail 0`）。
+  `thingModelDocument.test.mjs` 守的是标识口径：标题转拼音、未锁定行随名称重算、已锁定行不动、
+  重名加序号、发布文档用派生键且不带 `keyLocked` 这类界面状态。
 - 切片内 README 提到的 `node --test scripts/thing-model-document.test.mjs`、`componentKeys.test.mjs`、
   `ui/scripts/{access-instances,protocol-setup,ingestion-fields,modbus-configuration}.e2e.mjs`、
   `ui/scripts/{connection-endpoint,product-template,modbus-mapping,connection-parameters,protocol-address,assembly-i18n}.test.mjs`、
   `./studio/kotlin test -m iot-assembly` —— **这些文件在当前仓库里都不存在**，不要照着跑。
-- 「装上/卸掉」的机器判据在宿主夹具：`cd ui && npm run test:iot-hotplug:browser`
+- 「装上/卸掉」的机器判据在宿主夹具：`cd ui && bun run test:iot-hotplug:browser`
   （7 项，含「卸掉本包 → 组件库按钮消失、七个页签只剩基本信息、产品数据不受影响」与
   「再装回来不刷新即复原」）。这条已经接进 182 流水线，本地也能跑。
 - 界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：产品/设备详情能进

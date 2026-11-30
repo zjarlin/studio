@@ -164,6 +164,18 @@ async function expectFilterSemantics(db: Db): Promise<void> {
   expect(await queryCodes(db, [{ kind: 'lte', property: 'createTime', value: '2020-01-05 17:03:48' }]))
     .toEqual([])
 
+  // 3b-3) `isNull`：`graph_id is null` 那一类「默认图」判据。
+  // 夹具的 `remark` 十行全是 NULL、`sort` 十行都有值 —— 两条一起验，
+  // 才能区分「真的判了 IS NULL」与「恒真 / 恒假」两种坏法。
+  expect(await queryCodes(db, [{ kind: 'isNull', property: 'remark' }]))
+    .toEqual([...CODES].sort())
+  expect(await queryCodes(db, [{ kind: 'isNull', property: 'sort' }])).toEqual([])
+  // 与其它判据一样取 AND：`isNull(remark)` 再叠一条只命中一行的条件。
+  expect(await queryCodes(db, [
+    { kind: 'isNull', property: 'remark' },
+    { kind: 'equals', property: 'code', value: 'se' },
+  ])).toEqual(['se'])
+
   // 3c) `anyContains`：一个关键字同时搜多列，是 OR 而不是 AND。
   // `n3` 只出现在 `name`（第 3 行 `HR`），`se` 只出现在 `code` —— 两条都命中同一行。
   expect(await queryCodes(db, [{ kind: 'anyContains', properties: ['code', 'name'], value: 'n3' }]))
@@ -289,6 +301,20 @@ describe('renderFilters 的形状契约', () => {
       // 判的是原文，会让输入 `\%` 与 `\` 撞成同一个模式（见 `backend/like.ts`）。
       { op: 'ilike', value: '%b%', mode: 'EXACT' },
     ])
+  })
+
+  test('renderFilter 把 isNull 交给 isNull()，绝不写成 eq(null)', () => {
+    // `= NULL` 在两种方言上都是 `NULL` 而不是 `true`（命中 0 行），所以这条判据
+    // 必须走一元谓词。桩记下每个方法是否被调用，判据只看调用名。
+    const calls: string[] = []
+    const table = {
+      graphId: {
+        isNull: () => { calls.push('isNull'); return {} },
+        eq: (value: unknown) => { calls.push(`eq(${String(value)})`); return {} },
+      },
+    }
+    renderFilter(table, { kind: 'isNull', property: 'graphId' })
+    expect(calls).toEqual(['isNull'])
   })
 
   test('renderFilter 把 gte / lte 交给同名方法（不是 eq / 不是 ne）', () => {

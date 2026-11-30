@@ -48,8 +48,8 @@ Element Plus 主题；不需要宿主 Sass 变量或原子 CSS 插件。
 方向键、Enter、Esc 和无结果提示，卸载时移除快捷键监听。关键词属于临时找菜单状态，不写进
 业务页面 URL。
 
-在消费仓库 `ui/` 执行 `pnpm test:navigation`、`pnpm typecheck:navigation`；浏览器回归运行
-`MENU_E2E_URL=http://127.0.0.1:<端口> pnpm test:navigation:browser`，使用隔离权限与接口夹具，
+在消费仓库根执行 `bun run test:navigation`、`bun run typecheck:navigation`；浏览器回归运行
+`MENU_E2E_URL=http://127.0.0.1:<端口> bun run test:navigation:browser`，使用隔离权限与接口夹具，
 不需要真实账号。
 
 ## 拖拽排序

@@ -11,8 +11,8 @@
  * | 读 | 中央目录 + deflate / store | 同上 |
  *
  * 一个通用 zip 库会把上面「不需要」的列全都塞进依赖树，而本仓的约束是
- * **不新增 npm 依赖**（`studio/pnpm-lock.yaml` 与 `backend-ts/bun.lock` 都有并行
- * 改动未提交，本轮禁止动锁文件）。所以容器层自己写：ZIP 的本地头 + 中央目录 +
+ * **不新增 npm 依赖**（全仓只有根 `bun.lock` 一份锁文件，加依赖就是在动它）。
+ * 所以容器层自己写：ZIP 的本地头 + 中央目录 +
  * 尾记录一共三个结构，字段全是小端，二百行写得完。
  *
  * 压缩用 `node:zlib` 的 `deflateRawSync` / `inflateRawSync`：这两个是**运行时自带**的

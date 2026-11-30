@@ -22,6 +22,7 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import FlowCanvas from './FlowCanvas.vue'
+import { flowCodeFromName } from './flow-code.mjs'
 import type { ArchivedFlow, FlowApi, FlowAsset, FlowSummary } from './types.ts'
 
 /**
@@ -103,20 +104,36 @@ async function openFlow(code: string) {
     applyFlow(flow)
 }
 
+/**
+ * 新建流程：问**名称**，标识由名称转拼音派生并在落库后固定。
+ *
+ * 不让人手填标识：流程 `code` 会被画面动作 `RUN_FLOW.flowKey` 与脚本按值引用，
+ * 落库后服务端 `validateIdentity()` 也拒改（`资产标识与类型不可修改`），
+ * 能改的只有名称。重名按已存在流程追加序号（`liuCheng2`）。
+ */
 async function createFlow() {
     if (saving.value || running.value || !(await confirmDiscard())) return
-    let code: string
+    let name: string
     try {
-        const result = await ElMessageBox.prompt('流程标识（字母、数字、下划线）', '新建流程', {
-            inputValue: `flow_${Date.now()}`,
-            inputPattern: /^[A-Za-z_][A-Za-z0-9_]{0,79}$/,
-            inputErrorMessage: '标识需以字母或下划线开头'
+        // 只问名称：标识由名称派生、落库后服务端拒改（画面动作 `RUN_FLOW.flowKey` 按值引用它）。
+        // 输入框自己的 placeholder 里就写清这件事，用户不必先「找不到标识」再来问。
+        const result = await ElMessageBox.prompt('流程名称（标识由名称自动生成，保存后不可修改）', '新建流程', {
+            inputValue: '',
+            inputPlaceholder: '例如：温度联锁',
+            inputPattern: /\S/,
+            inputErrorMessage: '请填写流程名称'
         })
-        code = result.value.trim()
+        name = result.value.trim()
     } catch {
         return
     }
-    current.value = { code, name: code, revision: '0' }
+    // 撞名规则与 `uniqueIdentifier` 一致：同名流程依次 `liuCheng2`、`liuCheng3`。
+    const code = flowCodeFromName(name, flows.value.map((flow) => flow.code))
+    if (!code) {
+        ElMessage.warning('名称里没有可转成标识的字母或数字，请填写中文或英文名称')
+        return
+    }
+    current.value = { code, name, revision: '0' }
     document.value = emptyFlowDocument()
     savedDocument.value = ''
     savedName.value = ''

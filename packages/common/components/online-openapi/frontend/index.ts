@@ -27,6 +27,14 @@ export {
     openApiContent, OpenApiError, openApiOperations,
     parseOpenApiDocument
 } from './openapi.mjs'
+// 后端 OpenAPI 同步：纯函数（文档 → 宿主草稿 → 比对计划），落库仍走 `ports.save`。
+export {
+    apiContentFingerprint,
+    hostContentOf,
+    hostDraftsOf,
+    openApiSyncPlan,
+    SYNC_TRANSPORT
+} from './openapi-sync.mjs'
 export { evaluateBinding, fetchApiValues } from './runtime/api-polling.ts'
 export type {
     ApiBinding,

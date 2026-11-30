@@ -214,6 +214,7 @@
  * 实测提交同一个明文两次两次的 sha 不同（`pw23.py`），说明这条几乎不会命中，
  * 但仍照抄（少一条分支就少一种与 JVM 不同的可能）。
  */
+import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
@@ -1544,14 +1545,13 @@ function intOf(
   return typeof value === 'number' ? value : Number(value)
 }
 
-/** `optionalTrim()?.let` 语义：`null` / 空串 / 全空白都是「没给」。 */
-function trimmedOrNull(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed.length === 0 ? null : trimmed
-}
+/**
+ * `optionalTrim()?.let` 语义：`null` / 空串 / 全空白都是「没给」。
+ *
+ * 实现在 `@zjarlin/scalar-kit` 的 `trimmedOrNull` —— 这个函数在本包有三份逐字
+ * 相同的副本（`role-write` / `role-read` / 这里），三处都改成同一个 import 了。
+ */
+const trimmedOrNull = trimmedOrNullOf
 
 /** `String?.validateMaxLength(max, message)`：`optionalTrim()` 之后才判长度。 */
 function assertMaxLength(

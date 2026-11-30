@@ -50,7 +50,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/nav-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/nav-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:nav-widgets:model
+bun run test:nav-widgets:model
 ```
 
 用例覆盖：默认模板与静态预览一致、实例配置隔离、注册归一化与 JSON 重载、SVG 使用真实尺寸、
@@ -62,9 +62,9 @@ npm run test:nav-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认出现「导航」分类与 14 个图元；拖入侧边导航与步骤导航，

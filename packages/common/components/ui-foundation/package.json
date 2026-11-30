@@ -17,6 +17,8 @@
     "./value/blob": "./frontend/value/blob.ts",
     "./value/id": "./frontend/value/id.ts",
     "./value/paging": "./frontend/value/paging.ts",
+    "./value/identifier": "./frontend/value/identifier.ts",
+    "./value/name-identifier": "./frontend/value/name-identifier.ts",
     "./value/permission": "./frontend/value/permission.ts",
     "./style": "./frontend/style/index.ts",
     "./style/css": "./frontend/style/css.ts",
@@ -38,12 +40,16 @@
   },
   "peerDependencies": {
     "dayjs": "^1.11.10",
+    "pinyin-pro": "^3.29.4",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
     "vue-types": "^5.1.1"
   },
   "peerDependenciesMeta": {
     "dayjs": {
+      "optional": true
+    },
+    "pinyin-pro": {
       "optional": true
     },
     "element-plus": {
@@ -59,7 +65,7 @@
   "devDependencies": {
     "dayjs": "^1.11.10",
     "element-plus": "^2.9.0",
-    "typescript": ">=6.0.3 <6.1.0",
+    "typescript": "6.0.3",
     "vue": "^3.5.0",
     "vue-types": "^5.1.1"
   },

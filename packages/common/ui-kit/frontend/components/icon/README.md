@@ -11,7 +11,7 @@
 ```
 
 包内**不**直接 `import '@purge-icons/generated'`：那是某个宿主的构建产物，没装
-`vite-plugin-purge-icons` 的宿主连类型都解析不到（water-treatment 构建 #57 的 TS2307
+`vite-plugin-purge-icons` 的宿主连类型都解析不到（本仓库某次构建的 TS2307
 就是这么来的）。真正的 SVG 由宿主把实现绑到容器键 `HOST_ICON_RENDERER`（
 `root.di.bindInstance(HOST_ICON_RENDERER, { renderSVG })`）；未绑定时保留
 `span.iconify[data-icon]`，交给宿主的 SVG 管线兜底。

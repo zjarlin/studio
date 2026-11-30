@@ -82,10 +82,12 @@ export const PAGE_WIDGET_SOURCES = {
       { key: 'manufacturer', label: '生产厂家', width: 160 },
       { key: 'state', label: '产品状态', width: 120 }
     ],
-    requiredFields: ['name', 'productKey'],
+    // 标识不要求用户填写（后端按名称派生），所以必填表里只有名称。
+    requiredFields: ['name'],
     fields: [
       { key: 'name', label: '产品名称', type: 'text', required: true, maxLength: 64 },
-      { key: 'productKey', label: '产品标识', type: 'text', required: true, maxLength: 64 },
+      // 标识由后端按名称派生、落库后不可改：表单只读展示，不让画布侧写一个不同的值。
+      { key: 'productKey', label: '产品标识', type: 'text', maxLength: 64, readonly: true },
       { key: 'model', label: '产品型号', type: 'text', maxLength: 64 },
       { key: 'manufacturer', label: '生产厂家', type: 'text', maxLength: 64 },
       { key: 'state', label: '产品状态', type: 'number' },
@@ -109,10 +111,11 @@ export const PAGE_WIDGET_SOURCES = {
       { key: 'deviceStatus', label: '连接状态', width: 140, options: DEVICE_CONNECTION_OPTIONS },
       { key: 'status', label: '设备状态', width: 120, options: DEVICE_STATUS_OPTIONS }
     ],
-    requiredFields: ['name', 'deviceKey'],
+    requiredFields: ['name'],
     fields: [
       { key: 'name', label: '设备名称', type: 'text', required: true, maxLength: 64 },
-      { key: 'deviceKey', label: '设备唯一标识', type: 'text', required: true, maxLength: 64 },
+      // 同产品：标识由后端按名称派生，表单只读。
+      { key: 'deviceKey', label: '设备唯一标识', type: 'text', maxLength: 64, readonly: true },
       // 启用状态默认 1：后端该列非空，留空会直接写失败，默认值必须在表单侧给出。
       { key: 'status', label: '设备状态', type: 'number', defaultValue: 1 },
       { key: 'remark', label: '备注', type: 'text', maxLength: 255 }
@@ -159,6 +162,8 @@ function normalizeSourceFields(list) {
       label: text(item?.label, key),
       type,
       required: item?.required === true,
+      // 只读字段（如按名称派生的标识）由服务端决定值，表单只展示。
+      readonly: item?.readonly === true,
       maxLength: Number.isFinite(maxLength) && maxLength > 0 ? maxLength : undefined,
       options: type === 'select' ? normalizeFieldOptions(item?.options) : [],
       // 默认值只透传显式声明，交给 formDefaults 决定空值回落。
@@ -826,6 +831,9 @@ export function validateFormValues(source, values = {}, config = {}) {
   for (const field of descriptor.fields) {
     const value = normalized[field.key]
     const empty = value === '' || value === undefined || value === null
+    // 只读字段的值由服务端派生（如按名称生成的产品/设备标识），用户改不动它，
+    // 所以「必填」与「长度」都不该成为他修不了的红字。
+    if (field.readonly) continue
     if (field.required && empty) {
       errors.push(field.label + '不能为空')
       continue
@@ -888,7 +896,11 @@ export function formCreateRules(source, config = {}) {
             ? '请选择' + field.label
             : type === 'datePicker'
               ? '请选择' + field.label
-              : '请输入' + field.label
+              : '请输入' + field.label,
+        // 只读字段（按名称派生的标识）一律禁用控件：值仍随表单提交，但拦得住手工输入。
+        // 放在同一个 `props` 对象里 —— 写成第二个 `props:` 键会被后者覆盖，症状是
+        // 「配置了只读却还能改」，而这类缺陷在构建期没有任何提示。
+        ...(field.readonly ? { disabled: true } : {})
       }
     }
     if (type === 'input') {
@@ -914,10 +926,11 @@ export function formCreateRules(source, config = {}) {
       rule.props.clearable = true
     }
     const validate = []
-    if (field.required && type !== 'switch') {
+    // 只读字段的值不由用户决定（后端派生），「必填」对它没有意义。
+    if (field.required && !field.readonly && type !== 'switch') {
       validate.push({ required: true, message: field.label + '不能为空', trigger: ['blur', 'change'] })
     }
-    if (field.maxLength) {
+    if (field.maxLength && !field.readonly) {
       validate.push({
         max: field.maxLength,
         message: field.label + '长度不能超过 ' + field.maxLength,

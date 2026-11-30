@@ -51,6 +51,7 @@
  *
  * 照抄。改成 404 会让「标识写错」与「这条端点不存在」在前端看来一样。
  */
+import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import {
   platformError,
@@ -470,10 +471,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * 会让「填了个空输出名」悄悄变成「写进 `value`」—— 两个都不对，但后者更难查。
  * 要「空白也算没有」的四处（`required()` 与两个 `isNullOrBlank()`）各自显式 trim。
  */
-function textOf(value: unknown): string | null {
-  if (value === undefined || value === null) return null
-  return String(value)
-}
+const textOf = optionalTextOf
 
 /** `required(config, name)`：`节点配置缺少 X`。 */
 function requiredConfig(config: Readonly<Record<string, unknown>>, name: string): string {

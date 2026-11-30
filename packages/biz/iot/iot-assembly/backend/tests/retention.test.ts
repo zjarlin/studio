@@ -32,17 +32,20 @@ function memoryDb(): { db: RetentionDb; raw: Database } {
     payload TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL
   )`)
+  // `RetentionDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`，惰性建池）；
+  // `query()` 回的是 `DbQueryResult`（只有 `rowCount`，没有 `ts-grm-ext` 垫片的
+  // `affected` 别名）。两者都是本次迁移的口径，替身照抄。
   const db: RetentionDb = {
-    dialect: 'sqlite',
+    dialect: () => 'sqlite',
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       const statement = raw.query(text)
       // SQLite 的 `run()` 对 SELECT 也给 `changes = 0`，所以按语句种类分流。
       if (/^\s*(select|pragma)/i.test(text)) {
         const rows = statement.all(...(params as never[])) as R[]
-        return { rows, rowCount: rows.length, affected: rows.length }
+        return { rows, rowCount: rows.length }
       }
       const result = statement.run(...(params as never[]))
-      return { rows: [] as R[], rowCount: result.changes, affected: result.changes }
+      return { rows: [] as R[], rowCount: result.changes }
     },
   }
   return { db, raw }
@@ -150,7 +153,7 @@ describe('保留期循环（Kotlin `AggregateRetentionStarter` 的等价物）',
     const logs: { level: string; message: string }[] = []
     let calls = 0
     const flaky: RetentionDb = {
-      dialect: 'sqlite',
+      dialect: () => 'sqlite',
       query: async (text, params) => {
         calls += 1
         if (calls === 1) throw new Error('database is locked')
@@ -187,7 +190,7 @@ describe('PG 分支的语句形状', () => {
     return {
       statements,
       db: {
-        dialect: 'postgres',
+        dialect: () => 'postgres',
         query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
           statements.push({ text, params })
           // 第一次问分区列表时给两个：一个过期月、一个边界月。
@@ -198,16 +201,15 @@ describe('PG 分支的语句形状', () => {
                 { name: 'iot_aggregate_telemetry_202611' },
               ] as R[],
               rowCount: 2,
-              affected: 2,
             }
           }
           // 之后的分批删除：第一批给一行、第二批给空，退出循环。
           const isSelect = /^\s*SELECT/i.test(text)
           const already = statements.filter((item) => item.text.startsWith('SELECT id FROM')).length
           if (isSelect) {
-            return { rows: (already === 1 ? [{ id: 1 }] : []) as R[], rowCount: 1, affected: 1 }
+            return { rows: (already === 1 ? [{ id: 1 }] : []) as R[], rowCount: 1 }
           }
-          return { rows: [] as R[], rowCount: 1, affected: 1 }
+          return { rows: [] as R[], rowCount: 1 }
         },
       },
     }

@@ -123,12 +123,38 @@ async function call(
 describe('路由表', () => {
   test('五条，方法/路径与 Kotlin installPermissionEndpoints 逐条一致', async () => {
     const { app } = await open()
+    // `summary` / `tags` 是接口文档元数据（卡片标题与分栏）；路径、方法、顺序不动。
     expect(app.routes).toEqual([
-      { method: 'GET', path: '/system/permission/list-role-menus' },
-      { method: 'GET', path: '/system/permission/list-user-roles' },
-      { method: 'POST', path: '/system/permission/assign-role-menu' },
-      { method: 'POST', path: '/system/permission/assign-role-data-scope' },
-      { method: 'POST', path: '/system/permission/assign-user-role' },
+      {
+        method: 'GET',
+        path: '/system/permission/list-role-menus',
+        summary: '查询角色已授权的菜单编号',
+        tags: ['授权'],
+      },
+      {
+        method: 'GET',
+        path: '/system/permission/list-user-roles',
+        summary: '查询用户已授权的角色编号',
+        tags: ['授权'],
+      },
+      {
+        method: 'POST',
+        path: '/system/permission/assign-role-menu',
+        summary: '为角色分配菜单权限',
+        tags: ['授权'],
+      },
+      {
+        method: 'POST',
+        path: '/system/permission/assign-role-data-scope',
+        summary: '为角色分配数据范围',
+        tags: ['授权'],
+      },
+      {
+        method: 'POST',
+        path: '/system/permission/assign-user-role',
+        summary: '为用户分配角色',
+        tags: ['授权'],
+      },
     ])
   })
 })

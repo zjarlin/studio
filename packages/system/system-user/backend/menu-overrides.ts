@@ -54,6 +54,7 @@
  * `overrides` 里多出 `"parentId":"0"`，**不是** `""` 也不是 `"null"`。
  */
 
+import { optionalText } from '@zjarlin/scalar-kit/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { saveNamed } from '@zjarlin/grm-db/backend'
 
@@ -262,9 +263,8 @@ function parseValues(raw: unknown): Record<string, string> {
   }
 }
 
-function optionalTextOf(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value)
-}
+/** 可空文本：`null` / `undefined` → `null`（口径见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
+const optionalTextOf = optionalText
 
 function optionalBoolOf(value: unknown): boolean | null {
   return value === null || value === undefined ? null : Boolean(value)

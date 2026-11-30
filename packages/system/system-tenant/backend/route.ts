@@ -43,12 +43,14 @@
  */
 import {
   SIMPLE_LIST_ALIASES,
+  crudDetailOf,
   legacyFirstParameter,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
   requireLegacyPrincipal,
+  type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
@@ -70,6 +72,19 @@ const TENANT_ROUTE_KEY = '/system/tenant'
 
 /** `/system/tenant-package`，与 Kotlin `TenantPackageController.routeKey` 一致。 */
 const TENANT_PACKAGE_ROUTE_KEY = '/system/tenant-package'
+
+/**
+ * 两资源在接口库里的名字与分栏。
+ *
+ * **分栏共用同一个词**：租户与租户套餐在页面上是「租户管理」的两张 tab，
+ * 接口库按 `tags` 分栏，一端点一栏会把这 29 条端点劈成两块，找一条要在两处看。
+ *
+ * `displayName` 是**显示名**而不是路径末段：`/system/tenant-package` 的末段拼进
+ * 标题会得到「分页查询 tenant-package」。动作词表（「新建」「分页查询」…）只有一份，
+ * 在 `system-api/backend/legacy-routes.ts` 的 `crudDetailOf` 里 —— 这里只给对象名。
+ */
+const TENANT_META: LegacyCrudMetadata = { displayName: '租户', tag: '租户' }
+const TENANT_PACKAGE_META: LegacyCrudMetadata = { displayName: '租户套餐', tag: '租户' }
 
 /**
  * 六个 `SIMPLE_LIST` 别名（相对 routeKey）**不在这里再列一遍**：
@@ -126,7 +141,7 @@ export function tenantRouteApp(
         // 直接调 `handle`（不经过适配器），不能靠上游保证「一定先过了鉴权」。
         requireLegacyPrincipal(context)
         return read.findSimpleList(tenantConditionsOf(searchParamsOf(request)))
-      })
+      }, { detail: crudDetailOf(TENANT_META, 'SIMPLE_LIST') })
     }
     return configured
   }
@@ -150,7 +165,10 @@ export function tenantRouteApp(
         .get(
           '/get-by-website',
           ({ request }) => site.resolve(legacyFirstParameter(searchParamsOf(request), 'website') ?? ''),
-          { detail: { anonymous: true } },
+          // 匿名标注**必须**与文档字段合并，不能各写一份 `detail`：
+          // Elysia 的 `detail` 是单槽，后写的会整个替换掉前者，
+          // 「标了但没生效」这条在匿名矩阵里表现为 `200|401` 而不是 `200|400`。
+          { detail: { summary: '按域名解析租户', tags: [TENANT_META.tag], anonymous: true } },
         )
         .get('/page', ({ request, context }) => {
           requireLegacyPrincipal(context)
@@ -162,41 +180,41 @@ export function tenantRouteApp(
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return read.findPage(pageNo, pageSize, tenantConditionsOf(query))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return read.findOne(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'GET') })
         // `POST list-by-condition` 是**读**：Kotlin 走
         // `receiveOptionalCrudEntity` = `receiveText()` + `readValue`，
         // 所以判据是宽容的 `receiveTextBody`（空体 / `null` / 坏 Content-Type 都能进）。
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(receiveTextBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'LIST_BY_CONDITION') })
         // 写侧：先鉴权，再读请求体（无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400）。
         .post('/create', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.create(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.upsert(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.update(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        })
+        }, { detail: crudDetailOf(TENANT_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           // `?ids=1,2` 是 **400**（`List<Long>` 逐值转 Long，逗号不是分隔符），
           // 只有 `?ids=1&ids=2` 合法 —— 与岗位、角色同一条判据。
           return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }),
+        }, { detail: crudDetailOf(TENANT_META, 'DELETE_LIST') }),
   )
 }
 
@@ -211,7 +229,7 @@ export function tenantPackageRouteApp(
       configured = configured.get(alias, ({ request, context }) => {
         requireLegacyPrincipal(context)
         return read.findSimpleList(packageConditionsOf(searchParamsOf(request)))
-      })
+      }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'SIMPLE_LIST') })
     }
     return configured
   }
@@ -226,35 +244,35 @@ export function tenantPackageRouteApp(
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return read.findPage(pageNo, pageSize, packageConditionsOf(query))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return read.findOne(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'GET') })
         .post('/list-by-condition', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return read.findListByCondition(receiveTextBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'LIST_BY_CONDITION') })
         .post('/create', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.create(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.upsert(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
           requireLegacyPrincipal(context)
           return write.update(context, receiveTenantWriteBody(rawBody))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        })
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
           requireLegacyPrincipal(context)
           return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }),
+        }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'DELETE_LIST') }),
   )
 }
 

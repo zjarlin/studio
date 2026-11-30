@@ -1,4 +1,5 @@
 import type { OrmSession } from '@zjarlin/grm-db/backend'
+import { nowText } from '@zjarlin/date-kit/shared'
 import type { SystemAuthDbConnection } from './connection.ts'
 import type { PasswordHasher } from './types.ts'
 
@@ -197,9 +198,3 @@ export type BootstrapPasswordDatabase = BootstrapDatabase
  * 不用 SQL 的 `CURRENT_TIMESTAMP`：`pg` 读回时给的是带时区的 `Date`，而本仓所有
  * 时间列都是「不带时区的墙钟文本」；用同一个函数生成，写进去与读回来逐字相同。
  */
-function nowText(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

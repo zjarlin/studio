@@ -9,6 +9,10 @@ import {
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
+// 文档字段的形状（`summary` + `tags`）与平台 `RouteMeta` 是同一件事的两种写法：
+// `LegacyRouteDetail` 是「喂给 `{ detail }` 的那个对象」，用它而不是就地写字面量，
+// 是为了让「少写 `tags`」在编译期就红，而不是等接口库里那张卡片掉进未分组。
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 // Controller 只依赖**服务**：不碰库、不碰 SQL、不碰实体。
 //
 // token 是 `AreaService`（类自身，与 Koin `@Single` 默认行为一致），但声明类型写成
@@ -16,6 +20,39 @@ import {
 // 用例给的是 stub。少了这层设计，路由层测试就得 `as unknown as AreaService`
 // 才能绕开类的私有字段，那正是「用断言掩盖设计缺陷」。
 import { AreaService, type AreaApi } from '../service/area-service.ts'
+
+/**
+ * 五条端点在接口库里的分栏名（OpenAPI `tags`）。
+ *
+ * 五条共用同一个词：它们在页面上是同一棵地区树的不同操作（看树 / 按 IP 反查 /
+ * 面包屑 / 调整父节点 / 拖拽移动），一端点一栏会把侧边栏打散。
+ */
+const DOC_TAG = '地区'
+
+/**
+ * 五条端点的文档字段（`summary` + `tags`），直接喂给 `defineRouteApp` 的 `{ detail }`。
+ *
+ * ## 为什么不复用 `crudDetailOf`
+ *
+ * 那九句动作词表是「新建 / 分页查询 / 导出…」+ 对象名，对应标准 CRUD 表。
+ * 本 Controller 五条**一条 CRUD 都没有**：`tree` / `breadcrumb` 是读树形状，
+ * `change-parent` / `move` 写的是同一对父子边。硬套只会得到「新建地区」这种标题。
+ *
+ * 所以动作由**词表**给出（与 `crudDetailOf` 同一条理由：同一份动作只写一遍），
+ * 对象固定是「地区」——它在这个包里没有第二种资源。
+ */
+const AREA_SUMMARIES = {
+  TREE: '查询地区树',
+  GET_BY_IP: '按 IP 反查地区归属',
+  BREADCRUMB: '查询地区面包屑',
+  CHANGE_PARENT: '调整地区父节点',
+  MOVE: '移动地区节点',
+} as const
+
+/** 一条端点的文档字段；形状与 `system-api` 的 `LegacyRouteDetail` 一致。 */
+function areaDetailOf(operation: keyof typeof AREA_SUMMARIES): LegacyRouteDetail {
+  return { summary: AREA_SUMMARIES[operation], tags: [DOC_TAG] }
+}
 
 /**
  * `GET /system/area/get-by-ip` 的请求参数名。
@@ -85,9 +122,12 @@ export class AreaController extends ApiController {
       app
         // 182 逐个方法探过：五个端点各自只认一个方法；`create` / `page` /
         // `simple-list` 这类没挂的路径连静态前缀都不存在 → 404。
-        .get('/tree', ({ query }) => this.area.tree(queryFirst(query, 'keyword')))
-        .get('/get-by-ip', ({ query }) => this.area.nameByIp(queryText(query, IP_PARAMETER)))
-        .get('/breadcrumb', ({ query }) => this.area.breadcrumb(queryText(query, 'nodeId')))
+        .get('/tree', ({ query }) => this.area.tree(queryFirst(query, 'keyword')),
+          { detail: areaDetailOf('TREE') })
+        .get('/get-by-ip', ({ query }) => this.area.nameByIp(queryText(query, IP_PARAMETER)),
+          { detail: areaDetailOf('GET_BY_IP') })
+        .get('/breadcrumb', ({ query }) => this.area.breadcrumb(queryText(query, 'nodeId')),
+          { detail: areaDetailOf('BREADCRUMB') })
         // 两个 `call.receive<T>()` 端点：**不用** Elysia 的 `body`（它恒为 undefined，
         // 见 `forwardedRequest` 的说明），改用 `rawBody` + `receiveJsonBody`。
         //
@@ -100,7 +140,7 @@ export class AreaController extends ApiController {
             nodeId: requiredText(input, 'nodeId'),
             parentId: optionalText(input, 'parentId'),
           })
-        })
+        }, { detail: areaDetailOf('CHANGE_PARENT') })
         .put('/move', ({ rawBody, request }) => {
           const input = receiveJsonBody(rawBody, request.headers.get('content-type'))
           return this.area.move({
@@ -108,7 +148,7 @@ export class AreaController extends ApiController {
             targetId: requiredText(input, 'targetId'),
             dropType: requiredText(input, 'dropType'),
           })
-        }),
+        }, { detail: areaDetailOf('MOVE') }),
     )
   }
 }

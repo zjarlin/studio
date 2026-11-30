@@ -104,7 +104,7 @@ Element Plus 的 `select2.mjs` 里 `loading` 为真时先隐藏整个选项列�
 线上症状正是这个：顶栏输入框写着「天津北玻」（说明列表早就取到过），点开下拉却只剩
 「没有可切换的租户」。同期 `/admin-api/system/tenant/simple-list` 在 182 上偶发
 5913ms / 9011ms / 19897ms / 24136ms / 33392ms / 42169ms / 45136ms / 50757ms
-（`docker logs water-treatment`），而 `@visible-change` 每次点开都强制刷新，假空态就跟着停留十几秒，
+（`docker logs <APP_ID>`），而 `@visible-change` 每次点开都强制刷新，假空态就跟着停留十几秒，
 看起来像租户被删了。实际库里 `system_tenant` 两行都在（`2001 天津北玻` / `2002 水处理厂`，`status=0`）。
 
 改法：请求在途记在 `busy` 上，`loading` 由 `busy && !tenants.length` 派生，有缓存时刷新沿用旧列表；
@@ -136,7 +136,7 @@ JSON 数组的落库文本形状）。**没有 `typeorm`，也没有第二套连
 ## 验证
 
 ```bash
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 ```
 
 本机不做构建：构建在 182 TeamCity 上执行。切换器的挂载点由 `@zjarlin/ui-kit` 的 `AdminLayout` 提供，

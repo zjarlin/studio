@@ -18,7 +18,7 @@
 页面由后端菜单 `component`
 （`iot/rule/engine/index`、`iot/rule/databridge/index`）解析。
 
-数据桥接菜单在本应用（water-treatment）已由
+数据桥接菜单在本应用已由
 `backend/src/main/resources/db/migration/V20261112_160000__retire_examples_and_data_flow_menus.sql`
 停用：**只停菜单入口，不删页面、不删包、不动 `/iot/data-bridge` 接口**——
 页面仍在包里，iot-platform 这类宿主照旧可用，`/iot/rule/databridge` 直链会走「入口已下线」兜底。
@@ -80,7 +80,7 @@ import('./frontend/views/iot/rule/engine/rule-defaults.mjs').then((m) => {
 })"
 
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁（仓库根）
 node studio/scripts/feature-package-check/cli.mjs

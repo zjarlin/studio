@@ -9,4 +9,4 @@
 要呈现实时告警列表或按周期取数，需要另行接入数据源。
 
 验证（在构建机执行）：仓库根运行 `node --test studio/packages/biz/scada-widgets/tests/alarm-dashboard.test.mjs`；
-`ui` 目录运行 `npm run test:alarm-dashboard:browser`。浏览器验证支持 `CHROMIUM_PATH`，截图与断言记录输出到 `ui/artifacts/alarm-dashboard/`。
+`ui` 目录运行 `bun run test:alarm-dashboard:browser`。浏览器验证支持 `CHROMIUM_PATH`，截图与断言记录输出到 `ui/artifacts/alarm-dashboard/`。

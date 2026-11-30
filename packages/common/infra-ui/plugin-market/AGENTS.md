@@ -11,6 +11,8 @@
 - **默认隐藏的是内核接线，不是业务功能**：默认视图按**分类**过滤，判定只有 `isKernelPluginCategory()` 一处（`./shared`），`KERNEL_PLUGIN_CATEGORIES = ['platform','layout','developer']`。面板变量名 `showBuiltIn` 是历史遗留，语义是「显示内核条目」；开关默认关、不持久化。**禁止**改回按 `builtIn` 过滤 —— 那会把 `business` 类的内置功能（物联网产品与设备、装配页签）一起藏掉，用户只会以为功能没装（已发生过）。空态在「全部被内核过滤掉」时要给出打开开关的出口，与「搜索没命中」区分开。
 - **`builtIn` 与 `defaultEnabled` 不能混用**：`builtIn` = 开机接线、卸掉就白屏、市场不给按钮；`defaultEnabled` = 构建期就带上的业务功能、默认装、**但必须能卸**（这就是热插拔）。两者都由 `installBuiltIns()` 启动；卡片徽标分别是「内置」与「默认启用」。给内核插件标 `defaultEnabled` 等于把不可卸的东西变成可卸的。
 - `./shared`：插件清单、分类、授权和 Cordis Fiber 状态模型；UI 不在页面里重复定义状态码或分类文案。
+  其中 `PluginRegistryPort` 是可选的持久化端口：市场启动先读回已安装条目，装卸成功后写回
+  `EntryChange`。没有绑定端口时保持纯内存行为；端口实现由系统功能包提供，市场不能直接依赖数据库。
 
 ## 本包自注册的内核插件（`exports['./di']`）
 
@@ -47,7 +49,21 @@ Cordis 要到当前微任务队列跑完才启动它们；`mount()` 抢在这些
 - `@zjarlin/cordis-ext/frontend/vue-app` 的 `vueMountPlugin` 必须最后装载（本包 `./di` 的 `挂载应用` 用 `phase = 'final'` 表达，不靠 `dependsOn` 枚举）；它只负责一次 `app.mount()`。
 - 业务作者只写 `@Single(MarketPluginStarter)` 类和 `apply(ctx)`，由包的 `./di` 导入。`MarketPluginStarter` 是 `./shared` 的抽象类 token；不能用裸 `@Single()` 代替，也不要另导出一个 Cordis 对象重复注册同一功能。见 [Starter 开发约定](README.md#写一个-starter)。
 - 宿主发现步骤将 `getAll(MarketPluginStarter)` 的每个实例转成市场清单，与原生 Cordis 注册入口一起装载；完成后才调用 `installBuiltIns()`。注册和安装是两个不同的 Fiber，不得在发现时调用 starter 的 `apply(root)`。
-- 插件安装由 `PluginMarket.install()` 创建子 Fiber，卸载必须 `await uninstall()`，依赖 Fiber 的 effect 自动回收。
+- 插件安装由 `PluginMarket.install()` 创建**一条 `@zjarlin/plugin-loader` 条目**
+  （`createPluginEntry`，内部是 outer/inner 双 Fiber），卸载必须 `await uninstall()`，依赖 Fiber 的 effect 自动回收。
+  **不要**改回 `this.ctx.plugin(plugin, config)` + `await fiber`：旧写法在 `await` **之前**就把 Fiber 塞进表，
+  于是插件自己在 `apply()` 里抛错之后，第二次 `install()` 在第一行就 no-op —— 按钮从「重试」点成「已安装」，
+  而实现一次都没跑起来（探针实测 `attempts` 停在 1）。失败状态现在是 `createPluginEntry` 的 `phase: 'failed'`，
+  `install()` 再次调用会走 `retry()`，不需要先 `uninstall()`。
+- **`manifest.inject` 是装载动作的依赖门**，不是插件对象 `inject` 的副本。只写后者时，依赖消失再回来只会让内层
+  Fiber 重建，**装载动作不会重跑**，`load()` 一辈子只执行一次（探针：`loads = 1` 而 `apply` 跑了两次）。
+  `marketStarterManifest()` 会把 `MarketPluginStarter.inject` **合并**（去重）到这个字段上，业务作者不用写两遍。
+  **合并不是覆盖**：`manifest` 的形状 `Omit<PluginMarketManifest, "plugin" | "load">` 里本来就有 `inject`，
+  所以 `readonly manifest = { …, inject: ['a'] }` 合法；写成 `inject: starter.inject` 会让实例上那个
+  （默认 `[]`）静默盖掉它 —— 类型不报错，装载动作永远不等依赖。`
+  ui/test/market-starter.test.ts` 的「两处都写不会互相覆盖」钉住这条。
+- 状态与错误**只有一个写入口**：`observeEntry()`。市场不再订阅插件 Fiber 推运行态（那会让两条通道写同一份记录，
+  「谁最后写谁生效」变成一场竞态）。`pluginRuntimeStateOf(fiber)` 只剩注册插件自己在用。
 - `PluginMarketRecord.runtimeState` 对齐 Cordis 4.1 `FiberState`，市场必须通过 `PLUGIN_RUNTIME_STATE_LABELS` 中文化显示，不得直接把 `PENDING`、`FAILED` 等英文状态暴露给用户。
 - 市场页面按 `PluginCategory` 分组，集合渲染统一使用 `@zjarlin/ui-kit/components/high-level/card-matrix`；不要在市场页面再手写一套 grid 循环。
 
@@ -82,12 +98,12 @@ Cordis 要到当前微任务队列跑完才启动它们；`mount()` 抢在这些
 
 ```bash
 cd studio/packages/common/infra-ui/plugin-market
-pnpm typecheck
+bun run typecheck
 ```
 
 顶栏入口的浏览器证据在宿主侧（夹具用真实 `ShellHeader` + 真实容器的 `useAll`）：
 
 ```bash
 cd ui
-CHROME_EXECUTABLE=... npm run test:plugin-market-header:browser
+CHROME_EXECUTABLE=... bun run test:plugin-market-header:browser
 ```

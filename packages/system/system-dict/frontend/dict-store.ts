@@ -36,8 +36,9 @@ export interface DictOption {
 }
 
 // store 的初始状态是**空**：字典数据只有一个来源（后端 `/system/dict-data/simple-list`），
-// 由本包的 Cordis 插件在装配期拉一次。演示模式下那次请求照样经过宿主的演示传输层，
-// 它读的是同一份种子数据 —— 所以这里不再内置一份副本，也就不再依赖 ui-kit 的演示种子。
+// 由本包的 Cordis 插件在**拿到会话之后**拉一次（装配期还没有令牌，硬拉只会 401）。
+// 演示模式下那次请求照样经过宿主的演示传输层，它读的是同一份种子数据 ——
+// 所以这里不再内置一份副本，也就不再依赖 ui-kit 的演示种子。
 const dictionaries = reactive<Record<string, DictOption[]>>({})
 
 // 未加载的类型返回同一个空数组引用：派生选项按「options 身份」缓存，
@@ -306,3 +307,21 @@ export const DICT_TYPE = {
   IOT_PATROL_PLAN_CYCLE_TYPE: 'iot_patrol_plan_cycle_type',
   IOT_FAILURE_TYPE: 'iot_failure_type'
 } as const
+
+/**
+ * 清空整份字典（退出登录时用）。
+ *
+ * 必须有这一条：`setDictMap()` 只**覆盖出现过的**字典类型，传空数组时一个键都不会动。
+ * 退出登录后若沿用上一个人的字典，同一个标签页换人登录会先看到前者能看到的标签
+ * （跨租户时更明显：`status` 的值相同、文案却是另一个租户配的）。
+ *
+ * 三个强类型缓存要一起清：它们按「options 数组身份」命中，
+ * 新的空数组不会让旧缓存失效，于是 `getIntDictOptions()` 还会返回上一个人的值 ——
+ * 那是本仓最容易漏、也最难在界面上看出来的一处（`0`/`1` 的值相同，只是文案不同）。
+ */
+export const clearDictMap = (): void => {
+  for (const dictType of Object.keys(dictionaries)) delete dictionaries[dictType]
+  intCache.clear()
+  strCache.clear()
+  boolCache.clear()
+}

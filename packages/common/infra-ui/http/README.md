@@ -94,7 +94,7 @@ const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
 
 ```bash
 node --test studio/packages/common/infra-ui/http/tests/model.test.mjs   # 纯函数 5 条
-cd ui && npm run typecheck                                                 # vue-tsc 覆盖本包源码
+cd ui && bun run typecheck                                                 # vue-tsc 覆盖本包源码
 ```
 
 组件运行态由包内 proof 独立构建并用真实 Chrome 验收；本地可做编辑与静态核对，
@@ -102,8 +102,8 @@ cd ui && npm run typecheck                                                 # vue
 
 ```bash
 cd studio/packages/common/infra-ui/http/proof
-pnpm install --no-lockfile
-pnpm run typecheck
+bun install --no-save
+bun run typecheck
 node --test ../frontend/model.test.mjs
 AXIOS_PROOF_OUTPUT=/tmp/axios-configuration-proof node verify.mjs
 ```

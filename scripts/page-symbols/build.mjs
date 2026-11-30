@@ -4,10 +4,11 @@ import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 import { inspectSourceRouteSource } from './route-capabilities.mjs'
 import { fileURLToPath } from 'node:url'
+import { hostRootFrom, packageManifest, requireFrom } from '../lib/packages.mjs'
 
-const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..'))
+const root = path.resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
 const output = path.resolve(process.argv[3] ?? path.join(root, 'ui/scripts/page-symbol-assets/generated'))
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const template = require('@vue/compiler-dom')
@@ -79,8 +80,8 @@ function inspect(file) {
     if (unresolvedLocal) { item.blockers.push(`unresolved-import:${specifier}`); return }
     const name = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
     if (!bare.has(name)) {
-      const installed = path.join(root, 'ui/node_modules', name, 'package.json')
-      bare.set(name, fs.existsSync(installed) ? JSON.parse(read(installed)).version : null)
+      const installed = packageManifest(root, name)
+      bare.set(name, installed === undefined ? null : JSON.parse(read(installed)).version)
     }
     if (!bare.get(name)) { item.blockers.push(`uninstalled-package:${name}`) }
     if (name === 'pinia') { item.blockers.push(`host-context:${name}`) }

@@ -54,9 +54,16 @@
 import { GRM_DB, type OrmSession, type FieldFilter } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'
 import {
-  businessError,
-  currentTimestamp,
+  calendarDateOf,
   dateTimeText,
+  isAfter,
+  isBefore,
+  nowText as currentTimestamp,
+  plusMinutes,
+  plusSeconds,
+} from '@zjarlin/date-kit/shared'
+import {
+  businessError,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
@@ -292,64 +299,16 @@ function randomCode(): string {
 }
 
 /**
- * `yyyy-MM-dd HH:mm:ss` → **本地时区**的 epoch 毫秒。
+ * 时间算术与比较**全部**来自 `@zjarlin/date-kit`（见文件头的 import）。
  *
- * 用 `new Date(y, m-1, d, …)` 而不是 `Date.parse()`：后者对
- * `yyyy-MM-dd HH:mm:ss` 这种**非 ISO** 串在各引擎上的行为不一致（V8 当本地时间、
- * 别的引擎当 UTC 或直接 `NaN`）。构造器形式是本地时间，与 Kotlin 的
- * `LocalDateTime` 语义相同。
+ * 这里原先手写了 `epochMillisOf` / `timestampOf` / `plusSeconds` / `plusMinutes` /
+ * `isBefore` / `isAfter` / `localDateOf` 七个函数，与 `system-api` 的
+ * `currentTimestamp()`、`system-auth` 的 `nowText()` 是同一条判据的又一份副本 ——
+ * 改一处格式就会有半张表写另一种形状。
  *
- * 秒以下的小数被忽略：`dateTimeText()` 已经截到秒，而 PG 里的原文可能带微秒
- * （`2026-11-25 06:04:26.220965`）—— `.220965` 与整秒差 0.22 秒，
- * 「60 秒间隔」的判据不会被它影响；忽略它比四舍五入更接近 Kotlin
- * （`createTime.plusSeconds(60)` 保留微秒，比较的是完整时刻，而这里截断到秒
- * 只会让判据**更宽松**最多 1 秒 —— see `tests/sms-code-store.test.ts` 的
- * 「同一秒内两条」用例）。
+ * 保留下来的两个别名只为本文件的措辞服务：
+ * `plusMinutes` / `isBefore` 等直接引用 date-kit 的新名字，`localDateOf` 则是
+ * Kotlin `LocalDateTime.toLocalDate()` 的直译（date-kit 里叫 `calendarDateOf`，
+ * 因为 `system-api` 已有一个语义完全不同的 `localDateOf`）。
  */
-function epochMillisOf(text: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(text)
-  if (match === null) {
-    return Number.NaN
-  }
-  return new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4]),
-    Number(match[5]),
-    Number(match[6]),
-  ).getTime()
-}
-
-/** 时间戳 + 秒。 */
-function plusSeconds(text: string, seconds: number): string {
-  return timestampOf(epochMillisOf(text) + seconds * 1000)
-}
-
-/** 时间戳 + 分钟。 */
-function plusMinutes(text: string, minutes: number): string {
-  return timestampOf(epochMillisOf(text) + minutes * 60 * 1000)
-}
-
-/** epoch 毫秒 → `yyyy-MM-dd HH:mm:ss`（**本地时间**，与 `currentTimestamp()` 同形）。 */
-function timestampOf(epochMillis: number): string {
-  const value = new Date(epochMillis)
-  const pad = (part: number): string => String(part).padStart(2, '0')
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-    + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-}
-
-/** `LocalDateTime.isBefore(other)`：`a` 早于 `b`。 */
-function isBefore(a: string, b: string): boolean {
-  return epochMillisOf(a) < epochMillisOf(b)
-}
-
-/** `LocalDateTime.isAfter(other)`：`a` 晚于 `b`。 */
-function isAfter(a: string, b: string): boolean {
-  return epochMillisOf(a) > epochMillisOf(b)
-}
-
-/** 本地日期部分（`LocalDateTime.toLocalDate()` 的字符串等价物）。 */
-function localDateOf(text: string): string {
-  return text.slice(0, 10)
-}
+const localDateOf = calendarDateOf

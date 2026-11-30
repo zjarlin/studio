@@ -15,7 +15,6 @@ import { createNotifyTemplateApi } from './system/notify/template/index.ts'
 import { createOAuth2ClientApi } from './system/oauth2/client.ts'
 import { createOAuth2TokenApi } from './system/oauth2/token.ts'
 import { createOperateLogApi } from './system/operatelog/index.ts'
-import { createPermissionApi } from './system/permission/index.ts'
 import { createRoleApi } from './system/role/index.ts'
 import { createSmsChannelApi } from './system/sms/sms-channel/index.ts'
 import { createSmsLogApi } from './system/sms/sms-log/index.ts'
@@ -47,7 +46,15 @@ export type NotifyTemplateService = ReturnType<typeof createNotifyTemplateApi>
 export type OperateLogService = ReturnType<typeof createOperateLogApi>
 export type OAuth2ClientService = ReturnType<typeof createOAuth2ClientApi>
 export type OAuth2TokenService = ReturnType<typeof createOAuth2TokenApi>
-export type PermissionService = ReturnType<typeof createPermissionApi>
+/**
+ * 授权（角色-菜单 / 数据范围 / 用户-角色）**不在**这里。
+ *
+ * 五条端点属于 `system-user` 功能包，契约是 `@zjarlin/system-user-ui/shared` 的
+ * `PermissionService`、HTTP 默认实现在同包 `shared/api.ts`（`exports['./di']`）。
+ * 页面按 `useService(PermissionService)` 取实现。2026-11-29 起本聚合不再提供
+ * `permission` 成员：留着它就等于给「绕过功能包直连旧协议」留一条合法通道，
+ * 而第一个照抄的人会把两个真源同时写活。
+ */
 export type RoleService = ReturnType<typeof createRoleApi>
 export type SmsChannelService = ReturnType<typeof createSmsChannelApi>
 export type SmsLogService = ReturnType<typeof createSmsLogApi>
@@ -75,7 +82,6 @@ export interface SystemServices {
   readonly operateLog: OperateLogService
   readonly oAuth2Client: OAuth2ClientService
   readonly oAuth2Token: OAuth2TokenService
-  readonly permission: PermissionService
   readonly role: RoleService
   readonly smsChannel: SmsChannelService
   readonly smsLog: SmsLogService
@@ -105,7 +111,6 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     operateLog: createOperateLogApi(options.transport),
     oAuth2Client: createOAuth2ClientApi(options.transport),
     oAuth2Token: createOAuth2TokenApi(options.transport),
-    permission: createPermissionApi(options.transport),
     role: createRoleApi(options.transport),
     smsChannel: createSmsChannelApi(options.transport),
     smsLog: createSmsLogApi(options.transport),

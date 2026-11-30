@@ -16,20 +16,45 @@
  * - 返回 `{ list, total }`，`total` 是字符串（Kotlin `PageResult` 的 Long 序列化器）。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOrder,
+  type QueryPort,
+} from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { LegacyQueryBuilder as SelectQueryBuilder, ObjectLiteral } from '@zjarlin/ts-grm-ext'
 import type { ConnectionBinding, ThingBinding } from '../../shared/index.ts'
-import type { AssemblyDbConnection } from './assembly-view-service.ts'
 
 const DRIVER = 'IotDriverBinding'
-const DRIVER_ALIAS = 'b'
 const THING = 'IotThingBinding'
-const THING_ALIAS = 't'
+
+/**
+ * 两条分页共用的投影。
+ *
+ * `id` / `ownerNodeId` / `thingModelId` / `connectionBindingId` 都是 `bigint`：
+ * 描述符把它们投影成 `cast(… as text)`（见 `grm-db/backend/text.ts`），所以这里
+ * 不必再手写 `CAST(... AS TEXT)`，也不必在行形状里区分「PG 给 string、sql.js 给 number」。
+ */
+const DRIVER_PROPERTIES = ['id', 'status', 'capabilityKey', 'capabilityVersion', 'configuration'] as const
+const THING_PROPERTIES = [
+  'id', 'status', 'thingModelId', 'connectionBindingId', 'capabilityKey', 'capabilityVersion', 'configuration',
+] as const
+
+/** `page` / `list-by-condition` 的排序（Kotlin 无 defaultOrders 时的兜底）。 */
+const ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
+
 /** Jimmer `Int.MAX_VALUE` / -1 / 0 都表示「不限」。 */
 const UNLIMITED = new Set([-1, 0, 2147483647])
+
+/**
+ * 本服务用到的连接面：只有谓词读端口。
+ *
+ * 收窄成 `Pick<Db, 'queries'>` 而不是整个 `Db`：写端口与装配入口出现在签名上
+ * 就会有人「顺手」在读服务里写库。
+ */
+export type BindingPageDbConnection = Pick<Db, 'queries'>
 
 export interface BindingPageQuery {
   readonly pageNo?: number | null
@@ -39,48 +64,70 @@ export interface BindingPageQuery {
 
 @Single()
 export class BindingPageService {
-  private readonly db: AssemblyDbConnection
+  private readonly db: BindingPageDbConnection
 
   constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
+    this.db = connection
+  }
+
+  /**
+   * 两条分页共用的取数：过滤 → 计数 → 排序 → 分页。
+   *
+   * 走 `db.queries()`（`createQuery(model, fn)` + `where(predicate)`）而不是
+   * TypeORM 形状的 `repoOf(...).createQueryBuilder()`：判据是
+   * {@link FieldFilter}（属性名 + 判据），列名由命名策略给，功能包一个字面量列名都不出现。
+   *
+   * 三段语义与迁移前逐字相同：
+   * 1. `pageSize ∈ {-1, 0, MAX}` → 全量、按 `id DESC`、`total` 是真实行数；
+   * 2. `pageNo < 1` → 空页（`total` 仍然真实）；
+   * 3. 其余 → `count` + `range(limit, offset)`。
+   */
+  private async pageRows<Row>(
+    model: string,
+    properties: readonly string[],
+    query: BindingPageQuery,
+    tenantId: number | null,
+  ): Promise<{ readonly rows: readonly Row[]; readonly total: number }> {
+    const filters: FieldFilter[] = [{ kind: 'equals', property: 'deleted', value: 0 }]
+    if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: tenantId })
+    if (query.ownerNodeId) {
+      filters.push({
+        kind: 'equals',
+        property: 'ownerNodeId',
+        value: bindId(query.ownerNodeId) ?? query.ownerNodeId,
+      })
+    }
+    const port: QueryPort<Row> = this.db.queries<Row>(model, properties)
+    const total = await port.count({ filters })
+    const { pageNo, pageSize } = normalizedPage(query)
+    if (UNLIMITED.has(pageSize)) {
+      return { rows: await port.list({ filters, orders: ID_DESC }), total }
+    }
+    // `pageNo < 1`：`normalizedPage()` 已经先抛了 400，这一条保留是为了与
+    // 「将来放宽 normalizedPage」时的口径一致（空页而不是负 offset）。
+    if (pageNo < 1) return { rows: [], total }
+    const rows = await port.range({
+      filters,
+      orders: ID_DESC,
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+    })
+    return { rows, total }
   }
 
   async driverPage(query: BindingPageQuery, tenantId: number | null): Promise<BindingPage<ConnectionBinding>> {
-    const manager = await this.db.manager()
-    const where = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => {
-      qb.where('b.deleted = :deleted', { deleted: 0 })
-      if (tenantId !== null) qb.andWhere('b.tenantId = :tenantId', { tenantId })
-      if (query.ownerNodeId) {
-        qb.andWhere('CAST(b.ownerNodeId AS TEXT) = :ownerNodeId', {
-          ownerNodeId: bindId(query.ownerNodeId) ?? query.ownerNodeId,
-        })
-      }
-      return qb
-    }
-    const columns = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => qb
-      .select([])
-      .addSelect('CAST(b.id AS TEXT)', 'id')
-      .addSelect('b.status', 'status')
-      .addSelect('b.capabilityKey', 'capability_key')
-      .addSelect('b.capabilityVersion', 'capability_version')
-      .addSelect('CAST(b.configuration AS TEXT)', 'configuration')
-      .addSelect('CAST(b.ownerNodeId AS TEXT)', 'owner_node_id')
-
-    const total = await where(repoOf(manager, DRIVER).createQueryBuilder(DRIVER_ALIAS)).getCount()
-    const rows = await where(columns(repoOf(manager, DRIVER).createQueryBuilder(DRIVER_ALIAS)))
-    let paged: SelectQueryBuilder<ObjectLiteral> = rows.orderBy('b.id', 'DESC')
-    const { pageNo, pageSize } = normalizedPage(query)
-    if (!UNLIMITED.has(pageSize)) {
-      if (pageNo < 1) return { list: [], total: String(total) }
-      paged = paged.limit(pageSize).offset((pageNo - 1) * pageSize)
-    }
-    const raw = await paged.getRawMany<BindingRow>()
+    const { rows, total } = await this.pageRows<DriverBindingRow>(
+      DRIVER,
+      DRIVER_PROPERTIES,
+      query,
+      tenantId,
+    )
     return {
-      list: raw.map((row) => ({
+      list: rows.map((row) => ({
         id: text(row.id),
         status: numberOr(row.status, 1),
-        ...(nullText(row.capability_key) === null ? {} : { capabilityKey: nullText(row.capability_key)! }),
-        ...(nullText(row.capability_version) === null ? {} : { capabilityVersion: nullText(row.capability_version)! }),
+        ...(nullText(row.capabilityKey) === null ? {} : { capabilityKey: nullText(row.capabilityKey)! }),
+        ...(nullText(row.capabilityVersion) === null ? {} : { capabilityVersion: nullText(row.capabilityVersion)! }),
         configuration: jsonOf(row.configuration),
       })),
       total: String(total),
@@ -88,44 +135,20 @@ export class BindingPageService {
   }
 
   async thingPage(query: BindingPageQuery, tenantId: number | null): Promise<BindingPage<ThingBinding>> {
-    const manager = await this.db.manager()
-    const where = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => {
-      qb.where('t.deleted = :deleted', { deleted: 0 })
-      if (tenantId !== null) qb.andWhere('t.tenantId = :tenantId', { tenantId })
-      if (query.ownerNodeId) {
-        qb.andWhere('CAST(t.ownerNodeId AS TEXT) = :ownerNodeId', {
-          ownerNodeId: bindId(query.ownerNodeId) ?? query.ownerNodeId,
-        })
-      }
-      return qb
-    }
-    const columns = (qb: SelectQueryBuilder<ObjectLiteral>): SelectQueryBuilder<ObjectLiteral> => qb
-      .select([])
-      .addSelect('CAST(t.id AS TEXT)', 'id')
-      .addSelect('t.status', 'status')
-      .addSelect('CAST(t.thingModelId AS TEXT)', 'thing_model_id')
-      .addSelect('CAST(t.connectionBindingId AS TEXT)', 'connection_binding_id')
-      .addSelect('t.capabilityKey', 'capability_key')
-      .addSelect('t.capabilityVersion', 'capability_version')
-      .addSelect('CAST(t.configuration AS TEXT)', 'configuration')
-
-    const total = await where(repoOf(manager, THING).createQueryBuilder(THING_ALIAS)).getCount()
-    const rows = await where(columns(repoOf(manager, THING).createQueryBuilder(THING_ALIAS)))
-    let paged: SelectQueryBuilder<ObjectLiteral> = rows.orderBy('t.id', 'DESC')
-    const { pageNo, pageSize } = normalizedPage(query)
-    if (!UNLIMITED.has(pageSize)) {
-      if (pageNo < 1) return { list: [], total: String(total) }
-      paged = paged.limit(pageSize).offset((pageNo - 1) * pageSize)
-    }
-    const raw = await paged.getRawMany<BindingRow>()
+    const { rows, total } = await this.pageRows<ThingBindingRow>(
+      THING,
+      THING_PROPERTIES,
+      query,
+      tenantId,
+    )
     return {
-      list: raw.map((row) => ({
+      list: rows.map((row) => ({
         id: text(row.id),
         status: numberOr(row.status, 1),
-        thingModelId: text(row.thing_model_id),
-        ...(nullText(row.connection_binding_id) === null ? {} : { connectionBindingId: nullText(row.connection_binding_id)! }),
-        ...(nullText(row.capability_key) === null ? {} : { capabilityKey: nullText(row.capability_key)! }),
-        ...(nullText(row.capability_version) === null ? {} : { capabilityVersion: nullText(row.capability_version)! }),
+        thingModelId: text(row.thingModelId),
+        ...(nullText(row.connectionBindingId) === null ? {} : { connectionBindingId: nullText(row.connectionBindingId)! }),
+        ...(nullText(row.capabilityKey) === null ? {} : { capabilityKey: nullText(row.capabilityKey)! }),
+        ...(nullText(row.capabilityVersion) === null ? {} : { capabilityVersion: nullText(row.capabilityVersion)! }),
         configuration: jsonOf(row.configuration),
       })),
       total: String(total),
@@ -147,15 +170,28 @@ function normalizedPage(query: BindingPageQuery): { readonly pageNo: number; rea
   return { pageNo, pageSize }
 }
 
-interface BindingRow {
+/**
+ * 两条分页的行形状（属性名与描述符一致）。
+ *
+ * `id` 由端口 cast 成文本；`configuration` 是 `simple-json` 列，两种方言都回原文
+ * 字符串（PG 的 `varchar`、sql.js 的 `TEXT`），所以 `jsonOf()` 同时收两种形态。
+ */
+interface DriverBindingRow {
   readonly id: unknown
   readonly status: unknown
-  readonly thing_model_id: unknown
-  readonly connection_binding_id: unknown
-  readonly capability_key: unknown
-  readonly capability_version: unknown
+  readonly capabilityKey: unknown
+  readonly capabilityVersion: unknown
   readonly configuration: unknown
-  readonly owner_node_id: unknown
+}
+
+interface ThingBindingRow {
+  readonly id: unknown
+  readonly status: unknown
+  readonly thingModelId: unknown
+  readonly connectionBindingId: unknown
+  readonly capabilityKey: unknown
+  readonly capabilityVersion: unknown
+  readonly configuration: unknown
 }
 
 function jsonOf(value: unknown): Record<string, unknown> {

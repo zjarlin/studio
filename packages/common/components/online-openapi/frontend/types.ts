@@ -49,6 +49,17 @@ export interface ApiLibraryPorts {
     source: string,
     input: { data: unknown; body: string; vars: Record<string, unknown> }
   ): Promise<{ variables: Record<string, unknown>; logs?: string[] }>
+  /**
+   * 可选：拉取**本应用后端**实时生成的 OpenAPI 文档（裸 JSON，不套信封）。
+   *
+   * 为什么是端口而不是包内发请求：文档地址由部署决定（前缀 `/admin-api` 是运行期配置），
+   * 而且它可能被 `OPENAPI_DOCS_ENABLED` 关掉 —— 包不该知道这些。端口没注入时，
+   * 面板上的「同步后端」按钮不显示（不是显示一个点了报错的按钮）。
+   *
+   * 返回 `unknown` 而不是一个 `ApiDocument` 类型：本包只把它交给
+   * `parseOpenApiDocument`/`hostDraftsOf` 校验，多一个类型只会多一处要跟着后端改。
+   */
+  fetchOpenApi?(): Promise<unknown>
 }
 
 /**

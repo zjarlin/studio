@@ -4,7 +4,7 @@ Code Studio 是一套可复用的前端与 Node 侧能力包集合：由 Avue �
 路由与 OpenAPI 元数据驱动的运行时 CRUD，不需要中央 Studio 进程或数据库。
 面向用户的页面归属各宿主应用自己的 Vue 3 前端。
 
-需要 Node.js 22+、pnpm 10，以及 PostgreSQL 或 SQLite（由宿主后端使用）。
+需要 Node.js 22+ 与 **bun 1.4.2**（唯一包管理器与运行器），以及 PostgreSQL 或 SQLite（由宿主后端使用）。
 
 > **2026-11-27：Kotlin 半边已整体移出本仓。** `lib/` 下的源码与迁移、
 > Amper 装配（`project.yaml` / `libs.versions.toml` / `build-config/` / `kotlin` 脚本）
@@ -70,8 +70,8 @@ git add studio && git commit -m "chore: bump studio"
 ```json
 {
   "dependencies": {
-    "@zjarlin/system-user-ui":  "file:../studio/packages/system/system-user",
-    "@zjarlin/system-file-ui":  "file:../studio/packages/system/system-file",
+    "@zjarlin/system-user-ui": "file:../studio/packages/system/system-user",
+    "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
     "@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot/iot-assembly"
   }
 }
@@ -87,16 +87,46 @@ Studio 不附带元数据库、代码生成器或源码生成构建插件。针�
 
 ## 仓库开发
 
-要求 Node.js 22 或更新版本，以及 pnpm 10。
+要求 Node.js 22 或更新版本，以及 **bun 1.4.2**。
 
 ```shell
-pnpm install --frozen-lockfile
-pnpm run test
-pnpm run typecheck
+bun install --frozen-lockfile     # 依赖清单只有 bun.lock，不再有 pnpm-lock.yaml
+bun run test
+bun run typecheck
 ```
 
-CI 只跑一条 TS/Node 流水线（`pnpm run test:openapi-workbench && pnpm run typecheck`）。
+`bun.lock` 在本仓是**已提交的文件**（约 `231 KB`，sha `cf6132f1…`），它同时服务两种形态：
+在宿主仓库（water-treatment）里 studio 是 submodule，依赖由**根的** `bun.lock` 解析，
+进 `studio/` 安装会被 `preinstall` 拦住；studio 单独检出（`zjarlin/studio`）时本目录
+就是工作区根，CI 读的正是这份 `bun.lock`（`--frozen-lockfile`）。所以它**不在**
+`.gitignore` 里，也不要手动删。
+
+机器上还没有 bun：在宿主仓库（water-treatment）里 `bash scripts/ensure-bun.sh` —— 它读根
+`package.json` 的 `packageManager`，装不上就退镜像，顺带补 PATH。studio 单独检出时没有那个
+脚本（它住在宿主侧），用等价的一行：
+
+```shell
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.2"
+echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc   # zsh 用户写 ~/.zshrc
+```
+
+镜像慢就直连 npmmirror 的官方二进制（与 GitHub release 同一份 zip）：
+`https://registry.npmmirror.com/-/binary/bun/bun-v1.4.2/<平台>.zip`，
+解出来的 `<平台>/bun` 丢进 `~/.bun/bin/` 即可。
+
+CI（`.github/workflows/ci.yml`）用 `oven-sh/setup-bun@v2` 装同一个版本，只跑一条
+TS/Node 流水线（`bun run test:openapi-workbench && bun run typecheck`）。
 `packages/*` 通过宿主的 Vite/tsconfig 路径以源码形式部署；没有 npm 发布流水线。
+
+几点硬约束（违反的症状都很隐蔽，详见宿主 [ui/AGENTS.md](../ui/AGENTS.md) 的「依赖安装」）：
+
+- `bunfig.toml` 的 `linker = "hoisted"` 不能改：isolated 布局下 studio 包的传递依赖全部 TS2307。
+- 双 TypeScript：`typescript@6.0.3` 供 `vue-tsc` / `@typescript-eslint` 的 JS API，
+  `@typescript/native`（`npm:typescript@7.0.2`，精确版本）只提供 `node_modules/.bin/tsc` 的
+  7.0.2 原生 tsgo。包内 `typecheck` 脚本因此写 `tsc`（= `.bin/tsc` = TS 7），不写 `bun x tsc`
+  —— 后者在同时声明两个包时解析有歧义，且找不到可执行文件时**退出码仍是 0**。
+- 裸 `bun test` 会绕过 `package.json` 的脚本（可能在失败时仍退出 0），一律 `bun run test`。
+- 不要用 `bun dedupe`：会降级无关依赖且不写回锁文件。
 
 ## 目录结构
 

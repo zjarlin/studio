@@ -36,7 +36,7 @@
 在消费仓库 `ui/`、182 TeamCity 执行：
 
 ```sh
-npm run verify:fbd
+bun run verify:fbd
 ```
 
 浏览器脚本使用真实 `IndustrialLibrary`、`DrawingCanvas` 和 BaklavaJS，控件通过 Playwright 真实输入操作。`CHROMIUM_PATH` 指向系统 Chrome，在 Linux 上使用 `xvfb-run -a`。产物在 `ui/artifacts/fbd/`；`FBD_NEGATIVE=calculation|runtime|quality|render` 分别破坏计算、运行隐藏、质量传播与实际绘制，必须使对应检查失败。

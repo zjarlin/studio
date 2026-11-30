@@ -7,6 +7,13 @@ import {
     type QueryPort,
 } from '@zjarlin/grm-db/backend'
 import { saveNamed } from '@zjarlin/grm-db/backend'
+import { nowText } from '@zjarlin/date-kit/shared'
+import {
+    boolOr,
+    safeIntegerOf,
+    trimmedOrNull,
+    trimmedTextOrUndefined,
+} from '@zjarlin/scalar-kit/shared'
 import { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 import type {
     AuthProfileUpdate,
@@ -610,7 +617,7 @@ function permissionsOf(rows: readonly MenuRow[]): string[] {
  * `030-iot-overview` 的「物联网概览」在库里是 `path = 'home'`、父级 `/iot`，
  * 补斜杠后它在 `get-permission-info` 里变成 `/home`，与根级 `scada/home/index`
  * 的 `/home` 撞车，`ui/src/router.ts:150` 判「多个菜单使用同一路径，已停用该地址」，
- * 于是首页在两侧都不挂载。生产实例 `https://water-treatment.lyokm.cn` 的同名接口
+ * 于是首页在两侧都不挂载。生产实例（`APP_PUBLIC_URL`）的同名接口
  * 返回的是 `market` / `screen` / `symbols` 这类相对路径（父级 `/extensions`、`/scada`），
  * Kotlin 基准（`SystemAuthenticationServiceImpl.findRouteMenus` 直接返回实体字段）
  * 也没有这层改写 —— 补斜杠是 TS 侧自己长出来的偏差。
@@ -619,20 +626,14 @@ function declaredMenuPath(value: string | null): string {
     return value?.trim() ?? ''
 }
 
-function optionalText(value: string | null): string | undefined {
-    const normalized = value?.trim()
-    return normalized === undefined || normalized.length === 0 ? undefined : normalized
-}
-
-function booleanOf(value: boolean | number | string | null, fallback: boolean): boolean {
-    if (value === null) {
-        return fallback
-    }
-    if (typeof value === 'boolean') {
-        return value
-    }
-    return Number(value) !== 0
-}
+/**
+ * 这几个标量归一的实现都在 `@zjarlin/scalar-kit`，这里是**同名的薄别名**：
+ * 本文件的调用点都带着领域措辞（「用户编号」「菜单排序」），别名让它们不必
+ * 在两种命名之间来回翻。口径的取舍见该包文件头。
+ */
+const optionalText = trimmedTextOrUndefined
+const nullableText = trimmedOrNull
+const booleanOf = boolOr
 
 /** 性别存的是 0/1/2 的文本；历史脏值按「未设置」处理，不让它挡住登录。 */
 function sexOf(value: string | number | null): number {
@@ -648,23 +649,30 @@ function timestampOf(value: unknown): string | number {
     return value instanceof Date ? value.getTime() : (value as string | number)
 }
 
-/** 空串与纯空白都写成 `NULL`：个人中心清空可选字段时必须真的清掉。 */
-function nullableText(value: string): string | null {
-    const trimmed = value.trim()
-    return trimmed.length === 0 ? null : trimmed
-}
-
+/**
+ * 可空安全整数。**判据**来自 `@zjarlin/scalar-kit` 的 `safeIntegerOf`（非安全整数
+ * 一律视为「读坏了」），但**文案是本域定的**：这条错误出现在登录与菜单读侧，
+ * 写「数据库返回了非法整数」能让排查直接指向投影/方言，而不是让调用方去猜
+ * 哪个字段。`nullableSafeInteger` 的文案是 `${label}非法`，拼出来会变成
+ * 「数据库返回了非法整数非法」，所以这里保留一层薄包装。
+ */
 function optionalInteger(value: unknown): number | null {
     if (value === null || value === undefined) {
         return null
     }
-    const number = Number(value)
-    if (!Number.isSafeInteger(number)) {
+    const parsed = safeIntegerOf(value)
+    if (parsed === null) {
         throw new Error('数据库返回了非法整数')
     }
-    return number
+    return parsed
 }
 
+/**
+ * 必填整数：走上面这个**严格**的 `optionalInteger`，不是 `scalar-kit` 的
+ * `requiredInteger`。两者只差一处、但那一处是实质的：后者走 `intOf`，
+ * 对 `1e20`、`1.5` 这种值会截断后放行，而编号与状态列一旦被这样「修好」，
+ * 表现是「查不到刚写的那一行」，排查方向会先指向别处。
+ */
 function requiredInteger(value: unknown, label: string): number {
     const parsed = optionalInteger(value)
     if (parsed === null) {
@@ -680,9 +688,3 @@ function requiredInteger(value: unknown, label: string): number {
  * 而且**不经过 `Date`** —— `pg` 会把 `Date` 按 UTC 序列化，东八区的机器上落库会差 8 小时，
  * 而那种偏差在只断言「有值」的用例里看不出来。
  */
-function nowText(): string {
-    const now = new Date()
-    const pad = (value: number): string => String(value).padStart(2, '0')
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-        + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

@@ -129,7 +129,7 @@ export class HttpDemoConfigService extends DemoConfigService {
 ## 验证
 
 ```bash
-cd ui && corepack pnpm typecheck && corepack pnpm dev
+cd ui && bun run typecheck && bun run dev
 ```
 
 构建时锚点写错会直接抛错并指出 `文件:行`，而不是静默少一个菜单。已知的硬失败：

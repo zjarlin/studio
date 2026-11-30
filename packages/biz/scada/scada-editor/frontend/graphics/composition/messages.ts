@@ -3,7 +3,8 @@ export const compositionMessages = {
     title: '保存为复合图元',
     selection: '保存所选对象',
     all: '保存整个画面',
-    code: '标识（custom_ 开头）',
+    code: '标识（保存后不可修改）',
+    codeHint: '填写名称后自动转拼音生成（custom_ 前缀），保存后不可修改',
     name: '名称',
     objects: '包含的对象',
     dependencies: '外部连线可映射为公开端口；其余依赖须明确移除。未处理项会阻止保存，原画面不会改变。',
@@ -29,14 +30,15 @@ export const compositionMessages = {
       data: '数据流连接尚未接入',
       external: '连接端点位于选择集外'
     },
-    invalid: '请填写 custom_ 开头的标识和名称',
+    invalid: '名称里没有可转成标识的字母或数字，请填写中文或英文名称',
     missing: '服务端未返回已保存的图元'
   },
   en: {
     title: 'Save as composition',
     selection: 'Save selected objects',
     all: 'Save entire drawing',
-    code: 'Code (custom_ prefix)',
+    code: 'Code (read-only after save)',
+    codeHint: 'Generated from the name as pinyin with a custom_ prefix; not editable after save',
     name: 'Name',
     objects: 'Included objects',
     dependencies:
@@ -64,7 +66,7 @@ export const compositionMessages = {
       data: 'Data connections are not connected',
       external: 'An endpoint is outside the selection'
     },
-    invalid: 'Enter a custom_ code and a name',
+    invalid: 'The name has no letters or digits to derive a code from; use a Chinese or English name',
     missing: 'The server did not return the saved symbol'
   }
 }

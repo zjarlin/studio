@@ -134,7 +134,7 @@ interface AreaRow {
  * 1. **只选真实存在的列。** Kotlin 的 `AREA_TREE_FETCHER` 是 `allScalarFields()`，
  *    于是 SQL 选 `create_time / update_time / updater / creator`，而
  *    `V1000.151668242__model_jimmer_generated.sql` 只建了
- *    `name / parent_id / id / type`。实测（182 `water-treatment` JVM 容器，
+ *    `name / parent_id / id / type`。实测（182 当时的 JVM 容器，
  *    生产库 3662 行）`GET /admin-api/system/area/tree` 回
  *    `code 500`，`msg` 里是 `Cannot execute SQL statement: select tb_1_.ID,
  *    tb_1_.create_time, ...`。所以这里显式列名，不复制那条 SQL。

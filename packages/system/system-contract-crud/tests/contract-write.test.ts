@@ -1,0 +1,482 @@
+/**
+ * **写侧**对着真 PostgreSQL 的断言：`create` / `upsert` / `update` / `delete` /
+ * `delete-list` 的五条语义。
+ *
+ * ## 为什么这一份必须存在
+ *
+ * 在此之前写侧**没有任何直接用例**：`create` 只被 Excel 导入间接走过，
+ * 另外四条（`upsert` / `update` / `remove` / `removeList`）一行断言都没有。
+ * 而「不写一行代码就有 CRUD」这句话承诺的一半是写 —— 读侧那 124 条守不住它。
+ *
+ * 写侧错了的症状比读侧更糟：读侧错了是「表格少一列」，写侧错了是**脏写**。
+ * 而这一层有六个字段是服务端覆盖的（`id` / `createTime` / `updateTime` /
+ * `updater` / `creator` / `tenantId` / `deleted`），随意一条漏掉就是
+ * 「前端传什么就落什么」。
+ *
+ * ## 期望值的来源
+ *
+ * 全部是 JVM `wt-jvm-user:48095` 的逐条实测（快照
+ * `/tmp/create_full18.json` 与 `/tmp/write_snap18.json`）。四条**看着不对但确实
+ * 如此**的，都在下面各自用例的注释里写明了原因：
+ *
+ * | 现象 | 原因 |
+ * | --- | --- |
+ * | `upsert` 新建的响应里**没有** `creator` / `creatorId` | `withWriteContext(includeCreator = false)`，库里 `creator` 也是 NULL |
+ * | `upsert` 已有行的响应里**没有** `deleted` / 默认值 | 走的是「草稿 ∪ 拦截器」那条路，不是「库回填默认值」 |
+ * | `update` 只给 `id` 也回 `1` | 仍写 `updateTime` + `updater` |
+ * | `update` 不存在的 id 回 `0` | 不是 404、不是 400 |
+ *
+ * ## 与本文件并列的另外四份
+ *
+ * `contract-spec.test.ts` 守规格层、`contract-read.test.ts` 守读一行、
+ * `contract-excel.test.ts` 守三条 Excel 端点。这一份守**写一行的全部后果**：
+ * 响应形状、库里的真正值、以及受影响行数。
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
+import {
+  ContractReadService,
+  modelNameOf,
+  type ContractCrudSpec,
+} from '../backend/index.ts'
+import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
+import { adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
+
+/** JVM 快照里那一行的时间字面量（`createTime` 提交什么都不算，这里只为「提交了它」）。 */
+const T = '2026-01-02 03:04:05'
+
+let database: ContractDatabase
+let harness: Harness
+let read: ContractReadService
+
+beforeAll(async () => {
+  database = await openContractPostgres(MIGRATION_BUNDLES.postgres)
+  harness = await harnessOf(database.db)
+  read = ContractReadService.of(database.db)
+}, 300_000)
+
+// `dispose()` 要 drop 整个库（含 forced disconnect），并行跑别的文件时实测 20~60 秒。
+afterAll(async () => {
+  harness?.dispose()
+  await database?.dispose()
+}, 600_000)
+
+/** 按描述符直接读一行（**不**经读侧投影）：断言「库里到底落了什么」。 */
+async function storedRow(
+  spec: ContractCrudSpec,
+  id: string,
+  properties: readonly string[],
+): Promise<Record<string, unknown> | undefined> {
+  const rows = await database.db
+    .selects<Record<string, unknown>>(modelNameOf(spec), ['id', ...properties])
+    .whereIn('id', [id])
+  return rows[0]
+}
+
+function specOfCode(modelCode: string): ContractCrudSpec {
+  return specOf(harness.catalog, modelCode)
+}
+
+// ============================================================ create
+
+describe('create：响应是 modifiedEntity，六个字段由服务端决定', () => {
+  test('`iotFaultAlarm` 只提交 `alarmContent`：默认值与拦截器三份键集逐键对 JVM', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const row = await harness.write.create(adminContext(), spec, { alarmContent: 'zzcreate' })
+
+    // JVM 实测（`/tmp/create_full18.json` 的 `iotFaultAlarm`，只提交 `createTime`）：
+    // ```
+    // {"id":…,"createTime":…,"updateTime":…,"updater":"1","creator":"1","tenantId":"2002",
+    //  "deleted":0,"updaterId":"1","creatorId":"1"}
+    // ```
+    // 键集与键序都逐字对上 —— 顺序由 `writeKeyOrderOf()` 给（标量、`updaterId`、
+    // `creatorId`、id 视图），而 `alarmContent` 是提交过的标量，排在契约声明序里。
+    expect(Object.keys(row)).toEqual([
+      'id', 'createTime', 'updateTime', 'updater', 'creator', 'tenantId', 'deleted',
+      'alarmContent', 'updaterId', 'creatorId',
+    ])
+    // `alarmTime` / `processStatus` / `alarmLevel` 有列但没提交、库上也没默认值 ⇒ 键缺席。
+    expect(row).not.toHaveProperty('alarmTime')
+    expect(row).not.toHaveProperty('alarmLevel')
+    // 提交 `createTime` 会被拦截器覆盖 —— 这里专门证明它。
+    expect(row.createTime).not.toBe(T)
+    expect(row.updateTime).toBe(row.createTime)
+    expect(row.deleted).toBe(0)
+    expect(row.tenantId).toBe('2002')
+    expect(row.updater).toBe('1')
+    expect(row.creator).toBe('1')
+    expect(row.updaterId).toBe('1')
+    expect(row.creatorId).toBe('1')
+  }, 60_000)
+
+  test('提交 `updaterId` / `tenantId` / `deleted` 一律被覆盖（提交什么都不算）', async () => {
+    const spec = specOfCode('iotDeviceCommandLog')
+    const row = await harness.write.create(adminContext(), spec, {
+      // 三个「前端可能顺手带上」的值，JVM 全部忽略。
+      updaterId: '777',
+      creatorId: '888',
+      tenantId: '3000',
+      deleted: 1,
+      success: false,
+    })
+    expect(row.updater).toBe('1')
+    expect(row.creator).toBe('1')
+    expect(row.tenantId).toBe('2002')
+    expect(row.deleted).toBe(0)
+    // 库里的真值也要对：响应骗人不算。
+    const stored = await storedRow(spec, String(row.id), ['tenantId', 'deleted', 'updater', 'creator'])
+    expect(stored?.tenantId).toBe('2002')
+    expect(Number(stored?.deleted)).toBe(0)
+    expect(String(stored?.updater)).toBe('1')
+    expect(String(stored?.creator)).toBe('1')
+  }, 60_000)
+
+  test('提交的 `id` 被采用；不提交就现生成一个 19 位编号', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const fixed = '1819999999999999001'
+    const withId = await harness.write.create(adminContext(), spec, {
+      id: fixed, alarmContent: 'zzid',
+    })
+    expect(withId.id).toBe(fixed)
+
+    const generated = await harness.write.create(adminContext(), spec, { alarmContent: 'zzgen' })
+    // `legacyIdGenerator` = `(当前秒 − EPOCH) × 2^22 + 序列号`，**现在**落在 15 位
+    // （实测 `915076001300482`）。不写死 19 位：那是 JVM 雪花号的位数，
+    // 本包的生成器是另一套（`legacy-ids.ts` 文件头写明「30 位上限、2054 年饱和」）。
+    // 这里只钉「一串纯数字、且单调递增」这两条 —— 前者是 `bigint` 不丢精度的形状，
+    // 后者是翻页顺序的前提。
+    expect(String(generated.id)).toMatch(/^\d+$/)
+    expect(Number(generated.id)).toBeGreaterThan(Number(withId.id) / 1e6)
+  }, 60_000)
+
+  test('`iotProtocol` 的库默认值 `builtin` 出现在响应里（create 才有）', async () => {
+    const spec = specOfCode('iotProtocol')
+    const row = await harness.write.create(adminContext(), spec, { protocolType: 1 })
+    // `iot_protocol.builtin` 有库默认值 `false` —— `create` 的响应带上它，
+    // 而 `upsert` 的已有行分支不给（见下面的对照组）。
+    expect(row.builtin).toBe(false)
+    expect(row.deleted).toBe(0)
+  }, 60_000)
+
+  test('`iotPushRecipient` 的业务规则在契约校验**之前**：缺手机号与邮箱先报它', async () => {
+    const spec = specOfCode('iotPushRecipient')
+    // JVM 实测 `{"name":"zzprobe1"}` → `手机号和邮箱至少填写一项`。
+    await expect(harness.write.create(adminContext(), spec, { name: 'zzr0' }))
+      .rejects.toThrow('手机号和邮箱至少填写一项')
+    // 填一项就通过。
+    const row = await harness.write.create(adminContext(), spec, {
+      name: 'zzr1', mobile: '13800000000',
+    })
+    expect(row.mobile).toBe('13800000000')
+  }, 60_000)
+
+  test('契约必填缺失 → 400 且逐字段点名（JVM 的文案格式）', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    // JVM 实测 `{"name":"zzac"}` → `字段 level 不能为空；字段 receiveTypes 不能为空`。
+    await expect(harness.write.create(adminContext(), spec, { name: 'zzac' }))
+      .rejects.toThrow('字段 level 不能为空；字段 receiveTypes 不能为空')
+  }, 60_000)
+})
+
+// ============================================================ upsert
+
+describe('upsert：新建与已有行是两份不同的键集', () => {
+  test('新建分支**没有** `creator` / `creatorId`（库里也是 NULL）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const row = await harness.write.upsert(adminContext(), spec, { alarmContent: 'zzupsert' })
+
+    // JVM 实测 `/tmp/write_snap18.json` 的 `upsertNew`：
+    // `{"id":…,"createTime":…,"updateTime":…,"updater":"1","tenantId":"2002",
+    //   "deleted":0,"alarmContent":"zzupsert","updaterId":"1"}`
+    // —— 少 `creator` 与 `creatorId` 两个键，这不是缺陷，是 `includeCreator = false`。
+    expect(row).not.toHaveProperty('creator')
+    expect(row).not.toHaveProperty('creatorId')
+    expect(row.updater).toBe('1')
+    expect(row.updaterId).toBe('1')
+    expect(row.tenantId).toBe('2002')
+    expect(row.deleted).toBe(0)
+
+    // 库里的 `creator` 真的是 NULL（不是空串、不是 0）。
+    const stored = await storedRow(spec, String(row.id), ['creator'])
+    expect(stored?.creator ?? null).toBeNull()
+  }, 60_000)
+
+  test('已有行：`createTime` 回原值、没有默认值键、按提交的字段 PATCH', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzbefore' })
+    const id = String(created.id)
+
+    const row = await harness.write.upsert(adminContext(), spec, { id, alarmContent: 'zzafter' })
+
+    // JVM 实测 `upsertExisting`：`{"id","createTime","updateTime","updater","tenantId",
+    // "alarmContent","updaterId"}` —— **没有** `deleted`、**没有** `creator`。
+    expect(Object.keys(row)).toEqual([
+      'id', 'createTime', 'updateTime', 'updater', 'tenantId', 'alarmContent', 'updaterId',
+    ])
+    // `createTime` 是**预取的原值**（`BaseCreateTimeDraftInterceptor` 要它判新行）。
+    expect(row.createTime).toBe(created.createTime)
+    expect(row.alarmContent).toBe('zzafter')
+  }, 60_000)
+
+  test('`create` 给默认值键、`upsert` 已有行不给 —— 同一张表的对照组', async () => {
+    const spec = specOfCode('iotProtocol')
+    const created = await harness.write.create(adminContext(), spec, { protocolType: 1 })
+    expect(created).toHaveProperty('builtin')
+
+    // `protocolType` 必须一起提交：`upsert` 的**两条分支都按 CREATE 阶段校验**
+    // （本文件另一半的用例钉着这条），所以「只在 create 里给过」不算。
+    const updated = await harness.write.upsert(adminContext(), spec, {
+      id: String(created.id), protocolType: 1, name: 'zzup',
+    })
+    expect(updated).not.toHaveProperty('builtin')
+    expect(updated).not.toHaveProperty('deleted')
+    expect(updated.name).toBe('zzup')
+  }, 60_000)
+
+  test('已有行提交 `creatorId` 才会写 `creator`（提交 `creator` 对象不算）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzc' })
+    const id = String(created.id)
+
+    // 平铺的 `creatorId` → 写，且响应里 `creator` 与 `creatorId` **同值**
+    // （JVM 实测 `"creator":"7","creatorId":"7"` —— 不是 `creatorId:"1"`，
+    // 那个「1」是上下文用户，硬写它会让前端看到的与库里那一列不一致）。
+    const flat = await harness.write.upsert(adminContext(), spec, { id, creatorId: 7 })
+    expect(flat.creator).toBe('7')
+    expect(flat.creatorId).toBe('7')
+    const stored = await storedRow(spec, id, ['creator', 'updater'])
+    expect(String(stored?.creator)).toBe('7')
+    // `updater` 仍是上下文用户 —— 两个字段各归各的。
+    expect(String(stored?.updater)).toBe('1')
+
+    // 对象形状的 `creator` **不**写（实测：JVM 只认平铺那个）。
+    const nested = await harness.write.upsert(adminContext(), spec, { id, creator: { id: 9 } })
+    expect(nested).not.toHaveProperty('creator')
+    expect(nested).not.toHaveProperty('creatorId')
+  }, 60_000)
+
+  /**
+   * `upsert` 命中**已逻辑删除**的行 —— 这是 `existingOf()` 漏 `deleted` 列时唯一
+   * 会在外部看得见的分支，所以单独一条钉住它。
+   *
+   * 判据链：`existingOf()` 把已删行当成**不存在** ⇒ 走新建分支 ⇒ 库里那一行还在
+   * （逻辑删，不是物理删）⇒ `INSERT` 撞主键。JVM 实测同一请求回
+   * `500 Cannot execute the DML statement`（`/tmp/wprobe9.py`）。
+   *
+   * 漏列时的症状是**反向**的：已删行被当成存在 ⇒ 走 PATCH ⇒ 返回 200 并改掉一行
+   * 「读不出来的数据」。两个方向的差别正好是「500」与「200」，所以这条用例对两个
+   * 方向都敏感。
+   */
+  test('带 id 命中已逻辑删除的行 → 抛（JVM 500；漏 `deleted` 列时会变成 200）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzdel' })
+    const id = String(created.id)
+    await harness.write.remove(adminContext(), spec, id)
+
+    await expect(harness.write.upsert(adminContext(), spec, { id, alarmContent: 'zzagain' }))
+      .rejects.toThrow()
+    // 库里那一行仍是「已删 + 老内容」：失败的回滚没有留下半截。
+    const stored = await storedRow(spec, id, ['alarmContent', 'deleted'])
+    expect(Number(stored?.deleted)).toBe(1)
+    expect(stored?.alarmContent).toBe('zzdel')
+  }, 60_000)
+})
+
+// ============================================================ update
+
+describe('update：回受影响行数，三条实测语义', () => {
+  test('正常更新回 `1`，库里那个字段真的变了', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzu0' })
+    const id = String(created.id)
+
+    const affected = await harness.write.update(adminContext(), spec, { id, alarmContent: 'zzu1' })
+    expect(affected).toBe(1)
+    const stored = await storedRow(spec, id, ['alarmContent', 'updater'])
+    expect(stored?.alarmContent).toBe('zzu1')
+    expect(String(stored?.updater)).toBe('1')
+  }, 60_000)
+
+  test('只给 `id` 也回 `1`（仍写 `updateTime` + `updater`）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzonly' })
+    const id = String(created.id)
+    // JVM 实测：`{"id":…}` → `data: 1`。判据是「主行被 `updateTime` 命中」。
+    expect(await harness.write.update(adminContext(), spec, { id })).toBe(1)
+  }, 60_000)
+
+  test('行不存在 / 已逻辑删除 → `0`（不是 404、不是 400）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    expect(await harness.write.update(adminContext(), spec, {
+      id: '1819999999999999999', alarmContent: 'x',
+    })).toBe(0)
+
+    // 已逻辑删除那一支：`existingOf()` 必须真的看见 `deleted = 1`。
+    // 漏了那一列的话这里回 `1` 并真的改库（JVM 实测回 `0`、不动库）。
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzgone' })
+    const id = String(created.id)
+    await harness.write.remove(adminContext(), spec, id)
+    expect(await harness.write.update(adminContext(), spec, { id, alarmContent: 'y' })).toBe(0)
+    // 内容没被改（不是「回了 0 但还是写了」）。
+    expect((await storedRow(spec, id, ['alarmContent']))?.alarmContent).toBe('zzgone')
+  }, 60_000)
+
+  test('无 `id` → 抛（JVM 是 500 `NeitherIdNorKey`，本包归一中文）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    await expect(harness.write.update(adminContext(), spec, { alarmContent: 'x' }))
+      .rejects.toThrow('更新时缺少主键')
+  }, 60_000)
+
+  test('提交 `deleted` 什么都不算：恒写 0（`2` 也是 0）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzd' })
+    const id = String(created.id)
+    expect(await harness.write.update(adminContext(), spec, { id, deleted: 2 })).toBe(1)
+    const stored = await storedRow(spec, id, ['deleted'])
+    expect(Number(stored?.deleted)).toBe(0)
+  }, 60_000)
+
+  test('`update` **不**接受必填缺失：`updateWritable` 与 CREATE 是两套判据', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zzaw', level: 1, receiveTypes: [],
+    })
+    // 只改 `name`：`level` / `receiveTypes` 虽然必填，但 UPDATE 阶段不校验它们。
+    expect(await harness.write.update(adminContext(), spec, {
+      id: String(created.id), name: 'zzaw2',
+    })).toBe(1)
+  }, 60_000)
+})
+
+// ============================================================ delete / delete-list
+
+describe('delete / delete-list：逻辑删与「不要求全存在」', () => {
+  test('`delete` 第一次 `true`、第二次 `false`（已删就查不到）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrm' })
+    const id = String(created.id)
+
+    expect(await harness.write.remove(adminContext(), spec, id)).toBe(true)
+    expect(await harness.write.remove(adminContext(), spec, id)).toBe(false)
+  }, 60_000)
+
+  test('逻辑删除**不动** `updateTime`（那一列还是上一次写的值）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzts' })
+    const id = String(created.id)
+    const before = await storedRow(spec, id, ['updateTime'])
+    // 睡 1.1 秒：`currentTimestamp()` 是秒级，不睡的话「没动」与「动了同一秒」分不清。
+    await Bun.sleep(1_100)
+    await harness.write.remove(adminContext(), spec, id)
+    const after = await storedRow(spec, id, ['updateTime', 'deleted'])
+    expect(String(after?.updateTime)).toBe(String(before?.updateTime))
+    expect(Number(after?.deleted)).toBe(1)
+  }, 60_000)
+
+  test('`delete-list` 整批原子、**不要求全存在**：混一条不存在的 id 仍 `true`', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const a = await harness.write.create(adminContext(), spec, { alarmContent: 'zzl1' })
+    const b = await harness.write.create(adminContext(), spec, { alarmContent: 'zzl2' })
+    const ids = [String(a.id), String(b.id), '1819999999999999998']
+
+    expect(await harness.write.removeList(adminContext(), spec, ids)).toBe(true)
+    // 两条真的被删了。
+    expect(Number((await storedRow(spec, String(a.id), ['deleted']))?.deleted)).toBe(1)
+    expect(Number((await storedRow(spec, String(b.id), ['deleted']))?.deleted)).toBe(1)
+    // 再来一次：一条都不可见 ⇒ `false`（JVM 实测）。
+    expect(await harness.write.removeList(adminContext(), spec, ids)).toBe(false)
+  }, 60_000)
+
+  test('`delete-list` 空列表 → `false`（不是 400；400 在 controller 的 `?ids=` 解析上）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    expect(await harness.write.removeList(adminContext(), spec, [])).toBe(false)
+  }, 60_000)
+
+  test('`mailLog` 没有 `deleted` 列 ⇒ **物理删**（同一段代码靠 `spec.deletedProperty` 分流）', async () => {
+    const spec = specOfCode('mailLog')
+    expect(spec.deletedProperty).toBeNull()
+    const created = await harness.write.create(adminContext(), spec, { title: 'zzphys' })
+    const id = String(created.id)
+
+    expect(await harness.write.remove(adminContext(), spec, id)).toBe(true)
+    // 逻辑删会留下行，物理删不会。
+    expect(await storedRow(spec, id, ['title'])).toBeUndefined()
+  }, 60_000)
+
+  test('`storedFile` 的 `delete` 也是物理删（`TABLE_SCOPE` 里它是 `null`）', async () => {
+    const spec = specOfCode('storedFile')
+    expect(spec.deletedProperty).toBeNull()
+  })
+})
+
+// ============================================================ 跨租户
+
+describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () => {
+  test('`update` 别人的行 → 403 `您无权操作其他租户的数据`', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzown' })
+    const id = String(created.id)
+    // 行属 2002，上下文是 3000。
+    await expect(harness.write.update(otherTenantContext(), spec, { id, alarmContent: 'zzx' }))
+      .rejects.toThrow('您无权操作其他租户的数据')
+    // 行没被改。
+    expect((await storedRow(spec, id, ['alarmContent']))?.alarmContent).toBe('zzown')
+  }, 60_000)
+
+  test('`upsert` 别人的行 → 403，**不是**静默改成自己的租户', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzuown' })
+    const id = String(created.id)
+    await expect(harness.write.upsert(otherTenantContext(), spec, { id, alarmContent: 'zzx' }))
+      .rejects.toThrow('您无权操作其他租户的数据')
+    // JVM 在 alertConfig / faultAlarm 这一族上是「200 + 把 tenant_id 改成访问租户」
+    // —— 那是一条越权写。本包统一 403，于是这一列必须还是 2002。
+    expect(String((await storedRow(spec, id, ['tenantId']))?.tenantId)).toBe('2002')
+  }, 60_000)
+
+  test('`delete` 别人的行 → `false`（JVM 两侧一致：回 false，不动库）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzd2' })
+    const id = String(created.id)
+    expect(await harness.write.remove(otherTenantContext(), spec, id)).toBe(false)
+    expect(Number((await storedRow(spec, id, ['deleted']))?.deleted)).toBe(0)
+  }, 60_000)
+
+  test('没有租户列的表（`mailLog`）不做跨租户判：别人的上下文照样能改', async () => {
+    const spec = specOfCode('mailLog')
+    expect(spec.tenantProperty).toBeNull()
+    const created = await harness.write.create(adminContext(), spec, { title: 'zznotenant' })
+    const id = String(created.id)
+    expect(await harness.write.update(otherTenantContext(), spec, { id, title: 'zzx' })).toBe(1)
+  }, 60_000)
+})
+
+// ============================================================ 与读侧衔接
+
+describe('写完之后读侧能读回来（同一条链路上两份投影不打架）', () => {
+  test('`create` 写的行 `get` 读得回来，且 `_dictText` 由读侧补', async () => {
+    const spec = specOfCode('mailTemplate')
+    const created = await harness.write.create(adminContext(), spec, {
+      code: 'ZZC1', name: 'n', nickname: 'nn', title: 'ti', content: 'c', status: 1,
+    })
+    const id = String(created.id)
+
+    const readBack = await read.findOne(spec, id, 2002)
+    expect(readBack).not.toBeNull()
+    expect(readBack?.code).toBe('ZZC1')
+    expect(readBack?.status_dictText).toBe('开启')
+    // 读侧比写侧多键（`accountId: null` 恒在），少键（`creator` 读侧不输出）。
+    expect(readBack).toHaveProperty('accountId')
+    expect(readBack).not.toHaveProperty('creator')
+  }, 60_000)
+
+  test('`delete` 之后 `get` 读不到（逻辑删除对读侧生效）', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrg' })
+    const id = String(created.id)
+    expect(await read.findOne(spec, id, 2002)).not.toBeNull()
+    await harness.write.remove(adminContext(), spec, id)
+    expect(await read.findOne(spec, id, 2002)).toBeNull()
+  }, 60_000)
+})

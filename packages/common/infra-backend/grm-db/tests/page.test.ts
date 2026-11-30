@@ -84,10 +84,50 @@ const MIXED: ModelDescriptor = {
     serial: { type: 'bigint', name: 'serial' },
     flag: { type: 'boolean', name: 'flag', nullable: true },
     happenAt: { type: 'varchar', name: 'happen_at', nullable: true },
+    // 逻辑删除列：`notEquals` 的唯一真实用途（`deleted <> 1`）。
+    deleted: { type: 'integer', name: 'deleted', nullable: true },
   },
 }
 
-const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED]
+/**
+ * `containsRaw` 与 `jsonArray` 两条新判据的探针表。
+ *
+ * 与 {@link MIXED} 分开而不是加两列：`MIXED` 的每条断言都在比**整批** id 集合，
+ * 多一列不会多行、但会让「这一条判据错了」与「这一条判据没被调用」混在同一个
+ * 失败的断言里。分开之后这两条判据的对拍是一张只有四行的表。
+ *
+ * `tags` 在 PG 上必须是 `jsonb`（`::jsonb` 才能比较），在 SQLite 上是 `text`
+ * （签名靠 `json_each` 编）—— 正是两种方言各自的真实存储形态。
+ */
+const JSON_PROBE: ModelDescriptor = {
+  name: 'PageJsonProbe',
+  tableName: 'page_json_probe',
+  columns: {
+    id: { type: 'varchar', name: 'id', primary: true },
+    name: { type: 'varchar', name: 'name', nullable: true },
+    tags: { type: 'varchar', name: 'tags', nullable: true },
+    spec: { type: 'varchar', name: 'spec', nullable: true },
+  },
+}
+
+/**
+ * `containsRaw` 的探针表：只为一件事存在 —— `name` **可空**。
+ *
+ * 不用 {@link MIXED} 是因为那张表的 `name` 是 NOT NULL（它照抄的是
+ * `system_post` / `system_runtime_crud` 的形状），而 `containsRaw` 最要紧的一条
+ * 断言是「`%` 命中全部**非空**行，NULL 行不命中」（JVM 实测
+ * `?name=%` 的行数恰好等于 `name is not null` 的行数）。
+ */
+const RAW_PROBE: ModelDescriptor = {
+  name: 'PageRawProbe',
+  tableName: 'page_raw_probe',
+  columns: {
+    id: { type: 'varchar', name: 'id', primary: true },
+    name: { type: 'varchar', name: 'name', nullable: true },
+  },
+}
+
+const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED, JSON_PROBE, RAW_PROBE]
 
 const DDL_PG = `
 drop table if exists page_user_role_probe;
@@ -111,6 +151,21 @@ create table page_mixed_probe (
   serial bigint not null,
   flag boolean,
   happen_at timestamp,
+  deleted integer,
+  primary key (id)
+);
+drop table if exists page_json_probe;
+create table page_json_probe (
+  id varchar(255) not null,
+  name varchar(255),
+  tags jsonb,
+  spec jsonb,
+  primary key (id)
+);
+drop table if exists page_raw_probe;
+create table page_raw_probe (
+  id varchar(255) not null,
+  name varchar(255),
   primary key (id)
 );
 `
@@ -134,6 +189,19 @@ create table page_mixed_probe (
   serial integer not null,
   flag integer,
   happen_at text,
+  deleted integer,
+  primary key (id)
+);
+create table page_json_probe (
+  id text not null,
+  name text,
+  tags text,
+  spec text,
+  primary key (id)
+);
+create table page_raw_probe (
+  id text not null,
+  name text,
   primary key (id)
 );
 `
@@ -310,20 +378,21 @@ async function expectFiltersAndTypes(db: Db): Promise<void> {
   await db.inserts(MIXED.name).values([
     {
       id: 'r1', tenantId: '7', name: 'Pump Station', amount: '1.50',
-      serial: '10', flag: true, happenAt: '2026-01-02 03:04:05',
+      serial: '10', flag: true, happenAt: '2026-01-02 03:04:05', deleted: 0,
     },
     {
       // 大小写与通配符：`contains` 要不分大小写，且 `%` / `_` 要按字面匹配。
       id: 'r2', tenantId: '7', name: 'pump house', amount: '9.50',
-      serial: '100', flag: false, happenAt: '2026-02-03 04:05:06',
+      serial: '100', flag: false, happenAt: '2026-02-03 04:05:06', deleted: 1,
     },
     {
       id: 'r3', tenantId: '7', name: '50%_off', amount: '5.00',
-      serial: '1000', flag: true, happenAt: '2026-03-04 05:06:07',
+      serial: '1000', flag: true, happenAt: '2026-03-04 05:06:07', deleted: 2,
     },
     {
+      // `deleted` 为 NULL：`deleted <> 1` 不命中它（SQL 的三值逻辑），照抄 JVM。
       id: 'r4', tenantId: '9', name: 'Valve', amount: '2.00',
-      serial: '105', flag: false, happenAt: '2026-04-05 06:07:08',
+      serial: '105', flag: false, happenAt: '2026-04-05 06:07:08', deleted: null,
     },
   ])
 
@@ -402,6 +471,158 @@ async function expectFiltersAndTypes(db: Db): Promise<void> {
     limit: 10,
   })
   expect(narrowed.rows.map((row) => row.id)).toEqual(['r3', 'r2'])
+
+  // 8) `notEquals`：逻辑删除的判据是 `deleted <> 1`，**不是** `deleted = 0`。
+  //    实测口径（JVM，9 张带 `deleted` 列的表各插 1 / 2 两行）：`deleted = 2` 的行
+  //    可见、只有 `= 1` 的不可见。写成 `= 0` 会把 r3 一起藏掉。
+  const notDeleted = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'notEquals', property: 'deleted', value: 1 }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  // r4 的 `deleted` 是 NULL，`null <> 1` 是 NULL（不是 true）→ 不命中。
+  expect(notDeleted.rows.map((row) => row.id)).toEqual(['r1', 'r3'])
+  // 与 `equals 1` 互补但**不覆盖全表**：两者的行数加起来是 3，不是 4。
+  const deleted = await db.pages<{ readonly id: string }>(MIXED.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'equals', property: 'deleted', value: 1 }],
+    limit: 10,
+  })
+  expect(deleted.rows.map((row) => row.id)).toEqual(['r2'])
+}
+
+/**
+ * `containsRaw`：`%` / `_` **不转义**（`?name=%` 命中全部非空行）。
+ *
+ * 这条判据与 `contains` 的唯一差别就是「谁来处理通配符」，而那个差别是
+ * **可观测的**：契约驱动的 18 个模型在 JVM 上 `?name=%` 回的是 `name is not null`
+ * 的行数（实测 46 行），`?name=_` 也是 46 行。用 `contains` 只回字面含 `%` 的行。
+ */
+async function expectContainsRaw(db: Db): Promise<void> {
+  await db.inserts(RAW_PROBE.name).values([
+    { id: 'c1', name: 'Pump Station' },
+    { id: 'c2', name: '50%_off' },
+    { id: 'c3', name: null },
+  ])
+
+  // 1) `%` 是通配符：命中两个非空 name（c3 是 NULL，`null ilike '%'` 是 NULL → 不命中）。
+  const all = await db.pages<{ readonly id: string }>(RAW_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'containsRaw', property: 'name', value: '%' }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(all.rows.map((row) => row.id)).toEqual(['c1', 'c2'])
+
+  // 2) `_` 是通配符：任意单字符，所以「整串就是一个 `_` 的模式」只能命中单字符 name。
+  //    这里用 `%%` 对照 —— 与 `%` 结果相同，说明模式是**原样**进 SQL 的。
+  const doublePercent = await db.pages<{ readonly id: string }>(RAW_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'containsRaw', property: 'name', value: '%%' }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(doublePercent.rows.map((row) => row.id)).toEqual(['c1', 'c2'])
+
+  // 3) 反引号转义仍然可用（`escape '\'` 恒写）：`\%` 是**字面**百分号。
+  const literalPercent = await db.pages<{ readonly id: string }>(RAW_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'containsRaw', property: 'name', value: '%\\%%' }],
+    orders: [{ property: 'id', direction: 'asc' }],
+    limit: 10,
+  })
+  expect(literalPercent.rows.map((row) => row.id)).toEqual(['c2'])
+
+  // 4) 大小写不敏感（PG 是 `ilike`、sql.js 的 `like` 对 ASCII 本来就不分）。
+  const upper = await db.pages<{ readonly id: string }>(RAW_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'containsRaw', property: 'name', value: '%PUMP%' }],
+    limit: 10,
+  })
+  expect(upper.rows.map((row) => row.id)).toEqual(['c1'])
+}
+
+/**
+ * `jsonArray`：JSON 数组的**有序等值**，两种方言同一份结果。
+ *
+ * 四行守四件事：正常命中 / 顺序不同不命中 / `1.0` 归一成 `1` / NULL 列不被「空数组」
+ * 那个模式命中。
+ */
+async function expectJsonArray(db: Db): Promise<void> {
+  await db.inserts(JSON_PROBE.name).values([
+    { id: 'j1', name: 'a', tags: '["a","b"]', spec: '{"a":1}' },
+    { id: 'j2', name: 'b', tags: '["b","a"]', spec: '{"b":2}' },
+    { id: 'j3', name: 'c', tags: '[1]', spec: null },
+    { id: 'j4', name: 'd', tags: null, spec: '{}' },
+    { id: 'j5', name: 'e', tags: '[]', spec: '[]' },
+  ])
+
+  // 1) 有序等值：`["a","b"]` 只命中 j1（j2 是反序）。
+  const ab = await db.pages<{ readonly id: string }>(JSON_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'jsonArray', property: 'tags', value: '["a","b"]' }],
+    limit: 10,
+  })
+  expect(ab.rows.map((row) => row.id)).toEqual(['j1'])
+
+  // 2) 数字归一：提交 `[1.0]` 与 `[1]` 命中同一行（`jsonb` 会把 `1.0` 归一成 `1`；
+  //    sql.js 侧的规范签名靠 `CAST(... AS TEXT)` 得到同一个 `1`）。
+  for (const literal of ['[1]', '[1.0]', '[1.00]']) {
+    const hit = await db.pages<{ readonly id: string }>(JSON_PROBE.name).page({
+      properties: ['id'],
+      filters: [{ kind: 'jsonArray', property: 'tags', value: literal }],
+      limit: 10,
+    })
+    expect(hit.rows.map((row) => row.id)).toEqual(['j3'])
+  }
+
+  // 3) 字符串 `"1"` 与数字 `1` **不等**（类型前缀不同）。
+  const stringOne = await db.pages<{ readonly id: string }>(JSON_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'jsonArray', property: 'tags', value: '["1"]' }],
+    limit: 10,
+  })
+  expect(stringOne).toEqual({ rows: [], total: '0' })
+
+  // 4) 空数组命中的是**存了 `[]` 的那一行**，不是 NULL 那一行。
+  const empty = await db.pages<{ readonly id: string }>(JSON_PROBE.name).page({
+    properties: ['id'],
+    filters: [{ kind: 'jsonArray', property: 'tags', value: '[]' }],
+    limit: 10,
+  })
+  expect(empty.rows.map((row) => row.id)).toEqual(['j5'])
+}
+
+/**
+ * `jsonEquals`：**单值** JSON 的等值（对象 / 顶层数组），契约里
+ * `mailLog.params` / `iotRule.triggerWhen` / `iotThingModel.protocolSpec` 那几列。
+ *
+ * 与 `jsonArray` 的差别有两处都能观察：单值不编元素签名（`{"a":1}` 是整体一个值），
+ * 以及**空对象 / 空数组各算一个值**（数组判据里 `[]` 是「一个空数组」，
+ * 而不是「没有元素」）。
+ */
+async function expectJsonEquals(db: Db): Promise<void> {
+  const hit = async (literal: string): Promise<readonly (string | undefined)[]> => {
+    const page = await db.pages<{ readonly id: string }>(JSON_PROBE.name).page({
+      properties: ['id'],
+      filters: [{ kind: 'jsonEquals', property: 'spec', value: literal }],
+      orders: [{ property: 'id', direction: 'asc' }],
+      limit: 10,
+    })
+    return page.rows.map((row) => row.id)
+  }
+
+  // 1) 对象等值。
+  expect(await hit('{"a":1}')).toEqual(['j1'])
+  expect(await hit('{"b":2}')).toEqual(['j2'])
+  // 2) 对象内容不同 → 不命中（这条与 `jsonArray` 的 `bo` 常量签名互为对照）。
+  expect(await hit('{"a":2}')).toEqual([])
+  // 3) 空对象与空数组各算一个值，不是「没有条件」。
+  expect(await hit('{}')).toEqual(['j4'])
+  expect(await hit('[]')).toEqual(['j5'])
+  // 4) NULL 列不被任何判据命中（`col is not null` 那一半）。
+  expect(await hit('null')).toEqual([])
 }
 
 describe('按描述符分页读（PostgreSQL）', () => {
@@ -440,6 +661,18 @@ describe('按描述符分页读（PostgreSQL）', () => {
   test('四种条件形状与六种列类型的投影', async () => {
     await expectFiltersAndTypes(db)
   })
+
+  test('containsRaw 不转义通配符', async () => {
+    await expectContainsRaw(db)
+  })
+
+  test('jsonArray 有序等值', async () => {
+    await expectJsonArray(db)
+  })
+
+  test('jsonEquals 单值等值', async () => {
+    await expectJsonEquals(db)
+  })
 })
 
 describe('按描述符分页读（sql.js）', () => {
@@ -477,5 +710,17 @@ describe('按描述符分页读（sql.js）', () => {
 
   test('四种条件形状与六种列类型的投影', async () => {
     await expectFiltersAndTypes(db)
+  })
+
+  test('containsRaw 不转义通配符', async () => {
+    await expectContainsRaw(db)
+  })
+
+  test('jsonArray 有序等值', async () => {
+    await expectJsonArray(db)
+  })
+
+  test('jsonEquals 单值等值', async () => {
+    await expectJsonEquals(db)
   })
 })

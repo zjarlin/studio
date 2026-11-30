@@ -107,7 +107,7 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
 cd studio/packages/biz/iot-alert && node --test frontend/views/iot/alert/alarm/alarmSocket.test.mjs
 
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁（仓库根）
 node studio/scripts/feature-package-check/cli.mjs

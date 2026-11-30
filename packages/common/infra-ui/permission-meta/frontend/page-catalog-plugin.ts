@@ -14,6 +14,15 @@ const resolvedId = '\0virtual:page-catalog'
 export interface PageCatalogOptions {
   // 宿主页面目录，相对 Vite root；复用包的页面目录由包清单决定（`frontend/views`，历史布局是 `src/views`）。
   hostViews?: readonly string[]
+  /**
+   * 菜单目录的应用标识（`system_menu_metadata.id` 的前缀）。
+   *
+   * 调用方应从**构建期环境变量**传进来（宿主用 `APP_CATALOG_APPLICATION`），
+   * 不要在页面包或插件里推断：标识一旦与后端 `MenuCatalog.application` 不一致，
+   * 同步会把整套菜单当成「另一个应用声明的新菜单」重新种一遍，而两边都不报错。
+   * 省略时回落到 `root/package.json` 的 `name`（历史行为，Studio 自身的夹具靠它）。
+   */
+  application?: string
   // 宿主显式替换同路径的包页面，其他重复组件仍视为装配错误。
   hostOverrides?: readonly string[]
   // 追加的资源贡献者（动作、接口、字典……）；菜单扩展已内置，不要重复添加。
@@ -119,6 +128,11 @@ for (const component of declared) {
   ]
 }
 
-function catalogOptions(options: PageCatalogOptions): { extensions?: readonly CatalogExtension[] } {
-  return options.extensions === undefined ? {} : { extensions: options.extensions }
+function catalogOptions(
+  options: PageCatalogOptions
+): { application?: string; extensions?: readonly CatalogExtension[] } {
+  return {
+    ...(options.application === undefined ? {} : { application: options.application }),
+    ...(options.extensions === undefined ? {} : { extensions: options.extensions })
+  }
 }

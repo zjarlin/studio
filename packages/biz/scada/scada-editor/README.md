@@ -23,7 +23,7 @@
 | `frontend/graphics/RuntimeReadings.vue` `CanvasDataDialog.vue` | 编辑期的运行读数展示与「数据绑定」预览弹窗 |
 | `frontend/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` `useSelectionBar.ts` | 工作区状态、交互事件、运行事件、主题与选择条的组合式函数 |
 | `frontend/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`selection-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
-| `frontend/graphics/composition/` | 组合图元：`render-scene.mjs`（分层渲染副本与诊断）、`CompositionSaveDialog.vue`、`messages.ts`，契约见该目录 README |
+| `frontend/graphics/composition/` | 组合图元：`render-scene.mjs`（分层渲染副本与诊断）、`symbol-code.mjs`（项目图元标识：`custom_` 前缀 + 名称拼音派生，主体上限 73 位、重名加序号、落库只读不可改）、`CompositionSaveDialog.vue`（标识框 `readonly`，只收名称）、`messages.ts`，契约见该目录 README |
 | `frontend/graphics/messages.ts` | 本包中英文词条 |
 | `frontend/graphics/README.md` | 图库/绘图指令/scene API/形状限制的历史说明，与本文件互补 |
 
@@ -50,6 +50,7 @@
 | `@zjarlin/scada-agent` | `peerDependencies` | 画布 AI 挂件（`CanvasAgentTools`） |
 | `@zjarlin/canvas-kernel` | `peerDependencies` | 画布引擎与插件契约 |
 | `@zjarlin/ui-kit` | `peerDependencies` | 面板与卡片组件 |
+| `@zjarlin/ui-foundation` | `peerDependencies` | 标识派生：`value/identifier`（`uniqueIdentifier`）与 `value/name-identifier`（`identifierFromName`，拼音转写，唯一实现处）；`composition/symbol-code.mjs` 用它把组合图元名称转成 `custom_*` 标识 |
 | `leafer-ui` | `peerDependencies`，`2.3.1` | Canvas 渲染、选框、拖拽与变换；版本钉死，宿主 Vite 需 dedupe |
 | `vue` `vue-i18n` `vue-router` `element-plus` | `peerDependencies` | 界面、词条、路由快照与控件 |
 
@@ -68,7 +69,7 @@
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 node --test studio/packages/biz/scada-editor/tests/render-scene.test.mjs
 ```
 
@@ -78,8 +79,8 @@ node --test studio/packages/biz/scada-editor/tests/render-scene.test.mjs
 
 | 内容 | 命令 |
 | --- | --- |
-| 类型检查与全量前端测试 | `cd ui && npm run typecheck && npm test` |
-| 画布 + AI 挂件浏览器验证 | `cd ui && npm run test:canvas-agent:browser`（`scripts/verify-web.mjs`，Playwright 驱动系统 Chrome） |
-| 画布表单状态 | `cd ui && npm run verify:canvas-form-state` |
-| FBD 同画布计算 | `cd ui && npm run verify:fbd` |
-| 数据绑定 | `cd ui && npm run test:data-binding && npm run verify:data-binding` |
+| 类型检查与全量前端测试 | `cd ui && bun run typecheck && bun run test` |
+| 画布 + AI 挂件浏览器验证 | `cd ui && bun run test:canvas-agent:browser`（`scripts/verify-web.mjs`，Playwright 驱动系统 Chrome） |
+| 画布表单状态 | `cd ui && bun run verify:canvas-form-state` |
+| FBD 同画布计算 | `cd ui && bun run verify:fbd` |
+| 数据绑定 | `cd ui && bun run test:data-binding && bun run verify:data-binding` |

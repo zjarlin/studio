@@ -68,9 +68,27 @@
  * 其余一切 → `false`。实测 `TRUE` / `TrUe` / `tRuE` 都按已读筛，`true `（带尾空格）
  * 与 `abc` / `1` / 空串都按未读筛。**与 `/list` 不同源**：六个别名上的
  * `readStatus` 走契约的 `convertToStrictBoolean`，`TRUE` 就是 400。
+ *
+ * ## 接口文档字段（`summary` / `tags`）
+ *
+ * 74 条 operation 每条都声明了 `{ detail: { summary, tags } }`：接口库把
+ * operation 变成卡片时，`summary` 是标题、`tags` 是分栏。不声明时标题回落成
+ * `operationId`（`get_system_user_message_page`），分栏回落成路径前两段
+ * （于是别名与主基址被劈成两栏）。
+ *
+ * 两条约定：
+ *
+ * | 约定 | 为什么 |
+ * | --- | --- |
+ * | 分栏**只有** {@link MESSAGE_DOC_TAG} 一个词 | 四个基址在 UI 上是同一组菜单，切两栏只会让人找两遍 |
+ * | 通用 CRUD 的十二个动作只用 `crudDetailOf`，不在本文件写第二份词表 | 抄错一个字不是编译错误，是某张卡片写成「新建公告」却在用户消息下面 |
+ *
+ * 手写端点（`/tabs` `/unread-count` `/read` …）各有自己的句子：它们做的是件
+ * 不一样的事，套通用词表会得到「查询用户消息」这种既对又没用的标题。
  */
 import { platformError, visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
+  crudDetailOf,
   crudRouteSpecs,
   legacyIdentifier,
   legacyIdentifiers,
@@ -79,6 +97,7 @@ import {
   queryDateTimeRange,
   receiveCrudWriteBody,
   requireLegacyPrincipal,
+  type LegacyCrudMetadata,
   type ParameterConditions,
 } from '@zjarlin/system-api/backend'
 import {
@@ -138,6 +157,22 @@ const CRUD_OPERATIONS = [
 /** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`（那两个 `?:` 就在源码里）。 */
 const DEFAULT_PAGE_NO = 1
 
+/**
+ * 四个基址在接口库里的名字与分栏。
+ *
+ * 四个都归「消息通知」一栏：站内信、公告、通知模板在 UI 上是同一组菜单，
+ * 而 `/system/notify-message` 与 `/system/user-message` 本来就是同一张表的两个入口
+ * （契约 `aliasPaths`）。按前缀把别名劈成单独一栏，只会让人在接口库里找两遍。
+ *
+ * `displayName` 是**显示名**，不是路径末段 —— 拼进标题的是「用户消息」，
+ * 不是 `user-message`。别名与主基址共用同一个 `displayName`：同一批端点、
+ * 同一张表，标题也不该有两个叫法。
+ */
+const MESSAGE_DOC_TAG = '消息通知'
+const USER_MESSAGE_META: LegacyCrudMetadata = { displayName: '用户消息', tag: MESSAGE_DOC_TAG }
+const NOTICE_META: LegacyCrudMetadata = { displayName: '公告', tag: MESSAGE_DOC_TAG }
+const NOTIFY_TEMPLATE_META: LegacyCrudMetadata = { displayName: '通知模板', tag: MESSAGE_DOC_TAG }
+
 // ── /system/user-message（+ /system/notify-message 别名）─────────────────────
 
 /**
@@ -165,11 +200,13 @@ export function userMessageRouteApp(
           update: (context, body) => write.update('userMessage', context, body),
           remove: (id, context) => write.delete('userMessage', id, visitTenantOf(context)),
           removeList: (ids, context) => write.deleteList('userMessage', ids, visitTenantOf(context)),
-        }),
+        }, USER_MESSAGE_META),
         read,
+        USER_MESSAGE_META,
       ),
       read,
       write,
+      USER_MESSAGE_META,
     ),
   )
 }
@@ -190,12 +227,16 @@ export function userMessageRouteApp(
 function userMessageReadEndpoints(
   app: AnyElysia,
   read: MessageReadService,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
+  // `page` / `get` 虽然是**手写**的（契约 `enabledOperations` 里没有 `PAGE` / `GET`），
+  // 但它们的**动作**与通用 CRUD 的那两条是同一件事 —— 所以 `summary` 仍走
+  // `crudDetailOf` 的词表，不在这里手写第二句「分页查询用户消息」。
   return app
     .get('/page', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return read.page(userMessagePageQueryOf(new URL(request.url).searchParams, context))
-    })
+    }, { detail: crudDetailOf(meta, 'PAGE') })
     .get('/get', ({ request, context }) => {
       requireLegacyPrincipal(context)
       const query = new URL(request.url).searchParams
@@ -206,7 +247,7 @@ function userMessageReadEndpoints(
         legacySingleParameter(query, 'type') ?? ALL_MESSAGE_TYPE,
       )
       return read.findMessage(id, currentUserId(context), visitTenantOf(context), types)
-    })
+    }, { detail: crudDetailOf(meta, 'GET') })
     .get('/tabs', ({ context }) => {
       const principal = requireLegacyPrincipal(context)
       return read.findTabs(
@@ -214,19 +255,19 @@ function userMessageReadEndpoints(
         visitTenantOf(context),
         principal.roles.includes(SUPER_ADMIN_ROLE_CODE),
       )
-    })
+    }, { detail: { summary: '查询消息页签', tags: [meta.tag] } })
     .get('/unread-count', ({ request, context }) => {
       requireLegacyPrincipal(context)
       const types = resolveMessageTypes(
         legacySingleParameter(new URL(request.url).searchParams, 'type') ?? ALL_MESSAGE_TYPE,
       )
       return read.countUnread(currentUserId(context), visitTenantOf(context), types)
-    })
+    }, { detail: { summary: '统计未读条数', tags: [meta.tag] } })
     // `get-unread-count` 与 `unread-count` 的唯一差别：`types` 恒 `null`（不看 `?type=`）。
     .get('/get-unread-count', ({ context }) => {
       requireLegacyPrincipal(context)
       return read.countUnread(currentUserId(context), visitTenantOf(context), null)
-    })
+    }, { detail: { summary: '统计未读条数（不限类型）', tags: [meta.tag] } })
     .get('/get-unread-list', ({ request, context }) => {
       requireLegacyPrincipal(context)
       const size = legacyOptionalInt(
@@ -234,7 +275,7 @@ function userMessageReadEndpoints(
         'size',
       )
       return read.findUnreadList(currentUserId(context), visitTenantOf(context), size)
-    })
+    }, { detail: { summary: '查询未读消息', tags: [meta.tag] } })
 }
 
 /** 手写的四条已读命令（`POST /read` `/read-all`、`PUT /update-read` `/update-all-read`）。 */
@@ -242,6 +283,7 @@ function messageCommandEndpoints(
   app: AnyElysia,
   read: MessageReadService,
   write: MessageWriteService,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   return app
     .post('/read', ({ request, context }) => {
@@ -253,7 +295,7 @@ function messageCommandEndpoints(
       )
       const userId = currentUserId(context)
       return write.markRead(id, userId, visitTenantOf(context), types, userId)
-    })
+    }, { detail: { summary: '标记单条已读', tags: [meta.tag] } })
     .post('/read-all', ({ request, context }) => {
       requireLegacyPrincipal(context)
       const types = resolveMessageTypes(
@@ -261,7 +303,7 @@ function messageCommandEndpoints(
       )
       const userId = currentUserId(context)
       return write.markAllRead(userId, visitTenantOf(context), types, userId)
-    })
+    }, { detail: { summary: '全部标记已读', tags: [meta.tag] } })
     .put('/update-read', ({ request, context }) => {
       requireLegacyPrincipal(context)
       // `?ids=1,2` 是 **400**（每个取值各转一个 `Long`，逗号不是分隔符），
@@ -269,7 +311,7 @@ function messageCommandEndpoints(
       const ids = legacyIdentifiers(new URL(request.url).searchParams, 'ids')
       const userId = currentUserId(context)
       return write.markIdsRead(ids, userId, visitTenantOf(context), userId)
-    })
+    }, { detail: { summary: '按编号批量标记已读', tags: [meta.tag] } })
     .put('/update-all-read', async ({ context }) => {
       requireLegacyPrincipal(context)
       const userId = currentUserId(context)
@@ -277,7 +319,7 @@ function messageCommandEndpoints(
       // 与 `POST /read-all` 回行数的差别是实测的，不是笔误。
       await write.markAllRead(userId, visitTenantOf(context), null, userId)
       return true
-    })
+    }, { detail: { summary: '全部标记已读并返回布尔', tags: [meta.tag] } })
 }
 
 /**
@@ -338,7 +380,7 @@ export function noticeRouteApp(
           context,
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
         )
-      }),
+      }, { detail: { summary: '发布公告', tags: [NOTICE_META.tag] } }),
       {
         simpleList: (query, context) =>
           read.findNoticeSimpleList(conditionsOf(query), visitTenantOf(context)),
@@ -353,6 +395,7 @@ export function noticeRouteApp(
         remove: (id, context) => write.delete('notice', id, visitTenantOf(context)),
         removeList: (ids, context) => write.deleteList('notice', ids, visitTenantOf(context)),
       },
+      NOTICE_META,
     ),
   )
 }
@@ -374,7 +417,7 @@ export function notifyTemplateRouteApp(
           context,
           receiveJsonBody(rawBody, request.headers.get('content-type')),
         )
-      }),
+      }, { detail: { summary: '发送通知', tags: [NOTIFY_TEMPLATE_META.tag] } }),
       {
         simpleList: (query, context) =>
           read.findTemplateSimpleList(conditionsOf(query), visitTenantOf(context)),
@@ -389,6 +432,7 @@ export function notifyTemplateRouteApp(
         remove: (id, context) => write.delete('notifyTemplate', id, visitTenantOf(context)),
         removeList: (ids, context) => write.deleteList('notifyTemplate', ids, visitTenantOf(context)),
       },
+      NOTIFY_TEMPLATE_META,
     ),
   )
 }
@@ -428,9 +472,20 @@ interface CrudHandlers {
  * `page` / `get` 只有给了 `handlers.page` / `handlers.get` 才注册 —— `user-message`
  * 那两个由 {@link userMessageReadEndpoints} 装（契约里根本没有 `PAGE` / `GET`），
  * 在这里再注册一条会让 Elysia 得到同一 `(方法, 路径)` 的两条路由。
+ *
+ * ## `meta` 只经 `crudDetailOf` 变成 `summary` + `tags`
+ *
+ * 十四个端点的**动作**在四个基址上完全一样（新建 / 分页查询 / 六个别名…），变的只有
+ * 对象。让这个辅助函数自己给每个调用点写一句话，等于把同一份动作词表抄四遍 ——
+ * 而抄错一个字不是编译错误，是接口库里某张卡片写成「新建公告」却在用户消息下面。
+ * 所以动作词表只有一份（`system-api` 的 {@link crudDetailOf}），这里只穿针。
  */
-function crudEndpoints(app: AnyElysia, handlers: CrudHandlers): AnyElysia {
-  let configured = installSimpleListAliases(app, handlers.simpleList)
+function crudEndpoints(
+  app: AnyElysia,
+  handlers: CrudHandlers,
+  meta: LegacyCrudMetadata,
+): AnyElysia {
+  let configured = installSimpleListAliases(app, handlers.simpleList, meta)
   if (handlers.page !== undefined && handlers.get !== undefined) {
     const page = handlers.page
     const get = handlers.get
@@ -444,14 +499,14 @@ function crudEndpoints(app: AnyElysia, handlers: CrudHandlers): AnyElysia {
         const pageNo = pageNumberOf(query)
         const pageSize = pageSizeOf(query)
         return page(pageNo, pageSize, query, context)
-      })
+      }, { detail: crudDetailOf(meta, 'PAGE') })
       .get('/get', ({ request, context }) => {
         requireLegacyPrincipal(context)
         return get(
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
           context,
         )
-      })
+      }, { detail: crudDetailOf(meta, 'GET') })
   }
   return configured
     // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
@@ -460,35 +515,35 @@ function crudEndpoints(app: AnyElysia, handlers: CrudHandlers): AnyElysia {
     .post('/list-by-condition', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return handlers.listByCondition(receiveTextBody(rawBody), context)
-    })
+    }, { detail: crudDetailOf(meta, 'LIST_BY_CONDITION') })
     // 五条写先鉴权、再读体：无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400，
     // 否则错误文案会泄露「这个端点存在」。
     .post('/create', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return handlers.create(context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return handlers.upsert(context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return handlers.update(context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return handlers.remove(
         legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
         context,
       )
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return handlers.removeList(
         legacyIdentifiers(new URL(request.url).searchParams, 'ids'),
         context,
       )
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE_LIST') })
 }
 
 /**
@@ -501,13 +556,14 @@ function crudEndpoints(app: AnyElysia, handlers: CrudHandlers): AnyElysia {
 function installSimpleListAliases(
   app: AnyElysia,
   simpleList: (query: URLSearchParams, context: HttpContext) => Promise<unknown>,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   let configured = app
   for (const alias of SIMPLE_LIST_ALIASES) {
     configured = configured.get(alias, ({ request, context }) => {
       requireLegacyPrincipal(context)
       return simpleList(new URL(request.url).searchParams, context)
-    })
+    }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
   return configured
 }
@@ -571,7 +627,13 @@ function visitTenantOf(context: HttpContext): string | null {
  * `excel` 一个都不传：三模型契约的 `excel` 都是 `null`，所以
  * `export-excel` / `get-import-template` / `import` 在 JVM 上是 **404**，
  * 既不能注册、也不能进 `reserved`（那会变成 `405|-`）。
+ *
+ * `metadata` 传的是 `userMessage` 那一份：这张表**只**以 `USER_MESSAGE_ROUTE_KEY`
+ * 为基址（注释里的「三个模型」指三种表的**读投影**都走同一批 Service，而端点账
+ * 只记 `/system/user-message` 这一份 —— 别名、公告、模板由各自工厂从 `app.routes`
+ * 反查）。传别的那份会让端点账与接口文档对同一个基址读到两个名字。
  */
 export const MESSAGE_CRUD_ROUTES = crudRouteSpecs(USER_MESSAGE_ROUTE_KEY, {
   operations: CRUD_OPERATIONS,
+  metadata: USER_MESSAGE_META,
 })

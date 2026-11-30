@@ -14,6 +14,7 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 | --- | --- |
 | `frontend/api/http.ts` | **唯一注入点**：`configureCanvasModule({ request, identity, identityRevision, apiBase })`、`canvasRequest()`、`canvasApiBase()` |
 | `frontend/api/scadaApi.ts` | 租户资产端点：`/iot/scada-asset/{resource,delete-resource,restore-resource,archived,changes,symbols,...}` |
+| `frontend/api/http.ts` 的 `fetchOpenApiDocument()` | 后端实时 OpenAPI 文档（走 `HOST_NETWORK_FETCH` 物理跳，**不走** `canvasRequest()`） |
 | `frontend/host/identity.ts` | 登录身份（租户/用户/令牌）与登录版本号 `canvasIdentityRevision()`，宿主切换租户后重建会话 |
 | `frontend/host/request.ts` | 包内统一的 `import request from '@scada-host/host/request.ts'` 门面，转给注入的客户端 |
 | `frontend/host/i18n.ts` | `useI18n()`：所有文案走宿主的 vue-i18n 全局实例，包内不自带第二套 locale |
@@ -39,7 +40,7 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 | `@zjarlin/canvas-kernel` | `peerDependencies` | HTML 接口桥的字节上限等常量 |
 | `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产的取数与变量校验规则只在这里有一份 |
 | `vue` `vue-i18n` `vue-router` | `peerDependencies` | `Ref`、词条、路由快照 |
-| `typescript` | `peerDependencies: >=6.0.3 <6.1.0` | 接口逻辑编译所用编译器版本，与仓库红线一致 |
+| `typescript` | `peerDependencies: 6.0.3`（精确版本） | 接口逻辑编译所用编译器 API 版本；精确钉住才与 `bunfig.toml` 的 `exact = true` 及根 `bun.lock` 一致，写范围会让清单与实际解析悄悄分叉 |
 
 方向：**只能依赖 `scada-kernel` 与公共包，不能依赖任何 `@scada-*` 功能包**。当前 `scada-host` 源码里只有
 `@scada-kernel` 一个组态别名（9 处），没有 `@scada-editor` / `@scada-runtime` 之类的反向引用。
@@ -63,17 +64,35 @@ Electron/Tauri 桌面端上跑起来」，所以必须比 `scada-kernel` 更靠�
 
 管理端 `apiBase` 之后拼接；默认 `/admin-api`，由宿主传入。
 
+## 后端 OpenAPI 文档的读取口
+
+`fetchOpenApiDocument()` 是接口库「同步后端 OpenAPI」的唯一读取口。它走
+`HOST_NETWORK_FETCH`（「(url, init) → Response」的物理那一跳，配置中心读运行期配置用的也是它），
+**不能**换成 `canvasRequest().get(OPENAPI_DOCS_PATH)`：
+
+| 通道 | 例子 | 能不能读文档 |
+| --- | --- | --- |
+| 策略层（`canvasRequest()` → `@zjarlin/http`） | `canvasRequest().get({ url })` | **不能**：要求 `{code,data,msg}`，裸文档会抛 `API 响应缺少业务状态码 code。` |
+| 物理跳（`HOST_NETWORK_FETCH`） | `fetchOpenApiDocument()` | 能：返回裸 JSON，不拆信封 |
+
+不放宽策略层（给 `transport.mjs` 加「没有 code 就原样返回」）也是刻意的：那条判据正是
+「端点没部署 / 要登录」与「拿到数据」的分界，而 `{"code":401,...}` 也是 HTTP 200。
+回归证据：`tests/openapi-docs.test.mjs`（5 条）。
+
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 # 纯函数测试
 node --test studio/packages/biz/scada-host/tests/screen-content.test.mjs
+# 文档读取口的形状（含「裸文档交给策略层会抛缺 code」的回归证据）
+node --test studio/packages/biz/scada-host/tests/openapi-docs.test.mjs
 
 # 需要 vue-router 的用例走宿主别名钩子（直跑会报 Cannot find package 'vue-router'）
 cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-host/tests/**/*.test.mjs'
 ```
 
-2026-11-21 本地实测：`screen-content.test.mjs` = `# tests 12 / pass 12 / fail 0`；
-整个包 2 个文件合计 `# tests 17 / pass 17 / fail 0`（含 `host/source-route.test.mjs`）。
-类型检查与生产打包在 182 TeamCity 执行 `cd ui && npm run typecheck && npm run build`。
+2026-11-28 本地实测：`openapi-docs.test.mjs` = `# tests 5 / pass 5 / fail 0`；
+整个包（`node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-host/tests/**/*.test.mjs'`）
+= `# tests 22 / pass 22 / fail 0`。
+类型检查与生产打包在 182 TeamCity 执行 `cd ui && bun run typecheck && bun run build`。

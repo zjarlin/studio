@@ -31,7 +31,7 @@ import type { DbConnection } from '@zjarlin/grm-db/backend'
  * DDL 来自迁移链，本文件不建表：PG 是
  * `impl-cache-ktor/.../V20260730_162500__platform_pg_runtime.sql`，SQLite 是
  * `…/migration-sqlite/V20260926_100100__platform_cache.sql`。两者都在
- * `backend-ts/src/migrations/bundle.ts` 里（各 1 条）。
+ * `backend-ts/generated/migrations.bundle.ts` 里（各 1 条）。
  *
  * ## 过期时间为什么用**库的时钟**而不是 JS 的时间戳
  *

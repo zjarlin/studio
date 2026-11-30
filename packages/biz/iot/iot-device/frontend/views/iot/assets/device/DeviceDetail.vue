@@ -282,13 +282,13 @@ defineExpose({ open })
   font-size: 13px;
 }
 
-/* 页签栏固定在顶部：Element Plus 的 .el-tabs--top 用 column-reverse（DOM 里内容在前、页签头在后），
-   宿主 scoped 规则特异性更高，必须与它同向；写成 column 会把页签头排到内容下方（2026-11-01 实测回归）。 */
+/* 页签头的位置归 Element Plus 管：.el-tabs--top 自己决定方向（2.10.7 起是 column + order:-1，
+   更早是 column-reverse），DOM 顺序也由它的 swapChildren 调整。这里只分配高度，
+   **不要再写 flex-direction** —— 沿用旧版写法 column-reverse 会在 2.14 上把页签头翻到底部
+   （2026-11-28 实测：页签头 top=830、内容 top=58，正是「页签跑到页面最下面」）。 */
 .detail-workspace__tabs {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column-reverse;
 }
 .detail-workspace__pane-scroll {
   flex: 1 1 auto;

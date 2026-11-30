@@ -18,10 +18,16 @@
  * 不生效」，而清理失败的原因通常是**权限或表结构**，恰恰是最该被日志喊出来的。
  * 所以这里直接抛，由循环记一条 error 再等下一轮 —— 与 Kotlin `Starter` 的分工一致。
  */
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
+import type { Db } from '@zjarlin/grm-db/backend'
 
-/** 清理只用到 `dialect` + `query`；收窄避免把整个连接面递给 worker 侧。 */
-export interface RetentionDb extends Pick<LegacyDbConnection, 'dialect' | 'query'> {}
+/**
+ * 清理只用到 `dialect()` + `query()`；收窄避免把整个连接面递给 worker 侧。
+ *
+ * 两项都来自 `grm-db` 的 `Db` 本体（不再经 `ts-grm-ext` 的垫片）：`dialect` 在
+ * `Db` 上是**方法**而不是属性（惰性建池，见 `grm-db/backend/index.ts` 的注释），
+ * 所以下面的判据都写成 `db.dialect()`。
+ */
+export interface RetentionDb extends Pick<Db, 'dialect' | 'query'> {}
 
 /** Kotlin `IotRuntimeConfigSpi` 的两个缺省值。 */
 export const DEFAULT_RETENTION_DAYS = 180
@@ -33,9 +39,9 @@ const PRUNE_BATCH = 1_000
 /**
  * 一条按方言执行的语句。
  *
- * 占位符统一写成 `?`，PG 上转 `$n`：`ts-grm-ext` 的 `query()` 是**直通**连接资源的，
- * 不做替换（`telemetry-store` 里那句「platform-db 的 QueryRunner 在 PG 下不替换
- * `?`」是同一件事的实测结论）。写死 `?` 在 SQLite 上看着能跑，到 PG 上就是
+ * 占位符统一写成 `?`，PG 上转 `$n`：`Db.query()` 是**直通**连接资源的，
+ * 不做替换（`operation-execution-service` 里那句「platform-db 的 QueryRunner 在 PG 下
+ * 不替换 `?`」是同一件事的实测结论）。写死 `?` 在 SQLite 上看着能跑，到 PG 上就是
  * `syntax error at or near "?"` —— 而保留期清理只在真实部署里跑，用例若也只用
  * sqlite 就永远看不见。
  */
@@ -45,12 +51,12 @@ async function run(
   params: readonly unknown[] = [],
 ): Promise<{ readonly rows: readonly Record<string, unknown>[]; readonly affected: number }> {
   let text = statement
-  if (db.dialect !== "sqlite") {
+  if (db.dialect() !== 'sqlite') {
     let index = 0
     text = statement.replace(/\?/g, () => `$${++index}`)
   }
   const result = await db.query<Record<string, unknown>>(text, params)
-  return { rows: result.rows, affected: result.affected }
+  return { rows: result.rows, affected: result.rowCount }
 }
 
 /** PG 分区名的严格格式：`iot_aggregate_telemetry_{YYYYMM}`。 */
@@ -88,7 +94,7 @@ export async function pruneAggregates(
     throw new Error(`保留天数须在 1 到 3650 之间：${retentionDays}`)
   }
   const cutoff = now - retentionDays * 24 * 60 * 60 * 1000
-  return db.dialect === 'sqlite' ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
+  return db.dialect() === 'sqlite' ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
 }
 
 /**

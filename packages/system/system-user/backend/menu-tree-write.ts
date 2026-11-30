@@ -111,6 +111,7 @@ import {
   legacyBodyLong,
   legacyBodyText,
 } from '@zjarlin/system-api/backend'
+import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -390,9 +391,3 @@ function requireNode(rows: readonly MenuHierarchyRow[], id: string): MenuHierarc
  * `yyyy-MM-dd HH:mm:ss` 文本，JVM 用 `LocalDateTime.now()` 写本地时间；
  * 带毫秒或 `T` 分隔符会「存进去但读出来不同」，排查时很难看出。
  */
-function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

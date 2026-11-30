@@ -78,8 +78,8 @@ node --check studio/packages/biz/scada-widgets/frontend/plugins/indicator-widget
 node --test studio/packages/biz/scada-widgets/tests/indicator-widgets.test.mjs
 node --test studio/packages/biz/scada-widgets/tests/widget-contract.test.mjs
 # 在 ui/ 下等价入口
-npm run test:indicator-widgets:model
-npm run test:widget-contract:model
+bun run test:indicator-widgets:model
+bun run test:widget-contract:model
 ```
 
 用例覆盖：默认模板与静态预览一致、实例配置隔离、注册归一化与 JSON 重载、26 个图元 SVG 使用真实尺寸、
@@ -105,9 +105,9 @@ npm run test:widget-contract:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认出现「指示灯」分类与 26 个图元；拖入三色塔灯、双色灯、信号强度、

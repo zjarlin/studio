@@ -137,8 +137,14 @@ function save() {
         @update:model-value="emit('update:modelValue', $event)">
         <ElForm label-position="top" :disabled="disabled || saving" class="symbol-editor-dialog__meta">
             <ElFormItem label="标识">
-                <!-- 标识由共享图库自动分配并保持唯一，新建与编辑都不接受手输。 -->
-                <ElInput v-model="form.code" disabled maxlength="80" />
+                <!--
+                  标识由「名称」派生（中文转拼音 + `custom_` 前缀），新建与编辑都不接受手输：
+                  它是画面节点 `node.symbol`、复合图元依赖快照按值引用的键，落库后服务端
+                  也会以「资产标识与类型不可修改」拒改。用 `readonly` 而不是 `disabled`：
+                  前者仍可聚焦、可选择复制（作者常要把标识粘到脚本里），只是改不了。
+                -->
+                <ElInput :model-value="form.code" readonly maxlength="80"
+                    placeholder="填写名称后自动转拼音生成，保存后不可修改" />
             </ElFormItem>
             <ElFormItem label="名称">
                 <ElInput v-model="form.name" maxlength="80" />

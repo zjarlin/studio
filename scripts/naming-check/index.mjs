@@ -4,7 +4,7 @@
 // 这两条以前只写在 `vue-component-convention.md` 里，靠评审记。结果是同一份代码里
 // `components/DictTag/`（Pascal 目录）与 `components/ai-agent-chat/`（kebab 目录）并存，
 // 看 import 的人无法判断哪一种是「对的」；包名一旦写进 `package.json` 的 name，
-// 它还会成为 `exports` 子路径、`pnpm --filter` 参数和邮件里的常量，改一次要全仓搜。
+// 它还会成为 `exports` 子路径、`bun run --cwd` 参数和邮件里的常量，改一次要全仓搜。
 //
 // 判据全部可机械检查：
 //
@@ -24,8 +24,26 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { studioRel } from '../lib/packages.mjs'
 
-/** 扫描根：仓内所有可能放包与组件的目录。 */
+/**
+ * 扫描根：仓内所有可能放包与组件的目录（相对**当前检出形态**的仓库根）。
+ *
+ * 用 `scanRoots(appRoot)` 而不是常量表：studio 单独检出时 `packages/` 就在根上，
+ * 没有 `studio/` 这一层；常量表写死 `studio/packages` 会让那条 CI 直接报
+ * 「不是应用仓库根」——看起来像仓库缺目录，实际只是形状不同。
+ */
+export function scanRoots(appRoot) {
+  return [
+    studioRel(appRoot, 'packages'),
+    'ui/src',
+    'ui/scripts',
+    'backend-ts/src',
+    'backend-ts/scripts'
+  ]
+}
+
+/** 宿主检出形态的扫描根（兼容旧引用；门禁内部一律用 `scanRoots(appRoot)`）。 */
 export const SCAN_ROOTS = ['studio/packages', 'ui/src', 'ui/scripts', 'backend-ts/src', 'backend-ts/scripts']
 
 /** kebab：小写字母/数字，单词之间一个连字符。 */
@@ -75,7 +93,7 @@ export function checkNaming(appRoot) {
   const problems = []
   const stats = { packages: 0, componentDirs: 0, componentFiles: 0, identifierDirs: 0 }
 
-  for (const root of SCAN_ROOTS) {
+  for (const root of scanRoots(appRoot)) {
     const base = join(appRoot, root)
     if (!isDir(base)) continue
     for (const file of walk(base)) {

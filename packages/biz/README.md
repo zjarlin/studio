@@ -199,7 +199,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 | 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/frontend`；存在前缀重叠时长别名排前面（当前 IoT 页面别名统一使用 `@iot-*`，产品与设备为 `@iot-device`） |
 | 3 | `ui/tsconfig.json` 的 `paths` | 与 alias 同步一份（Vite 的 alias 对 `vue-tsc` 不可见） |
 
-改完在 `ui/` 跑一次 `npm i`，`node_modules/@zjarlin/<feature>-ui` 应成为指向 studio 的软链。
+改完在 `ui/` 跑一次 `bun install`，`node_modules/@zjarlin/<feature>-ui` 应成为指向 studio 的软链。
 
 后端还有两步（不是前端能自动兜住的）：
 

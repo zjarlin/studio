@@ -45,7 +45,7 @@ import { CropperAvatar } from '@ui-kit/components/cropper'
 截图由 `cd ui && node scripts/component-shots/shoot.mjs ui-cropper ui-cropper-modal` 生成
 （头像态 / 真点开弹窗的圆形裁剪态：裁剪框、8 个工具栏按钮、四个尺寸档的实时预览）。
 
-`cropperjs` 由本包的 `node_modules` 解析（pnpm 装到 studio 的 store 里），不经过宿主 `ui/`。
+`cropperjs` 由本包的 `node_modules` 解析：hoisted 布局下它在**仓库根** `node_modules`（见 `studio/scripts/lib/packages.mjs`），不经过宿主 `ui/`。
 截图时发现工具栏整排渲染成蓝方块 —— 图标名用了 `ant-design:*` 与 `vaadin:*`，而截图夹具只带了
 `ep` / `radix-icons`。现在夹具补齐这两个集合，且 runner 会在渲染后校验「请求了但画不出的图标」，
 缺集合直接判失败，不会再交出一张看不出图标的图。

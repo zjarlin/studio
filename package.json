@@ -2,19 +2,26 @@
   "name": "code-studio-workspace",
   "private": true,
   "version": "0.1.0",
-  "packageManager": "pnpm@10.33.2",
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "packages/*/*",
+    "packages/*/*/*"
+  ],
   "engines": {
+    "bun": ">=1.4.2",
     "node": ">=22"
   },
   "scripts": {
-    "check": "pnpm run test && pnpm run typecheck",
-    "test": "pnpm run test:tree-kit && pnpm run test:i18n && pnpm run test:ui-foundation && pnpm run test:ui-kit && pnpm run test:layout && pnpm run test:finder && pnpm run test:config-center && pnpm run test:login-ui && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols && pnpm run test:system-user && pnpm run test:component-docs && pnpm run test:naming && pnpm run test:cohesion",
+    "preinstall": "node scripts/assert-package-manager.mjs && node scripts/assert-standalone-install.mjs",
+    "assert:package-manager": "node scripts/assert-package-manager.mjs",
+    "check": "bun run test && bun run typecheck",
+    "test": "bun run test:tree-kit && bun run test:date-kit && bun run test:scalar-kit && bun run test:i18n && bun run test:ui-foundation && bun run test:ui-kit && bun run test:layout && bun run test:finder && bun run test:config-center && bun run test:login-ui && bun run test:openapi-workbench && bun run test:permission-meta && bun run test:feature-package && bun run test:page-symbols && bun run test:system-user && bun run test:component-docs && bun run test:naming && bun run test:cohesion && bun run test:package-manager",
     "test:config-center": "node --test 'packages/common/infra/config-center/tests/**/*.test.mjs'",
     "test:login-ui": "node --test 'packages/biz/login-ui/tests/**/*.test.mjs'",
     "test:layout": "node --test 'packages/common/infra-ui/layout/tests/**/*.test.mjs'",
-    "test:openapi-workbench": "pnpm --dir packages/common/infra-backend/openapi-workbench test",
-    "typecheck": "pnpm --dir packages/common/infra-backend/openapi-workbench typecheck && pnpm --dir packages/common/infra-ui/permission-meta typecheck",
-    "test:permission-meta": "pnpm --dir packages/common/infra-ui/permission-meta test",
+    "test:openapi-workbench": "bun run --cwd packages/common/infra-backend/openapi-workbench test",
+    "typecheck": "bun run --cwd packages/common/infra-backend/openapi-workbench typecheck && bun run --cwd packages/common/infra-ui/permission-meta typecheck",
+    "test:permission-meta": "bun run --cwd packages/common/infra-ui/permission-meta test",
     "test:feature-package": "node --test scripts/feature-package-check/tests/index.test.mjs && node --test scripts/feature-package-check/tests/boundaries.test.mjs && node --test scripts/feature-package-check/tests/host-scripts.test.mjs",
     "test:frontend-architecture": "node --test scripts/frontend-architecture-check/tests/index.test.mjs",
     "check:frontend-architecture": "node scripts/frontend-architecture-check/cli.mjs",
@@ -26,8 +33,17 @@
     "test:finder": "node --test 'packages/common/components/finder/tests/**/*.test.mjs'",
     "test:component-docs": "node --test scripts/component-docs/tests/index.test.mjs && node scripts/component-docs/index.mjs",
     "test:tree-kit": "node --test 'packages/common/infra/tree-kit/tests/**/*.test.mjs'",
-    "test:i18n": "pnpm --dir packages/common/infra-ui/i18n test",
+    "test:date-kit": "node --test 'packages/common/infra/date-kit/tests/**/*.test.mjs'",
+    "test:scalar-kit": "node --test 'packages/common/infra/scalar-kit/tests/**/*.test.mjs'",
+    "test:i18n": "bun run --cwd packages/common/infra-ui/i18n test",
     "test:naming": "node --test scripts/naming-check/tests/index.test.mjs && node scripts/naming-check/cli.mjs",
-    "test:cohesion": "node --test scripts/cohesion-check/tests/index.test.mjs && node scripts/cohesion-check/index.mjs"
+    "test:cohesion": "node --test scripts/cohesion-check/tests/index.test.mjs && node scripts/cohesion-check/index.mjs",
+    "test:package-manager": "node --test scripts/tests/package-manager.test.mjs"
+  },
+  "devDependencies": {
+    "@typescript/native": "npm:typescript@7.0.2",
+    "pinyin-pro": "3.29.4",
+    "semver": "7.8.6",
+    "typescript": "6.0.3"
   }
 }

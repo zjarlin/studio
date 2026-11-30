@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { packagePath, packageVersion } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const load = (name) => import(pathToFileURL(path.join(root, name)))
 const { compileSourcePackageWithNpm } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-source-package/index.mjs')
 const { symbolContentFromHtml } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.mjs')
@@ -20,8 +21,8 @@ if (process.env.PAGE_SYMBOL_NEGATIVE === 'interaction') {
   adapter.content = adapter.content.replace('@zoom-in="scale += 0.25"', '@zoom-in="scale += 0"')
 }
 fs.mkdirSync(output, { recursive: true })
-if (pagination) { sourcePackage.npmDependencies = { 'element-plus': JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules/element-plus/package.json'), 'utf8')).version } }
-const compiled = await compileSourcePackageWithNpm(sourcePackage, { typescript: require('typescript'), vueRuntime: fs.readFileSync(path.join(root, 'ui/node_modules/vue/dist/vue.runtime.global.prod.js'), 'utf8') })
+if (pagination) { sourcePackage.npmDependencies = { 'element-plus': packageVersion(root, 'element-plus') } }
+const compiled = await compileSourcePackageWithNpm(sourcePackage, { typescript: require('typescript'), vueRuntime: fs.readFileSync(packagePath(root, 'vue', 'dist/vue.runtime.global.prod.js'), 'utf8') })
 const code = pagination ? 'custom_existing_pagination' : 'custom_existing_canvas_navigation'
 const name = pagination ? '分页控件' : '画布导航控件'
 const content = symbolContentFromHtml({ category: '源码界面', width: pagination ? 1024 : 480, height: 240, parameters: pagination ? [{ name: 'total', type: 'number', value: 200 }] : [], source: compiled.html, sourcePackage })

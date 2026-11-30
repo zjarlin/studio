@@ -51,7 +51,11 @@ const MOBILE_QUERY = '(max-width: 767px)'
  */
 export function useShellLayout() {
   const mobileMenuOpen = ref(false)
-  const isMobile = ref(false)
+  // 首帧就给出真实视口：等到 onMounted 再改会让桌面偏好（顶部 / 双栏）
+  // 在手机上闪一下再退回侧栏。SSR / 单测没有 window 时按桌面处理。
+  const isMobile = ref(
+    typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
+  )
   const fullscreen = ref(false)
   // 移动端侧栏是覆盖层抽屉，不能沿用桌面折叠：折叠 = 无侧栏，抽屉 = 有侧栏。
   const collapsed = computed(() => settings.collapsed && !isMobile.value)

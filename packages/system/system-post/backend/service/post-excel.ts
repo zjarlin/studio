@@ -3,7 +3,7 @@
  *
  * ## 为什么这个包只有三个方法
  *
- * 全部**通用**判据（表头合并、必填表头、字典归一、类型强转、容器编码）都在
+ * 全部**通用**判据（模板列取 `importColumns`、必填表头、字典归一、类型强转、容器编码）都在
  * `@zjarlin/system-api/backend` 的 `excel/` 里 —— 那是平台能力，服务任何低代码模型。
  * 本文件只做三件「岗位特有」的事：
  *
@@ -80,7 +80,7 @@ export class PostExcelService {
     this.contracts = new LowcodeContractResolver(grmContractSource(db))
   }
 
-  /** `GET /system/post/get-import-template`：五列模板（`importColumns ∪ exportColumns`）。 */
+  /** `GET /system/post/get-import-template`：五列模板（**只有** `importColumns`，见 `planOf()`）。 */
   async importTemplate(): Promise<ExcelFile> {
     const { spec, plan } = await this.plan()
     return importTemplate(spec, plan)

@@ -61,8 +61,8 @@ node packages/common/components/canvas-kernel/skills/symbol-plugin-authoring/scr
 从父仓 `ui` 执行前端编译：
 
 ```bash
-corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
-NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode development
+bun x vue-tsc --noEmit -p tsconfig.canvas-kernel.json
+NODE_OPTIONS=--max-old-space-size=8192 bun x vite build --mode development
 ```
 
 定向类型配置覆盖内核、图形消费者与宿主插件清单，不载入全局组件注册声明；全应用类型检查仍是独立验收项。纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。图元模板（`frontend/template/`）与其余纯函数一样禁止引入 DOM/Leafer/`eval`，只为 catalog 生成 `parts`。
@@ -104,4 +104,4 @@ npm 包并非全部兼容，但拒绝的理由只能是「离线内联的编译�
 
 源码原生绘制的待验收实现位于 `source-drawable-runtime.mjs` 与 `source-drawable.ts`：opaque iframe 内部进行原生 drawElementImage，再传递 ImageBitmap 给父 canvas；父层沿用现有 frame 的 CSS 几何。不能直接把 opaque iframe 包进父 drawable 容器并宣称其内部已绘制。必须校验窗口来源、文档代数与像素预算，所有位图在合成或丢弃后关闭；不支持、超时、Teleport 等不兼容情况回退原 DOM 实例并暴露原因。默认事件驱动，持续动画由显式 continuous 配置开启。此段描述接线约束，**不代表产品路径已通过验收**，证据以 code-in-database 活动规格为准。
 
-验证在消费仓库 `ui/` 的构建机环境运行：`npm run test:html-in-canvas:types`；`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。需要 headed Chromium，不用 headless 结果代替。详细 API、生命周期、回退原因和平台限制见 [完成切片](../../../docs/finished/html-in-canvas-component-layer/README.md)。
+验证在消费仓库 `ui/` 的构建机环境运行：`bun run test:html-in-canvas:types`；`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run test:html-in-canvas:browser`。需要 headed Chromium，不用 headless 结果代替。详细 API、生命周期、回退原因和平台限制见 [完成切片](../../../docs/finished/html-in-canvas-component-layer/README.md)。

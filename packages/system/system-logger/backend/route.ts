@@ -54,8 +54,10 @@
  */
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
+  crudDetailOf,
   crudRouteSpecs,
   convertToInt32,
+  excelDetailOf,
   excelExportConditionsOf,
   excelFileResponse,
   excelUploadOf,
@@ -66,6 +68,7 @@ import {
   receiveCrudWriteBody,
   requireLegacyPrincipal,
   withExcelValidation,
+  type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import {
@@ -91,6 +94,18 @@ export const API_ERROR_LOG_ROUTE_KEY = '/infra/api-error-log'
 const SIMPLE_LIST_ALIASES: readonly string[] = [
   '/simple-list', '/list', '/list-all', '/list-by-condition', '/list-simple', '/list-all-simple',
 ]
+
+/**
+ * 四张表在接口库里的名字与分栏。
+ *
+ * 四张都归「日志」一栏（它们在上同一个页面、「系统日志」菜单下四张 tab），
+ * 而不是按前缀分成「系统日志」与「基础设施日志」两块 —— 用户在页面上看到的是
+ * 同一张表切 tab，在接口库里被劈开只会让人找两遍。
+ */
+const OPERATE_LOG_META: LegacyCrudMetadata = { displayName: '操作日志', tag: '日志' }
+const LOGIN_LOG_META: LegacyCrudMetadata = { displayName: '登录日志', tag: '日志' }
+const API_ACCESS_LOG_META: LegacyCrudMetadata = { displayName: 'API 访问日志', tag: '日志' }
+const API_ERROR_LOG_META: LegacyCrudMetadata = { displayName: 'API 错误日志', tag: '日志' }
 
 /** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`。 */
 const DEFAULT_PAGE_NO = 1
@@ -118,6 +133,7 @@ export function operateLogRouteApp(
   return defineRouteApp<HttpContext>(OPERATE_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'operateLog',
+      OPERATE_LOG_META,
       writeEndpoints(
         simpleListEndpoints(
           app
@@ -130,7 +146,7 @@ export function operateLogRouteApp(
                 conditionsOf(query),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: { summary: '分页查询操作日志（含操作人信息）', tags: [OPERATE_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
               requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
@@ -139,7 +155,7 @@ export function operateLogRouteApp(
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('operateLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-            })
+            }, { detail: crudDetailOf(OPERATE_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
               requireLegacyPrincipal(context)
               return read.findOne(
@@ -147,16 +163,18 @@ export function operateLogRouteApp(
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: crudDetailOf(OPERATE_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
               requireLegacyPrincipal(context)
               return read.findListByCondition('operateLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-            }),
+            }, { detail: crudDetailOf(OPERATE_LOG_META, 'LIST_BY_CONDITION') }),
           read,
           'operateLog',
+          OPERATE_LOG_META,
         ),
         write,
         'operateLog',
+        OPERATE_LOG_META,
       ),
       excel,
     ),
@@ -174,6 +192,7 @@ export function loginLogRouteApp(
   return defineRouteApp<HttpContext>(LOGIN_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'loginLog',
+      LOGIN_LOG_META,
       writeEndpoints(
         simpleListEndpoints(
           app
@@ -186,14 +205,14 @@ export function loginLogRouteApp(
                 conditionsOf(query),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: { summary: '分页查询登录日志（含用户信息）', tags: [LOGIN_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
               requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('loginLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-            })
+            }, { detail: crudDetailOf(LOGIN_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
               requireLegacyPrincipal(context)
               return read.findOne(
@@ -201,16 +220,18 @@ export function loginLogRouteApp(
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: crudDetailOf(LOGIN_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
               requireLegacyPrincipal(context)
               return read.findListByCondition('loginLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-            }),
+            }, { detail: crudDetailOf(LOGIN_LOG_META, 'LIST_BY_CONDITION') }),
           read,
           'loginLog',
+          LOGIN_LOG_META,
         ),
         write,
         'loginLog',
+        LOGIN_LOG_META,
       ),
       excel,
     ),
@@ -227,6 +248,7 @@ export function apiAccessLogRouteApp(
   return defineRouteApp<HttpContext>(API_ACCESS_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'apiAccessLog',
+      API_ACCESS_LOG_META,
       writeEndpoints(
         simpleListEndpoints(
           app
@@ -236,7 +258,7 @@ export function apiAccessLogRouteApp(
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('apiAccessLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-            })
+            }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
               requireLegacyPrincipal(context)
               return read.findOne(
@@ -244,16 +266,18 @@ export function apiAccessLogRouteApp(
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
               requireLegacyPrincipal(context)
               return read.findListByCondition('apiAccessLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-            }),
+            }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'LIST_BY_CONDITION') }),
           read,
           'apiAccessLog',
+          API_ACCESS_LOG_META,
         ),
         write,
         'apiAccessLog',
+        API_ACCESS_LOG_META,
       ),
       excel,
     ),
@@ -271,6 +295,7 @@ export function apiErrorLogRouteApp(
   return defineRouteApp<HttpContext>(API_ERROR_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'apiErrorLog',
+      API_ERROR_LOG_META,
       writeEndpoints(
         simpleListEndpoints(
           app
@@ -284,14 +309,14 @@ export function apiErrorLogRouteApp(
                 requiredIntOf(query, 'processStatus'),
                 context,
               )
-            })
+            }, { detail: { summary: '标记 API 错误日志已处理', tags: [API_ERROR_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
               requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('apiErrorLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-            })
+            }, { detail: crudDetailOf(API_ERROR_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
               requireLegacyPrincipal(context)
               return read.findOne(
@@ -299,16 +324,18 @@ export function apiErrorLogRouteApp(
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
                 visitTenantIdOf(context),
               )
-            })
+            }, { detail: crudDetailOf(API_ERROR_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
               requireLegacyPrincipal(context)
               return read.findListByCondition('apiErrorLog', receiveTextBody(rawBody), visitTenantIdOf(context))
-            }),
+            }, { detail: crudDetailOf(API_ERROR_LOG_META, 'LIST_BY_CONDITION') }),
           read,
           'apiErrorLog',
+          API_ERROR_LOG_META,
         ),
         write,
         'apiErrorLog',
+        API_ERROR_LOG_META,
       ),
       excel,
     ),
@@ -337,6 +364,7 @@ export function apiErrorLogRouteApp(
  */
 function excelEndpoints(
   model: LoggerModelCode,
+  meta: LegacyCrudMetadata,
   app: AnyElysia,
   excel: LoggerExcelService | undefined,
 ): AnyElysia {
@@ -355,7 +383,7 @@ function excelEndpoints(
         )
         return excelFileResponse(file)
       },
-      { detail: { rawResponse: true } },
+      { detail: { ...excelDetailOf(meta, 'EXPORT'), rawResponse: true } },
     )
     .get(
       '/get-import-template',
@@ -363,7 +391,7 @@ function excelEndpoints(
         requireLegacyPrincipal(context)
         return excelFileResponse(await requireExcel(excel).importTemplate(model))
       },
-      { detail: { rawResponse: true } },
+      { detail: { ...excelDetailOf(meta, 'TEMPLATE'), rawResponse: true } },
     )
     .post(
       '/import',
@@ -377,7 +405,7 @@ function excelEndpoints(
           () => requireExcel(excel).import(model, upload.bytes, upload.updateSupport, context),
         )
       },
-      { detail: { rawBody: true } },
+      { detail: { ...excelDetailOf(meta, 'IMPORT'), rawBody: true } },
     )
 }
 
@@ -400,13 +428,14 @@ function simpleListEndpoints(
   app: AnyElysia,
   read: LoggerReadService,
   model: LoggerModelCode,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   let configured = app
   for (const alias of SIMPLE_LIST_ALIASES) {
     configured = configured.get(alias, ({ request, context }) => {
       requireLegacyPrincipal(context)
       return read.findSimpleList(model, conditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
-    })
+    }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
   return configured
 }
@@ -421,20 +450,21 @@ function writeEndpoints(
   app: AnyElysia,
   write: LoggerWriteService,
   model: LoggerModelCode,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   return app
     .post('/create', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.create(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.upsert(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
       requireLegacyPrincipal(context)
       return write.update(model, context, receiveCrudWriteBody(rawBody))
-    })
+    }, { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request, context }) => {
       requireLegacyPrincipal(context)
       return write.delete(
@@ -442,14 +472,39 @@ function writeEndpoints(
         legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
         context,
       )
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request, context }) => {
       requireLegacyPrincipal(context)
       // `?ids=1,2` 在 JVM 上是 **400**（每个取值各转一个 `Long`，逗号不是分隔符），
       // 只有 `?ids=1&ids=2` 合法（`p7.py` 实测）。
       return write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids'), context)
-    })
+    }, { detail: crudDetailOf(meta, 'DELETE_LIST') })
 }
+
+/**
+ * 四个基址与它们在接口库里的名字，**成对**列一次。
+ *
+ * 下面两份端点账都要「四个基址 × 自己的名字」，分两处各写一遍四个基址的数组，
+ * 就等于给了「加了第五张表只改一处」的机会 —— 而症状是那张表在端点账里
+ * 有名字、在接口库里没有（或者反过来），两边都不会报错。
+ *
+ * ## 为什么它必须排在两份端点账**之前**
+ *
+ * 那两份是 `LOGGER_MODELS.flatMap(...)` 的**顶层求值**（`export const`），
+ * 而 `const` 在初始化前不可访问：把这张表放在文件末尾，`route.ts` 一被 import 就
+ * 抛 `ReferenceError: Cannot access 'LOGGER_MODELS' before initialization`。
+ *
+ * 这个错不是「某个端点的用例红了」，而是**整个 `route.ts` 模块求值失败** ——
+ * 症状是所有 import 它的用例（`dict` / `file` / `user` / `runtime-plugin` …）
+ * 一起报同一句话，看起来像四个模块各坏了一次。ESM 的求值顺序按模块图，
+ * 谁先 import 谁先炸，所以报错文件与真实原因完全对不上。
+ */
+const LOGGER_MODELS: readonly (readonly [string, LegacyCrudMetadata])[] = [
+  [OPERATE_LOG_ROUTE_KEY, OPERATE_LOG_META],
+  [LOGIN_LOG_ROUTE_KEY, LOGIN_LOG_META],
+  [API_ACCESS_LOG_ROUTE_KEY, API_ACCESS_LOG_META],
+  [API_ERROR_LOG_ROUTE_KEY, API_ERROR_LOG_META],
+]
 
 /**
  * 四张表的 Excel 三条（九条端点）的**端点账**。
@@ -463,15 +518,11 @@ function writeEndpoints(
  * 四张表全开（契约 `excel` 段 `exportEnabled` / `importEnabled` 都是 true），
  * 与部门相反（部门在 JVM 上四条全 404，没有 `ExcelController`）。
  */
-export const LOGGER_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = [
-  OPERATE_LOG_ROUTE_KEY,
-  LOGIN_LOG_ROUTE_KEY,
-  API_ACCESS_LOG_ROUTE_KEY,
-  API_ERROR_LOG_ROUTE_KEY,
-].flatMap((routeKey) =>
+export const LOGGER_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = LOGGER_MODELS.flatMap(([routeKey, metadata]) =>
   crudRouteSpecs(routeKey, {
     operations: [],
     excel: { exportEnabled: true, importEnabled: true },
+    metadata,
   }),
 )
 
@@ -482,17 +533,14 @@ export const LOGGER_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = [
  * （`page-list` 只有 operate-log / login-log、`update-status` 只有 api-error-log）——
  * 那两条在 `route.ts` 的工厂里手写注册，没有「声明表」可抄。
  */
-export const LOGGER_CRUD_ROUTE_SPECS: readonly LegacyRouteSpec[] = [
-  OPERATE_LOG_ROUTE_KEY,
-  LOGIN_LOG_ROUTE_KEY,
-  API_ACCESS_LOG_ROUTE_KEY,
-  API_ERROR_LOG_ROUTE_KEY,
-].flatMap((routeKey) =>
+export const LOGGER_CRUD_ROUTE_SPECS: readonly LegacyRouteSpec[] = LOGGER_MODELS.flatMap(([routeKey, metadata]) =>
   crudRouteSpecs(routeKey, {
     operations: CRUD_OPERATIONS,
     excel: { exportEnabled: true, importEnabled: true },
+    metadata,
   }),
 )
+
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams

@@ -7,8 +7,9 @@
 ## 装配形态：DI 托管，宿主不认识任何类名
 
 Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inject(GRM_DB)`，
-连接由 `legacyDbOf()`（`@zjarlin/ts-grm-ext`）把 ts-grm 的 `Db` 收窄成本域需要的
-`manager()` / `transaction()` / `dialect`。宿主只写一句
+注入的就是 ts-grm 的 `Db` 本体，各服务用 `Pick<Db, …>` 收窄成本域真正需要的那几项
+（`queries` / `queriesIn` / `insertsIn` / `updatesIn` / `deletesIn` / `transaction` /
+`query` / `dialect`）。宿主只写一句
 `routeAppsOf(root.di.useAll(ApiController))`，本包靠 `package.json` 的 `./controllers`
 出口 + `scripts/bundle-controllers.ts` 被自动发现。
 
@@ -19,6 +20,21 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 `ThingBindingController`、`IngestionApiController`。`/iot/device` 与 `/iot/product`
 的基址与 `iot-device` 的目录 CRUD **共享**，`routeAppsOf()` 按端点判重，子路径不重叠即合法。
 
+## 模型标识：`publishModel` 不采信客户端键
+
+`POST /iot/component/models` 与 `POST /iot/{device,product}/assembly/models` 的入参是
+`{ key?, document }`，但 **`model_key` 由 `document.title` 派生**（`modelKeyOf(title)`，
+与前端显示同一个函数 `@zjarlin/ui-foundation/value/name-identifier`）：
+
+- 标题为空 → 400「模型标题不能为空（模型标识由标题自动生成）」；
+- 标题里没有可转成字母/数字的字符 → 400，不编造 `untitled`；
+- 客户端传的 `key` 只在**该键在库里已存在**（同租户、且租户为 `NULL` 的共享模型另算）时才沿用 ——
+  这正是「编辑旧模型」的语义：标题可以改，已落库的标识不能改，改动只发布成新版本；
+- 键不存在 → 忽略客户端值，按标题派生，等于新建模型；版本号取该键的 `MAX(version)+1`。
+
+这样绕过前端直接打接口也改不动标识。派生规则、序号规则与前端是一份实现，
+所以下拉里看到的 `模型标识` 就是库里的值。
+
 ## 覆盖端点
 
 | 方法 | 路径 | service |
@@ -27,7 +43,7 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 | GET | `/iot/component/protocols` | `allDrivers()` 静态清单 |
 | GET | `/iot/component/models?keyword=&latestOnly=&limit=` | `.models` |
 | GET | `/iot/component/models/{id}` | `.model` |
-| POST | `/iot/component/models` | `.publishModel` |
+| POST | `/iot/component/models` | `.publishModel`（**模型标识由文档标题派生，客户端 `key` 只在已存在时沿用**，见下） |
 | POST | `/iot/component` | `.save` |
 | DELETE | `/iot/component/{id}` | `.remove` |
 
@@ -112,9 +128,11 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 保留期清理**不选主**：每条语句独立、删的是已过期分区/行，重复执行只多一次空转
 （Kotlin 侧它也是独立 Starter，没有 `DatabaseLock`）。
 
-可选环境变量见 `backend-ts/.env.example`：`IOT_WORKER_ENABLED`、`PLC_TIMEOUT_MS`、
-`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、`WORKER_OPERATION_POLL_MS`、
-`IOT_COLLECTION_RETRY_DELAY_MILLIS`。
+可选环境变量（**不在**仓库根 `.env.production` 里重复声明：生产档只配数据库）：
+`IOT_WORKER_ENABLED`、`PLC_TIMEOUT_MS`、`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、
+`WORKER_OPERATION_POLL_MS`、`IOT_COLLECTION_RETRY_DELAY_MILLIS`。它们的缺省值就住在
+`backend-ts/src/app/host/config.ts`（`KnownEnvironment` / 读取点的 fallback），要改就改那里，
+或在部署环境 / 配置中心覆盖。
 
 - `runtime/driver-mapping.ts` —— 平台 `driverId`（`plc4x:s7` / `S7` / `modbus-tcp`）
   与 plc4x-ts 协议名（`siemens-s7` / `modbus-tcp` …）互认，解析 `connectionString`
@@ -156,6 +174,15 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 - `service/telemetry-query-service.ts` — 试读 preview + 运行时 latest/status/history/history-page/statistics/buckets/events/operations。
 - `service/operation-execution-service.ts` — `write`/`invoke` 的幂等领单、校验与操作记录回读（校验通过保持 `PENDING`，交 worker 下发）。
 - `service/binding-page-service.ts` — 两类绑定分页（租户 + 逻辑删除 + ownerNodeId）。
+- `service/graph-visibility.ts` — `iot_node` 的两条公共可见性判据（`nodeVisible` /
+  `nodeNotArchived`）与「严格属于某租户」的 `nodeOfTenant`。收在这里是因为改造前
+  每个服务各抄一遍 `archived = ? AND (tenant_id IS NULL OR tenant_id = ?)`，抄错的
+  症状是**静默 0 行**而不是报错。
+- `service/value-predicates.ts` — `lessThan` / `greaterThan`：`FieldFilter` 只有闭区间
+  （`gte` / `lte`），半开区间与游标只能走 `where` 构造器。
+- `backend/tests/assembly-read-sqljs.test.ts` — 三个读服务在**真 sql.js** 上的集成用例
+  （建真表、插真行、调真服务）。拆 JOIN、JS 拼前缀、CASE 改分支这几类改写的缺陷都
+  只会给「看起来正常但内容不对」的响应，编译与「读 0 行」都发现不了。
 - `controller/component-controller.ts` — 组件库七个端点的 `RouteApp`。
 - `controller/assembly-controller.ts` — 装配工作台二十二个端点（含 GET/PUT 根）的两个 `RouteApp`。
 - `controller/ingestion-controller.ts` — 协议接入四个前缀的 `RouteApp`。
@@ -169,10 +196,21 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 - 模型发布按 `(model_key, 租户)` 取 `MAX(version)+1`，文档 id 改写成 `urn:iot:model:<id>`，
   digest 为 SHA-256；发布后不可变（DB 触发器），本域只 INSERT。
 - 删除组件前查 `iot_component_instance(catalog_id, archived=false)` 引用数，有引用则拒绝。
-- 跨方言只用 QueryBuilder + 命名参数，不用 `?` 占位符（PostgreSQL 不认）。
-  可选参数为 `null` 时要显式 `CAST(:param AS TEXT)`，否则 pg 报「无法确定参数类型」。
+- 读写走 ts-grm 端口：读 `db.queries()` / `queriesIn()` + `FieldFilter`，写
+  `insertsIn` / `updatesIn` / `deletesIn`。**业务代码里不出现列名，也不手写占位符** ——
+  列名由描述符的命名策略算，占位符由连接按方言给（PG `$1` / sql.js `?`）。
+- 端口表达不了的形状才写裸 SQL，且必须在方法注释里写明**为什么**（聚合 `GROUP BY`、
+  相关子查询、`ON CONFLICT` upsert、JSONB 路径查询）。此时占位符一律经
+  `placeholderOf(db.dialect() === 'postgres' ? 'numbered' : 'positional', i)` 生成，
+  并且**按 SQL 文本出现顺序** push 参数：写错一位在 sql.js 上恰好是对的（`?` 是位置
+  参数），只在 PG 上错位成静默空结果 —— `component-catalog-service.ts` 的
+  `modelsLatest()` 上踩过一次。
+- 半开区间（`< to` / `id > cursor`）走 `value-predicates.ts` 的 `lessThan()` /
+  `greaterThan()`：`FieldFilter` 只有闭区间 `gte` / `lte`。
 - 运行时的时间列 PG 交 `Date`、sql.js 交整数毫秒，读侧统一转 ISO-8601；
   时间比较参数按方言分别传 ISO 字符串与毫秒整数。
+- `bigint` 列（所有雪花号）由端口自动 `cast(… as text)`，调用点不写 CAST；
+  手写 `Number()` 二次转换会丢精度（19 位的号在 double 里只剩 16 位）。
 - JSONB / TEXT 的 `value` / `raw_value` / `data` / `input` / `result` 先
   `CAST(... AS TEXT)` 再 `JSON.parse`；Kotlin 写空值时列里是字符串 `"null"`。
 - `/history-page` 的 `propertyKey` 过滤 `identifier`，空串按不过滤；count 与列表

@@ -12,12 +12,15 @@
     "./controllers": "./backend/controllers.ts"
   },
   "scripts": {
-    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {

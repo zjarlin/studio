@@ -215,28 +215,28 @@ async function expectUpsertPort(db: Db): Promise<void> {
 
   // 1) 首插：属性名进、列名出（`userId` → `user_id`）。
   expect(await preferences().values(
-    { userId: '1', application: 'water-treatment', value: '{"theme":"dark"}', updateTime: '2026-01-01 00:00:00' },
+    { userId: '1', application: 'catalog-app', value: '{"theme":"dark"}', updateTime: '2026-01-01 00:00:00' },
     ['userId', 'application'],
   )).toBe(1)
-  expect(await preferencesOf(db)).toEqual(['1:water-treatment={"theme":"dark"}'])
+  expect(await preferencesOf(db)).toEqual(['1:catalog-app={"theme":"dark"}'])
 
   // 2) 同键再写：覆盖而不是插重复行（行数仍是一）。
   expect(await preferences().values(
-    { userId: '1', application: 'water-treatment', value: '{"theme":"light"}', updateTime: '2026-01-02 00:00:00' },
+    { userId: '1', application: 'catalog-app', value: '{"theme":"light"}', updateTime: '2026-01-02 00:00:00' },
     ['userId', 'application'],
   )).toBe(1)
-  expect(await preferencesOf(db)).toEqual(['1:water-treatment={"theme":"light"}'])
+  expect(await preferencesOf(db)).toEqual(['1:catalog-app={"theme":"light"}'])
   // 行数仍是一 —— 覆盖不是「删了再插」。
   expect(await rowCountOf(db, 'upsert_preference_probe')).toBe(1)
 
   // 3) 批量：一条语句里两行，其中一行命中冲突、一行是新的。
   expect(await preferences().values([
-    { userId: '1', application: 'water-treatment', value: '{"theme":"auto"}', updateTime: '2026-01-03 00:00:00' },
-    { userId: '2', application: 'water-treatment', value: '{"theme":"dark"}', updateTime: '2026-01-03 00:00:00' },
+    { userId: '1', application: 'catalog-app', value: '{"theme":"auto"}', updateTime: '2026-01-03 00:00:00' },
+    { userId: '2', application: 'catalog-app', value: '{"theme":"dark"}', updateTime: '2026-01-03 00:00:00' },
   ], ['userId', 'application'])).toBe(2)
   expect(await preferencesOf(db)).toEqual([
-    '1:water-treatment={"theme":"auto"}',
-    '2:water-treatment={"theme":"dark"}',
+    '1:catalog-app={"theme":"auto"}',
+    '2:catalog-app={"theme":"dark"}',
   ])
 
   // 4) 空数组回 0、不发语句。
@@ -344,7 +344,7 @@ async function expectUpsertPort(db: Db): Promise<void> {
   // 13) 事务内版本：同一条连接上读得到，提交后池上也看得到。
   const inside = await db.transaction(async (session) => {
     const written = await db.upsertsIn(session, PREFERENCE.name).values(
-      { userId: '4', application: 'water-treatment', value: '{"theme":"dark"}', updateTime: '2026-01-04 00:00:00' },
+      { userId: '4', application: 'catalog-app', value: '{"theme":"dark"}', updateTime: '2026-01-04 00:00:00' },
       ['userId', 'application'],
     )
     const seen = await session.query<{ value: unknown }>(
@@ -359,12 +359,12 @@ async function expectUpsertPort(db: Db): Promise<void> {
   // 14) 事务回滚：覆盖没生效。
   await expect(db.transaction(async (session) => {
     await db.upsertsIn(session, PREFERENCE.name).values(
-      { userId: '1', application: 'water-treatment', value: '{"theme":"rolled-back"}', updateTime: '2026-01-05 00:00:00' },
+      { userId: '1', application: 'catalog-app', value: '{"theme":"rolled-back"}', updateTime: '2026-01-05 00:00:00' },
       ['userId', 'application'],
     )
     throw new Error('故意回滚')
   })).rejects.toThrow('故意回滚')
-  expect(await preferencesOf(db)).toContain('1:water-treatment={"theme":"auto"}')
+  expect(await preferencesOf(db)).toContain('1:catalog-app={"theme":"auto"}')
 }
 
 describe('按描述符 upsert（PostgreSQL）', () => {

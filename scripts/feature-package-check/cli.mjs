@@ -8,16 +8,21 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkGeneratorsOutsideSource, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
 import { checkHostScripts } from './host-scripts.mjs'
+import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
-const appRoot = resolve(process.argv[2] ?? resolve(here, '../../..'))
+// 仓库根：宿主检出是 `water-treatment/`，studio 单独检出是 studio 自己。
+// 不能用 `resolve(here, '../../..')` 数层数 —— 两种形态层数不同，
+// 数错了得到 `/tmp`，症状是 `Cannot find module 'typescript'`（看起来像依赖没装）。
+const appRoot = resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
 
-if (!existsSync(resolve(appRoot, 'studio', 'packages'))) {
-  console.error(`[feature-package-check] 不是应用仓库根（缺少 studio/packages）：${appRoot}`)
+// 两种检出形态：宿主是 `studio/packages`，studio 单独检出是 `packages`。
+if (!existsSync(resolve(appRoot, studioRel(appRoot, 'packages')))) {
+  console.error(`[feature-package-check] 不是应用仓库根（缺少 studio/packages 或 packages）：${appRoot}`)
   process.exit(2)
 }
 
@@ -35,12 +40,12 @@ for (const item of coverage) {
 }
 
 // 第七条：后端下发的菜单页面必须来自「宿主真的装了」的功能包，否则点进去是空页
-// （water-treatment 的告警/规则就是这样丢的：包拆出来了，宿主没加依赖）。
+// （某宿主的告警/规则就是这样丢的：包拆出来了，宿主没加依赖）。
 const menuCheck = checkInstalledMenus(appRoot)
 problems.push(...menuCheck.problems)
 
 // 第八条：宿主声明的 studio 依赖必须真实存在，否则「装一个依赖」在干净检出上就失败
-// （water-treatment 的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
+// （某宿主的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
 problems.push(...checkHostDependencies(appRoot).problems)
 
 // 第九条：页面锚点的每个键都必须是 `meta-fields.ts` 注册过的字段（拼错的键不会报错，
@@ -65,6 +70,11 @@ problems.push(...checkSingleMenuVisibility(appRoot).problems)
 // 判据只看路径：`*.test.*` / `*.spec.*` 出现在 `frontend/`、`backend/`、`src/` 之类目录即红。
 const testPlacement = checkTestPlacement(appRoot)
 problems.push(...testPlacement.problems)
+// 第十六条：生成物一律不进源码目录。它与第十五条同族（都是「文件住错地方」），
+// 判据都只看路径；但代价不同：测试住错地方只是难看，生成物住错地方会让
+// 「src/ 里哪些能改」变成靠记，而且下一次生成就把手改抹掉。
+const generators = checkGeneratorsOutsideSource(appRoot)
+problems.push(...generators.problems)
 
 // 第十条：包级边界。上面九条都只认「带页面目录的页面包」，组态的能力包（kernel / host /
 // widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，
@@ -92,5 +102,6 @@ console.log(
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
     `宿主声明的 studio 依赖全部可解析；` +
     `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器；` +
-    ` ${testPlacement.checked} 个测试文件都放在自己的 \`tests/\` / \`test/\` 目录。`
+    ` ${testPlacement.checked} 个测试文件都放在自己的 \`tests/\` / \`test/\` 目录；` +
+    `扫描的 ${generators.checked} 个源码文件里没有生成物（\`generated/\` 之外 0 个）。`
 )

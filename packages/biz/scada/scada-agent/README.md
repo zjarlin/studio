@@ -69,7 +69,7 @@
 本包没有独立的纯函数用例，验证由宿主浏览器脚本覆盖：
 
 ```bash
-cd ui && npm run test:canvas-agent:browser
+cd ui && bun run test:canvas-agent:browser
 ```
 
 该脚本（`ui/scripts/verify-web.mjs`）用真实 Vue 组件、真实画布与 Playwright 真实输入驱动；

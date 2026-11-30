@@ -47,7 +47,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/control-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/control-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:control-widgets:model
+bun run test:control-widgets:model
 ```
 
 用例覆盖默认模板与静态预览一致、实例配置隔离、注册归一化、SVG 尺寸、开关手柄位移与配色、灭灯回落、弹窗隐藏、柱高越界不产生 `NaN/Infinity`、报警级别色，以及「文字不越界、不互压」的布局回归（全角按 1em、半角按 0.56em 估算宽度）。
@@ -56,9 +56,9 @@ npm run test:control-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收：打开画面工作台图库，确认出现「按钮 / 开关·旋钮 / 指示灯 / 仪表·数值 / 趋势·图表 / 报警 / 弹窗 / 导航」分类与 14 个图元；拖入拨动开关、指示灯与确认弹窗，切换 `switchOn` / `lit` / `visible` 后画布实时更新；导出 SVG 检查尺寸、文字与状态色。

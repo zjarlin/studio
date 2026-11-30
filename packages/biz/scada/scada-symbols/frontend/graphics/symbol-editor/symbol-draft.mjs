@@ -30,24 +30,6 @@ function text(value) {
 }
 
 /**
- * 下一个项目图元标识：取已有 custom_N 的最大序号 +1，已占用的序号继续跳过。
- * 标识由界面自动生成，用户只填名称与分类，避免手输后才发现前缀或唯一性不合法。
- */
-export function nextCustomSymbolCode(codes) {
-  const taken = new Set(codes)
-  let max = 0
-  for (const code of taken) {
-    const match = /^custom_(\d+)$/.exec(code)
-    if (!match) continue
-    const index = Number(match[1])
-    if (Number.isSafeInteger(index)) max = Math.max(max, index)
-  }
-  let index = max + 1
-  while (taken.has('custom_' + index)) index += 1
-  return 'custom_' + index
-}
-
-/**
  * 空白图元：带一个矩形路径部件，打开编辑器就能看到可操作对象。
  * 标识必须是 custom_ 前缀，与 JVM 端 SYMBOL 命名约束一致。
  */

@@ -1,0 +1,29 @@
+{
+  // 只有后端半边（本包不贡献前端页面）。设置逐条与 `system-post` 一致，
+  // 差异只在 `include`：没有 `shared/**`（本包的 `shared/` 是给宿主看的类型，
+  // 由宿主 `backend-ts` 的 tsc 检查）。
+  //
+  // `experimentalDecorators` 必须开（`@inject(TOKEN)` 是参数装饰器）；
+  // `emitDecoratorMetadata` 故意不开 —— Bun 只按**进程级** tsconfig 决定是否生成它，
+  // 包级设置无效，依赖它会让「包内 tsc 通过、宿主 bun 报 missing metadata」。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

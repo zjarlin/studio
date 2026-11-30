@@ -22,7 +22,7 @@
 ## 为什么目录是 kebab 而组件是 Pascal
 
 目录要出现在**包标识**的位置：`package.json` 的 `exports` 子路径、`@ui-kit/components/dict-tag` 这种 import
-说明符、`pnpm --filter` 参数、部署脚本与邮件里的常量。这些地方依赖「小写连字符」的既有约定，大小写敏感
+说明符、`bun run --filter` 参数、部署脚本与邮件里的常量。这些地方依赖「小写连字符」的既有约定，大小写敏感
 的文件系统上还会因为一个字母的差异产生两份目录。组件名则相反，它出现在 `<script setup>` 的导入绑定、
 DevTools 组件树、`<KeepAlive :include>` 与文档里，是**类型名**，Pascal 才是 Vue 生态的默认读法。
 
@@ -32,7 +32,7 @@ DevTools 组件树、`<KeepAlive :include>` 与文档里，是**类型名**，Pa
 包名同理有**两个写法**，第 1 条两个都查：`package.json` 的 `name` 决定 import 说明符与
 `exports` 子路径，目录名决定 `file:` 依赖路径、`--filter` 参数和 CI 缓存键。只查 `name`
 会留下 `packages/biz/IotAlertUi/` 这种「说明符是对的、路径是错的」半改名状态——
-它在 pnpm 里能装上，在 grep 旧名字时却找不到，最难排查。
+它在 bun 的 workspace 解析里能装上，在 grep 旧名字时却找不到，最难排查。
 
 第 1 条还有一条边界：`components/` 目录下**带 `package.json`** 的子目录是包、不是组件命名空间
 （包分组目录现在也叫 `packages/common/components/`，`canvas-kernel` 等子包住在里面），
@@ -60,7 +60,7 @@ node --test studio/scripts/naming-check/tests/index.test.mjs
 ```
 
 只读，不写任何文件；有问题时打印「文件:行内路径 + 为什么错 + 正确写法」并以 1 退出。
-挂进 `pnpm test`（`test:naming`），排在 `test:component-docs` 之后——文档门禁先判结构与文档是否齐全，
+挂进 `bun run test`（`test:naming`），排在 `test:component-docs` 之后——文档门禁先判结构与文档是否齐全，
 命名门禁再判这些已存在的单元名字对不对，两条都过才允许提交。
 
 ## 扫描范围

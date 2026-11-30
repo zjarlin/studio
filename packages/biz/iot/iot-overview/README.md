@@ -80,7 +80,7 @@ frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` �
 
 ```bash
 # 类型（宿主侧，含页面包）
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 功能包门禁（仓库根）：最近一次实测 EXIT=0
 node studio/scripts/feature-package-check/cli.mjs

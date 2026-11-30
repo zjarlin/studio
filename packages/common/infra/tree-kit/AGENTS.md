@@ -24,7 +24,7 @@
 ## 真实依赖入口
 
 - 公共入口（`package.json` 的 `exports`）：`.` 与 `./shared`，都指向 `shared/index.ts`。
-- 运行期依赖：**无**。`typescript` 只在 `devDependencies`，供 `pnpm run typecheck` 使用。
+- 运行期依赖：**无**。`typescript` 只在 `devDependencies`，供 `bun run typecheck` 使用。
 - 仓库内消费一律写包名：`import { listToTree } from '@zjarlin/tree-kit/shared'`。
   不要写跨包深层相对路径，也不要在页面里再抄一份 `handleTree` / `listToTree`。
 
@@ -110,16 +110,16 @@ const candidates = withoutSubtree(listToTree(rows), editingId)
 
 ```bash
 # 包内（node 22+ 直接跑 .mjs + .ts，不需要构建）
-cd studio/packages/common/infra/tree-kit && pnpm test        # = node --test 'tests/**/*.test.mjs'
-cd studio/packages/common/infra/tree-kit && pnpm typecheck   # = tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra/tree-kit && bun run test        # = node --test 'tests/**/*.test.mjs'
+cd studio/packages/common/infra/tree-kit && bun run typecheck   # = tsc --noEmit -p tsconfig.json
 
-# 或在 studio 根统一跑（`pnpm run test` 的第一环）
-cd studio && pnpm run test:tree-kit
+# 或在 studio 根统一跑（`bun run test` 的第一环）
+cd studio && bun run test:tree-kit
 ```
 
 消费方回归：`@zjarlin/ui-kit` 的 `useCrudSchemas`、`packages/system/system-user`、
 `packages/system/system-tenant` 的页面都直接依赖本包，改公共 API 时一并跑
-`cd ui && npx vue-tsc --noEmit` 与 `cd ui && npm test`。
+`cd ui && bun x --no-install vue-tsc --noEmit` 与 `cd ui && bun run test`。
 
 ## 不能做的事
 

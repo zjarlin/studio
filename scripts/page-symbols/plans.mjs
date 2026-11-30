@@ -5,11 +5,12 @@ import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 import { createArchiveReader } from './archive-source.mjs'
 import { extractSourceApiCalls } from './source-api-calls.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const archivedSource = createArchiveReader(root, output, manifest)
 const overrideFile = path.join(output, 'source-overrides.json')

@@ -168,12 +168,12 @@ test('扩展处理器链接：vscode:// 前缀 + open 路径 + 查询串', () =>
 test('扩展处理器 + remote：远程工程路径带主机别名', () => {
   const remoteOpener = {
     base: 'vscode://zjarlin.zj-opener/open',
-    root: '/opt/公司的项目/water-treatment',
+    root: '/opt/公司的项目/sample-app',
     remote: 'okm182'
   }
   const parsed = new URL(editorLinkUrl(remoteOpener, { file: 'ui/src/A.vue', line: 1, column: 1 }))
   assert.equal(parsed.searchParams.get('remote'), 'okm182')
-  assert.equal(parsed.searchParams.get('root'), '/opt/公司的项目/water-treatment')
+  assert.equal(parsed.searchParams.get('root'), '/opt/公司的项目/sample-app')
 })
 
 test('远程路径必须显式写 remote：处理器 base 里推不出主机', () => {

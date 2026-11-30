@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/plugin-loader": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/ui-kit": "workspace:*",

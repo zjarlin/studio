@@ -20,8 +20,48 @@
 - 默认值必须是安全、中性且可在本地独立运行的通用值；具体业务值由宿主配置注入。
 - 业务示例只能放在明确的示例或测试边界中，并使用 `Example`、`Demo`、`Application` 等中性名称。
 - 不把当前宿主的接口兼容、数据结构或工作流误认为库的通用领域模型；确需兼容时，通过独立适配层实现。
-- 命名分工固定：**包名与目录名用 kebab-case 且不带大写，组件名（`.vue` 文件名与 `defineOptions({ name })`）用 PascalCase**；`pnpm test:naming` 会挡住 `components/DictTag/`、`system/sms/smsChannel/`、`preview-wrapper.vue` 这类写法。
+- 命名分工固定：**包名与目录名用 kebab-case 且不带大写，组件名（`.vue` 文件名与 `defineOptions({ name })`）用 PascalCase**；`bun run test:naming` 会挡住 `components/DictTag/`、`system/sms/smsChannel/`、`preview-wrapper.vue` 这类写法。
 - 前端通用组件按泛化功能命名，不按数据源、业务域、页面或宿主命名；`packages/common/*` 不得出现 `DictSelect`、`DictTag`、`UserSelect` 这类业务名，也不得暴露 `dictType`、`userId` 等业务参数；特化接口在 `system` / `biz` / 功能包以薄包装实现。完整规范见 `packages/vue-component-convention.md`。
+
+## 标识由名称派生
+
+- **凡是「xx 标识」的字段，都由同一张表里的名称字段派生，不接受手输**：中文转拼音 + camelCase
+  （`设备模型` → `sheBeiMoXing`、`1号泵` → `_1HaoBeng`）。标识是点位、告警、组态、采集绑定的对齐键，
+  写进数据库后再改名会让这些引用集体失联，所以表单上只读、接口侧不采信客户端传值。
+- 派生规则**只有一份**：`@zjarlin/ui-foundation/value/name-identifier`（`identifierFromName` /
+  `uniqueIdentifierFromName`），拼接规则在同包 `value/identifier`（`IDENTIFIER_MAX_LENGTH`、
+  `uniqueIdentifier`）。禁止在业务包里再写一份 `toPinyinIdentifier`、手写字符表或另一套切词参数 ——
+  两套规则会生成**两个不同的标识**，而标识一旦落库就无法纠正。
+- 实现位置固定：前端显示用派生值（跟着名称实时变，保存后不再变）。**落库口径默认在后端**：
+  `insert` 时按名称派生、`update` 时该列不出现在可写列清单里 —— 两处都要有，绕过表单直接
+  打接口也必须改不动。**迁移期的例外**是 `iot-device` 的旧协议写侧：它是 JVM 的翻译层，
+  判据是「同一请求两端同结果」，而 JVM 不派生，所以那里两列可写、原样透传
+  （见 `packages/biz/iot/iot-device/AGENTS.md` 与宿主 `AGENTS.md`）。别把这个例外
+  推广到别的资源：SCADA 资产那一族的「后端拒改」没变。
+- 同表重名按 `uniqueIdentifier` 加序号（`wenDu2`、`_1HaoBeng2`），不生成 `xxxCopy` / `xxx_2` 这类形状；
+  序号规则同样只有一份，界面预期与落库值必须一致。
+- 名称里没有任何可转成字母/数字的字符时（纯符号），不要编造 `untitled` 之类回退名：
+  报「请填写名称」，让脏数据进不来。
+- 适用范围是本仓**自有的业务资源标识**：名称字段存在、且标识被点位/告警/组态引用的那一层
+  （产品 / 设备 / 物模型及其属性·动作·事件 / SCADA 变量与函数 / 设备工作台发布的 WoT 模型键 /
+  图元工坊的项目图元）。
+  组件标识由「协议码 + 模型键」拼出，没有独立名称；SCADA 变量与函数的 `code` 由 `asset-key.mjs`
+  （`frontend/project-assets/asset-key.mjs`）按名称派生，上限 80 对齐后端 `PLAIN_CODE`，
+  且与「画面之外的一切」共用撞名命名空间（后端 `validateIdentity()` 的 `kind !== 'SCREEN'`）。
+  复合图元标识同样派生（`scada-editor/frontend/graphics/composition/symbol-code.mjs` 的
+  `compositionCodeFromName`，`custom_` 前缀 + 名称拼音，主体上限 73 = 后端 `SYMBOL_CODE` 的 80 减前缀）；
+  流程标识（`scada-flow/frontend/flow/flow-code.mjs`）与接口资产标识
+  （`online-openapi/frontend/api-code.mjs`）同理，上限都取 80 对齐后端 `PLAIN_CODE`。
+  **图元工坊**（`scada-symbols/frontend/graphics/symbol-editor/symbol-code.mjs` 的
+  `symbolCodeFromName`）同样是 `custom_` + 名称拼音、主体上限 73，与复合图元同形：
+  两者的标识都是「项目图元」标识，落库后共用同一条拒改判据；早先这里是 `custom_1` 序号，
+  和名称无关、事后既猜不出也找不回。
+  **唯一例外**是 OpenAPI / curl 导入：文档自带 `operationId` 时按文档标识落库，否则同一份文档重导入会
+  生成第二批接口。画面 / 页面 / 大屏的 `code` 仍由作者填但后端拒改 —— 改成派生要先评估
+  `iot_scada_asset` 唯一索引与跨租户工程包按 code 引用，需另立规格。
+  **系统管理域的 `code`（角色、岗位、短信模板这类）不在范围内**：
+  它们与既有后端契约逐字对齐、被外部系统按值引用，改造要另立规格，别顺手「统一」成拼音。
+  `iot_rule` 的 `ruleCode` 也不在范围内：它要打的 `general-rule-engine` 端点在本仓 TS 后端不存在。
 
 ## 目录与导入边界
 
@@ -38,13 +78,40 @@
 - 禁止 `docs/components/`、`docs/screenshots/`、`assets/gallery/` 这类跨组件聚合图片目录。图片唯一副本必须和它描述的组件同目录，否则组件包被单独复用/搬走时文档立刻失效，同时两份文件会在不同时间点各自更新。
 - 截图产物路径写在生成工具的用例清单里（`ui/scripts/component-shots/cases/catalog.mjs`），一律指向组件自己的 `docs/`；工具集中，产物不集中。
 - 新增 UI 组件时同时补它的 `README.md` 与至少一张真实渲染截图；无法截图（依赖外部密钥、真实后端、硬件）的组件，在 README 里写明**为什么没有**，不留空占位。
-- 这条约束**已由门禁强制**，不要只当作风格建议：`pnpm test:component-docs` 会检查每个组件都有 README、截图落在自己 `docs/` 且被 README 引用、无死图、无图必须写明原因。新增组件时它会直接红，比事后补文档省事。
-- 组件 `README.md` 是给人读的，**不参与** Prettier 文档格式化：本仓没有 markdown 格式门禁（`pnpm check` 只跑 test / typecheck）。不要为对齐表格跑 `prettier --write **/*.md`，那会重排中文段落与实际表格列宽，让 diff 失去可读性。
+- 这条约束**已由门禁强制**，不要只当作风格建议：`bun run test:component-docs` 会检查每个组件都有 README、截图落在自己 `docs/` 且被 README 引用、无死图、无图必须写明原因。新增组件时它会直接红，比事后补文档省事。
+- 组件 `README.md` 是给人读的，**不参与** Prettier 文档格式化：本仓没有 markdown 格式门禁（`bun run check` 只跑 test / typecheck）。不要为对齐表格跑 `prettier --write **/*.md`，那会重排中文段落与实际表格列宽，让 diff 失去可读性。
 
 ## 依赖约束
 
 - 严禁直接或间接引入任何 Hutool 制品，源码中不得出现 `cn.hutool` 引用；新增或升级依赖后必须检查实际解析的依赖图，发现传递引入时必须显式排除或替换依赖来源。
 - 低代码导入导出的元数据、模板、表头映射、字典、校验、行转换和实体转换必须由仓库自研；Apache POI 仅允许作为 `.xls`/`.xlsx` 文件格式读写层。严禁直接或间接引入或使用 FastExcel、AutoPoi 等第三方 Excel 业务封装，其 API 不得出现在运行时实现、业务 Provider 或测试辅助代码中。
+
+### 包管理器与依赖安装（全仓只认 bun）
+
+- 全仓统一 **bun workspaces**（`packageManager: bun@1.4.2`、`bunfig.toml` 的
+  `linker = "hoisted"` + `exact = true`）。宿主的根 `bun.lock` 是唯一真源；studio 单独检出时
+  本目录的 `bun.lock`（已提交）是唯一真源。**不要**再生成 `pnpm-lock.yaml` /
+  `pnpm-workspace.yaml` / `package-lock.json`。
+- 守卫实现在 `scripts/lib/package-manager.mjs`，**studio 是唯一能单独检出的半边**，
+  所以这份实现住在这里而不是宿主。宿主 `scripts/lib/package-manager.mjs` 只 `export *` 转发，
+  四个入口（仓库根 / `ui` / `backend-ts` / 本目录）共用同一份判据与文案。
+- `scripts/tests/package-manager.test.mjs`（`bun run test:package-manager`，已挂进 `bun run test`）
+  钉住判据本身：四种安装器的结论、bun 版本下限、以及**四个入口结论逐条一致**
+  （任何一处被复制成第二份实现，那条用例会先红）。下限常量与 `packageManager` /
+  `engines.bun` 的三方一致性也在同一处断言。
+- 本目录 `preinstall` 是**三段式**：`assert-package-manager.mjs` →
+  `assert-standalone-install.mjs`。后者在宿主仓库里拦「进 `studio/` 单独 install」
+  （会就地造出第二棵 `studio/node_modules`）；被改写且已被 git 跟踪的 `bun.lock`
+  用 `git checkout -- bun.lock` 还原，未跟踪的才挪到 `/tmp`。
+- 版本下限 `>= 1.4.2` 由 `engines.bun` 声明，守卫只拒绝更旧的 bun（不钉死小版本）；
+  CI 仍钉死 `1.4.2` 保证可复现。裸 `bun test` 会绕过 `package.json` 脚本，一律 `bun run test`。
+- 版本号本身只有宿主根 `package.json` 的 `packageManager` 一处真源；`studio/package.json`
+  的 `packageManager` / `engines.bun` 是**副本**，由宿主的
+  `node scripts/check-bun-version.mjs` 一并断言（studio 单独检出时没有那个脚本，
+  所以 `package-manager.test.mjs` 只钉住本目录内的三方一致，跨仓的部分归宿主门禁）。
+- 包内 `typecheck` 写 `tsc`，不写 `bun x tsc` / `npx tsc`：`.bin/tsc` 此刻指向 TS 7 原生
+  `tsgo`（`@typescript/native`），而 `bun x tsc` 在同时声明两个 TypeScript 时解析有歧义，
+  找不到可执行文件时**退出码仍是 0**（门禁空转）。
 
 ## 库的 Agent 使用指南
 
@@ -92,7 +159,7 @@
   `packages/common/infra-backend/entity-model/backend`。
   `R__` 快照是手工维护的 SQL 资源，写在本仓 `migrations/postgres/<包路径>` 与 `migrations/sqlite/<包路径>` 下。
 - 修改 `runtime_resource` 契约（`definition` 结构、权限键、路由）时，必须同时补 `runtime-crud` 的
-  后端 `bun test`（`packages/system/system-runtime-crud/tests`）与前端浏览器验收（`cd ui && npm run test:runtime-crud:browser`）。
+  后端 `bun test`（`packages/system/system-runtime-crud/tests`）与前端浏览器验收（`bun run --cwd ui test:runtime-crud:browser`）。
 
 ## Controller 归属
 
@@ -118,7 +185,7 @@
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。`packages/system/{system-user,system-tenant,system-file,system-message,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-llm,system-api,system-auth,system-database,system-dict,system-permission,system-post,system-runtime-crud,system-user-profile}`（`system/mail` 的页面已删，三张表改由运行期资源 `mail_account` / `mail_template` / `mail_log` 接管），系统服务契约由 `common/ui-kit/system-services` 提供。`system-agent` 是**平台 AI 能力的唯一归属**（通用页面助手 + 业务聊天面板 + 两套 OpenAI 协议，原 `common/components/page-agent` 已并入）；它的模型配置页面因端点未迁移而单独拆成 `system-llm` 且**未装进宿主**，装页与装助手是两个独立决定。
-- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{captcha,config-center,cordis-ext,json-kit,platform-bus,platform-http,runtime-crud,tree-kit},infra-backend/{entity-model,grm-db,mqtt-ts,openapi-workbench,plc4x-ts,ts-grm-ext},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit` 与 `packages/common/infra/tree-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
+- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{captcha,config-center,cordis-ext,date-kit,json-kit,platform-bus,platform-http,runtime-crud,scalar-kit,tree-kit},infra-backend/{entity-model,grm-db,mqtt-ts,openapi-workbench,plc4x-ts,ts-grm-ext},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit`、`packages/common/infra/tree-kit`、`packages/common/infra/date-kit` 与 `packages/common/infra/scalar-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤、本地墙钟的格式化与归一、原始标量→协议形状的归一各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -128,17 +195,17 @@
 - **IoT 只有一个家：`packages/biz/iot/`。** 业务聚合（`iot` 本体：产品、设备、装配、采集、告警、组态资产）与协议驱动（`iot-driver` 的驱动编解码、`common/infra-backend` 的 `plc4x-ts` / `mqtt-ts`）在这个目录下平级共存：协议实现只服务设备采集，与具体租户无关也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。两者本来就由同一个宿主一起引入，拆成 `biz/iot` + `common/iot` 只会让人以为可以单独使用；不要为了「分层好看」把它们再拆开，也不要在别处留第二份协议或驱动。
 - 判断一个模块该不该进 `biz/iot`：它是否只对 IoT 领域有意义。协议编解码、驱动 SPI、物模型映射都只服务设备采集，跟具体租户无关但也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。
 - 顶层 `packages/<name>`、`packages/system-<feature>` 已全部迁入三桶；新增一律按三桶归位，不得再往顶层或旧命名添新库。
-- 搬迁一个包是改一组登记面，不是只挪目录：本仓 `pnpm-workspace.yaml` 的 glob、包内 `package.json` 的 `exports` 与相对依赖、`tsconfig.json` 的 `paths`、`scripts/feature-package-check/aliases.mjs` 的别名，以及宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
+- 搬迁一个包是改一组登记面，不是只挪目录：本仓根 `package.json` 的 `workspaces` glob（studio 单独检出时是 `studio/package.json`）、包内 `package.json` 的 `exports` 与相对依赖、`tsconfig.json` 的 `paths`、`scripts/feature-package-check/aliases.mjs` 的别名，以及宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
 
 ## 后端服务命名与分层（Service / ServiceImpl / Repository）
 
 **`Store` 不再是后端类型的合法结尾。** 契约、服务、实现、持久化一律按下面的名字说话：
 
-| 角色 | 命名 | 位置 | 职责 |
-| --- | --- | --- | --- |
-| 契约 / token | `XxxService` | 功能包 `shared/`（`interface` 或抽象类 + `Symbol` token） | 对外语义，页面与其它功能只认它 |
-| 服务实现 | `XxxServiceImpl` | 功能包 `backend/` | 业务编排、事务边界、授权判定 |
-| 持久化 | `XxxRepository` | 功能包 `backend/` | 只做数据访问，不写业务判断 |
+| 角色         | 命名             | 位置                                                      | 职责                           |
+| ------------ | ---------------- | --------------------------------------------------------- | ------------------------------ |
+| 契约 / token | `XxxService`     | 功能包 `shared/`（`interface` 或抽象类 + `Symbol` token） | 对外语义，页面与其它功能只认它 |
+| 服务实现     | `XxxServiceImpl` | 功能包 `backend/`                                         | 业务编排、事务边界、授权判定   |
+| 持久化       | `XxxRepository`  | 功能包 `backend/`                                         | 只做数据访问，不写业务判断     |
 
 - **复杂业务**（跨聚合、外部副作用、事务或授权编排）：`Controller` 只做传输编排 → 注入 `XxxService`（或直接用契约）→ 实现是 `XxxServiceImpl` → 需要落库时由实现注入 `XxxRepository`。Service 不直接拼 SQL 表名，Repository 不判断租户、权限或业务规则。
 - **简单业务**：一个 `XxxService` 直接做完业务即可，注入 `XxxRepository`（或平台 `DbConnection`）后落库；没有第二个实现、没有独立事务边界时，不要为了「分层整齐」再补一层 `ServiceImpl` 或 `Repository` 包装。
@@ -151,12 +218,12 @@
 
 后端半边（功能包的 `backend/`）**按职责建子目录**，不要把所有 `.ts` 平铺在 `backend/` 根下：
 
-| 目录 | 放什么 | 依赖方向 |
-| --- | --- | --- |
-| `backend/controller/` | 端点编排：`@Single(ApiController) class XxxController extends ApiController`，声明 `routeKey` 与 `routeApp` | 只依赖 `service/` 与 `model/` |
-| `backend/service/` | 业务与事务：`@Single() class XxxService`（简单业务）；复杂业务拆 `XxxServiceImpl` | 依赖 `model/` 与平台能力（`GRM_DB`） |
-| `backend/model/` | 行形状、DTO、写入形状；**没有逻辑、没有 IO** | 谁都能 import 它 |
-| `backend/repository/` | 只做数据访问，不写业务判断。**仅当需要时才有**：直接注入 `GRM_DB`（或收窄成 `Pick<Db, …>`）就能写完的，不要为分层再造一层 | 依赖 `model/` |
+| 目录                  | 放什么                                                                                                                    | 依赖方向                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `backend/controller/` | 端点编排：`@Single(ApiController) class XxxController extends ApiController`，声明 `routeKey` 与 `routeApp`               | 只依赖 `service/` 与 `model/`        |
+| `backend/service/`    | 业务与事务：`@Single() class XxxService`（简单业务）；复杂业务拆 `XxxServiceImpl`                                         | 依赖 `model/` 与平台能力（`GRM_DB`） |
+| `backend/model/`      | 行形状、DTO、写入形状；**没有逻辑、没有 IO**                                                                              | 谁都能 import 它                     |
+| `backend/repository/` | 只做数据访问，不写业务判断。**仅当需要时才有**：直接注入 `GRM_DB`（或收窄成 `Pick<Db, …>`）就能写完的，不要为分层再造一层 | 依赖 `model/`                        |
 
 - 包根只留 `di.ts`（前端 HTTP 适配器入口）与 `index.ts`（后端公共出口）；其余一律进上面三个目录。
 - `index.ts` 是后端对外的**唯一**出口，同时导出 Controller 与 Service；测试与宿主只从这里取。
@@ -166,29 +233,29 @@
 
 ```ts
 // backend/controller/post-controller.ts
-import { ApiController, defineRouteApp } from '@zjarlin/platform-http/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { PostReadService } from '../service/post-read.ts'
-import { PostWriteService } from '../service/post-write.ts'
+import { ApiController, defineRouteApp } from "@zjarlin/platform-http/backend";
+import { inject, Single } from "@zjarlin/cordis-ext/backend";
+import { PostReadService } from "../service/post-read.ts";
+import { PostWriteService } from "../service/post-write.ts";
 
-@Single(ApiController)                     // 登记进 ApiController 目录（getAll 收集）
+@Single(ApiController) // 登记进 ApiController 目录（getAll 收集）
 export class PostController extends ApiController {
-  readonly routeKey = '/system/post'       // 路由前缀，与宿主菜单 component 一致
+  readonly routeKey = "/system/post"; // 路由前缀，与宿主菜单 component 一致
 
-  readonly routeApp                        // defineRouteApp 产出的 RouteApp
+  readonly routeApp; // defineRouteApp 产出的 RouteApp
 
   constructor(
     @inject(PostReadService) private readonly read: PostReadService,
     @inject(PostWriteService) private readonly write: PostWriteService,
   ) {
-    super()
-    this.routeApp = this.defineRoutes()    // 必须在构造函数里，不能写字段初始化器
+    super();
+    this.routeApp = this.defineRoutes(); // 必须在构造函数里，不能写字段初始化器
   }
 
   private defineRoutes() {
     return defineRouteApp(this.routeKey, (app) =>
-      app.get('/page', ({ request, context }) => this.read.findPage(/* … */)),
-    )
+      app.get("/page", ({ request, context }) => this.read.findPage(/* … */)),
+    );
   }
 }
 ```
@@ -200,6 +267,7 @@ export class PostController extends ApiController {
 3. **服务用自己的类做 token，不复用页面的 `XxxService` 抽象类。** 页面的抽象类已被前端 HTTP 适配器 `@Single(XxxService)` 绑定；后端实现再绑同一个 token 会让 `get()` 报 `Ambiguous bindings`，而 `getAll()` 只是静默返回两个（失败点离得很远）。Koin 的 `@Single` 默认也是「类自身为 token」，语义一致。
 4. **可选构造参数必须标 `@unmanaged()`。** TypeScript 的可选参数仍计入 `constructor.length`，Inversify 会要求那一位也有注入元数据，缺了就在**桥接构造期**抛错——此时所有 `@Single` 都还没装配，整个宿主起不来。
 5. **宿主可选端口不要在构造期注入，改成调用期 `resolveService(token)`。** `InversifyBackend` 在**每次 `bindInstance` 之后**都 `publishDecoratedProviders()`，对每个已满足依赖的 `@Single` provider 直接 `container.get(实现)`；而它是单例，之后再绑什么都不重算。宿主的真实顺序是「`registerGrmModels()` 绑 `GRM_DB` → 认证若干绑定 → 最后绑可选端口」，于是 `@optionalInject(PORT) private readonly port?: X` 在**生产形态**上永远是 `undefined`：端点静默 404、构建全绿、日志干净。`@optionalInject` 只解决「缺绑定不抛 `BINDING_NOT_FOUND`」，不解决「绑晚了看不见」。
+
    ```ts
    // ✅ 调用期现问容器；绑定顺序不再重要
    get available(): boolean { return this.deploymentOrUndefined() !== undefined }
@@ -208,6 +276,7 @@ export class PostController extends ApiController {
    // ❌ 构造期快照：宿主先绑 GRM_DB 时它被永久固化成 undefined
    constructor(@optionalInject(DEPLOYMENT) private readonly deployment?: Deployment) {}
    ```
+
    沿用这个钩子的现成样板：`biz/database-settings` 的 `ConnectionSettingsService`（`available` 是 getter、端口调用期解析）与 `DatabaseSettingsController`（`routeApp` 是 getter）。判据用例在 `biz/database-settings/tests/connection-settings.test.ts`，它**刻意按宿主的绑定顺序**（先 `GRM_DB`、后部署端口）装配。
 
 **Controller 的构造参数类型写契约、token 仍写实现类。** 例：`constructor(@inject(AreaService) private readonly area: AreaApi)`。容器注入真实实现，用例可以传 stub 把路由层单独测完；若把类型也写成具体类，路由层测试就只能 `as unknown as` 强行绕过私有字段。
@@ -216,10 +285,10 @@ export class PostController extends ApiController {
 
 两个已迁移的功能包是这条约定的**活样板**，新迁移照抄它们的形状：
 
-| 包 | 形态 | 证明的点 |
-| --- | --- | --- |
-| `system/system-post` | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved` | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved` |
-| `system/system-area` | 一个 Service 承载五个端点，树/命令形状全在 `model/` | 依赖方向能压到最简（Controller → Service → `GRM_DB`），无 `repository/` 也成立 |
+| 包                      | 形态                                                               | 证明的点                                                                                             |
+| ----------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `system/system-post`    | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved`      | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved`                               |
+| `system/system-area`    | 一个 Service 承载五个端点，树/命令形状全在 `model/`                | 依赖方向能压到最简（Controller → Service → `GRM_DB`），无 `repository/` 也成立                       |
 | `biz/database-settings` | Controller → Service 单链，Service 自己 `@inject(GRM_DB)` 复核账号 | 宿主**可选端口**的唯一正确形态：`available` / `routeApp` 都是 getter，端口调用期解析（绑定顺序无关） |
 
 `system-area` 还多一条：Service 用 `@Single()` 登记后，**进程内端口**（业务插件读 `ctx.system.area`）与 **REST 路由**（`AreaController` 注入的同一个 token）拿到的是同一个单例。宿主里不许再写第二处 `new AreaService(db)`。
@@ -228,12 +297,19 @@ export class PostController extends ApiController {
 
 ```ts
 // backend-ts/src/app/host/application.ts —— 全仓唯一的后端组合根
-const root = new Context()
-await root.plugin(InversifyBackend)               // DI 容器地基，最先装
-root.di.bindInstance(HOST_OPTIONS, options)       // 组合根输入，只此一处
-for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlugin)))
-  await plugin.apply(root)                        // 顺序由 phase + dependsOn 决定
+// ① + ③ 来自 @zjarlin/cordis-ext，与前端 ui/src/quickstart/application.ts 是同一份实现
+const root = await createCompiletimeContext(InversifyBackend, {
+  baseUrl: import.meta.url,
+});
+root.di.bindInstance(HOST_OPTIONS, options); // ② 组合根输入，只此一处
+await applyCompiletimePlugins(root); // 排序 + shouldApply() 复核 + 逐个 apply()
 ```
+
+前端把 `InversifyBackend` 换成 `InversifyUi`、去掉第 ② 步就是全部差别；**不要在宿主里
+重写这个循环**。`createCompiletimeContext` / `applyCompiletimePlugins` 住在
+`packages/common/infra/cordis-ext/backend/bootstrap.ts`（两半边共用，只依赖 Cordis 类型），
+`@zjarlin/cordis-ext/frontend` 也转出同一对函数 —— 用例里有「两个入口导出的是同一个
+函数对象」的断言，防止有人给前端另写一份「差不多的」循环。
 
 **没有**「逐条 `bindInstance` 绑端口」那一段了。端口（`GRM_DB` / `AUTH_*` /
 `MENU_CATALOG_LOCK` / `RUNTIME_CRUD_ID_GENERATOR` / `HOST_HTTP`）由各自的
@@ -261,19 +337,22 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
 - `bindInstance` 必须在任何 `getAll` / `get` 之前：桥接在构造期解析不到端口会跳过（这是设计），但之后补绑不会让已构造的实例重新注入。
 - 绑定**一次**就够：`GRM_DB` 的实例是装配层 `registerGrmModels()` 建出来的那一个 `Db`，所有 `@inject(GRM_DB)` 的服务拿到的都是它。
 - **列插件清单不用 Inversify。** `getAll()` 是**服务**目录；**插件**目录在 Cordis 自己身上：`ctx.registry`（`size` / `keys()` / `values()` / `entries()` / `forEach()` / `has()` / `get()` / `delete()`）。四条坑：① 对象插件必须显式写 `name`（`{ apply() {} }` 的 key 是 `apply`，Cordis 会把这名字归一成 `undefined`）；② 类插件的 `runtime.name` 是**类名**，生产构建压成 `vo` / `SH`，不能当稳定 id，机器键用 `plugin.name` 或 `CompiletimePlugin.manifest.id`；③ `ctx.registry` 每次读都是新代理（`===` 不稳定），共享同一份记录；④ 最后一个 fiber dispose 后 runtime 记录会被移除。服务清单同理走 `ctx.reflect.props`（`type === 'service'`），两张表互不重叠。运维面板 / 诊断脚本按这些写，不要为了「列插件」去引 Inversify —— 契约见 `cordis-ext/tests/registry-catalog.test.ts`。
-- **Cordis 服务里读 `ctx.di` 必须在静态 `inject` 里声明。** `class SystemService extends Service { static inject = ['di'] }`。缺了不会报「读不到」，而是抛 `cannot get property "di" without inject`，且发生在插件**构造期** —— 症状是整个宿主起不来。
+- **读 `ctx.di` 的 Fiber 必须在自己的 `inject` 里声明 `'di'`。** 两种写法都要写：服务类 `class SystemService extends Service { static inject = ['di'] }`；**匿名对象插件** `root.plugin({ name, inject: ['vue-app', 'di'], apply(ctx) { ctx.di… } })`。缺了不会报「读不到」，而是抛 `cannot get property "di" without inject`；`'di'` **不会**因为已经注入了别的服务（`'vue-app'`、`'host:i18n'`）而顺带可用。
+  两处症状完全不同，别混：
+  - **构造期**（服务类、`inject` 写在 `apply` 之前）→ 异常冒到组合根，整个宿主起不来，好查；
+  - **`apply` 期**（匿名对象插件）→ 异常被记在那条子 Fiber 上（`fiber.state === 3`），**不冒泡到组合根、也不打断启动**。宿主里那些 `root.plugin({...})` 是 fire-and-forget，于是插件静默缺席：登录页、菜单、页签全都正常，只有它本该接上的东西不见。2026-11-30 的实际事故是 `VueDiCompiletimePlugin` 少写 `'di'` → Vue 侧 DI 桥从未安装 → 每个页面 `useService()` 抛「未装配服务」→ **点任何菜单都白屏**，而 typecheck / 构建 / 其余用例全绿。回归判据见 `ui/test/vue-di-install.test.ts`（直接断言真实插件建出的子 Fiber 到达就绪态，而不是只测一段同构代码）。
 
 ## 实体注册（`@Entity` 声明与 DI 收集）
 
 **没有第二份实体清单。**「装了哪个包」就是「有哪张表」的唯一事实来源，装配不写数组、不写 import 清单：
 
-| 环节 | 位置 | 写法 |
-| --- | --- | --- |
-| 声明 | 功能包 `<pkg>/backend/entities.ts` | `defineEntity('IotNode', 'iot_node', [], { … })`：纯数据、无 IO |
+| 环节 | 位置                                          | 写法                                                                                                                                                      |
+| ---- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 声明 | 功能包 `<pkg>/backend/entities.ts`            | `defineEntity('IotNode', 'iot_node', [], { … })`：纯数据、无 IO                                                                                           |
 | 登记 | 同包 `<pkg>/backend/entities-contribution.ts` | `@Single(EntityContribution) class XxxEntityContribution extends EntityContribution { readonly id = '@zjarlin/<pkg>'; readonly entities = XXX_ENTITIES }` |
-| 出口 | 同包 `package.json` 的 `./entities` | 副作用 import 这个子路径即完成登记（`@Single` 在模块求值期写入装饰器注册表） |
-| 收集 | 宿主 `backend-ts/src/app/model-registry.ts` | `root.di.getAll(EntityContribution)` → `entitiesOfContributions()` → `splitModelsOfDescriptors()` → `useEntityShapes()` |
-| 生成 | 宿主 `backend-ts/scripts/bundle-entities.ts` | 扫宿主 `package.json` 直接依赖里谁导出 `./entities`，产出 `entities.generated.ts`（可提交，有用例守过期） |
+| 出口 | 同包 `package.json` 的 `./entities`           | 副作用 import 这个子路径即完成登记（`@Single` 在模块求值期写入装饰器注册表）                                                                              |
+| 收集 | 宿主 `backend-ts/src/app/model-registry.ts`   | `root.di.getAll(EntityContribution)` → `entitiesOfContributions()` → `splitModelsOfDescriptors()` → `useEntityShapes()`                                   |
+| 生成 | 宿主 `backend-ts/scripts/bundle-entities.ts`  | 扫宿主 `package.json` 直接依赖里谁导出 `./entities`，产出 `entities.generated.ts`（可提交，有用例守过期）                                                 |
 
 - 一张表 = 在包的 `entities.ts` 里加一条 `defineEntity`，并让贡献类的 `entities` 数组包含它；**不要**去改宿主装配文件。
 - 复合主键表（ts-grm 的 `model()` 只收单个 `idKey`）由宿主 `EXPECTED_UNREGISTERED` 显式列出并双向校验：清单里少一个、多一个都在装配期响亮失败，不会静默退化成「端点 500」。
@@ -286,6 +365,7 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + 页面目录，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
 - **包根按半边分，不按「每个包都要有一份齐全的目录」分**：一个功能包根下只有它真正拥有的那几块 —— `shared/`（三边可 import 的契约，以及 `shared/api.ts` 这个**API 默认实现**）、`backend/`（**只放服务端半边**：Cordis 生命周期插件、ORM / Repository / Controller / 迁移 / 进程内端口）、`frontend/`（页面与前端实现）、`tests/`、`migrations/`。**没有 `src/` 这一层**。
+
   - 功能包的 `frontend/` 只能依赖本包 `shared/` 和通用前端包；页面通过 `useService(sharedToken)` 取实现，禁止直接 import 本包 `backend/`、Cordis、HTTP 适配器或 PLC 实现。
   - 纯后端包 = `shared/ + backend/ + tests/`（例：`common/infra/platform-{bus,http}`、`common/infra-backend/grm-db`、`common/infra-backend/plc4x-ts`）；没有 `pages.ts`、没有 `frontend/`，也不导出 `./pages`，门禁不认成页面包，这不是缺陷。
   - `packages/common/infra/cordis-ext` 是通用 Cordis/Inversify DI 桥接包，采用 `backend/` + `frontend/` + `tests/` 布局。`backend/` 负责 Cordis 生命周期，`frontend/` 只把唯一解析器接入 Vue；它不替代 Cordis 插件系统，也不允许业务服务逐个调用 Vue `app.provide()`。
@@ -302,26 +382,30 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
   - 宿主启动步骤用 `@Single(CompiletimePlugin)`，实现 `apply(root)`，并在类上声明 `manifest`（`name` / `description` 必填；`category` / `publisher` 可省略，默认 `platform` / `内置平台`；`id` 可省略，省略时等于 `name`（`name` 是必填的字面量，压缩改不动；不要用类名派生——生产构建会把类名压成 `vo`、`SH` 这类短名），需要与显示文案解耦的机器键（`host/request`）时显式写）——这份清单就是插件市场卡片的数据源，不要再另写 `definitions/*.ts` 或第二份清单。组合根只取一次 `getAll(CompiletimePlugin)`，按 `enabled`、`dependsOn`、`phase` 批量执行。想在市场里展示、按需启停或贡献布局插槽，则用 `@Single(MarketPluginStarter)`，实现 `apply(ctx)`；发现时只登记清单，安装时 Cordis 才传入当前插件的子 Fiber 上下文。构造函数不做注册或 I/O。见[市场开发约定](packages/common/infra-ui/plugin-market/README.md)和[右上角插槽示例](packages/common/infra-ui/layout/README.md#给右上角加一个组件)。
   - `./cordis-plugin` / `./layout-plugin` 仍用于原生 Cordis 装载器或存量入口，不是新 starter 必须写的第二层。同一功能不允许再从另一入口装载；普通 DI 服务也不需要包装成插件。
   - **普通服务的最小消费代码必须长这样**：
+
     ```ts
-    import { Single } from "@zjarlin/cordis-ext/frontend"
-    import { DeviceDriver } from "../shared/index.ts"
+    import { Single } from "@zjarlin/cordis-ext/frontend";
+    import { DeviceDriver } from "../shared/index.ts";
 
     @Single(DeviceDriver)
     export class ModbusDriver extends DeviceDriver {
-      readonly protocol = "modbus"
-      readonly label = "Modbus"
+      readonly protocol = "modbus";
+      readonly label = "Modbus";
     }
     ```
+
   - 组合根必须显式装载桥接，并在需要目录时即时读取（前端用 `InversifyUi`，后端用 `InversifyBackend`）：
+
     ```ts
-    const root = new Context()
-    await root.plugin(InversifyUi)
+    const root = new Context();
+    await root.plugin(InversifyUi);
 
     const options = root.di.getAll(DeviceDriver).map((driver) => ({
       label: driver.label,
       value: driver.protocol,
-    }))
+    }));
     ```
+
   - 构造函数注入必须使用运行时存在的 token：抽象类直接用 `@multiInject(DeviceDriver)`；接口要同时导出 `interface` 和 `const DeviceLabeler = Symbol("DeviceLabeler")`，再用 `ctx.di.get(DeviceLabeler)`。不要写 `ctx.di.get<SomeInterface>()`，泛型不会生成运行时 token。
   - `@Component` / `@Single` / `@Provides` 只产生 Inversify 元数据，不会扫描磁盘。`./di` 可以直接指向实现文件，也可以是包级入口，显式导出这个包的多个注解类。由宿主导入后再初始化桥接。动态运行期 provider 若确实不是静态注解类，才使用 `ctx.di.bindClass` / `ctx.di.bindInstance`，并必须交给当前 Cordis Fiber 的 disposer；这不是普通业务服务的默认注册方式。
   - **词条与 i18n 装配只归 `@zjarlin/i18n`。** 契约在 `shared/index.ts`（`HOST_I18N = Symbol.for('host:i18n')`），三张内置表在 `frontend/messages/`（壳 / 账号 / 组件通用，键集互不重叠且有测试守着），门面在 `frontend/host.ts`（`t` / `useI18n` / `getLocale` / `createTranslator`），装配在 `frontend/di.ts` 的 `I18nCompiletimePlugin`（`phase='before-app'`，`dependsOn` 配置中心，`bindInstance(HOST_I18N, port, { cordisValue: v => v })`，再用 Cordis 原生 `inject: ['vue-app']` 装进应用）。宿主只写一句副作用 `import '@zjarlin/i18n/di'`，且必须在 `new InversifyUi()` 之前——`@Single` 在模块求值时登记，顺序反了插件静默消失，症状只有「词条全是键名」。包内**不得 import `plugin-market`**（会让 `i18n → plugin-market → ui-kit → i18n` 成环，类型边也算边），装进 Vue 应用只能走 `inject: ['vue-app']`。
@@ -329,6 +413,7 @@ for (const plugin of resolveCompiletimePluginOrder(root.di.useAll(CompiletimePlu
   - `vue-i18n` 必须与宿主**精确同版本**（本仓 `9.10.2`）。错配的症状不是类型错误，而是运行期 `Export named 'create' not found`（`@intlify/shared` 双份）；新包声明 peer 时照抄宿主 `ui/package.json` 的那个精确版本，不写 `^`。
   - 纯前端包 = `frontend/`（例：`common/ui-kit`、`biz/scada-kernel`）。
   - 带页面的包 = `pages.ts`（包根）+ `frontend/views/**`。`permission-meta` 的 `discoverPagePackages` 仍兼容历史布局 `src/views/**`（存量项目迁移期），但**本仓 47 个包已全部是 `frontend/views`，不要再新开 `src/`**；`component` 一律相对页面目录推导，与后端菜单 `component` 逐字对应。
+
 - 与业务数据源无关的通用组件必须下沉 `packages/common/*`，不得在宿主 `ui/` 与 Studio 各留一份；业务特化接口不修改通用组件，按 `packages/vue-component-convention.md` 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。
 - 后端复用一律放 `packages/{biz,system,common}/<name>/backend`（归属见「模块归属」）。历史「全栈库」已拆开：`full-stack-scada` → `biz/scada` + `biz/scada-ui`；`biz/site` 与 `biz/iot-workorder` 已整体删除（它们只靠编译期生成器产出实体，退役生成链后无法编译），官网管理页面由 official-app 自有前端承担，不回迁 Studio 包。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。

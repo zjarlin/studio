@@ -45,6 +45,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
 import { DEFAULT_ALIASES, PACKAGE_PROVIDERS } from './aliases.mjs'
+import { mapStudioPath, studioDir, studioRel } from '../lib/packages.mjs'
 
 export const CONTRACT = {
   pagesExport: './pages.ts',
@@ -94,7 +95,9 @@ const toPosix = (p) => p.split('\\').join('/')
 export function createResolver(appRoot, aliases = DEFAULT_ALIASES) {
   const table = aliases.map(([prefix, target]) => [
     prefix,
-    prefix.endsWith('/') ? toPosix(isAbsolute(target) ? target : join(appRoot, target)) : toPosix(join(appRoot, target))
+    prefix.endsWith('/')
+      ? toPosix(isAbsolute(target) ? target : join(appRoot, mapStudioPath(appRoot, target)))
+      : toPosix(join(appRoot, mapStudioPath(appRoot, target)))
   ])
   const resolveSpec = (from, spec) => {
     let base
@@ -199,12 +202,12 @@ function srcRootOf(srcDir, file, keys) {
  */
 export function checkFeaturePackages(appRoot, options = {}) {
   const problems = []
-  const packagesRoot = join(appRoot, 'studio', 'packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   if (!existsSync(packagesRoot)) return { problems: [`找不到页面包目录：${toPosix(relative(appRoot, packagesRoot))}`], packages: [] }
   const resolveSpec = createResolver(appRoot, options.aliases ?? DEFAULT_ALIASES)
 
   // 全仓调用方索引：用来区分「只有本切片在用」和「模块级共享」。
-  const scanRoots = [join(appRoot, 'studio', 'packages'), join(appRoot, 'ui', 'src')].filter(existsSync)
+  const scanRoots = [packagesRoot, join(appRoot, 'ui', 'src')].filter(existsSync)
   const callers = new Map()
   const allFiles = scanRoots.flatMap((root) => walk(root)).filter((f) => SOURCE_RE.test(f))
   for (const file of allFiles) {
@@ -375,7 +378,7 @@ export function checkFeaturePackages(appRoot, options = {}) {
 
 /** 找出所有带页面目录（`frontend/views` 或历史 `src/views`）的包，用于报告覆盖面。 */
 export function summarize(appRoot) {
-  const packagesRoot = join(appRoot, 'studio', 'packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   if (!existsSync(packagesRoot)) return []
   return collectPackageDirs(packagesRoot)
     .flatMap(({ dir, key }) => {
@@ -396,7 +399,7 @@ export function summarize(appRoot) {
 // 这是「装一个依赖就完备组装」的另一半：前六条只保证「包本身是完整的」，
 // 保证不了「宿主把它装上了」。功能被拆成独立包之后，最隐蔽的坏法是**包里什么都有、
 // 宿主 ui/package.json 却没加那条依赖**：磁盘上页面齐全、构建绿、CI 绿，
-// 只有线上点菜单时才是空页。water-treatment 就是这样丢了 5 个页面
+// 只有线上点菜单时才是空页。某宿主就是这样丢了 5 个页面
 // （iot/alert/{config,record,recipient}、iot/rule/{engine,databridge}）。
 //
 // 为什么不能只按「菜单前缀」判定：`iot-device/` 这种宽前缀会被 `@zjarlin/iot-device-ui` 覆盖，
@@ -409,7 +412,7 @@ export function summarize(appRoot) {
 //      `SET "component" = 'x'` 的 x 是新锚点（随该语句的显隐状态），同语句 `WHERE`
 //      里的旧路径被改写走、记停用；只按列表启停（没有 `SET "component"`）的语句
 //      让这批路径直接取语句状态。只改排序/名称/图标的语句不动状态。
-//   B. 白名单放行（water-treatment 的写法）。`NOT (... "component" LIKE 'x/%' ...)` 里
+//   B. 白名单放行（某宿主的写法）。`NOT (... "component" LIKE 'x/%' ...)` 里
 //      列出的前缀表示「这批菜单继续下发」，其余整批停用。只认白名单上下文：停用清单也写
 //      `LIKE 'x/%'`（例如 V20261108_140100 的 `"component" LIKE 'iot/workorder/%'`），
 //      一并收进来会把「刻意停用」误判成「承诺下发」。
@@ -432,7 +435,9 @@ function migrationOrder(file) {
 }
 
 export function listMigrationSql(appRoot) {
-  const roots = [join(appRoot, 'backend/src/main/resources/db/migration'), join(appRoot, 'studio/lib')]
+  // `studio/lib` 是 Kotlin 半边退役前的迁移目录；现在只剩宿主 `backend`（Java 时代）
+  // 与 `backend-ts/migrations`。两种形状都用 `studioDir` 拼，单独检出时不会指到不存在的路径。
+  const roots = [join(appRoot, 'backend/src/main/resources/db/migration'), studioDir(appRoot, 'lib')]
   const out = []
   for (const root of roots) {
     for (const file of walk(root)) {
@@ -534,7 +539,7 @@ function collectComponentProviders(appRoot) {
       add(componentOfViewsFile(dir, file), 'application', true)
     }
   }
-  const packagesRoot = join(appRoot, 'studio/packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   if (!existsSync(packagesRoot)) return { providers, installed: readInstalledPackages(appRoot) }
   const installed = readInstalledPackages(appRoot)
   for (const { dir } of collectPackageDirs(packagesRoot)) {
@@ -610,7 +615,7 @@ export function checkInstalledMenus(appRoot) {
 
 /** 允许出现在页面锚点里的键：从 `meta-fields.ts` 的 `BUILTIN_META_FIELDS` 抽取。 */
 function builtinMetaFields(appRoot) {
-  const file = join(appRoot, 'studio', 'packages', 'common', 'infra-ui', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
+  const file = studioDir(appRoot, 'packages', 'common', 'infra-ui', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
   if (!existsSync(file)) {
     throw new Error(`找不到 v-meta 字段注册表：${file}`)
   }
@@ -631,7 +636,7 @@ const META_FIELD_TYPE_WORDS = new Set([
 
 export function checkPageAnchorSettings(appRoot) {
   const problems = []
-  const packagesRoot = join(appRoot, 'studio', 'packages')
+  const packagesRoot = studioDir(appRoot, 'packages')
   if (!existsSync(packagesRoot)) return { problems }
   const allowed = builtinMetaFields(appRoot)
 
@@ -747,8 +752,8 @@ function readMetaObjects(text) {
 //
 // 「装一个依赖就完备组装」的前提是那个依赖装得上。宿主写
 // `"@zjarlin/xxx": "file:../studio/packages/<桶>/<目录>"`，而 studio 里没有那个目录时，
-// 干净检出上 `npm ci` 直接失败；本地则因为 node_modules 里留着上一轮的软链，看着一切正常。
-// water-treatment 的 main 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
+// 干净检出上 `bun install --frozen-lockfile` 直接失败；本地则因为 node_modules 里留着上一轮的软链，看着一切正常。
+// 某宿主的 main 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
 // 但 studio 的 pin 还停在那个包被合入之前的提交，该包只在另一条分支上。
 //
 // 只检查 `file:` 且落在 studio 内的依赖；npm 包、workspace:、其它相对路径不归本门禁判定。
@@ -781,7 +786,7 @@ export function checkHostDependencies(appRoot) {
       }
     }
   }
-  const studioRoot = toPosix(join(appRoot, 'studio'))
+  const studioRoot = toPosix(studioDir(appRoot))
   for (const [name, spec] of Object.entries(declared)) {
     if (typeof spec !== 'string' || !spec.startsWith('file:')) continue
     const target = toPosix(resolve(appRoot, 'ui', spec.slice('file:'.length)))
@@ -846,7 +851,7 @@ function walkSources(dir, acc = []) {
 
 export function checkNoSidecarPageConfig(appRoot) {
   const problems = []
-  const roots = [join(appRoot, 'ui'), join(appRoot, 'studio', 'packages')]
+  const roots = [join(appRoot, 'ui'), studioDir(appRoot, 'packages')]
   for (const root of roots) {
     for (const file of walkSources(root)) {
       const at = toPosix(relative(appRoot, file))
@@ -908,7 +913,7 @@ const TREE_KIT_SCOPE = [
 export function checkTreeKitUsage(appRoot) {
   const problems = []
   for (const relative of TREE_KIT_SCOPE) {
-    const dir = join(appRoot, 'studio', relative)
+    const dir = studioDir(appRoot, relative)
     for (const file of walkSources(dir)) {
       if (!/\.(ts|vue)$/.test(file)) continue
       if (/\.test\.|\.spec\.|tests?\//.test(toPosix(relativeOf(appRoot, file)))) continue
@@ -956,7 +961,7 @@ const MENU_SEMANTIC_FILES = [
 export function checkSingleMenuVisibility(appRoot) {
   const problems = []
   for (const relativePath of MENU_SEMANTIC_FILES) {
-    const target = join(appRoot, 'studio', relativePath)
+    const target = studioDir(appRoot, relativePath)
     // 夹具里往往只有一部分文件；缺的那个位置不是缺陷，跳过即可。
     if (!existsSync(target)) continue
     const files = statSync(target).isDirectory() ? walkSources(target) : [target]
@@ -1009,21 +1014,80 @@ function relativeOf(appRoot, file) {
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 /** 测试文件可能出现的位置。`tests/` 与 `test/` 都接受：仓里两种写法都有历史存量。 */
 const TEST_DIR_RE = /(^|\/)(test|tests|__tests__)\//
-const TEST_PLACEMENT_SCOPE = [
-  'studio/packages',
-  'studio/scripts',
-  'ui/src',
-  'ui/scripts',
-  'backend-ts/src',
-  'backend-ts/scripts',
-  'scripts',
-  'docs/tools'
-]
+/**
+ * 测试可能落的目录（相对当前检出形态的仓库根）。
+ *
+ * 必须是函数而不是常量：`studio/packages` 与 `packages` 的差别由 `appRoot` 决定，
+ * 模块级求值时既拿不到 `appRoot`，也会把宿主形状固化进单独检出的流水线。
+ */
+function testPlacementScope(appRoot) {
+  return [
+    studioRel(appRoot, 'packages'),
+    studioRel(appRoot, 'scripts'),
+    'ui/src',
+    'ui/scripts',
+    'backend-ts/src',
+    'backend-ts/scripts',
+    'scripts',
+    'docs/tools'
+  ]
+}
+
+// —— 第十六条：生成物一律不进源码目录 ——
+//
+// 生成物住在 `src/` 里有三个实际代价，所以这条由门禁来守，不靠记忆：
+//   1. `src/` 的语义退化成「既能手改、也可能被覆盖」，改一次、下次生成就丢；
+//   2. review 时要在几百行 diff 里逐个剔掉重新生成的文件，否则真正的改动看不见；
+//   3. `src/**` 的 lint / 索引 / 覆盖率规则会连着生成物一起扫，要么被迫放宽、
+//      要么到处写例外。
+//
+// 判据只认命名约定（`.generated.` / `.bundle.`）：按内容猜「这像不像生成的」会把
+// 手写文件误判进来，误报会先一步把这条闸门关掉，比没有闸门更糟。
+const GENERATED_FILE_RE = /(?:\.generated\.|\.bundle\.)[cm]?[jt]sx?$/
+
+/** 生成物的合法落点：仓内各包各自一个 `generated/`。 */
+const GENERATED_DIR_RE = /(^|\/)generated\//
+
+/** 生成物禁止出现的位置：各端与子仓的源码树（`generated/` 自身不在扫描范围内）。 */
+/** 生成物禁止出现的源码树；理由同 `testPlacementScope`，按检出形态求值。 */
+function sourceScope(appRoot) {
+  return [
+    studioRel(appRoot, 'packages'),
+    'ui/src',
+    'ui/scripts',
+    'backend-ts/src',
+    'backend-ts/tests',
+    'backend-ts/scripts',
+    'scripts',
+    'docs/tools'
+  ]
+}
+
+export function checkGeneratorsOutsideSource(appRoot) {
+  const problems = []
+  let checked = 0
+  for (const scope of sourceScope(appRoot)) {
+    const root = join(appRoot, scope)
+    if (!existsSync(root)) continue
+    for (const file of walkSources(root)) {
+      checked += 1
+      const rel = toPosix(relativeOf(appRoot, file))
+      if (!GENERATED_FILE_RE.test(file)) continue
+      if (GENERATED_DIR_RE.test(rel)) continue
+      problems.push(
+        `${rel}: 生成物必须落在所属包的 \`generated/\` 目录，不要放进源码目录。` +
+          '生成物与源码同目录时「这个文件能不能手改」只能靠记，review 也要逐个剔掉重生成的文件；' +
+          '分到 `generated/` 之后，一条 gitignore + 一条门禁就够了。要改就改生成器的输出路径，不要移动生成物。'
+      )
+    }
+  }
+  return { problems, checked }
+}
 
 export function checkTestPlacement(appRoot) {
   const problems = []
   let checked = 0
-  for (const scope of TEST_PLACEMENT_SCOPE) {
+  for (const scope of testPlacementScope(appRoot)) {
     for (const file of walkSources(join(appRoot, scope))) {
       if (!TEST_FILE_RE.test(file)) continue
       const rel = toPosix(relativeOf(appRoot, file))

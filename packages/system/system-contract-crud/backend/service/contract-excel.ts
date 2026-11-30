@@ -1,0 +1,318 @@
+/**
+ * 契约驱动的 **Excel 三端点**：`export-excel` / `get-import-template` / `import`。
+ *
+ * ## 为什么这一层存在（而不是让 Controller 直接调 `system-api` 的底座）
+ *
+ * `system-api` 的 `excel/operations.ts` 已经把**语义**钉完了（表头合并、字典归一、
+ * 类型强转、BIFF8 行数上限、两套「表头不匹配」文案）。它缺的只有三件事，全部与
+ * **本包的运行期规格**有关：
+ *
+ * | 缺的东西 | 谁提供 |
+ * | --- | --- |
+ * | 契约 `excel` 段 → `ExcelSpec` | `excelSpecOf(spec.excel)` —— 本包手里就有 `spec.excel` 原文 |
+ * | 行来源（`page(1, -1, conditions)`） | `ContractReadService.page`（**同一条**读路径，租户/逻辑删除条件不会分叉） |
+ * | 行去处（逐行 INSERT / 按主键 UPSERT） | `ContractWriteService` 的 `create` / `upsert` |
+ *
+ * ## `customExport = true` 的那一张（`iotFaultAlarm`）由本文件自己投影
+ *
+ * 契约 `excel.customExport` 为真时，导出**不走**通用投影，而走模型自己的
+ * `CrudExcelExportSpi`。JVM 上那个 SPI 是 `IotFaultAlarmExcelExportImpl`，逐条反编译
+ * （`/tmp/jar_alert/.../IotFaultAlarmExcelExportImplKt.class` 的常量池）得到 11 个键，
+ * 与本包 `faultAlarmExportRowOf()` 一一对应：
+ *
+ * | 契约列 | 取值 | 依据 |
+ * | --- | --- | --- |
+ * | `id` | 十进制字符串 | `getId().toString()` |
+ * | `deviceCode` | `device.deviceKey` | `getDevice()?.getDeviceKey()` |
+ * | `deviceName` | `device.name` | 同上 |
+ * | `categoryNames` | `device.categories` 的 `name` 用 **`,`** 连接 | `joinToString(",")` |
+ * | `alarmLevel` | **枚举 `description`**（`SERIOUS` → `严重`） | `IotFaultAlarmLevel.description` |
+ * | `alarmContent` / `alarmTime` | 原值 / `yyyy-MM-dd HH:mm:ss` | |
+ * | `installLocation` | `device.address` | `getDevice()?.getAddress()` |
+ * | `processorName` | `processor.realname ?: nickname ?: username` | 三级回退（反编译的 `?:` 链） |
+ * | `processorMobile` | `processor.mobile` | |
+ * | `processStatus` | **枚举 `description`**（`PROCESSED` → `已处理`） | `IotFaultAlarmProcessStatus.description` |
+ *
+ * 枚举 `description` 与字典 `label` 在**当前数据**上同值（`SERIOUS/严重`、
+ * `PROCESSED/已处理` 两侧都有），但来源不同：JVM 这一条**根本不查字典表**。
+ * 所以这里也不查 —— 照抄来源，而不是照抄「今天看起来一样的结果」。
+ *
+ * ## 导入：11 列里只有 18 个 `importColumns` 是真列
+ *
+ * `iotFaultAlarm.excel.importColumns` 的 18 列全部是**真列**（`remark` / `ruleCode` /
+ * … / `processTime`），没有一列是关联或计算值 —— 所以通用路径的
+ * `ExcelRowSink` 可以逐行交给 `ContractWriteService`。
+ *
+ * 但导入**不建关联**：模板里没有 `deviceCode` / `processorName` 这两列，
+ * 所以按模板导入出来的行 `device_id` / `processor_id` 恒为 `NULL`。这是 JVM 的形状
+ * （`IotFaultAlarm` 没有 `CrudExcelImportSpi`，走的是通用 `readEntities`），不是遗漏。
+ */
+
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import {
+  ExcelDictionarySnapshot,
+  excelSpecOf,
+  exportExcel,
+  importExcel,
+  importTemplate,
+  planOf,
+  type ExcelFile,
+  type ExcelRowSink,
+  type ExcelRowSource,
+  type ExcelSpec,
+  type SheetCell,
+} from '@zjarlin/system-api/backend'
+import type { ContractCrudSpec } from '../model/contract-spec.ts'
+import { dictionaryOptionsOf } from './dictionary.ts'
+import { ContractReadService } from './contract-read.ts'
+import { ContractWriteService } from './contract-write.ts'
+
+/** 本服务真正需要的 `Db` 表面（只有字典查询，其余全走两个 Service）。 */
+export type ContractExcelDb = Pick<Db, 'queries'>
+
+/**
+ * `iotFaultAlarm` 的**枚举 description**（导出用，不查字典）。
+ *
+ * 来源是反编译的两个 Kotlin 枚举（`IotFaultAlarmLevel` / `IotFaultAlarmProcessStatus`
+ * 的 `description` 常量），逐字照抄。写成常量表而不是查 `system_dict_data`：
+ * 那两个枚举里 `SERIOUS` 的 description 是 `严重`，而字典 `iot_fault_alarm_level`
+ * 的 `SEVERE`（注意拼写）是 `严重` —— **码不同**。查字典会让 `SERIOUS` 查不到
+ * 而导出成空单元格，那正是「今天数据碰巧一样、明天就分叉」的形态。
+ */
+const FAULT_ALARM_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  SERIOUS: '严重',
+  NORMAL: '一般',
+}
+
+const FAULT_ALARM_PROCESS_STATUS_LABELS: Readonly<Record<string, string>> = {
+  PENDING: '未处理',
+  PROCESSING: '处理中',
+  PROCESSED: '已处理',
+}
+
+/**
+ * 契约驱动的 Excel 服务。
+ *
+ * 三个方法分别对应三个端点，**没有共享状态** —— 字典快照每趟请求现查
+ * （字典可以在运行期改，缓存会让「改了字典但导出还是旧文案」）。
+ */
+@Single()
+export class ContractExcelService {
+  constructor(
+    @inject(GRM_DB) private readonly db: ContractExcelDb,
+    @inject(ContractReadService) private readonly read: ContractReadService,
+    @inject(ContractWriteService) private readonly write: ContractWriteService,
+  ) {}
+
+  /**
+   * 造一份 Excel 服务（用例与「不走容器」的宿主路径用）。
+   *
+   * 与 `ContractReadService.of()` / `ContractWriteService.of()` 同一口径：
+   * 走**同一个**构造函数，只是把三个依赖直接给进去 —— 否则用例里能用、
+   * 装配后 `@inject` 解析不到，症状是「导出 500 而测试全绿」。
+   */
+  static of(
+    db: ContractExcelDb,
+    read: ContractReadService,
+    write: ContractWriteService,
+  ): ContractExcelService {
+    return new ContractExcelService(db, read, write)
+  }
+
+  /** `GET <base>/get-import-template`。 */
+  async template(context: HttpContext, spec: ContractCrudSpec): Promise<ExcelFile> {
+    const { spec: excel, plan } = await this.plan(spec)
+    // 鉴权在 Controller 第一行；这里只记一次租户读，让「模板与数据同租户」
+    // 这件事在代码里可见（模板本身不含数据，但字典可能按租户不同）。
+    visitTenantIdOf(context)
+    return importTemplate(excel, plan)
+  }
+
+  /** `GET <base>/export-excel`。 */
+  async export(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    conditions: Readonly<Record<string, readonly string[]>>,
+  ): Promise<ExcelFile> {
+    const { spec: excel, plan, dictionary } = await this.plan(spec)
+    const tenantId = visitTenantIdOf(context)
+    return exportExcel(excel, plan, {
+      conditions,
+      dictionary,
+      // 导出走**页面那条**读路径（含契约 `queryFields` 条件 + 逻辑删除 + 租户），
+      // 唯一的差别是 `pageSize = -1`（不限量）。JVM 的
+      // `PersistentCrudExcelOperations.export` 就是 `operations.page(1, -1, conditions)`。
+      rows: this.rowSource(spec, tenantId),
+      ...(spec.excel !== null && (spec.excel as Record<string, unknown>).customExport === true
+        ? { projectRow: (row) => faultAlarmExportRowOf(row) }
+        : {}),
+    })
+  }
+
+  /** `POST <base>/import`：回受影响行数（裸数字）。 */
+  async import(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    bytes: Uint8Array,
+    updateSupport: boolean,
+  ): Promise<number> {
+    const { spec: excel, dictionary } = await this.plan(spec)
+    return importExcel(excel, {
+      bytes,
+      updateSupport,
+      dictionary,
+      sink: this.rowSink(context, spec),
+    })
+  }
+
+  /** 契约 `excel` 段 → `ExcelSpec` + 规划 + 字典快照。 */
+  private async plan(spec: ContractCrudSpec): Promise<{
+    readonly spec: ExcelSpec
+    readonly plan: ReturnType<typeof planOf>
+    readonly dictionary: ExcelDictionarySnapshot
+  }> {
+    const excel = excelSpecOf({ excel: spec.excel })
+    if (excel === null) {
+      // 与 `operationsOf()` 的「契约声明了但本包没实现」同一处置：响亮失败。
+      // 静默跳过会让这条端点在 TS 上 404、在 JVM 上 200。
+      throw new Error(
+        `system-contract-crud: 契约 ${spec.path} 没有可用的 excel 段，`
+        + '但端点表认为它有三条 Excel 端点。检查 excelEndpointsOf() 与契约的一致性。',
+      )
+    }
+    const dictionary = new ExcelDictionarySnapshot(await this.dictionaryOptionsOf(spec, excel))
+    return { spec: excel, plan: planOf(excel, dictionary), dictionary }
+  }
+
+  /**
+   * 契约 `excel` 里点名的字典码 → 选项表。
+   *
+   * 只查**点名的**那些（`iotFaultAlarm` 是四个），与 Kotlin
+   * `CrudExcelDictionaryImpl.load` 同一口径：`dictType in (codes) AND status = 1`，
+   * 不过滤 `deleted`（见 `dictionaryOptionsOf` 的说明）。
+   */
+  private async dictionaryOptionsOf(
+    spec: ContractCrudSpec,
+    excel: ExcelSpec,
+  ): Promise<Readonly<Record<string, readonly { readonly value: string; readonly label: string }[]>>> {
+    const codes = new Set<string>()
+    for (const column of [...excel.importColumns, ...excel.exportColumns]) {
+      if (column.dictionaryCode !== null) codes.add(column.dictionaryCode)
+    }
+    // `spec` 只在诊断里用（「哪个模型的字典查不到」），传下去让错误文案能点名。
+    void spec
+    const byCode = await dictionaryOptionsOf(this.db, [...codes])
+    const result: Record<string, readonly { value: string; label: string }[]> = {}
+    for (const [code, options] of byCode) {
+      result[code] = options
+    }
+    return result
+  }
+
+  /**
+   * 导出的行来源：**页面那条**读路径（`page(1, -1, conditions)`）。
+   *
+   * 拿 `page` 的响应对象（已经过 `rowOf` 的键序与字典翻译）而不是原始行：
+   * 导出要的正是「页面看到的值」，而 `page` 已经把它算完了。再走一遍原始行会让
+   * `storedFile.url` 那类计算列在导出里消失。
+   */
+  private rowSource(spec: ContractCrudSpec, tenantId: number | null): ExcelRowSource {
+    return {
+      list: async (conditions) => {
+        const page = await this.read.page(spec, 1, -1, conditions, tenantId)
+        return page.list
+      },
+    }
+  }
+
+  /**
+   * 导入的行去处：`create` 的同一条写路径，但**整批一个事务**。
+   *
+   * 不在这里循环调 `this.write.create()` 的原因只有一条，而且它踩过：
+   * `create()` 自己 `await db.transaction(...)`，而 `grm-db` 的 `transaction()`
+   * 每次从池里另取连接 ⇒ 外层再套事务得到的是两条不同连接，回滚不了内层已提交的
+   * 行。症状是「第一行落库、第二行 400」—— 用户重试就重复插入。
+   * Kotlin 的 `PersistentCrudOperations.importRows` 整个 for 循环在一个
+   * `transaction { … }` 里（`/tmp/kt/PersistentCrudOperations.kt:212`）。
+   *
+   * `updateSupport` 的语义见 `ContractWriteService.insertRows()`：
+   * 只影响是否写 `creator`；「按 id 命中就改」在本模板上退化为 INSERT
+   * （模板里没有 `id` 列）。
+   */
+  private rowSink(context: HttpContext, spec: ContractCrudSpec): ExcelRowSink {
+    return {
+      insert: async (rows, updateSupport) =>
+        await this.write.insertRows(context, spec, rows, updateSupport),
+    }
+  }
+}
+
+/**
+ * `IotFaultAlarmExcelExportImpl.toExportRow` 的逐字翻译（11 列）。
+ *
+ * 三处**必须照抄**的细节：
+ *
+ * 1. `categoryNames` 用 **`,`**（半角逗号、无空格）连接 —— 反编译的
+ *    `joinToString$default` 第二参是 `","`；
+ * 2. `processorName` 是 `realname ?: nickname ?: username` 的**三级回退**，
+ *    空串**不算缺失**（Kotlin 的 `?:` 只拦 `null`）—— 库里 `realname` 是空串时
+ *    JVM 导出的是空串而不是 `nickname`；
+ * 3. `alarmLevel` / `processStatus` 走**枚举 description**，不查字典（见文件头）。
+ *
+ * 缺值一律 `null`（→ 空单元格），与 `exportCellOf` 同一条口径。
+ */
+export function faultAlarmExportRowOf(row: Readonly<Record<string, unknown>>): readonly SheetCell[] {
+  const device = asRecord(row.device)
+  const processor = asRecord(row.processor)
+  const categories = Array.isArray(device?.categories) ? device.categories : []
+  const categoryNames = categories
+    .map((item) => asRecord(item)?.name)
+    .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    .join(',')
+  return [
+    textOrNull(row.id),
+    textOrNull(device?.deviceKey),
+    textOrNull(device?.name),
+    // JVM 的 `joinToString` 对**空列表**给空串（不是 `null`）——
+    // 实测导出里没有分类的行那一格是 `""` 而不是空白单元格。
+    categories.length === 0 ? '' : categoryNames,
+    labelOf(FAULT_ALARM_LEVEL_LABELS, row.alarmLevel),
+    textOrNull(row.alarmContent),
+    textOrNull(device?.address),
+    firstNonNullText(processor?.realname, processor?.nickname, processor?.username),
+    textOrNull(processor?.mobile),
+    textOrNull(row.alarmTime),
+    labelOf(FAULT_ALARM_PROCESS_STATUS_LABELS, row.processStatus),
+  ]
+}
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | null {
+  if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+function textOrNull(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const text = String(value)
+  return text.length === 0 ? null : text
+}
+
+/** Kotlin 的 `?:` 链：只拦 `null` / `undefined`，空串照给。 */
+function firstNonNullText(...values: readonly unknown[]): string | null {
+  for (const value of values) {
+    if (value !== null && value !== undefined) return String(value)
+  }
+  return null
+}
+
+/** 枚举 description；码不认识时**回原值**（`?: status` 那条 `?:`）。 */
+function labelOf(labels: Readonly<Record<string, string>>, value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const code = String(value)
+  return labels[code] ?? code
+}

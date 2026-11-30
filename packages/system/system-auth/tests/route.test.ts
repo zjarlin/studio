@@ -188,27 +188,104 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; s
   throw new Error('期望抛错，但调用成功返回了')
 }
 
+/**
+ * 十一条端点在接口库里的分栏名。
+ *
+ * 与 `backend/route.ts` 的 `DOC_TAG` **逐字**相同。这里抄一份而不是 import 那个
+ * 常量：那个常量没有 export（`route.ts` 只导出三个 `*RouteApp` 工厂），而为了让
+ * 用例少写一个字符串去 export 一个实现细节，等于把「文档元数据」变成公开 API。
+ * 抄错的后果由下面三条 `toEqual` 挡住 —— 它们逐字断言整张表。
+ */
+const DOC_TAG = '认证'
+
 describe('认证路由：匿名标注来自注册那一行', () => {
+  /**
+   * 三张路由表**逐字**断言（含 `summary` / `tags`）。
+   *
+   * 文档字段与 `anonymous` 挤在同一个 `detail` 槽里，是这里最容易写错的一处：
+   * Elysia 的 `detail` 是单槽，写两份对象字面量时后者整个替换前者。所以
+   * 「匿名没了」和「标题没了」是同一个错误的两种长相，而前者会让登录页直接 401。
+   * 逐字断言整张表是唯一能把这两件事一起钉住的写法。
+   */
   test('login / refresh-token 标了 anonymous，其余端点没有', () => {
     const auth = service()
     expect(authApp(auth).routes).toEqual([
-      { method: 'POST', path: '/system/auth/login', anonymous: true },
-      { method: 'POST', path: '/system/auth/refresh-token', anonymous: true },
-      { method: 'POST', path: '/system/auth/logout' },
-      { method: 'GET', path: '/system/auth/get-permission-info' },
+      {
+        method: 'POST',
+        path: '/system/auth/login',
+        anonymous: true,
+        summary: '账号密码登录',
+        tags: [DOC_TAG],
+      },
+      {
+        method: 'POST',
+        path: '/system/auth/refresh-token',
+        anonymous: true,
+        summary: '刷新访问令牌',
+        tags: [DOC_TAG],
+      },
+      { method: 'POST', path: '/system/auth/logout', summary: '登出并撤销令牌', tags: [DOC_TAG] },
+      {
+        method: 'GET',
+        path: '/system/auth/get-permission-info',
+        summary: '读取当前用户权限信息',
+        tags: [DOC_TAG],
+      },
       // 短信三条：匿名标注来自注册那一行，且**必须**有 —— JVM 快照里它们的
       // POST 匿名都是 `200|400`（不是 401），少了标注会变成 401。
-      { method: 'POST', path: '/system/auth/send-sms-code', anonymous: true },
-      { method: 'POST', path: '/system/auth/sms-login', anonymous: true },
-      { method: 'POST', path: '/system/auth/reset-password', anonymous: true },
+      {
+        method: 'POST',
+        path: '/system/auth/send-sms-code',
+        anonymous: true,
+        summary: '发送短信验证码',
+        tags: [DOC_TAG],
+      },
+      {
+        method: 'POST',
+        path: '/system/auth/sms-login',
+        anonymous: true,
+        summary: '短信验证码登录',
+        tags: [DOC_TAG],
+      },
+      {
+        method: 'POST',
+        path: '/system/auth/reset-password',
+        anonymous: true,
+        summary: '按短信验证码重置密码',
+        tags: [DOC_TAG],
+      },
     ])
+    // 个人中心三条**不是** `system-user` 包的 `/system/user` 那一族：它们属于
+    // 认证包（`UserProfileController`），所以分栏也是「认证」——
+    // 让「我要改密码」的人在两个分栏里各找一遍是这一条要避免的事。
     expect(profileRouteApp(auth).routes).toEqual([
-      { method: 'GET', path: '/system/user/profile/get' },
-      { method: 'PUT', path: '/system/user/profile/update' },
-      { method: 'PUT', path: '/system/user/profile/update-password' },
+      {
+        method: 'GET',
+        path: '/system/user/profile/get',
+        summary: '读取个人资料',
+        tags: [DOC_TAG],
+      },
+      {
+        method: 'PUT',
+        path: '/system/user/profile/update',
+        summary: '修改个人资料',
+        tags: [DOC_TAG],
+      },
+      {
+        method: 'PUT',
+        path: '/system/user/profile/update-password',
+        summary: '修改个人密码',
+        tags: [DOC_TAG],
+      },
     ])
     expect(captchaRouteApp().routes).toEqual([
-      { method: 'GET', path: '/system/captcha/config', anonymous: true },
+      {
+        method: 'GET',
+        path: '/system/captcha/config',
+        anonymous: true,
+        summary: '读取验证码配置',
+        tags: [DOC_TAG],
+      },
     ])
   })
 

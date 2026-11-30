@@ -34,7 +34,7 @@
 - 构建期：`@zjarlin/devtools/vite`（`frontend/vite.ts`，Node 侧，含 `node:fs`，**不要**从浏览器入口导入）。
 - UI：`@zjarlin/devtools/DevToolsSection.vue`。
 - 元素拾取：`@zjarlin/element-picker/browser`（运行期懒加载）与 `/vite`（编译期标记）。本包不复制拾取器实现。
-- **唯一声明的内部依赖是 `@zjarlin/element-picker`（`peerDependencies`，`workspace:*`）**：运行期懒加载拾取器、dev 下接管官方检查器都要用它，声明出来才能让 `feature-package-check` 与未来的依赖图看见这条边。代码里仍按**相对源码路径**引用（`../../element-picker/frontend/*.ts`），不改成包名——包名入口指向 `dist/`，那要求先构建拾取器，宿主 `npm ci` 后直接跑 dev 会失败。
+- **唯一声明的内部依赖是 `@zjarlin/element-picker`（`peerDependencies`，`workspace:*`）**：运行期懒加载拾取器、dev 下接管官方检查器都要用它，声明出来才能让 `feature-package-check` 与未来的依赖图看见这条边。代码里仍按**相对源码路径**引用（`../../element-picker/frontend/*.ts`），不改成包名——包名入口指向 `dist/`，那要求先构建拾取器，宿主 `bun install` 后直接跑 dev 会失败。
 - 裸依赖（`@vue/devtools-kit`、`@vue/devtools-core`、`vite-plugin-vue-devtools`、`element-plus`、`vue`、`vue-i18n`）全部由宿主提供，本包不声明它们，也不装依赖、不产出 `dist/`（源码直出）。宿主缺 `vite-plugin-vue-devtools` 时构建期只 warning 并跳过客户端拷贝。
 - `DevToolsEditorLink` 是 `@zjarlin/element-picker` 的 `EditorLink` 的别名（`import type` + `export type`），**不要在这里重新写一份字段表**。
 
@@ -202,8 +202,8 @@ dev 由 `vite-plugin-vue-devtools` 提供服务，但它的元素检查器（`__
 本包无构建产物，验证随宿主执行。需要真实浏览器与完整打包的验证在 182 TeamCity 跑：
 
 ```bash
-npm ci
-npm run build
+bun install --frozen-lockfile
+bun run build
 ```
 
 产物检查（构建机本地）：

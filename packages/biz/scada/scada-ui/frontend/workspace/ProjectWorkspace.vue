@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    Box,
     Collection,
     Download,
     Folder,
@@ -57,7 +58,8 @@ const workspaceOptions = computed(() => [
     ...(capabilities.tools.includes('workshop')
         ? [
             { label: t('scada.workshopSymbols'), value: 'symbols', icon: Grid },
-            { label: t('scada.workshopApis'), value: 'apis', icon: Link }
+            { label: t('scada.workshopApis'), value: 'apis', icon: Link },
+            { label: t('scada.workshopModels'), value: 'models', icon: Box }
         ]
         : [])
 ])
@@ -73,7 +75,9 @@ function switchWorkspaceTab(value: string | number | boolean) {
         void changeTool('views')
         return
     }
-    void changeTool('workshop', value === 'apis' ? 'apis' : 'symbols')
+    // 三个页签各自映射到自己的名字；未知值退回图元工坊而不是猜一个近似项。
+    const tab = value === 'apis' ? 'apis' : value === 'models' ? 'models' : 'symbols'
+    void changeTool('workshop', tab)
 }
 
 // 由页面设计器入口传入的分类即「设计器模式」：隐藏工程包导入之类的维护项。
@@ -91,7 +95,7 @@ const toolLabels = {
 const props = defineProps<{
     initialMode?: 'edit' | 'run'
     initialTool?: WorkspaceTool
-    /** 工作台页签初始值（`?tool=workshop&workshopTab=symbols|apis` 深链接落到对应页签）。 */
+    /** 工作台页签初始值（`?tool=workshop&workshopTab=symbols|apis|models` 深链接落到对应页签）。 */
     initialWorkshopTab?: WorkshopTab
     initialDeviceTab?: string
     /** 调色板初始分类：需要直接聚焦某个控件分类时传入（如「页面」）。 */

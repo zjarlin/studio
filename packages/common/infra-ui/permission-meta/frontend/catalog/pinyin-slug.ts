@@ -20,7 +20,7 @@ let cached: { root: string; pinyin: Pinyin } | undefined
  * 不用 `createRequire(root)('pinyin-pro')` 直接解析：那条路在解析失败时会回落到
  * `NODE_PATH` 与全局目录，于是「本机某个仓库装了」会被当成「宿主装了」——测试进程、
  * `tsx`、部分 CI 都会注入别的仓库的 `node_modules`，干净检出上就变成另一个结果。
- * 这里只认 Node 的目录链（宿主自己装，或 monorepo 提升到上级），与 `npm ci` 的
+ * 这里只认 Node 的目录链（宿主自己装，或 monorepo 提升到上级），与 `bun install --frozen-lockfile` 的
  * 真实结果一致；找不到就是没装，报错文案依然给出「装依赖 / 显式写 path」两条出路。
  */
 function findPinyinManifest(root: string): string | null {

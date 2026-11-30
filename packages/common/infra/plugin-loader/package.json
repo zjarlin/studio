@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/plugin-loader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "运行期插件装载的机制层：模块解析锚点（把 import 锚到显式目录而不是进程 cwd）、outer/inner 双 Fiber 条目（依赖消失自动重建、装载失败可重试、whenReady 给结论）、配置变更报告与 volatile 对比（改一个字段不重挂整个插件）。纯 Cordis 语义，不含任何业务插件。默认入口 `./shared` 无 node: 导入，浏览器可直接用；`./backend` 才带文件系统锚点。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts",
+    "./backend": "./backend/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
+  }
+}

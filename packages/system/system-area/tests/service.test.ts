@@ -335,14 +335,38 @@ describe('area 路由', () => {
     return app.handle({ request, path, query: searchParamsOf(request.url), context: {} })
   }
 
+  /**
+   * 路由表由实现反查：五个端点各一个方法，不多不少。
+   *
+   * `summary` / `tags` 是**接口文档字段**（`platform-http` 把它们投影成 OpenAPI
+   * operation 的 `summary` / `tags`）。它们与 `(方法, 路径)` 一起断言而不是另起一条
+   * 用例：这两个键**只在声明时出现**（`RouteSpec` 的约定），因此这张表仍然是
+   * 逐字证据 —— 少写一个键会让卡片标题静默回落到 `operationId`，
+   * 而那件事在功能上一点痕迹都没有。
+   */
   test('路由表由实现反查：五个端点各一个方法，不多不少', () => {
     const app = routeOf(stubArea())
     expect(app.routes).toEqual([
-      { method: 'GET', path: '/system/area/tree' },
-      { method: 'GET', path: '/system/area/get-by-ip' },
-      { method: 'GET', path: '/system/area/breadcrumb' },
-      { method: 'PUT', path: '/system/area/change-parent' },
-      { method: 'PUT', path: '/system/area/move' },
+      { method: 'GET', path: '/system/area/tree', summary: '查询地区树', tags: ['地区'] },
+      {
+        method: 'GET',
+        path: '/system/area/get-by-ip',
+        summary: '按 IP 反查地区归属',
+        tags: ['地区'],
+      },
+      {
+        method: 'GET',
+        path: '/system/area/breadcrumb',
+        summary: '查询地区面包屑',
+        tags: ['地区'],
+      },
+      {
+        method: 'PUT',
+        path: '/system/area/change-parent',
+        summary: '调整地区父节点',
+        tags: ['地区'],
+      },
+      { method: 'PUT', path: '/system/area/move', summary: '移动地区节点', tags: ['地区'] },
     ])
   })
 

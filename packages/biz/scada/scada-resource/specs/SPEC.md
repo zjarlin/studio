@@ -59,7 +59,7 @@
 写完跑：
 
 ```bash
-cd /home/zjarlin/projects/water-treatment/studio/packages/biz/scada/scada-resource && \
+cd /path/to/<repo>/studio/packages/biz/scada/scada-resource && \
   find svg -name '*.svg' | wc -l && \
   python3 -c "import glob,xml.etree.ElementTree as E;bad=[f for f in glob.glob('svg/**/*.svg',recursive=True) if not (lambda: (E.parse(f), True))()]" 
 ```

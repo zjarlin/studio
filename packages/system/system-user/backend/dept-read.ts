@@ -51,6 +51,7 @@
  * 时**整个键不出现**（`NON_NULL` 序列化）。
  */
 
+import { dateText as calendarDateTextOf } from '@zjarlin/date-kit/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
 import {
   GRM_DB,
@@ -318,7 +319,7 @@ export class DeptReadService {
    * `operations.simpleList(conditions)` —— 同一份实现、同一份形状。
    *
    * **没有 `ORDER BY`**（`simpleList` 的查询里只有 `where`），行序由数据库决定。
-   * 182 实测六个别名逐字节相同（len 6321，id 升序），但那是 `water_treatment` 的
+   * 182 实测六个别名逐字节相同（len 6321，id 升序），但那是当时真库的
    * 物理顺序，不是契约 —— 不要「顺手」加排序来让它看起来一致。
    */
   async findSimpleList(
@@ -833,18 +834,7 @@ const DEPT_ENTITY_SPEC: EntityFilterSpec = {
   },
 }
 
-/** `LocalDate` 列（`entry_date`）→ `yyyy-MM-dd`。 */
+/** `LocalDate` 列（`entry_date`）→ `yyyy-MM-dd`（口径见 `@zjarlin/date-kit` 的 `dateText`）。 */
 function dateText(value: unknown): string | undefined {
-  if (value === null || value === undefined) {
-    return undefined
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return undefined
-    }
-    const pad = (part: number): string => String(part).padStart(2, '0')
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value))
-  return match === null ? String(value) : match[1] ?? String(value)
+  return calendarDateTextOf(value) ?? undefined
 }

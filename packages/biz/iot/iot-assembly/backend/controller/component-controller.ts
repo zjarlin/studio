@@ -18,11 +18,44 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { visibleDrivers } from '../driver-catalog.ts'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'
+
+/**
+ * 组件库七个端点在接口库里的分栏。
+ *
+ * 与装配工作台（`物联网装配`）分开：组件库是租户级共享的一抽屉（组件 = 一种协议 +
+ * 一个物模型，不挂在任何产品下），页面上是产品栏上方的**独立抽屉**，不是装配页的
+ * 一部分。混成一栏会让「读装配」和「改组件库」在接口库里看起来是同一条链。
+ */
+const COMPONENT_TAG = '物联网组件库'
+
+/**
+ * 组件库七条端点的文档字段（`summary` + `tags`）。
+ *
+ * 手写而不是 `crudDetailOf`：这七个端点里只有 `save` / `remove` 是 CRUD 语义，
+ * 其余是读协议清单、读物模型版本库、发布新版本 —— 套九格会得到「新建组件协议清单」
+ * 这类标题。`GET /iot/component` 是**列表**（可按 `keyword` 过滤）而不是分页，
+ * 也没有 `/page` 入口，所以连 `PAGE` 那一格也用不上。
+ *
+ * 三条 `/models` 端点用同一组名词（`物模型`）与同一个动词（`查询`/`发布`/`删除`），
+ * 因为它们在页面上就是同一个「物模型库」面板的三种操作。
+ */
+type ComponentOperation = 'LIST' | 'PROTOCOLS' | 'MODELS' | 'MODEL' | 'PUBLISH_MODEL' | 'SAVE' | 'REMOVE'
+
+const COMPONENT_DETAILS: Readonly<Record<ComponentOperation, LegacyRouteDetail>> = {
+  LIST: { summary: '查询组件列表', tags: [COMPONENT_TAG] },
+  PROTOCOLS: { summary: '查询组件可用协议驱动', tags: [COMPONENT_TAG] },
+  MODELS: { summary: '查询物模型列表', tags: [COMPONENT_TAG] },
+  MODEL: { summary: '查询物模型详情', tags: [COMPONENT_TAG] },
+  PUBLISH_MODEL: { summary: '发布物模型新版本', tags: [COMPONENT_TAG] },
+  SAVE: { summary: '保存组件', tags: [COMPONENT_TAG] },
+  REMOVE: { summary: '删除组件', tags: [COMPONENT_TAG] },
+}
 
 @Single(ApiController)
 export class ComponentController extends ApiController {
@@ -41,11 +74,11 @@ export class ComponentController extends ApiController {
         requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.service.list(query.get('keyword'), visitTenantIdOf(context))
-      })
+      }, { detail: COMPONENT_DETAILS.LIST })
       .get('/protocols', ({ context }) => {
         requirePrincipalOf(context)
         return { drivers: visibleDrivers() }
-      })
+      }, { detail: COMPONENT_DETAILS.PROTOCOLS })
       .get('/models', ({ request, context }) => {
         requirePrincipalOf(context)
         const query = searchParamsOf(request)
@@ -53,27 +86,27 @@ export class ComponentController extends ApiController {
         const latestOnly = query.get('latestOnly') === 'true'
         const limit = optionalIntOf(query.get('limit')) ?? 500
         return this.service.models(keyword, latestOnly, limit, visitTenantIdOf(context))
-      })
+      }, { detail: COMPONENT_DETAILS.MODELS })
       .get('/models/:modelId', ({ request, context }) => {
         requirePrincipalOf(context)
         return this.service.model(segmentOf(request, 4), visitTenantIdOf(context))
-      })
+      }, { detail: COMPONENT_DETAILS.MODEL })
       .post('/models', ({ context, rawBody, request }) => {
         requirePrincipalOf(context)
         const body = jsonOf(rawBody, request)
         return this.service.publishModel(
-          { key: requiredText(body, 'key'), document: requiredText(body, 'document') } satisfies ModelPublishInput,
+          { key: optionalText(body, 'key'), document: requiredText(body, 'document') } satisfies ModelPublishInput,
           visitTenantIdOf(context),
         )
-      })
+      }, { detail: COMPONENT_DETAILS.PUBLISH_MODEL })
       .post('', ({ context, rawBody, request }) => {
         requirePrincipalOf(context)
         return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
-      })
+      }, { detail: COMPONENT_DETAILS.SAVE })
       .delete('/:id', ({ request, context }) => {
         requirePrincipalOf(context)
         return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
-      }))
+      }, { detail: COMPONENT_DETAILS.REMOVE }))
   }
 }
 
@@ -101,6 +134,12 @@ function requiredText(body: Readonly<Record<string, unknown>>, field: string): s
   const value = body[field]
   if (typeof value === 'string' && value.length > 0) return value
   throw platformError('validation', `请求参数 ${field} 不能为空`)
+}
+
+/** 可选字符串参数：缺席或空串都按「没给」处理（模型键只在编辑旧模型时才需要）。 */
+function optionalText(body: Readonly<Record<string, unknown>>, field: string): string | undefined {
+  const value = body[field]
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
 }
 
 function optionalIntOf(value: string | null): number | null {

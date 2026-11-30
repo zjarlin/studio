@@ -2,19 +2,21 @@
 //
 // 用 TypeScript 的 AST 而不是正则：注释里写着 `import request from '@ui-kit/http'`
 // （仓库里这类「反例注释」很多）不能被当成真实引用，否则门禁天天误报。
-import { join } from 'node:path'
-import { createRequire } from 'node:module'
+import { requireFrom } from '../lib/packages.mjs'
 
-/** 门禁与 `vue-tsc` 必须用同一份 TypeScript；优先宿主 `ui/`，其次 studio 自己。 */
+/**
+ * 门禁与 `vue-tsc` 必须用同一份 TypeScript。
+ *
+ * 解析上下文由 `requireFrom` 决定：宿主检出用 `ui/package.json`，studio 单独检出用
+ * 它自己的 `package.json`。写死这份候选表会在单独检出时抛出「找不到 typescript」，
+ * 而依赖其实装好了 —— 报错方向是错的。
+ */
 function loadTs(appRoot) {
-  for (const base of [join(appRoot, 'ui'), join(appRoot, 'studio')]) {
-    try {
-      return createRequire(join(base, 'package.json'))('typescript')
-    } catch {
-      // 换下一个候选。
-    }
+  try {
+    return requireFrom(appRoot)('typescript')
+  } catch (error) {
+    throw new Error(`找不到 typescript（需要 TS 6 的 JS 编译器 API）：${error instanceof Error ? error.message : String(error)}`)
   }
-  throw new Error('找不到 typescript：需要先安装 ui 或 studio 的依赖')
 }
 
 const cache = new Map()

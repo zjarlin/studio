@@ -172,12 +172,12 @@ Feature: ui-kit 按功能拆成最小可用包（收拢到 packages/common 四�
     Scenario: R5.2 宿主类型检查与构建
       Given 批次 3 及之后组件路径已变
       When 在宿主执行
-      Then `npm run typecheck` 与 `npm run build` 均成功
+      Then `bun run typecheck` 与 `bun run build` 均成功
       And 浏览器冒烟（登录页、布局、一个使用 Form + Table 的页面）无回归
 
       ```bash
       cd /home/zjarlin/projects/water-treatment/ui
-      npm run typecheck && npm run build
+      bun run typecheck && bun run build
       ```
 
     Scenario: R5.3 拆分前后口径可比

@@ -155,10 +155,10 @@ export class HttpScadaDeviceWorkspaceService extends ScadaDeviceWorkspaceService
         })
     }
 
-    publishModel(key: string, document: string) {
+    publishModel(document: string) {
         return this.request.post<{ id: string }>({
             url: '/iot/device/assembly/models',
-            data: { key, document }
+            data: { document }
         })
     }
 }

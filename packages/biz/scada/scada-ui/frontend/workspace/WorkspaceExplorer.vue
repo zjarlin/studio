@@ -12,6 +12,7 @@
 -->
 <script setup lang="ts">
 import {
+    Box,
     DArrowLeft,
     DArrowRight,
     Folder,
@@ -27,6 +28,7 @@ import type { WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts
 import type { ScadaResource, ScadaView } from '@scada-host/workspace/view-store.ts'
 import { Finder, type FinderNode } from '@zjarlin/finder'
 import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
+import { flattenGroups, groupSymbols } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import { ElIcon, ElMessageBox } from 'element-plus'
 import { computed, nextTick, ref, watch } from 'vue'
 import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
@@ -80,7 +82,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const ROOT_ICONS = { views: Monitor, symbols: Grid, apis: Link } as const
+const ROOT_ICONS = { views: Monitor, symbols: Grid, apis: Link, models: Box } as const
 
 const railItems = computed<IconRailEntry[]>(() => {
     const items: IconRailEntry[] = []
@@ -94,6 +96,7 @@ const railItems = computed<IconRailEntry[]>(() => {
             disabled: props.symbolLibrary === false
         })
         items.push({ id: 'apis', label: t('scada.workshopApis'), disabled: props.apiLibrary === false })
+        items.push({ id: 'models', label: t('scada.workshopModels') })
     }
     return items
 })
@@ -110,7 +113,7 @@ const shownRoot = ref<ExplorerRoot>('views')
 watch(
     activeRoot,
     (value) => {
-        if (value === 'views' || value === 'symbols' || value === 'apis') shownRoot.value = value
+        if (value === 'views' || value === 'symbols' || value === 'apis' || value === 'models') shownRoot.value = value
     },
     { immediate: true }
 )
@@ -134,6 +137,21 @@ watch(
         collapsed.value = inCanvas()
     }
 )
+
+/**
+ * 模型素材没有目录树：素材是随包发布的静态文件，不归属于任何租户目录。
+ * 这一根下只保留图标栏，切换过去时直接收起（并且不允许再展开——展开会是一个空分栏）。
+ */
+const treesless = computed(() => shownRoot.value === 'models')
+watch(
+    treesless,
+    (value) => {
+        // 进模型素材：收起分栏；离开它：按「是否在画布」恢复，不能把上一根的折叠状态带过去。
+        collapsed.value = value ? true : inCanvas()
+    },
+    { immediate: true }
+)
+const showPanel = computed(() => !collapsed.value && !treesless.value)
 // 已在画布里再从分栏换一张画面：选中真的变了才收（草稿确认被取消时 `changeEditor` 不改选中，
 // 这时收起目录栏只会让人以为切换成功了）。收起后想换下一张，再点一次折叠按钮即可。
 watch(
@@ -162,15 +180,25 @@ const entries = computed<ExplorerItem[]>(() => {
             disabled: view.editor !== 'drawing'
         }))
     }
-    // 资产种类是 `API`；`HTTP_REQUEST` 是事件动作类型，拿它过滤只会得到空列表。
+    // 模型素材来自素材包，不在租户资产里：这一根没有条目（分栏本来就收起）。
+    if (shownRoot.value === 'models') return []
     const kind = shownRoot.value === 'symbols' ? 'SYMBOL' : 'API'
-    return (props.assets ?? [])
-        .filter((asset) => asset.kind === kind)
-        .map((asset) => ({
-            code: asset.code,
-            label: asset.name,
-            category: String(contentOf(asset).category ?? '')
-        }))
+    const list = (props.assets ?? []).filter((asset) => asset.kind === kind)
+    // 资产种类是 `API`；`HTTP_REQUEST` 是事件动作类型，拿它过滤只会得到空列表。
+    // 接口没有分类，也不做二层分组：直接按资产顺序铺开。
+    if (kind !== 'SYMBOL') return list.map((asset) => ({ code: asset.code, label: asset.name }))
+
+    // 图元的分类与设备族是资产自带的元数据，中文名与分组顺序来自 kernel 的同一份词典
+    // （画布调色板、图元工坊与这里共用，不在本组件里再维护第二套映射）。
+    // 先分组再拍平：这样条目顺序就是「分类顺序 → 设备族条数」的顺序，
+    // `buildExplorerNodes` 只需按出现顺序归堆，不用自己会排序。
+    const symbols = list.map((asset) => ({
+        code: asset.code,
+        label: asset.name,
+        category: String(contentOf(asset).category ?? ''),
+        equipmentType: String(contentOf(asset).equipmentType ?? '')
+    }))
+    return flattenGroups(groupSymbols(symbols, { otherLabel: t('scada.symbolsNoFamily') }))
 })
 
 const nodes = computed<FinderNode[]>(() =>
@@ -241,9 +269,9 @@ function onSelect(node: FinderNode) {
         emit('selectView', data.code)
         return
     }
-    // 两个根共用「工作台」这一个工具：页签由分栏的根决定，条目另发一条给右侧列表高亮。
+    // 三个根共用「工作台」这一个工具：页签由分栏的根决定，条目另发一条给右侧列表高亮。
     emit('selectAsset', data.code)
-    emit('selectTool', 'workshop', data.root === 'symbols' ? 'symbols' : 'apis')
+    emit('selectTool', 'workshop', data.root === 'symbols' ? 'symbols' : data.root === 'apis' ? 'apis' : 'models')
 }
 
 function onOpen(node: FinderNode) {
@@ -521,11 +549,11 @@ function submitMove() {
 </script>
 
 <template>
-    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed }"
+    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed || treesless }"
         :aria-label="t('scada.explorerLabel')">
         <div class="workspace-explorer__rail">
             <!-- 折叠是纯布局动作：workspace 忙/只读时（disabled）也照样能用，所以不跟 disabled 联动。 -->
-            <button type="button" class="workspace-explorer__collapse"
+            <button v-if="!treesless" type="button" class="workspace-explorer__collapse"
                 :title="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
                 :aria-label="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
                 :aria-expanded="!collapsed" data-explorer-collapse @click="toggleCollapsed">
@@ -544,7 +572,7 @@ function submitMove() {
             </IconRail>
         </div>
 
-        <div v-if="!collapsed" class="workspace-explorer__panel">
+        <div v-if="showPanel" class="workspace-explorer__panel">
             <header class="workspace-explorer__header">
                 <span class="workspace-explorer__title">{{ rootLabel }}</span>
                 <ElButton text size="small" :icon="FolderAdd" :title="t('scada.explorerNewFolder')"

@@ -14,11 +14,13 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SettingsDrawer from './SettingsDrawer.vue'
 import TagsView from './TagsView.vue'
-// 壳的四块结构各自一个文件：侧栏（ShellSidebar）/ 顶栏（ShellHeader）/
+// 壳的四块结构各自一个文件：侧栏（ShellSidebar / ShellColumnsSidebar）/ 顶栏（ShellHeader）/
 // 页脚（ShellFooter）只负责渲染，状态收在本文件与 useShellLayout。
+import ShellColumnsSidebar from './ShellColumnsSidebar.vue'
 import ShellFooter from './ShellFooter.vue'
 import ShellHeader from './ShellHeader.vue'
 import ShellSidebar from './ShellSidebar.vue'
+import { menuModeForViewport } from './menuMode.ts'
 import {
   LayoutHeaderContribution,
   MENU_ITEMS,
@@ -94,6 +96,9 @@ const {
   toggleFullscreen,
   closeMobileMenu
 } = useShellLayout()
+// 桌面菜单形态由偏好决定；移动端固定单列抽屉（`menuModeForViewport`）—— 抽屉里放不下双栏，
+// 顶栏也排不开一排一级菜单。这是「这个壳长什么样」，不是第二套菜单显隐。
+const menuMode = computed(() => menuModeForViewport(settings.menuMode, isMobile.value))
 const settingsVisible = ref(false)
 // 页签状态（身份、固定首页、批量关闭、刷新计数）收在 usePageTabs，布局只渲染。
 const homeTab = computed(() =>
@@ -145,7 +150,15 @@ bindScopedService(OPEN_SETTINGS, openSettings)
 </script>
 
 <template>
-  <div class="admin-layout" :class="{ 'is-collapsed': collapsed, 'menu-open': mobileMenuOpen }">
+  <div
+    class="admin-layout"
+    :class="{
+      'is-collapsed': collapsed && menuMode !== 'top',
+      'menu-open': mobileMenuOpen,
+      'menu-top': menuMode === 'top',
+      'menu-columns': menuMode === 'columns'
+    }"
+  >
     <a class="skip-link" href="#main-content">{{ t('app.skipContent') }}</a>
     <button
       v-if="isMobile && mobileMenuOpen"
@@ -153,7 +166,21 @@ bindScopedService(OPEN_SETTINGS, openSettings)
       :aria-label="t('app.closeMenu')"
       @click="closeMobileMenu"
     />
+    <ShellColumnsSidebar
+      v-if="menuMode === 'columns'"
+      :items="menuItems"
+      :active-path="route.path"
+      :collapsed="collapsed"
+      :inert="isMobile && !mobileMenuOpen"
+      :can-drag="menuSort.canDrag"
+      :can-drop="menuSort.canDrop"
+      @select="(id: string) => router.push(id)"
+      @move="menuSort.move"
+      @contextmenu="openContextMenu"
+      @expand="settings.collapsed = false"
+    />
     <ShellSidebar
+      v-else-if="menuMode === 'side'"
       :items="menuItems"
       :active-path="route.path"
       :collapsed="collapsed"
@@ -172,6 +199,8 @@ bindScopedService(OPEN_SETTINGS, openSettings)
         :is-mobile="isMobile"
         :fullscreen="fullscreen"
         :show-breadcrumb="settings.showBreadcrumb"
+        :menu-mode="menuMode"
+        :menu-items="menuItems"
         :route-path="route.path"
         :route-full-path="route.fullPath"
         :page-title="pageTitle"
@@ -179,6 +208,7 @@ bindScopedService(OPEN_SETTINGS, openSettings)
         @toggle-menu="toggleMenu"
         @toggle-fullscreen="toggleFullscreen"
         @open-settings="openSettings()"
+        @select="(id: string) => router.push(id)"
       />
 
       <TagsView

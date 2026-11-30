@@ -109,7 +109,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 截图与机器结果：宿主 `ui/artifacts/symbol-composition-{authoring,renderer}/`；人工已核对 `failure-preserved.png`、`fixed-nested.png`、`transformed.png`。本轮模型、正式类型及两个浏览器切片已分别复验通过，新增 missing-dependency.png 已人工核对（调用端副本 `/tmp/composition-evidence-resume-20261113/`）。既有场景回归、全应用类型检查、ESLint 和生产构建也已通过，详见下表；这只证明当前静态切片，不代表完整 C1–C6 或生产部署验收。
 
-统一入口：宿主 `ui/` 中 `CHROME_EXECUTABLE=/path/to/chrome npm run verify:symbol-composition`；它包含模型、实际组件类型与两个浏览器切片。后端仍用既有 `./studio/kotlin test -m iot-scada`。测试截图仅在 artifacts 目录，不提交构建产物。
+统一入口：宿主 `ui/` 中 `CHROME_EXECUTABLE=/path/to/chrome bun run verify:symbol-composition`；它包含模型、实际组件类型与两个浏览器切片。后端仍用既有 `./studio/kotlin test -m iot-scada`。测试截图仅在 artifacts 目录，不提交构建产物。
 
 仍未完成：公开参数/状态/输出映射、显式实例升级、同 code 多版本同层组合、进入组合编辑路径、导出导入重映射与动作依赖闭包、私有/共享运行状态、图元弹窗、完整真实 HTTP 浏览器持久化链路及部署验收。公共端口已补下述切片验证；C1–C6 原场景不删减、不整体标绿。
 
@@ -150,7 +150,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 iframe 只允许 `snapshot` 和 `setVisitTenantId` 两个方法，不暴露 token、refresh token、Storage 或父页面 DOM。桥严格校验 iframe 来源、request ID、并发、超时与取消；租户改变时销毁并重建 iframe，父窗口再次校验 `super_admin`，iframe 保持 `sandbox="allow-scripts"` 的不透明源。因此全局共享图元不会自动获得宿主身份或业务接口权限。
 
-类型与浏览器复验命令：`npm run test:host-auth-canvas:types`、`CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser`。浏览器证据在 `ui/artifacts/host-auth-canvas/`，报告 SHA256 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`，超管与普通用户截图分别为 `e62d75066d426a3ccc3b161a54db83e450d7231155b02ebda95d0becd107f4f9` 与 `82dc100cabd4a5d729c318c08ca611f55b64828d9947c33dab4217818052dc45`。
+类型与浏览器复验命令：`bun run test:host-auth-canvas:types`、`CHROME_EXECUTABLE=/path/to/chrome bun run test:host-auth-canvas:browser`。浏览器证据在 `ui/artifacts/host-auth-canvas/`，报告 SHA256 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`，超管与普通用户截图分别为 `e62d75066d426a3ccc3b161a54db83e450d7231155b02ebda95d0becd107f4f9` 与 `82dc100cabd4a5d729c318c08ca611f55b64828d9947c33dab4217818052dc45`。
 
 下一断点使用远端 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json`（SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`）。153 个阻塞入口按能力重叠统计为 58 个路由表、48 个构建环境、47 个私有上下文、29 个 HTTP provider、19 个组件 provider、18 个未安装包、11 个未解析导入、10 个执行编译失败、8 个导入编译失败、1 个模块编译失败、1 个未知全局组件和 1 个权限桥；分类存在重叠，不能相加。先验证 `@/locales`、模板示例别名及只读 `virtual:page-catalog` 的 owner-aware 闭包，再依次处理宿主构建/私有上下文、HTTP/组件 provider、路由表与编译失败。252/405 仍不是全量完成。
 

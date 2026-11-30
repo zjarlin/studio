@@ -21,7 +21,7 @@
 
 - 只有一层：`components/high-level/<component-name>/`，不再往下嵌套。再分一层说明该拆成独立包，而不是继续塞分组。
 - 目录名是包标识，用 kebab-case（`content-wrap/`）；组件名放在 PascalCase 文件里（`ContentWrap.vue`），
-  `defineOptions({ name })` 与文件名一致，`kebab(文件名)` 与目录名一致（见 `vue-component-convention.md` §3.1，门禁 `pnpm test:naming`）。
+  `defineOptions({ name })` 与文件名一致，`kebab(文件名)` 与目录名一致（见 `vue-component-convention.md` §3.1，门禁 `bun run test:naming`）。
 - 本目录只允许出现子目录与这份 README。放一个 `.ts` 进来，组件文档门禁会把它当成一个缺 README 的组件点名。
 - 移动组件到这里必须同步五处：`package.json` 的 `exports`、全部 import 说明符、包级 README 索引、
   `ui/scripts/component-shots/cases/catalog.mjs` 的 `out` 路径、以及组件 README 里的用法示例。

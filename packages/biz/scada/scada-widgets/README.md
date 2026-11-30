@@ -65,7 +65,7 @@
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 # 本机可直接跑的纯模型用例（无 @canvas-kernel 别名依赖的两个）
 node --test studio/packages/biz/scada-widgets/tests/form-widgets.test.mjs \
            studio/packages/biz/scada-widgets/tests/page-filter-bar.test.mjs

@@ -17,6 +17,16 @@ export default defineComponent({
     },
     collapsed: { type: Boolean, default: false },
     uniqueOpened: { type: Boolean, default: true },
+    /**
+     * 配色取向：侧栏（默认，暗底）或顶栏（跟随面板底色与正文色）。
+     *
+     * Element Plus 把下面三个颜色写成 `el-menu` 的内联 CSS 变量，父级样式表无法覆盖，
+     * 所以只能在这里换一组值；布局壳不另抄一份菜单实现。
+     */
+    tone: {
+      type: String as PropType<'sidebar' | 'header'>,
+      default: 'sidebar'
+    },
     canDrag: {
       type: Function as PropType<(item: NavigationItem) => boolean>,
       default: () => false
@@ -50,10 +60,24 @@ export default defineComponent({
         mode={props.mode}
         collapse={props.mode === 'vertical' && props.collapsed}
         uniqueOpened={props.mode === 'vertical' && props.uniqueOpened}
-        backgroundColor="var(--left-menu-bg-color, var(--el-bg-color))"
-        textColor="var(--left-menu-text-color, var(--el-text-color-primary))"
-        activeTextColor="var(--left-menu-text-active-color, var(--el-color-primary))"
-        popperClass="navigation-menu-popper"
+        backgroundColor={
+          props.tone === 'header' ? 'transparent' : 'var(--left-menu-bg-color, var(--el-bg-color))'
+        }
+        textColor={
+          props.tone === 'header'
+            ? 'var(--el-text-color-regular)'
+            : 'var(--left-menu-text-color, var(--el-text-color-primary))'
+        }
+        activeTextColor={
+          props.tone === 'header'
+            ? 'var(--el-color-primary)'
+            : 'var(--left-menu-text-active-color, var(--el-color-primary))'
+        }
+        popperClass={
+          props.tone === 'header'
+            ? 'navigation-menu-popper navigation-menu-popper--panel'
+            : 'navigation-menu-popper'
+        }
         onSelect={(id: string) => emit('select', id)}
       >
         {{ default: () => renderMenuItem(props.items) }}
@@ -61,7 +85,13 @@ export default defineComponent({
     )
 
     return () => (
-      <div class={['navigation-menu', `navigation-menu--${props.mode}`]}>
+      <div
+        class={[
+          'navigation-menu',
+          `navigation-menu--${props.mode}`,
+          { 'navigation-menu--tone-header': props.tone === 'header' }
+        ]}
+      >
         {props.mode === 'horizontal' ? renderMenu() : <ElScrollbar>{renderMenu()}</ElScrollbar>}
       </div>
     )

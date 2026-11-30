@@ -7,7 +7,9 @@
         <div class="meta-bar">
             <label class="meta-field meta-field--title">
                 <span class="meta-label">模型标题</span>
-                <el-input v-model="rows.title" size="small" placeholder="例如 三相电表" @change="commit" />
+                <!-- 标题用 `input` 而不是 `change`：模型标识由标题派生，用户敲字时就该看到标识跟着变，
+                     否则「标识为什么是空的」会一直挂到失焦为止（这正是只读输入框最容易挨的疑惑）。 -->
+                <el-input v-model="rows.title" size="small" placeholder="例如 三相电表" @input="commit" />
             </label>
             <label class="meta-field meta-field--description">
                 <span class="meta-label">描述</span>
@@ -49,14 +51,23 @@ import {
     createPropertyRow,
     emptyThingModelRows,
     moveRow,
+    keyForTitle,
     parseThingModelRows,
-    uniqueKey,
+    syncRowKey,
     validateThingModelRows,
     type ThingModelGridHandle,
     type ThingModelRows
 } from './thingModelDocument.ts';
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{
+    modelValue: string
+    /**
+     * 这份文档里的交互标识**是否已经落库**。`true`：编辑已有模型，键一个都不能动（画面上的点位、
+     * 告警规则、组态全按它对齐）。`false`/省略：新建草稿或导入的文件，键还没进过库，
+     * 所以跟着名称派生 —— 否则默认示例行（`温度`/`wenDu`）一改标题就露馅。
+     */
+    keyLocked?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const rows = ref<ThingModelRows>(emptyThingModelRows())
@@ -73,7 +84,7 @@ watch(
     (value) => {
         if (value === emitted) return
         try {
-            rows.value = parseThingModelRows(value)
+            rows.value = parseThingModelRows(value, { lockKeys: props.keyLocked === true })
             parseError.value = ''
         } catch (error) {
             parseError.value = `无法解析当前文档：${(error as Error).message}`
@@ -82,12 +93,61 @@ watch(
     { immediate: true }
 )
 
+// 同一个实例可能从「新建草稿」变成「编辑已有模型」（反之亦然）：翻转时只改
+// 「这一行还能不能重算」，**不重新解析文档** —— 表里可能有还没提交的编辑，
+// 重解析会把它悄悄丢掉。键本身保留：锁定是「以后不许改」，不是「回到库里那份」。
+watch(
+    () => props.keyLocked,
+    (locked) => {
+        const next = locked === true
+        let changed = false
+        for (const table of [rows.value.properties, rows.value.actions, rows.value.events]) {
+            for (const row of table) {
+                if (row.keyLocked !== next) {
+                    row.keyLocked = next
+                    changed = true
+                }
+            }
+        }
+        if (changed) refreshAll()
+    }
+)
+
+/**
+ * 把「名称」的变化同步到「标识」。**只动本会话新增（未锁定）的行**：
+ * 已落库的键再重算会让点位绑定全部失联 —— 那是「标识只读」要防的唯一事故。
+ *
+ * 在写文档前统一跑一次，所以表格编辑、导入与将来任何新增入口都走同一条规则，
+ * 不会出现「某条路径忘了派生」。
+ */
+function syncKeys() {
+    // 三张表各自去重（同表内键唯一）；跨表同名是合法的，属性 `wenDu` 与事件 `wenDu`
+    // 在文档里本就住不同的对象。
+    const tables = [rows.value.properties, rows.value.actions, rows.value.events]
+    let changed = false
+    for (const table of tables) {
+        for (const row of table) {
+            const others = table.filter((item) => item !== row).map((item) => item.key)
+            if (syncRowKey(row, others)) changed = true
+        }
+    }
+    return changed
+}
+
+function refreshAll() {
+    propertyGrid.value?.refreshCells()
+    actionGrid.value?.refreshCells()
+    eventGrid.value?.refreshCells()
+}
+
 function commit() {
     if (parseError.value) return
+    const keysChanged = syncKeys()
     emitted = buildThingModelDocument(rows.value)
     emit('update:modelValue', emitted)
-    // 类型变化会影响最小值/最大值的可编辑性与其它派生列。
-    propertyGrid.value?.refreshCells()
+    // 类型变化影响最小值/最大值的可编辑性；键变化影响三张表的显示。
+    if (keysChanged) refreshAll()
+    else propertyGrid.value?.refreshCells()
 }
 
 /** 内联字典/枚举单元格已直接改写行数据；这里只回写文档，不强制刷新网格以免打断打开中的下拉。 */
@@ -99,12 +159,16 @@ function onInlineChange() {
 
 const gridContext = { onInlineChange }
 
-/** 生成不与现有行冲突的标识；基名固定，便于新行一眼看出表别。 */
+/**
+ * 新行的临时键：`property`、`property2`…（按表别去重）。
+ *
+ * 为什么还要给临时键而不是留空：表格行与文档是同一次 commit 的两半，空键行会被
+ * `buildThingModelDocument()` 丢掉，于是「加了一行、表格里有、JSON 里没有」——
+ * 切到 JSON 看一眼再切回来，那行就没了。临时键保证往返无损；它随名称第一次编辑
+ * 就被换掉（`syncKeys()` 只改未锁定的行），发布校验再拦住「有键无名」的残留。
+ */
 function nextKey(list: { key: string }[], base: string): string {
-    return uniqueKey(
-        list.map((row) => row.key),
-        base
-    )
+    return keyForTitle(base, list.map((row) => row.key))
 }
 
 // AG Grid 按引用比较 rowData，必须整体替换数组才能刷新显示。
@@ -154,11 +218,28 @@ function replaceList<T>(list: T[], next: T[]) {
     else if (rows.value.events === list) rows.value.events = next as never
 }
 
-/** 结束所有网格中正在进行的单元格编辑，保证取值前 pending 输入已提交。 */
-function flushEdits() {
+/**
+ * 结束所有网格里正在进行的单元格编辑，并把「模型标题」这类元数据条的 pending 输入写回文档。
+ *
+ * 返回值是**当前这份文档字符串**：调用方（`ThingModelDraft`）要立刻用它派生模型标识。
+ * 不能指望 `props.modelValue` 在这之后已经更新 —— 它是父级 prop，emit 之后再读要等一次渲染，
+ * 而校验/发布就在同一个同步流程里，读到旧值就会把标识算成上一版标题的拼音。
+ */
+function flushEdits(): string {
     propertyGrid.value?.stopEditing()
     actionGrid.value?.stopEditing()
     eventGrid.value?.stopEditing()
+    // 最后一个单元格的 `change` 与「点下一步」谁先到不保证，所以在这里再同步一次
+    // 名称→标识：`stopEditing()` 已经把 pending 值写回行，此时重算才是完整的一份。
+    if (syncKeys()) refreshAll()
+    // 点「下一步」在部分浏览器里不保证先失焦，所以这里按「当前行数据」重算一份，
+    // 与已发出的一致就不重复 emit。
+    const current = buildThingModelDocument(rows.value)
+    if (current !== emitted) {
+        emitted = current
+        emit('update:modelValue', current)
+    }
+    return current
 }
 
 defineExpose({
@@ -214,8 +295,8 @@ defineExpose({
     flex: 1;
     min-height: 0;
     display: flex;
-    /* 与 .el-tabs--top 同向：Element Plus 用 column-reverse 让页签头在内容上方。 */
-    flex-direction: column-reverse;
+    /* 方向由 Element Plus 的 .el-tabs--top 自己决定（2.10.7 起 column + order:-1），
+       这里只分配高度。手写 column-reverse 在 2.14 上会把页签头翻到内容下方。 */
 }
 
 .section-tabs :deep(.el-tabs__header) {

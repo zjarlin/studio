@@ -15,6 +15,8 @@
 // 「包 → 宿主」成为一条上行边，`feature-package-check` 直接判红。
 //
 import type { Context, Plugin as CordisPlugin } from "@deepseek-ai/cordis";
+import { appConfig, hasSession, sessionRevision } from "@ui-kit/host";
+import { watch } from "vue";
 import {
   CompiletimePlugin,
   Single,
@@ -28,7 +30,12 @@ import {
   pluginMarketRuntime,
   toPluginCategory,
 } from "./index.ts";
-import { MarketPluginStarter, marketStarterManifest } from "../shared/index.ts";
+import {
+  MarketPluginStarter,
+  marketStarterManifest,
+  PluginRegistryGate,
+  PluginRegistryPort,
+} from "../shared/index.ts";
 
 /** `vue-app` 是本模块唯一需要宿主提供的服务；形状按最小可用面声明。 */
 const VUE_APP = "vue-app";
@@ -54,7 +61,29 @@ export class PluginMarketCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = "after-app" as const;
 
   override async apply(root: Context): Promise<void> {
-    await root.plugin(pluginMarketRuntime);
+    const registry = root.di.useService(PluginRegistryPort, { optional: true });
+    /**
+     * 注册表要等登录之后才读得动、写得进。
+     *
+     * 市场在 `after-app` 装配，那时还没有会话（登录页自己也是可装卸插件），
+     * 而 `/system/runtime-plugin` 只允许超管 —— 早打一次就是一次 401，
+     * 并且同一批 401 会在登录页堆成十几条错误提示。这里只把「有没有会话」
+     * 这个事实交给市场，市场自己决定何时落盘（见 `PluginRegistryGate`）。
+     *
+     * 会话与档位都从 `@zjarlin/system-auth/session` 现读，不在装配期拍快照：
+     * 登录、刷新权限、换租户之后同一份门自然给出新答案。
+     */
+    const gate: PluginRegistryGate = {
+      active: () => appConfig.dataMode === "demo" || hasSession(),
+      subscribe: (listener) => {
+        const stop = watch(sessionRevision, () => listener(), { flush: "sync" });
+        return stop;
+      },
+    };
+    await root.plugin(
+      pluginMarketRuntime,
+      registry === undefined ? {} : { registry, registryGate: gate },
+    );
     const market = root.get("plugin-market")!;
     // 市场自身不必作为卡片出现；其余内核插件的清单都在自己的类上。
     const plugins = root.di.useAll(CompiletimePlugin).filter((plugin) => plugin !== this);
@@ -116,9 +145,14 @@ export class PageComponentsCompiletimePlugin extends CompiletimePlugin {
 /**
  * Inversify 解析器接进 Vue 组件树。
  *
- * `createVueDiPlugin` 就在本包的 peer `@zjarlin/cordis-ext`，而 `root.di` 在任何 `inject`
- * fiber 里都能读到 —— 宿主那行 `root.plugin(createVuePlugin(this.id, createVueDiPlugin(root.di)))`
- * 没有任何宿主专属知识。
+ * `createVueDiPlugin` 就在本包的 peer `@zjarlin/cordis-ext`，没有宿主专属知识。
+ *
+ * **`inject` 必须同时列出 `di`**：`ctx.di` 只有在该 Fiber 声明了 `'di'` 之后才可读，
+ * 缺了会在 `apply` 里抛 `cannot get property "di" without inject`。这个错误由 Cordis 记在
+ * Fiber 上、不冒泡到启动流程，于是桥接静默缺席：整个应用看起来起得来（登录页正常，
+ * 菜单也能装），但每个用 `useService()` 的页面都在 setup 阶段抛「未装配服务：XxxService」，
+ * 路由渲染中断 —— 症状是「点任何菜单都白屏」，控制台只剩 Vue 的
+ * `Cannot read properties of null (reading 'component')` 这类二次伤害。
  */
 @Single(CompiletimePlugin)
 export class VueDiCompiletimePlugin extends CompiletimePlugin {
@@ -132,7 +166,8 @@ export class VueDiCompiletimePlugin extends CompiletimePlugin {
   override apply(root: Context): void {
     root.plugin({
       name: `${this.id}/vue-install`,
-      inject: [VUE_APP],
+      // 两个依赖都要写：`vue-app` 决定何时装，`di` 是 `ctx.di` 的读取许可（见上）。
+      inject: [VUE_APP, "di"],
       apply(ctx: Context): void {
         (ctx.get(VUE_APP) as VueAppLike).use(createVueDiPlugin(ctx.di));
       },

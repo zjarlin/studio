@@ -1,42 +1,63 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
+import { NavigationMenu, type NavigationItem } from '@ui-kit/components/navigation-menu'
 import { settings } from '@ui-kit/host/config'
 import { t } from '@zjarlin/i18n/messages'
 import { homePage } from '@ui-kit/host/router'
 // 顶栏业务组件由布局扩展注册表提供；共享壳只负责按顺序渲染。
+import Logo from './Logo.vue'
 import UserMenu from './UserMenu.vue'
 import { iconFor } from './menuIcons.ts'
+import type { MenuMode } from './menuMode.ts'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
 // 槽位 token 是抽象类：既是类型也是值，`useAll` 要的是值，不能 `import type`。
 import { LayoutHeaderAgentContribution, type LayoutHeaderContribution } from './extensions.ts'
 
 /**
- * 顶栏：折叠按钮 + 面包屑 + 业务扩展 + 主题 / 全屏 / 设置 / 页面助手 / 头像。
+ * 顶栏：折叠按钮 + 面包屑（或顶部菜单）+ 业务扩展 + 主题 / 全屏 / 设置 / 页面助手 / 头像。
  *
  * 所有动作都由 AdminLayout 传入：本组件不持有折叠状态，也不改路由 ——
  * 它只把「点了哪个按钮」emit 出去，方便壳在移动端与桌面端用不同语义处理。
  *
+ * `menuMode === 'top'` 时这里改画「Logo + 一级菜单 + 下拉子树」，面包屑让位：
+ * 顶部菜单本身就是导航，再叠一条面包屑会出现两条当前位置。折叠按钮同理不出现 ——
+ * 顶栏形态没有可折叠的侧栏。
+ *
  * 顺序是规格：`设置 → 页面助手 → 头像`，页面助手必须紧贴头像左侧
  * （`ui/scripts/menu-admin.e2e.mjs` 有几何断言）。调整顺序先改测试。
  */
-defineProps<{
-  collapsed: boolean
-  isMobile: boolean
-  fullscreen: boolean
-  showBreadcrumb: boolean
-  headerContributions: readonly LayoutHeaderContribution[]
-  routePath: string
-  routeFullPath: string
-  pageTitle: string
-  agentIdentity: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    collapsed: boolean
+    isMobile: boolean
+    fullscreen: boolean
+    showBreadcrumb: boolean
+    headerContributions: readonly LayoutHeaderContribution[]
+    routePath: string
+    routeFullPath: string
+    pageTitle: string
+    agentIdentity: string
+    /** 桌面菜单形态；`top` 时顶栏承担导航，其余形态画面包屑。 */
+    menuMode?: MenuMode
+    /** 顶部菜单树（`MENU_ITEMS` 同一份数据），只在 `top` 形态使用。 */
+    menuItems?: NavigationItem[]
+  }>(),
+  {
+    menuMode: 'side',
+    menuItems: () => []
+  }
+)
 
 const emit = defineEmits<{
   toggleMenu: []
   toggleFullscreen: []
   openSettings: []
+  /** 顶部菜单选中：id 是菜单落点（完整路由或外链），由壳负责跳转。 */
+  select: [id: string]
 }>()
+
+const isTopMenu = computed(() => props.menuMode === 'top' && !props.isMobile)
 
 /** 面包屑第一项：首页在菜单装配完成前为 null，退回根路径与默认词条。 */
 /** 顶栏助手槽位：容器里最多一个实现（`system-agent` 的布局插件），`order` 最小的生效。 */
@@ -51,15 +72,28 @@ const home = computed(() => ({
 </script>
 
 <template>
-  <header class="app-tool-header">
+  <header class="app-tool-header" :class="{ 'app-tool-header--menu': isTopMenu }">
     <div class="header-navigation">
-      <button class="icon-button" :aria-label="t('app.menu')" @click="emit('toggleMenu')">
+      <template v-if="isTopMenu">
+        <Logo v-if="settings.showLogo" class="app-header-logo" :collapsed="false" />
+        <nav class="app-header-menu" :aria-label="t('app.navigation')">
+          <NavigationMenu mode="horizontal" tone="header" :items="menuItems" :active-id="routePath"
+            @select="(id: string) => emit('select', id)">
+            <template #icon="{ item }">
+              <ElIcon :size="16">
+                <component :is="iconFor(item.icon)" />
+              </ElIcon>
+            </template>
+          </NavigationMenu>
+        </nav>
+      </template>
+      <button v-else class="icon-button" :aria-label="t('app.menu')" @click="emit('toggleMenu')">
         <ElIcon>
           <Expand v-if="collapsed" />
           <Fold v-else />
         </ElIcon>
       </button>
-      <ElBreadcrumb v-if="showBreadcrumb" separator="/" class="app-breadcrumb">
+      <ElBreadcrumb v-if="showBreadcrumb && !isTopMenu" separator="/" class="app-breadcrumb">
         <ElBreadcrumbItem :to="{ path: home.path }">
           <ElIcon class="breadcrumb-icon">
             <component :is="iconFor(home.icon)" />

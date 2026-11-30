@@ -101,6 +101,32 @@ Vue 侧用 `useAll(token)` 取全部实现：返回 `ComputedRef<readonly T[]>`�
 不能依赖更晚的阶段。组合根依序调用 `apply()`。插件契约位于
 `@zjarlin/cordis-ext/frontend`，业务包可以直接复用，不要在宿主另定义同名基类。
 
+## 启动同构面：`createCompiletimeContext` + `applyCompiletimePlugins`
+
+「建根 → 装桥 → 排序 → 复核 → 逐个 `apply()`」这五步**只有一份实现**，在
+`backend/bootstrap.ts`（只依赖 Cordis 类型，不碰 Vue；`frontend/index.ts` 转出同一对函数）：
+
+```ts
+// UI 宿主：ui/src/quickstart/application.ts
+const root = await createCompiletimeContext(InversifyUi)
+await applyCompiletimePlugins(root)
+
+// 后端宿主：backend-ts/src/app/host/application.ts
+const root = await createCompiletimeContext(InversifyBackend, { baseUrl: import.meta.url })
+root.di.bindInstance(HOST_OPTIONS, options)   // 唯一的宿主差异
+await applyCompiletimePlugins(root)           // 返回真正 apply 过的清单
+```
+
+两条纪律：
+
+- **`baseUrl` 由宿主给**，包里写死只会指到包目录。浏览器没有相对插件说明符，省略即可。
+- **`shouldApply()` 只由 `applyCompiletimePlugins()` 问**。排序期只能按构建期条件剪枝
+  （档位 / 演示模式），配置与会话是登录后才有的；跳过这一步的症状是「声明了条件却照样装」，
+  运行时没有任何报错。以前两端各写一份循环时，这正是最容易漂移的一处。
+
+第二个参数可以显式传清单（用例与诊断用）：`@Single` 的登记表是**进程级**的，
+同一个 `bun test` 进程里跑多组夹具会互相看见对方的探针类。
+
 通用 Vue 应用桥接位于 `@zjarlin/cordis-ext/frontend/vue-app`，不属于插件市场：
 
 ```ts

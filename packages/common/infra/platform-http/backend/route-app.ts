@@ -229,6 +229,46 @@ export interface RouteMeta {
    * 「这是错误信封还是文件字节」的判据 —— 见 {@link ROUTE_ERROR_HEADER}。
    */
   readonly rawResponse?: boolean
+  /**
+   * 一句话说明，成为 OpenAPI 的 `summary`。
+   *
+   * 为什么这几个文档字段放在 `detail` 而不是另建一张端点声明表：`detail` 是 Elysia
+   * 唯一的自由元数据槽，`app.routes[i].hooks.detail` 原样保留（与 `anonymous` 同一
+   * 条实测结论）。写在路由注册的那一行上，改路径时说明就在旁边；另建表则会出现
+   * 「路径改了、说明留在旧表里」——而那种漂移没有任何报错。
+   */
+  readonly summary?: string
+  /** 详细说明，成为 OpenAPI 的 `description`（允许换行）。 */
+  readonly description?: string
+  /** 分组标签，成为 OpenAPI 的 `tags`；接口库按它做分栏。 */
+  readonly tags?: readonly string[]
+  /** 标记为已弃用，成为 OpenAPI 的 `deprecated`。 */
+  readonly deprecated?: boolean
+  /**
+   * 内部通道：**不作为业务接口出现在 OpenAPI 文档里**（例如文档端点自己）。
+   *
+   * 与 `anonymous` 是两个维度：前者管「要不要主体」，这一位管「要不要发布」。
+   * 合成一个的后果是「为了隐藏文档端点而把它设成非匿名」，而那会立刻 401 ——
+   * 前端拿不到文档，症状是接口库同步「总是失败」。
+   */
+  readonly internal?: boolean
+}
+
+/**
+ * 一条路由的**传入形状**（`params` / `query` / `body` / `headers` 的 JSON Schema）。
+ *
+ * 来源是 Elysia 自己的 `hooks`，不是另写一份：功能包已经用 TypeBox 声明了校验规则
+ * （`{ query: t.Object({ pageNo: t.Number() }) }`），Elysia 在注册那一刻就把它翻成了
+ * JSON Schema（`{type:'object', required:[…], properties:{…}}`）。再抄一份到
+ * `detail` 里，等于让同一件事有两个真源，而校验与文档必然会漂移。
+ *
+ * 只有当路由真的声明了对应校验时才有这个键：没声明就是「不知道」，不是「空对象」。
+ */
+export interface RouteInput {
+  readonly params?: unknown
+  readonly query?: unknown
+  readonly body?: unknown
+  readonly headers?: unknown
 }
 
 /**
@@ -259,6 +299,20 @@ export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
   readonly routeKey: string
   /** 本模块真实注册过的全部 `(方法, 路径)`，路径已含前缀。 */
   readonly routes: readonly RouteSpec[]
+  /**
+   * 「在路由表里、但**没有实现**」的那些端点（{@link defineRouteApp} 的第三个入参）。
+   *
+   * 为什么单独留一份而不是在 {@link routes} 的元素上打标记：多份用例对 `routes` 做
+   * 逐字断言（`route-app.test.ts`、`system-post` / `system-area` / `system-auth` 的
+   * 路由表用例），往里塞一个只对文档有意义的键，会让那些断言红成「路由表变了」。
+   *
+   * 谁需要它：OpenAPI 文档。`routes` 是「实现 + 预留」合并后的结果，而文档要描述的
+   * 是**能调的端点** —— 少读这一份，文档会把未实现的端点一起发布出去，接口库于是
+   * 为它们各生成一张卡片，点「测试」得到 404，看起来像后端坏了。
+   *
+   * 可选（`?`）：手写模块（用例里的假 `RouteApp`）没有这份清单，读的地方按空表处理。
+   */
+  readonly reserved?: readonly RouteSpec[]
   /**
    * 处理一条请求。
    *
@@ -334,7 +388,14 @@ export interface RouteHttpContext {
   readonly visitTenantId?: number | null | undefined
 }
 
-/** 一条已注册路由：一个元素只表达**一个方法**（详见 `system-api` 的同名说明）。 */
+/**
+ * 一条已注册路由：一个元素只表达**一个方法**（详见 `system-api` 的同名说明）。
+ *
+ * 文档字段（`summary` / `description` / `tags` / `deprecated` / `input`）**只在声明时
+ * 出现**，没声明就不写这个键。这条判据不是风格：多份用例对这个数组做逐字断言
+ * （`route-app.test.ts`、`system-area` / `system-auth` / `system-post` 的路由表用例），
+ * 塞一个 `summary: undefined` 进去会让它们全部变红，而报错信息看起来像「路由表变了」。
+ */
 export interface RouteSpec {
   readonly method: string
   readonly path: string
@@ -343,6 +404,18 @@ export interface RouteSpec {
   readonly rawBody?: boolean
   /** 响应原样返回、不套信封（见 {@link RouteMeta.rawResponse}）。 */
   readonly rawResponse?: boolean
+  /** 一句话说明（见 {@link RouteMeta.summary}）。 */
+  readonly summary?: string
+  /** 详细说明（见 {@link RouteMeta.description}）。 */
+  readonly description?: string
+  /** 分组标签（见 {@link RouteMeta.tags}）。 */
+  readonly tags?: readonly string[]
+  /** 已弃用（见 {@link RouteMeta.deprecated}）。 */
+  readonly deprecated?: boolean
+  /** 传入形状的 JSON Schema（见 {@link RouteInput}）。 */
+  readonly input?: RouteInput
+  /** 内部通道，不发布到 OpenAPI 文档（见 {@link RouteMeta.internal}）。 */
+  readonly internal?: boolean
 }
 
 /**
@@ -484,6 +557,7 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
     __routeApp: true,
     routeKey,
     routes: mergeRoutes(routesOf(app), reserved ?? []),
+    reserved: reserved ?? [],
     async handle({ request, path, query, context, originalMethod, clientIp }: RouteAppRequest<Ctx>) {
       // 原始查询串**原样**转发，不重新序列化。
       //
@@ -609,6 +683,13 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
  *
  * `detail` 是 Elysia 唯一的自由元数据槽（OpenAPI 生成器也读它），`anonymous`
  * 放在这里是实测可行的：`app.routes[i].hooks.detail` 原样保留。
+ *
+ * 文档字段（`summary` / `description` / `tags` / `deprecated`）走同一条通道；
+ * `input` 则来自 Elysia 在注册时把 TypeBox 翻成的 JSON Schema
+ * （`hooks.params` / `hooks.query` / `hooks.body` / `hooks.headers`，实测形状是
+ * `{type:'object',required:[…],properties:{…}}`）。
+ *
+ * 每一个键都**只在有值时**才写进结果：多份用例对这个数组做逐字断言。
  */
 function routesOf(app: AnyElysia): readonly RouteSpec[] {
   const specs: RouteSpec[] = []
@@ -617,16 +698,101 @@ function routesOf(app: AnyElysia): readonly RouteSpec[] {
     // `ALL` 不是真实方法，是 Elysia 的通配注册；旧协议没有对应语义，明确跳过
     // 而不是猜成 `GET` —— 猜错会让一条本该 405 的请求静默命中。
     if (method === "ALL" || method === "WS") continue
-    const detail = (route as { hooks?: { detail?: RouteMeta } }).hooks?.detail
+    const hooks = (route as { hooks?: RouteHooks }).hooks
+    const detail = hooks?.detail
+    const input = routeInputOf(hooks)
+    const summary = textOf(detail?.summary)
+    const description = textOf(detail?.description)
+    const tags = Array.isArray(detail?.tags)
+      ? detail.tags.filter((tag): tag is string => typeof tag === "string" && tag.trim() !== "")
+      : []
     specs.push({
       method,
       path: route.path,
       ...(detail?.anonymous === true ? { anonymous: true } : {}),
       ...(detail?.rawBody === true ? { rawBody: true } : {}),
       ...(detail?.rawResponse === true ? { rawResponse: true } : {}),
+      ...(summary === undefined ? {} : { summary }),
+      ...(description === undefined ? {} : { description }),
+      ...(tags.length === 0 ? {} : { tags }),
+      ...(detail?.deprecated === true ? { deprecated: true } : {}),
+      ...(detail?.internal === true ? { internal: true } : {}),
+      ...(input === undefined ? {} : { input }),
     })
   }
   return specs
+}
+
+/** Elysia 注册结果里本层会读的那几格（其余 `compile` / `handler` 不碰）。 */
+interface RouteHooks {
+  readonly detail?: RouteMeta
+  readonly params?: unknown
+  readonly query?: unknown
+  readonly body?: unknown
+  readonly headers?: unknown
+}
+
+/**
+ * 把 `hooks` 里的四个 schema 收成 {@link RouteInput}。
+ *
+ * 只收**对象形状**（`type === 'object'`）的那几个：Elysia 允许 `body` 是
+ * `t.String()` 这类裸标量（`POST` 一条纯文本），而 OpenAPI 的 `requestBody` 要求
+ * 一个 media type 下的 schema —— 对一个字符串 body 编造 `{"type":"string"}` 会
+ * 声称「这个端点收 `"text"` 这样的 JSON」，而实际收的是原始正文。收不进来就留空，
+ * 文档上少一段比多一段错的更有用。
+ */
+function routeInputOf(hooks: RouteHooks | undefined): RouteInput | undefined {
+  if (hooks === undefined) return undefined
+  const pick = (value: unknown): unknown =>
+    value !== null && typeof value === "object"
+      && (value as { type?: unknown }).type === "object" ? plainJsonOf(value) : undefined
+  const input: RouteInput = {
+    ...(pick(hooks.params) === undefined ? {} : { params: pick(hooks.params) }),
+    ...(pick(hooks.query) === undefined ? {} : { query: pick(hooks.query) }),
+    ...(pick(hooks.body) === undefined ? {} : { body: pick(hooks.body) }),
+    ...(pick(hooks.headers) === undefined ? {} : { headers: pick(hooks.headers) }),
+  }
+  return Object.keys(input).length === 0 ? undefined : input
+}
+
+/**
+ * TypeBox 的 schema 对象上挂着符号键（`Symbol(TypeBox.Kind)` / `Symbol(TypeBox.Optional)`）。
+ *
+ * `JSON.stringify` 会忽略它们（所以生成的文档本身没问题），但 `RouteSpec.input` 的
+ * 声明是「JSON Schema」—— 留着符号就会让「这是 JSON」变成一句只在序列化时才成立的
+ * 话：用例里 `toEqual` 对不上、结构化克隆抛错、跨进程（文档端点、未来的 CLI）也没法传。
+ * 所以在这里做一次深拷贝收成纯 JSON。
+ *
+ * 只保留 JSON 能表达的值：函数、`undefined`、`Map` 一律丢掉 —— 它们本来就不该出现在
+ * schema 里，静默留下只会把「写错了 schema」推迟到序列化那一刻。
+ */
+function plainJsonOf(value: unknown, depth = 0): unknown {
+  if (depth > 32) return undefined
+  if (value === null) return null
+  if (typeof value === "string" || typeof value === "boolean") return value
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined
+  if (Array.isArray(value)) {
+    return value.map((item) => plainJsonOf(item, depth + 1)).filter((item) => item !== undefined)
+  }
+  if (typeof value !== "object") return undefined
+  const source = value as Record<string, unknown>
+  // 只认普通对象（与原型 `Object.prototype` 或 `null`）：类实例带方法与原型链，
+  // 序列化之后会变成一个空对象，而那比「这里没有 schema」更容易误导。
+  const prototype = Object.getPrototypeOf(source)
+  if (prototype !== Object.prototype && prototype !== null) return undefined
+  const result: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(source)) {
+    const plain = plainJsonOf(item, depth + 1)
+    if (plain !== undefined) result[key] = plain
+  }
+  return result
+}
+
+/** 非空文本；`'  '` 与 `''` 一样算没写（否则文档里会出现空标题）。 */
+function textOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const text = value.trim()
+  return text === "" ? undefined : text
 }
 
 /**
@@ -1295,7 +1461,61 @@ export abstract class ApiController {
    * 过滤掉，其余 Controller 照常装载。**不要**用空 `defineRouteApp` 冒充「没挂」——
    * 那会注册出一个空 routeKey，让 `matchRoute` 的前缀匹配把相邻路径吃掉。
    */
+  /**
+   * 本 Controller 的单条路由（`defineRouteApp(this.routeKey, …)` 的产物）。
+   *
+   * ## 为什么必须是 `abstract` —— 不能是带初始值的字段，也不能是访问器
+   *
+   * | 基类写法 | 子类 `get routeApp()` | 运行时自有属性 | 子类字段写法的 `tsc` |
+   * | --- | --- | --- | --- |
+   * | `readonly routeApp = undefined` | **被遮住 → `undefined`** | `true` | 通过 |
+   * | `get routeApp() { return undefined }` | 正常 | `false` | **TS2610** |
+   * | `abstract readonly routeApp` | 正常 | `false` | 通过 |
+   *
+   * 第一种最危险：带初始值的字段会在**每个实例**上定义自有属性，自有属性遮住
+   * 原型链上的 getter。`DatabaseSettingsController` 恰恰必须是 getter（它的 Service
+   * 挂着**可选**宿主端口，`cordis-ext` 会在端口绑上之前 eager 实例化它，构造期赋值
+   * 会永久固化成 `undefined`），于是那个端点静默 404，而构建全绿、日志干净 ——
+   * 2026-11-29 就是靠一条宿主契约用例才发现。
+   *
+   * 第二种在类型上把 `routeApp` 定成访问器，而四十四处子类写的是字段，全部 TS2610。
+   *
+   * `abstract` 是唯一同时满足三边的写法：不在实例上留任何自有属性（getter 生效）、
+   * 类型上是属性（字段写法通过）、且**不发射代码**。
+   *
+   * ## 只想贡献多条基址的 Controller 要写一行
+   *
+   * `abstract` 要求实现，所以只声明 {@link routeApps} 的类需要补
+   * `override readonly routeApp = undefined`。这一行的代价换来的是「getter 一定生效」，
+   * 权衡见上面的表。
+   */
   abstract readonly routeApp: RouteApp<RouteHttpContext> | undefined
+
+  /**
+   * 本 Controller 贡献的**全部**路由模块（多基址）。
+   *
+   * ## 为什么需要它，而不是「一个基址一个 Controller 类」
+   *
+   * {@link routeKey} 是**单值**的，于是「一个能力横跨 18 个基址」在旧形状下只能
+   * 写成 18 个薄壳类 —— 每个类一行 `this.routeApp = routes.xxxRouteApp`，没有任何
+   * 逻辑，只为了让 `routeKey` 说得通。`system-message` 的四条基址、`iot-assembly`
+   * 的四条基址都吃过这个形态；到「契约驱动的通用 CRUD」要覆盖 18 个基址时，
+   * 18 个壳类就成了纯粹的噪音，而且每加一个模块就要加一个类 + 改一次 `CONTROLLERS`。
+   *
+   * ## 与 {@link routeApp} 的关系（缺省不是「另一个别名」）
+   *
+   * - 只实现 `routeApp`：老形状，行为逐字不变；
+   * - 只实现 `routeApps`：本 Controller 贡献多条基址，`routeKey` 只作诊断标识；
+   * - 两个都实现：**并集**（`routeApp` 在前），便于渐进改造。
+   *
+   * 两条都省略 = 「本 Controller 这次不贡献路由」，由 {@link routeAppsOf} 跳过。
+   *
+   * ## 冲突判据不变
+   *
+   * 仍然是**端点**粒度（`METHOD path`），不是基址。基址共享是合法的，见
+   * {@link routeAppsOf} 里的实测记录；多个 Controller 声明同一个端点在装配时抛错。
+   */
+  readonly routeApps?: readonly RouteApp<RouteHttpContext>[]
 
   /**
    * 未实现但必须在路由表里的端点（Excel 导入导出这类）。
@@ -1350,21 +1570,35 @@ export function routeAppsOf(controllers: Iterable<ApiController>): readonly Rout
     // 端点粒度：只有端点真的撞了才抛。
     const owner = owners.get(controller.routeKey)
     if (owner === undefined) owners.set(controller.routeKey, controller)
-    if (controller.routeApp === undefined) continue
-    for (const route of controller.routeApp.routes) {
-      const key = `${route.method} ${route.path}`
-      const previous = claimed.get(key)
-      if (previous !== undefined) {
-        throw new Error(
-          `同一个端点被两个 Controller 认领：${key}`
-          + `（${previous.constructor.name} 与 ${controller.constructor.name}）。`
-          + '适配器按最长前缀分发，两个都会被试到，于是「谁先返回 NOT_HANDLED」'
-          + '决定了谁生效 —— 一个完全取决于 getAll() 顺序的静默行为。',
-        )
+    // 单条 + 多条两种声明**并集**，`routeApp` 在前 —— 渐进改造时旧的那条仍然先装载，
+    // 于是「改了一半」的 Controller 也有确定顺序。
+    //
+    // 这里不接受「同一个 RouteApp 实例在同一个 Controller 里被声明两次」：那会让
+    // 下面的端点判据把它自己和自己撞上。`new Set` 按**实例身份**去重，正好表达
+    // 「同一份路由不要装载两遍」。
+    const contributed: readonly RouteApp[] = controller.routeApps === undefined
+      ? (controller.routeApp === undefined ? [] : [controller.routeApp])
+      : (controller.routeApp === undefined
+        ? controller.routeApps
+        : [controller.routeApp, ...controller.routeApps])
+    const unique = [...new Set(contributed)]
+    if (unique.length === 0) continue
+    for (const routeApp of unique) {
+      for (const route of routeApp.routes) {
+        const key = `${route.method} ${route.path}`
+        const previous = claimed.get(key)
+        if (previous !== undefined) {
+          throw new Error(
+            `同一个端点被两个 Controller 认领：${key}`
+            + `（${previous.constructor.name} 与 ${controller.constructor.name}）。`
+            + '适配器按最长前缀分发，两个都会被试到，于是「谁先返回 NOT_HANDLED」'
+            + '决定了谁生效 —— 一个完全取决于 getAll() 顺序的静默行为。',
+          )
+        }
+        claimed.set(key, controller)
       }
-      claimed.set(key, controller)
+      apps.push(routeApp)
     }
-    apps.push(controller.routeApp)
   }
   return apps
 }

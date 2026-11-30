@@ -8,10 +8,10 @@ const { parseQuery, folderSpec, childPath } = require('../uri-args.js')
 
 test('解析完整查询串：中文字录 + remote', () => {
   const query =
-    'root=%2Fopt%2F%E5%85%AC%E5%8F%B8%E7%9A%84%E9%A1%B9%E7%9B%AE%2Fwater-treatment' +
+    'root=%2Fopt%2F%E5%85%AC%E5%8F%B8%E7%9A%84%E9%A1%B9%E7%9B%AE%2Fsample-app' +
     '&file=ui%2Fsrc%2FA.vue&line=12&column=3&remote=okm182'
   assert.deepEqual(parseQuery(query), {
-    root: '/opt/公司的项目/water-treatment',
+    root: '/opt/公司的项目/sample-app',
     remote: 'okm182',
     file: 'ui/src/A.vue',
     line: 12,

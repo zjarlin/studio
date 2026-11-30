@@ -21,6 +21,17 @@ export interface AppConfigLike {
   [key: string]: unknown
 }
 
+/**
+ * 桌面壳的菜单形态。
+ *
+ * - `side`：单列侧栏树（默认；窄屏抽屉也只认这一种）；
+ * - `columns`：双栏——左栏一级菜单，右栏当前一级的子项；
+ * - `top`：一级菜单在顶栏横向排开，子项走下拉浮层。
+ *
+ * 只描述「桌面怎么摆菜单」，不描述哪条菜单可见：显隐仍然只认后端行的 `visible`。
+ */
+export type ShellMenuMode = 'side' | 'columns' | 'top'
+
 /** 应用设置的最小形状；宿主实现可扩展。 */
 export interface AppSettings {
   title: string
@@ -33,6 +44,7 @@ export interface AppSettings {
   showLogo: boolean
   showBreadcrumb: boolean
   uniqueOpened: boolean
+  menuMode: ShellMenuMode
   showFooter: boolean
   footer: string
   login: LoginConfiguration

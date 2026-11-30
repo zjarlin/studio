@@ -11,6 +11,22 @@
  * 设置中心统一处理，宿主只决定存储介质与部署前缀。
  */
 
+import type { ShellMenuMode } from '../shared/settings.ts'
+
+const SHELL_MENU_MODES: readonly ShellMenuMode[] = ['side', 'columns', 'top']
+
+/**
+ * 菜单形态只认三个字面量。
+ *
+ * `normalizePreferences` 只比较 `typeof`，历史缓存里的任意字符串都会通过；
+ * 形态一旦漂移就会落进「既不是侧栏也不是顶栏」的第四种分支，壳渲染出一个空壳。
+ * 这里把未知值收敛回默认的 `side`，与旧版本（没有这个键）行为一致。
+ */
+export const normalizeShellMenuMode = (value: unknown): ShellMenuMode =>
+  typeof value === 'string' && (SHELL_MENU_MODES as readonly string[]).includes(value)
+    ? (value as ShellMenuMode)
+    : 'side'
+
 /** 只保留 `defaults` 里声明过、且类型一致的字段；其余一律回退默认值。 */
 export const normalizePreferences = <T extends object>(raw: unknown, defaults: T): T => {
   const result = { ...defaults }

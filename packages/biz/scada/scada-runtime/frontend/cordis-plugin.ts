@@ -23,7 +23,9 @@ import { LiveScreenContribution } from './cockpit/live-screen.ts'
  * 而两个呈现器却一起消失 —— 那正是上面要避免的形态。
  *
  * `inject: ['plugin-market']` 由 `createPluginMarketRegistration` 自带，无需在这里重复；
- * 本包装插件本身不碰 di，所以也不需要 `inject: ['di']`（`ctx.di` 在任何 Fiber 里都读得到）。
+ * 本包装插件本身不碰 di，所以不需要 `inject: ['di']` —— 注意这**不是**因为「`ctx.di`
+ * 到处都能读」：只有声明了 `'di'` 的 Fiber 才能读 `ctx.di`，否则 Cordis 会抛
+ * `cannot get property "di" without inject`（而且这条错误不冒泡到组合根，症状是功能静默缺席）。
  */
 const publishedCanvas = createPluginMarketRegistration({
   id: 'scada/cockpit-canvas',

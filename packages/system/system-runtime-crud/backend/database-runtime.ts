@@ -67,7 +67,13 @@
  */
 import { inject, optionalInject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
+import {
+  dateText as dateTextOf,
+  dateTimeText as dateTimeTextOf,
+  timeText as timeTextOf,
+} from '@zjarlin/date-kit/shared'
 import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
+import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
 import {
   classifyDbWriteFailureOf,
   type Db,
@@ -1375,45 +1381,17 @@ function decimalText(value: unknown): string {
  * —— JVM 的格式化器不带小数秒。
  */
 function dateTimeOf(value: unknown): string {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return ''
-    }
-    return `${pad(value.getFullYear())}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-      + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-  }
-  const text = String(value)
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(text)
-  return match === null ? text : `${match[1]} ${match[2]}`
+  return dateTimeTextOf(value) ?? ''
 }
 
 /** `date` → `yyyy-MM-dd`；理由同 {@link dateTimeOf}（不能用 `toISOString()`）。 */
 function dateOf(value: unknown): string {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return ''
-    }
-    return `${pad(value.getFullYear())}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value))
-  return match === null ? String(value) : (match[1] ?? String(value))
+  return dateTextOf(value) ?? ''
 }
 
 /** `time` → `HH:mm:ss`。PostgreSQL 把它解析成 `1970-01-01` 那天的 `Date`。 */
 function timeOf(value: unknown): string {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return ''
-    }
-    return `${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-  }
-  const text = String(value)
-  const match = /(\d{2}:\d{2}:\d{2})/.exec(text)
-  return match === null ? text : match[1] ?? text
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0')
+  return timeTextOf(value) ?? ''
 }
 
 function requiredIdentifier(value: unknown, label: string): string {
@@ -1457,8 +1435,14 @@ function objectOf(value: unknown, label: string): Record<string, unknown> {
   return value
 }
 
+/**
+ * 可空文本，trim 后判空：`null` / 非字符串 / 空串 / 纯空白 → `undefined`（键缺失）。
+ *
+ * 判据在 `@zjarlin/scalar-kit` 的 `trimmedOrNull`（Kotlin `optionalTrim()?.let`），
+ * 这里只补一层「不是字符串也当没给」—— 低代码请求体的类型是 `unknown`。
+ */
 function optionalText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+  return typeof value === 'string' ? (trimmedOrNull(value) ?? undefined) : undefined
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {

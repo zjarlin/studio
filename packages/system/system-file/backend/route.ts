@@ -53,7 +53,11 @@
  */
 import { userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError } from '@zjarlin/platform-http/shared'
-import { legacyIdentifier, legacySingleParameter } from '@zjarlin/system-api/backend'
+import {
+  legacyIdentifier,
+  legacySingleParameter,
+  type LegacyRouteDetail,
+} from '@zjarlin/system-api/backend'
 import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
 import type {
   FileUploadInput,
@@ -79,6 +83,32 @@ import type { FileUploadProgressService } from './service/upload-progress.ts'
 
 /** 与 Kotlin `StoredFileController.routeKey` 逐字一致。 */
 export const FILE_ROUTE_KEY = '/infra/file'
+
+/**
+ * 这八条在接口库里归到哪一栏。
+ *
+ * 这是**唯一**一个中文栏目名，八条共用：`/infra/file/**` 在旧协议里就是一个 Controller，
+ * 拆成「上传 / 下载 / 进度」三栏会让接口库里的八张卡片散在三个抽屉里 —— 而调用方
+ * （前端上传控件、预览弹窗）从来是连着用的。
+ */
+const FILE_DOC_TAG = '文件管理'
+
+/**
+ * 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ *
+ * ## 为什么不复用 `crudDetailOf`
+ *
+ * 那九句是「新建 / 分页查询 / 导出…」+ 对象名，前提是**同一张表的标准 CRUD**。
+ * 这八条一条 CRUD 都没有：四条收 multipart 字节、一条回文件字节、一条是 SSE 流。
+ * 硬套词表会得到「新建文件」「分页查询文件」——那是**错的**，而且错得很安静
+ * （编译通过、用例通过，只有接口库那几张卡片的标题说不通）。
+ *
+ * 同一条判据见 `scada-asset/backend/route.ts` 的 `assetDetailOf` 与
+ * `iot-device/backend/controller/asset-controller.ts` 的 `GRAPH_SUMMARIES`。
+ */
+function fileDocOf(summary: string): LegacyRouteDetail {
+  return { summary, tags: [FILE_DOC_TAG] }
+}
 
 /**
  * `content/:id` 的路径段下标（0 起）。
@@ -580,7 +610,7 @@ export function fileRouteApp(
         // （`f8.py` 实测 `{"code":0,"data":"/infra/file/content/<id>"}`）。
         return file.url
       },
-      { detail: { anonymous: true, rawBody: true } },
+      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回内容地址）') } },
     )
     .post(
       '/upload-with-id',
@@ -590,7 +620,7 @@ export function fileRouteApp(
           await service.upload(await receiveSingleUpload(parts, userIdOfContext(context))),
         )
       },
-      { detail: { anonymous: true, rawBody: true } },
+      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回文件记录）') } },
     )
     .post(
       '/upload-stream-with-id',
@@ -603,7 +633,7 @@ export function fileRouteApp(
           userIdOfContext(context),
         ),
       ),
-      { detail: { anonymous: true, rawBody: true } },
+      { detail: { anonymous: true, rawBody: true, ...fileDocOf('流式上传文件（匿名，边传边报进度）') } },
     )
     .post(
       '/upload-folder',
@@ -612,7 +642,7 @@ export function fileRouteApp(
         service,
         userIdOfContext(context),
       ),
-      { detail: { anonymous: true, rawBody: true } },
+      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传目录（匿名，一次提交多个文件）') } },
     )
     .get(
       '/upload-progress/stream',
@@ -624,11 +654,12 @@ export function fileRouteApp(
         // （`f12.py` 实测的就是这一句）。
         requiredTextOf(searchParamsOf(request), 'uploadId'),
       ),
-      { detail: { rawResponse: true } },
+      { detail: { rawResponse: true, ...fileDocOf('订阅上传进度（SSE 事件流）') } },
     )
     .get(
       '/upload-progress',
       ({ request }) => progress.get(requiredTextOf(searchParamsOf(request), 'uploadId')),
+      { detail: fileDocOf('查询上传进度快照') },
     )
     .get(
       '/content/:id',
@@ -639,12 +670,13 @@ export function fileRouteApp(
         const file = await service.findContent(id, true)
         return await storedFileResponse({ service, file, publicOnly: true, request })
       },
-      { detail: { anonymous: true, rawResponse: true } },
+      { detail: { anonymous: true, rawResponse: true, ...fileDocOf('读取文件内容（匿名，原样回字节）') } },
     )
     .delete(
       '/delete',
       ({ request }) => service.delete(
         legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
       ),
+      { detail: fileDocOf('删除文件记录') },
     ))
 }

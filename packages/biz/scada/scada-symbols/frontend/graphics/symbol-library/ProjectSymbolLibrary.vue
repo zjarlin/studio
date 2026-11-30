@@ -44,6 +44,7 @@ const {
     symbols,
     catalog,
     items,
+    groups,
     editorDraft,
     importFile,
     openEditor,
@@ -77,12 +78,15 @@ const {
         </header>
         <div class="symbol-workshop__summary">
             <span>共 {{ symbols.length }} 个全局图元</span>
+            <span>{{ groups.length }} 个分类</span>
             <span>{{ templateCount }} 个模板图元</span>
         </div>
         <input ref="fileInput" hidden type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
             @change="importFile" />
-        <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="items" :catalog="catalog"
-            :disabled="disabled" :busy="saving" :selected-code="selectedCode" @edit="openEditor" @archive="archive" />
+        <!-- 整页工坊按「分类 › 设备族」分小节：579 个图元平铺成一屏网格，找一类只能靠搜索。 -->
+        <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="items" :groups="groups"
+            :catalog="catalog" :disabled="disabled" :busy="saving" :selected-code="selectedCode"
+            @edit="openEditor" @archive="archive" />
     </section>
 
     <details v-else class="project-symbols">
@@ -103,6 +107,7 @@ const {
                 <input ref="fileInput" hidden type="file"
                     accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" @change="importFile" />
             </div>
+            <!-- 侧栏空间小：不插小节头，保持一条紧凑清单。 -->
             <SymbolLibraryList :items="items" :catalog="catalog" :disabled="disabled" :busy="saving"
                 :selected-code="selectedCode" @edit="openEditor" @archive="archive" />
         </div>

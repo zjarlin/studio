@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# 通用发行引擎：把一个应用的后端 JAR 与前端 dist 落成 releases/<release-id>，
+# 通用发行引擎：把一个应用的后端制品与前端 dist 落成 releases/<release-id>，
 # 切相对链接、重建运行态、做健康/登录配置/首页三段验收，失败自动回滚。
 #
 # 只有这一份实现：应用仓库的 scripts/deploy.sh 只是薄封装，不再各写一遍。
 # 所有取值来自运行目录 .env（唯一默认值来源），本文件不写死应用名、端口与宿主路径。
 #
+# 本引擎**不带任何运行编排模板**：镜像、command、healthcheck、网络这些属于应用的运行时事实，
+# 由应用自己的 compose 模板提供（经 RUNTIME_RESTART_COMMAND 钩子渲染并启动）。
+# 套件在这里只做发行目录、链接切换、三段验收与回滚。
+#
 # 用法：
-#   ARTIFACT=<jar> FRONTEND_ARTIFACT=<dist> REVISION=<rev> bash studio/scripts/deploy/deploy.sh backend|frontend|both
+#   ARTIFACT=<artifact> FRONTEND_ARTIFACT=<dist> REVISION=<rev> bash studio/scripts/deploy/deploy.sh backend|frontend|both
 #
 # 运行态由 .env 的 APP_RUNTIME 决定：
-#   compose（默认）—— 重建运行目录的 docker-compose.yml 并 `docker compose up -d`
+#   compose（默认）—— 重建运行目录的 docker-compose.yml 并 `docker compose up -d`。
+#                     没有 RUNTIME_RESTART_COMMAND 时，运行目录必须已经有一份可用的
+#                     docker-compose.yml（由应用自己的 bootstrap/模板渲染），本引擎只负责
+#                     `up -d`；提供钩子时由钩子负责把模板渲染成它。
 #   systemd        —— `systemctl restart $APP_SERVICE`（应用由宿主单元托管）
 # 静态站点由 .env 的 NGINX_MODE 决定：
 #   managed（默认）—— 渲染套件的 nginx.conf 到运行目录，随 compose 的 web 容器加载
@@ -58,14 +65,18 @@ case "$nginx_mode" in
     managed|external) ;;
     *) fail "NGINX_MODE 只能是 managed 或 external：${nginx_mode}" ;;
 esac
-if [[ "$runtime_mode" = compose ]]; then
-    : "${APP_IMAGE:?APP_IMAGE is required in .env}"
+# 套件不自带运行编排：compose 态要么已有渲染好的 docker-compose.yml，
+# 要么由应用通过 RUNTIME_RESTART_COMMAND 提供「渲染 + 启动」钩子。
+if [[ "$runtime_mode" = compose && -z "${RUNTIME_RESTART_COMMAND:-}" ]] \
+    && [[ ! -f "${runtime_root}/docker-compose.yml" ]]; then
+    fail "compose 运行态缺少 ${runtime_root}/docker-compose.yml：请由应用侧渲染该文件，或用 RUNTIME_RESTART_COMMAND 提供渲染+启动钩子"
 fi
 if [[ "$runtime_mode" = systemd ]]; then
     : "${APP_SERVICE:?APP_SERVICE is required when APP_RUNTIME=systemd}"
 fi
+# 站点模板只渲染 nginx.conf；承载它的 web 容器镜像（WEB_IMAGE）属于应用编排，
+# 套件不读取也不校验 —— 这里出现镜像名就等于又给运行编排加了一处第二事实源。
 if [[ "$nginx_mode" = managed ]]; then
-    : "${WEB_IMAGE:?WEB_IMAGE is required in .env}"
     : "${WEB_LISTEN:?WEB_LISTEN is required in .env}"
     : "${BACKEND_UPSTREAM:?BACKEND_UPSTREAM is required in .env}"
 fi
@@ -121,7 +132,6 @@ release_keep="${RELEASE_KEEP:-3}"
 # 每次发布既要把它们逐个硬链接一遍，清理旧发行时还要 rm 掉几十秒。
 # 旧 chunk 只对「已经打开、尚未刷新的页面」有用，按天老化即可；0 表示不清理。
 asset_retention_days="${ASSET_RETENTION_DAYS:-14}"
-compose_file="${runtime_root}/docker-compose.yml"
 
 # 发布前强制：源码 revision 必须已在远端主分支，否则回滚找不到对应源码。
 if [[ "${SKIP_PUSH_CHECK:-0}" != 1 ]] && [[ -d "$repo_root/.git" ]]; then
@@ -163,27 +173,6 @@ open(target, "w", encoding="utf-8").write(text)
 PY
     chmod 644 "$rendered_nginx"
 fi
-
-# 渲染 compose：身份取自「现役链接」，因此正向发布与回滚都能得到正确取值。
-# 不要把身份写死成 release_id：回滚时链接已指回上一发行，写死会让回滚变成空操作。
-render_compose() {
-    local backend_identity='unreleased' web_identity='unmanaged'
-    if [[ -L "${backend_root}/current" ]]; then
-        backend_identity="$(basename -- "$(readlink -f -- "${backend_root}/current")")"
-    fi
-    if [[ "$nginx_mode" = managed && -f "$rendered_nginx" ]]; then
-        web_identity="$(sha256sum "$rendered_nginx" | cut -d' ' -f1)"
-    fi
-    python3 - "$engine_dir/docker-compose.yml" "$compose_file" "$backend_identity" "$web_identity" <<'PY'
-import sys
-source, target, backend_release, web_config = sys.argv[1:5]
-text = open(source, encoding="utf-8").read()
-text = text.replace("${BACKEND_RELEASE:?BACKEND_RELEASE is required}", backend_release)
-text = text.replace("${WEB_CONFIG_HASH:-unmanaged}", web_config)
-open(target, "w", encoding="utf-8").write(text)
-PY
-    chmod 644 "$compose_file"
-}
 
 # —— 组装本次发行 ——
 # 同一 release id 重跑必须安全：
@@ -330,7 +319,9 @@ verify_runtime_release() {
 }
 
 # 应用运行态：compose 重建容器，systemd 重启宿主单元。
-# RUNTIME_RESTART_COMMAND 供既不是容器也不是 systemd 的宿主（或沙箱验证）覆盖。
+# RUNTIME_RESTART_COMMAND 是应用「渲染编排模板 + 启动」的唯一钩子：套件不带编排模板，
+# 所以 compose 态通常由它负责把应用模板渲染进运行目录再 `docker compose up -d`
+# （water-treatment 的 scripts/deploy-runtime.sh 就是这种形态）。
 # 子进程必须关闭发布锁的 fd 9：否则长期存活的进程会继承锁，下一次发布被判「已有发布正在进行」。
 restart_runtime() {
     if [[ -n "${RUNTIME_RESTART_COMMAND:-}" ]]; then
@@ -338,7 +329,7 @@ restart_runtime() {
     elif [[ "$runtime_mode" = systemd ]]; then
         systemctl restart "$APP_SERVICE" 9>&-
     else
-        docker compose -f "$compose_file" up -d --remove-orphans 9>&-
+        docker compose -f "${runtime_root}/docker-compose.yml" up -d --remove-orphans 9>&-
     fi
 }
 
@@ -357,8 +348,8 @@ rollback() {
                 switch_link "releases/$(basename -- "$previous_backend")/application.jar" "$jar_link"
             fi
         fi
-        # 回滚同样要重渲染：身份写回上一发行，否则 compose 判 no-op，回滚不生效。
-        [[ "$runtime_mode" = compose ]] && render_compose
+        # 回滚同样走 restart_runtime：发行身份由钩子在启动前按当前 current 链接重新渲染，
+        # 否则 compose 判 no-op，回滚不生效。
         restart_runtime >/dev/null 2>&1 || true
         wait_for "$rollback_attempts" || log '回滚后健康未通过，请检查运行日志'
     fi
@@ -379,9 +370,8 @@ if [[ "$role" = backend || "$role" = both ]]; then
     fi
 fi
 
-# 链接切完之后再渲染身份并重建运行态：compose 只有在服务定义（含发行身份）变化时才重建容器。
-[[ "$runtime_mode" = compose ]] && render_compose
-
+# 链接切完之后再重建运行态：compose 只有在服务定义（含发行身份）变化时才重建容器，
+# 而身份由 restart_runtime 的钩子按切好的 current 链接渲染。
 restart_runtime
 if ! wait_for; then
     dump_runtime_logs

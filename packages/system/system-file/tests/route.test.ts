@@ -339,6 +339,68 @@ describe('/infra/file 路由表', () => {
     ])
   })
 
+  /**
+   * 文档字段（`summary` / `tags`）是**接口库卡片标题**的来源。
+   *
+   * 缺 `summary` 时卡片回落到 `operationId`（`get_infra_file_content_id`），
+   * 而缺 `tags` 时同步侧根本分不了栏 —— 两种「缺失」都不会报错，只是卡片难看。
+   * 所以这条用例守的是「八条一个不漏」+「八条同一栏」。
+   */
+  test('八条端点都有中文 summary，且同属一个栏目', () => {
+    const { app } = appOf()
+    const rows = app.routes.map((route) => ({
+      endpoint: `${route.method} ${route.path}`,
+      summary: route.summary,
+      tags: route.tags,
+    }))
+    expect(rows).toHaveLength(8)
+    for (const row of rows) {
+      // 非空、不是路径、不是 operationId 风格（下划线分隔）。
+      expect(typeof row.summary).toBe('string')
+      expect(row.summary!.trim().length).toBeGreaterThan(0)
+      expect(row.summary!).not.toContain('/')
+      expect(row.summary!).not.toContain('_')
+      expect(row.tags).toEqual(['文件管理'])
+    }
+    // 八句**两两不同**：复制粘贴时最容易留下的就是两句一模一样，
+    // 那样接口库里会出现两张标题相同的卡片，而且一眼看不出哪条是上传、哪条是删除。
+    expect(new Set(rows.map((row) => row.summary)).size).toBe(8)
+  })
+
+  /**
+   * `rawBody` / `rawResponse` 是**行为开关**，`summary` / `tags` 只是文档字段。
+   * 两者挤在同一个 `detail` 对象里（Elysia 只有这一个自由槽），所以「加文档字段」
+   * 与「丢行为开关」只差一次手误：写 `{ detail: fileDocOf(…) }` 而不是
+   * `{ detail: { ...fileDocOf(…), rawResponse: true } }`，四条上传会开始套信封、
+   * `content` 会回 JSON —— 而路由表用例（上面那条）恰好还是绿的，因为它读的开关
+   * 来自同一份 `detail`。这条用例按**端点**逐个确认开关与文档字段并存。
+   */
+  test('行为开关与文档字段并存，没被 detail 覆盖掉', () => {
+    const { app } = appOf()
+    const byEndpoint = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const expectations = [
+      ['POST /infra/file/upload', { anonymous: true, rawBody: true }],
+      ['POST /infra/file/upload-with-id', { anonymous: true, rawBody: true }],
+      ['POST /infra/file/upload-stream-with-id', { anonymous: true, rawBody: true }],
+      ['POST /infra/file/upload-folder', { anonymous: true, rawBody: true }],
+      ['GET /infra/file/upload-progress/stream', { rawResponse: true }],
+      ['GET /infra/file/upload-progress', {}],
+      ['GET /infra/file/content/:id', { anonymous: true, rawResponse: true }],
+      ['DELETE /infra/file/delete', {}],
+    ] as const
+    for (const [endpoint, flags] of expectations) {
+      const route = byEndpoint.get(endpoint)
+      expect(route).toBeDefined()
+      for (const [key, value] of Object.entries(flags)) {
+        // `RouteSpec` 是收窄过的形状（每个键可选且类型确定），用索引访问要过一层
+        // `unknown` —— 直接断言成 `Record` 会被 TS2352 判成「类型不够重叠」。
+        const actual = (route as unknown as Record<string, unknown>)[key]
+        expect({ endpoint, key, value: actual }).toEqual({ endpoint, key, value })
+      }
+      expect(route!.summary?.trim().length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
   test('`content/:id` 的 id 取路径第 4 段（不是 Elysia 的 `params`）', async () => {
     const { app, service } = appOf()
     service.row = fileOf('9007199254740993')

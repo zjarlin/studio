@@ -1,9 +1,15 @@
 {
-  // 本地开发映射（方案 C，仅本机使用，勿提交远端）：
-  // studio 是独立库仓库、不自带 node_modules，裸模块按 Node 规则只向上查找，
-  // 永远找不到旁系的 ui/node_modules；本文件把编辑器/ts-plugin 的裸模块
-  // 解析指到宿主 ui 的安装目录，消除「找不到模块 vue / vue-i18n」。
-  // 正式方案（方案 A）是给包补 devDependencies 后 pnpm -C studio install。
+  // 编辑器 / ts-plugin 用的本地视图（不参与 CI 通过 / 失败判定；CI 跑的是各包自己的
+  // `tsc -p tsconfig.json`）。
+  //
+  // 依赖位置：2026-11 起全仓统一 bun workspaces + `linker = "hoisted"`，80 个 workspace 的
+  // 依赖都被提升到**仓库根** `node_modules`。所以下面的 paths 一律指 `../node_modules/*`；
+  // 历史写法 `../ui/node_modules/*` 在 hoisted 布局下已不存在（只有版本冲突的少数几份
+  // 会留在 `ui/node_modules`，例如 ui 的 vite 8.3.6）。
+  //
+  // TS 7 的两条硬约束（改这个文件前先看）：
+  //   1. `baseUrl` 已被删除，写了直接 TS5102；
+  //   2. `paths` 的值必须是**相对路径**（`./` 或 `../` 开头），否则 TS5090。
   "compilerOptions": {
     "target": "esnext",
     "module": "esnext",
@@ -24,129 +30,119 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "types": ["node"],
-    "typeRoots": ["../ui/node_modules/@types"],
-    "baseUrl": ".",
+    "typeRoots": ["../node_modules/@types"],
     "paths": {
       // scada-ui 的 api 层（scadaApi.ts、text3d/generation.ts）按宿主约定用 @/ 引用宿主实现。
-      "@/*": ["../ui/src/*"],
-      "vue": ["../ui/node_modules/vue"],
-      "vue-i18n": ["../ui/node_modules/vue-i18n"],
-      "vue-router": ["../ui/node_modules/vue-router"],
-      "element-plus": ["../ui/node_modules/element-plus"],
-      "element-plus/*": ["../ui/node_modules/element-plus/*"],
-      "@element-plus/icons-vue": ["../ui/node_modules/@element-plus/icons-vue"],
-      "leafer-ui": ["../ui/node_modules/leafer-ui"],
-      "three": ["../ui/node_modules/three"],
-      "three/*": ["../ui/node_modules/three/*"],
-      "@form-create/element-ui": ["../ui/node_modules/@form-create/element-ui"],
+      "@/*": ["./../ui/src/*"],
+      "vue": ["./../node_modules/vue"],
+      "vue-i18n": ["./../node_modules/vue-i18n"],
+      "vue-router": ["./../node_modules/vue-router"],
+      "element-plus": ["./../node_modules/element-plus"],
+      "element-plus/*": ["./../node_modules/element-plus/*"],
+      "@element-plus/icons-vue": ["./../node_modules/@element-plus/icons-vue"],
+      "leafer-ui": ["./../node_modules/leafer-ui"],
+      "three": ["./../node_modules/three"],
+      "three/*": ["./../node_modules/three/*"],
+      "@form-create/element-ui": ["./../node_modules/@form-create/element-ui"],
       // 包内裸依赖（qs / axios / echarts / monaco-editor 等）回落到宿主 node_modules。
-      "*": ["../ui/node_modules/*", "../ui/node_modules/@types/*"],
       // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
       // 缺少 ui-kit 别名会让页面包无法解析宿主端口。
-      "@ui-kit/*": ["packages/common/ui-kit/frontend/*"],
+      "@ui-kit/*": ["./packages/common/ui-kit/frontend/*"],
       // 请求层包（原 ui-kit/http + axios-configuration 合并）；通配 `*` 不会走包的 exports。
-      "@zjarlin/http": ["packages/common/infra-ui/http/frontend/index.ts"],
-      "@zjarlin/http/contract": ["packages/common/infra-ui/http/frontend/contract.ts"],
-      "@zjarlin/http/client": ["packages/common/infra-ui/http/frontend/axios-client/index.ts"],
-      "@zjarlin/http/service": ["packages/common/infra-ui/http/frontend/axios-client/service.ts"],
-      "@zjarlin/http/config": ["packages/common/infra-ui/http/frontend/axios-client/config.ts"],
-      "@zjarlin/http/error-code": ["packages/common/infra-ui/http/frontend/axios-client/errorCode.ts"],
-      "@zjarlin/http/model": ["packages/common/infra-ui/http/frontend/model.mjs"],
-      "@zjarlin/http/messages": ["packages/common/infra-ui/http/frontend/messages.ts"],
-      "@zjarlin/http/*": ["packages/common/infra-ui/http/frontend/*"],
-      "@iot-alert/*": ["packages/biz/iot/iot-alert/frontend/*"],
-      "@iot-rule/*": ["packages/biz/iot/iot-rule/frontend/*"],
-      "@iot-assembly/*": ["packages/biz/iot/iot-assembly/frontend/*"],
-      "@iot-overview/*": ["packages/biz/iot/iot-overview/frontend/*"],
-      "@iot-driver/*": ["packages/biz/iot/iot-driver/frontend/*"],
-      "@iot-data/*": ["packages/biz/iot/iot-data/frontend/*"],
-      "@iot-device/*": ["packages/biz/iot/iot-device/frontend/*"],
+      "@zjarlin/http": ["./packages/common/infra-ui/http/frontend/index.ts"],
+      "@zjarlin/http/contract": ["./packages/common/infra-ui/http/frontend/contract.ts"],
+      "@zjarlin/http/client": ["./packages/common/infra-ui/http/frontend/axios-client/index.ts"],
+      "@zjarlin/http/service": ["./packages/common/infra-ui/http/frontend/axios-client/service.ts"],
+      "@zjarlin/http/config": ["./packages/common/infra-ui/http/frontend/axios-client/config.ts"],
+      "@zjarlin/http/error-code": ["./packages/common/infra-ui/http/frontend/axios-client/errorCode.ts"],
+      "@zjarlin/http/model": ["./packages/common/infra-ui/http/frontend/model.mjs"],
+      "@zjarlin/http/messages": ["./packages/common/infra-ui/http/frontend/messages.ts"],
+      "@zjarlin/http/*": ["./packages/common/infra-ui/http/frontend/*"],
+      "@iot-alert/*": ["./packages/biz/iot/iot-alert/frontend/*"],
+      "@iot-rule/*": ["./packages/biz/iot/iot-rule/frontend/*"],
+      "@iot-assembly/*": ["./packages/biz/iot/iot-assembly/frontend/*"],
+      "@iot-overview/*": ["./packages/biz/iot/iot-overview/frontend/*"],
+      "@iot-driver/*": ["./packages/biz/iot/iot-driver/frontend/*"],
+      "@iot-data/*": ["./packages/biz/iot/iot-data/frontend/*"],
+      "@iot-device/*": ["./packages/biz/iot/iot-device/frontend/*"],
       // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
-      "@zjarlin/scada-evaluator/*": ["packages/biz/scada/scada-evaluator/*"],
-      "@scada-kernel/*": ["packages/biz/scada/scada-kernel/frontend/*"],
-      "@scada-host/*": ["packages/biz/scada/scada-host/frontend/*"],
-      "@scada-widgets/*": ["packages/biz/scada/scada-widgets/frontend/*"],
-      "@scada-symbols/*": ["packages/biz/scada/scada-symbols/frontend/*"],
-      "@scada-fbd/*": ["packages/biz/scada/scada-fbd/frontend/*"],
-      "@scada-cad/*": ["packages/biz/scada/scada-cad/frontend/*"],
-      "@scada-editor/*": ["packages/biz/scada/scada-editor/frontend/*"],
-      "@scada-agent/*": ["packages/biz/scada/scada-agent/frontend/*"],
-      "@scada-3d/*": ["packages/biz/scada/scada-3d/frontend/*"],
-      "@scada-flow/*": ["packages/biz/scada/scada-flow/frontend/*"],
-      "@scada-runtime/*": ["packages/biz/scada/scada-runtime/frontend/*"],
-      "@scada/*": ["packages/biz/scada/scada-ui/frontend/*"],
+      "@zjarlin/scada-evaluator/*": ["./packages/biz/scada/scada-evaluator/*"],
+      "@scada-kernel/*": ["./packages/biz/scada/scada-kernel/frontend/*"],
+      "@scada-host/*": ["./packages/biz/scada/scada-host/frontend/*"],
+      "@scada-widgets/*": ["./packages/biz/scada/scada-widgets/frontend/*"],
+      "@scada-symbols/*": ["./packages/biz/scada/scada-symbols/frontend/*"],
+      "@scada-fbd/*": ["./packages/biz/scada/scada-fbd/frontend/*"],
+      "@scada-cad/*": ["./packages/biz/scada/scada-cad/frontend/*"],
+      "@scada-editor/*": ["./packages/biz/scada/scada-editor/frontend/*"],
+      "@scada-agent/*": ["./packages/biz/scada/scada-agent/frontend/*"],
+      "@scada-3d/*": ["./packages/biz/scada/scada-3d/frontend/*"],
+      "@scada-resource/*": ["./packages/biz/scada/scada-resource/*"],
+      "@scada-flow/*": ["./packages/biz/scada/scada-flow/frontend/*"],
+      "@scada-runtime/*": ["./packages/biz/scada/scada-runtime/frontend/*"],
+      "@scada/*": ["./packages/biz/scada/scada-ui/frontend/*"],
       // 组态包引用的平台源码浅别名（与 ui/vite.config.ts 同口径）。
-      "@canvas-kernel/*": ["packages/common/components/canvas-kernel/frontend/*"],
+      "@canvas-kernel/*": ["./packages/common/components/canvas-kernel/frontend/*"],
       // 页面助手已并入 system-agent：`@page-agent` 浅别名退役，组态包改按包名入口引用。
-      "@studio/*": ["packages/*"],
+      "@studio/*": ["./packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
-      "@zjarlin/finder": [
-        "packages/common/components/finder/frontend/index.ts"
-      ],
-      "@zjarlin/finder/*": [
-        "packages/common/components/finder/frontend/*"
-      ],
-      "@zjarlin/icon-rail": ["packages/common/components/icon-rail/frontend/index.ts"],
-      "@zjarlin/icon-rail/*": ["packages/common/components/icon-rail/frontend/*"],
-      "@zjarlin/canvas-kernel": [
-        "packages/common/components/canvas-kernel/frontend/index.ts"
-      ],
-      "@zjarlin/canvas-kernel/*": ["packages/common/components/canvas-kernel/frontend/*"],
-      "@zjarlin/cordis-ext": ["packages/common/infra/cordis-ext/frontend/index.ts"],
-      "@zjarlin/cordis-ext/frontend": ["packages/common/infra/cordis-ext/frontend/index.ts"],
-      "@zjarlin/cordis-ext/frontend/*": ["packages/common/infra/cordis-ext/frontend/*"],
-      "@zjarlin/system-dict-ui/shared": ["packages/system/system-dict/shared/index.ts"],
-      "@zjarlin/system-user-ui/shared": ["packages/system/system-user/shared/index.ts"],
-      "@zjarlin/system-auth/session": ["packages/system/system-auth/frontend/session.ts"],
-      "@zjarlin/system-auth/di": ["packages/system/system-auth/frontend/di.ts"],
-      "@zjarlin/system-permission/shared": ["packages/system/system-permission/shared/index.ts"],
-      "@zjarlin/config-center/active": ["packages/common/infra/config-center/frontend/active.ts"],
-      "@zjarlin/config-center/application": ["packages/common/infra/config-center/frontend/application.ts"],
-      "@zjarlin/config-center/di": ["packages/common/infra/config-center/frontend/di.ts"],
-      "@zjarlin/captcha/shared": ["packages/common/infra/captcha/shared/index.ts"],
-      "@zjarlin/config-center/shared": ["packages/common/infra/config-center/shared/index.ts"],
-      "@zjarlin/system-post-ui/shared": ["packages/system/system-post/shared/index.ts"],
-      "@zjarlin/system-file-ui/shared": ["packages/system/system-file/shared/index.ts"],
-      "@zjarlin/cordis-ext/resolver": ["packages/common/infra/cordis-ext/resolver.ts"],
-      "@zjarlin/cordis-ext/container": ["packages/common/infra/cordis-ext/container.ts"],
-      "@zjarlin/cordis-ext/*": ["packages/common/infra/cordis-ext/frontend/*"],
-      "@zjarlin/plugin-market": [
-        "packages/common/infra-ui/plugin-market/frontend/index.ts"
-      ],
-      "@zjarlin/plugin-market/*": ["packages/common/infra-ui/plugin-market/frontend/*"],
-      "@zjarlin/plugin-market/shared": [
-        "packages/common/infra-ui/plugin-market/shared/index.ts"
-      ],
-      "@zjarlin/ui-kit/shared/*": ["packages/common/ui-kit/shared/*"],
-      "@zjarlin/ui-kit/*": ["packages/common/ui-kit/frontend/*"],
+      "@zjarlin/finder": ["./packages/common/components/finder/frontend/index.ts"],
+      "@zjarlin/finder/*": ["./packages/common/components/finder/frontend/*"],
+      "@zjarlin/icon-rail": ["./packages/common/components/icon-rail/frontend/index.ts"],
+      "@zjarlin/icon-rail/*": ["./packages/common/components/icon-rail/frontend/*"],
+      "@zjarlin/canvas-kernel": ["./packages/common/components/canvas-kernel/frontend/index.ts"],
+      "@zjarlin/canvas-kernel/*": ["./packages/common/components/canvas-kernel/frontend/*"],
+      "@zjarlin/cordis-ext": ["./packages/common/infra/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend": ["./packages/common/infra/cordis-ext/frontend/index.ts"],
+      "@zjarlin/cordis-ext/frontend/*": ["./packages/common/infra/cordis-ext/frontend/*"],
+      "@zjarlin/system-dict-ui/shared": ["./packages/system/system-dict/shared/index.ts"],
+      "@zjarlin/system-user-ui/shared": ["./packages/system/system-user/shared/index.ts"],
+      "@zjarlin/system-auth/session": ["./packages/system/system-auth/frontend/session.ts"],
+      "@zjarlin/system-auth/di": ["./packages/system/system-auth/frontend/di.ts"],
+      "@zjarlin/system-permission/shared": ["./packages/system/system-permission/shared/index.ts"],
+      "@zjarlin/config-center/active": ["./packages/common/infra/config-center/frontend/active.ts"],
+      "@zjarlin/config-center/application": ["./packages/common/infra/config-center/frontend/application.ts"],
+      "@zjarlin/config-center/di": ["./packages/common/infra/config-center/frontend/di.ts"],
+      "@zjarlin/captcha/shared": ["./packages/common/infra/captcha/shared/index.ts"],
+      "@zjarlin/config-center/shared": ["./packages/common/infra/config-center/shared/index.ts"],
+      "@zjarlin/system-post-ui/shared": ["./packages/system/system-post/shared/index.ts"],
+      "@zjarlin/system-file-ui/shared": ["./packages/system/system-file/shared/index.ts"],
+      "@zjarlin/cordis-ext/resolver": ["./packages/common/infra/cordis-ext/resolver.ts"],
+      "@zjarlin/cordis-ext/container": ["./packages/common/infra/cordis-ext/container.ts"],
+      "@zjarlin/cordis-ext/*": ["./packages/common/infra/cordis-ext/frontend/*"],
+      "@zjarlin/plugin-market": ["./packages/common/infra-ui/plugin-market/frontend/index.ts"],
+      "@zjarlin/plugin-market/*": ["./packages/common/infra-ui/plugin-market/frontend/*"],
+      "@zjarlin/plugin-market/shared": ["./packages/common/infra-ui/plugin-market/shared/index.ts"],
+      "@zjarlin/ui-kit/shared/*": ["./packages/common/ui-kit/shared/*"],
+      "@zjarlin/ui-kit/*": ["./packages/common/ui-kit/frontend/*"],
       // 树工具是独立零依赖包（`@zjarlin/<domain>-kit`），入口在 shared/ 而非 frontend/。
-      "@zjarlin/tree-kit": ["packages/common/infra/tree-kit/shared/index.ts"],
-      "@zjarlin/tree-kit/shared": ["packages/common/infra/tree-kit/shared/index.ts"],
-      "@zjarlin/tree-kit/*": ["packages/common/infra/tree-kit/*"],
+      "@zjarlin/tree-kit": ["./packages/common/infra/tree-kit/shared/index.ts"],
+      "@zjarlin/tree-kit/shared": ["./packages/common/infra/tree-kit/shared/index.ts"],
+      "@zjarlin/tree-kit/*": ["./packages/common/infra/tree-kit/*"],
+      // 时间 / 标量两个纯函数包与 tree-kit 同形：只有 shared/ 半边，入口不在 frontend/。
+      "@zjarlin/date-kit": ["./packages/common/infra/date-kit/shared/index.ts"],
+      "@zjarlin/date-kit/shared": ["./packages/common/infra/date-kit/shared/index.ts"],
+      "@zjarlin/date-kit/*": ["./packages/common/infra/date-kit/*"],
+      "@zjarlin/scalar-kit": ["./packages/common/infra/scalar-kit/shared/index.ts"],
+      "@zjarlin/scalar-kit/shared": ["./packages/common/infra/scalar-kit/shared/index.ts"],
+      "@zjarlin/scalar-kit/*": ["./packages/common/infra/scalar-kit/*"],
       // UI 底座：与宿主 ui/tsconfig.json 同一张表，只是相对路径基准不同。
-      "@zjarlin/ui-foundation/types": [
-        "packages/common/components/ui-foundation/frontend/types/index.ts"
-      ],
-      "@zjarlin/ui-foundation/*": ["packages/common/components/ui-foundation/frontend/*"],
+      "@zjarlin/ui-foundation/types": ["./packages/common/components/ui-foundation/frontend/types/index.ts"],
+      "@zjarlin/ui-foundation/*": ["./packages/common/components/ui-foundation/frontend/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
-      "@zjarlin/login-ui": ["packages/biz/login-ui/frontend/index.ts"],
-      "@zjarlin/login-ui/page": ["packages/biz/login-ui/frontend/LoginPage.vue"],
-      "@zjarlin/login-ui/presentation": ["packages/biz/login-ui/frontend/LoginPresentation.vue"],
-      "@zjarlin/login-ui/settings": ["packages/biz/login-ui/frontend/LoginSettings.vue"],
-      "@zjarlin/login-ui/preview": ["packages/biz/login-ui/frontend/LoginPreviewDialog.vue"],
-      "@zjarlin/login-ui/*": ["packages/biz/login-ui/frontend/*"],
-      "@zjarlin/devtools/*": ["packages/common/infra-ui/devtools/frontend/*"],
-      "@zjarlin/element-picker/*": [
-        "packages/common/infra-ui/element-picker/frontend/*"
-      ],
-      "@zjarlin/permission-meta/*": [
-        "packages/common/infra-ui/permission-meta/frontend/*"
-      ],
+      "@zjarlin/login-ui": ["./packages/biz/login-ui/frontend/index.ts"],
+      "@zjarlin/login-ui/page": ["./packages/biz/login-ui/frontend/LoginPage.vue"],
+      "@zjarlin/login-ui/presentation": ["./packages/biz/login-ui/frontend/LoginPresentation.vue"],
+      "@zjarlin/login-ui/settings": ["./packages/biz/login-ui/frontend/LoginSettings.vue"],
+      "@zjarlin/login-ui/preview": ["./packages/biz/login-ui/frontend/LoginPreviewDialog.vue"],
+      "@zjarlin/login-ui/*": ["./packages/biz/login-ui/frontend/*"],
+      "@zjarlin/devtools/*": ["./packages/common/infra-ui/devtools/frontend/*"],
+      "@zjarlin/element-picker/*": ["./packages/common/infra-ui/element-picker/frontend/*"],
+      "@zjarlin/permission-meta/*": ["./packages/common/infra-ui/permission-meta/frontend/*"],
       // scada-ui 的入口在 packages/biz/scada/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
       // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。
-      "@zjarlin/scada-ui": ["packages/biz/scada/scada-ui/pages.ts"],
-      "@zjarlin/scada-ui/module": ["packages/biz/scada/scada-ui/frontend/module.ts"],
-      "@zjarlin/scada-ui/frontend/*": ["packages/biz/scada/scada-ui/frontend/*"]
+      "@zjarlin/scada-ui": ["./packages/biz/scada/scada-ui/pages.ts"],
+      "@zjarlin/scada-ui/module": ["./packages/biz/scada/scada-ui/frontend/module.ts"],
+      "@zjarlin/scada-ui/frontend/*": ["./packages/biz/scada/scada-ui/frontend/*"]
     }
   },
   // 注：packages/biz/iot/iot-device 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
@@ -164,7 +160,10 @@
     "../ui/node_modules/vite/client.d.ts",
     "packages/common/ui-kit/frontend/types/auto-imports.d.ts",
     "packages/common/ui-kit/frontend/types/global.d.ts",
-    "packages/common/ui-kit/frontend/types/vue-shims.d.ts"
+    "packages/common/ui-kit/frontend/types/vue-shims.d.ts",
+    // 本视图用根 typescript（非 vue-tsc）跑，需要它补 `*.vue` 的兜底声明；
+    // 放在 studio/types/ 而不是 ui-kit 里，避免被宿主的 tsconfig.pages.json 通配收走。
+    "types/vue-sfc-shims.d.ts"
   ],
   "exclude": [
     "**/node_modules",
@@ -176,11 +175,11 @@
     "packages/**/fixtures",
     "packages/**/vitest.config.ts",
     // PLC 抽象包只有 Node 半边（Cordis 服务 + socket 驱动），依赖 zod / @deepseek-ai/cordis，
-    // 由 studio 的 pnpm workspace 安装、在 182 用 `bun test` 验证；本文件是宿主前端视图，
+    // 由根 bun workspaces 安装、用 `bun test` 验证；本文件是宿主前端视图，
     // 把它收进来只会得到一堆「找不到模块 zod」的假错。
     "packages/common/infra-backend/plc4x-ts",
     // MQTT 协议包与 plc4x-ts 同属协议层，只有 Node 半边（shared 纯函数 + backend mqtt.js 会话），
-    // 同样由 studio 的 pnpm workspace 安装；宿主前端视图收进来只会得到无关的假错。
+    // 同样由根 bun workspaces 安装；宿主前端视图收进来只会得到无关的假错。
     "packages/common/infra-backend/mqtt-ts",
     // JSON 工具包同样只有 Node 半边（纯函数、零运行时依赖），`types: ["bun"]` 与本文件的
     // `types: ["node"]` 不同；本文件是宿主前端视图，收进来只会得到无关的假错。

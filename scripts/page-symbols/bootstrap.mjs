@@ -7,13 +7,14 @@ import { providerNeeds } from './provider-needs.mjs'
 import { inspectSourceRouteCapabilities } from './route-capabilities.mjs'
 import { withElementPlusStyleDependencies } from './element-plus-styles.mjs'
 import { HOST_AUTH_IMPLEMENTATION } from './private-context.mjs'
+import { packagePath, packageVersion } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
 const id = process.argv[4]
 const routeMode = process.argv[5] ?? 'auto'
 if (!['auto', 'host-route', 'none'].includes(routeMode)) { throw new Error('未知页面提供者模式') }
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const file = path.join(output, 'adapted', `${id}.json`)
@@ -166,17 +167,18 @@ const { createGenerator, presetWind3 } = await import(pathToFileURL(require.reso
 const uno = await createGenerator({ presets: [presetWind3()] })
 const utility = await uno.generate(pack.files.map((file) => file.content).join('\n'))
 pack.files.push({ path: `${base}/utilities.css`, content: utility.css })
+const elementPlusTheme = path.join(packagePath(root, 'element-plus', 'theme-chalk'))
 const cssNames = new Set(['base'])
 for (const file of pack.files) {
   for (const match of file.content.matchAll(/\bEl([A-Z]\w*)\b/g)) {
     const component = match[1].replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
     const name = `el-${component}`
-    if (fs.existsSync(path.join(root, 'ui/node_modules/element-plus/theme-chalk', `${name}.css`))) { cssNames.add(name) }
+    if (fs.existsSync(path.join(elementPlusTheme, `${name}.css`))) { cssNames.add(name) }
   }
 }
 const resolvedCssNames = withElementPlusStyleDependencies(cssNames)
 for (const name of resolvedCssNames) {
-  if (!fs.existsSync(path.join(root, 'ui/node_modules/element-plus/theme-chalk', `${name}.css`))) { resolvedCssNames.delete(name) }
+  if (!fs.existsSync(path.join(elementPlusTheme, `${name}.css`))) { resolvedCssNames.delete(name) }
 }
 const componentStyles = [...resolvedCssNames].sort().map((name) => `import 'element-plus/theme-chalk/${name}.css'`).join('\n')
 const hostStyles = compactHostStyles ? "import './host-styles.css'" : stylePaths.map((name) => `import '../${name}'`).join('\n')
@@ -285,7 +287,7 @@ ${needsPinia ? 'onUnmounted(() => disposePinia(pinia))' : ''}
 <style>.page-source-adapter{min-height:100%;padding:12px;box-sizing:border-box;background:var(--el-bg-color-page,#f5f7fa);color:var(--el-text-color-primary,#303133)}</style>`
 pack.files.push({ path: wrapper, content: source })
 pack.entry = wrapper
-for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules', name, 'package.json'), 'utf8')).version }
+for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = packageVersion(root, name) }
 fs.writeFileSync(file, JSON.stringify(pack))
 fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/infra-ui/i18n/frontend/messages/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: permissionPolicy, initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
 console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: resolvedCssNames.size, icons: iconNames.size }))

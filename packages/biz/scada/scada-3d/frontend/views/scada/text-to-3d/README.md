@@ -56,6 +56,6 @@ validateScene(exampleScene())            // 基础几何：失败抛 SceneError
 validateIndustrialScene({ /* DSL */ })   // 工艺场景：失败抛 IndustrialSceneError
 ```
 
-浏览器侧验收随宿主构建：`cd ui && command npm run typecheck && command npm test && command npm run build`。
+浏览器侧验收随宿主构建：`cd ui && command bun run typecheck && command bun run test && command bun run build`。
 `three` 由宿主提供（版本见宿主锁文件），本包不声明该依赖，几何构建显式接收 `THREE`。
 

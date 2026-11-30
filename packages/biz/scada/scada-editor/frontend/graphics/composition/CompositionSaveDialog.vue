@@ -9,6 +9,7 @@ import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElInput } fro
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { compositionMessages } from './messages'
+import { COMPOSITION_PREFIX, compositionCodeFromName, isCompositionCode } from './symbol-code.mjs'
 
 const props = defineProps<{
     scene: DrawingScene
@@ -22,8 +23,13 @@ const ids = ref<string[]>([])
 const removals = ref<string[]>([])
 const exposed = ref<string[]>([])
 const portNames = ref<Record<string, string>>({})
-const code = ref('custom_')
 const name = ref('')
+/** 已占用的**项目图元** code：内置图元形状不同，拿它们去重只会无谓加序号。 */
+const takenCodes = computed(() =>
+    props.catalog.filter((symbol) => symbol.code.startsWith(COMPOSITION_PREFIX)).map((symbol) => symbol.code)
+)
+// 标识跟着名称实时派生（`custom_` + 拼音），输入框只读：落库后服务端拒改。
+const code = computed(() => compositionCodeFromName(name.value, takenCodes.value))
 const error = ref('')
 const saving = ref(false)
 /** 保存阶段：快照构建与服务端写入都是秒级操作，按钮上必须能看见当前在做什么。 */
@@ -94,7 +100,8 @@ function paint() {
 }
 async function save() {
     if (saving.value || !ready.value) return
-    if (!/^custom_[a-zA-Z0-9_]{1,73}$/.test(code.value) || !name.value.trim()) {
+    // 派生不出标识只会是「名称里没有字母/数字」，与「名称为空」同一句提示。
+    if (!isCompositionCode(code.value) || !name.value.trim()) {
         error.value = t('invalid')
         return
     }
@@ -142,7 +149,10 @@ defineExpose({ open })
         <ElAlert :title="t('limitation')" type="info" :closable="false" />
         <fieldset :disabled="saving" class="composition-form">
             <label>{{ t('code') }}
-                <ElInput v-model="code" :disabled="saving" />
+                <ElInput :model-value="code" readonly :placeholder="t('codeHint')" :aria-label="t('code')" />
+                <!-- 名称一填就有值，placeholder 永远看不到：说明必须常显，否则用户只看到一个
+                     填了值、改不动、又没人解释原因的输入框。 -->
+                <small class="composition-hint">{{ t('codeHint') }}</small>
             </label>
             <label>{{ t('name') }}
                 <ElInput v-model="name" :disabled="saving" />
@@ -193,6 +203,13 @@ defineExpose({ open })
     gap: 12px;
     border: 0;
     padding: 16px 0;
+}
+
+.composition-hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
 }
 
 .composition-list {

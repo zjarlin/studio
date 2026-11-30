@@ -50,7 +50,8 @@ describe("编号与文本的归一", () => {
     expect(longText(null)).toBeNull()
     expect(longText(undefined)).toBeNull()
     // 走到这个分支说明 SQL 层忘了 CAST：报错比静默舍入好，后者会让「查不到刚写的那行」。
-    expect(() => longText(Number(SNOWFLAKE))).toThrow("CAST")
+    // 报错文案由 `@zjarlin/scalar-kit` 的 `longText` 提供（判据已下沉），断言判据本身而不是大小写。
+    expect(() => longText(Number(SNOWFLAKE))).toThrow(/安全整数范围/)
   })
 
   test("bindId：字符串原样、number 走安全整数断言、null / undefined 都是 NULL", () => {

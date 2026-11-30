@@ -15,10 +15,10 @@
  * 与 Kotlin 的差异：物模型属性存在性与读写方向校验所需 document 由调用方
  * 通过 `model(id)` 回调按需读取（不额外缓存），解析失败时抛业务错误。
  */
+import { dsl } from '@ts-grm/core'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { repoOf } from '@zjarlin/ts-grm-ext'
 import { businessError } from '@zjarlin/system-api/backend'
-import type { LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
+import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
 import type {
   AssemblyConfiguration,
   ComponentInstance,
@@ -39,9 +39,26 @@ const NODE = 'IotNode'
  * 按 Kotlin `models.get(connection, modelId).document` 的口径预读物模型文档：
  * 文档节点须未归档且对当前租户可见；缺失的 id 不进 map，由补点校验报错。
  * 与 `AssemblyViewService.view()` 读 models 的过滤条件一致（§⑨）。
+ *
+ * ## 为什么是两条语句而不是一条 JOIN
+ *
+ * 原实现 `from iot_model_document m inner join iot_node n on n.id = m.id` 在
+ * `db.queries()` 上写不出来 —— 那条端口按**一个模型**声明投影，没有 join 入口
+ * （见 `grm-db/backend/query.ts` 文件头）。本仓既有的处置是「先取主行，再按去重后
+ * 的主键一条 `oneOf` 取回关联行」（`system-user` 的 `dept-read.ts`、
+ * `system-sms` 的读侧都是这一形）。这里照抄：先按 `id in (…)` 取文档，再用
+ * `oneOf` 过滤节点，最后按节点的**返回序**过滤文档。
+ *
+ * 顺序与 JOIN 版不同：JOIN 版按数据库给的连接顺序，这里是「先文档、后节点」。
+ * 调用方只把它当 id → 文档的查找表用（`(id) => documents.get(id) ?? null`），
+ * 不依赖遍历顺序，所以这个差别不可观测。
+ *
+ * `session` 只影响「语句落在哪条连接上」：事务里传 `OrmSession`，池上传
+ * `null` —— 两者用同一套判据与投影，不存在第二份实现。
  */
 export async function loadModelLookup(
-  manager: EntityManager,
+  db: Pick<Db, 'queries' | 'queriesIn'>,
+  session: OrmSession | null,
   modelIds: readonly (string | null | undefined)[],
   tenantId: number | null,
 ): Promise<ModelLookup> {
@@ -50,21 +67,57 @@ export async function loadModelLookup(
   )
   const documents = new Map<string, string>()
   if (ids.length === 0) return (id) => documents.get(id) ?? null
-  const rows = await repoOf(manager, MODEL)
-    .createQueryBuilder('m')
-    .select([])
-    .addSelect('CAST(m.id AS TEXT)', 'id')
-    .addSelect('CAST(m.document AS TEXT)', 'document')
-    .innerJoin(NODE, 'n', 'n.id = m.id')
-    .where('CAST(m.id AS TEXT) IN (:...ids)', { ids: ids.map((id) => bindId(id) ?? id) })
-    .andWhere('n.archived = :notArchived', { notArchived: false })
-    .andWhere('(n.tenantId IS NULL OR n.tenantId = :tenantId)', { tenantId })
-    .getRawMany<{ id: unknown; document: unknown }>()
-  for (const row of rows) {
+
+  const bound = ids.map((id) => bindId(id) ?? id)
+  const docFilters: readonly FieldFilter[] = [{ kind: 'oneOf', property: 'id', value: bound }]
+  const docs = await port(db, session)<{ readonly id: unknown; readonly document: unknown }>(
+    MODEL,
+    ['id', 'document'],
+  ).list({ filters: docFilters })
+  if (docs.length === 0) return (id) => documents.get(id) ?? null
+
+  // 节点侧：未归档 + 租户可见（`tenant_id IS NULL OR tenant_id = :tenantId`）。
+  // 后一条在 `FieldFilter` 里表达不了「OR」，所以走 `where` 构造器 —— 与
+  // `system-tenant` 的 `resolve()`、`system-message` 的 `keyword/readStatus` 同一处置。
+  //
+  // 租户为 null 时**不加任何租户条件**（Kotlin 的 `tenantId` 可空，null 表示不过滤）。
+  // 也不能退化成 `equals: null`：`= NULL` 恒为 NULL，会静默命中 0 行。
+  //
+  // `id` 不能省：`oneOf` 是这批 id 的边界，少了它就是「读全表节点」。
+  const visible = await port(db, session)<{ readonly id: unknown }>(NODE, ['id']).list({
+    filters: [{ kind: 'oneOf', property: 'id', value: bound } satisfies FieldFilter],
+    where: (table) => {
+      const typed = table as unknown as { readonly archived: { eq(value: unknown): unknown } }
+      if (tenantId === null) return typed.archived.eq(false) as never
+      const tenant = table as unknown as { readonly tenantId: { isNull(): unknown; eq(value: unknown): unknown } }
+      return dsl.and(
+        typed.archived.eq(false) as never,
+        dsl.or(tenant.tenantId.isNull() as never, tenant.tenantId.eq(tenantId) as never) as never,
+      ) as never
+    },
+    orders: [{ property: 'id', direction: 'asc' }],
+  })
+  const allowed = new Set(visible.map((row) => String(row.id)))
+  for (const row of docs) {
     const id = row.id === null || row.id === undefined ? null : String(row.id)
-    if (id !== null) documents.set(id, row.document === null || row.document === undefined ? '' : String(row.document))
+    if (id === null || !allowed.has(id)) continue
+    documents.set(id, row.document === null || row.document === undefined ? '' : String(row.document))
   }
   return (id) => documents.get(id) ?? null
+}
+
+/**
+ * 事务内 / 池上两种读端口的唯一分派点。
+ *
+ * 存在理由只有一条：`queriesIn(session, …)` 与 `queries(…)` 的参数表不同
+ * （前者多一位会话），而**判据与投影必须完全一致**。包一层让调用点只写一次。
+ */
+function port(db: Pick<Db, 'queries' | 'queriesIn'>, session: OrmSession | null) {
+  return <Row>(model: string, properties: readonly string[]) => (
+    session === null
+      ? db.queries<Row>(model, properties)
+      : db.queriesIn<Row>(session, model, properties)
+  )
 }
 
 interface Template {

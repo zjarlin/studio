@@ -240,7 +240,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 node --test 'packages/system/system-user/tests/**/*.test.mjs'
 ```
 
-宿主 `ui/` 的 `npm test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成
+宿主 `ui/` 的 `bun run test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成
 `.mjs` + `.d.mts`（同 `system-auth/shared/session.mjs` 的写法），不要把可测逻辑埋在 SFC 里。
 
 后端半边（本包没有自己的 `node_modules`，tsc 与 bun 都借宿主 workspace 的那一份；需要 Bun 的用例在 182 执行）：

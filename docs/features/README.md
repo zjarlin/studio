@@ -49,7 +49,7 @@
 
 仓库当前**没有** cucumber 依赖，`app-plugin.feature` 也只是规格文档。本次不改变这个事实：
 
-- 这些 `.feature` 是**人和 Agent 共享的契约**，不是 `npm test` 的一部分。
+- 这些 `.feature` 是**人和 Agent 共享的契约**，不是 `bun run test` 的一部分。
 - 要把某个文件夹变成可执行测试时，**在该文件夹内**加 `package.json` + `cucumber.mjs`，与其它文件夹互不干扰；
   不要改根 `ui/package.json` 的 `test` 脚本——那会让所有人的并行任务抢同一个文件。
 - `ui/` 的 `tsconfig.json` 只 include `src/**`，`eslint` 只扫 `.ts/.vue`；把规格放在 `studio/docs/` 下不会被类型检查和 lint 扫到。

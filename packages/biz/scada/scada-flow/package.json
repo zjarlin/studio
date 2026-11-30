@@ -15,6 +15,7 @@
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "element-plus": "^2.9.0",
     "leafer-ui": "2.3.1",
     "vue": "^3.5.0"

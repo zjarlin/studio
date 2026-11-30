@@ -20,6 +20,9 @@ export const DEFAULT_ALIASES = [
   ['@scada-editor/', 'studio/packages/biz/scada/scada-editor/frontend/'],
   ['@scada-agent/', 'studio/packages/biz/scada/scada-agent/frontend/'],
   ['@scada-3d/', 'studio/packages/biz/scada/scada-3d/frontend/'],
+  // 素材包：不是功能包（只有文件，没有 frontend/），别名指向包根 ——
+  // 浏览器侧按 `@scada-resource/glb/**` 与 `@scada-resource/specs/targets.json?raw` 取用。
+  ['@scada-resource/', 'studio/packages/biz/scada/scada-resource/'],
   ['@scada-flow/', 'studio/packages/biz/scada/scada-flow/frontend/'],
   ['@scada-runtime/', 'studio/packages/biz/scada/scada-runtime/frontend/'],
   ['@scada/', 'studio/packages/biz/scada/scada-ui/frontend/'],
@@ -38,6 +41,12 @@ export const DEFAULT_ALIASES = [
   // 精确条目同样要有：`@zjarlin/tree-kit` 是包清单里的 `.` 导出，缺了会在 Node 侧变成裸包名。
   ['@zjarlin/tree-kit/', 'studio/packages/common/infra/tree-kit/'],
   ['@zjarlin/tree-kit', 'studio/packages/common/infra/tree-kit/shared/index.ts'],
+  // 时间 / 标量两个纯函数包与 tree-kit 同形：唯一入口是 `shared/`，精确条目同样要写，
+  // 否则 `@zjarlin/date-kit` / `@zjarlin/scalar-kit` 在 Node 侧会退化成裸包名。
+  ['@zjarlin/date-kit/', 'studio/packages/common/infra/date-kit/'],
+  ['@zjarlin/date-kit', 'studio/packages/common/infra/date-kit/shared/index.ts'],
+  ['@zjarlin/scalar-kit/', 'studio/packages/common/infra/scalar-kit/'],
+  ['@zjarlin/scalar-kit', 'studio/packages/common/infra/scalar-kit/shared/index.ts'],
   // 平台线协议（`@zjarlin/platform-http/shared`）：租户请求头名与平台错误语义住在这里，
   // 出站（`ui-kit/config/axios`、请求策略层）与入站（`system-auth` 的 `parseTenantHeaders`）
   // 必须从同一个符号取。**只登记 `shared` 这一条**：`backend/` 半边用 `lib:[ESNext]` +
@@ -51,6 +60,10 @@ export const DEFAULT_ALIASES = [
   ['@zjarlin/ui-foundation/', 'studio/packages/common/components/ui-foundation/frontend/'],
   ['@zjarlin/online-openapi-ui/', 'studio/packages/common/components/online-openapi/frontend/'],
   ['@zjarlin/online-openapi-ui', 'studio/packages/common/components/online-openapi/frontend/index.ts'],
+  // 运行期插件装载的机制层（解析锚点 + 双 Fiber 条目 + 配置 diff）：默认入口是同构那一半，
+  // 浏览器与后端都能按包名引用，所以这里只需要一条别名 + 一条 provider。
+  ['@zjarlin/plugin-loader/', 'studio/packages/common/infra/plugin-loader/'],
+  ['@zjarlin/plugin-loader', 'studio/packages/common/infra/plugin-loader/shared/index.ts'],
   ['@studio/', 'studio/packages/'],
   // 宿主
   ['@/', 'ui/src/']
@@ -68,8 +81,14 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/i18n', '@zjarlin/i18n'],
   ['@zjarlin/tree-kit/', '@zjarlin/tree-kit'],
   ['@zjarlin/tree-kit', '@zjarlin/tree-kit'],
+  ['@zjarlin/date-kit/', '@zjarlin/date-kit'],
+  ['@zjarlin/date-kit', '@zjarlin/date-kit'],
+  ['@zjarlin/scalar-kit/', '@zjarlin/scalar-kit'],
+  ['@zjarlin/scalar-kit', '@zjarlin/scalar-kit'],
   ['@zjarlin/platform-http/shared', '@zjarlin/platform-http'],
   ['@zjarlin/platform-http/', '@zjarlin/platform-http'],
+  ['@zjarlin/plugin-loader/', '@zjarlin/plugin-loader'],
+  ['@zjarlin/plugin-loader', '@zjarlin/plugin-loader'],
   ['@zjarlin/ui-foundation/', '@zjarlin/ui-foundation'],
   ['@zjarlin/ui-foundation', '@zjarlin/ui-foundation'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
@@ -91,6 +110,7 @@ export const PACKAGE_PROVIDERS = [
   ['@scada-editor/', '@zjarlin/scada-editor'],
   ['@scada-agent/', '@zjarlin/scada-agent'],
   ['@scada-3d/', '@zjarlin/scada-3d'],
+  ['@scada-resource/', '@zjarlin/scada-resource'],
   ['@scada-flow/', '@zjarlin/scada-flow'],
   ['@scada-runtime/', '@zjarlin/scada-runtime'],
   ['@scada/', '@zjarlin/scada-ui'],

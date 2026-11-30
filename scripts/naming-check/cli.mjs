@@ -9,12 +9,16 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import { checkNaming } from './index.mjs'
+import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const appRoot = resolve(process.argv[2] ?? resolve(here, '../../..'))
+// 仓库根：宿主检出与 studio 单独检出的层数不同，用与 `packages.mjs` 同一口径的探测。
+const appRoot = resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
 
-if (!existsSync(resolve(appRoot, 'studio', 'packages'))) {
-  console.error(`[naming-check] 不是应用仓库根（缺少 studio/packages）：${appRoot}`)
+// 包目录的两种形状（宿主检出 `studio/packages` / studio 单独检出 `packages`）。
+// 只认前者会把「单独检出」误报成「不是应用仓库根」，而那条 CI 本来是绿的。
+if (!existsSync(resolve(appRoot, studioRel(appRoot, 'packages')))) {
+  console.error(`[naming-check] 不是应用仓库根（缺少 studio/packages 或 packages）：${appRoot}`)
   process.exit(2)
 }
 

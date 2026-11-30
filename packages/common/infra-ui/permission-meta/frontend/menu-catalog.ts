@@ -18,6 +18,14 @@ export type {
 export { menuCatalogExtension } from './catalog/menu-extension.ts'
 
 export interface CatalogCollectOptions {
+  /**
+   * 菜单目录的应用标识；省略时取 `root/package.json` 的 `name`。
+   *
+   * 宿主必须显式传入构建期变量（`APP_CATALOG_APPLICATION`）：它同时决定
+   * `system_menu_metadata.id` 的前缀与后端 `MenuCatalog.application`，两边不一致
+   * 时后端会把整套菜单当成新应用的声明，静默重种一遍。
+   */
+  application?: string
   /** 追加的资源贡献者；内置菜单扩展始终排在第一位。 */
   extensions?: readonly CatalogExtension[]
   /** 写盘/上报等真正产出动作；beforeEmit/afterEmit 会包住它。 */
@@ -42,6 +50,7 @@ export function collectCatalogSnapshot(
     packages,
     hostViews,
     extensions,
+    ...(options.application === undefined ? {} : { application: options.application }),
     ...(options.emit === undefined ? {} : { emit: options.emit }),
     ...(options.log === undefined ? {} : { log: options.log }),
   })

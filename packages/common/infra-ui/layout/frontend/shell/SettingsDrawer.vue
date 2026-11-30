@@ -7,6 +7,7 @@ import { t } from '@zjarlin/i18n/messages'
 import { computed, ref, watch } from 'vue'
 import { SettingsTabContribution } from './extensions.ts'
 import LogoPicker from './LogoPicker.vue'
+import { MENU_MODES } from './menuMode.ts'
 
 const props = withDefaults(
     defineProps<{ initialSection?: string; loginPage?: boolean }>(),
@@ -78,6 +79,15 @@ const updateThemeColor = (color: string | null) => {
                         </div>
                         <ElDivider />
                         <h3>{{ t('settings.layout') }}</h3>
+                        <ElFormItem :label="t('settings.menuMode')">
+                            <ElRadioGroup v-model="settings.menuMode" class="settings-menu-mode"
+                                :aria-label="t('settings.menuMode')">
+                                <ElRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
+                                    {{ t(`settings.menuMode.${mode}`) }}
+                                </ElRadioButton>
+                            </ElRadioGroup>
+                            <p class="settings-field-hint">{{ t('settings.menuModeHint') }}</p>
+                        </ElFormItem>
                         <div v-for="entry in [
                             'showLogo',
                             'showBreadcrumb',

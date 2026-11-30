@@ -104,7 +104,7 @@
 node --check studio/packages/biz/scada-widgets/frontend/plugins/button-widgets/index.mjs
 node --test studio/packages/biz/scada-widgets/tests/button-widgets.test.mjs
 # 在 ui/ 下等价入口
-npm run test:button-widgets:model
+bun run test:button-widgets:model
 ```
 
 用例覆盖（18 条）：
@@ -146,9 +146,9 @@ npm run test:button-widgets:model
 
 ```bash
 cd ui
-npm run typecheck
-npm test
-npm run build
+bun run typecheck
+bun run test
+bun run build
 ```
 
 浏览器验收（10 步）：

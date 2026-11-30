@@ -70,3 +70,75 @@
 .navigation-menu--horizontal .el-menu--horizontal > .el-sub-menu.is-active .el-sub-menu__title {
   border-bottom-color: var(--el-color-primary);
 }
+
+/* 顶栏形态：菜单跟着面板底色走，浮层用普通面板色而不是侧栏暗色。
+   Element Plus 的横向菜单默认带一条下边框，放在顶栏里会把工具条压成两层。 */
+.navigation-menu--tone-header {
+  background: transparent;
+}
+
+.navigation-menu--tone-header .el-menu--horizontal {
+  border-bottom: 0;
+  background: transparent;
+}
+
+.navigation-menu--tone-header :is(.el-sub-menu__title, .el-menu-item):hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.navigation-menu--tone-header .el-menu-item.is-active,
+.navigation-menu--tone-header .el-sub-menu.is-active > .el-sub-menu__title {
+  color: var(--el-color-primary);
+  background: transparent;
+}
+
+/* `shell.css` 也给 `.navigation-menu-popper` 定了暗色（加载顺序不确定），
+   这里连写两个类提高权重，保证顶栏浮层是浅色面板。 */
+.navigation-menu-popper.navigation-menu-popper--panel {
+  --el-menu-bg-color: var(--el-bg-color-overlay);
+  --el-menu-text-color: var(--el-text-color-primary);
+  --el-menu-hover-bg-color: var(--el-fill-color-light);
+  --el-menu-active-color: var(--el-color-primary);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel .el-menu {
+  --el-menu-bg-color: var(--el-bg-color-overlay);
+  --el-menu-text-color: var(--el-text-color-primary);
+  --el-menu-hover-bg-color: var(--el-fill-color-light);
+  --el-menu-active-color: var(--el-color-primary);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel.el-popper {
+  background: var(--el-bg-color-overlay);
+  border-color: var(--el-border-color-light);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel .el-popper__arrow::before {
+  background: var(--el-bg-color-overlay);
+  border-color: var(--el-border-color-light);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel
+  :is(.el-sub-menu__title, .el-menu-item):hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel .el-menu-item.is-active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel
+  .el-sub-menu.is-active
+  > .el-sub-menu__title {
+  color: var(--el-color-primary);
+}
+
+.navigation-menu-popper.navigation-menu-popper--panel
+  .el-menu
+  .el-menu
+  :is(.el-sub-menu__title, .el-menu-item:not(.is-active)) {
+  background: var(--el-bg-color-overlay);
+}

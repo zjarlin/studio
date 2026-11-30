@@ -101,6 +101,7 @@ import {
   optionalInt,
   validateModelValues,
 } from '@zjarlin/system-api/backend'
+import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
 // 写响应形状属于**模型**（与 Kotlin `generated/dto` 同职责）：它只描述
 // 「`modifiedEntity` 能长什么样」，不含任何写库逻辑。
 import type { PostWriteView } from '../model/post-model.ts'
@@ -653,12 +654,6 @@ function intOf(
  * （`timestamp without time zone` 会让 `pg` 按本地时区解释，两种方言的结果又不同）。
  * 列在两种方言里都是文本/无时区时间，写文本是唯一在两边都稳定的形态。
  */
-function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-    + ` ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}
 
 /**
  * Excel 导入的一行 → 标量映射（`string | number | null`）。

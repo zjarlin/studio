@@ -4,10 +4,11 @@ import test from 'node:test'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { createApiAssetMapper } from '../host-api-assets.mjs'
+import { hostRootFrom, requireFrom } from '../../lib/packages.mjs'
 
 // 映射器只依赖 TypeScript 编译器与接口内容校验；两者都从宿主 ui/ 取同一份，避免两套规则。
-const repositoryRoot = path.resolve(import.meta.dirname, '../../../..')
-const require = createRequire(path.join(repositoryRoot, 'ui/package.json'))
+const repositoryRoot = hostRootFrom(import.meta.url)
+const require = requireFrom(repositoryRoot)
 const ts = require('typescript')
 const { validateApiContent } = await import(
   pathToFileURL(path.join(repositoryRoot, 'studio/packages/common/components/online-openapi/frontend/api-content.mjs'))

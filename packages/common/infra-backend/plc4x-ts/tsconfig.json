@@ -1,7 +1,7 @@
 {
   // 本包只有 Node 半边（shared 是纯类型/纯函数，可被浏览器 import；backend 需要 socket 与 Cordis）。
-  // 不自带 node_modules：类型检查与测试在 182 上按 `pnpm --dir <pkg> exec ...` 跑，
-  // 依赖由 studio 的 pnpm workspace 安装，不复制到宿主。
+  // 不自带 node_modules：类型检查与测试按 `bun run --cwd <pkg> typecheck` 跑，
+  // 依赖由根 bun workspaces 安装（hoisted），不复制到宿主。
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ESNext",

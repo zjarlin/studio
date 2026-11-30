@@ -13,7 +13,7 @@ Vue 3 `<script setup>` 工程的**编译期权限元数据采集器**：扫模�
 - 运行期只需要 `vue`；编译期入口需要 `vite` 与 `vue/compiler-sfc`（由 `vue` 包自带，无额外依赖）。
 - 四个子入口：`.`（全量）、`./vite`（Vite 插件 + 编译器 transform）、`./meta`（纯函数 AST→元树）、
   `./runtime`（`v-permission-meta` 指令）。
-- `exports` 指向 `dist/`（`pnpm build` 产出），仓库内与发布包共用同一份源码 `frontend/`。
+- `exports` 指向 `dist/`（`bun run build` 产出），仓库内与发布包共用同一份源码 `frontend/`。
 - 当前未发布 npm 制品；跨仓库接入按下方「跨仓库接入」执行。
 
 ## 最小使用
@@ -126,30 +126,30 @@ installPermissionMeta(app, { granted: () => session.permissions })
   采集器对这三种写法都会落权限码（见上），迁移不会让权限管理里的码变空。
   宿主对残留指令只在 dev 打一次弃用提示，运行期直接隐藏保留为兜底。
 
-改动这段逻辑必须同时跑 `pnpm test`（含 `test/directive.test.ts`）与宿主真机模板编译，
+改动这段逻辑必须同时跑 `bun run test`（含 `test/directive.test.ts`）与宿主真机模板编译，
 不要只看单元测试：结构化指令的 transform 顺序是最容易回归的地方。
 
 ## 验证
 
-在本包目录执行（`pnpm install` 之后）：
+在本包目录执行（`bun run install` 之后）：
 
 ```bash
-pnpm typecheck     # tsc --noEmit
-pnpm test          # 采集规则、黑盒不外泄、运行期判定、路径推导
-pnpm build         # 产出 dist/ 与 d.ts
-pnpm pack          # build + 打成宿主可直接 file: 依赖的 tgz
-pnpm demo:install  # 示例是独立小工程，自带 lockfile
-pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
+bun run typecheck     # tsc --noEmit
+bun run test          # 采集规则、黑盒不外泄、运行期判定、路径推导
+bun run build         # 产出 dist/ 与 d.ts
+bun run pack          # build + bun pm pack，打成宿主可直接 file: 依赖的 tgz
+bun run demo:install  # 示例是独立小工程，自带 lockfile
+bun run demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 ```
 
 示例的 `meta-tree.json` 是编译期采集结果，用来人工核对两种标记场景、黑盒组件与兜底 id。
 
 ## 跨仓库接入（当前唯一方式）
 
-仓库内以 `workspace:*` 依赖即可。**跨仓库不要复制源码副本**，用本包 `pnpm pack` 出的 tgz：
+仓库内以 `workspace:*` 依赖即可。**跨仓库不要复制源码副本**，用本包 `bun pm pack` 出的 tgz：
 
 ```bash
-cd studio/packages/common/infra-ui/permission-meta && pnpm pack     # → zjarlin-permission-meta-<version>.tgz
+cd studio/packages/common/infra-ui/permission-meta && bun pm pack    # → zjarlin-permission-meta-<version>.tgz
 ```
 
 宿主把 tgz 放进自己的 `vendor/` 并以 `file:vendor/...tgz` 依赖（microkernel-admin 就是这么做的，
@@ -159,7 +159,7 @@ cd studio/packages/common/infra-ui/permission-meta && pnpm pack     # → zjarli
 - npm 上没有该包，tgz 是唯一「不引入第二份源码、不需要凭证」的接法；
 - tgz 里是编译好的 `dist/`：包从 `node_modules` 加载，Node 的类型剥离不支持 `node_modules` 下的 `.ts`，
   源码 exports 只在 workspace 内有效；
-- 改了源码就重跑 `pnpm pack` 并覆盖宿主的 tgz（版本号不变时会因 integrity 变化需要 `pnpm install` 重装）；
+- 改了源码就重跑 `bun run pack` 并覆盖宿主的 tgz（版本号不变时会因 integrity 变化需要 `bun install` 重装）；
 - `vite` / `vue` 是 peer，由宿主提供；升级 `@vitejs/plugin-vue` 或 Vite 大版本时，回看 `vite.ts` 里对
   `api.options.template.compilerOptions` 的读取——这是与 plugin-vue 唯一的耦合点。
 

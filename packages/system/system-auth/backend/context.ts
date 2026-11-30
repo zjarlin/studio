@@ -17,8 +17,8 @@ export function parseTenantHeaders(headers: Headers): {
   readonly visitTenantId: number | null
 } {
   return {
-    tenantId: parseIntegerHeader(headers, TENANT_HEADER),
-    visitTenantId: parseIntegerHeader(headers, VISIT_TENANT_HEADER),
+    tenantId: parseInteger(headers.get(TENANT_HEADER), TENANT_HEADER),
+    visitTenantId: parseInteger(headers.get(VISIT_TENANT_HEADER), VISIT_TENANT_HEADER),
   }
 }
 
@@ -87,15 +87,15 @@ function canSwitchTenant(principal: LoginPrincipal): boolean {
     || principal.permissions.includes(LEGACY_CLIENT_WILDCARD)
 }
 
-function parseIntegerHeader(headers: Headers, name: string): number | null {
-  const value = headers.get(name)
-  if (value === null || value.trim().length === 0) {
+function parseInteger(value: string | null, name: string): number | null {
+  const normalized = value?.trim()
+  if (normalized === undefined || normalized.length === 0) {
     return null
   }
-  if (!/^-?\d+$/.test(value.trim())) {
+  if (!/^-?\d+$/.test(normalized)) {
     throw platformError('validation', `请求头 ${name} 必须是整数`)
   }
-  const number = Number(value)
+  const number = Number(normalized)
   if (!Number.isSafeInteger(number)) {
     throw platformError('validation', `请求头 ${name} 必须是整数`)
   }

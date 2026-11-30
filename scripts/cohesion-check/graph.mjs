@@ -25,6 +25,7 @@ import { createResolver, collectPackageDirs } from '../feature-package-check/ind
 import { DEFAULT_ALIASES } from '../feature-package-check/aliases.mjs'
 import { readImports } from '../frontend-architecture-check/imports.mjs'
 import { loadTypeScript, readScriptBlocks } from '../frontend-architecture-check/sfc.mjs'
+import { hostRootFrom, studioDir, studioRel } from '../lib/packages.mjs'
 
 /**
  * TypeScript 编译器从**工具自己所在的仓库**加载，不从被分析目录加载。
@@ -33,7 +34,7 @@ import { loadTypeScript, readScriptBlocks } from '../frontend-architecture-check
  * 夹具一进图就抛「找不到 typescript」。而编译器与分析对象本来就无关 ——
  * 它只需要一份能解析语法的 TS。同理 `vue-tsc` 的版本与它一致即可。
  */
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const TOOL_ROOT = hostRootFrom(import.meta.url)
 const TS = loadTypeScript(TOOL_ROOT)
 
 const SKIP_DIRS = new Set([
@@ -54,13 +55,19 @@ const GENERATED_RE = /(\.d\.ts|generated\.(ts|mjs)$|\.generated\.)/
 const toPosix = (p) => p.split('\\').join('/')
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory()
 
-/** 默认扫描根：与 `naming-check` 的 SCAN_ROOTS 同口径，覆盖前后端与宿主。 */
-export const DEFAULT_ROOTS = [
-  'studio/packages',
-  'studio/lib',
-  'ui/src',
-  'backend-ts/src'
-]
+/**
+ * 默认扫描根：与 `naming-check` 的 `scanRoots` 同口径，覆盖前后端与宿主。
+ *
+ * 按 `appRoot` 求值而不是模块级常量：studio 单独检出时包树叫 `packages/`，
+ * 写死 `studio/packages` 会让图里一个节点都没有 —— 而「图是空的」在门禁里
+ * 表现为「0 个问题」，比报错更难发现。
+ */
+export function defaultRoots(appRoot) {
+  return [studioRel(appRoot, 'packages'), studioRel(appRoot, 'lib'), 'ui/src', 'backend-ts/src']
+}
+
+/** 宿主检出形态的默认扫描根（兼容旧引用；门禁内部一律用 `defaultRoots(appRoot)`）。 */
+export const DEFAULT_ROOTS = ['studio/packages', 'studio/lib', 'ui/src', 'backend-ts/src']
 
 /**
  * 裸包名 → 源码文件。按 workspace 的 `node_modules/<scope>/<name>` 符号链接找到包目录，
@@ -165,9 +172,9 @@ function specsOf(appRoot, file) {
  * @returns {{ nodes: Map<string, Node>, edges: Edge[], out: Map<string, Edge[]>, in: Map<string, Edge[]>, unresolved: {from: string, spec: string, line: number}[] }}
  */
 export function buildGraph(appRoot, options = {}) {
-  const roots = options.roots ?? DEFAULT_ROOTS
+  const roots = options.roots ?? defaultRoots(appRoot)
   const resolveSpec = createResolver(appRoot, DEFAULT_ALIASES)
-  const packages = collectPackageDirs(join(appRoot, 'studio/packages'))
+  const packages = collectPackageDirs(studioDir(appRoot, 'packages'))
   const packageDirs = packages.map((p) => toPosix(p.dir)).sort((a, b) => b.length - a.length)
   const bareResolver = createBareResolver(appRoot, packages)
 

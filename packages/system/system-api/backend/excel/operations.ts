@@ -16,12 +16,14 @@
  *
  * ## 三处必须逐字照抄的判据
  *
- * 一、**表头的合并方式**（`CrudExcelSheetMapper`）。模板列 = `importColumns ∪ exportColumns`
- *    **按标题重叠合并**：岗位的 import 有 5 列（含 remark）、export 有 4 列（不含 remark），
- *    合并后模板是 5 列（remark 在 import 里），而导出是 4 列。写成「两个数组拼接」
- *    会让 remark 出现两次 —— 于是导入时 `Excel 表头重复：备注`。
- *    合并的**标题比较**要用 `normalizedExcelTitle()`（去 `*` 前缀 + trim），因为
- *    import 的 `*编码` 与 export 的 `编码` 指的是同一列。
+ * 一、**模板列只来自 `importColumns`**（`CrudExcelCodec.writeTemplate` 的字节码为证：
+ *    它只把 `spec.importColumns` 交给 `toImportSheetColumns`，参数里没有
+ *    `exportColumns`）。**不是**「`importColumns ∪ exportColumns` 按标题合并」——
+ *    那是本轮之前的一处猜测，会让 `iotFaultAlarm` 的模板变成 28 列（JVM 是 18 列）。
+ *    合并只在**导出的 `required` / `options`** 上用得到
+ *    （`toExportSheetColumns(exportColumns, importSheetColumns)` 的第二个参数）。
+ *    标题比较用 `normalizedExcelTitle()`（去 `*` 前缀 + trim），因为 import 的
+ *    `*编码` 与 export 的 `编码` 指的是同一列。
  *
  * 二、**表头校验的先后顺序**（`readValidatedRows`）：
  *
@@ -55,6 +57,7 @@
  * 3. JVM 的数值强转错误文案是**Java 原文**（`For input string: "abc"`）。这里给
  *    中文（`Excel 列 顺序 必须是整数`）—— 与平台其余 400 文案同一语言。
  */
+import { dateTimeTextOfDate } from '@zjarlin/date-kit/shared'
 import {
   columnWidthsOf,
   type SheetCell,
@@ -268,33 +271,57 @@ export const IMPORT_OPTIONS_SHEET = '_import_options'
 /**
  * 从契约 + 字典算出三份列表。
  *
- * 三个 if 的次序照抄 `PersistentCrudExcelOperations`（见文件头第一节）：
- * `customExport` 时 `exportColumns` 仍然是**表头来源**，只是取值走 SPI。
+ * ## 模板列**只**来自 `importColumns`（本轮修的一处偏差）
+ *
+ * 文件头第一节写的是「模板列 = `importColumns ∪ exportColumns` 按标题合并」——
+ * 那是**猜的**，反编译 `CrudExcelCodec.writeTemplate` 后可以确认猜错了：
+ *
+ * ```java
+ * // CrudExcelCodec.writeTemplate
+ * CrudExcelSheetMapperKt.toImportSheetColumns(spec.getImportColumns(), dictionarySnapshot)
+ * CollectionsKt.emptyList()          // ← rows：模板没有数据行
+ * spec.getTemplateSheetName()
+ * CrudExcelCodecKt.toExcelFileName(spec.getTemplateFileName())
+ * ```
+ *
+ * 参数里**没有** `exportColumns`。全类里 `getExportColumns()` 只出现在两处：
+ * 构造器的 `customExport ? emptyList() : spec.exportColumns`（给 `this.exportColumns`），
+ * 与 `writeEntities` 里算导出的 `toExportSheetColumns`。`writeTemplate` 一次都没用。
+ *
+ * 症状对照（这就是本轮为什么要改）：`iotFaultAlarm` 的 `importColumns` 18 列、
+ * `exportColumns` 11 列，合并后是 28 列，而 JVM 的模板是 **18 列**。
+ * 对照组 `systemPost`：import 5 列（含 `remark`）/ export 4 列（不含），
+ * JVM 模板 5 列 —— 恰好等于 importColumns；`system-logger` 的四张日志表
+ * import 与 export 同为 11 列同序，模板 11 列 —— 三种情形都只有 importColumns 说得通。
+ *
+ * ## 合并只在**导出的 `required` / `options`** 上用得到
+ *
+ * `toExportSheetColumns(spec.exportColumns, importSheetColumns)` 的第二个参数才是
+ * 「模板列」（Kotlin 那边它就是 `toImportSheetColumns(spec.importColumns, snapshot)`
+ * 的结果），按 `normalizedExcelTitle` 匹配取 `required` / `example` / `options`。
+ * 所以 `importByTitle` 的索引来源必须是 `importColumns`，不能是合并后的表。
+ *
+ * `customExport = true` 时 `exportColumns` 仍然**是表头来源**，只是每一行的取值
+ * 走 SPI —— 这个结论没变（`PersistentCrudExcelOperations.export` 的字节码里
+ * `exportSheetColumns` 用的就是 `spec.exportColumns`）。
  */
 export function planOf(spec: ExcelSpec, dictionary: ExcelDictionarySnapshot): ExcelPlan {
-  const importColumns: readonly PlanColumn[] = spec.importColumns.map((column) => ({
+  const planColumnOf = (column: ExcelColumnSpec): PlanColumn => ({
     column,
     title: column.title,
     required: column.required,
     options: column.dictionaryCode === null ? [] : dictionary.labels(column.dictionaryCode),
     description: column.description,
-  }))
+  })
 
-  // `toImportSheetColumns(spec.importColumns + spec.exportColumns)`：注意是**两个数组合并**
-  // 之后按标题去重，顺序是 import 在前、export 在后。
-  const templateColumns = mergeByTitle(
-    [...spec.importColumns, ...spec.exportColumns].map((column) => ({
-      column,
-      title: column.title,
-      required: column.required,
-      options: column.dictionaryCode === null ? [] : dictionary.labels(column.dictionaryCode),
-      description: column.description,
-    })),
-  )
+  const importColumns: readonly PlanColumn[] = spec.importColumns.map(planColumnOf)
+  // 模板列 = `toImportSheetColumns(spec.importColumns, snapshot)` —— 不含 exportColumns。
+  const templateColumns: readonly PlanColumn[] = importColumns
 
-  // `toExportSheetColumns(importSheetColumns)`：导出的 `required` / `options` **取自**
-  // 模板列（同标题），取不到才用自己的。这一点容易反：导出的表头不带 `*`
-  // （`exportColumns` 的 `required` 在契约里全是 false），但导入模板带。
+  // `toExportSheetColumns(spec.exportColumns, importSheetColumns)`：导出的
+  // `required` / `options` **取自**模板列（同标题），取不到才用自己的。
+  // 这一点容易反：导出的表头不带 `*`（`exportColumns` 的 `required` 在契约里全是
+  // false），但导入模板带。
   const importByTitle = new Map(templateColumns.map((column) => [normalizedTitle(column.title), column]))
   const exportColumns: readonly PlanColumn[] = spec.exportColumns.map((column) => {
     const matched = importByTitle.get(normalizedTitle(column.title))
@@ -310,7 +337,14 @@ export function planOf(spec: ExcelSpec, dictionary: ExcelDictionarySnapshot): Ex
   return { templateColumns, exportColumns, importColumns }
 }
 
-/** 按 `normalizedTitle` 去重合并，保留首次出现的顺序。 */
+/**
+ * 按 `normalizedTitle` 去重合并，保留首次出现的顺序。
+ *
+ * ⚠️ `planOf()` **不再用**它：模板列只取 `importColumns`（见文件头第一节）。
+ * 保留这个函数是因为它是「按标题去重」这条判据的唯一实现，而 `system-logger`
+ * 那四张日志表的 import/export 恰好同名同序 —— 将来若要复核「合并会不会多列」，
+ * 需要一个能被单独调用的东西。
+ */
 export function mergeByTitle(columns: readonly PlanColumn[]): readonly PlanColumn[] {
   const seen = new Set<string>()
   const merged: PlanColumn[] = []
@@ -344,7 +378,7 @@ export function normalizedTitle(title: string): string {
  *
  * | `customImport` | 列 | 数据行 |
  * | --- | --- | --- |
- * | `false` | `importColumns ∪ exportColumns`（按标题合并） | **没有** |
+ * | `false` | **只有** `importColumns`（18 列 / 5 列 / 11 列，见文件头第一节） | **没有** |
  * | `true` | 功能包给的 `templateColumns`（13 列，带自己的标题与下拉） | **一行示例值** |
  *
  * 「示例行」不是装饰：它是**列宽的来源**。JVM 的模板 `*身份证号` 列宽是 5120
@@ -618,9 +652,7 @@ export function exportCellOf(
 
 /** `yyyy-MM-dd HH:mm:ss`（本地墙钟，与平台其余时间列同口径）。 */
 export function dateTimeTextOf(value: Date): string {
-  const pad = (input: number): string => String(input).padStart(2, '0')
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-    + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+  return dateTimeTextOfDate(value) ?? ''
 }
 
 /** 表头文本：必填列加 `*` 前缀（`CrudExcelSheetColumn.required`）。 */

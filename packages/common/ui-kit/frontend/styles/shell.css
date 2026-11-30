@@ -102,6 +102,17 @@
   text-overflow: ellipsis;
 }
 
+/* 顶栏里的标识：侧栏那份是暗底白字，顶栏要跟随正文色。 */
+.app-header-logo {
+  flex: none;
+  padding: 0 16px 0 12px;
+  color: var(--el-text-color-primary);
+}
+
+.app-header-logo .app-logo-title {
+  max-width: 180px;
+}
+
 .app-navigation {
   min-height: 0;
   overflow: auto;
@@ -110,7 +121,7 @@
   scrollbar-color: var(--left-menu-text-color) transparent;
 }
 
-.app-navigation .el-menu,
+:is(.app-navigation, .app-submenu-column) .el-menu,
 .navigation-menu-popper .el-menu,
 .navigation-menu-popper {
   --el-menu-text-color: var(--left-menu-text-color);
@@ -119,39 +130,137 @@
   --el-menu-active-color: var(--left-menu-text-active-color);
 }
 
-.app-navigation .el-menu {
+:is(.app-navigation, .app-submenu-column) .el-menu {
   width: 100%;
   border: 0;
 }
 
-.app-navigation .el-menu-item,
-.app-navigation .el-sub-menu__title {
+/* 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项。两栏共用侧栏底色，
+   左栏加一条分隔线而不是换背景，避免出现「三块颜色」的割裂感。 */
+.app-sidebar--columns {
+  width: var(--left-menu-columns-width);
+}
+
+.menu-columns.is-collapsed .app-sidebar--columns {
+  width: var(--left-menu-rail-width);
+}
+
+.app-sidebar-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-menu-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--left-menu-rail-width);
+  flex: none;
+  padding: 6px;
+  overflow-y: auto;
+  border-right: 1px solid var(--left-menu-bg-light-color);
+  scrollbar-width: thin;
+}
+
+.app-menu-rail__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--left-menu-text-color);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background var(--transition-time-02), color var(--transition-time-02);
+}
+
+.app-menu-rail__item:hover {
+  color: var(--left-menu-text-active-color);
+  background: var(--left-menu-bg-light-color);
+}
+
+.app-menu-rail__item:focus-visible {
+  outline: 2px solid var(--left-menu-text-active-color);
+  outline-offset: -2px;
+}
+
+.app-menu-rail__item.is-active {
+  color: var(--left-menu-text-active-color);
+  background: var(--left-menu-bg-active-color);
+}
+
+.app-menu-rail__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-submenu-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 右列自己滚动，标题行固定：目录名很长时不跟着菜单一起卷走。 */
+.app-submenu-column > .navigation-menu {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.app-submenu-column .el-menu {
+  width: 100%;
+  border-right: 0;
+}
+
+.app-submenu-title {
+  flex: none;
+  padding: 12px 16px 6px;
+  color: var(--left-menu-text-color);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+:is(.app-navigation, .app-submenu-column) .el-menu-item,
+:is(.app-navigation, .app-submenu-column) .el-sub-menu__title {
   padding-right: 0;
 }
 
-.app-navigation .el-sub-menu .el-menu-item {
+:is(.app-navigation, .app-submenu-column) .el-sub-menu .el-menu-item {
   min-width: 0;
 }
 
-.app-navigation .el-sub-menu.is-active > .el-sub-menu__title,
+:is(.app-navigation, .app-submenu-column) .el-sub-menu.is-active > .el-sub-menu__title,
 .navigation-menu-popper .el-sub-menu.is-active > .el-sub-menu__title {
   color: var(--left-menu-text-active-color);
 }
 
-.app-navigation .el-menu-item:hover,
-.app-navigation .el-sub-menu__title:hover,
+:is(.app-navigation, .app-submenu-column) .el-menu-item:hover,
+:is(.app-navigation, .app-submenu-column) .el-sub-menu__title:hover,
 .navigation-menu-popper .el-menu-item:hover,
 .navigation-menu-popper .el-sub-menu__title:hover {
   color: var(--left-menu-text-active-color);
   background: var(--left-menu-bg-color);
 }
 
-.app-navigation .el-menu .el-menu .el-sub-menu__title,
-.app-navigation .el-menu .el-menu .el-menu-item:not(.is-active) {
+:is(.app-navigation, .app-submenu-column) .el-menu .el-menu .el-sub-menu__title,
+:is(.app-navigation, .app-submenu-column) .el-menu .el-menu .el-menu-item:not(.is-active) {
   background: var(--left-menu-bg-light-color);
 }
 
-.app-navigation .el-menu-item.is-active,
+:is(.app-navigation, .app-submenu-column) .el-menu-item.is-active,
 .navigation-menu-popper .el-menu-item.is-active {
   background: var(--left-menu-bg-active-color);
   color: var(--left-menu-text-active-color);
@@ -192,6 +301,20 @@
 
 .is-collapsed .app-main {
   margin-left: var(--left-menu-min-width);
+}
+
+/* 顶栏形态没有侧栏：正文占满宽度，折叠偏好留在本地但不参与布局。
+   双栏形态的宽度由令牌算出来，折叠后只留一级菜单那一栏。 */
+.menu-top .app-main {
+  margin-left: 0;
+}
+
+.menu-columns .app-main {
+  margin-left: var(--left-menu-columns-width);
+}
+
+.menu-columns.is-collapsed .app-main {
+  margin-left: var(--left-menu-rail-width);
 }
 
 .app-tool-header {
@@ -256,6 +379,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 顶栏形态：标识 + 一级菜单占满左半边，右侧动作保持原顺序。
+   菜单本身由 `NavigationMenu` 横向渲染，溢出收进 Element Plus 自带的「更多」。 */
+.app-tool-header--menu .header-navigation {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-header-menu {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.app-header-menu .navigation-menu {
+  height: 100%;
+}
+
+/* 顶栏形态下动作区不参与收缩：菜单再长也只把菜单自己压成「更多」，
+   头像 / 设置 / 助手不能被挤掉。 */
+.app-tool-header--menu .header-actions {
+  flex: none;
 }
 
 .tags-view {
@@ -423,6 +570,18 @@
   font-weight: 650;
 }
 
+.settings-menu-mode {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.settings-field-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-placeholder);
+}
+
 .settings-row {
   display: flex;
   justify-content: space-between;
@@ -512,14 +671,19 @@
 }
 
 @media (max-width: 767px) {
-  .app-sidebar {
+  .app-sidebar,
+  .app-sidebar--columns {
+    width: var(--left-menu-max-width);
     transform: translateX(-100%);
   }
   .menu-open .app-sidebar {
     transform: translateX(0);
   }
   .app-main,
-  .is-collapsed .app-main {
+  .is-collapsed .app-main,
+  .menu-columns .app-main,
+  .menu-columns.is-collapsed .app-main,
+  .menu-top .app-main {
     margin-left: 0;
   }
   .header-user-name {

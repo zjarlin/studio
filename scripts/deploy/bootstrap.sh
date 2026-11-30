@@ -65,17 +65,13 @@ if [[ "$runtime_mode" = compose ]]; then
     else
         log "保留既有 ${runtime_root}/.app.env"
     fi
-    # 初始身份用占位值：首次发布时 deploy.sh 会按现役链接重渲染。
-    # 直接装引擎原文会让未解析的 ${BACKEND_RELEASE:?...} 留在运行目录，`docker compose config` 立刻报错。
-    python3 - "${engine_dir}/docker-compose.yml" "${runtime_root}/docker-compose.yml" <<'PY'
-import sys
-source, target = sys.argv[1:3]
-text = open(source, encoding="utf-8").read()
-text = text.replace("${BACKEND_RELEASE:?BACKEND_RELEASE is required}", "unreleased")
-text = text.replace("${WEB_CONFIG_HASH:-unmanaged}", "unmanaged")
-open(target, "w", encoding="utf-8").write(text)
-PY
-    chmod 644 "${runtime_root}/docker-compose.yml"
+    # 套件不自带运行编排模板：docker-compose.yml 由应用自己的模板渲染
+    # （water-treatment 是 scripts/deploy/docker-compose.yml，经 scripts/deploy-runtime.sh 在
+    #  每次启动/回滚时重渲染）。这里只负责在缺失时给出明确提示，不写一份占位文件——
+    # 占位编排既跑不起来，又会让「应用忘了带模板」变成发布中途才暴露的故障。
+    if [[ ! -f "${runtime_root}/docker-compose.yml" ]]; then
+        log "提示：${runtime_root}/docker-compose.yml 尚未生成，将由应用侧模板渲染（首次发布会调用钩子）"
+    fi
 fi
 
 log "运行目录就绪：${runtime_root}（${runtime_mode}）"

@@ -19,19 +19,25 @@
 
 - **只有 `frontend/` 半边**：没有 `backend/`、没有 `shared/`、没有 `pages.ts`、没有 Cordis 插件。
 - **不 import 宿主**：没有 `@/`（`ui/src`）、没有 `@ui-kit/*`、没有 `@zjarlin/*` 的任何运行期依赖。
-- **运行期依赖只有四个可选 peer**：
+- **运行期依赖只有五个可选 peer**：
   - `vue` —— 只有 `import type { CSSProperties }` / `import type { Slots }`；
   - `vue-types` —— 只被 `vue/propTypes.ts` 用；
   - `dayjs` —— 只被 `time/format-time.ts` 用；
-  - `element-plus` —— 只被 `time/format-time.ts` 的 `import type { TableColumnCtx }` 用。
-  四个全标 `optional`：只用 `pageTotal` 的后端包不该因为装不上 vue 而失败。
+  - `element-plus` —— 只被 `time/format-time.ts` 的 `import type { TableColumnCtx }` 用；
+  - `pinyin-pro` —— 只被 `value/name-identifier.ts` 用（155 KB 词典，见下条）。
+  五个全标 `optional`：只用 `pageTotal` 的后端包不该因为装不上 vue 而失败。
+- **拼音词典只在一个文件里**：`value/name-identifier.ts` 是**全仓唯一的拼音切词处**，
+  `identifier.ts` 只负责拼装（零依赖）。要用「名称 → 标识」就 import `value/name-identifier`，
+  不要各自 `import { pinyin } from 'pinyin-pro'` —— 手写字符表或换一套切词规则会生成
+  **另一个标识**，而标识一旦落库就不能改。
 - **不产出组件、不含 CSS**：`style/css.ts` 只往元素上写 CSS 变量，不定义样式表。
 
 ## 分组与入口
 
 | 组 | 直接引用 | barrel |
 | --- | --- | --- |
-| 值语义 | `@zjarlin/ui-foundation/value/{is,json,blob,id,paging}` | `@zjarlin/ui-foundation/value` |
+| 值语义 | `@zjarlin/ui-foundation/value/{is,json,blob,id,paging,identifier,permission}` | `@zjarlin/ui-foundation/value` |
+| 名称 → 标识 | `@zjarlin/ui-foundation/value/name-identifier`（**必带拼音词典**，业务包唯一入口） | — |
 | 样式与视觉 | `@zjarlin/ui-foundation/style/{css,color,design,insecure-asset}` | `@zjarlin/ui-foundation/style` |
 | 时间 | `@zjarlin/ui-foundation/time/format-time` | `@zjarlin/ui-foundation/time` |
 | 文件 | `@zjarlin/ui-foundation/file/{download,logoFile}` | `@zjarlin/ui-foundation/file` |
@@ -116,11 +122,11 @@ Vite 解析目录时行为依赖 `index.ts` 的隐式约定，tsc 则直接报�
 ```bash
 # 包内
 cd studio/packages/common/components/ui-foundation
-pnpm test          # node --test 'tests/**/*.test.mjs'  → 4 文件 / 14 用例
-pnpm typecheck     # tsc --noEmit -p tsconfig.json      → 独立 program
+bun run test          # node --test 'tests/**/*.test.mjs'  → 4 文件 / 14 用例
+bun run typecheck     # tsc --noEmit -p tsconfig.json      → 独立 program
 
 # studio 根
-cd studio && pnpm run test:ui-foundation
+cd studio && bun run test:ui-foundation
 
 # 消费方回归（两个宿主 program 都要跑）
 cd ui && ./node_modules/.bin/vue-tsc --noEmit

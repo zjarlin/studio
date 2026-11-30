@@ -1,5 +1,7 @@
 import type { Context, Plugin as CordisPlugin } from "@deepseek-ai/cordis";
+import type { EntryChange } from "@zjarlin/plugin-loader/shared";
 export type { Context as PluginContext } from "@deepseek-ai/cordis";
+export type { EntryChange } from "@zjarlin/plugin-loader/shared";
 
 export type PluginPricingType = "free" | "paid";
 
@@ -106,6 +108,19 @@ export interface PluginMarketManifest {
    * 不是市场 Fiber，安装/卸载/授权都无意义。
    */
   readonly hostManaged?: boolean;
+  /**
+   * 依赖门：这些 Cordis 服务不在时，条目停在 `pending`，**连 `load()` 都不跑**。
+   *
+   * 为什么要单独一个字段，而不是靠插件自己的 `inject`：插件对象（或 Starter 的
+   * `apply`）上的 `inject` 是**内层** Fiber 的等待条件 —— 依赖消失时内层变 PENDING，
+   * 而外层（装载动作）不知道发生过什么，于是依赖回来时**不会**重新执行 `load()`。
+   * 实测症状：远端 chunk 只在第一次拉到过，重启出来的那一代沿用上一代的实现对象
+   * （探针里 `loads` 停在 1、`apply` 跑了两次）。
+   *
+   * 写在这里的是「值不值得为它跑一次 `load()`」的判据。`MarketPluginStarter` 的
+   * `inject` 会自动填进来（见 {@link marketStarterManifest}），业务作者不用写两遍。
+   */
+  readonly inject?: readonly string[];
   readonly plugin?: CordisPlugin;
   /** 授权成功后才执行的动态插件加载器；付费插件不要把实现直接放到首屏入口。 */
   readonly load?: () => Promise<CordisPlugin>;
@@ -127,10 +142,29 @@ export abstract class MarketPluginStarter {
   abstract apply(ctx: Context, config: unknown): void | Promise<void>;
 }
 
+/** 把 Cordis 的数组/对象两种 inject 形状统一成市场清单的名字数组。 */
+function injectNamesOf(inject: NonNullable<CordisPlugin["inject"]>): readonly string[] {
+  return Array.isArray(inject) ? inject : Object.keys(inject)
+}
+
 /** 保留 DI 单例的 this；每次安装的 ctx 和副作用则归该次 Cordis Fiber。 */
 export function marketStarterManifest(starter: MarketPluginStarter): PluginMarketManifest {
   return {
     ...starter.manifest,
+    // 两处都要：`inject` 是**装载动作**的依赖门（依赖不满足时连 `load()` 都不跑，
+    // 依赖恢复后才重新跑一遍），插件对象上的那份是内层 Fiber 的等待条件。
+    // 只写后者时，依赖消失再回来不会重建装载动作，`load()` 一辈子只执行一次。
+    //
+    // **合并而不是覆盖**：`manifest` 的形状是 `Omit<PluginMarketManifest, "plugin"|"load">`，
+    // 里面本来就有 `inject`，所以 `readonly manifest = { ..., inject: ['a'] }` 是合法的。
+    // 写成 `inject: starter.inject` 会让实例上那个（默认 `[]`）把它盖掉 ——
+    // 类型不报错、运行时装载动作永远不等依赖，症状是「插件起来就 500，报某个服务
+    // 不存在」，而依赖声明在代码里明明写着。实测：`{ inject: ['svc:a'] }` +
+    // `override inject = ['svc:b']` → 得到 `['svc:b']`。
+    inject: [...new Set([
+      ...(starter.manifest.inject ?? []),
+      ...injectNamesOf(starter.inject),
+    ])],
     load: async () => ({
       name: starter.manifest.id,
       inject: starter.inject,
@@ -186,10 +220,50 @@ export interface PluginMarketRecord {
   readonly error?: string;
 }
 
+/** 持久化条目的一行读回形状。数据库方言和表结构不泄漏到市场。 */
+export interface PluginRegistryEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly config?: unknown;
+  readonly enabled: boolean;
+  readonly sort: number;
+}
+
+/** 市场可选的持久化端口；未绑定时市场退回进程内状态。 */
+export abstract class PluginRegistryPort {
+  abstract list(): Promise<readonly PluginRegistryEntry[]>;
+  abstract apply(change: EntryChange): Promise<void>;
+}
+
+/**
+ * 「现在能不能读写注册表」。
+ *
+ * 注册表落在需要登录的后台接口上（`/system/runtime-plugin` 只允许超管），
+ * 而市场的装配发生在**登录之前**：登录页本身也是由可装卸插件渲染的。
+ * 没有这道门时，启动阶段会先打一次 GET、再对每个装上的插件打一次 PUT，
+ * 在登录页堆出十几条 `未登录或令牌已失效` —— 而在登录页上报「失效」是错的：
+ * 那时本来就没有会话。
+ *
+ * 为什么是一个可注入的门，而不是在市场里直接读会话：市场是平台包，
+ * 不认识 `system-auth`（那会让 `plugin-market → system-auth` 成为一条新的包边）。
+ * 「有没有会话」由宿主适配层回答，市场只问「现在能不能写」。
+ *
+ * 省略门 = 总是可写。单测、独立预览、服务端渲染这类没有会话概念的运行形态
+ * 因此保持原行为，不需要各自伪造一份「已登录」。
+ */
+export interface PluginRegistryGate {
+  /** 当前是否允许读写注册表（登录后 / 演示模式）。 */
+  active(): boolean;
+  /** 会话或数据模式变化时通知；返回取消订阅函数。 */
+  subscribe?(listener: () => void): () => void;
+}
+
 export interface PluginMarketOptions {
   readonly entries?: readonly PluginMarketManifest[];
   readonly autoInstall?: readonly string[];
   readonly entitlementProvider?: PluginEntitlementProvider;
+  readonly registry?: PluginRegistryPort;
+  readonly registryGate?: PluginRegistryGate;
 }
 
 export interface PluginEntitlementProvider {

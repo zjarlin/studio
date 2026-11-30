@@ -1,6 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
+import { nowText } from '@zjarlin/date-kit/shared'
+import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
 import {
   captureOverrides,
   declarationValues,
@@ -35,7 +37,6 @@ type SettledEntry = readonly [parentId: number, isMenu: boolean]
 interface MappingRow {
   readonly roleId: unknown
 }
-
 
 /**
  * 三张表的**模型名**（`db.queries()` / `db.upserts()` 的口径，不是表名）。
@@ -805,9 +806,8 @@ function valuesToRow(menuId: number, values: MenuValues): MenuRow {
   }
 }
 
-function nullableText(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value)
-}
+/** 可空文本：`null` / `undefined` → `null`（口径见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
+const nullableText = optionalTextOf
 
 function nullableBoolean(value: unknown): boolean | null {
   if (value === null || value === undefined) return null
@@ -826,9 +826,3 @@ function nullableBoolean(value: unknown): boolean | null {
  * 而两个方言的类型不同：PG 的列是 `TIMESTAMP`（无时区），sql.js 存 TEXT。
  * 统一用「不带时区的本地时间字符串」两边都能接受，且与既有种子数据同格式。
  */
-function nowText(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

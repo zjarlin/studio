@@ -23,7 +23,7 @@ TeamCity 执行，Mac mini 只做静态检查。
 ## 验证
 
 ```bash
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 ```
 
 `vue-tsc` 的 `tsconfig.json` 里把 `@zjarlin/system-api/*` 直接映射到本包 `frontend/*`，所以类型错误在宿主类型检查里就能暴露。

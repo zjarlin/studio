@@ -765,7 +765,7 @@ function sqliteJsonSignature(jsonText: string): string {
  * 提交 `['1.0']`（字符串）命中库里 `["1.0"]`，与 `[1.0]`（数字）不是同一个值 ——
  * 这也是实测的（2101 行 `["1.0"]` 只被 `["1.0"]` 命中，`[1.0]` 回 0 行）。
  */
-function jsonArrayLiteral(raw: unknown, name: string, element: 'string' | 'long'): string | null {
+export function jsonArrayLiteral(raw: unknown, name: string, element: 'string' | 'long'): string | null {
   if (!Array.isArray(raw)) {
     throw platformError('validation', `请求参数 ${name} 格式错误`)
   }

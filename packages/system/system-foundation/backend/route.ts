@@ -1,10 +1,13 @@
 import {
+  crudDetailOf,
   legacyFirstParameter,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
   receiveCrudWriteBody,
+  SIMPLE_LIST_ALIASES,
+  type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
@@ -38,6 +41,58 @@ const DEFAULT_PAGE_NO = 1
 const DEFAULT_PAGE_SIZE = 10
 
 /**
+ * 三个模块在接口库里的名字与分栏。
+ *
+ * 字典数据与字典类型同属「字典」一栏（它们是同页左右两块），系统参数单独一栏
+ * 「系统参数」—— 它虽然落在 `/infra/**` 前缀下，但页面在系统管理里，
+ * 按前缀兜底会把它分到「基础设施」，与它实际的位置不符。
+ */
+const DICT_DATA_META: LegacyCrudMetadata = { displayName: '字典数据', tag: '字典' }
+const DICT_TYPE_META: LegacyCrudMetadata = { displayName: '字典类型', tag: '字典' }
+const CONFIG_META: LegacyCrudMetadata = { displayName: '系统参数', tag: '系统参数' }
+
+/**
+ * 六个 `simple-list` 别名：Kotlin `CrudController` 在 `route(path)` 内部逐个
+ * `get(alias)` 注册，所以它们与 `/page` 是**并列**的六条真实路由。
+ *
+ * 抽成函数而不是在两个工厂里各抄六遍：字典数据与字典类型走的是同一个
+ * `FoundationApi`，六条各自的处理器逐字相同。`crudDetailOf(meta, 'SIMPLE_LIST')`
+ * 给它们同一句说明 —— 接口库里它们本来就该是同一张卡片的六个地址。
+ */
+function installSimpleListAliases(
+  app: AnyElysia,
+  foundation: FoundationApi,
+  model: 'dictData' | 'dictType',
+  meta: LegacyCrudMetadata,
+): AnyElysia {
+  let configured = app
+  for (const alias of SIMPLE_LIST_ALIASES) {
+    configured = configured.get(
+      alias,
+      () => model === 'dictData' ? foundation.dictDataSimpleList() : foundation.dictTypeSimpleList(),
+      { detail: crudDetailOf(meta, 'SIMPLE_LIST') },
+    )
+  }
+  return configured
+}
+
+/**
+ * `/infra/config` 的六个别名：与字典那两条**不同**，它们**认条件**
+ * （`?category=biz` 实测回 1 行），条件解析与 `page` 共用 `configCondition()`。
+ */
+function installConfigSimpleListAliases(app: AnyElysia, foundation: FoundationApi): AnyElysia {
+  let configured = app
+  for (const alias of SIMPLE_LIST_ALIASES) {
+    configured = configured.get(
+      alias,
+      ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))),
+      { detail: crudDetailOf(CONFIG_META, 'SIMPLE_LIST') },
+    )
+  }
+  return configured
+}
+
+/**
  * 五条写端点：`create` / `upsert` / `update` / `delete` / `delete-list`。
  *
  * 三个模块的清单与语义**完全相同**（Kotlin 侧就是同一个 `PersistentCrudOperations`），
@@ -63,18 +118,24 @@ function writeEndpoints(
   app: AnyElysia,
   write: FoundationWriteApi,
   model: FoundationWriteModelCode,
+  meta: LegacyCrudMetadata,
 ): AnyElysia {
   return app
     .post('/create', ({ context, rawBody }) =>
-      write.create(model, context, receiveCrudWriteBody(rawBody)))
+      write.create(model, context, receiveCrudWriteBody(rawBody)),
+      { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) =>
-      write.upsert(model, context, receiveCrudWriteBody(rawBody)))
+      write.upsert(model, context, receiveCrudWriteBody(rawBody)),
+      { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) =>
-      write.update(model, context, receiveCrudWriteBody(rawBody)))
+      write.update(model, context, receiveCrudWriteBody(rawBody)),
+      { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request }) =>
-      write.delete(model, legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
+      write.delete(model, legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))),
+      { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request }) =>
-      write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids')))
+      write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids')),
+      { detail: crudDetailOf(meta, 'DELETE_LIST') })
 }
 
 /**
@@ -103,36 +164,37 @@ export function dictDataRouteApp(
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(DICT_DATA_ROUTE_KEY, (app) =>
     writeEndpoints(
-      app
-        // 六个 `simple-list` 别名：Kotlin `CrudController` 在 `route(path)` 内部
-        // 逐个 `get(alias)` 注册，所以它们与 `/page` 是**并列**的三条真实路由。
-        .get('/simple-list', () => foundation.dictDataSimpleList())
-        .get('/list', () => foundation.dictDataSimpleList())
-        .get('/list-all', () => foundation.dictDataSimpleList())
-        .get('/list-simple', () => foundation.dictDataSimpleList())
-        .get('/list-all-simple', () => foundation.dictDataSimpleList())
-        .get('/list-by-condition', () => foundation.dictDataSimpleList())
-        .get('/page', ({ request }) => {
-          const query = searchParamsOf(request)
-          return foundation.dictDataPage({
-            pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
-            pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
-            keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
-            status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
-            dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
-          })
-        })
-        .get('/get', ({ request }) =>
-          foundation.dictDataGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
-        // `DictDataController` 手写的第六个读端点。它曾经漏在声明表里，于是
-        // 「端点写了、单测直接调 handle 也过、打真宿主却 404」—— 两者的响应逐字相同。
-        // 现在声明由 `app.routes` 反查，这一类不会再发生。
-        .get('/type', ({ request }) =>
-          foundation.dictDataByType(dictionaryTypeOf(legacySingleParameter(searchParamsOf(request), 'type'))))
-        .post('/list-by-condition', ({ rawBody }) =>
-          foundation.dictDataListByCondition(receiveTextBody(rawBody))),
+      installSimpleListAliases(
+        app
+          .get('/page', ({ request }) => {
+            const query = searchParamsOf(request)
+            return foundation.dictDataPage({
+              pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+              pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+              keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
+              status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
+              dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
+            })
+          }, { detail: crudDetailOf(DICT_DATA_META, 'PAGE') })
+          .get('/get', ({ request }) =>
+            foundation.dictDataGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))),
+          { detail: crudDetailOf(DICT_DATA_META, 'GET') })
+          // `DictDataController` 手写的第六个读端点。它曾经漏在声明表里，于是
+          // 「端点写了、单测直接调 handle 也过、打真宿主却 404」—— 两者的响应逐字相同。
+          // 现在声明由 `app.routes` 反查，这一类不会再发生。
+          .get('/type', ({ request }) =>
+            foundation.dictDataByType(dictionaryTypeOf(legacySingleParameter(searchParamsOf(request), 'type'))),
+          { detail: { summary: '按字典类型取字典数据', tags: [DICT_DATA_META.tag] } })
+          .post('/list-by-condition', ({ rawBody }) =>
+            foundation.dictDataListByCondition(receiveTextBody(rawBody)),
+          { detail: crudDetailOf(DICT_DATA_META, 'LIST_BY_CONDITION') }),
+        foundation,
+        'dictData',
+        DICT_DATA_META,
+      ),
       write,
       'dictData',
+      DICT_DATA_META,
     ),
   )
 }
@@ -144,30 +206,33 @@ export function dictTypeRouteApp(
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(DICT_TYPE_ROUTE_KEY, (app) =>
     writeEndpoints(
-      app
-        .get('/simple-list', () => foundation.dictTypeSimpleList())
-        .get('/list', () => foundation.dictTypeSimpleList())
-        .get('/list-all', () => foundation.dictTypeSimpleList())
-        .get('/list-simple', () => foundation.dictTypeSimpleList())
-        .get('/list-all-simple', () => foundation.dictTypeSimpleList())
-        .get('/list-by-condition', () => foundation.dictTypeSimpleList())
-        .get('/page', ({ request }) => {
-          const query = searchParamsOf(request)
-          return foundation.dictTypePage({
-            pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
-            pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
-            keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
-            status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
-            dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
-          })
-        })
-        .get('/get', ({ request }) =>
-          foundation.dictTypeGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
-        .get('/jdbc2enum-options', () => foundation.dictJdbc2EnumOptions())
-        .post('/list-by-condition', ({ rawBody }) =>
-          foundation.dictTypeListByCondition(receiveTextBody(rawBody))),
+      installSimpleListAliases(
+        app
+          .get('/page', ({ request }) => {
+            const query = searchParamsOf(request)
+            return foundation.dictTypePage({
+              pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+              pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+              keyword: optionalTextOf(legacySingleParameter(query, 'keyword'), 'keyword'),
+              status: legacyOptionalInt(legacySingleParameter(query, 'status'), 'status'),
+              dictType: optionalTextOf(legacySingleParameter(query, 'dictType'), 'dictType'),
+            })
+          }, { detail: crudDetailOf(DICT_TYPE_META, 'PAGE') })
+          .get('/get', ({ request }) =>
+            foundation.dictTypeGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))),
+          { detail: crudDetailOf(DICT_TYPE_META, 'GET') })
+          .get('/jdbc2enum-options', () => foundation.dictJdbc2EnumOptions(),
+            { detail: { summary: '取枚举型字典的可选值', tags: [DICT_TYPE_META.tag] } })
+          .post('/list-by-condition', ({ rawBody }) =>
+            foundation.dictTypeListByCondition(receiveTextBody(rawBody)),
+          { detail: crudDetailOf(DICT_TYPE_META, 'LIST_BY_CONDITION') }),
+        foundation,
+        'dictType',
+        DICT_TYPE_META,
+      ),
       write,
       'dictType',
+      DICT_TYPE_META,
     ),
   )
 }
@@ -187,31 +252,32 @@ export function configRouteApp(
 ): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(CONFIG_ROUTE_KEY, (app) =>
     writeEndpoints(
-      app
-        .get('/simple-list', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/list', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/list-all', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/list-simple', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/list-all-simple', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/list-by-condition', ({ request }) => foundation.configSimpleList(configCondition(searchParamsOf(request))))
-        .get('/page', ({ request }) => {
-          const query = searchParamsOf(request)
-          return foundation.configPage(
-            {
-              pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
-              pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
-            },
-            configCondition(query),
-          )
-        })
-        .get('/get', ({ request }) =>
-          foundation.configGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))))
-        .get('/get-value-by-key', ({ request }) =>
-          foundation.configValuesByKey(configKeyOf(legacySingleParameter(searchParamsOf(request), 'key'))))
-        .post('/list-by-condition', ({ rawBody }) =>
-          foundation.configListByCondition(receiveTextBody(rawBody))),
+      installConfigSimpleListAliases(
+        app
+          .get('/page', ({ request }) => {
+            const query = searchParamsOf(request)
+            return foundation.configPage(
+              {
+                pageNo: pageNumberOf(legacySingleParameter(query, 'pageNo'), DEFAULT_PAGE_NO),
+                pageSize: pageSizeOf(legacySingleParameter(query, 'pageSize'), DEFAULT_PAGE_SIZE),
+              },
+              configCondition(query),
+            )
+          }, { detail: crudDetailOf(CONFIG_META, 'PAGE') })
+          .get('/get', ({ request }) =>
+            foundation.configGet(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'))),
+          { detail: crudDetailOf(CONFIG_META, 'GET') })
+          .get('/get-value-by-key', ({ request }) =>
+            foundation.configValuesByKey(configKeyOf(legacySingleParameter(searchParamsOf(request), 'key'))),
+          { detail: { summary: '按参数键取参数值', tags: [CONFIG_META.tag] } })
+          .post('/list-by-condition', ({ rawBody }) =>
+            foundation.configListByCondition(receiveTextBody(rawBody)),
+          { detail: crudDetailOf(CONFIG_META, 'LIST_BY_CONDITION') }),
+        foundation,
+      ),
       write,
       'systemConfig',
+      CONFIG_META,
     ),
   )
 }

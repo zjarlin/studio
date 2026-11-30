@@ -8,7 +8,7 @@ import { openTestDatabase, query, type TestDatabase } from './grm.ts'
  * （角色自己的 `status_dictText` 必须真查字典才翻得出来；菜单侧已无 status 列，
  * 迁移 `20261124.120000` 删除）。
  *
- * 三份数据都**逐字照抄 182 真库**（`water_treatment`）：
+ * 三份数据都**逐字照抄 182 真库**（当时的应用库）：
  * - `system_role` 4 行（`1/2/3/155`），含 `155` 的 `data_scope_dept_ids` 8 个编号；
  * - `role_menu_mapping` 252 行（role `1→11`、`2→204`、`155→37`，role `3` 没有行）；
  * - `system_menu` 里被这三行角色引用到的全部菜单行。

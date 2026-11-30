@@ -8,7 +8,7 @@
 
 当前 Chrome for Testing 157.0.8103.78 在 DPR 1/1.5/2 下已验证：按钮、input、焦点与选区、请求上抛、viewport 缩放平移、30° 旋转及 AABB 负样本、重叠顺序、编辑态选择拖拽、回退保留状态。命中与像素均由真实浏览器验收。
 
-运行：消费仓库 `ui/` 下 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。
+运行：消费仓库 `ui/` 下 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run test:html-in-canvas:browser`。
 
 select/date 弹层的历史证据在 `/tmp/cuiprobe/{in46.txt,sel.txt,sel-open.png}`；当前叠层的输入能力补测见下节，不据此承诺完整复杂编辑器。后续待办保留在 `hit-testing.feature`。
 
@@ -18,7 +18,7 @@ select/date 弹层的历史证据在 `/tmp/cuiprobe/{in46.txt,sel.txt,sel-open.p
 
 ```bash
 cd ui
-CHROME_EXECUTABLE=/path/to/chrome DISPLAY=:101 npm run test:html-in-canvas:controls
+CHROME_EXECUTABLE=/path/to/chrome DISPLAY=:101 bun run test:html-in-canvas:controls
 ```
 
 - 初始位置及缩放平移后：textarea 真实输入、键盘选区，普通文本鼠标拖选与偏移负样本，原生 select 键盘选择，日期字段输入。

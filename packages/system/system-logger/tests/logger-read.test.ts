@@ -183,8 +183,8 @@ describe('login-log / api-access-log / api-error-log：同一份读引擎，各�
   test('api-access-log 没有 page-list（那是路由层的事），读侧只看 page', async () => {
     const { db, read } = await harness()
     await insertApiAccessLogs(db, [
-      { id: 1, applicationName: 'water-treatment', resultCode: 0 },
-      { id: 2, applicationName: 'water-treatment', resultCode: 500 },
+      { id: 1, applicationName: 'catalog-app', resultCode: 0 },
+      { id: 2, applicationName: 'catalog-app', resultCode: 500 },
     ])
     const page = await read.findPage('apiAccessLog', 1, 10, {}, 1)
     expect(page.total).toBe('2')
@@ -195,7 +195,7 @@ describe('login-log / api-access-log / api-error-log：同一份读引擎，各�
   test('api-error-log 的 processStatus 与 processTime/processUserId 都在视图里', async () => {
     const { db, read } = await harness()
     await insertApiErrorLogs(db, [
-      { id: 1, applicationName: 'water-treatment', processStatus: 0 },
+      { id: 1, applicationName: 'catalog-app', processStatus: 0 },
     ])
     const row = asRecord((await read.findOne('apiErrorLog', '1', 1)) ?? {})
     expect(row.processStatus).toBe(0)
@@ -212,7 +212,7 @@ describe('fetchPaths：user.* 内联', () => {
     const { db, read } = await harness()
     await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
     await insertApiAccessLogs(db, [
-      { id: 1, applicationName: 'water-treatment', resultCode: 0, userId: 9 },
+      { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 9 },
     ])
     const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
     const user = row.user as Record<string, unknown> | undefined
@@ -226,7 +226,7 @@ describe('fetchPaths：user.* 内联', () => {
 
   test('userId 为空时不内联（键不出现，不是 null）', async () => {
     const { db, read } = await harness()
-    await insertApiAccessLogs(db, [{ id: 1, applicationName: 'water-treatment', resultCode: 0 }])
+    await insertApiAccessLogs(db, [{ id: 1, applicationName: 'catalog-app', resultCode: 0 }])
     const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
     expect(row).not.toHaveProperty('user')
   })

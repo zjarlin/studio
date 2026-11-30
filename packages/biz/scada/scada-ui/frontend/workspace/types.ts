@@ -23,6 +23,9 @@ export interface NodeData {
   root: ExplorerRoot
   kind: 'folder' | 'category' | 'item'
   folderId?: string
+  /** 图元的分类键（原始值）；分类目录与分类下的条目都带。 */
   category?: string
+  /** 设备族键：子族目录与分类下带设备族的条目才带。 */
+  group?: string
   code?: string
 }

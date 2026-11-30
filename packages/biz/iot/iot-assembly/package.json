@@ -21,10 +21,11 @@
   "scripts": {
     "test": "node --test tests/*.mjs",
     "test:backend": "bun test backend/tests",
-    "typecheck": "bun x tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@ts-grm/core": "0.0.13",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
@@ -32,8 +33,7 @@
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/system-file-ui": "workspace:*",
-    "@zjarlin/ts-grm-ext": "workspace:*"
+    "@zjarlin/system-file-ui": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
@@ -47,7 +47,8 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "@zjarlin/ui-foundation": "workspace:*",
+    "pinyin-pro": "^3.29.4"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {
@@ -75,6 +76,9 @@
       "optional": true
     },
     "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "pinyin-pro": {
       "optional": true
     }
   },

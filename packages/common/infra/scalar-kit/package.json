@@ -1,0 +1,19 @@
+{
+  "name": "@zjarlin/scalar-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "与领域无关的标量归一转义：驱动交回的原始值（`unknown`）→ `string` / `number` / `boolean`，含「键缺失写 undefined」与「写 null」两种口径、空串 trim、安全整数断言与带标签的必填断言。纯函数、零运行时依赖，不认表、租户、权限、字段类型。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

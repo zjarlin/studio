@@ -143,9 +143,9 @@ bun x tsc --noEmit -p tsconfig.json         # 退出码 0
 消费方（都要跟着回归）：
 
 ```bash
-cd ui && npx vue-tsc --noEmit -p tsconfig.json
-cd ui && npx vue-tsc --noEmit -p tsconfig.pages.json
-cd ui && npm test
+cd ui && bun x --no-install vue-tsc --noEmit -p tsconfig.json
+cd ui && bun x --no-install vue-tsc --noEmit -p tsconfig.pages.json
+cd ui && bun run test
 cd studio && node scripts/feature-package-check/cli.mjs
 cd studio && node --test scripts/page-symbols/tests/source-aliases.test.mjs
 ```

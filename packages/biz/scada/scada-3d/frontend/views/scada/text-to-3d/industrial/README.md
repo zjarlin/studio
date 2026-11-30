@@ -161,5 +161,5 @@ node --test studio/packages/biz/scada-kernel/tests/industrial-scene-dsl.test.mjs
 
 `buildIndustrialScene(THREE, document)` 是纯函数（显式接收 `THREE`，不读全局、不发请求），
 DSL → 几何可以在 Node 里直接断言网格数量与 `userData`。端上渲染验收走宿主构建
-（`cd ui && command npm run typecheck && command npm test && command npm run build`），
+（`cd ui && command bun run typecheck && command bun run test && command bun run build`），
 页面登录态下的真实 WebGL 效果不在本包里自证。

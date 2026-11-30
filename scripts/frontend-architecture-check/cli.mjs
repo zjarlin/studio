@@ -18,14 +18,17 @@ import {
   checkTransportInjection
 } from './rules.mjs'
 import { BASELINE_FILE, readBaseline, splitByBaseline, validateExceptions } from './baseline.mjs'
+import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const appRoot = resolve(process.argv[2] ?? resolve(here, '../../..'))
+// 仓库根：宿主检出与 studio 单独检出的层数不同，用与 `packages.mjs` 同一口径的探测。
+const appRoot = resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
 const json = process.argv.includes('--json')
 const updateBaseline = process.argv.includes('--update-baseline')
 
-if (!existsSync(join(appRoot, 'studio', 'packages'))) {
-  console.error(`[frontend-architecture] 不是应用仓库根（缺少 studio/packages）：${appRoot}`)
+// 两种检出形态：宿主是 `studio/packages`，studio 单独检出是 `packages`。
+if (!existsSync(join(appRoot, studioRel(appRoot, 'packages')))) {
+  console.error(`[frontend-architecture] 不是应用仓库根（缺少 studio/packages 或 packages）：${appRoot}`)
   process.exit(2)
 }
 

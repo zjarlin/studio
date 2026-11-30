@@ -59,9 +59,9 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 纯函数测试，本机可跑（无需安装依赖）：
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 node --test studio/packages/biz/scada-kernel/tests/*.test.mjs
 ```
 
 2026-11-21 本地实测（走宿主别名钩子，11 个文件）：`# tests 89 / pass 89 / fail 0`。
-类型检查本地可跑（`cd ui && npm run typecheck`），生产打包（`npm run build`）在 182 TeamCity 执行。
+类型检查本地可跑（`cd ui && bun run typecheck`），生产打包（`bun run build`）在 182 TeamCity 执行。

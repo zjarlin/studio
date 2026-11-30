@@ -4,9 +4,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inspectSourceRouteCapabilities, inspectSourceRouteSource } from '../route-capabilities.mjs'
+import { hostRootFrom, requireFrom } from '../../lib/packages.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const require = createRequire(path.join(root, 'ui/package.json'))
+const root = hostRootFrom(import.meta.url)
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 

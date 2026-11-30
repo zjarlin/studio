@@ -22,7 +22,7 @@
 - 仓库内消费一律写包名加子路径（`@zjarlin/plc4x-ts/shared`），不要写跨包的深层相对路径。
 - 运行期依赖 `@deepseek-ai/cordis`（服务与插件生命周期）与 `zod`（配置与点表校验）。
 - 串口是**可选**依赖：只在真正用串口时才 `await import("serialport")`，而它**不写进本包清单**
-  ——写进去 `pnpm install` 就会连原生绑定一起装，无串口的 CI 白付编译代价。需要串口的宿主
+  ——写进去 `bun run install` 就会连原生绑定一起装，无串口的 CI 白付编译代价。需要串口的宿主
   自己 `bun add serialport`；类型用包内的最小声明 `backend/serialport.d.ts`，不引 `@types/serialport`。
 
 ## 最小使用

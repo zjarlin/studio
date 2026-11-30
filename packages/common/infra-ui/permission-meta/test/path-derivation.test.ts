@@ -15,17 +15,44 @@ import { pinyinSlug, slugSegment } from '../frontend/catalog/pinyin-slug.ts'
 // 五层、搬进 `packages/common/infra-ui/` 之后是六层，写死层数的结果是整组用例
 // 挂在「从 studio/ui/package.json 解析不到 pinyin-pro」上 —— 看起来像拼音坏了，
 // 实际只是路径少了一级。
-function findHost(): string {
+//
+// studio 也可能**单独检出**（GitHub Actions 的 zjarlin/studio 仓库，没有宿主 `ui/`）：
+// 那时候测试用的是 studio 自己工作区根里的 `pinyin-pro`（studio/package.json 的
+// devDependencies 声明了它，扮演「本地宿主」）。两种形态都必须能跑，
+// 否则「抽出来能独立发布」这条契约在 CI 上直接不成立。
+function findWorkspaceRoot(): string {
   for (let current = import.meta.dirname; ; current = path.dirname(current)) {
-    const candidate = path.join(current, 'ui', 'package.json')
-    if (existsSync(candidate)) return path.join(current, 'ui')
+    if (existsSync(path.join(current, 'package.json'))) return current
     if (path.dirname(current) === current) {
-      throw new Error(`从 ${import.meta.dirname} 向上找不到宿主（含 ui/package.json 的那一层）`)
+      throw new Error(`从 ${import.meta.dirname} 向上找不到工作区根（含 package.json 的那一层）`)
     }
   }
 }
-const HOST = findHost()
-const HOST_PINYIN = path.join(HOST, 'node_modules/pinyin-pro')
+const WORKSPACE_ROOT = findWorkspaceRoot()
+
+/**
+ * 这个 `root`（被测宿主目录）能拿到 `pinyin-pro` 吗 —— 按 Node 的目录链向上找。
+ *
+ * `pinyin-pro` 是可选 peer，**装在哪一层由包管理器决定**：npm 时代必在
+ * `ui/node_modules/pinyin-pro`；bun workspaces（hoisted 布局）把它提升到工作区根
+ * `node_modules/pinyin-pro`，`ui/node_modules` 只留版本冲突的那几份。
+ * 写死某一层的结果是整组用例挂在「解析不到 pinyin-pro」上 —— 看起来像拼音坏了。
+ */
+function pinyinProOf(root: string): string | undefined {
+  for (let current = root; ; current = path.dirname(current)) {
+    const candidate = path.join(current, 'node_modules', 'pinyin-pro')
+    if (existsSync(path.join(candidate, 'package.json'))) return candidate
+    if (path.dirname(current) === current) return undefined
+  }
+}
+const HOST_PINYIN = pinyinProOf(WORKSPACE_ROOT)
+if (HOST_PINYIN === undefined) {
+  throw new Error(`从 ${WORKSPACE_ROOT} 向上找不到 pinyin-pro：先在工作区根跑 \`bun install\``)
+}
+// 收窄成 `string`：上面的 throw 只对控制流生效，`const` 的推断类型仍是
+// `string | undefined`，直接塞给 `symlinkSync` 会在 TS 7 的严格签名下报 TS2345
+// （旧版 tsc 放过是因为 `PathLike` 曾含 `undefined`，那不是合法值）。
+const HOST_PINYIN_DIR: string = HOST_PINYIN
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
@@ -43,7 +70,7 @@ function host(files: Record<string, string>, options: { withPinyin: boolean }) {
   }
   if (options.withPinyin) {
     mkdirSync(path.join(root, 'node_modules'), { recursive: true })
-    symlinkSync(HOST_PINYIN, path.join(root, 'node_modules/pinyin-pro'), 'dir')
+    symlinkSync(HOST_PINYIN_DIR, path.join(root, 'node_modules/pinyin-pro'), 'dir')
   }
   return root
 }
@@ -69,12 +96,12 @@ const BUTTONS = (inner: string) => `<template>
 
 describe('拼音路径', () => {
   it('中文逐音节转连字符，ASCII 原样保留', () => {
-    expect(pinyinSlug('维修管理', { root: HOST, what: '目录' })).toBe('wei-xiu-guan-li')
-    expect(pinyinSlug('故障上报记录', { root: HOST, what: '页面' })).toBe('gu-zhang-shang-bao-ji-lu')
-    expect(pinyinSlug('文字生成 3D', { root: HOST, what: '页面' })).toBe('wen-zi-sheng-cheng-3d')
-    expect(slugSegment('faultList', { root: HOST, what: '页面' })).toBe('faultList')
-    expect(slugSegment('repair-task', { root: HOST, what: '页面' })).toBe('repair-task')
-    expect(slugSegment('维修任务', { root: HOST, what: '页面' })).toBe('wei-xiu-ren-wu')
+    expect(pinyinSlug('维修管理', { root: WORKSPACE_ROOT, what: '目录' })).toBe('wei-xiu-guan-li')
+    expect(pinyinSlug('故障上报记录', { root: WORKSPACE_ROOT, what: '页面' })).toBe('gu-zhang-shang-bao-ji-lu')
+    expect(pinyinSlug('文字生成 3D', { root: WORKSPACE_ROOT, what: '页面' })).toBe('wen-zi-sheng-cheng-3d')
+    expect(slugSegment('faultList', { root: WORKSPACE_ROOT, what: '页面' })).toBe('faultList')
+    expect(slugSegment('repair-task', { root: WORKSPACE_ROOT, what: '页面' })).toBe('repair-task')
+    expect(slugSegment('维修任务', { root: WORKSPACE_ROOT, what: '页面' })).toBe('wei-xiu-ren-wu')
   })
 
   it('宿主没装 pinyin-pro 时点名缺什么，并给出两条出路', () => {

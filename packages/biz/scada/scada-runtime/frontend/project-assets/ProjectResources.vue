@@ -25,6 +25,7 @@ import {
     type VariableTablePlan
 } from '../../shared/index.ts'
 import { ASSET_SORTS, visibleAssets } from '../capabilities/asset-filter/asset-filter.mjs'
+import { assetCodeFromName, sharedAssetCodes } from './asset-key.mjs'
 import ResourcePreview from './ResourcePreview.vue'
 import VariableHistory from './VariableHistory.vue'
 import VariableRuntimeControls from './VariableRuntimeControls.vue'
@@ -270,6 +271,17 @@ const draft = computed<ScadaResourceInput>(() => {
         content
     }
 })
+/**
+ * 新建时的标识由名称派生：编辑已有资产（`selected`）时一个字符都不动 ——
+ * 那是落库值，服务端也会拒绝修改（`资产标识与类型不可修改`）。
+ */
+function syncCode() {
+    if (selected.value) return
+    const derived = assetCodeFromName(form.name, sharedAssetCodes(assets.value))
+    if (derived !== form.code) form.code = derived
+}
+watch(() => form.name, syncCode, { flush: 'sync' })
+
 let disposed = false
 let loadId = 0
 let pointId = 0
@@ -918,8 +930,12 @@ onBeforeUnmount(() => {
                 <div v-if="selected" class="asset-identity">{{ t('scada.assetId') }} <code>{{ selected.id }}</code> · {{
                     t('scada.assetRevision') }}
                     {{ selected.revision }}</div>
+                <!-- 标识由名称派生、落库只读：手输的值会被服务端拒绝改（图片/变量引用按它定位）。 -->
                 <ElFormItem :label="t('scada.assetCode')" required>
-                    <ElInput v-model="form.code" :disabled="Boolean(selected) || busy" maxlength="80" />
+                    <ElInput :model-value="form.code" readonly :placeholder="t('scada.assetCodeHint')"
+                        maxlength="80" :aria-label="t('scada.assetCode')" />
+                    <!-- 名称一填就有值，placeholder 就再也看不到了：说明改成常显的小字。 -->
+                    <div class="form-hint">{{ t('scada.assetCodeHint') }}</div>
                 </ElFormItem>
                 <ElFormItem :label="t('scada.assetName')" required>
                     <ElInput v-model="form.name" :disabled="busy" maxlength="80" />

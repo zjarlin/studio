@@ -235,6 +235,7 @@ import {
 
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type FieldFilter } from '@zjarlin/grm-db/backend'
+import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -1542,9 +1543,3 @@ export function snapshotOf(row: {
  * `yyyy-MM-dd HH:mm:ss` 文本，`LocalDateTime.now()` 落库后读侧截到秒；
  * 带毫秒或 `T` 分隔符会「存进去但读出来不同」，排查时很难看出。
  */
-function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

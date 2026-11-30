@@ -223,12 +223,12 @@ sys:system-foundation → ui-ports(2)
 
 | 批次 | 内容 | 风险 | 验收 |
 | --- | --- | --- | --- |
-| 0 | 就地删除死代码（hooks 6 个、`formRules`、`page.css` 的四处死规则、25 个零引用枚举、自依赖 peer） | 低 | `pnpm test:naming`、`test:component-docs`、`node --test 'packages/common/ui-kit/tests/**/*.test.mjs'` |
+| 0 | 就地删除死代码（hooks 6 个、`formRules`、`page.css` 的四处死规则、25 个零引用枚举、自依赖 peer） | 低 | `bun run test:naming`、`test:component-docs`、`node --test 'packages/common/ui-kit/tests/**/*.test.mjs'` |
 | 1 | `ui-foundation`：`utils/*` + `types/*`。消费方只需把 `@ui-kit/utils/*`、`@ui-kit/types*` 改成 `@zjarlin/ui-foundation/*` | 低（纯函数与类型） | 同上 + `vue-tsc` |
-| 2 | `ui-ports` + `ui-transport`：端口、内核插件、请求策略。宿主 `@ui-kit/di` 改为 `@zjarlin/ui-ports/di` | 中（装配入口变了） | 宿主 `npm run typecheck` + 浏览器冒烟 |
+| 2 | `ui-ports` + `ui-transport`：端口、内核插件、请求策略。宿主 `@ui-kit/di` 改为 `@zjarlin/ui-ports/di` | 中（装配入口变了） | 宿主 `bun run typecheck` + 浏览器冒烟 |
 | 3 | `ui-theme` + `shell.css` 归还 `layout`；`ui-icon`、`ui-overlay`、`ui-data-view`、`ui-uploader`、`ui-editor`、`ui-map-picker`、`ui-demo-seed` | 中（组件路径变了，截图路径也要改） | `test:component-docs`、`ui/scripts/component-shots` |
 | 4 | `ui-form-kit`、`ui-navigation`、`ui-compose` | 中 | 同上 + `test:page-symbols` |
-| 5 | 迁出 `system-services`、`features/account`、`dict-tag`；`ui-kit` 只留装配壳 | 高（跨桶、跨域） | 全量：`pnpm check`、`node studio/scripts/feature-package-check/cli.mjs` |
+| 5 | 迁出 `system-services`、`features/account`、`dict-tag`；`ui-kit` 只留装配壳 | 高（跨桶、跨域） | 全量：`bun run check`、`node studio/scripts/feature-package-check/cli.mjs` |
 
 ### 每批必须同步的六处（漏一处就是静默 404 或白屏）
 
@@ -395,8 +395,11 @@ node studio/scripts/feature-package-check/cli.mjs 2>&1 | head -3
   `scripts.test` 与 `scripts.typecheck` 与 `tree-kit` 同形。
 - `ui-kit/package.json`：删失效导出 `./types`、`./types/crud`、`./utils/{design,json,paging,logoFile}`；
   显式补回仍在本包的 `./utils/{file-path,devtools,permission,dict}` 四条；peer 加 `@zjarlin/ui-foundation`。
-- `ui/package-lock.json` 与 `studio/pnpm-lock.yaml` 用 `npm install --package-lock-only --offline` /
-  `pnpm install --offline` 重生成，`pkg`/`link` 两条与 `tree-kit` 同形。
+- 锁文件只有根 `bun.lock`（`ui/package-lock.json` 与 `studio/pnpm-lock.yaml` 已于 2026-11-28
+  统一时删除）；本批改 `package.json` 后按「`bun install` 重生成根锁」，`pkg`/`link` 两条与 `tree-kit` 同形。
+  **下面这句是当时（双锁时代）的做法，只作历史记录**：
+  `ui/package-lock.json` 与 `studio/pnpm-lock.yaml` 用 `npm install --package-lock-only --offline` /
+  `pnpm install --offline` 重生成。
 
 **测试搬家**：`css` / `logger` / `logoFile` / `paging` 四个 `.mjs` 随源码进新包 `tests/`，
 `ui/test/pagination-total.test.mjs:16` 的相对路径同步改；三处测试入口都加了新 glob
@@ -436,7 +439,7 @@ cd studio && node --test 'packages/common/components/ui-foundation/tests/**/*.te
 node --test 'packages/common/ui-kit/tests/**/*.test.mjs'
 # → 1..96 / # pass 96 / # fail 0（批次 0 后是 91，本轮多出 5 条是因为并行改动）
 # 注：第一次跑报了 1 条 ERR_MODULE_NOT_FOUND（ui-kit 的 node_modules 里还没有
-#    @zjarlin/ui-foundation 软链），pnpm install 之后就绿了 —— 干净检出不会遇到。
+#    @zjarlin/ui-foundation 软链），根 bun install 之后就绿了 —— 干净检出不会遇到。
 
 # 4) 五个静态门禁（全部 EXIT 0）
 node docs/tools/check-feature-docs.mjs
@@ -477,11 +480,11 @@ node studio/scripts/feature-package-check/cli.mjs
 node studio/scripts/feature-package-check/cli.mjs
 node studio/scripts/naming-check/cli.mjs
 node studio/scripts/component-docs/index.mjs
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 
 # 2) 批次 5 完成后（需真实浏览器，182 TeamCity）
-cd ui && npm test && npm run build
-npm run test:catalog
+cd ui && bun run test && bun run build
+bun run test:catalog
 ```
 
 ## 度量与回滚

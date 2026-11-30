@@ -13,14 +13,15 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-agent": "workspace:*",
+    "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/scada-fbd": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/scada-symbols": "workspace:*",
     "@zjarlin/scada-widgets": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",
     "leafer-ui": "2.3.1",

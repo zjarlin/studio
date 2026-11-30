@@ -28,7 +28,7 @@ vscode://zjarlin.zj-opener/open?root=C:/work/proj&file=ui/src/App.vue&line=12&co
 ./install.sh
 
 # Windows（PowerShell）；也可直接双击 .vsix 由 VS Code 安装
-npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository
+bun x @vscode/vsce package --no-dependencies --allow-missing-repository
 code --install-extension .\zj-opener-0.1.0.vsix --force
 ```
 

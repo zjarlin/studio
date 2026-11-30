@@ -308,7 +308,7 @@ describe('update-status（仅 api-error-log）', () => {
     const { db } = await harness()
     const { insertApiErrorLogs } = await import('./support/database.ts')
     await insertApiErrorLogs(db, [
-      { id: 5, applicationName: 'water-treatment', processStatus: 0 },
+      { id: 5, applicationName: 'catalog-app', processStatus: 0 },
     ])
     const commands = new ApiErrorLogCommandService(db)
     expect(await commands.updateProcessStatus('5', 1, ADMIN)).toBe(true)

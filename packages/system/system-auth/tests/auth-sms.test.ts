@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { textOfEpochMillis } from '@zjarlin/date-kit/shared'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import { SmsCodeStore, SmsReadService, SmsService } from '@zjarlin/system-sms-ui/backend'
@@ -87,12 +88,15 @@ function h(): Harness {
   return current
 }
 
-/** 本地时间 `yyyy-MM-dd HH:mm:ss`，往过去推 `seconds` 秒（`currentTimestamp()` 的口径）。 */
+/**
+ * 本地时间 `yyyy-MM-dd HH:mm:ss`，往过去推 `seconds` 秒（`currentTimestamp()` 的口径）。
+ *
+ * 走 `@zjarlin/date-kit` 的 `textOfEpochMillis`：夹具造的「过去时刻」必须与写侧
+ * （同包里的 `currentTimestamp()`，也就是同一个 `nowText`）逐字同形，否则 60 秒/每日
+ * 上限这两条判据会因为格式差异而误判 —— 而那种误判只在跨秒边界偶发。
+ */
 function stampBefore(seconds: number): string {
-  const at = new Date(Date.now() - seconds * 1000)
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
-    + ` ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
+  return textOfEpochMillis(Date.now() - seconds * 1000)
 }
 
 /** 往 `system_users` 插一行（只填投影要读的列 + 身份列）。 */

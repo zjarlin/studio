@@ -43,6 +43,10 @@ export class StoredFileController extends ApiController {
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段
     // `this.service` 还是 `undefined`（`ApiController` 的注释里有同一条）。
-    this.routeApp = fileRouteApp(this.service, this.progress)
+    this.routeApp = this.defineRoutes()
+  }
+
+  private defineRoutes(): RouteApp<HttpContext> {
+    return fileRouteApp(this.service, this.progress)
   }
 }

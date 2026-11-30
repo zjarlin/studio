@@ -8,17 +8,18 @@
 // 这不是失败，而是「本机没这个工具」。
 //
 // 为什么是独立脚本而不是每轮 CI 门禁：建库（javascript-typescript）在本仓要 1~2 分钟，
-// 装不下 `pnpm test`。它属于「重构前后各跑一次」的审计工具，判据固定、结果可比。
+// 装不下 `bun run test`。它属于「重构前后各跑一次」的审计工具，判据固定、结果可比。
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const keepDb = args.includes('--keep-db')
-const appRoot = resolve(args.find((arg) => !arg.startsWith('--')) ?? resolve(here, '../../..'))
+const appRoot = resolve(args.find((arg) => !arg.startsWith('--')) ?? hostRootFrom(import.meta.url))
 const queryDir = join(here, 'queries')
 
 /** 每条查询：文件、一句话说明、以及「命中说明什么」。 */
@@ -56,8 +57,8 @@ if (version.status !== 0) {
   console.error('  安装：brew install --cask codeql   （或从 https://github.com/github/codeql-cli-binaries 取二进制）')
   process.exit(2)
 }
-if (!existsSync(resolve(appRoot, 'studio', 'packages'))) {
-  fail(`不是应用仓库根（缺少 studio/packages）：${appRoot}`, 2)
+if (!existsSync(resolve(appRoot, studioRel(appRoot, 'packages')))) {
+  fail(`不是应用仓库根（缺少 studio/packages 或 packages）：${appRoot}`, 2)
 }
 
 const dbDir = mkdtempSync(join(tmpdir(), 'codeql-di-audit-'))

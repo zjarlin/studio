@@ -81,6 +81,31 @@ test('归一化只认白名单里的键，多余字段与脏类型全部落回�
   assert.deepEqual(result, { title: '远端', showTagsView: true, footer: '' })
 })
 
+test('标题的空串视为「没配」，回落到构建期默认值（应用身份不许写进种子）', async () => {
+  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  // 三种「后端没给标题」的形状：空串（种子行被清空后的真实形状）、全空、纯空白。
+  // 回落目标必须是构建期默认值 —— 也就是仓库根 .env 的 `APP_TITLE`。
+  for (const remote of [{ title: '' }, {}, { title: '   ' }]) {
+    const center = createConfigurationCenter({
+      build,
+      defaults: { title: '构建期标题' },
+      fetcher: async () => new Response(JSON.stringify(remote))
+    })
+    await center.load()
+    assert.equal(center.source, 'remote')
+    assert.equal(center.value.title, '构建期标题', `远端 ${JSON.stringify(remote)} 应回落到构建期标题`)
+  }
+
+  // 反面：真有内容时仍然以后端为准（别把归一化写成「永远用默认值」）。
+  const center = createConfigurationCenter({
+    build,
+    defaults: { title: '构建期标题' },
+    fetcher: async () => new Response(JSON.stringify({ title: '远端标题' }))
+  })
+  await center.load()
+  assert.equal(center.value.title, '远端标题')
+})
+
 test('归一化对非对象输入返回默认值', () => {
   const defaults = { title: 'T' }
   for (const input of [undefined, null, 'x', 1, []]) {

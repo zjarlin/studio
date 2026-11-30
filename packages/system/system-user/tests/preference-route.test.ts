@@ -78,19 +78,31 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; m
 describe('偏好路由', () => {
   test('路由表就是两条：get 与 update', () => {
     const { stub } = service()
+    // `summary` / `tags` 是接口文档元数据（卡片标题与分栏），进 `RouteSpec` 是
+    // 预期变化；路径与方法一个字没动，顺序也照旧。
     expect(userPreferenceRouteApp(stub).routes).toEqual([
-      { method: 'GET', path: '/system/user/preferences/get' },
-      { method: 'PUT', path: '/system/user/preferences/update' },
+      {
+        method: 'GET',
+        path: '/system/user/preferences/get',
+        summary: '读取当前用户的偏好设置',
+        tags: ['设置中心'],
+      },
+      {
+        method: 'PUT',
+        path: '/system/user/preferences/update',
+        summary: '保存当前用户的偏好设置',
+        tags: ['设置中心'],
+      },
     ])
   })
 
   test('`get` 的 application 走查询参数', async () => {
     const { stub, calls } = service()
     await call(userPreferenceRouteApp(stub), '/system/user/preferences/get', {
-      query: 'application=water-treatment-admin',
+      query: 'application=catalog-app-admin',
     })
     expect(calls.load).toHaveLength(1)
-    expect(calls.load[0]?.[1]).toBe('water-treatment-admin')
+    expect(calls.load[0]?.[1]).toBe('catalog-app-admin')
   })
 
   /**
@@ -117,12 +129,12 @@ describe('偏好路由', () => {
     const value = { themeColor: '#123456', custom: { 'scada.canvas': { grid: true } } }
     const result = await call(userPreferenceRouteApp(stub), '/system/user/preferences/update', {
       method: 'PUT',
-      raw: JSON.stringify({ application: 'water-treatment-admin', value }),
+      raw: JSON.stringify({ application: 'catalog-app-admin', value }),
     })
 
     expect(result).toBe(true)
     expect(calls.save).toHaveLength(1)
-    expect(calls.save[0]?.[1]).toBe('water-treatment-admin')
+    expect(calls.save[0]?.[1]).toBe('catalog-app-admin')
     expect(calls.save[0]?.[2]).toEqual(value)
   })
 

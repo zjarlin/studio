@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 import { NOT_HANDLED } from '@zjarlin/platform-http/backend'
 import { runtimeCrudRouteApp } from '../backend/route.ts'
-import type { RuntimeCrudApi } from '../backend/database-runtime.ts'
+import { RuntimeCrudController } from '../backend/controller/runtime-crud-controller.ts'
+import type { RuntimeCrud, RuntimeCrudApi } from '../backend/database-runtime.ts'
 
 /**
  * `/runtime-crud/**` 六个端点的协议判据。
@@ -103,13 +104,19 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; m
 describe('runtime CRUD 路由', () => {
   test('路由表就是六条，动态段用 `:code`', () => {
     const { api } = facade()
+    // `summary` / `tags` 是接口文档字段（`RouteMeta` 的 `detail` 槽），六条各一句、
+    // 共用**一个**中文栏目 —— 接口库按 `tags` 分栏，六个动作必须是同一栏。
+    //
+    // 这张表写成整表而不是「长度 + 首条」：多注册一条、少注册一条、或者把静态段
+    // 写成动态段（`/resources` → `/:code/metadata` 那类）都要立刻看得见。
+    const tag = '运行期 CRUD'
     expect(runtimeCrudRouteApp(api).routes).toEqual([
-      { method: 'GET', path: '/runtime-crud/resources' },
-      { method: 'GET', path: '/runtime-crud/:code/metadata' },
-      { method: 'GET', path: '/runtime-crud/:code/page' },
-      { method: 'POST', path: '/runtime-crud/:code/create' },
-      { method: 'PUT', path: '/runtime-crud/:code/update' },
-      { method: 'DELETE', path: '/runtime-crud/:code/delete' },
+      { method: 'GET', path: '/runtime-crud/resources', summary: '查询已登记的运行期资源清单', tags: [tag] },
+      { method: 'GET', path: '/runtime-crud/:code/metadata', summary: '查询资源描述符（列定义与主键）', tags: [tag] },
+      { method: 'GET', path: '/runtime-crud/:code/page', summary: '分页查询资源记录', tags: [tag] },
+      { method: 'POST', path: '/runtime-crud/:code/create', summary: '新建资源记录', tags: [tag] },
+      { method: 'PUT', path: '/runtime-crud/:code/update', summary: '更新资源记录', tags: [tag] },
+      { method: 'DELETE', path: '/runtime-crud/:code/delete', summary: '删除资源记录', tags: [tag] },
     ])
   })
 
@@ -185,6 +192,59 @@ describe('runtime CRUD 路由', () => {
     const app = runtimeCrudRouteApp(api)
     for (const path of ['/runtime-crud/orders/unknown', '/runtime-crud']) {
       expect({ path, result: await call(app, path) }).toEqual({ path, result: NOT_HANDLED })
+    }
+  })
+})
+
+/**
+ * 文档元数据与「声明只有一处」的守卫。
+ *
+ * ## 为什么「只有一处」值得写一条用例
+ *
+ * 这六条路由曾经有**两份**声明：`backend/route.ts` 的 `runtimeCrudRouteApp`，以及
+ * `backend/controller/runtime-crud-controller.ts` 里另写的一份 `defineRouteApp` 链
+ * （连 `resourceCodeOf` / `queryRecordOf` 都各有一份私有副本）。
+ *
+ * 两份一模一样**纯属运气**，而后果在接口文档上直接可见：真正被挂到宿主上的是
+ * Controller 那一份，元数据写在 `route.ts` 里等于没写 —— 而两边的包内用例都还是绿的
+ * （Controller 那份没有对应的路由表用例）。
+ *
+ * 现在 Controller 只剩一句 `return runtimeCrudRouteApp(this.runtime)`。这条用例守的是
+ * 那个决定本身：Controller 交出来的路由表与 `route.ts` 的交出来**逐字节相同**。
+ * 谁再在 Controller 里复制一份，标题、标签或端点次序一旦漂移，这条立刻红。
+ */
+describe('runtime CRUD 的文档元数据', () => {
+  test('六条都有中文 summary，且同属一个栏目', () => {
+    const { api } = facade()
+    const routes = runtimeCrudRouteApp(api).routes
+    expect(routes).toHaveLength(6)
+    for (const route of routes) {
+      expect(typeof route.summary).toBe('string')
+      expect(route.summary!.trim().length).toBeGreaterThan(0)
+      // 下划线与 `runtime-crud` 字面量都是「回落成了 operationId / 路径」的特征。
+      expect(route.summary!).not.toContain('_')
+      expect(route.summary!).not.toContain('/runtime-crud')
+      expect(route.tags).toEqual(['运行期 CRUD'])
+    }
+    // 六句两两不同：接口库里六张卡片必须一眼分得清。
+    expect(new Set(routes.map((route) => route.summary)).size).toBe(6)
+  })
+
+  test('Controller 交出的路由表与 route.ts 逐字相同（声明只有一处）', () => {
+    const { api } = facade()
+    // 桩传 `{}` 就够：Controller 只在构造期**登记** handler，不调用任何 facade 方法。
+    const controller = new RuntimeCrudController(api as unknown as RuntimeCrud)
+    expect(controller.routeApp.routes).toEqual(runtimeCrudRouteApp(api).routes)
+  })
+
+  test('文档字段没有挤掉行为开关：六条都不收 rawBody、不回 rawResponse', () => {
+    const { api } = facade()
+    for (const route of runtimeCrudRouteApp(api).routes) {
+      // 六条都是 JSON 信封端点。误写 `rawBody` 会让 `receiveObjectBody` 拿不到 JSON，
+      // 误写 `rawResponse` 会让响应不套信封 —— 而路由表用例读的是同一个 `detail`，
+      // 这两种错在那边是看不出来的。
+      expect({ path: route.path, rawBody: route.rawBody }).toEqual({ path: route.path, rawBody: undefined })
+      expect({ path: route.path, rawResponse: route.rawResponse }).toEqual({ path: route.path, rawResponse: undefined })
     }
   })
 })

@@ -15,12 +15,9 @@
  * 所有 id 以十进制字符串绑定（`bindId`），避免 sql.js 把雪花号舍成 double。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { legacyDbOf, repoOf } from '@zjarlin/ts-grm-ext'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
-import type { LegacyDbConnection } from '@zjarlin/ts-grm-ext'
-import type { LegacyManager as EntityManager } from '@zjarlin/ts-grm-ext'
 
 const DRIVER = 'IotDriverBinding'
 const THING = 'IotThingBinding'
@@ -42,8 +39,15 @@ export interface SavedId {
   readonly id: string
 }
 
-/** 写侧需要事务；只收窄到这两项，与 `AssemblyWriteDbConnection` 同口径。 */
-export interface BindingWriteDbConnection extends Pick<LegacyDbConnection, 'manager' | 'transaction'> {}
+/**
+ * 写侧要的连接面。
+ *
+ * 读走 `queriesIn()`（谓词读端口 + {@link FieldFilter}），写走 `insertsIn` / `updatesIn`：
+ * 三条都是按描述符的端口，调用点只写属性名（驼峰），列名与 `bigint` 的
+ * `cast(… as text)` 由命名策略与投影端口给。
+ */
+export interface BindingWriteDbConnection
+  extends Pick<Db, 'transaction' | 'queriesIn' | 'insertsIn' | 'updatesIn'> {}
 
 /** 规范化后的行值：create 取 payload，update 缺字段时回落到库中现值。 */
 /**
@@ -70,7 +74,7 @@ export class BindingWriteService {
   private readonly db: BindingWriteDbConnection
 
   constructor(@inject(GRM_DB) connection: Db) {
-    this.db = legacyDbOf(connection)
+    this.db = connection
   }
 
   async create(kind: BindingKind, input: BindingWriteInput, tenantId: number | null): Promise<SavedId> {
@@ -79,8 +83,7 @@ export class BindingWriteService {
     const now = currentTimestamp()
     const id = bindId(legacyIdGenerator.next()) ?? ''
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      await this.assertUnique(manager, kind, values, null)
+      await this.assertUnique(session, kind, values, null)
       const fields: Record<string, unknown> = {
         tenantId,
         deleted: 0,
@@ -98,7 +101,7 @@ export class BindingWriteService {
           fields.connectionBindingId = values.connectionBindingId
         }
       }
-      await repoOf(manager, entity).insert({ id, ...fields })
+      await this.db.insertsIn(session, entity).values({ id, ...fields })
     })
     return { id }
   }
@@ -107,12 +110,11 @@ export class BindingWriteService {
     const entity = entityOf(kind)
     const id = requireId(input.id, 'id')
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const row = await findById(manager, kind, id)
+      const row = await findById(this.db, session, kind, id)
       if (row === null) throw businessError(404, '绑定不存在')
       if (!visible(row, tenantId)) throw businessError(403, '绑定不属于当前租户')
       const values = this.valuesOf(kind, input, row)
-      await this.assertUnique(manager, kind, values, id)
+      await this.assertUnique(session, kind, values, id)
       const fields: Record<string, unknown> = {
         status: values.status,
         ownerNodeId: values.ownerNodeId,
@@ -125,44 +127,35 @@ export class BindingWriteService {
         fields.thingModelId = values.thingModelId
         fields.connectionBindingId = values.connectionBindingId ?? null
       }
-      await repoOf(manager, entity)
-        .createQueryBuilder()
-        .update()
-        .set(fields)
-        .where('CAST(id AS TEXT) = :id', { id: bindId(id) ?? id })
-        .execute()
+      await this.db.updatesIn(session, entity).where({ id }).set(fields)
     })
   }
 
   async delete(kind: BindingKind, id: string, tenantId: number | null): Promise<void> {
     const entity = entityOf(kind)
     await this.db.transaction(async (session) => {
-      const manager = session.manager()
-      const row = await findById(manager, kind, id)
+      const row = await findById(this.db, session, kind, id)
       if (row === null) return
       if (!visible(row, tenantId)) throw businessError(403, '绑定不属于当前租户')
-      await repoOf(manager, entity)
-        .createQueryBuilder()
-        .update()
-        .set({ deleted: 1, updateTime: currentTimestamp() })
-        .where('CAST(id AS TEXT) = :id', { id: bindId(id) ?? id })
-        .execute()
+      await this.db.updatesIn(session, entity).where({ id }).set({ deleted: 1, updateTime: currentTimestamp() })
     })
   }
 
   private valuesOf(kind: BindingKind, input: BindingWriteInput, row: Row | null): BindingValues {
+    // 行字段一律是**模型属性名**（驼峰）：`findById()` 的投影按属性名回键，
+    // 不再出现 `owner_node_id` 这类列名（列名由描述符给）。
     const ownerNodeId = hasText(input.ownerNodeId)
       ? String(input.ownerNodeId)
-      : (row === null ? null : textOrNull(row.owner_node_id))
+      : (row === null ? null : textOrNull(row.ownerNodeId))
     if (ownerNodeId === null) throw businessError(400, 'ownerNodeId 不能为空')
     const values: BindingValues = {
       ownerNodeId,
       capabilityKey: hasText(input.capabilityKey)
         ? String(input.capabilityKey)
-        : (row === null ? null : nullText(row.capability_key)),
+        : (row === null ? null : nullText(row.capabilityKey)),
       capabilityVersion: hasText(input.capabilityVersion)
         ? String(input.capabilityVersion)
-        : (row === null ? null : nullText(row.capability_version)),
+        : (row === null ? null : nullText(row.capabilityVersion)),
       status: numberOr(input.status, row === null ? 1 : numberOr(row.status, 1)) ?? 1,
       configuration: hasText(input.configuration)
         ? jsonText(input.configuration)
@@ -171,12 +164,12 @@ export class BindingWriteService {
     if (kind === 'thing') {
       const model = hasText(input.thingModelId)
         ? String(input.thingModelId)
-        : (row === null ? null : textOrNull(row.thing_model_id))
+        : (row === null ? null : textOrNull(row.thingModelId))
       if (model === null) throw businessError(400, 'thingModelId 不能为空')
       values.thingModelId = model
       values.connectionBindingId = hasText(input.connectionBindingId)
         ? String(input.connectionBindingId)
-        : (row === null ? null : nullText(row.connection_binding_id))
+        : (row === null ? null : nullText(row.connectionBindingId))
     }
     return values
   }
@@ -188,30 +181,43 @@ export class BindingWriteService {
    *            COALESCE(capability_key,'')) WHERE deleted=0
    */
   private async assertUnique(
-    manager: EntityManager,
+    session: OrmSession,
     kind: BindingKind,
     values: BindingValues,
     self: string | null,
   ): Promise<void> {
     const entity = entityOf(kind)
-    const alias = kind === 'connection' ? 'b' : 't'
-    const qb = repoOf(manager, entity)
-      .createQueryBuilder(alias)
-      .select([])
-      .addSelect(`CAST(${alias}.id AS TEXT)`, 'id')
-      .where(`${alias}.deleted = :notDeleted`, { notDeleted: 0 })
-      .andWhere(`CAST(${alias}.ownerNodeId AS TEXT) = :owner`, { owner: values.ownerNodeId })
+    // driver 侧 `capability_key IS NULL` 直接放行（部分唯一索引带 `capability_key IS NOT NULL`）。
+    if (kind === 'connection' && values.capabilityKey === null) return
+
+    // 同属主、未删除的行。原 SQL 里那两处 `COALESCE(...)` 表达不了：
+    //
+    // - `CAST(COALESCE(connection_binding_id, 0) AS TEXT) = ?` —— 「NULL 当成 0」；
+    // - `COALESCE(capability_key, '') = ?` —— 「NULL 当成空串」。
+    //
+    // `FieldFilter` 没有 COALESCE，而一条 `equals: null` 只会渲染成 `= NULL`
+    // （恒不命中，静默放过重复）。所以取出同属主的候选行再在 JS 里按同一语义比 ——
+    // 候选集是「一个 owner 下的绑定」，量级是个位数，代价可忽略。
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'deleted', value: 0 },
+      { kind: 'equals', property: 'ownerNodeId', value: values.ownerNodeId },
+    ]
     if (kind === 'connection') {
-      if (values.capabilityKey === null) return
-      qb.andWhere(`${alias}.capabilityKey = :capability`, { capability: values.capabilityKey })
-    } else {
-      const connection = values.connectionBindingId ?? '0'
-      qb.andWhere(`CAST(${alias}.thingModelId AS TEXT) = :model`, { model: values.thingModelId })
-        .andWhere(`CAST(COALESCE(${alias}.connectionBindingId, 0) AS TEXT) = :connection`, { connection })
-        .andWhere(`COALESCE(${alias}.capabilityKey, '') = :capability`, { capability: values.capabilityKey ?? '' })
+      // 等值条件能在库里先筛掉一大批，JS 侧只判 `id !== self`。
+      filters.push({ kind: 'equals', property: 'capabilityKey', value: values.capabilityKey })
     }
-    const rows = await qb.getRawMany<{ id: unknown }>()
-    if (rows.some((row) => textOrNull(row.id) !== self)) throw businessError(400, '绑定已存在')
+    const rows = await this.db.queriesIn<Row>(session, entity, kind === 'connection'
+      ? ['id']
+      : ['id', 'thingModelId', 'connectionBindingId', 'capabilityKey']).list({ filters })
+
+    const duplicate = rows.some((row) => {
+      if (textOrNull(row.id) === self) return false
+      if (kind === 'connection') return true
+      return textOrNull(row.thingModelId) === values.thingModelId
+        && (textOrNull(row.connectionBindingId) ?? '0') === (values.connectionBindingId ?? '0')
+        && (textOrNull(row.capabilityKey) ?? '') === (values.capabilityKey ?? '')
+    })
+    if (duplicate) throw businessError(400, '绑定已存在')
   }
 }
 
@@ -219,33 +225,34 @@ function entityOf(kind: BindingKind): string {
   return kind === 'connection' ? DRIVER : THING
 }
 
-/** 两类表的列不同：thing 才查 thing_model_id / connection_binding_id。 */
-async function findById(manager: EntityManager, kind: BindingKind, id: string): Promise<Row | null> {
+/**
+ * 按主键取一行（两类表的列不同：thing 才读 `thingModelId` / `connectionBindingId`）。
+ *
+ * 键一律是模型属性名：`id` / `thingModelId` / `connectionBindingId` 都是 `bigint`，
+ * 读端口按描述符自动 `cast(… as text)`，所以行里拿到的是精确编号文本。
+ */
+async function findById(
+  db: Pick<Db, 'queriesIn'>,
+  session: OrmSession,
+  kind: BindingKind,
+  id: string,
+): Promise<Row | null> {
   const entity = entityOf(kind)
-  const alias = kind === 'connection' ? 'b' : 't'
-  const qb = repoOf(manager, entity)
-    .createQueryBuilder(alias)
-    .select([])
-    .addSelect(`CAST(${alias}.id AS TEXT)`, 'id')
-    .addSelect(`${alias}.tenantId`, 'tenant_id')
-    .addSelect(`${alias}.status`, 'status')
-    .addSelect(`${alias}.ownerNodeId`, 'owner_node_id')
-    .addSelect(`${alias}.capabilityKey`, 'capability_key')
-    .addSelect(`${alias}.capabilityVersion`, 'capability_version')
-    .addSelect(`CAST(${alias}.configuration AS TEXT)`, 'configuration')
-  if (kind === 'thing') {
-    qb.addSelect(`CAST(${alias}.thingModelId AS TEXT)`, 'thing_model_id')
-      .addSelect(`CAST(${alias}.connectionBindingId AS TEXT)`, 'connection_binding_id')
-  }
-  const row = await qb
-    .where(`CAST(${alias}.id AS TEXT) = :id`, { id: bindId(id) ?? id })
-    .getRawOne<Row>()
-  return row === undefined ? null : row
+  const properties = kind === 'connection'
+    ? ['id', 'tenantId', 'status', 'ownerNodeId', 'capabilityKey', 'capabilityVersion', 'configuration']
+    : [
+      'id', 'tenantId', 'status', 'ownerNodeId', 'capabilityKey', 'capabilityVersion', 'configuration',
+      'thingModelId', 'connectionBindingId',
+    ]
+  const rows = await db.queriesIn<Row>(session, entity, properties).list({
+    filters: [{ kind: 'equals', property: 'id', value: bindId(id) ?? id }],
+  })
+  return rows[0] ?? null
 }
 
 function visible(row: Row, tenantId: number | null): boolean {
   if (tenantId === null) return true
-  const owner = numberOr(row.tenant_id, null)
+  const owner = numberOr(row.tenantId, null)
   return owner === null || owner === tenantId
 }
 

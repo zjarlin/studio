@@ -193,6 +193,8 @@ import {
   legacyBodyText,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
+import { nowText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
 import { RoleReadService, type RoleView } from './role-read.ts'
@@ -1576,14 +1578,13 @@ async function resolveParentTargets(
   }
 }
 
-/** `optionalTrim()?.let` 语义：`null` / 空串 / 全空白都是「没给」。 */
-function trimmedOrNull(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed.length === 0 ? null : trimmed
-}
+/**
+ * `optionalTrim()?.let` 语义：`null` / 空串 / 全空白都是「没给」。
+ *
+ * 实现在 `@zjarlin/scalar-kit` 的 `trimmedOrNull` —— 这个函数在本包有三份逐字
+ * 相同的副本（`role-write` / `role-read` / 这里），三处都改成同一个 import 了。
+ */
+const trimmedOrNull = trimmedOrNullOf
 
 /**
  * 当前时间，`YYYY-MM-DD HH:MM:SS`（不带毫秒、不带时区）。
@@ -1596,9 +1597,3 @@ function trimmedOrNull(value: string | null | undefined): string | null {
  * 用**本地时间**而不是 UTC：JVM 的容器 `TZ=Asia/Shanghai`，而
  * `LocalDateTime.now()` 取的就是本地时间。
  */
-function currentTimestamp(): string {
-  const now = new Date()
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
-    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-}

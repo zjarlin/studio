@@ -76,4 +76,13 @@ export {
 // 只从窄入口给：`@zjarlin/cordis-ext/container`、`@zjarlin/cordis-ext/resolver`。
 // 这里只留「装饰器容器」——它需要 Cordis 侧的注解收集运行时，不属于窄入口。
 export { createDecoratedContainer } from "./container.ts";
+// 启动同构面与后端共用同一份实现（`backend/bootstrap.ts` 只依赖 Cordis 类型，
+// 不碰 Vue）：UI 侧传 `InversifyUi`，后端传 `InversifyBackend`，顺序逻辑只有一份。
+// 与 `createDecoratedContainer` 是两件事：那是「没有 Cordis 根时造容器」，
+// 这是「有 Cordis 根时按声明把插件装完」，不要合并。
+export {
+  applyCompiletimePlugins,
+  createCompiletimeContext,
+  type CompiletimeContextOptions,
+} from "../backend/bootstrap.ts";
 export { InversifyUi, apply, default, name, provide } from "./bridge.ts";

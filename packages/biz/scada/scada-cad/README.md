@@ -57,7 +57,7 @@
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 node --test studio/packages/biz/scada-cad/tests/decode.test.mjs \
            studio/packages/biz/scada-cad/tests/import.test.mjs
 ```
@@ -72,7 +72,7 @@ cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-cad/test
 2026-11-21 本地实测 `# tests 13 / pass 13 / fail 0`。真实 DWG 的浏览器用例需要样本文件与 Playwright，在 182 TeamCity 执行：
 
 ```bash
-cd ui && DWG_FIXTURE=/path/to/sample.dwg npm run test:cad:browser
+cd ui && DWG_FIXTURE=/path/to/sample.dwg bun run test:cad:browser
 ```
 
 真实 DWG 样本由环境变量提供，客户原图不入库；浏览器证据写入宿主 `ui/artifacts/cad-import/`。

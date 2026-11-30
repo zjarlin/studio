@@ -14,3 +14,15 @@ scripts/scada-resource/.cache/
 
 # Blender 无头建模的 Python 字节码缓存（tools/blender/models/__pycache__）
 __pycache__/
+
+# 一次性排障探针（`.spike/` 是现写现跑的落脚点，不进版本库）
+.spike/
+
+# bun 的锁文件：**刻意不写忽略规则**。
+#
+#   - 宿主仓库（water-treatment）里 studio 是子模块，依赖由**根的** `bun.lock` 解析；
+#     在 `studio/` 里跑 `bun install` 会一路上找到那个根锁文件，不会在这里生成第二份。
+#   - studio 单独检出（zjarlin/studio 仓库）时，`studio/package.json` 就是工作区根，
+#     它自己的 `bun.lock` 必须能提交上去（CI 用 `bun install --frozen-lockfile`）。
+#
+# 所以没有 `/bun.lock` 这一行：那份文件只在「单独检出」形态下存在，且正是要提交的。

@@ -11,12 +11,13 @@
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
-    "ignoreDeprecations": "6.0",
-    "baseUrl": ".",
+    // TS 7 已删除 `baseUrl`（写了直接 TS5102），`paths` 的值必须相对本文件（否则 TS5090）。
+    // 依赖在仓库根的 hoisted `node_modules`（`bunfig.toml` 的 `linker = "hoisted"`），
+    // 所以要从这个 proof 目录一路 `../` 回到根，而不是写本地的 `node_modules/vue`。
     "paths": {
-      "vue": ["node_modules/vue"],
-      "element-plus": ["node_modules/element-plus"],
-      "element-plus/*": ["node_modules/element-plus/*"]
+      "vue": ["../../../../../../node_modules/vue"],
+      "element-plus": ["../../../../../../node_modules/element-plus"],
+      "element-plus/*": ["../../../../../../node_modules/element-plus/*"]
     }
   },
   "include": ["main.ts", "env.d.ts", "../frontend/**/*.ts", "../frontend/**/*.vue"]

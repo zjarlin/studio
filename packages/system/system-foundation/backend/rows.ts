@@ -32,6 +32,14 @@ import type {
   DictTypeRow,
   DictTypeView,
 } from './contract.ts'
+import { dateTimeText as dateTimeTextOf } from '@zjarlin/date-kit/shared'
+import {
+  boolOf as boolOfOf,
+  intOf as intOfOf,
+  longText as longTextOf,
+  optionalText as optionalTextOf,
+  textOf as textOfOf,
+} from '@zjarlin/scalar-kit/shared'
 
 /**
  * 时间列 → `yyyy-MM-dd HH:mm:ss`。
@@ -45,21 +53,7 @@ import type {
  * `format-time` 也按它解析，改格式会让「最近更新」列整体错位。
  */
 export function dateTimeText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return null
-    }
-    const pad = (part: number): string => String(part).padStart(2, '0')
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())} `
-      + `${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
-  }
-  if (typeof value === 'string') {
-    return value
-  }
-  return String(value)
+  return dateTimeTextOf(value)
 }
 
 /**
@@ -75,58 +69,19 @@ export function dateTimeText(value: unknown): string | null {
  * 所以这里只做「已经是精确文本」之后的兜底：数字走安全整数校验（不安全的直接抛错，
  * 因为那说明投影漏了 cast），字符串原样返回。
  */
-export function longText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (typeof value === 'string') {
-    return value
-  }
-  if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value)) {
-      throw new Error('数据库返回的编号超出安全整数范围：投影必须走 cast(<列> as text)（端口对 bigint 属性自动做）')
-    }
-    return String(value)
-  }
-  return String(value)
-}
+export const longText = longTextOf
 
-/** `Int` → number；缺省 `null`。 */
-export function intOf(value: unknown): number | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (typeof value === 'number') {
-    return Math.trunc(value)
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
-}
+/** `Int` → number；缺省 `null`（`toInt()` 语义，截断而不是四舍五入）。 */
+export const intOf = intOfOf
 
-/** `Boolean`：PostgreSQL 直接给布尔，sql.js 给 0/1。 */
-export function boolOf(value: unknown): boolean {
-  if (typeof value === 'boolean') {
-    return value
-  }
-  if (typeof value === 'number') {
-    return value !== 0
-  }
-  const text = String(value).trim().toLowerCase()
-  return text === 't' || text === 'true' || text === '1'
-}
+/** `Boolean`：PostgreSQL 直接给布尔，sql.js 给 0/1，历史夹具里还有 `'t'`。 */
+export const boolOf = boolOfOf
 
 /** 可空文本：`null` / `undefined` 都是 `null`（由调用方决定省略还是写 null）。 */
-export function optionalText(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  return String(value)
-}
+export const optionalText = optionalTextOf
 
 /** 非空文本列；`null` 在这里不可能出现，出现了也按空串兜底，避免整个列表 500。 */
-function textOf(value: unknown): string {
-  return value === null || value === undefined ? '' : String(value)
-}
+const textOf = textOfOf
 
 function requireLong(value: unknown, column: string): string {
   const text = longText(value)

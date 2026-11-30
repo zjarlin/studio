@@ -3,8 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { inspectInputContract } from './input-contract.mjs'
+import { requireFrom } from '../lib/packages.mjs'
 const root = path.resolve(process.argv[2])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const inspect = source => inspectInputContract({ entry: 'Input.vue', files: [{ path: 'Input.vue', content: `<script setup lang="ts">${source}</script><template><div/></template>` }] }, ts, vue)

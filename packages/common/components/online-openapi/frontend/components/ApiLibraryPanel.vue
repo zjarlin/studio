@@ -51,6 +51,10 @@ const {
     openCurl,
     fillFromCurl,
     remove,
+    syncBusy,
+    syncSummary,
+    syncAvailable,
+    syncFromBackend,
     keyword,
     dialogVisible,
     form,
@@ -142,6 +146,11 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
             <h2>接口库</h2>
             <div class="api-library__actions">
                 <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
+                <ElButton v-if="syncAvailable" type="primary" plain
+                    :loading="syncBusy"
+                    :disabled="disabled || saving || syncBusy"
+                    title="拉取后端实时 OpenAPI，只新建库里还没有的接口（不改动已存在、不删除）"
+                    @click="syncFromBackend">同步后端 OpenAPI</ElButton>
                 <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
                 <ElButton :disabled="disabled || saving" title="粘贴 curl 新建接口（⌘O / Ctrl+O）" @click="openCurl">粘贴
                     curl<span class="api-library__shortcut" aria-hidden="true">⌘O</span></ElButton>
@@ -151,6 +160,7 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
         <div class="api-library__summary">
             <span>共 {{ apis.length }} 个接口资产</span>
             <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
+            <span v-if="syncSummary" class="api-library__sync" role="status">{{ syncSummary }}</span>
         </div>
         <CardMatrix v-if="view.items.length" ref="matrix">
             <ApiAssetCard v-for="asset in view.items" :key="asset.id" :asset="asset" :disabled="disabled || saving"
@@ -231,6 +241,12 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     gap: 12px;
     color: var(--el-text-color-secondary);
     font-size: 11px;
+}
+
+/* 同步摘要要能读完一整句：`flex-wrap` 让它在窄屏上独占一行，而不是把数字挤成两段。 */
+.api-library__sync {
+    flex: 1 1 100%;
+    color: var(--el-text-color-regular);
 }
 
 .api-library__pager {

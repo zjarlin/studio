@@ -4,16 +4,17 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import crypto from 'node:crypto'
 import { inspectInputContract } from './input-contract.mjs'
+import { packagePath } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
-const require = createRequire(path.join(root, 'ui/package.json'))
+const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')
 const babel = require('@babel/core')
 const jsxPlugin = require('@vue/babel-plugin-jsx')
 const jsxTransform = (code, filename) => babel.transformSync(code, { filename, configFile: false, babelrc: false, plugins: [jsxPlugin] }).code
-const vueRuntime = fs.readFileSync(path.join(root, 'ui/node_modules/vue/dist/vue.runtime.global.prod.js'), 'utf8')
+const vueRuntime = fs.readFileSync(packagePath(root, 'vue', 'dist/vue.runtime.global.prod.js'), 'utf8')
 const load = (name) => import(pathToFileURL(path.join(root, name)))
 const { compileSourcePackageWithNpm, createNpmResolver } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-source-package/index.mjs')
 const { symbolContentFromHtml } = await load('studio/packages/biz/scada/scada-symbols/frontend/graphics/symbol-editor/symbol-html-model.mjs')

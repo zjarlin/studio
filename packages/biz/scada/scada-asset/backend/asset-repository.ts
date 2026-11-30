@@ -36,6 +36,7 @@ import {
   type OrmSession,
 } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
+import { optionalTextOrUndefined as optionalTextOrUndefinedOf, textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
 import {
   ARCHIVABLE_ASSET_KINDS,
@@ -1067,10 +1068,8 @@ function objectOf(value: unknown): Record<string, unknown> {
   }
 }
 
-/** 非空文本列：`null` 兜底成空串，避免一行脏数据把整个响应打成 500。 */
-function textOf(value: unknown): string {
-  return value === null || value === undefined ? '' : String(value)
-}
+/** 非空文本列：`null` 兜底成空串（口径见 `@zjarlin/scalar-kit` 的 `textOf`）。 */
+const textOf = textOfOf
 
 /**
  * 可空文本列：`null` / `undefined` 时给 `undefined`（调用方据此省略键）。
@@ -1080,9 +1079,7 @@ function textOf(value: unknown): string {
  * 可空列（`operatorId` / `digest`）缺值是**正常状态**（系统任务写入、旧迁移行）。
  * 合成一个助手会让「审计里 operator 变成空串」看起来像真的有一个空用户。
  */
-function optionalTextOf(value: unknown): string | undefined {
-  return value === null || value === undefined ? undefined : String(value)
-}
+const optionalTextOf = optionalTextOrUndefinedOf
 
 /**
  * 可空整数列（`content_bytes` 是 `INTEGER`）。

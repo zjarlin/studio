@@ -14,7 +14,8 @@
 | --- | --- |
 | `frontend/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景 |
 | `frontend/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
-| `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存 |
+| `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存；标识只读回显 |
+| `frontend/project-assets/asset-key.mjs` | 变量/函数标识派生：`assetCodeFromName`（名称 → 拼音，上限 80）+ `sharedAssetCodes`（画面之外共用一个撞名命名空间） |
 | `frontend/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
 | `frontend/project-assets/pageDataProvider.ts` `layoutWidgets.ts` | 页面控件取数仓库（经 `ScadaPageDataService` 取数）、布局图元的子请求 |
 | `shared/index.ts` | 服务契约与模型：`ScadaRuntimeService` / `ScadaPageDataService` / `ScadaAssetService` 三个抽象类 token，以及读数、历史、资产分页等类型 |
@@ -61,6 +62,7 @@
 | --- | --- | --- |
 | `@zjarlin/scada-editor` | `peerDependencies` | 运行态复用 `IndustrialLibrary`（`mode: 'run'`）与 `useDrawingRuntimeEvents` |
 | `@zjarlin/scada-host` | `peerDependencies` | 运行/发布端点、资产接口、身份、表单提交、词条（本包引用最多） |
+| `@zjarlin/ui-foundation` | `peerDependencies` | `value/identifier` 与 `value/name-identifier`：变量/函数标识的全仓唯一派生规则 |
 | `@zjarlin/scada-kernel` | `peerDependencies` | 读数、运行态仓库、数据绑定、脚本、场景校验 |
 | `@zjarlin/scada-widgets` | `peerDependencies` | 图元插件清单与页面控件图元 |
 | `@zjarlin/scada-symbols` | `peerDependencies` | 全局图元的合并入口（`mergeGlobalSymbols`） |
@@ -89,7 +91,7 @@
 ## 验收
 
 ```bash
-cd /Users/zjarlin/projects/water-treatment
+cd /path/to/<repo>
 node --test studio/packages/biz/scada-runtime/tests/component-events.test.mjs
 ```
 
@@ -98,11 +100,11 @@ node --test studio/packages/biz/scada-runtime/tests/component-events.test.mjs
 
 | 内容 | 命令 |
 | --- | --- |
-| 类型检查与全量前端测试 | `cd ui && npm run typecheck && npm test` |
-| 发布页与页面符号 | `cd ui && npm run verify:page-catalog`、`npm run test:page-symbol-assets:browser` |
-| 首页快照 | `cd ui && npm run verify:home-overview-symbol && npm run verify:home-overview-menu` |
-| 个人中心 | `cd ui && npm run test:profile-canvas:browser` |
-| 数据绑定 | `cd ui && npm run test:data-binding && npm run verify:data-binding` |
+| 类型检查与全量前端测试 | `cd ui && bun run typecheck && bun run test` |
+| 发布页与页面符号 | `cd ui && bun run verify:page-catalog`、`bun run test:page-symbol-assets:browser` |
+| 首页快照 | `cd ui && bun run verify:home-overview-symbol && bun run verify:home-overview-menu` |
+| 个人中心 | `cd ui && bun run test:profile-canvas:browser` |
+| 数据绑定 | `cd ui && bun run test:data-binding && bun run verify:data-binding` |
 
 ### 验收脚本要装 DI 容器
 

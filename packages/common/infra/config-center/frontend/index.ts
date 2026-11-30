@@ -81,6 +81,23 @@ export function withRuntimeDefaults(
 const BASE_NORMALIZERS: Record<string, ConfigurationNormalizer> = {
   themeColor: (value, fallback) =>
     normalizeThemeColor(value, typeof fallback === 'string' ? fallback : '#409eff'),
+  /**
+   * 标题：**空串等于「没配」**，回落到 `defaults.title`（= 构建期 `VITE_APP_TITLE`，
+   * 也就是仓库根 `.env` 的 `APP_TITLE`）。
+   *
+   * 为什么不能像别的字符串键那样「类型对就收」：`infra_config` 里的种子行是
+   * 「发版后还会改」的运营内容，而**应用身份不许写进源码/种子**（仓库会被整体
+   * 复制改名成另一个项目）。所以种子行刻意留空，回落链必须让空串继续往下走：
+   *
+   *   `infra_config.title`（空） → 构建期 `VITE_APP_TITLE` → `APP_TITLE`
+   *
+   * 不加这条归一化器，空串会**盖掉**构建期标题，复制出来的项目就只剩一个空白标题，
+   * 而页面本身照常渲染 —— 这种「全绿但没名字」最难发现。历史上种子行的备注
+   * 写的就是「留空则回落到构建期 VITE_APP_TITLE」，但代码没实现，这一条把
+   * 注释与行为对齐（备注不是契约，能执行的只有这里）。
+   */
+  title: (value, fallback) =>
+    typeof value === 'string' && value.trim() ? value : fallback,
   devtools: (value, fallback) => normalizeDevToolsConfiguration(value, fallback),
   login: (value, fallback) => normalizeLoginConfiguration(value, fallback)
 }

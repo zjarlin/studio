@@ -95,8 +95,8 @@ ApplicationHome (/home, scada:page:home_overview:view)
 
 ```bash
 cd ui
-npm run verify:home-overview-symbol
-npm run verify:home-overview-menu
+bun run verify:home-overview-symbol
+bun run verify:home-overview-menu
 ```
 
 `verify-home-overview-menu` 的验收范围包括：菜单同步只有一个 `ApplicationHome`，路径为 `/home`，

@@ -60,7 +60,7 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 ## 验证
 
 ```bash
-cd ui && npm run typecheck
+cd ui && bun run typecheck
 ```
 
-本包没有 `test` 脚本，验证随宿主：`cd ui && npm run typecheck` 本地可跑；生产打包在 182 TeamCity 执行，产物与页面目录由 `pageCatalog()` 采集。
+本包没有 `test` 脚本，验证随宿主：`cd ui && bun run typecheck` 本地可跑；生产打包在 182 TeamCity 执行，产物与页面目录由 `pageCatalog()` 采集。

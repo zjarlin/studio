@@ -1,0 +1,38 @@
+{
+  "name": "@zjarlin/ts-grm-planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ts-grm 的增量迁移规划器：读取真实数据库与 ts-grm 模型，产出 Flyway 命名的增量 SQL。只规划、不记账、不执行 —— 执行仍归 @zjarlin/system-database。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./backend/planner": "./backend/planner.ts",
+    "./backend/model": "./backend/schema/model.ts",
+    "./backend/adapter": "./backend/schema/adapter.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ts-grm/core": "0.0.13",
+    "@ts-grm/sql": "0.0.13",
+    "ts-grm-patches": "0.2.2"
+  },
+  "peerDependencies": {
+    "pg": "^8.23.1"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@types/pg": "8.16.0",
+    "pg": "8.23.1",
+    "typescript": "6.0.3"
+  }
+}
