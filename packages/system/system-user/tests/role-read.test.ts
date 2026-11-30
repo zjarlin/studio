@@ -182,6 +182,25 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     expect(admin.menuIds).toEqual(admin.menus.map((menu) => menu.id))
   })
 
+  test('字典里查不到的状态：整个 status_dictText 键缺失（不是空串）', async () => {
+    const { db, read } = await harness()
+    // 真库 `system_role` 现在就有一行 `status = 9`（`2126422859136585728`），
+    // JVM 的 `/system/role/page` 对它**整个键不出现**（实测两次：role 与 dept 同一口径，
+    // 依据是 Kotlin 侧那个可空属性的 `set(null)` + Jackson `NON_NULL`）。
+    // 夹具里 155 是 `status=1`，所以这里插一行 `status=9` 来覆盖缺席那一支。
+    await query(
+      db,
+      `INSERT INTO system_role (create_time, id, code, sort, name, tenant_id, status, type)
+       VALUES ('2026-11-22 10:00:00', 424242, 'probe_status9', 7, '未译状态', 1, 9, 2)`,
+    )
+    const rows = await read.findSimpleList()
+    const probe = rows.find((row) => row.id === '424242') as RoleView
+    expect(probe.status).toBe(9)
+    expect('status_dictText' in probe).toBe(false)
+    // 同一批里 `155`（`status=1`）仍然带着文案 —— 缺席是**逐行**判的，不是整批关掉。
+    expect((rows.find((row) => row.id === '155') as RoleView).status_dictText).toBe('开启')
+  })
+
   test('字典文案改了，响应跟着变（不是写死 {0: 关闭, 1: 开启}）', async () => {
     const { db, read } = await harness()
     await query(db, "UPDATE system_dict_data SET label = '已启用' WHERE dict_type = 'common_status' AND value = '1'")

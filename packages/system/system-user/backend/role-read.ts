@@ -261,7 +261,26 @@ export interface RoleView {
   readonly type?: number
   readonly menus: readonly RoleMenuView[]
   readonly menuIds: readonly string[]
-  readonly status_dictText: string
+  /**
+   * 字典翻译。**字典查不到时整个键缺席**（不是 `""`）。
+   *
+   * 这一条与部门/岗位/用户读侧同一口径，实测两次（JVM `:48095`，`tenant-id: 2002`）：
+   *
+   * | 端点 | `status` | `status_dictText` |
+   * | --- | --- | --- |
+   * | `/system/role/page`（库里 `status=9` 那一行） | `9` | **键不存在** |
+   * | `/system/dept/page`（探针插 `status=9` / `7` 两行） | `9` / `7` | **键不存在** |
+   *
+   * 依据是 Kotlin 侧 `DictionaryTranslationEngine` 的写法：它往 DTO 上 `set` 的那个
+   * 属性是**可空**的，字典里没有对应项时 `set(null)` 之后 Jackson 的
+   * `NON_NULL` 策略把整个键省掉。写成 `?? ''` 会让前端拿到一个「有键、值是空串」的
+   * 行 —— `status_dictText === undefined` 与 `=== ''` 在那边的分支不同（前者会退回
+   * 显示原始 `status`，后者显示空白）。
+   *
+   * 而**写侧**（`modifiedEntity`）的那一份是 `?? ''`，两处刻意不同
+   * （见 `role-write.ts` 与 `dept-write-view.ts` 的对照表）—— 不要把这一条搬过去。
+   */
+  readonly status_dictText?: string
 }
 
 /** `/system/role/page` 的响应：`total` 是字符串（Kotlin `PageResult.total: Long`）。 */
@@ -689,7 +708,9 @@ function roleViewOf(
     ...optional('type', optionalInt(row.type)),
     menus,
     menuIds: menus.map((menu) => menu.id),
-    status_dictText: labels.get(String(status)) ?? '',
+    // 查不到就**整键缺席**（`optional` 在值 `undefined` 时不写这个键），理由见
+    // `RoleView.status_dictText`。写成 `?? ''` 会让 `status=9` 那行多出一个空串键。
+    ...optional('status_dictText', labels.get(String(status))),
   }
 }
 
