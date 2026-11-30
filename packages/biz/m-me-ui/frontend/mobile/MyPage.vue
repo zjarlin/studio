@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { resolveComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import MobileLogoutButton from '@ui-kit/features/account/mobile/MobileLogoutButton.vue'
 import { myPageMessages } from './messages'
 
 const { t } = useI18n({ useScope: 'local', messages: myPageMessages })
 const VanIcon = resolveComponent('van-icon')
 const VanNavBar = resolveComponent('van-nav-bar')
+const router = useRouter()
+
+/** 跳转移动端编辑资料页（v-meta 声明在 views/mobile/edit/index.vue）。 */
+function goEdit() {
+    void router.push('/m/edit')
+}
 
 const shortcuts = [
     { icon: 'todo-list-o', label: 'taskProcessing' },
@@ -40,7 +47,8 @@ const menuItems = [
                     <p>{{ t('department') }}：{{ t('placeholder') }}</p>
                     <p>{{ t('contact') }}：{{ t('placeholder') }}</p>
                 </div>
-                <div class="my-page__edit">
+                <!-- 「编辑资料」跳转移动端编辑页（m-me-ui/frontend/views/mobile/edit）。 -->
+                <div class="my-page__edit" role="button" tabindex="0" @click="goEdit" @keydown.enter="goEdit">
                     <span>{{ t('editProfile') }}</span>
                     <component :is="VanIcon" name="arrow" aria-hidden="true" />
                 </div>

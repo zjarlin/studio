@@ -3,6 +3,8 @@
     v-meta="{
       name: '我的',
       path: '/m/me',
+      parentName: '移动端',
+      parent: '/m',
       hidden: true,
       mobileScreen: true,
       mobileFooter: true
