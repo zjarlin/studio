@@ -14,7 +14,7 @@
  * | `devices`（`@OneToMany mappedBy="product"`） | 视图 `iot_device_product_link` 反查 |
  * | `allProtocols`（`@Formula`） | merge([默认协议], 边协议, …)，按 id 去重保首次 |
  * | `allThingModels`（`@Formula`） | merge(产品物模型, 设备物模型)，键 `(type, identifier)`，设备覆盖产品 |
- * | `deviceCount`（`@Formula`） | `devices.size`（**不过滤 `deleted`**） |
+ * | `deviceCount`（`@Formula`） | `devices.size`（`deleted <> 1` + 租户，见 `deviceAssociationFilters`） |
  * | `config` / `displayConfig`（`@Serialized`） | 显式归一（见 `asset-model.ts` 的类型注释） |
  *
  * ## 三处不能「顺手优化」的地方
@@ -22,9 +22,11 @@
  * 1. **产品的 `allProtocols` 只在默认协议能查出时才出现**：实测 31 行里 26 行没有这个
  *    键，而那 26 行里有 23 行 `protocols[]` 非空。写成「merge 结果非空就出」会让
  *    `r367B` 从 15 键变 16 键。设备的 `allProtocols` / `allThingModels` 相反：**恒出**。
- * 2. **`devices[]` 与 `deviceCount` 不过滤 `deleted`**：JVM 的 `@Formula devices` 就是
- *    `product.devices` 这一条 `@OneToMany`，不带删除过滤。实测「产品1」`deviceCount: 3`，
- *    其中 `999000000777` 是 `deleted = 1`。
+ * 2. **`devices[]` 与 `deviceCount` 的口径是 `deleted <> 1` + 租户**（不是「不过滤」）。
+ *    早先这一条写反了：`999000000777` 那一行的 `deleted` 在更早的探针里被从 `1` 改回
+ *    `0`，于是「产品1 的 3 台设备里含一台已删除」这个结论其实是假象。182 上逐值重测
+ *    （`deleted` 取 `0/1/2/3/9`、租户取 `2002/2003/NULL`）的结论见
+ *    `deviceAssociationFilters` 的表格与台账 R3.61。
  * 3. **`productId` 只从视图读**：`iot_device.product_id` 这一列在 PG 上全是 NULL
  *    （实体里也删了它，见 `entities.ts` 的文件头第 2 条）。
  *
@@ -108,6 +110,20 @@ const AREA = 'IotAreaView'
 
 const ID_ASC: readonly QueryOrder[] = [{ property: 'id', direction: 'asc' }]
 const ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
+
+/**
+ * 逻辑删除的统一判据：`deleted <> 1`。
+ *
+ * **不是 `deleted = 0`。** 这条在 182 上逐值实测过（产品 / 设备 / 关联对象四类都试了
+ * `deleted` 取 `0/1/2/3/9`）：只有 `1` 算删，`2` / `3` / `9` 与 `0` 一样可见。
+ * 对应的实体声明是 Jimmer 的 `@LogicalDeleted("1")`，两个常量是同一条语义的两种写法。
+ *
+ * 之所以不能写 `equals(0)`：本库真实数据里存在 `deleted = 2` / `3` 的行（早前若干轮
+ * 探针留下的），它们并非「已删除」—— 按 `= 0` 统计会让 `/iot/device/page` 的 `total`
+ * 从 106 掉到 101，`/iot/home/statusCount` 的 `total` 也会少 5。第一轮对拍就是从这里
+ * 抓出来的（见台账 R3.61）。
+ */
+const NOT_DELETED: FieldFilter = { kind: 'notEquals', property: 'deleted', value: 1 }
 
 /** `CrudController` 的「不分页」取值集合（Kotlin `pageSize in (-1, 0, Int.MAX_VALUE)`）。 */
 const NO_LIMIT = new Set([-1, 0, 2147483647])
@@ -378,13 +394,13 @@ export class GrmAssetReadService {
       productFilters(conditions, tenantId),
       pageNo,
       pageSize,
-      (rows) => decorateProducts(this.db, rows),
+      (rows) => decorateProducts(this.db, rows, tenantId),
     )
   }
 
   async productGet(id: string, tenantId: number | null = null): Promise<ProductView | null> {
     const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters({ id: [id] }, tenantId))
-    return (await decorateProducts(this.db, rows))[0] ?? null
+    return (await decorateProducts(this.db, rows, tenantId))[0] ?? null
   }
 
   /**
@@ -400,7 +416,7 @@ export class GrmAssetReadService {
     tenantId: number | null = null,
   ): Promise<readonly ProductView[]> {
     const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters(conditions, tenantId))
-    return await decorateProducts(this.db, rows)
+    return await decorateProducts(this.db, rows, tenantId)
   }
 
   async productListByCondition(
@@ -413,7 +429,7 @@ export class GrmAssetReadService {
       productFilters({}, tenantId).concat(entityFilters(body, PRODUCT_ENTITY_SPEC)),
       ID_DESC,
     )
-    return await decorateProducts(this.db, rows)
+    return await decorateProducts(this.db, rows, tenantId)
   }
 
   // ---------------------------------------------------------------- 设备
@@ -430,13 +446,13 @@ export class GrmAssetReadService {
       await this.deviceFilters(conditions, tenantId),
       pageNo,
       pageSize,
-      (rows) => decorateDevices(this.db, rows),
+      (rows) => decorateDevices(this.db, rows, tenantId),
     )
   }
 
   async deviceGet(id: string, tenantId: number | null = null): Promise<DeviceView | null> {
     const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters({ id: [id] }, tenantId))
-    return (await decorateDevices(this.db, rows))[0] ?? null
+    return (await decorateDevices(this.db, rows, tenantId))[0] ?? null
   }
 
   async deviceSimpleList(
@@ -444,7 +460,7 @@ export class GrmAssetReadService {
     tenantId: number | null = null,
   ): Promise<readonly DeviceView[]> {
     const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters(conditions, tenantId))
-    return await decorateDevices(this.db, rows)
+    return await decorateDevices(this.db, rows, tenantId)
   }
 
   async deviceListByCondition(
@@ -457,7 +473,7 @@ export class GrmAssetReadService {
       (await this.deviceFilters({}, tenantId)).concat(entityFilters(body, DEVICE_ENTITY_SPEC)),
       ID_DESC,
     )
-    return await decorateDevices(this.db, rows)
+    return await decorateDevices(this.db, rows, tenantId)
   }
 
   // ---------------------------------------------------------------- 分类
@@ -518,7 +534,7 @@ export class GrmAssetReadService {
     const filters: FieldFilter[] = []
     if (query.namespace !== undefined) filters.push({ kind: 'equals', property: 'namespace', value: query.namespace })
     if (scoped) {
-      filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+      filters.push(NOT_DELETED)
       if (query.tenantId !== null && query.tenantId !== undefined) {
         filters.push({ kind: 'equals', property: 'tenantId', value: String(query.tenantId) })
       }
@@ -666,7 +682,7 @@ export class GrmAssetReadService {
       const ids = await this.linkedIds(DEVICE_PRODUCT_LINK, 'deviceId', 'productId', [productId])
       filters.push({ kind: 'oneOf', property: 'id', value: ids })
     }
-    filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+    filters.push(NOT_DELETED)
     if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: String(tenantId) })
     return filters
   }
@@ -720,17 +736,23 @@ export class GrmAssetReadService {
  * 键序照 182 实测的 31 键最全样例（台账 R3.59 §4.1）。`allProtocols` 的判据是
  * 「默认协议存在」而不是「merge 后非空」—— 见文件头第 1 条。
  */
-async function decorateProducts(db: Db, rows: readonly ProductRow[]): Promise<readonly ProductView[]> {
+async function decorateProducts(
+  db: Db,
+  rows: readonly ProductRow[],
+  tenantId: number | null = null,
+): Promise<readonly ProductView[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => String(row.id))
   const categoryIds = distinctText(rows.map((row) => row.categoryId))
   const protocolIds = distinctText(rows.map((row) => row.protocolId))
   const [categories, defaultProtocols, thingModels, devices, protocols, thingModelLinks, protocolLinks] = await Promise.all([
+    // 分类表没有 `deleted` / `tenant_id` 列，只能按 id 取。
     loadByIds<CategoryRow>(db, PRODUCT_CATEGORY, PRODUCT_CATEGORY_PROPERTIES, categoryIds),
-    loadByIds<Row>(db, PROTOCOL, PROTOCOL_PROPERTIES, protocolIds),
-    loadByLinks(db, PRODUCT_THING_MODEL_LINK, 'productId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES),
-    loadDevicesOfProducts(db, ids),
-    loadByLinks(db, PRODUCT_PROTOCOL_LINK, 'productId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES),
+    // 协议 / 物模型有 `deleted` 列但没有 `tenant_id`：只补 `deleted <> 1`。
+    loadByIds<Row>(db, PROTOCOL, PROTOCOL_PROPERTIES, protocolIds, [NOT_DELETED]),
+    loadByLinks(db, PRODUCT_THING_MODEL_LINK, 'productId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES, [NOT_DELETED]),
+    loadDevicesOfProducts(db, ids, tenantId),
+    loadByLinks(db, PRODUCT_PROTOCOL_LINK, 'productId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES, [NOT_DELETED]),
     linkIdsOf(db, PRODUCT_THING_MODEL_LINK, 'productId', 'thingModelId', ids),
     linkIdsOf(db, PRODUCT_PROTOCOL_LINK, 'productId', 'protocolId', ids),
   ])
@@ -804,16 +826,21 @@ async function decorateProducts(db: Db, rows: readonly ProductRow[]): Promise<re
  *    `devices` / `allProtocols` / `category`）；
  * 4. **`latitude` / `longitude` 是数字**（PG `numeric` 交回字符串，要 `Number()`）。
  */
-async function decorateDevices(db: Db, rows: readonly DeviceRow[]): Promise<readonly DeviceView[]> {
+async function decorateDevices(
+  db: Db,
+  rows: readonly DeviceRow[],
+  tenantId: number | null = null,
+): Promise<readonly DeviceView[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => String(row.id))
   const areaIds = distinctText(rows.map((row) => row.areaId))
   const [mappings, areas, productLinks, things, protocols, thingModelLinks, protocolLinks] = await Promise.all([
     db.selects<Row>(MAPPING, ['deviceId', 'categoryId']).whereIn('deviceId', ids),
+    // `system_area` 没有 `deleted` 列（表上只有 updater/creator），只按 id 取。
     loadByIds<Row>(db, AREA, AREA_PROPERTIES, areaIds),
     db.selects<Row>(DEVICE_PRODUCT_LINK, ['deviceId', 'productId']).whereIn('deviceId', ids),
-    loadByLinks(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES),
-    loadByLinks(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES),
+    loadByLinks(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids, THING_MODEL, THING_MODEL_PROPERTIES, [NOT_DELETED]),
+    loadByLinks(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids, PROTOCOL, PROTOCOL_PROPERTIES, [NOT_DELETED]),
     linkIdsOf(db, DEVICE_THING_MODEL_LINK, 'deviceId', 'thingModelId', ids),
     linkIdsOf(db, DEVICE_PROTOCOL_LINK, 'deviceId', 'protocolId', ids),
   ])
@@ -837,7 +864,10 @@ async function decorateDevices(db: Db, rows: readonly DeviceRow[]): Promise<read
     PRODUCT,
     PRODUCT_PROPERTIES,
     distinctText(productLinks.map((link) => link.productId)),
+    [NOT_DELETED],
   )
+  // 嵌套的 `product` 对象是「产品的去关联版」：`devices` / `deviceCount` 不出，
+  // 所以这里传 `null` 不会丢信息，也省掉一圈与当前设备无关的设备查询。
   const products = await decorateProducts(db, productRows)
   const productById = new Map(products.map((view) => [view.id, view]))
 
@@ -1288,11 +1318,32 @@ async function loadByIds<RowT>(
   model: string,
   properties: readonly string[],
   ids: readonly string[],
+  extra: readonly FieldFilter[] = [],
 ): Promise<readonly RowT[]> {
   if (ids.length === 0) return []
   return db.queries<RowT>(model, properties).list({
-    filters: [{ kind: 'oneOf', property: 'id', value: ids }],
+    filters: [{ kind: 'oneOf', property: 'id', value: ids }, ...extra],
   })
+}
+
+/**
+ * 「作为关联对象被读出来」的设备行的判据：`deleted <> 1` + 租户。
+ *
+ * 产品 `page` 的 `devices[]` / `deviceCount` 走这条。**它不是「不过滤」** ——
+ * 文件头第 2 条早先写的是「JVM 的 `@Formula` 不带删除过滤」，182 上逐值实测推翻了
+ * 那个结论（见台账 R3.61 §2）：
+ *
+ * | 设备的 `deleted` | 产品 `deviceCount` |
+ * | --- | --- |
+ * | `0` / `2` / `3` / `9` | 计入 |
+ * | `1` | **不计入** |
+ * | `tenant_id` 与请求租户不同 / 为 `NULL` | **不计入** |
+ *
+ * 租户这一条最容易漏：`r368S7P` 名下 5 台设备 `tenant_id` 全是 `NULL`，JVM 说
+ * `deviceCount: 0`，而对拍工具第一轮就是从这里分出叉的。
+ */
+function deviceAssociationFilters(tenantId: number | null): readonly FieldFilter[] {
+  return tenantId === null ? [NOT_DELETED] : [NOT_DELETED, { kind: 'equals', property: 'tenantId', value: String(tenantId) }]
 }
 
 /**
@@ -1309,11 +1360,18 @@ async function loadByLinks(
   sources: readonly string[],
   targetModel: string,
   targetProperties: readonly string[],
+  targetFilters: readonly FieldFilter[] = [],
 ): Promise<readonly Row[]> {
   if (sources.length === 0) return []
   const links = await db.selects<Row>(linkModel, [sourceProperty, targetProperty])
     .whereIn(sourceProperty, sources)
-  return loadByIds<Row>(db, targetModel, targetProperties, distinctText(links.map((link) => link[targetProperty])))
+  return loadByIds<Row>(
+    db,
+    targetModel,
+    targetProperties,
+    distinctText(links.map((link) => link[targetProperty])),
+    targetFilters,
+  )
 }
 
 /** 关联表：源 id → 目标 id 列表（顺序按关联表返回序）。 */
@@ -1347,6 +1405,7 @@ async function linkIdsOf(
 async function loadDevicesOfProducts(
   db: Db,
   productIds: readonly string[],
+  tenantId: number | null = null,
 ): Promise<ReadonlyMap<string, readonly DeviceBriefView[]>> {
   const result = new Map<string, DeviceBriefView[]>()
   if (productIds.length === 0) return result
@@ -1357,6 +1416,7 @@ async function loadDevicesOfProducts(
     DEVICE,
     DEVICE_PROPERTIES,
     distinctText(links.map((link) => link.deviceId)),
+    deviceAssociationFilters(tenantId),
   )
   const briefById = new Map(devices.map((row) => [String(row.id), deviceBriefViewOf(row)]))
   for (const link of links) {
@@ -1413,7 +1473,7 @@ function deviceBriefViewOf(row: DeviceRow): DeviceBriefView {
  */
 function productFilters(conditions: AssetConditions, tenantId: number | null): readonly FieldFilter[] {
   const filters: FieldFilter[] = [...parameterFilters(conditions, PRODUCT_QUERY_FIELDS)]
-  filters.push({ kind: 'equals', property: 'deleted', value: 0 })
+  filters.push(NOT_DELETED)
   if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: String(tenantId) })
   return filters
 }

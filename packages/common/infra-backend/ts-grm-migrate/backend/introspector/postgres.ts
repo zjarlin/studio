@@ -129,12 +129,41 @@ export class PostgresIntrospector implements Introspector {
       // 等价，但会把「范围由调用方声明」变成「范围由本次读到的表拍平」——
       // 两者的差别在「读表名」与「读列」之间有并发建表时可见。
       const narrowed = hasExclusions(options.excludeTables);
+      const scopedRows = (await query.query(TABLES_SQL, params)).rows;
       const tableRows = narrowed
-        ? (await query.query(TABLES_SQL, params)).rows.filter(
-            (row) => !excluded(asString(row['name'])),
-          )
-        : (await query.query(TABLES_SQL, params)).rows;
+        ? scopedRows.filter((row) => !excluded(asString(row['name'])))
+        : scopedRows;
       const keptNames = narrowed ? tableRows.map((row) => asString(row['name'])) : [];
+      /**
+       * 被 `excludeTables` **显式点名**排除的表名。
+       *
+       * ⚠️ 这与「不在 `keptNames` 里」**不是**同一个集合，而本包第一版把它们当成
+       * 同一个，于是真库上立刻炸（`--exclude iot_device` 报
+       * `iot_collection_state -> iot_driver_binding` 跨边界）。原因是本仓有两层范围：
+       *
+       * | 层 | 谁声明的 | 表数（真库） | 语义 |
+       * | --- | --- | --- | --- |
+       * | `tables` / `prefixes`（构造器） | 装配层 | 61 | 「模型管这些」 |
+       * | `excludeTables`（调用参数） | 本次调用 | 61 里减去点名的 | 「这批连模型管的也不管」 |
+       *
+       * 61 张之外还有 92 张归**历史迁移链**，它们从头到尾没进过 `keptNames`。
+       * 若把「不在 keptNames 里」当边界，那 92 张身上的外键全部算越界 ——
+       * 实测真库有 6 条这样的边，于是**任何一次带 `--exclude` 的规划都必然抛错**，
+       * 包括这次只是想排除一张表。跨边界闸于是从「保护」退化成「功能不可用」。
+       *
+       * 只有「本来在范围内、被这次调用点名剔除」才是真正需要闸的边界：那是调用方
+       * 明确表达的「别管它」，而模型仍可能要求改它。
+       */
+      const excludedNames = narrowed
+        ? scopedRows
+            .map((row) => asString(row['name']))
+            .filter((name) => excluded(name))
+        : [];
+      // 命中的表逐张报出去：调用方要能把它们并进 `ignored`，否则「配了排除项但
+      // 一条都没命中」与「命中了一批」在输出上完全一样（见 `onExcludedTable` 注释）。
+      if (options.onExcludedTable != null) {
+        for (const name of excludedNames) options.onExcludedTable(name)
+      }
       // ⚠️ 空数组在 `SCOPE_PREDICATE` 里的语义是「**该维度不限**」，不是「一张都不要」。
       // 于是「排除项把所有表都排掉了」会退化成「读全部表」—— 方向正好相反。
       // 这个形状只在调用方把 `excludeTables` 写成 `['*']` 一类时出现，但它一旦出现，
@@ -158,20 +187,24 @@ export class PostgresIntrospector implements Introspector {
       //
       // 第二行是本包第一版漏掉的：只报了 M→E，于是「别人指着你」这条边完全不可见。
       // 补查**不拉宽** `CONSTRAINTS_SQL` 的谓词（那会把被排除表的全部约束读进进程，
-      // 与本文件一直坚持的「范围外的表连列都不该读」相悖），只单独取它需要的三列。
-      if (narrowed && options.onExcludedReference != null) {
-        const keptSet = new Set(keptNames);
+      // 与本文件一直坚持的「范围外的表连列都不该读」相悖），只单独取它需要的两列。
+      //
+      // 两张名单都必须是**显式排除的那批**，不是「不在 keptNames 里的一切」——
+      // 后者的真库后果见 `excludedNames` 的注释。
+      if (excludedNames.length > 0 && options.onExcludedReference != null) {
+        const excludedSet = new Set(excludedNames);
+        // 正向：持有方在范围内（`constraints.rows` 只含 keptNames 的持有方），
+        // 被指向方**被显式排除**。
         for (const row of constraints.rows) {
           const referenced = row['referenced_table'];
-          if (referenced != null && !keptSet.has(asString(referenced))) {
+          if (referenced != null && excludedSet.has(asString(referenced))) {
             options.onExcludedReference(asString(row['table_name']), asString(referenced));
           }
         }
-        // 反向：持有方在范围外、指向的表在范围内。
-        // 谓词写成「被指向方 ∈ keptNames 且 持有方 ∉ keptNames」，于是**不需要**
-        // 把 glob 翻成 SQL（`excludeTables` 支持 RegExp，翻不过去）—— 判定用的是
-        // 已经算好的精确名单，glob 只在选 `keptNames` 时用了一次。
-        const inbound = await query.query(INBOUND_REFERENCES_SQL, [schemaName, keptNames]);
+        // 反向：持有方**被显式排除**、指向的表在范围内。
+        // 谓词用两份精确名单（`$2` = 被排除、`$3` = 保留），于是**不需要**把 glob
+        // 翻成 SQL（`excludeTables` 支持 RegExp，翻不过去）—— glob 只在挑名单时用了一次。
+        const inbound = await query.query(INBOUND_REFERENCES_SQL, [schemaName, excludedNames, keptNames]);
         for (const row of inbound.rows) {
           options.onExcludedReference(asString(row['table_name']), asString(row['referenced_table']));
         }
@@ -341,8 +374,8 @@ join pg_namespace fn on fn.oid = fc.relnamespace
 where n.nspname = $1
   and fn.nspname = $1
   and con.contype = 'f'
-  and c.relname <> all($2::text[])
-  and fc.relname = any($2::text[])
+  and c.relname = any($2::text[])
+  and fc.relname = any($3::text[])
 order by c.relname
 `;
 

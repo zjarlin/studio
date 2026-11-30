@@ -69,6 +69,21 @@ export interface IntrospectionOptions {
    * 本次变更里就拦。
    */
   readonly onExcludedReference?: (table: string, referencedTable: string) => void;
+  /**
+   * 被 `excludeTables` **实际命中**的表名。
+   *
+   * ## 为什么需要它（而不是让调用方自己算）
+   *
+   * 只有 introspector 知道「范围内一共有哪些表」，所以只有它能回答「这条 glob 命中了谁」。
+   * 没有这个回调时，`--exclude 'legacy_*'` 拼错成 `'legacy\*'` 或 `'legacy'` 都是**静默空操作**：
+   * 规划结果与不配排除项一模一样，而人看着命令行以为自己排除了。
+   *
+   * 本仓反复记的「检查器静默失效」就是这个形状 —— 判据要么报数，要么报零，
+   * 不能「跑了但什么都没说」。规划器把这个集合并进 `ignored`，于是
+   * 「配了排除项、一条都没命中」在输出里表现为 `ignored` 里没有那批表，
+   * 而「命中了 8 张」会逐张列出来，人一眼能对。
+   */
+  readonly onExcludedTable?: (table: string) => void;
 }
 
 export interface Introspector {

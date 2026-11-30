@@ -18,6 +18,12 @@ __pycache__/
 # 一次性排障探针（`.spike/` 是现写现跑的落脚点，不进版本库）
 .spike/
 
+# 现写现跑的一次性脚本：`*.tmp.ts` / `*.tmp.mjs` 是排障时随手落的文件名。
+# 与宿主仓 `.gitignore` 同一口径（那边也有这两行）—— 子模块有**自己的** `.gitignore`，
+# 宿主的规则不会穿进来，所以这里必须各写一份，否则 `dbg3.tmp.ts` 这类会被 `git add -A` 卷进去。
+*.tmp.ts
+*.tmp.mjs
+
 # bun 的锁文件：**刻意不写忽略规则**。
 #
 #   - 宿主仓库（water-treatment）里 studio 是子模块，依赖由**根的** `bun.lock` 解析；

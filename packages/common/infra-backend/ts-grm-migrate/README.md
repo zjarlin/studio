@@ -9,6 +9,7 @@ cd backend-ts
 bun run db:plan                              # 报差异，不落盘
 bun run db:plan --write --why "为什么"        # 写一份迁移文件
 bun run db:plan --prune old_table             # 删一张模型外的表（默认一张都不删）
+bun run db:plan --exclude 'legacy_*'           # 这批表迁移一律不管（glob / 全名，可重复）
 ```
 
 使用与维护指南见 [AGENTS.md](AGENTS.md)。
@@ -31,12 +32,51 @@ bun run db:plan --prune old_table             # 删一张模型外的表（默�
 数据库 ──introspect──▶ 现状 Schema ─┘
 ```
 
-## 与上游的八处语义差异
+## 两个「纯数据」入口
+
+除了「读库比模型」，本包还提供两个不连库、不需要模型的入口：
+
+| 入口 | 输入 | 用途 |
+| --- | --- | --- |
+| `genDDL(tables)` | 表元数据（列名 + **DDL 里的类型原文** + 索引/唯一约束） | 手写迁移的起点、跨 ORM 搬迁、与手写 `model()` 的逐字对拍 |
+| `descriptorsToSchema(...)` | 本仓实体层的描述符（6 个类型词） | 补 ts-grm 建不出模型的复合主键表（7 张） |
+
+```ts
+import { genDDL } from '@zjarlin/ts-grm-migrate/backend'
+
+const statements = genDDL([{
+  name: 'parity_book',
+  columns: [
+    { name: 'id', type: 'bigint', primary: true },
+    { name: 'name', type: 'text' },
+    { name: 'price', type: 'numeric(10, 2)' },
+    { name: 'on_sale', type: 'boolean', nullable: true },
+  ],
+}])
+```
+
+类型**原样透传**，不做翻译：判据是「与手写 `model()` 的 DDL 逐字相同」，而
+`PostgresDriver.typeName()` 的输出就是原始类型串。再在中立类型上做一层映射等于
+造第二张类型表，两张表迟早不一致 —— 症状是「元数据出的 DDL 与模型出的 DDL 差一个类型」。
+
+## 与上游的语义差异
 
 见 [AGENTS.md 的对照表](AGENTS.md#与上游-ts-grm-migrate-的差异fork-的全部理由)。
-摘要：受管范围、受管约束种类、破坏性三态、结构性表、描述符补目标态、
-类型可表达性分级、列默认值不默认管理、**模型外的表默认不删**。每一处都对应
-真库实测踩到的缺陷。
+八处偏离（受管范围、受管约束种类、破坏性三态、结构性表、描述符补目标态、
+类型可表达性分级、列默认值不默认管理、**模型外的表默认不删**），
+加一处**移植**（`excludeTables` 黑名单，见同节的「移植并改了两处形态」）。
+每一处都对应真库实测踩到的缺陷。
+
+## `--exclude` 与 `--prune` 是相反的两件事
+
+| 开关 | 意图 | 结果 |
+| --- | --- | --- |
+| `--exclude 'legacy_*'` | 「这次迁移别碰它」 | 不建、不比、不删，且**连列都不读** |
+| `--prune legacy_old` | 「这次就要删它」 | 产出一条 `drop table` |
+
+同一个表名同时出现在两边直接报错（那不是「取谁赢」的问题，是配置漏删了一行）。
+命中的表会逐张打出来 —— **拼错的 glob 因此有症状**（「⚠️ 一张表都没命中」），
+而不是与「没配」完全一样。
 
 ## 模型外的表默认不删
 

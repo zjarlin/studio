@@ -105,9 +105,11 @@ describe.skipIf(!available)('excludeTables 落到真 SQL 上（pg-tst-252）', (
   })
 
   test('两个方向的外键边都报，且参数顺序是 `(持有方, 被指向方)`', async () => {
+    // 三张表都进构造器范围（= 模型管这三张），再点名排除两张 —— 这才是真实用法：
+    // `excludeTables` 只在**范围内**起作用。范围外的表本来就不读，再排除一次是空操作。
     const introspector = new PostgresIntrospector({
       query: pool,
-      tables: ['ex_probe'],
+      tables: ['ex_probe', 'ex_probe_child', 'ex_probe_unmanaged'],
     })
     const edges: string[] = []
     await introspector.introspect({
@@ -125,7 +127,7 @@ describe.skipIf(!available)('excludeTables 落到真 SQL 上（pg-tst-252）', (
     try {
       const introspector = new PostgresIntrospector({
         query: pool,
-        tables: ['ex_probe'],
+        tables: ['ex_probe', 'ex_probe_child', 'ex_probe_unmanaged'],
       })
       const edges: string[] = []
       await introspector.introspect({
@@ -136,6 +138,64 @@ describe.skipIf(!available)('excludeTables 落到真 SQL 上（pg-tst-252）', (
     } finally {
       await pool.query('alter table ex_probe drop column child_id')
     }
+  })
+
+  test('范围外的表**不**算边界：它们没被点名排除，只是模型不管（真库误报的回归哨）', async () => {
+    // 形状取自真库：`iot_collection_state`（92 张历史迁移链表之一）的外键指着
+    // `iot_driver_binding`（模型管）。本包第一版把「不在 keptNames 里」当边界，
+    // 于是这条边被判成越界，**任何一次带 `--exclude` 的规划都直接抛错**
+    // （实测：`--exclude iot_device` 报 `iot_collection_state -> iot_driver_binding`）。
+    //
+    // 这里用 ex_probe_child 扮演「范围外」：构造器只声明 ex_probe，
+    // 排除项只点名 ex_probe_unmanaged —— ex_probe_child 从未被点名，不该产生边。
+    const introspector = new PostgresIntrospector({
+      query: pool,
+      tables: ['ex_probe', 'ex_probe_unmanaged'],
+    })
+    const edges: string[] = []
+    await introspector.introspect({
+      excludeTables: ['ex_probe_unmanaged'],
+      onExcludedReference: (table, referencedTable) => edges.push(`${table} -> ${referencedTable}`),
+    })
+    // ex_probe_child → ex_probe 这条边存在，但它不是「被点名排除的表」的边。
+    expect(edges.some((edge) => edge.startsWith('ex_probe_child'))).toBe(false)
+  })
+
+  test('排除项点名了范围外的表 → 空操作（不是报错，也不是「补读进来」）', async () => {
+    const introspector = new PostgresIntrospector({
+      query: pool,
+      tables: ['ex_probe'],
+    })
+    const edges: string[] = []
+    const schema = await introspector.introspect({
+      excludeTables: ['ex_probe_child'],
+      onExcludedReference: (table, referencedTable) => edges.push(`${table} -> ${referencedTable}`),
+    })
+    expect(schema.tables.map((table) => table.name)).toEqual(['ex_probe'])
+    expect(edges).toEqual([])
+  })
+
+  test('命中的表逐张报出来（拼错 glob 的静默空操作要能被看见）', async () => {
+    const introspector = new PostgresIntrospector({
+      query: pool,
+      tables: ['ex_probe', 'ex_probe_child', 'ex_probe_unmanaged'],
+    })
+    const hits: string[] = []
+    await introspector.introspect({
+      excludeTables: ['ex_probe_*'],
+      onExcludedTable: (table) => hits.push(table),
+    })
+    // 通配命中两张，**不**命中 `ex_probe` 本身（`ex_probe_*` 要一个下划线后缀）。
+    expect(hits.sort()).toEqual(['ex_probe_child', 'ex_probe_unmanaged'])
+
+    // 对照：拼错成 `ex_probeX*` 时一个都不命中 —— 这是调用方唯一能察觉「我拼错了」的
+    // 信号。没有这个回调时，这一行与上面一行在规划结果上完全一样。
+    const none: string[] = []
+    await introspector.introspect({
+      excludeTables: ['ex_probeX*'],
+      onExcludedTable: (table) => none.push(table),
+    })
+    expect(none).toEqual([])
   })
 
   test('不传 excludeTables 时行为完全不变（回归哨）', async () => {

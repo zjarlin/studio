@@ -409,9 +409,15 @@ export async function compare(options: PlannerOptions): Promise<CompareResult> {
   // 排除项在**读取侧**也要生效：被排除的表连列都不该读进来。
   // 传下去而不是读完再筛，理由与受管范围下推同一个（见 `PostgresIntrospectorOptions.tables`）。
   const references: Array<{ readonly table: string; readonly referencedTable: string }> = []
+  // 被 `excludeTables` 实际命中的表。与「范围外」（`ignored`）在诊断上是同一件事
+  // （这张表这次没被处理），但**来源不同**，合并时要能说清是谁剔掉的 —— 见下面
+  // `ignored` 的拼装。不接这个回调的症状是「配了 `--exclude`、一条都没命中」
+  // 与「命中了一批」在输出上完全一样（静默空操作）。
+  const excludedHit: Array<string> = []
   const actual = await options.introspector.introspect({
     ...(options.excludeTables == null ? {} : { excludeTables: options.excludeTables }),
     onExcludedReference: (table, referencedTable) => references.push({ table, referencedTable }),
+    onExcludedTable: (table) => excludedHit.push(table),
   })
   const target = await options.targetSchema()
 
@@ -433,10 +439,21 @@ export async function compare(options: PlannerOptions): Promise<CompareResult> {
   const filteredTo = dropTables(to.schema, excluded)
   // 剔除之后 `ignored` 要跟着变：「被排除」与「范围外」在诊断上是同一件事
   // （这张表这次没被处理），分成两条会让 CLI 打出两份意思相同的清单。
-  const ignored = [
+  //
+  // 三个来源并起来（去重，保持顺序）：
+  //
+  // | 来源 | 覆盖的情形 |
+  // | --- | --- |
+  // | `from.ignored` | 不在 `managed` 白名单里（归历史迁移链） |
+  // | `excludedHit` | introspector 报的「本次 glob 真命中了这些」 |
+  // | `filteredFrom` 与 `from` 的差 | 自定义 introspector 不理会 `excludeTables`，靠 planner 兜住 |
+  //
+  // 第三条不能省：它是「别人的实现不听话」时的唯一出口，而第二条在那种实现下永远不会触发。
+  const ignored = [...new Set([
     ...from.ignored,
+    ...excludedHit,
     ...from.schema.tables.filter((table) => excluded(table.name)).map((table) => table.name),
-  ]
+  ])]
 
   const differ = new SchemaDiffer(dialect)
   const raw = differ.diff(filteredFrom, filteredTo)
