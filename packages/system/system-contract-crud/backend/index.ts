@@ -83,6 +83,10 @@ export {
   ASSOCIATION_SCOPE,
   associationDescriptors,
   idViewsOf,
+  // 物模型视图：`/iot/thing-model/get` 与 `/iot/thing-binding/page` 里嵌套的
+  // `thingModel` 是**逐字段相同**的对象（实测），所以只能有一处实现。
+  // `iot-assembly` 用它补嵌套关联，不再抄第三份。
+  thingModelViewOf,
 } from './model/declaration.ts'
 export type { IdViewOf } from './model/declaration.ts'
 export { tableColumnsOf } from './service/contract-schema.ts'

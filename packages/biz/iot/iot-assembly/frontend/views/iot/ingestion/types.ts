@@ -9,5 +9,6 @@ export type {
   DecodedEvent,
   OutboundPreview,
   ConnectionDraft,
+  DraftConfiguration,
   ThingDraft
 } from '../../../../shared/index.ts'

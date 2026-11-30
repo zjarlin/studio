@@ -106,6 +106,12 @@ export const KEY_ORDER: Readonly<Record<string, readonly string[]>> = {
   ],
   iotThingBinding: [
     'id', 'createTime', 'updateTime', 'tenantId', 'status', 'ownerNodeId',
+    // `connectionBindingId` 曾经漏在这里 —— 它不是「少一个键」而已：`rowOf()` 按
+    // `keyOrderOf()` 迭代，**不在键序里的列整键不出现**。于是 `/iot/thing-binding/get`
+    // 的响应里没有这一位，而它是点位绑定指向「现场连接绑定」的唯一线索
+    // （前端据此知道这一批点位走哪条连接配置）。实测 JVM：它排在 `ownerNodeId`
+    // 之后、`capabilityKey` 之前（`/page` 与 `/get` 逐字相同，同一个 DTO）。
+    'connectionBindingId',
     'capabilityKey', 'capabilityVersion', 'configuration', 'thingModel', 'thingModelId',
   ],
   iotThingModel: [

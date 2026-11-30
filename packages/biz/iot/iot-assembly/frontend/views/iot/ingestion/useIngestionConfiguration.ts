@@ -1,6 +1,7 @@
 import type { WorkspaceOwner } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { isJsonObject } from '@zjarlin/json-kit/shared'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -15,12 +16,45 @@ import type {
     Capability,
     ConnectionBinding,
     ConnectionDraft,
+    DraftConfiguration,
     JsonSchema,
     MappingMode,
     ThingBinding,
     ThingDraft,
     ThingModel
 } from './types.ts'
+
+/**
+ * 服务端绑定行 → 编辑侧草稿：`configuration` 从 `unknown` 收窄成对象。
+ *
+ * **唯一收窄点。** 服务端那一列是 `jsonb`，标量 / 数组 / `null` 都是合法值
+ * （见 `shared/index.ts` 的 `BindingRowBase`），而编辑模型只能表达对象。
+ * 把收窄集中在这里，其余编辑逻辑就不必在每个 `thing.configuration.foo` 前
+ * 各判一次 `isJsonObject()`。
+ *
+ * 非对象值按 `{}` 起：编辑模型表达不出它们，若强行保住原值，
+ * 「编辑 → 保存」会把 `"zz"` 这类标量悄悄写成对象（形状变了、值也不见了）。
+ * 读侧仍然原样返回 —— 那是协议，这层是编辑模型。
+ */
+function draftOf<T extends { configuration: unknown }>(row: T): Omit<T, 'configuration'> & {
+    configuration: DraftConfiguration
+} {
+    return {
+        ...row,
+        configuration: isJsonObject(row.configuration) ? { ...row.configuration } : {}
+    }
+}
+
+/**
+ * 读一眼**服务端行**上的 `configuration`（只读，不建新对象）。
+ *
+ * 那些辅助函数（`mappingMode` / `isInheriting` / `hasModel` …）的参数类型是
+ * `ThingBinding` / `ConnectionBinding`（协议形状，`configuration: unknown`），
+ * 但它们要的是「对象那面」。非对象（标量 / 数组 / `null`）一律当空对象读 ——
+ * 与 {@link draftOf} 同一条判据，区别是这里不复制、也不写回。
+ */
+const configOf = (value: unknown): DraftConfiguration =>
+    isJsonObject(value) ? value : {}
 
 /** 从当前 owner 引用的 WoT 文档里取属性中文名，找不到时回退到标识。 */
 function propertyTitle(documents: ModelDocument[], fullKey: string): string {
@@ -137,7 +171,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     })
     const mappingMode = (item: ThingBinding): MappingMode => {
         const allowed = mappingModes(item)
-        const stored = item.configuration?.mappingMode as MappingMode | undefined
+        const stored = configOf(item.configuration).mappingMode as MappingMode | undefined
         return stored && allowed.includes(stored) ? stored : allowed[0]
     }
     function setMappingMode(thing: ThingDraft, mode: MappingMode) {
@@ -207,7 +241,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     const connectionSchema = (item: ConnectionBinding) =>
         schemaForContext(
             baseConnectionSchema(item),
-            contextFor(capability(item.capabilityKey), item.configuration)
+            contextFor(capability(item.capabilityKey), configOf(item.configuration))
         )
     /** 连接与点位都声明的字段可继承；开启后从点位表单和必填校验中移除。 */
     const inheritanceKeys = (item: ThingBinding) => {
@@ -218,11 +252,11 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
         return Object.keys(connectionProperties).filter((key) => key in bindingProperties)
     }
     const isInheriting = (item: ThingBinding) =>
-        item.configuration?.__inheritConnection === true && inheritanceKeys(item).length > 0
+        configOf(item.configuration).__inheritConnection === true && inheritanceKeys(item).length > 0
     const bindingSchema = (item: ThingBinding) => {
         const cap = capability(item.capabilityKey)
         // 传输方式取连接配置，映射模式取点位自身配置，两者不能混用。
-        const context = contextFor(cap, connectionOf(item)?.configuration || item.configuration)
+        const context = contextFor(cap, configOf(connectionOf(item)?.configuration ?? item.configuration))
         const pruned = schemaForContext(baseBindingSchema(item), {
             ...context,
             mode: mappingMode(item)
@@ -257,12 +291,12 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
             genericConnection.value = config
             genericBinding.value = binding
             connections.value = (connectionPage || []).map((item) => ({
-                ...item,
+                ...draftOf(item),
                 key: String(item.id)
             }))
             things.value = (bindingPage || []).map((item) => {
                 const thing: ThingDraft = {
-                    ...item,
+                    ...draftOf(item),
                     key: String(item.id),
                     localConnectionKey: connections.value.find(
                         (connection) => String(connection.id) === String(item.connectionBindingId)
@@ -402,9 +436,9 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     const hasModel = (item: ThingBinding) => {
         const mode = mappingMode(item)
         if (mode === 'batch') return true
-        if (mode === 'device') return Boolean(item.configuration?.sourceNodeKey)
+        if (mode === 'device') return Boolean(configOf(item.configuration).sourceNodeKey)
         if (mode === 'passthrough') return true
-        return Boolean(item.configuration?.thingIdentifier) || Boolean(item.thingModelId)
+        return Boolean(configOf(item.configuration).thingIdentifier) || Boolean(item.thingModelId)
     }
     async function remove(item: ConnectionDraft | ThingDraft) {
         const isThing = 'thingModelId' in item

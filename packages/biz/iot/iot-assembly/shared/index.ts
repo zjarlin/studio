@@ -149,22 +149,53 @@ export interface JsonSchema {
   'x-sample-encoding'?: string
 }
 
-export interface ConnectionBinding {
+/**
+ * 绑定表上与 JVM 响应**一一对应**的那些键。
+ *
+ * `configuration` 的类型是 `unknown` 而不是 `Record<string, unknown>`，这是协议事实：
+ * 那一列在真库上是 `jsonb`、在 Kotlin 侧是 `Object?`（`simple-json`），Jackson
+ * 序列化**不做收窄** —— 标量、数组、null 都是合法响应。实测过这几种：
+ *
+ * | 库里 | 响应 |
+ * | --- | --- |
+ * | `{"a":1}` | `{"a":1}` |
+ * | `[]` | `[]` |
+ * | `"zz"` | `"zz"` |
+ * | `1` | `1` |
+ * | `NULL` | `null` |
+ *
+ * 声明成 `Record<string, unknown>` 会让**读代码的人**以为它一定是对象，于是写出
+ * `configuration.mappingMode` 这种在「库里存的是数组」时静默拿到 `undefined` 的取法。
+ * 真正要按对象用它的地方（`useIngestionConfiguration`）自己做收窄 —— 那里本来就
+ * 需要处理「老数据没有这个键」的情况，收窄是同一件事的延伸。
+ */
+interface BindingRowBase {
   id?: string | number
+  createTime?: string
+  updateTime?: string
+  tenantId?: string | number | null
   status: number
+  /** 绑定挂在哪一个装配节点上（`iot_node.id`）。前端首屏靠它把绑定挂回装配树。 */
+  ownerNodeId?: string | number | null
   capabilityKey?: string | null
   capabilityVersion?: string | null
-  configuration: Record<string, unknown>
+  configuration: unknown
 }
 
-export interface ThingBinding {
-  id?: string | number
-  status: number
-  thingModelId: string | number
+export interface ConnectionBinding extends BindingRowBase {}
+
+export interface ThingBinding extends BindingRowBase {
+  /**
+   * 关联物模型的 id（契约里的 id 视图，`referencePropertyName: 'thingModel'`）。
+   *
+   * **可以是 `null`**：关联目标被逻辑删除（`iot_thing_model.deleted = 1`）时，
+   * JVM 给 `"thingModelId": null`（键仍在、值为 null），同时不给 `thingModel`。
+   * 声明成非空会让读侧不得不「把不可见的外键当可见」交出去 —— 那是一条读错。
+   */
+  thingModelId: string | number | null
   connectionBindingId?: string | number | null
-  capabilityKey?: string | null
-  capabilityVersion?: string | null
-  configuration: Record<string, unknown>
+  /** 关联的物模型（`fetchPaths` 里的 `thingModel.*`）；被逻辑删除时缺席。 */
+  thingModel?: unknown
   localConnectionKey?: string
 }
 
@@ -193,8 +224,46 @@ export interface OutboundPreview {
   attributes: Record<string, string>
 }
 
-export type ConnectionDraft = ConnectionBinding & { key: string }
-export type ThingDraft = ThingBinding & { key: string }
+/**
+ * 编辑侧草稿：把 `configuration` 收窄成**对象**。
+ *
+ * 服务端契约里它是 `unknown`（`jsonb` 列，标量 / 数组都合法，见 {@link BindingRowBase}），
+ * 但接入面板的编辑模型是一个「表单值对象」：`SchemaFields` 按 `v-model` 整块改写它，
+ * 各条映射逻辑也是 `Object.entries(...)` / 展开 / `delete` 按对象用。
+ *
+ * 这层收窄只发生在**唯一入口**（`useIngestionConfiguration` 的 `bootstrap()` 里
+ * `draftOf()`），于是：
+ *
+ * - 类型上不再谎报「服务端一定给对象」，读服务端原始响应的代码必须显式面对 `unknown`；
+ * - 编辑逻辑不必处处 `isJsonObject()` —— 那样每个 `thing.configuration.foo` 都要先判一次，
+ *   而它们在同一个对象上重复判同一件事。
+ *
+ * ## 载入时「不是对象」的存量配置按 `{}` 起
+ *
+ * 读侧原样返回它们（那是对协议的忠实），但编辑模型表达不出标量 / 数组。这里选
+ * `{}` 而不是「保住原值」，因为旧写法（类型谎报成 `Record`）在这两种值上都会出事：
+ *
+ * | 库里 | 旧写法（类型说对象、值是标量/数组） | 现在 |
+ * | --- | --- | --- |
+ * | `"zz"` | `normalizeGenericThing()` 里 `config.mappingMode = …` 对字面量赋值，严格模式下 **TypeError**（整页载入崩） | `{}`，表单显示「未配置」 |
+ * | `[]` | `{ …[] }` → `{}`，但只要有任何写回就带出 `{"0":…}` 这类下标键 | `{}` |
+ *
+ * 代价是「用户在面板里编辑后保存」会把这行的 `configuration` 写成对象 —— 但那一列
+ * 是 `NOT NULL` 且运行时要读 `transport` / `mappings`，标量 / 数组本来就**解码不出任何东西**，
+ * 属于「必须重填」的坏数据。让它显式变成空配置，好过让整页崩掉、也好过写进下标键。
+ */
+export interface DraftConfiguration {
+  [key: string]: unknown
+}
+
+export type ConnectionDraft = Omit<ConnectionBinding, 'configuration'> & {
+  key: string
+  configuration: DraftConfiguration
+}
+export type ThingDraft = Omit<ThingBinding, 'configuration'> & {
+  key: string
+  configuration: DraftConfiguration
+}
 
 
 /** 接入绑定分两类：现场连接绑定与点位绑定，接口前缀与字段集都不同。 */

@@ -29,6 +29,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/device-client-ts": "workspace:*",
     "@zjarlin/mqtt-ts": "workspace:*",
     "@zjarlin/opcua-ts": "workspace:*",
