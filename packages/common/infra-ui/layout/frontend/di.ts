@@ -7,7 +7,11 @@
 // | 布局运行时 | 发布 `ctx.page` 页面查询接缝 | 本文件 |
 // | 布局扩展 | 直接把依赖包导出的 `./layout-plugin` 投影成市场条目 | 宿主 `cordis-plugins/layout.ts`（已删除） |
 // | 插件市场入口 | 把市场的 `PluginMarketLauncher` 贡献进 `LayoutHeaderContribution` | 宿主 `cordis-plugins/plugin-market-header.ts`（已删除） |
-// | Vant | 注册移动端组件库（`MobileLayout` 的 `van-tabbar` 底栏约定） | 宿主 `cordis-plugins/providers.ts`（已删除该插件） |
+//
+// Vant 不再由本包注册（以前也是本文件的一个 `CompiletimePlugin`）：那是「主包替业务包装
+// 依赖」，桌面宿主也被迫挂上整套移动组件库。现在归消费它的页面包（`my-page-ui/di`），
+// 与 ui-kit 的 `ElementPlusCompiletimePlugin` 同一原则；壳的移动组件都带
+// `resolveComponent` 探测，Vant 缺席时优雅降级。
 //
 // 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包的
 // peer（见 `package.json`），反过来（市场 import `LayoutHeaderContribution`）会在
@@ -25,8 +29,6 @@ import {
 import { createPluginMarketRegistration, PluginMarketLauncher } from '@zjarlin/plugin-market'
 import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
-import Vant from 'vant'
-import 'vant/lib/index.css'
 import { pageRuntime } from './page/page-runtime.ts'
 import { LayoutHeaderContribution } from './shell/extensions.ts'
 
@@ -140,32 +142,5 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 
   override apply(root: Context): void {
     root.di.contribute(LayoutHeaderContribution, new PluginMarketHeaderContribution(this.id))
-  }
-}
-
-/**
- * 移动端组件库。
- *
- * `MobileLayout` 的默认底栏靠 `resolveComponent('van-tabbar')` 探活（宿主装了 Vant 才渲染），
- * 现场页（`scada-runtime` 等）在模板里直接写 `van-*` —— 所以「装哪个移动端库、装哪一份样式」
- * 是**壳**的部署决定，跟着本包走。样式只在这里加载一次。
- *
- * `vant` 是本包的 peer（`package.json`），不是 dependency：组件库必须与页面共用同一份实例，
- * 由包自己再装一份会造出两套组件注册与两份 CSS。
- */
-@Single(CompiletimePlugin)
-export class VantCompiletimePlugin extends CompiletimePlugin {
-  readonly manifest: CompiletimePluginManifest = {
-    name: 'Vant',
-    description: '注册移动端组件库及全局样式。',
-    version: '4.x'
-  }
-
-  override readonly phase = 'after-app' as const
-
-  override async apply(root: Context): Promise<void> {
-    // `createVuePlugin` 自带 `inject: ['vue-app']`：不需要 `dependsOn`，那个插件由宿主提供，
-    // 而「装进应用」只依赖服务名，不依赖类身份。
-    await root.plugin(createVuePlugin(this.id, Vant))
   }
 }

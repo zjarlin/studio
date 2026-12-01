@@ -1,0 +1,22 @@
+{
+  "name": "@zjarlin/mobile-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "移动端页面功能包（我的 / 编辑资料 / 移动首页）",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./di": "./frontend/di.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "dependencies": {
+    "vant": "^4.10.2"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/scada-runtime": "workspace:*",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2"
+  }
+}

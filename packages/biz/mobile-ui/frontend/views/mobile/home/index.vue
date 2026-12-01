@@ -27,7 +27,9 @@
 
 <script setup lang="ts">
 import { resolveComponent } from 'vue'
-import PublishedPage from '../../../published-pages/PublishedPage.vue'
+// 页面已从 scada-runtime 迁到本包；PublishedPage 是 scada-runtime 的正式导出
+// （package.json exports['./published']），跨包引用走包名而不是相对路径。
+import PublishedPage from '@zjarlin/scada-runtime/published'
 
 const VanNavBar = resolveComponent('van-nav-bar')
 

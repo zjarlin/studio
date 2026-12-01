@@ -1,6 +1,6 @@
-# 我的页面业务模块（@zjarlin/my-page-ui）
+# 移动端页面业务模块（@zjarlin/mobile-ui）
 
-本包提供独立移动个人中心页面，现有 SCADA 移动个人中心仍归 `scada-runtime`，本包不迁移或复用其页面。
+本包聚合移动端业务页面（我的 / 编辑资料 / 移动首页）与 Vant 组件库注册。移动首页已从 `scada-runtime` 迁入（经 `@zjarlin/scada-runtime/published` 渲染组态发布页）。
 
 ## 分层
 
