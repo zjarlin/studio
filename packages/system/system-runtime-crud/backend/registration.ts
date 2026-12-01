@@ -150,6 +150,69 @@ export interface RegistrationDraft {
  */
 const TENANT_COLUMN_NAME = 'tenant_id'
 
+/**
+ * 芋道 `BaseDO` 的**审计列**，以及每一列在新建时的服务端取值。
+ *
+ * ## 为什么这几列不能交给用户填（实测，`wt_fresh_probe` 全库 151 张表）
+ *
+ * 它们不是业务字段，是框架的记账位：
+ *
+ * | 列 | 语义 | 用户填错会怎样 |
+ * | --- | --- | --- |
+ * | `creator` / `updater` | 谁建的 / 谁最后改的 | 新建的记录记到别人头上 |
+ * | `deleted` | **软删标志**（`0` 正常、`1` 已删） | 填个 `1` 就把自己刚建的行藏起来 |
+ * | `create_time` / `update_time` | 落库时刻 | 时间戳与真实操作时刻无关 |
+ *
+ * 最后一条是**静默故障**：`deleted=1` 的行在契约侧的 page 里查不到（那边有
+ * `deleted <> 1` 过滤），于是 `create` 返回 200、列表里却永远看不见它。
+ * 实测（`iot_protocol`，本轮）：
+ *
+ * ```
+ * POST /runtime-crud/iot_protocol/create {'deleted': 1, …}
+ *   → 200，库里 deleted=1
+ * GET  /runtime-crud/iot_protocol/page      → 这一行**还在**（runtime 没有软删过滤）
+ * GET  /iot/protocol/page                   → 这一行**不在**（契约有 `deleted <> 1`）
+ * ```
+ *
+ * 也就是说同一行在两条读路径上可见性不同 —— 而这只需要用户在表单上把
+ * 「deleted」那一格随手填个非 0 的数。
+ *
+ * ## 现状：草案把这几列当普通字段
+ *
+ * 全库 122 条登记里（本轮实测）：
+ *
+ * | 列 | `required` 条数 | 说明 |
+ * | --- | --- | --- |
+ * | `deleted` | **20** | 那 20 张表的 `deleted` 是 `NOT NULL` 且**没有**默认值 |
+ * | `create_time` | **56** | 同上 |
+ * | `creator` / `updater` | 0 | 可空，所以没被标必填 |
+ *
+ * 表单上出现「deleted 不能为空」，用户只能猜着填 —— 而这正是上面那条静默故障的入口。
+ *
+ * ## 改法：识别 → 不登记为用户字段，改由服务端按 {@link AUDIT_COLUMN_DEFAULTS} 补
+ *
+ * 与租户列（{@link TENANT_COLUMN_NAME}）**同一档处置**：它是库的事实，不是登记项。
+ * 区别只有一个：租户列走 `definition.tenantColumn`（由 `appendTenant()` 加条件），
+ * 审计列走 `storage.default` / `storage.defaultFrom`（由 `appendServerDefaults()` 补值）——
+ * 那套机制本来就有（{@link serverDefaultOf}），只是草案从来没生成过这两种位。
+ *
+ * ## 为什么按**列名**认，而不是按「这一列长得像不像审计列」
+ *
+ * 与租户列那条判据同源：本仓 68 张表的这四列用的是**同一个列名**
+ * （`creator` / `updater` / `deleted`，外加两个时间戳），没有第二种写法。
+ * 不做模糊匹配（`*_by` / `is_deleted` 之类）：多认一列会让一张业务表上的真实字段
+ * 被静默改成服务端取值，而少认一列只会多一条 warning（见
+ * `registrationProblemsOf()` 的 `audit-column-as-field`）。
+ */
+const AUDIT_COLUMN_DEFAULTS: Readonly<Record<string, { readonly initial?: number, readonly from?: 'now' | 'userId' }>> = {
+  // 逻辑删除的初值恒 `0`（正常）。不给默认值那 20 张表也必须是 0 —— 别的值等于已删。
+  deleted: { initial: 0 },
+  creator: { from: 'userId' },
+  updater: { from: 'userId' },
+  create_time: { from: 'now' },
+  update_time: { from: 'now' },
+}
+
 /** 生成草案时的选项。 */
 export interface RegistrationDraftOptions {
   /** 资源编码（缺省 = 表名），必须与 `definition.code` 一致。 */
@@ -290,6 +353,15 @@ export function registrationDraftOf(
       // `tenant-column-as-field`：调用方**刚**把它指定成租户列，那不是错。
       continue
     }
+    /**
+     * 审计列：**仍然进字段**（否则 `appendServerDefaults()` 找不到它、也读不出来），
+     * 但把「客户端提交」与「服务端补值」两位改掉，见 {@link AUDIT_COLUMN_DEFAULTS}。
+     *
+     * 为什么不排除（像租户列那样）：租户列**不进响应也不进条件字段**，它由
+     * `definition.tenantColumn` 走另一条路；而审计列要能被 `default` 补上、
+     * 也要能在响应里读出来（`createTime` 是列表页要显示的），所以它必须是一个
+     * 真实的 field。这里只改它那两位，`fieldOf()` 会看到 `audit` 并据此生成。
+     */
     const storage = registrableOrNot(column)
     if (storage === undefined) {
       excluded.push({
@@ -821,6 +893,15 @@ function optionalTextOf(value: unknown): string | undefined {
  * `name` / `level` / `receive_types` 三列真的必须由客户端给。
  */
 function mustSubmitOnCreate(column: TableColumn): boolean {
+  /**
+   * 审计列**永远不**必填：它们由服务端补值（{@link AUDIT_COLUMN_DEFAULTS}）。
+   *
+   * 这一句不写会怎样（实测，本轮）：`deleted` 在 20 张表上是
+   * `NOT NULL` 且**没有**库侧默认值，于是下面那条「不提交就必然失败」判成真，
+   * 表单上出现一个必填的 `deleted` 输入框。用户照填一个非 0 的数，
+   * 那一行建出来就是「已删」—— 契约侧的列表永远查不到它。
+   */
+  if (AUDIT_COLUMN_DEFAULTS[column.name] !== undefined) return false
   if (column.nullable || column.generated || column.default !== null) return false
   // 与 `fieldOf()` 的 `storage.create` 是同一批判据（`isKey` / `hostGenerates`）：
   // 「客户端能不能提交」与「不提交会不会失败」必须互相一致，否则表单会给出
@@ -932,6 +1013,7 @@ function generatedByHost(column: TableColumn, storage: DbFieldType): boolean {
 
 /** 一列 → 一个 Avue 字段条目（`storage` 三件套 + 渲染类型全从内省算）。 */
 function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Record<string, unknown> {
+  const audit = AUDIT_COLUMN_DEFAULTS[column.name]
   const isKey = column.primary && column.generated === false
   /**
    * 主键的三种形态，落到两对位：
@@ -964,17 +1046,32 @@ function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Recor
       column: column.name,
       type: storage,
       nullable: column.nullable,
-      // 库生成的列不能由客户端提交（PG 的 `GENERATED ALWAYS` 会 428C9）；
-      // 宿主发号的列同理 —— 客户端的值会被 `generatedKeyOf()` 拿去与发号器比对。
-      // 反过来，`TEXT PRIMARY KEY` 这种「客户端给」的主键**必须**能提交（`create: true`），
-      // 否则表单上没有主键输入框，`insert` 直接撞 NOT NULL。
-      create: isKey ? !hostGenerates : !column.generated,
+      /**
+       * 审计列：**客户端一律不能提交**，且由服务端补值。
+       *
+       * 两位的分工（见 `appendServerDefaults()` 的注释）：
+       *
+       * | 位 | 管什么 |
+       * | --- | --- |
+       * | `create: false` | 客户端提交不了（表单上没有那个输入框） |
+       * | `default` / `defaultFrom` | 服务端替它填 |
+       *
+       * 审计列两位都要：不给 `create: false`，用户在表单上就能把 `deleted` 填成 `1`
+       * 把自己的行藏起来；不给 `default`，那 20 张 `NOT NULL` 且无默认值的表
+       * 一提交就 409（`mustSubmitOnCreate()` 又会把它标成必填，让用户去填）。
+       */
+      create: audit === undefined && (isKey ? !hostGenerates : !column.generated),
       // 主键与库生成列都不可改：改主键等于删了再建，而库生成列的值改了也会被库拒绝。
-      update: !isKey && !column.generated,
+      // 审计列同样不可改：`create_time` 改了就与真实落库时刻无关（`deleted` 的修改
+      // 是另一回事 —— 逻辑删除该走 delete，不该走 update）。
+      update: audit === undefined && !isKey && !column.generated,
       // `generate` 只在「客户端不能提交，库也不生成」时才为真 —— 那正是宿主发号器
       // 存在的场景。库生成时**必须不写**：否则 `generate-on-generated` 那条 warning
       // 会被草案自己违反。
       ...(hostGenerates ? { generate: true } : {}),
+      // 审计列的服务端取值：`deleted: 0` 是初值，其余三个按上下文取。
+      ...(audit?.initial === undefined ? {} : { default: audit.initial }),
+      ...(audit?.from === undefined ? {} : { defaultFrom: audit.from }),
     },
   }
 }

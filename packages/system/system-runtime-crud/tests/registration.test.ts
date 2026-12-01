@@ -67,6 +67,31 @@ function firstColumnOf(draft: RegistrationDraft): { storage: Record<string, unkn
   return columns[0] as { storage: Record<string, unknown>; rules?: unknown }
 }
 
+/**
+ * 审计列（芋道 `BaseDO` 的 `creator` / `updater` / `deleted` / 两个时间戳）的夹具。
+ *
+ * 形状对齐生产里那 20 张「`deleted` 是 `NOT NULL` 且**没有**默认值」的表
+ * （`iot_protocol` / `iot_device` / `iot_product` …）。这一位是判据：
+ * 有默认值的表上，「必填」那条判据本来就不会成立，测不到这次修的东西。
+ */
+const AUDIT_COLUMNS = [
+  { name: 'id', dataType: 'bigint', nullable: false, default: null, primary: true, generated: false, generatedAlways: false, integerWidth: 64 },
+  { name: 'name', dataType: 'text', nullable: true, default: null, primary: false, generated: false, generatedAlways: false },
+  // 20 张表里这一列是 NOT NULL 且无默认值 —— 修前草案把它标成 required。
+  { name: 'deleted', dataType: 'integer', nullable: false, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 32 },
+  { name: 'creator', dataType: 'bigint', nullable: true, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 64 },
+  { name: 'updater', dataType: 'bigint', nullable: true, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 64 },
+  // 56 张表里这一列是 NOT NULL 且无默认值 —— 同样被标成 required。
+  { name: 'create_time', dataType: 'timestamp without time zone', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+  { name: 'update_time', dataType: 'timestamp without time zone', nullable: true, default: null, primary: false, generated: false, generatedAlways: false },
+] as const
+const AUDIT_SCHEMA = {
+  table: 'audit_record',
+  columns: AUDIT_COLUMNS,
+  primaryKey: 'id',
+  generatedKey: false,
+} as const
+
 /** 登记表自己是唯一有 `update` 权限的资源（草案端点要求它）。 */
 const REGISTRY_UPDATE = signedIn(['*:*'])
 
@@ -118,6 +143,68 @@ describe('草案生成：表结构 → definition', () => {
    * 从「四个空串」改成 `<code>:<动作>` 占位，理由见下一条用例与
    * `placeholderPermissionsOf()` 的文件注释。
    */
+  /**
+   * **审计列不是业务字段**：`creator` / `updater` / `deleted` / 两个时间戳由服务端补值，
+   * 客户端既提交不了、也不会被标成必填。
+   *
+   * ## 缺陷（本轮实测，`wt_fresh_probe` 全库 122 条登记）
+   *
+   * 修前草案把这几列当普通字段，其中两张表尤其伤：
+   *
+   * | 列 | 被标成 `required` 的登记条数 | 为什么 |
+   * | --- | --- | --- |
+   * | `deleted` | **20** | 那 20 张表的 `deleted` 是 `NOT NULL` 且**没有**默认值 |
+   * | `create_time` | **56** | 同上 |
+   *
+   * 表单上于是出现「deleted 不能为空」。用户照填一个非 0 的数，那一行建出来
+   * 就是「已删」—— 契约侧的 page 有 `deleted <> 1` 过滤，于是**永远查不到它**：
+   *
+   * ```
+   * POST /runtime-crud/iot_protocol/create {'deleted': 1, …}
+   *   → 200（create 成功）
+   * GET  /iot/protocol/page                → 这一行不在
+   * GET  /runtime-crud/iot_protocol/page   → 这一行在（runtime 没有软删过滤）
+   * ```
+   *
+   * 也就是说这一列不只是「多填一位」：它让两条读路径对同一行的可见性**不同**，
+   * 而触发条件只是用户在表单上随手填了个数。
+   *
+   * ## 判据
+   *
+   * 与租户列同一档（那是库的事实，不是登记项），但处置不同：
+   * 租户列走 `definition.tenantColumn`，审计列走 `storage.default` / `defaultFrom`
+   * —— 那套机制本来就有（`appendServerDefaults()`），只是草案从来没生成过这两种位。
+   */
+  test('审计列被服务端接管：`create`/`update` 为假、服务端补值、且不标必填', async () => {
+    const draft = registrationDraftOf(AUDIT_SCHEMA)
+    const columns = (draft.definition.option as { column: { prop: string; rules?: unknown; storage: Record<string, unknown> }[] }).column
+    const byProp = new Map(columns.map((column) => [column.prop, column]))
+
+    // `deleted`：NOT NULL 且无默认值 —— 修前这里 `required` 为真、`create` 为真。
+    expect(byProp.get('deleted')?.storage).toMatchObject({ column: 'deleted', create: false, update: false, default: 0 })
+    expect(byProp.get('deleted')?.rules).toBeUndefined()
+    // `create_time`：56 张表的同一形状。
+    expect(byProp.get('createTime')?.storage).toMatchObject({ column: 'create_time', create: false, update: false, defaultFrom: 'now' })
+    expect(byProp.get('createTime')?.rules).toBeUndefined()
+    // `creator` / `updater`：谁操作的由会话决定，不由表单决定。
+    expect(byProp.get('creator')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'userId' })
+    expect(byProp.get('updater')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'userId' })
+    // `update_time` 同样。
+    expect(byProp.get('updateTime')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'now' })
+    // 业务列不受影响：`name` 仍是普通可写列。
+    expect(byProp.get('name')?.storage).toMatchObject({ create: true, update: true })
+  })
+
+  test('审计列**仍然进字段**（列表页要显示 createTime，服务端补值也要能找到它）', () => {
+    const draft = registrationDraftOf(AUDIT_SCHEMA)
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    // 与租户列的区别就在这一句：租户列不进字段，审计列进。
+    expect(props).toContain('createTime')
+    expect(props).toContain('deleted')
+    // 也不进 `excluded` —— 它是登记的一部分，不是「被丢掉的一列」。
+    expect(draft.excluded).toEqual([])
+  })
+
   test('`registrationDraftOf()` 不猜 menu（`parseResource()` 对它有缺省值）', async () => {
     const draft = registrationDraftOf(await schemaOf('example_record'))
     expect(draft.definition.menu).toBeUndefined()
@@ -372,6 +459,50 @@ describe('草案生成：表结构 → definition', () => {
     // 第 5 步：描述符拿得到。
     const metadata = await runtime.metadata(code, REGISTRY_UPDATE) as { permissions: Record<string, boolean> }
     expect(metadata.permissions).toEqual({ read: true, create: true, update: true, delete: true })
+  })
+
+  /**
+   * **闭环**：照草案建一行，`deleted` 必须是 `0`、`createTime` 由服务端写。
+   *
+   * 这条是上一组断言的行为版 —— 只断「草案里 `default: 0`」还证明不了
+   * `appendServerDefaults()` 真会把它填进去（那是另一个函数）。而这里要守的
+   * 正是那个后果：**建出来的行必须是「未删」**，否则它在契约侧的列表里永远查不到。
+   *
+   * 生产上对应的是 `iot_protocol` / `iot_device` / `iot_product` 那 20 张
+   * `deleted NOT NULL 无默认值` 的表 —— 修前它们的表单上有个必填的 `deleted`。
+   */
+  test('照草案建一行 ⇒ `deleted` 落 0、`createTime` 落库（而不是让用户填）', async () => {
+    await db.query(`CREATE TABLE IF NOT EXISTS audit_created (
+      id INTEGER NOT NULL, name TEXT,
+      deleted INTEGER NOT NULL, creator INTEGER, updater INTEGER,
+      create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+      PRIMARY KEY (id)
+    )`)
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'audit_created' }) as {
+      definition: Record<string, unknown>
+    }
+    const code = 'AuditCreated'
+    await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code, permissions: { read: 'a:read', create: 'a:create', update: 'a:update', delete: 'a:delete' } }),
+    })
+    // 只提交业务列：`deleted` / `creator` / 时间戳都不提交（草案也不给输入框）。
+    const created = await runtime.create(code, signedIn(['a:create', 'a:read']), {
+      id: 1,
+      name: '建一行',
+    }) as Record<string, unknown>
+    // `long` 列在响应里是**十进制字符串**（19 位雪花号过 double 会失真，统一约定）。
+    expect(created.deleted).toBe('0')
+    expect(created.creator).toBe('1')
+    // 两个时间戳都由服务端写。尾巴上的 `.0` 是 Java `Timestamp.toString()` 的形状
+    // （与 `dialect-parity.test.ts` 里那条 datetime 断言同一档），不是缺陷。
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.0$/)
+    // 从库里再确认一次（响应可能被 `normalizeRowValue()` 整形过）。
+    const stored = await db.query<{ deleted: unknown; creator: unknown }>(
+      'SELECT deleted, creator FROM audit_created WHERE id = ?', [1],
+    )
+    expect(Number(stored.rows[0]?.deleted)).toBe(0)
+    expect(Number(stored.rows[0]?.creator)).toBe(1)
   })
 
   test('`TEXT PRIMARY KEY` ⇒ create:true 且不带 generate（客户端给值）', async () => {
