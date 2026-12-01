@@ -9,10 +9,12 @@
 | 入口 | 内容 |
 | --- | --- |
 | `@zjarlin/runtime-crud-ui` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
-| `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。当前只有 `frontend/views/data/index.vue`（资源选择页，路径 `/infra/data`，组件名 `RuntimeData`）。 |
+| `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。两页：`frontend/views/data/index.vue`（资源选择页，`/infra/data`，组件名 `RuntimeData`）与 `frontend/views/registration/index.vue`（数据表登记，`/infra/registration`，组件名 `RuntimeRegistration`）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
 | `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`createController(request, state, messages)`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
-| `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`）。 |
+| `frontend/registration-controller.mjs` | 登记页的纯逻辑：`submitBlockerOf`、`definitionOf`、`codeProblemOf`、`createRegistrationController`；`.mjs` + `registration-controller.d.mts`。 |
+| `shared/index.ts` 的 `RuntimeRegistrationService` | 登记三步的契约（`listTables` / `draft` / `register` / `unregister`）。与 `RuntimeCrudService` **分开**：登记端点不需要任何资源先存在，而 CRUD 每条都要。 |
+| `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`，以及登记页那一组）。 |
 
 ## 安装
 
@@ -33,6 +35,31 @@ installRuntimeCrud(app)
 `@zjarlin/runtime-crud-ui` alias 到本包 `frontend/`，`pages.ts` 由 page-catalog 插件收集成路由。
 组态侧另有 `studio/packages/biz/scada-runtime/frontend/project-assets/ResourceBindingEditor.vue` 复用同一批
 `/runtime-crud/*` 接口做数据绑定选源。
+
+## 零代码登记（`/infra/registration`）
+
+**一张还没登记的表，怎么变成一个有增删改查的页面**——三步全在界面上，不需要写代码、不需要 psql：
+
+| 步骤 | 调用的端点 | 页面做什么 |
+| --- | --- | --- |
+| 选表 | `GET /runtime-crud/tables` | 列出库里全部表，标出「已登记 / 可登记 / 不能登记」；不能登记的给出原因原文 |
+| 看草案 | `GET /runtime-crud/registration/draft?table=<表名>` | 按表结构算出 `definition`（列、类型、必填、租户列），并把这份登记的问题一次列全 |
+| 落库 | `POST /runtime-crud/runtime_resource/create` | 提交 `{code, definition}`；登记表就是一张普通资源，权限位与校验没有第二份实现 |
+| 撤销 | `DELETE /runtime-crud/runtime_resource/delete?id=<code>` | 删登记，不删数据；清单立刻变回「可登记」 |
+
+三个设计要点，都是被真实缺陷逼出来的：
+
+1. **清单与草案共用一份判据。** `/tables` 的 `registrable` **就是**草案里有没有 `error`（连 `reason`
+   都是那条 error 的原文）。曾经 `/tables` 自己写了一句 `schema.primaryKey !== undefined`，
+   于是 `iot_scada_state` 在清单里说「能」，点进去的草案提交必然 400。
+2. **草案只给「起点」，不给业务决定。** `permissions` / `menu` / 搜索列故意留空；但
+   「哪一列不填就会失败」会写成 `rules:[{required:true}]` —— 否则用户在表单上分不出必填与可空。
+3. **撤销必须是一等能力。** `code` 是全局键，占住了就没有界面上的办法让出来。验收一条能力时
+   先问「怎么撤销」。
+
+`submitBlockerOf` / `definitionOf` / `codeProblemOf` 住在 `frontend/registration-controller.mjs`
+（纯 `.mjs`，可被 `node --test` 直测）；页面只负责画。缩进与错误文案的判据都在控制器里，
+所以「页面上显示的定义」与「真提交的定义」是**同一个函数**的输出，不可能分叉。
 
 ## 元数据与接口契约
 

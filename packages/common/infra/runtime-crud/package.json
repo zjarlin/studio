@@ -10,7 +10,8 @@
     "./pages": "./pages.ts",
     "./install": "./frontend/install.ts",
     "./shared": "./shared/index.ts",
-    "./di": "./shared/api.ts"
+    "./di": "./shared/api.ts",
+    "./registration-controller": "./frontend/registration-controller.mjs"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",

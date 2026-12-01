@@ -12,7 +12,10 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   RuntimeCrudService,
+  RuntimeRegistrationService,
   type MetadataDocument,
+  type RegistrableTable,
+  type RegistrationDraft,
   type Row,
   type RuntimeCrudPage,
   type RuntimeResourceEntry,
@@ -64,5 +67,53 @@ export class HttpRuntimeCrudService extends RuntimeCrudService {
 
   async saveDefinition(code: string, definition: MetadataDocument) {
     await this.update('runtime_resource', { code, definition: JSON.stringify(definition) })
+  }
+}
+
+/**
+ * 登记入口的 HTTP 默认实现。
+ *
+ * 与 {@link HttpRuntimeCrudService} 是两个类而不是一个：`RuntimeRegistrationService`
+ * 的三条读端点**不需要**任何资源已经登记（它们回答的正是「该登记成什么」），
+ * 而 CRUD 六个端点每一条都要先有一条登记。合成一个类会让「页面只对某个资源做事」
+ * 这句话出现例外。
+ *
+ * `register` / `unregister` 反过来**故意**走 `runtime_resource` 那条普通资源的
+ * CRUD：登记表自己就是一张登记过的表，于是权限位、列校验、删除语义都没有第二份实现。
+ */
+@Single(RuntimeRegistrationService)
+export class HttpRuntimeRegistrationService extends RuntimeRegistrationService {
+  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    super()
+  }
+
+  async listTables() {
+    const result = await this.request.get<{ tables?: RegistrableTable[] }>({
+      url: '/runtime-crud/tables', mode: 'api',
+    })
+    return Array.isArray(result?.tables) ? result.tables : []
+  }
+
+  draft(table: string, options: { code?: string } = {}) {
+    const params: Record<string, unknown> = { table }
+    if (options.code !== undefined && options.code.length > 0) params.code = options.code
+    return this.request.get<RegistrationDraft>({
+      url: '/runtime-crud/registration/draft', mode: 'api', params,
+    })
+  }
+
+  async register(code: string, definition: MetadataDocument) {
+    await this.request.post({
+      url: '/runtime-crud/runtime_resource/create',
+      mode: 'api',
+      // `definition` 列是 `text`：登记表存的是 JSON **原文**，不是 JSON 值。
+      data: { code, definition: JSON.stringify(definition) },
+    })
+  }
+
+  async unregister(code: string) {
+    await this.request.delete({
+      url: '/runtime-crud/runtime_resource/delete', mode: 'api', params: { id: code },
+    })
   }
 }

@@ -90,6 +90,93 @@ export interface RuntimeCrudPage {
 }
 
 /**
+ * 登记清单的一行：`GET /runtime-crud/tables` 的 `tables[]`。
+ *
+ * 三个布尔位是**互斥的语义**，不是三份判据：
+ *
+ * | 位 | 含义 |
+ * | --- | --- |
+ * | `registrable: true` | 草案提交得过去（复合主键 / 无主键 / 主键就是租户列的都是 `false`） |
+ * | `registered: true` | 已经有资源登记了；`code` 是那条登记的编码 |
+ * | `reason` | 只在 `registrable: false` 时出现，**就是**草案里那条 `error` 的原文 |
+ *
+ * 只回答「能不能」，不回答「该不该」：不能登记的表照样列出来并给 `reason`，
+ * 因为「这张表为什么不能登记」本身就是用户要看的信息。
+ */
+export interface RegistrableTable {
+  table: string
+  /** 已登记时是资源编码；未登记时缺席。 */
+  code?: string
+  registered: boolean
+  registrable: boolean
+  /** 不能登记的原因（草案里那条 `error` 的原文）。 */
+  reason?: string
+  columnCount: number
+  /** 单列主键列名；无主键表缺席。 */
+  keyColumn?: string
+}
+
+/** `GET /runtime-crud/registration/draft` 的一条问题。 */
+export interface RegistrationProblem {
+  code: string
+  severity: 'error' | 'warning' | 'info'
+  /** 指向哪一列（列级问题才有）。 */
+  column?: string
+  message: string
+}
+
+/** 内省出来的一列（表单要给用户看「库里到底有什么」）。 */
+export interface RegistrationColumn {
+  name: string
+  dataType: string
+  nullable: boolean
+  default: string | null
+  primary: boolean
+  generated: boolean
+  generatedAlways: boolean
+}
+
+/**
+ * 一份登记草案：`definition` 可以直接提交给 `runtime_resource`，
+ * `problems` 是这份登记当前的全部问题（表单要一次显示完，不是报第一个）。
+ *
+ * `excluded` 是被自动排除的列（租户列）：它们不登记为用户字段、不进响应。
+ */
+export interface RegistrationDraft {
+  code: string
+  definition: MetadataDocument & Record<string, unknown>
+  schema: { table: string; columns: RegistrationColumn[] }
+  excluded: string[]
+  problems: RegistrationProblem[]
+}
+
+/**
+ * 「零代码登记」的三个入口 —— 与 CRUD 六个端点分开放。
+ *
+ * 为什么单列一个契约面：这三条**没有被登记的资源**可以调（它们回答的正是
+ * 「该登记成什么」），而 CRUD 六个端点每一条都要先有一条登记。把它们塞进
+ * `RuntimeCrudService` 会让「页面对哪个资源做什么」这句话出现例外。
+ */
+export abstract class RuntimeRegistrationService {
+  /** 库里有哪些表、哪些能登记、哪些已登记。 */
+  abstract listTables(): Promise<RegistrableTable[]>
+
+  /** 一张表该登记成什么样（`definition` 草案 + 全部问题）。 */
+  abstract draft(table: string, options?: { code?: string }): Promise<RegistrationDraft>
+
+  /**
+   * 把草案落成一条登记。
+   *
+   * 走的是 `runtime_resource` 这条**普通资源**的 `create`（它自己就是一张登记过的表），
+   * 不另开端点 —— 于是「登记」与「删登记」用的是同一套权限位与同一份校验。
+   */
+  abstract register(code: string, definition: MetadataDocument): Promise<void>
+
+  /** 撤销一条登记（对 `runtime_resource` 发 `DELETE`）。 */
+  abstract unregister(code: string): Promise<void>
+}
+
+/**
  * 运行期数据页的数据入口。
  *
  * 语义都是「对哪个资源做什么」，不带任何端点：固定前缀 `/runtime-crud`、
