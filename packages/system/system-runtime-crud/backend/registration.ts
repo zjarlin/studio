@@ -90,6 +90,7 @@ export interface RegistrationProblem {
    * | `column-unregistrable` | 列的类型不在登记词表里（`bytea` / 数组 / 枚举） | 登记人（该列必须排除） |
    * | `generate-on-identity` | 库生成列登记成 `generate: true` | 登记人（**必然 500**） |
    * | `generate-on-narrow-integer` | 32 / 16 位整数主键登记成 `generate: true` | 登记人（**必然 500**：雪花号装不下） |
+   * | `generate-on-foreign-key` | 主键**同时是外键**（子类型表）登记成 `generate: true` | 登记人（**必然 409**：宿主补的号在父表里不存在） |
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
@@ -476,6 +477,37 @@ export function registrationProblemsOf(
           + '改成 storage.create: true 由客户端给值（这张表的主键是业务数据），或把它改成库侧 sequence',
       })
     }
+    /**
+     * `generate: true` 但这一列**同时是外键**（子类型表，或普通外键列）。
+     *
+     * 与上面位宽那条同一档（必然失败），成因是第三种：不是「装不下」，而是
+     * 「宿主补的号在**另一张表**里不存在」。实测 `iot_connection`
+     * （`id → iot_node.id`，table-per-type）：
+     *
+     * ```
+     * POST /runtime-crud/iot_connection/create {"name":"zzconn","driverId":"d1",…}
+     *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+     *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+     *   → 409 数据约束冲突
+     * ```
+     *
+     * 所以草案不能声称「主键我补」：这个号必须**先**在父表里存在。子类型表的
+     * 「新建」本来就是两条 INSERT（先父后子），运行期 CRUD 只发一条 —— 那件事
+     * 得由后端的业务端点做，不是登记能解决的。
+     *
+     * 只在 `generate: true` 时报：手写登记把主键写成 `create: true`（客户端给一个
+     * 父表已有的 id）是**对的**形状，不该报。
+     */
+    if (generate && actual.referencedTable !== undefined) {
+      problems.push({
+        code: 'generate-on-foreign-key',
+        severity: 'error',
+        column,
+        message: `列 ${column} 同时是外键（→ ${actual.referencedTable}），登记成 storage.generate 会让每次新建都 409（23503）：`
+          + '宿主补的号在父表里不存在。改成 storage.create: true 由客户端给父表已有的值；'
+          + '要建一条子类型记录（先父后子两条 INSERT）得走后端的业务端点，运行期 CRUD 表达不了',
+      })
+    }
     if (generate && actual.generatedAlways) {
       // **必然 500**：PG 的 `GENERATED ALWAYS AS IDENTITY` 连显式提交值都不许
       // （实测 `428C9 cannot insert a non-DEFAULT value into column`），而那是
@@ -816,10 +848,40 @@ function mustSubmitOnCreate(column: TableColumn): boolean {
  *
  * 位宽从 `TableColumn.integerWidth` 读（`grm-db` 的内省给出）；`undefined`
  * （SQLite 的 `INTEGER` 是 64 位、非整数列）按「装得下」处理。
+ *
+ * ## 第四道：主键**不能同时是外键**（缺陷，实测 `wt_fresh_probe`）
+ *
+ * 子类型表（table-per-type）的主键就是父表的主键：
+ *
+ * ```
+ * iot_connection.id → iot_node.id          iot_malfunction.id → iot_work_order.id
+ * iot_component_catalog.id → iot_node.id   iot_patrol_task.id → iot_work_order.id
+ * ```
+ *
+ * 全库 **19 张**（含 3 张复合主键表）。这种表的「新建」是两条 INSERT：先在父表插一行
+ * 拿 id，再在子表用同一个 id 插一行。而运行期 CRUD 只发一条，于是：
+ *
+ * ```
+ * iot_connection 草案：id 是 bigint 主键、库不生成、无默认值 ⇒ generate: true
+ * POST /runtime-crud/iot_connection/create {"name":…,"driverId":…}   （按草案形状，不交主键）
+ *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+ *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+ *   → 409 数据约束冲突
+ * ```
+ *
+ * 宿主补的号在父表里不存在，所以**每一次新建都必然 409**。草案说「能新建、主键我补」，
+ * 而它永远建不出来 —— 与位宽那条同一种病（声明的能力和库的真实约束不一致），
+ * 只是一条的症状是 500、这一条是 409。
+ *
+ * 修复形状：与 32 位主键同一档 —— `create: true`（客户端给值、表单出现输入框），
+ * 由登记人决定这个 id 从哪来（多数场景这张表本来就不该被登记成可新建资源，
+ * 真正要建一条子类型记录得走后端的业务端点）。
  */
 function generatedByHost(column: TableColumn, storage: DbFieldType): boolean {
   if (storage !== 'long') return false
   if (column.integerWidth !== undefined && column.integerWidth < 64) return false
+  // 主键同时是外键 ⇒ 客户端不给值就必然撞外键；见上面第四道。
+  if (column.referencedTable !== undefined) return false
   return column.primary && !column.generated && column.default === null
 }
 

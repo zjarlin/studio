@@ -84,6 +84,43 @@ export interface TableColumn {
    */
   readonly generatedAlways: boolean
   /**
+   * 这一列**同时**是外键时，它指向的那张表（否则 `undefined`）。
+   *
+   * ## 为什么这一位必须单独存在（缺陷，真库实测）
+   *
+   * 「主键同时是外键」是**子类型表**（table-per-type 继承）的写法：
+   * `iot_connection.id → iot_node.id`、`iot_malfunction.id → iot_work_order.id`、
+   * `iot_component_catalog.id → iot_node.id`… 全库 **19 张**（SQL 见
+   * `registration.ts` 的 `generate-on-foreign-key`）。
+   *
+   * 这种表的「新建」不是一条 INSERT：先在父表插一行拿到 id，再在子表用同一个 id
+   * 插一行。而运行期 CRUD 只发一条 INSERT，所以：
+   *
+   * ```
+   * iot_connection 草案：id 是 bigint 主键、库不生成、无默认值 ⇒ storage.generate: true
+   * POST /runtime-crud/iot_connection/create {"name":…,"driverId":…}   （按草案形状，不交主键）
+   *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+   *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+   *   → 409 数据约束冲突
+   * ```
+   *
+   * 也就是说草案声称「能新建、主键我补」，而**每一次新建都必然 409**（宿主补的号
+   * 在父表里不存在）。32 位主键那一条（{@link integerWidth}）的症状是 500，
+   * 这一条是 409 —— 同一种病（草案声明的能力和库的真实约束不一致），两副面孔。
+   *
+   * ## 为什么内省要回答，而不是让登记侧自己查外键
+   *
+   * 外键是**库的结构**，与 `primary` / `generated` / `integerWidth` 同一档事实。
+   * 让登记侧自己拼 `pg_constraint` 查询会把「方言分支」第二次引入（SQLite 那边是
+   * `pragma foreign_key_list`），而本文件开头说的正是「归一化与方言分支各只此一处」。
+   *
+   * SQLite 侧**恒 `undefined`**：`pragma foreign_key_list` 能答，但迁移期的 SQLite
+   * 交付库里这些子类型表的外键并不总被声明（同一份 DDL 跑在 FK=OFF 的库上），
+   * 报了会让「同一份登记在 PG 上多一条 problem、在 SQLite 上没有」——
+   * 那就是新的分叉。SQLite 侧按「不知道」处理，判据退化成修复前的行为。
+   */
+  readonly referencedTable?: string
+  /**
    * 整数列的**位宽**（`16` / `32` / `64`）；非整数列是 `undefined`。
    *
    * ## 为什么 `storage.type: 'long'` 还不够
@@ -263,6 +300,7 @@ async function postgresColumnsOf(
     identity_generation: unknown
     is_primary: unknown
     column_type: unknown
+    referenced_table: unknown
   }>(
     'select c.column_name, c.data_type, c.is_nullable, c.column_default,'
     + " c.is_identity, c.identity_generation, c.udt_name as column_type,"
@@ -274,7 +312,25 @@ async function postgresColumnsOf(
     + "   where tc.constraint_type = 'PRIMARY KEY'"
     + '     and tc.table_schema = current_schema() and tc.table_name = c.table_name'
     + '     and kcu.column_name = c.column_name'
-    + ' ) as is_primary'
+    + ' ) as is_primary,'
+    // 「主键同时是外键」的引用目标：一条子查询取**第一个**（本仓的子类型表都是
+    // 单列外键，全库 19 张，见 `TableColumn.referencedTable` 的注释）。
+    //   为什么不用 `information_schema`：它对 `confrelid` 这层不暴露表名，
+    //   还要再 join 一次 `constraint_column_usage`，而那一层在多列外键上会给出
+    //   笛卡尔积；`pg_constraint` 的 `confrelid::regclass` 一句就够。
+    + ' ('
+    + '   select conf.relname::text'
+    + '   from pg_constraint fk'
+    + '   join pg_class conf on conf.oid = fk.confrelid'
+    + '   join pg_attribute fa'
+    + '     on fa.attrelid = fk.conrelid and fa.attname = c.column_name'
+    + '   where fk.contype = \'f\''
+    + '     and fk.connamespace = current_schema()::regnamespace'
+    + '     and fk.conrelid = (current_schema() || \'.\' || c.table_name)::regclass'
+    + '     and array_length(fk.conkey, 1) = 1'
+    + '     and fa.attnum = fk.conkey[1]'
+    + '   limit 1'
+    + ' ) as referenced_table'
     + ' from information_schema.columns c'
     + ' where c.table_schema = current_schema() and c.table_name = $1'
     + ' order by c.ordinal_position',
@@ -291,6 +347,9 @@ async function postgresColumnsOf(
     const sequence = columnDefault !== null && /^nextval\(/i.test(columnDefault.trim())
     const dataType = String(row.data_type)
     const integerWidth = integerWidthOf(dataType)
+    const referenced = row.referenced_table === null || row.referenced_table === undefined
+      ? null
+      : String(row.referenced_table)
     return {
       name: String(row.column_name),
       dataType,
@@ -300,6 +359,7 @@ async function postgresColumnsOf(
       generated: identity || sequence,
       generatedAlways: identity && generation === 'ALWAYS',
       ...(integerWidth === undefined ? {} : { integerWidth }),
+      ...(referenced === null ? {} : { referencedTable: referenced }),
     }
   })
 }

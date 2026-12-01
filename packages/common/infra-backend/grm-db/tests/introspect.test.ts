@@ -167,6 +167,27 @@ describe('表结构内省（sql.js）', () => {
     expect(schema.generatedKey).toBe(false)
   })
 
+  /**
+   * SQLite 侧 `referencedTable` **恒** `undefined` —— 这是刻意的，不是没实现。
+   *
+   * `pragma foreign_key_list` 能答（下面的夹具确实声明了外键），但迁移期的 SQLite
+   * 交付库里这些子类型表的外键并不总被声明（同一份 DDL 跑在 `foreign_keys=OFF`
+   * 的库上）。报了会让「同一份登记在 PG 上多一条 `generate-on-foreign-key`、
+   * 在 SQLite 上没有」—— 那就是新的方言分叉。判据退化成修复前的行为，宁可漏报。
+   */
+  test('外键目标恒 undefined（SQLite 侧刻意不报，避免方言语义分叉）', async () => {
+    for (const statement of [
+      'drop table if exists introspect_subtype',
+      'create table introspect_supertype (id integer primary key, label text)',
+      'create table introspect_subtype (id integer primary key references introspect_supertype (id), extra text)',
+    ]) {
+      await probe.db.connection().query(statement)
+    }
+    const columns = await tableColumnsOf(probe.db.connection(), 'introspect_subtype')
+    expect(columns.map((column) => column.name)).toEqual(['id', 'extra'])
+    expect(columns.every((column) => column.referencedTable === undefined)).toBe(true)
+  })
+
   test('表不存在 ⇒ 空列而不是抛错', async () => {
     expect(await tableColumnsOf(probe.db.connection(), 'no_such_probe')).toEqual([])
     expect(await tableSchemaOf(probe.db.connection(), 'no_such_probe')).toEqual({
@@ -278,6 +299,41 @@ describe('表结构内省（PostgreSQL）', () => {
     // 三种位宽在登记词表里是同一个词 —— 这一条不许变，否则写入侧的校验要分三份。
     expect(new Set(columns.filter((column) => column.name !== 'label').map((column) => storageTypeOf(column.dataType))))
       .toEqual(new Set(['long']))
+  })
+
+  /**
+   * 外键目标：`referencedTable` 只为「这一列**同时**是外键」而存在。
+   *
+   * 下游（运行期登记）用它区分「库不发号、也没有默认值」的两种主键：普通 64 位
+   * 主键可以交给宿主发号器，而**子类型表**（table-per-type）的主键同时指向父表 ——
+   * 宿主补的号在父表里不存在，`23503`。
+   *
+   * 断言分两半：指向的那一列**有**目标，其余列**没有**。只有前一半的话，
+   * 「所有列都填上引用表」也能过，而那会把每一张表都当成子类型表。
+   *
+   * SQLite 侧不建同名夹具：本文件开头列的三处方言差异里没有它，但
+   * `TableColumn.referencedTable` 的注释写明 SQLite **恒** `undefined`（迁移期的
+   * SQLite 交付库不一定声明这些外键，报了会让同一份登记在两个方言上分叉）。
+   * 所以这条只在 PG 上断；SQLite 侧留一条断言钉住「恒 `undefined`」。
+   */
+  test('「主键同时是外键」的列带 referencedTable（子类型表），其余列不带', async () => {
+    await probe.db.connection().query(`
+      drop table if exists introspect_subtype;
+      drop table if exists introspect_supertype;
+      create table introspect_supertype (
+        id bigint primary key,
+        label text
+      );
+      create table introspect_subtype (
+        id bigint primary key references introspect_supertype (id),
+        extra text
+      )
+    `)
+    const columns = await tableColumnsOf(probe.db.connection(), 'introspect_subtype')
+    const referenceOf = (name: string) => columns.find((column) => column.name === name)?.referencedTable
+    expect(referenceOf('id')).toBe('introspect_supertype')
+    // 不是外键的列必须留 `undefined`：`id` 的那一条不能靠「所有列都填」蒙对。
+    expect(referenceOf('extra')).toBeUndefined()
   })
 
   test('复合主键 ⇒ primaryKey 留空', async () => {

@@ -603,6 +603,89 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
       .toBe(false)
   })
 
+  /**
+   * 第三种「草案说能建、实际建不出来」：主键**同时是外键**（子类型表）。
+   *
+   * 前两道判据（`long` + 库不发号 + 无默认值）对 `iot_connection.id` 全都成立，
+   * 于是草案给 `generate: true`；而这一列同时 `references iot_node (id)`，宿主补的
+   * 19 位雪花号在父表里不存在：
+   *
+   * ```
+   * POST /runtime-crud/iot_connection/create {"name":"zzconn","driverId":"d1",…}
+   *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+   *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+   *   → 409 数据约束冲突
+   * ```
+   *
+   * 与 32 位那条是同一个函数里的第四道判据，症状一个 500 一个 409。
+   */
+  const FOREIGN_KEY_SCHEMA = {
+    table: 'iot_connection',
+    columns: [
+      { ...WIDE_KEY_COLUMN, referencedTable: 'iot_node' },
+      NAME_COLUMN,
+    ],
+    primaryKey: 'id',
+    generatedKey: false,
+  } as const
+
+  test('主键同时是外键 ⇒ 草案给 `create: true` 且**不带** generate（宿主补的号在父表里不存在）', () => {
+    const draft = registrationDraftOf(FOREIGN_KEY_SCHEMA)
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', nullable: false, create: true, update: false })
+    expect(id.storage.generate).toBeUndefined()
+    // `create: true` + NOT NULL + 无默认值 ⇒ 表单上必须出现那个编号框：这是这张表
+    // 唯一能新建的方式（给一个父表已有的 id）。
+    expect(id.rules).toEqual([{ required: true, message: 'id 不能为空' }])
+  })
+
+  test('手写登记把「同时是外键的主键」写成 `generate: true` ⇒ `generate-on-foreign-key`（必然 409）', () => {
+    const definition = {
+      code: 'iot_connection',
+      table: 'iot_connection',
+      id: 'id',
+      permissions: { create: 'iot_connection:create' },
+      option: {
+        title: 'iot_connection',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, FOREIGN_KEY_SCHEMA)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-foreign-key', severity: 'error', column: 'id' }),
+    )
+    // 客户端给值的那份形状（`create: true`、无 `generate`）是**对的**，不许报。
+    const clientSupplied = structuredClone(definition)
+    const idColumn = (clientSupplied.option.column[0] as { storage: Record<string, unknown> }).storage
+    idColumn.create = true
+    delete idColumn.generate
+    expect(registrationProblemsOf(clientSupplied, FOREIGN_KEY_SCHEMA)
+      .some((problem) => problem.code === 'generate-on-foreign-key')).toBe(false)
+  })
+
+  test('不带外键的 64 位主键**不**被这一条误伤（仍是 `create: false` + generate）', () => {
+    // 同一份夹具去掉 `referencedTable`：判据必须回到「宿主发号」。把这条写成
+    // 「只要主键就报错」会让全库 100+ 张普通表全部退化。
+    const plain = { ...FOREIGN_KEY_SCHEMA, table: 'iot_plain', columns: [WIDE_KEY_COLUMN, NAME_COLUMN] }
+    const draft = registrationDraftOf(plain)
+    expect(firstColumnOf(draft).storage).toMatchObject({ create: false, update: false, generate: true })
+    expect(registrationProblemsOf({
+      code: 'iot_plain',
+      table: 'iot_plain',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'iot_plain',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }, plain).some((problem) => problem.code === 'generate-on-foreign-key')).toBe(false)
+  })
+
   test('复合主键表 ⇒ `key-composite`，登记 400', async () => {
     await db.query(`
       CREATE TABLE IF NOT EXISTS composite_record (
