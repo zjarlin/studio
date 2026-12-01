@@ -84,6 +84,7 @@ import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   currentTimestamp,
+  dictionaryCellOf,
   excelSpecOf,
   ExcelDictionarySnapshot,
   ExcelValidationError,
@@ -598,16 +599,14 @@ export class AssetExcelService {
    * `99` 导出成 `99` 而不是空单元格。
    */
   private projectDeviceRow(row: DeviceExportRow, dictionary: ExcelDictionarySnapshot): readonly SheetCell[] {
-    const status = row.status ?? null
-    const statusText = status === null
-      ? null
-      : dictionary.labelOf(COMMON_STATUS_DICT, String(status)) ?? status
     return [
       textOf(row.deviceKey),
       textOf(row.name),
       nullableTextOf(row.categoryNames) ?? '',
       textOf(row.address),
-      statusText,
+      // 回退给的是**原始 `Int`**，不是它的字符串形式 —— 字典外的 `status = 99`
+      // 必须仍是数字格（JVM `?:` 右边是 `Int`）。见 `dictionaryCellOf` 的注释。
+      dictionaryCellOf(row.status ?? null, COMMON_STATUS_DICT, dictionary),
       row.keepaliveTime ?? null,
       textOf(row.productName),
       textOf(row.productModel),

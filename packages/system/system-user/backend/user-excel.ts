@@ -70,6 +70,7 @@ import { AUTH_PASSWORD_PORT, type PasswordHasher } from '@zjarlin/system-auth/ba
 import {
   businessError,
   currentTimestamp,
+  dictionaryCellOf,
   ExcelDictionarySnapshot,
   excelSpecOf,
   exportExcel,
@@ -381,20 +382,21 @@ export class UserExcelService {
    * 4. `createTime` 是 `yyyy-MM-dd HH:mm:ss`，直接用读侧已经算好的那个字符串。
    */
   private projectRow(row: UserExcelRow, dictionary: ExcelDictionarySnapshot): readonly SheetCell[] {
-    const sex = row.sex ?? null
-    const status = String(row.status)
     return [
       textCell(row.username),
       textCell(row.realname),
       textCell(row.mobile),
-      sex === null ? null : dictionary.labelOf(USER_SEX_DICT, sex) ?? sex,
+      // `sex` 回退给的是**原值**（字符串），`status` 回退给的是**原始 `Int`** ——
+      // 两者都不能先 `String()` 再回退：那会把字典外的 `status = 9` 从数字格
+      // 写成文本格（JVM 写的是 `NUMBER`）。见 `dictionaryCellOf`。
+      dictionaryCellOf(row.sex ?? null, USER_SEX_DICT, dictionary),
       textCell(row.idCard),
       textCell(row.workNo),
       textCell(row.entryDate),
       textCell(row.nation),
       textCell(row.nativePlace),
       textCell(addressOf(row.currentArea?.name, row.detailAddress)),
-      dictionary.labelOf(COMMON_STATUS_DICT, status) ?? status,
+      dictionaryCellOf(row.status, COMMON_STATUS_DICT, dictionary),
       textCell(row.depts.map((dept) => dept.name ?? null).filter((name) => name !== null).join(', ')),
       textCell(row.roles.map((role) => role.name ?? null).filter((name) => name !== null).join(', ')),
       textCell(row.createTime),

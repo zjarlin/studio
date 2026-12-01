@@ -627,12 +627,57 @@ export function exportCellOf(
   if (value === null || value === undefined) {
     return null
   }
-  const dictionaryCode = column.column.dictionaryCode
+  return dictionaryCellOf(value, column.column.dictionaryCode, dictionary)
+}
+
+/**
+ * 一个**已知字典码**的值 → 单元格：命中字典给 label，否则回**原值**（`?: value`）。
+ *
+ * ## 为什么把它单独露出来：回退必须保住**值的类型**
+ *
+ * 自定义投影（契约 `customExport = true`，岗位 / 角色 / 用户 / 设备）不经过
+ * {@link exportCellOf}，自己拼一行 `SheetCell[]`。它们最自然的写法是
+ *
+ * ```ts
+ * const status = String(row.status)                       // ← 这里把 Int 变成了 string
+ * dictionary.labelOf('common_status', status) ?? status   // ← 于是回退也回成 string
+ * ```
+ *
+ * 值看上去一样（都显示 `9`），但**格的类型**变了：字典外的 `status = 9` 在
+ * JVM（`statusOptions[status.toString()]?.label ?: status`，`?:` 左边是 `String?`
+ * 右边是**原始 `Int`**）写成 `NUMBER` 数字格，而上面那种写法写成 `LABELSST`
+ * 文本格。Excel 打开看不出任何差别 —— 但数字列变文本列后不能排序、不能求和，
+ * 「导出再导入」也走不同分支。
+ *
+ * 实测（真库对拍，`/system/role/export-excel` 21 行 / `/system/user/export-excel`
+ * 216 行）：各有一行因此不同，POI 网格里是 `NUMERIC:9` vs `STRING:9`。
+ *
+ * 所以判据是：**要用翻字典前的那个值做回退**，不要用它的字符串形式。
+ */
+export function dictionaryCellOf(
+  value: unknown,
+  dictionaryCode: string | null,
+  dictionary: ExcelDictionarySnapshot,
+): SheetCell {
   if (dictionaryCode !== null) {
     const label = dictionary.labelOf(dictionaryCode, String(value))
     if (label !== null) {
       return label
     }
+  }
+  return plainCellOf(value)
+}
+
+/**
+ * 非字典值 → 单元格（`readCell` 的「其余原样」那半边）。
+ *
+ * 三条与 JVM 逐条对齐：`Long`/`BigInt` → 十进制字符串（过 `Number` 会丢精度）、
+ * `BigDecimal` → `toPlainString()`（不能出现 `1E+3`）、日期 → `yyyy-MM-dd HH:mm:ss`。
+ * 其余原样 —— 关键是 **`number` 仍然是 `number`**，不做 `String()` 归一。
+ */
+export function plainCellOf(value: unknown): SheetCell {
+  if (value === null || value === undefined) {
+    return null
   }
   if (typeof value === 'boolean') {
     return value

@@ -309,6 +309,42 @@ describe('导出：15 列，行来源是通用 page', () => {
     expect(decoded.rows.find((row) => row[COL.username] === 'zz910')?.[COL.sex]).toBe('zzz')
   })
 
+  /**
+   * 回**原值**还要保住**格的类型**：`status` 是 `Int`，字典外时 JVM 写数字格。
+   *
+   * `projectRow` 里 `String(row.status)` 之后再 `?? status` 回的是字符串，于是
+   * 字典外的 `status = 9` 写成 `LABELSST`（文本格）。JVM 的
+   * `statusOptions[status.toString()]?.label ?: status` 回的是**原始 `Int`**。
+   *
+   * 真库对拍：`/system/user/export-excel` 216 行里 1 行因此不同
+   * （探针 `zprobe_status9`，第 10 列 JVM `NUMERIC:9`、TS `STRING:9`）。Excel
+   * 打开看不出来，但数字列变文本列会破坏排序/求和/「导出再导入」。
+   */
+  test('字典外的 `status = 9` 回退后仍是**数字格**（不是文本格）', async () => {
+    const { db, excel } = await harness()
+    await query(db, "UPDATE system_users SET status = 9 WHERE username = 'zz910'")
+    const file = await excel.export({}, 2002)
+    const types = collectCellTypes(file.bytes)
+    const content = readWorkbookSheet(file.bytes)
+    const dataIndex = content.rows.findIndex((row) => row.values.get(COL.username) === 'zz910')
+    expect(dataIndex).toBeGreaterThanOrEqual(0)
+    // 文件行号 = `content.rows` 下标 + 1（表头是第 0 行）。
+    expect(types.get(`${dataIndex + 1}:${COL.status}`)).toBe(CELL_NUMBER)
+    // 文本列在同一行仍是文本格 —— 防止「整行都被写成数字格」也能过。
+    expect(types.get(`${dataIndex + 1}:${COL.username}`)).toBe(CELL_LABELSST)
+  })
+
+  /** 对照组：字典命中的 `status = 1` 是 label「开启」，**本来就该是文本格**。 */
+  test('字典命中的 `status = 1` 是 label，写成**文本格**（对照）', async () => {
+    const { excel } = await harness()
+    const file = await excel.export({}, 2002)
+    const types = collectCellTypes(file.bytes)
+    const content = readWorkbookSheet(file.bytes)
+    const dataIndex = content.rows.findIndex((row) => row.values.get(COL.username) === 'admin')
+    expect(content.rows[dataIndex]?.values.get(COL.status)).toBe('开启')
+    expect(types.get(`${dataIndex + 1}:${COL.status}`)).toBe(CELL_LABELSST)
+  })
+
   test('现住址 = `currentArea.name` + `detailAddress` 用**空串**相连', async () => {
     const { excel } = await harness()
     const decoded = decode(await excel.export({}, 2002))
@@ -690,6 +726,38 @@ function decodeSheetNamed(bytes: Uint8Array, name: string): Decoded {
   const { hidden: _hidden, ...decoded } = sheetNamed(bytes, name)
   return decoded
 }
+
+/**
+ * 从 `.xls` 产物里读回**每个单元格用的记录类型**（`文件行号:列 → sid`）。
+ *
+ * `readWorkbookSheet()` 只给文本，看不出「`9` 是数字格还是文本格」。本轮真库
+ * 对拍抓到我们把字典外的 `status` / `sex` 写成了文本格（JVM 写数字格）——
+ * 与 `role-excel.test.ts` 里同一份助手，抄一份而不是跨包共享（本仓既有约定）。
+ *
+ * 行号是**文件行号**（表头占第 0 行），而 `SheetContent.rows` 不含表头 —— 差 1。
+ */
+function collectCellTypes(bytes: Uint8Array): ReadonlyMap<string, number> {
+  const stream = workbookStreamOf(readCfb(bytes))
+  if (stream === undefined) {
+    throw new Error('CFB 里没有 Workbook 流')
+  }
+  const types = new Map<string, number>()
+  let offset = 0
+  while (offset + 4 <= stream.length) {
+    const type = stream[offset]! | (stream[offset + 1]! << 8)
+    const length = stream[offset + 2]! | (stream[offset + 3]! << 8)
+    if (type === 0x00fd || type === 0x0203 || type === 0x0205) {
+      const row = stream[offset + 4]! | (stream[offset + 5]! << 8)
+      const column = stream[offset + 6]! | (stream[offset + 7]! << 8)
+      types.set(`${row}:${column}`, type)
+    }
+    offset += 4 + length
+  }
+  return types
+}
+
+const CELL_LABELSST = 0x00fd
+const CELL_NUMBER = 0x0203
 
 /**
  * 从 `.xls` 产物里读回列宽（单位 1/256 字符）。
