@@ -1232,7 +1232,16 @@ function descriptorOf(resource: RuntimeResourceDefinition): ModelDescriptor {
       // 只有毫秒精度的 `Date` —— 库里 `.683802` 到 JS 手里就成了 `.683`。JVM 那条
       // 运行期 CRUD 给的是原文（实测），所以要绕开驱动的解析。完整实测见
       // `grm-db` 的 `DescriptorColumn.readAs` 与下面的 {@link dateTimeOf}。
-      ...(field.type === 'datetime' ? { readAs: 'text' as const } : {}),
+      //
+      // **JSON 列同理，但丢的不是精度而是「它是不是字符串」**：`jsonb` 由驱动先
+      // `JSON.parse` 一遍，于是库里的 JSON 字符串标量 `"hello"` 到 JS 手里就变成
+      // 裸 `hello`，读侧再 `parseJsonText('hello')` 直接抛 `JSON 数据格式非法`
+      // → 整页 500（实测 `iot_scada_asset.content = '"hello"'`）。而对象 / 数字 /
+      // null 三种标量恰好都能活下来 —— 缺陷只在「字符串标量」这一格现形。
+      // 走 `cast(列 as text)` 拿到的是库自己渲染的 JSON 文本，四种形状都由
+      // {@link normalizeRowValue} 的 `json` 分支用同一句 `parseJsonText()` 解回来。
+      // JVM 同一格给的是 `"hello"`（实测 `wt_imp_jvm`），两边因此一致。
+      ...(field.type === 'datetime' || field.type === 'json' ? { readAs: 'text' as const } : {}),
     }
   }
   if (resource.tenantColumn !== undefined) {

@@ -202,6 +202,48 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
     startTime: '03:04:05',
   })
 
+  /**
+   * JSON 列的**四种标量形状**：对象 / 字符串 / 数字 / null。
+   *
+   * 缺陷（实测 `wt_fresh_probe` 的 `iot_scada_asset.content`，`jsonb` 列）：
+   * 库里存的是 JSON **字符串标量** `"hello"`，而 `pg` 的 `jsonb` 解析器先
+   * `JSON.parse` 一遍 —— 到 JS 手里是裸 `hello`（不是 `"hello"`）。读侧再拿它去
+   * `parseJsonText()` 就抛 `JSON 数据格式非法`，整页 500。
+   *
+   * ```
+   * POST /runtime-crud/iot_scada_asset/page?code=zz_json_str
+   *   → 500 服务器内部错误
+   * JVM 同一格 → content: "hello"
+   * ```
+   *
+   * 对象 / 数字 / `null` 三种恰好都能活下来（`JSON.parse('<JSON 文本>')` 对它们成立），
+   * 所以缺陷只在字符串标量这一格现形 —— 而那一格在 `jsonb` 里完全合法。
+   *
+   * 修法与 datetime 同一档：描述符给 JSON 列也挂 `readAs: 'text'`，投影拼
+   * `cast(列 as text)`，拿到库自己渲染的 JSON 文本（`"hello"` 带引号），
+   * 再由 `normalizeRowValue()` 的 `json` 分支统一 `parseJsonText()`。
+   */
+  const jsonReader = signedIn(['GET:/example-record'])
+  for (const [value, expected] of [
+    [{ nestedCode: 'n-1' }, { nestedCode: 'n-1' }],
+    ['hello', 'hello'],
+    [42, 42],
+    [null, null],
+  ] as const) {
+    const row = await runtime.create(
+      'ExampleRecord',
+      signedIn(['POST:/example-record', 'GET:/example-record']),
+      { name: `JSON 标量 ${JSON.stringify(value)}`, amount: '1', serial: '1', nestedOwner: value },
+    ) as { readonly id: string; readonly nestedOwner: unknown }
+    expect(row.nestedOwner).toEqual(expected)
+    // 回读走另一条路（`page` 而不是 `create` 的 `returning`）：两条出口各有各的
+    // 投影拼接点，只断写入的返回值会漏掉「列表里 500」这一半。
+    const listed = await runtime.page('ExampleRecord', jsonReader, { id: row.id }) as {
+      readonly list: readonly { readonly nestedOwner: unknown }[]
+    }
+    expect(listed.list[0]?.nestedOwner).toEqual(expected)
+  }
+
   // 主键由数据库生成：PostgreSQL 走 `.returning()`、sql.js 走 `last_insert_rowid()`。
   // 两条分支都要回同一份「精确十进制文本」，且必须是 **1 和 2**（sql.js 的 rowid 是
   // 全局自增，一旦实现里混用了别处的 rowid，这里会直接给出别的数字）。

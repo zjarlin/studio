@@ -309,7 +309,11 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
       amount NUMERIC NOT NULL,
       serial BIGINT NOT NULL,
       readonly_value VARCHAR(255),
-      nested_owner TEXT,
+      -- **JSONB，不是 TEXT**：这一位是刻意与 SQLite 那一侧（TEXT）不同的。
+      -- 用 TEXT 的话 pg 交回的就是文本，「驱动先 JSON.parse 一遍」那条差异
+      -- 永远测不到 —— 真实缺陷（iot_scada_asset.content 存 "hello" 时整页 500）
+      -- 正是在 JSONB 这一格现形的。见 backend/database-runtime.ts 的 descriptorOf。
+      nested_owner JSONB,
       flag BOOLEAN,
       happen_at TIMESTAMP,
       PRIMARY KEY (id)
