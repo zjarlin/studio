@@ -148,6 +148,63 @@ describe('草案生成：表结构 → definition', () => {
     expect(draft.problems.some((problem) => problem.code === 'tenant-column-detected')).toBe(false)
   })
 
+  /**
+   * **表单必须看出「哪一列不填就会失败」**。
+   *
+   * 草案刻意不写 `rules`（「`nullable` 已经进了 `storage`，`rules` 是第二份判据」）——
+   * 那句话对「这一列可不可以是 NULL」成立，却盖不住「这一次新建不提交它会不会失败」。
+   * 两者只在三类列上不重合：库发号的、库补默认值的、宿主发号的。
+   *
+   * 实测（`wt_fresh_probe`）：`iot_alert_config.receive_types` 是 `jsonb NOT NULL` 且
+   * **没有**默认值 —— 不提交它 `create` 回 `409 数据约束冲突`，而草案生成的表单里
+   * 那一列看起来和 `description`（可空）一模一样。用户在页面上没有任何线索。
+   *
+   * 所以 `required` 的判据必须是四件事同时成立（`!nullable && default === null &&
+   * !generated` + 客户端能提交），而不是一句 `nullable === false` —— 后者会给
+   * `deleted: 0` / `id`（identity）也挂上必填，而它们不提交正是正常用法。
+   */
+  test('`required` 只写给「不提交就必然失败」的列，不是写给所有 NOT NULL 列', async () => {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS required_probe (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        note TEXT,
+        status INTEGER NOT NULL DEFAULT 1,
+        label TEXT NOT NULL
+      )
+    `)
+    const draft = registrationDraftOf(await schemaOf('required_probe'))
+    const columns = (draft.definition.option as {
+      column: { prop: string; rules?: { required?: boolean; message?: string }[] }[]
+    }).column
+    const requiredProps = columns.filter((column) => column.rules?.some((rule) => rule.required === true))
+      .map((column) => column.prop)
+    // `name` / `label`：NOT NULL、无默认值、客户端必须给 ⇒ 必填。
+    // `id`：rowid 别名，库发号 ⇒ 不要必填（不提交正是它的用法）。
+    // `note`：可空 ⇒ 不要。`status`：NOT NULL 但有默认值 1 ⇒ 库会补，不要。
+    expect(requiredProps.sort()).toEqual(['label', 'name'])
+
+    // 必填的文案要说人话（前端直接显示），而不是复述列名加一句英文。
+    const name = columns.find((column) => column.prop === 'name')
+    expect(name?.rules?.[0]?.message).toContain('name')
+  })
+
+  /**
+   * 宿主发号的主键（`bigint NOT NULL` 无默认值 + `storage.generate: true`）**不能**必填。
+   *
+   * 它是「不提交就必然失败」的**反面**：不提交正是设计好的路径（宿主补一个雪花号）。
+   * 给它挂 `required` 会把唯一正确的用法标成错误，而表单上那个框又不能真的填对
+   * （填了任何值都会被发号器覆盖）。
+   */
+  test('宿主发号的主键不挂 `required`（不提交才是正确用法）', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS host_key_probe (id BIGINT NOT NULL PRIMARY KEY, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('host_key_probe'))
+    const id = (draft.definition.option as { column: { prop: string; rules?: unknown[]; storage: Record<string, unknown> }[] })
+      .column.find((column) => column.prop === 'id')
+    expect(id?.storage).toMatchObject({ create: false, generate: true })
+    expect(id?.rules).toBeUndefined()
+  })
+
   test('库生成的列 ⇒ create/update 都是 false（PG 的 GENERATED ALWAYS 会 428C9）', async () => {
     // `generated_record` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（rowid 别名）。
     await db.query('CREATE TABLE IF NOT EXISTS generated_record (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)')

@@ -35,7 +35,28 @@
  * | `permissions` | 权限点是**业务决定**，猜一个（`code:read`）会让一张表在装上之后默认谁都进不去，而「默认拒绝」在用户眼里就是「登记了但不显示」 |
  * | `menu` | 挂在哪个父菜单、排第几，只有登记人知道 |
  * | `option.column[].search` | 搜哪些列是产品决定；`string` 列全开搜索会让列表页多出三十个输入框 |
- * | `rules` | 必填与否已经由 `nullable` 进了 `storage`，`rules` 是渲染侧的**第二份**判据，草案不制造第二份 |
+ * | `rules`（大部分情况） | 必填与否已经由 `nullable` 进了 `storage`，`rules` 是渲染侧的**第二份**判据。**只有一种例外**：见下一条 |
+ *
+ * ## 唯一的例外：`required` 只写给「不提交就必然失败」的那几列
+ *
+ * 上表说「`rules` 是第二份判据」，那句话对「这一列可不可以是 NULL」成立 —— 而它盖不住
+ * 「这一次新建不提交它会不会失败」。两者在 `create: false` 的列上**分叉**：
+ *
+ * | 列 | `nullable` | 库侧 | `create` | 不提交会怎样 | 要不要 `required` |
+ * | --- | --- | --- | --- | --- | --- |
+ * | `name`（`iot_notify_group`） | false | NOT NULL、无默认值 | true | 422/400：客户端自己没给 | **要** |
+ * | `deleted` | false | NOT NULL、默认 0 | true | 成功（库补 0） | 不要 |
+ * | `id`（identity） | false | 库发号 | false | 成功（库发号） | 不要 |
+ *
+ * 实测（`wt_fresh_probe`）：`iot_alert_config.receive_types` 是 `jsonb NOT NULL` 且
+ * **没有**默认值 —— 不提交它，`POST /runtime-crud/<code>/create` 回 `409 数据约束冲突`。
+ * 而草案生成的表单里那一列**看起来和 `description` 一模一样**（都没有 `rules`），
+ * 用户在页面上没有任何线索知道「这一列必须填」。
+ *
+ * 所以 `required` 的判据**不是** `nullable === false`，而是
+ * {@link mustSubmitOnCreate}：`NOT NULL` + 库不发号 + 没有库侧默认值 + 客户端能提交。
+ * 这是「不提交就必然失败」在表单上的唯一可视化，而不是第二份业务判据 ——
+ * 它与 `storage.create` 由同一批内省位算出。
  */
 import { storageTypeOf as storageTypeOfColumn, type TableColumn, type TableSchema } from '@zjarlin/grm-db/backend'
 import { avueTypeOf, type DbFieldType } from '@zjarlin/grm-db/shared'
@@ -494,6 +515,41 @@ function propOf(column: string): string {
 }
 
 /**
+ * 这一列**在新建时不提交就必然失败**吗？—— 表单上的 `required` 只有这一个来源。
+ *
+ * 判据四件事同时成立：
+ *
+ * | 条件 | 为什么 |
+ * | --- | --- |
+ * | `!column.nullable` | 可空列不提交是合法的（落 NULL） |
+ * | `column.default === null` | 有库侧默认值 ⇒ 不提交由库补（`deleted: 0` / `status: 1` / `scene_rule_ids: '[]'` 都是这一类） |
+ * | `!column.generated` | 库发号的列（identity / 序列 / rowid）不提交正是它的正常用法 |
+ * | 客户端**能**提交它 | 见下 |
+ *
+ * 最后一条不是废话：主键若由**宿主发号器**补（`storage.generate: true`，见
+ * {@link generatedByHost}），客户端也不该填 —— 那种列的「不提交」是设计好的路径，
+ * 给它挂 `required` 会把唯一正确的用法标成错误。
+ *
+ * ## 为什么不能直接用 `nullable`
+ *
+ * `nullable === false` 的列里有三类**不**需要客户端提交：库发号的、库补默认值的、
+ * 宿主发号的。实测 `iot_alert_config` 六列 `nullable: false`，其中只有
+ * `name` / `level` / `receive_types` 三列真的必须由客户端给。
+ */
+function mustSubmitOnCreate(column: TableColumn): boolean {
+  if (column.nullable || column.generated || column.default !== null) return false
+  // 与 `fieldOf()` 的 `storage.create` 是同一批判据（`isKey` / `hostGenerates`）：
+  // 「客户端能不能提交」与「不提交会不会失败」必须互相一致，否则表单会给出
+  // 一个填不了的值或漏掉一个必须填的值。
+  const isKey = column.primary && column.generated === false
+  if (isKey) {
+    // 主键：客户端给值的那种（`TEXT PRIMARY KEY`）要填；宿主发号的那种不要。
+    return !generatedByHost(column, storageTypeOfColumn(column.dataType) ?? 'string')
+  }
+  return true
+}
+
+/**
  * 主键列**不能由客户端提交**的两种来源，语义完全不同：
  *
  * | 情形 | 例子 | 登记 |
@@ -563,6 +619,9 @@ function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Recor
     // `avueTypeOf()` 是存储词表 → 渲染词表的**唯一**映射（`long` / `decimal` 都落
     // `input`：数字框会把 19 位编号与高精度小数交出 JS number，一来一回就失真）。
     type: avueTypeOf(storage),
+    ...(mustSubmitOnCreate(column) ? {
+      rules: [{ required: true, message: `${column.name} 不能为空` }],
+    } : {}),
     storage: {
       column: column.name,
       type: storage,
