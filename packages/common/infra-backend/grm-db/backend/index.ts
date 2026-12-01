@@ -131,6 +131,16 @@ export type {
 } from './contract.ts'
 export { readSqliteDatabaseBytes, sqljsDriver } from './driver/sqljs.ts'
 export { textOf, textColumnOf } from './text.ts'
+export {
+  isRegistrableColumn,
+  normalizeSqliteType,
+  storageTypeOf,
+  tableColumnsOf,
+  tableNamesOf,
+  tableSchemaOf,
+} from './introspect.ts'
+export type { SchemaConnection, TableColumn, TableSchema } from './introspect.ts'
+
 export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
 export { renderFilter, renderFilters } from './filter.ts'
 export type { FieldFilter, RenderedPredicate } from './filter.ts'

@@ -118,6 +118,32 @@ zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location`
 用 `@zjarlin/iot-assembly-ui/backend/worker` 的 `LeaderLoop`，它把
 「持锁跑完 block」翻译成「当选 → setup → run → 退位重试」。
 
+## 表结构内省：`introspect.ts`（方言分支只此一处）
+
+`tableNamesOf()` / `tableColumnsOf()` / `tableSchemaOf()` 回答「库里有什么表、一张表长什么样」。
+两个消费者：契约驱动 CRUD（`system-contract-crud` 的 18 个基址）与运行期 CRUD 的**零代码登记**
+（`system-runtime-crud` 的 `/tables` 与 `/registration/draft`）。
+
+**不要再在功能包里写第二份内省。** 2026-12 之前它只存在 `system-contract-crud`，两处各写一份的
+代价不是「多几个文件」：`information_schema` 与 `pragma` 的类型词表不同，两份归一化迟早分叉，
+症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
+
+四条判断，每条都有实测来源（`tests/introspect.test.ts` 双方言各跑一遍）：
+
+| 判断 | 为什么 |
+| --- | --- |
+| `generated` 认 identity / `nextval(` / SQLite 的 rowid 别名 | 它是登记里 `storage.create` 的唯一正确来源 |
+| `generatedAlways` 单独一位（只有 PG 能真） | `GENERATED ALWAYS` 显式提交值报 `428C9`（SQLSTATE **42** 类，不是 23 类）→ `classifyDbWriteFailureOf()` 判 `rejected` → 500。这一位让「必然失败」能在登记期就说 |
+| SQLite 判库生成**不看** `AUTOINCREMENT` | 按 DDL 出现 `AUTOINCREMENT` 判会**整张表**的列都变 `generated: true`（`label` / `note` 也是），登记草案把每列写成 `create: false`，整表只读。判据只能是「单列主键 + 声明类型是 INTEGER」 |
+| SQLite 的主键列 `nullable` 恒 false | `pragma table_info` 对 `INTEGER PRIMARY KEY` 报 `notnull = 0`（给 NULL 会被替换成新号），但那一列**永远读不出 NULL**。照抄会让同一张表在 SQLite 与 PG 上生成两份不同的草案 |
+
+`storageTypeOf()` 返回 `undefined` = 运行期 CRUD 表达不了这一列（`bytea` / 数组 / 自定义 enum）。
+**不要猜一个 `string`**：猜错的症状是「写进去了、读出来是 `[object Object]`」，而登记人没有任何
+线索知道该怪哪一层。
+
+本文件里的裸 SQL 不违背「业务代码零裸 SQL」：内省语句没有可移植写法（`pragma` 不是 SQL 标准，
+PG 也没有 `pragma`），而这里没有业务。
+
 ## 与 `system-database` 的分工
 
 | 阶段 | 谁 | 用什么 |
