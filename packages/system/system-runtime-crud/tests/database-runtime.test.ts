@@ -784,7 +784,48 @@ describe('缓存与动态实体', () => {
     expect(db.db.modelNamed('RuntimeResource')).toBeDefined()
   })
 
+  /**
+   * 删登记之后**清单也要立刻变**，不只是描述符。
+   *
+   * 实测（`wt_fresh_probe`）：107 张表逐张登记 + 逐张撤销，每一步都回 200，库里也确实
+   * 只剩原始那 15 行；而 `GET /runtime-crud/tables` 仍然报 122 条「已登记」。根因是
+   * `forgetResource()` 只摘了 `resourceCache` 与描述符 —— 那句
+   * 「`pushResourceCache()` 的调用方还要按已缓存路径增量更新」对它不成立，
+   * 而**删除**路径根本没有这样的调用方。
+   *
+   * 症状是最难查的那一类（删成功了、页面还列着它）：`/resources` 继续把已删的编码发给
+   * 前端（导航里留一个点进去 404 的菜单），`/tables` 继续把那行标成「已登记」。
+   *
+   * 这条用例之前不存在，是因为删登记的用例只断言了描述符 —— 「删了之后清单还说不存在」
+   * 这件事只有把整条闭环跑完才看得见。
+   */
+  test('删除登记后，清单（`resources` 与 `tables`）立刻不再包含它', async () => {
+    // 两条都要：`/resources` 走 `resourceDefinitions()`（`resourceListCache`），
+    // `/tables` 也走它（判断 `registered`）—— 但它们是两条不同的出口，各断一次。
+    const before = await runtime.resources(signedIn(['*:*'])) as { readonly code: string }[]
+    expect(before.map((entry) => entry.code)).toContain('ExampleRecord')
+    const tablesBefore = await runtime.registrableTables(signedIn(['*:*'])) as {
+      readonly tables: readonly { readonly table: string; readonly registered: boolean }[]
+    }
+    expect(tablesBefore.tables.find((table) => table.table === 'example_record')).toMatchObject({ registered: true })
+
+    await runtime.delete('runtime_resource', signedIn(['*:*']), 'ExampleRecord')
+
+    const after = await runtime.resources(signedIn(['*:*'])) as { readonly code: string }[]
+    expect(after.map((entry) => entry.code)).not.toContain('ExampleRecord')
+    // 相邻的登记不受影响：摘的是这一条，不是把整份清单清空。
+    expect(after.map((entry) => entry.code)).toContain('UnboundRecord')
+    const tablesAfter = await runtime.registrableTables(signedIn(['*:*'])) as {
+      readonly tables: readonly { readonly table: string; readonly registered: boolean; readonly code?: string }[]
+    }
+    const row = tablesAfter.tables.find((table) => table.table === 'example_record')
+    expect(row).toMatchObject({ registered: false })
+    // `code` 也必须跟着消失：它是「这张表已经有资源了」那句话的依据。
+    expect(row?.code).toBeUndefined()
+  })
+
   test('描述符是懒登记的：第一次真正查库前不碰登记表', async () => {
+
     // 用一个本文件别处不出现过的编码：`OWNED_DESCRIPTORS` 是模块级的，别的用例
     // 登记过的名字在这里仍然查得到，用公用编码会让这条断言量到别人的状态。
     const code = 'LazyRecord'

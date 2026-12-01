@@ -933,12 +933,37 @@ export class RuntimeCrud implements RuntimeCrudApi {
    * **同步**（迁移前这里是 `await removeEntities()`）：描述符的摘除只动一张 Map，
    * 所以「登记没了、描述符还在」的窗口不存在。
    */
+  /**
+   * 登记行被删除后，摘掉它留下的三份缓存：描述符、单条定义、**列表**。
+   *
+   * ## 为什么必须同时摘列表（实测缺陷）
+   *
+   * 这里原来只摘前两份，注释写的是「不先 `clearCache()`：它会顺手清掉
+   * `resourceListCache`，而 `pushResourceCache()` 的调用方还要按已缓存路径增量更新
+   * 那一份」。那句话对 `pushResourceCache()`（**写入**路径）是成立的 —— 但它不是
+   * 删除路径的调用方，于是 `resourceListCache` 从来没有被更新过。
+   *
+   * 实测（`wt_fresh_probe`）：107 张表逐张登记 + 逐张撤销，每一步都回 **200**，库里
+   * `runtime_resource` 也确实只剩 15 行；而 `GET /runtime-crud/tables` 仍然报 122 条
+   * 「已登记」。症状是最难查的那一类 —— 删成功了、页面还列着它：
+   *
+   *   - `/resources` 继续把已删的编码发给前端，导航里留着一个点进去 404 的菜单；
+   *   - `/tables` 继续把那张表标成 `registered: true` 且 `code` 是已删的编码，
+   *     于是用户以为「这张表登记过了」，再也不会去登记它。
+   *
+   * 之前没被发现，是因为删登记这条路径的用例只断言了描述符（`descriptorOfModelNamed`
+   * 变 `undefined`），没断言 `/tables` —— 「删了之后清单还说不存在」这件事只有把整条
+   * 闭环跑完才看得见。
+   *
+   * 增量删（而不是 `clearCache()` 全清）：全清也对，但下一次 `/tables` 要重新拉全表；
+   * 而这里**明确知道**删的是哪一个编码，`filter` 一下就是精确的。
+   */
   private forgetResource(code: string): void {
-    // 不先 `clearCache()`：它会顺手清掉 `resourceListCache`，而下面 `pushResourceCache()`
-    // 的调用方还要按「已缓存」的路径增量更新那一份（清掉之后下一次列表会重新读库，
-    // 结果对、但多一次往返）。这里只摘这一条编码。
     this.descriptors.delete(code)
     this.resourceCache.delete(code)
+    if (this.resourceListCache !== undefined) {
+      this.resourceListCache = this.resourceListCache.filter((item) => item.code !== code)
+    }
     this.republishDescriptors()
   }
 
