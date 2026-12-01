@@ -79,7 +79,7 @@
  *   `customImport` 分支会把空行集直接交给 sink，本实现照抄这句文案。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
@@ -800,7 +800,7 @@ export class AssetExcelService {
     }
     // 旧边（不论目标是谁）先删 —— `delete from base_node_relation where from_node_id = ? and relation = 'PRODUCT'`。
     await session.query(
-      "delete from base_node_relation where from_node_id = ? and relation = 'PRODUCT'",
+      `delete from base_node_relation where from_node_id = ${this.placeholder(1)} and relation = 'PRODUCT'`,
       [deviceNode.id],
     )
     if (productId === null) return
@@ -821,10 +821,22 @@ export class AssetExcelService {
     // （`AssemblyWriteService` 首次保存时同一个动作，Kotlin `Writer :52`）。
     if (tenantId !== null) {
       await session.query(
-        'update iot_node set tenant_id = ? where id = ? and tenant_id is null',
+        `update iot_node set tenant_id = ${this.placeholder(1)} where id = ${this.placeholder(2)}`
+        + ' and tenant_id is null',
         [String(tenantId), deviceNode.id],
       )
     }
+  }
+
+  /**
+   * 一个占位符，风格由**连接**决定（PG `$1` / sql.js `?`）。
+   *
+   * `session.query()` 不替调用方改写占位符（见 `OrmSession.query` 的契约），所以每一条
+   * 裸 SQL 都得自己按连接的 `placeholder` 拼。手写 `?` 在 sql.js 上是对的，在 PG 上
+   * 直接 `syntax error at or near "and"` —— 本文件那四条裸 SQL 原来全都手写了 `?`。
+   */
+  private placeholder(index: number): string {
+    return placeholderOf(this.db.connection().placeholder, index)
   }
 
   /** `iot_node` 按 `(source_type, source_id)` 取一行（视图 `iot_device_product_link` 的 join 键）。 */
@@ -852,19 +864,21 @@ export class AssetExcelService {
     const node = await this.nodeOfSource(session, 'iot_device', deviceId)
     if (node === undefined) return
     const existing = await session.query<{ revision?: unknown }>(
-      'select revision from iot_assembly_state where owner_id = ?',
+      `select revision from iot_assembly_state where owner_id = ${this.placeholder(1)}`,
       [node.id],
     )
     const revision = Number(existing.rows[0]?.revision ?? 0) || 0
     if (existing.rows.length === 0) {
       await session.query(
-        'insert into iot_assembly_state(owner_id, revision, enabled) values (?, ?, ?)',
+        `insert into iot_assembly_state(owner_id, revision, enabled)`
+        + ` values (${this.placeholder(1)}, ${this.placeholder(2)}, ${this.placeholder(3)})`,
         [node.id, 1, false],
       )
       return
     }
     await session.query(
-      'update iot_assembly_state set revision = ?, enabled = false where owner_id = ?',
+      `update iot_assembly_state set revision = ${this.placeholder(1)}, enabled = false`
+      + ` where owner_id = ${this.placeholder(2)}`,
       [revision + 1, node.id],
     )
   }

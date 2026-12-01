@@ -666,8 +666,27 @@ function requiredText(body: Readonly<Record<string, unknown>>, field: string): s
   throw platformError('validation', `请求参数 ${field} 不能为空`)
 }
 
+/**
+ * `dropType`：**提交了但取值不认识**时回的是业务文案，不是「请求参数格式错误」。
+ *
+ * 逐条实测（`PORT=48098`）：
+ *
+ * | 提交 | 结果 |
+ * | --- | --- |
+ * | `"zzz"` | `400 不支持的树节点放置方式：zzz` |
+ * | `123` | `400 不支持的树节点放置方式：123` |
+ * | `true` | `400 不支持的树节点放置方式：true` |
+ * | 缺省 / `null` | `400` Jackson（`creator parameter dropType … non-nullable`） |
+ *
+ * 前三条是 `PersistentGraphOperations.move()` 的第一道校验，属于**业务语义**；
+ * 只有「缺字段」那一条是反序列化层的。原来这里把前三条也归成「格式错误」，
+ * 于是 `pc.move.bad-drop` 在写侧对拍里是一条未记账分叉。
+ */
 function dropTypeOf(body: Readonly<Record<string, unknown>>): 'before' | 'after' | 'inner' {
   const value = body.dropType
   if (value === 'before' || value === 'after' || value === 'inner') return value
-  throw platformError('validation', '请求参数 dropType 格式错误')
+  if (value === undefined || value === null) {
+    throw platformError('validation', '请求参数 dropType 不能为空')
+  }
+  throw platformError('validation', `不支持的树节点放置方式：${String(value)}`)
 }
