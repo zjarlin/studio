@@ -159,6 +159,52 @@ describe('草案生成：表结构 → definition', () => {
     expect(id?.storage.generate).toBeUndefined()
   })
 
+  /**
+   * 主键的第二种形态：**库不发号、也没有默认值**。
+   *
+   * 实测（`wt_fresh_probe`，PG 15.19）：`iot_interaction_instance.id` 是
+   * `bigint NOT NULL`，无 DEFAULT、无 identity。草案原先对它给 `create: true`，
+   * 于是「直接使用草案」的人第一次新建就撞 `409 数据约束冲突` —— 409 本身是对的
+   * （库侧 NOT NULL），但**登记无法使用**：表单上那个「编号」输入框是唯一的活路，
+   * 而登记人不知道该填什么。
+   *
+   * 既有手写登记（`mail_account`）的正确形状是 `create: false` + `generate: true`：
+   * 宿主发号器补值。草案必须产出同一份形状，否则「用草案登记」与「手写登记」
+   * 得到的是两个行为不同的资源 —— 而这一点从界面上完全看不出来。
+   */
+  test('库不发号、无默认值的主键 ⇒ create:false + generate:true（宿主发号器补）', async () => {
+    // `BIGINT` 归一后是 `long`，且**不是** rowid 别名（SQLite 只认声明类型恰为
+    // `INTEGER` 的单列主键），所以这一列与 PG 上「bigint NOT NULL 无 DEFAULT」同形。
+    await db.query('CREATE TABLE IF NOT EXISTS host_generated (id BIGINT NOT NULL PRIMARY KEY, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('host_generated'))
+    const id = (draft.definition.option as { column: { prop: string; storage: Record<string, unknown> }[] })
+      .column.find((column) => column.prop === 'id')
+    expect(id?.storage).toMatchObject({ column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true })
+    // 草案不能因此报自己的错：`not-null-without-default` 对主键是放行的
+    // （`create: false` 对「库自己发号的主键」正是对的），而 `generate-on-generated`
+    // 只对 `generated` 的列生效。
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
+  })
+
+  /**
+   * 主键的第三种形态：**客户端给**（`TEXT PRIMARY KEY`）。
+   *
+   * 与前一条是同一位判据的相反分支：`generatedByHost()` 先问「这一列要不要发号器」
+   * （只有 `long` 要），再问「库发不发号」。少问第一个问题的后果是
+   * `example_record` / `runtime_resource` / `iot_product` 这类字符串主键全部被标成
+   * `create: false` + `generate: true`，而 `generatedKeyOf()` 对字符串主键一律
+   * `crypto.randomUUID()`、根本不看 `generate` —— 于是表单上没有主键输入框，
+   * 用户想自己取编码（`iot_product.code` 是产品编码）也没有入口。
+   */
+  test('`TEXT PRIMARY KEY` ⇒ create:true 且不带 generate（客户端给值）', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS client_keyed (id TEXT NOT NULL PRIMARY KEY, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('client_keyed'))
+    const id = (draft.definition.option as { column: { prop: string; storage: Record<string, unknown> }[] })
+      .column.find((column) => column.prop === 'id')
+    expect(id?.storage).toMatchObject({ column: 'id', type: 'string', nullable: false, create: true, update: false })
+    expect(id?.storage.generate).toBeUndefined()
+  })
+
   test('类型不在登记词表里的列被排除，并说明原因', async () => {
     await db.query('CREATE TABLE IF NOT EXISTS exotic_record (id INTEGER PRIMARY KEY AUTOINCREMENT, blob_col BLOB, label TEXT)')
     const draft = registrationDraftOf(await schemaOf('exotic_record'))

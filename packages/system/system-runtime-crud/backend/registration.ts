@@ -467,9 +467,62 @@ function propOf(column: string): string {
   return head + rest.map((part) => part[0]!.toUpperCase() + part.slice(1)).join('')
 }
 
+/**
+ * 主键列**不能由客户端提交**的两种来源，语义完全不同：
+ *
+ * | 情形 | 例子 | 登记 |
+ * | --- | --- | --- |
+ * | 库自己发号 | `iot_scada_asset.id`（identity / 序列 / rowid） | `create: false`，**不加** `generate` |
+ * | 库不发号、也没有默认值 | `system_mail_account.id` / `iot_interaction_instance.id`（`bigint NOT NULL` 无 DEFAULT） | `create: false` **+** `generate: true`（宿主发号器补） |
+ *
+ * 两者的共同点是「客户端提交不了」，差别是「不提交时值从哪来」。
+ *
+ * ## 不判这一条会怎样（实测）
+ *
+ * 草案原先对主键一律给 `create: true`。对 `iot_interaction_instance`（第二类）：
+ *
+ * ```
+ * POST /runtime-crud/zc_iot_interaction_instance/create {}      → 409 数据约束冲突
+ * ```
+ *
+ * 409 本身是对的（库侧 NOT NULL），但**登记无法使用**：表单上那个「编号」输入框是
+ * 唯一的活路，而登记人不知道该填什么。既有登记（`mail_account`）的形状是
+ * `create: false` + `generate: true` —— 草案必须产出同一份形状，否则「用草案登记」
+ * 与「手写登记」得到的资源行为不同。
+ *
+ * ## 为什么不给**所有**主键都加 `generate: true`
+ *
+ * 那会让宿主发号器与库抢发号：`iot_scada_asset.id` 是 identity，显式提交值在
+ * PostgreSQL 上直接 428C9。所以判据必须是「库不给值」才补 —— 这正是
+ * `generated` 的反面（见 {@link fieldOf} 的 `isKey`）。
+ *
+ * ## 为什么必须先排除字符串主键
+ *
+ * `storage.generate` 在 {@link generatedKeyOf} 里**只对 `long` 主键**有意义：
+ * `string` 主键一律走 `crypto.randomUUID()`，与 `generate` 无关。而
+ * `TEXT NOT NULL PRIMARY KEY`（`example_record.id`）在形态上是「库不发号、无默认值」
+ * ——只判那三位的话它会被误标成 `generate: true`，于是草案与既有登记的形状又不一致
+ * （既有 `example_record` 是 `create: false`、**没有** `generate`）。
+ * 判据必须先问「这一列的类型需不需要发号器」，再问「库发不发号」。
+ */
+function generatedByHost(column: TableColumn, storage: DbFieldType): boolean {
+  if (storage !== 'long') return false
+  return column.primary && !column.generated && column.default === null
+}
+
 /** 一列 → 一个 Avue 字段条目（`storage` 三件套 + 渲染类型全从内省算）。 */
 function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Record<string, unknown> {
   const isKey = column.primary && column.generated === false
+  /**
+   * 主键的三种形态，落到两对位：
+   *
+   * | 形态 | `create` | `update` | `generate` |
+   * | --- | --- | --- | --- |
+   * | 库发号（identity / 序列 / rowid） | false | false | 不写 |
+   * | 库不发号、无默认值 | false | false | **true**（见 {@link generatedByHost}） |
+   * | 客户端给（`text PRIMARY KEY`） | true | false | 不写 |
+   */
+  const hostGenerates = generatedByHost(column, storage)
   return {
     prop,
     /**
@@ -488,14 +541,17 @@ function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Recor
       column: column.name,
       type: storage,
       nullable: column.nullable,
-      // 库生成的列不能由客户端提交（PG 的 `GENERATED ALWAYS` 会 428C9）。
-      create: !column.generated,
+      // 库生成的列不能由客户端提交（PG 的 `GENERATED ALWAYS` 会 428C9）；
+      // 宿主发号的列同理 —— 客户端的值会被 `generatedKeyOf()` 拿去与发号器比对。
+      // 反过来，`TEXT PRIMARY KEY` 这种「客户端给」的主键**必须**能提交（`create: true`），
+      // 否则表单上没有主键输入框，`insert` 直接撞 NOT NULL。
+      create: isKey ? !hostGenerates : !column.generated,
       // 主键与库生成列都不可改：改主键等于删了再建，而库生成列的值改了也会被库拒绝。
       update: !isKey && !column.generated,
-      // `generate` 只在「客户端不能提交，库也不生成」时才该为真 —— 那正是宿主发号器
-      // 存在的场景（`system_mail_account.id`）。库生成时它是 false，否则上面那条
-      // `generate-on-generated` 会被草案自己违反。
-      ...(isKey && !column.generated ? {} : {}),
+      // `generate` 只在「客户端不能提交，库也不生成」时才为真 —— 那正是宿主发号器
+      // 存在的场景。库生成时**必须不写**：否则 `generate-on-generated` 那条 warning
+      // 会被草案自己违反。
+      ...(hostGenerates ? { generate: true } : {}),
     },
   }
 }
