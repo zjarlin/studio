@@ -51,95 +51,22 @@
 
 import type { DbConnection } from '@zjarlin/grm-db/contract'
 
-/** 一列的库侧事实。 */
-export interface TableColumn {
-  /** 列名（蛇形）。 */
-  readonly name: string
-  /** 方言的原始类型名（`bigint` / `text` / `timestamp without time zone` / `jsonb` …）。 */
-  readonly dataType: string
-  readonly nullable: boolean
-  /**
-   * 库侧默认值原文（`0` / `'[]'::jsonb` / `CURRENT_TIMESTAMP` / `nextval('…')`）。
-   *
-   * `null` = 没有默认值。**原文**保留：怎么解释它（能不能变成写入值）是写侧的事，
-   * 内省层只回答「库上写着什么」。
-   */
-  readonly default: string | null
-}
-
 /**
- * 内省一个连接上的一张表。
+ * 表结构内省**已下沉到 `@zjarlin/grm-db`**（2026-12 本轮）。
  *
- * 表不存在时返回**空表**而不是抛错：`information_schema` 与 `pragma` 对不存在的表
- * 都只是「查不到行」。调用方（`contract-catalog.ts`）据此跳过并留一条日志 ——
- * 一条契约指向一张没建出来的表是部署事故，但不该让其余十六个模型的端点一起消失。
+ * 这个文件只留一个转出 —— 不再是实现。原因写在 `grm-db/backend/introspect.ts`
+ * 的文件头：运行期 CRUD 的「零代码登记」入口也需要同一份内省，而两处各写一份
+ * 的代价不是「多几个文件」，是 `information_schema` 与 `pragma` 的类型词表
+ * 归一化分叉（症状：同一张表在契约读侧与运行期 CRUD 上类型不同）。
+ *
+ * | 之前 | 现在 |
+ * | --- | --- |
+ * | 本文件 145 行：两条方言语句 + `normalizeSqliteType()` | `grm-db` 的 `introspect.ts`，本文件三行转出 |
+ * | `TableColumn` 只有 `name` / `dataType` / `nullable` / `default` | 多了 `primary` / `generated` / `generatedAlways` 与 `TableSchema` / `tableNamesOf()` |
+ *
+ * 多出来的三位对契约读侧**没有**行为变化：`contract-catalog.ts` 只读前四位。
+ * 它们属于运行期 CRUD 的登记入口（`storage.create` / `storage.generate` 的唯一
+ * 正确来源）。合在一份内省里是因为「另一处再内省一遍」迟早与这一份对不上。
  */
-export async function tableColumnsOf(
-  connection: Pick<DbConnection, 'dialect' | 'query' | 'strategy'>,
-  table: string,
-): Promise<readonly TableColumn[]> {
-  if (connection.dialect === 'sqlite') {
-    const quoted = connection.strategy.keywordStrategy.quoteIdentifier(table)
-    // `pragma table_info` 的列：`cid | name | type | notnull | dflt_value | pk`。
-    // `notnull` 是 **0/1**（不是布尔），`dflt_value` 是原文（`'[]'`、`0`、`NULL`）。
-    const result = await connection.query<{
-      name: unknown
-      type: unknown
-      notnull: unknown
-      dflt_value: unknown
-    }>(`pragma table_info(${quoted})`)
-    return result.rows.map((row) => ({
-      name: String(row.name),
-      dataType: normalizeSqliteType(String(row.type ?? '')),
-      nullable: Number(row.notnull) === 0,
-      default: row.dflt_value === null || row.dflt_value === undefined
-        ? null
-        : String(row.dflt_value),
-    }))
-  }
-  const result = await connection.query<{
-    column_name: unknown
-    data_type: unknown
-    is_nullable: unknown
-    column_default: unknown
-  }>(
-    'select column_name, data_type, is_nullable, column_default'
-    + ' from information_schema.columns'
-    + ' where table_schema = current_schema() and table_name = $1'
-    + ' order by ordinal_position',
-    [table],
-  )
-  return result.rows.map((row) => ({
-    name: String(row.column_name),
-    dataType: String(row.data_type),
-    nullable: String(row.is_nullable).toUpperCase() === 'YES',
-    default: row.column_default === null || row.column_default === undefined
-      ? null
-      : String(row.column_default),
-  }))
-}
-
-/**
- * SQLite 的声明类型 → 与 PostgreSQL 同一套 `data_type` 词表。
- *
- * 两个方言的类型名不同（SQLite 只有亲和性），而**下游只认一套词**：读侧按
- * `bigint` / `timestamp` / `jsonb` 决定怎么序列化。不收归一化，同一份契约在
- * 单机 SQLite 与生产 PG 上就会给出两种响应形状 —— 那正是本仓反复钉过的分叉。
- *
- * 归一只做「长得像什么就归到什么」：
- * `INTEGER` 分不出 `integer` 与 `bigint`，按列名判（主键与 `*Id` 一类是 `bigint`）
- * 太脆弱，所以**一律 `bigint`**：读侧把它序列化成十进制字符串，而契约里 `int32`
- * 的属性会再经 `Number()` 折回数字（见 `contract-rows.ts` 的按契约类型收口）。
- */
-function normalizeSqliteType(declared: string): string {
-  const text = declared.trim().toLowerCase()
-  if (text.length === 0) return 'text'
-  if (text.includes('json')) return 'jsonb'
-  if (text.includes('bool')) return 'boolean'
-  if (text.includes('timestamp') || text.includes('datetime')) return 'timestamp without time zone'
-  if (text === 'date') return 'date'
-  if (text.includes('int')) return 'bigint'
-  if (text.includes('real') || text.includes('floa') || text.includes('doub')) return 'double precision'
-  if (text.includes('dec') || text.includes('num')) return 'numeric'
-  return 'text'
-}
+export { normalizeSqliteType, tableColumnsOf } from '@zjarlin/grm-db/backend'
+export type { TableColumn } from '@zjarlin/grm-db/backend'
