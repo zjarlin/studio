@@ -31,6 +31,14 @@ const SIGNED_IN: HttpContext = {
 function facade() {
   const calls: { operation: string; args: readonly unknown[] }[] = []
   const api: RuntimeCrudApi = {
+    async registrableTables() {
+      calls.push({ operation: 'registrableTables', args: [] })
+      return { tables: [] }
+    },
+    async registrationDraft(_context, input) {
+      calls.push({ operation: 'registrationDraft', args: [input] })
+      return { code: input.table, definition: {}, schema: {}, excluded: [], problems: [] }
+    },
     async resources() {
       calls.push({ operation: 'resources', args: [] })
       return []
@@ -102,7 +110,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; m
 }
 
 describe('runtime CRUD 路由', () => {
-  test('路由表就是六条，动态段用 `:code`', () => {
+  test('路由表就是八条，动态段用 `:code`', () => {
     const { api } = facade()
     // `summary` / `tags` 是接口文档字段（`RouteMeta` 的 `detail` 槽），六条各一句、
     // 共用**一个**中文栏目 —— 接口库按 `tags` 分栏，六个动作必须是同一栏。
@@ -112,6 +120,11 @@ describe('runtime CRUD 路由', () => {
     const tag = '运行期 CRUD'
     expect(runtimeCrudRouteApp(api).routes).toEqual([
       { method: 'GET', path: '/runtime-crud/resources', summary: '查询已登记的运行期资源清单', tags: [tag] },
+      // 两条登记入口（第三十四轮）。它们**必须**是静态段：`/:code/metadata` 这类动态段
+      // 会让 `GET /runtime-crud/tables` 命中「资源编码 = tables」那条，而症状是
+      // 「登记入口 404 资源不存在」，看起来像功能没装。
+      { method: 'GET', path: '/runtime-crud/tables', summary: '查询可登记为运行期资源的表', tags: [tag] },
+      { method: 'GET', path: '/runtime-crud/registration/draft', summary: '按表结构生成资源登记草案', tags: [tag] },
       { method: 'GET', path: '/runtime-crud/:code/metadata', summary: '查询资源描述符（列定义与主键）', tags: [tag] },
       { method: 'GET', path: '/runtime-crud/:code/page', summary: '分页查询资源记录', tags: [tag] },
       { method: 'POST', path: '/runtime-crud/:code/create', summary: '新建资源记录', tags: [tag] },
@@ -214,10 +227,10 @@ describe('runtime CRUD 路由', () => {
  * 谁再在 Controller 里复制一份，标题、标签或端点次序一旦漂移，这条立刻红。
  */
 describe('runtime CRUD 的文档元数据', () => {
-  test('六条都有中文 summary，且同属一个栏目', () => {
+  test('八条都有中文 summary，且同属一个栏目', () => {
     const { api } = facade()
     const routes = runtimeCrudRouteApp(api).routes
-    expect(routes).toHaveLength(6)
+    expect(routes).toHaveLength(8)
     for (const route of routes) {
       expect(typeof route.summary).toBe('string')
       expect(route.summary!.trim().length).toBeGreaterThan(0)
@@ -226,8 +239,8 @@ describe('runtime CRUD 的文档元数据', () => {
       expect(route.summary!).not.toContain('/runtime-crud')
       expect(route.tags).toEqual(['运行期 CRUD'])
     }
-    // 六句两两不同：接口库里六张卡片必须一眼分得清。
-    expect(new Set(routes.map((route) => route.summary)).size).toBe(6)
+    // 八句两两不同：接口库里八张卡片必须一眼分得清。
+    expect(new Set(routes.map((route) => route.summary)).size).toBe(8)
   })
 
   test('Controller 交出的路由表与 route.ts 逐字相同（声明只有一处）', () => {
@@ -237,10 +250,10 @@ describe('runtime CRUD 的文档元数据', () => {
     expect(controller.routeApp.routes).toEqual(runtimeCrudRouteApp(api).routes)
   })
 
-  test('文档字段没有挤掉行为开关：六条都不收 rawBody、不回 rawResponse', () => {
+  test('文档字段没有挤掉行为开关：八条都不收 rawBody、不回 rawResponse', () => {
     const { api } = facade()
     for (const route of runtimeCrudRouteApp(api).routes) {
-      // 六条都是 JSON 信封端点。误写 `rawBody` 会让 `receiveObjectBody` 拿不到 JSON，
+      // 八条都是 JSON 信封端点。误写 `rawBody` 会让 `receiveObjectBody` 拿不到 JSON，
       // 误写 `rawResponse` 会让响应不套信封 —— 而路由表用例读的是同一个 `detail`，
       // 这两种错在那边是看不出来的。
       expect({ path: route.path, rawBody: route.rawBody }).toEqual({ path: route.path, rawBody: undefined })

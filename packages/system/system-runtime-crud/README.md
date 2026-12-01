@@ -9,13 +9,41 @@
 | `.`、`./backend` | `RuntimeCrud` | CRUD 实现类，可注入 `RuntimeCrudApi` 契约 |
 | `.`、`./backend` | `RuntimeCrudApi` | CRUD 宿主无关能力契约 |
 | `.`、`./backend` | `canonicalDecimal`、`canonicalLong` | 小数与 64 位整数的精确规范化函数 |
-| `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`Pick<Db, 'dialect' \| 'transaction' \| 'pages' \| 'pagesIn' \| 'queries' \| 'queriesIn' \| 'inserts' \| 'insertsIn' \| 'updates' \| 'updatesIn' \| 'deletes' \| 'deletesIn' \| 'useDescriptors'>`） |
-| `.`、`./backend` | `runtimeCrudRouteApp` | 旧 `/admin-api/runtime-crud/**` 六端点（`defineRouteApp` → `new Elysia()`） |
+| `.`、`./backend` | `RuntimeCrudDbConnection` | CRUD 消费的最小连接能力（`Pick<Db, 'dialect' \| 'connection' \| 'transaction' \| 'pages' \| 'pagesIn' \| 'queries' \| 'queriesIn' \| 'inserts' \| 'insertsIn' \| 'updates' \| 'updatesIn' \| 'deletes' \| 'deletesIn' \| 'useDescriptors'>`；`connection` 只为表结构内省而开） |
+| `.`、`./backend` | `runtimeCrudRouteApp` | `/admin-api/runtime-crud/**` 八端点（六个 CRUD + `/tables` 与 `/registration/draft` 两条登记入口；`defineRouteApp` → `new Elysia()`） |
+| `.`、`./backend` | `registrationDraftOf`、`registrationProblemsOf` | 零代码登记的判据：表结构 → `definition` 草案；草案/登记 → 一组问题（纯函数，不落库） |
 | `.`、`./backend` | `RuntimeCrudIdGenerator` | 宿主主键发号器：`next(): string`，只在「long 主键 + 登记 `storage.generate: true` + 客户端未提交」时被调用 |
 
-`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`，库访问走
+`RuntimeCrud` 提供 `registrableTables`、`registrationDraft`、`resources`、`metadata`、`page`、`create`、`update`、`delete`，库访问走
 `@zjarlin/grm-db`（ts-grm）的**描述符端口**，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。
 支持的数据库方言为 `postgres` 与 `sqlite`（sql.js）；宿主传的是 ts-grm 的 `Db`（收窄成上面的 `Pick`）。
+
+## 零代码登记：`/tables` 与 `/registration/draft`
+
+「不写一行代码就有一张表的页面」这条路上，最后一米是**登记**：用户知道表名，但不知道
+`definition` 里那三十个键该怎么填。填错的方式又都很安静 —— 实测（`wt_fresh_probe`）：
+
+| 写错 | 之前 | 现在 |
+| --- | --- | --- |
+| 列名拼错（`ghost_col`） | 登记 200 → 第一次 `page` 500 | 登记 **400** 并说出哪一列 |
+| 库生成列登记 `storage.generate: true` | 登记 200 → 第一次 `create` 500（PG 的 `428C9`） | 登记 **400** 并说出改法 |
+| 复合主键 / 无主键表 | 挑一列当主键 → 静默写错行 | `registrable: false` + `reason`，草案里一条 `error` |
+| `tenant_id` 当普通字段 | `page` 返回**全部租户**的行 | 自动识别成租户列（不进字段、不进响应、按访问租户限定） |
+
+```
+GET /runtime-crud/tables
+→ { tables: [{ table, code?, registered, registrable, reason?, columnCount, keyColumn }] }
+
+GET /runtime-crud/registration/draft?table=iot_notify_group
+→ { code, definition, schema, excluded: [{ column, reason }], problems: [{ code, severity, message, column? }] }
+```
+
+草案**故意**不写 `permissions` 的具体值、`menu` 与 `option.column[].search`：那三样是业务决定。
+但不猜 ≠ 不说 —— 四个权限点落成空串时会有一条 `permissions-empty` warning 明说
+「装上之后没有任何角色能访问这张表」，因为「登记了但页面上看不到」是这条路线最常见的一次困惑。
+
+**判据只有一份**（`registrationProblemsOf()`）：草案端点与真正写登记表时的
+`validateResourceRegistration()` 都调它。改一处等于改两处，不要为某个调用点另写一份。
 
 ## 运行期描述符，而不是手写 SQL、也不是运行期模型
 

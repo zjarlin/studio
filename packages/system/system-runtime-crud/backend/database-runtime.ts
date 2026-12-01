@@ -76,7 +76,10 @@ import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-
 import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
 import {
   classifyDbWriteFailureOf,
+  tableNamesOf,
+  tableSchemaOf,
   type Db,
+  type DbConnection,
   type OrmSession,
   type ModelDescriptor,
   type PageOrder,
@@ -94,6 +97,8 @@ import {
   platformError,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
+import { registrationDraftOf, registrationProblemsOf } from './registration.ts'
+import type { RegistrationDraft } from './registration.ts'
 import { canonicalDecimal } from './decimal.ts'
 import { canonicalLong } from './long.ts'
 
@@ -124,6 +129,19 @@ const DESCRIPTOR_OWNER = 'system-runtime-crud'
 const REGISTRY_MODEL = 'RuntimeResource'
 
 /**
+ * 登记表**自身**的资源编码（`runtime_resource.definition.code` 里那个）。
+ *
+ * 与 {@link REGISTRY_MODEL} 是两个不同的键，不能互相替代：模型名是 ts-grm 的
+ * 查找键（`db.queries('RuntimeResource', …)`），资源编码是登记表的**一行**
+ * （`runtime_resource` 自己也被登记成一条资源，见
+ * `V20261112_170000__runtime_resource.sql`）。
+ *
+ * 混用过的症状：`requireResource('RuntimeResource', …)` 回 `404 资源不存在` ——
+ * 因为登记清单里没有叫 `RuntimeResource` 的资源。草案端点第一次跑就是这么坏的。
+ */
+const REGISTRY_CODE = 'runtime_resource'
+
+/**
  * 租户列的**内部属性名**。
  *
  * 不能拿列名当属性名：登记对「字段 prop」与「租户列」各自做了唯一性校验，但**交叉**
@@ -147,6 +165,7 @@ const TENANT_PROP = '__tenant'
 export type RuntimeCrudDbConnection = Pick<
   Db,
   | 'dialect'
+  | 'connection'
   | 'transaction'
   | 'pages'
   | 'pagesIn'
@@ -282,6 +301,17 @@ export interface RuntimeResourceMenu {
 
 /** 运行时 CRUD 的宿主无关能力契约。 */
 export interface RuntimeCrudApi {
+  registrableTables(context: HttpContext): Promise<unknown>
+  registrationDraft(
+    context: HttpContext,
+    input: {
+      readonly table: string
+      readonly code?: string
+      readonly columns?: readonly string[]
+      readonly tenantColumn?: string
+      readonly title?: string
+    },
+  ): Promise<unknown>
   resources(context: HttpContext): Promise<unknown>
   metadata(code: string, context: HttpContext): Promise<unknown>
   page(code: string, context: HttpContext, query: Readonly<Record<string, string>>): Promise<unknown>
@@ -404,6 +434,95 @@ export class RuntimeCrud implements RuntimeCrudApi {
       ? undefined
       : this.db.useDescriptors(DESCRIPTOR_OWNER, [...this.descriptors.values()])
     previous?.()
+  }
+
+  /**
+   * **可登记的表清单**：库里有哪些表、哪些已经被登记过、每张表能不能表达成运行期资源。
+   *
+   * ## 为什么这条属于「零代码」而不只是「方便」
+   *
+   * 登记一张表的前提是「知道表名叫什么、它有哪些列」。没有这条端点，用户要么去
+   * 数据库客户端里翻，要么凭记忆写 30 个 `storage` 字段 —— 而写错的代价是
+   * 「登记 200、第一次查询 500」（实测三条，见 `registration.ts` 文件头那张表）。
+   *
+   * ## 判据
+   *
+   * 一次 `tableNamesOf()` + 逐表 `tableSchemaOf()`。逐表内省在 `wt_fresh_probe`
+   * 上是 151 次 `information_schema` 查询（约 60ms），可以接受；不做的优化是
+   * 「一次查全库的列」—— 那要把 `information_schema.columns` 全表拉回来再分组，
+   * 省下的是往返次数，付出的是「用户只是想看一张表」时也要拉全部列。
+   *
+   * 只回答「能不能」，不回答「该不该」：`registrable: false` 的表（视图 / 无主键 /
+   * 复合主键）在清单里仍然列出并给出 `reason`，因为「这张表为什么不能登记」
+   * 本身就是用户要看的信息。
+   */
+  async registrableTables(context: HttpContext): Promise<unknown> {
+    // 权限判据：能登记资源 = 能写 `runtime_resource`。用**登记表自己的** update
+    // 权限，而不是新开一个权限点 —— 新点要在每个租户的角色表里补一行，
+    // 而这件事本来就不该由「只是想登记一张表」来要求。
+    await this.requireResource(REGISTRY_CODE, context, 'update')
+    const connection = this.db.connection()
+    const registered = new Map(
+      (await this.resourceDefinitions()).map((resource) => [resource.table, resource.code]),
+    )
+    const names = await tableNamesOf(connection)
+    const tables = []
+    for (const name of names) {
+      const schema = await tableSchemaOf(connection, name)
+      const writable = schema.primaryKey !== undefined
+      tables.push({
+        table: name,
+        // 已登记的表不重复推荐；但**还**列出来（用户要能看到「这张表已经有资源了」）。
+        code: registered.get(name),
+        registered: registered.has(name),
+        registrable: writable,
+        ...(writable ? {} : {
+          reason: schema.columns.some((column) => column.primary)
+            ? '复合主键，运行期 CRUD 只支持单列主键'
+            : '没有主键，运行期 CRUD 的编辑与删除靠主键定位',
+        }),
+        columnCount: schema.columns.length,
+        keyColumn: schema.primaryKey,
+      })
+    }
+    return { tables }
+  }
+
+  /**
+   * **登记草案**：一张表的 `definition` 草案 + 这份登记当前有什么问题。
+   *
+   * 形状见 {@link RegistrationDraft}。草案**故意**不写 `permissions` 与 `menu`
+   * （理由在同名文件头）：那两样是业务决定，猜一个会让「装上但谁都进不去」变成
+   * 一个很难查的现象。
+   *
+   * 返回 `problems` 而不是抛第一个错：登记表单要一次显示全部问题。真写坏了
+   * （登记了两个不存在的列、把 identity 列登记成发号列）这里都是 `error`；
+   * 可疑但能跑的是 `warning`；提示是 `info`。
+   */
+  async registrationDraft(
+    context: HttpContext,
+    input: {
+      readonly table: string
+      readonly code?: string
+      readonly columns?: readonly string[]
+      readonly tenantColumn?: string
+      readonly title?: string
+    },
+  ): Promise<unknown> {
+    await this.requireResource(REGISTRY_CODE, context, 'update')
+    const table = input.table.trim()
+    if (table.length === 0) {
+      throw platformError('validation', '缺少表名')
+    }
+    requiredIdentifier(table, '表名')
+    const schema = await tableSchemaOf(this.db.connection(), table)
+    return registrationDraftOf(schema, {
+      table,
+      ...(input.code === undefined ? {} : { code: input.code }),
+      ...(input.columns === undefined ? {} : { columns: input.columns }),
+      ...(input.tenantColumn === undefined ? {} : { tenantColumn: input.tenantColumn }),
+      ...(input.title === undefined ? {} : { title: input.title }),
+    })
   }
 
   async resources(context: HttpContext): Promise<unknown> {
@@ -563,7 +682,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
         selected.push({ field: resource.idField, value: generated })
       }
     }
-    validateResourceRegistration(resource, selected)
+    await validateResourceRegistration(this.db.connection(), resource, selected)
     const values: Record<string, unknown> = Object.fromEntries(
       selected.map(({ field, value }) => [field.prop, value]),
     )
@@ -583,9 +702,33 @@ export class RuntimeCrud implements RuntimeCrudApi {
          * 投影与读端口共用 `projectionOfDescriptor()`，所以「列表里 `serial` 精确、
          * 刚写完的详情里被舍入」不可能发生 —— 两处是同一份 cast 判据。
          */
-        const row = await this.db
-          .insertsIn(session, model)
-          .returning(values, projectedPropsOf(resource))
+        const port = this.db.insertsIn(session, model)
+        const projection = projectedPropsOf(resource)
+        /**
+         * **一列都没有时不提前拒绝，交给库判约束。**
+         *
+         * 空 `values` 的两种来源含义完全不同：
+         *
+         * | 来源 | 期望 |
+         * | --- | --- |
+         * | 客户端提交 `{}`（或所有列都 `create: false`） | 一次「全默认值插入」，由库判 NOT NULL |
+         * | 代码算出了空 patch | 调用方的 bug，应当响亮失败 |
+         *
+         * 这里只可能是第一种（`selected` 直接来自请求体的可写字段），所以走
+         * `returningDefaults()`。实测同一请求的两种处置（`wt_user_probe`）：
+         *
+         * | | `POST /runtime-crud/simulator/create {}` |
+         * | --- | --- |
+         * | 端口 `throw`（改前） | `500 服务器内部错误` |
+         * | `insert … default values`（改后） | `409 数据约束冲突`（库的 `23502`） |
+         * | JVM | `409 数据约束冲突` |
+         *
+         * 500 让浏览器无法行动（它把「你的数据不完整」说成「服务器坏了」），
+         * 而 409 与 JVM 逐字一致。
+         */
+        const row = Object.keys(values).length === 0
+          ? await port.returningDefaults(projection)
+          : await port.returning(values, projection)
         if (row === undefined) {
           // `returning` 命中 0 行只可能发生在「驱动没回行」这种异常路径上：
           // INSERT 只要不抛错就一定有一行。说出来比静默回 `{}` 好。
@@ -617,7 +760,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
       fields.map((field) => [field.prop, parseWriteValue(field, input[field.prop])]),
     )
     const key = parseWriteValue(resource.idField, input[resource.id])
-    validateResourceRegistration(resource, [
+    await validateResourceRegistration(this.db.connection(), resource, [
       { field: resource.idField, value: key },
       ...fields.map((field) => ({ field, value: patch[field.prop] })),
     ])
@@ -1007,25 +1150,67 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
   }
 }
 
-/** 登记表由 RuntimeCrud 自己写时，先校验 definition，避免产生「列表可见但编码找不到」的孤儿行。 */
-function validateResourceRegistration(
+/**
+ * 登记表由 RuntimeCrud 自己写时，先校验 definition，避免产生「列表可见但编码找不到」的孤儿行。
+ *
+ * ## 为什么它还问库（表结构内省）
+ *
+ * 只校验「`definition` 能被解析」是不够的 —— 那份登记的列名、主键、库生成位都可以
+ * 与真实表对不上，而症状要到**第一次查询 / 第一次新建**才以 500 回来。实测三条
+ * （`wt_fresh_probe`，见 `registration.ts` 文件头）：
+ *
+ * | 写错 | 之前 | 现在 |
+ * | --- | --- | --- |
+ * | 列名拼错 | 登记 200 → `page` 500 | 登记 **400** 并说出哪一列 |
+ * | 表名拼错 | 登记 200 → `page` 500 | 表不存在时**放过**（见下） |
+ * | identity 列登记 `generate: true` | 登记 200 → `create` 500 | 登记 **400** 并说出改法 |
+ *
+ * ## 表不存在时为什么**放过**
+ *
+ * 「先登记、后建表」是本仓真实存在的次序：低代码向导让人先描述一张表、再跑迁移
+ * （或反过来，登记随迁移一起进，而迁移的执行次序将来可能变）。把「表不存在」
+ * 当错误会把那条路堵死，而它没有数据风险 —— 那条资源在被访问时仍然会以
+ * 「表不存在」失败，且**草案端点**会明确报 `table-missing`。
+ *
+ * ## 只把 `error` 挡下来
+ *
+ * `warning`（库生成列登记成 `generate`、NOT NULL 有默认值却 `create: false` …）
+ * 一律放过：它们能在某些数据下正常工作，登记人可能是有意的。`info` 只作提示。
+ *
+ * 判据本身在 {@link registrationProblemsOf} —— 与 `/registration/draft` 是**同一份**。
+ * 这条很关键：草案说没问题、一存就 500 是最坏的形状。
+ */
+async function validateResourceRegistration(
+  connection: Pick<DbConnection, 'dialect' | 'query' | 'strategy'>,
   resource: RuntimeResourceDefinition,
   selected: readonly { field: RuntimeField; value: unknown }[],
-): void {
+): Promise<void> {
   if (resource.table !== 'runtime_resource') return
   const code = selected.find(({ field }) => field.prop === resource.id)?.value
   const definition = selected.find(({ field }) => field.prop === 'definition')?.value
   if (typeof code !== 'string' || typeof definition !== 'string') {
     throw platformError('validation', '资源登记必须包含编码和定义')
   }
+  let parsed: RuntimeResourceDefinition
+  let raw: Record<string, unknown>
   try {
-    const parsed = parseResource(parseJsonText(definition))
+    raw = parseJsonText(definition) as Record<string, unknown>
+    parsed = parseResource(raw)
     if (parsed.code !== code) {
       throw platformError('validation', '资源定义编码必须与资源编码一致')
     }
   } catch (error) {
     if (isPlatformError(error)) throw error
     throw platformError('validation', '资源定义无效')
+  }
+  const schema = await tableSchemaOf(connection, parsed.table)
+  // 表不存在 ⇒ 放过（理由见函数头）。此时 `registrationProblemsOf()` 只回一条
+  // `table-missing`，正是要放行的那条。
+  if (schema.columns.length === 0) return
+  const errors = registrationProblemsOf(raw, schema).filter((problem) => problem.severity === 'error')
+  if (errors.length > 0) {
+    // 一次报全部：登记表单要能同时高亮所有错处，而不是修一个再提交一次。
+    throw platformError('validation', errors.map((problem) => problem.message).join('；'))
   }
 }
 

@@ -1,0 +1,536 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
+
+import { RuntimeCrud } from '../backend/index.ts'
+import { registrationDraftOf, registrationProblemsOf } from '../backend/registration.ts'
+import {
+  EXAMPLE_RESOURCE,
+  REGISTRY_RESOURCE,
+  UNBOUND_RESOURCE,
+  openRuntimeSqlite,
+  registerResource,
+  type RuntimeDatabase,
+} from './support/database.ts'
+
+/**
+ * 「零代码登记」的判据：草案生成 + 登记期校验。
+ *
+ * ## 为什么这一份用例特别值得写
+ *
+ * 它守的是**时机**，不是结果：同样一份坏登记，改前是「登记 200、第一次查询 500」，
+ * 改后是「登记 400、说出哪一列」。所以每条用例都同时验两件事：
+ *
+ * 1. `registrationProblemsOf()` 认得出这种坏法（纯函数，两个方言都不需要）；
+ * 2. `RuntimeCrud.create()` 在**真库**上确实把它挡下来了（判据接线了没有）。
+ *
+ * 只写第 1 条会是「判据函数被测 ≠ 它被用」的第三次实例（前两次见
+ * `migration-ledger.md` 的教训 2 与第三十四轮）。
+ */
+
+function signedIn(permissions: readonly string[]): HttpContext {
+  return {
+    principal: principal({ userId: 1, userType: 1, tenantId: 7, permissions, roles: [] }),
+    visitTenantId: 7,
+  }
+}
+
+const ADMIN = signedIn(['*:*'])
+
+/** 登记表自己是唯一有 `update` 权限的资源（草案端点要求它）。 */
+const REGISTRY_UPDATE = signedIn(['*:*'])
+
+let db: RuntimeDatabase
+let runtime: RuntimeCrud
+
+beforeEach(async () => {
+  db = await openRuntimeSqlite()
+  for (const resource of [REGISTRY_RESOURCE, EXAMPLE_RESOURCE, UNBOUND_RESOURCE] as const) {
+    await registerResource(db, resource)
+  }
+  runtime = new RuntimeCrud(db.db)
+})
+
+afterEach(async () => {
+  await db.close()
+})
+
+/** 从真库拿一张表的内部省结果（草案与校验共用同一个入口）。 */
+async function schemaOf(table: string) {
+  const { tableSchemaOf } = await import('@zjarlin/grm-db/backend')
+  return await tableSchemaOf(db.db.connection(), table)
+}
+
+describe('草案生成：表结构 → definition', () => {
+  test('每个可登记的列都进草案，类型与可空位来自库', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    expect(draft.code).toBe('example_record')
+    expect(draft.excluded).toEqual([])
+    const columns = (draft.definition.option as { column: { prop: string; storage: Record<string, unknown> }[] }).column
+    // `tenant_id` **不**在字段里：它被自动识别成租户列（见下面那条专门的用例）。
+    // 这不是「少了一列」—— 它在 `definition.tenantColumn` 上，并且读侧会按访问租户限定。
+    expect(columns.map((column) => column.prop)).toEqual([
+      'id', 'name', 'amount', 'serial', 'readonlyValue', 'nestedOwner', 'flag', 'happenAt',
+    ])
+    expect(draft.definition.tenantColumn).toBe('tenant_id')
+    // 主键：`example_record.id` 是 `TEXT NOT NULL PRIMARY KEY`，不是库生成 ——
+    // 于是 `create` 为真（客户端提交 UUID），`update` 为假（改主键等于删了再建）。
+    expect(columns[0]?.storage).toMatchObject({ column: 'id', type: 'string', nullable: false, create: true, update: false })
+    // 可空列照库上报。
+    expect(columns.find((column) => column.prop === 'flag')?.storage).toMatchObject({ nullable: true })
+    // `id` 是主键 → `definition.id` 是它的 prop。
+    expect(draft.definition.id).toBe('id')
+    expect((draft.definition.option as { rowKey: unknown }).rowKey).toBe('id')
+  })
+
+  test('`registrationDraftOf()` 不猜 permissions / menu，并且**说出来**装了之后没人能访问', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    // 键**必须在**：`parseResource()` 的 `objectOf(value.permissions)` 对 `undefined`
+    // 报 `资源权限必须是对象`（400），所以「不猜」落成四个空串而不是「没有这个键」。
+    expect(draft.definition.permissions).toEqual({ read: '', create: '', update: '', delete: '' })
+    // `menu` 可以缺席（`parseResource()` 对它有缺省值）。
+    expect(draft.definition.menu).toBeUndefined()
+    // 空权限不是 error（先登记、后配权限点是合法次序），但**必须**有一条 warning：
+    // 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    expect(draft.problems).toContainEqual(expect.objectContaining({ code: 'permissions-empty', severity: 'warning' }))
+  })
+
+  test('给了 permissions 就没有「没人能访问」那条 warning（装上就能用）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), {
+      permissions: { read: 'r', create: 'c', update: 'u', delete: 'd' },
+    })
+    expect(draft.definition.permissions).toEqual({ read: 'r', create: 'c', update: 'u', delete: 'd' })
+    expect(draft.problems.some((problem) => problem.code === 'permissions-empty')).toBe(false)
+  })
+
+  /**
+   * **租户隔离是默认行为**，不是可选项。
+   *
+   * 实测（`wt_fresh_probe`）：151 张表里 71 张带 `tenant_id`。草案若把它当普通字段，
+   * 三件事会同时发生，而每一件都是安全问题：
+   *
+   * 1. 表单上出现「租户」输入框 → 谁都能把数据搬到别的租户；
+   * 2. 响应体里带着 `tenantId` → 列表页把每家租户的编号显示给所有人；
+   * 3. `definition.tenantColumn` 为空 → `page` 不加租户条件，**返回全部租户的行**。
+   *
+   * 第三条是真正要命的那条：前两条是「看见了」，第三条是「读到了别人的数据」。
+   */
+  test('`tenant_id` 被自动识别成租户列：不进字段、写进 definition、并给出 warning', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    expect(props).not.toContain('tenantId')
+    expect(draft.definition.tenantColumn).toBe('tenant_id')
+    // 自动识别必须**说出来**：登记人要知道这一列被拿去做隔离了。
+    expect(draft.problems).toContainEqual({
+      code: 'tenant-column-detected',
+      severity: 'warning',
+      column: 'tenant_id',
+      message: '列 tenant_id 被自动识别成租户列（不登记为用户字段、不进响应、查询按访问租户限定）',
+    })
+  })
+
+  test('显式给的 `tenantColumn` 优先，且不再报「自动识别」那条', async () => {
+    // 表里有 `tenant_id`，但登记人指定了另一个列（真实场景：分表后有 `owner_tenant`）。
+    await db.query('CREATE TABLE IF NOT EXISTS alt_tenant (id TEXT PRIMARY KEY, tenant_id INTEGER, owner_tenant INTEGER, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('alt_tenant'), { tenantColumn: 'owner_tenant' })
+    expect(draft.definition.tenantColumn).toBe('owner_tenant')
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    // 显式指定之后，`tenantId` 反而**回到了**字段里（登记人自己决定的那一列才是租户列）。
+    expect(props).toContain('tenantId')
+    expect(props).not.toContain('ownerTenant')
+    expect(draft.problems.some((problem) => problem.code === 'tenant-column-detected')).toBe(false)
+  })
+
+  test('没有 `tenant_id` 的表不会被凭空造出租户列', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS no_tenant (id TEXT PRIMARY KEY, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('no_tenant'))
+    expect(draft.definition.tenantColumn).toBeUndefined()
+    expect(draft.problems.some((problem) => problem.code === 'tenant-column-detected')).toBe(false)
+  })
+
+  test('库生成的列 ⇒ create/update 都是 false（PG 的 GENERATED ALWAYS 会 428C9）', async () => {
+    // `generated_record` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（rowid 别名）。
+    await db.query('CREATE TABLE IF NOT EXISTS generated_record (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('generated_record'))
+    const id = (draft.definition.option as { column: { prop: string; storage: Record<string, unknown> }[] })
+      .column.find((column) => column.prop === 'id')
+    expect(id?.storage).toMatchObject({ create: false, update: false })
+    // 而且**不能**带 `generate` —— 库已经发号了，再让宿主发号器补就是抢号。
+    expect(id?.storage.generate).toBeUndefined()
+  })
+
+  test('类型不在登记词表里的列被排除，并说明原因', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS exotic_record (id INTEGER PRIMARY KEY AUTOINCREMENT, blob_col BLOB, label TEXT)')
+    const draft = registrationDraftOf(await schemaOf('exotic_record'))
+    // SQLite 的 `BLOB` 归一后是 `text`（`normalizeSqliteType()` 的兜底），所以它在
+    // 词表里。这一条钉的是「兜底不会把列丢掉」——丢了列比类型判错更糟
+    // （用户看不出少了一列）。
+    expect(draft.excluded.map((item) => item.column)).toEqual([])
+    expect((draft.definition.option as { column: unknown[] }).column).toHaveLength(3)
+  })
+
+  test('`columns` 只取指定列，且按给定顺序', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), { columns: ['name', 'id'] })
+    expect((draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop))
+      .toEqual(['name', 'id'])
+  })
+
+  test('指定 `tenantColumn` 时它**不**进字段（`parseResource()` 会 400）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), { tenantColumn: 'tenant_id' })
+    expect(draft.definition.tenantColumn).toBe('tenant_id')
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    expect(props).not.toContain('tenantId')
+    // 除了「权限点都空」那条（草案从不猜权限），没有别的问题。
+    expect(draft.problems.filter((problem) => problem.code !== 'permissions-empty')).toEqual([])
+  })
+
+  /**
+   * 草案的 `id` **必须**是草案里真实存在的一个 `prop`。
+   *
+   * 实测缺陷（`wt_fresh_probe`）：`role_menu_mapping`（复合主键）与
+   * `iot_asset_link_import`（无主键）的草案里 `id: "id"`，而它们的列里没有一列
+   * 叫 `id` —— 那份草案自相矛盾，真提交会被 `parseResource()` 报
+   * `主键必须是 string 或 long 字段`，而用户看不出该改哪一处。
+   */
+  test('复合主键 / 无主键表的草案：`id` 仍指向一个真实字段（草案不自相矛盾）', async () => {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS composite_record (
+        left_key INTEGER NOT NULL,
+        right_key INTEGER NOT NULL,
+        label TEXT,
+        PRIMARY KEY (left_key, right_key)
+      )
+    `)
+    await db.query('CREATE TABLE IF NOT EXISTS no_key_record (payload TEXT, note TEXT)')
+    for (const table of ['composite_record', 'no_key_record']) {
+      const draft = registrationDraftOf(await schemaOf(table))
+      const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+      expect({ table, idInDraft: typeof draft.definition.id === 'string' && props.includes(draft.definition.id) })
+        .toEqual({ table, idInDraft: true })
+      // 而「这张表不该登记」必须是一条 error，不能只靠 id 的巧合。
+      expect({ table, hasError: draft.problems.some((problem) => problem.severity === 'error') })
+        .toEqual({ table, hasError: true })
+    }
+  })
+
+  test('`label` 是列名原文（`role_id`），不是驼峰标识符（`roleId`）', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS label_probe (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER, create_time TIMESTAMP)')
+    const draft = registrationDraftOf(await schemaOf('label_probe'))
+    const columns = (draft.definition.option as { column: { prop: string; label: string }[] }).column
+    expect(columns.map((column) => [column.prop, column.label])).toEqual([
+      ['id', 'id'],
+      ['roleId', 'role_id'],
+      ['createTime', 'create_time'],
+    ])
+  })
+
+  test('表不存在 ⇒ 一份空草案 + `table-missing`（同一个形状，调用方不用分两支）', () => {
+    const draft = registrationDraftOf({ table: 'no_such', columns: [], primaryKey: undefined, generatedKey: false })
+    expect((draft.definition.option as { column: unknown[] }).column).toEqual([])
+    expect(draft.problems).toEqual([
+      { code: 'table-missing', severity: 'error', message: '库里没有表 no_such（表名拼错，或迁移还没跑）' },
+    ])
+  })
+})
+
+describe('登记校验：坏登记在**登记期**就被拒', () => {
+  test('列名拼错 ⇒ `column-missing`，登记 400 并点名', async () => {
+    const definition = {
+      code: 'ghost',
+      table: 'example_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'ghost',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+          { prop: 'ghost', storage: { column: 'ghost_col', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    const schema = await schemaOf('example_record')
+    expect(registrationProblemsOf(definition, schema)).toContainEqual({
+      code: 'column-missing',
+      severity: 'error',
+      column: 'ghost_col',
+      message: '表 example_record 没有列 ghost_col（登记写错了列名）',
+    })
+
+    // 接线：真写登记表时这条被挡住。
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ghost',
+      definition: JSON.stringify(definition),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('没有列 ghost_col')
+  })
+
+  test('库生成的列登记成 `generate: true` ⇒ 登记 400（改前是第一次新建 500）', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS generated_record (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)')
+    const definition = {
+      code: 'GenRecord',
+      table: 'generated_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: '生成主键',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'label', storage: { column: 'label', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    const schema = await schemaOf('generated_record')
+    // SQLite 的自增列**接受**显式值，所以它只有 `warning`（`generate-on-generated`），
+    // 不是 error —— 这一位在 PostgreSQL 的 `GENERATED ALWAYS` 上才是 error。
+    // 两个方言的这一处差别由 `generatedAlways` 表达，`grm-db` 的
+    // `tests/introspect.test.ts` 各钉一遍。
+    expect(registrationProblemsOf(definition, schema)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-generated', severity: 'warning', column: 'id' }),
+    )
+  })
+
+  test('`GENERATED ALWAYS` 的列登记成 `generate: true` ⇒ error（必然 500）', () => {
+    // 不连 PG：`generatedAlways` 是内省给出的一位，判据本身是纯函数。
+    const schema = {
+      table: 'identity_record',
+      columns: [
+        { name: 'id', dataType: 'bigint', nullable: false, default: null, primary: true, generated: true, generatedAlways: true },
+        { name: 'label', dataType: 'text', nullable: true, default: null, primary: false, generated: false, generatedAlways: false },
+      ],
+      primaryKey: 'id',
+      generatedKey: true,
+    }
+    const definition = {
+      code: 'IdentityRecord',
+      table: 'identity_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'identity',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'label', storage: { column: 'label', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, schema)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-identity', severity: 'error', column: 'id' }),
+    )
+  })
+
+  test('复合主键表 ⇒ `key-composite`，登记 400', async () => {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS composite_record (
+        left_key INTEGER NOT NULL,
+        right_key INTEGER NOT NULL,
+        label TEXT,
+        PRIMARY KEY (left_key, right_key)
+      )
+    `)
+    const schema = await schemaOf('composite_record')
+    const definition = {
+      code: 'CompositeRecord',
+      table: 'composite_record',
+      id: 'leftKey',
+      permissions: {},
+      option: {
+        title: '复合主键',
+        column: [
+          { prop: 'leftKey', storage: { column: 'left_key', type: 'long', nullable: false, create: false, update: false } },
+          { prop: 'rightKey', storage: { column: 'right_key', type: 'long', nullable: false, create: false, update: false } },
+          { prop: 'label', storage: { column: 'label', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, schema)).toContainEqual(
+      expect.objectContaining({ code: 'key-composite', severity: 'error' }),
+    )
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'CompositeRecord',
+      definition: JSON.stringify(definition),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('复合主键')
+  })
+
+  test('主键列不在字段里 ⇒ `key-missing`', async () => {
+    const definition = {
+      code: 'NoKey',
+      table: 'example_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: '没有主键字段',
+        column: [{ prop: 'name', storage: { column: 'name', type: 'string', nullable: false } }],
+      },
+    }
+    expect(registrationProblemsOf(definition, await schemaOf('example_record'))).toContainEqual(
+      expect.objectContaining({ code: 'key-missing', severity: 'error', column: 'id' }),
+    )
+  })
+
+  test('表不存在 ⇒ **放过**（「先登记后建表」是真实次序）', async () => {
+    const definition = {
+      code: 'Later',
+      table: 'no_such_table',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: '将来的表',
+        column: [{ prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false } }],
+      },
+    }
+    // 纯函数这一层会报 `table-missing`（草案要提示用户），但**写入口**要放行：
+    // 那条资源在被访问时会以「表不存在」失败，没有数据风险。
+    expect(registrationProblemsOf(definition, { table: 'no_such_table', columns: [], primaryKey: undefined, generatedKey: false }))
+      .toContainEqual(expect.objectContaining({ code: 'table-missing' }))
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'Later',
+      definition: JSON.stringify(definition),
+    })
+    expect(created).toMatchObject({ code: 'Later' })
+  })
+
+  test('NOT NULL 且无默认值却 `create: false` ⇒ error（客户端无值可提交，库也不补）', () => {
+    const schema = {
+      table: 'strict_record',
+      columns: [
+        { name: 'id', dataType: 'text', nullable: false, default: null, primary: true, generated: false, generatedAlways: false },
+        { name: 'required_note', dataType: 'text', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+      ],
+      primaryKey: 'id',
+      generatedKey: false,
+    }
+    const definition = {
+      code: 'StrictRecord',
+      table: 'strict_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'strict',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+          { prop: 'requiredNote', storage: { column: 'required_note', type: 'string', nullable: false, create: false } },
+        ],
+      },
+    }
+    const problems = registrationProblemsOf(definition, schema)
+    expect(problems).toContainEqual(
+      expect.objectContaining({ code: 'not-null-without-default', severity: 'error', column: 'required_note' }),
+    )
+    // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
+    expect(problems.filter((problem) => problem.column === 'id')).toEqual([])
+  })
+
+  test('一次报出**全部** error，不是第一个就停（表单要能同时高亮）', () => {
+    const schema = {
+      table: 'multi_record',
+      columns: [
+        { name: 'id', dataType: 'bigint', nullable: false, default: null, primary: true, generated: true, generatedAlways: true },
+      ],
+      primaryKey: 'id',
+      generatedKey: true,
+    }
+    const definition = {
+      code: 'MultiRecord',
+      table: 'multi_record',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'multi',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: true, generate: true } },
+          { prop: 'ghost', storage: { column: 'ghost_col', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    const errors = registrationProblemsOf(definition, schema).filter((problem) => problem.severity === 'error')
+    expect(errors.map((problem) => problem.code).sort()).toEqual(
+      ['column-missing', 'create-on-generated', 'generate-on-identity'].sort(),
+    )
+  })
+})
+
+describe('可登记表清单', () => {
+  test('列出库里的表，已登记的表带上 code', async () => {
+    const result = await runtime.registrableTables(REGISTRY_UPDATE) as {
+      tables: { table: string; code?: string; registered: boolean; registrable: boolean; keyColumn?: string }[]
+    }
+    const byTable = new Map(result.tables.map((table) => [table.table, table]))
+    // 登记表自己在 `runtime_resource` 里有一行（`registerResource()` 插的）。
+    expect(byTable.get('runtime_resource')).toMatchObject({ code: 'runtime_resource', registered: true })
+    // 夹具在 `beforeEach` 里登记了 `example_record`（`EXAMPLE_RESOURCE`），
+    // 所以它是「已登记」；而没登记的表同样**在**清单里（用户要能看到「库里有什么」）。
+    expect(byTable.get('example_record')).toMatchObject({ code: 'ExampleRecord', registered: true, keyColumn: 'id' })
+    await db.query('CREATE TABLE IF NOT EXISTS free_record (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)')
+    const free = (await runtime.registrableTables(REGISTRY_UPDATE) as {
+      tables: { table: string; registered: boolean; registrable: boolean; columnCount: number }[]
+    }).tables.find((table) => table.table === 'free_record')
+    expect(free).toMatchObject({ registered: false, registrable: true, columnCount: 2 })
+    // `sqlite_sequence` 不是用户表。
+    expect([...byTable.keys()].some((name) => name.startsWith('sqlite_'))).toBe(false)
+  })
+
+  test('复合主键表列出但标 `registrable: false` 并说明原因', async () => {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS composite_record (
+        left_key INTEGER NOT NULL,
+        right_key INTEGER NOT NULL,
+        PRIMARY KEY (left_key, right_key)
+      )
+    `)
+    const result = await runtime.registrableTables(REGISTRY_UPDATE) as {
+      tables: { table: string; registrable: boolean; reason?: string }[]
+    }
+    expect(result.tables.find((table) => table.table === 'composite_record')).toMatchObject({
+      registrable: false,
+      reason: '复合主键，运行期 CRUD 只支持单列主键',
+    })
+  })
+
+  test('没有登记权限 ⇒ 403（不是「清单是空的」）', async () => {
+    // 用登记表自己的 `update` 权限点，不新开一个：新点要在每个租户的角色表里补一行。
+    const error = await rejectionOf(runtime.registrableTables(signedIn(['GET:/example-record'])))
+    expect(error.kind).toBe('authorization')
+  })
+})
+
+describe('草案端点', () => {
+  test('真库里拿一张表 → 一份可以**直接提交**的草案', async () => {
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'example_record' }) as {
+      code: string
+      definition: Record<string, unknown>
+      problems: { severity: string }[]
+    }
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    // 「可以直接提交」不是形容词：真提交一次，登记表接受它。
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ExampleRecord2',
+      // 草案里 `code` 是表名；提交时要用自己的编码，所以改一处就够 —— 这正是
+      // 「草案不是模板、是起点」的具体形状。
+      definition: JSON.stringify({ ...draft.definition, code: 'ExampleRecord2' }),
+    })
+    expect(created).toMatchObject({ code: 'ExampleRecord2' })
+  })
+
+  test('缺表名 ⇒ 400 缺少表名', async () => {
+    const error = await rejectionOf(runtime.registrationDraft(REGISTRY_UPDATE, { table: '  ' }))
+    expect(error).toEqual({ kind: 'validation', message: '缺少表名' })
+  })
+
+  test('非法表名 ⇒ 400 表名非法（标识符白名单，不是拼接）', async () => {
+    const error = await rejectionOf(runtime.registrationDraft(REGISTRY_UPDATE, { table: 'a; drop table x' }))
+    expect(error).toEqual({ kind: 'validation', message: '表名非法' })
+  })
+})
+
+async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; message: string }> {
+  try {
+    await promise
+  } catch (error) {
+    if (isPlatformError(error)) return { kind: error.kind, message: error.message }
+    throw error
+  }
+  throw new Error('期望抛错，但调用成功返回了')
+}

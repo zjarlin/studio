@@ -1,0 +1,535 @@
+/**
+ * **零代码登记**：从库里的表结构生成一份可提交的 `runtime_resource.definition` 草案，
+ * 并在真正落库前把「这份登记一定会坏」的几种情形说清楚。
+ *
+ * ## 为什么需要这一层
+ *
+ * 「不写一行代码就有一张表的页面」这句话链路上只剩最后一米：用户知道表名，
+ * 但不知道 `definition` 里 30 个键该怎么填。填错的方式还都很安静 ——
+ *
+ * | 写错的地方 | 之前的表现 |
+ * | --- | --- |
+ * | 列名拼错（`ghost_col`） | 登记 200，第一次 `page` 才 500 |
+ * | 表名拼错（`no_such_table`） | 登记 200，第一次 `page` 才 500 |
+ * | 库生成的列登记成 `storage.generate: true` | 登记 200，第一次 `create` 才 500（PG 的 `428C9`） |
+ * | 复合主键表 | 挑其中一列当主键 → 静默写错行 |
+ * | 视图 | 登记成表 → 写侧必然失败 |
+ *
+ * 五条里有三条在 `wt_fresh_probe` 上实测过（见 `migration-ledger.md` 第三十四轮）。
+ * 共同点是**错在登记、报在运行时、而且报成 500**：500 让浏览器无法行动（它把
+ * 「你的登记不完整」说成「服务器坏了」）。
+ *
+ * 所以这里把判据搬到登记入口。它不是「更严的校验」——是**同一批判据**换个时机：
+ * 内省（{@link tableSchemaOf}）本来是第一次查询才做的事，现在登记前就做一次。
+ *
+ * ## 三条职责，一条都不越界
+ *
+ * 1. {@link registrationDraftOf}：表结构 → definition 草案（用户可改，可只取一部分列）；
+ * 2. {@link registrationProblemsOf}：definition + 表结构 → 一组说人话的问题；
+ * 3. 都不落库、不读 `runtime_resource`、不判权限 —— 那些仍归 {@link RuntimeCrud}。
+ *
+ * ## 草案**故意**不写的东西
+ *
+ * | 不写 | 理由 |
+ * | --- | --- |
+ * | `permissions` | 权限点是**业务决定**，猜一个（`code:read`）会让一张表在装上之后默认谁都进不去，而「默认拒绝」在用户眼里就是「登记了但不显示」 |
+ * | `menu` | 挂在哪个父菜单、排第几，只有登记人知道 |
+ * | `option.column[].search` | 搜哪些列是产品决定；`string` 列全开搜索会让列表页多出三十个输入框 |
+ * | `rules` | 必填与否已经由 `nullable` 进了 `storage`，`rules` 是渲染侧的**第二份**判据，草案不制造第二份 |
+ */
+import { storageTypeOf as storageTypeOfColumn, type TableColumn, type TableSchema } from '@zjarlin/grm-db/backend'
+import { avueTypeOf, type DbFieldType } from '@zjarlin/grm-db/shared'
+
+/**
+ * 一份登记的**问题**（不是异常）。
+ *
+ * 为什么是「返回问题」而不是「抛第一个错」：登记表单要一次显示全部问题。
+ * 逐条抛错的话用户修一个、再提交、再看下一个 —— 而这些问题都是**静态可判**的，
+ * 没有理由让人多跑几趟。
+ */
+export interface RegistrationProblem {
+  /**
+   * 问题码：调用方据此分支（前端给不同图标 / 后端按严重度过滤），不要匹配文案。
+   *
+   * | 码 | 含义 | 谁的问题 |
+   * | --- | --- | --- |
+   * | `table-missing` | 库里没有这张表 | 登记人（表名拼错或迁移没跑） |
+   * | `table-not-writable` | 表是视图 / 没有主键 | 登记人（这张表表达不了 CRUD） |
+   * | `key-composite` | 复合主键 | 登记人（运行期 CRUD 表达不了） |
+   * | `key-missing` | 主键列不在 `option.column` 里 | 登记人 |
+   * | `key-type-unsupported` | 主键是 `decimal` / `json` / `boolean` / `datetime` | 登记人 |
+   * | `column-missing` | 登记了库里没有的列 | 登记人（拼错） |
+   * | `column-duplicate` | 两个字段指向同一列 | 登记人 |
+   * | `column-unregistrable` | 列的类型不在登记词表里（`bytea` / 数组 / 枚举） | 登记人（该列必须排除） |
+   * | `generate-on-identity` | 库生成列登记成 `generate: true` | 登记人（**必然 500**） |
+   * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
+   * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
+   * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
+   */
+  readonly code: string
+  /** 严重度：`error` 会坏，`warning` 只是不合口味，`info` 是提示。 */
+  readonly severity: 'error' | 'warning' | 'info'
+  /** 一句人话（直接给用户看）。 */
+  readonly message: string
+  /** 涉及的列名（列级问题时给，便于前端高亮）。 */
+  readonly column?: string
+}
+
+/** 草案 + 这份登记当前有什么问题。 */
+export interface RegistrationDraft {
+  /** 可以直接 `POST /runtime-crud/runtime_resource/create` 的 body（`code` + `definition`）。 */
+  readonly code: string
+  readonly definition: Record<string, unknown>
+  /** 内省到的表结构（前端「表里有、草案里没有」的列清单也靠它）。 */
+  readonly schema: TableSchema
+  /** 草案生成时**排除**掉的列，以及排除原因。 */
+  readonly excluded: readonly { readonly column: string; readonly reason: string }[]
+  readonly problems: readonly RegistrationProblem[]
+}
+
+/**
+ * 本仓的租户列列名（71 张表同一个名字，见 {@link registrationDraftOf} 的说明）。
+ *
+ * 不改用 `runime_resource.definition` 之外的配置：列名是**库的事实**，不是登记项。
+ */
+const TENANT_COLUMN_NAME = 'tenant_id'
+
+/** 生成草案时的选项。 */
+export interface RegistrationDraftOptions {
+  /** 资源编码（缺省 = 表名），必须与 `definition.code` 一致。 */
+  readonly code?: string
+  /** 表名（缺省 = 资源编码）。 */
+  readonly table?: string
+  /** 只登记这些列（缺省 = 全部可登记的列）。顺序即列序。 */
+  readonly columns?: readonly string[]
+  /** 租户列（缺省不登记）。给了就会写进 `definition.tenantColumn` 并从字段里排除。 */
+  readonly tenantColumn?: string
+  /**
+   * 权限点（缺省不写 —— 草案不猜业务决定）。
+   *
+   * 给 `'*:*'` 会得到一份「装上就能用」的草案，那是给**开发期试登记**用的；
+   * 生产登记必须逐条给真实权限点。
+   */
+  readonly permissions?: Readonly<Record<'read' | 'create' | 'update' | 'delete', string>>
+  /** 标题（缺省 = 资源编码）。 */
+  readonly title?: string
+}
+
+/**
+ * 一个列能不能进登记草案。
+ *
+ * 判据只有一条：`storageTypeOf()` 认它。**不猜**：`bytea` 猜 `string` 的症状是
+ * 「写进去了、读出来是一串 base64 或者 `[object Object]`」，而登记人没有任何线索
+ * 知道该怪哪一层。
+ */
+function registrableOrNot(column: TableColumn): DbFieldType | undefined {
+  return storageTypeOfColumn(column.dataType)
+}
+
+/**
+ * 从表结构生成登记草案。
+ *
+ * 表不存在时**仍然**返回一份草案（列全空）+ 一条 `table-missing` 问题：调用方
+ * （`/runtime-crud/registration/draft` 与前端向导）需要「同样的一个形状」来处理
+ * 两种情况，而不是在两个分支里各写一遍「表不存在怎么办」。
+ */
+export function registrationDraftOf(
+  schema: TableSchema,
+  options: RegistrationDraftOptions = {},
+): RegistrationDraft {
+  const code = options.code?.trim() || schema.table
+  const table = options.table?.trim() || schema.table
+  /**
+   * 租户列：**显式给的优先，没给就按列名自动识别**。
+   *
+   * ## 为什么必须自动识别，而不是「缺省不登记」
+   *
+   * 实测（`wt_fresh_probe`）：151 张表里有 **71 张**带 `tenant_id`。草案若把它当成
+   * 普通字段，后果不是「少配了一个开关」，而是**拆掉租户隔离**：
+   *
+   * | 位置 | 后果 |
+   * | --- | --- |
+   * | `option.column` 里有它 | 表单上出现一个「租户」输入框，任何能编辑这一行的人都能把数据搬到别的租户 |
+   * | 响应体里有它 | 列表页把每家租户的编号显示给所有人（`draft_e2e` 的 `page` 实测回 `tenantId: null`） |
+   * | `definition.tenantColumn` 为空 | `appendTenant()` 不加条件，`page` 返回**全部租户**的行 |
+   *
+   * 三件事同时发生，而草案端点存在的意义正是「不写一行代码就有页面」——
+   * 默认产出必须安全，不安全的那一档不能是默认。
+   *
+   * ## 判据只用列名，不猜别的语义
+   *
+   * `tenant_id` 是本仓 71 张表**同一个**列名（`system_*` / `iot_*` / `infra_*` 都这样），
+   * 没有第二种写法。不做「`*_tenant`」「`tenantId`」这类模糊匹配：多认一列会让
+   * 一张业务表上的真实字段被静默排除，而少认一列只会多一条 warning。
+   *
+   * 自动识别出来的是 `warning` 而不是静默：登记人要**知道**这一列被拿去做租户隔离了。
+   */
+  const tenantColumn = options.tenantColumn?.trim()
+    || schema.columns.find((column) => column.name === TENANT_COLUMN_NAME)?.name
+  const requested = options.columns === undefined
+    ? schema.columns
+    : orderedSelection(schema.columns, options.columns)
+
+  const excluded: { column: string; reason: string }[] = []
+  const fields: Record<string, unknown>[] = []
+  const props = new Set<string>()
+  for (const column of requested) {
+    if (tenantColumn !== undefined && column.name === tenantColumn) {
+      // 租户列不能登记成用户字段（`parseResource()` 会 400）。这里静默跳过而不报
+      // `tenant-column-as-field`：调用方**刚**把它指定成租户列，那不是错。
+      continue
+    }
+    const storage = registrableOrNot(column)
+    if (storage === undefined) {
+      excluded.push({
+        column: column.name,
+        reason: `类型 ${column.dataType} 不在登记词表里（支持整数 / 小数 / 布尔 / 文本 / JSON / 时间）`,
+      })
+      continue
+    }
+    const prop = propOf(column.name)
+    if (props.has(prop)) {
+      // 列名归一化后撞名（`user_id` 与 `userid` 都得到 `userId`）：只可能发生在
+      // 同一张表的两个列上，而两个字段指向同一个 prop 会让登记整体失效。
+      // 保留先来的那一个，后来的进 `excluded` —— 静默丢一列比整张表不能用好。
+      excluded.push({
+        column: column.name,
+        reason: `属性名 ${prop} 与另一列冲突（列名归一化后重名），请手工改 storage.column`,
+      })
+      continue
+    }
+    props.add(prop)
+    fields.push(fieldOf(column, prop, storage))
+  }
+
+  const definition: Record<string, unknown> = {
+    code,
+    table,
+    /**
+     * 主键字段名**必须是草案里真实存在的 prop**。
+     *
+     * 之前这里是「`schema.primaryKey` 的驼峰，没有主键就退回 `id`」—— 于是复合主键表
+     * 与无主键表的草案里 `id: "id"`，而没有一列叫 `id`（实测 `role_menu_mapping` /
+     * `iot_asset_link_import`）。那份草案自相矛盾：`parseResource()` 会报
+     * `主键必须是 string 或 long 字段`，用户看不出该改哪里。
+     *
+     * 现在：有单列主键就用它；否则用**第一列**（终归要挑一个才能让 JSON 能解析），
+     * 同时 `problems` 里那条 `key-composite` / `table-not-writable` 会把
+     * 「这张表本来就不该登记」说清楚。挑第一列不是「猜对了」，是让**真正的**
+     * 问题（复合主键）成为唯一需要读的那条。
+     */
+    id: idOfDraft(fields, schema),
+    ...(tenantColumn === undefined ? {} : { tenantColumn }),
+    /**
+     * `permissions` **必须给对象**：`parseResource()` 的 `objectOf(value.permissions)`
+     * 对 `undefined` 报 `资源权限必须是对象`（400）。所以「草案不猜业务决定」落成
+     * **四个空串**，而不是「这个键不存在」。
+     *
+     * 空串在 `allowed()` 里是「永远拒绝」—— 于是草案装上去之后谁都进不去。
+     * 那不是缺陷，是**必须**让登记人看见的事实：所以下面 `problems` 里有一条
+     * `permissions-empty` 的 warning 明说「装上之后没有任何角色能访问」。
+     * 悄悄填一个 `code:read` 才是错的（它会让一张表默认对所有人开放）。
+     */
+    permissions: options.permissions ?? { read: '', create: '', update: '', delete: '' },
+    option: {
+      title: options.title?.trim() || code,
+      rowKey: undefined,
+      column: fields,
+    },
+  }
+  // `rowKey` 与 `id` 是同一个值：先算 `id` 再回填，避免两处判据各算一次。
+  ;(definition.option as Record<string, unknown>).rowKey = definition.id
+
+  const problems: RegistrationProblem[] = [...registrationProblemsOf(definition, schema, { excluded: excluded.length })]
+  if (options.tenantColumn === undefined && tenantColumn !== undefined) {
+    problems.push({
+      code: 'tenant-column-detected',
+      severity: 'warning',
+      column: tenantColumn,
+      message: `列 ${tenantColumn} 被自动识别成租户列（不登记为用户字段、不进响应、查询按访问租户限定）`,
+    })
+  }
+  return { code, definition, schema, excluded, problems }
+}
+
+/**
+ * 登记定义 + 表结构 → 一组问题。
+ *
+ * 调用点有两处：草案生成（`/registration/draft`）与真正的写入口
+ * （`RuntimeCrud` 的 `create` / `update`，只对 `runtime_resource` 自身生效）。
+ * 两处共用同一份判据是这套设计的要点 —— 「草案说没问题、一存就 500」是最坏的形状。
+ */
+export function registrationProblemsOf(
+  definition: Record<string, unknown>,
+  schema: TableSchema,
+  context: { readonly excluded?: number } = {},
+): readonly RegistrationProblem[] {
+  const problems: RegistrationProblem[] = []
+  if (schema.columns.length === 0) {
+    problems.push({
+      code: 'table-missing',
+      severity: 'error',
+      message: `库里没有表 ${schema.table}（表名拼错，或迁移还没跑）`,
+    })
+    return problems
+  }
+  if (schema.primaryKey === undefined) {
+    problems.push(schema.columns.some((column) => column.primary)
+      ? {
+          code: 'key-composite',
+          severity: 'error',
+      message: `表 ${schema.table} 是复合主键（${schema.columns.filter((c) => c.primary).map((c) => c.name).join(' + ')}）；运行期 CRUD 只支持单列主键`,
+        }
+      : {
+          code: 'table-not-writable',
+          severity: 'error',
+          message: `表 ${schema.table} 没有主键；运行期 CRUD 的编辑与删除都靠主键定位`,
+        })
+  }
+
+  const columns = Array.isArray(definition.option)
+    ? undefined
+    : (definition.option as { column?: unknown } | undefined)?.column
+  const declared = Array.isArray(columns) ? columns : []
+  const byColumn = new Map<string, { prop: string; storage: Record<string, unknown> }>()
+  for (const entry of declared) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const record = entry as Record<string, unknown>
+    const prop = typeof record.prop === 'string' ? record.prop : ''
+    const storage = typeof record.storage === 'object' && record.storage !== null
+      ? record.storage as Record<string, unknown>
+      : {}
+    const column = typeof storage.column === 'string' ? storage.column : prop
+    if (column.length === 0) continue
+    if (byColumn.has(column)) {
+      problems.push({
+        code: 'column-duplicate',
+        severity: 'error',
+        column,
+        message: `列 ${column} 被登记了两次（字段 ${byColumn.get(column)?.prop} 与 ${prop}）`,
+      })
+      continue
+    }
+    byColumn.set(column, { prop, storage })
+  }
+
+  const tenantColumn = typeof definition.tenantColumn === 'string' ? definition.tenantColumn : undefined
+  const known = new Map(schema.columns.map((column) => [column.name, column]))
+  for (const [column, { storage }] of byColumn) {
+    const actual = known.get(column)
+    if (actual === undefined) {
+      problems.push({
+        code: 'column-missing',
+        severity: 'error',
+        column,
+        message: `表 ${schema.table} 没有列 ${column}（登记写错了列名）`,
+      })
+      continue
+    }
+    if (tenantColumn !== undefined && column === tenantColumn) {
+      problems.push({
+        code: 'tenant-column-as-field',
+        severity: 'error',
+        column,
+        message: `列 ${column} 被指定成租户列，不能同时登记为字段`,
+      })
+    }
+    if (storageTypeOfColumn(actual.dataType) === undefined) {
+      problems.push({
+        code: 'column-unregistrable',
+        severity: 'error',
+        column,
+        message: `列 ${column} 的类型 ${actual.dataType} 不在登记词表里，必须从字段里排除`,
+      })
+    }
+    const generate = storage.generate === true
+    if (generate && actual.generatedAlways) {
+      // **必然 500**：PG 的 `GENERATED ALWAYS AS IDENTITY` 连显式提交值都不许
+      // （实测 `428C9 cannot insert a non-DEFAULT value into column`），而那是
+      // `42` 类错误、`classifyDbWriteFailureOf()` 判 `rejected` → 500。
+      problems.push({
+        code: 'generate-on-identity',
+        severity: 'error',
+        column,
+        message: `列 ${column} 是数据库自己发号的（GENERATED ALWAYS AS IDENTITY），`
+          + '登记成 storage.generate 会让每次新建都失败；改成库侧生成（去掉 generate）',
+      })
+    } else if (generate && actual.generated) {
+      problems.push({
+        code: 'generate-on-generated',
+        severity: 'warning',
+        column,
+        message: `列 ${column} 已经由数据库生成（identity / 序列 / rowid），`
+          + '再登记 storage.generate 会让宿主发号器与库抢发号',
+      })
+    }
+    if (actual.generated && storage.create === true) {
+      // 严重度跟着 `generatedAlways` 走，两个方言的行为差别就在这一位：
+      // - `GENERATED ALWAYS`（PostgreSQL）：客户端提交值**必然** 428C9 → error；
+      // - `BY DEFAULT` / 序列 / SQLite 的 rowid 别名：提交值会被**接受**（号被跳过，
+      //   或者干脆写进去），不坏但也不是登记人想要的 → warning。
+      problems.push({
+        code: 'create-on-generated',
+        severity: actual.generatedAlways ? 'error' : 'warning',
+        column,
+        message: actual.generatedAlways
+          ? `列 ${column} 是 GENERATED ALWAYS AS IDENTITY，登记成 storage.create 会让每次新建都失败（428C9）`
+          : `列 ${column} 由数据库生成，登记成 storage.create 会让客户端提交的值覆盖库的生成`,
+      })
+    }
+    if (
+      !actual.nullable
+      && actual.default === null
+      && !actual.generated
+      && storage.create === false
+      && actual.name !== schema.primaryKey
+    ) {
+      // 主键单独放行：`create: false` 对「库自己发号的主键」正是对的。
+      problems.push({
+        code: 'not-null-without-default',
+        severity: 'error',
+        column,
+        message: `列 ${column} 是 NOT NULL 且没有库侧默认值，登记成 storage.create: false `
+          + '会让新建时客户端无值可提交（库也不会补）',
+      })
+    }
+  }
+
+  const id = typeof definition.id === 'string' ? definition.id : undefined
+  if (schema.primaryKey !== undefined) {
+    if (id === undefined) {
+      problems.push({
+        code: 'key-missing',
+        severity: 'error',
+        column: schema.primaryKey,
+        message: `没有声明 id（主键字段），表的实际主键是 ${schema.primaryKey}`,
+      })
+    } else if (!byColumn.has(schema.primaryKey)) {
+      problems.push({
+        code: 'key-missing',
+        severity: 'error',
+        column: schema.primaryKey,
+        message: `表的主键列 ${schema.primaryKey} 不在 option.column 里；主键必须登记成字段`,
+      })
+    }
+  }
+  if (id !== undefined) {
+    const field = [...byColumn.entries()].find(([, entry]) => entry.prop === id)
+    const actual = field === undefined ? undefined : known.get(field[0])
+    if (actual !== undefined && storageTypeOfColumn(actual.dataType) !== 'string' && storageTypeOfColumn(actual.dataType) !== 'long') {
+      problems.push({
+        code: 'key-type-unsupported',
+        severity: 'error',
+        column: actual.name,
+        message: `主键列 ${actual.name} 的类型是 ${actual.dataType}；主键只能是整数或字符串`,
+      })
+    }
+  }
+  const permissions = definition.permissions
+  if (
+    typeof permissions === 'object' && permissions !== null
+    && !Object.values(permissions).some((value) => typeof value === 'string' && value.length > 0)
+  ) {
+    // 不是错误：先登记、后配权限点是合法次序（权限点可能要先在角色表里建出来）。
+    // 但它必须**说出来** —— 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
+    problems.push({
+      code: 'permissions-empty',
+      severity: 'warning',
+      message: '四个权限点都是空的：装上之后没有任何角色能访问这张资源（先登记、后配权限点是允许的）',
+    })
+  }
+  if (context.excluded !== undefined && context.excluded > 0) {
+    problems.push({
+      code: 'columns-excluded',
+      severity: 'info',
+      message: `有 ${context.excluded} 列没有进草案（类型不在登记词表里，或属性名冲突），见 excluded`,
+    })
+  }
+  return problems
+}
+
+/**
+ * 列名 → 字段 `prop`（驼峰）。
+ *
+ * 与迁移前的登记逐字同形：`create_time` → `createTime`、`user_id` → `userId`。
+ * 不做「读库里的注释当标签」那种猜测 —— 注释不是契约，而且本仓的表没有注释。
+ *
+ * 归一化后可能撞名（`user_id` 与 `userid`），撞名的处置在
+ * {@link registrationDraftOf} 的 `props` 集合里，不在这里报错。
+ */
+function propOf(column: string): string {
+  const parts = column.toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length > 0)
+  if (parts.length === 0) return 'value'
+  const [first, ...rest] = parts
+  // 数字开头不是合法 JS 标识符，而 `prop` 会进对象字面量与模板：加前缀比报错省事，
+  // 且这种情况只可能来自 `col_1` 这类列名，前缀不会与真列名冲突（真列名不带 `_` 前缀）。
+  const head = /^[0-9]/.test(first!) ? `_${first}` : first!
+  return head + rest.map((part) => part[0]!.toUpperCase() + part.slice(1)).join('')
+}
+
+/** 一列 → 一个 Avue 字段条目（`storage` 三件套 + 渲染类型全从内省算）。 */
+function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Record<string, unknown> {
+  const isKey = column.primary && column.generated === false
+  return {
+    prop,
+    /**
+     * `label` 用**列名原文**（`role_id`），不是驼峰 `prop`。
+     *
+     * 实测（`role_menu_mapping`）草案的 `label` 是 `roleId`：那是 JS 标识符，
+     * 不是给人看的标题。列名原文至少是库里的事实（也是数据库客户端里显示的那一行），
+     * 比驼峰更接近「本机业务词表」（本仓的表列名本来就是拼音/英文缩写）。
+     * 真正的标题要靠登记人改 —— 草案只是起点，而起点不该比表的原文更难读。
+     */
+    label: column.name,
+    // `avueTypeOf()` 是存储词表 → 渲染词表的**唯一**映射（`long` / `decimal` 都落
+    // `input`：数字框会把 19 位编号与高精度小数交出 JS number，一来一回就失真）。
+    type: avueTypeOf(storage),
+    storage: {
+      column: column.name,
+      type: storage,
+      nullable: column.nullable,
+      // 库生成的列不能由客户端提交（PG 的 `GENERATED ALWAYS` 会 428C9）。
+      create: !column.generated,
+      // 主键与库生成列都不可改：改主键等于删了再建，而库生成列的值改了也会被库拒绝。
+      update: !isKey && !column.generated,
+      // `generate` 只在「客户端不能提交，库也不生成」时才该为真 —— 那正是宿主发号器
+      // 存在的场景（`system_mail_account.id`）。库生成时它是 false，否则上面那条
+      // `generate-on-generated` 会被草案自己违反。
+      ...(isKey && !column.generated ? {} : {}),
+    },
+  }
+}
+
+/** 选定列序：只保留表里真有的那些（不存在的由 `column-missing` 报）。 */
+function orderedSelection(
+  columns: readonly TableColumn[],
+  selected: readonly string[],
+): readonly TableColumn[] {
+  const index = new Map(selected.map((name, position) => [name, position]))
+  return columns
+    .filter((column) => index.has(column.name))
+    .sort((left, right) => index.get(left.name)! - index.get(right.name)!)
+}
+
+/**
+ * 草案的 `id`：**必须**是 `fields` 里真实存在的一个 `prop`。
+ *
+ * 三级回退，每一级都有确定的语义（没有「猜」）：
+ *
+ * 1. 表有单列主键，且那一列进了草案 → 用它的 `prop`（正常情形）；
+ * 2. 表有单列主键，但调用方把它从 `columns` 里排除了 → 用**第一列**：
+ *    「只登记部分列」本身就意味着调用方要自己指定主键（草案不是模板）；
+ * 3. 表没有单列主键（复合 / 无主键）→ 用第一列，让 JSON 可解析；
+ *    `problems` 里那条 `error` 才是要读的东西。
+ *
+ * 三级都空的唯一情形是「没有任何列能登记」，此时给 `'id'` 占位 ——
+ * 那份草案本来就不可用，而 `table-missing` / `column-unregistrable` 已经说了原因。
+ */
+function idOfDraft(fields: readonly Record<string, unknown>[], schema: TableSchema): string {
+  const expected = schema.primaryKey === undefined ? undefined : propOf(schema.primaryKey)
+  if (expected !== undefined && fields.some((field) => field.prop === expected)) {
+    return expected
+  }
+  const first = fields[0]?.prop
+  return typeof first === 'string' ? first : 'id'
+}

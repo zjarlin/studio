@@ -86,6 +86,16 @@ export function runtimeCrudRouteApp(runtime: RuntimeCrudApi): RouteApp<HttpConte
       .get('/resources', ({ context }) => runtime.resources(context), {
         detail: docOf('查询已登记的运行期资源清单'),
       })
+      // 两条**登记入口**：`/tables` 回答「库里有什么表」，`/registration/draft`
+      // 回答「这张表该登记成什么样」。它们都是静态路径（不是 `/:code/...`），
+      // 所以在适配器上「方法不匹配 → 405 空体」而不是 404 —— 与 `/resources` 同一档。
+      .get('/tables', ({ context }) => runtime.registrableTables(context), {
+        detail: docOf('查询可登记为运行期资源的表'),
+      })
+      .get('/registration/draft', ({ request, context }) =>
+        runtime.registrationDraft(context, draftRequestOf(request)), {
+        detail: docOf('按表结构生成资源登记草案'),
+      })
       .get('/:code/metadata', ({ request, context }) =>
         runtime.metadata(resourceCodeOf(request), context), {
         detail: docOf('查询资源描述符（列定义与主键）'),
@@ -139,6 +149,46 @@ function resourceCodeOf(request: Request): string {
  * 在 runtime CRUD 上走的就是这条通道，与 `legacySingleParameter`（重复键 400）
  * 是两个不同的端点族，不要合并。
  */
+/**
+ * 草案请求的参数。
+ *
+ * `columns` 用**逗号分隔**而不是重复键：它与既有 `?ids=a,b` 那族同形（本仓的
+ * 查询串约定），而重复键在 `/page` 上已经被「取最后一个」占了 —— 两套语义共存
+ * 会让「`columns=a&columns=b` 到底登记几列」变成一个要试才知道的问题。
+ *
+ * 表名缺失交给 `RuntimeCrud.registrationDraft()` 报 400（与 `delete` 缺 `id`
+ * 同一处置：**在方法里**拒绝，不在路由边界复制一遍判据）。
+ */
+function draftRequestOf(request: Request): {
+  readonly table: string
+  readonly code?: string
+  readonly columns?: readonly string[]
+  readonly tenantColumn?: string
+  readonly title?: string
+} {
+  const params = new URL(request.url).searchParams
+  const text = (key: string): string | undefined => {
+    const value = params.get(key)?.trim()
+    return value === undefined || value.length === 0 ? undefined : value
+  }
+  const columns = params.get('columns')
+    ?.split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+  const table = text('table')
+  const code = text('code')
+  const tenantColumn = text('tenantColumn')
+  const title = text('title')
+  return {
+    // 缺表名时留空串：判据在 `registrationDraft()` 里（一处，不是两处）。
+    table: table ?? '',
+    ...(code === undefined ? {} : { code }),
+    ...(columns === undefined || columns.length === 0 ? {} : { columns }),
+    ...(tenantColumn === undefined ? {} : { tenantColumn }),
+    ...(title === undefined ? {} : { title }),
+  }
+}
+
 function queryRecordOf(request: Request): Readonly<Record<string, string>> {
   const result: Record<string, string> = {}
   for (const [key, value] of new URL(request.url).searchParams) {

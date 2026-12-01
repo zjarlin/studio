@@ -6,5 +6,14 @@ export type {
   RuntimeCrudIdGenerator,
   RuntimeResourceMenu,
 } from './database-runtime.ts'
+export {
+  registrationDraftOf,
+  registrationProblemsOf,
+} from './registration.ts'
+export type {
+  RegistrationDraft,
+  RegistrationDraftOptions,
+  RegistrationProblem,
+} from './registration.ts'
 export { canonicalDecimal } from './decimal.ts'
 export { canonicalLong } from './long.ts'

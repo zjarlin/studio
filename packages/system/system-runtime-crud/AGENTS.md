@@ -8,10 +8,11 @@
 
 本包尚未发布，以仓库路径 `packages/system/system-runtime-crud` 和 workspace 依赖使用。[backend/index.ts](backend/index.ts) 是 `.` 与 `./backend` 的公共入口，[README.md](README.md) 提供 API 表与最小接入示例。
 
-- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection` 连接能力契约（对 ts-grm `Db` 的 `Pick`，只留 `dialect` / `transaction` / `pages` / `pagesIn` / `queries` / `queriesIn` / `inserts` / `insertsIn` / `updates` / `updatesIn` / `deletes` / `deletesIn` / `useDescriptors`）。
-- [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，旧 `/admin-api/runtime-crud/**` 六端点；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
+- [backend/database-runtime.ts](backend/database-runtime.ts)：`RuntimeCrud` 实现、`RuntimeCrudApi` 契约，以及 `RuntimeCrudDbConnection` 连接能力契约（对 ts-grm `Db` 的 `Pick`，只留 `dialect` / `connection` / `transaction` / `pages` / `pagesIn` / `queries` / `queriesIn` / `inserts` / `insertsIn` / `updates` / `updatesIn` / `deletes` / `deletesIn` / `useDescriptors`；`connection` 只为表结构内省而开，**不要**在业务路径上用它跑裸 SQL）。
+- [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，`/admin-api/runtime-crud/**` 八端点（六个 CRUD + 两个登记入口）；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
+- [backend/registration.ts](backend/registration.ts)：**零代码登记**的判据 —— 表结构 → `definition` 草案（`registrationDraftOf`）、草案/登记 → 一组问题（`registrationProblemsOf`）。不落库、不判权限。
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
-- `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影与写失败分类都在那里。
+- `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影、写失败分类，以及**表结构内省**（`tableNamesOf` / `tableSchemaOf` / `tableColumnsOf` / `storageTypeOf`）都在那里。内省**不要在本包再写一份**：方言的分支与类型词表归一化各只此一处，两处各写一份的症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
 - `@zjarlin/grm-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验（纯函数、零 import，浏览器侧也安全）；写失败分类**用** `grm-db` 根入口的 `classifyDbWriteFailureOf()` —— `shared` 那份 `classifyDbWriteFailure()` 不认 `cause`，会把事务内的唯一冲突判成 500。
 - `@zjarlin/platform-http/shared`：复用调用上下文与平台错误；认证上下文由宿主可信解析。
 
@@ -30,7 +31,7 @@
 
 ## 维护规则
 
-`RuntimeCrud` 提供 `resources`、`metadata`、`page`、`create`、`update`、`delete`；数据库连接可结构化满足最小接口，无需复制驱动或引入私有驱动入口。
+`RuntimeCrud` 提供 `registrableTables`、`registrationDraft`、`resources`、`metadata`、`page`、`create`、`update`、`delete`；数据库连接可结构化满足最小接口，无需复制驱动或引入私有驱动入口。
 
 路由在本包，**不要**再往 `@zjarlin/system-api` 加 router 或接口镜像：
 那个包是协议适配层（信封、错误翻译、404/405 判定），它不该知道运行时 CRUD 有哪些操作。
@@ -52,6 +53,41 @@
 - 读回值必须与写入值同口径规范化：`long` 走 `longText()`（`canonicalLong()` + 按类型分层的校验错误），
   `decimal` 走 `decimalText()`。驱动原文（PG 字符串、sql.js `CAST(... AS TEXT)`）可能带前导零或已舍入，
   直接透传会让同一字段的读写表示法不一致。
+
+## 登记入口（零代码）
+
+两条端点让「登记一张表」也不写代码：
+
+| 端点 | 回答 |
+| --- | --- |
+| `GET /runtime-crud/tables` | 库里有哪些表、哪张能登记、哪张已登记（`registrable: false` 的表也列出并给出 `reason`） |
+| `GET /runtime-crud/registration/draft?table=<t>` | 这张表的 `definition` 草案 + 这份登记有什么问题 |
+
+**判据只有一份**：`registrationProblemsOf()`。`/registration/draft` 与 `RuntimeCrud.create()` 里
+的 `validateResourceRegistration()` 都调它 —— 「草案说没问题、一存就 500」是最坏的形状，
+而它只需要一处偷懒就会出现。改这条判据时两处都会跟着变，不要为其中一处另写一份。
+
+三条不要动的默认：
+
+1. **`tenant_id` 自动识别成租户列。** 本仓 71 张表带这个列名。草案若把它当普通字段，
+   后果不是「少配一个开关」：表单上出现租户输入框（可以把数据搬到别的租户）、响应体里带着
+   `tenantId`（把每家租户的编号显示给所有人）、`definition.tenantColumn` 为空（`page`
+   **返回全部租户的行**）。第三条是安全问题，不是配置问题。
+2. **`permissions` 落成四个空串 + 一条 warning。** `parseResource()` 对 `undefined` 报
+   `资源权限必须是对象`（400），所以「不猜业务决定」落成空串；而空串在 `allowed()` 里是
+   「永远拒绝」—— 必须用 `permissions-empty` 说出来，否则「登记了但页面上看不到」会变成
+   一次很难查的困惑。**不要**为了让草案「装上就能用」而填一个 `code:read`：那会让一张表
+   默认对所有人开放。
+3. **「表不存在」的登记放过。** 「先登记、后建表」是真实次序（低代码向导先描述表、再跑迁移），
+   而它没有数据风险：那条资源被访问时仍以「表不存在」失败，草案端点会报 `table-missing`。
+
+`storage.create` / `storage.generate` 的**唯一**正确来源是内省的三位 `primary` / `generated` /
+`generatedAlways`：
+
+- `generated: true` ⇒ `create: false`（PG 的 `GENERATED ALWAYS` 显式提交值报 `428C9`，
+  那是 SQLSTATE `42` 类 → `classifyDbWriteFailureOf()` 判 `rejected` → **500**）；
+- `generatedAlways: true` ⇒ 登记成 `generate: true` 是**必然失败**，必须是 `error` 而不是 warning；
+- `BY DEFAULT` / 序列 / SQLite 的 rowid 别名 ⇒ 显式提交会被接受，只是不合口味，`warning`。
 
 ## 生命周期与错误
 

@@ -441,6 +441,45 @@ describe('写入', () => {
     await expectPlatformError(runtime.update('ExampleRecord', context, { id: 'x' }), 'validation')
   })
 
+  /**
+   * 「客户端提交空表单」必须由**库**判约束，不能报成内部错误。
+   *
+   * 判据的来源是一次真实分叉：`POST /runtime-crud/simulator/create {}` 在端口
+   * `throw` 的那一版上回 **500 服务器内部错误**，而 JVM 回 **409 数据约束冲突**。
+   * 500 把「你的数据不完整」说成「服务器坏了」，浏览器无法据此行动。
+   *
+   * ## 为什么用 `SnowflakeRecord` 而不是 `ExampleRecord`
+   *
+   * 这一条**必须**落在「没有任何租户列」的资源上：`ExampleRecord` 有
+   * `tenantColumn: 'tenant_id'`，`create()` 会无条件往 `values` 里塞一个租户键，
+   * 于是 `values` 永不空 —— 用它写的用例在缺陷版上照样全绿（实测 53 pass / 0 fail）。
+   * `SnowflakeRecord` 没有租户列，空提交才真的走到「零列插入」那一支。
+   */
+  test('提交空对象不报内部错误：一列都不给时由库判约束（JVM 同形）', async () => {
+    // 不注入发号器：主键登记 `create: false` + `generate: true`，但宿主没给发号器时
+    // `generatedKeyOf()` 回 `undefined`（见那里的注释），于是 `values` 真的是空的。
+    await registerResource(db, SNOWFLAKE_RESOURCE)
+    const runtime = new RuntimeCrud(db.db)
+    await expectPlatformError(
+      runtime.create('SnowflakeRecord', signedIn(['GET:/snowflake', 'POST:/snowflake']), {}),
+      'conflict',
+    )
+    expect(await rowCount(db, 'snowflake_record')).toBe(0)
+  })
+
+  test('所有列都 create:false 时同样落到数据库判约束，而不是空 patch 报错', async () => {
+    // 与上一条是**同一处代码路径**的另一个入口：请求体里有键，但每一个都被
+    // `storage.create: false` 过滤掉，于是 `selected` 为空。两者必须同形 ——
+    // 只钉「空对象」会让「只提交了只读字段」这条悄悄分叉。
+    await registerResource(db, SNOWFLAKE_RESOURCE)
+    const runtime = new RuntimeCrud(db.db)
+    await expectPlatformError(
+      runtime.create('SnowflakeRecord', signedIn(['GET:/snowflake', 'POST:/snowflake']), { id: 'ignored' }),
+      'conflict',
+    )
+    expect(await rowCount(db, 'snowflake_record')).toBe(0)
+  })
+
   test('非空列提交 null 是 400，库里不留行', async () => {
     await expectPlatformError(
       runtime.create('ExampleRecord', signedIn(['POST:/example-record']), { name: null, amount: '1', serial: '1' }),
