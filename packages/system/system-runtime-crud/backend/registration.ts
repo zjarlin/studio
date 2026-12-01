@@ -91,6 +91,7 @@ export interface RegistrationProblem {
    * | `generate-on-identity` | 库生成列登记成 `generate: true` | 登记人（**必然 500**） |
    * | `generate-on-narrow-integer` | 32 / 16 位整数主键登记成 `generate: true` | 登记人（**必然 500**：雪花号装不下） |
    * | `generate-on-foreign-key` | 主键**同时是外键**（子类型表）登记成 `generate: true` | 登记人（**必然 409**：宿主补的号在父表里不存在） |
+   * | `foreign-key-column` | 列是外键，值必须在父表里已存在 | 登记人（说明用：新建前得先有父行） |
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
@@ -651,6 +652,50 @@ export function registrationProblemsOf(
       message: '四个权限点都是空的：`allowed()` 对空串恒假（连 `*:*` 与 super_admin 都不放行），'
         + '装上之后谁都访问不了这张资源。要开放某一操作，就把那一位填上权限点；'
         + '只想开放读取时，留空 create/update/delete 是对的',
+    })
+  }
+  /**
+   * 有外键列 ⇒ 说清「这些列的值不能凭空造」。
+   *
+   * ## 为什么是 warning 而不是 error
+   *
+   * 外键列完全能正常新建 —— 只要客户端给一个**父表里已存在**的值。登记本身没有错，
+   * 错的是「不知道要先有父行」这件事没有被说出来。而「先有父行」这条：
+   *
+   * | 资源 | 父表 | 用户怎么知道该填什么 |
+   * | --- | --- | --- |
+   * | `iot_connection`（子类型表，主键即外键） | `iot_node` | **新建必须先建 iot_node**，运行期 CRUD 只发一条 INSERT |
+   * | `iot_aggregate_collection_state.device_node_id` | `iot_node` | 表单上那个框要填一个已存在的节点 id |
+   *
+   * 前者的新建**永远**失败（一条 INSERT 补不出父行），后者只要给对值就成功。
+   * 两种都不该拦住登记，但两种都该在登记时被点出来 —— 否则症状是
+   * 「按草案填完表单，点保存，409 数据约束冲突」，而文案里连列名都没有。
+   *
+   * 实测（`wt_fresh_probe`，全库 19 个「单列外键且是主键」的列，17 张表）：
+   * 不报这一条时，草案的 `problems` 是空数组，用户没有任何线索。
+   *
+   * 只报**进了草案的**列：被排除的列提交不了，报它等于报一件用户改不了的事。
+   * 同一列只报一次（按列名去重，`byColumn` 已经保证列不重复，这里再防一次
+   * 「同一列既是主键又被登记两次」的将来）。
+   */
+  const reportedForeignKeys = new Set<string>()
+  for (const [column] of byColumn) {
+    const actual = known.get(column)
+    if (actual?.referencedTable === undefined) continue
+    if (reportedForeignKeys.has(column)) continue
+    reportedForeignKeys.add(column)
+    const isKeyColumn = actual.name === schema.primaryKey
+    problems.push({
+      code: 'foreign-key-column',
+      severity: 'warning',
+      column,
+      message: isKeyColumn
+        ? `列 ${column} 既是主键又是外键（→ ${actual.referencedTable}）：这张表是子类型表，`
+          + '新建一条记录要**先在父表插一行**再在子表用同一个 id 插一行，'
+          + '而运行期 CRUD 只发一条 INSERT —— 所以 storage.create: true（客户端给一个父表已有的 id）'
+          + '只对「父行已经存在」的场景成立；要新建完整的子类型记录得走后端的业务端点'
+        : `列 ${column} 是外键（→ ${actual.referencedTable}）：表单上填的值必须在父表里已存在，`
+          + '否则新建会 409 数据约束冲突。先有父行是调用方的前置条件，不是登记能解决的',
     })
   }
   if (context.excluded !== undefined && context.excluded > 0) {

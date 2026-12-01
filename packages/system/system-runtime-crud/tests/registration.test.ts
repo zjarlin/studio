@@ -686,6 +686,61 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     }, plain).some((problem) => problem.code === 'generate-on-foreign-key')).toBe(false)
   })
 
+  /**
+   * 外键列 ⇒ 一条 warning，说清「值不能凭空造」。
+   *
+   * 这两种成因**必须**分开报（同一句文案会让人以为子类型表也只是「填对值就行」）：
+   *
+   * | 形状 | 新建可行性 |
+   * | --- | --- |
+   * | 主键即外键（子类型表） | 一条 INSERT **永远**补不出父行 —— 只在父行已存在时成立 |
+   * | 普通外键列 | 客户端给一个已存在的父行 id 就成功 |
+   *
+   * 报成 error 会把这两类全部挡在登记之外（它们本来能用）；不报则用户按草案填完表单、
+   * 点保存、409，而文案里连列名都没有。
+   */
+  test('外键列 ⇒ `foreign-key-column`（warning），主键即外键时文案点名「先有父行」', () => {
+    const schema = {
+      table: 'iot_connection',
+      columns: [
+        { ...WIDE_KEY_COLUMN, referencedTable: 'iot_node' },
+        { ...NAME_COLUMN, dataType: 'bigint', referencedTable: 'iot_node' },
+      ],
+      primaryKey: 'id',
+      generatedKey: false,
+    } as const
+    const definition = {
+      code: 'iot_connection',
+      table: 'iot_connection',
+      id: 'id',
+      permissions: { create: 'iot_connection:create' },
+      option: {
+        title: 'iot_connection',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: true, update: false } },
+          { prop: 'deviceNodeId', storage: { column: 'name', type: 'long', nullable: true } },
+        ],
+      },
+    }
+    const found = registrationProblemsOf(definition, schema as never)
+      .filter((problem) => problem.code === 'foreign-key-column')
+    expect(found).toHaveLength(2)
+    // 全是 warning：外键列本身完全能正常新建，只要值在父表里。
+    expect(found.every((problem) => problem.severity === 'warning')).toBe(true)
+    const keyProblem = found.find((problem) => problem.column === 'id')
+    expect(keyProblem?.message).toContain('先在父表插一行')
+    expect(keyProblem?.message).toContain('iot_node')
+    // 普通外键列说的是另一件事：填对值就行。
+    const plainProblem = found.find((problem) => problem.column === 'name')
+    expect(plainProblem?.message).toContain('必须在父表里已存在')
+    expect(plainProblem?.message).not.toContain('先在父表插一行')
+  })
+
+  test('没有外键的列不报 `foreign-key-column`（全库 100+ 张普通表不许被这一点噪音淹没）', () => {
+    const draft = registrationDraftOf(NARROW_KEY_SCHEMA)
+    expect(draft.problems.some((problem) => problem.code === 'foreign-key-column')).toBe(false)
+  })
+
   test('复合主键表 ⇒ `key-composite`，登记 400', async () => {
     await db.query(`
       CREATE TABLE IF NOT EXISTS composite_record (
