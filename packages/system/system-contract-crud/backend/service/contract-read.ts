@@ -244,6 +244,43 @@ export class ContractReadService {
   }
 
   /**
+   * `GET <base>/export-excel` 的行来源（**只在 `customExport = true` 时用**）。
+   *
+   * ## 为什么不能复用 `page(1, -1, …)`
+   *
+   * `page` 给的是 DTO：时间列已经归一成 `yyyy-MM-dd HH:mm:ss`，**微秒没了**。
+   * 而 JVM 的自定义导出投影的是**实体**（`IotFaultAlarmExcelExportImpl` 直接
+   * `getAlarmTime()`），POI 对 `LocalDateTime` 调 `toString()` —— 于是单元格里是
+   * `2026-01-02T03:04:05.123456`（带 `T`、带微秒、秒为 0 时省略秒）。
+   *
+   * 真库对拍（`wt_imp_jvm`，178 行）里这一列有 **15 格**因此不同：
+   * TS 写 `2026-01-02 03:04:05`、JVM 写 `2026-01-02T03:04`。这不是格式偏好
+   * —— `Date` 里那三位之后的信息补不回来，只能在**读的时候就按文本取**。
+   *
+   * 所以这条路径：主表列**原样**（描述符上时间列已标 `readAs: 'text'`，
+   * 投影拼 `cast(… as text)`），关联仍走 `associationViewsOf()` 那一趟 ——
+   * 与 `page` 用的是同一个关联实现，两个端点的 `device` / `processor` 不会分叉。
+   */
+  async exportList(
+    spec: ContractCrudSpec,
+    conditions: Conditions,
+    tenantId: number | null,
+  ): Promise<readonly Record<string, unknown>[]> {
+    const rows = await this.rows(
+      spec,
+      [...filtersOf(spec, conditions), ...scopeFiltersOf(spec, tenantId)],
+      ordersOf(spec),
+      NO_LIMIT,
+      0,
+    )
+    if (rows.length === 0) return []
+    const associations = await associationViewsOf(this.db, spec, rows, tenantId)
+    // 主表列**不做 DTO 归一**（那正是本方法存在的理由）；键名已经是模型属性名
+    // —— `projectionOf()` 的别名就是它，所以直接摊开即可。
+    return rows.map((row, index) => ({ ...row, ...associations[index] }))
+  }
+
+  /**
    * `POST <base>/list-by-condition`：请求体直接是「属性 → 值」。
    *
    * 排序**恒**是 `id DESC`，**不读**契约 `defaultOrders` —— 这一条是实测推翻的。
