@@ -408,13 +408,31 @@ export function registrationProblemsOf(
       && actual.name !== schema.primaryKey
     ) {
       // 主键单独放行：`create: false` 对「库自己发号的主键」正是对的。
-      problems.push({
-        code: 'not-null-without-default',
-        severity: 'error',
-        column,
-        message: `列 ${column} 是 NOT NULL 且没有库侧默认值，登记成 storage.create: false `
-          + '会让新建时客户端无值可提交（库也不会补）',
-      })
+      //
+      // 严重度取决于**这份登记提供不提供新建**（见 {@link offersCreate}）：
+      // 提供 ⇒ 那一次 insert 真的会 409；不提供 ⇒ 现在不会坏，但打开 create
+      // 权限点之前必须先改这一列。同一条事实，能不能立刻伤人分两档。
+      const supplied = serverSupplied(storage)
+      // 声明了服务端补值 ⇒ **这条判据不成立**：不提交这一列不会失败，服务端会填。
+      // 这是缺陷 14 的闭环：`version` / `deleted` / `create_time` 那批列要么打开
+      // `create` 让用户填（错），要么声明初值（对）。
+      if (storage.default !== undefined || storage.defaultFrom !== undefined) continue
+      problems.push(offersCreate(definition)
+        ? {
+            code: 'not-null-without-default',
+            severity: 'error',
+            column,
+            message: `列 ${column} 是 NOT NULL 且没有库侧默认值，这份登记又提供新建，`
+              + '登记成 storage.create: false 会让每次新建都 409（客户端无值可提交，库也不会补）'
+              + `；要么把 storage.create 改成 true，要么给这一列声明 storage.default / storage.defaultFrom（${supplied}）`,
+          }
+        : {
+            code: 'not-null-without-default',
+            severity: 'warning',
+            column,
+            message: `列 ${column} 是 NOT NULL 且没有库侧默认值，而这份登记只有只读权限 —— `
+              + '现在不会坏；打开 create 权限点之前，必须先把这一列改成 storage.create: true（否则新建必然 409）',
+          })
     }
   }
 
@@ -512,6 +530,77 @@ function propOf(column: string): string {
   // 且这种情况只可能来自 `col_1` 这类列名，前缀不会与真列名冲突（真列名不带 `_` 前缀）。
   const head = /^[0-9]/.test(first!) ? `_${first}` : first!
   return head + rest.map((part) => part[0]!.toUpperCase() + part.slice(1)).join('')
+}
+
+/**
+ * 这份登记**提供**新建吗？—— 判据只有一处：`permissions.create` 是不是非空串。
+ *
+ * ## 为什么 `not-null-without-default` 必须问这一句（缺陷 13，实测）
+ *
+ * 那条判据说的是「不提交这一列，`insert` 会 409」。而**没有 create 权限点时，
+ * 那一次 `insert` 根本不会发生**：`requireResource(code, ctx, 'create')` 先回 403，
+ * 是在构造任何 SQL 之前。实测（`wt_fresh_probe`，超管令牌）：
+ *
+ * ```
+ * POST /runtime-crud/iot_maintenance_plan/create {}   → 200 {"code":403,"msg":"没有该操作权限"}
+ * POST /runtime-crud/mail_log/create            {}   → 200 {"code":403,"msg":"没有该操作权限"}
+ * ```
+ *
+ * 所以对一份只读登记，那句话描述的是一个**不可能发生的操作**。
+ *
+ * ## 误报的实际代价：只读登记**一条都改不了**
+ *
+ * 那条判据同时挂在写入口（`validateResourceRegistration` → 本函数）上，而
+ * `runtime_resource` 的 `update` 会拿**整份** definition 重跑一遍校验。于是只要
+ * 一份登记里存在「NOT NULL + 无库侧默认值 + `create: false`」的列，它的
+ * `definition` 就再也写不回去了 —— 哪怕这次改的只是 `permissions`。实测
+ * （`wt_fresh_probe`，14 条已登记资源**原样回写**，`/tmp/v8_all.py`）：
+ *
+ * | 登记 | 原样回写 |
+ * | --- | --- |
+ * | `iot_malfunction` / `iot_work_order` / `iot_patrol_point` / `iot_patrol_route` / `iot_patrol_task` | 200 |
+ * | `iot_maintenance_plan` | **400**：`device_id` / `period_days` / `deleted` |
+ * | `iot_maintenance_task` | **400**：`maintenance_plan_id` / `version` |
+ * | `iot_patrol_plan` | **400**：`route_id` |
+ * | `iot_repair_task` | **400**：`version` |
+ * | `mail_log`（系统邮件日志，与那 9 张表毫无关系） | **400**：`create_time` |
+ *
+ * 5/14 —— 而且这 5 条**恰恰就是**上一轮给界面上加的「改权限点」按钮要服务的那批
+ * 只读登记：按钮在，按下去 400，文案还说着一件不可能发生的事。
+ *
+ * ## 为什么草案永远碰不到这条判据
+ *
+ * `fieldOf()` 对**非主键**列给 `create: !column.generated`，于是非主键列要么
+ * `create: true`，要么是库生成列 —— 而本判据要求 `!actual.generated`，两者互斥。
+ * 主键列则被 `actual.name !== schema.primaryKey` 单独放行。也就是说：**草案侧
+ * 一条都触发不到**，这条判据只在**手写登记**（迁移里那份 JSON）上生效，而手写的
+ * 那 9 张 iot 表全是只读登记。于是它在自己唯一的用武之地 100% 误报。
+ */
+/**
+ * 这一列**有没有服务端补值**（`storage.default` / `storage.defaultFrom`）。
+ *
+ * 用来把 400 的文案从「无路可走」改成「这两条路选一条」——上一条 `not-null-without-default`
+ * 的报错里如果不说出口子，用户能做的只有把 `create` 打开然后瞎填一个值。
+ *
+ * 判据只看「登记写了吗」，不看值能不能解析：值解析失败在 `parseField()` 那一步就 400 了，
+ * 走到这里的登记一定是可解析的。
+ */
+function serverSupplied(storage: Record<string, unknown>): string {
+  if (storage.default !== undefined) return '已声明 storage.default'
+  if (storage.defaultFrom !== undefined) return '已声明 storage.defaultFrom'
+  return '两者都未声明'
+}
+
+function offersCreate(definition: Record<string, unknown>): boolean {
+  const permissions = definition.permissions
+  if (typeof permissions !== 'object' || permissions === null) return false
+  return optionalTextOf((permissions as Record<string, unknown>).create) !== undefined
+}
+
+/** `undefined` / 非字符串 / 空白串都算「没有」。与 `parseResource()` 的 `optionalText` 同判据。 */
+function optionalTextOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  return value.trim().length > 0 ? value.trim() : undefined
 }
 
 /**

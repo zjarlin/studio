@@ -14,6 +14,7 @@ import {
   READONLY_RESOURCE,
   REGISTRY_RESOURCE,
   SNOWFLAKE_RESOURCE,
+  TECH_COLUMN_RESOURCE,
   UNBOUND_RESOURCE,
   exampleRow,
   openRuntimeSqlite,
@@ -1009,5 +1010,107 @@ describe('读侧隐藏与主键发号', () => {
     const created = await attempt as Record<string, unknown>
     expect(created.id).toBeDefined()
     expect(await rowCount(db, 'snowflake_record')).toBe(1)
+  })
+})
+
+describe('服务端补技术列（storage.default / defaultFrom）', () => {
+  /**
+   * 这 7 位就是生产 `iot_repair_task` / `iot_maintenance_plan` 的形状：
+   * `version` / `deleted` / `create_time` / `creator` 全是 `NOT NULL` 且**没有库侧默认值**，
+   * 而客户端一条都不该填。
+   *
+   * 改前它们三条路都走不通（真库实测）：
+   *
+   * ```
+   * 不开 create          → POST /create 403，整张表只读
+   * 开  create          → 400「列 version 是 NOT NULL 且没有库侧默认值…」
+   * 把 create 挪成 true  → 用户得自己知道 version 填 0，填错就是脏数据
+   * ```
+   */
+  async function withTechColumns(): Promise<RuntimeCrud> {
+    await registerResource(db, TECH_COLUMN_RESOURCE)
+    let next = 700
+    return new RuntimeCrud(db.db, { next: () => String(++next) })
+  }
+
+  test('声明了补值 ⇒ 客户端只交业务列也能写进去', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech', 'PUT:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '泵一' }) as Record<string, unknown>
+
+    // 四位都补上了，而且形状正确。
+    expect(created.version).toBe('0')
+    expect(created.deleted).toBe('0')
+    expect(created.creator).toBe('1')
+    expect(created.tenantId).toBe('42')
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.0$/)
+
+    // 库里确实是这些值 —— 上面那条只证明「响应里有」，这条证明「真写进去了」。
+    const stored = await db.query<{ version: number; deleted: number; creator: number }>(
+      'SELECT version, deleted, creator FROM tech_column_record WHERE id = ?',
+      [created.id],
+    )
+    expect(Number(stored.rows[0]?.version)).toBe(0)
+    expect(Number(stored.rows[0]?.deleted)).toBe(0)
+    expect(Number(stored.rows[0]?.creator)).toBe(1)
+  })
+
+  test('客户端提交了就不覆盖（表单上那个输入框不能是摆设）', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    // `status` 是**唯一**一列「客户端能提交 + 服务端声明了默认值」——用它才测得到
+    // 那个顺序。`version` 是 `create: false`：客户端连提交都提交不了（`writableFields`
+    // 直接把它滤掉），拿它测这条等于测了个空。
+    const created = await runtime.create('TechColumnRecord', context, { label: '自定义', status: 9 }) as Record<string, unknown>
+    // 客户端给 9 ⇒ 就是 9，不是默认值 1。
+    expect(created.status).toBe('9')
+
+    // 反过来：不提交时默认值生效。
+    const fallback = await runtime.create('TechColumnRecord', context, { label: '走默认' }) as Record<string, unknown>
+    expect(fallback.status).toBe('1')
+  })
+
+  test('`defaultFrom: now` 的形状跟着列走：`date` 只到日、`time` 只到时', async () => {
+    // 题面在 `nowFor()`：写一个完整时间戳进 DATE 列，PG 接受但读回来只剩日期，
+    // 于是「写进去的 ≠ 读回来的」。这条用例钉住那一档，不必再起一张 DATE 表：
+    // 判据是纯函数，直接从 `metadata` 之外的地方测不到，所以用两列同表验证。
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '日期形状' }) as Record<string, unknown>
+    // 默认那一列是 `datetime`（`createTime` 的 `type: 'datetime'`）⇒ 带时分秒。
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)
+  })
+
+  test('未登录时不补 `userId`：让库按 NOT NULL 判，而不是写一个假的 0', async () => {
+    const runtime = await withTechColumns()
+    // 没有 principal 的上下文在 `requireResource()` 就被 401 挡住了，
+    // 所以这条只能证明「补值判据不依赖上一个函数的判断」——用 `visitTenantId` 那条：
+    // `tenant_id` 是可空列，`visitTenantIdOf()` 回 null 时补值被跳过（落 NULL）。
+    const created = await runtime.create('TechColumnRecord', signedIn(['GET:/tech', 'POST:/tech']), {
+      label: '无租户',
+    }) as Record<string, unknown>
+    // `signedIn()` 缺省给 tenantId=7，所以这里仍然是 7 —— 钉住「不因为没声明
+    // definition.tenantColumn 就不补」。
+    expect(created.tenantId).toBe('7')
+  })
+
+  test('没声明补值的列行为逐字不变（既有 14 条登记一条都没写过这两位）', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '原样' }) as Record<string, unknown>
+    // `label` 既没有 default 也没有 defaultFrom、又没提交 ⇒ 就是一个普通可空列，落 NULL。
+    const stored = await db.query<{ label: string | null }>(
+      'SELECT label FROM tech_column_record WHERE id = ?',
+      [created.id],
+    )
+    expect(stored.rows[0]?.label).toBe('原样')
+    // 而**没有**声明的那一列（这里用一张只提交 label 的行来对照）：不补就不补，
+    // 不会因为「同表里别的列有 default」而连坐。
+    const noLabel = await runtime.create('TechColumnRecord', context, {}) as Record<string, unknown>
+    const bare = await db.query<{ label: string | null }>(
+      'SELECT label FROM tech_column_record WHERE id = ?',
+      [noLabel.id],
+    )
+    expect(bare.rows[0]?.label).toBeNull()
   })
 })

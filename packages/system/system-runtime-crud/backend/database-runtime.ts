@@ -95,6 +95,7 @@ import {
 import {
   isPlatformError,
   platformError,
+  userIdOf,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import { registrationDraftOf, registrationProblemsOf } from './registration.ts'
@@ -226,6 +227,110 @@ export interface RuntimeCrudIdGenerator {
  * 覆盖它会静默改掉调用方的意图。没有发号器时也不补（`generate: true` 但宿主没接
  * 发号器 = 宿主配置缺失，走「库生成」分支，在 PG 上会以 NOT NULL 报错）。
  */
+/**
+ * **新建时把技术列补齐** —— 客户端不提交、库也不发号的那批列，由登记声明初值。
+ *
+ * ## 它补的是哪一类洞（实测，缺陷 14）
+ *
+ * 那 9 张 `iot_*` 运维表有一批列是 `NOT NULL` 且**没有库侧默认值**，JVM 时代靠
+ * service 在 `insert` 前填进去（`version=0` / `deleted=0` / `status=1` /
+ * `create_time=now` / `creator=<登录用户>`）。runtime CRUD 原来只有「库补」
+ * （`column.default`）与「宿主发号」（`storage.generate`）两条路，第三条**没有**。
+ *
+ * 于是这批表陷入一个死角（真库实测）：
+ *
+ * ```
+ * 不开 create          → POST /create 403（对，但整张表只读）
+ * 开  create          → 400「列 version 是 NOT NULL 且没有库侧默认值，client 无值可提交」
+ * 把 create 挪成 true  → 客户端得自己知道 version 填 0，填错就是脏数据
+ * ```
+ *
+ * 三条路都走不通，而真正的缺口是「登记不能声明初值」。
+ *
+ * ## 为什么是「声明」而不是「猜」
+ *
+ * 初值是**业务决定**（`status` 到底是 1 还是 0，`version` 是不是 0），与
+ * `permissions` 同一档：猜一个会让一张表在装上之后带着错的初值跑。所以这里只在
+ * 登记**显式写了** `storage.default` / `storage.defaultFrom` 时才补 —— 缺省一个都不补，
+ * 既有 14 条登记的行为逐字不变。
+ *
+ * ## 客户端提交了就**不用**补
+ *
+ * 顺序是「客户端优先」：`selected` 里已经有这一列就不覆盖。否则「改了 `status` 保存，
+ * 服务端又按登记初值盖回去」会让表单上那个输入框变成摆设。
+ *
+ * ## 补的值仍然要过 `parseWriteValue`
+ *
+ * 不然 `storage.default: "0"`（字符串）会以字符串进库、而 `long` 列期望整数。
+ * 走同一个入口顺带把 `json` 列的序列化口径也统一了。
+ */
+function appendServerDefaults(
+  resource: RuntimeResourceDefinition,
+  context: HttpContext,
+  selected: { field: RuntimeField; value: unknown }[],
+): void {
+  const submitted = new Set(selected.map(({ field }) => field.prop))
+  for (const field of resource.fields) {
+    if (submitted.has(field.prop)) continue
+    /**
+     * **不按 `create` 过滤** —— 这是这一位与 `create` 的分工：
+     *
+     * | 位 | 管什么 |
+     * | --- | --- |
+     * | `create: false` | **客户端**提交不了（表单上没有那个输入框） |
+     * | `storage.default` / `defaultFrom` | **服务端**替它填 |
+     *
+     * 那 9 张 iot 表的 `version` / `deleted` / `create_time` 全是 `create: false`
+     * （它们本来就不该由用户填），而正需要服务端补 —— 按 `create` 过滤会把要补的
+     * 那批列整批排除掉，功能等于没做。
+     *
+     * 两位互不冲突：`create: false` + `defaultFrom: 'now'` 的准确含义是
+     * 「这列由服务端写，用户不许碰」，也就是 JVM 时代那批审计列。
+     */
+    const value = serverDefaultOf(field, context)
+    if (value === undefined) continue
+    selected.push({ field, value: parseWriteValue(field, value) })
+  }
+}
+
+/** 一列在这一次新建里该补什么。`undefined` = 不补（**不是**补 `null`）。 */
+function serverDefaultOf(field: RuntimeField, context: HttpContext): unknown {
+  if (field.defaultFrom !== undefined) {
+    switch (field.defaultFrom) {
+      case 'now':
+        return nowFor(field)
+      case 'userId': {
+        // 未登录不补：让库按 NOT NULL 判，而不是写一个假的 0。
+        // （能走到这里的调用一定有 principal —— 但补值的**判据**不该依赖上一个函数的判断。）
+        const userId = userIdOf(context)
+        return userId === null ? undefined : String(userId)
+      }
+      case 'visitTenantId': {
+        const tenant = visitTenantOf(context)
+        return tenant === null ? undefined : String(tenant)
+      }
+    }
+  }
+  return field.initial
+}
+
+/**
+ * `defaultFrom: 'now'` 的取值，形状跟着列的**渲染类型**走。
+ *
+ * `date` 列拿到 `2026-12-01`、`time` 列拿到 `16:02:24`、其余拿到
+ * `2026-12-01 16:02:24` —— 与读侧 `normalizeRowValue()` 同一套分档。写一个
+ * 完整时间戳进 `DATE` 列，PG 会接受但读回来只剩日期，于是「写进去的 ≠ 读回来的」。
+ */
+function nowFor(field: RuntimeField): string {
+  const now = new Date()
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+  if (field.render === 'date') return date
+  if (field.render === 'time') return time
+  return `${date} ${time}`
+}
+
 function generatedKeyOf(
   resource: RuntimeResourceDefinition,
   ids: RuntimeCrudIdGenerator | undefined,
@@ -276,6 +381,50 @@ interface RuntimeField {
    * （`system_mail_account.id`）。这一位必须显式写，不能反推。
    */
   readonly generate: boolean
+  /**
+   * **新建时服务端补的常量**（登记项：`storage.default`）。缺省不补。
+   *
+   * ## 为什么需要它（实测，缺陷 14）
+   *
+   * 这 9 张运维表里有一批列是 `NOT NULL` 且**没有库侧默认值**，而它们在 JVM 时代
+   * 由 service 在 `insert` 前填进去：
+   *
+   * | 列 | JVM 时代的来源 |
+   * | --- | --- |
+   * | `version` | 乐观锁初值 `0` |
+   * | `deleted` | 逻辑删除初值 `0`（`iot_maintenance_plan` 的 DDL 里 `DEFAULT` 被 `DROP DEFAULT` 过） |
+   * | `status` | 业务初值 |
+   *
+   * runtime CRUD 原来只有「库补」（`column.default`）与「宿主发号」（`storage.generate`）
+   * 两条路，**没有「服务端补常量」这一条**。于是这些表即使把 `create` 权限点打开，
+   * 登记校验也会先拦住：
+   *
+   * ```
+   * PUT /runtime-crud/runtime_resource/update {code: iot_repair_task}
+   *   → 400 列 version 是 NOT NULL 且没有库侧默认值，这份登记又提供新建…
+   * ```
+   *
+   * 而把 `create: true` 打开也不行：客户端不知道该填 `0`，填错就是脏数据。
+   * 缺的这一位正是「这条登记自己说清楚初值是什么」。
+   */
+  readonly initial: unknown
+  /**
+   * **新建时服务端补的「谁」**（登记项：`storage.defaultFrom`）。缺省不补。
+   *
+   * 同一个键承担审计列的两半，值域只有三个词：
+   *
+   * | 值 | 填什么 | 用于 |
+   * | --- | --- | --- |
+   * | `'now'` | 当前墙钟（按该列的 `render` 决定精确到日 / 时 / 秒） | `create_time` / `update_time` |
+   * | `'userId'` | 本次调用的登录用户 id；未登录 ⇒ 不补（让库判 NOT NULL） | `creator` / `updater` |
+   * | `'visitTenantId'` | 本次调用的访问租户 | `tenant_id`（表上没有 `definition.tenantColumn` 时） |
+   *
+   * ## 为什么不是一个任意表达式
+   *
+   * 登记是**数据**，不是代码：让 `definition` 里出现可求值表达式等于给登记表开一个
+   * 任意执行口。三个词是本仓真实需要的全部，多一个都是在扩大攻击面。
+   */
+  readonly defaultFrom: 'now' | 'userId' | 'visitTenantId' | undefined
 }
 
 interface RuntimeResourceDefinition {
@@ -694,6 +843,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
         selected.push({ field: resource.idField, value: generated })
       }
     }
+    appendServerDefaults(resource, context, selected)
     await validateResourceRegistration(this.db.connection(), resource, selected)
     const values: Record<string, unknown> = Object.fromEntries(
       selected.map(({ field, value }) => [field.prop, value]),
@@ -1281,7 +1431,22 @@ function parseField(value: unknown, idProp: string): RuntimeField {
     // 主键可写时这一位无意义（客户端给值），但不去改写登记值 —— `generatedKeyOf`
     // 会在写入前再看一眼 `create`。
     generate: booleanValue(storage.generate, false),
+    // 两位都缺省「不补」：既有 14 条登记一条都没写过它们，行为必须逐字不变。
+    initial: storage.default,
+    defaultFrom: defaultFromOf(storage.defaultFrom, prop),
   }
+}
+
+/**
+ * `storage.defaultFrom` 的词表校验。**不认识就 400**，不静默忽略。
+ *
+ * 静默忽略会让「我明明写了 `defaultFrom: 'now'`，`create_time` 还是 409」变成一个
+ * 只能读源码才能解决的问题 —— 而这正是上一轮 `permissions` 留空那次教训的形状。
+ */
+function defaultFromOf(value: unknown, prop: string): RuntimeField['defaultFrom'] {
+  if (value === undefined || value === null) return undefined
+  if (value === 'now' || value === 'userId' || value === 'visitTenantId') return value
+  throw platformError('validation', `字段 ${prop} 的 storage.defaultFrom 只能是 now / userId / visitTenantId`)
 }
 
 function storageFieldType(value: unknown): DbFieldType {

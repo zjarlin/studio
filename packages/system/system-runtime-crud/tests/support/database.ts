@@ -129,6 +129,21 @@ CREATE TABLE snowflake_record (
   create_time TIMESTAMP NOT NULL,
   PRIMARY KEY (id)
 );
+
+-- 对齐生产 iot_repair_task / iot_maintenance_plan 的形状：一批 NOT NULL 且
+-- **没有库侧默认值**的技术列（JVM 时代由 service 在 insert 前填）。
+-- 这是「服务端补值」那一组用例的夹具 —— 没有这些列就复现不出那个死角。
+CREATE TABLE tech_column_record (
+  id INTEGER NOT NULL,
+  label TEXT,
+  status INTEGER,
+  version INTEGER NOT NULL,
+  deleted INTEGER NOT NULL,
+  create_time TIMESTAMP NOT NULL,
+  creator INTEGER NOT NULL,
+  tenant_id INTEGER,
+  PRIMARY KEY (id)
+);
 `
 
 /**
@@ -326,6 +341,18 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
     // 与 SQLite 侧同名同形，但主键**没有**序列：PostgreSQL 里 `BIGINT PRIMARY KEY`
     // 不会自增，不交值就撞 NOT NULL —— 这正是 `system_mail_account` 的行为，
     // 与 SQLite 的 rowid 别名语义形成对照（那是一处真实方言差异，不是夹具缺陷）。
+    `DROP TABLE IF EXISTS tech_column_record`,
+    `CREATE TABLE tech_column_record (
+      id BIGINT NOT NULL,
+      label VARCHAR(255),
+      status INTEGER,
+      version INTEGER NOT NULL,
+      deleted INTEGER NOT NULL,
+      create_time TIMESTAMP NOT NULL,
+      creator BIGINT NOT NULL,
+      tenant_id BIGINT,
+      PRIMARY KEY (id)
+    )`,
     `DROP TABLE IF EXISTS snowflake_record`,
     `CREATE TABLE snowflake_record (
       id BIGINT NOT NULL,
@@ -520,6 +547,39 @@ export const READONLY_RESOURCE = {
 } as const
 
 /** 十进制精度资源：验证 `numeric` 不在 sql.js 上被 CAST 成科学计数法。 */
+/**
+ * 对齐 `iot_repair_task` / `iot_maintenance_plan` 的**技术列**资源。
+ *
+ * 那批列的形态是「`NOT NULL` + 没有库侧默认值 + 客户端不该填」，JVM 时代由 service
+ * 在 `insert` 前补（`version=0` / `deleted=0` / `create_time=now` / `creator=登录用户`）。
+ * runtime CRUD 原来只有「库补」与「宿主发号」两条路，第三条没有 —— 于是这批表
+ * 卡在「不开 create 就只读、开 create 就 400、挪成 create:true 就得用户瞎填」的死角。
+ *
+ * 这份登记用 `storage.default` / `storage.defaultFrom` 把四位声明出来。
+ */
+export const TECH_COLUMN_RESOURCE = {
+  code: 'TechColumnRecord',
+  table: 'tech_column_record',
+  id: 'id',
+  permissions: { read: 'GET:/tech', create: 'POST:/tech', update: 'PUT:/tech', delete: '' },
+  option: {
+    title: '技术列记录',
+    column: [
+      { prop: 'id', type: 'input', storage: { type: 'long', nullable: false, create: false, update: false, generate: true } },
+      { prop: 'label', type: 'input', storage: { type: 'string', nullable: true } },
+      // 这一列三条属性同时成立：客户端**能**提交（`create: true`）、服务端也声明了默认值。
+      // 用它钉住「客户端提交了就不覆盖」——`version` 那列是 `create: false`，
+      // 客户端根本提交不了，测不到那个顺序。
+      { prop: 'status', type: 'input', storage: { column: 'status', type: 'long', nullable: true, create: true, update: true, default: 1 } },
+      { prop: 'version', type: 'input', storage: { type: 'long', nullable: false, create: false, update: false, default: 0 } },
+      { prop: 'deleted', type: 'input', storage: { type: 'long', nullable: false, create: false, update: false, default: 0 } },
+      { prop: 'createTime', type: 'datetime', storage: { column: 'create_time', type: 'datetime', nullable: false, create: false, update: false, defaultFrom: 'now' } },
+      { prop: 'creator', type: 'input', storage: { column: 'creator', type: 'long', nullable: false, create: false, update: false, defaultFrom: 'userId' } },
+      { prop: 'tenantId', type: 'input', storage: { column: 'tenant_id', type: 'long', nullable: true, create: false, update: false, defaultFrom: 'visitTenantId' } },
+    ],
+  },
+} as const
+
 export const DECIMAL_RESOURCE = {
   code: 'DecimalRecord',
   table: 'decimal_record',

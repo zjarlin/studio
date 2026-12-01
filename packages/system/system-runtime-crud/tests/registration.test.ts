@@ -495,35 +495,105 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(created).toMatchObject({ code: 'Later' })
   })
 
-  test('NOT NULL 且无默认值却 `create: false` ⇒ error（客户端无值可提交，库也不补）', () => {
-    const schema = {
-      table: 'strict_record',
-      columns: [
-        { name: 'id', dataType: 'text', nullable: false, default: null, primary: true, generated: false, generatedAlways: false },
-        { name: 'required_note', dataType: 'text', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+  /**
+   * **同一条事实，两档严重度**：这份登记提供不提供新建。
+   *
+   * `not-null-without-default` 说的是「不提交这一列，`insert` 会 409」。而**没有
+   * create 权限点时那次 `insert` 根本不会发生** —— `requireResource()` 先回 403，
+   * 在构造任何 SQL 之前。所以对一份只读登记，这句话描述的是一个不可能发生的操作。
+   *
+   * 误报的代价不是「多一条提示」：那条判据同时挂在写入口上，而
+   * `runtime_resource` 的 update 会拿整份 definition 重跑校验 —— 于是那 5 条
+   * 只读登记（`iot_maintenance_plan` / `iot_maintenance_task` / `iot_patrol_plan` /
+   * `iot_repair_task` / `mail_log`）**原样回写都 400**，包括上一轮刚给界面上加的
+   * 「改权限点」按钮服务的正是这批资源。实测见 `offersCreate()` 的文件注释。
+   */
+  const STRICT_RECORD_SCHEMA = {
+    table: 'strict_record',
+    columns: [
+      { name: 'id', dataType: 'text', nullable: false, default: null, primary: true, generated: false, generatedAlways: false },
+      { name: 'required_note', dataType: 'text', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+    ],
+    primaryKey: 'id',
+    generatedKey: false,
+  } as const
+
+  const strictRecordOf = (permissions: Record<string, string>): Record<string, unknown> => ({
+    code: 'StrictRecord',
+    table: 'strict_record',
+    id: 'id',
+    permissions,
+    option: {
+      title: 'strict',
+      column: [
+        { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+        { prop: 'requiredNote', storage: { column: 'required_note', type: 'string', nullable: false, create: false } },
       ],
-      primaryKey: 'id',
-      generatedKey: false,
-    }
-    const definition = {
-      code: 'StrictRecord',
-      table: 'strict_record',
-      id: 'id',
-      permissions: {},
-      option: {
-        title: 'strict',
-        column: [
-          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
-          { prop: 'requiredNote', storage: { column: 'required_note', type: 'string', nullable: false, create: false } },
-        ],
-      },
-    }
-    const problems = registrationProblemsOf(definition, schema)
+    },
+  })
+
+  test('NOT NULL 且无默认值却 `create: false` **且提供新建** ⇒ error（那一次新建必然 409）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: 'c', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
     expect(problems).toContainEqual(
       expect.objectContaining({ code: 'not-null-without-default', severity: 'error', column: 'required_note' }),
     )
     // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
     expect(problems.filter((problem) => problem.column === 'id')).toEqual([])
+  })
+
+  test('同一条检查，**只读**登记里降成 warning（那次新建走不到）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: '', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
+    // 仍然是同一条 code、同一个列 —— 换的是严重度，不是「这条事实消失了」。
+    expect(problems).toContainEqual(
+      expect.objectContaining({ code: 'not-null-without-default', severity: 'warning', column: 'required_note' }),
+    )
+    // 只读登记唯一的 error 不该来自这里（权限点空有它自己的 warning）。
+    expect(problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    // 文案要说清「打开 create 之前得先改这一列」，而不是只说「会失败」。
+    const note = problems.find((problem) => problem.column === 'required_note')
+    expect(note?.message).toContain('打开 create 权限点之前')
+  })
+
+  test('草案生不出来这条判据（`create: false` 只可能是主键或库生成列）', async () => {
+    // `fieldOf()` 给非主键列 `create: !generated`，主键列被单独放行 —— 两条路都碰不到。
+    // 这一条钉住「这条判据只在手写登记上生效」，也就解释了它为什么能 100% 误报。
+    await db.query('CREATE TABLE IF NOT EXISTS all_not_null (id TEXT PRIMARY KEY, name TEXT NOT NULL)')
+    const draft = registrationDraftOf(await schemaOf('all_not_null'))
+    expect(draft.problems.some((problem) => problem.code === 'not-null-without-default')).toBe(false)
+  })
+
+  test('写入侧：只读登记**原样回写**得进去（这是那个 400 的真身）', async () => {
+    // 造一条与 `iot_patrol_plan` 同形的登记：只读 + NOT NULL 无默认列 `create: false`。
+    await db.query('CREATE TABLE IF NOT EXISTS readonly_record (id TEXT PRIMARY KEY, route_id INTEGER NOT NULL)')
+    const raw = {
+      code: 'ReadonlyRecord',
+      table: 'readonly_record',
+      id: 'id',
+      permissions: { read: 'r', create: '', update: 'u', delete: '' },
+      option: {
+        title: '只读',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+          { prop: 'routeId', storage: { column: 'route_id', type: 'long', nullable: false, create: false } },
+        ],
+      },
+    }
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ReadonlyRecord',
+      definition: JSON.stringify(raw),
+    }) as { code: string; definition: string }
+    // **原样**回写：这正是界面上「改权限点」保存时发的请求体。
+    const written = await runtime.update('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ReadonlyRecord',
+      definition: created.definition,
+    }) as { definition: string }
+    expect(JSON.parse(written.definition).permissions.read).toBe('r')
   })
 
   /**
