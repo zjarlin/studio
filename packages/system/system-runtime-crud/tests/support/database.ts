@@ -118,6 +118,17 @@ CREATE TABLE generated_record (
   label TEXT
 );
 
+-- 带**守卫触发器**的表：更新与删除都被库拒绝，对齐生产里 iot_rule_version /
+-- iot_model_document 的形状（发布后的版本不许改）。触发器在
+-- openRuntimeSqlite() / openRuntimePostgres() 里**单独**建 —— 它的函数体里
+-- 带语句分隔符，放进这段按分隔符切开的 DDL 会被切成两半。
+-- 注意：本段在模板字符串里 —— 不要写反引号，也不要写语句分隔符。
+CREATE TABLE guarded_record (
+  id INTEGER NOT NULL,
+  label TEXT,
+  PRIMARY KEY (id)
+);
+
 -- 对齐生产 system_mail_account 的形状：BIGINT 主键没有 DEFAULT 也没有
 -- AUTOINCREMENT（Kotlin 侧靠应用层雪花号发号），外加一个「能写不能读」的口令列。
 -- 这两条正是运行期 CRUD 之前表达不了的两件事。
@@ -258,6 +269,30 @@ export async function openRuntimeSqlite(): Promise<RuntimeDatabase> {
     const trimmed = statement.trim()
     if (trimmed.length > 0) await db.connection().query(trimmed)
   }
+  /**
+   * 守卫触发器**单独**建：函数体里有分号，塞进上面那段按 `;` 切分的 DDL 会被切断
+   * （`BEGIN SELECT RAISE(ABORT,'…');` 会被切成两段，语法错）。
+   *
+   * 这一条是**判据**，不是布景：没有它，「库里的守卫拒绝了一次写」这件事在
+   * sql.js 这一侧根本发生不了，`SQLITE_CONSTRAINT_TRIGGER` 也就永远测不到 ——
+   * 而 PG 侧那一格（`P0001`）在修前是 500。两边必须同时有这个守卫，
+   * 对拍才是在比同一件事（见 `dialect-parity.test.ts` 的「守卫」那一节）。
+   */
+  // 用 `raw.exec()` 而不是 `db.connection().query()`：驱动那条路走 `prepare()`，
+  // 而 sql.js 的 `prepare()` **只准备第一条语句**（`BEGIN SELECT RAISE(…)` 之后
+  // 的 `END` 被丢掉），报的是 `Nothing to prepare`。`exec()` 会按分号切分整段。
+  //
+  // **两条触发器，不是一条**：`BEFORE UPDATE OR DELETE` 是 PostgreSQL 的扩展，
+  // SQLite 的 `CREATE TRIGGER` 只收**一个**事件（文法
+  // `{BEFORE|AFTER|INSTEAD OF} {DELETE|INSERT|UPDATE}`）。写成一条会报
+  // `near "OR": syntax error` —— 实测。生产里的 SQLite 迁移也是分开写的
+  // （`trg_iot_rule_version_no_update` / `_no_delete`）。
+  for (const event of ['UPDATE', 'DELETE'] as const) {
+    raw.exec(
+      `CREATE TRIGGER trg_guarded_record_no_${event.toLowerCase()} BEFORE ${event} ON guarded_record
+       BEGIN SELECT RAISE(ABORT,'Published guarded records are immutable'); END`,
+    )
+  }
   return databaseOf(db, 'sqlite', () => fiber.dispose())
 }
 
@@ -357,6 +392,12 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
       tenant_id BIGINT,
       PRIMARY KEY (id)
     )`,
+    `DROP TABLE IF EXISTS guarded_record`,
+    `CREATE TABLE guarded_record (
+      id BIGINT NOT NULL,
+      label VARCHAR(255),
+      PRIMARY KEY (id)
+    )`,
     `DROP TABLE IF EXISTS snowflake_record`,
     `CREATE TABLE snowflake_record (
       id BIGINT NOT NULL,
@@ -369,6 +410,19 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
   for (const statement of statements) {
     await db.connection().query(statement)
   }
+  /**
+   * 守卫触发器：与 sql.js 侧**逐字同义**（见 `openRuntimeSqlite()` 里那段注释）。
+   * 生产里对得上的是 `V20260930_120000__iot_general_rule_engine.sql` 的
+   * `iot_rule_version_immutable()` —— `plpgsql RAISE EXCEPTION`，默认 SQLSTATE `P0001`。
+   */
+  await db.connection().query(
+    `CREATE OR REPLACE FUNCTION guarded_record_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN RAISE EXCEPTION 'Published guarded records are immutable'; END; $$`,
+  )
+  await db.connection().query(
+    `CREATE TRIGGER trg_guarded_record_immutable BEFORE UPDATE OR DELETE ON guarded_record
+     FOR EACH ROW EXECUTE FUNCTION guarded_record_immutable()`,
+  )
   return databaseOf(db, 'postgres', () => fiber.dispose())
 }
 
@@ -580,6 +634,40 @@ export const TECH_COLUMN_RESOURCE = {
       { prop: 'createTime', type: 'datetime', storage: { column: 'create_time', type: 'datetime', nullable: false, create: false, update: false, defaultFrom: 'now' } },
       { prop: 'creator', type: 'input', storage: { column: 'creator', type: 'long', nullable: false, create: false, update: false, defaultFrom: 'userId' } },
       { prop: 'tenantId', type: 'input', storage: { column: 'tenant_id', type: 'long', nullable: true, create: false, update: false, defaultFrom: 'visitTenantId' } },
+    ],
+  },
+} as const
+
+/**
+ * 带**库侧守卫**的资源：`update` / `delete` 一定被触发器拒绝。
+ *
+ * 存在的唯一理由是让「库里拒绝了一次写」这件事在**两种方言上同时发生**。
+ * 生产里对得上的是 `iot_rule_version` 与 `iot_model_document`（发布后的版本不许改）：
+ *
+ * | 方言 | 拒绝方式 | 抛出的码 |
+ * | --- | --- | --- |
+ * | PostgreSQL | `plpgsql RAISE EXCEPTION` | `P0001` |
+ * | SQLite | `RAISE(ABORT, …)` | `SQLITE_CONSTRAINT_TRIGGER` |
+ *
+ * 这两个码在修前给出**两个不同答案**（PG → 500，sqlite → 409），而 JVM 给的是
+ * 第三个（400）。三个答案对应同一件事，见 `grm-db/backend/errors.ts` 的
+ * `isTriggerGuardCode()`。
+ */
+export const GUARDED_RESOURCE = {
+  code: 'GuardedRecord',
+  table: 'guarded_record',
+  id: 'id',
+  permissions: {
+    read: 'GET:/guarded',
+    create: 'POST:/guarded',
+    update: 'PUT:/guarded',
+    delete: 'DELETE:/guarded',
+  },
+  option: {
+    title: '带库侧守卫的记录',
+    column: [
+      { prop: 'id', type: 'number', storage: { type: 'long', nullable: false, create: true, update: false } },
+      { prop: 'label', type: 'input', storage: { type: 'string', nullable: true } },
     ],
   },
 } as const

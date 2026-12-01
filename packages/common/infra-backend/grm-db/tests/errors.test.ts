@@ -63,6 +63,36 @@ describe('isDbRejectionOf：库拒绝了这次输入（22 / 42 类）', () => {
     expect(isDbRejectionOf(wrapped(new Error('x'), '22001'))).toBe(true)
   })
 
+  /**
+   * **库里的守卫拒绝了这次操作**（发布后的规则版本不许改）。
+   *
+   * 这是同一件事的三个答案里最该被钉住的一条，因为它在修前是三个不同的码：
+   *
+   * | 实现 | 抛出 | 修前的答案 |
+   * | --- | --- | --- |
+   * | PostgreSQL | `SQLSTATE P0001` | **500** |
+   * | SQLite | `SQLITE_CONSTRAINT_TRIGGER` | **409** |
+   * | JVM（契约源） | P0001 | 400 数据库拒绝该操作 |
+   *
+   * 判据取 JVM 那一档。两条码都必须**归这里**，而且必须与
+   * `classifyDbWriteFailureOf()` 互斥（它不许把 TRIGGER 判成 conflict）。
+   */
+  test('库里的守卫拒绝（P0001 / SQLITE_CONSTRAINT_TRIGGER）算拒绝，不算冲突也不算 500', () => {
+    expect(isDbRejectionOf(driverError('P0001', 'Published rule versions are immutable'))).toBe(true)
+    expect(isDbRejectionOf(driverError('SQLITE_CONSTRAINT_TRIGGER', 'guard says no'))).toBe(true)
+    // 事务翻译之后 code 掉进 `cause`：同一个答案。
+    expect(isDbRejectionOf(wrapped(new Error('x'), 'P0001'))).toBe(true)
+    // 反过来：它们**不能**被判成 conflict（那会把「去发布一个新版本」说成「换个值就好」）。
+    expect(classifyDbWriteFailureOf(driverError('P0001'))).toBe('rejected')
+    expect(classifyDbWriteFailureOf(driverError('SQLITE_CONSTRAINT_TRIGGER'))).toBe('rejected')
+    // `P0` 类里别的一概不认：`P0002`（no_data_found）在业务上可能是 404，
+    // 一并认成 400 会掩盖别的语义。
+    expect(isDbRejectionOf(driverError('P0002'))).toBe(false)
+    // sql.js 那个码是**字符串**，不会被 `22` / `42` 前缀那条分支捞到，
+    // 也不该被 `constraint failed` 兜底捞到（`RAISE` 的文案里没有那句话）。
+    expect(isDbRejectionOf(new Error('Published guarded records are immutable'))).toBe(false)
+  })
+
   test('sql.js 没有 SQLSTATE，只给文案：缺表 / 缺列按文案认', () => {
     // 实测文案（`connection/sqljs.test.ts` 同一条）：
     //   `no such table: nope_table`

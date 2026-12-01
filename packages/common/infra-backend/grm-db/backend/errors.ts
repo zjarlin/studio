@@ -61,6 +61,64 @@ export function classifyDatabaseError<T>(error: T): T | Error {
 export type DbWriteFailure = 'conflict' | 'reference' | 'rejected'
 
 /**
+ * 「库里的守卫拒绝了这次操作」的 SQLSTATE / 错误码。
+ *
+ * ## 为什么它必须自成一体（三个实现三个答案，实测）
+ *
+ * 本仓的 DDL 里有**守卫触发器**：发布后的规则版本不许再改
+ * （`iot_rule_version`、`iot_model_document`）。同一件事在三种实现上：
+ *
+ * | 实现 | 拒绝方式 | 抛出 | 修前的答案 |
+ * | --- | --- | --- | --- |
+ * | PostgreSQL | `plpgsql RAISE EXCEPTION` | `SQLSTATE P0001` | **500 服务器内部错误** |
+ * | SQLite（迁移交付库） | `RAISE(ABORT, …)` | `SQLITE_CONSTRAINT_TRIGGER` | **409 数据约束冲突** |
+ * | JVM（契约源） | 同一个 `SQLException` | P0001 | **400 数据库拒绝该操作** |
+ *
+ * 三行说的是同一件事，而三个答案里没有一个是对的**答案**（它们不一致这件事本身
+ * 才是缺陷）。JVM 那一档（400「数据库拒绝该操作」）是本仓的契约：
+ *
+ * - 不是 409：`conflict` 的词义是「换个值就能过」，而守卫拒绝**没有**可换的值 ——
+ *   用户要换的是**操作**（去发布一个新版本），不是某个字段；
+ * - 不是 500：服务端没坏，库里明明白白地说了原因（那句话在 `message` 里）。
+ *
+ * 实测（`wt_fresh_probe` / `wt_imp_jvm`，同一请求各打一次）：
+ *
+ * ```
+ * PUT  /runtime-crud/iot_rule_version/update {"id":…,"name":"zz_changed"}
+ *   JVM → 400 数据库拒绝该操作
+ *   TS  → 500 服务器内部错误        ← 本文要修的就是这一格
+ * DELETE /runtime-crud/iot_rule_version/delete?id=…
+ *   同一个分叉
+ * ```
+ *
+ * `P0001` 是 plpgsql `RAISE EXCEPTION` 的默认码；自定义 `USING ERRCODE` 会给别的码，
+ * 那种情形本仓没有（DDL 里两处守卫都用默认码），所以判据只认这两个码而不是
+ * 「所有 `P0` 开头」—— `P0` 类里还有 `P0002`（no_data_found，业务上可能是 404）
+ * 等，一并认成 400 会掩盖别的语义。
+ */
+export function isTriggerGuardCode(code: string): boolean {
+  return code === 'P0001' || code === 'SQLITE_CONSTRAINT_TRIGGER'
+}
+
+/**
+ * 会判成 `conflict`（409）的 sql.js / node-sqlite3 字符串码。
+ *
+ * 与 `vocabulary.ts` 的 `SQLITE_CONSTRAINT_CODES` 是**同一张表**，但这里刻意不 import：
+ * `vocabulary.ts` 要在浏览器里跑（零 import 的纯函数文件），而本文件带着领域错误类。
+ * 两边各写一份的代价由用例守（`tests/errors.test.ts` 那张表把两份对齐）。
+ *
+ * **不含 `SQLITE_CONSTRAINT_TRIGGER`**：见 {@link isTriggerGuardCode}。
+ */
+const STRING_CONSTRAINT_CODES = new Set([
+  'SQLITE_CONSTRAINT',
+  'SQLITE_CONSTRAINT_UNIQUE',
+  'SQLITE_CONSTRAINT_PRIMARYKEY',
+  'SQLITE_CONSTRAINT_NOTNULL',
+  'SQLITE_CONSTRAINT_FOREIGNKEY',
+  'SQLITE_CONSTRAINT_CHECK',
+])
+
+/**
  * 把「一次写操作为什么失败」判出来，**穿过 `transaction()` 的翻译层**。
  *
  * ## 为什么不能直接用 `./vocabulary.ts` 的 `classifyDbWriteFailure()`
@@ -158,13 +216,14 @@ export function isDbRejectionOf(error: unknown): boolean {
   // 22007 时间格式 / 22008 时间越界 / 22P02 非法文本表示）、
   // `42` syntax error or access rule violation（42P01 缺表 / 42703 缺列）。
   // **不含** `23`：那三档各有自己的处置（见 `classifyDbWriteFailureOf`）。
-  if (/^[0-9A-Z]{5}$/.test(code)) return code.startsWith('22') || code.startsWith('42')
+  if (/^[0-9A-Z]{5}$/.test(code)) return code.startsWith('22') || code.startsWith('42') || isTriggerGuardCode(code)
   const message = String(
     candidate.driverError?.message ?? candidate.cause?.message ?? candidate.message ?? '',
   )
   // sql.js / node-sqlite3：`SQLITE_ERROR` 只带文案。只认这两句 ——
   // `no such function` 之类是程序缺陷（写错了函数名），不能算成调用方的输入。
   return /no such table/i.test(message) || /no such column/i.test(message)
+    || code === 'SQLITE_CONSTRAINT_TRIGGER'
 }
 
 export function classifyDbWriteFailureOf(error: unknown): DbWriteFailure {
@@ -191,12 +250,23 @@ export function classifyDbWriteFailureOf(error: unknown): DbWriteFailure {
   ) {
     return 'conflict'
   }
-  // sql.js 没有可用的码（`SQLITE_CONSTRAINT_PRIMARYKEY` 这个串不在上面的词表里），
-  // 只能读文案 —— 实测两种方言的文案与 `vocabulary.ts` 那条判据同一份。
+  /**
+   * sql.js / node-sqlite3 的字符串码按**精确码表**认，不用 `/SQLITE_CONSTRAINT/` 前缀。
+   *
+   * 前缀判据会把 `SQLITE_CONSTRAINT_TRIGGER`（`RAISE(ABORT, …)` 的码）也算成冲突 ——
+   * 而那是「库里的守卫拒绝了这次操作」，语义上并不存在「换个值就能过」的解，
+   * 与 PostgreSQL 的 `P0001` 是同一件事（那边 JVM 回 400，见 {@link isTriggerGuardCode}）。
+   * 用前缀判，同一个守卫在 PG 上 500、在 sqlite 上 409 —— 而这个包的全部意义是
+   * 「同一份登记在两种方言上给出同一份结果」。
+   *
+   * 只给文案的驱动（第三方绑定）仍走 `constraint failed` 兜底，但**排掉**触发器那一句：
+   * SQLite 的触发器守卫文案里没有 `constraint failed`（它是 `RAISE` 的原文），
+   * 所以这条兜底天然不会误伤。
+   */
   const message = String(
     candidate.driverError?.message ?? candidate.cause?.message ?? candidate.message ?? '',
   )
-  if (/SQLITE_CONSTRAINT/i.test(String(candidate.code)) || /constraint failed/i.test(message)) {
+  if (STRING_CONSTRAINT_CODES.has(String(candidate.code)) || /constraint failed/i.test(message)) {
     return 'conflict'
   }
   return 'rejected'

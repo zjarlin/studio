@@ -7,6 +7,7 @@ import {
   DECIMAL_RESOURCE,
   EXAMPLE_RESOURCE,
   GENERATED_RESOURCE,
+  GUARDED_RESOURCE,
   REGISTRY_RESOURCE,
   UNBOUND_RESOURCE,
   openRuntimePostgres,
@@ -70,6 +71,7 @@ async function prepare(fixture: RuntimeDatabase): Promise<RuntimeCrud> {
     DECIMAL_RESOURCE,
     DATETIME_RESOURCE,
     GENERATED_RESOURCE,
+    GUARDED_RESOURCE,
   ] as const) {
     await registerResource(fixture, resource)
   }
@@ -261,6 +263,42 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
     signedIn(['POST:/decimal', 'GET:/decimal']),
     { id: 7, amount: '1.234568' },
   )).toEqual({ id: '7', amount: '1.234568' })
+
+  /**
+   * **库里的守卫拒绝了一次写**：两个方言必须给同一档、同一句。
+   *
+   * 这是本仓最容易被写错的一条判据，因为它在三种实现上给出三个答案：
+   *
+   * | 实现 | 拒绝方式 | 抛出的码 | 修前的答案 |
+   * | --- | --- | --- | --- |
+   * | PostgreSQL | `plpgsql RAISE EXCEPTION` | `P0001` | **500 服务器内部错误** |
+   * | SQLite | `RAISE(ABORT, …)` | `SQLITE_CONSTRAINT_TRIGGER` | **409 数据约束冲突** |
+   * | JVM（契约源） | 同一个 `SQLException` | `P0001` | 400 数据库拒绝该操作 |
+   *
+   * 三个答案说的是同一件事 —— `iot_rule_version` 发布之后不许再改。而作业里
+   * 「三个答案里没有一个是对的答案」这件事本身才是缺陷：同一份登记在两种方言上
+   * 给不同提示，前端就永远写不出一句准的话。
+   *
+   * 判据取 JVM 那一档（400）：不是 409（`conflict` 的意思是「换个值就能过」，
+   * 而这里没有可换的值 —— 用户要换的是**操作**：去发布一个新版本），
+   * 也不是 500（服务端没坏，库里把原因写得清清楚楚）。
+   */
+  const guarded = signedIn(['POST:/guarded', 'GET:/guarded', 'PUT:/guarded', 'DELETE:/guarded'])
+  await runtime.create('GuardedRecord', guarded, { id: 1, label: '发布后不许改' })
+  const guardOnUpdate = await runtime
+    .update('GuardedRecord', guarded, { id: 1, label: '改一下' })
+    .catch((error: unknown) => error)
+  expect(isPlatformError(guardOnUpdate) && guardOnUpdate.kind).toBe('validation')
+  expect((guardOnUpdate as Error).message).toBe('数据库拒绝该操作')
+  const guardOnDelete = await runtime
+    .delete('GuardedRecord', guarded, '1')
+    .catch((error: unknown) => error)
+  expect(isPlatformError(guardOnDelete) && guardOnDelete.kind).toBe('validation')
+  expect((guardOnDelete as Error).message).toBe('数据库拒绝该操作')
+  // 守卫拒绝之后那一行必须**原样还在**（SQLite 上 `RAISE(ABORT)` 会回滚这一条语句、
+  // 保留事务；PG 上异常会中止整个事务 —— 两条路径都不许把行改掉）。
+  expect(await runtime.page('GuardedRecord', signedIn(['GET:/guarded']), {}))
+    .toEqual({ list: [{ id: '1', label: '发布后不许改' }], total: '1' })
 }
 
 const pgSuite = pgUrl === undefined ? describe.skip : describe

@@ -50,6 +50,7 @@ export {
   classifyDatabaseError,
   classifyDbWriteFailureOf,
   isDbRejectionOf,
+  isTriggerGuardCode,
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
