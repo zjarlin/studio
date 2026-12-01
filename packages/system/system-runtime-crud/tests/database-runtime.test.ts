@@ -37,11 +37,22 @@ import {
 
 function signedIn(
   permissions: readonly string[],
-  options: { readonly tenantId?: number; readonly visitTenantId?: number } = {},
+  options: {
+    readonly tenantId?: number
+    readonly visitTenantId?: number
+    /**
+     * 角色。
+     *
+     * 只有一条用例需要它：钉住「空权限点连 `super_admin` 都不放行」
+     * （见 `空权限点是「不提供这个操作」`）。`roles` 参与 `allowed()` 的兜底，
+     * 少这一位就证明不了「那不是角色没配好」。
+     */
+    readonly roles?: readonly string[]
+  } = {},
 ): HttpContext {
   const tenantId = options.tenantId ?? 7
   return {
-    principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),
+    principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [...(options.roles ?? [])] }),
     visitTenantId: options.visitTenantId ?? tenantId,
   }
 }
@@ -98,7 +109,59 @@ describe('权限与租户边界', () => {
     await expectPlatformError(runtime.page('ExampleRecord', signedIn([]), {}), 'authorization')
   })
 
+  /**
+   * **空权限点 = 该操作永久不提供**，连 `*:*` 与 `super_admin` 都不放行。
+   *
+   * 这是 `allowed()` 的第一句（`permission.length === 0 → false`），本身是有意的：
+   * 「不提供这个操作」与「你没有这个权限」必须能分开 —— 前者连超管也不该越过去，
+   * 后者才是角色配置问题。
+   *
+   * ## 但它在生产登记上变成过一个真缺陷
+   *
+   * `V20261120_120000__runtime_resource_metadata_menu.sql` 给登记表**自身**的
+   * `delete` 留了空串（当时「元数据管理页不提供删除」是个有意的初版取舍）。后果是
+   * 零代码登记只能**建**、不能**拆**：实测 `wt_fresh_probe` 上登记了 107 条探针资源，
+   * 一条都撤不掉，唯一出路是 `psql` 直连删行。修法是
+   * `V20261209_100000__runtime_resource_delete_permission.sql` 把那个权限点补上。
+   *
+   * 所以这条用例守两件事，缺一不可：
+   *
+   * 1. 判据本身别被「顺手放宽」（比如为了让人撤得掉登记而让 `*:*` 越过空权限）——
+   *    那会让「不提供」这个语义消失；
+   * 2. 生产登记里**不许**再出现空权限点。第 2 条靠迁移里的断言，这里的
+   *    `REGISTRY_RESOURCE` 是那份迁移的同形副本，`delete` 必须有真实值。
+   */
+  test('空权限点是「不提供这个操作」：连 `*:*` 与 super_admin 都不放行', async () => {
+    // 造一份 `delete` 为空的登记 —— 与修前生产登记的形状逐字相同。
+    await db.query('DELETE FROM runtime_resource WHERE code = ?', ['NoDeleteRecord'])
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', [
+      'NoDeleteRecord',
+      JSON.stringify({
+        code: 'NoDeleteRecord',
+        table: 'serial_record',
+        id: 'id',
+        permissions: { read: '*:*', create: '*:*', update: '*:*', delete: '' },
+        option: {
+          title: '没有删除权限点',
+          column: [{ prop: 'id', type: 'input', storage: { column: 'id', type: 'long', create: false, update: false } }],
+        },
+      }),
+    ])
+    await db.query('INSERT INTO serial_record (id, label) VALUES (?, ?)', [1, 'x'])
+
+    // 通配符 + 超管角色都齐了 —— 仍然删不掉，因为这个操作「不提供」。
+    await expectPlatformError(
+      runtime.delete('NoDeleteRecord', signedIn(['*:*'], { roles: ['super_admin'] }), '1'),
+      'authorization',
+    )
+    expect(await rowCount(db, 'serial_record')).toBe(1)
+    // 反面对照：同一份登记读得到（`read` 有值），所以上面的 403 不是「整条资源不可用」。
+    const page = await runtime.page('NoDeleteRecord', signedIn(['*:*']), {}) as { readonly total: string }
+    expect(page.total).toBe('1')
+  })
+
   test('租户资源缺少访问租户时返回 403，即使主体带有租户', async () => {
+
     await expectPlatformError(
       runtime.page('ExampleRecord', {
         principal: principal({
