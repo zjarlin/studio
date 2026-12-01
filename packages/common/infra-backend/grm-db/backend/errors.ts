@@ -89,6 +89,84 @@ export type DbWriteFailure = 'conflict' | 'reference' | 'rejected'
  * `DatabaseConflictError` 是**本包**抛的，身份判定最准（不依赖上下游对文案的约定）。
  * 之后再看 `cause` 的 `code` —— 那是「别的路径把原生错误包了一层」的情形。
  */
+/**
+ * 一次写失败是不是**调用方的输入**被库拒绝 —— 与「冲突」并列的第三档。
+ *
+ * ## 为什么要单独一档（缺陷，真库实测）
+ *
+ * 类 `23` 是完整性约束（唯一 / 外键 / 非空 / CHECK），语义词是「这份数据和库里的
+ * 现状不兼容」。而 PostgreSQL 的 **`22` 类**（`data exception`）与 **`42` 类**里的
+ * 对象不存在，同样是**调用方的输入**不被接受，但它们不该说「数据已存在」。
+ *
+ * JVM 的分档（反编译 `JdbcRuntimeCrud.transaction`，`runtime-crud-jvm.jar`）：
+ *
+ * ```
+ * catch (SQLException) → SQLState.startsWith("23") ? 409 数据约束冲突
+ *                                                  : 400 数据库拒绝该操作
+ * catch (Exception)    → 500（英文栈）
+ * ```
+ *
+ * 而 TS 迁移时只收了 `23` 类，其余落回 `rejected` → **500**。实测
+ * （`wt_imp_jvm` / `wt_imp_ts`，同一批请求体各打一次，`iot_simulator` 与
+ * 一份指向 `no_such_table` 的登记）：
+ *
+ * | 输入 | JVM | TS（修前） |
+ * | --- | --- | --- |
+ * | `description` 3000 字符写进 `varchar(2000)`（`22001`） | 400 数据库拒绝该操作 | **500 服务器内部错误** |
+ * | `createTime: "not-a-time"`（`22007`） | 400 | **500** |
+ * | `createTime: "9999-99-99 99:99:99"`（`22008`） | 400 | **500** |
+ * | 登记的表在库里不存在（`42P01`） | 400 | **500** |
+ *
+ * 症状是「用户填错一个字，服务端说自己坏了」：前端只能弹「系统错误、请联系管理员」，
+ * 而真正该做的事（把那一列改短 / 改成一个合法时间）一个字都传不出去。
+ *
+ * ## 为什么 `22` 类不并进 `conflict`
+ *
+ * `conflict` 的词义是「换个值就能过」（唯一冲突改个 code 就行）。文本超长、
+ * 时间格式不对同样「改个值就能过」，但**前端给的提示不一样**：前者说
+ * 「这个编码已存在」，后者必须说「这一列的内容不被接受」。词表混了，
+ * 提示就只能是其中一种，另一种永远说不准。
+ *
+ * ## SQLite 侧为什么按文案判
+ *
+ * `sql.js` 没有 SQLSTATE：缺表 / 缺列都只抛 `SQLITE_ERROR` + `no such table: x`
+ * 文案（`grm-db/tests/connection/sqljs.test.ts` 已钉住这条断言）。不认文案的话
+ * 同一个「登记指向不存在的表」在 PG 上 400、在 SQLite 上 500 —— 那正是本仓
+ * 反复钉过的方言分叉。
+ *
+ * `22` 类在 SQLite 上**不会发生**（它不校验 `varchar` 长度、不解析时间文本，
+ * 一律按原样存），所以那条分支只有 PG 一侧，不构成分叉：
+ * 同样的输入在 SQLite 上**成功**，在 PG 上 400，两边都没有「500」。
+ *
+ * ## 为什么 `42703`（缺列）也归这里
+ *
+ * 它同样是「登记写错的列名」。JVM 在 `Resource` 构造期就先炸成 500（Jackson 的
+ * `MissingNode`），所以那一格上 JVM 与 TS 的分档**不同**（JVM 500 / TS 400）——
+ * 但 JVM 那一句 500 是它自己的解析缺陷（给用户看的是英文栈），不是契约。
+ * 本仓选择「说清楚这是输入问题」。
+ */
+export function isDbRejectionOf(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as {
+    code?: unknown
+    message?: unknown
+    cause?: { code?: unknown; message?: unknown }
+    driverError?: { code?: unknown; message?: unknown }
+  }
+  const code = String(candidate.driverError?.code ?? candidate.code ?? candidate.cause?.code ?? '')
+  // PostgreSQL：`22` data exception（22001 文本过长 / 22003 数值越界 /
+  // 22007 时间格式 / 22008 时间越界 / 22P02 非法文本表示）、
+  // `42` syntax error or access rule violation（42P01 缺表 / 42703 缺列）。
+  // **不含** `23`：那三档各有自己的处置（见 `classifyDbWriteFailureOf`）。
+  if (/^[0-9A-Z]{5}$/.test(code)) return code.startsWith('22') || code.startsWith('42')
+  const message = String(
+    candidate.driverError?.message ?? candidate.cause?.message ?? candidate.message ?? '',
+  )
+  // sql.js / node-sqlite3：`SQLITE_ERROR` 只带文案。只认这两句 ——
+  // `no such function` 之类是程序缺陷（写错了函数名），不能算成调用方的输入。
+  return /no such table/i.test(message) || /no such column/i.test(message)
+}
+
 export function classifyDbWriteFailureOf(error: unknown): DbWriteFailure {
   if (error instanceof DatabaseConflictError) return 'conflict'
   if (error instanceof DatabaseReferenceError) return 'reference'

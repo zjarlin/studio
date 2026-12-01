@@ -57,6 +57,12 @@
   每次新建都 `500`（`22003 out of range`）。`grm-db` 侧新增位宽请走
   `integerWidthOf()`，**不要**给 `DbFieldType` 加 `int32` 这类词 —— 写入侧
   只有「64 位整数」一条校验路径。
+- 写失败的**三档**别合并：`conflict`（23505/23502/23514，回 409「数据约束冲突」）、
+  `reference`（23503，也回 409）、以及**库拒绝这次输入**（`isDbRejectionOf()`：PG 的
+  `22` 类文本超长/时间格式/数值越界、`42` 类缺表缺列；sql.js 按 `no such table` /
+  `no such column` 文案）→ 400「数据库拒绝该操作」（JVM 同形）。剩下的才是 500。
+  三档分别对应「改个值能过但提示不同」的三种情形，合并任何两档都会让提示说错话 ——
+  实测见 `grm-db` 的 `isDbRejectionOf()` 里那张 JVM/TS 对照表。
 - 读回值必须与写入值同口径规范化：`long` 走 `longText()`（`canonicalLong()` + 按类型分层的校验错误），
   `decimal` 走 `decimalText()`。驱动原文（PG 字符串、sql.js `CAST(... AS TEXT)`）可能带前导零或已舍入，
   直接透传会让同一字段的读写表示法不一致。

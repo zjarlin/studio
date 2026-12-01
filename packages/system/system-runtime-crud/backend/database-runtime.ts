@@ -76,6 +76,7 @@ import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-
 import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
 import {
   classifyDbWriteFailureOf,
+  isDbRejectionOf,
   tableNamesOf,
   tableSchemaOf,
   type Db,
@@ -1995,6 +1996,21 @@ function databaseError(error: unknown): unknown {
   const failure = classifyDbWriteFailureOf(error)
   if (failure === 'conflict' || failure === 'reference') {
     return platformError('conflict', '数据约束冲突')
+  }
+  /**
+   * 第三档：库**拒绝了这次输入**（不是冲突，也不是服务端坏了）。
+   *
+   * JVM 的分档只有两句（反编译 `JdbcRuntimeCrud.transaction`）：`SQLState` 以 `23`
+   * 开头 → 409「数据约束冲突」，**其余 `SQLException`** → 400「数据库拒绝该操作」，
+   * 非 SQL 异常 → 500。TS 迁移时只收了 `23` 那一支，于是文本超长（`22001`）、
+   * 时间格式不对（`22007`）、登记指向不存在的表（`42P01`）全落成 500 ——
+   * 实测两端各打一次，见 `grm-db` 的 `isDbRejectionOf()` 里那张表。
+   *
+   * 文案逐字沿用 JVM 的「数据库拒绝该操作」：它会出现在提示条里，运维与用户
+   * 拿它当「是哪一类错」的判据，跨实现对得上才有用。
+   */
+  if (isDbRejectionOf(error)) {
+    return platformError('validation', '数据库拒绝该操作')
   }
   return error instanceof Error ? error : new Error('数据库操作失败', { cause: error })
 }

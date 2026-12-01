@@ -640,21 +640,57 @@ describe('写入', () => {
     )
   })
 
-  test('未知数据库异常保持为内部错误，不能误报为 400', async () => {
-    // 把表删掉，让写操作撞上「表不存在」。
-    await db.query('DROP TABLE example_record')
+  /**
+   * 第三档：库**拒绝了这次输入** ⇒ 400「数据库拒绝该操作」（JVM 同形）。
+   *
+   * JVM 的分档只有两句（反编译 `JdbcRuntimeCrud.transaction`）：`SQLState` 以 `23`
+   * 开头 → 409「数据约束冲突」，**其余 `SQLException`** → 400「数据库拒绝该操作」，
+   * 非 SQL 异常 → 500。TS 迁移时只收了 `23` 那一支，于是下面三条全落成 500。
+   *
+   * 真库实测（`wt_imp_jvm` / `wt_imp_ts`，同一批请求体各打一次，`iot_simulator`）：
+   *
+   * ```
+   * description 3000 字符（varchar(2000)，22001）  JVM 400 数据库拒绝该操作 / TS 500 服务器内部错误
+   * createTime: "not-a-time"（22007）               JVM 400 / TS 500
+   * 登记指向 no_such_table（42P01）                  JVM 400 / TS 500
+   * ```
+   *
+   * 为什么 `42P01` 也算：它同样是「登记写错了表名」，说的是调用方的事。
+   * 而 `42703`（缺列）在 JVM 上是 500 —— 那是它在 `Resource` 构造期就炸（Jackson 的
+   * `MissingNode`），属于 JVM 自己的解析缺陷，不是契约；TS 这里统一说成 400。
+   *
+   * 文案逐字沿用 JVM：它会出现在提示条里，被运维当作「是哪一类错」的判据。
+   */
+  test('库拒绝这次输入 ⇒ 400 数据库拒绝该操作（JVM 同形，不是 500）', async () => {
+    // 42P01：登记指向不存在的表。sql.js 的文案是 `no such table`，PG 是 `42P01`。
+    await db.query(
+      'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+      ['MissingTable', JSON.stringify({
+        code: 'MissingTable',
+        table: 'no_such_table',
+        id: 'id',
+        permissions: {
+          read: 'GET:/missing', create: 'POST:/missing', update: '', delete: '',
+        },
+        option: {
+          title: '缺表',
+          column: [
+            { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', nullable: false, create: true, update: false } },
+          ],
+        },
+      })],
+    )
     let rejected: unknown
     try {
-      await runtime.create(
-        'ExampleRecord',
-        signedIn(['POST:/example-record']),
-        { name: 'x', amount: '1', serial: '1' },
-      )
+      await new RuntimeCrud(db.db).create('MissingTable', signedIn(['POST:/missing']), { id: 'x' })
     } catch (error) {
       rejected = error
     }
-    expect(rejected instanceof Error).toBe(true)
-    expect(isPlatformError(rejected)).toBe(false)
+    // 断言**文案**而不只是 kind：这一句是 JVM 的原文，前端/运维拿它当
+    // 「是哪一类错」的判据。只断 `validation` 的话，改成「参数不合法」也能过。
+    expect(isPlatformError(rejected)).toBe(true)
+    expect((rejected as { kind: string }).kind).toBe('validation')
+    expect((rejected as Error).message).toBe('数据库拒绝该操作')
   })
 })
 

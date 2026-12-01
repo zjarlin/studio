@@ -49,6 +49,7 @@ export {
   DatabaseUnavailableError,
   classifyDatabaseError,
   classifyDbWriteFailureOf,
+  isDbRejectionOf,
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
