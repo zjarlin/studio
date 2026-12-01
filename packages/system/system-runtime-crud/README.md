@@ -29,6 +29,11 @@
 | 库生成列登记 `storage.generate: true` | 登记 200 → 第一次 `create` 500（PG 的 `428C9`） | 登记 **400** 并说出改法 |
 | 复合主键 / 无主键表 | 挑一列当主键 → 静默写错行 | `registrable: false` + `reason`，草案里一条 `error` |
 | `tenant_id` 当普通字段 | `page` 返回**全部租户**的行 | 自动识别成租户列（不进字段、不进响应、按访问租户限定） |
+| 主键**就是** `tenant_id`（`iot_scada_state`） | 报「主键必须登记成字段」—— 而照做会 400 | `tenant-column-is-key`：这张表表达不了运行期资源模型 |
+| 主键是 `bigint` 且库不发号（`iot_interaction_instance`） | 草案给 `create: true` → 第一次新建 409 | `create: false` + `generate: true`（宿主发号器补） |
+
+`registrable` 与草案的 `error` 是**同一份判据**（`registrationProblemsOf()`）：清单说「能」，
+草案就一定提交得过去；`reason` 就是那条 error 的原文。
 
 ```
 GET /runtime-crud/tables
