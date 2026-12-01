@@ -89,6 +89,7 @@ export interface RegistrationProblem {
    * | `column-duplicate` | 两个字段指向同一列 | 登记人 |
    * | `column-unregistrable` | 列的类型不在登记词表里（`bytea` / 数组 / 枚举） | 登记人（该列必须排除） |
    * | `generate-on-identity` | 库生成列登记成 `generate: true` | 登记人（**必然 500**） |
+   * | `generate-on-narrow-integer` | 32 / 16 位整数主键登记成 `generate: true` | 登记人（**必然 500**：雪花号装不下） |
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
@@ -106,7 +107,31 @@ export interface RegistrationProblem {
 
 /** 草案 + 这份登记当前有什么问题。 */
 export interface RegistrationDraft {
-  /** 可以直接 `POST /runtime-crud/runtime_resource/create` 的 body（`code` + `definition`）。 */
+  /**
+   * 资源编码（**等于** `definition.code`）。
+   *
+   * ## 这不是一份「可以直接 POST 的 body」
+   *
+   * 曾经这句是「可以直接 `POST /runtime-crud/runtime_resource/create` 的 body
+   * （`code` + `definition`）」，而它漏了 `definition` 那一列是 **`text`**：
+   * 登记表存的是 JSON **原文**，不是 JSON 值。实测 `wt_fresh_probe`：
+   *
+   * ```
+   * POST /runtime-crud/runtime_resource/create {"code":…,"definition":{…}}
+   *   → 400 definition 必须是字符串
+   * POST /runtime-crud/runtime_resource/create {"code":…,"definition":"{…}"}
+   *   → 200
+   * ```
+   *
+   * 也就是说草案的两个字段**形状不同**（一个是字符串、一个是对象），调用方必须
+   * 自己 `JSON.stringify(definition)`。前端 `HttpRuntimeRegistrationService.register()`
+   * 一直就是这么做的（它有那句注释：「`definition` 列是 `text`」），错的只是这份
+   * 类型注释——它让人以为可以原样丢过去。
+   *
+   * 没有改成「草案直接给 string」：`definition` 还要给前端向导渲染表单、给
+   * `problems` 的计算当输入，一路都是对象。把编码这一步留在调用方，比让这个类型
+   * 一会儿是对象一会儿是字符串清楚。
+   */
   readonly code: string
   readonly definition: Record<string, unknown>
   /** 内省到的表结构（前端「表里有、草案里没有」的列清单也靠它）。 */
@@ -425,6 +450,32 @@ export function registrationProblemsOf(
       })
     }
     const generate = storage.generate === true
+    /**
+     * `generate: true` 但主键**装不下**宿主发号器的值（32 位整数）。
+     *
+     * 这一条与 `generate-on-identity` 同一档（必然 500），但成因完全不同：那条是
+     * 「库也要发号」，这条是「库不发号、但发出来的号装不下」。实测 `system_area`
+     * （`integer` 主键，`0..3661` 的行政区划码）：
+     *
+     * ```
+     * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+     *   → ERROR 22003 value "915667121340416" is out of range for type integer
+     *   → 500 服务器内部错误
+     * ```
+     *
+     * 只在 `generate: true` 时报：手写登记若把 32 位主键写成 `create: true`
+     * （客户端给值），那是**对的**形状，不该报。
+     */
+    if (generate && actual.integerWidth !== undefined && actual.integerWidth < 64) {
+      problems.push({
+        code: 'generate-on-narrow-integer',
+        severity: 'error',
+        column,
+        message: `列 ${column} 是 ${actual.integerWidth} 位整数，装不下宿主发号器的 64 位编号；`
+          + '登记成 storage.generate 会让每次新建都 500（22003 out of range）。'
+          + '改成 storage.create: true 由客户端给值（这张表的主键是业务数据），或把它改成库侧 sequence',
+      })
+    }
     if (generate && actual.generatedAlways) {
       // **必然 500**：PG 的 `GENERATED ALWAYS AS IDENTITY` 连显式提交值都不许
       // （实测 `428C9 cannot insert a non-DEFAULT value into column`），而那是
@@ -742,9 +793,33 @@ function mustSubmitOnCreate(column: TableColumn): boolean {
  * ——只判那三位的话它会被误标成 `generate: true`，于是草案与既有登记的形状又不一致
  * （既有 `example_record` 是 `create: false`、**没有** `generate`）。
  * 判据必须先问「这一列的类型需不需要发号器」，再问「库发不发号」。
+ *
+ * ## 第三道：**位宽必须是 64 位**（缺陷，实测 `wt_fresh_probe`）
+ *
+ * 宿主发号器给的是 19 位雪花号，而 `integer` 主键只能装 32 位：
+ *
+ * ```
+ * system_area.id 是 integer（32 位）、主键、库不生成、无默认值
+ * 草案按前两道判成 generate: true ⇒ 登记 200
+ * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+ *   → ERROR 22003 value "915667121340416" is out of range for type integer
+ *   → 500 服务器内部错误
+ * ```
+ *
+ * 也就是说前两道对这张表给出的是「能新建、主键服务端补」，而每一次新建都必然 500。
+ * 这不是发号器的问题（它按契约给 64 位号），是**登记把一个装不下的值声明成了自己补**。
+ *
+ * 32 位主键的正确形状是「客户端自己给」——与 `text PRIMARY KEY` 同一档
+ * （`create: true`、不带 `generate`）。草案因此不再声称自己能新建这张表：
+ * 表单上出现一个编号输入框，填什么由登记人决定（`system_area` 是 `0..3661` 的
+ * 行政区划码，那是业务数据，不是可以猜的东西）。
+ *
+ * 位宽从 `TableColumn.integerWidth` 读（`grm-db` 的内省给出）；`undefined`
+ * （SQLite 的 `INTEGER` 是 64 位、非整数列）按「装得下」处理。
  */
 function generatedByHost(column: TableColumn, storage: DbFieldType): boolean {
   if (storage !== 'long') return false
+  if (column.integerWidth !== undefined && column.integerWidth < 64) return false
   return column.primary && !column.generated && column.default === null
 }
 

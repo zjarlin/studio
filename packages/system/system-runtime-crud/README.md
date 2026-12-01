@@ -45,6 +45,32 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 
 草案**故意**不写 `menu` 与 `option.column[].search`：那两样是业务决定。
 
+草案的 `code` 与 `definition` **形状不同**：`definition` 是对象，而
+`runtime_resource.definition` 那一列是 `text`。要提交给
+`POST /runtime-crud/runtime_resource/create` 必须自己
+`JSON.stringify(definition)` —— 放在
+`{ code, definition: JSON.stringify(definition) }` 里原样传递会回 400
+`definition 必须是字符串`。前端 `HttpRuntimeRegistrationService.register()`
+就是这么做的。
+
+## 主键位宽：64 位才由宿主发号
+
+`storage.generate: true` 的语义是「客户端提交不了、库也不发号，请宿主发号器补」，
+而宿主发号器给的是 **19 位雪花号**。`grm-db` 的 `storageTypeOf()` 把
+`smallint` / `integer` / `bigint` 都归成 `long`（写入侧只有「64 位整数」一条校验），
+所以位宽必须单独判：
+
+| 主键列 | 草案 | 真实写入 |
+| --- | --- | --- |
+| `bigint`、库不发号、无默认值 | `create: false` + `generate: true` | 宿主补号 → 200 |
+| `integer` / `smallint`、库不发号、无默认值 | `create: true`（客户端给值）+ `rules.required` | 客户端不提交 → 409；宿主补号 → **500**（`22003 out of range`） |
+
+实测（`wt_fresh_probe`）：`system_area.id` 是 `integer`、主键、库不发号、无默认值。
+改造前草案把它判成宿主发号，于是 `POST /runtime-crud/system_area/create {"type":1,"name":"x"}`
+每次都 500 —— 而草案的 `problems` 里一条都没有。手写登记若仍是那个形状，
+`registrationProblemsOf()` 现在报 `generate-on-narrow-integer`（error）。
+`system_area` / `flyway_schema_history.installed_rank` 是这张库里的全部两张。
+
 `permissions` 给的是四条**占位** `<code>:read` / `<code>:create` / `<code>:update` /
 `<code>:delete`，不是空串 —— 空串在 `allowed()` 里恒假（在 `*:*` 与 `super_admin` 之前
 就返回），于是「照草案登记」会得到一张**谁也访问不了**的表：登记 200、`/resources` 里

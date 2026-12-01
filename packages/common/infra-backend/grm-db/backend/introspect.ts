@@ -83,6 +83,35 @@ export interface TableColumn {
    * `storage.generate: true` 等于必然 500」在登记入口就能报出来。
    */
   readonly generatedAlways: boolean
+  /**
+   * 整数列的**位宽**（`16` / `32` / `64`）；非整数列是 `undefined`。
+   *
+   * ## 为什么 `storage.type: 'long'` 还不够
+   *
+   * `storageTypeOf()` 把 `bigint` / `integer` / `smallint` 一律归成 `long`
+   * （写入侧只有「64 位整数」一个词），这对**读**没有影响：三种位宽都序列化成
+   * 十进制字符串。但对**发号**有影响 ——
+   *
+   * 实测（`wt_fresh_probe`，PG 15.19，`system_area`）：
+   *
+   * ```
+   * system_area.id 是 integer（32 位），主键、库不生成、无默认值
+   * 草案按「long 主键 + 库不发号」判成宿主发号（storage.generate: true）
+   * 宿主发号器给的是 19 位雪花号 915667121340416
+   * → ERROR 22003 value "915667121340416" is out of range for type integer
+   * → 500 服务器内部错误
+   * ```
+   *
+   * 登记草案说这张表「能新建」，而每一次新建都必然 500。所以发号的判据必须
+   * 带上位宽：**只有 64 位整数主键才可能由宿主发号器补值**。
+   *
+   * 32 位主键（`system_area` / `flyway_schema_history.installed_rank`）得由
+   * 客户端自己给，或者改成库侧 sequence —— 那是登记人的决定，草案只负责说出来。
+   *
+   * SQLite 侧恒 `undefined`：`INTEGER` 是 64 位（rowid 甚至是 64 位有符号整数），
+   * `normalizeSqliteType()` 也把它归成 `bigint`，没有 32 位这一档。
+   */
+  readonly integerWidth?: 16 | 32 | 64
 }
 
 /** 一张表的库侧事实。 */
@@ -260,16 +289,47 @@ async function postgresColumnsOf(
     // `nextval(...)` 是 PG 的串行（`serial` / `bigserial`）与手工 sequence 的形态：
     // 语义与 identity 相同（库侧生成），登记侧的处置也相同。
     const sequence = columnDefault !== null && /^nextval\(/i.test(columnDefault.trim())
+    const dataType = String(row.data_type)
+    const integerWidth = integerWidthOf(dataType)
     return {
       name: String(row.column_name),
-      dataType: String(row.data_type),
+      dataType,
       nullable: String(row.is_nullable).toUpperCase() === 'YES',
       default: columnDefault,
       primary: row.is_primary === true || String(row.is_primary).toLowerCase() === 'true',
       generated: identity || sequence,
       generatedAlways: identity && generation === 'ALWAYS',
+      ...(integerWidth === undefined ? {} : { integerWidth }),
     }
   })
+}
+
+/**
+ * `data_type` → 整数位宽。非整数列 `undefined`。
+ *
+ * 判据放在这里（而不是让 `storageTypeOf()` 多返回几位）的理由：`storageTypeOf()`
+ * 的返回值是**登记词表**（`DbFieldType`），加一个 `int32` 会让登记里出现第二个
+ * 整数词，而写入侧只有「64 位整数」一条校验路径。位宽是**库侧事实**，与
+ * `generatedAlways` 同一档 —— 只服务诊断与发号判据。
+ *
+ * PostgreSQL 的原文与 `udt_name` 两种写法都认（内省走 `data_type`，
+ * SQLite 归一化后用的是 `bigint` / `integer`）。
+ */
+export function integerWidthOf(dataType: string): 16 | 32 | 64 | undefined {
+  switch (dataType.trim().toLowerCase()) {
+    case 'smallint':
+    case 'int2':
+      return 16
+    case 'integer':
+    case 'int':
+    case 'int4':
+      return 32
+    case 'bigint':
+    case 'int8':
+      return 64
+    default:
+      return undefined
+  }
 }
 
 /**

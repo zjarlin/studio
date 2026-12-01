@@ -248,6 +248,38 @@ describe('表结构内省（PostgreSQL）', () => {
     expect(id?.default).toMatch(/^nextval\(/)
   })
 
+  /**
+   * 整数**位宽**：`storageTypeOf()` 把三种位宽都归成 `long`（写入侧只有「64 位
+   * 整数」一条校验路径），但发号判据必须知道装不装得下 19 位雪花号。
+   *
+   * 实测（`wt_fresh_probe`，`system_area`）：`integer` 主键 + 库不发号 + 无默认值，
+   * 运行期 CRUD 于是判成「宿主发号」，而发号器给的是 64 位号 ——
+   * `ERROR 22003 value "915667121340416" is out of range for type integer` → 500。
+   *
+   * 非整数列必须留 `undefined`：给所有列都填一个位宽会让「装不装得下」变成
+   * 「所有列都装不下」。
+   */
+  test('整数列带位宽（16 / 32 / 64），非整数列不带', async () => {
+    await probe.db.connection().query(`
+      drop table if exists introspect_widths;
+      create table introspect_widths (
+        tiny smallint,
+        medium integer,
+        wide bigint,
+        label text
+      )
+    `)
+    const columns = await tableColumnsOf(probe.db.connection(), 'introspect_widths')
+    const widthOf = (name: string) => columns.find((column) => column.name === name)?.integerWidth
+    expect(widthOf('tiny')).toBe(16)
+    expect(widthOf('medium')).toBe(32)
+    expect(widthOf('wide')).toBe(64)
+    expect(widthOf('label')).toBeUndefined()
+    // 三种位宽在登记词表里是同一个词 —— 这一条不许变，否则写入侧的校验要分三份。
+    expect(new Set(columns.filter((column) => column.name !== 'label').map((column) => storageTypeOf(column.dataType))))
+      .toEqual(new Set(['long']))
+  })
+
   test('复合主键 ⇒ primaryKey 留空', async () => {
     const schema = await tableSchemaOf(probe.db.connection(), 'introspect_composite')
     expect(schema.columns.filter((column) => column.primary).map((column) => column.name)).toEqual(['left_key', 'right_key'])

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
-import { registrationDraftOf, registrationProblemsOf } from '../backend/registration.ts'
+import { registrationDraftOf, registrationProblemsOf, type RegistrationDraft } from '../backend/registration.ts'
 import {
   EXAMPLE_RESOURCE,
   REGISTRY_RESOURCE,
@@ -35,6 +35,37 @@ function signedIn(permissions: readonly string[]): HttpContext {
 }
 
 const ADMIN = signedIn(['*:*'])
+
+/**
+ * 32 位整数主键表的夹具（`system_area` 的形状：`integer` 主键、库不发号、无默认值）。
+ *
+ * 抽成常量而不是每条用例各写一遍：这三条用例守的是**同一张表**在三处判据上的
+ * 同一个事实（「雪花号装不下」），夹具写岔一条就变成在守三件不同的事。
+ * 位宽字面量必须 `as const`：放宽成 `number` 会通不过 `TableColumn.integerWidth`
+ * 的 `16 | 32 | 64`，而那正是这一位要表达的约束。
+ */
+const NARROW_KEY_COLUMN = {
+  name: 'id', dataType: 'integer', nullable: false, default: null,
+  primary: true, generated: false, generatedAlways: false, integerWidth: 32,
+} as const
+const WIDE_KEY_COLUMN = { ...NARROW_KEY_COLUMN, dataType: 'bigint', integerWidth: 64 } as const
+const NAME_COLUMN = {
+  name: 'name', dataType: 'text', nullable: true, default: null,
+  primary: false, generated: false, generatedAlways: false,
+} as const
+const NARROW_KEY_SCHEMA = {
+  table: 'narrow_key',
+  columns: [NARROW_KEY_COLUMN, NAME_COLUMN],
+  primaryKey: 'id',
+  generatedKey: false,
+} as const
+
+/** 草案的第一列（这三条用例里它恒是主键那一列）。 */
+function firstColumnOf(draft: RegistrationDraft): { storage: Record<string, unknown>; rules?: unknown } {
+  const option = draft.definition.option as { column?: unknown }
+  const columns = Array.isArray(option.column) ? option.column : []
+  return columns[0] as { storage: Record<string, unknown>; rules?: unknown }
+}
 
 /** 登记表自己是唯一有 `update` 权限的资源（草案端点要求它）。 */
 const REGISTRY_UPDATE = signedIn(['*:*'])
@@ -510,6 +541,66 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(registrationProblemsOf(definition, schema)).toContainEqual(
       expect.objectContaining({ code: 'generate-on-identity', severity: 'error', column: 'id' }),
     )
+  })
+
+  /**
+   * 32 位整数主键：**草案不能再声称「主键由服务端补」**。
+   *
+   * 实测（`wt_fresh_probe`，PG 15.19，`system_area`）：`id integer` 主键、库不发号、
+   * 无默认值 —— 前两道判据（`long` + 库不发号）成立，于是草案给 `generate: true`，
+   * 而宿主发号器给的是 19 位雪花号：
+   *
+   * ```
+   * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+   *   → ERROR 22003 value "915667121340416" is out of range for type integer
+   *   → 500 服务器内部错误
+   * ```
+   *
+   * 每一次新建都必然 500，而草案的 `problems` 里一条都没有。
+   */
+  test('32 位整数主键 ⇒ 草案给 `create: true` 且**不带** generate（雪花号装不下）', () => {
+    const draft = registrationDraftOf(NARROW_KEY_SCHEMA)
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', nullable: false, create: true, update: false })
+    expect(id.storage.generate).toBeUndefined()
+    // 客户端现在**必须**提交它（`create: true` + NOT NULL + 无默认值 + 非库生成）——
+    // 表单上那个编号框是这张表唯一能新建的方式，所以它要带 `required`。
+    expect(id.rules).toEqual([{ required: true, message: 'id 不能为空' }])
+  })
+
+  test('64 位整数主键 ⇒ 仍然 `generate: true`（雪花号装得下，改造不能误伤）', () => {
+    const draft = registrationDraftOf({ ...NARROW_KEY_SCHEMA, table: 'wide_key', columns: [WIDE_KEY_COLUMN, NAME_COLUMN] })
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', create: false, update: false, generate: true })
+    // 主键由服务端补 ⇒ 不该挂 `required`（那会把唯一正确的用法标成错误）。
+    expect(id.rules).toBeUndefined()
+  })
+
+  test('手写登记把 32 位主键写成 `generate: true` ⇒ `generate-on-narrow-integer`（必然 500）', () => {
+    const schema = NARROW_KEY_SCHEMA
+    const definition = {
+      code: 'narrow_key',
+      table: 'narrow_key',
+      id: 'id',
+      permissions: { create: 'narrow_key:create' },
+      option: {
+        title: 'narrow_key',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, schema)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-narrow-integer', severity: 'error', column: 'id' }),
+    )
+    // 客户端给值的那份形状（`create: true`）是**对的**，不许报。
+    const clientSupplied = structuredClone(definition)
+    const idColumn = (clientSupplied.option.column[0] as { storage: Record<string, unknown> }).storage
+    idColumn.create = true
+    delete idColumn.generate
+    expect(registrationProblemsOf(clientSupplied, schema).some((problem) => problem.code === 'generate-on-narrow-integer'))
+      .toBe(false)
   })
 
   test('复合主键表 ⇒ `key-composite`，登记 400', async () => {

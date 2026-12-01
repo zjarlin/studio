@@ -50,6 +50,13 @@
 
 新增或更新成功后，仅同时具备读取权限时返回完整行；否则只返回资源主键，不能让写权限隐式扩大为读权限。
 - decimal 与 long 优先接收字符串；已经失真的 number 无法恢复精度。sql.js 的 decimal 数值存储精度需单独验收。
+- `storage.generate: true` **只对 64 位整数主键**成立：宿主发号器给 19 位雪花号，而
+  `storageTypeOf()` 把 `smallint` / `integer` / `bigint` 都归成 `long`。判据在
+  `registration.ts` 的 `generatedByHost()`（读 `TableColumn.integerWidth`），
+  改它之前先看那条注释里的实测：`system_area.id` 是 `integer`，按宿主发号走
+  每次新建都 `500`（`22003 out of range`）。`grm-db` 侧新增位宽请走
+  `integerWidthOf()`，**不要**给 `DbFieldType` 加 `int32` 这类词 —— 写入侧
+  只有「64 位整数」一条校验路径。
 - 读回值必须与写入值同口径规范化：`long` 走 `longText()`（`canonicalLong()` + 按类型分层的校验错误），
   `decimal` 走 `decimalText()`。驱动原文（PG 字符串、sql.js `CAST(... AS TEXT)`）可能带前导零或已舍入，
   直接透传会让同一字段的读写表示法不一致。

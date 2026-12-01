@@ -132,6 +132,7 @@ export type {
 export { readSqliteDatabaseBytes, sqljsDriver } from './driver/sqljs.ts'
 export { textOf, textColumnOf } from './text.ts'
 export {
+  integerWidthOf,
   isRegistrableColumn,
   normalizeSqliteType,
   storageTypeOf,
