@@ -65,6 +65,8 @@ export interface RegistrationProblem {
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
+   * | `tenant-column-is-key` | 表的主键**就是**租户列（`iot_scada_state`） | **不是登记人的问题**：这张表表达不了运行期资源 |
+   * | `key-absent-from-draft` | 草案里没有主键字段（复合主键 / 无主键 / 租户列是主键） | 说明用，与上面那条同时出现 |
    */
   readonly code: string
   /** 严重度：`error` 会坏，`warning` 只是不合口味，`info` 是提示。 */
@@ -405,12 +407,36 @@ export function registrationProblemsOf(
         message: `没有声明 id（主键字段），表的实际主键是 ${schema.primaryKey}`,
       })
     } else if (!byColumn.has(schema.primaryKey)) {
-      problems.push({
-        code: 'key-missing',
-        severity: 'error',
-        column: schema.primaryKey,
-        message: `表的主键列 ${schema.primaryKey} 不在 option.column 里；主键必须登记成字段`,
-      })
+      /**
+       * 主键不在字段里，有两种**完全不同**的成因，绝不能给同一句话。
+       *
+       * 实测（`wt_fresh_probe` 151 张表全量扫一遍）：`iot_scada_state` 的主键**就是**
+       * `tenant_id`（`PRIMARY KEY (tenant_id)`，一个租户一行）。草案的租户列自动识别
+       * 把它从字段里摘掉，于是这里报「主键必须登记成字段」—— 而登记人照着做不了：
+       * `parseResource()` 对「租户列同时是字段」直接 400（`租户列不能登记为用户字段`）。
+       *
+       * 也就是说那张表**表达不了**运行期资源模型：模型里租户维度是「每行属于哪个租户」，
+       * 而这张表的租户维度是「这条配置属于哪个租户」—— 一行就是一个租户，
+       * 主键与租户列是同一列。运行期 CRUD 表达不了它，正确的话是「换个模型」，
+       * 不是「补一个字段」。所以这里报 `tenant-column-is-key`（error）并说清原因，
+       * 不再报那条无法执行的 `key-missing`。
+       */
+      if (schema.primaryKey === tenantColumn) {
+        problems.push({
+          code: 'tenant-column-is-key',
+          severity: 'error',
+          column: schema.primaryKey,
+          message: `表 ${schema.table} 的主键就是租户列 ${schema.primaryKey}（一行一个租户）：`
+            + '运行期 CRUD 把租户列当隐式隔离维度、不能当主键，这张表必须另写代码接入',
+        })
+      } else {
+        problems.push({
+          code: 'key-missing',
+          severity: 'error',
+          column: schema.primaryKey,
+          message: `表的主键列 ${schema.primaryKey} 不在 option.column 里；主键必须登记成字段`,
+        })
+      }
     }
   }
   if (id !== undefined) {

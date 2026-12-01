@@ -469,18 +469,30 @@ export class RuntimeCrud implements RuntimeCrudApi {
     const tables = []
     for (const name of names) {
       const schema = await tableSchemaOf(connection, name)
-      const writable = schema.primaryKey !== undefined
+      /**
+       * 判据**只有一处**：{@link registrationProblemsOf} 的 `error`。
+       *
+       * 之前这里是独立的一句 `schema.primaryKey !== undefined` —— 于是「能不能登记」
+       * 有了第二份判据，而它与草案端点的那份立刻分叉了。实测（`wt_fresh_probe`
+       * 151 张表全量扫）：`iot_scada_state` 被这条判成 `registrable: true`
+       * （它有单列主键 `tenant_id`），而它的草案带一条 `error`（主键就是租户列），
+       * 提交必然 400。用户按清单点进去，拿到的是一份**建得出来、提交必然失败**的草案。
+       *
+       * 清单回答的是「能不能」，那就必须用「提交得过不过」那同一份判据。合成一份空草案
+       * 只是为了让判据跑起来：`registrationProblemsOf()` 里与「草案长什么样」有关的只有
+       * `column-missing` / `column-duplicate` / `column-unregistrable` 一类，而这里给的
+       * 是**全部列**，所以不会凭空造出那几条。
+       */
+      const probeDraft = registrationDraftOf(schema)
+      const blocker = probeDraft.problems.find((problem) => problem.severity === 'error')
+      const writable = blocker === undefined
       tables.push({
         table: name,
         // 已登记的表不重复推荐；但**还**列出来（用户要能看到「这张表已经有资源了」）。
         code: registered.get(name),
         registered: registered.has(name),
         registrable: writable,
-        ...(writable ? {} : {
-          reason: schema.columns.some((column) => column.primary)
-            ? '复合主键，运行期 CRUD 只支持单列主键'
-            : '没有主键，运行期 CRUD 的编辑与删除靠主键定位',
-        }),
+        ...(writable ? {} : { reason: blocker?.message ?? '无法表达成运行期资源' }),
         columnCount: schema.columns.length,
         keyColumn: schema.primaryKey,
       })

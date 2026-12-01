@@ -469,6 +469,41 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(problems.filter((problem) => problem.column === 'id')).toEqual([])
   })
 
+  /**
+   * **主键就是租户列**的表（实测 `iot_scada_state`）：`PRIMARY KEY (tenant_id)`。
+   *
+   * 草案的租户列自动识别把 `tenant_id` 从字段里摘掉（那是对的 —— 它不能是用户字段），
+   * 于是主键不在字段里。改前这里报「主键必须登记成字段」，而**登记人照着做不了**：
+   * `parseResource()` 对「租户列同时是字段」直接 400。也就是说这一条给了一个
+   * 无法执行的修法 —— 而 151 张表的全量扫里，它是唯一一张「草案建得出来、
+   * 提交必然 400」的表。
+   *
+   * 正确的话不是「补一个字段」，是「这张表表达不了运行期资源模型」：模型里租户维度是
+   * 「每行属于哪个租户」，这张表的租户维度是「这条配置属于哪个租户」—— 主键与租户列
+   * 是同一列，一行就是一个租户。
+   */
+  test('主键就是租户列 ⇒ `tenant-column-is-key`，而不是无法执行的 `key-missing`', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS tenant_keyed (tenant_id INTEGER NOT NULL PRIMARY KEY, label TEXT)')
+    const schema = await schemaOf('tenant_keyed')
+    expect(schema.primaryKey).toBe('tenant_id')
+    const draft = registrationDraftOf(schema)
+    // 租户列仍然被自动识别（这条不能因为它是主键就放弃 —— 放弃的话 `page` 会返回全部租户的行）。
+    expect(draft.definition.tenantColumn).toBe('tenant_id')
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    expect(props).not.toContain('tenantId')
+    const errors = draft.problems.filter((problem) => problem.severity === 'error')
+    expect(errors.map((problem) => problem.code)).toEqual(['tenant-column-is-key'])
+    expect(errors[0]?.message).toContain('租户列')
+
+    // 而且真提交会被写入口挡下来（判据在两处都用过 —— 这是本文件守的那条规矩）。
+    const definition = { ...draft.definition, code: 'TenantKeyed', permissions: { read: '*:*' } }
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'TenantKeyed',
+      definition: JSON.stringify(definition),
+    }))
+    expect(isPlatformError(error) && error.kind).toBe('validation')
+  })
+
   test('一次报出**全部** error，不是第一个就停（表单要能同时高亮）', () => {
     const schema = {
       table: 'multi_record',
@@ -529,10 +564,38 @@ describe('可登记表清单', () => {
     const result = await runtime.registrableTables(REGISTRY_UPDATE) as {
       tables: { table: string; registrable: boolean; reason?: string }[]
     }
-    expect(result.tables.find((table) => table.table === 'composite_record')).toMatchObject({
-      registrable: false,
-      reason: '复合主键，运行期 CRUD 只支持单列主键',
-    })
+    const composite = result.tables.find((table) => table.table === 'composite_record')
+    expect(composite).toMatchObject({ registrable: false })
+    // `reason` **就是** `registrationProblemsOf()` 那条 error 的原文，不是另写一句。
+    // 判据一份带来一个直接后果：清单上的理由与草案里那条错误永远是同一句话 ——
+    // 两处各写一句迟早会说着不同的原因（第三个「两份判据」的形状）。
+    expect(composite?.reason).toContain('复合主键')
+    expect(composite?.reason).toContain('left_key + right_key')
+  })
+
+  /**
+   * 清单的 `registrable` 必须与「草案提交得过去吗」同一条判据。
+   *
+   * 实测（`wt_fresh_probe` 151 张表全量扫）：`iot_scada_state` 有单列主键
+   * （`PRIMARY KEY (tenant_id)`），于是旧的 `schema.primaryKey !== undefined`
+   * 判它 `registrable: true`；而它的草案带一条 error（主键就是租户列），提交必然 400。
+   * 用户按清单点进去，拿到一份**建得出来、提交必然失败**的草案。
+   */
+  test('清单说能登记 ⇒ 草案一定提交得过去（`iot_scada_state` 那一类）', async () => {
+    await db.query('CREATE TABLE IF NOT EXISTS tenant_keyed_list (tenant_id INTEGER NOT NULL PRIMARY KEY, label TEXT)')
+    const result = await runtime.registrableTables(REGISTRY_UPDATE) as {
+      tables: { table: string; registrable: boolean; reason?: string }[]
+    }
+    const entry = result.tables.find((table) => table.table === 'tenant_keyed_list')
+    expect(entry).toMatchObject({ registrable: false })
+    expect(entry?.reason).toContain('租户列')
+
+    // 反过来也成立：清单说**不能**登记的表，草案里一定有一条 error 挡着。
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'tenant_keyed_list' }) as {
+      problems: { severity: string; code: string }[]
+    }
+    expect(draft.problems.filter((problem) => problem.severity === 'error').map((problem) => problem.code))
+      .toEqual(['tenant-column-is-key'])
   })
 
   test('没有登记权限 ⇒ 403（不是「清单是空的」）', async () => {
