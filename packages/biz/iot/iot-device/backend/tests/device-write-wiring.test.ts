@@ -278,3 +278,214 @@ describe('`upsertDevice()`（命中已有行）与 `update` 用同一批判据',
     }
   })
 })
+
+describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
+  /**
+   * `config` / `displayConfig` 原来**不在任何字段白名单里**，`devicePatch()` 从不把
+   * 它们收进 `values`，于是 `INSERT` / `UPDATE` 里根本没有这两列。症状是静默丢字段：
+   * 请求 200、回包里也看不出来，只有下一次 `get` 才发现少了一半。
+   *
+   * 真库对拍（`wt_asset_cmp_ts` vs JVM `wt_asset_cmp_jvm`）改前：
+   *
+   * ```
+   * POST /iot/device/create {displayConfig:{twoDimensional:{x:1,width:3}}}
+   *   TS  : 200，get 回 displayConfig = null，库里 display_config 为空
+   *   JVM : 200，get 回 {"twoDimensional":{"x":1.0,…},"threeDimensional":null}
+   * ```
+   *
+   * 为什么用 `updateDevice` 而不是 `createDevice`：夹具里 `SEED` 已经 `INSERT` 了
+   * `DEVICE_ID` 那一行，再 `create` 就是主键冲突（`UNIQUE constraint failed`）。
+   * 而两个入口走的是**同一个** `devicePatch()`、写的是同一批列，覆盖等价。
+   * 顺带把「改」那条路也钉住 —— 缺陷 12 / 16 的教训正是「只验一条入口」。
+   */
+  test('`config` 落库为 JSON 文本（不是 "[object Object]"、不是丢了）', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        config: { modbus: { host: '1.2.3.4' } },
+      })
+      const stored = await columnOf(fixture, 'config')
+      expect(typeof stored).toBe('string')
+      expect(JSON.parse(String(stored))).toEqual({ modbus: { host: '1.2.3.4' } })
+      // 这一条是缺陷 11 那个坏法的回归哨：`String(value)` 给的是这个字面量。
+      expect(String(stored)).not.toContain('[object Object]')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('`displayConfig` 同样落库（改前整个键消失）', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        displayConfig: { twoDimensional: { x: 1, width: 3 } },
+      })
+      const stored = await columnOf(fixture, 'display_config')
+      expect(stored).not.toBeNull()
+      expect(JSON.parse(String(stored))).toEqual({ twoDimensional: { x: 1, width: 3 } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * **两列的字符串判据相反**，这是第一版写错的地方。
+   *
+   * 我第一版把两列合成一条「字符串原样落」，理由写的是「Jackson 对 `jsonb` 接受
+   * JSON 文本」—— 那只对 `displayConfig` 成立。逐形状复测 JVM（`:48098`）：
+   *
+   * ```
+   * config='{}' / '{"modbus":{}}' / 'abc' / ''  → 全 400
+   *     Cannot construct instance of `...IotDeviceConfig`
+   * displayConfig='{"twoDimensional":{"x":1}}'  → 200，读回真对象
+   * displayConfig='' / 'null' / 'abc' / '[1,2]' → 400（两条不同文案）
+   * ```
+   *
+   * 这条用例把两侧反过来钉：`config` 收字符串必须是 400（**改前是第一版的行为：
+   * 200 且原样落库**），`displayConfig` 收合法 JSON 文本必须落成真对象。
+   */
+  test('`config` 收字符串 ⇒ 400（第一版曾放行并原样落库）', async () => {
+    const fixture = await openDatabase()
+    try {
+      let failed: unknown
+      await fixture.write
+        .updateDevice(contextOf('1', 2002), { id: DEVICE_ID, config: '{"modbus":{}}' })
+        .catch((error: unknown) => { failed = error })
+      expect(failed).toBeDefined()
+      expect(String((failed as { message?: string })?.message)).toContain('config')
+      // 抛了就不能写：列必须保持原样（种子行这两列本来就是 NULL）。
+      expect(await columnOf(fixture, 'config')).toBeNull()
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('`displayConfig` 收 JSON 对象文本 ⇒ 200，且原样落（不二次 encode）', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        displayConfig: '{"twoDimensional":{"x":1}}',
+      })
+      const stored = await columnOf(fixture, 'display_config')
+      // 原样落：`jsonb` 列会自己重新解析，二次 encode（多一层引号）就变成字符串字面量。
+      expect(stored).toBe('{"twoDimensional":{"x":1}}')
+      expect(JSON.parse(String(stored))).toEqual({ twoDimensional: { x: 1 } })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('`displayConfig` 收空串 ⇒ 400（JVM：设备展示配置字符串不能为空）', async () => {
+    const fixture = await openDatabase()
+    try {
+      let failed: unknown
+      await fixture.write
+        .updateDevice(contextOf('1', 2002), { id: DEVICE_ID, displayConfig: '' })
+        .catch((error: unknown) => { failed = error })
+      expect(failed).toBeDefined()
+      expect(await columnOf(fixture, 'display_config')).toBeNull()
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * 数组与标量：JVM 两列都 400。第一版的 `JSON.stringify(value)` 会把 `[1,2]` 落成
+   * `'[1,2]'`（jsonb 接受数组字面量）—— 于是「TS 收了一个 JVM 拒绝的形状」。
+   */
+  test('数组 / 标量进任何一列 ⇒ 400（JVM 两列都拒）', async () => {
+    for (const [key, value] of [['config', [1, 2]], ['config', 5], ['displayConfig', [1, 2]], ['displayConfig', true]] as const) {
+      const fixture = await openDatabase()
+      try {
+        let failed: unknown
+        await fixture.write
+          .updateDevice(contextOf('1', 2002), { id: DEVICE_ID, [key]: value })
+          .catch((error: unknown) => { failed = error })
+        expect(failed).toBeDefined()
+        expect(String((failed as { message?: string })?.message)).toContain(key)
+      } finally {
+        await fixture.dispose()
+      }
+    }
+  })
+
+  /**
+   * `null` 落真正的 `NULL`，不是字符串 `"null"`。
+   *
+   * 先写一个非空值，再置 `null` —— 顺序不能反，否则这条用例在「窗口里本来是 NULL」
+   * 的夹具上会**恒真**（不管被测代码写没写这一列都过）。这是第三十轮那条
+   * 「先造出差异，再断言差异消失」的同一条纪律。
+   */
+  test('`null` 落 NULL，不是字符串 "null"', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.write.updateDevice(contextOf('1', 2002), { id: DEVICE_ID, config: { a: 1 } })
+      expect(await columnOf(fixture, 'config')).not.toBeNull()
+      await fixture.write.updateDevice(contextOf('1', 2002), { id: DEVICE_ID, config: null })
+      expect(await columnOf(fixture, 'config')).toBeNull()
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * 写回包里的两列是**对象**，不是入库那段 JSON 文本。
+   *
+   * 这是同一条缺陷的另一半，也是「库里对了 ≠ 回包对了」的现成例子：`values` 里装的是
+   * 入库文本，`deviceWriteView()` 原来把它原样吐出去，于是同一份数据在 `create` 回包里
+   * 是字符串、在 `get` 里是对象。JVM 两处都是对象，且**未知键在被 DTO 丢掉**：
+   *
+   * ```
+   * create {"config":{"aaa":1}}        JVM 回 {"modbus":null,"s7":null}
+   * create {"displayConfig":{"aaa":1}} JVM 回 {"twoDimensional":null,"threeDimensional":null,"aaa":1}
+   * ```
+   *
+   * 后一条同时也是「两个 DTO 的未知键处理相反」的证据：`config` 丢、`displayConfig` 留。
+   */
+  test('写回包的两列是对象（不是 JSON 文本），且未知键按各自 DTO 处理', async () => {
+    const fixture = await openDatabase()
+    try {
+      const created = await fixture.write.createDevice(contextOf('1', 2002), {
+        name: '回包设备',
+        deviceKey: 'view36',
+        config: { aaa: 1 },
+        displayConfig: { aaa: 1 },
+      })
+      // `config`：未知键 `aaa` 被 DTO 丢掉，只剩两个恒在的子对象。
+      expect(created.config).toEqual({ modbus: null, s7: null })
+      // `displayConfig`：未知键保留，且排在两个已知键之后。
+      expect(created.displayConfig).toEqual({ twoDimensional: null, threeDimensional: null, aaa: 1 })
+      // 关键断言：回包里两列都**不是**字符串。
+      expect(typeof created.config).toBe('object')
+      expect(typeof created.displayConfig).toBe('object')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * `iot_product.config` 是 **String 列**（JVM `IotProductDraft.Builder["config"]`），
+   * 传对象直接 400 `Cannot deserialize value of type java.lang.String from Object value`。
+   * 改前 TS 走 `textOrNull()` → `String({a:1})` → 落 `"[object Object]"` 且回 200。
+   *
+   * 于是**同一个属性名 `config` 在三处有三种语义**：产品是 String（要字符串）、
+   * 设备是 jsonb（要对象、拒字符串）、设备 `displayConfig` 是 jsonb（要对象、
+   * 也收 JSON 文本）。所以这里断言的是**拒绝**，不是归一。
+   */
+  test('产品 `config` 传对象 ⇒ 400（改前落 "[object Object]" 且回 200）', async () => {
+    const fixture = await openDatabase()
+    try {
+      let failed: unknown
+      await fixture.write
+        .createProduct(contextOf('1', 2002), { name: 'obj', config: { a: 1 } })
+        .catch((error: unknown) => { failed = error })
+      expect(failed).toBeDefined()
+      expect(String((failed as { message?: string })?.message)).toContain('config')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})

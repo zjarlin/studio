@@ -1295,7 +1295,30 @@ export function normalizeDeviceConfig(value: unknown): DeviceConfigView | undefi
  * 与 `config` 的两处差别都是实测的：
  *
  * 1. **未知顶层键保留**（`{"aaa": 5}` 原样带出），且排在两个已知键**之后**；
- * 2. 子对象里的数值是 **float**（`1` → `1.0`），不是字符串。
+ * 2. 子对象里的数值是**数字**，不是字符串（`"port": "502"` 在 `config` 里保持字符串，
+ *    而这里的 `x` / `width` 是 `number`）。
+ *
+ * ## ⚠️ 这里曾经写着一个做不到的承诺
+ *
+ * 这一段的原文是「子对象里的数值是 **float**（`1` → `1.0`），不是字符串」——
+ * 而实现用的是 `numberOf()`，返回 JS `number`，序列化出来就是 `1`，不是 `1.0`。
+ * 注释声明了一件代码没做的事（与 `migration-ledger.md` 第 36 轮教训 15 同形：
+ * **写下的理由要比结论更经得起查**）。
+ *
+ * 真库对拍（`wt_asset_cmp_jvm` vs TS）里这一位确实是分叉：
+ *
+ * ```
+ * JVM  {"twoDimensional":{"x":1.0,"y":null,"height":null,"width":3.0}}
+ * TS   {"twoDimensional":{"x":1,  "y":null,"height":null,"width":3  }}
+ * ```
+ *
+ * 但**没有在这里修**，理由是修法比缺陷大：JS 的 `number` 只有一种形状，要在
+ * `JSON.stringify()` 里输出 `1.0` 得自定义 `toJSON` 或改用字符串 —— 前者把问题挪到
+ * 序列化层（同一份对象在别处 `stringify` 时行为不同），后者改掉类型（前端读这一位
+ * 是当数字用的）。而 `1` 与 `1.0` 在**值**上相等，前端拖动、缩放都用得上。
+ *
+ * 所以现状是「记下来、不修」：这一位只在逐字对拍时有差异，不影响任何调用方。
+ * 真正的判据是**这条注释不能再声称它做到了** —— 注释现在是准的。
  *
  * `twoDimensional` 的键序是 `x, y, height, width`（`height` 在 `width` 前 ——
  * 照 DTO 的字段声明序，不是字典序）。

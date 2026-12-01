@@ -60,6 +60,7 @@ import {
   legacyBodyLong,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
+import { normalizeDeviceConfig, normalizeDisplayConfig } from './grm-asset-read.ts'
 import type { TreeMoveInput, TreeParentInput } from '../model/asset-model.ts'
 import '../model/asset-relations.ts'
 
@@ -112,6 +113,61 @@ export const DEVICE_TEXT = [
   'name', 'namespace', 'nodeType', 'address', 'image', 'industryType', 'serialNumber',
   'videoUrl', 'deviceStatus', 'deviceKey',
 ] as const
+
+/**
+ * 设备的两个 **JSONB 对象列**（`config` / `displayConfig`）—— 与 {@link DEVICE_TEXT}
+ * 分开，因为它们不能走 `textOrNull()`。
+ *
+ * ## 缺陷现场（真库 `wt_asset_cmp_ts` vs JVM `wt_asset_cmp_jvm`）
+ *
+ * 这两列原先**不在任何一个字段白名单里**（`DEVICE_TEXT` / `DEVICE_INT` /
+ * `DEVICE_LONG` / `DEVICE_DOUBLE` 都没有它们），于是 `devicePatch()` 从不把它们收进
+ * `values`，`insert` 里根本没有这两列。实测：
+ *
+ * ```
+ * POST /iot/device/create {name, deviceKey, displayConfig:{twoDimensional:{x:1,width:3}}}
+ *   TS  : 200，get 回 displayConfig = null，库里 display_config 为空
+ *   JVM : 200，get 回 {"twoDimensional":{"x":1.0,"y":null,"height":null,"width":3.0},
+ *                      "threeDimensional":null}
+ * ```
+ *
+ * 这条缺陷的形状是**静默丢字段**：请求 200、回包里也看不出来，只有下一次 `get`
+ * 才发现少了一半。
+ *
+ * ## 两列的入参判据**不一样**（2026-12-01 逐形状复测 JVM `:48098`）
+ *
+ * 我第一版把两列合成一条「对象 stringify、字符串原样落」，理由写的是
+ * 「Jackson 对 `jsonb` 接受 JSON 文本」。**这条理由是错的**，而且错在只测了
+ * `displayConfig` 就套给了 `config`（同一个坑，台账第 36 轮教训 15 的形状）。
+ * 逐形状重测之后，两列是分开的两套判据：
+ *
+ * | 传入 | `config` | `displayConfig` |
+ * | --- | --- | --- |
+ * | `{}` / 合法对象 | 200（未知键被 DTO **丢掉**） | 200（未知键**保留**并回显） |
+ * | JSON 对象文本 `'{"modbus":{}}'` | **400** `Cannot construct instance of IotDeviceConfig` | 200（用它建对象） |
+ * | 空串 `''` | **400** `Cannot coerce empty String ("")` | **400** `设备展示配置字符串不能为空` |
+ * | `'null'` / `'abc'` / `'[1,2]'` | **400** | **400** |
+ * | 数组 `[1,2]` / 标量 `5` / `true` | **400** | **400** |
+ * | `null` | 200 → 列真 NULL | 200 → 列真 NULL |
+ *
+ * 也就是说：
+ *
+ * - `config` 是「**只收对象**」，字符串一律 400 —— 它连「JSON 文本」这个转义形状都
+ *   不认（`config='{}'` 也 400），所以实现里 `typeof value === 'string'` 必须抛。
+ * - `displayConfig` 是「**收对象，也收能 parse 成对象的字符串**」，且那层解析有自己
+ *   的文案（空串与非对象两种错误都能在 JVM 上报出来）。字符串落库时**原样落**
+ *   而不是二次 encode —— 落到 `jsonb` 列上反正会被重新解析，原样落才能让
+ *   `'{"twoDimensional":{"x":2}}'` 变成一个真对象。
+ *
+ * ## 为什么产品侧的 `config` 又是第三套
+ *
+ * `iot_product.config` 在 JVM 是 `String`（`IotProductDraft.Builder["config"]`），
+ * 传对象直接 400 `Cannot deserialize value of type java.lang.String`，传字符串原样落。
+ * 所以**同一个属性名 `config` 在三处有三种语义**：产品是 String、设备是 jsonb 对象、
+ * 设备的 `displayConfig` 是 jsonb 对象或 JSON 文本。这正是不能把它们塞进同一个
+ * `textOrNull()` 白名单的原因。
+ */
+export const DEVICE_JSON = ['config', 'displayConfig'] as const
 const DEVICE_INT = ['status', 'keepaliveTime'] as const
 const DEVICE_LONG = ['areaId', 'rulePlanId'] as const
 const DEVICE_DOUBLE = ['latitude', 'longitude', 'ratedCurrent', 'topologyLimitCurrent'] as const
@@ -1058,7 +1114,16 @@ export function dropNotNullNulls(
 export function productPatch(body: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const values: Record<string, unknown> = {}
   for (const key of PRODUCT_TEXT) {
-    if (Object.hasOwn(body, key)) values[key] = textOrNull(body[key])
+    if (!Object.hasOwn(body, key)) continue
+    // `iot_product.config` 在 JVM 是 **`String` 列**（不是 jsonb）：传对象直接 400
+    // `Cannot deserialize value of type java.lang.String from Object value`。
+    // 原来走 `textOrNull()` 的 `String(value)`，于是 `{"a":1}` 落成字面量
+    // `"[object Object]"` 且回 200 —— 客户端拿到成功、库里是垃圾。
+    // （设备侧同名属性相反：那是 jsonb + DTO，见 `DEVICE_JSON`。）
+    if (key === 'config' && isStructured(body[key])) {
+      throw platformError('validation', '请求参数 config 必须是字符串')
+    }
+    values[key] = textOrNull(body[key])
   }
   const creator = creatorOf(body)
   if (creator !== undefined) values.creator = creator
@@ -1093,7 +1158,57 @@ export function devicePatch(body: Readonly<Record<string, unknown>>): Record<str
     // 所以 `slice(0, 10)` 之后落库的就是日期部分。
     values.installDate = optionalText(body.installDate)?.slice(0, 10) ?? null
   }
+  // 两列的判据**不一样**，见 {@link DEVICE_JSON} 那张表：`config` 只收对象，
+  // `displayConfig` 还收能 parse 成对象的字符串。所以这里不能合成一条。
+  for (const key of DEVICE_JSON) {
+    if (!Object.hasOwn(body, key)) continue
+    values[key] = jsonColumnTextOf(key, body[key])
+  }
   return values
+}
+
+/**
+ * 一个设备 JSONB 列的入库文本。判据见 {@link DEVICE_JSON} 那张表。
+ *
+ * **绝不 `String(value)`** —— 后者给 `"[object Object]"`，正是缺陷 11 那条
+ * （`iot-assembly` 的 `configuration` 列）的同一个坏法。所以对象一律 `JSON.stringify`，
+ * 认不出的形状一律抛 400，没有「静默转成某个字符串」的第三条路。
+ *
+ * `undefined`（键存在但值为 `undefined`）按 `null` 处理 —— 与 `textOrNull()` 同判据，
+ * 因为 JSON 里没有 `undefined`，走到这里的只可能是 JS 调用方。
+ */
+function jsonColumnTextOf(key: 'config' | 'displayConfig', value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'string') {
+    // `config` 连「JSON 对象文本」都不收（实测 `config='{}'` 也是 400），
+    // 所以这里必须抛，不能落。`displayConfig` 反而认这个形状 —— 但仅限
+    // 「能 parse 成对象」的那些，空串 / `'null'` / `'abc'` / `'[1,2]'` 在 JVM 上
+    // 是两条不同的 400 文案，这里统一成一条（文案不作逐字承诺）。
+    if (key === 'config') {
+      throw platformError('validation', '请求参数 config 必须是对象')
+    }
+    const parsed = parseJsonObject(value)
+    if (parsed === undefined) throw platformError('validation', '请求参数 displayConfig 必须是对象')
+    return value
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) return JSON.stringify(value)
+  // 数组与标量：JVM 两列都 400（`config` 是 `Cannot deserialize ... from Array`，
+  // `displayConfig` 是 `设备展示配置必须是 JSON 对象`）。TS 侧只保证「也是 400」。
+  throw platformError('validation', `请求参数 ${key} 必须是对象`)
+}
+
+/** 一段文本 → 对象；空白串 / `'null'` / 解析失败 / 不是对象 都给 `undefined`。 */
+function parseJsonObject(text: string): Readonly<Record<string, unknown>> | undefined {
+  const trimmed = text.trim()
+  if (trimmed.length === 0) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch {
+    return undefined
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  return parsed as Readonly<Record<string, unknown>>
 }
 
 /**
@@ -1224,6 +1339,17 @@ function withoutKeys(
 /** 去掉 `id` 之后的可写值（回包用；`id` 由调用方拼在第一位）。 */
 function withoutId(values: Record<string, unknown>): Record<string, unknown> {
   return clean(Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'id')))
+}
+
+/**
+ * 这个值是不是「结构化」的（对象 / 数组）。
+ *
+ * 用来把「传了对象进字符串列」从 `String(value)` 的静默 `"[object Object]"`
+ * 变成一个明确的 400。判据只挡对象与数组：`null` / `undefined` / 标量照常走
+ * `textOrNull()`（数字进字符串列 JVM 是 400，但那条不在这轮范围里，见台账）。
+ */
+function isStructured(value: unknown): boolean {
+  return typeof value === 'object' && value !== null
 }
 
 function textOrNull(value: unknown): string | null {
@@ -1430,14 +1556,37 @@ export function deviceWriteView(
   }
   // 中段按**字母序**（与产品同一个来由，见 `writeView` 上面那段实测）：
   // `activeTime < address < … < videoUrl`，而 `config` / `displayConfig` 排在
-  // `videoUrl` **之后** —— 它们是 `varchar` 兜着 JSONB、在 Kotlin 里与别的属性不同组。
+  // `videoUrl` **之后** —— 它们是 `jsonb`，在 Kotlin 里与别的属性不同组。
   for (const key of [
     'activeTime', 'address', 'deviceKey', 'deviceStatus', 'image', 'industryType',
     'installDate', 'keepaliveTime', 'latitude', 'longitude', 'offlineTime', 'onlineTime',
     'ratedCurrent', 'rulePlanId', 'serialNumber', 'topologyLimitCurrent', 'videoUrl',
-    'config', 'displayConfig',
   ] as const) {
     if (values[key] !== undefined && values[key] !== null) result[key] = values[key]
+  }
+  /**
+   * 两个 JSONB 列在**回包里**是**对象**，不是入库那段 JSON 文本。
+   *
+   * 这一条是写侧对拍剩下的一半：库里写对了，回包却把 `values` 里那段文本原样吐出去，
+   * 于是同一个 `config` 在 `create` 回包里是 `"{\"modbus\":{}}"`（字符串）、在
+   * `get` 里是对象 —— JVM 两处都是对象。实测（`:48098` vs `:48192`，20 个形状）：
+   *
+   * ```
+   * create {config:{}}         JVM 回 {"modbus":null,"s7":null}        TS 回 "{}"            ← 分叉
+   * create {config:{aaa:1}}    JVM 回 {"modbus":null,"s7":null}        TS 回 "{\"aaa\":1}"   ← 分叉（未知键也要丢）
+   * create {displayConfig:{}}  JVM 回 {twoDimensional:null,…}          TS 回 "{}"            ← 分叉
+   * ```
+   *
+   * 所以这里**复用读侧那两个归一函数**，而不是另写一份：「回包看到的就是下次 `get`
+   * 看到的」这条一致性不该靠两处实现各自记得。`undefined`（解析不出对象）时不出键，
+   * 与其它可空列同判据。
+   */
+  for (const key of ['config', 'displayConfig'] as const) {
+    if (values[key] === undefined || values[key] === null) continue
+    const normalized = key === 'config'
+      ? normalizeDeviceConfig(values[key])
+      : normalizeDisplayConfig(values[key])
+    if (normalized !== undefined) result[key] = normalized
   }
   const areaId = values.areaId
   if (hasCategories(body)) result.categories = categories
