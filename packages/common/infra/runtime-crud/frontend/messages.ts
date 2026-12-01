@@ -11,7 +11,13 @@ export const messages = {
     draft: '登记草案', problems: '问题', definition: '资源定义', register: '登记', unregister: '撤销登记',
     registeredAs: '已登记为', confirmUnregister: '撤销后这张表的数据页会立刻消失（数据不受影响），继续？',
     conflict: '登记失败', registered_done: '登记成功', unregistered_done: '登记已撤销',
-    excluded: '自动排除的列', draftFailed: '草案生成失败', loadFailed: '清单加载失败'
+    excluded: '自动排除的列', draftFailed: '草案生成失败', loadFailed: '清单加载失败',
+    permissions: '权限点（留空 = 不提供该操作）',
+    permissionPlaceholder: '例如 iot_notify_group:{key}',
+    permissionsPartial: '只填了 {keys}：其余操作在页面上不会出现（只读、只写资源都是合法的）',
+    permissionsEmptyHint: '四个权限点都空着也能登记，但登记完这张表不会出现在清单与菜单里（metadata 回 403）。',
+    actions: '操作', editRegistration: '改权限点', editingHint: '正在编辑已有登记 {code}：保存只改这份 definition，数据不动。',
+    saveRegistration: '保存定义', editing_started: '已读回这份登记，改完点保存', saved_done: '定义已保存'
   },
   'en-US': {
     resource: 'Data resource', choose: 'Choose a data resource', empty: 'No accessible data resources',
@@ -25,6 +31,12 @@ export const messages = {
     draft: 'Draft', problems: 'Problems', definition: 'Definition', register: 'Register', unregister: 'Unregister',
     registeredAs: 'Registered as', confirmUnregister: 'The data page disappears immediately (data itself is untouched). Continue?',
     conflict: 'Registration failed', registered_done: 'Registered', unregistered_done: 'Registration removed',
-    excluded: 'Excluded columns', draftFailed: 'Draft generation failed', loadFailed: 'Failed to load the table list'
+    excluded: 'Excluded columns', draftFailed: 'Draft generation failed', loadFailed: 'Failed to load the table list',
+    permissions: 'Permissions (empty = the operation is not offered)',
+    permissionPlaceholder: 'e.g. iot_notify_group:{key}',
+    permissionsPartial: 'Only {keys} are filled: the other operations will not appear on the page (read-only and write-only resources are both valid)',
+    permissionsEmptyHint: 'Registering with all four empty is allowed, but the table will not show up in the resource list or the menu (metadata returns 403).',
+    actions: 'Actions', editRegistration: 'Edit permissions', editingHint: 'Editing the existing registration {code}: saving only touches this definition, never the data.',
+    saveRegistration: 'Save definition', editing_started: 'Registration loaded; edit and save', saved_done: 'Definition saved'
   }
 }

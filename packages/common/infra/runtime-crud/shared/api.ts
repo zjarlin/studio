@@ -16,6 +16,7 @@ import {
   type MetadataDocument,
   type RegistrableTable,
   type RegistrationDraft,
+  type RegistrationRecord,
   type Row,
   type RuntimeCrudPage,
   type RuntimeResourceEntry,
@@ -114,6 +115,37 @@ export class HttpRuntimeRegistrationService extends RuntimeRegistrationService {
   async unregister(code: string) {
     await this.request.delete({
       url: '/runtime-crud/runtime_resource/delete', mode: 'api', params: { id: code },
+    })
+  }
+
+  /**
+   * 读一条已有登记。
+   *
+   * 走 `page` 按 `code` 过滤而不是 `/get`：`/runtime-crud` 只有八条端点，其中
+   * **没有** `/get`（那是契约 CRUD 的端点，不是运行期 CRUD 的）。数据页的
+   * `HttpRuntimeCrudService.definition()` 用的也是这条 —— 两处必须同形，
+   * 否则「数据页能读到的登记、登记页读不到」会变成一个新的谜。
+   */
+  async definition(code: string) {
+    const page = await this.request.get<{ list?: RegistrationRecord[] }>({
+      url: '/runtime-crud/runtime_resource/page', mode: 'api', params: { code, pageNo: 1, pageSize: 1 },
+    })
+    const row = Array.isArray(page?.list) ? page.list[0] : undefined
+    return row ?? {}
+  }
+
+  /**
+   * 把改过的 definition 写回。
+   *
+   * 键名是 `code` 而不是 `id`：`runtime_resource` 的登记里 `id: "code"`，
+   * 而 `update()` 是**按登记的主键名**取值（`input[resource.id]`）——
+   * 写成 `{ id: code }` 会得到 400「缺少主键」，而那句报错不会告诉你是键名错了。
+   */
+  async saveDefinition(code: string, definition: MetadataDocument) {
+    await this.request.put({
+      url: '/runtime-crud/runtime_resource/update',
+      mode: 'api',
+      data: { code, definition: JSON.stringify(definition) },
     })
   }
 }

@@ -26,6 +26,19 @@
                     <span v-else class="runtime-registration__muted">—</span>
                 </template>
             </el-table-column>
+            <el-table-column :label="t('actions')" width="150">
+                <template #default="{ row }">
+                    <!--
+                        已登记的行走这条：读取那条登记的 definition，在同一个表单里改。
+                        为什么不能只靠「数据页的元数据对话框」：权限点全空的登记**不会**
+                        出现在侧边菜单里（`/resources` 只发有读权限的资源），所以那张表
+                        没有可以点进去的数据页 —— 补救路径在用户最需要它时不可达。
+                    -->
+                    <el-button v-if="row.registered" link type="primary" @click.stop="edit(row)">
+                        {{ t('editRegistration') }}
+                    </el-button>
+                </template>
+            </el-table-column>
         </el-table>
 
         <section v-if="state.table" v-loading="state.draftLoading" class="runtime-registration__draft">
@@ -39,6 +52,24 @@
                     <el-form-item :label="t('code')" required>
                         <el-input v-model="state.code" style="max-width: 320px" />
                     </el-form-item>
+                    <!--
+                        权限点必须是表单字段，不能留给「登记完再去改 JSON」：
+                        空权限点在 allowed() 里是「永远拒绝」，所以照草案登记之后
+                        **清单与侧边菜单里立刻看不到这张表**（metadata 回 403）。
+                        那条补救路径此前只存在于代码里（RuntimeCrud.vue 的元数据对话框），
+                        登记页没有任何入口 —— 与第三十四轮缺陷 10 同一个形状。
+                    -->
+                    <el-form-item :label="t('permissions')">
+                        <el-input v-for="key in PERMISSION_KEYS" :key="key" v-model="state.permissions[key]"
+                            :placeholder="t('permissionPlaceholder', { key })" class="runtime-registration__permission" />
+                    </el-form-item>
+                    <el-alert v-if="partialHint" :title="t('permissionsPartial', { keys: partialHint.join(' / ') })"
+                        type="warning" :closable="false" show-icon class="runtime-registration__problem" />
+                    <!-- 四个都空是最坏的一格：登记会成功、然后这张表在清单与菜单里都不出现。
+                         草案本来就带一条 `permissions-empty` warning，但那条在草案那一栏，
+                         离用户填权限的地方隔了一屏。 -->
+                    <el-alert v-else-if="allPermissionsEmpty" :title="t('permissionsEmptyHint')"
+                        type="info" :closable="false" show-icon class="runtime-registration__problem" />
                     <el-form-item v-if="state.draft.excluded.length" :label="t('excluded')">
                         <el-tag v-for="column in state.draft.excluded" :key="column" size="small" class="runtime-registration__excluded">
                             {{ column }}
@@ -52,12 +83,23 @@
                     </el-collapse-item>
                 </el-collapse>
 
+                <el-alert v-if="state.editing" :title="t('editingHint', { code: state.editing })" type="info"
+                    :closable="false" show-icon class="runtime-registration__problem" />
+
                 <div class="runtime-registration__actions">
-                    <el-button type="primary" :loading="state.registering" :disabled="!canSubmit"
-                        @click="submit">{{ t('register') }}</el-button>
-                    <el-button v-if="registeredCode" :loading="state.registering" @click="revoke">
-                        {{ t('unregister') }}
-                    </el-button>
+                    <template v-if="state.editing">
+                        <el-button type="primary" :loading="state.registering" @click="saveDefinition">
+                            {{ t('saveRegistration') }}
+                        </el-button>
+                        <el-button :disabled="state.registering" @click="cancelEditing">{{ t('cancel') }}</el-button>
+                    </template>
+                    <template v-else>
+                        <el-button type="primary" :loading="state.registering" :disabled="!canSubmit"
+                            @click="submit">{{ t('register') }}</el-button>
+                        <el-button v-if="registeredCode" :loading="state.registering" @click="revoke">
+                            {{ t('unregister') }}
+                        </el-button>
+                    </template>
                 </div>
             </template>
         </section>
@@ -70,7 +112,8 @@ import { computed, onMounted, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { messages } from '../../messages.ts'
 import {
-    createRegistrationController, definitionOf, initialRegistrationState,
+    PERMISSION_KEYS, createRegistrationController, definitionOf, initialRegistrationState,
+    partialPermissionsHint, withPermissions,
 } from '../../registration-controller.mjs'
 import { useRuntimeRegistrationService } from '../../service-registration.ts'
 
@@ -88,7 +131,20 @@ const controller = createRegistrationController(service, state, {
  * 不是「把草案原样展开」：`definitionOf()` 会把编码换成本次输入的那个 ——
  * 与 `submit()` 用的是**同一个函数**，所以页面上显示的和真提交的不可能分叉。
  */
-const definitionText = computed(() => JSON.stringify(definitionOf(state.draft, state.code), null, 2))
+const definitionText = computed(() =>
+    JSON.stringify(withPermissions(definitionOf(state.draft, state.code), state.permissions), null, 2))
+
+/** 只填了一部分权限点时给一条提示（不挡：只读 / 只写资源都是合法的）。 */
+const partialHint = computed(() => partialPermissionsHint(state.permissions))
+
+/**
+ * 四个权限点全空。
+ *
+ * `partialPermissionsHint()` 对「全空」返回 `undefined`（那不是「填了一半」），
+ * 所以这一位要单独算 —— 全空是**最需要说**的那一格：登记会成功，然后表看不见。
+ */
+const allPermissionsEmpty = computed(() =>
+    PERMISSION_KEYS.every((key) => (state.permissions[key] ?? '').trim().length === 0))
 
 /** 已登记的编码：有它才给「撤销」按钮（撤销的对象是登记，不是这张表）。 */
 const currentRow = computed(() => state.tables.find((row) => row.table === state.table))
@@ -106,6 +162,24 @@ const canSubmit = computed(() =>
     && state.code.trim().length > 0)
 
 const pick = (row) => { if (row?.table) void controller.selectTable(row.table) }
+
+/** 编辑一条已有登记（用户点的是「已登记」那一行）。 */
+async function edit(row) {
+    if (!row?.registered) return
+    const ok = await controller.editRegistered(row.code)
+    if (ok) ElMessage.success(t('editing_started'))
+    else if (state.draftError) ElMessage.error(state.draftError)
+}
+
+async function saveDefinition() {
+    if (await controller.saveRegisteredDefinition()) ElMessage.success(t('saved_done'))
+}
+
+function cancelEditing() {
+    controller.cancelEditing()
+    const row = currentRow.value
+    if (row?.table) void controller.selectTable(row.table)
+}
 
 async function submit() {
     // 已登记的资源不能用 `create` 再落一次（主键冲突）—— 先问清楚是「换编码」还是「撤销后重登」。
@@ -143,6 +217,7 @@ onMounted(() => { void controller.loadTables() })
 .runtime-registration__problem { margin-bottom: 8px; }
 .runtime-registration__form { margin-top: 12px; }
 .runtime-registration__excluded { margin-right: 6px; }
+.runtime-registration__permission { max-width: 320px; margin-bottom: 6px; }
 .runtime-registration__json { max-height: 420px; overflow: auto; margin: 0; font-size: 12px; line-height: 1.6; }
 .runtime-registration__actions { margin-top: 16px; display: flex; gap: 8px; }
 .runtime-registration__muted { color: var(--el-text-color-placeholder); }

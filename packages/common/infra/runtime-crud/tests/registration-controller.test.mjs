@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  codeProblemOf, createRegistrationController, definitionOf, initialRegistrationState, submitBlockerOf,
+  PERMISSION_KEYS, codeProblemOf, createRegistrationController, definitionOf, emptyPermissions,
+  initialRegistrationState, partialPermissionsHint, permissionsOf, submitBlockerOf, withPermissions,
 } from '../frontend/registration-controller.mjs'
 
 /**
@@ -16,12 +17,27 @@ function stubService(overrides = {}) {
     async draft(table) { calls.push({ call: 'draft', table }); return draftOf(table) },
     async register(code, definition) { calls.push({ call: 'register', code, definition }) },
     async unregister(code) { calls.push({ call: 'unregister', code }) },
+    async definition(code) { calls.push({ call: 'definition', code }); return registeredOf(code) },
+    async saveDefinition(code, definition) { calls.push({ call: 'saveDefinition', code, definition }) },
     ...overrides
   }
   const state = initialRegistrationState()
-  const controller = createRegistrationController(service, state, { conflict: '登记失败', failed: 'failed', codeRequired: '资源编码不能为空' })
+  const controller = createRegistrationController(service, state, {
+    conflict: '登记失败', failed: 'failed', codeRequired: '资源编码不能为空',
+    saveFailed: '保存失败', metadataInvalid: '元数据必须是 JSON 对象', metadataMissing: '没有找到登记',
+  })
   return { calls, service, state, controller }
 }
+
+/** 一条已登记资源的回包形状（`definition` 是 JSON **原文**，不是对象）。 */
+const registeredOf = (code = 'iot_notify_group', definition = null) => ({
+  code,
+  definition: JSON.stringify(definition ?? {
+    code, table: code, id: 'id',
+    permissions: { read: '', create: '', update: '', delete: '' },
+    option: { rowKey: 'id', column: [{ prop: 'name' }] },
+  }),
+})
 
 const draftOf = (table = 'iot_notify_group', problems = []) => ({
   code: table,
@@ -138,4 +154,204 @@ test('连点两张表时，先发的响应后到也不能覆盖（代数判据�
   assert.equal(state.table, 'fast_table')
   assert.equal(state.draft?.schema.table, 'fast_table')
   assert.equal(state.code, 'fast_table')
+})
+
+/**
+ * 权限点提升成表单字段这一组：守的是**「照草案登记」的默认结果在界面上看得见**。
+ *
+ * 缺陷现场（真库 `wt_fresh_probe`，本轮实测）：
+ *
+ * ```
+ * GET  /runtime-crud/registration/draft?table=base_node_relation
+ *   → permissions = {"read":"","create":"","update":"","delete":""}   ← 草案故意留空
+ * POST /runtime-crud/runtime_resource/create   → 200
+ * GET  /runtime-crud/resources                 → 19 条，**没有 base_node_relation**
+ * GET  /runtime-crud/base_node_relation/metadata → 403
+ * ```
+ *
+ * 「登记成功、页面上看不见」的默认结果本身没错（空权限点 = 不提供该操作，
+ * 这是已钉住的语义）。错的是**界面上没有填它的地方** —— 用户照草案提交之后
+ * 只能去另一个页面的 JSON 对话框里手改，而那件事此前只有代码里知道。
+ */
+test('权限点：表单是唯一来源，草案那份只当初值读一次', () => {
+  const definition = { code: 't', permissions: { read: 'draft:read', create: '', update: '', delete: '' } }
+  assert.deepEqual(permissionsOf(definition), { read: 'draft:read', create: '', update: '', delete: '' })
+  // 表单把 read 改成空、把 delete 填上 ⇒ 结果只认表单
+  const merged = withPermissions(definition, { read: '', create: '', update: '', delete: 't:delete' })
+  assert.deepEqual(merged.permissions, { read: '', create: '', update: '', delete: 't:delete' })
+  // definition 里别的字段一个不丢
+  assert.equal(merged.code, 't')
+})
+
+test('权限点：登记里是半份 / 类型不对时，四个键都补齐成字符串', () => {
+  // 早期版本或人工改过的登记可能是半份：少一个键就绑不上 `v-model`，输入框会不受控。
+  assert.deepEqual(permissionsOf({ permissions: { read: 'r' } }),
+    { read: 'r', create: '', update: '', delete: '' })
+  assert.deepEqual(permissionsOf({ permissions: { read: 1, create: null, update: {}, delete: 'd' } }),
+    { read: '', create: '', update: '', delete: 'd' })
+  assert.deepEqual(permissionsOf({}), emptyPermissions())
+  assert.deepEqual(permissionsOf(null), emptyPermissions())
+})
+
+test('权限点：提交前 trim，空白串等于没填', () => {
+  const merged = withPermissions({ code: 't' }, { read: '  t:read  ', create: '   ', update: '', delete: 't:delete' })
+  assert.deepEqual(merged.permissions, { read: 't:read', create: '', update: '', delete: 't:delete' })
+})
+
+test('权限点：只填一部分只提示、不挡（只读资源是合法的）', () => {
+  assert.equal(partialPermissionsHint(emptyPermissions()), undefined)
+  assert.ok(Array.isArray(partialPermissionsHint({ read: 'r', create: '', update: '', delete: '' })))
+  assert.deepEqual(partialPermissionsHint({ read: 'r', create: '', update: '', delete: '' }), ['read'])
+  // 写权限不给读也是合法的：写接口的回包本来就只给主键。
+  assert.deepEqual(partialPermissionsHint({ read: '', create: 'c', update: '', delete: '' }), ['create'])
+  // 四个都填了就不提示
+  assert.equal(partialPermissionsHint({ read: 'r', create: 'c', update: 'u', delete: 'd' }), undefined)
+})
+
+test('权限点：换表必须清掉上一张表的权限点（否则 B 表带着 A 表的前缀提交）', async () => {
+  const { controller, state } = stubService()
+  await controller.selectTable('table_a')
+  state.permissions = { read: 'table_a:read', create: '', update: '', delete: '' }
+  await controller.selectTable('table_b')
+  // 换表的那一刻必须是空 —— 而 `permissionsOf(draft_b)` 给的就是草案里那份（空串）。
+  assert.deepEqual(state.permissions, emptyPermissions())
+})
+
+test('权限点：登记时真的把表单填的权限点提交上去', async () => {
+  const { controller, state, calls } = stubService()
+  await controller.selectTable('iot_notify_group')
+  state.permissions = { read: 'g:read', create: '', update: '', delete: 'g:delete' }
+  await controller.register()
+  const register = calls.find((call) => call.call === 'register')
+  assert.deepEqual(register.definition.permissions, { read: 'g:read', create: '', update: '', delete: 'g:delete' })
+})
+
+test('权限点：不填就提交 —— 提交的是空串，而不是「没有 permissions 这个键」', async () => {
+  const { controller, calls } = stubService()
+  await controller.selectTable('iot_notify_group')
+  await controller.register()
+  const register = calls.find((call) => call.call === 'register')
+  // 后端 `parseResource()` 的 `objectOf(value.permissions)` 对 `undefined` 报 400，
+  // 所以「四个空串」才是那个键必须存在的理由。
+  assert.deepEqual(register.definition.permissions, { read: '', create: '', update: '', delete: '' })
+})
+
+test('PERMISSION_KEYS 是四个、顺序固定（表单与 definition 靠它对齐）', () => {
+  assert.deepEqual(PERMISSION_KEYS, ['read', 'create', 'update', 'delete'])
+})
+
+/**
+ * 「编辑已有登记」这一组：守的是**登记成功但看不见**那一格的出口。
+ *
+ * 缺陷现场（本轮实测，真库 `wt_fresh_probe`）：
+ *
+ * ```
+ * POST /runtime-crud/runtime_resource/create  → 200   （照草案，权限点全空）
+ * GET  /runtime-crud/resources                → 19 条，没有它
+ * GET  /runtime-crud/base_node_relation/metadata → 403
+ * ```
+ *
+ * 此时「去数据页的元数据对话框里填权限点」这条补救**不可达**：那张表没有菜单项，
+ * 没有可以点进去的数据页。所以出口必须留在登记页上。
+ */
+test('编辑已有登记：读回 definition → 权限点填进表单', async () => {
+  const { controller, state, calls } = stubService({
+    async definition(code) {
+      return registeredOf(code, {
+        code, table: code, id: 'id',
+        permissions: { read: `${code}:read`, create: '', update: '', delete: '' },
+        option: { rowKey: 'id', column: [] },
+      })
+    },
+  })
+  const ok = await controller.editRegistered('base_node_relation')
+  assert.equal(ok, true)
+  assert.equal(state.editing, 'base_node_relation')
+  assert.equal(state.code, 'base_node_relation')
+  // 这就是缺陷现场缺的那一步：把已有的空权限点读进表单，让人能改。
+  assert.deepEqual(state.permissions, { read: 'base_node_relation:read', create: '', update: '', delete: '' })
+})
+
+test('编辑已有登记：登记里那份 JSON 坏了，说出是语法错而不是「读取失败」', async () => {
+  const { controller, state } = stubService({
+    async definition() { return { code: 'broken_table', definition: '{ 这不是 JSON' } },
+  })
+  const ok = await controller.editRegistered('broken_table')
+  assert.equal(ok, false)
+  assert.match(state.draftError, /元数据必须是 JSON 对象：/)   // metadataInvalid 前缀 + 语法错原文
+  assert.equal(state.editing, '')
+})
+
+test('编辑已有登记：读回来的 code 与请求的不一致时拒绝（不把 A 的定义填进 B）', async () => {
+  const { controller, state } = stubService({
+    async definition() { return registeredOf('other_table') },
+  })
+  const ok = await controller.editRegistered('wanted_table')
+  assert.equal(ok, false)
+  assert.equal(state.editing, '')
+})
+
+test('编辑已有登记：保存走 saveDefinition，且带上表单里改过的权限点', async () => {
+  const { controller, state, calls } = stubService()
+  await controller.editRegistered('base_node_relation')
+  state.permissions = { read: 'r', create: 'c', update: 'u', delete: 'd' }
+  const ok = await controller.saveRegisteredDefinition()
+  assert.equal(ok, true)
+  const save = calls.find((call) => call.call === 'saveDefinition')
+  assert.equal(save.code, 'base_node_relation')
+  assert.deepEqual(save.definition.permissions, { read: 'r', create: 'c', update: 'u', delete: 'd' })
+  // 保存后刷新清单（用户要看的是「它现在能看见了」），并退出编辑模式
+  assert.deepEqual(calls.map((call) => call.call), ['definition', 'saveDefinition', 'listTables'])
+  assert.equal(state.editing, '')
+})
+
+test('编辑已有登记：保存丢了别的字段算缺陷 —— definition 里非权限的键必须原样带上', async () => {
+  const { controller, state, calls } = stubService({
+    async definition(code) {
+      return registeredOf(code, {
+        code, table: code, id: 'code', tenantColumn: 'tenant_id',
+        permissions: { read: '', create: '', update: '', delete: '' },
+        menu: { name: '保养计划', path: 'm', parent: '/iot', sort: 3, visible: true },
+        option: { rowKey: 'code', column: [{ prop: 'remark', type: 'textarea' }] },
+      })
+    },
+  })
+  await controller.editRegistered('base_node_relation')
+  state.permissions = { read: 'r', create: '', update: '', delete: '' }
+  await controller.saveRegisteredDefinition()
+  const save = calls.find((call) => call.call === 'saveDefinition')
+  assert.equal(save.definition.id, 'code')
+  assert.equal(save.definition.tenantColumn, 'tenant_id')
+  assert.deepEqual(save.definition.menu, { name: '保养计划', path: 'm', parent: '/iot', sort: 3, visible: true })
+  assert.deepEqual(save.definition.option.column, [{ prop: 'remark', type: 'textarea' }])
+})
+
+test('编辑已有登记：换表就退出编辑模式（否则 A 的字段会写进 B）', async () => {
+  const { controller, state } = stubService()
+  await controller.editRegistered('base_node_relation')
+  assert.equal(state.editing, 'base_node_relation')
+  await controller.selectTable('another_table')
+  assert.equal(state.editing, '')
+  assert.equal(state.editingDefinition, null)
+})
+
+test('编辑已有登记：保存失败时留在编辑模式（用户可以改完再试）', async () => {
+  const { controller, state } = stubService({
+    async saveDefinition() { throw new Error('服务器内部错误') },
+  })
+  await controller.editRegistered('base_node_relation')
+  const ok = await controller.saveRegisteredDefinition()
+  assert.equal(ok, false)
+  assert.match(state.draftError, /^保存失败：/)
+  assert.equal(state.editing, 'base_node_relation')
+})
+
+test('cancelEditing 只清本地状态，不发请求', async () => {
+  const { controller, state, calls } = stubService()
+  await controller.editRegistered('base_node_relation')
+  const before = calls.length
+  controller.cancelEditing()
+  assert.equal(state.editing, '')
+  assert.equal(state.editingDefinition, null)
+  assert.equal(calls.length, before)
 })
