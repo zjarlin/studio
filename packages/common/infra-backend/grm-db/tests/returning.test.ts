@@ -57,6 +57,33 @@ const GENERATED: ModelDescriptor = {
   },
 }
 
+/**
+ * **每一列都有库侧默认值**的表：`returningDefaults()` 的唯一正经用法。
+ *
+ * `id` 由序列 / rowid 给、`label` 与 `serial` 都带 `default`，所以
+ * `insert into t default values` 一定成功 —— 断言能落在「回的是这一行」上，
+ * 而不是「约束恰好没拦住」。
+ */
+const DEFAULTS: ModelDescriptor = {
+  name: 'ReturningDefaultsProbe',
+  tableName: 'returning_defaults_probe',
+  columns: {
+    id: { type: 'bigint', name: 'id', primary: true },
+    label: { type: 'varchar', name: 'label' },
+    serial: { type: 'bigint', name: 'serial' },
+  },
+}
+
+/** **没有**默认值且 NOT NULL 的表：`default values` 在这里必须由库判错。 */
+const REQUIRED: ModelDescriptor = {
+  name: 'ReturningRequiredProbe',
+  tableName: 'returning_required_probe',
+  columns: {
+    id: { type: 'bigint', name: 'id', primary: true },
+    label: { type: 'varchar', name: 'label' },
+  },
+}
+
 /** 条件更新的载体：`flag` 是载荷列，`label` 用来验多列投影。 */
 const MUTABLE: ModelDescriptor = {
   name: 'ReturningMutableProbe',
@@ -69,9 +96,20 @@ const MUTABLE: ModelDescriptor = {
   },
 }
 
-const DESCRIPTORS = [GENERATED, MUTABLE]
+const DESCRIPTORS = [GENERATED, MUTABLE, DEFAULTS, REQUIRED]
 
 const DDL_PG = `
+drop table if exists returning_defaults_probe;
+create table returning_defaults_probe (
+  id bigserial primary key,
+  label varchar(255) not null default '默认',
+  serial bigint not null default 0
+);
+drop table if exists returning_required_probe;
+create table returning_required_probe (
+  id bigint primary key,
+  label varchar(255) not null
+);
 drop table if exists returning_generated_probe;
 create table returning_generated_probe (
   id bigserial primary key,
@@ -89,6 +127,15 @@ create table returning_mutable_probe (
 `
 
 const DDL_SQLITE = `
+create table returning_defaults_probe (
+  id integer primary key autoincrement,
+  label text not null default '默认',
+  serial integer not null default 0
+);
+create table returning_required_probe (
+  id integer not null primary key,
+  label text not null
+);
 create table returning_generated_probe (
   id integer primary key autoincrement,
   label text,
@@ -141,6 +188,36 @@ async function expectReturningPort(db: Db): Promise<void> {
   // 5) 唯一冲突仍然报错（`returning` 不改写错误语义）。
   await expect(db.inserts(GENERATED.name).returning({ id: '77', label: '重复' }, ['id']))
     .rejects.toThrow()
+
+  // ── insert … default values returning ───────────────────────────────
+  //
+  // 6) 一列都不给也能写：库侧把每个默认值填上，回的是**这一行**（不是「随便一行」）。
+  const defaults = await db.inserts(DEFAULTS.name)
+    .returningDefaults(['id', 'label', 'serial'])
+  expect(defaults).toEqual({ id: '1', label: '默认', serial: '0' })
+  const defaultsAgain = await db.inserts(DEFAULTS.name).returningDefaults(['id', 'label'])
+  // 第二次的 `id` 必须往前走 —— 证明每一次都真的插了一行，不是回读了同一行。
+  expect(defaultsAgain).toEqual({ id: '2', label: '默认' })
+
+  // 7) 全默认值插入里，NOT NULL 且**无默认**的列由**库**判错，端口不替它提前拒绝。
+  //    这条是「客户端提交空表单」的判据来源：JVM 在同一请求上给 409（SQLSTATE 23502），
+  //    若端口在这里 `throw` 一个普通 Error，调用方只能翻成 500。
+  const requiredFailure = await db.inserts(REQUIRED.name)
+    .returningDefaults(['id', 'label'])
+    .then(() => null, (error: unknown) => error)
+  expect(requiredFailure).toBeInstanceOf(Error)
+  // 断言的是**「库判的」**，不是「端口判的」：端口一旦自己 throw，这条文案里
+  // 就不会有表名。具体是哪一列**不钉** —— 方言差在这里是真的：
+  //   PostgreSQL：`returning_required_probe.id` 没有序列/默认 → 报 `id`（23502）；
+  //   SQLite：`integer primary key` 是 rowid 的别名，不交值也自增 → 只剩 `label` 不满足。
+  // 钉死一个列名会让这条用例只在一种方言上成立，而两种方言都是交付目标。
+  const requiredMessage = String((requiredFailure as Error).message)
+  expect(requiredMessage).toContain('returning_required_probe')
+  expect(requiredMessage.toLowerCase()).toMatch(/not.null|23502/)
+
+  // 8) 投影拼错仍然在发语句之前拒绝（`default values` 不改这条）。
+  await expect(db.inserts(DEFAULTS.name).returningDefaults(['nope']))
+    .rejects.toThrow(/没有属性 nope/)
 
   // ── update … returning ──────────────────────────────────────────────
   await db.inserts(MUTABLE.name).values([

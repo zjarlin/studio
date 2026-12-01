@@ -97,6 +97,43 @@ export interface InsertPort {
     row: Readonly<Record<string, unknown>>,
     properties: readonly string[],
   ): Promise<Record<string, unknown> | undefined>
+
+  /**
+   * 插一行「**一列都不给**」，让库侧把每个默认值都填上，再把结果读回。
+   *
+   * ## 为什么它不能并进 {@link returning}
+   *
+   * `returning({}, …)` 是**调用方的 bug**：那条方法收的是一份「我要写进去的值」，
+   * 空的那份既没有列也没有值，说明拼装逻辑漏了。端口在这里必须响亮失败，
+   * 否则真正的缺陷（某个分支算出了空 patch）会静默变成一次「全默认值插入」。
+   *
+   * 而本条方法的**语义**恰恰就是「一列都不给」：`insert into t default values`。
+   * 两个意图长得一样、含义相反，所以只能是两个方法名。
+   *
+   * ## 谁需要它
+   *
+   * 运行期 CRUD 的 `POST /runtime-crud/{code}/create` 收到 `{}`：登记里所有列都是
+   * 库侧默认值或可空时，**这一次插入是合法的**，该由库来判约束。实测
+   * （`wt_user_probe`，PG 15.19 + sql.js 1.17）：
+   *
+   * | 表 | `insert into t default values` |
+   * | --- | --- |
+   * | `iot_simulator`（`id BIGINT NOT NULL` 无默认） | `23502` → 运行期 CRUD 判 409 |
+   * | 全默认值的表 | 成功，回一行 |
+   *
+   * 迁移前这一步是端口里的 `throw`，于是「客户端提交了空表单」被报成 **500**，
+   * 而 JVM 在同一个请求上回 **409**（数据库的 `23502` 经它自己的错误翻译）。
+   * 调用方（浏览器）无法从 500 得到任何可行动的结论，409 才是「你的数据不完整」。
+   *
+   * ## 两种方言都支持这一句
+   *
+   * PostgreSQL：`insert into t default values returning …`（标准语法）。
+   * SQLite（sql.js 1.17 / SQLite 3.54.1）：同上（实测回 `[{"id":"1","name":"x"}]`）。
+   * 所以这里没有方言分支 —— 与 {@link returning} 的「一条语句覆盖两种方言」同一条判据。
+   */
+  returningDefaults(
+    properties: readonly string[],
+  ): Promise<Record<string, unknown> | undefined>
 }
 
 /** 造一个插入端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
@@ -201,6 +238,27 @@ export function createInsertPort(deps: InsertDeps, modelName: string): InsertPor
       const result = await deps.run({
         sql: `insert into ${table} (${columns}) values (${slots}) returning ${projection}`,
         params,
+      })
+      return result.rows?.[0]
+    },
+
+    async returningDefaults(properties) {
+      const descriptor = descriptorOfModelNamed(modelName)
+      if (descriptor === undefined) {
+        // 与 `returning()` 同一句文案：两条出口的失败原因相同，措辞必须一致。
+        throw new Error(
+          `grm-db: 模型 "${modelName}" 没有对应的描述符，无法按属性名插入。`
+          + '请用 modelOfDescriptor()/splitModelsOfDescriptors() 建模型（它们会登记描述符）。',
+        )
+      }
+      const { table } = target()
+      const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
+      // 投影先算：拼错的属性在这里就抛，不会先写进库再报「读回失败」。
+      const projection = projectionOfDescriptor(descriptor, properties, quote)
+      // 没有 `default` 关键字的方言（MySQL 的 `insert into t () values ()`）不在本仓的
+      // 交付目标里 —— PostgreSQL 与 SQLite 都认标准写法，所以不写方言分支。
+      const result = await deps.run({
+        sql: `insert into ${table} default values returning ${projection}`,
       })
       return result.rows?.[0]
     },
