@@ -28,11 +28,17 @@
  * 2. {@link registrationProblemsOf}：definition + 表结构 → 一组说人话的问题；
  * 3. 都不落库、不读 `runtime_resource`、不判权限 —— 那些仍归 {@link RuntimeCrud}。
  *
+ * ## `permissions` 给的是**占位**，不是空串（第三十九轮改）
+ *
+ * 四条缺省值都是 `<code>:<动作>`（见 {@link placeholderPermissionsOf}）。改前是四个
+ * 空串，而那让「照草案登记」变成「登记一张谁也进不去的表」——空串在 `allowed()` 里
+ * 恒假，连 `super_admin` 与 `*:*` 都不放行。占位是安全的那条理由有实测反例，
+ * 见 `placeholderPermissionsOf()` 的文件注释。
+ *
  * ## 草案**故意**不写的东西
  *
  * | 不写 | 理由 |
  * | --- | --- |
- * | `permissions` | 权限点是**业务决定**，猜一个（`code:read`）会让一张表在装上之后默认谁都进不去，而「默认拒绝」在用户眼里就是「登记了但不显示」 |
  * | `menu` | 挂在哪个父菜单、排第几，只有登记人知道 |
  * | `option.column[].search` | 搜哪些列是产品决定；`string` 列全开搜索会让列表页多出三十个输入框 |
  * | `rules`（大部分情况） | 必填与否已经由 `nullable` 进了 `storage`，`rules` 是渲染侧的**第二份**判据。**只有一种例外**：见下一条 |
@@ -136,6 +142,61 @@ export interface RegistrationDraftOptions {
   readonly permissions?: Readonly<Record<'read' | 'create' | 'update' | 'delete', string>>
   /** 标题（缺省 = 资源编码）。 */
   readonly title?: string
+}
+
+/**
+ * 草案的**缺省权限点**：`<code>:read` / `<code>:create` / `<code>:update` / `<code>:delete`。
+ *
+ * ## 为什么不给空串（这是第三十九轮改的，改前是四个空串）
+ *
+ * `allowed()` 的第一句是 `permission.length === 0 → false`，**在** `*:*` 与
+ * `super_admin` 之前就返回。所以空串的语义不是「没说谁能访问」，而是
+ * 「这个操作不存在」—— 连超级管理员都进不去。于是「照草案登记」的结果是：
+ *
+ * ```
+ * POST /runtime-crud/runtime_resource/create           → 200
+ * GET  /runtime-crud/resources                         → 里没有它
+ * GET  /runtime-crud/<code>/metadata                   → 403 没有该操作权限
+ * ```
+ *
+ * 实测（`wt_fresh_probe`，第三十九轮）：一张全新表 `zz_zero_probe_table`
+ * 走完整闭环，第 4、5 步断在这里。而 `permissions-empty` 那条 warning 说的是
+ * 「先登记、后配权限点是允许的」—— **那条路不存在**：后配权限点必须改
+ * `definition` 再存一次，而 `not-null-without-default` 的误报会让一部分登记
+ * 改不回去（同文件 `offersCreate()` 的文件注释里那 5 条实测）。
+ *
+ * ## 为什么占位是安全的（改前那条理由现在有实测反例）
+ *
+ * 改前的理由逐字是「猜一个 `code:read` 会让一张表在装上之后**默认对所有人开放**」。
+ * 这句在本仓不成立：权限点**不是**在登记里出现就被授予，它要经过
+ * 「菜单行 `system_menu.permission` → `role_menu_mapping` → 用户」才落到某个人身上。
+ * 真库 `wt_fresh_probe` 上三个方向都验过：
+ *
+ * | 查询 | 结果 |
+ * | --- | --- |
+ * | `system_menu.permission` 里 `simulator:%` / `maintenance_plan:%` / `patrol_%` / `system:mail-%` 的行数 | **0** |
+ * | `system_menu.permission` 里形如 `<code>:(read|create|update|delete)` 的行数 | **0** |
+ * | 14 条登记里任何一个权限点等于 `*:*` | **0** |
+ *
+ * 也就是说本仓 14 条登记用的 `simulator:read` 那类名字**从来没有被授予过任何角色**，
+ * 它们能跑通只是因为超管带着 `*:*`。所以「填一个占位」与「填一个真实权限点」
+ * 在「会不会默认对所有人开放」上完全同构 —— 都不会。真正决定谁能访问的仍是
+ * 角色配置，而不是这里填了什么。
+ *
+ * ## 「可撤销」是这个占位必须满足的性质
+ *
+ * 占位名与真实权限点同形，所以管理员只要在角色里建一条同名菜单权限就**接管**了它；
+ * 也可以把它改成任意别的名字（登记页的权限点表单就是为此存在的）。
+ * 它不会像 `*:*` 那样把「持有通配」与「持有这一条」混成同一件事 ——
+ * 那才会让「只授予这一张表」这个意图无法表达。
+ */
+function placeholderPermissionsOf(code: string): Readonly<Record<'read' | 'create' | 'update' | 'delete', string>> {
+  return {
+    read: `${code}:read`,
+    create: `${code}:create`,
+    update: `${code}:update`,
+    delete: `${code}:delete`,
+  }
 }
 
 /**
@@ -245,15 +306,13 @@ export function registrationDraftOf(
     ...(tenantColumn === undefined ? {} : { tenantColumn }),
     /**
      * `permissions` **必须给对象**：`parseResource()` 的 `objectOf(value.permissions)`
-     * 对 `undefined` 报 `资源权限必须是对象`（400）。所以「草案不猜业务决定」落成
-     * **四个空串**，而不是「这个键不存在」。
+     * 对 `undefined` 报 `资源权限必须是对象`（400）。
      *
-     * 空串在 `allowed()` 里是「永远拒绝」—— 于是草案装上去之后谁都进不去。
-     * 那不是缺陷，是**必须**让登记人看见的事实：所以下面 `problems` 里有一条
-     * `permissions-empty` 的 warning 明说「装上之后没有任何角色能访问」。
-     * 悄悄填一个 `code:read` 才是错的（它会让一张表默认对所有人开放）。
+     * 缺省值是 `<code>:<动作>` 四条**占位**（见 {@link placeholderPermissionsOf}），
+     * 不是四个空串 —— 空串在 `allowed()` 里是「永远拒绝」，连 `*:*` 与 `super_admin`
+     * 都不放行，于是「照草案登记」等于登记了一张谁也进不去的表。
      */
-    permissions: options.permissions ?? { read: '', create: '', update: '', delete: '' },
+    permissions: options.permissions ?? placeholderPermissionsOf(code),
     option: {
       title: options.title?.trim() || code,
       rowKey: undefined,
@@ -495,12 +554,20 @@ export function registrationProblemsOf(
     typeof permissions === 'object' && permissions !== null
     && !Object.values(permissions).some((value) => typeof value === 'string' && value.length > 0)
   ) {
-    // 不是错误：先登记、后配权限点是合法次序（权限点可能要先在角色表里建出来）。
-    // 但它必须**说出来** —— 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
+    // 不是 error：「四个都是空串」在语法上完全合法（`parseResource()` 只要求是对象）。
+    // 但它**必须**说出来，因为它的语义不是「没说谁能访问」，而是「这个操作不存在」：
+    // `allowed()` 第一句对空串直接返回 false，**在** `*:*` 与 `super_admin` 之前 ——
+    // 连超级管理员都进不去。症状是「登记 200、`/resources` 里没有、`metadata` 403」。
+    //
+    // 草案自己不会再产出这种登记（缺省给 `<code>:<动作>` 占位，见
+    // `placeholderPermissionsOf()`），所以这条只对**手写**登记生效 ——
+    // 迁移里那几条只读登记正是这个形状（`iot_malfunction` 的 create/update/delete）。
     problems.push({
       code: 'permissions-empty',
       severity: 'warning',
-      message: '四个权限点都是空的：装上之后没有任何角色能访问这张资源（先登记、后配权限点是允许的）',
+      message: '四个权限点都是空的：`allowed()` 对空串恒假（连 `*:*` 与 super_admin 都不放行），'
+        + '装上之后谁都访问不了这张资源。要开放某一操作，就把那一位填上权限点；'
+        + '只想开放读取时，留空 create/update/delete 是对的',
     })
   }
   if (context.excluded !== undefined && context.excluded > 0) {

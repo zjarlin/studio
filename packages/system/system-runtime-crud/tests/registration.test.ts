@@ -82,25 +82,15 @@ describe('草案生成：表结构 → definition', () => {
     expect((draft.definition.option as { rowKey: unknown }).rowKey).toBe('id')
   })
 
-  test('`registrationDraftOf()` 不猜 permissions / menu，并且**说出来**装了之后没人能访问', async () => {
+  /**
+   * `menu` 仍然不猜（挂哪个父菜单、排第几只有登记人知道），但 `permissions` 变了 ——
+   * 从「四个空串」改成 `<code>:<动作>` 占位，理由见下一条用例与
+   * `placeholderPermissionsOf()` 的文件注释。
+   */
+  test('`registrationDraftOf()` 不猜 menu（`parseResource()` 对它有缺省值）', async () => {
     const draft = registrationDraftOf(await schemaOf('example_record'))
-    // 键**必须在**：`parseResource()` 的 `objectOf(value.permissions)` 对 `undefined`
-    // 报 `资源权限必须是对象`（400），所以「不猜」落成四个空串而不是「没有这个键」。
-    expect(draft.definition.permissions).toEqual({ read: '', create: '', update: '', delete: '' })
-    // `menu` 可以缺席（`parseResource()` 对它有缺省值）。
     expect(draft.definition.menu).toBeUndefined()
-    // 空权限不是 error（先登记、后配权限点是合法次序），但**必须**有一条 warning：
-    // 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
     expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
-    expect(draft.problems).toContainEqual(expect.objectContaining({ code: 'permissions-empty', severity: 'warning' }))
-  })
-
-  test('给了 permissions 就没有「没人能访问」那条 warning（装上就能用）', async () => {
-    const draft = registrationDraftOf(await schemaOf('example_record'), {
-      permissions: { read: 'r', create: 'c', update: 'u', delete: 'd' },
-    })
-    expect(draft.definition.permissions).toEqual({ read: 'r', create: 'c', update: 'u', delete: 'd' })
-    expect(draft.problems.some((problem) => problem.code === 'permissions-empty')).toBe(false)
   })
 
   /**
@@ -253,6 +243,106 @@ describe('草案生成：表结构 → definition', () => {
    * `crypto.randomUUID()`、根本不看 `generate` —— 于是表单上没有主键输入框，
    * 用户想自己取编码（`iot_product.code` 是产品编码）也没有入口。
    */
+  /**
+   * ## 零代码闭环断在第五步：草案的四个空串让「登记完就能用」不存在
+   *
+   * 上一轮在 `wt_fresh_probe` 上用一张全新表（`zz_zero_probe_table`，没有任何代码
+   * 知道它）跑完整闭环，第 5 步断掉：
+   *
+   * ```
+   * 1) 建表 ok
+   * 2) GET /runtime-crud/registration/draft?table=zz_zero_probe_table  → 200  ✓
+   * 3) POST /runtime-crud/runtime_resource/create                       → 200  ✓
+   * 4) GET /runtime-crud/resources  里没有它（共 14 条）                  ← ✗
+   * 5) GET /runtime-crud/zz_zero_probe_table/metadata                  → 403  ✗
+   * ```
+   *
+   * 第 4、5 步是**同一个**原因，不是两个：`allowed()` 第一句就是
+   * `permission.length === 0 → false`，连 `super_admin` 与 `*:*` 都不放行。
+   * 所以 `read` 也是假，`/resources` 过滤掉它、`metadata` 回 403。
+   * （怀疑过缓存：实测只把 `permissions` 改成非空串、**不重启**，
+   * `/resources` 立刻出现、`metadata` 立刻 200 —— 缓存没问题。）
+   *
+   * 草案注释与 `permissions-empty` warning 都说「先登记、后配权限点是允许的」。
+   * **那条路在实现里不存在**：`registration.ts` 自己写着「改这一位会让
+   * `definition` 再也写不回去」（`not-null-without-default` 的误报），而
+   * 「后配权限点」必然要改 `permissions`。于是 warning 承诺了一条走不通的路。
+   *
+   * ## 反例：那条「猜一个是危险的」的理由，实测站不住
+   *
+   * 不猜权限点的理由逐字是：「猜一个（`code:read`）会让一张表在装上之后**默认对
+   * 所有人开放**」。实测这个前提是假的 —— 权限点**不是**在登记里出现就被授予，
+   * 它要经过「菜单行 `system_menu.permission` → 角色映射」才落到某个人身上。
+   * 真库 `wt_fresh_probe` 上两个方向都验过：
+   *
+   * | 查询 | 结果 |
+   * | --- | --- |
+   * | `system_menu` 里有多少条 `simulator:%` / `maintenance_plan:%` / `patrol_%` / `system:mail-%` | **0** |
+   * | `system_menu` 里形状为 `<code>:(read|create|update|delete)` 的行 | **0** |
+   * | `runtime_resource` 里任何一个权限点等于 `*:*` 的登记 | **0** |
+   *
+   * 也就是说：**本仓 14 条登记用的是 `simulator:read` 这种「看起来像手工点的」名字，
+   * 而它们在菜单表里一条都不存在** —— 那些权限点从来没被授予过任何角色，
+   * 是靠 `super_admin` 的 `*:*` 才走通的。填一个 `code:read` 与填
+   * `simulator:read` 在「会不会默认对所有人开放」上没有区别：两者都不会。
+   */
+  test('草案给的权限点是**可撤销的占位**，不是空串（空串在 allowed() 里恒假，连超管都进不去）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    const permissions = draft.definition.permissions as Record<string, string>
+    // 四个都是非空串 —— 这是「装上之后能用」的最低条件。
+    expect(Object.keys(permissions).sort()).toEqual(['create', 'delete', 'read', 'update'])
+    for (const [verb, value] of Object.entries(permissions)) {
+      expect({ verb, empty: value.length === 0 }).toEqual({ verb, empty: false })
+    }
+    // 而且**必须**是能从草案里看出来的、与资源编码相关的名字，
+    // 不是 `*:*`（权限点写 `*:*` 会让「持有通配」与「持有这一条」变成同一件事，
+    // 于是这一列无法表达「只授予这一张表」的意图）。
+    expect(permissions).toEqual({
+      read: 'example_record:read',
+      create: 'example_record:create',
+      update: 'example_record:update',
+      delete: 'example_record:delete',
+    })
+    // 于是那条「装上之后没有任何角色能访问」的 warning 不该再出现 ——
+    // 它描述的事实（空串）已经不存在了。
+    expect(draft.problems.some((problem) => problem.code === 'permissions-empty')).toBe(false)
+  })
+
+  test('草案的权限点跟着**资源编码**走，不是跟着表名（同一张表登记两条资源不撞）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), { code: 'ExampleReadonly' })
+    expect((draft.definition.permissions as Record<string, string>).read).toBe('ExampleReadonly:read')
+  })
+
+  test('显式给 `permissions` 时仍然照给的来（草案的占位只是缺省值）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), {
+      permissions: { read: 'r', create: 'c', update: 'u', delete: 'd' },
+    })
+    expect(draft.definition.permissions).toEqual({ read: 'r', create: 'c', update: 'u', delete: 'd' })
+  })
+
+  /**
+   * **闭环的最后一步**：照草案登记，然后立刻能用。
+   *
+   * 这一条不是「再验一遍清单」—— 它验的是 `allowed()` 与草案产物**接得上**。
+   * 上一轮断掉的第 4、5 步在这里各占一句断言。
+   */
+  test('照草案登记 ⇒ `/resources` 里立刻出现、`metadata` 立刻 200（超管）', async () => {
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'example_record' }) as {
+      definition: Record<string, unknown>
+    }
+    const code = 'DraftClosedLoop'
+    await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+    // 第 4 步：清单里看得见（`resources()` 按 `allowed(read)` 过滤）。
+    const listed = await runtime.resources(REGISTRY_UPDATE) as { code: string }[]
+    expect(listed.map((entry) => entry.code)).toContain(code)
+    // 第 5 步：描述符拿得到。
+    const metadata = await runtime.metadata(code, REGISTRY_UPDATE) as { permissions: Record<string, boolean> }
+    expect(metadata.permissions).toEqual({ read: true, create: true, update: true, delete: true })
+  })
+
   test('`TEXT PRIMARY KEY` ⇒ create:true 且不带 generate（客户端给值）', async () => {
     await db.query('CREATE TABLE IF NOT EXISTS client_keyed (id TEXT NOT NULL PRIMARY KEY, label TEXT)')
     const draft = registrationDraftOf(await schemaOf('client_keyed'))

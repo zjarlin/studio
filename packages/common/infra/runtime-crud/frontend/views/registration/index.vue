@@ -50,7 +50,12 @@
 
                 <el-form label-position="top" class="runtime-registration__form">
                     <el-form-item :label="t('code')" required>
-                        <el-input v-model="state.code" style="max-width: 320px" />
+                        <!-- `@input` 接 `renameCode()`：草案给的四个权限点是
+                             `<code>:<动作>` 占位，改了编码必须跟着改前缀，否则提交出来的
+                             登记是「code 是新的、权限点前缀是旧的」——它不会报错，
+                             只有真给角色配这条权限时才发现串对不上名字。 -->
+                        <el-input :model-value="state.code" style="max-width: 320px"
+                            @update:model-value="changeCode" />
                     </el-form-item>
                     <!--
                         权限点必须是表单字段，不能留给「登记完再去改 JSON」：
@@ -61,7 +66,8 @@
                     -->
                     <el-form-item :label="t('permissions')">
                         <el-input v-for="key in PERMISSION_KEYS" :key="key" v-model="state.permissions[key]"
-                            :placeholder="t('permissionPlaceholder', { key })" class="runtime-registration__permission" />
+                            :placeholder="t('permissionPlaceholder', { key, code: state.code || 'code' })"
+                            class="runtime-registration__permission" />
                     </el-form-item>
                     <el-alert v-if="partialHint" :title="t('permissionsPartial', { keys: partialHint.join(' / ') })"
                         type="warning" :closable="false" show-icon class="runtime-registration__problem" />
@@ -162,6 +168,12 @@ const canSubmit = computed(() =>
     && state.code.trim().length > 0)
 
 const pick = (row) => { if (row?.table) void controller.selectTable(row.table) }
+
+/** 编码改了：交给控制器判断「哪几位权限点还是草案给的占位」。 */
+function changeCode(value) {
+    state.code = typeof value === 'string' ? value : ''
+    controller.renameCode(state.code)
+}
 
 /** 编辑一条已有登记（用户点的是「已登记」那一行）。 */
 async function edit(row) {

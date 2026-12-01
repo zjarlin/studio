@@ -132,8 +132,15 @@ export const initialRegistrationState = () => ({
   table: '', draft: null, draftLoading: false, draftError: '',
   /** 表单里那份资源编码（默认与表名一致）。 */
   code: '',
-  /** 表单里那四个权限点（初值取草案里那份，草案给的是空串）。 */
+  /**
+   * 表单里那四个权限点（初值取草案里那份，现在得到的是 `<code>:<动作>` 占位）。
+   *
+   * 与 `placeholderCode` 一起决定「编码改了要不要跟着改前缀」：只有值还是
+   * `<placeholderCode>:<动作>` 的那几位才算「草案给的那份」，见 `renameCode()`。
+   */
   permissions: emptyPermissions(),
+  /** 当前这套占位权限点属于哪个编码（空串 = 当前没有占位来源）。 */
+  placeholderCode: '',
   /** 正在编辑哪一条**已有**登记（空串 = 不在编辑模式，走 `register()`）。 */
   editing: '',
   /** 编辑模式下那份原始 definition（`saveRegisteredDefinition` 的基线）。 */
@@ -176,6 +183,7 @@ export function createRegistrationController(service, state, messages = {}) {
     // B 表带着 A 表的权限点提交，而 B 表的 code 已经换了 —— 那一串权限点指向的是
     // 一个不存在的资源前缀，登记成功但谁也进不去。
     state.permissions = emptyPermissions()
+    state.placeholderCode = ''
     // 换表就离开「编辑已有登记」模式：那条 definition 属于**上一条**登记，
     // 带着它去保存会把 A 的字段写进 B（编码已换、字段还是 A 的）。
     state.editing = ''
@@ -188,6 +196,9 @@ export function createRegistrationController(service, state, messages = {}) {
       state.draft = draft
       state.code = draft.code
       state.permissions = permissionsOf(draft.definition)
+      // 记下这套占位权限点属于哪个编码：`renameCode()` 靠它判「这一位还是草案给的吗」。
+      // 编辑已有登记时**不**设它（那份权限点是登记里存的，不是草案现生成的）。
+      state.placeholderCode = draft.code
     } catch (error) {
       if (revision === draftRevision) state.draftError = fail(error)
     } finally {
@@ -260,6 +271,9 @@ export function createRegistrationController(service, state, messages = {}) {
       state.editing = trimmed
       state.code = trimmed
       state.permissions = permissionsOf(parsed)
+      // 编辑模式下的权限点是**登记里存的**，不是草案占位 —— 改编码时不能顺手改它们
+      // （那会把一条真实在用的权限点改成别的名字）。
+      state.placeholderCode = ''
       state.editingDefinition = parsed
       return true
     } catch (error) {
@@ -297,6 +311,49 @@ export function createRegistrationController(service, state, messages = {}) {
     }
   }
 
+    /**
+   * 表单里那个编码被改了 —— 把**草案给的占位权限点**跟着改。
+   *
+   * ## 不改会怎样（本轮实测）
+   *
+   * 草案缺省给的是 `<code>:read` 四条（后端 `placeholderPermissionsOf()`），而
+   * `state.code` 是可编辑的。用户把 `zz_probe` 改成 `order_record` 之后如果权限点
+   * 留在旧前缀上，提交出来的登记是：
+   *
+   * ```
+   * definition.code        = "order_record"
+   * definition.permissions = {"read": "zz_probe:read", ...}   ← 指向不存在的资源
+   * ```
+   *
+   * 它**不会**报错（超管带 `*:*`，登记、列表、增删改查全绿）—— 只有真给某个角色
+   * 配这条权限的时候才会发现「这个串跟我以为的资源名对不上」。
+   *
+   * ## 为什么是「跟着改」而不是「清空」
+   *
+   * 清空 = 四个空串 = 谁都进不去（`allowed()` 对空串恒假）。那等于把
+   * `permissions-empty` 那个缺陷从另一头重新引入一遍。
+   *
+   * ## 为什么只改「还是占位形状」的那几位
+   *
+   * 用户手工换成 `system:order:query` 这种名字，是「我就是要用这个名字」的意思 ——
+   * 覆盖它会把用户的输入吃掉。判据是**形状**：这一位的值恰好等于
+   * `<旧编码>:<这一位自己的动作>` 才算「还是草案给的那份」。这个判据不需要额外
+   * 存一份「草案原值」，也不会把用户改过的值误判成占位。
+   */
+  function renameCode(code) {
+    const previous = typeof state.placeholderCode === 'string' ? state.placeholderCode : ''
+    const next = typeof code === 'string' ? code.trim() : ''
+    if (next.length === 0) return
+    const permissions = state.permissions && typeof state.permissions === 'object' ? state.permissions : {}
+    const renamed = emptyPermissions()
+    for (const key of PERMISSION_KEYS) {
+      const value = typeof permissions[key] === 'string' ? permissions[key] : ''
+      renamed[key] = previous.length > 0 && value === `${previous}:${key}` ? `${next}:${key}` : value
+    }
+    state.permissions = renamed
+    state.placeholderCode = next
+  }
+
   /** 退出「编辑已有登记」模式（不动服务端）。 */
   function cancelEditing() {
     state.editing = ''
@@ -322,5 +379,8 @@ export function createRegistrationController(service, state, messages = {}) {
     }
   }
 
-  return { loadTables, selectTable, register, unregister, editRegistered, saveRegisteredDefinition, cancelEditing }
+  return {
+    loadTables, selectTable, register, unregister,
+    editRegistered, saveRegisteredDefinition, cancelEditing, renameCode,
+  }
 }

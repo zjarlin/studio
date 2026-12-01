@@ -43,9 +43,18 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 → { code, definition, schema, excluded: [{ column, reason }], problems: [{ code, severity, message, column? }] }
 ```
 
-草案**故意**不写 `permissions` 的具体值、`menu` 与 `option.column[].search`：那三样是业务决定。
-但不猜 ≠ 不说 —— 四个权限点落成空串时会有一条 `permissions-empty` warning 明说
-「装上之后没有任何角色能访问这张表」，因为「登记了但页面上看不到」是这条路线最常见的一次困惑。
+草案**故意**不写 `menu` 与 `option.column[].search`：那两样是业务决定。
+
+`permissions` 给的是四条**占位** `<code>:read` / `<code>:create` / `<code>:update` /
+`<code>:delete`，不是空串 —— 空串在 `allowed()` 里恒假（在 `*:*` 与 `super_admin` 之前
+就返回），于是「照草案登记」会得到一张**谁也访问不了**的表：登记 200、`/resources` 里
+没有它、`metadata` 403。占位不会让表「默认对所有人开放」：权限点要经
+`system_menu.permission` → `role_menu_mapping` → 用户才落到某个人身上，而本仓 14 条登记的
+权限点在 `system_menu` 里一条都不存在（真库实测）。管理员只要在角色里建一条同名权限
+就接管了它，也可以把它改成任意别的名字。
+
+`permissions-empty` 那条 warning 仍然保留，但它现在只对**手写**登记生效（迁移里那几条
+只读登记正是这个形状）——它的文案说清了「空串 = 连超管都不放行」。
 
 **判据只有一份**（`registrationProblemsOf()`）：草案端点与真正写登记表时的
 `validateResourceRegistration()` 都调它。改一处等于改两处，不要为某个调用点另写一份。

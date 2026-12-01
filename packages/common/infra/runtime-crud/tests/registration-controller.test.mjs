@@ -39,9 +39,19 @@ const registeredOf = (code = 'iot_notify_group', definition = null) => ({
   }),
 })
 
+/**
+ * 草案的权限点是 **`<code>:<动作>` 四条占位**，不是四个空串。
+ *
+ * 这与后端 `registrationDraftOf()` 现在的产物同形（`placeholderPermissionsOf()`）。
+ * 桩曾经用四个空串 —— 那是改前的形状，于是桩与实现一起「过」而契约早就变了。
+ */
+const placeholderPermissions = (code) => ({
+  read: `${code}:read`, create: `${code}:create`, update: `${code}:update`, delete: `${code}:delete`,
+})
+
 const draftOf = (table = 'iot_notify_group', problems = []) => ({
   code: table,
-  definition: { code: table, table, id: 'id', tenantColumn: 'tenant_id', permissions: { read: '', create: '', update: '', delete: '' }, option: { rowKey: 'id', column: [] } },
+  definition: { code: table, table, id: 'id', tenantColumn: 'tenant_id', permissions: placeholderPermissions(table), option: { rowKey: 'id', column: [] } },
   schema: { table, columns: [] },
   excluded: ['tenant_id'],
   problems,
@@ -66,7 +76,10 @@ test('`definitionOf` 用表单编码覆盖草案编码，别的字段一个不�
   assert.equal(definition.table, 'iot_notify_group')
   assert.equal(definition.tenantColumn, 'tenant_id')
   // 权限点原样带上：裁掉它们而不说，用户会在提交后发现「我填的权限点没了」。
-  assert.deepEqual(definition.permissions, { read: '', create: '', update: '', delete: '' })
+  // 草案给的是 `<code>:<动作>` 占位（后端 `placeholderPermissionsOf()`），
+  // 所以这里带的是**草案自己那份**，前缀还是草案的编码 —— `renameCode()` 那一层
+  // 才负责把它跟着表单编码改掉（`definitionOf()` 只换 `code` 这一个键）。
+  assert.deepEqual(definition.permissions, placeholderPermissions('iot_notify_group'))
 })
 
 test('`definitionOf` 在编码为空时保留草案原来的 code（不写空串进去）', () => {
@@ -213,8 +226,64 @@ test('权限点：换表必须清掉上一张表的权限点（否则 B 表带�
   await controller.selectTable('table_a')
   state.permissions = { read: 'table_a:read', create: '', update: '', delete: '' }
   await controller.selectTable('table_b')
-  // 换表的那一刻必须是空 —— 而 `permissionsOf(draft_b)` 给的就是草案里那份（空串）。
-  assert.deepEqual(state.permissions, emptyPermissions())
+  // 换表的那一刻必须是 **B 表自己的**占位 —— 而 `permissionsOf(draft_b)` 给的就是
+  // 草案里那份（`<code>:<动作>`）。改前这里是四个空串，那条断言守的是同一个事实：
+  // 「B 表绝不能带着 A 表的前缀提交」。
+  assert.deepEqual(state.permissions, placeholderPermissions('table_b'))
+  assert.equal(state.placeholderCode, 'table_b')
+})
+
+/**
+ * 改了编码之后，权限点前缀必须跟着走。
+ *
+ * ## 缺陷现场（本轮实测的**用户可见**形状）
+ *
+ * 草案缺省给的权限点是 `<code>:read` 等四条（后端 `placeholderPermissionsOf()`）。
+ * 而 `state.code` 是可编辑的 —— 用户把 `zz_probe` 改成 `order_record` 之后，
+ * 表单里那四个权限点还是 `zz_probe:read`。提交结果：
+ *
+ * ```
+ * definition.code = "order_record"
+ * definition.permissions.read = "zz_probe:read"   ← 指向一个不存在的资源前缀
+ * ```
+ *
+ * 它**不会** 403（超管带 `*:*`），所以登记、列表、增删改查全绿 —— 只有真给某个
+ * 角色配权限点的时候才会发现「这个串跟我以为的资源名对不上」。
+ *
+ * ## 为什么是「跟着改」而不是「清空」
+ *
+ * 清空会让 `state.permissions` 变成四个空串，那样提交出来的是**谁都进不去**的登记
+ * （`allowed()` 对空串恒假）—— 等于把刚修好的缺陷从另一头重新引入。
+ * 而权限点是没有语义的字符串，跟着编码走是唯一不丢用户输入又不出错的做法；
+ * 用户显式改过的也就覆盖掉，因为那正是「我就是要用这个名字」的意思。
+ */
+test('权限点：改了编码之后，草案那套占位前缀跟着改（不留旧前缀）', async () => {
+  const { controller, state, calls } = stubService()
+  await controller.selectTable('table_a')
+  // 草案给的是 `table_a:read` 那套（见 `draftOf()`）。
+  assert.deepEqual(state.permissions, { read: 'table_a:read', create: 'table_a:create', update: 'table_a:update', delete: 'table_a:delete' })
+  state.code = 'order_record'
+  controller.renameCode('order_record')
+  assert.deepEqual(state.permissions, {
+    read: 'order_record:read', create: 'order_record:create',
+    update: 'order_record:update', delete: 'order_record:delete',
+  })
+  await controller.register()
+  const register = calls.find((call) => call.call === 'register')
+  assert.equal(register.code, 'order_record')
+  assert.deepEqual(register.definition.permissions, {
+    read: 'order_record:read', create: 'order_record:create',
+    update: 'order_record:update', delete: 'order_record:delete',
+  })
+})
+
+test('权限点：手工改过的权限点不被改编码覆盖（用户的意图优先）', async () => {
+  const { controller, state } = stubService()
+  await controller.selectTable('table_a')
+  // 用户把它换成了一条**别的**权限点（角色表里已有的那种）。
+  state.permissions = { read: 'system:order:query', create: '', update: '', delete: '' }
+  controller.renameCode('order_record')
+  assert.deepEqual(state.permissions, { read: 'system:order:query', create: '', update: '', delete: '' })
 })
 
 test('权限点：登记时真的把表单填的权限点提交上去', async () => {
@@ -226,14 +295,17 @@ test('权限点：登记时真的把表单填的权限点提交上去', async ()
   assert.deepEqual(register.definition.permissions, { read: 'g:read', create: '', update: '', delete: 'g:delete' })
 })
 
-test('权限点：不填就提交 —— 提交的是空串，而不是「没有 permissions 这个键」', async () => {
+test('权限点：一个字没改就提交 —— 提交的是草案那套占位，不是「没有 permissions 这个键」', async () => {
   const { controller, calls } = stubService()
   await controller.selectTable('iot_notify_group')
   await controller.register()
   const register = calls.find((call) => call.call === 'register')
   // 后端 `parseResource()` 的 `objectOf(value.permissions)` 对 `undefined` 报 400，
-  // 所以「四个空串」才是那个键必须存在的理由。
-  assert.deepEqual(register.definition.permissions, { read: '', create: '', update: '', delete: '' })
+  // 所以这个键必须存在 —— 而它现在带的是 `<code>:<动作>` 四条占位。
+  //
+  // 改前这里是四个空串，那条断言的同一次运行里就藏着一个反例：空串在 `allowed()`
+  // 里恒假（连 `*:*` 都不放行），于是「一个字没改就提交」等于登记了一张谁也进不去的表。
+  assert.deepEqual(register.definition.permissions, placeholderPermissions('iot_notify_group'))
 })
 
 test('PERMISSION_KEYS 是四个、顺序固定（表单与 definition 靠它对齐）', () => {
