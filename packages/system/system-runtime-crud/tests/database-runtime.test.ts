@@ -161,6 +161,82 @@ describe('权限与租户边界', () => {
     expect(page.total).toBe('1')
   })
 
+  /**
+   * ## 零代码路线的**最后一米**：非超管拿着真实权限点能真的用起来
+   *
+   * 第三十九轮把草案的权限点从空串改成 `<code>:<动作>` 占位之后，超管这一侧
+   * 已经验过了（`registration.test.ts` 的「照草案登记 ⇒ /resources 里立刻出现」）。
+   * 但那条用例用的是 `*:*` —— 它证明不了**占位不是一句只能给超管看的空话**。
+   *
+   * 真库 `wt_fresh_probe` 上手工验过一遍（建窄角色 → 只授四个占位点 →
+   * metadata / create / page / update / delete 全 200），但手工探测不是门禁：
+   * 下次谁把 `allowed()` 改成「占位只在超管下生效」，没有任何用例会红。
+   * 这一条把那次探测固化下来，判据全部走 `placeholderPermissionsOf()` 的**产物形状**
+   * （`<code>:<动作>`），不写死字符串 —— 草案的实现改了，这里跟着改，不会各自漂移。
+   */
+  test('非超管拿着草案给的那四个占位权限点，六个操作全通（不是只有超管能用）', async () => {
+    const draft = await runtime.registrationDraft(signedIn(['*:*']), { table: 'example_record' }) as {
+      readonly definition: Record<string, unknown>
+      readonly problems: readonly { severity: string }[]
+    }
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    const code = 'ClosedLoopNarrow'
+    await runtime.create('runtime_resource', signedIn(['*:*']), {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+
+    // **只**带草案自己给的那四个权限点，没有 `*:*`、没有 super_admin 角色。
+    const granted = draft.definition.permissions as Record<'read' | 'create' | 'update' | 'delete', string>
+    const narrow = signedIn([granted.read, granted.create, granted.update, granted.delete])
+    expect(narrow.principal?.permissions).not.toContain('*:*')
+    expect(narrow.principal?.roles).not.toContain('super_admin')
+
+    // 描述符：四个位都真
+    const metadata = await runtime.metadata(code, narrow) as {
+      readonly permissions: Record<'read' | 'create' | 'update' | 'delete', boolean>
+    }
+    expect(metadata.permissions).toEqual({ read: true, create: true, update: true, delete: true })
+
+    // 全链路：create → page → update → 回读 → delete → 删后为空
+    const created = await runtime.create(code, narrow, { name: '窄角色', amount: '7', serial: '1' }) as {
+      readonly id: unknown
+    }
+    const id = String(created.id)
+    const afterCreate = await runtime.page(code, narrow, {}) as { readonly total: string }
+    expect(afterCreate.total).toBe('1')
+
+    await runtime.update(code, narrow, { id, amount: '88' })
+    const afterUpdate = await runtime.page(code, narrow, { amount: '88' }) as { readonly total: string }
+    expect(afterUpdate.total).toBe('1')
+
+    await runtime.delete(code, narrow, id)
+    const afterDelete = await runtime.page(code, narrow, {}) as { readonly total: string }
+    expect(afterDelete.total).toBe('0')
+  })
+
+  /**
+   * 同一条窄角色，拿**别人的**权限点立刻 403 —— 占位不会让「有一套权限点」
+   * 变成「全库通吃」。
+   */
+  test('窄角色只有本资源的占位点：换一条资源的权限点立刻 403', async () => {
+    const draft = await runtime.registrationDraft(signedIn(['*:*']), { table: 'example_record' }) as {
+      readonly definition: Record<string, unknown>
+    }
+    const code = 'ClosedLoopScoped'
+    await runtime.create('runtime_resource', signedIn(['*:*']), {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+    const granted = draft.definition.permissions as Record<'read' | 'create' | 'update' | 'delete', string>
+    const narrow = signedIn([granted.read, granted.create, granted.update, granted.delete])
+
+    // 本资源可用（反面对照：上面的 403 不是「整层不可用」）。
+    await expect(runtime.metadata(code, narrow)).resolves.toBeDefined()
+    // 别的资源不可用：`ExampleRecord` 的权限点是 `GET:/example-record` 那套。
+    await expectPlatformError(runtime.metadata('ExampleRecord', narrow), 'authorization')
+  })
+
   test('租户资源缺少访问租户时返回 403，即使主体带有租户', async () => {
 
     await expectPlatformError(
