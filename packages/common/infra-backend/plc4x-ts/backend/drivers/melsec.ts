@@ -14,6 +14,8 @@ import { scalarByteWidth } from "../byte-transform.ts"
 import { FrameBuilder, asciiToBytes, bytesToAscii, fromHexUpper, toHexUpper } from "../frame.ts"
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
 import type { PlcDataType } from "../../shared/types.ts"
+import type { PlcParameterSpec } from "../../shared/uri.ts"
+import { intParam } from "./param.ts"
 
 /**
  * 三菱 MC 协议（MELSEC Communication，3E 帧）。
@@ -86,13 +88,20 @@ const DEVICE_NAMES = Object.keys(MELSEC_DEVICES).join("/")
 /** 3E 二进制帧的固定字段。默认值对应「直连 CPU、单站」这一最常见现场。 */
 const SUBHEADER_REQUEST = [0x50, 0x00] as const
 const SUBHEADER_RESPONSE = [0xd0, 0x00] as const
-const NETWORK_NUMBER = 0x00
+/**
+ * 3E 帧头的网络号 / PC 号 / 模块 I/O / 监视定时器。
+ *
+ * 这四个值原本是模块级常量。它们**不是常量**：跨网段经网关访问、多 CPU 机柜、
+ * 或扫描周期长的设备都需要改。现在默认值不变，但可由连接参数覆盖：
+ * `melsec-mc-tcp://10.0.0.5:6000?network-no=0&pc-no=0xff&module-io=0x03ff&monitor-timer=0x0010`。
+ */
+const DEFAULT_NETWORK_NUMBER = 0x00
 /** PC 号 FF = 直连本机 CPU（经网络模块中转时才需要换成模块自己的编号）。 */
-const PC_NUMBER = 0xff
+const DEFAULT_PC_NUMBER = 0xff
 /** 目标模块 I/O 号 0x03FF = 本站 CPU。 */
-const MODULE_IO = 0x03ff
+const DEFAULT_MODULE_IO = 0x03ff
 /** 监视定时器，单位 250ms；0x0010 = 4s，比常见设备的扫描周期宽裕。 */
-const MONITOR_TIMER = 0x0010
+const DEFAULT_MONITOR_TIMER = 0x0010
 const CMD_BATCH_READ = 0x04
 const CMD_BATCH_WRITE = 0x14
 const SUBCOMMAND_WORD = 0x0000
@@ -198,6 +207,18 @@ export interface MelsecSessionOptions {
   readonly ascii: boolean
   /** 错误信息里标识协议，避免四个变体的告警混在一起时分不清。 */
   readonly label: string
+  /** 3E 帧头的四个可配置字段（默认值见 `DEFAULT_*`）。 */
+  readonly header: MelsecHeader
+  /** 连接级默认站号（帧头 `station` 字节）；地址里的 `station=N;` 优先。 */
+  readonly defaultStation: number
+}
+
+/** 3E 帧头的可配置部分。 */
+export interface MelsecHeader {
+  readonly networkNumber: number
+  readonly pcNumber: number
+  readonly moduleIo: number
+  readonly monitorTimer: number
 }
 
 /**
@@ -328,8 +349,8 @@ export class MelsecSession implements PlcSession {
         detail: { points: options.points },
       })
     }
-    const station = options.address.station ?? 0
-    const frame = encodeRequest(options, station, this.options.ascii)
+    const station = options.address.station ?? this.options.defaultStation
+    const frame = encodeRequest(options, station, this.options.ascii, this.options.header)
     const parser = this.options.ascii ? asciiResponseParser : binaryResponseParser
     const response = await this.context.transport.transact(frame, parser, this.context.timeoutMs)
     return this.options.ascii
@@ -377,32 +398,33 @@ function encodeRequest(
   options: Parameters<typeof encodeCommand>[0],
   station: number,
   ascii: boolean,
+  header: MelsecHeader,
 ): Uint8Array {
   const command = encodeCommand(options)
   if (!ascii) {
     const builder = new FrameBuilder()
       .u8s(...SUBHEADER_REQUEST)
-      .u8(NETWORK_NUMBER)
-      .u8(PC_NUMBER)
-      .u16le(MODULE_IO)
+      .u8(header.networkNumber)
+      .u8(header.pcNumber)
+      .u16le(header.moduleIo)
       .u8(station)
       // 请求数据长 = 命令区 + 监视定时器（2 字节）。
       .u16le(command.length + 2)
-      .u16le(MONITOR_TIMER)
+      .u16le(header.monitorTimer)
       .bytes(command)
     return builder.toBytes()
   }
   // ASCII：所有数值字段按「正常十六进制写法」展开（不是二进制那样小端倒序），
   // 数据长按字符数计（命令区 + 定时器的每个字节 2 个字符）。
-  const header =
+  const text =
     "5000" +
-    hex(NETWORK_NUMBER, 2) +
-    hex(PC_NUMBER, 2) +
-    hex(MODULE_IO, 4) +
+    hex(header.networkNumber, 2) +
+    hex(header.pcNumber, 2) +
+    hex(header.moduleIo, 4) +
     hex(station, 2) +
     hex((command.length + 2) * 2, 4) +
-    hex(MONITOR_TIMER, 4)
-  return asciiToBytes(header + toHexUpper(command))
+    hex(header.monitorTimer, 4)
+  return asciiToBytes(text + toHexUpper(command))
 }
 
 /** 二进制响应：数据长字段覆盖「结束码 + 数据」，所以总长 = 9 + 数据长。 */
@@ -519,6 +541,73 @@ function hex(value: number, width: number): string {
   return (value >>> 0).toString(16).toUpperCase().padStart(width, "0")
 }
 
+/**
+ * 三菱 MC 自己的连接参数。
+ *
+ * 上一个版本把 3E 帧头的网络号 / PC 号 / 模块 I/O / 监视定时器全部写死在模块里。
+ * 这些值在多 CPU、经网关跨网段、或在扫描周期长的设备上都要改，硬编码等于
+ * 「换一台设备就得改库」。现在进 URI，默认值与原来逐字节一致。
+ *
+ * `station` 与地址前缀 `station=N;` 是同一件事：前者是连接级默认，后者按点位覆盖。
+ */
+const MELSEC_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
+  {
+    name: "station",
+    aliases: ["s", "station-no", "network-station"],
+    title: "站号（3E 帧头）",
+    kind: "int",
+    min: 0,
+    max: 255,
+    default: 0,
+    role: "station",
+    description: "多站/多 drop 时的目标站号；点位地址里的 station=N; 优先。",
+  },
+  {
+    name: "network-no",
+    aliases: ["network-number", "network"],
+    title: "网络号",
+    kind: "int",
+    min: 0,
+    max: 255,
+    default: DEFAULT_NETWORK_NUMBER,
+    description: "跨网段经网关访问时才非 0。",
+  },
+  {
+    name: "pc-no",
+    aliases: ["pc-number"],
+    title: "PC 号",
+    kind: "hex",
+    default: DEFAULT_PC_NUMBER,
+    description: "0xff = 直连本机 CPU；经网络模块中转时换成模块自己的编号。",
+  },
+  {
+    name: "module-io",
+    aliases: ["module-io-no", "module-io-number"],
+    title: "模块 I/O 号",
+    kind: "hex",
+    default: DEFAULT_MODULE_IO,
+    description: "0x03ff = 本站 CPU。",
+  },
+  {
+    name: "module-station",
+    aliases: ["module-station-no"],
+    title: "模块站号",
+    kind: "int",
+    min: 0,
+    max: 255,
+    default: 0,
+    description: "目标模块在多 drop 网络里的站号；单机恒为 0。",
+  },
+  {
+    name: "monitor-timer",
+    aliases: ["monitor-timer-value", "timer"],
+    title: "监视定时器",
+    kind: "hex",
+    default: DEFAULT_MONITOR_TIMER,
+    description: "单位 250ms；0x0010 = 4s。",
+  },
+]
+
 export interface MelsecDriverOptions {
   readonly protocol: string
   readonly transportKind: PlcTransportKind
@@ -539,6 +628,9 @@ export function createMelsecDriver(options: MelsecDriverOptions): PlcDriver {
     // 线上字序「字内高字节在前、双字低字在前」——与 Modbus 同形，故为 CDAB。
     defaultDataFormat: "CDAB",
     capabilities: MELSEC_CAPABILITIES,
+    // 3E 帧没有会话层握手：`connect()` 只表示 TCP 连上 / UDP 绑定完成。
+    connectionHandshake: false,
+    connectionParameters: MELSEC_CONNECTION_PARAMETERS,
     parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress {
       return parseMelsecAddress(raw, defaults, options.protocol)
     },
@@ -551,7 +643,18 @@ export function createMelsecDriver(options: MelsecDriverOptions): PlcDriver {
       return bit || deviceSpec(address).bit ? "bit" : "word"
     },
     createSession(context: PlcSessionContext): PlcSession {
-      return new MelsecSession(context, { ascii: options.ascii, label: options.protocol })
+      const params = context.protocolParams ?? {}
+      return new MelsecSession(context, {
+        ascii: options.ascii,
+        label: options.protocol,
+        header: {
+          networkNumber: intParam(params["network-no"], DEFAULT_NETWORK_NUMBER),
+          pcNumber: intParam(params["pc-no"], DEFAULT_PC_NUMBER),
+          moduleIo: intParam(params["module-io"], DEFAULT_MODULE_IO),
+          monitorTimer: intParam(params["monitor-timer"], DEFAULT_MONITOR_TIMER),
+        },
+        defaultStation: intParam(params["station"], 0),
+      })
     },
   }
 }

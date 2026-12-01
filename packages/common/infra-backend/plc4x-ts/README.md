@@ -37,18 +37,12 @@ const ctx = new Context()
 // （不是「注册失败」，只是还没起来）。
 await ctx.plugin(Plc4x, { timeoutMs: 3_000 })
 
-const line = await ctx.plc.connect({
-  name: "line1",
-  driver: "modbus-tcp",
-  host: "10.0.0.5",
-  port: 502,
-  station: 1,
-  tags: [
-    { id: "line1.speed", address: "holding:0", dataType: "uint16", scale: 0.1, unit: "m/s" },
-    { id: "line1.run", address: "coil:0", dataType: "bool" },
-    { id: "line1.setpoint", address: "holding:1", dataType: "uint16", access: "readwrite" },
-  ],
-})
+// 连接一律用 URI（与 Apache PLC4X 同形）：目标、协议参数、认证全在一条串里。
+const line = await ctx.plc.connect("modbus-tcp://10.0.0.5:502?unit-id=1", [
+  { id: "line1.speed", address: "holding:0", dataType: "uint16", scale: 0.1, unit: "m/s" },
+  { id: "line1.run", address: "coil:0", dataType: "bool" },
+  { id: "line1.setpoint", address: "holding:1", dataType: "uint16", access: "readwrite" },
+])
 
 const speed = await line.read("line1.speed")
 if (speed.quality !== "good") {
@@ -62,14 +56,56 @@ const many = await line.readMany(["line1.speed", "line1.run", "line1.setpoint"])
 const written = await line.write("line1.setpoint", 150)
 console.log(written.quality, written.error?.code)
 
-await ctx.plc.close("line1")
+await ctx.plc.close(line.id)
 ```
 
-`ctx.plc` 上除 `connect()` 外还有：
+连接 URI 的形状与三条纪律：
+
+```
+<protocol>://<host>:<port>?<key>=<value>&…
+```
+
+1. **一个协议一条参数表**：`rack` / `slot` 只对 S7 有效，`network-no` / `pc-no` 只对 MC 有效，
+   `station` 只对 MC / FINS 有效。写错协议不接受的参数会**报错并列出该协议接受的键**
+   （`detail.accepted`），不会静默落到默认值。
+2. **未知参数一律报错**。`?boud-rate=9600` 必须是错误 —— 静默落默认的症状是「连上了但读错区/超时」，
+   比一条 400 难查一个数量级。读存量数据时才用宽容入口 `createFromConnectionString()`
+   （把未实现的键收进 `ignored` 并打 warn 日志）。
+3. **日志与回显只用 `connection.uri`**（已打码），或自己调 `redactPlcUri()`。凭据按 PLC4X 惯例放在
+   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 15 个现场总线协议
+   全部 `false`，写了会得到「不接受认证参数」的明确报错。
+   被接受的凭据会随 `PlcSessionContext.auth` 进握手，**不**留在 `uri` 里；
+   扁平入口的 `auth: { username, password, token }` 与 URI query 完全同义（同一条校验、同一份打码）。
+
+两种写法都认，但**只产生一种**：
+
+| 写法 | 例子 | 用途 |
+| --- | --- | --- |
+| 规范式 | `siemens-s7://10.0.0.5:102?rack=0&slot=1` | 新代码一律用它；传输由驱动 `transportKind` 决定 |
+| 存量式 | `s7:cotp://10.0.0.5:102?cotp.remote-rack=0` | Kotlin 时期存进数据库的连接串，`createFromConnectionString()` 读 |
+
+入口串上还有两条**必须**认的边界，都有用例守着（`tests/uri-entry.test.ts`）：
+
+- **`plc4x:` 是命名空间，不是协议段**。平台驱动目录的 `driverId` 就长这样
+  （`plc4x:s7`、`plc4x:modbus-tcp`），复制出来的串必须能直接 `connect()`；
+  解析前先剥掉它，否则会报「未注册的 PLC 协议：plc4x」。
+- **存量式的第二段决定变体**。`fins:udp://10.0.0.5:9600` 是 `omron-fins-udp`，
+  不是 `omron-fins-tcp` 再报「传输方式不一致」；`melsec:udp://`、`modbus:serial://` 同理
+  （表在 `shared/uri.ts` 的 `TRANSPORT_QUALIFIED_PROTOCOLS`）。真配错照样拦：
+  `modbus-rtu:tcp://` 是串口协议写了 TCP。
+
+IPv6 现场写 `modbus-tcp://[::1]:502`：`formatPlcUri()` 会自动补方括号，
+不补的话 `new URL` 直接抛「不是合法的 URL」，而看不出是少写了一对括号。
+
+扁平的 `connect({ driver, host, port, station, … })` 仍然接受（迁移期脚本），它与 URI 走同一个
+`resolve()`，最终都会被 `formatPlcUri()` 归一成一条打码 URI，语义只有一套。
+
+`ctx.plc` 上除 `connect(uri, tags?)` 外还有：
 
 | 方法                     | 作用                                             |
 | ------------------------ | ------------------------------------------------ |
-| `create(options)`        | 只装配不建链（测试替身、先登记后按需连）         |
+| `create(uri \| options)` | 只装配不建链（测试替身、先登记后按需连）         |
+| `createFromConnectionString(cs, { name?, tags? })` | 读存量连接串，未知参数收进 `ignored` 并 warn |
 | `get(id)` / `list()`     | 按连接名取 / 列出全部连接名（排序后）            |
 | `registerTags(id, tags)` | 给已有连接补点位                                 |
 | `close(id)`              | 关闭并摘除（不存在时静默返回）                   |
@@ -104,6 +140,10 @@ await connection.close()
 
 单测里用 `tests/fake-transport.ts` 的 `FakeTransport` 替换 `transport`，
 不需要开 socket，也不需要真设备。
+
+这一层**绕过了 URI 解析**，协议参数（S7 的 `rack`/`slot`、MC 的帧头五项）要在
+`PlcConnectionImpl` 的 `protocolParams` 里自己给。除非是测试替身或极简脚本，否则用
+`ctx.plc.connect(uri)` / `create(uri)`：参数校验、默认值、打码都在那条路上。
 
 ## 点表
 
@@ -195,23 +235,41 @@ interface PlcSample<T> {
 下表由 `backend/drivers/*.ts` 的实际注册项导出（15 个），不是设计稿。
 「单帧上限」是驱动 `capabilities.maxBytesPerRequest`，连接层按它切段。
 
-| protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 说明                                |
-| ----------------------- | ---- | -------- | ---------- | ------------------- | ----------------------------------- |
-| `modbus-tcp`            | TCP  | 502      | CDAB       | 240 B（120 寄存器） | MBAP 帧                             |
-| `modbus-udp`            | UDP  | 502      | CDAB       | 240 B               | MBAP 帧                             |
-| `modbus-rtu`            | 串口 | —        | CDAB       | 240 B               | RTU 帧 + CRC16                      |
-| `modbus-rtu-over-tcp`   | TCP  | 502      | CDAB       | 240 B               | TCP 上跑 RTU 帧                     |
-| `modbus-ascii`          | 串口 | —        | CDAB       | 240 B               | ASCII 帧 + LRC                      |
-| `modbus-ascii-over-tcp` | TCP  | 502      | CDAB       | 240 B               | TCP 上跑 ASCII 帧                   |
-| `siemens-s7`            | TCP  | 102      | ABCD       | 222 B               | S7comm / ISO-on-TCP，默认机型 S1200 |
-| `siemens-s7-200smart`   | TCP  | 102      | ABCD       | 222 B               | 同上，默认机型 S200Smart            |
-| `melsec-mc-tcp`         | TCP  | 6000     | CDAB       | 960 B（480 字）     | MC 3E 二进制                        |
-| `melsec-mc-udp`         | UDP  | 6000     | CDAB       | 960 B               | MC 3E 二进制                        |
-| `melsec-mc-ascii-tcp`   | TCP  | 6000     | CDAB       | 960 B               | MC 3E ASCII                         |
-| `melsec-mc-ascii-udp`   | UDP  | 6000     | CDAB       | 960 B               | MC 3E ASCII                         |
-| `omron-fins-tcp`        | TCP  | 9600     | CDAB       | 960 B（480 字）     | FINS/TCP，含节点地址握手            |
-| `omron-fins-udp`        | UDP  | 9600     | CDAB       | 960 B               | FINS/UDP                            |
-| `ge-srtp`               | TCP  | 18245    | DCBA       | 1024 B              | GE SRTP（CCM）                      |
+| protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 连接参数（URI query）                    | 说明                                |
+| ----------------------- | ---- | -------- | ---------- | ------------------- | ---------------------------------------- | ----------------------------------- |
+| `modbus-tcp`            | TCP  | 502      | CDAB       | 240 B（120 寄存器） | `unit-id`                                | MBAP 帧                             |
+| `modbus-udp`            | UDP  | 502      | CDAB       | 240 B               | `unit-id`                                | MBAP 帧                             |
+| `modbus-rtu`            | 串口 | —        | CDAB       | 240 B               | `unit-id`、`baud-rate`、`data-bits`、`stop-bits`、`parity` | RTU 帧 + CRC16 |
+| `modbus-rtu-over-tcp`   | TCP  | 502      | CDAB       | 240 B               | `unit-id`                                | TCP 上跑 RTU 帧                     |
+| `modbus-ascii`          | 串口 | —        | CDAB       | 240 B               | 同 `modbus-rtu`                          | ASCII 帧 + LRC                      |
+| `modbus-ascii-over-tcp` | TCP  | 502      | CDAB       | 240 B               | `unit-id`                                | TCP 上跑 ASCII 帧                   |
+| `siemens-s7`            | TCP  | 102      | ABCD       | 222 B               | `rack`、`slot`、`pdu-size`               | S7comm / ISO-on-TCP，默认机型 S1200 |
+| `siemens-s7-200smart`   | TCP  | 102      | ABCD       | 222 B               | `rack`、`slot`、`pdu-size`               | 同上，默认机型 S200Smart            |
+| `melsec-mc-tcp`         | TCP  | 6000     | CDAB       | 960 B（480 字）     | `station`、`network-no`、`pc-no`、`module-io`、`module-station`、`monitor-timer` | MC 3E 二进制 |
+| `melsec-mc-udp`         | UDP  | 6000     | CDAB       | 960 B               | 同上                                     | MC 3E 二进制                        |
+| `melsec-mc-ascii-tcp`   | TCP  | 6000     | CDAB       | 960 B               | 同上                                     | MC 3E ASCII                         |
+| `melsec-mc-ascii-udp`   | UDP  | 6000     | CDAB       | 960 B               | 同上                                     | MC 3E ASCII                         |
+| `omron-fins-tcp`        | TCP  | 9600     | CDAB       | 960 B（480 字）     | `station`、`client-node`、`unit-number`、`network-no` | FINS/TCP，含节点地址握手 |
+| `omron-fins-udp`        | UDP  | 9600     | CDAB       | 960 B               | 同上                                     | FINS/UDP                            |
+| `ge-srtp`               | TCP  | 18245    | DCBA       | 1024 B              | —（无协议参数）                          | GE SRTP（CCM）                      |
+
+所有驱动另外都接受连接级通用参数 `zero-based`（地址零基，默认 `true`）与 `byte-order`
+（默认字节序，别名 `format` / `default-payload-byte-order`，接受 `ABCD` / `BADC` / `CDAB` / `DCBA`
+以及 Kotlin 的 `BIG_ENDIAN` 等写法），以及传输级 `connect-timeout-ms` / `request-timeout-ms` /
+`reconnect`。每个驱动实际接受哪些键由它自己的 `connectionParameters` 声明，`parsePlcUri()` 的报错
+`detail.accepted` 列的就是这份清单（`transportParametersOf()` 与 `CONNECTION_PARAMETERS` 也在其中）。
+
+URI 示例（串口是「没有 authority」的三斜杠；Windows 设备名也可以写在 authority 位）：
+
+```
+modbus-tcp://10.0.0.5:502?unit-id=1
+siemens-s7://10.0.0.5:102?rack=0&slot=1
+melsec-mc-tcp://10.0.0.5:6000?network-no=0&pc-no=0xFF&station=1
+omron-fins-tcp://10.0.0.5:9600?station=1&client-node=10
+ge-srtp://10.0.0.5:18245
+modbus-rtu:///dev/ttyUSB0?baud-rate=9600&parity=even&unit-id=1
+modbus-rtu://COM3?baud-rate=19200          # Windows：`///COM3` 等价
+```
 
 - 全部 15 个驱动都声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；
   驱动内部仍会按区拒掉不合法的组合（例：GE 的 `R` / `AI` / `AQ` 只能按字访问）。
@@ -220,6 +278,29 @@ interface PlcSample<T> {
   尽管握手时按机型请求了更大的 PDU —— 现场常有一柜子混装，声明大了会在 300 上整段读失败。
 - 内置驱动里只有 `modbus-rtu` 与 `modbus-ascii` 走串口（`transportKind: "serial"`）；
   S7 / MC / FINS / GE 目前都只有 TCP/UDP 形态。串口形态需要可选依赖 `serialport`。
+
+### 站号（`unit-id`）的合法区间由**帧格式**决定
+
+`unit-id` 是 Modbus 的站号 / 单元号，它的区间不是「协议一个值」，而是**帧格式一个值**：
+
+| 帧格式 | 协议 | 区间 | 依据 |
+| --- | --- | --- | --- |
+| MBAP | `modbus-tcp`、`modbus-udp` | `0..255` | unit identifier 是整字节，网关后端设备编号就是一字节 |
+| RTU / ASCII | `modbus-rtu`、`modbus-rtu-over-tcp`、`modbus-ascii`、`modbus-ascii-over-tcp` | `0..247` | 0 = 广播；1..247 单个从站；248..255 保留 |
+
+判据**不是「传输是不是 TCP」**：`modbus-rtu-over-tcp` 走 TCP 但用 RTU 帧，区间按 RTU 算。
+唯一的实现在 `shared/modbus.ts`：
+
+```ts
+modbusStationRange("modbus-tcp")            // { min: 0, max: 255 }
+modbusStationRange("modbus-rtu-over-tcp")   // { min: 0, max: 247 }
+modbusFramingOf("modbus-udp")               // "mbap"
+```
+
+它同时被驱动声明（`connectionParameters` 的 `min` / `max`）与浏览器侧的表单/点位编辑器消费，
+所以「界面上能填多少」与「`parsePlcUri()` 接受多少」是同一个答案。
+
+点位的 `s=N;` 前缀**不受此表限制**（只校验整数）：现场占用保留地址的非标设备仍可按点位点名。
 
 ## 字节序
 

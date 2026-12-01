@@ -10,6 +10,7 @@ import {
   updateSessionPermissions,
   updateSessionTenant
 } from '@zjarlin/system-auth/session'
+import { sessionFailureOf } from '@zjarlin/system-auth/shared'
 import { t } from '@zjarlin/i18n/messages'
 // 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），不写字面量：
 // 入站侧按同一个符号读，两侧各写一份时改一处会静默落到默认租户。
@@ -72,10 +73,15 @@ const saveCatalogDigest = (digest: string): void => {
   }
 }
 
-const sessionExpired = (error: unknown): boolean => {
-  const response = error as { status?: number; code?: string | number }
-  return response.status === 401 || Number(response.code) === 401
-}
+/**
+ * 「这次失败是会话本身的问题，不该当成业务错误」。
+ *
+ * 判据在 `sessionFailureOf`（`system-auth` 的共享层）里只有一处，理由也写在那里：
+ * 只认 401，以及**传输层已判定为租户分叉的 403**（`tenantDrift`）。
+ * 普通业务 403（`不可导出`、没有某按钮权限）不算 —— 那类错误重登一次照样发生，
+ * 把用户踢回登录页只会让他以为账号坏了。
+ */
+const sessionExpired = sessionFailureOf
 
 // 会话切换立即清空身份信息；慢请求不得把已退出用户重新写回页头。
 watch(

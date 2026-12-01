@@ -86,7 +86,7 @@ export async function applyCompiletimePlugins(
    * `bun test` 进程里跑多组夹具会互相看见对方的探针类，其中「重名插件」那组夹具
    * 一进 `getAll` 就会让排序抛 id 冲突 —— 报错来自别的文件，与被测行为无关。
    */
-  plugins: Iterable<CompiletimePlugin<any, any>> = root.di.useAll(CompiletimePlugin),
+  plugins: Iterable<CompiletimePlugin<any, any>> = root.di.getAll(CompiletimePlugin),
 ): Promise<readonly CompiletimePlugin<any, any>[]> {
   const applied: CompiletimePlugin<any, any>[] = []
   for (const plugin of resolveCompiletimePluginOrder(plugins)) {

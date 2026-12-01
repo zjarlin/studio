@@ -1405,7 +1405,7 @@ function forwardedRequest(
  * | `@Single` (Koin) | `@Single(ApiController)`（`@zjarlin/cordis-ext/backend`） |
  * | `Controller.routeKey` | {@link ApiController.routeKey} |
  * | `fun Route.install(route: Route)` | {@link ApiController.routeApp} |
- * | 宿主遍历 `getAll<Controller>()` | `root.di.useAll(ApiController)` |
+ * | 宿主遍历 `getAll<Controller>()` | `root.di.getAll(ApiController)` |
  *
  * ## 为什么是抽象类而不是 `interface`
  *
@@ -1531,7 +1531,7 @@ export abstract class ApiController {
  * 宿主侧唯一该写的一行：
  *
  * ```ts
- * const modules = routeAppsOf(root.di.useAll(ApiController))
+ * const modules = routeAppsOf(root.di.getAll(ApiController))
  * ```
  *
  * 这一行就是「装一个包 = 全部 Controller 自动挂上」的落点：宿主不认识任何功能包名，

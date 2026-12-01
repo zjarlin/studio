@@ -40,8 +40,8 @@ describe('createHostContainer', () => {
     const di = createHostContainer()
     try {
       // 端口类的单值绑定：重复绑定顶掉前一个（与宿主 `bindInstance` 同一语义）。
-      di.bind(ActionContribution, new NamedAction('first', '一'))
-      di.bind(ActionContribution, new NamedAction('second', '二'))
+      di.bindInstance(ActionContribution, new NamedAction('first', '一'))
+      di.bindInstance(ActionContribution, new NamedAction('second', '二'))
       expect(di.container.getAll(ActionContribution).map((item) => item.id)).toEqual(['second'])
       // 贡献点：并排累积。
       di.contribute(ActionContribution, new NamedAction('third', '三'))

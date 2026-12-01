@@ -10,7 +10,7 @@
  * 注意与 driver-catalog.ts 的 allDrivers() 区分：那份是设备协议 descriptor
  * （READ/WRITE/OBSERVE），本份是编解码能力（DECODE/ENCODE/HEALTH_CHECK）。
  */
-import type { Capability, JsonSchema } from '../shared/index.ts'
+import type { Capability, JsonSchema } from '../../shared/index.ts'
 
 const S7_CONFIG_SCHEMA = {
   "type": "object",
@@ -209,7 +209,7 @@ const MODBUS_BINDING_SCHEMA = {
     "unitId": {
       "type": "integer",
       "title": "从站地址",
-      "description": "覆盖连接默认从站地址；RTU 为 1..247，TCP 为 0..255",
+      "description": "覆盖连接默认从站地址；区间由帧格式决定（MBAP 0..255 / RTU·ASCII 0..247，见 plc4x-ts 的 modbusStationRange）",
       "x-group": "decode"
     },
     "byteOrder": {

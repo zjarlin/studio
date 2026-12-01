@@ -1,15 +1,19 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { watch } from 'vue'
 import { ConfigurationCenterCompiletimePlugin } from '@zjarlin/config-center/di'
 import { CompiletimePlugin, Single, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
 import { HOST_AUTH, type HostAuthPort } from '../shared/session.mjs'
 import {
+    cancelSessionExpiry,
     getAccessToken,
+    getSessionExpiry,
     getRefreshToken,
     getSessionState,
     getTenantId,
     getVisitTenantId,
     hasSession,
     observeSession,
+    scheduleSessionExpiry,
     sessionRevision,
     setVisitTenantId
 } from './session.ts'
@@ -57,5 +61,19 @@ export class BrowserAuthPlugin extends CompiletimePlugin {
 
     override apply(root: Context): void {
         root.effect(() => observeSession(window))
+        // 到期定时器：**必须在会话变化时重排**，否则登录/续期后仍按上一次的到期时刻
+        // 清会话（或干脆没有定时器 —— 改动前就是这个状态：静止页面过了期也不回登录页）。
+        // `watch` 的 immediate 让「带着未过期会话刷新页面」也能立刻排上。
+        // 这里用 `root.effect` 而不是模块级副作用：插件卸载（HMR / 测试）时定时器要一起清掉。
+        root.effect(() => {
+            // 同时盯「修订号」与「到期时刻」：续期（`updateSessionTokens`）刻意不递增
+            // 修订号（那会被判成身份切换、打断进行中的资料请求），但它确实换了到期时刻。
+            watch(
+                [sessionRevision, getSessionExpiry],
+                () => scheduleSessionExpiry(),
+                { immediate: true }
+            )
+            return () => cancelSessionExpiry()
+        })
     }
 }

@@ -10,15 +10,20 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 注入的就是 ts-grm 的 `Db` 本体，各服务用 `Pick<Db, …>` 收窄成本域真正需要的那几项
 （`queries` / `queriesIn` / `insertsIn` / `updatesIn` / `deletesIn` / `transaction` /
 `query` / `dialect`）。宿主只写一句
-`routeAppsOf(root.di.useAll(ApiController))`，本包靠 `package.json` 的 `./controllers`
+`routeAppsOf(root.di.getAll(ApiController))`，本包靠 `package.json` 的 `./controllers`
 出口 + `scripts/bundle-controllers.ts` 被自动发现。
 
 一个 `routeKey` 只能对应一个 `ApiController`，而装配工作台要挂 `/iot/device` 与
 `/iot/product` 两个前缀 —— 所以路由体只建一次（`AssemblyRoutes` / `IngestionRoutes`，
-`@Single()`），身份由七个薄壳类分别认领：`ComponentController`、`AssemblyDeviceController`、
-`AssemblyProductController`、`DriverController`、`DriverBindingController`、
-`ThingBindingController`、`IngestionApiController`。`/iot/device` 与 `/iot/product`
+`@Single()`），身份由六个薄壳类分别认领：`ComponentController`、`AssemblyDeviceController`、
+`AssemblyProductController`、`DriverBindingController`、`ThingBindingController`、
+`IngestionApiController`。`/iot/device` 与 `/iot/product`
 的基址与 `iot-device` 的目录 CRUD **共享**，`routeAppsOf()` 按端点判重，子路径不重叠即合法。
+
+`/iot/driver` **不在**本包：驱动目录、能力清单与试连都是驱动域的数据，端点随数据
+一起搬到了 `@zjarlin/iot-driver-ui/controllers`（`DriverController`，八条）。本包只
+再导出目录函数（`allDrivers` / `visibleDrivers` / `genericSchemas` …）供装配侧读，
+不再注册那条路径 —— 同一条端点两个属主会被 `routeAppsOf()` 的冲突检测在启动时拦下。
 
 ## 模型标识：`publishModel` 不采信客户端键
 
@@ -77,11 +82,13 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 
 | 方法 | 路径 | service |
 |---|---|---|
-| GET | `/iot/driver/capabilities` | `listCapabilities()`（6 个编解码能力 + 静态 schema） |
 | GET | `/iot/driver-binding/page?pageNo=&pageSize=&ownerNodeId=` | `BindingPageService.driverPage` |
 | GET | `/iot/thing-binding/page?pageNo=&pageSize=&ownerNodeId=` | `BindingPageService.thingPage` |
 | GET | `/iot/ingestion/connection-schema` | `genericSchemas().connectionSchema` |
 | GET | `/iot/ingestion/binding-schema` | `genericSchemas().bindingSchema` |
+
+能力清单（`GET /iot/driver/capabilities`）、驱动目录（`/iot/driver/list`）与试连
+（`/iot/driver/test`）在驱动包，见 `iot-driver/README.md` 的「后端半边」一节。
 
 `AssemblyView` 按 Kotlin `AssemblyReader.view()` 还原：本体/组件的 `MODEL` 边、
 产品的 `PRODUCT` 边、组件与连接的 `COMPONENT*` / `USES_CONNECTION` 边，以及
@@ -159,13 +166,12 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 
 - `entities.ts` — 本域 15 张表的实体声明。`base_node_relation` 复用 iot-device
   包注册的 `BaseNodeRelation` 同名实体，不在此重复声明。
-- `driver-catalog.ts` — 驱动 descriptor 静态清单（Kotlin `DeviceClientRegistry`
-  的 14 个内置驱动 + `ProtocolCatalog.protocolExamples` 的 PLC4X 协议），
-  供 `/iot/component/protocols` 与 `/assembly/capabilities`。
-- `capability-catalog.ts` — `/iot/driver/capabilities` 的 6 个编解码能力，以及
-  `/iot/ingestion/*-schema` 的两份通用 JSON schema（Kotlin classpath JSON 与
-  `ThingModelIngestionRuntime` 常量的逐字还原）。**与 `driver-catalog.ts` 不同源**：
-  前者是 DECODE/ENCODE 能力，后者是 READ/WRITE/OBSERVE 设备协议。
+- **驱动目录与能力清单已搬到 `@zjarlin/iot-driver-ui/backend/catalog`**（`driver-catalog.ts`
+  / `capability-catalog.ts` / `runtime/driver-mapping.ts` 三份随「驱动域归驱动包」
+  一起搬走）。本包只剩 `/iot/ingestion/*-schema` 要用的两份通用 JSON schema
+  （`genericSchemas()`），通过 `@zjarlin/iot-driver-ui/backend/catalog` 再导出。
+  依赖方向因此是单向的：`iot-assembly → iot-driver`。驱动包不 import 装配包的
+  任何东西（`PlcConnectionSpec` 是为断这个环而抽出的最小形参类型）。
 - `service/component-catalog-service.ts` — 组件库与物模型读写。
 - `service/assembly-view-service.ts` — 完整装配视图读取、租户级连接清单 + 公共 `ownerNodeId()` 校验。
 - `service/assembly-write-service.ts` — `PUT /assembly` 的整图原子保存、`stop` 停用、`applyProduct` 复制模板（乐观锁、组件回填、图边重建、交互/绑定、revision+1）。
@@ -185,7 +191,9 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   只会给「看起来正常但内容不对」的响应，编译与「读 0 行」都发现不了。
 - `controller/component-controller.ts` — 组件库七个端点的 `RouteApp`。
 - `controller/assembly-controller.ts` — 装配工作台二十二个端点（含 GET/PUT 根）的两个 `RouteApp`。
-- `controller/ingestion-controller.ts` — 协议接入四个前缀的 `RouteApp`。
+- `controller/ingestion-controller.ts` — 协议接入**三个**前缀的 `RouteApp`
+  （`/iot/{driver,thing}-binding`、`/iot/ingestion`）。`/iot/driver` 的八条端点
+  在 `@zjarlin/iot-driver-ui/controllers`。
 
 ## 与 Kotlin 对齐的关键语义
 

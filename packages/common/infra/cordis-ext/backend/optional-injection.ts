@@ -29,7 +29,7 @@ import type { ServiceIdentifier } from 'inversify'
  *
  * ## 判据只用于「敢不敢提前实例化」
  *
- * 这张表**没有**改 Inversify 的可选语义：显式取用（`root.di.useService(X)`）
+ * 这张表**没有**改 Inversify 的可选语义：显式取用（`root.di.get(X)`）
  * 仍然立刻拿到实例，缺端口时那几位仍是 `undefined`。它只让桥接回答
  * 「这个 provider 现在投影合不合适」：还有可选端口没绑就先不投影，
  * 等那个 token 绑上时（`bindValue` 会再调一次）再投影。

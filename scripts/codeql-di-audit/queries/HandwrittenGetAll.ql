@@ -16,7 +16,7 @@ predicate readAllName(string n) {
   n.regexpMatch("(?i)(getAll|useAll|allEntries)")
 }
 
-/** body 里出现了 `某物.di.getAll(...)` / `某物.di.useAll(...)`。 */
+/** body 里出现了 `某物.di.getAll(...)`（Vue 侧是 `某物.di.useAll(...)`）。 */
 predicate readsContainerDi(FunctionExpr body) {
   exists(InvokeExpr call, PropAccess read |
     call.getCallee() = read and

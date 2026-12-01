@@ -1,5 +1,7 @@
 import type { PlcAddress, PlcAddressDefaults } from "../shared/address.ts"
+import type { PlcParameterSpec, PlcUriAuth } from "../shared/uri.ts"
 import type { PlcDataFormat } from "../shared/byte-order.ts"
+import type { PlcHealth } from "../shared/health.ts"
 import type { PlcSample } from "../shared/quality.ts"
 import type { PlcTag } from "../shared/tag.ts"
 import type { PlcDataType, PlcScalar } from "../shared/types.ts"
@@ -53,6 +55,23 @@ export interface PlcSessionContext {
   /** 单次往返超时。 */
   readonly timeoutMs: number
   readonly log: PlcLogger
+  /**
+   * 协议自己那部分连接参数（URI query 解析出来的，已强类型化）。
+   *
+   * 为什么放在会话上下文而不是每条请求里：机架/槽位、网络号、PC 号、监视定时器
+   * 这些是**建链时**就固定的，和站号（可按点位覆盖）不是一类东西。
+   * 未提供时驱动走自己的既有默认值 —— 这里**不要**再编一遍默认值，
+   * 默认只写在驱动的 `connectionParameters[].default` 上。
+   */
+  readonly protocolParams?: Readonly<Record<string, string | number | boolean>>
+  /**
+   * 协议层认证（`supportsAuth: true` 的驱动才有）。
+   *
+   * 与 `protocolParams` 分开，因为它的处置规则不同：`protocolParams` 可以进日志，
+   * 这里的三个字段一律**只能**进握手帧与加密列。声明了 `supportsAuth: false` 的驱动
+   * 永远拿不到它（URI 层已经拒掉），所以驱动里可以当作「有就是配了」。
+   */
+  readonly auth?: PlcUriAuth
 }
 
 /**
@@ -90,10 +109,57 @@ export interface PlcDriver {
    * 同一驱动内不同区可能不同（GE 的 `R` 是字、`I` 是位/字节），所以是按地址判断的函数。
    */
   addressUnit?(address: PlcAddress, bit: boolean): PlcAddressUnit
+  /**
+   * 本协议自己的连接参数声明。**不含**传输参数（超时、串口参数）与认证，
+   * 那两份由 `shared/uri.ts` 统一补；这里只写「这个协议独有、别的协议没有」的东西。
+   *
+   * 声明出来有三个用处：URI 解析时接受这些键、未知键报错时能列出合法清单、
+   * 前端表单按它渲染（`DriverDescriptor.options` 就是从这份清单来的）。
+   */
+  readonly connectionParameters?: readonly PlcParameterSpec[]
+  /**
+   * 建链时是否做**协议层握手**（即 `connect()` 成功能否证明「设备在应答」）。
+   *
+   * 这是自检能不能给出 `UP` 的唯一判据，必须由驱动声明而不是上层猜：
+   *
+   * - `true`：S7（COTP CR/CC + Setup Communication）、FINS/TCP（节点号协商）、
+   *   GE SRTP（探测帧）—— 握手过了说明对端真的是一台能说话的 PLC；
+   * - `false` / 不声明：Modbus、三菱 MC 3E、FINS/UDP —— 协议本身没有会话层握手，
+   *   `connect()` 只是「TCP/UDP 通了」。这时自检只能报 `DEGRADED`，
+   *   因为「端口通」不等于「设备在」（现场最常见的就是网线插着、PLC 断电）。
+   */
+  readonly connectionHandshake?: boolean
+  /**
+   * 是否支持协议层认证。现场总线（Modbus / S7 / MC / FINS / SRTP）全部为 `false`：
+   * URI 里写了 `?password=` 会得到「该协议不接受认证参数」的明确报错，
+   * 而不是被静默丢掉后让人以为「配了密码就安全了」。
+   */
+  readonly supportsAuth?: boolean
   createSession(context: PlcSessionContext): PlcSession
 }
 
 export type PlcConnectionState = "idle" | "connecting" | "ready" | "degraded" | "closed"
+
+/**
+ * 一份**可序列化**的驱动声明，供界面目录与接口文档使用。
+ *
+ * 为什么不直接返回 `PlcDriver`：它有 `parseAddress` / `createSession` 两个函数成员，
+ * JSON 序列化会静默丢掉它们（得到 `{}`），而 HTTP 端点与前端表单都不该拿到闭包。
+ * 这里只挑「窗口能看、能渲染」的那几项，保持和 `PlcDriver` 的字段名逐字一致，
+ * 免得两套命名又要一张对照表。
+ */
+export interface PlcDriverDescriptor {
+  readonly protocol: string
+  readonly transportKind: PlcTransportKind
+  readonly defaultPort?: number | undefined
+  readonly defaultDataFormat: PlcDataFormat
+  readonly capabilities: PlcCapabilities
+  /** 协议自己的连接参数声明（不含传输参数与认证，那两份由 URI 层统一补）。 */
+  readonly connectionParameters: readonly PlcParameterSpec[]
+  readonly supportsAuth: boolean
+  /** 建链是否含协议层握手；决定自检能不能报 `UP`（见 `PlcDriver.connectionHandshake`）。 */
+  readonly connectionHandshake: boolean
+}
 
 /**
  * 读写的目标。
@@ -121,12 +187,26 @@ export type PlcTarget = string | (Omit<PlcTag, "id"> & { readonly id?: string })
 export interface PlcConnection {
   readonly id: string
   readonly protocol: string
+  /**
+   * 这条连接的唯一 URI（**已打码**，口令一类一律 `***`）。
+   *
+   * 它是连接的规范身份：日志、告警、`/iot/driver-binding/page` 的回显都用它，
+   * 而不是让调用方自己把扁平字段拼回一个字符串（拼法会分叉）。
+   */
+  readonly uri: string
   readonly state: PlcConnectionState
   readonly tags: ReadonlyMap<string, PlcTag>
   connect(): Promise<void>
   close(): Promise<void>
   registerTags(tags: readonly PlcTag[]): void
   parseAddress(raw: string): PlcAddress
+  /**
+   * 健康自检：建链 + 协议握手能不能过。**不抛**，返回三档状态。
+   *
+   * 与 `read()` 的区别是它不碰业务报文：自检不应该在一条正在采集的连接上
+   * 插一帧（那会和采集抢串行队列，把自检变成新的超时来源）。
+   */
+  ping(): Promise<PlcHealth>
   /** 单个点位读。设备失败**不抛**，返回 `quality: 'bad'` 的样本。 */
   read(target: PlcTarget): Promise<PlcSample>
   /** 批量读。顺序与入参一致，逐点独立成败。 */

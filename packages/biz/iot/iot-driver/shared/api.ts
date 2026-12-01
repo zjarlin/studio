@@ -6,11 +6,13 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
-import type { EntityId, EntityInput, EntityRecord, PageResult } from '@zjarlin/ui-foundation/types'
+import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 import {
     DriverBindingService,
     IotDriverService,
     PluginConfigService,
+    type EntityInput,
+    type EntityRecord,
     type DriverPluginArtifactVO,
     type IotDriverCapabilityGroupVO,
     type IotDriverCapabilityVO,
@@ -61,7 +63,7 @@ export class HttpPluginConfigService extends PluginConfigService {
     }
 
     getPluginConfigPage(params: Record<string, unknown>) {
-        return this.request.get<PageResult<PluginConfigVO[]>>({ url: '/iot/plugin-config/page', params })
+        return this.request.get<PageResult<PluginConfigVO>>({ url: '/iot/plugin-config/page', params })
     }
 
     getPluginConfig(id: number) {

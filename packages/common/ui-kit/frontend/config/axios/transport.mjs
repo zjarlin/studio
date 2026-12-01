@@ -7,6 +7,7 @@ import {
   TENANT_HEADER,
   VISIT_TENANT_HEADER
 } from '@zjarlin/platform-http/shared'
+import { sessionTenantDrifted } from '@zjarlin/system-auth/shared'
 
 export function createRequestClient({
   mode,
@@ -14,6 +15,17 @@ export function createRequestClient({
   session,
   demo,
   refreshSession,
+  /**
+   * 「请求被租户边界挡下」时先自愈再重放的判据。
+   *
+   * 缺省是**解令牌判租户分叉**（`sessionTenantDrifted`）：请求头 `tenant-id` 与令牌里的
+   * `tenantId` 不等，就一定会被后端回 `403 您无权访问该租户的数据`。不判错误文案，
+   * 因为文案会随实现漂，而「两个租户号不等」是协议层事实。
+   *
+   * 可以注入替换是为了让用例能造一个**不解析 JWT** 的分叉场景（也便于宿主换成
+   * 别的判据），正常装配不需要传。
+   */
+  tenantDrifted = (credentials) => sessionTenantDrifted(credentials),
   fetcher = globalThis.fetch
 }) {
   if (!['demo', 'api'].includes(mode)) {
@@ -96,6 +108,27 @@ export function createRequestClient({
           return request(method, options, kind, true)
         }
       }
+      // 403 也可能是「会话租户与令牌租户分叉」：后端一律回 `403 您无权访问该租户的数据`。
+      // 判定与 401 同一处置 —— 续期一次（服务端按库里的当前租户重新签发），
+      // 新令牌的 `tenantId` 会把会话租户带回正确值，然后原样重放。
+      //
+      // 续期成功后还要再用**新的会话**判一次分叉：刷新接口是匿名端点，会话租户与令牌
+      // 租户都仍可能是旧值，此时重放一次照样 403。判定为「已知是分叉但没救回来」时
+      // 不打重放，直接抛给策略层（那里会清会话 → 回登录页），否则就是每页两条同样的
+      // 红条 + 一次白跑的往返。两个会话快照用 `sessionTenantDrifted` 同一判据比较。
+      if (response.status === 403 && !retried && tenantDrifted(credentials)) {
+        const refreshed = await refreshOnce()
+        if (refreshed) {
+          const next = session()
+          if (!tenantDrifted(next)) {
+            return request(method, options, kind, true)
+          }
+          throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
+            status: response.status,
+            tenantDrift: true
+          })
+        }
+      }
       throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
         status: response.status
       })
@@ -119,6 +152,22 @@ export function createRequestClient({
         const refreshed = await refreshOnce()
         if (refreshed) {
           return request(method, options, kind, true)
+        }
+      }
+      // 与上面 HTTP 403 同一条：业务信封里的 403 也可能是租户分叉。先续期，换到
+      // 「按库里当前租户签发」的新令牌再重放；续期没换到新会话时抛带 `tenantDrift`
+      // 的错（策略层据此清会话），换到了才重放 —— 同上，避免每页两条同样的红条。
+      if (Number(payload.code) === 403 && !retried && tenantDrifted(credentials)) {
+        const refreshed = await refreshOnce()
+        if (refreshed) {
+          const next = session()
+          if (!tenantDrifted(next)) {
+            return request(method, options, kind, true)
+          }
+          throw Object.assign(
+            new Error(payload.msg || payload.message || `API 业务错误：${payload.code}`),
+            { code: payload.code, tenantDrift: true }
+          )
         }
       }
       throw Object.assign(

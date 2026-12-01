@@ -22,7 +22,7 @@ import { UploadImg, UploadImgs, UploadFile } from '@ui-kit/components/upload-fil
 
 服务从 DI 取：`useService(UploadFileApi)`。**未装配时
 会直接抛「未装配服务：UploadFileApi」** —— 独立预览或其它 Vue 宿主可以显式
-`di.bind(UploadFileApi, impl)` 覆盖。
+`di.bindInstance(UploadFileApi, impl)` 覆盖。
 
 | prop            | 类型                     | 默认                          | 说明                     |
 | --------------- | ------------------------ | ----------------------------- | ------------------------ |

@@ -3,20 +3,20 @@
         <div class="options-grid">
             <div v-for="option in options" :key="option.name" class="option-field">
                 <el-tooltip :content="optionDescription(option)" placement="top">
-                    <label :for="`${id}-${option.name}`">{{ optionLabel(option.name) }}<span v-if="option.required"
+                    <label :for="`${id}-${option.name}`">{{ optionLabel(option) }}<span v-if="option.required"
                             class="required"> *</span></label>
                 </el-tooltip>
                 <el-switch v-if="option.type === 'BOOLEAN'" :id="`${id}-${option.name}`"
                     :model-value="value(option) === 'true'" @update:model-value="set(option.name, $event)" />
-                <el-input-number v-else-if="integerTypes.includes(option.type)" :id="`${id}-${option.name}`"
-                    :model-value="numericValue(option)"
-                    :min="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 0 : 1) : undefined"
-                    :max="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 255 : 247) : undefined"
-                    :precision="0" :controls="false" :placeholder="option.defaultValue"
+                <!-- 有 `enums` 的整数参数（MQTT 的 `qos` = 0/1/2）走下拉而不是数字框：
+                     取值域是有限集合，数字框会放过 3、7 这类建链后被拒的值。 -->
+                <el-input-number v-else-if="integerTypes.includes(option.type) && !option.enums"
+                    :id="`${id}-${option.name}`" :model-value="numericValue(option)" :min="option.min"
+                    :max="option.max" :precision="0" :controls="false" :placeholder="option.defaultValue"
                     @update:model-value="set(option.name, $event)" />
-                <el-select v-else-if="choicesFor(option.name)" :id="`${id}-${option.name}`" :model-value="value(option)"
+                <el-select v-else-if="choicesFor(option)" :id="`${id}-${option.name}`" :model-value="value(option)"
                     clearable @update:model-value="set(option.name, $event)"><el-option
-                        v-for="choice in choicesFor(option.name) ?? []" :key="choice" :label="choiceLabel(choice)"
+                        v-for="choice in choicesOf(option)" :key="choice" :label="choiceLabel(choice)"
                         :value="choice" /></el-select>
                 <el-input v-else :id="`${id}-${option.name}`" :model-value="connectionOption(model, option.name) || ''"
                     :type="option.secret ? 'password' : 'text'" :show-password="option.secret"
@@ -52,7 +52,9 @@ const id = useId()
 const { t, tm } = useI18n()
 const integerTypes = ['INT', 'INTEGER', 'LONG', 'SHORT']
 // 超时由运行时统一写入，串口常用字段由专属表单编辑，避免重复配置。
-const runtimeOptions = new Set(['request-timeout-ms', 'tcp.connect-timeout-ms'])
+// `baud-rate` / `data-bits` / `stop-bits` / `parity` 由 `ModbusConnectionParameters` 编辑：
+// 同一项出现在两张表单上，用户会以为改了一处没生效。
+const runtimeOptions = new Set(['request-timeout-ms', 'tcp.connect-timeout-ms', 'connect-timeout-ms'])
 const options = computed(() => {
     const transport = connectionTransport(model.value) || props.driver?.defaultTransport
     const hasSerialForm = ['modbus-rtu', 'modbus-ascii'].includes(props.protocolCode) && isSerialConnection(model.value)
@@ -60,6 +62,7 @@ const options = computed(() => {
         !runtimeOptions.has(option.name) &&
         !props.exclude?.includes(option.name) &&
         (!option.transport || option.transport === transport) &&
+        // `serialDefaults` 的键就是串口专属表单负责的那几个（规范名），串口连接上不再重复显示。
         !(hasSerialForm && option.name in serialDefaults)
     ) || []
 })
@@ -70,34 +73,55 @@ const labels = computed(
 const descriptions = computed(
     () => (tm('iotAssembly.connectionOptionDescriptions') ?? {}) as unknown as Record<string, string>
 )
-const optionLabel = (name: string) => labels.value[name] || name
+// 标题来源三级回落：i18n 词条 → 库声明的中文标题（`title`） → 原始键名。
+// 顺序不能反：现场用户认的是界面语言，库标题是给「新参数还没加词条」兜底的。
+const optionLabel = (option: DriverDescriptor['options'][number]) =>
+    labels.value[option.name] || option.title || option.name
 const optionDescription = (option: DriverDescriptor['options'][number]) =>
-    descriptions.value[option.name] || option.description || optionLabel(option.name)
+    descriptions.value[option.name] || option.description || optionLabel(option)
 // 选项值可能含点号（如 3.1.1），按扁平键查表，避免被 i18n 当成嵌套路径。
 const choiceLabels = computed(
     () => (tm('iotAssembly.connectionOptionChoices') ?? {}) as unknown as Record<string, string>
 )
 const choiceLabel = (choice: string) => choiceLabels.value[choice] || choice
-const baseChoices: Record<string, string[]> = {
-    'default-payload-byte-order': ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP'],
-    'serial.flow-control': ['none', 'rts-cts', 'xon-xoff']
+/**
+ * 枚举取值域**只读契约**（`option.enums`），页面不再持有任何「参数名 → 取值」的本地表。
+ *
+ * 这条曾经是三类缺陷的来源，现在逐条关掉：
+ *
+ * 1. `byte-order` 的规范名就是它自己（`default-payload-byte-order` 只是别名），
+ *    早先那张本地表的键名对不上、从来没被查过 —— 于是这个字段一直是**自由文本框**，
+ *    而合法值只有 ABCD / BADC / CDAB / DCBA 四个。现在库的
+ *    `CONNECTION_PARAMETERS.byte-order` 带 `values`，下拉由契约生成；
+ * 2. `serial.flow-control` 在 `plc4x-ts` 里根本没有声明（串口参数只有
+ *    `baud-rate` / `data-bits` / `stop-bits` / `parity`），那份表等于告诉用户
+ *    「可以配流控」，而解析器会把它当未知参数拒掉；
+ * 3. `opcua` / `mqtt` 的取值域原先写在页面里，与 `driver-catalog.ts` 手写的
+ *    `options` 分居两处。现在那两条目录项自带 `enums`（`security-policy` /
+ *    `security-mode` / `protocol-version` / `qos`），页面只负责渲染。
+ *
+ * 缺 `enums` 的参数（`host`、`username` 这类）仍然渲染成输入框，这是对的。
+ */
+const choicesFor = (option: DriverDescriptor['options'][number]): string[] | undefined =>
+    option.enums
+/**
+ * 下拉的实际选项 = 契约取值域 + **当前值**（当它不在取值域里）。
+ *
+ * 为什么必须补当前值：存量连接里 `byte-order` 存的是 Kotlin 记法（`BIG_ENDIAN`），
+ * 而库里声明的取值域是 ABCD 记法（`ABCD` / `CDAB` …）。两者都被 `parsePlcDataFormat()`
+ * 接受，但下拉里没有 `BIG_ENDIAN` 这一项 —— 不补的话控件显示成空，用户以为没配，
+ * 随手选一个就把原来的字节序**静默改掉**，而点位读数会随之全错一格。
+ *
+ * 显示文案缺失时 `choiceLabel()` 回落成原值，所以补进来的存量值直接显示成
+ * `BIG_ENDIAN`：它确实不是界面语言，但它就是数据库里那一格。
+ */
+const choicesOf = (option: DriverDescriptor['options'][number]): string[] => {
+    const choices = choicesFor(option)
+    if (choices === undefined) return []
+    const current = connectionOption(model.value, option.name)
+    if (current === null || current === '' || choices.includes(current)) return choices
+    return [...choices, current]
 }
-// 安全策略/模式只对原生 Milo 适配器（driverId=opcua）给下拉；PLC4X 的 opcua 驱动
-// 接受的是另一套取值，同名参数不能混用同一份选项。
-const opcuaChoices: Record<string, string[]> = {
-    'security-policy': [
-        'None', 'Basic128Rsa15', 'Basic256', 'Basic256Sha256',
-        'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss'
-    ],
-    'security-mode': ['None', 'Sign', 'SignAndEncrypt']
-}
-const mqttChoices: Record<string, string[]> = {
-    'protocol-version': ['3.1.1', '5.0']
-}
-const choicesFor = (name: string): string[] | undefined =>
-    (props.driver?.driverId === 'opcua' ? opcuaChoices[name] : undefined) ??
-    (props.driver?.driverId === 'mqtt' ? mqttChoices[name] : undefined) ??
-    baseChoices[name]
 // 原生 OPC UA 的两个证书参数既可以手填 cert://引用或服务端绝对路径，也可以由专用端点上传后回填。
 // 通用 /infra/file/upload 匿名开放、返回访问 URL 而非本地路径，私钥不能走那条链路。
 const certificateKinds: Record<string, string> = {

@@ -14,6 +14,8 @@ import { scalarByteWidth } from "../byte-transform.ts"
 import { FrameBuilder } from "../frame.ts"
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
 import type { PlcDataType } from "../../shared/types.ts"
+import type { PlcParameterSpec } from "../../shared/uri.ts"
+import { optionalInt } from "./param.ts"
 
 /**
  * 欧姆龙 FINS（Factory Interface Network Service），CS/CJ/CP 系列。
@@ -265,6 +267,59 @@ function deviceError(endCode: number, label: string, raw: string): PlcError {
     detail: { endCode, raw, description: describeEndCode(endCode) },
   })
 }
+
+/**
+ * FINS 自己的连接参数。
+ *
+ * 四个值早就在 `OmronFinsOptions` 里存在，但**没有入口能传进来** —— 上一版只能在
+ * 代码里改驱动构造参数。这里把它们声明成 URI 参数，默认值仍由各字段自己的
+ * 「未提供时走握手/0」逻辑决定，不在参数表里编默认值。
+ *
+ * 目标节点号的连接级默认叫 `station`（与 Modbus / MC 同一个词，同一个 `role`），
+ * `remote-node` 是「固定目标节点」的显式写法，两者同时给时 `station` 优先。
+ */
+const OMRON_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
+  {
+    name: "station",
+    aliases: ["remote-node", "destination-node", "da1"],
+    title: "目标节点号（DA1）",
+    kind: "int",
+    // 上限取 255 而不是 254：255 是 FINS 广播节点，读它没有意义，但存量连接串里
+    // 确实可能出现这个值 —— 把它判成「非法参数」会让老设备在升级后直接采不到数。
+    // 真正的语义判据在会话里（DA1=0 明确拒绝），不在这里。
+    min: 0,
+    max: 255,
+    role: "station",
+    description: "UDP 必填；TCP 不写则用节点协商得到的服务端节点号。0 = 未指定，设备会丢包。",
+  },
+  {
+    name: "client-node",
+    aliases: ["source-node", "sa1", "local-node"],
+    title: "本机节点号（SA1）",
+    kind: "int",
+    min: 0,
+    max: 254,
+    description: "0 = 交给设备分配（TCP 握手回填）；UDP 建议显式给 1..254。",
+  },
+  {
+    name: "unit-number",
+    aliases: ["unit-no", "da2"],
+    title: "目标单元号（DA2）",
+    kind: "int",
+    min: 0,
+    max: 255,
+    description: "0 = CPU 单元；扩展单元另有编号。",
+  },
+  {
+    name: "network-no",
+    aliases: ["network", "dna"],
+    title: "目标网络号（DNA）",
+    kind: "int",
+    min: 0,
+    max: 127,
+    description: "跨网段经网关访问时才非 0。",
+  },
+]
 
 export interface OmronFinsOptions {
   readonly protocol: string
@@ -658,6 +713,9 @@ export function createOmronDriver(options: OmronFinsOptions): PlcDriver {
     // 上游 `new ByteTransform(DataFormat.CDAB)`：字内高字节在前、双字低字在前。
     defaultDataFormat: "CDAB",
     capabilities: OMRON_CAPABILITIES,
+    // FINS/TCP 有节点号协商（握手），UDP 没有会话层：UDP 版 connect() 只标记 ready。
+    connectionHandshake: options.transportKind === "tcp",
+    connectionParameters: OMRON_CONNECTION_PARAMETERS,
     parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress {
       return parseOmronAddress(raw, defaults, options.protocol)
     },
@@ -670,7 +728,17 @@ export function createOmronDriver(options: OmronFinsOptions): PlcDriver {
       return bit ? "bit" : "word"
     },
     createSession(context: PlcSessionContext): PlcSession {
-      return new OmronFinsSession(context, options)
+      // URI 参数覆盖构造期默认值；未给则沿用驱动自己的既有逻辑（握手回填等）。
+      const params = context.protocolParams ?? {}
+      const sessionOptions: OmronFinsOptions = {
+        ...options,
+        ...optionalInt("clientNode", params["client-node"]),
+        // `station` 是规范名（`remote-node` / `da1` 是别名，解析后统一落在它上面）。
+        ...optionalInt("remoteNode", params["station"]),
+        ...optionalInt("unitNumber", params["unit-number"]),
+        ...optionalInt("network", params["network-no"]),
+      }
+      return new OmronFinsSession(context, sessionOptions)
     },
   }
 }

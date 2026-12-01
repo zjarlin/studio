@@ -62,7 +62,7 @@ export default {
     // （请求端口在 `provide` 阶段绑，本插件可能先被求值）。取早一次拿到 `undefined`
     // 就会让字典永久为空，而症状只是「标签全是空的」—— 太难查。
     const loadDictOptions = async (): Promise<void> => {
-      const request = ctx.di.useService(HOST_REQUEST_CLIENT, { optional: true }) as
+      const request = ctx.di.get(HOST_REQUEST_CLIENT, { optional: true }) as
         | RequestClient
         | undefined
       if (!request) {

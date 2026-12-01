@@ -146,7 +146,7 @@ function resolveDefaultStore(options: IotDeviceWorkspaceOptions): IotDeviceStore
  */
 function bindPorts(di: DiContainerHandle, options: IotDeviceWorkspaceOptions): void {
   const translate = options.translate ?? ((key: string) => copyMessages()[key] ?? key)
-  di.bind(HOST_DICT, {
+  di.bindInstance(HOST_DICT, {
     getDictOptions: (dictType: string) => {
       const items =
         options.dict?.(dictType) ?? (dictType === 'common_status' ? DEFAULT_STATUS_DICT : [])
@@ -165,18 +165,18 @@ function bindPorts(di: DiContainerHandle, options: IotDeviceWorkspaceOptions): v
   })
   // 独立形态没有宿主词表：`registerMessages` 是空实现。装了装配包之类会合并词条的功能包时
   // 它们照常调用、不报错，只是文案回落到组件自带的中文兜底。
-  di.bind(HOST_I18N, { translate, locale: () => 'zh-CN', registerMessages: () => {} })
+  di.bindInstance(HOST_I18N, { translate, locale: () => 'zh-CN', registerMessages: () => {} })
   // 独立形态没有登录态，也没有「谁能看这一页」的判定：权限一律放行。
   // 要按角色收敛，消费方在外层套自己的守卫，而不是在这里伪造一套权限。
-  di.bind(HOST_PERMISSION, { checkPermi: () => true, checkRole: () => true })
-  di.bind(HOST_VIEWPORT, { mobile: ref(options.mobile ?? false) })
+  di.bindInstance(HOST_PERMISSION, { checkPermi: () => true, checkRole: () => true })
+  di.bindInstance(HOST_VIEWPORT, { mobile: ref(options.mobile ?? false) })
   // 上传控件要一个文件接口：独立形态没有后端，给一个会明确失败的实现。
   // 点上传时用户看到「独立模式暂不支持上传」，而不是按钮毫无反应。
   const unsupported = async (): Promise<never> => {
     throw new Error('独立模式未配置文件上传：请填图片地址，或在容器中绑定 UploadFileApi')
   }
   const uploadPort = { getFilePresignedUrl: unsupported, updateFile: unsupported }
-  di.bind(UploadFileApi, uploadPort)
+  di.bindInstance(UploadFileApi, uploadPort)
 }
 
 /**
@@ -194,7 +194,7 @@ function createRuntime(options: IotDeviceWorkspaceOptions): WorkspaceRuntime {
   const di = createHostContainer()
   const service: IotDeviceService =
     options.service ?? new LocalIotDeviceService(options.store ?? resolveDefaultStore(options))
-  di.bind(IOT_DEVICE_SERVICE_TOKEN, service)
+  di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, service)
   bindPorts(di, options)
   return { di, service }
 }

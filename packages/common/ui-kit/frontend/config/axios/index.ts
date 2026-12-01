@@ -123,6 +123,20 @@ const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): 
       }
       throw error
     }
+    // 403 有两种，只有一种该提示。
+    //
+    // 「会话租户分叉」：传输层已经续期过一次仍没把会话租户带回令牌租户（`tenantDrift`），
+    // 说明刷新令牌也换不出可用的新会话。这时留在原页只会让每个请求再刷一条同样的红条，
+    // 而用户唯一的出路是重新登录 —— 清会话，由根组件跳登录页，并且**只提示一次**
+    // （第一条 `invalidateSession()` 之后 `hasSession()` 就是 false，并发请求走静默分支）。
+    //
+    // 「真的没权限」：业务 403，保持原来的提示，不清会话。
+    const drifted = (error as { tenantDrift?: boolean }).tenantDrift === true
+    if (drifted && hasSession() && requestSession === sessionRevision.value) {
+      invalidateSession()
+      ElMessage.error(error instanceof Error ? error.message : '登录已失效，请重新登录。')
+      throw error
+    }
     ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
     throw error
   }

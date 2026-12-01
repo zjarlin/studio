@@ -11,7 +11,7 @@
  *
  * 这条约束的理由是「一张表」：以前这里有个 `LayoutRegistry` 自建
  * `Map<slot, items>`，`add()` / `getAll()` / `subscribe()` 各写一遍，而同一个包的
- * `page-runtime.ts` 走的是 `ctx.di.useAll(Page)` —— 同一个容器两套读写方式，
+ * `page-runtime.ts` 走的是 `ctx.di.getAll(Page)` —— 同一个容器两套读写方式，
  * 装卸语义还得各自维护。现在只有容器一张表，装卸由 Fiber 负责。
  *
  * 槽位之间**不共享 token**：`MOBILE_HEADER` / `NAV` / `FOOTER` 形状相同，但语义是三个

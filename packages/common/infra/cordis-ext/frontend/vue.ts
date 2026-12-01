@@ -4,7 +4,7 @@ import {
 } from 'vue'
 import {
     activeResolver, createStaticResolver, installServiceResolver,
-    resolveService, subscribeResolverChange, useService as useCoreService,
+    resolveRequiredService, resolveService, subscribeResolverChange,
     type ResolvableToken, type ServiceResolver, type UseServiceOptions as CoreUseServiceOptions
 } from '../resolver.ts'
 import type { Contribution } from '../backend/contribution.ts'
@@ -47,7 +47,7 @@ export function bindScopedService<T>(token: ResolvableToken<T>, value: T): void 
   // 用 Map 按 token 分派：直接 `key === token` 会在「同一个包被两个 program 各加载一次」时
   // 被判成无重叠比较（TS2367），而这里本来就是「是不是同一个 token」的身份判断。
   const overrides = new Map<unknown, ServiceResolver>([[token, createStaticResolver([[token, value]])]])
-  useResolverScope({ getAll: (key, options) => (overrides.get(key) ?? parent).getAll(key, options) })
+  useResolverScope({ getAll: <T>(key: ResolvableToken<T>) => (overrides.get(key) ?? parent).getAll<T>(key) })
 }
 
 /**
@@ -81,8 +81,8 @@ export function useService<T>(
   if (options.reactive) return reactiveService(token)
   const resolver = currentResolver()
   return options.optional
-    ? useCoreService(token, { optional: true }, resolver)
-    : useCoreService(token, resolver)
+    ? resolveService(token, resolver)
+    : resolveRequiredService(token, resolver)
 }
 
 /** 热装卸会使计算属性重新解析；捕获 setup 时的容器，而非重算时的活动组件。 */
@@ -92,7 +92,7 @@ function reactiveService<T>(token: ResolvableToken<T>): ComputedRef<T | undefine
   onScopeDispose(subscribeResolverChange(() => (revision.value += 1)))
   return computed(() => {
     void revision.value
-    return useCoreService(token, { optional: true }, resolver)
+    return resolveService(token, resolver)
   })
 }
 
@@ -119,7 +119,7 @@ export function useAll<T extends Contribution>(token: ResolvableToken<T>): Compu
   let previous: readonly T[] = []
   return computed<readonly T[]>(() => {
     void revision.value
-    const items = [...(resolver ?? activeResolver()).getAll<T>(token, { optional: true })]
+    const items = [...(resolver ?? activeResolver()).getAll<T>(token)]
       .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
     if (items.length === previous.length && items.every((item, index) => item === previous[index])) {
       return previous

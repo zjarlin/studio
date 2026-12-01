@@ -1,6 +1,8 @@
 import type { PlcAddress, PlcAddressDefaults } from "../shared/address.ts"
+import type { PlcHealth, PlcHealthStatus } from "../shared/health.ts"
 import { isPlcDataFormat, type PlcDataFormat } from "../shared/byte-order.ts"
 import { PlcError, isTransportLoss, toPlcError } from "../shared/errors.ts"
+import type { PlcUriAuth } from "../shared/uri.ts"
 import type { PlcSample } from "../shared/quality.ts"
 import { badSample, createSample } from "../shared/quality.ts"
 import {
@@ -35,6 +37,23 @@ export interface PlcConnectionConfig {
   readonly id: string
   readonly driver: PlcDriver
   readonly transport: PlcTransport
+  /**
+   * 规范 URI（已打码）。日志与回显只认它，不接受调用方再拼一份。
+   *
+   * 不传时按 `<协议>:<传输 label>` 派生（`modbus-tcp:tcp://10.0.0.5:502`）——
+   * 这正是 Kotlin `DeviceConnection.connectionString` 的形状，也能被
+   * `parsePlcUri()` 原样读回。测试替身与一次性脚本因此不必构造 URI。
+   */
+  readonly uri?: string
+  /** 协议自己的参数（URI 解析结果）。不传 = 全部走驱动默认值。 */
+  readonly protocolParams?: Readonly<Record<string, string | number | boolean>>
+  /**
+   * 协议层认证原文。**只**下发给 `createSession()`，不进日志、不进 `uri`。
+   *
+   * 现场总线驱动不会被给到它（解析期已按 `supportsAuth` 拒绝），所以有值就说明
+   * 是 OPC UA / MQTT 那类将来会声明的协议。
+   */
+  readonly auth?: PlcUriAuth
   readonly tags?: readonly PlcTag[]
   readonly timeoutMs?: number
   readonly reconnect?: boolean
@@ -77,6 +96,7 @@ interface ResolvedTag {
 export class PlcConnectionImpl implements PlcConnection {
   readonly id: string
   readonly protocol: string
+  readonly uri: string
   private readonly driver: PlcDriver
   private readonly transport: PlcTransport
   private readonly tagsById = new Map<string, PlcTag>()
@@ -93,6 +113,7 @@ export class PlcConnectionImpl implements PlcConnection {
   constructor(private readonly config: PlcConnectionConfig) {
     this.id = config.id
     this.protocol = config.driver.protocol
+    this.uri = config.uri ?? `${config.driver.protocol}:${config.transport.label}`
     this.driver = config.driver
     this.transport = config.transport
     this.timeoutMs = config.timeoutMs ?? 3_000
@@ -145,6 +166,11 @@ export class PlcConnectionImpl implements PlcConnection {
           transport: this.transport,
           timeoutMs: this.timeoutMs,
           log: this.log,
+          // 协议参数只在建链时下发一次：机架/槽位/网络号不会随点位变化。
+          ...(this.config.protocolParams === undefined
+            ? {}
+            : { protocolParams: this.config.protocolParams }),
+          ...(this.config.auth === undefined ? {} : { auth: this.config.auth }),
         })
         await session.connect()
         // 建链期间被 close()：不能把状态写回 ready，否则连接看起来活着、实际 socket 已关。
@@ -178,6 +204,69 @@ export class PlcConnectionImpl implements PlcConnection {
     } finally {
       this.session = undefined
       this.transport.close()
+    }
+  }
+
+  /**
+   * 健康自检：确认「这条连接此刻能不能用」。
+   *
+   * **不额外发业务报文**，判据是「建链 + 协议握手能不能过」：
+   *
+   * - 未连过 / 已断链 → 真的去建一次（`ensureSession()`），
+   *   失败就返回 `DOWN` + 错误码，不抛；
+   * - 已经 `ready` → 直接 `UP`（不再发帧：一条正在采集的连接被自检插一帧，
+   *   会和正在进行的请求抢同一条串行队列，把「自检」变成「制造超时」）；
+   * - 先前 `degraded` 但这次重连成功 → `DEGRADED`，因为现场刚从断链恢复，
+   *   值得让运维看到「刚才断过」而不是一条干净的 `UP`。
+   *
+   * 要验证「配置本身对不对」（还没登记过的连接），用服务层的 `probe()`：
+   * 它按 URI 造一条临时连接、连上、再关掉，不污染注册表。
+   */
+  async ping(): Promise<PlcHealth> {
+    const startedAt = Date.now()
+    const previous = this.currentState
+    const health = (
+      status: PlcHealthStatus,
+      message: string,
+      code?: PlcHealth["code"],
+    ): PlcHealth => ({
+      id: this.id,
+      protocol: this.protocol,
+      uri: this.uri,
+      status,
+      message,
+      durationMillis: Date.now() - startedAt,
+      ...(code === undefined ? {} : { code }),
+      checkedAt: new Date().toISOString(),
+    })
+
+    if (previous === "ready") {
+      // 与「刚连上」同一判据：已就绪只证明传输在，不证明设备在应答。
+      return this.driver.connectionHandshake === true
+        ? health("UP", "链路已就绪，协议层握手已通过（本次自检未发帧）")
+        : health(
+            "DEGRADED",
+            `链路已就绪，但 ${this.protocol} 没有协议层握手：端口通不等于设备在应答，需要读一个点位才能确认`,
+          )
+    }
+    if (previous === "closed") return health("DOWN", "连接已关闭，需要重新创建才能自检", "CLOSED")
+
+    try {
+      await this.ensureSession()
+      if (previous === "degraded") return health("DEGRADED", "链路曾断开，本次自检已重连成功")
+      // 没有协议层握手的协议（Modbus / MC 3E / FINS-UDP）：`connect()` 成功只证明
+      // 「TCP/UDP 通了」。现场最常见的故障恰恰是「网线插着、PLC 断电」，
+      // 这时报 UP 会让运维以为设备正常，从而去查别的地方。
+      if (this.driver.connectionHandshake !== true) {
+        return health(
+          "DEGRADED",
+          `传输已连通，但 ${this.protocol} 没有协议层握手：端口通不等于设备在应答，需要读一个点位才能确认`,
+        )
+      }
+      return health("UP", "建链与协议握手通过")
+    } catch (error) {
+      const info = toPlcError(error, "CONNECT_FAILED")
+      return health("DOWN", `${info.code}：${info.message}`, info.code)
     }
   }
 

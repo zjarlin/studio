@@ -6,9 +6,9 @@ import type { AuthConfig, AuthRepository, PasswordHasher, PasswordVerifier } fro
  *
  * ## 为什么是容器 token，不是构造参数
  *
- * `AuthenticationServiceImpl` 现在是 `@Single()`：`root.di.useAll(ApiController)` 要能
+ * `AuthenticationServiceImpl` 现在是 `@Single()`：`root.di.getAll(ApiController)` 要能
  * 直接构造 `AuthController` / `ProfileController`，而它们注入的是这个服务。
- * `root.di.useService()` 不接受调用参数，所以「令牌五项配置从哪来」「口令能力用谁」
+ * `root.di.get()` 不接受调用参数，所以「令牌五项配置从哪来」「口令能力用谁」
  * 必须变成**绑定**，否则功能包就得退回 `new` 手工拼装 —— 那正是
  * 「装一个包 = 全部 Controller 自动挂上」不成立的原因。
  *

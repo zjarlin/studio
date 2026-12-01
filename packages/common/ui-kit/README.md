@@ -172,7 +172,7 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 的纯函数里。页面不再 `import request from '@zjarlin/http'`，独立预览换一个
 `@Single(ServerCaptchaService)` 实现即可换数据源。
 
-上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `di.bind(UploadFileApi, previewUploadApi)` 显式覆盖。
+上传组件只依赖 `@zjarlin/ui-kit/shared/upload` 的 `UploadFileApi`。安装 `@zjarlin/system-file-ui` 的宿主从其 `./di` 入口自动获得实现，无需在启动代码中再接一次文件接口。无 Cordis 的独立预览仍可用 `di.bindInstance(UploadFileApi, previewUploadApi)` 显式覆盖。
 `Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
 
 提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案。

@@ -1,3 +1,4 @@
+import { sessionFailureOf } from '@zjarlin/system-auth/shared'
 import { eachTree } from '@zjarlin/tree-kit/shared'
 import request from '@ui-kit/config/axios'
 import { accountState, loadProfile } from '@ui-kit/features/account/account'
@@ -31,11 +32,15 @@ const RETRY_DELAYS_MS = [1200, 2400, 4000]
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** 会话失效（401）不重试：拦截器已经把会话清掉，重试只会再拿一次 401。 */
-const sessionExpired = (error: unknown): boolean => {
-    const failure = error as { status?: number; code?: number | string }
-    return failure?.status === 401 || Number(failure?.code) === 401
-}
+/**
+ * 会话失效不重试（判据见 `sessionFailureOf`：401，以及传输层判定为租户分叉的 403）。
+ *
+ * 401：拦截器已经把会话清掉，重试只会再拿一次 401。
+ * 租户分叉的 403：传输层在抛错前已经试过「续期 + 重放」，仍分叉说明刷新令牌也救不回来，
+ * 再按 1.2/2.4/4s 打三遍只会把日志与红条刷满（2026-11-30 实测的 403 风暴就是这里）。
+ * **普通业务 403 不在这个判据里**：它可能是一次临时拒绝，重试与否也不该由装配层决定。
+ */
+const sessionExpired = sessionFailureOf
 
 interface RuntimeResourceEntry {
     code: string

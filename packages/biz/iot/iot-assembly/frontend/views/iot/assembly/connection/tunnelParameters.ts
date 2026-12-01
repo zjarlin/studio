@@ -5,6 +5,8 @@
  * 「连接地址的附加项」而不是驱动选项。参数由后端 `protocol-ssh-tunnel` 解释，
  * 前端只负责读写同一组键，键名必须与后端 `SshTunnelSettings` 常量保持一致。
  */
+import { isSerialConnection } from './connectionParameters.ts'
+
 export const tunnelKeys = {
   host: 'ssh.host',
   port: 'ssh.port',
@@ -79,10 +81,16 @@ export function writeTunnel(address: string, settings: Partial<TunnelSettings>) 
   return query ? `${base}?${query}` : base
 }
 
-/** 隧道地址只支持显式写端口的 TCP 目标；串口无法被端口转发。 */
+/**
+ * 隧道地址只支持显式写端口的 TCP 目标；串口无法被端口转发。
+ *
+ * 串口判据走 `isSerialConnection()`（与连接表单同一份）：只认 `:serial://` 会让
+ * `modbus-rtu:///dev/ttyUSB0` 与 `modbus-rtu://COM3` 通过校验，用户打开隧道开关后
+ * 后端才在 `ssh.*` 上做端口转发 —— 目标却是串口路径，报错会落在字段名之外的层。
+ */
 export function tunnelTargetError(address: string) {
   const { base } = splitAddress(address)
-  if (base.includes(':serial://')) return 'SSH 隧道只能转发 TCP 地址，串口请直连'
+  if (isSerialConnection(base)) return 'SSH 隧道只能转发 TCP 地址，串口请直连'
   const schemeEnd = base.indexOf('://')
   if (schemeEnd < 0) return '连接地址缺少协议前缀'
   const queryStart = base.indexOf('?', schemeEnd)

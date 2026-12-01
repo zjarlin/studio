@@ -37,7 +37,7 @@ token **必须是抽象类**而不是 `interface`：`interface` 编译后被擦�
 | # | 查询 | 命中说明什么 |
 | --- | --- | --- |
 | 1 | `HandRolledRegistry.ql` | 一个文件里同时有「模块级 Map/Set + `registerX()` + 读全量 + `subscribeX()`」。这就是 `LayoutRegistry` 的形状；`subscribe` 是决定性证据——缓存没有 register，也没有订阅者 |
-| 2 | `HandwrittenGetAll.ql` | 名字是 `getAll` / `useAll` 的方法或模块函数，实现却**没有**转调容器（`x.di.useAll(...)`）。这是第二个读入口 |
+| 2 | `HandwrittenGetAll.ql` | 名字是 `getAll` / `useAll` 的方法或模块函数，实现却**没有**转调容器（`x.di.getAll(...)`）。这是第二个读入口 |
 | 3 | `BindInLoop.ql` | 循环里 `bindInstance(...)`。`bindInstance` 是**替换**语义，循环用等于「期望追加、实际覆盖」，`getAll` 只剩最后一条 |
 | 4 | `SameTokenAcrossFiles.ql` | 同一 token 在多个文件里 `bindInstance`，后装配的会解掉先装配的。每组都要人工确认是「覆盖」还是「追加」 |
 

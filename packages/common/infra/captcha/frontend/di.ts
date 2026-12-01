@@ -39,7 +39,7 @@ export class CaptchaCompiletimePlugin extends CompiletimePlugin {
     override readonly phase = 'before-app' as const
 
     override apply(root: Context): void {
-        const service = root.di.useService(LocalCaptchaService)
+        const service = root.di.get(LocalCaptchaService)
         root.effect(() => () => service.dispose())
     }
 }

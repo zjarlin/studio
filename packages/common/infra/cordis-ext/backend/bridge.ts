@@ -75,34 +75,41 @@ export abstract class InversifyBridgeBase extends Service {
     this.publishDecoratedProviders()
   }
 
-  /** 按 token 主动取一个必选服务；多个绑定时沿用 Inversify 的歧义错误。 */
-  useService<T>(token: ResolvableToken<T>): T
-  /** 按 token 主动取一个可选服务；没有绑定时返回 undefined。 */
-  useService<T>(token: ResolvableToken<T>, options: { optional: true }): T | undefined
-  useService<T>(token: ResolvableToken<T>, options?: { optional: true }): T | undefined {
+  /**
+   * 按 token 取**一个**服务。这是容器上唯一的单值读入口。
+   *
+   * 两种语义靠参数表达，不靠第二个方法名：
+   *
+   * - 缺省：**必选**。没绑定时抛 `BINDING_NOT_FOUND`；有多个绑定时抛 Inversify 的
+   *   歧义错误 —— 两者都是装配错误，静默降级只会让页面看起来坏了。
+   * - `{ optional: true }`：可选能力。没绑定返回 `undefined`；**多个绑定仍然抛歧义错**
+   *   （实测 `container.get(token, { optional: true })` 照抛 `Ambiguous bindings`），
+   *   所以它不等于 `getAll()[0]`：后者会静默挑一个。
+   *
+   * 名字为什么是 `get` 而不是 `useService`：同一件事在 `di` 上曾有两个名字
+   * （`get` / `useService`），而 Vue 的 `useService()` 是**另一个东西** —— 它返回
+   * `ComputedRef` 且必须在 `setup` 里调用。两个 `useService` 同行出现时，
+   * 看代码的人分不出哪个要 `await`/哪个要 `.value`。现在边界是：**容器只有
+   * `get` / `getAll`，`use*` 只属于 Vue 组合式函数**。
+   */
+  get<T>(token: ResolvableToken<T>): T
+  /** 可选能力：没绑定返回 undefined；多绑定或依赖缺失仍然是装配错误。 */
+  get<T>(token: ResolvableToken<T>, options: { optional: true }): T | undefined
+  get<T>(token: ResolvableToken<T>, options?: { optional: true }): T | undefined {
     return options?.optional
       ? this.container.get<T>(token as ServiceIdentifier<T>, { optional: true })
       : this.container.get<T>(token as ServiceIdentifier<T>)
   }
 
-  /** 按 token 解析单个服务；保留旧名，新增代码使用 useService。 */
-  get<T>(token: ResolvableToken<T>): T {
-    return this.container.get<T>(token as ServiceIdentifier<T>)
-  }
-
-  /** 缺少可选契约返回 undefined；实现冲突或其依赖缺失仍是装配错误。 */
-  getOptional<T>(token: ResolvableToken<T>): T | undefined {
-    return this.useService(token, { optional: true })
-  }
-
-  /** 按 token 主动取全部服务；没有绑定时返回空数组。 */
-  useAll<T>(token: ResolvableToken<T>): T[] {
-    return this.container.getAll<T>(token as ServiceIdentifier<T>, { optional: true })
-  }
-
-  /** 按 token 解析全部服务；保留旧名，新增代码使用 useAll。 */
+  /**
+   * 按 token 取**全部**服务，容器上唯一的全量读入口。
+   *
+   * 没有绑定时返回空数组（因此 `getAll` 天生是「可选」的，不需要再传 options）；
+   * 这正适合直接喂给前端目录、下拉框数据源或 `routeAppsOf(...)`。
+   * `Contribution.order` 的排序在 Vue 侧的 `useAll` 里做，容器这一层不排。
+   */
   getAll<T>(token: ResolvableToken<T>): T[] {
-    return this.useAll(token)
+    return this.container.getAll<T>(token as ServiceIdentifier<T>, { optional: true })
   }
 
   /**
@@ -117,7 +124,7 @@ export abstract class InversifyBridgeBase extends Service {
    *
    * 它和 `@Single(Token)` 是同一件事的两种生命周期：注解在**模块求值期**登记、
    * 随宿主进程存活；这里在**插件 Fiber 内**登记、随插件卸载自动摘除。
-   * 两者都写进同一个 Inversify 容器，消费方一律 `getAll` / `useAll` 读取 ——
+   * 两者都写进同一个 Inversify 容器，消费方一律 `getAll`（Vue 页面用 `useAll`）读取 ——
    * 不存在「静态贡献走容器、动态贡献走另一张表」的第二套机制。
    *
    * 为什么必须有这个入口：`InversifyBackend` / `InversifyUi` 构造时把当时的 `@Single` 注册表一次性

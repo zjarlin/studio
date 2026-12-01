@@ -1,0 +1,41 @@
+{
+  // 本包**后端半边**的类型检查（`backend/{catalog,mapping,controller,probe}.ts`、
+  // `backend/tests/**` 与 `shared/index.ts`）。两处刻意排除，与 `iot-assembly` /
+  // `system-post` 同一处置：
+  //
+  // - `shared/api.ts`：前端 API 默认实现（`exports['./di']`），它从容器取传输层，
+  //   需要 `@zjarlin/http` 与 `ui-kit` 的类型环境。
+  // - `frontend/**`：页面组件，由宿主 `ui` 的 `vue-tsc` 与 Vite 检查。
+  //
+  // ## 为什么 `tests/**` **要**纳入
+  //
+  // 这一层守的是「页面能填的每个键，库都认得」（`driver-catalog-options.test.ts`）
+  // 与「平台 driverId → 库协议与参数」的映射（`driver-mapping.test.ts`）。两份都是用例
+  // 直接调纯函数，类型错在运行期只会表现成 `undefined` 被当成值用。
+  //
+  // 装饰器两个开关的必要性不对称（`system-post` / `iot-assembly` 有同一份实测）：
+  // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是参数装饰器，不开报 TS1206。
+  // - `emitDecoratorMetadata` **故意不开**：Bun 按进程级 tsconfig 决定是否生成
+  //   `design:paramtypes`（包级设置无效），依赖它会「包内绿、宿主运行期炸」。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，包不开就会「包内干净、装配处报 TS2379」。
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "shared/index.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

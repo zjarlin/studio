@@ -55,7 +55,6 @@ export {
   resolveRequiredService,
   resolveService,
   subscribeResolverChange,
-  useService,
   type ServiceResolver,
   type UseServiceOptions,
 } from './resolver.ts'

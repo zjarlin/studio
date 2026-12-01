@@ -1,3 +1,9 @@
+/**
+ * Modbus 站号区间（`unit-id` 的合法上界）来自库：`@zjarlin/plc4x-ts/shared` 的
+ * `modbusStationRange()`（协议名 → 帧格式 → 区间）。本文件不再写 0..255 / 1..247。
+ */
+import { stationRangeFor } from './stationRange.ts'
+
 export const numericTypes = ['BOOL', 'BYTE', 'WORD', 'DWORD', 'LWORD', 'SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT', 'LINT', 'ULINT', 'REAL', 'LREAL']
 export const byteOrders = ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP']
 export const modbusAreas = [
@@ -292,7 +298,7 @@ export function renderProtocolAddress(address: ProtocolAddress, driver: string, 
       }
       return `${address.area}:${address.offset + 1}${bitArea ? '' : `:${address.dataType}`}`
     }
-    return renderModbus(address, writable, driver.endsWith('modbus-tcp'))
+    return renderModbus(address, writable, driver)
   }
   if (address.kind === 's7') {
     integer(address.offset, 0, 2097151, '字节偏移')
@@ -378,7 +384,7 @@ function renderPlcDevice(address: PlcDeviceAddress): string {
   return `${area}${digits}${bit}${selection(address)}:${dataType}${option}`
 }
 
-function renderModbus(address: ModbusAddress, writable: boolean, tcp: boolean): string {
+function renderModbus(address: ModbusAddress, writable: boolean, driver: string): string {
   integer(address.offset, 0, 65534, '协议偏移')
   if (!modbusAreas.some((area) => area.value === address.area)) {
     throw new Error('Modbus 存储区不合法')
@@ -403,7 +409,11 @@ function renderModbus(address: ModbusAddress, writable: boolean, tcp: boolean): 
   }
   const context: string[] = []
   if (address.unitId !== undefined) {
-    integer(address.unitId, tcp ? 0 : 1, tcp ? 255 : 247, '从站地址')
+    // 区间来自库（`stationRangeFor` → `modbusStationRange`），不在这里第三次抄一遍。
+    // 注意 `min` 是 0：MBAP 与串行帧都允许 0（广播 / 网关自身），
+    // 早先串口写死 1 会让「广播写」这类现场用法在点位上配不出来。
+    const range = stationRangeFor(driver)
+    integer(address.unitId, range.min, range.max, '从站地址')
     context.push(`unit-id: ${address.unitId}`)
   }
   if (address.byteOrder) {

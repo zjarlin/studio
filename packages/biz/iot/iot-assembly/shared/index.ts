@@ -3,13 +3,39 @@
  *
  * 这里回答三个问题：
  *   1. 装配域的对象长什么样（`AssemblyView` / `AssemblyConfiguration` / 物模型文档 …）；
- *   2. 协议接入域的对象长什么样（`Capability` / `JsonSchema` / 绑定与映射 …）；
+ *   2. 协议接入域的对象长什么样（绑定与映射 …；`Capability` / `JsonSchema` 由驱动包定义、此处再导出）；
  *   3. 页面能向服务要什么（`IotAssemblyService` / `IotIngestionService` /
  *      `IotComponentLibraryService` 三个抽象类 token）。
  *
  * 切片目录里的 `assembly/shared/types.ts` 与 `ingestion/types.ts` 只是再导出，
  * 定义只有这一份：同一个后端契约不允许在两个切片各镜像一遍。
  */
+
+// ---------------------------------------------------------------------------
+// 驱动域类型（再导出；定义在 `@zjarlin/iot-driver-ui/shared`）
+// ---------------------------------------------------------------------------
+
+/**
+ * 驱动目录的四份契约对象**定义在驱动包**，这里只再导出。
+ *
+ * 判据是「谁生产谁定义」：`DriverDescriptor` / `Capability` / `JsonSchema` /
+ * `MappingMode` 的生产者全在 `iot-driver` 的 `backend/catalog/*`，装配包只是
+ * 消费者（工作台选协议、面板渲染 schema）。定义放在装配包会让驱动包为了拿到
+ * 自己的返回类型反向依赖装配包 —— 那正是拆包前 `driver-catalog.ts` 的处境。
+ *
+ * 装配侧 59 处 import 走的是这一层，所以迁移不动任何调用点。
+ */
+export type { Capability, DriverDescriptor, JsonSchema, MappingMode } from '@zjarlin/iot-driver-ui/shared'
+
+/**
+ * 同上四份的**本地可见**副本。
+ *
+ * `export type { … } from '…'` 只把名字挂到本模块的导出面，**不**把它们带进本文件的
+ * 作用域 —— 本文件下面还有几处自己用到它们（`ComponentDefinition.protocol`、
+ * `ConnectionConfiguration` 的 options、能力清单的返回类型）。只写再导出会报
+ * TS2304「Cannot find name」，而报错位置在这些结构体定义里，看起来像「类型没定义」。
+ */
+import type { Capability, DriverDescriptor, JsonSchema, MappingMode } from '@zjarlin/iot-driver-ui/shared'
 
 // ---------------------------------------------------------------------------
 // 装配域（物模型、组件实例、连接、点位、动作、事件）
@@ -79,14 +105,6 @@ export interface AssemblyView {
   nodeId: string; revision: string; configuration: AssemblyConfiguration; models: ModelDocument[]
   interactions: { id: string; key: string; kind: string }[]
 }
-export interface DriverDescriptor {
-  code: string; name: string; driverId: string; operations: string[]
-  // descriptor() 工厂会把可选示例参数原样透传，可能是显式 undefined。
-  connectionExample?: string | undefined; addressExample?: string | undefined
-  transports?: string[]; defaultTransport?: string
-  subscriptionBased?: boolean
-  options: { name: string; type: string; required: boolean; defaultValue?: string; description?: string; secret: boolean; transport?: string }[]
-}
 export interface Affordance { key: string; title: string; kind: 'PROPERTY' | 'ACTION' | 'EVENT'; schema: Record<string, any> }
 export interface PropertySample {
   propertyId: string; key: string; value: unknown; rawValue: unknown; quality: string
@@ -94,65 +112,6 @@ export interface PropertySample {
 }
 export interface Observation { id: string; sampledAt: string; sample: PropertySample }
 export interface OperationRecord { id: string; requestKey: string; kind: string; key: string; state: string; input: unknown; result: unknown; createdAt: string; completedAt?: string }
-
-// ---------------------------------------------------------------------------
-// 协议接入域（能力、schema、连接绑定、点位绑定、映射）
-// ---------------------------------------------------------------------------
-
-/**
- * single = 一卡一属性；batch = 编号区间批量；
- * device = 按来源设备放行整台设备的所有属性；passthrough = 整包透传，仅靠物模型白名单。
- */
-export type MappingMode = 'single' | 'batch' | 'device' | 'passthrough'
-
-export interface Capability {
-  capabilityKey: string
-  displayName: string
-  vendor: string
-  version: string
-  transport: string
-  operations: string[]
-  configSchema: JsonSchema
-  bindingSchema: JsonSchema
-  defaultConfig?: Record<string, unknown> | null
-  /** false = 轮询型能力（Modbus/S7），只在现场连接配置，不出现在此处下拉。 */
-  pushIngestion?: boolean
-  /** configSchema/bindingSchema 中 x-* 扩展的契约版本。 */
-  schemaVersion?: string
-}
-
-export interface JsonSchema {
-  type?: string
-  title?: string
-  description?: string
-  required?: string[]
-  enum?: unknown[]
-  properties?: Record<string, JsonSchema>
-  items?: JsonSchema
-  default?: unknown
-  minimum?: number
-  maximum?: number
-  minLength?: number
-  maxLength?: number
-  minItems?: number
-  maxItems?: number
-  format?: string
-  writeOnly?: boolean
-  'x-schema-version'?: string
-  'x-group'?: string
-  'x-editor'?: string
-  /** path-picker 取路径时相对样例的哪一层；缺省为整个样例根。 */
-  'x-path-base'?: string
-  /** 字段只在列出的映射模式下出现；缺省表示所有模式都显示。 */
-  'x-mode'?: MappingMode[]
-  /** Schema 根部声明该协议支持的映射模式；缺省为单属性。 */
-  'x-mapping-modes'?: MappingMode[]
-  'x-hidden'?: boolean
-  'x-transports'?: string[]
-  'x-sample'?: unknown
-  'x-sample-config'?: Record<string, unknown>
-  'x-sample-encoding'?: string
-}
 
 /**
  * 绑定表上与 JVM 响应**一一对应**的那些键。

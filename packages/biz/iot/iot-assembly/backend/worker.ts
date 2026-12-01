@@ -14,8 +14,8 @@ export {
   byteOrderToFormat,
   connectionOptionsOf,
   resolvePlcDriver,
-} from './runtime/driver-mapping.ts'
-export type { PlcProtocol, ResolvedDriver } from './runtime/driver-mapping.ts'
+} from '@zjarlin/iot-driver-ui/backend/mapping'
+export type { PlcProtocol, ResolvedDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 export {
   AddressConversionError,
   convertPointAddress,

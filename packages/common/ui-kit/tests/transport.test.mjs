@@ -290,3 +290,90 @@ test('并发 401 只触发一次刷新，全部请求重放成功', async () => 
     '/admin-api/system/dept/get?id=3'
   ])
 })
+
+test('租户分叉的 403 先续期再重放；续期后会话已对齐就成功', async () => {
+  // 后端判据是「请求头 tenant-id 与令牌里的 tenantId 不等」，回 403。这里用注入的
+  // `tenantDrifted` 造这条形状（不依赖真的解 JWT），断言的是「续期 → 重放」这条路径。
+  let session = { accessToken: 'token-tenant-1', tenantId: '1' }
+  let attempts = 0
+  let refreshes = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ ...session }),
+    tenantDrifted: (credentials) => String(credentials.tenantId) !== '2002',
+    refreshSession: async () => {
+      refreshes += 1
+      // 续期是服务端按**库里的当前租户**重签，未来这里由 `updateSessionTokens` 落盘。
+      session = { accessToken: 'token-tenant-2002', tenantId: '2002' }
+      return true
+    },
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async () =>
+      attempts++ === 0
+        ? Response.json({ code: 403, msg: '您无权访问该租户的数据' })
+        : Response.json({ code: 0, data: 'ok' })
+  })
+  assert.equal(await client.get({ url: '/system/auth/get-permission-info' }), 'ok')
+  assert.equal(refreshes, 1)
+  assert.equal(attempts, 2)
+})
+
+test('续期也没把租户对齐时抛带 tenantDrift 的错误，不再空跑一次重放', async () => {
+  // 刷新接口是匿名的：失败/被拒时会话租户和令牌租户都还是旧值。这种情况重放一次
+  // 必然还是 403，只会多一条同样的红条 —— 所以要把「已知是分叉但没救回来」显式带出来，
+  // 策略层据此清会话回登录页。
+  let attempts = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale', tenantId: '1' }),
+    tenantDrifted: (credentials) => String(credentials.tenantId) !== '2002',
+    refreshSession: async () => true,
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async () => {
+      attempts += 1
+      return Response.json({ code: 403, msg: '您无权访问该租户的数据' })
+    }
+  })
+  await assert.rejects(client.get({ url: '/system/user/page' }), {
+    code: 403,
+    tenantDrift: true
+  })
+  assert.equal(attempts, 1)
+})
+
+test('业务 403 在租户没分叉时不续期、不重放（真的没权限）', async () => {
+  let refreshes = 0
+  let attempts = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'token', tenantId: '2002' }),
+    tenantDrifted: () => false,
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async () => {
+      attempts += 1
+      return Response.json({ code: 403, msg: '不可导出' })
+    }
+  })
+  await assert.rejects(client.get({ url: '/system/user/export' }), { code: 403 })
+  assert.equal(refreshes, 0)
+  assert.equal(attempts, 1)
+})

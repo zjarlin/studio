@@ -75,7 +75,7 @@ TypeBox 的 schema 上挂着符号键（`Symbol(TypeBox.Kind)` / `Symbol(TypeBox
 
 ```ts
 const text = openApiTextOf({
-  apps: routeAppsOf(root.di.useAll(ApiController)),
+  apps: routeAppsOf(root.di.getAll(ApiController)),
   info: { title: '水处理数字孪生平台', version: '0.1.0' },
   servers: [{ url: '/admin-api', description: '同源管理端前缀' }],
 })

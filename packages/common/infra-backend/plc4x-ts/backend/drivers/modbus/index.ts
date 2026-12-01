@@ -8,6 +8,8 @@ import type {
   PlcSessionContext,
 } from "../../contract.ts"
 import type { PlcTransportKind } from "../../transport.ts"
+import type { PlcParameterSpec } from "../../../shared/uri.ts"
+import { modbusStationRangeOf } from "../../../shared/modbus.ts"
 import type { PlcDataType } from "../../../shared/types.ts"
 import { parseModbusAddress } from "./address.ts"
 import type { ModbusFraming } from "./framing.ts"
@@ -20,6 +22,38 @@ const MODBUS_CAPABILITIES: PlcCapabilities = {
   bitRead: true,
   bitWrite: true,
   maxBytesPerRequest: 240,
+}
+
+/**
+ * Modbus 自己的连接参数。
+ *
+ * 只有站号一项 —— `zero-based` / `byte-order` / 串口参数 / 超时都是**连接级通用项**，
+ * 由 `shared/uri.ts` 统一声明，别在这里重复一遍（重复就会出现两份默认值）。
+ *
+ * 别名收下三种现场写法：PLC4X 的 `default-unit-identifier`、本包早期 URI 的 `unit-id`、
+ * 口语的 `station` / `unitid`。规范名用 `unit-id`，因为它最短且与地址前缀 `s=` 同义。
+ */
+function modbusConnectionParameters(framing: ModbusFraming): readonly PlcParameterSpec[] {
+  // 站号区间**由帧格式决定**，不是由传输决定（`modbus-rtu-over-tcp` 走 TCP 但用 RTU 帧）。
+  // 区间事实来源是 `shared/modbus.ts` 的 `modbusStationRangeOf()`：浏览器侧的两个表单
+  // 与点位地址编辑器调同一个函数，这里只把结果搬进参数声明。
+  const range = modbusStationRangeOf(framing)
+  return [
+    {
+      name: "unit-id",
+      aliases: ["default-unit-identifier", "unitid", "station", "slave-id", "slave"],
+      title: "站号（单元号）",
+      kind: "int",
+      min: range.min,
+      max: range.max,
+      default: 1,
+      role: "station",
+      description:
+        framing === "mbap"
+          ? "网关后端设备的单元号 0..255；点位地址里的 s=N; 优先于它。"
+          : "串行链路从站地址 1..247（0 = 广播，248..255 保留）；点位地址里的 s=N; 优先于它。",
+    },
+  ]
 }
 
 export interface ModbusDriverOptions {
@@ -48,6 +82,9 @@ export function createModbusDriver(options: ModbusDriverOptions): PlcDriver {
     // Modbus 寄存器内是高字节在前，双寄存器是低字在前 → CDAB。
     defaultDataFormat: "CDAB",
     capabilities: MODBUS_CAPABILITIES,
+    // Modbus 没有会话层：`connect()` 只是传输打开。TCP 通 ≠ 从站在。
+    connectionHandshake: false,
+    connectionParameters: modbusConnectionParameters(options.framing),
     parseAddress: parse,
     byteWidth(type: PlcDataType): number {
       return scalarByteWidth(type)
@@ -58,7 +95,11 @@ export function createModbusDriver(options: ModbusDriverOptions): PlcDriver {
       return "word"
     },
     createSession(context: PlcSessionContext): PlcSession {
-      return new ModbusSession(context, { framing: options.framing, defaultStation })
+      // URI 里写了 unit-id 就以它为准；写的是扁平入口则没有 `protocolParams`，
+      // 仍用构造期默认值（`connect({ station })` 的语义不变）。
+      const fromUri = context.protocolParams?.["unit-id"]
+      const sessionStation = typeof fromUri === "number" ? fromUri : defaultStation
+      return new ModbusSession(context, { framing: options.framing, defaultStation: sessionStation })
     },
   }
 }

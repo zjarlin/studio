@@ -20,7 +20,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
-import { visibleDrivers } from '../driver-catalog.ts'
+import { visibleDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'

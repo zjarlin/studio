@@ -379,6 +379,8 @@ export function createGeDriver(port = 18245): PlcDriver {
     // 上游 `new ByteTransform(DataFormat.DCBA)`：GE 的线上字序是小端。
     defaultDataFormat: "DCBA",
     capabilities: GE_CAPABILITIES,
+    // connect() 里发一条探测帧并等回包：收得到才算连上。
+    connectionHandshake: true,
     parseAddress: parseGeAddress,
     byteWidth(type: PlcDataType): number {
       return scalarByteWidth(type)

@@ -14,7 +14,7 @@
  *
  * 形态与 `PostController` / `AreaController` 一致：`@Single(ApiController)` +
  * `@inject` 三个服务 + 构造期建 `routeApp`，宿主只写
- * `root.di.useService(ScadaAssetController).routeApp`。
+ * `root.di.get(ScadaAssetController).routeApp`。
  *
  * ## 端点表与 Kotlin `IotScadaAssetController` 的对应
  *
@@ -230,7 +230,7 @@ function segmentOf(request: Request, index: number): string {
  *
  * 与 `PostController` / `AreaController` 同一个形态（`@Single(ApiController)` +
  * `@inject` 三个服务 + 构造期建 `routeApp`），所以宿主的组合根只需要
- * `root.di.useService(ScadaAssetController).routeApp`，不再
+ * `root.di.get(ScadaAssetController).routeApp`，不再
  * `new ScadaPageService(new ScadaPageRepository(options.db))`。
  *
  * 后者不只是「写法丑」：`options.db` 是 `platform-db` 的 TypeORM 连接，而两个仓库

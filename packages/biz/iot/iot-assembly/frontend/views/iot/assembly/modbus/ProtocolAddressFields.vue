@@ -12,7 +12,7 @@
       <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in modbusTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
       <el-form-item v-if="['STRING', 'WSTRING'].includes(model.dataType)" label="字符串长度"><el-input-number v-model="model.stringLength" :min="1" :max="250" :precision="0" /></el-form-item>
     </template>
-    <el-form-item label="从站地址"><el-input-number v-model="model.unitId" :min="connection.protocolCode === 'modbus-tcp' ? 0 : 1" :max="connection.protocolCode === 'modbus-tcp' ? 255 : 247" :precision="0" :controls="false" :placeholder="`继承连接：${unitId}`" /></el-form-item>
+    <el-form-item label="从站地址"><el-input-number v-model="model.unitId" :min="station.min" :max="station.max" :precision="0" :controls="false" :placeholder="`继承连接：${unitId}`" /></el-form-item>
     <el-form-item label="字节序"><el-select v-model="model.byteOrder" clearable :placeholder="`继承连接：${byteOrder}`"><el-option v-for="order in byteOrders" :key="order" :value="order" :label="order" /></el-select></el-form-item>
     <el-descriptions :column="1" size="small" class="context"><el-descriptions-item label="实际从站">{{ model.unitId ?? unitId }}</el-descriptions-item><el-descriptions-item label="实际字节序">{{ model.byteOrder || byteOrder }}</el-descriptions-item></el-descriptions>
   </template>
@@ -58,7 +58,8 @@ import { computed, ref } from 'vue'
 import type { ConnectionConfiguration } from '../shared/types'
 import type { ProtocolAddress } from './protocolAddress'
 import { byteOrders, modbusAreas, numericTypes, plcBitAreas, plcDeviceAreas, plcWordOnlyAreas, s7Areas } from './protocolAddress'
-import { connectionOption } from '../connection/connectionParameters'
+import { connectionOption } from '../connection/connectionParameters.ts'
+import { stationRangeFor } from './stationRange.ts'
 
 const props = defineProps<{ connection: ConnectionConfiguration; writable: boolean }>()
 const model = defineModel<ProtocolAddress>({ required: true })
@@ -67,8 +68,16 @@ const addressBase = ref(0)
 const registerArea = computed(() =>
   model.value.kind === 'modbus' && ['holding-register', 'input-register'].includes(model.value.area)
 )
-const unitId = computed(() => connectionOption(props.connection.connectionString, 'default-unit-identifier') || '1')
-const byteOrder = computed(() => connectionOption(props.connection.connectionString, 'default-payload-byte-order') || 'BIG_ENDIAN')
+const unitId = computed(() => connectionOption(props.connection.connectionString, 'unit-id') || '1')
+/**
+ * 点位级站号区间与连接级**同一个来源**（库的 `modbusStationRange`）。
+ *
+ * 早先这里按 `protocolCode === 'modbus-tcp'` 二分：`modbus-udp`（MBAP 帧，0..255）
+ * 被当成串口限到 247，`modbus-rtu-over-tcp` / `modbus-ascii-over-tcp`（串行帧）
+ * 被当成 MBAP 放行到 255。判据是帧格式，不是传输。
+ */
+const station = computed(() => stationRangeFor(props.connection.protocolCode))
+const byteOrder = computed(() => connectionOption(props.connection.connectionString, 'byte-order') || 'BIG_ENDIAN')
 const modbusTypes = computed(() => model.value.kind === 'modbus' && ['coil', 'discrete-input'].includes(model.value.area) ? ['BOOL'] : [...numericTypes, 'STRING', 'WSTRING'])
 const plcTypes = computed(() => {
   if (model.value.kind !== 'plc-device') return numericTypes

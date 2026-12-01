@@ -32,3 +32,30 @@ export const DEFAULT_DATA_FORMATS = {
 export function isPlcDataFormat(value: unknown): value is PlcDataFormat {
   return typeof value === "string" && (PLC_DATA_FORMATS as readonly string[]).includes(value)
 }
+
+/**
+ * 各种写法 → 本包的四字母记法。**唯一一份**换算表。
+ *
+ * 来源有三处，全部收敛到这里：
+ * 1. 本包自己的记法：`ABCD` / `BADC` / `CDAB` / `DCBA`；
+ * 2. Kotlin `ByteOrder` 枚举：`BIG_ENDIAN` / `LITTLE_ENDIAN` / `BIG_ENDIAN_BYTE_SWAP` /
+ *    `LITTLE_ENDIAN_BYTE_SWAP`（数据库里存的是这几个值，不能丢）；
+ * 3. 现场口语：`big-endian`、`little-endian`、`big-endian-byte-swap`。
+ *
+ * 认不出来返回 `undefined`，由调用方决定是报错还是走默认值 —— 本函数不做策略。
+ */
+const DATA_FORMAT_ALIASES: Readonly<Record<string, PlcDataFormat>> = {
+  ABCD: "ABCD",
+  BIGENDIAN: "ABCD",
+  BADC: "BADC",
+  BIGENDIANBYTESWAP: "BADC",
+  CDAB: "CDAB",
+  LITTLEENDIANBYTESWAP: "CDAB",
+  DCBA: "DCBA",
+  LITTLEENDIAN: "DCBA",
+}
+
+export function parsePlcDataFormat(value: string): PlcDataFormat | undefined {
+  const key = value.trim().toUpperCase().replace(/[-_\s]/g, "")
+  return DATA_FORMAT_ALIASES[key]
+}

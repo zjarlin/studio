@@ -55,7 +55,7 @@ export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
  * ## 为什么构造函数改成容器装配
  *
  * `@Single()` + `@inject(GRM_DB)`：宿主在 `assembly.ts` 里
- * `root.di.bindInstance(GRM_DB, db)` 之后，`root.di.useService(UserPreferenceService)`
+ * `root.di.bindInstance(GRM_DB, db)` 之后，`root.di.get(UserPreferenceService)`
  * 拿到的就是容器里那条已经 `await ready()` 过的 `Db`。手工 `new` 拼装会绕开它
  * （也是迁移前 `installSystemService` 里 `new UserPreferenceService(db)` 的问题：
  * 那个 `db` 是 `platform-db` 的 TypeORM 连接，不是 ts-grm 的 `Db`）。

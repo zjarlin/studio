@@ -15,7 +15,7 @@ import type { DevicePreview } from '../service/telemetry-query-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
-import { resolvePlcDriver } from './driver-mapping.ts'
+import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf, scaled } from './sample-conversion.ts'
 

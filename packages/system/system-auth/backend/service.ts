@@ -28,14 +28,14 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
  * **不 `implements SystemAuthApi`**：那个接口在 `@zjarlin/system-api/shared`，
  * 属于旧协议适配层；功能包反向依赖它会把「协议」变成「业务的前置条件」。
  * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/index.ts` 里
- * `const auth: SystemAuthApi = root.di.useService(AuthenticationServiceImpl)`），
+ * `const auth: SystemAuthApi = root.di.get(AuthenticationServiceImpl)`），
  * 少一个方法就在那里编译不过，而不是在运行时才发现。
  *
  * ## 三个依赖全部走容器
  *
  * 改这个之前它是「宿主 `new AuthenticationServiceImpl(repo, config, crypto)`」。
  * 那种装配与「装一个包 = 全部 Controller 自动挂上」直接冲突：`AuthController`
- * 要注入本服务，而 `root.di.useService()` 不接受调用参数 —— 只要有一处还得手工 `new`，
+ * 要注入本服务，而 `root.di.get()` 不接受调用参数 —— 只要有一处还得手工 `new`，
  * 那个 Controller 就无法由容器构造，于是必须留在宿主的清单里。
  *
  * 现在 `@Single()` + 三个 `@inject`（{@link AUTH_REPOSITORY} /

@@ -19,7 +19,7 @@
 
 ## 公共 API
 
-- `InversifyBackend` / `InversifyUi`：分别是后端与 UI 的 Cordis service（同一个 `InversifyBridgeBase` 的具名子类），提供 `ctx.di.get(token)`、`ctx.di.getAll(token)`、`bindClass`、`bindInstance`、`load`。前端只能从 `/frontend` 取 `InversifyUi`，后端功能包只能从 `/backend` 取 `InversifyBackend`。
+- `InversifyBackend` / `InversifyUi`：分别是后端与 UI 的 Cordis service（同一个 `InversifyBridgeBase` 的具名子类），提供 `ctx.di.get(token)`（`{ optional: true }` 表示可选能力）、`ctx.di.getAll(token)`、`bindClass`、`bindInstance`、`load`。单值读入口只有 `get` 一个名字：曾有的 `useService` / `getOptional` 已删除，因为前者与 Vue 组合式函数同名而返回值语义不同。前端只能从 `/frontend` 取 `InversifyUi`，后端功能包只能从 `/backend` 取 `InversifyBackend`。
 - `CompiletimePlugin` / `resolveCompiletimePluginOrder`：宿主编译期生命周期契约；插件用 `@Single(CompiletimePlugin)` 注册，组合根只统一 `getAll()` 后按 `phase`（`provide` < `before-app` < `after-app` < `final`）+ `dependsOn` 拓扑执行 `apply()`。`final` 是「所有 `after-app` 之后」的收尾（装载业务插件、`mount()`），用来替代「把十几个类枚举进 `dependsOn`」。**陷阱**：`apply()` 依次 `await`、同步返回即完成，而 `after-app` 建的子 fiber 要等微任务队列跑完才启动 —— `final` 里同步读那种子 fiber 提供的服务会拿到 `undefined`。要么把消费写成 `root.plugin({ inject: [...] })`，要么把服务提前到 `after-app` 里同步建好（`plugin-market/di` 的两段式）。子类必须声明 `manifest`（`name` / `description` 必填；`category` / `publisher` 可省略，默认 `platform` / `内置平台`，在 `resolvedManifest` 里补齐），这就是插件市场的唯一清单来源；`id` 可省略，省略时等于 `manifest.name`；需要与显示文案解耦的机器键（`host/request`）时显式写 `manifest.id`。**不要从类名派生 id**：生产构建会改写类名，装饰器收到的也是压缩后的变量名（实测产物里是 `var SH=class extends V{...}`，最小复现跑出的 id 是 `vo`/`yo`）。`dependsOn` 保持实例字段（写成 getter 会与子类字段覆盖冲突）。
 - 使用 `Symbol.for('业务服务名')` 作为 token 的注解类会被桥接层自动收集；特殊名称才声明可选的 `static provide`。桥接层用 DI 的 `getAll` 遍历注册项，再逐项调用 `ctx.provide(name, instance)`；业务包不再手写逐服务转发插件。
 - `ctx.provide` 是桥接层的统一转发动作；普通业务 provider 不得自己逐个调用它。只有确实是运行期动态创建、无法用注解表达的外部实例，才使用 `bindClass` / `bindInstance`，并由当前 Fiber 管理 disposer。
@@ -29,8 +29,8 @@
 - `Single(token?)`：singleton binding；传入抽象类或 `createToken` 创建的 symbol 时可收集多实现。
 - `Provides(token)`：按 token 注册 provider，使用 Inversify 默认 transient 生命周期。
 - `inject(token)` / `multiInject(token)`：类型化构造函数注入装饰器。
-- `useService(token, options?)`：主动取一个服务；缺省必选，`{ optional: true }` 表示可选。后端从 `@zjarlin/cordis-ext` / `@zjarlin/cordis-ext/resolver` 使用，Vue 从 `@zjarlin/cordis-ext/frontend/vue` 使用；后端不依赖 Vue。
-- `useAll(token)`：主动取全部服务；后端返回数组，Vue 返回响应式 `ComputedRef`。它对应容器的多实现读取，不表示 provider 注册。
+- 读入口分三层且各只有一个名字：容器（`ctx.di` / `DiContainerHandle`）用 `get(token)` / `get(token, { optional: true })` / `getAll(token)`；无 Cordis 根时用 `resolveRequiredService(token)`（必选，未装配抛错）/ `resolveService(token)`（容错，未装配返回 `undefined`，**返回类型是 `T | undefined` 所以漏判空是编译错误**）（`@zjarlin/cordis-ext/resolver`）；Vue 组件用 `@zjarlin/cordis-ext/frontend/vue` 的 `useService(token, options?)` / `useAll(token)`。`use*` 前缀只属于 Vue 组合式函数（返回 `ComputedRef`、必须在 `setup` 内调用），容器方法一律返回普通值。
+- 写入口也同名同义：`bindInstance(token, value)` 在 Cordis 宿主（`ctx.di`）与无 Cordis 句柄（`DiContainerHandle`）上是**同一个名字、同一个「替换」语义**。句柄上曾叫 `bind`，与原生 `container.bind(token).toConstantValue(...)`（Inversify 的链式 API，签名不同）同名前缀，读代码时分不清；`contribute(token, value)` 则是两处共用的「追加」语义。
 - `apply`：各半边的 Cordis 插件入口，使用 `await root.plugin(InversifyBackend)` / `await root.plugin(InversifyUi)` 装载。
 - `createCompiletimeContext(bridge, { baseUrl? })` / `applyCompiletimePlugins(root, plugins?)`：**前后端同构的启动面**，住在 `backend/bootstrap.ts`，两半边入口各转出同一对函数（用例断言它们是同一个函数对象）。前者建根 + 装桥，后者 = `resolveCompiletimePluginOrder()` + `shouldApply()` 复核 + 逐个 `apply()`，返回已应用清单。宿主只剩「传哪一半桥 + 组合根输入」；**不要**在宿主重写这段循环，也不要绕过 `shouldApply()`（症状是「声明了条件却照样装」，不报错）。`baseUrl` 必须由宿主传（后端 `import.meta.url`），浏览器省略。
 - `useAll(token)`：取一个贡献点的**全部**实现，`ComputedRef<readonly T[]>`，已按 `order` 升序、引用稳定、随容器绑定变化重算并自带退订。页面不要自己 `subscribe + shallowRef`，也不要有第二个「贡献注册表」对象。

@@ -17,7 +17,6 @@ export {
   resolveRequiredService,
   resolveService,
   subscribeResolverChange,
-  useService,
   type UseServiceOptions,
   type ResolvableToken,
   type ServiceResolver

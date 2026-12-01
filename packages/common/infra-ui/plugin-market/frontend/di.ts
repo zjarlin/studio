@@ -61,7 +61,7 @@ export class PluginMarketCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = "after-app" as const;
 
   override async apply(root: Context): Promise<void> {
-    const registry = root.di.useService(PluginRegistryPort, { optional: true });
+    const registry = root.di.get(PluginRegistryPort, { optional: true });
     /**
      * 注册表要等登录之后才读得动、写得进。
      *
@@ -86,7 +86,7 @@ export class PluginMarketCompiletimePlugin extends CompiletimePlugin {
     );
     const market = root.get("plugin-market")!;
     // 市场自身不必作为卡片出现；其余内核插件的清单都在自己的类上。
-    const plugins = root.di.useAll(CompiletimePlugin).filter((plugin) => plugin !== this);
+    const plugins = root.di.getAll(CompiletimePlugin).filter((plugin) => plugin !== this);
     for (const plugin of plugins) {
       // `resolvedManifest` 已带上解析好的 `id`（省略时等于 `manifest.name`）：默认值规则只
       // 存在 `CompiletimePlugin` 一处，这里不要再自己 `{ ...manifest, id }` 拼一遍。
@@ -253,7 +253,7 @@ export class FeaturePluginsCompiletimePlugin extends CompiletimePlugin {
   override async apply(root: Context): Promise<void> {
     const { cordisPlugins } = await import("virtual:cordis-plugins");
     for (const plugin of cordisPlugins) await root.plugin(plugin);
-    for (const starter of root.di.useAll(MarketPluginStarter)) {
+    for (const starter of root.di.getAll(MarketPluginStarter)) {
       await root.plugin(createPluginMarketRegistration(marketStarterManifest(starter)));
     }
     // `plugin-market` 的服务在 `after-app` 里**同步**建好了（见本文件 `PluginMarketCompiletimePlugin`）：

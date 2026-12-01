@@ -37,7 +37,7 @@ import { parseConnection } from '../connection-policy.ts'
  * `false`。这时必须**不贡献路由**，由 `routeAppsOf` 跳过：
  *
  * - 用 `@inject(DATABASE_DEPLOYMENT)` 会让缺绑定时 `BINDING_NOT_FOUND` 把
- *   `root.di.useAll(ApiController)` **整体抛出** —— 其余 Controller 一条路由都挂不上，
+ *   `root.di.getAll(ApiController)` **整体抛出** —— 其余 Controller 一条路由都挂不上，
  *   症状是「整站 404」，根因却是「这台机器没有数据库连接设置功能」；
  * - 用空 `defineRouteApp` 冒充「没挂」会注册出一个真实前缀，把
  *   `/system/database-connection/**` 从 404 变成 405，匿名探测据此就能判断

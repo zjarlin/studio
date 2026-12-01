@@ -84,7 +84,7 @@ export class HostRequestCompiletimePlugin extends CompiletimePlugin {
 
   // 必须是 `provide`：配置中心（`before-app`）要解析 `SettingsPersistencePort`，
   // 而它的实现 `UserPreferences` 构造时 `@inject(HOST_REQUEST_CLIENT)`。
-  // 绑定晚一个阶段，整条装配就在第一次 `getOptional()` 处抛「没有绑定」。
+  // 绑定晚一个阶段，整条装配就在第一次 `get(SettingsPersistencePort, { optional: true })` 处抛「没有绑定」。
   override readonly phase = "provide" as const;
 
   override async apply(root: KernelContext): Promise<void> {
@@ -134,7 +134,7 @@ export class PageCacheCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = "provide" as const;
 
   override apply(root: KernelContext): void {
-    root.di.useService(HOST_STORAGE);
+    root.di.get(HOST_STORAGE);
   }
 }
 
@@ -148,7 +148,7 @@ export class SystemServicesCompiletimePlugin extends CompiletimePlugin {
   } satisfies CompiletimePluginManifest;
 
   override apply(root: KernelContext): void {
-    root.di.useService(SYSTEM_SERVICES);
+    root.di.get(SYSTEM_SERVICES);
   }
 }
 

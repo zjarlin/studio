@@ -30,7 +30,7 @@ export type SystemAuthDbConnection = Pick<
  * 用户没有 `tenant_id` 时的回落租户。
  *
  * 为什么是一个容器 token 而不是构造参数：本包的服务按 AGENTS 的纪律**由容器装配**
- * （`@Single()` + `@inject`），而 `root.di.useService()` 不接受调用参数。宿主在装配处
+ * （`@Single()` + `@inject`），而 `root.di.get()` 不接受调用参数。宿主在装配处
  * `root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, config.DEFAULT_TENANT_ID)`，
  * 于是「回落值从哪来」与「连接从哪来」是同一条路径 —— 不需要第二套手工 `new`。
  *

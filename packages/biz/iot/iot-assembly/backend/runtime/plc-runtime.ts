@@ -11,9 +11,9 @@
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { Plc4x } from '@zjarlin/plc4x-ts'
 import type { PlcConnection } from '@zjarlin/plc4x-ts'
-import type { PlcSample, PlcScalar, PlcTag } from '@zjarlin/plc4x-ts/shared'
+import type { PlcHealth, PlcSample, PlcScalar, PlcTag } from '@zjarlin/plc4x-ts/shared'
 import type { ConnectionConfiguration } from '../../shared/index.ts'
-import { connectionOptionsOf } from './driver-mapping.ts'
+import { connectionOptionsOf } from '@zjarlin/iot-driver-ui/backend/mapping'
 
 export interface PlcRuntimeOptions {
   readonly timeoutMs?: number
@@ -67,6 +67,20 @@ export class PlcRuntime {
     const session = plc.create({ ...options, tags: [...tags] })
     this.managed.set(id, { signature, connection: session })
     return session
+  }
+
+  /**
+   * 试连一条**不在**连接池里的 URI（`/iot/driver/test` 的落点）。
+   *
+   * 直接委托 `plc.probe()`：三档结论、不抛、每次新建传输并在结束时关掉。
+   * 之所以必须走**这个** `Plc4x` 实例而不是另起一个：`enabled` 白名单与
+   * `timeoutMs` 是进程级配置，另起一份会得出「同一份配置在不同地方结论不同」。
+   *
+   * 它不登记进 `managed`：试连是一次性动作，把失败会话留在池里会让后续采集
+   * 拿到一条半死的连接（早先的实现在这里踩过，`probe()` 的注释登记了同一条判据）。
+   */
+  async probe(uri: string): Promise<PlcHealth> {
+    return await this.requirePlc().probe(uri)
   }
 
   async read(connection: ConnectionConfiguration, tagId: string): Promise<PlcSample> {

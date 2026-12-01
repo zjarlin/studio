@@ -1,11 +1,18 @@
 /**
- * 协议接入面板的四条路由组：`/iot/driver`、`/iot/driver-binding`、
- * `/iot/thing-binding`、`/iot/ingestion`。
+ * 协议接入面板的三条路由组：`/iot/driver-binding`、`/iot/thing-binding`、
+ * `/iot/ingestion`。
  *
- * Kotlin 侧它们分属 `DriverController`、`IotDriverBindingController` /
- * `IotThingBindingController`（通用 CrudController）与 `ThingModelIngestionController`。
- * 前端 `HttpIotIngestionService.bootstrap()` 一次性并发取 capabilities + 两类绑定
- * + 两份通用 schema，所以这里把四个前缀集中在一个装配单元里注册。
+ * Kotlin 侧它们分属 `IotDriverBindingController` / `IotThingBindingController`
+ * （通用 CrudController）与 `ThingModelIngestionController`。前端
+ * `HttpIotIngestionService.bootstrap()` 一次性并发取 capabilities + 两类绑定
+ * + 两份通用 schema，所以这里把三个前缀集中在一个装配单元里注册。
+ *
+ * ## `/iot/driver` 不在本文件（拆包后）
+ *
+ * 驱动目录与能力清单是**驱动域**的数据（生产者是 `@zjarlin/iot-driver-ui`），
+ * 端点随数据一起搬到了 `iot-driver/backend/controller/driver-controller.ts`。
+ * 本文件此前也注册 `GET /iot/driver/capabilities`，那是拆包期的过渡态：两份实现
+ * 同时存在，`routeAppsOf()` 的端点冲突检测会直接把启动打死（同一条路径两个属主）。
  *
  * 两类 binding 除分页读外还补 `/create` / `/update` / `/delete`：Kotlin 的通用
  * CrudController 有这三条，TS 宿主此前只注册 `/page`，导致上报接入面板保存 404、
@@ -22,22 +29,25 @@ import {
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { genericSchemas, listCapabilities } from '../capability-catalog.ts'
+import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { BindingPageService } from '../service/binding-page-service.ts'
 import { BindingWriteService, type BindingWriteInput } from '../service/binding-write-service.ts'
 
-/** 四条前缀与 Kotlin 的四个 `routeKey` 逐字一致。 */
-const DRIVER_ROUTE_KEY = '/iot/driver'
+/** 三条前缀与 Kotlin 的对应 `routeKey` 逐字一致。 */
 const DRIVER_BINDING_ROUTE_KEY = '/iot/driver-binding'
 const THING_BINDING_ROUTE_KEY = '/iot/thing-binding'
 const INGESTION_ROUTE_KEY = '/iot/ingestion'
 
 /**
- * 协议接入十一条端点在接口库里的分栏。
+ * 协议接入十条端点在接口库里的分栏。
  *
- * 四个前缀（`/iot/driver`、`/iot/{driver,thing}-binding`、`/iot/ingestion`）在页面上
- * 是**同一块面板**的四个接口组：前端 `HttpIotIngestionService.bootstrap()` 一次性并发
- * 取「能力 + 两类绑定 + 两份 schema」。按前缀分四栏会让接口库把一个面板拆成四块。
+ * 三个前缀（`/iot/{driver,thing}-binding`、`/iot/ingestion`）在页面上是**同一块面板**
+ * 的三个接口组：前端 `HttpIotIngestionService.bootstrap()` 一次性并发取「能力 +
+ * 两类绑定 + 两份 schema」。按前缀分栏会让接口库把一个面板拆成几块，所以共用一个
+ * 中文栏目。
+ *
+ * 能力清单本身（`/iot/driver/capabilities`）已随驱动域搬走，它在接口库里落在
+ * 「驱动程序」那一栏 —— 那是驱动包的端点，与本面板的写侧不是同一件事。
  */
 const INGESTION_TAG = '协议接入'
 
@@ -55,13 +65,11 @@ const INGESTION_TAG = '协议接入'
  * `driver/capabilities` 与两份 schema 是静态清单读，与绑定无关，但同属这块面板。
  */
 type IngestionOperation =
-  | 'DRIVER_CAPABILITIES'
   | 'DRIVER_BINDING_PAGE' | 'DRIVER_BINDING_CREATE' | 'DRIVER_BINDING_UPDATE' | 'DRIVER_BINDING_DELETE'
   | 'THING_BINDING_PAGE' | 'THING_BINDING_CREATE' | 'THING_BINDING_UPDATE' | 'THING_BINDING_DELETE'
   | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA'
 
 const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>> = {
-  DRIVER_CAPABILITIES: { summary: '查询协议编解码能力清单', tags: [INGESTION_TAG] },
   DRIVER_BINDING_PAGE: { summary: '分页查询驱动绑定', tags: [INGESTION_TAG] },
   DRIVER_BINDING_CREATE: { summary: '新建驱动绑定', tags: [INGESTION_TAG] },
   DRIVER_BINDING_UPDATE: { summary: '修改驱动绑定', tags: [INGESTION_TAG] },
@@ -95,7 +103,6 @@ const BINDING_DETAILS: Readonly<Record<BindingKind, Readonly<Record<BindingVerb,
 
 @Single()
 export class IngestionRoutes {
-  readonly driverRouteApp: RouteApp<HttpContext>
   readonly driverBindingRouteApp: RouteApp<HttpContext>
   readonly thingBindingRouteApp: RouteApp<HttpContext>
   readonly ingestionRouteApp: RouteApp<HttpContext>
@@ -104,12 +111,6 @@ export class IngestionRoutes {
     @inject(BindingPageService) private readonly bindings: BindingPageService,
     @inject(BindingWriteService) private readonly writes: BindingWriteService,
   ) {
-    this.driverRouteApp = defineRouteApp<HttpContext>(DRIVER_ROUTE_KEY, (app: AnyElysia) => app
-      .get('/capabilities', ({ context }) => {
-        requirePrincipalOf(context)
-        return listCapabilities()
-      }, { detail: INGESTION_DETAILS.DRIVER_CAPABILITIES }))
-
     this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
 
@@ -168,24 +169,14 @@ export class IngestionRoutes {
 // ------------------------------------------------------------------ 组件身份
 
 /**
- * 四条前缀 = 四个 `routeKey`，所以身份拆成四个薄壳类（{@link ApiController}
+ * 三条前缀 = 三个 `routeKey`，所以身份拆成三个薄壳类（{@link ApiController}
  * 只持一个 `routeKey`）。路由体由 {@link IngestionRoutes} 一次建好，
  * 这里各自认领一句话 —— 与 `system-message` 的多 Controller 同一形态。
  *
- * 四个前缀都与已迁模块**不重叠**（`/iot/driver` / `/iot/driver-binding` /
- * `/iot/thing-binding` / `/iot/ingestion`），`routeAppsOf()` 的端点冲突检测因此不会误报。
+ * 三条前缀都与已迁模块**不重叠**（`/iot/driver-binding` / `/iot/thing-binding` /
+ * `/iot/ingestion`），`routeAppsOf()` 的端点冲突检测因此不会误报。`/iot/driver`
+ * 由驱动包的 `DriverController` 独占。
  */
-@Single(ApiController)
-export class DriverController extends ApiController {
-  readonly routeKey = DRIVER_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
-
-  constructor(@inject(IngestionRoutes) routes: IngestionRoutes) {
-    super()
-    this.routeApp = routes.driverRouteApp
-  }
-}
-
 @Single(ApiController)
 export class DriverBindingController extends ApiController {
   readonly routeKey = DRIVER_BINDING_ROUTE_KEY

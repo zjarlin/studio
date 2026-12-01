@@ -10,7 +10,7 @@ import {
 } from "../../frame.ts"
 
 /**
- * Modbus 的四种「框」（frame）：
+ * Modbus 的三种「框」（frame）：
  *
  * | 名字 | 头 | 尾 | 用在 |
  * | --- | --- | --- | --- |
@@ -20,8 +20,13 @@ import {
  *
  * 帧格式和「是不是 TCP」**没有关系**：RTU over TCP 就是 TCP 上跑 RTU 帧。
  * 所以这里按帧格式分，不按传输分。
+ *
+ * 类型本身住在 `shared/modbus.ts`：帧格式还决定站号区间（`unit-id` 的上界），
+ * 而那个区间要给浏览器侧的表单用 —— 定义留在 backend 会让前端 import 到
+ * `node:net`。这里只做再导出，`ModbusSession` 等内部代码的 import 一行不用改。
  */
-export type ModbusFraming = "mbap" | "rtu" | "ascii"
+export type { ModbusFraming } from "../../../shared/modbus.ts"
+import type { ModbusFraming } from "../../../shared/modbus.ts"
 
 /** 事务号。只在 `mbap` 有意义：一条连接上递增，用于丢弃上一次超时的迟到响应。 */
 export interface ModbusIdCounter {

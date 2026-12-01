@@ -3,7 +3,7 @@
  *
  * 宿主 `backend-ts/scripts/bundle-controllers.ts` 扫 `package.json` 的直接依赖里
  * 谁导出 `./controllers`，把这一组装进 `backend-ts/generated/controllers.generated.ts`；
- * 运行时 `routeAppsOf(root.di.useAll(ApiController))` 一次取齐，组合根里
+ * 运行时 `routeAppsOf(root.di.getAll(ApiController))` 一次取齐，组合根里
  * **不出现**任何功能包名（`宿主 AGENTS.md` 的「Controller 自动装载」）。
  *
  * 导出数组而不是只写副作用 import：宿主的用例要能把所有类都求值一遍

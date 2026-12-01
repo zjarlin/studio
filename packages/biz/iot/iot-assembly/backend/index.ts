@@ -47,7 +47,6 @@ export {
 } from './controller/assembly-controller.ts'
 export {
   DriverBindingController,
-  DriverController,
   IngestionApiController,
   IngestionRoutes,
   ThingBindingController,
@@ -82,8 +81,20 @@ export type { BindingKind, BindingWriteInput, SavedId } from './service/binding-
 export type { ComponentDbConnection } from './service/component-catalog-service.ts'
 export type { AssemblyDbConnection } from './service/assembly-view-service.ts'
 export type { EffectiveModelDbConnection } from './service/effective-model-service.ts'
-export { allDrivers, visibleDrivers } from './driver-catalog.ts'
-export { listCapabilities, genericSchemas } from './capability-catalog.ts'
+// 驱动目录的实现在 `@zjarlin/iot-driver-ui/backend/catalog`（拆包：驱动域归驱动包）。
+// 本处只再导出，保持装配侧既有的 `@zjarlin/iot-assembly-ui/backend` 导入面不变。
+//
+// `/iot/driver` 的**端点**也随驱动域搬走了（`@zjarlin/iot-driver-ui/controllers`），
+// 所以这里是「数据再导出」而不是「路由再挂一遍」：同一条路径只能有一个属主，
+// `routeAppsOf()` 的冲突检测会拦住第二个。
+export {
+  allDrivers,
+  driversOf,
+  protocolDriftOf,
+  visibleDrivers,
+  visibleDriversOf,
+} from '@zjarlin/iot-driver-ui/backend/catalog'
+export { genericSchemas, listCapabilities } from '@zjarlin/iot-driver-ui/backend/catalog'
 // worker 实现刻意不从这里导出：本入口会进浏览器产物，而 plc4x-ts 依赖 node:net、
 // mqtt-ts 依赖 mqtt.js（两者都是 Node-only 协议包，只从 `@zjarlin/*-ts/backend` 取）。
 // 独立进程请从 `@zjarlin/iot-assembly-ui/backend/worker` 导入。

@@ -6,7 +6,7 @@ import { IngestionRoutes } from '../controller/ingestion-controller.ts'
 import { OpcUaCertificateController } from '../controller/opcua-certificate-controller.ts'
 
 /**
- * 本包 71 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
+ * 本包 70 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
  *
  * ## 这份用例守的不是业务语义
  *
@@ -23,13 +23,13 @@ import { OpcUaCertificateController } from '../controller/opcua-certificate-cont
  * `hooks.detail` 读，`openapi.ts` 再投影成 operation 的两格。渲染那一层已有
  * `platform-http/tests/openapi.test.ts` 逐格钉住，`backend-ts` 的
  * `tests/contracts/api-docs.test.ts` 又从真宿主打一遍全量（>500 条）。
- * 这里证明的是「本包 71 条全都声明了，标题是人话、分栏只有三个中文栏目」。
+ * 这里证明的是「本包 70 条全都声明了，标题是人话、分栏只有三个中文栏目」。
  *
  * 三段合起来才闭环；这一段不需要起 sqlite 宿主，改一个词立刻能看到。
  *
  * ## 为什么不需要真容器
  *
- * 七个 `@inject` 的 Service 都只在 handler 闭包里被读，构造路由表时一个都不碰
+ * 六个 `@inject` 的 Service 都只在 handler 闭包里被读，构造路由表时一个都不碰
  * （与 `properties-endpoint.test.ts` / `opcua-certificate.test.ts` 同一处置）。
  * 给 `null as never` 就能拿到真的 `RouteSpec[]`。
  */
@@ -61,7 +61,6 @@ function chains(): readonly Chain[] {
     { key: '/iot/device', app: routes.deviceRouteApp },
     { key: '/iot/product', app: routes.productRouteApp },
     { key: '/iot/component', app: new ComponentController(null as never).routeApp },
-    { key: '/iot/driver', app: ingestion.driverRouteApp },
     { key: '/iot/driver-binding', app: ingestion.driverBindingRouteApp },
     { key: '/iot/thing-binding', app: ingestion.thingBindingRouteApp },
     { key: '/iot/ingestion', app: ingestion.ingestionRouteApp },
@@ -72,7 +71,7 @@ function chains(): readonly Chain[] {
 /** 一条路由的可读标识；报错信息里能直接定位到注册行。 */
 const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
-/** 八条链的全部路由。 */
+/** 七条链的全部路由。 */
 const allRoutes = (): readonly RouteSpec[] => chains().flatMap(({ app }) => app.routes)
 
 /** 一条链上 `方法 完整路径 → summary`。键里必须带方法（同名不同方法是常态）。 */
@@ -80,20 +79,19 @@ function summariesOf(app: RouteApp): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 71 条端点的文档元数据', () => {
-  test('八条链合计 71 条：装配 26 × 2、组件库 7、协议接入 11、证书 1', () => {
+describe('本包 70 条端点的文档元数据', () => {
+  test('七条链合计 70 条：装配 26 × 2、组件库 7、协议接入 10、证书 1', () => {
     const counts = chains().map(({ key, app }) => ({ key, count: app.routes.length }))
     expect(counts).toEqual([
       { key: '/iot/device', count: 26 },
       { key: '/iot/product', count: 26 },
       { key: '/iot/component', count: 7 },
-      { key: '/iot/driver', count: 1 },
       { key: '/iot/driver-binding', count: 4 },
       { key: '/iot/thing-binding', count: 4 },
       { key: '/iot/ingestion', count: 2 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(71)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(70)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -148,7 +146,6 @@ describe('本包 71 条端点的文档元数据', () => {
       ['/iot/device', [ASSEMBLY_TAG]],
       ['/iot/product', [ASSEMBLY_TAG]],
       ['/iot/component', [COMPONENT_TAG]],
-      ['/iot/driver', [INGESTION_TAG]],
       ['/iot/driver-binding', [INGESTION_TAG]],
       ['/iot/thing-binding', [INGESTION_TAG]],
       ['/iot/ingestion', [INGESTION_TAG]],
@@ -251,11 +248,10 @@ describe('本包 71 条端点的文档元数据', () => {
     ]))
   })
 
-  test('协议接入十一条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
+  test('协议接入十条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
     const ingestion = new IngestionRoutes(null as never, null as never)
     const summaries = new Map<string, string>()
     for (const app of [
-      ingestion.driverRouteApp,
       ingestion.driverBindingRouteApp,
       ingestion.thingBindingRouteApp,
       ingestion.ingestionRouteApp,
@@ -268,7 +264,6 @@ describe('本包 71 条端点的文档元数据', () => {
      * 「驱动绑定」—— 编译过、用例过，只有卡片说不通。逐条列出来才挡得住。
      */
     expect(summaries).toEqual(new Map([
-      ['GET /iot/driver/capabilities', '查询协议编解码能力清单'],
       ['GET /iot/driver-binding/page', '分页查询驱动绑定'],
       ['POST /iot/driver-binding/create', '新建驱动绑定'],
       ['PUT /iot/driver-binding/update', '修改驱动绑定'],

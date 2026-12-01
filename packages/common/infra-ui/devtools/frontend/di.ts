@@ -67,7 +67,7 @@ export class DevToolsCompiletimePlugin extends CompiletimePlugin {
 
 /** 读配置中心里的 `devtools` 段；未绑定时按空对象处理。 */
 const devtoolsConfig = (root: Context): Record<string, unknown> => {
-  const config = root.di.getOptional(HOST_CONFIG) as
+  const config = root.di.get(HOST_CONFIG, { optional: true }) as
     | ShellConfigLike
     | undefined;
   const devtools = config?.appConfig?.devtools;

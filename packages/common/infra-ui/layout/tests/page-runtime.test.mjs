@@ -39,9 +39,9 @@ test('ctx.page 从容器读取页面并随页面 Fiber 回收', async () => {
 
   try {
     assert.equal(root.get('page').find('example/runtime'), page)
-    assert.deepEqual(root.get('page').useAll(), [page])
+    assert.deepEqual(root.get('page').getAll(), [page])
     await source.dispose()
-    assert.deepEqual(root.get('page').useAll(), [])
+    assert.deepEqual(root.get('page').getAll(), [])
   } finally {
     await runtime.dispose()
     await root.fiber.dispose()
@@ -73,7 +73,7 @@ test('同一 Fiber 内装多个页面：必须全部留下（contribute 追加�
     assert.deepEqual(
       root
         .get('page')
-        .useAll()
+        .getAll()
         .map((page) => page.key),
       ['example/a', 'example/b', 'example/c']
     )

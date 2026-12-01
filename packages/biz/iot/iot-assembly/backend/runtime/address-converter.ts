@@ -13,7 +13,7 @@
  */
 import type { PlcDataFormat, PlcDataType, PlcTag } from '@zjarlin/plc4x-ts/shared'
 import type { PropertyConfiguration } from '../../shared/index.ts'
-import { byteOrderToFormat, PLC4X_PROTOCOLS, type PlcProtocol } from './driver-mapping.ts'
+import { byteOrderToFormat, PLC4X_PROTOCOLS, type PlcProtocol } from '@zjarlin/iot-driver-ui/backend/mapping'
 
 export type AddressDirection = 'read' | 'write'
 

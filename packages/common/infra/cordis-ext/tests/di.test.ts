@@ -12,7 +12,8 @@ import {
   inject,
   multiInject,
   optionalInject,
-  useService,
+  resolveRequiredService,
+  resolveService,
 } from "../backend/index.ts"
 import { useAll } from "../frontend/vue.ts"
 
@@ -135,15 +136,29 @@ class Catalog {
 }
 
 describe("Cordis Inversify bridge", () => {
-  test("useService 统一主动取服务语义，后端不需要 Vue", async () => {
+  test("容器只有一个单值读入口 get，可选能力靠参数表达", async () => {
     const root = new Context()
     const fiber = await root.plugin(diPlugin)
 
-    expect(useService(LocalDeviceDriver, root.di)).toBe(root.di.get(LocalDeviceDriver))
-    expect(useService(createToken<LocalDeviceDriver>("Missing"), { optional: true }, root.di)).toBeUndefined()
-    expect(() => useService(createToken<LocalDeviceDriver>("Missing"), root.di)).toThrow(/未装配服务/)
-    expect(root.di.useService(LocalDeviceDriver)).toBe(root.di.get(LocalDeviceDriver))
-    expect(root.di.useService(createToken<LocalDeviceDriver>("Missing"), { optional: true })).toBeUndefined()
+    // 同一个 token 连取两次拿到同一个实例：`@Single()` 的语义没被读入口影响。
+    expect(root.di.get(LocalDeviceDriver)).toBe(root.di.get(LocalDeviceDriver))
+    // 可选能力：没绑定返回 undefined，而不是抛错。
+    expect(root.di.get(createToken<LocalDeviceDriver>("Missing"), { optional: true })).toBeUndefined()
+    // 必选语义仍然响亮失败。
+    expect(() => root.di.get(createToken<LocalDeviceDriver>("Missing"))).toThrow()
+
+    // 无 Cordis 侧的原语与容器读入口是同一套判据，`.frontend/vue` 只是它上面的
+    // `ComputedRef` 包装 —— 它们不该各自有一套「未装配」文案。
+    expect(resolveRequiredService(LocalDeviceDriver, root.di)).toBe(root.di.get(LocalDeviceDriver))
+    // `resolveService` 的可选签名返回 `T | undefined`（未装配就是 undefined），
+    // 所以这里先断言取到了，再比对身份 —— 不能省成一句 `toBe`，那会让
+    // 「两个原语读同一份绑定」这条判据在有绑定时就失去意义。
+    const resolved: LocalDeviceDriver | undefined = resolveService(LocalDeviceDriver, root.di)
+    expect(resolved).toBe(root.di.get(LocalDeviceDriver))
+    expect(resolveService(createToken<LocalDeviceDriver>("Missing"), root.di)).toBeUndefined()
+    expect(() => resolveRequiredService(createToken<LocalDeviceDriver>("Missing"), root.di)).toThrow(
+      /未装配服务/,
+    )
 
     await fiber.dispose()
   })

@@ -7,6 +7,7 @@ import {
 } from "../../shared/address.ts"
 import { PlcError, toPlcError } from "../../shared/errors.ts"
 import type { PlcDataType } from "../../shared/types.ts"
+import { intParam } from "./param.ts"
 import type {
   PlcCapabilities,
   PlcDriver,
@@ -17,6 +18,7 @@ import type {
 } from "../contract.ts"
 import { FrameBuilder } from "../frame.ts"
 import type { FrameParser } from "../transport.ts"
+import type { PlcParameterSpec } from "../../shared/uri.ts"
 
 /**
  * 西门子 S7（S7comm over ISO-on-TCP / RFC1006）。
@@ -463,11 +465,15 @@ function jobFrame(messageId: number, parameter: Uint8Array, data: Uint8Array): U
 /**
  * COTP 连接请求（CR）。
  *
- * 参数区：`C0 01 0A`（TPDU 1024）、`C1 02 01 00`（源 TSAP）、`C2 02 01 02`（目标 TSAP = 机架 0 / 槽位 2，
- * 即 S7-1200/1500 的默认 PG 连接）。上游把「连接类型 2」直接写进源 TSAP 的末字节，
- * 这里按 ISO 8073 的参数语义写死，语义才对得上。
+ * 参数区：`C0 01 0A`（TPDU 1024）、`C1 02 01 00`（源 TSAP）、
+ * `C2 02 01 <rack<<5 | slot>`（目标 TSAP）。目标 TSAP 的第二个字节就是
+ * 「机架号 × 32 + 槽位号」，这也是 PLC4X 里 `remote-rack` / `remote-slot` 的来源。
+ *
+ * 上一版把目标 TSAP 写死成 `01 02`（机架 0 / 槽位 2，S7-1200/1500 的 PG 默认）。
+ * 这在 300 上常是机架 0 槽位 2、在 400 的多机架机柜里就是另一台 CPU —— 现在由
+ * 连接参数给出，默认值不变，行为不再需要改代码。
  */
-function buildConnectionRequest(): Uint8Array {
+function buildConnectionRequest(rack: number, slot: number): Uint8Array {
   const total = TPKT_HEADER_LENGTH + 18
   return new FrameBuilder()
     .u8s(0x03, 0x00)
@@ -478,7 +484,8 @@ function buildConnectionRequest(): Uint8Array {
     .u8(0x00)
     .u8s(0xc0, 0x01, 0x0a)
     .u8s(0xc1, 0x02, 0x01, 0x00)
-    .u8s(0xc2, 0x02, 0x01, 0x02)
+    // 目标 TSAP：高 5 位机架、低 3 位槽位（ISO 8073 / S7 的既有编法）。
+    .u8s(0xc2, 0x02, 0x01, ((rack & 0x07) << 5) | (slot & 0x1f))
     .toBytes()
 }
 
@@ -495,6 +502,12 @@ function buildSetupCommunication(messageId: number, pduLength: number): Uint8Arr
 
 interface SiemensSessionOptions {
   readonly defaultModel: SiemensModel
+  /** 机架号（默认 0）。 */
+  readonly rack: number
+  /** 槽位号（默认 2 = 1200/1500 的 PG 连接）。 */
+  readonly slot: number
+  /** Setup Communication 里请求的 PDU 长度；不写按机型取值。 */
+  readonly pduSize: number | undefined
 }
 
 /**
@@ -649,9 +662,12 @@ export class SiemensSession implements PlcSession {
 
   /** 两步握手。任一步的传输/格式失败都收敛成 CONNECT_FAILED，设备拒绝则原样抛 DEVICE_ERROR。 */
   private async handshake(): Promise<void> {
-    const pduLength = requestedPduLength(this.options.defaultModel)
+    const pduLength = this.options.pduSize ?? requestedPduLength(this.options.defaultModel)
     try {
-      const cc = await this.exchange(buildConnectionRequest(), "COTP 连接应答")
+      const cc = await this.exchange(
+        buildConnectionRequest(this.options.rack, this.options.slot),
+        "COTP 连接应答",
+      )
       const pduType = cc[5] ?? 0
       if (cc[4] !== 0x11 || pduType !== 0xd0) {
         throw new PlcError({
@@ -670,11 +686,25 @@ export class SiemensSession implements PlcSession {
       parseS7Response(setup, "Setup Communication", setupId, S7_FUNCTION_SETUP)
       this.context.log("info", "[siemens-s7] 握手完成", {
         model: this.options.defaultModel,
+        rack: this.options.rack,
+        slot: this.options.slot,
         pduLength,
       })
     } catch (error) {
       const info = toPlcError(error, "CONNECT_FAILED")
-      if (info.code === "DEVICE_ERROR") throw info
+      // 这四个码各自指向**不同的现场故障**，不能被统一改写成 CONNECT_FAILED：
+      // - TIMEOUT：端口通、设备不回（网线插着但 PLC 断电 / 被防火墙吞掉）；
+      // - CONNECTION_LOST：握到一半被对端断开；
+      // - DEVICE_ERROR：设备明确拒绝（CPU 型号/机架槽位对不上）；
+      // - PROTOCOL_ERROR：回了帧但帧不对（多半连到了别的服务）。
+      // 全部压成 CONNECT_FAILED，运维就只能从「连不上」开始查，方向从一开始就错。
+      const keep: ReadonlySet<string> = new Set([
+        "TIMEOUT",
+        "CONNECTION_LOST",
+        "DEVICE_ERROR",
+        "PROTOCOL_ERROR",
+      ])
+      if (keep.has(info.code)) throw info
       throw new PlcError({
         code: "CONNECT_FAILED",
         message: `S7 握手失败（机型 ${this.options.defaultModel}）：${info.message}`,
@@ -683,6 +713,49 @@ export class SiemensSession implements PlcSession {
     }
   }
 }
+
+/**
+ * S7 自己的连接参数。
+ *
+ * 上一个版本把机架 0 / 槽位 2 写死在 COTP 请求里，结果是「换一台 CPU 就得改库」。
+ * 现在它们进 URI：`siemens-s7://10.0.0.5:102?rack=0&slot=1`。
+ * 别名收 PLC4X 的 `remote-rack` / `remote-slot` 与 `cotp.remote-*`（后者靠 URI 层的
+ * 「剥前缀」兜住，这里显式列出来是为了报错清单能列全）。
+ */
+const SIEMENS_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
+  {
+    name: "rack",
+    aliases: ["remote-rack", "cotp.remote-rack", "rack-no"],
+    title: "机架号",
+    kind: "int",
+    min: 0,
+    max: 7,
+    default: 0,
+    description: "目标 TSAP 的高 5 位；单机架 CPU 恒为 0。",
+  },
+  {
+    name: "slot",
+    aliases: ["remote-slot", "cotp.remote-slot", "slot-no"],
+    title: "槽位号",
+    kind: "int",
+    min: 0,
+    max: 31,
+    default: 2,
+    description: "目标 TSAP 的低 3 位；S7-1200/1500 是 2，S7-300 常是 2，S7-400 多为 3。",
+  },
+  {
+    name: "pdu-size",
+    aliases: ["pdu-length", "cotp.pdu-size"],
+    title: "请求 PDU 长度",
+    // 用 int 而不是 enum：Setup Communication 是**协商**，设备会回一个不高于请求值的上限
+    // （1200/1500 常见 480、老 CPU 240）。限定成三个固定值会让 960 这类请求在解析期
+    // 就被拒，而真正该拒的是「请求值根本不是数」。
+    kind: "int",
+    min: 64,
+    max: 4096,
+    description: "Setup Communication 里请求的值；不写按机型（老 CPU 240，1200/1500 480）。",
+  },
+]
 
 export interface SiemensDriverOptions {
   readonly protocol: string
@@ -704,6 +777,9 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
     // S7 线上恒为大端，且字不交换：四边形值 `ABCD`。
     defaultDataFormat: "ABCD",
     capabilities: SIEMENS_CAPABILITIES,
+    // COTP CR/CC + Setup Communication 两轮请求都在 connect() 里，握手过了说明对端在应答。
+    connectionHandshake: true,
+    connectionParameters: SIEMENS_CONNECTION_PARAMETERS,
     parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress {
       return parseSiemensAddress(raw, defaults, options.defaultModel, options.protocol)
     },
@@ -715,7 +791,16 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
       return "byte"
     },
     createSession(context: PlcSessionContext): PlcSession {
-      return new SiemensSession(context, { defaultModel: options.defaultModel })
+      const params = context.protocolParams ?? {}
+      const rack = intParam(params["rack"], 0)
+      const slot = intParam(params["slot"], 2)
+      const pduSize = intParam(params["pdu-size"], Number.NaN)
+      return new SiemensSession(context, {
+        defaultModel: options.defaultModel,
+        rack,
+        slot,
+        pduSize: Number.isNaN(pduSize) ? undefined : pduSize,
+      })
     },
   }
 }

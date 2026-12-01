@@ -15,10 +15,21 @@ export type ResolvableToken<T> = ServiceToken<T>
  * 且没有生命周期、没有卸载语义、与容器里的绑定各自漂移。
  */
 export interface ServiceResolver {
-  getAll<T>(token: ResolvableToken<T>, options?: { optional: true }): T[]
+  /**
+   * 全量读取。**没有 `options`**：多个绑定是正常形态（贡献点），没有绑定返回空数组
+   * 也是正常形态。曾经挂过一个恒为 `{ optional: true }` 的参数，等于逼每个实现
+   * 都写一个永远不改的默认值，且让「有没有这个参数」看起来像一种语义差别。
+   */
+  getAll<T>(token: ResolvableToken<T>): T[]
 }
 
-/** 主动解析服务的选项；后端与 Vue 共用这层语义，Vue 额外提供 reactive 扩展。 */
+/**
+ * 「取一个服务」的选项；Vue 侧的 `useService` 在它之上追加 `reactive`。
+ *
+ * 名字留在 `backend/` 而不是 `frontend/`：判据（缺省必选、`optional` 才是可选）
+ * 是容器语义的一部分，Vue 只是把它包成 `ComputedRef`。将来若要改名，
+ * 该跟着 Vue 的 `UseServiceOptions` 一起改，不要只改一边。
+ */
 export interface UseServiceOptions {
   optional?: true
 }
@@ -85,10 +96,18 @@ export function createStaticResolver(
 export const activeResolver = (): ServiceResolver => installations.at(-1)?.resolver ?? emptyResolver
 
 /**
- * 解析唯一实现；未装配返回 undefined，存在多个绑定则报错。
+ * 解析唯一实现：**容错**语义，未装配返回 `undefined`。
+ *
+ * 名字与 {@link resolveRequiredService} 的关系容易被读反（一个叫 `resolve`，
+ * 一个叫 `resolveRequired`，但前者才是「不保证有」的那个）。所以这条边界不靠
+ * 名字记住，靠**类型**：返回 `T | undefined`，调用方必须写 `?? 默认值` 或判空，
+ * 漏了就是编译错误。需要「缺装配立刻响亮失败」时用 `resolveRequiredService`。
+ *
+ * 多个绑定两种情况都抛错（实测 `getAll` 拿到两个就是两个，没有「随便挑一个」
+ * 的兜底 —— 静默挑一个的症状是页面用错了实现而日志干净）。
  */
 export function resolveService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T | undefined {
-  const services = resolver.getAll<T>(token, { optional: true })
+  const services = resolver.getAll<T>(token)
   if (services.length > 1) {
     throw new Error(`服务 ${describeToken(token)} 存在多个绑定，无法解析唯一实现`)
   }
@@ -96,10 +115,11 @@ export function resolveService<T>(token: ResolvableToken<T>, resolver = activeRe
 }
 
 /**
- * 解析唯一实现；未装配时抛出带 token 名称的错误。
+ * 解析唯一实现：**必选**语义，未装配抛出带 token 名称的错误。
  *
- * 这是**无 Vue 的底层原语**：Vue 页面统一用 `useService(token)`
+ * 这是无 Vue 的底层原语：Vue 页面统一用 `useService(token)`
  * （`@zjarlin/cordis-ext/frontend/vue`），它把必选语义委托到这里。
+ * 返回值是 `T` 而不是 `T | undefined` —— 与容器的 `get(token)` 同一条判据。
  */
 export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T {
   const service = resolveService<T>(token, resolver)
@@ -109,21 +129,16 @@ export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = 
   return service
 }
 
-/** 主动取一个服务；缺省是必选服务，optional 只表示确实允许未装配。 */
-export function useService<T>(token: ResolvableToken<T>, resolver?: ServiceResolver): T
-export function useService<T>(token: ResolvableToken<T>, options: { optional: true }, resolver?: ServiceResolver): T | undefined
-export function useService<T>(
-  token: ResolvableToken<T>,
-  optionsOrResolver?: UseServiceOptions | ServiceResolver,
-  resolver?: ServiceResolver,
-): T | undefined {
-  const options = isServiceResolver(optionsOrResolver) ? undefined : optionsOrResolver
-  const active = isServiceResolver(optionsOrResolver) ? optionsOrResolver : resolver
-  return options?.optional
-    ? resolveService(token, active ?? activeResolver())
-    : resolveRequiredService(token, active ?? activeResolver())
-}
-
+/**
+ * 无 Cordis 运行时的取服务入口只有上面两句话：`resolveRequiredService`
+ * （缺装配抛错）与 `resolveService`（缺装配返回 `undefined`）。
+ *
+ * 这里曾有过第三个名字 `useService(token, options?)`，它逐字等于前两者的
+ * 「按 `optional` 二选一」包装。删掉的理由不是省行数，而是名字：`use*` 在本仓
+ * 已经**只表示 Vue 组合式函数**（返回 `ComputedRef`、必须在 `setup` 里调用），
+ * 一个同名的普通函数混进来，调用点看不出要不要 `.value`。容器侧的读入口也统一
+ * 叫 `get` / `getAll`，于是三层各只有一个名字，不再靠记性区分。
+ */
 /** 服务替换后重跑 `refresh`；模块用它维持 `export let` 的 live binding。 */
 export function onResolverChange(refresh: () => void): void {
   refresh()
@@ -144,6 +159,3 @@ function describeToken(token: unknown): string {
   return 'anonymous'
 }
 
-function isServiceResolver(value: unknown): value is ServiceResolver {
-  return typeof value === 'object' && value !== null && 'getAll' in value
-}

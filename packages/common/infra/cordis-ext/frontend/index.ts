@@ -24,7 +24,6 @@ export {
   Single,
   subscribeResolverChange,
   unmanaged,
-  useService,
   type BindOptions,
   type DecoratedProviderRegistration,
   type DiContainerHandle,

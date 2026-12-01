@@ -1,0 +1,359 @@
+/**
+ * `GET /iot/component/protocols` 的驱动目录。
+ *
+ * Kotlin 侧这份清单来自 `DeviceClientRegistry.defaults()` + PLC4X `discoverDrivers()`
+ * 的运行时装配，是一份**静态能力声明**（不是数据库查询）：每个 `DeviceClient.protocols()`
+ * 返回一个 `DeviceProtocol`，加上 `IndustrialDeviceClient` 从 PLC4X SDK 元数据生成的
+ * `plc4x:*` descriptor，最后按 `(code, driverId)` 排序。
+ *
+ * TS 侧没有 PLC4X SDK，`plc4x-ts` 只有协议名没有 operations/示例，所以这里把 Kotlin
+ * 的声明静态还原成一份等价清单。前端只用 code/name/driverId/operations/transports/
+ * addressExample 渲染下拉与地址提示；options 按契约给出（连接配置页读的是另一端点，
+ * 这里保留字段只为契约完整）。新增协议时同步 Kotlin 侧 `protocol-*` 的
+ * `DeviceProtocol(...)` 声明。
+ *
+ * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换，
+ * MQTT / OPC UA 分别由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` 协议包接入
+ * （见 `IMPLEMENTED_DRIVER_IDS`）。全量
+ * `allDrivers()` 仍供写服务校验已保存装配，避免隐藏协议后旧数据无法保存。未接入的
+ * Kotlin 协议继续留在全量清单里，等 TS 驱动落地后把 driverId 加入放行集合即可。
+ *
+ * ## 目录用**谁**的驱动声明（这条是拆包后新增的）
+ *
+ * 连接参数（`options`）由 `plc4x-ts` 的驱动声明生成，声明有两个来源：
+ *
+ * 1. **静态快照** `BUILTIN_DRIVERS`：HTTP 进程用它。plc 服务只装在 worker 进程里
+ *    （`backend-ts/src/worker.ts` 的 `PlcRuntime.open()`），HTTP 进程**没有** `ctx.plc`，
+ *    所以 `/iot/component/protocols` 这类同步端点只能读静态快照；
+ * 2. **运行期注册表** `plc.describeDrivers()`：worker 与任何真正装了 plc 服务的进程用它。
+ *    运行期 `plc.register()` 的扩展驱动只有走这条才进得了目录 —— 早先目录写死
+ *    `import { BUILTIN_DRIVERS }`，症状是「装了扩展驱动、界面上选不到」。
+ *
+ * 两条入口**共用一个实现**（`driversOf` / `visibleDriversOf`），差别只在传不传
+ * descriptors。没有第二份拼装逻辑，所以不会出现「静态目录认得 rack、运行期目录不认」。
+ */
+import { BUILTIN_DRIVERS, describeDriverRegistry } from '@zjarlin/plc4x-ts'
+import { CONNECTION_PARAMETERS, transportParametersOf } from '@zjarlin/plc4x-ts/shared'
+import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
+import type { PlcParameterSpec } from '@zjarlin/plc4x-ts/shared'
+import type { DriverDescriptor } from '../../shared/index.ts'
+import { PLC4X_PROTOCOLS } from '../mapping/driver-mapping.ts'
+
+type Descriptor = DriverDescriptor
+
+function descriptor(
+  code: string,
+  name: string,
+  driverId: string,
+  operations: readonly string[],
+  transports: readonly string[],
+  defaultTransport: string,
+  connectionExample?: string,
+  addressExample?: string,
+  extra: Partial<Descriptor> = {},
+): Descriptor {
+  return {
+    code, name, driverId,
+    operations: [...operations],
+    transports: [...transports],
+    defaultTransport,
+    // 两个示例列是**可选**（`DriverDescriptor.connectionExample?: string`），
+    // 而 `exactOptionalPropertyTypes` 不认「显式给 undefined」等同于「不给」：
+    // 直接写 `connectionExample` 会把 `string | undefined` 塞进 `string` 位。
+    ...(connectionExample === undefined ? {} : { connectionExample }),
+    ...(addressExample === undefined ? {} : { addressExample }),
+    options: [],
+    ...extra,
+  }
+}
+
+const READ_OBSERVE = ['READ', 'OBSERVE']
+const READ_WRITE_OBSERVE = ['READ', 'WRITE', 'OBSERVE']
+
+/**
+ * 内置驱动（对应 `DeviceClientRegistry.defaults()`，去掉已由 PLC4X 声明的 opcua 之外的重复）。
+ * 顺序无关，返回前统一排序。
+ */
+const INSTALLED: readonly Descriptor[] = [
+  descriptor('custom-tcp', '自定义 TCP 帧', 'custom-tcp', READ_OBSERVE, ['tcp'], 'tcp',
+    'custom:tcp://127.0.0.1:38000?request=01&frame-mode=raw&byte-order=big-endian', '0:FLOAT32'),
+  descriptor('custom-udp', '自定义 UDP 帧', 'custom-udp', READ_OBSERVE, ['udp'], 'udp',
+    'custom:udp://127.0.0.1:38001?request=01&byte-order=big-endian', '0:FLOAT32'),
+  descriptor('modbus-strict', 'Modbus TCP（严格帧校验 · 只读诊断）', 'modbus-strict', READ_OBSERVE, ['tcp'], 'tcp',
+    'modbus-strict:tcp://127.0.0.1:502?unit-id=1&max-registers-per-request=12', 'input-register:101:INT'),
+  descriptor('mtsics', 'Mettler-Toledo MT-SICS', 'mtsics', READ_OBSERVE, ['tcp'], 'tcp',
+    'mtsics:tcp://127.0.0.1:1701', 'net'),
+  descriptor('iec61850', 'IEC 61850 MMS', 'iec61850', READ_OBSERVE, ['tcp'], 'tcp',
+    'iec61850:tcp://127.0.0.1:102', 'IED1/MMXU1.Vol.phsA:FLOAT32'),
+  descriptor('gb28181', 'GB/T 28181 信令', 'gb28181', READ_OBSERVE, ['udp'], 'udp',
+    'gb28181:udp://0.0.0.0:5060?server-id=34020000002000000001&password=pf-probe-2026', 'Query:DeviceStatus/Online'),
+  descriptor('mewtocol', 'Panasonic MEWTOCOL-COM', 'mewtocol', READ_OBSERVE, ['tcp'], 'tcp',
+    'mewtocol:tcp://127.0.0.1:2049?station=1', 'DT100:FLOAT32'),
+  descriptor('cjt188', 'CJ/T 188-2004', 'cjt188', READ_OBSERVE, ['tcp'], 'tcp',
+    'cjt188:tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16', '901F/total-volume'),
+  descriptor('dlt645', 'DL/T 645-2007', 'dlt645', READ_OBSERVE, ['tcp'], 'tcp',
+    'dlt645:tcp://127.0.0.1:37120?meter-address=000000000001', '02010100'),
+  descriptor('fins', 'Omron FINS', 'fins', READ_OBSERVE, ['tcp', 'udp'], 'tcp',
+    'fins:tcp://127.0.0.1:9600', 'DM100:FLOAT32'),
+  descriptor('bacnet', 'BACnet/IP', 'bacnet', READ_OBSERVE, ['udp'], 'udp',
+    'bacnet:udp://127.0.0.1:47808?local-device-id=1234', 'analog-input:1/present-value'),
+  descriptor('coap', 'CoAP JSON', 'coap', READ_OBSERVE, ['udp'], 'udp',
+    'coap://127.0.0.1:5683', '/sensor/temperature#/value'),
+  descriptor('http-json', 'HTTP JSON', 'http-json', READ_OBSERVE, ['http', 'https'], 'http',
+    'http-json:http://127.0.0.1:8080', '/sensor#/temperature'),
+  descriptor('mtconnect', 'MTConnect current', 'mtconnect', READ_OBSERVE, ['http', 'https'], 'http',
+    'mtconnect:http://127.0.0.1:5000', '/current#demo-machine/position:DOUBLE'),
+  descriptor('mqtt', 'MQTT', 'mqtt', READ_WRITE_OBSERVE, ['tcp', 'ssl'], 'tcp',
+    'mqtt:tcp://127.0.0.1:1883?protocol-version=3.1.1&qos=1&max-age-ms=10000', 'device/state#/temperature',
+    {
+      subscriptionBased: true,
+      // 与 Kotlin MessageDeviceClients 的 DeviceOption 逐项对应；连接页按这些字段渲染。
+      // `enums` 是**页面渲染下拉**用的取值域；不写的话前端只能渲染自由文本框，
+      // 而这两个字段的合法值都是有限的。取值必须与 `@zjarlin/mqtt-ts` 的会话实现一致
+      // （`3.1.1` / `5.0` 是 mqtt.js 的 `protocolVersion` 字面量）。
+      options: [
+        { name: 'protocol-version', type: 'STRING', required: false, defaultValue: '3.1.1', secret: false, enums: ['3.1.1', '5.0'], description: 'MQTT 线协议版本；默认 3.1.1，可选 5.0' },
+        { name: 'qos', type: 'INTEGER', required: false, defaultValue: '1', secret: false, enums: ['0', '1', '2'], description: '消息交付等级 0/1/2，发布确认不代表设备执行' },
+        { name: 'max-age-ms', type: 'LONG', required: false, defaultValue: '10000', secret: false, description: '超过有效期没有新消息时标记 STALE' },
+        { name: 'keep-alive', type: 'INTEGER', required: false, defaultValue: '10', secret: false, description: 'Broker 心跳秒数，与设备数据有效期独立' },
+        { name: 'username', type: 'STRING', required: false, secret: false, description: 'Broker 用户名' },
+        { name: 'password', type: 'STRING', required: false, secret: true, description: 'Broker 密码' },
+      ],
+    }),
+  descriptor('opcua', 'OPC UA', 'opcua',
+    // 阶段 2 放开 INVOKE（OPC UA Call Service 已实现）；OBSERVE/EVENTS 待后续阶段。
+    ['READ', 'WRITE', 'INVOKE'], ['tcp'], 'tcp',
+    'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature',
+    {
+      // 连接页按这份清单渲染；凭证模型已从 Kotlin Milo 的 JKS 换成 node-opcua 的 PEM。
+      // JKS 专用的 client-key-password / client-key-alias / client-keystore-type 已移除；
+      // client-keystore-password 也移除：协议层把 PEM 私钥原样写入 PKI 目录，不支持加密私钥口令。
+      // # 需写成 %23（连接串按 URL 解析），与 Kotlin 口径一致。
+      options: [
+        // `enums` 的取值就是 `@zjarlin/opcua-ts` 认的字面量（`None` / `Basic256Sha256` …），
+        // 与 Kotlin Milo 的 `SecurityPolicy` 同名。页面按这份清单渲染下拉，
+        // 不再自己抄一张 `opcuaChoices` 表。
+        { name: 'security-policy', type: 'STRING', required: false, defaultValue: 'None', secret: false, enums: ['None', 'Basic128Rsa15', 'Basic256', 'Basic256Sha256', 'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss'], description: 'None / Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss；服务器不提供该端点时直接报错，不自动降级' },
+        { name: 'security-mode', type: 'STRING', required: false, defaultValue: 'None', secret: false, enums: ['None', 'Sign', 'SignAndEncrypt'], description: 'None / Sign / SignAndEncrypt；策略非 None 时必须选 Sign 或 SignAndEncrypt' },
+        { name: 'username', type: 'STRING', required: false, secret: false, description: '可选的用户名身份' },
+        { name: 'password', type: 'STRING', required: false, secret: true, description: '用户名身份的密码' },
+        { name: 'client-keystore', type: 'STRING', required: false, secret: false, description: '客户端 PEM 证书（含 CERTIFICATE + 未加密的 PRIVATE KEY）；推荐界面上传后的 cert://引用，未配置时 node-opcua 自动生成证书' },
+        { name: 'trust-certificates', type: 'STRING', required: false, secret: false, description: '服务端证书/CA 的 PEM（可含多张）；推荐界面上传后的 cert://引用，配置后严格校验服务端证书；与 trust-all 二选一' },
+        { name: 'trust-all', type: 'BOOLEAN', required: false, defaultValue: 'false', secret: false, description: '跳过服务端证书校验，仅限隔离测试环境；生产必须配置 trust-certificates' },
+      ],
+    }),
+]
+
+/**
+ * PLC4X 驱动（对应 `IndustrialDeviceClient.protocols()` → `PlcDriver.descriptor()`）。
+ * 清单来自 `ProtocolCatalog.protocolExamples`；握手打不通的 `ab-eth`/`eip` 只保留示例
+ * 不声明读写，`iec-60870-5-104` 只订阅。这里只列有示例的驱动——与 Kotlin 一致，
+ * PLC4X 会为**所有**已安装协议码生成 descriptor，但组件库向导关心的是能填地址的那些。
+ */
+const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
+  'modbus-tcp': ['modbus-tcp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
+  'modbus-udp': ['modbus-udp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
+  'modbus-rtu': ['modbus-rtu:///dev/ttyUSB0?baud-rate=9600&unit-id=1', 'holding-register:1:INT'],
+  'modbus-rtu-over-tcp': ['modbus-rtu-over-tcp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
+  'modbus-ascii': ['modbus-ascii:///dev/ttyUSB0?baud-rate=9600&unit-id=1', 'holding-register:1:INT'],
+  'modbus-ascii-over-tcp': ['modbus-ascii-over-tcp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
+  s7: ['siemens-s7://127.0.0.1:102?rack=0&slot=1', '%DB1.DBW0:INT'],
+  'siemens-s7-200smart': ['siemens-s7-200smart://127.0.0.1:102', '%DB1.DBW0:INT'],
+  'melsec-mc-tcp': ['melsec-mc-tcp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-udp': ['melsec-mc-udp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-ascii-tcp': ['melsec-mc-ascii-tcp://127.0.0.1:6000', 'D100:INT'],
+  'melsec-mc-ascii-udp': ['melsec-mc-ascii-udp://127.0.0.1:6000', 'D100:INT'],
+  'omron-fins-tcp': ['omron-fins-tcp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
+  'omron-fins-udp': ['omron-fins-udp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
+  'ge-srtp': ['ge-srtp://127.0.0.1:18245', 'R1:INT'],
+  opcua: ['opcua:tcp://127.0.0.1:4840', 'ns=2;s=Temperature'],
+  'iec-60870-5-104': ['iec-60870-5-104:tcp://127.0.0.1:2404', '1/4001'],
+  slmp: ['slmp:tcp://127.0.0.1:5000', 'D0:INT'],
+  'ab-eth': ['ab-eth://127.0.0.1:44818', 'N7:0:WORD'],
+  eip: ['eip://127.0.0.1:44818', 'Tag1'],
+  logix: ['logix://127.0.0.1:44818?force-unconnected-operation=true', 'Tag1'],
+}
+
+const UNREADABLE = new Set(['ab-eth', 'eip'])
+
+/**
+ * 界面目录里 `code` 与库里协议名不同的条目。
+ *
+ * 只有 `s7` 一个：Kotlin 平台目录沿用它做 driverId，库里叫 `siemens-s7`。
+ * 这张表只做名字对照，不复制参数 —— 参数仍从驱动声明读。
+ */
+const PLC4X_ALIASES: Readonly<Record<string, string>> = { s7: 'siemens-s7' }
+
+/**
+ * plc4x-ts 驱动声明的连接参数 → 界面选项。
+ *
+ * 为什么从驱动声明生成而不是在页面上手写一张表：参数的名字、类型、范围、默认值
+ * 都只在库里写一份（`driver.connectionParameters`）。页面再抄一张，就会出现
+ * 「界面能填 `rack`、库不认」或「库换了默认值、界面还显示老默认」。
+ *
+ * `transport` 由声明所在的那一组决定：协议自带的参数不带 `transport`（任何传输都要），
+ * 串口参数只对 `serial` 显示 —— 页面据此隐藏无关项，不需要再判协议名。
+ */
+function optionsOf(driver: PlcDriverDescriptor): DriverDescriptor['options'] {
+  const protocol = (driver.connectionParameters ?? []).map(toOption)
+  const transportSpecs = transportParametersOf(driver.transportKind)
+  const shared = CONNECTION_PARAMETERS.map(toOption)
+  const serialOnly = driver.transportKind === "serial"
+    ? transportSpecs.map((spec) => ({ ...toOption(spec), transport: "serial" }))
+    : []
+  return [
+    ...protocol,
+    ...shared,
+    ...(driver.transportKind === "serial"
+      ? serialOnly
+      : transportSpecs.map(toOption)),
+  ]
+}
+
+/**
+ * 库声明 → 页面渲染说明。
+ *
+ * `min` / `max` / `values` **必须**搬过来：不搬的话页面只能自己猜区间
+ * （`ConnectionOptions.vue` 早先把 `unit-id` 的 0..255 写死在模板里），
+ * 而库把 `pdu-size` 定成 64..4096 —— 两边一旦不一致，症状是「界面填得进去、
+ * 保存后 worker 报 CONNECT_FAILED」，用户看不到任何红字。
+ *
+ * `title` 也搬：它是库给的中文名（`请求 PDU 长度`），页面优先用它，缺省才回落到
+ * i18n 词条或键名。三处各写一份标题迟早会漂，而「哪个才是真的」没有判据。
+ */
+function toOption(spec: PlcParameterSpec): DriverDescriptor['options'][number] {
+  return {
+    name: spec.name,
+    title: spec.title,
+    type: optionTypeOf(spec),
+    required: spec.required === true,
+    ...(spec.default === undefined ? {} : { defaultValue: String(spec.default) }),
+    ...(spec.description === undefined ? {} : { description: spec.description }),
+    secret: spec.secret === true,
+    ...(spec.min === undefined ? {} : { min: spec.min }),
+    ...(spec.max === undefined ? {} : { max: spec.max }),
+    ...(spec.values === undefined ? {} : { enums: [...spec.values] }),
+  }
+}
+
+function optionTypeOf(spec: PlcParameterSpec): string {
+  if (spec.kind === "bool") return "BOOLEAN"
+  if (spec.kind === "int" || spec.kind === "hex") return "INTEGER"
+  return "STRING"
+}
+
+/**
+ * PLC4X 段：把 `PLC4X_EXAMPLES` 逐条变成 descriptor，连接参数从**传入的**驱动声明读。
+ *
+ * 查不到声明的（Kotlin 遗留、TS 未实现）不给 `options` —— 页面据此不渲染表单，
+ * 而不是渲染一张「填了也不生效」的表。
+ */
+function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Descriptor[] {
+  const byProtocol = new Map(descriptors.map((item) => [item.protocol, item]))
+  return Object.entries(PLC4X_EXAMPLES).map(
+    ([code, [connectionExample, addressExample]]) => {
+      const subscription = code === 'iec-60870-5-104'
+      const operations = subscription
+        ? ['OBSERVE']
+        : UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
+      // 只有原生串口变体走 serial；`*-over-tcp`、三菱 ASCII（仍是 TCP/UDP）不能被误判。
+      const transport = code === 'modbus-rtu' || code === 'modbus-ascii'
+        ? 'serial'
+        : code.endsWith('-udp') ? 'udp' : 'tcp'
+      // 驱动声明是参数的唯一来源。
+      const protocol = PLC4X_ALIASES[code] ?? code
+      const driver = byProtocol.get(protocol)
+      return descriptor(
+        code,
+        code,
+        `plc4x:${code}`,
+        operations,
+        [transport],
+        transport,
+        connectionExample,
+        addressExample,
+        {
+          ...(subscription ? { subscriptionBased: true } : {}),
+          ...(driver === undefined ? {} : { options: optionsOf(driver) }),
+        },
+      )
+    },
+  )
+}
+
+/** 与 Kotlin `InstalledDeviceClient.protocols()` 同口径：按 (code, driverId) 排序。 */
+function sortedDrivers(descriptors: readonly PlcDriverDescriptor[]): readonly DriverDescriptor[] {
+  return [...INSTALLED, ...industrialOf(descriptors)].sort(
+    (a, b) => a.code.localeCompare(b.code) || a.driverId.localeCompare(b.driverId),
+  )
+}
+
+/**
+ * 静态快照：`BUILTIN_DRIVERS` 派生的声明表。
+ *
+ * 不手抄：`describeDriverRegistry()` 是 `plc.describeDrivers()` 的同一份映射
+ * （同协议取栈顶、按协议名排序），所以两处口径不可能漂。
+ */
+const BUILTIN_DESCRIPTORS: readonly PlcDriverDescriptor[] = describeDriverRegistry(BUILTIN_DRIVERS)
+
+/**
+ * 全量目录（含 Kotlin 遗留协议）。
+ *
+ * 传 `descriptors` = 用运行期注册表（worker / 任何装了 plc 服务的进程）；
+ * 不传 = 用静态快照（HTTP 进程，见文件头「目录用谁的驱动声明」）。
+ *
+ * 写服务校验已保存装配用**全量**：隐藏协议后旧数据仍要能保存。
+ */
+export function driversOf(
+  descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
+): readonly DriverDescriptor[] {
+  return sortedDrivers(descriptors)
+}
+
+/** 兼容入口 = 静态快照的全量目录。新代码优先用 `driversOf(descriptors)`。 */
+export function allDrivers(): readonly DriverDescriptor[] {
+  return driversOf()
+}
+
+/**
+ * 界面下拉按**已注册**驱动放行；服务端校验已保存装配仍用全量 `driversOf()`。
+ *
+ * 判据用「注册表里有没有这个协议」而不是写死一张 id 表：运行期 `plc.register()`
+ * 的扩展驱动只要注册过就出现在下拉里。`plc4x:s7` 是 Kotlin 目录沿用的别名，
+ * 它对应库里的 `siemens-s7`（注册到后者即视为前者可用）。
+ */
+export function visibleDriversOf(
+  descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
+): readonly DriverDescriptor[] {
+  const registered = new Set(descriptors.map((item) => `plc4x:${item.protocol}`))
+  // MQTT / OPC UA 不在 plc4x 注册表里：它们由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts`
+  // 两个独立协议包接入（订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。
+  const external = new Set(['mqtt', 'opcua'])
+  const usable = (driverId: string): boolean =>
+    external.has(driverId) ||
+    (driverId === 'plc4x:s7'
+      ? registered.has('plc4x:siemens-s7')
+      : registered.has(driverId))
+  return driversOf(descriptors).filter((driver) => usable(driver.driverId))
+}
+
+/** 兼容入口 = 静态快照的可见目录。 */
+export function visibleDrivers(): readonly DriverDescriptor[] {
+  return visibleDriversOf()
+}
+
+/**
+ * 有地址转换的协议（`PLC4X_PROTOCOLS`）与驱动声明的一致性守卫。
+ *
+ * 两处清单漂移的症状是「下拉里有这个协议、配了地址却转换不了」——没有任何报错，
+ * 只是采集一直是 `bad`。返回 `{ missing, extra }` 供用例断言两者为空。
+ */
+export function protocolDriftOf(
+  descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
+): { readonly missing: string[]; readonly extra: string[] } {
+  const declared = new Set(descriptors.map((item) => item.protocol))
+  const converted = new Set<string>(PLC4X_PROTOCOLS)
+  const missing = [...converted].filter((protocol) => !declared.has(protocol)).sort()
+  const extra = [...declared].filter((protocol) => !converted.has(protocol)).sort()
+  return { missing, extra }
+}

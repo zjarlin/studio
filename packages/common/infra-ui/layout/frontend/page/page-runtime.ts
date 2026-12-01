@@ -15,13 +15,19 @@ export class PageContributions extends Service {
     super(ctx, 'page')
   }
 
-  /** 全部页面：容器是唯一来源，名字跟着桥的 `useAll`（`getAll` 是保留的旧名）。 */
-  useAll(): readonly Page[] {
-    return this.ctx.di.useAll(Page)
+  /**
+   * 全部页面：容器是唯一来源。
+   *
+   * 名字与容器上的读入口一致（`getAll`），不叫 `useAll` —— `use*` 在本仓只留给
+   * Vue 组合式函数（返回 `ComputedRef`）；Cordis service 上挂一个 `useAll`
+   * 会让调用点以为要 `.value`。
+   */
+  getAll(): readonly Page[] {
+    return this.ctx.di.getAll(Page)
   }
 
   find(key: string): Page | undefined {
-    return resolvePage(this.useAll(), key)
+    return resolvePage(this.getAll(), key)
   }
 }
 

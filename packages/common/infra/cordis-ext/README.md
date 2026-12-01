@@ -24,12 +24,12 @@ class DriverCatalog {
 
 const root = new Context()
 await root.plugin(diPlugin)
+
+// 容器上只有两个读入口：get（单值）与 getAll（全量）。后端不需要引入 Vue。
 const drivers = root.di.getAll(DeviceDriver)
 const catalog = root.di.get(DriverCatalog)
-
-// 主动取服务统一叫 useService；后端不需要引入 Vue。
-const driverCatalog = root.di.useService(DriverCatalog)
-const optionalDriver = root.di.useService(createToken<DeviceDriver>('OptionalDriver'), { optional: true })
+// 可选能力靠参数表达，不靠第二个方法名。
+const optionalDriver = root.di.get(createToken<DeviceDriver>('OptionalDriver'), { optional: true })
 
 const Catalog = createToken<DeviceDriver>("Catalog")
 const selected = root.di.getAll(Catalog)
@@ -41,12 +41,21 @@ const selected = root.di.getAll(Catalog)
 
 `get` 遇到多个绑定会抛 Inversify 的歧义错误；`getAll` 没有绑定时返回 `[]`，适合直接作为前端目录或下拉框数据源。
 
-主动取服务统一使用 `useService` / `useAll`：后端通过 `root.di.useService(token)`、
-`root.di.useAll(token)`，或无容器上下文的窄入口 `useService(token)`；构造函数依赖仍然使用
-`@inject(token)` / `@optionalInject(token)`。`@Component`、`@Single`、`@Provides`、
-`bindInstance`、`contribute` 都是注册语义，不要把注册方法命名成 `useService`。
-Vue 侧的 `@zjarlin/cordis-ext/frontend/vue` 只是在同一主动取服务语义上增加
-`{ reactive: true }`，因此不会把 Vue 依赖带进后端。
+**读入口各层只有一个名字**，这是刻意收敛的结果（同一个操作曾有三套写法，
+调用点看不出哪个要 `.value`、哪个要 `await`）：
+
+| 场合 | 取一个 | 取全部 |
+| --- | --- | --- |
+| 容器（`ctx.di` / `DiContainerHandle`） | `get(token)` / `get(token, { optional: true })` | `getAll(token)` |
+| 没有 Cordis 根时（`@zjarlin/cordis-ext/resolver`） | `resolveRequiredService(token)`（必选，抛错）/ `resolveService(token)`（容错，返回 `T \| undefined`） | — |
+| Vue 组合式函数（`frontend/vue`） | `useService(token)` / `useService(token, { optional: true })` / `{ reactive: true }` | `useAll(token)` |
+
+`use*` 前缀**只**属于 Vue 组合式函数：`useService` 返回 `ComputedRef`（`reactive: true`）
+且必须在 `setup` / `effectScope` 里调用。容器上的方法永远返回普通值，因此叫 `get` / `getAll` ——
+两个同名的 `useService` 并列时，看代码的人分不出哪个要 `.value`。
+`@Component`、`@Single`、`@Provides` 是注册注解，`bindInstance`（替换）/ `contribute`（追加）
+是注册方法，**两侧宿主同名同义**：写入口既不叫 `get` 也不叫 `use*`，无 Cordis 句柄上也
+不叫 `bind`（那个名字留给 Inversify 原生的链式 `container.bind(...)`）。
 
 ## 贡献点：一个 token 就是一张表
 
@@ -277,7 +286,7 @@ root.di.bindInstance(HOST_DICT, { getDictOptions, getDictMap, loadDictOptions })
 // 无 Cordis 的宿主（独立预览 / 截图夹具 / 验收脚本）：一个容器就是全部注册表
 import { createHostContainer } from '@zjarlin/cordis-ext/container'
 const di = createHostContainer()
-di.bind(HOST_DICT, { getDictOptions })
+di.bindInstance(HOST_DICT, { getDictOptions })
 
 // 页面图元沙箱：不引 Cordis、不引 Inversify，只装一份静态绑定表
 import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'

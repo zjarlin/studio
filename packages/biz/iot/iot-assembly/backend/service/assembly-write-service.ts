@@ -32,7 +32,7 @@ import type {
   ComponentProtocol,
   ConnectionConfiguration,
 } from '../../shared/index.ts'
-import { allDrivers } from '../driver-catalog.ts'
+import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
