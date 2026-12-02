@@ -524,10 +524,15 @@ describe('装配视图（真 sql.js）', () => {
     })
   })
 
-  test('租户不对：403，且不留半个视图', async () => {
+  test('租户不对：400 资产尚未建立图身份或无权访问，且不留半个视图', async () => {
     await withFixture(async ({ db }) => {
       const service = new AssemblyViewService(db)
-      await expect(service.view('device', DEVICE, 8)).rejects.toThrow('设备或产品不属于当前租户')
+      // 修前这里断言 `403 设备或产品不属于当前租户` —— 那句来自 `AssemblyReader.requireOwner()`，
+      // 只有 `thing/**` 那几条走它。`AssemblyDatabase.owner()` 自己的第二条是 **400**
+      // `资产尚未建立图身份或无权访问`（真库实测 `:48099`：跨租户、图节点缺席、节点归档
+      // 三种输入给同一句）。前端据此区分「选错设备」（`产品或设备不存在`）与
+      // 「这个设备的图还没建/无权看」（去装配页保存一次或换账号），两句不能合并。
+      await expect(service.view('device', DEVICE, 8)).rejects.toThrow('资产尚未建立图身份或无权访问')
     })
   })
 

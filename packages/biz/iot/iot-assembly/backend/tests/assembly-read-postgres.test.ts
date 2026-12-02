@@ -332,8 +332,8 @@ async function seed(fixture: Fixture): Promise<void> {
 
   // `source_type` / `source_id` 只有资产节点有，而 `ownerNodeId()` 正是靠这对值
   // 从 `iot_device` / `iot_product` 找回图节点 —— 漏了它们，`view()` 与所有
-  // 运行时读都会先撞一句 403「设备或产品不属于当前租户」（那一句同时覆盖
-  // 「资产不存在」与「找不到图节点」，所以列错时读起来像权限问题）。
+  // 运行时读都会先撞 `ownerNodeId()` 的两句话之一（`400 产品或设备不存在` /
+  // `400 资产尚未建立图身份或无权访问` —— 都是 400，修前是同一句 403）。
   const nodes: readonly (readonly [string, string, number, string | null, string | null])[] = [
     [OWNER, 'DEVICE', 7, 'iot_device', DEVICE],
     [PRODUCT_NODE, 'PRODUCT', 7, 'iot_product', PRODUCT],

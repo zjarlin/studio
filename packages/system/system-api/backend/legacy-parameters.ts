@@ -15,24 +15,25 @@
  */
 
 import { platformError } from '@zjarlin/platform-http/shared'
-
-const INTEGER_PATTERN = /^[+-]?\d+$/
-
-/** int32 上下界：Kotlin 侧这些参数是 `Int`，越界由 Ktor 判成「格式错误」。 */
-const INT32_MIN = -2147483648
-const INT32_MAX = 2147483647
+import { javaIntOrNullOf, javaLongOrNullOf } from '@zjarlin/scalar-kit'
 
 /**
- * 有符号 64 位上界。
+ * 十进制整数形态的**唯一判据**：Java `Long.parseLong`。
  *
- * 主键是 BIGINT（真库里有 `2080523674778288146`），按 int32 判会把真实行判成
- * 「格式错误」，所以这里按 64 位判。**但仍然接受 BigInt 能表示的任何十进制**：
- * 判据是数值范围而不是 `Number.isSafeInteger` —— 后者会把 `2080523674778288146`
- * 判成非法（它超过 2^53），而这个 id 在真库里真实存在。校验与传值都走字符串，
- * 不经 `Number`，因此不丢精度。
+ * 修前这里是 `/^[+-]?\d+$/`，只认 ASCII 数字。JVM 上不是这样：`Long.parseLong`
+ * 逐字符走 `Character.digit(ch, 10)`，认 **Unicode 的 Nd 类**（37 段、370 个码位，
+ * 每个有自己数码的书写系统一整套 0–9）。真库实测（`:48099`）：
+ *
+ * | 请求 | JVM | 修前 TS |
+ * | --- | --- | --- |
+ * | `GET /iot/device/get?id=٩١٢…`（阿拉伯-印度数字）| 200，查到同一行 | 400 `请求参数 id 格式错误` |
+ * | `GET /iot/device/assembly?id=１２…`（全角）| 断言通过 → 走「不存在」 | 400 `标识不合法` |
+ * | `GET /iot/device/assembly?id=१२…`（天城文）| 同上 | 同上 |
+ *
+ * 复刻范围收在 `@zjarlin/scalar-kit` 的 {@link javaLongOrNullOf}（表由 JDK 21
+ * 枚举生成，69417 条输入与 `Long.parseLong` 零差异），这里只保留文案与
+ * 「不能为空 / 格式错误」这两档的分工，不再各自写一份正则。
  */
-const LONG_MAX = 9223372036854775807n
-const LONG_MIN = -9223372036854775808n
 
 /**
  * 读一个「委托参数」，重复键是 400。
@@ -94,14 +95,11 @@ export function legacyIdentifier(
   // `String.toLong()` 在它上面抛 `ParameterConversionException` → 格式错误。
   // 真库实测 `get?id=` 就是 400 `请求参数 id 格式错误`，而完全不带 `id` 才是
   // `请求参数 id 不能为空`。这两条被前端分成不同提示，不能合并。
-  if (!INTEGER_PATTERN.test(value)) {
+  const parsed = javaLongOrNullOf(value)
+  if (parsed === null) {
     throw platformError('validation', `请求参数 ${parameter} 格式错误`)
   }
-  const parsed = BigInt(value)
-  if (parsed < LONG_MIN || parsed > LONG_MAX) {
-    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
-  }
-  return parsed.toString()
+  return parsed
 }
 
 /**
@@ -151,11 +149,8 @@ export function legacyOptionalInt(
   if (value === null || value === undefined) {
     return null
   }
-  if (!INTEGER_PATTERN.test(value)) {
-    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
-  }
-  const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed < INT32_MIN || parsed > INT32_MAX) {
+  const parsed = javaIntOrNullOf(value)
+  if (parsed === null) {
     throw platformError('validation', `请求参数 ${parameter} 格式错误`)
   }
   return parsed
@@ -187,12 +182,9 @@ export function legacyOptionalLong(
   if (value === null || value === undefined) {
     return null
   }
-  if (!INTEGER_PATTERN.test(value)) {
+  const parsed = javaLongOrNullOf(value)
+  if (parsed === null) {
     throw platformError('validation', `请求参数 ${parameter} 格式错误`)
   }
-  const parsed = BigInt(value)
-  if (parsed < LONG_MIN || parsed > LONG_MAX) {
-    throw platformError('validation', `请求参数 ${parameter} 格式错误`)
-  }
-  return parsed.toString()
+  return parsed
 }

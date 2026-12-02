@@ -200,41 +200,74 @@ export class ComponentCatalogService {
   // ---------------------------------------------------------------- 写
 
   /**
-   * `POST /iot/component/models` —— 发布新版本。
+   * `POST /iot/{device,product}/assembly/models`：发布一个新的物模型版本。
    *
-   * **模型标识由文档标题派生；客户端传来的 `key` 只在「库里已有这个键」时才沿用。**
-   * 标识是模型在库里的稳定主键（同一 `model_key` 的版本号递增），让客户端决定就等于
-   * 允许改名，而改名会让已发布的点位/告警/组态引用集体失联 —— 所以新建一律按标题派生，
-   * 不采信客户端编的键。派生规则与前端显示同一个函数
-   * （`@zjarlin/ui-foundation/value/name-identifier`），所以用户看到的就是落库的。
-   * 判定本身抽在 `resolvePublishKey()` 里，由 `backend/tests/model-key.test.ts` 钉住。
+   * ## 语义以 JVM 实测为准：**客户端给的 `key` 就是模型键**
+   *
+   * 修前这里写着「标识由标题派生，客户端 `key` 只在库里已存在时才沿用」，并为此
+   * 写了个 `resolvePublishKey()` 加一份单测。真库逐条实测（`:48099`）**不是**这样：
+   *
+   * | 提交 | JVM |
+   * | --- | --- |
+   * | `key: "kA"` | 200，`key = "kA"`、`version = 1` |
+   * | 再发一次 `key: "kA"` | 200，`key = "kA"`、`version = 2` |
+   * | `key: "kB"` | 200，`key = "kB"`、`version = 1`（完全独立的一条模型）|
+   * | `key: ""` / `"1"` / `"中"` / `" a"` / `"a/b"` / 129 字符 | 400 `模型键格式不合法` |
+   *
+   * 也就是说「派生」这件事在服务端根本不存在 —— 前端在创建向导里按标题生成一个
+   * 候选键、用户可以改，落库的就是用户看到的那个。服务端只做**格式**校验。
+   *
+   * ## 判定顺序（实测）：`key` 格式 → 文档是对象 → 文档 schema
+   *
+   * | 提交 | JVM |
+   * | --- | --- |
+   * | `key: ""` + `document: "[1]"` | 400 `模型键格式不合法`（键那一句在前）|
+   * | `key: "k"` + `document: ""` / `"[1]"` / `"42"` / `"null"` | 400 `物模型必须是 JSON 对象` |
+   * | `key: "k"` + `document: {}` | 400 `: required property '@context' not found` |
+   * | `key: "k"` + `document: {"@context": <非 WoT 值>}` | 400 `/@context: string found, array expected；…` |
+   * | `key: "k"` + 合法 TM | 200 |
+   *
+   * ## 一处**有意**的偏离：文档 schema 只校验到「必需键」这一层
+   *
+   * JVM 把文档喂给 W3C 官方的 `tm-json-schema-validation.json`（随 jar 打进来，
+   * 48 KB），于是任一字段不合 schema 都会回一长串 `/properties/x: …；/actions/y: …`。
+   * TS 侧只复刻**必需键**与 `@context` 的常量值这两条（`document@context` 与
+   * `@type`），其余交给下游解析 —— 理由是：
+   *
+   * - schema 的报错文案是 Jackson 的路径串拼接，逐字复刻要求把 48 KB schema 与
+   *   ajv 的错误路径格式一起搬过来，收益只在「错误信息更细」；
+   * - 平台其余部分（`assembly-plan.ts`、`EffectiveModelService`）本来就定下「坏文档
+   *   按空处理，不让整张装配页 500」，一条端点比其它端点严会在装配时冒出更难查的错。
+   *
+   * 台账第 91 条记了这条偏离与它的影响面。
    */
   async publishModel(input: ModelPublishInput, tenantId: number | null): Promise<ModelDocumentView> {
-    const definition = parseObject(input.document, '模型文档格式不合法')
-    const kind = definition.kind
-    if (kind !== undefined && kind !== 'MODEL') {
+    // ① 键格式（**先于**文档）：与物模型文档里的键同一条规则，服务端唯一判定处。
+    const key = (input.key ?? '').trim()
+    if (!MODEL_KEY_PATTERN.test(key) || key !== (input.key ?? '')) {
+      throw businessError(400, '模型键格式不合法')
+    }
+    // ② 文档必须是 JSON 对象（不是数组、标量、`null`，也不是解析不了的串）。
+    const definition = parseObject(input.document, '物模型必须是 JSON 对象')
+    // ③ 文档 schema 的两条必需键。JVM 先报缺 `@context`，再报缺 `@type`。
+    if (definition['@context'] === undefined) {
+      throw businessError(400, ": required property '@context' not found")
+    }
+    if (definition['@type'] === undefined) {
+      throw businessError(400, ": required property '@type' not found")
+    }
+    // 库只收 Thing Model：`@type` 必须是 `tm:ThingModel`（设备 TD 由装配导出）。
+    if (definition['@type'] !== 'tm:ThingModel') {
       throw businessError(400, '模型库接收 Thing Model，设备 TD 由装配导出')
     }
+    // 标题可以为空（实测缺 `title` 是 200，落空串）；有就 trim 后落库。
     const title = typeof definition.title === 'string' ? definition.title.trim() : ''
-    if (title.length === 0) throw businessError(400, '模型标题不能为空（模型标识由标题自动生成）')
-    const titleKey = modelKeyOf(title)
-    if (titleKey.length === 0) throw businessError(400, '模型标题里没有可转成标识的字母或数字，请改用中英文名称')
-    // 客户端只说「我在给哪个已有模型发新版」：那个键一旦存在就原样沿用（标识不可改名）。
-    // 不存在的键不予采信 —— 否则客户端可以随手编一个标识，等于绕过「按名称生成」。
-    const requestedKey = (input.key ?? '').trim()
 
     const id = legacyIdGenerator.next()
     const boundId = bindId(id) ?? id
     await this.db.transaction(async (session) => {
-      // 优先沿用调用方指明的已有模型键（编辑旧模型时标题可以改，键不能改）；
-      // 该键不存在就按标题派生，等于新建模型。
-      const requestedLatest = await this.latestVersion(session, requestedKey, tenantId)
-      const key = resolvePublishKey(titleKey, requestedKey, requestedLatest)
-      // 沿用了客户端的键 → 版本号就是它查出来的那个；否则按标题派生的键再查一次
-      // （同标题已有模型时继续给它发新版本，而不是撞成两个同名模型）。
-      const latestOfKey = key === requestedKey ? requestedLatest : await this.latestVersion(session, titleKey, tenantId)
-      const version = latestOfKey + 1
-
+      // 同一个 key 再发就是它的下一版；新 key 从 v1 起。
+      const version = (await this.latestVersion(session, key, tenantId)) + 1
       // 文档里的 id 改写成本平台 URN。
       definition.id = `urn:iot:model:${id}`
       const normalized = JSON.stringify(definition)
@@ -699,19 +732,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const MODEL_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 
 /**
- * 发布时用哪个模型键：**调用方指明的键存在就沿用，否则按标题派生**。
+ * 标题 → 模型键的**候选值**（前端创建向导用它预填可编辑的键输入框）。
  *
- * 抽成纯函数是为了能被单测直接钉住 —— 这条判断决定了「编辑旧模型能不能悄悄改名」：
- * 放宽成「有 key 就用」，任何人都能打接口写一个和标题无关的标识；
- * 收紧成「永远按标题」，改标题就等于新建模型，旧模型的点位绑定全部断在旧键上。
- */
-export function resolvePublishKey(titleKey: string, requestedKey: string, requestedLatest: number): string {
-  return requestedLatest > 0 && requestedKey.length > 0 ? requestedKey : titleKey
-}
-
-/**
- * 标题 → 模型键。规则只有一处：`@zjarlin/ui-foundation/value/name-identifier`（中文转拼音 +
- * camelCase，重名逻辑不在这里 —— 同一标题就是同一模型的下一版本，不是新模型）。
+ * 服务端**不再**用它派生落库的键：实测 JVM 直接用客户端传来的 `key`（见
+ * {@link publishModel} 的表）。这里保留导出只为「同一份规则」——前端预填与
+ * 后端格式校验（`MODEL_KEY_PATTERN`）必须能互相通过。
  */
 export function modelKeyOf(title: string): string {
   return identifierFromName(title)
