@@ -233,6 +233,24 @@ export const ALERT_LEVELS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 5, label: '错误 ERROR' }
 ]
 
+/**
+ * 把任意历史告警级别归一到字典值 1/3/5。
+ *
+ * 规则引擎旧 DSL 写 NORMAL/WARN/ERROR/FATAL，画面位号写 HI/HIHI/LO/LOLO/ALARM；
+ * 新写入与迁移统一为 1/3/5。未识别的值按最低级 1 处理，与旧 `levelNumber` 行为一致。
+ * 前后端共用这一份映射，避免再出现两套中英口径。
+ */
+export function normalizeAlertLevel(level: unknown): 1 | 3 | 5 {
+  if (level === 1 || level === 3 || level === 5) return level
+  const key = typeof level === 'string' ? level.toUpperCase() : level
+  if (key === '1' || key === 'INFO' || key === 'NORMAL') return 1
+  if (key === '3' || key === 'WARN' || key === 'WARNING'
+    || key === 'ALARM' || key === 'HI' || key === 'LO') return 3
+  if (key === '5' || key === 'ERROR' || key === 'SERIOUS'
+    || key === 'CRITICAL' || key === 'FATAL' || key === 'HIHI' || key === 'LOLO') return 5
+  return 1
+}
+
 // ---------------------------------------------------------------------------
 // 通知组（收件人集合）
 // ---------------------------------------------------------------------------
@@ -398,6 +416,8 @@ export interface FaultAlarmRecord {
   categoryIds: EntityId[]
   categoryNames: string[]
   alarmLevel?: FaultAlarmLevel
+  /** 告警生命周期状态：ACTIVE / ACKNOWLEDGED / RECOVERED（与处理状态 processStatus 是两个维度）。 */
+  alarmStatus?: string
   alarmContent?: string
   installLocation?: string
   processor?: {
@@ -452,7 +472,8 @@ export interface DeliveryReceiptView {
 
 export interface AlarmLifecycleDetail {
   alarmId: EntityId
-  lifecycleState?: string | null
+  /** 唯一状态列：ACTIVE / ACKNOWLEDGED / RECOVERED（原 lifecycle_state 已合并进来）。 */
+  alarmStatus?: string | null
   firingSince?: string | null
   clearSince?: string | null
   ackBy?: EntityId | null

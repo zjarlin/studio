@@ -58,7 +58,7 @@
       <el-table-column label="更新时间" prop="updateTime" width="180">
         <template #default="{ row }">{{ formatTime(row.updateTime, 'yyyy-MM-dd HH:mm:ss') }}</template>
       </el-table-column>
-      <el-table-column fixed="right" label="操作" width="310">
+      <el-table-column fixed="right" label="操作" width="370">
         <template #default="{ row }">
           <el-button link type="primary" @click="openForm('update', row.id)">编辑</el-button>
           <el-button link type="primary" @click="handleValidate(row)">校验</el-button>
@@ -85,6 +85,17 @@
             @click="handleToggle(row, true)"
           >
             启用
+          </el-button>
+          <el-button
+            v-if="row.publishedVersion"
+            link
+            type="primary"
+            :disabled="!row.dsl?.triggerModes?.includes('MANUAL')"
+            :loading="runningRuleId === row.id"
+            title="按已发布版本立即执行一次；需勾选手动模式"
+            @click="handleRun(row)"
+          >
+            立即执行
           </el-button>
           <el-button link type="info" @click="openEvidence(row)">运行证据</el-button>
           <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
@@ -153,6 +164,7 @@ const queryFormRef = ref()
 const formRef = ref()
 const evidenceVisible = ref(false)
 const evidenceLoading = ref(false)
+const runningRuleId = ref<string>()
 const executions = ref<RuleExecution[]>([])
 const queryParams = reactive({
   pageNo: 1,
@@ -233,6 +245,28 @@ const handleToggle = async (row: RuleDraft, enable: boolean) => {
   else await engineService.disable(row.id)
   message.success(enable ? '规则已启用' : '规则已停用')
   await getList()
+}
+
+const handleRun = async (row: RuleDraft) => {
+  runningRuleId.value = row.id
+  try {
+    const versions = await engineService.versions(row.id)
+    const published = row.publishedVersion === undefined
+      ? versions[0]
+      : versions.find((item) => item.version === row.publishedVersion)
+    if (!published) {
+      message.error('未找到已发布版本，请先发布规则')
+      return
+    }
+    const result = await engineService.run({ versionId: published.id, mode: 'MANUAL', limit: 50 })
+    const matched = result.executions.filter((item) => item.matched).length
+    message.success(`执行完成：评估 ${result.executions.length} 个对象，命中 ${matched} 个，新增告警 ${result.alarmsCreated} 条，自动恢复 ${result.alarmsRecovered ?? 0} 条`)
+    await openEvidence(row)
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '规则执行失败')
+  } finally {
+    runningRuleId.value = undefined
+  }
 }
 
 const openEvidence = async (row: RuleDraft) => {

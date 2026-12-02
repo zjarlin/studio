@@ -75,6 +75,7 @@ import type {
   RuleScopeTargetSelection
 } from '../../../../../shared/index.ts'
 import RulePredicateEditor from './RulePredicateEditor.vue'
+import { visibleFacts } from './fact-visibility.ts'
 const condition = defineModel<RuleWhenDsl>({ required: true })
 const props = defineProps<{
   sources: RuleFactSourceDefinition[]
@@ -91,22 +92,15 @@ const selectedTargetIds = computed(() => [
   ...(props.selectedTargets?.deviceIds ?? [])
 ])
 const targetFiltered = computed(() => selectedTargetIds.value.length > 0)
-const allowedFactCodes = computed(() => {
-  if (!targetFiltered.value) return null
-  const allowed = new Set<string>()
-  props.catalogTargets?.filter((target) => selectedTargetIds.value.includes(target.id))
-    .forEach((target) => target.properties.forEach((code) => allowed.add(code)))
-  return allowed
-})
-const availableFacts = computed(() => {
-  const source = availableSources.value.find((item) => item.code === condition.value.source)
-  return props.facts.filter((fact) => {
-    if (fact.rootFact !== source?.code && fact.rootFact !== source?.itemFactType) return false
-    // 基础事实与产品事实始终可选；遥测属性按作用对象过滤。
-    if (fact.sourceType === 'TELEMETRY' && allowedFactCodes.value && !allowedFactCodes.value.has(fact.code)) return false
-    return true
-  })
-})
+// 可见性与标签口径收敛到 fact-visibility：未选作用对象时保留身份字段用于批量
+// 筛选，选了对象后隐藏身份字段并按挂载属性收窄遥测；同名属性带 identifier 后缀。
+const availableFacts = computed(() => visibleFacts({
+  facts: props.facts,
+  sources: props.sources,
+  currentSource: condition.value.source,
+  catalogTargets: props.catalogTargets ?? [],
+  selectedTargets: props.selectedTargets ?? null,
+}))
 const baselineEnabled = computed(() => ['DELTA_ABS', 'DELTA_RATIO'].includes(condition.value.having?.metric ?? ''))
 const whenTypeOptions = [{ label: '单事实条件', value: 'CONDITION' }, { label: '聚合事实', value: 'AGGREGATE' }]
 const numericOperators = [

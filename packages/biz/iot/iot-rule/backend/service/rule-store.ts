@@ -177,7 +177,8 @@ export class RuleStore {
       `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, `
       + `v.version AS version, v.rule_code AS rule_code, v.name AS name, `
       + `${d.jsonText('v.dsl')} AS dsl, ${d.jsonText('v.compiled')} AS compiled, `
-      + `${d.idColumn('v.published_by', 'published_by')}, v.published_at AS published_at `
+      + `${d.idColumn('v.published_by', 'published_by')}, `
+      + `${d.idColumn('v.tenant_id', 'tenant_id')}, v.published_at AS published_at `
       + `FROM iot_rule_version v JOIN iot_rule_definition d `
       + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE d.status='PUBLISHED' AND d.deleted=0 AND d.published_version=v.version `
@@ -192,7 +193,8 @@ export class RuleStore {
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('rule_id', 'rule_id')}, version, rule_code, name, `
       + `${d.jsonText('dsl')} AS dsl, ${d.jsonText('compiled')} AS compiled, `
-      + `${d.idColumn('published_by', 'published_by')}, published_at `
+      + `${d.idColumn('published_by', 'published_by')}, `
+      + `${d.idColumn('tenant_id', 'tenant_id')}, published_at `
       + `FROM iot_rule_version WHERE ${d.idEquals('id', id, b)}`,
       b.bindings,
     )
@@ -339,6 +341,7 @@ function versionOf(row: Row): RuleVersionRow {
     ruleCode: String(row.rule_code ?? ''),
     name: String(row.name ?? ''),
     publishedAt: timeText(row.published_at),
+    tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
     dsl: parseJson(row.dsl),
     queryPlan: parseJson(row.compiled),
   }

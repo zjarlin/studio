@@ -14,6 +14,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
 
@@ -58,7 +59,9 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     }
     const d = this.dialect
     const b = d.bindings()
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    // `system_user_message.id` 是 bigint：此前用 `${Date.now()}-${random}` 当主键，
+    // PG 直接报 invalid input syntax for type bigint。统一走项目雪花号（十进制字符串）。
+    const id = legacyIdGenerator.next()
     const template = await this.templateContent(tenantId)
     const content = template === null ? plan.message : renderNotifyTemplate(template, { content: plan.message })
     try {
@@ -68,7 +71,11 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
           + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
           + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(userId)},${b.add(userId)},`
           + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
-          + `${b.add('告警通知')},${b.add(content)},${b.add(JSON.stringify({ content: plan.message }))},0,${b.add(null)})`,
+          + `${b.add('告警通知')},${b.add(content)},${b.add(JSON.stringify({ content: plan.message }))},`
+          // `read_status` 在 PG 上是 boolean（NOT NULL DEFAULT false），SQLite 上是
+          // INTEGER。绑定 JS false 让两种方言各自落成正确类型；写裸 0 会在 PG 上报
+          // 「字段 read_status 的类型为 boolean, 但表达式的类型为 integer」。
+          + `${b.add(false)},${b.add(null)})`,
         ),
         b.bindings,
       )

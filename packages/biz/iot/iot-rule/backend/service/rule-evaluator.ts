@@ -32,6 +32,8 @@ export interface Sample {
 export interface EvaluationContext {
   readonly rootObjectId: string
   readonly rootObjectName: string
+  /** 设备所属租户；规则版本没带租户时用它给告警定租户。 */
+  readonly tenantId?: string | null
   readonly facts: Readonly<Record<string, unknown>>
   readonly items: readonly EvaluationItem[]
   readonly baselineItems: readonly EvaluationItem[]

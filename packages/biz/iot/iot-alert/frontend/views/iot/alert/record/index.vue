@@ -85,9 +85,6 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="设备分类" min-width="130">
-        <template #default="{ row }">{{ row.categoryNames.join('、') || '-' }}</template>
-      </el-table-column>
       <el-table-column label="联动规则" min-width="130" prop="ruleName" />
       <el-table-column label="告警级别" width="90">
         <template #default="{ row }">
@@ -98,6 +95,14 @@
         </template>
       </el-table-column>
       <el-table-column label="告警内容" min-width="260" prop="alarmContent" show-overflow-tooltip />
+      <el-table-column label="告警状态" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="row.alarmStatus" :type="lifecycleTagType(row.alarmStatus)" size="small">
+            {{ lifecycleLabel(row.alarmStatus) }}
+          </el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="处理状态" width="100">
         <template #default="{ row }">
           <el-tag :type="processStatusType(row.processStatus)">
@@ -141,15 +146,15 @@
         <div>告警 ID：{{ detail?.alarmId ?? '-' }}</div>
         <div>
           生命周期：
-          <el-tag v-if="detail?.lifecycleState" :type="lifecycleTagType(detail.lifecycleState)" size="small">
-            {{ lifecycleLabel(detail.lifecycleState) }}
+          <el-tag v-if="detail?.alarmStatus" :type="lifecycleTagType(detail.alarmStatus)" size="small">
+            {{ lifecycleLabel(detail.alarmStatus) }}
           </el-tag>
           <span v-else>-</span>
         </div>
         <div>触发时间：{{ formatInstant(detail?.firingSince) }}</div>
         <div>确认时间：{{ formatInstant(detail?.ackAt) }}</div>
-        <div>清除观察：{{ formatInstant(detail?.clearSince) }}</div>
-        <div>最近通知：{{ formatInstant(detail?.lastNotifiedAt) }}</div>
+        <div>最后通知时间：{{ formatInstant(detail?.lastNotifiedAt) }}</div>
+        <div>恢复时间：{{ formatInstant(detail?.recoverTime) }}</div>
       </div>
 
       <div class="mb-8px font-bold">状态轨迹</div>
@@ -185,14 +190,14 @@
     <template #footer>
       <el-button @click="detailVisible = false">关闭</el-button>
       <el-button
-        v-if="detail?.lifecycleState === 'FIRING'"
+        v-if="detail?.alarmStatus === 'ACTIVE'"
         type="primary"
         :loading="detailLoading"
         @click="handleAcknowledge"
         >确认告警</el-button
       >
       <el-button
-        v-if="detail && detail.lifecycleState && detail.lifecycleState !== 'RECOVERED'"
+        v-if="detail && detail.alarmStatus && detail.alarmStatus !== 'RECOVERED'"
         type="success"
         :loading="detailLoading"
         @click="handleRecover"
@@ -248,14 +253,20 @@ const processStatusType = (status?: FaultAlarmProcessStatus) =>
     | 'warning'
     | 'success'
 
+// 状态机收敛为三态：ACTIVE → ACKNOWLEDGED → RECOVERED（恢复可跳过确认）。
+// 后三个是历史值兼容显示：迁移已把它们归一，只有未跑迁移的旧库才会出现。
 const LIFECYCLE_LABELS: Record<string, string> = {
+  ACTIVE: '告警中',
+  ACKNOWLEDGED: '已确认',
+  RECOVERED: '已恢复',
+  CLOSED: '已关闭',
   PENDING: '去抖中',
   FIRING: '已触发',
-  ACKNOWLEDGED: '已确认',
-  RECOVERING: '恢复观察中',
-  RECOVERED: '已恢复'
+  RECOVERING: '恢复观察中'
 }
 
+// DEBOUNCE/BREACH/CLEAR_WATCH/CLEAR_RESET/RECOVER 是 JVM 时代的历史轨迹事件，
+// 新代码只产生 STATE_CHANGE（创建）、ACK（确认）、MANUAL_RECOVER（恢复）。
 const EVENT_LABELS: Record<string, string> = {
   DEBOUNCE: '进入去抖',
   BREACH: '确认触发',
@@ -270,9 +281,15 @@ const EVENT_LABELS: Record<string, string> = {
 const lifecycleLabel = (state?: string | null) => (state ? (LIFECYCLE_LABELS[state] ?? state) : '-')
 
 const lifecycleTagType = (state?: string | null): 'info' | 'danger' | 'warning' | 'success' =>
-  ({ PENDING: 'info', FIRING: 'danger', ACKNOWLEDGED: 'warning', RECOVERING: 'warning', RECOVERED: 'success' })[
-    state ?? 'PENDING'
-  ] as 'info' | 'danger' | 'warning' | 'success'
+  ({
+    ACTIVE: 'danger',
+    ACKNOWLEDGED: 'warning',
+    RECOVERED: 'success',
+    CLOSED: 'info',
+    PENDING: 'info',
+    FIRING: 'danger',
+    RECOVERING: 'warning'
+  })[state ?? 'ACTIVE'] as 'info' | 'danger' | 'warning' | 'success'
 
 const eventLabel = (type: string) => EVENT_LABELS[type] ?? type
 

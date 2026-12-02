@@ -5,7 +5,8 @@
  * - `NotifyPolicyService.resolve(NotifyEvent)`：enabledPolicies → matches → inEffectiveWindow
  *   → activeSilence → inhibited → groupIds → groupMembers → contacts → DeliveryPlan
  * - `matches(matchConditions, event)` 的键：`level` / `ruleCodes` / `match` / `startHour` / `endHour`
- * - `render(template, variables)`：正则 `\$\{([A-Za-z0-9_.]+)\}` 逐项替换
+ * - `render(template, variables)`：`${...}`（渠道正文模板）与 `{{...}}`（站内信外壳模板）
+ *   两套占位符都按同一份 variables 替换，未提供的 key 原样保留
  * - `NotifyContactResolver.templateContent(code)`：按 `sms:` / `mail:` / `notify:` 前缀路由模板表
  *
  * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
@@ -86,15 +87,28 @@ export class NotifyResolveService {
       if (members.length === 0) continue
 
       for (const channel of policy.channels) {
+        // `iot_notify_policy_channel.level` 是「该等级走这个渠道」，按事件等级
+        // 相等匹配（设计文档 iot-alert-notify-redesign-backlog N2 验收：一次事件
+        // 按级别命中不同渠道组合）。先前只校验策略级 matchConditions.level，
+        // 渠道等级从不参与过滤，于是给「警告 WARN → 站内信」配的策略在
+        // 提示 INFO 告警上也会把站内信计划发出去。
+        if (Number(channel.level) !== Number(event.level)) continue
         for (const member of members) {
           const recipient = await this.resolveContact(member, channel.channel, event.tenantId ?? null)
           if (recipient === null || recipient === '') continue
           const template = await this.templateContent(channel.templateCode, channel.channel)
+          // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
+          // 若策略误把它选成正文模板，这里必须先把 {{content}} 解析成规则渲染出的告警正文，
+          // 否则 iot_notify_delivery.message 与 system_user_message.content 都会落字面量 {{content}}。
+          const fallbackText = `告警事件：${event.eventId}，级别 ${event.level}`
+          const alarmContent = event.variables?.alarmContent ?? fallbackText
           const message = render(template, {
             ...(event.variables ?? {}),
             eventId: event.eventId,
             level: String(event.level),
             ...event.labels,
+            alarmContent,
+            content: alarmContent,
           })
           plans.push({
             eventId: event.eventId,
@@ -166,7 +180,10 @@ export class NotifyResolveService {
 
   /** JVM `NotifyContactResolver.templateContent(code)`：按前缀路由三张模板表。 */
   private async templateContent(code: string | null | undefined, channel: number): Promise<string> {
-    const fallback = '告警事件：${eventId}，级别 ${level}'
+    // 站内信渠道没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
+    // 注意 alarm_notify 是系统内置的「外壳模板」（content={{content}}），不是正文模板，
+    // 这里即使被误选也会经下面的 render 解析成 alarmContent，不会落字面量。
+    const fallback = channel === 3 ? '${alarmContent}' : '告警事件：${eventId}，级别 ${level}'
     if (code === null || code === undefined || code === '') return fallback
     const d = this.dialect
     let table = 'system_notify_template'
@@ -190,12 +207,20 @@ export class NotifyResolveService {
   }
 }
 
-/** JVM `render`：只替换 `${ident}` / `${a.b}`，其余原样保留。 */
+/**
+ * 渠道正文模板渲染。两套占位符共用同一份 variables：
+ * - `${ident}` / `${a.b}`：策略正文模板语法（JVM `render` 原口径）；
+ * - `{{ident}}`：站内信外壳模板 `alarm_notify` 的语法，误选为正文模板时也能解析。
+ * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
+ */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.]+)\}/g, (whole: string, key: string) => {
-    const value = variables[key]
-    return value === undefined || value === null ? whole : String(value)
-  })
+  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}/g,
+    (whole: string, dollarKey: string | undefined, braceKey: string | undefined) => {
+      const key = dollarKey ?? braceKey
+      if (key === undefined) return whole
+      const value = variables[key]
+      return value === undefined || value === null ? whole : String(value)
+    })
 }
 
 function jsonIds(value: unknown): string[] {

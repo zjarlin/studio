@@ -57,14 +57,15 @@ test('解析订阅成功帧但忽略心跳与其它主题', () => {
   assert.equal(parseAlarmFrame(JSON.stringify({ type: 'app-event', content: JSON.stringify({ topic: 'notify.message', type: 'x' }) })), null)
 })
 
-test('告警级别展示中文，未知级别原样返回', () => {
-  assert.equal(alarmLevelLabel('1'), '提示')
-  assert.equal(alarmLevelLabel(3), '警告')
-  assert.equal(alarmLevelLabel('5'), '错误')
-  assert.equal(alarmLevelLabel('ERROR'), '错误')
-  assert.equal(alarmLevelLabel('HIHI'), '高高限')
-  // 画面位号的告警等级来自租户资产，可能是 WARN / ALARM / CRITICAL。
-  assert.equal(alarmLevelLabel('CRITICAL'), '严重')
+test('告警级别展示统一到 1/3/5 口径，未知级别原样返回', () => {
+  assert.equal(alarmLevelLabel('1'), '提示 INFO')
+  assert.equal(alarmLevelLabel(3), '警告 WARN')
+  assert.equal(alarmLevelLabel('5'), '错误 ERROR')
+  assert.equal(alarmLevelLabel('ERROR'), '错误 ERROR')
+  // 历史规则级别与画面位号状态映射到同一套文案
+  assert.equal(alarmLevelLabel('NORMAL'), '提示 INFO')
+  assert.equal(alarmLevelLabel('HIHI'), '错误 ERROR')
+  assert.equal(alarmLevelLabel('CRITICAL'), '错误 ERROR')
   assert.equal(alarmLevelLabel('CUSTOM'), 'CUSTOM')
   assert.equal(alarmLevelLabel(undefined), '告警')
 })
@@ -79,11 +80,11 @@ test('通知类型按级别与恢复状态取色', () => {
 test('通知标题区分新建、升级与恢复', () => {
   assert.deepEqual(
     alarmNotificationText({ type: 'iot.fault-alarm.created', payload: { alarmLevel: '5', alarmContent: '泵出口压力过高' } }),
-    { title: '新告警 · 错误', message: '泵出口压力过高' }
+    { title: '新告警 · 错误 ERROR', message: '泵出口压力过高' }
   )
   assert.equal(
     alarmNotificationText({ type: 'iot.fault-alarm.recovered', payload: { alarmLevel: '3' } }).title,
-    '告警已恢复 · 警告'
+    '告警已恢复 · 警告 WARN'
   )
   assert.deepEqual(
     alarmNotificationText({ type: 'iot.fault-alarm.created', payload: { ruleName: '压力规则', metricValue: '1.8MPa' } }),
@@ -91,15 +92,15 @@ test('通知标题区分新建、升级与恢复', () => {
   )
 })
 
-test('告警级别选项覆盖三套值域且都有中文', () => {
+test('告警级别选项只有 1/3/5 且与通知策略同文案', () => {
+  assert.deepEqual(
+    ALARM_LEVEL_OPTIONS.map((item) => item.value),
+    ['1', '3', '5']
+  )
   const labels = Object.fromEntries(ALARM_LEVEL_OPTIONS.map((item) => [item.value, item.label]))
-  assert.equal(labels['1'], '提示')
-  assert.equal(labels['3'], '警告')
-  assert.equal(labels['5'], '错误')
-  assert.equal(labels.SERIOUS, '严重')
-  assert.equal(labels.NORMAL, '一般')
-  assert.equal(labels.HIHI, '高高限')
-  assert.equal(labels.ALARM, '告警')
+  assert.equal(labels['1'], '提示 INFO')
+  assert.equal(labels['3'], '警告 WARN')
+  assert.equal(labels['5'], '错误 ERROR')
   for (const item of ALARM_LEVEL_OPTIONS) {
     assert.match(item.label, /[\u4e00-\u9fa5]/, `${item.value} 应为中文标签`)
   }
@@ -111,7 +112,8 @@ test('告警级别标签颜色按严重度分级', () => {
   assert.equal(alarmLevelTagType('CRITICAL'), 'danger')
   assert.equal(alarmLevelTagType('3'), 'warning')
   assert.equal(alarmLevelTagType('HI'), 'warning')
-  assert.equal(alarmLevelTagType('LO'), 'primary')
+  assert.equal(alarmLevelTagType('LO'), 'warning')
+  assert.equal(alarmLevelTagType('LOLO'), 'danger')
   assert.equal(alarmLevelTagType('1'), 'info')
   assert.equal(alarmLevelTagType(undefined), 'info')
 })
@@ -134,14 +136,23 @@ test('游标按租户与用户隔离', () => {
   assert.notEqual(alarmCursorKey('t1', 'u1'), alarmCursorKey('t1', 'u2'))
 })
 
-test('事件游标优先 payload.eventId，其次 id，最后兜底', () => {
+test('事件游标优先 payload.eventId，其次 id，最后稳定兜底', () => {
   assert.equal(alarmEventId({ payload: { eventId: 7, id: 3 } }), '7')
   assert.equal(alarmEventId({ payload: { id: 3 } }), '3')
-  const fallback = alarmEventId(
-    { type: 'iot.fault-alarm.created', payload: { alarmId: 9 } },
-    1000
+  // 兜底不能带时间戳：否则刷新重连时每次解析都是新 id，去重失效且污染持久游标。
+  assert.equal(
+    alarmEventId({ type: 'iot.fault-alarm.created', payload: { alarmId: 9 } }),
+    'iot.fault-alarm.created:9:'
   )
-  assert.equal(fallback, 'iot.fault-alarm.created:9:1000')
+  // 同一告警同一状态反复解析必须得到同一个 id（手动确认/处理帧不写 outbox）。
+  assert.equal(
+    alarmEventId({ type: 'iot.fault-alarm.updated', payload: { alarmId: 9, alarmStatus: 'ACKNOWLEDGED' } }),
+    alarmEventId({ type: 'iot.fault-alarm.updated', payload: { alarmId: 9, alarmStatus: 'ACKNOWLEDGED' } })
+  )
+  assert.notEqual(
+    alarmEventId({ type: 'iot.fault-alarm.updated', payload: { alarmId: 9, alarmStatus: 'ACKNOWLEDGED' } }),
+    alarmEventId({ type: 'iot.fault-alarm.updated', payload: { alarmId: 9, alarmStatus: 'RECOVERED' } })
+  )
 })
 
 test('数字游标严格递增，非数字游标不重复弹窗', () => {
@@ -156,4 +167,21 @@ test('数字游标严格递增，非数字游标不重复弹窗', () => {
 test('解析后的告警帧带事件游标', () => {
   const frame = parseAlarmFrame(event('iot.fault-alarm.created', { id: 11, alarmLevel: '5' }))
   assert.equal(frame.eventId, '11')
+})
+
+test('刷新重连：回放的旧事件游标不大于本地游标时不重复弹窗', () => {
+  // 实时帧与回放帧都带 outbox 自增 id；刷新后本地游标停在已看过的最大 id。
+  const cursor = '502'
+  const replayedOld = parseAlarmFrame(event('iot.fault-alarm.created', { eventId: '500', alarmId: 9 }))
+  const replayedSeen = parseAlarmFrame(event('iot.fault-alarm.recovered', { eventId: '502', alarmId: 9 }))
+  const replayedNew = parseAlarmFrame(event('iot.fault-alarm.created', { eventId: '503', alarmId: 10 }))
+  assert.equal(isFreshEvent(replayedOld.eventId, cursor), false)
+  assert.equal(isFreshEvent(replayedSeen.eventId, cursor), false)
+  assert.equal(isFreshEvent(replayedNew.eventId, cursor), true)
+})
+
+test('回放帧的 eventId 来自 outbox 自增 id，不是时间戳兜底', () => {
+  const frame = parseAlarmFrame(event('iot.fault-alarm.created', { eventId: '617', alarmId: 9 }))
+  assert.equal(frame.eventId, '617')
+  assert.match(frame.eventId, /^\d+$/)
 })

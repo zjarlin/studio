@@ -203,6 +203,8 @@ export interface RuleVersion {
   ruleCode: string
   name: string
   publishedAt: string
+  /** 规则所属租户；旧版本可能为空，执行时回退到设备租户。 */
+  readonly tenantId?: string | null
 }
 
 export interface RuleExecution {
@@ -233,6 +235,8 @@ export interface RuleSimulation {
 export interface RuleRunResult {
   executions: RuleExecution[]
   alarmsCreated: number
+  /** 条件回落时自动置 RECOVERED 的告警条数。 */
+  alarmsRecovered: number
 }
 
 // ---------------------------------------------------------------------------
