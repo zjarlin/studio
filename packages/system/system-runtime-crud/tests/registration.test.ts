@@ -991,8 +991,36 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
       expect.objectContaining({ code: 'not-null-without-default', severity: 'error', column: 'required_note' }),
     )
     // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
-    expect(problems.filter((problem) => problem.column === 'id')).toEqual([])
+    // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
+    // 按 code 过滤而不是按列过滤 —— `id` 在这份夹具上确实有另一件事要说（见下一条），
+    // 那是**另一个**判据（`column-without-value-source`），不该把这条断言的意图搅浑。
+    expect(problems.filter((problem) => problem.code === 'not-null-without-default' && problem.column === 'id'))
+      .toEqual([])
   })
+
+  /**
+   * 同一份夹具的 `id`：`text` 主键、`create: true`、**没有** `required` 规则。
+   *
+   * 这是 `column-without-value-source` 与 `not-null-without-default` 的分界：
+   * 后者的前提是 `create: false`（客户端提交不了），前者管的是「能提交，但表单不要求
+   * 提交」。实测样本是真库的 `iot_simulator` 旧种子登记（`id` 是 `create: true` 的
+   * 数字框、没有必填），`POST {"name":"zz"}` → `409 数据约束冲突`。
+   */
+  test('能提交、库不补、表单不拦 ⇒ `column-without-value-source`（这是 `simulator` 那个 409）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: 'c', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
+    expect(problems).toContainEqual(
+      expect.objectContaining({ code: 'column-without-value-source', severity: 'error', column: 'id' }),
+    )
+    // 文案必须给出**三条**可执行的出路，否则登记人只知道自己错了。
+    const message = problems.find((problem) => problem.code === 'column-without-value-source')?.message ?? ''
+    expect(message).toContain('rules.required')
+    expect(message).toContain('storage.default')
+    expect(message).toContain('storage.create 收成 false')
+  })
+
 
   test('同一条检查，**只读**登记里降成 warning（那次新建走不到）', () => {
     const problems = registrationProblemsOf(

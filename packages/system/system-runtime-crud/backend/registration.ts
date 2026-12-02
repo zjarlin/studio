@@ -94,6 +94,7 @@ export interface RegistrationProblem {
    * | `foreign-key-column` | 列是外键，值必须在父表里已存在 | 登记人（说明用：新建前得先有父行） |
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
+   * | `column-without-value-source` | NOT NULL 且无库侧默认值的列，四处值来源**一处都不成立**（库不补 / 服务端不补 / 表单不要求 / 客户端交不了） | 登记人（**每一次新建都 409**） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
    * | `tenant-column-is-key` | 表的主键**就是**租户列（`iot_scada_state`） | **不是登记人的问题**：这张表表达不了运行期资源 |
    * | `key-absent-from-draft` | 草案里没有主键字段（复合主键 / 无主键 / 租户列是主键） | 说明用，与上面那条同时出现 |
@@ -385,6 +386,34 @@ export function registrationDraftOf(
     fields.push(fieldOf(column, prop, storage))
   }
 
+  /**
+   * **这份草案能不能提供新建**：只要有一列「库不补、服务端不补、客户端交不了」，
+   * 任何一条 `insert` 都必然 409 —— 那么草案就不该把 `create` 权限点摆出来。
+   *
+   * ## 为什么在草案侧就判，而不是留给 `registrationProblemsOf()` 报 error
+   *
+   * 报 error 会让「照草案登记」在**提交那一刻** 400，而更糟的是：这类登记一旦存进库
+   * （历史草案生成的就是这种形状），新判据会让它**原样回写也 400** —— 于是管理员
+   * 连「把权限点关掉」这个补救动作都做不成。这正是第五十轮的教训 16（一条判据同时
+   * 挂在建和改两个入口上时，按最坏那条路选严格度）。草案直接不承诺 create，
+   * 判据就自动降成 warning（`offersCreate()` 为假），存量登记仍然可改。
+   *
+   * ## 判据只看「交不了」的那一类列
+   *
+   * 只数**被排除**的列（`excluded`）：进了草案的列至少还是 `option.column` 里的一员，
+   * 登记人能把 `storage.create` 改对；而被排除的列（`bytea` / 数组 / 枚举 / 属性名撞车）
+   * 在这套模型里**根本没有位置**，改登记也变不出来。
+   *
+   * 审计列与租户列不算（服务端补 / 按访问租户注入），库生成与有默认值的不算（库补）。
+   */
+  const unsubmittable = schema.columns.filter((column) => {
+    if (column.nullable || column.default !== null || column.generated) return false
+    if (tenantColumn !== undefined && column.name === tenantColumn) return false
+    if (AUDIT_COLUMN_DEFAULTS[column.name] !== undefined) return false
+    return !fields.some((field) => field.storage !== undefined
+      && (field.storage as Record<string, unknown>).column === column.name)
+  })
+
   const definition: Record<string, unknown> = {
     code,
     table,
@@ -411,7 +440,13 @@ export function registrationDraftOf(
      * 不是四个空串 —— 空串在 `allowed()` 里是「永远拒绝」，连 `*:*` 与 `super_admin`
      * 都不放行，于是「照草案登记」等于登记了一张谁也进不去的表。
      */
-    permissions: options.permissions ?? placeholderPermissionsOf(code),
+    permissions: options.permissions ?? {
+      ...placeholderPermissionsOf(code),
+      // 有一列交不了 ⇒ 新建这条路不存在。给**空串**而不是留占位：`allowed()` 对空串
+      // 恒假，`metadata` 上 `permissions.create: false` 于是表单不渲染「新增」按钮 ——
+      // 与那 6 条天生只读的登记（`iot_malfunction` / `mail_log` …）同一形状。
+      ...(unsubmittable.length === 0 ? {} : { create: '' }),
+    },
     option: {
       title: options.title?.trim() || code,
       rowKey: undefined,
@@ -472,7 +507,12 @@ export function registrationProblemsOf(
     ? undefined
     : (definition.option as { column?: unknown } | undefined)?.column
   const declared = Array.isArray(columns) ? columns : []
-  const byColumn = new Map<string, { prop: string; storage: Record<string, unknown> }>()
+  const byColumn = new Map<string, {
+    prop: string
+    storage: Record<string, unknown>
+    /** 字段原文（`rules` / `value` 只在这里能读到：`storage` 里没有它们）。 */
+    field: Record<string, unknown>
+  }>()
   for (const entry of declared) {
     if (typeof entry !== 'object' || entry === null) continue
     const record = entry as Record<string, unknown>
@@ -491,7 +531,7 @@ export function registrationProblemsOf(
       })
       continue
     }
-    byColumn.set(column, { prop, storage })
+    byColumn.set(column, { prop, storage, field: record })
   }
 
   const tenantColumn = typeof definition.tenantColumn === 'string' ? definition.tenantColumn : undefined
@@ -649,6 +689,128 @@ export function registrationProblemsOf(
               + '现在不会坏；打开 create 权限点之前，必须先把这一列改成 storage.create: true（否则新建必然 409）',
           })
     }
+  }
+
+  /**
+   * **值来源判据**：新建这一行时，每一个 `NOT NULL` 的列都必须说得出值从哪来。
+   *
+   * ## 为什么在 `not-null-without-default` 之外还要一条
+   *
+   * 上一条只管一种形状：**列在登记里、`create: false`、又没有服务端补值**。
+   * 它按「`create: false` ⇒ 客户端不提交」推下去，结论正确但覆盖面窄 —— 实测
+   * （`wt_rthealth`，122 条登记逐条比对 `information_schema`）剩三类列它一条都
+   * 抓不到，而这三类各自的 409 都能复现：
+   *
+   * | 形状 | 表 | 提交 | 结果 |
+   * | --- | --- | --- | --- |
+   * | 列的类型在登记词表外（`bytea`），**根本没进登记** | `infra_file_content` / `platform_object_storage` | 按 `metadata` 上全部可提交字段填 | 409（漏 `content`） |
+   * | 列进了登记、`create: true`，但表单**没有必填提示**也没有默认值 | `iot_simulator.id`（旧种子） | `{name}` | 409（漏 `id`） |
+   * | 同上，且这一列是主键 | 同上 | 表单用户会跳过编号 | 409 |
+   *
+   * 三种形状的共同点是**同一句话**：这一列没有值来源。库不补（无默认值、不生成）、
+   * 服务端不补（没有 `storage.default` / `defaultFrom`）、表单不强制（没有 `required`、
+   * 也没有 avue 的 `value`）、客户端拿不到（不在 `option.column` 里，或 `create: false`）。
+   *
+   * ## 为什么它必须是 `error`，而不是「再一条 warning」
+   *
+   * 登记的整套承诺只有一句：「照这份定义就能增删改查」。`page` / `metadata` 都能过，
+   * `create` **每一次**都 409 —— 一条只在写的时候才现形的错误。而 409 的文案是
+   * 「数据约束冲突」（与 JVM 对齐，`platform-http` 的 `23502` 映射），它不会告诉
+   * 登记人缺的是哪一列。所以判据只能在登记期给，且给错代价是「建不出来」。
+   *
+   * ## 与 `columns-excluded`（`info`）的分工
+   *
+   * 那条说的是「有 N 列没进草案」，对所有被排除的列一视同仁；这条只在被排除的列
+   * **出现在新建路径上**时才响。一张纯读表排除几列 bytea 是正常的，这时本条不报。
+   *
+   * ## 主键的例外只放「库/宿主发号」那一档
+   *
+   * `create: false` 的主键在这一条里**不报**：它要么由库发号（identity / 序列 /
+   * rowid），要么由宿主发号器补（`storage.generate: true`），两者都是值来源。
+   * 而 `create: true` 的主键要报 —— 它的值只能来自用户，那就必须有 `required`
+   * 或 `value`，否则表单上那个输入框是可选的，而库不接受空。
+   */
+  for (const actual of schema.columns) {
+    if (actual.nullable || actual.default !== null || actual.generated) continue
+    // 租户列由服务端按访问租户注入（`appendTenant()` / `values[TENANT_PROP]`），
+    // 与审计列同一档：它是库的事实，不是登记项。
+    if (tenantColumn !== undefined && actual.name === tenantColumn) continue
+    if (AUDIT_COLUMN_DEFAULTS[actual.name] !== undefined) continue
+
+    const entry = byColumn.get(actual.name)
+    /**
+     * 不在登记里：客户端**提交不了**这一列。
+     *
+     * 两种成因，文案必须分开 —— 处置完全不同：
+     *
+     * | 成因 | 该做什么 |
+     * | --- | --- |
+     * | 类型不在词表里（`bytea` / 数组 / 枚举） | 运行期 CRUD 写不了这张表，这份登记只能只读；写入要走业务端点 |
+     * | 登记人手工排除了它 | 把它加回 `option.column`（`column-unregistrable` 说的是另一种情况） |
+     */
+    if (entry === undefined) {
+      // 主键不在这里重复报：它不在登记里时 `key-missing` / `tenant-column-is-key` 已经说了。
+      if (actual.name === schema.primaryKey) continue
+      const unregistrable = storageTypeOfColumn(actual.dataType) === undefined
+      const detail = unregistrable
+        ? `它的类型 ${actual.dataType} 不在登记词表里，运行期 CRUD 写不了这一列，`
+          + '这份登记只能提供读取（写入要走后端的业务端点），把 create 权限点留空'
+        : '登记里没有这一列（被排除或漏写），客户端无法为它提交任何值'
+      problems.push(offersCreate(definition)
+        ? {
+            code: 'column-without-value-source',
+            severity: 'error',
+            column: actual.name,
+            message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，${detail}`
+              + '—— 这份登记又提供新建，所以每次新建都 409。',
+          }
+        : {
+            code: 'column-without-value-source',
+            severity: 'warning',
+            column: actual.name,
+            message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，${detail}。`
+              + '现在不会坏；打开 create 权限点之前必须先解决这一列，否则新建必然 409。',
+          })
+      continue
+    }
+
+    // `create: false` 的形状归 `not-null-without-default` 管（它还要区分「有/没有服务端补值」）。
+    // 这里不重复报，否则同一列会拿到两条措辞不同的 error。
+    if (entry.storage.create === false) continue
+    // 服务端补值：`appendServerDefaults()` 会填，来源确定。
+    if (entry.storage.default !== undefined || entry.storage.defaultFrom !== undefined) continue
+
+    const rules = entry.field.rules
+    const required = Array.isArray(rules) && rules.some((rule) => (
+      typeof rule === 'object' && rule !== null && (rule as Record<string, unknown>).required === true
+    ))
+    if (required) continue
+    /**
+     * Avue 的 `value`：新建表单的**初值**（`mail_template.status` 的 `"0"`、`mail_account.port`
+     * 的 `"465"` 就是这一类）。它与 `storage.default` 的区别是「谁填」：`value` 进表单、
+     * 用户可以改，`storage.default` 在服务端补、用户看不见。两者都是值来源，所以都放过。
+     */
+    const formDefault = entry.field.value
+    if (formDefault !== undefined && formDefault !== null) continue
+
+    problems.push(offersCreate(definition)
+      ? {
+          code: 'column-without-value-source',
+          severity: 'error',
+          column: actual.name,
+          message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，登记成客户端可提交（storage.create: true），`
+            + '但字段上既没有 rules.required、也没有 value 或 storage.default —— 表单不会提示必填，'
+            + '用户跳过它就 409。给它加一条 required 规则，或声明 storage.default / storage.defaultFrom，'
+            + '或者把 storage.create 收成 false（由库或宿主发号）',
+        }
+      : {
+          code: 'column-without-value-source',
+          severity: 'warning',
+          column: actual.name,
+          message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，字段可提交却没有必填提示`
+            + '（无 rules.required / value / storage.default）。现在只有读取权限所以不会坏；'
+            + '打开 create 之前必须补上其中一项。',
+        })
   }
 
   const id = typeof definition.id === 'string' ? definition.id : undefined
