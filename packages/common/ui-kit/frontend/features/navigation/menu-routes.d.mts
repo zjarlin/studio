@@ -53,6 +53,12 @@ export interface PlanMenuRoutesOptions {
   componentByPath?: ReadonlyMap<string, string>
   /** 该组件名在本次运行期解析成哪种页面；`undefined` = 这个组件不存在。 */
   describePage?: (component: string) => MenuRoutePage | undefined
+  /**
+   * 属于某个**未安装**市场条目的页面组件名。命中的菜单行不挂路由，
+   * 于是侧栏、直链与授权树同时失效（卸载功能包后不能留下点进去白屏的入口）。
+   * 省略 = 没有市场（单测、独立预览），全部照常挂载。
+   */
+  uninstalledComponents?: ReadonlySet<string>
 }
 
 export interface PlanMenuRoutesResult {

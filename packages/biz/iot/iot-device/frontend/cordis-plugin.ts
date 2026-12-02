@@ -29,6 +29,11 @@ export default createPluginMarketRegistration({
   // 构建期就装上（用户不该先点一次「安装」），但市场里可以关掉 —— 这就是热插拔。
   // 不带 `builtIn`：那个字段的意思是「开机接线，卸掉就白屏」，业务功能不是接线。
   defaultEnabled: true,
+  // 这一条**拥有**哪一页。少了它，卸载只会解绑服务、卡片变回「安装」，
+  // 而侧栏的「物联网 → 产品与设备」还在、点进去因为取不到 `IOT_DEVICE_SERVICE_TOKEN` 白屏。
+  // 值就是页面 `v-meta` 采集出来的 `component`（`iot/assets/index.vue` 的锚点），
+  // 两边逐字相同 —— 它是「这个条目管哪些页面」的唯一判据，不要另起一份映射表。
+  pages: ['iot/assets/index'],
   plugin: {
     name: 'iot/device-workspace',
     // `di` 是 InversifyBackend 的服务名；`host:request` 让宿主请求端口就绪后才 apply。

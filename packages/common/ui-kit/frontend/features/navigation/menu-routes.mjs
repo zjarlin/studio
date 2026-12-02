@@ -77,6 +77,10 @@ function shellOf(source) {
  * @param {Map<string, string>} options.componentByPath 构建期 catalog 的「完整 URL → 组件」
  * @param {(component: string) => {kind: string, layout?: string} | undefined} options.describePage
  *   该组件名在本次运行期解析成哪种页面（`kind` 同 `PageKind`）；`undefined` = 这个组件不存在
+ * @param {ReadonlySet<string>} [options.uninstalledComponents]
+ *   属于某个**未安装**市场条目的页面组件名（`PluginMarketManifest.pages`）。命中的菜单行
+ *   不挂路由、也不进侧栏 —— 卸载一个功能包之后，侧栏不能还留着一个点进去白屏的入口。
+ *   省略 = 没有市场（单测、独立预览），全部照常挂载。
  * @returns {{routes: object[], home: {path: string, title: string, icon: string} | null,
  *   warnings: string[], blockedPaths: string[]}}
  *
@@ -92,7 +96,8 @@ export function planMenuRoutes(menus, options) {
     reservedPaths = [],
     declarations = new Map(),
     componentByPath = new Map(),
-    describePage = () => undefined
+    describePage = () => undefined,
+    uninstalledComponents = new Set()
   } = options ?? {}
 
   const rows = flattenMenus(menus)
@@ -115,6 +120,16 @@ export function planMenuRoutes(menus, options) {
     const component = byName ? row.component : componentByPath.get(path)
     const page = component ? describePage(component) : undefined
     if (!component || !page) continue
+
+    // 页面归属的判据只有一处：`component`（与侧栏过滤用的是同一个字段）。
+    //
+    // 为什么在**路由装配**这一层也拦：菜单树被 `buildNavigation` 过滤只能让侧栏不显示，
+    // 直链（书签、外部系统里的地址）仍然会命中这条路由。真正的「卸载」必须是
+    // 「侧栏没有 + 直链 404」；只做前者的话，用户点一个收藏就白屏。
+    //
+    // 放在告警之前：这一行是「功能被关掉了」，不是「数据库写了个过期组件名」。
+    // 顺序反过来会给每次卸载刷一条 `菜单 … 的组件 … 不在当前构建中` 的假漂移告警。
+    if (uninstalledComponents.has(component)) continue
 
     // 该不该告警由 `menuComponentWarning()` 判，和 `collectCatalogDrift()` 同一条判据。
     // 空 `component` 是「自身没有组件、只有子页面」的目录型页面行的常态，按路径兜底是它
@@ -153,7 +168,8 @@ export function planMenuRoutes(menus, options) {
         hidden: row.visible === false,
         noCache: row.keepAlive === false,
         pageComponent: component,
-        // 选壳由页面自己的 `v-meta="{ layout: '…' }"`（旧写法 `mobileScreen: true`）决定，
+        // 选壳由页面自己的 `defineOptions({ layout: '…' })`（旧写法 `v-meta` 的 `layout` /
+        // `mobileScreen: true`）决定，
         // 数据库行里没有这个字段：它描述页面渲染成什么样，不是菜单怎么显示。
         // 构建期声明与运行期页面两处都认，构建期优先（运行期页面对象可能是低代码壳，不带声明）。
         ...(layout ? { layout } : {}),
@@ -161,7 +177,7 @@ export function planMenuRoutes(menus, options) {
         ...(declared?.mobileScreen === true || page.mobileScreen === true
           ? { mobileScreen: true }
           : {}),
-        // 底栏开关同理：它是页面自己的形状，来源是源码的 `v-meta="{ mobileFooter: true }"`。
+        // 底栏开关同理：它是页面自己的形状，来源是源码的 `defineOptions({ mobileFooter: true })`。
         // **未声明时不写**（`undefined` 与 `false` 在 `MobileLayout` 里都是隐藏），
         // 写成 `mobileFooter: undefined` 只会让路由 meta 多一个无意义键。
         ...(declared?.mobileFooter === undefined && page.mobileFooter === undefined
