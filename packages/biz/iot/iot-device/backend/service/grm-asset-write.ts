@@ -991,9 +991,16 @@ export class GrmAssetWriteService {
       const added = [...wanted].filter((id) => !current.has(id))
       const removed = [...current].filter((id) => !wanted.has(id))
       if (removed.length > 0) {
+        // `whereIn(属性, IN 的取值, 等值 AND)`：**IN 的取值是被删掉的那几个目标 id**，
+        // 等值条件是属主。第一版把两者写反了（IN 一个属主 + 等值目标），于是
+        // 「删多个」时第三个参数只能传 `undefined`，`sql.js`/PG 都拒收这个占位符值，
+        // 异常被 `.catch(() => 0)` 吞掉 —— 症状是 200 + `data` 里的条数照样算了删除数，
+        // 但库里那几行**一行没删**。实测（`:48201` 对 `:48098`，产品挂 3 个物模型后只留 1 个）：
+        // JVM 剩 1 行，修前 TS 剩 3 行，两侧回包都是 `{"data":3}`。
+        // 同仓另外三处关联删除（`contract-write` / `user-write` / `role-write`）本来就是
+        // 这个顺序，只有这里写反。
         await this.db.deletesIn(session, model)
-          .whereIn(ownerProperty, [ownerId], { [targetPropertyOf(model)]: removed.length === 1 ? removed[0] : undefined })
-          .catch(() => 0)
+          .whereIn(targetPropertyOf(model), removed, { [ownerProperty]: ownerId })
       }
       changed += added.length + removed.length
       if (added.length > 0) {

@@ -107,6 +107,8 @@ const SCHEMA: readonly string[] = [
   )`,
   `CREATE TABLE iot_device_thing_model (device_id INTEGER NOT NULL, thing_model_id INTEGER NOT NULL)`,
   `CREATE TABLE iot_device_protocol (device_id INTEGER NOT NULL, protocol_id INTEGER NOT NULL)`,
+  `CREATE TABLE iot_product_thing_model (product_id INTEGER NOT NULL, thing_model_id INTEGER NOT NULL)`,
+  `CREATE TABLE iot_product_protocol (product_id INTEGER NOT NULL, protocol_id INTEGER NOT NULL)`,
 ]
 
 const DEVICE_ID = '2127385843275091968'
@@ -273,6 +275,132 @@ describe('`upsertDevice()`（命中已有行）与 `update` 用同一批判据',
       expect(Object.keys(view)).toEqual([
         'id', 'createTime', 'updateTime', 'updater', 'status', 'tenantId', 'updaterId',
       ])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+describe('关联集合的**删除**真的落库了（三删一留）', () => {
+  /**
+   * 缺陷现场（真库 `:48201` 对 `:48098`，同一份请求各打一次）：
+   *
+   * ```
+   * POST /iot/product/create {name, thingModels:[A,B,C]}     两侧都落 3 行
+   * PUT  /iot/product/update {id, thingModels:[A]}           两侧都回 {"data":3}
+   *   JVM : iot_product_thing_model 剩 1 行（A）
+   *   TS  : 剩 3 行 —— 一行没删
+   * ```
+   *
+   * 成因是 `replaceAssociations()` 里 `whereIn()` 的三个参数写反了：
+   *
+   * ```ts
+   * // 改前：IN 一个属主 + 等值目标，而「删多个」时等值那格只能传 undefined
+   * .whereIn(ownerProperty, [ownerId], { [targetProperty]: removed.length === 1 ? removed[0] : undefined })
+   * .catch(() => 0)
+   * // 改后：IN 被删的那几个目标 + 等值属主 —— 与同仓另外三处关联删除同一个顺序
+   * .whereIn(targetPropertyOf(model), removed, { [ownerProperty]: ownerId })
+   * ```
+   *
+   * `undefined` 绑不进占位符（`sql.js`：`tried to bind a value of an unknown type
+   * (undefined)`；PG 同理），异常又被 `.catch(() => 0)` 吞掉 —— 于是 **200 + 正确的
+   * `data` 条数 + 库没变**。这是三层判据里只有「落库」那一层能看见的形状：
+   * 信封对、写后读也对（`get` 会照库回 3 个），只有直接数关联表才看得见。
+   *
+   * 为什么这条用例必须用**三条**而不是两条：删两条时 `removed.length === 2`，
+   * 走的就是 `undefined` 那条路；删一条时改前改后都对（`whereIn(属主, [id], {目标: x})`
+   * 恰好也能删对那一行）。用两条测会**恒过**。
+   */
+  test('设备：3 个物模型 → 只留 1 个，关联表真的剩 1 行', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const thingModelId of ['3001', '3002', '3003']) {
+        await fixture.db.connection().query(
+          `INSERT INTO iot_device_thing_model (device_id, thing_model_id) VALUES (${DEVICE_ID}, ${thingModelId})`,
+        )
+      }
+      const affected = await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        thingModels: [{ id: '3001' }],
+      })
+      // 回包的条数两侧本来就一致（改前也回 1 + 2）—— 所以这一条**不是**判据。
+      expect(affected).toBe(3)
+      const result = await fixture.db.connection().query(
+        `SELECT thing_model_id AS value FROM iot_device_thing_model WHERE device_id = ${DEVICE_ID}`,
+      )
+      expect((result.rows as Record<string, unknown>[]).map((row) => String(row.value))).toEqual(['3001'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('产品：3 个协议 → 全清空，关联表剩 0 行', async () => {
+    const fixture = await openDatabase()
+    try {
+      const productId = '2126779607663988736'
+      for (const protocolId of ['4001', '4002', '4003']) {
+        await fixture.db.connection().query(
+          `INSERT INTO iot_product_protocol (product_id, protocol_id) VALUES (${productId}, ${protocolId})`,
+        )
+      }
+      const affected = await fixture.write.updateProduct(contextOf('1', 2002), {
+        id: productId,
+        protocols: [],
+      })
+      expect(affected).toBe(1 + 3)
+      const result = await fixture.db.connection().query(
+        `SELECT protocol_id AS value FROM iot_product_protocol WHERE product_id = ${productId}`,
+      )
+      expect(result.rows).toEqual([])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('产品：3 个物模型 → 只留 1 个（与设备同一条路径的另一半）', async () => {
+    const fixture = await openDatabase()
+    try {
+      const productId = '2126779607663988736'
+      for (const thingModelId of ['5001', '5002', '5003']) {
+        await fixture.db.connection().query(
+          `INSERT INTO iot_product_thing_model (product_id, thing_model_id) VALUES (${productId}, ${thingModelId})`,
+        )
+      }
+      await fixture.write.updateProduct(contextOf('1', 2002), {
+        id: productId,
+        thingModels: [{ id: '5002' }],
+      })
+      const result = await fixture.db.connection().query(
+        `SELECT thing_model_id AS value FROM iot_product_thing_model WHERE product_id = ${productId}`,
+      )
+      expect((result.rows as Record<string, unknown>[]).map((row) => String(row.value))).toEqual(['5002'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * 「删」与「插」同一次里都发生：留 1 加 1 删 2 —— 两侧的顺序（先删后插）必须一致，
+   * 否则「把 A 换成 B」在唯一索引上会先撞冲突再成功，或者反过来先成功再冲突。
+   */
+  test('删 2 加 1 同时发生：结果是 {留的, 新的}', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const thingModelId of ['3001', '3002', '3003']) {
+        await fixture.db.connection().query(
+          `INSERT INTO iot_device_thing_model (device_id, thing_model_id) VALUES (${DEVICE_ID}, ${thingModelId})`,
+        )
+      }
+      const affected = await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        thingModels: [{ id: '3001' }, { id: '3009' }],
+      })
+      expect(affected).toBe(1 + 2 + 1)
+      const result = await fixture.db.connection().query(
+        `SELECT thing_model_id AS value FROM iot_device_thing_model WHERE device_id = ${DEVICE_ID}`,
+      )
+      const ids = (result.rows as Record<string, unknown>[]).map((row) => String(row.value)).sort()
+      expect(ids).toEqual(['3001', '3009'])
     } finally {
       await fixture.dispose()
     }

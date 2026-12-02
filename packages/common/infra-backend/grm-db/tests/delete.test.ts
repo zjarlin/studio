@@ -145,6 +145,40 @@ async function expectDeletePort(db: Db): Promise<void> {
     throw new Error('故意回滚')
   })).rejects.toThrow('故意回滚')
   expect(await rowsOf(db)).toEqual(['2:7'])
+
+  /**
+   * 8) `undefined` 在**发语句之前**被拒（见 `delete.ts` 的 `rejectUndefined`）。
+   *
+   * 这一格是 `:48201` 那处「关联删多个一行没删」的底层成因。**两种方言都静默**：
+   *
+   * | 路径 | `whereIn('postId', ['5'], { userId: undefined })` |
+   * | --- | --- |
+   * | PostgreSQL | `pg` 把 `undefined` 当未定义参数绑成 `NULL` → `user_id = NULL` 恒不成立 → **删 0 行，无异常** |
+   * | sql.js（本驱动） | `runQuery()` 的 `sqlValueOf()` 把 `undefined` → `null` → 同上，**删 0 行，无异常** |
+   *
+   * 注意第二行：`sql.js` **裸驱动**会抛 `tried to bind a value of an unknown type
+   * (undefined)`，而本驱动的 `runQuery()` 在绑定之前先过一次 `sqlValueOf()`，所以那条
+   * 抛错**走不到**。变异验证实测过：去掉守卫后两侧的 promise 都是 **resolve** ——
+   * 「本地会红、只有生产静默」是错的，本地也静默。
+   *
+   * 三条形状都要钉：`values` 里的 `undefined`、`match` 里的 `undefined`、
+   * 以及 `where()` 里的 `undefined`。
+   */
+  // 上一条（事务回滚）之后表里还剩 1 行，先清干净再种 —— 否则 `seed()` 撞主键。
+  await db.connection().query('delete from system_user_post_probe')
+  await seed(db)
+  await expect(db.deletes(USER_POST.name).whereIn('postId', [undefined as never]))
+    .rejects.toThrow(/取值里有 1 个 undefined/)
+  await expect(db.deletes(USER_POST.name).whereIn('postId', ['5'], { userId: undefined }))
+    .rejects.toThrow(/删除条件里有 undefined/)
+  await expect(db.deletes(USER_POST.name).where({ postId: undefined }))
+    .rejects.toThrow(/删除条件里有 undefined/)
+  // 一条都不许落库：拒绝发生在拼语句之前。
+  expect(await rowsOf(db)).toEqual(['2:5', '2:7', '3:5'])
+
+  // 显式 `null` **不**被这条守卫拦：它由 SQL 自己的 `= NULL` 语义负责（恒不成立）。
+  expect(await db.deletes(USER_POST.name).whereIn('postId', ['5'], { userId: null })).toBe(0)
+  expect(await rowsOf(db)).toEqual(['2:5', '2:7', '3:5'])
 }
 
 describe('按描述符删除（PostgreSQL）', () => {
