@@ -184,8 +184,7 @@ describe('装配：可选端口只决定「有没有这三条端点」', () => {
     expect(service.available).toBe(false)
     expect(root.di.get(ConnectionSettingsService)).toBe(service) // @Single()：同一个实例
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(1)
+    // 按类取（理由见 `system-post/tests/post-di.test.ts` 同名用例）。
     const controller = root.di.get(DatabaseSettingsController)
     expect(controller.routeKey).toBe(DATABASE_SETTINGS_PATH)
     // 关键断言：`undefined` 而不是「空 RouteApp」。空 RouteApp 会把该前缀从 404

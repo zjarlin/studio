@@ -253,15 +253,56 @@ describe('四组端点的文档元数据', () => {
   test('四个 Controller 各自认领一条链，routeKey 与基址逐字一致', async () => {
     const { root } = await harness()
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(4)
-    const routeKeys = controllers.map((controller) => controller.routeKey).sort()
-    expect(routeKeys).toEqual([...ROUTE_KEYS].sort())
-    expect(controllers.map((controller) => controller.constructor.name).sort()).toEqual([
-      'DeviceCategoryController',
+    /**
+     * 先按**本包的四条 routeKey** 收窄，再断言「恰好四个」。
+     *
+     * ## 为什么要收窄（这是一个真缺陷的修法，不是放宽）
+     *
+     * 修前这里是 `expect(root.di.getAll(ApiController)).toHaveLength(4)` ——
+     * 那条断言假设「容器里只有本包的 Controller」。而 `ApiController` 是一个
+     * **全局** token：`InversifyBackend` 在构造时把当时 `@Single(ApiController)`
+     * 的注册表一次性装进容器，别的功能包（`iot-assembly`、`system-message` …）
+     * 一旦被同一个进程加载，它们也算进来。
+     *
+     * | 跑法 | 修前 |
+     * | --- | --- |
+     * | 只跑本包 | 绿（4 个） |
+     * | 与别的包合并跑（`bun test <多个包目录>`）| **红**（十几个） |
+     *
+     * 实测：`bun test packages/biz/iot/iot-device/backend/tests/ …` 绿，
+     * 加上 `grm-db` 与 `system-contract-crud` 两个目录就红。而「合并跑」正是
+     * 全量门禁的跑法 —— 于是这条用例长期在门禁里红着，谁也不看它。
+     *
+     * ## 为什么最后改成「按类逐个取」而不是「getAll 再 filter」
+     *
+     * 收窄只解决了「数量不对」，没解决**实例化别人**这一半。`getAll(ApiController)`
+     * 会把容器里每一个 `@Single(ApiController)` 都构造一遍 —— 包括别的功能包的。
+     * 于是本组会替别人负连带责任，实测合并跑时红在：
+     *
+     * ```
+     * system-contract-crud: 契约目录快照没有被绑定 …
+     *   at new ContractOperationController (contract-operation-controller.ts:89)
+     *   at getAll (…ServiceResolutionManager.js)
+     * ```
+     *
+     * 那条错误与产品/设备的路由表毫无关系。按类取（`get(ProductController)` …）
+     * 只构造本包的四个，别人的依赖不参与；而「有没有多出一个认领本包基址的
+     * Controller」这件事由 `routeAppsOf()` 的端点冲突检测在**装配期**保证
+     * （同一个端点两个属主会直接抛），不需要用例再数一遍全局注册表。
+     */
+    const mine = [
+      root.di.get(ProductController),
+      root.di.get(DeviceController),
+      root.di.get(ProductCategoryController),
+      root.di.get(DeviceCategoryController),
+    ]
+    expect(mine.every((controller) => controller instanceof ApiController)).toBe(true)
+    expect(mine.map((controller) => controller.routeKey).sort()).toEqual([...ROUTE_KEYS].sort())
+    expect(mine.map((controller) => controller.constructor.name)).toEqual([
+      'ProductController',
       'DeviceController',
       'ProductCategoryController',
-      'ProductController',
+      'DeviceCategoryController',
     ])
     // 四个薄壳拿到的就是 `AssetRoutes` 的那四条链（同一个实例，不是重建的一份）。
     const routes = root.di.get(AssetRoutes)

@@ -65,10 +65,11 @@ describe('/iot/scada-asset 的 DI 装配', () => {
   test('Controller 由 @Single(ApiController) 登记，getAll 能拿到且 routeKey 对得上', async () => {
     const { root } = await harness()
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(1)
-    expect(controllers[0]).toBeInstanceOf(ScadaAssetController)
-    expect(controllers[0]!.routeKey).toBe('/iot/scada-asset')
+    // 按类取（理由见 `system-post/tests/post-di.test.ts` 同名用例）：
+    // `getAll(ApiController)` 是全局多绑定，会顺带构造别的包的 Controller。
+    const controller = root.di.get(ScadaAssetController)
+    expect(controller).toBeInstanceOf(ScadaAssetController)
+    expect(controller.routeKey).toBe('/iot/scada-asset')
   })
 
   test('路由表由实现反查：四十三条实现 + 零条 reserved', async () => {

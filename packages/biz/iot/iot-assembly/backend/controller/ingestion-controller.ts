@@ -26,8 +26,8 @@ import {
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { legacyIdentifier, legacySingleParameter, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { BindingPageService } from '../service/binding-page-service.ts'
 import { BindingWriteService, type BindingWriteInput } from '../service/binding-write-service.ts'
@@ -152,8 +152,22 @@ export class IngestionRoutes {
         return this.writes.update(kind, body, visitTenantIdOf(context))
       }, { detail: details.update })
       .delete('/delete', ({ request, context }) => {
-        const id = searchParamsOf(request).get('id')
-        if (id === null || id.trim().length === 0) throw platformError('validation', '缺少 id')
+        // Kotlin 这一行是 `val id: Long by call.queryParameters` —— 走 Ktor 的
+        // **委托**，不是 `queryParameters["id"]` 的宽松读法。两档文案与全仓其余
+        // `get?id=` 端点同源（{@link legacySingleParameter} + {@link legacyIdentifier}）：
+        //
+        // | 请求 | JVM（`:48098` 实测） |
+        // | --- | --- |
+        // | 不带 `id` | 400 `请求参数 id 不能为空` |
+        // | `?id=`（空串）| 400 `请求参数 id 格式错误` |
+        // | `?id=abc` / `?id=1.0` / 越 int64 | 400 `请求参数 id 格式错误` |
+        // | `?id=1&id=2`（重复键）| 400 `请求参数 id 格式错误` |
+        //
+        // 修前这里一句 `缺少 id` 吞掉五档，「空串」与「没这个键」被合成同一句话 ——
+        // 而前端拿这两句分不同提示（拼错 URL vs 没选行）。另外返回值要的是
+        // **十进制串**：`legacyIdentifier` 收 `+16` 回 `16`，与 Kotlin 的
+        // `toLong()` 同口径；直接透传原文会让 `?id=%2B16` 在等值比较里查不到行。
+        const id = legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'), 'id')
         return this.writes.delete(kind, id, visitTenantIdOf(context))
       }, { detail: details.delete }))
   }

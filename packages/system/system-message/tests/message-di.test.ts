@@ -24,8 +24,9 @@ import { openMessageSqlite, seedMessageDatabase, type MessageDatabase } from './
  *
  * 五条断言各自对应一个实测过的坑（见 `studio/AGENTS.md` 的 Controller 写法）：
  *
- * 1. **`getAll(ApiController)` 拿到四个** —— `@Single(ApiController)` 按契约登记，
- *    这是宿主「不维护 import 清单」的前提。
+ * 1. **四个类各自 `@Single(ApiController)`、`routeKey` 逐字一致** —— 这是宿主
+ *    「不维护 import 清单」的前提。用 `get(类)` 逐个取，**不用** `getAll`：
+ *    后者是全局多绑定，会把别的包的 Controller 一起构造（见下面那条用例的说明）。
  * 2. **四个 `routeKey` 逐字一致** —— 适配器按它做最长前缀匹配；别名
  *    (`/system/notify-message`) 必须是**另一个 `routeKey`**，`routeAppsOf` 拒绝同一个
  *    `routeKey` 被两个 Controller 认领。
@@ -95,26 +96,45 @@ function userMessageSpecs(base: string): readonly string[] {
 }
 
 describe('/system/message 的 DI 装配', () => {
-  test('四个 Controller 由 @Single(ApiController) 登记，getAll 能拿到且 routeKey 逐字对得上', async () => {
+  /**
+   * 四个 Controller 的身份与 routeKey。
+   *
+   * ## 为什么不用 `getAll(ApiController)`
+   *
+   * `ApiController` 是**全局**多绑定：`InversifyBackend` 构造时把当时所有
+   * `@Single(ApiController)` 一次性装进容器。于是 `getAll` 拿到的是「整个进程装了
+   * 哪些 Controller」，而不是「本包装了哪四个」；它还会把每一个都**构造**一遍，
+   * 顺带替别人的依赖负连带责任 —— 实测合并跑时红在别包的装配错误上
+   * （`ContractOperationController` 的「契约目录快照没有被绑定」），
+   * 与本包的四个基址毫无关系。
+   *
+   * 所以改成按类取：既断言了「这四个类各自是 `@Single(ApiController)`」（因为
+   * `get()` 能解析到就说明它登记在容器里），也只构造这四个。
+   * 「有没有多出第五个认领本包基址的 Controller」由 `routeAppsOf()` 的端点
+   * 冲突检测在装配期保证，不需要在这里数全局注册表。
+   */
+  test('四个 Controller 由 @Single(ApiController) 登记，routeKey 逐字对得上', async () => {
     const { root } = await harness()
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(4)
-
-    // 顺序不重要（`getAll` 的顺序由模块求值顺序决定），但**集合**必须恰好是这四个。
-    const keys = controllers.map((controller) => controller.routeKey).sort()
-    expect(keys).toEqual([
+    const controllers = [
+      root.di.get(UserMessageController),
+      root.di.get(NotifyMessageAliasController),
+      root.di.get(NoticeController),
+      root.di.get(NotifyTemplateController),
+    ]
+    // 类型也要对：`routeKey` 相同但换成别的类的实现会在适配器层静默错配。
+    expect(controllers.map((controller) => controller.constructor.name)).toEqual([
+      'UserMessageController',
+      'NotifyMessageAliasController',
+      'NoticeController',
+      'NotifyTemplateController',
+    ])
+    expect(controllers.map((controller) => controller.routeKey).sort()).toEqual([
       '/system/notice',
       '/system/notify-message',
       '/system/notify-template',
       '/system/user-message',
     ])
-
-    // 类型也要对：`routeKey` 相同但换成别的类的实现会在适配器层静默错配。
-    expect(root.di.get(UserMessageController)).toBeInstanceOf(UserMessageController)
-    expect(root.di.get(NotifyMessageAliasController)).toBeInstanceOf(NotifyMessageAliasController)
-    expect(root.di.get(NoticeController)).toBeInstanceOf(NoticeController)
-    expect(root.di.get(NotifyTemplateController)).toBeInstanceOf(NotifyTemplateController)
   })
 
   test('两个 Service 都以类自身为 token 登记（不与页面契约的 MessageService 抢同一个）', async () => {
@@ -185,7 +205,15 @@ describe('/system/message 的 DI 装配', () => {
   test('Excel 三条既不注册也不在 reserved 里（契约 excel 为 null → JVM 404）', async () => {
     const { root } = await harness()
 
-    for (const controller of root.di.getAll(ApiController)) {
+    // 只遍历本包这四个（理由见上一条用例）：`getAll` 会把别的包的 Controller
+    // 一起构造，从而替别人的装配错误负连带责任。
+    const ours = [
+      root.di.get(UserMessageController),
+      root.di.get(NotifyMessageAliasController),
+      root.di.get(NoticeController),
+      root.di.get(NotifyTemplateController),
+    ]
+    for (const controller of ours) {
       // 只可能是「注册了」或「完全不存在」两种：`RouteApp` 没有 `reserved` 概念，
       // 所以这三条只能不进路由表。JVM 上它们是 **404**（`matrix.txt` 全 `404|404`）；
       // 塞进 reserved 会变成 `405|-`，匿名探测据此能读出「这个端点其实有」。

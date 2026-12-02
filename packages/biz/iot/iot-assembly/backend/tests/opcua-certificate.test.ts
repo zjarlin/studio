@@ -585,7 +585,7 @@ describe('OpcUaCredentialService：save / load 往返', () => {
 // ------------------------------------------------------------------ 装配
 
 describe('装配：容器能构造出这个 Controller', () => {
-  test('root.di.getAll(ApiController) 能取到它（@inject 元数据齐全）', async () => {
+  test('按类取得到它，routeKey 对得上（@inject 元数据齐全）', async () => {
     const storage = memoryStorage()
     const root = new Context()
     await root.plugin(InversifyBackend)
@@ -594,9 +594,32 @@ describe('装配：容器能构造出这个 Controller', () => {
     // `OpcUaCredentialService` 的 `@inject(GRM_DB)` 只需要一个带 `transaction`
     // 的对象；真实的 `Db` 由宿主装配，这里用最小替身证明注入面完整。
     root.di.bindInstance(GRM_DB, fakeDb() as never)
-    const controllers = root.di.getAll(ApiController)
-    const found = controllers.find((item) => item instanceof OpcUaCertificateController)
-    expect(found).toBeDefined()
-    expect(found?.routeKey).toBe(ROUTE_KEY)
+    /**
+     * `get(ApiController)` 取不到（那是多绑定）—— 但这里**不能**用
+     * `getAll(ApiController)`。
+     *
+     * ## 为什么 `getAll` 在本组里是个陷阱
+     *
+     * `getAll` 会**实例化全部** Controller，而 `ApiController` 是全局 token：
+     * 同一个进程里任何一个包被加载，它的 Controller 也在这批里。于是本组会替
+     * **别人**的依赖负连带责任 —— 实测合并跑时红在这里：
+     *
+     * ```
+     * system-contract-crud: 契约目录快照没有被绑定。宿主必须在装配期先跑
+     *   loadContractCrudCatalog() 并 di.bindInstance(CONTRACT_CATALOG, …)
+     *   at new ContractOperationController (contract-operation-controller.ts:89)
+     *   at getAll (…ServiceResolutionManager.js)
+     * ```
+     *
+     * 那条错误与 OPC UA 证书毫无关系，却让本组红。它守的本来是「本 Controller
+     * 的 `@inject` 元数据齐全」，而那件事用 `get(OpcUaCertificateController)`
+     * 就能问 —— 直接按类取，容器只构造这一个，别人的依赖不参与。
+     *
+     * 顺带也就保持了 `find()` 那种「只找自己」的姿态：原来的 `find` 已经避开了
+     * 「数量必须等于 1」的假设，但没避开「别人的构造会失败」。
+     */
+    const controller = root.di.get(OpcUaCertificateController)
+    expect(controller).toBeInstanceOf(OpcUaCertificateController)
+    expect(controller.routeKey).toBe(ROUTE_KEY)
   })
 })

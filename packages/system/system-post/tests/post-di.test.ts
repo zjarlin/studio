@@ -48,10 +48,14 @@ describe('/system/post 的 DI 装配', () => {
   test('Controller 由 @Single(ApiController) 登记，getAll 能拿到且 routeKey 对得上', async () => {
     const { root } = await harness()
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(1)
-    expect(controllers[0]).toBeInstanceOf(PostController)
-    expect(controllers[0]!.routeKey).toBe('/system/post')
+    // 按类取，**不用 `getAll(ApiController)`** —— 那是全局多绑定，同一个进程里
+    // 别的功能包的 Controller 也在这批里，`getAll` 会把它们一起构造。于是本用例
+    // 替别人负连带责任：实测合并跑时会红在 `ContractOperationController` 的
+    // 「契约目录快照没有被绑定」上，与 `/system/post` 毫无关系。
+    // 详见 `iot-device/backend/tests/route-metadata.test.ts` 的同名说明。
+    const controller = root.di.get(PostController)
+    expect(controller).toBeInstanceOf(PostController)
+    expect(controller.routeKey).toBe('/system/post')
   })
 
   test('两个 Service 都以类自身为 token 登记（不与页面契约 PostService 抢同一个）', async () => {

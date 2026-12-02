@@ -86,10 +86,11 @@ describe('/system/area 的 DI 装配', () => {
   test('Controller 由 @Single(ApiController) 登记，getAll 能拿到且 routeKey 对得上', async () => {
     const { root } = await harness()
 
-    const controllers = root.di.getAll(ApiController)
-    expect(controllers).toHaveLength(1)
-    expect(controllers[0]).toBeInstanceOf(AreaController)
-    expect(controllers[0]!.routeKey).toBe('/system/area')
+    // 按类取（理由见 `post-di.test.ts` 同名用例）：`getAll(ApiController)` 是全局
+    // 多绑定，会把别的包的 Controller 一起构造，从而替别人负连带责任。
+    const controller = root.di.get(AreaController)
+    expect(controller).toBeInstanceOf(AreaController)
+    expect(controller.routeKey).toBe('/system/area')
   })
 
   test('Service 以类自身为 token 登记，同一个 token 只有一个绑定', async () => {

@@ -106,12 +106,45 @@ export class BindingWriteService {
     return { id }
   }
 
-  async update(kind: BindingKind, input: BindingWriteInput, tenantId: number | null): Promise<void> {
+  /**
+   * `PUT /iot/{driver,thing}-binding/update`：回**受影响行数**（`1` 或 `0`）。
+   *
+   * ## 行不在时回 `0`，不是 404
+   *
+   * 真库实测（`:48098`，body 带齐 `ownerNodeId` / `capabilityKey` /
+   * `capabilityVersion` / `configuration` / `status`，三种库状态各一次）：
+   *
+   * | 库里的那一行 | JVM |
+   * | --- | --- |
+   * | 活行 | `200 {"data":1}` |
+   * | 不存在 | `200 {"data":0}` |
+   * | 已逻辑删除 | `200 {"data":0}` |
+   *
+   * 修前这里抛 `404 绑定不存在` —— 那是照着 REST 的直觉写的，而 Kotlin 走的是
+   * `PersistentCrudOperations.update()`：它把「没命中」当**正常结果**回给调用方，
+   * 于是 `affected` 是 0。前端据此判「这一行还在不在」，两者在最常见的一格
+   * （刚被别人删掉、我又点了保存）给出不同的东西。
+   *
+   * ## 租户不符仍然 403
+   *
+   * 那一档是**鉴权层**判的（`403 您无权访问该租户的数据`），发生在 `update` 之前，
+   * 与「行不在」是两回事。实测用 `tenant-id: 3000` 改 2002 的行得到 403。
+   *
+   * ## 为什么不直接用 `updatesIn().where({id}).set(...)` 的返回值
+   *
+   * 因为 `valuesOf(kind, input, row)` 的语义是「没提交的列沿用库里现值」，它**需要**
+   * 那一行；而「已删行当不存在」这条也要靠 `findById` 的 `deleted = 0` 才成立。
+   * 所以仍然是「先查、再写」两步 —— 只是查不到时不再抛，而是回 0。
+   */
+  async update(kind: BindingKind, input: BindingWriteInput, tenantId: number | null): Promise<number> {
     const entity = entityOf(kind)
     const id = requireId(input.id, 'id')
-    await this.db.transaction(async (session) => {
+    return await this.db.transaction(async (session) => {
       const row = await findById(this.db, session, kind, id)
-      if (row === null) throw businessError(404, '绑定不存在')
+      // 行不在（含已删）⇒ 0，与 JVM 同形。早退而不是继续拼语句：`valuesOf()` 在
+      // `row === null` 时仍会走「create 那套默认值」，拼出来的 UPDATE 会命中 0 行
+      // （`deleted = 0` 挡着），回包一样是 0，但白跑一条语句。
+      if (row === null) return 0
       if (!visible(row, tenantId)) throw businessError(403, '绑定不属于当前租户')
       const values = this.valuesOf(kind, input, row)
       await this.assertUnique(session, kind, values, id)
@@ -127,17 +160,40 @@ export class BindingWriteService {
         fields.thingModelId = values.thingModelId
         fields.connectionBindingId = values.connectionBindingId ?? null
       }
-      await this.db.updatesIn(session, entity).where({ id }).set(fields)
+      return await this.db.updatesIn(session, entity)
+        .where({ id, deleted: 0 })
+        .set(fields)
     })
   }
 
-  async delete(kind: BindingKind, id: string, tenantId: number | null): Promise<void> {
+  /**
+   * `DELETE /iot/{driver,thing}-binding/delete`：逻辑删，回**有没有删到一行**。
+   *
+   * JVM 实测（`:48098`）：
+   *
+   * ```
+   * 存在   → 200 {"data":true}
+   * 不存在 → 200 {"data":false}
+   * 已删过 → 200 {"data":false}
+   * ```
+   *
+   * 修前 TS 回 `{"data":null}` —— 三条都是 `null`，于是「删掉了」与「本来就没有」
+   * 在回包上完全同形。`findById()` 补上 `deleted = 0` 之后，已删行会走 `row === null`
+   * 那条早退，于是「已删过」自然回 `false`。
+   *
+   * 不回 404：Kotlin 的这条端点对不存在的 id **不抛**（返回 `false`），与
+   * `driver-binding/update` 的 404 是两种处置 —— 删一个已经不在的东西是幂等操作。
+   */
+  async delete(kind: BindingKind, id: string, tenantId: number | null): Promise<boolean> {
     const entity = entityOf(kind)
-    await this.db.transaction(async (session) => {
+    return await this.db.transaction(async (session) => {
       const row = await findById(this.db, session, kind, id)
-      if (row === null) return
+      if (row === null) return false
       if (!visible(row, tenantId)) throw businessError(403, '绑定不属于当前租户')
-      await this.db.updatesIn(session, entity).where({ id }).set({ deleted: 1, updateTime: currentTimestamp() })
+      const removed = await this.db.updatesIn(session, entity)
+        .where({ id, deleted: 0 })
+        .set({ deleted: 1, updateTime: currentTimestamp() })
+      return removed > 0
     })
   }
 
@@ -230,6 +286,32 @@ function entityOf(kind: BindingKind): string {
  *
  * 键一律是模型属性名：`id` / `thingModelId` / `connectionBindingId` 都是 `bigint`，
  * 读端口按描述符自动 `cast(… as text)`，所以行里拿到的是精确编号文本。
+ *
+ * ## `deleted = 0` 是**必须**的：否则 `update` 会写到一行读不出来的数据上
+ *
+ * 真库实测（`:48098` 对 `:48201`，同一条 `iot_driver_binding` 行）：
+ *
+ * ```
+ * DELETE /iot/driver-binding/delete?id=R     两侧都让 deleted = 1
+ * PUT    /iot/driver-binding/update {id:R, capabilityVersion:'ZZZ9'}
+ *   JVM : 500（UnloadedException：读那行时被 @LogicalDeleted 挡掉，属性没有值）
+ *         库里 capability_version 仍是原值
+ *   TS  : 200 {"data":null}，库里 capability_version 变成了 ZZZ9  ← 修前
+ * ```
+ *
+ * Jimmer 的 `@LogicalDeleted` 给**每一条实体读**（含 `update` 的预查）自动补
+ * 「未删除」谓词。少了这一条，已删行会被当成「行存在」→ 校验通过 → 写进去；
+ * 而所有读路径都看不到它。症状是「改成功了，但列表里没有那一行」。
+ *
+ * 补上之后已删行一律当「不存在」。注意 JVM 上面那格的 500 是**请求体不全**造出来的
+ * （只给了 `capabilityVersion`，业务校验读 `capabilityKey` 时撞上 `UnloadedException`），
+ * 与「已删行」无关 —— 请求体带齐时它回 `200 {"data":0}`。
+ *
+ * 所以修好之后的可观测判据是**库没被改**，而不是「回包是错误」：`update()` 在
+ * `row === null` 时回 0，与 JVM 的 `data: 0` 逐字相同。
+ *
+ * 同一个判据在 `delete()` 上体现为「第二次删什么也不做」：那里也是靠这一行
+ * 返回 `null` 才早退的。
  */
 async function findById(
   db: Pick<Db, 'queriesIn'>,
@@ -245,7 +327,10 @@ async function findById(
       'thingModelId', 'connectionBindingId',
     ]
   const rows = await db.queriesIn<Row>(session, entity, properties).list({
-    filters: [{ kind: 'equals', property: 'id', value: bindId(id) ?? id }],
+    filters: [
+      { kind: 'equals', property: 'id', value: bindId(id) ?? id },
+      { kind: 'equals', property: 'deleted', value: 0 },
+    ],
   })
   return rows[0] ?? null
 }

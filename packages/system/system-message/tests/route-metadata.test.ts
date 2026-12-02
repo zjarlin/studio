@@ -5,9 +5,15 @@ import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import type { RouteSpec } from '@zjarlin/platform-http/backend'
 // 副作用 import 必须在这里：`@Single(ApiController)` 的装饰器只在模块求值时登记 provider，
-// 少了它 `getAll(ApiController)` 回空数组，而症状是「四个基址都没有 Controller」——
+// 少了它容器里解析不到本包的四个 Controller，而症状是「四个基址都没有 Controller」——
 // 看起来像装配坏了，实际只是这份用例没 import。`MESSAGE_CRUD_ROUTES` 顺带在下面用上。
-import { MESSAGE_CRUD_ROUTES } from '../backend/index.ts'
+import {
+  MESSAGE_CRUD_ROUTES,
+  NoticeController,
+  NotifyMessageAliasController,
+  NotifyTemplateController,
+  UserMessageController,
+} from '../backend/index.ts'
 import { openMessageSqlite, seedMessageDatabase, type MessageDatabase } from './support/database.ts'
 
 /**
@@ -76,11 +82,38 @@ const COUNTS: Readonly<Record<string, number>> = {
   '/system/notify-template': 15,
 }
 
-function routesOf(root: Context, routeKey: string): readonly RouteSpec[] {
-  const controller = root.di.getAll(ApiController).find((item) => item.routeKey === routeKey)
-  if (controller === undefined) {
-    throw new Error(`${routeKey} 没有对应的 ApiController（装配坏了，不是文档字段的事）`)
+/**
+ * 一个基址的 `RouteSpec[]`。
+ *
+ * 按 `routeKey` 从**本包的四个 Controller 类**里挑，不用 `getAll(ApiController)`：
+ * 后者是全局多绑定，会把别的包的 Controller 一起构造，于是本用例会替别人的装配
+ * 错误负连带责任（实测合并跑时红在 `ContractOperationController` 的「契约目录
+ * 快照没有被绑定」上）。理由详见 `message-di.test.ts` 的同名说明。
+ */
+/**
+ * `routeKey` → 容器里那个 Controller 实例。
+ *
+ * 写成函数而不是 `Record<routeKey, 类>` 是为了让类型收敛在**具体类**上 ——
+ * `Record<string, typeof ApiController>` 那种表会让 `root.di.get(type)` 的
+ * 泛型退化成抽象基类，`routeApp` 也就丢了具体类型。
+ */
+function controllerOf(root: Context, routeKey: string): ApiController {
+  switch (routeKey) {
+    case '/system/notice':
+      return root.di.get(NoticeController)
+    case '/system/notify-message':
+      return root.di.get(NotifyMessageAliasController)
+    case '/system/notify-template':
+      return root.di.get(NotifyTemplateController)
+    case '/system/user-message':
+      return root.di.get(UserMessageController)
+    default:
+      throw new Error(`${routeKey} 不在本包的四条链里（用例表写错了，不是装配的事）`)
   }
+}
+
+function routesOf(root: Context, routeKey: string): readonly RouteSpec[] {
+  const controller = controllerOf(root, routeKey)
   const app = controller.routeApp
   if (app === undefined) {
     throw new Error(`${routeKey} 的 routeApp 没构造出来（依赖没解析上）`)
@@ -94,7 +127,7 @@ describe('/system/message 的文档元数据', () => {
     // 条数在这里再数一遍：补 `detail` 时顺手多注册/少注册一条，端点表那份额外的
     // 用例也会红，但两份都红时**这一条**的报错更先指出「是补文档这一轮动的」。
     expect(Object.keys(COUNTS).sort()).toEqual(
-      root.di.getAll(ApiController).map((controller) => controller.routeKey).sort(),
+      Object.keys(COUNTS).map((routeKey) => controllerOf(root, routeKey).routeKey).sort(),
     )
 
     for (const [routeKey, expected] of Object.entries(COUNTS)) {
