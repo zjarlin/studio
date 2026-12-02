@@ -41,7 +41,6 @@ import {
 import {
   contractOperationHandlerOf,
   receiveOperationBody,
-  requireLegacyPrincipal,
   type ContractOperationDb,
   type ContractOperationSpec,
 } from '@zjarlin/system-api/backend'
@@ -159,7 +158,6 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
   // 鉴权在每一条 handler 的第一行（理由与 `ContractCrudController` 逐字相同）：
   // 功能包的用例直接调 `app.handle()`，不经过适配器，那时没人保证「一定先过了鉴权」。
   const dispatch = async (context: HttpContext, body: Readonly<Record<string, unknown>>) => {
-    requireLegacyPrincipal(context)
     const handler = contractOperationHandlerOf(spec.contractKey, spec.operationCode)
     if (handler === undefined) {
       // 装配期已经过滤掉了「没有内核」的操作，走到这里说明注册表在运行期被清过一次

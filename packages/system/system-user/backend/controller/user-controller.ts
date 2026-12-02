@@ -88,7 +88,6 @@ import {
   legacyOptionalLong,
   legacySingleParameter,
   queryDateTimeRange,
-  requireLegacyPrincipal,
   withExcelValidation,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
@@ -186,9 +185,9 @@ export class UserController extends ApiController {
     let configured = app
     for (const alias of USER_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ context }) => {
-        // 适配器已经按路由表匹配过、并按 `anonymous` 收过主体；这里保留一次兜底
-        // 判断 —— 功能包的用例直接调 `handle`（不经过适配器）。
-        requireLegacyPrincipal(context)
+        // 鉴权不在这里：`defineRouteApp` 织的切面已经在进处理器之前拦过匿名请求
+        // （以前这里有一句手写兜底，现在是结构性的）。租户仍从处理器上下文取 ——
+        // 它是「这次请求看哪个租户」，不是登录态。
         return this.read.findSimpleList(visitTenantIdOf(context))
       }, { detail: crudDetailOf(USER_META, 'SIMPLE_LIST') })
     }
@@ -199,7 +198,6 @@ export class UserController extends ApiController {
     return defineRouteApp<HttpContext>(USER_ROUTE_KEY, (app) =>
       this.installSimpleListAliases(app)
         .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           const query = searchParamsOf(request)
           // ⚠️ 六个条件的解析顺序就是 `toUserPageQuery()` 的逐行顺序：
           // `createTime → username → mobile → status → deptId → roleId`，而
@@ -214,7 +212,6 @@ export class UserController extends ApiController {
           return this.read.findPage(pageNo, pageSize, pageQuery, visitTenantIdOf(context))
         }, { detail: crudDetailOf(USER_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return this.read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             visitTenantIdOf(context),
@@ -225,19 +222,15 @@ export class UserController extends ApiController {
         // （空体 / `null` / 坏 Content-Type 都能进），**不是**写侧那条严格的
         // `receiveJsonBody`。
         .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return this.read.findListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
         }, { detail: crudDetailOf(USER_META, 'LIST_BY_CONDITION') })
         .post('/create', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(USER_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(USER_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(USER_META, 'UPDATE') })
         // 两条 `PUT` 的请求体是 `UserPasswordCommand` / `UserStatusCommand`，同样走
@@ -245,28 +238,24 @@ export class UserController extends ApiController {
         // （`installUserEndpoints` 里 `put("/update-password")`），写成 POST 会让
         // 匿名矩阵那两行从 `405|- 405|- 200|401` 变成 `405|- 200|401 405|-`。
         .put('/update-password', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.updatePassword(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
         }, { detail: { summary: '重置用户密码', tags: [USER_META.tag] } })
         .put('/update-status', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.updateStatus(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
         }, { detail: { summary: '修改用户状态', tags: [USER_META.tag] } })
         .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return this.write.delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
         }, { detail: crudDetailOf(USER_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 的每个取值各转一个
           // `Long`，逗号不是分隔符），只有 `?ids=1&ids=2` 合法。`legacyIdentifiers`
           // 逐字复刻这条，**不要**在这里补一层逗号切分 —— 前端的
@@ -285,7 +274,6 @@ export class UserController extends ApiController {
         .get(
           '/export-excel',
           async ({ request, context }) => {
-            requireLegacyPrincipal(context)
             const file = await requireExcel(this.excel).export(
               excelExportConditionsOf(searchParamsOf(request)),
               visitTenantIdOf(context),
@@ -297,7 +285,6 @@ export class UserController extends ApiController {
         .get(
           '/get-import-template',
           async ({ context }) => {
-            requireLegacyPrincipal(context)
             return excelFileResponse(
               await requireExcel(this.excel).importTemplate(visitTenantIdOf(context)),
             )
@@ -307,7 +294,6 @@ export class UserController extends ApiController {
         .post(
           '/import',
           async ({ rawBytes, request, context }) => {
-            requireLegacyPrincipal(context)
             // 6 步上传判据（两条布尔通道 + 10MB + 缺 `file` part）在平台层；
             // 用户与角色/岗位逐字相同。
             const upload = excelUploadOf(rawBytes, request)

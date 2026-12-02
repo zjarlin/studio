@@ -39,12 +39,15 @@
  * 而 `?pageSize=2147483648&sort=abc` 在它上面报的是 `请求参数 pageSize 格式错误`
  * （实测）—— 顺序错了文案就换了。
  *
- * ## 鉴权在每一条 handler 的第一行
+ * ## 鉴权不在这里写
  *
- * `requireLegacyPrincipal(context)` 必须逐条调，不能指望适配器：功能包的用例直接调
- * `app.handle()`（不经过 `LegacyHttpApplication`），那时没有上游保证「一定先过了鉴权」。
- * 顺序也有讲究 —— 无令牌打 `POST /create` 带坏 JSON 在 JVM 上是 **401**，
- * 所以鉴权必须**先于**读请求体（否则文案泄露「这个端点存在」）。
+ * `defineRouteApp` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
+ * `route-auth.ts`），它在**进处理器之前**执行。所以「无令牌打 `POST /create`
+ * 带坏 JSON 回 401 而不是 400」这件事是结构性的：以前靠每条 handler 第一行手写
+ * 一句鉴权维持顺序（本文件原有 12 处），漏一条就静默少一次鉴权。
+ *
+ * 服务层需要身份时用 `requireCurrentPrincipal()` **现取**（流程上下文，见
+ * `@zjarlin/aspectt/http`），不必把 `HttpContext` 当形参传下去。
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
@@ -67,7 +70,6 @@ import {
   legacyOptionalInt,
   legacySingleParameter,
   receiveCrudWriteBody,
-  requireLegacyPrincipal,
   withExcelValidation,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
@@ -155,7 +157,6 @@ export class ContractCrudController extends ApiController {
     switch (operation) {
       case 'PAGE':
         return app.get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           const query = searchParamsOf(request)
           // ⚠️ 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
           // `pageNo` → `pageSize` → `crudQueryConditions`。内联进下面那次调用会让
@@ -167,7 +168,6 @@ export class ContractCrudController extends ApiController {
         }, { detail })
       case 'GET':
         return app.get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return this.read.findOne(
             spec,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -179,12 +179,10 @@ export class ContractCrudController extends ApiController {
         // 所以路径取 `suffix` 而不是常量：漏了这一点会让六个别名全落到第一条上，
         // 而 `app.routes` 反查会看到五条重复的 `/simple-list`（装配期直接抛冲突）。
         return app.get(suffix, ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return this.read.simpleList(spec, conditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
         }, { detail })
       case 'LIST_BY_CONDITION':
         return app.post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           // 读侧的 `list-by-condition` 走 `receiveTextBody`（Ktor 的
           // `receiveText()` + `readValue`）：空体与字面量 `null` 是「不带条件」，
           // **不是**错误 —— 与写侧那条严格的 `receiveCrudWriteBody` 相反。
@@ -192,22 +190,18 @@ export class ContractCrudController extends ApiController {
         }, { detail })
       case 'CREATE':
         return app.post('/create', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return this.write.create(context, spec, receiveCrudWriteBody(rawBody))
         }, { detail })
       case 'UPSERT':
         return app.post('/upsert', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return this.write.upsert(context, spec, receiveCrudWriteBody(rawBody))
         }, { detail })
       case 'UPDATE':
         return app.put('/update', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return this.write.update(context, spec, receiveCrudWriteBody(rawBody))
         }, { detail })
       case 'DELETE':
         return app.delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return this.write.remove(
             context,
             spec,
@@ -224,7 +218,6 @@ export class ContractCrudController extends ApiController {
         // 症状是 `content-type: application/json`、正文是 28 KB 的
         // `{"code":0,"data":{...}}` —— 用户下载到的是一份 JSON 而不是 .xls。
         return app.get('/export-excel', async ({ request, context }) => {
-          requireLegacyPrincipal(context)
           const file = await withExcelValidation(() => this.excel.export(
             context,
             spec,
@@ -234,7 +227,6 @@ export class ContractCrudController extends ApiController {
         }, { detail: { ...detail, rawResponse: true } })
       case 'TEMPLATE':
         return app.get('/get-import-template', async ({ context }) => {
-          requireLegacyPrincipal(context)
           return excelFileResponse(await withExcelValidation(() => this.excel.template(context, spec)))
         }, { detail: { ...detail, rawResponse: true } })
       case 'IMPORT':
@@ -244,14 +236,12 @@ export class ContractCrudController extends ApiController {
         // 用 `rawBytes` 而不是 `rawBody`：Excel 是**二进制**，`rawBody` 那条走的是
         // 文本解码（非法字节会被替换成 U+FFFD），症状是「解析失败」而不是「导入成功」。
         return app.post('/import', async ({ request, context, rawBytes }) => {
-          requireLegacyPrincipal(context)
           const upload = excelUploadOf(rawBytes, request)
           return await withExcelValidation(() =>
             this.excel.import(context, spec, upload.bytes, upload.updateSupport))
         }, { detail: { ...detail, rawBody: true } })
       case 'DELETE_LIST':
         return app.delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 每个取值各转一个
           // `Long`，逗号不是分隔符），只有 `?ids=1&ids=2` 合法。前端的
           // `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄

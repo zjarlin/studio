@@ -66,7 +66,6 @@ import {
   legacyOptionalInt,
   legacySingleParameter,
   receiveCrudWriteBody,
-  requireLegacyPrincipal,
   withExcelValidation,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
@@ -138,7 +137,6 @@ export function operateLogRouteApp(
         simpleListEndpoints(
           app
             .get('/page-list', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               return pages.findOperateLogPage(
                 pageNumberOf(query),
@@ -148,7 +146,6 @@ export function operateLogRouteApp(
               )
             }, { detail: { summary: '分页查询操作日志（含操作人信息）', tags: [OPERATE_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               // 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
               // `pageNo` → `pageSize` → 条件。**不要**内联进下面那次调用。
@@ -157,7 +154,6 @@ export function operateLogRouteApp(
               return read.findPage('operateLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
             }, { detail: crudDetailOf(OPERATE_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               return read.findOne(
                 'operateLog',
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -165,7 +161,6 @@ export function operateLogRouteApp(
               )
             }, { detail: crudDetailOf(OPERATE_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
-              requireLegacyPrincipal(context)
               return read.findListByCondition('operateLog', receiveTextBody(rawBody), visitTenantIdOf(context))
             }, { detail: crudDetailOf(OPERATE_LOG_META, 'LIST_BY_CONDITION') }),
           read,
@@ -197,7 +192,6 @@ export function loginLogRouteApp(
         simpleListEndpoints(
           app
             .get('/page-list', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               return pages.findLoginLogPage(
                 pageNumberOf(query),
@@ -207,14 +201,12 @@ export function loginLogRouteApp(
               )
             }, { detail: { summary: '分页查询登录日志（含用户信息）', tags: [LOGIN_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('loginLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
             }, { detail: crudDetailOf(LOGIN_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               return read.findOne(
                 'loginLog',
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -222,7 +214,6 @@ export function loginLogRouteApp(
               )
             }, { detail: crudDetailOf(LOGIN_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
-              requireLegacyPrincipal(context)
               return read.findListByCondition('loginLog', receiveTextBody(rawBody), visitTenantIdOf(context))
             }, { detail: crudDetailOf(LOGIN_LOG_META, 'LIST_BY_CONDITION') }),
           read,
@@ -253,14 +244,12 @@ export function apiAccessLogRouteApp(
         simpleListEndpoints(
           app
             .get('/page', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('apiAccessLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
             }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               return read.findOne(
                 'apiAccessLog',
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -268,7 +257,6 @@ export function apiAccessLogRouteApp(
               )
             }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
-              requireLegacyPrincipal(context)
               return read.findListByCondition('apiAccessLog', receiveTextBody(rawBody), visitTenantIdOf(context))
             }, { detail: crudDetailOf(API_ACCESS_LOG_META, 'LIST_BY_CONDITION') }),
           read,
@@ -300,7 +288,6 @@ export function apiErrorLogRouteApp(
         simpleListEndpoints(
           app
             .put('/update-status', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               // 两个参数都是**必填**（Kotlin 侧 `val id: Long by …`、`val processStatus: Int by …`）。
               // 实测缺一个就是 400 `请求参数 X 不能为空`，不是「用默认值」。
@@ -311,14 +298,12 @@ export function apiErrorLogRouteApp(
               )
             }, { detail: { summary: '标记 API 错误日志已处理', tags: [API_ERROR_LOG_META.tag] } })
             .get('/page', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               const query = searchParamsOf(request)
               const pageNo = pageNumberOf(query)
               const pageSize = pageSizeOf(query)
               return read.findPage('apiErrorLog', pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
             }, { detail: crudDetailOf(API_ERROR_LOG_META, 'PAGE') })
             .get('/get', ({ request, context }) => {
-              requireLegacyPrincipal(context)
               return read.findOne(
                 'apiErrorLog',
                 legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -326,7 +311,6 @@ export function apiErrorLogRouteApp(
               )
             }, { detail: crudDetailOf(API_ERROR_LOG_META, 'GET') })
             .post('/list-by-condition', ({ context, rawBody }) => {
-              requireLegacyPrincipal(context)
               return read.findListByCondition('apiErrorLog', receiveTextBody(rawBody), visitTenantIdOf(context))
             }, { detail: crudDetailOf(API_ERROR_LOG_META, 'LIST_BY_CONDITION') }),
           read,
@@ -358,9 +342,9 @@ export function apiErrorLogRouteApp(
  * 都不是编译错误，也不报运行错 —— 只有端到端用例能抓到，所以它们写在这里而不是
  * 各工厂的链式调用里（四个工厂共用一处，漏一个的概率从 4 次降到 1 次）。
  *
- * 鉴权在**第一句**：`requireLegacyPrincipal` 抛 401 时请求体还没解析，与 JVM
- * 「`AuthenticationChecked` 先于 `receiveMultipart()`」一致（匿名带坏 multipart
- * 打 `import` 在 JVM 上是 401，不是 400）。
+ * 鉴权先于读体：路由切面跑在处理器之前，所以 401 一定发生在 multipart 解析之前，
+ * 与 JVM「`AuthenticationChecked` 先于 `receiveMultipart()`」一致（匿名带坏
+ * multipart 打 `import` 在 JVM 上是 401，不是 400）。
  */
 function excelEndpoints(
   model: LoggerModelCode,
@@ -372,7 +356,6 @@ function excelEndpoints(
     .get(
       '/export-excel',
       async ({ request, context }) => {
-        requireLegacyPrincipal(context)
         const file = await requireExcel(excel).export(
           model,
           // 导出的条件是**全量透传**（不是六别名那五个/七个白名单）：
@@ -387,8 +370,7 @@ function excelEndpoints(
     )
     .get(
       '/get-import-template',
-      async ({ context }) => {
-        requireLegacyPrincipal(context)
+      async () => {
         return excelFileResponse(await requireExcel(excel).importTemplate(model))
       },
       { detail: { ...excelDetailOf(meta, 'TEMPLATE'), rawResponse: true } },
@@ -396,7 +378,6 @@ function excelEndpoints(
     .post(
       '/import',
       async ({ rawBytes, request, context }) => {
-        requireLegacyPrincipal(context)
         const upload = excelUploadOf(rawBytes, request)
         // `ExcelValidationError` → 400（其余异常照旧 500）：见 `withExcelValidation`
         // 的文件头。不翻的话「表头不匹配 / 缺必填 / 强转失败 / 解析失败」会一路冒成
@@ -433,7 +414,6 @@ function simpleListEndpoints(
   let configured = app
   for (const alias of SIMPLE_LIST_ALIASES) {
     configured = configured.get(alias, ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return read.findSimpleList(model, conditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
     }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
@@ -454,19 +434,15 @@ function writeEndpoints(
 ): AnyElysia {
   return app
     .post('/create', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.create(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.upsert(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.update(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return write.delete(
         model,
         legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
@@ -474,7 +450,6 @@ function writeEndpoints(
       )
     }, { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       // `?ids=1,2` 在 JVM 上是 **400**（每个取值各转一个 `Long`，逗号不是分隔符），
       // 只有 `?ids=1&ids=2` 合法（`p7.py` 实测）。
       return write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids'), context)

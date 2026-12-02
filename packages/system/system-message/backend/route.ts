@@ -96,14 +96,15 @@ import {
   legacySingleParameter,
   queryDateTimeRange,
   receiveCrudWriteBody,
-  requireLegacyPrincipal,
   type LegacyCrudMetadata,
   type ParameterConditions,
 } from '@zjarlin/system-api/backend'
 import {
+  currentHttpContext,
   defineRouteApp,
   receiveJsonBody,
   receiveTextBody,
+  requireCurrentPrincipal,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -234,11 +235,9 @@ function userMessageReadEndpoints(
   // `crudDetailOf` 的词表，不在这里手写第二句「分页查询用户消息」。
   return app
     .get('/page', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return read.page(userMessagePageQueryOf(new URL(request.url).searchParams, context))
     }, { detail: crudDetailOf(meta, 'PAGE') })
     .get('/get', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       const query = new URL(request.url).searchParams
       const id = legacyIdentifier(legacySingleParameter(query, 'id'))
       // `type` 在 `id` **之后**解析：`?id=abc&type=a&type=b` 在 182 上报的是
@@ -248,16 +247,17 @@ function userMessageReadEndpoints(
       )
       return read.findMessage(id, currentUserId(context), visitTenantOf(context), types)
     }, { detail: crudDetailOf(meta, 'GET') })
-    .get('/tabs', ({ context }) => {
-      const principal = requireLegacyPrincipal(context)
+    .get('/tabs', () => {
+      // 主体**现取**：路由切面已经在进处理器之前验过「有没有登录」，
+      // 这里只为拿 `userId` / `roles`，不需要再把 `context` 传一圈。
+      const principal = requireCurrentPrincipal()
       return read.findTabs(
         String(principal.userId),
-        visitTenantOf(context),
+        visitTenantOf(currentHttpContext()),
         principal.roles.includes(SUPER_ADMIN_ROLE_CODE),
       )
     }, { detail: { summary: '查询消息页签', tags: [meta.tag] } })
     .get('/unread-count', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       const types = resolveMessageTypes(
         legacySingleParameter(new URL(request.url).searchParams, 'type') ?? ALL_MESSAGE_TYPE,
       )
@@ -265,11 +265,9 @@ function userMessageReadEndpoints(
     }, { detail: { summary: '统计未读条数', tags: [meta.tag] } })
     // `get-unread-count` 与 `unread-count` 的唯一差别：`types` 恒 `null`（不看 `?type=`）。
     .get('/get-unread-count', ({ context }) => {
-      requireLegacyPrincipal(context)
       return read.countUnread(currentUserId(context), visitTenantOf(context), null)
     }, { detail: { summary: '统计未读条数（不限类型）', tags: [meta.tag] } })
     .get('/get-unread-list', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       const size = legacyOptionalInt(
         legacySingleParameter(new URL(request.url).searchParams, 'size'),
         'size',
@@ -287,7 +285,6 @@ function messageCommandEndpoints(
 ): AnyElysia {
   return app
     .post('/read', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       const query = new URL(request.url).searchParams
       const id = legacyIdentifier(legacySingleParameter(query, 'id'))
       const types = resolveMessageTypes(
@@ -297,7 +294,6 @@ function messageCommandEndpoints(
       return write.markRead(id, userId, visitTenantOf(context), types, userId)
     }, { detail: { summary: '标记单条已读', tags: [meta.tag] } })
     .post('/read-all', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       const types = resolveMessageTypes(
         legacySingleParameter(new URL(request.url).searchParams, 'type') ?? ALL_MESSAGE_TYPE,
       )
@@ -305,7 +301,6 @@ function messageCommandEndpoints(
       return write.markAllRead(userId, visitTenantOf(context), types, userId)
     }, { detail: { summary: '全部标记已读', tags: [meta.tag] } })
     .put('/update-read', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       // `?ids=1,2` 是 **400**（每个取值各转一个 `Long`，逗号不是分隔符），
       // 只有 `?ids=1&ids=2` 合法 —— 与岗位、日志同一处置，不要在这里补切分。
       const ids = legacyIdentifiers(new URL(request.url).searchParams, 'ids')
@@ -313,7 +308,6 @@ function messageCommandEndpoints(
       return write.markIdsRead(ids, userId, visitTenantOf(context), userId)
     }, { detail: { summary: '按编号批量标记已读', tags: [meta.tag] } })
     .put('/update-all-read', async ({ context }) => {
-      requireLegacyPrincipal(context)
       const userId = currentUserId(context)
       // Kotlin 调用 `markAllRead(...)` 之后**恒回 `true`**（丢弃受影响行数）：
       // 与 `POST /read-all` 回行数的差别是实测的，不是笔误。
@@ -375,7 +369,6 @@ export function noticeRouteApp(
   return defineRouteApp<HttpContext>(NOTICE_ROUTE_KEY, (app) =>
     crudEndpoints(
       app.post('/publish', ({ request, context }) => {
-        requireLegacyPrincipal(context)
         return write.publish(
           context,
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
@@ -410,7 +403,6 @@ export function notifyTemplateRouteApp(
   return defineRouteApp<HttpContext>(NOTIFY_TEMPLATE_ROUTE_KEY, (app) =>
     crudEndpoints(
       app.post('/send-notify', ({ context, rawBody, request }) => {
-        requireLegacyPrincipal(context)
         // 这里**是**严格通道：`call.receive<T>()` 走 `ContentNegotiation`，
         // `text/plain` + 合法 JSON 在 JVM 上回 400（`p9.py` 实测）。
         return write.sendNotify(
@@ -491,7 +483,6 @@ function crudEndpoints(
     const get = handlers.get
     configured = configured
       .get('/page', ({ request, context }) => {
-        requireLegacyPrincipal(context)
         const query = new URL(request.url).searchParams
         // ⚠️ 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
         // `pageNo` → `pageSize` → `crudQueryConditions`。内联之后条件会先解析，
@@ -501,7 +492,6 @@ function crudEndpoints(
         return page(pageNo, pageSize, query, context)
       }, { detail: crudDetailOf(meta, 'PAGE') })
       .get('/get', ({ request, context }) => {
-        requireLegacyPrincipal(context)
         return get(
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
           context,
@@ -513,32 +503,26 @@ function crudEndpoints(
     // = `receiveText()` + `readValue`，空体 / `null` 等于「不带条件」（全量），
     // 所以判据是宽容的 `receiveTextBody`，**不是**写侧那条严格通道。
     .post('/list-by-condition', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return handlers.listByCondition(receiveTextBody(rawBody), context)
     }, { detail: crudDetailOf(meta, 'LIST_BY_CONDITION') })
     // 五条写先鉴权、再读体：无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400，
     // 否则错误文案会泄露「这个端点存在」。
     .post('/create', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return handlers.create(context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return handlers.upsert(context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return handlers.update(context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPDATE') })
     .delete('/delete', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return handlers.remove(
         legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
         context,
       )
     }, { detail: crudDetailOf(meta, 'DELETE') })
     .delete('/delete-list', ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return handlers.removeList(
         legacyIdentifiers(new URL(request.url).searchParams, 'ids'),
         context,
@@ -561,7 +545,6 @@ function installSimpleListAliases(
   let configured = app
   for (const alias of SIMPLE_LIST_ALIASES) {
     configured = configured.get(alias, ({ request, context }) => {
-      requireLegacyPrincipal(context)
       return simpleList(new URL(request.url).searchParams, context)
     }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
@@ -604,7 +587,7 @@ function conditionsOf(query: URLSearchParams): ParameterConditions {
   return conditions
 }
 
-/** 登录用户编号（`context.userId`）。调用点都先过了 `requireLegacyPrincipal`。 */
+/** 登录用户编号（`context.userId`）。路由切面已经先验过「有没有登录」。 */
 function currentUserId(context: HttpContext): string {
   const userId = userIdOf(context)
   if (userId === null) {
@@ -616,7 +599,14 @@ function currentUserId(context: HttpContext): string {
 }
 
 /** 本次访问的租户（`visit-tenant-id`），十进制字符串（19 位编号不过 `Number`）。 */
-function visitTenantOf(context: HttpContext): string | null {
+/**
+ * 本次访问的租户（十进制字符串）。
+ *
+ * 入参是**可选**的：处理器不再必须收 `context` 形参，匿名的调用点（定时任务、
+ * 用例直接调 service）返回 `null` —— 与「没有访问租户」同义。
+ */
+function visitTenantOf(context: HttpContext | undefined): string | null {
+  if (context === undefined) return null
   const tenantId = visitTenantIdOf(context)
   return tenantId === null ? null : String(tenantId)
 }

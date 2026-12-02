@@ -22,7 +22,6 @@ import {
   ApiController,
   defineRouteApp,
   receiveJsonBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -115,12 +114,10 @@ export class IngestionRoutes {
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
 
     this.ingestionRouteApp = defineRouteApp<HttpContext>(INGESTION_ROUTE_KEY, (app: AnyElysia) => app
-      .get('/connection-schema', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/connection-schema', () => {
         return genericSchemas().connectionSchema
       }, { detail: INGESTION_DETAILS.CONNECTION_SCHEMA })
-      .get('/binding-schema', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/binding-schema', () => {
         return genericSchemas().bindingSchema
       }, { detail: INGESTION_DETAILS.BINDING_SCHEMA }))
   }
@@ -136,7 +133,6 @@ export class IngestionRoutes {
     const details = BINDING_DETAILS[kind]
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/page', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         const page = {
           pageNo: optionalIntOf(query.get('pageNo')),
@@ -148,17 +144,14 @@ export class IngestionRoutes {
           : this.bindings.thingPage(page, visitTenantIdOf(context))
       }, { detail: details.page })
       .post('/create', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         const body = bodyOf(rawBody, request.headers.get('content-type'))
         return this.writes.create(kind, body, visitTenantIdOf(context))
       }, { detail: details.create })
       .put('/update', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         const body = bodyOf(rawBody, request.headers.get('content-type'))
         return this.writes.update(kind, body, visitTenantIdOf(context))
       }, { detail: details.update })
       .delete('/delete', ({ request, context }) => {
-        requirePrincipalOf(context)
         const id = searchParamsOf(request).get('id')
         if (id === null || id.trim().length === 0) throw platformError('validation', '缺少 id')
         return this.writes.delete(kind, id, visitTenantIdOf(context))

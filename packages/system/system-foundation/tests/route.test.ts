@@ -182,6 +182,9 @@ function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB
 }
 
 /** 不带请求体的 `GET`；`query` 用原始串拼接，便于构造重复键与空值。 */
+/** 用例里的登录主体（路由层只判「有没有」，不判角色）。 */
+const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+
 async function get(
   app: RouteApp,
   path: string,
@@ -191,10 +194,11 @@ async function get(
     request: new Request(`http://route.test/admin-api${path}${query}`),
     path,
     query: new URLSearchParams(query),
-    // 三个模块的全部端点都是**匿名**的（JVM 上 `enabledOperations` 不含
-    // `requireLogin` 的写侧），所以这里给一个空上下文就够；鉴权由适配器在
-    // 分发之前做完，不在路由里。
-    context: {},
+    // 这里必须给**有主体**的上下文：`defineRouteApp` 自动装上了「非匿名路由需要主体」
+    // 的鉴权切面。以前这里是 `{}` 而全部端点 200，说明这一族路由对匿名请求是放行的。
+    //
+    // 本包要证明的是「参数形状与委托关系」，与「谁被允许调用」无关，所以给一个登录主体。
+    context: AUTHORIZED,
   })
 }
 
@@ -229,7 +233,7 @@ async function rawCall(
     }),
     path,
     query: new URLSearchParams(query),
-    context: {},
+    context: AUTHORIZED,
   })
 }
 

@@ -37,7 +37,6 @@ import {
   ApiController,
   defineRouteApp,
   receiveJsonBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -201,14 +200,12 @@ export class AssemblyRoutes {
   private define(kind: 'device' | 'product', routeKey: string): RouteApp<HttpContext> {
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/assembly', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.views.view(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'VIEW') })
       // Kotlin 顺序：`call.receive<AssemblyConfiguration>()` **先于**
       // `call.assemblyOwner(kind)`（字节码里的调用点顺序）。所以这里先反序列化
       // 请求体、再取 `id` —— 反过来会让「客户端发了个坏请求体」报成「你的 id 不对」。
       .put('/assembly', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         // Ktor 的 `assemblyOwner(kind)` 在路由体第一句（它在 `call.receive<T>()`
         // **之前**求值 —— 两个 `queryParameters["id"]` 委托只做「缺失/重复」判定，
         // 数值转换在 `AssemblyDatabase.owner()` 里）。所以这里先把原文取出来，
@@ -220,13 +217,11 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'SAVE') })
       // Kotlin `AssemblyWriter.stop()`：停用采集 + revision+1，回读完整视图。
       .post('/assembly/stop', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.write.stop(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'STOP') })
       // Kotlin `IotAssemblyController` 的 `/apply-product`：复制产品模板的设备装配。
       // 这里返回完整 AssemblyView，与 Kotlin 一致。
       .post('/assembly/apply-product', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         // `DeviceOperationInput` 之外的一条：`ApplyProductInput(productId, expectedRevision)`
@@ -241,7 +236,6 @@ export class AssemblyRoutes {
         )
       }, { detail: assemblyDetailOf(kind, 'APPLY_PRODUCT') })
       .get('/assembly/models', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.catalog.models(
           query.get('keyword'),
@@ -252,7 +246,6 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'MODELS') })
       // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
       .post('/assembly/models', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.catalog.publishModel(
           // `ModelPublishInput(key, document)` 两个都是非空 `String`：缺 `document`
@@ -263,29 +256,24 @@ export class AssemblyRoutes {
         )
       }, { detail: assemblyDetailOf(kind, 'PUBLISH_MODEL') })
       .delete('/assembly/models/:modelId', ({ request, context }) => {
-        requirePrincipalOf(context)
         // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
         return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'REMOVE_MODEL') })
-      .get('/assembly/capabilities', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/assembly/capabilities', () => {
         return { drivers: visibleDrivers() }
       }, { detail: assemblyDetailOf(kind, 'CAPABILITIES') })
       // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
       .get('/assembly/connections', ({ context }) => {
-        requirePrincipalOf(context)
         return this.views.availableConnections(visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'CONNECTIONS') })
       // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
       // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
       // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
       .get('/assembly/effective-model', async ({ request, context }) => {
-        requirePrincipalOf(context)
         return { document: await this.effective.document(kind, assemblyOwnerText(request), visitTenantIdOf(context)) }
       }, { detail: assemblyDetailOf(kind, 'EFFECTIVE_MODEL') })
       // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
       .get('/assembly/description', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.descriptions.describe(
           kind,
           assemblyOwnerText(request),
@@ -304,7 +292,6 @@ export class AssemblyRoutes {
       // 两条都要 `id` + `key`：Kotlin 的 `assemblyOwner(kind)` 读 `id` 查询参数，
       // `key` 走路径参数，缺任一个都是 400。
       .get('/assembly/thing/properties/:key', async ({ request, context }) => {
-        requirePrincipalOf(context)
         // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
         //（第 4 段是 `thing`、第 5 段是 `properties`）。
         const key = requiredSegment(request, 6, 'key')
@@ -326,7 +313,6 @@ export class AssemblyRoutes {
         return jsonResponse(sample.value)
       }, { detail: { ...assemblyDetailOf(kind, 'READ_PROPERTY'), rawResponse: true } })
       .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
         // 顺序：`id` 原文 → 请求体 → `id` 数值（在 service 里）。实测 `:48099` 上
         // 无 `id` + 空体回 `请求参数 id 不能为空`，所以这两句不能反过来。
@@ -360,7 +346,6 @@ export class AssemblyRoutes {
       // 输出选取照抄 Kotlin：只有一个输出就返回那个，多个返回数组，没有则 `null`
       //（Kotlin 的 `NullBody` 落到这里就是 JSON `null`）。
       .post('/assembly/thing/actions/:key', async ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
         // 顺序同上：`id` 原文 → 请求体 → `id` 数值。
         const owner = assemblyOwnerText(request)
@@ -397,7 +382,6 @@ export class AssemblyRoutes {
       // `ReadableStream.cancel()` 清定时器。漏了 cancel 会让每个断开的客户端在服务端
       // 留一个永远跑着的定时器。
       .get('/assembly/thing/events/:key', async ({ request, context }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
         const id = assemblyOwnerText(request)
         const tenantId = visitTenantIdOf(context)
@@ -412,7 +396,6 @@ export class AssemblyRoutes {
       }, { detail: { ...assemblyDetailOf(kind, 'EVENT_STREAM'), rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
       .post('/assembly/read', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.telemetry.preview(
           kind,
           assemblyOwnerText(request),
@@ -426,7 +409,6 @@ export class AssemblyRoutes {
       // `请求参数 id 不能为空`；`?id=1` + 合法体 → `产品或设备不存在`。所以是
       // 「`id` 原文（只判缺失/重复）→ 请求体 → `id` 数值（在 service 里）」三段。
       .post('/assembly/write', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.operations.execute(
@@ -438,7 +420,6 @@ export class AssemblyRoutes {
         )
       }, { detail: assemblyDetailOf(kind, 'WRITE') })
       .post('/assembly/invoke', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.operations.execute(
@@ -451,15 +432,12 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'INVOKE') })
       // 运行时只读：Kotlin `TelemetryQueries` + `OperationStore.history()`。
       .get('/assembly/latest', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.telemetry.latest(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'LATEST') })
       .get('/assembly/status', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.telemetry.status(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'STATUS') })
       .get('/assembly/history', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.telemetry.history(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
@@ -469,7 +447,6 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY') })
       .get('/assembly/history-page', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.telemetry.historyPage(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
@@ -480,7 +457,6 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY_PAGE') })
       .get('/assembly/statistics', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.telemetry.statistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
@@ -488,7 +464,6 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'STATISTICS') })
       .get('/assembly/statistics/buckets', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.telemetry.bucketStatistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           propertyId: query.get('propertyId'),
@@ -498,12 +473,10 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'BUCKET_STATISTICS') })
       .get('/assembly/events', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.telemetry.events(kind, assemblyOwnerText(request), visitTenantIdOf(context), query.get('after'))
       }, { detail: assemblyDetailOf(kind, 'EVENTS') })
       .get('/assembly/operations', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.telemetry.operations(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'OPERATIONS') }))
   }
