@@ -101,7 +101,15 @@ export async function loadModelLookup(
   for (const row of docs) {
     const id = row.id === null || row.id === undefined ? null : String(row.id)
     if (id === null || !allowed.has(id)) continue
-    documents.set(id, row.document === null || row.document === undefined ? '' : String(row.document))
+    // `document` 是 jsonb：PG 的 pg 驱动交回的是**已解析的 JS 对象**，sql.js 侧是
+    // JSON 文本。这里统一成文本再交给 parseDocument()，不能无条件 `String()` ——
+    // 对象会被转成 "[object Object]"，JSON.parse 失败后整份物模型被当成空文档，
+    // 表现为「本体属性不在物模型中：xxx」这类假阳性（点位映射其实都是合法的）。
+    const raw = row.document
+    const document = raw === null || raw === undefined
+      ? ''
+      : typeof raw === 'string' ? raw : JSON.stringify(raw)
+    documents.set(id, document)
   }
   return (id) => documents.get(id) ?? null
 }

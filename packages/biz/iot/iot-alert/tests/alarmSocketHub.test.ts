@@ -55,6 +55,20 @@ describe('告警 WS：鉴权与连接管理', () => {
     hub.remove(socket)
     expect(hub.size).toBe(0)
   })
+
+  test('订阅帧早于异步鉴权完成到达时，add 后仍然生效并收到广播', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    // 宿主 open() 里 await verifyAccess 期间，浏览器 onopen 已经发出订阅帧。
+    hub.handleMessage(socket, subscribeFrame(true))
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' } })).toBe(0)
+    hub.add(socket, 7)
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' } })).toBe(1)
+    const frames = parsed(socket)
+    expect(frames).toHaveLength(2)
+    expect(JSON.parse(frames[0]!.content).type).toBe(`${ALARM_TOPIC}.subscribed`)
+    expect(JSON.parse(frames[1]!.content).type).toBe('iot.fault-alarm.created')
+  })
 })
 
 describe('告警 WS：帧协议', () => {
@@ -123,6 +137,18 @@ describe('告警 WS：事件源联通', () => {
     expect(event.topic).toBe(ALARM_TOPIC)
     expect(event.type).toBe('iot.fault-alarm.created')
     expect(event.payload.alarmId).toBe('42')
+  })
+
+  test('租户编号字符串与数字混用时仍能推送', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    hub.add(socket, '7' as never)
+    hub.handleMessage(socket, subscribeFrame(true))
+    expect(hub.broadcast({
+      type: 'iot.fault-alarm.created',
+      payload: { alarmId: '42' },
+      tenantId: 7,
+    })).toBe(1)
   })
 
   test('租户隔离：事件租户与连接租户不同则不推送', () => {

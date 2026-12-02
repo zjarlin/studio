@@ -34,17 +34,23 @@ export function alarmCursorKey(tenantId, userId) {
 }
 
 /**
- * 事件游标提取：优先业务事件 id，其次记录 id，最后用「类型 + 告警 id + 时间」兜底。
- * 兜底值不是稳定递增序号，只在后端尚未发 eventId 时防止同一帧重复弹窗。
+ * 事件游标提取：优先业务事件 id（outbox 自增 id），其次记录 id，
+ * 最后用「类型 + 告警 id + 状态」兜底。
+ *
+ * 兜底绝不能带时间戳：刷新时前端把兜底值写成 lastEventId 传给后端，后端只认
+ * 纯数字游标，非数字会从头回放全部 outbox；而带时间戳的兜底每次解析都不同，
+ * 去重完全失效。稳定兜底保证同一事件（即便没写 outbox 的手动确认/处理事件）
+ * 在同一告警的同一状态下只弹一次。
  */
-export function alarmEventId(event, now = Date.now()) {
+export function alarmEventId(event) {
   const payload = event?.payload ?? {}
   for (const key of ['eventId', 'id']) {
     const value = payload[key]
     if (value !== undefined && value !== null && String(value) !== '') return String(value)
   }
   const alarmId = payload.alarmId ?? payload.alarmCode ?? ''
-  return `${event?.type ?? ALARM_TOPIC}:${String(alarmId)}:${now}`
+  const status = payload.alarmStatus ?? payload.processStatus ?? ''
+  return `${event?.type ?? ALARM_TOPIC}:${String(alarmId)}:${String(status)}`
 }
 
 /** 数字游标严格递增；非数字游标按不重复处理（后端稳定 eventId 落地前的保守策略）。 */
@@ -97,23 +103,29 @@ export function parseAlarmFrame(text) {
   return { kind: 'alarm', type: event.type, payload: event.payload ?? {}, eventId: alarmEventId(event) }
 }
 
-/** 告警级别展示文案；兼容字典值（1/3/5）与规则引擎的字符串级别。 */
+/**
+ * 告警级别统一口径：`iot_alert_level` 字典的 1/3/5（提示 INFO / 警告 WARN / 错误 ERROR）。
+ *
+ * 历史数据里还可能有规则引擎的 NORMAL/WARN/ERROR/FATAL 与画面位号的 HI/HIHI/LO/LOLO/ALARM，
+ * 这里统一映射成同一套文案；新写入统一为 1/3/5（见迁移 V20261202_100000__alarm_level_to_alert_level.sql）。
+ */
 const LEVEL_LABELS = {
-  '1': '提示',
-  '3': '警告',
-  '5': '错误',
-  INFO: '提示',
-  WARN: '警告',
-  WARNING: '警告',
-  ERROR: '错误',
-  NORMAL: '一般',
-  SERIOUS: '严重',
-  CRITICAL: '严重',
-  ALARM: '告警',
-  HI: '高限',
-  HIHI: '高高限',
-  LO: '低限',
-  LOLO: '低低限'
+  '1': '提示 INFO',
+  '3': '警告 WARN',
+  '5': '错误 ERROR',
+  INFO: '提示 INFO',
+  WARN: '警告 WARN',
+  WARNING: '警告 WARN',
+  ERROR: '错误 ERROR',
+  NORMAL: '提示 INFO',
+  SERIOUS: '错误 ERROR',
+  CRITICAL: '错误 ERROR',
+  FATAL: '错误 ERROR',
+  ALARM: '警告 WARN',
+  HI: '警告 WARN',
+  HIHI: '错误 ERROR',
+  LO: '警告 WARN',
+  LOLO: '错误 ERROR'
 }
 
 export function alarmLevelLabel(level) {
@@ -121,38 +133,23 @@ export function alarmLevelLabel(level) {
   return LEVEL_LABELS[String(level).toUpperCase()] ?? LEVEL_LABELS[String(level)] ?? String(level)
 }
 
-/**
- * 告警级别筛选/展示的统一选项。
- *
- * 同一个值域有三个来源：告警配置字典（1/3/5）、规则引擎级别（NORMAL/SERIOUS）、
- * 画面位号告警状态（HI/HIHI/LO/LOLO/ALARM）。页面不要各自写一份中英映射。
- */
+/** 告警级别筛选/展示选项：与通知策略、规则执行动作共用同一套值域与文案。 */
 export const ALARM_LEVEL_OPTIONS = [
-  { value: '1', label: '提示' },
-  { value: '3', label: '警告' },
-  { value: '5', label: '错误' },
-  { value: 'SERIOUS', label: '严重' },
-  { value: 'CRITICAL', label: '严重' },
-  { value: 'NORMAL', label: '一般' },
-  { value: 'ALARM', label: '告警' },
-  { value: 'HI', label: '高限' },
-  { value: 'HIHI', label: '高高限' },
-  { value: 'LO', label: '低限' },
-  { value: 'LOLO', label: '低低限' }
+  { value: '1', label: '提示 INFO' },
+  { value: '3', label: '警告 WARN' },
+  { value: '5', label: '错误 ERROR' }
 ]
 
 // 颜色按级别值判定，不用展示文案反推：`alarmLevelLabel` 对未知级别会兜底成「告警」，
-// 若拿文案比较，空级别会被误判成真实告警而标红。
-const DANGER_LEVELS = new Set(['5', 'ERROR', 'SERIOUS', 'CRITICAL'])
-const WARNING_LEVELS = new Set(['3', 'WARN', 'WARNING', 'ALARM', 'HI', 'HIHI'])
-const PRIMARY_LEVELS = new Set(['LO', 'LOLO'])
+// 若拿文案比较，空级别会被误判成真实告警而标红。历史值集合保留，兼容未迁移数据。
+const DANGER_LEVELS = new Set(['5', 'ERROR', 'SERIOUS', 'CRITICAL', 'FATAL', 'HIHI', 'LOLO'])
+const WARNING_LEVELS = new Set(['3', 'WARN', 'WARNING', 'ALARM', 'HI', 'LO'])
 
-/** 告警级别对应的标签颜色，未识别按 info 处理。 */
+/** 告警级别对应的标签颜色，与 1/3/5 三级一致；未识别按 info 处理。 */
 export function alarmLevelTagType(level) {
   const key = String(level ?? '').toUpperCase()
   if (DANGER_LEVELS.has(key)) return 'danger'
   if (WARNING_LEVELS.has(key)) return 'warning'
-  if (PRIMARY_LEVELS.has(key)) return 'primary'
   return 'info'
 }
 

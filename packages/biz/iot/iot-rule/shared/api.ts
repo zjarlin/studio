@@ -17,6 +17,7 @@ import {
   type RuleExecution,
   type RuleFactCatalog,
   type RuleLifecycleState,
+  type RuleRunResult,
   type RuleSimulation,
   type RuleVersion
 } from './index.ts'
@@ -65,6 +66,25 @@ export class HttpRuleEngineService extends RuleEngineService {
 
   simulate(data: { dsl?: RuleDsl; ruleId?: EntityId; from: string; to: string; limit?: number }) {
     return this.request.post<RuleSimulation>({ url: '/iot/general-rule-engine/simulate', data })
+  }
+
+  run(input: {
+    versionId: EntityId
+    mode: 'MANUAL' | 'SCHEDULE'
+    from?: string
+    to?: string
+    limit?: number
+  }) {
+    return this.request.post<RuleRunResult>({
+      url: '/iot/general-rule-engine/run',
+      params: {
+        versionId: input.versionId,
+        mode: input.mode,
+        from: input.from ?? '',
+        to: input.to ?? '',
+        ...(input.limit === undefined ? {} : { limit: input.limit })
+      }
+    })
   }
 
   publish(id: EntityId, expectedVersion: number) {

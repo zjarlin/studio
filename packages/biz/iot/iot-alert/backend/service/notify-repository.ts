@@ -386,7 +386,7 @@ export class NotifyRepository {
     const d = this.sql
     const sql = d.sql(
       `SELECT ${d.jsonText('dedup_key')} AS dedup_key, alarm_level FROM iot_fault_alarm `
-      + `WHERE lifecycle_state IN ('FIRING','ACKNOWLEDGED') `
+      + `WHERE alarm_status IN ('ACTIVE','ACKNOWLEDGED') `
       + (tenantId === null ? '' : `AND ${d.idEqualsParam('tenant_id')} `),
     )
     const { rows } = await this.db.query<Row>(sql, tenantId === null ? [] : [tenantId])

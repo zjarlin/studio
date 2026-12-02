@@ -89,7 +89,10 @@ export class AlarmEventOutbox {
       createdAt: d.timeText(row.created_at),
       event: {
         type: String(row.event_type) as AlarmEvent['type'],
-        payload: d.jsonValue(row.payload),
+        // 回放帧必须带与实时帧相同的稳定游标：用 outbox 自增 id 作 eventId。
+        // 否则前端拿不到数字 id，只能按时间戳兜底 → 每次解析都是新事件 →
+        // 把兜底串写成 lastEventId，后端又判非法从头回放，刷新就重弹全部告警。
+        payload: { ...d.jsonValue(row.payload), eventId: String(row.id) },
         ...(row.tenant_id === null || row.tenant_id === undefined
           ? {}
           : { tenantId: Number(row.tenant_id) }),

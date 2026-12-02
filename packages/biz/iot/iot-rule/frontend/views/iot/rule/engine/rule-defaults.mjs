@@ -26,8 +26,9 @@ export function defaultParamsFor(action) {
   switch (action) {
     case 'CREATE_ALARM':
       return {
-        level: 'NORMAL',
-        messageTemplate: '${rootObjectName}满足规则 ${name}，命中 ${matchedCount}/${totalCount}'
+        // 告警等级统一到 iot_alert_level 字典值（1 提示 / 3 警告 / 5 错误）
+        level: 1,
+        messageTemplate: '${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}'
       }
     case 'CREATE_WORK_ORDER':
       return {

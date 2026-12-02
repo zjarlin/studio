@@ -70,6 +70,7 @@ export class AlarmRepository {
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('a.id')}, ${d.idColumn('a.device_id', 'device_id')}, `
       + `${d.idColumn('a.processor_id', 'processor_id')}, a.rule_name, a.alarm_level, `
+      + `a.alarm_status, `
       + `a.alarm_content, a.alarm_time, a.process_status, a.process_description, a.process_time, `
       + `${d.idColumn('d.id', 'dev_id')}, d.device_key, d.name AS dev_name, d.address, `
       + `u.username, u.nickname, u.realname, u.mobile `
@@ -117,6 +118,7 @@ export class AlarmRepository {
         ...(processor === undefined ? {} : { processor }),
         ...(nullableText(row.rule_name) === null ? {} : { ruleName: String(row.rule_name) }),
         ...(nullableText(row.alarm_level) === null ? {} : { alarmLevel: String(row.alarm_level) }),
+        ...(nullableText(row.alarm_status) === null ? {} : { alarmStatus: String(row.alarm_status) }),
         ...(nullableText(row.alarm_content) === null ? {} : { alarmContent: String(row.alarm_content) }),
         ...(alarmTime === null ? {} : { alarmTime }),
         ...(processStatusText === null ? {} : {
@@ -166,7 +168,7 @@ export class AlarmRepository {
         b.bindings,
       )
       if (updated.rowCount > 0) {
-        await this.recordEvent(session, id, 'STATE_CHANGE', 'PROCESSED', operatorId, description)
+        await this.recordEvent(session, id, 'STATE_CHANGE', null, 'PROCESSED', operatorId, description)
       }
       return updated.rowCount > 0
     })
@@ -180,11 +182,26 @@ export class AlarmRepository {
     return changed
   }
 
+  /**
+   * 通知派发成功后回写告警的最后通知时间。
+   * `eventId` 即告警 id（规则触发时传 `eventId: alarmId`）；非十进制 id 由
+   * `idEquals` 生成恒假谓词，不会误伤其它记录。
+   */
+  async markNotified(alarmId: string): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    const result = await this.db.query(
+      d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
   async detail(alarmId: string): Promise<AlarmLifecycleDetail> {
     const d = this.dialect
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id', 'id')}, lifecycle_state, firing_since, clear_since, `
+      `SELECT ${d.idColumn('id', 'id')}, alarm_status, firing_since, clear_since, `
       + `${d.idColumn('ack_by', 'ack_by')}, ack_at, last_notified_at, recover_time `
       + `FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, b)}`,
       b.bindings,
@@ -230,7 +247,7 @@ export class AlarmRepository {
     }))
     return {
       alarmId,
-      lifecycleState: nullableText(row.lifecycle_state),
+      alarmStatus: nullableText(row.alarm_status),
       firingSince: this.dialect.timeText(row.firing_since),
       clearSince: this.dialect.timeText(row.clear_since),
       ackBy: nullableText(row.ack_by),
@@ -243,41 +260,59 @@ export class AlarmRepository {
   }
 
   async acknowledge(alarmId: string, operatorId: string): Promise<boolean> {
-    return this.transition(alarmId, 'ACKNOWLEDGED', 'ACK', operatorId, null)
+    return this.transition(alarmId, 'ACKNOWLEDGED', 'ACK', operatorId, false)
   }
 
   async recover(alarmId: string, operatorId: string): Promise<boolean> {
-    return this.transition(alarmId, 'RECOVERED', 'MANUAL_RECOVER', operatorId, 'recover_time')
+    return this.transition(alarmId, 'RECOVERED', 'MANUAL_RECOVER', operatorId, true)
   }
 
+  /**
+   * 状态机只有三态：ACTIVE → ACKNOWLEDGED → RECOVERED，恢复可跳过确认。
+   * 唯一状态列是 alarm_status（已合并 lifecycle_state），恢复时顺带写 recover_time。
+   * `from_state` 现读现写，否则生命周期轨迹里「从哪来」永远是空的。
+   */
   private async transition(
     alarmId: string,
     state: string,
     eventType: string,
     operatorId: string,
-    extraColumn: string | null,
+    recover: boolean,
   ): Promise<boolean> {
     const d = this.dialect
     const changed = await this.db.connection().transaction(async (session) => {
+      const read = d.bindings()
+      const before = await session.query<Row>(
+        `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`,
+        read.bindings,
+      )
+      const current = before.rows[0]
+      if (current === undefined) return false
+      // 旧告警 alarm_status 可能为 NULL，按 ACTIVE 看待，仍允许确认/恢复。
+      const fromState = nullableText(current.alarm_status) ?? 'ACTIVE'
+      if (fromState === state) return false
+
       const b = d.bindings()
-      const extra = extraColumn === null ? '' : `, ${extraColumn}=${d.nowExpr()}`
+      const extra = recover ? `, recover_time=${d.nowExpr()}` : ''
+      // 绑定顺序必须与 SQL 文本一致：state → ack_by → id。
+      const stateSlot = b.add(state)
       const ack = state === 'ACKNOWLEDGED'
         ? `, ack_by=${b.add(operatorId)}, ack_at=${d.nowExpr()}`
         : ''
       const updated = await session.query(
-        `UPDATE iot_fault_alarm SET lifecycle_state=${b.add(state)}${ack}${extra}, `
+        `UPDATE iot_fault_alarm SET alarm_status=${stateSlot}${ack}${extra}, `
         + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`,
         b.bindings,
       )
       if (updated.rowCount > 0) {
-        await this.recordEvent(session, alarmId, eventType, state, operatorId, null)
+        await this.recordEvent(session, alarmId, eventType, fromState, state, operatorId, null)
       }
       return updated.rowCount > 0
     })
     if (changed) {
       emitAlarmEvent({
         type: state === 'RECOVERED' ? 'iot.fault-alarm.recovered' : 'iot.fault-alarm.updated',
-        payload: { alarmId, lifecycleState: state, operatorId },
+        payload: { alarmId, alarmStatus: state, operatorId },
       })
     }
     return changed
@@ -287,6 +322,7 @@ export class AlarmRepository {
     session: { query: (text: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> },
     alarmId: string,
     eventType: string,
+    fromState: string | null,
     toState: string,
     actorId: string,
     note: string | null,
@@ -294,8 +330,8 @@ export class AlarmRepository {
     const d = this.dialect
     const b = d.bindings()
     await session.query(
-      `INSERT INTO iot_alarm_lifecycle_event(alarm_id,event_type,to_state,actor_id,note,occurred_at) `
-      + `VALUES (${b.add(alarmId)},${b.add(eventType)},${b.add(toState)},${b.add(actorId)},`
+      `INSERT INTO iot_alarm_lifecycle_event(alarm_id,event_type,from_state,to_state,actor_id,note,occurred_at) `
+      + `VALUES (${b.add(alarmId)},${b.add(eventType)},${b.add(fromState)},${b.add(toState)},${b.add(actorId)},`
       + `${b.add(note)},${d.nowExpr()})`,
       b.bindings,
     )

@@ -5,7 +5,8 @@
  * - validate(id|dsl) → compiler.validate；validate(id) 同时把结果落库并切 DRAFT/VALIDATED；
  * - publish(id, expectedVersion) → 草稿版本变更或校验失败都拒绝；版本不可变，只能 INSERT；
  * - simulate(dsl|ruleId, from, to) → 用 `iot_rule_execution` 历史样本回放求值，不写告警；
- * - run(versionId, from, to, mode) → 对已发布版本求值、落执行记录、createAlarm；
+ * - run(versionId, from, to, mode) → 对已发布版本求值、落执行记录；命中则 createAlarm，
+ *   条件回落则把该规则在该设备上的活动告警自动置 RECOVERED（与 JVM episode 收敛同口径）；
  * - createAlarm → 写 `iot_fault_alarm` + 生命周期事件 + outbox + emit created + 通知派发。
  *
  * 「规则触发告警通知」链路在此闭环：createAlarm 之后调用 iot-alert 的
@@ -19,6 +20,7 @@ import {
   emitAlarmEvent,
   NotificationDispatcher,
 } from '@zjarlin/iot-alert-ui/backend'
+import { normalizeAlertLevel } from '@zjarlin/iot-alert-ui/shared'
 import type {
   RuleCompileResult,
   RuleDraft,
@@ -43,6 +45,7 @@ type Row = Record<string, unknown>
 export interface RunResult {
   readonly executions: RuleExecution[]
   readonly alarmsCreated: number
+  readonly alarmsRecovered: number
 }
 
 @Single()
@@ -234,6 +237,7 @@ export class RuleEngineService {
     const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, true, input.nodeIds)
     const executions: RuleExecution[] = []
     let alarmsCreated = 0
+    let alarmsRecovered = 0
     for (const context of contexts) {
       const started = Date.now()
       const result = evaluate(compiled, context)
@@ -272,6 +276,19 @@ export class RuleEngineService {
             })
           }
         }
+      } else if (compiled.dsl.then.some((action) => action.action === 'CREATE_ALARM')) {
+        // 回落收敛：条件不再满足时，把本规则在该设备上的 ACTIVE/ACKNOWLEDGED 告警
+        // 自动置 RECOVERED。否则告警会永远停在「未处理」，下次越阈值又被幂等挡住。
+        const recovered = await this.recoverAlarms(version, context, result.reason)
+        if (recovered > 0) {
+          alarmsRecovered += recovered
+          actionResults.push({
+            actionId: compiled.dsl.then.find((action) => action.action === 'CREATE_ALARM')?.id ?? 'alarm',
+            action: 'CREATE_ALARM',
+            state: 'RECOVERED',
+            message: `规则条件不满足（${result.reason}），自动恢复 ${recovered} 条告警`,
+          })
+        }
       }
       executions.push(await this.store.saveExecution({
         ruleVersionId: String(version.id),
@@ -285,10 +302,103 @@ export class RuleEngineService {
         facts: result.facts,
         evidence: [{ ...result.facts, matched: result.matched, reason: result.reason }],
         actionResults,
-        tenantId: null,
+        tenantId: version.tenantId ?? context.tenantId ?? null,
       }))
     }
-    return { executions, alarmsCreated }
+    return { executions, alarmsCreated, alarmsRecovered }
+  }
+
+  /**
+   * 条件回落后的自动恢复。
+   *
+   * JVM 基线在 episode ACTIVE→RECOVERED 时恢复告警，TS 侧此前只写不收，
+   * 于是值回落后记录永远停在「未处理」，再次越阈值又被幂等挡住。这里按
+   * `rule_code + device_id` 找活动告警，写 RECOVERED + recover_time + 轨迹，
+   * 同时补 outbox（断线重连能收到恢复帧）并广播实时弹窗。
+   * 已 PROCESSED 的告警也恢复：处理状态是「人看过没」，与告警是否仍在发生无关。
+   */
+  private async recoverAlarms(
+    version: {
+      readonly ruleCode: string
+      readonly name: string
+      readonly tenantId?: string | null
+    },
+    context: EvaluationContext,
+    reason: string,
+  ): Promise<number> {
+    const deviceId = context.rootObjectId
+    if (!/^\d+$/.test(deviceId)) return 0
+    const d = this.dialect
+    const tenantId = version.tenantId ?? context.tenantId ?? null
+    const b = d.bindings()
+    const { rows } = await this.db.query<Row>(
+      d.sql(
+        `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
+        + `WHERE rule_code = ${b.add(version.ruleCode)} AND device_id = ${b.add(deviceId)} `
+        + `AND deleted = 0 `
+        + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
+      ),
+      b.bindings,
+    )
+    if (rows.length === 0) return 0
+    const note = `规则条件不满足（${reason}），自动恢复`
+    const events: Array<{
+      type: 'iot.fault-alarm.recovered'
+      payload: Record<string, unknown>
+      tenantId?: number | null
+    }> = []
+    await this.db.connection().transaction(async (session) => {
+      for (const row of rows) {
+        const alarmId = String(row.id ?? '')
+        if (!/^\d+$/.test(alarmId)) continue
+        const fromState = row.alarm_status === null || row.alarm_status === undefined
+          ? 'ACTIVE'
+          : String(row.alarm_status)
+        const ub = d.bindings()
+        const updated = await session.query(
+          d.sql(
+            `UPDATE iot_fault_alarm SET alarm_status='RECOVERED', recover_time=${d.nowExpr()}, `
+            + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, ub)} `
+            + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
+          ),
+          ub.bindings,
+        )
+        if (Number(updated.rowCount ?? 0) === 0) continue
+        const eb = d.bindings()
+        await session.query(
+          d.sql(
+            // actor_id 是 BIGINT，系统自动收敛不能写 'system'（PG 会直接报
+            // invalid input syntax for type bigint）；留 NULL，用 event_type + note 标记来源。
+            `INSERT INTO iot_alarm_lifecycle_event(tenant_id, alarm_id, event_type, from_state, `
+            + `to_state, note, occurred_at) VALUES (${eb.add(tenantId)},${eb.add(alarmId)},`
+            + `'AUTO_RECOVER',${eb.add(fromState)},'RECOVERED',${eb.add(note)},${d.nowExpr()})`,
+          ),
+          eb.bindings,
+        )
+        const event: {
+          type: 'iot.fault-alarm.recovered'
+          payload: Record<string, unknown>
+          tenantId?: number | null
+        } = {
+          type: 'iot.fault-alarm.recovered',
+          payload: {
+            alarmId,
+            alarmStatus: 'RECOVERED',
+            ruleCode: version.ruleCode,
+            ruleName: version.name,
+            deviceName: context.rootObjectName,
+            alarmContent: note,
+          },
+          ...(tenantId === null || tenantId === undefined ? {} : { tenantId: Number(tenantId) }),
+        }
+        const eventId = await this.outbox.appendInSession(session, event)
+        // 实时帧与 outbox 回放帧必须带同一个稳定 eventId（outbox 自增 id），
+        // 否则浏览器把不带 id 的帧按时间戳兜底成新事件，刷新就会重弹全部告警。
+        events.push({ ...event, payload: { ...event.payload, eventId } })
+      }
+    })
+    for (const event of events) emitAlarmEvent(event)
+    return events.length
   }
 
   /**
@@ -296,7 +406,12 @@ export class RuleEngineService {
    * 用 `task_id` 语义的幂等键（rule_code + device + 时间窗口）避免同一轮重复触发。
    */
   private async createAlarm(
-    version: { readonly id: string | number; readonly ruleCode: string; readonly name: string },
+    version: {
+      readonly id: string | number
+      readonly ruleCode: string
+      readonly name: string
+      readonly tenantId?: string | null
+    },
     compiled: CompiledRule,
     context: EvaluationContext,
     result: { readonly facts: Readonly<Record<string, unknown>> },
@@ -310,11 +425,18 @@ export class RuleEngineService {
     const b = d.bindings()
     const ruleCodeSlot = b.add(version.ruleCode)
     const deviceIdSlot = b.add(deviceId)
+    // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
+    // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
+    // - `/iot/alarm-lifecycle/recover` 把 alarm_status 改成 RECOVERED。
+    // alarm_status 已是唯一状态列（三态 ACTIVE/ACKNOWLEDGED/RECOVERED），
+    // 历史 NULL 行仍按「活动」看待。
     const existing = await this.db.query<{ readonly n: unknown }>(
       d.sql(
         `SELECT COUNT(*) AS n FROM iot_fault_alarm `
         + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
-        + `AND alarm_status = 'ACTIVE' AND deleted = 0`,
+        + `AND deleted = 0 `
+        + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
+        + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
       ),
       b.bindings,
     )
@@ -325,9 +447,13 @@ export class RuleEngineService {
       findAction(compiled, actionId)?.params?.messageTemplate,
       context,
       result.facts,
+      { ruleCode: version.ruleCode, ruleName: version.name },
     )
-    const level = String(findAction(compiled, actionId)?.params?.level ?? 'NORMAL')
-    const tenantId = null
+    // 告警等级统一落 1/3/5；历史 DSL 里的 NORMAL/WARN/ERROR/FATAL 在这里兜底归一。
+    const level = normalizeAlertLevel(findAction(compiled, actionId)?.params?.level)
+    // 契约内核按 tenant_id 查行（`processFaultAlarm`）：旧规则版本可能没带租户，
+    // 此时用设备所属租户兜底，否则告警会变成「谁都处理不了」的孤儿行。
+    const tenantId = version.tenantId ?? context.tenantId ?? null
     await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
       await session.query(
@@ -335,13 +461,16 @@ export class RuleEngineService {
           `INSERT INTO iot_fault_alarm(id, create_time, update_time, tenant_id, deleted, `
           + `alarm_content, alarm_level, alarm_status, alarm_time, alarm_type, metric_code, `
           + `metric_name, metric_value, process_status, rule_code, rule_name, threshold_value, `
-          + `trigger_source, device_id) VALUES (${b.add(alarmId)},${d.nowExpr()},${d.nowExpr()},`
-          + `${b.add(tenantId)},0,${b.add(message)},${b.add(level)},'ACTIVE',${d.nowExpr()},`
+          + `trigger_source, device_id, firing_since, dedup_key) `
+          + `VALUES (${b.add(alarmId)},${d.nowExpr()},${d.nowExpr()},`
+          + `${b.add(tenantId)},0,${b.add(message)},${b.add(String(level))},'ACTIVE',${d.nowExpr()},`
           + `'RULE',${b.add(String(result.facts.metricCode ?? ''))},`
           + `${b.add(String(result.facts.metricName ?? ''))},`
           + `${b.add(String(result.facts.actualValue ?? ''))},'PENDING',`
           + `${b.add(version.ruleCode)},${b.add(version.name)},`
-          + `${b.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${b.add(deviceId)})`,
+          + `${b.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${b.add(deviceId)},`
+          + `${d.nowExpr()},`
+          + `${b.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
         ),
         b.bindings,
       )
@@ -350,7 +479,7 @@ export class RuleEngineService {
         d.sql(
           `INSERT INTO iot_alarm_lifecycle_event(tenant_id, alarm_id, event_type, from_state, `
           + `to_state, note, occurred_at) VALUES (${eb.add(tenantId)},${eb.add(alarmId)},`
-          + `'STATE_CHANGE','PENDING','ACTIVE','规则触发',${d.nowExpr()})`,
+          + `'STATE_CHANGE',NULL,'ACTIVE','规则触发',${d.nowExpr()})`,
         ),
         eb.bindings,
       )
@@ -367,14 +496,22 @@ export class RuleEngineService {
       },
       ...(tenantId === null ? {} : { tenantId: Number(tenantId) }),
     }
-    await this.outbox.append(event)
-    emitAlarmEvent(event)
+    // 实时帧带 outbox 自增 id 作 eventId；回放帧由 outbox.replay() 注入同一个 id，
+    // 两端一致浏览器才能跨刷新去重，不会把历史告警反复弹出来。
+    const eventId = await this.outbox.append(event)
+    emitAlarmEvent({ ...event, payload: { ...event.payload, eventId } })
     await this.notification.dispatch({
       eventId: alarmId,
       ...(tenantId === null ? {} : { tenantId }),
-      level: levelNumber(level),
+      level,
       labels: { ruleCode: version.ruleCode, deviceId },
-      variables: { alarmContent: message, deviceName: context.rootObjectName },
+      variables: {
+        alarmContent: message,
+        deviceName: context.rootObjectName,
+        ruleCode: version.ruleCode,
+        ruleName: version.name,
+        deviceId,
+      },
     })
     return true
   }
@@ -416,7 +553,8 @@ export class RuleEngineService {
     const rowLimit = b.add(Math.min(Math.max(limit, 1), 200))
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      + `d.status AS status, ${d.idColumn('d.product_id', 'product_id')}, ${d.idColumn('n.id', 'node_id')} `
+      + `d.status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
+      + `${d.idColumn('d.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
       + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
       + `WHERE d.deleted = 0${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
@@ -451,6 +589,7 @@ export class RuleEngineService {
     return rows.map((row) => ({
       rootObjectId: String(row.device_id ?? ''),
       rootObjectName: String(row.name ?? ''),
+      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
       facts: {
         status: normalizeDeviceStatus(row.status),
         'device.status': normalizeDeviceStatus(row.status),
@@ -496,28 +635,25 @@ function findAction(compiled: CompiledRule, id: string) {
   return compiled.dsl.then.find((action) => action.id === id)
 }
 
-function renderTemplate(
+export function renderTemplate(
   template: unknown,
   context: EvaluationContext,
   facts: Readonly<Record<string, unknown>>,
+  rule?: { readonly ruleCode?: string; readonly ruleName?: string } | null,
 ): string {
   const text = template === null || template === undefined ? '${rootObjectName} 触发告警：${ruleCode}' : String(template)
   const values: Record<string, unknown> = {
     rootObjectId: context.rootObjectId,
     rootObjectName: context.rootObjectName,
     ...facts,
+    // 规则身份不是遥测事实，旧实现没把它放进 values，导致 ${ruleCode} 原样落库。
+    ruleCode: rule?.ruleCode ?? '',
+    ruleName: rule?.ruleName ?? '',
   }
   return text.replace(/\$\{([A-Za-z0-9_.]+)\}/g, (whole, key: string) => {
     const value = values[key]
     return value === undefined || value === null ? whole : String(value)
   })
-}
-
-function levelNumber(level: string): number {
-  if (level === 'ERROR') return 5
-  if (level === 'WARN') return 3
-  const parsed = Number(level)
-  return Number.isFinite(parsed) ? parsed : 1
 }
 
 function firstError(result: RuleCompileResult): string {

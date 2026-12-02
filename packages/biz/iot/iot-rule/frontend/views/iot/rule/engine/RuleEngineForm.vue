@@ -61,8 +61,11 @@
                 <el-option label="周期复判" value="SCHEDULE" />
                 <el-option label="事件触发" value="EVENT" />
                 <el-option label="手动模拟" value="MANUAL" />
-                <el-option label="历史回放" value="BACKFILL" />
               </el-select>
+              <div class="rule-muted mt-4px">周期复判每 30 秒评估一次；手动模式通过列表页「立即执行」触发。</div>
+              <div v-if="(formData.triggerModes ?? []).includes('BACKFILL')" class="rule-muted mt-4px">
+                历史回放已下线：草稿里的 BACKFILL 不会执行，保存时请改为其它模式。
+              </div>
             </el-form-item>
             <el-form-item label="DSL 版本">
               <el-input :model-value="catalog?.dslVersion" disabled />
@@ -107,6 +110,7 @@ import {
   type RuleSimulation
 } from '../../../../../shared/index.ts'
 
+import { normalizeAlertLevel } from '@zjarlin/iot-alert-ui/shared'
 import RuleConditionEditor from './RuleConditionEditor.vue'
 import RuleActionsEditor from './RuleActionsEditor.vue'
 import RuleSimulationPanel from './RuleSimulationPanel.vue'
@@ -173,6 +177,12 @@ const open = async (type: 'create' | 'update', id?: string) => {
     const detail = await engineService.get(id)
     Object.assign(formData, detail.dsl)
     ensureTargets()
+    // 历史 DSL 里的 NORMAL/WARN/ERROR/FATAL 归一为 1/3/5，保存后不再回退旧值。
+    for (const action of formData.then ?? []) {
+      if (action.action === 'CREATE_ALARM' && action.params) {
+        action.params.level = normalizeAlertLevel(action.params.level)
+      }
+    }
     currentVersion.value = detail.version
     validation.value = detail.validation
   } else {
