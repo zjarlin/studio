@@ -17,11 +17,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fixturePath } from './fixture-dir.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const AUDIT = resolve(here, 'audit-symbol-library.mjs')
-const FIXTURE = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json')
+const FIXTURE = fixturePath(1)
 
 const { readFileSync } = await import('node:fs')
 const source = JSON.parse(readFileSync(FIXTURE, 'utf8'))

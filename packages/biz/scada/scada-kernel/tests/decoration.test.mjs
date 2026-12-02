@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import SYMBOLS from '../../../../common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import { loadSymbolBatch } from '../../../../common/components/canvas-kernel/frontend/catalog/symbol-database.mjs'
 import { decorationBox, decorationSvg, normalizeDecoration } from '../frontend/graphics/decoration.mjs'
 import { INSPECTOR_TABS, normalizeInspectorTab } from '../frontend/graphics/inspector-tabs.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from '../frontend/graphics/scene.mjs'
@@ -11,6 +11,8 @@ import {
     scaleBy,
     toggleDecorationSection
 } from '../frontend/graphics/selection-edit.mjs'
+
+const SYMBOLS = await loadSymbolBatch(1)
 
 const shape = (extra = {}) => ({
     id: 'shape',

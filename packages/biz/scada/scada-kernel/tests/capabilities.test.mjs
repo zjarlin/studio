@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import SYMBOLS from '../../../../common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import { loadSymbolBatch } from '../../../../common/components/canvas-kernel/frontend/catalog/symbol-database.mjs'
 import { capabilityPatch, DRAWING_CAPABILITIES } from '../frontend/graphics/capabilities.mjs'
 import { decoratedFill, decoratePalette } from '../frontend/graphics/decoration.mjs'
 import { evaluateShapeAnimations } from '../frontend/graphics/runtime.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from '../frontend/graphics/scene.mjs'
+
+const SYMBOLS = await loadSymbolBatch(1)
 
 const binding = {
     deviceId: 'device-1',

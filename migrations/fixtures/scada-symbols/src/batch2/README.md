@@ -1,6 +1,6 @@
 # 第二批图元：SVG 源
 
-这里的 `*.json` 是**人写的标准 SVG**，不是落库产物。编译后才变成 `../industrial-symbols-batch2.json`
+这里的 `*.json` 是**人写的标准 SVG**，不是落库产物。编译后才变成 `../../industrial-symbols-batch2.json`
 里的 `parts`，再进种子迁移。
 
 ```bash

@@ -5,8 +5,8 @@
 // 文件被改而整份重写；分开存也便于 git diff 看清「哪一组加了哪条」。合并期做的是**结构校验**：
 // 条数与清单一致、code 全库唯一、category 落在协议枚举、字段只留协议认识的那几个。
 //
-// 输出：packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch<N>.json
-// 清单：studio/scripts/scada-symbols/batch<N>-plan.json（组内顺序 = 资产 id 顺序，绝不重排）
+// 输出：studio/migrations/fixtures/scada-symbols/industrial-symbols-batch<N>.json
+// 清单：studio/migrations/fixtures/scada-symbols/plans/batch<N>-plan.json（组内顺序 = 资产 id 顺序，绝不重排）
 // 顺序：固定按 GROUPS 顺序（machines → vessels → valves → pipes → instruments → treatment），
 //       组内按该批清单顺序 —— 顺序决定资产 id，必须稳定可复现。
 //
@@ -17,10 +17,10 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIXTURE_DIR, planPath, sourceDir, fixturePath } from './fixture-dir.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
-const FIXTURE_DIR = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
 
 const { SYMBOL_CATEGORIES, validateSymbolDefinition } = await import(
   resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/catalog.mjs')
@@ -37,9 +37,9 @@ if (!Number.isInteger(BATCH) || BATCH < 2) {
   process.exit(2)
 }
 const BATCH_LABEL = `batch${BATCH}`
-const SOURCE_DIR = resolve(FIXTURE_DIR, `src/${BATCH_LABEL}`)
-const OUTPUT = resolve(FIXTURE_DIR, `industrial-symbols-${BATCH_LABEL}.json`)
-const PLAN_PATH = resolve(here, `batch${BATCH}-plan.json`)
+const SOURCE_DIR = sourceDir(BATCH)
+const OUTPUT = fixturePath(BATCH)
+const PLAN_PATH = planPath(BATCH)
 
 if (!existsSync(PLAN_PATH)) {
   console.error(`[merge-${BATCH_LABEL}] 清单不存在：${PLAN_PATH}`)

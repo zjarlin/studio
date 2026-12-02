@@ -8,7 +8,7 @@
 - 插件契约：`frontend/plugin/types.d.mts`
 - 工业图元插件工厂：`frontend/plugin/industrial-symbols.mjs`（`industrialSymbolsPlugin(symbols)`，图元定义由宿主传入）
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
-- 图元夹具（种子迁移的输入，也是单测数据源）：`frontend/catalog/fixtures/industrial-symbols.json`（放在 `frontend/` 内，跨包单测才能按门禁规则相对引用）
+- 图元夹具（种子迁移的输入，也是单测数据源）：`studio/migrations/fixtures/scada-symbols/industrial-symbols.json`。源码树里不再有图元 JSON —— 几何的唯一事实源是数据库，单测与探针经 `frontend/catalog/symbol-database.mjs` 真跑 SQLite 迁移链读取
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
 
 ## 图元模板

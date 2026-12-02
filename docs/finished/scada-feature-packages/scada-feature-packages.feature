@@ -143,7 +143,7 @@ Feature: SCADA 组态按功能拆包
   Rule: 图元库扩充必须两侧同源、无族要留痕
     Scenario: R10.1 新增图元同时落 fixture、3D 映射与词条
       Given 图元既是画布素材也是一份「语义声明」（设备族、端口介质与方向）
-      When 向 fixture `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` 追加 12 个图元（242 → 254）
+      When 向 fixture `migrations/fixtures/scada-symbols/industrial-symbols.json` 追加 12 个图元（242 → 254）
         # 2026-11-17 起图元定义不再写进 `catalog.mjs`：几何随 iot-scada 迁移种入 `iot_scada_asset`（`kind='SYMBOL'`），
         # 代码里只剩协议。改图元 = 改 fixture + 重跑生成器，两份 SQL 不得手改。
       Then 三条事实源必须同步：fixture 的 `equipmentType`、`bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES`、`messages.ts` 的中英文词条

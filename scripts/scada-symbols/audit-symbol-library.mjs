@@ -48,6 +48,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIXTURE_DIR, planPath, sourceDir, fixturePath } from './fixture-dir.mjs'
 import { KNOWN_ISSUES, revisionCoverageProblems } from './known-issues.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -55,9 +56,10 @@ const studioRoot = resolve(here, '../..')
 const repoRoot = resolve(studioRoot, '..')
 // 两个环境变量只为「负样本自证」而存在：把夹具换成故意画错的一份，确认判定真的会红。
 // 不设时永远指向仓库内真夹具与固定证据目录，CI 与日常使用不需要碰它们。
-const FIXTURE_DIR = process.env.SYMBOL_FIXTURE_DIR
+/** 夹具目录：默认是 migrations 下的唯一入口；负样本自证时由 `SYMBOL_FIXTURE_DIR` 覆盖。 */
+const fixtureDir = process.env.SYMBOL_FIXTURE_DIR
   ? resolve(process.env.SYMBOL_FIXTURE_DIR)
-  : resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
+  : FIXTURE_DIR
 const OUT_DIR = process.env.SYMBOL_OUT_DIR
   ? resolve(process.env.SYMBOL_OUT_DIR)
   : resolve(repoRoot, 'artifacts/symbol-library')
@@ -95,20 +97,20 @@ const findings = []
 const fail = (where, message, rule) => findings.push({ where, rule, message })
 
 // 1) 读夹具：文件名排序即批次顺序，`industrial-symbols.json` 是批 1（无批次后缀）。
-const files = readdirSync(FIXTURE_DIR)
+const files = readdirSync(fixtureDir)
   .filter((file) => /^industrial-symbols(-batch\d+)?\.json$/.test(file))
   .sort((a, b) => {
     const num = (name) => Number(name.match(/-batch(\d+)\.json$/)?.[1] ?? 1)
     return num(a) - num(b)
   })
 if (!files.length) {
-  console.error(`没有找到任何图元夹具：${FIXTURE_DIR}`)
+  console.error(`没有找到任何图元夹具：${fixtureDir}`)
   process.exit(2)
 }
 
 const entries = []
 for (const file of files) {
-  const parsed = JSON.parse(readFileSync(resolve(FIXTURE_DIR, file), 'utf8'))
+  const parsed = JSON.parse(readFileSync(resolve(fixtureDir, file), 'utf8'))
   const list = Array.isArray(parsed) ? parsed : (parsed.symbols ?? Object.values(parsed).find(Array.isArray))
   if (!Array.isArray(list)) {
     fail(file, '夹具既不是数组，也没有一个数组字段', 'fixture-shape')

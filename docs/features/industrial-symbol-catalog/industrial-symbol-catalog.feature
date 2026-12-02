@@ -2,7 +2,7 @@
 Feature: 工业图元目录存数据库
   工业图元的几何是数据，不是代码：470 条定义分三批随迁移种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），
   前端与画布内核只按 `code` 引用。代码里只剩协议（分类/状态常量、校验、查找）。
-  事实源是夹具 `packages/common/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json`（第一批 254 条）
+  事实源是夹具 `migrations/fixtures/scada-symbols/industrial-symbols.json`（第一批 254 条）
   与 `industrial-symbols-batch{2,3}.json`（第二 / 第三批各 108 条，均由 6 组 SVG 源编译合并），
   六份 SQL（三批 × PG/SQLite）由生成器按 `seed-format.mjs` 的 `SEED_BATCHES` 产出。
 

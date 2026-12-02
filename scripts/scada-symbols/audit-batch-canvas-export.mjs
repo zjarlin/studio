@@ -28,6 +28,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIXTURE_DIR, planPath, sourceDir, fixturePath } from './fixture-dir.mjs'
 import { inflateSync } from 'node:zlib'
 import { register } from 'node:module'
 
@@ -48,7 +49,6 @@ const catalogModule = await import(
 const { exportSceneSvg, exportSymbolSvg, emptyScene, validateScene, connectionPath } = sceneCore
 const { validateSymbolDefinition } = catalogModule
 
-const FIXTURE_DIR = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
 const BATCH = (() => {
   const args = process.argv.slice(2)
   const at = args.indexOf('--batch')
@@ -78,8 +78,7 @@ const readFixture = (name) => {
   return Array.isArray(value) ? value : value.symbols
 }
 
-const fixtureName = BATCH === 1 ? 'industrial-symbols.json' : `industrial-symbols-${BATCH_LABEL}.json`
-const batch2 = readFixture(fixtureName)
+const batch2 = readFixture(fixturePath(BATCH))
 /** 生产里所有批次共存于同一个全局图元库；只喂本批会漏掉「撞 code 时谁被选中」这类问题。 */
 const catalog = readdirSync(FIXTURE_DIR)
   .filter((file) => /^industrial-symbols(-batch\d+)?\.json$/.test(file))

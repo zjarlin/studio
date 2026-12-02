@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import INDUSTRIAL_SYMBOLS from '../../../../common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import { loadSymbolBatch } from '../../../../common/components/canvas-kernel/frontend/catalog/symbol-database.mjs'
 import { acquirePlugins } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { validateDataGraph } from '../../scada-kernel/frontend/graphics/fbd/model.mjs'
 import { applyDrawingCommands, validateScene } from '../../scada-kernel/frontend/graphics/scene.mjs'
 import { createDataflow } from '../frontend/graphics/fbd/engine.mjs'
 import { FBD_PLUGIN, FBD_SYMBOLS } from '../frontend/graphics/fbd/plugin.mjs'
 import { dataflowPresentation } from '../frontend/graphics/fbd/presentation.mjs'
+
+const INDUSTRIAL_SYMBOLS = await loadSymbolBatch(1)
 
 const node = (id, type, config = {}) => ({
     id,

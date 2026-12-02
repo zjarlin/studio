@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import SYMBOLS from '../../../../common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+import { loadSymbolBatch } from '../../../../common/components/canvas-kernel/frontend/catalog/symbol-database.mjs'
 import { evaluateShapeAnimations } from '../frontend/graphics/runtime.mjs'
 import { applyDrawingCommands, validateScene } from '../frontend/graphics/scene.mjs'
+
+const SYMBOLS = await loadSymbolBatch(1)
 
 const binding = { deviceId: 'dev-1', key: 'level', unit: '', decimals: 1, maxAgeMillis: 30000, runningValue: '', alarmValue: '' }
 const node = (extra = {}) => ({

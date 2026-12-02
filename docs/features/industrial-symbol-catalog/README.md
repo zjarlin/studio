@@ -38,10 +38,10 @@ jar 里还没有这条迁移，下次发布时 Flyway 会重跑幂等 `DO`（零
 ## 数据流
 
 ```
-fixtures/industrial-symbols.json          ← 第一批事实源（254 条，开发时编辑这里）
-fixtures/industrial-symbols-batch2.json   ← 第二批事实源（108 条，由 6 组 SVG 源合并生成）
-fixtures/industrial-symbols-batch3.json   ← 第三批事实源（108 条，同上，另一份 SVG 源）
-fixtures/industrial-symbols-batch4.json   ← 第四批事实源（108 条，同上，另一份 SVG 源）
+migrations/fixtures/scada-symbols/industrial-symbols.json          ← 第一批事实源（254 条，开发时编辑这里）
+migrations/fixtures/scada-symbols/industrial-symbols-batch2.json   ← 第二批事实源（108 条，由 6 组 SVG 源合并生成）
+migrations/fixtures/scada-symbols/industrial-symbols-batch3.json   ← 第三批事实源（108 条，同上，另一份 SVG 源）
+migrations/fixtures/scada-symbols/industrial-symbols-batch4.json   ← 第四批事实源（108 条，同上，另一份 SVG 源）
         │
         ├─ scripts/scada-symbols/build-seed-migrations.mjs   → 按 SEED_BATCHES / REVISION_BATCHES 生成十份迁移（不手改）
         │        ├─ db/migration/…/V20261117_010000__seed_industrial_symbols.sql        （PostgreSQL 批 1）
@@ -55,16 +55,17 @@ fixtures/industrial-symbols-batch4.json   ← 第四批事实源（108 条，同
         │        ├─ db/migration/…/V20261120_010000__revise_industrial_symbols.sql        （PostgreSQL 修订批次 1）
         │        └─ db/migration-sqlite/…/V20261120_010000__revise_industrial_symbols.sql （SQLite 修订批次 1）
         │
-        └─ 单测与验收 Probe 直接读它（不经过数据库，本地可跑）
+        └─ 单测与验收 Probe 不读 JSON：经 catalog/symbol-database.mjs 真跑 SQLite 迁移链
+           （Node 侧）或 `virtual:symbol-fixtures` 虚拟模块（浏览器探针），拿到的就是库里的那一份
 
 批 2 / 批 3 / 批 4 的形状链路（与批 1 不同：先写 SVG，再编译成 parts；N = 2、3、4）：
-fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG）
+migrations/fixtures/scada-symbols/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG）
         │  scripts/scada-symbols/compile-symbol-sources.mjs --batch N --all
-        ├─ fixtures/src/batch<N>/<group>.compiled.json（parts 定义）
+        ├─ migrations/fixtures/scada-symbols/src/batch<N>/<group>.compiled.json（parts 定义）
         └─ artifacts/symbols-batch<N>/<group>.png（Chrome 画的 4 列联系表，像素验收证据）
-                 │  scripts/scada-symbols/merge-symbol-batch.mjs --batch N（按 batch<N>-plan.json 顺序）
+                 │  scripts/scada-symbols/merge-symbol-batch.mjs --batch N（按 plans/batch<N>-plan.json 顺序）
                  ▼
-        fixtures/industrial-symbols-batch<N>.json
+        migrations/fixtures/scada-symbols/industrial-symbols-batch<N>.json
                  │
                  ▼
         iot_scada_asset (kind='SYMBOL', tenant_id=0)
@@ -80,15 +81,17 @@ fixtures/src/batch<N>/<group>.json（6 组 SVG 源，人/模型写的标准 SVG�
 
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
-| 事实源（批 1） | `packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
-| 事实源（批 2 / 批 3 / 批 4） | `.../fixtures/industrial-symbols-batch{2,3,4}.json` | 各 108 条，由 6 组 SVG 源编译合并生成，**不手改** |
-| SVG 源（批 2 / 批 3 / 批 4） | `.../fixtures/src/batch{2,3,4}/<group>.json` + `README.md` | 每批 6 组 × 18 条标准 SVG（`machines`/`vessels`/`valves`/`pipes`/`instruments`/`treatment`），画法与硬约束见同目录 README |
+| 事实源（批 1） | `migrations/fixtures/scada-symbols/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
+| 事实源（批 2 / 批 3 / 批 4） | `migrations/fixtures/scada-symbols/industrial-symbols-batch{2,3,4}.json` | 各 108 条，由 6 组 SVG 源编译合并生成，**不手改** |
+| SVG 源（批 2 / 批 3 / 批 4） | `migrations/fixtures/scada-symbols/src/batch{2,3,4}/<group>.json` + `README.md` | 每批 6 组 × 18 条标准 SVG（`machines`/`vessels`/`valves`/`pipes`/`instruments`/`treatment`），画法与硬约束见同目录 README |
 | 编译与像素验收 | `scripts/scada-symbols/compile-symbol-sources.mjs` | SVG → parts + Chrome 联系表；`--batch N`（显式传 2/3/4）/ `--all` / `--group <组>` / `--calibrate` |
-| 合并 | `scripts/scada-symbols/merge-symbol-batch.mjs` | 6 组编译产物按 `batch<N>-plan.json` 顺序合并；校验条数、code 唯一、设备族规则；旧的 `merge-symbol-batch2.mjs` 仅作历史保留 只是薄壳 |
+| 合并 | `scripts/scada-symbols/merge-symbol-batch.mjs` | 6 组编译产物按 `plans/batch<N>-plan.json` 顺序合并；校验条数、code 唯一、设备族规则；旧的 `merge-symbol-batch2.mjs` 仅作历史保留 只是薄壳 |
 | 夹具复核 | `scripts/scada-symbols/audit-batch-fixture.mjs` | 清单顺序 / 名称 / 生产校验器逐条 / 与批 1 撞码；两层判据（夹具层永远跑，证据层见 `artifacts/`） |
 | 画布装配 | `scripts/scada-symbols/audit-batch-canvas-export.mjs` | 放置 → 逐端口连线 → 导出 SVG → Chrome 按 bbox 区域采样；含三条负样本 |
 | 生成器 | `scripts/scada-symbols/build-seed-migrations.mjs` | 夹具 → PG + SQLite 迁移（按 `SEED_BATCHES` 遍历）；`--check` 判过期，`--batch 1\|2\|3\|4` 限定单批，`--revision N` 只生成修订批次 |
-| 批次表 | `scripts/scada-symbols/seed-format.mjs` 的 `SEED_BATCHES` | 加一批只改这里（夹具路径 / 迁移名 / 身份起点 / 临时表名） |
+| 批次表 | `scripts/scada-symbols/seed-format.mjs` 的 `SEED_BATCHES` | 加一批只改这里（夹具路径 / 迁移名 / 身份起点 / 临时表名）；`sourceLabel` 是已应用迁移头部里冻结的历史标注 |
+| 夹具目录入口 | `scripts/scada-symbols/fixture-dir.mjs` | 8 个脚本共用的唯一路径入口（`FIXTURE_DIR` / `planPath` / `sourceDir` / `fixturePath`） |
+| 运行时读库 | `packages/common/components/canvas-kernel/frontend/catalog/symbol-database.mjs` | Node-only：回放 `migrations/sqlite/**` 后按 id 区间取图元；单测与 Vite 插件共用 |
 | 格式约定 | `scripts/scada-symbols/seed-format.mjs` | `contentOf` / `digestOf` / `loadRows`，生成期与校验期共用 |
 | 静态复算 | `scripts/scada-symbols/check-seed-migrations.mjs` | 不连库，逐条比对 SQL 字面量与夹具复算值；判据本体在 `seed-format.mjs`，本文件只做「读文件 → 记问题」 |
 | **全库体检** | `scripts/scada-symbols/audit-symbol-library.mjs` | 四批当**一个库**看：生产校验器 / code 唯一 / 同分类同名 / 跨条几何指纹 / 条内重复部件 / 色标 / 端口 / 真实 Chrome 几何包围盒 |
@@ -276,7 +279,7 @@ SQLite 侧的历史补写还多一个条件 `content = seed.content`：只看 `r
   新增图元要新开版本（批 2 = `V20261118_010000`、批 3 = `V20261118_020000`，批 4 顺延）。
 - **不手改合并产物**：`industrial-symbols-batch{2,3}.json` 由 6 组 SVG 源编译合并生成；要改形状改
   `fixtures/src/batch<N>/<group>.json` 再跑 `compile-symbol-sources.mjs --batch N` + `merge-symbol-batch.mjs --batch N`。
-- **不重排 `batch<N>-plan.json`**：清单顺序即资产 id 顺序，重排会让已发布的图元引用指向另一条图元。
+- **不重排 `plans/batch<N>-plan.json`**：清单顺序即资产 id 顺序，重排会让已发布的图元引用指向另一条图元。
 - **不照第三方素材库复刻**：图元只按公开工程制图惯例自绘。`tool.savehmi.com` 一类模板站的
   `robots.txt` 全站 Disallow + `noai/noimageai` + `tdm-reservation: 1` + 服务条款禁止截图复制与 AI 还原，
   一律不访问、不截图、不复用；需要新图元就在 `fixtures/src/batch<N>/` 里按硬约束写 SVG。

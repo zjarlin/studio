@@ -1,7 +1,7 @@
 # 第四批图元：SVG 源
 
 这里的 `*.json` 是**人写的标准 SVG**，不是落库产物。编译后才变成
-`../industrial-symbols-batch4.json` 里的 `parts`，再进种子迁移。
+`../../industrial-symbols-batch4.json` 里的 `parts`，再进种子迁移。
 
 终态（2026-11-18 落库版）：6 组 × 18 = **108 条**，部件合计 **1121**，带 `equipmentType` **72** 条；
 合并产物 md5 `950360191ce05c3e353bd94e4f9fabaa`，迁移 `V20261119_010000__seed_industrial_symbols_batch4.sql`
@@ -13,7 +13,7 @@ Flyway checksum `-836392704`）。改任何一条 SVG 都要重跑上面三步�
 node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 4 --group machines
 # 全批
 node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 4 --all
-# 合并成夹具（按 batch4-plan.json 顺序）
+# 合并成夹具（按 ../plans/batch4-plan.json 顺序）
 node studio/scripts/scada-symbols/merge-symbol-batch.mjs --batch 4
 ```
 
@@ -45,7 +45,7 @@ node studio/scripts/scada-symbols/merge-symbol-batch.mjs --batch 4
 
 - `category` 必须等于文件名 `group`，且 ∈ `machines | vessels | valves | pipes | instruments | treatment`。
 - `code` 必须 kebab-case（`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`），全库唯一。
-- `name` 必须与 `studio/scripts/scada-symbols/batch4-plan.json` 里的名字逐字一致。
+- `name` 必须与 `4</node> 里的名字逐字一致。
 - `equipmentType`：`machines | vessels | valves | treatment` **必须有**；`pipes | instruments` **必须没有**。
 - `ports` 坐标在 128×128 内（含边界），`direction` ∈ `in | out | both`，`medium` 可选 `process / air / water / steam / sludge / chemical / biogas / permeate / brine / cake / fuel / exhaust / vacuum / drain / sampling` 之类（`^[A-Za-z][A-Za-z0-9_-]{0,63}$`）。
 - `signals` 小写标识符，最多 32 个；同类图元保持同一套（如泵 `running/alarm`）。

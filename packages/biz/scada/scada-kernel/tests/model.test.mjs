@@ -1,8 +1,8 @@
 import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-// 图元定义已迁入数据库；单测用与迁移同源的夹具（fixtures 就是种子迁移的输入）。
-import INDUSTRIAL_SYMBOLS from '../../../../common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+// 图元定义在数据库里：单测真跑 SQLite 迁移链把 `iot_scada_asset` 读出来，不读任何 JSON 副本。
+import { loadSymbolBatch } from '../../../../common/components/canvas-kernel/frontend/catalog/symbol-database.mjs'
 import { compositionJson } from '../../../../common/components/canvas-kernel/frontend/composition/definition.mjs'
 import {
     compositionDependencies,
@@ -18,6 +18,8 @@ import {
     portPosition,
     validateScene
 } from '../frontend/graphics/scene.mjs'
+
+const INDUSTRIAL_SYMBOLS = await loadSymbolBatch(1)
 
 const symbol = INDUSTRIAL_SYMBOLS.find((item) => item.ports.length > 1)
 const node = (id, x = 100, extra = {}) => ({

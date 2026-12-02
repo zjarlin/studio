@@ -20,6 +20,7 @@ import { inflateSync } from 'node:zlib'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIXTURE_DIR, planPath, sourceDir, fixturePath } from './fixture-dir.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
@@ -35,7 +36,6 @@ const { symbolPalette } = await import(
   resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/theme/canvas-theme.mjs')
 )
 
-const FIXTURE_DIR = resolve(studioRoot, 'packages/common/components/canvas-kernel/frontend/catalog/fixtures')
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const GROUPS = ['machines', 'vessels', 'valves', 'pipes', 'instruments', 'treatment']
@@ -54,10 +54,10 @@ if (!Number.isInteger(BATCH) || BATCH < 2) {
   process.exit(2)
 }
 const BATCH_LABEL = `batch${BATCH}`
-const SOURCE_DIR = resolve(FIXTURE_DIR, `src/${BATCH_LABEL}`)
+const SOURCE_DIR = sourceDir(BATCH)
 const ARTIFACT_DIR = resolve(repoRoot, `artifacts/symbols-${BATCH_LABEL}`)
 /** 本批的成品夹具（其它批的成品夹具由下面的 existingCodes 一并扫描，用于跨批撞车检测）。 */
-const BATCH_FIXTURE = resolve(FIXTURE_DIR, `industrial-symbols-${BATCH_LABEL}.json`)
+const BATCH_FIXTURE = fixturePath(BATCH)
 /** 尺寸与库协议一致；所有内置图元都是 128 见方。 */
 const SIZE = 128
 /** 单组上限：超过说明这一组该拆，而不是把一张联系表挤到看不清。 */

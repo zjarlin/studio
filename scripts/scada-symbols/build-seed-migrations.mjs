@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // 工业图元种子迁移生成器（按批次遍历）。
 //
-// 事实源：studio/packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json（批 1，254 条）
-//        与 …/industrial-symbols-batch2.json（批 2，108 条）；逐批生成，互不影响
-//         studio/packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch2.json（第二批）
+// 事实源：studio/migrations/fixtures/scada-symbols/industrial-symbols.json（批 1，254 条）
+//        与 …-batch2/3/4.json（各 108 条）；逐批生成，互不影响。
+//        JSON 不进源码树：夹具与它生成的迁移同住在 `migrations/`，运行时数据只从数据库来。
 // 产物：iot-scada 的 PostgreSQL / SQLite 两份迁移（每批各一份），把图元写成 iot_scada_asset 里的
 // `kind='SYMBOL'` 全局资产（tenant 0）并补一条 CREATE 历史。
 //
@@ -54,7 +54,7 @@ function header(batch, rows) {
   return [
     `-- 种入工业图元库：${rows.length} 条通用设备图元成为 iot_scada_asset 的全局 SYMBOL 资产（tenant 0）。`,
     '--',
-    `-- 来源：${batch.fixture}（画布内核与前端只消费本表，不再内置几何）。`,
+    `-- 来源：${batch.sourceLabel ?? batch.fixture}（画布内核与前端只消费本表，不再内置几何）。`,
     '-- 生成：scripts/scada-symbols/build-seed-migrations.mjs —— 不要手改本文件，改 fixture 后重跑生成器。',
     '--',
     '-- 约定：',

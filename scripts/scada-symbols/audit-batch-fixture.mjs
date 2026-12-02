@@ -39,7 +39,7 @@ if (!Number.isInteger(batchArg) || batchArg < 2) {
   process.exit(2)
 }
 const BATCH = `batch${batchArg}`
-const FIXTURES = 'studio/packages/common/components/canvas-kernel/frontend/catalog/fixtures'
+const FIXTURES = 'studio/migrations/fixtures/scada-symbols'
 
 const batch2 = listOf(read(`${FIXTURES}/industrial-symbols-${BATCH}.json`))
 /** 其它已上线批次的 code：本批与之撞码会让迁移的幂等守卫静默丢掉新图元。 */
@@ -49,7 +49,7 @@ const earlier = fs
   .filter((file) => file !== `industrial-symbols-${BATCH}.json`)
   .sort()
   .flatMap((file) => listOf(read(`${FIXTURES}/${file}`)))
-const plan = read(`studio/scripts/scada-symbols/${BATCH}-plan.json`)
+const plan = read(`${FIXTURES}/plans/${BATCH}-plan.json`)
 const artifacts = path.join(repoRoot, `artifacts/symbols-${BATCH}`)
 // 运行产物目录不在版本库里：存在才判证据层，不存在就把这一层标成 skipped。
 const hasArtifacts = fs.existsSync(artifacts)

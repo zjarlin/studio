@@ -28,13 +28,17 @@ export const BATCH4_MIGRATION_NAME = 'V20261119_010000__seed_industrial_symbols_
 /**
  * 批次清单：生成器、文本复算、SQLite 端到端都按这张表遍历，加一批只改这里。
  *
- * - `fixture` 是 studio 内的相对路径（同一份路径出现在迁移头部注释里，便于回溯）；
+ * - `fixture` 是 studio 内的相对路径，**指向 `migrations/fixtures/scada-symbols/`**：
+ *   凡是 JSON 一律不进源码树，夹具属于迁移事实源，与迁移同仓同目录维护；
+ * - `sourceLabel` 是**冻结的历史标注**：已应用迁移头部注释里写的就是它，
+ *   迁移不可回改，所以这份文本从此只用于生成时逐字节复现，不随夹具搬迁而变；
  * - `tempTable` / `dollarTag` 每批独立，避免「同一连接里连跑两批」时互相踩名。
  */
 export const SEED_BATCHES = [
   {
     id: 1,
-    fixture: 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols.json',
+    fixture: 'migrations/fixtures/scada-symbols/industrial-symbols.json',
+    sourceLabel: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json',
     migration: MIGRATION_NAME,
     idBase: ASSET_ID_BASE,
     tempTable: 'industrial_symbols_seed',
@@ -42,7 +46,8 @@ export const SEED_BATCHES = [
   },
   {
     id: 2,
-    fixture: 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch2.json',
+    fixture: 'migrations/fixtures/scada-symbols/industrial-symbols-batch2.json',
+    sourceLabel: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch2.json',
     migration: BATCH2_MIGRATION_NAME,
     idBase: BATCH2_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch2',
@@ -50,7 +55,8 @@ export const SEED_BATCHES = [
   },
   {
     id: 3,
-    fixture: 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch3.json',
+    fixture: 'migrations/fixtures/scada-symbols/industrial-symbols-batch3.json',
+    sourceLabel: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch3.json',
     migration: BATCH3_MIGRATION_NAME,
     idBase: BATCH3_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch3',
@@ -58,7 +64,8 @@ export const SEED_BATCHES = [
   },
   {
     id: 4,
-    fixture: 'packages/common/components/canvas-kernel/frontend/catalog/fixtures/industrial-symbols-batch4.json',
+    fixture: 'migrations/fixtures/scada-symbols/industrial-symbols-batch4.json',
+    sourceLabel: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch4.json',
     migration: BATCH4_MIGRATION_NAME,
     idBase: BATCH4_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch4',

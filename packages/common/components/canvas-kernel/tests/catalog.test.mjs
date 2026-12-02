@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validateSymbolDefinition } from '../frontend/catalog/catalog.mjs'
-// 图元的几何已迁到数据库种子（iot-scada 的 V20261117_010000），本仓只留同名夹具：
-// 这里校验的仍是「种进去的那一份」，不是另一份手抄副本。
-import INDUSTRIAL_SYMBOLS from '../frontend/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
+// 图元的几何已种入数据库（iot-scada 的 V20261117_010000 起四批迁移）：
+// 这里校验的就是「库里的那一份」—— 真跑 SQLite 迁移链读出来，源码树里没有 JSON 副本。
+import { loadSymbolBatch } from '../frontend/catalog/symbol-database.mjs'
+
+const INDUSTRIAL_SYMBOLS = await loadSymbolBatch(1)
 
 const base = {
   code: 'custom_component',
