@@ -5,6 +5,8 @@
  * 这样本机 `bun test` 就能证明「规则触发」这部分的算法是对的。
  */
 import { describe, expect, test } from 'bun:test'
+import { renderTemplate } from '../backend/service/rule-engine-service.ts'
+import { ruleFactCatalog } from '../backend/service/rule-catalog.ts'
 import { compilerCatalogView } from '../backend/service/rule-catalog.ts'
 import { RuleCompiler, type FactCatalogView } from '../backend/service/rule-compiler.ts'
 import {
@@ -214,5 +216,45 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     })
     expect(result.matched).toBe(false)
     expect(result.reason).toBe('基线窗口缺少数据，本次不触发')
+  })
+})
+
+describe('规则告警内容模板', () => {
+  const context: EvaluationContext = {
+    rootObjectId: '2001',
+    rootObjectName: '1号泵',
+    tenantId: null,
+    facts: { 'device.telemetry.temperature': 95 },
+    items: [],
+    baselineItems: [],
+    baselineAvailable: false,
+  }
+
+  test('ruleCode / ruleName 是合法占位符，不再原样落库', () => {
+    expect(renderTemplate(
+      '${rootObjectName}发现${ruleCode}发生告警，${ruleName}，当前${device.telemetry.temperature}',
+      context,
+      context.facts,
+      { ruleCode: 'temp_high', ruleName: '温度过高' },
+    )).toBe('1号泵发现temp_high发生告警，温度过高，当前95')
+  })
+
+  test('默认模板带规则编码；未知占位符保持原样', () => {
+    const text = renderTemplate(undefined, context, context.facts, { ruleCode: 'temp_high' })
+    expect(text).toBe('1号泵 触发告警：temp_high')
+    expect(renderTemplate('${unknown}', context, context.facts, null)).toBe('${unknown}')
+  })
+})
+
+describe('模板变量目录', () => {
+  test('后端实际支持的变量都在清单里，且都带中文名与说明', () => {
+    const codes = (ruleFactCatalog().templateVariables ?? []).map((item) => item.code)
+    for (const code of ['rootObjectId', 'rootObjectName', 'ruleCode', 'ruleName']) {
+      expect(codes).toContain(code)
+    }
+    for (const item of ruleFactCatalog().templateVariables ?? []) {
+      expect(item.label.length).toBeGreaterThan(0)
+      expect(item.description.length).toBeGreaterThan(0)
+    }
   })
 })

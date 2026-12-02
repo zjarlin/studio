@@ -270,7 +270,7 @@ const TABLE_OVERRIDES: ReadonlyMap<string, string> = new Map([
  *
  * 关键在「JVM 的过滤来自**实体注解**，不是列的存在」：`iot_device_data` /
  * `infra_file` / `system_mail_*` 这五张表确实没有 `deleted` 列，而
- * `iot_fault_alarm` 有七列生命周期（`lifecycle_state` / `firing_since` / …）
+ * `iot_fault_alarm` 有 `alarm_status` / `firing_since` / `dedup_key` 等生命周期列
  * **不参与**可见性。按列名推今天恰好对，明天加一列就静默错 —— 而错的形态是
  * 「本该藏起来的行出现了」，不会有任何报错。
  *

@@ -6,7 +6,7 @@
 //
 // 宿主已声明 `vant`（peer），本包只负责「装进应用」；宿主侧由 `virtual:cordis-plugins`
 // 扫描本包 `package.json` 的 `exports['./di']` 自动副作用导入，不需要宿主写一行。
-import { Context } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import {
   CompiletimePlugin,
   Single,

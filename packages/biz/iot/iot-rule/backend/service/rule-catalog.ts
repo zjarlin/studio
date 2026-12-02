@@ -121,6 +121,7 @@ export function ruleFactCatalog(): RuleFactCatalog {
       { code: 'rootObjectId', label: '对象编号', description: '触发规则的对象 id', scope: 'CONTEXT' },
       { code: 'rootObjectName', label: '对象名称', description: '触发规则的对象名称', scope: 'CONTEXT' },
       { code: 'ruleCode', label: '规则编码', description: '当前规则编码', scope: 'CONTEXT' },
+      { code: 'ruleName', label: '规则名称', description: '当前规则名称', scope: 'CONTEXT' },
       { code: 'matchedCount', label: '命中数', description: '聚合窗口内命中对象数', scope: 'AGGREGATE' },
       { code: 'totalCount', label: '总数', description: '聚合窗口内对象总数', scope: 'AGGREGATE' },
       { code: 'matchRatio', label: '命中比例', description: '命中数 / 总数', scope: 'AGGREGATE' },

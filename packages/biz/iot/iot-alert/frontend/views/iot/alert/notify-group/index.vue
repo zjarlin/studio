@@ -85,7 +85,7 @@
           filterable
           clearable
           class="!w-240px"
-          :placeholder="memberForm.memberType === 'USER' ? '搜索并选择用户' : '搜索并选择角色/班组'"
+          :placeholder="memberForm.memberType === 'USER' ? '搜索并选择用户' : '搜索并选择指定角色'"
         >
           <el-option
             v-for="option in memberIdOptions"

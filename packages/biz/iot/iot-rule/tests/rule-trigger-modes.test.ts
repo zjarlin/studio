@@ -51,7 +51,7 @@ describe('触发模式门禁', () => {
       {} as never,
     )
     await expect(eventService.run({ versionId: 'v-event', mode: 'EVENT', from: '', to: '', nodeIds: ['3001'] }))
-      .resolves.toEqual({ executions: [], alarmsCreated: 0 })
+      .resolves.toEqual({ executions: [], alarmsCreated: 0, alarmsRecovered: 0 })
     await expect(service.run({ versionId: 'v1', mode: 'EVENT', from: '', to: '' }))
       .rejects.toThrow('规则未启用触发模式：EVENT')
   })

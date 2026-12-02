@@ -48,10 +48,12 @@
         <div class="rule-grid rule-grid--3">
           <el-form-item label="告警等级">
             <el-select v-model="action.params.level" class="w-full">
-              <el-option label="普通 (NORMAL)" value="NORMAL" />
-              <el-option label="警告 (WARN)" value="WARN" />
-              <el-option label="严重 (ERROR)" value="ERROR" />
-              <el-option label="致命 (FATAL)" value="FATAL" />
+              <el-option
+                v-for="level in ALERT_LEVELS"
+                :key="level.value"
+                :label="level.label"
+                :value="level.value"
+              />
             </el-select>
           </el-form-item>
         </div>
@@ -60,7 +62,7 @@
           :model-value="textParam(action, 'messageTemplate')"
           :variables="usableVariables"
           :warnings="templateWarnings(action, 'messageTemplate')"
-          placeholder="${rootObjectName}满足规则 ${name}，命中 ${matchedCount}/${totalCount}"
+          placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
           @update:model-value="setParam(action, 'messageTemplate', $event)"
         />
         <div class="rule-muted">消息写入告警记录；收件人、渠道与最终通知正文由通知策略决定。</div>
@@ -148,6 +150,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ALERT_LEVELS } from '@zjarlin/iot-alert-ui/shared'
 import type {
   RuleActionDsl,
   RuleActionDefinition,

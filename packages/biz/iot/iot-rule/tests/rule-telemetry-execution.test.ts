@@ -5,6 +5,10 @@
  * 求值为 false；这里用 fake DB 走完 catalog → compiler → run，断言遥测进入 facts。
  */
 import { describe, expect, test } from 'bun:test'
+import {
+  clearAlarmEventListeners,
+  subscribeAlarmEvents,
+} from '@zjarlin/iot-alert-ui/backend'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
@@ -25,28 +29,46 @@ const dsl: RuleDsl = {
   testSamples: [],
 }
 
-function harness(value: string): {
+function harness(value: string, activeAlarmId?: string): {
   service: RuleEngineService
   captured: Array<{ readonly facts: Row; readonly matched: boolean }>
   seen: string[]
   seenParams: ReadonlyArray<readonly unknown[]>
+  transactionQueries: Array<{ readonly sql: string; readonly params: readonly unknown[] }>
+  recoveredEvents: Row[]
+  emittedEvents: Row[]
 } {
   const seen: string[] = []
   const seenParams: unknown[][] = []
+  const transactionQueries: Array<{ sql: string; params: readonly unknown[] }> = []
+  const recoveredEvents: Row[] = []
+  const emittedEvents: Row[] = []
+  const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as Row))
   const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
   const document = JSON.stringify({ properties: { temperature: { title: '温度', type: 'number' } } })
   const db = {
     connection: () => ({
       dialect: 'postgres' as const,
       placeholder: 'numbered' as const,
-      transaction: async (work: (session: { query: () => Promise<{ rows: Row[] }> }) => Promise<void>) =>
-        await work({ query: async () => ({ rows: [] }) }),
+      transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+        await work({
+          query: async (sql: string, params: readonly unknown[] = []) => {
+            transactionQueries.push({ sql, params })
+            return { rows: [], rowCount: 1 }
+          },
+        }),
     }),
     query: async (sql: string, params: readonly unknown[] = []) => {
       seen.push(sql)
       seenParams.push([...params])
       if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
         return { rows: [{ n: 0 }], rowCount: 1 }
+      }
+      if (sql.includes('FROM iot_fault_alarm')) {
+        return {
+          rows: activeAlarmId === undefined ? [] : [{ id: activeAlarmId, alarm_status: 'ACTIVE' }],
+          rowCount: activeAlarmId === undefined ? 0 : 1,
+        }
       }
       if (sql.includes('JOIN iot_model_document') && sql.includes('COMPONENT')) return { rows: [], rowCount: 0 }
       if (sql.includes('JOIN iot_model_document')) {
@@ -75,10 +97,16 @@ function harness(value: string): {
       return input
     },
   }
-  const outbox = { append: async () => undefined }
+  const outbox = {
+    append: async () => '501',
+    appendInSession: async (_session: unknown, event: Row) => {
+      recoveredEvents.push(event)
+      return '502'
+    },
+  }
   const notification = { dispatch: async () => undefined }
   const service = new RuleEngineService(db as never, {} as never, store as never, outbox as never, notification as never)
-  return { service, captured, seen, seenParams }
+  return { service, captured, seen, seenParams, transactionQueries, recoveredEvents, emittedEvents, stop }
 }
 
 describe('规则执行：动态物模型字段取真实遥测值', () => {
@@ -112,5 +140,54 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     expect(countSql).toContain('rule_code = $1')
     expect(countSql).toContain('device_id = $2')
     expect(seenParams[countIndex]).toEqual(['temp_high', '2001'])
+  })
+})
+
+describe('规则回落自动恢复', () => {
+  const input = { versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' } as const
+
+  test('条件不再满足时把活动告警置 RECOVERED，并写轨迹与补发事件', async () => {
+    const alarmId = '179619090328969023'
+    const h = harness('60', alarmId)
+    const result = await h.service.run(input)
+
+    expect(result.alarmsCreated).toBe(0)
+    expect(result.alarmsRecovered).toBe(1)
+    const update = h.transactionQueries.find((q) => q.sql.includes('UPDATE iot_fault_alarm'))
+    expect(update?.sql).toContain("alarm_status='RECOVERED'")
+    expect(update?.sql).toContain('recover_time=')
+    expect(update?.params).toEqual([alarmId])
+    const lifecycle = h.transactionQueries.find((q) => q.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))
+    expect(lifecycle?.sql).toContain("'AUTO_RECOVER'")
+    expect(lifecycle?.sql).not.toContain('actor_id')
+    expect(lifecycle?.params).toContain(alarmId)
+    expect(h.recoveredEvents).toHaveLength(1)
+    expect(h.recoveredEvents[0]?.type).toBe('iot.fault-alarm.recovered')
+    expect((h.recoveredEvents[0]?.payload as Row | undefined)?.ruleCode).toBe('temp_high')
+  })
+
+  test('没有活动告警时不产生恢复写入', async () => {
+    const h = harness('60')
+    const result = await h.service.run(input)
+    expect(result.alarmsRecovered).toBe(0)
+    expect(h.transactionQueries.some((q) => q.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
+    expect(h.recoveredEvents).toHaveLength(0)
+  })
+})
+
+describe('告警事件稳定游标', () => {
+  test('规则自动恢复：实时帧带 outbox 数字 eventId，刷新后回放帧可用同一游标去重', async () => {
+    const input = { versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' } as const
+    const alarmId = '179619090328969023'
+    const h = harness('60', alarmId)
+    try {
+      await h.service.run(input)
+      expect(h.emittedEvents).toHaveLength(1)
+      const emitted = h.emittedEvents[0]
+      expect(emitted?.type).toBe('iot.fault-alarm.recovered')
+      expect(String((emitted?.payload as Row | undefined)?.eventId)).toBe('502')
+    } finally {
+      h.stop()
+    }
   })
 })

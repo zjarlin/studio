@@ -2,6 +2,11 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
+import {
+  clearTelemetrySampleListeners,
+  subscribeTelemetrySampleEvents,
+  type TelemetrySampleEvent,
+} from '../runtime/telemetry-event-bus.ts'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
 
 /**
@@ -282,5 +287,51 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
       `SELECT device_node_id, COUNT(*) AS n FROM iot_aggregate_telemetry WHERE identifier = 'flow' GROUP BY device_node_id`,
     ).all() as { device_node_id: string; n: number }[]
     expect(perDevice.map((row) => row.n)).toEqual([2, 2])
+  })
+})
+
+describe('遥测落库事件（EVENT 规则触发源）', () => {
+  test('append 提交后发一批点位；revision 守卫失败不发', async () => {
+    clearTelemetrySampleListeners()
+    try {
+      const { db } = memoryDb()
+      const store = new RuntimeTelemetryStore(db)
+      const events: TelemetrySampleEvent[] = []
+      const unsubscribe = subscribeTelemetrySampleEvents((event) => events.push(event))
+      try {
+        expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
+        expect(events).toHaveLength(1)
+        expect(events[0]).toMatchObject({ nodeId: '1', deviceId: '', identifiers: ['flow', 'level'] })
+        expect(events[0]?.tenantId).toBeNull()
+
+        // 视图改版：守卫返回 false，这一批没有落库，也不能触发规则。
+        expect(await store.append(view('new-revision'), 'c1', samples(1, 1), Date.now(), 0)).toBe(false)
+        expect(events).toHaveLength(1)
+      } finally {
+        unsubscribe()
+      }
+    } finally {
+      clearTelemetrySampleListeners()
+    }
+  })
+
+  test('单个监听者抛错不影响其他监听者', async () => {
+    clearTelemetrySampleListeners()
+    try {
+      const seen: string[] = []
+      const offBad = subscribeTelemetrySampleEvents(() => { throw new Error('listener failed') })
+      const offGood = subscribeTelemetrySampleEvents((event) => seen.push(event.nodeId))
+      try {
+        const { db } = memoryDb()
+        const store = new RuntimeTelemetryStore(db)
+        await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)
+        expect(seen).toEqual(['1'])
+      } finally {
+        offBad()
+        offGood()
+      }
+    } finally {
+      clearTelemetrySampleListeners()
+    }
   })
 })

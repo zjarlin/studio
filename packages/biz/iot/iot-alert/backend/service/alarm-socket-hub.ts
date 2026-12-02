@@ -49,6 +49,16 @@ export interface AlarmEvent {
 
 export class AlarmSocketHub {
   private readonly connections = new Map<Socket, Connection>()
+  /**
+   * 异步鉴权窗口里到达的订阅帧。
+   *
+   * 宿主的 `open()` 是 async（要 verifyAccess），浏览器在 `onopen` 里立刻发订阅帧；
+   * 这一帧可能早于 `add()` 到达。此前 `handleMessage` 查不到连接就直接 return，
+   * 连接随后永远停在 `subscribed=false`，告警事件被 `broadcast()` 全部跳过 ——
+   * 投递回执仍显示 WebSocket 渠道 SENT（那个回执只是占位数，见 notify-channel-sender），
+   * 但页面上一条通知都没有。这里把订阅意图暂存，鉴权完成后在 `add()` 里补上。
+   */
+  private readonly pendingSubscriptions = new WeakMap<Socket, boolean>()
 
   constructor(private readonly verifier: AlarmTokenVerifier) {}
 
@@ -57,18 +67,24 @@ export class AlarmSocketHub {
     if (token === null || token === '') return null
     try {
       const claims = await this.verifier.verifyAccess(token)
-      return { tenantId: claims.principal.tenantId ?? null }
+      return { tenantId: normalizeTenant(claims.principal.tenantId) }
     } catch {
       return null
     }
   }
 
   add(socket: Socket, tenantId: number | null): void {
-    this.connections.set(socket, { tenantId, subscribed: false })
+    const subscribed = this.pendingSubscriptions.get(socket) === true
+    this.pendingSubscriptions.delete(socket)
+    this.connections.set(socket, { tenantId: normalizeTenant(tenantId), subscribed })
+    if (subscribed) {
+      socket.send(this.frame({ type: `${ALARM_TOPIC}.subscribed`, payload: { subscribed: true } }))
+    }
   }
 
   remove(socket: Socket): void {
     this.connections.delete(socket)
+    this.pendingSubscriptions.delete(socket)
   }
 
   /** 处理一帧客户端消息：ping → pong；订阅帧 → 订阅确认。 */
@@ -95,7 +111,11 @@ export class AlarmSocketHub {
     const subscribed = content !== null && typeof content === 'object'
       && (content as { readonly subscribed?: unknown }).subscribed === true
     const connection = this.connections.get(socket)
-    if (connection === undefined) return
+    if (connection === undefined) {
+      // 鉴权还没完成：记住订阅意图，add() 时再生效并回确认帧。
+      this.pendingSubscriptions.set(socket, subscribed)
+      return
+    }
     connection.subscribed = subscribed
     socket.send(this.frame({
       type: `${ALARM_TOPIC}.${subscribed ? 'subscribed' : 'unsubscribed'}`,
@@ -113,10 +133,13 @@ export class AlarmSocketHub {
   broadcast(event: AlarmEvent): number {
     const frame = this.frame(event)
     let sent = 0
+    const eventTenant = normalizeTenant(event.tenantId)
     for (const [socket, connection] of this.connections) {
       if (!connection.subscribed) continue
-      if (event.tenantId !== undefined && event.tenantId !== null
-        && connection.tenantId !== null && connection.tenantId !== event.tenantId) continue
+      // JWT 里的 tenantId 可能是字符串，规则版本里是数字；两侧都归一后再比，
+      // 否则同租户也会被严格不等判成跨租户，弹窗静默丢失。
+      if (eventTenant !== null && connection.tenantId !== null
+        && connection.tenantId !== eventTenant) continue
       if (socket.readyState !== 1) continue
       socket.send(frame)
       sent += 1
@@ -131,4 +154,10 @@ export class AlarmSocketHub {
   private frame(event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> }): string {
     return JSON.stringify({ type: 'app-event', content: JSON.stringify({ topic: ALARM_TOPIC, ...event }) })
   }
+}
+
+function normalizeTenant(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const tenant = Number(value)
+  return Number.isFinite(tenant) ? tenant : null
 }

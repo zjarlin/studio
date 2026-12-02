@@ -106,7 +106,7 @@
       </el-form-item>
       <el-form-item label="重复间隔(秒)">
         <el-input-number v-model="repeatInterval" :min="0" :max="86400" controls-position="right" />
-        <span class="ml-8px text-12px text-gray-500">0 或不填表示 FIRING 期间不重复提醒</span>
+        <span class="ml-8px text-12px text-gray-500">0 或不填表示告警期间不重复提醒</span>
       </el-form-item>
       <el-form-item label="渠道组合">
         <div v-for="(channel, index) in form.channels" :key="index" class="mb-8px flex items-center gap-8px">
@@ -150,6 +150,9 @@
   </Dialog>
 
   <Dialog v-model="previewVisible" title="投递预览" width="760px">
+    <div class="mb-12px text-12px text-gray-500">
+      用一条模拟事件跑一遍策略解析，只展示会命中哪些渠道、收件人和消息内容，不发送真实通知、不写投递回执。级别需与渠道组合里的级别一致；无结果时检查策略是否启用、规则编码是否匹配、通知组是否有成员。
+    </div>
     <el-form :inline="true" :model="preview">
       <el-form-item label="事件 ID">
         <el-input v-model="preview.eventId" class="!w-200px" />
@@ -159,12 +162,20 @@
           <el-option v-for="lv in ALERT_LEVELS" :key="lv.value" :label="lv.label" :value="lv.value" />
         </el-select>
       </el-form-item>
+      <el-form-item label="规则编码">
+        <el-input v-model="preview.ruleCode" class="!w-160px" placeholder="留空表示不限规则" />
+      </el-form-item>
       <el-form-item>
         <el-button type="primary" @click="runPreview">解析</el-button>
       </el-form-item>
     </el-form>
     <el-alert v-if="previewResult?.suppressed" :title="previewResult.reason || '通知被抑制'" type="warning" />
-    <el-table v-else :data="previewResult?.plans || []" border>
+    <el-table
+      v-else
+      :data="previewResult?.plans || []"
+      border
+      empty-text="没有命中任何投递计划：检查策略是否启用、规则编码与级别是否匹配、通知组是否有成员"
+    >
       <el-table-column label="渠道" prop="channel">
         <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
       </el-table-column>
@@ -282,7 +293,9 @@ function templateOptionsFor(channel: NotifyPolicyChannel) {
   const prefix = TEMPLATE_PREFIX[channel.channel]
   if (!prefix) return []
   const options = (templateChoices.value[channel.channel] ?? [])
-    .filter((item) => item.status === 1)
+    // alarm_notify 是站内信外壳模板（content={{content}}），由发送器最外层包装用，
+    // 不能选作渠道正文模板，否则正文会变成字面量 {{content}}。
+    .filter((item) => item.status === 1 && item.code !== 'alarm_notify')
     .map((item) => ({
       value: `${prefix}:${item.code}`,
       label: `${item.name || item.code}（${item.code}）`
@@ -295,7 +308,12 @@ function templateOptionsFor(channel: NotifyPolicyChannel) {
 }
 
 const previewVisible = ref(false)
-const preview = ref({ eventId: `preview-${Date.now()}`, level: 3 })
+const preview = ref({
+  eventId: `preview-${Date.now()}`,
+  level: 3,
+  ruleCode: '',
+  tenantId: undefined as EntityId | null | undefined
+})
 const previewResult = ref<ResolveResult | null>(null)
 
 const rules = {
@@ -383,7 +401,8 @@ function onChannelChange(channel: NotifyPolicyChannel) {
 }
 
 function addChannel() {
-  // templateCode 留空时后端用 DEFAULT_TEMPLATE（${...} 语法）；模板表里的 {{...}} 模板是消息外壳，不适合做正文模板。
+  // templateCode 留空时站内信直接用 ${alarmContent}（规则告警正文）；alarm_notify 只是外壳模板，
+  // 已从下拉里过滤，不能选作正文模板。
   form.value.channels.push({ level: 3, channel: 3, templateCode: null })
 }
 
@@ -405,7 +424,8 @@ async function submit() {
       matchConditions: buildConditions(),
       repeatIntervalSeconds: repeatInterval.value || null
     }
-    delete payload.id
+    // 后端 savePolicy 以 id 有无区分 UPDATE / INSERT：编辑必须带上原 id，
+    // 删掉就会被当作新增，列表里多出一条同名策略。新增时 emptyPolicy() 本身没有 id。
     delete payload.tenantId
     await policyService.save(payload)
     message.success('保存成功')
@@ -424,7 +444,15 @@ async function handleDelete(row: NotifyPolicy) {
 }
 
 function openPreview(row?: NotifyPolicy) {
-  preview.value = { eventId: `preview-${Date.now()}`, level: row?.channels[0]?.level ?? 3 }
+  // 用策略自己的规则编码与租户构造模拟事件：此前硬编码 'preview'，
+  // 与策略里的 ruleCodes 必然不匹配，预览永远「暂无数据」。
+  const ruleCodes = row?.matchConditions?.ruleCodes
+  preview.value = {
+    eventId: `preview-${Date.now()}`,
+    level: row?.channels[0]?.level ?? 3,
+    ruleCode: Array.isArray(ruleCodes) && ruleCodes.length ? String(ruleCodes[0]) : '',
+    tenantId: row?.tenantId
+  }
   previewResult.value = null
   previewVisible.value = true
 }
@@ -432,8 +460,10 @@ function openPreview(row?: NotifyPolicy) {
 async function runPreview() {
   previewResult.value = await policyService.resolve({
     eventId: preview.value.eventId,
+    tenantId: preview.value.tenantId ?? null,
     level: preview.value.level,
-    labels: { ruleCode: 'preview' },
+    // 策略未限定规则时留空，让「匹配所有告警」的策略也能预览出结果。
+    labels: preview.value.ruleCode ? { ruleCode: preview.value.ruleCode } : {},
     variables: { deviceName: '示例设备', metricName: '温度', metricValue: '88' }
   })
 }

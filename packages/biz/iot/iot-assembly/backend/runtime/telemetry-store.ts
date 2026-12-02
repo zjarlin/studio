@@ -14,6 +14,7 @@
 import type { Db } from '@zjarlin/grm-db/backend'
 import type { AssemblyView, PropertySample } from '../../shared/index.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
+import { emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
 
 export interface ActiveAssembly {
   readonly nodeId: string
@@ -169,7 +170,7 @@ export class RuntimeTelemetryStore {
     // 静默超时也强制提交：设备停发且不再来新采样时，尾部点不能一直留在内存里。
     const expired = this.flushExpired(view, nowMillis)
 
-    return await this.db.transaction(async (session) => {
+    const accepted = await this.db.transaction(async (session) => {
       const current = await session.query<Record<string, unknown>>(this.sql(
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
@@ -238,6 +239,21 @@ export class RuntimeTelemetryStore {
       ])
       return true
     })
+    // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
+    // 用可选链兼容测试夹具里未声明 owner 的旧视图；产品级装配没有单一设备可定位。
+    if (accepted) {
+      const identifiers = [...new Set(samples.map((sample) => sample.key))]
+      if (identifiers.length > 0) {
+        emitTelemetrySampleEvent({
+          nodeId: view.nodeId,
+          deviceId: view.owner?.kind === 'DEVICE' ? view.owner.id : '',
+          tenantId: null,
+          identifiers,
+          atMillis: nowMillis,
+        })
+      }
+    }
+    return accepted
   }
 
   /**

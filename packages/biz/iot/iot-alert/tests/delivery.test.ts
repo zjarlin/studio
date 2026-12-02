@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
+import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 import { DeliveryRepository } from '../backend/service/delivery-repository.ts'
 import { DefaultNotifyChannelSender } from '../backend/service/notify-channel-sender.ts'
 import { NotificationDispatcher, MAX_ATTEMPTS } from '../backend/service/notification-dispatcher.ts'
@@ -21,6 +22,8 @@ function memoryDb(): Database {
       state TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0,
       sent_at INTEGER, error TEXT, external_id TEXT, created_at INTEGER
     );
+    CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER);
+    INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT);
     CREATE TABLE system_user_message (
       id TEXT PRIMARY KEY, create_time INTEGER, update_time INTEGER, creator INTEGER,
@@ -64,10 +67,11 @@ function services(db: Database) {
     transaction: async <T>(fn: (session: never) => Promise<T>) => await fn(grm as never),
   }
   const store = new DeliveryRepository(grm as never)
+  const alarms = new AlarmRepository(grm as never)
   const sender = new DefaultNotifyChannelSender(grm as never)
   // Dispatcher 的 resolve 服务不影响本测：只测 dispatchPlans / retryPending 两条不经过 resolve 的路径。
-  const dispatcher = new NotificationDispatcher({} as never, store, sender)
-  return { store, sender, dispatcher }
+  const dispatcher = new NotificationDispatcher({} as never, store, sender, alarms)
+  return { store, sender, dispatcher, alarms }
 }
 
 describe('S4 断线补发（outbox）', () => {
@@ -116,6 +120,12 @@ describe('S4 断线补发（outbox）', () => {
     const all = await outbox.replay(null, null)
     expect(all).toHaveLength(3)
     expect(all.map((item) => item.id)).toEqual(['1', '2', '3'])
+    // 回放帧必须带 outbox id 作 eventId，且与 item.id 一致。
+    // 前端靠这个数字游标跨刷新去重；缺失会导致刷新后重弹全部历史告警。
+    for (const item of all) {
+      expect(item.event.payload.eventId).toBe(item.id)
+      expect(String(item.event.payload.eventId)).toMatch(/^\d+$/)
+    }
 
     const afterFirst = await outbox.replay('1', null)
     expect(afterFirst).toHaveLength(2)
@@ -149,6 +159,19 @@ describe('S4 投递状态机', () => {
     expect(String(row.external_id)).toBe('ws:evt-1')
   })
 
+  test('dispatch：成功后回写告警 last_notified_at，失败不回写', async () => {
+    const db = memoryDb()
+    const { dispatcher } = services(db)
+    // 告警 id 必须是十进制，否则 idEquals 生成恒假谓词。
+    await dispatcher.dispatchPlans([
+      plan({ eventId: '1', channel: 4 }),
+      plan({ eventId: '2', channel: 2 }),
+    ], null)
+    const rows = db.query('SELECT id, last_notified_at FROM iot_fault_alarm ORDER BY id').all() as Record<string, unknown>[]
+    expect(rows[0]?.last_notified_at).not.toBeNull()
+    expect(rows[1]?.last_notified_at).toBeNull()
+  })
+
   test('dispatch：短信/邮件未装配 → FAILED 且 error 非空', async () => {
     const db = memoryDb()
     const { dispatcher } = services(db)
@@ -168,8 +191,10 @@ describe('S4 投递状态机', () => {
     await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
     const row = db.query('SELECT state FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
-    const messages = db.query('SELECT user_id, type, content FROM system_user_message').all() as Record<string, unknown>[]
+    const messages = db.query('SELECT id, user_id, type, content FROM system_user_message').all() as Record<string, unknown>[]
     expect(messages).toHaveLength(1)
+    // PG 的 id 是 bigint：`${Date.now()}-${random}` 会直接报 invalid input syntax。
+    expect(String(messages[0]?.id)).toMatch(/^\d+$/)
     expect(messages[0]?.user_id).toBe(88)
     expect(messages[0]?.type).toBe('alarm_notify')
     expect(String(messages[0]?.content)).toContain('温度过高')

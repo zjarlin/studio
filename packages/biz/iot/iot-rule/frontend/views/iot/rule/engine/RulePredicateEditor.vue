@@ -23,13 +23,18 @@
     </template>
     <div v-else class="rule-condition-row">
       <el-select v-model="expression.left" filterable placeholder="选择事实字段" aria-label="事实字段" @change="changeFact">
-        <el-option v-for="fact in facts" :key="fact.code" :value="fact.code" :label="fact.name" />
+        <el-option v-for="fact in facts" :key="fact.code" :value="fact.code" :label="factLabel(fact)" />
       </el-select>
       <el-select v-model="expression.operator" placeholder="操作符" aria-label="比较运算" @change="changeComparison">
         <el-option v-for="operator in selectedFact?.operators ?? ['EQ']" :key="operator" :value="operator"
           :label="operatorLabels[operator]" />
       </el-select>
-      <el-input v-if="!unary" :model-value="displayValue" :placeholder="setOperator ? '用逗号分隔多个值' : '比较值'"
+      <el-select v-if="!unary && enumOptions.length > 0" :model-value="enumSelection"
+        :multiple="setOperator" :placeholder="setOperator ? '选择状态（可多选）' : '选择状态'"
+        aria-label="比较值" @update:model-value="updateEnumValue">
+        <el-option v-for="option in enumOptions" :key="option.value" :label="option.label" :value="option.value" />
+      </el-select>
+      <el-input v-else-if="!unary" :model-value="displayValue" :placeholder="setOperator ? '用逗号分隔多个值' : '比较值'"
         aria-label="比较值" @update:model-value="updateValue" />
     </div>
   </div>
@@ -37,11 +42,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RuleComparisonOperator, RuleExpressionDsl, RuleFactDefinition } from '../../../../../shared/index.ts'
+import { factLabel } from './fact-visibility.ts'
 const expression = defineModel<RuleExpressionDsl>({ required: true })
 const props = defineProps<{ facts: RuleFactDefinition[] }>()
 const selectedFact = computed(() => props.facts.find((fact) => fact.code === expression.value.left))
 const unary = computed(() => ['IS_NULL', 'IS_NOT_NULL'].includes(expression.value.operator ?? ''))
 const setOperator = computed(() => ['IN', 'NOT_IN'].includes(expression.value.operator ?? ''))
+/** ENUM 事实只从目录声明的 enumValues 里选，显示中文标签、存英文码。 */
+const ENUM_LABELS: Record<string, string> = { ONLINE: '在线', OFFLINE: '离线', UNKNOWN: '未知' }
+const enumOptions = computed(() => selectedFact.value?.dataType === 'ENUM'
+  ? (selectedFact.value?.enumValues ?? []).map((value) => ({ value, label: ENUM_LABELS[value] ?? value }))
+  : [])
+const enumSelection = computed(() => setOperator.value
+  ? (expression.value.values ?? []).map(String)
+  : (expression.value.right === undefined || expression.value.right === null ? [] : [String(expression.value.right)]))
 const displayValue = computed(() => setOperator.value
   ? (expression.value.values ?? []).join(', ')
   : String(expression.value.right ?? ''))
@@ -84,6 +98,15 @@ const updateValue = (value: string) => {
     expression.value.values = value.split(',').map(parseValue)
   } else {
     expression.value.right = parseValue(value)
+  }
+}
+const updateEnumValue = (value: string | string[]) => {
+  if (setOperator.value) {
+    expression.value.values = Array.isArray(value) ? value : [value]
+    delete expression.value.right
+  } else {
+    expression.value.right = Array.isArray(value) ? value[0] : value
+    expression.value.values = []
   }
 }
 </script>
