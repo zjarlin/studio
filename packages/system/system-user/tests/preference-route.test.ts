@@ -163,11 +163,21 @@ describe('偏好路由', () => {
     }
   })
 
+  /**
+   * 空体那一格的变化是上一轮（`receiveObjectBody`）修出来的，不是这里放宽的。
+   *
+   * JVM 实测 30 格一致：**不带体 / `""` / `"   "` / `"\n\t"` / 字面量 `null`**
+   * 全部回 `400 请求必须是 JSON 对象`，只有「看着像 JSON 但解不开」（`{oops`、
+   * 截断、尾随垃圾）才是 `JSON 格式非法`。判据的层级不同：Ktor 的
+   * `receive<T>()` 先看**有没有东西可反序列化**（空 → `NoTransformationFound`），
+   * 再看**反序列化成不成功**。把两档合成一档会让「少发了一个体」与
+   * 「体里少了一个括号」给同一句提示，而这两种错误一个该去查调用方、一个该去查数据。
+   */
   test('请求体判据是 receiveObjectBody：空体与非对象各自一句', async () => {
     const { stub } = service()
     const app = userPreferenceRouteApp(stub)
     expect((await rejectionOf(call(app, '/system/user/preferences/update', { method: 'PUT' }))).message)
-      .toBe('JSON 格式非法')
+      .toBe('请求必须是 JSON 对象')
     expect((await rejectionOf(call(app, '/system/user/preferences/update', {
       method: 'PUT',
       raw: 'null',

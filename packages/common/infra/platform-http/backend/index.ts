@@ -32,7 +32,16 @@ export {
   type MultipartPart,
 } from "./multipart.ts"
 export {
+  decodeUtf8LikeJdk,
+  KtorUrlDecodeException,
+  ktorDecodeUrlPathPart,
+  ktorDecodeUrlQueryComponent,
+  parseKtorSearchParams,
+} from "./url-codec.ts"
+export {
   ApiController,
+  LEGACY_BODY_SHAPE_ERROR,
+  rawSearchOf,
   routeAppsOf,
   defineRouteApp,
   NOT_HANDLED,

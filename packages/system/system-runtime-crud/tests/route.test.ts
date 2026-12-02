@@ -155,20 +155,47 @@ describe('runtime CRUD 路由', () => {
   })
 
   /**
-   * 实测（bun 1.4.2 + elysia）：`params.code` 对这两种路径都是 `undefined`，
-   * 而旧协议对它们回的是 `400 资源编码非法`。所以处理器必须从 URL 原文取段。
+   * 非法百分号 → `400 请求体缺失、格式错误或 Content-Type 不受支持`。
+   *
+   * ## 文案是换过的，而且换的理由是「旧的那句不存在」
+   *
+   * 上一版断言 `message: '资源编码非法'`。那句话在 Kotlin 冻结源里**一处都没有**
+   * （`grep -rn 资源编码非法` 在 `okm-lib` 归档上零命中），`RuntimeCrudController.kt`
+   * 的六条端点只有 `缺少资源编码`（`code` 为 null 时）。而 JVM 对 `/%zz/metadata`
+   * 的真实回答是 `400 请求体缺失、格式错误或 Content-Type 不受支持` ——
+   * `RoutingResolveContext.parse()` 的 `URLDecodeException` 被包成
+   * `BadRequestException`，落到 `StatusPages` 的 `respondRequestBodyError()`。
+   *
+   * ## 为什么这条用例必须有（即使真实链路走不到这里）
+   *
+   * 经适配器时，`routePath()` 先解一遍就 400 了，处理器根本进不来。但进程内直接调
+   * （用例、桌面壳、全栈装配）没有适配器，漏出去的 `KtorUrlDecodeException` 会被
+   * `route-app.ts` 的 `onError` 归一成 500 `服务器内部错误`。同一输入两条通道
+   * 给出 400 / 500 两份答案 —— 这条用例钉的就是「两条通道同一份答案」。
    */
-  test('非法百分号是 400 资源编码非法，不是「资源不存在」也不是 500', async () => {
+  test('非法百分号是 400 请求体缺失（两条通道同一份答案，不是 500）', async () => {
     const { api, calls } = facade()
     const app = runtimeCrudRouteApp(api)
-    for (const path of ['/runtime-crud/%E0%A4%A/metadata', '/runtime-crud/%zz/metadata']) {
+    for (const path of ['/runtime-crud/%zz/metadata', '/runtime-crud/%E0%A4%A/metadata']) {
       const error = await rejectionOf(call(app, path))
-      expect({ path, ...error }).toMatchObject({ path, kind: 'validation', message: '资源编码非法' })
+      expect({ path, ...error }).toMatchObject({
+        path,
+        kind: 'validation',
+        message: '请求体缺失、格式错误或 Content-Type 不受支持',
+      })
     }
     expect(calls).toEqual([])
   })
 
-  test('编码的斜杠是数据不是分隔符：`a%2Fb` 是一个资源编码', async () => {
+  /**
+   * 编码的斜杠是**数据**不是分隔符 —— 但解它的是适配器，不是这里。
+   *
+   * 适配器的 `decodePath()` 逐段解码后再把段内的 `/` 转义回 `%2F`
+   * （见 `system-api/backend/legacy-app.ts`），所以处理器拿到的仍是 `a%2Fb`；
+   * 由 `new URL(...).pathname` 读到的是**浏览器已经解开**的 `a/b`。
+   * 两条路径都验，免得「本包单独调用」与「经适配器」的形状漂移。
+   */
+  test('段内的 `/` 不造段边界：`a%2Fb` 是一个资源编码', async () => {
     const { api, calls } = facade()
     await call(runtimeCrudRouteApp(api), '/runtime-crud/a%2Fb/metadata')
     expect(calls).toEqual([{ operation: 'metadata', args: ['a/b'] }])
@@ -190,11 +217,19 @@ describe('runtime CRUD 路由', () => {
     expect(calls).toEqual([{ operation: 'page', args: ['orders', { pageNo: '1' }] }])
   })
 
+  /**
+   * 空体与非对象各一句 —— 但「空体」那一句**不是** `JSON 格式非法`。
+   *
+   * 实测（`:48099`，2026-12-02）：无体 / `null` / `[]` / `123` / `"str"` / `true`
+   * 全给 `请求必须是 JSON 对象`；只有「有字节但不是 JSON」才给 `JSON 格式非法`
+   * （`{oops`、截断、尾随垃圾）。成因在 `receiveObjectBody` 的文件头：
+   * 旧宿主是 `receiveText()` + Jackson `readTree`，空文本不是解析失败。
+   */
   test('请求体判据是 receiveObjectBody：空体与非对象各一句', async () => {
     const { api } = facade()
     const app = runtimeCrudRouteApp(api)
     expect((await rejectionOf(call(app, '/runtime-crud/orders/create', { method: 'POST' }))).message)
-      .toBe('JSON 格式非法')
+      .toBe('请求必须是 JSON 对象')
     expect((await rejectionOf(call(app, '/runtime-crud/orders/create', {
       method: 'POST', raw: 'null',
     }))).message).toBe('请求必须是 JSON 对象')

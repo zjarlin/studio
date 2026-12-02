@@ -5,7 +5,15 @@ import {
   platformError,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
-import { logRejectedRequest, type RouteApp } from '@zjarlin/platform-http/backend'
+import {
+  KtorUrlDecodeException,
+  ktorDecodeUrlPathPart,
+  LEGACY_BODY_SHAPE_ERROR,
+  logRejectedRequest,
+  parseKtorSearchParams,
+  rawSearchOf,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   NOT_HANDLED,
@@ -134,16 +142,38 @@ export class LegacyHttpApplication {
 
       const path = this.routePath(request)
       const route = this.matchRoute(request, path)
+      // ② 查询串解码，在**路由命中之后、鉴权之前**。
+      //
+      // 位置是实测出来的，四个相邻格子互不相同（48099 / 48098 / 48095 三个 JVM
+      // 实例一致，2026-12-02）：
+      //
+      // | 请求 | JVM |
+      // | --- | --- |
+      // | 路径命中 + 坏 query | **400 请求体缺失…**（不是 401、不是数据） |
+      // | 路径未命中 + 坏 query | 404 信封（query 根本没被解） |
+      // | 方法不对（静态 405）+ 坏 query | 405 空体 |
+      // | 命中 + 坏 query + 无令牌 | **400 请求体缺失…**（不是 401） |
+      //
+      // 也就是 Ktor 的次序是「路由解析 → （命中的叶子读 `call.request.queryParameters`）
+      // → 鉴权」。两条边界都是判据，不能挪：
+      //
+      // - 挪到 `matchRoute` **之前**：路径未命中 + 坏 query 会从 404 变成 400，
+      //   那条 404 是客户端判断「端点存不存在」的唯一信号；
+      // - 挪到 `contextOf` **之后**：命中 + 坏 query + 无令牌会从 400 变成 401，
+      //   攻击者用 401/400 的差别就能把「端点存在」与「我拼错了 query」分开 ——
+      //   而旧协议对这两种情况的回答是同一句 400。
+      const query = this.queryOf(request)
       const context = await this.contextOf(request, route)
       // `HEAD` 不只是「匹配到 GET」：Ktor 的 `AutoHeadResponse` 会把它**重派**给
       // 那条 `GET` 的处理器（因此 `HEAD /system/dept/list` 与 `GET` 同状态码、
       // 同 `Content-Length`），最后再把 body 丢掉。只改匹配、不改分派会让
       // `handle` 看到 `method === 'HEAD'` 而返回 `NOT_HANDLED` → 404。
       const isHead = request.method.toUpperCase() === 'HEAD'
-      const payload = await this.dispatch(
+      const payload = await this.moduleDispatch(
         isHead ? new Request(request, { method: 'GET' }) : request,
         context,
         path,
+        query,
         clientIp,
         // 原始方法要**跟着走**：重派之后处理器看到的是 `GET`，而 HEAD 与 GET 在
         // 协议上确实有不同结果（`/infra/file/content/{id}` + `Range` 时 GET 是 206、
@@ -326,21 +356,32 @@ export class LegacyHttpApplication {
    * 「一个功能一个包」在此失效，也让 404/405 的判据分裂成两份
    * （`BUILTIN_ROUTES` 静态声明 + 分支实现），只能靠一条用例守同步。
    */
-  private async dispatch(
-    request: Request,
-    context: HttpContext,
-    path: string,
-    clientIp: string | null | undefined,
-    originalMethod?: string,
-  ): Promise<unknown> {
-    return this.moduleDispatch(
-      request,
-      context,
-      path,
-      new URL(request.url).searchParams,
-      clientIp,
-      originalMethod,
-    )
+  /**
+   * 查询串 —— **Ktor 的两条通道**，并在这里把解码失败翻成 400。
+   *
+   * `new URL(...).searchParams` 不行：它对坏百分号静默成功（值留成 `%zz`），
+   * 而 Ktor 的 `decodeURLQueryComponent` 抛 `URLDecodeException`，被
+   * `StatusPages` 的 `BadRequestException` 分支吃成一个 `400
+   * 请求体缺失、格式错误或 Content-Type 不受支持`。见 `url-codec.ts` 的对照表。
+   *
+   * 抛出来的 `KtorUrlDecodeException` **不**往下传：它的 `message` 是 Ktor 的
+   * 内部诊断文本（`Wrong HEX escape: %zz, in … at 2`），进信封会让前端拿到一句
+   * 没有任何业务含义的话。翻成 `validation` 平台错误，文案逐字对齐 ——
+   * 这与「请求体不是 JSON」共用同一句话，不是巧合：Ktor 那边也是同一个
+   * `respondRequestBodyError()` 分支（`PlatformWebKt$configurePlatformWeb$5$7`）。
+   */
+  private queryOf(request: Request): URLSearchParams {
+    // `rawSearchOf` 给 `undefined` 表示「这个 URL 里没有查询串」—— Ktor 那边就是
+    // 空 `Parameters`，不是「键为 undefined」。`?? ''` 之后的语义与它逐字一致。
+    const search = rawSearchOf(request) ?? ''
+    try {
+      return parseKtorSearchParams(search)
+    } catch (error) {
+      if (error instanceof KtorUrlDecodeException) {
+        throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+      }
+      throw error
+    }
   }
 
   /**
@@ -422,7 +463,25 @@ export class LegacyHttpApplication {
     // `/admin-api//system/dept/list` 与 `/admin-api/system/dept/list` 同一条路由。
     // 末尾斜杠**不**折叠 —— `/system/dept/list/` 在 JVM 上是 404（实测），
     // 归一成命中会让「前端多拼一个斜杠」这类缺陷在迁移后静默消失。
-    const pathname = decodePath(new URL(request.url).pathname).replace(/\/{2,}/g, '/')
+    //
+    // 解码失败在这里就翻成 400：Ktor 的 `RoutingResolveContext.parse()` 对每个
+    // 路径段调 `decodeURLPart`，抛 `URLDecodeException` → `BadRequestException`
+    // → `StatusPages` 的同一个 `respondRequestBodyError()` 分支。所以
+    // `/admin-api/anything%zz` 在 JVM 上**不是 404**，是 400，且与路径是否存在无关
+    // （实测 `/admin-api/nonexistent%zz`、`/nope%zz` 都是这条）。
+    let pathname: string
+    try {
+      pathname = decodePath(new URL(request.url).pathname)
+    } catch (error) {
+      // 路径段解不开 → 与 Ktor 的 `BadRequestException` 同一条 400。
+      // 注意这条**先于**「前缀不对」：实测 `/nope%zz` 在 JVM 上是 400 而不是 404，
+      // 因为 `RoutingResolveContext.parse()` 在进路由树之前就把整条路径拆完了。
+      if (error instanceof KtorUrlDecodeException) {
+        throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+      }
+      throw error
+    }
+    pathname = pathname.replace(/\/{2,}/g, '/')
     const prefix = this.options.apiPrefix.replace(/\/$/, '')
     if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) {
       // 连 `API_PREFIX` 都不对：JVM 上就是 Ktor 的路由未命中（实测 `/nope` → 404 `请求地址不存在`）。
@@ -590,9 +649,25 @@ function segmentsOf(path: string): readonly string[] {
  * 而 `/admin-api/system/dept%2Flist` 是 **404** —— 编码的斜杠不会被当成段分隔符，
  * 它只是某一段里的一个普通字符。
  *
- * 所以先按 `/` 切段、再逐段 `decodeURIComponent`：整串解码会把 `%2F` 变成 `/`
- * 从而凭空造出一个段边界。某一段解不开（`%ZZ` / `%E0%A4%A`）时保留该段原文，
- * 交给下游端点自己报 `资源编码非法` —— Ktor 也是这么走的，不在这里抛错。
+ * 所以先按 `/` 切段、再逐段解码：整串解码会把 `%2F` 变成 `/` 从而凭空造出一个
+ * 段边界。
+ *
+ * 解码器是 `ktorDecodeUrlPathPart`（`platform-http/url-codec.ts`），**不是**
+ * `decodeURIComponent`。两者在「解出来的字节不是合法 UTF-8」上正好相反：
+ * `%E0%A4` 在 Ktor 上解成 U+FFFD 并成功，在 `decodeURIComponent` 上抛错。
+ *
+ * 解不开（`%ZZ` / `%` / `%2`）时**抛**，不保留原文：Ktor 的
+ * `RoutingResolveContext.parse()` 抛 `URLDecodeException` → `BadRequestException`
+ * → `StatusPages` 的 `respondRequestBodyError()`，也就是一个
+ * `400 请求体缺失、格式错误或 Content-Type 不受支持`。这条判据与「路径存在与否」
+ * 无关（实测 `/admin-api/nonexistent%zz` 也是它），所以必须在这一层抛。
+ *
+ * ## 历史：`资源编码非法` 是迁移时凭空写出来的
+ *
+ * 早先这里写「解不开就保留原文，交给下游报 `资源编码非法`」。那句话在 Kotlin
+ * 冻结源里**一处都不存在**（`grep -rn 资源编码非法` 在 `okm-lib` 上零命中），
+ * 而 JVM 对这类请求的真实回答是上面那条 400。也就是说：这句文案与其说是
+ * 「对齐旧协议」，不如说是把一个自造的判据当成旧协议写进了两处注释与三条用例。
  *
  * **解码后要把段内的 `/` 再转义回 `%2F`**：这里的路径最终会拼成一个字符串
  * （下游模块都用 `path === '/system/dept/list'` 这种整串比较），段内那个 `/`
@@ -608,17 +683,19 @@ function segmentsOf(path: string): readonly string[] {
 function decodePath(path: string): string {
   return path
     .split('/')
-    .map((segment) => {
-      let decoded: string
-      try {
-        decoded = decodeURIComponent(segment)
-      } catch {
-        // 解不开（`%ZZ` / 截断的 UTF-8）就保留原文：让下游按「资源编码非法」报 400，
-        // 而不是在这里抛一个用户看不懂的 URIError。
-        decoded = segment
-      }
+    .map((segment) => ktorDecodeUrlPathPart(segment))
+    .map((decoded) => {
       // 段内的 `/` 是**数据**不是分隔符，拼回字符串前必须先转义（见上方注释）。
-      return decoded.includes('/') ? decoded.split('/').join('%2F') : decoded
+      // `%` 同理：这里是**一次解码之后**的中间态，直接 `join('/')` 把它拼成
+      // `/a%zz/metadata` 之后，下游任何一处再做一次 `decodeURIComponent` /
+      // Ktor 解码都会把它当坏转义 —— 实测 JVM `/runtime-crud/%25zz/metadata`
+      // 是 `404 资源不存在`（段是字面量 `%zz`），而这里若留成裸 `%`，
+      // 路由层的 `resourceCodeOf` 会再解一次并报 400。
+      // `%` 先转、`/` 后转：反过来的话上一步生成的 `%2F` 会被 `%` 那一步再编码成
+      // `%252F`，段就永远解不回 `/`。
+      return decoded
+        .split('%').join('%25')
+        .split('/').join('%2F')
     })
     .join('/')
 }

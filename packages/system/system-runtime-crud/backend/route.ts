@@ -1,5 +1,8 @@
 import {
   defineRouteApp,
+  KtorUrlDecodeException,
+  ktorDecodeUrlPathPart,
+  LEGACY_BODY_SHAPE_ERROR,
   receiveObjectBody,
   requirePrincipalOf,
   type RouteApp,
@@ -128,17 +131,45 @@ export function runtimeCrudRouteApp(runtime: RuntimeCrudApi): RouteApp<HttpConte
 }
 
 /**
- * `path` 的第 3 段（`/runtime-crud/<code>/<operation>`），并做百分号解码。
+ * `path` 的第 3 段（`/runtime-crud/<code>/<operation>`），**已由适配器解码**。
  *
- * 解码失败必须报 400 而不是 500：那是客户端拼错了 URL，不是服务端缺陷。
- * 文案逐字对齐迁移前的 `decodeResourceCode`。
+ * 这里不再自己 `decodeURIComponent`：这条请求能走到处理器，说明适配器的
+ * `routePath()` 已经把请求路径按 Ktor 的 `decodeURLPart` 逐段解过一遍 ——
+ * 解不开的请求在那一层就变成了 `400 请求体缺失、格式错误或 Content-Type 不受支持`
+ * （见 `system-api/backend/legacy-app.ts` 的 `routePath`），根本进不到这里。
+ *
+ * ## 早先这里有一个自造的判据
+ *
+ * 上一版是 `decodeURIComponent(segment)` + `catch → 400 资源编码非法`，
+ * 注释还写着「文案逐字对齐迁移前的 `decodeResourceCode`」。**两句话都不成立**：
+ *
+ * 1. Kotlin 冻结源里没有任何一处 `资源编码非法`（`grep -rn` 在 `okm-lib` 上零命中），
+ *    `RuntimeCrudController.kt` 的六条端点只有 `缺少资源编码`（`code` 为 null 时）；
+ * 2. 二次解码会把已经解开的段再解一遍 —— `%2525` 在这里被解成 `%`，
+ *    而 JVM 上它是字面量 `%25`。
+ *
+ * 实测（`:48099`，2026-12-02）：`/runtime-crud/%25zz/metadata` 在 JVM 上是
+ * `404 资源不存在`（`code` = `%zz`，查不到），旧 TS 回 `400 资源编码非法`。
+ * 也就是说那个 catch 分支在真实链路上**永远进不去**，只是把一条正确的 404
+ * 替成了错误的 400。
  */
 function resourceCodeOf(request: Request): string {
+  // 单次、按 Ktor 规则解码：`call.parameters["code"]` 给的正是这个值。
+  // 不用 `decodeURIComponent`（对截断 UTF-8 的行为与 Ktor 相反），
+  // 也不解两次（实测 JVM：`%2525` → 字面量 `%25`、`%41` → `A`、`sim%75lator` → 命中）。
   const segment = new URL(request.url).pathname.split('/')[2] ?? ''
   try {
-    return decodeURIComponent(segment)
-  } catch {
-    throw platformError('validation', '资源编码非法')
+    return ktorDecodeUrlPathPart(segment)
+  } catch (error) {
+    // 真实链路上走不到这里：适配器的 `routePath()` 先解一遍，解不开就回 400，
+    // 请求进不了处理器。但**进程内直接调**（用例、桌面壳、全栈装配）没有适配器，
+    // 让 `KtorUrlDecodeException` 漏出去会变成 500 `服务器内部错误` ——
+    // 同一个输入在两条通道上给出 400 / 500 两份答案，正是本仓反复记的那类分叉。
+    // 所以这里补成同一句 400：文案与 Ktor 的 `respondRequestBodyError()` 共用。
+    if (error instanceof KtorUrlDecodeException) {
+      throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+    }
+    throw error
   }
 }
 

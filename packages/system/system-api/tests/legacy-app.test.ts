@@ -3,7 +3,7 @@ import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
 import { platformError, rawResponse, type HttpContext } from '@zjarlin/platform-http/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
-import type { LegacyRouteModule, SystemRequestContextResolver } from '../shared/index.ts'
+import type { LegacyRouteModule, LegacyRouteRequest, SystemRequestContextResolver } from '../shared/index.ts'
 
 const ANONYMOUS: HttpContext = {
   principal: null,
@@ -556,3 +556,214 @@ function createLegacyApp(options: {
     ...(options.modules === undefined ? {} : { modules: options.modules }),
   })
 }
+
+/**
+ * Ktor 在**路由解析层**先解一遍百分号编码 —— 路径段与查询串各一条通道。
+ *
+ * ## 为什么这组用例必须有（而不是「已有用例顺便覆盖」）
+ *
+ * 这两条判据在迁移后**完全缺失**，而且缺失得毫无声响：
+ *
+ * | 请求 | JVM（`:48099`/`:48098`/`:48095` 三个实例一致） | 修前 TS |
+ * | --- | --- | --- |
+ * | `GET /system/dept/list?x=%zz` | `code 400 请求体缺失、格式错误或 Content-Type 不受支持` | `code 0` + 数据 |
+ * | `GET /runtime-crud/anything%zz`（路径不存在） | 同一条 400 | HTTP 404 `请求地址不存在` |
+ * | `GET /system/dept/list?x=%zz`（无令牌） | 同一条 400 | `code 401 未登录…` |
+ *
+ * 也就是说：一个打错的 query 在 TS 上会被**静默忽略**，用户看到的是「筛选没生效」
+ * 而不是「你拼错了」。而路径段里的坏转义更糟 —— 它把「这条端点存不存在」的
+ * 探测结论整个反了过来（JVM 一律 400，与路径存不存在无关）。
+ *
+ * ## 期望值全是真 JVM 跑出来的
+ *
+ * 三个 JVM 实例（`:48099` 对拍镜像、`:48098`、`:48095`）逐条一致；
+ * 解码器的语义（含替换字符个数）与 `io.ktor.http.CodecsKt` 逐字节对拍过
+ * **20 万条**（见 `platform-http/tests/url-codec.test.ts` 的文件头）。
+ */
+describe('百分号编码在路由解析层解不开 → 400（不是 404 / 401 / 静默忽略）', () => {
+  const BAD_SHAPE = '请求体缺失、格式错误或 Content-Type 不受支持'
+
+  /** 建一条会命中 `/system/dept/list` 的模块，并记下它被调用了几次。 */
+  function deptModule(): { module: LegacyRouteModule; calls: () => number } {
+    let calls = 0
+    return {
+      module: {
+        routeKey: '/system/dept',
+        routes: [
+          { method: 'GET', path: '/system/dept/list' },
+          { method: 'POST', path: '/system/dept/create' },
+        ],
+        async handle({ path }) {
+          calls += 1
+          return path === '/system/dept/list' ? [] : NOT_HANDLED
+        },
+      },
+      calls: () => calls,
+    }
+  }
+
+  test('路径段解不开 → 400，且**先于**前缀判定（`/nope%zz` 也是 400 不是 404）', async () => {
+    const { module, calls } = deptModule()
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [module] })
+    for (const url of [
+      // 命中路径上带坏转义
+      'http://example.test/admin-api/system/dept/list%zz',
+      'http://example.test/admin-api/system/dept/%zz/metadata',
+      'http://example.test/admin-api/runtime-crud/%2/metadata',
+      'http://example.test/admin-api/runtime-crud/%GG/metadata',
+      'http://example.test/admin-api/runtime-crud/%/metadata',
+      'http://example.test/admin-api/runtime-crud/%%32/metadata',
+      // 路径**根本不存在**，但转义先坏 —— JVM 上仍是同一条 400
+      'http://example.test/admin-api/nonexistent%zz',
+      // 连 `/admin-api` 前缀都没有
+      'http://example.test/nope%zz',
+      'http://example.test/%zz',
+    ]) {
+      const response = await app.handleRequest(new Request(url))
+      expect({ url, status: response.status, body: await response.json() }).toEqual({
+        url,
+        status: 200,
+        body: { code: 400, data: null, msg: BAD_SHAPE },
+      })
+    }
+    // 一条都没进处理器：这条判据在「路由匹配之后、分发之前」
+    expect(calls()).toBe(0)
+  })
+
+  test('查询串解不开 → 400，且**先于**鉴权（无令牌也是 400 不是 401）', async () => {
+    const contexts = new RecordingContexts()
+    contexts.signedIn = false
+    const { module, calls } = deptModule()
+    const app = createLegacyApp({ contexts, modules: [module] })
+
+    // 无令牌 + 坏 query：JVM 是 400，不是 401。合成 401 会让外部靠状态差
+    // 把「端点存在」与「我拼错了 query」分开 —— 而旧协议对两者回答一样。
+    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/dept/list?x=%zz'))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ code: 400, data: null, msg: BAD_SHAPE })
+    expect(contexts.authenticatedCalls).toBe(0)
+    expect(calls()).toBe(0)
+  })
+
+  test('查询串解不开 → 400，且**后于**路由匹配（路径不存在时仍是 404）', async () => {
+    const { module } = deptModule()
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [module] })
+
+    // 路径不存在 + 坏 query：JVM 是 404 信封，不是 400 —— `RoutingResolveContext`
+    // 先判「有没有这条路由」，命中叶子之后才去读 `call.request.queryParameters`。
+    for (const url of [
+      'http://example.test/admin-api/nonexistent?x=%zz',
+      'http://example.test/admin-api/system/dept/nope?x=%zz',
+    ]) {
+      const response = await app.handleRequest(new Request(url))
+      expect({ url, status: response.status, body: await response.json() }).toEqual({
+        url,
+        status: 404,
+        body: { code: 404, data: null, msg: '请求地址不存在' },
+      })
+    }
+  })
+
+  test('方法不对（静态 405）+ 坏 query 仍是 405 空体（query 没被解）', async () => {
+    const { module } = deptModule()
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [module] })
+
+    const response = await app.handleRequest(new Request('http://example.test/admin-api/system/dept/create?x=%zz'))
+
+    expect(response.status).toBe(405)
+    expect(await response.text()).toBe('')
+  })
+
+  test('好 query 里那些「看着像坏但 Ktor 接受」的形状（不误杀）', async () => {
+    const { module, calls } = deptModule()
+    const app = createLegacyApp({ contexts: new RecordingContexts(), modules: [module] })
+
+    // `%25zz`（二次编码）、`%E0%A4`（截断 UTF-8）、`a+b`、空 pair、空键 —— 全部合法
+    for (const search of ['?x=%25zz', '?x=%E0%A4', '?x=a+b', '?&&', '?=', '?=x', '?', '']) {
+      const response = await app.handleRequest(new Request(`http://example.test/admin-api/system/dept/list${search}`))
+      expect({ search, status: response.status }).toEqual({ search, status: 200 })
+      expect(await response.json()).toEqual({ code: 0, data: [], msg: '' })
+    }
+    expect(calls()).toBe(8)
+  })
+
+  test('Ktor 查询通道：键不解 `+`、值解 `+`；`%25` 一次解码；坏 UTF-8 是替换字符', async () => {
+    // 这条只能用**手写模块**测：`RouteApp` 的处理器拿到的是 Elysia 自己解析的
+    // `query`（普通对象，且 `+` 在键上也解成空格），与 `call.request.queryParameters`
+    // 的语义不同 —— 用它断言会把「Elysia 怎么解」当成「Ktor 怎么解」。
+    // 适配器解出来的那份在 `LegacyRouteRequest.query`，手写模块能原样看到。
+    const seen: string[] = []
+    const app = createLegacyApp({
+      contexts: new RecordingContexts(),
+      modules: [{
+        routeKey: '/system/probe',
+        routes: [{ method: 'GET', path: '/system/probe/echo/:code' }],
+        async handle({ path, query }: LegacyRouteRequest) {
+          seen.push(JSON.stringify({ path, query: [...query] }))
+          return null
+        },
+      } satisfies LegacyRouteModule],
+    })
+
+    for (const search of ['?a+b=1+2', '?x=%25zz', '?x=%E0%A4', '?&&', '?=', '?a', '?x=%C0%80']) {
+      await app.handleRequest(new Request(`http://example.test/admin-api/system/probe/echo/x${search}`))
+    }
+
+    expect(seen).toEqual([
+      // 键里的 `+` 原样（不是空格）、值里的 `+` 是空格 —— 与
+      // `PipelineRequestKt.encodeParameters`（mask 15 / 11 两条 `$default`）一致
+      JSON.stringify({ path: '/system/probe/echo/x', query: [['a+b', '1 2']] }),
+      // `%25` 只解一层：值是字面量 `%zz`，不会二次解码再抛
+      JSON.stringify({ path: '/system/probe/echo/x', query: [['x', '%zz']] }),
+      // 截断的 UTF-8 不抛错：JDK 的最大子部分规则给**一个** U+FFFD
+      // （`TextDecoder` 会给两个，所以不能用它替代，见 `url-codec.ts`）
+      JSON.stringify({ path: '/system/probe/echo/x', query: [['x', '\uFFFD']] }),
+      // 空 pair / 空键在解完之后才丢：`?&&` 与 `?=` 都不产生条目
+      JSON.stringify({ path: '/system/probe/echo/x', query: [] }),
+      JSON.stringify({ path: '/system/probe/echo/x', query: [] }),
+      // `?a` 与 `?a=` 同义：空串值
+      JSON.stringify({ path: '/system/probe/echo/x', query: [['a', '']] }),
+      // 非法 UTF-8 同样只替换、不抛
+      JSON.stringify({ path: '/system/probe/echo/x', query: [['x', '\uFFFD\uFFFD']] }),
+    ])
+  })
+
+  test('转发给 RouteApp 的路径是「一次解码 + 段内 `/` `%` 转义回去」，查询串原样转发', async () => {
+    // 适配器对路径段解一次码（Ktor 在 `RoutingResolveContext` 里做的那次），
+    // 然后把段内的 `/` 与 `%` 转义回去再交给 Elysia —— 否则下游再解一次会把
+    // `a/b` 当两个段、把 `a%zz` 当坏转义。
+    //
+    // 查询串反过来：**原样**转发（`rawSearchOf`），不重新序列化。理由见
+    // `route-app.ts` 的 `handle`：`toString()` 会把 `+` 变成 `%2B`、
+    // 把 U+FFFD 变成 `%EF%BF%BD`，处理器就再也看不到客户端发来的那一串。
+    const seen: string[] = []
+    const app = createLegacyApp({
+      contexts: new RecordingContexts(),
+      modules: [defineRouteApp('/system/probe', (router) => router
+        .get('/echo/:code', ({ request, path }) => {
+          seen.push(JSON.stringify({ path, url: request.url }))
+          return null
+        }))],
+    })
+
+    await app.handleRequest(new Request('http://example.test/admin-api/system/probe/echo/a%2Fb'))
+    await app.handleRequest(new Request('http://example.test/admin-api/system/probe/echo/%25zz'))
+    await app.handleRequest(new Request('http://example.test/admin-api/system/probe/echo/sim%75lator'))
+    await app.handleRequest(new Request('http://example.test/admin-api/system/probe/echo/x?a+b=1+2&p=1'))
+
+    expect(seen).toEqual([
+      // `%2F` → `/`（一次解码）→ 转义回 `%2F`：段还是**一个**段
+      JSON.stringify({ path: '/system/probe/echo/a%2Fb', url: 'http://localhost/system/probe/echo/a%2Fb' }),
+      // `%25` → `%` → 转义回 `%25`：下游再解一次得到字面量 `%`，不是坏转义
+      JSON.stringify({ path: '/system/probe/echo/%25zz', url: 'http://localhost/system/probe/echo/%25zz' }),
+      // `%75` → `u`：普通字符照常解
+      JSON.stringify({ path: '/system/probe/echo/simulator', url: 'http://localhost/system/probe/echo/simulator' }),
+      // 查询串逐字节原样：`+` 没被改成 `%2B`，重复键顺序也没动
+      JSON.stringify({
+        path: '/system/probe/echo/x',
+        url: 'http://localhost/system/probe/echo/x?a+b=1+2&p=1',
+      }),
+    ])
+  })
+})

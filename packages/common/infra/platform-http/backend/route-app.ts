@@ -546,12 +546,19 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
     routes: mergeRoutes(routesOf(app), reserved ?? []),
     reserved: reserved ?? [],
     async handle({ request, path, query, context, originalMethod, clientIp }: RouteAppRequest<Ctx>) {
-      // 原始查询串**原样**转发，不重新序列化。
+      // 查询串**原样**转发，不重新序列化。
       //
-      // 这一步不是省事：`new URLSearchParams(query.toString())` 会重新编码，
-      // `+` / 空格 / 重复键顺序都可能变；而旧协议对重复键有**硬语义**
-      // （`legacySingleParameter` 在 `?pageNo=2&pageNo=1` 时抛 400，
-      // 182 逐条实测过）。让 Elysia 从同一个串里自己解析，两边看到的就是同一份。
+      // 两步都不是省事：
+      //
+      // 1. `new URLSearchParams(query.toString())` 会重新编码，`+` / 空格 / 重复键
+      //    顺序都可能变；而旧协议对重复键有**硬语义**（`legacySingleParameter` 在
+      //    `?pageNo=2&pageNo=1` 时抛 400，182 逐条实测过）。
+      // 2. 转发的是**客户端原始字节**（`rawSearchOf`），不是适配器解析出来的那份。
+      //    适配器的 `query` 已经按 Ktor 的两条通道解过（键不解 `+`、值解 `+`、
+      //    UTF-8 走最大子部分替换），再 `toString()` 会把 `+` 变成 `%2B`、
+      //    把 `\uFFFD` 变成 `%EF%BF%BD` —— 处理器拿到的值虽然「语义相同」，
+      //    但与 JVM 上 `call.request.queryParameters` 逐字节不同的那些格子
+      //    （`a+b` 的键、`%C0%80` 的值）就再也测不出来了。
       const search = rawSearchOf(request) ?? query.toString()
       /**
        * 请求体：**原字节读出来再交给 Elysia 解析**，而不是把「已解析的 JSON 值」
@@ -963,7 +970,7 @@ function urlOf(path: string, search: string): string {
  * 空格互转、重复键顺序可能变化。旧协议对重复键有可观察语义（见 `handle` 的注释），
  * 转发一份被重新编码的串等于悄悄改掉客户端发来的东西。
  */
-function rawSearchOf(request: Request): string | undefined {
+export function rawSearchOf(request: Request): string | undefined {
   const url = request.url
   const index = url.indexOf("?")
   return index === -1 ? undefined : url.slice(index + 1)
@@ -1060,7 +1067,7 @@ export function receiveTextBody(raw: string): Readonly<Record<string, unknown>> 
 }
 
 /**
- * 复刻旧协议的 `request.json()` 判据（第三套，与上面两个都不同）。
+ * 旧宿主 `jsonObjectBody()` 的判据（第三套，与上面两条都不同）。
  *
  * 三条通道各自对应一类端点，**不能合并**：
  *
@@ -1068,25 +1075,42 @@ export function receiveTextBody(raw: string): Readonly<Record<string, unknown>> 
  * | --- | --- | --- | --- | --- |
  * | {@link receiveJsonBody}（`receive<T>()`） | 必须正好 `application/json` | 400 一句固定文案 | 400 | 400 |
  * | {@link receiveTextBody}（`receiveText()`+`readTree`） | **不看** | `{}` | `{}` | `请求必须是 JSON 对象` |
- * | `receiveObjectBody`（本条，`request.json()`） | **不看** | `JSON 格式非法` | 返回 `null`→调用方判 | `请求必须是 JSON 对象` |
+ * | `receiveObjectBody`（本条） | **不看** | `请求必须是 JSON 对象` | `请求必须是 JSON 对象` | `请求必须是 JSON 对象` |
  *
- * 第三套来自旧宿主 `jsonObjectBody()`（认证 / 资料 / runtime CRUD 三组端点用它），
- * 前身是 `Json.decodeFromString` + 手写 `instanceof` 判定，所以：
+ * ## 空体为什么也是「不是 JSON 对象」，而不是「格式非法」
  *
- * - 空体与全空白走的是**解析失败**分支（`Unexpected end of JSON input`），
- *   文案是 `JSON 格式非法` —— 不是 `请求体缺失、格式错误或 Content-Type 不受支持`；
- * - `Content-Type` 完全不参与判定（`request.json()` 不看头）；
- * - 字面量 `null` 是**合法 JSON**，`request.json()` 返回 `null` 而不是抛错，
- *   于是这条通道把它交给调用方判（认证端点会把它当「不是对象」→ 400）。
+ * 修前这里对空体走的是 `JSON.parse("")` 的失败分支，于是文案是 `JSON 格式非法`。
+ * 实测（`:48099`，`POST /runtime-crud/simulator/create`，6 种空体 × 5 种 Content-Type
+ * 全 30 格一致）JVM 回的是 **`400 请求必须是 JSON 对象`**：
  *
- * 「字面量 `null` 到底是 400 还是 `{}`」这三条通道给了三种答案，是**实测**的
- * JVM 行为差异，不是实现瑕疵。把它们合成一个函数会让至少一类端点的文案变掉，
- * 而前端按文案分支。
+ * | 提交 | JVM | 修前 TS |
+ * | --- | --- | --- |
+ * | 不带体 / `""` / `"   "` / `"\n\t"` | `请求必须是 JSON 对象` | `JSON 格式非法` |
+ * | `null` | `请求必须是 JSON 对象` | 同 |
+ * | `{oops` / 截断 / 尾随垃圾 | `JSON 格式非法` | 同 |
+ *
+ * 成因在旧宿主那一层：`jsonObjectBody()` 是 `call.receiveText()` + Jackson 的
+ * `readTree`，**空文本不是解析失败** —— `readTree("")` 给出 `MissingNode`，随后
+ * `instanceof ObjectNode` 判假，落到「不是对象」那一支。只有「有内容但读不成
+ * JSON」才抛 `JsonProcessingException` → `JSON 格式非法`。
+ *
+ * 两句话的分界因此不是「有没有解析成功」，而是**「解析器有没有拿到任何 token」**：
+ * 一个 token 都没有 → 不是对象；有 token 但不是对象 → 不是对象；token 之间语法错
+ * → 格式非法。字面量 `null` 也落在第一档（它是 `NullNode`，同样不是 `ObjectNode`），
+ * 这与 {@link receiveTextBody} 把它折成 `{}` **不同** —— 那条通道是 Kotlin 手写的
+ * `if (text.isBlank() || text == "null") emptyMap()`，本通道没有这一段。
+ *
+ * `Content-Type` 完全不参与判定（旧宿主这条不看头）。
  */
 export function receiveObjectBody(raw: string): Readonly<Record<string, unknown>> {
+  // 先判「解析器有没有拿到 token」：空白体与字面量 `null` 都是这一档。
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    throw platformValidationError("请求必须是 JSON 对象")
+  }
   let value: unknown
   try {
-    value = raw.trim().length === 0 ? JSON.parse("") : JSON.parse(raw)
+    value = JSON.parse(trimmed)
   } catch {
     throw platformValidationError("JSON 格式非法")
   }
@@ -1096,8 +1120,16 @@ export function receiveObjectBody(raw: string): Readonly<Record<string, unknown>
   return value as Readonly<Record<string, unknown>>
 }
 
-/** `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字。 */
-const LEGACY_BODY_SHAPE_ERROR = "请求体缺失、格式错误或 Content-Type 不受支持"
+/**
+ * `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字。
+ *
+ * 导出给 `system-api` 的适配器用：Ktor 把**三个**互不相关的坏输入都落到这同一个
+ * `StatusPages` 分支 —— 请求体读不出来（`ContentTransformationException`）、
+ * 请求体里没有合法的 JSON 对象（`BadRequestException`）、以及**路由/查询串的
+ * 百分号编码解不开**（`RoutingResolveContext.parse()` 抛的 `URLDecodeException`
+ * 被包成 `BadRequestException`）。三处共用一句话不是省事，是旧协议的事实。
+ */
+export const LEGACY_BODY_SHAPE_ERROR = "请求体缺失、格式错误或 Content-Type 不受支持"
 
 function bodyShapeError(): Error {
   return platformValidationError(LEGACY_BODY_SHAPE_ERROR)
