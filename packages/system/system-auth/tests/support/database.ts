@@ -23,6 +23,11 @@ import {
   type DbDriver,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
+import {
+  assertFixtureSchema,
+  fixtureSchemaName,
+  withFixtureSearchPath,
+} from '@zjarlin/grm-db/fixture-schema'
 
 /**
  * 两份用例共用的**真库**夹具 —— 连的是 ts-grm。
@@ -266,18 +271,44 @@ export async function openAuthSqlite(): Promise<AuthDatabase> {
  *
  * `postgresDriver` 由**调用方**注入，不在这里静态 import：`grm-db` 的根入口不含
  * `pg`（那会让浏览器产物整片失败），本夹具也照装配层的同一方式显式注册驱动。
+ *
+ * ## 它跑在自己的 schema 里，因为清单里有**生产表名**
+ *
+ * `system_menu` / `system_role` / `system_users` / `system_dept` / `system_post` 在真库里
+ * 都是生产表。这份夹具与它们同 schema（`public`）时，「把 `TS_PG_URL` 指到真库跑测试」
+ * 就等于删生产表 —— 2026-12-03 另一个包已经这么删过两次（`wt_imp_jvm.runtime_resource`
+ * 的 12 条 iot 登记）。隔离的做法与那两条判据在 `@zjarlin/grm-db/fixture-schema`，
+ * **只写一份**：四个包各抄一遍等于给「四条各自漂移的机会」。
  */
+/** 每次 `openAuthPostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */
+let fixtureSequence = 0
+
 export async function openAuthPostgres(url: string, driver: DbDriver): Promise<AuthDatabase> {
+  const schema = fixtureSchemaName(++fixtureSequence)
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'postgres',
-    options: { url, naming: namingOverridesOfDescriptors(SYSTEM_DESCRIPTORS) },
+    options: {
+      // `search_path` 只能由连接串带进去：池里的会话按需签出，`SET` 只改当前那一条。
+      url: withFixtureSearchPath(url, schema),
+      naming: namingOverridesOfDescriptors(SYSTEM_DESCRIPTORS),
+    },
   })
   const db = root.grmDb
   db.useDriver(driver)
   const { models } = splitModelsOfDescriptors(SYSTEM_DESCRIPTORS)
   db.registerModels('system-auth-tests', models)
   await db.ready()
+  // 顺序是硬要求：建 schema、验隔离、**之后**才允许出现任何 DROP / CREATE。
+  await db.connection().query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
+  try {
+    await assertFixtureSchema(db.connection(), schema)
+  } catch (error) {
+    // 守卫自己抛错时漏一条空 schema：那时 `dispose` 还没构造出来，收尾写在这里。
+    await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
+    await fiber.dispose()
+    throw error
+  }
   // `pg` 的多语句 `query()` 报 `42601`（`system-tenant` 的实测账），逐条发。
   for (const statement of POSTGRES_SCHEMA) {
     await db.connection().query(statement)
@@ -285,6 +316,8 @@ export async function openAuthPostgres(url: string, driver: DbDriver): Promise<A
   return {
     db,
     dispose: async () => {
+      // 先拆 schema 再关池：反过来的话 `DROP SCHEMA` 要重新签一条会话，而池已经关了。
+      await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
       await fiber.dispose()
     },
   }

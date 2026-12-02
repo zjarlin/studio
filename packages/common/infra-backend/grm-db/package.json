@@ -13,7 +13,8 @@
     "./embeds": "./backend/embeds.ts",
     "./sqljs": "./backend/driver/sqljs.ts",
     "./postgres": "./backend/driver/postgres.ts",
-    "./sqlite-file-writer": "./backend/sqlite-file-writer.ts"
+    "./sqlite-file-writer": "./backend/sqlite-file-writer.ts",
+    "./fixture-schema": "./backend/fixture-schema.ts"
   },
   "scripts": {
     "test": "bun test tests",

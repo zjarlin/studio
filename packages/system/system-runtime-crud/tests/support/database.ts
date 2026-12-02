@@ -10,6 +10,11 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import {
+  assertFixtureSchema,
+  fixtureSchemaName,
+  withFixtureSearchPath,
+} from '@zjarlin/grm-db/fixture-schema'
 
 /**
  * 运行时 CRUD 的用例夹具：一条**真的** ts-grm 连接 + 真 sql.js / 真 PostgreSQL。
@@ -296,9 +301,6 @@ export async function openRuntimeSqlite(): Promise<RuntimeDatabase> {
   return databaseOf(db, 'sqlite', () => fiber.dispose())
 }
 
-/** 夹具自己那套 schema 的名字前缀。见 {@link openRuntimePostgres} 的文件头。 */
-const FIXTURE_SCHEMA = 'rt_fixture'
-
 /**
  * 同一份夹具的 **PostgreSQL** 版本（`TS_PG_URL` 门控）。
  *
@@ -345,15 +347,18 @@ const FIXTURE_SCHEMA = 'rt_fixture'
  * 而清单里 `runtime_resource` / `example_record` 一个都没带前缀。注释描述的是意图，
  * `DROP` 清单才是事实；两者不一致时，出事的永远是清单。
  */
+/** 每次 `openRuntimePostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */
+let fixtureSequence = 0
+
 export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase> {
-  const schema = `${FIXTURE_SCHEMA}_${process.pid}_${++fixtureSequence}`
+  const schema = fixtureSchemaName(++fixtureSequence)
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'postgres',
     options: {
       // `search_path` 必须由**连接串**带进去，不能建完连接再 `SET`：池里的会话是
       // 按需签出的，`SET` 只改当前那一份，下一条语句换一条会话就回到 `public`。
-      url: withSearchPath(url, schema),
+      url: withFixtureSearchPath(url, schema),
       // 池只开两个：夹具与用例共用一个进程，开大了会把本机 `pg-tst-252` 的
       // `max_connections` 吃满（其他包的用例同时在跑）。
       max: 2,
@@ -379,7 +384,7 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
   // 不再成立。
   await db.connection().query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
   try {
-    await assertIsolatedSchema(db, schema)
+    await assertFixtureSchema(db.connection(), schema)
   } catch (error) {
     await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
     await fiber.dispose()
@@ -387,7 +392,7 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
   }
   const statements = [
     // 这份清单里 `runtime_resource` 是**生产表**的名字 —— 能这么写只有一个前提：
-    // 上面那条 `assertIsolatedSchema()` 已经证明这条连接落在 `rt_fixture_*` 里。
+    // 上面那条 `assertFixtureSchema()` 已经证明这条连接落在 `rt_fixture_*` 里。
     // 去掉这条 `DROP` 不是更安全的选择：`CREATE TABLE` 会在残留 schema 上直接撞
     // 「已存在」，而那让「重跑测试」变成手工清库。
     'DROP TABLE IF EXISTS example_record',
@@ -493,104 +498,6 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
     await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
     await fiber.dispose()
   })
-}
-
-/** 每次 `openRuntimePostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */
-let fixtureSequence = 0
-
-/**
- * 把 `search_path=<schema>,public` 并进连接串的 `options`，**不覆盖**已有的 `-c`。
- *
- * ## 为什么不用 `SET search_path`
- *
- * 池里的会话是按需签出的：`SET` 只改签出时那一条，下一条语句换一条会话就回到
- * `public`。夹具的 `DROP TABLE` 一旦在那条会话上执行，落点就是生产表 ——
- * 这正是事故的形状。
- *
- * ## `public` **不能**留在 `search_path` 里 —— 这是第二次踩同一颗雷
- *
- * 第一版写的是 `search_path=<schema>,public`，理由是「同名时第一项先命中」。
- * 那个理由对 `SELECT` / `CREATE` 成立，对 **`DROP TABLE IF EXISTS` 不成立**：
- * 未限定的表名会**逐个 schema 搜过去**，第一个不存在就继续往后找。
- *
- * 实测（2026-12-03，第二次事故）：schema 是空的，所以
- *
- * ```sql
- * DROP TABLE IF EXISTS runtime_resource   -- search_path = rt_fixture_1_1, public
- * ```
- *
- * `rt_fixture_1_1.runtime_resource` 不存在 → 继续找 `public.runtime_resource` →
- * **存在** → 删掉。`assertIsolatedSchema()` 那一关是**通过**的
- * （`current_schema()` 确实是 `rt_fixture_1_1`），于是守卫没拦住。
- *
- * 教训与上面那条守卫是同一件事的两半：**「写进哪里」和「删掉哪里」是两个问题**。
- * `current_schema()` 只回答前者。后者要求 `search_path` 里**根本不存在** `public`，
- * 让「往后找」无处可去。
- *
- * 去掉 `public` 不影响任何东西：`pg_catalog` 与 `information_schema` 是
- * PostgreSQL **隐式**搜索的，不在 `search_path` 里也一直可用（内省语句全靠它们）。
- *
- * ## 为什么不用 `--search_path=`
- *
- * 实测（`pg` 8.23 + 本机 PG）两种写法都能设进去，但 `-cname=value`（不带空格）
- * 是 libpq 文档里的**短选项**形式，`--name=value` 在某些 libpq 版本上不被接受。
- * 不用空格是为了避免走 `URLSearchParams` 的 `+` 编码那一层（`options` 按 shell
- * 分词，`+` 不是空格 —— 这条坑 `sessionTimeZoneOf()` 已经踩过一次）。
- */
-function withSearchPath(url: string, schema: string): string {
-  try {
-    const parsed = new URL(url)
-    const current = parsed.searchParams.get('options') ?? ''
-    const addition = `-csearch_path=${schema}`
-    parsed.searchParams.set('options', current.length === 0 ? addition : `${current} ${addition}`)
-    // 只把 `options` 那一段的 `+` 换回 `%20`：其余的 `+`（base64、正则）不动。
-    return parsed.toString().replace(/([?&]options=[^&]*)/, (segment) => segment.replaceAll('+', '%20'))
-  } catch {
-    // 连接串不合法时让 `pg` 自己报（它的错误带参数名与位置），这里不吞错、不改写。
-    return url
-  }
-}
-
-/**
- * 在**任何** `DROP` / `CREATE` 之前验一次：这条连接真的落在隔离 schema 里。
- *
- * ## 两条判据，缺一条就有一次真实事故
- *
- * | 判据 | 挡的是 | 只用前一条时漏掉的 |
- * | --- | --- | --- |
- * | `current_schema() == schema` | 设置没生效 / schema 还没建出来 | —— |
- * | `search_path` 里**没有** `public` | `DROP TABLE IF EXISTS` 顺着 search_path 往后找到生产表 | 第一次事故 |
- *
- * 实测第一次事故（2026-12-03）：`search_path = rt_fixture_1_1, public` 且
- * `current_schema()` 正确返回 `rt_fixture_1_1`，**第一条判据通过**；随后
- * `DROP TABLE IF EXISTS runtime_resource` 在空 schema 里找不到、继续往后找，
- * 把 `public.runtime_resource` 删掉了。
- *
- * `current_schema()` 回答的是「**写**到哪」，`DROP` 问的是「**能找到**哪」——
- * 这两个问题的答案在有后备 schema 时**不同**。所以这里必须分开验。
- *
- * 断言 `public` 不在列表里（而不是「第一项是 schema」）：`search_path` 里
- * 再多几个别的 schema 也无害 —— 只要生产表所在的那个不在里面。
- */
-async function assertIsolatedSchema(db: Db, schema: string): Promise<void> {
-  const result = await db.connection().query<{ current_schema: unknown; search_path: unknown }>(
-    'select current_schema() as current_schema, current_setting(\'search_path\') as search_path',
-  )
-  const actual = String(result.rows[0]?.current_schema)
-  const searchPath = String(result.rows[0]?.search_path ?? '')
-  const entries = searchPath.split(',').map((entry) => entry.trim().replace(/^"|"$/g, ''))
-  if (actual !== schema) {
-    throw new Error(
-      `system-runtime-crud 夹具：隔离 schema 没生效（期望 ${schema}，实际 ${actual}）。`
-      + '夹具会 DROP TABLE，绝不能落在 public 上 —— 拒绝继续。',
-    )
-  }
-  if (entries.includes('public')) {
-    throw new Error(
-      `system-runtime-crud 夹具：search_path 里有 public（${searchPath}）。`
-      + '`DROP TABLE IF EXISTS` 会顺着 search_path 往后找到 public 里的生产表 —— 拒绝继续。',
-    )
-  }
 }
 
 /**

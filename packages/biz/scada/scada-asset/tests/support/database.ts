@@ -8,6 +8,11 @@ import {
   type DbDriver,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
+import {
+  assertFixtureSchema,
+  fixtureSchemaName,
+  withFixtureSearchPath,
+} from '@zjarlin/grm-db/fixture-schema'
 import { SCADA_ASSET_ENTITIES } from '../../backend/index.ts'
 import type { ScadaAssetView, ScadaPageRelease } from '../../shared/index.ts'
 
@@ -355,23 +360,48 @@ export async function openScadaSqlite(): Promise<ScadaDatabase> {
  * `postgresDriver` 由**调用方**注入，不在这里静态 import：`grm-db` 的根入口不含
  * `pg`（那会让浏览器产物整片失败），本夹具照装配层的同一方式显式注册驱动。
  *
+ * ## 它跑在自己的 schema 里，因为清单里有**生产表名**
+ *
+ * `iot_node` / `iot_device` / `iot_scada_asset` 在真库里都是生产表（`iot_scada_asset`
+ * 有 778 行真数据）。这份夹具与它们同 schema（`public`）时，「把 `TS_PG_URL` 指到
+ * 真库跑测试」就等于删生产表 —— 2026-12-03 另一个包已经这么删过两次。隔离的做法
+ * 与那两条判据在 `@zjarlin/grm-db/fixture-schema`，**只写一份**。
+ *
  * 为什么 `scada-asset` 也需要它：本包唯一一处**只有 PG 才执行**的逻辑是
  * `lockAggregate()`（SQLite 直接 return，因为桌面宿主是单连接单实例）。
  * 只跑 sql.js 的话，那句 `pg_advisory_xact_lock(hashtextextended($1,0))`
  * 一次都不会被执行 —— 语法错、函数签名错、或者把它放在事务外，三种缺陷
  * 在 sql.js 上都是全绿。`configure()` 落的写路径正好是第一个用它的写端点。
  */
+/** 每次 `openScadaPostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */
+let fixtureSequence = 0
+
 export async function openScadaPostgres(url: string, driver: DbDriver): Promise<ScadaDatabase> {
+  const schema = fixtureSchemaName(++fixtureSequence)
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'postgres',
-    options: { url, naming: namingOverridesOfDescriptors(SCADA_DESCRIPTORS) },
+    options: {
+      // `search_path` 只能由连接串带进去：池里的会话按需签出，`SET` 只改当前那一条。
+      url: withFixtureSearchPath(url, schema),
+      naming: namingOverridesOfDescriptors(SCADA_DESCRIPTORS),
+    },
   })
   const db = root.grmDb
   db.useDriver(driver)
   const { models } = splitModelsOfDescriptors(SCADA_DESCRIPTORS)
   db.registerModels('scada-asset-tests', models)
   await db.ready()
+  // 顺序是硬要求：建 schema、验隔离、**之后**才允许出现任何 DROP / CREATE。
+  await db.connection().query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
+  try {
+    await assertFixtureSchema(db.connection(), schema)
+  } catch (error) {
+    // 守卫自己抛错时漏一条空 schema：那时 `dispose` 还没构造出来，收尾写在这里。
+    await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
+    await fiber.dispose()
+    throw error
+  }
   // `pg` 的多语句 `query()` 报 `42601`（`system-tenant` 的实测账），所以逐条发。
   for (const statement of POSTGRES_SCHEMA) {
     await db.connection().query(statement)
@@ -379,6 +409,8 @@ export async function openScadaPostgres(url: string, driver: DbDriver): Promise<
   return {
     db,
     dispose: async () => {
+      // 先拆 schema 再关池：反过来的话 `DROP SCHEMA` 要重新签一条会话，而池已经关了。
+      await db.connection().query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
       await fiber.dispose()
     },
   }
