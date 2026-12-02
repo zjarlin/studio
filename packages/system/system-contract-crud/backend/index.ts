@@ -42,6 +42,13 @@ export { ContractExcelService, faultAlarmExportRowOf } from './service/contract-
 export type { ContractExcelDb } from './service/contract-excel.ts'
 export { ContractWriteService } from './service/contract-write.ts'
 export type { ContractWriteDb } from './service/contract-write.ts'
+// 写侧的业务规则贡献点：别的功能包（`iot-assembly` …）用 `@Single(ContractWriteRule)`
+// 或 `ctx.di.contribute()` 往这里注册，本包在每条写路径的固定位置调用。
+export { ContractWriteRule } from './model/contract-write-rule.ts'
+export type {
+  ContractWritePhase,
+  ContractWriteValues,
+} from './model/contract-write-rule.ts'
 export { conditionsOf, filtersOf, scopeFiltersOf } from './model/contract-conditions.ts'
 export { dictionaryOptionsOf, statusLabels } from './service/dictionary.ts'
 export type { Conditions } from './model/contract-conditions.ts'

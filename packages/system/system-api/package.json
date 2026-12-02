@@ -9,6 +9,15 @@
     "./backend": "./backend/index.ts",
     "./shared": "./shared/index.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

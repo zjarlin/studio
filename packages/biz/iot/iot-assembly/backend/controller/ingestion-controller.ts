@@ -21,7 +21,6 @@
 import {
   ApiController,
   defineRouteApp,
-  receiveJsonBody,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -30,7 +29,6 @@ import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared
 import { legacyIdentifier, legacySingleParameter, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { BindingPageService } from '../service/binding-page-service.ts'
-import { BindingWriteService, type BindingWriteInput } from '../service/binding-write-service.ts'
 
 /** 三条前缀与 Kotlin 的对应 `routeKey` 逐字一致。 */
 const DRIVER_BINDING_ROUTE_KEY = '/iot/driver-binding'
@@ -60,44 +58,31 @@ const INGESTION_TAG = '协议接入'
  * `mapping`）—— 这里取**表名侧**的中文（驱动绑定 / 点位绑定），因为接口库是给
  * 调接口的人看的，不是给面板使用者看的。
  *
- * `create` / `update` / `delete` 与 `page` 是同一资源的两组端点，所以名词逐字相同。
- * `driver/capabilities` 与两份 schema 是静态清单读，与绑定无关，但同属这块面板。
+ * ## 写侧三条的文档元数据不在这里
+ *
+ * `/create` / `/update` / `/delete` 由 `system-contract-crud` 的契约 CRUD 注册，
+ * 它们的 `summary` / `tags` 也由那边按契约的 `displayName` 生成（`crudDetailOf`）。
+ * 本文件只留 `/page` 一条 + 两条 schema —— 写完侧那一份会在接口库里凭空多出
+ * 三对「同一路径两份文档」（`routeAppsOf()` 的端点判据会先拦下来）。
  */
 type IngestionOperation =
-  | 'DRIVER_BINDING_PAGE' | 'DRIVER_BINDING_CREATE' | 'DRIVER_BINDING_UPDATE' | 'DRIVER_BINDING_DELETE'
-  | 'THING_BINDING_PAGE' | 'THING_BINDING_CREATE' | 'THING_BINDING_UPDATE' | 'THING_BINDING_DELETE'
+  | 'DRIVER_BINDING_PAGE'
+  | 'THING_BINDING_PAGE'
   | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA'
 
 const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>> = {
   DRIVER_BINDING_PAGE: { summary: '分页查询驱动绑定', tags: [INGESTION_TAG] },
-  DRIVER_BINDING_CREATE: { summary: '新建驱动绑定', tags: [INGESTION_TAG] },
-  DRIVER_BINDING_UPDATE: { summary: '修改驱动绑定', tags: [INGESTION_TAG] },
-  DRIVER_BINDING_DELETE: { summary: '删除驱动绑定', tags: [INGESTION_TAG] },
   THING_BINDING_PAGE: { summary: '分页查询点位绑定', tags: [INGESTION_TAG] },
-  THING_BINDING_CREATE: { summary: '新建点位绑定', tags: [INGESTION_TAG] },
-  THING_BINDING_UPDATE: { summary: '修改点位绑定', tags: [INGESTION_TAG] },
-  THING_BINDING_DELETE: { summary: '删除点位绑定', tags: [INGESTION_TAG] },
   CONNECTION_SCHEMA: { summary: '查询连接绑定表单 schema', tags: [INGESTION_TAG] },
   BINDING_SCHEMA: { summary: '查询点位绑定表单 schema', tags: [INGESTION_TAG] },
 }
 
-/** 一类绑定（`kind`）的四个动词各取哪份文档字段；表在工厂外，按 `kind` 取词。 */
+/** 一类绑定（`kind`）的分页文档字段；表在工厂外，按 `kind` 取词。 */
 type BindingKind = 'connection' | 'thing'
-type BindingVerb = 'page' | 'create' | 'update' | 'delete'
 
-const BINDING_DETAILS: Readonly<Record<BindingKind, Readonly<Record<BindingVerb, LegacyRouteDetail>>>> = {
-  connection: {
-    page: INGESTION_DETAILS.DRIVER_BINDING_PAGE,
-    create: INGESTION_DETAILS.DRIVER_BINDING_CREATE,
-    update: INGESTION_DETAILS.DRIVER_BINDING_UPDATE,
-    delete: INGESTION_DETAILS.DRIVER_BINDING_DELETE,
-  },
-  thing: {
-    page: INGESTION_DETAILS.THING_BINDING_PAGE,
-    create: INGESTION_DETAILS.THING_BINDING_CREATE,
-    update: INGESTION_DETAILS.THING_BINDING_UPDATE,
-    delete: INGESTION_DETAILS.THING_BINDING_DELETE,
-  },
+const BINDING_DETAILS: Readonly<Record<BindingKind, LegacyRouteDetail>> = {
+  connection: INGESTION_DETAILS.DRIVER_BINDING_PAGE,
+  thing: INGESTION_DETAILS.THING_BINDING_PAGE,
 }
 
 @Single()
@@ -108,7 +93,6 @@ export class IngestionRoutes {
 
   constructor(
     @inject(BindingPageService) private readonly bindings: BindingPageService,
-    @inject(BindingWriteService) private readonly writes: BindingWriteService,
   ) {
     this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
@@ -123,14 +107,18 @@ export class IngestionRoutes {
   }
 
   /**
-   * 两类 binding 共用同一组动词：分页读（ownerNodeId 过滤）+ 创建/更新/逻辑删除。
-   * Kotlin 的 `/create|/update|/delete` 来自通用 CrudController，这里补齐同一契约，
-   * 否则「上报接入」面板保存会 404、两表永远为空。
+   * 两类 binding 的**分页读**：`ownerNodeId` 过滤 + 与 Kotlin `PersistentCrudOperations.page`
+   * 逐条对齐的分页边界（见 `binding-page-service.ts`）。
+   *
+   * 写侧三条（`/create` / `/update` / `/delete`）由 `system-contract-crud` 的契约
+   * CRUD 接管，本方法只注册 `/page` —— 那一条的判据与通用 `page` **不同**
+   * （两个模型都按 `ownerNodeId` 过滤，而 thing-binding 的契约 `queryFields`
+   * 是空的），所以不能交给通用实现。
    */
   private defineBindingRoutes(routeKey: string, kind: BindingKind): RouteApp<HttpContext> {
     // 一份词表喂工厂的两条链（驱动绑定 / 点位绑定）：写成字面量常量会让点位绑定的
-    // 四条标题全叫「驱动绑定」，而编译不报错。
-    const details = BINDING_DETAILS[kind]
+    // 标题也叫「驱动绑定」，而编译不报错。
+    const detail = BINDING_DETAILS[kind]
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/page', ({ request, context }) => {
         const query = searchParamsOf(request)
@@ -142,34 +130,15 @@ export class IngestionRoutes {
         return kind === 'connection'
           ? this.bindings.driverPage(page, visitTenantIdOf(context))
           : this.bindings.thingPage(page, visitTenantIdOf(context))
-      }, { detail: details.page })
-      .post('/create', ({ context, rawBody, request }) => {
-        const body = bodyOf(rawBody, request.headers.get('content-type'))
-        return this.writes.create(kind, body, visitTenantIdOf(context))
-      }, { detail: details.create })
-      .put('/update', ({ context, rawBody, request }) => {
-        const body = bodyOf(rawBody, request.headers.get('content-type'))
-        return this.writes.update(kind, body, visitTenantIdOf(context))
-      }, { detail: details.update })
-      .delete('/delete', ({ request, context }) => {
-        // Kotlin 这一行是 `val id: Long by call.queryParameters` —— 走 Ktor 的
-        // **委托**，不是 `queryParameters["id"]` 的宽松读法。两档文案与全仓其余
-        // `get?id=` 端点同源（{@link legacySingleParameter} + {@link legacyIdentifier}）：
-        //
-        // | 请求 | JVM（`:48098` 实测） |
-        // | --- | --- |
-        // | 不带 `id` | 400 `请求参数 id 不能为空` |
-        // | `?id=`（空串）| 400 `请求参数 id 格式错误` |
-        // | `?id=abc` / `?id=1.0` / 越 int64 | 400 `请求参数 id 格式错误` |
-        // | `?id=1&id=2`（重复键）| 400 `请求参数 id 格式错误` |
-        //
-        // 修前这里一句 `缺少 id` 吞掉五档，「空串」与「没这个键」被合成同一句话 ——
-        // 而前端拿这两句分不同提示（拼错 URL vs 没选行）。另外返回值要的是
-        // **十进制串**：`legacyIdentifier` 收 `+16` 回 `16`，与 Kotlin 的
-        // `toLong()` 同口径；直接透传原文会让 `?id=%2B16` 在等值比较里查不到行。
-        const id = legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id'), 'id')
-        return this.writes.delete(kind, id, visitTenantIdOf(context))
-      }, { detail: details.delete }))
+      }, { detail })
+      // `/create` / `/update` / `/delete` 三条**不在这里**：它们由
+      // `@zjarlin/system-contract-crud` 的契约 CRUD 按同一个契约接管
+      // （`HANDLED_ELSEWHERE` 里只留了 `/page`）。JVM 上它们也是同一个
+      // `PersistentCrudOperations`，与其余 16 个模型的写侧逐字同构 ——
+      // 手写一份等于把「强转 → 契约校验 → 拦截器 → modifiedEntity」整套判据
+      // 抄第二遍。契约说不出来的那一层（能力清单校验、轮询配置校验）在
+      // `backend/rule/binding-write-rules.ts` 的贡献点里。
+    )
   }
 }
 
@@ -219,11 +188,6 @@ export class IngestionApiController extends ApiController {
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams
-}
-
-/** `receiveJsonBody` 已做 JSON 解析与错误包装，这里只收窄成写入 payload。 */
-function bodyOf(rawBody: string, contentType: string | null): BindingWriteInput {
-  return receiveJsonBody(rawBody, contentType) as unknown as BindingWriteInput
 }
 
 function optionalIntOf(value: string | null): number | null {

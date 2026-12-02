@@ -458,9 +458,20 @@ export const SIMPLE_LIST_SEMANTICS: Readonly<Record<string, { readonly property:
 }
 
 export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
-  // `iot-assembly` 的 `IngestionRoutes` 已经注册了这四条（`defineBindingRoutes`）。
-  iotDriverBinding: ['/page', '/create', '/update', '/delete'],
-  iotThingBinding: ['/page', '/create', '/update', '/delete'],
+  // `iot-assembly` 的 `IngestionRoutes` 只注册了 `/page`（它的判据与通用 `page`
+  // 不同：两个模型都按 `ownerNodeId` 过滤，而 thing-binding 的契约 `queryFields`
+  // 是空的 —— 见 `binding-page-service.ts` 文件头）。
+  //
+  // 写侧三条**由本包接管**：它们与其余 16 个模型的写侧逐字同构（强转 → 契约校验
+  // → 拦截器 → 写库 → `modifiedEntity`），JVM 上也是同一个 `PersistentCrudOperations`。
+  // 唯一没人管的那一层（能力清单校验 / 轮询配置校验）是 `ContractWriteRule`
+  // 贡献点，由 `iot-assembly` 注册（`backend/rule/binding-write-rules.ts`）。
+  //
+  // 曾经这三条在这里，理由写着「`iot-assembly` 已经注册了」—— 那是事实，
+  // 但它是**手写实现**，而手写版抄漏了 JVM 的业务校验（`专有编解码能力不存在`
+  // 那一整批）。把它交回契约路由让「18 个模型的写侧只有一份实现」这条判据成立。
+  iotDriverBinding: ['/page'],
+  iotThingBinding: ['/page'],
   // `iot-alert` 的 `FaultAlarmController` 自己注册了 `/page`；通用 CRUD 再装一次
   // 会在 routeAppsOf 的端点判据里直接抛冲突（同一 `GET /iot/fault-alarm/page`）。
   // 只剔 `/page`：`/process` 是手写操作、本包本来就不管，其余端点照常由本包提供。

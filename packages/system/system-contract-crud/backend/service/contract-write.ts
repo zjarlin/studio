@@ -76,7 +76,7 @@
  */
 
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import {
@@ -97,6 +97,8 @@ import {
   type LowcodeValidationPhase,
 } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec, ContractProperty } from '../model/contract-spec.ts'
+import { ContractWriteRule } from '../model/contract-write-rule.ts'
+import type { ContractWritePhase, ContractWriteValues } from '../model/contract-write-rule.ts'
 import { ASSOCIATION_MODELS } from '../model/declaration.ts'
 import { writeRowOf } from '../model/contract-rows.ts'
 import type { ContractCrudCatalog } from './contract-catalog.ts'
@@ -189,6 +191,19 @@ export class ContractWriteService {
   constructor(
     @inject(GRM_DB) private readonly db: ContractWriteDb,
     @inject(ContractCatalogHolder) private readonly holder: ContractCatalogHolder,
+    /**
+     * 写侧**业务规则**（贡献点，按 `models` 匹配）。
+     *
+     * `multiInject` 而不是 `inject`：一个模型可以有多条规则（`iotDriverBinding`
+     * 上就挂着两条 —— 能力校验与轮询校验），而 `@Single(Token)` 的多绑定只被
+     * `getAll` 读到。零绑定时是**空数组**（实测），于是「没有规则」与「规则为空」
+     * 在调用点同形 —— 这正是想要的：本包不装任何业务包时照样跑。
+     *
+     * 顺序由 {@link ContractWriteRule.order} 决定（升序），不是 `getAll` 的
+     * 注册顺序：Inversify 的多绑定顺序取决于模块求值顺序，而「先判能力再判轮询」
+     * 是会改变文案的实事（前者先给出 `专有编解码能力不存在`）。
+     */
+    @multiInject(ContractWriteRule) private readonly rules: readonly ContractWriteRule[],
   ) {
     this.contracts = new LowcodeContractResolver(grmContractSource(db as Pick<Db, 'queries'>))
   }
@@ -204,8 +219,62 @@ export class ContractWriteService {
    * 用一个只带 `catalog` 的最小 holder 兜住第二个构造位：这样 `of()` 与容器
    * 构造走**同一个**构造函数，不会出现「测试里能跑、装配后 403」这类分叉。
    */
-  static of(db: ContractWriteDb, catalog: ContractCrudCatalog): ContractWriteService {
-    return new ContractWriteService(db, { catalog } as unknown as ContractCatalogHolder)
+  static of(
+    db: ContractWriteDb,
+    catalog: ContractCrudCatalog,
+    rules: readonly ContractWriteRule[] = [],
+  ): ContractWriteService {
+    return new ContractWriteService(db, { catalog } as unknown as ContractCatalogHolder, rules)
+  }
+
+  /**
+   * 本次写要跑的业务规则（按 `models` 过滤，按 `order` 升序）。
+   *
+   * 每次调用现算而不是构造期缓存：宿主可以在这之后 `ctx.di.contribute()`
+   * 一条运行期规则（市场插件那种形态），构造期固化成空数组会让它永远不生效。
+   * 过滤是小数组上的 `filter`，代价可忽略。
+   */
+  private rulesOf(spec: ContractCrudSpec): readonly ContractWriteRule[] {
+    return this.rules
+      .filter((rule) => rule.models.includes(spec.modelCode))
+      .sort((left, right) => left.order - right.order)
+  }
+
+  /**
+   * 跑一条写路径上的 `beforeWrite`。
+   *
+   * 判据（与 JVM `PersistentCrudOperations` 的调用点逐条对应）：
+   *
+   * | 调用方 | 阶段 | JVM |
+   * | --- | --- | --- |
+   * | {@link create} | `create` | `beforeCreate` |
+   * | {@link insertRows} 的每一行 | `create` | `beforeCreate`（`importRows` 逐行走的是 create 分支） |
+   * | {@link upsert} | `upsert` | `beforeUpsert`（**不分**新建/命中） |
+   * | {@link update} | `update` | `beforeUpdate` |
+   *
+   * `upsert` 不拆成 create + update：JVM 那一条在 `save(NON_IDEMPOTENT_UPSERT)`
+   * 之前只调一次 `beforeUpsert`，两条分支都经过它。拆开会让「新建时该拦、命中时
+   * 不该拦」的规则在命中那一支上多跑一次。
+   */
+  private async runBeforeWrite(
+    spec: ContractCrudSpec,
+    phase: ContractWritePhase,
+    values: Draft,
+  ): Promise<void> {
+    for (const rule of this.rulesOf(spec)) {
+      await rule.beforeWrite?.(phase, values as ContractWriteValues)
+    }
+  }
+
+  /** 跑 `afterWrite`（事务提交之后；异常冒到调用方，那时行已落库）。 */
+  private async runAfterWrite(
+    spec: ContractCrudSpec,
+    phase: ContractWritePhase,
+    values: Draft,
+  ): Promise<void> {
+    for (const rule of this.rulesOf(spec)) {
+      await rule.afterWrite?.(phase, values as ContractWriteValues)
+    }
   }
 
   /** `POST <base>/create`：回 `modifiedEntity`。 */
@@ -241,9 +310,17 @@ export class ContractWriteService {
 
     const edges = this.edgeValuesOf(spec, body)
 
+    // 业务规则在**写库之前**、拦截器**之后**：JVM 的 `create()` 是
+    // `withWriteContext → prepareCreate → keyUniqueValidator → beforeCreate → save`，
+    // 而契约校验在更外层（`CrudController`）。所以 `values` 此刻已经带上了
+    // id / 时间戳 / auditor / 租户 / deleted —— 规则判「这一行**将要**长什么样」。
+    await this.runBeforeWrite(spec, 'create', values)
+
     await this.db.transaction(async (session) => {
       await this.insertRowOn(session, spec, values, edges)
     })
+
+    await this.runAfterWrite(spec, 'create', values)
 
     return await this.responseOf(context, spec, values, { includeCreator: audit !== null })
   }
@@ -286,7 +363,8 @@ export class ContractWriteService {
     // 时间戳**整批取一次**：`importRows` 里每一行建的是同一批 `createdEntity`，
     // 逐行 `currentTimestamp()` 会在跨秒时给出一批不同的 `create_time`。
     const now = currentTimestamp()
-    return await this.db.transaction(async (session) => {
+    const afterWritePending: Draft[] = []
+    const affected = await this.db.transaction(async (session) => {
       let affected = 0
       for (const body of rows) {
         const draft = await this.parse(spec, body, 'CREATE')
@@ -308,11 +386,21 @@ export class ContractWriteService {
           setIfColumn(spec, values, 'tenantId', String(tenantId))
         }
         applyDeletedDefault(spec, values)
+        // 导入的每一行都走 create 分支（JVM 的 `importRows` 逐行调 `beforeCreate`，
+        // 不是一次 `beforeUpsert`）—— 规则若只实现 `update` 语义，导入这条路会绕过它。
+        await this.runBeforeWrite(spec, 'create', values)
         await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body))
+        afterWritePending.push(values)
         affected += 1
       }
       return affected
     })
+    // `afterWrite` 放在**事务之外**：钩子的语义是「已经落库了」，在事务里抛错会让
+    // 调用方以为整批没写。与 JVM 的 `afterCreate` 同位置（`save()` 之后）。
+    for (const values of afterWritePending) {
+      await this.runAfterWrite(spec, 'create', values)
+    }
+    return affected
   }
 
   /**
@@ -373,11 +461,15 @@ export class ContractWriteService {
         setIfColumn(spec, values, 'tenantId', String(tenantId))
       }
       applyDeletedDefault(spec, values)
+      // `upsert` 的新建分支也走 `upsert` 阶段（不是 `create`）：JVM 的那一条在
+      // `save(NON_IDEMPOTENT_UPSERT)` 之前只调一次 `beforeUpsert`，两条分支都经过它。
+      await this.runBeforeWrite(spec, 'upsert', values)
       const record = this.insertRecordOf(spec, values)
       await this.db.transaction(async (session) => {
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
         await this.writeEdges(session, spec, id, edges)
       })
+      await this.runAfterWrite(spec, 'upsert', values)
       // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
       return await this.responseOf(context, spec, values, { includeCreator: false })
     }
@@ -402,17 +494,10 @@ export class ContractWriteService {
       patch.set('creator', submittedCreator)
     }
     const update = this.updateRecordOf(spec, patch)
-    if (Object.keys(update).length > 0) {
-      await this.db.transaction(async (session) => {
-        await this.db.updatesIn(session, modelNameOf(spec)).where({ id: existing.id }).set(update)
-        await this.writeEdges(session, spec, existing.id, edges)
-      })
-    } else {
-      await this.db.transaction(async (session) => {
-        await this.writeEdges(session, spec, existing.id, edges)
-      })
-    }
 
+    // 规则看的是「这一行**将要**长什么样」，所以 `values` 要在写库**之前**拼好 ——
+    // 与下面响应那一份**同一个** map（两处各拼一份会在规则改了某个值时让响应
+    // 与库里对不上）。
     const values: Draft = new Map<string, unknown>()
     for (const [name, value] of draft) {
       if (spec.nonNullableColumns.has(name) && value === null) continue
@@ -431,6 +516,21 @@ export class ContractWriteService {
     if (submittedCreator !== null && submittedCreator !== undefined) {
       setIfColumn(spec, values, 'creator', submittedCreator)
     }
+
+    await this.runBeforeWrite(spec, 'upsert', values)
+
+    if (Object.keys(update).length > 0) {
+      await this.db.transaction(async (session) => {
+        await this.db.updatesIn(session, modelNameOf(spec)).where({ id: existing.id }).set(update)
+        await this.writeEdges(session, spec, existing.id, edges)
+      })
+    } else {
+      await this.db.transaction(async (session) => {
+        await this.writeEdges(session, spec, existing.id, edges)
+      })
+    }
+
+    await this.runAfterWrite(spec, 'upsert', values)
     return await this.responseOf(context, spec, values, {
       includeCreator: submittedCreator !== null && submittedCreator !== undefined,
     })
@@ -486,6 +586,17 @@ export class ContractWriteService {
     }
     const update = this.updateRecordOf(spec, patch)
     const edges = this.edgeValuesOf(spec, body)
+
+    // 业务规则要的是「这一行**将要**长什么样」：库里现值 ∪ 本次提交。
+    // 只在真有规则时才多读一次整行 —— 没有规则的 16 个模型仍然是一条 UPDATE。
+    const hasRules = this.rulesOf(spec).length > 0
+    // 一次读出、两处复用：写在前后各算一次的话，`afterWrite` 那次读到的已经是
+    // 写过的行，两个钩子看到的对象**不是同一个** —— 而它们应当描述同一次写入。
+    const merged = hasRules ? await this.mergedRowOf(spec, existing.id, patch) : undefined
+    if (merged !== undefined) {
+      await this.runBeforeWrite(spec, 'update', merged)
+    }
+
     const mainAffected = Object.keys(update).length === 0
       ? 0
       : await this.db.transaction(async (session) => this.db
@@ -494,7 +605,49 @@ export class ContractWriteService {
         .set(update))
     const edgeAffected = await this.db.transaction(async (session) =>
       this.writeEdges(session, spec, existing.id, edges))
+
+    if (merged !== undefined) {
+      await this.runAfterWrite(spec, 'update', merged)
+    }
     return mainAffected + edgeAffected
+  }
+
+  /**
+   * 「库里现值 ∪ 本次提交」的整行（**只**给业务规则看）。
+   *
+   * ## 为什么 `update` 需要多读一次，而 `create` / `upsert` 不需要
+   *
+   * `create` 那一行本来就是全新的，规则看提交值就是全部；`upsert` 的已有行分支
+   * 已经拼过一份同样的 `values`。而 `update` 是**部分更新**：规则若只看 `patch`，
+   * 「只提交 `configuration`」时 `capabilityKey` 会是 `undefined`，于是
+   * `专有编解码能力不存在` 这类判据根本没机会命中 —— 而 JVM 上
+   * `beforeUpdate(entity)` 拿到的是 Draft，没提交的列**有**值（它做过预取）。
+   *
+   * ## 不复制 JVM 的 `UnloadedException`
+   *
+   * JVM 的预取只取主键，于是 `PUT /update {"id":X}` 一读 `capabilityKey` 就 500
+   * （`UnloadedException: capabilityKey is unloaded`）。那是实现细节漏成 500，不是
+   * 语义。这里读整行，规则看到的永远是完整的一行 —— 那一格因此从 500 变成
+   * 「按库里的现值判」。台账记「有意偏离」。
+   */
+  private async mergedRowOf(
+    spec: ContractCrudSpec,
+    id: string,
+    patch: Draft,
+  ): Promise<Draft> {
+    const properties = spec.columns.filter((name) => name !== 'id')
+    const rows = await this.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', ...properties])
+      .whereIn('id', [id])
+    const merged: Draft = new Map<string, unknown>()
+    for (const [name, value] of Object.entries(rows[0] ?? {})) {
+      merged.set(name, value)
+    }
+    for (const [name, value] of patch) {
+      merged.set(name, value)
+    }
+    merged.set('id', id)
+    return merged
   }
 
   /** `DELETE <base>/delete?id=`：不存在 / 已删回 `false`。 */
@@ -503,12 +656,7 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     id: string,
   ): Promise<boolean> {
-    const visible = await this.visibleIdsOf(spec, [id], visitTenantIdOf(context))
-    if (visible.length === 0) {
-      return false
-    }
-    await this.db.transaction(async (session) => this.applyDelete(session, spec, visible))
-    return true
+    return await this.removeAll(context, spec, [id])
   }
 
   /** `DELETE <base>/delete-list?ids=`：整批原子，**不要求全存在**。 */
@@ -520,11 +668,32 @@ export class ContractWriteService {
     if (ids.length === 0) {
       return false
     }
+    return await this.removeAll(context, spec, ids)
+  }
+
+  /**
+   * 两条删除端点的共用体（可见性 → 规则 → 一个事务）。
+   *
+   * `delete` 与 `delete-list` 的差别只有「入参是一个还是一批」和「空批早退」；
+   * 判据（可见性过滤、逻辑删 vs 物理删、规则的两个钩子位置）逐字相同。
+   * JVM 侧也是同两个方法调同一个 `deleteByIds`。
+   */
+  private async removeAll(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    ids: readonly string[],
+  ): Promise<boolean> {
     const visible = await this.visibleIdsOf(spec, ids, visitTenantIdOf(context))
     if (visible.length === 0) {
       return false
     }
+    for (const rule of this.rulesOf(spec)) {
+      await rule.beforeDelete?.(visible)
+    }
     await this.db.transaction(async (session) => this.applyDelete(session, spec, visible))
+    for (const rule of this.rulesOf(spec)) {
+      await rule.afterDelete?.(visible)
+    }
     return true
   }
 
@@ -624,7 +793,26 @@ export class ContractWriteService {
     return legacyBodyText(body, property.name)
   }
 
-  /** 业务前置规则（只有一条）：`iotPushRecipient` 的「手机号和邮箱至少填写一项」。 */
+  /**
+   * 业务前置规则（只有一条）：`iotPushRecipient` 的「手机号和邮箱至少填写一项」。
+   *
+   * ## 为什么这一条**不**做成 {@link ContractWriteRule}
+   *
+   * 判据在订单上：实测 `{"name":"x"}` → 这句；`{"email":"a@b.c"}` →
+   * `字段 name 不能为空`。也就是说它在**契约校验之前**跑 —— 而贡献点的
+   * `beforeWrite` 在契约校验**之后**（那是 JVM 的 `CrudController` 与
+   * `CrudMutationSpi` 的先后顺序）。
+   *
+   * 两者不是同一种东西：
+   *
+   * | 层 | 时机 | 语义 |
+   * | --- | --- | --- |
+   * | 本方法 | 反序列化之后、契约校验之前 | 「这几列之间的**关系**」（JVM 写在 Service 层） |
+   * | `ContractWriteRule.beforeWrite` | 契约校验之后、写库之前 | 「这一行对**外部世界**是否合规」（JVM 写在 `CrudMutationSpi`） |
+   *
+   * 把这一条挪进贡献点会改变文案顺序：`{"name":"x"}` 会先报 `字段 configuration 不能为空`
+   * 那类契约错，而 JVM 报的是「手机号和邮箱至少填写一项」。
+   */
   private requireBusinessRules(spec: ContractCrudSpec, draft: Draft): void {
     if (spec.modelCode !== 'iotPushRecipient') return
     const email = draft.get('email')

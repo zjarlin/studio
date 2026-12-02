@@ -475,6 +475,104 @@ describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () =
   }, 60_000)
 })
 
+// ============================================================ 绑定表的写侧
+
+/**
+ * `iotDriverBinding` / `iotThingBinding`：写侧**由本包接管之后**才有的三格。
+ *
+ * ## 为什么这两张表要单独一组
+ *
+ * 它们曾经有一份手写实现（`iot-assembly` 的 `BindingWriteService`）。那份实现
+ * 的**写侧判据**（`deleted = 0` 的预查、受影响行数、删的幂等性、`?id=` 文案）
+ * 与本包其余 16 个模型逐字同构 —— 所以交回本包之后那些判据在别处已有格
+ * （`iotFaultAlarm` 那一组）。真正**只有这两张表有**的是下面三件事：
+ *
+ * | 判据 | 为什么只有这里能测 |
+ * | --- | --- |
+ * | `configuration` 是 `jsonb`，`update` 不提交它时必须原样留着 | 只有绑定表的「可写列」里有一列是裸 `Object`（`contract-filters.ts` 的 `jsonAny` 例外） |
+ * | `capabilityKey` **缺席**时 `create` 也能过（走通用 schema 分支） | JVM 在这一格是 500（`UnloadedException`），本包按意图处理 |
+ * | `thingModelId` 那一列决定走 `bindingSchema` 还是 `connectionSchema` | 两张表的 `configuration` 语义完全不同（连接配置 vs 字段映射） |
+ *
+ * ## 手写实现已经被删掉，这份用例是它的替代
+ *
+ * 删掉的理由写在 `iot-assembly/backend/index.ts` 的导出注释里：一份抄第二遍的
+ * 判据迟早与第一份分叉，而分叉的症状是「18 个模型里有一个的写侧不一样」。
+ * 但**判据不能跟着代码一起消失** —— 那三件事仍在下面各占一格。
+ *
+ * 能力清单校验（`专有编解码能力不存在` 那一批）不在本文件：它是贡献点
+ * （`ContractWriteRule`），用例在 `iot-assembly/backend/tests/binding-write-rules.test.ts`。
+ */
+describe('绑定表的写侧：jsonb 配置列与 `capabilityKey` 缺席', () => {
+  test('`create` 只提交 `configuration`（无 `capabilityKey`）⇒ 200，走通用 schema 分支', async () => {
+    const spec = specOfCode('iotDriverBinding')
+    const row = await harness.write.create(adminContext(), spec, {
+      ownerNodeId: '9301', status: 1, configuration: { transport: 'MQTT' },
+    })
+    // JVM 在**同一格**是 500（`UnloadedException: capabilityKey is unloaded`，
+    // 见 `contract-write-rule.ts` 文件头）。本包按意图处理：`capabilityKey`
+    // 缺席与 `null` 同义，都是「没有专有能力」，于是走通用 schema。
+    // 台账记「有意偏离」。
+    expect(row.ownerNodeId).toBe('9301')
+    expect(row.capabilityKey).toBeUndefined()
+    expect(row.configuration).toEqual({ transport: 'MQTT' })
+    // 与其余 16 个模型同一份拦截器：`id` / 时间戳 / auditor / 租户 / deleted。
+    expect(row.deleted).toBe(0)
+    expect(row.tenantId).toBe('2002')
+    expect(row.creatorId).toBe('1')
+  }, 60_000)
+
+  /**
+   * `configuration` 是 `jsonb`。`update` **不提交它**时必须原样留在库里 ——
+   * 这一格是手写实现的死亡原因：它把「库里读回的值」一律 `String(value)`，
+   * 而 `pg` 交给它的是**已解析的对象**，于是写回字面量 `"[object Object]"`：
+   *
+   * ```
+   * error: invalid input syntax for type json   code 22P02
+   *   detail: "Token \"object\" is invalid."
+   * ```
+   *
+   * 本包的 `update` 只写**提交过的列**（`updateRecordOf()` 按草稿拼 SET），
+   * 所以这条路径上根本没有「读回来再写回去」这一步 —— 该用例证明的不是
+   * 「序列化对了」，而是「那一列压根没被写」。
+   */
+  test('`update` 不提交 `configuration` ⇒ 那一列原样（含 `jsonb` 形状不变）', async () => {
+    const spec = specOfCode('iotDriverBinding')
+    const created = await harness.write.create(adminContext(), spec, {
+      ownerNodeId: '9302', status: 1, configuration: { transport: 'TCP', endpoint: 'tcp://1.2.3.4:1' },
+    })
+    const id = String(created.id)
+    expect(await harness.write.update(adminContext(), spec, {
+      id, status: 0, ownerNodeId: '9302',
+    })).toBe(1)
+    const stored = await storedRow(spec, id, ['configuration', 'status'])
+    expect(stored?.configuration).toEqual({ transport: 'TCP', endpoint: 'tcp://1.2.3.4:1' })
+    expect(Number(stored?.status)).toBe(0)
+  }, 60_000)
+
+  test('两张表的 `deleted` / 幂等 / 已删行不可写与其余模型同一份实现', async () => {
+    for (const [modelCode, extra] of [
+      ['iotDriverBinding', { ownerNodeId: '9303', status: 1, configuration: { transport: 'MQTT' } }],
+      ['iotThingBinding', {
+        ownerNodeId: '9304', status: 1, thingModelId: '900001', configuration: { transport: 'TCP' },
+      }],
+    ] as const) {
+      const spec = specOfCode(modelCode)
+      const created = await harness.write.create(adminContext(), spec, extra)
+      const id = String(created.id)
+
+      // 删两次：第一次 `true`，第二次 `false`（逻辑删已生效，预查看不见那一行）。
+      expect(await harness.write.remove(adminContext(), spec, id)).toBe(true)
+      expect(await harness.write.remove(adminContext(), spec, id)).toBe(false)
+      // 已删行不可写：回 `0`，**不是** 404（JVM 实测 `{"data":0}`）。
+      expect(await harness.write.update(adminContext(), spec, { id, status: 0 })).toBe(0)
+      // 库里那一行还在（逻辑删），`deleted = 1`，`status` 没被改。
+      const stored = await storedRow(spec, id, ['deleted', 'status'])
+      expect(Number(stored?.deleted)).toBe(1)
+      expect(Number(stored?.status)).toBe(1)
+    }
+  }, 120_000)
+})
+
 // ============================================================ 与读侧衔接
 
 describe('写完之后读侧能读回来（同一条链路上两份投影不打架）', () => {

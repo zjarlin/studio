@@ -10,6 +10,12 @@
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "files": [
+    "package.json",
+    "backend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

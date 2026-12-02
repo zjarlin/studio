@@ -38,6 +38,7 @@
     "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/system-contract-crud": "workspace:*",
     "@zjarlin/system-file-ui": "workspace:*"
   },
   "peerDependencies": {

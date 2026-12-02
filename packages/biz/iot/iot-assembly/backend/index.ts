@@ -76,8 +76,27 @@ export {
 } from './service/opcua-credential-service.ts'
 export { SecretTextCipher } from './service/secret-text-cipher.ts'
 export { BindingPageService } from './service/binding-page-service.ts'
-export { BindingWriteService } from './service/binding-write-service.ts'
-export type { BindingKind, BindingWriteInput, SavedId } from './service/binding-write-service.ts'
+// 写侧**业务规则**贡献点（`@Single(ContractWriteRule)`）：`iot/{driver,thing}-binding`
+// 的 create/upsert/update 由 `system-contract-crud` 的契约 CRUD 接管，这里只补
+// 它说不出来的那一层（能力清单校验、轮询配置校验）。
+//
+// **必须在这个入口求值**：`cordis-ext` 的 `@Single` 注册表在 `InversifyBackend`
+// 构造期一次性装进容器，之后再求值的模块不会补登记（见 `contribution.ts` 文件头）。
+// 宿主 `backend-ts/src/app/host/plugins.ts` 对本入口是值导入，所以模块求值发生在
+// 装配之前 —— 但如果哪个宿主改成 `import type`，这两条规则会静默消失，
+// 症状是「写坏配置也能存进去」。
+export {
+  CapabilityBindingRule,
+  PollingBindingRule,
+} from './rule/binding-write-rules.ts'
+// 写侧**没有**本包的手写服务：`create` / `upsert` / `update` / `delete` /
+// `delete-list` 全部由 `system-contract-crud` 的契约 CRUD 提供（JVM 上这 18 个
+// 模型本来也是同一个 `PersistentCrudOperations`）。曾经这里导出过
+// `BindingWriteService` —— 那是拆包期的过渡实现，它的判据（`deleted = 0` 预查、
+// 受影响行数、`?id=` 三档文案、`jsonb` 读回序列化）现在各有归属：
+// 前三条在 `system-contract-crud` 的 `contract-write.ts` + 它的用例里，
+// `?id=` 在 `system-api` 的 `legacySingleParameter` / `legacyIdentifier` 里，
+// `jsonb` 在 `grm-db` 的写入端口与 `contract-write` 的 `objectColumnOf()` 里。
 export type { ComponentDbConnection } from './service/component-catalog-service.ts'
 export type { AssemblyDbConnection } from './service/assembly-view-service.ts'
 export type { EffectiveModelDbConnection } from './service/effective-model-service.ts'

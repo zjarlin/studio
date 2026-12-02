@@ -56,7 +56,7 @@ function assembly(): AssemblyRoutes {
 
 function chains(): readonly Chain[] {
   const routes = assembly()
-  const ingestion = new IngestionRoutes(null as never, null as never)
+  const ingestion = new IngestionRoutes(null as never)
   return [
     { key: '/iot/device', app: routes.deviceRouteApp },
     { key: '/iot/product', app: routes.productRouteApp },
@@ -79,19 +79,28 @@ function summariesOf(app: RouteApp): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 70 条端点的文档元数据', () => {
-  test('七条链合计 70 条：装配 26 × 2、组件库 7、协议接入 10、证书 1', () => {
+describe('本包 64 条端点的文档元数据', () => {
+  test('七条链合计 64 条：装配 26 × 2、组件库 7、协议接入 4、证书 1', () => {
+    /**
+     * 协议接入从 10 条降到 4 条：`/iot/{driver,thing}-binding` 的写侧三条
+     * （`/create` / `/update` / `/delete`）**交给 `system-contract-crud`** 的
+     * 契约 CRUD 注册（`HANDLED_ELSEWHERE` 里只留 `/page`）。
+     *
+     * 那三条的文档元数据也随之搬走 —— 由契约的 `displayName` 生成（`crudDetailOf`）。
+     * 本文件只数**本包自己注册的**那几条；契约 CRUD 那边有
+     * `contract-crud-controller` 自己的元数据用例。
+     */
     const counts = chains().map(({ key, app }) => ({ key, count: app.routes.length }))
     expect(counts).toEqual([
       { key: '/iot/device', count: 26 },
       { key: '/iot/product', count: 26 },
       { key: '/iot/component', count: 7 },
-      { key: '/iot/driver-binding', count: 4 },
-      { key: '/iot/thing-binding', count: 4 },
+      { key: '/iot/driver-binding', count: 1 },
+      { key: '/iot/thing-binding', count: 1 },
       { key: '/iot/ingestion', count: 2 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(70)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(64)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -248,8 +257,8 @@ describe('本包 70 条端点的文档元数据', () => {
     ]))
   })
 
-  test('协议接入十条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
-    const ingestion = new IngestionRoutes(null as never, null as never)
+  test('协议接入四条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
+    const ingestion = new IngestionRoutes(null as never)
     const summaries = new Map<string, string>()
     for (const app of [
       ingestion.driverBindingRouteApp,
@@ -260,18 +269,15 @@ describe('本包 70 条端点的文档元数据', () => {
     }
     /**
      * `driver-binding` 与 `thing-binding` 走**同一个**工厂（`defineBindingRoutes`），
-     * 差别只有 `kind`。把词表写成工厂内的字面量常量，两条链的四条标题就会全叫
+     * 差别只有 `kind`。把词表写成工厂内的字面量常量，两条链的标题就会全叫
      * 「驱动绑定」—— 编译过、用例过，只有卡片说不通。逐条列出来才挡得住。
+     *
+     * 写侧三条（`/create` / `/update` / `/delete`）不在这张表里：它们由
+     * `system-contract-crud` 注册，标题由契约 `displayName` 生成。
      */
     expect(summaries).toEqual(new Map([
       ['GET /iot/driver-binding/page', '分页查询驱动绑定'],
-      ['POST /iot/driver-binding/create', '新建驱动绑定'],
-      ['PUT /iot/driver-binding/update', '修改驱动绑定'],
-      ['DELETE /iot/driver-binding/delete', '删除驱动绑定'],
       ['GET /iot/thing-binding/page', '分页查询点位绑定'],
-      ['POST /iot/thing-binding/create', '新建点位绑定'],
-      ['PUT /iot/thing-binding/update', '修改点位绑定'],
-      ['DELETE /iot/thing-binding/delete', '删除点位绑定'],
       ['GET /iot/ingestion/connection-schema', '查询连接绑定表单 schema'],
       ['GET /iot/ingestion/binding-schema', '查询点位绑定表单 schema'],
     ]))
