@@ -741,6 +741,71 @@ describe('精确数值与时间列', () => {
       startTime: '03:04:05',
     })
   })
+
+  /**
+   * `timestamp with time zone` 的文本**带 PG 会话时区的偏移**，而 JVM 给的是 UTC 无偏移。
+   *
+   * 这一格此前从没进过用例：台账第六十一轮写着「登记的 10 份资源用的都是
+   * `timestamp without time zone`」。实际有一份不是 —— `iot_rule_version.published_at`
+   * 就是 `timestamptz`，而它在(`wt_imp_jvm`)两侧给出的文本不同：
+   *
+   * | 侧 | 出口 |
+   * | --- | --- |
+   * | JVM | `2026-12-01 20:55:50.347862`（UTC，无偏移） |
+   * | TS（修前） | `2026-12-02 04:55:50.347862+08`（会话时区，带偏移） |
+   *
+   * 判据不是「照抄 JVM 的时区」，而是**文本形状不能取决于服务端配置**：TS 修前那一条
+   * 在 `TimeZone=UTC` 的 PG 上会自己变成对的 —— 那就说明它本来没有判据。
+   *
+   * 用例直接在库里放文本（sql.js 的 `TIMESTAMP` 列不校验类型，与 PG 的 `::text`
+   * 出口同形），所以不需要真 PG 也能守住这一格；顺带钉住三种偏移写法。
+   */
+  test('timestamptz 的文本归到 UTC 并去掉偏移（不照抄会话时区）', async () => {
+    const rows: readonly (readonly [number, string])[] = [
+      [1, '2026-12-02 04:55:50.347862+08'],
+      [2, '2026-12-01 20:55:50.347862+00'],
+      [3, '2026-12-02 04:55:50+0530'],
+      [4, '2026-12-01 20:55:50.100000-00:00'],
+    ]
+    for (const [id, happenAt] of rows) {
+      await db.query(`INSERT INTO datetime_record (id, happen_at) VALUES (?, ?)`, [id, happenAt])
+    }
+    const result = await runtime.page(
+      'DatetimeRecord',
+      signedIn(['GET:/datetime']),
+      { orderBy: 'id', orderDirection: 'asc' },
+    ) as { readonly list: readonly { readonly happenAt: string }[] }
+    expect(result.list.map((row) => row.happenAt)).toEqual([
+      // `+08`：减八小时，小数秒一位不动（手写整数运算，不过 `Date` 的毫秒精度）。
+      '2026-12-01 20:55:50.347862',
+      // 本来就是 UTC：原样，但小数秒仍按 `Timestamp.toString()` 的口径补/剥。
+      '2026-12-01 20:55:50.347862',
+      // `+0530`（无冒号）也要认；这一行没有小数秒 ⇒ 补 `.0`。
+      '2026-12-01 23:25:50.0',
+      // `-00:00` 是「UTC 但写成负零」：尾随零剥掉、符号不能翻。
+      '2026-12-01 20:55:50.1',
+    ])
+  })
+
+  /**
+   * 反向那条：**无偏移的形状一个字节都不许动**。
+   *
+   * 上一条加了「带偏移就归一」的分支；如果那个正则写宽了（比如把 `-` 也当成偏移的一部分），
+   * `timestamp` 的普通文本会被误搬移。这一条钉的是「不该动的不动」那一半 ——
+   * 两个方向都被钉住，那条正则才是有判据的。
+   */
+  test('没有偏移的 datetime 文本不搬移（归一分支不能误伤）', async () => {
+    await db.query(`INSERT INTO datetime_record (id, happen_at) VALUES (?, ?)`, [
+      1,
+      '2026-11-30 11:44:29.683802',
+    ])
+    const result = await runtime.page(
+      'DatetimeRecord',
+      signedIn(['GET:/datetime']),
+      {},
+    ) as { readonly list: readonly { readonly happenAt: string }[] }
+    expect(result.list[0]?.happenAt).toBe('2026-11-30 11:44:29.683802')
+  })
 })
 
 describe('资源登记与 metadata', () => {

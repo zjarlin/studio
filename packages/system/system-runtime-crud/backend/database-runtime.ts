@@ -1857,6 +1857,30 @@ function dateTimeOf(value: unknown): string {
    * | 认不出的形状 | 原样（只换 `T`） | 不静默改写（同 `date-kit` 的理由） |
    */
   const text = (value instanceof Date ? wallClockOf(value) : String(value)).replace('T', ' ')
+  /**
+   * `timestamp with time zone` 的文本**带偏移**，且那个偏移是 **PostgreSQL 会话时区**，
+   * 不是这一列的值 —— 同一行数据换一个会话（`set time zone 'UTC'`）就换一个字符串。
+   *
+   * JVM 上这一格走的是 `Instant` → `Timestamp.toString()` 的形状：先归到**同一个瞬间**
+   * 再按 JVM 进程时区渲染，而进程时区是 `UTC`（容器 `date` 给 `UTC`）。实测同一行
+   * （`wt_imp_jvm` 的 `iot_rule_version.published_at`，库里 `…04:55:50.347862+08`）：
+   *
+   * | 侧 | 出口 |
+   * | --- | --- |
+   * | JVM | `2026-12-01 20:55:50.347862`（UTC，**无偏移**） |
+   * | TS（修前） | `2026-12-02 04:55:50.347862+08`（PG 会话时区，带偏移） |
+   *
+   * 于是这里只做一件事：**带偏移就归到 UTC 并去掉偏移**。判据不是「照抄 JVM 的时区」，
+   * 而是「文本形状不能取决于服务端配置」—— 换台 PG（`TimeZone=UTC`）时 TS 的修前行为
+   * 会自己变成对的，那说明它本来就没有判据。
+   *
+   * 无偏移的形状（`timestamp` / `date` / `time`）走下面原来的分支，一字不动：
+   * 它们的文本就是值本身，没有「会话时区」这一层。
+   */
+  const zoned = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)?([+-])(\d{2}):?(\d{2})?$/.exec(text)
+  if (zoned !== null) {
+    return utcTextOf(zoned[1]!, zoned[2]!, zoned[3] ?? '', zoned[4]!, zoned[5]!, zoned[6] ?? '00')
+  }
   const matched = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)?$/.exec(text)
   if (matched === null) return text
   /**
@@ -1873,6 +1897,46 @@ function dateTimeOf(value: unknown): string {
    */
   const fraction = (matched[3] ?? '').replace(/0+$/, '')
   return `${matched[1]} ${matched[2]}${fraction.length > 1 ? fraction : '.0'}`
+}
+
+/**
+ * 带偏移的时间文本 → **UTC 的无偏移文本**（`timestamp with time zone` 那一支）。
+ *
+ * 手写而不是 `new Date(<文本>)`：`Date` 只有毫秒精度，`…50.347862+08` 过一趟就变成
+ * `…50.347Z`，第 4~6 位直接没了 —— 与这一列当初绕开驱动解析的理由是同一件事
+ * （见 {@link dateTimeOf} 的文件头）。所以这里**只用整数运算**搬移分钟数。
+ *
+ * | 输入 | 输出 |
+ * | --- | --- |
+ * | `2026-12-02 04:55:50.347862+08` | `2026-12-01 20:55:50.347862` |
+ * | `2026-12-01 20:55:50.347862+00` | 原样（`+00` 就是 UTC） |
+ * | `2026-12-02 04:55:50+0530` | `2026-12-01 23:25:50.0` |
+ *
+ * 小数秒沿用 {@link dateTimeOf} 的口径（剥尾零、没有就补 `.0`）。
+ */
+function utcTextOf(
+  dateText: string,
+  timeText: string,
+  fraction: string,
+  sign: string,
+  offsetHoursText: string,
+  offsetMinutesText: string,
+): string {
+  // 符号与小时**必须分开捕获**：把 `[+-]\\d{2}` 整段当符号会静默丢掉小时数
+  // （实测症状：`+0530` 只搬了 30 分钟、`+08` 一分钟都没搬 —— 而两条都「看起来跑了」）。
+  const magnitude = Number(offsetHoursText) * 60 + Number(offsetMinutesText)
+  const offset = magnitude * (sign === '-' ? -1 : 1)
+  const [year, month, day] = dateText.split('-').map(Number)
+  const [hour, minute, second] = timeText.split(':').map(Number)
+  // `Date.UTC` 只用来做日历运算（月末/年末回卷），值本身仍是整数毫秒 ——
+  // 精度损失发生在「小数秒」那一段，而它自始至终是字符串，没进过这一步。
+  const shifted = new Date(
+    Date.UTC(year!, month! - 1, day!, hour!, minute! - offset, second!),
+  )
+  const trimmed = fraction.replace(/0+$/, '')
+  const kept = trimmed.length > 1 ? trimmed : '.0'
+  return `${shifted.getUTCFullYear()}-${padded(shifted.getUTCMonth() + 1)}-${padded(shifted.getUTCDate())}`
+    + ` ${padded(shifted.getUTCHours())}:${padded(shifted.getUTCMinutes())}:${padded(shifted.getUTCSeconds())}${kept}`
 }
 
 /**
