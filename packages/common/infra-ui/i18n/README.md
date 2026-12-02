@@ -26,7 +26,7 @@ Agent 使用指南与坑位清单见 [AGENTS.md](./AGENTS.md)。
 | `@zjarlin/i18n` / `/host` | `t`、`useI18n`、`getLocale`、`createTranslator` |
 | `@zjarlin/i18n/shared` | `HOST_I18N`、`HostI18nPort`、`LocaleMessages` |
 | `@zjarlin/i18n/messages` | `messages`、`configureMessages`、`mergeMessages`、`copyMessages`、`t` |
-| `@zjarlin/i18n/messages/page` | ui-kit 组件通用词条（`common.*` / `action.*` / `cropper.*`） |
+| `@zjarlin/i18n/messages/page` | ui-kit 组件通用词条（`common.*` / `action.*` / `cropper.*`）；**已并进 `messages` 的 defaults**，只有需要单张表时才直接引它 |
 | `@zjarlin/i18n/messages/*` | 单张表（`zh-CN`、`account`） |
 | `@zjarlin/i18n/vue` | `createVueI18n`、`createStaticI18nPort`、`VueI18nInstance`、`VueI18nPort` |
 | `@zjarlin/i18n/flatten` | `flattenMessages`（纯函数，`.mjs` + `.d.mts`） |
@@ -74,7 +74,7 @@ ctx.get('host:i18n').registerMessages(flattenMessages(messagesZhCN, 'example'))
 ## 验证
 
 ```bash
-cd studio/packages/common/infra-ui/i18n && bun test tests          # 16 pass / 0 fail
+cd studio/packages/common/infra-ui/i18n && bun test tests          # 18 pass / 0 fail
 cd studio/packages/common/infra-ui/i18n && bun x tsc --noEmit -p tsconfig.json
 cd ui && bun x --no-install vue-tsc --noEmit -p tsconfig.json && bun run test
 ```

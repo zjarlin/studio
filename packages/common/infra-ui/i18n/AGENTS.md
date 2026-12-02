@@ -124,9 +124,19 @@ installServiceResolver(createStaticResolver([[HOST_I18N, createStaticI18nPort()]
 | 账号词条 | `frontend/messages/account.ts` | `account.*`：登录、验证码、个人中心 |
 | 组件通用词条 | `frontend/messages/page.ts` | ui-kit 组件的 `common.*` / `action.*` / `cropper.*` / `error.*` |
 
-`defaults = { ...zhCN, ...account }`；`page` **故意不在 defaults 里**，由
-`createVueI18n` 的默认 `translate` 叠加：`pageMessages[key] ?? shellTranslate(key)`。
+`defaults = { ...page, ...zhCN, ...account }` —— **三张表全部并进模块级 `t()`**。
 三表键集**互不重叠**，`tests/messages.test.ts` 守着 —— 重叠会让「谁盖住谁」取决于拼装顺序。
+
+`page` 曾**故意不在 defaults 里**，只叠在 `createVueI18n` 的默认 `translate` 上
+（`pageMessages[key] ?? shellTranslate(key)`）。那是线上事故的根因：`@ui-kit/host` 的
+`message.confirm()` 走模块级 `t()`，同一张页面里的正文走 `useI18n()`，于是确认框标题与按钮
+显示 `common.confirmTitle` / `common.ok` / `common.cancel` 而正文是中文。**不要恢复这个分层**：
+判据是「`t()` 能看到的内置词条 = 宿主端口能看到的内置词条」，`tests/messages.test.ts` 现在
+逐键对账 `t()` / `createStaticI18nPort()` / `createVueI18n()` 三者。
+
+另有一条同类约束：内置表里**不允许「既是叶子又是前缀」的键**（如 `settings.menuMode`
+与 `settings.menuMode.side`）。`flatJson` 会打 `Ignore object flatten` 并让 `te()/tm()/rt()`
+查不到子树，`tests/messages.test.ts` 也守着它。那组键已改名为 `settings.menuModeLabel`。
 
 `copyMessages()` 是必需的：`flatJson: true` 会**就地**把扁平键展开成嵌套对象，
 直接把 `messages` 交出去，第一次 `createI18n` 之后模块里的表就变嵌套了，
@@ -136,7 +146,7 @@ installServiceResolver(createStaticResolver([[HOST_I18N, createStaticI18nPort()]
 
 ```bash
 cd studio/packages/common/infra-ui/i18n
-bun test tests                              # 16 pass / 0 fail
+bun test tests                              # 18 pass / 0 fail
 bun x tsc --noEmit -p tsconfig.json         # 退出码 0
 ```
 

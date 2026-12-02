@@ -93,7 +93,10 @@ export const messages: Record<string, string> = {
   'settings.showBreadcrumb': '显示面包屑',
   'settings.uniqueOpened': '菜单手风琴',
   'settings.layout': '布局',
-  'settings.menuMode': '菜单形态',
+  // 键名刻意不叫 `settings.menuMode`：它下面是 `settings.menuMode.side|columns|top`，
+  // 一个键既是叶子又是前缀时 `flatJson` 会打 `Ignore object flatten` 并让 `te()/tm()/rt()`
+  // 查不到子树 —— 症状是「这一组文案在设置抽屉里是中文，别处 `tm()` 拿到键名」。
+  'settings.menuModeLabel': '菜单形态',
   'settings.menuMode.side': '侧栏树',
   'settings.menuMode.columns': '双栏',
   'settings.menuMode.top': '顶部菜单',
