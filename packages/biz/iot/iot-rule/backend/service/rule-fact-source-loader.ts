@@ -1,0 +1,223 @@
+/**
+ * 遥测事实 provider：`ThingModelTelemetryFactProvider` 的 TS 对应。
+ *
+ * 事实来源与 JVM 基线一致：
+ * - `iot_node -MODEL-> iot_model_document.document` 的 `properties` 定义；
+ * - `iot_node -COMPONENT-> iot_component_instance -MODEL-> iot_model_document`
+ *   的组件属性，identifier 前缀为 `<component_key>.<instance_key>`；
+ * - `iot_aggregate_latest.identifier` 已观测点位，补上未写入物模型的属性。
+ *
+ * 事实码统一为 `device.telemetry.<identifier>`；`targets[].properties` 存同样的
+ * 事实码，前端按作用对象过滤下拉时不需要再做口径转换。读取失败只降级为空集合
+ * 并在 diagnostics 里如实报错，不让 `/catalog` 变成 500。
+ */
+import type { Db } from '@zjarlin/grm-db/backend'
+import type { RuleFactDefinition } from '../../shared/index.ts'
+import type { RuleBindings, RuleSql } from '../sql.ts'
+import { EQUALITY_OPERATORS, NUMERIC_OPERATORS, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
+
+type CatalogDb = Pick<Db, 'query'>
+type Row = Record<string, unknown>
+
+export interface ThingModelFactSnapshot {
+  readonly facts: readonly RuleFactDefinition[]
+  /** nodeId → 该节点实际挂载的事实码。 */
+  readonly propertiesByNode: ReadonlyMap<string, readonly string[]>
+  readonly definedPropertyCount: number
+  readonly observedIdentifierCount: number
+  readonly error: string | null
+}
+
+interface DefinedProperty {
+  readonly code: string
+  readonly name: string
+  readonly dataType: RuleFactDefinition['dataType']
+  readonly unit?: string
+}
+
+const ALLOWED_WINDOWS = ['PT5M', 'PT15M', 'PT1H', 'PT6H', 'P1D']
+
+export async function loadThingModelFacts(
+  db: CatalogDb,
+  d: RuleSql,
+  tenantId: number | null,
+): Promise<ThingModelFactSnapshot> {
+  try {
+    const tenantBinding = d.bindings()
+    const tenantPredicate = tenantClause(tenantBinding, tenantId)
+
+    const modelRows = (await db.query<Row>(
+      `SELECT ${d.idColumn('n.id', 'node_id')}, ${d.jsonText('m.document')} AS document `
+      + `FROM iot_node n `
+      + `JOIN base_node_relation r ON r.from_node_id = n.id AND r.relation = 'MODEL' `
+      + `JOIN iot_model_document m ON m.id = r.to_node_id `
+      + `WHERE n.archived = FALSE AND ${tenantPredicate('n')}`,
+      tenantBinding.bindings,
+    )).rows
+
+    const componentBinding = d.bindings()
+    const componentTenant = tenantClause(componentBinding, tenantId)
+    const componentRows = (await db.query<Row>(
+      `SELECT ${d.idColumn('n.id', 'node_id')}, c.component_key AS component_key, `
+      + `c.instance_key AS instance_key, ${d.jsonText('m.document')} AS document `
+      + `FROM iot_node n `
+      + `JOIN base_node_relation o ON o.from_node_id = n.id AND o.relation = 'COMPONENT' `
+      + `JOIN iot_component_instance c ON c.id = o.to_node_id `
+      + `JOIN base_node_relation r ON r.from_node_id = c.id AND r.relation = 'MODEL' `
+      + `JOIN iot_model_document m ON m.id = r.to_node_id `
+      + `WHERE n.archived = FALSE AND ${componentTenant('n')}`,
+      componentBinding.bindings,
+    )).rows
+
+    const observedRows = (await db.query<Row>(
+      `SELECT ${d.idColumn('l.device_node_id', 'device_node_id')}, `
+      + `l.identifier AS identifier, ${d.jsonText('l.value')} AS value `
+      + `FROM iot_aggregate_latest l`,
+    )).rows
+
+    const byCode = new Map<string, RuleFactDefinition>()
+    const properties = new Map<string, Set<string>>()
+    let definedPropertyCount = 0
+
+    const collect = (nodeId: string, document: unknown, prefix: string): void => {
+      const parsed = parseProperties(document, prefix)
+      definedPropertyCount += parsed.length
+      for (const property of parsed) {
+        if (!byCode.has(property.code)) byCode.set(property.code, toFact(property))
+        addProperty(properties, nodeId, property.code)
+      }
+    }
+
+    for (const row of modelRows) {
+      const nodeId = nullableText(row.node_id)
+      if (nodeId !== null) collect(nodeId, row.document, '')
+    }
+    for (const row of componentRows) {
+      const nodeId = nullableText(row.node_id)
+      const componentKey = nullableText(row.component_key)
+      const instanceKey = nullableText(row.instance_key)
+      if (nodeId === null || componentKey === null || instanceKey === null) continue
+      collect(nodeId, row.document, `${componentKey}.${instanceKey}`)
+    }
+
+    for (const row of observedRows) {
+      const identifier = nullableText(row.identifier)
+      if (identifier === null || identifier === '') continue
+      const code = `${TELEMETRY_CODE_PREFIX}${identifier}`
+      const nodeId = nullableText(row.device_node_id)
+      if (nodeId !== null) addProperty(properties, nodeId, code)
+      if (byCode.has(code)) continue
+      byCode.set(code, toFact({
+        code,
+        name: identifier,
+        dataType: inferDataType(parseJson(row.value)),
+      }))
+    }
+
+    return {
+      facts: [...byCode.values()],
+      propertiesByNode: new Map([...properties].map(([nodeId, codes]) => [nodeId, [...codes]])),
+      definedPropertyCount,
+      observedIdentifierCount: observedRows.length,
+      error: null,
+    }
+  } catch (error) {
+    return {
+      facts: [],
+      propertiesByNode: new Map(),
+      definedPropertyCount: 0,
+      observedIdentifierCount: 0,
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+/** JVM 的 `tenant_id IS NULL OR tenant_id IS NOT DISTINCT FROM ?`，SQLite 同样可用。 */
+function tenantClause(b: RuleBindings, tenantId: number | null): (alias: string) => string {
+  if (tenantId === null) return (alias) => `${alias}.tenant_id IS NULL`
+  const placeholder = b.add(tenantId)
+  return (alias) => `(${alias}.tenant_id IS NULL OR ${alias}.tenant_id = ${placeholder})`
+}
+
+function parseProperties(document: unknown, prefix: string): DefinedProperty[] {
+  const parsed = parseJson(document)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return []
+  const properties = (parsed as Record<string, unknown>).properties
+  if (properties === null || typeof properties !== 'object' || Array.isArray(properties)) return []
+  const out: DefinedProperty[] = []
+  for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+    const spec = value as Record<string, unknown>
+    const identifier = prefix === '' ? key : `${prefix}.${key}`
+    const legacy = spec['legacy:definition']
+    const legacyName = legacy !== null && typeof legacy === 'object' && !Array.isArray(legacy)
+      ? (legacy as Record<string, unknown>).name
+      : undefined
+    const name = nullableText(spec.title) ?? nullableText(legacyName) ?? identifier
+    const unit = nullableText(spec.unit)
+    out.push({
+      code: `${TELEMETRY_CODE_PREFIX}${identifier}`,
+      name,
+      dataType: typeOf(spec.type),
+      ...(unit === null || unit === undefined ? {} : { unit }),
+    })
+  }
+  return out
+}
+
+function toFact(property: DefinedProperty): RuleFactDefinition {
+  const operators = property.dataType === 'NUMBER' ? NUMERIC_OPERATORS : EQUALITY_OPERATORS
+  return {
+    code: property.code,
+    name: property.name,
+    description: `${property.name}（物模型遥测属性）`,
+    dataType: property.dataType,
+    ...(property.unit === undefined ? {} : { unit: property.unit }),
+    sourceType: 'TELEMETRY',
+    rootFact: 'device',
+    path: property.code.split('.'),
+    operators: [...operators],
+    aggregatable: property.dataType === 'NUMBER',
+    allowedWindows: [...ALLOWED_WINDOWS],
+    nullable: true,
+    sensitive: false,
+    costLevel: 'HIGH',
+    enumValues: [],
+  }
+}
+
+function inferDataType(value: unknown): RuleFactDefinition['dataType'] {
+  if (typeof value === 'number') return 'NUMBER'
+  if (typeof value === 'boolean') return 'BOOLEAN'
+  return 'STRING'
+}
+
+/** 与 JVM `wotType()` 的映射一致：数值类型归一为 NUMBER，文本归一为 STRING。 */
+function typeOf(raw: unknown): RuleFactDefinition['dataType'] {
+  const type = nullableText(raw)?.trim().toLowerCase()
+  if (type === undefined) return 'STRING'
+  if (['number', 'double', 'integer', 'float', 'decimal', 'long'].includes(type)) return 'NUMBER'
+  if (type === 'boolean') return 'BOOLEAN'
+  if (['string', 'text'].includes(type)) return 'STRING'
+  return 'STRING'
+}
+
+function addProperty(target: Map<string, Set<string>>, nodeId: string, code: string): void {
+  const set = target.get(nodeId)
+  if (set === undefined) target.set(nodeId, new Set([code]))
+  else set.add(code)
+}
+
+function parseJson(value: unknown): unknown {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return null
+  }
+}
+
+function nullableText(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
+}

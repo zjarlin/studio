@@ -1,0 +1,210 @@
+/**
+ * S4 后置单测：投递状态机（dispatch/retry）与断线补发（outbox replay）。
+ *
+ * 复用 `support/fake-db.ts` 的内存 SQL 执行器，把真实 SQL 跑在 SQLite 内存库上，
+ * 因此测的是「SQL 是否正确推进状态」而不是 mock 返回值。
+ */
+import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { DeliveryRepository } from '../backend/service/delivery-repository.ts'
+import { DefaultNotifyChannelSender } from '../backend/service/notify-channel-sender.ts'
+import { NotificationDispatcher, MAX_ATTEMPTS } from '../backend/service/notification-dispatcher.ts'
+import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
+import type { DeliveryPlan } from '../backend/service/delivery-repository.ts'
+
+function memoryDb(): Database {
+  const db = new Database(':memory:')
+  db.exec(`
+    CREATE TABLE iot_notify_delivery (
+      id INTEGER PRIMARY KEY, tenant_id INTEGER, event_id TEXT, policy_id INTEGER,
+      channel INTEGER, recipient TEXT, message TEXT, repeat_interval_seconds INTEGER,
+      state TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0,
+      sent_at INTEGER, error TEXT, external_id TEXT, created_at INTEGER
+    );
+    CREATE TABLE system_notify_template (code TEXT, content TEXT);
+    CREATE TABLE system_user_message (
+      id TEXT PRIMARY KEY, create_time INTEGER, update_time INTEGER, creator INTEGER,
+      updater INTEGER, tenant_id INTEGER, user_id INTEGER, type TEXT, source_id INTEGER,
+      urgent_status TEXT, title TEXT, content TEXT, params TEXT, read_status INTEGER, read_time INTEGER
+    );
+  `)
+  return db
+}
+
+function plan(overrides: Partial<DeliveryPlan> = {}): DeliveryPlan {
+  return {
+    eventId: 'evt-1',
+    policyId: '1',
+    level: 3,
+    channel: 4,
+    recipient: '1001',
+    message: '温度过高',
+    repeatIntervalSeconds: null,
+    ...overrides,
+  }
+}
+
+function services(db: Database) {
+  const grm = {
+    dialect: 'sqlite',
+    placeholder: 'positional',
+    query: async (sql: string, params: unknown[]) => {
+      const stmt = db.prepare(sql)
+      const values = params as never[]
+      if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
+        const result = stmt.run(...values)
+        const rows = /RETURNING/i.test(sql)
+          ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[]
+          : []
+        return { rows, rowCount: result.changes }
+      }
+      return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
+    },
+    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    transaction: async <T>(fn: (session: never) => Promise<T>) => await fn(grm as never),
+  }
+  const store = new DeliveryRepository(grm as never)
+  const sender = new DefaultNotifyChannelSender(grm as never)
+  // Dispatcher 的 resolve 服务不影响本测：只测 dispatchPlans / retryPending 两条不经过 resolve 的路径。
+  const dispatcher = new NotificationDispatcher({} as never, store, sender)
+  return { store, sender, dispatcher }
+}
+
+describe('S4 断线补发（outbox）', () => {
+  function outboxDb(): Database {
+    const db = memoryDb()
+    db.exec(`
+      CREATE TABLE iot_alarm_event_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER, event_type TEXT,
+        payload TEXT, created_at INTEGER
+      );
+    `)
+    return db
+  }
+
+  function outboxServices(db: Database) {
+    const grm = {
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string, params: unknown[]) => {
+        const stmt = db.prepare(sql)
+        const values = params as never[]
+        if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
+          const result = stmt.run(...values)
+          return {
+            rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[] : [],
+            rowCount: result.changes,
+          }
+        }
+        return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    }
+    return new AlarmEventOutbox(grm as never)
+  }
+
+  test('按 lastEventId 递增补发，只回放游标之后的事件', async () => {
+    const db = outboxDb()
+    const outbox = outboxServices(db)
+    for (let i = 1; i <= 3; i += 1) {
+      await outbox.append({
+        type: i === 1 ? 'iot.fault-alarm.created' : 'iot.fault-alarm.updated',
+        payload: { alarmId: `a${i}` },
+        ...(i === 2 ? { tenantId: 7 } : {}),
+      })
+    }
+    const all = await outbox.replay(null, null)
+    expect(all).toHaveLength(3)
+    expect(all.map((item) => item.id)).toEqual(['1', '2', '3'])
+
+    const afterFirst = await outbox.replay('1', null)
+    expect(afterFirst).toHaveLength(2)
+    expect(afterFirst[0]?.event.payload.alarmId).toBe('a2')
+
+    const tenantOnly = await outbox.replay('0', 7)
+    expect(tenantOnly).toHaveLength(1)
+    expect(tenantOnly[0]?.event.payload.alarmId).toBe('a2')
+  })
+
+  test('非法 lastEventId 从头回放，limit 生效', async () => {
+    const db = outboxDb()
+    const outbox = outboxServices(db)
+    for (let i = 0; i < 5; i += 1) await outbox.append({ type: 'iot.fault-alarm.created', payload: { n: i } })
+    expect(await outbox.replay('not-a-number', null)).toHaveLength(5)
+    expect(await outbox.replay(null, null, 2)).toHaveLength(2)
+  })
+})
+
+describe('S4 投递状态机', () => {
+  test('dispatch：WS 渠道成功 → SENT + external_id', async () => {
+    const db = memoryDb()
+    const { store, dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([plan({ channel: 4 })], null)
+    expect(summary.planned).toBe(1)
+    expect(summary.sent).toBe(1)
+    expect(summary.failed).toBe(0)
+    const row = db.query('SELECT state, attempts, external_id FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('SENT')
+    expect(row.attempts).toBe(1)
+    expect(String(row.external_id)).toBe('ws:evt-1')
+  })
+
+  test('dispatch：短信/邮件未装配 → FAILED 且 error 非空', async () => {
+    const db = memoryDb()
+    const { dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([
+      plan({ channel: 1, eventId: 'sms' }),
+      plan({ channel: 2, eventId: 'mail' }),
+    ], null)
+    expect(summary.failed).toBe(2)
+    const rows = db.query('SELECT state, error FROM iot_notify_delivery ORDER BY id').all() as Record<string, unknown>[]
+    expect(rows).toHaveLength(2)
+    expect(rows.every((row) => row.state === 'FAILED' && String(row.error).length > 0)).toBe(true)
+  })
+
+  test('dispatch：站内信真落库 system_user_message', async () => {
+    const db = memoryDb()
+    const { dispatcher } = services(db)
+    await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
+    const row = db.query('SELECT state FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('SENT')
+    const messages = db.query('SELECT user_id, type, content FROM system_user_message').all() as Record<string, unknown>[]
+    expect(messages).toHaveLength(1)
+    expect(messages[0]?.user_id).toBe(88)
+    expect(messages[0]?.type).toBe('alarm_notify')
+    expect(String(messages[0]?.content)).toContain('温度过高')
+  })
+
+  test('retry：失败保持 PENDING 且 attempts 递增，达到 5 次标 FAILED 放弃', async () => {
+    const db = memoryDb()
+    const { store, dispatcher } = services(db)
+    const id = await store.insertDelivery(plan({ channel: 4 }), null)
+    // 让 sender 失败：渠道 99 未知
+    db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
+    const first = await dispatcher.retryPending(10)
+    expect(first.retried).toBe(1)
+    let row = db.query('SELECT state, attempts, error FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('PENDING')
+    expect(row.attempts).toBe(1)
+    expect(String(row.error)).toContain('未知渠道')
+
+    // attempts 从 1 起：再失败 4 次到 5，第 6 次取到 attempts>=5 才 abandon。
+    for (let i = 1; i <= MAX_ATTEMPTS; i += 1) await dispatcher.retryPending(10)
+    row = db.query('SELECT state, attempts, error FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('FAILED')
+    expect(String(row.error)).toContain('重试超过 5 次，已放弃')
+  })
+
+  test('retry：PENDING 重试成功 → SENT', async () => {
+    const db = memoryDb()
+    const { store, dispatcher } = services(db)
+    const id = await store.insertDelivery(plan({ channel: 4 }), null)
+    db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
+    await dispatcher.retryPending(10)
+    db.run(`UPDATE iot_notify_delivery SET channel=4 WHERE CAST(id AS TEXT) = ?`, [id])
+    await dispatcher.retryPending(10)
+    const row = db.query('SELECT state, sent_at FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('SENT')
+    expect(row.sent_at).not.toBeNull()
+  })
+})

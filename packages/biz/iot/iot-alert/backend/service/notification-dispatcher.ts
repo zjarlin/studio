@@ -1,0 +1,124 @@
+/**
+ * 通知派发器：`NotificationDispatcher` 的 TS 对应。
+ *
+ * JVM 基线（javap 抽取，MAX_ATTEMPTS = 5）：
+ * - `dispatch(event)`：resolve → 若 suppressed 直接回摘要 → 逐 plan insertDelivery(PENDING)
+ *   → safeSend → ok 标 SENT，失败标 FAILED（error 不得为空）。
+ * - `retryPending(limit=100)`：pendingPlans → attempts >= 5 标 FAILED
+ *   ('重试超过 5 次，已放弃') → 否则 safeSend → ok 标 SENT，失败保持 PENDING（attempts+1）。
+ *
+ * 摘要形状与 JVM `DispatchSummary(planned,sent,failed,suppressedReason)` /
+ * `RetrySummary(retried,abandoned)` 一致，便于对拍。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { DeliveryRepository, type DeliveryPlan } from './delivery-repository.ts'
+import {
+  DefaultNotifyChannelSender,
+  type NotifyChannelSender,
+  type SendResult,
+} from './notify-channel-sender.ts'
+import { NotifyResolveService, type NotifyEvent } from './notify-resolve-service.ts'
+
+export const MAX_ATTEMPTS = 5
+
+export interface DispatchSummary {
+  readonly planned: number
+  readonly sent: number
+  readonly failed: number
+  readonly suppressedReason: string | null
+}
+
+export interface RetrySummary {
+  readonly retried: number
+  readonly abandoned: number
+}
+
+@Single()
+export class NotificationDispatcher {
+  constructor(
+    @inject(NotifyResolveService) private readonly resolveService: NotifyResolveService,
+    @inject(DeliveryRepository) private readonly store: DeliveryRepository,
+    @inject(DefaultNotifyChannelSender) private readonly sender: NotifyChannelSender,
+  ) {}
+
+  /** 从事件解析策略并逐条投递；与 JVM `dispatch(NotifyEvent)` 同序。 */
+  async dispatch(event: NotifyEvent): Promise<DispatchSummary> {
+    const resolved = await this.resolveService.resolve(event)
+    if (resolved.suppressed) {
+      return { planned: 0, sent: 0, failed: 0, suppressedReason: resolved.reason ?? '被抑制' }
+    }
+    let sent = 0
+    let failed = 0
+    for (const plan of resolved.plans) {
+      const id = await this.store.insertDelivery(plan, event.tenantId ?? null)
+      const result = await this.safeSend(plan, event.tenantId ?? null)
+      if (result.ok) {
+        await this.store.markDeliverySent(id, result.externalId ?? '')
+        sent += 1
+      } else {
+        await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
+        failed += 1
+      }
+    }
+    return {
+      planned: resolved.plans.length,
+      sent,
+      failed,
+      suppressedReason: null,
+    }
+  }
+
+  /** 对 RESOLVE 已规划的投递计划直接派发（给显式 `/dispatch` 端点用）。 */
+  async dispatchPlans(
+    plans: readonly DeliveryPlan[],
+    tenantId: string | null,
+  ): Promise<DispatchSummary> {
+    let sent = 0
+    let failed = 0
+    for (const plan of plans) {
+      const id = await this.store.insertDelivery(plan, tenantId)
+      const result = await this.safeSend(plan, tenantId)
+      if (result.ok) {
+        await this.store.markDeliverySent(id, result.externalId ?? '')
+        sent += 1
+      } else {
+        await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
+        failed += 1
+      }
+    }
+    return { planned: plans.length, sent, failed, suppressedReason: null }
+  }
+
+  async retryPending(limit = 100): Promise<RetrySummary> {
+    const pending = await this.store.pendingPlans(limit)
+    let retried = 0
+    let abandoned = 0
+    for (const { id, plan, attempts } of pending) {
+      if (attempts >= MAX_ATTEMPTS) {
+        await this.store.markDeliveryFailed(id, `重试超过 ${MAX_ATTEMPTS} 次，已放弃`)
+        abandoned += 1
+        continue
+      }
+      const result = await this.safeSend(plan, null)
+      if (result.ok) {
+        await this.store.markDeliverySent(id, result.externalId ?? '')
+      } else {
+        await this.store.markDeliveryRetrying(id, result.error ?? '重试发送失败')
+        retried += 1
+      }
+    }
+    return { retried, abandoned }
+  }
+
+  private async safeSend(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
+    try {
+      return await this.sender.send(plan, tenantId)
+    } catch (error) {
+      return {
+        ok: false,
+        externalId: null,
+        error: `发送异常：${error instanceof Error ? error.message : '未知错误'}`,
+      }
+    }
+  }
+}

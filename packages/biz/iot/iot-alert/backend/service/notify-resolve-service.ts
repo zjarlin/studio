@@ -1,0 +1,222 @@
+/**
+ * 通知策略解析：`NotifyPolicyService` / `NotifyContactResolver` 的 TS 对应。
+ *
+ * JVM 基线（javap 抽取，见台账）：
+ * - `NotifyPolicyService.resolve(NotifyEvent)`：enabledPolicies → matches → inEffectiveWindow
+ *   → activeSilence → inhibited → groupIds → groupMembers → contacts → DeliveryPlan
+ * - `matches(matchConditions, event)` 的键：`level` / `ruleCodes` / `match` / `startHour` / `endHour`
+ * - `render(template, variables)`：正则 `\$\{([A-Za-z0-9_.]+)\}` 逐项替换
+ * - `NotifyContactResolver.templateContent(code)`：按 `sms:` / `mail:` / `notify:` 前缀路由模板表
+ *
+ * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import type {
+  NotifyGroupMember,
+  NotifyPolicy,
+  ResolveResult,
+} from '../../shared/index.ts'
+import { TEMPLATE_PREFIX } from '../../shared/index.ts'
+import { alertSql, type AlertSql } from '../sql.ts'
+import { NotifyRepository } from './notify-repository.ts'
+
+type NotifyResolveDb = Pick<Db, 'connection' | 'query'>
+
+/** 与 shared `NotifyPolicyService.resolve` 入参同形。 */
+export interface NotifyEvent {
+  readonly eventId: string
+  readonly tenantId?: string | null
+  readonly level: number
+  readonly labels?: Readonly<Record<string, string>>
+  readonly variables?: Readonly<Record<string, unknown>>
+}
+
+@Single()
+export class NotifyResolveService {
+  private readonly dialect: AlertSql
+
+  constructor(
+    @inject(NotifyRepository) private readonly store: NotifyRepository,
+    @inject(GRM_DB) private readonly db: NotifyResolveDb,
+  ) {
+    this.dialect = alertSql(db)
+  }
+
+  async resolve(event: NotifyEvent): Promise<ResolveResult> {
+    const policies = (await this.store.enabledPolicies()).filter((policy) =>
+      policy.tenantId === null || policy.tenantId === undefined
+      || (event.tenantId !== undefined && policy.tenantId === event.tenantId),
+    )
+    if (policies.length === 0) return { plans: [], suppressed: false, reason: null }
+
+    const silences = await this.store.listSilences()
+    const now = Date.now()
+    const active = silences.find((silence) =>
+      silence.status === 1
+      && Date.parse(silence.startsAt) <= now
+      && Date.parse(silence.endsAt) >= now
+      && this.matches(silence.matcher, event),
+    )
+    if (active !== undefined) {
+      return { plans: [], suppressed: true, reason: active.reason }
+    }
+
+    const inhibits = await this.store.listInhibits()
+    const activeAlarms = await this.store.activeAlarmLabels(event.tenantId ?? null)
+    const inhibited = inhibits.some((rule) =>
+      this.matches(rule.source, event)
+      && activeAlarms.some((alarm) =>
+        this.matches(rule.target, { ...event, labels: alarmLabelsOf(alarm), level: Number(alarm.alarmLevel ?? event.level) })
+        && rule.equalLabels.every((key) =>
+          String(event.labels?.[String(key)] ?? '') === String(alarmLabelsOf(alarm)[String(key)] ?? '')),
+      ),
+    )
+    if (inhibited) {
+      return { plans: [], suppressed: true, reason: '被抑制规则命中' }
+    }
+
+    const plans: ResolveResult['plans'] = []
+    for (const policy of policies) {
+      if (!this.matches(policy.matchConditions, event)) continue
+      if (!this.inEffectiveWindow(policy.effectiveWindow, event)) continue
+      const groupIds = jsonIds(policy.matchConditions.groupIds)
+      if (groupIds.length === 0) continue
+      const members = await this.store.membersOfGroups(groupIds)
+      if (members.length === 0) continue
+
+      for (const channel of policy.channels) {
+        for (const member of members) {
+          const recipient = await this.resolveContact(member, channel.channel, event.tenantId ?? null)
+          if (recipient === null || recipient === '') continue
+          const template = await this.templateContent(channel.templateCode, channel.channel)
+          const message = render(template, {
+            ...(event.variables ?? {}),
+            eventId: event.eventId,
+            level: String(event.level),
+            ...event.labels,
+          })
+          plans.push({
+            eventId: event.eventId,
+            policyId: policy.id === undefined ? '' : String(policy.id),
+            level: channel.level,
+            channel: channel.channel,
+            recipient,
+            message,
+            repeatIntervalSeconds: policy.repeatIntervalSeconds ?? null,
+          })
+        }
+      }
+    }
+    return { plans, suppressed: false, reason: null }
+  }
+
+  /** JVM `NotifyPolicyService.matches` 的键口径。 */
+  private matches(conditions: Record<string, unknown>, event: NotifyEvent): boolean {
+    const level = conditions.level
+    if (level !== undefined && level !== null) {
+      const accepted = Array.isArray(level) ? level : [level]
+      if (!accepted.some((value) => Number(value) === event.level)) return false
+    }
+    const ruleCodes = conditions.ruleCodes
+    if (ruleCodes !== undefined && ruleCodes !== null) {
+      const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(String) : [String(ruleCodes)]
+      const code = event.labels?.ruleCode ?? event.variables?.ruleCode
+      if (code === undefined || !accepted.includes(String(code))) return false
+    }
+    const match = conditions.match
+    if (match !== undefined && match !== null && typeof match === 'object' && !Array.isArray(match)) {
+      for (const [key, expected] of Object.entries(match as Record<string, unknown>)) {
+        if (String(event.labels?.[key] ?? '') !== String(expected)) return false
+      }
+    }
+    return true
+  }
+
+  /** JVM `inEffectiveWindow`：startHour/endHour 是 0..23 的整数，跨零点表示夜间窗口。 */
+  private inEffectiveWindow(window: Record<string, unknown> | null | undefined, event: NotifyEvent): boolean {
+    if (window === null || window === undefined) return true
+    const start = window.startHour
+    const end = window.endHour
+    if (start === undefined || end === undefined) return true
+    const from = Number(start)
+    const to = Number(end)
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return true
+    const hour = new Date().getHours()
+    return from <= to ? hour >= from && hour < to : hour >= from || hour < to
+  }
+
+  /** JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。 */
+  private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
+    if (member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== '') {
+      return member.contactOverride
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const table = member.memberType === 'ROLE' ? 'system_role' : 'system_users'
+    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
+    const where = d.idEquals('id', String(member.memberId), b)
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      `SELECT ${column} AS contact FROM ${table} WHERE ${where} LIMIT 1`,
+      b.bindings,
+    )
+    const value = rows[0]?.contact
+    return value === null || value === undefined ? null : String(value)
+  }
+
+  /** JVM `NotifyContactResolver.templateContent(code)`：按前缀路由三张模板表。 */
+  private async templateContent(code: string | null | undefined, channel: number): Promise<string> {
+    const fallback = '告警事件：${eventId}，级别 ${level}'
+    if (code === null || code === undefined || code === '') return fallback
+    const d = this.dialect
+    let table = 'system_notify_template'
+    let rawCode = code
+    if (code.startsWith('sms:') || code.startsWith('mail:') || code.startsWith('notify:')) {
+      const prefix = code.slice(0, code.indexOf(':'))
+      rawCode = code.slice(prefix.length + 1)
+      table = prefix === TEMPLATE_PREFIX[1] ? 'system_sms_template'
+        : prefix === TEMPLATE_PREFIX[2] ? 'system_mail_template'
+          : prefix === TEMPLATE_PREFIX[3] ? 'system_notify_template'
+            : 'system_notify_template'
+    } else if (channel === 1) {
+      table = 'system_sms_template'
+    }
+    const b = d.bindings()
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} LIMIT 1`,
+      b.bindings,
+    )
+    return rows[0]?.content === null || rows[0]?.content === undefined ? fallback : String(rows[0].content)
+  }
+}
+
+/** JVM `render`：只替换 `${ident}` / `${a.b}`，其余原样保留。 */
+export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
+  return template.replace(/\$\{([A-Za-z0-9_.]+)\}/g, (whole: string, key: string) => {
+    const value = variables[key]
+    return value === undefined || value === null ? whole : String(value)
+  })
+}
+
+function jsonIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String).filter((id) => /^\d+$/.test(id))
+  if (typeof value !== 'string') return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return Array.isArray(parsed)
+      ? parsed.map(String).filter((id) => /^\d+$/.test(id))
+      : []
+  } catch {
+    return []
+  }
+}
+
+function alarmLabelsOf(row: Record<string, unknown>): Record<string, string> {
+  const dedupKey = row.dedupKey
+  if (dedupKey === null || dedupKey === undefined) return {}
+  const parsed = typeof dedupKey === 'string' ? JSON.parse(dedupKey) as unknown : dedupKey
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+  return Object.fromEntries(
+    Object.entries(parsed as Record<string, unknown>).map(([key, value]) => [key, String(value)]),
+  )
+}

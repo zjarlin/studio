@@ -81,6 +81,14 @@ export type { BindingKind, BindingWriteInput, SavedId } from './service/binding-
 export type { ComponentDbConnection } from './service/component-catalog-service.ts'
 export type { AssemblyDbConnection } from './service/assembly-view-service.ts'
 export type { EffectiveModelDbConnection } from './service/effective-model-service.ts'
+// 遥测采集事件总线：宿主据此把 EVENT 模式的规则接到「latest 落库成功」之后。
+// 这里只导出同步 Set/回调，不带 Node-only 依赖，可安全进浏览器入口。
+export {
+  emitTelemetrySampleEvent,
+  subscribeTelemetrySampleEvents,
+  clearTelemetrySampleListeners,
+} from './runtime/telemetry-event-bus.ts'
+export type { TelemetrySampleEvent } from './runtime/telemetry-event-bus.ts'
 // 驱动目录的实现在 `@zjarlin/iot-driver-ui/backend/catalog`（拆包：驱动域归驱动包）。
 // 本处只再导出，保持装配侧既有的 `@zjarlin/iot-assembly-ui/backend` 导入面不变。
 //

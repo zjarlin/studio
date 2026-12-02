@@ -461,6 +461,10 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   // `iot-assembly` 的 `IngestionRoutes` 已经注册了这四条（`defineBindingRoutes`）。
   iotDriverBinding: ['/page', '/create', '/update', '/delete'],
   iotThingBinding: ['/page', '/create', '/update', '/delete'],
+  // `iot-alert` 的 `FaultAlarmController` 自己注册了 `/page`；通用 CRUD 再装一次
+  // 会在 routeAppsOf 的端点判据里直接抛冲突（同一 `GET /iot/fault-alarm/page`）。
+  // 只剔 `/page`：`/process` 是手写操作、本包本来就不管，其余端点照常由本包提供。
+  iotFaultAlarm: ['/page'],
   // `system-file` 的 `fileRouteApp()` 已经注册了这八条（`route.ts:574-646`）。
   // 契约只声明了 `PAGE`，所以这张表目前**不改变任何结果** —— 它存在是为了
   // 「将来契约给 `storedFile` 补上 `DELETE` 时，不会与本包的通用删除撞车」。

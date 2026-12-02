@@ -1,0 +1,92 @@
+/**
+ * EVENT 触发：只有勾选 EVENT、且条件引用了本批遥测点位的当前发布版本才执行，
+ * 并把执行范围收窄到发生变化的图节点。单条失败不影响同批其他规则。
+ */
+import { describe, expect, test } from 'bun:test'
+import { RuleEventDispatcher, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
+import type { RuleDsl } from '../shared/index.ts'
+
+function dsl(modes: string[], field = 'device.telemetry.temperature'): RuleDsl {
+  return {
+    dslVersion: '1.0',
+    ruleCode: 'event_rule',
+    name: '事件规则',
+    scope: { rootFact: 'device' },
+    when: {
+      type: 'CONDITION',
+      source: 'device',
+      predicate: { type: 'CONDITION', left: field, operator: 'GT', right: 80 },
+    },
+    then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+    triggerModes: modes,
+    testSamples: [],
+  }
+}
+
+const event: RuleTelemetryEvent = {
+  nodeId: '3001',
+  deviceId: '2001',
+  tenantId: null,
+  identifiers: ['temperature'],
+  atMillis: Date.now(),
+}
+
+function harness(
+  versions: ReadonlyArray<{ readonly id: string; readonly dsl: RuleDsl }>,
+  failIds: readonly string[] = [],
+): {
+  dispatcher: RuleEventDispatcher
+  runs: Array<Record<string, unknown>>
+  errors: string[]
+} {
+  const runs: Array<Record<string, unknown>> = []
+  const errors: string[] = []
+  const dispatcher = new RuleEventDispatcher(
+    { activeVersions: async () => versions } as never,
+    {
+      run: async (input: Record<string, unknown>) => {
+        runs.push(input)
+        if (failIds.includes(String(input.versionId))) throw new Error('规则执行失败')
+      },
+    } as never,
+  )
+  return { dispatcher, runs, errors }
+}
+
+describe('EVENT 事件触发派发', () => {
+  test('只跑勾选 EVENT 且引用了本批点位的版本，并收窄到变化节点', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-event', dsl: dsl(['EVENT']) },
+      { id: 'v-schedule', dsl: dsl(['SCHEDULE']) },
+      { id: 'v-other-field', dsl: dsl(['EVENT'], 'device.status') },
+    ])
+    const result = await dispatcher.dispatch(event)
+    expect(result).toEqual({ scanned: 3, executed: 1, failed: 0 })
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ versionId: 'v-event', mode: 'EVENT', nodeIds: ['3001'] })
+  })
+
+  test('点位不匹配或无节点时不执行', async () => {
+    const first = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    expect(await first.dispatcher.dispatch({ ...event, identifiers: ['pressure'] }))
+      .toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(first.runs).toHaveLength(0)
+
+    const second = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    expect(await second.dispatcher.dispatch({ ...event, identifiers: [] }))
+      .toEqual({ scanned: 0, executed: 0, failed: 0 })
+    expect(second.runs).toHaveLength(0)
+  })
+
+  test('单条执行失败不影响其他规则，并回传错误', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-bad', dsl: dsl(['EVENT']) },
+      { id: 'v-good', dsl: dsl(['EVENT']) },
+    ], ['v-bad'])
+    const errors: string[] = []
+    const result = await dispatcher.dispatch(event, (_error, versionId) => errors.push(versionId))
+    expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
+    expect(runs).toHaveLength(2)
+    expect(errors).toEqual(['v-bad'])
+  })
+})

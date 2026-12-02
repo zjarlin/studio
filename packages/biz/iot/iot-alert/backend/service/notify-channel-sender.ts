@@ -1,0 +1,111 @@
+/**
+ * 通知渠道发送器：`DefaultNotifyChannelSender` 的 TS 对应。
+ *
+ * JVM 基线（javap 抽取）的渠道分支：
+ * - 1 短信：未装配 → failed('短信渠道未装配...')
+ * - 2 邮件：未装配 → failed('邮件渠道未装配...')
+ * - 3 站内信：`NotifyMessagePublisher.publishInCurrentTransaction` 真落库，
+ *   templateCode='alarm_notify'、title='告警通知'、params={content: message}
+ * - 4 WebSocket：`ok('ws:' + eventId)`，不真发（由 WS Hub 广播负责）
+ *
+ * TS 侧站内信不复用 `MessageWriteService.sendNotify()`：那一条要求 `HttpContext`
+ * 做审计与租户解析，而投递器是后台/请求无关的端口。这里按 JVM 同构的字段直接
+ * INSERT `system_user_message`，模板不存在时回退到告警消息本身（不静默丢弃）。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { alertSql, type AlertSql } from '../sql.ts'
+import type { DeliveryPlan } from './delivery-repository.ts'
+
+export interface SendResult {
+  readonly ok: boolean
+  readonly externalId: string | null
+  readonly error: string | null
+}
+
+export interface NotifyChannelSender {
+  send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult>
+}
+
+type SenderDb = Pick<Db, 'connection' | 'query'>
+
+@Single()
+export class DefaultNotifyChannelSender implements NotifyChannelSender {
+  private readonly dialect: AlertSql
+
+  constructor(@inject(GRM_DB) private readonly db: SenderDb) {
+    this.dialect = alertSql(db)
+  }
+
+  async send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
+    if (plan.channel === 1) {
+      return { ok: false, externalId: null, error: '短信渠道未装配：宿主需实现短信发送器' }
+    }
+    if (plan.channel === 2) {
+      return { ok: false, externalId: null, error: '邮件渠道未装配：宿主需实现邮件发送器' }
+    }
+    if (plan.channel === 3) return await this.sendInApp(plan, tenantId)
+    if (plan.channel === 4) {
+      return { ok: true, externalId: `ws:${plan.eventId}`, error: null }
+    }
+    return { ok: false, externalId: null, error: `未知渠道：${plan.channel}` }
+  }
+
+  private async sendInApp(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
+    const userId = Number(plan.recipient)
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      return { ok: false, externalId: null, error: `站内信收件人不是有效用户编号：${plan.recipient}` }
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const template = await this.templateContent(tenantId)
+    const content = template === null ? plan.message : renderNotifyTemplate(template, { content: plan.message })
+    try {
+      await this.db.query(
+        d.sql(
+          `INSERT INTO system_user_message(id, create_time, update_time, creator, updater, `
+          + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
+          + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(userId)},${b.add(userId)},`
+          + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
+          + `${b.add('告警通知')},${b.add(content)},${b.add(JSON.stringify({ content: plan.message }))},0,${b.add(null)})`,
+        ),
+        b.bindings,
+      )
+      return { ok: true, externalId: id, error: null }
+    } catch (error) {
+      return { ok: false, externalId: null, error: `站内信发布失败：${errorMessage(error)}` }
+    }
+  }
+
+  /** 优先取 `alarm_notify` 模板；缺模板或表不存在时回退 null（由调用方用消息正文）。 */
+  private async templateContent(tenantId: string | null): Promise<string | null> {
+    try {
+      const d = this.dialect
+      const b = d.bindings()
+      const { rows } = await this.db.query<Record<string, unknown>>(
+        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
+        b.bindings,
+      )
+      const content = rows[0]?.content
+      return content === null || content === undefined ? null : String(content)
+    } catch {
+      return null
+    }
+  }
+}
+
+/** 与 `MessageWriteService.renderNotifyTemplate` 同口径的三套占位符。 */
+export function renderNotifyTemplate(template: string, params: Readonly<Record<string, unknown>>): string {
+  return template.replace(/\{\{([A-Za-z0-9_.]+)\}\}|\$\{([A-Za-z0-9_.]+)\}|\{([A-Za-z0-9_.]+)\}/g,
+    (_whole, a: string | undefined, b: string | undefined, c: string | undefined) => {
+      const key = a ?? b ?? c
+      if (key === undefined) return _whole
+      const value = params[key]
+      return value === undefined || value === null ? '' : String(value)
+    })
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
