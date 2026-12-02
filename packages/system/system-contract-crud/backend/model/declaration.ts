@@ -427,6 +427,37 @@ function numberOf(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
+/**
+ * `double precision` 列的数字：非有限数保留成**字符串**（`iot_device` 的
+ * `rated_current` / `topology_limit_current` 两列）。
+ *
+ * 上一版这里只有 {@link numberOf}，于是 `rated_current = 'Infinity'` 被折成
+ * 「没有值」、整个键从 `device` 嵌套视图里消失。实测（`:48099`）：
+ * `{"ratedCurrent":"Infinity"}` —— 带引号，因为 JSON 没有 `Infinity` 字面量，
+ * 而 Jackson 的 `Double` 序列化出来就是这个形状。
+ *
+ * 与 `iot-device` 的 `doubleOf()` 是**同一条判据的两份实现**：这两处分别在
+ * 「产品/设备四组端点」与「契约端点（告警、事件）的 `device` 嵌套」上，跨包
+ * import 会把 `iot-device` 的业务模型拖进 `system-contract-crud`（依赖方向相反）。
+ * 两份必须逐字同步 —— `tests/contract-device-non-finite.test.ts` 钉住本包这一份，
+ * `iot-device` 的 `tests/numeric-non-finite.test.ts` 钉住那一份，任一侧被改动都会红。
+ *
+ * 只管 `double precision` 两列：`latitude` / `longitude` 是 `numeric`（`BigDecimal`），
+ * 那一档 `'Infinity'` 写不进 PG、`'NaN'` 让 JVM 读该行 500 —— 所以继续用
+ * {@link numberOf}，不要把这里套上去（那会让库里 `NaN` 的一行从「500」变成
+ * 「键缺席」，而更糟的是让真正的 `double precision` 判据在两处漂移）。
+ */
+function doubleOf(value: unknown): number | 'Infinity' | '-Infinity' | 'NaN' | undefined {
+  if (value === null || value === undefined) return undefined
+  const text = typeof value === 'number' ? String(value) : String(value).trim()
+  const parsed = Number(text)
+  if (Number.isNaN(parsed) && text !== 'NaN') return undefined
+  if (!Number.isFinite(parsed)) {
+    return parsed === Infinity ? 'Infinity' : parsed === -Infinity ? '-Infinity' : 'NaN'
+  }
+  return parsed
+}
+
 /** 整数（`int` 列）。 */
 function intOf(value: unknown): number | undefined {
   const parsed = numberOf(value)
@@ -621,10 +652,10 @@ export function deviceViewOf(row: Row): Record<string, unknown> {
     ...present('longitude', numberOf(row.longitude)),
     ...present('offlineTime', dateTimeOf(row.offlineTime)),
     ...present('onlineTime', dateTimeOf(row.onlineTime)),
-    ...present('ratedCurrent', numberOf(row.ratedCurrent)),
+    ...present('ratedCurrent', doubleOf(row.ratedCurrent)),
     ...present('rulePlanId', text(row.rulePlanId)),
     ...present('serialNumber', text(row.serialNumber)),
-    ...present('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+    ...present('topologyLimitCurrent', doubleOf(row.topologyLimitCurrent)),
     ...present('videoUrl', text(row.videoUrl)),
     ...present('config', deviceConfigOf(row.config)),
     ...present('displayConfig', deviceDisplayConfigOf(row.displayConfig)),

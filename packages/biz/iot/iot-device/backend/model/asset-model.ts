@@ -32,6 +32,22 @@
 /** 条件集合：参数名 → 原始字符串值。解析在 service 里做。 */
 export type AssetConditions = Readonly<Record<string, readonly string[]>>
 
+/**
+ * `double precision` 列的读侧值：通常是 `number`，但 `Infinity` / `-Infinity` / `NaN`
+ * 三个非有限数是**字符串**。
+ *
+ * 为什么不是 `number`：PG 的 `double precision` 真的能存这三个值（实测直接
+ * `update … set rated_current='Infinity'` 落库成功），而 JSON 没有 `Infinity`
+ * 字面量 —— Jackson 的 `Double` 序列化出来是带引号的 `"Infinity"`。
+ *
+ * 只用于 `double precision` 两列（`ratedCurrent` / `topologyLimitCurrent`）。
+ * `latitude` / `longitude` 是 `numeric`，不适用：那一档 `'Infinity'` 被 PG 拒绝
+ * （`numeric field overflow`）、`'NaN'` 让 JVM 读该行直接 500 —— 详见
+ * `grm-asset-read.ts` 的 `doubleOf()`。类型上仍然声明成 `number`
+ * （`numeric` 的有限值那部分），不共用这个联合。
+ */
+export type AssetFiniteNumber = number | 'Infinity' | '-Infinity' | 'NaN'
+
 /** 分页响应。`total` 是字符串（Kotlin `PageResult.total: Long`）。 */
 export interface AssetPage<T> {
   readonly list: readonly T[]
@@ -282,10 +298,10 @@ export interface DeviceBriefView {
   readonly longitude?: number
   readonly offlineTime?: string
   readonly onlineTime?: string
-  readonly ratedCurrent?: number
+  readonly ratedCurrent?: AssetFiniteNumber
   readonly rulePlanId?: string
   readonly serialNumber?: string
-  readonly topologyLimitCurrent?: number
+  readonly topologyLimitCurrent?: AssetFiniteNumber
   readonly videoUrl?: string
   readonly config?: DeviceConfigView
   readonly displayConfig?: DisplayConfigView
@@ -353,10 +369,10 @@ export interface DeviceView {
   readonly longitude?: number
   readonly offlineTime?: string
   readonly onlineTime?: string
-  readonly ratedCurrent?: number
+  readonly ratedCurrent?: AssetFiniteNumber
   readonly rulePlanId?: string
   readonly serialNumber?: string
-  readonly topologyLimitCurrent?: number
+  readonly topologyLimitCurrent?: AssetFiniteNumber
   readonly videoUrl?: string
   readonly config?: DeviceConfigView
   readonly displayConfig?: DisplayConfigView

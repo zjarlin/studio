@@ -66,6 +66,7 @@ import { platformError } from '@zjarlin/platform-http/shared'
 import type {
   AreaView,
   AssetConditions,
+  AssetFiniteNumber,
   AssetPage,
   CategoryTreeNode,
   CategoryView,
@@ -951,10 +952,10 @@ async function decorateDevices(
       ...optional('longitude', numberOf(row.longitude)),
       ...optional('offlineTime', dateTimeText(row.offlineTime)),
       ...optional('onlineTime', dateTimeText(row.onlineTime)),
-      ...optional('ratedCurrent', numberOf(row.ratedCurrent)),
+      ...optional('ratedCurrent', doubleOf(row.ratedCurrent)),
       ...optional('rulePlanId', optionalText(row.rulePlanId)),
       ...optional('serialNumber', optionalText(row.serialNumber)),
-      ...optional('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+      ...optional('topologyLimitCurrent', doubleOf(row.topologyLimitCurrent)),
       ...optional('videoUrl', optionalText(row.videoUrl)),
       ...(config === undefined ? {} : { config }),
       ...(displayConfig === undefined ? {} : { displayConfig }),
@@ -1232,11 +1233,15 @@ function graphScalarOf(key: string, value: unknown, kind: AssetKindName): unknow
       return dateTimeText(value)
     case 'installDate':
       return legacyDateText(value)
+    // 同样分两档：`latitude` / `longitude` 是 `numeric`（`BigDecimal`），
+    // `ratedCurrent` / `topologyLimitCurrent` 是 `double precision`（`Double`）。
+    // 合成一条会让 `Infinity` 在 graph / tree 上照样消失（见 `doubleOf` 的注释）。
     case 'latitude':
     case 'longitude':
+      return numberOf(value)
     case 'ratedCurrent':
     case 'topologyLimitCurrent':
-      return numberOf(value)
+      return doubleOf(value)
     case 'config':
       // 见上面那张表：产品是 `text` 原文透传，设备是 `jsonb` 走 DTO 归一。
       return kind === 'product' ? value : normalizeDeviceConfig(value)
@@ -1730,10 +1735,10 @@ function deviceBriefViewOf(row: DeviceRow): DeviceBriefView {
     ...optional('longitude', numberOf(row.longitude)),
     ...optional('offlineTime', dateTimeText(row.offlineTime)),
     ...optional('onlineTime', dateTimeText(row.onlineTime)),
-    ...optional('ratedCurrent', numberOf(row.ratedCurrent)),
+    ...optional('ratedCurrent', doubleOf(row.ratedCurrent)),
     ...optional('rulePlanId', optionalText(row.rulePlanId)),
     ...optional('serialNumber', optionalText(row.serialNumber)),
-    ...optional('topologyLimitCurrent', numberOf(row.topologyLimitCurrent)),
+    ...optional('topologyLimitCurrent', doubleOf(row.topologyLimitCurrent)),
     ...optional('videoUrl', optionalText(row.videoUrl)),
     ...(config === undefined ? {} : { config }),
     ...(displayConfig === undefined ? {} : { displayConfig }),
@@ -1786,7 +1791,62 @@ function distinctText(values: readonly unknown[]): readonly string[] {
   return [...seen]
 }
 
-/** 数字（`numeric` 交回字符串、`double precision` 交回 number，两种都收）。 */
+/**
+ * 数字（`numeric` 交回字符串、`double precision` 交回 number，两种都收）。
+ *
+ * ## `Infinity` / `-Infinity` / `NaN` 必须留下来，不能折成「没有值」
+ *
+ * 上一版这里是 `Number.isFinite(parsed) ? parsed : undefined` —— 也就是「非有限数
+ * 一律当没值」，于是 `optional()` 让**整个键缺席**。那不是格式化差异，是数据丢失：
+ * 库里 `rated_current = 'Infinity'` 是 PG 的合法 `double precision` 值
+ * （`'Infinity'::float8` 成立），写侧也真的会写进去（实测 `PUT /iot/device/update
+ * {"ratedCurrent":"Infinity"}` 两侧都 200 且落库），于是「写得进去、读不出来」。
+ *
+ * JVM 的口径（`:48099`，四列 × 三值逐格实测）分成**两档**，因为 Jackson 的
+ * `Double` 与 `BigDecimal` 序列化不同：
+ *
+ * | 列 | 库类型 | Jackson 类型 | 库里是非有限数时 |
+ * | --- | --- | --- | --- |
+ * | `rated_current` / `topology_limit_current` | `double precision` | `Double` | JSON **字符串** `"Infinity"` / `"-Infinity"` / `"NaN"` |
+ * | `latitude` / `longitude` | `numeric(19,2)` | `BigDecimal` | **存不进去或读就 500**，见下 |
+ *
+ * 所以两个函数而不是一个：{@link doubleOf} 保留非有限数为字符串，
+ * {@link numberOf}（`BigDecimal` 那一档）继续把非有限数折成「没有值」。
+ *
+ * `numeric` 那一档的实测（`update … set latitude=…` 直接打库）与早前台账写的
+ * 「整键缺席」**不同**，这里按实测重写：
+ *
+ * | 值 | 能否落进 `numeric(19,2)` | JVM 读该行 |
+ * | --- | --- | --- |
+ * | `'Infinity'` / `'-Infinity'` | **不能**：`numeric field overflow` | —（永远进不了库） |
+ * | `'NaN'` | 能 | **500**：`PSQLException: Bad value for type BigDecimal : NaN` |
+ *
+ * 也就是说 `numeric` 列上根本不存在「非有限数被读成数字或字符串」的情形：
+ * 一种写不进去、另一种读就崩。TS 侧对 `NaN` 给 200 + 键缺席是**有意偏离**
+ * （不去复刻一次未捕获异常把整个端点打成 500）；这条记在台账的「有意偏离」里，
+ * 不是漏掉的分支。
+ *
+ * 为什么用**字符串**而不是 `rawJSON('Infinity')`：后者产出的是**非法 JSON**
+ * （`{"a":Infinity}` 任何标准解析器都拒），而 JVM 给的是带引号的 `"Infinity"`。
+ */
+function doubleOf(value: unknown): AssetFiniteNumber | undefined {
+  if (value === null || value === undefined) return undefined
+  const text = typeof value === 'number' ? String(value) : String(value).trim()
+  const parsed = Number(text)
+  if (Number.isNaN(parsed) && text !== 'NaN') return undefined
+  // 非有限数走字符串：`NaN` 与 `±Infinity` 三条都在这一支。
+  if (!Number.isFinite(parsed)) {
+    return parsed === Infinity ? 'Infinity' : parsed === -Infinity ? '-Infinity' : 'NaN'
+  }
+  return parsed
+}
+
+/**
+ * `BigDecimal` 那一档的数字（`numeric` 交回字符串）。
+ *
+ * 非有限数折成「没有值」是**照 JVM 来的**，不是保守：`new BigDecimal("Infinity")`
+ * 抛 `NumberFormatException`，Jimmer 那一层直接判空，于是键缺席。
+ */
 function numberOf(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined
   const parsed = typeof value === 'number' ? value : Number(String(value).trim())
