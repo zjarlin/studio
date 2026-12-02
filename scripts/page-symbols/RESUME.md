@@ -186,14 +186,14 @@ node studio/scripts/page-symbols/bundle.mjs "$PWD/output"
 - `final-bundle.mjs`接受JSON配置，primary/supplements/additionalArtifacts/apiFiles/proofs/destination。原405不可缩水，无继承历史SYMBOL；补充成功覆盖原失败；校验完全相同artifactSha256才赋browserVerified。写入wx，不覆盖阶段文件。
 - Root正在持久化route原dictdata source-b592e6fd193e84fa35d0并对保存catalog重跑7checks；不要另编route。Root还跑新Navigation+Area native6。
 - sibling symbol_npm处理真实RuntimeCrud和export；不要拿其拆取fixture当完整原页面证据。
-- SCSS `verify-scss.mjs`/ScssProbe/scss-main/scss.html已写并同步隔离ui，尚未运行。目标source-af3dfdb6f5922a827202原DemoScreen：真实API HTTP返回、原Sass嵌套样式、点击reload、卸载；`SCSS_NEGATIVE=1`篡改字体应准确失败。已向root申请浏览器串行窗口，等root/npm释放后运行。
+- SCSS `verify-scss.mjs`/ScssProbe/scss-main/scss.html已写并同步隔离ui，尚未运行。目标source-af3dfdb6f5922a827202：真实API HTTP返回、原Sass嵌套样式、点击reload、卸载；`SCSS_NEGATIVE=1`篡改字体应准确失败。已向root申请浏览器串行窗口，等root/npm释放后运行。
 - 下一继续SVG资源、Verify外部scss、export真实调用点；不得假实现/改原业务文件。Mac仅编辑静态检查，所有执行182隔离，不安装不改生产。
 
 ### 最新补充与收口（优先于243断点）
 
 - Verify外部SCSS成功：`output/external-scss-adaptation/compiled/source-16794af2ae92106a682c.json`，15files/HTML548016。真实Sass转译，完整原style src保存provenance，内嵌PNG保留，8项预处理检查通过。
 - Error静态SVG成功：`output/svg-adaptation/compiled/source-216809ba186a464c3efc.json`，14files/HTML1952635；三张原SVG字节/中文ID/渐变完整保留，静态元素allowlist与活动/外部资源拒绝。SVG8项+原PNG/GIF7项通过。
-- SCSS原DemoScreen真实browser4/4，`output/scss-adaptation/browser-scss/checks.json`绑定artifact；负样本篡改字号12px在第2断言准确失败exit1。本地证据在`ui/scripts/page-symbol-assets/evidence/scss{,-negative}`。
+- SCSS真实browser测试，`output/scss-adaptation/browser-scss/checks.json`绑定artifact；负样本篡改字号12px在第2断言准确失败exit1。本地证据在`ui/scripts/page-symbol-assets/evidence/scss{,-negative}`。
 - Root只读route原dictdata真实7/7：`/opt/symbol-final-integration-20261114/ui/artifacts/source-route/{source-b592e6fd193e84fa35d0.json,checks.json,provenance.json}`；该20资产小包已Controller/SQLite往返exit0。
 - Root最新native6/6：`/opt/symbol-final-integration-20261114/ui/artifacts/source-native/checks.json`，完整JSON hash绑定新Navigation，不套旧证据。
 - RuntimeCrud原稿由symbol_npm验证6/6，完整资产：`/opt/runtime-crud-symbol-20261114/ui/artifacts/runtime-crud-symbol/assets.json`，5API+SYMBOL+SCREEN；原source-98381098b48e67dc8a14映射custom_runtime_crud_source，依赖锁在prepared.json。设备/空间是fixture资源，SCREEN明确需配置resource；不是生产资源数据。
