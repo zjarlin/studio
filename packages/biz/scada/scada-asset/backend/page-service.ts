@@ -26,7 +26,6 @@ import {
   visitTenantIdOf,
 } from '@zjarlin/platform-http/shared'
 import {
-  GLOBAL_PAGE_CODES,
   PAGE_CODE_PATTERN,
   type ScadaAssetState,
   type ScadaAssetView,
@@ -95,9 +94,7 @@ export class ScadaPageService {
     if (!canRead(context, code)) {
       throw platformError('authorization', '没有此页面的访问权限')
     }
-    const release = GLOBAL_PAGE_CODES.includes(code)
-      ? await this.repository.latestGlobalRelease(tenantId, code)
-      : await this.repository.latestRelease(tenantId, code)
+    const release = await this.repository.latestGlobalRelease(tenantId, code)
     if (release === null) {
       throw platformError('notFound', '页面尚未发布或版本不存在')
     }
@@ -573,6 +570,3 @@ function targetOf(summary: ScadaPageSummary): ScadaPageTarget {
     screenCode: summary.screenCode,
   }
 }
-
-/** 供用例与宿主确认「哪些页面能回退全局版本」只在这一处定义。 */
-export { GLOBAL_PAGE_CODES }

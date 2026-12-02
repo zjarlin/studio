@@ -31,8 +31,9 @@ import { defineEntity } from '@zjarlin/entity-model/backend'
 /**
  * `iot_scada_page_release` —— 发布快照，按 `(tenant_id, code, revision)` 追加。
  *
- * `tenant_id = 0` 是「随应用交付的全局版本」，只有 `home_overview` / `profile`
- * 两页会在租户没有自己的版本时回退到它。
+ * `tenant_id = 0` 是「随应用交付的全局版本」：任何页面只要租户自己没有发布过，
+ * 就回退到它同 code 的那一版。**不按页面标识白名单** —— 哪些页面随应用交付是
+ * 库里的数据（`tenant_id = 0` 的行），不是源码里的常量。
  *
  * 三个主键列都要声明成 `primary`：TypeORM 在建元数据时对**每个**实体都要求
  * 「至少一个主键列」，缺了直接抛 `Entity "IotScadaPageRelease" does not have a

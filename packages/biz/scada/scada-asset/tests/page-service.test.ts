@@ -104,6 +104,52 @@ describe('read：租户版本与全局回退', () => {
     expect(release.assets).toHaveLength(1)
   })
 
+  /**
+   * 回归：随应用交付的页面**不按源码白名单**判定。
+   *
+   * 这里曾经有一份 `GLOBAL_PAGE_CODES = ['home_overview', 'profile']` 写在
+   * `shared/index.ts` 里，只有那两页能回退 `tenant_id = 0`。后果是任何**新增**的
+   * 随应用交付页面（本轮七张画布页就是这样）即使迁移已经插好了全局行，`read()`
+   * 也会走「只查本租户」那一条 → 404「页面尚未发布或版本不存在」。
+   *
+   * 之所以必须是一条**新标识**的用例：拿 `home_overview` 测不出来 —— 它在白名单里，
+   * 旧代码也能过。判据是「库里有没有 tenant 0 的那一行」，不是「这个标识眼熟不眼熟」。
+   */
+  test('任意标识都能回退 tenant 0（白名单已删除）：库里没有全局行才 404', async () => {
+    const { db, pages } = await harness()
+    // `post-page` 是真实的第三张随应用交付页面，旧白名单里没有它。
+    await insertRelease(db, {
+      tenantId: GLOBAL_TENANT_ID,
+      code: 'post-page',
+      revision: 1,
+      name: '岗位管理',
+      screenCode: 'post-page',
+      publishedAt: 1_764_000_000_000,
+      assets: [screenAsset('post-page', '681510170000000004')],
+    })
+    const release = await pages.read(ENGINEER, 'post-page')
+    expect(release.code).toBe('post-page')
+    expect(release.name).toBe('岗位管理')
+    // 直接回库确认「本租户那一份确实不存在」：这样上面那次读只可能来自全局行，
+    // 而不是「租户恰好也有一份」。不查库的话，一个「只查本租户」的实现漏建了
+    // 本租户的行也会让这条用例变绿。
+    const ownRows = await query<{ count: number }>(
+      db,
+      `SELECT count(*) AS count FROM iot_scada_page_release WHERE tenant_id = ? AND code = ?`,
+      [TENANT, 'post-page'],
+    )
+    expect(Number(ownRows.rows[0]?.count)).toBe(0)
+  })
+
+  test('租户没发布、库里也没有全局行 → 仍是 404（回退不是「什么都能读」）', async () => {
+    const { pages } = await harness()
+    await expectPlatformError(
+      pages.read(ENGINEER, 'post-page'),
+      'notFound',
+      '页面尚未发布或版本不存在',
+    )
+  })
+
   test('租户发布过同 code 时租户版本赢，哪怕全局版本的修订号更大', async () => {
     const { db, pages } = await harness()
     // 全局第 9 版：如果按「谁新用谁」，它会顶掉租户的第 1 版。

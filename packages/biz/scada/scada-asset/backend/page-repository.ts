@@ -30,7 +30,7 @@
 import { textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
-import { GLOBAL_PAGE_CODES, GLOBAL_TENANT_ID } from '../shared/index.ts'
+import { GLOBAL_TENANT_ID } from '../shared/index.ts'
 import type {
   ScadaAssetView,
   ScadaPageCurrent,
@@ -430,19 +430,27 @@ export class ScadaPageRepository {
     ]
     const own = await this.listReleases({ tenantId }, { orders })
     /**
-     * 全局租户的行**只取 `GLOBAL_PAGE_CODES` 里那两页**。
+     * 全局租户（`tenant_id = 0`）的行**全取**，不再按一份源码里的白名单过滤。
      *
-     * 原 SQL 的 `code IN (:...globalCodes)` 就是这条限制：`tenant_id = 0` 里可能有
-     * 别的行（历史数据、别的应用共用同一张表），全捞出来会把它们塞进候选集，
-     * 于是 `resolve` 多出一批「不该回退的页面」。
+     * 这里原本有一条 `.filter(row => GLOBAL_PAGE_CODES.includes(code))`，白名单是
+     * `['home_overview', 'profile']` 两个写死的字符串。那等于把「哪些页面随应用
+     * 交付」这件事从库里搬回源码：新加一张随应用交付的页面（本轮七张画布页就是）
+     * 必须在改迁移之外**再改一次源码**，漏改不报错 —— 症状是菜单点进去 404
+     * （`resolve` 的候选集少一格、`read` 直接 notFound）。
      *
-     * 在 JS 里过滤而不是加一条 `oneOf` 条件，是因为这批行的数量极小
-     * （全局版本按定义只有随应用交付的那几页），而 `SelectPort` 的 `list()`
-     * 只收**一种**条件形状 —— 加 `oneOf` 就得给端口再加一个「等值 AND + IN」的
-     * 组合形状，为一次过滤不值得。
+     * 判据本来就只有一条，而且它完全在库里：`tenant_id = 0` 的行就是随应用交付的
+     * 版本。下面那个 `if (current.has(code)) continue` 已经保证了「租户自己的版本
+     * 优先」，所以全局行多摆几条也不会顶掉任何租户自己的页面；反过来，`tenant_id = 0`
+     * 里真混进了别的应用的行时，`code` 撞不上本应用的页面标识，也就不会被选中。
+     *
+     * ## 会不会让一个租户看到另一个租户的内容
+     *
+     * 不会。这条只收 `GLOBAL_TENANT_ID`（0）的行，那是「随应用交付」的公用租户，
+     * 不是任何一个真实租户 —— 真实租户号从 2001 起（见 `system_tenant`）。
+     * 而且能走到 `read`/`resolve` 的那一行，已经过了 `canRead()` 与
+     * `scada:page:<code>:view` 两道闸。
      */
-    const global = (await this.listReleases({ tenantId: GLOBAL_TENANT_ID }, { orders }))
-      .filter((row) => GLOBAL_PAGE_CODES.includes(textOf(row.code)))
+    const global = await this.listReleases({ tenantId: GLOBAL_TENANT_ID }, { orders })
 
     const current = new Map<string, ScadaPageCurrent>()
     for (const row of [...own, ...global]) {

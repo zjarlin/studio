@@ -127,13 +127,18 @@ export interface ScadaPageRollback {
 export const PAGE_CODE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/
 
 /**
- * 可在租户未覆盖时回退全局版本（`tenant_id = 0`）的页面标识。
+ * 副作用提示：这里曾经有一份 `GLOBAL_PAGE_CODES`（`['home_overview', 'profile']`），
+ * 已经**删除**，不要再加回来。
  *
- * 只有随应用交付的两页：`home_overview`（首页）与 `profile`（个人中心）。
- * 其余发布页严格按租户隔离 —— 放宽这个集合等于让一个租户看到另一个租户
- * 发布的内容。
+ * 它把「哪些页面随应用交付」写进了源码。这个问题的正确答案永远在库里：
+ * 随应用交付的版本就是 `tenant_id = 0` 的那批行。写死两份之后，新增第三张随应用
+ * 交付的页面（本轮七张画布页正是如此）就必须同时改源码、重发前端、再重启后端，
+ * 而且漏改**不会报错** —— 只有真去点那个菜单才会发现 404。
+ *
+ * 现在的判据只有一条，见 `page-repository.latestGlobalRelease()`：
+ * 「租户自己没发过这一页 ⇒ 允许看 `tenant_id = 0` 的同 code 版本」。
+ * 那样加一页只需要一条迁移，不需要动代码。
  */
-export const GLOBAL_PAGE_CODES: readonly string[] = ['home_overview', 'profile']
 
 /** 全局版本所在的租户号。 */
 export const GLOBAL_TENANT_ID = 0
