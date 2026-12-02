@@ -3,7 +3,8 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http/shared'
+import { currentHttpContext, currentVisitTenantId } from '@zjarlin/platform-http/backend'
 import type { ConnectionInput, ConnectionSettings } from '../../shared/index.ts'
 import {
   type ConnectionSettingsDb,
@@ -135,15 +136,34 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
    * 3. **再查一次库**：角色被撤销、账号被禁用、或者切过租户之后，未过期的旧令牌
    *    不能继续改实例配置。这一条不在任何 `Guard` 里，丢了以后表现为
    *    「管理员被降级后，直到令牌过期前还能改数据库地址」。
+   *
+   * ## 身份从哪儿来：流程上下文，不是形参
+   *
+   * 以前签名是 `authorize(context: HttpContext)`，调用方是路由处理器，于是
+   * 「谁在调」这件事要靠一层层手传 —— 本仓有 228 处 `context: HttpContext` 形参，
+   * 其中绝大多数只是把它原样交给下一层。现在改成**现取**：
+   *
+   * ```ts
+   * // 旧
+   * .get('', ({ context }) => { await api.authorize(context); return api.state() })
+   * // 新
+   * .get('', () => { await api.authorize(); return api.state() })
+   * ```
+   *
+   * 值仍然来自同一次请求（`RouteApp.handle` 在分发前建帧），所以并发不串号；
+   * 差别只在「不再需要调用方知道这件事」。定时任务 / 启动期 / 单测直接调它时
+   * 没有流程上下文 → 401，与「无主体」同一句，不会把越权洗成合法。
    */
-  async authorize(context: HttpContext): Promise<void> {
+  async authorize(): Promise<void> {
     const deployment = this.requireDeployment()
+    const context = currentHttpContext()
+    if (context === undefined) throw platformError('authentication')
     const principal = context.principal
     if (principal === undefined || principal === null) throw platformError('authentication')
     const ownerTenant = deployment.ownerTenant
     if (!principal.roles.includes(SUPER_ADMIN_ROLE)
       || principal.tenantId !== ownerTenant
-      || (context.visitTenantId ?? principal.tenantId) !== ownerTenant) {
+      || (currentVisitTenantId() ?? principal.tenantId) !== ownerTenant) {
       throw platformError('authorization', '只有宿主租户超级管理员可管理数据库连接')
     }
     const account = await this.accountOf(principal.userId)

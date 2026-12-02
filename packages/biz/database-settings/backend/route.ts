@@ -1,7 +1,6 @@
 import {
   defineRouteApp,
   receiveObjectBody,
-  requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
@@ -17,12 +16,17 @@ import { parseConnection } from './connection-policy.ts'
  * 三道闸门（401 / 403 / 再查一次库）住在 `ConnectionSettingsService.authorize()`：
  * 它要注入 `GRM_DB` 才能做第 3 条复核，而本文件保持**运行时中立** —— 契约测试与
  * 浏览器验收夹具都直接 import 它，一旦拖进 `node:` 模块或数据库连接，那些宿主
- * 连 import 都会失败。于是本文件只做两件事：401 用旧协议那一句文案先挡一次，
- * 再把语义判定交给注入进来的服务。
+ * 连 import 都会失败。于是本文件只把语义判定交给注入进来的服务。
  *
- * 401 必须在服务之前：`requirePrincipalOf` 的文案是旧协议唯一那一句
- * （`未登录或令牌已失效`），直接调处理器、绕过适配器的调用方（用例、进程内全栈
- * 装配）也要看到同一句。
+ * ## 401 现在由切面给，不再由这几行给
+ *
+ * 以前每条处理器第一行是 `requirePrincipalOf(context)`（旧协议文案
+ * `未登录或令牌已失效`）。`defineRouteApp` 现在自动装「非匿名路由需要主体」的切面，
+ * 401 在进处理器之前就抛了，文案逐字不变 —— 所以那几行被删掉，而不是换成
+ * `requireCurrentPrincipal()`：这里根本不需要主体，只需要「已经登录过」这件事。
+ *
+ * `authorize()` 自己也仍然判一次主体：绕过适配器 / 定时任务直接调服务时没有切面，
+ * 那条路径不能静默放行。
  *
  * ## 三条方法同一路径
  *
@@ -39,14 +43,12 @@ import { parseConnection } from './connection-policy.ts'
 export function databaseConnectionRouteApp(dependencies: DatabaseConnectionApi): RouteApp {
   return defineRouteApp<HttpContext>(DATABASE_SETTINGS_PATH, (app) =>
     app
-      .get('', async ({ context }) => {
-        requirePrincipalOf(context)
-        await dependencies.authorize(context)
+      .get('', async () => {
+        await dependencies.authorize()
         return dependencies.state()
       })
-      .put('', async ({ context, rawBody }) => {
-        requirePrincipalOf(context)
-        await dependencies.authorize(context)
+      .put('', async ({ rawBody }) => {
+        await dependencies.authorize()
         const body = receiveObjectBody(rawBody)
         let value: ConnectionInput
         try {
@@ -60,9 +62,8 @@ export function databaseConnectionRouteApp(dependencies: DatabaseConnectionApi):
         await dependencies.save(value)
         return dependencies.state()
       })
-      .delete('', async ({ context }) => {
-        requirePrincipalOf(context)
-        await dependencies.authorize(context)
+      .delete('', async () => {
+        await dependencies.authorize()
         await dependencies.reset()
         return dependencies.state()
       }),

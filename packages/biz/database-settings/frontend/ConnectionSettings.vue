@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DatabaseSettingsService, type ConnectionInput, type ConnectionSettings } from '../shared/index.ts'
@@ -13,6 +13,10 @@ const dialect = ref<ConnectionInput['dialect']>('postgres')
 const value = ref('')
 const busy = ref(false)
 const error = ref('')
+// 模板里在 `ElForm` 的插槽内读 `state.overridden` 时，`v-if="state"` 的收窄已经失效
+// （vue-tsc 报 TS18048）。用一个 computed 收住这一条判断，比在模板里写非空断言稳。
+// 包根 `tsc` 不检查模板，所以这个错只在宿主 `vue-tsc` 收到本文件时才现形。
+const overridden = computed(() => state.value?.overridden === true)
 
 async function perform(action: 'load' | 'save' | 'reset') {
     if (busy.value) return
@@ -73,7 +77,7 @@ onScopeDispose(() => controller.abort())
                     <ElInput v-model="value" placeholder="app.sqlite" />
                 </ElFormItem>
                 <ElButton type="primary" native-type="submit" :disabled="!value.trim()">{{ labels.save }}</ElButton>
-                <ElButton v-if="state.overridden" @click="restore">{{ labels.reset }}</ElButton>
+                <ElButton v-if="overridden" @click="restore">{{ labels.reset }}</ElButton>
             </ElForm>
         </template>
     </section>
