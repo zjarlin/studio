@@ -2,13 +2,9 @@
   <main
     v-meta="{
       name: '修改密码',
-      path: '/m/forgot-password',
       parentName: '移动端',
-      parent: '/m',
-      hidden: true,
-      mobileScreen: true
     }"
-    class="forgot-password"
+    class="my-page forgot-password"
   >
     <OkmNavBar title="修改密码" />
 
