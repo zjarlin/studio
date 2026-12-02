@@ -1,5 +1,5 @@
 import { newSqlClient, PostgresDriver } from '@ts-grm/sql'
-import { Pool, type PoolClient } from 'pg'
+import { Pool, type PoolClient, type QueryResult } from 'pg'
 import type {
   DbConnectOptions,
   DbConnection,
@@ -10,6 +10,113 @@ import type {
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 
+/**
+ * 会话时区钉在 **UTC** —— 这一条不是风格，是「同一行数据在两侧必须同值」的判据载体。
+ *
+ * ## 它挡的是什么
+ *
+ * PostgreSQL 的 `timestamp without time zone` 没有时区标签，所以「`DEFAULT now()`
+ * 存下的那串数字代表哪个绝对时刻」取决于**写它的那个会话**当时的 `TimeZone`。
+ * `timestamp with time zone` 更直接：`cast(col as text)` 给出的就是会话时区的文本。
+ *
+ * 服务端的默认值来自 `postgresql.conf` / 容器的 `TZ`。本仓的对拍环境实测：
+ *
+ * | 进程 | 会话 `TimeZone` | `DEFAULT now()` 落到 `timestamp` |
+ * | --- | --- | --- |
+ * | JVM（容器 `Etc/UTC`，pgjdbc 按 JVM 默认时区设会话） | `UTC` | `2026-12-02 20:28:36.282529` |
+ * | TS（修前，沿用 PG 服务端默认） | `Asia/Shanghai` | `2026-12-03 04:28:36.286943` |
+ *
+ * 同一个 `POST /runtime-crud/simulator/create` 两侧相差 8 小时。这不是「开发机的怪癖」：
+ * 生产上 `oven/bun` 容器恰好也是 UTC，于是本地对、生产对、而**换一台机器部署就错**——
+ * 判据不能取决于「跑在哪台机器上」。
+ *
+ * ## 为什么放在驱动层，而不是每个写语句自己传时间
+ *
+ * 三条理由，缺一条就够不成「驱动层」：
+ *
+ * 1. **`DEFAULT now()` 不在本仓代码里**。`create` 走的是「客户端没给这一列 → 交给库补」，
+ *    要改只能改会话；写侧逐列补值班会让「登记成 `create: false` 的列」全都漏掉。
+ * 2. **读侧的 `cast(col as text)` 同病**。`system-runtime-crud` 的 `dateTimeOf()` 已经在
+ *    出口把带偏移的文本归到 UTC（台账第六十三轮），那是**兜底**；会话钉成 UTC 之后
+ *    它不再被触发，但两条都留着 —— 出口那条挡的是「别人直连库的会话」，
+ *    会话这条挡的是「本进程写进去的墙钟」。
+ * 3. **必须是池级**。`pool.connect()` 拿到的会话、`transaction()` 里签出的会话、
+ *    `tryLock()` 的专属会话都要同一份；逐个 `SET` 会漏掉其中一条路径，
+ *    而漏掉的那条正好是缺陷的来源（上一版 `tryLock()` 的锁就漏过 `release()`）。
+ *
+ * ## `Etc/UTC` 还是 `UTC`
+ *
+ * 用 `UTC`：它是 PostgreSQL 认识的**时区名**（`pg_timezone_names` 里有），而
+ * `Etc/UTC` 也能认。选短的 —— 会话参数里少几个字节，且 `SHOW TimeZone` 回 `UTC`
+ * 与 JVM（`pgjdbc` 设的也是 `UTC`）逐字相同，比对日志时不需要在脑子里做同义词映射。
+ */
+const SESSION_TIME_ZONE_OPTION = '-c timezone=UTC'
+
+/**
+ * 把 {@link SESSION_TIME_ZONE_OPTION} 并进连接串的 `options` 参数，**不覆盖**已有的 `-c`。
+ *
+ * ## 为什么不能直接把 `options` 当 Pool 字段传
+ *
+ * `pg` 的优先级实测（`pg` 8.x，2026-12-03）：连接串里的 `options` 参数**胜**过
+ * `new Pool({ options })` 字段。所以 `new Pool({ connectionString, options })` 在
+ * 「连接串自己带了 `options=-c search_path=…`」时，时区设置了等于没设，
+ * 而症状是「某台部署上首页数据差 8 小时」——和根本原因差得很远。
+ *
+ * ## 为什么要合并而不是替换
+ *
+ * 调用方写进 `options` 的东西（`search_path`、`application_name`）是本仓既有能力：
+ * `system-database` 的迁移与多 schema 交付都用它。整段替换会让「钉了时区就换不了
+ * schema」，而那个症状（找不到表）比时区错更难查。
+ *
+ * ## 解析失败时原样返回
+ *
+ * 连接串不合法时应该让 `pg` 自己报错（它的报错带参数名与位置），本函数只负责
+ * 「能解析就补一条 `-c`」。这里 catch 住不吞错：`pg` 拿到原串会抛它自己的错。
+ */
+export function sessionTimeZoneOf(url: string): string {
+  try {
+    const parsed = new URL(url)
+    const current = parsed.searchParams.get('options') ?? ''
+    // 已有显式时区时**不覆盖**：调用方写了 `Asia/Tokyo` 就按它走，覆盖会让
+    // 「我明明写了时区」变成一个查不出来的现象。
+    //
+    // 四种写法的正则是一处判据（PG 的 `-c name=value` 与 `--name=value` 两种形态、
+    // 参数名大小写不敏感）：
+    //
+    // | 写法 | 命中 |
+    // | --- | --- |
+    // | `-c timezone=UTC` | ✓ |
+    // | `--timezone=Asia/Tokyo` | ✓ |
+    // | `-c TimeZone=UTC` | ✓（PG 参数名不分大小写）|
+    // | `-c search_path=public` | ✗（不能误判成「已有显式时区」）|
+    //
+    // 第一版写成 `/-{1,2}\s*timezone\s*=/`，`-c timezone=` 里 `-` 后面紧跟的是 `c`，
+    // 于是**四种写法全都漏判** —— 而漏判的症状是「时间还是差 8 小时」，
+    // 看着像修复没生效。`--` 那一支能过、`-c` 那一支不能，正是这种半对最难查。
+    if (/(?:-c\s+|--)\s*timezone\s*=/i.test(current)) {
+      return url
+    }
+    parsed.searchParams.set(
+      'options',
+      current.length === 0 ? SESSION_TIME_ZONE_OPTION : `${current} ${SESSION_TIME_ZONE_OPTION}`,
+    )
+    /**
+     * `URLSearchParams.toString()` 按 `application/x-www-form-urlencoded` 把空格写成 `+`。
+     * 而 PostgreSQL 的 `options` 是**按 shell 规则分词**的一段命令行：`-c+search_path`
+     * 在它眼里是一个整体参数、不是两条。`pg` 的连接串解析器恰好把 `+` 当空格
+     * （实测能过），但那是它解析器的宽松行为，不是协议保证 —— 换一个客户端
+     * （`psql`、JDBC 的 `options`）就会解析成另一件事。
+     *
+     * 所以这里只把这一个参数值的 `+` 换回 `%20`：`+` 在 base64 与正则里都是
+     * 合法且常见的字符（`search_path` 不含，但 `application_name` 可能），
+     * 只对 `options` 这一段做替换就不会误伤别的参数。
+     */
+    return parsed.toString().replace(/([?&]options=[^&]*)/, (segment) => segment.replaceAll('+', '%20'))
+  } catch {
+    return url
+  }
+}
+
 /** 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。 */
 function driverForSession(session: PoolClient): PostgresDriver {
   const driver = new PostgresDriver({
@@ -19,6 +126,27 @@ function driverForSession(session: PoolClient): PostgresDriver {
   // 事务内外给出不同结果」。见 `like.ts` 文件头。
   escapeLikePredicates(driver.nodeRender)
   return driver
+}
+
+/**
+ * 把 `pg` 的 `QueryResult` 归一成 {@link DbQueryResult}。
+ *
+ * 抽成一处只为一件事：`columns` 必须**和行一起**回来，否则「零行结果没有表头」
+ * （`select … where 1=0`）在每个调用点各补一遍，而其中一处忘了就是空白表。
+ * `result.fields` 是 `pg` 按查询列序给出的数组，重名别名会各占一位 —— 这正是
+ * {@link DbQueryResult.columns} 想要的形状，不需要去重。
+ *
+ * 零列（`INSERT` 不带 `RETURNING`）时 `fields` 是空数组，`columns` 也给空数组：
+ * 与「驱动没提供」的 `undefined` 区分开（前者是「确实没有列」，后者是「不知道」）。
+ */
+function resultOf<R extends object>(result: QueryResult<Record<string, unknown>>): DbQueryResult<R> {
+  const rows = result.rows as R[]
+  const rowCount = result.rowCount ?? 0
+  // `fields` 为 `undefined` 只在**非真 `pg` 的结果**上出现（用例里的记录连接、
+  // 以及把 `pool.query` 换掉的宿主）。那时省略 `columns` 而不是给空数组：
+  // 「空数组」= 确实没有列（`INSERT` 不带 `RETURNING`），「没有这个字段」= 不知道。
+  const fields = result.fields as Array<{ name: string }> | undefined
+  return fields === undefined ? { rows, rowCount } : { rows, rowCount, columns: fields.map((f) => f.name) }
 }
 
 /**
@@ -36,22 +164,22 @@ function driverForSession(session: PoolClient): PostgresDriver {
 export const postgresDriver: DbDriver = {
   name: 'postgres',
   connect(options: DbConnectOptions): DbConnection {
+    const session = {
+      max: options.max ?? 5,
+      connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
+      statement_timeout: options.statementTimeoutMillis ?? 10_000,
+    }
     const pool = options.url
-      ? new Pool({
-          connectionString: options.url,
-          max: options.max ?? 5,
-          connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
-          statement_timeout: options.statementTimeoutMillis ?? 10_000,
-        })
+      ? new Pool({ connectionString: sessionTimeZoneOf(options.url), ...session })
       : new Pool({
           host: options.host ?? '127.0.0.1',
           port: options.port ?? 5432,
           database: options.database ?? 'postgres',
           user: options.user ?? 'postgres',
           password: options.password ?? '',
-          max: options.max ?? 5,
-          connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
-          statement_timeout: options.statementTimeoutMillis ?? 10_000,
+          // 拆字段形态没有 URL 可改，用 `pg` 自己的 `options` 直达（见 {@link sessionTimeZoneOf}）。
+          options: SESSION_TIME_ZONE_OPTION,
+          ...session,
         })
 
     const pgDriver = new PostgresDriver(pool)
@@ -103,7 +231,7 @@ function connectionOnPool(input: {
       params?: readonly unknown[],
     ): Promise<DbQueryResult<R>> {
       const result = await pool.query(text, params as unknown[] | undefined)
-      return { rows: result.rows as R[], rowCount: result.rowCount ?? 0 }
+      return resultOf<R>(result)
     },
 
     // 两个重载（见 contract）：实现签名的会话参数用 `any` 桥接，形状由 `ctx` 决定。
@@ -116,7 +244,7 @@ function connectionOnPool(input: {
           params?: readonly unknown[],
         ): Promise<DbQueryResult<R>> => {
           const result = await session.query(text, params as unknown[] | undefined)
-          return { rows: result.rows as R[], rowCount: result.rowCount ?? 0 }
+          return resultOf<R>(result)
         }
         const sql = ctx === undefined
           ? undefined

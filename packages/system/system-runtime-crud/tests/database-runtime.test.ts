@@ -513,6 +513,37 @@ describe('写入', () => {
     })
   })
 
+  /**
+   * `boolean` 列收**两种形态**：原生 `true` / `false`，以及 JSON 字符串 `"true"` / `"false"`。
+   *
+   * 这一格的两半都必须验，因为两个方向的「只收一种」都会让真实调用方断掉：
+   *
+   * | 形态 | 谁发 | 只收另一种的后果 |
+   * | --- | --- | --- |
+   * | 原生 `true` | 浏览器（`el-switch` 的 `v-model` 就是 boolean） | **任何 `switch` 列在页面上写不进去** |
+   * | `"true"` | 脚本 / 从 JVM 迁来的调用方（Avue 的 input 列全是字符串） | 既有集成全断 |
+   */
+  test('布尔列收原生布尔与 JSON 字符串两种形态', async () => {
+    const context = signedIn(['POST:/example-record', 'GET:/example-record'])
+    const base = { name: '布尔形态', amount: '1', serial: '1', happenAt: '2026-11-22 10:00:00' }
+    for (const [submitted, expected] of [[true, true], [false, false], ['true', true], ['false', false]] as const) {
+      const created = await runtime.create('ExampleRecord', context, { ...base, flag: submitted }) as
+        Record<string, unknown>
+      // 回包里的 `flag` 必须是**布尔**（不是 `"true"`）：读侧出口只有一种形状。
+      expect(created.flag).toBe(expected)
+      // 库里的也必须真是布尔：字符串 `"false"` 落成 `false` 而不是被当成真值。
+      const row = await db.query<{ flag: unknown }>(`SELECT flag FROM example_record WHERE id = ?`, [created.id])
+      expect(row.rows[0]?.flag).toBe(expected ? 1 : 0)
+    }
+    // 只认这四个字面量：这三个在 JVM 上也是 400（实测 `:48099`）。
+    for (const rejected of ['yes', 'TRUE', '1', '0', '']) {
+      await expectPlatformError(
+        runtime.create('ExampleRecord', context, { ...base, flag: rejected }),
+        'validation',
+      )
+    }
+  })
+
   test('新增不能伪造租户列或写入未登记字段', async () => {
     const context = signedIn(['POST:/example-record'])
     await expectPlatformError(

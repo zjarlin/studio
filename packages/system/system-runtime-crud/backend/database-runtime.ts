@@ -1673,11 +1673,45 @@ function parseWriteValue(field: RuntimeField, value: unknown): unknown {
       }
       return decimal
     }
-    case 'boolean':
-      if (typeof value !== 'boolean') {
-        throw platformError('validation', `${field.prop} 必须是布尔值`)
+    case 'boolean': {
+      /**
+       * **两种形态都收**：原生 `true` / `false`，以及 JSON 字符串 `"true"` / `"false"`。
+       *
+       * ## 为什么不是「照抄 JVM 只收字符串」
+       *
+       * JVM 的 `JdbcRuntimeCrud.value()` 对**所有**列值调 `stringValue()`，所以
+       * `flag: true` 在它那边直接 500：
+       *
+       * ```
+       * 'BooleanNode' method `stringValue()` cannot convert value true to `java.lang.String`
+       * ```
+       *
+       * 那是它把「绑定参数」这件事写成了「所有值都是字符串」的实现缺陷，不是契约。
+       * 而浏览器永远不会发字符串形态：`avue-crud` 的 `switch` 组件交的是原生布尔值
+       * （`el-switch` 的 `v-model` 就是 boolean）——照抄的话，**任何登记成 `switch` 的列
+       * 在页面上都写不进去**，两端各错一半。
+       *
+       * ## 为什么不是「只收原生」
+       *
+       * 反过来也不行：脚本与外部集成方会按「表单值都是字符串」这个直觉发 `"true"`
+       * （Avue 的 `input` 列确实全是字符串），而这条路径在 JVM 上是通的。只收原生
+       * 会让「从 JVM 迁过来的调用方」全断。
+       *
+       * 所以两条路都收，且**只认这四个字面量**：`"1"` / `"yes"` / `"TRUE"` 一律 400 ——
+       * 那三个在 JVM 上也是 400（`Boolean.parseBoolean` 对它们回 false 而不是报错，
+       * 但 JVM 走的是 JSON 反序列化器，它对非 `true`/`false` 直接抛）。
+       */
+      if (typeof value === 'boolean') {
+        return value
       }
-      return value
+      if (value === 'true') {
+        return true
+      }
+      if (value === 'false') {
+        return false
+      }
+      throw platformError('validation', `${field.prop} 必须是布尔值`)
+    }
     case 'json':
       return JSON.stringify(stripJsonDirectives(value))
     case 'string':

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { DbConnection } from "../../backend/contract.ts"
-import { postgresDriver } from "../../backend/driver/postgres.ts"
+import { postgresDriver, sessionTimeZoneOf } from "../../backend/driver/postgres.ts"
 import { classifyDbWriteFailure } from "../../backend/vocabulary.ts"
 
 /**
@@ -39,6 +39,60 @@ function tableName(prefix: string): string {
   sequence += 1
   return `t_${prefix}_${process.pid}_${sequence}`
 }
+
+
+/**
+ * 会话时区必须是 **UTC**，且这一条**不依赖真库**就能守。
+ *
+ * ## 为什么单独一组而不是塞进上面的真库用例
+ *
+ * 上面的用例全在 `TS_PG_URL` 缺失时跳过。而这一条判据挡的是「换了台机器部署就错
+ * 8 小时」——那种错误恰好**只在**换了 `postgresql.conf` 默认时区时显形，
+ * 也就是说「会出错的环境」与「会跑测试的环境」常常不是同一个。
+ * 所以把它拆成两半：
+ *
+ * 1. `sessionTimeZoneOf()` 是纯函数，任何环境都跑：连接串里到底会不会带上 `-c`；
+ * 2. 真库那一半（`TS_PG_URL` 给了才跑）确认「带上的那一段真的生效」。
+ */
+describe("PostgreSQL 会话时区", () => {
+  const base = "postgresql://user:secret@127.0.0.1:5432/app"
+
+  test("连接串没有 options 时补上 -c timezone=UTC", () => {
+    expect(sessionTimeZoneOf(base)).toBe(`${base}?options=-c%20timezone%3DUTC`)
+  })
+
+  test("已有的 -c 保留，新的一条并列追加（不覆盖 search_path）", () => {
+    const url = `${base}?options=-c%20search_path%3Dreporting`
+    const out = sessionTimeZoneOf(url)
+    // 关键：原来那条 `-c search_path` 还在。整段替换会让「钉了时区就换不了 schema」。
+    expect(decodeURIComponent(out)).toContain("-c search_path=reporting")
+    expect(decodeURIComponent(out)).toContain("-c timezone=UTC")
+  })
+
+  test("调用方显式写了时区就不覆盖（四种写法都要认）", () => {
+    // 这四条各踩过一次：第一版正则 `/-{1,2}\s*timezone\s*=/` 把 `-c` 那一支漏了
+    // （`-` 后面紧跟的是 `c`），而漏判的症状是「时间还是差 8 小时」，看着像修复没生效。
+    const explicit = [
+      `${base}?options=-c%20timezone%3DAsia%2FTokyo`,
+      `${base}?options=--timezone%3DAsia%2FTokyo`,
+      `${base}?options=-c%20TimeZone%3DAsia%2FTokyo`,
+      `${base}?options=-c+timezone%3DAsia%2FTokyo`,
+    ]
+    for (const url of explicit) {
+      expect(sessionTimeZoneOf(url)).toBe(url)
+    }
+  })
+
+  test("-c 后面不是 timezone 时照常追加（不能误判成「已有显式时区」）", () => {
+    const url = `${base}?options=-c%20search_path%3Dpublic`
+    expect(decodeURIComponent(sessionTimeZoneOf(url))).toContain("-c timezone=UTC")
+  })
+
+  test("连接串解析不了时原样返回，让 pg 报它自己的错", () => {
+    // 吞掉并「修好」不合法连接串会让真因（参数写错）消失，变成一条连接超时。
+    expect(sessionTimeZoneOf("not a url")).toBe("not a url")
+  })
+})
 
 suite("PostgreSQL 真库", () => {
   test("连接建立、DDL、RETURNING 与 affected", async () => {
@@ -186,6 +240,57 @@ suite("PostgreSQL 真库", () => {
       expect((await db.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows).toEqual([
         { n: "1" },
       ])
+    } finally {
+      await db.query(`DROP TABLE IF EXISTS ${table}`)
+      await db.close()
+    }
+  })
+
+  /**
+   * 会话时区钉在 UTC：**四条会话路径都要同一份**。
+   *
+   * 为什么不是只测 `db.query()`：`transaction()` 里另外 `pool.connect()` 一次，
+   * `tryLock()` 又自己签一次。三条路径各有自己的会话，逐个 `SET` 的写法漏掉哪条
+   * 就只有那条错 —— 而 `tryLock()` 的会话跑的是采集 tick 与保留期清理，
+   * 「这些任务的 `now()` 差 8 小时」根本不会有人当成时区问题去查。
+   */
+  test("每条会话路径的 TimeZone 都是 UTC", async () => {
+    const db = await boot()
+    try {
+      const tzOf = async (query: (text: string) => Promise<{ rows: Array<{ tz: string }> }>) =>
+        (await query(`SELECT current_setting('TimeZone') AS tz`)).rows[0]?.tz
+
+      expect(await tzOf(db.query.bind(db))).toBe("UTC")
+
+      expect(await db.transaction((session) => tzOf(session.query.bind(session)))).toBe("UTC")
+
+      // `tryLock()` 自己签一条专属会话跑 `pg_try_advisory_lock`；那一条也必须是 UTC。
+      // 否则「采集 tick / 保留期清理」里的 `now()` 与业务请求里的 `now()` 会差一个时区偏移。
+      // `tryLock` 在契约上是**可选**的（sql.js 没有它），所以先收窄再调 ——
+      // 直接 `db.tryLock(...)` 在类型上是 `possibly undefined`。
+      const tryLock = db.tryLock
+      expect(tryLock).toBeDefined()
+      const inLock = await tryLock!.call(db, "grm-db.test.timezone", () => tzOf(db.query.bind(db)))
+      expect(inLock).toBe("UTC")
+    } finally {
+      await db.close()
+    }
+  })
+
+  test("DEFAULT now() 落到 timestamp 列的值等于 UTC 墙钟，不随服务端默认时区漂移", async () => {
+    const db = await boot()
+    const table = tableName("tz")
+    try {
+      await db.query(`CREATE TABLE ${table} (id BIGSERIAL PRIMARY KEY, at TIMESTAMP NOT NULL DEFAULT now())`)
+      // 同一会话里取「库的 now() 墙钟」与「插进去的值」：两者必须逐字相同。
+      // 判据不写死某个时区（那会把「服务端是 UTC」当成事实），而是写
+      // 「插进去的值 == 本会话的 UTC 墙钟」 —— 换成任何服务端默认时区都成立。
+      const row = await db.query<{ id: string; at: string; utc: string }>(
+        `INSERT INTO ${table} DEFAULT VALUES
+         RETURNING id, cast(at as text) AS at, to_char(now() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS utc`,
+      )
+      const inserted = row.rows[0]
+      expect(inserted?.at.slice(0, 19)).toBe(inserted?.utc)
     } finally {
       await db.query(`DROP TABLE IF EXISTS ${table}`)
       await db.close()
