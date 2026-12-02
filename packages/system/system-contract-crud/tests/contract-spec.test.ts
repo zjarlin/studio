@@ -332,14 +332,32 @@ describe('端点表', () => {
     ])
   })
 
-  test('两个 binding 的手写端点被剔掉，其余保留', () => {
+  /**
+   * 两个 binding 只有 `/page` 留在手写侧（`iot-assembly` 的 `IngestionRoutes`），
+   * **写侧三条由本包接管**。
+   *
+   * ## 这条用例在本轮之前断言的是相反的结论
+   *
+   * 它原来写的是 `expect(entries).not.toContain('POST /create')` 那三句，与当时
+   * `HANDLED_ELSEWHERE` 里的 `['/page','/create','/update','/delete']` 一致。
+   * 第六十轮（`eb65d6fd`）把 `iot-assembly` 的 421 行手写写侧整段删掉、写侧交回契约
+   * CRUD，`HANDLED_ELSEWHERE` 同步收窄成 `['/page']` —— **但这条用例没跟着改**，
+   * 于是它一直红着，而红的原因是「用例在守一个已经被有意推翻的判据」。
+   *
+   * 这正是本仓反复记的那类分叉：判据的**载体**（`HANDLED_ELSEWHERE`）动了、
+   * 判据的**看守**（这条用例）没动，于是「谁对」变成一个要看 git log 才知道的问题。
+   * 改回与实现一致之后，两边互相钉住：把写侧再搬回手写，这三句会立刻红。
+   */
+  test('两个 binding 只剔 /page，写侧三条由本包接管', () => {
     for (const modelCode of ['iotDriverBinding', 'iotThingBinding']) {
       const spec = specOf(catalog, modelCode)
       const entries = endpointsOf(spec).map((item) => `${item.method} ${item.suffix}`)
+      // 手写侧只剩这一条（它的判据与通用 page 不同：按 ownerNodeId 过滤）。
       expect(entries).not.toContain('GET /page')
-      expect(entries).not.toContain('POST /create')
-      expect(entries).not.toContain('PUT /update')
-      expect(entries).not.toContain('DELETE /delete')
+      // 写侧三条回来了 —— 这是第六十轮有意搬回来的，不是回归。
+      expect(entries).toContain('POST /create')
+      expect(entries).toContain('PUT /update')
+      expect(entries).toContain('DELETE /delete')
       // 本包补的那几条仍在。
       expect(entries).toContain('GET /get')
       expect(entries).toContain('POST /upsert')
