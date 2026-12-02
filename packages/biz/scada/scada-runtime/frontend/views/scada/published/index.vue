@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { CockpitPanel } from '@zjarlin/large-screen-cockpit'
 
-defineOptions({ name: 'ScadaPublishedPage' })
+defineOptions({ name: 'ScadaPublishedPage', keepAlive: false })
 const route = useRoute()
 // 菜单可移动到任意目录，末段稳定标识仍决定打开哪一份发布页面。
 const code = computed(() => route.path.split('/').filter(Boolean).at(-1) ?? '')
@@ -17,7 +17,7 @@ const code = computed(() => route.path.split('/').filter(Boolean).at(-1) ?? '')
   -->
   <CockpitPanel
     :key="code"
-    v-meta="{ parentName: '组态', name: '已发布页面', hidden: true, keepAlive: false }"
+    v-meta="{ parentName: '组态', name: '已发布页面', hidden: true }"
     :code="code"
     renderer="scada/published-page"
     bare

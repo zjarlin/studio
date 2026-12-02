@@ -58,7 +58,8 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | --- | --- | --- |
 | 画面工作台 | `frontend/views/scada/screen/index.vue`（`defineOptions({ name: 'ScadaScreenIndex' })`） | `parentName: '组态'`、`name: '画面工作台'` |
 
-页面锚点：`parentName: '组态'`、`parent: '/scada'`、`name: '画面工作台'`、`keepAlive: false`。
+页面锚点：`parentName: '组态'`、`parent: '/scada'`、`name: '画面工作台'`；`keepAlive: false` 属于页面形状，
+写在同一文件的 `defineOptions({ name: 'ScadaScreenIndex', keepAlive: false })` 里。
 `parent` 就是「组态」这个目录的 URL —— 同目录其余页面（`scada-runtime` 三页、`scada-symbols`、
 `scada-3d`）只写 `parentName`，跟着这一行走。**一个目录只钉一处**：两页写不同 `parent` 构建期直接报冲突；
 钉住的那一页要是被删掉，`feature-package-check` 第九条会报出来，不会静默退回拼音

@@ -29,8 +29,7 @@
 | `scada-host` | 0 | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 |
 | `scada-kernel` | 0 | 场景模型、图元目录与纯协议；零 Vue、零 HTTP、零路由 |
 | `my-page` | 1 | 移动个人中心静态页 `/m/me`（隐藏路由、无底栏） |
-| `database-settings` | 0 | 配置中心管理页：设置中心里维护 `infra_config` 的 `env` 键值 |
-| `demo-screen` | 1 | 最小 `v-meta` 页面示例包：写新页面包时可直接照抄的样本 |
+| `database-settings` | 0 | 设置中心两个页签：配置中心（`infra_config` 的 `env` 键值）与数据库连接（`/system/database-connection`） |
 | `login-ui` | 0 | 登录页展示能力：布局、品牌、背景、欢迎区与设置面板；账号表单仍在 `ui-kit` |
 | `scada-asset` | 0 | 组态资产**后端**半边：发布页读取与运行态快照走 ts-grm 查询端口 |
 | `scada-resource` | 0 | 组态素材库：SVG 图元与 GLB 模型文件 + `manifest.json`，不含代码 |
@@ -45,7 +44,8 @@
 本轮已把产品与设备、遥测、概览、装配、驱动、告警、规则和工单拆成独立功能包，其中产品与设备唯一归属 `iot-device`；拆分只搬目录、不改组件路径：
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
 不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
-「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记），
+「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记，
+以及把 `layout` / `mobileFooter` / `keepAlive` 这类**页面形状字段**写回 `v-meta` 而不是 `defineOptions`），
 第十条再管组态能力包的包级边界（清单契约、跨包相对路径、深层 `src`、包级成环、模板/样式引用可解析），
 第十一条管宿主验收脚本：会在裸 `node` 下加载 studio 源码（闭包里命中 `@canvas-kernel/*` / `@scada-*` 别名）的
 script 必须带 `--import ./scripts/scada/register-dependencies.mjs`，否则 CI 一进 studio 模块就
@@ -147,8 +147,8 @@ defineOptions({ name: 'WaterPlantIndex' })
 | `name` | 必填，菜单显示名 |
 | `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录 |
 | `parent` | 父目录的**绝对 URL**。一个目录里只在**一页**上写，用来钉住这个目录的地址 |
-| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | 页面自己的功能字段，写在这一页的锚点上 |
-| `mobileScreen` | `true` = 这一页渲染在移动业务壳（现场页）里，不挂后台侧栏与页签。**它只选壳，不管菜单显隐** —— 菜单显隐任何一端都只认 `hidden` |
+| `path` / `hidden` / `button` / `permission` / `alwaysShow` | 页面在菜单树里的位置与身份，写在这一页的锚点上 |
+| `layout`（旧名 `mobileScreen`）/ `mobileFooter` / `keepAlive` | **页面形状**：写在同一文件的 `defineOptions({ … })` 里，**不要写进 `v-meta`**（采集期为兼容存量仍读，但 `feature-package-check` 第九条会报错）。`layout: 'mobile'` = 渲染在移动业务壳（现场页），不挂后台侧栏与页签；**它只选壳，不管菜单显隐** —— 菜单显隐任何一端都只认 `hidden` |
 | `componentName` | **不用写**：路由记录名取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串时按组件路径推导。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `component` | **不要写**，由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须被 `pages.ts` 的 glob 命中 |
 | `icon` / `order` | **不要写**，以后端菜单配置为准（管理员界面的图标选择器与侧栏拖拽排序）；写了会告警，值只作为首次采集的默认值 |
@@ -187,7 +187,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 ```
 
 页面的 `path` 必须落在它所属目录的前缀之下，否则报「路径 … 不在目录 … 之下」——这正是新业务最容易踩的一处。
-字段清单（含 `mobileScreen` 这类新语义）只有一处定义：`permission-meta/frontend/catalog/meta-fields.ts`。
+字段清单（含 `layout` 这类新语义）只有一处定义：`permission-meta/frontend/catalog/meta-fields.ts`（`componentOwned: true` 标出「属于 defineOptions」的那一组）。
 
 同一中文目录名只能对应一个目录、两条页面不能推导出同一个 URL，否则构建期直接失败。
 
@@ -303,7 +303,6 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 | 系统管理 | `/system` | `system-user` 的 `system/user/index.vue` | 10 个包 | 26 / 153 |
 | 基础设施 | `/infra` | `runtime-crud` 的 `data/index.vue` | 4 个包 | 6 / 31 |
 | 物联网 | `/iot` | `iot-device` 的 `iot/assets/index.vue` | 5 个包 | 9 / 53 |
-| 示例 | `/demo` | `demo-screen` 的 `demo/screen/index.vue` | 1 个包 | 1 / 1 |
 
 **新建中文目录时，在你想让它当锚点的那一页写 `parent: '/<前缀>'`**，其余页面只写 `parentName`。
 `feature-package-check` 第 9 条会拦下两类问题：由 ≥2 个包供页面、却没人钉 URL 的目录；
@@ -337,6 +336,7 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 ```bash
 # 仓库根
 node studio/scripts/feature-package-check/cli.mjs     # 九条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析/页面锚点与目录登记
+#   （末一条同时拦「页面形状字段写在 v-meta 里」：layout / mobileScreen / mobileFooter / keepAlive 必须进 defineOptions）
 bash studio/scripts/verify-submodule-pin.sh
 
 # 菜单采集（不需要构建，确认新页面进了 catalog）

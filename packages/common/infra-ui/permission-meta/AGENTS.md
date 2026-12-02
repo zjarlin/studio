@@ -65,9 +65,13 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - **目录 URL 由同目录某一页的 `parent` 钉住**（`parent: '/Repair'`），没人钉才退回中文名拼音
     （`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
     页面**不**用中文名：名字会改，URL 不该跟着改。两页写不同 `parent` 直接构建失败。
-  - **所有字段都在 `v-meta` 里，没有旁路配置表**：`path` / `hidden` / `button` /
-    `permission` / `keepAlive` / `alwaysShow` / `layout`（旧写法 `mobileScreen`）都写在页面锚点上。
-    字段清单只有一处：`frontend/catalog/meta-fields.ts` 的 `BUILTIN_META_FIELDS`。
+  - **没有旁路配置表**：菜单树上的字段（`path` / `hidden` / `button` / `permission` / `alwaysShow`）
+    写在页面锚点的 `v-meta` 上；**页面形状**（`layout`（旧写法 `mobileScreen`）/ `mobileFooter` /
+    `keepAlive`）写在同文件的 `defineOptions({ … })` 里 —— 它们描述组件自己长什么样、会不会被缓存，
+    任何拿到组件的代码都该直接读到。`v-meta` 里写这几项采集期仍读（存量不打断），但构建日志会劝迁，
+    `feature-package-check` 第九条会直接报错（CI 红）；两边都写且不一致直接构建失败。字段清单只有一处：
+    `frontend/catalog/meta-fields.ts` 的 `BUILTIN_META_FIELDS`（`componentOwned: true` 标出这一组，
+    门禁读的是同一个标记 —— 加新字段时别再手写第二份名单）。
   - **字段集合是可扩展的注册表，不是白名单**。新增语义时先在 `BUILTIN_META_FIELDS` 加一行（拿到
     类型校验与作用域告警）；第三方页面包用 `registerMetaField()` 加自己的字段，不改采集器。
     未登记字段**不报错**（值原样透传），但会被 `feature-package-check` 拦下 —— 拼错的键在那里红。

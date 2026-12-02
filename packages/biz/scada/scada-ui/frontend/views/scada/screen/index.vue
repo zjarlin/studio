@@ -5,16 +5,17 @@
 // 2026-11-14 起只保留这一条入口：名字更通用，URL 也与桌面端 / 资产网关一致。
 import ProjectWorkspace from '../../../workspace/ProjectWorkspace.vue'
 
-defineOptions({ name: 'ScadaScreenIndex' })
+defineOptions({ name: 'ScadaScreenIndex', keepAlive: false })
 </script>
 
 <template>
   <!--
     「组态」目录的 URL 由本页的 `parent: '/scada'` 钉住（同目录其余页面只写 parentName）：
     目录属于应用的路由命名空间，认一个确定的 URL，system_menu 的旧目录行与目录授权才不会失效。
-    本页自己的功能字段（keepAlive 等）也写在这个 v-meta 里 —— 源码是唯一事实源。
+    「不缓存本页」这一类组件形状写在上面那句 defineOptions 里（`keepAlive: false`）；
+    v-meta 只留菜单树上的身份与位置 —— 源码仍是唯一事实源，只是分两处，各有归属。
   -->
   <ProjectWorkspace
-    v-meta="{ parentName: '组态', parent: '/scada', name: '画面工作台', keepAlive: false }"
+    v-meta="{ parentName: '组态', parent: '/scada', name: '画面工作台' }"
   />
 </template>

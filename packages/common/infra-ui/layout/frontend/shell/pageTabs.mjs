@@ -83,3 +83,29 @@ export function cacheKeyOf(path, query, keys = []) {
   })
   return `${identity}?${parts.join('&')}`
 }
+
+/**
+ * 这一页要不要进 `<KeepAlive>`。
+ *
+ * 两条判据，各自服务一类页面（**不要合成一条**）：
+ *
+ * 1. `noCachePaths` —— **菜单页**。由菜单装配算出（`collectNoCachePaths()`），值来自后端下发的
+ *    `keepAlive` 列，也就是管理员在后台「缓存状态」里改的那个。
+ * 2. 组件选项 `keepAlive: false` —— **不进菜单的独立页面**（它们没有菜单行，掉不进上面那个集合），
+ *    同时也覆盖「源码声明了不缓存、但库里那行还没重同步」的窗口。
+ *
+ * 组合规则是 **`false` 优先**（任一来源说 `false` 就不缓存），不是「后台覆盖源码」：
+ * 这个字段的 `false` 是安全性质（页面持有轮询、画布句柄、未提交草稿），猜错方向的代价不对称 ——
+ * 漏缓存只是重新取一次数，错缓存会留下一个一直在跑的实例。所以后台把 `缓存` 打开**不会**
+ * 推翻源码的 `keepAlive: false`；反过来后台选「不缓存」一定生效。
+ *
+ * @param {string} path 当前路由路径（取末段 matched 记录的 path）
+ * @param {unknown} component 当前路由挂载的组件（可能是 `defineAsyncComponent` 包装器）
+ * @param {{ has: (path: string) => boolean }} noCachePaths 菜单装配算出的脏路径集合
+ */
+export function isCacheablePage(path, component, noCachePaths) {
+  const target = String(path ?? '')
+  const pageOption = component?.keepAlive ?? component?.type?.keepAlive
+  if (pageOption === false) return false
+  return !(noCachePaths?.has?.(target) ?? false)
+}

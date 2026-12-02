@@ -2,11 +2,7 @@
   <main
     v-meta="{
       name: '编辑资料',
-      path: '/m/edit',
       parentName: '移动端',
-      parent: '/m',
-      hidden: true,
-      mobileScreen: true
     }"
     class="edit-page"
   >
@@ -83,7 +79,7 @@
 import { reactive, ref, resolveComponent } from 'vue'
 import OkmNavBar from '@zjarlin/components/mobile-components/okm-nav-bar/index.vue'
 
-defineOptions({ name: 'ProfileEditMobile' })
+defineOptions({ name: 'ProfileEditMobile', layout: 'mobile' })
 
 // vant 由宿主全局注册（与 MyPage 同一探测模式），包内不 import 'vant'。
 const VanIcon = resolveComponent('van-icon')

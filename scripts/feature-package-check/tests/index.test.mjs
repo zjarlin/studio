@@ -397,12 +397,85 @@ test('页面锚点写了未登记的字段：报错并指路 registerMetaField',
   assert.match(problems[0], /mobileScreen/)
 })
 
-test('mobileScreen 是内置字段：写在页面锚点上放行，不误报', () => {
+test('组件选项字段（mobileScreen）写在页面锚点：报错并指路 defineOptions', () => {
   const root = fixture()
   anchorPackage(root, 'field', '@zjarlin/field', [
     ['field/task/index.vue', "parentName: '现场作业', name: '现场任务', mobileScreen: true"]
   ])
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /组件选项字段 `mobileScreen`/)
+  assert.match(problems[0], /defineOptions/)
+})
+
+test('组件选项字段（layout / mobileFooter / keepAlive）写在页面锚点：逐个报出', () => {
+  const root = fixture()
+  anchorPackage(root, 'shape', '@zjarlin/shape', [
+    ['shape/a/index.vue', "parentName: '示例', name: '甲', layout: 'mobile'"],
+    ['shape/b/index.vue', "parentName: '示例', name: '乙', mobileFooter: true"],
+    ['shape/c/index.vue', "parentName: '示例', name: '丙', keepAlive: false"]
+  ])
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 3)
+  for (const field of ['layout', 'mobileFooter', 'keepAlive']) {
+    assert.ok(problems.some((p) => p.includes(`组件选项字段 \`${field}\``)), `缺少 ${field} 的报错`)
+  }
+})
+
+test('组件选项字段写进 defineOptions：页面锚点干净，不报', () => {
+  const root = fixture()
+  anchorPackage(root, 'shape', '@zjarlin/shape', [
+    [
+      'shape/a/index.vue',
+      "<script setup>\ndefineOptions({ layout: 'mobile', mobileFooter: true, keepAlive: false })\n</script>\n" +
+        "<template><div v-meta=\"{ parentName: '示例', name: '甲' }\" /></template>"
+    ]
+  ])
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('注册表没标 componentOwned 的字段照旧放行（不是所有页面字段都归组件）', () => {
+  const root = fixture()
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', path: '/demo/screen', hidden: true"]
+  ])
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('组件归属是注册表上的标记：给自定义字段标 componentOwned 也立刻被门禁认', () => {
+  // 名单若在门禁里硬编码，这条会失败。判据必须是 `meta-fields.ts` 的 `componentOwned` ——
+  // 否则加一个新形状字段要改三处，漏一处就是「采集器认、门禁不认」。
+  const root = fixture()
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', sceneShell: 'wide'"]
+  ])
+  const registry = REGISTRY_SOURCE.replace(
+    '  // ---- 后端菜单配置 ----',
+    "  sceneShell: { type: 'string', summary: '测试用的形状字段', componentOwned: true },\n\n  // ---- 后端菜单配置 ----"
+  )
+  assert.notEqual(registry, REGISTRY_SOURCE, '夹具没改到注册表')
+  write(root, 'studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts', registry)
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /组件选项字段 `sceneShell`/)
+  assert.match(problems[0], /defineOptions/)
+})
+
+test('字段说明里出现成对花括号（文档示例）不会把字段体切错', () => {
+  // `matchingBrace` 若不跳字符串，摘要里那句 `defineOptions({ … })` 就会让括号配对错位，
+  // 症状是「后一个字段的标记读到前一个字段上」—— 表现为门禁随机漏报或误报。
+  const root = fixture()
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', mobileFooter: true"]
+  ])
+  const registry = REGISTRY_SOURCE.replace(
+    '  // ---- 后端菜单配置 ----',
+    "  quoted: { type: 'string', summary: '示例里写 `defineOptions({ name: \'X\' })` 的成对花括号' },\n\n  // ---- 后端菜单配置 ----"
+  )
+  write(root, 'studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts', registry)
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /组件选项字段 `mobileFooter`/)
 })
 
 test('页面锚点把字段值当键写：单独指路「是不是漏了引号」', () => {

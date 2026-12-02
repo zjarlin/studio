@@ -4,8 +4,9 @@
     「物联网」目录的 URL 写在别的页面（`parent: '/iot'`），本页只写 parentName + name。
     一个目录里只要有一个页面钉了 URL，整组页面都跟着走；目录的 URL 属于应用的路由命名空间，
     拆包 / 缺包都不会让它换 URL，system_menu 的旧目录行与目录上的角色授权因此不会失效。
-    本页自己的功能字段（path / hidden / permission / keepAlive 等）也写在下面这个 v-meta 里，
-    改本页不会动目录，也不会动别的页面。
+    本页在菜单树里的字段（path / hidden / permission 等）也写在下面这个 v-meta 里，
+    改本页不会动目录，也不会动别的页面；「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）
+    属于组件选项，写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
   -->
   <el-row
     v-meta="{ parentName: '物联网', name: '物联网概览' }"

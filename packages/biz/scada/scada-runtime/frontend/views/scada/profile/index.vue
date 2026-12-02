@@ -2,12 +2,12 @@
 import PublishedPage from '../../../published-pages/PublishedPage.vue'
 
 // 个人中心菜单由 v-meta 采集；页面内容来自全局多文件图元及其发布快照。
-defineOptions({ name: 'ApplicationProfile' })
+defineOptions({ name: 'ApplicationProfile', keepAlive: false })
 </script>
 
 <template>
   <PublishedPage
-    v-meta="{ name: '个人中心', path: '/profile', permission: 'scada:page:profile:view', keepAlive: false }"
+    v-meta="{ name: '个人中心', path: '/profile', permission: 'scada:page:profile:view' }"
     code="profile"
   />
 </template>

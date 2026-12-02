@@ -241,3 +241,66 @@ describe('layout：选壳声明 → 菜单声明', () => {
     ).toThrow(/只能写 'admin' \/ 'mobile' \/ 'fullscreen'/)
   })
 })
+
+describe('页面形状：正式位置是 defineOptions，v-meta 只是兼容别名', () => {
+  const pageOf = (catalog: { menus: readonly { name: string; type: number; layout?: string }[] }, name: string) =>
+    catalog.menus.find((menu) => menu.name === name)
+  /** 带 `<script setup>` 的页面：`defineOptions` 里放页面形状。 */
+  const pageWith = (options: string, metaText: string) =>
+    `<script setup lang="ts">\ndefineOptions({ ${options} })\n</script>\n${page(metaText)}`
+
+  it('defineOptions 提供 layout / mobileFooter / keepAlive，三个字段都落到声明上', () => {
+    const catalog = host({
+      'Mobile/home/index.vue': pageWith(
+        "name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false",
+        meta("parentName: '移动端', parent: '/m', name: '移动首页'"),
+      ),
+    })
+    expect(pageOf(catalog, '移动首页')).toMatchObject({
+      layout: 'mobile',
+      mobileScreen: true,
+      mobileFooter: true,
+      keepAlive: false,
+    })
+  })
+
+  it('只写 v-meta 仍被采集（存量不打断），但形状字段的值与 defineOptions 等价', () => {
+    const catalog = host({
+      'Mobile/legacy/index.vue': page(
+        meta("parentName: '移动端', parent: '/m', mobileScreen: true, mobileFooter: true, keepAlive: false", '旧页'),
+      ),
+    })
+    expect(pageOf(catalog, '旧页')).toMatchObject({
+      layout: 'mobile',
+      mobileScreen: true,
+      mobileFooter: true,
+      keepAlive: false,
+    })
+  })
+
+  it('两边都写且不一致时构建失败：运行期听谁的不能靠运气', () => {
+    expect(() =>
+      host({
+        'Mobile/x/index.vue': pageWith(
+          "name: 'X', layout: 'mobile'",
+          meta("parentName: '移动端', parent: '/m3', layout: 'admin'", 'X'),
+        ),
+      }),
+    ).toThrow(/defineOptions/)
+  })
+
+  it('defineOptions 里写错的字面量同样在构建期失败（枚举校验不放过组件选项）', () => {
+    expect(() =>
+      host({
+        'Mobile/y/index.vue': pageWith("name: 'Y', layout: 'fulscreen'", meta("parentName: '移动端', parent: '/m2'", 'Y')),
+      }),
+    ).toThrow(/只能写 'admin' \/ 'mobile' \/ 'fullscreen'/)
+  })
+
+  it('defineOptions 里写表达式（读不出字面量）按未声明处理，不猜值', () => {
+    const catalog = host({
+      'Mobile/z/index.vue': pageWith('name: "Z", layout: shellName', meta("parentName: '移动端', parent: '/m'", 'Z')),
+    })
+    expect(pageOf(catalog, 'Z')?.layout).toBe('admin')
+  })
+})
