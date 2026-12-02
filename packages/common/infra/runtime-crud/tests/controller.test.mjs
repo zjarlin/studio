@@ -167,3 +167,53 @@ test('没有声明任何操作符时，查询键与旧行为逐字一致', async
   await c.search({ name: 'pump' })
   assert.deepEqual(calls.at(-1).params, { name: 'pump', pageNo: 1, pageSize: 10 })
 })
+
+test('option.base 是页面事实：每次查询都带上，新建时并进提交体，更新时不带', async () => {
+  // 判据来自字典页：`deleted` 是逻辑删除位，页面永远只看 `deleted = 0`；
+  // 而新建时不带上它，库里的行建出来就是「已删」，列表里永远看不见。
+  const baseMetadata = {
+    code: 'records',
+    option: { rowKey: 'key', base: { deleted: 0 }, column: [{ prop: 'name' }] },
+    permissions: { read: true, create: true, update: true, delete: true }
+  }
+  const { controller: c, state, calls } = stubService({ metadata: async () => baseMetadata })
+  await c.select('records')
+  assert.deepEqual(state.base, { deleted: 0 })
+  assert.deepEqual(calls.at(-1).params, { deleted: 0, pageNo: 1, pageSize: 10 })
+
+  await c.save({ name: 'new' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { deleted: 0, name: 'new' })
+
+  await c.update({ key: 0, name: 'changed' }, 0)
+  // 更新不带过滤条件：它会把「当前页的范围」写进别的行，而过滤列本来也不可改。
+  assert.deepEqual(calls.find((call) => call.call === 'update').data, { key: 0, name: 'changed' })
+})
+
+test('setBase 切到左树选中的范围：过滤生效、回到第一页、取消选择回到整表', async () => {
+  const { controller: c, state, calls } = stubService()
+  await c.select('records')
+  await c.current(3)
+  await c.setBase({ dictType: 'common_status' })
+  assert.deepEqual(state.scope, { dictType: 'common_status' })
+  assert.equal(state.page.currentPage, 1)
+  assert.deepEqual(calls.at(-1).params, { dictType: 'common_status', pageNo: 1, pageSize: 10 })
+
+  // 左树范围内新增：过滤值必须落库，否则新行不属于任何类型。
+  await c.save({ name: 'enabled' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { dictType: 'common_status', name: 'enabled' })
+
+  await c.setBase({})
+  assert.deepEqual(state.scope, {})
+  assert.deepEqual(calls.at(-1).params, { pageNo: 1, pageSize: 10 })
+})
+
+test('过滤条件保留 0 与 false，只有空串/null 不成条件', async () => {
+  const baseMetadata = {
+    code: 'records',
+    option: { rowKey: 'key', base: { deleted: 0, enabled: false, empty: '', missing: null }, column: [{ prop: 'name' }] },
+    permissions: { read: true, create: true, update: true, delete: true }
+  }
+  const { controller: c, calls } = stubService({ metadata: async () => baseMetadata })
+  await c.select('records')
+  assert.deepEqual(calls.at(-1).params, { deleted: 0, enabled: false, pageNo: 1, pageSize: 10 })
+})

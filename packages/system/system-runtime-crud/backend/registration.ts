@@ -66,6 +66,7 @@
  */
 import { storageTypeOf as storageTypeOfColumn, type TableColumn, type TableSchema } from '@zjarlin/grm-db/backend'
 import { avueTypeOf, type DbFieldType } from '@zjarlin/grm-db/shared'
+import { normalizeMenuParentPath } from './menu-path.ts'
 
 /**
  * 一份登记的**问题**（不是异常）。
@@ -98,6 +99,8 @@ export interface RegistrationProblem {
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
    * | `tenant-column-is-key` | 表的主键**就是**租户列（`iot_scada_state`） | **不是登记人的问题**：这张表表达不了运行期资源 |
    * | `key-absent-from-draft` | 草案里没有主键字段（复合主键 / 无主键 / 租户列是主键） | 说明用，与上面那条同时出现 |
+   * | `menu-parent-path-invalid` | `menu.parentPath` 不是绝对路径（`/infra` 那种形状） | 登记人（写进去会落到顶层） |
+   * | `menu-parent-name-retired` | 仍写 `menu.parent`（目录中文名） | 登记人（改写成 `menu.parentPath`） |
    */
   readonly code: string
   /** 严重度：`error` 会坏，`warning` 只是不合口味，`info` 是提示。 */
@@ -481,6 +484,42 @@ export function registrationProblemsOf(
   context: { readonly excluded?: number } = {},
 ): readonly RegistrationProblem[] {
   const problems: RegistrationProblem[] = []
+  /**
+   * 菜单上级：`parentPath` 只认绝对路径；旧键 `parent`（目录中文名）必须改写。
+   *
+   * 为什么两条都是 `error` 而不是 warning：`parentPath` 写错时页面会**静默**跑到顶层
+   * （读侧按 `undefined` 处理，见 `menuParentPathOf()` 的说明），而管理员以为自己归好组了；
+   * 旧键 `parent` 则已经在前后端两侧停止匹配 —— 留着它等于留一个「看起来配了、其实不生效」的字段。
+   * 读侧宽松是为了让旧登记在一段时间里仍能被列出，写侧必须拦住新的坏数据。
+   *
+   * 为什么放在**最前面**、早于下面 `table-missing` 的 early return：上级路径是否合法
+   * 与表结构无关，而「先登记、后建表」是真实次序（见 `validateResourceRegistration()`
+   * 的函数头）。放到 return 之后的话，一条表还不存在的登记会带着拼错的 `parentPath`
+   * 存进去，之后它静默落到顶层，而没人知道为什么。
+   */
+  const menu = definition.menu
+  if (typeof menu === 'object' && menu !== null) {
+    const menuValue = menu as Record<string, unknown>
+    const parentPath = menuValue.parentPath
+    if (parentPath !== undefined && parentPath !== null) {
+      if (typeof parentPath !== 'string' || normalizeMenuParentPath(parentPath) === null) {
+        problems.push({
+          code: 'menu-parent-path-invalid',
+          severity: 'error',
+          message: `菜单上级 menu.parentPath=${JSON.stringify(parentPath)} 非法：必须是绝对路径，形如 /infra 或 /ops/monitor`
+            + '（只允许字母、数字、- 和 _，不能有空格、? # \\ 或 //）',
+        })
+      }
+    }
+    if (parentPath === undefined && typeof menuValue.parent === 'string' && menuValue.parent.trim() !== '') {
+      problems.push({
+        code: 'menu-parent-name-retired',
+        severity: 'error',
+        message: `菜单上级已改为绝对路径：把 menu.parent=${JSON.stringify(menuValue.parent)} 改写成 menu.parentPath`
+          + '（目录的绝对路径，形如 /infra）。按目录中文名匹配已退役 —— 改名会让所有资源掉到顶层',
+      })
+    }
+  }
   if (schema.columns.length === 0) {
     problems.push({
       code: 'table-missing',

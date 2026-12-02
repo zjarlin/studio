@@ -15,5 +15,6 @@ export type {
   RegistrationDraftOptions,
   RegistrationProblem,
 } from './registration.ts'
+export { normalizeMenuParentPath } from './menu-path.ts'
 export { canonicalDecimal } from './decimal.ts'
 export { canonicalLong } from './long.ts'

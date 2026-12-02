@@ -1,4 +1,4 @@
-import { defaultTreeProps, listToTree, withoutSubtree } from '@zjarlin/tree-kit/shared'
+import { defaultTreeProps, withoutSubtree } from '@zjarlin/tree-kit/shared'
 import { checkPermi, message } from '@ui-kit/host'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -8,8 +8,10 @@ import { ref } from 'vue'
 import {
     ROOT_GROUP_ID,
     applyGroupToDefinition,
+    directoryTreeOf,
     groupPathError,
-    toRootPath
+    toRootPath,
+    type MenuGroupNode
 } from './menu-group.mjs'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarMenuTarget } from './types'
@@ -19,15 +21,12 @@ export interface SidebarMenuGroupOptions {
     onSaved?: () => void | Promise<void>
 }
 
-interface MenuGroupNode {
+/** `GET /system/menu/list` 的一行（只用分组需要的几位）。 */
+interface MenuRow {
     id: number | string
-    name: string
-    children?: MenuGroupNode[]
-}
-
-interface SimpleMenu {
-    id: number | string
-    name: string
+    name?: string
+    type?: number
+    path?: string
     parentId?: number | string | null
 }
 
@@ -41,11 +40,18 @@ interface SimpleMenu {
  * | 节点 | 上级在哪 | 改它的端点 |
  * | --- | --- | --- |
  * | 系统菜单（`system_menu` 的行） | `system_menu.parent_id` | `PUT /system/menu/change-parent` |
- * | 运行期资源（`runtime-resource:<code>`） | `runtime_resource.definition` 里的 `menu.parent`（**名字**，不是 id） | `runtime_resource` 自己的 update |
+ * | 运行期资源（`runtime-resource:<code>`） | `runtime_resource.definition` 里的 `menu.parentPath`（**目录绝对路径**，不是 id） | `runtime_resource` 自己的 update |
  *
  * 只做前者的话，「基础设施」下那一串（工单、保养计划、巡检…）永远分不了组 ——
  * 而它们恰好是最需要分组的一批。后者不能走 `change-parent`：那些节点在
  * `system_menu` 里没有行，`change-parent` 会回 400「树节点不存在」。
+ *
+ * ## 为什么对话框里认「路径」而不是「名字」
+ *
+ * 运行期资源的上级存的是目录**绝对路径**（`/infra`），而候选树里每一行也都能算出
+ * 自己的绝对路径（`absoluteMenuPath()`）。于是「当前挂在哪」与「要挂到哪」是同一个
+ * 坐标系，不需要靠中文名反查 —— 名字一改、或者库里存在同名目录，名字匹配就会
+ * 静默指错（旧的 `findParent()` 取数组第一个）。
  *
  * ## 为什么「新建分组」也在这里
  *
@@ -109,7 +115,14 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
         visible.value = false
     }
 
-    /** 运行期资源此刻挂在哪个目录下：定义里存的是名字，这里换回目录 id。 */
+    /**
+     * 运行期资源此刻挂在哪个目录下。
+     *
+     * 定义里存的是目录**绝对路径**（`/infra`），候选树里每行也带自己的绝对路径，
+     * 所以这里是同坐标系比对。路径存在但目录行不在候选里（例如目录被删了、
+     * 或只是一个占位目录）时返回 `ROOT_GROUP_ID`：对话框里显示「不分组」，
+     * 比显示一个点不动的 id 诚实。
+     */
     const currentParentIdOf = async (node: SidebarMenuTarget, tree: MenuGroupNode[]) => {
         // `0` / `null` / 缺省都是「主类目」：主键里没有 0 这一行，所以必须换成 sentinel。
         if (!node.runtimeResource) {
@@ -122,11 +135,10 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
             const runtime = runtimeAdapter()
             const row = await runtime.definition(node.runtimeResource)
             const document: unknown = JSON.parse(String(row.definition ?? '{}'))
-            const parent = (document as { menu?: { parent?: unknown } })?.menu?.parent
-            const name = typeof parent === 'string' ? parent.trim() : ''
-            if (name === '') return ROOT_GROUP_ID
-            const flat = flatten(tree)
-            return flat.find((entry) => entry.name === name)?.id ?? ROOT_GROUP_ID
+            const menu = (document as { menu?: { parentPath?: unknown } })?.menu
+            const path = typeof menu?.parentPath === 'string' ? menu.parentPath.trim() : ''
+            if (path === '') return ROOT_GROUP_ID
+            return flatten(tree).find((entry) => entry.path === path)?.id ?? ROOT_GROUP_ID
         } catch {
             // 取不到定义不该挡住对话框：默认落在「不分组」，用户自己再挑一个。
             return ROOT_GROUP_ID
@@ -143,27 +155,19 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
         visible.value = true
         loading.value = true
         try {
-            // `simple-list` 只有 id/name/parentId，判不出「这条是不是目录」；
-            // `GET /system/menu/list` 是纯标量的全量行（含 `type` / `visible`），
-            // 用它一次拿到树形所需的三个字段 + 类型位。两次请求都只在打开对话框时发。
+            // `GET /system/menu/list` 一份就够：它给的是纯标量全量行（含 `type` /
+            // `path` / `parentId`），既有「这条是不是目录」，也能算出每行的**绝对路径**
+            // —— 运行期资源的 `menu.parentPath` 要与后者比对。以前的 `simple-list`
+            // 只有 id/name/parentId，为了判定目录还得再拉一次，两份形状还得对齐。
             //
             // 候选**不按 `visible` 过滤**：详情页目录（`visible = false`）照样可以当分组容器
             // ——「移入分组」改的是 `parent_id`，与侧栏显隐无关；在这里按 `visible` 剪枝
             // 会让人没法把页面挂到详情页目录下，而那种目录点不开却是合法的父级。
-            const [simple, rows] = await Promise.all([
-                menu.getSimpleMenusList() as Promise<SimpleMenu[]>,
-                menu.getMenuList({}) as Promise<Array<{ id: number | string; type?: number }>>
-            ])
-            const typed = Array.isArray(rows) ? rows : []
-            const groupIds = new Set(
-                typed.filter((row) => Number(row.type) === 1).map((row) => String(row.id))
-            )
-            const candidates = (Array.isArray(simple) ? simple : []).filter((row) =>
-                groupIds.has(String(row.id))
-            )
-            // 正在分组的目录不能在候选里出现：挂到自己或自己子树下后端会 400，
-            // 但那时用户已经填完整个对话框了 —— 提前摘掉更省事。
-            const tree = withoutSubtree(listToTree(candidates), node.menuId) as MenuGroupNode[]
+            const rows = await (menu.getMenuList({}) as Promise<MenuRow[]>)
+            const typed: MenuRow[] = Array.isArray(rows) ? rows : []
+            // 类型不靠断言：`MenuGroupNode` 声明在 `menu-group.d.mts`，`withoutSubtree`
+            // 只要求 `{ id, children }`，多带的一位 `path` 原样透传。
+            const tree = withoutSubtree(directoryTreeOf(typed), node.menuId)
             groups.value = [{ id: ROOT_GROUP_ID, name: tr('sidebarMenuAdmin.groupRoot'), children: tree }]
             selected.value = await currentParentIdOf(node, tree)
         } catch (failure) {
@@ -179,12 +183,17 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
         if (name === '') throw new Error(tr('sidebarMenuAdmin.groupNameRequired'))
         const pathError = groupPathError(groupPath.value)
         if (pathError !== null) throw new Error(pathError)
-        const existing = flatten(groups.value).find((entry) => entry.name === name)
+        const rootPath = toRootPath(groupPath.value)
+        // 同名或同路径的目录已经存在就直接用它：`createMenu` 允许同名重复行，
+        // 静默建第二份会让「移入分组」之后的侧栏出现两个一样的入口。
+        const existing = flatten(groups.value).find(
+            (entry) => entry.name === name || entry.path === rootPath
+        )
         if (existing) return existing
         const siblings = flatten(groups.value).filter((entry) => entry.id !== ROOT_GROUP_ID)
         const created = (await menu.createMenu({
             name,
-            path: toRootPath(groupPath.value),
+            path: rootPath,
             type: 1,
             parentId: 0,
             sort: (siblings.length + 1) * 10,
@@ -194,7 +203,8 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
         })) as { id?: number | string } | boolean
         const id = typeof created === 'object' && created !== null ? created.id : undefined
         if (id === undefined || id === null) throw new Error(tr('sidebarMenuAdmin.groupFailed'))
-        const node: MenuGroupNode = { id: Number(id), name }
+        // 新目录是根节点，它的绝对路径就是刚提交的那一段。
+        const node: MenuGroupNode = { id: Number(id), name, path: rootPath }
         // 立刻并入候选树：紧接着的「取分组名」与「移到这笔新目录下」都要读它。
         const root = groups.value.find((entry) => String(entry.id) === ROOT_GROUP_ID)
         if (root) root.children = [...(root.children ?? []), node]
@@ -202,11 +212,21 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
         return node
     }
 
-    const groupNameOf = (id: number | string) => {
+    /**
+     * 目标目录的**绝对路径**（运行期资源写的就是这个值）。
+     *
+     * 空串 = 顶层：`applyGroupToDefinition()` 收到空串会摘掉 `menu.parentPath`。
+     */
+    const groupPathOf = (id: number | string) => {
         if (String(id) === ROOT_GROUP_ID) return ''
         const found = flatten(groups.value).find((entry) => String(entry.id) === String(id))
         if (!found) throw new Error(tr('sidebarMenuAdmin.groupMissing'))
-        return found.name
+        if (typeof found.path !== 'string' || found.path === '') {
+            // 目录行没有可拼的路径（`path` 为空）时不能猜一个：猜出来的值写进
+            // `menu.parentPath` 之后，装配侧会按它建一个空占位目录 —— 比报错更难查。
+            throw new Error(tr('sidebarMenuAdmin.groupMissing'))
+        }
+        return found.path
     }
 
     const submit = async () => {
@@ -220,7 +240,7 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
             if (node.runtimeResource) {
                 const runtime = runtimeAdapter()
                 const row = await runtime.definition(node.runtimeResource)
-                const next = applyGroupToDefinition(String(row.definition ?? ''), groupNameOf(parentId))
+                const next = applyGroupToDefinition(String(row.definition ?? ''), groupPathOf(parentId))
                 await runtime.saveDefinition(
                     node.runtimeResource,
                     JSON.parse(next) as Record<string, unknown>

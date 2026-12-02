@@ -46,6 +46,26 @@ export interface MetadataDocument {
   code?: unknown
   option?: {
     column?: MetadataField[]
+    /**
+     * 静态过滤：这一页永远只看这些行（例如 `{ "deleted": 0 }`）。
+     *
+     * 与查询栏的 `search` 是两件事：`search` 是用户临时输入的，`base` 是页面事实。
+     * 它由控制器并入每一次 `page`，并在**新建**时并进提交体 —— 否则新建出来的行
+     * 不满足这份过滤条件，建完就从列表里消失（`deleted: 1` 那类静默故障的形状）。
+     */
+    base?: Record<string, unknown>
+    /**
+     * 左树右表：给「父表 + 子表」形状的页面用的布局声明。
+     *
+     * ```json
+     * { "resource": "dict_type", "labelProp": "name", "valueProp": "type",
+     *   "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 } }
+     * ```
+     *
+     * 左树取 `resource` 的一页（按 `labelProp` 升序），选中节点后用 `filterProp` +
+     * `valueProp` 作为右表的动态过滤。没有这个键就是普通的单表 CRUD。
+     */
+    split?: Record<string, unknown>
     [key: string]: unknown
   }
   [key: string]: unknown
@@ -68,7 +88,12 @@ export interface RuntimeResourceMetadata {
   permissions: RuntimeResourcePermissions
 }
 
-/** 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一复用 RuntimeData。 */
+/**
+ * 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一复用 RuntimeData。
+ *
+ * 上级只有 `parentPath`（绝对路径，形如 `/infra`）。旧的 `parent`（目录中文名）已退役：
+ * 按名字匹配意味着改一次目录名就让所有资源掉到顶层，且自建目录的 URL 取决于遍历顺序。
+ */
 export interface RuntimeResourceEntry {
   code: string
   label: string
@@ -76,7 +101,8 @@ export interface RuntimeResourceEntry {
   menu?: {
     name?: string
     path?: string
-    parent?: string
+    /** 上级目录的**绝对路径**；缺省 = 顶层。 */
+    parentPath?: string
     icon?: string
     sort?: number
     visible?: boolean

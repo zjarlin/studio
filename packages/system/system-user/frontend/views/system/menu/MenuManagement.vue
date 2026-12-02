@@ -103,14 +103,14 @@ const columns = [
         width: 200
     },
     {
-        // 视图 ⊃ 侧栏菜单：详情页等 hidden 视图也要授权，必须能在这里直接看见。
+        // 视图 ⊃ 导航入口：详情页等 hidden 视图也要授权，必须能在这里直接看见。
         key: 'visible',
-        title: '侧栏显示',
+        title: '导航栏显示',
         dataKey: 'visible',
         width: 90,
         align: 'center',
         cellRenderer: ({ rowData }) => {
-            // 按钮没有自己的侧栏位置，显示在父视图下面，这里不重复表态。
+            // 按钮没有自己的导航位置，显示在父视图下面，这里不重复表态。
             if (rowData.type === 3) {
                 return <span class="text-[var(--el-text-color-placeholder)]">—</span>
             }
@@ -127,7 +127,7 @@ const columns = [
                     </ElTag>
                 )
             }
-            // 有权限的人直接在这里切 —— 这条写的是 `visible`，与侧栏读的是同一列。
+            // 有权限的人直接在这里切 —— 这条写的是 `visible`，与导航读的是同一列。
             // 旧界面把开关挂在 `status` 上，于是「打开了却不出现」（2083 地区管理的原症状）。
             return (
                 <ElSwitch
@@ -268,11 +268,14 @@ const handleDelete = async (id: number) => {
 }
 
 /**
- * 切换「侧栏显示」（`visible`）。
+ * 切换「导航栏显示」（`visible`）。
  *
- * 这是**唯一**的显隐写入口：`visible = true` 是侧栏菜单，`false` 是详情页
- * （路由与授权都还在，只是不进侧栏）。旧界面写的是 `status`，而侧栏只读 `visible`
+ * 这是**唯一**的显隐写入口：`visible = true` 进导航，`false` 是详情页
+ * （路由与授权都还在，只是不进导航）。旧界面写的是 `status`，而导航只读 `visible`
  * —— 两列各写各的，于是「管理员打开了、侧栏还是不出现」。
+ *
+ * 后台侧栏与移动导航条读的是同一份菜单项（`useAppShell` 算一次的 `MENU_ITEMS`），
+ * 所以这里改一次两端同时生效，不存在「PC 显示、手机隐藏」的第二套开关。
  */
 const menuVisibleUpdating = ref({}) // 显隐更新中的 menu 映射。key：视图编号，value：是否更新中
 const handleVisibleChanged = async (row: MenuVO, val: boolean) => {

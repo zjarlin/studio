@@ -991,7 +991,6 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
       expect.objectContaining({ code: 'not-null-without-default', severity: 'error', column: 'required_note' }),
     )
     // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
-    // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
     // 按 code 过滤而不是按列过滤 —— `id` 在这份夹具上确实有另一件事要说（见下一条），
     // 那是**另一个**判据（`column-without-value-source`），不该把这条断言的意图搅浑。
     expect(problems.filter((problem) => problem.code === 'not-null-without-default' && problem.column === 'id'))
@@ -1020,7 +1019,6 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(message).toContain('storage.default')
     expect(message).toContain('storage.create 收成 false')
   })
-
 
   test('同一条检查，**只读**登记里降成 warning（那次新建走不到）', () => {
     const problems = registrationProblemsOf(
@@ -1135,6 +1133,133 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(errors.map((problem) => problem.code).sort()).toEqual(
       ['column-missing', 'create-on-generated', 'generate-on-identity'].sort(),
     )
+  })
+})
+
+/**
+ * 菜单位：上级只认**绝对路径**（`menu.parentPath`）。
+ *
+ * 这三条守的是同一条判据的两侧用法：写侧响亮失败、读侧宽松降级。最坏的形状是
+ * 「写侧存进去了、读侧按顶层渲染」—— 页面上看不出错，只是位置不对。
+ */
+describe('菜单上级：绝对路径', () => {
+  const menuDefinitionOf = (menu: Record<string, unknown>): Record<string, unknown> => ({
+    code: 'MenuProbe',
+    table: 'example_record',
+    id: 'id',
+    permissions: { read: 'menu-probe:read' },
+    menu,
+    option: {
+      title: '菜单探针',
+      column: [
+        { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+      ],
+    },
+  })
+
+  test('合法绝对路径不报菜单问题（含多段）', async () => {
+    const schema = await schemaOf('example_record')
+    for (const parentPath of ['/infra', '/ops/monitor', '  /infra/  ']) {
+      const problems = registrationProblemsOf(menuDefinitionOf({ parentPath }), schema)
+      expect({ parentPath, menu: problems.filter((problem) => problem.code.startsWith('menu-parent')) })
+        .toEqual({ parentPath, menu: [] })
+    }
+  })
+
+  test('非法路径 ⇒ `menu-parent-path-invalid`，真写登记表 400 并点名', async () => {
+    for (const parentPath of ['infra', '/infra//ops', '/运维', '/a?b=1', '/ops/../x']) {
+      const problems = registrationProblemsOf(menuDefinitionOf({ parentPath }), await schemaOf('example_record'))
+      expect({ parentPath, codes: problems.filter((problem) => problem.code.startsWith('menu-parent')).map((problem) => problem.code) })
+        .toEqual({ parentPath, codes: ['menu-parent-path-invalid'] })
+    }
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(menuDefinitionOf({ parentPath: 'infra' })),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('menu.parentPath')
+  })
+
+  /**
+   * 退役的旧键必须 400，而不是「存进去再说」。
+   *
+   * 读侧对旧键的处理是「按顶层」（见 `menuProblemsOf()` 的那张表）：它的理由是
+   * `resourceDefinitions()` 是 try/catch 跳过坏登记，读侧抛错会让这条资源**整行消失**。
+   * 于是写侧如果也放过，管理员看到的是「保存成功、页面跑到顶层」—— 一个没有错误的错误。
+   */
+  test('旧键 `menu.parent`（目录中文名）⇒ `menu-parent-name-retired`，真写 400', async () => {
+    const problems = registrationProblemsOf(menuDefinitionOf({ parent: '基础设施' }), await schemaOf('example_record'))
+    expect(problems).toContainEqual(expect.objectContaining({
+      code: 'menu-parent-name-retired',
+      severity: 'error',
+    }))
+    expect(problems.find((problem) => problem.code === 'menu-parent-name-retired')?.message)
+      .toContain('menu.parentPath')
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(menuDefinitionOf({ parent: '基础设施' })),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('目录中文名')
+  })
+
+  /**
+   * 表还不存在时，「菜单判据」不能被 `table-missing` 一起放过。
+   *
+   * 「先登记、后建表」是真实次序（见 `validateResourceRegistration()` 的函数头），
+   * 但那条豁免的理由只是「表不存在没有数据风险」。而一份拼错的 `parentPath`
+   * 有风险：它会让页面**静默落到顶层**，而管理员以为它归好了组。
+   * 所以写入口只放过 `table-missing` 这一条，不整段 return。
+   */
+  test('表不存在时仍拦下非法 parentPath（`table-missing` 的豁免不外溢）', async () => {
+    const definition = { ...menuDefinitionOf({ parentPath: 'infra' }), table: 'no_such_table' }
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(definition),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('menu.parentPath')
+
+    // 反过来：表不存在 + 合法路径 ⇒ 仍然放过（那条豁免本身没被削弱）。
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuLater',
+      definition: JSON.stringify({ ...menuDefinitionOf({ parentPath: '/infra' }), code: 'MenuLater', table: 'no_such_table' }),
+    })
+    expect(created).toMatchObject({ code: 'MenuLater' })
+  })
+
+  /**
+   * 读侧：合法路径原样读出；非法 / 旧键都按「顶层」，而且**不抛错**。
+   *
+   * 这条与上面几条是一对反向证据：写侧那道 error 的正当性取决于读侧真的会降级 ——
+   * 如果读侧也抛错，`resourceDefinitions()` 的 try/catch 会把整行跳过，症状就从
+   * 「位置不对」变成「这条资源从侧栏彻底消失」，那是更坏的失败。
+   *
+   * 直接 `INSERT` 是刻意的：写侧已经挡住这些形状，而库里可能还留着迁移前的旧行
+   * （迁移没跑完、或有人绕过接口改表）。读侧必须把它们读出来。
+   */
+  test('读侧宽松：非法 parentPath 与旧键都归顶层，资源仍可读', async () => {
+    for (const [code, menu] of [
+      ['MenuLegacy', { parent: '基础设施' }],
+      ['MenuBroken', { parentPath: 'infra' }],
+      ['MenuFine', { parentPath: '/infra' }],
+    ] as const) {
+      await db.query(
+        'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+        [code, JSON.stringify({ ...menuDefinitionOf(menu), code })],
+      )
+    }
+    // 缓存按 `code` 记，直接改表后必须显式清（与线上「绕过运行期 CRUD 改表」同一条约定）。
+    runtime.clearCache()
+    const resources = await runtime.resources(REGISTRY_UPDATE) as { code: string; menu?: { parentPath?: string } }[]
+    const byCode = new Map(resources.map((resource) => [resource.code, resource]))
+    // 三条都在（没有一条因为「读不懂」而被整行跳过）。
+    expect([...byCode.keys()].sort()).toEqual([
+      'ExampleRecord', 'MenuBroken', 'MenuFine', 'MenuLegacy', 'UnboundRecord', 'runtime_resource',
+    ].sort())
+    expect(byCode.get('MenuLegacy')?.menu?.parentPath).toBeUndefined()
+    expect(byCode.get('MenuBroken')?.menu?.parentPath).toBeUndefined()
+    expect(byCode.get('MenuFine')?.menu?.parentPath).toBe('/infra')
   })
 })
 

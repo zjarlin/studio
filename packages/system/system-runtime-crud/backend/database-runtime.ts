@@ -100,6 +100,7 @@ import {
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
 import { registrationDraftOf, registrationProblemsOf } from './registration.ts'
+import { normalizeMenuParentPath } from './menu-path.ts'
 import type { RegistrationDraft } from './registration.ts'
 import { canonicalDecimal } from './decimal.ts'
 import { canonicalLong } from './long.ts'
@@ -1278,6 +1279,29 @@ function criteriaOf(
     : { [resource.id]: key, [TENANT_PROP]: visitTenantOf(context) }
 }
 
+/**
+ * `menu.parentPath` 的读取与校验。
+ *
+ * 只认绝对路径（`/infra`、`/ops/monitor`），与前端 `resource-menus.mjs` 的
+ * `normalizeParentPath()` 是同一判据。分两档：
+ *
+ * | 情形 | 读侧（`parseResource`） | 写侧（`validateResourceRegistration`） |
+ * | --- | --- | --- |
+ * | 合法 `parentPath` | 归一后返回 | 通过 |
+ * | 非法 `parentPath` | 返回 `undefined`（按顶层）并继续解析 | **400** |
+ * | 只有旧键 `parent`（中文名） | 返回 `undefined`（按顶层） | **400**，提示改写成 `parentPath` |
+ *
+ * 为什么读侧要宽松：`resourceDefinitions()` 是 `try/catch` 跳过坏登记的 ——
+ * 读侧抛错会让一条旧登记**整行消失**（不是掉到顶层，是侧栏里彻底没有），
+ * 而迁移还没跑完的那个窗口正是最容易出事的时刻。写侧则必须响亮失败：
+ * 一份拼错路径的登记会让页面静默跑到顶层，而管理员以为它归好了组。
+ */
+function menuParentPathOf(menuValue: Record<string, unknown>): string | undefined {
+  const raw = optionalText(menuValue.parentPath)
+  if (raw === undefined) return undefined
+  return normalizeMenuParentPath(raw) ?? undefined
+}
+
 function parseResource(value: unknown): RuntimeResourceDefinition {
   if (!isJsonObject(value)) {
     throw platformError('validation', '资源定义必须是对象')
@@ -1299,6 +1323,7 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
   if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(menuPath)) {
     throw platformError('validation', '资源菜单路径非法')
   }
+  const parentPath = menuParentPathOf(menuValue)
   const parent = optionalText(menuValue.parent)?.trim()
   const icon = optionalText(menuValue.icon)?.trim()
   const sortValue = menuValue.sort
@@ -1337,7 +1362,7 @@ function parseResource(value: unknown): RuntimeResourceDefinition {
     menu: {
       name: menuName,
       path: menuPath,
-      ...(parent ? { parent } : {}),
+      ...(parentPath === undefined ? {} : { parentPath }),
       ...(icon ? { icon } : {}),
       sort,
       visible,
@@ -1401,10 +1426,14 @@ async function validateResourceRegistration(
     throw platformError('validation', '资源定义无效')
   }
   const schema = await tableSchemaOf(connection, parsed.table)
-  // 表不存在 ⇒ 放过（理由见函数头）。此时 `registrationProblemsOf()` 只回一条
-  // `table-missing`，正是要放行的那条。
-  if (schema.columns.length === 0) return
-  const errors = registrationProblemsOf(raw, schema).filter((problem) => problem.severity === 'error')
+  // 表不存在 ⇒ **只**放过 `table-missing` 那一条（理由见函数头：「先登记、后建表」）。
+  // 不能整段 `return`：`registrationProblemsOf()` 里还有一批与表结构无关的判据
+  // （`menu.parentPath` 的合法性就是其中之一），整段 return 会让那份拼错的登记
+  // 安静地存进去 —— 之后它落到顶层，而没人知道为什么。
+  const errors = registrationProblemsOf(raw, schema).filter((problem) =>
+    problem.severity === 'error'
+    && !(schema.columns.length === 0 && problem.code === 'table-missing'),
+  )
   if (errors.length > 0) {
     // 一次报全部：登记表单要能同时高亮所有错处，而不是修一个再提交一次。
     throw platformError('validation', errors.map((problem) => problem.message).join('；'))

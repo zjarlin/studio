@@ -43,10 +43,11 @@
             <el-form-item label="显示排序" prop="sort">
                 <el-input-number v-model="formData.sort" :min="0" clearable controls-position="right" />
             </el-form-item>
-            <el-form-item v-if="formData.type !== 3" label="侧栏显示">
+            <el-form-item v-if="formData.type !== 3" label="导航栏显示">
                 <span class="text-[var(--el-text-color-secondary)]">
-                    由页面源码里的 v-meta（hidden）决定，它就是「是不是菜单」的唯一开关；
-                    隐藏的详情页照样出现在角色授权树里。
+                    由页面源码里的 v-meta（hidden）决定，它是「进不进导航」的唯一开关；
+                    隐藏的详情页照样出现在角色授权树里。后台侧栏与移动导航条读的是同一份菜单，
+                    这里没有「只在手机显示」的第二套开关（要在列表里临时改，用左侧那一列的开关）。
                 </span>
             </el-form-item>
             <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">

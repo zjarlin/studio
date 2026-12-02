@@ -71,7 +71,7 @@ installRuntimeCrud(app)
 
 | 方法 + 路径 | 用途 |
 | --- | --- |
-| `GET /runtime-crud/resources` | 资源菜单与选择页取 `{ code, label, menu, metadataEditable }[]`；宿主会把 `menu` 遍历成侧边菜单。 |
+| `GET /runtime-crud/resources` | 资源菜单与选择页取 `{ code, label, menu, metadataEditable }[]`；宿主会把 `menu` 遍历成侧边菜单。**上级是 `menu.parentPath`**（目录的绝对路径，如 `/infra`）—— 不是目录中文名：按名字匹配会让「改一次目录名」把所有资源甩回顶层。 |
 | `GET /runtime-crud/{code}/metadata` | 取 `{ code, menu, option, metadataEditable, permissions }`；`code` 必须回显同一值，缺 `option`/`permissions` 视为无效元数据。 |
 | `GET /runtime-crud/{code}/page` | 列表：`params = { ...search, orderBy, orderDirection, pageNo, pageSize }`，返回 `{ list, total }`。排序字段是 `orderBy` + `orderDirection`（`asc`/`desc`）。 |
 | `POST /runtime-crud/{code}/create` | 新增，body 为整行（`cleanRow` 后）。 |
@@ -89,6 +89,8 @@ installRuntimeCrud(app)
   `search`、`sort`。
 
 资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页仍复用本包的 `RuntimeData`。
+`menu.parentPath` 缺省（或空串）= 侧栏顶层；路径上没有对应目录时宿主会按路径**逐段**补占位目录并在控制台
+告警，所以「挂到 `/ops/monitor`」不会因为 `/ops` 还没建就整支消失。
 其中 `runtime_resource` 是内置的“元数据管理”资源，编辑它的 `definition` 就能注册新资源；保存时
 后端会先校验 JSON、资源编码、表名、字段和权限，避免写入无法被运行时解释的登记。
 

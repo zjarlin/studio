@@ -151,7 +151,10 @@ const resources = await runtime.resources(context)
 
 资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions`、`menu` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`、`read`、`generate`；它不会出现在 metadata 响应里。资源列表和 metadata 会返回 `metadataEditable`，表示当前调用方是否能修改 `runtime_resource.definition`。
 
-`menu` 用于运行期菜单遍历：`name`、`path`、`parent`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
+`menu` 用于运行期菜单遍历：`name`、`path`、`parentPath`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。
+`parentPath` 是**目录的绝对路径**（`/infra`、`/ops/monitor`），不是目录中文名 —— 旧的 `menu.parent` 已退役，
+写侧 400、读侧按顶层（`registration.ts` 的 `menu-parent-name-retired` / `menu-parent-path-invalid`）。
+运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
 
 `storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。
 `storage.read` 是**另一条轴**（缺省 `true`）：`false` 表示这一列能写不能读 —— 口令、密钥这类列必须能提交，
