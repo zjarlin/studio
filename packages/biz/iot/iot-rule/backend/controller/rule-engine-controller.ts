@@ -22,22 +22,49 @@ import {
   legacySingleParameter,
   requireLegacyPrincipal,
 } from '@zjarlin/system-api/backend'
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl, RuleLifecycleState } from '../../shared/index.ts'
 import { RuleEngineService } from '../service/rule-engine-service.ts'
 
 const RULE_ROUTE_KEY = '/iot/general-rule-engine'
 const BRIDGE_ROUTE_KEY = '/iot/data-bridge'
+const RULE_TAG = '规则引擎'
+/** 数据桥接的菜单已停用，但端点仍在路由表里（reserved），文档必须能分栏。 */
+const BRIDGE_TAG = '数据桥接'
+
+const DOCS = {
+  catalog: { summary: '查询规则支持的算子与常量目录', tags: [RULE_TAG] },
+  page: { summary: '分页查询规则', tags: [RULE_TAG] },
+  get: { summary: '查询规则详情', tags: [RULE_TAG] },
+  create: { summary: '新建规则', tags: [RULE_TAG] },
+  update: { summary: '修改规则', tags: [RULE_TAG] },
+  remove: { summary: '删除规则', tags: [RULE_TAG] },
+  validate: { summary: '校验规则 DSL', tags: [RULE_TAG] },
+  simulate: { summary: '按时间窗回放模拟规则', tags: [RULE_TAG] },
+  publish: { summary: '发布规则新版本', tags: [RULE_TAG] },
+  enable: { summary: '启用规则', tags: [RULE_TAG] },
+  disable: { summary: '停用规则', tags: [RULE_TAG] },
+  versions: { summary: '查询规则版本历史', tags: [RULE_TAG] },
+  executions: { summary: '查询规则执行记录', tags: [RULE_TAG] },
+  run: { summary: '立即求值并写告警', tags: [RULE_TAG] },
+  bridgePage: { summary: '分页查询数据桥接（预留）', tags: [BRIDGE_TAG] },
+  bridgeGet: { summary: '查询数据桥接详情（预留）', tags: [BRIDGE_TAG] },
+  bridgeCreate: { summary: '新建数据桥接（预留）', tags: [BRIDGE_TAG] },
+  bridgeUpdate: { summary: '修改数据桥接（预留）', tags: [BRIDGE_TAG] },
+  bridgeRemove: { summary: '删除数据桥接（预留）', tags: [BRIDGE_TAG] },
+  bridgeExport: { summary: '导出数据桥接（预留）', tags: [BRIDGE_TAG] },
+} as const satisfies Record<string, LegacyRouteDetail>
 
 function bridgeReserved(): readonly RouteSpec[] {
   const key = BRIDGE_ROUTE_KEY
   return [
-    { method: 'GET', path: `${key}/page` },
-    { method: 'GET', path: `${key}/get` },
-    { method: 'POST', path: `${key}/create` },
-    { method: 'PUT', path: `${key}/update` },
-    { method: 'DELETE', path: `${key}/delete` },
-    { method: 'GET', path: `${key}/export-excel` },
+    { method: 'GET', path: `${key}/page`, ...DOCS.bridgePage },
+    { method: 'GET', path: `${key}/get`, ...DOCS.bridgeGet },
+    { method: 'POST', path: `${key}/create`, ...DOCS.bridgeCreate },
+    { method: 'PUT', path: `${key}/update`, ...DOCS.bridgeUpdate },
+    { method: 'DELETE', path: `${key}/delete`, ...DOCS.bridgeRemove },
+    { method: 'GET', path: `${key}/export-excel`, ...DOCS.bridgeExport },
   ]
 }
 
@@ -66,7 +93,7 @@ export class RuleEngineController extends ApiController {
         .get('/catalog', ({ context }) => {
           const principal = requireLegacyPrincipal(context)
           return this.service.catalog(principal.tenantId ?? null)
-        })
+        }, { detail: DOCS.catalog })
         .get('/page', ({ context, request }) => {
           requireLegacyPrincipal(context)
           const query = queryOf(request)
@@ -78,16 +105,16 @@ export class RuleEngineController extends ApiController {
             ...(keyword === undefined ? {} : { keyword }),
             ...(statusText === undefined ? {} : { status: statusText as RuleLifecycleState }),
           })
-        })
+        }, { detail: DOCS.page })
         .get('/get', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.service.get(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
-        })
+        }, { detail: DOCS.get })
         .post('/create', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = jsonBody<{ readonly dsl: RuleDsl }>(rawBody, request)
           return this.service.create(body.dsl)
-        })
+        }, { detail: DOCS.create })
         .put('/update', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = jsonBody<{
@@ -99,11 +126,11 @@ export class RuleEngineController extends ApiController {
             body.dsl,
             Number(body.expectedVersion),
           )
-        })
+        }, { detail: DOCS.update })
         .delete('/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.service.delete(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
-        })
+        }, { detail: DOCS.remove })
         // `validate` 双形态：id 查询参数优先；否则用 body 里的 dsl。
         .post('/validate', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
@@ -112,7 +139,7 @@ export class RuleEngineController extends ApiController {
             ? jsonBody<{ readonly dsl?: RuleDsl }>(rawBody, request)
             : {}
           return this.service.validate(idText ?? null, body.dsl ?? null)
-        })
+        }, { detail: DOCS.validate })
         .post('/simulate', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return this.service.simulate(jsonBody<{
@@ -122,7 +149,7 @@ export class RuleEngineController extends ApiController {
             readonly to: string
             readonly limit?: number
           }>(rawBody, request))
-        })
+        }, { detail: DOCS.simulate })
         .post('/publish', ({ context, request }) => {
           requireLegacyPrincipal(context)
           const query = queryOf(request)
@@ -130,19 +157,19 @@ export class RuleEngineController extends ApiController {
             legacyIdentifier(legacySingleParameter(query, 'id'), 'id'),
             legacyOptionalInt(legacySingleParameter(query, 'expectedVersion'), 'expectedVersion') ?? 0,
           )
-        })
+        }, { detail: DOCS.publish })
         .post('/enable', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.service.enable(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
-        })
+        }, { detail: DOCS.enable })
         .post('/disable', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.service.disable(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
-        })
+        }, { detail: DOCS.disable })
         .get('/versions', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.service.versions(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
-        })
+        }, { detail: DOCS.versions })
         .get('/executions', ({ context, request }) => {
           requireLegacyPrincipal(context)
           const query = queryOf(request)
@@ -150,7 +177,7 @@ export class RuleEngineController extends ApiController {
             legacyIdentifier(legacySingleParameter(query, 'id'), 'id'),
             legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? 100,
           )
-        })
+        }, { detail: DOCS.executions })
         .post('/run', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const query = queryOf(request)
@@ -165,7 +192,7 @@ export class RuleEngineController extends ApiController {
             ...(mode === undefined ? {} : { mode }),
             limit: legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit ?? 50,
           })
-        }),
+        }, { detail: DOCS.run }),
     )
   }
 }

@@ -25,20 +25,35 @@ import {
   legacySingleParameter,
   requireLegacyPrincipal,
 } from '@zjarlin/system-api/backend'
+import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { FaultAlarmPageQuery } from '../../shared/index.ts'
 import { AlarmRepository } from '../service/alarm-repository.ts'
 
 const FAULT_ROUTE_KEY = '/iot/fault-alarm'
 const LIFECYCLE_ROUTE_KEY = '/iot/alarm-lifecycle'
+const ALARM_TAG = '告警中心'
+/** report 族 JVM 有、前端无人调用，但接口库是「所有端点」的清单，仍要分栏。 */
+const REPORT_TAG = '告警报表'
+
+const DOCS = {
+  page: { summary: '分页查询故障告警', tags: [ALARM_TAG] },
+  records: { summary: '查询告警上报记录（预留）', tags: [REPORT_TAG] },
+  target: { summary: '查询告警上报指标（预留）', tags: [REPORT_TAG] },
+  reportStatistics: { summary: '查询告警统计（预留）', tags: [REPORT_TAG] },
+  reportStatisticsByMetric: { summary: '按指标统计告警（预留）', tags: [REPORT_TAG] },
+  detail: { summary: '查询告警详情', tags: [ALARM_TAG] },
+  acknowledge: { summary: '确认告警', tags: [ALARM_TAG] },
+  recover: { summary: '恢复告警', tags: [ALARM_TAG] },
+} as const satisfies Record<string, LegacyRouteDetail>
 
 /** JVM 注册但前端不调用的 report 族（`javap` 常量池抽取）。 */
 function reportReserved(): readonly RouteSpec[] {
   return [
-    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/records` },
-    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/target` },
-    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics` },
-    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics/by-metric` },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/records`, ...DOCS.records },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/target`, ...DOCS.target },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics`, ...DOCS.reportStatistics },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics/by-metric`, ...DOCS.reportStatisticsByMetric },
   ]
 }
 
@@ -54,7 +69,7 @@ export class FaultAlarmController extends ApiController {
         .get('/page', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.store.page(pageQueryOf(new URL(request.url).searchParams))
-        }),
+        }, { detail: DOCS.page }),
       reportReserved(),
     )
   }
@@ -72,17 +87,17 @@ export class AlarmLifecycleController extends ApiController {
         .get('/detail', ({ context, request }) => {
           requireLegacyPrincipal(context)
           return this.store.detail(idOf(request, 'alarmId'))
-        })
+        }, { detail: DOCS.detail })
         .post('/acknowledge', ({ context, rawBody, request }) => {
           const principal = requireLegacyPrincipal(context)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
           return this.store.acknowledge(bodyOf(body), String(principal.userId))
-        })
+        }, { detail: DOCS.acknowledge })
         .post('/recover', ({ context, rawBody, request }) => {
           const principal = requireLegacyPrincipal(context)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
           return this.store.recover(bodyOf(body), String(principal.userId))
-        }),
+        }, { detail: DOCS.recover }),
     )
   }
 }
