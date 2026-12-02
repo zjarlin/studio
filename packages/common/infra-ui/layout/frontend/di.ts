@@ -110,7 +110,7 @@ export class LayoutContributionsCompiletimePlugin extends CompiletimePlugin {
  */
 class PluginMarketHeaderContribution extends LayoutHeaderContribution {
   readonly component = PluginMarketLauncher
-  // 排在租户选择器（100）与数据库连接（110）之后：同属平台级操作，聚在一起。
+  // 排在租户选择器（100）之后：同属平台级操作，聚在一起。
   override readonly order = 120
   readonly className = 'header-plugin-market'
 
