@@ -159,7 +159,7 @@ export class BindingWriteService {
       status: numberOr(input.status, row === null ? 1 : numberOr(row.status, 1)) ?? 1,
       configuration: hasText(input.configuration)
         ? jsonText(input.configuration)
-        : (row === null ? '{}' : textOrNull(row.configuration) ?? '{}'),
+        : (row === null ? '{}' : jsonTextOfColumn(row.configuration)),
     }
     if (kind === 'thing') {
       const model = hasText(input.thingModelId)
@@ -287,6 +287,49 @@ function numberOr(value: unknown, fallback: number | null): number | null {
 }
 
 function jsonText(value: unknown): string {
+  if (value === null || value === undefined) return '{}'
+  if (typeof value === 'string') return value.trim().length === 0 ? '{}' : value
+  return JSON.stringify(value)
+}
+
+/**
+ * 库里读回的 `configuration` 列 → 可以再写回去的 JSON **原文**。
+ *
+ * ## 为什么不能直接 `textOrNull()`（实测缺陷）
+ *
+ * `configuration` 在真库上是 `jsonb`。`pg` 驱动把 `jsonb` 解析成 **JS 值**，
+ * 而 sql.js 那侧这一列是 TEXT、交回原文 —— 两种形态必须分开处置。
+ *
+ * 改前 `textOrNull(row.configuration)` 对 JS 对象走 `String(value)`：
+ *
+ * ```
+ * POST /iot/thing-binding/create {"ownerNodeId":…}     → 200
+ * PUT  /iot/thing-binding/update {"id":…,"ownerNodeId":…} → 500
+ * ```
+ *
+ * 因为 update 的语义是「没提交的列沿用库里现值」，于是它把 `String({})` 的
+ * 结果 —— 字面量 `"[object Object]"` —— 写回了一个 `jsonb` 列：
+ *
+ * ```
+ * error: invalid input syntax for type json
+ *   detail: "Token \"object\" is invalid."
+ *   where: "JSON data, line 1: [object..."
+ *   code: "22P02"
+ * ```
+ *
+ * 两条绑定表在 PG 上都中招（`iot_driver_binding` / `iot_thing_binding`），
+ * 而 sql.js 上一路绿：那一列是 TEXT，写回 `[object Object]` 不报错，
+ * 只是**静默把配置写坏了** —— 比 500 更难查。
+ *
+ * ## 判据
+ *
+ * | 库里读回 | 写回去 |
+ * | --- | --- |
+ * | `undefined` / `null` | `'{}'`（列 NOT NULL，`{}` 是唯一安全默认值） |
+ * | 字符串（sql.js 的 TEXT） | 原样；空白串按 `'{}'` |
+ * | 其它 JS 值（PG 解析好的对象 / 数组 / 标量） | `JSON.stringify()` |
+ */
+function jsonTextOfColumn(value: unknown): string {
   if (value === null || value === undefined) return '{}'
   if (typeof value === 'string') return value.trim().length === 0 ? '{}' : value
   return JSON.stringify(value)

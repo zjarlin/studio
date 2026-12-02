@@ -21,6 +21,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { FieldFilter } from '@zjarlin/grm-db/backend'
+import { readCfb, readWorkbookSheet, workbookStreamOf } from '@zjarlin/system-api/backend'
 import { AssetExcelService } from '../service/asset-excel.ts'
 
 interface Call {
@@ -44,6 +45,11 @@ const DEVICE_CONTRACT: Readonly<Record<string, unknown>> = {
   excel: {
     importEnabled: true,
     exportEnabled: true,
+    // 真契约里 `MODEL:iotDevice` 是 `customExport = true` + `customImport = true`
+    // （`R__lowcode_runtime_contract_lib_biz_iot.sql` 逐字）。导出的**行**由
+    // `projectDeviceRow` 给（8 列），不是通用投影 —— 这一位缺了的话下面「status
+    // 是数字格」那条会走另一条路径，用例就测不到 `projectDeviceRow` 了。
+    customExport: true,
     fileName: 'Device.xls',
     templateFileName: 'Device导入模板.xls',
     sheetName: '数据',
@@ -127,6 +133,17 @@ function fakeDb(rows: Record<string, readonly Record<string, unknown>[]>, calls:
         async count() {
           record()
           return (rows[model] ?? []).length
+        },
+      }
+    },
+    // `decorateDeviceExportRows()` 用 `selects()` 按描述符读两张没有 ts-grm 模型的
+    // 边表（`IotDeviceCategoryMapping` / `IotNodeRef` …）。导出要能走到 `projectRow`，
+    // 就得把这条通道也答上来：本文件里它一律回空，于是「没有分类、没有产品」——
+    // 这正是断言只需要 `status` 那一列的原因。
+    selects() {
+      return {
+        async whereIn() {
+          return []
         },
       }
     },
@@ -219,6 +236,67 @@ describe('分类目录不带租户判据', () => {
     const categoryCall = calls.find((call) => call.model === 'IotDeviceCategory')
     // 给它加租户判据会在真库上撞 `no such column: tenant_id`。
     expect(categoryCall!.filters).toEqual([])
+  })
+})
+
+describe('设备导出的状态列：字典外的值仍是**数字格**', () => {
+  /**
+   * `projectDeviceRow` 的 `status`：进字典命中给 label（文本格），没命中**回原值**。
+   *
+   * 回原值时格子的类型是契约的一部分 —— JVM（POI）写的是 `NUMBER`。真库对拍里
+   * 设备有 `status = 99` 一行，两侧文本都是 `99`，只有记录类型不同就算对拍不过。
+   * 这一条同时也是「`dictionaryCellOf` 别退化成 `String(value)` + 回退」的守门人。
+   */
+  const DEVICE_STATUS_LABELSST = 0x00fd
+  const DEVICE_STATUS_NUMBER = 0x0203
+
+  /** `.xls` → `文件行号:列 → sid`（只收三种单元格记录，与写侧一一对应）。 */
+  function cellTypesOf(bytes: Uint8Array): ReadonlyMap<string, number> {
+    const stream = workbookStreamOf(readCfb(bytes))
+    if (stream === undefined) throw new Error('CFB 里没有 Workbook 流')
+    const types = new Map<string, number>()
+    let offset = 0
+    while (offset + 4 <= stream.length) {
+      const type = stream[offset]! | (stream[offset + 1]! << 8)
+      const length = stream[offset + 2]! | (stream[offset + 3]! << 8)
+      if (type === 0x00fd || type === 0x0203 || type === 0x0205) {
+        const row = stream[offset + 4]! | (stream[offset + 5]! << 8)
+        const column = stream[offset + 6]! | (stream[offset + 7]! << 8)
+        types.set(`${row}:${column}`, type)
+      }
+      offset += 4 + length
+    }
+    return types
+  }
+
+  test('字典外的 `status = 99` 写成 `NUMBER`；字典内的 `1` 写成 label 文本格', async () => {
+    const calls: Call[] = []
+    const db = fakeDb({
+      IotDevice: [
+        { id: '1', deviceKey: 'zz99', name: '字典外', status: 99 },
+        { id: '2', deviceKey: 'zz1', name: '字典内', status: 1 },
+      ],
+      // `dictionarySnapshot()` 读的是 `status = 1` 的字典行 —— 只有 0/1 两项。
+      DictData: [
+        { dictType: 'common_status', value: '0', label: '关闭' },
+        { dictType: 'common_status', value: '1', label: '开启' },
+      ],
+    }, calls)
+    const service = new AssetExcelService(db as never)
+    const file = await service.exportDevice({}, 7)
+    const types = cellTypesOf(file.bytes)
+    const content = readWorkbookSheet(file.bytes)
+    // 导出列第 4 列（下标 4）是 `status`。
+    const outIndex = content.rows.findIndex((row) => row.values.get(0) === 'zz99')
+    const inIndex = content.rows.findIndex((row) => row.values.get(0) === 'zz1')
+    expect(outIndex).toBeGreaterThanOrEqual(0)
+    expect(inIndex).toBeGreaterThanOrEqual(0)
+    // 文件行号比 `content.rows` 下标大 1（表头占第 0 行）。
+    expect(types.get(`${outIndex + 1}:4`)).toBe(DEVICE_STATUS_NUMBER)
+    expect(types.get(`${inIndex + 1}:4`)).toBe(DEVICE_STATUS_LABELSST)
+    // 文本值两侧都对：`99` 是原值、`1` 是 label。
+    expect(content.rows[outIndex]?.values.get(4)).toBe('99')
+    expect(content.rows[inIndex]?.values.get(4)).toBe('开启')
   })
 })
 

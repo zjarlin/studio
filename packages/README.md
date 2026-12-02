@@ -36,7 +36,6 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`frontend/index.ts`） | — | — |
 | `@zjarlin/runtime-crud-ui` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
 | `@zjarlin/http` | `common/infra-ui/http` | 请求层的三件事合在一个包：端口契约（`HOST_REQUEST_CLIENT` / `HOST_NETWORK_FETCH`）、axios 策略实现（`./client`）、请求配置面板（`./AxiosConfigPanel.vue`） | `.`、`./contract`、`./client`、`./service`、`./config`、`./error-code`、`./model`、`./messages`、`./AxiosConfigPanel.vue` | — | — |
-| `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，15 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
 | `@zjarlin/tree-kit` | `common/tree-kit` | 与领域无关的树能力（Node/浏览器通用）：平铺列表↔树、遍历、查找、过滤、映射、按 id 摘子树、`el-tree` 默认字段映射；纯函数、零运行时依赖，只有 `shared/` 半边 | `.`、`./shared` | ✅ | — |
@@ -104,7 +103,7 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
+| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 | **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
@@ -154,7 +153,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 1. **被宿主显式依赖** —— 只有出现在 `ui/package.json` 的 **`dependencies`**（不是 `devDependencies`）里的包才会被 `pageCatalog()` 扫描；而且包清单必须导出 `exports['./pages']`，否则发现不了。
 2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
 
-   **所有字段都写在这个 `v-meta` 上，没有旁路配置表**：`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen` 都加在同一个对象里。目录 URL 由同目录**某一页**的 `parent`（如 `parent: '/system'`）钉住，其余页面只写 `parentName`；没人钉才退回中文名拼音。目录属于**应用的路由命名空间**：没人钉就会随中文名漂移，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。写在一页上是刻意的——只有一个落点，钉住那页被删时门禁会报。字段清单只有一处：`common/permission-meta/frontend/catalog/meta-fields.ts`（未登记的键由门禁第九条拦下）。其中 `mobileScreen` **只选壳**（这一页用 `MobileLayout` 还是 `AdminLayout`），不是移动端菜单显隐；菜单显隐任何一端都只认 `hidden`，移动壳要导航条就读 `@zjarlin/layout` 的 `MENU_ITEMS`（与后台侧栏同一份），第二套显隐由门禁第十四条拦下。
+   **菜单树上的字段都写在这个 `v-meta` 上，没有旁路配置表**：`path` / `hidden` / `button` / `permission` / `alwaysShow` 都加在同一个对象里；而**页面形状**（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）写在同文件的 `defineOptions({ … })` 里，`v-meta` 里写仍被采集但 `feature-package-check` 第九条会报（旧写法不该再扩散）。目录 URL 由同目录**某一页**的 `parent`（如 `parent: '/system'`）钉住，其余页面只写 `parentName`；没人钉才退回中文名拼音。目录属于**应用的路由命名空间**：没人钉就会随中文名漂移，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。写在一页上是刻意的——只有一个落点，钉住那页被删时门禁会报。字段清单只有一处：`common/permission-meta/frontend/catalog/meta-fields.ts`（未登记的键由门禁第九条拦下）。其中 `layout: 'mobile'`（旧写法 `mobileScreen`）**只选壳**（这一页用 `MobileLayout` 还是 `AdminLayout`），不是移动端菜单显隐；菜单显隐任何一端都只认 `hidden`，移动壳要导航条就读 `@zjarlin/layout` 的 `MENU_ITEMS`（与后台侧栏同一份），第二套显隐由门禁第十四条拦下。
 3. **管理员会话同步过一次后端菜单** —— 宿主管员登录时把清单同步到 `/system/menu/metadata/sync`，之后路由与侧栏从后端生效菜单装配。
 
 `pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：

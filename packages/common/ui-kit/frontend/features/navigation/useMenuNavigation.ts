@@ -1,5 +1,4 @@
 import { sessionFailureOf } from '@zjarlin/system-auth/shared'
-import { eachTree } from '@zjarlin/tree-kit/shared'
 import request from '@ui-kit/config/axios'
 import { accountState, loadProfile } from '@ui-kit/features/account/account'
 import { appConfig } from '@ui-kit/host/config'
@@ -21,6 +20,10 @@ import {
     type NavigationItem
 } from './catalog.mjs'
 import { needsRouteRefresh } from './route-refresh.mjs'
+import {
+    runtimeResourceMenusOf,
+    type RuntimeResourceEntry
+} from './resource-menus.mjs'
 
 /**
  * 装配失败后的自动重试间隔（只对网络/服务端暂时不可用重试，401 不重试）。
@@ -42,106 +45,21 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 const sessionExpired = sessionFailureOf
 
-interface RuntimeResourceEntry {
-    code: string
-    label: string
-    metadataEditable?: boolean
-    menu?: {
-        name?: string
-        path?: string
-        parent?: string
-        icon?: string
-        sort?: number
-        visible?: boolean
-    }
-}
-
 /**
- * 菜单树摊平成一维，父节点总在子节点之前。
+ * 运行期资源 → 菜单行的规则在 `resource-menus.mjs`（纯函数，`node --test` 直测）。
+ * 这里只做取舍：拿到 `{ menus, warnings }`，告警进控制台，菜单继续往下装配。
  *
- * 回填 `parentId` 是这里唯一不能省的一步：运行期拼进来的资源菜单可能只给了 `children`
- * 而没给 `parentId`（它是从后端行派生的，某些分支会缺），后续按 `parentId` 判断
- * 「挂在哪个目录下」时就会落空。父级的来源用 `eachTree` 的上下文，比自己维护
- * 一张「子 → 父」表更省事，也不会因为重复 id 而串味。
+ * 父级只认 `menu.parentPath`（绝对路径）。旧的「按目录中文名找同名目录」已整段删除：
+ * 改名会让所有资源掉回缺省目录，而自建目录的 path 取「第一个遍历到的资源编码」，
+ * 同一份登记换个顺序就换了一套 URL。
  */
-const flattenMenus = (menus: readonly MenuRecord[]): MenuRecord[] => {
-    const rows: MenuRecord[] = []
-    eachTree(menus, (item, { parent }) => {
-        rows.push(item.parentId === undefined && parent !== undefined
-            ? { ...item, parentId: parent.id }
-            : { ...item })
-    })
-    return rows
-}
-
-/** 运行期资源就是菜单声明，页面组件统一复用 RuntimeData。 */
 const appendRuntimeResourceMenus = (
     menus: readonly MenuRecord[],
     resources: readonly RuntimeResourceEntry[],
 ): MenuRecord[] => {
-    const usable = resources.filter((resource) => resource.code && resource.menu?.visible !== false)
-    if (!usable.length) return [...menus]
-
-    const rows = flattenMenus(menus)
-    const result = [...menus]
-    const syntheticParents = new Map<string, string>()
-    const findParent = (name: string): MenuRecord | undefined =>
-        rows.find((row) => {
-            if (row.name !== name) return false
-            const type = Number(row.type)
-            return type === 1 || (!Number.isFinite(type) && !row.component)
-        })
-    const usedPaths = new Set(rows.map((row) => row.path))
-    const parentIds = new Map<string, string | number>()
-
-    for (const resource of usable) {
-        const parentName = resource.menu?.parent?.trim() || '基础设施'
-        const parent = findParent(parentName)
-        let parentId = parent?.id
-        if (parentId === undefined) {
-            const syntheticId = syntheticParents.get(parentName) ?? `runtime-directory:${parentName}`
-            syntheticParents.set(parentName, syntheticId)
-            parentId = syntheticId
-            if (!rows.some((row) => String(row.id) === syntheticId)) {
-                const synthetic: MenuRecord = {
-                    id: syntheticId,
-                    parentId: 0,
-                    name: parentName,
-                    path: parentName === '基础设施' ? 'runtime-data' : `runtime-${resource.code}`,
-                    icon: 'ep:collection',
-                    type: 1,
-                    visible: true,
-                    sort: 9000,
-                    alwaysShow: true,
-                }
-                rows.push(synthetic)
-                result.push(synthetic)
-            }
-        }
-        parentIds.set(parentName, parentId)
-    }
-
-    for (const resource of usable) {
-        const menu = resource.menu ?? {}
-        const basePath = menu.path?.trim() || resource.code
-        const path = usedPaths.has(basePath) ? `resource-${resource.code}` : basePath
-        usedPaths.add(path)
-        result.push({
-            id: `runtime-resource:${resource.code}`,
-            parentId: parentIds.get(menu.parent?.trim() || '基础设施'),
-            name: menu.name?.trim() || resource.label || resource.code,
-            path,
-            icon: menu.icon || 'ep:grid',
-            sort: Number.isFinite(menu.sort) ? menu.sort : 0,
-            type: 2,
-            visible: menu.visible !== false,
-            keepAlive: true,
-            component: 'data/index',
-            componentName: 'RuntimeData',
-            runtimeResource: resource.code,
-        })
-    }
-    return result
+    const { menus: merged, warnings } = runtimeResourceMenusOf(menus, resources)
+    for (const warning of warnings) console.warn(warning)
+    return merged
 }
 
 // 导航取数与路由装配归状态层，布局只负责展示与触发刷新。

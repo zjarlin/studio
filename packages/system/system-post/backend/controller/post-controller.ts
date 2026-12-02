@@ -64,7 +64,6 @@ import {
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
-  requireLegacyPrincipal,
   withExcelValidation,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
@@ -123,11 +122,8 @@ export class PostController extends ApiController {
   private installSimpleListAliases(app: AnyElysia): AnyElysia {
     let configured = app
     for (const alias of POST_SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, ({ request, context }) => {
-        // ① 鉴权：适配器已经按路由表匹配过、并按 `anonymous` 收过主体。这里保留
-        // 一次兜底判断 —— 功能包的用例直接调 `handle`（不经过适配器），
-        // 不能靠上游保证「一定先过了鉴权」。
-        requireLegacyPrincipal(context)
+      configured = configured.get(alias, ({ request }) => {
+        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
         return this.read.findSimpleList(postConditionsOf(searchParamsOf(request)))
       }, { detail: crudDetailOf(POST_META, 'SIMPLE_LIST') })
     }
@@ -137,8 +133,7 @@ export class PostController extends ApiController {
   private defineRoutes(): RouteApp<HttpContext> {
     return defineRouteApp<HttpContext>(this.routeKey, (app) =>
       this.installSimpleListAliases(app)
-        .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // ⚠️ 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
           // `pageNo` → `pageSize` → `crudQueryConditions`。**不要**内联进下面那次调用：
@@ -149,8 +144,7 @@ export class PostController extends ApiController {
           const pageSize = postPageSizeOf(query)
           return this.read.findPage(pageNo, pageSize, postConditionsOf(query))
         }, { detail: crudDetailOf(POST_META, 'PAGE') })
-        .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/get', ({ request }) => {
           return this.read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
@@ -159,37 +153,31 @@ export class PostController extends ApiController {
         // `receiveOptionalCrudEntity` = `receiveText()` + `readValue`，
         // 所以判据是宽容的 {@link receiveTextBody}（空体 / `null` / 坏 Content-Type
         // 都能进），**不是**写侧那条严格的 `receiveJsonBody`。
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
+        .post('/list-by-condition', ({ rawBody }) => {
           return this.read.findListByCondition(receiveTextBody(rawBody))
         }, { detail: crudDetailOf(POST_META, 'LIST_BY_CONDITION') })
-        // ③ 写侧：先鉴权，再读请求体。无令牌打 `POST /create` 带坏 JSON 在 JVM 上是
-        // 401（182 实测），而不是 400 —— 否则错误文案泄露「这个端点存在」。
+        // ③ 写侧：鉴权先于读体的次序由路由切面保证（它跑在处理器之前）。
+        // 无令牌打 `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），不是 400。
         //
         // 请求体走 `call.receiveCrudEntity` = `receiveText()` + `readValue`；但
         // **形状判据**照抄同批模块（role / dept）的口径 `receiveJsonBody`：只认
         // `application/json`、空体与字面量 `null` 都是 400。JVM 那边这三条给的是
         // Jackson 的英文栈，TS 统一成中文 400，台账「有意偏离」已记账。
         .post('/create', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(POST_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(POST_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return this.write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(POST_META, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete', ({ request }) => {
           return this.write.delete(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
         }, { detail: crudDetailOf(POST_META, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete-list', ({ request }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 的每个取值各转一个
           // `Long`，逗号不是分隔符），只有 `?ids=1&ids=2` 合法。`legacyIdentifiers`
           // 逐字复刻这条，**不要**在这里补一层逗号切分 —— 前端的
@@ -201,8 +189,7 @@ export class PostController extends ApiController {
         // 一条是**原始字节请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
         .get(
           '/export-excel',
-          async ({ request, context }) => {
-            requireLegacyPrincipal(context)
+          async ({ request }) => {
             const file = await this.excel.export(excelExportConditionsOf(searchParamsOf(request)))
             return excelFileResponse(file)
           },
@@ -210,16 +197,14 @@ export class PostController extends ApiController {
         )
         .get(
           '/get-import-template',
-          async ({ context }) => {
-            requireLegacyPrincipal(context)
+          async () => {
             return excelFileResponse(await this.excel.importTemplate())
           },
           { detail: { ...excelDetailOf(POST_META, 'TEMPLATE'), rawResponse: true } },
         )
         .post(
           '/import',
-          async ({ rawBytes, request, context }) => {
-            requireLegacyPrincipal(context)
+          async ({ rawBytes, request }) => {
             const upload = excelUploadOf(rawBytes, request)
             // `ExcelValidationError` → 400（其余异常照旧 500）：见
             // `withExcelValidation` 的文件头。不翻的话「表头不匹配 / 缺必填 /

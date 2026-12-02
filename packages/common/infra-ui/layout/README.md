@@ -137,7 +137,13 @@ export class ExampleHeader extends MarketPluginStarter {
 同一个 `apply(ctx)` 还可以 `ctx.di.contribute(SettingsTabContribution, tab)`。按钮和页签归同一个
 Fiber，释放时一起消失。`AdminLayout` / `ShellHeader` 用 `useAll(...)` 订阅容器变化，不需要刷新，
 也不需要谁去 `provide` 一个注册表。`builtIn: true` 随宿主启动和释放；省略时由用户在市场安装、卸载。
-完整例子见[数据库设置插件](../../biz/database-settings/frontend/starter.ts)。
+存量例子见 [system-tenant 的顶栏贡献](../../system/system-tenant/frontend/layout-plugin.ts)（`./layout-plugin`
+形态）与[插件市场入口](frontend/di.ts)（`order: 120`）。
+
+**顶栏图标位按「目的地」分配，不按「功能」分配。** 一个目的地只有一个入口：设置中心已经由壳的
+齿轮按钮打开，「某个设置页签」就**不要**再贡献一个顶栏按钮 —— 两个图标点开同一个抽屉的同一个页签，
+用户只会以为系统里有两份设置（真实缺陷，见 [`database-settings` 的 starter](../../biz/database-settings/frontend/starter.ts)）。
+要缩短路径就改页签标题/顺序，或在页面内用 `useService(OPEN_SETTINGS)` 打开它（页面内动作不是壳的入口）。
 
 **不要用 `@Single(Token)` 写运行期贡献。** `InversifyUi` 构造时会把当时的 `@Single` 注册表
 一次性装进容器，之后再求值的模块不会补登记（实测：bridge 之后 import 的 `@Single` 既不在容器里、
@@ -146,21 +152,55 @@ Fiber，释放时一起消失。`AdminLayout` / `ShellHeader` 用 `useAll(...)` 
 
 ### 移动端插槽
 
-**由页面选壳，不由设备选壳。** 普通后台页在手机上仍是窄屏 `AdminLayout`，保留后台的设置和抽屉。现场业务页面在自己的页面锚点上声明（菜单页面必须走这条路，因为它的路由是运行期按数据库行动态挂载的）：
-
-```vue
-<div v-meta="{ parentName: '现场作业', name: '现场任务', mobileScreen: true }">
-```
-
-不进菜单的独立页面（手写路由、没有构建期声明）仍可用组件选项：
+**由页面选壳，不由设备选壳。** 普通后台页在手机上仍是窄屏 `AdminLayout`，保留后台的设置和抽屉。
+现场业务页面在**同文件的 `defineOptions`** 里声明（菜单页面的路由是运行期按数据库行动态挂载的，
+采集器会把这份声明写进 `route.meta`，所以这是唯一的落点）：
 
 ```vue
 <script setup lang="ts">
-defineOptions({ name: 'ExampleFieldTask', layout: 'mobile' })
+defineOptions({ name: 'FieldTask', layout: 'mobile' })
 </script>
+<template>
+  <FieldTaskView v-meta="{ parentName: '现场作业', name: '现场任务' }" />
+</template>
 ```
 
-两条路的优先级：`route.meta.mobileScreen === true` 优先，其次看组件选项，都没有就是 `AdminLayout`。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+旧写法 `v-meta="{ mobileScreen: true }"`（或 `v-meta` 里的 `layout`）采集期仍然读，但
+`feature-package-check` 第九条会报错 —— 别让兼容别名变成事实源。
+
+两条路的优先级：`route.meta.layout`（旧写法 `mobileScreen === true`）优先，其次看页面组件的
+`layout` 选项（只有手写路由的裸组件读得到），都没有就是 `AdminLayout`。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+
+### 三件不同的事，别混着理解
+
+| 问题 | 判据 | 落点 |
+| --- | --- | --- |
+| 这一页的**形状**是后台还是单列 | 页面自己的 `defineOptions({ layout })`（`admin` / `mobile` / `fullscreen`；`v-meta` 是兼容别名） | 路由 `meta.layout` → `useAppShell` 的 `shellOf` |
+| 后台壳在窄屏长什么样 | 视口断点 `MOBILE_QUERY`（`<= 767px`，见 `shell/viewport.ts`） | `AdminLayout` 把侧栏变抽屉、菜单固定单列 |
+| **登录页**用哪套排版 | 同一个视口断点 | `/login` 一条地址，`LoginRoute.vue` 选双栏或单列 |
+| 进站先落到**哪一页** | 同一个视口断点 + 授权 | `HomeEntry.vue` → `entry-target.mjs`：窄屏且授权里有 `/m/home` 就先看它，否则看授权菜单首页 |
+
+前两行是「页面自己说了算」，后两行是「设备说了算」。**「落在哪一页」与「这一页长什么样」
+是两件事**：手机上也可能要打开后台页（侧栏收抽屉、能正常用），所以 `layout` 绝不按屏宽变，
+只有入口门在挑首页时读取断点。落点规则是纯函数 `entry-target.mjs`，用例在
+`tests/shell/entry-target.test.mjs`；没有移动首页（未装 `mobile-ui` 或该角色未授权）时退回
+授权菜单首页，不会把人送进 404。**设备身份不写进 URL**：旧的 `/m/login`
+把「你在手机上」编码进地址前缀，于是手机上打开别人转发的桌面链接就落错一屏，桌面打开
+`/m/login` 又是单列纵排。现在 `/login` 一条地址、两套排版，`/m/login` 只做兼容跳转
+（保住历史书签里的 `redirect`）。
+
+断点只有一处定义：`frontend/shell/viewport.ts` 的 `MOBILE_QUERY` / `useIsMobile()`。它同时被
+`useShellLayout`（壳内）与登录页（壳外）使用 —— 各写一份
+`matchMedia('(max-width: 767px)')` 时改一处漏一处不会报错，症状是「手机进了壳、登录页却还是双栏」。
+
+### 运行态：`mode=run` 不挂壳
+
+运行态呈现（组态画面 / 大屏投屏）由 `?mode=run` 表达，它是**与设备无关**的：同一条链接在
+手机上和大屏上打开都不挂壳，整页吃满视口。判据在 `shellOf` 里（`useAppShell`）优先于
+`meta.layout` —— 这一页在设计态是后台壳里的一页，在运行态是「正在被播放的那一张画面」。
+
+布局包只认 `query.mode === 'run'` 这一个参数名，不 import `scada-ui` 的
+`runtime-presentation.mjs`（那是契约的本体，反向引用会造出 `layout ← 业务包` 的上行边）。
 
 在上面的 `@Single(MarketPluginStarter)` 类的 `apply(ctx)` 内直接贡献移动壳专用的 token。两端共用同一个 Cordis 容器，但不混用 token；`visible` 不匹配时连组件都不创建：
 
@@ -185,7 +225,7 @@ ctx.di.contribute(MobileFooterContribution, new FieldActionsContribution())
 这是本包最容易做错的一处，所以写成硬约定：
 
 - **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MobileHeaderContribution`、可选导航区 `MobileNavContribution`、正文、可选底栏 `MobileFooterContribution`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
-- **底栏默认关闭。** 页面在自己的 `v-meta` 显式声明 `mobileFooter: true` 才显示底栏；没有注册型贡献时，若宿主已注册 `van-tabbar`，则渲染“主页 / 我的”两个固定项（`/m/home`、`/m/me`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；有注册型底栏贡献时以注册的为准，两者不会同时出现。
+- **底栏默认关闭。** 页面在自己的 `defineOptions` 显式声明 `mobileFooter: true` 才显示底栏；没有注册型贡献时，若宿主已注册 `van-tabbar`，则渲染“主页 / 我的”两个固定项（`/m/home`、`/m/me`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；有注册型底栏贡献时以注册的为准，两者不会同时出现。
 - `mobileFooter` 未声明与 `false` 都隐藏该页的默认 Tabbar 和注册型底栏；需要底栏的页面必须显式写 `true`。
 - **要菜单就读同一份。** `useAppShell` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `useService(MENU_ITEMS, { optional: true })` 即可，不需要、也不允许自己再遍历一次菜单树。
 - **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。

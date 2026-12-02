@@ -12,7 +12,6 @@ import {
   ApiController,
   defineRouteApp,
   receiveJsonBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -71,16 +70,13 @@ export class ComponentController extends ApiController {
     // 与 Kotlin `routeKey` + `get("/")` 的实际对外路径一致。
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.service.list(query.get('keyword'), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.LIST })
-      .get('/protocols', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/protocols', () => {
         return { drivers: visibleDrivers() }
       }, { detail: COMPONENT_DETAILS.PROTOCOLS })
       .get('/models', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         const keyword = query.get('keyword')
         const latestOnly = query.get('latestOnly') === 'true'
@@ -88,11 +84,9 @@ export class ComponentController extends ApiController {
         return this.service.models(keyword, latestOnly, limit, visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.MODELS })
       .get('/models/:modelId', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.service.model(segmentOf(request, 4), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.MODEL })
       .post('/models', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         const body = jsonOf(rawBody, request)
         return this.service.publishModel(
           { key: optionalText(body, 'key'), document: requiredText(body, 'document') } satisfies ModelPublishInput,
@@ -100,11 +94,9 @@ export class ComponentController extends ApiController {
         )
       }, { detail: COMPONENT_DETAILS.PUBLISH_MODEL })
       .post('', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.SAVE })
       .delete('/:id', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.REMOVE }))
   }

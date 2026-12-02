@@ -10,6 +10,8 @@
 - `./frontend/components/PluginMarketLauncher.vue`：顶栏入口按钮 + **居中模态**抽屉；壳把它 `contribute()` 成一条 `LayoutHeaderContribution`。抽屉不是贴右上的侧边栏——市场是「看完再决定」的浏览型面板，居中 + 遮罩才对得上模态语义。
 - **默认隐藏的是内核接线，不是业务功能**：默认视图按**分类**过滤，判定只有 `isKernelPluginCategory()` 一处（`./shared`），`KERNEL_PLUGIN_CATEGORIES = ['platform','layout','developer']`。面板变量名 `showBuiltIn` 是历史遗留，语义是「显示内核条目」；开关默认关、不持久化。**禁止**改回按 `builtIn` 过滤 —— 那会把 `business` 类的内置功能（物联网产品与设备、装配页签）一起藏掉，用户只会以为功能没装（已发生过）。空态在「全部被内核过滤掉」时要给出打开开关的出口，与「搜索没命中」区分开。
 - **`builtIn` 与 `defaultEnabled` 不能混用**：`builtIn` = 开机接线、卸掉就白屏、市场不给按钮；`defaultEnabled` = 构建期就带上的业务功能、默认装、**但必须能卸**（这就是热插拔）。两者都由 `installBuiltIns()` 启动；卡片徽标分别是「内置」与「默认启用」。给内核插件标 `defaultEnabled` 等于把不可卸的东西变成可卸的。
+- **卡片右侧是「三个动作」而不是一个开关**：可卸的已安装条目画**红色「卸载」**，未安装画主色「安装」（失败时「重试」），内置/宿主管理画灰色虚线「内置」（真 `disabled`）。不要再退回「一个按钮换文案」——灰色的「已安装」既看不出能点、也看不出点下去会卸载（用户原话：「插件已安装的要显式卸载按钮(红色)」）。判据只有 `isLockedRecord()`（= `manifest.builtIn`）一处，改判据别在模板里另写一份。
+- **卸载要同时从菜单里消失，靠清单的 `pages`**：可卸条目声明自己拥有哪些页面（值 = `v-meta` 采集出的 `component`，如 `iot/assets/index`）。市场维护「页面 → 条目」归属表，把「归属条目不是 `installed`」的页面投影成 `hiddenPageComponents()`，经 `HOST_PLUGIN_MENUS` 端口给 `@ui-kit` 的 `host/plugin-menus`；宿主 `router.ts` 把它喂给 `planMenuRoutes()` 的 `uninstalledComponents`，命中的行**连路由都不生成**（侧栏没有 + 直链 404）。装回来时派发 `MENUS_CHANGED_EVENT` 重装配。`builtIn` / `hostManaged` 的页面**永不隐藏**（把「首页加载失败」放大成「整站没首页」更糟）。`ui-kit` 在市场的**下游**，所以只能走端口，不能让 ui-kit import 市场。
 - `./shared`：插件清单、分类、授权和 Cordis Fiber 状态模型；UI 不在页面里重复定义状态码或分类文案。
   其中 `PluginRegistryPort` 是可选的持久化端口：市场启动先读回已安装条目，**用户**装卸成功后写回
   `EntryChange`。没有绑定端口时保持纯内存行为；端口实现由系统功能包提供，市场不能直接依赖数据库。

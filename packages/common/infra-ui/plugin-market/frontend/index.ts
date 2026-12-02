@@ -12,19 +12,11 @@ import {
   type PluginEntryPhase,
 } from "@zjarlin/plugin-loader";
 import type { EntryChange, EntryShape } from "@zjarlin/plugin-loader/shared";
+// 菜单层与市场的交接点：市场登记「哪些页面归哪个条目」，ui-kit 只读结果。
+// 方向必须是单向的（市场 → 服务 → ui-kit），反向 import 会成一条包级环。
+import { HOST_PLUGIN_MENUS } from "@zjarlin/ui-kit/shared/plugin-menus";
+import { MENUS_CHANGED_EVENT } from "@zjarlin/ui-kit/features/navigation/events";
 
-/**
- * 条目的 `phase` 直接就是市场的 `runtimeState`。
- *
- * 不写一个换算函数：两边是**逐字相同**的七个字符串（`pending` / `loading` /
- * `active` / `failed` / `unloading` / `disposed`），`not-loaded` 只由
- * `register()` 自己写（「清单登记了、从来没装过」，条目还不存在）。
- * 加一层恒等映射只会让读代码的人以为两者有差异，进而去两边对字段。
- *
- * 代价是这份一致性没有被类型系统钉住：`createPluginEntry` 的 `PluginEntryPhase`
- * 若改名，这里会编译报错（`PluginRuntimeState` 不收那个字符串），所以不是静默的。
- */
-const runtimeStateOf = (phase: PluginEntryPhase): PluginRuntimeState => phase;
 import {
   normalizePluginManifest,
   type PluginRegistryEntry,
@@ -43,6 +35,19 @@ import {
 } from "../shared/index.ts";
 
 export * from "../shared/index.ts";
+
+/**
+ * 条目的 `phase` 直接就是市场的 `runtimeState`。
+ *
+ * 不写一个换算函数：两边是**逐字相同**的七个字符串（`pending` / `loading` /
+ * `active` / `failed` / `unloading` / `disposed`），`not-loaded` 只由
+ * `register()` 自己写（「清单登记了、从来没装过」，条目还不存在）。
+ * 加一层恒等映射只会让读代码的人以为两者有差异，进而去两边对字段。
+ *
+ * 代价是这份一致性没有被类型系统钉住：`createPluginEntry` 的 `PluginEntryPhase`
+ * 若改名，这里会编译报错（`PluginRuntimeState` 不收那个字符串），所以不是静默的。
+ */
+const runtimeStateOf = (phase: PluginEntryPhase): PluginRuntimeState => phase;
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
@@ -131,6 +136,30 @@ export class PluginMarket extends Service {
   static provide = "plugin-market";
 
   readonly records = shallowRef<readonly PluginMarketRecord[]>([]);
+  /**
+   * 「页面组件名 → 拥有它的条目 id」。
+   *
+   * 由各条目清单的 `pages` 投影而来，**与安装状态无关**：它是归属表，不是开关表。
+   * 开关由 {@link hiddenPageComponents} 算。
+   */
+  private readonly pageOwners = new Map<string, string>();
+  /**
+   * 上一次广播给宿主的「隐藏页面」签名。
+   *
+   * 只在**真的变了**的时候发一次刷新：`refresh()` 会被安装、重试、排序、授权检查
+   * 等一堆路径调用（启动期 `installBuiltIns()` 一个人就走十几次），每次都广播
+   * 会让菜单在首屏重装十几遍 —— 症状是「登录后侧栏闪个不停」。
+   */
+  private lastPageVisibility = "";
+  /**
+   * `installBuiltIns()` 是否已经跑完一轮。
+   *
+   * 它之前的所有 `refresh()` 都是「按代码清单把应用装起来」的中间态：注册顺序决定
+   * 条目一条条出现，签名会从「全隐藏」一路变成「全部可见」。这些中间态既不该广播
+   * （用户还没看到界面），也不该被当成基线 —— 基线取装完之后的那一份，之后就只剩
+   * 用户自己的装卸在改它。
+   */
+  private bootstrapped = false;
   private readonly manifests = new Map<string, PluginMarketManifest>();
   private readonly registrationOrder: string[] = [];
   private readonly entries = new Map<string, PluginEntry>();
@@ -227,6 +256,75 @@ export class PluginMarket extends Service {
     for (const entry of config.entries ?? []) this.register(entry);
   }
 
+  /**
+   * 「现在不该出现在侧栏/路由里的页面组件名」。
+   *
+   * 判据只有一条：这个页面**归属于某个可装卸条目**，而该条目当前不是 `installed`。
+   * 这里刻意不做「内置条目失败就不显示页面」：`builtIn` 是开机接线（首页、个人中心、
+   * 组态画布），它们一旦加载失败就把侧栏清空，等于把一个局部故障放大成整站不可用。
+   * 所以内置与宿主管理的条目**永远不产生隐藏项**，只有用户真的能卸掉的功能才算。
+   *
+   * **启动装载结束前返回空集**：那段时间条目正一条条从「未注册」变成「已安装」，
+   * 按「没装」算会把首屏本该有的页面一起藏掉。宿主壳的第一版菜单正是在这个窗口里
+   * 装配的（`final` 阶段的挂载插件先跑，`installBuiltIns()` 是同阶段的下一个插件），
+   * 命中过两个真实后果：首页 `pages` 也归某个 `defaultEnabled` 条目时 `homePage` 为
+   * 空、被入口门送去个人中心；深链接进 `/iot/device` 时守卫判不可达、被弹回根路径。
+   * 真正的用户卸载都发生在启动之后，所以这段放行不会把「已卸载的页面」永久漏出来 ——
+   * 装载落定后 {@link installBuiltIns} 会补一次广播，把最终的集合交给宿主重装配。
+   *
+   * 返回新集合而不是缓存的 Set：调用方（宿主菜单装配）会把它整个交给
+   * `planMenuRoutes`，缓存一个可变集合反而让「什么时候刷新」变成隐式契约。
+   */
+  hiddenPageComponents(): ReadonlySet<string> {
+    const hidden = new Set<string>();
+    if (!this.bootstrapped) return hidden;
+    if (this.pageOwners.size === 0) return hidden;
+    // 先在一条循环里算出「装了的是哪些 id」，不要把 `records` 的线性查找放进
+    // 归属表循环里：两个集合都只有几十项，但嵌套查找会让「谁慢」变成下一次加页面时的谜。
+    const installed = new Set<string>();
+    for (const record of this.records.value) {
+      if (record.state === "installed") installed.add(record.manifest.id);
+    }
+    for (const [component, ownerId] of this.pageOwners) {
+      const manifest = this.manifests.get(ownerId);
+      if (!manifest) continue;
+      // 内置 / 宿主管理的条目不可卸载，页面归宿主生命周期：永远显示。
+      if (manifest.builtIn || manifest.hostManaged) continue;
+      if (!installed.has(ownerId)) hidden.add(component);
+    }
+    return hidden;
+  }
+
+  /**
+   * 按当前**全部**清单重建页面归属表。
+   *
+   * 重建而不是「只改刚注册那一条」：归属表的输入是「注册了哪些条目、各自声明了哪些页面」，
+   * 那是个随时可能因为一次 `unregister()` 而整体变化的集合。增量维护在这里会漏一种情况 ——
+   * A 与 B 声明同一页时 A 先到（B 被拒），A 注销后那一页就谁都不归了，于是 B 明明没装、
+   * 页面却照常显示。条目只有几十条，整表重建的代价可以忽略，换来的是「表 == 清单」这条
+   * 不需要证明的不变量。
+   */
+  private rebuildPageOwners(): void {
+    this.pageOwners.clear();
+    for (const manifest of this.manifests.values()) {
+      for (const component of manifest.pages ?? []) {
+        const previous = this.pageOwners.get(component);
+        if (previous !== undefined) {
+          // 两个条目声明同一个页面是装配错误：静默让后者覆盖会让「卸载 A 却把 B 的页面
+          // 藏起来」这类症状在下一次改动时冒出来，而那时没人记得这里有一条隐式覆盖。
+          // 以注册顺序先到者为准 —— 后到的那个只会看到一条 warn，不会改归属。
+          if (previous !== manifest.id) {
+            console.warn(
+              `[plugin-market] 页面 ${component} 同时归属 ${previous} 与 ${manifest.id}，以先声明者为准`,
+            );
+          }
+          continue;
+        }
+        this.pageOwners.set(component, manifest.id);
+      }
+    }
+  }
+
   register(manifest: PluginMarketManifest, owner: Context = this.ctx): void {
     const normalizedManifest = normalizePluginManifest(manifest);
     const existing = this.manifests.get(normalizedManifest.id);
@@ -250,6 +348,7 @@ export class PluginMarket extends Service {
         throw new Error(`插件重复注册：${normalizedManifest.id}`);
       }
       this.manifests.set(normalizedManifest.id, normalizedManifest);
+      this.rebuildPageOwners();
       this.placeholders.delete(normalizedManifest.id);
       this.refresh(normalizedManifest.id, {
         runtimeState: this.registrationState(normalizedManifest.id),
@@ -266,6 +365,7 @@ export class PluginMarket extends Service {
       return;
     }
     this.manifests.set(normalizedManifest.id, normalizedManifest);
+    this.rebuildPageOwners();
     this.registrationOrder.push(normalizedManifest.id);
     this.refresh(normalizedManifest.id, {
       state: "available",
@@ -294,6 +394,7 @@ export class PluginMarket extends Service {
     });
     if (this.manifests.has(normalized.id)) {
       this.manifests.set(normalized.id, normalized);
+      this.rebuildPageOwners();
       this.refresh(normalized.id, {
         state: "installed",
         runtimeState: "active",
@@ -396,6 +497,7 @@ export class PluginMarket extends Service {
     if (this.entries.has(id))
       throw new Error(`插件仍在运行，不能移除清单：${id}`);
     this.manifests.delete(id);
+    this.rebuildPageOwners();
     this.registrationOwners.delete(id);
     this.placeholders.delete(id);
     this.entitlementChecks.delete(id);
@@ -404,6 +506,10 @@ export class PluginMarket extends Service {
     this.records.value = this.records.value.filter(
       (record) => record.manifest.id !== id,
     );
+    // 这一条自己不会再出现在菜单里了（清单都没了），但**它声明的页面**可能刚被
+    // 这里的 `rebuildPageOwners()` 让给了别的条目，也可能是最后一条声明者。
+    // 两种情况都改了隐藏集合，所以照样要走一次广播。
+    this.syncPageVisibility();
   }
 
   /**
@@ -429,9 +535,38 @@ export class PluginMarket extends Service {
         }
       }
     });
+    // 启动装载跑完，从这一刻起才允许广播（见 `syncPageVisibility`）。
+    this.bootstrapped = true;
+    this.lastPageVisibility = this.pageVisibilitySignature();
+    // 为什么这里还要补一次广播：宿主壳在 `final` 的**挂载**阶段就会装配第一版菜单，
+    // 而条目登记与 `installBuiltIns()` 排在它之后 —— 那次装配读到的隐藏集合必然是空的
+    // （归属表还没建起来）。于是「用户上次关掉了一个带页面的插件」这一条会在这张
+    // 早期菜单里丢掉：侧栏仍然有「产品与设备」，点进去白屏。
+    //
+    // 判据是「最终签名非空」：空签名说明没有页面该被藏起来，宿主那张空集合的菜单
+    // 正好就是对的，补发只会白跑一次 `loadProfile(force)`。非空则一定与它不同
+    // （挂载时归属表为空），补发是唯一能让两者对齐的时机 —— 用户此时还没做任何操作。
+    if (this.lastPageVisibility !== "" && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(MENUS_CHANGED_EVENT));
+    }
+  }
+
+  /**
+   * 兜底：用户真的动了装卸，就把「隐藏投影」打开。
+   *
+   * `installBuiltIns()` 是启动装载的正式收尾，但不是所有宿主都会走它（单测、独立预览、
+   * 别的组合根）。没有这一句时 {@link hiddenPageComponents} 会永远返回空集 ——
+   * 症状是「卸载了，菜单还在」，而那正是这条链路要消灭的东西。
+   * 只在**用户动作**里判：启动期那批安装包在 `quietly()` 里，不该被当成收尾信号。
+   */
+  private ensurePageProjectionLive(): void {
+    if (this.bootstrapped || this.quietDepth > 0) return;
+    this.bootstrapped = true;
+    this.lastPageVisibility = this.pageVisibilitySignature();
   }
 
   async install(id: string): Promise<void> {
+    this.ensurePageProjectionLive();
     const existing = this.pending.get(id);
     if (existing) return existing;
     const task = this.installNow(id);
@@ -458,6 +593,7 @@ export class PluginMarket extends Service {
    * `config` 一并带上：用户关掉一个配过的插件、过几天再打开，配置应该还在。
    */
   async uninstall(id: string): Promise<void> {
+    this.ensurePageProjectionLive();
     const manifest = this.manifests.get(id);
     if (manifest?.builtIn) {
       throw new Error(`内置插件由宿主生命周期管理：${id}`);
@@ -483,8 +619,15 @@ export class PluginMarket extends Service {
    * （见 `quietDepth`）。包在自己身上而不是只包调用点，是因为这段以后还会被
    * 别处调用（比如定时对齐），漏包一次就是一次静默的数据覆盖。
    */
-  private restorePersisted(): Promise<void> {
-    return this.quietly(() => this.restorePersistedNow());
+  private async restorePersisted(): Promise<void> {
+    // 读回**不写库**，但它会改变「哪些页面该消失」：上一次会话（或另一台设备）里
+    // 用户关掉过一个带页面的插件，库里的 `enabled: false` 要让菜单跟着少一行。
+    // 而这段跑在 `quietly()` 里，`syncPageVisibility()` 只会更新基线、不广播 ——
+    // 所以进这一段之前先取签名，出来之后按它补一次。漏了这一步的症状是
+    // 「登录后侧栏还留着已卸载插件的那一行，刷新才消失」。
+    const before = this.pageVisibilitySignature();
+    await this.quietly(() => this.restorePersistedNow());
+    this.publishPageVisibility(before);
   }
 
   private async restorePersistedNow(): Promise<void> {
@@ -793,6 +936,51 @@ export class PluginMarket extends Service {
     ].sort((left, right) =>
       left.manifest.name.localeCompare(right.manifest.name, "zh-CN"),
     );
+    this.syncPageVisibility();
+  }
+
+  /**
+   * 把「哪些页面该消失」的变化告诉宿主。
+   *
+   * 只有一件事要做：派发 `MENUS_CHANGED_EVENT`，让菜单装配重跑一次（`useLayoutSession`
+   * 监听它）。路由表、`availablePagePaths` 与侧栏都是那次装配写的，所以重新装配就等于
+   * 「侧栏少一行 + 直链 404」，不必重建 router，也不需要给端口发失效信号 ——
+   * {@link hiddenPageComponents} 本来就是函数式的即时投影，没有缓存快照可失效
+   * （对比 `host/router.ts` 的 `export let`，那里才是需要 `notifyResolverChange` 的形状）。
+   *
+   * 启动期（`quietDepth > 0` 或还没跑完 `installBuiltIns()`）只更新基线、不广播：
+   * 那时市场正在按代码清单把条目逐个装上，签名会从「全隐藏」一路变成「全部可见」，
+   * 这些中间态既没人看得到，广播出去还会让首屏的菜单重装十几次。
+   */
+  private syncPageVisibility(): void {
+    // 启动期只记基线（见上面 `installBuiltIns()` 的说明）。
+    if (this.quietDepth > 0 || !this.bootstrapped) {
+      this.lastPageVisibility = this.pageVisibilitySignature();
+      return;
+    }
+    this.publishPageVisibility(this.lastPageVisibility);
+  }
+
+  /**
+   * 与 `before` 比较，变了就记新基线并广播。
+   *
+   * `before` 是调用方在**改变发生之前**取的签名，而不是「上一次广播的签名」：
+   * `quietly()` 里的读回会把基线一起推平，两者在那种路径上不是同一个值。
+   */
+  private publishPageVisibility(before: string): void {
+    const signature = this.pageVisibilitySignature();
+    this.lastPageVisibility = signature;
+    if (signature === before) return;
+    // 还没跑完启动装载：宿主此时还没装配过菜单，记基线就够了（见 `installBuiltIns()`）。
+    if (!this.bootstrapped) return;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(MENUS_CHANGED_EVENT));
+    }
+  }
+
+  /** 隐藏集合的稳定签名：排序后用 NUL 拼起来，顺序变化不算变化。 */
+  private pageVisibilitySignature(): string {
+    return [...this.hiddenPageComponents()].sort().join("\u0000");
   }
 
   private async checkPaidEntitlement(
@@ -870,6 +1058,12 @@ export const pluginMarketRuntime: CordisPlugin = {
     await ctx.plugin(PluginMarket, config);
     const market = ctx.get("plugin-market")!;
     ctx.di.bindInstance(PluginMarket, market);
+    // 菜单层要问「这个页面归哪个条目、那个条目装没装」。绑定在这里而不是由宿主手写：
+    // 市场是自己那张归属表的唯一所有者，宿主重复描述一遍只会漂。
+    // 绑定时长跟着本次 apply 的 Fiber —— 市场卸载，端口跟着消失（菜单退回「全部照常显示」）。
+    ctx.di.bindInstance(HOST_PLUGIN_MENUS, {
+      hiddenPageComponents: () => market.hiddenPageComponents(),
+    });
     for (const id of config.autoInstall ?? []) await market.install(id);
   },
 };

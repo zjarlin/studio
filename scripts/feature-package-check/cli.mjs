@@ -97,7 +97,7 @@ if (problems.length) {
 
 console.log(
   `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
-    `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0）；` +
+    `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0；页面形状字段都在 \`defineOptions\` 里）；` +
     `组态 ${boundaries.packages} 个功能包的包级边界（清单契约、跨包相对引用、深层 src、包级成环）无问题；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
     `宿主声明的 studio 依赖全部可解析；` +

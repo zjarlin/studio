@@ -9,7 +9,16 @@
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
     "./frontend/*": "./frontend/*"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/iot-alert-ui": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",

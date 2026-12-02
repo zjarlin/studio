@@ -49,6 +49,8 @@ export {
   DatabaseUnavailableError,
   classifyDatabaseError,
   classifyDbWriteFailureOf,
+  isDbRejectionOf,
+  isTriggerGuardCode,
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
@@ -132,6 +134,7 @@ export type {
 export { readSqliteDatabaseBytes, sqljsDriver } from './driver/sqljs.ts'
 export { textOf, textColumnOf } from './text.ts'
 export {
+  integerWidthOf,
   isRegistrableColumn,
   normalizeSqliteType,
   storageTypeOf,

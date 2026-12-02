@@ -3,7 +3,6 @@ import {
   ApiController,
   defineRouteApp,
   receiveObjectBody,
-  requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
@@ -65,14 +64,12 @@ export class DatabaseSettingsController extends ApiController {
 
   private defineRoutes(): RouteApp {
     return defineRouteApp<HttpContext>(DATABASE_SETTINGS_PATH, (app) => app
-      .get('', async ({ context }) => {
-        requirePrincipalOf(context)
-        await this.settings.authorize(context)
+      .get('', async () => {
+        await this.settings.authorize()
         return this.settings.state()
       })
-      .put('', async ({ context, rawBody }) => {
-        requirePrincipalOf(context)
-        await this.settings.authorize(context)
+      .put('', async ({ rawBody }) => {
+        await this.settings.authorize()
         let value: ConnectionInput
         try {
           value = parseConnection(receiveObjectBody(rawBody))
@@ -82,9 +79,8 @@ export class DatabaseSettingsController extends ApiController {
         await this.settings.save(value)
         return this.settings.state()
       })
-      .delete('', async ({ context }) => {
-        requirePrincipalOf(context)
-        await this.settings.authorize(context)
+      .delete('', async () => {
+        await this.settings.authorize()
         await this.settings.reset()
         return this.settings.state()
       }))

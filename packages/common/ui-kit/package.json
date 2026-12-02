@@ -32,6 +32,7 @@
     "./shared/icon-renderer": "./shared/icon-renderer.ts",
     "./shared/message": "./shared/message.ts",
     "./shared/router": "./shared/router.ts",
+    "./shared/plugin-menus": "./shared/plugin-menus.ts",
     "./shared/storage": "./shared/storage.ts",
     "./shared/viewport": "./shared/viewport.ts",
     "./shared/upload": "./shared/upload.ts",

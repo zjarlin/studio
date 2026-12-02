@@ -12,8 +12,7 @@
 // 而那条环没有任何实际收益。
 import { createI18n } from 'vue-i18n'
 import { HOST_I18N, type HostI18nPort, type LocaleMessages } from '../shared/index.ts'
-import { copyMessages, mergeMessages, t as shellTranslate } from './messages/index.ts'
-import { messages as componentMessages } from './messages/page.ts'
+import { copyMessages, mergeMessages, t as builtinTranslate } from './messages/index.ts'
 
 export interface VueI18nOptions {
   /**
@@ -27,14 +26,17 @@ export interface VueI18nOptions {
   /** 额外词条（扁平键），按语言分组。宿主自己的语言包从这里进。 */
   messages?: Record<string, LocaleMessages>
   /**
-   * 组件级词条优先：缺省时先查 `./messages/page.ts`（ui-kit 组件通用词条），
-   * 再查壳词条，最后原样返回键名。宿主需要更具体的表时覆写这一项。
+   * 缺省就是模块级 `t()`（内置三张表 → 键名本身）。
+   *
+   * **不要再**在这里单独叠 `./messages/page.ts`：那张表已经并进 `./messages` 的
+   * `defaults`。两条路径各查一张表时的症状是「同一个弹窗里按钮是 `common.ok`、
+   * 正文是中文」—— `@ui-kit/host` 的 `message.confirm()` 走模块级 `t()`，
+   * 页面走 `useI18n()`，谁缺表只看调用方 import 了哪一个。
+   *
+   * 宿主需要整张换成自己的表时才覆写这一项。
    */
   translate?: (key: string) => string
 }
-
-/** 缺省翻译顺序：组件词条 → 壳词条 → 键名本身。 */
-const defaultTranslate = (key: string): string => componentMessages[key] ?? shellTranslate(key)
 
 /**
  * 创建 vue-i18n 实例与端口，**但不**绑定容器、**也不**装进 Vue 应用。
@@ -45,7 +47,7 @@ const defaultTranslate = (key: string): string => componentMessages[key] ?? shel
  */
 function buildVueI18n(options: VueI18nOptions = {}) {
   const locale = options.locale ?? 'zh-CN'
-  const translate = options.translate ?? defaultTranslate
+  const translate = options.translate ?? builtinTranslate
   const i18n = createI18n({
     legacy: false,
     globalInjection: true,
@@ -100,7 +102,7 @@ export const createVueI18n = buildVueI18n
  * 截图里露出 `pageHost.selectIcon` 这种未翻译键）。
  */
 export function createStaticI18nPort(options: Pick<VueI18nOptions, 'translate' | 'locale'> = {}): HostI18nPort {
-  const translate = options.translate ?? defaultTranslate
+  const translate = options.translate ?? builtinTranslate
   return {
     translate: (key: string) => translate(key),
     locale: () => options.locale ?? 'zh-CN',

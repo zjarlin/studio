@@ -3,9 +3,23 @@ import { Contribution } from '@zjarlin/cordis-ext/frontend'
 
 export type PageKind = 'component' | 'metadata' | 'canvas'
 
+/**
+ * 页面形状：**组件自己的事**，由同文件 `defineOptions({ … })` 声明，采集期写进这份 meta。
+ *
+ * 放在这里而不是只放 `v-meta`，是因为路由装配、壳选择、KeepAlive 判定都要读它：
+ * 组件包在 `defineAsyncComponent` 里之后，外层的 `layout` / `mobileFooter` 选项就读不到了，
+ * 所以由 `ComponentPage` 把构建期声明一并带上，下游只认这一份。
+ */
 export interface PageMeta {
   readonly component?: string
+  /** 这一页渲染在哪个壳：`admin` | `mobile` | `fullscreen`。缺省 `admin`。 */
+  readonly layout?: string
+  /** `layout: 'mobile'` 的旧写法，等价。 */
   readonly mobileScreen?: boolean
+  /** 移动壳底栏开关；`true` 才显示。 */
+  readonly mobileFooter?: boolean
+  /** `false` = 不参与 KeepAlive 缓存。缺省缓存。 */
+  readonly keepAlive?: boolean
   readonly [key: string]: unknown
 }
 

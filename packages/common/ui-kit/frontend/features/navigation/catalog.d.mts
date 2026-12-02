@@ -24,7 +24,7 @@ export interface MenuNodeData {
   menuParentId?: number
   /**
    * 运行期资源编码：这类节点由 `runtime_resource` 派生，id 是字符串，
-   * 因此没有 `menuId`。它的「上级」在资源登记的 `definition.menu.parent` 里。
+   * 因此没有 `menuId`。它的「上级」在资源登记的 `definition.menu.parentPath` 里（目录绝对路径）。
    */
   runtimeResource?: string
 }

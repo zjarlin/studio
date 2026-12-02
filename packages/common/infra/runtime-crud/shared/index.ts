@@ -46,6 +46,26 @@ export interface MetadataDocument {
   code?: unknown
   option?: {
     column?: MetadataField[]
+    /**
+     * 静态过滤：这一页永远只看这些行（例如 `{ "deleted": 0 }`）。
+     *
+     * 与查询栏的 `search` 是两件事：`search` 是用户临时输入的，`base` 是页面事实。
+     * 它由控制器并入每一次 `page`，并在**新建**时并进提交体 —— 否则新建出来的行
+     * 不满足这份过滤条件，建完就从列表里消失（`deleted: 1` 那类静默故障的形状）。
+     */
+    base?: Record<string, unknown>
+    /**
+     * 左树右表：给「父表 + 子表」形状的页面用的布局声明。
+     *
+     * ```json
+     * { "resource": "dict_type", "labelProp": "name", "valueProp": "type",
+     *   "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 } }
+     * ```
+     *
+     * 左树取 `resource` 的一页（按 `labelProp` 升序），选中节点后用 `filterProp` +
+     * `valueProp` 作为右表的动态过滤。没有这个键就是普通的单表 CRUD。
+     */
+    split?: Record<string, unknown>
     [key: string]: unknown
   }
   [key: string]: unknown
@@ -68,7 +88,12 @@ export interface RuntimeResourceMetadata {
   permissions: RuntimeResourcePermissions
 }
 
-/** 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一复用 RuntimeData。 */
+/**
+ * 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一复用 RuntimeData。
+ *
+ * 上级只有 `parentPath`（绝对路径，形如 `/infra`）。旧的 `parent`（目录中文名）已退役：
+ * 按名字匹配意味着改一次目录名就让所有资源掉到顶层，且自建目录的 URL 取决于遍历顺序。
+ */
 export interface RuntimeResourceEntry {
   code: string
   label: string
@@ -76,7 +101,8 @@ export interface RuntimeResourceEntry {
   menu?: {
     name?: string
     path?: string
-    parent?: string
+    /** 上级目录的**绝对路径**；缺省 = 顶层。 */
+    parentPath?: string
     icon?: string
     sort?: number
     visible?: boolean
@@ -151,11 +177,28 @@ export interface RegistrationDraft {
 }
 
 /**
- * 「零代码登记」的三个入口 —— 与 CRUD 六个端点分开放。
+ * 一条已有登记的原文。
  *
- * 为什么单列一个契约面：这三条**没有被登记的资源**可以调（它们回答的正是
+ * `definition` 是**字符串**（登记表那一列是 `text`，存的是 JSON 原文），
+ * 不是解析好的对象 —— 让调用方自己 `JSON.parse` 才能在语法坏掉时给出
+ * 「坏在哪」而不是「undefined 不是对象」。
+ */
+export interface RegistrationRecord {
+  /** 有登记时是资源编码。 */
+  code?: string
+  /** 登记表里那一列 JSON 原文。 */
+  definition?: string
+}
+
+/**
+ * 「零代码登记」的入口 —— 与 CRUD 六个端点分开放。
+ *
+ * 为什么单列一个契约面：前三条**没有被登记的资源**可以调（它们回答的正是
  * 「该登记成什么」），而 CRUD 六个端点每一条都要先有一条登记。把它们塞进
  * `RuntimeCrudService` 会让「页面对哪个资源做什么」这句话出现例外。
+ *
+ * 后两条（`definition` / `saveDefinition`）是「登记完之后要改它」的那一段：
+ * 它们操作的是**登记表本身**，语义上属于登记而不是数据页。
  */
 export abstract class RuntimeRegistrationService {
   /** 库里有哪些表、哪些能登记、哪些已登记。 */
@@ -174,6 +217,27 @@ export abstract class RuntimeRegistrationService {
 
   /** 撤销一条登记（对 `runtime_resource` 发 `DELETE`）。 */
   abstract unregister(code: string): Promise<void>
+
+  /**
+   * 读一条**已有**登记的 definition 原文。
+   *
+   * ## 为什么这条必须在这里，而不是「去数据页的元数据对话框里改」
+   *
+   * 那条路径在代码里是真的（`RuntimeCrud.vue` 的 `openMetadataEditor`），但它要求
+   * 用户先**在侧边菜单里找到那张表的数据页** —— 而权限点全空的登记压根不会出现在
+   * 菜单里（`/resources` 只发调用方有读权限的资源，空权限点是「永远拒绝」）。
+   *
+   * 于是「登记成功但看不见」这一格，在登记页上没有任何出口：列表里它标着
+   * `registered` 且能撤销，但用户真正想做的（把权限点填上、让它出现）做不到。
+   * 这条端点让登记页能把它读回来、在同一个表单里改。
+   *
+   * 走的是 `runtime_resource` 这条普通资源的 `page`（按 `code` 过滤），
+   * 不另开端点：那条路径的租户与权限判据与删登记完全一致。
+   */
+  abstract definition(code: string): Promise<RegistrationRecord>
+
+  /** 把一份改过的 definition 写回已有登记（对 `runtime_resource` 发 `PUT update`）。 */
+  abstract saveDefinition(code: string, definition: MetadataDocument): Promise<void>
 }
 
 /**

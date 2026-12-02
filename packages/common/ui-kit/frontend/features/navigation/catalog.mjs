@@ -87,7 +87,7 @@ function menuTree(menus) {
 // `runtime-resource:<code>` 这种**字符串**（它们不在 `system_menu` 里），
 // 所以 `menuId` 必然是 undefined。只判数字 id 的话，这些页面连右键都弹不出来 ——
 // 「基础设施」下那一串正好全是这类节点。它们的「上级」写在资源登记的
-// `definition.menu.parent` 里，不是 `system_menu.parent_id`，因此必须带上这一位
+// `definition.menu.parentPath` 里（目录绝对路径），不是 `system_menu.parent_id`，因此必须带上这一位
 // 才能让右键知道该走哪条写通道。
 function menuData(row) {
   return {

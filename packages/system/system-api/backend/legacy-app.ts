@@ -5,7 +5,7 @@ import {
   platformError,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { logRejectedRequest, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   NOT_HANDLED,
@@ -117,6 +117,12 @@ export class LegacyHttpApplication {
    * 需要它的事件（写 `system_sms_code.create_ip`）记空串。
    */
   async handleRequest(request: Request, clientIp?: string | null): Promise<Response> {
+    // 拒绝路径要记耗时，所以起点在这里而不是在路由层：路由层的 `beforeHandle` 只覆盖
+    // 「进了 Elysia」的那一半，而这一层还要覆盖「连 Elysia 都没进」的那一半。
+    const startedAt = performance.now()
+    // 与路由层同形的路径（剥掉 `API_PREFIX`），只给日志用。算在 `try` 外面：
+    // 拒绝路径上拿到的正是「连前缀都不对」这类请求，那时 `routePath()` 只会再抛一次。
+    const pathForLog = this.logPathOf(request)
     try {
       // ① 租户请求头校验，在**路由匹配之前**。
       //
@@ -187,12 +193,42 @@ export class LegacyHttpApplication {
       // 也是 HTTP 对 HEAD 的要求 —— 客户端靠 `content-length` 判断资源大小。
       return await headOnlyOf(response)
     } catch (error) {
+      const failure = this.errorResponse(error)
+      /**
+       * 记一条「没进路由」的访问日志。
+       *
+       * 这一支里的请求**全都**没进 Elysia：缺令牌 / 令牌失效（`contexts.authenticated()`
+       * 抛）、路径没注册（`RouteNotRegistered`）、方法不对（`MethodNotAllowed`）、
+       * `tenant-id` 不是整数（`contexts.validate()` 抛）。路由层的三条钩子一个都不会
+       * 触发，于是不在这里补一条的话，这几类请求在日志里完全不存在 —— 而它们正是
+       * 「为什么 401」「这个地址是不是没迁」要被回答的那几类。
+       *
+       * 只传**常量文案**：`normalizeError` 刻意不透 `error.message`（`pg` / `fs` 的异常
+       * 带连接串与绝对路径），那它就不该出现在日志里 —— 日志与响应必须说同一件事，
+       * 否则「用户看到的」与「我们记下的」对不上，排障时会先怀疑日志。
+       */
+      const reason = rejectionReasonOf(error)
+      const code = rejectionCodeOf(error)
+      logRejectedRequest({
+        request,
+        // 与路由层同形：剥掉 `API_PREFIX`。`routePath()` 在 `try` 里抛的就是
+        // 「前缀都不对」，所以这里要单独算 —— 算不出来（连 URL 都坏）时留空，
+        // 由日志侧回落到原始 pathname。
+        ...(pathForLog === undefined ? {} : { path: pathForLog }),
+        status: failure.status,
+        // 旧协议绝大多数拒绝是 `http=200 + code=401`：只记 HTTP 状态的话日志里全是
+        // 200，而排障时问的正是「为什么 401」。两个数字不一致本身就是这个协议的特征。
+        ...(code === undefined ? {} : { code }),
+        kind: failure.status === 405 ? 'methodNotAllowed' : rejectionKindOf(error),
+        ...(reason === undefined ? {} : { reason }),
+        durationMs: Math.round(performance.now() - startedAt),
+        ...(clientIp === undefined ? {} : { clientIp }),
+      })
       // `HEAD` 在**错误路径**上同样要丢正文：Ktor 的 `AutoHeadResponse` 是引擎层
       // 行为，`/nope` 的 404 信封在 JVM 上 `HEAD` 与 `GET` 同头、正文为空。
       // 修前这一支直接把 `errorResponse` 的响应交出去 —— 进程内调用 `HEAD /nope`
       // 会真的拿到那 54 字节信封（真 `Bun.serve` 下被运行时按 HEAD 丢掉，所以
       // 只有进程内才看得见，而桌面壳 / CLI / 契约夹具全走进程内）。
-      const failure = this.errorResponse(error)
       if (request.method.toUpperCase() !== 'HEAD') return failure
       return await headOnlyOf(failure)
     }
@@ -357,6 +393,30 @@ export class LegacyHttpApplication {
     throw new RouteNotRegistered()
   }
 
+  /**
+   * 给日志用的路径：能剥掉 `API_PREFIX` 就剥，剥不掉就留原样。
+   *
+   * 为什么必须与路由层同形：同一条 `GET /admin-api/system/dept/list`，进了路由的那次
+   * 在日志里记的是 `/system/dept/list`（路由实例的 `prefix` 是 `/system/dept`）。
+   * 若这里记完整 URL，「按 path 分组数请求」会得到两批互不相交的键 —— 而**这种分裂
+   * 不会报错**，只是让「这个端点被调了多少次」永远少一半。
+   *
+   * 为什么不复用 {@link routePath}：那个函数对「前缀不对」抛 `RouteNotRegistered`，
+   * 而这里正在记录的恰恰是这类请求。也不做 `/` 折叠与解码：日志要记的是**客户端
+   * 发的那个串**，归一化只服务于路由匹配，混用会让「多一个斜杠」这类缺陷在日志里消失。
+   */
+  private logPathOf(request: Request): string | undefined {
+    let pathname: string
+    try {
+      pathname = new URL(request.url).pathname
+    } catch {
+      return undefined
+    }
+    const prefix = this.options.apiPrefix.replace(/\/$/, '')
+    if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return pathname
+    return pathname.slice(prefix.length) || '/'
+  }
+
   private routePath(request: Request): string {
     // 折叠重复斜杠：Ktor 的路径解析把 `//` 归一成 `/`，182 实测
     // `/admin-api//system/dept/list` 与 `/admin-api/system/dept/list` 同一条路由。
@@ -423,6 +483,57 @@ export class LegacyHttpApplication {
   }
 }
 
+
+/**
+ * 拒绝原因的分类（日志里的 `errorKind`）。
+ *
+ * 与 {@link errorResponse} 的分支**一一对应**，但用的是日志侧的词汇：
+ * `routeMiss` / `methodNotAllowed` 是适配器自己的两种失败，`authentication` 等是
+ * 平台错误的 `kind`。不复用 `errorResponse` 的返回值：那个函数返回 `Response`，
+ * 从 `Response` 反推分类等于让日志依赖响应形状 —— 而响应形状是给客户端的契约
+ * （它随时可能变），耦合会把「改一个响应」变成「悄悄改了日志口径」。
+ */
+function rejectionKindOf(error: unknown): string {
+  if (error instanceof RouteNotRegistered) return 'routeMiss'
+  if (error instanceof MethodNotAllowed) return 'methodNotAllowed'
+  if (isBusinessError(error)) return 'business'
+  if (isPlatformError(error)) return error.kind
+  return 'unknown'
+}
+
+/** 404 / 500 这两个信封码是旧协议的常量，不另编一份「语义化」名字。 */
+const LEGACY_NOT_FOUND_CODE = 404
+const LEGACY_SERVER_ERROR_CODE = 500
+
+/**
+ * 信封里的业务码（`body.code`）。
+ *
+ * 与 {@link errorResponse} 的分支逐个对齐：405 没有信封，所以没有码；业务码错误给
+ * 那个具体数字（例如 `1002002005`）；平台错误给它的 `status`；兜底的未知异常给 500。
+ * **不从 `Response` 读**：体已经吐给客户端了，再读一次等于为了日志把响应复制一遍。
+ */
+function rejectionCodeOf(error: unknown): number | undefined {
+  if (error instanceof MethodNotAllowed) return undefined
+  if (error instanceof RouteNotRegistered) return LEGACY_NOT_FOUND_CODE
+  if (isBusinessError(error)) return error.code
+  if (isPlatformError(error)) return error.status
+  return LEGACY_SERVER_ERROR_CODE
+}
+
+/**
+ * 日志里的原因文案：只给**本来就是常量**的那些。
+ *
+ * `RouteNotRegistered` 的文案就是客户端看到的那句 `请求地址不存在`；业务码与平台
+ * 错误的文案本来就是给用户看的。兜底的未知异常一律不给 —— 它的 `message` 可能带
+ * 连接串，而 `errorResponse` 对外也只说 `服务器内部错误`。日志与响应说同一句话是
+ * 刻意的：「用户看到的」与「我们记下的」不一致时，排障会先怀疑日志。
+ */
+function rejectionReasonOf(error: unknown): string | undefined {
+  if (error instanceof RouteNotRegistered) return error.message
+  if (isBusinessError(error)) return error.message
+  if (isPlatformError(error)) return error.message
+  return undefined
+}
 
 /**
  * 把「带业务码符号的普通 Error」还原成 {@link LegacyBusinessError}。

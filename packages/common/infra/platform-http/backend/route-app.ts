@@ -7,6 +7,16 @@ import { Elysia, type AnyElysia } from "elysia"
  */
 export type { AnyElysia }
 
+import { installRouteAspects, withCallFrame } from "./aspects.ts"
+import { installRouteAuthAspect } from "./route-auth.ts"
+import { installRouteLog } from "./route-log.ts"
+import {
+  ROUTE_CLIENT_IP,
+  ROUTE_ORIGINAL_METHOD,
+  clientIpOf,
+  isHeadRequest,
+  originalMethodOf,
+} from "./request-facts.ts"
 import { isPlatformError } from "../shared/index.ts"
 import { isRawRouteResponse, rawRouteResponse } from "../shared/index.ts"
 
@@ -75,65 +85,6 @@ export const RAW_BODY: unique symbol = Symbol.for("zjarlin.platform-http.raw-bod
  * 用文本通道），而少挂一个符号的症状是「`undefined` 被当成 `Uint8Array` 用」。
  */
 export const RAW_BYTES: unique symbol = Symbol.for("zjarlin.platform-http.raw-bytes")
-
-/**
- * 适配器把 `HEAD` 重派成 `GET` 之后，**原始方法**记在这个符号上。
- *
- * ## 为什么必须有这一位
- *
- * Ktor 的 `AutoHeadResponse` 把 `HEAD` 重派给那条 `GET` 的处理器，最后再把正文
- * 丢掉。适配器照做了（`system-api/backend/legacy-app.ts` 的 `handleRequest`：
- * `new Request(request, { method: 'GET' })` 再分发），于是处理器看到的
- * `request.method` 恒为 `GET` —— HEAD 与 GET 在语义上**不同**的地方就再也判不出来。
- *
- * 而它确实不同：`/infra/file/content/{id}` 带 `Range: bytes=0-4` 时，JVM 上
- * **GET 是 206、HEAD 是 200**（段头照带，`/root/wt-probe/f18.py` 实测）。
- * 没有这一位，HEAD 会拿到 206 —— 而 206 的语义是「正文是这一段」，
- * 探测续传的客户端会据此认为响应体不完整。
- *
- * 不用请求头传：那是**可被客户端伪造**的通道（`x-original-method: HEAD` 会让
- * 一条 GET 变成「无正文的 200」），而且「请求头里有、转发出去却没了」这类事故
- * 排查起来要跨两层。符号只在本进程的路由层之间传递，出不了这个进程。
- */
-export const ROUTE_ORIGINAL_METHOD: unique symbol = Symbol.for(
-  "zjarlin.platform-http.original-method",
-)
-
-/**
- * 客户端的**套接字对端地址**（Kotlin `call.request.origin.remoteHost` 的同义词）。
- *
- * ## 为什么它必须是一条独立通道，不能从请求头拼
- *
- * JVM 侧的取法只有一处，三次实测（`/root/wt-probe/sms/p4.py`）：
- *
- * | 客户端发的头 | JVM 落库的 `used_ip` |
- * | --- | --- |
- * | 什么都不带 | `172.16.1.1` |
- * | `X-Forwarded-For: 9.9.9.9` | `172.16.1.1` |
- * | `X-Real-IP: 8.8.8.8` | `172.16.1.1` |
- * | 两个都给 | `172.16.1.1` |
- *
- * `172.16.1.1` 是 docker 网桥（socket 对端），四个头一个都没被采信 ——
- * `impl-web-ktor` 没装 `XForwardedHeaders`（全仓 grep 为零命中）。
- * 所以这里**也不能**退回到「`X-Forwarded-For` → `X-Real-IP` → 对端」那条链：
- * 那条链是 `SystemLogStarter.userIp()` 的取法（日志模块自己的口径），
- * 与认证模块的 `origin.remoteHost` 是**两套**判据。混用时,一个能伪造的头会让
- * 「验证码风控」看到攻击者填的 IP。
- *
- * ## 为什么要带上「这是 JVM 的缺陷」这句话
- *
- * 反代（Caddy）后面，socket 对端恒为代理地址，JVM 与这里都会记成同一个值。
- * 那是 Kotlin 的既有行为，本轮照抄而不是顺手修 —— 「修」在这里等于给风控换一套
- * 数据来源，而风控阈值是按旧口径定的。台账按「有意保留」记账。
- *
- * ## 通道
- *
- * 值由**监听器**（`Bun.serve` 的 `fetch(request, server)` 里 `server.requestIP(request)`）
- * 取得，经 `app.http.handleRequest(request, clientIp)` → 适配器 →
- * {@link RouteAppRequest.clientIp} 一路传到本符号，处理器用 {@link clientIpOf} 取。
- * 不走请求头：那是客户端能伪造的通道，而这一位的全部用途是「这条请求从哪来」。
- */
-export const ROUTE_CLIENT_IP: unique symbol = Symbol.for("zjarlin.platform-http.client-ip")
 
 /**
  * 「这条响应是 `onError` 造的」的响应头标记。
@@ -476,8 +427,40 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
   reserved?: readonly RouteSpec[],
 ): RouteApp<Ctx> {
   assertRouteKey(routeKey)
+  /**
+   * 路由实例。它比 `new Elysia(...)` 多一件事：**注册 handler 时把它包一层切面**
+   * （见 `aspects.ts`）。这件事放在这里而不是每个功能包里，是为了让「非匿名路由
+   * 一律需要主体」成为结构性事实，而不是每条路由上记得写的一句话。
+   *
+   * 没有任何切面登记时行为逐字相同：包装函数在分发时发现切面为空，直接调用原
+   * handler 并返回它的原值（同步处理器仍然同步返回）。
+   */
+  // 默认装上「非匿名路由必须有主体」这条切面。它是**幂等**的：每个 Controller
+  // 建 RouteApp 时都会调一次，但同一个进程里只会有一条（按 id 判）。
+  //
+  // 装在 `defineRouteApp` 里而不是宿主的启动代码里，是为了让「没有装配任何鉴权」
+  // 这件事不再可能：这个包是唯一的 Elysia 创建点（Studio 约束），
+  // 于是「这个包建出来的路由一定受保护」就成了结构性事实。
+  installRouteAuthAspect()
+  const elysia = new Elysia({ ...ELYSIA_OPTIONS, prefix: routeKey }) as unknown as Elysia
+  // 不传 `packageName`：路由的签名靠 `marked('Route')` 就能唯一选中，
+  // 而包名在这里只能靠推断（`import.meta.url` 深到具体文件），
+  // 推断错的症状是「按包名写的切点静默不命中」—— 不写比写错好。
+  installRouteAspects(elysia)
+  /**
+   * 访问日志的三个钩子，**排在平台自己的 `onError` / `onAfterHandle` 之前**。
+   *
+   * 顺序是 Elysia 的硬语义，不是风格：`onError` 是「第一个返回非空值的处理器赢」，
+   * 而下面平台的 `onError` 一定会 `return` 错误信封 —— 日志排在它后面就永远不执行，
+   * 且没有任何报错。`onAfterHandle` 同理：平台那条会把 `rawRouteResponse` 换成
+   * 真 `Response`，日志里看到的就不再是处理器的原返回值。
+   *
+   * 收的是**建了一半**的实例（它只挂钩子、返回 void），不是链尾 `use()` 一个子应用：
+   * 少一层「子应用作用域与 `as: 'global'` 谁赢」的推理。
+   */
+  installRouteLog(elysia, { routeKey })
   const app = configure(
-    new Elysia({ ...ELYSIA_OPTIONS, prefix: routeKey })
+    elysia
       /**
        * 把「适配器已经算好的两样东西」暴露给处理器。
        *
@@ -514,8 +497,12 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
         // 在不读体的前提下认出「这是错误信封，不是文件字节」。见 {@link ROUTE_ERROR_HEADER}。
         set.headers[ROUTE_ERROR_HEADER] = "1"
         // 状态码恒为 200：旧协议把业务码放在信封 `code` 里，HTTP 恒 200
-        // （见 `system-api` 的 `errorResponse`）。这里不打日志、不翻译文案，
-        // 只把错误原样带回调用方 —— 决定对外形状的是适配器，不是路由。
+        // （见 `system-api` 的 `errorResponse`）。这里不翻译文案，只把错误原样
+        // 带回调用方 —— 决定对外形状的是适配器，不是路由。
+        //
+        // 这里**也不打日志**：失败请求的那一条由 `installRouteLog` 挂的钩子写，
+        // 而它排在前面（见上面那段顺序说明）。在这个 `return` 之后补一句日志是
+        // 死代码 —— Elysia 的 `onError` 是「第一个返回非空值者赢」。
         set.status = 200
         return { [ROUTE_ERROR_MARK]: payload }
       },
@@ -623,8 +610,22 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
         : typeof cachedRaw === "string" ? cachedRaw : textOfBytes(allBytes)
       if (!wantsBytes && typeof cachedRaw !== "string") carrier[RAW_BODY] = raw
       const bytes = wantsBytes ? allBytes : undefined
-      const response = await app.handle(
-        forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod, clientIp),
+      /**
+       * 分发时建一个**流程上下文**：服务层靠 `currentContext()` 取登录态，
+       * 不必把 `HttpContext` 一路当形参传下去（见 `@zjarlin/aspectt/http` 的
+       * `call-context.ts`）。
+       *
+       * 为什么建在这里而不是 Elysia 的 `derive`：`derive` 排在**请求体解析之后**，
+       * 而这条链还要覆盖「解析失败」的路径；并且 `derive` 的产物只在处理器里可见，
+       * 服务层看不到。`AsyncLocalStorage` 会跟着 `await` 一直传下去，两种都能覆盖。
+       *
+       * 同步处理器不受影响：`runInCall` 同步调用 `run` 并原样返回它的值。
+       */
+      const response = await withCallFrame(
+        { context, routeKey, method, path },
+        () => app.handle(
+          forwardedRequest(urlOf(path, search), request, raw, context, bytes, originalMethod, clientIp),
+        ),
       )
 
       /**
@@ -1207,51 +1208,19 @@ export function requirePrincipalOf(
 }
 
 /**
- * 这条请求**原本**是什么方法。
+ * 请求上的平台事实（原始方法 / 客户端地址）的**读取面**。
  *
- * 适配器会把 `HEAD` 重派成 `GET`（Ktor `AutoHeadResponse` 的形状），之后
- * `request.method` 就不再是客户端发的那个方法了。这一位把原文带回来 ——
- * 见 {@link ROUTE_ORIGINAL_METHOD}。
- *
- * 没被改写过时回 `request.method`：调用方不需要知道「有没有改写这件事」。
+ * 符号与读取函数的实现住在 `request-facts.ts`：本文件要 import `route-log.ts`
+ * 装访问日志钩子，而日志要读这两位 —— 定义留在这里就成模块环。这里只做再导出，
+ * 功能包的 import 路径不变。
  */
-export function originalMethodOf(request: Request): string {
-  const original = (request as unknown as Record<symbol, unknown>)[ROUTE_ORIGINAL_METHOD]
-  return typeof original === "string" ? original : request.method
-}
-
-/**
- * 这条请求的客户端**套接字对端地址**。
- *
- * 两个可能的来源，按可信度排：
- *
- * 1. {@link ROUTE_CLIENT_IP} 符号（监听器给的真值）；
- * 2. `null` —— 「这个宿主拿不到」。
- *
- * **没有第三条**「从请求头猜」：见 {@link ROUTE_CLIENT_IP} 里那四条实测，
- * JVM 一个头都不采信。给一个 `X-Forwarded-For` 的兜底会让「同一份代码在
- * 反代后面记录代理 IP、在直连时记录真实 IP」这件事变成**静默的**行为差异，
- * 而风控阈值与审计都是按前者定的。
- *
- * 调用方拿到 `null` 时应当写空串而不是抛错：JVM 侧的
- * `system_sms_code.create_ip` 是 NOT NULL，`''` 是唯一不改变写入形状的替身
- * （把一条「发一条验证码」变成 500 的代价远大于少一个 IP）。
- */
-export function clientIpOf(request: Request): string | null {
-  const value = (request as unknown as Record<symbol, unknown>)[ROUTE_CLIENT_IP]
-  return typeof value === "string" ? value : null
-}
-
-/**
- * 原始方法是不是 `HEAD`。
- *
- * 与 `request.method === "HEAD"` **不等价**：后者在本层恒为假（适配器已经重派成
- * `GET`）。要用哪一个取决于「问的是这一次 Elysia 调用，还是客户端发的那条请求」——
- * 协议语义一律用这个。
- */
-export function isHeadRequest(request: Request): boolean {
-  return originalMethodOf(request).toUpperCase() === "HEAD"
-}
+export {
+  ROUTE_ORIGINAL_METHOD,
+  ROUTE_CLIENT_IP,
+  originalMethodOf,
+  clientIpOf,
+  isHeadRequest,
+} from "./request-facts.ts"
 
 /**
  * 把客户端的请求体**原字节**读出来（二进制端点用）。

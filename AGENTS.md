@@ -167,6 +167,7 @@
 - **功能包内不写 `new Elysia()`。** Elysia 实例只有一个创建点：`@zjarlin/platform-http` 的 `defineRouteApp(...)`。Controller 声明 `routeKey` 与 `routeApp`，由平台的协议适配器装到宿主那一个 Elysia 上；功能包自己 `new Elysia()` 会让「一个应用」变成「每个包一个应用」，鉴权、错误翻译、OpenAPI 采集全部失效，且 `getAll(ApiController)` 收集不到它。
 - 同一路由前缀下的自定义端点、鉴权、请求解析、流式响应和 OpenAPI 传输逻辑必须合入该前缀的那个 Controller，不要保留平行的 Route/Routes 入口。
 - 确实无法成型的宿主或框架装配边界也必须以 `*Controller` 命名并登记进本包的 `backend/controllers.ts`，不得回退到 `Routes` 或 `RouteContributor` 命名。
+- **路由不再手写鉴权。** `defineRouteApp` 自动装「非匿名路由需要主体」的切面（`packages/common/infra/platform-http/backend/route-auth.ts`），401 在进处理器之前就抛，文案是旧协议那句 `未登录或令牌已失效`。所以处理器第一行写 `requirePrincipalOf(context)` 现在是**冗余**的（本项目已全部删除），需要主体时用 `requireCurrentPrincipal()`，需要租户时用 `currentVisitTenantId()` —— 都从本次调用的流程上下文里现取，不再把 `HttpContext` 当形参往下传。真正公开的端点写 `detail: { anonymous: true }`，那是唯一的开口方式。新横切能力（审计、限流、事务、打点）一律用 `@zjarlin/aspectt` 的切入点表达式声明，不要再写第二套「标记 + 装饰器」AOP。
 - Controller 文件只保留传输编排。请求形状规范化、文件编解码、领域计算、存储和可复用 OpenAPI 模型应拆到同功能的 `service/` 或 `model/`，避免为了合并路由造成过大单文件。
 - 测试应通过 `routeAppsOf(...)` 装配后的真实路由验证端点（样板：宿主 `backend-ts/tests/contracts/anonymous-matrix.test.ts`），不要只测内部函数。
 
@@ -185,7 +186,7 @@
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`frontend/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。`packages/system/{system-user,system-tenant,system-file,system-message,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-llm,system-api,system-auth,system-database,system-dict,system-permission,system-post,system-runtime-crud,system-user-profile}`（`system/mail` 的页面已删，三张表改由运行期资源 `mail_account` / `mail_template` / `mail_log` 接管），系统服务契约由 `common/ui-kit/system-services` 提供。`system-agent` 是**平台 AI 能力的唯一归属**（通用页面助手 + 业务聊天面板 + 两套 OpenAI 协议，原 `common/components/page-agent` 已并入）；它的模型配置页面因端点未迁移而单独拆成 `system-llm` 且**未装进宿主**，装页与装助手是两个独立决定。
-- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{captcha,config-center,cordis-ext,date-kit,json-kit,platform-bus,platform-http,runtime-crud,scalar-kit,tree-kit},infra-backend/{entity-model,grm-db,mqtt-ts,openapi-workbench,plc4x-ts,ts-grm-ext,ts-grm-migrate},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit`、`packages/common/infra/tree-kit`、`packages/common/infra/date-kit` 与 `packages/common/infra/scalar-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤、本地墙钟的格式化与归一、原始标量→协议形状的归一各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
+- **通用 `common`**：与具体业务无关的技术能力。`packages/common/{ui-kit,components/{canvas-kernel,online-openapi,ui-foundation,finder,icon-rail,large-screen-cockpit},infra/{aspectt,captcha,config-center,cordis-ext,date-kit,json-kit,platform-bus,platform-http,runtime-crud,scalar-kit,tree-kit},infra-backend/{entity-model,grm-db,mqtt-ts,openapi-workbench,plc4x-ts,ts-grm-ext,ts-grm-migrate},infra-ui/{devtools,element-picker,http,i18n,layout,permission-meta,plugin-market}}`；`packages/common/infra-backend/plc4x-ts` 与 `packages/common/infra-backend/mqtt-ts` 是同一归属下的两个 **Node 半边协议包**（`shared/` + `backend/`，Cordis 插件，无 Vue 组件）：`plc4x-ts` 管采集型协议，`mqtt-ts` 管订阅型协议（mqtt.js 会话与 MQTT 地址 / 报文质量语义），两种协议底层各只此一份，不在 `biz/iot` 或宿主里再写一遍；`packages/common/infra/json-kit`、`packages/common/infra/tree-kit`、`packages/common/infra/date-kit` 与 `packages/common/infra/scalar-kit` 是同一归属下只有 `shared/` 的纯函数包（零运行时依赖，Node / Bun / 浏览器三边通用；JSON 解析与 `$` 指令键剥离、平铺列表↔树与树的遍历/查找/过滤、本地墙钟的格式化与归一、原始标量→协议形状的归一各只此一份）；`packages/common/components/ui-foundation`（`@zjarlin/ui-foundation`）是与组件像素无关的通用 UI 底座：值语义 / 样式与视觉 / 时间 / 文件 / 控制台 / Vue 辅助 / 通用枚举 / Table·Form·Crud 类型，原先混在 `ui-kit` 的 `utils/` 与 `types/` 里（后端 `di.ts` 引个 `EntityId` 就要背上整包 peer）；`packages/common/infra-ui/i18n`（`@zjarlin/i18n`）是扁平键国际化能力包：词条表、`host:i18n` 端口契约、vue-i18n 适配与自注册插件只此一份。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -254,11 +255,20 @@ export class PostController extends ApiController {
 
   private defineRoutes() {
     return defineRouteApp(this.routeKey, (app) =>
-      app.get("/page", ({ request, context }) => this.read.findPage(/* … */)),
+      // 处理器**不收** `context`：鉴权由 `defineRouteApp` 织的切面在进处理器之前完成，
+      // 身份 / 租户由服务层用 `requireCurrentPrincipal()` / `currentVisitTenantId()` 现取。
+      app.get("/page", ({ request }) =>
+        this.read.findPage(searchParamsOf(request), /* … */)),
     );
   }
 }
 ```
+
+处理器形参的判据：**只解构真正用得到的**。`request`（查询串 / 请求头 / 原始字节）、
+`rawBody` / `body` / `query` / `params` / `set` 是传输形状；`context` 只在需要
+`accessToken`（登出、改密码要撤销当前令牌）这类**本次请求凭据**时才解构 ——
+登录主体与访问租户不属于这类，它们分别是 `requireCurrentPrincipal()` 与
+`currentVisitTenantId()`。
 
 四条不可省的约束（每条都在真实宿主上实测过，违反后症状都在别处）：
 

@@ -2,7 +2,6 @@ import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
   defineRouteApp,
   receiveJsonBody,
-  requirePrincipalOf,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import {
@@ -53,9 +52,10 @@ import {
  * ## 鉴权在解析请求体**之前**
  *
  * 无令牌打 `POST /assign-role-menu` 带坏 JSON 在 JVM 上是 401 而不是 400
- * （实测匿名矩阵），否则错误文案会泄露「这个端点存在」。适配器已经拦过一次，
- * 这里是与 role / dept 一致的**兜底** —— 功能包的用例直接调 `handle` 时走的是
- * 这一条。
+ * （实测匿名矩阵），否则错误文案会泄露「这个端点存在」。
+ *
+ * 这条次序现在**不需要在这里写**：`defineRouteApp` 给每条非匿名路由织了鉴权切面，
+ * 它在进处理器之前就抛 —— 以前那三句手写 `requirePrincipalOf(context)` 已删除。
  */
 export function permissionRouteApp(permission: PermissionService): RouteApp<HttpContext> {
   return defineRouteApp<HttpContext>(PERMISSION_ROUTE_KEY, (app) =>
@@ -71,14 +71,12 @@ export function permissionRouteApp(permission: PermissionService): RouteApp<Http
           legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'userId'), 'userId'),
         ), { detail: { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-menu', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         return permission.assignRoleMenus(
           context,
           parseRoleMenuCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
         )
       }, { detail: { summary: '为角色分配菜单权限', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-data-scope', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         return permission.assignRoleDataScope(
           context,
           parseRoleDataScopeCommand(
@@ -87,7 +85,6 @@ export function permissionRouteApp(permission: PermissionService): RouteApp<Http
         )
       }, { detail: { summary: '为角色分配数据范围', tags: [PERMISSION_META.tag] } })
       .post('/assign-user-role', ({ context, rawBody, request }) => {
-        requirePrincipalOf(context)
         return permission.assignUserRoles(
           context,
           parseUserRoleCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),

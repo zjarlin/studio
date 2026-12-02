@@ -55,6 +55,7 @@ import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import {
   currentTimestamp,
+  dictionaryCellOf,
   ExcelDictionarySnapshot,
   excelSpecOf,
   exportExcel,
@@ -173,12 +174,13 @@ export class RoleExcelService {
     row: RoleRow,
     dictionary: ExcelDictionarySnapshot,
   ): readonly SheetCell[] {
-    const status = row.status === null || row.status === undefined ? null : String(row.status)
     return [
       textCell(row.code),
       numberCell(row.sort),
       textCell(row.name),
-      status === null ? null : dictionary.labelOf(COMMON_STATUS_DICT, status) ?? status,
+      // **不要先 `String()` 再回退**：那样字典外的 `status = 9` 会写成文本格，
+      // 而 JVM 写的是数字格（`?:` 右边是原始 `Int`）。见 `dictionaryCellOf`。
+      dictionaryCellOf(row.status, COMMON_STATUS_DICT, dictionary),
       numberCell(row.type),
       numberCell(row.dataScope),
     ]

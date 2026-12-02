@@ -355,6 +355,57 @@ describe('export-excel：六列数据（customExport 的投影）', () => {
     expect(odd?.[5]).toBe('')
   })
 
+  /**
+   * 回**原值**不只是「值一样」，**格的类型也要一样** —— 这是真库对拍抓到的一处
+   * 只在第三方解析器里现形的缺陷。
+   *
+   * `projectRow` 里 `String(row.status)` 之后再用 `?? status` 回退，回退的已经是
+   * 字符串，于是 `9` 写成 `LABELSST`（文本格）。JVM 的
+   * `statusOptions[status.toString()]?.label ?: status` 回退的是**原始 `Int`**，
+   * 写成 `NUMBER`（数字格）。
+   *
+   * 症状：`/system/role/export-excel` 真库对拍 21 行里 1 行不同 ——
+   * `zstatus9` 那一行的第 3 列 JVM `NUMERIC:9`、TS `STRING:9`。Excel 打开
+   * 看不出来（都显示 `9`），但数字列变成文本列会破坏排序、求和与「导入再导出」。
+   *
+   * 断言方式：读回来的是「文本」两侧一样，所以必须比**记录类型**。
+   */
+  test('字典外的 `status = 9` 回退后仍是**数字格**，不是文本格', async () => {
+    const { db, excel } = await harness()
+    await insertRole(db, {
+      id: 901, code: 'zstatus9type', dataScope: null, name: null, remark: null,
+      dataScopeDeptIds: null, sort: null, status: 9, type: null,
+      createTime: '2026-01-01 00:00:00', updateTime: null,
+    })
+    const file = await excel.export({})
+    const types = collectCellTypes(file.bytes)
+    const content = readWorkbookSheet(file.bytes)
+    // `content.rows` 不含表头，而 `collectCellTypes` 的键是**文件行号**（表头占 0）
+    // —— 所以差 1。
+    const dataIndex = content.rows.findIndex((row) => row.values.get(0) === 'zstatus9type')
+    expect(dataIndex).toBeGreaterThanOrEqual(0)
+    const row = dataIndex + 1
+    // `0` 是 `code`（文本格），`3` 是 `status`（数字格）。
+    expect(types.get(`${row}:0`)).toBe(CELL_LABELSST)
+    expect(types.get(`${row}:3`)).toBe(CELL_NUMBER)
+  })
+
+  /** 对照组：查得到字典的 `status = 0` 是 label「关闭」，**本来就该是文本格**。 */
+  test('字典命中的 `status = 0` 是 label，写成**文本格**（对照）', async () => {
+    const { db, excel } = await harness()
+    await insertRole(db, {
+      id: 902, code: 'zstatus0type', dataScope: null, name: null, remark: null,
+      dataScopeDeptIds: null, sort: null, status: 0, type: null,
+      createTime: '2026-01-01 00:00:00', updateTime: null,
+    })
+    const file = await excel.export({})
+    const types = collectCellTypes(file.bytes)
+    const content = readWorkbookSheet(file.bytes)
+    const dataIndex = content.rows.findIndex((row) => row.values.get(0) === 'zstatus0type')
+    expect(types.get(`${dataIndex + 1}:3`)).toBe(CELL_LABELSST)
+    expect(content.rows[dataIndex]?.values.get(3)).toBe('关闭')
+  })
+
   test('`status = 0` 导出成「关闭」（字典两行都能翻）', async () => {
     const { db, excel } = await harness()
     await insertRole(db, {
@@ -664,6 +715,41 @@ describe('契约缺 `excel` 段 → 500（部署事故，不是业务错误）',
     expect((thrown as Error).message).toContain('Excel 能力未在契约中启用')
   })
 })
+
+/**
+ * 从 `.xls` 产物里读回**每个单元格用的记录类型**（`(行, 列) → sid`）。
+ *
+ * 为什么需要它：读侧 `readWorkbookSheet()` 只给**文本**（`DataFormatter` 口径），
+ * 于是「`9` 是数字格还是文本格」在文本上一模一样 —— 而 Excel 里这两者不同：
+ * 数字格右对齐、可排序可求和；文本格是「文本形式的 9」。
+ *
+ * JVM（POI）写的是数字格。本轮真库对拍抓到我们两处把它写成了文本格
+ * （角色 / 用户的 `status` 查出字典外的值，例如 `9`），Excel 打开看不出来，
+ * 只有按记录类型比才现形 —— 与台账教训 20/21 同一类：值的**形状**也是契约。
+ *
+ * 行 0 是表头（`LABELSST`）之外，本函数只收 `LABELSST`(0x00FD) /
+ * `NUMBER`(0x0203) / `BOOLERR`(0x0205) 三种 —— 与 `encodeSheetBody` 写出的
+ * 那三种一一对应，所以「某个坐标没在这个表里」= 那个格子没写。
+ */
+function collectCellTypes(bytes: Uint8Array): ReadonlyMap<string, number> {
+  const stream = workbookStreamOfFor(bytes)
+  const types = new Map<string, number>()
+  let offset = 0
+  while (offset + 4 <= stream.length) {
+    const type = stream[offset]! | (stream[offset + 1]! << 8)
+    const length = stream[offset + 2]! | (stream[offset + 3]! << 8)
+    if (type === 0x00fd || type === 0x0203 || type === 0x0205) {
+      const row = stream[offset + 4]! | (stream[offset + 5]! << 8)
+      const column = stream[offset + 6]! | (stream[offset + 7]! << 8)
+      types.set(`${row}:${column}`, type)
+    }
+    offset += 4 + length
+  }
+  return types
+}
+
+const CELL_LABELSST = 0x00fd
+const CELL_NUMBER = 0x0203
 
 /**
  * 从 `.xls` 产物里读回列宽（单位 1/256 字符）。

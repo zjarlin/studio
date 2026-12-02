@@ -112,9 +112,14 @@ export const ASSOCIATION_PROPERTIES: Readonly<Record<string, readonly string[]>>
     'id', 'createTime', 'updateTime', 'accessMode', 'dataType', 'description', 'identifier',
     'name', 'type', 'unit', 'protocolSpec', 'eventSpec', 'serviceSpec', 'propertySpec',
   ],
+  // `system_users`：键集与键序都是实测的 —— `processor` 在 JVM 上是整份用户 DTO，
+  // 23 个出现过的键（`deptId` / `currentAreaId` / `creator` / `updater` 不在其中），
+  // 顺序照抄 `/iot/fault-alarm/get` 的响应原文。
   [ASSOCIATION_MODELS.systemUser]: [
-    'id', 'createTime', 'updateTime', 'nickname', 'password', 'sex', 'status', 'tenantId',
-    'userType', 'username',
+    'id', 'createTime', 'updateTime', 'avatar', 'detailAddress', 'email', 'entryDate',
+    'idCard', 'loginDate', 'loginIp', 'mobile', 'nation', 'nativePlace', 'nickname',
+    'password', 'realname', 'remark', 'sex', 'status', 'tenantId', 'userType', 'username',
+    'workNo',
   ],
   [ASSOCIATION_MODELS.mailAccount]: [
     'id', 'createTime', 'updateTime', 'host', 'mail', 'port', 'sslEnable', 'starttlsEnable',
@@ -153,6 +158,23 @@ export const ASSOCIATION_PROPERTIES: Readonly<Record<string, readonly string[]>>
  * `null` = 这张表没有那一列（`iot_device_category` 两列都没有，`system_users`
  * 没有 `deleted`）。**不按列名推**：多一条 `deleted <> 1` 会让「手工插入的
  * `deleted=2` 行」在 TS 上被藏起来、在 JVM 上可见。
+ *
+ * ## `systemUser` 的租户列是 `null`，**不是** `'tenantId'`
+ *
+ * 这条与上面那两行不是同一批证据，它是被**真库对拍推翻**的一格（2026-12-02）：
+ * `iot_fault_alarm` 里有 3 行告警属于租户 2002、`processor_id` 指向租户 3000 的用户，
+ * **JVM 照样把那个用户投影出来**（`/get` 与 `/page` 一致），而 TS 因为这里写了
+ * `'tenantId'` 把它们全滤掉。证据是导出的 `负责人` 列：JVM 45 行非空、TS 42 行，
+ * 差的正是那三行。
+ *
+ * 为什么当初会写 `'tenantId'`：那一批 `ASSOCIATION_SCOPE` 是一起加的，而
+ * `system_users` 是唯一「有 `tenant_id` 列、却在 JVM 上**不**按它过滤」的关联目标。
+ * 加过滤的动机（防越权读）在别处成立，在这一位不成立 —— 因为**外键本身**就是
+ * 服务端写的：`processor_id` 由 `/iot/fault-alarm/process` 从令牌里取，不来自请求体。
+ * 所以「按外键直取」不构成越权；`tenant_id` 与告警行不一致只说明那个人事后搬过租户，
+ * 而 JVM 的语义是「负责人是谁就显示谁」。
+ *
+ * 判据一律是「同一请求两端同结果」，不是「哪种更安全」。真要收紧，得先改 JVM。
  */
 export const ASSOCIATION_SCOPE: Readonly<Record<string, {
   readonly deleted: string | null
@@ -161,7 +183,7 @@ export const ASSOCIATION_SCOPE: Readonly<Record<string, {
   [ASSOCIATION_MODELS.iotDevice]: { deleted: 'deleted', tenant: 'tenantId' },
   [ASSOCIATION_MODELS.iotDeviceCategory]: { deleted: null, tenant: null },
   [ASSOCIATION_MODELS.iotThingModel]: { deleted: 'deleted', tenant: null },
-  [ASSOCIATION_MODELS.systemUser]: { deleted: null, tenant: 'tenantId' },
+  [ASSOCIATION_MODELS.systemUser]: { deleted: null, tenant: null },
   [ASSOCIATION_MODELS.mailAccount]: { deleted: null, tenant: null },
   [ASSOCIATION_MODELS.mailTemplate]: { deleted: null, tenant: null },
   [ASSOCIATION_MODELS.iotPushRecipient]: { deleted: 'deleted', tenant: 'tenantId' },
@@ -251,17 +273,36 @@ export function associationDescriptors(): readonly ModelDescriptor[] {
     {
       name: ASSOCIATION_MODELS.systemUser,
       tableName: 'system_users',
+      // 列集合 = `processorViewOf()` 会读的那些 ∪ 租户过滤要用的 `tenant_id`
+      // ∪ 逻辑删除判定（本表没有 `deleted`，见 `ASSOCIATION_SCOPE`）。
+      //
+      // 23 列而不是 10 列：`processor` 嵌套对象在 JVM 上是**整份用户 DTO**
+      // （实测 `/iot/fault-alarm/get?id=2126836808793411584` 回 23 个键），
+      // 少列的症状是那一位静默缺席 —— 与「这一列本来就是空」长得一模一样。
       columns: columnsOf({
         id: ['bigint', 'primary'],
         createTime: 'varchar',
         updateTime: ['varchar', 'nullable'],
+        avatar: ['varchar', 'nullable'],
+        detailAddress: ['varchar', 'nullable'],
+        email: ['varchar', 'nullable'],
+        entryDate: ['varchar', 'nullable'],
+        idCard: ['varchar', 'nullable'],
+        loginDate: ['varchar', 'nullable'],
+        loginIp: ['varchar', 'nullable'],
+        mobile: ['varchar', 'nullable'],
+        nation: ['varchar', 'nullable'],
+        nativePlace: ['varchar', 'nullable'],
         nickname: ['varchar', 'nullable'],
         password: ['varchar', 'nullable'],
+        realname: ['varchar', 'nullable'],
+        remark: ['varchar', 'nullable'],
         sex: ['varchar', 'nullable'],
         status: 'integer',
         tenantId: ['bigint', 'nullable'],
         userType: 'integer',
         username: 'varchar',
+        workNo: ['varchar', 'nullable'],
       }),
     },
     {
@@ -727,22 +768,52 @@ function isBlankJsonColumn(value: unknown): boolean {
 /**
  * `system_users` 的一行 → `processor` 嵌套对象。
  *
- * 键序：`id, createTime?, updateTime?, nickname?, password?, sex?, status?, tenantId?,
- * userType?, username?`。**含 `password`**：JVM 没脱敏，照抄（见
- * {@link ASSOCIATION_PROPERTIES} 的说明）。
+ * 键序：`id`、`createTime?`、`updateTime?`，其后按**列名字母序**——`avatar?`、
+ * `detailAddress?`、`email?`、`entryDate?`、`idCard?`、`loginDate?`、`loginIp?`、
+ * `mobile?`、`nation?`、`nativePlace?`、`nickname?`、`password?`、`realname?`、
+ * `remark?`、`sex?`、`status?`、`tenantId?`、`userType?`、`username?`、`workNo?`。
+ *
+ * **含 `password`**：JVM 没脱敏，照抄（见 {@link ASSOCIATION_PROPERTIES} 的说明）。
+ *
+ * 23 个键是实测的整份用户 DTO，不是「用得上那几个」。早先这里只给 10 个键
+ * （`nickname` / `password` / `sex` / `status` / `tenantId` / `userType` /
+ * `username` 那一组），症状有两处、都在**下游**而不在本函数：
+ *
+ * | 症状 | 位置 |
+ * | --- | --- |
+ * | `/iot/fault-alarm/get` 的 `processor` 少 13 个键 | 本函数 + 描述符 + 投影清单三处一起缺 |
+ * | 导出的 `负责人` 列空——`realname` 不在清单里，三级回退只能落到 `nickname` | 同上 |
+ *
+ * 第二处尤其要记住：`faultAlarmExportRowOf()` 的三级回退写的是
+ * `realname ?: nickname ?: username`，而 `realname` 当时**根本没被选出来** ——
+ * 于是「回退链」在真实数据上永远从第二级开始，而单测用合成行喂 `realname`
+ * 时是绿的（教训 2：判据被测 ≠ 判据被用）。
  */
 export function processorViewOf(row: Row): Record<string, unknown> {
   return {
     id: String(row.id),
     ...present('createTime', dateTimeOf(row.createTime)),
     ...present('updateTime', dateTimeOf(row.updateTime)),
+    ...present('avatar', text(row.avatar)),
+    ...present('detailAddress', text(row.detailAddress)),
+    ...present('email', text(row.email)),
+    ...present('entryDate', dateOf(row.entryDate)),
+    ...present('idCard', text(row.idCard)),
+    ...present('loginDate', dateTimeOf(row.loginDate)),
+    ...present('loginIp', text(row.loginIp)),
+    ...present('mobile', text(row.mobile)),
+    ...present('nation', text(row.nation)),
+    ...present('nativePlace', text(row.nativePlace)),
     ...present('nickname', text(row.nickname)),
     ...present('password', text(row.password)),
+    ...present('realname', text(row.realname)),
+    ...present('remark', text(row.remark)),
     ...present('sex', text(row.sex)),
     ...present('status', intOf(row.status)),
     ...present('tenantId', text(row.tenantId)),
     ...present('userType', intOf(row.userType)),
     ...present('username', text(row.username)),
+    ...present('workNo', text(row.workNo)),
   }
 }
 

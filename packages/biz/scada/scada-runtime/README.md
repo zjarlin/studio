@@ -41,20 +41,22 @@
 | 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
 「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'` 钉住，本包三页只写
-`parentName` + `name`，各自的功能字段写在自己的锚点上（源码是唯一事实源）：
+`parentName` + `name`。**菜单树上的字段写在锚点上，页面形状（`keepAlive`）写在同文件的
+`defineOptions` 里** —— 源码仍是唯一事实源，只是分两处，各有归属：
 
-| 页面 | 锚点里额外写的字段 |
-| --- | --- |
-| `scada/home/index` | `path: '/home'`、`permission: 'scada:page:home_overview:view'`、`keepAlive: false` |
-| `scada/profile/index` | `path: '/profile'`、`permission: 'scada:page:profile:view'`、`keepAlive: false` |
-| `scada/published/index` | `hidden: true`、`keepAlive: false` |
+| 页面 | `v-meta` 里额外写的（位置与身份） | `defineOptions` 里额外写的（页面形状） |
+| --- | --- | --- |
+| `scada/home/index` | `path: '/home'`、`permission: 'scada:page:home_overview:view'` | `keepAlive: false` |
+| `scada/profile/index` | `path: '/profile'`、`permission: 'scada:page:profile:view'` | `keepAlive: false` |
+| `scada/published/index` | `hidden: true` | `keepAlive: false` |
 
 首页与个人中心是**顶层页面**（没有 `parentName`），所以 `path` 要写绝对地址；`published` 挂在
 `/scada` 下，`path` 由文件位置推导为 `published`。
 
 移动端两页（`mobile/home/index`、`mobile/profile/index`）同样只写源码锚点：`path` 分别是
 `/m/home` 与 `/m/profile`，沿用对应首页与个人中心的 `permission`，`hidden: true`（不进桌面侧栏，
-但仍依赖菜单元数据同步与角色授权——隐藏不等于免授权），`mobileScreen: true` 让它们渲染在移动壳里。
+但仍依赖菜单元数据同步与角色授权——隐藏不等于免授权）；`defineOptions({ layout: 'mobile' })`
+让它们渲染在移动壳里（旧写法 `mobileScreen: true` 采集期仍读，但门禁会报）。
 
 ## 依赖
 

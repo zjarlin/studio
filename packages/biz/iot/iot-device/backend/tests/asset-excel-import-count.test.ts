@@ -1,0 +1,344 @@
+/**
+ * 设备导入的**返回值语义**：Jimmer 的 `getTotalAffectedRowCount()`，不是「插了几台设备」。
+ *
+ * ## 为什么需要这一条
+ *
+ * 第四十二轮补设备 import 的**成功路径**对拍时，两侧入库结果逐列一致，但 `data`
+ * 三格全不同：
+ *
+ * | 提交（真库 `wt_imp_jvm` / `wt_imp_ts`，同一份 .xls） | JVM | TS（修前） |
+ * | --- | --- | --- |
+ * | 1 行（1 分类 + 1 产品） | `3` | `1` |
+ * | 2 行（同一分类、同一产品） | `6` | `2` |
+ * | 3 行（2 个分类、同一产品） | `9` | `3` |
+ *
+ * 差的那一部分是**关联表**：JVM 最后一句是
+ * `sqlClient.saveEntities(devices).getTotalAffectedRowCount()`，它把翻成 SQL 的
+ * 每一行都算进去 —— `iot_device` 1 行 + `device_category_mapping` 1 行 +
+ * `base_node_relation` 1 行 = 3。TS 原来回的是 `rows.length`，
+ * 于是「3 行」从 `9` 变成 `3`。
+ *
+ * ## 为什么用 sql.js 而不是真 PG
+ *
+ * 判据是**计数**，两种方言上是同一件事（关联表的行数），没有 PG 独有的分支
+ * （不像时间精度 / `jsonb` / `boolean` 那三条）。用 sql.js 能在毫秒级跑满
+ * 「1 行 / N 行 / 同分类 / 不同分类」四格，而真 PG 每次要跑 422 条 `ALTER`。
+ *
+ * ## 触发器照 PG 的**行为**复刻
+ *
+ * 真 PG 上 `iot_device` / `iot_product` 各有一支 `AFTER INSERT OR UPDATE` 触发器
+ * `iot_register_asset_node('DEVICE'/'PRODUCT')` 自动写 `iot_node`。sql.js 的迁移链
+ * 不建它，而 `linkProduct()` 第一步就是按 `(source_type, source_id)` 取节点 ——
+ * 取不到会抛 `设备节点不存在`。
+ *
+ * 所以这里用 sql.js 自己的 `CREATE TRIGGER` 写一支**同形**的：`AFTER INSERT` →
+ * 插一条 `iot_node`。这样夹具表达的是「PG 上会发生的事」，而不是「测试替产品
+ * 补一步」。`iot_node.id` 用 `AUTOINCREMENT`（PG 那边是雪花号，具体值不是判据）。
+ */
+import initSqlJs from 'sql.js'
+import { describe, expect, test } from 'bun:test'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import {
+  DictData,
+  LowcodeRuntimeContract,
+  UserMessage,
+  grmModelOf,
+} from '@zjarlin/entity-model/backend'
+import {
+  Db,
+  namingOverridesOfDescriptors,
+  splitModelsOfDescriptors,
+  type ModelDescriptor,
+} from '@zjarlin/grm-db/backend'
+import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { writeWorkbook } from '@zjarlin/system-api/backend'
+import { AssetExcelService } from '../service/asset-excel.ts'
+import { IOT_DEVICE_ENTITIES } from '../entities.ts'
+import '../model/asset-relations.ts'
+
+/**
+ * 三张**系统**表也要注册实体，不是「顺手多写」：
+ *
+ * - `LowcodeRuntimeContract`：`requireExcelSpec()` 从它读 excel 段，缺了第一步就 500；
+ * - `DictData`：设备导入要把 `common_status` 的 label 翻成 `1/0`；
+ * - `UserMessage`：导入完成后的通知写这张表（`publishDeviceImportNotice`）。
+ *
+ * 宿主侧这三张由各自的包注册（`system-contract-crud` / `system-dict` /
+ * `system-message`），本用例只起 IoT 那半边，所以显式补齐。
+ */
+const DESCRIPTORS: readonly ModelDescriptor[] = [
+  ...IOT_DEVICE_ENTITIES.map(grmModelOf),
+  grmModelOf(LowcodeRuntimeContract),
+  grmModelOf(DictData),
+  grmModelOf(UserMessage),
+]
+
+/**
+ * 建表：只建这条用例真会写的表，列形状照迁移末态。
+ *
+ * `iot_device` / `iot_product` 的列必须**齐全**（写侧拼 `INSERT` 时按实体清单拼），
+ * 少一列就是 `no such column` —— 那正是「看起来覆盖、其实没跑到」的形状。
+ */
+const SCHEMA: readonly string[] = [
+  `CREATE TABLE iot_device (
+    id INTEGER PRIMARY KEY, create_time TIMESTAMP, update_time TIMESTAMP, updater TEXT, creator TEXT,
+    name TEXT, deleted INTEGER NOT NULL DEFAULT 0, online_time TIMESTAMP, offline_time TIMESTAMP,
+    active_time TIMESTAMP, keepalive_time INTEGER, latitude REAL, longitude REAL, device_key TEXT,
+    serial_number TEXT, industry_type TEXT, node_type TEXT NOT NULL, product_id INTEGER,
+    area_id INTEGER, address TEXT, config TEXT, video_url TEXT, image TEXT, rated_current REAL,
+    status INTEGER NOT NULL, install_date TEXT, device_status TEXT, display_config TEXT,
+    rule_plan_id INTEGER, topology_limit_current REAL, namespace TEXT, tenant_id INTEGER
+  )`,
+  `CREATE TABLE iot_product (
+    id INTEGER PRIMARY KEY, create_time TIMESTAMP, update_time TIMESTAMP, updater TEXT, creator TEXT,
+    deleted INTEGER NOT NULL DEFAULT 0, remark TEXT, name TEXT, product_key TEXT, category_id INTEGER,
+    manufacturer TEXT, model TEXT, icon TEXT, description TEXT, protocol_id INTEGER,
+    data_format INTEGER, net_type INTEGER, auth_type INTEGER, config TEXT, state INTEGER,
+    use_scenarios TEXT, image TEXT, namespace TEXT, node_type TEXT NOT NULL, tenant_id INTEGER
+  )`,
+  `CREATE TABLE iot_protocol (id INTEGER PRIMARY KEY, name TEXT, protocol_type INTEGER, deleted INTEGER, status INTEGER)`,
+  `CREATE TABLE iot_device_category (id INTEGER PRIMARY KEY, name TEXT, namespace TEXT NOT NULL, node_type TEXT NOT NULL)`,
+  `CREATE TABLE device_category_mapping (
+    device_id INTEGER NOT NULL, iot_device_category_do_id INTEGER NOT NULL,
+    PRIMARY KEY (device_id, iot_device_category_do_id)
+  )`,
+  `CREATE TABLE iot_node (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, source_type TEXT, source_id INTEGER,
+    tenant_id INTEGER, archived INTEGER
+  )`,
+  // 与 PG 的 `trg_iot_device_node` 同形：插入设备就登记一条节点。
+  `CREATE TRIGGER trg_iot_device_node AFTER INSERT ON iot_device FOR EACH ROW
+   BEGIN INSERT INTO iot_node (kind, source_type, source_id, tenant_id, archived)
+   VALUES ('DEVICE', 'iot_device', new.id, new.tenant_id, 0); END`,
+  `CREATE TRIGGER trg_iot_product_node AFTER INSERT ON iot_product FOR EACH ROW
+   BEGIN INSERT INTO iot_node (kind, source_type, source_id, tenant_id, archived)
+   VALUES ('PRODUCT', 'iot_product', new.id, new.tenant_id, 0); END`,
+  `CREATE TABLE base_node_relation (
+    id INTEGER PRIMARY KEY, create_time TIMESTAMP, update_time TIMESTAMP, graph_id INTEGER,
+    graph_version INTEGER NOT NULL DEFAULT 1, from_node_id INTEGER NOT NULL,
+    to_node_id INTEGER NOT NULL, relation TEXT, slot TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE iot_assembly_state (owner_id INTEGER PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 0)`,
+  // 三张系统表：列照实体清单（`BASE_AUDIT` 的 14 列 + 各自的可空列）。
+  `CREATE TABLE system_user_message (
+    id INTEGER PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+    updater BIGINT, creator BIGINT, content TEXT, read_status INTEGER NOT NULL,
+    read_time TEXT, source_id INTEGER, title TEXT, type TEXT NOT NULL,
+    urgent_status TEXT, params TEXT, user_id INTEGER, tenant_id INTEGER
+  )`,
+  `CREATE TABLE system_dict_data (
+    id INTEGER PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+    updater BIGINT, creator BIGINT, deleted INTEGER NOT NULL DEFAULT 0,
+    color_type TEXT, css_class TEXT, dict_type TEXT NOT NULL, label TEXT NOT NULL,
+    remark TEXT, sort INTEGER, status INTEGER NOT NULL, value TEXT NOT NULL
+  )`,
+  `CREATE TABLE lowcode_runtime_contract (
+    contract_key TEXT PRIMARY KEY, target_module TEXT, route_config TEXT, contract_config TEXT
+  )`,
+]
+
+/**
+ * 契约快照：`MODEL:iotDevice` 的 excel 段（13 导入列 + 8 导出列）。
+ *
+ * 设备是 `customImport/customExport = true`，列由功能包常量走，但
+ * `requireExcelSpec()` 仍要读到这一段，否则第一步就 500。产品同理。
+ */
+const DEVICE_CONTRACT: Readonly<Record<string, unknown>> = {
+  modelCode: 'iotDevice',
+  className: 'IotDevice',
+  properties: [],
+  excel: {
+    importEnabled: true,
+    exportEnabled: true,
+    customExport: true,
+    fileName: 'Device.xls',
+    templateFileName: 'Device导入模板.xls',
+    sheetName: '数据',
+    templateSheetName: '数据',
+    importColumns: [
+      { name: 'name', description: '设备名称。', required: true, type: 'string' },
+      { name: 'deviceKey', description: '设备编码。', required: true, type: 'string' },
+      { name: 'categoryNames', description: '设备类型。', required: true, type: 'string' },
+      { name: 'status', description: '设备启用状态。', required: true, type: 'integer', dictionaryCode: 'common_status' },
+      { name: 'keepaliveTime', description: '心跳保活时间。', required: true, type: 'integer' },
+      { name: 'address', description: '设备地址。', type: 'string' },
+      { name: 'installDate', description: '安装日期。', type: 'string', format: 'date' },
+      { name: 'productName', description: '所属产品。', required: true, type: 'string' },
+      { name: 'connectionAddress', description: '连接地址。', type: 'string' },
+      { name: 'port', description: '端口。', type: 'integer' },
+      { name: 'plcType', description: 'PLC型号。', type: 'integer', dictionaryCode: 'iot_s7_plc_type' },
+      { name: 'modbusUnitId', description: '从站ID。', type: 'integer' },
+      { name: 'modbusBaseAddress', description: '起始地址。', type: 'integer' },
+    ],
+    exportColumns: [
+      { name: 'deviceKey', description: '设备编码。', type: 'string' },
+      { name: 'name', description: '设备名称。', type: 'string' },
+      { name: 'categoryNames', description: '设备类型。', type: 'string' },
+      { name: 'address', description: '设备地址。', type: 'string' },
+      { name: 'status', description: '设备启用状态。', type: 'integer', dictionaryCode: 'common_status' },
+      { name: 'keepaliveTime', description: '心跳保活时间。', type: 'integer' },
+      { name: 'productName', description: '所属产品。', type: 'string' },
+      { name: 'productModel', description: '产品型号。', type: 'string' },
+    ],
+  },
+}
+
+const PRODUCT_CONTRACT: Readonly<Record<string, unknown>> = {
+  modelCode: 'iotProduct',
+  className: 'IotProduct',
+  properties: [],
+  excel: {
+    importEnabled: true,
+    exportEnabled: true,
+    fileName: 'Product.xls',
+    templateFileName: 'Product导入模板.xls',
+    sheetName: '数据',
+    templateSheetName: '数据',
+    importColumns: ['remark', 'name', 'productKey', 'model', 'icon', 'description', 'image']
+      .map((name) => ({ name, description: name, type: 'string' })),
+    exportColumns: ['remark', 'name', 'productKey', 'model', 'icon', 'description', 'image']
+      .map((name) => ({ name, description: name, type: 'string' })),
+  },
+}
+
+/** 模板的 13 个表头（`DEVICE_IMPORT_COLUMNS` 的标题序，从 `deviceImportTemplate()` 拿）。 */
+const TITLES = [
+  '*设备名称', '*设备编码', '*设备类型', '*设备启用状态', '*心跳保活时间', '设备地址', '安装日期',
+  '*所属产品', '连接地址', '端口', 'PLC型号', '从站ID', '起始地址',
+] as const
+
+const PRODUCT_ID = '2126779607663988736'
+const PROTOCOL_ID = '962000005000'
+
+/** 产品是 S7（`protocol_type = 5`），于是 `*所属产品` 能被解析、从站ID/起始地址必须空。 */
+const SEED: readonly string[] = [
+  `INSERT INTO iot_protocol (id, name, protocol_type, deleted, status) VALUES (${PROTOCOL_ID}, '西门子 S7 协议', 5, 0, 1)`,
+  `INSERT INTO iot_product (id, name, model, deleted, node_type, namespace, tenant_id, protocol_id, create_time)
+   VALUES (${PRODUCT_ID}, 'r368S7P', 'S7-1200', 0, 'PRODUCT', 'iot', 2002, ${PROTOCOL_ID}, '2026-11-30 12:00:00')`,
+  // 分类用真库里的名字（`变电站` = id 1、`低压受总` = id 2）。
+  `INSERT INTO iot_device_category (id, name, namespace, node_type) VALUES (1, '变电站', 'iot', 'DEVICE_CATEGORY')`,
+  `INSERT INTO iot_device_category (id, name, namespace, node_type) VALUES (2, '低压受总', 'iot', 'DEVICE_CATEGORY')`,
+  // `common_status` 字典：`开启` → `1`、`关闭` → `0`（真库 label 就是这样）。
+  `INSERT INTO system_dict_data (id, create_time, deleted, dict_type, label, value, sort, status)
+   VALUES (1, '2026-11-30 12:00:00', 0, 'common_status', '开启', '1', 1, 1)`,
+  `INSERT INTO system_dict_data (id, create_time, deleted, dict_type, label, value, sort, status)
+   VALUES (2, '2026-11-30 12:00:00', 0, 'common_status', '关闭', '0', 2, 1)`,
+  `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config)
+   VALUES ('MODEL:iotDevice', 'iot', '${JSON.stringify(DEVICE_CONTRACT).replace(/'/g, "''")}')`,
+  `INSERT INTO lowcode_runtime_contract (contract_key, target_module, route_config)
+   VALUES ('MODEL:iotProduct', 'iot', '${JSON.stringify(PRODUCT_CONTRACT).replace(/'/g, "''")}')`,
+]
+
+interface Fixture {
+  readonly db: Db
+  readonly excel: AssetExcelService
+  readonly dispose: () => Promise<void>
+}
+
+async function openDatabase(): Promise<Fixture> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
+  })
+  const db = root.grmDb
+  const { models } = splitModelsOfDescriptors(DESCRIPTORS)
+  db.registerModels('iot-device-import-count-tests', models)
+  await db.ready()
+  // sql.js 的 `prepare()` 只跑串里第一条，必须逐条执行。
+  for (const statement of SCHEMA) await db.connection().query(statement)
+  for (const statement of SEED) await db.connection().query(statement)
+  return {
+    db,
+    excel: new AssetExcelService(db),
+    dispose: async () => {
+      await fiber.dispose()
+    },
+  }
+}
+
+function contextOf(tenantId: number): HttpContext {
+  return {
+    request: new Request('http://127.0.0.1/'),
+    headers: new Headers({ 'tenant-id': String(tenantId), 'visit-tenant-id': String(tenantId) }),
+    principal: { userId: 1 },
+  } as unknown as HttpContext
+}
+
+/** 一行导入的设备（只给必填 + S7 需要的列；从站ID/起始地址必须留空）。 */
+function rowOf(name: string, key: string, category: string): string[] {
+  const values: Record<string, string> = {
+    '*设备名称': name,
+    '*设备编码': key,
+    '*设备类型': category,
+    '*设备启用状态': '开启',
+    '*心跳保活时间': '120',
+    '设备地址': '',
+    '安装日期': '',
+    '*所属产品': 'r368S7P',
+    '连接地址': '10.0.0.1',
+    '端口': '',
+    'PLC型号': '',
+    '从站ID': '',
+    '起始地址': '',
+  }
+  return TITLES.map((title) => values[title] ?? '')
+}
+
+function workbookOf(rows: readonly string[][]): Uint8Array {
+  return writeWorkbook('导入.xls', [{ name: '数据', titles: [...TITLES], rows: [...rows] }])
+}
+
+/** 导入一批设备，回 `data`（Jimmer 的 `totalAffectedRowCount`）。 */
+async function importDevices(fixture: Fixture, rows: readonly string[][]): Promise<number> {
+  return fixture.excel.importDevice(workbookOf(rows), false, contextOf(2002))
+}
+
+describe('设备导入的返回值 = Jimmer `getTotalAffectedRowCount()`', () => {
+  /**
+   * 真库实测（`wt_imp_jvm`，`POST /iot/device/import`）：一行 → `{"code":0,"data":3}`。
+   * 拆解：`iot_device` 1 + `device_category_mapping` 1 + `base_node_relation` 1。
+   */
+  test('1 行 = 3（设备 1 + 分类边 1 + 产品边 1）', async () => {
+    const fixture = await openDatabase()
+    try {
+      const affected = await importDevices(fixture, [rowOf('计数甲', 'count-alpha', '变电站')])
+      expect(affected).toBe(3)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * 真库实测：两行同分类 → `{"code":0,"data":6}`。**不是 2** —— 修前 TS 就是这样错的。
+   */
+  test('2 行（同分类）= 6', async () => {
+    const fixture = await openDatabase()
+    try {
+      const affected = await importDevices(fixture, [
+        rowOf('计数乙', 'count-beta', '变电站'),
+        rowOf('计数丙', 'count-gamma', '变电站'),
+      ])
+      expect(affected).toBe(6)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /** 真库实测：三行（2 个分类、同一产品）→ `{"code":0,"data":9}`。 */
+  test('3 行（2 个分类）= 9', async () => {
+    const fixture = await openDatabase()
+    try {
+      const affected = await importDevices(fixture, [
+        rowOf('计数丁', 'count-delta', '变电站'),
+        rowOf('计数戊', 'count-epsilon', '变电站'),
+        rowOf('计数己', 'count-zeta', '低压受总'),
+      ])
+      expect(affected).toBe(9)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})

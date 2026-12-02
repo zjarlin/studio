@@ -50,8 +50,6 @@
         "vue",
       ],
     },
-    "packages/biz/demo-screen": {
-      "name": "@zjarlin/demo-screen-ui",
       "version": "0.1.0",
       "peerDependencies": {
         "@zjarlin/cordis-ext": "workspace:*",
@@ -91,6 +89,7 @@
         "@zjarlin/opcua-ts": "workspace:*",
         "@zjarlin/platform-http": "workspace:*",
         "@zjarlin/plc4x-ts": "workspace:*",
+        "@zjarlin/scalar-kit": "workspace:*",
         "@zjarlin/system-api": "workspace:*",
         "@zjarlin/system-file-ui": "workspace:*",
       },
@@ -2025,7 +2024,6 @@
 
     "@zjarlin/date-kit": ["@zjarlin/date-kit@workspace:packages/common/infra/date-kit"],
 
-    "@zjarlin/demo-screen-ui": ["@zjarlin/demo-screen-ui@workspace:packages/biz/demo-screen"],
 
     "@zjarlin/device-client-ts": ["@zjarlin/device-client-ts@workspace:packages/common/infra-backend/device-client-ts"],
 

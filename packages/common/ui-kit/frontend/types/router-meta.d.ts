@@ -49,22 +49,23 @@ declare module 'vue-router' {
      */
     cacheQuery?: string[]
     /**
-     * 菜单 `keepAlive === false` 的落点。**目前布局并不读它**：
-     * `@zjarlin/layout` 的 `AdminLayout` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
-     * 菜单装配时算好的 path 集合。这里只是把菜单字段原样带到路由对象上，
-     * 别指望改它能关缓存（要关缓存得改菜单的 keepAlive）。
+     * 菜单 `keepAlive === false` 的落点（来源是页面的 `defineOptions({ keepAlive: false })`）。
+     *
+     * **布局不读这个字段**：`@zjarlin/layout` 的 `AdminLayout` 走 `isCacheablePage()`，两条判据
+     * 各自服务一类页面 —— 菜单装配算出的 `getNoCachePaths()` 集合（菜单页，值是后台「缓存状态」
+     * 那一列）与组件 meta 的 `keepAlive`（不进菜单的独立页面），合成规则是「任一为 false 即不缓存」。
+     * 这里只是把菜单字段原样带到路由对象上，改它不会关缓存。
      */
     noCache?: boolean
     /**
      * 移动业务壳（现场页）：`true` 时整页渲染在 `MobileLayout` 里，不挂侧栏、页签与后台外框。
      *
      * `layout: 'mobile'` 的旧写法，两者等价；路由装配时会把旧写法归一到 `layout`。
-     * 来源是页面自己的 `v-meta`（构建期采集），**不是**数据库菜单行：
+     * 来源是页面自己的 `defineOptions({ layout: 'mobile' })`（构建期采集），**不是**数据库菜单行：
      * 它描述「这一页长什么样」，与管理员可改的展示配置（标题 / 图标 / 排序）不同源。
      * 读：宿主 `ui/src/App.vue` 的 `shellOf`（仅作为 `layout` 缺省时的兜底）。
      */
     mobileScreen?: boolean
-    /**
     /**
      * 这一页渲染在哪个壳里 —— **选壳的唯一判据**。
      *
@@ -72,15 +73,15 @@ declare module 'vue-router' {
      * - `mobile`：移动业务壳（现场页），不挂侧栏与页签；
      * - `fullscreen`：整页自渲染，不挂任何壳（大屏驾驶舱这类要独占视口的页面）。
      *
-     * 来源是页面 `.vue` 的 `v-meta="{ layout: '…' }"`（构建期采集进 `virtual:page-catalog`），
-     * **不是**数据库菜单行。菜单路由是运行期按数据库行动态挂载的，组件上没有静态
-     * `defineOptions({ layout })`，所以源码声明才是权威。
+     * 来源是页面 `.vue` 的 `defineOptions({ layout: '…' })`（构建期采集进 `virtual:page-catalog`），
+     * **不是**数据库菜单行。菜单路由是运行期按数据库行动态挂载的，而 `ComponentPage` 把组件包进了
+     * `defineAsyncComponent`（外层读不到选项），所以构建期采集的这份声明才是权威。
      * 读：宿主 `ui/src/App.vue` 的 `shellOf`。
      */
     layout?: 'admin' | 'mobile' | 'fullscreen'
     /**
      * 是否渲染移动业务壳底栏；仅 true 显示默认 Vant Tabbar 或注册型底栏，未声明与 false 均隐藏。
-     * 来源是页面自己的 `v-meta="{ mobileFooter: true }"`。
+     * 来源是页面自己的 `defineOptions({ mobileFooter: true })`。
      * 读：`@zjarlin/layout` 的 `MobileLayout.vue`。
      */
     mobileFooter?: boolean

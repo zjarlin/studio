@@ -94,8 +94,9 @@ const performLogin = async (captchaVerification?: string) => {
         })
         saveUsername()
         if (mounted) {
-            // 移动端登录成功的落点：守卫深链回跳（redirect 指向 /m/ 下的原目标）时回原地址，
-            // 直接访问 /m/login 的默认落点是移动首页 /m/home——不能落 '/'（那是桌面入口门）。
+            // 窄屏登录成功的落点：守卫深链回跳（redirect 指向 /m/ 下的原目标）时回原地址；
+            // 直接打开 /login 的默认落点是移动首页 /m/home——不能落 '/'（那是入口门，
+            // 会按授权菜单跳到桌面首页，手机上是一屏双栏后台）。
             await router.replace(safeRedirect(route.query.redirect, '/m/home'))
         }
     } catch (error) {

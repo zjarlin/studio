@@ -37,15 +37,40 @@ import {
   ApiController,
   defineRouteApp,
   receiveJsonBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import type { AssemblyConfiguration, AssemblyEventView, AssemblyOperationInput } from '../../shared/index.ts'
+import type {
+  ActionBinding,
+  ActionStep,
+  AssemblyConfiguration,
+  AssemblyEventView,
+  AssemblyOperationInput,
+  ComponentInstance,
+  ComponentProtocol,
+  ConnectionConfiguration,
+  EventBinding,
+  PropertyConfiguration,
+} from '../../shared/index.ts'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { visibleDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
+import {
+  ASSEMBLY_BODY_SHAPE_ERROR,
+  assemblyBodyShapeError,
+  assemblyOwnerText,
+  bodyArrayOf,
+  bodyBool,
+  bodyDouble,
+  bodyElement,
+  bodyInteger,
+  optionalBodyObject,
+  optionalBodyText,
+  optionalTextField,
+  requiredBodyObject,
+  requiredBodyText,
+} from './assembly-parameters.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { EffectiveModelService } from '../service/effective-model-service.ts'
@@ -175,41 +200,42 @@ export class AssemblyRoutes {
   private define(kind: 'device' | 'product', routeKey: string): RouteApp<HttpContext> {
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/assembly', ({ request, context }) => {
-        requirePrincipalOf(context)
-        return this.views.view(kind, requiredId(request), visitTenantIdOf(context))
+        return this.views.view(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'VIEW') })
+      // Kotlin 顺序：`call.receive<AssemblyConfiguration>()` **先于**
+      // `call.assemblyOwner(kind)`（字节码里的调用点顺序）。所以这里先反序列化
+      // 请求体、再取 `id` —— 反过来会让「客户端发了个坏请求体」报成「你的 id 不对」。
       .put('/assembly', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.write.save(
-          kind,
-          requiredId(request),
-          configurationOf(body),
-          visitTenantIdOf(context),
-        )
+        // Ktor 的 `assemblyOwner(kind)` 在路由体第一句（它在 `call.receive<T>()`
+        // **之前**求值 —— 两个 `queryParameters["id"]` 委托只做「缺失/重复」判定，
+        // 数值转换在 `AssemblyDatabase.owner()` 里）。所以这里先把原文取出来，
+        // 顺序才对得上：`?id=abc` + 空体 → 请求体那句；无 `id` + 空体 → `id 不能为空`。
+        const owner = assemblyOwnerText(request)
+        const { body, origin } = receiveIndexedBody(rawBody, request.headers.get('content-type'))
+        const configuration = configurationOf(body, origin)
+        return this.write.save(kind, owner, configuration, visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'SAVE') })
       // Kotlin `AssemblyWriter.stop()`：停用采集 + revision+1，回读完整视图。
       .post('/assembly/stop', ({ request, context }) => {
-        requirePrincipalOf(context)
-        return this.write.stop(kind, requiredId(request), visitTenantIdOf(context))
+        return this.write.stop(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'STOP') })
       // Kotlin `IotAssemblyController` 的 `/apply-product`：复制产品模板的设备装配。
       // 这里返回完整 AssemblyView，与 Kotlin 一致。
       .post('/assembly/apply-product', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
+        const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+        // `DeviceOperationInput` 之外的一条：`ApplyProductInput(productId, expectedRevision)`
+        // 两个都是非空 `String`，缺一个就是整个请求体那一句。
+        const productId = requiredBodyText(body, 'productId')
+        const expectedRevision = requiredBodyText(body, 'expectedRevision')
         return this.write.applyProduct(
           kind,
-          requiredId(request),
-          {
-            productId: requiredText(body, 'productId'),
-            expectedRevision: requiredText(body, 'expectedRevision'),
-          },
+          owner,
+          { productId, expectedRevision },
           visitTenantIdOf(context),
         )
       }, { detail: assemblyDetailOf(kind, 'APPLY_PRODUCT') })
       .get('/assembly/models', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
         return this.catalog.models(
           query.get('keyword'),
@@ -220,40 +246,37 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'MODELS') })
       // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
       .post('/assembly/models', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.catalog.publishModel(
-          { key: optionalText(body, 'key'), document: requiredText(body, 'document') },
+          // `ModelPublishInput(key, document)` 两个都是非空 `String`：缺 `document`
+          // 是整句请求体错误；`key` 缺失也是（Jackson 的 `String` 不吃 `undefined`）。
+          // 空串 `""` 才进业务层那个「模型键格式不合法」。
+          { key: requiredBodyText(body, 'key'), document: requiredBodyText(body, 'document') },
           visitTenantIdOf(context),
         )
       }, { detail: assemblyDetailOf(kind, 'PUBLISH_MODEL') })
       .delete('/assembly/models/:modelId', ({ request, context }) => {
-        requirePrincipalOf(context)
         // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
         return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'REMOVE_MODEL') })
-      .get('/assembly/capabilities', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/assembly/capabilities', () => {
         return { drivers: visibleDrivers() }
       }, { detail: assemblyDetailOf(kind, 'CAPABILITIES') })
       // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
       .get('/assembly/connections', ({ context }) => {
-        requirePrincipalOf(context)
         return this.views.availableConnections(visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'CONNECTIONS') })
       // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
       // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
       // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
       .get('/assembly/effective-model', async ({ request, context }) => {
-        requirePrincipalOf(context)
-        return { document: await this.effective.document(kind, requiredId(request), visitTenantIdOf(context)) }
+        return { document: await this.effective.document(kind, assemblyOwnerText(request), visitTenantIdOf(context)) }
       }, { detail: assemblyDetailOf(kind, 'EFFECTIVE_MODEL') })
       // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
       .get('/assembly/description', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.descriptions.describe(
           kind,
-          requiredId(request),
+          assemblyOwnerText(request),
           visitTenantIdOf(context),
           baseUrlOf(request),
         )
@@ -269,13 +292,12 @@ export class AssemblyRoutes {
       // 两条都要 `id` + `key`：Kotlin 的 `assemblyOwner(kind)` 读 `id` 查询参数，
       // `key` 走路径参数，缺任一个都是 400。
       .get('/assembly/thing/properties/:key', async ({ request, context }) => {
-        requirePrincipalOf(context)
         // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
         //（第 4 段是 `thing`、第 5 段是 `properties`）。
         const key = requiredSegment(request, 6, 'key')
         const samples = await this.telemetry.preview(
           kind,
-          requiredId(request),
+          assemblyOwnerText(request),
           visitTenantIdOf(context),
           null,
         )
@@ -291,19 +313,21 @@ export class AssemblyRoutes {
         return jsonResponse(sample.value)
       }, { detail: { ...assemblyDetailOf(kind, 'READ_PROPERTY'), rawResponse: true } })
       .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
+        // 顺序：`id` 原文 → 请求体 → `id` 数值（在 service 里）。实测 `:48099` 上
+        // 无 `id` + 空体回 `请求参数 id 不能为空`，所以这两句不能反过来。
+        const owner = assemblyOwnerText(request)
         const value = receiveAnyJson(rawBody, request.headers.get('content-type'))
         const record = await this.operations.execute(
           kind,
-          requiredId(request),
+          owner,
           visitTenantIdOf(context),
           'WRITE',
           {
             // Kotlin：`Idempotency-Key` 头缺省时现生成一个 UUID，**不**复用请求体里的值。
             requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
             // Kotlin 用 `reader.get(owner).revision` 做乐观锁基准，而不是让客户端传。
-            expectedRevision: (await this.views.view(kind, requiredId(request), visitTenantIdOf(context))).revision,
+            expectedRevision: (await this.views.view(kind, owner, visitTenantIdOf(context))).revision,
             key,
             // Kotlin `call.receive<Any>()`：请求体整体就是这个属性的值 ——
             // 可以是 `42` / `"ON"` / `true` / `{"x":1}`，不限于对象。
@@ -322,18 +346,19 @@ export class AssemblyRoutes {
       // 输出选取照抄 Kotlin：只有一个输出就返回那个，多个返回数组，没有则 `null`
       //（Kotlin 的 `NullBody` 落到这里就是 JSON `null`）。
       .post('/assembly/thing/actions/:key', async ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
+        // 顺序同上：`id` 原文 → 请求体 → `id` 数值。
+        const owner = assemblyOwnerText(request)
         // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
         const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
         const record = await this.operations.execute(
           kind,
-          requiredId(request),
+          owner,
           visitTenantIdOf(context),
           'INVOKE',
           {
             requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
-            expectedRevision: (await this.views.view(kind, requiredId(request), visitTenantIdOf(context))).revision,
+            expectedRevision: (await this.views.view(kind, owner, visitTenantIdOf(context))).revision,
             key,
             value,
           },
@@ -357,9 +382,8 @@ export class AssemblyRoutes {
       // `ReadableStream.cancel()` 清定时器。漏了 cancel 会让每个断开的客户端在服务端
       // 留一个永远跑着的定时器。
       .get('/assembly/thing/events/:key', async ({ request, context }) => {
-        requirePrincipalOf(context)
         const key = requiredSegment(request, 6, 'key')
-        const id = requiredId(request)
+        const id = assemblyOwnerText(request)
         const tenantId = visitTenantIdOf(context)
         // 绑定校验在开流**之前**做：`preview()` 之外的错误都该是普通 HTTP 错误。
         const view = await this.views.view(kind, id, tenantId)
@@ -372,32 +396,35 @@ export class AssemblyRoutes {
       }, { detail: { ...assemblyDetailOf(kind, 'EVENT_STREAM'), rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
       .post('/assembly/read', ({ request, context }) => {
-        requirePrincipalOf(context)
         return this.telemetry.preview(
           kind,
-          requiredId(request),
+          assemblyOwnerText(request),
           visitTenantIdOf(context),
           searchParamsOf(request).get('component'),
         )
       }, { detail: assemblyDetailOf(kind, 'PREVIEW') })
       // Kotlin `DeviceOperations.execute()`：设备写属性 / 调用动作（带幂等与操作记录）。
+      //
+      // 顺序实测（`:48099`）：`?id=abc` + 空体 → `请求体缺失…`；无 `id` + 空体 →
+      // `请求参数 id 不能为空`；`?id=1` + 合法体 → `产品或设备不存在`。所以是
+      // 「`id` 原文（只判缺失/重复）→ 请求体 → `id` 数值（在 service 里）」三段。
       .post('/assembly/write', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
+        const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.operations.execute(
           kind,
-          requiredId(request),
+          owner,
           visitTenantIdOf(context),
           'WRITE',
           operationInputOf(body),
         )
       }, { detail: assemblyDetailOf(kind, 'WRITE') })
       .post('/assembly/invoke', ({ request, context, rawBody }) => {
-        requirePrincipalOf(context)
+        const owner = assemblyOwnerText(request)
         const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
         return this.operations.execute(
           kind,
-          requiredId(request),
+          owner,
           visitTenantIdOf(context),
           'INVOKE',
           operationInputOf(body),
@@ -405,17 +432,14 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'INVOKE') })
       // 运行时只读：Kotlin `TelemetryQueries` + `OperationStore.history()`。
       .get('/assembly/latest', ({ request, context }) => {
-        requirePrincipalOf(context)
-        return this.telemetry.latest(kind, requiredId(request), visitTenantIdOf(context))
+        return this.telemetry.latest(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'LATEST') })
       .get('/assembly/status', ({ request, context }) => {
-        requirePrincipalOf(context)
-        return this.telemetry.status(kind, requiredId(request), visitTenantIdOf(context))
+        return this.telemetry.status(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'STATUS') })
       .get('/assembly/history', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
-        return this.telemetry.history(kind, requiredId(request), visitTenantIdOf(context), {
+        return this.telemetry.history(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
           to: query.get('to'),
           propertyId: query.get('propertyId'),
@@ -423,9 +447,8 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY') })
       .get('/assembly/history-page', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
-        return this.telemetry.historyPage(kind, requiredId(request), visitTenantIdOf(context), {
+        return this.telemetry.historyPage(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
           to: query.get('to'),
           pageNo: optionalIntOf(query.get('pageNo')),
@@ -434,17 +457,15 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY_PAGE') })
       .get('/assembly/statistics', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
-        return this.telemetry.statistics(kind, requiredId(request), visitTenantIdOf(context), {
+        return this.telemetry.statistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           from: query.get('from'),
           to: query.get('to'),
         })
       }, { detail: assemblyDetailOf(kind, 'STATISTICS') })
       .get('/assembly/statistics/buckets', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
-        return this.telemetry.bucketStatistics(kind, requiredId(request), visitTenantIdOf(context), {
+        return this.telemetry.bucketStatistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
           propertyId: query.get('propertyId'),
           from: query.get('from'),
           to: query.get('to'),
@@ -452,13 +473,11 @@ export class AssemblyRoutes {
         })
       }, { detail: assemblyDetailOf(kind, 'BUCKET_STATISTICS') })
       .get('/assembly/events', ({ request, context }) => {
-        requirePrincipalOf(context)
         const query = searchParamsOf(request)
-        return this.telemetry.events(kind, requiredId(request), visitTenantIdOf(context), query.get('after'))
+        return this.telemetry.events(kind, assemblyOwnerText(request), visitTenantIdOf(context), query.get('after'))
       }, { detail: assemblyDetailOf(kind, 'EVENTS') })
       .get('/assembly/operations', ({ request, context }) => {
-        requirePrincipalOf(context)
-        return this.telemetry.operations(kind, requiredId(request), visitTenantIdOf(context))
+        return this.telemetry.operations(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'OPERATIONS') }))
   }
 }
@@ -695,49 +714,399 @@ export function jsonResponse(value: unknown): Response {
   return new Response(text, { status: 200, headers })
 }
 
-/** Kotlin `val id: String by queryParameters`：缺省走参数校验错误。 */
-function requiredId(request: Request): string {
-  const id = searchParamsOf(request).get('id')
-  if (id === null || id.length === 0) throw platformError('validation', '请求参数 id 不能为空')
-  return id
-}
-
-/** 可选字符串参数：缺席或空串都按「没给」处理（模型键只在编辑旧模型时才需要）。 */
-function optionalText(body: Readonly<Record<string, unknown>>, field: string): string | undefined {
-  const value = body[field]
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
-}
-
-/** 必填字符串参数：Kotlin `data class` 的非空字段缺省即 400。 */
-function requiredText(body: Readonly<Record<string, unknown>>, field: string): string {
-  const value = body[field]
-  if (typeof value !== 'string' || value.length === 0) {
-    throw platformError('validation', `请求参数 ${field} 不能为空`)
-  }
-  return value
-}
-
-/** Kotlin `DeviceOperationInput` 的传输层解析：`value` 可为 null，其余必填。 */
+/**
+ * Kotlin `DeviceOperationInput` 的反序列化。
+ *
+ * 四个字段的判定逐条对齐 `call.receive<DeviceOperationInput>()`（实测消融，`:48099`）：
+ *
+ * | 提交 | JVM |
+ * | --- | --- |
+ * | `{}` / 缺任一字段 / 任一为 `null` | 400 `请求体缺失、格式错误或 Content-Type 不受支持` |
+ * | `requestKey: 1` / `key: true` | **接受**，按 `String.valueOf` 转文本 |
+ * | `expectedRevision: 9`（数字） | 接受，转 `"9"` |
+ * | `key: ""`（空串） | 接受 —— 空点位键由业务层判「不存在或不可写」，不是参数错 |
+ * | `value` | 任意 JSON（可缺席、可 `null`） |
+ *
+ * 「空串不是参数错误」这条容易写成必填校验：修前这里拒 `""`，于是 JVM 上回
+ * 200 + `state: REJECTED`（一条操作记录）的请求在 TS 上变成 400。
+ */
 function operationInputOf(body: Readonly<Record<string, unknown>>): AssemblyOperationInput {
   return {
-    requestKey: requiredText(body, 'requestKey'),
-    expectedRevision: requiredText(body, 'expectedRevision'),
-    key: requiredText(body, 'key'),
+    requestKey: requiredBodyText(body, 'requestKey'),
+    expectedRevision: requiredBodyText(body, 'expectedRevision'),
+    key: requiredBodyText(body, 'key'),
     value: body.value,
   }
 }
 
-/** Kotlin 反序列化时数组字段必填；这里给缺省值，避免客户端漏字段导致 500。 */
-function configurationOf(body: Readonly<Record<string, unknown>>): AssemblyConfiguration {
+/**
+ * Kotlin `AssemblyConfiguration` 的反序列化。
+ *
+ * 这一层**不是**「必填字段检查」，是把 JSON 读成那个 `data class`。逐字段消融实测
+ * （`:48099`，`/tmp/ablate*.py`，每组只改一个键）得到的规则写在
+ * `./assembly-parameters.ts` 的文件头；这里只落实三条与修前不同的：
+ *
+ * 1. **只有 `expectedRevision` 是必填的**（其余五个 `List` 有 `emptyList()` 默认值、
+ *    `enabled` 有 `false`、四个引用字段有 `null`）。修前把 `components` 之类当必填，
+ *    于是 `PUT {"expectedRevision":"0"}` 在 JVM 上是 200、在 TS 上是 400。
+ * 2. **嵌套元素要递归判**（`components[0].key` 缺失是 400，`components=[null]` 也是）。
+ *    修前直接把 `body.components` 原样透传，元素形状错要到 service 里才炸成 500。
+ * 3. **`enabled` 走 Jackson 的布尔判据**（`"true"` / `1` 收，`""` / `1.5` 是 400）。
+ *    修前 `body.enabled === true` 会把 `"true"` 静默当成 `false`。
+ */
+function configurationOf(body: Readonly<Record<string, unknown>>, origin: OriginalSlots): AssemblyConfiguration {
   return {
-    ...body,
-    components: Array.isArray(body.components) ? body.components : [],
-    connections: Array.isArray(body.connections) ? body.connections : [],
-    properties: Array.isArray(body.properties) ? body.properties : [],
-    actions: Array.isArray(body.actions) ? body.actions : [],
-    events: Array.isArray(body.events) ? body.events : [],
-    enabled: body.enabled === true,
-  } as unknown as AssemblyConfiguration
+    expectedRevision: requiredBodyText(body, 'expectedRevision'),
+    modelId: optionalBodyText(body, 'modelId'),
+    productId: optionalBodyText(body, 'productId'),
+    connectionId: optionalBodyText(body, 'connectionId'),
+    components: [...bodyArrayOf(body, 'components', (raw) => componentOf(raw, origin))],
+    connections: [...bodyArrayOf(body, 'connections', (raw) => connectionOf(raw, origin))],
+    properties: [...bodyArrayOf(body, 'properties', (raw) => propertyOf(raw, origin))],
+    actions: [...bodyArrayOf(body, 'actions', (raw) => actionOf(raw, origin))],
+    events: [...bodyArrayOf(body, 'events', (raw) => eventOf(raw, origin))],
+    enabled: bodyBool(body, 'enabled', false),
+    protocol: protocolOf(optionalBodyObject(body, 'protocol'), origin),
+  }
+}
+
+/**
+ * `ComponentConfiguration`：`key` / `instanceKey` / `title` / `modelId` 非空，
+ * `id` / `catalogId` / `protocol` / `connectionId` 可空（实测缺了都是 200）。
+ */
+function componentOf(raw: unknown, origin: OriginalSlots): ComponentInstance {
+  const value = bodyElement(raw)
+  return {
+    ...optionalTextField(value, 'id'),
+    catalogId: optionalBodyText(value, 'catalogId'),
+    key: requiredBodyText(value, 'key'),
+    instanceKey: requiredBodyText(value, 'instanceKey'),
+    title: requiredBodyText(value, 'title'),
+    modelId: requiredBodyText(value, 'modelId'),
+    protocol: protocolOf(optionalBodyObject(value, 'protocol'), origin),
+    connectionId: optionalBodyText(value, 'connectionId'),
+  } as ComponentInstance
+}
+
+/**
+ * `ConnectionConfiguration`：`name` / `driverId` / `protocolCode` / `connectionString`
+ * 非空；`timeoutMillis` / `intervalMillis` / `enabled` 有默认值（`0` / `0` / `false`）。
+ */
+function connectionOf(raw: unknown, origin: OriginalSlots): ConnectionConfiguration {
+  const value = bodyElement(raw)
+  return {
+    ...optionalTextField(value, 'id'),
+    name: requiredBodyText(value, 'name'),
+    driverId: requiredBodyText(value, 'driverId'),
+    protocolCode: requiredBodyText(value, 'protocolCode'),
+    connectionString: requiredBodyText(value, 'connectionString'),
+    timeoutMillis: bodyInteger(value, 'timeoutMillis', 0),
+    intervalMillis: bodyInteger(value, 'intervalMillis', 0),
+    enabled: bodyBool(value, 'enabled', false),
+  }
+}
+
+/**
+ * `PropertyConfiguration`：`key` / `connectionId` 非空；**`pointType` 与 `parameters`
+ * 有默认值**（`"NUMERIC"` / `emptyMap()`）—— 静态读字节码时那两个位置确实有
+ * `checkNotNullParameter`，但实测缺键是 200：有默认值时 Jackson 走的是另一个
+ * 构造器，那条检查只证明「传进去的值不能是 null」。
+ */
+function propertyOf(raw: unknown, origin: OriginalSlots): PropertyConfiguration {
+  const value = bodyElement(raw)
+  return {
+    ...optionalTextField(value, 'id'),
+    ...optionalTextField(value, 'readAddress'),
+    ...optionalTextField(value, 'writeAddress'),
+    key: requiredBodyText(value, 'key'),
+    connectionId: requiredBodyText(value, 'connectionId'),
+    scale: bodyDouble(value, 'scale', 1),
+    offset: bodyDouble(value, 'offset', 0),
+    quadratic: bodyDouble(value, 'quadratic', 0),
+    pointType: optionalBodyText(value, 'pointType') ?? 'NUMERIC',
+    parameters: optionalMapOf(value, 'parameters'),
+    historyPrecision: optionalDoubleOf(value, 'historyPrecision'),
+  }
+}
+
+/**
+ * 一次 `JSON.parse` 同时交回「值」与「整数原文索引」。
+ *
+ * `receiveJsonBody` 自己也会 parse 一遍，但它交回的只是值；而索引的键必须是**同一份**
+ * 对象树（`WeakMap` 按引用比较）。所以这里直接走 `JSON.parse` + reviver，
+ * 形状判据与平台层逐条对齐（Content-Type、空体、非对象顶层都 400 同一句）。
+ */
+export function receiveIndexedBody(
+  raw: string,
+  contentType: string | null,
+): { readonly body: Readonly<Record<string, unknown>>; readonly origin: OriginalSlots } {
+  // 前置三档交给平台层判：它们与 Jackson 的文案完全一致，重复实现容易走偏。
+  receiveJsonBody(raw, contentType)
+  const slots = new WeakMap<object, Map<string, string>>()
+  const arrays = new WeakSet<object>()
+  const parsed: unknown = JSON.parse(raw, function (this: unknown, key: string, value: unknown, context?: { source?: string }) {
+    const parent = this
+    if (parent !== null && typeof parent === 'object') {
+      if (Array.isArray(parent)) {
+        arrays.add(parent)
+      }
+      if (typeof value === 'number' && context?.source !== undefined) {
+        const slot = Array.isArray(parent) ? String(parent.indexOf(value)) : key
+        let map = slots.get(parent)
+        if (map === undefined) {
+          map = new Map()
+          slots.set(parent, map)
+        }
+        map.set(slot, context.source)
+      }
+    }
+    return value
+  } as never)
+  // `receiveJsonBody` 已经保证是对象（不是数组、不是标量）。
+  return { body: parsed as Readonly<Record<string, unknown>>, origin: { slots, arrays } }
+}
+
+/**
+ * 请求体里哪些位置是**整数字面量**（`1` / `-3`，而不是 `1.0` / `1e0`）。
+ *
+ * ## 为什么需要它
+ *
+ * `JSON.parse('1.0')` 与 `JSON.parse('1')` 都是 `number 1`，而 Jackson 把前者读成
+ * `DoubleNode`、后者读成 `IntNode`。枚举位置只有后者能按序号解析 —— 实测（`:48099`）
+ * `{"kind": 1}` 通过、`{"kind": 1.0}` 是 400。这个差别在「值」的层面**看不见**。
+ *
+ * ## 做法：`JSON.parse` 的 reviver 第三参 `{ source }`
+ *
+ * ES2025 给 reviver 加了 `context.source`（该值在输入里的原始文本），Bun 与 Node
+ * 都已实现（实测都给出 `"1"` / `"1.0"` / `"1e0"`）。
+ *
+ * **必须与 `receiveJsonBody` 共用同一次 `JSON.parse`**：两次解析出来的对象是两个
+ * 不同的引用，`WeakMap` 的键对不上（修这一版时踩过：索引非空但永远查不到）。
+ * 所以 `receiveJsonBodyIndexed()` 一次解析、同时交回「值」和「原文索引」。
+ *
+ * ## reviver 的两个性质（实测，Bun 与 Node 一致）
+ *
+ * 1. **自底向上**，且返回的值就是最终结果里的那个对象（含嵌套对象都是同一引用）；
+ * 2. **`this` 是重建后的父容器** —— 数组/对象的形态都能看到。
+ *
+ * 于是「父容器 → { 槽位 → 原文 }」可以照实记：对象槽位是键名，数组槽位是下标。
+ * 同一字段出现在不同层级（`steps[0].kind` 与 `condition.kind`）各记各的。
+ */
+export interface OriginalSlots {
+  /** 父容器 → 槽位 → 原文。 */
+  readonly slots: WeakMap<object, ReadonlyMap<string, string>>
+  /** 数组父容器的槽位必须能当数组下标用（`"0"` 而不是 `"kind"`）。 */
+  readonly arrays: WeakSet<object>
+}
+
+/** 沿「父容器 + 槽位」取一次原文；不是数字或形态不符就 `undefined`。 */
+export function sourceAt(origin: OriginalSlots | undefined, parent: unknown, slot: string): string | undefined {
+  if (origin === undefined || parent === null || typeof parent !== 'object') {
+    return undefined
+  }
+  if (origin.arrays.has(parent) && !/^\d+$/.test(slot)) {
+    return undefined
+  }
+  return origin.slots.get(parent)?.get(slot)
+}
+
+/**
+ * Kotlin/Jackson 的**枚举**入参：既认常量名，也认**序号**与序号文本。
+ *
+ * `call.receive<T>()` 里枚举位置走 Jackson 的 `EnumDeserializer`，它有三种输入形态
+ * （`:48099` 逐条实测，`ActionStep.kind` 与 `EventCondition.operator` 表现一致）：
+ *
+ * | 提交 | JVM |
+ * | --- | --- |
+ * | `"WRITE"`（常量名，**大小写敏感**）| 通过 |
+ * | `"write"` / `"READ"`（拼错或大小写不对）| 400 `请求体缺失…` |
+ * | `0` / `1` / `2`（序号，从 0 起）| 通过 —— `kind: 1` 就是 `WAIT` |
+ * | `"1"`（序号的文本形态）| 通过 |
+ * | `1.0`（小数）| 400 |
+ * | 序号越界（`kind: 3`、`operator: 6`、`-1`）| 400 |
+ *
+ * 修前这里只做 `as ActionStep['kind']` 的断言，于是 `"write"`、`"READ"` 这类
+ * 非法值被原样存进库；反过来 `kind: 1` 这种 JVM 认得的写法会被拒成 400 —— 两个方向
+ * 都错，而且前端导出的 JSON 里确实出现过 `"kind": 1` 的旧数据。
+ */
+function enumOf<T extends string>(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+  values: readonly T[],
+  origin: OriginalSlots,
+): T {
+  const raw = body[field]
+  if (raw === undefined || raw === null) {
+    throw assemblyBodyShapeError()
+  }
+  // 常量名：Jackson 精确匹配（不做大小写折叠）。
+  if (typeof raw === 'string') {
+    const named = values.find((value) => value === raw)
+    if (named !== undefined) return named
+    // 序号的文本形态。实测：`"1"` 认、`"01"` 认、`"+1"` **不认** —— 因为 Jackson 先走
+    // `Enum.valueOf`（失败）再走 `_parseInt`，后者是 `Integer.parseInt` 但不接受正号
+    // （`EnumDeserializer._parseInt` 只判 `'-'` 与数字）。所以正则里没有 `+`。
+    const index = /^-?\d+$/.test(raw) ? Number(raw) : null
+    if (index !== null && Number.isInteger(index) && index >= 0 && index < values.length) {
+      return values[index]!
+    }
+    throw assemblyBodyShapeError()
+  }
+  // 序号（`0` / `1` / …）：**JSON 里写 `1.0` 也不算整数**。
+  //
+  // JS 的 `1.0` 与 `1` 是同一个值，看不出差别；Jackson 那边分得很清：`1` 是
+  // `IntNode`（走 `_fromInteger` → 序号），`1.0` 是 `DoubleNode`（走
+  // `_fromFloat` → 只在 `ACCEPT_FLOAT_AS_INT` 打开时才收，这里没开 → 400）。
+  // 所以不能只看 `Number.isInteger` —— 只有请求体的**原文**能区分这两者。
+  const source = sourceAt(origin, body, field)
+  if (source === undefined || !/^-?(0|[1-9]\d*)$/.test(source)) {
+    throw assemblyBodyShapeError()
+  }
+  if (typeof raw !== 'number' || raw < 0 || raw >= values.length) {
+    throw assemblyBodyShapeError()
+  }
+  return values[raw]!
+}
+
+/**
+ * `ActionStep.kind` —— 枚举 `site.addzero.iot.runtime.ActionStepKind`
+ * （反编译 `device-runtime-jvm.jar` 确认只有三个常量）：`WRITE` / `WAIT` / `DELAY`。
+ *
+ * 大小写敏感：实测 `"write"` 与 `"READ"` 在 JVM 上都是
+ * `请求体缺失、格式错误或 Content-Type 不受支持`（Jackson 认不出枚举值），
+ * 修前这里只做 `as ActionStep['kind']` 的类型断言，于是非法值一路存进库。
+ */
+/** 顺序即枚举序号（`ActionStepKind` 的声明顺序）。 */
+const ACTION_STEP_KINDS = ['WRITE', 'WAIT', 'DELAY'] as const
+
+function actionStepKindOf(step: Readonly<Record<string, unknown>>, origin: OriginalSlots): ActionStep['kind'] {
+  return enumOf(step, 'kind', ACTION_STEP_KINDS, origin)
+}
+
+/** `ActionBinding`：只有 `key` 非空，其余全是默认值。 */
+function actionOf(raw: unknown, origin: OriginalSlots): ActionBinding {
+  const value = bodyElement(raw)
+  return {
+    ...optionalTextField(value, 'connectionId'),
+    ...optionalTextField(value, 'objectAddress'),
+    ...optionalTextField(value, 'methodAddress'),
+    key: requiredBodyText(value, 'key'),
+    argumentKeys: stringArrayOf(value, 'argumentKeys'),
+    steps: [...bodyArrayOf(value, 'steps', (step) => {
+      const item = bodyElement(step)
+      return {
+        ...optionalTextField(item, 'propertyKey'),
+        ...optionalTextField(item, 'inputKey'),
+        kind: actionStepKindOf(item, origin),
+        // `value: Any?`（Kotlin 侧可空）：缺键与 `null` 都是 `null`，不做类型收窄。
+        value: item.value,
+        timeoutMillis: bodyInteger(item, 'timeoutMillis', 0),
+        delayMillis: bodyInteger(item, 'delayMillis', 0),
+      }
+    })],
+  }
+}
+
+/**
+ * `EventBinding`：`key` 与 `subscription.address` 非空；`subscription.fields`
+ * **有默认值**（实测缺了是 200），`condition` / `intervalMillis` 也有。
+ */
+function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
+  const value = bodyElement(raw)
+  const subscription = optionalBodyObject(value, 'subscription')
+  const condition = conditionOf(optionalBodyObject(value, 'condition'), origin)
+  return {
+    ...optionalTextField(value, 'connectionId'),
+    key: requiredBodyText(value, 'key'),
+    // `subscription` / `condition` 是 `?:`（可选而非可空）：没给就**不带这个键**，
+    // 不给 `undefined` —— 仓库开着 `exactOptionalPropertyTypes`。
+    ...(subscription === null
+      ? {}
+      : {
+        subscription: {
+          address: requiredBodyText(subscription, 'address'),
+          fields: stringArrayOf(subscription, 'fields'),
+        },
+      }),
+    ...(condition === undefined ? {} : { condition }),
+    intervalMillis: bodyInteger(value, 'intervalMillis', 0),
+  }
+}
+
+/** `AssemblyProtocolConfiguration`：`driverId` / `protocolCode` 非空，`properties` 有默认值。 */
+function protocolOf(raw: Readonly<Record<string, unknown>> | null, origin: OriginalSlots): ComponentProtocol | null {
+  if (raw === null) {
+    return null
+  }
+  return {
+    driverId: requiredBodyText(raw, 'driverId'),
+    protocolCode: requiredBodyText(raw, 'protocolCode'),
+    properties: [...bodyArrayOf(raw, 'properties', (point) => {
+      const item = bodyElement(point)
+      return {
+        ...optionalTextField(item, 'readAddress'),
+        ...optionalTextField(item, 'writeAddress'),
+        key: requiredBodyText(item, 'key'),
+        scale: bodyDouble(item, 'scale', 1),
+        offset: bodyDouble(item, 'offset', 0),
+      }
+    })],
+  }
+}
+
+/**
+ * `EventBinding.condition` —— `EventCondition(propertyKey, operator, value)`。
+ *
+ * **三个字段全是非空**（实测消融，`:48099`）：缺任一个都是
+ * `请求体缺失、格式错误或 Content-Type 不受支持`。修前这里给前两个默认 `''`，
+ * 于是「缺 `operator`」被静默当成空串存下去，装配页显示一个永远不成立的告警条件。
+ *
+ * `operator` 的类型是枚举 `site.addzero.iot.runtime.ConditionOperator`
+ * （反编译 `device-runtime-jvm.jar` 确认六个常量）：
+ * `EQUAL` / `NOT_EQUAL` / `GREATER` / `GREATER_EQUAL` / `LESS` / `LESS_EQUAL`。
+ * 大小写敏感：实测 `"equal"` 是 400 `请求体缺失…`（Jackson 认不出枚举值）。
+ *
+ * `value: Any` 非空但**不限类型**（`0` / `false` / `""` 都合法）。
+ */
+/** 顺序即枚举序号（`ConditionOperator` 的声明顺序，反编译 `device-runtime-jvm.jar`）。 */
+const CONDITION_OPERATORS = [
+  'EQUAL', 'NOT_EQUAL', 'GREATER', 'GREATER_EQUAL', 'LESS', 'LESS_EQUAL',
+] as const
+
+function conditionOf(raw: Readonly<Record<string, unknown>> | null, origin: OriginalSlots): EventBinding['condition'] {
+  if (raw === null) {
+    return undefined
+  }
+  const propertyKey = requiredBodyText(raw, 'propertyKey')
+  const operator = enumOf(raw, 'operator', CONDITION_OPERATORS, origin)
+  // `value` 是 `Any`（非空）：缺键与 `null` 都是 400，但 `0` / `false` / `""` 合法。
+  if (!Object.hasOwn(raw, 'value') || raw.value === null || raw.value === undefined) {
+    throw assemblyBodyShapeError()
+  }
+  return { propertyKey, operator, value: raw.value }
+}
+
+/** `List<String>`：缺键 → `[]`；元素按 `String` 收（数字/布尔转文本，容器 400）。 */
+function stringArrayOf(body: Readonly<Record<string, unknown>>, field: string): string[] {
+  return [...bodyArrayOf(body, field, (element) => requiredBodyText({ value: element }, 'value'))]
+}
+
+/** `Map<String, Any>`：缺键 → `{}`；非对象 400。 */
+function optionalMapOf(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+): Record<string, unknown> {
+  return { ...(optionalBodyObject(body, field) ?? {}) }
+}
+
+/** `Double?`：缺键与 `null` 都回 `null`；其余走 `bodyDouble` 的判据。 */
+function optionalDoubleOf(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+): number | null {
+  return body[field] === undefined || body[field] === null
+    ? null
+    : bodyDouble(body, field, 0)
 }
 
 function optionalIntOf(value: string | null): number | null {

@@ -193,6 +193,13 @@ export function descriptorOf(
       name: column.name,
       ...(column.nullable ? { nullable: true } : {}),
       ...(property.identifier ? { primary: true } : {}),
+      // 时间列**按文本**读：`pg` 把 `timestamp` 交给 JS 时只剩毫秒精度，
+      // 而 `iot_fault_alarm.alarm_time` 上有微秒（`.123456`）—— 自定义导出
+      // （`customExport = true`）要那份原文，而 `Date` 里没有第 4~6 位。
+      //
+      // 对 DTO 读侧**没有影响**：`dateTimeText()` 对文本同样截到秒，两种输入
+      // 给出同一个 `yyyy-MM-dd HH:mm:ss`（实测 `/system/user/page` 改前改后一致）。
+      ...(isTemporalColumn(column.dataType) ? { readAs: 'text' as const } : {}),
     }
   }
   return {
@@ -216,9 +223,14 @@ export function descriptorOf(
  *
  * `bigint` 保持 `bigint`：投影会自动 `cast(… as text)`，19 位编号不丢精度。
  */
+function isTemporalColumn(dataType: string): boolean {
+  const text = dataType.toLowerCase()
+  return text.includes('timestamp') || text === 'date' || text.includes('time')
+}
+
 function descriptorTypeOf(dataType: string, property: string): DescriptorColumn['type'] {
   const text = dataType.toLowerCase()
-  if (text.includes('timestamp') || text === 'date' || text.includes('time')) return 'varchar'
+  if (isTemporalColumn(dataType)) return 'varchar'
   if (text.includes('json')) return 'varchar'
   if (text.includes('bool')) return 'boolean'
   if (text === 'bigint') return 'bigint'

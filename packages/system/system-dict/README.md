@@ -1,10 +1,10 @@
-# 数据字典页面包
+# 数据字典能力包
 
-包名 `@zjarlin/system-dict-ui`：字典类型 / 字典项两个页面、字典读模型、标签组件与取数插件。
+包名 `@zjarlin/system-dict-ui`：字典读模型、store、标签/下拉组件与取数插件；管理页由运行期元数据渲染。
 
 ## 为什么是一个包
 
-字典的六件事住在一处，而不是散在 ui-kit 的几个后缀目录里：
+字典的五件事住在一处，而不是散在 ui-kit 的几个后缀目录里：
 
 | 知识 | 位置 | 入口 |
 | --- | --- | --- |
@@ -33,19 +33,15 @@
 
 ## 页面
 
-| 页面 | 组件路径 | 后端 component |
-| --- | --- | --- |
-| 字典类型（列表页） | [frontend/views/system/dict/index.vue](frontend/views/system/dict/index.vue) | `system/dict/index` |
-| 字典类型表单 | [frontend/views/system/dict/DictTypeForm.vue](frontend/views/system/dict/DictTypeForm.vue) | 无（由列表页引用） |
-| 字典项（列表页） | [frontend/views/system/dict/data/index.vue](frontend/views/system/dict/data/index.vue) | `system/dict/data/index` |
-| 字典项表单 | [frontend/views/system/dict/data/DictDataForm.vue](frontend/views/system/dict/data/DictDataForm.vue) | 无（由列表页引用） |
+字典的**管理页**不再是本包的 Vue 页面：它由运行期资源 `dict_type` / `dict_data`
+的 Avue 元数据渲染（左树右表，见 `docs/features/dict-runtime-crud/`）。
 
-[pages.ts](pages.ts) 用 `import.meta.glob` 收本包页面，由后端菜单 `component` 解析到具体页面；
-宿主只安装依赖，不写第二份路由表。
+判据是「这张表已经有全部字段与权限」：再写一份查询栏、表格列、表单校验，
+就有第二个地方定义「字典名称必填」，改一处忘一处。页面组件删掉后，本包只剩
+**能力**：读模型、store、`DictTag` / `DictSelect`，以及登录后拉字典的插件。
 
 ## 装配
 
-- `./di`（[shared/api.ts](shared/api.ts)）注册后端那半边；
 - `./cordis-plugin`（[frontend/cordis-plugin.ts](frontend/cordis-plugin.ts)）**拿到会话之后**拉字典，
   并在同一个插件里用 `createVueEffectPlugin` 调用 `installDictPageComponents` 注册 `<DictTag>`。
 

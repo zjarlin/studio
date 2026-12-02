@@ -25,6 +25,14 @@ export interface MetaFieldSpec {
   /** 属于后端菜单配置（管理员可改），v-meta 里的值只是首次采集的默认值。 */
   backendOwned?: boolean
   /**
+   * 属于**组件选项**：正式位置是同文件的 `defineOptions({ … })`，`v-meta` 里只是兼容别名。
+   *
+   * 判据是「这个字段描述组件本身长什么样，而不是它在菜单树里的位置」：
+   * `layout` / `mobileFooter` / `keepAlive` 都是这种 —— 任何拿到组件的代码都能直接读，
+   * 不必先跑一遍菜单采集。写在 `v-meta` 里仍然收（存量页面不打断），但会告警。
+   */
+  componentOwned?: boolean
+  /**
    * `string` 字段的枚举取值；写了它就等于「只能这几个字面量」。
    *
    * 没有这一条时 `string` 字段**完全不校验**，`layout: 'fulscreen'` 会一路采进构建产物、
@@ -60,25 +68,35 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
   },
   button: { type: 'boolean', summary: 'false = 不自动采集本页按钮（手写 v-meta 的按钮照采）' },
   permission: { type: 'string', summary: '进入该页面/目录所需的权限码' },
-  keepAlive: { type: 'boolean', summary: 'false = 页面不参与 KeepAlive 缓存' },
+  keepAlive: {
+    type: 'boolean',
+    summary: 'false = 页面不参与 KeepAlive 缓存。正式位置是同文件 defineOptions({ keepAlive })',
+    componentOwned: true,
+  },
   alwaysShow: { type: 'boolean', summary: '目录始终展示（即使只有一个子项）' },
 
   // ---- 布局 ----
   layout: {
     type: 'string',
-    summary: '这一页渲染在哪个壳：admin（后台侧栏 + 页签）| mobile（现场页）| fullscreen（整页，无壳）',
+    summary:
+      '这一页渲染在哪个壳：admin（后台侧栏 + 页签）| mobile（现场页）| fullscreen（整页，无壳）。' +
+      '正式位置是同文件 defineOptions({ layout })',
     scope: ['page'],
     values: ['admin', 'mobile', 'fullscreen'],
+    componentOwned: true,
   },
   mobileScreen: {
     type: 'boolean',
-    summary: '`layout: \'mobile\'` 的旧写法，等价；新页面请写 layout',
+    summary: '`defineOptions({ layout: \'mobile\' })` 的旧写法，等价；新页面请写 layout',
     scope: ['page'],
+    componentOwned: true,
   },
   mobileFooter: {
     type: 'boolean',
-    summary: 'true = 显示移动业务壳底栏；未声明或 false = 隐藏',
+    summary:
+      'true = 显示移动业务壳底栏；未声明或 false = 隐藏。正式位置是同文件 defineOptions({ mobileFooter })',
     scope: ['page'],
+    componentOwned: true,
   },
 
   // ---- 后端菜单配置 ----

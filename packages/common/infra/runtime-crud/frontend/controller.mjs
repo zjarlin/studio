@@ -11,11 +11,21 @@ export function cleanRow(value) {
   return value
 }
 
-function cleanSearch(value) {
+/**
+ * 元数据/页面给的过滤条件：只丢掉空值，**保留 `0` 与 `false`**。
+ *
+ * 与 `cleanSearch` 同一条判据（空串/null 不成条件），但独立成函数：过滤条件
+ * 里 `0` 是常见值（`deleted: 0`、`status: 0`），不能像搜索框那样被当空值丢掉。
+ */
+function cleanFilter(value) {
   const row = cleanRow(value)
   if (!row || typeof row !== 'object' || Array.isArray(row)) return {}
   return Object.fromEntries(Object.entries(row).filter(([, entry]) =>
     entry !== undefined && entry !== null && entry !== ''))
+}
+
+function cleanSearch(value) {
+  return cleanFilter(value)
 }
 
 /**
@@ -70,9 +80,34 @@ function pageTotal(value) {
   return Number.isFinite(total) && total > 0 ? Math.trunc(total) : 0
 }
 
+/**
+ * 新增提交体：上下文（`option.base` + 左树范围）兜底，行里的值优先。
+ *
+ * 为什么需要兜底而不是简单 `{...context, ...row}`：Avue 是**整表单提交**，
+ * `display: false` / `hide: true` 的列也会被塞进表单值，值是空串（实测
+ * `dictType: ""`）。这类列用户根本看不见、也改不了，空串不代表「用户想清空」，
+ * 而是「这一列没渲染」。如果让它盖掉左树范围，建出来的行就没有归属类型 ——
+ * 症状比报错更难查：接口 201、列表里什么都不多。
+ *
+ * 判据与 `cleanFilter` 一致：空串 / null / undefined 视为「没填」，保留 `0` 与 `false`。
+ */
+function createBody(base, scope, row) {
+  const context = { ...base, ...scope }
+  const data = { ...context, ...row }
+  for (const [key, value] of Object.entries(context)) {
+    const current = data[key]
+    if (current === undefined || current === null || current === '') { data[key] = value }
+  }
+  return data
+}
+
 export const initialState = () => ({
   code: '', metadata: null, rows: [], loading: false, error: '',
-  page: { currentPage: 1, pageSize: 10, total: 0 }, search: {}, sort: {}
+  page: { currentPage: 1, pageSize: 10, total: 0 }, search: {}, sort: {},
+  // `base`：元数据里声明的**静态**过滤（`option.base`，例如 `{"deleted": 0}`）；
+  // `scope`：页面运行期给的**动态**过滤（左树选中的字典类型）。两者分开存，
+  // 否则「取消选择」会把静态条件一起清掉。
+  base: {}, scope: {}
 })
 
 /**
@@ -94,7 +129,8 @@ export function createController(service, state, messages) {
     state.error = ''
     try {
       const result = await service.page(state.code, {
-        ...cleanRow(state.search), ...state.sort, pageNo: state.page.currentPage, pageSize: state.page.pageSize
+        ...cleanRow(state.search), ...state.base, ...state.scope,
+        ...state.sort, pageNo: state.page.currentPage, pageSize: state.page.pageSize
       })
       if (resource !== resourceRevision || query !== queryRevision) { return }
       state.rows = result.list
@@ -118,6 +154,7 @@ export function createController(service, state, messages) {
       if (revision !== resourceRevision) { return }
       if (metadata.code !== code || !metadata.option || !metadata.permissions) { throw new Error(messages.invalid) }
       state.metadata = metadata
+      state.base = cleanFilter(metadata.option.base)
       state.loading = false
       await load()
     } catch (error) {
@@ -131,7 +168,14 @@ export function createController(service, state, messages) {
     try {
       if (!permissions?.[action]) { throw new Error(messages.denied) }
       state.error = ''
-      const data = cleanRow(row)
+      // 静态/动态过滤也要进**新增**体：左树选中的字典类型不是「用户在这一行里填的」，
+      // 而是这一页的上下文，新增时它必须落到库里（否则字典项变成没有归属的行）。
+      // 行自己的值优先 —— 用户能改的字段以表单为准。更新不带这两份条件：
+      // 过滤列在新行里不可改，带上反而会把「当前范围」写进别人那一行。
+      const cleanForm = cleanRow(row)
+      const data = action === 'create'
+        ? createBody(state.base, state.scope, cleanForm)
+        : cleanForm
       const rowKey = state.metadata.option.rowKey || 'id'
       const id = data[rowKey]
       if (action !== 'create' && (id === undefined || id === null)) { throw new Error(messages.missingId) }
@@ -153,6 +197,17 @@ export function createController(service, state, messages) {
   }
   return {
     select, load,
+    /**
+     * 设置左树选中的**范围**（例如 `{ dictType: 'common_status' }`）。
+     *
+     * 传 `{}` 表示「不按树过滤」，回到整表视图。切换范围回到第一页，
+     * 因为旧页码在新范围里可能根本不存在。
+     */
+    setBase(scope) {
+      state.scope = cleanFilter(scope)
+      state.page.currentPage = 1
+      return load()
+    },
     dispose() { resourceRevision++; queryRevision++ },
     save: (row, done, stop) => mutate('create', row, done, stop),
     update: (row, _index, done, stop) => mutate('update', row, done, stop),

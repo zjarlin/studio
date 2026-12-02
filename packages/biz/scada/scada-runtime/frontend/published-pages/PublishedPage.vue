@@ -24,6 +24,10 @@ const props = defineProps<{ code: string }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+// 是否处在「独立运行态」：`mode=run` 是它与工作台共同的 URL 契约（见 scada-ui 的
+// `runtime-presentation.mjs`）。这里只读一个参数名，不 import 业务包 ——
+// 运行器与装配壳是两半边，反过来引用会成环。
+const runPresentation = computed(() => route.query.mode === 'run')
 const openSettings = useService(OPEN_SETTINGS, { optional: true })
 const release = shallowRef<PageRelease>()
 const state = computed(() => (release.value ? pageViewState(release.value) : undefined))
@@ -160,7 +164,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="published-page" :aria-busy="loading">
+    <section class="published-page" :class="{ 'is-runtime': runPresentation }" :aria-busy="loading">
         <p v-if="navigationNotice" class="published-page-notice" role="status" aria-live="polite">
             {{ navigationNotice }}
         </p>
@@ -177,11 +181,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 两种落点，两套高度：
+   - 后台内容区：扣掉顶栏 / 页签 / 内边距，这是历史值，改动会让既有页面上下跳；
+   - 独立运行态（`mode=run`，这是「把画面放上大屏」的那一种）：整页吃满视口 ——
+     外壳已经由 `useAppShell` 摘掉了，再扣 160px 会让大屏底部留一条空白，而作者在
+     1440×900 / 1920×1080 画布上排好的底部状态条正好落在那一块外面。 */
 .published-page {
     height: calc(100vh - 160px);
     min-height: 400px;
     display: flex;
     flex-direction: column;
+}
+
+.published-page.is-runtime {
+    height: 100dvh;
+    min-height: 0;
 }
 
 .published-page :deep(.project-drawing) {

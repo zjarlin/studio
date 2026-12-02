@@ -76,7 +76,6 @@ import {
   legacyOptionalInt,
   legacySingleParameter,
   receiveCrudWriteBody,
-  requireLegacyPrincipal,
   type CrudOperation,
   type LegacyCrudMetadata,
   type LegacyRouteDetail,
@@ -148,8 +147,7 @@ export function smsChannelRouteApp(
   return defineRouteApp<HttpContext>(SMS_CHANNEL_ROUTE_KEY, (app) =>
     writeEndpoints(
       app
-        .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
           // `pageNo` → `pageSize` → `crudQueryConditions`。**不要**内联进下面那次调用。
@@ -157,8 +155,7 @@ export function smsChannelRouteApp(
           const pageSize = pageSizeOf(query)
           return read.findPage('smsChannel', pageNo, pageSize, conditionsOf(query))
         }, { detail: crudDetailOf(SMS_CHANNEL_META, 'PAGE') })
-        .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/get', ({ request }) => {
           return read.findOne('smsChannel', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
         }, { detail: crudDetailOf(SMS_CHANNEL_META, 'GET') })
         // 两条**手写**读：Kotlin `installSmsChannelEndpoints` 把它们都指向
@@ -168,19 +165,16 @@ export function smsChannelRouteApp(
         // 它们的 `summary` 也**不**用通用词表的「查询短信渠道列表」：这两条只回
         // `status = 1` 的行，与 `/simple-list` 在别的基址上的语义（通用 `simpleList`）
         // 不同。接口库里写成同一句话，会让调用方以为它也能按 `?status=0` 筛。
-        .get('/simple-list', ({ context }) => {
-          requireLegacyPrincipal(context)
+        .get('/simple-list', () => {
           return sms.findEnabledChannels()
         }, { detail: { summary: '查询启用中的短信渠道', tags: [SMS_CHANNEL_META.tag] } })
-        .get('/list-all-simple', ({ context }) => {
-          requireLegacyPrincipal(context)
+        .get('/list-all-simple', () => {
           return sms.findEnabledChannels()
         }, { detail: { summary: '查询启用中的短信渠道', tags: [SMS_CHANNEL_META.tag] } })
         // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
         // = `receiveText()` + `readValue`，所以判据是宽容的 `receiveTextBody`
         // （空体 / `null` / 裸 `text/plain` 都能进），**不是**写侧那条严格通道。
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
+        .post('/list-by-condition', ({ rawBody }) => {
           return read.findListByCondition('smsChannel', receiveTextBody(rawBody))
         }, { detail: crudDetailOf(SMS_CHANNEL_META, 'LIST_BY_CONDITION') }),
       write,
@@ -206,23 +200,19 @@ export function smsTemplateRouteApp(
     writeEndpoints(
       simpleListEndpoints(
         app
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
+          .get('/page', ({ request }) => {
             const query = searchParamsOf(request)
             const pageNo = pageNumberOf(query)
             const pageSize = pageSizeOf(query)
             return read.findPage('smsTemplate', pageNo, pageSize, conditionsOf(query))
           }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'PAGE') })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
+          .get('/get', ({ request }) => {
             return read.findOne('smsTemplate', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
           }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'GET') })
           .post('/send-sms', ({ context, rawBody, request }) => {
-            requireLegacyPrincipal(context)
             return sms.send(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
           }, { detail: { summary: '按模板发送短信', tags: [SMS_TEMPLATE_META.tag] } })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
+          .post('/list-by-condition', ({ rawBody }) => {
             return read.findListByCondition('smsTemplate', receiveTextBody(rawBody))
           }, { detail: crudDetailOf(SMS_TEMPLATE_META, 'LIST_BY_CONDITION') }),
         read,
@@ -250,19 +240,16 @@ export function smsLogRouteApp(
     writeEndpoints(
       simpleListEndpoints(
         app
-          .get('/page', ({ request, context }) => {
-            requireLegacyPrincipal(context)
+          .get('/page', ({ request }) => {
             const query = searchParamsOf(request)
             const pageNo = pageNumberOf(query)
             const pageSize = pageSizeOf(query)
             return read.findPage('smsLog', pageNo, pageSize, conditionsOf(query))
           }, { detail: crudDetailOf(SMS_LOG_META, 'PAGE') })
-          .get('/get', ({ request, context }) => {
-            requireLegacyPrincipal(context)
+          .get('/get', ({ request }) => {
             return read.findOne('smsLog', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
           }, { detail: crudDetailOf(SMS_LOG_META, 'GET') })
-          .post('/list-by-condition', ({ context, rawBody }) => {
-            requireLegacyPrincipal(context)
+          .post('/list-by-condition', ({ rawBody }) => {
             return read.findListByCondition('smsLog', receiveTextBody(rawBody))
           }, { detail: crudDetailOf(SMS_LOG_META, 'LIST_BY_CONDITION') }),
         read,
@@ -352,8 +339,7 @@ function simpleListEndpoints(
     // 六条走同一段 lambda（Kotlin 那六条也是 `SIMPLE_LIST_PATHS.forEach` 里的同一个
     // 闭包）。`/list-by-condition` 这一条与 `POST /list-by-condition` 是**两条**路由
     // （方法不同），GET 版本走的仍是 `operations.simpleList(conditions)` —— 无需分支。
-    configured = configured.get(alias, ({ request, context }) => {
-      requireLegacyPrincipal(context)
+    configured = configured.get(alias, ({ request }) => {
       return read.findSimpleList(model, conditionsOf(searchParamsOf(request)))
     }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
   }
@@ -385,23 +371,18 @@ function writeEndpoints(
 ): AnyElysia {
   return app
     .post('/create', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.create(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'CREATE') })
     .post('/upsert', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.upsert(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPSERT') })
     .put('/update', ({ context, rawBody }) => {
-      requireLegacyPrincipal(context)
       return write.update(model, context, receiveCrudWriteBody(rawBody))
     }, { detail: crudDetailOf(meta, 'UPDATE') })
-    .delete('/delete', ({ request, context }) => {
-      requireLegacyPrincipal(context)
+    .delete('/delete', ({ request }) => {
       return write.delete(model, legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
     }, { detail: crudDetailOf(meta, 'DELETE') })
-    .delete('/delete-list', ({ request, context }) => {
-      requireLegacyPrincipal(context)
+    .delete('/delete-list', ({ request }) => {
       return write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids'))
     }, { detail: crudDetailOf(meta, 'DELETE_LIST') })
 }

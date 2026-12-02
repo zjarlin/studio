@@ -6,7 +6,8 @@
 //
 // ## 为什么词条注册必须在 `./di`，而不是市场插件里
 //
-// `/login`、`/m/login` 是宿主 `router.ts` 里的静态路由，页面由本包直接提供；
+// `/login` 是宿主 `router.ts` 里的静态路由，页面由本包直接提供（`/m/login` 只剩一条
+// 跳到 `/login` 的兼容重定向：移动端排版由视口断点选，不由地址前缀选）；
 // 市场条目（`login-ui/settings`）要等 `FeaturePluginsCompiletimePlugin` 在 `final`
 // 阶段装载才 `apply`，而 Vue 应用在更早的 `final` 里就 `mount()` 过了。
 // 把 `registerMessages()` 放在市场条目里，首帧（也就是用户看到的登录页）会先拿到

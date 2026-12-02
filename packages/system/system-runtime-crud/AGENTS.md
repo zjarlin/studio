@@ -50,6 +50,19 @@
 
 新增或更新成功后，仅同时具备读取权限时返回完整行；否则只返回资源主键，不能让写权限隐式扩大为读权限。
 - decimal 与 long 优先接收字符串；已经失真的 number 无法恢复精度。sql.js 的 decimal 数值存储精度需单独验收。
+- `storage.generate: true` **只对 64 位整数主键**成立：宿主发号器给 19 位雪花号，而
+  `storageTypeOf()` 把 `smallint` / `integer` / `bigint` 都归成 `long`。判据在
+  `registration.ts` 的 `generatedByHost()`（读 `TableColumn.integerWidth`），
+  改它之前先看那条注释里的实测：`system_area.id` 是 `integer`，按宿主发号走
+  每次新建都 `500`（`22003 out of range`）。`grm-db` 侧新增位宽请走
+  `integerWidthOf()`，**不要**给 `DbFieldType` 加 `int32` 这类词 —— 写入侧
+  只有「64 位整数」一条校验路径。
+- 写失败的**三档**别合并：`conflict`（23505/23502/23514，回 409「数据约束冲突」）、
+  `reference`（23503，也回 409）、以及**库拒绝这次输入**（`isDbRejectionOf()`：PG 的
+  `22` 类文本超长/时间格式/数值越界、`42` 类缺表缺列；sql.js 按 `no such table` /
+  `no such column` 文案）→ 400「数据库拒绝该操作」（JVM 同形）。剩下的才是 500。
+  三档分别对应「改个值能过但提示不同」的三种情形，合并任何两档都会让提示说错话 ——
+  实测见 `grm-db` 的 `isDbRejectionOf()` 里那张 JVM/TS 对照表。
 - 读回值必须与写入值同口径规范化：`long` 走 `longText()`（`canonicalLong()` + 按类型分层的校验错误），
   `decimal` 走 `decimalText()`。驱动原文（PG 字符串、sql.js `CAST(... AS TEXT)`）可能带前导零或已舍入，
   直接透传会让同一字段的读写表示法不一致。
@@ -89,11 +102,20 @@
    后果不是「少配一个开关」：表单上出现租户输入框（可以把数据搬到别的租户）、响应体里带着
    `tenantId`（把每家租户的编号显示给所有人）、`definition.tenantColumn` 为空（`page`
    **返回全部租户的行**）。第三条是安全问题，不是配置问题。
-2. **`permissions` 落成四个空串 + 一条 warning。** `parseResource()` 对 `undefined` 报
-   `资源权限必须是对象`（400），所以「不猜业务决定」落成空串；而空串在 `allowed()` 里是
-   「永远拒绝」—— 必须用 `permissions-empty` 说出来，否则「登记了但页面上看不到」会变成
-   一次很难查的困惑。**不要**为了让草案「装上就能用」而填一个 `code:read`：那会让一张表
-   默认对所有人开放。
+2. **`permissions` 落成四条 `<code>:<动作>` 占位**（`placeholderPermissionsOf()`），
+   不是空串。`parseResource()` 对 `undefined` 报 `资源权限必须是对象`（400），所以这个键
+   必须在；而**空串不行**：`allowed()` 的第一句是 `permission.length === 0 → false`，
+   **在** `*:*` 与 `super_admin` 之前就返回 —— 空串的语义是「这个操作不存在」，连超管都
+   不放行。改前的草案给四个空串，于是「照草案登记」等于登记一张谁也访问不了的表
+   （实测：登记 200、`/resources` 里没有、`metadata` 403）。
+
+   「填占位会让一张表默认对所有人开放」这条**改前的理由有实测反例**：权限点不是出现在
+   登记里就被授予，它要经 `system_menu.permission` → `role_menu_mapping` → 用户。
+   真库 `wt_fresh_probe` 上 14 条登记的权限点（`simulator:read` 那类）在 `system_menu`
+   里**一条都没有**，它们能跑通只因为超管带 `*:*`。真正决定谁能访问的仍是角色配置。
+
+   `permissions-empty` 那条 warning 保留，但它现在只对**手写**登记生效（迁移里那几条
+   只读登记正是这个形状），文案要说清「空串 = 连超管都不放行」。
 3. **「表不存在」的登记放过。** 「先登记、后建表」是真实次序（低代码向导先描述表、再跑迁移），
    而它没有数据风险：那条资源被访问时仍以「表不存在」失败，草案端点会报 `table-missing`。
 

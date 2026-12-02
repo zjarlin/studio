@@ -351,12 +351,12 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `parentName` | string | 页面 / 目录 | 父级的中文名，**可递归多层**（旧名 `group` 等价）。不写 = 一级菜单 |
 | `parent` | string | 页面 / 目录 | 父目录的绝对 URL，用来**钉住目录地址**（见下）。写在一页上，整组页面都跟着走 |
 | `path` | string | 页面 / 目录 | 自己的绝对 URL。不写 = 目录按拼音、页面按文件位置推导 |
-| `layout` | `'admin'` \| `'mobile'` \| `'fullscreen'` | 页面 | 这一页渲染在哪个壳里。缺省 `admin`（后台外框）；`mobile` = 移动业务壳（现场页）；`fullscreen` = 不挂任何壳（大屏驾驶舱）。见「选壳」 |
-| `mobileScreen` | boolean | 页面 | `layout: 'mobile'` 的旧写法，等价；新页面写 `layout` |
-| `mobileFooter` | boolean | 页面 | 移动页是否显示底栏（默认 Tabbar 或注册型底栏）。只对 `layout: 'mobile'` 的页面有意义；未声明或 `false` 都隐藏 |
+| `layout` ⚙️ | `'admin'` \| `'mobile'` \| `'fullscreen'` | 页面 | 这一页渲染在哪个壳里。缺省 `admin`（后台外框）；`mobile` = 移动业务壳（现场页）；`fullscreen` = 不挂任何壳（大屏驾驶舱）。**正式位置是 `defineOptions({ layout })`**，见「页面形状」 |
+| `mobileScreen` ⚙️ | boolean | 页面 | `layout: 'mobile'` 的旧写法，等价；新页面写 `layout` |
+| `mobileFooter` ⚙️ | boolean | 页面 | 移动页是否显示底栏（默认 Tabbar 或注册型底栏）。只对 `layout: 'mobile'` 的页面有意义；未声明或 `false` 都隐藏。**正式位置是 `defineOptions({ mobileFooter })`** |
 | `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载、仍可授权）。**这是进不进侧栏的唯一开关** |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
-| `keepAlive` | boolean | 页面 | `false` = 不参与 KeepAlive 缓存 |
+| `keepAlive` ⚙️ | boolean | 页面 | `false` = 不参与 KeepAlive 缓存。**正式位置是 `defineOptions({ keepAlive })`**；与另外三个形状字段不同，这一项**同时也落库**（`system_menu.keep_alive`，后台「系统管理 → 菜单」的「缓存状态」）。两边取向是 `false` 优先：后台能加「不缓存」，但推不翻源码声明的 `false` |
 | `alwaysShow` | boolean | 目录 | 只有一个子项时也展示目录本身 |
 | `button` | boolean | 页面 | `false` = 不自动采集本页按钮（手写 `v-meta` 的按钮照采） |
 | `directory` | boolean | 任意 | `true` = 这个节点是虚拟目录，不是页面 |
@@ -364,6 +364,39 @@ Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-pl
 | `desc` | string | 任意 | 这一块在元树里的说明文字，不进菜单 |
 | `componentName` | string | 页面 | **不用写**：取同文件 `defineOptions({ name })`；写了会告警，与它不一致时构建失败 |
 | `icon` / `order` | string / number | 页面 / 目录 | **不要写**：以后端菜单配置为准（管理员界面的图标选择器与拖拽排序）。写了会告警，值仍作为「库里还没有这条菜单」时的首扫默认值采集 |
+
+⚙️ = **页面形状字段**：描述「这个组件渲染成什么样、会不会被缓存」，正式位置是**同文件的
+`defineOptions({ … })`**，`v-meta` 只是兼容别名。
+
+理由：这类字段任何拿到组件的地方都该读得到（`<component :is>`、单测、Storybook、路由守卫），
+不必先跑一遍菜单采集；而 `v-meta` 描述的是「它在菜单树里的位置与身份」（父级、URL、权限、显隐）。
+现状是两边都收：只写 `v-meta` 仍被采集（存量页面不被打断），但构建日志会点名劝迁，
+`feature-package-check` 也会把它当成违规项报出来（CI 红，见本文末）；**两边都写且不一致直接构建失败**
+（与 `componentName` 同一口径，不让「运行期听谁的」靠运气）。
+
+```vue
+<script setup lang="ts">
+defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false })
+</script>
+
+<template>
+  <main v-meta="{ parentName: '移动端', parent: '/m', name: '移动端首页', path: '/m/home', hidden: true }" />
+</template>
+```
+
+`keepAlive` 是这一组里唯一的例外：其他三个（`layout` / `mobileScreen` / `mobileFooter`）纯由源码决定，
+落库只会多一份可能不一致的副本；而「这页要不要缓存」是运行期代价（内存、轮询、画布句柄、草稿存活），
+管理员需要按现场的机器情况单独调。所以它两边都有来源：源码是**首扫默认值**（落库那一列），
+后台「缓存状态」可以在库上改。
+
+判定规则是 **`false` 优先**，不是「后台覆盖源码」：`@zjarlin/layout` 的 `isCacheablePage()`
+拿组件 meta 与菜单装配算出的 `getNoCachePaths()` 取「任一为 false 即不缓存」。理由是代价不对称 ——
+漏缓存只是重新取一次数，错缓存会留下一个一直在跑的实例。所以后台能把「缓存」改成「不缓存」，
+但推不翻源码声明的 `keepAlive: false`（要放开得先改源码）。
+
+只认可静态字面量：`layout: shellVariable` 这类表达式读不出来，按「没声明」处理（不猜值）。
+注释里的 `defineOptions({ … })` 不算声明 —— 文档示例写进注释是很自然的写法，被当成真实声明会让人
+删掉真声明后页面还挂在原来的壳里。
 
 要加自己的字段：
 
@@ -377,19 +410,30 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 门禁（`feature-package-check` 第九条）从这张表里抽字段名，逐键校验页面锚点 ——
 所以拼错的键（`mobilScreen`）会在合并前被拦住，而不是安静地「没生效」。
 
+同一条还会读表上的 `componentOwned` 标记：带这个标记的字段（`layout` / `mobileScreen` /
+`mobileFooter` / `keepAlive`）一旦出现在页面锚点里就报错，文案指路 `defineOptions({ … })`。
+这是有意为之的「硬切断」——采集期为了不打断存量页面仍然读 `v-meta`，如果门禁也放行，
+那句「兼容」就会变成永久事实源，`defineOptions` 里那份永远不会有人写。
+
 ### 选壳：`layout`
 
-这一页外面套什么，在页面锚点上声明一句：
+这一页外面套什么，写在**同文件的 `defineOptions`** 里（`v-meta` 里写仍兼容，但门禁会报）：
 
 ```vue
 <!-- 现场作业页（手机竖屏）：整页渲染在 MobileLayout 里，顶栏与底部操作区由插槽插件提供 -->
+<script setup lang="ts">
+defineOptions({ layout: 'mobile', mobileFooter: true })
+</script>
 <template>
-  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务', layout: 'mobile', mobileFooter: true }" />
+  <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务' }" />
 </template>
 
 <!-- 大屏驾驶舱：不挂任何壳，独占视口 -->
+<script setup lang="ts">
+defineOptions({ layout: 'fullscreen' })
+</script>
 <template>
-  <CockpitView v-meta="{ parentName: '驾驶舱', name: '产线总览', layout: 'fullscreen' }" />
+  <CockpitView v-meta="{ parentName: '驾驶舱', name: '产线总览' }" />
 </template>
 ```
 
@@ -424,13 +468,14 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| 声明 | 页面 `.vue` 的 `v-meta` | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
+| 声明 | 页面 `.vue` 的 `defineOptions`（`v-meta` 为兼容别名） | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
 | 路由 | 宿主的 `describePage()` → `@ui-kit/features/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
 | 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳；`mobileFooter` 只由 `MobileLayout` 读 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
 排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。
-`defineOptions({ layout: 'mobile' })` 仍然有效，但只用在不进菜单的独立页面（手写路由，没有构建期声明）。
+`defineOptions({ layout })` 是菜单页的**唯一**声明方式（采集后写进 `route.meta`）；不进菜单的独立页面
+（手写路由）则直接由运行期从组件选项读 —— 两条路径读的是同一个键，见 `useAppShell` 的选壳优先级。
 
 ### 钉住目录 URL：`parent`
 
@@ -640,8 +685,9 @@ import MenuManagement from './MenuManagement.vue'
 - `parentName` 是**父级的中文名**，可以递归多层：目录、页面都能当父级，不限于两层。
 - 页面段由文件位置推导（`Inspection/line/index.vue` → `line`）；目录段由同目录某页的 `parent`
   钉住（`巡检管理` → `/inspection`），没人钉就取中文名拼音。
-- `path` / `hidden` / `button` / `permission` / `keepAlive` / `alwaysShow` / `mobileScreen`
-  都写在**这一页自己的 `v-meta`** 里，不搬去别处；字段清单见前面的「字段注册表」。
+- `path` / `hidden` / `button` / `permission` / `alwaysShow` 写在**这一页自己的 `v-meta`** 里；
+  页面形状（`layout` / `mobileFooter` / `keepAlive`）写在**同文件的 `defineOptions`** 里。
+  没有第三处，字段清单见前面的「字段注册表」。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
 
 为什么目录 URL 要在源码里钉、而且只钉一处：目录属于**应用的路由命名空间**。没人钉就退回中文名

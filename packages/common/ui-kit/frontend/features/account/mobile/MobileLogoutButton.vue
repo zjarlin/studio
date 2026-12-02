@@ -2,7 +2,8 @@
 // 移动端退出登录按钮：与桌面版 UserMenu.vue 同一登出协议——
 // 调 `../account.ts` 的 logout()（/system/auth/logout，401/会话过期不视为失败），
 // 失败不重复提示（请求层已显示原因，保留当前会话便于重试）；
-// 成功后 sessionRevision 变化由宿主 App.vue 统一分流（/m/ 命名空间 → /m/login）。
+// 成功后 sessionRevision 变化由宿主 App.vue 统一分流（一律回 `/login`；登录页在窄屏自动
+// 渲染单列排版，设备身份不再由 `/m/` 前缀表达）。
 // 二次确认用 vant Dialog：vant 由宿主编译期插件全局注册，模板直接写 van-dialog
 // 走运行时解析（与 my-page 的 van-icon、登录页的 ElButton 同一机制），包内不 import vant。
 import { onBeforeUnmount, ref } from 'vue'

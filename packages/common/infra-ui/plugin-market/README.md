@@ -105,9 +105,69 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 条目卡片的徽标也跟着分开：`builtIn` 显示「内置」（实心主色，表示不可动），
 `defaultEnabled` 显示「默认启用」（虚线中性色，表示构建期就开着、但你能关）。
 
+## 卡片上的按钮：三个动作，不是一个开关
+
+一张卡片右侧永远只画**一个**动作，但「画哪一个」由「点下去会发生什么」决定，
+而不是由状态名决定：
+
+| 卡片状态 | 按钮 | 说明 |
+| --- | --- | --- |
+| 已安装且可卸（`defaultEnabled` 或用户装的） | 红色 **卸载** | 唯一会移除功能的动作，所以只给它危险色 |
+| 未安装 / 上次装失败 | 主色 **安装**（失败时文案是 **重试**） | 不用先卸载，`install()` 自己会 `retry()` 上一代 |
+| 内置 / 宿主管理（`builtIn`、`hostManaged`） | 灰色虚线 **内置**（真 `disabled`） | 不是「等一等」，是「这个不能动」 |
+| 正在装 / 正在查授权 | 主色 **处理中**（`disabled`） | 只在这一小段时间里替换文案 |
+
+历史形态是一个按钮换文案（「安装」→「已安装」）：灰掉的「已安装」读起来像状态，
+既看不出能点，也看不出点下去会卸载。红色只给「卸载」，是为了让它在**同一个位置**
+与「安装」一眼分开——用户点两次同一个坐标时，第二次不会误触卸载。
+
+## 卸载之后，菜单里也没有它：`pages` 归属
+
+页面由宿主构建期目录（`virtual:page-catalog`）注册进路由，市场条目是**运行期**开关。
+两者没有天然联系，于是真实出现过两个症状：卸掉「产品与设备」之后卡片变回「安装」，
+但侧栏那一行还在、点进去照样能开；更糟的是菜单在、页面在，而它 `inject` 的服务
+已被解绑，点进去白屏。
+
+解法是把「这个条目拥有哪些页面」写在条目自己的清单里：
+
+```ts
+createPluginMarketRegistration({
+  id: 'iot/device-workspace',
+  // 值必须与页面 `v-meta` 采集出的 `component` 逐字相同（`iot/assets/index`）。
+  pages: ['iot/assets/index'],
+  defaultEnabled: true,
+  plugin: { … }
+})
+```
+
+市场把它维护成「页面 → 条目」的**归属表**，再把「归属条目当前不是 `installed`」的页面
+投影成隐藏集合（`PluginMarket.hiddenPageComponents()`），经 `HOST_PLUGIN_MENUS` 端口
+交给宿主菜单层（`@ui-kit` 的 `host/plugin-menus`）。宿主 `ui/src/router.ts` 把这个集合
+喂给 `planMenuRoutes()` 的 `uninstalledComponents`：
+
+- 命中的菜单行**不生成路由**，于是侧栏没有它（`buildNavigation` 按可用路径裁剪）、
+  直链 404、授权树里也不可达 —— 「卸载」在一处生效，三处同时一致；
+- 装回来时集合变小，市场派发 `MENUS_CHANGED_EVENT`（`admin:menus-changed`），
+  壳重新装配一次菜单与路由，页面就回来了。不需要重建 router。
+
+三条约定：
+
+1. **只给可卸条目写**。`builtIn` / `hostManaged` 条目的页面归宿主生命周期，
+   市场**永远不隐藏**它们：把「首页加载失败」升级成「整站没有首页」是比故障本身更糟的故障。
+2. **值照抄 `v-meta` 的 `component`**，不要另建映射表 —— 菜单过滤、路由装配、漂移告警
+   三处用的是同一个字段。
+3. **同一页只能有一个所有者**。两个条目声明同一页时以后注册顺序先到者为准，
+   并在控制台留一条 warn；归属表按**全部清单**重建，所以先到者注销后那一页会交给后到者，
+   不会出现「谁都不归、于是永远显示」。
+
+启动与读回这两条路径也要广播一次：宿主壳在 `final` 的挂载阶段就装配了第一版菜单，
+而条目登记与 `installBuiltIns()` 排在它之后；`restorePersisted()` 又整段跑在
+`quietly()` 里（不写库）。两处都按「变化前签名 ≠ 变化后签名」补一次广播，
+否则用户会看到「卸载过/装好的插件，刷新后菜单和卡片对不上」。
+
 ## 写一个 Starter
 
-业务作者只写一个 `@Single(MarketPluginStarter)` 类。`manifest` 描述市场条目，`inject` 声明需要等候的 Cordis 服务，`apply(ctx)` 编写安装动作；普通服务依赖仍可用 `@inject(契约类)` 做构造函数注入。可直接参照[右上角按钮的最小示例](../layout/README.md#给右上角加一个组件)或[数据库设置的实际实现](../../biz/database-settings/frontend/starter.ts)。
+业务作者只写一个 `@Single(MarketPluginStarter)` 类。`manifest` 描述市场条目，`inject` 声明需要等候的 Cordis 服务，`apply(ctx)` 编写安装动作；普通服务依赖仍可用 `@inject(契约类)` 做构造函数注入。可直接参照[右上角按钮的最小示例](../layout/README.md#给右上角加一个组件)或[数据库设置的设置页签实现](../../biz/database-settings/frontend/starter.ts)（`Starter` 不一定要贡献顶栏按钮：只贡献设置页签同样成立，入口是壳的齿轮）。
 
 1. 功能包把类放在或导出自 `package.json` 的 `exports["./di"]`，宿主直接依赖这个包。发现器导入模块时装饰器才生效，不会扫描磁盘。无需修改 `main.ts`，也不要为同一个 starter 再导出 `./cordis-plugin` 或 `./layout-plugin`。
 2. `main.ts` 批量应用宿主的 `CompiletimePlugin`。其中的市场发现步骤用 `root.di.getAll(MarketPluginStarter)` 收集功能，统一转换为 Cordis 注册插件。此时只有清单，构造函数不得操作 UI、请求接口或注册监听器。

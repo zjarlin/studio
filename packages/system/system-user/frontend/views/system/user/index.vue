@@ -3,7 +3,9 @@
     「系统管理」目录的 URL 由本页的 `parent: '/system'` 钉住：同目录有 10 个包供页面，
     没有这一行就退回中文名拼音，system_menu 的旧目录行认不到 → 停用，目录上的角色授权一并失效。
     目录属于应用的路由命名空间，所以只在**一页**上写 parent，其余页面只写 parentName。
-    本页自己的功能字段（path / hidden / permission / keepAlive 等）也写在这个 v-meta 里。
+    本页在菜单树里的字段（path / hidden / permission 等）也写在这个 v-meta 里；
+    「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）属于组件选项，
+    写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
   -->
   <el-row
     v-meta="{ parentName: '系统管理', parent: '/system', name: '用户管理' }"

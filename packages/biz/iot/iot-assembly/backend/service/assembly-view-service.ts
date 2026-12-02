@@ -63,6 +63,7 @@ import type {
   ModelDocument,
   PropertyConfiguration,
 } from '../../shared/index.ts'
+import { assemblyOwnerAssetId } from '../assembly-id.ts'
 import { nodeNotArchived, nodeVisible } from './graph-visibility.ts'
 
 /**
@@ -499,7 +500,22 @@ export class AssemblyViewService {
   /**
    * 资产 → 图节点，是所有装配子接口共用的入口校验（Kotlin `AssemblyDatabase.owner`）。
    * 抽成公共方法让运行时查询服务（latest/status/history-page/events/operations）
-   * 走同一条租户与归档判定，避免各自实现出不同的 403 口径。
+   * 走同一条租户与归档判定，避免各自实现出不同的口径。
+   *
+   * ## 两句话分两档，不是一句 403
+   *
+   * 修前这里两处都抛 `403 设备或产品不属于当前租户` —— 那句话来自
+   * `AssemblyReader.requireOwner()`，只有 `thing/**` 那几条走它。`owner()` 自己的
+   * 两条是 **400** 且各说一件事：
+   *
+   * | 判据 | JVM 文案 | 业务码 |
+   * | --- | --- | --- |
+   * | ① 资产表无此未删行 | `产品或设备不存在` | 400 |
+   * | ② 资产在，图节点缺席/归档/租户不可见 | `资产尚未建立图身份或无权访问` | 400 |
+   *
+   * 合成一句的代价是前端分不清「选错了设备」与「这个设备的图还没建」：前者改选择，
+   * 后者要去装配页保存一次。实测（`:48099`）两档在 `id=1`（无此行）、
+   * `id=7777000000000000010`（有资产无图节点）、跨租户三种输入上各自成立。
    */
   async ownerNodeId(
     kind: 'device' | 'product',
@@ -508,7 +524,11 @@ export class AssemblyViewService {
   ): Promise<string> {
     const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
-    const assetId = bindId(id) ?? id
+    // `id` 到这里还是**查询串原文**（或请求体里的 `productId` 原文），第一句就是
+    // Kotlin `AssemblyDatabase.owner()` 的 `owner.id.toLongOrNull()`。放在这里而不是
+    // 路由入口，是因为 JVM 把「不是合法 Long」这一档排到 `call.receive<T>()` **之后**
+    // —— 详见 `assembly-parameters.ts` 的顺序表。
+    const assetId = assemblyOwnerAssetId(id)
 
     // ① 资产存在且未删除（Kotlin `@LogicalDeleted` → `deleted = 0`）。
     const assets = await this.rowsOf<{ readonly id: unknown }>(sourceEntity, ['id'], {
@@ -517,7 +537,7 @@ export class AssemblyViewService {
         { kind: 'equals', property: 'deleted', value: 0 },
       ],
     })
-    if (assets.length === 0) throw businessError(403, '设备或产品不属于当前租户')
+    if (assets.length === 0) throw businessError(400, '产品或设备不存在')
 
     // ② 找到图节点（Kotlin `AssemblyDatabase.owner`）。
     const nodes = await this.rowsOf<{ readonly id: unknown }>(NODE, ['id'], {
@@ -529,7 +549,7 @@ export class AssemblyViewService {
     })
     const value = nodes[0]?.id
     if (value === undefined || value === null) {
-      throw businessError(403, '设备或产品不属于当前租户')
+      throw businessError(400, '资产尚未建立图身份或无权访问')
     }
     return String(value)
   }

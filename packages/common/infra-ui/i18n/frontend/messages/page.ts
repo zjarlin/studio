@@ -8,6 +8,12 @@ export const messages: Record<string, string> = {
   'common.createSuccess': '新增成功',
   'common.updateSuccess': '修改成功',
   'common.delSuccess': '删除成功',
+  // 下面三条曾只写在旧壳语言包里、迁进 studio 时漏掉：调用点在 profile 的保存按钮、
+  // 组态连接列表的「状态」列、OAuth2 令牌的强制退出成功提示。漏了不会报错，
+  // 只是那三处直接显示 `common.save` / `common.status` / `common.success`。
+  'common.save': '保存',
+  'common.status': '状态',
+  'common.success': '操作成功',
   'common.reminder': '提示',
   'common.confirmTitle': '确认操作',
   'common.ok': '确定',

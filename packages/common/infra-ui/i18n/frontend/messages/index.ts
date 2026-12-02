@@ -1,16 +1,29 @@
 // 词条表与查表语义。
 //
-// 这里只有**共享壳**自己的词条（应用壳 + 账号/登录）。组件级通用词条在 `./page`，
-// 由 `I18nCompiletimePlugin` 装配时叠在壳词条前面（`frontend/vue.ts` 的 `translate`：
-// `pageMessages[key] ?? t(key)`）—— 两表键集互不重叠，`tests/messages.test.ts` 守着这条，
-// 一旦有人往两张表里写同一个键，测试会直接红，而不是让「谁盖住谁」变成运气问题。
+// 内置三张表（壳 / 账号 / 组件通用）**全部**进 `defaults`，因为它们都是「内置」：
+// 只把壳与账号并进来、组件表只叠在 `HOST_I18N` 端口的 `translate()` 上，曾经出过一个
+// 只在特定入口可见的坑 —— `@ui-kit/host` 的 `message.confirm()` 用的是本模块的 `t()`，
+// 于是确认框标题/按钮显示 `common.confirmTitle` / `common.ok` / `common.cancel`，
+// 而同一页面里走 `useI18n()` 的正文却是中文。同一个键在两条路径上查两张表，
+// 谁缺表只看调用方顺手 import 了哪一个。
+//
+// 所以判据改成：**`t()` 能看到的内置词条 = 宿主端口能看到的内置词条**。
+// `frontend/vue.ts` 只用 `copyMessages()` 建 vue-i18n 实例，不再单独叠 `page.ts`；
+// 三表键集仍互不重叠（`tests/messages.test.ts` 守着），合并顺序只影响将来的重复键。
 //
 // 业务包词条同样不在这里：功能包在装载时调 `registerMessages()` 显式并入，
 // 公共包不反向依赖 `biz/`。
+import { messages as componentMessages } from './page.ts'
 import { messages as shellMessages } from './zh-CN.ts'
 import { messages as accountMessages } from './account.ts'
 
-const defaults: Record<string, string> = { ...shellMessages, ...accountMessages }
+// 组件通用词条放最前：它与另外两张表键集互不重叠，顺序是给「将来万一重复」的确定性 ——
+// 壳/账号的表更具体，覆盖组件表的泛化文案。
+const defaults: Record<string, string> = {
+  ...componentMessages,
+  ...shellMessages,
+  ...accountMessages
+}
 
 /** 装配期词条集合；`configureMessages()` 原地替换内容，对象身份保持不变。 */
 export const messages: Record<string, string> = { ...defaults }

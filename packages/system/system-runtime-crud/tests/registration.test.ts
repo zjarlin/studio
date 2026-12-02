@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
-import { registrationDraftOf, registrationProblemsOf } from '../backend/registration.ts'
+import { registrationDraftOf, registrationProblemsOf, type RegistrationDraft } from '../backend/registration.ts'
 import {
   EXAMPLE_RESOURCE,
   REGISTRY_RESOURCE,
@@ -35,6 +35,62 @@ function signedIn(permissions: readonly string[]): HttpContext {
 }
 
 const ADMIN = signedIn(['*:*'])
+
+/**
+ * 32 位整数主键表的夹具（`system_area` 的形状：`integer` 主键、库不发号、无默认值）。
+ *
+ * 抽成常量而不是每条用例各写一遍：这三条用例守的是**同一张表**在三处判据上的
+ * 同一个事实（「雪花号装不下」），夹具写岔一条就变成在守三件不同的事。
+ * 位宽字面量必须 `as const`：放宽成 `number` 会通不过 `TableColumn.integerWidth`
+ * 的 `16 | 32 | 64`，而那正是这一位要表达的约束。
+ */
+const NARROW_KEY_COLUMN = {
+  name: 'id', dataType: 'integer', nullable: false, default: null,
+  primary: true, generated: false, generatedAlways: false, integerWidth: 32,
+} as const
+const WIDE_KEY_COLUMN = { ...NARROW_KEY_COLUMN, dataType: 'bigint', integerWidth: 64 } as const
+const NAME_COLUMN = {
+  name: 'name', dataType: 'text', nullable: true, default: null,
+  primary: false, generated: false, generatedAlways: false,
+} as const
+const NARROW_KEY_SCHEMA = {
+  table: 'narrow_key',
+  columns: [NARROW_KEY_COLUMN, NAME_COLUMN],
+  primaryKey: 'id',
+  generatedKey: false,
+} as const
+
+/** 草案的第一列（这三条用例里它恒是主键那一列）。 */
+function firstColumnOf(draft: RegistrationDraft): { storage: Record<string, unknown>; rules?: unknown } {
+  const option = draft.definition.option as { column?: unknown }
+  const columns = Array.isArray(option.column) ? option.column : []
+  return columns[0] as { storage: Record<string, unknown>; rules?: unknown }
+}
+
+/**
+ * 审计列（芋道 `BaseDO` 的 `creator` / `updater` / `deleted` / 两个时间戳）的夹具。
+ *
+ * 形状对齐生产里那 20 张「`deleted` 是 `NOT NULL` 且**没有**默认值」的表
+ * （`iot_protocol` / `iot_device` / `iot_product` …）。这一位是判据：
+ * 有默认值的表上，「必填」那条判据本来就不会成立，测不到这次修的东西。
+ */
+const AUDIT_COLUMNS = [
+  { name: 'id', dataType: 'bigint', nullable: false, default: null, primary: true, generated: false, generatedAlways: false, integerWidth: 64 },
+  { name: 'name', dataType: 'text', nullable: true, default: null, primary: false, generated: false, generatedAlways: false },
+  // 20 张表里这一列是 NOT NULL 且无默认值 —— 修前草案把它标成 required。
+  { name: 'deleted', dataType: 'integer', nullable: false, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 32 },
+  { name: 'creator', dataType: 'bigint', nullable: true, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 64 },
+  { name: 'updater', dataType: 'bigint', nullable: true, default: null, primary: false, generated: false, generatedAlways: false, integerWidth: 64 },
+  // 56 张表里这一列是 NOT NULL 且无默认值 —— 同样被标成 required。
+  { name: 'create_time', dataType: 'timestamp without time zone', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+  { name: 'update_time', dataType: 'timestamp without time zone', nullable: true, default: null, primary: false, generated: false, generatedAlways: false },
+] as const
+const AUDIT_SCHEMA = {
+  table: 'audit_record',
+  columns: AUDIT_COLUMNS,
+  primaryKey: 'id',
+  generatedKey: false,
+} as const
 
 /** 登记表自己是唯一有 `update` 权限的资源（草案端点要求它）。 */
 const REGISTRY_UPDATE = signedIn(['*:*'])
@@ -82,25 +138,77 @@ describe('草案生成：表结构 → definition', () => {
     expect((draft.definition.option as { rowKey: unknown }).rowKey).toBe('id')
   })
 
-  test('`registrationDraftOf()` 不猜 permissions / menu，并且**说出来**装了之后没人能访问', async () => {
-    const draft = registrationDraftOf(await schemaOf('example_record'))
-    // 键**必须在**：`parseResource()` 的 `objectOf(value.permissions)` 对 `undefined`
-    // 报 `资源权限必须是对象`（400），所以「不猜」落成四个空串而不是「没有这个键」。
-    expect(draft.definition.permissions).toEqual({ read: '', create: '', update: '', delete: '' })
-    // `menu` 可以缺席（`parseResource()` 对它有缺省值）。
-    expect(draft.definition.menu).toBeUndefined()
-    // 空权限不是 error（先登记、后配权限点是合法次序），但**必须**有一条 warning：
-    // 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
-    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
-    expect(draft.problems).toContainEqual(expect.objectContaining({ code: 'permissions-empty', severity: 'warning' }))
+  /**
+   * `menu` 仍然不猜（挂哪个父菜单、排第几只有登记人知道），但 `permissions` 变了 ——
+   * 从「四个空串」改成 `<code>:<动作>` 占位，理由见下一条用例与
+   * `placeholderPermissionsOf()` 的文件注释。
+   */
+  /**
+   * **审计列不是业务字段**：`creator` / `updater` / `deleted` / 两个时间戳由服务端补值，
+   * 客户端既提交不了、也不会被标成必填。
+   *
+   * ## 缺陷（本轮实测，`wt_fresh_probe` 全库 122 条登记）
+   *
+   * 修前草案把这几列当普通字段，其中两张表尤其伤：
+   *
+   * | 列 | 被标成 `required` 的登记条数 | 为什么 |
+   * | --- | --- | --- |
+   * | `deleted` | **20** | 那 20 张表的 `deleted` 是 `NOT NULL` 且**没有**默认值 |
+   * | `create_time` | **56** | 同上 |
+   *
+   * 表单上于是出现「deleted 不能为空」。用户照填一个非 0 的数，那一行建出来
+   * 就是「已删」—— 契约侧的 page 有 `deleted <> 1` 过滤，于是**永远查不到它**：
+   *
+   * ```
+   * POST /runtime-crud/iot_protocol/create {'deleted': 1, …}
+   *   → 200（create 成功）
+   * GET  /iot/protocol/page                → 这一行不在
+   * GET  /runtime-crud/iot_protocol/page   → 这一行在（runtime 没有软删过滤）
+   * ```
+   *
+   * 也就是说这一列不只是「多填一位」：它让两条读路径对同一行的可见性**不同**，
+   * 而触发条件只是用户在表单上随手填了个数。
+   *
+   * ## 判据
+   *
+   * 与租户列同一档（那是库的事实，不是登记项），但处置不同：
+   * 租户列走 `definition.tenantColumn`，审计列走 `storage.default` / `defaultFrom`
+   * —— 那套机制本来就有（`appendServerDefaults()`），只是草案从来没生成过这两种位。
+   */
+  test('审计列被服务端接管：`create`/`update` 为假、服务端补值、且不标必填', async () => {
+    const draft = registrationDraftOf(AUDIT_SCHEMA)
+    const columns = (draft.definition.option as { column: { prop: string; rules?: unknown; storage: Record<string, unknown> }[] }).column
+    const byProp = new Map(columns.map((column) => [column.prop, column]))
+
+    // `deleted`：NOT NULL 且无默认值 —— 修前这里 `required` 为真、`create` 为真。
+    expect(byProp.get('deleted')?.storage).toMatchObject({ column: 'deleted', create: false, update: false, default: 0 })
+    expect(byProp.get('deleted')?.rules).toBeUndefined()
+    // `create_time`：56 张表的同一形状。
+    expect(byProp.get('createTime')?.storage).toMatchObject({ column: 'create_time', create: false, update: false, defaultFrom: 'now' })
+    expect(byProp.get('createTime')?.rules).toBeUndefined()
+    // `creator` / `updater`：谁操作的由会话决定，不由表单决定。
+    expect(byProp.get('creator')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'userId' })
+    expect(byProp.get('updater')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'userId' })
+    // `update_time` 同样。
+    expect(byProp.get('updateTime')?.storage).toMatchObject({ create: false, update: false, defaultFrom: 'now' })
+    // 业务列不受影响：`name` 仍是普通可写列。
+    expect(byProp.get('name')?.storage).toMatchObject({ create: true, update: true })
   })
 
-  test('给了 permissions 就没有「没人能访问」那条 warning（装上就能用）', async () => {
-    const draft = registrationDraftOf(await schemaOf('example_record'), {
-      permissions: { read: 'r', create: 'c', update: 'u', delete: 'd' },
-    })
-    expect(draft.definition.permissions).toEqual({ read: 'r', create: 'c', update: 'u', delete: 'd' })
-    expect(draft.problems.some((problem) => problem.code === 'permissions-empty')).toBe(false)
+  test('审计列**仍然进字段**（列表页要显示 createTime，服务端补值也要能找到它）', () => {
+    const draft = registrationDraftOf(AUDIT_SCHEMA)
+    const props = (draft.definition.option as { column: { prop: string }[] }).column.map((column) => column.prop)
+    // 与租户列的区别就在这一句：租户列不进字段，审计列进。
+    expect(props).toContain('createTime')
+    expect(props).toContain('deleted')
+    // 也不进 `excluded` —— 它是登记的一部分，不是「被丢掉的一列」。
+    expect(draft.excluded).toEqual([])
+  })
+
+  test('`registrationDraftOf()` 不猜 menu（`parseResource()` 对它有缺省值）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    expect(draft.definition.menu).toBeUndefined()
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
   })
 
   /**
@@ -253,6 +361,150 @@ describe('草案生成：表结构 → definition', () => {
    * `crypto.randomUUID()`、根本不看 `generate` —— 于是表单上没有主键输入框，
    * 用户想自己取编码（`iot_product.code` 是产品编码）也没有入口。
    */
+  /**
+   * ## 零代码闭环断在第五步：草案的四个空串让「登记完就能用」不存在
+   *
+   * 上一轮在 `wt_fresh_probe` 上用一张全新表（`zz_zero_probe_table`，没有任何代码
+   * 知道它）跑完整闭环，第 5 步断掉：
+   *
+   * ```
+   * 1) 建表 ok
+   * 2) GET /runtime-crud/registration/draft?table=zz_zero_probe_table  → 200  ✓
+   * 3) POST /runtime-crud/runtime_resource/create                       → 200  ✓
+   * 4) GET /runtime-crud/resources  里没有它（共 14 条）                  ← ✗
+   * 5) GET /runtime-crud/zz_zero_probe_table/metadata                  → 403  ✗
+   * ```
+   *
+   * 第 4、5 步是**同一个**原因，不是两个：`allowed()` 第一句就是
+   * `permission.length === 0 → false`，连 `super_admin` 与 `*:*` 都不放行。
+   * 所以 `read` 也是假，`/resources` 过滤掉它、`metadata` 回 403。
+   * （怀疑过缓存：实测只把 `permissions` 改成非空串、**不重启**，
+   * `/resources` 立刻出现、`metadata` 立刻 200 —— 缓存没问题。）
+   *
+   * 草案注释与 `permissions-empty` warning 都说「先登记、后配权限点是允许的」。
+   * **那条路在实现里不存在**：`registration.ts` 自己写着「改这一位会让
+   * `definition` 再也写不回去」（`not-null-without-default` 的误报），而
+   * 「后配权限点」必然要改 `permissions`。于是 warning 承诺了一条走不通的路。
+   *
+   * ## 反例：那条「猜一个是危险的」的理由，实测站不住
+   *
+   * 不猜权限点的理由逐字是：「猜一个（`code:read`）会让一张表在装上之后**默认对
+   * 所有人开放**」。实测这个前提是假的 —— 权限点**不是**在登记里出现就被授予，
+   * 它要经过「菜单行 `system_menu.permission` → 角色映射」才落到某个人身上。
+   * 真库 `wt_fresh_probe` 上两个方向都验过：
+   *
+   * | 查询 | 结果 |
+   * | --- | --- |
+   * | `system_menu` 里有多少条 `simulator:%` / `maintenance_plan:%` / `patrol_%` / `system:mail-%` | **0** |
+   * | `system_menu` 里形状为 `<code>:(read|create|update|delete)` 的行 | **0** |
+   * | `runtime_resource` 里任何一个权限点等于 `*:*` 的登记 | **0** |
+   *
+   * 也就是说：**本仓 14 条登记用的是 `simulator:read` 这种「看起来像手工点的」名字，
+   * 而它们在菜单表里一条都不存在** —— 那些权限点从来没被授予过任何角色，
+   * 是靠 `super_admin` 的 `*:*` 才走通的。填一个 `code:read` 与填
+   * `simulator:read` 在「会不会默认对所有人开放」上没有区别：两者都不会。
+   */
+  test('草案给的权限点是**可撤销的占位**，不是空串（空串在 allowed() 里恒假，连超管都进不去）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'))
+    const permissions = draft.definition.permissions as Record<string, string>
+    // 四个都是非空串 —— 这是「装上之后能用」的最低条件。
+    expect(Object.keys(permissions).sort()).toEqual(['create', 'delete', 'read', 'update'])
+    for (const [verb, value] of Object.entries(permissions)) {
+      expect({ verb, empty: value.length === 0 }).toEqual({ verb, empty: false })
+    }
+    // 而且**必须**是能从草案里看出来的、与资源编码相关的名字，
+    // 不是 `*:*`（权限点写 `*:*` 会让「持有通配」与「持有这一条」变成同一件事，
+    // 于是这一列无法表达「只授予这一张表」的意图）。
+    expect(permissions).toEqual({
+      read: 'example_record:read',
+      create: 'example_record:create',
+      update: 'example_record:update',
+      delete: 'example_record:delete',
+    })
+    // 于是那条「装上之后没有任何角色能访问」的 warning 不该再出现 ——
+    // 它描述的事实（空串）已经不存在了。
+    expect(draft.problems.some((problem) => problem.code === 'permissions-empty')).toBe(false)
+  })
+
+  test('草案的权限点跟着**资源编码**走，不是跟着表名（同一张表登记两条资源不撞）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), { code: 'ExampleReadonly' })
+    expect((draft.definition.permissions as Record<string, string>).read).toBe('ExampleReadonly:read')
+  })
+
+  test('显式给 `permissions` 时仍然照给的来（草案的占位只是缺省值）', async () => {
+    const draft = registrationDraftOf(await schemaOf('example_record'), {
+      permissions: { read: 'r', create: 'c', update: 'u', delete: 'd' },
+    })
+    expect(draft.definition.permissions).toEqual({ read: 'r', create: 'c', update: 'u', delete: 'd' })
+  })
+
+  /**
+   * **闭环的最后一步**：照草案登记，然后立刻能用。
+   *
+   * 这一条不是「再验一遍清单」—— 它验的是 `allowed()` 与草案产物**接得上**。
+   * 上一轮断掉的第 4、5 步在这里各占一句断言。
+   */
+  test('照草案登记 ⇒ `/resources` 里立刻出现、`metadata` 立刻 200（超管）', async () => {
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'example_record' }) as {
+      definition: Record<string, unknown>
+    }
+    const code = 'DraftClosedLoop'
+    await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+    // 第 4 步：清单里看得见（`resources()` 按 `allowed(read)` 过滤）。
+    const listed = await runtime.resources(REGISTRY_UPDATE) as { code: string }[]
+    expect(listed.map((entry) => entry.code)).toContain(code)
+    // 第 5 步：描述符拿得到。
+    const metadata = await runtime.metadata(code, REGISTRY_UPDATE) as { permissions: Record<string, boolean> }
+    expect(metadata.permissions).toEqual({ read: true, create: true, update: true, delete: true })
+  })
+
+  /**
+   * **闭环**：照草案建一行，`deleted` 必须是 `0`、`createTime` 由服务端写。
+   *
+   * 这条是上一组断言的行为版 —— 只断「草案里 `default: 0`」还证明不了
+   * `appendServerDefaults()` 真会把它填进去（那是另一个函数）。而这里要守的
+   * 正是那个后果：**建出来的行必须是「未删」**，否则它在契约侧的列表里永远查不到。
+   *
+   * 生产上对应的是 `iot_protocol` / `iot_device` / `iot_product` 那 20 张
+   * `deleted NOT NULL 无默认值` 的表 —— 修前它们的表单上有个必填的 `deleted`。
+   */
+  test('照草案建一行 ⇒ `deleted` 落 0、`createTime` 落库（而不是让用户填）', async () => {
+    await db.query(`CREATE TABLE IF NOT EXISTS audit_created (
+      id INTEGER NOT NULL, name TEXT,
+      deleted INTEGER NOT NULL, creator INTEGER, updater INTEGER,
+      create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+      PRIMARY KEY (id)
+    )`)
+    const draft = await runtime.registrationDraft(REGISTRY_UPDATE, { table: 'audit_created' }) as {
+      definition: Record<string, unknown>
+    }
+    const code = 'AuditCreated'
+    await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code, permissions: { read: 'a:read', create: 'a:create', update: 'a:update', delete: 'a:delete' } }),
+    })
+    // 只提交业务列：`deleted` / `creator` / 时间戳都不提交（草案也不给输入框）。
+    const created = await runtime.create(code, signedIn(['a:create', 'a:read']), {
+      id: 1,
+      name: '建一行',
+    }) as Record<string, unknown>
+    // `long` 列在响应里是**十进制字符串**（19 位雪花号过 double 会失真，统一约定）。
+    expect(created.deleted).toBe('0')
+    expect(created.creator).toBe('1')
+    // 两个时间戳都由服务端写。尾巴上的 `.0` 是 Java `Timestamp.toString()` 的形状
+    // （与 `dialect-parity.test.ts` 里那条 datetime 断言同一档），不是缺陷。
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.0$/)
+    // 从库里再确认一次（响应可能被 `normalizeRowValue()` 整形过）。
+    const stored = await db.query<{ deleted: unknown; creator: unknown }>(
+      'SELECT deleted, creator FROM audit_created WHERE id = ?', [1],
+    )
+    expect(Number(stored.rows[0]?.deleted)).toBe(0)
+    expect(Number(stored.rows[0]?.creator)).toBe(1)
+  })
+
   test('`TEXT PRIMARY KEY` ⇒ create:true 且不带 generate（客户端给值）', async () => {
     await db.query('CREATE TABLE IF NOT EXISTS client_keyed (id TEXT NOT NULL PRIMARY KEY, label TEXT)')
     const draft = registrationDraftOf(await schemaOf('client_keyed'))
@@ -422,6 +674,204 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     )
   })
 
+  /**
+   * 32 位整数主键：**草案不能再声称「主键由服务端补」**。
+   *
+   * 实测（`wt_fresh_probe`，PG 15.19，`system_area`）：`id integer` 主键、库不发号、
+   * 无默认值 —— 前两道判据（`long` + 库不发号）成立，于是草案给 `generate: true`，
+   * 而宿主发号器给的是 19 位雪花号：
+   *
+   * ```
+   * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+   *   → ERROR 22003 value "915667121340416" is out of range for type integer
+   *   → 500 服务器内部错误
+   * ```
+   *
+   * 每一次新建都必然 500，而草案的 `problems` 里一条都没有。
+   */
+  test('32 位整数主键 ⇒ 草案给 `create: true` 且**不带** generate（雪花号装不下）', () => {
+    const draft = registrationDraftOf(NARROW_KEY_SCHEMA)
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', nullable: false, create: true, update: false })
+    expect(id.storage.generate).toBeUndefined()
+    // 客户端现在**必须**提交它（`create: true` + NOT NULL + 无默认值 + 非库生成）——
+    // 表单上那个编号框是这张表唯一能新建的方式，所以它要带 `required`。
+    expect(id.rules).toEqual([{ required: true, message: 'id 不能为空' }])
+  })
+
+  test('64 位整数主键 ⇒ 仍然 `generate: true`（雪花号装得下，改造不能误伤）', () => {
+    const draft = registrationDraftOf({ ...NARROW_KEY_SCHEMA, table: 'wide_key', columns: [WIDE_KEY_COLUMN, NAME_COLUMN] })
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', create: false, update: false, generate: true })
+    // 主键由服务端补 ⇒ 不该挂 `required`（那会把唯一正确的用法标成错误）。
+    expect(id.rules).toBeUndefined()
+  })
+
+  test('手写登记把 32 位主键写成 `generate: true` ⇒ `generate-on-narrow-integer`（必然 500）', () => {
+    const schema = NARROW_KEY_SCHEMA
+    const definition = {
+      code: 'narrow_key',
+      table: 'narrow_key',
+      id: 'id',
+      permissions: { create: 'narrow_key:create' },
+      option: {
+        title: 'narrow_key',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, schema)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-narrow-integer', severity: 'error', column: 'id' }),
+    )
+    // 客户端给值的那份形状（`create: true`）是**对的**，不许报。
+    const clientSupplied = structuredClone(definition)
+    const idColumn = (clientSupplied.option.column[0] as { storage: Record<string, unknown> }).storage
+    idColumn.create = true
+    delete idColumn.generate
+    expect(registrationProblemsOf(clientSupplied, schema).some((problem) => problem.code === 'generate-on-narrow-integer'))
+      .toBe(false)
+  })
+
+  /**
+   * 第三种「草案说能建、实际建不出来」：主键**同时是外键**（子类型表）。
+   *
+   * 前两道判据（`long` + 库不发号 + 无默认值）对 `iot_connection.id` 全都成立，
+   * 于是草案给 `generate: true`；而这一列同时 `references iot_node (id)`，宿主补的
+   * 19 位雪花号在父表里不存在：
+   *
+   * ```
+   * POST /runtime-crud/iot_connection/create {"name":"zzconn","driverId":"d1",…}
+   *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+   *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+   *   → 409 数据约束冲突
+   * ```
+   *
+   * 与 32 位那条是同一个函数里的第四道判据，症状一个 500 一个 409。
+   */
+  const FOREIGN_KEY_SCHEMA = {
+    table: 'iot_connection',
+    columns: [
+      { ...WIDE_KEY_COLUMN, referencedTable: 'iot_node' },
+      NAME_COLUMN,
+    ],
+    primaryKey: 'id',
+    generatedKey: false,
+  } as const
+
+  test('主键同时是外键 ⇒ 草案给 `create: true` 且**不带** generate（宿主补的号在父表里不存在）', () => {
+    const draft = registrationDraftOf(FOREIGN_KEY_SCHEMA)
+    const id = firstColumnOf(draft)
+    expect(id.storage).toMatchObject({ column: 'id', type: 'long', nullable: false, create: true, update: false })
+    expect(id.storage.generate).toBeUndefined()
+    // `create: true` + NOT NULL + 无默认值 ⇒ 表单上必须出现那个编号框：这是这张表
+    // 唯一能新建的方式（给一个父表已有的 id）。
+    expect(id.rules).toEqual([{ required: true, message: 'id 不能为空' }])
+  })
+
+  test('手写登记把「同时是外键的主键」写成 `generate: true` ⇒ `generate-on-foreign-key`（必然 409）', () => {
+    const definition = {
+      code: 'iot_connection',
+      table: 'iot_connection',
+      id: 'id',
+      permissions: { create: 'iot_connection:create' },
+      option: {
+        title: 'iot_connection',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }
+    expect(registrationProblemsOf(definition, FOREIGN_KEY_SCHEMA)).toContainEqual(
+      expect.objectContaining({ code: 'generate-on-foreign-key', severity: 'error', column: 'id' }),
+    )
+    // 客户端给值的那份形状（`create: true`、无 `generate`）是**对的**，不许报。
+    const clientSupplied = structuredClone(definition)
+    const idColumn = (clientSupplied.option.column[0] as { storage: Record<string, unknown> }).storage
+    idColumn.create = true
+    delete idColumn.generate
+    expect(registrationProblemsOf(clientSupplied, FOREIGN_KEY_SCHEMA)
+      .some((problem) => problem.code === 'generate-on-foreign-key')).toBe(false)
+  })
+
+  test('不带外键的 64 位主键**不**被这一条误伤（仍是 `create: false` + generate）', () => {
+    // 同一份夹具去掉 `referencedTable`：判据必须回到「宿主发号」。把这条写成
+    // 「只要主键就报错」会让全库 100+ 张普通表全部退化。
+    const plain = { ...FOREIGN_KEY_SCHEMA, table: 'iot_plain', columns: [WIDE_KEY_COLUMN, NAME_COLUMN] }
+    const draft = registrationDraftOf(plain)
+    expect(firstColumnOf(draft).storage).toMatchObject({ create: false, update: false, generate: true })
+    expect(registrationProblemsOf({
+      code: 'iot_plain',
+      table: 'iot_plain',
+      id: 'id',
+      permissions: {},
+      option: {
+        title: 'iot_plain',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: false, update: false, generate: true } },
+          { prop: 'name', storage: { column: 'name', type: 'string', nullable: true } },
+        ],
+      },
+    }, plain).some((problem) => problem.code === 'generate-on-foreign-key')).toBe(false)
+  })
+
+  /**
+   * 外键列 ⇒ 一条 warning，说清「值不能凭空造」。
+   *
+   * 这两种成因**必须**分开报（同一句文案会让人以为子类型表也只是「填对值就行」）：
+   *
+   * | 形状 | 新建可行性 |
+   * | --- | --- |
+   * | 主键即外键（子类型表） | 一条 INSERT **永远**补不出父行 —— 只在父行已存在时成立 |
+   * | 普通外键列 | 客户端给一个已存在的父行 id 就成功 |
+   *
+   * 报成 error 会把这两类全部挡在登记之外（它们本来能用）；不报则用户按草案填完表单、
+   * 点保存、409，而文案里连列名都没有。
+   */
+  test('外键列 ⇒ `foreign-key-column`（warning），主键即外键时文案点名「先有父行」', () => {
+    const schema = {
+      table: 'iot_connection',
+      columns: [
+        { ...WIDE_KEY_COLUMN, referencedTable: 'iot_node' },
+        { ...NAME_COLUMN, dataType: 'bigint', referencedTable: 'iot_node' },
+      ],
+      primaryKey: 'id',
+      generatedKey: false,
+    } as const
+    const definition = {
+      code: 'iot_connection',
+      table: 'iot_connection',
+      id: 'id',
+      permissions: { create: 'iot_connection:create' },
+      option: {
+        title: 'iot_connection',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'long', nullable: false, create: true, update: false } },
+          { prop: 'deviceNodeId', storage: { column: 'name', type: 'long', nullable: true } },
+        ],
+      },
+    }
+    const found = registrationProblemsOf(definition, schema as never)
+      .filter((problem) => problem.code === 'foreign-key-column')
+    expect(found).toHaveLength(2)
+    // 全是 warning：外键列本身完全能正常新建，只要值在父表里。
+    expect(found.every((problem) => problem.severity === 'warning')).toBe(true)
+    const keyProblem = found.find((problem) => problem.column === 'id')
+    expect(keyProblem?.message).toContain('先在父表插一行')
+    expect(keyProblem?.message).toContain('iot_node')
+    // 普通外键列说的是另一件事：填对值就行。
+    const plainProblem = found.find((problem) => problem.column === 'name')
+    expect(plainProblem?.message).toContain('必须在父表里已存在')
+    expect(plainProblem?.message).not.toContain('先在父表插一行')
+  })
+
+  test('没有外键的列不报 `foreign-key-column`（全库 100+ 张普通表不许被这一点噪音淹没）', () => {
+    const draft = registrationDraftOf(NARROW_KEY_SCHEMA)
+    expect(draft.problems.some((problem) => problem.code === 'foreign-key-column')).toBe(false)
+  })
+
   test('复合主键表 ⇒ `key-composite`，登记 400', async () => {
     await db.query(`
       CREATE TABLE IF NOT EXISTS composite_record (
@@ -495,35 +945,131 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(created).toMatchObject({ code: 'Later' })
   })
 
-  test('NOT NULL 且无默认值却 `create: false` ⇒ error（客户端无值可提交，库也不补）', () => {
-    const schema = {
-      table: 'strict_record',
-      columns: [
-        { name: 'id', dataType: 'text', nullable: false, default: null, primary: true, generated: false, generatedAlways: false },
-        { name: 'required_note', dataType: 'text', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+  /**
+   * **同一条事实，两档严重度**：这份登记提供不提供新建。
+   *
+   * `not-null-without-default` 说的是「不提交这一列，`insert` 会 409」。而**没有
+   * create 权限点时那次 `insert` 根本不会发生** —— `requireResource()` 先回 403，
+   * 在构造任何 SQL 之前。所以对一份只读登记，这句话描述的是一个不可能发生的操作。
+   *
+   * 误报的代价不是「多一条提示」：那条判据同时挂在写入口上，而
+   * `runtime_resource` 的 update 会拿整份 definition 重跑校验 —— 于是那 5 条
+   * 只读登记（`iot_maintenance_plan` / `iot_maintenance_task` / `iot_patrol_plan` /
+   * `iot_repair_task` / `mail_log`）**原样回写都 400**，包括上一轮刚给界面上加的
+   * 「改权限点」按钮服务的正是这批资源。实测见 `offersCreate()` 的文件注释。
+   */
+  const STRICT_RECORD_SCHEMA = {
+    table: 'strict_record',
+    columns: [
+      { name: 'id', dataType: 'text', nullable: false, default: null, primary: true, generated: false, generatedAlways: false },
+      { name: 'required_note', dataType: 'text', nullable: false, default: null, primary: false, generated: false, generatedAlways: false },
+    ],
+    primaryKey: 'id',
+    generatedKey: false,
+  } as const
+
+  const strictRecordOf = (permissions: Record<string, string>): Record<string, unknown> => ({
+    code: 'StrictRecord',
+    table: 'strict_record',
+    id: 'id',
+    permissions,
+    option: {
+      title: 'strict',
+      column: [
+        { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+        { prop: 'requiredNote', storage: { column: 'required_note', type: 'string', nullable: false, create: false } },
       ],
-      primaryKey: 'id',
-      generatedKey: false,
-    }
-    const definition = {
-      code: 'StrictRecord',
-      table: 'strict_record',
-      id: 'id',
-      permissions: {},
-      option: {
-        title: 'strict',
-        column: [
-          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
-          { prop: 'requiredNote', storage: { column: 'required_note', type: 'string', nullable: false, create: false } },
-        ],
-      },
-    }
-    const problems = registrationProblemsOf(definition, schema)
+    },
+  })
+
+  test('NOT NULL 且无默认值却 `create: false` **且提供新建** ⇒ error（那一次新建必然 409）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: 'c', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
     expect(problems).toContainEqual(
       expect.objectContaining({ code: 'not-null-without-default', severity: 'error', column: 'required_note' }),
     )
     // 主键那一列**不**报这条：`create: false` 对「库自己发号的主键」正是对的。
-    expect(problems.filter((problem) => problem.column === 'id')).toEqual([])
+    // 按 code 过滤而不是按列过滤 —— `id` 在这份夹具上确实有另一件事要说（见下一条），
+    // 那是**另一个**判据（`column-without-value-source`），不该把这条断言的意图搅浑。
+    expect(problems.filter((problem) => problem.code === 'not-null-without-default' && problem.column === 'id'))
+      .toEqual([])
+  })
+
+  /**
+   * 同一份夹具的 `id`：`text` 主键、`create: true`、**没有** `required` 规则。
+   *
+   * 这是 `column-without-value-source` 与 `not-null-without-default` 的分界：
+   * 后者的前提是 `create: false`（客户端提交不了），前者管的是「能提交，但表单不要求
+   * 提交」。实测样本是真库的 `iot_simulator` 旧种子登记（`id` 是 `create: true` 的
+   * 数字框、没有必填），`POST {"name":"zz"}` → `409 数据约束冲突`。
+   */
+  test('能提交、库不补、表单不拦 ⇒ `column-without-value-source`（这是 `simulator` 那个 409）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: 'c', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
+    expect(problems).toContainEqual(
+      expect.objectContaining({ code: 'column-without-value-source', severity: 'error', column: 'id' }),
+    )
+    // 文案必须给出**三条**可执行的出路，否则登记人只知道自己错了。
+    const message = problems.find((problem) => problem.code === 'column-without-value-source')?.message ?? ''
+    expect(message).toContain('rules.required')
+    expect(message).toContain('storage.default')
+    expect(message).toContain('storage.create 收成 false')
+  })
+
+  test('同一条检查，**只读**登记里降成 warning（那次新建走不到）', () => {
+    const problems = registrationProblemsOf(
+      strictRecordOf({ read: 'r', create: '', update: '', delete: '' }),
+      STRICT_RECORD_SCHEMA,
+    )
+    // 仍然是同一条 code、同一个列 —— 换的是严重度，不是「这条事实消失了」。
+    expect(problems).toContainEqual(
+      expect.objectContaining({ code: 'not-null-without-default', severity: 'warning', column: 'required_note' }),
+    )
+    // 只读登记唯一的 error 不该来自这里（权限点空有它自己的 warning）。
+    expect(problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    // 文案要说清「打开 create 之前得先改这一列」，而不是只说「会失败」。
+    const note = problems.find((problem) => problem.column === 'required_note')
+    expect(note?.message).toContain('打开 create 权限点之前')
+  })
+
+  test('草案生不出来这条判据（`create: false` 只可能是主键或库生成列）', async () => {
+    // `fieldOf()` 给非主键列 `create: !generated`，主键列被单独放行 —— 两条路都碰不到。
+    // 这一条钉住「这条判据只在手写登记上生效」，也就解释了它为什么能 100% 误报。
+    await db.query('CREATE TABLE IF NOT EXISTS all_not_null (id TEXT PRIMARY KEY, name TEXT NOT NULL)')
+    const draft = registrationDraftOf(await schemaOf('all_not_null'))
+    expect(draft.problems.some((problem) => problem.code === 'not-null-without-default')).toBe(false)
+  })
+
+  test('写入侧：只读登记**原样回写**得进去（这是那个 400 的真身）', async () => {
+    // 造一条与 `iot_patrol_plan` 同形的登记：只读 + NOT NULL 无默认列 `create: false`。
+    await db.query('CREATE TABLE IF NOT EXISTS readonly_record (id TEXT PRIMARY KEY, route_id INTEGER NOT NULL)')
+    const raw = {
+      code: 'ReadonlyRecord',
+      table: 'readonly_record',
+      id: 'id',
+      permissions: { read: 'r', create: '', update: 'u', delete: '' },
+      option: {
+        title: '只读',
+        column: [
+          { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+          { prop: 'routeId', storage: { column: 'route_id', type: 'long', nullable: false, create: false } },
+        ],
+      },
+    }
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ReadonlyRecord',
+      definition: JSON.stringify(raw),
+    }) as { code: string; definition: string }
+    // **原样**回写：这正是界面上「改权限点」保存时发的请求体。
+    const written = await runtime.update('runtime_resource', REGISTRY_UPDATE, {
+      code: 'ReadonlyRecord',
+      definition: created.definition,
+    }) as { definition: string }
+    expect(JSON.parse(written.definition).permissions.read).toBe('r')
   })
 
   /**
@@ -587,6 +1133,133 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     expect(errors.map((problem) => problem.code).sort()).toEqual(
       ['column-missing', 'create-on-generated', 'generate-on-identity'].sort(),
     )
+  })
+})
+
+/**
+ * 菜单位：上级只认**绝对路径**（`menu.parentPath`）。
+ *
+ * 这三条守的是同一条判据的两侧用法：写侧响亮失败、读侧宽松降级。最坏的形状是
+ * 「写侧存进去了、读侧按顶层渲染」—— 页面上看不出错，只是位置不对。
+ */
+describe('菜单上级：绝对路径', () => {
+  const menuDefinitionOf = (menu: Record<string, unknown>): Record<string, unknown> => ({
+    code: 'MenuProbe',
+    table: 'example_record',
+    id: 'id',
+    permissions: { read: 'menu-probe:read' },
+    menu,
+    option: {
+      title: '菜单探针',
+      column: [
+        { prop: 'id', storage: { column: 'id', type: 'string', nullable: false, create: true } },
+      ],
+    },
+  })
+
+  test('合法绝对路径不报菜单问题（含多段）', async () => {
+    const schema = await schemaOf('example_record')
+    for (const parentPath of ['/infra', '/ops/monitor', '  /infra/  ']) {
+      const problems = registrationProblemsOf(menuDefinitionOf({ parentPath }), schema)
+      expect({ parentPath, menu: problems.filter((problem) => problem.code.startsWith('menu-parent')) })
+        .toEqual({ parentPath, menu: [] })
+    }
+  })
+
+  test('非法路径 ⇒ `menu-parent-path-invalid`，真写登记表 400 并点名', async () => {
+    for (const parentPath of ['infra', '/infra//ops', '/运维', '/a?b=1', '/ops/../x']) {
+      const problems = registrationProblemsOf(menuDefinitionOf({ parentPath }), await schemaOf('example_record'))
+      expect({ parentPath, codes: problems.filter((problem) => problem.code.startsWith('menu-parent')).map((problem) => problem.code) })
+        .toEqual({ parentPath, codes: ['menu-parent-path-invalid'] })
+    }
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(menuDefinitionOf({ parentPath: 'infra' })),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('menu.parentPath')
+  })
+
+  /**
+   * 退役的旧键必须 400，而不是「存进去再说」。
+   *
+   * 读侧对旧键的处理是「按顶层」（见 `menuProblemsOf()` 的那张表）：它的理由是
+   * `resourceDefinitions()` 是 try/catch 跳过坏登记，读侧抛错会让这条资源**整行消失**。
+   * 于是写侧如果也放过，管理员看到的是「保存成功、页面跑到顶层」—— 一个没有错误的错误。
+   */
+  test('旧键 `menu.parent`（目录中文名）⇒ `menu-parent-name-retired`，真写 400', async () => {
+    const problems = registrationProblemsOf(menuDefinitionOf({ parent: '基础设施' }), await schemaOf('example_record'))
+    expect(problems).toContainEqual(expect.objectContaining({
+      code: 'menu-parent-name-retired',
+      severity: 'error',
+    }))
+    expect(problems.find((problem) => problem.code === 'menu-parent-name-retired')?.message)
+      .toContain('menu.parentPath')
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(menuDefinitionOf({ parent: '基础设施' })),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('目录中文名')
+  })
+
+  /**
+   * 表还不存在时，「菜单判据」不能被 `table-missing` 一起放过。
+   *
+   * 「先登记、后建表」是真实次序（见 `validateResourceRegistration()` 的函数头），
+   * 但那条豁免的理由只是「表不存在没有数据风险」。而一份拼错的 `parentPath`
+   * 有风险：它会让页面**静默落到顶层**，而管理员以为它归好了组。
+   * 所以写入口只放过 `table-missing` 这一条，不整段 return。
+   */
+  test('表不存在时仍拦下非法 parentPath（`table-missing` 的豁免不外溢）', async () => {
+    const definition = { ...menuDefinitionOf({ parentPath: 'infra' }), table: 'no_such_table' }
+    const error = await rejectionOf(runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuProbe',
+      definition: JSON.stringify(definition),
+    }))
+    expect(error.kind).toBe('validation')
+    expect(error.message).toContain('menu.parentPath')
+
+    // 反过来：表不存在 + 合法路径 ⇒ 仍然放过（那条豁免本身没被削弱）。
+    const created = await runtime.create('runtime_resource', REGISTRY_UPDATE, {
+      code: 'MenuLater',
+      definition: JSON.stringify({ ...menuDefinitionOf({ parentPath: '/infra' }), code: 'MenuLater', table: 'no_such_table' }),
+    })
+    expect(created).toMatchObject({ code: 'MenuLater' })
+  })
+
+  /**
+   * 读侧：合法路径原样读出；非法 / 旧键都按「顶层」，而且**不抛错**。
+   *
+   * 这条与上面几条是一对反向证据：写侧那道 error 的正当性取决于读侧真的会降级 ——
+   * 如果读侧也抛错，`resourceDefinitions()` 的 try/catch 会把整行跳过，症状就从
+   * 「位置不对」变成「这条资源从侧栏彻底消失」，那是更坏的失败。
+   *
+   * 直接 `INSERT` 是刻意的：写侧已经挡住这些形状，而库里可能还留着迁移前的旧行
+   * （迁移没跑完、或有人绕过接口改表）。读侧必须把它们读出来。
+   */
+  test('读侧宽松：非法 parentPath 与旧键都归顶层，资源仍可读', async () => {
+    for (const [code, menu] of [
+      ['MenuLegacy', { parent: '基础设施' }],
+      ['MenuBroken', { parentPath: 'infra' }],
+      ['MenuFine', { parentPath: '/infra' }],
+    ] as const) {
+      await db.query(
+        'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+        [code, JSON.stringify({ ...menuDefinitionOf(menu), code })],
+      )
+    }
+    // 缓存按 `code` 记，直接改表后必须显式清（与线上「绕过运行期 CRUD 改表」同一条约定）。
+    runtime.clearCache()
+    const resources = await runtime.resources(REGISTRY_UPDATE) as { code: string; menu?: { parentPath?: string } }[]
+    const byCode = new Map(resources.map((resource) => [resource.code, resource]))
+    // 三条都在（没有一条因为「读不懂」而被整行跳过）。
+    expect([...byCode.keys()].sort()).toEqual([
+      'ExampleRecord', 'MenuBroken', 'MenuFine', 'MenuLegacy', 'UnboundRecord', 'runtime_resource',
+    ].sort())
+    expect(byCode.get('MenuLegacy')?.menu?.parentPath).toBeUndefined()
+    expect(byCode.get('MenuBroken')?.menu?.parentPath).toBeUndefined()
+    expect(byCode.get('MenuFine')?.menu?.parentPath).toBe('/infra')
   })
 })
 

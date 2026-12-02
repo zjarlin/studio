@@ -1,5 +1,4 @@
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
 import type { ConnectionInput, ConnectionSettings, ConnectionView } from '../../shared/index.ts'
 
 /**
@@ -50,8 +49,19 @@ export interface DatabaseConnectionApi {
   save(input: ConnectionInput): Promise<void>
   /** 撤销覆盖，回到部署时的连接。 */
   reset(): Promise<void>
-  /** 三道权限闸门；不通过时抛 `authentication` / `authorization`。 */
-  authorize(context: HttpContext): Promise<void>
+  /**
+   * 三道权限闸门；不通过时抛 `authentication` / `authorization`。
+   *
+   * **不接收 `HttpContext` 形参**：身份来自本次调用的流程上下文
+   * （`currentHttpContext()`，由路由分发入口建帧）。这是本仓「服务层不再把
+   * 登录态一路当形参传下去」的第一个示范 ——
+   * 以前是 `handler → authorize(context)`，每一层都得转手一次，
+   * 而漏传的形态是「静默拿到空主体」，也就是「鉴权看起来在那儿，其实没生效」。
+   *
+   * 不在任何调用里时（定时任务、启动期）它同样会抛 401：那种调用本来就没有
+   * 登录态，给它一个「匿名上下文」会让越权变成合法。
+   */
+  authorize(): Promise<void>
 }
 
 /**

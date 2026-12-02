@@ -63,7 +63,6 @@ import {
   defineRouteApp,
   receiveJsonBody,
   receiveTextBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -190,42 +189,34 @@ export class AssetRoutes {
         // **不要**内联进调用：`?pageSize=2147483648` 在 JVM 上回
         // `请求参数 pageSize 格式错误`，内联后实参顺序变成「条件在前」，文案就换了。
         .get('/page', ({ request, context }) => {
-          requirePrincipalOf(context)
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.productPage(pageNo, pageSize, productConditionsOf(query), visitTenantIdOf(context))
         }, { detail: crudDetailOf(PRODUCT_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.productGet(identifierOf(request), visitTenantIdOf(context))
         }, { detail: crudDetailOf(PRODUCT_META, 'GET') })
         // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
         // = `receiveText()` + `readValue`，判据宽容（空体 / `null` / 坏
         // `Content-Type` 都能进），**不是**写侧那条严格的 `receiveJsonBody`。
         .post('/list-by-condition', ({ rawBody, context }) => {
-          requirePrincipalOf(context)
           return this.read.productListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
         }, { detail: crudDetailOf(PRODUCT_META, 'LIST_BY_CONDITION') })
         // 写侧：先鉴权、再读请求体 —— 无令牌 + 坏 JSON 在 JVM 上是 401 不是 400。
         .post('/create', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.createProduct(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(PRODUCT_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.upsertProduct(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(PRODUCT_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.updateProduct(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(PRODUCT_META, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete', ({ request }) => {
           return this.write.deleteProducts([identifierOf(request)])
         }, { detail: crudDetailOf(PRODUCT_META, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete-list', ({ request }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`List<Long>` 的每个取值各转一个 Long，
           // 逗号不是分隔符），只有 `?ids=1&ids=2` 合法。前端的
           // `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄修掉
@@ -233,26 +224,21 @@ export class AssetRoutes {
           return this.write.deleteProducts(identifierListOf(request))
         }, { detail: crudDetailOf(PRODUCT_META, 'DELETE_LIST') })
         .get('/tree', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.tree('product', treeQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(PRODUCT_META, 'TREE') })
         .get('/graph', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.graph('product', graphQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(PRODUCT_META, 'GRAPH') })
-        .put('/move', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/move', ({ rawBody, request }) => {
           return this.write.moveProduct(moveInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(PRODUCT_META, 'MOVE') })
-        .put('/change-parent', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/change-parent', ({ rawBody, request }) => {
           return this.write.changeParentProduct(parentInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(PRODUCT_META, 'CHANGE_PARENT') })
         // ③ Excel 三条：两条二进制响应、一条原始字节请求体。
         .get(
           '/export-excel',
           async ({ request, context }) => {
-            requirePrincipalOf(context)
             const file = await this.excel.exportProduct(
               excelExportConditionsOf(searchParamsOf(request)),
               visitTenantIdOf(context),
@@ -263,8 +249,7 @@ export class AssetRoutes {
         )
         .get(
           '/get-import-template',
-          async ({ context }) => {
-            requirePrincipalOf(context)
+          async () => {
             return excelFileResponse(await this.excel.productImportTemplate())
           },
           { detail: { ...excelDetailOf(PRODUCT_META, 'TEMPLATE'), rawResponse: true } },
@@ -272,7 +257,6 @@ export class AssetRoutes {
         .post(
           '/import',
           async ({ rawBytes, request, context }) => {
-            requirePrincipalOf(context)
             const upload = excelUploadOf(rawBytes, request)
             // `ExcelValidationError` → 400（其余异常照旧 500）：不翻的话
             // 「表头不匹配 / 缺必填 / 强转失败 / 解析失败」会一路冒成
@@ -285,7 +269,6 @@ export class AssetRoutes {
         )
       for (const alias of SIMPLE_ALIASES) {
         app = app.get(alias, ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.productSimpleList(productConditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
         }, { detail: simpleListDetail })
       }
@@ -299,60 +282,47 @@ export class AssetRoutes {
     return defineRouteApp<HttpContext>(DEVICE_ROUTE_KEY, (initial: AnyElysia) => {
       let app = initial
         .get('/page', ({ request, context }) => {
-          requirePrincipalOf(context)
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.devicePage(pageNo, pageSize, deviceConditionsOf(query), visitTenantIdOf(context))
         }, { detail: crudDetailOf(DEVICE_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.deviceGet(identifierOf(request), visitTenantIdOf(context))
         }, { detail: crudDetailOf(DEVICE_META, 'GET') })
         .post('/list-by-condition', ({ rawBody, context }) => {
-          requirePrincipalOf(context)
           return this.read.deviceListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
         }, { detail: crudDetailOf(DEVICE_META, 'LIST_BY_CONDITION') })
         .post('/create', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.createDevice(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(DEVICE_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.upsertDevice(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(DEVICE_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
           return this.write.updateDevice(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(DEVICE_META, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete', ({ request }) => {
           return this.write.deleteDevices([identifierOf(request)])
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete-list', ({ request }) => {
           return this.write.deleteDevices(identifierListOf(request))
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE_LIST') })
         .get('/tree', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.tree('device', treeQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(DEVICE_META, 'TREE') })
         .get('/graph', ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.graph('device', graphQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(DEVICE_META, 'GRAPH') })
-        .put('/move', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/move', ({ rawBody, request }) => {
           return this.write.moveDevice(moveInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(DEVICE_META, 'MOVE') })
-        .put('/change-parent', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/change-parent', ({ rawBody, request }) => {
           return this.write.changeParentDevice(parentInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(DEVICE_META, 'CHANGE_PARENT') })
         .get(
           '/export-excel',
           async ({ request, context }) => {
-            requirePrincipalOf(context)
             const file = await this.excel.exportDevice(
               excelExportConditionsOf(searchParamsOf(request)),
               visitTenantIdOf(context),
@@ -364,7 +334,6 @@ export class AssetRoutes {
         .get(
           '/get-import-template',
           async ({ context }) => {
-            requirePrincipalOf(context)
             return excelFileResponse(await this.excel.deviceImportTemplate(visitTenantIdOf(context)))
           },
           { detail: { ...excelDetailOf(DEVICE_META, 'TEMPLATE'), rawResponse: true } },
@@ -372,7 +341,6 @@ export class AssetRoutes {
         .post(
           '/import',
           async ({ rawBytes, request, context }) => {
-            requirePrincipalOf(context)
             const upload = excelUploadOf(rawBytes, request)
             return await withExcelValidation(
               () => this.excel.importDevice(upload.bytes, upload.updateSupport, context),
@@ -382,7 +350,6 @@ export class AssetRoutes {
         )
       for (const alias of SIMPLE_ALIASES) {
         app = app.get(alias, ({ request, context }) => {
-          requirePrincipalOf(context)
           return this.read.deviceSimpleList(deviceConditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
         }, { detail: simpleListDetail })
       }
@@ -399,65 +366,52 @@ export class AssetRoutes {
     const simpleListDetail = crudDetailOf(metadata, 'SIMPLE_LIST')
     return defineRouteApp<HttpContext>(routeKey, (initial: AnyElysia) => {
       let app = initial
-        .get('/page', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.categoryPage(kind, pageNo, pageSize)
         }, { detail: crudDetailOf(metadata, 'PAGE') })
-        .get('/get', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .get('/get', ({ request }) => {
           return this.read.categoryGet(kind, identifierOf(request))
         }, { detail: crudDetailOf(metadata, 'GET') })
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requirePrincipalOf(context)
+        .post('/list-by-condition', ({ rawBody }) => {
           return this.read.categoryListByCondition(kind, receiveTextBody(rawBody))
         }, { detail: crudDetailOf(metadata, 'LIST_BY_CONDITION') })
-        .post('/create', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .post('/create', ({ rawBody, request }) => {
           return this.write.createCategory(kind, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(metadata, 'CREATE') })
-        .post('/upsert', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .post('/upsert', ({ rawBody, request }) => {
           return this.write.upsertCategory(kind, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(metadata, 'UPSERT') })
-        .put('/update', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/update', ({ rawBody, request }) => {
           return this.write.updateCategory(kind, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(metadata, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete', ({ request }) => {
           return this.write.deleteCategories(kind, [identifierOf(request)])
         }, { detail: crudDetailOf(metadata, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .delete('/delete-list', ({ request }) => {
           return this.write.deleteCategories(kind, identifierListOf(request))
         }, { detail: crudDetailOf(metadata, 'DELETE_LIST') })
         // 分类**没有租户过滤**（那两张表连 `tenant_id` 列都被删了），
         // 所以这里传 `null` —— 与产品/设备那条 `visitTenantIdOf(context)` 不同。
-        .get('/tree', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .get('/tree', ({ request }) => {
           return this.read.categoryTree(kind, treeQueryOf(request, null))
         }, { detail: graphDetailOf(metadata, 'TREE') })
-        .get('/graph', ({ request, context }) => {
-          requirePrincipalOf(context)
+        .get('/graph', ({ request }) => {
           return this.read.graph(
             kind === 'product' ? 'product-category' : 'device-category',
             graphQueryOf(request, null),
           )
         }, { detail: graphDetailOf(metadata, 'GRAPH') })
-        .put('/move', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/move', ({ rawBody, request }) => {
           return this.write.moveCategory(kind, moveInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(metadata, 'MOVE') })
-        .put('/change-parent', ({ context, rawBody, request }) => {
-          requirePrincipalOf(context)
+        .put('/change-parent', ({ rawBody, request }) => {
           return this.write.changeParentCategory(kind, parentInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(metadata, 'CHANGE_PARENT') })
       for (const alias of SIMPLE_ALIASES) {
-        app = app.get(alias, ({ context }) => {
-          requirePrincipalOf(context)
+        app = app.get(alias, () => {
           return this.read.categorySimpleList(kind)
         }, { detail: simpleListDetail })
       }

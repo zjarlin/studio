@@ -201,7 +201,13 @@ function sheetXml(sheet: SheetSpec): string {
 }
 
 function cellXmlOf(cell: SheetCell, reference: string): string {
-  if (cell === null || cell === undefined || cell === '') {
+  /**
+   * `null` 与 `''` 不是同一件事 —— 判据与 `biff.ts` 里 `encodeSheetBody()`
+   * 那段注释同源：POI 对 `null` 不写 `<c>`、对空串写一个空的 `<is><t>`。
+   * 两者合并的症状是「整行消失」（七个可导出列全空串的产品行）与
+   * 「同一列在两边形状不同」，都只在导出里现形。
+   */
+  if (cell === null || cell === undefined) {
     return ''
   }
   if (typeof cell === 'number' && Number.isFinite(cell)) {
@@ -360,9 +366,14 @@ function sheetContentOf(source: Uint8Array, shared: readonly string[]): SheetCon
       const columnIndex = parsed?.column ?? fallbackColumn
       fallbackColumn = columnIndex + 1
       const value = cellTextOf(cellElement, shared)
-      if (value === '') {
-        continue
-      }
+      /**
+       * 只有「**没有这个 `<c>`**」才算缺格；`<c>` 在但文本是空串是**显式空串**，
+       * 必须进 map（否则写出去的空串单元格读回来变成缺格，写读不对称）。
+       *
+       * 与 `biff.ts` 写入侧那条同源：`null` / `''` 在 POI 是两件事。
+       * `cellTextOf` 对「`<c>` 里没有 `<v>` / `<is>`」也给 `''` —— 那是
+       * 「单元格在、值是空」，同样按显式空串处理（与 `.xls` 读侧 `put()` 一致）。
+       */
       if (rowIndex === 0) {
         headers.set(columnIndex, value)
         continue

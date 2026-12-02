@@ -28,11 +28,17 @@
  * 2. {@link registrationProblemsOf}：definition + 表结构 → 一组说人话的问题；
  * 3. 都不落库、不读 `runtime_resource`、不判权限 —— 那些仍归 {@link RuntimeCrud}。
  *
+ * ## `permissions` 给的是**占位**，不是空串（第三十九轮改）
+ *
+ * 四条缺省值都是 `<code>:<动作>`（见 {@link placeholderPermissionsOf}）。改前是四个
+ * 空串，而那让「照草案登记」变成「登记一张谁也进不去的表」——空串在 `allowed()` 里
+ * 恒假，连 `super_admin` 与 `*:*` 都不放行。占位是安全的那条理由有实测反例，
+ * 见 `placeholderPermissionsOf()` 的文件注释。
+ *
  * ## 草案**故意**不写的东西
  *
  * | 不写 | 理由 |
  * | --- | --- |
- * | `permissions` | 权限点是**业务决定**，猜一个（`code:read`）会让一张表在装上之后默认谁都进不去，而「默认拒绝」在用户眼里就是「登记了但不显示」 |
  * | `menu` | 挂在哪个父菜单、排第几，只有登记人知道 |
  * | `option.column[].search` | 搜哪些列是产品决定；`string` 列全开搜索会让列表页多出三十个输入框 |
  * | `rules`（大部分情况） | 必填与否已经由 `nullable` 进了 `storage`，`rules` 是渲染侧的**第二份**判据。**只有一种例外**：见下一条 |
@@ -60,6 +66,7 @@
  */
 import { storageTypeOf as storageTypeOfColumn, type TableColumn, type TableSchema } from '@zjarlin/grm-db/backend'
 import { avueTypeOf, type DbFieldType } from '@zjarlin/grm-db/shared'
+import { normalizeMenuParentPath } from './menu-path.ts'
 
 /**
  * 一份登记的**问题**（不是异常）。
@@ -83,11 +90,17 @@ export interface RegistrationProblem {
    * | `column-duplicate` | 两个字段指向同一列 | 登记人 |
    * | `column-unregistrable` | 列的类型不在登记词表里（`bytea` / 数组 / 枚举） | 登记人（该列必须排除） |
    * | `generate-on-identity` | 库生成列登记成 `generate: true` | 登记人（**必然 500**） |
+   * | `generate-on-narrow-integer` | 32 / 16 位整数主键登记成 `generate: true` | 登记人（**必然 500**：雪花号装不下） |
+   * | `generate-on-foreign-key` | 主键**同时是外键**（子类型表）登记成 `generate: true` | 登记人（**必然 409**：宿主补的号在父表里不存在） |
+   * | `foreign-key-column` | 列是外键，值必须在父表里已存在 | 登记人（说明用：新建前得先有父行） |
    * | `create-on-generated` | 库生成列登记成 `create: true` | 登记人（不提交也会撞 NOT NULL 的情形） |
    * | `not-null-without-default` | NOT NULL 且无库侧默认值，却登记成 `create: false` | 登记人（客户端不提交就必然失败） |
+   * | `column-without-value-source` | NOT NULL 且无库侧默认值的列，四处值来源**一处都不成立**（库不补 / 服务端不补 / 表单不要求 / 客户端交不了） | 登记人（**每一次新建都 409**） |
    * | `tenant-column-as-field` | 租户列被登记成用户字段 | 登记人 |
    * | `tenant-column-is-key` | 表的主键**就是**租户列（`iot_scada_state`） | **不是登记人的问题**：这张表表达不了运行期资源 |
    * | `key-absent-from-draft` | 草案里没有主键字段（复合主键 / 无主键 / 租户列是主键） | 说明用，与上面那条同时出现 |
+   * | `menu-parent-path-invalid` | `menu.parentPath` 不是绝对路径（`/infra` 那种形状） | 登记人（写进去会落到顶层） |
+   * | `menu-parent-name-retired` | 仍写 `menu.parent`（目录中文名） | 登记人（改写成 `menu.parentPath`） |
    */
   readonly code: string
   /** 严重度：`error` 会坏，`warning` 只是不合口味，`info` 是提示。 */
@@ -100,7 +113,31 @@ export interface RegistrationProblem {
 
 /** 草案 + 这份登记当前有什么问题。 */
 export interface RegistrationDraft {
-  /** 可以直接 `POST /runtime-crud/runtime_resource/create` 的 body（`code` + `definition`）。 */
+  /**
+   * 资源编码（**等于** `definition.code`）。
+   *
+   * ## 这不是一份「可以直接 POST 的 body」
+   *
+   * 曾经这句是「可以直接 `POST /runtime-crud/runtime_resource/create` 的 body
+   * （`code` + `definition`）」，而它漏了 `definition` 那一列是 **`text`**：
+   * 登记表存的是 JSON **原文**，不是 JSON 值。实测 `wt_fresh_probe`：
+   *
+   * ```
+   * POST /runtime-crud/runtime_resource/create {"code":…,"definition":{…}}
+   *   → 400 definition 必须是字符串
+   * POST /runtime-crud/runtime_resource/create {"code":…,"definition":"{…}"}
+   *   → 200
+   * ```
+   *
+   * 也就是说草案的两个字段**形状不同**（一个是字符串、一个是对象），调用方必须
+   * 自己 `JSON.stringify(definition)`。前端 `HttpRuntimeRegistrationService.register()`
+   * 一直就是这么做的（它有那句注释：「`definition` 列是 `text`」），错的只是这份
+   * 类型注释——它让人以为可以原样丢过去。
+   *
+   * 没有改成「草案直接给 string」：`definition` 还要给前端向导渲染表单、给
+   * `problems` 的计算当输入，一路都是对象。把编码这一步留在调用方，比让这个类型
+   * 一会儿是对象一会儿是字符串清楚。
+   */
   readonly code: string
   readonly definition: Record<string, unknown>
   /** 内省到的表结构（前端「表里有、草案里没有」的列清单也靠它）。 */
@@ -116,6 +153,69 @@ export interface RegistrationDraft {
  * 不改用 `runime_resource.definition` 之外的配置：列名是**库的事实**，不是登记项。
  */
 const TENANT_COLUMN_NAME = 'tenant_id'
+
+/**
+ * 芋道 `BaseDO` 的**审计列**，以及每一列在新建时的服务端取值。
+ *
+ * ## 为什么这几列不能交给用户填（实测，`wt_fresh_probe` 全库 151 张表）
+ *
+ * 它们不是业务字段，是框架的记账位：
+ *
+ * | 列 | 语义 | 用户填错会怎样 |
+ * | --- | --- | --- |
+ * | `creator` / `updater` | 谁建的 / 谁最后改的 | 新建的记录记到别人头上 |
+ * | `deleted` | **软删标志**（`0` 正常、`1` 已删） | 填个 `1` 就把自己刚建的行藏起来 |
+ * | `create_time` / `update_time` | 落库时刻 | 时间戳与真实操作时刻无关 |
+ *
+ * 最后一条是**静默故障**：`deleted=1` 的行在契约侧的 page 里查不到（那边有
+ * `deleted <> 1` 过滤），于是 `create` 返回 200、列表里却永远看不见它。
+ * 实测（`iot_protocol`，本轮）：
+ *
+ * ```
+ * POST /runtime-crud/iot_protocol/create {'deleted': 1, …}
+ *   → 200，库里 deleted=1
+ * GET  /runtime-crud/iot_protocol/page      → 这一行**还在**（runtime 没有软删过滤）
+ * GET  /iot/protocol/page                   → 这一行**不在**（契约有 `deleted <> 1`）
+ * ```
+ *
+ * 也就是说同一行在两条读路径上可见性不同 —— 而这只需要用户在表单上把
+ * 「deleted」那一格随手填个非 0 的数。
+ *
+ * ## 现状：草案把这几列当普通字段
+ *
+ * 全库 122 条登记里（本轮实测）：
+ *
+ * | 列 | `required` 条数 | 说明 |
+ * | --- | --- | --- |
+ * | `deleted` | **20** | 那 20 张表的 `deleted` 是 `NOT NULL` 且**没有**默认值 |
+ * | `create_time` | **56** | 同上 |
+ * | `creator` / `updater` | 0 | 可空，所以没被标必填 |
+ *
+ * 表单上出现「deleted 不能为空」，用户只能猜着填 —— 而这正是上面那条静默故障的入口。
+ *
+ * ## 改法：识别 → 不登记为用户字段，改由服务端按 {@link AUDIT_COLUMN_DEFAULTS} 补
+ *
+ * 与租户列（{@link TENANT_COLUMN_NAME}）**同一档处置**：它是库的事实，不是登记项。
+ * 区别只有一个：租户列走 `definition.tenantColumn`（由 `appendTenant()` 加条件），
+ * 审计列走 `storage.default` / `storage.defaultFrom`（由 `appendServerDefaults()` 补值）——
+ * 那套机制本来就有（{@link serverDefaultOf}），只是草案从来没生成过这两种位。
+ *
+ * ## 为什么按**列名**认，而不是按「这一列长得像不像审计列」
+ *
+ * 与租户列那条判据同源：本仓 68 张表的这四列用的是**同一个列名**
+ * （`creator` / `updater` / `deleted`，外加两个时间戳），没有第二种写法。
+ * 不做模糊匹配（`*_by` / `is_deleted` 之类）：多认一列会让一张业务表上的真实字段
+ * 被静默改成服务端取值，而少认一列只会多一条 warning（见
+ * `registrationProblemsOf()` 的 `audit-column-as-field`）。
+ */
+const AUDIT_COLUMN_DEFAULTS: Readonly<Record<string, { readonly initial?: number, readonly from?: 'now' | 'userId' }>> = {
+  // 逻辑删除的初值恒 `0`（正常）。不给默认值那 20 张表也必须是 0 —— 别的值等于已删。
+  deleted: { initial: 0 },
+  creator: { from: 'userId' },
+  updater: { from: 'userId' },
+  create_time: { from: 'now' },
+  update_time: { from: 'now' },
+}
 
 /** 生成草案时的选项。 */
 export interface RegistrationDraftOptions {
@@ -136,6 +236,61 @@ export interface RegistrationDraftOptions {
   readonly permissions?: Readonly<Record<'read' | 'create' | 'update' | 'delete', string>>
   /** 标题（缺省 = 资源编码）。 */
   readonly title?: string
+}
+
+/**
+ * 草案的**缺省权限点**：`<code>:read` / `<code>:create` / `<code>:update` / `<code>:delete`。
+ *
+ * ## 为什么不给空串（这是第三十九轮改的，改前是四个空串）
+ *
+ * `allowed()` 的第一句是 `permission.length === 0 → false`，**在** `*:*` 与
+ * `super_admin` 之前就返回。所以空串的语义不是「没说谁能访问」，而是
+ * 「这个操作不存在」—— 连超级管理员都进不去。于是「照草案登记」的结果是：
+ *
+ * ```
+ * POST /runtime-crud/runtime_resource/create           → 200
+ * GET  /runtime-crud/resources                         → 里没有它
+ * GET  /runtime-crud/<code>/metadata                   → 403 没有该操作权限
+ * ```
+ *
+ * 实测（`wt_fresh_probe`，第三十九轮）：一张全新表 `zz_zero_probe_table`
+ * 走完整闭环，第 4、5 步断在这里。而 `permissions-empty` 那条 warning 说的是
+ * 「先登记、后配权限点是允许的」—— **那条路不存在**：后配权限点必须改
+ * `definition` 再存一次，而 `not-null-without-default` 的误报会让一部分登记
+ * 改不回去（同文件 `offersCreate()` 的文件注释里那 5 条实测）。
+ *
+ * ## 为什么占位是安全的（改前那条理由现在有实测反例）
+ *
+ * 改前的理由逐字是「猜一个 `code:read` 会让一张表在装上之后**默认对所有人开放**」。
+ * 这句在本仓不成立：权限点**不是**在登记里出现就被授予，它要经过
+ * 「菜单行 `system_menu.permission` → `role_menu_mapping` → 用户」才落到某个人身上。
+ * 真库 `wt_fresh_probe` 上三个方向都验过：
+ *
+ * | 查询 | 结果 |
+ * | --- | --- |
+ * | `system_menu.permission` 里 `simulator:%` / `maintenance_plan:%` / `patrol_%` / `system:mail-%` 的行数 | **0** |
+ * | `system_menu.permission` 里形如 `<code>:(read|create|update|delete)` 的行数 | **0** |
+ * | 14 条登记里任何一个权限点等于 `*:*` | **0** |
+ *
+ * 也就是说本仓 14 条登记用的 `simulator:read` 那类名字**从来没有被授予过任何角色**，
+ * 它们能跑通只是因为超管带着 `*:*`。所以「填一个占位」与「填一个真实权限点」
+ * 在「会不会默认对所有人开放」上完全同构 —— 都不会。真正决定谁能访问的仍是
+ * 角色配置，而不是这里填了什么。
+ *
+ * ## 「可撤销」是这个占位必须满足的性质
+ *
+ * 占位名与真实权限点同形，所以管理员只要在角色里建一条同名菜单权限就**接管**了它；
+ * 也可以把它改成任意别的名字（登记页的权限点表单就是为此存在的）。
+ * 它不会像 `*:*` 那样把「持有通配」与「持有这一条」混成同一件事 ——
+ * 那才会让「只授予这一张表」这个意图无法表达。
+ */
+function placeholderPermissionsOf(code: string): Readonly<Record<'read' | 'create' | 'update' | 'delete', string>> {
+  return {
+    read: `${code}:read`,
+    create: `${code}:create`,
+    update: `${code}:update`,
+    delete: `${code}:delete`,
+  }
 }
 
 /**
@@ -202,6 +357,15 @@ export function registrationDraftOf(
       // `tenant-column-as-field`：调用方**刚**把它指定成租户列，那不是错。
       continue
     }
+    /**
+     * 审计列：**仍然进字段**（否则 `appendServerDefaults()` 找不到它、也读不出来），
+     * 但把「客户端提交」与「服务端补值」两位改掉，见 {@link AUDIT_COLUMN_DEFAULTS}。
+     *
+     * 为什么不排除（像租户列那样）：租户列**不进响应也不进条件字段**，它由
+     * `definition.tenantColumn` 走另一条路；而审计列要能被 `default` 补上、
+     * 也要能在响应里读出来（`createTime` 是列表页要显示的），所以它必须是一个
+     * 真实的 field。这里只改它那两位，`fieldOf()` 会看到 `audit` 并据此生成。
+     */
     const storage = registrableOrNot(column)
     if (storage === undefined) {
       excluded.push({
@@ -225,6 +389,34 @@ export function registrationDraftOf(
     fields.push(fieldOf(column, prop, storage))
   }
 
+  /**
+   * **这份草案能不能提供新建**：只要有一列「库不补、服务端不补、客户端交不了」，
+   * 任何一条 `insert` 都必然 409 —— 那么草案就不该把 `create` 权限点摆出来。
+   *
+   * ## 为什么在草案侧就判，而不是留给 `registrationProblemsOf()` 报 error
+   *
+   * 报 error 会让「照草案登记」在**提交那一刻** 400，而更糟的是：这类登记一旦存进库
+   * （历史草案生成的就是这种形状），新判据会让它**原样回写也 400** —— 于是管理员
+   * 连「把权限点关掉」这个补救动作都做不成。这正是第五十轮的教训 16（一条判据同时
+   * 挂在建和改两个入口上时，按最坏那条路选严格度）。草案直接不承诺 create，
+   * 判据就自动降成 warning（`offersCreate()` 为假），存量登记仍然可改。
+   *
+   * ## 判据只看「交不了」的那一类列
+   *
+   * 只数**被排除**的列（`excluded`）：进了草案的列至少还是 `option.column` 里的一员，
+   * 登记人能把 `storage.create` 改对；而被排除的列（`bytea` / 数组 / 枚举 / 属性名撞车）
+   * 在这套模型里**根本没有位置**，改登记也变不出来。
+   *
+   * 审计列与租户列不算（服务端补 / 按访问租户注入），库生成与有默认值的不算（库补）。
+   */
+  const unsubmittable = schema.columns.filter((column) => {
+    if (column.nullable || column.default !== null || column.generated) return false
+    if (tenantColumn !== undefined && column.name === tenantColumn) return false
+    if (AUDIT_COLUMN_DEFAULTS[column.name] !== undefined) return false
+    return !fields.some((field) => field.storage !== undefined
+      && (field.storage as Record<string, unknown>).column === column.name)
+  })
+
   const definition: Record<string, unknown> = {
     code,
     table,
@@ -245,15 +437,19 @@ export function registrationDraftOf(
     ...(tenantColumn === undefined ? {} : { tenantColumn }),
     /**
      * `permissions` **必须给对象**：`parseResource()` 的 `objectOf(value.permissions)`
-     * 对 `undefined` 报 `资源权限必须是对象`（400）。所以「草案不猜业务决定」落成
-     * **四个空串**，而不是「这个键不存在」。
+     * 对 `undefined` 报 `资源权限必须是对象`（400）。
      *
-     * 空串在 `allowed()` 里是「永远拒绝」—— 于是草案装上去之后谁都进不去。
-     * 那不是缺陷，是**必须**让登记人看见的事实：所以下面 `problems` 里有一条
-     * `permissions-empty` 的 warning 明说「装上之后没有任何角色能访问」。
-     * 悄悄填一个 `code:read` 才是错的（它会让一张表默认对所有人开放）。
+     * 缺省值是 `<code>:<动作>` 四条**占位**（见 {@link placeholderPermissionsOf}），
+     * 不是四个空串 —— 空串在 `allowed()` 里是「永远拒绝」，连 `*:*` 与 `super_admin`
+     * 都不放行，于是「照草案登记」等于登记了一张谁也进不去的表。
      */
-    permissions: options.permissions ?? { read: '', create: '', update: '', delete: '' },
+    permissions: options.permissions ?? {
+      ...placeholderPermissionsOf(code),
+      // 有一列交不了 ⇒ 新建这条路不存在。给**空串**而不是留占位：`allowed()` 对空串
+      // 恒假，`metadata` 上 `permissions.create: false` 于是表单不渲染「新增」按钮 ——
+      // 与那 6 条天生只读的登记（`iot_malfunction` / `mail_log` …）同一形状。
+      ...(unsubmittable.length === 0 ? {} : { create: '' }),
+    },
     option: {
       title: options.title?.trim() || code,
       rowKey: undefined,
@@ -288,6 +484,42 @@ export function registrationProblemsOf(
   context: { readonly excluded?: number } = {},
 ): readonly RegistrationProblem[] {
   const problems: RegistrationProblem[] = []
+  /**
+   * 菜单上级：`parentPath` 只认绝对路径；旧键 `parent`（目录中文名）必须改写。
+   *
+   * 为什么两条都是 `error` 而不是 warning：`parentPath` 写错时页面会**静默**跑到顶层
+   * （读侧按 `undefined` 处理，见 `menuParentPathOf()` 的说明），而管理员以为自己归好组了；
+   * 旧键 `parent` 则已经在前后端两侧停止匹配 —— 留着它等于留一个「看起来配了、其实不生效」的字段。
+   * 读侧宽松是为了让旧登记在一段时间里仍能被列出，写侧必须拦住新的坏数据。
+   *
+   * 为什么放在**最前面**、早于下面 `table-missing` 的 early return：上级路径是否合法
+   * 与表结构无关，而「先登记、后建表」是真实次序（见 `validateResourceRegistration()`
+   * 的函数头）。放到 return 之后的话，一条表还不存在的登记会带着拼错的 `parentPath`
+   * 存进去，之后它静默落到顶层，而没人知道为什么。
+   */
+  const menu = definition.menu
+  if (typeof menu === 'object' && menu !== null) {
+    const menuValue = menu as Record<string, unknown>
+    const parentPath = menuValue.parentPath
+    if (parentPath !== undefined && parentPath !== null) {
+      if (typeof parentPath !== 'string' || normalizeMenuParentPath(parentPath) === null) {
+        problems.push({
+          code: 'menu-parent-path-invalid',
+          severity: 'error',
+          message: `菜单上级 menu.parentPath=${JSON.stringify(parentPath)} 非法：必须是绝对路径，形如 /infra 或 /ops/monitor`
+            + '（只允许字母、数字、- 和 _，不能有空格、? # \\ 或 //）',
+        })
+      }
+    }
+    if (parentPath === undefined && typeof menuValue.parent === 'string' && menuValue.parent.trim() !== '') {
+      problems.push({
+        code: 'menu-parent-name-retired',
+        severity: 'error',
+        message: `菜单上级已改为绝对路径：把 menu.parent=${JSON.stringify(menuValue.parent)} 改写成 menu.parentPath`
+          + '（目录的绝对路径，形如 /infra）。按目录中文名匹配已退役 —— 改名会让所有资源掉到顶层',
+      })
+    }
+  }
   if (schema.columns.length === 0) {
     problems.push({
       code: 'table-missing',
@@ -314,7 +546,12 @@ export function registrationProblemsOf(
     ? undefined
     : (definition.option as { column?: unknown } | undefined)?.column
   const declared = Array.isArray(columns) ? columns : []
-  const byColumn = new Map<string, { prop: string; storage: Record<string, unknown> }>()
+  const byColumn = new Map<string, {
+    prop: string
+    storage: Record<string, unknown>
+    /** 字段原文（`rules` / `value` 只在这里能读到：`storage` 里没有它们）。 */
+    field: Record<string, unknown>
+  }>()
   for (const entry of declared) {
     if (typeof entry !== 'object' || entry === null) continue
     const record = entry as Record<string, unknown>
@@ -333,7 +570,7 @@ export function registrationProblemsOf(
       })
       continue
     }
-    byColumn.set(column, { prop, storage })
+    byColumn.set(column, { prop, storage, field: record })
   }
 
   const tenantColumn = typeof definition.tenantColumn === 'string' ? definition.tenantColumn : undefined
@@ -366,6 +603,63 @@ export function registrationProblemsOf(
       })
     }
     const generate = storage.generate === true
+    /**
+     * `generate: true` 但主键**装不下**宿主发号器的值（32 位整数）。
+     *
+     * 这一条与 `generate-on-identity` 同一档（必然 500），但成因完全不同：那条是
+     * 「库也要发号」，这条是「库不发号、但发出来的号装不下」。实测 `system_area`
+     * （`integer` 主键，`0..3661` 的行政区划码）：
+     *
+     * ```
+     * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+     *   → ERROR 22003 value "915667121340416" is out of range for type integer
+     *   → 500 服务器内部错误
+     * ```
+     *
+     * 只在 `generate: true` 时报：手写登记若把 32 位主键写成 `create: true`
+     * （客户端给值），那是**对的**形状，不该报。
+     */
+    if (generate && actual.integerWidth !== undefined && actual.integerWidth < 64) {
+      problems.push({
+        code: 'generate-on-narrow-integer',
+        severity: 'error',
+        column,
+        message: `列 ${column} 是 ${actual.integerWidth} 位整数，装不下宿主发号器的 64 位编号；`
+          + '登记成 storage.generate 会让每次新建都 500（22003 out of range）。'
+          + '改成 storage.create: true 由客户端给值（这张表的主键是业务数据），或把它改成库侧 sequence',
+      })
+    }
+    /**
+     * `generate: true` 但这一列**同时是外键**（子类型表，或普通外键列）。
+     *
+     * 与上面位宽那条同一档（必然失败），成因是第三种：不是「装不下」，而是
+     * 「宿主补的号在**另一张表**里不存在」。实测 `iot_connection`
+     * （`id → iot_node.id`，table-per-type）：
+     *
+     * ```
+     * POST /runtime-crud/iot_connection/create {"name":"zzconn","driverId":"d1",…}
+     *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+     *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+     *   → 409 数据约束冲突
+     * ```
+     *
+     * 所以草案不能声称「主键我补」：这个号必须**先**在父表里存在。子类型表的
+     * 「新建」本来就是两条 INSERT（先父后子），运行期 CRUD 只发一条 —— 那件事
+     * 得由后端的业务端点做，不是登记能解决的。
+     *
+     * 只在 `generate: true` 时报：手写登记把主键写成 `create: true`（客户端给一个
+     * 父表已有的 id）是**对的**形状，不该报。
+     */
+    if (generate && actual.referencedTable !== undefined) {
+      problems.push({
+        code: 'generate-on-foreign-key',
+        severity: 'error',
+        column,
+        message: `列 ${column} 同时是外键（→ ${actual.referencedTable}），登记成 storage.generate 会让每次新建都 409（23503）：`
+          + '宿主补的号在父表里不存在。改成 storage.create: true 由客户端给父表已有的值；'
+          + '要建一条子类型记录（先父后子两条 INSERT）得走后端的业务端点，运行期 CRUD 表达不了',
+      })
+    }
     if (generate && actual.generatedAlways) {
       // **必然 500**：PG 的 `GENERATED ALWAYS AS IDENTITY` 连显式提交值都不许
       // （实测 `428C9 cannot insert a non-DEFAULT value into column`），而那是
@@ -408,14 +702,154 @@ export function registrationProblemsOf(
       && actual.name !== schema.primaryKey
     ) {
       // 主键单独放行：`create: false` 对「库自己发号的主键」正是对的。
-      problems.push({
-        code: 'not-null-without-default',
-        severity: 'error',
-        column,
-        message: `列 ${column} 是 NOT NULL 且没有库侧默认值，登记成 storage.create: false `
-          + '会让新建时客户端无值可提交（库也不会补）',
-      })
+      //
+      // 严重度取决于**这份登记提供不提供新建**（见 {@link offersCreate}）：
+      // 提供 ⇒ 那一次 insert 真的会 409；不提供 ⇒ 现在不会坏，但打开 create
+      // 权限点之前必须先改这一列。同一条事实，能不能立刻伤人分两档。
+      const supplied = serverSupplied(storage)
+      // 声明了服务端补值 ⇒ **这条判据不成立**：不提交这一列不会失败，服务端会填。
+      // 这是缺陷 14 的闭环：`version` / `deleted` / `create_time` 那批列要么打开
+      // `create` 让用户填（错），要么声明初值（对）。
+      if (storage.default !== undefined || storage.defaultFrom !== undefined) continue
+      problems.push(offersCreate(definition)
+        ? {
+            code: 'not-null-without-default',
+            severity: 'error',
+            column,
+            message: `列 ${column} 是 NOT NULL 且没有库侧默认值，这份登记又提供新建，`
+              + '登记成 storage.create: false 会让每次新建都 409（客户端无值可提交，库也不会补）'
+              + `；要么把 storage.create 改成 true，要么给这一列声明 storage.default / storage.defaultFrom（${supplied}）`,
+          }
+        : {
+            code: 'not-null-without-default',
+            severity: 'warning',
+            column,
+            message: `列 ${column} 是 NOT NULL 且没有库侧默认值，而这份登记只有只读权限 —— `
+              + '现在不会坏；打开 create 权限点之前，必须先把这一列改成 storage.create: true（否则新建必然 409）',
+          })
     }
+  }
+
+  /**
+   * **值来源判据**：新建这一行时，每一个 `NOT NULL` 的列都必须说得出值从哪来。
+   *
+   * ## 为什么在 `not-null-without-default` 之外还要一条
+   *
+   * 上一条只管一种形状：**列在登记里、`create: false`、又没有服务端补值**。
+   * 它按「`create: false` ⇒ 客户端不提交」推下去，结论正确但覆盖面窄 —— 实测
+   * （`wt_rthealth`，122 条登记逐条比对 `information_schema`）剩三类列它一条都
+   * 抓不到，而这三类各自的 409 都能复现：
+   *
+   * | 形状 | 表 | 提交 | 结果 |
+   * | --- | --- | --- | --- |
+   * | 列的类型在登记词表外（`bytea`），**根本没进登记** | `infra_file_content` / `platform_object_storage` | 按 `metadata` 上全部可提交字段填 | 409（漏 `content`） |
+   * | 列进了登记、`create: true`，但表单**没有必填提示**也没有默认值 | `iot_simulator.id`（旧种子） | `{name}` | 409（漏 `id`） |
+   * | 同上，且这一列是主键 | 同上 | 表单用户会跳过编号 | 409 |
+   *
+   * 三种形状的共同点是**同一句话**：这一列没有值来源。库不补（无默认值、不生成）、
+   * 服务端不补（没有 `storage.default` / `defaultFrom`）、表单不强制（没有 `required`、
+   * 也没有 avue 的 `value`）、客户端拿不到（不在 `option.column` 里，或 `create: false`）。
+   *
+   * ## 为什么它必须是 `error`，而不是「再一条 warning」
+   *
+   * 登记的整套承诺只有一句：「照这份定义就能增删改查」。`page` / `metadata` 都能过，
+   * `create` **每一次**都 409 —— 一条只在写的时候才现形的错误。而 409 的文案是
+   * 「数据约束冲突」（与 JVM 对齐，`platform-http` 的 `23502` 映射），它不会告诉
+   * 登记人缺的是哪一列。所以判据只能在登记期给，且给错代价是「建不出来」。
+   *
+   * ## 与 `columns-excluded`（`info`）的分工
+   *
+   * 那条说的是「有 N 列没进草案」，对所有被排除的列一视同仁；这条只在被排除的列
+   * **出现在新建路径上**时才响。一张纯读表排除几列 bytea 是正常的，这时本条不报。
+   *
+   * ## 主键的例外只放「库/宿主发号」那一档
+   *
+   * `create: false` 的主键在这一条里**不报**：它要么由库发号（identity / 序列 /
+   * rowid），要么由宿主发号器补（`storage.generate: true`），两者都是值来源。
+   * 而 `create: true` 的主键要报 —— 它的值只能来自用户，那就必须有 `required`
+   * 或 `value`，否则表单上那个输入框是可选的，而库不接受空。
+   */
+  for (const actual of schema.columns) {
+    if (actual.nullable || actual.default !== null || actual.generated) continue
+    // 租户列由服务端按访问租户注入（`appendTenant()` / `values[TENANT_PROP]`），
+    // 与审计列同一档：它是库的事实，不是登记项。
+    if (tenantColumn !== undefined && actual.name === tenantColumn) continue
+    if (AUDIT_COLUMN_DEFAULTS[actual.name] !== undefined) continue
+
+    const entry = byColumn.get(actual.name)
+    /**
+     * 不在登记里：客户端**提交不了**这一列。
+     *
+     * 两种成因，文案必须分开 —— 处置完全不同：
+     *
+     * | 成因 | 该做什么 |
+     * | --- | --- |
+     * | 类型不在词表里（`bytea` / 数组 / 枚举） | 运行期 CRUD 写不了这张表，这份登记只能只读；写入要走业务端点 |
+     * | 登记人手工排除了它 | 把它加回 `option.column`（`column-unregistrable` 说的是另一种情况） |
+     */
+    if (entry === undefined) {
+      // 主键不在这里重复报：它不在登记里时 `key-missing` / `tenant-column-is-key` 已经说了。
+      if (actual.name === schema.primaryKey) continue
+      const unregistrable = storageTypeOfColumn(actual.dataType) === undefined
+      const detail = unregistrable
+        ? `它的类型 ${actual.dataType} 不在登记词表里，运行期 CRUD 写不了这一列，`
+          + '这份登记只能提供读取（写入要走后端的业务端点），把 create 权限点留空'
+        : '登记里没有这一列（被排除或漏写），客户端无法为它提交任何值'
+      problems.push(offersCreate(definition)
+        ? {
+            code: 'column-without-value-source',
+            severity: 'error',
+            column: actual.name,
+            message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，${detail}`
+              + '—— 这份登记又提供新建，所以每次新建都 409。',
+          }
+        : {
+            code: 'column-without-value-source',
+            severity: 'warning',
+            column: actual.name,
+            message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，${detail}。`
+              + '现在不会坏；打开 create 权限点之前必须先解决这一列，否则新建必然 409。',
+          })
+      continue
+    }
+
+    // `create: false` 的形状归 `not-null-without-default` 管（它还要区分「有/没有服务端补值」）。
+    // 这里不重复报，否则同一列会拿到两条措辞不同的 error。
+    if (entry.storage.create === false) continue
+    // 服务端补值：`appendServerDefaults()` 会填，来源确定。
+    if (entry.storage.default !== undefined || entry.storage.defaultFrom !== undefined) continue
+
+    const rules = entry.field.rules
+    const required = Array.isArray(rules) && rules.some((rule) => (
+      typeof rule === 'object' && rule !== null && (rule as Record<string, unknown>).required === true
+    ))
+    if (required) continue
+    /**
+     * Avue 的 `value`：新建表单的**初值**（`mail_template.status` 的 `"0"`、`mail_account.port`
+     * 的 `"465"` 就是这一类）。它与 `storage.default` 的区别是「谁填」：`value` 进表单、
+     * 用户可以改，`storage.default` 在服务端补、用户看不见。两者都是值来源，所以都放过。
+     */
+    const formDefault = entry.field.value
+    if (formDefault !== undefined && formDefault !== null) continue
+
+    problems.push(offersCreate(definition)
+      ? {
+          code: 'column-without-value-source',
+          severity: 'error',
+          column: actual.name,
+          message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，登记成客户端可提交（storage.create: true），`
+            + '但字段上既没有 rules.required、也没有 value 或 storage.default —— 表单不会提示必填，'
+            + '用户跳过它就 409。给它加一条 required 规则，或声明 storage.default / storage.defaultFrom，'
+            + '或者把 storage.create 收成 false（由库或宿主发号）',
+        }
+      : {
+          code: 'column-without-value-source',
+          severity: 'warning',
+          column: actual.name,
+          message: `列 ${actual.name} 是 NOT NULL 且没有库侧默认值，字段可提交却没有必填提示`
+            + '（无 rules.required / value / storage.default）。现在只有读取权限所以不会坏；'
+            + '打开 create 之前必须补上其中一项。',
+        })
   }
 
   const id = typeof definition.id === 'string' ? definition.id : undefined
@@ -477,12 +911,64 @@ export function registrationProblemsOf(
     typeof permissions === 'object' && permissions !== null
     && !Object.values(permissions).some((value) => typeof value === 'string' && value.length > 0)
   ) {
-    // 不是错误：先登记、后配权限点是合法次序（权限点可能要先在角色表里建出来）。
-    // 但它必须**说出来** —— 「登记了但页面上看不到」是零代码路线最常见的一次困惑。
+    // 不是 error：「四个都是空串」在语法上完全合法（`parseResource()` 只要求是对象）。
+    // 但它**必须**说出来，因为它的语义不是「没说谁能访问」，而是「这个操作不存在」：
+    // `allowed()` 第一句对空串直接返回 false，**在** `*:*` 与 `super_admin` 之前 ——
+    // 连超级管理员都进不去。症状是「登记 200、`/resources` 里没有、`metadata` 403」。
+    //
+    // 草案自己不会再产出这种登记（缺省给 `<code>:<动作>` 占位，见
+    // `placeholderPermissionsOf()`），所以这条只对**手写**登记生效 ——
+    // 迁移里那几条只读登记正是这个形状（`iot_malfunction` 的 create/update/delete）。
     problems.push({
       code: 'permissions-empty',
       severity: 'warning',
-      message: '四个权限点都是空的：装上之后没有任何角色能访问这张资源（先登记、后配权限点是允许的）',
+      message: '四个权限点都是空的：`allowed()` 对空串恒假（连 `*:*` 与 super_admin 都不放行），'
+        + '装上之后谁都访问不了这张资源。要开放某一操作，就把那一位填上权限点；'
+        + '只想开放读取时，留空 create/update/delete 是对的',
+    })
+  }
+  /**
+   * 有外键列 ⇒ 说清「这些列的值不能凭空造」。
+   *
+   * ## 为什么是 warning 而不是 error
+   *
+   * 外键列完全能正常新建 —— 只要客户端给一个**父表里已存在**的值。登记本身没有错，
+   * 错的是「不知道要先有父行」这件事没有被说出来。而「先有父行」这条：
+   *
+   * | 资源 | 父表 | 用户怎么知道该填什么 |
+   * | --- | --- | --- |
+   * | `iot_connection`（子类型表，主键即外键） | `iot_node` | **新建必须先建 iot_node**，运行期 CRUD 只发一条 INSERT |
+   * | `iot_aggregate_collection_state.device_node_id` | `iot_node` | 表单上那个框要填一个已存在的节点 id |
+   *
+   * 前者的新建**永远**失败（一条 INSERT 补不出父行），后者只要给对值就成功。
+   * 两种都不该拦住登记，但两种都该在登记时被点出来 —— 否则症状是
+   * 「按草案填完表单，点保存，409 数据约束冲突」，而文案里连列名都没有。
+   *
+   * 实测（`wt_fresh_probe`，全库 19 个「单列外键且是主键」的列，17 张表）：
+   * 不报这一条时，草案的 `problems` 是空数组，用户没有任何线索。
+   *
+   * 只报**进了草案的**列：被排除的列提交不了，报它等于报一件用户改不了的事。
+   * 同一列只报一次（按列名去重，`byColumn` 已经保证列不重复，这里再防一次
+   * 「同一列既是主键又被登记两次」的将来）。
+   */
+  const reportedForeignKeys = new Set<string>()
+  for (const [column] of byColumn) {
+    const actual = known.get(column)
+    if (actual?.referencedTable === undefined) continue
+    if (reportedForeignKeys.has(column)) continue
+    reportedForeignKeys.add(column)
+    const isKeyColumn = actual.name === schema.primaryKey
+    problems.push({
+      code: 'foreign-key-column',
+      severity: 'warning',
+      column,
+      message: isKeyColumn
+        ? `列 ${column} 既是主键又是外键（→ ${actual.referencedTable}）：这张表是子类型表，`
+          + '新建一条记录要**先在父表插一行**再在子表用同一个 id 插一行，'
+          + '而运行期 CRUD 只发一条 INSERT —— 所以 storage.create: true（客户端给一个父表已有的 id）'
+          + '只对「父行已经存在」的场景成立；要新建完整的子类型记录得走后端的业务端点'
+        : `列 ${column} 是外键（→ ${actual.referencedTable}）：表单上填的值必须在父表里已存在，`
+          + '否则新建会 409 数据约束冲突。先有父行是调用方的前置条件，不是登记能解决的',
     })
   }
   if (context.excluded !== undefined && context.excluded > 0) {
@@ -515,6 +1001,77 @@ function propOf(column: string): string {
 }
 
 /**
+ * 这份登记**提供**新建吗？—— 判据只有一处：`permissions.create` 是不是非空串。
+ *
+ * ## 为什么 `not-null-without-default` 必须问这一句（缺陷 13，实测）
+ *
+ * 那条判据说的是「不提交这一列，`insert` 会 409」。而**没有 create 权限点时，
+ * 那一次 `insert` 根本不会发生**：`requireResource(code, ctx, 'create')` 先回 403，
+ * 是在构造任何 SQL 之前。实测（`wt_fresh_probe`，超管令牌）：
+ *
+ * ```
+ * POST /runtime-crud/iot_maintenance_plan/create {}   → 200 {"code":403,"msg":"没有该操作权限"}
+ * POST /runtime-crud/mail_log/create            {}   → 200 {"code":403,"msg":"没有该操作权限"}
+ * ```
+ *
+ * 所以对一份只读登记，那句话描述的是一个**不可能发生的操作**。
+ *
+ * ## 误报的实际代价：只读登记**一条都改不了**
+ *
+ * 那条判据同时挂在写入口（`validateResourceRegistration` → 本函数）上，而
+ * `runtime_resource` 的 `update` 会拿**整份** definition 重跑一遍校验。于是只要
+ * 一份登记里存在「NOT NULL + 无库侧默认值 + `create: false`」的列，它的
+ * `definition` 就再也写不回去了 —— 哪怕这次改的只是 `permissions`。实测
+ * （`wt_fresh_probe`，14 条已登记资源**原样回写**，`/tmp/v8_all.py`）：
+ *
+ * | 登记 | 原样回写 |
+ * | --- | --- |
+ * | `iot_malfunction` / `iot_work_order` / `iot_patrol_point` / `iot_patrol_route` / `iot_patrol_task` | 200 |
+ * | `iot_maintenance_plan` | **400**：`device_id` / `period_days` / `deleted` |
+ * | `iot_maintenance_task` | **400**：`maintenance_plan_id` / `version` |
+ * | `iot_patrol_plan` | **400**：`route_id` |
+ * | `iot_repair_task` | **400**：`version` |
+ * | `mail_log`（系统邮件日志，与那 9 张表毫无关系） | **400**：`create_time` |
+ *
+ * 5/14 —— 而且这 5 条**恰恰就是**上一轮给界面上加的「改权限点」按钮要服务的那批
+ * 只读登记：按钮在，按下去 400，文案还说着一件不可能发生的事。
+ *
+ * ## 为什么草案永远碰不到这条判据
+ *
+ * `fieldOf()` 对**非主键**列给 `create: !column.generated`，于是非主键列要么
+ * `create: true`，要么是库生成列 —— 而本判据要求 `!actual.generated`，两者互斥。
+ * 主键列则被 `actual.name !== schema.primaryKey` 单独放行。也就是说：**草案侧
+ * 一条都触发不到**，这条判据只在**手写登记**（迁移里那份 JSON）上生效，而手写的
+ * 那 9 张 iot 表全是只读登记。于是它在自己唯一的用武之地 100% 误报。
+ */
+/**
+ * 这一列**有没有服务端补值**（`storage.default` / `storage.defaultFrom`）。
+ *
+ * 用来把 400 的文案从「无路可走」改成「这两条路选一条」——上一条 `not-null-without-default`
+ * 的报错里如果不说出口子，用户能做的只有把 `create` 打开然后瞎填一个值。
+ *
+ * 判据只看「登记写了吗」，不看值能不能解析：值解析失败在 `parseField()` 那一步就 400 了，
+ * 走到这里的登记一定是可解析的。
+ */
+function serverSupplied(storage: Record<string, unknown>): string {
+  if (storage.default !== undefined) return '已声明 storage.default'
+  if (storage.defaultFrom !== undefined) return '已声明 storage.defaultFrom'
+  return '两者都未声明'
+}
+
+function offersCreate(definition: Record<string, unknown>): boolean {
+  const permissions = definition.permissions
+  if (typeof permissions !== 'object' || permissions === null) return false
+  return optionalTextOf((permissions as Record<string, unknown>).create) !== undefined
+}
+
+/** `undefined` / 非字符串 / 空白串都算「没有」。与 `parseResource()` 的 `optionalText` 同判据。 */
+function optionalTextOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  return value.trim().length > 0 ? value.trim() : undefined
+}
+
+/**
  * 这一列**在新建时不提交就必然失败**吗？—— 表单上的 `required` 只有这一个来源。
  *
  * 判据四件事同时成立：
@@ -537,6 +1094,15 @@ function propOf(column: string): string {
  * `name` / `level` / `receive_types` 三列真的必须由客户端给。
  */
 function mustSubmitOnCreate(column: TableColumn): boolean {
+  /**
+   * 审计列**永远不**必填：它们由服务端补值（{@link AUDIT_COLUMN_DEFAULTS}）。
+   *
+   * 这一句不写会怎样（实测，本轮）：`deleted` 在 20 张表上是
+   * `NOT NULL` 且**没有**库侧默认值，于是下面那条「不提交就必然失败」判成真，
+   * 表单上出现一个必填的 `deleted` 输入框。用户照填一个非 0 的数，
+   * 那一行建出来就是「已删」—— 契约侧的列表永远查不到它。
+   */
+  if (AUDIT_COLUMN_DEFAULTS[column.name] !== undefined) return false
   if (column.nullable || column.generated || column.default !== null) return false
   // 与 `fieldOf()` 的 `storage.create` 是同一批判据（`isKey` / `hostGenerates`）：
   // 「客户端能不能提交」与「不提交会不会失败」必须互相一致，否则表单会给出
@@ -586,14 +1152,69 @@ function mustSubmitOnCreate(column: TableColumn): boolean {
  * ——只判那三位的话它会被误标成 `generate: true`，于是草案与既有登记的形状又不一致
  * （既有 `example_record` 是 `create: false`、**没有** `generate`）。
  * 判据必须先问「这一列的类型需不需要发号器」，再问「库发不发号」。
+ *
+ * ## 第三道：**位宽必须是 64 位**（缺陷，实测 `wt_fresh_probe`）
+ *
+ * 宿主发号器给的是 19 位雪花号，而 `integer` 主键只能装 32 位：
+ *
+ * ```
+ * system_area.id 是 integer（32 位）、主键、库不生成、无默认值
+ * 草案按前两道判成 generate: true ⇒ 登记 200
+ * POST /runtime-crud/system_area/create {"type":1,"name":"x"}
+ *   → ERROR 22003 value "915667121340416" is out of range for type integer
+ *   → 500 服务器内部错误
+ * ```
+ *
+ * 也就是说前两道对这张表给出的是「能新建、主键服务端补」，而每一次新建都必然 500。
+ * 这不是发号器的问题（它按契约给 64 位号），是**登记把一个装不下的值声明成了自己补**。
+ *
+ * 32 位主键的正确形状是「客户端自己给」——与 `text PRIMARY KEY` 同一档
+ * （`create: true`、不带 `generate`）。草案因此不再声称自己能新建这张表：
+ * 表单上出现一个编号输入框，填什么由登记人决定（`system_area` 是 `0..3661` 的
+ * 行政区划码，那是业务数据，不是可以猜的东西）。
+ *
+ * 位宽从 `TableColumn.integerWidth` 读（`grm-db` 的内省给出）；`undefined`
+ * （SQLite 的 `INTEGER` 是 64 位、非整数列）按「装得下」处理。
+ *
+ * ## 第四道：主键**不能同时是外键**（缺陷，实测 `wt_fresh_probe`）
+ *
+ * 子类型表（table-per-type）的主键就是父表的主键：
+ *
+ * ```
+ * iot_connection.id → iot_node.id          iot_malfunction.id → iot_work_order.id
+ * iot_component_catalog.id → iot_node.id   iot_patrol_task.id → iot_work_order.id
+ * ```
+ *
+ * 全库 **19 张**（含 3 张复合主键表）。这种表的「新建」是两条 INSERT：先在父表插一行
+ * 拿 id，再在子表用同一个 id 插一行。而运行期 CRUD 只发一条，于是：
+ *
+ * ```
+ * iot_connection 草案：id 是 bigint 主键、库不生成、无默认值 ⇒ generate: true
+ * POST /runtime-crud/iot_connection/create {"name":…,"driverId":…}   （按草案形状，不交主键）
+ *   → ERROR 23503 violates foreign key constraint "iot_connection_id_fkey"
+ *     DETAIL: Key (id)=(915690252926976) is not present in table "iot_node"
+ *   → 409 数据约束冲突
+ * ```
+ *
+ * 宿主补的号在父表里不存在，所以**每一次新建都必然 409**。草案说「能新建、主键我补」，
+ * 而它永远建不出来 —— 与位宽那条同一种病（声明的能力和库的真实约束不一致），
+ * 只是一条的症状是 500、这一条是 409。
+ *
+ * 修复形状：与 32 位主键同一档 —— `create: true`（客户端给值、表单出现输入框），
+ * 由登记人决定这个 id 从哪来（多数场景这张表本来就不该被登记成可新建资源，
+ * 真正要建一条子类型记录得走后端的业务端点）。
  */
 function generatedByHost(column: TableColumn, storage: DbFieldType): boolean {
   if (storage !== 'long') return false
+  if (column.integerWidth !== undefined && column.integerWidth < 64) return false
+  // 主键同时是外键 ⇒ 客户端不给值就必然撞外键；见上面第四道。
+  if (column.referencedTable !== undefined) return false
   return column.primary && !column.generated && column.default === null
 }
 
 /** 一列 → 一个 Avue 字段条目（`storage` 三件套 + 渲染类型全从内省算）。 */
 function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Record<string, unknown> {
+  const audit = AUDIT_COLUMN_DEFAULTS[column.name]
   const isKey = column.primary && column.generated === false
   /**
    * 主键的三种形态，落到两对位：
@@ -626,17 +1247,32 @@ function fieldOf(column: TableColumn, prop: string, storage: DbFieldType): Recor
       column: column.name,
       type: storage,
       nullable: column.nullable,
-      // 库生成的列不能由客户端提交（PG 的 `GENERATED ALWAYS` 会 428C9）；
-      // 宿主发号的列同理 —— 客户端的值会被 `generatedKeyOf()` 拿去与发号器比对。
-      // 反过来，`TEXT PRIMARY KEY` 这种「客户端给」的主键**必须**能提交（`create: true`），
-      // 否则表单上没有主键输入框，`insert` 直接撞 NOT NULL。
-      create: isKey ? !hostGenerates : !column.generated,
+      /**
+       * 审计列：**客户端一律不能提交**，且由服务端补值。
+       *
+       * 两位的分工（见 `appendServerDefaults()` 的注释）：
+       *
+       * | 位 | 管什么 |
+       * | --- | --- |
+       * | `create: false` | 客户端提交不了（表单上没有那个输入框） |
+       * | `default` / `defaultFrom` | 服务端替它填 |
+       *
+       * 审计列两位都要：不给 `create: false`，用户在表单上就能把 `deleted` 填成 `1`
+       * 把自己的行藏起来；不给 `default`，那 20 张 `NOT NULL` 且无默认值的表
+       * 一提交就 409（`mustSubmitOnCreate()` 又会把它标成必填，让用户去填）。
+       */
+      create: audit === undefined && (isKey ? !hostGenerates : !column.generated),
       // 主键与库生成列都不可改：改主键等于删了再建，而库生成列的值改了也会被库拒绝。
-      update: !isKey && !column.generated,
+      // 审计列同样不可改：`create_time` 改了就与真实落库时刻无关（`deleted` 的修改
+      // 是另一回事 —— 逻辑删除该走 delete，不该走 update）。
+      update: audit === undefined && !isKey && !column.generated,
       // `generate` 只在「客户端不能提交，库也不生成」时才为真 —— 那正是宿主发号器
       // 存在的场景。库生成时**必须不写**：否则 `generate-on-generated` 那条 warning
       // 会被草案自己违反。
       ...(hostGenerates ? { generate: true } : {}),
+      // 审计列的服务端取值：`deleted: 0` 是初值，其余三个按上下文取。
+      ...(audit?.initial === undefined ? {} : { default: audit.initial }),
+      ...(audit?.from === undefined ? {} : { defaultFrom: audit.from }),
     },
   }
 }

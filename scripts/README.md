@@ -10,10 +10,15 @@
 | `frontend-architecture-check/` | 前端分层门禁：`.vue` 里不许有类型/模型/接口定义，也不许直连传输层；页面按 `useService(shared token)` 取服务，HTTP 默认实现在各包 `backend/`。见该目录 README 与 `docs/features/frontend-layering` |
 | `component-docs/` | 组件文档门禁，七条：每个 `frontend/components/<component-name>/`（或分组 `components/high-level/<component-name>/`，分组只允许一层，分组目录自身不算组件）必须有 README；截图必须是组件自己 `docs/*.png`；每张图都要被 README 引用；不许图片指向集中目录；没有图必须写明原因；包级 README 必须登记每个组件（有文档但索引里点不到等于没有）；README 表格里的 prop / 事件名必须在源码里真实存在（改名后没同步文档 = 读者按文档写不生效）。挂进 `bun run test`（`test:component-docs`）；回归测试 `index.test.mjs` 给每条规则配了坏样例 |
 | `naming-check/` | 命名门禁，五条：包名 `package.json` 的 `name` 必须 kebab（`@zjarlin/iot-alert-ui`，不是 `iotAlert-ui`）；组件目录 `components/<component-name>/` 与 `components/high-level/<component-name>/` 必须 kebab；`.vue` 文件名必须 Pascal（`index.vue` 只留给文件式路由）；`defineOptions({ name })` 必须等于文件名，且单组件目录的目录名必须等于 `kebab(文件名)`（`dict-tag/DictTag.vue`）；`system-services/**` 的每一层目录名不得含大写（`system/sms/sms-channel/`）。分工是「目录/包名 = 包标识 → kebab，组件名 = 类型名 → Pascal」，两者由 `kebabOf()` 可逆对应。`views/**` 的页面目录名是后端 `system_menu.component` 键，改名要连带迁移，例外台账与迁移步骤写在该目录 README。挂进 `bun run test`（`test:naming`），只读不写文件；回归测试 17 条含每条规则的坏样例 |
+| `new-package/` | 新功能包的**最小模板**与依赖 `catalog` 工具：`index.mjs` 按四类半边（`ui` / `ui-backend` / `backend` / `shared`）渲染目录骨架，`catalog.mjs --emit/--check` 生成/核对根 `package.json` 的 `catalog` 与 `catalogs.peer`，`frequency.mjs` 现算「哪个包名被多少份清单声明」。频率数字与本仓 84 份清单的**空交集**是该目录 README 的入口（模板「最小」= 模板文件真的 import 了什么，不是「最常见」）。见该目录 README |
 | `verify-submodule-pin.sh` | 父仓 `studio` gitlink 必须已推送到共享远端；否则干净 agent 的 `git submodule update` 直接失败 |
 
 应用仓库的 `scripts/` 只需薄封装（`deploy.sh` / `bootstrap.sh` / `host-deploy.sh`），照本目录的
-`.tpl` 复制后改名，转调本目录（脚手架 CLI 已于 2026-11-14 下线，不再自动生成）。改发布行为只改这里。
+`.tpl` 复制后改名，转调本目录。改发布行为只改这里。
+
+「脚手架」在本目录有两个不相干的东西，不要混：**发布套件**的生成器已于 2026-11-14 下线
+（应用不再自动生成 `scripts/deploy*`，只照 `.tpl` 复制）；**功能包**的骨架生成器是
+`new-package/`，它生成的是 `studio/packages/**/<pkg>` 里的源码目录，与发布无任何关系。
 
 ## 契约（运行目录 `.env` 是唯一默认值来源）
 

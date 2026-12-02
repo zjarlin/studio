@@ -5,6 +5,9 @@ import { test } from 'node:test'
 
 import {
   boolOf,
+  javaDigitOf,
+  javaIntOrNullOf,
+  javaLongOrNullOf,
   boolOr,
   boolOrNull,
   intOf,
@@ -145,4 +148,71 @@ test('boolOr：缺失用调用方给的领域兜底，不是硬编码 false', ()
   assert.equal(boolOr(undefined, false), false)
   assert.equal(boolOr(0, true), false, '有值就按值判，兜底只管缺失')
   assert.equal(boolOr('t', false), true)
+})
+
+// ---------------------------------------------------------------------------
+// Java 整数判据：`Long.parseLong` / `Integer.parseInt` 的等价物
+//
+// 这一组是**对拍出来**的：JVM 侧主键入参全是 `String.toLongOrNull()`，而
+// `parseLong` 不认「ASCII 数字 + 符号」那套 —— 它逐字符走 `Character.digit(ch, 10)`。
+// 真库实测（`:48099`）`GET /iot/device/get?id=<阿拉伯-印度数字写的 19 位主键>`
+// 在 JVM 上 200 并查到同一行，修前 TS 回 400 `格式错误`。
+// ---------------------------------------------------------------------------
+
+test('javaDigitOf：ASCII 数字之外还认 Unicode 的 Nd 区（每个书写系统一套 0–9）', () => {
+  assert.equal(javaDigitOf(0x0031), 1, 'ASCII 1')
+  assert.equal(javaDigitOf(0x0661), 1, '阿拉伯-印度数字 ١')
+  assert.equal(javaDigitOf(0x06f1), 1, '扩展阿拉伯数字 ۱')
+  assert.equal(javaDigitOf(0x0967), 1, '天城文 १')
+  assert.equal(javaDigitOf(0xff11), 1, '全角 １')
+  assert.equal(javaDigitOf(0x00b2), -1, '上标 ² 不是 Nd 类（JVM 也不认）')
+  assert.equal(javaDigitOf(0x2160), -1, '罗马数字 Ⅰ 不是 Nd 类')
+  assert.equal(javaDigitOf(0xd835), -1, '补充平面的高位代理：Long.parseLong 按 char 走，各自 -1')
+})
+
+test('javaLongOrNullOf：ASCII 与各种 Unicode 数字写法解析成同一串', () => {
+  assert.equal(javaLongOrNullOf('123'), '123')
+  assert.equal(javaLongOrNullOf('١٢٣'), '123')
+  assert.equal(javaLongOrNullOf('１２３'), '123')
+  assert.equal(javaLongOrNullOf('१२३'), '123')
+  assert.equal(javaLongOrNullOf('\uD835\uDFCE'), null, '数学数字 𝟎 在补充平面，JVM 解析不了')
+})
+
+test('javaLongOrNullOf：符号、空串、空白、小数点、下划线全部照 JVM 拒绝', () => {
+  assert.equal(javaLongOrNullOf(''), null)
+  assert.equal(javaLongOrNullOf('+'), null, '只有符号不算数字')
+  assert.equal(javaLongOrNullOf('-'), null)
+  assert.equal(javaLongOrNullOf('+123'), '123', '前导正号合法')
+  assert.equal(javaLongOrNullOf('-123'), '-123')
+  assert.equal(javaLongOrNullOf('-+1'), null, '两个符号不合法')
+  assert.equal(javaLongOrNullOf(' 1'), null, 'Long.parseLong 不 trim')
+  assert.equal(javaLongOrNullOf('1 '), null)
+  assert.equal(javaLongOrNullOf('\u20091'), null, '窄空格也不是数字')
+  assert.equal(javaLongOrNullOf('1.0'), null)
+  assert.equal(javaLongOrNullOf('1_0'), null, 'BigInt 认下划线，这里必须拒')
+  assert.equal(javaLongOrNullOf('0x10'), null, 'BigInt 认十六进制，这里必须拒')
+})
+
+test('javaLongOrNullOf：int64 边界（越界是异常而不是回绕）', () => {
+  assert.equal(javaLongOrNullOf('9223372036854775807'), '9223372036854775807')
+  assert.equal(javaLongOrNullOf('9223372036854775808'), null)
+  assert.equal(javaLongOrNullOf('-9223372036854775808'), '-9223372036854775808')
+  assert.equal(javaLongOrNullOf('-9223372036854775809'), null)
+  assert.equal(javaLongOrNullOf('\u0669\u0662\u0662\u0663\u0663\u0667\u0662\u0660\u0663\u0666\u0668\u0665\u0664\u0667\u0667\u0665\u0668\u0660\u0667'),
+    '9223372036854775807', '阿拉伯数字写满 19 位同样是 int64 上界')
+})
+
+test('javaLongOrNullOf：前导零与 -0 归一', () => {
+  assert.equal(javaLongOrNullOf('007'), '7')
+  assert.equal(javaLongOrNullOf('-0'), '0')
+  assert.equal(javaLongOrNullOf('000000000000000000001'), '1')
+})
+
+test('javaIntOrNullOf：同一套字符判据 + int32 边界', () => {
+  assert.equal(javaIntOrNullOf('2147483647'), 2147483647)
+  assert.equal(javaIntOrNullOf('2147483648'), null, '越 int32')
+  assert.equal(javaIntOrNullOf('-2147483648'), -2147483648)
+  assert.equal(javaIntOrNullOf('-2147483649'), null)
+  assert.equal(javaIntOrNullOf('\u0662\u0661'), 21, 'Unicode 数字在 Int 上同样合法')
+  assert.equal(javaIntOrNullOf('abc'), null)
 })

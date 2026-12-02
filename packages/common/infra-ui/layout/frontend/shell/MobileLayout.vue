@@ -17,10 +17,20 @@ import {
 // 需要菜单数据就 `useService(MENU_ITEMS, { optional: true })`（`useAppShell` 算一次的那份，后台侧栏读的
 // 也是它），于是整份应用里「菜单怎么遍历、哪些可见」只有一份实现。
 //
-// 底栏默认关闭：页面显式声明 `mobileFooter: true`（源码 `v-meta.mobileFooter`，
+// 底栏默认关闭：页面显式声明 `mobileFooter: true`（源码 `defineOptions({ mobileFooter: true })`，
 // 由 `router-meta` 采集到 `route.meta`）后，宿主装了 Vant 才渲染默认 `van-tabbar`
 // （`/m/home`、`/m/me`）。这不算「第二套菜单」——它只有两个固定入口，
 // 不读导航树；注册型贡献仍然优先，两者不会同时出现。
+//
+// **本壳不挂 `<KeepAlive>`**（正文是裸 `<RouterView />`）：移动页离开即卸载，现场页的任务态
+// 由它自己存（草稿、恢复地址），不靠实例驻留 —— 移动端「回来还在原处」靠的是状态恢复，
+// 不是实例驻留（后者会让草稿、轮询、画布句柄一直活着）。
+//
+// 于是页面上的 `defineOptions({ keepAlive: false })` 在本壳里是**无操作**：那个声明管的是
+// 后台壳（`AdminLayout` 的 `<KeepAlive>`）进不进缓存，不是「移动端要不要缓存」的开关。
+// 少数移动页（`/m/home`）仍带着 `keepAlive: false`，是从 `v-meta` 原样迁过来的历史值，
+// 写了不报错、也不改变移动端行为；要清掉它得连同采集产物一起重新验收，所以先留着。
+// 真正决定移动端行为的是本文件有没有 `<KeepAlive>` 这一句。
 const route = useRoute()
 const router = useRouter()
 
@@ -55,7 +65,7 @@ const hasVantTabbar = computed(() => typeof VanTabbar !== 'string')
  * - 宿主**显式**传了 `footer` 插槽：它自己就在组合这个壳，静默丢掉没有道理
  *   （顶栏、导航区都是「插槽优先」，底栏不该是例外）；
  * - 注册型贡献与默认 `van-tabbar`：这两者会出现在**菜单页**上，必须由页面显式声明
- *   `v-meta.mobileFooter: true`（经 `planMenuRoutes()` 写进 `route.meta`）才渲染，
+ *   `defineOptions({ mobileFooter: true })`（经 `planMenuRoutes()` 写进 `route.meta`）才渲染，
  *   否则每个现场页都多一条底栏 —— 移动壳的设计前提是「默认什么都不挂」。
  *
  * 判据不能合成一条 `||`：合成之后「宿主传了插槽」会连带把注册型贡献也放出来。

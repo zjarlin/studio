@@ -4,7 +4,7 @@ import {
   queryText,
   receiveJsonBody,
   receiveObjectBody,
-  requirePrincipalOf,
+  requireCurrentPrincipal,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -133,8 +133,8 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
       .post('/logout', ({ context }) => auth.revoke(context.accessToken ?? null),
         { detail: authDetailOf('登出并撤销令牌') })
       // 权限信息：userId 只认上下文里的主体，不接受查询参数。
-      .get('/get-permission-info', ({ context }) =>
-        auth.permissionInfo(requirePrincipalOf(context).userId),
+      .get('/get-permission-info', () =>
+        auth.permissionInfo(requireCurrentPrincipal().userId),
         { detail: authDetailOf('读取当前用户权限信息') })
       // 以下三条是**短信认证**：Kotlin 侧与上面四条同属一个 `AuthController`
       // （`installAuthEndpoints` 里挨着注册），所以留在同一个 app、同一个 `routeKey`。
@@ -204,14 +204,14 @@ function smsBody(
 export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
   return defineRouteApp(PROFILE_ROUTE_KEY, (app) =>
     app
-      .get('/get', ({ context }) => auth.profile(requirePrincipalOf(context).userId),
+      .get('/get', () => auth.profile(requireCurrentPrincipal().userId),
         { detail: authDetailOf('读取个人资料') })
-      .put('/update', ({ context, rawBody }) => auth.updateProfile(
-        requirePrincipalOf(context).userId,
+      .put('/update', ({ rawBody }) => auth.updateProfile(
+        requireCurrentPrincipal().userId,
         receiveObjectBody(rawBody),
       ), { detail: authDetailOf('修改个人资料') })
       .put('/update-password', ({ context, rawBody }) => auth.updatePassword(
-        requirePrincipalOf(context).userId,
+        requireCurrentPrincipal().userId,
         // 三个参数逐个交给 Service：它要在**同一处**做「新旧相同 → 校验旧口令 →
         // 写新口令 → 撤销当前令牌」这一整串。在路由层拆开会让「旧口令错」与
         // 「新口令不合策略」的报错次序变得依赖参数求值顺序。

@@ -139,16 +139,22 @@ export class ContractExcelService {
   ): Promise<ExcelFile> {
     const { spec: excel, plan, dictionary } = await this.plan(spec)
     const tenantId = visitTenantIdOf(context)
+    const customExport = spec.excel !== null
+      && (spec.excel as Record<string, unknown>).customExport === true
     return exportExcel(excel, plan, {
       conditions,
       dictionary,
       // 导出走**页面那条**读路径（含契约 `queryFields` 条件 + 逻辑删除 + 租户），
       // 唯一的差别是 `pageSize = -1`（不限量）。JVM 的
       // `PersistentCrudExcelOperations.export` 就是 `operations.page(1, -1, conditions)`。
-      rows: this.rowSource(spec, tenantId),
-      ...(spec.excel !== null && (spec.excel as Record<string, unknown>).customExport === true
-        ? { projectRow: (row) => faultAlarmExportRowOf(row) }
-        : {}),
+      //
+      // `customExport = true` 时**换一条**行来源（`exportList`）：那条路径不做 DTO
+      // 归一，主表列是库里的原文 —— 因为 JVM 的自定义投影直接读实体，
+      // `LocalDateTime` 的微秒必须还在。见 `exportList` 的注释。
+      rows: customExport
+        ? this.rawRowSource(spec, tenantId)
+        : this.rowSource(spec, tenantId),
+      ...(customExport ? { projectRow: (row) => faultAlarmExportRowOf(row) } : {}),
     })
   }
 
@@ -228,6 +234,13 @@ export class ContractExcelService {
     }
   }
 
+  /** 导出给 `customExport = true` 的那条行来源：原文、不归一（见 `ContractReadService.exportList`）。 */
+  private rawRowSource(spec: ContractCrudSpec, tenantId: number | null): ExcelRowSource {
+    return {
+      list: async (conditions) => await this.read.exportList(spec, conditions, tenantId),
+    }
+  }
+
   /**
    * 导入的行去处：`create` 的同一条写路径，但**整批一个事务**。
    *
@@ -256,7 +269,9 @@ export class ContractExcelService {
  * 三处**必须照抄**的细节：
  *
  * 1. `categoryNames` 用 **`,`**（半角逗号、无空格）连接 —— 反编译的
- *    `joinToString$default` 第二参是 `","`；
+ *    `joinToString$default` 第二参是 `","`；**设备整行为 `null`** 时整条
+ *    `getDevice()?.getCategories()?.joinToString(",")` 是 `null`（空单元格），
+ *    与「设备存在但一个分类都没有」的 `""` 是两件事；
  * 2. `processorName` 是 `realname ?: nickname ?: username` 的**三级回退**，
  *    空串**不算缺失**（Kotlin 的 `?:` 只拦 `null`）—— 库里 `realname` 是空串时
  *    JVM 导出的是空串而不是 `nickname`；
@@ -276,15 +291,35 @@ export function faultAlarmExportRowOf(row: Readonly<Record<string, unknown>>): r
     textOrNull(row.id),
     textOrNull(device?.deviceKey),
     textOrNull(device?.name),
-    // JVM 的 `joinToString` 对**空列表**给空串（不是 `null`）——
-    // 实测导出里没有分类的行那一格是 `""` 而不是空白单元格。
-    categories.length === 0 ? '' : categoryNames,
+    // 三态，不能合并成一个 `categories.length === 0 ? '' : …`：
+    //
+    // | 行 | Kotlin | 单元格 |
+    // | --- | --- | --- |
+    // | 没有 `device` 关联 | `null?.getCategories()` → `null` | 空单元格 |
+    // | 有 `device`、没有分类 | `emptyList().joinToString(",")` → `""` | `""` |
+    // | 有分类 | `"a,b"` | `"a,b"` |
+    //
+    // 合并前两者会把「整行没有设备」写成 `""`，而 JVM 上是空单元格 ——
+    // 判据是「同一请求两端同结果」，空单元格与空串在客户端是两种显示。
+    device === null ? null : categories.length === 0 ? '' : categoryNames,
     labelOf(FAULT_ALARM_LEVEL_LABELS, row.alarmLevel),
     textOrNull(row.alarmContent),
     textOrNull(device?.address),
     firstNonNullText(processor?.realname, processor?.nickname, processor?.username),
     textOrNull(processor?.mobile),
-    textOrNull(row.alarmTime),
+    // `alarmTime` 是 `LocalDateTime`，JVM 写的是它的 `toString()` —— **不是**
+    // `yyyy-MM-dd HH:mm:ss`。三条与平台其余时间列（那 15 个 `date-time` 列走
+    // `dateTimeText()`）不同的地方，都在真库对拍里现形过（178 行 / 15 格）：
+    //
+    // | 库里 | Kotlin `toString()` | 平台其余列 |
+    // | --- | --- | --- |
+    // | `2026-01-02 03:04:05.123456` | `2026-01-02T03:04:05.123456` | `2026-01-02 03:04:05` |
+    // | `2026-01-02 00:00:00` | `2026-01-02T00:00` | `2026-01-02 00:00:00` |
+    // | `2026-01-02 03:04:00` | `2026-01-02T03:04` | `2026-01-02 03:04:00` |
+    //
+    // 也就是说：**`T` 分隔、秒为 0 就全省、小数秒按 3/6/9 位分组去掉尾零**。
+    // 这条只能照抄 —— 它不是格式偏好，客户端有按原文做字符串比较的。
+    localDateTimeText(row.alarmTime),
     labelOf(FAULT_ALARM_PROCESS_STATUS_LABELS, row.processStatus),
   ]
 }
@@ -300,6 +335,55 @@ function textOrNull(value: unknown): string | null {
   if (value === null || value === undefined) return null
   const text = String(value)
   return text.length === 0 ? null : text
+}
+
+/**
+ * `LocalDateTime` → 单元格文本，逐字复刻 `java.time.LocalDateTime#toString()`。
+ *
+ * 规则（JDK 的 `DateTimeFormatter.ISO_LOCAL_DATE_TIME`）：日期与时间之间用 **`T`**；
+ * 秒为 0 时**连秒一起省略**（`2026-01-02T03:04`）；小数秒按 **3 / 6 / 9 位**分组，
+ * 且**末尾的 0 去掉**（`.500` 而不是 `.500000`）。
+ *
+ * 三个分支都有真库样本（`wt_imp_jvm` 的 178 行导出）：
+ *
+ * | 库里 | 单元格 |
+ * | --- | --- |
+ * | `2026-01-02 03:04:05.123456` | `2026-01-02T03:04:05.123456` |
+ * | `2026-01-02 03:04:05.5` | `2026-01-02T03:04:05.5` |
+ * | `2026-01-02 00:00:00` | `2026-01-02T00:00` |
+ * | `2026-01-02 03:04:00` | `2026-01-02T03:04` |
+ *
+ * 输入可能是文本（描述符标了 `readAs: 'text'`，这就是首选来源）或 `Date`
+ * （兜底：只到毫秒，微秒那三位已经没了 —— 那时输出仍然照 JDK 的规则走）。
+ */
+function localDateTimeText(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+    const base = `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+      + `T${pad(value.getHours())}:${pad(value.getMinutes())}`
+    const millis = value.getMilliseconds()
+    const seconds = value.getSeconds()
+    if (millis === 0) return seconds === 0 ? base : `${base}:${pad(seconds)}`
+    return `${base}:${pad(seconds)}.${pad(millis, 3).replace(/0+$/, '')}`
+  }
+  const text = String(value).trim()
+  if (text.length === 0) return null
+  // `yyyy-MM-dd[ T]HH:mm[:ss[.fraction]]` —— 小数秒最多 9 位（`timestamp(6)` 之下是 6）。
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,9}))?/.exec(text)
+  if (match === null) return text
+  const [, date, hour, minute, second, fraction] = match
+  let out = `${date}T${hour}:${minute}`
+  if (second !== undefined && (second !== '00' || fraction !== undefined)) {
+    out += `:${second}`
+  }
+  if (fraction !== undefined) {
+    // JDK：3 位一组，末组去尾零；不足 3 位直接原样（`.5` 就是 `.5`）。
+    const trimmed = fraction.replace(/0+$/, '')
+    if (trimmed.length > 0) out += `.${trimmed}`
+  }
+  return out
 }
 
 /** Kotlin 的 `?:` 链：只拦 `null` / `undefined`，空串照给。 */

@@ -52,8 +52,12 @@ installRuntimeCrud(app)
 1. **清单与草案共用一份判据。** `/tables` 的 `registrable` **就是**草案里有没有 `error`（连 `reason`
    都是那条 error 的原文）。曾经 `/tables` 自己写了一句 `schema.primaryKey !== undefined`，
    于是 `iot_scada_state` 在清单里说「能」，点进去的草案提交必然 400。
-2. **草案只给「起点」，不给业务决定。** `permissions` / `menu` / 搜索列故意留空；但
+2. **草案只给「起点」，不给业务决定。** `menu` / 搜索列故意留空；但
    「哪一列不填就会失败」会写成 `rules:[{required:true}]` —— 否则用户在表单上分不出必填与可空。
+   `permissions` 例外：它给的是 `<code>:<动作>` 四条**占位**，不是空串 —— 空串在
+   `allowed()` 里恒假（连超管都不放行），照草案登记会得到一张谁也访问不了的表。
+   占位不像「随便猜一个业务权限」那样有害：权限点要经角色配置才落到人身上，
+   而「改了编码要跟着改前缀」这一条由 `renameCode()` 兜住。
 3. **撤销必须是一等能力。** `code` 是全局键，占住了就没有界面上的办法让出来。验收一条能力时
    先问「怎么撤销」。
 
@@ -67,7 +71,7 @@ installRuntimeCrud(app)
 
 | 方法 + 路径 | 用途 |
 | --- | --- |
-| `GET /runtime-crud/resources` | 资源菜单与选择页取 `{ code, label, menu, metadataEditable }[]`；宿主会把 `menu` 遍历成侧边菜单。 |
+| `GET /runtime-crud/resources` | 资源菜单与选择页取 `{ code, label, menu, metadataEditable }[]`；宿主会把 `menu` 遍历成侧边菜单。**上级是 `menu.parentPath`**（目录的绝对路径，如 `/infra`）—— 不是目录中文名：按名字匹配会让「改一次目录名」把所有资源甩回顶层。 |
 | `GET /runtime-crud/{code}/metadata` | 取 `{ code, menu, option, metadataEditable, permissions }`；`code` 必须回显同一值，缺 `option`/`permissions` 视为无效元数据。 |
 | `GET /runtime-crud/{code}/page` | 列表：`params = { ...search, orderBy, orderDirection, pageNo, pageSize }`，返回 `{ list, total }`。排序字段是 `orderBy` + `orderDirection`（`asc`/`desc`）。 |
 | `POST /runtime-crud/{code}/create` | 新增，body 为整行（`cleanRow` 后）。 |
@@ -85,6 +89,8 @@ installRuntimeCrud(app)
   `search`、`sort`。
 
 资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页仍复用本包的 `RuntimeData`。
+`menu.parentPath` 缺省（或空串）= 侧栏顶层；路径上没有对应目录时宿主会按路径**逐段**补占位目录并在控制台
+告警，所以「挂到 `/ops/monitor`」不会因为 `/ops` 还没建就整支消失。
 其中 `runtime_resource` 是内置的“元数据管理”资源，编辑它的 `definition` 就能注册新资源；保存时
 后端会先校验 JSON、资源编码、表名、字段和权限，避免写入无法被运行时解释的登记。
 
@@ -92,6 +98,35 @@ installRuntimeCrud(app)
 它直接编辑当前资源的 `definition`；“基础设施 → 元数据管理”是总入口，列出全部资源登记。
 查询条件配置在 `option.column` 的字段上，例如 `{"prop":"status","search":true}`；
 Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
+
+### 布局：静态过滤与左树右表
+
+两件事同样只写在 `option` 里，页面里没有「字典」「设备」这类业务词：
+
+```json
+{
+  "option": {
+    "base": { "deleted": 0 },
+    "split": {
+      "resource": "dict_type", "labelProp": "name", "valueProp": "type",
+      "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 }
+    }
+  }
+}
+```
+
+| 键 | 作用 | 进哪些请求 |
+| --- | --- | --- |
+| `option.base` | 本资源**永远**成立的过滤（通常是逻辑删除位 `{"deleted":0}`） | `page`、`create` |
+| `option.split` | 声明左树右表：`resource` 取父表，`labelProp` 显示、`valueProp` 取值、`filterProp` 是右表的过滤字段、`query` 是父表自己的过滤（如 `{"deleted":0}`）、`title` 是左树标题 | 只影响页面布局与 `setBase` |
+
+- `base` 只在 `create` 时并入请求体（新行必须落在同一个范围里）；`update` / `delete` 不带它，
+  否则「当前过滤范围」会被写进别人那一行。
+- 左树默认选中第一项；未选中时「新增」按钮不出现（子行需要归属）。点树节点走
+  `controller.setBase({ [filterProp]: 值 })`，切范围回第一页；父表取不到时只弹提示，右表保持整表可用。
+- 父表分页上限 200 条：超过这个量的「树」需要懒加载，是另一套需求，不在本组件里假装支持。
+- 与 `defaultSort` 一样，`option` 里没登记的能力组件不会自作主张 —— 后端排序仍由 `orderBy` /
+  `orderDirection` 决定。
 
 ### 查询操作符
 
@@ -125,12 +160,14 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 ## 验证
 
 ```bash
-node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
+node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，15 条
 cd ui && bun run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && bun run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-单测（实测 10 条全绿）与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
+单测（实测 15 条全绿：含 `option.base` 合并时机、`setBase` 换范围回第一页、过滤保留 `0`/`false`、
+新增时隐藏列的空串不覆盖左树范围）
+与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配
 

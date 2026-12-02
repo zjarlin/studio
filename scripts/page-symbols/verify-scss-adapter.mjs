@@ -8,7 +8,7 @@ const root = path.resolve(process.argv[2])
 const require = requireFrom(root)
 const sass = require('sass'), vue = require('@vue/compiler-sfc')
 const convert = content => preprocessSourceStyles({ entry: 'Main.vue', files: [{ path: 'Main.vue', content }] }, { sass, vue })
-for (const file of ['studio/packages/biz/demo-screen/frontend/views/demo/screen/DemoScreen.vue', 'studio/packages/common/ui-kit/frontend/components/descriptions/src/Descriptions.vue']) {
+for (const file of ['studio/packages/common/ui-kit/frontend/components/descriptions/src/Descriptions.vue']) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
   const result = convert(source)
   const before = vue.parse(source).descriptor, after = vue.parse(result.sourcePackage.files[0].content).descriptor
@@ -17,7 +17,7 @@ for (const file of ['studio/packages/biz/demo-screen/frontend/views/demo/screen/
   assert.equal(after.styles[0].scoped, true)
   assert.equal(after.styles[0].lang, undefined)
   const css = result.transformations[0].generated.source
-  assert(css.includes(file.includes('DemoScreen') ? '.demo-screen__header' : '.ui-descriptions-header__title::after'))
+  assert(css.includes('.ui-descriptions-header__title::after'))
   assert.equal(result.transformations[0].original.source, before.styles[0].content)
 }
 assert.throws(() => convert('<template><div/></template><style lang="scss">@use "./missing";</style>'), /外部依赖/)

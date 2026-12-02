@@ -167,3 +167,80 @@ test('没有声明任何操作符时，查询键与旧行为逐字一致', async
   await c.search({ name: 'pump' })
   assert.deepEqual(calls.at(-1).params, { name: 'pump', pageNo: 1, pageSize: 10 })
 })
+
+test('option.base 是页面事实：每次查询都带上，新建时并进提交体，更新时不带', async () => {
+  // 判据来自字典页：`deleted` 是逻辑删除位，页面永远只看 `deleted = 0`；
+  // 而新建时不带上它，库里的行建出来就是「已删」，列表里永远看不见。
+  const baseMetadata = {
+    code: 'records',
+    option: { rowKey: 'key', base: { deleted: 0 }, column: [{ prop: 'name' }] },
+    permissions: { read: true, create: true, update: true, delete: true }
+  }
+  const { controller: c, state, calls } = stubService({ metadata: async () => baseMetadata })
+  await c.select('records')
+  assert.deepEqual(state.base, { deleted: 0 })
+  assert.deepEqual(calls.at(-1).params, { deleted: 0, pageNo: 1, pageSize: 10 })
+
+  await c.save({ name: 'new' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { deleted: 0, name: 'new' })
+
+  await c.update({ key: 0, name: 'changed' }, 0)
+  // 更新不带过滤条件：它会把「当前页的范围」写进别的行，而过滤列本来也不可改。
+  assert.deepEqual(calls.find((call) => call.call === 'update').data, { key: 0, name: 'changed' })
+})
+
+test('setBase 切到左树选中的范围：过滤生效、回到第一页、取消选择回到整表', async () => {
+  const { controller: c, state, calls } = stubService()
+  await c.select('records')
+  await c.current(3)
+  await c.setBase({ dictType: 'common_status' })
+  assert.deepEqual(state.scope, { dictType: 'common_status' })
+  assert.equal(state.page.currentPage, 1)
+  assert.deepEqual(calls.at(-1).params, { dictType: 'common_status', pageNo: 1, pageSize: 10 })
+
+  // 左树范围内新增：过滤值必须落库，否则新行不属于任何类型。
+  await c.save({ name: 'enabled' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { dictType: 'common_status', name: 'enabled' })
+
+  await c.setBase({})
+  assert.deepEqual(state.scope, {})
+  assert.deepEqual(calls.at(-1).params, { pageNo: 1, pageSize: 10 })
+})
+
+test('新增时隐藏列的空串不覆盖左树范围，用户明确填的值与 0/false 仍然优先', async () => {
+  // Avue 是整表单提交：`display:false` / `hide:true` 的列也会进表单值，值是空串。
+  // `{ ...scope, ...row }` 会让 `dictType: ""` 盖掉左树选中的类型 —— 接口 201，
+  // 行建出来却没有归属，列表里什么都看不到（浏览器实测踩到过一次）。
+  const { controller: c, calls } = stubService()
+  const lastCreate = () => calls.filter((call) => call.call === 'create').at(-1).data
+  await c.select('records')
+  await c.setBase({ dictType: 'common_status', deleted: 0, enabled: false })
+
+  await c.save({ dictType: '', label: '启用', sort: 0, status: 0 })
+  const data = lastCreate()
+  assert.equal(data.dictType, 'common_status', '空串视为「这一列没渲染」，不能清掉范围')
+  assert.equal(data.deleted, 0, '范围里的 0 必须落库')
+  assert.equal(data.enabled, false, '范围里的 false 也必须落库')
+  assert.equal(data.sort, 0, '用户填的 0 不能被当成空值')
+  assert.equal(data.status, 0, '用户填的 0 不能被当成空值')
+
+  // 用户真的换了类型（非空值）：以表单为准，不被范围盖掉。
+  await c.save({ dictType: 'other_type', label: '另一个' })
+  assert.equal(lastCreate().dictType, 'other_type')
+
+  // 不在左树里（无范围）时，空串原样提交，由后端按自己的默认值处理。
+  await c.setBase({})
+  await c.save({ dictType: '', label: '无范围' })
+  assert.equal(lastCreate().dictType, '')
+})
+
+test('过滤条件保留 0 与 false，只有空串/null 不成条件', async () => {
+  const baseMetadata = {
+    code: 'records',
+    option: { rowKey: 'key', base: { deleted: 0, enabled: false, empty: '', missing: null }, column: [{ prop: 'name' }] },
+    permissions: { read: true, create: true, update: true, delete: true }
+  }
+  const { controller: c, calls } = stubService({ metadata: async () => baseMetadata })
+  await c.select('records')
+  assert.deepEqual(calls.at(-1).params, { deleted: 0, enabled: false, pageNo: 1, pageSize: 10 })
+})

@@ -79,9 +79,9 @@ const updateThemeColor = (color: string | null) => {
                         </div>
                         <ElDivider />
                         <h3>{{ t('settings.layout') }}</h3>
-                        <ElFormItem :label="t('settings.menuMode')">
+                        <ElFormItem :label="t('settings.menuModeLabel')">
                             <ElRadioGroup v-model="settings.menuMode" class="settings-menu-mode"
-                                :aria-label="t('settings.menuMode')">
+                                :aria-label="t('settings.menuModeLabel')">
                                 <ElRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
                                     {{ t(`settings.menuMode.${mode}`) }}
                                 </ElRadioButton>

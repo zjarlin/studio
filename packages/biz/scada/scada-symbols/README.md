@@ -101,8 +101,8 @@
 **组件库**是同一份图元的只读说明书（选中一个就能复制走它的最小可用 SFC）。
 源码由同一个 `symbolRecipePackage` 生成，两个入口拿到的产物逐字相同。
 
-页面锚点除 `parentName` + `name` 外还写了本页自己的两个字段：`permission: 'scada:symbol:access'`、
-`keepAlive: false`。「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'`
+页面锚点除 `parentName` + `name` 外还写了 `permission: 'scada:symbol:access'`；
+`keepAlive: false` 是页面形状，写在同文件的 `defineOptions` 里（`v-meta` 只是兼容别名，门禁会报）。「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'`
 钉住（一个目录只钉一处），本页只写 `parentName`，页面段由文件位置推导为 `symbols`。
 
 ## 依赖

@@ -4,11 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./frontend/*": "./frontend/*",
-    "./di": "./shared/api.ts",
     "./shared": "./shared/index.ts",
     "./dict": "./frontend/dict-store.ts",
     "./dict-data": "./shared/dict-data.mjs",

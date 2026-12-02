@@ -2,15 +2,22 @@
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { homePage } from '@ui-kit/host/router'
-import { menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
+import {
+    isPathAccessible,
+    menuAccessPending,
+    menuAssemblyError
+} from '@ui-kit/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { t } from '@zjarlin/i18n/messages'
+import { MOBILE_HOME_PATH, entryTargetOf } from './entry-target.mjs'
+import { useIsMobile } from './viewport.ts'
 
 // 重试复用布局里唯一的装配入口：布局监听该事件后强制重取身份与权限。
 const reload = () => window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
 
 const router = useRouter()
 const route = useRoute()
+const isMobile = useIsMobile()
 // 装配彻底失败（自动重试也没救回来）：错误态 + 重试，不落到个人中心去挂一条告警条。
 const failed = computed(() => !menuAccessPending.value && Boolean(menuAssemblyError.value))
 
@@ -33,9 +40,18 @@ watchEffect(() => {
     // 以当前路由为准：不在 `/` 上就没有「进首页」这件事要做。
     if (route.name !== 'app-entry') return
     if (menuAccessPending.value || menuAssemblyError.value) return
-    const target = homePage.value?.path
-    // 没有 ApplicationHome 菜单（该角色无首页）：退到个人中心，与 API 不可用时的兜底一致。
-    void router.replace(target && target !== '/' ? target : '/user/profile')
+    // 落点规则在 `entry-target.mjs`（纯函数，`node --test` 可钉）：窄屏且有移动首页时先看那一页，
+    // 否则看授权菜单的首页，都没有就退到个人中心。
+    //
+    // 「窄屏先看移动首页」是**入口**的事，不是壳的事：页面形状仍由 `v-meta.layout` 决定，
+    // 这里只是替用户挑一个为单列排过的首页 —— 桌面首页在手机上虽然也能用（侧栏收成抽屉），
+    // 但一屏驾驶舱挤在 375px 里没有任何可读性。
+    const target = entryTargetOf({
+        isMobile: isMobile.value,
+        homePath: homePage.value?.path,
+        canOpenMobileHome: isPathAccessible(MOBILE_HOME_PATH)
+    })
+    void router.replace(target)
 })
 </script>
 

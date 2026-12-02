@@ -49,7 +49,6 @@ import {
   legacyIdentifiers,
   legacyOptionalInt,
   legacySingleParameter,
-  requireLegacyPrincipal,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
@@ -136,10 +135,8 @@ export function tenantRouteApp(
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, ({ request, context }) => {
-        // 鉴权兜底：适配器已按路由表匹配过、并按 `anonymous` 收过主体。功能包用例
-        // 直接调 `handle`（不经过适配器），不能靠上游保证「一定先过了鉴权」。
-        requireLegacyPrincipal(context)
+      configured = configured.get(alias, ({ request }) => {
+        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
         return read.findSimpleList(tenantConditionsOf(searchParamsOf(request)))
       }, { detail: crudDetailOf(TENANT_META, 'SIMPLE_LIST') })
     }
@@ -170,8 +167,7 @@ export function tenantRouteApp(
           // 「标了但没生效」这条在匿名矩阵里表现为 `200|401` 而不是 `200|400`。
           { detail: { summary: '按域名解析租户', tags: [TENANT_META.tag], anonymous: true } },
         )
-        .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // ⚠️ 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
           // `pageNo` → `pageSize` → `crudQueryConditions`。**不要**内联进下面那次调用：
@@ -181,36 +177,29 @@ export function tenantRouteApp(
           const pageSize = pageSizeOf(query)
           return read.findPage(pageNo, pageSize, tenantConditionsOf(query))
         }, { detail: crudDetailOf(TENANT_META, 'PAGE') })
-        .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/get', ({ request }) => {
           return read.findOne(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
         }, { detail: crudDetailOf(TENANT_META, 'GET') })
         // `POST list-by-condition` 是**读**：Kotlin 走
         // `receiveOptionalCrudEntity` = `receiveText()` + `readValue`，
         // 所以判据是宽容的 `receiveTextBody`（空体 / `null` / 坏 Content-Type 都能进）。
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
+        .post('/list-by-condition', ({ rawBody }) => {
           return read.findListByCondition(receiveTextBody(rawBody))
         }, { detail: crudDetailOf(TENANT_META, 'LIST_BY_CONDITION') })
-        // 写侧：先鉴权，再读请求体（无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400）。
+        // 写侧：鉴权先于读体的次序由路由切面保证（无令牌 + 坏 JSON 在 JVM 上是 401）。
         .post('/create', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.create(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.upsert(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.update(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_META, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete', ({ request }) => {
           return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
         }, { detail: crudDetailOf(TENANT_META, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete-list', ({ request }) => {
           // `?ids=1,2` 是 **400**（`List<Long>` 逐值转 Long，逗号不是分隔符），
           // 只有 `?ids=1&ids=2` 合法 —— 与岗位、角色同一条判据。
           return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
@@ -226,8 +215,7 @@ export function tenantPackageRouteApp(
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, ({ request, context }) => {
-        requireLegacyPrincipal(context)
+      configured = configured.get(alias, ({ request }) => {
         return read.findSimpleList(packageConditionsOf(searchParamsOf(request)))
       }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'SIMPLE_LIST') })
     }
@@ -238,39 +226,31 @@ export function tenantPackageRouteApp(
     TENANT_PACKAGE_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
-        .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return read.findPage(pageNo, pageSize, packageConditionsOf(query))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'PAGE') })
-        .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .get('/get', ({ request }) => {
           return read.findOne(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'GET') })
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
+        .post('/list-by-condition', ({ rawBody }) => {
           return read.findListByCondition(receiveTextBody(rawBody))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'LIST_BY_CONDITION') })
         .post('/create', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.create(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.upsert(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return write.update(context, receiveTenantWriteBody(rawBody))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'UPDATE') })
-        .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete', ({ request }) => {
           return write.delete(legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'DELETE') })
-        .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
+        .delete('/delete-list', ({ request }) => {
           return write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
         }, { detail: crudDetailOf(TENANT_PACKAGE_META, 'DELETE_LIST') }),
   )

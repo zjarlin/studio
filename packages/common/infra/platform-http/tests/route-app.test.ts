@@ -17,6 +17,15 @@ import {
 import { isPlatformError, platformError } from "../shared/index.ts"
 
 /**
+ * 用例里的登录主体。
+ *
+ * `defineRouteApp` 自动装上了「非匿名路由需要主体」的切面，所以除匿名端点外
+ * 都必须带主体，否则会在进处理器之前拿到 401。缺省给它是为了让这些用例
+ * 继续只测自己那一件事（协议形状 / 错误通道），而不是每条都写一遍身份。
+ */
+const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0 }
+
+/**
  * 一个最小的功能包后端：只用一个 `new Elysia()`，没有手写路由表。
  */
 function sample(): RouteApp {
@@ -63,7 +72,7 @@ async function call(
     request,
     path,
     query: new URL(request.url).searchParams,
-    context: {},
+    context: AUTHORIZED,
   })
 }
 
@@ -164,7 +173,7 @@ describe("Elysia 路由层", () => {
         request,
         path: "/system/area/tree",
         query: new URL(request.url).searchParams,
-        context: {},
+        context: AUTHORIZED,
       })
       expect(result).toEqual([{ id: "1", keyword: null }])
     }
@@ -273,7 +282,7 @@ describe("查询串语义", () => {
       request,
       path: "/system/dict/page",
       query: new URL(request.url).searchParams,
-      context: {},
+      context: AUTHORIZED,
     })
     expect(result).toEqual({
       all: ["1", "2"],
@@ -439,7 +448,7 @@ describe("业务码错误穿透 Elysia", () => {
       }),
       path: "/system/role/update",
       query: new URLSearchParams(),
-      context: {},
+      context: AUTHORIZED,
     }).then(() => undefined, (caught: unknown) => caught)
 
     expect(error).toBeInstanceOf(Error)
@@ -464,7 +473,7 @@ describe("业务码错误穿透 Elysia", () => {
       request: new Request("http://localhost/admin-api/system/role/x"),
       path: "/system/role/x",
       query: new URLSearchParams(),
-      context: {},
+      context: AUTHORIZED,
     }).then(() => undefined, (caught: unknown) => caught)
     expect(isPlatformError(error)).toBe(true)
     expect((error as Record<symbol, unknown>)[ROUTE_BUSINESS_CODE]).toBeUndefined()
@@ -482,7 +491,7 @@ describe("业务码错误穿透 Elysia", () => {
       request: new Request("http://localhost/admin-api/system/role/x"),
       path: "/system/role/x",
       query: new URLSearchParams(),
-      context: {},
+      context: AUTHORIZED,
     }).then(() => undefined, (caught: unknown) => caught)
     expect((error as Record<symbol, unknown>)[ROUTE_BUSINESS_CODE]).toBeUndefined()
     // 它是未分类异常 → 500
@@ -620,7 +629,7 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
         request: new Request(`http://localhost/admin-api${path}`),
         path,
         query: new URLSearchParams(),
-        context: {},
+        context: AUTHORIZED,
       })
       expect(isRawRouteResponse(result)).toBe(true)
       // 适配器拿到的就是这个 `Response`：它再往下就直送 `Bun.serve`。
@@ -728,7 +737,7 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
       }),
       path: "/iot/device/create",
       query: new URLSearchParams(),
-      context: {},
+      context: AUTHORIZED,
     }) as { rawBody: string }
     expect(payload.rawBody).toBe(reference)
   })

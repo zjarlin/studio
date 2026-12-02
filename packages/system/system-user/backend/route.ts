@@ -5,7 +5,6 @@ import {
   excelExportConditionsOf,
   excelFileResponse,
   excelUploadOf,
-  requireLegacyPrincipal,
   legacyFirstParameter,
   legacyIdentifier,
   legacyIdentifiers,
@@ -26,7 +25,6 @@ import {
   receiveJsonBody,
   receiveObjectBody,
   receiveTextBody,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -141,24 +139,21 @@ export function deptRouteApp(
           ), { detail: { summary: '查询部门面包屑', tags: [DEPT_META.tag] } })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
-        // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
-        // （182 实测），否则错误文案会泄露「这个端点存在」。适配器已经拦过一次，
-        // 这里是与 role 一致的**兜底** —— 功能包的用例会直接调 `handle`。
+        // 鉴权在解析请求体**之前**（182 实测：无令牌打 `POST` 带坏 JSON 回 401
+        // 而不是 400，否则错误文案会泄露「这个端点存在」）。这条次序现在由
+        // `defineRouteApp` 织的鉴权切面保证，不靠处理器里手写一句。
         .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return read.findListByCondition(deptConditionBody(rawBody), tenantOf(context))
         }, { detail: crudDetailOf(DEPT_META, 'LIST_BY_CONDITION') })
         // 两个手写树写端点，走 `receive<T>()` 路径（只认 `application/json`）。
         // 次序与 role 的写侧一致：**先过鉴权，再解析请求体**。
         .put('/change-parent', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return write.changeParent(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
         }, { detail: { summary: '调整部门父节点', tags: [DEPT_META.tag] } })
         .put('/move', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return write.move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
@@ -171,26 +166,21 @@ export function deptRouteApp(
         // 次序与 role 一致：**先鉴权，再解析请求体**。无令牌打 `POST /create`
         // 带坏 JSON 在 JVM 上是 401（不是 400），否则错误文案会泄露「端点存在」。
         .post('/create', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireCrudWrite(crud).create(context, receiveDeptWriteBody(rawBody))
         }, { detail: crudDetailOf(DEPT_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireCrudWrite(crud).upsert(context, receiveDeptWriteBody(rawBody))
         }, { detail: crudDetailOf(DEPT_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireCrudWrite(crud).update(context, receiveDeptWriteBody(rawBody))
         }, { detail: crudDetailOf(DEPT_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return requireCrudWrite(crud).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
         }, { detail: crudDetailOf(DEPT_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return requireCrudWrite(crud).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
@@ -507,10 +497,8 @@ export function roleRouteApp(
     let configured = app
     for (const alias of ROLE_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request, context }) => {
-        // ① 鉴权：适配器已经按路由表匹配过、并按 `anonymous` 收过主体。这里保留
-        // 一次兜底判断 —— 功能包的用例直接调 `handle`（不经过适配器），
-        // 不能靠上游保证「一定先过了鉴权」。
-        requireLegacyPrincipal(context)
+        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
+        // 租户仍从处理器上下文取：它是「这次请求看哪个租户」，不是登录态。
         return read.findSimpleList(roleConditionsOf(searchParamsOf(request)), tenantOf(context))
       }, { detail: crudDetailOf(ROLE_META, 'SIMPLE_LIST') })
     }
@@ -522,7 +510,6 @@ export function roleRouteApp(
     (app) =>
       installSimpleListAliases(app)
         .get('/page', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           const query = searchParamsOf(request)
           // ⚠️ 四条 `const` 的顺序就是 `toRolePageQuery()` 的解析顺序，**不要**把它们
           // 内联进下面的调用：JS 的实参求值顺序是从左到右，而 `findPage(pageNo,
@@ -534,7 +521,6 @@ export function roleRouteApp(
           return read.findPage(pageNo, pageSize, pageQuery, tenantOf(context))
         }, { detail: crudDetailOf(ROLE_META, 'PAGE') })
         .get('/get', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             tenantOf(context),
@@ -542,35 +528,29 @@ export function roleRouteApp(
         }, { detail: crudDetailOf(ROLE_META, 'GET') })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return read.findListByCondition(roleConditionBody(rawBody), tenantOf(context))
         }, { detail: crudDetailOf(ROLE_META, 'LIST_BY_CONDITION') })
-        // ③ 写侧：先鉴权，再读请求体。无令牌打 `POST /create` 带坏 JSON 在 JVM 上
-        // 是 401（182 实测），而不是 400 —— 否则错误文案泄露「这个端点存在」。
+        // ③ 写侧：鉴权先于读体的次序由路由切面保证（它跑在处理器之前）。
+        // 无令牌打 `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），不是 400。
         //
         // 请求体走 `receive<SystemRole>()`（`SystemRoleController.kt` 逐条可见），
         // 所以判据是 {@link receiveJsonBody}，不是宽容的 `receiveTextBody`。
         .post('/create', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(ROLE_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(ROLE_META, 'UPSERT') })
         .put('/update', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
         }, { detail: crudDetailOf(ROLE_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return write.delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
         }, { detail: crudDetailOf(ROLE_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return write.deleteList(context, legacyIdentifiers(searchParamsOf(request), 'ids'))
         }, { detail: crudDetailOf(ROLE_META, 'DELETE_LIST') })
         // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
@@ -581,7 +561,6 @@ export function roleRouteApp(
         .get(
           '/export-excel',
           async ({ request, context }) => {
-            requireLegacyPrincipal(context)
             const file = await requireExcel(excel).export(
               excelExportConditionsOf(searchParamsOf(request)),
               tenantOf(context),
@@ -592,8 +571,7 @@ export function roleRouteApp(
         )
         .get(
           '/get-import-template',
-          async ({ context }) => {
-            requireLegacyPrincipal(context)
+          async () => {
             return excelFileResponse(await requireExcel(excel).importTemplate())
           },
           { detail: { ...excelDetailOf(ROLE_META, 'TEMPLATE'), rawResponse: true } },
@@ -601,7 +579,6 @@ export function roleRouteApp(
         .post(
           '/import',
           async ({ rawBytes, request, context }) => {
-            requireLegacyPrincipal(context)
             const upload = excelUploadOf(rawBytes, request)
             // `ExcelValidationError` → 400（其余异常照旧 500）：见
             // `withExcelValidation` 的文件头。不翻的话「表头不匹配 / 缺必填 /
@@ -834,7 +811,11 @@ export function menuRouteApp(
       installSimpleListAliases(app)
         // ---- 目录元数据：只有这三段要求 `super_admin` ----
         //
-        // 鉴权在解析请求体**之前**：非管理员不该触发一次 JSON 解析，更不该借
+        // 两道判定，方向都是「先拦住再干活」：
+        // 1. 登录态 —— 路由切面在进处理器之前已经判过（不在这里写）；
+        // 2. 平台管理员 —— `requireCatalogInstaller` 是本包的**角色**判据，仍在这里。
+        //
+        // 顺序因此是「401 → 403 → 400」：非管理员不该触发一次 JSON 解析，更不该借
         // 错误文案差异（`请求体缺失…` vs `只有平台管理员…`）判断出「这个端点存在、
         // 只是我没权限」之外的任何东西。
         .post('/metadata/sync', ({ context, rawBody, request }) => {
@@ -885,24 +866,21 @@ export function menuRouteApp(
           ), { detail: crudDetailOf(MENU_META, 'GET') })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
-        // 鉴权在解析请求体**之前**：无令牌打 `POST` 带坏 JSON 回 401 而不是 400
-        // （182 实测），否则错误文案会泄露「这个端点存在」。
-        .post('/list-by-condition', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
+        // 鉴权在解析请求体**之前**（182 实测：401 而不是 400）—— 由路由切面保证，
+        // 不在这里手写。
+        .post('/list-by-condition', ({ rawBody }) => {
           return read.findListByCondition(menuConditionBody(rawBody))
         }, { detail: crudDetailOf(MENU_META, 'LIST_BY_CONDITION') })
         // ---- 写侧：两个手写树操作（`call.receive<T>()` 通道）----
         //
         // 次序与 role / dept 一致：**先过鉴权，再解析请求体**。
         .put('/change-parent', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return requireTreeWrite(treeWrite).changeParent(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
         }, { detail: { summary: '调整菜单父节点', tags: [MENU_META.tag] } })
         .put('/move', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
           return requireTreeWrite(treeWrite).move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
@@ -913,26 +891,21 @@ export function menuRouteApp(
         // **不看** `Content-Type`，空体/坏 JSON/字面量 `null` 一律 400，与上面两条
         // `receive<T>()` 不是同一条路径 —— 见 `menu-write.ts` 第十节。
         .post('/create', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).create(context, receiveMenuWriteBody(rawBody))
         }, { detail: crudDetailOf(MENU_META, 'CREATE') })
         .post('/upsert', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).upsert(context, receiveMenuWriteBody(rawBody))
         }, { detail: crudDetailOf(MENU_META, 'UPSERT') })
         .put('/update', ({ context, rawBody }) => {
-          requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).update(context, receiveMenuWriteBody(rawBody))
         }, { detail: crudDetailOf(MENU_META, 'UPDATE') })
         .delete('/delete', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
         }, { detail: crudDetailOf(MENU_META, 'DELETE') })
         .delete('/delete-list', ({ request, context }) => {
-          requireLegacyPrincipal(context)
           return requireMenuCrudWrite(write).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
@@ -1151,14 +1124,10 @@ export function userPreferenceRouteApp(preferences: UserPreferenceService): Rout
         preferences.load(context, normalizeApplication(queryText(query, 'application'))),
       { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag] } })
       .put('/update', ({ context, rawBody }) => {
-        // 先要主体，再解析请求体 —— 顺序在这里显式写出来，不靠 `save()` 内部那一步。
-        //
-        // 真实链路上适配器已经挡过匿名请求（本路由没标 `anonymous`），所以这条
-        // 在线上永远不触发；它服务的是**直接调处理器**的调用方（用例、进程内全栈装配）。
-        // 少了它，`POST` 空体对匿名者是
-        // `400 JSON 格式非法` —— 一句话就能探出「这条端点读请求体」。
-        // `profileRouteApp` 的几个端点也是这个形状（`requirePrincipalOf` 放在最前）。
-        requirePrincipalOf(context)
+        // 这里**不再**手写鉴权：`defineRouteApp` 给每条非匿名路由织了鉴权切面
+        // （`platform-http` 的 `route-auth.ts`），它在进处理器之前就抛 ——
+        // 所以「鉴权先于读请求体」从「记得写的顺序」变成了结构性事实，
+        // 匿名打这条（哪怕体是坏的）得到的是一句 401，探不出「这条端点读请求体」。
         const body = receiveObjectBody(rawBody)
         return preferences.save(
           context,

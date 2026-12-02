@@ -2,12 +2,7 @@
   <main
     v-meta="{
       name: '我的',
-      path: '/m/me',
       parentName: '移动端',
-      parent: '/m',
-      hidden: true,
-      mobileScreen: true,
-      mobileFooter: true
     }"
     class="my-page"
   >
@@ -108,7 +103,7 @@ const menuItems: readonly MenuItem[] = [
   { icon: 'delete-o', label: '清除缓存', trailing: '' },
 ]
 
-defineOptions({ name: 'MyPageMobile' })
+defineOptions({ name: 'MyPageMobile', layout: 'mobile', mobileFooter: true })
 </script>
 
 <style scoped>

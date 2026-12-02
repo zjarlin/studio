@@ -194,6 +194,9 @@ interface CallInit {
   readonly originalMethod?: string
 }
 
+/** 用例里的登录主体（路由层只判「有没有」）。 */
+const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+
 /**
  * 发一条请求。
  *
@@ -212,7 +215,10 @@ async function call(app: RouteApp, path: string, init: CallInit = {}): Promise<u
     request,
     path,
     query: new URLSearchParams(query),
-    context: init.context ?? {},
+    // 缺省给**登录主体**：`defineRouteApp` 自动装上了「非匿名路由需要主体」的切面，
+    // 匿名上下文会得到 401（以前这里缺省 `{}` 而端点全部 200 —— 那正是漏洞本身）。
+    // 需要匿名上下文的分支自己显式传 `context: {}`。
+    context: init.context ?? AUTHORIZED,
     ...(init.originalMethod === undefined ? {} : { originalMethod: init.originalMethod }),
   })
 }
@@ -449,10 +455,13 @@ describe('上传四条', () => {
       { name: 'directory', body: 'reports' },
       { name: 'keepOriginalName', body: 'true' },
     ])
+    // `/upload` 声明了 `detail.anonymous: true`（JVM 上匿名可传），所以这里
+    // 显式给匿名上下文：不写就得用 `call()` 的缺省主体，`creator` 会变成 1。
     const uploaded = await call(app, '/infra/file/upload', {
       method: 'POST',
       headers: { 'content-type': single.contentType },
       body: single.body,
+      context: {},
     })
     // Kotlin `call.respond<String>(file.url)`：`data` 是裸字符串（`f8.py`）。
     expect(uploaded).toBe('/infra/file/content/7')
@@ -460,6 +469,7 @@ describe('上传四条', () => {
       method: 'POST',
       headers: { 'content-type': single.contentType },
       body: single.body,
+      context: {},
     })).toEqual({ id: '8', url: '/infra/file/content/8' })
 
     const [first, second] = service.uploads
@@ -488,7 +498,7 @@ describe('上传四条', () => {
       body: single.body,
       ...(context === undefined ? {} : { context }),
     })
-    await post()
+    await post({})
     await post({ principal: { userId: 42 } })
     // 匿名落 NULL、登录落主体编号 —— 与 `f13.py` 实测一致（匿名上传的
     // `creator` / `updater` 都是 NULL）。

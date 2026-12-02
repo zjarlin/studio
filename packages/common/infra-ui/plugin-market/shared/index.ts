@@ -104,6 +104,31 @@ export interface PluginMarketManifest {
    */
   readonly defaultEnabled?: boolean;
   /**
+   * 这个条目**拥有的页面组件名**（`v-meta` 采集出来的 `component`，例如 `iot/assets/index`）。
+   *
+   * 为什么需要它：页面由宿主构建期目录（`virtual:page-catalog`）统一注册进路由，
+   * 而市场条目是**运行期**的开关。两者之间没有天然联系 —— 于是出现过两个真实症状：
+   *
+   *   1. 卸掉「产品与设备」之后，卡片变回「安装」，但侧栏的「产品与设备」还在、
+   *      点进去照样能开（页面与它的服务是两份注册，市场只关了后者）；
+   *   2. 更糟的一种：菜单还在，页面却因为 `inject` 的服务被解绑而白屏。
+   *
+   * 所以页面归属必须写在条目自己的清单里：市场按它维护一张「页面 → 条目」的归属表，
+   * 再把「归属条目当前不是 `installed`」的那些页面投影成隐藏集合
+   * （`PluginMarket.hiddenPageComponents()`，经 `HOST_PLUGIN_MENUS` 端口给宿主菜单）。
+   * 路由与侧栏读的是同一个集合，所以卸载是「侧栏少一行 **且** 直链 404」。
+   *
+   * 三条约定：
+   *   * 省略 = 「这个条目没有页面」（纯服务、纯设置页签、纯驾驶舱呈现器）；
+   *   * 值必须与页面 `v-meta` 采集出的 `component` **逐字相同**（`iot/assets/index`），
+   *     不要另建映射表 —— 菜单过滤、路由装配、漂移告警三处用的是同一个字段；
+   *   * 只给 `defaultEnabled`（可卸）的条目写。`builtIn` / `hostManaged` 的页面归宿主
+   *     生命周期，市场永远不会隐藏它们，写了也只是文档。
+   *
+   * 不要为了「市场卡片好看」乱填：填错的代价是**别的包的页面**跟着这个开关一起消失。
+   */
+  readonly pages?: readonly string[];
+  /**
    * 由宿主编译期生命周期管理：条目只是 `getAll(CompiletimePlugin)` 的投影，
    * 不是市场 Fiber，安装/卸载/授权都无意义。
    */
@@ -188,6 +213,16 @@ export type PluginMarketState =
   | "installed"
   | "locked"
   | "error";
+
+/**
+ * 卡片右侧那个按钮此刻该画哪一种。
+ *
+ * 动作是**互斥的四选一**，不是一个布尔开关：`locked`（内置，真禁用）/
+ * `busy`（正在装或正在查授权）/ `uninstall`（已装且可卸）/ `install`（可装）。
+ * `installed` 与 `available` 之间来回切换的那一层「同一个按钮换文案」曾经让用户
+ * 看不出点下去会发生什么 —— 尤其「已安装」三个字既不说明能点，也不说明会卸载。
+ */
+export type PluginCardAction = "locked" | "busy" | "uninstall" | "install";
 
 /** Cordis 4.1 FiberState 的稳定 wire code，避免 UI 直接依赖数字状态。 */
 export type PluginRuntimeState =

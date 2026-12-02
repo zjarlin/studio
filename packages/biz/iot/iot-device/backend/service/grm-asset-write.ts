@@ -60,6 +60,16 @@ import {
   legacyBodyLong,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
+import { normalizeDeviceConfig, normalizeDisplayConfig } from './grm-asset-read.ts'
+import {
+  DEVICE_FIELDS,
+  PRODUCT_CATEGORY_FIELDS,
+  PRODUCT_FIELDS,
+  CATEGORY_FIELDS,
+  readAssetBody,
+  type AssetBodyValues,
+  type ReadAssetOptions,
+} from './asset-body-rules.ts'
 import type { TreeMoveInput, TreeParentInput } from '../model/asset-model.ts'
 import '../model/asset-relations.ts'
 
@@ -112,6 +122,61 @@ export const DEVICE_TEXT = [
   'name', 'namespace', 'nodeType', 'address', 'image', 'industryType', 'serialNumber',
   'videoUrl', 'deviceStatus', 'deviceKey',
 ] as const
+
+/**
+ * 设备的两个 **JSONB 对象列**（`config` / `displayConfig`）—— 与 {@link DEVICE_TEXT}
+ * 分开，因为它们不能走 `textOrNull()`。
+ *
+ * ## 缺陷现场（真库 `wt_asset_cmp_ts` vs JVM `wt_asset_cmp_jvm`）
+ *
+ * 这两列原先**不在任何一个字段白名单里**（`DEVICE_TEXT` / `DEVICE_INT` /
+ * `DEVICE_LONG` / `DEVICE_DOUBLE` 都没有它们），于是 `devicePatch()` 从不把它们收进
+ * `values`，`insert` 里根本没有这两列。实测：
+ *
+ * ```
+ * POST /iot/device/create {name, deviceKey, displayConfig:{twoDimensional:{x:1,width:3}}}
+ *   TS  : 200，get 回 displayConfig = null，库里 display_config 为空
+ *   JVM : 200，get 回 {"twoDimensional":{"x":1.0,"y":null,"height":null,"width":3.0},
+ *                      "threeDimensional":null}
+ * ```
+ *
+ * 这条缺陷的形状是**静默丢字段**：请求 200、回包里也看不出来，只有下一次 `get`
+ * 才发现少了一半。
+ *
+ * ## 两列的入参判据**不一样**（2026-12-01 逐形状复测 JVM `:48098`）
+ *
+ * 我第一版把两列合成一条「对象 stringify、字符串原样落」，理由写的是
+ * 「Jackson 对 `jsonb` 接受 JSON 文本」。**这条理由是错的**，而且错在只测了
+ * `displayConfig` 就套给了 `config`（同一个坑，台账第 36 轮教训 15 的形状）。
+ * 逐形状重测之后，两列是分开的两套判据：
+ *
+ * | 传入 | `config` | `displayConfig` |
+ * | --- | --- | --- |
+ * | `{}` / 合法对象 | 200（未知键被 DTO **丢掉**） | 200（未知键**保留**并回显） |
+ * | JSON 对象文本 `'{"modbus":{}}'` | **400** `Cannot construct instance of IotDeviceConfig` | 200（用它建对象） |
+ * | 空串 `''` | **400** `Cannot coerce empty String ("")` | **400** `设备展示配置字符串不能为空` |
+ * | `'null'` / `'abc'` / `'[1,2]'` | **400** | **400** |
+ * | 数组 `[1,2]` / 标量 `5` / `true` | **400** | **400** |
+ * | `null` | 200 → 列真 NULL | 200 → 列真 NULL |
+ *
+ * 也就是说：
+ *
+ * - `config` 是「**只收对象**」，字符串一律 400 —— 它连「JSON 文本」这个转义形状都
+ *   不认（`config='{}'` 也 400），所以实现里 `typeof value === 'string'` 必须抛。
+ * - `displayConfig` 是「**收对象，也收能 parse 成对象的字符串**」，且那层解析有自己
+ *   的文案（空串与非对象两种错误都能在 JVM 上报出来）。字符串落库时**原样落**
+ *   而不是二次 encode —— 落到 `jsonb` 列上反正会被重新解析，原样落才能让
+ *   `'{"twoDimensional":{"x":2}}'` 变成一个真对象。
+ *
+ * ## 为什么产品侧的 `config` 又是第三套
+ *
+ * `iot_product.config` 在 JVM 是 `String`（`IotProductDraft.Builder["config"]`），
+ * 传对象直接 400 `Cannot deserialize value of type java.lang.String`，传字符串原样落。
+ * 所以**同一个属性名 `config` 在三处有三种语义**：产品是 String、设备是 jsonb 对象、
+ * 设备的 `displayConfig` 是 jsonb 对象或 JSON 文本。这正是不能把它们塞进同一个
+ * `textOrNull()` 白名单的原因。
+ */
+export const DEVICE_JSON = ['config', 'displayConfig'] as const
 const DEVICE_INT = ['status', 'keepaliveTime'] as const
 const DEVICE_LONG = ['areaId', 'rulePlanId'] as const
 const DEVICE_DOUBLE = ['latitude', 'longitude', 'ratedCurrent', 'topologyLimitCurrent'] as const
@@ -149,14 +214,19 @@ export class GrmAssetWriteService {
    * 重复提交同值 → `1`（关联没变）；清空 2 条 → `3`。
    */
   async updateProduct(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<number> {
+    // 请求体的反序列化判据**先**跑（JVM 上它在业务逻辑之前，形状错就不碰库）。
+    // `readAssetBody()` 抛的是 `platformError('validation')`，平台层翻成 400。
+    const parsed = splitProductBody(body)
     const id = requireId(body)
     return this.db.transaction(async (session) => {
       let affected = await this.applyUpdate(
-        session, PRODUCT, id, dropNotNullNulls(productPatch(body), PRODUCT_NOT_NULL), {
+        session, PRODUCT, id, dropNotNullNulls(parsed.values, PRODUCT_NOT_NULL), {
         updateTime: currentTimestamp(),
         updater: userText(context),
       })
-      affected += await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, body)
+      affected += await this.replaceAssociations(
+        session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed,
+      )
       return affected
     })
   }
@@ -190,19 +260,22 @@ export class GrmAssetWriteService {
   }
 
   async updateDevice(context: HttpContext, body: Readonly<Record<string, unknown>>): Promise<number> {
+    const parsed = splitDeviceBody(body)
     rejectProductOwnership(body)
     const id = requireId(body)
     return this.db.transaction(async (session) => {
       await this.validateDeviceNameUnique(session, id, body)
       let affected = await this.applyUpdate(
-        session, DEVICE, id, dropNotNullNulls(devicePatch(body), DEVICE_NOT_NULL), {
+        session, DEVICE, id, dropNotNullNulls(parsed.values, DEVICE_NOT_NULL), {
         updateTime: currentTimestamp(),
         updater: userText(context),
       })
-      if (hasCategories(body)) {
-        affected += await this.replaceCategories(session, id, categoryIdsOf(body))
+      if (parsed.categories !== undefined) {
+        affected += await this.replaceCategories(session, id, parsed.categories)
       }
-      affected += await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, body)
+      affected += await this.replaceAssociations(
+        session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed,
+      )
       return affected
     })
   }
@@ -230,16 +303,12 @@ export class GrmAssetWriteService {
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const model = kind === 'product' ? PRODUCT_CATEGORY : DEVICE_CATEGORY
+    const scalars = categoryScalars(kind, body)
     const id = legacyIdGenerator.next()
-    const values: Record<string, unknown> = {
-      id,
-      // 分类的 `namespace` 缺省 `'iot'`（产品/设备不同：那两个不写缺省值）。
-      namespace: optionalText(body.namespace) ?? 'iot',
-      nodeType: optionalText(body.nodeType) ?? defaultCategoryNodeType(kind),
-      ...(optionalText(body.name) === undefined ? {} : { name: optionalText(body.name) }),
-      // 设备分类**没有 `sort` 列**：提交了也落不进去（实测）。
-      ...(kind === 'product' && optionalInt(body.sort) !== undefined ? { sort: optionalInt(body.sort) } : {}),
-    }
+    const values: Record<string, unknown> = { id, ...scalars.values }
+    // 分类的 `namespace` 缺省 `'iot'`（产品/设备不同：那两个不写缺省值）。
+    if (!Object.hasOwn(values, 'namespace')) values.namespace = 'iot'
+    if (!Object.hasOwn(values, 'nodeType')) values.nodeType = defaultCategoryNodeType(kind)
     await this.save(model, values, 'INSERT')
     return { id, ...withoutId(values) }
   }
@@ -249,17 +318,14 @@ export class GrmAssetWriteService {
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const model = kind === 'product' ? PRODUCT_CATEGORY : DEVICE_CATEGORY
-    const id = bodyId(body) ?? legacyIdGenerator.next()
-    const existing = bodyId(body) === undefined
+    const scalars = categoryScalars(kind, body)
+    const id = scalars.id ?? legacyIdGenerator.next()
+    const existing = scalars.id === undefined
       ? false
       : (await this.db.queries(model, ['id']).list({
         filters: [{ kind: 'equals', property: 'id', value: id }],
       })).length > 0
-    const values: Record<string, unknown> = { id }
-    if (Object.hasOwn(body, 'name')) values.name = textOrNull(body.name)
-    if (Object.hasOwn(body, 'namespace')) values.namespace = textOrNull(body.namespace)
-    if (Object.hasOwn(body, 'nodeType')) values.nodeType = textOrNull(body.nodeType)
-    if (kind === 'product' && Object.hasOwn(body, 'sort')) values.sort = optionalInt(body.sort) ?? null
+    const values: Record<string, unknown> = { id, ...scalars.values }
     if (!existing) {
       if (!Object.hasOwn(values, 'namespace')) values.namespace = 'iot'
       if (!Object.hasOwn(values, 'nodeType')) values.nodeType = defaultCategoryNodeType(kind)
@@ -274,11 +340,7 @@ export class GrmAssetWriteService {
   ): Promise<number> {
     const id = requireId(body)
     const model = kind === 'product' ? PRODUCT_CATEGORY : DEVICE_CATEGORY
-    const patch: Record<string, unknown> = {}
-    for (const key of ['name', 'namespace', 'nodeType'] as const) {
-      if (Object.hasOwn(body, key)) patch[key] = textOrNull(body[key])
-    }
-    if (kind === 'product' && Object.hasOwn(body, 'sort')) patch.sort = optionalInt(body.sort) ?? null
+    const patch: Record<string, unknown> = { ...categoryScalars(kind, body).values }
     // 计数是**库里真的改了几行**，不是「成功就算 1」。逐条实测（`PORT=48098`）：
     //
     // | 提交 | 库里那一行在 | 结果 |
@@ -360,15 +422,22 @@ export class GrmAssetWriteService {
     if (Object.hasOwn(body, 'devices')) {
       throw platformError('validation', '产品归属请在设备的模型与装配页修改')
     }
+    // 反序列化判据先跑（JVM 在业务逻辑之前）。`parsed.values` 里**没有**审计列、
+    // `deleted`、`tenantId` —— 那些提交了也不写（见 `asset-body-rules.ts` 的
+    // `intIgnored` / `longIgnored` / `dateTimeIgnored`）。
+    const parsed = splitProductBody(body, { looseCreator: mode === 'create' })
     const user = userText(context)
     const tenantId = String(visitTenantIdOf(context) ?? 0)
-    const id = bodyId(body) ?? legacyIdGenerator.next()
+    const id = parsed.id ?? legacyIdGenerator.next()
     return this.db.transaction(async (session) => {
-      const existing = mode === 'upsert' && bodyId(body) !== undefined
-        ? await this.rowOf(session, PRODUCT, id)
+      // `rowVisibleOf` 而不是 `rowOf`：逻辑删除的行对`UPSERT`不可见，于是它落到
+      // 「新建」分支、由 `insertOrRejectUpsert()` 抛 500（与 JVM 撞主键同状态码）。
+      // 用 `rowOf` 会让它落到「已存在」分支、把那一行改活 —— 见 `rowVisibleOf()` 的注释。
+      const existing = mode === 'upsert' && parsed.id !== undefined
+        ? await this.rowVisibleOf(session, PRODUCT, id)
         : undefined
       const now = currentTimestamp()
-      const scalars = productPatch(body)
+      const scalars = parsed.values
       if (existing === undefined) {
         // `nodeType` 的**新建**规则与 update 不同：提交值优先，**`null` 也折成缺省值**
         // （实测 JVM：`create {"nodeType":null}` 落 `'PRODUCT'`，不是 NULL —— 库里那列
@@ -389,8 +458,8 @@ export class GrmAssetWriteService {
         if (mode === 'create') values.creator = user
         // 更新一条**已存在**的行时才可能是「按主键 upsert 但行被逻辑删了」。
         await this.insertOrRejectUpsert(session, PRODUCT, id, values, mode)
-        await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, body)
-        return writeView(values, id, mode === 'create', body)
+        await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed)
+        return writeView(values, id, mode === 'create', body, parsed)
       }
       // 显式 `null` 在这里**同样要折叠** —— 这条分支与 `PUT .../update` 是同一张实体、
       // 同一条 `prepareUpdate`。修之前只给 `updateProduct` 加了折叠、`upsert` 漏了：
@@ -403,7 +472,7 @@ export class GrmAssetWriteService {
         ...dropNotNullNulls(scalars, PRODUCT_NOT_NULL),
       }
       await this.saveOn(session, PRODUCT, values, 'UPDATE')
-      await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, body)
+      await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed)
       // `upsert` **命中已有行**的回包 = **同一份 draft 视图**，与 `create` 逐键逐序一致，
       // 差别只在「哪些键出席」：`create` 恒出 `deleted` / `creator` / `creatorId`，
       // 这里只出**提交过**的。所以直接复用 `writeView()`，而不是另拼一份。
@@ -430,7 +499,7 @@ export class GrmAssetWriteService {
           updater: user,
           tenantId: optionalText(existing.tenantId) ?? tenantId,
         },
-        id, false, body,
+        id, false, body, parsed,
       )
     })
   }
@@ -442,18 +511,19 @@ export class GrmAssetWriteService {
     body: Readonly<Record<string, unknown>>,
     mode: 'create' | 'upsert',
   ): Promise<Record<string, unknown>> {
+    const parsed = splitDeviceBody(body, { looseCreator: mode === 'create' })
     rejectProductOwnership(body)
     const user = userText(context)
     const tenantId = String(visitTenantIdOf(context) ?? 0)
-    const id = bodyId(body) ?? legacyIdGenerator.next()
+    const id = parsed.id ?? legacyIdGenerator.next()
     return this.db.transaction(async (session) => {
-      const existing = mode === 'upsert' && bodyId(body) !== undefined
-        ? await this.rowOf(session, DEVICE, id)
+      const existing = mode === 'upsert' && parsed.id !== undefined
+        ? await this.rowVisibleOf(session, DEVICE, id)
         : undefined
       await this.validateDeviceNameUnique(session, id, body)
       const now = currentTimestamp()
-      const scalars = devicePatch(body)
-      const categories = categoryIdsOf(body)
+      const scalars = parsed.values
+      const categories = parsed.categories ?? []
       if (existing === undefined) {
         // 与产品新建分支同一条理（见 `writeProduct` 里那段注释）。
         const values: Record<string, unknown> = {
@@ -463,7 +533,7 @@ export class GrmAssetWriteService {
           updater: user,
           deleted: 0,
           tenantId,
-          ...withoutKeys(scalars, ['nodeType']),
+          ...withoutKeys(scalars, ['nodeType', 'status']),
           nodeType: optionalText(scalars.nodeType) ?? 'DEVICE',
           // 设备 `status` 缺省 **1**（JVM `BaseStatus` 的默认值）。
           //
@@ -471,14 +541,18 @@ export class GrmAssetWriteService {
           // 实测 `POST …/device/upsert {"name":"un-dev-1"}` → 库里 `status = 1`，
           // 但回包**没有** `status` 键（Jimmer 的 draft 里那是「未加载」，
           // 缺省值是库/实体的，不是请求体带来的）。`create` 则不同：它回 `status: 1`。
+          //
+          // `status` 显式 `null` / `""` / `"null"` 也折成 `1`（实测 `:48099` 四种形状
+          // 全是 200 + 库里 `status = 1`）—— 上面 `withoutKeys` 摘掉它再单独定位，
+          // 是因为 `...scalars` 铺在后面会把兜底值覆盖成 `null`，而库上那列 NOT NULL，
+          // 症状是 500。
           status: scalars.status ?? 1,
-          ...scalars,
         }
         if (mode === 'create') values.creator = user
         await this.insertOrRejectUpsert(session, DEVICE, id, values, mode)
-        if (hasCategories(body)) await this.replaceCategories(session, id, categories)
-        await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, body)
-        return deviceWriteView(values, id, mode === 'create', body, categories, user)
+        if (parsed.hasCategories) await this.replaceCategories(session, id, categories)
+        await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed)
+        return deviceWriteView(values, id, mode === 'create', body, categories, user, parsed)
       }
       // 与产品 `upsert` 已有行分支同一条理（见 `writeProduct` 里那段注释）：
       // `{"id":D,"status":null}` 在 JVM 是「列不变」，不是「把 not-null 列写 NULL」。
@@ -489,8 +563,8 @@ export class GrmAssetWriteService {
         ...dropNotNullNulls(scalars, DEVICE_NOT_NULL),
       }
       await this.saveOn(session, DEVICE, values, 'UPDATE')
-      if (hasCategories(body)) await this.replaceCategories(session, id, categories)
-      await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, body)
+      if (parsed.hasCategories) await this.replaceCategories(session, id, categories)
+      await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed)
       // 与产品 `upsert` 已有行同一处置：复用 `deviceWriteView()`（同一份 draft 视图）。
       // 实测全字段 upsert 到已有设备，JVM 的键序与 `create` 逐字相同，只是
       // `status` / `creator` / `deleted` 这些「缺省值来自实体」的键按提交与否决定出席。
@@ -503,7 +577,7 @@ export class GrmAssetWriteService {
           updater: user,
           tenantId: optionalText(existing.tenantId) ?? tenantId,
         },
-        id, false, body, categories, user,
+        id, false, body, categories, user, parsed,
       )
     })
   }
@@ -828,6 +902,45 @@ export class GrmAssetWriteService {
    * 回包计数：只有**真的变了**的关联才计入（`1 + 新增 + 删除`）。实测
    * `{id, thingModels:[3001]}`（原 0 条）→ `2`；重复提交同值 → `1`。
    */
+  /**
+   * 「这一行在业务上还看得见吗」—— 逻辑删除的**唯一**判据，写侧每一处都要先过它。
+   *
+   * ## 为什么必须有这一道，且只能有这一份
+   *
+   * Jimmer 给每一条实体读写自动补 `@LogicalDeleted("1")`（`deleted <> 1`），所以
+   * JVM 上的 `UPDATE_ONLY` / `UPSERT` 都**看不见**已删除的行 —— 那三条路径各自
+   * 落到不同的结果，而都不是「改掉它」：
+   *
+   * | 路径 | JVM | 修前 TS |
+   * | --- | --- | --- |
+   * | `update` 命中已删行 | `0`（不动库）| `1`，真的把那一行改了 |
+   * | `upsert` 命中已删行 | `500`（`Cannot execute the DML statement`，撞主键）| `200` 且改掉 |
+   * | `create` 复用已删行的主键 | `200` 并**改写**那一行（Jimmer 走 INSERT，库上没冲突）| 同左，这一条是对的 |
+   *
+   * `create` 那一行不是笔误：`POST /iot/product/create {"id": <已删行主键>}` 在 JVM 上
+   * 是 200，回包里 `deleted` 变成 `0`。所以「已删除」这件事**不能**在 `save` 层做
+   * 全局拦截 —— 三条路径的答案不同，只能由调用点各自判。
+   *
+   * ## 与 `system-contract-crud` 的 `existingOf()` 是同一形态的第四次
+   *
+   * 那边把判据写在 `existingOf()` 里（`deleted` 必须在 `selects()` 的投影列里，
+   * 否则 `row[deleted]` 恒 `undefined`、判据恒假）。本包原来是**根本没有**这道判据：
+   * `rowOf()` 已经读了 `deleted`，但 `writeProduct` / `writeDevice` 拿到 `existing`
+   * 就直接走「已存在」分支，把那一列丢掉了。
+   *
+   * `deleted` 不在 `PRODUCT_TEXT` / `DEVICE_TEXT` 里（客户端提交不了它），所以
+   * 「已删除的行被 update」这个缺陷在回包里**看不出来** —— 只有对着库查才看得见。
+   */
+  private async rowVisibleOf(
+    session: OrmSession,
+    model: string,
+    id: string,
+  ): Promise<Record<string, unknown> | undefined> {
+    const row = await this.rowOf(session, model, id)
+    // `deleted` 可能是 PG 的 `integer` 或 sql.js 的 `number`，统一走 `optionalInt`。
+    return row !== undefined && optionalInt(row.deleted) !== 1 ? row : undefined
+  }
+
   private async applyUpdate(
     session: OrmSession,
     model: string,
@@ -835,10 +948,22 @@ export class GrmAssetWriteService {
     patch: Record<string, unknown>,
     audit: Record<string, unknown>,
   ): Promise<number> {
-    const values = { id, ...audit, ...patch }
-    if (Object.keys(clean({ ...audit, ...patch })).length === 0) {
-      throw platformError('validation', '没有要更新的字段')
+    // 已逻辑删除的行对 `UPDATE_ONLY` 不可见（JVM 的 `@LogicalDeleted` 自动补
+    // `deleted <> 1`），于是命中 0 行、回 `0`、库不动。判在拼 SQL 之前，让
+    // 「不可见」与「不存在」走同一条出口 —— 两者回的都是 `0`。
+    if (await this.rowVisibleOf(session, model, id) === undefined) {
+      return 0
     }
+    const values = { id, ...audit, ...patch }
+    // 产品 / 设备**没有**这一档 400：它们有审计列，`updateTime` 与 `updater` 恒被写，
+    // 所以「只给 id」也是合法的一次写 —— JVM 上回 `0`（`SaveException` 的计数是
+    // 「库里真的改了几行」，而改的是同一份 `update_time`… 见下）。
+    //
+    // 实测（`:48099`）：`PUT /iot/product/update {"id":P}` → `200 {"data":0}`，
+    // 而 `PUT /iot/product-category/update {"id":C}` → 同样 `200 {"data":0}` ——
+    // 分类那边是因为**真的没有 SET**，产品这边是因为 Jimmer 把「无变更」判成 0 行。
+    // 两条形状相同、成因不同，所以分类那条仍保留 400（它没有可写的审计列）。
+    void patch
     return this.saveOn(session, model, values, 'UPDATE')
   }
 
@@ -853,12 +978,12 @@ export class GrmAssetWriteService {
     associations: Readonly<Record<string, string>>,
     ownerProperty: string,
     ownerId: string,
-    body: Readonly<Record<string, unknown>>,
+    parsed: AssetBodyValues,
   ): Promise<number> {
     let changed = 0
     for (const [property, model] of Object.entries(associations)) {
-      if (!Object.hasOwn(body, property)) continue
-      const ids = associationIdsOf(body[property], property)
+      const ids = parsed[property as 'thingModels' | 'protocols']
+      if (ids === undefined) continue
       const existing = await this.db.selectsIn(session, model, [ownerProperty, targetPropertyOf(model)])
         .whereIn(ownerProperty, [ownerId])
       const current = new Set(existing.map((row) => String(row[targetPropertyOf(model)])))
@@ -1052,48 +1177,112 @@ export function dropNotNullNulls(
 /**
  * 可写列过滤（产品）。
  *
- * `productKey` **在**里面（文件头第一节）；`categoryId` / `protocolId` 走 `Long` 反序列化
- * （`"null"` / `""` → 显式置空）。
+ * 判据的**全部**在 {@link readAssetBody}（`asset-body-rules.ts`）里：它按
+ * `Object.entries()` 的文档顺序逐键过一遍 Jackson 的反序列化规则，形状错就地 400。
+ * 这里只做「让这一列进库」的收尾 —— 也就是说本函数不再承担判据职责，
+ * 只是把 `values` 交出去。
+ *
+ * ## 为什么必须挪走（缺陷现场）
+ *
+ * 上一版这里是「按白名单挑键 + `String(value)`」：白名单外的键直接当没提交。
+ * 于是 `createTime` / `updateTime` / `deleted` / `tenantId` / `updaterId` 这些
+ * **不在白名单**里的列，提交任何垃圾值都是 200 静默忽略（192 个格子实测），
+ * 而 JVM 在反序列化阶段就 400 了。
+ *
+ * 同一个函数里还有三处「同一个名字两种语义」，现在都由字段表显式声明：
+ * 产品的 `config` 是 `String`（对象 400）、设备的 `config` 是 `jsonb`（对象 200）、
+ * 设备的 `displayConfig` 是 `jsonb` 或「能 parse 的 JSON 文本」。
  */
 export function productPatch(body: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const values: Record<string, unknown> = {}
-  for (const key of PRODUCT_TEXT) {
-    if (Object.hasOwn(body, key)) values[key] = textOrNull(body[key])
-  }
-  const creator = creatorOf(body)
-  if (creator !== undefined) values.creator = creator
-  for (const key of PRODUCT_INT) {
-    if (Object.hasOwn(body, key)) values[key] = legacyBodyInt(body, key) ?? null
-  }
-  for (const key of PRODUCT_LONG) {
-    if (Object.hasOwn(body, key)) values[key] = legacyBodyLong(body, key) ?? null
-  }
-  return values
+  return splitProductBody(body).values
 }
 
-/** 可写列过滤（设备）。`deviceKey` **在**里面。 */
+/**
+ * 产品请求体 → 值 + 关联集合。
+ *
+ * `create` 传 `{looseCreator: true}`：那条路径的 `creator` 由 DraftInterceptor 覆盖，
+ * Jimmer 不构造目标实体，所以 `{"creator":{}}` 在 JVM 上是 200 —— 见
+ * `asset-body-rules.ts` 的 `ReadAssetOptions.looseCreator`。
+ */
+export function splitProductBody(
+  body: Readonly<Record<string, unknown>>,
+  options?: ReadAssetOptions,
+): AssetBodyValues {
+  return readAssetBody(PRODUCT_FIELDS, body, options)
+}
+
+/**
+ * 可写列过滤（设备）。`deviceKey` **在**里面。
+ *
+ * 与 {@link productPatch} 同一条处置：判据全在 {@link readAssetBody}。
+ *
+ * ## 修掉的四处静默丢字段
+ *
+ * 1. `onlineTime` / `offlineTime` / `activeTime`：`iot_device` 三列可写，JVM 的
+ *    `create` / `update` 都收（实测 `create` 提交它们落库、回包也出），
+ *    而 TS 上一版连白名单都没有 —— **提交了等于没提交**。
+ * 2. `installDate`：上一版是 `optionalText(body.installDate)?.slice(0, 10)`，
+ *    于是 `12345`（epochDay，JVM 落 `2003-10-20`）被切成 `'12345'` 再进 `date` 列
+ *    → 500；`''` 也 500（`''` 不是合法日期文本）。现在走 `legacyBodyLocalDate()`。
+ * 3. `latitude` / `longitude` 用 `Decimal`（`BigDecimal`）判据、`ratedCurrent` /
+ *    `topologyLimitCurrent` 用 `Double` 判据 —— 上一版两者都走 `numberOf()`，
+ *    而 `"NaN"` 在前者是 400、在后者是 200。
+ * 4. `config` / `displayConfig` 的两套 JSON 判据（见 `DEVICE_JSON`）。
+ */
 export function devicePatch(body: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const values: Record<string, unknown> = {}
-  for (const key of DEVICE_TEXT) {
-    if (Object.hasOwn(body, key)) values[key] = textOrNull(body[key])
+  return splitDeviceBody(body).values
+}
+
+/** 设备请求体 → 值 + 关联集合 + 分类集合（`options` 同 {@link splitProductBody}）。 */
+export function splitDeviceBody(
+  body: Readonly<Record<string, unknown>>,
+  options?: ReadAssetOptions,
+): AssetBodyValues {
+  return readAssetBody(DEVICE_FIELDS, body, options)
+}
+
+/**
+ * 一个设备 JSONB 列的入库文本。判据见 {@link DEVICE_JSON} 那张表。
+ *
+ * **绝不 `String(value)`** —— 后者给 `"[object Object]"`，正是缺陷 11 那条
+ * （`iot-assembly` 的 `configuration` 列）的同一个坏法。所以对象一律 `JSON.stringify`，
+ * 认不出的形状一律抛 400，没有「静默转成某个字符串」的第三条路。
+ *
+ * `undefined`（键存在但值为 `undefined`）按 `null` 处理 —— 与 `textOrNull()` 同判据，
+ * 因为 JSON 里没有 `undefined`，走到这里的只可能是 JS 调用方。
+ */
+function jsonColumnTextOf(key: 'config' | 'displayConfig', value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'string') {
+    // `config` 连「JSON 对象文本」都不收（实测 `config='{}'` 也是 400），
+    // 所以这里必须抛，不能落。`displayConfig` 反而认这个形状 —— 但仅限
+    // 「能 parse 成对象」的那些，空串 / `'null'` / `'abc'` / `'[1,2]'` 在 JVM 上
+    // 是两条不同的 400 文案，这里统一成一条（文案不作逐字承诺）。
+    if (key === 'config') {
+      throw platformError('validation', '请求参数 config 必须是对象')
+    }
+    const parsed = parseJsonObject(value)
+    if (parsed === undefined) throw platformError('validation', '请求参数 displayConfig 必须是对象')
+    return value
   }
-  const creator = creatorOf(body)
-  if (creator !== undefined) values.creator = creator
-  for (const key of DEVICE_INT) {
-    if (Object.hasOwn(body, key)) values[key] = legacyBodyInt(body, key) ?? null
+  if (typeof value === 'object' && !Array.isArray(value)) return JSON.stringify(value)
+  // 数组与标量：JVM 两列都 400（`config` 是 `Cannot deserialize ... from Array`，
+  // `displayConfig` 是 `设备展示配置必须是 JSON 对象`）。TS 侧只保证「也是 400」。
+  throw platformError('validation', `请求参数 ${key} 必须是对象`)
+}
+
+/** 一段文本 → 对象；空白串 / `'null'` / 解析失败 / 不是对象 都给 `undefined`。 */
+function parseJsonObject(text: string): Readonly<Record<string, unknown>> | undefined {
+  const trimmed = text.trim()
+  if (trimmed.length === 0) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch {
+    return undefined
   }
-  for (const key of DEVICE_LONG) {
-    if (Object.hasOwn(body, key)) values[key] = legacyBodyLong(body, key) ?? null
-  }
-  for (const key of DEVICE_DOUBLE) {
-    if (Object.hasOwn(body, key)) values[key] = numberOf(body[key]) ?? null
-  }
-  if (Object.hasOwn(body, 'installDate')) {
-    // `LocalDate` 只收 `yyyy-MM-dd`（Jackson 的 `LocalDateDeserializer` 不认带时间的形状），
-    // 所以 `slice(0, 10)` 之后落库的就是日期部分。
-    values.installDate = optionalText(body.installDate)?.slice(0, 10) ?? null
-  }
-  return values
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  return parsed as Readonly<Record<string, unknown>>
 }
 
 /**
@@ -1162,6 +1351,20 @@ export function categoryIdsOf(body: Readonly<Record<string, unknown>>): readonly
   return []
 }
 
+/**
+ * 分类请求体 → 值 + 主键（三个分类写端点共用）。
+ *
+ * `sort` 只对**产品分类**可写：设备分类提交 `sort` 在 JVM 上是 **200 且忽略**
+ * （实测八种垃圾值全 200），所以那张字段表里没有它 —— 「提交了也不写、也不报错」
+ * 正是 JVM 的行为，不是遗漏。
+ */
+function categoryScalars(
+  kind: 'product' | 'device',
+  body: Readonly<Record<string, unknown>>,
+): AssetBodyValues {
+  return readAssetBody(kind === 'product' ? PRODUCT_CATEGORY_FIELDS : CATEGORY_FIELDS, body)
+}
+
 /** 设备分类集合「提交过没有」——`categoryIds` 与 `categories` 任一条路径都算。 */
 export function hasCategories(body: Readonly<Record<string, unknown>>): boolean {
   return Object.hasOwn(body, 'categoryIds') || Object.hasOwn(body, 'categories')
@@ -1224,6 +1427,17 @@ function withoutKeys(
 /** 去掉 `id` 之后的可写值（回包用；`id` 由调用方拼在第一位）。 */
 function withoutId(values: Record<string, unknown>): Record<string, unknown> {
   return clean(Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'id')))
+}
+
+/**
+ * 这个值是不是「结构化」的（对象 / 数组）。
+ *
+ * 用来把「传了对象进字符串列」从 `String(value)` 的静默 `"[object Object]"`
+ * 变成一个明确的 400。判据只挡对象与数组：`null` / `undefined` / 标量照常走
+ * `textOrNull()`（数字进字符串列 JVM 是 400，但那条不在这轮范围里，见台账）。
+ */
+function isStructured(value: unknown): boolean {
+  return typeof value === 'object' && value !== null
 }
 
 function textOrNull(value: unknown): string | null {
@@ -1332,6 +1546,7 @@ export function writeView(
   id: string,
   creator: boolean,
   body: Readonly<Record<string, unknown>>,
+  parsed?: AssetBodyValues,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { id }
   for (const key of [
@@ -1344,8 +1559,10 @@ export function writeView(
     // 这一条只能靠 body 判，不能靠 values —— 修之前它整段缺席（只在 `create` 里被
     // `values.deleted = 0` 喂到）。
     if (key === 'deleted' && !Object.hasOwn(values, 'deleted') && Object.hasOwn(body, 'deleted')) {
-      const submitted = body.deleted
-      if (submitted !== null && submitted !== undefined) result.deleted = submitted
+      // 显示**归一后**的值（`"1"` → `1`、`1.9` → `1`），不是 body 里的原值：
+      // 实测 JVM `upsert` 命中已有行时 `deleted:"1"` 回 `1`。
+      const submitted = parsed?.echo.deleted
+      if (submitted !== undefined) result.deleted = submitted
       continue
     }
     // 文本 / 整数列：`null` 等于「未加载」，不出键。
@@ -1362,8 +1579,10 @@ export function writeView(
   const protocolId = values.protocolId
   if (categoryId !== undefined && categoryId !== null) result.category = String(categoryId)
   if (protocolId !== undefined && protocolId !== null) result.protocol = String(protocolId)
-  const thingModels = associationIdsOfOrEmpty(body.thingModels)
-  const protocols = associationIdsOfOrEmpty(body.protocols)
+  // 关联集合的出席与内容取自 {@link AssetBodyValues}（已按文档顺序判过、元素已归一）。
+  // 传不进 `parsed` 的调用方（单测直接调 `writeView()`）仍按老路从 body 读。
+  const thingModels = parsed === undefined ? associationIdsOfOrEmpty(body.thingModels) : parsed.thingModels
+  const protocols = parsed === undefined ? associationIdsOfOrEmpty(body.protocols) : parsed.protocols
   if (thingModels !== undefined) result.thingModels = thingModels
   if (protocols !== undefined) result.protocols = protocols
   if (values.updater !== undefined) result.updaterId = String(values.updater)
@@ -1410,6 +1629,7 @@ export function deviceWriteView(
   body: Readonly<Record<string, unknown>>,
   categories: readonly string[],
   user: string,
+  parsed?: AssetBodyValues,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { id }
   for (const key of [
@@ -1422,35 +1642,61 @@ export function deviceWriteView(
     // `deleted` 与产品 `writeView` 同一条（见那里）：`upsert` 已有行时库里不写、
     // 回包显示提交值。
     if (key === 'deleted' && !Object.hasOwn(values, 'deleted') && Object.hasOwn(body, 'deleted')) {
-      const submitted = body.deleted
-      if (submitted !== null && submitted !== undefined) result.deleted = submitted
+      // 显示**归一后**的值（`"1"` → `1`、`1.9` → `1`），不是 body 里的原值：
+      // 实测 JVM `upsert` 命中已有行时 `deleted:"1"` 回 `1`。
+      const submitted = parsed?.echo.deleted
+      if (submitted !== undefined) result.deleted = submitted
       continue
     }
     if (values[key] !== undefined && values[key] !== null) result[key] = values[key]
   }
   // 中段按**字母序**（与产品同一个来由，见 `writeView` 上面那段实测）：
   // `activeTime < address < … < videoUrl`，而 `config` / `displayConfig` 排在
-  // `videoUrl` **之后** —— 它们是 `varchar` 兜着 JSONB、在 Kotlin 里与别的属性不同组。
+  // `videoUrl` **之后** —— 它们是 `jsonb`，在 Kotlin 里与别的属性不同组。
   for (const key of [
     'activeTime', 'address', 'deviceKey', 'deviceStatus', 'image', 'industryType',
     'installDate', 'keepaliveTime', 'latitude', 'longitude', 'offlineTime', 'onlineTime',
     'ratedCurrent', 'rulePlanId', 'serialNumber', 'topologyLimitCurrent', 'videoUrl',
-    'config', 'displayConfig',
   ] as const) {
     if (values[key] !== undefined && values[key] !== null) result[key] = values[key]
   }
+  /**
+   * 两个 JSONB 列在**回包里**是**对象**，不是入库那段 JSON 文本。
+   *
+   * 这一条是写侧对拍剩下的一半：库里写对了，回包却把 `values` 里那段文本原样吐出去，
+   * 于是同一个 `config` 在 `create` 回包里是 `"{\"modbus\":{}}"`（字符串）、在
+   * `get` 里是对象 —— JVM 两处都是对象。实测（`:48098` vs `:48192`，20 个形状）：
+   *
+   * ```
+   * create {config:{}}         JVM 回 {"modbus":null,"s7":null}        TS 回 "{}"            ← 分叉
+   * create {config:{aaa:1}}    JVM 回 {"modbus":null,"s7":null}        TS 回 "{\"aaa\":1}"   ← 分叉（未知键也要丢）
+   * create {displayConfig:{}}  JVM 回 {twoDimensional:null,…}          TS 回 "{}"            ← 分叉
+   * ```
+   *
+   * 所以这里**复用读侧那两个归一函数**，而不是另写一份：「回包看到的就是下次 `get`
+   * 看到的」这条一致性不该靠两处实现各自记得。`undefined`（解析不出对象）时不出键，
+   * 与其它可空列同判据。
+   */
+  for (const key of ['config', 'displayConfig'] as const) {
+    if (values[key] === undefined || values[key] === null) continue
+    const normalized = key === 'config'
+      ? normalizeDeviceConfig(values[key])
+      : normalizeDisplayConfig(values[key])
+    if (normalized !== undefined) result[key] = normalized
+  }
   const areaId = values.areaId
-  if (hasCategories(body)) result.categories = categories
+  const submittedCategories = parsed === undefined ? hasCategories(body) : parsed.hasCategories
+  if (submittedCategories) result.categories = categories
   if (areaId !== undefined && areaId !== null) result.area = String(areaId)
-  const thingModels = associationIdsOfOrEmpty(body.thingModels)
-  const protocols = associationIdsOfOrEmpty(body.protocols)
+  const thingModels = parsed === undefined ? associationIdsOfOrEmpty(body.thingModels) : parsed.thingModels
+  const protocols = parsed === undefined ? associationIdsOfOrEmpty(body.protocols) : parsed.protocols
   if (thingModels !== undefined) result.thingModels = thingModels
   if (protocols !== undefined) result.protocols = protocols
   result.updaterId = user
   if (values.creator !== undefined && values.creator !== null) {
     result.creatorId = String(values.creator)
   }
-  if (hasCategories(body)) result.categoryIds = categories
+  if (submittedCategories) result.categoryIds = categories
   if (areaId !== undefined) result.areaId = areaId === null ? null : String(areaId)
   // 两个集合的扁平 id 视图排在**最后**（与产品同一位置）。原来它们紧跟各自的集合，
   // 实测 `device create` 全字段时 JVM 是 `…, updaterId, creatorId, categoryIds,

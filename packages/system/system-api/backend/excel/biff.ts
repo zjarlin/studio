@@ -356,7 +356,24 @@ function encodeSheetBody(sheet: SheetSpec, sst: SharedStrings): Uint8Array {
   sheet.rows.forEach((row, rowIndex) => {
     const excelRow = rowIndex + firstDataRow
     row.forEach((cell, column) => {
-      if (cell === null || cell === undefined || cell === '') {
+      /**
+       * `null` 与 `''` **不是同一件事**，不能合并成一条 `return`。
+       *
+       * POI（JVM 侧）对 `null` 不写单元格、对空串写一个 `LABELSST` 指向 SST 里的
+       * 空串。原先这里两者一起跳过，症状分两种，都只在导出里现形：
+       *
+       * 1. **整行消失**。真实数据里存在「七个可导出列全是空串、只有 `product_key`
+       *    是 `''`」的产品行（`iot_product.id=2126643574314061824` 就是），
+       *    七个空串全被跳过之后，这一行一个单元格都没有 —— 读侧按「有没有单元格」
+       *    判行，于是整行从导出里消失。实测产品导出 JVM 137 行 vs TS 136 行。
+       * 2. **同一列在两边形状不同**。`remark=''` 在 JVM 导出的那一格是空串，
+       *    在 TS 里没有那一格。用 Excel 打开看不出差别，但「导出再导入」和
+       *    「逐格对拍」都读得出来 —— 空串与缺格的判据不同。
+       *
+       * 保留 `LABELSST` 指向空串（而不是写 `BLANK`）：与 POI 逐字节一致，
+       * 读回来也是 `''` 而不是「缺键」（读侧 `put()` 收到空串会建一个键）。
+       */
+      if (cell === null || cell === undefined) {
         return
       }
       if (typeof cell === 'number' && Number.isFinite(cell)) {
@@ -390,15 +407,78 @@ function encodeSheetBody(sheet: SheetSpec, sst: SharedStrings): Uint8Array {
     ),
   )
 
-  return concat([
+  /**
+   * 记录顺序**必须**照 POI 的来，不能按「读起来顺」排：
+   *
+   * ```
+   * BOF │ COLINFO×n │ DIMENSIONS │ [ROW + 该行单元格]×n │ WINDOW2 │ EOF
+   * ```
+   *
+   * 原先这里是 `BOF → DIMENSIONS → WINDOW2 → COLINFO → 单元格 → EOF`，
+   * 于是 POI 一读就抛：
+   *
+   * ```
+   * IllegalArgumentException: Found EOFRecord before WindowTwoRecord was encountered
+   *   at RecordOrderer.isEndOfRowBlock(RecordOrderer.java:430)
+   *   at RowBlocksReader.<init>(RowBlocksReader.java:58)
+   * ```
+   *
+   * 判据来自 POI 自己的 `RecordOrderer.isEndOfRowBlock(sid)`（反射调用实测）：
+   *
+   * | 记录 | sid | isEndOfRowBlock |
+   * | --- | --- | --- |
+   * | `BOF` | 0x0809 | false |
+   * | `DIMENSIONS` | 0x0200 | false |
+   * | `COLINFO` | 0x007D | **true** |
+   * | `WINDOW2` | 0x023E | **true** |
+   * | `LABELSST` | 0x00FD | false |
+   * | `NUMBER` | 0x0203 | false |
+   *
+   * `RowBlocksReader` 一边扫记录一边问「这条是不是行块结束」，**是**就把行块封口。
+   * `WINDOW2` 出现在行数据之前 → 行块在第一个单元格之前就被封口 → 之后的行数据
+   * 变成「没有归属的尾部」，再撞上 `EOF` 就抛上面那句。
+   *
+   * 这条同样**只有第三方解析器看得出来**：我们自己的 `parseSheetRecords()`
+   * 是按 sid 匹配、与位置无关的，顺序怎么排都读得出（见台账教训 20）。
+   */
+  const sheetPrefix = [
     record(RID.BOF, concat([u16(0x0600), u16(BOF_WORKSHEET), u16(0x0dbb), u16(0x07cc), u32(0), u32(6)])),
-    record(RID.DIMENSIONS, concat([u32(0), u32(dimensionEnd), u16(0), u16(Math.max(1, columnCount)), u16(0)])),
-    record(RID.WINDOW2, concat([u16(0x07be), u16(0), u16(0), u16(0x0040), u32(0), u32(0), u32(0), u16(0), u16(0)])),
     ...colInfos,
-    ...headerCells,
-    ...dataCells,
+    record(RID.DIMENSIONS, concat([u32(0), u32(dimensionEnd), u16(0), u16(Math.max(1, columnCount)), u16(0)])),
+  ]
+  // 先不加 `ROW(0x0208)`：POI 对「只有单元格、没有行头」的 sheet 是接受的
+  // （行号在每条单元格记录里自带），加行头是行块缓存优化，不是语法要求。
+  const rowRecords = [...headerCells, ...dataCells]
+  const sheetSuffix = [
+    /**
+     * `WINDOW2` 的载荷是 **18 字节**，不是 24。
+     *
+     * 原来这里是 `u16(0x07be), u16(0), u16(0), u16(0x0040), u32(0), u32(0),
+     * u32(0), u16(0), u16(0)` —— 24 字节。**多出的 6 个零**让 POI 直接抛
+     * `LeftoverDataException: Initialisation of record 0x23E(WindowTwoRecord)
+     * left 6 bytes remaining still to be read`，也就是说**我们写出的每一个
+     * `.xls` 都读不回来**。
+     *
+     * 取证（`poi-5.4.1`，与 JVM 侧同版本，直接从它的 `application.jar` 里抽）：
+     *
+     * ```
+     * POI 自己的模板    WINDOW2 len=18 payload=be0700000000400000000000000000000000
+     * 本实现（修前）    WINDOW2 len=24 payload=be0700000000004000000000000000000000000000...(多 6 字节)
+     * ```
+     *
+     * 18 字节就是 **9 个 `u16`**（`be07 0000 0000 4000` 之后全是零），与 POI 的
+     * 模板逐字节相同。权威判据用 POI 自己的 `getRecordSize()`：它含 4 字节记录头，
+     * `new WindowTwoRecord().getRecordSize() == 22` → 载荷 22 − 4 = **18**。
+     * （同法核对其余记录：`BOF` 20−4=16、`DIMENSIONS` 18−4=14，与这里一致。）
+     *
+     * 为什么自己的读侧一直没发现：`readBiffSheet()` 按「声明长度」跳记录，
+     * 多出来的 6 字节被当成这条记录的一部分跳掉了，读出来的内容一个字节不差。
+     * **自洽的读写器发现不了自己的长度写错** —— 只有第三方解析器会撞上。
+     */
+    record(RID.WINDOW2, concat([u16(0x07be), u16(0), u16(0), u16(0x0040), u16(0), u16(0), u16(0), u16(0), u16(0)])),
     record(RID.EOF, new Uint8Array(0)),
-  ])
+  ]
+  return concat([...sheetPrefix, ...rowRecords, ...sheetSuffix])
 }
 
 /**

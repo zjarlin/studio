@@ -2,11 +2,7 @@
   <main
     v-meta="{
       name: '编辑资料',
-      path: '/m/edit',
       parentName: '移动端',
-      parent: '/m',
-      hidden: true,
-      mobileScreen: true
     }"
     class="edit-page"
   >
@@ -83,7 +79,7 @@ import { editPageMessages } from './messages'
 // 局部词条作用域：与 me 页同一模式，页面词条不进全局命名空间。
 const { t } = useI18n({ useScope: 'local', messages: editPageMessages })
 
-defineOptions({ name: 'ProfileEditMobile' })
+defineOptions({ name: 'ProfileEditMobile', layout: 'mobile' })
 
 // vant 组件（van-uploader / van-cell-group / van-field / van-button / van-icon）
 // 走全局注册（mobile-ui/di.ts 的 app.use(Vant)），页面直接写标签，不局部导入。

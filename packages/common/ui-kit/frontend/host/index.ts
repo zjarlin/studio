@@ -26,6 +26,10 @@ export {
     useMessage, type ConfirmOptions, type HostMessagePort
 } from './message'
 export {
+    hiddenPluginPageComponents, HOST_PLUGIN_MENUS,
+    type HostPluginMenusPort
+} from './plugin-menus'
+export {
     allows, checkPermi,
     checkRole, usePermission,
     useRole,

@@ -8,8 +8,10 @@ import {
   excelSpecOf,
   writeCfb,
   excelTitleOf,
+  readCfb,
   readWorkbookSheet,
   readWorkbookSheets,
+  workbookStreamOf,
   toExcelFileName,
   writeWorkbook,
   excelFileResponse,
@@ -140,6 +142,207 @@ describe('自往返：两种容器产出同一个 SheetContent', () => {
       // 空单元格在 BIFF8 里是 BLANK，读回来是**没有这个键**（不是空串）。
       expect(content.rows[2]?.values.has(1)).toBe(false)
     }
+  })
+
+  /**
+   * `null` 与 `''` **不是同一件事** —— 这是导出对拍里抓到的一处真缺陷。
+   *
+   * | 值 | POI | 本写入器（修前） |
+   * | --- | --- | --- |
+   * | `null` | 不写单元格 | 不写 ✓ |
+   * | `''` | 写一个指向空串的 `LABELSST` | **也不写** ✗ |
+   *
+   * 症状有两种，都只在导出里现形：
+   *
+   * 1. **整行消失**。真实数据里有「七个可导出列全是空串、只有 `product_key`
+   *    是 `''`」的产品行（`iot_product.id=2126643574314061824`），七个空串全被
+   *    跳过之后这一行一个单元格都没有，读侧按「有没有单元格」判行，于是整行
+   *    从导出里消失。实测：产品导出 JVM 137 行 vs TS 136 行。
+   * 2. **同一列两边形状不同**：`remark=''` 在 JVM 是空串格、在 TS 里没有那一格。
+   *
+   * 下面两条用例分别钉这两种症状。第 2 条用「整行全是空串」正是因为那是
+   * 症状 1 的最小复现 —— 只钉「空串写成空串」的话，把整行判断写坏仍然不红。
+   */
+  test('空串写出一个单元格，`null` 仍然不写（两者不可合并）', () => {
+    for (const fileName of ['a.xls', 'a.xlsx']) {
+      const content = readWorkbookSheet(writeWorkbook(fileName, [{
+        name: 'data',
+        titles: ['a', 'b', 'c'],
+        rows: [['', null, 'x']],
+      }]))
+      const row = content.rows[0]
+      // 空串：键在、值是空串。
+      expect(row?.values.has(0)).toBe(true)
+      expect(row?.values.get(0)).toBe('')
+      // `null`：键不在。
+      expect(row?.values.has(1)).toBe(false)
+    }
+  })
+
+  test('整行都是空串时，这一行**不会消失**', () => {
+    for (const fileName of ['a.xls', 'a.xlsx']) {
+      const content = readWorkbookSheet(writeWorkbook(fileName, [{
+        name: 'data',
+        titles: ['a', 'b', 'c'],
+        rows: [['', '', ''], ['p', 'q', 'r']],
+      }]))
+      // 修前：第一行三个空串全被跳过 → 只剩一行，且它的 rowNumber 是 3。
+      expect(content.rows).toHaveLength(2)
+      expect(content.rows.map((row) => row.rowNumber)).toEqual([2, 3])
+      expect(content.rows[0]?.values.get(0)).toBe('')
+    }
+  })
+
+  /**
+   * 记录顺序与载荷长度是**格式契约**，只有第三方解析器会因为我们写错而失败。
+   *
+   * 这一组用例不读值，只读**结构**：把 `.xls` 的 `Workbook` 流按 BIFF8 记录头
+   * 走一遍，断言
+   *
+   * 1. 顺序是 `BOF → COLINFO×n → DIMENSIONS → 单元格 → WINDOW2 → EOF`；
+   * 2. 每条记录的载荷长度等于 POI 自己的 `getRecordSize() - 4`。
+   *
+   * 判据的来源是 POI 5.4.1（与 JVM 侧同版本，直接从它的 `application.jar` 里抽）：
+   *
+   * ```java
+   * // 反射调 RecordOrderer.isEndOfRowBlock(sid)，实测
+   * BOF 0x0809 false │ DIMENSIONS 0x0200 false │ COLINFO 0x007D TRUE
+   * WINDOW2 0x023E TRUE │ LABELSST 0x00FD false │ NUMBER 0x0203 false
+   *
+   * // new <X>Record().getRecordSize()
+   * BOF 20 │ CODEPAGE 6 │ WINDOW1 22 │ DATEMODE 6 │ FONT 25│26 │ XF 24
+   * BOUNDSHEET 15│len+4 │ SST 12│len │ DIMENSIONS 18 │ WINDOW2 22
+   * COLINFO 16 │ ROW 20 │ LABELSST 14 │ NUMBER 18 │ EOF 4
+   * ```
+   *
+   * 为什么把这条做成用例而不是只写在注释里：修 WINDOW2 那 6 个多余字节时，
+   * **我们自己的读侧一个字节都没读出问题** —— 它按声明长度跳记录，正好跳过去。
+   * 只有第三方解析器会抛 `LeftoverDataException`。结构用例才是那条判据的无外部
+   * 依赖版本（有 Java 环境时可以再跑 `scripts/verify-xls-structure.py`）。
+   */
+  describe('BIFF8 结构：记录顺序与载荷长度（POI 5.4.1 判据）', () => {
+    /** POI `getRecordSize()` 减 4（记录头）后的载荷长度；`null` 表示长度可变。 */
+    const PAYLOAD_LENGTH: Record<number, number | null> = {
+      0x0809: 16,   // BOF
+      0x0042: 2,    // CODEPAGE
+      0x003d: 18,   // WINDOW1
+      0x0022: 2,    // DATEMODE
+      0x0031: null, // FONT（字体名长度可变）
+      0x00e0: 20,   // XF
+      0x0085: null, // BOUNDSHEET（表名长度可变）
+      0x00fc: null, // SST
+      0x0200: 14,   // DIMENSIONS
+      0x023e: 18,   // WINDOW2
+      0x007d: 12,   // COLINFO
+      0x0208: 16,   // ROW
+      0x00fd: 10,   // LABELSST
+      0x0203: 14,   // NUMBER
+      0x000a: 0,    // EOF
+    }
+    const SID_NAME: Record<number, string> = {
+      0x0809: 'BOF', 0x0042: 'CODEPAGE', 0x003d: 'WINDOW1', 0x0022: 'DATEMODE',
+      0x0031: 'FONT', 0x00e0: 'XF', 0x0085: 'BOUNDSHEET', 0x00fc: 'SST',
+      0x0200: 'DIMENSIONS', 0x023e: 'WINDOW2', 0x007d: 'COLINFO',
+      0x0208: 'ROW', 0x00fd: 'LABELSST', 0x0203: 'NUMBER', 0x000a: 'EOF',
+    }
+
+    /** 把 `Workbook` 流拆成 `(sid, payloadLen)` 序列，保留重复（SST 的 CONTINUE）。 */
+    const recordsOf = (fileName: string, spec: SheetSpec): { sid: number; len: number }[] => {
+      const bytes = writeWorkbook(fileName, [spec])
+      const stream = workbookStreamOf(readCfb(bytes))
+      if (stream === undefined) {
+        throw new Error('写出来的 .xls 里没有 Workbook 流')
+      }
+      const view = new DataView(stream.buffer, stream.byteOffset, stream.byteLength)
+      const out: { sid: number; len: number }[] = []
+      let offset = 0
+      let bofs = 0
+      while (offset + 4 <= stream.byteLength) {
+        const sid = view.getUint16(offset, true)
+        const len = view.getUint16(offset + 2, true)
+        out.push({ sid, len })
+        offset += 4 + len
+        if (sid === 0x0809) {
+          bofs += 1
+        } else if (sid === 0x000a && bofs >= 2) {
+          // `Workbook` 流在 CFB 里补齐到扇区边界，尾部是一串 `0x0000/len=0` 的
+          // 填充字节 —— 读记录必须在**最后一个 EOF** 收手，否则会把填充当记录。
+          break
+        }
+      }
+      return out
+    }
+
+    const SPEC: SheetSpec = {
+      name: 'data',
+      titles: ['a', 'b', 'c'],
+      widths: [10, 20, 30],
+      rows: [['x', 1, ''], ['', null, 'z']],
+    }
+
+    test('每条记录的载荷长度等于 POI 的 getRecordSize() - 4', () => {
+      const bad: string[] = []
+      for (const { sid, len } of recordsOf('a.xls', SPEC)) {
+        const expected = PAYLOAD_LENGTH[sid]
+        if (expected === null || expected === undefined) {
+          continue
+        }
+        if (len !== expected) {
+          bad.push(`0x${sid.toString(16).toUpperCase()} ${SID_NAME[sid] ?? '?'} 写成 ${len}，POI 是 ${expected}`)
+        }
+      }
+      expect(bad).toEqual([])
+    })
+
+    test('sheet 段顺序：BOF → COLINFO×n → DIMENSIONS → 单元格 → WINDOW2 → EOF', () => {
+      const records = recordsOf('a.xls', SPEC)
+      // 跳过 globals 段的 BOF。
+      const sheetFrom = records.findIndex((r, i) => i > 0 && r.sid === 0x0809)
+      expect(sheetFrom).toBeGreaterThan(0)
+      const sheet = records.slice(sheetFrom).map((r) => r.sid)
+      const last = sheet.at(-1)
+      expect(last).toBe(0x000a)
+
+      const firstCell = sheet.findIndex((sid) => sid === 0x00fd || sid === 0x0203)
+      const window2 = sheet.indexOf(0x023e)
+      const dimensions = sheet.indexOf(0x0200)
+      const firstColInfo = sheet.indexOf(0x007d)
+      expect(firstCell).toBeGreaterThan(0)
+      expect(dimensions).toBeGreaterThan(0)
+      expect(firstColInfo).toBeGreaterThan(0)
+      expect(window2).toBeGreaterThan(0)
+
+      // ① COLINFO 在 DIMENSIONS 之前（POI 是这么排的）。
+      expect(firstColInfo).toBeLessThan(dimensions)
+      // ② WINDOW2 在**所有**单元格之后。
+      expect(window2).toBeGreaterThan(firstCell)
+      // ③ WINDOW2 是 sheet 段最后两条之一（另一条是 EOF）。
+      expect(window2).toBe(sheet.length - 2)
+    })
+
+    test('WINDOW2 不能排在单元格之前（行块封口的位置）', () => {
+      // POI 的 `RowBlocksReader` 一边扫一边问 `RecordOrderer.isEndOfRowBlock(sid)`，
+      // 见到真值就给行块封口。`WINDOW2` 与 `COLINFO` 都是真值，但两者不等价：
+      //
+      // * `COLINFO` 排在行数据**之前**是安全的 —— POI 自己的模板就这么排
+      //   （实测 `J.java`：BOF → COLINFO×n → 0x009D → DIMENSIONS → ROW…）；
+      // * `WINDOW2` 排在行数据**之前**直接抛
+      //   `Found EOFRecord before WindowTwoRecord was encountered`。
+      //
+      // 差别在 `RowBlocksReader` 只在「已经有了行块」之后才对封口敏感，
+      // 而 `WINDOW2` 的封口动作会连带产生「行块已封、等 WINDOW2」的状态标记。
+      // 所以这条只钉 WINDOW2 —— 把 COLINFO 一起写进来会让用例在**正确**的
+      // 布局上变红（第一版就是那么写的，属「判据写错维度」）。
+      const records = recordsOf('a.xls', SPEC)
+      const sheetFrom = records.findIndex((r, i) => i > 0 && r.sid === 0x0809)
+      const sheet = records.slice(sheetFrom).map((r) => r.sid)
+      const window2 = sheet.indexOf(0x023e)
+      expect(window2).toBeGreaterThan(0)
+      const cellsAfterWindow2 = sheet
+        .slice(window2)
+        .filter((sid) => sid === 0x00fd || sid === 0x0203)
+      expect(cellsAfterWindow2).toEqual([])
+    })
   })
 
   test('行号是 1 起，表头是第 1 行、第一条数据是第 2 行', () => {

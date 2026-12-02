@@ -84,6 +84,7 @@ import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
 import {
   currentTimestamp,
+  dictionaryCellOf,
   excelSpecOf,
   ExcelDictionarySnapshot,
   ExcelValidationError,
@@ -598,16 +599,14 @@ export class AssetExcelService {
    * `99` 导出成 `99` 而不是空单元格。
    */
   private projectDeviceRow(row: DeviceExportRow, dictionary: ExcelDictionarySnapshot): readonly SheetCell[] {
-    const status = row.status ?? null
-    const statusText = status === null
-      ? null
-      : dictionary.labelOf(COMMON_STATUS_DICT, String(status)) ?? status
     return [
       textOf(row.deviceKey),
       textOf(row.name),
       nullableTextOf(row.categoryNames) ?? '',
       textOf(row.address),
-      statusText,
+      // 回退给的是**原始 `Int`**，不是它的字符串形式 —— 字典外的 `status = 99`
+      // 必须仍是数字格（JVM `?:` 右边是 `Int`）。见 `dictionaryCellOf` 的注释。
+      dictionaryCellOf(row.status ?? null, COMMON_STATUS_DICT, dictionary),
       row.keepaliveTime ?? null,
       textOf(row.productName),
       textOf(row.productModel),
@@ -623,6 +622,23 @@ export class AssetExcelService {
    * 这与 JVM 的回滚语义不同，记在偏离里。要恢复整批原子性只需把 `for` 包一层
    * `db.transaction`，但那样行号只能靠 `rows.indexOf` 反查，而 `sink` 已经给了
    * `rowNumbers`，所以这里用「每行一个事务 + 逐行报错」。
+   *
+   * ## 返回值是 Jimmer 的 `totalAffectedRowCount`，不是「插了几台设备」
+   *
+   * JVM 最后一句是
+   * `sqlClient.saveEntities(devices).getTotalAffectedRowCount()`，它把
+   * **翻成 SQL 语句的每一行**都算进去，包括关联表。逐条实测（真库 `wt_imp_jvm`）：
+   *
+   * | 提交 | `data` | 拆解 | 库里的 Δ |
+   * | --- | --- | --- | --- |
+   * | 1 行（分类 A + 产品 P） | **3** | 设备 1 + `device_category_mapping` 1 + `base_node_relation` 1 | 设备 +1 / 边 +2 |
+   * | 同上，两行、同一分类 | **6** | 每行都是 3 | 设备 +2 / 边 +4 |
+   * | 三行（分类 A,A,B + 产品 P） | **9** | 每行都是 3 | 设备 +3 / 边 +6 |
+   *
+   * 所以这里不能只回 `rows.length`：那样两行会从 6 变成 2。
+   * `bumpAssemblyState`（`iot_assembly_state` 的 revision+1）与 `linkProduct` 末尾
+   * 那句 `update iot_node set tenant_id` **都不计**：前者是 Jimmer 视野外的裸 SQL，
+   * 后者是 UPDATE 而不是关联边的 insert/delete。
    */
   private deviceRowSink(
     context: HttpContext,
@@ -662,10 +678,11 @@ export class AssetExcelService {
             } else {
               await this.saveOn(session, DEVICE, { id, ...values }, 'UPDATE')
             }
-            await this.replaceCategories(session, id, [device.categoryId])
-            await this.linkProduct(session, id, device.productId, tenantId)
+            const categories = await this.replaceCategories(session, id, [device.categoryId])
+            const productEdge = await this.linkProduct(session, id, device.productId, tenantId)
             await this.bumpAssemblyState(session, id)
-            return 1
+            // 一行的「受影响行数」= 设备主行 1 + 分类边 + 产品边（见 `deviceRowSink` 的注释）。
+            return 1 + categories + productEdge
           })
         }
         // ③ 整批成功后才发通知（JVM 在同一事务里，这里事务边界不同，见文件头）。
@@ -750,21 +767,30 @@ export class AssetExcelService {
     }
   }
 
-  /** `device_category_mapping` 的整体替换（导入只有一列分类，等价于「清空再插一条」）。 */
-  private async replaceCategories(session: OrmSession, deviceId: string, categoryIds: readonly string[]): Promise<void> {
+  /**
+   * `device_category_mapping` 的整体替换（导入只有一列分类，等价于「清空再插一条」）。
+   *
+   * 回**被写的边数**（新增 + 删除）：Jimmer 的 `VIOLENTLY_REPLACE` 会让这两类行
+   * 都进 `totalAffectedRowCount`，而导入的返回值就是那个和（见 `deviceRowSink`）。
+   */
+  private async replaceCategories(session: OrmSession, deviceId: string, categoryIds: readonly string[]): Promise<number> {
     const wanted = new Set(categoryIds.filter((id) => id.length > 0))
     const existing = await this.db.selectsIn(session, MAPPING, ['deviceId', 'categoryId'])
       .whereIn('deviceId', [deviceId])
     const current = new Set(existing.map((row) => String(row.categoryId)))
+    let changed = 0
     for (const categoryId of current) {
       if (!wanted.has(categoryId)) {
         await this.db.deletesIn(session, MAPPING).where({ deviceId, categoryId })
+        changed += 1
       }
     }
-    for (const categoryId of wanted) {
-      if (current.has(categoryId)) continue
-      await this.db.insertsIn(session, MAPPING).values([{ deviceId, categoryId }])
+    const added = [...wanted].filter((categoryId) => !current.has(categoryId))
+    if (added.length > 0) {
+      await this.db.insertsIn(session, MAPPING).values(added.map((categoryId) => ({ deviceId, categoryId })))
+      changed += added.length
     }
+    return changed
   }
 
   /**
@@ -781,13 +807,16 @@ export class AssetExcelService {
    *
    * **`productId: null` 表示「不设产品」**（导入模板里 `*所属产品` 是必填，所以
    * 实际走不到；保留这条分支是为了 `updateSupport` 的 UPDATE 路径能显式解绑）。
+   *
+   * 回**被写的边数**（删 + 插）：Jimmer 的 `AssociatedSaveMode.MERGE` 把两类行都
+   * 计入 `totalAffectedRowCount`，而导入的返回值就是那个和（见 `deviceRowSink`）。
    */
   private async linkProduct(
     session: OrmSession,
     deviceId: string,
     productId: string | null,
     tenantId: number | null,
-  ): Promise<void> {
+  ): Promise<number> {
     const deviceNode = await this.nodeOfSource(session, 'iot_device', deviceId)
     if (deviceNode === undefined) {
       throw platformError('validation', `设备节点不存在：${deviceId}`)
@@ -799,13 +828,15 @@ export class AssetExcelService {
       }
     }
     // 旧边（不论目标是谁）先删 —— `delete from base_node_relation where from_node_id = ? and relation = 'PRODUCT'`。
-    await session.query(
+    const removed = await session.query(
       `delete from base_node_relation where from_node_id = ${this.placeholder(1)} and relation = 'PRODUCT'`,
       [deviceNode.id],
     )
-    if (productId === null) return
+    // `DbQueryResult` 只承诺 `rowCount`（两种驱动都有），`affected` 是 pg 特有的。
+    let changed = Number(removed.rowCount ?? 0) || 0
+    if (productId === null) return changed
     const productNode = await this.nodeOfSource(session, 'iot_product', productId)
-    if (productNode === undefined) return
+    if (productNode === undefined) return changed
     await this.db.insertsIn(session, RELATION).values([{
       id: legacyIdGenerator.next(),
       createTime: currentTimestamp(),
@@ -817,8 +848,10 @@ export class AssetExcelService {
       slot: '',
       sort: 0,
     }])
+    changed += 1
     // 图节点登记与租户继承：`iot_node.tenant_id` 为 NULL 时补上当前租户
     // （`AssemblyWriteService` 首次保存时同一个动作，Kotlin `Writer :52`）。
+    // 这一句是 `update`（不是 insert/delete 的关联边），Jimmer 不计入受影响行数。
     if (tenantId !== null) {
       await session.query(
         `update iot_node set tenant_id = ${this.placeholder(1)} where id = ${this.placeholder(2)}`
@@ -826,6 +859,7 @@ export class AssetExcelService {
         [String(tenantId), deviceNode.id],
       )
     }
+    return changed
   }
 
   /**

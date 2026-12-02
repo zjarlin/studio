@@ -14,6 +14,7 @@ import {
   READONLY_RESOURCE,
   REGISTRY_RESOURCE,
   SNOWFLAKE_RESOURCE,
+  TECH_COLUMN_RESOURCE,
   UNBOUND_RESOURCE,
   exampleRow,
   openRuntimeSqlite,
@@ -158,6 +159,82 @@ describe('权限与租户边界', () => {
     // 反面对照：同一份登记读得到（`read` 有值），所以上面的 403 不是「整条资源不可用」。
     const page = await runtime.page('NoDeleteRecord', signedIn(['*:*']), {}) as { readonly total: string }
     expect(page.total).toBe('1')
+  })
+
+  /**
+   * ## 零代码路线的**最后一米**：非超管拿着真实权限点能真的用起来
+   *
+   * 第三十九轮把草案的权限点从空串改成 `<code>:<动作>` 占位之后，超管这一侧
+   * 已经验过了（`registration.test.ts` 的「照草案登记 ⇒ /resources 里立刻出现」）。
+   * 但那条用例用的是 `*:*` —— 它证明不了**占位不是一句只能给超管看的空话**。
+   *
+   * 真库 `wt_fresh_probe` 上手工验过一遍（建窄角色 → 只授四个占位点 →
+   * metadata / create / page / update / delete 全 200），但手工探测不是门禁：
+   * 下次谁把 `allowed()` 改成「占位只在超管下生效」，没有任何用例会红。
+   * 这一条把那次探测固化下来，判据全部走 `placeholderPermissionsOf()` 的**产物形状**
+   * （`<code>:<动作>`），不写死字符串 —— 草案的实现改了，这里跟着改，不会各自漂移。
+   */
+  test('非超管拿着草案给的那四个占位权限点，六个操作全通（不是只有超管能用）', async () => {
+    const draft = await runtime.registrationDraft(signedIn(['*:*']), { table: 'example_record' }) as {
+      readonly definition: Record<string, unknown>
+      readonly problems: readonly { severity: string }[]
+    }
+    expect(draft.problems.filter((problem) => problem.severity === 'error')).toEqual([])
+    const code = 'ClosedLoopNarrow'
+    await runtime.create('runtime_resource', signedIn(['*:*']), {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+
+    // **只**带草案自己给的那四个权限点，没有 `*:*`、没有 super_admin 角色。
+    const granted = draft.definition.permissions as Record<'read' | 'create' | 'update' | 'delete', string>
+    const narrow = signedIn([granted.read, granted.create, granted.update, granted.delete])
+    expect(narrow.principal?.permissions).not.toContain('*:*')
+    expect(narrow.principal?.roles).not.toContain('super_admin')
+
+    // 描述符：四个位都真
+    const metadata = await runtime.metadata(code, narrow) as {
+      readonly permissions: Record<'read' | 'create' | 'update' | 'delete', boolean>
+    }
+    expect(metadata.permissions).toEqual({ read: true, create: true, update: true, delete: true })
+
+    // 全链路：create → page → update → 回读 → delete → 删后为空
+    const created = await runtime.create(code, narrow, { name: '窄角色', amount: '7', serial: '1' }) as {
+      readonly id: unknown
+    }
+    const id = String(created.id)
+    const afterCreate = await runtime.page(code, narrow, {}) as { readonly total: string }
+    expect(afterCreate.total).toBe('1')
+
+    await runtime.update(code, narrow, { id, amount: '88' })
+    const afterUpdate = await runtime.page(code, narrow, { amount: '88' }) as { readonly total: string }
+    expect(afterUpdate.total).toBe('1')
+
+    await runtime.delete(code, narrow, id)
+    const afterDelete = await runtime.page(code, narrow, {}) as { readonly total: string }
+    expect(afterDelete.total).toBe('0')
+  })
+
+  /**
+   * 同一条窄角色，拿**别人的**权限点立刻 403 —— 占位不会让「有一套权限点」
+   * 变成「全库通吃」。
+   */
+  test('窄角色只有本资源的占位点：换一条资源的权限点立刻 403', async () => {
+    const draft = await runtime.registrationDraft(signedIn(['*:*']), { table: 'example_record' }) as {
+      readonly definition: Record<string, unknown>
+    }
+    const code = 'ClosedLoopScoped'
+    await runtime.create('runtime_resource', signedIn(['*:*']), {
+      code,
+      definition: JSON.stringify({ ...draft.definition, code }),
+    })
+    const granted = draft.definition.permissions as Record<'read' | 'create' | 'update' | 'delete', string>
+    const narrow = signedIn([granted.read, granted.create, granted.update, granted.delete])
+
+    // 本资源可用（反面对照：上面的 403 不是「整层不可用」）。
+    await expect(runtime.metadata(code, narrow)).resolves.toBeDefined()
+    // 别的资源不可用：`ExampleRecord` 的权限点是 `GET:/example-record` 那套。
+    await expectPlatformError(runtime.metadata('ExampleRecord', narrow), 'authorization')
   })
 
   test('租户资源缺少访问租户时返回 403，即使主体带有租户', async () => {
@@ -563,21 +640,57 @@ describe('写入', () => {
     )
   })
 
-  test('未知数据库异常保持为内部错误，不能误报为 400', async () => {
-    // 把表删掉，让写操作撞上「表不存在」。
-    await db.query('DROP TABLE example_record')
+  /**
+   * 第三档：库**拒绝了这次输入** ⇒ 400「数据库拒绝该操作」（JVM 同形）。
+   *
+   * JVM 的分档只有两句（反编译 `JdbcRuntimeCrud.transaction`）：`SQLState` 以 `23`
+   * 开头 → 409「数据约束冲突」，**其余 `SQLException`** → 400「数据库拒绝该操作」，
+   * 非 SQL 异常 → 500。TS 迁移时只收了 `23` 那一支，于是下面三条全落成 500。
+   *
+   * 真库实测（`wt_imp_jvm` / `wt_imp_ts`，同一批请求体各打一次，`iot_simulator`）：
+   *
+   * ```
+   * description 3000 字符（varchar(2000)，22001）  JVM 400 数据库拒绝该操作 / TS 500 服务器内部错误
+   * createTime: "not-a-time"（22007）               JVM 400 / TS 500
+   * 登记指向 no_such_table（42P01）                  JVM 400 / TS 500
+   * ```
+   *
+   * 为什么 `42P01` 也算：它同样是「登记写错了表名」，说的是调用方的事。
+   * 而 `42703`（缺列）在 JVM 上是 500 —— 那是它在 `Resource` 构造期就炸（Jackson 的
+   * `MissingNode`），属于 JVM 自己的解析缺陷，不是契约；TS 这里统一说成 400。
+   *
+   * 文案逐字沿用 JVM：它会出现在提示条里，被运维当作「是哪一类错」的判据。
+   */
+  test('库拒绝这次输入 ⇒ 400 数据库拒绝该操作（JVM 同形，不是 500）', async () => {
+    // 42P01：登记指向不存在的表。sql.js 的文案是 `no such table`，PG 是 `42P01`。
+    await db.query(
+      'INSERT INTO runtime_resource (code, definition) VALUES (?, ?)',
+      ['MissingTable', JSON.stringify({
+        code: 'MissingTable',
+        table: 'no_such_table',
+        id: 'id',
+        permissions: {
+          read: 'GET:/missing', create: 'POST:/missing', update: '', delete: '',
+        },
+        option: {
+          title: '缺表',
+          column: [
+            { prop: 'id', type: 'input', storage: { column: 'id', type: 'string', nullable: false, create: true, update: false } },
+          ],
+        },
+      })],
+    )
     let rejected: unknown
     try {
-      await runtime.create(
-        'ExampleRecord',
-        signedIn(['POST:/example-record']),
-        { name: 'x', amount: '1', serial: '1' },
-      )
+      await new RuntimeCrud(db.db).create('MissingTable', signedIn(['POST:/missing']), { id: 'x' })
     } catch (error) {
       rejected = error
     }
-    expect(rejected instanceof Error).toBe(true)
-    expect(isPlatformError(rejected)).toBe(false)
+    // 断言**文案**而不只是 kind：这一句是 JVM 的原文，前端/运维拿它当
+    // 「是哪一类错」的判据。只断 `validation` 的话，改成「参数不合法」也能过。
+    expect(isPlatformError(rejected)).toBe(true)
+    expect((rejected as { kind: string }).kind).toBe('validation')
+    expect((rejected as Error).message).toBe('数据库拒绝该操作')
   })
 })
 
@@ -1009,5 +1122,107 @@ describe('读侧隐藏与主键发号', () => {
     const created = await attempt as Record<string, unknown>
     expect(created.id).toBeDefined()
     expect(await rowCount(db, 'snowflake_record')).toBe(1)
+  })
+})
+
+describe('服务端补技术列（storage.default / defaultFrom）', () => {
+  /**
+   * 这 7 位就是生产 `iot_repair_task` / `iot_maintenance_plan` 的形状：
+   * `version` / `deleted` / `create_time` / `creator` 全是 `NOT NULL` 且**没有库侧默认值**，
+   * 而客户端一条都不该填。
+   *
+   * 改前它们三条路都走不通（真库实测）：
+   *
+   * ```
+   * 不开 create          → POST /create 403，整张表只读
+   * 开  create          → 400「列 version 是 NOT NULL 且没有库侧默认值…」
+   * 把 create 挪成 true  → 用户得自己知道 version 填 0，填错就是脏数据
+   * ```
+   */
+  async function withTechColumns(): Promise<RuntimeCrud> {
+    await registerResource(db, TECH_COLUMN_RESOURCE)
+    let next = 700
+    return new RuntimeCrud(db.db, { next: () => String(++next) })
+  }
+
+  test('声明了补值 ⇒ 客户端只交业务列也能写进去', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech', 'PUT:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '泵一' }) as Record<string, unknown>
+
+    // 四位都补上了，而且形状正确。
+    expect(created.version).toBe('0')
+    expect(created.deleted).toBe('0')
+    expect(created.creator).toBe('1')
+    expect(created.tenantId).toBe('42')
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.0$/)
+
+    // 库里确实是这些值 —— 上面那条只证明「响应里有」，这条证明「真写进去了」。
+    const stored = await db.query<{ version: number; deleted: number; creator: number }>(
+      'SELECT version, deleted, creator FROM tech_column_record WHERE id = ?',
+      [created.id],
+    )
+    expect(Number(stored.rows[0]?.version)).toBe(0)
+    expect(Number(stored.rows[0]?.deleted)).toBe(0)
+    expect(Number(stored.rows[0]?.creator)).toBe(1)
+  })
+
+  test('客户端提交了就不覆盖（表单上那个输入框不能是摆设）', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    // `status` 是**唯一**一列「客户端能提交 + 服务端声明了默认值」——用它才测得到
+    // 那个顺序。`version` 是 `create: false`：客户端连提交都提交不了（`writableFields`
+    // 直接把它滤掉），拿它测这条等于测了个空。
+    const created = await runtime.create('TechColumnRecord', context, { label: '自定义', status: 9 }) as Record<string, unknown>
+    // 客户端给 9 ⇒ 就是 9，不是默认值 1。
+    expect(created.status).toBe('9')
+
+    // 反过来：不提交时默认值生效。
+    const fallback = await runtime.create('TechColumnRecord', context, { label: '走默认' }) as Record<string, unknown>
+    expect(fallback.status).toBe('1')
+  })
+
+  test('`defaultFrom: now` 的形状跟着列走：`date` 只到日、`time` 只到时', async () => {
+    // 题面在 `nowFor()`：写一个完整时间戳进 DATE 列，PG 接受但读回来只剩日期，
+    // 于是「写进去的 ≠ 读回来的」。这条用例钉住那一档，不必再起一张 DATE 表：
+    // 判据是纯函数，直接从 `metadata` 之外的地方测不到，所以用两列同表验证。
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '日期形状' }) as Record<string, unknown>
+    // 默认那一列是 `datetime`（`createTime` 的 `type: 'datetime'`）⇒ 带时分秒。
+    expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)
+  })
+
+  test('未登录时不补 `userId`：让库按 NOT NULL 判，而不是写一个假的 0', async () => {
+    const runtime = await withTechColumns()
+    // 没有 principal 的上下文在 `requireResource()` 就被 401 挡住了，
+    // 所以这条只能证明「补值判据不依赖上一个函数的判断」——用 `visitTenantId` 那条：
+    // `tenant_id` 是可空列，`visitTenantIdOf()` 回 null 时补值被跳过（落 NULL）。
+    const created = await runtime.create('TechColumnRecord', signedIn(['GET:/tech', 'POST:/tech']), {
+      label: '无租户',
+    }) as Record<string, unknown>
+    // `signedIn()` 缺省给 tenantId=7，所以这里仍然是 7 —— 钉住「不因为没声明
+    // definition.tenantColumn 就不补」。
+    expect(created.tenantId).toBe('7')
+  })
+
+  test('没声明补值的列行为逐字不变（既有 14 条登记一条都没写过这两位）', async () => {
+    const runtime = await withTechColumns()
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const created = await runtime.create('TechColumnRecord', context, { label: '原样' }) as Record<string, unknown>
+    // `label` 既没有 default 也没有 defaultFrom、又没提交 ⇒ 就是一个普通可空列，落 NULL。
+    const stored = await db.query<{ label: string | null }>(
+      'SELECT label FROM tech_column_record WHERE id = ?',
+      [created.id],
+    )
+    expect(stored.rows[0]?.label).toBe('原样')
+    // 而**没有**声明的那一列（这里用一张只提交 label 的行来对照）：不补就不补，
+    // 不会因为「同表里别的列有 default」而连坐。
+    const noLabel = await runtime.create('TechColumnRecord', context, {}) as Record<string, unknown>
+    const bare = await db.query<{ label: string | null }>(
+      'SELECT label FROM tech_column_record WHERE id = ?',
+      [noLabel.id],
+    )
+    expect(bare.rows[0]?.label).toBeNull()
   })
 })

@@ -25,6 +25,7 @@ import {
   type QueryOptions,
 } from '@zjarlin/grm-db/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
+import { assemblyOwnerAssetId } from '../assembly-id.ts'
 import type {
   AssemblyConfiguration,
   AssemblyView,
@@ -343,7 +344,11 @@ export class AssemblyWriteService {
 
   // ------------------------------------------------------------------ owner
 
-  /** 与 `AssemblyViewService.ownerNodeId()` 同口径，但在事务的 manager 上执行。 */
+  /**
+   * 与 `AssemblyViewService.ownerNodeId()` 同口径，但在事务的 manager 上执行。
+   * 两档文案与业务码见那边的注释（`产品或设备不存在` / `资产尚未建立图身份或无权访问`，
+   * 都是 400 —— 不是 `AssemblyReader.requireOwner()` 那句 403）。
+   */
   private async ownerNode(
     manager: OrmSession,
     kind: Kind,
@@ -352,26 +357,30 @@ export class AssemblyWriteService {
   ): Promise<string> {
     const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
+    // 与 `AssemblyViewService.ownerNodeId()` 同一个入口：`id` 还是原文时先过
+    // `toLongOrNull()`（Kotlin `owner.id.toLongOrNull()`）。放在这里而不是路由入口，
+    // 是因为 JVM 把这一档排到 `call.receive<T>()` **之后**（见 `../assembly-id.ts`）。
+    const assetId = assemblyOwnerAssetId(id)
 
     // ① 资产存在且未删除（Kotlin `@LogicalDeleted` → `deleted = 0`）。
     const assets = await this.rowsOf<{ readonly id: unknown }>(manager, sourceEntity, ['id'], {
       filters: [
-        { kind: 'equals', property: 'id', value: id },
+        { kind: 'equals', property: 'id', value: assetId },
         { kind: 'equals', property: 'deleted', value: 0 },
       ],
     })
-    if (assets.length === 0) throw businessError(403, '设备或产品不属于当前租户')
+    if (assets.length === 0) throw businessError(400, '产品或设备不存在')
 
     // ② 找到图节点（Kotlin `AssemblyDatabase.owner`）。
     const nodes = await this.rowsOf<{ readonly id: unknown }>(manager, NODE, ['id'], {
       filters: [
         { kind: 'equals', property: 'sourceType', value: sourceTable },
-        { kind: 'equals', property: 'sourceId', value: id },
+        { kind: 'equals', property: 'sourceId', value: assetId },
       ],
       where: nodeVisible(tenantId),
     })
     const value = nodes[0]?.id
-    if (value === undefined || value === null) throw businessError(403, '设备或产品不属于当前租户')
+    if (value === undefined || value === null) throw businessError(400, '资产尚未建立图身份或无权访问')
     return String(value)
   }
 

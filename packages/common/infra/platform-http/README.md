@@ -4,13 +4,43 @@ REST 路由层：功能包只写 `defineRouteApp(...)`，宿主把它们合到�
 404/405 判定、CORS 都在上层适配器里）。同一个 app 既能挂 `Bun.serve`，也能被契约测试当
 内存处理器直接调 —— 没有第二套协议，也没有第二份业务实现。
 
-## 三块
+## 文件分工
 
 | 文件 | 内容 |
 | --- | --- |
 | `backend/route-app.ts` | `defineRouteApp` / `RouteApp` / `RouteSpec` / `RouteMeta` / `ApiController` / `routeAppsOf`，以及请求体、平台错误、客户端地址这些通道 |
 | `backend/openapi.ts` | 路由表 → OpenAPI 3.1 文档的**纯函数**（`openApiDocumentOf` / `openApiTextOf`） |
 | `backend/multipart.ts` | RFC 7578 的形状 + Ktor `PartData` 语义的解析器（协议层，不是某张表的业务判断） |
+| `backend/route-log.ts` | 访问日志的三条钩子 + 进程级出口（`installRouteLog` / `installRequestLog`） |
+| `backend/log-redaction.ts` | 脱敏纯函数（`redact` / `summarizeBody` / `loggedHeaders`），日志里任何字段都过它 |
+| `backend/request-facts.ts` | 挂在 `Request` 上的平台事实（原始方法、套接字对端），`route-app` 与 `route-log` 共用 |
+| `backend/aspects.ts` | `AspectElysia` / `installRouteAspects` / `withCallFrame`：把 `@zjarlin/aspectt` 接到 `defineRouteApp` 上（注册 handler 时织一层，分发时建流程上下文） |
+| `backend/route-auth.ts` | 鉴权切面的**唯一**实现（`installRouteAuthAspect` 幂等 / `ROUTE_AUTH_MESSAGE` / `requireCurrentPrincipal` / `currentVisitTenantId` / `currentUserId`） |
+
+## 鉴权：一条切面，不是 150 行
+
+`defineRouteApp` 建路由时**自动**装上「非匿名路由必须有主体」这条切面
+（`installRouteAuthAspect()`，按 id 幂等），所以：
+
+- 处理器里**不再**写 `requirePrincipalOf(context)`。本仓曾累积 150 处手写校验，
+  它们已经全部删除 —— 漏写一条不报错，只是那条端点静默变成匿名可访问。
+- 匿名的唯一开口是 `{ detail: { anonymous: true } }`（`undefined` 也拦，方向在安全的那侧）。
+- 401 在**进处理器之前**抛，文案固定 `未登录或令牌已失效`（旧协议原文），
+  所以「鉴权先于读请求体」不再是靠人守的次序：匿名 + 坏 JSON 得到 401 而不是 400。
+- 服务层要身份时**现取**：`requireCurrentPrincipal()` / `currentVisitTenantId()` /
+  `currentUserId()`，值来自本次分发的流程上下文（`AsyncLocalStorage`），并发不串号。
+  不在任何调用里时分别抛 401 / 回 `null` —— 定时任务不会被当成匿名用户。
+
+`requirePrincipalOf(context)` 仍然导出：它是「手工判一次」的底层工具，契约用例与
+少数需要显式入参的场景还在用，但它不该再出现在功能包的路由处理器里。
+
+单测直接调服务时要自己建帧（HTTP 分发入口会建）：
+
+```ts
+import { runInCall } from '@zjarlin/platform-http/backend'
+
+await runInCall({ context, label: 'case' }, () => service.authorize())
+```
 
 ## 路由表由实现反查
 
@@ -71,6 +101,112 @@ TypeBox 的 schema 上挂着符号键（`Symbol(TypeBox.Kind)` / `Symbol(TypeBox
 合并结果。少读这一份，文档会把未实现的端点一起发布出去，接口库于是为它们各生成一张卡片，
 点「测试」得到 404 —— 看起来像后端坏了。
 
+## 访问日志
+
+`defineRouteApp` 建实例时**自动**挂上三条钩子，功能包什么都不用写：
+
+```
+[Request]  [GET] /system/dept/list     {routeKey, method, path, route, userId, tenantId, query, params, body, headers, clientIp}
+[Response] [GET] /system/dept/list     {…, status: 200, durationMs: 3, responseKind: "object"}
+[Response] [POST] /system/auth/login 失败  {…, status: 400, errorKind: "validation", errorMessage: "用户名或密码不正确"}
+```
+
+`message` 是给人扫的一行，`fields` 是给机器筛的结构化字段 —— 桥接层把两者一起写出，
+所以「`grep '[Request]'` 看流量」与「按 `routeKey` / `status` 过滤」同时成立。
+
+宿主只需要装一个**出口**（进程级，一次）：
+
+```ts
+// backend-ts/src/app/host/plugins.ts（应用插件 apply()）
+const release = installRequestLog({ enabled: logLevel !== 'warn' && logLevel !== 'error', log: (entry) => logger.info(entry.message, entry.fields) })
+root.effect(() => () => release())
+```
+
+出口是进程级的而不是 `defineRouteApp` 的入参：`RouteApp` 在**容器注入**那一刻就建好了
+（`@Single(ApiController)` 的 eager 单例），而 `LOG_LEVEL` 要到插件阶段才解析完。按
+「注册时传快照」接，症状是**日志永远不打、且没有任何报错** —— 与
+`installRouteAuthAspect()` 同一条取舍。
+
+### 为什么不是截图里那段 `mapResponse`
+
+截图那种写法（`.onBeforeHandle('global', …)` + `.mapResponse('global', …)`）在本仓
+**不生效**。`defineRouteApp` 固定 `aot: false`（见 `route-app.ts` 的 `ELYSIA_OPTIONS`），
+实测（bun 1.4.2 / elysia 1.4.32）：
+
+| 钩子 | `aot: false` 下的行为 |
+| --- | --- |
+| `mapResponse` | **一次都不触发**（`handle` 走 `createDynamicHandler`，不调 `event.mapResponse`） |
+| `onAfterHandle` | 触发，同步，`ctx.response` 就是处理器的原返回值 |
+| `onAfterResponse` | 触发，但被 `setImmediate` 推迟到响应写出之后 |
+| `onError` | 触发，**第一个返回非空值的处理器赢** |
+
+所以「渲染阶段」换成 `onAfterHandle`：同样是「处理器跑完、还没序列化」的时刻，但它真的会跑。
+三条路径的分工是：正常返回记 `onAfterHandle`，抛错 / 校验失败 / 请求体坏记 `onError`，
+**路由没命中不记**（同一 `routeKey` 下可能挂着多个 `RouteApp`，适配器逐个试 ——
+在这里记「没命中」会让一条请求产出两三条日志而只有一条是真的）。
+
+`onError` 必须排在平台自己的 `onError` **前面**：后者一定会 `return` 错误信封，
+排在它后面 = 永远不执行、且不报错。`route-app.ts` 的链式顺序因此固定为
+`derive → 日志三钩 → 平台 onError → 平台 onAfterHandle`。
+
+另外两个实测事实写进了实现：`ctx.body` 在 `aot: false` 下是 `undefined`（请求体只能从
+`derive` 给的 `rawBody` 读），`ctx.set.status` 可能是数字也可能是状态名（要过 `StatusMap`）。
+
+### 两条通道：进了路由的，和没进的
+
+上面那三条钩子挂在 Elysia 实例上，只能看见**进了 Elysia** 的请求。而下面这几类在
+进 Elysia **之前**就被适配器拒了，一条钩子都不会触发：
+
+| 情况 | 谁拒的 | 进 Elysia 了吗 |
+| --- | --- | --- |
+| 缺令牌 / 令牌失效 | `contexts.authenticated()` | 没有 |
+| 路径没注册 | `matchRoute()` 抛 `RouteNotRegistered` | 没有 |
+| 方法不对 | `matchRoute()` 抛 `MethodNotAllowed` | 没有 |
+| `tenant-id` 不是整数 | `contexts.validate()` | 没有 |
+
+只装路由钩子的话，这几类请求在日志里**完全不存在** —— 而它们恰恰是最常被问起的
+那几类。所以适配器在自己的 `catch` 里补一条 `logRejectedRequest(...)`，两个通道共用
+同一个出口、同一套字段名与脱敏判据：
+
+```
+[Request]  [GET] /system/dept/list   {layer: "adapter", method, path, path: "/system/dept/list", requestPath: "/admin-api/system/dept/list", query, headers}
+[Response] [GET] /system/dept/list 失败  {layer: "adapter", status: 200, code: 401, errorKind: "authentication", errorMessage: "未登录或令牌已失效", durationMs: 2}
+```
+
+三个字段是这条通道独有的，各有各的用处：
+
+- `layer: "adapter"` —— 有 `routeKey` = 进了某个功能包；`adapter` = 连路由都没进。
+  缺了它，两者只差「一个字段有没有」，看不出是两种性质。
+- `path` 是**剥掉 `API_PREFIX`** 之后的（与路由层同名同值），`requestPath` 才是原始
+  URL（只在两者不同时出现）。不这么分，「按 path 分组数请求」会得到两批互不相交的
+  键 —— 而这种分裂**不会报错**，只是让「这个端点被调了多少次」永远少一半。
+- `code` 是信封里的业务码。旧协议绝大多数拒绝是 `http=200 + code=401`，只记 `status`
+  的话日志里全是 200，而排障时问的正是「为什么 401」。两个数字不一致本身就是这个
+  协议的特征。
+
+这一层**不读请求体**：拒绝发生在「还没解析请求体」的时刻，读它会把流吃掉，而这条
+请求不会再被转发 —— 日志里多一份正文，调用方少一份能复现的字节。
+
+### 记录什么、不记录什么
+
+- **记**：方法、路径、路由模板、路由模块键、状态码、耗时、登录用户与租户、查询参数、
+  路径参数、请求体（脱敏后）、白名单请求头（9 个，含 `tenant-id` / `visit-tenant-id`）、客户端地址。
+- **不记**：任何响应正文。响应可能是 SSE 流（`upload-progress/stream`）——读它会把流
+  吃掉、让客户端永远收不到事件；对 JSON 响应再序列化一遍则让日志量随业务数据量线性
+  增长，采集端按行切分时整批丢弃。截图里 `redact(await responseBody(value))` 那一句
+  在有流式端点的宿主上不能照抄，这是一处**有意**的偏离。
+- **脱敏**：键名命中即遮（`password` / `token` / `secret` / `credential` / `captcha` /
+  `authorization` / `cookie` / …），单值超过 256 字符截断，集合超过 50 条截断，
+  深度 6，`Error` 只留 name/message，二进制只留「多少字节 + content-type」。
+  判据全在 `log-redaction.ts` 一处，`redact` / `summarizeBody` 也导出给宿主的启动期
+  错误日志用 —— 同一个部署里不该有两套「什么算敏感」。
+
+`tests/log-redaction.test.ts` 用端到端用例钉住这些边界：登录体的 `password` 变成 `***`、
+上传体只剩字节数、失败请求走 `error` 而不是 `response`、`enabled: false` 时一条都不产出、
+`HEAD` 重派后仍记客户端原本的方法；适配器那条通道另有六条（含「凭据头一个字节都不进
+日志」与「`path` 与路由层同形」）。宿主侧再接一层 `backend-ts/tests/app/host-request-log.test.ts`：
+出口装上了没有、`LOG_LEVEL` 是不是真开关、关停后出口有没有摘掉。
+
 ## OpenAPI 投影
 
 ```ts
@@ -114,7 +250,7 @@ operationId 的后缀按出现顺序。这是接口库增量同步的前提 —�
 ## 验证
 
 ```bash
-bun test tests                      # 68 条：路由层 + 平台错误 + OpenAPI 投影
+bun test tests                      # 120 条：路由层 + 平台错误 + OpenAPI 投影 + 访问日志/脱敏
 bun x tsc --noEmit -p tsconfig.json
 ```
 

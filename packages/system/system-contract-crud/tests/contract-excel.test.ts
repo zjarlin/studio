@@ -385,6 +385,31 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
     // 第 10 列实测如此，与平台其余时间列（`yyyy-MM-dd HH:mm:ss`）**不同源**。
     const projected = faultAlarmExportRowOf({ alarmTime: '2024-03-04T05:06:07.891234' })
     expect(projected[9]).toBe('2024-03-04T05:06:07.891234')
+
+    // 端到端：上面那条用的是**合成行**，它证明不了「导出读到的行里有微秒」——
+    // 而缺陷恰恰在那一层。真库对拍（`wt_imp_jvm`，178 行）里 15 格不同：
+    // TS 写 `2026-01-02 03:04:05`、JVM 写 `2026-01-02T03:04`。
+    //
+    // 两处曾一起错：①`export` 走 `page(1,-1)`，那条路径把时间列归一成
+    // `yyyy-MM-dd HH:mm:ss`，微秒在**读出驱动**时就没了；②`projectRow` 拿的是
+    // DTO 行而不是实体。修法是 `exportList()` + 描述符上的 `readAs: 'text'`。
+    const file = await excel.export(adminContext(), specOf(catalog, 'iotFaultAlarm'), {})
+    const rows = decodeFirst(file.bytes).rows
+    const byId = new Map(rows.map((row) => [row[0] ?? '', row]))
+    // 夹具的 `T = '2024-03-04 05:06:07.891234'` —— 微秒一位不能少。
+    expect(byId.get(ID.full)?.[9]).toBe('2024-03-04T05:06:07.891234')
+  })
+
+  test('`LocalDateTime.toString()` 的三条分支：秒为 0 省秒、小数秒去尾零', async () => {
+    // 这三格都在真库上出现过（`alarm_time` 的值由不同探针写进去的）。
+    // 判据不是「好看」，而是**与 JDK 的 `ISO_LOCAL_DATE_TIME` 逐字相同** ——
+    // 客户端有按原文比较字符串的地方。
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:00' })[9]).toBe('2026-01-02T03:04')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 00:00:00' })[9]).toBe('2026-01-02T00:00')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05.500' })[9]).toBe('2026-01-02T03:04:05.5')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05' })[9]).toBe('2026-01-02T03:04:05')
+    // 缺值仍是空单元格（不是 `"null"` 文本）。
+    expect(faultAlarmExportRowOf({ alarmTime: null })[9]).toBeNull()
   })
 
   test('`告警编号` 是十进制字符串；缺值一律空单元格', async () => {

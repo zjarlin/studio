@@ -43,9 +43,44 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 → { code, definition, schema, excluded: [{ column, reason }], problems: [{ code, severity, message, column? }] }
 ```
 
-草案**故意**不写 `permissions` 的具体值、`menu` 与 `option.column[].search`：那三样是业务决定。
-但不猜 ≠ 不说 —— 四个权限点落成空串时会有一条 `permissions-empty` warning 明说
-「装上之后没有任何角色能访问这张表」，因为「登记了但页面上看不到」是这条路线最常见的一次困惑。
+草案**故意**不写 `menu` 与 `option.column[].search`：那两样是业务决定。
+
+草案的 `code` 与 `definition` **形状不同**：`definition` 是对象，而
+`runtime_resource.definition` 那一列是 `text`。要提交给
+`POST /runtime-crud/runtime_resource/create` 必须自己
+`JSON.stringify(definition)` —— 放在
+`{ code, definition: JSON.stringify(definition) }` 里原样传递会回 400
+`definition 必须是字符串`。前端 `HttpRuntimeRegistrationService.register()`
+就是这么做的。
+
+## 主键位宽：64 位才由宿主发号
+
+`storage.generate: true` 的语义是「客户端提交不了、库也不发号，请宿主发号器补」，
+而宿主发号器给的是 **19 位雪花号**。`grm-db` 的 `storageTypeOf()` 把
+`smallint` / `integer` / `bigint` 都归成 `long`（写入侧只有「64 位整数」一条校验），
+所以位宽必须单独判：
+
+| 主键列 | 草案 | 真实写入 |
+| --- | --- | --- |
+| `bigint`、库不发号、无默认值 | `create: false` + `generate: true` | 宿主补号 → 200 |
+| `integer` / `smallint`、库不发号、无默认值 | `create: true`（客户端给值）+ `rules.required` | 客户端不提交 → 409；宿主补号 → **500**（`22003 out of range`） |
+
+实测（`wt_fresh_probe`）：`system_area.id` 是 `integer`、主键、库不发号、无默认值。
+改造前草案把它判成宿主发号，于是 `POST /runtime-crud/system_area/create {"type":1,"name":"x"}`
+每次都 500 —— 而草案的 `problems` 里一条都没有。手写登记若仍是那个形状，
+`registrationProblemsOf()` 现在报 `generate-on-narrow-integer`（error）。
+`system_area` / `flyway_schema_history.installed_rank` 是这张库里的全部两张。
+
+`permissions` 给的是四条**占位** `<code>:read` / `<code>:create` / `<code>:update` /
+`<code>:delete`，不是空串 —— 空串在 `allowed()` 里恒假（在 `*:*` 与 `super_admin` 之前
+就返回），于是「照草案登记」会得到一张**谁也访问不了**的表：登记 200、`/resources` 里
+没有它、`metadata` 403。占位不会让表「默认对所有人开放」：权限点要经
+`system_menu.permission` → `role_menu_mapping` → 用户才落到某个人身上，而本仓 14 条登记的
+权限点在 `system_menu` 里一条都不存在（真库实测）。管理员只要在角色里建一条同名权限
+就接管了它，也可以把它改成任意别的名字。
+
+`permissions-empty` 那条 warning 仍然保留，但它现在只对**手写**登记生效（迁移里那几条
+只读登记正是这个形状）——它的文案说清了「空串 = 连超管都不放行」。
 
 **判据只有一份**（`registrationProblemsOf()`）：草案端点与真正写登记表时的
 `validateResourceRegistration()` 都调它。改一处等于改两处，不要为某个调用点另写一份。
@@ -116,7 +151,10 @@ const resources = await runtime.resources(context)
 
 资源定义包含 `code`、`table`、`id`、可选 `tenantColumn`、`permissions`、`menu` 与 Avue 原生 `option`。列上的 `storage` 可声明 `column`、`type`、`nullable`、`create`、`update`、`read`、`generate`；它不会出现在 metadata 响应里。资源列表和 metadata 会返回 `metadataEditable`，表示当前调用方是否能修改 `runtime_resource.definition`。
 
-`menu` 用于运行期菜单遍历：`name`、`path`、`parent`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
+`menu` 用于运行期菜单遍历：`name`、`path`、`parentPath`、`icon`、`sort`、`visible`；缺省时从 `option.title`/`code` 推导。
+`parentPath` 是**目录的绝对路径**（`/infra`、`/ops/monitor`），不是目录中文名 —— 旧的 `menu.parent` 已退役，
+写侧 400、读侧按顶层（`registration.ts` 的 `menu-parent-name-retired` / `menu-parent-path-invalid`）。
+运行期资源页面统一是普通 Avue 增删改查；现有「视图管理」保留独立的树形菜单管理页面。
 
 `storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。
 `storage.read` 是**另一条轴**（缺省 `true`）：`false` 表示这一列能写不能读 —— 口令、密钥这类列必须能提交，
@@ -162,7 +200,21 @@ Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`
 
 本包不创建或修改业务表，目标表和列必须预先存在。资源登记表为 `runtime_resource`。`RuntimeCrudDbConnection` 背后的连接与关闭由宿主负责。
 
-未登录、无权限、资源或行不存在、参数非法、数据库约束冲突分别暴露为 `401`、`403`、`404`、`400`、`409` 语义错误；宿主 HTTP 适配层负责最终状态码映射。未知数据库异常保留为普通内部错误，由 HTTP 层按 `500` 处理，不会被误报成参数错误。
+未登录、无权限、资源或行不存在、参数非法、数据库约束冲突分别暴露为 `401`、`403`、`404`、`400`、`409` 语义错误；宿主 HTTP 适配层负责最终状态码映射。
+
+写失败的**三档**不要合并（JVM 的分档逐字沿用，`JdbcRuntimeCrud.transaction`）：
+
+| 档 | 判据 | 回什么 |
+| --- | --- | --- |
+| `conflict` | PG `23` 类（`23505` 唯一 / `23502` 非空 / `23514` CHECK） | `409` 数据约束冲突 |
+| `reference` | PG `23503` 外键 | `409` 数据约束冲突 |
+| **库拒绝输入** | `isDbRejectionOf()`：PG `22` 类（`22001` 文本超长 / `22003` 数值越界 / `22007`·`22008` 时间 / `22P02`）、`42` 类（`42P01` 缺表 / `42703` 缺列）；sql.js 的 `no such table` / `no such column` 文案 | `400` 数据库拒绝该操作 |
+| 内部错误 | 其余（连接类、程序缺陷） | `500` 服务器内部错误 |
+
+前两档与第三档的差别不是状态码口味，而是**提示说什么**：冲突说「这个编码已存在」，
+拒绝说「这一列的内容不被接受」。合并会把其中一种永远说不准。实测两端并排
+（`wt_imp_jvm` / TS，`iot_simulator` 的 `description` 3000 字符、`createTime: "not-a-time"`、
+一份指向 `no_such_table` 的登记）：修前 TS 三条全是 500，JVM 全是 400。
 
 ## 测试覆盖
 

@@ -53,7 +53,7 @@ export {
   notifyResolverChange,
   onResolverChange,
   resolveRequiredService,
-  resolveService,
+  getServiceOptional as resolveService,
   subscribeResolverChange,
   type ServiceResolver,
   type UseServiceOptions,

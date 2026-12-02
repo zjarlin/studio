@@ -8,6 +8,7 @@ import {
     PLUGIN_CATEGORY_LABELS,
     PluginMarket,
     pluginRuntimeStateLabel,
+    type PluginCardAction,
     type PluginCategory,
 } from "../index.ts";
 
@@ -185,20 +186,53 @@ function isLockedRecord(record: { manifest: { builtIn?: boolean } }): boolean {
     return record.manifest.builtIn === true;
 }
 
-async function toggle(recordId: string, installed: boolean): Promise<void> {
+/**
+ * 装卸两个动作各走一个入口，不再共用一个「toggle」按钮。
+ *
+ * 用户的原话是「插件已安装的要显式卸载按钮(红色)」—— 灰色的「已安装」读起来像状态，
+ * 不像按钮，更看不出点下去会发生什么。所以：
+ *
+ *   * 未安装 → 一个主色「安装」按钮；
+ *   * 已安装且可卸 → 一个红色「卸载」按钮（不是灰色禁用态）；
+ *   * 内置 / 宿主管理 → 灰掉的「内置」（真不可点，与上面那个红按钮一眼就能分开）。
+ *
+ * 这层 UI 只决定画哪个按钮；「能不能卸」仍然只有 `isLockedRecord()` 一处判据。
+ */
+async function uninstall(recordId: string): Promise<void> {
     const record = market.records.value.find(
         (entry) => entry.manifest.id === recordId,
     );
-    // `builtIn` 才是「不可装卸」：宿主开机接线卸掉就是白屏。
-    // `defaultEnabled` 的业务功能只是「默认开着」，市场里必须能关掉。
     if (!record || isLockedRecord(record)) return;
     busy.value = recordId;
     try {
-        if (installed) await market.uninstall(recordId);
-        else await market.install(recordId);
+        await market.uninstall(recordId);
     } finally {
         busy.value = null;
     }
+}
+
+async function install(recordId: string): Promise<void> {
+    busy.value = recordId;
+    try {
+        await market.install(recordId);
+    } finally {
+        busy.value = null;
+    }
+}
+
+/** 卡片右侧该画哪一种动作；判据集中在这里，模板只做四选一。 */
+function actionOf(record: {
+    manifest: { id: string; builtIn?: boolean };
+    state: string;
+}): PluginCardAction {
+    if (isLockedRecord(record)) return "locked";
+    if (
+        record.state === "installing" ||
+        record.state === "checking" ||
+        busy.value === record.manifest.id
+    )
+        return "busy";
+    return record.state === "installed" ? "uninstall" : "install";
 }
 
 async function purchase(recordId: string): Promise<void> {
@@ -350,27 +384,24 @@ function refresh(): void {
                                 @click="checkLicense(record.manifest.id)">
                                 重新检查
                             </button>
-                            <button v-else class="install-button" :class="{ installed: record.state === 'installed' }"
-                                type="button" :disabled="isLockedRecord(record) ||
-                                    record.state === 'installing' ||
-                                    record.state === 'checking' ||
-                                    busy === record.manifest.id
-                                    " @click="
-                    toggle(record.manifest.id, record.state === 'installed')
-                    ">
-                                {{
-                                    isLockedRecord(record) && record.state === "installed"
-                                        ? "内置"
-                                        : record.state === "checking"
-                                            ? "检查授权"
-                                            : record.state === "installing"
-                                                ? "安装中"
-                                                : record.state === "installed"
-                                                    ? "已安装"
-                                                    : record.state === "error"
-                                ? "重试"
-                                : "安装"
-                                }}
+                            <!-- 四个动作各是一个独立按钮，不做「一个按钮换文案」的那种省略：
+                                 用户看的是「点下去会发生什么」，而「已安装」三个字既不说明
+                                 能点，也不说明会卸载。红色也只留给**真的会移除功能**的那一个。 -->
+                            <button v-else-if="actionOf(record) === 'locked'" class="install-button locked"
+                                type="button" disabled>
+                                {{ record.state === "installed" ? "内置" : "内置（不可装卸）" }}
+                            </button>
+                            <button v-else-if="actionOf(record) === 'busy'" class="install-button" type="button"
+                                disabled>
+                                {{ record.state === "checking" ? "检查授权" : "处理中" }}
+                            </button>
+                            <button v-else-if="actionOf(record) === 'uninstall'" class="uninstall-button"
+                                type="button" @click="uninstall(record.manifest.id)">
+                                卸载
+                            </button>
+                            <button v-else class="install-button" type="button"
+                                @click="install(record.manifest.id)">
+                                {{ record.state === "error" ? "重试" : "安装" }}
                             </button>
                         </div>
                     </article>
@@ -442,8 +473,7 @@ h1 {
 }
 
 .refresh-button,
-.filter-button,
-.install-button {
+.filter-button {
     border: 1px solid var(--el-border-color, #3b4350);
     border-radius: 6px;
     background: transparent;
@@ -671,6 +701,10 @@ h1 {
     display: flex;
     align-items: center;
     gap: 8px;
+    /* 付费条目的「购买/升级 + 重新检查」是并排两个按钮：允许换行，
+       否则窄卡片里那一列 `auto` 会把两个按钮挤成两行文字（中文会在任意字处折断）。 */
+    flex-wrap: wrap;
+    justify-content: flex-end;
 }
 
 .refresh-license-button {
@@ -682,23 +716,56 @@ h1 {
     cursor: pointer;
 }
 
-.install-button {
+/* 三个动作按钮共用同一外框与尺寸：卡片右侧那一列不会因为文案长短跳动。 */
+.install-button,
+.uninstall-button {
+    border: 1px solid var(--el-border-color, #3b4350);
+    border-radius: 6px;
     min-width: 76px;
     padding: 8px 12px;
+    cursor: pointer;
+    font: inherit;
+}
+
+.install-button {
     background: var(--el-color-primary, #409eff);
     color: white;
 }
 
-.install-button.installed {
+/* 红色只给「卸载」：它是这一屏唯一会**移除功能**的动作，配色必须与「安装」区分开，
+   否则用户会按习惯连续点同一个位置的按钮（原本那里写的是「已安装」）。 */
+.uninstall-button {
+    border-color: var(--el-color-danger, #f56c6c);
+    background: transparent;
+    color: var(--el-color-danger, #f56c6c);
+}
+
+.uninstall-button:hover,
+.uninstall-button:focus-visible {
+    background: color-mix(in srgb, var(--el-color-danger, #f56c6c) 14%, transparent);
+}
+
+/* 内置：真禁用，不是「等一等」。用虚线边把它与可用按钮区分开。 */
+.install-button.locked {
+    border-style: dashed;
     border-color: var(--el-border-color, #3b4350);
     background: transparent;
-    color: var(--el-text-color-secondary, #9ca3af);
+    color: var(--el-text-color-placeholder, #7f8998);
+    cursor: not-allowed;
 }
 
 .install-button:disabled,
-.refresh-license-button:disabled {
+.refresh-license-button:disabled,
+.uninstall-button:disabled {
     cursor: wait;
     opacity: 0.65;
+}
+
+/* 内置按钮是真禁用且不是「忙碌」：不要跟着压暗，光标也不该是「等一等」的沙漏 ——
+   它点不动的理由是权限，不是进度。两条都要在这里覆盖掉上面那条共享规则。 */
+.install-button.locked:disabled {
+    opacity: 1;
+    cursor: not-allowed;
 }
 
 .empty-state {
@@ -746,9 +813,11 @@ h1 {
         height: 44px;
     }
 
-    .install-button {
+    /* 窄屏换成两列之后动作列自动落到第二行第一列（图标下面），看起来像「属于图标」。
+       整列挪到文字下面并靠左，与桌面端的「右侧一列」保持同一个阅读顺序。 */
+    .plugin-actions {
         grid-column: 2;
-        justify-self: start;
+        justify-content: flex-start;
     }
 }
 </style>

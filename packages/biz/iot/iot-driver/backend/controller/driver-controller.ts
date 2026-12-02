@@ -52,7 +52,6 @@
 import {
   ApiController,
   defineRouteApp,
-  requirePrincipalOf,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -260,29 +259,24 @@ export class DriverController extends ApiController {
   constructor() {
     super()
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/list', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/list', () => {
         return visibleDriversOf().map(driverVoOf)
       }, { detail: DRIVER_DETAILS.LIST })
-      .get('/capabilities', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/capabilities', () => {
         return listCapabilities()
       }, { detail: DRIVER_DETAILS.CAPABILITIES })
       // 前端 `driver-api.ts` 的别名：与上一行同一份数据，只是名字不同。
       // 两条都保留是因为 `driver-api.ts` 与 `iot-assembly` 都在调，改一边会掉线。
-      .get('/capability-list', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/capability-list', () => {
         return listCapabilities().map((item) => capabilityVoOf(item, item.capabilityKey, item.displayName))
       }, { detail: DRIVER_DETAILS.CAPABILITY_LIST })
-      .get('/capability-group-list', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/capability-group-list', () => {
         return groupByVendor(listCapabilities())
       }, { detail: DRIVER_DETAILS.CAPABILITY_GROUP_LIST })
       // 路径段自己从 `request.url` 取，不用 Elysia 的 `params`：`bun` 下
       // `%2F` 不解码、非法编码直接丢段（`component-controller.ts` 文件头有实测）。
       // 能力键是 `MODBUS_TCP` 这类 ASCII，但口径统一比「这里恰好不会出问题」重要。
-      .get('/capabilities/:key', ({ request, context }) => {
-        requirePrincipalOf(context)
+      .get('/capabilities/:key', ({ request }) => {
         const key = segmentOf(request, 3)
         const capability = listCapabilities().find((item) => item.capabilityKey === key)
         if (capability === undefined) throw platformError('notFound', `专有编解码能力不存在：${key || '(空)'}`)
@@ -290,17 +284,14 @@ export class DriverController extends ApiController {
       }, { detail: DRIVER_DETAILS.CAPABILITY })
       // TS 侧驱动是进程内类，没有 REST 描述符表；返回空数组而不是 404 ——
       // 页面拿到空列表会显示「没有 REST 端点」，而 404 会被当成「端点没迁」。
-      .get('/rest-endpoint-list', ({ context }) => {
-        requirePrincipalOf(context)
+      .get('/rest-endpoint-list', () => {
         return [] as IotDriverRestEndpointVO[]
       }, { detail: DRIVER_DETAILS.REST_ENDPOINTS })
-      .get('/test', ({ request, context }) => {
-        requirePrincipalOf(context)
+      .get('/test', ({ request }) => {
         const query = new URL(request.url).searchParams
         return probeResponse(query.get('driverKey') ?? '', query.get('url'))
       }, { detail: DRIVER_DETAILS.TEST })
-      .get('/match', ({ request, context }) => {
-        requirePrincipalOf(context)
+      .get('/match', ({ request }) => {
         const protocolKey = new URL(request.url).searchParams.get('protocolKey') ?? ''
         return matchOf(protocolKey)
       }, { detail: DRIVER_DETAILS.MATCH }))

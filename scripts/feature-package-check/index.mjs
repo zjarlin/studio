@@ -28,7 +28,11 @@
 //      引用了 studio 里根本不存在的包（常见于 pin 没跟着升），干净检出必然失败。
 //   9. 页面锚点字段可解释（`checkPageAnchorSettings`）：`v-meta` 里的每个键都必须是
 //      `permission-meta` 的 `meta-fields.ts` 注册过的字段——拼错的键（`mobilScreen`）在采集器里
-//      会被原样透传、然后静默不生效，只有构建期的这一条能拦住它。另外由 ≥2 个包供页面的中文
+//      会被原样透传、然后静默不生效，只有构建期的这一条能拦住它。注册表里标了 `componentOwned`
+//      的字段（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）描述的是组件自己的形状，
+//      不许再写进页面锚点：它们的正式位置是同文件的 `defineOptions({ … })`。采集期为了兼容存量
+//      仍然读 `v-meta`，所以不带门禁的话这句「兼容」就是永久事实源，`defineOptions` 里那份永远
+//      没人写。另外由 ≥2 个包供页面的中文
 //      目录，必须有一个页面用 `parent` 钉住 URL：那一页跟着它的包下线就退回中文名拼音，
 //      旧目录行认不到 → 停用、目录上的角色授权丢失、下面的页面从侧栏消失。这是「一个功能一个包」
 //      能不能随时拆的前提——拆包不该改变任何一个 URL。
@@ -613,8 +617,13 @@ export function checkInstalledMenus(appRoot) {
 //      这是「拆包不改 URL」的唯一保证：URL 不写，就退回中文名拼音，`system_menu` 里按 URL 认领的
 //      旧目录行会停用，`role_menu_mapping` 上的目录授权一并丢失。
 
-/** 允许出现在页面锚点里的键：从 `meta-fields.ts` 的 `BUILTIN_META_FIELDS` 抽取。 */
-function builtinMetaFields(appRoot) {
+/**
+ * `meta-fields.ts` 里 `BUILTIN_META_FIELDS` 的逐字段原文：字段名 → 该字段的对象字面量。
+ *
+ * 门禁要读的不只是「有哪些键」，还有键上的标记（`componentOwned`），所以按花括号配对切出
+ * 每个字段的整块原文，而不是按行正则截断 —— 字段体里可以再嵌 `values: [...]`、`scope: [...]`。
+ */
+function builtinMetaFieldBodies(appRoot) {
   const file = studioDir(appRoot, 'packages', 'common', 'infra-ui', 'permission-meta', 'frontend', 'catalog', 'meta-fields.ts')
   if (!existsSync(file)) {
     throw new Error(`找不到 v-meta 字段注册表：${file}`)
@@ -624,10 +633,64 @@ function builtinMetaFields(appRoot) {
   if (start < 0) throw new Error(`${file}: 没有 BUILTIN_META_FIELDS`)
   const end = source.indexOf('\n}\n', start)
   const block = source.slice(start, end < 0 ? source.length : end)
-  // 字段定义形如 `  name: { type: 'string', … },`；注释与嵌套对象不参与。
-  const names = new Set()
-  for (const match of block.matchAll(/^\s{2}([A-Za-z_$][\w$]*)\s*:\s*\{/gm)) names.add(match[1])
-  return names
+  // 注释行先去掉：字段说明里完全可能出现 `layout: 'mobile'` 这样的示例，不能被当成声明。
+  const code = block
+    .split('\n')
+    .map((line) => (line.trimStart().startsWith('//') || line.trimStart().startsWith('*') ? '' : line))
+    .join('\n')
+  const bodies = new Map()
+  // 字段定义形如 `  name: { type: 'string', … },`：两个空格缩进才是顶层字段，
+  // 嵌套对象里的键缩进更深，不会被误取。
+  for (const match of code.matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:\s*\{/gm)) {
+    const open = match.index + match[0].length - 1
+    const close = matchingBrace(code, open)
+    if (close < 0) continue
+    bodies.set(match[1], code.slice(open, close + 1))
+  }
+  return bodies
+}
+
+/**
+ * 与 `open` 位置的 `{` 配对的那个 `}`。
+ *
+ * 跳过字符串：字段说明里写 `` `defineOptions({ layout: 'mobile' })` `` 是很自然的做法，
+ * 不跳的话那对花括号会被当成语法括号 —— 只要有一处不平衡，切出来的字段体就是错的。
+ */
+function matchingBrace(text, open) {
+  let depth = 0
+  let quote = ''
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index]
+    if (quote !== '') {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = ''
+      continue
+    }
+    if (char === "'" || char === '"' || char === '`') quote = char
+    else if (char === '{') depth += 1
+    else if (char === '}' && (depth -= 1) === 0) return index
+  }
+  return -1
+}
+
+/** 允许出现在页面锚点里的键：从 `meta-fields.ts` 的 `BUILTIN_META_FIELDS` 抽取。 */
+function builtinMetaFields(appRoot) {
+  return new Set(builtinMetaFieldBodies(appRoot).keys())
+}
+
+/**
+ * 属于**组件选项**的字段：正式位置是同文件的 `defineOptions({ … })`。
+ *
+ * `layout` / `mobileScreen` / `mobileFooter` / `keepAlive` 描述的是组件长什么样、会不会被缓存，
+ * 拿不到组件对象的采集器也知道；写在 `v-meta` 里是历史兼容写法，采集期仍收，但必须在 CI 里
+ * 报出来 —— 否则这条「兼容」会变成永久事实源，`defineOptions` 里那份永远不会有人写。
+ */
+function componentOwnedMetaFields(appRoot) {
+  const owned = new Set()
+  for (const [name, body] of builtinMetaFieldBodies(appRoot)) {
+    if (/\bcomponentOwned\s*:\s*true\b/.test(body)) owned.add(name)
+  }
+  return owned
 }
 
 const META_FIELD_TYPE_WORDS = new Set([
@@ -639,6 +702,7 @@ export function checkPageAnchorSettings(appRoot) {
   const packagesRoot = studioDir(appRoot, 'packages')
   if (!existsSync(packagesRoot)) return { problems }
   const allowed = builtinMetaFields(appRoot)
+  const componentOwned = componentOwnedMetaFields(appRoot)
 
   const dirs = new Map() // 中文目录名 → { packages:Set<key>, pages:Set<component>, pinned:string|undefined }
   for (const { dir, key } of collectPackageDirs(packagesRoot)) {
@@ -656,6 +720,17 @@ export function checkPageAnchorSettings(appRoot) {
         const isPageAnchor = index === 0 || fields.parentName !== undefined || fields.group !== undefined
         if (!isPageAnchor) return
         for (const field of Object.keys(fields)) {
+          if (componentOwned.has(field)) {
+            // 不是「拼错了」，而是「写对了地方但地方不对」：单独一条，免得和未登记字段混在一起。
+            problems.push(
+              `${at}（${key} 的 \`${component}\`）的页面锚点写了组件选项字段 \`${field}\`：` +
+                `它描述的是组件自己的形状，正式位置是同文件的 \`defineOptions({ ${field}: … })\`。` +
+                `采集期仍然读得到，没必要留在 \`v-meta\` 里 —— 后者只放「在菜单树里的位置与身份」` +
+                `（\`parentName\` / \`parent\` / \`path\` / \`hidden\` / \`permission\` 等）。` +
+                `请把它移到 \`defineOptions\`，然后从 \`v-meta\` 删掉。`
+            )
+            continue
+          }
           if (allowed.has(field)) continue
           // `type` / `page` 这类词只可能出现在值里；跳到键说明是真写错了。
           if (META_FIELD_TYPE_WORDS.has(field) && !allowed.has(field)) {

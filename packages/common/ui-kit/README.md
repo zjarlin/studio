@@ -129,6 +129,7 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 | `HOST_MESSAGE` | 可选；不绑定 `useMessage()` 直接落到 Element Plus | 宿主 |
 | `HOST_ICON_RENDERER` | `renderSVG(icon)`：iconify 集合怎么变 SVG | 本包 `./di` 的 `IconRendererCompiletimePlugin`（`host/icon-renderer`，`provide` 阶段）：值来自 `@purge-icons/generated`，宿主装了 `vite-plugin-purge-icons` 就由它构建期把用到的集合内联进来，没装时退化成 `@iconify/iconify` 的再导出（`renderSVG()` 返回 `null`，`Icon.vue` 保留空 span 等宿主 SVG 管线接管） |
 | `HOST_REQUEST_CLIENT` | `@zjarlin/http` 的传输实现（axios 或宿主自有 fetch 客户端） | 本包 `./di` 的 `HostRequestCompiletimePlugin`（`host/request`，`provide` 阶段） |
+| `HOST_PLUGIN_MENUS` | `hiddenPageComponents()`：当前该从侧栏/路由里摘掉的页面组件名（可装卸插件被卸载时） | `@zjarlin/plugin-market` 的 `pluginMarketRuntime`（`after-app`）：市场是那张归属表的唯一所有者。**读的是函数而不是快照** —— 装卸发生在运行期，快照会停在上一代（症状正是「卸载了，侧栏还在」）。没绑定时返回空集合（= 全部照常显示），单测与独立预览不需要伪造一份 |
 
 上表里 `HOST_STORAGE` / `HOST_REQUEST_CLIENT` / 旧系统服务 / `HOST_ICON_RENDERER` 以及
 `CONFIGURATION_CENTER_INPUT` 的绑定由**本包自己**提供：`exports['./di']` 汇合 `shared/api.ts`

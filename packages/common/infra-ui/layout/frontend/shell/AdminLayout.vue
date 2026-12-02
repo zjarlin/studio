@@ -32,7 +32,7 @@ import {
   type SidebarMenuSort
 } from './extensions.ts'
 import { toMenuItems } from './menuItems.ts'
-import { cacheKeyOf, cacheQueryKeysOf, tabKeyOf } from './pageTabs.mjs'
+import { cacheKeyOf, cacheQueryKeysOf, isCacheablePage, tabKeyOf } from './pageTabs.mjs'
 import { usePageTabs } from './usePageTabs.ts'
 import { useLayoutSession, useShellLayout } from './useShellLayout.ts'
 
@@ -141,7 +141,13 @@ const cacheablePage = computed(() => {
   if (route.path === '/user/profile') {
     return true
   }
-  return !getNoCachePaths().has(route.matched.at(-1)?.path ?? route.path)
+  // 判据在 `isCacheablePage()` 里（可单测）：菜单装配算出的脏路径集合 + 组件自己的
+  // `defineOptions({ keepAlive: false })`，两条各自服务菜单页与独立页面。
+  return isCacheablePage(
+    route.matched.at(-1)?.path ?? route.path,
+    route.matched.at(-1)?.components?.default,
+    getNoCachePaths()
+  )
 })
 
 const settingsTab = ref('appearance')

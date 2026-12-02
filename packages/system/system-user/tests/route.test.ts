@@ -286,16 +286,19 @@ describe('菜单目录 REST 端点', () => {
   test('匿名访问报未登录（401），不是无权限', async () => {
     const { api } = recordingApi()
     const module = menuRouteApp(recordingRead().read, api)
-    // 这里是**平台**文案（`未登录`）而不是旧协议的 `未登录或令牌已失效`：
-    // 直接调 `handle` 不经过适配器，走到的是 `requireCatalogInstaller` ——
-    // 它直接服务所有调用方，必须用平台默认文案。适配器那一层的文案在
-    // `legacy-app.test.ts` 与 `menu.test.ts` 的 HTTP 用例里守（那两条才是 JVM 口径）。
+    // 文案是**旧协议**的 `未登录或令牌已失效`，不再取决于「哪一层先拦到」：
+    // `defineRouteApp` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
+    // `route-auth.ts`），它在进处理器之前就抛。以前这里断言的是 `requireCatalogInstaller`
+    // 的平台文案 `未登录` —— 那意味着匿名请求一路走到了处理器里，靠业务代码兜底。
+    //
+    // `requireCatalogInstaller` 自己的文案仍然有用例（下面「判据是角色而不是权限码」
+    // 那一组直接调它），只是它不再是匿名请求的第一道门。
     expectRejected(
       await rejected(() => call(module, {
         method: 'POST', path: '/system/menu/metadata/sync', context: {}, body: catalogOf([declaration()]),
       })),
       'authentication',
-      '未登录',
+      '未登录或令牌已失效',
     )
   })
 })

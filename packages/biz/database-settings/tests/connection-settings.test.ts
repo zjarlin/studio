@@ -14,7 +14,7 @@ import {
   type Db as DbService,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
-import { ApiController, NOT_HANDLED } from '@zjarlin/platform-http/backend'
+import { ApiController, NOT_HANDLED, runInCall } from '@zjarlin/platform-http/backend'
 import { isPlatformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import { DATABASE_SETTINGS_PATH } from '../shared/index.ts'
 import { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from '../backend/deployment.ts'
@@ -255,28 +255,33 @@ describe('三条端点的三道闸门', () => {
     const { service, db } = await mounted(await temporaryFile())
     await seedAccount(db, { id: ADMIN_ID, tenantId: OWNER, status: 1, roles: [[1, 'super_admin']] })
     const context: HttpContext = { principal: principalOf(), visitTenantId: OWNER }
+    /** `authorize()` 现取流程上下文：直接调服务要自己建帧（HTTP 分发入口会建）。 */
+    const authorize = () => runInCall({ context, label: 'case' }, () => service.authorize())
 
     // 正样本：库里也还是宿主租户的超管。
-    await service.authorize(context)
+    await authorize()
 
     // ① 角色被撤（边表删行）：未过期的旧令牌不能再改实例配置。
     await db.connection().query('DELETE FROM system_user_role WHERE user_id = ?', [ADMIN_ID])
-    await expect(service.authorize(context)).rejects.toThrow('无权管理数据库连接')
+    await expect(authorize()).rejects.toThrow('无权管理数据库连接')
     await db.connection().query('INSERT INTO system_user_role (user_id, role_id) VALUES (?, ?)', [ADMIN_ID, 1])
 
     // ② 账号被停用。
     await db.connection().query('UPDATE system_users SET status = 0 WHERE id = ?', [ADMIN_ID])
-    await expect(service.authorize(context)).rejects.toThrow('无权管理数据库连接')
+    await expect(authorize()).rejects.toThrow('无权管理数据库连接')
     await db.connection().query('UPDATE system_users SET status = 1 WHERE id = ?', [ADMIN_ID])
 
     // ③ 账号被挪到别的租户（令牌里的 tenantId 是旧的）。
     await db.connection().query('UPDATE system_users SET tenant_id = 7 WHERE id = ?', [ADMIN_ID])
-    await expect(service.authorize(context)).rejects.toThrow('无权管理数据库连接')
+    await expect(authorize()).rejects.toThrow('无权管理数据库连接')
     await db.connection().query('UPDATE system_users SET tenant_id = ? WHERE id = ?', [OWNER, ADMIN_ID])
 
     // ④ 账号已不存在。
     await db.connection().query('DELETE FROM system_users WHERE id = ?', [ADMIN_ID])
-    await expect(service.authorize(context)).rejects.toThrow('无权管理数据库连接')
+    await expect(authorize()).rejects.toThrow('无权管理数据库连接')
+
+    // ⑤ 完全没有流程上下文（定时任务 / 启动期）：不能因此变成「匿名超管」。
+    await expect(service.authorize()).rejects.toMatchObject({ kind: 'authentication' })
   })
 })
 

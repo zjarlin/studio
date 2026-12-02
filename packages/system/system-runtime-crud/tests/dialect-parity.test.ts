@@ -7,6 +7,7 @@ import {
   DECIMAL_RESOURCE,
   EXAMPLE_RESOURCE,
   GENERATED_RESOURCE,
+  GUARDED_RESOURCE,
   REGISTRY_RESOURCE,
   UNBOUND_RESOURCE,
   openRuntimePostgres,
@@ -70,6 +71,7 @@ async function prepare(fixture: RuntimeDatabase): Promise<RuntimeCrud> {
     DECIMAL_RESOURCE,
     DATETIME_RESOURCE,
     GENERATED_RESOURCE,
+    GUARDED_RESOURCE,
   ] as const) {
     await registerResource(fixture, resource)
   }
@@ -202,6 +204,48 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
     startTime: '03:04:05',
   })
 
+  /**
+   * JSON 列的**四种标量形状**：对象 / 字符串 / 数字 / null。
+   *
+   * 缺陷（实测 `wt_fresh_probe` 的 `iot_scada_asset.content`，`jsonb` 列）：
+   * 库里存的是 JSON **字符串标量** `"hello"`，而 `pg` 的 `jsonb` 解析器先
+   * `JSON.parse` 一遍 —— 到 JS 手里是裸 `hello`（不是 `"hello"`）。读侧再拿它去
+   * `parseJsonText()` 就抛 `JSON 数据格式非法`，整页 500。
+   *
+   * ```
+   * POST /runtime-crud/iot_scada_asset/page?code=zz_json_str
+   *   → 500 服务器内部错误
+   * JVM 同一格 → content: "hello"
+   * ```
+   *
+   * 对象 / 数字 / `null` 三种恰好都能活下来（`JSON.parse('<JSON 文本>')` 对它们成立），
+   * 所以缺陷只在字符串标量这一格现形 —— 而那一格在 `jsonb` 里完全合法。
+   *
+   * 修法与 datetime 同一档：描述符给 JSON 列也挂 `readAs: 'text'`，投影拼
+   * `cast(列 as text)`，拿到库自己渲染的 JSON 文本（`"hello"` 带引号），
+   * 再由 `normalizeRowValue()` 的 `json` 分支统一 `parseJsonText()`。
+   */
+  const jsonReader = signedIn(['GET:/example-record'])
+  for (const [value, expected] of [
+    [{ nestedCode: 'n-1' }, { nestedCode: 'n-1' }],
+    ['hello', 'hello'],
+    [42, 42],
+    [null, null],
+  ] as const) {
+    const row = await runtime.create(
+      'ExampleRecord',
+      signedIn(['POST:/example-record', 'GET:/example-record']),
+      { name: `JSON 标量 ${JSON.stringify(value)}`, amount: '1', serial: '1', nestedOwner: value },
+    ) as { readonly id: string; readonly nestedOwner: unknown }
+    expect(row.nestedOwner).toEqual(expected)
+    // 回读走另一条路（`page` 而不是 `create` 的 `returning`）：两条出口各有各的
+    // 投影拼接点，只断写入的返回值会漏掉「列表里 500」这一半。
+    const listed = await runtime.page('ExampleRecord', jsonReader, { id: row.id }) as {
+      readonly list: readonly { readonly nestedOwner: unknown }[]
+    }
+    expect(listed.list[0]?.nestedOwner).toEqual(expected)
+  }
+
   // 主键由数据库生成：PostgreSQL 走 `.returning()`、sql.js 走 `last_insert_rowid()`。
   // 两条分支都要回同一份「精确十进制文本」，且必须是 **1 和 2**（sql.js 的 rowid 是
   // 全局自增，一旦实现里混用了别处的 rowid，这里会直接给出别的数字）。
@@ -219,6 +263,42 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
     signedIn(['POST:/decimal', 'GET:/decimal']),
     { id: 7, amount: '1.234568' },
   )).toEqual({ id: '7', amount: '1.234568' })
+
+  /**
+   * **库里的守卫拒绝了一次写**：两个方言必须给同一档、同一句。
+   *
+   * 这是本仓最容易被写错的一条判据，因为它在三种实现上给出三个答案：
+   *
+   * | 实现 | 拒绝方式 | 抛出的码 | 修前的答案 |
+   * | --- | --- | --- | --- |
+   * | PostgreSQL | `plpgsql RAISE EXCEPTION` | `P0001` | **500 服务器内部错误** |
+   * | SQLite | `RAISE(ABORT, …)` | `SQLITE_CONSTRAINT_TRIGGER` | **409 数据约束冲突** |
+   * | JVM（契约源） | 同一个 `SQLException` | `P0001` | 400 数据库拒绝该操作 |
+   *
+   * 三个答案说的是同一件事 —— `iot_rule_version` 发布之后不许再改。而作业里
+   * 「三个答案里没有一个是对的答案」这件事本身才是缺陷：同一份登记在两种方言上
+   * 给不同提示，前端就永远写不出一句准的话。
+   *
+   * 判据取 JVM 那一档（400）：不是 409（`conflict` 的意思是「换个值就能过」，
+   * 而这里没有可换的值 —— 用户要换的是**操作**：去发布一个新版本），
+   * 也不是 500（服务端没坏，库里把原因写得清清楚楚）。
+   */
+  const guarded = signedIn(['POST:/guarded', 'GET:/guarded', 'PUT:/guarded', 'DELETE:/guarded'])
+  await runtime.create('GuardedRecord', guarded, { id: 1, label: '发布后不许改' })
+  const guardOnUpdate = await runtime
+    .update('GuardedRecord', guarded, { id: 1, label: '改一下' })
+    .catch((error: unknown) => error)
+  expect(isPlatformError(guardOnUpdate) && guardOnUpdate.kind).toBe('validation')
+  expect((guardOnUpdate as Error).message).toBe('数据库拒绝该操作')
+  const guardOnDelete = await runtime
+    .delete('GuardedRecord', guarded, '1')
+    .catch((error: unknown) => error)
+  expect(isPlatformError(guardOnDelete) && guardOnDelete.kind).toBe('validation')
+  expect((guardOnDelete as Error).message).toBe('数据库拒绝该操作')
+  // 守卫拒绝之后那一行必须**原样还在**（SQLite 上 `RAISE(ABORT)` 会回滚这一条语句、
+  // 保留事务；PG 上异常会中止整个事务 —— 两条路径都不许把行改掉）。
+  expect(await runtime.page('GuardedRecord', signedIn(['GET:/guarded']), {}))
+    .toEqual({ list: [{ id: '1', label: '发布后不许改' }], total: '1' })
 }
 
 const pgSuite = pgUrl === undefined ? describe.skip : describe

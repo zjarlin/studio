@@ -34,7 +34,8 @@ import type {
   MenuDeclaration,
   MenuLayout,
 } from './contracts.ts'
-import { metaBoolean, validateMetaFields } from './meta-fields.ts'
+import { metaBoolean, metaFields, validateMetaFields } from './meta-fields.ts'
+import { readDefineOptions } from './define-options.ts'
 import { slugSegment } from './pinyin-slug.ts'
 
 /** 自动采集的按钮：名字来自文案，不占用 v-meta。 */
@@ -607,30 +608,15 @@ function componentNameFromPath(component: string): string {
   return words.map((word) => word[0]!.toUpperCase() + word.slice(1)).join('')
 }
 
-/** 读 `defineOptions({ name: '…' })` 的静态字符串名；读不到（没有 defineOptions / 值是表达式）返回 undefined。 */
+/**
+ * 读 `defineOptions({ name: '…' })` 的静态字符串名；读不到（没有 defineOptions / 值是表达式）返回 undefined。
+ *
+ * 与页面形状字段共用 `readDefineOptions()`：两处各写一份括号配对，`inheritAttrs` 之类
+ * 嵌套对象一出现就会在其中一处提前截断，症状是「组件名有时能读到、有时不能」。
+ */
 function defineOptionsNameOf(content: string): string | undefined {
-  // 先定位 defineOptions( 之后的那对括号，避免把 `name` 匹配到别的对象里（例如弹窗的 formData）。
-  const start = content.search(/\bdefineOptions\s*\(/)
-  if (start < 0) return undefined
-  const open = content.indexOf('(', start)
-  if (open < 0) return undefined
-  let depth = 0
-  let end = -1
-  for (let index = open; index < content.length; index += 1) {
-    const char = content[index]
-    if (char === '(') depth += 1
-    else if (char === ')') {
-      depth -= 1
-      if (depth === 0) {
-        end = index
-        break
-      }
-    }
-  }
-  if (end < 0) return undefined
-  const body = content.slice(open + 1, end)
-  const match = /\bname\s*:\s*(['"`])([^'"`]*)\1/.exec(body)
-  return match?.[2] === undefined || match[2] === '' ? undefined : match[2]
+  const name = readDefineOptions(content).name
+  return name === undefined || name === '' ? undefined : name
 }
 
 /** 以「当前文件的 views 根」为基准算相对路径（`file.path` 去掉 `file.relativePath` 的前缀）。 */
@@ -674,6 +660,88 @@ function directoryOnly(
 }
 
 /**
+ * 页面形状字段：正式位置是同文件的 `defineOptions({ … })`。
+ *
+ * 判据是「谁最该知道这件事」：`layout` / `mobileFooter` / `keepAlive` 描述组件本身
+ * 渲染成什么样、会不会被缓存 —— 任何拿到组件的代码（`<component :is>`、单测、Storybook）
+ * 都该能直接读到，而不是先跑一遍菜单采集。`v-meta` 保留它们只为存量页面不被打断。
+ *
+ * 名单不在这里硬编码：读 `meta-fields.ts` 上标的 `componentOwned: true`。采集器、`define-options.ts`
+ * 读哪些键、`feature-package-check` 的门禁共用同一个标记，加新字段时只改注册表一行 ——
+ * 少一处就漏一种写法（`defineOptions` 里的值采不到，或 `v-meta` 里的旧写法没人报）。
+ */
+function componentOwnedFields(): string[] {
+  const registry = metaFields()
+  return registry
+    .names()
+    .filter((name) => registry.get(name)?.componentOwned === true)
+    .sort()
+}
+
+/**
+ * 把 `defineOptions` 里的页面形状字段并进声明。
+ *
+ * 三条规则：
+ * 1. 组件选项**优先**：两边都写且不一致时构建失败 —— 与 `componentName` 同一口径，
+ *    否则运行期用哪个全靠运气，而症状是「页面挂在错的壳里」。
+ * 2. 只写在 `v-meta` 里：值照采（存量工程不打断），但点名劝迁。
+ * 3. 都没写：不产出该键，让下游按自己的缺省值处理（`layout` → `admin`、底栏关闭、缓存开）。
+ */
+function applyComponentOptions(
+  file: CatalogSourceFile,
+  hit: MarkedHit,
+  fields: Record<string, string>,
+  context: CatalogContext,
+): void {
+  const options = readDefineOptions(file.content)
+  const where = `${file.path}:${lineOf(hit.node)}`
+  for (const key of componentOwnedFields()) {
+    const fromMeta = fields[key]
+    const fromOptions = options[key]
+    if (fromOptions !== undefined) {
+      validateComponentOption(key, fromOptions, where)
+      if (fromMeta !== undefined && fromMeta !== fromOptions) {
+        throw new Error(
+          `${where}: v-meta 的 \`${key}\` 是「${fromMeta}」，同文件 defineOptions 里是「${fromOptions}」；` +
+            `两者必须一致，或者删掉 v-meta 里那一项交给组件选项`,
+        )
+      }
+      fields[key] = fromOptions
+      if (fromMeta !== undefined) {
+        context.log(
+          `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: v-meta 的 ${key} 已由同文件 ` +
+            `defineOptions 提供，请删掉 v-meta 里那一项`,
+        )
+      }
+      continue
+    }
+    if (fromMeta !== undefined) {
+      context.log(
+        `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: v-meta 的 ${key} 描述的是组件自己的形状，` +
+          `请移到同文件 defineOptions({ ${key}: … })；当前值「${fromMeta}」仍会被采集`,
+      )
+    }
+  }
+}
+
+/** 组件选项的值也走同一张字段表的类型 / 枚举校验，只是报错文案指向 `defineOptions`。 */
+function validateComponentOption(key: string, value: string, where: string): void {
+  const spec = metaFields().get(key)
+  if (spec === undefined) return
+  if (spec.type === 'boolean' && value !== 'true' && value !== 'false') {
+    throw new Error(
+      `${where}: defineOptions 的 \`${key}\` 是布尔字段，只能写 true / false，当前是 ${JSON.stringify(value)}`,
+    )
+  }
+  if (spec.values !== undefined && !spec.values.includes(value)) {
+    throw new Error(
+      `${where}: defineOptions 的 \`${key}\` 只能写 ${spec.values.map((item) => `'${item}'`).join(' / ')}，` +
+        `当前是 ${JSON.stringify(value)}`,
+    )
+  }
+}
+
+/**
  * `icon` / `order` 的归属告警：这两项以后端菜单配置为准，v-meta 里写着只会让人以为前端说了算。
  *
  * 只告警不改行为 —— 本地没有后端时首扫仍需要这两个默认值，删掉会让新菜单丢图标、排到最前。
@@ -711,10 +779,13 @@ function rawOf(
   },
   context: CatalogContext,
 ): RawNode {
-  const fields = rec.hit.fields
+  const fields = { ...rec.hit.fields }
   const kind = flags.page ? 'page' : flags.directory === true ? 'directory' : 'action'
   const where = `${file.path}:${lineOf(rec.hit.node)}`
   validateMetaFields(fields, where, kind, () => describeNode(rec.hit.node))
+  // 页面形状（选壳 / 底栏 / 缓存）的正式位置是同文件 `defineOptions`：组件自己长什么样，
+  // 该由组件选项回答。`v-meta` 只留「它在菜单树里的位置与身份」（父级 / URL / 权限 / 显隐）。
+  if (flags.page) applyComponentOptions(file, rec.hit, fields, context)
   if (fields.order !== undefined) {
     const sort = Number(fields.order)
     if (!Number.isSafeInteger(sort)) {

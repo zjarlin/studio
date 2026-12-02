@@ -261,3 +261,141 @@ export function safeIntegerOf(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : Number(value)
   return Number.isSafeInteger(parsed) ? parsed : null
 }
+
+// ---------------------------------------------------------------- Java 整数判据
+
+/**
+ * `java.lang.Character.digit(ch, 10)` 认的**十进制**码位区间（BMP，37 段、370 个）。
+ *
+ * ## 为什么要复刻这张表
+ *
+ * JVM 侧的主键入参几乎全是 `String.toLongOrNull()` / `Long.parseLong`，而
+ * `parseLong` 不是「ASCII 数字 + 符号」—— 它对每个字符调 `Character.digit(ch, 10)`，
+ * 后者认 **Unicode 的 Nd 类**（每个有自己数码的书写系统一整套 0–9）。
+ *
+ * 真库实测（`:48099`，`GET /iot/device/get?id=<19 位主键的阿拉伯-印度数字写法>`
+ * 与 `GET /iot/device/assembly?id=…`）JVM 都**解析成功并查到同一行**，TS 侧
+ * `/^[+-]?\d+$/` 会回 `格式错误` / `标识不合法`：
+ *
+ * | 写法 | JVM | 修前 TS |
+ * | --- | --- | --- |
+ * | `١٢٣`（U+0661…）| `123` | 400 格式错误 |
+ * | `１２３`（全角）| `123` | 400 格式错误 |
+ * | `१२३`（天城文）| `123` | 400 格式错误 |
+ *
+ * 这不是「用户真的会这么填」，而是**同一请求两端必须同结果**：这仓的对拍判据是
+ * 「回一样的业务码与文案」，一处 Unicode 输入就能让整条端点红。
+ *
+ * 表由 `Character.digit(cp, 10)` 在 JDK 21 上枚举生成（`/tmp/jdig/Dig.java`），
+ * 不是手抄。每段都是从 0 起、连续 10 个码位，所以低码位加数值即得该码位的值。
+ *
+ * ## 两条边界（实测 `Long.parseLong`，见 `/tmp/jdig/PL.java`）
+ *
+ * - **补充平面（U+10000 以上）不认**：`Long.parseLong("𝟎")` 抛
+ *   `NumberFormatException` —— 因为它按 `char` 逐个调 `digit()`，而补充码位在
+ *   UTF-16 里是两个 `char`，各自 `digit()` 都是 -1。所以本表只到 BMP。
+ * - 这里**只**解决「哪些码位是数字」，符号、空串、越界仍由调用方判。
+ */
+const JAVA_DECIMAL_DIGIT_RANGES: readonly (readonly [number, number])[] = [
+  [0x0030, 0x0039], [0x0660, 0x0669], [0x06F0, 0x06F9], [0x07C0, 0x07C9],
+  [0x0966, 0x096F], [0x09E6, 0x09EF], [0x0A66, 0x0A6F], [0x0AE6, 0x0AEF],
+  [0x0B66, 0x0B6F], [0x0BE6, 0x0BEF], [0x0C66, 0x0C6F], [0x0CE6, 0x0CEF],
+  [0x0D66, 0x0D6F], [0x0DE6, 0x0DEF], [0x0E50, 0x0E59], [0x0ED0, 0x0ED9],
+  [0x0F20, 0x0F29], [0x1040, 0x1049], [0x1090, 0x1099], [0x17E0, 0x17E9],
+  [0x1810, 0x1819], [0x1946, 0x194F], [0x19D0, 0x19D9], [0x1A80, 0x1A89],
+  [0x1A90, 0x1A99], [0x1B50, 0x1B59], [0x1BB0, 0x1BB9], [0x1C40, 0x1C49],
+  [0x1C50, 0x1C59], [0xA620, 0xA629], [0xA8D0, 0xA8D9], [0xA900, 0xA909],
+  [0xA9D0, 0xA9D9], [0xA9F0, 0xA9F9], [0xAA50, 0xAA59], [0xABF0, 0xABF9],
+  [0xFF10, 0xFF19],
+]
+
+/**
+ * 单个 UTF-16 码元 → 十进制数码值；`Character.digit(ch, 10)` 的等价物。
+ *
+ * BMP 之外（即 `Number.parseInt` 拿到的 `char` 落在代理区）一律 `-1`，
+ * 与 `Long.parseLong` 实测一致。
+ */
+export function javaDigitOf(code: number): number {
+  for (const [start, end] of JAVA_DECIMAL_DIGIT_RANGES) {
+    if (code >= start && code <= end) {
+      return code - start
+    }
+  }
+  return -1
+}
+
+/** `Integer.MIN_VALUE` / `MAX_VALUE`（`java.lang.Integer`）。 */
+export const JAVA_INT_MIN = -2147483648n
+export const JAVA_INT_MAX = 2147483647n
+
+/**
+ * `String.toIntOrNull()` / `Integer.parseInt` 的等价物：返回 `number`。
+ *
+ * 与 {@link javaLongOrNullOf} 同一套字符判据（`Integer.parseInt` 也是
+ * `Character.digit(ch, 10)`），差别只在 32 位边界 —— 真库实测
+ * `?status=٢١٤٧٤٨٣٦٤٨`（U+0662…）在 JVM 上是「越 int32 → 格式错误」而不是
+ * 「不是数字 → 格式错误」，两句文案相同但**判据不同**：把 Unicode 数字当非法会
+ * 让 `?status=٢`（= 2）这种合法请求变成 400。
+ *
+ * 返回 `number` 而不是字符串：int32 一定在安全整数范围内。
+ */
+export function javaIntOrNullOf(value: string): number | null {
+  const parsed = javaLongOrNullOf(value)
+  if (parsed === null) {
+    return null
+  }
+  const number = BigInt(parsed)
+  if (number < JAVA_INT_MIN || number > JAVA_INT_MAX) {
+    return null
+  }
+  return Number(number)
+}
+
+/** `Long.MIN_VALUE` / `MAX_VALUE`（`java.lang.Long`）。 */
+export const JAVA_LONG_MIN = -9223372036854775808n
+export const JAVA_LONG_MAX = 9223372036854775807n
+
+/**
+ * `String.toLongOrNull()` / `Long.parseLong` 的**等价物**：返回规范化十进制字符串。
+ *
+ * `null` 表示 JVM 上会抛 `NumberFormatException`（业务层通常翻成
+ * `格式错误` / `标识不合法` 之类）。
+ *
+ * 与 `BigInt(text)` 的差别不只是 Unicode：`BigInt(' 1')` 是 `1n`（**它 trim**）、
+ * `BigInt('')` 是 `0n`、`BigInt('0x10')` 是 `16n` —— 三条在 JVM 上都是异常。
+ * 所以这里逐字符走 {@link javaDigitOf}，不用 `BigInt` 做形态判定。
+ *
+ * 读**码元**而不是码位：`Long.parseLong` 也是按 `char` 走的，于是 `"𝟎"`（U+1D7CE）
+ * 在这里与 JVM 一样失败，不会因为 TS 的 `for...of` 按码位迭代而「变宽松」。
+ */
+export function javaLongOrNullOf(value: string): string | null {
+  const length = value.length
+  if (length === 0) {
+    return null
+  }
+  let index = 0
+  let negative = false
+  const first = value.charCodeAt(0)
+  if (first === 0x2B || first === 0x2D) {
+    // `+` / `-` 只认**一个**，且必须在首位：`Long.parseLong("-+1")` 是异常。
+    negative = first === 0x2D
+    index = 1
+    if (length === 1) {
+      return null
+    }
+  }
+  let digits = ''
+  for (; index < length; index += 1) {
+    const digit = javaDigitOf(value.charCodeAt(index))
+    if (digit < 0) {
+      return null
+    }
+    digits += digit
+  }
+  const parsed = BigInt(digits)
+  const signed = negative ? -parsed : parsed
+  if (signed < JAVA_LONG_MIN || signed > JAVA_LONG_MAX) {
+    return null
+  }
+  return signed.toString()
+}

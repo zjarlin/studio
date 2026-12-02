@@ -316,6 +316,9 @@ describe('area 路由', () => {
    * 信封 / 404 与 405 的区别 / 错误翻译由适配器自己的用例守 —— 两边的
    * 职责边界与生产装配一致。
    */
+  /** 用例里的登录主体：只要有 `userId` / `tenantId`，路由层就放行。 */
+  const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+
   function call(
     app: RouteApp,
     path: string,
@@ -330,9 +333,13 @@ describe('area 路由', () => {
         ? {}
         : { body, headers: { 'content-type': 'application/json' } }),
     })
-    // `context` 必填：路由层不再自己从 `Authorization` 解令牌（鉴权是适配器的职责，
-    // 见 `RouteAppRequest.context` 的说明）。这组用例只证明协议与参数解析，给空上下文。
-    return app.handle({ request, path, query: searchParamsOf(request.url), context: {} })
+    // `context` 必填，且**必须有主体**：`defineRouteApp` 自动装上「非匿名路由需要
+    // 主体」的鉴权切面（见 `platform-http` 的 `route-auth.ts`），空上下文会得到 401。
+    //
+    // 这一点对用例是有价值的：以前这里给 `{}` 而端点全部 200，说明 `system-area`
+    // 的读端点对匿名请求是放行的 —— 那正是这轮要消灭的形态。现在给一个登录主体，
+    // 用例测的仍然是「协议与参数解析」，但它同时证明了「不能匿名读整张表」。
+    return app.handle({ request, path, query: searchParamsOf(request.url), context: AUTHORIZED })
   }
 
   /**
@@ -455,7 +462,7 @@ describe('area 路由', () => {
       request,
       path: '/system/area/move',
       query: searchParamsOf(request.url),
-      context: {},
+      context: AUTHORIZED,
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
     // 参数段与大小写都容忍（Ktor 的行为）。
     for (const contentType of ['application/json;charset=UTF-8', 'APPLICATION/JSON']) {
@@ -466,7 +473,7 @@ describe('area 路由', () => {
         request: ok,
         path: '/system/area/move',
         query: searchParamsOf(ok.url),
-        context: {},
+        context: AUTHORIZED,
       })).toBe(true)
     }
   })
@@ -480,7 +487,7 @@ describe('area 路由', () => {
       request,
       path: '/system/area/move',
       query: searchParamsOf(request.url),
-      context: {},
+      context: AUTHORIZED,
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })
 

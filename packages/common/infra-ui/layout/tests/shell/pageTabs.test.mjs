@@ -5,6 +5,7 @@ import {
   cacheKeyOf,
   cacheQueryKeysOf,
   closeTab,
+  isCacheablePage,
   tabKeyOf,
   upsertTab,
   withPinnedHome
@@ -104,4 +105,34 @@ test('缓存键来源：路由 meta 优先，其次组件 defineOptions，默认
   assert.deepEqual(cacheQueryKeysOf({}, { type: { cacheQueryKeys: ['a'] } }), ['a'])
   assert.deepEqual(cacheQueryKeysOf({}, {}), [])
   assert.deepEqual(cacheQueryKeysOf(undefined, undefined), [])
+})
+
+// --- 进不进 KeepAlive：菜单行与组件选项两个来源 ---
+test('菜单 keepAlive:false 走脏路径集合：管理员在后台改的值说了算', () => {
+  assert.equal(isCacheablePage('/market', {}, new Set(['/market'])), false)
+  assert.equal(isCacheablePage('/market', {}, new Set()), true)
+})
+
+test('不进菜单的独立页面只有组件选项这一个来源：没有菜单行也能关缓存', () => {
+  assert.equal(isCacheablePage('/field/42', { keepAlive: false }, new Set()), false)
+  // `defineAsyncComponent` 把选项包在 `type` 上时同样读得到。
+  assert.equal(isCacheablePage('/field/42', { type: { keepAlive: false } }, new Set()), false)
+  // 没声明 = 缓存（缺省行为，不能因为读不到选项就当成 false）。
+  assert.equal(isCacheablePage('/field/42', {}, new Set()), true)
+  assert.equal(isCacheablePage('/field/42', undefined, new Set()), true)
+})
+
+test('两条判据任一命中即不缓存：源码说缓存也顶不过后台的「不缓存」', () => {
+  assert.equal(isCacheablePage('/home', { keepAlive: true }, new Set(['/home'])), false)
+  assert.equal(isCacheablePage('/home', { keepAlive: false }, new Set(['/home'])), false)
+})
+
+test('反向不成立：后台把「缓存」打开也推不翻源码的 keepAlive:false', () => {
+  // 这不是 bug 而是取向：`keepAlive: false` 的表现是「页面持有轮询 / 画布句柄 / 未提交草稿」，
+  // 漏缓存只是重新取一次数，错缓存会留下一个一直在跑的实例。所以 false 优先，
+  // 后台只能往「更不缓存」的方向调，不能往回过。
+  assert.equal(isCacheablePage('/field/42', { keepAlive: false }, new Set()), false)
+  // 源码没声明时后台说了算（两个方向都通）。
+  assert.equal(isCacheablePage('/field/42', {}, new Set()), true)
+  assert.equal(isCacheablePage('/field/42', {}, new Set(['/field/42'])), false)
 })

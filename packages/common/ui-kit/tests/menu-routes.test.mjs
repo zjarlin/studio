@@ -310,3 +310,58 @@ test('实测组件名优先于路径兜底：两者都存在时用数据库里�
   assert.equal(result.routes[0].pageComponent, 'custom/members/v2')
   assert.deepEqual(result.warnings, [], '数据库名有效时不该报漂移')
 })
+
+test('属于未安装市场条目的页面不挂路由：侧栏与直链一起失效', () => {
+  const menus = [
+    { id: 1, type: 1, path: '/iot', name: '物联网' },
+    { id: 2, type: 2, path: 'device', name: '产品与设备', component: 'iot/assets/index', parentId: 1 },
+    { id: 3, type: 2, path: '/custom/members', name: '成员', component: 'custom/members/index' }
+  ]
+  const options = {
+    declarations: declarations([
+      ['iot/assets/index', { componentName: 'IotAssets' }],
+      ['custom/members/index', { componentName: 'CustomMembers' }]
+    ]),
+    describePage: describe({
+      'iot/assets/index': { kind: 'component' },
+      'custom/members/index': { kind: 'component' }
+    })
+  }
+
+  // 装了：两页都在。这是「省略 uninstalledComponents」之外唯一该照常挂载的形态。
+  assert.deepEqual(
+    planMenuRoutes(menus, options).routes.map((route) => route.path),
+    ['/iot/device', '/custom/members']
+  )
+
+  // 卸了：命中的那一行**连路由都不生成**，而不是只加 `meta.hidden`。
+  // 只藏侧栏的话，书签/外部链接仍会命中路由 —— 正是「卸载了还能点进去」的样子。
+  const planned = planMenuRoutes(menus, {
+    ...options,
+    uninstalledComponents: new Set(['iot/assets/index'])
+  })
+  assert.deepEqual(
+    planned.routes.map((route) => route.path),
+    ['/custom/members']
+  )
+  // 目录行本身没有组件，它不留空壳：`/iot` 从来就不生成路由，无需额外断言。
+  assert.deepEqual(planned.warnings, [], '卸载是正常状态，不该刷成「组件漂移」告警')
+})
+
+test('uninstalledComponents 只挡它自己那一行，不误伤同路径兜底得来的别的组件', () => {
+  // 数据库写的组件名不在本次构建里，路由按路径兜底到 `custom/members/index`。
+  // 此时归属判据用的是**兜底后的那个组件名**（与侧栏过滤同一个字段），
+  // 否则「卸载 A」会顺手把靠路径兜底的 B 也一起挡掉，或反之挡不住。
+  const menus = [{ id: 1, type: 2, path: '/custom/members', name: '成员', component: 'custom/members/v2' }]
+  const planned = planMenuRoutes(menus, {
+    componentByPath: new Map([['/custom/members', 'custom/members/index']]),
+    describePage: describe({ 'custom/members/index': { kind: 'component' } }),
+    uninstalledComponents: new Set(['custom/members/v2'])
+  })
+
+  assert.deepEqual(
+    planned.routes.map((route) => route.pageComponent),
+    ['custom/members/index'],
+    '按路径兜底出来的页面归兜底组件所有，与数据库里写的过期名字无关'
+  )
+})

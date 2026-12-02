@@ -35,7 +35,6 @@ import {
   ApiController,
   defineRouteApp,
   parseMultipartFormData,
-  requirePrincipalOf,
   type AnyElysia,
   type MultipartPart,
   type RouteApp,
@@ -105,8 +104,7 @@ export class OpcUaCertificateController extends ApiController {
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .post(
         '/upload',
-        async ({ rawBytes, request, context }) => {
-          requirePrincipalOf(context)
+        async ({ rawBytes, request }) => {
           const kind = new URL(request.url).searchParams.get('kind') ?? ''
           const suffixes = suffixesOf(kind)
           const certificate = receiveCertificate(partsOf(rawBytes, request), suffixes)

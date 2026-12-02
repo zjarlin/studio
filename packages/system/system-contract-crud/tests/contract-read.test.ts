@@ -101,6 +101,8 @@ const ID = {
   faultAlarmDeletedDevice: '1810000000000000040',
   /** 关联目标是**别的租户**的设备的告警。 */
   faultAlarmOtherTenant: '1810000000000000041',
+  /** 处理人指向**别的租户**的用户（`processor` 不按租户过滤，见对应用例）。 */
+  faultAlarmOtherTenantProcessor: '1820000000000000045',
   /** `deviceId` / `processorId` 双 NULL 的告警。 */
   faultAlarmNoIds: '1810000000000000042',
   /** 两条与 `faultAlarm` 共用同一批关联的行（数「一趟 in」用）。 */
@@ -135,6 +137,8 @@ const ASSOC = {
   sceneRule: '1820000000000000017',
   sceneRuleDeleted: '1820000000000000018',
   sceneRuleOtherTenant: '1820000000000000019',
+  /** 挂在**别的租户**下的用户（`processor` 不按租户过滤的样本）。 */
+  userOtherTenant: '1820000000000000044',
   thingModel: '1820000000000000020',
   thingModelDeleted: '1820000000000000021',
   mailAccount: '1830000000000000010',
@@ -333,9 +337,16 @@ async function seed(): Promise<void> {
     id: ASSOC.deviceOtherTenant, createTime: T, updateTime: T, name: 'DEV-OTHER-TENANT',
     nodeType: 'DEVICE', status: 1, tenantId: '3000', deleted: 0,
   })
+  // 每一列都填：`processor` 的**键集**是判据之一，空列会让「投影漏了那一列」
+  // 与「这一列本来就空」长得一模一样（回退验证时踩到过：只填 10 列时，
+  // 把投影清单退回 10 项仍然全绿）。
   await insertAssociation(ASSOCIATION_MODELS.systemUser, {
     id: ASSOC.user, createTime: T, updateTime: T, nickname: 'nick', password: 'pwd',
     sex: 1, status: 1, tenantId: '2002', userType: 2, username: 'u1',
+    avatar: 'http://avatar', detailAddress: 'addr-detail', email: 'a@b.com',
+    entryDate: '2020-03-04', idCard: '110101199003071234', loginDate: T,
+    loginIp: '10.0.0.9', mobile: '13000000001', nation: '汉', nativePlace: '北京',
+    realname: '真名', remark: 'rm', workNo: 'W1',
   })
   await insertAssociation(ASSOCIATION_MODELS.iotThingModel, {
     id: ASSOC.thingModel, createTime: T, updateTime: T, accessMode: 'r', dataType: 'int',
@@ -414,6 +425,16 @@ async function seed(): Promise<void> {
   await insert('iotFaultAlarm', {
     id: ID.faultAlarmNoIds, createTime: T, deleted: 0, tenantId: '2002',
     alarmContent: 'no-ids', deviceId: null, processorId: null,
+  })
+  // 处理人在**别的租户**：JVM 照样投影出 `processor`（见对应用例）。
+  await insertAssociation(ASSOCIATION_MODELS.systemUser, {
+    id: ASSOC.userOtherTenant, createTime: T, updateTime: T, nickname: 'other',
+    status: 1, tenantId: '3000', userType: 1, username: 'u-3000',
+  })
+  await insert('iotFaultAlarm', {
+    id: ID.faultAlarmOtherTenantProcessor, createTime: T, deleted: 0, tenantId: '2002',
+    alarmContent: 'cross-tenant-processor', deviceId: null,
+    processorId: ASSOC.userOtherTenant,
   })
   // 两条与 `ID.faultAlarm` 共用同一批关联（同一个设备、同一个处理人）：数「一趟 in」用。
   for (const id of [ID.faultAlarmTwin1, ID.faultAlarmTwin2]) {
@@ -919,6 +940,50 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // `mappings.length === 0` 时整个不落键）。
     expect(Object.keys(device)).not.toContain('categories')
     expect(Object.keys(device)).not.toContain('categoryIds')
+  })
+
+  test('`processor` 是**整份**用户 DTO（23 键），不是「用得上那几个」', async () => {
+    // 真库对拍（2026-12-02，`wt_imp_jvm`）：JVM 的 `/iot/fault-alarm/get` 回
+    // 23 个键，而 TS 当时只回 10 个 —— 少的是 `avatar` / `detailAddress` /
+    // `email` / `entryDate` / `idCard` / `loginDate` / `loginIp` / `mobile` /
+    // `nation` / `nativePlace` / `realname` / `remark` / `workNo` 这 13 个。
+    //
+    // 后果不止「少几个键」：导出 `负责人` 列写的是
+    // `realname ?: nickname ?: username`，而 `realname` 根本没被选出来 ——
+    // 三级回退在真实数据上永远从第二级开始，导出的名字是错的。
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const processor = row.processor as Record<string, unknown>
+    // 键集：22 个读侧键里，本夹具只填了 7 列，其余列 NULL ⇒ 键缺席。
+    // 所以断言的是「列声明了、值给了就出」，以及**顺序**：
+    // 键序照抄 JVM 的响应原文：`id`、`createTime`、`updateTime`，其后是列名字母序。
+    expect(Object.keys(processor)).toEqual([
+      'id', 'createTime', 'updateTime', 'avatar', 'detailAddress', 'email', 'entryDate',
+      'idCard', 'loginDate', 'loginIp', 'mobile', 'nation', 'nativePlace', 'nickname',
+      'password', 'realname', 'remark', 'sex', 'status', 'tenantId', 'userType',
+      'username', 'workNo',
+    ])
+    // 三级回退的第一级现在真的在（`realname`）：
+    expect(processor.realname).toBe('真名')
+    expect(processor.mobile).toBe('13000000001')
+  })
+
+  test('`processor` 的键**不按租户过滤**（与 `device` 相反，JVM 实测）', async () => {
+    // `iot_fault_alarm.processor_id` 可以指向**别的租户**的用户：真库上 3 条
+    // （告警租户 2002、用户租户 3000），JVM 照样把那个用户投影出来。
+    //
+    // 这条与 `device` 那两条**判据相反**，不是不一致：`processor_id` 由
+    // `/iot/fault-alarm/process` 从令牌里取，不来自请求体，所以「按外键直取」
+    // 不构成越权；`device_id` 则来自业务数据本身。
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenantProcessor, 2002), 'iotFaultAlarm')
+    // 主表行（租户 2002）看得见 —— 它自己没有跨租户问题。
+    expect(row.id).toBe(ID.faultAlarmOtherTenantProcessor)
+    // 而 `processor` 指向租户 3000 的用户，**仍然出**：
+    const processor = row.processor as Record<string, unknown>
+    expect(processor).toBeDefined()
+    expect(processor.id).toBe(ASSOC.userOtherTenant)
+    expect(processor.tenantId).toBe('3000')
+    // 同一个用户的 `processorId`（有列的 id 视图）也照常给。
+    expect(row.processorId).toBe(ASSOC.userOtherTenant)
   })
 
   test('嵌套 `device.config`：DTO 子对象与子字段都**恒在**，缺席补 `null`', async () => {
