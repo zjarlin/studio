@@ -73,9 +73,23 @@ export function layoutChildNodes(node: {
     const source = String(config.source ?? (node.symbol === PAGE_WIDGET_SYMBOLS.splitLayout ? 'device' : 'product'))
     const leftTitle = String(config.leftTitle ?? '产品')
     const title = String(config.title ?? config.mainTitle ?? '设备列表')
+    // 从布局节点往下传的三项**不是**布局自己用的，而是子控件的配置：
+    //
+    // | 键 | 谁读 | 漏了会怎样 |
+    // | --- | --- | --- |
+    // | `rowKey` | `DataTable` 认行 | 行主键按 `id` 兜底，主键不是 `id` 的登记选中态会错行 |
+    // | `treeParentKey` | `DataTable` 收父子 | 树表退化成平铺，「部门」这种自引用表看不层级 |
+    // | `writePath` | `AssetForm` / `pageDataProvider` 写侧 | 写动作回落 `runtime-crud`，绕过业务端点的不变量 |
+    //
+    // 这三项都写在**布局节点**上（属性面板只给布局暴露它们，子控件不可见），
+    // 不往下传就是「面板里配了、运行时没生效」。
+    const inherited: Record<string, unknown> = {}
+    for (const key of ['rowKey', 'treeParentKey', 'writePath'] as const) {
+        if (config[key] !== undefined) inherited[key] = config[key]
+    }
     return layoutParts(node.symbol, config).map((part) => {
         const id = node.id + '::' + PART_SUFFIX[part]
-        const shared: Record<string, unknown> = { source }
+        const shared: Record<string, unknown> = { source, ...inherited }
         if (part === 'tree') {
             return {
                 nodeId: node.id,
