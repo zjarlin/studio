@@ -12,11 +12,10 @@
  * | `POST /iot/fault-alarm/process` | 「已处理不许再处理」「描述 trim 后非空且 ≤ 1000」是 Kotlin 里手写的判据，元数据推不出来 |
  * | `GET /iot/fault-alarm/statistics` | 四次 `count` 的口径（`NULL` 不计入任何分项但计入 total）同上 |
  *
- * 所以本包**不导出 `./controllers`**：端点由 `system-contract-crud` 的
- * `ContractOperationController` 按契约注册，谁实现由 `./operations` 的注册决定。
- *
- * 注册本身在 `operations.ts`（那个文件才是宿主要副作用 import 的）。
- * `index.ts` 只是把同一批符号再导出一遍，给「直接 import 本包」的调用方与用例。
+ * Controller 由 `./controllers` **子路径**单独导出（`controllers.generated.ts` 按它装配），
+ * 本入口刻意不重复导出，避免同一端点被两处认领。契约操作的注册在 `operations.ts`
+ * （宿主要副作用 import 的就是它）。告警实时通道与通知派发那一批服务则从本入口导出，
+ * 供宿主 WS 插件与规则包按名注入。
  */
 export {
   FAULT_ALARM_OPERATION_CONTRACT,
@@ -26,3 +25,22 @@ export {
 export { faultAlarmStatistics, processFaultAlarm } from './service/fault-alarm-operation.ts'
 export { IotFaultAlarmRecord } from './model/alarm-model.ts'
 export type { FaultAlarmStatisticsView } from './model/alarm-model.ts'
+// 告警实时通道：宿主 WS 插件构造 Hub、订阅事件总线；规则包在告警落库后 emit。
+export { AlarmSocketHub } from './service/alarm-socket-hub.ts'
+export type {
+  AlarmEvent,
+  AlarmSocketConnection,
+  AlarmTokenVerifier,
+} from './service/alarm-socket-hub.ts'
+export {
+  clearAlarmEventListeners,
+  emitAlarmEvent,
+  subscribeAlarmEvents,
+} from './socket-event-bus.ts'
+// 断线重连按 outbox id 补发；规则包声明 DI 注入并写库。
+export { AlarmEventOutbox } from './service/alarm-event-outbox.ts'
+export type { OutboxDb, OutboxEvent } from './service/alarm-event-outbox.ts'
+// 规则动作的输出侧：通知派发器与摘要类型。
+export { MAX_ATTEMPTS, NotificationDispatcher } from './service/notification-dispatcher.ts'
+export type { DispatchSummary, RetrySummary } from './service/notification-dispatcher.ts'
+export type { NotifyEvent } from './service/notify-resolve-service.ts'

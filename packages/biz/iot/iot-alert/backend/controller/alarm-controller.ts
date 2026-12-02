@@ -1,0 +1,118 @@
+/**
+ * `/iot/fault-alarm` 与 `/iot/alarm-lifecycle` 的旧协议路由。
+ *
+ * JVM 基线：`IotFaultAlarmController`（通用 CRUD 的 page）+ `IotFaultAlarmOperationController`
+ * 的 `/process` + `AlarmLifecycleController` 的 `/detail` `/acknowledge` `/recover`。
+ * `/process` 与 `/statistics` 仍由 `CONTRACT:iotFaultAlarmOperation` 的契约内核注册
+ * （`service/fault-alarm-operation.ts` 有逐条实测的 JVM 判据），本 Controller 不再重复装 ——
+ * 两个都注册会让 `routeAppsOf()` 在装配期抛端点冲突。
+ * class 常量池还有 `/iot/fault-alarm/report/**` 四族（前端无调用，登记 reserved）。
+ *
+ * 两个 routeKey 各自一个 `@Single(ApiController)`：`routeAppsOf` 按 routeKey 认领，
+ * 同 key 不能有两个类；不同 key 拆类互不干扰。
+ */
+import type { HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  ApiController,
+  defineRouteApp,
+  receiveJsonBody,
+  type RouteApp,
+  type RouteSpec,
+} from '@zjarlin/platform-http/backend'
+import {
+  legacyIdentifier,
+  legacyOptionalInt,
+  legacySingleParameter,
+  requireLegacyPrincipal,
+} from '@zjarlin/system-api/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import type { FaultAlarmPageQuery } from '../../shared/index.ts'
+import { AlarmRepository } from '../service/alarm-repository.ts'
+
+const FAULT_ROUTE_KEY = '/iot/fault-alarm'
+const LIFECYCLE_ROUTE_KEY = '/iot/alarm-lifecycle'
+
+/** JVM 注册但前端不调用的 report 族（`javap` 常量池抽取）。 */
+function reportReserved(): readonly RouteSpec[] {
+  return [
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/records` },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/target` },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics` },
+    { method: 'GET', path: `${FAULT_ROUTE_KEY}/report/statistics/by-metric` },
+  ]
+}
+
+@Single(ApiController)
+export class FaultAlarmController extends ApiController {
+  readonly routeKey = FAULT_ROUTE_KEY
+  readonly routeApp: RouteApp<HttpContext>
+
+  constructor(@inject(AlarmRepository) private readonly store: AlarmRepository) {
+    super()
+    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+      app
+        .get('/page', ({ context, request }) => {
+          requireLegacyPrincipal(context)
+          return this.store.page(pageQueryOf(new URL(request.url).searchParams))
+        }),
+      reportReserved(),
+    )
+  }
+}
+
+@Single(ApiController)
+export class AlarmLifecycleController extends ApiController {
+  readonly routeKey = LIFECYCLE_ROUTE_KEY
+  readonly routeApp: RouteApp<HttpContext>
+
+  constructor(@inject(AlarmRepository) private readonly store: AlarmRepository) {
+    super()
+    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+      app
+        .get('/detail', ({ context, request }) => {
+          requireLegacyPrincipal(context)
+          return this.store.detail(idOf(request, 'alarmId'))
+        })
+        .post('/acknowledge', ({ context, rawBody, request }) => {
+          const principal = requireLegacyPrincipal(context)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
+          return this.store.acknowledge(bodyOf(body), String(principal.userId))
+        })
+        .post('/recover', ({ context, rawBody, request }) => {
+          const principal = requireLegacyPrincipal(context)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
+          return this.store.recover(bodyOf(body), String(principal.userId))
+        }),
+    )
+  }
+}
+
+function idOf(request: Request, name: string): string {
+  return legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, name), name)
+}
+
+function bodyOf(body: { readonly alarmId?: unknown }): string {
+  return legacyIdentifier(body.alarmId === undefined || body.alarmId === null ? null : String(body.alarmId), 'alarmId')
+}
+
+function pageQueryOf(query: URLSearchParams): FaultAlarmPageQuery {
+  // exactOptionalPropertyTypes：可选键只有拿到真实值时才出现，不能显式赋 undefined。
+  const deviceCode = text(query, 'deviceCode')
+  const deviceName = text(query, 'deviceName')
+  const ruleName = text(query, 'ruleName')
+  const alarmLevel = text(query, 'alarmLevel')
+  const processStatus = text(query, 'processStatus') as FaultAlarmPageQuery['processStatus']
+  return {
+    pageNo: legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo') ?? 1,
+    pageSize: legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize') ?? 10,
+    ...(deviceCode === undefined ? {} : { deviceCode }),
+    ...(deviceName === undefined ? {} : { deviceName }),
+    ...(ruleName === undefined ? {} : { ruleName }),
+    ...(alarmLevel === undefined ? {} : { alarmLevel }),
+    ...(processStatus === undefined ? {} : { processStatus }),
+  }
+}
+
+function text(query: URLSearchParams, name: string): string | undefined {
+  return legacySingleParameter(query, name) ?? undefined
+}

@@ -265,7 +265,7 @@ export interface MemberOption {
 
 /** 成员类型：角色优先于具体人，便于按班组整体换人。 */
 export const MEMBER_TYPES: ReadonlyArray<{ value: NotifyMemberType; label: string }> = [
-  { value: 'ROLE', label: '角色 / 班组' },
+  { value: 'ROLE', label: '指定角色' },
   { value: 'USER', label: '指定用户' }
 ]
 

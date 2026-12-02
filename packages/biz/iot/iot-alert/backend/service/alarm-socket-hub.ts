@@ -1,0 +1,134 @@
+/**
+ * 告警 WebSocket 的连接与帧协议（本批只做实时弹窗，不做 outbox 补发）。
+ *
+ * 前端契约见 `frontend/views/iot/alert/alarm/alarmSocket.mjs`：
+ * - 地址 `<apiBase>/iot/alarm-ws?token=...&lastEventId=...`
+ * - 订阅帧 `{"type":"iot.fault-alarm.subscribe","content":"{\"subscribed\":true}"}`
+ * - 推送帧 `{"type":"app-event","content":"<event JSON>"}`，事件 topic `iot.fault-alarm`
+ * - 心跳：客户端发 `ping`，服务端回 `pong`
+ *
+ * 宿主的 `Bun.serve` 只负责 upgrade 与把 socket 交给 Hub；token 校验、
+ * 订阅鉴权与事件广播都在这里，宿主不需要知道告警业务。
+ */
+import { ALARM_TOPIC } from '../socket-protocol.ts'
+
+/** JWT 校验端口：由宿主把 system-auth 的 verifyAccess 绑进来。 */
+export interface AlarmTokenVerifier {
+  verifyAccess(token: string): Promise<{ readonly principal: { readonly userId: number; readonly tenantId?: number | null } }>
+}
+
+/**
+ * 宿主 socket 的最小面。Bun 的 `ServerWebSocket` 天然满足这三个成员；
+ * 声明成结构类型是为了让 Hub 不 import Bun 类型（契约测试在无 Bun 环境下也能用）。
+ *
+ * 不声明 `data`：`Bun.serve<T>` 的 `ServerWebSocket<T>.data` 由宿主的泛型 T 决定，
+ * 在宿主未声明泛型时是 `undefined`。Hub 用内部 WeakMap 记 tenantId，不碰 socket.data，
+ * 于是既不与宿主的 upgrade data 冲突，也不依赖宿主选哪种泛型。
+ */
+export interface AlarmSocketConnection {
+  readonly readyState: number
+  send(data: string): void
+  close(): void
+}
+
+type Socket = AlarmSocketConnection
+
+interface Connection {
+  readonly tenantId: number | null
+  subscribed: boolean
+}
+
+const SUBSCRIBE_TYPE = 'iot.fault-alarm.subscribe'
+
+/** 告警事件入口：由采集/规则/生命周期侧在告警变化时调用。 */
+export interface AlarmEvent {
+  readonly type: 'iot.fault-alarm.created' | 'iot.fault-alarm.updated' | 'iot.fault-alarm.recovered'
+  readonly payload: Readonly<Record<string, unknown>>
+  readonly tenantId?: number | null
+}
+
+export class AlarmSocketHub {
+  private readonly connections = new Map<Socket, Connection>()
+
+  constructor(private readonly verifier: AlarmTokenVerifier) {}
+
+  /** upgrade 阶段校验 token；失败返回 false，宿主据此拒绝握手。 */
+  async authenticate(token: string | null): Promise<{ tenantId: number | null } | null> {
+    if (token === null || token === '') return null
+    try {
+      const claims = await this.verifier.verifyAccess(token)
+      return { tenantId: claims.principal.tenantId ?? null }
+    } catch {
+      return null
+    }
+  }
+
+  add(socket: Socket, tenantId: number | null): void {
+    this.connections.set(socket, { tenantId, subscribed: false })
+  }
+
+  remove(socket: Socket): void {
+    this.connections.delete(socket)
+  }
+
+  /** 处理一帧客户端消息：ping → pong；订阅帧 → 订阅确认。 */
+  handleMessage(socket: Socket, text: string): void {
+    if (text === 'ping') {
+      socket.send('pong')
+      return
+    }
+    let frame: unknown
+    try {
+      frame = JSON.parse(text) as unknown
+    } catch {
+      return
+    }
+    if (frame === null || typeof frame !== 'object') return
+    const candidate = frame as { readonly type?: unknown; readonly content?: unknown }
+    if (candidate.type !== SUBSCRIBE_TYPE || typeof candidate.content !== 'string') return
+    let content: unknown
+    try {
+      content = JSON.parse(candidate.content) as unknown
+    } catch {
+      return
+    }
+    const subscribed = content !== null && typeof content === 'object'
+      && (content as { readonly subscribed?: unknown }).subscribed === true
+    const connection = this.connections.get(socket)
+    if (connection === undefined) return
+    connection.subscribed = subscribed
+    socket.send(this.frame({
+      type: `${ALARM_TOPIC}.${subscribed ? 'subscribed' : 'unsubscribed'}`,
+      payload: { subscribed },
+    }))
+  }
+
+  /** 补发：只发给当前连接，不要求已订阅（重连时订阅确认可能还没到）。 */
+  replayTo(socket: Socket, event: AlarmEvent): void {
+    if (socket.readyState !== 1) return
+    socket.send(this.frame(event))
+  }
+
+  /** 广播告警事件；只发给已订阅且租户匹配的连接。 */
+  broadcast(event: AlarmEvent): number {
+    const frame = this.frame(event)
+    let sent = 0
+    for (const [socket, connection] of this.connections) {
+      if (!connection.subscribed) continue
+      if (event.tenantId !== undefined && event.tenantId !== null
+        && connection.tenantId !== null && connection.tenantId !== event.tenantId) continue
+      if (socket.readyState !== 1) continue
+      socket.send(frame)
+      sent += 1
+    }
+    return sent
+  }
+
+  get size(): number {
+    return this.connections.size
+  }
+
+  private frame(event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> }): string {
+    return JSON.stringify({ type: 'app-event', content: JSON.stringify({ topic: ALARM_TOPIC, ...event }) })
+  }
+}

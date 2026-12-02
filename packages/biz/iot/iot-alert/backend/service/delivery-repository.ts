@@ -1,0 +1,120 @@
+/**
+ * 投递回执的持久化：`NotifyPolicyStore` 的投递状态机部分。
+ *
+ * JVM 基线（javap 抽取）：
+ * - `insertDelivery` 写 `state='PENDING', attempts=0`
+ * - `markDeliverySent(id, externalId)` → `SENT` + `sent_at` + `external_id`
+ * - `markDeliveryFailed(id, error)` → `FAILED` + `error`
+ * - `markDeliveryRetrying(id, error)` → 保持 `PENDING`，只 `attempts+1` + `error`
+ * - `pendingPlans(limit)` → `WHERE state='PENDING' ORDER BY id LIMIT ?`
+ *
+ * 状态只有三值：`PENDING` / `SENT` / `FAILED`，没有 `RETRYING`；重试失败仍留在
+ * PENDING 队列里等下一轮，`attempts` 达到 5 才由 Dispatcher 标 FAILED 放弃。
+ */
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import type { ResolveResult } from '../../shared/index.ts'
+import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
+
+export type DeliveryPlan = ResolveResult['plans'][number]
+
+export interface PendingDelivery {
+  readonly id: string
+  readonly plan: DeliveryPlan
+  readonly attempts: number
+}
+
+export type DeliveryDb = Pick<Db, 'connection' | 'query'>
+
+@Single()
+export class DeliveryRepository {
+  private readonly dialect: AlertSql
+
+  constructor(@inject(GRM_DB) private readonly db: DeliveryDb) {
+    this.dialect = alertSql(db)
+  }
+
+  async insertDelivery(plan: DeliveryPlan, tenantId: string | null): Promise<string> {
+    const d = this.dialect
+    const b = d.bindings()
+    const inserted = await this.db.query<{ readonly id: unknown }>(
+      d.sql(
+        `INSERT INTO iot_notify_delivery(tenant_id,event_id,policy_id,channel,recipient,message,`
+        + `repeat_interval_seconds,state,attempts,created_at) `
+        + `VALUES (${b.add(tenantId)},${b.add(plan.eventId)},${b.add(plan.policyId)},`
+        + `${b.add(plan.channel)},${b.add(plan.recipient)},${b.add(plan.message)},`
+        + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING id`,
+      ),
+      b.bindings,
+    )
+    return String(inserted.rows[0]?.id ?? '')
+  }
+
+  async markDeliverySent(id: string, externalId: string): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    // 占位符顺序必须与 SQL 文本顺序一致：SET 里的 external_id 先绑定，WHERE 的 id 后绑定。
+    const externalSlot = b.add(externalId)
+    const where = d.idEquals('id', id, b)
+    const result = await this.db.query(
+      d.sql(`UPDATE iot_notify_delivery SET state='SENT', attempts=attempts+1, `
+        + `sent_at=${d.nowExpr()}, external_id=${externalSlot} WHERE ${where}`),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
+  async markDeliveryFailed(id: string, error: string): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    const errorSlot = b.add(error)
+    const where = d.idEquals('id', id, b)
+    const result = await this.db.query(
+      d.sql(`UPDATE iot_notify_delivery SET state='FAILED', attempts=attempts+1, `
+        + `error=${errorSlot} WHERE ${where}`),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
+  /** 重试失败：保持 PENDING，只递增 attempts 并覆盖 error。 */
+  async markDeliveryRetrying(id: string, error: string): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    const errorSlot = b.add(error)
+    const where = d.idEquals('id', id, b)
+    const result = await this.db.query(
+      d.sql(`UPDATE iot_notify_delivery SET attempts=attempts+1, error=${errorSlot} `
+        + `WHERE ${where} AND state='PENDING'`),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
+  async pendingPlans(limit = 100): Promise<PendingDelivery[]> {
+    const d = this.dialect
+    const b = d.bindings()
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_id, policy_id, `
+      + `channel, recipient, message, repeat_interval_seconds, attempts `
+      + `FROM iot_notify_delivery WHERE state='PENDING' `
+      + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      b.bindings,
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      attempts: Number(row.attempts ?? 0),
+      plan: {
+        eventId: String(row.event_id ?? ''),
+        policyId: String(row.policy_id ?? ''),
+        level: 0,
+        channel: Number(row.channel ?? 0),
+        recipient: String(row.recipient ?? ''),
+        message: String(row.message ?? ''),
+        ...(row.repeat_interval_seconds === null || row.repeat_interval_seconds === undefined
+          ? {}
+          : { repeatIntervalSeconds: Number(row.repeat_interval_seconds) }),
+      },
+    }))
+  }
+}

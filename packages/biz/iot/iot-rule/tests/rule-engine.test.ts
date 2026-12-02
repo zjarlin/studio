@@ -1,0 +1,218 @@
+/**
+ * S3 规则引擎核心逻辑单测：编译器（DSL 校验）与求值器（12 算子 + 聚合）。
+ *
+ * 不依赖 DB / HTTP / Bun.serve：直接 import backend 的纯函数模块，
+ * 这样本机 `bun test` 就能证明「规则触发」这部分的算法是对的。
+ */
+import { describe, expect, test } from 'bun:test'
+import { compilerCatalogView } from '../backend/service/rule-catalog.ts'
+import { RuleCompiler, type FactCatalogView } from '../backend/service/rule-compiler.ts'
+import {
+  evaluate,
+  evaluateCondition,
+  evaluateExpression,
+  type EvaluationContext,
+} from '../backend/service/rule-evaluator.ts'
+import type { RuleDsl } from '../shared/index.ts'
+
+/** 模拟库里存在一个真实的「温度」物模型属性，而不是静态写死的假字段。 */
+const catalog: FactCatalogView = {
+  ...compilerCatalogView(),
+  facts: [
+    ...compilerCatalogView().facts,
+    {
+      code: 'device.telemetry.temperature',
+      name: '温度',
+      dataType: 'NUMBER',
+      sourceType: 'TELEMETRY',
+      rootFact: 'device',
+      operators: ['EQ', 'NE', 'GT', 'GE', 'LT', 'LE'],
+    },
+  ],
+}
+const compiler = new RuleCompiler(catalog)
+
+function conditionDsl(operator: 'GT' | 'EQ' | 'IN' | 'CONTAINS', right: unknown): RuleDsl {
+  return {
+    dslVersion: '1.0',
+    ruleCode: 'temp_high',
+    name: '温度过高',
+    scope: { rootFact: 'device' },
+    when: {
+      type: 'CONDITION',
+      source: 'device',
+      predicate: { type: 'CONDITION', left: 'device.telemetry.temperature', operator, right },
+    },
+    then: [{ id: 'alarm', action: 'CREATE_ALARM', params: { messageTemplate: '温度 ${device.telemetry.temperature}' } }],
+    triggerModes: ['SCHEDULE'],
+    testSamples: [],
+  }
+}
+
+function context(facts: Record<string, unknown>): EvaluationContext {
+  return {
+    rootObjectId: '1001',
+    rootObjectName: '1号反应池',
+    facts,
+    items: [],
+    baselineItems: [],
+    baselineAvailable: false,
+  }
+}
+
+describe('S3 规则编译器：DSL 校验', () => {
+  test('合法 CONDITION 规则编译通过，queryPlan 含引用字段', () => {
+    const result = compiler.validate(conditionDsl('GT', 80))
+    expect(result.valid).toBe(true)
+    expect(result.issues.filter((issue) => issue.severity === 'ERROR')).toHaveLength(0)
+    expect(result.queryPlan?.fields).toContain('device.telemetry.temperature')
+  })
+
+  test('ENUM 事实只接受目录声明的枚举值', () => {
+    const online: RuleDsl = {
+      ...conditionDsl('EQ', 'ONLINE'),
+      when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' } },
+    }
+    expect(compiler.validate(online).valid).toBe(true)
+
+    for (const bad of ['在线', '1', 'RUNNING']) {
+      const dsl: RuleDsl = {
+        ...conditionDsl('EQ', bad),
+        when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: bad } },
+      }
+      const result = compiler.validate(dsl)
+      expect(result.valid).toBe(false)
+      expect(result.issues.some((issue) => issue.code === 'ENUM_VALUE_INVALID')).toBe(true)
+    }
+
+    const multi: RuleDsl = {
+      ...conditionDsl('IN', undefined),
+      when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'IN', values: ['ONLINE', 'OFFLINE'] } },
+    }
+    expect(compiler.validate(multi).valid).toBe(true)
+  })
+
+  test('非法 ruleCode / 不支持的算子 / 缺动作都报 ERROR', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.ruleCode = 'Bad Code'
+    dsl.when.predicate.operator = 'NOPE' as never
+    dsl.then = []
+    const result = compiler.validate(dsl)
+    const codes = result.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code)
+    expect(result.valid).toBe(false)
+    expect(codes).toContain('RULE_CODE_INVALID')
+    expect(codes).toContain('OPERATOR_UNSUPPORTED')
+    expect(codes).toContain('ACTION_REQUIRED')
+  })
+
+  test('CONDITION 规则配 window 被拒；AGGREGATE 缺 having 被拒', () => {
+    const condition = conditionDsl('EQ', 1)
+    condition.when.window = { type: 'CONTINUOUS', duration: 'PT5M' }
+    expect(compiler.validate(condition).issues.some((issue) => issue.code === 'CONDITION_WINDOW_INVALID')).toBe(true)
+
+    const aggregate = conditionDsl('EQ', 1)
+    aggregate.when.type = 'AGGREGATE'
+    const result = compiler.validate(aggregate)
+    const codes = result.issues.map((issue) => issue.code)
+    expect(codes).toContain('WINDOW_REQUIRED')
+    expect(codes).toContain('HAVING_REQUIRED')
+  })
+
+  test('重复 action id 与未知动作被拒', () => {
+    const dsl = conditionDsl('GT', 1)
+    dsl.then = [
+      { id: 'a', action: 'CREATE_ALARM', params: {} },
+      { id: 'a', action: 'SEND_NOTIFICATION', params: {} },
+      { id: 'b', action: 'NOT_AN_ACTION' as never, params: {} },
+    ]
+    const codes = compiler.validate(dsl).issues.map((issue) => issue.code)
+    expect(codes).toContain('ACTION_ID_DUPLICATE')
+    expect(codes).toContain('ACTION_UNSUPPORTED')
+  })
+})
+
+describe('S3 规则求值器：比较算子与表达式组', () => {
+  test('12 个比较算子按 JVM 语义工作', () => {
+    expect(evaluateCondition('a', 'IS_NULL', undefined, undefined, {})).toBe(true)
+    expect(evaluateCondition('a', 'IS_NOT_NULL', null, undefined, { a: 1 })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', 2, undefined, { a: 2 })).toBe(true)
+    expect(evaluateCondition('a', 'NE', 2, undefined, { a: 2 })).toBe(false)
+    expect(evaluateCondition('a', 'GT', '2', undefined, { a: 3 })).toBe(true)
+    expect(evaluateCondition('a', 'GE', 3, undefined, { a: 3 })).toBe(true)
+    expect(evaluateCondition('a', 'LT', 3, undefined, { a: 2 })).toBe(true)
+    expect(evaluateCondition('a', 'LE', 2, undefined, { a: 2 })).toBe(true)
+    expect(evaluateCondition('a', 'IN', null, [1, 2, 3], { a: 2 })).toBe(true)
+    expect(evaluateCondition('a', 'NOT_IN', null, [1, 2, 3], { a: 9 })).toBe(true)
+    expect(evaluateCondition('a', 'CONTAINS', 'err', undefined, { a: 'error-500' })).toBe(true)
+    expect(evaluateCondition('a', 'NOT_CONTAINS', 'err', undefined, { a: 'ok' })).toBe(true)
+  })
+
+  test("字段路径与字面量的 '.' 区分：right 含点按字段引用解析", () => {
+    const facts = { device: { temperature: 90, threshold: 80 }, 'device.temperature': 90 }
+    // JVM 口径：right 是含 '.' 的字符串时按字段路径解析，否则当字面量。
+    expect(evaluateCondition('device.temperature', 'GT', 'device.threshold', undefined, facts)).toBe(true)
+    expect(evaluateCondition('device.temperature', 'GT', 80, undefined, facts)).toBe(true)
+  })
+
+  test('AND 空组为 true、OR 空组为 false、NOT 必须单子', () => {
+    expect(evaluateExpression({ type: 'GROUP', groupOperator: 'AND', children: [] }, {})).toBe(true)
+    expect(evaluateExpression({ type: 'GROUP', groupOperator: 'OR', children: [] }, {})).toBe(false)
+    expect(evaluateExpression({
+      type: 'GROUP',
+      groupOperator: 'NOT',
+      children: [{ type: 'CONDITION', left: 'a', operator: 'EQ', right: 1 }],
+    }, { a: 2 })).toBe(true)
+    expect(() => evaluateExpression({ type: 'GROUP', groupOperator: 'NOT', children: [] }, {})).toThrow()
+  })
+
+  test('完整 evaluate：CONDITION 命中/未命中与 reason', () => {
+    const compiled = compiler.compile(conditionDsl('GT', 80))
+    expect(evaluate(compiled, context({ 'device.telemetry.temperature': 95 })).matched).toBe(true)
+    const miss = evaluate(compiled, context({ 'device.telemetry.temperature': 60 }))
+    expect(miss.matched).toBe(false)
+    expect(miss.reason).toBe('条件不满足')
+  })
+
+  test('聚合：MATCH_RATIO 阈值命中，空来源不触发', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
+    }
+    const compiled = compiler.compile(dsl)
+    const empty = evaluate(compiled, context({}))
+    expect(empty.matched).toBe(false)
+    expect(empty.reason).toBe('聚合来源为空，不触发')
+    const matched = evaluate(compiled, {
+      ...context({}),
+      items: [
+        { id: '1', name: 'a', facts: { temperature: 90 }, samples: [] },
+        { id: '2', name: 'b', facts: { temperature: 60 }, samples: [] },
+      ],
+    })
+    expect(matched.matched).toBe(true)
+    expect(matched.facts.matchRatio).toBe(0.5)
+  })
+
+  test('聚合：缺基线数据不触发', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_RATIO', operator: 'GT', value: 10 },
+      baseline: { kind: 'PREVIOUS_PERIOD', aggregate: 'AVG' },
+    }
+    const compiled = compiler.compile(dsl)
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: [] }],
+    })
+    expect(result.matched).toBe(false)
+    expect(result.reason).toBe('基线窗口缺少数据，本次不触发')
+  })
+})

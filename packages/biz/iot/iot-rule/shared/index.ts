@@ -229,6 +229,12 @@ export interface RuleSimulation {
   queryPlan: RuleCompileResult['queryPlan']
 }
 
+/** 真正执行（会落执行记录并产生告警）的结果，区别于只读的模拟。 */
+export interface RuleRunResult {
+  executions: RuleExecution[]
+  alarmsCreated: number
+}
+
 // ---------------------------------------------------------------------------
 // 规则引擎服务契约
 // ---------------------------------------------------------------------------
@@ -261,6 +267,13 @@ export abstract class RuleEngineService {
     to: string
     limit?: number
   }): Promise<RuleSimulation>
+  abstract run(input: {
+    versionId: EntityId
+    mode: 'MANUAL' | 'SCHEDULE'
+    from?: string
+    to?: string
+    limit?: number
+  }): Promise<RuleRunResult>
   abstract publish(id: EntityId, expectedVersion: number): Promise<RuleVersion>
   abstract enable(id: EntityId): Promise<RuleDraft>
   abstract disable(id: EntityId): Promise<RuleDraft>
