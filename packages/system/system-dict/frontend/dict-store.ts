@@ -275,18 +275,6 @@ export const DICT_TYPE = {
   ERP_AUDIT_STATUS: 'erp_audit_status',
   ERP_STOCK_RECORD_BIZ_TYPE: 'erp_stock_record_biz_type',
 
-  // ========== 人工智能（AI） ==========
-  AI_PLATFORM: 'ai_platform',
-  AI_MODEL_TYPE: 'ai_model_type',
-  AI_IMAGE_STATUS: 'ai_image_status',
-  AI_MUSIC_STATUS: 'ai_music_status',
-  AI_GENERATE_MODE: 'ai_generate_mode',
-  AI_WRITE_TYPE: 'ai_write_type',
-  AI_WRITE_LENGTH: 'ai_write_length',
-  AI_WRITE_FORMAT: 'ai_write_format',
-  AI_WRITE_TONE: 'ai_write_tone',
-  AI_WRITE_LANGUAGE: 'ai_write_language',
-
   // ========== 物联网（IoT） ==========
   IOT_NET_TYPE: 'iot_net_type',
   IOT_VALIDATE_TYPE: 'iot_validate_type',

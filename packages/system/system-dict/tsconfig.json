@@ -1,7 +1,6 @@
 {
   "extends": "../../../tsconfig.json",
   "include": [
-    "pages.ts",
     "shared/**/*.ts",
     "shared/**/*.mjs",
     "frontend/**/*.ts",
