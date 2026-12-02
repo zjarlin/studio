@@ -231,10 +231,32 @@ export class GrmAssetWriteService {
     })
   }
 
+  /**
+   * `DELETE /iot/product/delete` / `-list`：逻辑删（`deleted = 1`），回「有没有删到一行」。
+   *
+   * ## `where({ deleted: 0 })` 不是优化，是 JVM 的语义
+   *
+   * 实测（`:48098`）连删同一个 id 两次：
+   *
+   * ```
+   * 第一次 → 200 {"data":true}
+   * 第二次 → 200 {"data":false}
+   * ```
+   *
+   * 原因是 Jimmer 的逻辑删除**自动补** `deleted <> 1`（`@LogicalDeleted` 那张表的
+   * 过滤器），于是已删的行对 `UPDATE` 不可见、命中 0 行。不补这一条的症状是
+   * **第二次也回 `true`** —— 回包看起来「删成功」，实际上那一行早就不在列表里了。
+   *
+   * 同仓 `system-foundation` 的 `deleteAll()` 一直是这个写法（那里 `where({deleted: 0})`
+   * 与 `whereIn('id', ids)` 一起发），IoT 这两处漏了。
+   *
+   * 顺带确认过**不写** `update_time` / `updater`：真库实测软删后那两列原样
+   * （`foundation-write.ts` 的 `deleteAll()` 注释里有同一句）。
+   */
   async deleteProducts(ids: readonly string[]): Promise<boolean> {
     let affected = 0
     for (const id of ids) {
-      affected += await this.db.updates(PRODUCT).where({ id }).set({ deleted: 1 })
+      affected += await this.db.updates(PRODUCT).where({ id, deleted: 0 }).set({ deleted: 1 })
     }
     return affected > 0
   }
@@ -280,10 +302,14 @@ export class GrmAssetWriteService {
     })
   }
 
+  /**
+   * `DELETE /iot/device/delete` / `-list`。与 {@link deleteProducts} 同一条判据
+   * （`where({ deleted: 0 })` 让已删的行不命中，于是第二次回 `false`）—— 实测同样。
+   */
   async deleteDevices(ids: readonly string[]): Promise<boolean> {
     let affected = 0
     for (const id of ids) {
-      affected += await this.db.updates(DEVICE).where({ id }).set({ deleted: 1 })
+      affected += await this.db.updates(DEVICE).where({ id, deleted: 0 }).set({ deleted: 1 })
     }
     return affected > 0
   }

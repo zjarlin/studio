@@ -407,6 +407,73 @@ describe('关联集合的**删除**真的落库了（三删一留）', () => {
   })
 })
 
+describe('`delete` 的幂等性（第二次必须回 false）', () => {
+  /**
+   * JVM 实测（`:48098`）连删同一个 id 两次：`200 {"data":true}` → `200 {"data":false}`。
+   *
+   * 成因是 Jimmer 的 `@LogicalDeleted` 给 `UPDATE` **自动补** `deleted <> 1`，
+   * 于是已删的行不命中、受影响 0 行。修前 TS 两次都回 `true`：
+   *
+   * ```
+   * .updates(PRODUCT).where({ id }).set({ deleted: 1 })            // 改前
+   * .updates(PRODUCT).where({ id, deleted: 0 }).set({ deleted: 1 }) // 改后
+   * ```
+   *
+   * 同仓 `system-foundation` 的 `deleteAll()` 一直是后者。这条缺陷在**单次删除**上
+   * 完全不可见，所以三层对拍里只有「删两次」这一格抓得住 —— 上一轮的写侧对拍
+   * 每条用例都只删一次。
+   */
+  test('产品：第二次 `deleteProducts` 回 false', async () => {
+    const fixture = await openDatabase()
+    try {
+      const id = '2126779607663988736'
+      expect(await fixture.write.deleteProducts([id])).toBe(true)
+      expect(await fixture.write.deleteProducts([id])).toBe(false)
+      // 行还在（逻辑删），`deleted` 是 1。
+      const result = await fixture.db.connection().query(
+        `SELECT deleted AS value FROM iot_product WHERE id = ${id}`,
+      )
+      expect((result.rows[0] as Record<string, unknown>).value).toBe(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('设备：第二次 `deleteDevices` 回 false', async () => {
+    const fixture = await openDatabase()
+    try {
+      expect(await fixture.write.deleteDevices([DEVICE_ID])).toBe(true)
+      expect(await fixture.write.deleteDevices([DEVICE_ID])).toBe(false)
+      expect(await columnOf(fixture, 'deleted')).toBe(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  /**
+   * `delete-list` 的混合形状：一个已删 + 一个没删 → 回 `true`（命中了后者），
+   * 且**后者真的被删了**。这一格同时钉住「不是简单的『有已删就回 false』」。
+   */
+  test('delete-list 混一个已删 + 一个新行 ⇒ true，且新行被删', async () => {
+    const fixture = await openDatabase()
+    try {
+      const created = await fixture.write.createProduct(contextOf('1', 2002), {
+        name: '混删产品', productKey: 'mix-del',
+      })
+      const fresh = String(created.id)
+      const seeded = '2126779607663988736'
+      await fixture.write.deleteProducts([seeded])
+      expect(await fixture.write.deleteProducts([seeded, fresh])).toBe(true)
+      const result = await fixture.db.connection().query(
+        `SELECT id, deleted FROM iot_product WHERE id IN (${seeded}, ${fresh}) ORDER BY id`,
+      )
+      expect((result.rows as Record<string, unknown>[]).map((row) => Number(row.deleted))).toEqual([1, 1])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
 describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
   /**
    * `config` / `displayConfig` 原来**不在任何字段白名单里**，`devicePatch()` 从不把
