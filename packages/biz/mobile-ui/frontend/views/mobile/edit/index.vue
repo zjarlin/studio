@@ -10,87 +10,83 @@
     }"
     class="edit-page"
   >
-    <OkmNavBar title="编辑资料" />
+    <OkmNavBar :title="t('title')" />
 
     <!-- 头像：van-uploader 自定义触发区（圆形头像 + 相机角标），after-read 后本地预览。
          静态页不接上传接口，选择图片即替换预览。 -->
-    <section class="edit-page__avatar-section" aria-label="头像">
-      <component
-        :is="VanUploader"
+    <section class="edit-page__avatar-section" :aria-label="t('avatarSection')">
+      <van-uploader
         :max-count="1"
         :deletable="false"
         :after-read="onAfterRead"
         class="edit-page__uploader"
       >
-        <button type="button" class="edit-page__avatar" aria-label="更换头像">
-          <img v-if="avatarUrl" :src="avatarUrl" alt="用户头像" />
-          <component v-else :is="VanIcon" name="manager-o" />
+        <button type="button" class="edit-page__avatar" :aria-label="t('changeAvatar')">
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="t('avatarSection')" />
+          <van-icon v-else name="manager-o" />
           <span class="edit-page__avatar-badge" aria-hidden="true">
-            <component :is="VanIcon" name="photograph" />
+            <van-icon name="photograph" />
           </span>
         </button>
-      </component>
-      <p class="edit-page__avatar-hint">点击头像更换</p>
+      </van-uploader>
+      <p class="edit-page__avatar-hint">{{ t('avatarHint') }}</p>
     </section>
 
     <!-- 资料表单：昵称 / 邮箱 / 手机号。 -->
-    <component :is="VanCellGroup" inset class="edit-page__form">
-      <component
-        :is="VanField"
+    <van-cell-group inset class="edit-page__form">
+      <van-field
         v-model="form.nickname"
-        label="昵称"
-        placeholder="请输入用户昵称"
+        :label="t('nickname')"
+        :placeholder="t('nicknamePlaceholder')"
         maxlength="20"
         clearable
         required
       />
-      <component
-        :is="VanField"
+      <van-field
         v-model="form.email"
-        label="邮箱"
+        :label="t('email')"
         type="email"
-        placeholder="请输入邮箱"
+        :placeholder="t('emailPlaceholder')"
         clearable
       />
-      <component
-        :is="VanField"
+      <van-field
         v-model="form.phone"
-        label="手机号"
+        :label="t('phone')"
         type="tel"
         maxlength="11"
-        placeholder="请输入手机号"
+        :placeholder="t('phonePlaceholder')"
         clearable
       />
-    </component>
+    </van-cell-group>
 
     <div class="edit-page__actions">
-      <component
-        :is="VanButton"
+      <van-button
         round
         block
         type="primary"
         :disabled="!form.nickname.trim()"
         @click="onSave"
       >
-        保存
-      </component>
+        {{ t('save') }}
+      </van-button>
       <!-- 静态页：onSave 仅本地占位，接口联调时替换为用户资料更新请求。 -->
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, resolveComponent } from 'vue'
+import { reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import OkmNavBar from '@zjarlin/components/mobile-components/okm-nav-bar/index.vue'
+import { editPageMessages } from './messages'
+
+// 局部词条作用域：与 me 页同一模式，页面词条不进全局命名空间。
+const { t } = useI18n({ useScope: 'local', messages: editPageMessages })
 
 defineOptions({ name: 'ProfileEditMobile' })
 
-// vant 由宿主全局注册（与 MyPage 同一探测模式），包内不 import 'vant'。
-const VanIcon = resolveComponent('van-icon')
-const VanUploader = resolveComponent('van-uploader')
-const VanCellGroup = resolveComponent('van-cell-group')
-const VanField = resolveComponent('van-field')
-const VanButton = resolveComponent('van-button')
+// vant 组件（van-uploader / van-cell-group / van-field / van-button / van-icon）
+// 走全局注册（mobile-ui/di.ts 的 app.use(Vant)），页面直接写标签，不局部导入。
 
 // 静态占位数据：接入接口后改为「从会话资料回填」。
 const form = reactive({
