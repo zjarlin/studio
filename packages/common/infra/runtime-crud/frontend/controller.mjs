@@ -80,6 +80,27 @@ function pageTotal(value) {
   return Number.isFinite(total) && total > 0 ? Math.trunc(total) : 0
 }
 
+/**
+ * 新增提交体：上下文（`option.base` + 左树范围）兜底，行里的值优先。
+ *
+ * 为什么需要兜底而不是简单 `{...context, ...row}`：Avue 是**整表单提交**，
+ * `display: false` / `hide: true` 的列也会被塞进表单值，值是空串（实测
+ * `dictType: ""`）。这类列用户根本看不见、也改不了，空串不代表「用户想清空」，
+ * 而是「这一列没渲染」。如果让它盖掉左树范围，建出来的行就没有归属类型 ——
+ * 症状比报错更难查：接口 201、列表里什么都不多。
+ *
+ * 判据与 `cleanFilter` 一致：空串 / null / undefined 视为「没填」，保留 `0` 与 `false`。
+ */
+function createBody(base, scope, row) {
+  const context = { ...base, ...scope }
+  const data = { ...context, ...row }
+  for (const [key, value] of Object.entries(context)) {
+    const current = data[key]
+    if (current === undefined || current === null || current === '') { data[key] = value }
+  }
+  return data
+}
+
 export const initialState = () => ({
   code: '', metadata: null, rows: [], loading: false, error: '',
   page: { currentPage: 1, pageSize: 10, total: 0 }, search: {}, sort: {},
@@ -151,9 +172,10 @@ export function createController(service, state, messages) {
       // 而是这一页的上下文，新增时它必须落到库里（否则字典项变成没有归属的行）。
       // 行自己的值优先 —— 用户能改的字段以表单为准。更新不带这两份条件：
       // 过滤列在新行里不可改，带上反而会把「当前范围」写进别人那一行。
+      const cleanForm = cleanRow(row)
       const data = action === 'create'
-        ? { ...state.base, ...state.scope, ...cleanRow(row) }
-        : cleanRow(row)
+        ? createBody(state.base, state.scope, cleanForm)
+        : cleanForm
       const rowKey = state.metadata.option.rowKey || 'id'
       const id = data[rowKey]
       if (action !== 'create' && (id === undefined || id === null)) { throw new Error(messages.missingId) }

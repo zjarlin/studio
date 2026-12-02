@@ -102,7 +102,7 @@ const metadataDocument = ref<MetadataDocument | null>(null)
 /**
  * 左树右表的布局声明：`option.split`。
  *
- * 形状刻意只有五个键（都可由登记人填 JSON）：
+ * 形状刻意只有六个键（都可由登记人填 JSON）：
  *
  * | 键 | 含义 |
  * | --- | --- |
@@ -111,6 +111,7 @@ const metadataDocument = ref<MetadataDocument | null>(null)
  * | `valueProp` | 树节点取值用哪个字段（默认 `id`） |
  * | `filterProp` | 右表按哪个字段过滤（例如 `dictType`） |
  * | `query` | 左树自己的静态过滤（例如 `{ "deleted": 0 }`） |
+ * | `title` | 左树标题（缺省用组件词条「上级分类」） |
  *
  * 为什么放在元数据而不是写一个「字典页」组件：任何「父表 + 子表」形状都长得一样
  * （字典类型/字典项、产品/设备、目录/文件），写一次组件就只有一份布局知识；

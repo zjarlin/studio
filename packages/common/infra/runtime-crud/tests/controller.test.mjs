@@ -207,6 +207,33 @@ test('setBase 切到左树选中的范围：过滤生效、回到第一页、取
   assert.deepEqual(calls.at(-1).params, { pageNo: 1, pageSize: 10 })
 })
 
+test('新增时隐藏列的空串不覆盖左树范围，用户明确填的值与 0/false 仍然优先', async () => {
+  // Avue 是整表单提交：`display:false` / `hide:true` 的列也会进表单值，值是空串。
+  // `{ ...scope, ...row }` 会让 `dictType: ""` 盖掉左树选中的类型 —— 接口 201，
+  // 行建出来却没有归属，列表里什么都看不到（浏览器实测踩到过一次）。
+  const { controller: c, calls } = stubService()
+  const lastCreate = () => calls.filter((call) => call.call === 'create').at(-1).data
+  await c.select('records')
+  await c.setBase({ dictType: 'common_status', deleted: 0, enabled: false })
+
+  await c.save({ dictType: '', label: '启用', sort: 0, status: 0 })
+  const data = lastCreate()
+  assert.equal(data.dictType, 'common_status', '空串视为「这一列没渲染」，不能清掉范围')
+  assert.equal(data.deleted, 0, '范围里的 0 必须落库')
+  assert.equal(data.enabled, false, '范围里的 false 也必须落库')
+  assert.equal(data.sort, 0, '用户填的 0 不能被当成空值')
+  assert.equal(data.status, 0, '用户填的 0 不能被当成空值')
+
+  // 用户真的换了类型（非空值）：以表单为准，不被范围盖掉。
+  await c.save({ dictType: 'other_type', label: '另一个' })
+  assert.equal(lastCreate().dictType, 'other_type')
+
+  // 不在左树里（无范围）时，空串原样提交，由后端按自己的默认值处理。
+  await c.setBase({})
+  await c.save({ dictType: '', label: '无范围' })
+  assert.equal(lastCreate().dictType, '')
+})
+
 test('过滤条件保留 0 与 false，只有空串/null 不成条件', async () => {
   const baseMetadata = {
     code: 'records',

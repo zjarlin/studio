@@ -99,6 +99,35 @@ installRuntimeCrud(app)
 查询条件配置在 `option.column` 的字段上，例如 `{"prop":"status","search":true}`；
 Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
 
+### 布局：静态过滤与左树右表
+
+两件事同样只写在 `option` 里，页面里没有「字典」「设备」这类业务词：
+
+```json
+{
+  "option": {
+    "base": { "deleted": 0 },
+    "split": {
+      "resource": "dict_type", "labelProp": "name", "valueProp": "type",
+      "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 }
+    }
+  }
+}
+```
+
+| 键 | 作用 | 进哪些请求 |
+| --- | --- | --- |
+| `option.base` | 本资源**永远**成立的过滤（通常是逻辑删除位 `{"deleted":0}`） | `page`、`create` |
+| `option.split` | 声明左树右表：`resource` 取父表，`labelProp` 显示、`valueProp` 取值、`filterProp` 是右表的过滤字段、`query` 是父表自己的过滤（如 `{"deleted":0}`）、`title` 是左树标题 | 只影响页面布局与 `setBase` |
+
+- `base` 只在 `create` 时并入请求体（新行必须落在同一个范围里）；`update` / `delete` 不带它，
+  否则「当前过滤范围」会被写进别人那一行。
+- 左树默认选中第一项；未选中时「新增」按钮不出现（子行需要归属）。点树节点走
+  `controller.setBase({ [filterProp]: 值 })`，切范围回第一页；父表取不到时只弹提示，右表保持整表可用。
+- 父表分页上限 200 条：超过这个量的「树」需要懒加载，是另一套需求，不在本组件里假装支持。
+- 与 `defaultSort` 一样，`option` 里没登记的能力组件不会自作主张 —— 后端排序仍由 `orderBy` /
+  `orderDirection` 决定。
+
 ### 查询操作符
 
 Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该等值还是模糊。
@@ -131,12 +160,14 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 ## 验证
 
 ```bash
-node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，6 条
+node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，15 条
 cd ui && bun run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && bun run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-单测（实测 10 条全绿）与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
+单测（实测 15 条全绿：含 `option.base` 合并时机、`setBase` 换范围回第一页、过滤保留 `0`/`false`、
+新增时隐藏列的空串不覆盖左树范围）
+与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配
 
