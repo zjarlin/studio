@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { hostRootFrom, packageManifest, requireFrom } from '../lib/packages.mjs'
 
 const root = path.resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
-const output = path.resolve(process.argv[3] ?? path.join(root, 'ui/scripts/page-symbol-assets/generated'))
+// 默认落仓库根的 `output/`（已被 .gitignore 覆盖）：这里是**生成物**——406 份源码闭包
+// 归档 + 一份 manifest，合计 88 MB，每次 `verify.mjs` 都会整份重写。放进 `ui/scripts/**`
+// 会让它看起来像源码，实际没有任何代码读它（只有 `verify.mjs` 自己回头核对）。
+const output = path.resolve(process.argv[3] ?? path.join(root, 'output/page-symbol-assets'))
 const require = requireFrom(root)
 const ts = require('typescript')
 const vue = require('@vue/compiler-sfc')

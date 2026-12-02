@@ -33,6 +33,19 @@ ECharts使用公共可信运行时及子路径导出，同一个实例承载原`
 
 输入契约单列required props、函数、expose及slots；嵌套函数类型不保证全部解析，`no-required-props-detected`不等于任意宿主上下文都可JSON序列化。
 
+## 盘点与校验
+
+```sh
+node studio/scripts/page-symbols/build.mjs    # 扫源码 → 写 output/page-symbol-assets/
+node studio/scripts/page-symbols/verify.mjs   # 建完之后逐条核对归档完整性
+```
+
+输出默认落在**仓库根的 `output/page-symbol-assets/`**（已被根 `.gitignore` 的 `output` 覆盖），
+不是 `ui/scripts/**` —— 那里是源码目录。这份产物是 406 份「入口 → 源码闭包」归档 + 一份
+manifest（约 90 MB），每次 `verify.mjs` 都会整份重写：它是**盘点快照**，不是事实源，
+所以不进版本库。原始归档已建立后再「重跑扫描覆盖405基线」是不允许的，`archive-source.mjs`
+会从快照恢复已登记源码并校验 SHA-256。
+
 ## 执行与合并
 
 原始归档已建立后，不要重跑扫描覆盖405基线。新能力使用独立输出目录，复用manifest/API映射，定向adapt→bootstrap→compile：

@@ -8,7 +8,8 @@ import { hostRootFrom } from '../lib/packages.mjs'
 
 const script = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
-const output = path.resolve(process.argv[3] ?? path.join(root, 'ui/scripts/page-symbol-assets/generated'))
+// 与 build.mjs 同一个默认输出目录：仓库根的 `output/`（生成物，不进版本库）。
+const output = path.resolve(process.argv[3] ?? path.join(root, 'output/page-symbol-assets'))
 const result = spawnSync(process.execPath, [path.join(script, 'build.mjs'), root, output], { stdio: 'inherit' })
 assert.equal(result.status, 0, '源码盘点生成失败')
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
