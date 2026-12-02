@@ -3,6 +3,20 @@ export type { LegacyAppOptions } from './legacy-app.ts'
 export { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 export { requireLegacyPrincipal } from './legacy-principal.ts'
 export { currentTimestamp } from './legacy-clock.ts'
+/**
+ * `java.net.URI` 的移植 + avatar 那个判据。
+ *
+ * 出包是因为 `system-auth`（个人中心）与 `system-user`（用户 CRUD）用的是**同一条**
+ * Kotlin 函数 `AvatarReferenceKt.isValidAvatarUrlReference`：两处各写一份正则，
+ * 分叉的表现是「同一次提交在个人中心 200、在用户管理 400」。
+ */
+export {
+  isValidAvatarUrlReference,
+  javaUri,
+  JavaUriSyntaxError,
+  parseJavaUri,
+  type JavaUriParts,
+} from './legacy-uri.ts'
 export {
   crudDetailOf,
   crudRouteSpecs,
