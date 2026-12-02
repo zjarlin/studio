@@ -44,5 +44,7 @@ export {
 } from './shell/extensions.ts'
 export type { LayoutPlugin, SidebarMenuAdminHandle, SidebarMenuSort } from './shell/extensions.ts'
 export { useShellLayout } from './shell/useShellLayout.ts'
+// 视口断点：壳内（`useShellLayout`）与壳外（登录页选哪一套）共用同一个判据。
+export { MOBILE_QUERY, useIsMobile } from './shell/viewport.ts'
 // 宿主根组件的选壳 + 会话装配：`ui/src/App.vue` 用它拿到 `shellOf`。
 export { useAppShell, type AppShell } from './shell/useAppShell.ts'

@@ -7,7 +7,20 @@
 - `frontend/` 分为 `shell/` 与 `page/` 两个内聚切片，目录与导入边界遵循 [Studio 约束](../../../../AGENTS.md#目录与导入边界)；DI 入口仍是 `frontend/di.ts`（`@zjarlin/layout/di`）。
 - 布局通过 `@ui-kit/host` 读取宿主配置、会话、权限、词条和路由端口，不 import 宿主 `ui/src`。
 - 租户选择器、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。
-- 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.layout === 'mobile'`（源码 `v-meta` 的 `layout`，旧写法 `mobileScreen: true`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`；`layout: 'fullscreen'` 的页面（大屏驾驶舱）不挂任何壳，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。移动页底栏默认关闭：只有 `route.meta.mobileFooter === true`（源码 `v-meta.mobileFooter`）才渲染注册型底栏，或在无贡献且宿主已注册 `van-tabbar` 时渲染"主页 / 我的"两个固定项（`/m/home`、`/m/me`）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。`mobileFooter` 未声明与 `false` 都隐藏。不按屏宽切壳或重复注册。
+- 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.layout === 'mobile'`（源码同文件 `defineOptions({ layout: 'mobile' })`，兼容别名 `v-meta` 的 `layout` / 旧写法 `mobileScreen: true`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`；`layout: 'fullscreen'` 的页面（大屏驾驶舱）不挂任何壳，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。移动页底栏默认关闭：只有 `route.meta.mobileFooter === true`（源码 `defineOptions({ mobileFooter: true })`）才渲染注册型底栏，或在无贡献且宿主已注册 `van-tabbar` 时渲染"主页 / 我的"两个固定项（`/m/home`、`/m/me`）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。`mobileFooter` 未声明与 `false` 都隐藏。不按屏宽切壳或重复注册。
+
+- **设备身份不写进 URL。** 选壳的三个判据互不重叠：页面形状看 `meta.layout`（源码 `v-meta`）、
+  后台壳的窄屏形态看视口断点（`shell/viewport.ts` 的 `MOBILE_QUERY`，唯一一处定义）、
+  登录页排版看同一个断点（`/login` 一条地址两套排版，`/m/login` 只是兼容跳转）。新增
+  「移动端走这条路」的分支时先问：这是**页面形状**（写 `layout`）还是**设备形态**
+  （读断点）？把设备编进地址是旧做法，已退役。
+- **入口门按断点挑首页，但壳不按断点变。** `/` 的落点规则是纯函数
+  `shell/entry-target.mjs`（窄屏且授权里有 `/m/home` → `/m/home`；否则授权菜单首页；
+  都没有 → `/user/profile`），用例在 `tests/shell/entry-target.test.mjs`。页面形状仍只由
+  `meta.layout` 决定 —— 手机上打开后台页就是「抽屉 + 后台壳」，不是换一套壳。
+- **`?mode=run` 优先于 `meta.layout`。** 运行态呈现（画面 / 大屏投屏）与设备无关，必须在
+  `shellOf` 里判成 `fullscreen`；布局包只认 `query.mode === 'run'` 这个参数名，不 import
+  `scada-ui`（契约本体在那里，反向引用会成环）。
 - **菜单项只算一次。** `useAppShell` 算好 `MENU_ITEMS`（`ComputedRef<NavigationItem[]>`）再注入；`AdminLayout` 与移动端任何导航条都读它。禁止在别处再遍历一次导航树 —— 那会多出一个「哪份数据说了算」的问题。显隐唯一判据是后端行的 `visible`（源码 `hidden`），没有 `mobileHidden` 这类字段，也没有按屏宽过滤菜单的写法；守卫是 `feature-package-check` 第十四条。
 - **菜单形态是壳的形态，不是第二份菜单。** 桌面三选一（`settings.menuMode`：`side` / `columns` / `top`，实现在 `menuMode.ts` + `ShellSidebar` / `ShellColumnsSidebar` / `ShellHeader` 顶部菜单分支），窄屏一律 `side` 抽屉（`menuModeForViewport`）。新增形态时：切分逻辑写成纯函数并放 `tests/shell/`，不要在三个组件里各写一遍「哪一支是当前项」；默认值必须是 `side`，保证升级前后视觉不变。
 - 侧栏菜单右键管理在本包**只有扩展点抽象类**（`extensions.ts` 的 `SidebarMenuAdminContribution` / `SidebarMenuSortContribution` 与 `SidebarMenuSort`）。通用弹层在 `@ui-kit/components/context-menu`，菜单域状态机与装配件在 `@zjarlin/system-user-ui`；本包不 import 系统包，也不复制其中任何一层。

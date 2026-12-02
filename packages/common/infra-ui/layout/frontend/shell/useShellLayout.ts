@@ -6,6 +6,7 @@ import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'
 import { hasSession } from '@zjarlin/system-auth/session'
 import { t } from '@zjarlin/i18n/messages'
+import { useIsMobile } from './viewport.ts'
 
 /**
  * 导航、重试入口与文档标题属于已登录会话，切换页面壳时不重新装配。
@@ -39,23 +40,19 @@ export function useLayoutSession() {
   return { ...navigation, title, pageTitle }
 }
 
-/** 窄屏断点：与 styles/shell.css 里的 `@media (max-width: 767px)` 必须一致。 */
-const MOBILE_QUERY = '(max-width: 767px)'
-
 /**
  * 壳的窗口状态：侧栏折叠 / 移动端抽屉 / 全屏。
  *
  * 只放「布局自身」的状态，导航树、页签、设置抽屉都归各自的模块：
  * - 折叠真相源是宿主偏好 `settings.collapsed`（刷新后保持），移动端不改偏好；
- * - 三个监听器随本组合式挂载/卸载，壳组件只消费状态，不各自 addEventListener。
+ * - 视口断点在 `viewport.ts`（登录页也要用同一个判据），键盘与全屏监听器随本组合式
+ *   挂载/卸载，壳组件只消费状态，不各自 addEventListener。
  */
 export function useShellLayout() {
   const mobileMenuOpen = ref(false)
-  // 首帧就给出真实视口：等到 onMounted 再改会让桌面偏好（顶部 / 双栏）
-  // 在手机上闪一下再退回侧栏。SSR / 单测没有 window 时按桌面处理。
-  const isMobile = ref(
-    typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
-  )
+  // 断点与「首帧就给出真实视口」都在 `viewport.ts`：登录页（壳外）也要用同一个判据，
+  // 两处各写一份 `matchMedia('(max-width: 767px)')` 时改一处漏一处不会报错。
+  const isMobile = useIsMobile()
   const fullscreen = ref(false)
   // 移动端侧栏是覆盖层抽屉，不能沿用桌面折叠：折叠 = 无侧栏，抽屉 = 有侧栏。
   const collapsed = computed(() => settings.collapsed && !isMobile.value)
@@ -80,9 +77,6 @@ export function useShellLayout() {
     await document.documentElement.requestFullscreen()
   }
 
-  const updateViewport = () => {
-    isMobile.value = window.matchMedia(MOBILE_QUERY).matches
-  }
   const updateFullscreen = () => {
     fullscreen.value = Boolean(document.fullscreenElement)
   }
@@ -91,13 +85,10 @@ export function useShellLayout() {
   }
 
   onMounted(() => {
-    updateViewport()
-    window.addEventListener('resize', updateViewport)
     window.addEventListener('keydown', onKeydown)
     document.addEventListener('fullscreenchange', updateFullscreen)
   })
   onBeforeUnmount(() => {
-    window.removeEventListener('resize', updateViewport)
     window.removeEventListener('keydown', onKeydown)
     document.removeEventListener('fullscreenchange', updateFullscreen)
   })
