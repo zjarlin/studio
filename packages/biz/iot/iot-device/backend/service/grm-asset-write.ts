@@ -420,8 +420,11 @@ export class GrmAssetWriteService {
     const tenantId = String(visitTenantIdOf(context) ?? 0)
     const id = bodyId(body) ?? legacyIdGenerator.next()
     return this.db.transaction(async (session) => {
+      // `rowVisibleOf` 而不是 `rowOf`：逻辑删除的行对`UPSERT`不可见，于是它落到
+      // 「新建」分支、由 `insertOrRejectUpsert()` 抛 500（与 JVM 撞主键同状态码）。
+      // 用 `rowOf` 会让它落到「已存在」分支、把那一行改活 —— 见 `rowVisibleOf()` 的注释。
       const existing = mode === 'upsert' && bodyId(body) !== undefined
-        ? await this.rowOf(session, PRODUCT, id)
+        ? await this.rowVisibleOf(session, PRODUCT, id)
         : undefined
       const now = currentTimestamp()
       const scalars = productPatch(body)
@@ -504,7 +507,7 @@ export class GrmAssetWriteService {
     const id = bodyId(body) ?? legacyIdGenerator.next()
     return this.db.transaction(async (session) => {
       const existing = mode === 'upsert' && bodyId(body) !== undefined
-        ? await this.rowOf(session, DEVICE, id)
+        ? await this.rowVisibleOf(session, DEVICE, id)
         : undefined
       await this.validateDeviceNameUnique(session, id, body)
       const now = currentTimestamp()
@@ -884,6 +887,45 @@ export class GrmAssetWriteService {
    * 回包计数：只有**真的变了**的关联才计入（`1 + 新增 + 删除`）。实测
    * `{id, thingModels:[3001]}`（原 0 条）→ `2`；重复提交同值 → `1`。
    */
+  /**
+   * 「这一行在业务上还看得见吗」—— 逻辑删除的**唯一**判据，写侧每一处都要先过它。
+   *
+   * ## 为什么必须有这一道，且只能有这一份
+   *
+   * Jimmer 给每一条实体读写自动补 `@LogicalDeleted("1")`（`deleted <> 1`），所以
+   * JVM 上的 `UPDATE_ONLY` / `UPSERT` 都**看不见**已删除的行 —— 那三条路径各自
+   * 落到不同的结果，而都不是「改掉它」：
+   *
+   * | 路径 | JVM | 修前 TS |
+   * | --- | --- | --- |
+   * | `update` 命中已删行 | `0`（不动库）| `1`，真的把那一行改了 |
+   * | `upsert` 命中已删行 | `500`（`Cannot execute the DML statement`，撞主键）| `200` 且改掉 |
+   * | `create` 复用已删行的主键 | `200` 并**改写**那一行（Jimmer 走 INSERT，库上没冲突）| 同左，这一条是对的 |
+   *
+   * `create` 那一行不是笔误：`POST /iot/product/create {"id": <已删行主键>}` 在 JVM 上
+   * 是 200，回包里 `deleted` 变成 `0`。所以「已删除」这件事**不能**在 `save` 层做
+   * 全局拦截 —— 三条路径的答案不同，只能由调用点各自判。
+   *
+   * ## 与 `system-contract-crud` 的 `existingOf()` 是同一形态的第四次
+   *
+   * 那边把判据写在 `existingOf()` 里（`deleted` 必须在 `selects()` 的投影列里，
+   * 否则 `row[deleted]` 恒 `undefined`、判据恒假）。本包原来是**根本没有**这道判据：
+   * `rowOf()` 已经读了 `deleted`，但 `writeProduct` / `writeDevice` 拿到 `existing`
+   * 就直接走「已存在」分支，把那一列丢掉了。
+   *
+   * `deleted` 不在 `PRODUCT_TEXT` / `DEVICE_TEXT` 里（客户端提交不了它），所以
+   * 「已删除的行被 update」这个缺陷在回包里**看不出来** —— 只有对着库查才看得见。
+   */
+  private async rowVisibleOf(
+    session: OrmSession,
+    model: string,
+    id: string,
+  ): Promise<Record<string, unknown> | undefined> {
+    const row = await this.rowOf(session, model, id)
+    // `deleted` 可能是 PG 的 `integer` 或 sql.js 的 `number`，统一走 `optionalInt`。
+    return row !== undefined && optionalInt(row.deleted) !== 1 ? row : undefined
+  }
+
   private async applyUpdate(
     session: OrmSession,
     model: string,
@@ -891,10 +933,22 @@ export class GrmAssetWriteService {
     patch: Record<string, unknown>,
     audit: Record<string, unknown>,
   ): Promise<number> {
-    const values = { id, ...audit, ...patch }
-    if (Object.keys(clean({ ...audit, ...patch })).length === 0) {
-      throw platformError('validation', '没有要更新的字段')
+    // 已逻辑删除的行对 `UPDATE_ONLY` 不可见（JVM 的 `@LogicalDeleted` 自动补
+    // `deleted <> 1`），于是命中 0 行、回 `0`、库不动。判在拼 SQL 之前，让
+    // 「不可见」与「不存在」走同一条出口 —— 两者回的都是 `0`。
+    if (await this.rowVisibleOf(session, model, id) === undefined) {
+      return 0
     }
+    const values = { id, ...audit, ...patch }
+    // 产品 / 设备**没有**这一档 400：它们有审计列，`updateTime` 与 `updater` 恒被写，
+    // 所以「只给 id」也是合法的一次写 —— JVM 上回 `0`（`SaveException` 的计数是
+    // 「库里真的改了几行」，而改的是同一份 `update_time`… 见下）。
+    //
+    // 实测（`:48099`）：`PUT /iot/product/update {"id":P}` → `200 {"data":0}`，
+    // 而 `PUT /iot/product-category/update {"id":C}` → 同样 `200 {"data":0}` ——
+    // 分类那边是因为**真的没有 SET**，产品这边是因为 Jimmer 把「无变更」判成 0 行。
+    // 两条形状相同、成因不同，所以分类那条仍保留 400（它没有可写的审计列）。
+    void patch
     return this.saveOn(session, model, values, 'UPDATE')
   }
 
