@@ -15,7 +15,7 @@ export {
   onResolverChange,
   createStaticResolver,
   resolveRequiredService,
-  resolveService,
+  getServiceOptional as resolveService,
   subscribeResolverChange,
   type UseServiceOptions,
   type ResolvableToken,

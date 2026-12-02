@@ -98,7 +98,7 @@ export const activeResolver = (): ServiceResolver => installations.at(-1)?.resol
 /**
  * 解析唯一实现：**容错**语义，未装配返回 `undefined`。
  *
- * 名字与 {@link resolveRequiredService} 的关系容易被读反（一个叫 `resolve`，
+ * 名字与 {@link getService} 的关系容易被读反（一个叫 `resolve`，
  * 一个叫 `resolveRequired`，但前者才是「不保证有」的那个）。所以这条边界不靠
  * 名字记住，靠**类型**：返回 `T | undefined`，调用方必须写 `?? 默认值` 或判空，
  * 漏了就是编译错误。需要「缺装配立刻响亮失败」时用 `resolveRequiredService`。
@@ -106,7 +106,7 @@ export const activeResolver = (): ServiceResolver => installations.at(-1)?.resol
  * 多个绑定两种情况都抛错（实测 `getAll` 拿到两个就是两个，没有「随便挑一个」
  * 的兜底 —— 静默挑一个的症状是页面用错了实现而日志干净）。
  */
-export function resolveService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T | undefined {
+export function getServiceOptional<T>(token: ResolvableToken<T>, resolver = activeResolver()): T | undefined {
   const services = resolver.getAll<T>(token)
   if (services.length > 1) {
     throw new Error(`服务 ${describeToken(token)} 存在多个绑定，无法解析唯一实现`)
@@ -122,7 +122,7 @@ export function resolveService<T>(token: ResolvableToken<T>, resolver = activeRe
  * 返回值是 `T` 而不是 `T | undefined` —— 与容器的 `get(token)` 同一条判据。
  */
 export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = activeResolver()): T {
-  const service = resolveService<T>(token, resolver)
+  const service = getServiceOptional<T>(token, resolver)
   if (service === undefined) {
     throw new Error(`未装配服务：${describeToken(token)}`)
   }
