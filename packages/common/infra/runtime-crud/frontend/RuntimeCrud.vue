@@ -13,11 +13,22 @@
             <aside class="runtime-crud__aside">
                 <div class="runtime-crud__aside-header">
                     <span class="runtime-crud__aside-title">{{ split.title || t('splitTitle') }}</span>
-                    <el-button link :icon="Refresh" :loading="treeLoading" @click="loadTree" />
+                    <el-button link :icon="Refresh" :loading="treeLoading" @click="reloadTree" />
                 </div>
+                <!-- 搜索框也在元数据里声明（`option.split.search`）：搜父表与子表哪些字段是数据 -->
+                <el-input v-if="treeSearch" v-model="keyword" class="runtime-crud__aside-search" size="small"
+                    clearable :prefix-icon="Search" :placeholder="treeSearchPlaceholder" />
                 <el-tree ref="treeRef" :data="treeRows" :props="treeProps" node-key="value"
-                    highlight-current :expand-on-click-node="false" :empty-text="t('splitEmpty')"
-                    @current-change="selectTreeNode" />
+                    :default-expanded-keys="expandedKeys" :expand-on-click-node="false"
+                    :empty-text="keyword.trim() ? t('splitSearchEmpty') : t('splitEmpty')"
+                    highlight-current @current-change="selectTreeNode">
+                    <template #default="{ data }">
+                        <span class="runtime-crud__node" :class="{ 'is-item': data.item }">
+                            {{ treeNodeLabel(data) }}
+                            <span v-if="data.orphan" class="runtime-crud__node-hint">{{ t('splitOrphan') }}</span>
+                        </span>
+                    </template>
+                </el-tree>
             </aside>
             <div class="runtime-crud__main">
                 <avue-crud v-if="state.metadata?.permissions.read" :key="resource" v-model="form"
@@ -59,7 +70,7 @@
     </section>
 </template>
 <script setup lang="ts">
-import { Refresh, Setting } from '@element-plus/icons-vue'
+import { Refresh, Search, Setting } from '@element-plus/icons-vue'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -67,6 +78,7 @@ import { useI18n } from 'vue-i18n'
 import type { MetadataDocument, MetadataField } from '../shared/index.ts'
 import { createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
+import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
 
 /** 左树右表的布局声明（`option.split`）解析后的形状。 */
@@ -77,10 +89,9 @@ interface SplitOption {
     filterProp: string
     query: Row
     title: string
+    /** 原样的 `search` 声明；解析交给 `split-search.mjs`（纯函数，可单测）。 */
+    search: unknown
 }
-
-/** 左树一行：原样保留父表字段（要拿 `filterProp` 取值），另加树自身的 `value`。 */
-type TreeRow = Row & { value: string }
 
 const props = defineProps<{ resource: string; metadataEditable?: boolean }>()
 const { t } = useI18n({ useScope: 'local', messages })
@@ -102,7 +113,7 @@ const metadataDocument = ref<MetadataDocument | null>(null)
 /**
  * 左树右表的布局声明：`option.split`。
  *
- * 形状刻意只有六个键（都可由登记人填 JSON）：
+ * 形状刻意只有七个键（都可由登记人填 JSON）：
  *
  * | 键 | 含义 |
  * | --- | --- |
@@ -112,6 +123,7 @@ const metadataDocument = ref<MetadataDocument | null>(null)
  * | `filterProp` | 右表按哪个字段过滤（例如 `dictType`） |
  * | `query` | 左树自己的静态过滤（例如 `{ "deleted": 0 }`） |
  * | `title` | 左树标题（缺省用组件词条「上级分类」） |
+ * | `search` | 左树搜索：`{ "parent": ["name"], "child": ["label"] }`（见 `split-search.mjs`） |
  *
  * 为什么放在元数据而不是写一个「字典页」组件：任何「父表 + 子表」形状都长得一样
  * （字典类型/字典项、产品/设备、目录/文件），写一次组件就只有一份布局知识；
@@ -129,14 +141,30 @@ const split = computed<SplitOption | null>(() => {
         filterProp: typeof option.filterProp === 'string' ? option.filterProp : '',
         query: option.query && typeof option.query === 'object' && !Array.isArray(option.query)
             ? option.query as Row : {},
-        title: typeof option.title === 'string' ? option.title : ''
+        title: typeof option.title === 'string' ? option.title : '',
+        search: option.search
     }
 })
-const treeRows = ref<TreeRow[]>([])
+const treeRows = ref<TreeNode[]>([])
 const treeLoading = ref(false)
 const treeRef = ref<{ setCurrentKey?: (key: unknown) => void } | null>(null)
+/**
+ * 程序化设置高亮时抑制 `current-change`。
+ *
+ * `el-tree` 的 `setCurrentKey()` **会**发 `current-change`（内部走同一个
+ * `handleCurrentChange`），于是「恢复高亮」会被当成「用户点了节点」再发一次列表
+ * 请求，首屏还会发两遍。这里用一个同步开关把「我设的」和「用户点的」分开。
+ */
+let settingCurrent = false
 const treeProps = computed(() => ({ label: split.value?.labelProp ?? 'name', children: 'children' }))
-const selected = ref<TreeRow | null>(null)
+/** 左树搜索声明（`option.split.search`）；为空 = 这张表的父表不值得搜（组件不画搜索框）。 */
+const treeSearch = computed(() => splitSearchOf(split.value ?? undefined))
+const treeSearchPlaceholder = computed(() => treeSearch.value?.placeholder || t('splitSearchPlaceholder'))
+const keyword = ref('')
+const expandedKeys = ref<string[]>([])
+// 搜索要防抖：每敲一个字就发 2 个请求（父表 like + 子表 like）在真库上肉眼可见卡顿。
+const SEARCH_DEBOUNCE = 300
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 const queryFields = computed<MetadataField[]>(() => {
     const columns = metadataDocument.value?.option?.column
     if (!Array.isArray(columns)) return []
@@ -153,7 +181,10 @@ const option = computed(() => {
     const base = state.metadata?.option
     return {
         ...base,
-        addBtn: state.metadata?.permissions.create === true && (!split.value || selected.value !== null),
+        // 新增需要「归属」：有没有范围是**数据**（`state.scope`），不是「树上高亮了谁」。
+        // 用后者会让「搜索视图里没高亮」顺手把新增也关掉，而右表其实还在某个类型下。
+        addBtn: state.metadata?.permissions.create === true
+            && (!split.value || split.value.filterProp === '' || Object.keys(state.scope).length > 0),
         editBtn: state.metadata?.permissions.update === true,
         delBtn: state.metadata?.permissions.delete === true,
         viewBtn: state.metadata?.permissions.read === true
@@ -161,20 +192,89 @@ const option = computed(() => {
 })
 watch(() => props.resource, (code) => {
     form.value = {}
-    selected.value = null
     treeRows.value = []
+    cancelSearch()
+    keyword.value = ''
+    expandedKeys.value = []
     void controller.select(code)
 }, { immediate: true })
 // 元数据到手后才知道有没有左树：有就去取父表那一页。
 watch(() => split.value?.resource, (code) => { if (code) void loadTree() })
-onBeforeUnmount(controller.dispose)
+// 关键词变化 → 防抖后重取左树（空关键词 = 回整表）。
+watch(keyword, () => {
+    if (!split.value) return
+    cancelSearch()
+    searchTimer = setTimeout(() => { searchTimer = null; void loadTree() }, SEARCH_DEBOUNCE)
+})
+onBeforeUnmount(() => { cancelSearch(); controller.dispose() })
 
-/** 左树取父表的一页：分页上限 200，超出的父表不适合当树用（那是另一套「懒加载」需求）。 */
+function cancelSearch() {
+    if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null }
+}
+
+/** 刷新按钮：有关键词就按关键词重搜，没有就回整树。 */
+function reloadTree() {
+    cancelSearch()
+    return loadTree()
+}
+
+/**
+ * 当前范围在树上对应的节点 key（`node-key` 是 `value`）。
+ *
+ * 整树视图里父节点 `value` 就是父值；搜索视图里是 `p:<父值>`（命中的子项是
+ * `c:<父值>:<主键>`）。两个视图的 key 各有一套形状，所以「按范围找节点」必须
+ * 知道自己站在哪个视图里 —— 靠 `rows[0].value` 猜前缀会在「搜索结果里第一项
+ * 恰好是子项」时猜错，那种错误只在特定关键词下出现。
+ */
+function scopeKeyOf(rows: TreeNode[], option: SplitOption, scope: Row, searching: boolean): string | null {
+    if (option.filterProp === '') return null
+    const wanted = scope[option.filterProp]
+    if (wanted === undefined || wanted === null || wanted === '') return null
+    const key = `${searching ? 'p:' : ''}${String(wanted)}`
+    return rows.some((row) => row.value === key) ? key : null
+}
+
+/** 节点文本：父节点用 `labelProp`（交给 el-tree），子节点显示被搜中的那个字段。 */
+function treeNodeLabel(node: TreeNode): string {
+    if (node.item === true) return childLabelOf(node) || String(node[split.value?.labelProp ?? 'name'] ?? '')
+    return String(node[split.value?.labelProp ?? 'name'] ?? '')
+}
+
+/**
+ * 取左树：有关键词就搜（父表 + 子表），没有就取父表的一页。
+ *
+ * 两条路径的区别只在**取数**：结果都渲染成同一棵树、点节点都走同一套
+ * `setBase` / `pick`。所以搜索不是「第二个模式」，只是同一棵树换了数据源。
+ *
+ * 分页上限 200：超出的父表不适合当树用（那是另一套「懒加载」需求）；
+ * 搜索时每侧每个字段取 `split.search.limit` 行（默认 50）。
+ */
 async function loadTree() {
     const current = split.value
     if (!current) return
+    const searching = isSearchKeyword(treeSearch.value, keyword.value)
     treeLoading.value = true
     try {
+        // 退出搜索（关键词清空 / 已到 minLength 以下）时松开「只看这一行」：
+        // 那一行是搜索给的临时视图，树回到整表了、右表还锁着一行，看起来像数据没了。
+        if (!searching && Object.keys(state.pick).length > 0) await controller.pick({})
+        if (searching) {
+            const nodes = await searchTree(service, {
+                resource: props.resource,
+                split: current as unknown as Record<string, unknown>,
+                base: state.base,
+                keyword: keyword.value,
+                rowKey: String(state.metadata?.option?.rowKey ?? 'id')
+            })
+            treeRows.value = nodes
+            expandedKeys.value = expandedKeysOf(nodes)
+            // 搜索结果是「临时视图」：不默认选中第一项（右表保持当前范围），
+            // 否则用户刚输完字、右表就被换成他还没看过的第一名。
+            // 高亮只跟随「当前范围在搜索结果里露面的那一项」（没露面就不高亮）——
+            // 高亮是提示，不是状态：范围与右表都不因搜索而改变。
+            setTreeCurrent(scopeKeyOf(nodes, current, state.scope, true))
+            return
+        }
         const result = await service.page(current.resource, {
             ...current.query, pageNo: 1, pageSize: 200, orderBy: current.labelProp
         })
@@ -182,10 +282,19 @@ async function loadTree() {
             ...row,
             value: String(row[current.valueProp] ?? '')
         })).filter((row) => row.value !== '')
-        // 默认选中第一项：右表要是「整表混着所有类型」，用户第一眼看到的是无序数据。
-        if (selected.value === null && treeRows.value.length > 0) {
-            const first = treeRows.value[0] as TreeRow
-            treeRef.value?.setCurrentKey?.(first.value)
+        expandedKeys.value = []
+        // 回到整树：先把高亮放回**当前范围**那一项（不是第一项）。用户可能刚搜过、
+        // 点过别的类型；回到整树就跳回第一名会让他以为范围变了。
+        const key = scopeKeyOf(treeRows.value, current, state.scope, false)
+        if (key !== null) {
+            setTreeCurrent(key)
+            return
+        }
+        // 没有范围（首屏，或用户刚松开）：默认选中第一项。
+        // 右表要是「整表混着所有类型」，用户第一眼看到的是无序数据。
+        if (treeRows.value.length > 0) {
+            const first = treeRows.value[0] as TreeNode
+            setTreeCurrent(first.value)
             selectTreeNode(first)
         }
     } catch (error) {
@@ -196,10 +305,35 @@ async function loadTree() {
     }
 }
 
-function selectTreeNode(row: TreeRow | null) {
-    selected.value = row
+/** 程序化设置高亮（不发 `current-change`，见 `settingCurrent`）。 */
+function setTreeCurrent(key: string | null) {
+    settingCurrent = true
+    try {
+        treeRef.value?.setCurrentKey?.(key)
+    } finally {
+        settingCurrent = false
+    }
+}
+
+/**
+ * 点左树：父节点 = 换范围（右表整页），子节点 = 选它的父 + 只留那一行。
+ *
+ * 子节点也是「范围 + 主键」，不是新的查询语言：`focus` 一次给两样；两者都进
+ * `page`、都不进新增体 —— 新建的字典项属于这个类型，但主键是它自己的。
+ */
+function selectTreeNode(row: TreeNode | null) {
+    // 程序化设置高亮也会走到这里（`el-tree.setCurrentKey()` 会 emit `current-change`）。
+    if (settingCurrent) return
     const current = split.value
     if (!current || current.filterProp === '') return
+    if (row?.item === true && row.parentValue !== undefined) {
+        // 一次请求同时给范围与主键：分两次会有「整页 → 一行」的闪烁。
+        void controller.focus(
+            { [current.filterProp]: row.parentValue },
+            { [String(state.metadata?.option?.rowKey ?? 'id')]: row.itemKey }
+        )
+        return
+    }
     void controller.setBase(row === null ? {} : { [current.filterProp]: row[current.valueProp] })
 }
 
@@ -316,6 +450,22 @@ async function remove(row: Row, index: number, done: () => void) {
 
 .runtime-crud__aside-title {
     font-weight: 600;
+}
+
+.runtime-crud__aside-search {
+    margin-bottom: 8px;
+}
+
+/* 子节点是「搜索命中」而不是分类本身：弱化一点、留出缩进差异。 */
+.runtime-crud__node.is-item {
+    color: var(--el-text-color-secondary);
+    font-size: 13px;
+}
+
+.runtime-crud__node-hint {
+    margin-left: 4px;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
 }
 
 .runtime-crud__main {

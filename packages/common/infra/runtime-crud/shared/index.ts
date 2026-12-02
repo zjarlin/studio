@@ -59,11 +59,19 @@ export interface MetadataDocument {
      *
      * ```json
      * { "resource": "dict_type", "labelProp": "name", "valueProp": "type",
-     *   "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 } }
+     *   "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 },
+     *   "search": { "parent": ["name"], "child": ["label"] } }
      * ```
      *
      * 左树取 `resource` 的一页（按 `labelProp` 升序），选中节点后用 `filterProp` +
      * `valueProp` 作为右表的动态过滤。没有这个键就是普通的单表 CRUD。
+     *
+     * `search` 声明左树搜索框存在、以及它同时搜父表与子表的哪些字段（两侧都用
+     * `prop__like`，所以只允许文本列）。它决定的是**取数**：有关键词时左树换成
+     * 「父表命中 ∪ 子表命中挂到父节点」；没有关键词就回到整树。父节点与命中的
+     * 子节点都能点，前者是换范围、后者是「范围 + 只看这一行」。
+     *
+     * 解析与合并规则在 `frontend/split-search.mjs`（纯 `.mjs`，可被 `node --test` 直测）。
      */
     split?: Record<string, unknown>
     [key: string]: unknown

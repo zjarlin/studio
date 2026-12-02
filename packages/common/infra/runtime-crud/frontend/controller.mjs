@@ -107,7 +107,10 @@ export const initialState = () => ({
   // `base`：元数据里声明的**静态**过滤（`option.base`，例如 `{"deleted": 0}`）；
   // `scope`：页面运行期给的**动态**过滤（左树选中的字典类型）。两者分开存，
   // 否则「取消选择」会把静态条件一起清掉。
-  base: {}, scope: {}
+  // `pick`：左树搜索命中某一条时，把右表**只留那一行**（主键等值）。
+  // 它和上面两个刻意分开：`pick` 是「我现在想看这一行」，不是这一页的事实，
+  // 所以它**不进**新增体 —— 否则新建的行会被钉上别人的主键。
+  base: {}, scope: {}, pick: {}
 })
 
 /**
@@ -129,7 +132,7 @@ export function createController(service, state, messages) {
     state.error = ''
     try {
       const result = await service.page(state.code, {
-        ...cleanRow(state.search), ...state.base, ...state.scope,
+        ...cleanRow(state.search), ...state.base, ...state.scope, ...state.pick,
         ...state.sort, pageNo: state.page.currentPage, pageSize: state.page.pageSize
       })
       if (resource !== resourceRevision || query !== queryRevision) { return }
@@ -205,6 +208,31 @@ export function createController(service, state, messages) {
      */
     setBase(scope) {
       state.scope = cleanFilter(scope)
+      // 换范围必须先松开「只看这一行」，否则切了类型右表还是上一行。
+      state.pick = {}
+      state.page.currentPage = 1
+      return load()
+    },
+    /**
+     * 只把右表缩到某一行（左树搜索命中了某个子项）。
+     *
+     * 传 `{}` 表示松开，右表回到当前范围的整页（范围不清）。
+     */
+    pick(value) {
+      state.pick = cleanFilter(value)
+      state.page.currentPage = 1
+      return load()
+    },
+    /**
+     * 一次到位：换范围 + 只留一行（点左树里搜索命中的子项就是这一下）。
+     *
+     * 为什么不让调用方连着调 `setBase()` 再 `pick()`：那是**两次**列表请求，
+     * 中间那一屏是「该父下的整页」，接着被替换成一行 —— 用户会看到列表闪一下。
+     * 这里两件事一次合并进同一个 `page`。
+     */
+    focus(scope, value) {
+      state.scope = cleanFilter(scope)
+      state.pick = cleanFilter(value)
       state.page.currentPage = 1
       return load()
     },
@@ -214,10 +242,12 @@ export function createController(service, state, messages) {
     remove: (row, _index, done) => mutate('delete', row, done),
     async search(value, done) {
       state.search = applySearchOperators(cleanSearch(value), state.metadata)
+      // 用户主动查询时松开「只看这一行」：否则他输了新条件，右表还是旧的那一行。
+      state.pick = {}
       state.page.currentPage = 1
       try { await load() } finally { done?.() }
     },
-    reset() { state.search = {}; state.page.currentPage = 1; return load() },
+    reset() { state.search = {}; state.pick = {}; state.page.currentPage = 1; return load() },
     sort({ prop, order }) {
       state.sort = order && prop ? { orderBy: prop, orderDirection: order === 'ascending' ? 'asc' : 'desc' } : {}
       state.page.currentPage = 1

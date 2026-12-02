@@ -12,6 +12,7 @@
 | `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。两页：`frontend/views/data/index.vue`（资源选择页，`/infra/data`，组件名 `RuntimeData`）与 `frontend/views/registration/index.vue`（数据表登记，`/infra/registration`，组件名 `RuntimeRegistration`）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
 | `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`createController(request, state, messages)`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
+| `frontend/split-search.mjs` | 纯逻辑：左树搜索的取数与合并（`splitSearchOf`、`searchTree`、`expandedKeysOf`、`childLabelOf`）；`.mjs` + `split-search.d.mts`。 |
 | `frontend/registration-controller.mjs` | 登记页的纯逻辑：`submitBlockerOf`、`definitionOf`、`codeProblemOf`、`createRegistrationController`；`.mjs` + `registration-controller.d.mts`。 |
 | `shared/index.ts` 的 `RuntimeRegistrationService` | 登记三步的契约（`listTables` / `draft` / `register` / `unregister`）。与 `RuntimeCrudService` **分开**：登记端点不需要任何资源先存在，而 CRUD 每条都要。 |
 | `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`，以及登记页那一组）。 |
@@ -86,7 +87,10 @@ installRuntimeCrud(app)
 - 并发安全：`resourceRevision` + `queryRevision` 双代数，旧资源/旧查询的响应一律丢弃（不做乐观覆盖）；
   删除当前页最后一条且 `currentPage > 1` 时自动回退一页；组件 `onBeforeUnmount` 调 `dispose()`。
 - `initialState()` 给出完整状态：`code`、`metadata`、`rows`、`loading`、`error`、`page{currentPage,pageSize,total}`、
-  `search`、`sort`。
+  `search`、`sort`、`base`、`scope`、`pick`。
+- 三份过滤各有语义，刻意不合成一个：`base` 是元数据里声明的页面事实、`scope` 是左树选中的范围、
+  `pick` 是「只看这一行」的临时视图。前两份进 `page` 与 `create`，`pick` **只**进 `page`
+  —— 带进 `create` 会让新行被钉上别人的主键。
 
 资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页仍复用本包的 `RuntimeData`。
 `menu.parentPath` 缺省（或空串）= 侧栏顶层；路径上没有对应目录时宿主会按路径**逐段**补占位目录并在控制台
@@ -109,7 +113,8 @@ Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
     "base": { "deleted": 0 },
     "split": {
       "resource": "dict_type", "labelProp": "name", "valueProp": "type",
-      "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 }
+      "filterProp": "dictType", "title": "字典类型", "query": { "deleted": 0 },
+      "search": { "parent": ["name"], "child": ["label"], "minLength": 1, "limit": 50 }
     }
   }
 }
@@ -118,7 +123,8 @@ Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
 | 键 | 作用 | 进哪些请求 |
 | --- | --- | --- |
 | `option.base` | 本资源**永远**成立的过滤（通常是逻辑删除位 `{"deleted":0}`） | `page`、`create` |
-| `option.split` | 声明左树右表：`resource` 取父表，`labelProp` 显示、`valueProp` 取值、`filterProp` 是右表的过滤字段、`query` 是父表自己的过滤（如 `{"deleted":0}`）、`title` 是左树标题 | 只影响页面布局与 `setBase` |
+| `option.split` | 声明左树右表：`resource` 取父表，`labelProp` 显示、`valueProp` 取值、`filterProp` 是右表的过滤字段、`query` 是父表自己的过滤（如 `{"deleted":0}`）、`title` 是左树标题、`search` 声明左树搜索 | 只影响页面布局与 `setBase` / `focus` |
+| `option.split.search` | `parent` / `child` 是两侧按 `__like` 搜的字段清单，`minLength`（默认 1）是「几个字符才搜」，`limit`（默认 50）是每侧每个字段取几行；不写这个键 = 这张表的左树不画搜索框 | 搜索时的两次 `page`（父表、子表） |
 
 - `base` 只在 `create` 时并入请求体（新行必须落在同一个范围里）；`update` / `delete` 不带它，
   否则「当前过滤范围」会被写进别人那一行。
@@ -127,6 +133,27 @@ Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
 - 父表分页上限 200 条：超过这个量的「树」需要懒加载，是另一套需求，不在本组件里假装支持。
 - 与 `defaultSort` 一样，`option` 里没登记的能力组件不会自作主张 —— 后端排序仍由 `orderBy` /
   `orderDirection` 决定。
+
+### 左树搜索
+
+`option.split.search` 声明的搜索框在左树标题下（与刷新按钮同一行区）。同一个框既搜父表的
+字段（`parent`，如字典类型名），也搜子表的字段（`child`，如字典项 `label`）：
+
+- **两次请求，不是一次 `OR`。** 后端 `page()` 的多个 `prop__like` 之间是 **AND**（每个参数一条判据），
+  所以「父表命中或子表命中」只能按侧各发一次再在**前端**合并。字段清单是个位数，请求量可控；
+  拼一个大 `OR` 要动后端的查询语言，是另一个量级的改动。
+- **命中子项要挂到它所属的父节点下。** 搜的是字典项的 `label`，用户要看的是
+  「IoT 告警处理状态 › 未处理」。父表那一次 `like` 没命中的父节点用**一次** `valueProp__in` 补拉
+  名称 —— 否则这些子项会挂到一个只剩编码当名的空壳节点下。
+- **点子节点 = 换范围 + 只看这一行。** 走 `controller.focus()`（一次请求），不是连着调
+  `setBase()` 再 `pick()`：后者会让右表先出「该父下的整页」再被替换成一行，肉眼看到闪一下。
+- **关键词清空 = 回整树。** 同时松开「只看这一行」；范围与高亮都保持不变（高亮跟随范围，不跟随搜索）。
+- **没有关键词就不发请求。** `minLength` 是判据本身（`isSearchKeyword`），空白也只当没搜。
+- 命中行所属的父行若已被逻辑删除（`split.query` 挡掉），父节点仍会出现、用编码当名并标
+  「所属分类已不可用」——「搜得到却整支消失」比「搜不到」更难查。
+
+解析与合并都在 `frontend/split-search.mjs`（纯 `.mjs`），页面只负责画：所以「搜索发哪些请求、
+怎么挂父节点」可以 `node --test` 直测，不用起浏览器。
 
 ### 查询操作符
 
@@ -160,13 +187,13 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 ## 验证
 
 ```bash
-node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs   # 仓库根执行，15 条
+node --test studio/packages/common/infra/runtime-crud/tests/*.test.mjs   # 仓库根执行，58 条
 cd ui && bun run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && bun run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```
 
-单测（实测 15 条全绿：含 `option.base` 合并时机、`setBase` 换范围回第一页、过滤保留 `0`/`false`、
-新增时隐藏列的空串不覆盖左树范围）
+单测（实测 58 条全绿：含 `option.base` 合并时机、`setBase` 换范围回第一页、过滤保留 `0`/`false`、
+新增时隐藏列的空串不覆盖左树范围、`focus` 只发一次请求、左树搜索的两侧取数与子项挂父节点）
 与类型检查（`cd ui && bun run typecheck`）本地可跑，生产打包在 182 TeamCity 执行。
 
 ## 多文件源码图元的固定接口适配

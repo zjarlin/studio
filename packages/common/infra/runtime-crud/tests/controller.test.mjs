@@ -244,3 +244,54 @@ test('过滤条件保留 0 与 false，只有空串/null 不成条件', async ()
   await c.select('records')
   assert.deepEqual(calls.at(-1).params, { deleted: 0, enabled: false, pageNo: 1, pageSize: 10 })
 })
+
+test('pick 只把右表缩到命中那一行：进 page、不进新增体，换范围/查询即松开', async () => {
+  // 左树搜索命中某个字典项，用户点它 → 右表只剩那一行。
+  // 「只看这一行」是这一屏的临时视图，不是页面事实：带进 create 会让新行被钉上别人的主键。
+  const { controller: c, state, calls } = stubService()
+  await c.select('records')
+  await c.pick({ key: 7 })
+  assert.deepEqual(state.pick, { key: 7 })
+  assert.deepEqual(calls.at(-1).params, { key: 7, pageNo: 1, pageSize: 10 })
+
+  await c.save({ name: 'new' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { name: 'new' })
+
+  await c.setBase({ dictType: 'common_status' })
+  assert.deepEqual(state.pick, {}, '换范围必须松开「只看这一行」')
+  assert.deepEqual(calls.at(-1).params, { dictType: 'common_status', pageNo: 1, pageSize: 10 })
+
+  await c.pick({ key: 7 })
+  await c.search({ name: 'pump' })
+  assert.deepEqual(state.pick, {}, '主动查询时松开：否则新条件配旧的那一行')
+
+  await c.pick({ key: 7 })
+  await c.reset()
+  assert.deepEqual(state.pick, {}, '清空查询也松开')
+
+  await c.pick({ key: 7 })
+  await c.pick({})
+  assert.deepEqual(state.pick, {})
+  // 松开「只看这一行」不等于松开范围：左树选中的类型仍在（那是这一页的事实）。
+  assert.deepEqual(calls.at(-1).params, { dictType: 'common_status', pageNo: 1, pageSize: 10 })
+})
+
+test('focus 一次请求同时给范围与主键：不让右表先出整页再被替换', async () => {
+  // 点左树里搜索命中的子项 = 「它的父 + 它自己」。
+  // 分两次调（`setBase` 再 `pick`）会让列表先显示该父下的整页、再换成一行：
+  // 用户看到的是闪一下。这条断言钉住「只发一次 page」。
+  const { controller: c, state, calls } = stubService()
+  await c.select('records')
+  calls.length = 0
+  await c.focus({ dictType: 'common_status' }, { key: 7 })
+  const pages = calls.filter((call) => call.call === 'page')
+  assert.equal(pages.length, 1, '点一次子项只发一次列表请求')
+  assert.deepEqual(pages[0].params, { dictType: 'common_status', key: 7, pageNo: 1, pageSize: 10 })
+  assert.deepEqual(state.scope, { dictType: 'common_status' })
+  assert.deepEqual(state.pick, { key: 7 })
+  assert.equal(state.page.currentPage, 1)
+
+  // 新增时只带范围，不带主键：新行的主键是它自己的。
+  await c.save({ name: 'new' })
+  assert.deepEqual(calls.find((call) => call.call === 'create').data, { dictType: 'common_status', name: 'new' })
+})
