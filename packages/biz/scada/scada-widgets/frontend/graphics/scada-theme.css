@@ -230,3 +230,82 @@
   --el-pagination-button-color: var(--scada-widget-text);
   --el-pagination-hover-color: var(--scada-widget-accent);
 }
+
+/* 组态面板里的 Element Plus 下拉弹层。
+ *
+ * el-select 的弹层默认 teleport 到 body，于是拿不到面板块上的 `--el-*` 覆盖，
+ * 深色面板下会掉出一块 Element Plus 默认浅色的浮层。这里用弹层自己的类名
+ * （`popper-class="scada-select-popper"`）再映射一次同样的表面/文字/边框令牌。
+ * 只做这一层：主色、圆角、动效仍归组件库。
+ */
+.scada-select-popper.el-popper {
+  --el-bg-color-overlay: var(--scada-bg-raised);
+  --el-text-color-regular: var(--scada-text);
+  --el-text-color-primary: var(--scada-text);
+  --el-text-color-secondary: var(--scada-text-muted);
+  --el-text-color-placeholder: var(--scada-text-faint);
+  --el-border-color-light: var(--scada-border);
+  --el-border-color-lighter: var(--scada-border);
+  --el-fill-color-light: var(--scada-bg-card);
+  --el-fill-color-blank: var(--scada-bg-card);
+  --el-color-primary: var(--scada-accent);
+  border-color: var(--scada-border);
+  background: var(--scada-bg-raised);
+  color: var(--scada-text);
+}
+
+.scada-select-popper .el-select-dropdown__item {
+  color: var(--scada-text);
+}
+
+.scada-select-popper .el-select-dropdown__item.is-hovering {
+  background: var(--scada-bg-card);
+  color: var(--scada-text);
+}
+
+.scada-select-popper .el-select-dropdown__item.is-selected {
+  color: var(--scada-text-accent);
+  font-weight: 500;
+}
+
+.scada-select-popper .el-select-dropdown__item.is-disabled {
+  color: var(--scada-text-faint);
+}
+
+/* 组态属性面板的 Element Plus 令牌映射。
+ *
+ * 必须放在全局主题里（非 scoped），因为面板既可能挂在 `IndustrialLibrary` 的
+ * `.object-properties` 浮层下，也可能被单独预览 / 夹具直接挂载；只写在 workbench 的
+ * scoped 样式里，后一种情况会退回 Element Plus 默认浅色表面，深色面板上出现白底控件。
+ *
+ * 面板里的控件正在从原生 input/select 迁到 el-*（事件绑定、显示条件、交互输入都已迁完），
+ * 而组态皮肤是全局 `--scada-*`，不是 Element Plus 的 `--el-*`。不映射的话，深色面板里会
+ * 掉出一块 Element Plus 默认浅色控件与浅色下拉弹层。映射只做表面/文字/边框这一层，
+ * 主色留给组件库默认值（与本文件的 `.page-panel` 同一判据）。 */
+.selection-inspector,
+.object-properties {
+  --el-bg-color: var(--scada-bg-panel);
+  --el-bg-color-page: var(--scada-bg-panel);
+  --el-bg-color-overlay: var(--scada-bg-raised);
+  --el-text-color-primary: var(--scada-text);
+  --el-text-color-regular: var(--scada-text);
+  --el-text-color-secondary: var(--scada-text-muted);
+  --el-text-color-placeholder: var(--scada-text-faint);
+  --el-text-color-disabled: var(--scada-text-faint);
+  --el-border-color: var(--scada-border);
+  --el-border-color-light: var(--scada-border);
+  --el-border-color-lighter: var(--scada-edge);
+  --el-border-color-extra-light: var(--scada-edge-soft);
+  --el-border-color-hover: var(--scada-border-strong);
+  --el-fill-color: var(--scada-bg-card);
+  --el-fill-color-light: var(--scada-bg-raised);
+  --el-fill-color-lighter: var(--scada-bg-inset);
+  --el-fill-color-blank: var(--scada-bg-input);
+  --el-input-bg-color: var(--scada-bg-input);
+  --el-input-border-color: var(--scada-border);
+  --el-input-text-color: var(--scada-text);
+  --el-input-placeholder-color: var(--scada-text-faint);
+  --el-disabled-bg-color: var(--scada-bg-inset);
+  --el-disabled-text-color: var(--scada-text-faint);
+  --el-disabled-border-color: var(--scada-border);
+}

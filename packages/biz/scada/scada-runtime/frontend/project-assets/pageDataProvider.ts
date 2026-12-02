@@ -1,6 +1,7 @@
 import {
     PAGE_ASSET_ACTIONS,
     PAGE_LAYOUT_CODES,
+    PAGE_SWITCH_ACTION,
     PAGE_WIDGET_CODES,
     PAGE_WIDGET_SYMBOLS,
     formDefaults,
@@ -11,13 +12,17 @@ import {
     resolveBindPatches,
     resolveColumns,
     resolveEffectiveMeta,
+    descriptorFromResourceOption,
     resolveFilterBarConfig,
+    resolveSortQuery,
     resolveTreeNodes,
-    validateFormValues
+    validateFormValues,
+    withMetaConfig
 } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
 import type { NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 import { reactive } from 'vue'
-import type { PageDataSourceKind, ScadaPageDataService } from '../../shared/index.ts'
+import type { PageDataSource, ScadaPageDataService } from '../../shared/index.ts'
+import { isIotPageSource, normalizePageSource } from '../../shared/page-source.mjs'
 
 // 页面控件数据提供者：把画布控件上抛的取数/动作请求转成真实接口调用。
 // 控件不直接访问网络，鉴权、取数与错误提示都收敛在这里。
@@ -45,6 +50,11 @@ export interface PageWidgetState {
     query: Record<string, unknown>
     /** 运行期元数据：命中元数据规则时覆盖节点配置的列/查询字段；空对象表示回落配置。 */
     meta: Record<string, unknown>
+    /** 当前排序列与方向：翻页时随取数一起发出去，否则第 2 页会回到默认顺序。 */
+    sortProp: string
+    sortOrder: 'ascending' | 'descending' | ''
+    /** 来源登记声明（`runtime-crud/<code>/metadata` 的列/表单）：空对象表示这个来源没有。 */
+    sourceDescriptor: Record<string, unknown>
     /** 行选中键：由宿主回填，控件据此渲染选中态。 */
     selectedKey: string
     /** 树选中标识：与行选中分开，树节点高亮只认这一项。 */
@@ -82,6 +92,9 @@ function emptyState(): PageWidgetState {
         pageSize: 10,
         query: {},
         meta: {},
+        sortProp: '',
+        sortOrder: '',
+        sourceDescriptor: {},
         selectedKey: '',
         selectedId: '',
         form: emptyForm(),
@@ -180,21 +193,91 @@ export function createPageDataStore(service: ScadaPageDataService) {
     }
 
     /**
-     * 画布配置里的来源是自由字符串（历史画面可能写了别的值），数据面只认产品/设备两种；
+     * 画布配置里的来源是自由字符串（历史画面可能写了别的值，也可能还没配）。
+     *
+     * 判别与端点形状只有一份规则：`shared/page-source.mjs`。走 `iot-*` 的来源保留
+     * 左树右表与「按所选产品收窄」的既有语义，其余标识按 `runtime-crud/<code>` 发。
      * 收窄只做一次，免得每个调用点各写一遍三元表达式。
      */
-    function sourceOfKind(source: string): PageDataSourceKind {
-        return source === 'device' ? 'device' : 'product'
+    function sourceOfKind(source: string): PageDataSource {
+        return normalizePageSource(source) || 'product'
     }
 
-    async function fetchTree(_nodeId: string, current: PageWidgetState) {
-        // 左侧树只列业务产品本身，不再引入产品/设备分类。
+    /**
+     * 通用资源的登记声明：每个来源只拉一次，失败就当「这个来源没有声明」。
+     *
+     * 它是「任何 runtime_resource 都能当页面来源」的最后一米：登记表里已经有中文列名、
+     * 枚举、必填与只读位，控件不该要求每张画布再手抄一遍。拉不到（无权限、登记被删、
+     * 断网）**不抛**：一张画面上的某个节点来源暂时不可读，不该让整张画面白屏 ——
+     * 退回「没有声明」，控件按手写配置或内置来源渲染，用户仍看得见、仍能改。
+     */
+    const descriptorBySource = new Map<string, Record<string, unknown>>()
+    async function descriptorOf(source: string): Promise<Record<string, unknown>> {
+        const key = sourceOfKind(source)
+        const cached = descriptorBySource.get(key)
+        if (cached !== undefined) {
+            return cached
+        }
+        let descriptor: Record<string, unknown> = {}
+        if (!isIotPageSource(key)) {
+            try {
+                const metadata = await service.metadata(key)
+                const option = (metadata?.option ?? {}) as Record<string, unknown>
+                descriptor = (descriptorFromResourceOption(option, String(option.title ?? key)) ??
+                    {}) as Record<string, unknown>
+            } catch {
+                descriptor = {}
+            }
+        }
+        descriptorBySource.set(key, descriptor)
+        return descriptor
+    }
+
+    /**
+     * 节点配置 + 来源登记声明：登记是「没手抄时才用」的那一层。
+     *
+     * `sourceOverride` 给「请求里显式带了来源」的调用点用：动作可能从一个
+     * `source` 与节点配置不同的控件上抛（布局把来源统一写在布局节点上），
+     * 这时要按**请求实际打的来源**取登记，否则会拿另一张资源的列去归一化表单。
+     */
+    async function configOf(nodeId: string, sourceOverride?: string): Promise<Record<string, unknown>> {
+        const config = nodes.get(nodeId)?.config ?? {}
+        const source = String(sourceOverride || config.source || 'product')
+        if (sourceOverride && source !== String(config.source ?? 'product')) {
+            // 来源被覆盖**只丢列/查询字段**：它们是给原来源手抄的，套到另一个来源上会
+            // 「按 A 的列去渲染 B 的行」。其余键（`writePath` / `rowKey` / `pagination` …）
+            // 是节点级行为声明，与来源无关，丢掉会让「登记来源 + 资产写路径」这个组合失效。
+            const { columns: _columns, queryFields: _queryFields, sourceDescriptor: _ignored, ...rest } = config
+            const descriptor = await descriptorOf(source)
+            const base = { ...rest, source }
+            return Object.keys(descriptor).length ? withMetaConfig(base, { sourceDescriptor: descriptor }) : base
+        }
+        const descriptor = await descriptorOf(source)
+        if (!Object.keys(descriptor).length) {
+            return config
+        }
+        const merged = withMetaConfig(config, { sourceDescriptor: descriptor })
+        // 登记声明同步进节点状态：表格/查询/表单三个控件都从 `data.sourceDescriptor` 取，
+        // 只有一处合并，三个控件看到的就是同一份列。
+        state(nodeId).sourceDescriptor = descriptor
+        return merged
+    }
+
+    async function fetchTree(nodeId: string, current: PageWidgetState) {
         // 配了静态树数据就不再请求接口：配置是唯一数据源。
-        const configured = resolveTreeNodes(nodes.get(_nodeId)?.config ?? {})
+        const configured = resolveTreeNodes(nodes.get(nodeId)?.config ?? {})
         if (configured.length) {
             current.tree = configured
             return
         }
+        const source = sourceOfKind(String(nodes.get(nodeId)?.config?.source ?? ''))
+        // 通用资源没有「左树右表」的默认树：留空，由资产显式给 `tree`。
+        // 这里不能拿列表第一页冒充树 —— 那会把「没有树」变成「一棵按分页截断的树」。
+        if (!isIotPageSource(source)) {
+            current.tree = []
+            return
+        }
+        // 左侧树只列业务产品本身，不再引入产品/设备分类。
         const payload = await service.page('product', { pageNo: 1, pageSize: 200 })
         current.tree = normalizeProductNodes(payload)
     }
@@ -212,6 +295,11 @@ export function createPageDataStore(service: ScadaPageDataService) {
             current.categories = []
             return
         }
+        // 通用资源没有分类维度：不发必然 404 的请求，下拉直接为空。
+        if (!isIotPageSource(settings.categorySource)) {
+            current.categories = []
+            return
+        }
         // 存接口原树，不在宿主这层转 value/label：归一化只有一处（筛选栏控件调
         // `normalizeCategoryTreeOptions`），宿主多转一遍会让「空分类」判定出现两套口径。
         current.categories = await service.categories(sourceOfKind(settings.categorySource))
@@ -226,24 +314,41 @@ export function createPageDataStore(service: ScadaPageDataService) {
         const source = String(nodes.get(_nodeId)?.config?.source ?? 'product')
         const pageNo = Number(overrides.pageNo) || current.pageNo || 1
         const pageSize = Number(overrides.pageSize) || current.pageSize || 10
+        const kind = sourceOfKind(source)
         // 左侧树选中的是产品：设备列表按 productId 收窄，不再走分类参数。
-        const selectedProductId = String(categoryBySource.get(source) ?? '')
+        // 这条只属于 `iot-*` 专用的左树右表语义，通用资源不做隐式收窄
+        // （通用资源的联动一律走配置的 `binds`，不猜字段名）。
+        const selectedProductId = isIotPageSource(kind) ? String(categoryBySource.get(source) ?? '') : ''
         // 绑定参数最后合并：它来自控件间联动，比来源级条件更具体。
         const params: Record<string, unknown> = {
             pageNo,
             pageSize,
             ...(queryBySource.get(source) ?? {}),
             ...overrides,
-            ...(source === 'device' && selectedProductId ? { productId: selectedProductId } : {}),
+            ...(kind === 'device' && selectedProductId ? { productId: selectedProductId } : {}),
             ...boundOf(_nodeId).params
+        }
+        // 列定义：节点手写优先，没写就用来源登记声明（`runtime-crud/<code>/metadata`）。
+        // 排序与行归一化必须看到**同一份**列，否则点一个登记里存在、手抄里没有的列会排不动。
+        const nodeConfig = await configOf(_nodeId)
+        const columns = resolveColumns(source, nodeConfig)
+        // 排序跟查询条件同一层：翻页时不能丢（否则点第 2 页又回到默认顺序），
+        // 也不能被 overrides 里的空值抹掉（`resolveSortQuery` 取消排序时给的是空对象）。
+        const sort = resolveSortQuery(String(current.sortProp ?? ''), current.sortOrder, columns)
+        if (sort.orderBy) {
+            params.orderBy = sort.orderBy
+            params.orderDirection = sort.orderDirection
+        } else {
+            // 取消排序：清掉这两个参数，后端默认顺序接管。
+            delete params.orderBy
+            delete params.orderDirection
         }
         delete params.source
         // 产品分类在后端是单选 `EQ`（product.category_id），选父分类不会自动含子分类；
         // 设备分类同理。要「选父含子」必须前端展开子分类多次查询或改后端，这一版不做。
-        const payload = await service.page(sourceOfKind(source), params)
+        const payload = await service.page(kind, params)
         // 列由节点配置决定，行归一化跟着同一份列定义走，配置出来的列才能取到值。
-        const nodeConfig = nodes.get(_nodeId)?.config ?? {}
-        const normalized = normalizePagePayload(source, payload, resolveColumns(source, nodeConfig))
+        const normalized = normalizePagePayload(source, payload, columns)
         current.rows = normalized.rows
         current.total = normalized.total
         current.pageNo = pageNo
@@ -420,6 +525,23 @@ export function createPageDataStore(service: ScadaPageDataService) {
                 await applyBindings(nodeId, 'query', { value: query })
                 return byNode
             }
+            /**
+             * 排序请求与翻页请求共用 `query` 种类，靠 `orderBy` / `orderDirection` 区分。
+             *
+             * 排序是**表格节点的**状态，不是来源级查询条件：同一来源的两张表各排各的，
+             * 写进 `queryBySource` 会让两张表互相抢排序。这里只记在当前节点上，
+             * 由 `fetchList` 在每次取数时带上（翻页也不会丢）。
+             */
+            const hasSort = typeof payload.params?.orderBy === 'string'
+            if (hasSort) {
+                const orderBy = String(payload.params?.orderBy ?? '').trim()
+                const direction = String(payload.params?.orderDirection ?? '').trim()
+                current.sortProp = orderBy
+                current.sortOrder = direction === 'desc' ? 'descending' : direction === 'asc' ? 'ascending' : ''
+                current.pageNo = 1
+                await fetchList(nodeId, current, { pageNo: 1, pageSize: current.pageSize || 10 })
+                return byNode
+            }
             // 只带页码的查询来自分页控件，复用同一取数路径。
             const pageNo = Number(payload.params?.pageNo) || current.pageNo
             const pageSize = Number(payload.params?.pageSize) || current.pageSize
@@ -430,6 +552,14 @@ export function createPageDataStore(service: ScadaPageDataService) {
             queryBySource.delete(source)
             applyQueryToSource(source, {})
             categoryBySource.delete(source)
+            // 排序也是「条件」的一部分：重置后回到后端默认顺序，
+            // 不能留下一张按上一轮条件排好的表。
+            for (const node of nodes.values()) {
+                if (String(node.config?.source ?? 'product') !== source) continue
+                const nodeState = state(node.id)
+                nodeState.sortProp = ''
+                nodeState.sortOrder = ''
+            }
             // 重置同时清空树高亮：选中态是条件的一部分，不能留下与列表不一致的高亮。
             // 树节点自身的来源是 product，它通过 linkSource 指向被过滤的表格，必须按目标来源判断。
             for (const node of nodes.values()) {
@@ -475,8 +605,15 @@ export function createPageDataStore(service: ScadaPageDataService) {
      * 新增/编辑提交：设备必须带上所属产品。
      * 租户由请求头统一携带，不在表单里重复；产品是上下文而不是用户输入。
      */
-    async function saveAsset(source: string, mode: 'create' | 'edit', id: string | number | null, values: Record<string, unknown>) {
-        if (source === 'device') {
+    async function saveAsset(
+        source: string,
+        mode: 'create' | 'edit',
+        id: string | number | null,
+        values: Record<string, unknown>,
+        config: Record<string, unknown>
+    ) {
+        const kind = sourceOfKind(source)
+        if (kind === 'device') {
             // 左侧产品树选中的就是所属产品：新增时必填，编辑时不覆盖已有归属。
             const productId = String(categoryBySource.get('device') ?? '')
             if (mode === 'create' && !productId) {
@@ -490,24 +627,24 @@ export function createPageDataStore(service: ScadaPageDataService) {
                 if (productId) context.productId = productId
             }
             if (mode === 'edit' && id !== null) {
-                await service.update('device', { ...values, ...context, id })
+                await service.update('device', { ...values, ...context, id }, config)
             } else {
-                await service.create('device', { ...values, ...context })
+                await service.create('device', { ...values, ...context }, config)
             }
             return
         }
         if (mode === 'edit' && id !== null) {
-            await service.update('product', { ...values, id })
+            await service.update(kind, { ...values, id }, config)
         } else {
-            await service.create('product', values)
+            await service.create(kind, values, config)
         }
     }
 
-    async function removeAsset(source: string, id: string | number | null) {
+    async function removeAsset(source: string, id: string | number | null, config: Record<string, unknown>) {
         if (id === null || id === '') {
             throw new Error('删除缺少资产标识')
         }
-        await service.remove(sourceOfKind(source), id)
+        await service.remove(sourceOfKind(source), id, config)
     }
 
     /**
@@ -523,6 +660,44 @@ export function createPageDataStore(service: ScadaPageDataService) {
         const action = String(payload.params?.action ?? '')
         const detail = (payload.params?.payload as Record<string, unknown>) ?? {}
         const current = state(nodeId)
+        /**
+         * 动作路径同样要拿到登记声明。
+         *
+         * 表单的「字段表 / 必填 / 只读 / 默认值」全部由来源描述派生：不合并登记声明，
+         * 一个通用资源（登记里才有列）的表单在 `normalizeFormValues` 里会**一列都不剩** ——
+         * 用户填完点保存，请求体是空的，看起来像「保存没反应」。
+         */
+        const actionConfig = await configOf(nodeId, source)
+        /**
+         * 内联开关：`{ row, field, value }` → 一次 `update`。
+         *
+         * 放在资产动作之前：它不属于 `create/edit/delete/submit/cancel` 这一族，
+         * 但同样「改数据 + 刷新列表」，所以由宿主直接执行而不是甩给 `onAction`，
+         * 否则每个用到开关的页面都要各写一遍同样的更新。
+         */
+        if (action === PAGE_SWITCH_ACTION) {
+            const row = (detail.row as Record<string, unknown>) ?? {}
+            const field = String(detail.field ?? '').trim()
+            const id = row.id as string | number | undefined
+            if (!field || id === undefined || id === null || id === '') {
+                current.error = '开关缺少字段名或行标识'
+                return byNode
+            }
+            try {
+                current.status = 'loading'
+                current.error = ''
+                // 只提交「主键 + 这一列」：整行回写会把界面上的旧值一起写回去。
+                // 开关走 `update` 那一位：`writePath.update` 声明了就走业务端点，
+                // 没声明才落到 `runtime-crud`。
+                await service.update(sourceOfKind(source), { id, [field]: detail.value }, actionConfig)
+                await refreshTablesOfSource(source)
+                current.status = 'ready'
+            } catch (cause) {
+                current.status = 'error'
+                current.error = message(cause)
+            }
+            return byNode
+        }
         if (!PAGE_ASSET_ACTIONS.includes(action)) {
             await actionHandler(payload)
             return byNode
@@ -532,7 +707,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
                 visible: true,
                 mode: 'create',
                 id: null,
-                values: formDefaults(source),
+                values: formDefaults(source, actionConfig),
                 errors: [],
                 saving: false,
                 error: ''
@@ -545,7 +720,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
                 visible: true,
                 mode: 'edit',
                 id: (row.id as string | number) ?? null,
-                values: formValuesFromRow(source, row),
+                values: formValuesFromRow(source, row, actionConfig),
                 errors: [],
                 saving: false,
                 error: ''
@@ -560,11 +735,12 @@ export function createPageDataStore(service: ScadaPageDataService) {
         if (action === 'submit') {
             const values = normalizeFormValues(
                 source,
-                (detail.values as Record<string, unknown>) ?? form.values
+                (detail.values as Record<string, unknown>) ?? form.values,
+                actionConfig
             ) as Record<string, unknown>
             const mode = detail.mode === 'edit' ? 'edit' : 'create'
             const id = (detail.id as string | number) ?? form.id
-            const errors = validateFormValues(source, values) as string[]
+            const errors = validateFormValues(source, values, actionConfig) as string[]
             if (errors.length) {
                 applyFormToSource(source, { ...form, errors, values, error: '' })
                 return byNode
@@ -577,7 +753,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
                     saving: true,
                     error: ''
                 })
-                await saveAsset(source, mode, id, values)
+                await saveAsset(source, mode, id, values, actionConfig)
                 applyFormToSource(source, emptyForm())
                 // 新增/编辑后回到第 1 页：数据总量可能已变化，停在旧页码同样会误导。
                 await refreshTablesOfSource(source, true)
@@ -596,7 +772,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
             const row = (detail.row as Record<string, unknown>) ?? {}
             try {
                 current.error = ''
-                await removeAsset(source, (row.id as string | number) ?? null)
+                await removeAsset(source, (row.id as string | number) ?? null, actionConfig)
                 await refreshTablesOfSource(source, true)
             } catch (cause) {
                 current.status = 'error'
@@ -682,6 +858,11 @@ export function toCanvasPageData(store: PageDataStore): Record<string, Record<st
             pageSize: current.pageSize,
             query: current.query,
             meta: current.meta,
+            // 来源登记声明（列/表单）一起下发：三个控件各自按同一份合进配置，
+            // 只在宿主这边算一次「谁覆盖谁」会漏掉控件的 metaRules 优先级。
+            sourceDescriptor: current.sourceDescriptor,
+            sortProp: current.sortProp,
+            sortOrder: current.sortOrder,
             selectedKey: current.selectedKey,
             selectedId: current.selectedId,
             form: current.form,

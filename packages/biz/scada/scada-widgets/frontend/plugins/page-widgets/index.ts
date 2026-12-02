@@ -12,12 +12,13 @@ import PageCrudLayout from './PageCrudLayout.vue'
 import PageSplitLayout from './PageSplitLayout.vue'
 import QueryBar from './QueryBar.vue'
 import {
+    COLUMN_TYPES,
+    MAX_INLINE_ACTIONS,
     PAGE_BINDING_INPUTS,
     PAGE_BINDING_PORTS,
     PAGE_FILTER_CATEGORY_SOURCES,
     PAGE_WIDGET_DEFINITIONS,
     PAGE_WIDGET_SYMBOLS,
-    pageSourceOptions,
     QUERY_FIELD_TYPES
 } from './page-widgets.mjs'
 
@@ -27,21 +28,36 @@ import {
 // 控件可见的一切（数据来源、查询条件、左侧树数据、表格列与动作）都是配置出来的，
 // 未配置时才回落到数据来源的默认定义。
 
-const sourceOptions = pageSourceOptions()
+/**
+ * 数据来源属性：**自由标识**，不是固定下拉。
+ *
+ * 可编排的来源不止「产品 / 设备」两个 —— 任何登记在 `runtime_resource` 里的资源
+ * （`system_user`、`system_post`、`system_tenant`……）都能当来源。写成 `select` 的话，
+ * 内核的配置校验（`plugin/config.mjs`：`property.options?.some(...)`）会把名单外的
+ * 标识直接判成非法，等于「加一个页面」还要回来改平台。
+ *
+ * 所以这里是文本输入：内置项只是提示，不是白名单。来源不合法时由
+ * `shared/page-source.mjs` 的 `normalizePageSource()` 回落到默认，不静默打错端点。
+ */
+const sourceProperty: PropertyContribution = {
+    key: 'source',
+    label: '数据来源（runtime_resource 编码）',
+    kind: 'text',
+    default: 'product'
+}
+
+/** 列类型的中文标签：功能列在面板里要显示人话，不能暴露 `selection` 这种机器值。 */
+const COLUMN_TYPE_LABELS: Record<string, string> = {
+    text: '数据列',
+    selection: '多选列',
+    expand: '展开行'
+}
 
 /** 筛选栏分类来源的中文标签：`none` 是「不需要分类维度」，不是「无来源」。 */
 const FILTER_CATEGORY_LABELS: Record<string, string> = {
     product: '产品分类',
     device: '设备分类',
     none: '不显示分类'
-}
-
-const sourceProperty: PropertyContribution = {
-    key: 'source',
-    label: '数据来源',
-    kind: 'select',
-    default: 'product',
-    options: sourceOptions
 }
 
 /** 树选中后要过滤哪张列表：布局里填表格图元 ID，平铺场景可留空（退回同来源联动）。 */
@@ -92,8 +108,26 @@ const columnsProperty: PropertyContribution = {
     itemSchema: [
         { key: 'key', label: '字段', kind: 'text', default: '' },
         { key: 'label', label: '标题', kind: 'text', default: '' },
+        // 功能列：`selection` 多选、`expand` 展开行。它们不取行字段（`key` 仍必填，用作标识）。
+        {
+            key: 'type',
+            label: '列类型',
+            kind: 'select',
+            default: 'text',
+            options: COLUMN_TYPES.map((value) => ({
+                label: COLUMN_TYPE_LABELS[value] ?? value,
+                value
+            }))
+        },
         { key: 'width', label: '宽度', kind: 'number', default: 0 },
         { key: 'emptyText', label: '空值文案', kind: 'text', default: '' },
+        // 排序交给后端（`orderBy` / `orderDirection`），前端排序只排当前页会骗人。
+        { key: 'sortable', label: '可排序（后端排序）', kind: 'boolean', default: false },
+        // 内联开关：声明动作名才有开关；开/关取值与禁用判据都是列级配置。
+        { key: 'switchAction', label: '开关动作名', kind: 'text', default: '' },
+        { key: 'switchOn', label: '开关-开的值', kind: 'text', default: '1' },
+        { key: 'switchOff', label: '开关-关的值', kind: 'text', default: '0' },
+        { key: 'switchDisabledFrom', label: '禁用判据字段', kind: 'text', default: '' },
         {
             key: 'options',
             label: '枚举选项',
@@ -117,7 +151,11 @@ const rowActionsProperty: PropertyContribution = {
     itemLabelKey: 'label',
     itemSchema: [
         { key: 'action', label: '动作', kind: 'text', default: '' },
-        { key: 'label', label: '按钮文本', kind: 'text', default: '' }
+        { key: 'label', label: '按钮文本', kind: 'text', default: '' },
+        // 权限码：多个用逗号分隔，任一命中即可。判定在渲染层（宿主 `checkPermi`），
+        // 配置层只存原文 —— 没有会话的宿主（设计态、只读大屏）不会因此少渲染按钮。
+        { key: 'permission', label: '权限码', kind: 'text', default: '' },
+        { key: 'confirm', label: '二次确认文案', kind: 'text', default: '' }
     ]
 }
 
@@ -335,6 +373,56 @@ const layoutFilterProperties: PropertyContribution[] = [
     { key: 'filterDebounce', label: '输入防抖（毫秒）', kind: 'number', default: 300 }
 ]
 
+/**
+ * 写路径：读走登记、写走业务端点。
+ *
+ * 通用资源能直接写的只有「裸表」。`/system/user`（要算密码摘要）、
+ * `/system/dept`（要维护 `leaf_flag`）、`/system/tenant`（连带六张表）这类表的写侧
+ * 带着不变量 —— 让 `runtime-crud` 再写一遍就是第二条写路径，两条各自漂移。
+ * 这里把写动作指到**已存在的**业务端点，登记表因此不用多一种写语义。
+ *
+ * 三个动作都可留空：留空的那个仍走 `runtime-crud/<code>/{create,update,delete}`。
+ * 路径支持 `{id}` 占位（删除常见 `?id={id}`），只认站内绝对路径。
+ */
+const writePathProperty: PropertyContribution = {
+    key: 'writePath',
+    label: '写路径（留空即走 runtime-crud）',
+    // `json` 而不是 `object`：配置面板只认这九种控件，`object` 不在其中 ——
+    // 写一个不存在的 kind 会让这一项在属性面板里整块消失（比报错更难发现）。
+    // 值就是纯 JSON（三个键、`{id}` 占位），`json` 正是它的校验单位。
+    kind: 'json',
+    default: {}
+}
+
+/** 行主键：树形行与多选都按它认行；未配置按 `id`（与 `runtime_resource` 的默认主键一致）。 */
+const rowKeyProperty: PropertyContribution = {
+    key: 'rowKey',
+    label: '行主键字段',
+    kind: 'text',
+    default: 'id'
+}
+
+/**
+ * 树形行：填了上级字段名才把扁平列表收成树。
+ *
+ * 留空＝普通表格（与既有画面完全一致）；填 `parentId` 这类自引用列，
+ * 表格就按「父键落在同一页里」收成父子结构，父不在本页的行当根。
+ */
+const treeParentProperty: PropertyContribution = {
+    key: 'treeParentKey',
+    label: '树形上级字段（留空即普通表格）',
+    kind: 'text',
+    default: ''
+}
+
+/** 行内动作折叠阈值：前 N 个直接显示，其余进「更多」下拉。 */
+const actionInlineProperty: PropertyContribution = {
+    key: 'actionInline',
+    label: '行内直接显示的按钮数',
+    kind: 'number',
+    default: MAX_INLINE_ACTIONS
+}
+
 const paginationProperty: PropertyContribution = {
     key: 'pagination',
     label: '显示分页',
@@ -356,6 +444,10 @@ const CRUD_LAYOUT_PROPERTIES: PropertyContribution[] = [
     showCreateProperty,
     ...layoutFilterProperties,
     queryFieldsProperty,
+    rowKeyProperty,
+    writePathProperty,
+    treeParentProperty,
+    actionInlineProperty,
     columnsProperty,
     rowActionsProperty,
     paginationProperty,
@@ -405,6 +497,9 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             { key: 'text', label: '文本', kind: 'text', default: '按钮' },
             sourceProperty,
             { key: 'action', label: '动作', kind: 'text', default: '' },
+            // 权限码：多个用逗号分隔，任一命中即可。判定在渲染层（宿主 `checkPermi`），
+            // 没配就一律显示 —— 不给按钮加权限是绝大多数情况的正确默认。
+            { key: 'permission', label: '权限码', kind: 'text', default: '' },
             { key: 'payload', label: '参数', kind: 'text', default: '{}' },
             bindsProperty
         ]),
@@ -413,6 +508,10 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             { key: 'title', label: '标题', kind: 'text', default: '数据列表' },
             { key: 'rowIndex', label: '显示行号', kind: 'boolean', default: true },
             { key: 'pagination', label: '显示分页', kind: 'boolean', default: true },
+            rowKeyProperty,
+            writePathProperty,
+            treeParentProperty,
+            actionInlineProperty,
             columnsProperty,
             rowActionsProperty,
             metaRulesProperty,
@@ -420,7 +519,10 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.assetForm, AssetForm, [
             sourceProperty,
-            { key: 'title', label: '标题', kind: 'text', default: '资产表单' }
+            { key: 'title', label: '标题', kind: 'text', default: '资产表单' },
+            // 表单是写动作的**发起方**（提交时把值交给宿主），所以写路径也要在这里
+            // 声得出来：只画一个表单、不画表格的画面同样得能指定打到哪个业务端点。
+            writePathProperty
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.crudLayout, PageCrudLayout, CRUD_LAYOUT_PROPERTIES),
         defineSymbol(PAGE_WIDGET_SYMBOLS.splitLayout, PageSplitLayout, [
@@ -433,6 +535,10 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             showCreateProperty,
             ...layoutFilterProperties,
             queryFieldsProperty,
+            rowKeyProperty,
+            writePathProperty,
+            treeParentProperty,
+            actionInlineProperty,
             columnsProperty,
             rowActionsProperty,
             paginationProperty,

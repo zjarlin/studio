@@ -12,12 +12,12 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `frontend/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景 |
+| `frontend/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景；事件动作的资产引用候选（`screens` / `flows` / `scripts`）也从这里按 kind 交给编辑器 |
 | `frontend/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
 | `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存；标识只读回显 |
 | `frontend/project-assets/asset-key.mjs` | 变量/函数标识派生：`assetCodeFromName`（名称 → 拼音，上限 80）+ `sharedAssetCodes`（画面之外共用一个撞名命名空间） |
 | `frontend/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
-| `frontend/project-assets/pageDataProvider.ts` `layoutWidgets.ts` | 页面控件取数仓库（经 `ScadaPageDataService` 取数）、布局图元的子请求 |
+| `frontend/project-assets/pageDataProvider.ts` `layoutWidgets.ts` | 页面控件取数仓库（经 `ScadaPageDataService` 取数）、布局图元的子请求。**读走登记、写走业务端点**，见下节 |
 | `shared/index.ts` | 服务契约与模型：`ScadaRuntimeService` / `ScadaPageDataService` / `ScadaAssetService` 三个抽象类 token，以及读数、历史、资产分页等类型 |
 | `shared/api.ts` | 三个契约的 HTTP 默认实现（`@inject(HOST_REQUEST_CLIENT)`）；宿主装上本包即得实现 |
 | `frontend/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
@@ -30,17 +30,69 @@
 | `frontend/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
 | `frontend/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` `mobile/home/index.vue` `mobile/profile/index.vue` | 页面，见下表 |
 
+## 页面来源：读走登记、写走业务端点
+
+`page-widgets` 的图元（查询栏 / 表格 / 表单 / 分页 / 布局）不认「这张表叫什么」，
+只认一个**来源标识**。标识到真实端点的映射只有两处，都在这里收口：
+
+| 环节 | 端点 | 说明 |
+| --- | --- | --- |
+| 读 / 元数据 | `runtime-crud/<code>/page`、`runtime-crud/<code>/metadata` | 走登记表 `runtime_resource`。列名、枚举、必填、只读、查询字段全部来自登记，画布上不用手抄 |
+| 写 | **登记里 `option.writePath` 声明的业务端点** | 没声明才回落 `runtime-crud/<code>/create|update|delete` |
+
+### 为什么写侧不能一律走 runtime-crud
+
+`runtime-crud` 只会写「裸表」。而 `system_dept` 的 `leaf_flag`、`system_role` 的菜单关联、
+`system_user` 的密码摘要与四张关联表、`system_tenant` 的连带六表更新，都在业务端点里。
+让 `runtime-crud` 再写一遍就是**第二条写路径**，两条各自漂移 —— 界面改一次名字把 204 条
+菜单授权清空这种事就是这么来的。
+
+所以登记用 `option.writePath` 说清楚「这个资源的写该打哪」：
+
+```jsonc
+"writePath": {
+  "create": "/system/post/create",                    // 站内绝对路径，动词只认 POST/PUT/DELETE
+  "update": "/system/post/update",
+  "remove": "/system/post/delete?id={id}"             // {id} 由行主键替换，缺主键当场报错
+}
+```
+
+形状校验在 `shared/page-source.mjs` 的 `normalizeWritePath()`：只认站内绝对路径
+（拒 `//host` 与 `http://`），动词只认 `POST` / `PUT` / `DELETE`（传输层没有 `patch` 的封装）。
+`pageSourceWritePath()` 负责按 `action` 取路径、替换 `{id}`。
+
+### 读侧的 `metadata` 是「没手抄时才用」的那一层
+
+`descriptorOf()` 每个来源只拉一次 `metadata`，失败**不抛** —— 一张画面上某个节点来源暂时
+不可读，不该让整张画面白屏，退回手写配置即可。拉到了就经 `withMetaConfig()` 把登记声明
+（列 / 查询字段 / `writePath`）提升进节点配置；节点自己写了就以节点为准。
+
+`configOf(nodeId, sourceOverride)` 的第二参数给「请求显式带来源」的调用点：布局会把来源
+统一写在布局节点上，子控件上抛的来源可能与节点配置不同，这时要按**请求实际打的来源**取登记。
+来源被覆盖时只丢 `columns` / `queryFields` / `sourceDescriptor`（它们是给原来源手抄的，
+套到另一个来源上会「按 A 的列去渲染 B 的行」），`writePath` / `rowKey` / `pagination` 这些
+节点级行为声明**保留**。
+
+### 加一个可编排页面不改平台代码
+
+1. 迁移里往 `runtime_resource` 插一条登记（列 + `permissions` + `option.writePath` + `menu`）；
+2. 画布上拖查询栏 / 表格 / 表单 / 布局，`source` 填那个 `code`。
+
+端点侧的权限码是前置条件：`permissions.read` 要真有一个 REST 权限码，否则登记能存进去、
+画布上打出来是 403。本仓已有先例见
+`backend-ts/migrations/host/{postgres,sqlite}/V20261220_100000__system_page_sources.sql`。
+
+
 ## 页面
 
 | 页面 | 组件路径 | `v-meta` | 说明 |
 | --- | --- | --- | --- |
 | 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `CockpitPanel`：按用户偏好（`custom.cockpit`）选一份画面；没选过时回落到发布页呈现器的 `home_overview` |
-| 移动端首页 | `frontend/views/mobile/home/index.vue`（`MobileHome`） | `parentName: '移动端'`、`name: '移动端首页'` | 使用 Vant 顶栏，并复用 `PublishedPage(code="home_overview")` |
-| 移动端个人中心 | `frontend/views/mobile/profile/index.vue`（`MobileProfile`） | `parentName: '移动端'`、`name: '我的'` | 复用 `PublishedPage(code="profile")`，由移动 Tabbar 进入 |
+| 移动端首页 / 我的 | 已迁到 `@zjarlin/mobile-ui`（`frontend/views/mobile/{home,me}/index.vue`） | `parentName: '移动端'`、`name` | 目录 `/mobile`、页面 `/mobile/{home,me}`，由文件夹位置推导 |
 | 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
 | 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
-「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'` 钉住，本包三页只写
+「组态」目录的 URL 取文件夹名（本包三页都在 `scada/` 下 → `/scada`），本包页面只写
 `parentName` + `name`。**菜单树上的字段写在锚点上，页面形状（`keepAlive`）写在同文件的
 `defineOptions` 里** —— 源码仍是唯一事实源，只是分两处，各有归属：
 
@@ -53,10 +105,10 @@
 首页与个人中心是**顶层页面**（没有 `parentName`），所以 `path` 要写绝对地址；`published` 挂在
 `/scada` 下，`path` 由文件位置推导为 `published`。
 
-移动端两页（`mobile/home/index`、`mobile/profile/index`）同样只写源码锚点：`path` 分别是
-`/m/home` 与 `/m/profile`，沿用对应首页与个人中心的 `permission`，`hidden: true`（不进桌面侧栏，
-但仍依赖菜单元数据同步与角色授权——隐藏不等于免授权）；`defineOptions({ layout: 'mobile' })`
-让它们渲染在移动壳里（旧写法 `mobileScreen: true` 采集期仍读，但门禁会报）。
+移动端页面（`mobile/home` / `mobile/edit` / `mobile/me`）已迁到 `@zjarlin/mobile-ui`，不在本包：
+它们的锚点只有 `name` + `parentName`，URL 由文件夹位置决定（目录 `/mobile`、页面 `/mobile/{home,edit,me}`），
+`defineOptions({ layout: 'mobile' })` 让它们渲染在移动壳里（旧写法 `mobileScreen: true` 采集期仍读，但门禁会报）。
+本包仍负责桌面侧的首页与个人中心。
 
 ## 依赖
 

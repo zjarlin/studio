@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import FormCreate from '@form-create/element-ui'
+import { FormCreate } from '../form-create'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { computed, reactive, watch } from 'vue'
 import {
     formCreateRules,
     formDefaults,
     normalizeFormValues,
-    validateFormValues
+    validateFormValues,
+    withMetaConfig
 } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
@@ -21,24 +22,42 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'product'))
+/**
+ * 节点配置 + 来源登记声明：表单字段、必填、只读位全都从这一份配置派生。
+ *
+ * 登记声明来自 `runtime-crud/<code>/metadata`，宿主拆好后放进 `data.sourceDescriptor`。
+ * 表单是**唯一**需要它的一等消费者：没有登记时字段表只能来自手抄配置，
+ * 于是「登记里必填、画布上不校验」这类分叉会一路静默到写库失败。
+ */
+const effectiveConfig = computed(() =>
+    withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
+)
 const form = computed(() => (props.data?.form as Record<string, unknown>) ?? {})
 const visible = computed(() => form.value.visible === true)
 const mode = computed(() => (form.value.mode === 'edit' ? 'edit' : 'create'))
 const errors = computed(() => (Array.isArray(form.value.errors) ? form.value.errors : []) as string[])
 const saving = computed(() => form.value.saving === true)
-const rules = computed(() => formCreateRules(source.value))
+const rules = computed(() => formCreateRules(source.value, effectiveConfig.value))
 
-const values = reactive<Record<string, unknown>>(formDefaults(source.value))
+// 初值也用同一份配置：登记里写了 `defaultFrom` 的字段（状态、租户）必须有落点，
+// 否则表单第一帧是空的，用户一提交就把后端默认值覆盖成空串。
+const values = reactive<Record<string, unknown>>(formDefaults(source.value, effectiveConfig.value))
 const localErrors = reactive<string[]>([])
 
-watch(source, (next) => {
-    Object.assign(values, formDefaults(next))
+// 来源或登记声明变化（切来源、登记刚拉到）都要重算默认值：
+// 只盯 `source` 会让「登记后到」的画面永远停在空表单上。
+watch([source, effectiveConfig], ([next, config]) => {
+    Object.assign(values, formDefaults(next, config))
 }, { immediate: true })
 
 watch(
     () => form.value.values,
     (injected) => {
-        Object.assign(values, formDefaults(source.value), normalizeFormValues(source.value, injected ?? {}))
+        Object.assign(
+            values,
+            formDefaults(source.value, effectiveConfig.value),
+            normalizeFormValues(source.value, injected ?? {}, effectiveConfig.value)
+        )
     },
     { deep: true, immediate: true }
 )
@@ -75,8 +94,8 @@ function submit(formData?: Record<string, unknown>) {
     if (formData) {
         Object.assign(values, formData)
     }
-    const payload = normalizeFormValues(source.value, values)
-    localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values))
+    const payload = normalizeFormValues(source.value, values, effectiveConfig.value)
+    localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values, effectiveConfig.value))
     if (localErrors.length) {
         return
     }

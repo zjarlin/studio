@@ -26,7 +26,7 @@
 | `frontend/plugins/alarm-dashboard/` | 统计卡、告警信息表、设备排名、趋势柱图与整套组合看板 |
 | `frontend/plugins/composite-widgets/` | 设备面板、数据表格、启动条件、事件时间轴等「一整块页面内容」 |
 | `frontend/plugins/process-instruments/` | 生产插件样板：数值显示器 + 组件图元注册示例（`PROCESS_VALUE_COMPONENTS`） |
-| `frontend/plugins/page-widgets/` | **唯一带 `.vue` 的一组**：分类树、筛选栏、查询栏、按钮、数据表格、资产表单、分栏/CRUD 布局 |
+| `frontend/plugins/page-widgets/` | **唯一带 `.vue` 的一组**：分类树、筛选栏、查询栏、按钮、数据表格、资产表单、分栏/CRUD 布局。来源是自由标识（任何 `runtime_resource` 编码），见下节 |
 | `frontend/plugins/form-widgets/` | 动态表单图元：资产里存 form-create 规则 JSON，值只活在运行态 formStore |
 | `frontend/plugins/widget-kit.mjs` | 模板图元工具包：`property/text/color/number`、`rect/line/path/label/dot`、极坐标与弧形 |
 | `frontend/plugins/widget-test-kit.mjs` | 图元测试夹具：`assertTextLayout`、`assertPaintResolved` |
@@ -37,6 +37,62 @@
 
 `plugins/*/index.mjs` 导出 `*_PLUGIN` 与 `*_SYMBOLS`/`*_CODES`；新增插件必须在
 `workspace/symbol-plugins.ts` 里 import 并加入数组，否则编辑器和发布页都看不到。
+
+## 页面控件：来源是自由标识，不是固定下拉
+
+`source` 是**文本输入**而不是 `select`。理由在内核那侧：`plugin/config.mjs` 对 `select`
+做「值必须在 `options` 里」的校验，写成下拉就等于给「能当页面来源的资源」开了一份白名单 ——
+加一个页面还得回来改平台。所以内置项只是提示：
+
+| 来源 | 端点 |
+| --- | --- |
+| `product` / `device` | `iot-*` 专用端点（`isIotPageSource()` 判据） |
+| **任何其它标识**（`system_post`、`system_tenant`……） | `runtime-crud/<code>/page` + `runtime-crud/<code>/metadata` |
+
+标识不合法时 `shared/page-source.mjs` 的 `normalizePageSource()` 回落到默认，
+不会静默打到错端点。
+
+### 读走登记、写走业务端点（`writePath`）
+
+`runtime-crud` 只会写「裸表」。`/system/user` 要算密码摘要、`/system/dept` 要维护
+`leaf_flag`、`/system/tenant` 一次 `update` 连带六张表 —— 让 `runtime-crud` 再写一遍
+就是第二条写路径。所以权限节点上有一个 `writePath` 属性（`kind: 'json'`）：
+
+```jsonc
+{ "create": "/system/post/create",
+  "update": "/system/post/update",
+  "remove": "/system/post/delete?id={id}" }
+```
+
+三个键都可留空，留空的仍走 `runtime-crud/<code>/{create,update,delete}`。只认站内
+绝对路径，`{id}` 由行主键替换。形状校验在 `page-widgets.mjs` 的
+`normalizeSourceWritePath()` —— 这里**不能** import `shared/page-source.mjs`：
+本包的 `.mjs` 要给 sidecar 与桌面共用，跨包依赖会把它们拖进来。
+
+典型的完整链路（登记 → 画布）：
+
+```
+runtime_resource 里一条登记
+  ├─ option.column         → 表格列 / 表单字段 / 必填 / 只读 / 查询字段（画布不用手抄）
+  ├─ option.writePath      → 写侧打哪个业务端点
+  └─ permissions.read      → 读侧要有一个真实 REST 权限码，否则 403
+```
+
+### 表格列能力
+
+`columns` 是 `list`，每项除 `key` / `label` / `width` / `emptyText` 外还有：
+
+| 配置 | 作用 |
+| --- | --- |
+| `type: 'selection' \| 'expand'` | 功能列（多选、展开行）；`key` 仍必填，但 `columnKeyOf()` 会把它排除在行归一化取值之外 |
+| `options` | 枚举列把机器值翻成人话（`{value, label}` 列表） |
+| `sortable` | 排序**交后端**（`orderBy` / `orderDirection`，见 `resolveSortQuery`）；前端只排当前页会骗人 |
+| `switchAction` + `switchOn` / `switchOff` | 内联开关列，声明动作名才渲染开关，否则按普通文本列 |
+| `switchDisabledFrom` | 该字段为真时开关不可点（「已归档的行不许再改状态」这类单向规则写在列上） |
+
+行内动作（`actions`）另有 `permission`（逗号分隔，任一命中即可，判定在渲染层的
+`checkPermi`，配置层只存原文）与 `confirm`（二次确认文案）。
+
 
 ## 依赖
 
@@ -75,8 +131,7 @@ node --test studio/packages/biz/scada-widgets/tests/form-widgets.test.mjs \
 # test:*:model 脚本逐个跑（test:widget-contract:model 等）。
 ```
 
-2026-11-21 本地实测：整包 16 个文件 `# tests 195 / pass 195 / fail 0`
-（`form-widgets.test.mjs` 9 条、`page-filter-bar.test.mjs` 12 条都在其中），入口：
+最近一次本地实测：整包 `# tests 216 / pass 216 / fail 0`，入口：
 
 ```bash
 cd ui && node scripts/scada/run-tests.mjs '../studio/packages/biz/scada-widgets/tests/**/*.test.mjs'

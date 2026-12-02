@@ -2,7 +2,7 @@
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus'
 import { computed, reactive, watch } from 'vue'
-import { effectiveQueryFields } from './page-widgets.mjs'
+import { effectiveQueryFields, withMetaConfig } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 import type { QueryFieldMeta } from './types.ts'
 
@@ -20,9 +20,13 @@ const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }
 
 
 const source = computed(() => String(props.config.source ?? 'product'))
+// 节点配置 + 来源登记声明：合并顺序只在共享纯函数里定义一次，控件不自己判断谁覆盖谁。
+const effectiveConfig = computed(() =>
+    withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
+)
 // 查询字段同样接受运行期元数据：绑定把值传进来后，筛选条件可以整组替换。
 const items = computed(() =>
-    (effectiveQueryFields(source.value, props.config, props.data?.meta) as QueryFieldMeta[]).map((field) => ({
+    (effectiveQueryFields(source.value, effectiveConfig.value, props.data?.meta) as QueryFieldMeta[]).map((field) => ({
         prop: field.key,
         label: field.label,
         placeholder: field.placeholder || '请输入' + field.label,

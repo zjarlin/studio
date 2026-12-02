@@ -13,13 +13,34 @@ export interface ColumnOption {
   label: string
 }
 
-/** 表格列：`effectiveColumns` 的输出。 */
+/**
+ * 表格列：`effectiveColumns` 的输出。
+ *
+ * `type` 只有 `selection` / `expand` 两个功能值；缺省（`text`）才是「取行字段」的数据列。
+ * `switch*` 是内联开关列的声明：没有 `switchAction` 的列即使写了别的开关键也不会渲染开关
+ * —— 开关无处提交就不是开关。
+ */
 export interface ColumnMeta {
   key: string
   label: string
   width?: number
   options?: ColumnOption[]
   emptyText?: string
+  type?: 'text' | 'selection' | 'expand'
+  sortable?: boolean
+  switchAction?: string
+  switchOn?: string
+  switchOff?: string
+  switchDisabledFrom?: string
+}
+
+/** 行内动作：`resolveRowActions` 的输出，`permission` 由渲染层用宿主判定过滤。 */
+export interface RowAction {
+  action: string
+  label?: string
+  permission?: string
+  confirm?: string
+  navigate?: { path: string; query: Record<string, string> }
 }
 
 /** 查询区域字段：`effectiveQueryFields` 的输出。 */

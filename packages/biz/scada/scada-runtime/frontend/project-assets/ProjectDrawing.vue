@@ -233,8 +233,14 @@ async function refreshFilterCategories() {
     }
 }
 
+// `revision` 在下面声明：`defineExpose` 的对象字面量在 setup 执行到这里时就被求值，
+// 直接写 `savedRevision: revision` 会撞上 TDZ（`Cannot access 'revision' before initialization`），
+// 整个首页画面因此挂载失败。改为 getter，访问时才读，声明位置不必前置。
 defineExpose({
     getSavedRevision: () => revision.value,
+    get savedRevision() {
+        return revision
+    },
     dispatch: dispatchEvent,
     save: saveCurrent,
     openDrawingFile,
@@ -535,6 +541,17 @@ const apiAssets = computed(() =>
         .filter((asset) => asset.kind === 'API')
         .map((asset) => ({ code: asset.code, name: asset.name, logic: apiLogicSource(asset.content) }))
 )
+// 事件动作的资产引用候选：作者看不见标识，只能从当前租户已有的同类资产里选。
+// 清单按 kind 过滤；标识由资产库统一派生，这里只负责呈现。
+// 画面额外要求「有图纸」：运行态按图画面板查找（没有图纸的画面打不开），
+// 把打不开的画面放进候选等于让作者选一个必然失败的引用。
+const assetChoice = (kind: ScadaResource['kind'], usable: (asset: ScadaResource) => boolean = () => true) =>
+    resources.value
+        .filter((asset) => asset.kind === kind && usable(asset))
+        .map((asset) => ({ code: asset.code, name: asset.name }))
+const screens = computed(() => assetChoice('SCREEN', (asset) => Boolean(asset.content?.scadaDrawing)))
+const flows = computed(() => assetChoice('FLOW'))
+const scripts = computed(() => assetChoice('SCRIPT'))
 /**
  * 图元目录只来自宿主下发的资产：内置图元已是库里的全局 SYMBOL 行
  * （`/iot/scada-asset/state` 与发布快照都会带上），前端不再内置任何几何。
@@ -888,7 +905,8 @@ onBeforeUnmount(() => {
             " />
         <IndustrialLibrary v-if="document && !loading" ref="editor" :document="document" :document-key="props.viewId"
             :catalog="catalog" :plugins="props.plugins" managed :mode="mode" :saving="saving" :readings="readings"
-            :runtime-state="drawingState" :form-values="formValues" :api-assets="apiAssets"
+            :runtime-state="drawingState" :form-values="formValues" :api-assets="apiAssets" :screens="screens"
+            :flows="flows" :scripts="scripts"
             :highlight-node="props.highlightNode" :initial-category="props.initialCategory ?? ''" :connected="connected"
             :startup-view-name="startupViewName" :page-data="canvasPageData" :industrial-scene="industrialScene"
             :industrial-mapping="industrialMapping" @action="executePluginActions" @event="handleCanvasEvent"

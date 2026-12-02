@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FormCreate from '@form-create/element-ui';
+import { FormCreate } from '../form-create';
 import type {
     EventPayload,
     NodeDataRequest,

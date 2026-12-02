@@ -44,8 +44,26 @@ export const PAGE_FILTER_KEYWORD_FIELDS = {
   device: 'deviceName'
 }
 
-/** 筛选栏分类来源：`none` 表示这张页面不需要分类维度。 */
+/**
+ * 有分类维度的来源：只有 `iot-*` 那两条有分类树端点。
+ *
+ * 通用资源（`runtime-crud/<code>`）没有分类维度，所以它既不能出现在这个名单里，
+ * 也不能被 `resolveFilterBarConfig` 当成「有分类」。名单就是判据，不另引一份常量。
+ */
 export const PAGE_FILTER_CATEGORY_SOURCES = ['product', 'device', 'none']
+
+/**
+ * 页面数据来源的**内置**清单：属性面板的下拉建议 + 「没配来源」时的默认值。
+ *
+ * 可编排的来源不止这两个 —— 任何登记在 `runtime_resource` 里的资源都能当来源。
+ * 所以属性面板用文本框接收任意标识，这张表只负责给内置项一个中文名。
+ */
+export const PAGE_BUILTIN_SOURCES = ['product', 'device']
+
+/** 内置来源以外的标识按「有分类维度」之外的规则处理：没有左树、没有分类下拉。 */
+export function isBuiltinPageSource(source) {
+  return PAGE_BUILTIN_SOURCES.includes(text(source))
+}
 
 /** 设备连接状态：库里的机器值翻译成人话，未知值按原文透出，不猜测成正常状态。 */
 export const DEVICE_CONNECTION_OPTIONS = [
@@ -126,6 +144,15 @@ export const PAGE_WIDGET_SOURCES = {
 /** 资产表单动作：与表格行内动作、工具按钮共用同一套名字。 */
 export const PAGE_ASSET_ACTIONS = ['create', 'edit', 'delete', 'submit', 'cancel']
 
+/**
+ * 内联开关的**内置**动作名：走宿主已有的 `update`，不用每个页面另写一个处理器。
+ *
+ * 载荷是 `{ row, field, value }`，宿主把它翻成 `{ id, [field]: value }` 发一次更新再刷新列表。
+ * 需要更复杂语义（带审计、走别的端点）时把 `switchAction` 写成自己的动作名，
+ * 请求就落到宿主 `onAction`，与既有扩展点完全一致。
+ */
+export const PAGE_SWITCH_ACTION = 'page-switch'
+
 export const DEFAULT_PAGE_SIZE = 10
 export const MAX_PAGE_SIZE = 200
 
@@ -174,6 +201,37 @@ function normalizeSourceFields(list) {
 }
 
 /**
+ * 写路径归一：**只认站内绝对路径**，动词只认宿主 `RequestClient` 真有的三个。
+ *
+ * 与 `scada-runtime/shared/page-source.mjs` 的 `normalizeWritePath()` 同一判据，
+ * 但那一边是**发送端**（要拼 URL），这一边只做「值合法吗」的归一 —— 两份判据
+ * 不能互相 import（`page-widgets.mjs` 要给 sidecar / 桌面共用，不能反向依赖
+ * scada-runtime），所以形状在这里收敛，URL 拼接只在发送端做一次。
+ */
+export function normalizeSourceWritePath(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return undefined
+  }
+  const result = {}
+  const defaults = { create: 'POST', update: 'PUT', remove: 'DELETE' }
+  for (const action of ['create', 'update', 'remove']) {
+    const entry = raw[action]
+    const path = text(entry !== null && typeof entry === 'object' ? entry?.path : entry)
+    // 协议相对与带 scheme 的一律丢：静默接受会让宿主的鉴权头与租户头一起丢掉。
+    if (!path || !path.startsWith('/') || path.startsWith('//') || path.includes('://')) {
+      continue
+    }
+    const declared = entry !== null && typeof entry === 'object' ? String(entry?.method ?? '') : ''
+    const method = (declared || defaults[action]).toUpperCase()
+    if (!['POST', 'PUT', 'DELETE'].includes(method)) {
+      continue
+    }
+    result[action] = { path, method }
+  }
+  return Object.keys(result).length ? result : undefined
+}
+
+/**
  * 由资产声明的来源描述归一化。
  *
  * 页面资产可以在节点 `config.sourceDescriptor` 里自行描述来源（标题、查询字段、列、表单字段），
@@ -192,7 +250,10 @@ export function normalizeSourceDescriptor(raw) {
     requiredFields: Array.isArray(raw.requiredFields)
       ? raw.requiredFields.map((item) => text(item)).filter(Boolean)
       : [],
-    fields: normalizeSourceFields(raw.fields)
+    fields: normalizeSourceFields(raw.fields),
+    // 写路径跟着来源走：登记表里 `option.writePath` 是**这张表**的事实（哪几个业务端点
+    // 带着不变量），不是某张画布的选择。放进描述里，任何消费这个来源的控件都一致。
+    ...(normalizeSourceWritePath(raw.writePath) ? { writePath: normalizeSourceWritePath(raw.writePath) } : {})
   }
   const empty =
     descriptor.label === '' &&
@@ -201,7 +262,8 @@ export function normalizeSourceDescriptor(raw) {
     descriptor.queryFields.length === 0 &&
     descriptor.columns.length === 0 &&
     descriptor.requiredFields.length === 0 &&
-    descriptor.fields.length === 0
+    descriptor.fields.length === 0 &&
+    descriptor.writePath === undefined
   return empty ? undefined : descriptor
 }
 
@@ -243,6 +305,167 @@ export function resolvePageSource(source, config = {}) {
     requiredFields: declared?.requiredFields.length ? declared.requiredFields : base.requiredFields,
     fields: declared?.fields.length ? declared.fields : base.fields
   }
+}
+
+/**
+ * Avue 渲染类型 → 本控件契约的字段类型。
+ *
+ * 登记里的 `type` 是**渲染词表**（`input` / `select` / `datetime` / `dynamic`…），
+ * 契约里的是**语义词表**（`text` / `number` / `select` / `date` / `datetime` / `boolean`）。
+ * 两者只共享 `datetime` 一个词，所以必须显式翻译：把 `input` 原样塞进 `fields[].type`
+ * 会让 `formCreateRules` 走进「都不是」的兜底分支，把那列渲染成文本框 ——
+ * 编号列写成文本框还能接受，`date` 列写成文本框就再也改不回来了。
+ */
+const AVUE_FIELD_TYPES = {
+  input: 'text',
+  textarea: 'text',
+  password: 'text',
+  number: 'number',
+  inputNumber: 'number',
+  rate: 'number',
+  slider: 'number',
+  select: 'select',
+  radio: 'select',
+  checkbox: 'select',
+  switch: 'boolean',
+  date: 'date',
+  datetime: 'datetime',
+  time: 'text',
+  // 结构化列（动态表单 / JSON 子表）没有对应的单控件实现：按只读文本展示，
+  // 让它至少看得见，而不是从表格里整列消失。
+  dynamic: 'text',
+  json: 'text',
+  upload: 'text',
+  color: 'text',
+  icon: 'text'
+}
+
+/** 一列的渲染类型 → 字段类型；认不出的按文本。 */
+function fieldTypeOf(column) {
+  const declared = text(column?.type)
+  return AVUE_FIELD_TYPES[declared] ?? 'text'
+}
+
+/** `dicData` / `options` 两种枚举写法都收敛成 `{ value, label }`。 */
+function dicOptionsOf(column) {
+  const raw = Array.isArray(column?.dicData) ? column.dicData : column?.options
+  return normalizeFieldOptions(
+    (Array.isArray(raw) ? raw : []).map((item) =>
+      item !== null && typeof item === 'object' ? { value: item.value, label: item.label } : { value: item, label: item }
+    )
+  )
+}
+
+/**
+ * 运行期资源的 `option` → 页面控件的来源描述。
+ *
+ * 这条函数把「任何登记在 `runtime_resource` 里的资源都能当页面来源」从一句话
+ * 变成可渲染的列与表单：登记表里已经有 30 多列的中文名、枚举、必填与只读位，
+ * 让用户在每个画布节点上再手抄一遍列定义，等于把低代码又改回手写。
+ *
+ * 判据全部来自 `option.column`（`/runtime-crud/<code>/metadata` 已经剥掉了 `storage`，
+ * 所以这里认的是协议字段 `addDisabled` / `editDisabled`，不是登记内部形状）：
+ *
+ * | 列上的键 | 落到哪里 | 为什么 |
+ * | --- | --- | --- |
+ * | `display: false` / `hide: true` | 不进表格列 | 逻辑删除位、口令列不该占一列 |
+ * | `search: true` | 进查询字段 | 登记人已经声明了「这列可搜」 |
+ * | `addDisabled` / `editDisabled` | 表单字段只读 | 主键与派生标识由服务端决定 |
+ * | `rules[].required` | 表单必填 | 登记侧的必填是唯一可信来源 |
+ * | `dicData` | 枚举选项 | 表格翻译人话、表单渲染下拉 |
+ */
+export function descriptorFromResourceOption(option, fallbackLabel = '') {
+  const columns = []
+  const queryFields = []
+  const fields = []
+  const requiredFields = []
+  const list = Array.isArray(option?.column) ? option.column : []
+  for (const item of list.slice(0, MAX_LIST_ITEMS)) {
+    const key = text(item?.prop)
+    if (!key) {
+      continue
+    }
+    const label = text(item?.label, key)
+    const options = dicOptionsOf(item)
+    const hidden = item?.hide === true || item?.display === false
+    if (!hidden) {
+      columns.push({
+        key,
+        label,
+        width: Math.max(0, Math.trunc(Number(item?.width)) || 0),
+        ...(options.length ? { options } : {}),
+        // 空值文案跟着列走；登记里没写就用契约默认的破折号。
+        ...(text(item?.emptyText) ? { emptyText: text(item.emptyText) } : {})
+      })
+    }
+    if (item?.search === true) {
+      queryFields.push({
+        key,
+        label,
+        placeholder: '请输入' + label,
+        type: options.length ? 'select' : 'text',
+        options
+      })
+    }
+    const type = fieldTypeOf(item)
+    const required = Array.isArray(item?.rules) && item.rules.some((rule) => rule?.required === true)
+    if (required) {
+      requiredFields.push(key)
+    }
+    fields.push({
+      key,
+      label,
+      type,
+      ...(required ? { required: true } : {}),
+      // 两个禁用位任一成立就当只读：新增与编辑的可见性不同，但表单只有一套控件。
+      ...(item?.addDisabled === true || item?.editDisabled === true ? { readonly: true } : {}),
+      ...(options.length ? { options } : {})
+    })
+  }
+  const writePath = normalizeSourceWritePath(option?.writePath)
+  const descriptor = {
+    label: text(option?.title, fallbackLabel),
+    listTitle: text(option?.title, fallbackLabel),
+    queryFields,
+    columns,
+    requiredFields,
+    fields,
+    ...(writePath ? { writePath } : {})
+  }
+  // 一列都没有的登记（`option.column` 为空）不算描述：交给调用方按「没配」处理，
+  // 否则空描述会占住「资产声明的来源描述」这个位置，把回落顺序整条堵死。
+  return columns.length || fields.length ? descriptor : undefined
+}
+
+/**
+ * 把运行期元数据合进节点配置，供控件在「没手抄列定义」时用登记里的列。
+ *
+ * 优先级：元数据规则（`metaRules` 命中）> 节点手写配置 > 资源登记 > 内置来源。
+ * 这是**同一条**回落顺序在三个控件里的唯一实现 —— 表格、查询栏、表单各写一遍
+ * 就是三份会分叉的判据。
+ */
+export function withMetaConfig(config = {}, meta) {
+  const result = { ...config }
+  if (Array.isArray(meta?.columns) && meta.columns.length && !(Array.isArray(config?.columns) && config.columns.length)) {
+    result.columns = meta.columns
+  }
+  if (
+    Array.isArray(meta?.queryFields) &&
+    meta.queryFields.length &&
+    !(Array.isArray(config?.queryFields) && config.queryFields.length)
+  ) {
+    result.queryFields = meta.queryFields
+  }
+  if (meta?.sourceDescriptor && config?.sourceDescriptor === undefined) {
+    result.sourceDescriptor = meta.sourceDescriptor
+  }
+  // 写路径：登记声明是「没手写时才用」的同一层。节点显式配了就尊重节点
+  // （同一张表可能有两张画布，其中一张要走另一个端点）。
+  if (config?.writePath === undefined) {
+    const declared = normalizeSourceWritePath(meta?.sourceDescriptor?.writePath)
+    if (declared) result.writePath = declared
+  }
+  return result
 }
 
 export function pageSourceOptions() {
@@ -328,7 +551,31 @@ export function resolveQueryFields(source, config = {}) {
   }))
 }
 
-/** 表格列归一化：键唯一，宽度取非负整数，0 表示自适应；选项与空值文案按列声明。 */
+/**
+ * 列的语义类型。`text` 是默认值：不声明就是「显示原值」。
+ *
+ * `selection` / `expand` 是 Element Plus 的**功能列**，它们不取行字段，
+ * 所以不参与行归一化取值的键（`columnKeyOf` 判据）。
+ */
+export const COLUMN_TYPES = ['text', 'selection', 'expand']
+
+/** 内联开关列的比较值：机器值可能是布尔、数字或字符串，统一按文本比。 */
+function switchValueOf(value) {
+  if (typeof value === 'boolean') return value ? '1' : '0'
+  return text(value)
+}
+
+/**
+ * 表格列归一化：键唯一，宽度取非负整数，0 表示自适应；选项与空值文案按列声明。
+ *
+ * 本版新增的四项都是**列级**能力，因为它们在 Element Plus 里本来就挂在列上：
+ *   * `type: 'selection'` / `'expand'` 功能列（多选、展开行）；
+ *   * `sortable` 排序（交由后端 `orderBy` 走真正排序，见 `resolveSortQuery`）；
+ *   * `switch` 内联开关（`switchAction` 声明提交到哪个动作）。
+ *
+ * 功能列的 `key` 仍然必填：图上要能选中它、面板要能按 key 删它，
+ * 但 `columnKeyOf` 会把它们排除在「行归一化要取值」之外。
+ */
 export function normalizeColumns(list) {
   if (!Array.isArray(list)) {
     return []
@@ -344,15 +591,94 @@ export function normalizeColumns(list) {
     const width = Math.trunc(Number(item?.width))
     // 枚举列把机器值翻译成人话；没有选项的列按原值展示，不做任何隐式猜测。
     const options = normalizeFieldOptions(item?.options)
-    columns.push({
+    const type = COLUMN_TYPES.includes(text(item?.type)) ? text(item?.type) : 'text'
+    // 内联开关的两个取值：`switchOn` / `switchOff` 是「行字段的哪两个值算开/关」。
+    // 缺省按 1/0 —— 后端布尔位多数是 `status` / `enabled` 这类 0/1 列。
+    const switchOn = text(item?.switchOn, '1')
+    const switchOff = text(item?.switchOff, '0')
+    const column = {
       key,
       label: text(item?.label, key),
       width: Number.isFinite(width) && width > 0 ? width : 0,
       options,
-      emptyText: text(item?.emptyText, '—')
-    })
+      emptyText: text(item?.emptyText, '—'),
+      // 功能列不是「字段」，取值、排序、格式化对它都没有意义，单独归一化。
+      ...(type === 'text' ? {} : { type })
+    }
+    if (type === 'text') {
+      const switchAction = text(item?.switchAction)
+      // 内联开关是「列 + 动作」：没声明动作的开关无处提交，按普通文本列渲染。
+      if (switchAction) {
+        column.switchAction = switchAction
+        column.switchOn = switchOn
+        column.switchOff = switchOff
+        // 禁用判据：这个字段为真（`1`/`true`/`on`）时开关不可点。
+        // 用来表达「已归档的行不许再改状态」这类单向规则，判据写在列上而不是控件里。
+        const disabledFrom = text(item?.switchDisabledFrom)
+        if (disabledFrom) column.switchDisabledFrom = disabledFrom
+      }
+      if (item?.sortable === true) {
+        column.sortable = true
+      }
+    }
+    columns.push(column)
   }
   return columns
+}
+
+/** 这一列要不要参与「行归一化时按 key 取值」：功能列不取字段。 */
+export function columnKeyOf(column) {
+  return column?.type === 'selection' || column?.type === 'expand' ? '' : text(column?.key)
+}
+
+/**
+ * 排序请求参数：Element Plus 的 `sort-change` 给的是 `{ prop, order }`
+ * （`'ascending'` / `'descending'` / `null`），后端认的是 `orderBy` / `orderDirection`。
+ *
+ * 取消排序（`order: null`）**不能**发一个空 `orderBy`：那会因为「排序字段非法」报 400。
+ * 这里返回空对象，由调用方回落默认顺序。
+ */
+export function resolveSortQuery(prop, order, columns = []) {
+  const key = text(prop)
+  if (!key) {
+    return {}
+  }
+  // 只允许排声明了 `sortable` 的列：后端对任意字段名都会判「排序字段非法」，
+  // 前端先拦一次，免得点一下表头换来一条报错。
+  const column = (Array.isArray(columns) ? columns : []).find((item) => text(item?.key) === key)
+  if (!column?.sortable) {
+    return {}
+  }
+  if (order !== 'ascending' && order !== 'descending') {
+    return {}
+  }
+  return { orderBy: key, orderDirection: order === 'ascending' ? 'asc' : 'desc' }
+}
+
+/**
+ * 内联开关的当前状态：只有「等于 switchOn」才算开。
+ *
+ * 认不出的值一律按关处理 —— 反过来（认不出就当开）会把一条脏数据展示成
+ * 「已启用」，用户点一下就把本来不是这个语义的值改掉了。
+ */
+export function isColumnSwitchOn(column, row) {
+  const current = switchValueOf(row?.[column?.key])
+  return current !== '' && current === text(column?.switchOn, '1')
+}
+
+/** 开关是否应该禁用：`switchDisabledFrom` 指到的字段为真就是「不许再改」。 */
+export function isColumnSwitchDisabled(column, row) {
+  const field = text(column?.switchDisabledFrom)
+  if (!field) {
+    return false
+  }
+  const path = field.startsWith('row.') ? field.slice('row.'.length) : field
+  const raw = readPath(row, path)
+  if (raw === undefined || raw === null) {
+    return false
+  }
+  const value = switchValueOf(raw).toLowerCase()
+  return value !== '' && value !== '0' && value !== 'false' && value !== 'off'
 }
 
 /**
@@ -408,12 +734,15 @@ export function normalizeActions(list) {
     const request = normalizeActionRequest(item?.request)
     // 只有配置了写操作按钮的动作才带 confirm/request，避免把纯跳转动作变成写操作。
     const confirm = text(item?.confirm)
+    const permission = text(item?.permission)
     actions.push({
       action,
       label: text(item?.label, action),
       ...(navigate ? { navigate } : {}),
       ...(confirm ? { confirm } : {}),
-      ...(request ? { request } : {})
+      ...(request ? { request } : {}),
+      // 权限码原样透传：判定在渲染层（宿主 `checkPermi`），配置层不做任何猜测。
+      ...(permission ? { permission } : {})
     })
   }
   return actions
@@ -514,6 +843,67 @@ export function resolveNavigateQuery(navigate, row) {
 /** 行内动作：未配置动作列表时不给操作列，保持既有画面行为不变。 */
 export function resolveRowActions(config = {}) {
   return Array.isArray(config?.actions) ? normalizeActions(config.actions) : []
+}
+
+/** 行内按钮超过这个数量就折进「更多」下拉：一行里挤六个链接按钮会挤掉列宽。 */
+export const MAX_INLINE_ACTIONS = 2
+
+/**
+ * 行内动作分两段：前 `maxInline` 个直接显示，其余折进「更多」下拉。
+ *
+ * 折叠阈值可配（`actionInline`），但受上限约束：配成 0 会让操作列只剩一个
+ * 「更多」按钮，配成 50 又会把表格撑破，两端都夹到 [1, MAX_LIST_ITEMS]。
+ */
+export function splitRowActions(actions, config = {}) {
+  const list = Array.isArray(actions) ? actions : []
+  const configured = Math.trunc(Number(config?.actionInline))
+  const inline = Number.isFinite(configured) && configured >= 0
+    ? Math.min(configured, MAX_LIST_ITEMS)
+    : MAX_INLINE_ACTIONS
+  return {
+    inline: list.slice(0, inline),
+    more: list.slice(inline)
+  }
+}
+
+/**
+ * 按权限码过滤动作。
+ *
+ * `check` 是宿主注入的判定函数（`checkPermi(values: string[]) => boolean`），
+ * 契约层只负责「哪些动作带权限码、哪些无条件显示」，不做任何角色推断：
+ * 没配 `permission` 的动作一律显示（等于「这个按钮不需要额外权限」）。
+ * 多个权限码用逗号或空格分隔，任一命中即可 —— 与 `checkPermi` 的语义一致。
+ */
+export function filterActionsByPermission(actions, check) {
+  const list = Array.isArray(actions) ? actions : []
+  if (typeof check !== 'function') {
+    return list
+  }
+  return list.filter((action) => {
+    const codes = String(action?.permission ?? '')
+      .split(/[\s,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+    if (!codes.length) {
+      return true
+    }
+    return check(codes)
+  })
+}
+
+/** 单个权限码（可能是逗号/空格分隔的一串）是否放行；`check` 缺席时一律放行。 */
+export function allowsPermission(permission, check) {
+  const codes = String(permission ?? '')
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!codes.length) {
+    return true
+  }
+  if (typeof check !== 'function') {
+    return true
+  }
+  return check(codes)
 }
 
 /** 配置化分类树：扁平项（id/label/parentId）归一化，保留配置顺序。 */
@@ -727,18 +1117,37 @@ export function normalizeCategoryTreeOptions(list) {
  */
 export function resolveFilterBarConfig(config = {}) {
   const source = text(config?.source, 'device')
+  // 关键词字段默认跟来源走：产品搜 `name`、设备搜 `deviceName`，
+  // 其余来源（通用资源）回落 `name`——不能沿用设备的 `deviceName`，
+  // 那会让一个「按名称搜索」的通用列表永远查不到东西。
   const keywordField = text(
     config?.keywordField,
-    PAGE_FILTER_KEYWORD_FIELDS[source] ?? PAGE_FILTER_KEYWORD_FIELDS.device
+    PAGE_FILTER_KEYWORD_FIELDS[source] ?? 'name'
   )
   const categorySource = text(config?.categorySource, source)
   const debounce = Math.trunc(Number(config?.debounce))
   return {
     source,
-    // 关键词字段允许覆盖（例如资产自描述里换了搜索字段），但默认跟来源走。
     keywordField,
-    categorySource: PAGE_FILTER_CATEGORY_SOURCES.includes(categorySource) ? categorySource : source,
-    keywordPlaceholder: text(config?.keywordPlaceholder, '搜索' + (source === 'product' ? '产品' : '设备') + '名称'),
+    /**
+     * 分类来源只在「有分类维度」的名单里才成立；非法值回落到数据来源本身。
+     *
+     * 早先这里的回落是无条件取 `source`，于是 `source: 'system_user'` 会让
+     * `categorySource === 'system_user'`，面板据此渲染一个永远空着的分类下拉
+     * （宿主的 `categories()` 对通用资源返回空数组）。回落前先判来源有没有分类维度，
+     * 没有就落到 `none` —— 这才是「这张页面不需要分类」的真实语义。
+     */
+    categorySource: PAGE_FILTER_CATEGORY_SOURCES.includes(categorySource)
+      ? categorySource
+      : isBuiltinPageSource(source)
+        ? source
+        : 'none',
+    keywordPlaceholder: text(
+      config?.keywordPlaceholder,
+      '搜索' +
+        ({ product: '产品', device: '设备' }[source] ?? '') +
+        '名称'
+    ),
     showKeyword: config?.showKeyword !== false,
     showCategory: config?.showCategory !== false && categorySource !== 'none',
     showManage: config?.showManage !== false && categorySource !== 'none',
@@ -766,12 +1175,61 @@ export function normalizeRows(source, rows, columns, config = {}) {
       normalized[key] = value
     }
     for (const column of effective) {
-      if (column.key in normalized) continue
-      normalized[column.key] = readPath(row, column.key)
+      // 功能列（多选 / 展开）不取字段：`columnKeyOf` 回空串时跳过。
+      const key = columnKeyOf(column)
+      if (!key || key in normalized) continue
+      normalized[key] = readPath(row, key)
     }
     normalized.id = row?.id ?? row?.value ?? ''
     return normalized
   })
+}
+
+/**
+ * 树形行：把扁平列表按 `parentKey → key` 收成父子结构。
+ *
+ * 后端 `page` 不会替我们算树，而「部门 / 菜单 / 分类」这些资源本来就是自引用表。
+ * 判据只有一条：某个行的 `parentKey` 落在**同一批行**里，它就是孩子；
+ * 落不进来（父在别的分页里 / 父已被删）的行当根，否则这些行会整片消失。
+ *
+ * `childrenKey` 与 Element Plus 的 `row-key` / `children` 对齐，所以渲染层不用再转。
+ */
+export function nestRowsByParent(rows, keyField = 'id', parentKey = 'parentId', childrenKey = 'children') {
+  const list = Array.isArray(rows) ? rows : []
+  const keyOf = (row) => {
+    const value = row?.[keyField]
+    return value === undefined || value === null ? '' : String(value).trim()
+  }
+  const present = new Set(list.map(keyOf).filter(Boolean))
+  // 每个节点先按值复制：输出是「同一份行 + 挂上的 children」，不改入参对象。
+  // 入参是 computed 的产物，就地改写会让「树」这一层把「行」那一层也一起改掉。
+  const nodes = new Map()
+  for (const row of list) {
+    const key = keyOf(row)
+    if (!key) continue
+    nodes.set(key, { ...row })
+  }
+  const roots = []
+  for (const row of list) {
+    const key = keyOf(row)
+    const parent = String(row?.[parentKey] ?? '').trim()
+    // 空父、父不在本页、父是自己 —— 三种都当根，避免出现环或断链的孤儿。
+    const orphan = !parent || parent === key || !present.has(parent)
+    if (orphan) {
+      roots.push(key && nodes.has(key) ? nodes.get(key) : { ...row })
+      continue
+    }
+    const target = nodes.get(parent)
+    if (!target) {
+      // `present` 里有的键理论上必有节点；真出现说明 key 不唯一，此时把这行当根，
+      // 让它仍然可见，而不是静默吞掉。
+      roots.push(key && nodes.has(key) ? nodes.get(key) : { ...row })
+      continue
+    }
+    const existing = Array.isArray(target[childrenKey]) ? target[childrenKey] : []
+    target[childrenKey] = [...existing, nodes.get(key) ?? { ...row }]
+  }
+  return roots
 }
 
 /** 支持产品名等嵌套字段（如 product.name）。 */

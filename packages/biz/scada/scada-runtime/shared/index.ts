@@ -247,29 +247,62 @@ export abstract class ScadaRuntimeService {
     abstract action(payload: Record<string, unknown>): Promise<ScadaActionOutcome>
 }
 
-/** 页面控件的数据来源：产品与设备（左树右表 + 表单增删改）。 */
-export type PageDataSourceKind = 'product' | 'device'
+/**
+ * 页面控件的数据来源标识。
+ *
+ * `product` / `device` 走 `iot-*` 专用端点（左树右表、按产品收窄、分类树）；
+ * 其余标识走 `runtime-crud/<code>` 通用资源端点。判别与拼路径的规则只有一份，
+ * 在 `shared/page-source.mjs`（纯函数，有本机用例），这里不再写死成联合类型：
+ * 每加一个来源就改一次类型定义，等于把「加页面」变成「改平台」。
+ */
+export type PageDataSource = string
+
+/** 兼容旧名：历史调用点按「来源种类」写，语义就是来源标识。 */
+export type PageDataSourceKind = PageDataSource
 
 /**
  * 页面控件数据面。
  *
- * 画面里的树/查询栏/表格/表单图元（`page-widgets`）只声明「要产品还是设备、第几页、
+ * 画面里的树/查询栏/表格/表单图元（`page-widgets`）只声明「哪个来源、第几页、
  * 什么条件」，端点与传输归这里。它不改画面资产，也不读运行期读数，所以独立成一个服务：
  * 换宿主时（演示数据、只读大屏）常常只要换它一个。
  */
 export abstract class ScadaPageDataService {
-    /** 产品/设备列表一页；`params` 已含分页与来源级查询条件。 */
-    abstract page(kind: PageDataSourceKind, params: Record<string, unknown>): Promise<unknown>
+    /** 列表一页；`params` 已含分页与来源级查询条件。 */
+    abstract page(kind: PageDataSource, params: Record<string, unknown>): Promise<unknown>
 
-    /** 分类树（筛选栏的分类下拉来源）；保留接口原树，归一化只在筛选栏控件做一次。 */
-    abstract categories(kind: PageDataSourceKind): Promise<unknown[]>
+    /**
+     * 来源的列/表单/查询字段定义。
+     *
+     * 通用资源（`runtime-crud/<code>`）的列定义只有后端知道：登记表里存着中文名、
+     * 枚举、必填与只读位。没有这一条，每张页面都得在画布上手抄一遍列，
+     * 「加一个页面」就又变回「改一次图纸」。
+     *
+     * `iot-*` 来源没有这个端点（它们的字段在 `page-widgets.mjs` 里内置），实现返回 `undefined`。
+     */
+    abstract metadata(kind: PageDataSource): Promise<ResourceMetadataView | undefined>
 
-    /** 新增一条；返回后端回写的记录。 */
-    abstract create(kind: PageDataSourceKind, data: Record<string, unknown>): Promise<unknown>
+    /**
+     * 分类树（筛选栏的分类下拉来源）；保留接口原树，归一化只在筛选栏控件做一次。
+     *
+     * 通用资源没有分类维度，实现应返回空数组而不是打一个必然 404 的请求。
+     */
+    abstract categories(kind: PageDataSource): Promise<unknown[]>
 
-    abstract update(kind: PageDataSourceKind, data: Record<string, unknown>): Promise<unknown>
+    /**
+     * 新增一条；返回后端回写的记录。
+     *
+     * `config` 是**出图元节点**的配置：写路径可能由资产用 `writePath` 指到具体业务端点
+     * （见 `shared/page-source.mjs` 的 `normalizeWritePath()`）。不传时走
+     * `runtime-crud/<code>/create`。
+     */
+    abstract create(kind: PageDataSource, data: Record<string, unknown>, config?: Record<string, unknown>): Promise<unknown>
 
-    abstract remove(kind: PageDataSourceKind, id: string | number): Promise<void>
+    /** 更新一条；`config` 同 {@link ScadaPageDataService.create}。 */
+    abstract update(kind: PageDataSource, data: Record<string, unknown>, config?: Record<string, unknown>): Promise<unknown>
+
+    /** 删除一条；`config` 同 {@link ScadaPageDataService.create}（`remove` 那一位）。 */
+    abstract remove(kind: PageDataSource, id: string | number, config?: Record<string, unknown>): Promise<void>
 }
 
 /**

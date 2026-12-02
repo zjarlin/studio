@@ -22,7 +22,7 @@ import {
   type DeviceOptionView,
   type DevicePointView,
   type DrawingObservation,
-  type PageDataSourceKind,
+  type PageDataSource,
   type ResourceMetadataView,
   type ResourceOptionView,
   type ResourceRowPage,
@@ -40,6 +40,7 @@ import {
   type VariableTablePlanInput,
   type VariableTableSaveInput
 } from './index.ts'
+import { pageSourceEndpoint, pageSourceWritePath } from './page-source.mjs'
 
 /** 变量与函数共用一套点表端点，只有最后一段按类型区分。 */
 const TABLE_PATH: Record<'VARIABLE' | 'FUNCTION', string> = {
@@ -131,29 +132,87 @@ export class HttpScadaPageDataService extends ScadaPageDataService {
     super()
   }
 
-  /** 产品与设备共用一套 CRUD 端点，只有资源段不同。 */
-  private path(kind: PageDataSourceKind) {
-    return `/iot/${kind}`
+  /**
+   * 端点形状只有一份规则：`shared/page-source.mjs` 的 `pageSourceEndpoint()`。
+   *
+   * 早先这里用 `source === 'device' ? 'device' : 'product'` 收窄来源，导致除产品/设备
+   * 之外的任何页面都打不出正确的请求；现在 `product` / `device` 仍走 `iot-*` 专用端点，
+   * 其余标识按 `runtime-crud/<code>` 发，新增一个可编排的页面不再需要改这个类。
+   */
+  page(kind: PageDataSource, params: Record<string, unknown>) {
+    return this.request.get({ url: pageSourceEndpoint(kind).page, params })
   }
 
-  page(kind: PageDataSourceKind, params: Record<string, unknown>) {
-    return this.request.get({ url: `${this.path(kind)}/page`, params })
+  async categories(kind: PageDataSource) {
+    const url = pageSourceEndpoint(kind).categories
+    // 通用资源没有分类维度：返回空数组，不打一个必然 404 的请求。
+    if (!url) return []
+    return this.request.get<unknown[]>({ url })
   }
 
-  categories(kind: PageDataSourceKind) {
-    return this.request.get<unknown[]>({ url: `/iot/${kind}-category/tree` })
+  /**
+   * 通用资源的列/表单定义。
+   *
+   * 只有 `runtime-crud/<code>` 有这条端点（`/runtime-crud/{code}/metadata`）；
+   * `iot-*` 的字段在 `page-widgets.mjs` 里内置，返回 `undefined` 让调用方走内置来源。
+   * 失败**不抛**：一张画布上某个节点的来源暂时不可读（权限刚被收回、登记被删）
+   * 不应该让整张画面白屏 —— 退回「没有元数据」由控件按手写配置或内置来源渲染。
+   */
+  async metadata(kind: PageDataSource) {
+    const endpoint = pageSourceEndpoint(kind)
+    if (endpoint.kind !== 'resource') {
+      return undefined
+    }
+    try {
+      return await this.request.get<ResourceMetadataView>({ url: endpoint.metadata })
+    } catch {
+      return undefined
+    }
   }
 
-  create(kind: PageDataSourceKind, data: Record<string, unknown>) {
-    return this.request.post({ url: `${this.path(kind)}/create`, data })
+  /**
+   * 写入三个动作：资产的 `writePath` 优先，未声明才走 `runtime-crud/<code>`。
+   *
+   * **读走登记、写走业务端点**是刻意的分工：通用资源能直接写的只有「裸表」，
+   * 而 `/system/user`（要算密码摘要）、`/system/dept`（要维护 `leaf_flag`）、
+   * `/system/tenant`（连带六张表）这类表的写侧带着不变量，`runtime-crud` 直接写会
+   * 绕过去 —— 症状是「从画布上改了一下，叶子标记就不对了」。让资产把写路径指到
+   * 已存在的业务端点，登记表就不用多一种写语义，`runtime-crud` 的契约一个字不改。
+   */
+  create(kind: PageDataSource, data: Record<string, unknown>, config?: Record<string, unknown>) {
+    const target = pageSourceWritePath(config, 'create')
+    if (target === undefined) {
+      return this.request.post({ url: pageSourceEndpoint(kind).create, data })
+    }
+    return this.send(target, data)
   }
 
-  update(kind: PageDataSourceKind, data: Record<string, unknown>) {
-    return this.request.put({ url: `${this.path(kind)}/update`, data })
+  update(kind: PageDataSource, data: Record<string, unknown>, config?: Record<string, unknown>) {
+    const target = pageSourceWritePath(config, 'update')
+    if (target === undefined) {
+      return this.request.put({ url: pageSourceEndpoint(kind).update, data })
+    }
+    return this.send(target, data)
   }
 
-  async remove(kind: PageDataSourceKind, id: string | number) {
-    await this.request.delete({ url: `${this.path(kind)}/delete`, params: { id } })
+  async remove(kind: PageDataSource, id: string | number, config?: Record<string, unknown>) {
+    const target = pageSourceWritePath(config, 'remove', id)
+    if (target === undefined) {
+      await this.request.delete({ url: pageSourceEndpoint(kind).remove, params: { id } })
+      return
+    }
+    await this.send(target, undefined)
+  }
+
+  /** 按声明的动词发一次写请求：路径里已经带了 `?id=` 的参数，不再另发 params。 */
+  private send(target: { path: string; method: string }, data: Record<string, unknown> | undefined) {
+    if (target.method === 'DELETE') {
+      return this.request.delete({ url: target.path })
+    }
+    if (target.method === 'PUT') {
+      return this.request.put({ url: target.path, data })
+    }
+    return this.request.post({ url: target.path, data })
   }
 }
 
