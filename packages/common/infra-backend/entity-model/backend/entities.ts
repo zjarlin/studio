@@ -99,9 +99,26 @@ export const SystemUser = defineEntity("SystemUser", "system_users", [
   currentAreaId: { type: "integer", nullable: true },
 })
 
-/** `system_menu` —— 菜单。`deptName` 那类 `@Formula` 不落库，不要声明成列。 */
+/**
+ * `system_menu` —— 菜单。`deptName` 那类 `@Formula` 不落库，不要声明成列。
+ *
+ * ## 两个已删的列不要再声明回来
+ *
+ * | 列 | 删它的迁移 | 症状（声明还在时） |
+ * | --- | --- | --- |
+ * | `status` | `V20261124_120000__drop_menu_status.sql` | `3764` 轮已删 |
+ * | `alwaysShow`（`always_show`） | `V20261217_100000__drop_menu_always_show.sql` | 声明留在本文件里，**任何按整表读的模型路径**都会拼出一条引用不存在列的 SQL |
+ *
+ * `always_show` 留在本文件直到 2026-12-04：迁移删了列、读侧列清单删了、
+ * 前端表单也删了，只有这一处实体声明没跟。它不是「类型宽松一点」的问题 ——
+ * `entity-model-bridge` 的结构对拍（真迁移链建库 → 逐列比）两种方言同时红：
+ * `SystemMenu.system_menu: 缺列 always_show`。判据是「声明出来的每一列必须真的在表里」，
+ * 反方向（表里多一列没声明）不查，因为那正是退役列的形态。
+ *
+ * 别把它当成「留个兼容字段无妨」：`grm-db` 的 `queries()` 按声明拼投影，
+ * 声明一个不存在的列 = 每条读这张表的路由都可能带上它。
+ */
 export const SystemMenu = defineEntity("SystemMenu", "system_menu", BASE_AUDIT, {
-  alwaysShow: { type: "boolean", nullable: true },
   component: { type: "varchar", nullable: true },
   componentName: { type: "varchar", nullable: true },
   icon: { type: "varchar", nullable: true },
