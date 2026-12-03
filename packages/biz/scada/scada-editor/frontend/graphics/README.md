@@ -84,6 +84,14 @@ bun run build:official
 
 `DrawingNode.eventBindings` 与 `DrawingShape.eventBindings` 共用 `events.mjs` 白名单协议和 `EventBindingsEditor.vue`。形状的 LOAD、点击、双击、按下、弹起、进入、离开与符号事件一样只发出动作意图；`IndustrialLibrary` 在进入运行态和宿主替换图纸时派发 LOAD，设计态不执行动作。形状配置随图纸序列化、复制、撤销与恢复，不能存放任意脚本。`POINTER_HOLD` 通过 `reactionMillis`（0 至 9999 毫秒）延迟派发一次；点击、双击、按下、弹起和按住支持 `equivalentKey`，键位采用 `Ctrl+Alt+Shift+Meta+KeyboardEvent.code` 的规范化组合。设计态、文本输入、自动重复、切图、失焦及卸载不会遗留动作。
 
+动作里的资产引用（`OPEN_SCREEN.screenKey` / `RUN_FLOW.flowKey` / `RUN_SCRIPT.scriptCode`）是标识而不是自由文本：
+宿主分别用 `screens` / `flows` / `scripts` 注入当前租户的同类资产，动作行据此渲染成下拉（`AssetReferenceField.vue`），
+候选排序与「当前值不在清单里」的补位规则在 `asset-choices.mjs`。字段**始终是 `el-select`**：
+清单为空时下拉里只剩「手填标识」一项，并提示「当前租户还没有这类资产」——不要退回裸输入框，
+同一个动作行里一半下拉一半裸框，看起来就是没接线。文档里残留、但清单里已找不到的标识显示为
+「已失效」并保留原值，不会因为重新保存被静默清空。
+服务端保存边界仍按租户资产校验，前端不承担这一判定。
+
 运行态事件可通过 `useDrawingRuntimeEvents({ active, context, scene, readings, dispatch })` 接入宿主。
 `active` 仅在运行态且画面加载完成时返回 true；`context` 应包含租户与画面身份。
 节点 `TIMER` 绑定支持 `intervalMillis`（100–86400000 毫秒，省略为 1000），同一节点多个周期绑定必须使用相同周期，统一派发一次。
@@ -149,6 +157,52 @@ bun run build:official
 
 验证（在 Studio 根）：`node --test studio/packages/biz/scada-kernel/tests/state-swatches.test.mjs`。
 
+## 表单控件用 `el-*`，结构性选项保留原生语义
+
+工作台里的每个**表单控件**都来自 Element Plus：属性面板（`SelectionInspector` +
+`PanelInput` + `PropertyListEditor`）、事件绑定（`EventBindingsEditor` → `EventBindingRow` →
+`EventActionEditor` → `AssetReferenceField`）、显示条件（`VisibilityConditionEditor`）、
+指令弹窗（`ElDialog`）、运行态画布内浮层（`scada-editor` 的 `CanvasDataDialog`）。
+不要再新增原生 `input/select/button/textarea` 当表单控件：深色皮肤下原生控件的弹层由浏览器绘制，
+会掉出一块白底下拉，而且和同一面板里的组件库控件不是一套外观。
+
+**例外是「结构性选项」**：图元卡片、画面卡片、侧栏分栏、工作区页签这类「可选中一条」的
+容器保留原生按钮 —— 它们不是表单控件，换成 `el-button` 会带来错误的语义（读屏会把卡片
+读成按钮）与错误的观感（比卡片小一号的圆角矩形）。这类控件只写布局与选中态，不写
+`border/background` 之外的表单皮肤。
+
+三条必须记住的约束：
+
+1. **不要写「类 + 类型」选择器**。`.industrial-library button`、`.drawing-binding-dialog input`
+   的优先级高于组件库单个类名，会把 `el-button` / `el-input__inner` 的背景、边框、内边距
+   整片盖回去 —— 面板里明明挂着 `.el-button`，看起来却和原生按钮一样。确需给遗留原生控件
+   写皮肤时一律排除组件库节点：`button:not([class*='el-'])`。
+2. **`el-input` 是受控组件**。只传 `model-value`、不回写 `update:model-value` 时它会在每个
+   `nextTick` 把原生 input 的值重置回 props（症状：敲一个字就消失）。面板统一走
+   `PanelInput.vue`：它持一层草稿，默认「失焦/回车才提交」（写入会进撤销栈，逐字提交会把
+   历史刷成一片），需要即时反映到画布的字段用 `immediate`。
+3. **`el-select` 的空串表示未选**。候选项里补 `value=""` 的占位项，`model-value` 也要收敛成
+   `''`；不要用 `undefined`，否则会显示上一项的残留文本。
+
+浮层（`el-dialog` / `el-select` 下拉 / 画布内浮层）会 teleport 到 body 或挂在画布组件层里，
+拿不到工作台根节点的 `--el-*` 映射。**新增浮层时把它的根类名加进 `scada-theme.css`**
+里那份选择器列表（`.scada-select-popper` / `.command-dialog` / `.drawing-binding-dialog` /
+`.canvas-data-panel`），而不是在组件内部逐个控件覆盖。画布内浮层（`CanvasDataDialog`）
+还要带 `--scada-*` 的深色基线兜底：它可能被单独挂载（夹具、组件文档、宿主只嵌
+`DrawingCanvas`），此时拿不到全局主题，不留兜底会变成一片透明。
+
+资产引用（切换画面 / 运行流程 / 运行脚本）走 `AssetReferenceField.vue`：宿主通过
+`IndustrialLibrary` 的 `screens` / `flows` / `scripts` 注入当前租户的候选，作者不必猜标识。
+字段永远是下拉；清单为空时下拉里只剩显式的「手填标识」一项，选了才出现输入框并说明
+「当前租户还没有这类资产」。刚建好的资产可能还没进候选，所以手填这条路必须保留；
+取值仍由服务端按租户校验。
+
+`plain` 变体（`删除事件` / `删除动作`）的底与描边走 `--el-color-<kind>-light-N` 这类浅色阶，
+深色面板下会掉出亮底按钮。`scada-theme.css` 里那份 `--el-*` 映射已把 danger / primary 的
+-9/-8/-7/-5/-3 档接到 `--scada-*`，新增 `plain` 按钮时确认它落在映射根节点之下。
+候选项整理逻辑在 `asset-choices.mjs`（去重、排序、把文档里残留的旧标识补成「已失效」项，
+不静默改掉用户没动过的引用）。
+
 ## 页面设计器工作区（IDE/CAD 布局）
 
 `IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
@@ -173,12 +227,25 @@ bun run build:official
 
 图元编辑的唯一实现，宿主只负责资产读写、权限与保存：
 
-- 五种模式：**静态**、**模板**、**源码（HTML / SVG / Vue）**、**图表**、**组件**。源码页按根级结构识别格式，支持 BOM、XML 声明、注释与 Markdown 围栏；HTML 内嵌 SVG 不误判。
+- 四种模式：**静态**、**源码（模板 / HTML / SVG / Vue）**、**图表**、**组件**。
+  源码页按根级结构识别格式，支持 BOM、XML 声明、注释与 Markdown 围栏；HTML 内嵌 SVG 不误判。
+  **模板不再是独立页签**：图元模板的语法本来就是 Vue 模板的基础图形子集，与 HTML / SVG / Vue 同处一个
+  Monaco 编辑器，另开一个入口只会让同一段源码有两个编辑位置。识别判据是模板**专有**写法
+  （`v-if` / `v-for` / `:attr` / `{{ }}` / 调色板 token），标准 SVG 的十六进制色值不会被判成模板。
 - SVG 转为原生 parts 并映射到状态调色板；源码保存在 `content.svg.source`，重新打开仍在统一源码页。原生解析器不支持的 `use / filter / mask` 等仍明确报错。
 - Vue 支持 JavaScript 的 `<script setup>`、普通 `<script>`、`<template>` 和 CSS/scoped 样式，使用宿主 Vue SFC 编译器预编译；仅支持 Vue 静态导入。TypeScript、外部依赖、预处理器与 CSS Modules 显式报错。`content.html.vueSource` 保存原始 SFC，`content.html.source` 保存可离线执行的产物。编译器按需加载，无 eval。设计态与运行态都在 iframe 中显示，设计态把指针交给画布；运行值通过 props 更新。静态 SVG 导出不执行 Vue。
 
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
-- 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
+- 源码页固定「左代码右预览」分屏：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；
+  两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。模板方言的预览同样走 `SymbolParts` ——
+  页签里看到的几何就是落库后画布上的几何。
+- **Monaco 下载期间不是死区**：编辑器是 `import('./monaco-setup')` 的独立 chunk（编辑器内核 +
+  HTML/CSS/TS 四个 worker，压缩后仍几兆），从打开源码页到能敲字之间有一段空窗。超过 150ms
+  就亮出一个同尺寸的纯文本输入面（`editor-busy.css` 的圆环 + 「编辑器加载中…可以先在这里粘贴源码」），
+  它接住输入与粘贴并即时 `v-model` 回写，编辑器就绪后以**用户已经输入的那份**建 model，
+  焦点与光标接着走。缓存命中（几十毫秒）时不闪加载态 —— 每次打开都闪一下比不显示更像故障。
+  临时输入面是非受控的（不绑 `:value`）：受控绑定会在中文输入法组词期间把候选串写断。
+  同一个圆环也被「正在编译并预览…」复用，一处只有一份转速与尺寸。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
 - 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。五种配方在 `content` 里互斥（`template` / `html` / `svg` / `chart` / `component` 五选一），落库前由共享校验复核。
 
@@ -201,7 +268,7 @@ bun run build:official
 registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 ```
 
-- `SymbolComponentEditor.vue` 是工作台第 5 个页签，列出 `listSymbolComponents()` 能解析的键并实时预览真实组件；
+- `SymbolComponentEditor.vue` 是工作台第 4 个页签，列出 `listSymbolComponents()` 能解析的键并实时预览真实组件；
 - `DrawingCanvas.vue` 的 `mountedNodes` 有两条来源：插件图元的 `component`（真实组件挂在插件定义上）与资产里的 `component.key`（走 `resolveSymbolComponent`）；两条路径设计态也挂载，只是不接指针事件；
 - 宿主没注册该键时安静回退到 `parts`，不白屏、不报错；`ScadaAssetValidation.kt` 只校验键形状与「不能同时写模板/HTML/SVG/图表」。
 - `SVG_SYMBOL_PROMPT` 导出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
@@ -215,7 +282,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 
 - `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、编辑、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
 - `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。**没有独立的「绘制」入口**：编辑即绘制。
-- `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的五种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
+- `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的四种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
 - `SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
 - HTTP 统一走 `scada-host/frontend/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。

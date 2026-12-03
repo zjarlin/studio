@@ -13,7 +13,7 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `frontend/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、模板、HTML、图表、组件、源码包五个页签 + Monaco、草稿模型、Vue 预编译 |
+| `frontend/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、源码（模板 / HTML / SVG / Vue、含多文件源码包）、图表、组件四个页签 + Monaco、草稿模型、Vue 预编译 |
 | `frontend/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
 | `frontend/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
 | `frontend/graphics/symbol-editor/symbol-code.mjs` | 项目图元标识派生：`custom_` 前缀 + 名称拼音（主体上限 73 位 = 后端 `SYMBOL_CODE` 的 80 位减前缀），重名加序号；与 `scada-editor` 的复合图元同一规则 |
@@ -23,6 +23,7 @@
 | `frontend/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel 剥 TS/JSX），产物是一份自包含文档：内联 Vue 运行时 + importmap + 真实 ES Module |
 | `frontend/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
 | `frontend/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
+| `frontend/graphics/symbol-editor/editor-busy.css` | 编辑器周边的加载指示：一个圆环 + 转速，`MonacoTemplateEditor` 的加载态与「正在编译并预览…」共用，避免同一个对话框出现两种转速 |
 | `frontend/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
 | `frontend/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回；`SymbolLibraryList.vue` / `SymbolLibraryCard.vue` 是列表与卡片的两个半边 |
 | `frontend/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元），以及**两个回写方向相反**的合并函数（见下文「分类与分层」） |
@@ -102,8 +103,8 @@
 源码由同一个 `symbolRecipePackage` 生成，两个入口拿到的产物逐字相同。
 
 页面锚点除 `parentName` + `name` 外还写了 `permission: 'scada:symbol:access'`；
-`keepAlive: false` 是页面形状，写在同文件的 `defineOptions` 里（`v-meta` 只是兼容别名，门禁会报）。「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'`
-钉住（一个目录只钉一处），本页只写 `parentName`，页面段由文件位置推导为 `symbols`。
+`keepAlive: false` 是页面形状，写在同文件的 `defineOptions` 里（`v-meta` 只是兼容别名，门禁会报）。「组态」目录的 URL 取文件夹名（本页在 `frontend/views/scada/symbols/` 下 → 目录 `/scada`、页面 `/scada/symbols`），
+所以只写 `parentName`，页面段与目录段都由文件位置推导。
 
 ## 依赖
 

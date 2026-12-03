@@ -238,7 +238,7 @@ defineExpose({ collect })
                         }}</button>
                 </div>
                 <MonacoTemplateEditor :key="activePath" :data-source-file="activePath" v-model="code"
-                    :language="language" height="360px" :readonly="disabled" />
+                    :language="language" height="360px" hint="源码" :readonly="disabled" />
                 <span class="source-package__hint">{{ activePath }} · {{ code.length }} 字符 · {{
                     sourcePackage.files.length }} 个文件</span>
             </div>

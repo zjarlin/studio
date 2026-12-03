@@ -143,8 +143,8 @@ Feature: 工业图元目录存数据库
       Given 182 的临时检出 `/root/wt-scada`（保留 `node_modules`，源码用 rsync 覆盖到当前提交）
       When 跑 `node scripts/verify-symbol-library.mjs` 与 `node scripts/verify-global-symbols.mjs`
       Then `verify-symbol-library` 七条全 PASS：页头无解释段落、卡片只有「编辑 / 归档」、
-        编辑器含元数据（标识只读 + 名称 + 分类 + 宽高数字输入）与五种模式、一次保存只发一条写入、
-        新建走同一对话框并落模板配方、变更历史读全局端点、无未捕获异常
+        编辑器含元数据（标识只读 + 名称 + 分类 + 宽高数字输入）与四种模式（模板并入源码页）、
+        一次保存只发一条写入、新建走同一对话框并在源码页落模板配方、变更历史读全局端点、无未捕获异常
       And `verify-global-symbols` 九条全 PASS：菜单目录登记图元角色权限、授权前不挂编辑器也不请求图元、
         保存失败保留草稿可重试、历史与回收站走图元端点、归档恢复保持同一资产身份、身份切换隔离晚到结果
       And 两条套件都只打 `/iot/scada-asset/symbols*`，不带 `tenant-id`（整租户端点会覆盖画面与变量）

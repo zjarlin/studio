@@ -5,24 +5,33 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
 import SymbolParts from '../SymbolParts.vue'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
+import './editor-busy.css'
 import SymbolSourcePackageEditor from './SymbolSourcePackageEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
 import { SVG_SYMBOL_PROMPT, svgPreview, symbolContentFromSvg } from './svg-symbol-model.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types.ts'
 import {
+    HTML_STARTER_TEMPLATE,
     htmlParameters,
     htmlPreview,
     htmlWarnings,
     symbolContentFromHtml
 } from './symbol-html-model.mjs'
 import { detectSymbolSource, normalizeSymbolSource } from './symbol-source.mjs'
+import {
+    STARTER_TEMPLATE,
+    symbolContentFromTemplate,
+    templateParameters,
+    templateParts
+} from './symbol-template-model.mjs'
 
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
 const packageMode = ref(!!props.draft.sourcePackage)
 const packageEditor = ref<InstanceType<typeof SymbolSourcePackageEditor>>()
 const source = ref('')
 const script = ref('')
-const format = ref<'html' | 'svg' | 'vue'>('html')
+/** 自动识别的源码形态：模板方言（图元模板）与 HTML / 标准 SVG / Vue SFC 并列。 */
+const format = ref<'html' | 'svg' | 'vue' | 'template'>('html')
 const parameters = ref<Draft['parameters']>([])
 const rendered = ref('')
 const parts = ref<SymbolPart[]>([])
@@ -31,14 +40,30 @@ const error = ref('')
 const warnings = ref<string[]>([])
 const isRendering = ref(false)
 const count = computed(() => parts.value.length)
+/** 徽标文案：模板方言不能直接写成 TEMPLATE（那是内部名，作者认的是「模板」）。 */
+const formatLabel = computed(() => (format.value === 'template' ? '模板' : format.value.toUpperCase()))
 let debounce: ReturnType<typeof setTimeout> | undefined
 let renderVersion = 0
 let vueCompiler: ((source: string) => string) | undefined
+/**
+ * 打开已存图元时锁定配方：`content.template` 里可能是一段「没有变量也没有调色板键」
+ * 的纯几何，自动识别会把它读成标准 SVG 并把配方换成 `svg`（重开再保存就悄悄换了配方）。
+ * 已保存的配方是事实，自动识别只用于作者**刚改过**的源码 —— 以「源码是否还是打开时那一份」
+ * 为界，而不是「第几次 watch 回调」，所以不需要额外的时序标志。
+ */
+let restored: { source: string; format: 'html' | 'svg' | 'vue' | 'template' } | undefined
 
 const HINT =
-    '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。Vue 支持 TypeScript / TSX / JSX、任意 npm 包、动态 import 与 echarts；产物自带 Vue 运行时，其余依赖由 CDN 解析。SVG 会转换成可随状态配色的图元部件。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
+    '粘贴整段源码后自动识别图元模板、HTML、SVG 或 Vue SFC。图元模板是 Vue 模板的基础图形子集（rect / circle / path / text 加 v-if / v-for / :attr / {{ }}），颜色写调色板 token（body / outline / accent …），保存后按节点参数求值重绘。SVG 会转换成可随状态配色的图元部件。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器，配色可使用 var(--sym-accent) 等变量。Vue 支持 TypeScript / TSX / JSX、任意 npm 包、动态 import 与 echarts；产物自带 Vue 运行时，其余依赖由 CDN 解析。'
 
 function readParameters() {
+    if (format.value === 'template') {
+        try {
+            return templateParameters(normalizeSymbolSource(source.value), parameters.value)
+        } catch {
+            return parameters.value
+        }
+    }
     if (format.value !== 'html') return parameters.value
     try {
         return htmlParameters(normalizeSymbolSource(source.value), parameters.value, script.value)
@@ -63,13 +88,13 @@ async function loadVueCompiler(): Promise<(source: string) => string> {
     return (source: string) => module.compileVueSymbol(source, { vueRuntime })
 }
 
-async function render() {
+async function render(forced?: 'html' | 'svg' | 'vue' | 'template') {
     if (packageMode.value) {
         return
     }
     const version = ++renderVersion
     const raw = normalizeSymbolSource(source.value)
-    format.value = detectSymbolSource(raw)
+    format.value = forced ?? detectSymbolSource(raw)
     warnings.value = []
     error.value = ''
     rendered.value = ''
@@ -80,7 +105,11 @@ async function render() {
     }
     isRendering.value = true
     try {
-        if (format.value === 'svg') {
+        if (format.value === 'template') {
+            // 模板方言求值成 parts：与画布、缩略图共用 SymbolParts 这一份渲染，
+            // 预览里看到的几何就是落库后画布上的几何。
+            parts.value = templateParts(raw, parameters.value) as SymbolPart[]
+        } else if (format.value === 'svg') {
             const result = svgPreview(raw, props.draft.width, props.draft.height)
             if (version !== renderVersion) return
             parts.value = result.parts as SymbolPart[]
@@ -109,18 +138,33 @@ watch(
     () => props.draft,
     (draft) => {
         packageMode.value = !!draft.sourcePackage
-        source.value = draft.vueSource || draft.svg || draft.html || ''
+        // 配方按落库优先级还原：作者手写的 Vue SFC > 标准 SVG > HTML/脚本 > 模板方言。
+        // 模板也在这个页签里编辑，所以老资产的 `content.template` 打开后直接落在源码页。
+        const savedFormat = draft.vueSource
+            ? 'vue'
+            : draft.svg
+                ? 'svg'
+                : draft.html
+                    ? 'html'
+                    : draft.template
+                        ? 'template'
+                        : undefined
+        source.value = draft.vueSource || draft.svg || draft.html || draft.template || ''
         script.value = draft.script || ''
-        format.value = detectSymbolSource(source.value)
+        // 已存配方直接生效，不经过自动识别（见 restored 的理由）。
+        restored = savedFormat ? { source: source.value, format: savedFormat } : undefined
+        format.value = savedFormat ?? detectSymbolSource(source.value)
         parameters.value = draft.parameters?.map((item) => ({ ...item })) ?? []
-        void render()
+        void render(format.value)
     },
     { immediate: true }
 )
 
 watch([source, script], () => {
     renderVersion++
-    format.value = detectSymbolSource(source.value)
+    // 源码还是打开时那一份 → 沿用已存配方；作者一改就按新源码自动识别。
+    format.value =
+        restored && source.value === restored.source ? restored.format : detectSymbolSource(source.value)
     rendered.value = ''
     parts.value = []
     clearTimeout(debounce)
@@ -132,7 +176,7 @@ watch([source, script], () => {
 watch(
     parameters,
     () => {
-        if (format.value === 'html') void render()
+        if (format.value === 'html' || format.value === 'template') void render()
     },
     { deep: true }
 )
@@ -154,7 +198,21 @@ function collect() {
         return packageEditor.value.collect()
     }
     const normalized = normalizeSymbolSource(source.value)
-    const currentFormat = detectSymbolSource(normalized)
+    // 用当前页签认定的形态，而不是再识别一次：已存的模板可能是一段纯几何，
+    // 再识别一次会把它读成 SVG 并悄悄换掉配方。
+    const currentFormat = format.value
+    if (currentFormat === 'template')
+        return symbolContentFromTemplate({
+            category: props.draft.category,
+            width: props.draft.width,
+            height: props.draft.height,
+            source: normalized,
+            // 参数表是防抖更新的：保存时按源码再算一次，避免刚敲完变量就点保存时
+            // 落库的参数表还是上一版（模板里引用的变量会变成「没有默认值」）。
+            parameters: readParameters(),
+            ports: props.draft.ports,
+            signals: props.draft.signals
+        })
     if (currentFormat === 'svg')
         return symbolContentFromSvg({
             category: props.draft.category,
@@ -201,6 +259,17 @@ function openPackage() {
     packageMode.value = true
 }
 
+/**
+ * 空源码时的起点：模板方言与 HTML 各一份最小可运行示例。
+ *
+ * 页签合并后，模板不再是独立入口，新用户不该靠背语法起步；这里只把
+ * 「调用画布同一套求值」的两份 starter 灌进编辑器，作者按自己的图改。
+ */
+function useStarter(kind: 'template' | 'html') {
+    source.value = kind === 'template' ? STARTER_TEMPLATE : HTML_STARTER_TEMPLATE
+    parameters.value = []
+}
+
 async function copySvgPrompt() {
     try {
         await navigator.clipboard.writeText(SVG_SYMBOL_PROMPT)
@@ -215,8 +284,8 @@ defineExpose({ collect })
 <template>
     <div class="symbol-source">
         <div class="symbol-source__mode" role="group" aria-label="源码编辑模式">
-            <ElButton :type="!packageMode ? 'primary' : 'default'" size="small" @click="packageMode = false">单文件 HTML /
-                SVG / Vue</ElButton>
+            <ElButton :type="!packageMode ? 'primary' : 'default'" size="small" @click="packageMode = false">单文件模板 /
+                HTML / SVG / Vue</ElButton>
             <ElButton :type="packageMode ? 'primary' : 'default'" size="small" @click="openPackage">多文件 Vue 组件
             </ElButton>
         </div>
@@ -231,23 +300,32 @@ defineExpose({ collect })
                     <header class="symbol-source__head">
                         <span>源码（自动识别）</span>
                         <span class="symbol-source__meta">
-                            {{ source.length }} 字符 · {{ format.toUpperCase() }}
+                            {{ source.length }} 字符 · {{ formatLabel }}
                             <template v-if="format === 'svg'"> · {{ count }} 部件</template>
+                            <template v-else-if="format === 'template'"> · {{ count }} 部件 ·
+                                {{ parameters.length }} 参数</template>
                             <template v-else-if="format === 'html'"> · {{ parameters.length }} 参数</template>
                         </span>
                         <ElButton v-if="format === 'svg'" link type="primary" size="small" :disabled="disabled"
                             @click="copySvgPrompt">
                             复制 SVG 提示词
                         </ElButton>
+                        <span v-if="placeholder" class="symbol-source__starters">
+                            <ElButton link type="primary" size="small" :disabled="disabled"
+                                @click="useStarter('template')">模板示例</ElButton>
+                            <ElButton link type="primary" size="small" :disabled="disabled"
+                                @click="useStarter('html')">HTML 示例</ElButton>
+                        </span>
                     </header>
                     <MonacoTemplateEditor v-model="source" height="100%" :readonly="disabled"
                         class="symbol-source__monaco" />
                 </section>
                 <aside class="symbol-source__side">
                     <header class="symbol-source__head">
-                        <span>预览 · {{ format.toUpperCase() }}</span>
-                        <ElSelect v-if="format === 'svg' || format === 'vue'" v-model="previewState" size="small"
-                            :disabled="disabled">
+                        <span>预览 · {{ formatLabel }}</span>
+                        <ElSelect
+                            v-if="format === 'svg' || format === 'vue' || format === 'template'"
+                            v-model="previewState" size="small" :disabled="disabled">
                             <ElOption label="静止" value="idle" />
                             <ElOption label="运行" value="running" />
                             <ElOption label="告警" value="alarm" />
@@ -255,18 +333,27 @@ defineExpose({ collect })
                         </ElSelect>
                     </header>
                     <div class="symbol-source__preview">
-                        <SymbolParts v-if="format === 'svg' && parts.length" :parts="parts" :state="previewState"
-                            :width="draft.width" :height="draft.height" />
+                        <SymbolParts
+                            v-if="(format === 'svg' || format === 'template') && parts.length"
+                            :parts="parts" :state="previewState" :width="draft.width" :height="draft.height" />
                         <HtmlSymbolStage v-else-if="rendered" :html="rendered" :width="draft.width"
                             :height="draft.height" :state="previewState" />
                         <p v-else-if="placeholder" class="symbol-source__empty">
-                            把 HTML、SVG 或 Vue 源码粘贴到左侧
+                            把图元模板、HTML、SVG 或 Vue 源码粘贴到左侧
                         </p>
-                        <p v-else-if="isRendering" class="symbol-source__empty">正在编译并预览…</p>
+                        <!-- 编译期同样是一个「等一下」的空窗，与左侧 Monaco 的加载态同形：
+                             圆环 + 一句说明，而不是一行会跳动的省略号。 -->
+                        <p v-else-if="isRendering" class="symbol-source__empty symbol-source__busy" role="status">
+                            <span class="editor-busy__spinner" aria-hidden="true" />
+                            正在编译并预览…
+                        </p>
                     </div>
-                    <section v-if="format === 'html'" class="symbol-source__params">
+                    <section v-if="format === 'html' || format === 'template'" class="symbol-source__params">
                         <header class="symbol-source__head">
-                            <span>参数</span><span class="symbol-source__meta">{{ parameters.length }} 个</span>
+                            <span>参数</span>
+                            <span class="symbol-source__meta">{{
+                                format === 'template' ? '模板变量自动生成' : `${parameters.length} 个`
+                            }}</span>
                         </header>
                         <SymbolTemplateParameters :parameters="parameters" :disabled="disabled"
                             @change="parameters = $event" />
@@ -274,7 +361,7 @@ defineExpose({ collect })
                     <section v-if="format === 'html'" class="symbol-source__script">
                         <header class="symbol-source__head">取值脚本（可选）</header>
                         <MonacoTemplateEditor v-model="script" height="150px" language="javascript"
-                            :readonly="disabled" />
+                            hint="取值脚本" :readonly="disabled" />
                     </section>
                 </aside>
             </div>
@@ -351,6 +438,13 @@ defineExpose({ collect })
     font-size: 12px;
 }
 
+/* 加载态与左侧编辑器共用圆环（`editor-busy.css`）：同一个对话框里不能有两个转速。 */
+.symbol-source__busy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .symbol-source__params {
     display: flex;
     flex-direction: column;
@@ -389,5 +483,12 @@ defineExpose({ collect })
 .symbol-source__head :deep(.el-select) {
     width: 108px;
     flex: none;
+}
+
+.symbol-source__starters {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
 }
 </style>

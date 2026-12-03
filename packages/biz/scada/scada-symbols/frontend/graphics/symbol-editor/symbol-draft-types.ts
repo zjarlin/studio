@@ -16,8 +16,8 @@ export interface SymbolDraftPart {
   height?: number
 }
 
-/** 图元的五种编辑方式；草稿里并存，界面按当前模式只渲染一个编辑器。 */
-export type SymbolDraftMode = 'static' | 'template' | 'html' | 'chart' | 'component'
+/** 图元的四种编辑方式；草稿里并存，界面按当前模式只渲染一个编辑器。模板归入 `html`（源码页）。 */
+export type SymbolDraftMode = 'static' | 'html' | 'chart' | 'component'
 
 export interface SymbolTemplateParameter {
   name: string
