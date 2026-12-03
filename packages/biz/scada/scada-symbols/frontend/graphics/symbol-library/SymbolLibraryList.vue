@@ -29,8 +29,10 @@ const props = withDefaults(
         variant?: 'inline' | 'page'
         /** 左侧分栏选中的条目：在右侧列表里高亮同一条并滚到可见处。 */
         selectedCode?: string
+        /** 空态文案；整页工坊传「没有匹配的图元」，画布侧栏用默认的「尚未导入」。 */
+        emptyDescription?: string
     }>(),
-    { variant: 'inline', selectedCode: '', groups: () => [] }
+    { variant: 'inline', selectedCode: '', groups: () => [], emptyDescription: '尚未导入全局图元' }
 )
 const emit = defineEmits<{
     edit: [asset: ScadaResource]
@@ -55,6 +57,9 @@ function setRoot(value: unknown) {
     root.value = element instanceof HTMLElement ? element : undefined
 }
 // 分栏选中后右侧列表可能翻了好几屏：高亮之外还要滚过去，否则等于没反应。
+//
+// 分页之后「滚动」只在条目**已经在本页**时才有意义：跨页的定位由宿主的 `reveal()`
+// 先翻页、再等这一帧画出来，两侧顺序反了就会查不到卡片而静默不动。
 watch(
     () => props.selectedCode,
     async (code) => {
@@ -101,7 +106,7 @@ watch(
             </template>
         </section>
     </div>
-    <ElEmpty v-else description="尚未导入全局图元" :image-size="32" />
+    <ElEmpty v-else :description="emptyDescription" :image-size="32" />
 </template>
 
 <style scoped>

@@ -38,10 +38,23 @@ export interface SymbolCatalogEntry {
     assetId: string
 }
 
-/** 插件图元的形状：`{ id, name, category, width, height, parts, template?, ... }`。 */
+/**
+ * 插件图元的形状：`{ id, name, category, width, height, parts, template?, ... }`。
+ *
+ * `symbols` 收 `readonly unknown[]` 而不是 `Record<string, unknown>[]`：真实来源是
+ * `CanvasPlugin`（它的 `symbols` 是声明好的 `SymbolPlugin[]` 接口）。接口没有隐式索引签名，
+ * 所以 `SymbolPlugin[]` **不能**赋给 `Record<string, unknown>[]`（TS2322，报在这里而不是
+ * 在调用点，症状是「图库页面根本编译不过」）。这里按「未知形状」收下，逐条在循环里
+ * 用 `asRecord` 收窄 —— 与它本来就在做的运行期形状检查同一口径。
+ */
 export interface SymbolPluginLike {
     id?: string
-    symbols?: readonly Record<string, unknown>[]
+    symbols?: readonly unknown[]
+}
+
+/** 把一条未知值收成可读属性表；非对象返回 `null`（跳过，与「脏图元跳过」同一策略）。 */
+export function asRecord(value: unknown): Record<string, unknown> | null {
+    return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : null
 }
 
 /** 列表筛选条件；空串表示不筛。 */
@@ -98,8 +111,10 @@ export function catalogFromPlugins(plugins: readonly SymbolPluginLike[]): Symbol
     const seen = new Set<string>()
     for (const plugin of plugins ?? []) {
         const pluginId = typeof plugin?.id === 'string' ? plugin.id : ''
-        for (const raw of plugin?.symbols ?? []) {
-            const code = typeof raw?.id === 'string' ? raw.id : ''
+        for (const item of plugin?.symbols ?? []) {
+            const raw = asRecord(item)
+            if (!raw) continue
+            const code = typeof raw.id === 'string' ? raw.id : ''
             // 插件标识重复会在画布注册期抛错；组件库只做展示，跳过重复条目而不是整页失败。
             if (!code || seen.has(code)) continue
             seen.add(code)

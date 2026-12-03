@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { Search } from '@element-plus/icons-vue'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import SymbolEditorDialog from './SymbolEditorDialog.vue'
 import SymbolLibraryList from './SymbolLibraryList.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
@@ -45,6 +46,13 @@ const {
     catalog,
     items,
     groups,
+    keyword,
+    page,
+    pageSize,
+    pageSizes,
+    filteredItems,
+    view,
+    reveal,
     editorDraft,
     importFile,
     openEditor,
@@ -62,6 +70,24 @@ const {
     onSaving: (value) => emit('saving', value),
     reloadChanges: () => editorDialog.value?.reloadChanges()
 })
+
+/**
+ * 左侧分栏选中一条图元：先把它所在的那一页翻出来，再交给列表去滚动高亮。
+ *
+ * 顺序不能反 —— 卡片不在本页时列表里根本没有那个 DOM，直接滚会静默什么也不做。
+ * `reveal()` 只翻页、不改关键词：被搜索词挡住的条目翻过去也仍然不可见，此时保持原页，
+ * 不偷偷清掉用户刚打的字。
+ */
+watch(
+    () => props.selectedCode,
+    async (code) => {
+        if (!code) return
+        // 已经在本页就不翻：翻到同一页也会重置滚动位置。
+        if (!reveal(code)) return
+        // 翻页后本页卡片在下一帧才渲染出来，列表的滚动逻辑要等它。
+        await nextTick()
+    }
+)
 </script>
 
 <template>
@@ -70,6 +96,8 @@ const {
         <header class="symbol-workshop__header">
             <h2>图元工坊</h2>
             <div class="symbol-workshop__actions">
+                <ElInput v-model="keyword" class="symbol-workshop__search" clearable :prefix-icon="Search"
+                    placeholder="搜索名称、标识或分类" aria-label="搜索图元" />
                 <ElButton type="primary" :disabled="disabled || saving" @click="openEditor()">新建图元</ElButton>
                 <ElButton :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
                 <ElButton :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
@@ -80,13 +108,24 @@ const {
             <span>共 {{ symbols.length }} 个全局图元</span>
             <span>{{ groups.length }} 个分类</span>
             <span>{{ templateCount }} 个模板图元</span>
+            <!-- 只有筛掉了东西才说命中多少：没搜索时这条数字与「共」逐字重复。 -->
+            <span v-if="filteredItems.length !== symbols.length">当前筛选命中 {{ filteredItems.length }} 个</span>
+            <span v-if="view.pageCount > 1">第 {{ view.page }} / {{ view.pageCount }} 页</span>
         </div>
         <input ref="fileInput" hidden type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
             @change="importFile" />
-        <!-- 整页工坊按「分类 › 设备族」分小节：579 个图元平铺成一屏网格，找一类只能靠搜索。 -->
-        <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="items" :groups="groups"
-            :catalog="catalog" :disabled="disabled" :busy="saving" :selected-code="selectedCode"
-            @edit="openEditor" @archive="archive" />
+        <!-- 整页工坊按「分类 › 设备族」分小节，再按最终顺序切页：579 个图元一屏铺不下，
+             找一类只能靠搜索，翻到第几屏只由页码决定。 -->
+        <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="view.items"
+            :groups="view.sections" :catalog="catalog" :disabled="disabled" :busy="saving"
+            :selected-code="selectedCode" empty-description="没有匹配的图元" @edit="openEditor" @archive="archive" />
+        <div v-if="view.pageCount > 1" class="symbol-workshop__pager">
+            <span class="symbol-workshop__range">第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条</span>
+            <!-- `aria-label` 是给验收脚本定位用的锚点：分页条与接口库的分页条同页出现时，
+                 按角色查会撞名。 -->
+            <ElPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="pageSizes"
+                :total="view.total" layout="sizes, prev, pager, next" background aria-label="图元分页" />
+        </div>
     </section>
 
     <details v-else class="project-symbols">
@@ -121,6 +160,12 @@ const {
 </template>
 
 <style scoped>
+/*
+ * 整页工坊是一屏固定布局：页头、统计、分页条都不动，只有卡片网格自己滚。
+ *
+ * 不这么做时 24 张卡片会把分页条推到两屏之外 —— 想翻页得先滚到底，
+ * 翻完还要滚回顶部找刚才看的那一排；分页的存在感直接消失。
+ */
 .symbol-workshop {
     display: flex;
     flex-direction: column;
@@ -128,7 +173,13 @@ const {
     height: 100%;
     min-height: 0;
     padding: 14px 16px;
-    overflow: auto;
+    overflow: hidden;
+}
+
+.symbol-workshop__header,
+.symbol-workshop__summary,
+.symbol-workshop__pager {
+    flex: 0 0 auto;
 }
 
 .symbol-workshop__header {
@@ -148,7 +199,18 @@ const {
 .symbol-workshop__actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+}
+
+/* 搜索框宽度固定，但它比按钮先让位：窄屏上按钮会折行，输入框不该被挤成 60px。 */
+.symbol-workshop__search {
+    width: 220px;
+    max-width: 100%;
+}
+
+.symbol-workshop__actions .el-button {
+    margin-left: 0;
 }
 
 .symbol-workshop__summary {
@@ -162,6 +224,23 @@ const {
 .symbol-workshop__list {
     flex: 1 1 auto;
     min-height: 0;
+    /* 只有网格滚动：页头、统计与分页条始终在屏幕上。 */
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+/* 分页条与「第几页」同一条视觉通道：左边是条目区间，右边是页码。 */
+.symbol-workshop__pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.symbol-workshop__range {
+    color: var(--el-text-color-secondary);
+    font-size: 11px;
 }
 
 .project-symbols {

@@ -25,6 +25,13 @@ import {
 import { SYMBOL_PREFIX, isSymbolCode, symbolCodeFromName } from '../symbol-editor/symbol-code.mjs'
 import { groupSymbols } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import { mergeGlobalSymbols } from './global-symbols'
+import {
+    SYMBOL_MATRIX_PAGE_SIZE,
+    SYMBOL_MATRIX_PAGE_SIZES,
+    filterSymbolItems,
+    flattenSections,
+    pageSections
+} from './symbol-page.mjs'
 import type { SymbolDraftForm } from './symbol-library-types'
 
 export interface SymbolLibraryIo {
@@ -89,16 +96,60 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
      * 只有真的能分（≥2 个设备族）的分类才有第二层 —— 判断规则在 taxonomy 里，
      * 卡片列表与左侧分栏看到的是同一份分组，不会一边有两级一边只有一级。
      */
-    const groups = computed(() =>
-        groupSymbols(items.value, {
-            otherLabel: t('scada.symbolsNoFamily'),
-            // 分组标题与卡片副标题必须来自同一个函数，否则换语言后会出现
-            // 「标题是英文、卡片是中文」这种两套观感。
-            categoryLabel: (key, fallback) => taxonomy.categoryLabel(key, fallback),
-            equipmentLabel: (equipment, category, fallback) =>
-                taxonomy.equipmentLabel(equipment, category, fallback)
-        })
+    // `otherLabel` 也要跟着语言走：写成常量对象会把 setup 那一刻的文案冻住，
+    // 换语言后「其他」这一格仍是旧词（与标题、卡片各用一份映射是同一类事故）。
+    const groupOptions = computed(() => ({
+        otherLabel: t('scada.symbolsNoFamily'),
+        // 分组标题与卡片副标题必须来自同一个函数，否则换语言后会出现
+        // 「标题是英文、卡片是中文」这种两套观感。
+        categoryLabel: (key: string, fallback: string) => taxonomy.categoryLabel(key, fallback),
+        equipmentLabel: (equipment: string, category: string, fallback: string) =>
+            taxonomy.equipmentLabel(equipment, category, fallback)
+    }))
+    const groups = computed(() => groupSymbols(items.value, groupOptions.value))
+
+    /**
+     * 图元矩阵的搜索与分页状态。
+     *
+     * 579 个图元平铺成一屏网格时，找一类只能靠滚动；分页又必须在**筛选之后**切，
+     * 否则「命中 3 条」也可能落在第 9 页。两次动作的顺序固定为
+     * 「关键词 → 分组 → 切页」，切片与收敛全在 `symbol-page.mjs` 里，组件只管画。
+     *
+     * 关键词变化一律回到第 1 页：停在第 7 页找一个刚打进去的字，什么都不会发生。
+     */
+    const keyword = ref('')
+    const page = ref(1)
+    const pageSize = ref(SYMBOL_MATRIX_PAGE_SIZE)
+    const filteredItems = computed(() => filterSymbolItems(items.value, keyword.value))
+    // 关键词为空时直接复用 `groups`，不重算一遍分组（579 条分组并不便宜）。
+    const filteredGroups = computed(() =>
+        keyword.value.trim() ? groupSymbols(filteredItems.value, groupOptions.value) : groups.value
     )
+    const view = computed(() => pageSections(filteredGroups.value, page.value, pageSize.value))
+
+    /**
+     * 把某条图元翻到它所在的那一页（左侧分栏点选时用）。
+     *
+     * 只改页码、不碰关键词：分栏选中的条目若被当前关键词挡住，仍然翻过去会把
+     * 用户刚打的搜索词偷偷清掉。返回是否找到了这一条 —— 没找到（被筛掉 / 已归档）
+     * 时调用方保持原页，列表里的高亮自然也不会出现。
+     */
+    function pageOf(code: string) {
+        if (!code) return 0
+        const index = flattenSections(filteredGroups.value).findIndex(
+            (item) => item.asset.code === code
+        )
+        if (index < 0) return 0
+        return Math.floor(index / pageSize.value) + 1
+    }
+
+    /** 翻到该条目所在的页并返回是否找到了它；找不到（被筛掉 / 已归档）时不动页码。 */
+    function reveal(code: string) {
+        const target = pageOf(code)
+        if (!target) return false
+        if (target !== page.value) page.value = target
+        return true
+    }
 
     // 唯一编辑入口：新建、导入、编辑都打开同一个图形编辑器，落在对应模式页。
     const editorTarget = ref<ScadaResource | null>(null)
@@ -120,6 +171,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             archived.value = []
             archivedTotal.value = 0
             archivedPage.value = 1
+            keyword.value = ''
+            page.value = 1
+            pageSize.value = SYMBOL_MATRIX_PAGE_SIZE
             Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '共享图库' })
         },
         { flush: 'sync' }
@@ -128,6 +182,25 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         context++
         archiveRequest++
     })
+
+    // 关键词是从头找：停在第 7 页上打一个字，命中条目只会在第 1 页，什么都不发生。
+    watch(keyword, () => {
+        page.value = 1
+    })
+    // 每页条数变了也要回到第 1 页：从 12 条/页换成 48 条/页时，「第 9 页」已经不存在，
+    // 收敛虽然会把它拉回末页，但用户的心智是「我现在看的是新的第一屏」。
+    watch(pageSize, () => {
+        page.value = 1
+    })
+    // 页码越界由 `pageSections` 收敛（增删 / 归档后总页数会变小）：
+    // 这里把收敛结果写回状态，分页条上的当前页才不会和实际内容差一页。
+    watch(
+        () => view.value.page,
+        (next) => {
+            if (next !== page.value) page.value = next
+        },
+        { flush: 'sync' }
+    )
     watch(editorVisible, (value) => io.onDirty(value))
     watch(saving, (value) => io.onSaving(value), { immediate: true })
 
@@ -410,6 +483,13 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         catalog,
         items,
         groups,
+        keyword,
+        page,
+        pageSize,
+        pageSizes: SYMBOL_MATRIX_PAGE_SIZES,
+        filteredItems,
+        view,
+        reveal,
         editorDraft,
         importFile,
         openEditor,
