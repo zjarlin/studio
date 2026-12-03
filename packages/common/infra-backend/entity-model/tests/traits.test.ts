@@ -113,7 +113,11 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 五 trait —— 它的 `creator` / `updater` 是 `varchar(64)`、`create_time` /
     // `update_time` 是 `NOT NULL`，一个都套不上 `AUDIT_STAFF` / `UPDATE_TIME`
     // （见 `entities.ts` 的 `NoticeScope` 注释）。
-    expect(withAudit.length).toBe(20)
+    // 第 21 张是 `OAuth2AccessToken`（`system_oauth2_access_token`）：真库实测
+    // `create_time` / `update_time` / `updater` / `creator` 四列都在（前两者是
+    // `timestamp without time zone`，后两者 `bigint`），所以五个 trait 齐；
+    // 它没有 `deleted`，本计数本来也不含那个 trait。
+    expect(withAudit.length).toBe(21)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -146,7 +150,7 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     expect(SYSTEM_ENTITY_TRAITS.SystemConfig?.map((t) => t.code)).not.toContain("logicalDeleted")
   })
 
-  test("租户只有四张表有，反推不会多给", () => {
+  test("租户只有这十一张表有，反推不会多给", () => {
     const tenanted = Object.entries(SYSTEM_ENTITY_TRAITS)
       .filter(([, traits]) => traits.some((t) => t.code === "tenant"))
       .map(([name]) => name)
@@ -161,8 +165,8 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 的形状会把它们判成「无租户」，于是日志端点少一层隔离而**不会报错** ——
     // 这正是这条反向断言（「反推不会多给」）必须同时守住两个方向的原因。
     expect(tenanted.sort()).toEqual([
-      "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OperateLog",
-      "SystemDept", "SystemRole", "SystemUser", "UserMessage",
+      "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OAuth2AccessToken",
+      "OperateLog", "SystemDept", "SystemRole", "SystemUser", "UserMessage",
     ])
     // `system_notice_scope.tenant_id` 是 `BIGINT NOT NULL DEFAULT 0`，而 `TENANT`
     // 声明的是**可空** bigint —— 所以它挂不了这个 trait，`tenantId` 留在自有列里。

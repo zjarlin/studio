@@ -3,11 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统 OAuth2 页面包",
+  "description": "系统 OAuth2 页面包：客户端/令牌页面，以及 `/system/oauth2-token` 的三条后端端点。",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
+    "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
@@ -20,5 +43,14 @@
     "@zjarlin/ui-foundation": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "@zjarlin/entity-model": "workspace:*",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
   }
 }

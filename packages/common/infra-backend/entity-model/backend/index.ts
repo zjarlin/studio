@@ -83,6 +83,7 @@ export {
   Notice,
   NoticeScope,
   NotifyTemplate,
+  OAuth2AccessToken,
   OperateLog,
   Post,
   RoleMenuMapping,

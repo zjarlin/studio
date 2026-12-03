@@ -477,6 +477,52 @@ export const AuthSmsCode = defineEntity("AuthSmsCode", "system_sms_code", [
 })
 
 /**
+ * `system_oauth2_access_token` —— OAuth2 访问令牌。
+ *
+ * ## 为什么它在实体清单里，而这张表的端点却是手写的
+ *
+ * 两件事：**读它**（`/system/oauth2-token/page`）需要描述符与一份列声明 ——
+ * `grm-db` 的 `pages()` 按描述符拼投影，而描述符只能从实体声明投影出来
+ * （`modelOfDescriptor` 见 `grm-db/backend/model.ts` 文件头）；
+ * **它的端点**由 `system-oauth2` 的 `TokenController` 手写，因为它那三条端点的
+ * 判据与通用 CRUD 相反（分页参数必填、查询条件全忽略、删除恒回 `true`），
+ * 见 `system-oauth2/backend/service/token-read.ts` 文件头的实测表。
+ *
+ * ## 列按 `information_schema` 逐列对齐
+ *
+ * 十四个列，`client_id` / `access_token` / `refresh_token` / `expires_time` /
+ * `user_id` / `user_type` / `create_time` 都是 `NOT NULL`；`tenant_id` /
+ * `update_time` / `updater` / `creator` / `user_info` / `scopes` 可空。
+ *
+ * 三个**故意**的选择：
+ *
+ * | 列 | 声明成 | 为什么 |
+ * | --- | --- | --- |
+ * | `scopes` / `user_info` | `simple-json` | 库里的 `jsonb`，响应里是 JSON 值。声明成 `varchar` 也能读（`grm-db` 投影成 `cast(… as text)`），但 `simple-json` 让「这是一段 JSON」成为声明本身 |
+ * | `expires_time` | `varchar` | 与全仓其余时间列同一口径（`CREATE_TIME` 也是 `varchar`）：写侧传 `yyyy-MM-dd HH:mm:ss` 文本，读侧按文本取，不经过 `Date`（那会丢微秒） |
+ * | `user_type` | `integer` | 库里是 `integer`，不是 `bigint` |
+ *
+ * 不套 `SNOWFLAKE_ID` 的原因：它的 `id` 是 `BIGINT` 但**没有** `nextval` /
+ * identity（建表 SQL 里是裸 `INTEGER NOT NULL PRIMARY KEY`，与 `AuthSmsCode` 同形），
+ * 发号由应用侧做。套上那个 trait 会让「新建」路径以为库会补值。
+ */
+export const OAuth2AccessToken = defineEntity(
+  "OAuth2AccessToken",
+  "system_oauth2_access_token",
+  [...BASE_AUDIT, TENANT],
+  {
+    accessToken: { type: "varchar" },
+    refreshToken: { type: "varchar" },
+    clientId: { type: "varchar" },
+    scopes: { type: "simple-json", nullable: true },
+    userInfo: { type: "simple-json", nullable: true },
+    userId: { type: "bigint" },
+    userType: { type: "integer" },
+    expiresTime: { type: "varchar" },
+  },
+)
+
+/**
  * 全部实体，按登记顺序。
  *
  * `registerGrmModels()` 用这份清单一次建模型（宿主的 `backend-ts/src/app/grm-models.ts`）。
@@ -780,6 +826,7 @@ export const SYSTEM_ENTITIES = [
   ApiErrorLog,
   UserMessage,
   NotifyTemplate,
+  OAuth2AccessToken,
   Notice,
   NoticeScope,
 ] as const

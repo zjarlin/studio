@@ -1,0 +1,38 @@
+{
+  // 本包的后端半边；前端页面（`frontend/**`）、`shared/index.ts` 与
+  // `shared/api.ts`（API 默认实现，`exports['./di']` 指向它；它从容器取传输层，
+  // 本配置没有 `@zjarlin/http/contract` 与 `@ui-kit/*` 的 paths）
+  // 由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    // Controller / Service 用 `@Single` + `@inject`（`@zjarlin/cordis-ext/backend`）。
+    // 这两个开关的必要性**不对称**，两条都实测过：
+    //
+    // - `experimentalDecorators` **必须开**：`@inject(TOKEN)` 是**参数装饰器**，
+    //   不开会直接报 TS1206 `Decorators are not valid here`。
+    // - `emitDecoratorMetadata` **故意不开**：TS 生成 `design:paramtypes` 要求在装饰器里
+    //   出现运行时类型，而 Bun 只按**进程级** tsconfig 决定是否生成它（包级设置无效，
+    //   实测：宿主 cwd 开、包内关时仍然按 cwd 的来）。依赖这份隐式元数据会得到
+    //   「包内 tsc 通过、宿主 bun 跑起来报 Found unexpected missing metadata」。
+    //   `@inject` 显式写 token 就不需要它，这也是全仓唯一稳定的写法。
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "shared/api.ts"]
+}

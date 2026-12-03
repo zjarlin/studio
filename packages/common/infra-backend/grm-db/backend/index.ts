@@ -113,6 +113,7 @@ export type { PageDeps, PageOrder, PagePort, PageQuery, PageResult } from './pag
 export { renderTableFilters, escapeLikeValue } from './table-filter.ts'
 export type { RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
 export { projectionOfDescriptor, doubleQuoted } from './projection.ts'
+export { databaseNowOf } from './clock.ts'
 export type {
   QueryComputedBuilder,
   QueryOptions,
