@@ -22,6 +22,8 @@ import {
   normalizeRows,
   normalizeSourceWritePath,
   resolveSortQuery,
+  resolveColumns,
+  resolvePageSource,
   splitRowActions,
   withMetaConfig
 } from '../frontend/plugins/page-widgets/page-widgets.mjs'
@@ -219,4 +221,37 @@ test('写路径：登记声明提升到节点配置，节点手写优先', () =>
   const bare = descriptorFromResourceOption({ title: 'x', column: [{ prop: 'a', label: 'A' }] })
   assert.equal(bare.writePath, undefined)
   assert.equal(withMetaConfig({ source: 'x' }, { sourceDescriptor: bare }).writePath, undefined)
+})
+
+test('来源声明还没到货时解析不抛：共用画布不能被一个来源拖白屏', () => {
+  // 通用资源的登记（`runtime-crud/<code>/metadata`）是**异步**到货的：画面挂载后
+  // `seedPageWidgets` 才去拉，而控件在它到货前必然先渲染一帧。那一帧里既没有内置
+  // 来源（`product` / `device`）也没有 `sourceDescriptor` —— 旧实现直接 `throw`，
+  // 异常从 `QueryBar` 的 `setup` 冒出去，**整棵画布树**一起白屏。
+  //
+  // 实测症状：十张画布页（含三张邮件页）打开全空白，控制台是
+  // `Unhandled error during execution of setup function at <QueryBar>` 加
+  // `Maximum recursive updates exceeded in component <DrawingCanvas>`。
+  assert.doesNotThrow(() => resolvePageSource('system_post'))
+  assert.doesNotThrow(() => resolveColumns('system_post', {}))
+  assert.doesNotThrow(() => normalizeRows('system_post', [{ id: 1 }], []))
+
+  // 回落的形状必须是「空来源」而不是别的东西：列 / 查询字段为空，
+  // 声明到货后 `withMetaConfig()` 整份接管。
+  assert.deepEqual(resolveColumns('system_post', {}), [])
+  const descriptor = resolvePageSource('system_post')
+  assert.equal(descriptor.key, 'system_post')
+  assert.deepEqual(descriptor.columns, [])
+  assert.deepEqual(descriptor.queryFields, [])
+  // 表单也不会因此崩：全是空的默认值。
+  assert.deepEqual(resolvePageSource('system_post').fields, [])
+})
+
+test('内置来源仍然按原名解析（回落没把内置那两条吃掉）', () => {
+  const product = resolvePageSource('product')
+  assert.equal(product.label, '产品')
+  assert.ok(product.columns.length > 0, 'product 的默认列不能被空来源顶掉')
+  const device = resolvePageSource('device')
+  assert.equal(device.label, '设备')
+  assert.ok(device.queryFields.length > 0, 'device 的默认查询字段不能被空来源顶掉')
 })

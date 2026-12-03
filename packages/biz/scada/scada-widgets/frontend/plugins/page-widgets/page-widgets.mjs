@@ -271,7 +271,22 @@ export function normalizeSourceDescriptor(raw) {
  * 解析控件来源描述：内置来源与资产声明合并。
  *
  * 资产声明优先——同一个来源既可能是控件内置来源，也可能是插件自定义来源。
- * 两者都没有时直接报错，避免静默取到错误数据。
+ *
+ * ## 两者都没有时**不能抛**
+ *
+ * 通用资源的声明（`runtime-crud/<code>/metadata`）是**异步**到货的：画面挂载后
+ * `seedPageWidgets` 才去拉，而控件在它到货前必然先渲染一帧。那一帧里
+ * `builtin` 与 `declared` 都为空 —— 这里一抛，异常就从 `QueryBar` 的 `setup`
+ * 冒出去，**整棵画布树**（连同与这个来源无关的图元）一起白屏。
+ * 实测症状：十张画布页打开全空白，控制台是
+ * `Unhandled error during execution of setup function at <QueryBar>` 加
+ * `Maximum recursive updates exceeded in component <DrawingCanvas>`。
+ *
+ * 所以这里回落到一份**空来源**：列/查询字段为空，表格显示空表；声明到货后
+ * `withMetaConfig()` 会整份接管，用户看到的就是登记里的列。
+ *
+ * 「拼错的来源」这个错误也因此不再在这里报 —— 它会变成「表格取数 404、错误显示在
+ * 表格自身的 error 区」，比整屏白屏更容易定位。
  */
 export function resolvePageSource(source, config = {}) {
   const key = String(source ?? '').trim()
@@ -286,9 +301,6 @@ export function resolvePageSource(source, config = {}) {
       queryFields: config?.queryFields,
       columns: config?.columns
     })
-  if (!builtin && !declared) {
-    throw new Error('页面控件来源不受支持：' + key)
-  }
   const base = builtin ?? BLANK_SOURCE
   return {
     // 内置来源的其他字段（树标题、树来源等）原样保留，避免新增来源描述后丢字段。

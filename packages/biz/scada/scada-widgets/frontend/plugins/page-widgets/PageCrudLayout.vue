@@ -19,14 +19,24 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'device'))
-// 与「左树右表」同一套分发：布局只把宿主注入的各区域数据交给子控件。
+// 与「左树右表」同一份宿主契约：宿主把「本布局的子控件数据」按区域放在
+// `data.children[part]`（`ProjectDrawing` 的 `canvasPageData` 现造）。
+//
+// 早先这里读的是 `props.data[nodeId + '::table']` —— 那是宿主在**布局节点自身**上
+// 铺平子控件状态的旧形状，早已被 `children` 取代。读不到的直接后果不是报错，而是
+// 表格永远空：列没了、行没了、分页显示「共 0 条」，整张页面看起来像「查不到数据」。
+// 实测症状：十张画布页打开后表格全空、也没有任何 console 错误。
 const data = computed(() => (props.data ?? {}) as Record<string, unknown>)
 const nodeId = computed(() => String(props.node?.id ?? ''))
-const dataOf = (child: string) => (data.value[child] as Record<string, unknown>) ?? {}
-const filterData = computed(() => dataOf(nodeId.value + '::filter'))
-const tableData = computed(() => dataOf(nodeId.value + '::table'))
-const queryData = computed(() => dataOf(nodeId.value + '::query'))
-const formData = computed(() => dataOf(nodeId.value + '::form'))
+const childData = computed(() => (props.data?.children as Record<string, unknown>) ?? {})
+const regionOf = (part: string) => {
+    const value = childData.value?.[part]
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+const filterData = computed(() => regionOf('filter'))
+const tableData = computed(() => regionOf('table'))
+const queryData = computed(() => regionOf('query'))
+const formData = computed(() => regionOf('form'))
 const form = computed(() => (formData.value.form as Record<string, unknown>) ?? {})
 const formVisible = computed(() => form.value.visible === true)
 const status = computed(() => String(tableData.value.status ?? 'idle'))
@@ -58,11 +68,20 @@ const tableConfig = computed(() => ({
 }))
 const formConfig = computed(() => ({ ...props.config, source: source.value }))
 
-function forward(part: string) {
+// 请求必须带 `child`：宿主的 `layoutChildRequest()` 靠 `part` + `child` 把请求改写成
+// 子控件 ID（`page_0::table`），只带 `part` 的请求会被判成「不是布局内部请求」而
+// 走布局节点自己那条路 —— 布局节点不在取数节点表里，请求原地丢弃，表现为
+// 「点查询/翻页没反应、也不报错」。
+function forward(part: 'filter' | 'query' | 'table' | 'form') {
     return (request: Omit<NodeDataRequest, 'nodeId'>) => {
         emit('request', {
             kind: request.kind,
-            params: { ...request.params, source: source.value, part }
+            params: {
+                ...request.params,
+                source: source.value,
+                part,
+                child: nodeId.value + '::' + part
+            }
         })
     }
 }
@@ -71,13 +90,21 @@ function create() {
     if (props.editing === true) return
     emit('request', {
         kind: 'action',
-        params: { source: source.value, part: 'form', action: 'create' }
+        params: {
+            source: source.value,
+            part: 'form',
+            child: nodeId.value + '::form',
+            action: 'create'
+        }
     })
 }
 
 function refresh() {
     if (props.editing === true) return
-    emit('request', { kind: 'refresh', params: { source: source.value, part: 'table' } })
+    emit('request', {
+        kind: 'refresh',
+        params: { source: source.value, part: 'table', child: nodeId.value + '::table' }
+    })
 }
 </script>
 

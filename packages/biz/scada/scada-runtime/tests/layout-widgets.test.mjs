@@ -61,3 +61,79 @@ test('左树右表的区域比纯 CRUD 多一棵树', () => {
 test('非布局图元不产出子控件', () => {
     assert.deepEqual(layoutChildNodes({ id: 'x', symbol: 'page-asset-table', config: {} }), [])
 })
+
+/* ---------- 布局与宿主的两个方向：数据下行、请求上行 ---------- */
+
+// 两处协议此前**两边不一致**，而且都不会报错：
+//
+// | 方向 | `page-split-layout`（正确） | `page-crud-layout`（错） | 症状 |
+// | --- | --- | --- | --- |
+// | 宿主 → 布局 | 读 `data.children[part]` | 读 `data[nodeId + '::table']` | 表格永远 0 行、列全空 |
+// | 布局 → 宿主 | 请求带 `part` + `child` | 请求只带 `part` | 点查询/翻页没反应 |
+//
+// 两条都不抛异常，所以只有浏览器里「看表格有没有数据」能发现。这里把协议钉成判据。
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { layoutChildRequest } from '../frontend/project-assets/layoutWidgets.ts'
+
+const widgetDir = fileURLToPath(
+    new URL('../../scada-widgets/frontend/plugins/page-widgets/', import.meta.url)
+)
+const crudLayoutSource = readFileSync(widgetDir + 'PageCrudLayout.vue', 'utf8')
+const splitLayoutSource = readFileSync(widgetDir + 'PageSplitLayout.vue', 'utf8')
+
+test('两种布局都从 data.children 取子控件数据（同一份宿主契约）', () => {
+    for (const [name, source] of [
+        ['page-crud-layout', crudLayoutSource],
+        ['page-split-layout', splitLayoutSource]
+    ]) {
+        assert.match(
+            source,
+            /data\?\.children/,
+            `${name} 没有从 data.children 取数据 —— 表格会永远空白`
+        )
+        assert.doesNotMatch(
+            source,
+            /data\.value\[nodeId/,
+            `${name} 还在读 data[nodeId + '::part']（宿主早已改成 children）`
+        )
+    }
+})
+
+test('两种布局的请求都带 child，宿主才能改写回子控件 ID', () => {
+    for (const [name, source] of [
+        ['page-crud-layout', crudLayoutSource],
+        ['page-split-layout', splitLayoutSource]
+    ]) {
+        // 两种写法的等价形态：`child: nodeId + '::' + part` 与把它先算成变量再
+        // `{ part, child }` 一起上抛。判据只关心「这次 emit 的 params 里有没有 child」。
+        assert.match(
+            source,
+            /part[,\s][\s\S]{0,120}?child/,
+            `${name} 的请求没带 child —— layoutChildRequest() 会判成「不是布局请求」并丢弃`
+        )
+    }
+})
+
+test('带 part + child 的请求被改写成交给子控件的请求', () => {
+    const rewritten = layoutChildRequest({
+        nodeId: 'page_0',
+        kind: 'query',
+        params: { source: 'system_post', part: 'table', child: 'page_0::table', pageNo: 1 }
+    })
+    assert.equal(rewritten.nodeId, 'page_0::table')
+    assert.equal(rewritten.kind, 'query')
+    assert.equal(rewritten.params.source, 'system_post')
+    // 协议字段不进下游参数：子控件与接口都不认识 `part` / `child`。
+    assert.equal('part' in rewritten.params, false)
+    assert.equal('child' in rewritten.params, false)
+})
+
+test('只有 part 没有 child 的请求不算布局请求（这正是旧 bug 的丢弃路径）', () => {
+    const notLayout = layoutChildRequest({
+        nodeId: 'page_0',
+        kind: 'refresh',
+        params: { source: 'system_post', part: 'table' }
+    })
+    assert.equal(notLayout, undefined)
+})
