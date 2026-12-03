@@ -285,3 +285,71 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 **结论必须按低的那一头说**：登记率 89.9%，但浏览器证据只命中了 15 条调用 —— 其余已登记接口是「资产存在、尚未被执行证明」，不能算已接通。
 
 角色菜单授权侧补了真实持久化验收：`lib/system/user/src/test/kotlin/site/addzero/biz/system/user/menu/MenuRoleGrantPersistenceTest.kt` 走真实 SQLite + Jimmer + `MenuCatalogService.synchronize` + `SystemAuthenticationServiceImpl.findPermissionSnapshot`，断言同步不自动建授权、只授权租户 A 的角色时租户 B 看不到、授权租户 B 后两个租户看到同一个 `menu_id`（菜单行不按租户复制）、停用菜单后连超管也看不到、重同步不清授权。命令 `./kotlin test -m user --include-classes=site.addzero.biz.system.user.menu.MenuRoleGrantPersistenceTest` → 1/1 通过，日志 `/tmp/menu-grant-20261114.log`。
+
+## 图元化页面第二、三批：「系统管理」七张表与邮件三张表（2026-12-03）
+
+「code-in-database」在落地时最强的形状是：**一张菜单 → 一张 SCREEN 图纸 → 一颗图元 →
+一套数据来源**。这条链上每一环都必须能从数据库里取到，源码里不许再有一份平行实现。
+
+### 已交付的两批
+
+| 批次 | 页面 | 图纸迁移 | 菜单迁移 |
+| --- | --- | --- | --- |
+| 第二批 | `post` / `role` / `dept` / `tenant` / `tenant-package` / `login-log` / `operate-log` | `V20261221_100000__system_page_canvas.sql` | `V20261222_100000__system_page_canvas_menu.sql` |
+| 第三批 | `mail_account` / `mail_template` / `mail_log` | `V20261223_100000__mail_page_canvas.sql` | `V20261224_100000__mail_page_canvas_menu.sql` |
+
+两批的形态完全一致，只有地址不同：
+
+| 环 | 位置 | 形状 |
+| --- | --- | --- |
+| 数据来源 | `runtime_resource.definition` | `V20261220_100000__system_page_sources.sql` 登记；读走 `runtime-crud/<code>/page` |
+| 图纸 | `iot_scada_page_release`（`tenant_id = 0`） | 1040×640 单节点 SCREEN，`symbol = page-crud-layout`，`config.source` 指向上面那一条 |
+| 菜单 | `system_menu` | `component = 'scada/published/index'`，`path = /scada/<code>`，`permission = scada:page:<code>:view` |
+
+`page-crud-layout` 是本仓唯一自带「查询栏 + 分页表格 + 表单」的骨架图元；
+其布局子控件（表格列、搜索项、表单字段）由 `layoutWidgets.ts` 在运行时现造，
+**不进 `nodes`** —— 所以一张图纸只有一个节点，`rowKey` / `treeParentKey` / `writePath`
+从布局节点往下传。
+
+### 写侧只有一条路径
+
+| 页面 | 读 | 写 |
+| --- | --- | --- |
+| `post` / `role` / `dept` / `tenant` / `tenant-package` | `runtime-crud/<code>/page` | 已存在的业务端点（`option.writePath`） |
+| `mail_account` / `mail_template` | 同上 | `/system/mail-{account,template}/{create,update,delete}` |
+| `login-log` / `operate-log` / `mail_log` | 同上 | **无**（写权限点为空串 ⇒ `showCreate:false` + `actions:[]` + 无 `writePath`） |
+
+让 `runtime-crud` 再实现一遍写就是第二条写路径 —— 这正是要避免的。
+审计类页面天然只读，写权限点留空是它的真实状态，不是「还没做」。
+
+### 菜单必须真的能打开
+
+菜单行「存在」与「点开能看到图」是两件事，两个故障都不报错：
+
+1. **`component` 挂成 `data/index`** → 点开看到 avue 运行时 CRUD 页，不是画布。
+2. **路径末段没有对应快照** → 点开是 404，而菜单本身看起来完全正常。
+
+两条迁移各带断言兜这两条；`V20261224`（第三批）在真实库上第一次就抓到了第 2 条
+（PG 的 `split_part(path,'/',2)` 与 SQLite 的 `substr(path, …)` 都因为 `path` 带前导
+斜杠而切错段）。细节与教训见
+[`docs/features/ts-backend-migration/migration-ledger.md`](../../../../docs/features/ts-backend-migration/migration-ledger.md)
+第六十八轮。
+
+### 仍然需要手搓的部分
+
+`runtime-crud` 页本身（avue 那套）与画布页是**两条渲染路径**，一条菜单只能选一条。
+所以当前状态是「两条都留」：画布页逐条验收通过后才删 avue 入口。
+第三批的三条画布菜单与 avue 页刻意用不同路径（`/scada/mail-account-page` vs
+`/system/mail-account`），谁都不会把谁盖掉。
+
+### 验证口径
+
+| 项 | 命令 / 判据 |
+| --- | --- |
+| 图纸在真库可读 | `GET /admin-api/iot/scada-asset/pages/<code>` → 200 且 `nodes[0].symbol = page-crud-layout` |
+| 数据来源可读 | `GET /admin-api/runtime-crud/<code>/page` → 200 且有行 |
+| SQLite 全链 | `bun test tests/database/sqlite-bundle.test.ts`（26/26） |
+| 迁移字节冻结 | `bun test tests/database/migration-checksums.test.ts`（10/10） |
+
+三批合计 10 张画布页（含既有 `home_overview`），都在 `tenant_id = 0` 的全局发布里，
+菜单按 `scada:page:<code>:view` 授权；超管走 `*:*` 全量放行，不需要角色授权行。
